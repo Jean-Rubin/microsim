@@ -1,0 +1,100 @@
+#pragma once
+
+// Types forts du modèle (SPEC.md § 11).
+// Règle : aucune grandeur monétaire, durée légale ou identifiant n'est manipulé
+// sous forme d'entier ou de flottant nu. Mélanger deux grandeurs différentes
+// doit être une erreur de compilation.
+
+#include <chrono>
+#include <compare>
+#include <concepts>
+#include <cstdint>
+#include <limits>
+
+namespace microsim {
+
+/// Grandeur entière typée : s'additionne et se compare uniquement avec elle-même,
+/// se multiplie par un scalaire entier. Pas de division : les règles d'arrondi
+/// relèvent de la législation, pas du type.
+template <class Tag, std::signed_integral Rep>
+class Quantity {
+public:
+    using rep = Rep;
+
+    constexpr Quantity() noexcept = default;
+    constexpr explicit Quantity(Rep v) noexcept : value_{v} {}
+
+    [[nodiscard]] constexpr Rep value() const noexcept { return value_; }
+
+    constexpr Quantity& operator+=(Quantity o) noexcept {
+        value_ += o.value_;
+        return *this;
+    }
+    constexpr Quantity& operator-=(Quantity o) noexcept {
+        value_ -= o.value_;
+        return *this;
+    }
+
+    [[nodiscard]] friend constexpr Quantity operator+(Quantity a, Quantity b) noexcept {
+        return a += b;
+    }
+    [[nodiscard]] friend constexpr Quantity operator-(Quantity a, Quantity b) noexcept {
+        return a -= b;
+    }
+    [[nodiscard]] friend constexpr Quantity operator-(Quantity a) noexcept {
+        return Quantity{static_cast<Rep>(-a.value_)};
+    }
+    [[nodiscard]] friend constexpr Quantity operator*(Quantity a, Rep k) noexcept {
+        return Quantity{static_cast<Rep>(a.value_ * k)};
+    }
+    [[nodiscard]] friend constexpr Quantity operator*(Rep k, Quantity a) noexcept {
+        return a * k;
+    }
+
+    friend constexpr bool operator==(Quantity, Quantity) noexcept = default;
+    friend constexpr auto operator<=>(Quantity, Quantity) noexcept = default;
+
+private:
+    Rep value_{0};
+};
+
+/// Montant monétaire exact, en centimes d'euro.
+using Cents = Quantity<struct CentsTag, std::int64_t>;
+
+/// Durée légale exprimée en trimestres.
+using Trimestres = Quantity<struct TrimestresTag, std::int32_t>;
+
+/// Points de retraite complémentaire, en centièmes de point (deux décimales exactes).
+using CentiPoints = Quantity<struct CentiPointsTag, std::int64_t>;
+
+/// Identifiant typé, sans arithmétique. Construit par défaut à la valeur invalide.
+template <class Tag, std::unsigned_integral Rep = std::uint32_t>
+class Id {
+public:
+    using rep = Rep;
+
+    constexpr Id() noexcept = default;
+    constexpr explicit Id(Rep v) noexcept : value_{v} {}
+
+    [[nodiscard]] static constexpr Id invalid() noexcept { return Id{}; }
+    [[nodiscard]] constexpr bool is_valid() const noexcept { return value_ != kInvalid; }
+    [[nodiscard]] constexpr Rep value() const noexcept { return value_; }
+
+    friend constexpr bool operator==(Id, Id) noexcept = default;
+    friend constexpr auto operator<=>(Id, Id) noexcept = default;
+
+private:
+    static constexpr Rep kInvalid = std::numeric_limits<Rep>::max();
+    Rep value_{kInvalid};
+};
+
+/// Identifiants des entités. Égaux à l'indice de ligne dans la table (SPEC.md § 4.1).
+using PersonId = Id<struct PersonTag>;
+using HouseholdId = Id<struct HouseholdTag>;
+using UnionId = Id<struct UnionTag>;
+
+/// Dates au jour près (SPEC.md § 3.3), cohérentes avec les dates Catala.
+using Date = std::chrono::sys_days;
+using Year = std::chrono::year;
+
+}  // namespace microsim

@@ -1,0 +1,14 @@
+---
+paths:
+  - "tests/**"
+---
+- Chaque `TEST_CASE` porte l'étiquette `[fast]` ou `[slow]`, plus une étiquette de domaine (`[types]`, `[rng]`, `[population]`…).
+  - `[fast]` : moins d'une seconde au total pour le fichier, lancé par le hook `Stop`.
+  - `[slow]` : tests de propriétés massifs, tests différentiels, non-régression sur une population complète.
+- Les garanties de typage se testent par des `static_assert` sur des *concepts* (voir `test_types.cpp`), pas par des tests d'exécution.
+- Tests statistiques (durées simulées comparées aux lois théoriques, etc.) :
+  - graine fixée ;
+  - seuil de tolérance justifié en commentaire (intervalle de confiance, nombre de tirages) ;
+  - pas de test qui échoue « parfois ».
+- Les fichiers de référence de non-régression vont dans `tests/golden/`. On ne les régénère que sur demande explicite, en expliquant l'écart dans le message de commit.
+- Ne jamais affaiblir une assertion pour faire passer un test. Si le test est faux, le dire et le corriger explicitement.

@@ -1,0 +1,21 @@
+# Construction
+/build/
+/out/
+compile_commands.json
+.cache/
+
+# Catala / OCaml
+_build/
+_opam/
+
+# Préférences personnelles de Claude Code (non partagées)
+CLAUDE.local.md
+.claude/settings.local.json
+
+# Sorties de simulation (les fichiers de référence vont dans tests/golden/, versionnés)
+/runs/
+
+# Divers
+.DS_Store
+.idea/
+.vscode/

@@ -1,0 +1,14 @@
+---
+paths:
+  - "legislation/**"
+  - "src/legislation/**"
+---
+- Le code Catala est écrit en **syntaxe française**, en programmation littéraire : le texte de l'article cité précède sa traduction en code.
+- Chaque définition cite :
+  - son **article** (code, numéro, version) ;
+  - ses **dates d'effet**, quand elle dépend de la date ou de la génération.
+- Chaque champ d'application a au moins un **cas type** testé avec Clerk. Le calcul attendu est détaillé à la main en commentaire, avec les valeurs des barèmes utilisées (skill `cas-type`).
+- Une simplification par rapport au texte s'accompagne d'une entrée dans `docs/ecarts-au-droit.md`, dans le même commit.
+- Côté C++, le code généré par Catala n'est jamais modifié à la main. Les conversions entre types du modèle (`Cents`, `Trimestres`, `Date`…) et types Catala vivent **uniquement** dans l'adaptateur du backend (`src/legislation/`).
+- L'interface `LegislationBackend` s'appelle par lot, sur des vues de colonnes (SPEC.md § 7.2). Elle ne doit rien exposer qui soit propre à Catala, pour qu'un backend natif puisse la remplacer.
+- Les paramètres de réforme passent par des variables `contexte` (SPEC.md § 7.5). Une valeur qui pourrait faire l'objet d'une réforme paramétrique ne doit pas être écrite en dur.

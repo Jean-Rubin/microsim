@@ -1,0 +1,374 @@
+# Spécification — modèle de microsimulation dynamique des retraites
+
+*Version 0.2 — 12 décembre 2026 — issue de l'interview de cadrage ; Q1 à Q3 tranchées. Nom du projet à définir.*
+
+Légende des statuts :
+
+- **[D]** décidé lors de l'interview ;
+- **[P]** proposé par défaut, à confirmer ;
+- **[Q]** question ouverte, à trancher avant le jalon indiqué.
+
+---
+
+## 1. Objectifs et périmètre
+
+### 1.1 Finalités [D]
+
+1. **Évaluation de réformes** : effets redistributifs d'une réforme par rapport à la législation de référence, ventilés par génération, sexe, décile (de salaire de carrière ou de pension), régime.
+2. **Outil d'apprentissage** : maîtriser l'ensemble de la chaîne (population, comportements, législation, calibration), sans contrainte de production.
+
+Hors objectif : projections financières à caractère officiel, pilotage automatique du système, bouclage macroéconomique.
+
+### 1.2 Cadre [D]
+
+- Projet **personnel, open source**.
+- Population **uniquement synthétique** : aucune microdonnée confidentielle. Le dépôt entier peut être public et tout le code peut être développé avec un assistant.
+- Licence **[D] Apache-2.0**, identique à celle de Catala. Conséquence : on ne reprend **aucun code de Destinie 2**, qui est sous GPL-3. S'en inspirer reste possible : documentation, méthodes publiées.
+
+### 1.3 Champ législatif de la première version complète [D]
+
+| Bloc | Contenu |
+| :- | :- |
+| Salariés du privé | Régime général (CNAV) + Agirc-Arrco |
+| Fonction publique | SRE (État) et CNRACL (territoriale, hospitalière), dont catégories actives |
+| Droits dérivés et minima | Réversion (tous régimes du champ), minimum contributif, minimum garanti FP, ASPA |
+
+Conséquence : les **polypensionnés privé/public** entrent dans le champ.
+
+Hors champ en V1 : indépendants, régimes spéciaux.
+
+**[Q]** Statut du cumul emploi-retraite et de la retraite progressive.
+
+---
+
+## 2. Vue d'ensemble de l'architecture
+
+```
+ ┌──────────────────────────────────────────────────────────────────────┐
+ │ Scénarios (fichiers TOML)  →  CLI  →  sorties Parquet + manifeste    │
+ └───────────────────────────────┬──────────────────────────────────────┘
+                                 │
+ ┌───────────────────────────────▼──────────────────────────────────────┐
+ │ Moteur C++23 orienté données (tables en colonnes, typage fort)       │
+ │                                                                      │
+ │  [1] Population synthétique initiale (génération ; calage dès J5)    │
+ │  [2] Boucle annuelle :                                               │
+ │        a. transitions en temps continu (épisodes, risques concurrents)│
+ │        b. événements démographiques datés, marché matrimonial        │
+ │        c. alignement démographique                                   │
+ │        d. bilan annuel → couche d'adaptation légale                  │
+ │        e. appels législatifs : acquisition / liquidation / service   │
+ │        f. décision de départ (module interchangeable)                │
+ │  [3] Agrégation, comparaison référence/réforme                       │
+ └───────────────────────────────┬──────────────────────────────────────┘
+                                 │ interface LegislationBackend (concept C++)
+              ┌──────────────────┴───────────────────┐
+     ┌────────▼─────────┐                   ┌────────▼─────────┐
+     │ Backend Catala   │  (V1)             │ Backend natif C++│ (si nécessaire)
+     │ compilé en C     │                   │ optimisé         │
+     └──────────────────┘                   └──────────────────┘
+```
+
+Principes transverses [D] :
+
+- **C++ intégral pour le simulateur.**
+- **Conception orientée données** : tables en colonnes ; les modules sont des fonctions sur des colonnes.
+- **Garanties par le typage** : grandeurs et contrats de modules vérifiés à la compilation.
+- **Paramètres et scénarios comme données.**
+- **Législation derrière une interface à backends interchangeables.**
+
+---
+
+## 3. Modèle temporel [D]
+
+### 3.1 Principe : épisodes en temps continu, bilan annuel
+
+- La simulation avance par **années civiles**.
+- À l'intérieur de chaque année [t, t+1), la situation de chaque individu évolue en **temps continu**. Les transitions sont tirées de **modèles de durée à risques concurrents**.
+- Une même année peut donc contenir plusieurs épisodes, par exemple emploi puis chômage puis emploi. Un pas annuel strict ne sait pas représenter ce cas.
+- En fin d'année, un **bilan annuel** agrège les épisodes de l'année et produit les entrées législatives : salaires soumis à cotisation, périodes assimilées, durées par régime, etc.
+- Les événements **datés** (naissance, décès, mise en couple, séparation, départ à la retraite) portent une date précise.
+
+### 3.2 Algorithme de transition [P]
+
+- Les risques sont **constants par morceaux**, avec coupure aux anniversaires et au 1er janvier, pour suivre des covariables qui varient dans le temps.
+- Pour un individu au temps s : on tire une durée par risque concurrent, par inversion du risque cumulé à partir d'une uniforme, puis on retient le minimum. On applique la transition et on recommence jusqu'à dépasser t+1.
+- Vectorisation **par tours** : tous les individus actifs tirent leur prochain événement. Ceux dont la date reste dans l'année passent au tour suivant.
+- Les interactions de population (marché matrimonial) ne se règlent pas individu par individu. Les individus entrent dans un état « en recherche » par un risque ; l'appariement se fait ensuite par fenêtre (annuelle, **[Q]** ou trimestrielle).
+
+### 3.3 Représentation du temps
+
+- **[P]** Dates internes au jour (`std::chrono::sys_days`), cohérentes avec les dates Catala.
+- **[P]** Départs en retraite au **1er du mois**, comme en droit.
+- **[D]** Année de départ **T0 = 2020**. **[P]** Horizon **2070**, comme les exercices du COR.
+
+---
+
+## 4. Population et ménages
+
+### 4.1 Entités [D : ménages complets]
+
+| Table | Contenu principal |
+| :- | :- |
+| `Personnes` | sexe, date de naissance, diplôme, date de décès, ménage courant, état courant |
+| `Unions` | deux personnes, dates de début et de fin, motif de fin (séparation, veuvage) |
+| `Filiations` | parent ↔ enfant, enfant élevé ou non (pour les majorations et les durées) |
+| `Ménages` | composition courante ; départ des enfants, cohabitation |
+| `Épisodes` | personne, début, fin, état, attributs (salaire, régime, catégorie FP, …) |
+| `Droits` | état des droits par régime (durées, points, salaires portés au compte, …) |
+| `Pensions` | pensions en cours de service, par régime et par type (droit propre, réversion) |
+
+**[P]** Identifiants stables égaux aux indices :
+
+- jamais de suppression : un décès met à jour un indicateur ;
+- les entrées (naissances, migrations) s'ajoutent en fin de table ;
+- compactage éventuel hors de la boucle chaude seulement.
+
+### 4.2 États des épisodes [P]
+
+Emploi privé, emploi FP (sédentaire / actif), chômage indemnisé, chômage non indemnisé, maladie / invalidité, études, inactivité, retraite.
+
+### 4.3 Population synthétique initiale
+
+La population initiale est construite en deux phases.
+
+#### Phase 1 (J1 à J4) — purement synthétique [D]
+
+On ne demande à la population générée **aucune propriété statistique**. Elle doit seulement respecter les **contraintes de types** et les **invariants** du modèle. Elle sert à faire tourner et à tester la mécanique, pas à produire des résultats interprétables.
+
+- **Générateur** : il tire, à T0 = 2020, des personnes, des ménages, des unions, des filiations et un **historique d'épisodes passés complet**. Les lois de tirage sont arbitraires mais bornées.
+- **Droits cohérents par construction [P]** : les droits à T0 sont obtenus en **rejouant l'acquisition** (backend législatif) sur les épisodes passés. Les pensions des retraités présents à T0 sont obtenues en rejouant la **liquidation** à leur date de départ. L'invariant « droits = acquisition(épisodes) » est donc vrai dès le départ, sans imputation.
+- Quand une règle n'existe pas encore pour une période passée, la version simplifiée en vigueur est appliquée rétroactivement. C'est une simplification à inscrire au registre (§ 6).
+- **Validation** : une fonction `valider(Population)` contrôle tous les invariants. Elle s'applique à la population générée, puis à chaque année simulée dans les builds de débogage (§ 12).
+
+Invariants minimaux [P] :
+
+- dates de naissance dans un intervalle plausible pour les âges présents ;
+- épisodes d'une même personne sans chevauchement, et tous terminés avant T0 ou en cours à T0 ;
+- unions entre deux adultes vivants aux dates de l'union ;
+- écart d'âge parent-enfant dans des bornes fixées ;
+- un retraité a une date de liquidation postérieure à l'âge minimal en vigueur ;
+- montants monétaires positifs ou nuls ;
+- chaque personne appartient à exactement un ménage.
+
+#### Phase 2 (J5) — réalisme statistique
+
+- **Calage** de la population générée sur des marges publiées (Insee, DREES, COR) : structure par âge, sexe et statut, durées validées par génération, distribution des pensions, etc.
+- **Entiérisation par duplication [D]** :
+  1. On met les poids de calage à l'échelle de la taille de population voulue (§ 8.3).
+  2. Chaque unité est dupliquée selon la partie entière de son poids.
+  3. **[P]** La partie fractionnaire est traitée par arrondi aléatoire, ce qui préserve l'espérance.
+- L'unité dupliquée est le **ménage entier**, pour ne pas casser les liens familiaux.
+- **Chaque copie reçoit son propre identifiant.** Comme les tirages aléatoires sont indexés par identifiant (§ 9), les copies partagent leur passé mais leurs trajectoires futures divergent.
+- La population calée doit continuer à respecter tous les invariants de la phase 1.
+
+---
+
+## 5. Comportements
+
+### 5.1 Démographie [D : alignée]
+
+- Mortalité, fécondité et solde migratoire **alignés sur les projections de population de l'Insee** (hypothèse centrale et variantes).
+- **[P]** Méthode d'alignement : mise à l'échelle des risques (décalage du logit ou du log-risque) par cellule, pour retrouver les totaux projetés à chaque date.
+- Unions, séparations, remises en couple : risques tirés de la littérature, puis appariement (§ 3.2).
+
+### 5.2 Marché du travail
+
+- Transitions entre états d'épisode : risques concurrents dépendant de l'âge, du sexe, du diplôme et de la durée dans l'état.
+- Salaires **[P]** : effet individuel fixe + composante persistante + croissance générale exogène. Le niveau est fixé à l'entrée dans un épisode d'emploi et évolue ensuite.
+- **[P]** Cadrage macro minimal, en séries exogènes par scénario : croissance du salaire moyen, inflation, plafond de la Sécurité sociale. Ces séries sont indispensables pour les revalorisations, même sans bouclage macro.
+
+### 5.3 Départ à la retraite [D : modules interchangeables]
+
+Interface commune : à partir de l'état légal d'un individu, le module renvoie une date de départ ou un risque mensuel de départ.
+
+| Module | Description | Jalon |
+| :- | :- | :- |
+| `TauxPlein` | Départ dès que le taux plein est atteint (ou à l'âge d'annulation de la décote) | J1 |
+| `HasardCale` | Risque mensuel selon l'âge et l'écart au taux plein | J3 |
+| `ValeurOption` | Arbitrage à la Stock-Wise | J5 |
+
+Point d'attention : `ValeurOption` doit calculer la pension pour de nombreuses dates de départ possibles. Le nombre d'appels au backend législatif est multiplié d'autant (§ 7.4).
+
+---
+
+## 6. Couche d'adaptation légale [D]
+
+Elle traduit l'état simulé en entrées législatives. La législation demande des informations que le modèle ne produit pas toujours de façon crédible : chaque écart de ce type est **déclaré**, jamais implicite.
+
+### 6.1 Registre des écarts au droit
+
+Fichier versionné `docs/ecarts-au-droit.md`, avec une entrée par dispositif :
+
+- dispositif et référence juridique ;
+- traitement : **simplification documentée** ou **imputation stochastique** [D] ;
+- justification, et source de la distribution d'imputation ;
+- sens attendu du biais sur les indicateurs ;
+- test associé.
+
+### 6.2 Premières entrées pressenties [P]
+
+| Dispositif | Traitement pressenti |
+| :- | :- |
+| Enfants élevés (majorations, durées) | Produit par le module ménages : aucun écart |
+| Périodes assimilées (chômage, maladie) | Produites par les épisodes : règles d'assimilation dans le bilan annuel |
+| Catégories actives FP | Imputation stochastique à l'entrée dans un emploi FP, calée sur des parts publiées |
+| Carrières longues (début de carrière) | Produit par l'historique d'épisodes ; simplification à documenter si nécessaire |
+| AVPF, invalidité, bonifications FP | À instruire : simplification ou imputation |
+
+Les imputations utilisent le générateur aléatoire avec une **clé de module dédiée**. Elles sont donc identiques entre référence et réforme.
+
+---
+
+## 7. Interface législative et backends
+
+### 7.1 Découpage de la législation [D]
+
+Le droit est vu comme une **fonction de transition annuelle**, en trois familles :
+
+- **Acquisition** : droits à t−1 + bilan de l'année t → droits à t (durées, salaires portés au compte, points, services FP).
+- **Liquidation** : droits + date de départ + situation familiale → pension par régime (taux, décote / surcote, proratisation, minima, majorations).
+- **Service** : pension à t−1 + date → pension revalorisée ; réversion au décès du conjoint ; ASPA.
+
+La dépendance aux dates (quelle règle s'applique à quelle génération et à quelle date) reste dans la législation, pas dans le moteur.
+
+### 7.2 Contrat C++ [P]
+
+- Un *concept* `LegislationBackend` expose les trois familles sous forme **d'appels par lot**, sur des vues de colonnes d'une sous-population.
+- Les types d'entrée et de sortie sont **ceux du modèle** (`Cents`, `Trimestres`, `Date`, …), pas ceux du runtime Catala. La conversion vit dans l'adaptateur du backend.
+- Le backend est choisi par le fichier de scénario.
+
+### 7.3 Backends [D : Catala seul d'abord]
+
+- **V1 : Catala compilé en C**, syntaxe française **[P]**, avec le texte de loi en programmation littéraire.
+- **Backend natif C++** : écrit **seulement si les mesures l'exigent** (performance, stabilité). S'il voit le jour, il est validé par **test différentiel** contre le backend Catala sur des carrières aléatoires. **[Q]** La politique de tolérance sera fixée à ce moment-là : exactitude au centime par défaut, écarts admis seulement s'ils sont bornés et inscrits au registre.
+
+### 7.4 Points à mesurer dès J1
+
+- Débit du backend Catala-C : appels par seconde, en mono-thread et en multi-thread.
+- Sûreté en parallèle du runtime (état global ?) et nombre d'allocations par appel.
+- Coût de l'arithmétique à précision arbitraire par rapport à des int64.
+- Exposition des variables `contexte` dans l'interface C, qui conditionne les réformes paramétriques sans recompilation (§ 7.5).
+- Ergonomie de la conversion colonnes → structures Catala.
+
+Si le runtime n'est pas sûr en parallèle, on parallélise **par processus** (réplications, tirages ABC) plutôt que par thread.
+
+### 7.5 Réformes
+
+- **Paramétriques** (âge légal, durée requise, taux de décote, revalorisation) : variables `contexte` redéfinies par le scénario.
+- **Structurelles** (nouvelle formule, système à points) : module Catala alternatif, compilé séparément, avec le même contrat d'appel.
+
+---
+
+## 8. Paramètres, calibration, incertitude
+
+### 8.1 Sources [D]
+
+- **Littérature** pour les coefficients structurels : Destinie, Trajectoire, Aphrodite, articles.
+- **Bayésien / ABC** pour les paramètres incertains, contre des moments publiés : âge moyen de départ par génération, durées validées, distribution des pensions, taux d'emploi des seniors, etc.
+
+### 8.2 Organisation
+
+- Paramètres, barèmes, cibles d'alignement et scénarios sont des **fichiers de données** validés contre un **schéma**.
+- **[P]** Les structures C++ de paramètres sont générées à partir de ce schéma : un fichier incompatible est rejeté au chargement.
+- La chaîne ABC est **séparée** du moteur. Elle lance le moteur, lit ses sorties et produit des tirages a posteriori versionnés. **[Q]** Langage de cette chaîne (R ou Python).
+- Les projections finales tournent sur un **ensemble de tirages a posteriori**. Les bandes d'incertitude combinent incertitude des paramètres et variance Monte Carlo, et la part de chacune est rapportée séparément.
+
+### 8.3 Taille de population [D : paramétrable]
+
+- Petite (10³–10⁴) pour l'ABC, qui demande des milliers de simulations.
+- Grande (10⁵–10⁶) pour les projections finales.
+- **[P]** Objectifs de performance à fixer après les mesures de J1, à titre indicatif : 10⁵ individus de 2025 à 2070 en moins de 30 s sur un portable.
+
+---
+
+## 9. Aléa et déterminisme [P]
+
+- Générateur à compteur **Philox (Random123)**.
+- Clé = (graine, module, année) ; compteur = (identifiant individuel, rang de l'événement dans l'année).
+- **Nombres aléatoires communs** : référence et réforme reçoivent exactement les mêmes tirages.
+- Résultats **identiques au bit près, quel que soit le nombre de threads**. C'est un test de non-régression à part entière.
+- Une comparaison référence/réforme fait toujours tourner les deux scénarios **ensemble**, et les écarts sont calculés individu par individu.
+
+---
+
+## 10. Scénarios, sorties, interface [D : CLI + web]
+
+- **CLI** : `microsim run scenario.toml`. Un scénario se compose d'une base et de surcouches :
+  - paramètres et législation (module, valeurs des variables `contexte`) ;
+  - choix des modules comportementaux ;
+  - backend législatif ;
+  - graine, taille de population, nombre de réplications, horizon.
+- **Sorties** en Parquet :
+  - agrégats par année et par sous-population ;
+  - écarts appariés référence/réforme ;
+  - panel individuel (en option) ;
+  - **manifeste** : hash git, hash des paramètres, graine, version du compilateur Catala.
+- **Interface web** (jalon J6) : exploration des sorties Parquet existantes, sans lancer de simulation lourde. **[Q]** Technologie : tableau de bord Quarto + DuckDB-WASM, ou autre.
+- Pas de package R ni de module Python en V1. Les sorties Parquet restent lisibles depuis R et Python.
+
+---
+
+## 11. Choix techniques [P]
+
+| Sujet | Choix |
+| :- | :- |
+| Langage, norme | C++23 (`std::expected`, *concepts*, `std::chrono` calendaire) |
+| Construction | CMake + presets, vcpkg, ccache ; GCC et Clang |
+| Avertissements | `-Wall -Wextra -Wconversion -Werror` ; `-fmax-errors=3` / `-ferror-limit=3` |
+| Analyse | clang-tidy ; builds ASan/UBSan et TSan |
+| Tests | Catch2 ; RapidCheck (propriétés) ; Google Benchmark |
+| Parallélisme | OpenMP sur les colonnes ; parallélisme par processus pour réplications et ABC |
+| E/S | Arrow C++ / Parquet ; TOML pour les scénarios |
+| Législation | Catala (syntaxe française), construction et tests via Clerk |
+
+### Garanties par le typage
+
+- Types forts : `Cents` (int64), `Trimestres`, `Points`, `Annee`, `Date`, `PersonId`. Pas de `double` pour la monnaie.
+- Chaque module déclare ses lectures et écritures (`System<Reads<…>, Writes<…>>`). Un registre `constexpr` vérifie qu'une colonne n'est écrite que par un seul module par étape, et qu'aucune colonne n'est lue avant d'avoir été produite.
+- `enum class` pour tous les états ; `std::expected` pour les erreurs de chargement.
+
+---
+
+## 12. Vérification
+
+Une tâche n'est terminée que si les vérifications applicables passent :
+
+1. **Compilation** sans avertissement, avec GCC et Clang.
+2. **Tests unitaires** de chaque module.
+3. **Cas types législatifs** : carrières fictives dont la pension est calculée à la main à partir des barèmes publiés, testées dans Catala (Clerk) **et** via l'adaptateur C++.
+4. **Invariants**, testés par propriétés : personne ne meurt deux fois, les épisodes d'un individu ne se chevauchent pas, les durées validées ne dépassent pas les durées possibles, une union relie deux personnes vivantes, etc. La même fonction `valider(Population)` s'applique à la population générée (§ 4.3), puis après chaque année simulée dans les builds de débogage.
+5. **Déterminisme** : sorties identiques avec 1 et N threads, et d'une exécution à l'autre à graine égale.
+6. **Non-régression** : sorties de référence sur une petite population figée.
+7. **Alignement** : totaux démographiques simulés égaux aux cibles, à tolérance près.
+8. **Sanitizers** (en CI) : ASan/UBSan sur toute la suite, TSan sur les sections parallèles.
+
+---
+
+## 13. Jalons
+
+| Jalon | Contenu | Critère de fin |
+| :- | :- | :- |
+| **J1 — squelette de bout en bout** [D] | Population purement synthétique à T0 = 2020 (invariants seulement, droits rejoués, § 4.3) ; mortalité et naissances alignées ; épisodes emploi/chômage en temps continu ; salaire simple ; bilan annuel ; **régime général simplifié en Catala compilé en C** (durée, salaire annuel moyen, taux, décote / surcote) ; départ `TauxPlein` ; un contrefactuel (âge légal + 1 an) ; CLI + Parquet ; nombres aléatoires communs ; **mesures du § 7.4** | Contrefactuel apparié reproductible ; rapport de mesures du backend |
+| J2 — ménages et réversion | Unions, séparations, filiations, appariement ; majorations pour enfants ; réversion RG | Cas types réversion |
+| J3 — Agirc-Arrco et minima | Points Agirc-Arrco ; minimum contributif ; ASPA ; module `HasardCale` | Cas types ; registre des écarts à jour |
+| J4 — fonction publique | SRE, CNRACL, catégories actives (imputation), polypensionnés privé/public | Cas types polypensionnés |
+| J5 — calibration | Calage de la population initiale et entiérisation par duplication (§ 4.3, phase 2) ; chaîne ABC ; projections sur tirages a posteriori ; module `ValeurOption` | Moments cibles reproduits ; bandes d'incertitude |
+| J6 — interface web | Exploration des sorties | Tableau de bord sur un jeu de scénarios |
+
+Décision prévue après J1 : garder Catala dans la boucle, ou ajouter un backend natif validé par test différentiel (§ 7.3).
+
+---
+
+## 14. Questions ouvertes (récapitulatif)
+
+| # | Question | À trancher avant |
+| :- | :- | :- |
+| ~~Q1~~ | ~~Licence~~ → Apache-2.0, sans code Destinie | tranchée |
+| ~~Q2~~ | ~~Pondérée ou entiérisée~~ → entiérisation par duplication de ménages | tranchée |
+| ~~Q3~~ | ~~Année T0~~ → 2020, population purement synthétique jusqu'à J5 | tranchée |
+| Q4 | Fenêtre d'appariement matrimonial (annuelle ou trimestrielle) | J2 |
+| Q5 | Cumul emploi-retraite, retraite progressive | J3 |
+| Q6 | Langage de la chaîne ABC (R ou Python) | J5 |
+| Q7 | Politique de tolérance du test différentiel, si un backend natif est écrit | après J1 |
+| Q8 | Technologie de l'interface web | J6 |

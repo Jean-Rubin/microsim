@@ -1,0 +1,42 @@
+# microsim
+
+Modèle de microsimulation dynamique des retraites, en C++23, avec une législation en Catala.
+
+- La spécification de référence est `SPEC.md`.
+- Le plan du jalon en cours est `docs/plan-J1.md` : une tâche par session.
+
+## Commandes
+
+- Configurer : `cmake --preset dev` (Debug + ASan/UBSan). Autres presets : `tsan`, `release`.
+- Compiler : `cmake --build --preset dev`
+- Tests rapides : `ctest --preset dev -L fast`
+- Un seul test : `./build/dev/tests/microsim_tests "<nom du TEST_CASE>"`
+- Vérification complète (dev + tsan + release, tous les tests) : `scripts/check-full.sh`
+- Catala : voir `legislation/README.md`
+
+Le hook `Stop` lance `scripts/check-fast.sh` (compilation + tests `[fast]`). Tu ne peux pas terminer tant qu'il échoue.
+
+## Conventions
+
+- **Langue** :
+  - Identifiants en anglais.
+  - Les notions juridiques françaises gardent leur nom, sans accents : `Trimestres`, `decote`, `sam`, `aspa`, `reversion`.
+  - Commentaires et documentation en français.
+- **Types forts** : `include/microsim/types.hpp`.
+  - Jamais de `double` ni d'entier nu pour de la monnaie (`Cents`), une durée légale (`Trimestres`) ou un identifiant (`PersonId`…).
+  - Une nouvelle grandeur s'ajoute comme nouveau type, pas comme alias d'entier.
+- **Données en colonnes** :
+  - Pas de `struct Individu` ni de vecteur d'objets.
+  - Une table est un ensemble de colonnes de même longueur. Un module est une fonction sur des colonnes qui déclare ce qu'il lit et ce qu'il écrit (SPEC.md § 11).
+- **Aléa** :
+  - Uniquement via l'API Philox du projet, à créer à la tâche 2.
+  - Jamais `rand`, `std::random_device`, `std::mt19937`, ni un générateur partagé entre threads.
+- **Écarts au droit** : toute simplification ou imputation par rapport à la législation est inscrite dans `docs/ecarts-au-droit.md`, dans le même commit.
+- **Dépendances** : uniquement via `cmake/deps.cmake`, version épinglée, et seulement quand la tâche en cours en a besoin.
+- **Erreurs** : `std::expected` pour le chargement de données et de paramètres. Pas d'exceptions dans les boucles de simulation.
+
+## Pièges
+
+- `-Werror` est actif, y compris `-Wconversion` et `-Wsign-conversion` : convertir explicitement, ne jamais désactiver un avertissement localement sans le justifier en commentaire.
+- Les dépendances sont déclarées `SYSTEM` dans `FetchContent` : leurs en-têtes ne doivent pas déclencher nos avertissements. Toute nouvelle dépendance suit le même modèle.
+- Sanitizers : ASan et TSan sont incompatibles, d'où deux presets distincts.
