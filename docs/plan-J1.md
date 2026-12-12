@@ -35,7 +35,7 @@ Le choix des tâches 1 et 2 est délibéré : ce sont les incertitudes technique
     - Essai technique : `legislation/essais/essai_c.catala_fr` (pas du droit), 3 cas types Clerk, adaptateur `src/legislation/essai_c.cpp`, 3 tests C++ `[fast][legislation]` (dont la redéfinition d'un `contexte` et la remontée d'une erreur Catala).
     - Constats (détail dans `docs/mesures-catala-J1.md`) :
       - les `contexte` sont exposés dans l'interface C sous forme d'entrées optionnelles, ce qui confirme SPEC.md § 7.5 ;
-      - le runtime n'est pas sûr en multi-thread : un `mpz_t` global (`zconst_100`) est réinitialisé à chaque appel, et le plantage est reproduit avec 4 threads. Un correctif est proposé en amont ; le choix entre threads et processus se fera à la tâche 12 ;
+      - le runtime n'est pas sûr en multi-thread : un `mpz_t` global (`zconst_100`) est réinitialisé à chaque appel, et le plantage est reproduit avec 4 threads. Un correctif et deux issues sont rédigés pour l'amont, pas encore publiés ; le choix entre threads et processus se fera à la tâche 12 ;
       - deux défauts du runtime sont neutralisés de façon ciblée : une fuite de 8 octets dans `catala_init` (suppression LSan) et l'arithmétique sur un pointeur nul dans `catala_malloc` (`-fno-sanitize=pointer-overflow` sur la seule bibliothèque Catala).
     - Arrondi de l'argent constaté : au centime le plus proche, égalité loin de zéro, à chaque multiplication.
     - Clang 18 ne fournit pas `std::expected` avec libstdc++ (`__cpp_concepts` = 201907). La CI passe à Clang 19 ; elle installe aussi opam et Catala (cache de `~/.opam`) et lance `clerk test` puis `clerk test --backend c`.

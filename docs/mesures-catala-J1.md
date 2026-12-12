@@ -71,10 +71,10 @@ C'est ce qui conditionne la réponse au § 7.4 (« parallélisme par thread ou p
 - 1 thread : 3 réussites sur 3 ;
 - en déclarant seulement `zconst_100` en `__thread` : 10 réussites sur 10, et TSan ne signale rien.
 
-**Conclusion** : en l'état, le runtime 1.3.2 **n'est pas sûr** si plusieurs threads appellent `catala_do` en même temps. Un correctif est proposé en amont (§ 4). Il y a trois options à évaluer à la tâche 12 :
+**Conclusion** : en l'état, le runtime 1.3.2 **n'est pas sûr** si plusieurs threads appellent `catala_do` en même temps. Un correctif est rédigé pour l'amont (§ 4). Il y a trois options à évaluer à la tâche 12 :
 
 1. Paralléliser par processus (SPEC.md § 7.4) ;
-2. Proposer en amont un correctif (rendre `zconst_100` `__thread`, ou l'initialiser une seule fois en mode persistant) ;
+2. Faire accepter en amont le correctif du § 4 (supprimer `zconst_100`), ou l'appliquer localement en attendant ;
 3. Sérialiser les appels.
 
 ## 4. Défaut constaté : fuite à l'initialisation
@@ -83,11 +83,11 @@ Au premier `catala_do`, `catala_init` alloue `zconst_100` avec le `malloc` par d
 
 Elle est neutralisée de façon ciblée (`__lsan_default_suppressions`, motif `leak:catala_init`) dans `src/legislation/essai_c.cpp`.
 
-**Signalement en amont** : trois issues sont rédigées (fuite, pointeur nul, threads), avec leurs reproductions minimales. Le correctif proposé supprime `zconst_100` : on divise directement par 100 (`mpz_tdiv_qr_ui`, ou un `mpz_t` local), et on compare des tailles dans `catala_malloc`. Il règle les trois défauts, et donne des arrondis identiques octet pour octet à ceux du runtime actuel, de −1 000 € à +1 000 €.
+**Signalement en amont** : deux issues sont rédigées, pas encore publiées, avec leurs reproductions minimales. La première couvre la fuite et le plantage multi-thread, qui ont la même cause (`zconst_100`) ; la seconde, le pointeur nul de `catala_malloc`. Le correctif proposé supprime `zconst_100` : on divise directement par 100 (`mpz_tdiv_qr_ui`, ou un `mpz_t` local), et on compare des tailles dans `catala_malloc`. Il règle les trois défauts, et donne des arrondis identiques octet pour octet à ceux du runtime actuel, de −1 000 € à +1 000 €.
 
 ### Comportement indéfini dans `catala_malloc`
 
-Sur un tas vide (premier appel d'un thread), `catala_malloc` calcule `ptr + sz` alors que `ptr` vaut `NULL`, avant de tester la place restante. C'est formellement indéfini, sans effet en pratique. UBSan de Clang 19 l'arrête (« applying non-zero offset to null pointer ») ; GCC 13 ne le relève pas. Le contrôle `pointer-overflow` est retiré pour la seule bibliothèque `microsim_catala_c` (`cmake/catala.cmake`). Signalé en amont avec le défaut précédent.
+Sur un tas vide (premier appel d'un thread), `catala_malloc` calcule `ptr + sz` alors que `ptr` vaut `NULL`, avant de tester la place restante. C'est formellement indéfini, sans effet en pratique. UBSan de Clang 19 l'arrête (« applying non-zero offset to null pointer ») ; GCC 13 ne le relève pas. Le contrôle `pointer-overflow` est retiré pour la seule bibliothèque `microsim_catala_c` (`cmake/catala.cmake`). C'est l'objet de la seconde issue.
 
 ## 5. Arithmétique et arrondis
 
