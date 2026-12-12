@@ -12,11 +12,16 @@ Le choix des tâches 1 et 2 est délibéré : ce sont les incertitudes technique
 
 ---
 
-- [ ] **0. Mise en route**
+- [x] **0. Mise en route**
   - Faire compiler le squelette avec GCC et Clang, et passer la CI au vert.
   - Ajouter `LICENSE` : texte officiel Apache-2.0, récupéré sur apache.org, sans le retaper.
   - Vérifier que le hook `Stop` bloque bien la fin de tour en cas d'erreur.
   - *Fin* : CI verte ; démonstration du hook (introduire une erreur, constater le blocage, l'enlever).
+  - *Notes* :
+    - En local, GCC 13 + TSan plantait au démarrage (« unexpected memory mapping ») à cause de la forte entropie ASLR des noyaux récents. Les tests TSan passent donc par `setarch -R` (`CROSSCOMPILING_EMULATOR` dans `tests/CMakeLists.txt`). Clang 18 et GCC 14 n'en ont pas besoin, mais ce réglage ne les gêne pas.
+    - Vérifié : en local, GCC 13 et Clang 18 × dev, tsan et release ; en CI (run 48912458323), GCC 14 et Clang 18 × dev, tsan et release.
+    - `LICENSE` provient de https://www.apache.org/licenses/LICENSE-2.0.txt (sha256 `cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30`).
+    - Hook démontré avec une conversion `size_t` → `int` volontaire : `-Werror=conversion` fait échouer la compilation, le script sort avec le code 2 et la fin de tour est bloquée ; une fois l'erreur retirée, il sort avec le code 0.
 
 - [ ] **1. Outillage Catala**
   - Installer Catala (opam) et Clerk, et documenter la procédure exacte dans `legislation/README.md`.
