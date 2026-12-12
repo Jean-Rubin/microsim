@@ -1,0 +1,559 @@
+#include "microsim/population/validate.hpp"
+
+#include "microsim/calendar.hpp"
+#include "microsim/table/group_index.hpp"
+
+#include <algorithm>
+#include <cstddef>
+#include <optional>
+#include <tuple>
+#include <type_traits>
+#include <utility>
+#include <vector>
+
+// Organisation et complexité
+// --------------------------
+// Phase A (structurelle) : intégrité des références. Une ligne dont une
+// référence est invalide est retirée de la phase B (masque `ok`), de même qu'une
+// union dont les deux partenaires sont identiques : on ne lit jamais hors bornes
+// et une erreur de référence ne provoque pas de violations en cascade.
+//
+// Phase B (sémantique) : contrôles ligne à ligne, puis contrôles par personne à
+// l'aide d'index CSR (GroupIndex, tri par dénombrement en O(P + n)).
+//
+// Coût, pour P personnes et n lignes au total :
+//   - population valide : O(P + n) ;
+//   - au pire : O(n log n), à cause du tri par date de début des groupes
+//     d'épisodes mal ordonnés et des unions de chaque personne, des tris de
+//     petits groupes (doublons de filiations et de pensions) et du tri final
+//     des violations.
+
+namespace microsim {
+
+std::string_view invariant_name(InvariantId id) noexcept {
+    switch (id) {
+        case InvariantId::PersonHouseholdRef: return "PersonHouseholdRef";
+        case InvariantId::UnionPartnerARef: return "UnionPartnerARef";
+        case InvariantId::UnionPartnerBRef: return "UnionPartnerBRef";
+        case InvariantId::FiliationParentRef: return "FiliationParentRef";
+        case InvariantId::FiliationChildRef: return "FiliationChildRef";
+        case InvariantId::EpisodePersonRef: return "EpisodePersonRef";
+        case InvariantId::DroitsRgPersonRef: return "DroitsRgPersonRef";
+        case InvariantId::PensionPersonRef: return "PensionPersonRef";
+        case InvariantId::AgeOutOfRange: return "AgeOutOfRange";
+        case InvariantId::DeathDateOutOfRange: return "DeathDateOutOfRange";
+        case InvariantId::UnionSamePerson: return "UnionSamePerson";
+        case InvariantId::UnionEmpty: return "UnionEmpty";
+        case InvariantId::UnionAfterAsOf: return "UnionAfterAsOf";
+        case InvariantId::UnionEndReasonMismatch: return "UnionEndReasonMismatch";
+        case InvariantId::UnionWidowhoodWithoutDeath: return "UnionWidowhoodWithoutDeath";
+        case InvariantId::UnionPartnerNotAdult: return "UnionPartnerNotAdult";
+        case InvariantId::UnionPartnerDeadDuringUnion: return "UnionPartnerDeadDuringUnion";
+        case InvariantId::UnionOverlap: return "UnionOverlap";
+        case InvariantId::ParentAgeGap: return "ParentAgeGap";
+        case InvariantId::FiliationDuplicate: return "FiliationDuplicate";
+        case InvariantId::EpisodeEmpty: return "EpisodeEmpty";
+        case InvariantId::EpisodeBeforeBirth: return "EpisodeBeforeBirth";
+        case InvariantId::EpisodeAfterDeath: return "EpisodeAfterDeath";
+        case InvariantId::EpisodeAfterAsOf: return "EpisodeAfterAsOf";
+        case InvariantId::EpisodeOverlap: return "EpisodeOverlap";
+        case InvariantId::EpisodeOrder: return "EpisodeOrder";
+        case InvariantId::EpisodeWageNegative: return "EpisodeWageNegative";
+        case InvariantId::WageOutsideEmployment: return "WageOutsideEmployment";
+        case InvariantId::DroitsRgYearOutOfRange: return "DroitsRgYearOutOfRange";
+        case InvariantId::DroitsRgYearOrder: return "DroitsRgYearOrder";
+        case InvariantId::TrimestresOutOfRange: return "TrimestresOutOfRange";
+        case InvariantId::SalairePorteAuCompteNegative: return "SalairePorteAuCompteNegative";
+        case InvariantId::PensionBeforeMinAge: return "PensionBeforeMinAge";
+        case InvariantId::PensionAfterAsOf: return "PensionAfterAsOf";
+        case InvariantId::PensionAfterDeath: return "PensionAfterDeath";
+        case InvariantId::PensionAmountNegative: return "PensionAmountNegative";
+        case InvariantId::PensionDuplicate: return "PensionDuplicate";
+    }
+    return {};
+}
+
+ViolationEntity entity_of(InvariantId id) noexcept {
+    switch (id) {
+        case InvariantId::PersonHouseholdRef:
+        case InvariantId::AgeOutOfRange:
+        case InvariantId::DeathDateOutOfRange:
+            return ViolationEntity::Person;
+        case InvariantId::UnionPartnerARef:
+        case InvariantId::UnionPartnerBRef:
+        case InvariantId::UnionSamePerson:
+        case InvariantId::UnionEmpty:
+        case InvariantId::UnionAfterAsOf:
+        case InvariantId::UnionEndReasonMismatch:
+        case InvariantId::UnionWidowhoodWithoutDeath:
+        case InvariantId::UnionPartnerNotAdult:
+        case InvariantId::UnionPartnerDeadDuringUnion:
+        case InvariantId::UnionOverlap:
+            return ViolationEntity::Union;
+        case InvariantId::FiliationParentRef:
+        case InvariantId::FiliationChildRef:
+        case InvariantId::ParentAgeGap:
+        case InvariantId::FiliationDuplicate:
+            return ViolationEntity::Filiation;
+        case InvariantId::EpisodePersonRef:
+        case InvariantId::EpisodeEmpty:
+        case InvariantId::EpisodeBeforeBirth:
+        case InvariantId::EpisodeAfterDeath:
+        case InvariantId::EpisodeAfterAsOf:
+        case InvariantId::EpisodeOverlap:
+        case InvariantId::EpisodeOrder:
+        case InvariantId::EpisodeWageNegative:
+        case InvariantId::WageOutsideEmployment:
+            return ViolationEntity::Episode;
+        case InvariantId::DroitsRgPersonRef:
+        case InvariantId::DroitsRgYearOutOfRange:
+        case InvariantId::DroitsRgYearOrder:
+        case InvariantId::TrimestresOutOfRange:
+        case InvariantId::SalairePorteAuCompteNegative:
+            return ViolationEntity::DroitsRg;
+        case InvariantId::PensionPersonRef:
+        case InvariantId::PensionBeforeMinAge:
+        case InvariantId::PensionAfterAsOf:
+        case InvariantId::PensionAfterDeath:
+        case InvariantId::PensionAmountNegative:
+        case InvariantId::PensionDuplicate:
+            return ViolationEntity::Pension;
+    }
+    return ViolationEntity::Person;
+}
+
+namespace {
+
+// L'ordre des alternatives d'EntityRef suit ViolationEntity.
+static_assert(std::is_same_v<std::variant_alternative_t<0, EntityRef>, PersonId>);
+static_assert(std::is_same_v<std::variant_alternative_t<1, EntityRef>, UnionId>);
+static_assert(std::is_same_v<std::variant_alternative_t<2, EntityRef>, FiliationId>);
+static_assert(std::is_same_v<std::variant_alternative_t<3, EntityRef>, EpisodeId>);
+static_assert(std::is_same_v<std::variant_alternative_t<4, EntityRef>, DroitsRgId>);
+static_assert(std::is_same_v<std::variant_alternative_t<5, EntityRef>, PensionId>);
+
+// --- Références : liste des contrôles et garde-fou de complétude ------------
+
+template <class T>
+inline constexpr bool is_id_v = false;
+template <class Tag, class Rep>
+inline constexpr bool is_id_v<Id<Tag, Rep>> = true;
+
+template <ColumnTag C, InvariantId I>
+struct RefCheck {
+    using column = C;
+    static constexpr InvariantId invariant = I;
+};
+
+using RefChecks = TypeList<RefCheck<persons::Household, InvariantId::PersonHouseholdRef>,
+                           RefCheck<unions::PartnerA, InvariantId::UnionPartnerARef>,
+                           RefCheck<unions::PartnerB, InvariantId::UnionPartnerBRef>,
+                           RefCheck<filiations::Parent, InvariantId::FiliationParentRef>,
+                           RefCheck<filiations::Child, InvariantId::FiliationChildRef>,
+                           RefCheck<episodes::Person, InvariantId::EpisodePersonRef>,
+                           RefCheck<droits_rg::Person, InvariantId::DroitsRgPersonRef>,
+                           RefCheck<pensions::Person, InvariantId::PensionPersonRef>>;
+
+template <class C, class Checks>
+inline constexpr bool is_checked_v = false;
+template <class C, class... Rs>
+inline constexpr bool is_checked_v<C, TypeList<Rs...>> = (std::same_as<C, typename Rs::column> || ...);
+
+template <class Cols>
+struct RefColumnsChecked;
+template <class... Cs>
+struct RefColumnsChecked<TypeList<Cs...>> {
+    static constexpr bool value = ((!is_id_v<typename Cs::value_type> || is_checked_v<Cs, RefChecks>) && ...);
+    static constexpr std::size_t count = (std::size_t{is_id_v<typename Cs::value_type>} + ... + 0);
+};
+
+template <class Tables>
+struct AllRefColumns;
+template <class... Ts>
+struct AllRefColumns<TypeList<Ts...>> {
+    static constexpr bool all_checked = (RefColumnsChecked<typename Ts::columns>::value && ...);
+    static constexpr std::size_t count = (RefColumnsChecked<typename Ts::columns>::count + ... + 0);
+};
+
+template <class Checks>
+inline constexpr std::size_t list_size_v = 0;
+template <class... Rs>
+inline constexpr std::size_t list_size_v<TypeList<Rs...>> = sizeof...(Rs);
+
+static_assert(AllRefColumns<AllTables>::all_checked,
+              "une colonne de type Id n'a pas de contrôle de référence : l'ajouter à RefChecks");
+static_assert(AllRefColumns<AllTables>::count == list_size_v<RefChecks>,
+              "RefChecks contient une colonne qui n'est pas une référence, ou un doublon");
+
+// --- Contexte de validation ---------------------------------------------------
+
+using Mask = std::vector<unsigned char>;  // 1 : la ligne passe à la phase B
+
+struct Masks {
+    Mask persons, unions, filiations, episodes, droits_rg, pensions;
+
+    Mask& of(Persons) noexcept { return persons; }
+    Mask& of(Unions) noexcept { return unions; }
+    Mask& of(Filiations) noexcept { return filiations; }
+    Mask& of(Episodes) noexcept { return episodes; }
+    Mask& of(DroitsRg) noexcept { return droits_rg; }
+    Mask& of(Pensions) noexcept { return pensions; }
+};
+
+template <class RowId>
+bool ok(const Mask& m, RowId r) noexcept {
+    return m[r.value()] != 0;
+}
+
+class Validator {
+public:
+    Validator(const Population& pop, const ValidationBounds& bounds)
+        : pop_{pop},
+          bounds_{bounds},
+          as_of_{pop.as_of()},
+          birth_{pop.get<persons::BirthDate>()},
+          death_{pop.get<persons::DeathDate>()} {
+        masks_.persons.assign(pop.size<Persons>(), 1);
+        masks_.unions.assign(pop.size<Unions>(), 1);
+        masks_.filiations.assign(pop.size<Filiations>(), 1);
+        masks_.episodes.assign(pop.size<Episodes>(), 1);
+        masks_.droits_rg.assign(pop.size<DroitsRg>(), 1);
+        masks_.pensions.assign(pop.size<Pensions>(), 1);
+    }
+
+    std::vector<Violation> run() && {
+        check_references(RefChecks{});
+        check_persons();
+        check_unions();
+        check_filiations();
+        check_episodes();
+        check_droits_rg();
+        check_pensions();
+        std::ranges::sort(out_);
+        const auto dup = std::ranges::unique(out_);
+        out_.erase(dup.begin(), dup.end());
+        return std::move(out_);
+    }
+
+private:
+    void report(InvariantId id, EntityRef entity) { out_.push_back(Violation{id, entity}); }
+
+    // --- Phase A ----------------------------------------------------------
+
+    template <class... Rs>
+    void check_references(TypeList<Rs...>) {
+        (check_reference<typename Rs::column>(Rs::invariant), ...);
+    }
+
+    template <ColumnTag C>
+    void check_reference(InvariantId id) {
+        using Target = table_for<typename C::value_type>;
+        const std::size_t n = pop_.size<Target>();
+        const auto& tbl = pop_.table<typename C::table>();
+        const auto col = tbl.template get<C>();
+        Mask& mask = masks_.of(typename C::table{});
+        for (const auto r : tbl.row_ids()) {
+            const auto ref = col[r];
+            if (!ref.is_valid() || ref.value() >= n) {
+                report(id, r);
+                mask[r.value()] = 0;
+            }
+        }
+    }
+
+    // --- Phase B ----------------------------------------------------------
+
+    void check_persons() {
+        for (const auto p : pop_.table<Persons>().row_ids()) {
+            const Date birth = birth_[p];
+            const std::optional<Date> death = death_[p];
+            // Âge à la date de référence : décès, ou date d'observation.
+            const Date reference = death ? std::min(*death, as_of_) : as_of_;
+            if (birth > as_of_ || add_years(birth, bounds_.max_age) < reference) {
+                report(InvariantId::AgeOutOfRange, p);
+            }
+            if (death && (*death < birth || *death > as_of_)) {
+                report(InvariantId::DeathDateOutOfRange, p);
+            }
+        }
+    }
+
+    [[nodiscard]] bool died_before(PersonId p, std::optional<Date> end) const {
+        const std::optional<Date> death = death_[p];
+        return death && (!end || *death < *end);
+    }
+
+    void check_unions() {
+        const auto& tbl = pop_.table<Unions>();
+        const auto a = tbl.get<unions::PartnerA>();
+        const auto b = tbl.get<unions::PartnerB>();
+        const auto start = tbl.get<unions::Start>();
+        const auto end = tbl.get<unions::End>();
+        const auto reason = tbl.get<unions::EndReason>();
+        Mask& mask = masks_.unions;
+
+        for (const auto u : tbl.row_ids()) {
+            if (!ok(mask, u)) {
+                continue;
+            }
+            if (a[u] == b[u]) {
+                report(InvariantId::UnionSamePerson, u);
+                mask[u.value()] = 0;
+                continue;
+            }
+            const Date s = start[u];
+            const std::optional<Date> e = end[u];
+            if (e && *e <= s) {
+                report(InvariantId::UnionEmpty, u);
+            }
+            if (s > as_of_ || (e && *e > as_of_)) {
+                report(InvariantId::UnionAfterAsOf, u);
+            }
+            if (e.has_value() != (reason[u] != UnionEndReason::Ongoing)) {
+                report(InvariantId::UnionEndReasonMismatch, u);
+            }
+            if (reason[u] == UnionEndReason::Widowhood && e && death_[a[u]] != e && death_[b[u]] != e) {
+                report(InvariantId::UnionWidowhoodWithoutDeath, u);
+            }
+            if (add_years(birth_[a[u]], bounds_.min_union_age) > s ||
+                add_years(birth_[b[u]], bounds_.min_union_age) > s) {
+                report(InvariantId::UnionPartnerNotAdult, u);
+            }
+            if (died_before(a[u], e) || died_before(b[u], e)) {
+                report(InvariantId::UnionPartnerDeadDuringUnion, u);
+            }
+        }
+
+        // Monogamie : par personne, unions triées par début ; une union qui commence
+        // avant la fin la plus tardive des précédentes est signalée.
+        const auto by_person = group_by<unions::PartnerA, unions::PartnerB>(tbl, pop_.size<Persons>());
+        std::vector<UnionId> group;
+        for (const auto p : pop_.table<Persons>().row_ids()) {
+            group.clear();
+            for (const UnionId u : by_person[p]) {
+                if (ok(mask, u)) {
+                    group.push_back(u);
+                }
+            }
+            std::ranges::stable_sort(group, {}, [&](UnionId u) { return start[u]; });
+            report_overlaps(group, start, end, InvariantId::UnionOverlap);
+        }
+    }
+
+    /// Signale chaque intervalle qui commence avant la fin la plus tardive des
+    /// intervalles précédents (groupe trié par début ; fin absente = en cours).
+    template <class RowId, class StartCol, class EndCol>
+    void report_overlaps(const std::vector<RowId>& sorted, const StartCol& start, const EndCol& end,
+                         InvariantId id) {
+        bool any = false;
+        bool open = false;  // un intervalle précédent est en cours
+        Date max_end{};
+        for (const RowId r : sorted) {
+            if (any && (open || start[r] < max_end)) {
+                report(id, r);
+            }
+            const std::optional<Date> e = end[r];
+            if (!e) {
+                open = true;
+            } else if (!any || *e > max_end) {
+                max_end = *e;
+            }
+            any = true;
+        }
+    }
+
+    void check_filiations() {
+        const auto& tbl = pop_.table<Filiations>();
+        const auto parent = tbl.get<filiations::Parent>();
+        const auto child = tbl.get<filiations::Child>();
+        const Mask& mask = masks_.filiations;
+
+        for (const auto f : tbl.row_ids()) {
+            if (!ok(mask, f)) {
+                continue;
+            }
+            const Date bp = birth_[parent[f]];
+            const Date bc = birth_[child[f]];
+            if (bc < add_years(bp, bounds_.min_parent_gap) || bc > add_years(bp, bounds_.max_parent_gap)) {
+                report(InvariantId::ParentAgeGap, f);
+            }
+        }
+
+        // Doublons : par enfant, tri des (parent, ligne) ; la seconde ligne est signalée.
+        const auto by_child = group_by<filiations::Child>(tbl, pop_.size<Persons>());
+        std::vector<std::pair<PersonId, FiliationId>> group;
+        for (const auto c : pop_.table<Persons>().row_ids()) {
+            group.clear();
+            for (const FiliationId f : by_child[c]) {
+                if (ok(mask, f)) {
+                    group.emplace_back(parent[f], f);
+                }
+            }
+            std::ranges::sort(group);
+            for (std::size_t i = 1; i < group.size(); ++i) {
+                if (group[i].first == group[i - 1].first) {
+                    report(InvariantId::FiliationDuplicate, group[i].second);
+                }
+            }
+        }
+    }
+
+    void check_episodes() {
+        const auto& tbl = pop_.table<Episodes>();
+        const auto person = tbl.get<episodes::Person>();
+        const auto start = tbl.get<episodes::Start>();
+        const auto end = tbl.get<episodes::End>();
+        const auto state = tbl.get<episodes::State>();
+        const auto wage = tbl.get<episodes::Wage>();
+        const Mask& mask = masks_.episodes;
+
+        for (const auto ep : tbl.row_ids()) {
+            if (!ok(mask, ep)) {
+                continue;
+            }
+            const PersonId p = person[ep];
+            const Date s = start[ep];
+            const std::optional<Date> e = end[ep];
+            if (e && *e <= s) {
+                report(InvariantId::EpisodeEmpty, ep);
+            }
+            if (s < birth_[p]) {
+                report(InvariantId::EpisodeBeforeBirth, ep);
+            }
+            if (const std::optional<Date> death = death_[p]; death && (!e || *e > *death)) {
+                report(InvariantId::EpisodeAfterDeath, ep);
+            }
+            if (s > as_of_ || (e && *e > as_of_)) {
+                report(InvariantId::EpisodeAfterAsOf, ep);
+            }
+            if (wage[ep] < Cents{0}) {
+                report(InvariantId::EpisodeWageNegative, ep);
+            }
+            if (!is_employment(state[ep]) && wage[ep] > Cents{0}) {
+                report(InvariantId::WageOutsideEmployment, ep);
+            }
+        }
+
+        // Ordre puis chevauchement, par personne. Le groupe est dans l'ordre des
+        // lignes ; s'il est déjà dans l'ordre des débuts (cas normal), pas de tri.
+        const auto by_person = group_by<episodes::Person>(tbl, pop_.size<Persons>());
+        std::vector<EpisodeId> group;
+        for (const auto p : pop_.table<Persons>().row_ids()) {
+            group.assign(by_person[p].begin(), by_person[p].end());
+            bool sorted = true;
+            for (std::size_t i = 1; i < group.size(); ++i) {
+                if (start[group[i]] < start[group[i - 1]]) {
+                    report(InvariantId::EpisodeOrder, group[i]);
+                    sorted = false;
+                }
+            }
+            if (!sorted) {
+                std::ranges::stable_sort(group, {}, [&](EpisodeId ep) { return start[ep]; });
+            }
+            report_overlaps(group, start, end, InvariantId::EpisodeOverlap);
+        }
+    }
+
+    void check_droits_rg() {
+        const auto& tbl = pop_.table<DroitsRg>();
+        const auto person = tbl.get<droits_rg::Person>();
+        const auto year = tbl.get<droits_rg::Year>();
+        const auto salaire = tbl.get<droits_rg::SalairePorteAuCompte>();
+        const auto trimestres = tbl.get<droits_rg::TrimestresValides>();
+        const Mask& mask = masks_.droits_rg;
+        const Year as_of_year = pop_.first_unsimulated_year();
+
+        // Année la plus tardive déjà vue pour chaque personne (ordre des lignes).
+        std::vector<std::optional<Year>> last(pop_.size<Persons>());
+
+        for (const auto d : tbl.row_ids()) {
+            if (!ok(mask, d)) {
+                continue;
+            }
+            const PersonId p = person[d];
+            const Year y = year[d];
+            const std::optional<Date> death = death_[p];
+            if (y < year_of(birth_[p]) || y >= as_of_year || (death && y > year_of(*death))) {
+                report(InvariantId::DroitsRgYearOutOfRange, d);
+            }
+            if (trimestres[d] < Trimestres{0} || trimestres[d] > Trimestres{4}) {
+                report(InvariantId::TrimestresOutOfRange, d);
+            }
+            if (salaire[d] < Cents{0}) {
+                report(InvariantId::SalairePorteAuCompteNegative, d);
+            }
+            std::optional<Year>& prev = last[p.value()];
+            if (prev && y <= *prev) {
+                report(InvariantId::DroitsRgYearOrder, d);
+            }
+            if (!prev || y > *prev) {
+                prev = y;
+            }
+        }
+    }
+
+    void check_pensions() {
+        const auto& tbl = pop_.table<Pensions>();
+        const auto person = tbl.get<pensions::Person>();
+        const auto regime = tbl.get<pensions::Regime>();
+        const auto kind = tbl.get<pensions::Kind>();
+        const auto start = tbl.get<pensions::Start>();
+        const auto amount = tbl.get<pensions::MonthlyAmount>();
+        const Mask& mask = masks_.pensions;
+
+        for (const auto pn : tbl.row_ids()) {
+            if (!ok(mask, pn)) {
+                continue;
+            }
+            const PersonId p = person[pn];
+            const Date s = start[pn];
+            if (s < add_years(birth_[p], bounds_.min_liquidation_age)) {
+                report(InvariantId::PensionBeforeMinAge, pn);
+            }
+            if (s > as_of_) {
+                report(InvariantId::PensionAfterAsOf, pn);
+            }
+            if (const std::optional<Date> death = death_[p]; death && s > *death) {
+                report(InvariantId::PensionAfterDeath, pn);
+            }
+            if (amount[pn] < Cents{0}) {
+                report(InvariantId::PensionAmountNegative, pn);
+            }
+        }
+
+        // Doublons (personne, régime, type) : la seconde ligne est signalée.
+        const auto by_person = group_by<pensions::Person>(tbl, pop_.size<Persons>());
+        std::vector<std::tuple<Regime, PensionKind, PensionId>> group;
+        for (const auto p : pop_.table<Persons>().row_ids()) {
+            group.clear();
+            for (const PensionId pn : by_person[p]) {
+                if (ok(mask, pn)) {
+                    group.emplace_back(regime[pn], kind[pn], pn);
+                }
+            }
+            std::ranges::sort(group);
+            for (std::size_t i = 1; i < group.size(); ++i) {
+                if (std::get<0>(group[i]) == std::get<0>(group[i - 1]) &&
+                    std::get<1>(group[i]) == std::get<1>(group[i - 1])) {
+                    report(InvariantId::PensionDuplicate, std::get<2>(group[i]));
+                }
+            }
+        }
+    }
+
+    const Population& pop_;
+    const ValidationBounds& bounds_;
+    Date as_of_;
+    ColumnView<const Date, PersonId> birth_;
+    ColumnView<const std::optional<Date>, PersonId> death_;
+    Masks masks_;
+    std::vector<Violation> out_;
+};
+
+}  // namespace
+
+std::vector<Violation> validate(const Population& pop, const ValidationBounds& bounds) {
+    return Validator{pop, bounds}.run();
+}
+
+}  // namespace microsim

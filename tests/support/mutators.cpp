@@ -1,0 +1,592 @@
+#include "support/mutators.hpp"
+
+#include "microsim/calendar.hpp"
+#include "microsim/table/group_index.hpp"
+#include "support/population_gen.hpp"
+
+#include <rapidcheck.h>
+
+#include <chrono>
+#include <cstdint>
+#include <cstdlib>
+#include <optional>
+#include <utility>
+#include <vector>
+
+namespace microsim::testing {
+
+namespace {
+
+using std::chrono::years;
+
+const ValidationBounds kBounds{};
+
+// --- Tirages (dans une propriété RapidCheck seulement) ----------------------
+
+std::int64_t draw(std::int64_t lo, std::int64_t hi) {
+    return *rc::gen::inRange<std::int64_t>(lo, hi + 1);
+}
+
+bool coin() {
+    return *rc::gen::arbitrary<bool>();
+}
+
+template <class T>
+T choose(const std::vector<T>& candidates) {
+    if (candidates.empty()) {
+        // La greffe garantit au moins une cible : c'est une erreur du mutateur.
+        RC_FAIL("mutateur sans cible éligible");
+    }
+    return *rc::gen::elementOf(candidates);
+}
+
+// --- Greffe -------------------------------------------------------------------
+
+/// Fragment valide ajouté avant chaque mutation. Dates relatives à la date
+/// d'observation A (1er janvier de l'année Y).
+struct Graft {
+    PersonId lone;               // personne vivante, sans aucun lien
+    UnionId ongoing_union;       // couple en cours, sans autre lien
+    PersonId ongoing_x, ongoing_y;
+    UnionId trio_first;          // X et Y séparés…
+    UnionId trio_second;         // … puis X et Z en cours
+    PersonId lone_parent, lone_child;
+};
+
+Graft graft(Population& pop) {
+    const Date a = pop.as_of();
+    const Year y = pop.first_unsimulated_year();
+    const auto ago = [a](int n) { return add_years(a, years{-n}); };
+    Graft g;
+
+    // Famille : au moins une ligne dans chaque table.
+    //   mère (70 ans), père (68 ans), en union depuis 45 ans ; enfant de 40 ans ;
+    //   carrière de la mère : emploi, inactivité, retraite en cours ; trois années
+    //   de droits ; pension depuis 5 ans (à 65 ans).
+    const HouseholdId family = add_household(pop);
+    const PersonId mother = add_person(pop, family, ago(70), std::nullopt, Sex::Female);
+    const PersonId father = add_person(pop, family, ago(68), std::nullopt, Sex::Male);
+    const PersonId child = add_person(pop, family, ago(40));
+    add_union(pop, mother, father, ago(45), std::nullopt, UnionEndReason::Ongoing);
+    add_filiation(pop, mother, child);
+    add_filiation(pop, father, child);
+    add_episode(pop, mother, ago(50), ago(30), EpisodeState::EmploymentPrivate, Cents{3'000'000});
+    add_episode(pop, mother, ago(30), ago(5), EpisodeState::Inactivity, Cents{0});
+    add_episode(pop, mother, ago(5), std::nullopt, EpisodeState::Retirement, Cents{0});
+    for (int k = 50; k >= 48; --k) {
+        add_droits_rg(pop, mother, y - years{k}, Cents{3'000'000}, Trimestres{4});
+    }
+    add_pension(pop, mother, ago(5), Cents{150'000});
+
+    // Personne isolée, 30 ans.
+    g.lone = add_person(pop, add_household(pop), ago(30));
+
+    // Couple en cours depuis 20 ans, sans autre lien.
+    const HouseholdId couple = add_household(pop);
+    g.ongoing_x = add_person(pop, couple, ago(50), std::nullopt, Sex::Male);
+    g.ongoing_y = add_person(pop, couple, ago(48));
+    g.ongoing_union = add_union(pop, g.ongoing_x, g.ongoing_y, ago(20), std::nullopt, UnionEndReason::Ongoing);
+
+    // Couple séparé il y a 10 ans, sans autre lien.
+    const PersonId sx = add_person(pop, add_household(pop), ago(50), std::nullopt, Sex::Male);
+    const PersonId sy = add_person(pop, add_household(pop), ago(48));
+    add_union(pop, sx, sy, ago(20), ago(10), UnionEndReason::Separation);
+
+    // Trio : X avec Y de -20 à -10 ans, puis avec Z depuis 8 ans.
+    const HouseholdId trio = add_household(pop);
+    const PersonId tx = add_person(pop, trio, ago(50), std::nullopt, Sex::Male);
+    const PersonId ty = add_person(pop, add_household(pop), ago(48));
+    const PersonId tz = add_person(pop, trio, ago(47));
+    g.trio_first = add_union(pop, tx, ty, ago(20), ago(10), UnionEndReason::Separation);
+    g.trio_second = add_union(pop, tx, tz, ago(8), std::nullopt, UnionEndReason::Ongoing);
+
+    // Parent (70 ans) et enfant (40 ans), sans autre lien.
+    const HouseholdId pc = add_household(pop);
+    g.lone_parent = add_person(pop, pc, ago(70));
+    g.lone_child = add_person(pop, pc, ago(40));
+    add_filiation(pop, g.lone_parent, g.lone_child);
+
+    // Travailleur décédé il y a 5 ans, en emploi jusqu'à son décès.
+    const PersonId worker = add_person(pop, add_household(pop), ago(60), ago(5), Sex::Male);
+    add_episode(pop, worker, ago(40), ago(5), EpisodeState::EmploymentPrivate, Cents{2'000'000});
+
+    // Retraitée décédée il y a 2 ans, pensionnée depuis ses 65 ans.
+    const PersonId retiree = add_person(pop, add_household(pop), ago(80), ago(2));
+    add_pension(pop, retiree, ago(15), Cents{120'000});
+
+    return g;
+}
+
+// --- Outils -------------------------------------------------------------------
+
+template <class Tag>
+std::vector<typename Tag::row_id> rows_of(const Population& pop) {
+    std::vector<typename Tag::row_id> rows;
+    for (const auto r : pop.table<Tag>().row_ids()) {
+        rows.push_back(r);
+    }
+    return rows;
+}
+
+/// Personnes qui ne figurent dans aucune autre table que Persons.
+std::vector<PersonId> unlinked_persons(const Population& pop, bool alive_only) {
+    std::vector<unsigned char> linked(pop.size<Persons>(), 0);
+    const auto mark = [&](PersonId p) { linked[p.value()] = 1; };
+    for (const PersonId p : pop.get<unions::PartnerA>()) mark(p);
+    for (const PersonId p : pop.get<unions::PartnerB>()) mark(p);
+    for (const PersonId p : pop.get<filiations::Parent>()) mark(p);
+    for (const PersonId p : pop.get<filiations::Child>()) mark(p);
+    for (const PersonId p : pop.get<episodes::Person>()) mark(p);
+    for (const PersonId p : pop.get<droits_rg::Person>()) mark(p);
+    for (const PersonId p : pop.get<pensions::Person>()) mark(p);
+    std::vector<PersonId> out;
+    for (const PersonId p : pop.table<Persons>().row_ids()) {
+        if (linked[p.value()] == 0 && (!alive_only || !pop.get<persons::DeathDate>()[p])) {
+            out.push_back(p);
+        }
+    }
+    return out;
+}
+
+/// Épisodes de chaque personne, dans l'ordre des lignes (= ordre des débuts).
+auto episode_groups(const Population& pop) {
+    return group_by<episodes::Person>(pop.table<Episodes>(), pop.size<Persons>());
+}
+
+std::vector<UnionId> unions_with(const Population& pop, UnionEndReason reason) {
+    std::vector<UnionId> out;
+    for (const UnionId u : pop.table<Unions>().row_ids()) {
+        if (pop.get<unions::EndReason>()[u] == reason) {
+            out.push_back(u);
+        }
+    }
+    return out;
+}
+
+// --- Références -----------------------------------------------------------------
+
+/// Remplace la référence d'une ligne quelconque par l'identifiant invalide ou par
+/// un identifiant hors bornes. La ligne sort de tous les autres contrôles (phase A
+/// de validate) ; les autres lignes ne dépendent pas d'elle : retirer un épisode ou
+/// une année de droits d'une suite ordonnée et sans chevauchement la laisse
+/// ordonnée et sans chevauchement.
+template <ColumnTag C>
+Mutation break_reference(Population pop) {
+    using IdT = typename C::value_type;
+    const auto r = choose(rows_of<typename C::table>(pop));
+    const std::size_t n = pop.size<table_for<IdT>>();
+    const IdT bad = coin() ? IdT::invalid()
+                           : IdT{static_cast<typename IdT::rep>(n + static_cast<std::size_t>(draw(0, 3)))};
+    pop.get_mut<C>()[r] = bad;
+    return {std::move(pop), r};
+}
+
+// --- Personnes ------------------------------------------------------------------
+
+/// Personne vivante sans aucun lien : changer sa naissance ne touche aucun autre
+/// contrôle. Naissance future, ou âge supérieur à max_age.
+Mutation age_out_of_range(Population pop) {
+    const PersonId p = choose(unlinked_persons(pop, true));
+    const Date a = pop.as_of();
+    pop.get_mut<persons::BirthDate>()[p] = coin() ? plus_days(a, draw(1, 30))
+                                                  : plus_days(add_years(a, -kBounds.max_age), -draw(1, 30));
+    return {std::move(pop), p};
+}
+
+/// Personne sans aucun lien : décès futur, ou antérieur à la naissance (l'âge au
+/// décès est alors négatif, ce que AgeOutOfRange ne vise pas).
+Mutation death_date_out_of_range(Population pop) {
+    const PersonId p = choose(unlinked_persons(pop, false));
+    const Date birth = pop.get<persons::BirthDate>()[p];
+    pop.get_mut<persons::DeathDate>()[p] = coin() ? plus_days(pop.as_of(), draw(1, 30)) : plus_days(birth, -draw(1, 30));
+    return {std::move(pop), p};
+}
+
+// --- Unions -----------------------------------------------------------------------
+
+/// Partenaire B := partenaire A. La ligne sort des contrôles suivants et des index.
+Mutation union_same_person(Population pop) {
+    const UnionId u = choose(rows_of<Unions>(pop));
+    pop.get_mut<unions::PartnerB>()[u] = pop.get<unions::PartnerA>()[u];
+    return {std::move(pop), u};
+}
+
+/// Union séparée : fin ramenée avant le début. Fin plus précoce : aucun nouveau
+/// chevauchement, décès toujours postérieurs à la fin.
+Mutation union_empty(Population pop) {
+    const UnionId u = choose(unions_with(pop, UnionEndReason::Separation));
+    pop.get_mut<unions::End>()[u] = plus_days(pop.get<unions::Start>()[u], -draw(0, 10));
+    return {std::move(pop), u};
+}
+
+/// Union en cours (donc la plus récente de chaque partenaire, tous deux vivants) :
+/// début repoussé après la date d'observation.
+Mutation union_after_as_of(Population pop) {
+    const UnionId u = choose(unions_with(pop, UnionEndReason::Ongoing));
+    pop.get_mut<unions::Start>()[u] = plus_days(pop.as_of(), draw(1, 30));
+    return {std::move(pop), u};
+}
+
+/// Motif incohérent avec la présence d'une date de fin.
+Mutation union_end_reason_mismatch(Population pop) {
+    if (coin()) {
+        const UnionId u = choose(unions_with(pop, UnionEndReason::Ongoing));
+        pop.get_mut<unions::EndReason>()[u] = UnionEndReason::Separation;
+        return {std::move(pop), u};
+    }
+    const UnionId u = choose(unions_with(pop, UnionEndReason::Separation));
+    pop.get_mut<unions::EndReason>()[u] = UnionEndReason::Ongoing;
+    return {std::move(pop), u};
+}
+
+/// Séparation dont la fin n'est le décès d'aucun partenaire, requalifiée en veuvage.
+Mutation union_widowhood_without_death(Population pop) {
+    std::vector<UnionId> candidates;
+    for (const UnionId u : unions_with(pop, UnionEndReason::Separation)) {
+        const auto end = pop.get<unions::End>()[u];
+        if (pop.get<persons::DeathDate>()[pop.get<unions::PartnerA>()[u]] != end &&
+            pop.get<persons::DeathDate>()[pop.get<unions::PartnerB>()[u]] != end) {
+            candidates.push_back(u);
+        }
+    }
+    const UnionId u = choose(candidates);
+    pop.get_mut<unions::EndReason>()[u] = UnionEndReason::Widowhood;
+    return {std::move(pop), u};
+}
+
+/// Greffe : Y, sans autre lien, naît un jour trop tard pour être majeur au début.
+Mutation union_partner_not_adult(Population pop, const Graft& g) {
+    const Date start = pop.get<unions::Start>()[g.ongoing_union];
+    pop.get_mut<persons::BirthDate>()[g.ongoing_y] = plus_days(add_years(start, -kBounds.min_union_age), draw(1, 30));
+    return {std::move(pop), g.ongoing_union};
+}
+
+/// Greffe : X, sans autre lien, meurt pendant l'union en cours.
+Mutation union_partner_dead_during_union(Population pop, const Graft& g) {
+    const Date start = pop.get<unions::Start>()[g.ongoing_union];
+    const auto span = static_cast<std::int64_t>((pop.as_of() - start).count());
+    pop.get_mut<persons::DeathDate>()[g.ongoing_x] = plus_days(start, draw(1, span));
+    return {std::move(pop), g.ongoing_union};
+}
+
+/// Greffe : la première union de X se prolonge au-delà du début de la seconde.
+/// Seul X a deux unions ; la seconde, la plus tardive, est signalée.
+Mutation union_overlap(Population pop, const Graft& g) {
+    const Date second_start = pop.get<unions::Start>()[g.trio_second];
+    pop.get_mut<unions::End>()[g.trio_first] = plus_days(second_start, draw(1, 365));
+    return {std::move(pop), g.trio_second};
+}
+
+// --- Filiations -------------------------------------------------------------------
+
+/// Greffe : l'enfant, sans autre lien, naît trop tôt ou trop tard.
+Mutation parent_age_gap(Population pop, const Graft& g) {
+    const Date bp = pop.get<persons::BirthDate>()[g.lone_parent];
+    pop.get_mut<persons::BirthDate>()[g.lone_child] = coin() ? plus_days(add_years(bp, kBounds.min_parent_gap), -draw(1, 30))
+                                                             : plus_days(add_years(bp, kBounds.max_parent_gap), draw(1, 30));
+    // Filiation de la greffe : la seule de lone_child.
+    for (const FiliationId f : pop.table<Filiations>().row_ids()) {
+        if (pop.get<filiations::Child>()[f] == g.lone_child) {
+            return {std::move(pop), f};
+        }
+    }
+    std::abort();
+}
+
+/// Copie d'une filiation quelconque : la copie (identifiant le plus grand) est signalée.
+Mutation filiation_duplicate(Population pop) {
+    const FiliationId f = choose(rows_of<Filiations>(pop));
+    const FiliationId copy = add_filiation(pop, pop.get<filiations::Parent>()[f], pop.get<filiations::Child>()[f],
+                                           pop.get<filiations::Upbringing>()[f]);
+    return {std::move(pop), copy};
+}
+
+// --- Épisodes ---------------------------------------------------------------------
+
+/// Épisode terminé : fin ramenée au début ou avant. Fin plus précoce : ni
+/// chevauchement, ni débordement du décès ou de la date d'observation.
+Mutation episode_empty(Population pop) {
+    std::vector<EpisodeId> candidates;
+    for (const EpisodeId e : pop.table<Episodes>().row_ids()) {
+        if (pop.get<episodes::End>()[e]) {
+            candidates.push_back(e);
+        }
+    }
+    const EpisodeId e = choose(candidates);
+    pop.get_mut<episodes::End>()[e] = plus_days(pop.get<episodes::Start>()[e], -draw(0, 5));
+    return {std::move(pop), e};
+}
+
+/// Premier épisode d'une personne : début avancé avant la naissance. Il reste le
+/// premier, et sa fin reste après son début.
+Mutation episode_before_birth(Population pop) {
+    const auto groups = episode_groups(pop);
+    std::vector<EpisodeId> candidates;
+    for (const PersonId p : pop.table<Persons>().row_ids()) {
+        if (!groups[p].empty()) {
+            candidates.push_back(groups[p].front());
+        }
+    }
+    const EpisodeId e = choose(candidates);
+    const Date birth = pop.get<persons::BirthDate>()[pop.get<episodes::Person>()[e]];
+    pop.get_mut<episodes::Start>()[e] = plus_days(birth, -draw(1, 30));
+    return {std::move(pop), e};
+}
+
+/// Dernier épisode d'une personne décédée : rouvert (en cours). Il reste le
+/// dernier ; un épisode en cours n'a pas de fin, donc pas de fin après as_of.
+Mutation episode_after_death(Population pop) {
+    const auto groups = episode_groups(pop);
+    std::vector<EpisodeId> candidates;
+    for (const PersonId p : pop.table<Persons>().row_ids()) {
+        if (!groups[p].empty() && pop.get<persons::DeathDate>()[p]) {
+            candidates.push_back(groups[p].back());
+        }
+    }
+    const EpisodeId e = choose(candidates);
+    pop.get_mut<episodes::End>()[e] = std::nullopt;
+    return {std::move(pop), e};
+}
+
+/// Dernier épisode d'une personne vivante : fin après la date d'observation.
+Mutation episode_after_as_of(Population pop) {
+    const auto groups = episode_groups(pop);
+    std::vector<EpisodeId> candidates;
+    for (const PersonId p : pop.table<Persons>().row_ids()) {
+        if (!groups[p].empty() && !pop.get<persons::DeathDate>()[p]) {
+            candidates.push_back(groups[p].back());
+        }
+    }
+    const EpisodeId e = choose(candidates);
+    pop.get_mut<episodes::End>()[e] = plus_days(pop.as_of(), draw(1, 30));
+    return {std::move(pop), e};
+}
+
+/// Deux épisodes consécutifs d'une personne : le premier finit un jour après le
+/// début du second. Ce jour reste avant la fin du second (ou avant as_of s'il est
+/// en cours), donc avant le décès et la date d'observation.
+Mutation episode_overlap(Population pop) {
+    const auto groups = episode_groups(pop);
+    const auto start = pop.get<episodes::Start>();
+    const auto end = pop.get<episodes::End>();
+    std::vector<std::pair<EpisodeId, EpisodeId>> candidates;
+    for (const PersonId p : pop.table<Persons>().row_ids()) {
+        const auto g = groups[p];
+        for (std::size_t i = 1; i < g.size(); ++i) {
+            const EpisodeId next = g[i];
+            if (end[next] || plus_days(start[next], 1) <= pop.as_of()) {
+                candidates.emplace_back(g[i - 1], next);
+            }
+        }
+    }
+    const auto [prev, next] = choose(candidates);
+    pop.get_mut<episodes::End>()[prev] = plus_days(start[next], 1);
+    return {std::move(pop), next};
+}
+
+/// Deux épisodes consécutifs d'une personne échangent leur contenu. Chaque
+/// épisode garde ses valeurs (seule sa ligne change) et le chevauchement, évalué
+/// dans l'ordre des débuts, est inchangé. La seconde ligne est signalée.
+Mutation episode_order(Population pop) {
+    const auto groups = episode_groups(pop);
+    std::vector<std::pair<EpisodeId, EpisodeId>> candidates;
+    for (const PersonId p : pop.table<Persons>().row_ids()) {
+        const auto g = groups[p];
+        for (std::size_t i = 1; i < g.size(); ++i) {
+            candidates.emplace_back(g[i - 1], g[i]);
+        }
+    }
+    const auto [i, j] = choose(candidates);
+    const auto swap_col = [&]<class C>(C) {
+        auto col = pop.get_mut<C>();
+        std::swap(col[i], col[j]);
+    };
+    swap_col(episodes::Start{});
+    swap_col(episodes::End{});
+    swap_col(episodes::State{});
+    swap_col(episodes::Wage{});
+    return {std::move(pop), j};
+}
+
+/// Épisode d'emploi : salaire négatif (en emploi, WageOutsideEmployment ne s'applique pas).
+Mutation episode_wage_negative(Population pop) {
+    std::vector<EpisodeId> candidates;
+    for (const EpisodeId e : pop.table<Episodes>().row_ids()) {
+        if (is_employment(pop.get<episodes::State>()[e])) {
+            candidates.push_back(e);
+        }
+    }
+    const EpisodeId e = choose(candidates);
+    pop.get_mut<episodes::Wage>()[e] = Cents{-draw(1, 1'000'000)};
+    return {std::move(pop), e};
+}
+
+/// Épisode hors emploi : salaire strictement positif (donc pas négatif).
+Mutation wage_outside_employment(Population pop) {
+    std::vector<EpisodeId> candidates;
+    for (const EpisodeId e : pop.table<Episodes>().row_ids()) {
+        if (!is_employment(pop.get<episodes::State>()[e])) {
+            candidates.push_back(e);
+        }
+    }
+    const EpisodeId e = choose(candidates);
+    pop.get_mut<episodes::Wage>()[e] = Cents{draw(1, 1'000'000)};
+    return {std::move(pop), e};
+}
+
+// --- Droits RG --------------------------------------------------------------------
+
+/// Première et dernière année de droits de chaque personne (ordre des lignes).
+std::pair<std::vector<DroitsRgId>, std::vector<DroitsRgId>> first_and_last_droits(const Population& pop) {
+    const auto groups = group_by<droits_rg::Person>(pop.table<DroitsRg>(), pop.size<Persons>());
+    std::vector<DroitsRgId> first;
+    std::vector<DroitsRgId> last;
+    for (const PersonId p : pop.table<Persons>().row_ids()) {
+        if (!groups[p].empty()) {
+            first.push_back(groups[p].front());
+            last.push_back(groups[p].back());
+        }
+    }
+    return {first, last};
+}
+
+/// Dernière année repoussée à l'année d'observation ou au-delà, ou première année
+/// avancée avant la naissance : l'ordre strictement croissant est préservé.
+Mutation droits_rg_year_out_of_range(Population pop) {
+    const auto [first, last] = first_and_last_droits(pop);
+    if (coin()) {
+        const DroitsRgId d = choose(last);
+        pop.get_mut<droits_rg::Year>()[d] = pop.first_unsimulated_year() + years{static_cast<int>(draw(0, 3))};
+        return {std::move(pop), d};
+    }
+    const DroitsRgId d = choose(first);
+    const Date birth = pop.get<persons::BirthDate>()[pop.get<droits_rg::Person>()[d]];
+    pop.get_mut<droits_rg::Year>()[d] = year_of(birth) - years{static_cast<int>(draw(1, 3))};
+    return {std::move(pop), d};
+}
+
+/// Copie de la dernière année d'une personne : même année deux fois.
+Mutation droits_rg_year_order(Population pop) {
+    const DroitsRgId d = choose(first_and_last_droits(pop).second);
+    const DroitsRgId copy =
+        add_droits_rg(pop, pop.get<droits_rg::Person>()[d], pop.get<droits_rg::Year>()[d],
+                      pop.get<droits_rg::SalairePorteAuCompte>()[d], pop.get<droits_rg::TrimestresValides>()[d]);
+    return {std::move(pop), copy};
+}
+
+Mutation trimestres_out_of_range(Population pop) {
+    const DroitsRgId d = choose(rows_of<DroitsRg>(pop));
+    const auto k = static_cast<std::int32_t>(draw(1, 4));
+    pop.get_mut<droits_rg::TrimestresValides>()[d] = coin() ? Trimestres{4 + k} : Trimestres{-k};
+    return {std::move(pop), d};
+}
+
+Mutation salaire_porte_au_compte_negative(Population pop) {
+    const DroitsRgId d = choose(rows_of<DroitsRg>(pop));
+    pop.get_mut<droits_rg::SalairePorteAuCompte>()[d] = Cents{-draw(1, 1'000'000)};
+    return {std::move(pop), d};
+}
+
+// --- Pensions ---------------------------------------------------------------------
+
+/// Date d'effet avancée juste avant l'âge minimal : plus tôt, donc toujours avant
+/// le décès et la date d'observation.
+Mutation pension_before_min_age(Population pop) {
+    const PensionId pn = choose(rows_of<Pensions>(pop));
+    const Date birth = pop.get<persons::BirthDate>()[pop.get<pensions::Person>()[pn]];
+    pop.get_mut<pensions::Start>()[pn] = plus_days(add_years(birth, kBounds.min_liquidation_age), -draw(1, 30));
+    return {std::move(pop), pn};
+}
+
+/// Pension d'une personne vivante : date d'effet future.
+Mutation pension_after_as_of(Population pop) {
+    std::vector<PensionId> candidates;
+    for (const PensionId pn : pop.table<Pensions>().row_ids()) {
+        if (!pop.get<persons::DeathDate>()[pop.get<pensions::Person>()[pn]]) {
+            candidates.push_back(pn);
+        }
+    }
+    const PensionId pn = choose(candidates);
+    pop.get_mut<pensions::Start>()[pn] = plus_days(pop.as_of(), draw(1, 30));
+    return {std::move(pop), pn};
+}
+
+/// Pension d'une personne décédée avant la date d'observation : date d'effet
+/// entre le décès (exclu) et la date d'observation (incluse).
+Mutation pension_after_death(Population pop) {
+    std::vector<PensionId> candidates;
+    for (const PensionId pn : pop.table<Pensions>().row_ids()) {
+        const auto death = pop.get<persons::DeathDate>()[pop.get<pensions::Person>()[pn]];
+        if (death && *death < pop.as_of()) {
+            candidates.push_back(pn);
+        }
+    }
+    const PensionId pn = choose(candidates);
+    const Date death = *pop.get<persons::DeathDate>()[pop.get<pensions::Person>()[pn]];
+    const auto span = static_cast<std::int64_t>((pop.as_of() - death).count());
+    pop.get_mut<pensions::Start>()[pn] = plus_days(death, draw(1, span));
+    return {std::move(pop), pn};
+}
+
+Mutation pension_amount_negative(Population pop) {
+    const PensionId pn = choose(rows_of<Pensions>(pop));
+    pop.get_mut<pensions::MonthlyAmount>()[pn] = Cents{-draw(1, 100'000)};
+    return {std::move(pop), pn};
+}
+
+/// Copie d'une pension : même (personne, régime, type) ; la copie est signalée.
+Mutation pension_duplicate(Population pop) {
+    const PensionId pn = choose(rows_of<Pensions>(pop));
+    const PensionId copy = add_pension(pop, pop.get<pensions::Person>()[pn], pop.get<pensions::Start>()[pn],
+                                       pop.get<pensions::MonthlyAmount>()[pn]);
+    return {std::move(pop), copy};
+}
+
+}  // namespace
+
+Mutation mutate(InvariantId id, Population pop) {
+    const Graft g = graft(pop);
+    // switch sans default : -Wswitch (-Werror) signale un invariant sans mutateur.
+    switch (id) {
+        case InvariantId::PersonHouseholdRef: return break_reference<persons::Household>(std::move(pop));
+        case InvariantId::UnionPartnerARef: return break_reference<unions::PartnerA>(std::move(pop));
+        case InvariantId::UnionPartnerBRef: return break_reference<unions::PartnerB>(std::move(pop));
+        case InvariantId::FiliationParentRef: return break_reference<filiations::Parent>(std::move(pop));
+        case InvariantId::FiliationChildRef: return break_reference<filiations::Child>(std::move(pop));
+        case InvariantId::EpisodePersonRef: return break_reference<episodes::Person>(std::move(pop));
+        case InvariantId::DroitsRgPersonRef: return break_reference<droits_rg::Person>(std::move(pop));
+        case InvariantId::PensionPersonRef: return break_reference<pensions::Person>(std::move(pop));
+        case InvariantId::AgeOutOfRange: return age_out_of_range(std::move(pop));
+        case InvariantId::DeathDateOutOfRange: return death_date_out_of_range(std::move(pop));
+        case InvariantId::UnionSamePerson: return union_same_person(std::move(pop));
+        case InvariantId::UnionEmpty: return union_empty(std::move(pop));
+        case InvariantId::UnionAfterAsOf: return union_after_as_of(std::move(pop));
+        case InvariantId::UnionEndReasonMismatch: return union_end_reason_mismatch(std::move(pop));
+        case InvariantId::UnionWidowhoodWithoutDeath: return union_widowhood_without_death(std::move(pop));
+        case InvariantId::UnionPartnerNotAdult: return union_partner_not_adult(std::move(pop), g);
+        case InvariantId::UnionPartnerDeadDuringUnion: return union_partner_dead_during_union(std::move(pop), g);
+        case InvariantId::UnionOverlap: return union_overlap(std::move(pop), g);
+        case InvariantId::ParentAgeGap: return parent_age_gap(std::move(pop), g);
+        case InvariantId::FiliationDuplicate: return filiation_duplicate(std::move(pop));
+        case InvariantId::EpisodeEmpty: return episode_empty(std::move(pop));
+        case InvariantId::EpisodeBeforeBirth: return episode_before_birth(std::move(pop));
+        case InvariantId::EpisodeAfterDeath: return episode_after_death(std::move(pop));
+        case InvariantId::EpisodeAfterAsOf: return episode_after_as_of(std::move(pop));
+        case InvariantId::EpisodeOverlap: return episode_overlap(std::move(pop));
+        case InvariantId::EpisodeOrder: return episode_order(std::move(pop));
+        case InvariantId::EpisodeWageNegative: return episode_wage_negative(std::move(pop));
+        case InvariantId::WageOutsideEmployment: return wage_outside_employment(std::move(pop));
+        case InvariantId::DroitsRgYearOutOfRange: return droits_rg_year_out_of_range(std::move(pop));
+        case InvariantId::DroitsRgYearOrder: return droits_rg_year_order(std::move(pop));
+        case InvariantId::TrimestresOutOfRange: return trimestres_out_of_range(std::move(pop));
+        case InvariantId::SalairePorteAuCompteNegative: return salaire_porte_au_compte_negative(std::move(pop));
+        case InvariantId::PensionBeforeMinAge: return pension_before_min_age(std::move(pop));
+        case InvariantId::PensionAfterAsOf: return pension_after_as_of(std::move(pop));
+        case InvariantId::PensionAfterDeath: return pension_after_death(std::move(pop));
+        case InvariantId::PensionAmountNegative: return pension_amount_negative(std::move(pop));
+        case InvariantId::PensionDuplicate: return pension_duplicate(std::move(pop));
+    }
+    std::abort();
+}
+
+}  // namespace microsim::testing

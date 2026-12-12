@@ -31,6 +31,17 @@ if(MICROSIM_BUILD_TESTS)
     SYSTEM)
   FetchContent_MakeAvailable(Catch2)
   list(APPEND CMAKE_MODULE_PATH "${catch2_SOURCE_DIR}/extras")
+
+  # RapidCheck, tâche 3 : tests de propriétés (invariants de population).
+  # Le projet ne publie pas de versions : épinglé par hash de commit
+  # (master du 5 octobre 2026). Son CMakeLists.txt fixe C++11 pour sa propre
+  # bibliothèque ; ses en-têtes compilent en C++23 (std::invoke_result).
+  # On utilise rc::check, pas l'intégration Catch (écrite pour Catch2 v2).
+  FetchContent_Declare(rapidcheck
+    GIT_REPOSITORY https://github.com/emil-e/rapidcheck.git
+    GIT_TAG        2c3c4365aca21ef4e612768fdc95b1ce8b39a651
+    SYSTEM)
+  FetchContent_MakeAvailable(rapidcheck)
 endif()
 
 # Exceptions, hors FetchContent (tâche 1) :
@@ -40,7 +51,6 @@ endif()
 #     trouvée par pkg-config dans cmake/catala.cmake.
 
 # À ajouter au fil du plan J1, versions à épingler au moment de l'ajout :
-#   - RapidCheck           : tâche 3
 #   - toml++               : tâche 10
 #   - Arrow / Parquet      : tâche 10
 #   - Google Benchmark     : tâche 12

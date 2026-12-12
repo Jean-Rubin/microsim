@@ -70,10 +70,48 @@ Le choix des tâches 1 et 2 est délibéré : ce sont les incertitudes technique
       - `scripts/check-full.sh` avec GCC 13 : dev 14/14, tsan 13/13 (sans `[omp]`), release 14/14, `clerk test` vert ;
       - Clang 19 × dev, tsan et release : 14/14, avec `libomp` 19.1.1 extrait du paquet Ubuntu, faute de l'avoir installé.
 
-- [ ] **3. Tables en colonnes et invariants**
+- [x] **3. Tables en colonnes et invariants**
   - Créer les tables de SPEC.md § 4.1 et la fonction `validate(Population)` avec les invariants de SPEC.md § 4.3.
   - Intégrer RapidCheck.
   - *Fin* : tests de propriétés montrant que `validate` accepte les populations valides et rejette chaque violation d'invariant, chaque cas étant construit séparément.
+  - *Notes* :
+    - Colonnes : une colonne est un type étiquette (`struct BirthDate : Column<Persons, Date> {}`), rangé dans l'espace de noms de sa table (`persons::`, `episodes::`…). `Table<Tag, Col…>` (`include/microsim/table/table.hpp`) est un tuple de vecteurs privés ; on y accède par type (`get<C>()`, `get_mut<C>()`, ou `pop.get<C>()` quelle que soit la table), et la vue renvoyée s'indexe par l'identifiant de la table seulement.
+    - Longueur commune garantie par l'API, pas contrôlée à l'exécution :
+      - vues de longueur fixe ;
+      - `append(Field<C>{v}…)` exige chaque colonne exactement une fois, dans n'importe quel ordre, et réserve toutes les colonnes avant d'en toucher une.
+      - Prouvé par des concepts à `false` dans `tests/test_table.cpp` : colonne manquante, en double ou étrangère ; `push_back`/`resize` ; indice nu ou `Id` étranger.
+    - Longueur variable par personne : tables en ajout seul, chronologiques par personne. L'accès par personne passe par un index CSR dérivé (`GroupIndex`, tri par dénombrement stable en O(clés + lignes)), construit à la demande et jamais stocké dans `Population`.
+    - Droits : une table par régime, longue dans le temps (`DroitsRg` : personne, année, salaire porté au compte, trimestres). Pensions : une table longue (personne, régime, type). SPEC.md § 4.1 mis à jour ; `valider` devient `validate` dans SPEC.md.
+    - Nouveaux identifiants : `FiliationId`, `EpisodeId`, `DroitsRgId`, `PensionId`. `Households` n'a aucune colonne en J1 ; sa composition se déduit de `persons::Household`.
+    - `validate` (`src/core/validate.cpp`, `microsim_core` devient STATIC) :
+      - 37 invariants typés (`InvariantId`), renvoyés tous, triés et dédoublonnés, chacun avec l'entité fautive (`EntityRef`) ;
+      - phase A : références ; une ligne à référence cassée est retirée de la phase B, ce qui évite les cascades ;
+      - linéaire pour une population valide, O(n log n) au pire ;
+      - un `static_assert` vérifie que toute colonne de type `Id` a son contrôle de référence.
+    - Bornes de plausibilité (`ValidationBounds`), pas des règles de droit, donc pas d'entrée au registre des écarts.
+    - RapidCheck : commit `2c3c436` (master du 5 octobre 2026), via `rc::check`. Sous ctest, `RC_PARAMS="seed=20201 max_success=100 max_size=100"` ; lancé directement, le binaire tire une graine au hasard.
+    - Tests (`tests/support/`) :
+      - générateur = plan d'entiers bruts + `build()` déterministe, valide par construction ;
+      - un mutateur par invariant : greffe d'un fragment valide, cible choisie parmi toutes les lignes éligibles, une seule modification ;
+      - propriété : `validate` renvoie exactement `{ (invariant, entité attendue) }` ;
+      - `[fast]` : 100 populations, chacune mutée pour un quart des invariants (environ 25 cas par invariant) ;
+      - `[slow]` : 100 générations indépendantes par invariant.
+      - Coût sous ASan, en Debug : génération environ 1,6 ms, `validate` 0,36 ms ; le fichier `test_validate` met 0,80 s en `[fast]`.
+    - Démonstrations (chaque modification retirée ensuite) :
+      - contrôle `EpisodeOverlap` désactivé : la propriété échoue (« attendu EpisodeOverlap(2) ; obtenu 0 violation(s) », après 7 tests et 6 réductions) ;
+      - `append` sans `persons::Diploma` : « constraints not satisfied » ;
+      - `case EpisodeOrder` retiré de `mutate` : `-Werror=switch` ;
+      - `RefCheck<episodes::Person>` retiré : `static_assert` « une colonne de type Id n'a pas de contrôle de référence ».
+    - Exploration : 5 graines aléatoires × `max_success=1000`, en release, sans contre-exemple.
+    - Laissé pour la suite :
+      - tâche 4 : colonnes clés en écriture unique, statut d'`append` dans `Reads`/`Writes` et ordre des ajouts ;
+      - tâche 5 : générateur de production, historique écrit dans l'ordre chronologique par personne (requis par `EpisodeOrder`), mesure de `validate` sur 10⁵ personnes ;
+      - tâche 6 : état courant, « toute personne vivante a un épisode en cours », cache des index, appel de `validate` après chaque année ;
+      - tâche 9 : « droits = acquisition(épisodes) », âge minimal légal par génération, cohérence épisode `Retirement` ↔ pension ;
+      - J2 : réversion.
+    - Vérifié en local :
+      - `scripts/check-full.sh` avec GCC 13 : dev 24/24, tsan 23/23 (sans `[omp]`), release 24/24, `clerk test` vert ;
+      - Clang 19 × dev, tsan et release : 24/24, avec `libomp` 19.1.1 extrait du paquet Ubuntu.
 
 - [ ] **4. Registre des modules**
   - Déclarations `Reads<…>` / `Writes<…>` et registre `constexpr` qui détecte les conflits d'écriture et les lectures avant production.

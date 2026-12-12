@@ -1,0 +1,295 @@
+#include "support/population_gen.hpp"
+
+#include "microsim/calendar.hpp"
+
+#include <algorithm>
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
+#include <set>
+#include <sstream>
+#include <utility>
+#include <variant>
+
+namespace microsim::testing {
+
+namespace {
+
+using std::chrono::days;
+using std::chrono::years;
+
+/// Nombre de jours entre deux dates (b >= a).
+std::int64_t days_between(Date a, Date b) {
+    return static_cast<std::int64_t>((b - a).count());
+}
+
+/// Choix dans [0, n) à partir d'un entier brut (n > 0).
+std::int64_t pick(std::uint32_t raw, std::int64_t n) {
+    return static_cast<std::int64_t>(raw) % n;
+}
+
+rc::Gen<std::uint32_t> raw() {
+    return rc::gen::arbitrary<std::uint32_t>();
+}
+
+template <class T>
+rc::Gen<std::vector<T>> small_vector(std::size_t max, rc::Gen<T> g) {
+    // Longueur tirée dans [0, max], puis les éléments ; le shrinking réduit d'abord
+    // la longueur.
+    return rc::gen::mapcat(rc::gen::inRange<std::size_t>(0, max + 1),
+                           [g](std::size_t n) { return rc::gen::container<std::vector<T>>(n, g); });
+}
+
+}  // namespace
+
+rc::Gen<PopulationPlan> gen_plan() {
+    using namespace rc;
+    const auto person = gen::build<PersonPlan>(
+        gen::set(&PersonPlan::sex, raw()), gen::set(&PersonPlan::diploma, raw()),
+        gen::set(&PersonPlan::age_days, raw()), gen::set(&PersonPlan::household, raw()),
+        gen::set(&PersonPlan::dies, raw()), gen::set(&PersonPlan::death_pick, raw()));
+    const auto union_plan = gen::build<UnionPlan>(
+        gen::set(&UnionPlan::a, raw()), gen::set(&UnionPlan::b, raw()), gen::set(&UnionPlan::start_pick, raw()),
+        gen::set(&UnionPlan::end_pick, raw()), gen::set(&UnionPlan::kind, raw()));
+    const auto filiation = gen::build<FiliationPlan>(gen::set(&FiliationPlan::parent, raw()),
+                                                     gen::set(&FiliationPlan::child, raw()),
+                                                     gen::set(&FiliationPlan::raised, raw()));
+    const auto episode = gen::build<EpisodePlan>(gen::set(&EpisodePlan::state, raw()),
+                                                 gen::set(&EpisodePlan::length, raw()),
+                                                 gen::set(&EpisodePlan::gap, raw()),
+                                                 gen::set(&EpisodePlan::wage, raw()));
+    const auto droits = gen::build<DroitsPlan>(gen::set(&DroitsPlan::skip, raw()),
+                                               gen::set(&DroitsPlan::salaire, raw()),
+                                               gen::set(&DroitsPlan::trimestres, raw()));
+    const auto career = gen::build<CareerPlan>(
+        gen::set(&CareerPlan::first_offset, raw()), gen::set(&CareerPlan::episodes, small_vector(6, episode)),
+        gen::set(&CareerPlan::droits_first, raw()), gen::set(&CareerPlan::droits, small_vector(6, droits)),
+        gen::set(&CareerPlan::has_pension, raw()), gen::set(&CareerPlan::pension_pick, raw()),
+        gen::set(&CareerPlan::pension_amount, raw()));
+    return gen::build<PopulationPlan>(
+        gen::set(&PopulationPlan::year, raw()), gen::set(&PopulationPlan::households, raw()),
+        gen::set(&PopulationPlan::persons, small_vector(40, person)),
+        gen::set(&PopulationPlan::unions, small_vector(30, union_plan)),
+        gen::set(&PopulationPlan::filiations, small_vector(30, filiation)),
+        gen::set(&PopulationPlan::careers, small_vector(40, career)));
+}
+
+Population build(const PopulationPlan& plan, const ValidationBounds& bounds) {
+    Population pop{Year{2020 + static_cast<int>(plan.year % 51)}};
+    const Date as_of = pop.as_of();
+    const Year as_of_year = pop.first_unsimulated_year();
+
+    // Ménages.
+    const std::uint32_t n_households = 1 + plan.households % 8;
+    for (std::uint32_t h = 0; h < n_households; ++h) {
+        add_household(pop);
+    }
+
+    // Personnes : âge de 0 à 100 ans à la date d'observation ; un quart décédées,
+    // à une date comprise entre la naissance et la date d'observation.
+    std::vector<Date> birth;
+    std::vector<std::optional<Date>> death;
+    for (const PersonPlan& pp : plan.persons) {
+        const std::int64_t age = pick(pp.age_days, 100 * 365 + 1);
+        const Date b = plus_days(as_of, -age);
+        std::optional<Date> d;
+        if (pp.dies % 4 == 0) {
+            d = plus_days(b, pick(pp.death_pick, age + 1));
+        }
+        const Sex sex = pp.sex % 2 == 0 ? Sex::Male : Sex::Female;
+        const auto hh = HouseholdId{pp.household % n_households};
+        const PersonId p = add_person(pop, hh, b, d, sex);
+        pop.get_mut<persons::Diploma>()[p] = static_cast<Diploma>(pp.diploma % 3);
+        birth.push_back(b);
+        death.push_back(d);
+    }
+    const auto n_persons = static_cast<std::uint32_t>(birth.size());
+    const auto limit_of = [&](std::uint32_t p) { return death[p] ? *death[p] : as_of; };
+
+    // Unions : partenaires majeurs et vivants pendant toute l'union, sans
+    // chevauchement avec leurs autres unions.
+    std::vector<std::vector<std::pair<Date, std::optional<Date>>>> intervals(n_persons);
+    const auto overlaps = [&](std::uint32_t p, Date s, std::optional<Date> e) {
+        return std::ranges::any_of(intervals[p], [&](const auto& iv) {
+            const bool starts_before_end = !iv.second || s < *iv.second;
+            const bool ends_after_start = !e || iv.first < *e;
+            return starts_before_end && ends_after_start;
+        });
+    };
+    for (const UnionPlan& up : plan.unions) {
+        if (n_persons < 2) {
+            break;
+        }
+        const std::uint32_t a = up.a % n_persons;
+        const std::uint32_t b = up.b % n_persons;
+        if (a == b) {
+            continue;
+        }
+        const Date lo = std::max(add_years(birth[a], bounds.min_union_age), add_years(birth[b], bounds.min_union_age));
+        const Date hi = std::min(limit_of(a), limit_of(b));
+        if (lo >= hi) {
+            continue;
+        }
+        const Date start = plus_days(lo, pick(up.start_pick, days_between(lo, hi)));
+        const bool widowed_at_hi = (death[a] && *death[a] == hi) || (death[b] && *death[b] == hi);
+        std::optional<Date> end;
+        UnionEndReason reason = UnionEndReason::Separation;
+        if (up.kind % 3 == 0 && !death[a] && !death[b]) {
+            reason = UnionEndReason::Ongoing;
+        } else if (up.kind % 3 == 2 && widowed_at_hi) {
+            reason = UnionEndReason::Widowhood;
+            end = hi;
+        } else {
+            end = plus_days(start, 1 + pick(up.end_pick, days_between(start, hi)));
+        }
+        if (overlaps(a, start, end) || overlaps(b, start, end)) {
+            continue;
+        }
+        add_union(pop, PersonId{a}, PersonId{b}, start, end, reason);
+        intervals[a].emplace_back(start, end);
+        intervals[b].emplace_back(start, end);
+    }
+
+    // Filiations : écart d'âge dans les bornes, pas de doublon.
+    std::set<std::pair<std::uint32_t, std::uint32_t>> pairs;
+    for (const FiliationPlan& fp : plan.filiations) {
+        if (n_persons < 2) {
+            break;
+        }
+        const std::uint32_t parent = fp.parent % n_persons;
+        const std::uint32_t child = fp.child % n_persons;
+        if (parent == child || birth[child] < add_years(birth[parent], bounds.min_parent_gap) ||
+            birth[child] > add_years(birth[parent], bounds.max_parent_gap) ||
+            !pairs.emplace(parent, child).second) {
+            continue;
+        }
+        add_filiation(pop, PersonId{parent}, PersonId{child},
+                      fp.raised % 2 == 0 ? Upbringing::Raised : Upbringing::NotRaised);
+    }
+
+    // Carrières : épisodes successifs, droits, pension.
+    for (std::uint32_t p = 0; p < n_persons && p < plan.careers.size(); ++p) {
+        const CareerPlan& cp = plan.careers[p];
+        const PersonId id{p};
+        const Date limit = limit_of(p);
+
+        // Épisodes dans l'ordre chronologique, sans chevauchement. Le dernier épisode
+        // d'une personne vivante qui atteint la date d'observation reste en cours ;
+        // celui d'une personne décédée s'arrête au décès.
+        Date cursor = plus_days(birth[p], pick(cp.first_offset, 8000));
+        for (const EpisodePlan& ep : cp.episodes) {
+            if (cursor >= limit) {
+                break;
+            }
+            const auto state = static_cast<EpisodeState>(1 + ep.state % 9);
+            const Cents wage = is_employment(state) ? Cents{ep.wage % 10'000'000} : Cents{0};
+            const Date start = cursor;
+            const Date end = plus_days(start, 1 + pick(ep.length, 5000));
+            if (end >= limit) {
+                add_episode(pop, id, start, death[p] ? std::optional<Date>{limit} : std::nullopt, state, wage);
+                break;
+            }
+            add_episode(pop, id, start, end, state, wage);
+            cursor = plus_days(end, pick(ep.gap, 400));
+        }
+
+        // Droits : années strictement croissantes, de la naissance à l'année
+        // précédant la date d'observation (ou à l'année du décès).
+        Year last_year = as_of_year - years{1};
+        if (death[p]) {
+            last_year = std::min(last_year, year_of(*death[p]));
+        }
+        Year y = year_of(birth[p]) + years{static_cast<int>(cp.droits_first % 30)};
+        for (const DroitsPlan& dp : cp.droits) {
+            if (y > last_year) {
+                break;
+            }
+            add_droits_rg(pop, id, y, Cents{dp.salaire % 5'000'000},
+                          Trimestres{static_cast<std::int32_t>(dp.trimestres % 5)});
+            y += years{1 + static_cast<int>(dp.skip % 3)};
+        }
+
+        // Pension de droit propre : après l'âge minimal, avant décès et date d'observation.
+        if (cp.has_pension % 2 == 0) {
+            const Date lo = add_years(birth[p], bounds.min_liquidation_age);
+            if (lo <= limit) {
+                const Date start = plus_days(lo, pick(cp.pension_pick, days_between(lo, limit) + 1));
+                add_pension(pop, id, start, Cents{cp.pension_amount % 500'000});
+            }
+        }
+    }
+    return pop;
+}
+
+rc::Gen<Population> gen_valid_population() {
+    return rc::gen::map(gen_plan(), [](const PopulationPlan& plan) { return build(plan); });
+}
+
+// --- Ajouts de lignes ---------------------------------------------------------
+
+Date plus_days(Date d, std::int64_t n) {
+    return d + days{static_cast<days::rep>(n)};
+}
+
+HouseholdId add_household(Population& pop) {
+    return pop.table<Households>().append();
+}
+
+PersonId add_person(Population& pop, HouseholdId hh, Date birth, std::optional<Date> death, Sex sex) {
+    return pop.table<Persons>().append(Field<persons::Sex>{sex}, Field<persons::Diploma>{Diploma::Secondary},
+                                       Field<persons::BirthDate>{birth}, Field<persons::DeathDate>{death},
+                                       Field<persons::Household>{hh});
+}
+
+UnionId add_union(Population& pop, PersonId a, PersonId b, Date start, std::optional<Date> end,
+                  UnionEndReason reason) {
+    return pop.table<Unions>().append(Field<unions::PartnerA>{a}, Field<unions::PartnerB>{b},
+                                      Field<unions::Start>{start}, Field<unions::End>{end},
+                                      Field<unions::EndReason>{reason});
+}
+
+FiliationId add_filiation(Population& pop, PersonId parent, PersonId child, Upbringing upbringing) {
+    return pop.table<Filiations>().append(Field<filiations::Parent>{parent}, Field<filiations::Child>{child},
+                                          Field<filiations::Upbringing>{upbringing});
+}
+
+EpisodeId add_episode(Population& pop, PersonId p, Date start, std::optional<Date> end, EpisodeState state,
+                      Cents wage) {
+    return pop.table<Episodes>().append(Field<episodes::Person>{p}, Field<episodes::Start>{start},
+                                        Field<episodes::End>{end}, Field<episodes::State>{state},
+                                        Field<episodes::Wage>{wage});
+}
+
+DroitsRgId add_droits_rg(Population& pop, PersonId p, Year year, Cents salaire, Trimestres trimestres) {
+    return pop.table<DroitsRg>().append(Field<droits_rg::Person>{p}, Field<droits_rg::Year>{year},
+                                        Field<droits_rg::SalairePorteAuCompte>{salaire},
+                                        Field<droits_rg::TrimestresValides>{trimestres});
+}
+
+PensionId add_pension(Population& pop, PersonId p, Date start, Cents monthly_amount) {
+    return pop.table<Pensions>().append(Field<pensions::Person>{p}, Field<pensions::Regime>{Regime::Rg},
+                                        Field<pensions::Kind>{PensionKind::DroitPropre},
+                                        Field<pensions::Start>{start},
+                                        Field<pensions::MonthlyAmount>{monthly_amount});
+}
+
+std::string describe(const std::vector<Violation>& violations) {
+    std::ostringstream os;
+    os << violations.size() << " violation(s) :";
+    for (const Violation& v : violations) {
+        os << ' ' << v;
+    }
+    return os.str();
+}
+
+}  // namespace microsim::testing
+
+namespace microsim {
+
+std::ostream& operator<<(std::ostream& os, const Violation& v) {
+    os << invariant_name(v.invariant) << '(';
+    std::visit([&os](auto id) { os << id.value(); }, v.entity);
+    return os << ')';
+}
+
+}  // namespace microsim

@@ -1,0 +1,76 @@
+#pragma once
+
+// États et modalités des tables de population (SPEC.md § 4).
+// Valeurs explicites et figées : elles apparaîtront dans les sorties Parquet.
+
+#include <cstdint>
+
+namespace microsim {
+
+enum class Sex : std::uint8_t {
+    Male = 1,
+    Female = 2,
+};
+
+/// Niveau de diplôme, en trois postes pour J1.
+enum class Diploma : std::uint8_t {
+    None = 0,
+    Secondary = 1,
+    Higher = 2,
+};
+
+/// États des épisodes (SPEC.md § 4.2).
+enum class EpisodeState : std::uint8_t {
+    EmploymentPrivate = 1,
+    EmploymentFpSedentaire = 2,  // fonction publique, catégorie sédentaire
+    EmploymentFpActive = 3,      // fonction publique, catégorie active
+    UnemploymentCompensated = 4,
+    UnemploymentUncompensated = 5,
+    SicknessDisability = 6,
+    Studies = 7,
+    Inactivity = 8,
+    Retirement = 9,
+};
+
+/// L'état est-il un emploi (seuls les emplois portent un salaire) ?
+[[nodiscard]] constexpr bool is_employment(EpisodeState s) noexcept {
+    switch (s) {
+        case EpisodeState::EmploymentPrivate:
+        case EpisodeState::EmploymentFpSedentaire:
+        case EpisodeState::EmploymentFpActive:
+            return true;
+        case EpisodeState::UnemploymentCompensated:
+        case EpisodeState::UnemploymentUncompensated:
+        case EpisodeState::SicknessDisability:
+        case EpisodeState::Studies:
+        case EpisodeState::Inactivity:
+        case EpisodeState::Retirement:
+            return false;
+    }
+    return false;
+}
+
+/// Motif de fin d'une union. `Ongoing` : union en cours (pas de date de fin).
+enum class UnionEndReason : std::uint8_t {
+    Ongoing = 0,
+    Separation = 1,
+    Widowhood = 2,
+};
+
+/// L'enfant a-t-il été élevé par ce parent (majorations, durées) ?
+enum class Upbringing : std::uint8_t {
+    NotRaised = 0,
+    Raised = 1,
+};
+
+/// Régimes de retraite. J3 ajoutera l'Agirc-Arrco, J4 le SRE et la CNRACL.
+enum class Regime : std::uint8_t {
+    Rg = 1,
+};
+
+/// Type de pension. La réversion arrive en J2, avec ses invariants.
+enum class PensionKind : std::uint8_t {
+    DroitPropre = 1,
+};
+
+}  // namespace microsim

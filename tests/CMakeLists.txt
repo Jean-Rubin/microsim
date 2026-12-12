@@ -4,11 +4,17 @@ add_executable(microsim_tests
   test_types.cpp
   test_rng.cpp
   test_rng_parallel.cpp
+  test_table.cpp
+  population/test_validate.cpp
+  support/population_gen.cpp
+  support/mutators.cpp
   legislation/test_essai_c.cpp)
+
+target_include_directories(microsim_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 
 target_link_libraries(microsim_tests PRIVATE
   microsim_core microsim_legislation microsim_warnings microsim_sanitizers Catch2::Catch2WithMain
-  OpenMP::OpenMP_CXX)
+  rapidcheck OpenMP::OpenMP_CXX)
 
 # TSan : le runtime de GCC 13 (et des Clang antérieurs à 18) plante au démarrage
 # (« unexpected memory mapping ») sur les noyaux récents dont l'entropie ASLR
@@ -60,10 +66,16 @@ endif()
 #   [fast] : tests unitaires rapides, lancés par le hook Stop
 #   [slow] : tests longs (propriétés massives, différentiels), lancés en CI
 #   [omp]  : tests qui ouvrent des régions OpenMP (voir TSan ci-dessus)
+#
+# Tests de propriétés (RapidCheck) : graine fixée sous ctest, pour qu'un test ne
+# puisse pas échouer « parfois ». Lancé directement, le binaire tire une graine
+# au hasard (exploration) ; en cas d'échec, RapidCheck affiche de quoi reproduire.
+set(_microsim_rc_params "RC_PARAMS=seed=20201 max_success=100 max_size=100")
+
 catch_discover_tests(microsim_tests
   TEST_SPEC "[fast]${_microsim_test_spec_suffix}"
-  PROPERTIES LABELS fast)
+  PROPERTIES LABELS fast ENVIRONMENT "${_microsim_rc_params}")
 
 catch_discover_tests(microsim_tests
   TEST_SPEC "[slow]${_microsim_test_spec_suffix}"
-  PROPERTIES LABELS slow)
+  PROPERTIES LABELS slow ENVIRONMENT "${_microsim_rc_params}")

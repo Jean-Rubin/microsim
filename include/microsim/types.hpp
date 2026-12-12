@@ -92,6 +92,10 @@ private:
 using PersonId = Id<struct PersonTag>;
 using HouseholdId = Id<struct HouseholdTag>;
 using UnionId = Id<struct UnionTag>;
+using FiliationId = Id<struct FiliationTag>;
+using EpisodeId = Id<struct EpisodeTag>;
+using DroitsRgId = Id<struct DroitsRgTag>;
+using PensionId = Id<struct PensionTag>;
 
 /// Dates au jour près (SPEC.md § 3.3), cohérentes avec les dates Catala.
 using Date = std::chrono::sys_days;

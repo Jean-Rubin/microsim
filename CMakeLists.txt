@@ -25,13 +25,15 @@ include(cmake/sanitizers.cmake)
 include(cmake/catala.cmake)
 include(cmake/deps.cmake)
 
-# Cœur du modèle. Bibliothèque d'en-têtes pour l'instant :
-# à passer en STATIC dès que src/core/ contient des sources.
-add_library(microsim_core INTERFACE)
-target_include_directories(microsim_core INTERFACE
+# Cœur du modèle : tables, population, invariants.
+add_library(microsim_core STATIC
+  src/core/validate.cpp)
+target_include_directories(microsim_core PUBLIC
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>)
-target_compile_features(microsim_core INTERFACE cxx_std_23)
-target_link_libraries(microsim_core INTERFACE random123)
+target_compile_features(microsim_core PUBLIC cxx_std_23)
+target_link_libraries(microsim_core
+  PUBLIC random123
+  PRIVATE microsim_warnings microsim_sanitizers)
 
 # Adaptateurs de la législation : seul endroit où les types Catala apparaissent.
 add_library(microsim_legislation STATIC src/legislation/essai_c.cpp)

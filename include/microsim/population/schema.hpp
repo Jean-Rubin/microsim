@@ -1,0 +1,144 @@
+#pragma once
+
+// Schéma des tables de population (SPEC.md § 4.1).
+//
+// Règles :
+//   - une étiquette de table par table, qui déclare son type d'identifiant ;
+//   - une étiquette de colonne par colonne, rangée dans l'espace de noms de sa table ;
+//   - les identifiants sont égaux à l'indice de ligne et ne sont jamais réutilisés :
+//     pas de suppression, les ajouts se font en fin de table ;
+//   - une colonne dont le type est un Id est une référence vers la table de cet Id.
+//     validate() en contrôle l'intégrité (garde-fou de complétude dans validate.cpp).
+//   - ajouter une colonne, c'est l'ajouter ici ET ajouter ses invariants à validate().
+//
+// Tables en ajout seul et chronologiques par personne : Episodes, DroitsRg (et, par
+// construction, Unions et Filiations, qui n'ont pas d'invariant d'ordre). L'accès
+// par personne passe par un GroupIndex (table/group_index.hpp).
+
+#include "microsim/population/enums.hpp"
+#include "microsim/table/table.hpp"
+#include "microsim/types.hpp"
+
+#include <optional>
+
+namespace microsim {
+
+// --- Étiquettes de tables ----------------------------------------------------
+
+struct Persons { using row_id = PersonId; };
+struct Households { using row_id = HouseholdId; };
+struct Unions { using row_id = UnionId; };
+struct Filiations { using row_id = FiliationId; };
+struct Episodes { using row_id = EpisodeId; };
+struct DroitsRg { using row_id = DroitsRgId; };
+struct Pensions { using row_id = PensionId; };
+
+// --- Colonnes ----------------------------------------------------------------
+
+namespace persons {
+struct Sex : Column<Persons, microsim::Sex> {};
+struct Diploma : Column<Persons, microsim::Diploma> {};
+struct BirthDate : Column<Persons, Date> {};
+struct DeathDate : Column<Persons, std::optional<Date>> {};  // absente : vivant
+struct Household : Column<Persons, HouseholdId> {};          // ménage courant
+}  // namespace persons
+
+// Households : aucune colonne en J1. Un ménage est une identité ; sa composition
+// se déduit de persons::Household (group_by<persons::Household>).
+
+namespace unions {
+struct PartnerA : Column<Unions, PersonId> {};  // A et B ne sont pas ordonnés
+struct PartnerB : Column<Unions, PersonId> {};
+struct Start : Column<Unions, Date> {};
+struct End : Column<Unions, std::optional<Date>> {};  // absente : en cours
+struct EndReason : Column<Unions, UnionEndReason> {};
+}  // namespace unions
+
+namespace filiations {
+struct Parent : Column<Filiations, PersonId> {};
+struct Child : Column<Filiations, PersonId> {};
+struct Upbringing : Column<Filiations, microsim::Upbringing> {};
+}  // namespace filiations
+
+// Épisodes : intervalles [Start, End) ; End absente = en cours à la date d'observation.
+namespace episodes {
+struct Person : Column<Episodes, PersonId> {};
+struct Start : Column<Episodes, Date> {};
+struct End : Column<Episodes, std::optional<Date>> {};
+struct State : Column<Episodes, EpisodeState> {};
+struct Wage : Column<Episodes, Cents> {};  // salaire annuel ; nul hors emploi
+}  // namespace episodes
+
+// Droits au régime général : une ligne par (personne, année) portée au compte.
+namespace droits_rg {
+struct Person : Column<DroitsRg, PersonId> {};
+struct Year : Column<DroitsRg, microsim::Year> {};
+struct SalairePorteAuCompte : Column<DroitsRg, Cents> {};
+struct TrimestresValides : Column<DroitsRg, Trimestres> {};
+}  // namespace droits_rg
+
+// Pensions en cours de service : une ligne par (personne, régime, type).
+namespace pensions {
+struct Person : Column<Pensions, PersonId> {};
+struct Regime : Column<Pensions, microsim::Regime> {};
+struct Kind : Column<Pensions, PensionKind> {};
+struct Start : Column<Pensions, Date> {};              // date d'effet
+struct MonthlyAmount : Column<Pensions, Cents> {};     // montant mensuel brut courant
+}  // namespace pensions
+
+// --- Tables ------------------------------------------------------------------
+
+using PersonsTable = Table<Persons, persons::Sex, persons::Diploma, persons::BirthDate,
+                           persons::DeathDate, persons::Household>;
+using HouseholdsTable = Table<Households>;
+using UnionsTable = Table<Unions, unions::PartnerA, unions::PartnerB, unions::Start, unions::End,
+                          unions::EndReason>;
+using FiliationsTable = Table<Filiations, filiations::Parent, filiations::Child, filiations::Upbringing>;
+using EpisodesTable = Table<Episodes, episodes::Person, episodes::Start, episodes::End,
+                            episodes::State, episodes::Wage>;
+using DroitsRgTable = Table<DroitsRg, droits_rg::Person, droits_rg::Year,
+                            droits_rg::SalairePorteAuCompte, droits_rg::TrimestresValides>;
+using PensionsTable = Table<Pensions, pensions::Person, pensions::Regime, pensions::Kind,
+                            pensions::Start, pensions::MonthlyAmount>;
+
+/// Toutes les tables de la population, dans un ordre figé.
+using AllTables = TypeList<PersonsTable, HouseholdsTable, UnionsTable, FiliationsTable,
+                           EpisodesTable, DroitsRgTable, PensionsTable>;
+
+namespace detail {
+
+template <class Tag, class List>
+struct table_of_tag;
+template <class Tag, class First, class... Rest>
+struct table_of_tag<Tag, TypeList<First, Rest...>> {
+    using type = std::conditional_t<std::same_as<typename First::tag, Tag>, First,
+                                    typename table_of_tag<Tag, TypeList<Rest...>>::type>;
+};
+template <class Tag>
+struct table_of_tag<Tag, TypeList<>> {
+    using type = void;
+};
+
+template <class IdT, class List>
+struct tag_of_id;
+template <class IdT, class First, class... Rest>
+struct tag_of_id<IdT, TypeList<First, Rest...>> {
+    using type = std::conditional_t<std::same_as<typename First::row_id, IdT>, typename First::tag,
+                                    typename tag_of_id<IdT, TypeList<Rest...>>::type>;
+};
+template <class IdT>
+struct tag_of_id<IdT, TypeList<>> {
+    using type = void;
+};
+
+}  // namespace detail
+
+/// Type de table d'une étiquette : table_t<Persons> = PersonsTable.
+template <class Tag>
+using table_t = typename detail::table_of_tag<Tag, AllTables>::type;
+
+/// Étiquette de la table désignée par un type d'identifiant : table_for<PersonId> = Persons.
+template <class IdT>
+using table_for = typename detail::tag_of_id<IdT, AllTables>::type;
+
+}  // namespace microsim

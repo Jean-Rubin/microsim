@@ -1,0 +1,119 @@
+#pragma once
+
+// Générateur RapidCheck de populations VALIDES, pour les tests de validate().
+//
+// Principe : RapidCheck génère un « plan » fait d'entiers bruts (PopulationPlan),
+// et build() en tire une population de façon déterministe. build() ramène chaque
+// valeur dans un domaine valide (modulo, bornes) et écarte les liens impossibles
+// (partenaire mineur ou décédé, écart d'âge hors bornes, chevauchement…). Toute
+// population construite est donc valide, et le *shrinking* de RapidCheck, qui
+// agit sur le plan, ne produit que des populations valides.
+//
+// Sans rapport avec le générateur de population synthétique de la tâche 5 (Philox,
+// lois de tirage) : celui-ci ne sert qu'aux tests.
+
+#include "microsim/population/enums.hpp"
+#include "microsim/population/population.hpp"
+#include "microsim/population/validate.hpp"
+#include "microsim/types.hpp"
+
+#include <rapidcheck.h>
+
+#include <cstdint>
+#include <optional>
+#include <ostream>
+#include <string>
+#include <vector>
+
+namespace microsim::testing {
+
+struct PersonPlan {
+    std::uint32_t sex = 0;
+    std::uint32_t diploma = 0;
+    std::uint32_t age_days = 0;
+    std::uint32_t household = 0;
+    std::uint32_t dies = 0;  // décédé si dies % 4 == 0
+    std::uint32_t death_pick = 0;
+};
+
+struct UnionPlan {
+    std::uint32_t a = 0;
+    std::uint32_t b = 0;
+    std::uint32_t start_pick = 0;
+    std::uint32_t end_pick = 0;
+    std::uint32_t kind = 0;  // 0 : en cours, 1 : séparation, 2 : veuvage (si possible)
+};
+
+struct FiliationPlan {
+    std::uint32_t parent = 0;
+    std::uint32_t child = 0;
+    std::uint32_t raised = 0;
+};
+
+struct EpisodePlan {
+    std::uint32_t state = 0;
+    std::uint32_t length = 0;
+    std::uint32_t gap = 0;
+    std::uint32_t wage = 0;
+};
+
+struct DroitsPlan {
+    std::uint32_t skip = 0;
+    std::uint32_t salaire = 0;
+    std::uint32_t trimestres = 0;
+};
+
+/// Carrière de la personne de même rang : épisodes, droits, pension.
+struct CareerPlan {
+    std::uint32_t first_offset = 0;
+    std::vector<EpisodePlan> episodes;
+    std::uint32_t droits_first = 0;
+    std::vector<DroitsPlan> droits;
+    std::uint32_t has_pension = 0;
+    std::uint32_t pension_pick = 0;
+    std::uint32_t pension_amount = 0;
+};
+
+struct PopulationPlan {
+    std::uint32_t year = 0;
+    std::uint32_t households = 0;
+    std::vector<PersonPlan> persons;
+    std::vector<UnionPlan> unions;
+    std::vector<FiliationPlan> filiations;
+    std::vector<CareerPlan> careers;
+};
+
+/// Générateur de plans (environ 40 personnes au plus, pour rester [fast]).
+[[nodiscard]] rc::Gen<PopulationPlan> gen_plan();
+
+/// Population valide pour les bornes données, construite à partir d'un plan.
+[[nodiscard]] Population build(const PopulationPlan& plan, const ValidationBounds& bounds = {});
+
+/// Générateur de populations valides : build(gen_plan()).
+[[nodiscard]] rc::Gen<Population> gen_valid_population();
+
+// --- Ajouts de lignes, partagés par build() et les mutateurs ----------------
+
+[[nodiscard]] Date plus_days(Date d, std::int64_t n);
+
+HouseholdId add_household(Population& pop);
+PersonId add_person(Population& pop, HouseholdId hh, Date birth, std::optional<Date> death = std::nullopt,
+                    Sex sex = Sex::Female);
+UnionId add_union(Population& pop, PersonId a, PersonId b, Date start, std::optional<Date> end,
+                  UnionEndReason reason);
+FiliationId add_filiation(Population& pop, PersonId parent, PersonId child,
+                          Upbringing upbringing = Upbringing::Raised);
+EpisodeId add_episode(Population& pop, PersonId p, Date start, std::optional<Date> end, EpisodeState state,
+                      Cents wage);
+DroitsRgId add_droits_rg(Population& pop, PersonId p, Year year, Cents salaire, Trimestres trimestres);
+PensionId add_pension(Population& pop, PersonId p, Date start, Cents monthly_amount);
+
+/// Liste lisible des violations, pour les messages d'échec.
+[[nodiscard]] std::string describe(const std::vector<Violation>& violations);
+
+}  // namespace microsim::testing
+
+namespace microsim {
+/// Affichage d'une violation (RapidCheck, Catch2) ; trouvé par ADL.
+std::ostream& operator<<(std::ostream& os, const Violation& v);
+}  // namespace microsim

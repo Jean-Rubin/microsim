@@ -115,7 +115,7 @@ Principes transverses [D] :
 | `Filiations` | parent ↔ enfant, enfant élevé ou non (pour les majorations et les durées) |
 | `Ménages` | composition courante ; départ des enfants, cohabitation |
 | `Épisodes` | personne, début, fin, état, attributs (salaire, régime, catégorie FP, …) |
-| `Droits` | état des droits par régime (durées, points, salaires portés au compte, …) |
+| `Droits` | état des droits, **une table par régime** (`DroitsRg` en J1), une ligne par personne et par année : durées, points, salaires portés au compte, … |
 | `Pensions` | pensions en cours de service, par régime et par type (droit propre, réversion) |
 
 **[P]** Identifiants stables égaux aux indices :
@@ -139,7 +139,7 @@ On ne demande à la population générée **aucune propriété statistique**. El
 - **Générateur** : il tire, à T0 = 2020, des personnes, des ménages, des unions, des filiations et un **historique d'épisodes passés complet**. Les lois de tirage sont arbitraires mais bornées.
 - **Droits cohérents par construction [P]** : les droits à T0 sont obtenus en **rejouant l'acquisition** (backend législatif) sur les épisodes passés. Les pensions des retraités présents à T0 sont obtenues en rejouant la **liquidation** à leur date de départ. L'invariant « droits = acquisition(épisodes) » est donc vrai dès le départ, sans imputation.
 - Quand une règle n'existe pas encore pour une période passée, la version simplifiée en vigueur est appliquée rétroactivement. C'est une simplification à inscrire au registre (§ 6).
-- **Validation** : une fonction `valider(Population)` contrôle tous les invariants. Elle s'applique à la population générée, puis à chaque année simulée dans les builds de débogage (§ 12).
+- **Validation** : une fonction `validate(Population)` contrôle tous les invariants. Elle s'applique à la population générée, puis à chaque année simulée dans les builds de débogage (§ 12).
 
 Invariants minimaux [P] :
 
@@ -338,7 +338,7 @@ Une tâche n'est terminée que si les vérifications applicables passent :
 1. **Compilation** sans avertissement, avec GCC et Clang.
 2. **Tests unitaires** de chaque module.
 3. **Cas types législatifs** : carrières fictives dont la pension est calculée à la main à partir des barèmes publiés, testées dans Catala (Clerk) **et** via l'adaptateur C++.
-4. **Invariants**, testés par propriétés : personne ne meurt deux fois, les épisodes d'un individu ne se chevauchent pas, les durées validées ne dépassent pas les durées possibles, une union relie deux personnes vivantes, etc. La même fonction `valider(Population)` s'applique à la population générée (§ 4.3), puis après chaque année simulée dans les builds de débogage.
+4. **Invariants**, testés par propriétés : personne ne meurt deux fois, les épisodes d'un individu ne se chevauchent pas, les durées validées ne dépassent pas les durées possibles, une union relie deux personnes vivantes, etc. La même fonction `validate(Population)` s'applique à la population générée (§ 4.3), puis après chaque année simulée dans les builds de débogage.
 5. **Déterminisme** : sorties identiques avec 1 et N threads, et d'une exécution à l'autre à graine égale.
 6. **Non-régression** : sorties de référence sur une petite population figée.
 7. **Alignement** : totaux démographiques simulés égaux aux cibles, à tolérance près.
