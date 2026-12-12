@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.25)
 project(microsim
   VERSION 0.1.0
   DESCRIPTION "Modèle de microsimulation dynamique des retraites"
-  LANGUAGES CXX)
+  LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -16,11 +16,13 @@ set(MICROSIM_SANITIZE "" CACHE STRING
 
 find_program(CCACHE_PROGRAM ccache)
 if(CCACHE_PROGRAM)
+  set(CMAKE_C_COMPILER_LAUNCHER "${CCACHE_PROGRAM}")
   set(CMAKE_CXX_COMPILER_LAUNCHER "${CCACHE_PROGRAM}")
 endif()
 
 include(cmake/warnings.cmake)
 include(cmake/sanitizers.cmake)
+include(cmake/catala.cmake)
 
 # Cœur du modèle. Bibliothèque d'en-têtes pour l'instant :
 # à passer en STATIC dès que src/core/ contient des sources.
@@ -28,6 +30,12 @@ add_library(microsim_core INTERFACE)
 target_include_directories(microsim_core INTERFACE
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>)
 target_compile_features(microsim_core INTERFACE cxx_std_23)
+
+# Adaptateurs de la législation : seul endroit où les types Catala apparaissent.
+add_library(microsim_legislation STATIC src/legislation/essai_c.cpp)
+target_link_libraries(microsim_legislation
+  PUBLIC microsim_core
+  PRIVATE microsim_catala_c microsim_warnings microsim_sanitizers)
 
 add_executable(microsim src/cli/main.cpp)
 target_link_libraries(microsim PRIVATE

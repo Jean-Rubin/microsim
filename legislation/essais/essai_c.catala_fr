@@ -1,0 +1,35 @@
+# Essai technique du backend C
+
+> Module Essai_c
+
+**Ce module n'est pas du droit.** Il sert uniquement à vérifier l'outillage
+(tâche 1 de `docs/plan-J1.md`) : compilation en C, appel depuis C++,
+arrondi de l'argent, variables `contexte`. Les chiffres sont inventés et ne
+citent aucun texte ; il n'appelle donc aucune entrée au registre des écarts
+au droit.
+
+Une « pension » jouet est proratisée selon une durée d'assurance :
+
+pension = sam × taux × min(trimestres, duree_requise) / duree_requise
+
+```catala-metadata
+déclaration champ d'application Proratisation:
+  entrée sam contenu argent
+  entrée trimestres contenu entier
+  contexte duree_requise contenu entier
+  contexte taux contenu décimal
+  résultat pension contenu argent
+```
+
+Valeurs par défaut des variables `contexte`, redéfinissables par l'appelant :
+
+```catala
+champ d'application Proratisation:
+  définition duree_requise égal à 172
+  définition taux égal à 50 %
+  définition pension égal à
+    sam * taux
+      * ((décimal de (si trimestres > duree_requise alors duree_requise
+                      sinon trimestres))
+         / (décimal de duree_requise))
+```

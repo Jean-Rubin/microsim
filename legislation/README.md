@@ -1,11 +1,13 @@
 # Législation (Catala)
 
-Ce dossier contiendra la législation du modèle, écrite en Catala, en syntaxe française et en programmation littéraire.
+Ce dossier contient la législation du modèle, écrite en Catala, en syntaxe française et en programmation littéraire.
 
 Organisation prévue (SPEC.md § 7.1), un sous-dossier par régime :
 
 ```
 legislation/
+  clerk.toml            configuration Clerk : dossiers, cibles compilées en C
+  essais/               essai technique de l'outillage (tâche 1), pas du droit
   regime_general/
     acquisition.catala_fr
     liquidation.catala_fr
@@ -16,14 +18,91 @@ legislation/
   commun/               (minima, réversion, dates)
 ```
 
-## Installation et commandes
+Syntaxe : voir `docs/catala-aide-memoire.md`. Interface C et runtime : voir `docs/mesures-catala-J1.md`.
 
-*À compléter par la tâche 1 de `docs/plan-J1.md`*, avec les commandes exactes et vérifiées :
+## Versions
 
-- installation de Catala et de Clerk (opam) ;
-- compilation vers C ;
-- lancement des tests (`clerk test`) ;
-- intégration du C généré dans la construction CMake.
+| Outil | Version | Remarque |
+| :- | :- | :- |
+| opam | 2.6.1 | la documentation Catala exige opam ≥ 2.2 ; le paquet Ubuntu 24.04 est en 2.1.5 |
+| OCaml | 4.14.2 | version du switch recommandée par la documentation Catala |
+| Catala et Clerk | 1.3.2 | un seul paquet opam ; `cmake/catala.cmake` refuse toute autre version |
+| GMP | paquet système `libgmp-dev` | exigé par le runtime C de Catala et par `zarith` |
+
+## Installation (Ubuntu 24.04, WSL compris)
+
+Procédure suivie le 12/12/2026, dans cet ordre.
+
+1. Paquets système (GMP pour le runtime C, `pkg-config` pour que CMake le trouve) :
+
+   ```sh
+   sudo apt install -y libgmp-dev pkg-config
+   ```
+
+2. opam 2.6.1, binaire officiel. Le script d'installation officiel sert seulement à télécharger le binaire et à vérifier sa somme sha512. On l'installe ensuite dans `~/.local/bin`, qui passe avant `/usr/bin` dans le `PATH`, sans `sudo` :
+
+   ```sh
+   curl -fsSL https://opam.ocaml.org/install.sh -o install.sh
+   sh install.sh --download-only          # télécharge et vérifie le sha512
+   install -m 755 opam-2.6.1-x86_64-linux ~/.local/bin/opam
+   opam --version                         # 2.6.1
+   ```
+
+   Somme sha512 attendue (aussi épinglée dans `.github/workflows/ci.yml`) :
+   `7adebf18584ac60251a54ecc438bb865f03be4bd96d77d403d8b1ebd0f9965393b79c59efbb1b39e1e6ce6c76e9a7efdedb91e3bb02ba9614f424d15802e9cff`.
+
+3. Initialisation d'opam avec un switch OCaml 4.14.2 (compile OCaml : quelques minutes) :
+
+   ```sh
+   opam init -y -c 4.14.2 --shell-setup
+   eval $(opam env)
+   ```
+
+4. Catala, en version épinglée :
+
+   ```sh
+   opam install -y catala.1.3.2
+   catala --version    # 1.3.2
+   clerk --version     # 1.3.2
+   ```
+
+   Les dépendances `conf-pandoc`, `conf-npm`, `conf-openjdk` et `conf-python-3-dev` ne concernent que le mode de développement de Catala (`cataladevmode`) : elles ne sont pas installées.
+
+## Commandes
+
+Depuis `legislation/` (après `eval $(opam env)`) :
+
+| Commande | Effet |
+| :- | :- |
+| `clerk typecheck essais/essai_c.catala_fr` | vérification de types d'un fichier |
+| `clerk test` | exécute, avec l'interpréteur, tous les champs d'application marqués `#[test]` |
+| `clerk test --backend c` | les mêmes tests, compilés en C ; échoue si le C diffère de l'interpréteur |
+| `clerk build` | génère le C des cibles de `clerk.toml` dans `_targets/c/` (ignoré par git) |
+
+`scripts/check-full.sh` et la CI lancent `clerk test` puis `clerk test --backend c`.
+
+## Intégration dans la construction CMake
+
+`cmake/catala.cmake` :
+
+- trouve `catala` et `clerk`, y compris hors de `eval $(opam env)` (il interroge `opam var bin`), et vérifie que la version est 1.3.2 ;
+- trouve GMP par `pkg-config` ;
+- lance `clerk build` à la compilation, quand un `.catala_fr` ou `clerk.toml` change. Le C est généré dans `build/<preset>/catala/_targets/c/`, jamais dans les sources ;
+- compile le C généré et le runtime (`libcatala/`) en une bibliothèque statique `microsim_catala_c`, sans nos avertissements (code généré, non modifiable) mais avec les sanitizers du preset.
+
+L'adaptateur C++ (`src/legislation/`) est le seul code qui inclut les en-têtes Catala.
+
+### Ajouter un module Catala compilé en C
+
+1. Déclarer le module (`> Module Nom`) dans une cible de `clerk.toml`.
+2. Ajouter son `.c` généré (`_targets/c/<cible>/<Nom>.c`) à `_module_sources` dans `cmake/catala.cmake`, et le dossier de la cible aux `target_include_directories`.
+
+### Pièges
+
+- Clerk doit trouver les outils OCaml du switch : sans `eval $(opam env)`, il prend ceux du système (`/usr/lib/ocaml`) et échoue (« Required OCaml library not found »). `cmake/catala.cmake` place le dossier `bin` du switch en tête du `PATH`.
+- Les en-têtes générés supposent `catala_runtime.h` déjà inclus : l'inclure en premier.
+- `<gmp.h>` doit être inclus avant le bloc `extern "C"` qui contient les en-têtes Catala.
+- Un champ d'application de test doit être public (bloc `catala-metadata`) et sans `entrée`.
 
 ## Règles
 

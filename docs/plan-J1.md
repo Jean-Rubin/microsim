@@ -23,12 +23,26 @@ Le choix des tâches 1 et 2 est délibéré : ce sont les incertitudes technique
     - `LICENSE` provient de https://www.apache.org/licenses/LICENSE-2.0.txt (sha256 `cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30`).
     - Hook démontré avec une conversion `size_t` → `int` volontaire : `-Werror=conversion` fait échouer la compilation, le script sort avec le code 2 et la fin de tour est bloquée ; une fois l'erreur retirée, il sort avec le code 0.
 
-- [ ] **1. Outillage Catala**
+- [x] **1. Outillage Catala**
   - Installer Catala (opam) et Clerk, et documenter la procédure exacte dans `legislation/README.md`.
   - Rédiger `docs/catala-aide-memoire.md` : un résumé, dans nos propres mots, de la syntaxe française utile au projet, à partir de la documentation officielle. Pas une copie.
   - Écrire un champ d'application trivial avec un cas type, le compiler en C, l'appeler depuis un test C++ par un adaptateur minimal.
   - Noter dans `docs/mesures-catala-J1.md` les premières observations : forme de l'interface C générée, runtime, dépendances (GMP ?), état global éventuel.
   - *Fin* : `clerk test` vert ; test C++ `[fast][legislation]` vert, qui appelle le code compilé.
+  - *Notes* :
+    - Versions : opam 2.6.1 (binaire officiel : la documentation Catala exige opam ≥ 2.2, Ubuntu 24.04 fournit 2.1.5), OCaml 4.14.2, Catala et Clerk 1.3.2 (un seul paquet opam). GMP (`libgmp-dev`) et `pkg-config` sont des paquets système. Procédure dans `legislation/README.md`.
+    - Choix : le C est généré à la compilation (`cmake/catala.cmake` appelle `clerk build` vers `build/<preset>/catala/`), jamais versionné. `cmake/catala.cmake` refuse une autre version de Catala.
+    - Essai technique : `legislation/essais/essai_c.catala_fr` (pas du droit), 3 cas types Clerk, adaptateur `src/legislation/essai_c.cpp`, 3 tests C++ `[fast][legislation]` (dont la redéfinition d'un `contexte` et la remontée d'une erreur Catala).
+    - Constats (détail dans `docs/mesures-catala-J1.md`) :
+      - les `contexte` sont exposés dans l'interface C sous forme d'entrées optionnelles, ce qui confirme SPEC.md § 7.5 ;
+      - le runtime n'est probablement pas sûr en multi-thread, à cause d'un `mpz_t` global (`zconst_100`) réinitialisé à chaque appel : à trancher à la tâche 12 ;
+      - deux défauts du runtime sont neutralisés de façon ciblée : une fuite de 8 octets dans `catala_init` (suppression LSan) et l'arithmétique sur un pointeur nul dans `catala_malloc` (`-fno-sanitize=pointer-overflow` sur la seule bibliothèque Catala).
+    - Arrondi de l'argent constaté : au centime le plus proche, égalité loin de zéro, à chaque multiplication.
+    - Clang 18 ne fournit pas `std::expected` avec libstdc++ (`__cpp_concepts` = 201907). La CI passe à Clang 19 ; elle installe aussi opam et Catala (cache de `~/.opam`) et lance `clerk test` puis `clerk test --backend c`.
+    - Vérifié en local :
+      - `scripts/check-full.sh` avec GCC 13 (dev, tsan, release, `clerk test` sur l'interpréteur et en C) ;
+      - Clang 19 × dev, tsan et release ;
+      - configuration et tests sans `eval $(opam env)`.
 
 - [ ] **2. Générateur aléatoire**
   - Intégrer Random123 (Philox) via `cmake/deps.cmake`, en version épinglée.

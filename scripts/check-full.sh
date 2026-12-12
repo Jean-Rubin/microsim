@@ -12,7 +12,9 @@ for preset in dev tsan release; do
   ctest --preset "${preset}"
 done
 
-# À activer quand la tâche 1 aura mis en place l'outillage Catala :
-# (cd legislation && clerk test)
+# Cas types Catala : interpréteur, puis code C comparé à l'interpréteur.
+if command -v opam >/dev/null; then eval "$(opam env)"; fi
+echo "=== clerk test ==="
+(cd legislation && clerk test && clerk test --backend c)
 
 echo "check-full : tout est vert."

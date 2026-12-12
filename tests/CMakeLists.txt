@@ -1,10 +1,11 @@
 include(Catch)
 
 add_executable(microsim_tests
-  test_types.cpp)
+  test_types.cpp
+  legislation/test_essai_c.cpp)
 
 target_link_libraries(microsim_tests PRIVATE
-  microsim_core microsim_warnings microsim_sanitizers Catch2::Catch2WithMain)
+  microsim_core microsim_legislation microsim_warnings microsim_sanitizers Catch2::Catch2WithMain)
 
 # TSan : le runtime de GCC 13 (et des Clang antérieurs à 18) plante au démarrage
 # (« unexpected memory mapping ») sur les noyaux récents dont l'entropie ASLR

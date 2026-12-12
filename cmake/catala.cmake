@@ -1,0 +1,113 @@
+# Législation Catala compilée en C (SPEC.md § 7.3, tâche 1 de docs/plan-J1.md).
+#
+# Le C est généré à la compilation par `clerk build` dans le dossier de
+# construction ; il n'est jamais versionné ni modifié à la main.
+#
+# Catala n'est pas une dépendance FetchContent : c'est un compilateur OCaml
+# installé par opam (procédure dans legislation/README.md). Son runtime C
+# dépend de GMP, bibliothèque système (paquet libgmp-dev). Exception à la règle
+# « dépendances via cmake/deps.cmake », signalée dans ce fichier-là.
+
+set(MICROSIM_CATALA_VERSION "1.3.2")
+
+# --- Outils ------------------------------------------------------------------
+
+# Sans `eval $(opam env)` dans le shell, on demande à opam où est le switch.
+find_program(MICROSIM_OPAM opam)
+set(_catala_hints "")
+if(MICROSIM_OPAM)
+  execute_process(COMMAND ${MICROSIM_OPAM} var bin
+    OUTPUT_VARIABLE _opam_bin OUTPUT_STRIP_TRAILING_WHITESPACE
+    ERROR_QUIET RESULT_VARIABLE _opam_res)
+  if(_opam_res EQUAL 0)
+    set(_catala_hints "${_opam_bin}")
+  endif()
+endif()
+
+find_program(MICROSIM_CATALA catala HINTS ${_catala_hints} REQUIRED)
+find_program(MICROSIM_CLERK clerk HINTS ${_catala_hints} REQUIRED)
+
+execute_process(COMMAND ${MICROSIM_CATALA} --version
+  OUTPUT_VARIABLE _catala_version OUTPUT_STRIP_TRAILING_WHITESPACE)
+if(NOT _catala_version STREQUAL MICROSIM_CATALA_VERSION)
+  message(FATAL_ERROR
+    "Catala ${MICROSIM_CATALA_VERSION} attendu, ${_catala_version} trouvé "
+    "(${MICROSIM_CATALA}). Voir legislation/README.md.")
+endif()
+
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(GMP REQUIRED IMPORTED_TARGET gmp)
+
+# --- Génération du C ---------------------------------------------------------
+
+set(_leg_dir "${PROJECT_SOURCE_DIR}/legislation")
+set(_catala_out "${PROJECT_BINARY_DIR}/catala")
+set(_c_dir "${_catala_out}/_targets/c")
+
+# Runtime et bibliothèque standard livrés par Clerk dans libcatala/.
+# Liste propre à Catala 1.3.2 (libcatala/make.deps) : à revoir à chaque
+# changement de version, d'où la vérification de version ci-dessus.
+set(_libcatala_sources
+  catala_runtime dates_calc
+  Date_internal Decimal_internal List_internal Money_internal Period_internal)
+foreach(_lang IN ITEMS fr en)
+  foreach(_mod IN ITEMS Date Decimal Duration Integer List Money MonthYear Period Stdlib)
+    list(APPEND _libcatala_sources "${_mod}_${_lang}")
+  endforeach()
+endforeach()
+list(TRANSFORM _libcatala_sources PREPEND "${_c_dir}/libcatala/")
+list(TRANSFORM _libcatala_sources APPEND ".c")
+
+# Modules des cibles déclarées dans legislation/clerk.toml.
+set(_module_sources "${_c_dir}/essais/Essai_c.c")
+
+file(GLOB_RECURSE _catala_inputs CONFIGURE_DEPENDS
+  "${_leg_dir}/*.catala_fr")
+list(FILTER _catala_inputs EXCLUDE REGEX "/_build/|/_targets/")
+
+# Clerk lance les outils OCaml du switch (ocamlfind, ocamlc…) par le PATH :
+# sans `eval $(opam env)`, il trouverait ceux du système (/usr/lib/ocaml) et
+# échouerait. On place donc le dossier bin du switch en tête du PATH.
+get_filename_component(_catala_bin "${MICROSIM_CATALA}" DIRECTORY)
+
+add_custom_command(
+  OUTPUT ${_libcatala_sources} ${_module_sources}
+  COMMAND ${CMAKE_COMMAND} -E env "PATH=${_catala_bin}:$ENV{PATH}"
+          ${MICROSIM_CLERK} build
+          --exe=${MICROSIM_CATALA}
+          --build-dir=${_catala_out}/_build
+          --target-dir=${_catala_out}/_targets
+  WORKING_DIRECTORY "${_leg_dir}"
+  DEPENDS ${_catala_inputs} "${_leg_dir}/clerk.toml"
+  COMMENT "Catala : génération du C (clerk build)"
+  VERBATIM)
+
+# --- Bibliothèque C ----------------------------------------------------------
+
+# Code généré, C89 : on ne lui applique pas microsim_warnings (-Wconversion…
+# échouerait sur un code qu'on n'a pas le droit de modifier). Ses en-têtes sont
+# inclus en SYSTEM pour ne pas déclencher nos avertissements côté C++.
+add_library(microsim_catala_c STATIC ${_libcatala_sources} ${_module_sources})
+set_target_properties(microsim_catala_c PROPERTIES
+  C_STANDARD 90 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF
+  POSITION_INDEPENDENT_CODE ON)
+target_include_directories(microsim_catala_c SYSTEM PUBLIC
+  "${_c_dir}/libcatala" "${_c_dir}/essais")
+# Défaut du runtime Catala 1.3.2 : catala_malloc calcule `ptr + sz` alors que
+# ptr vaut NULL (premier appel sur un tas vide), avant de tester la place
+# restante. Formellement indéfini, sans effet en pratique ; UBSan de Clang
+# l'arrête (« applying non-zero offset to null pointer »). On ne peut pas
+# corriger ce code : on retire ce seul contrôle, pour cette seule bibliothèque.
+# Voir docs/mesures-catala-J1.md.
+# L'option doit venir après -fsanitize=undefined : CMake place les options des
+# bibliothèques liées après celles de la cible, d'où cette cible d'interface
+# liée après microsim_sanitizers.
+add_library(microsim_catala_c_sanitizer_exceptions INTERFACE)
+if("undefined" IN_LIST MICROSIM_SANITIZE)
+  target_compile_options(microsim_catala_c_sanitizer_exceptions INTERFACE
+    -fno-sanitize=pointer-overflow)
+endif()
+
+target_link_libraries(microsim_catala_c
+  PUBLIC PkgConfig::GMP
+  PRIVATE microsim_sanitizers microsim_catala_c_sanitizer_exceptions)

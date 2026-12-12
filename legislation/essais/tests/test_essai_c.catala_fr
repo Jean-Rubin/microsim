@@ -1,0 +1,78 @@
+# Cas types de l'essai technique
+
+> Usage de Essai_c
+
+## Cas 1 : demi-durée, résultat exact
+
+sam = 20 000 €, trimestres = 86, valeurs par défaut (172 trimestres, 50 %).
+
+- sam × taux = 20 000 € × 0,5 = 10 000,00 € (exact, aucun arrondi) ;
+- proratisation = 86 / 172 = 0,5 ;
+- pension = 10 000,00 € × 0,5 = 5 000,00 €.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestDemiDuree:
+  résultat calcul contenu Essai_c.Proratisation
+```
+
+```catala
+champ d'application TestDemiDuree:
+  définition calcul égal à
+    résultat de Essai_c.Proratisation avec {
+      -- sam: 20 000 €
+      -- trimestres: 86
+    }
+  assertion (calcul.pension = 5 000 €)
+```
+
+## Cas 2 : arrondi au centime
+
+sam = 20 000 €, trimestres = 100.
+
+- sam × taux = 10 000,00 € (exact) ;
+- proratisation = 100 / 172 = 25 / 43 (rationnel exact) ;
+- 10 000 € × 25 / 43 = 5 813,953 488… € → arrondi au centime le plus proche :
+  5 813,95 €.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestArrondi:
+  résultat calcul contenu Essai_c.Proratisation
+```
+
+```catala
+champ d'application TestArrondi:
+  définition calcul égal à
+    résultat de Essai_c.Proratisation avec {
+      -- sam: 20 000 €
+      -- trimestres: 100
+    }
+  assertion (calcul.pension = 5 813,95 €)
+```
+
+## Cas 3 : plafonnement de la durée et redéfinition des `contexte`
+
+sam = 30 000 €, trimestres = 200, duree_requise = 160, taux = 40 %.
+
+- sam × taux = 30 000 € × 0,4 = 12 000,00 € ;
+- min(200, 160) = 160, proratisation = 160 / 160 = 1 ;
+- pension = 12 000,00 €.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestContexte:
+  résultat calcul contenu Essai_c.Proratisation
+```
+
+```catala
+champ d'application TestContexte:
+  définition calcul égal à
+    résultat de Essai_c.Proratisation avec {
+      -- sam: 30 000 €
+      -- trimestres: 200
+      -- duree_requise: 160
+      -- taux: 40 %
+    }
+  assertion (calcul.pension = 12 000 €)
+```

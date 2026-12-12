@@ -1,0 +1,105 @@
+# Backend Catala-C : observations et mesures (J1)
+
+Ce document répond aux points de SPEC.md § 7.4. La tâche 1 de `docs/plan-J1.md` en fournit les premières observations, faites sur Catala 1.3.2 avec le module d'essai `legislation/essais/essai_c.catala_fr`. Les mesures chiffrées (débit, allocations, coût de l'arithmétique exacte) viendront à la tâche 12.
+
+Sources : le C généré (`build/<preset>/catala/_targets/c/`) et le runtime livré par Clerk (`libcatala/catala_runtime.{h,c}`), lus directement.
+
+## 1. Forme de l'interface C générée
+
+Pour un module `Essai_c` contenant le champ d'application `Proratisation`, Clerk produit `essais/Essai_c.h` et `essais/Essai_c.c`. Le nom du module y devient `EssaiC`.
+
+```c
+typedef struct EssaiC__Proratisation_in {          /* entrées */
+  CATALA_MONEY EssaiC__sam_in;                      /* entrée argent  → mpz_srcptr */
+  CATALA_INT   EssaiC__trimestres_in;               /* entrée entier  → mpz_srcptr */
+  const CATALA_OPTION(CATALA_TUPLE(CATALA_INT;CATALA_POSITION))
+               EssaiC__duree_requise_in;            /* contexte entier */
+  const CATALA_OPTION(CATALA_TUPLE(CATALA_DEC;CATALA_POSITION))
+               EssaiC__taux_in;                     /* contexte décimal */
+} EssaiC__Proratisation_in;
+
+typedef struct EssaiC__Proratisation {             /* résultats */
+  CATALA_MONEY EssaiC__pension;
+} EssaiC__Proratisation;
+
+const EssaiC__Proratisation* EssaiC__proratisation(const EssaiC__Proratisation_in*);
+```
+
+- **Une fonction C par champ d'application**, qui prend une structure d'entrées et rend un pointeur vers une structure de résultats. Les variables `interne` n'apparaissent pas.
+- **Les variables `contexte` sont exposées** (point clé pour SPEC.md § 7.5) sous forme d'option :
+  - `CATALA_NONE` : le code applique sa définition par défaut ;
+  - `catala_some(catala_new_tuple(2, valeur, position))` : la valeur fournie remplace la définition.
+
+  Les réformes paramétriques sans recompilation sont donc possibles, à condition que chaque paramètre réformable soit un `contexte` du champ d'application appelé.
+- **Toutes les valeurs sont des pointeurs vers des objets GMP** : `entier` et `argent` sont des `mpz_t` (l'argent compté en centimes), `décimal` est un `mpq_t`. Ces objets sont alloués par `catala_new_int`, `catala_new_money`, `catala_new_frac`…
+- **Le C généré est C89.** Les en-têtes générés supposent `catala_runtime.h` déjà inclus. Le code compile sans avertissement avec GCC 13. Clang signale `-Wabsolute-value` dans `catala_runtime.c` (`abs()` reçoit des `long`) : cela ne concerne que l'affichage des durées (choix du pluriel), aucun calcul.
+- **Le code n'est pas tracé** : la génération de traces n'existe pas encore pour le backend C (notes de version 1.3.0).
+
+## 2. Runtime et dépendances
+
+- **GMP est obligatoire** : `catala_runtime.h` contient `#include <gmp.h>`, et le runtime se lie avec `-lgmp`. On l'obtient du paquet système `libgmp-dev`, trouvé par `pkg-config`.
+- Les **dates** reposent sur `dates_calc.{h,c}`, livré avec le runtime : ce n'est pas une dépendance externe.
+- Le **runtime est livré en sources** par `clerk build` dans `_targets/c/libcatala/`, avec la bibliothèque standard compilée en C (`Stdlib_fr.c`, `Money_fr.c`…, et leurs équivalents `_en`). Nous le compilons avec CMake dans `microsim_catala_c`, au lieu d'utiliser le Makefile généré.
+- **La mémoire est gérée par blocs** :
+  - `catala_malloc` découpe des blocs de 16 Kio, alloués dans un tas propre au thread ;
+  - `catala_free` ne fait rien, et `catala_free_all()` libère tout d'un coup ;
+  - `catala_init` installe cet allocateur **dans GMP pour tout le processus** (`mp_set_memory_functions`).
+
+  Conséquences : un appel alloue au moins une structure par valeur, et la mémoire grandit jusqu'au `catala_free_all`. L'adaptateur l'appelle après chaque lot. La règle de `.claude/rules/core.md` (« aucune allocation dans les boucles chaudes ») ne peut donc pas être respectée à l'intérieur du code Catala : c'est un coût à mesurer à la tâche 12.
+- **Erreurs** : le runtime utilise `setjmp`/`longjmp`.
+  - `catala_do(f)` installe le point de retour, appelle `f()`, et renvoie `NULL` en cas d'erreur (assertion, conflit, aucune valeur, division par zéro…).
+  - Une erreur survenue **hors de `catala_do` appelle `abort()`**.
+  - Un gestionnaire (`register_error_handler`) remplace le message sur stderr.
+  - L'adaptateur passe toujours par `catala_do`, et ses fonctions de rappel ne créent aucun objet C++ non trivialement destructible.
+  - Testé : une division par zéro remonte en `LegislationError::DivisionByZero`, et le runtime reste utilisable ensuite.
+- **`catala_do` prend une fonction sans argument** (`void* (*)(void)`) : le lot en cours lui est passé par une variable `thread_local`. C'est un écart forcé à la règle « tout état passe en argument ».
+
+## 3. État global et parallélisme
+
+C'est ce qui conditionne la réponse au § 7.4 (« parallélisme par thread ou par processus »). Constats faits à la lecture du code, à confirmer par TSan à la tâche 12.
+
+| État | Portée | Risque en multi-thread |
+| :- | :- | :- |
+| tas de `catala_malloc`, tampon `jmp_buf`, erreur levée, mode persistant | `__thread` | aucun |
+| fonctions d'allocation de GMP (`mp_set_memory_functions`) | processus | toujours la même valeur écrite ; chaque thread alloue dans son propre tas |
+| **`zconst_100`** (`static mpz_t`, la constante 100 servant aux arrondis monétaires) | **processus** | **réinitialisé par chaque `catala_do`, dans le tas du thread appelant**. Un thread qui appelle `catala_free_all` libère la mémoire qu'un autre thread est peut-être en train de lire. **Course de données et utilisation après libération probables.** |
+| `error_handler`, `catala_language`, `catala_max_decimals` | processus | sans risque s'ils sont fixés une fois, avant tout calcul |
+| `catala_type__…()` générés (`static catala_type ty` initialisé à la demande) | processus | initialisation paresseuse non protégée ; ces fonctions semblent réservées à l'introspection et à l'affichage, à vérifier |
+
+**Conclusion provisoire** : en l'état, le runtime 1.3.2 n'est **pas sûr** si plusieurs threads appellent `catala_do` en même temps, à cause de `zconst_100`. Il y a trois options à évaluer à la tâche 12 :
+
+1. Paralléliser par processus (SPEC.md § 7.4) ;
+2. Proposer en amont un correctif (rendre `zconst_100` `__thread`, ou l'initialiser une seule fois en mode persistant) ;
+3. Sérialiser les appels.
+
+## 4. Défaut constaté : fuite à l'initialisation
+
+Au premier `catala_do`, `catala_init` alloue `zconst_100` avec le `malloc` par défaut de GMP, *avant* d'installer son propre allocateur. Les appels suivants le réinitialisent sans libérer ce premier bloc. Il en résulte une fuite de 8 octets, une seule fois par processus. LeakSanitizer la signale dès qu'un processus fait deux appels.
+
+Elle est neutralisée de façon ciblée (`__lsan_default_suppressions`, motif `leak:catala_init`) dans `src/legislation/essai_c.cpp`. **À signaler en amont.**
+
+### Comportement indéfini dans `catala_malloc`
+
+Sur un tas vide (premier appel d'un thread), `catala_malloc` calcule `ptr + sz` alors que `ptr` vaut `NULL`, avant de tester la place restante. C'est formellement indéfini, sans effet en pratique. UBSan de Clang 19 l'arrête (« applying non-zero offset to null pointer ») ; GCC 13 ne le relève pas. Le contrôle `pointer-overflow` est retiré pour la seule bibliothèque `microsim_catala_c` (`cmake/catala.cmake`). **À signaler en amont.**
+
+## 5. Arithmétique et arrondis
+
+- `entier` est à précision arbitraire (GMP), et `décimal` est un rationnel exact. L'adaptateur convertit les `mpz` en `int64` par `mpz_fits_slong_p` / `mpz_get_si`, et un dépassement remonte en `LegislationError::Overflow`.
+- `argent × décimal` est arrondi au centime à **chaque** opération, les égalités s'éloignant de zéro (constaté : 0,01 € × 0,5 → 0,01 € ; −0,01 € × 0,5 → −0,01 €). L'expression `sam * taux * ratio` arrondit donc deux fois.
+- `clerk test --backend c` confirme que le C et l'interpréteur donnent les mêmes résultats sur les cas types (3 sur 3).
+
+## 6. Ergonomie de la conversion colonnes → structures Catala
+
+Le premier essai (`src/legislation/essai_c.cpp`) donne une idée du coût. Pour chaque individu, il faut :
+- une allocation GMP par entrée (`catala_new_money`, `catala_new_int`) ;
+- remplir la structure `_in` ;
+- relire chaque résultat `mpz`.
+
+Les `contexte` communs au lot se construisent une seule fois. Le code est mécanique et pourrait être généré à partir de l'en-tête (tâche 8).
+
+## 7. À mesurer à la tâche 12
+
+- Débit (appels par seconde) en mono-thread, et en multi-thread si `zconst_100` est contourné.
+- Nombre d'allocations et mémoire par appel, et choix de la fréquence de `catala_free_all`.
+- Coût de GMP par rapport à un calcul en `int64` équivalent.
+- TSan sur des appels concurrents, pour confirmer ou infirmer la course sur `zconst_100`.

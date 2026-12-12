@@ -6,6 +6,7 @@ compile_commands.json
 
 # Catala / OCaml
 _build/
+_targets/
 _opam/
 
 # Préférences personnelles de Claude Code (non partagées)
