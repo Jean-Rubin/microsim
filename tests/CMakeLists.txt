@@ -2,10 +2,13 @@ include(Catch)
 
 add_executable(microsim_tests
   test_types.cpp
+  test_rng.cpp
+  test_rng_parallel.cpp
   legislation/test_essai_c.cpp)
 
 target_link_libraries(microsim_tests PRIVATE
-  microsim_core microsim_legislation microsim_warnings microsim_sanitizers Catch2::Catch2WithMain)
+  microsim_core microsim_legislation microsim_warnings microsim_sanitizers Catch2::Catch2WithMain
+  OpenMP::OpenMP_CXX)
 
 # TSan : le runtime de GCC 13 (et des Clang antérieurs à 18) plante au démarrage
 # (« unexpected memory mapping ») sur les noyaux récents dont l'entropie ASLR
@@ -17,13 +20,50 @@ if("thread" IN_LIST MICROSIM_SANITIZE AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
     CROSSCOMPILING_EMULATOR "${SETARCH_PROGRAM};-R")
 endif()
 
+# TSan et OpenMP : les primitives de synchronisation du runtime OpenMP doivent
+# être visibles de TSan, sinon il signale de fausses courses (fin de région,
+# barrières). On vérifie donc les sections OpenMP sous TSan avec Clang seulement :
+#   - Clang + libomp : on lie Archer (outil OMPT de LLVM, libarcher_static.a)
+#     dans le binaire, qui donne à TSan la sémantique de synchronisation
+#     d'OpenMP. Les deux courses restantes sont internes à libomp et sont
+#     supprimées par tsan_suppressions.cpp (« called_from_lib:libomp.so.5 »),
+#     ce qui laisse détectées les courses de notre code ;
+#   - GCC + libgomp : libgomp n'est pas instrumentée et il n'existe pas
+#     d'équivalent d'Archer. Les tests [omp] sont écartés du preset tsan avec GCC ;
+#     ils tournent avec GCC en dev et en release, et avec Clang en tsan (CI).
+set(_microsim_test_spec_suffix "")
+if("thread" IN_LIST MICROSIM_SANITIZE)
+  target_sources(microsim_tests PRIVATE tsan_suppressions.cpp)
+  if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    set(_omp_lib_dirs "")
+    foreach(_lib IN LISTS OpenMP_CXX_LIB_NAMES)
+      get_filename_component(_dir "${OpenMP_${_lib}_LIBRARY}" DIRECTORY)
+      list(APPEND _omp_lib_dirs "${_dir}")
+    endforeach()
+    find_library(MICROSIM_ARCHER_STATIC NAMES archer_static
+      HINTS ${_omp_lib_dirs} NO_DEFAULT_PATH)
+    if(NOT MICROSIM_ARCHER_STATIC)
+      message(FATAL_ERROR
+        "TSan avec Clang : libarcher_static.a introuvable près de libomp "
+        "(${_omp_lib_dirs}). Installer libomp-19-dev.")
+    endif()
+    # WHOLE_ARCHIVE : rien ne référence ompt_start_tool, que libomp cherche
+    # au démarrage ; sans cela, l'éditeur de liens n'extrairait pas Archer.
+    target_link_libraries(microsim_tests PRIVATE
+      "$<LINK_LIBRARY:WHOLE_ARCHIVE,${MICROSIM_ARCHER_STATIC}>")
+  else()
+    set(_microsim_test_spec_suffix "~[omp]")
+  endif()
+endif()
+
 # Convention d'étiquettes Catch2 :
 #   [fast] : tests unitaires rapides, lancés par le hook Stop
 #   [slow] : tests longs (propriétés massives, différentiels), lancés en CI
+#   [omp]  : tests qui ouvrent des régions OpenMP (voir TSan ci-dessus)
 catch_discover_tests(microsim_tests
-  TEST_SPEC "[fast]"
+  TEST_SPEC "[fast]${_microsim_test_spec_suffix}"
   PROPERTIES LABELS fast)
 
 catch_discover_tests(microsim_tests
-  TEST_SPEC "[slow]"
+  TEST_SPEC "[slow]${_microsim_test_spec_suffix}"
   PROPERTIES LABELS slow)

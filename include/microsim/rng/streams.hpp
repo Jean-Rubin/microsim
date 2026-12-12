@@ -1,0 +1,54 @@
+#pragma once
+
+// Identifiants des flux aléatoires, un par module (SPEC.md § 9).
+//
+// Règles :
+//   - valeurs explicites et figées : changer la valeur d'un flux change toutes
+//     les simulations qui l'utilisent ;
+//   - on ajoute un flux à la suite, sans jamais réutiliser une valeur retirée ;
+//   - 0 est interdit, pour qu'un StreamId{} oublié ne passe pas inaperçu ;
+//   - toute imputation de la couche d'adaptation légale a son propre flux
+//     (SPEC.md § 6.2).
+//
+// Garde-fou à la compilation : stream_name() est un switch sans default.
+//   - deux énumérateurs de même valeur donnent « duplicate case value »,
+//     qui est une erreur dure ;
+//   - un énumérateur absent du switch est rejeté par -Wswitch (-Werror).
+// kAllStreams doit lister tous les énumérateurs : tests/test_rng.cpp le vérifie.
+
+#include <array>
+#include <cstdint>
+#include <string_view>
+
+namespace microsim::rng {
+
+enum class StreamId : std::uint16_t {
+    PopulationSynthetique = 1,  // tâche 5
+    Mortalite = 2,              // tâche 6
+    Naissances = 3,             // tâche 6
+    MarcheTravail = 4,          // tâche 6
+    Salaires = 5,               // tâche 6
+};
+
+/// Nom stable du flux (manifeste, journaux). Aussi garde-fou d'unicité (voir plus haut).
+[[nodiscard]] constexpr std::string_view stream_name(StreamId s) noexcept {
+    switch (s) {
+        case StreamId::PopulationSynthetique: return "PopulationSynthetique";
+        case StreamId::Mortalite: return "Mortalite";
+        case StreamId::Naissances: return "Naissances";
+        case StreamId::MarcheTravail: return "MarcheTravail";
+        case StreamId::Salaires: return "Salaires";
+    }
+    return {};  // valeur hors énumération : nom vide
+}
+
+/// Liste exhaustive des flux, dans l'ordre des valeurs.
+inline constexpr std::array kAllStreams{
+    StreamId::PopulationSynthetique,
+    StreamId::Mortalite,
+    StreamId::Naissances,
+    StreamId::MarcheTravail,
+    StreamId::Salaires,
+};
+
+}  // namespace microsim::rng

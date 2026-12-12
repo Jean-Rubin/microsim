@@ -286,6 +286,7 @@ Si le runtime n'est pas sûr en parallèle, on parallélise **par processus** (r
 
 - Générateur à compteur **Philox (Random123)**.
 - Clé = (graine, module, année) ; compteur = (identifiant individuel, rang de l'événement dans l'année).
+  Le compteur porte aussi l'indice du tirage, quand un événement demande plusieurs uniformes, et le type d'entité (personne, ménage, union). Disposition des bits : `include/microsim/rng/philox.hpp`.
 - **Nombres aléatoires communs** : référence et réforme reçoivent exactement les mêmes tirages.
 - Résultats **identiques au bit près, quel que soit le nombre de threads**. C'est un test de non-régression à part entière.
 - Une comparaison référence/réforme fait toujours tourner les deux scénarios **ensemble**, et les écarts sont calculés individu par individu.

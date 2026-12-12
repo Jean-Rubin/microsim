@@ -44,10 +44,31 @@ Le choix des tâches 1 et 2 est délibéré : ce sont les incertitudes technique
       - Clang 19 × dev, tsan et release ;
       - configuration et tests sans `eval $(opam env)`.
 
-- [ ] **2. Générateur aléatoire**
+- [x] **2. Générateur aléatoire**
   - Intégrer Random123 (Philox) via `cmake/deps.cmake`, en version épinglée.
   - API typée : clé = (graine, module, année), compteur = (`PersonId`, rang de l'événement) → uniforme dans ]0, 1[.
   - *Fin* : tests `[fast][rng]` de déterminisme ; test vérifiant que des flux différents donnent des suites différentes ; test d'indépendance au nombre de threads (OpenMP).
+  - *Notes* :
+    - Random123 v1.14.0, épinglé par commit (`726a093`), en-têtes seulement : cible `random123` INTERFACE à en-têtes SYSTEM, liée à `microsim_core`. `deps.cmake` est désormais inclus avant `microsim_core` ; Catch2 reste conditionné aux tests. OpenMP par `find_package`.
+    - API : `include/microsim/rng/philox.hpp` (Philox4x32-10) et `include/microsim/rng/streams.hpp` (`enum class StreamId`). Disposition des bits documentée en tête de `philox.hpp` :
+      - clé = graine (32 bits) | module (16) | année (16) ;
+      - compteur = id (32) | rang (32) | bloc de tirages (32) | type d'entité (8, puis 24 bits réservés à 0).
+    - Écart au plan de session : l'année ne va que de 0 à 32 767, borne de `std::chrono::year` (`Year{65535}` vaut −1). Le champ de 16 bits couvre tout ce domaine.
+    - Extensions par rapport à SPEC.md § 9, ajoutées sans rien changer aux champs prévus : indice de tirage (`ctr[2]`) et type d'entité (`ctr[3]`, personne, ménage ou union). § 9 complété d'une ligne.
+    - Uniformes à 52 bits sur la grille (2m + 1) · 2⁻⁵³ : exactes, dans [2⁻⁵³, 1 − 2⁻⁵³], 2 par appel Philox. La variante naïve à 53 bits atteint 1.0 (`static_assert` à l'appui).
+    - Garde-fou des identifiants de modules : `stream_name` est un `switch` sans `default`. Démonstration : `Salaires = 4` (doublon de `MarcheTravail`) donne `streams.hpp:40:9: error: duplicate case value` avec GCC 13 ; une fois la valeur remise, la compilation repasse.
+    - Valeur figée de `uniform(...)` recalculée indépendamment par un Philox réécrit en Python (validé sur les vecteurs de référence `kat_vectors`, lignes 27 à 29).
+    - Graine sur 32 bits : suffisant si les graines sont attribuées (graine de base + réplication). Où placer l'indice de réplication reste à décider à la tâche 10 ; les 24 bits réservés de `ctr[3]` peuvent l'accueillir.
+    - TSan et OpenMP : `libgomp` n'est pas instrumentée, d'où un faux positif de GCC + TSan sur le test multi-thread (barrière de fin de région invisible). Choix retenu :
+      - avec Clang, Archer (`libarcher_static.a`, lié dans le binaire de test) et une suppression limitée à `libomp` (`tests/tsan_suppressions.cpp`, `called_from_lib:libomp.so.5`) ;
+      - sans Archer, 10 avertissements ; avec Archer, 2, internes à `libomp` (verrou initialisé puis pris au démarrage des threads) ; avec la suppression, 0 ;
+      - une course volontaire dans un programme OpenMP reste détectée avec la suppression ;
+      - avec GCC, les tests `[omp]` sont écartés du preset tsan seulement.
+    - Dépendance système : `libomp-19-dev` pour Clang (ajoutée à la CI).
+    - Durée du fichier `[rng]` en dev (ASan) : environ 0,65 s, dont 0,29 s pour le contrôle statistique (N = 2²⁰).
+    - Vérifié en local :
+      - `scripts/check-full.sh` avec GCC 13 : dev 14/14, tsan 13/13 (sans `[omp]`), release 14/14, `clerk test` vert ;
+      - Clang 19 × dev, tsan et release : 14/14, avec `libomp` 19.1.1 extrait du paquet Ubuntu, faute de l'avoir installé.
 
 - [ ] **3. Tables en colonnes et invariants**
   - Créer les tables de SPEC.md § 4.1 et la fonction `validate(Population)` avec les invariants de SPEC.md § 4.3.

@@ -23,6 +23,7 @@ endif()
 include(cmake/warnings.cmake)
 include(cmake/sanitizers.cmake)
 include(cmake/catala.cmake)
+include(cmake/deps.cmake)
 
 # Cœur du modèle. Bibliothèque d'en-têtes pour l'instant :
 # à passer en STATIC dès que src/core/ contient des sources.
@@ -30,6 +31,7 @@ add_library(microsim_core INTERFACE)
 target_include_directories(microsim_core INTERFACE
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>)
 target_compile_features(microsim_core INTERFACE cxx_std_23)
+target_link_libraries(microsim_core INTERFACE random123)
 
 # Adaptateurs de la législation : seul endroit où les types Catala apparaissent.
 add_library(microsim_legislation STATIC src/legislation/essai_c.cpp)
@@ -44,7 +46,6 @@ target_compile_definitions(microsim PRIVATE
   MICROSIM_VERSION="${PROJECT_VERSION}")
 
 if(MICROSIM_BUILD_TESTS)
-  include(cmake/deps.cmake)
   enable_testing()
   add_subdirectory(tests)
 endif()

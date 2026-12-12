@@ -34,7 +34,7 @@ jobs:
       - name: Dépendances système
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build ccache libgmp-dev pkg-config clang-19
+          sudo apt-get install -y ninja-build ccache libgmp-dev pkg-config clang-19 libomp-19-dev
 
       - name: opam (binaire officiel, sha512 vérifié)
         run: |
