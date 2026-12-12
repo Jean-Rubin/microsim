@@ -56,17 +56,22 @@ const EssaiC__Proratisation* EssaiC__proratisation(const EssaiC__Proratisation_i
 
 ## 3. État global et parallélisme
 
-C'est ce qui conditionne la réponse au § 7.4 (« parallélisme par thread ou par processus »). Constats faits à la lecture du code, à confirmer par TSan à la tâche 12.
+C'est ce qui conditionne la réponse au § 7.4 (« parallélisme par thread ou par processus »). Constats faits à la lecture du code. Le cas de `zconst_100` est confirmé par une reproduction minimale, décrite sous le tableau.
 
 | État | Portée | Risque en multi-thread |
 | :- | :- | :- |
 | tas de `catala_malloc`, tampon `jmp_buf`, erreur levée, mode persistant | `__thread` | aucun |
 | fonctions d'allocation de GMP (`mp_set_memory_functions`) | processus | toujours la même valeur écrite ; chaque thread alloue dans son propre tas |
-| **`zconst_100`** (`static mpz_t`, la constante 100 servant aux arrondis monétaires) | **processus** | **réinitialisé par chaque `catala_do`, dans le tas du thread appelant**. Un thread qui appelle `catala_free_all` libère la mémoire qu'un autre thread est peut-être en train de lire. **Course de données et utilisation après libération probables.** |
+| **`zconst_100`** (`static mpz_t`, la constante 100 servant aux arrondis monétaires) | **processus** | **réinitialisé par chaque `catala_do`, dans le tas du thread appelant**. Un thread qui appelle `catala_free_all` libère la mémoire qu'un autre thread est peut-être en train de lire. **Plantage constaté** (voir ci-dessous). |
 | `error_handler`, `catala_language`, `catala_max_decimals` | processus | sans risque s'ils sont fixés une fois, avant tout calcul |
 | `catala_type__…()` générés (`static catala_type ty` initialisé à la demande) | processus | initialisation paresseuse non protégée ; ces fonctions semblent réservées à l'introspection et à l'affichage, à vérifier |
 
-**Conclusion provisoire** : en l'état, le runtime 1.3.2 n'est **pas sûr** si plusieurs threads appellent `catala_do` en même temps, à cause de `zconst_100`. Il y a trois options à évaluer à la tâche 12 :
+**Reproduction** : 4 threads appellent chacun 10 000 fois `catala_do` sur `o_toint_mon` (arrondi d'un montant), suivi de `catala_free_all`. Résultats :
+- 4 threads : erreur de segmentation dans 5 essais sur 5 ;
+- 1 thread : 3 réussites sur 3 ;
+- en déclarant seulement `zconst_100` en `__thread` : 10 réussites sur 10, et TSan ne signale rien.
+
+**Conclusion** : en l'état, le runtime 1.3.2 **n'est pas sûr** si plusieurs threads appellent `catala_do` en même temps. Un correctif est proposé en amont (§ 4). Il y a trois options à évaluer à la tâche 12 :
 
 1. Paralléliser par processus (SPEC.md § 7.4) ;
 2. Proposer en amont un correctif (rendre `zconst_100` `__thread`, ou l'initialiser une seule fois en mode persistant) ;
@@ -76,11 +81,13 @@ C'est ce qui conditionne la réponse au § 7.4 (« parallélisme par thread ou p
 
 Au premier `catala_do`, `catala_init` alloue `zconst_100` avec le `malloc` par défaut de GMP, *avant* d'installer son propre allocateur. Les appels suivants le réinitialisent sans libérer ce premier bloc. Il en résulte une fuite de 8 octets, une seule fois par processus. LeakSanitizer la signale dès qu'un processus fait deux appels.
 
-Elle est neutralisée de façon ciblée (`__lsan_default_suppressions`, motif `leak:catala_init`) dans `src/legislation/essai_c.cpp`. **À signaler en amont.**
+Elle est neutralisée de façon ciblée (`__lsan_default_suppressions`, motif `leak:catala_init`) dans `src/legislation/essai_c.cpp`.
+
+**Signalement en amont** : trois issues sont rédigées (fuite, pointeur nul, threads), avec leurs reproductions minimales. Le correctif proposé supprime `zconst_100` : on divise directement par 100 (`mpz_tdiv_qr_ui`, ou un `mpz_t` local), et on compare des tailles dans `catala_malloc`. Il règle les trois défauts, et donne des arrondis identiques octet pour octet à ceux du runtime actuel, de −1 000 € à +1 000 €.
 
 ### Comportement indéfini dans `catala_malloc`
 
-Sur un tas vide (premier appel d'un thread), `catala_malloc` calcule `ptr + sz` alors que `ptr` vaut `NULL`, avant de tester la place restante. C'est formellement indéfini, sans effet en pratique. UBSan de Clang 19 l'arrête (« applying non-zero offset to null pointer ») ; GCC 13 ne le relève pas. Le contrôle `pointer-overflow` est retiré pour la seule bibliothèque `microsim_catala_c` (`cmake/catala.cmake`). **À signaler en amont.**
+Sur un tas vide (premier appel d'un thread), `catala_malloc` calcule `ptr + sz` alors que `ptr` vaut `NULL`, avant de tester la place restante. C'est formellement indéfini, sans effet en pratique. UBSan de Clang 19 l'arrête (« applying non-zero offset to null pointer ») ; GCC 13 ne le relève pas. Le contrôle `pointer-overflow` est retiré pour la seule bibliothèque `microsim_catala_c` (`cmake/catala.cmake`). Signalé en amont avec le défaut précédent.
 
 ## 5. Arithmétique et arrondis
 
@@ -102,4 +109,4 @@ Les `contexte` communs au lot se construisent une seule fois. Le code est mécan
 - Débit (appels par seconde) en mono-thread, et en multi-thread si `zconst_100` est contourné.
 - Nombre d'allocations et mémoire par appel, et choix de la fréquence de `catala_free_all`.
 - Coût de GMP par rapport à un calcul en `int64` équivalent.
-- TSan sur des appels concurrents, pour confirmer ou infirmer la course sur `zconst_100`.
+- Parallélisme : selon la réponse en amont, appels concurrents sous TSan avec un runtime corrigé, ou parallélisme par processus.
