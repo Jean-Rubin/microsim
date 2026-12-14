@@ -88,7 +88,8 @@ if(NOT EXISTS "${_arrow_root}/complete")
     message(FATAL_ERROR "Configuration d'Arrow en échec : voir ${_arrow_root}/configure.log")
   endif()
   execute_process(
-    COMMAND ${CMAKE_COMMAND} --build "${_bld}" --target install
+    # Parallélisme borné par la mémoire (cmake/job_pools.cmake).
+    COMMAND ${CMAKE_COMMAND} --build "${_bld}" --target install --parallel ${MICROSIM_COMPILE_JOBS}
     OUTPUT_FILE "${_arrow_root}/build.log" ERROR_FILE "${_arrow_root}/build.log"
     RESULT_VARIABLE _res)
   if(NOT _res EQUAL 0)

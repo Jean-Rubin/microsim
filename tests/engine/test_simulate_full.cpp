@@ -7,6 +7,7 @@
 
 #include "support/engine_support.hpp"
 #include "support/population_gen.hpp"
+#include "support/test_scale.hpp"
 
 #include "microsim/calendar.hpp"
 #include "microsim/engine/departure.hpp"
@@ -21,6 +22,7 @@
 #include <omp.h>
 
 #include <array>
+#include <cmath>
 #include <chrono>
 #include <cstddef>
 #include <map>
@@ -49,10 +51,11 @@ TEST_CASE("simulation complète 2020-2070, 10⁴ individus : aucune violation, a
     const EngineParams params;
     const ValidationBounds bounds;
 
-    // 2 820 foyers d'origine : environ 10⁴ personnes à T0.
+    // 2 820 foyers d'origine : environ 10⁴ personnes à T0 (10³ sous sanitizers,
+    // support/test_scale.hpp).
     const auto t_replay = Clock::now();
     SyntheticParams sp;
-    sp.households = 2'820;
+    sp.households = slow_test_size(2'820);
     auto generated = generate_synthetic_population(kSeed, sp);
     REQUIRE(generated.has_value());
     auto replayed = rejouer_droits(std::move(*generated), ctx, params.departure);
@@ -60,8 +63,14 @@ TEST_CASE("simulation complète 2020-2070, 10⁴ individus : aucune violation, a
     Population pop = std::move(*replayed);
     const double replay_s = secs(Clock::now() - t_replay);
     const std::size_t persons_t0 = pop.size<Persons>();
-    REQUIRE(persons_t0 > 9'500);
-    REQUIRE(persons_t0 < 10'500);
+    // Environ 10⁴ personnes : bande de ±5 % à 2 820 foyers. L'erreur relative
+    // d'échantillonnage croît comme √(diviseur) quand la population est divisée
+    // (support/test_scale.hpp) : la bande s'élargit d'autant sous sanitizers ;
+    // elle est inchangée en release (9 500 à 10 500).
+    const double expected_persons = 10'000.0 * sp.households / 2'820.0;
+    const double band = 0.05 * (kSanitizedBuild ? std::sqrt(double{kSanitizerDivisor}) : 1.0);
+    REQUIRE(static_cast<double>(persons_t0) > expected_persons * (1.0 - band));
+    REQUIRE(static_cast<double>(persons_t0) < expected_persons * (1.0 + band));
     REQUIRE(validate(pop, bounds).empty());
     REQUIRE(validate_droits(pop).empty());
     const std::size_t pensions_t0 = pop.size<Pensions>();
@@ -135,7 +144,7 @@ TEST_CASE("simulation complète 2020-2070, 10⁴ individus : aucune violation, a
         with_decote += liq.trimestres_decote(i) > Trimestres{0} ? 1U : 0U;
     }
     const std::size_t departures = pop.size<Pensions>() - pensions_t0;
-    CHECK(departures > 1'000);
+    CHECK(departures > slow_test_size(1'000));
 
     std::ostringstream report;
     report << "threads " << omp_get_max_threads() << " ; personnes " << persons_t0 << " (T0) → " << n
@@ -155,7 +164,7 @@ TEST_CASE("rejeu : 10⁵ personnes, 4 graines, audit complet sans écart", "[slo
     const legislation::ContexteRg& ctx = reference_legislation();
     for (const rng::Seed seed : {rng::Seed{1}, rng::Seed{2}, rng::Seed{3}, rng::Seed{4}}) {
         const auto c0 = Clock::now();
-        const Population pop = replayed_population(seed, 28'500);
+        const Population pop = replayed_population(seed, slow_test_size(28'500));
         const auto c1 = Clock::now();
         CHECK(validate(pop).empty());
         CHECK(validate_droits(pop).empty());

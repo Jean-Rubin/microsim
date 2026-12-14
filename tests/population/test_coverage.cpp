@@ -5,6 +5,7 @@
 #include "microsim/population/synthetic_params.hpp"
 #include "microsim/population/validate.hpp"
 #include "support/population_gen.hpp"
+#include "support/test_scale.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <sys/resource.h>
@@ -233,7 +234,10 @@ TEST_CASE("synthétique : 10⁵ personnes vivantes, plusieurs graines, valide et
     // moyenne 230, P(compte nul) = e^-230 : aucune graine raisonnable n'en produit.
     // Avec les graines fixées ci-dessous, le test est de toute façon déterministe.
     SyntheticParams params;
-    params.households = 31'000;
+    // 3 100 foyers sous sanitizers (support/test_scale.hpp) : les cas les plus
+    // rares y apparaissent encore 4 à 10 fois par graine (moyenne de Poisson ≈ 6,
+    // P(0) ≈ 0,25 %) ; avec les graines fixées, le test reste déterministe.
+    params.households = slow_test_size(31'000);
     const CoverageThresholds thresholds{ValidationBounds{}, params.retirement.min_age, years{20}};
 
     for (const std::uint32_t seed : {1U, 2U, 3U, 20201U}) {
@@ -254,7 +258,7 @@ TEST_CASE("synthétique : 10⁵ personnes vivantes, plusieurs graines, valide et
             for (const auto& death : pop.get<persons::DeathDate>()) {
                 alive += death ? 0U : 1U;
             }
-            REQUIRE(alive >= 100'000);
+            REQUIRE(alive >= slow_test_size(100'000));
 
             t = steady_clock::now();
             const CoverageReport rep = coverage(pop, thresholds);

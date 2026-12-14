@@ -20,6 +20,7 @@ if(CCACHE_PROGRAM)
   set(CMAKE_CXX_COMPILER_LAUNCHER "${CCACHE_PROGRAM}")
 endif()
 
+include(cmake/job_pools.cmake)
 include(cmake/warnings.cmake)
 include(cmake/floating_point.cmake)
 include(cmake/sanitizers.cmake)
