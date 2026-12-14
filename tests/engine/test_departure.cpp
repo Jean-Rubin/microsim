@@ -147,10 +147,10 @@ TEST_CASE("départ : décès le jour du départ, ou le lendemain", "[fast][engin
     SECTION("décès le lendemain : départ, pension, puis décès") {
         const Population pop = run(ymd(1955, 6, 2));
         CHECK(pop.get<persons::DeathDate>()[PersonId{0}] == ymd(2020, 6, 2));
-        const auto last = EpisodeId{static_cast<EpisodeId::rep>(pop.size<Episodes>() - 1)};
-        CHECK(pop.get<episodes::State>()[last] == EpisodeState::Retirement);
-        CHECK(pop.get<episodes::Start>()[last] == ymd(2020, 6, 1));
-        CHECK(pop.get<episodes::End>()[last] == ymd(2020, 6, 2));
+        const auto last_episode = EpisodeId{static_cast<EpisodeId::rep>(pop.size<Episodes>() - 1)};
+        CHECK(pop.get<episodes::State>()[last_episode] == EpisodeState::Retirement);
+        CHECK(pop.get<episodes::Start>()[last_episode] == ymd(2020, 6, 1));
+        CHECK(pop.get<episodes::End>()[last_episode] == ymd(2020, 6, 2));
         REQUIRE(pop.size<Pensions>() == 1);
         CHECK(pop.get<pensions::Start>()[PensionId{0}] == ymd(2020, 6, 1));
         // Décédé avant le 1/1/2021 : pas de revalorisation (montant figé).
