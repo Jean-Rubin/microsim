@@ -61,6 +61,7 @@ enum class InvariantId : std::uint16_t {
     UnionPartnerNotAdult = 35,         // partenaire mineur au début
     UnionPartnerDeadDuringUnion = 36,  // décès avant la fin, ou union en cours avec un décédé
     UnionOverlap = 37,                 // une personne dans deux unions à la fois (la plus tardive)
+    UnionMarriageOutOfRange = 38,      // mariage < début, >= fin, ou > as_of
 
     // Filiations.
     ParentAgeGap = 40,        // écart d'âge parent-enfant hors bornes
@@ -75,19 +76,23 @@ enum class InvariantId : std::uint16_t {
     EpisodeOrder = 55,           // ordre des lignes d'une personne différent de l'ordre des débuts
     EpisodeWageNegative = 56,
     WageOutsideEmployment = 57,  // salaire > 0 hors emploi
+    RetirementBeforeMinAge = 58,     // début d'un épisode Retirement < naissance + min_liquidation_age
+    RetirementNotFirstOfMonth = 59,  // début d'un épisode Retirement hors du 1er du mois (SPEC.md § 3.3)
 
     // Droits au régime général.
     DroitsRgYearOutOfRange = 60,  // année < naissance, >= année d'as_of, ou > année du décès
     DroitsRgYearOrder = 61,       // années d'une personne non strictement croissantes
     TrimestresOutOfRange = 62,    // hors [0, 4] sur une année
     SalairePorteAuCompteNegative = 63,
+    DroitsRgBeforeReplay = 64,  // ligne de droits avant le rejeu (PopulationBeforeReplay seulement)
 
     // Pensions.
     PensionBeforeMinAge = 70,
     PensionAfterAsOf = 71,
     PensionAfterDeath = 72,
     PensionAmountNegative = 73,
-    PensionDuplicate = 74,  // même (personne, régime, type) deux fois (la seconde ligne)
+    PensionDuplicate = 74,      // même (personne, régime, type) deux fois (la seconde ligne)
+    PensionBeforeReplay = 75,   // pension avant le rejeu (PopulationBeforeReplay seulement)
 };
 
 /// Liste exhaustive des invariants, dans l'ordre des valeurs.
@@ -110,6 +115,7 @@ inline constexpr std::array kAllInvariants{
     InvariantId::UnionPartnerNotAdult,
     InvariantId::UnionPartnerDeadDuringUnion,
     InvariantId::UnionOverlap,
+    InvariantId::UnionMarriageOutOfRange,
     InvariantId::ParentAgeGap,
     InvariantId::FiliationDuplicate,
     InvariantId::EpisodeEmpty,
@@ -120,15 +126,26 @@ inline constexpr std::array kAllInvariants{
     InvariantId::EpisodeOrder,
     InvariantId::EpisodeWageNegative,
     InvariantId::WageOutsideEmployment,
+    InvariantId::RetirementBeforeMinAge,
+    InvariantId::RetirementNotFirstOfMonth,
     InvariantId::DroitsRgYearOutOfRange,
     InvariantId::DroitsRgYearOrder,
     InvariantId::TrimestresOutOfRange,
     InvariantId::SalairePorteAuCompteNegative,
+    InvariantId::DroitsRgBeforeReplay,
     InvariantId::PensionBeforeMinAge,
     InvariantId::PensionAfterAsOf,
     InvariantId::PensionAfterDeath,
     InvariantId::PensionAmountNegative,
     InvariantId::PensionDuplicate,
+    InvariantId::PensionBeforeReplay,
+};
+
+/// Invariants propres à une population avant le rejeu des droits : contrôlés
+/// seulement par validate(const PopulationBeforeReplay&).
+inline constexpr std::array kBeforeReplayInvariants{
+    InvariantId::DroitsRgBeforeReplay,
+    InvariantId::PensionBeforeReplay,
 };
 
 /// Nom stable de l'invariant (messages, journaux).
@@ -167,6 +184,13 @@ struct ValidationBounds {
 };
 
 /// Toutes les violations d'invariants, triées (invariant, entité) et sans doublon.
+/// Socle commun à toutes les phases (kBeforeReplayInvariants exclus).
 [[nodiscard]] std::vector<Violation> validate(const Population& pop, const ValidationBounds& bounds = {});
+
+/// Population avant le rejeu des droits (tâche 9) : le socle commun, plus
+/// kBeforeReplayInvariants (tables DroitsRg et Pensions vides). Plus strict que
+/// validate(const Population&), jamais moins.
+[[nodiscard]] std::vector<Violation> validate(const PopulationBeforeReplay& pop,
+                                              const ValidationBounds& bounds = {});
 
 }  // namespace microsim

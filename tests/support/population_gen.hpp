@@ -42,6 +42,7 @@ struct UnionPlan {
     std::uint32_t start_pick = 0;
     std::uint32_t end_pick = 0;
     std::uint32_t kind = 0;  // 0 : en cours, 1 : séparation, 2 : veuvage (si possible)
+    std::uint32_t marriage_pick = 0;  // marié si pair ; date dans [début, fin)
 };
 
 struct FiliationPlan {
@@ -100,7 +101,7 @@ HouseholdId add_household(Population& pop);
 PersonId add_person(Population& pop, HouseholdId hh, Date birth, std::optional<Date> death = std::nullopt,
                     Sex sex = Sex::Female);
 UnionId add_union(Population& pop, PersonId a, PersonId b, Date start, std::optional<Date> end,
-                  UnionEndReason reason);
+                  UnionEndReason reason, std::optional<Date> marriage = std::nullopt);
 FiliationId add_filiation(Population& pop, PersonId parent, PersonId child,
                           Upbringing upbringing = Upbringing::Raised);
 EpisodeId add_episode(Population& pop, PersonId p, Date start, std::optional<Date> end, EpisodeState state,

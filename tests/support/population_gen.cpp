@@ -50,7 +50,8 @@ rc::Gen<PopulationPlan> gen_plan() {
         gen::set(&PersonPlan::dies, raw()), gen::set(&PersonPlan::death_pick, raw()));
     const auto union_plan = gen::build<UnionPlan>(
         gen::set(&UnionPlan::a, raw()), gen::set(&UnionPlan::b, raw()), gen::set(&UnionPlan::start_pick, raw()),
-        gen::set(&UnionPlan::end_pick, raw()), gen::set(&UnionPlan::kind, raw()));
+        gen::set(&UnionPlan::end_pick, raw()), gen::set(&UnionPlan::kind, raw()),
+        gen::set(&UnionPlan::marriage_pick, raw()));
     const auto filiation = gen::build<FiliationPlan>(gen::set(&FiliationPlan::parent, raw()),
                                                      gen::set(&FiliationPlan::child, raw()),
                                                      gen::set(&FiliationPlan::raised, raw()));
@@ -145,7 +146,13 @@ Population build(const PopulationPlan& plan, const ValidationBounds& bounds) {
         if (overlaps(a, start, end) || overlaps(b, start, end)) {
             continue;
         }
-        add_union(pop, PersonId{a}, PersonId{b}, start, end, reason);
+        // Mariage une fois sur deux, à une date de [début, fin) (ou [début, as_of]).
+        std::optional<Date> marriage;
+        if (up.marriage_pick % 2 == 0) {
+            const Date m_hi = end ? *end : plus_days(as_of, 1);
+            marriage = plus_days(start, pick(up.marriage_pick / 2, days_between(start, m_hi)));
+        }
+        add_union(pop, PersonId{a}, PersonId{b}, start, end, reason, marriage);
         intervals[a].emplace_back(start, end);
         intervals[b].emplace_back(start, end);
     }
@@ -181,9 +188,19 @@ Population build(const PopulationPlan& plan, const ValidationBounds& bounds) {
             if (cursor >= limit) {
                 break;
             }
-            const auto state = static_cast<EpisodeState>(1 + ep.state % 9);
+            auto state = static_cast<EpisodeState>(1 + ep.state % 9);
+            Date start = cursor;
+            // Retraite : au 1er du mois, après l'âge minimal ; à défaut, inactivité.
+            if (state == EpisodeState::Retirement) {
+                const Date r = first_of_month_on_or_after(
+                    std::max(cursor, add_years(birth[p], bounds.min_liquidation_age)));
+                if (r < limit) {
+                    start = r;
+                } else {
+                    state = EpisodeState::Inactivity;
+                }
+            }
             const Cents wage = is_employment(state) ? Cents{ep.wage % 10'000'000} : Cents{0};
-            const Date start = cursor;
             const Date end = plus_days(start, 1 + pick(ep.length, 5000));
             if (end >= limit) {
                 add_episode(pop, id, start, death[p] ? std::optional<Date>{limit} : std::nullopt, state, wage);
@@ -242,10 +259,10 @@ PersonId add_person(Population& pop, HouseholdId hh, Date birth, std::optional<D
 }
 
 UnionId add_union(Population& pop, PersonId a, PersonId b, Date start, std::optional<Date> end,
-                  UnionEndReason reason) {
+                  UnionEndReason reason, std::optional<Date> marriage) {
     return pop.table<Unions>().append(Field<unions::PartnerA>{a}, Field<unions::PartnerB>{b},
                                       Field<unions::Start>{start}, Field<unions::End>{end},
-                                      Field<unions::EndReason>{reason});
+                                      Field<unions::EndReason>{reason}, Field<unions::MarriageDate>{marriage});
 }
 
 FiliationId add_filiation(Population& pop, PersonId parent, PersonId child, Upbringing upbringing) {

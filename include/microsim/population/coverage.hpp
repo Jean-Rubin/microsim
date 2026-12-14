@@ -1,0 +1,127 @@
+#pragma once
+
+// Rapport de couverture : combien de fois chaque situation apparaît dans une
+// population (cas limites et variété des épisodes, SPEC.md § 4.3).
+//
+// C'est un observateur indépendant du générateur : il compte ce qui est
+// réellement dans les tables, occurrences naturelles comprises, et non ce que le
+// générateur a voulu produire. Linéaire en la taille de la population (index CSR).
+//
+// Ajouter un cas :
+//   1. un énumérateur, à la suite, avec la valeur suivante ;
+//   2. un `case` dans coverage_case_name() (switch sans default : -Wswitch) ;
+//   3. l'ajouter à kAllCoverageCases (test_coverage.cpp vérifie l'exhaustivité) ;
+//   4. son comptage dans src/population/coverage.cpp.
+
+#include "microsim/population/population.hpp"
+#include "microsim/population/validate.hpp"
+
+#include <array>
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <string_view>
+
+namespace microsim {
+
+/// Situations comptées. Valeurs contiguës à partir de 0 : elles indexent le rapport.
+enum class CoverageCase : std::uint8_t {
+    // Cas limites produits volontairement.
+    BirthFeb29 = 0,           // personnes nées un 29 février
+    BirthJan1 = 1,            // personnes nées un 1er janvier
+    Twins = 2,                // enfants dont un frère ou une sœur (parent commun) est né le même jour
+    UnionAtMinAge = 3,        // unions dont un partenaire a exactement l'âge minimal au début
+    ParentGapAtMin = 4,       // filiations à l'écart d'âge minimal exact
+    ParentGapAtMax = 5,       // filiations à l'écart d'âge maximal exact
+    RepartneringSameDay = 6,  // unions commençant le jour de la fin d'une union du même partenaire
+    BirthOnUnionStart = 7,    // enfants nés le jour du début de l'union de leurs deux parents
+    BirthOnPartnerDeath = 8,  // enfants nés le jour du décès d'un parent, fin de l'union par veuvage
+    RetirementAtMinAge = 9,   // retraites au premier 1er du mois après l'âge minimal de départ
+    // Épisodes.
+    SeveralEpisodesInYear = 10,  // personnes avec au moins 2 épisodes commencés une même année civile
+    ThreeEpisodesInYear = 11,    // … au moins 3
+    EmploymentPrivate = 12,      // épisodes, par état
+    EmploymentFpSedentaire = 13,
+    EmploymentFpActive = 14,
+    UnemploymentCompensated = 15,
+    UnemploymentUncompensated = 16,
+    SicknessDisability = 17,
+    Studies = 18,
+    Inactivity = 19,
+    Retirement = 20,
+    CareerStartBefore20 = 21,  // personnes dont le premier emploi commence avant 20 ans
+    Interruption = 22,         // personnes passées d'un emploi à un non-emploi puis à un emploi
+    RetiredAtT0 = 23,          // personnes vivantes en retraite à la date d'observation
+    // Unions et familles.
+    DeceasedSpouse = 24,     // unions terminées par veuvage (conjoint décédé gardé)
+    Separation = 25,         // unions terminées par séparation
+    Repartnering = 26,       // personnes ayant au moins deux unions
+    MarriedUnion = 27,       // unions avec mariage
+    UnmarriedUnion = 28,     // unions sans mariage
+    DeceasedChild = 29,      // enfants décédés avant la date d'observation
+    ChildLeftHome = 30,      // enfants vivants majeurs, hors du ménage de chacun de leurs parents
+    SingleParent = 31,       // personnes vivantes sans union en cours, avec un enfant vivant dans leur ménage
+};
+
+inline constexpr std::size_t kCoverageCaseCount = 32;
+
+inline constexpr std::array<CoverageCase, kCoverageCaseCount> kAllCoverageCases{
+    CoverageCase::BirthFeb29,
+    CoverageCase::BirthJan1,
+    CoverageCase::Twins,
+    CoverageCase::UnionAtMinAge,
+    CoverageCase::ParentGapAtMin,
+    CoverageCase::ParentGapAtMax,
+    CoverageCase::RepartneringSameDay,
+    CoverageCase::BirthOnUnionStart,
+    CoverageCase::BirthOnPartnerDeath,
+    CoverageCase::RetirementAtMinAge,
+    CoverageCase::SeveralEpisodesInYear,
+    CoverageCase::ThreeEpisodesInYear,
+    CoverageCase::EmploymentPrivate,
+    CoverageCase::EmploymentFpSedentaire,
+    CoverageCase::EmploymentFpActive,
+    CoverageCase::UnemploymentCompensated,
+    CoverageCase::UnemploymentUncompensated,
+    CoverageCase::SicknessDisability,
+    CoverageCase::Studies,
+    CoverageCase::Inactivity,
+    CoverageCase::Retirement,
+    CoverageCase::CareerStartBefore20,
+    CoverageCase::Interruption,
+    CoverageCase::RetiredAtT0,
+    CoverageCase::DeceasedSpouse,
+    CoverageCase::Separation,
+    CoverageCase::Repartnering,
+    CoverageCase::MarriedUnion,
+    CoverageCase::UnmarriedUnion,
+    CoverageCase::DeceasedChild,
+    CoverageCase::ChildLeftHome,
+    CoverageCase::SingleParent,
+};
+
+/// Nom stable du cas (rapports, messages).
+[[nodiscard]] std::string_view coverage_case_name(CoverageCase c) noexcept;
+
+/// Seuils qui définissent certains cas. Ce ne sont pas des règles de droit.
+struct CoverageThresholds {
+    ValidationBounds bounds{};                    // âge minimal d'union, écarts parent-enfant
+    std::chrono::years min_retirement_age{62};    // RetirementAtMinAge
+    std::chrono::years early_career_age{20};      // CareerStartBefore20
+};
+
+struct CoverageReport {
+    std::array<std::uint64_t, kCoverageCaseCount> counts{};
+
+    [[nodiscard]] std::uint64_t operator[](CoverageCase c) const noexcept {
+        return counts[static_cast<std::size_t>(c)];
+    }
+};
+
+[[nodiscard]] CoverageReport coverage(const Population& pop, const CoverageThresholds& thresholds = {});
+
+/// Tableau lisible, une ligne par cas : nom et compte.
+[[nodiscard]] std::string format(const CoverageReport& report);
+
+}  // namespace microsim

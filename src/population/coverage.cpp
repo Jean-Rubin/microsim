@@ -1,0 +1,336 @@
+#include "microsim/population/coverage.hpp"
+
+#include "microsim/calendar.hpp"
+#include "microsim/table/group_index.hpp"
+
+#include <algorithm>
+#include <chrono>
+#include <cstddef>
+#include <optional>
+#include <sstream>
+#include <utility>
+#include <vector>
+
+// Coût, pour P personnes et n lignes : O(P + n) pour les index et les parcours,
+// plus le tri des enfants de chaque parent (petits groupes) pour les jumeaux.
+
+namespace microsim {
+
+std::string_view coverage_case_name(CoverageCase c) noexcept {
+    switch (c) {
+        case CoverageCase::BirthFeb29: return "BirthFeb29";
+        case CoverageCase::BirthJan1: return "BirthJan1";
+        case CoverageCase::Twins: return "Twins";
+        case CoverageCase::UnionAtMinAge: return "UnionAtMinAge";
+        case CoverageCase::ParentGapAtMin: return "ParentGapAtMin";
+        case CoverageCase::ParentGapAtMax: return "ParentGapAtMax";
+        case CoverageCase::RepartneringSameDay: return "RepartneringSameDay";
+        case CoverageCase::BirthOnUnionStart: return "BirthOnUnionStart";
+        case CoverageCase::BirthOnPartnerDeath: return "BirthOnPartnerDeath";
+        case CoverageCase::RetirementAtMinAge: return "RetirementAtMinAge";
+        case CoverageCase::SeveralEpisodesInYear: return "SeveralEpisodesInYear";
+        case CoverageCase::ThreeEpisodesInYear: return "ThreeEpisodesInYear";
+        case CoverageCase::EmploymentPrivate: return "EmploymentPrivate";
+        case CoverageCase::EmploymentFpSedentaire: return "EmploymentFpSedentaire";
+        case CoverageCase::EmploymentFpActive: return "EmploymentFpActive";
+        case CoverageCase::UnemploymentCompensated: return "UnemploymentCompensated";
+        case CoverageCase::UnemploymentUncompensated: return "UnemploymentUncompensated";
+        case CoverageCase::SicknessDisability: return "SicknessDisability";
+        case CoverageCase::Studies: return "Studies";
+        case CoverageCase::Inactivity: return "Inactivity";
+        case CoverageCase::Retirement: return "Retirement";
+        case CoverageCase::CareerStartBefore20: return "CareerStartBefore20";
+        case CoverageCase::Interruption: return "Interruption";
+        case CoverageCase::RetiredAtT0: return "RetiredAtT0";
+        case CoverageCase::DeceasedSpouse: return "DeceasedSpouse";
+        case CoverageCase::Separation: return "Separation";
+        case CoverageCase::Repartnering: return "Repartnering";
+        case CoverageCase::MarriedUnion: return "MarriedUnion";
+        case CoverageCase::UnmarriedUnion: return "UnmarriedUnion";
+        case CoverageCase::DeceasedChild: return "DeceasedChild";
+        case CoverageCase::ChildLeftHome: return "ChildLeftHome";
+        case CoverageCase::SingleParent: return "SingleParent";
+    }
+    return {};
+}
+
+namespace {
+
+[[nodiscard]] CoverageCase state_case(EpisodeState s) noexcept {
+    switch (s) {
+        case EpisodeState::EmploymentPrivate: return CoverageCase::EmploymentPrivate;
+        case EpisodeState::EmploymentFpSedentaire: return CoverageCase::EmploymentFpSedentaire;
+        case EpisodeState::EmploymentFpActive: return CoverageCase::EmploymentFpActive;
+        case EpisodeState::UnemploymentCompensated: return CoverageCase::UnemploymentCompensated;
+        case EpisodeState::UnemploymentUncompensated: return CoverageCase::UnemploymentUncompensated;
+        case EpisodeState::SicknessDisability: return CoverageCase::SicknessDisability;
+        case EpisodeState::Studies: return CoverageCase::Studies;
+        case EpisodeState::Inactivity: return CoverageCase::Inactivity;
+        case EpisodeState::Retirement: return CoverageCase::Retirement;
+    }
+    return CoverageCase::Inactivity;
+}
+
+class Counter {
+public:
+    Counter(const Population& pop, const CoverageThresholds& t)
+        : pop_{pop},
+          t_{t},
+          n_{pop.size<Persons>()},
+          birth_{pop.get<persons::BirthDate>()},
+          death_{pop.get<persons::DeathDate>()},
+          household_{pop.get<persons::Household>()},
+          unions_of_{group_by<unions::PartnerA, unions::PartnerB>(pop.table<Unions>(), n_)},
+          children_of_{group_by<filiations::Parent>(pop.table<Filiations>(), n_)},
+          parents_of_{group_by<filiations::Child>(pop.table<Filiations>(), n_)},
+          episodes_of_{group_by<episodes::Person>(pop.table<Episodes>(), n_)} {}
+
+    CoverageReport run() {
+        persons();
+        unions();
+        filiations();
+        episodes();
+        return report_;
+    }
+
+private:
+    void add(CoverageCase c, std::uint64_t k = 1) { report_.counts[static_cast<std::size_t>(c)] += k; }
+
+    [[nodiscard]] bool alive(PersonId p) const { return !death_[p].has_value(); }
+
+    void persons() {
+        using namespace std::chrono;
+        for (const PersonId p : pop_.table<Persons>().row_ids()) {
+            const year_month_day ymd{birth_[p]};
+            if (ymd.month() == February && ymd.day() == day{29}) {
+                add(CoverageCase::BirthFeb29);
+            }
+            if (ymd.month() == January && ymd.day() == day{1}) {
+                add(CoverageCase::BirthJan1);
+            }
+        }
+    }
+
+    void unions() {
+        const auto a = pop_.get<unions::PartnerA>();
+        const auto b = pop_.get<unions::PartnerB>();
+        const auto start = pop_.get<unions::Start>();
+        const auto end = pop_.get<unions::End>();
+        const auto reason = pop_.get<unions::EndReason>();
+        const auto marriage = pop_.get<unions::MarriageDate>();
+
+        for (const UnionId u : pop_.table<Unions>().row_ids()) {
+            if (add_years(birth_[a[u]], t_.bounds.min_union_age) == start[u] ||
+                add_years(birth_[b[u]], t_.bounds.min_union_age) == start[u]) {
+                add(CoverageCase::UnionAtMinAge);
+            }
+            const auto same_day_for = [&](PersonId x) {
+                return std::ranges::any_of(unions_of_[x], [&](UnionId v) { return v != u && end[v] == start[u]; });
+            };
+            if (same_day_for(a[u]) || same_day_for(b[u])) {
+                add(CoverageCase::RepartneringSameDay);
+            }
+            if (reason[u] == UnionEndReason::Widowhood) {
+                add(CoverageCase::DeceasedSpouse);
+            }
+            if (reason[u] == UnionEndReason::Separation) {
+                add(CoverageCase::Separation);
+            }
+            add(marriage[u] ? CoverageCase::MarriedUnion : CoverageCase::UnmarriedUnion);
+        }
+        ongoing_.assign(n_, 0);
+        for (const PersonId p : pop_.table<Persons>().row_ids()) {
+            if (unions_of_[p].size() >= 2) {
+                add(CoverageCase::Repartnering);
+            }
+            for (const UnionId u : unions_of_[p]) {
+                if (!end[u]) {
+                    ongoing_[p.value()] = 1;
+                }
+            }
+        }
+    }
+
+    void filiations() {
+        const auto child = pop_.get<filiations::Child>();
+        const auto parent = pop_.get<filiations::Parent>();
+        const auto start = pop_.get<unions::Start>();
+        const auto end = pop_.get<unions::End>();
+        const auto reason = pop_.get<unions::EndReason>();
+        const auto a = pop_.get<unions::PartnerA>();
+        const auto b = pop_.get<unions::PartnerB>();
+
+        for (const FiliationId f : pop_.table<Filiations>().row_ids()) {
+            const Date bp = birth_[parent[f]];
+            const Date bc = birth_[child[f]];
+            if (bc == add_years(bp, t_.bounds.min_parent_gap)) {
+                add(CoverageCase::ParentGapAtMin);
+            }
+            if (bc == add_years(bp, t_.bounds.max_parent_gap)) {
+                add(CoverageCase::ParentGapAtMax);
+            }
+        }
+
+        // Jumeaux : enfants d'un même parent nés le même jour.
+        std::vector<unsigned char> twin(n_, 0);
+        std::vector<std::pair<Date, PersonId>> kids;
+        for (const PersonId p : pop_.table<Persons>().row_ids()) {
+            kids.clear();
+            for (const FiliationId f : children_of_[p]) {
+                kids.emplace_back(birth_[child[f]], child[f]);
+            }
+            std::ranges::sort(kids);
+            for (std::size_t i = 1; i < kids.size(); ++i) {
+                if (kids[i].first == kids[i - 1].first) {
+                    twin[kids[i].second.value()] = 1;
+                    twin[kids[i - 1].second.value()] = 1;
+                }
+            }
+        }
+
+        for (const PersonId c : pop_.table<Persons>().row_ids()) {
+            const auto ps = parents_of_[c];
+            if (ps.empty()) {
+                continue;
+            }
+            if (twin[c.value()] != 0) {
+                add(CoverageCase::Twins);
+            }
+            if (!alive(c)) {
+                add(CoverageCase::DeceasedChild);
+            }
+            // Naissance le jour du début de l'union des parents, ou du décès d'un
+            // parent qui met fin à leur union.
+            bool on_start = false;
+            bool on_death = false;
+            for (std::size_t i = 0; i < ps.size(); ++i) {
+                for (std::size_t j = i + 1; j < ps.size(); ++j) {
+                    const PersonId x = parent[ps[i]];
+                    const PersonId y = parent[ps[j]];
+                    for (const UnionId u : unions_of_[x]) {
+                        if (!((a[u] == x && b[u] == y) || (a[u] == y && b[u] == x))) {
+                            continue;
+                        }
+                        on_start = on_start || start[u] == birth_[c];
+                        on_death = on_death || (reason[u] == UnionEndReason::Widowhood && end[u] == birth_[c]);
+                    }
+                }
+            }
+            if (on_start) {
+                add(CoverageCase::BirthOnUnionStart);
+            }
+            if (on_death) {
+                add(CoverageCase::BirthOnPartnerDeath);
+            }
+            // Enfant parti : vivant, majeur, hors du ménage de chacun de ses parents.
+            if (alive(c) && add_years(birth_[c], t_.bounds.min_union_age) <= pop_.as_of() &&
+                std::ranges::none_of(ps, [&](FiliationId f) { return household_[parent[f]] == household_[c]; })) {
+                add(CoverageCase::ChildLeftHome);
+            }
+        }
+
+        // Parent seul : vivant, sans union en cours, un enfant vivant dans son ménage.
+        for (const PersonId p : pop_.table<Persons>().row_ids()) {
+            if (!alive(p) || ongoing_[p.value()] != 0) {
+                continue;
+            }
+            if (std::ranges::any_of(children_of_[p], [&](FiliationId f) {
+                    return alive(child[f]) && household_[child[f]] == household_[p];
+                })) {
+                add(CoverageCase::SingleParent);
+            }
+        }
+    }
+
+    void episodes() {
+        const auto start = pop_.get<episodes::Start>();
+        const auto end = pop_.get<episodes::End>();
+        const auto state = pop_.get<episodes::State>();
+
+        for (const EpisodeId e : pop_.table<Episodes>().row_ids()) {
+            add(state_case(state[e]));
+        }
+        for (const PersonId p : pop_.table<Persons>().row_ids()) {
+            const auto eps = episodes_of_[p];
+            if (eps.empty()) {
+                continue;
+            }
+            // Épisodes commencés une même année civile (lignes dans l'ordre des débuts).
+            std::size_t run = 0;
+            std::size_t best = 0;
+            std::optional<Year> run_year;
+            bool first_employment_seen = false;
+            bool employed_before = false;
+            bool gap_after_employment = false;
+            bool interruption = false;
+            for (const EpisodeId e : eps) {
+                const Year y = year_of(start[e]);
+                run = (run_year == y) ? run + 1 : 1;
+                run_year = y;
+                best = std::max(best, run);
+
+                const EpisodeState s = state[e];
+                if (is_employment(s)) {
+                    if (!first_employment_seen) {
+                        first_employment_seen = true;
+                        if (start[e] < add_years(birth_[p], t_.early_career_age)) {
+                            add(CoverageCase::CareerStartBefore20);
+                        }
+                    }
+                    interruption = interruption || gap_after_employment;
+                    employed_before = true;
+                } else if (s != EpisodeState::Retirement && employed_before) {
+                    gap_after_employment = true;
+                }
+                if (s == EpisodeState::Retirement &&
+                    start[e] == first_of_month_on_or_after(add_years(birth_[p], t_.min_retirement_age))) {
+                    add(CoverageCase::RetirementAtMinAge);
+                }
+            }
+            if (best >= 2) {
+                add(CoverageCase::SeveralEpisodesInYear);
+            }
+            if (best >= 3) {
+                add(CoverageCase::ThreeEpisodesInYear);
+            }
+            if (interruption) {
+                add(CoverageCase::Interruption);
+            }
+            const EpisodeId last = eps.back();
+            if (alive(p) && state[last] == EpisodeState::Retirement && !end[last]) {
+                add(CoverageCase::RetiredAtT0);
+            }
+        }
+    }
+
+    const Population& pop_;
+    const CoverageThresholds& t_;
+    std::size_t n_;
+    ColumnView<const Date, PersonId> birth_;
+    ColumnView<const std::optional<Date>, PersonId> death_;
+    ColumnView<const HouseholdId, PersonId> household_;
+    GroupIndex<PersonId, UnionId> unions_of_;
+    GroupIndex<PersonId, FiliationId> children_of_;
+    GroupIndex<PersonId, FiliationId> parents_of_;
+    GroupIndex<PersonId, EpisodeId> episodes_of_;
+    std::vector<unsigned char> ongoing_;
+    CoverageReport report_;
+};
+
+}  // namespace
+
+CoverageReport coverage(const Population& pop, const CoverageThresholds& thresholds) {
+    return Counter{pop, thresholds}.run();
+}
+
+std::string format(const CoverageReport& report) {
+    std::ostringstream os;
+    for (const CoverageCase c : kAllCoverageCases) {
+        std::string name{coverage_case_name(c)};
+        name.resize(std::max<std::size_t>(name.size(), 28), ' ');
+        os << name << ' ' << report[c] << '\n';
+    }
+    return os.str();
+}
+
+}  // namespace microsim

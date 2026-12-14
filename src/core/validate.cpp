@@ -4,6 +4,7 @@
 #include "microsim/table/group_index.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cstddef>
 #include <optional>
 #include <tuple>
@@ -50,6 +51,7 @@ std::string_view invariant_name(InvariantId id) noexcept {
         case InvariantId::UnionPartnerNotAdult: return "UnionPartnerNotAdult";
         case InvariantId::UnionPartnerDeadDuringUnion: return "UnionPartnerDeadDuringUnion";
         case InvariantId::UnionOverlap: return "UnionOverlap";
+        case InvariantId::UnionMarriageOutOfRange: return "UnionMarriageOutOfRange";
         case InvariantId::ParentAgeGap: return "ParentAgeGap";
         case InvariantId::FiliationDuplicate: return "FiliationDuplicate";
         case InvariantId::EpisodeEmpty: return "EpisodeEmpty";
@@ -60,15 +62,19 @@ std::string_view invariant_name(InvariantId id) noexcept {
         case InvariantId::EpisodeOrder: return "EpisodeOrder";
         case InvariantId::EpisodeWageNegative: return "EpisodeWageNegative";
         case InvariantId::WageOutsideEmployment: return "WageOutsideEmployment";
+        case InvariantId::RetirementBeforeMinAge: return "RetirementBeforeMinAge";
+        case InvariantId::RetirementNotFirstOfMonth: return "RetirementNotFirstOfMonth";
         case InvariantId::DroitsRgYearOutOfRange: return "DroitsRgYearOutOfRange";
         case InvariantId::DroitsRgYearOrder: return "DroitsRgYearOrder";
         case InvariantId::TrimestresOutOfRange: return "TrimestresOutOfRange";
         case InvariantId::SalairePorteAuCompteNegative: return "SalairePorteAuCompteNegative";
+        case InvariantId::DroitsRgBeforeReplay: return "DroitsRgBeforeReplay";
         case InvariantId::PensionBeforeMinAge: return "PensionBeforeMinAge";
         case InvariantId::PensionAfterAsOf: return "PensionAfterAsOf";
         case InvariantId::PensionAfterDeath: return "PensionAfterDeath";
         case InvariantId::PensionAmountNegative: return "PensionAmountNegative";
         case InvariantId::PensionDuplicate: return "PensionDuplicate";
+        case InvariantId::PensionBeforeReplay: return "PensionBeforeReplay";
     }
     return {};
 }
@@ -89,6 +95,7 @@ ViolationEntity entity_of(InvariantId id) noexcept {
         case InvariantId::UnionPartnerNotAdult:
         case InvariantId::UnionPartnerDeadDuringUnion:
         case InvariantId::UnionOverlap:
+        case InvariantId::UnionMarriageOutOfRange:
             return ViolationEntity::Union;
         case InvariantId::FiliationParentRef:
         case InvariantId::FiliationChildRef:
@@ -104,12 +111,15 @@ ViolationEntity entity_of(InvariantId id) noexcept {
         case InvariantId::EpisodeOrder:
         case InvariantId::EpisodeWageNegative:
         case InvariantId::WageOutsideEmployment:
+        case InvariantId::RetirementBeforeMinAge:
+        case InvariantId::RetirementNotFirstOfMonth:
             return ViolationEntity::Episode;
         case InvariantId::DroitsRgPersonRef:
         case InvariantId::DroitsRgYearOutOfRange:
         case InvariantId::DroitsRgYearOrder:
         case InvariantId::TrimestresOutOfRange:
         case InvariantId::SalairePorteAuCompteNegative:
+        case InvariantId::DroitsRgBeforeReplay:
             return ViolationEntity::DroitsRg;
         case InvariantId::PensionPersonRef:
         case InvariantId::PensionBeforeMinAge:
@@ -117,6 +127,7 @@ ViolationEntity entity_of(InvariantId id) noexcept {
         case InvariantId::PensionAfterDeath:
         case InvariantId::PensionAmountNegative:
         case InvariantId::PensionDuplicate:
+        case InvariantId::PensionBeforeReplay:
             return ViolationEntity::Pension;
     }
     return ViolationEntity::Person;
@@ -290,6 +301,7 @@ private:
         const auto start = tbl.get<unions::Start>();
         const auto end = tbl.get<unions::End>();
         const auto reason = tbl.get<unions::EndReason>();
+        const auto marriage = tbl.get<unions::MarriageDate>();
         Mask& mask = masks_.unions;
 
         for (const auto u : tbl.row_ids()) {
@@ -321,6 +333,9 @@ private:
             }
             if (died_before(a[u], e) || died_before(b[u], e)) {
                 report(InvariantId::UnionPartnerDeadDuringUnion, u);
+            }
+            if (const std::optional<Date> m = marriage[u]; m && (*m < s || (e && *m >= *e) || *m > as_of_)) {
+                report(InvariantId::UnionMarriageOutOfRange, u);
             }
         }
 
@@ -431,6 +446,14 @@ private:
             }
             if (!is_employment(state[ep]) && wage[ep] > Cents{0}) {
                 report(InvariantId::WageOutsideEmployment, ep);
+            }
+            if (state[ep] == EpisodeState::Retirement) {
+                if (s < add_years(birth_[p], bounds_.min_liquidation_age)) {
+                    report(InvariantId::RetirementBeforeMinAge, ep);
+                }
+                if (std::chrono::year_month_day{s}.day() != std::chrono::day{1}) {
+                    report(InvariantId::RetirementNotFirstOfMonth, ep);
+                }
             }
         }
 
@@ -554,6 +577,21 @@ private:
 
 std::vector<Violation> validate(const Population& pop, const ValidationBounds& bounds) {
     return Validator{pop, bounds}.run();
+}
+
+std::vector<Violation> validate(const PopulationBeforeReplay& before, const ValidationBounds& bounds) {
+    const Population& pop = before.population();
+    std::vector<Violation> out = validate(pop, bounds);
+    // Avant le rejeu, droits et pensions n'existent pas encore : toute ligne est
+    // une violation, quelle que soit sa validité par ailleurs.
+    for (const auto d : pop.table<DroitsRg>().row_ids()) {
+        out.push_back(Violation{InvariantId::DroitsRgBeforeReplay, d});
+    }
+    for (const auto pn : pop.table<Pensions>().row_ids()) {
+        out.push_back(Violation{InvariantId::PensionBeforeReplay, pn});
+    }
+    std::ranges::sort(out);
+    return out;
 }
 
 }  // namespace microsim

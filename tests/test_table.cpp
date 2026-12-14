@@ -163,7 +163,8 @@ TEST_CASE("GroupIndex : identique à un regroupement naïf", "[fast][table]") {
         for (const auto& [a, b] : raw) {
             t.append(Field<unions::PartnerA>{to_id(a)}, Field<unions::PartnerB>{to_id(b)},
                      Field<unions::Start>{kDay}, Field<unions::End>{std::nullopt},
-                     Field<unions::EndReason>{UnionEndReason::Ongoing});
+                     Field<unions::EndReason>{UnionEndReason::Ongoing},
+                     Field<unions::MarriageDate>{std::nullopt});
         }
 
         std::map<std::uint32_t, std::vector<UnionId>> naive;

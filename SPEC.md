@@ -111,7 +111,7 @@ Principes transverses [D] :
 | Table | Contenu principal |
 | :- | :- |
 | `Personnes` | sexe, date de naissance, diplôme, date de décès, ménage courant, état courant |
-| `Unions` | deux personnes, dates de début et de fin, motif de fin (séparation, veuvage) |
+| `Unions` | deux personnes, dates de début et de fin, motif de fin (séparation, veuvage), date de mariage (absente : union non mariée) |
 | `Filiations` | parent ↔ enfant, enfant élevé ou non (pour les majorations et les durées) |
 | `Ménages` | composition courante ; départ des enfants, cohabitation |
 | `Épisodes` | personne, début, fin, état, attributs (salaire, régime, catégorie FP, …) |
@@ -123,6 +123,8 @@ Principes transverses [D] :
 - jamais de suppression : un décès met à jour un indicateur ;
 - les entrées (naissances, migrations) s'ajoutent en fin de table ;
 - compactage éventuel hors de la boucle chaude seulement.
+
+**[D]** Une personne décédée reste dans les tables avec ses liens : unions, filiations, épisodes jusqu'au décès, et plus tard droits et pensions. C'est indispensable à la réversion. Son ménage est son **dernier ménage** ; la composition courante d'un ménage est l'ensemble de ses membres vivants.
 
 ### 4.2 États des épisodes [P]
 
@@ -137,9 +139,14 @@ La population initiale est construite en deux phases.
 On ne demande à la population générée **aucune propriété statistique**. Elle doit seulement respecter les **contraintes de types** et les **invariants** du modèle. Elle sert à faire tourner et à tester la mécanique, pas à produire des résultats interprétables.
 
 - **Générateur** : il tire, à T0 = 2020, des personnes, des ménages, des unions, des filiations et un **historique d'épisodes passés complet**. Les lois de tirage sont arbitraires mais bornées.
+  - **[D] Valide par construction** : chaque foyer d'origine est tiré dans un ordre causal (référent, unions successives, enfants, ménages à T0, épisodes). Chaque date est tirée dans un intervalle calculé d'avance ; rien n'est tiré puis rejeté, et `validate` sert de filet.
+  - **[D]** Il produit dès la phase 1 des conjoints décédés (veuvage) et quelques enfants décédés.
+  - **[D]** Des cas limites sont produits volontairement, avec une petite probabilité : naissances un 29 février ou un 1er janvier, jumeaux, union à l'âge minimal, écarts parent-enfant aux bornes, événements le même jour, départ à l'âge minimal. Un **rapport de couverture** compte, dans la population, combien de fois chaque situation apparaît.
+  - Code : `include/microsim/population/synthetic.hpp`, `synthetic_params.hpp`, `coverage.hpp`.
 - **Droits cohérents par construction [P]** : les droits à T0 sont obtenus en **rejouant l'acquisition** (backend législatif) sur les épisodes passés. Les pensions des retraités présents à T0 sont obtenues en rejouant la **liquidation** à leur date de départ. L'invariant « droits = acquisition(épisodes) » est donc vrai dès le départ, sans imputation.
 - Quand une règle n'existe pas encore pour une période passée, la version simplifiée en vigueur est appliquée rétroactivement. C'est une simplification à inscrire au registre (§ 6).
 - **Validation** : une fonction `validate(Population)` contrôle tous les invariants. Elle s'applique à la population générée, puis à chaque année simulée dans les builds de débogage (§ 12).
+- **[D] Avant le rejeu des droits**, la population a un type distinct, `PopulationBeforeReplay`, que le moteur n'accepte pas. `validate` y contrôle le socle commun **et** exige des tables `Droits` et `Pensions` vides. La population complète reçoit à la place les invariants de cohérence des droits. Le socle n'est donc jamais affaibli.
 
 Invariants minimaux [P] :
 
@@ -147,7 +154,8 @@ Invariants minimaux [P] :
 - épisodes d'une même personne sans chevauchement, et tous terminés avant T0 ou en cours à T0 ;
 - unions entre deux adultes vivants aux dates de l'union ;
 - écart d'âge parent-enfant dans des bornes fixées ;
-- un retraité a une date de liquidation postérieure à l'âge minimal en vigueur ;
+- un retraité a une date de liquidation postérieure à l'âge minimal en vigueur ; un épisode de retraite commence le 1er du mois, après un âge minimal de plausibilité ;
+- une date de mariage est comprise dans son union ;
 - montants monétaires positifs ou nuls ;
 - chaque personne appartient à exactement un ménage.
 

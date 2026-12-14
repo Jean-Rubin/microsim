@@ -7,6 +7,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <rapidcheck.h>
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstddef>
@@ -114,6 +115,12 @@ TEST_CASE("validate : accepte toute population valide générée", "[fast][popul
 
 namespace {
 
+/// Invariants d'avant rejeu : contrôlés par validate(PopulationBeforeReplay)
+/// seulement, testés dans test_synthetic.cpp, hors du harnais des mutateurs.
+bool is_before_replay(InvariantId id) {
+    return std::ranges::find(kBeforeReplayInvariants, id) != kBeforeReplayInvariants.end();
+}
+
 /// Casse l'invariant `id` dans une copie de `valid` et vérifie que validate
 /// signale CET invariant, sur CETTE entité, et rien d'autre.
 void check_isolated(InvariantId id, const Population& valid) {
@@ -147,7 +154,9 @@ TEST_CASE("validate : chaque mutateur casse exactement son invariant", "[fast][p
         const auto quarter = *rc::gen::resize(100, rc::gen::inRange<std::size_t>(0, 4));
         ++cases_per_quarter[quarter];
         for (std::size_t i = quarter; i < kAllInvariants.size(); i += 4) {
-            check_isolated(kAllInvariants[i], valid);
+            if (!is_before_replay(kAllInvariants[i])) {
+                check_isolated(kAllInvariants[i], valid);
+            }
         }
     });
     REQUIRE(ok);
@@ -160,6 +169,9 @@ TEST_CASE("validate : chaque mutateur casse exactement son invariant", "[fast][p
 TEST_CASE("validate : chaque mutateur casse exactement son invariant, générations indépendantes",
           "[slow][population]") {
     for (const InvariantId id : kAllInvariants) {
+        if (is_before_replay(id)) {
+            continue;  // test_synthetic.cpp
+        }
         DYNAMIC_SECTION(invariant_name(id)) {
             const bool ok = rc::check(std::string{invariant_name(id)},
                                       [id] { check_isolated(id, *gen_valid_population()); });

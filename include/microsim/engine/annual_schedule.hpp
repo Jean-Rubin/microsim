@@ -34,9 +34,11 @@ struct initial_of_tables<TypeList<Tables...>> {
 template <class TableList>
 using AllColumns = typename detail::initial_of_tables<TableList>::type;
 
-/// Colonnes fournies par la population initiale : toutes celles du schéma actuel,
-/// remplies par le générateur (tâche 5) et le rejeu des droits (tâche 9). Une
-/// future colonne annuelle (bilan) n'en fera pas partie : l'en exclure ici.
+/// Colonnes fournies par la population initiale : toutes celles du schéma actuel.
+/// Le générateur synthétique (population/synthetic.hpp) remplit Persons,
+/// Households, Unions, Filiations et Episodes ; le rejeu des droits (tâche 9)
+/// remplit DroitsRg et Pensions. Une future colonne annuelle (bilan) n'en fera pas
+/// partie : l'en exclure ici.
 using InitialColumns = AllColumns<AllTables>;
 
 using AnnualSchedule = Schedule<InitialColumns>;

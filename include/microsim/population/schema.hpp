@@ -44,7 +44,10 @@ struct Sex : Column<Persons, microsim::Sex>, WriteOnce {};
 struct Diploma : Column<Persons, microsim::Diploma> {};
 struct BirthDate : Column<Persons, Date>, WriteOnce {};
 struct DeathDate : Column<Persons, std::optional<Date>> {};  // absente : vivant
-struct Household : Column<Persons, HouseholdId> {};          // ménage courant
+// Ménage courant ; pour une personne décédée, dernier ménage (celui du survivant
+// pour un conjoint décédé). La composition courante d'un ménage est l'ensemble
+// de ses membres VIVANTS.
+struct Household : Column<Persons, HouseholdId> {};
 }  // namespace persons
 
 // Households : aucune colonne en J1. Un ménage est une identité ; sa composition
@@ -56,6 +59,10 @@ struct PartnerB : Column<Unions, PersonId>, WriteOnce {};
 struct Start : Column<Unions, Date>, WriteOnce {};
 struct End : Column<Unions, std::optional<Date>> {};  // absente : en cours
 struct EndReason : Column<Unions, UnionEndReason> {};
+// Date du mariage, dans [Start, End) ; absente : union non mariée (concubinage,
+// pacs). Seul le mariage ouvre droit à la réversion (J2). Pas WriteOnce : un
+// couple en cours peut se marier pendant la simulation.
+struct MarriageDate : Column<Unions, std::optional<Date>> {};
 }  // namespace unions
 
 namespace filiations {
@@ -96,7 +103,7 @@ using PersonsTable = Table<Persons, persons::Sex, persons::Diploma, persons::Bir
                            persons::DeathDate, persons::Household>;
 using HouseholdsTable = Table<Households>;
 using UnionsTable = Table<Unions, unions::PartnerA, unions::PartnerB, unions::Start, unions::End,
-                          unions::EndReason>;
+                          unions::EndReason, unions::MarriageDate>;
 using FiliationsTable = Table<Filiations, filiations::Parent, filiations::Child, filiations::Upbringing>;
 using EpisodesTable = Table<Episodes, episodes::Person, episodes::Start, episodes::End,
                             episodes::State, episodes::Wage>;

@@ -33,4 +33,15 @@ namespace microsim {
     return std::chrono::sys_days{y / std::chrono::January / 1};
 }
 
+/// Premier 1er du mois postérieur ou égal à d (d lui-même si c'est un 1er).
+[[nodiscard]] constexpr Date first_of_month_on_or_after(Date d) noexcept {
+    using namespace std::chrono;
+    const year_month_day ymd{d};
+    if (ymd.day() == day{1}) {
+        return d;
+    }
+    const year_month next = year_month{ymd.year(), ymd.month()} + months{1};
+    return sys_days{next / 1};
+}
+
 }  // namespace microsim

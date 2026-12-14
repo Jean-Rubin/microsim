@@ -6,6 +6,8 @@ add_executable(microsim_tests
   test_rng_parallel.cpp
   test_table.cpp
   population/test_validate.cpp
+  population/test_synthetic.cpp
+  population/test_coverage.cpp
   support/population_gen.cpp
   support/mutators.cpp
   legislation/test_essai_c.cpp

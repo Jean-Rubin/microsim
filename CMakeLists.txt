@@ -27,13 +27,18 @@ include(cmake/deps.cmake)
 
 # Cœur du modèle : tables, population, invariants.
 add_library(microsim_core STATIC
-  src/core/validate.cpp)
+  src/core/validate.cpp
+  src/population/synthetic_params.cpp
+  src/population/synthetic.cpp
+  src/population/coverage.cpp)
 target_include_directories(microsim_core PUBLIC
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>)
 target_compile_features(microsim_core PUBLIC cxx_std_23)
+# OpenMP en PRIVATE : seules les sources du cœur ouvrent des régions parallèles
+# (générateur de population) ; l'exécutable final lie le runtime OpenMP.
 target_link_libraries(microsim_core
   PUBLIC random123
-  PRIVATE microsim_warnings microsim_sanitizers)
+  PRIVATE microsim_warnings microsim_sanitizers OpenMP::OpenMP_CXX)
 
 # Adaptateurs de la législation : seul endroit où les types Catala apparaissent.
 add_library(microsim_legislation STATIC src/legislation/essai_c.cpp)

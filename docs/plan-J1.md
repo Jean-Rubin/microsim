@@ -195,9 +195,72 @@ Le choix des tâches 1 et 2 est délibéré : ce sont les incertitudes technique
       - Clang 19 × dev, tsan et release : 29/29 ;
       - les 29 tests comprennent les 3 tests `compile`.
 
-- [ ] **5. Générateur de population synthétique (phase 1, sans droits)**
+- [x] **5. Générateur de population synthétique (phase 1, sans droits)**
   - Personnes, ménages, unions, filiations, historique d'épisodes jusqu'à T0 = 2020.
   - *Fin* : `validate` passe sur 10⁵ individus générés, avec plusieurs graines (test `[slow]`) ; temps de génération mesuré.
+  - *Notes* :
+    - Fichiers :
+      - `include/microsim/population/{synthetic.hpp, synthetic_params.hpp, coverage.hpp}` ;
+      - `src/population/{synthetic.cpp, synthetic_params.cpp, coverage.cpp}` ;
+      - tests : `tests/population/{test_synthetic.cpp, test_coverage.cpp}`, `tests/support/population_equal.hpp`.
+    - Le générateur ne passe pas par le registre : il ne tourne dans aucune étape, il produit les colonnes `Initial`. Le skill new-module ne s'appliquait qu'à la nouvelle colonne `unions::MarriageDate`.
+    - **Valide par construction**. Unité de génération : le foyer d'origine (un référent vivant à T0, ses conjoints successifs, ses enfants), tiré dans l'ordre causal :
+      1. référent ;
+      2. unions en chaîne, chacune suivie des enfants qui en naissent ;
+      3. enfants du référent seul ;
+      4. ménages à T0 ;
+      5. épisodes de chaque personne.
+      - Chaque date est tirée par inversion dans un intervalle calculé d'avance. Un intervalle vide supprime l'événement avant tout tirage. Aucun rejet, aucun appel à `validate`.
+      - Bornes construites avec `add_years`, la fonction même de `validate`.
+    - **Décédés conservés** (décision du point 2) :
+      - conjoints veufs (`Widowhood`, décès = fin de l'union) et enfants décédés ;
+      - ménage = dernier ménage (celui du survivant), épisodes jusqu'au décès ;
+      - composition courante d'un ménage = membres vivants (SPEC.md § 4.1).
+      - Ajout pour la réversion : `unions::MarriageDate` (optionnelle, pas `WriteOnce`), invariant `UnionMarriageOutOfRange`.
+      - Pour la tâche 9 et J2 : le rejeu couvre aussi les décédés ; une pension est « en service » si son titulaire est vivant (déduit). J2 dira s'il faut `pensions::End`.
+    - **Épisodes** :
+      - contigus de 16 ans jusqu'au décès ou à T0 ;
+      - un seul épisode en cours par personne vivante (testé côté générateur, en prévision de la tâche 6) ;
+      - études selon le diplôme (sans diplôme : fin à 16-18 ans, d'où des carrières commencées avant 20 ans) ;
+      - matrice de transition arbitraire : le chômage indemnisé ne suit qu'un emploi, ce que `check_params` vérifie ;
+      - épisodes courts (1 à 120 jours) avec une probabilité de 0,15.
+      - Retraite : au 1er du mois, de 62 à 70 ans, obligatoire au-delà de 70 ans. 62 ans majore l'âge légal de toutes les générations parties avant 2020. Pas de départ anticipé : c'est un choix de comportement de la population synthétique, pas une règle de droit simplifiée, donc pas d'entrée au registre des écarts (le générateur ne calcule aucun droit).
+    - **Invariants** : 5 de plus, 42 au total.
+      - `RetirementBeforeMinAge` et `RetirementNotFirstOfMonth`, sur les épisodes, avec leurs mutateurs ;
+      - `UnionMarriageOutOfRange`, avec son mutateur ;
+      - `DroitsRgBeforeReplay` et `PensionBeforeReplay`, testés directement et exclus du harnais des mutateurs (`kBeforeReplayInvariants`).
+      - Harnais adapté : la greffe gagne un retraité isolé ; les mutateurs qui déplacent les dates d'une union visent des unions non mariées ; `episode_before_birth` écarte les retraites.
+    - **Avant rejeu** : type `PopulationBeforeReplay` (`population.hpp`), renvoyé par le générateur, refusé par le moteur.
+      - `validate(PopulationBeforeReplay)` = socle commun + tables `DroitsRg` et `Pensions` vides : plus strict, jamais moins.
+      - `into_population_for_replay()` est réservé à la tâche 9, qui ajoutera à `validate(Population)` la cohérence droits ↔ épisodes et retraite ↔ pension.
+    - **Aléa** : clé (graine, `PopulationSynthetique`, T0), entité `HouseholdId{u}` du foyer d'origine.
+      - Rang = personne locale (8 bits) | motif (8 bits, `DrawPurpose`) | séquence (16 bits). `UnitRng` est le seul point de tirage ; `check_params` garantit les bornes (≤ 255 personnes par foyer, ≤ 65 535 épisodes).
+      - Ménages principaux 0..U−1, puis ménages secondaires (ex-conjoints, enfants partis) dans l'ordre des foyers.
+      - Parallélisme : blocs de 256 foyers en OpenMP (`if (n_chunks > 1)`), puis assemblage en série dans l'ordre des blocs. Test : populations identiques avec 1 et 4 threads, colonne par colonne.
+    - **Paramètres** : `SyntheticParams`, avec ses initialiseurs comme jeu par défaut. Lois uniformes bornées, Bernoulli, catégorielles.
+      - `check_params` renvoie un `std::expected` ; il vérifie les probabilités, les sommes de la matrice, l'ordre des bornes, l'inclusion dans `ValidationBounds` et les champs du compteur.
+      - Pas de TOML (tâche 10).
+    - **Couverture** : `coverage(Population)`, observateur indépendant du générateur, 32 cas.
+      - Il compte ce qui est dans les tables, occurrences naturelles comprises.
+      - Test à la main : comptes exacts pour les 32 cas sur une population construite.
+      - Test `[fast]` : chaque cas limite, forcé seul à la probabilité 1, apparaît.
+      - Sur 10⁵ personnes, les cas les plus rares (`ParentGapAtMax`, `ParentGapAtMin`, `BirthOnPartnerDeath`) apparaissent de 234 à 282 fois par graine.
+    - **Mesures**, avec 31 000 foyers d'origine : environ 110 400 personnes, dont 104 200 vivantes, 72 700 ménages, 30 200 unions, 86 000 filiations et 755 000 épisodes.
+      - Release, GCC 13, WSL2, 22 threads logiques :
+        - génération : 0,06 s avec 1 thread, 0,04 s avec 2 ou 4 threads, mais 0,1 à 0,3 s avec 22 threads. Au-delà de 4 threads, l'allocation des tampons et l'assemblage en série dominent. C'est un coût ponctuel : pas d'optimisation pour l'instant ;
+        - `validate` : 0,02 à 0,07 s (point laissé ouvert par la tâche 3) ;
+        - couverture : 0,015 à 0,025 s ;
+        - mémoire : 32 Mio de valeurs de colonnes ; pic RSS du processus de test, environ 85 Mio.
+      - Dev (ASan + UBSan), par graine : génération 1,3 s, `validate` 1,7 s, couverture 1,1 s ; le test lent dure 16,7 s.
+      - Fichiers `[fast]` sous ASan : `test_synthetic` 0,64 s, `test_coverage` 0,2 s. Les petites populations tiennent en un bloc, donc sans équipe de threads, qui coûte cher sous ASan.
+    - TSan + GCC : le test lent ouvre une région OpenMP, d'où le faux positif connu de libgomp (vecteur alloué avant la région, lu dans la région). Il porte donc l'étiquette `[omp]`, comme convenu à la tâche 2. Avec Clang + Archer, il passe sous TSan.
+    - Démonstrations (chaque modification retirée ensuite) :
+      - forçage de l'écart parent-enfant maximal désactivé : `ParentGapAtMax` tombe à 0 sur 3 graines sur 4 (une occurrence fortuite, issue d'un autre cas limite, sur la quatrième), et le test lent comme le test de forçage échouent. Le 29 février, prévu dans le plan de session, ne convenait pas : il apparaît aussi naturellement (environ 1 naissance sur 1 461) ;
+      - conjoint admis à 17 ans : la propriété RapidCheck échoue après 19 cas, « 1 violation(s) : UnionPartnerNotAdult(1) » ;
+      - `case SingleParent` retiré de `coverage_case_name` : « enumeration value 'SingleParent' not handled in switch [-Werror=switch] ».
+    - Vérifié en local :
+      - `scripts/check-full.sh` avec GCC 13 : dev 42/42, tsan 39/39 (sans `[omp]`), release 42/42, `clerk test` vert ;
+      - Clang 19 × dev, tsan et release : 42/42, avec `libomp` 19.1.1 extrait à nouveau du paquet Ubuntu.
 
 - [ ] **6. Moteur temporel**
   - Épisodes emploi / chômage en risques concurrents constants par morceaux, traités par tours (SPEC.md § 3.2).

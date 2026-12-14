@@ -12,6 +12,8 @@
 #include "microsim/table/table_set.hpp"
 #include "microsim/types.hpp"
 
+#include <utility>
+
 namespace microsim {
 
 /// Les tables de AllTables (accès table<Tag>(), get<C>(), get_mut<C>() hérités
@@ -27,6 +29,30 @@ public:
 
 private:
     Year year_;
+};
+
+/// Population dont les droits et les pensions n'ont pas encore été rejoués
+/// (SPEC.md § 4.3) : sortie du générateur synthétique (tâche 5), entrée du rejeu
+/// de l'acquisition et de la liquidation (tâche 9).
+///
+/// Le type distingue les deux phases sans affaiblir aucun invariant :
+///   - validate(const PopulationBeforeReplay&) contrôle le socle commun ET exige
+///     des tables DroitsRg et Pensions vides (validate.hpp) ;
+///   - validate(const Population&) contrôle le socle commun, et recevra à la
+///     tâche 9 la cohérence des droits et des pensions avec les épisodes ;
+///   - le moteur (Scheduler, run_year) ne prend qu'une Population : une
+///     population non rejouée ne peut pas être simulée.
+class PopulationBeforeReplay {
+public:
+    explicit PopulationBeforeReplay(Population pop) noexcept : pop_{std::move(pop)} {}
+
+    [[nodiscard]] const Population& population() const noexcept { return pop_; }
+
+    /// Réservé au rejeu des droits (tâche 9), qui complète DroitsRg et Pensions.
+    [[nodiscard]] Population into_population_for_replay() && noexcept { return std::move(pop_); }
+
+private:
+    Population pop_;
 };
 
 }  // namespace microsim
