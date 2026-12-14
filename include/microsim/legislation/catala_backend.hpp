@@ -7,6 +7,8 @@
 #include "microsim/legislation/backend.hpp"
 #include "microsim/legislation/baremes_rg.hpp"
 
+#include <string_view>
+
 namespace microsim::legislation {
 
 class CatalaBackend {
@@ -42,5 +44,10 @@ private:
 };
 
 static_assert(LegislationBackend<CatalaBackend>);
+
+/// Versions du compilateur Catala (vérifiée par cmake/catala.cmake) et de GMP,
+/// pour le manifeste des exécutions.
+[[nodiscard]] std::string_view catala_version() noexcept;
+[[nodiscard]] std::string_view gmp_library_version() noexcept;
 
 }  // namespace microsim::legislation

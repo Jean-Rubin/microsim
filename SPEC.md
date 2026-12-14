@@ -301,7 +301,7 @@ Si le runtime n'est pas sûr en parallèle, on parallélise **par processus** (r
 ### 8.2 Organisation
 
 - Paramètres, barèmes, cibles d'alignement et scénarios sont des **fichiers de données** validés contre un **schéma**.
-- **[P]** Les structures C++ de paramètres sont générées à partir de ce schéma : un fichier incompatible est rejeté au chargement.
+- **[D, tâche 10]** Une seule source de vérité, dans l'autre sens : les structures C++ portent types et défauts, un descripteur par structure donne clés et documentation, et le schéma en est dérivé (`microsim schema`). Un membre non décrit est une erreur de compilation ; un fichier incompatible (clé inconnue, type, valeur) est rejeté au chargement. Détails : `docs/scenarios.md`.
 - La chaîne ABC est **séparée** du moteur. Elle lance le moteur, lit ses sorties et produit des tirages a posteriori versionnés. **[Q]** Langage de cette chaîne (R ou Python).
 - Les projections finales tournent sur un **ensemble de tirages a posteriori**. Les bandes d'incertitude combinent incertitude des paramètres et variance Monte Carlo, et la part de chacune est rapportée séparément.
 
@@ -322,6 +322,8 @@ Si le runtime n'est pas sûr en parallèle, on parallélise **par processus** (r
 - **Nombres aléatoires communs** : référence et réforme reçoivent exactement les mêmes tirages.
 - Résultats **identiques au bit près, quel que soit le nombre de threads**. C'est un test de non-régression à part entière.
 - Une comparaison référence/réforme fait toujours tourner les deux scénarios **ensemble**, et les écarts sont calculés individu par individu.
+- **[D, tâche 10]** Réplications : l'indice de réplication occupe les bits 31..8 de `ctr[3]`, génération de la population comprise ; la réplication 0 reproduit les tirages d'une exécution sans réplication. Référence et réforme de même graine partagent les tirages réplication par réplication.
+- **[D, tâche 10]** Garantie au bit près pour un **même binaire**. Entre niveaux d'optimisation ou entre GCC et Clang, elle n'est pas garantie (fonctions de `libm`), mais les écarts évitables sont fermés : `-ffast-math`, `-Ofast` et apparentés sont refusés, la contraction en FMA est désactivée (`-ffp-contract=off`), pas de `-march=native`.
 
 ---
 
@@ -337,6 +339,12 @@ Si le runtime n'est pas sûr en parallèle, on parallélise **par processus** (r
   - écarts appariés référence/réforme ;
   - panel individuel (en option) ;
   - **manifeste** : hash git, hash des paramètres, graine, version du compilateur Catala.
+- **[D, tâche 10]** Mise en œuvre (`docs/scenarios.md`) :
+  - chaîne explicite `extends`, tables fusionnées en profondeur, tableaux remplacés, clé inconnue en erreur ; `--set clé=valeur` en surcouche d'une clé ;
+  - hash du scénario : SHA-256 de sa forme canonique résolue, fichiers d'entrée remplacés par le hash de leur contenu ;
+  - chaque exécution dans `runs/<nom>-<hash court>/`, jamais écrasé ; manifeste JSON écrit en dernier ;
+  - codes de retour : 1 usage, 2 scénario, 3 simulation, 4 écriture ;
+  - sorties identiques octet pour octet à réglages d'écriture Parquet épinglés (version d'Arrow, un thread, groupes de lignes, compression).
 - **Interface web** (jalon J6) : exploration des sorties Parquet existantes, sans lancer de simulation lourde. **[Q]** Technologie : tableau de bord Quarto + DuckDB-WASM, ou autre.
 - Pas de package R ni de module Python en V1. Les sorties Parquet restent lisibles depuis R et Python.
 
@@ -352,7 +360,8 @@ Si le runtime n'est pas sûr en parallèle, on parallélise **par processus** (r
 | Analyse | clang-tidy ; builds ASan/UBSan et TSan |
 | Tests | Catch2 ; RapidCheck (propriétés) ; Google Benchmark |
 | Parallélisme | OpenMP sur les colonnes ; parallélisme par processus pour réplications et ABC |
-| E/S | Arrow C++ / Parquet ; TOML pour les scénarios |
+| E/S | Arrow C++ / Parquet, construit depuis les sources une fois par compilateur (`cmake/arrow.cmake`) ; TOML pour les scénarios (toml++) |
+| Flottants | `-ffp-contract=off -fno-fast-math` ; `-ffast-math`, `-Ofast`, `-march=native` refusés (`cmake/floating_point.cmake`) |
 | Législation | Catala (syntaxe française), construction et tests via Clerk |
 
 ### Garanties par le typage

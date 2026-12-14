@@ -677,11 +677,11 @@ Population assemble(const std::vector<Batch>& batches, const SyntheticParams& pa
 }  // namespace
 
 std::expected<PopulationBeforeReplay, SyntheticParamsError> generate_synthetic_population(
-    rng::Seed seed, const SyntheticParams& params, const ValidationBounds& bounds) {
+    rng::Seed seed, const SyntheticParams& params, const ValidationBounds& bounds, rng::Replication replication) {
     if (auto ok = check_params(params, bounds); !ok) {
         return std::unexpected(ok.error());
     }
-    const rng::StreamKey key{seed, rng::StreamId::PopulationSynthetique, params.t0};
+    const rng::StreamKey key{seed, rng::StreamId::PopulationSynthetique, params.t0, replication};
     const std::uint32_t n_units = params.households;
     const auto n_chunks = static_cast<std::int64_t>((std::uint64_t{n_units} + kChunk - 1) / kChunk);
     std::vector<Batch> batches(static_cast<std::size_t>(n_chunks));

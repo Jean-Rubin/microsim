@@ -1,0 +1,237 @@
+// microsim run (tâche 10) : déterminisme des sorties, --set équivalent à une
+// surcouche, manifeste, dossiers d'exécution jamais écrasés, codes de retour.
+//
+// Niveau de déterminisme vérifié : octets identiques (réglages d'écriture
+// épinglés, output/parquet.hpp), le plus fort des deux ; le contenu décodé est
+// vérifié en plus par relecture.
+
+#include "support/temp_dir.hpp"
+
+#include "microsim/app/cli.hpp"
+#include "microsim/app/run.hpp"
+#include "microsim/output/parquet.hpp"
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <cmath>
+#include <limits>
+#include <sstream>
+#include <string>
+#include <vector>
+
+namespace {
+
+using namespace microsim;
+using microsim::testing::read_bytes;
+using microsim::testing::TempDir;
+namespace fs = std::filesystem;
+
+/// Petit scénario : 12 ménages, deux années simulées, deux réplications, panel complet.
+std::string small_scenario() {
+    return "name = \"petit\"\n"
+           "[run]\nseed = 4242\nhouseholds = 12\nreplications = 2\nlast_year = 2021\n"
+           "[legislation]\nbaremes = \"" MICROSIM_LEGISLATION_DIR "/baremes\"\n"
+           "hypotheses_macro = \"" MICROSIM_PARAMS_DIR "/hypotheses_macro.csv\"\n"
+           "[alignment]\nsource = \"fictive\"\n"
+           "[output]\npanel = [\"persons\", \"unions\", \"filiations\", \"episodes\", \"droits_rg\", \"pensions\"]\n";
+}
+
+app::RunResult run_ok(const fs::path& scenario, const fs::path& out, int threads, std::vector<std::string> sets = {}) {
+    std::ostringstream o;
+    std::ostringstream e;
+    app::RunResult r = app::run(app::RunRequest{scenario, std::move(sets), out, threads}, o, e);
+    INFO(e.str());
+    REQUIRE(r.code == app::ExitCode::Ok);
+    return r;
+}
+
+/// Fichiers de sortie (chemins relatifs) d'un manifeste.
+std::vector<std::string> output_paths(const toml::table& manifest) {
+    std::vector<std::string> paths;
+    for (const auto& o : *manifest["outputs"].as_array()) {
+        paths.push_back(std::string{*o.as_table()->get_as<std::string>("path")});
+    }
+    return paths;
+}
+
+toml::table without_volatile(toml::table m) {
+    auto* run = m["run"].as_table();
+    REQUIRE(run != nullptr);
+    for (const auto key : app::kVolatileRunFields) {
+        REQUIRE(run->contains(key));
+        run->erase(key);
+    }
+    return m;
+}
+
+int cli(std::vector<std::string> args, std::string* err_text = nullptr) {
+    std::ostringstream o;
+    std::ostringstream e;
+    const int code = app::main(args, o, e);
+    if (err_text != nullptr) {
+        *err_text = e.str();
+    }
+    return code;
+}
+
+}  // namespace
+
+TEST_CASE("run : deux exécutions, 1 et 4 threads, donnent les mêmes octets", "[fast][app]") {
+    const TempDir dir;
+    const auto scenario = dir.write("petit.toml", small_scenario());
+    const auto out = dir.path() / "runs";
+    const app::RunResult a = run_ok(scenario, out, 1);
+    const app::RunResult b = run_ok(scenario, out, 4);
+
+    // Jamais d'écrasement : la seconde exécution prend le suffixe -2.
+    CHECK(a.run_dir.filename().string().starts_with("petit-"));
+    CHECK(b.run_dir.filename().string() == a.run_dir.filename().string() + "-2");
+
+    const std::vector<std::string> files = output_paths(a.manifest);
+    REQUIRE(files == output_paths(b.manifest));
+    CHECK(files.size() == 1 + 2 * 6 + 3 + 1);  // canonique, panel × réplications, 3 tables, pensions annuelles
+    for (const std::string& f : files) {
+        INFO(f);
+        CHECK(read_bytes(a.run_dir / f) == read_bytes(b.run_dir / f));
+    }
+    // Le manifeste ne diffère que par les champs propres à l'exécution.
+    CHECK(without_volatile(a.manifest) == without_volatile(b.manifest));
+    // Et le manifeste écrit est celui renvoyé.
+    CHECK(read_bytes(a.run_dir / "manifest.json") == app::manifest_json(a.manifest));
+
+    // Contenu décodé : relecture, les deux réplications présentes, cohérence des comptes.
+    auto agg = output::read_parquet(a.run_dir / "aggregates.parquet");
+    REQUIRE(agg.has_value());
+    const auto& t = agg->table;
+    REQUIRE(t.columns.size() == 17);
+    CHECK(t.columns[0].name == "scenario");
+    CHECK(std::get<output::DictData>(t.columns[0].values).dictionary == std::vector<std::string>{"petit"});
+    const auto& rep = std::get<output::Int32Data>(t.columns[1].values).v;
+    CHECK(std::ranges::count(rep, 0) > 0);
+    CHECK(std::ranges::count(rep, 1) > 0);
+    const auto col = [&](std::string_view name) -> const std::vector<std::int64_t>& {
+        const auto it = std::ranges::find_if(t.columns, [&](const auto& c) { return c.name == name; });
+        REQUIRE(it != t.columns.end());
+        return std::get<output::Int64Data>(it->values).v;
+    };
+    for (std::size_t i = 0; i < t.rows(); ++i) {
+        CHECK(col("alive_start")[i] + col("births")[i] == col("alive_end")[i] + col("deaths")[i]);
+    }
+    const auto meta = agg->metadata;
+    CHECK(std::ranges::find(meta, std::pair<std::string, std::string>{"microsim.table", "aggregates"}) != meta.end());
+}
+
+TEST_CASE("run : --set et surcouche équivalente donnent les mêmes sorties", "[fast][app]") {
+    const TempDir dir;
+    const auto base = dir.write("petit.toml", small_scenario());
+    const auto overlay =
+        dir.write("reforme.toml", "extends = \"petit.toml\"\n[run]\nreplications = 1\n"
+                                  "[legislation.reforme_rg]\ndecalage_age_ouverture_droits = 8\n");
+    const app::RunResult a = run_ok(overlay, dir.path() / "a", 2);
+    const app::RunResult b = run_ok(
+        base, dir.path() / "b", 2, {"run.replications=1", "legislation.reforme_rg.decalage_age_ouverture_droits=8"});
+    CHECK(a.run_dir.filename() == b.run_dir.filename());  // même nom, même hash court
+    const auto files = output_paths(a.manifest);
+    REQUIRE(files == output_paths(b.manifest));
+    for (const std::string& f : files) {
+        INFO(f);
+        CHECK(read_bytes(a.run_dir / f) == read_bytes(b.run_dir / f));
+    }
+    // Les --set sont inscrits dans le manifeste.
+    const auto* sets = b.manifest["scenarios"][0]["sets"].as_array();
+    REQUIRE(sets != nullptr);
+    CHECK(sets->size() == 2);
+    CHECK(a.manifest["scenarios"][0]["sha256"] == b.manifest["scenarios"][0]["sha256"]);
+}
+
+TEST_CASE("run : le manifeste contient tous les champs", "[fast][app]") {
+    const TempDir dir;
+    const auto scenario = dir.write("petit.toml", small_scenario());
+    const app::RunResult r = run_ok(scenario, dir.path() / "runs", 3, {"run.replications=1"});
+    const toml::table& m = r.manifest;
+    const auto has = [&](std::string_view path) {
+        INFO(path);
+        CHECK(m.at_path(path).node() != nullptr);
+    };
+    for (const auto* p : {"format_version", "microsim_version", "status", "paired", "outputs",
+                          // exécution : threads et horodatage
+                          "run.directory", "run.started_at", "run.finished_at", "run.duration_seconds", "run.threads",
+                          // scénario : hash du scénario résolu, chaîne, --set, entrées, graine
+                          "scenarios[0].name", "scenarios[0].sha256", "scenarios[0].short_hash", "scenarios[0].chain",
+                          "scenarios[0].sets", "scenarios[0].inputs", "scenarios[0].seed", "scenarios[0].replications",
+                          "scenarios[0].households", "scenarios[0].persons_t0",
+                          // code : commit git et modifications non commitées
+                          "code.git_commit", "code.git_dirty", "code.git_diff_sha256",
+                          // chaîne de compilation
+                          "toolchain.compiler_id", "toolchain.compiler_version", "toolchain.build_type",
+                          "toolchain.compile_options", "toolchain.catala", "toolchain.gmp", "toolchain.arrow",
+                          "toolchain.tomlplusplus", "toolchain.libstdcxx", "toolchain.openmp"}) {
+        has(p);
+    }
+    CHECK(m["status"] == "ok");
+    CHECK(m["run"]["threads"] == 3);
+    CHECK(m["scenarios"][0]["seed"] == 4242);
+    CHECK(m["scenarios"][0]["sha256"].value_or(std::string{}).size() == 64);
+    CHECK(m["toolchain"]["catala"] == "1.3.2");
+    CHECK(m["toolchain"]["arrow"] == "26.0.1");
+    CHECK(m["toolchain"]["compile_options"].value_or(std::string{}).find("-ffp-contract=off") != std::string::npos);
+    CHECK(m["paired"].as_array()->empty());
+    // Chaque sortie listée existe, avec son SHA-256.
+    for (const std::string& f : output_paths(m)) {
+        CHECK(fs::exists(r.run_dir / f));
+    }
+    CHECK(fs::exists(r.run_dir / "manifest.json"));
+}
+
+TEST_CASE("Parquet : aller-retour de tous les types, valeurs absentes comprises", "[fast][app]") {
+    const TempDir dir;
+    output::TableData t;
+    t.columns.push_back({"i32", output::Int32Data{{1, -2, std::numeric_limits<std::int32_t>::max()}}, {}});
+    t.columns.push_back({"i64", output::Int64Data{{std::numeric_limits<std::int64_t>::min(), 0, 7}}, {}});
+    t.columns.push_back({"f64", output::Float64Data{{0.1, -0.0, 1e-300}}, {}});
+    t.columns.push_back({"date", output::Date32Data{{-1, 0, 18'262}}, {1, 0, 1}});
+    t.columns.push_back({"dict", output::DictData{{2, 0, 2}, {"a", "b", "c"}}, {}});
+    const output::WriterSettings ws{scenario::Compression::Zstd, 2, {{"k", "v"}, {"a", "b"}}};
+    REQUIRE(output::write_parquet(t, dir.path() / "t.parquet", ws).has_value());
+    auto back = output::read_parquet(dir.path() / "t.parquet");
+    REQUIRE(back.has_value());
+    // Les valeurs masquées sont relues à zéro.
+    output::TableData expected = t;
+    std::get<output::Date32Data>(expected.columns[3].values).v[1] = 0;
+    CHECK(back->table == expected);
+    CHECK(std::signbit(std::get<output::Float64Data>(back->table.columns[2].values).v[1]));
+    CHECK(back->metadata == ws.metadata);
+    // Jamais d'écrasement.
+    CHECK_FALSE(output::write_parquet(t, dir.path() / "t.parquet", ws).has_value());
+}
+
+TEST_CASE("microsim : codes de retour distincts", "[fast][app]") {
+    const TempDir dir;
+    const auto good = dir.write("petit.toml", small_scenario());
+    const std::string out = (dir.path() / "runs").string();
+
+    CHECK(cli({}) == 1);
+    CHECK(cli({"run"}) == 1);
+    CHECK(cli({"run", good.string(), "--threads", "0"}) == 1);
+    CHECK(cli({"inconnue"}) == 1);
+    CHECK(cli({"--version"}) == 0);
+
+    // Erreur de scénario : clé inconnue, fichier d'entrée absent.
+    std::string err;
+    CHECK(cli({"run", good.string(), "--out", out, "--set", "run.sed=1"}, &err) == 2);
+    CHECK(err.find("run.sed") != std::string::npos);
+    CHECK(cli({"run", good.string(), "--out", out, "--set", "legislation.baremes=\"/nexiste/pas\""}) == 2);
+    CHECK(cli({"resolve", good.string(), "--set", "run.sed=1"}) == 2);
+    CHECK_FALSE(fs::exists(out));  // rien d'écrit avant la simulation
+
+    // Erreur de simulation : cible d'alignement impossible, contrôle « fail ».
+    const auto targets = dir.write("cibles.csv", "2020;deces;homme;0;120;compte;1000000;test\n");
+    CHECK(cli({"run", good.string(), "--out", out, "--set", "alignment.source=\"file\"", "--set",
+               "alignment.file=\"" + targets.string() + "\"", "--set", "checks.alignment=\"fail\""},
+              &err) == 3);
+    CHECK(err.find("alignement") != std::string::npos);
+
+    // Erreur d'écriture : --out est un fichier.
+    const auto file = dir.write("fichier", "x");
+    CHECK(cli({"run", good.string(), "--out", file.string()}) == 4);
+}

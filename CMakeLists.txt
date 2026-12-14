@@ -21,6 +21,7 @@ if(CCACHE_PROGRAM)
 endif()
 
 include(cmake/warnings.cmake)
+include(cmake/floating_point.cmake)
 include(cmake/sanitizers.cmake)
 include(cmake/catala.cmake)
 include(cmake/deps.cmake)
@@ -32,6 +33,7 @@ add_library(microsim_core STATIC
   src/population/synthetic.cpp
   src/population/coverage.cpp
   src/engine/alignment.cpp
+  src/engine/alignment_targets.cpp
   src/engine/transition_params.cpp
   src/engine/transitions.cpp
   src/engine/births.cpp
@@ -61,12 +63,46 @@ add_library(microsim_legislation STATIC
 target_link_libraries(microsim_legislation
   PUBLIC microsim_core
   PRIVATE microsim_catala_c microsim_warnings microsim_sanitizers)
+target_compile_definitions(microsim_legislation PRIVATE
+  MICROSIM_CATALA_VERSION="${MICROSIM_CATALA_VERSION}")
+
+# Scénarios (tâche 10) : seul endroit, avec microsim_output, où toml++ apparaît.
+add_library(microsim_scenario STATIC
+  src/io/sha256.cpp
+  src/scenario/toml_text.cpp
+  src/scenario/load.cpp)
+target_link_libraries(microsim_scenario
+  PUBLIC microsim_core
+  PRIVATE microsim_toml microsim_warnings microsim_sanitizers)
+
+# Sorties (tâche 10) : seul endroit où Arrow apparaît (src/output/parquet.cpp).
+add_library(microsim_output STATIC
+  src/output/table_data.cpp
+  src/output/tables.cpp
+  src/output/parquet.cpp)
+target_link_libraries(microsim_output
+  PUBLIC microsim_core
+  PRIVATE Parquet::parquet_static microsim_warnings microsim_sanitizers)
+
+# Application : commande microsim (run, resolve, schema), appelée par main.cpp
+# et par les tests.
+add_library(microsim_app STATIC
+  src/app/cli.cpp
+  src/app/run.cpp
+  src/app/manifest.cpp)
+target_link_libraries(microsim_app
+  PUBLIC microsim_scenario microsim_legislation microsim_output
+  PUBLIC microsim_toml
+  PRIVATE microsim_warnings microsim_sanitizers OpenMP::OpenMP_CXX)
+target_compile_definitions(microsim_app PRIVATE
+  MICROSIM_VERSION="${PROJECT_VERSION}")
+include(cmake/build_info.cmake)
+target_sources(microsim_app PRIVATE "${MICROSIM_BUILD_INFO_CPP}")
+add_dependencies(microsim_app microsim_build_info)
 
 add_executable(microsim src/cli/main.cpp)
 target_link_libraries(microsim PRIVATE
-  microsim_core microsim_warnings microsim_sanitizers)
-target_compile_definitions(microsim PRIVATE
-  MICROSIM_VERSION="${PROJECT_VERSION}")
+  microsim_app microsim_warnings microsim_sanitizers)
 
 if(MICROSIM_BUILD_TESTS)
   enable_testing()

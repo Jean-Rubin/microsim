@@ -11,6 +11,12 @@
 #include <cstdint>
 #include <limits>
 
+// Sémantique IEEE stricte exigée (cmake/floating_point.cmake) : le déterminisme
+// des sorties en dépend.
+#if defined(__FAST_MATH__) || defined(__FINITE_MATH_ONLY__) && __FINITE_MATH_ONLY__
+#error "-ffast-math et options apparentées interdites (cmake/floating_point.cmake)"
+#endif
+
 namespace microsim {
 
 /// Grandeur entière typée : s'additionne et se compare uniquement avec elle-même,

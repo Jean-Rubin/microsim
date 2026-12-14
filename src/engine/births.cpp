@@ -191,7 +191,7 @@ void Births::run(View<access> v, const YearContext& ctx) const noexcept {
     const HazardScales& scales = *ctx.scales;
     const Date jan1 = first_day_of(ctx.year);
     const Date next_jan1 = first_day_of(ctx.year + years{1});
-    const rng::StreamKey key{ctx.seed, rng::StreamId::Naissances, ctx.year};
+    const rng::StreamKey key{ctx.seed, rng::StreamId::Naissances, ctx.year, ctx.replication};
 
     const auto sex = v.read<persons::Sex>();
     const auto birth = v.read<persons::BirthDate>();

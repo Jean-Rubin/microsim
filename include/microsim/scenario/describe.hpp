@@ -1,0 +1,309 @@
+#pragma once
+
+// Descripteurs des paramètres et du scénario (SPEC.md § 8.2, tâche 10).
+//
+// Un descripteur liste chaque membre d'une structure une fois, avec sa clé TOML
+// et sa documentation. Le même descripteur sert à plusieurs visiteurs (lecture
+// TOML, écriture canonique, schéma commenté, comptage) : c'est la seule
+// définition du schéma. Les valeurs par défaut sont les initialiseurs de membres.
+//
+// Protocole du visiteur V :
+//   v.field(clé, membre, doc)  membre feuille ou structure décrite (table TOML) ;
+//   v.flatten(membre)          champs d'une structure décrite, à plat dans la table courante ;
+//   v.omit(membre, raison)     membre absent du TOML (fourni ailleurs) ; compté seulement.
+//
+// Garde-fou : static_assert(fully_described<T>()) compare le nombre de membres
+// décrits au nombre de membres de l'agrégat (sondage par initialisation entre
+// accolades). Un membre ajouté sans descripteur ne compile pas.
+//
+// Unités : les durées sont des entiers (années, mois, jours, heures), l'argent
+// est en centimes, les taux légaux (Taux) en cent-millièmes.
+
+#include "microsim/engine/alignment.hpp"
+#include "microsim/engine/transition_params.hpp"
+#include "microsim/legislation/backend.hpp"
+#include "microsim/population/synthetic_params.hpp"
+#include "microsim/scenario/scenario.hpp"
+
+#include <cstddef>
+#include <optional>
+#include <string_view>
+#include <type_traits>
+
+namespace microsim {
+
+// --- Lois du générateur --------------------------------------------------------
+
+template <class V>
+constexpr void describe(V& v, DayRange& r) {
+    v.field("min", r.min, "jours");
+    v.field("max", r.max, "jours");
+}
+template <class V>
+constexpr void describe(V& v, YearRange& r) {
+    v.field("min", r.min, "années");
+    v.field("max", r.max, "années");
+}
+template <class V>
+constexpr void describe(V& v, CentsRange& r) {
+    v.field("min", r.min, "centimes");
+    v.field("max", r.max, "centimes");
+}
+
+template <class V>
+constexpr void describe(V& v, SyntheticParams::Ages& p) {
+    v.field("reference", p.reference, "âge du référent à T0, uniforme");
+    v.field("max_alive", p.max_alive, "âge maximal d'une personne vivante à T0");
+    v.field("career_start", p.career_start, "début des études et de l'historique d'épisodes");
+    v.field("diploma_weights", p.diploma_weights, "poids des diplômes None, Secondary, Higher");
+}
+template <class V>
+constexpr void describe(V& v, SyntheticParams::UnionLaw& p) {
+    v.field("p_first", p.p_first, "probabilité d'au moins une union");
+    v.field("p_repartner", p.p_repartner, "probabilité d'une nouvelle union après la précédente");
+    v.field("max_unions", p.max_unions, "nombre maximal d'unions");
+    v.field("first_union_age", p.first_union_age, "âge à la première union");
+    v.field("gap_between", p.gap_between, "délai entre deux unions");
+    v.field("duration", p.duration, "durée d'une union");
+    v.field("p_widowhood", p.p_widowhood, "fin par décès du conjoint plutôt que séparation");
+    v.field("partner_birth_offset", p.partner_birth_offset, "écart de naissance conjoint − référent");
+    v.field("p_same_sex", p.p_same_sex, "probabilité d'une union de même sexe");
+    v.field("p_married", p.p_married, "probabilité de mariage");
+    v.field("marriage_delay", p.marriage_delay, "délai entre début d'union et mariage");
+}
+template <class V>
+constexpr void describe(V& v, SyntheticParams::Children& p) {
+    v.field("per_union_weights", p.per_union_weights, "poids de 0 à 4 enfants par union");
+    v.field("outside_union_weights", p.outside_union_weights, "poids de 0 à 2 enfants hors union");
+    v.field("parent_age", p.parent_age, "âge du parent à la naissance (tirage courant)");
+    v.field("p_twins", p.p_twins, "probabilité de jumeaux");
+    v.field("p_death", p.p_death, "probabilité de décès avant T0");
+    v.field("leave_home_age", p.leave_home_age, "âge de départ du foyer");
+    v.field("p_raised_by_ex", p.p_raised_by_ex, "enfant élevé par le parent séparé");
+}
+template <class V>
+constexpr void describe(V& v, SyntheticParams::Careers& p) {
+    v.field("studies_end", p.studies_end, "âge de fin d'études par diplôme (None, Secondary, Higher)");
+    v.field("transitions", p.transitions, "poids de l'état suivant, ligne = état d'origine (8 × 8)");
+    v.field("duration", p.duration, "durée d'un épisode par état");
+    v.field("p_short", p.p_short, "probabilité d'un épisode court");
+    v.field("short_duration", p.short_duration, "durée d'un épisode court");
+    v.field("max_spells", p.max_spells, "nombre maximal d'épisodes");
+    v.field("annual_wage", p.annual_wage, "salaire annuel d'un emploi par diplôme, uniforme");
+}
+template <class V>
+constexpr void describe(V& v, SyntheticParams::Retirement& p) {
+    v.field("min_age", p.min_age, "âge minimal de départ du générateur");
+    v.field("max_age", p.max_age, "départ obligatoire au plus tard à cet âge");
+    v.field("p_retired", p.p_retired, "probabilité d'être retraité si éligible");
+}
+template <class V>
+constexpr void describe(V& v, SyntheticParams::EdgeCases& p) {
+    v.field("birth_feb29", p.birth_feb29, "naissance un 29 février");
+    v.field("birth_jan1", p.birth_jan1, "naissance un 1er janvier");
+    v.field("union_at_min_age", p.union_at_min_age, "référent en union à l'âge minimal");
+    v.field("partner_at_min_age", p.partner_at_min_age, "conjoint à l'âge minimal");
+    v.field("parent_gap_min", p.parent_gap_min, "écart parent-enfant minimal");
+    v.field("parent_gap_max", p.parent_gap_max, "écart parent-enfant maximal");
+    v.field("repartner_same_day", p.repartner_same_day, "nouvelle union le jour de la fin");
+    v.field("birth_on_union_start", p.birth_on_union_start, "naissance le jour du début d'union");
+    v.field("birth_on_partner_death", p.birth_on_partner_death, "naissance le jour du décès du conjoint");
+    v.field("retirement_at_min_age", p.retirement_at_min_age, "départ à l'âge minimal");
+}
+template <class V>
+constexpr void describe(V& v, SyntheticParams& p) {
+    v.field("t0", p.t0, "année T0 : population observée au 1er janvier");
+    v.omit(p.households, "taille de population : run.households");
+    v.field("ages", p.ages, "âges et diplômes");
+    v.field("unions", p.unions, "unions");
+    v.field("children", p.children, "enfants");
+    v.field("careers", p.careers, "carrières passées");
+    v.field("retirement", p.retirement, "départs passés");
+    v.field("edge", p.edge, "cas limites produits volontairement");
+}
+
+// --- Moteur ------------------------------------------------------------------
+
+template <class V>
+constexpr void describe(V& v, MortalityParams& p) {
+    v.field("gompertz_a", p.gompertz_a, "Gompertz a · exp(b · âge), a par sexe (Male, Female)");
+    v.field("gompertz_b", p.gompertz_b, "Gompertz b");
+    v.field("omega", p.omega, "âge de décès certain");
+}
+template <class V>
+constexpr void describe(V& v, LabourParams& p) {
+    v.field("annual_rates", p.annual_rates, "risques annuels de l'état i vers l'état j (8 × 8)");
+    v.field("age_cuts", p.age_cuts, "coupures d'âge des multiplicateurs");
+    v.field("age_multiplier", p.age_multiplier, "multiplicateur par tranche d'âge");
+    v.field("duration_threshold", p.duration_threshold, "seuil d'ancienneté par état d'origine, jours (0 : aucun)");
+    v.field("after_threshold", p.after_threshold, "multiplicateurs au-delà du seuil (8 × 8)");
+    v.field("studies_min_exit_age", p.studies_min_exit_age, "âge minimal de sortie des études par diplôme");
+    v.field("annual_wage", p.annual_wage, "salaire annuel à l'entrée en emploi par diplôme");
+}
+template <class V>
+constexpr void describe(V& v, FertilityParams& p) {
+    v.field("ages", p.ages, "âges féconds [min, max)");
+    v.field("annual_rate", p.annual_rate, "risque annuel d'accouchement");
+    v.field("min_gap", p.min_gap, "délai minimal entre deux accouchements, jours");
+    v.field("p_twins", p.p_twins, "probabilité de jumeaux");
+    v.field("p_female", p.p_female, "probabilité d'une fille");
+    v.field("diploma_weights", p.diploma_weights, "poids des diplômes du nouveau-né");
+}
+template <class V>
+constexpr void describe(V& v, DepartureParams& p) {
+    v.field("age_examen", p.age_examen, "âge à partir duquel on cherche une date de départ (filtre de coût)");
+}
+template <class V>
+constexpr void describe(V& v, ThetaBounds& p) {
+    v.field("min", p.min, "θ minimal");
+    v.field("max", p.max, "θ maximal");
+}
+template <class V>
+constexpr void describe(V& v, EngineParams& p) {
+    v.field("history_start_age", p.history_start_age, "âge d'entrée dans l'historique d'épisodes");
+    v.field("mortality", p.mortality, "mortalité");
+    v.field("labour", p.labour, "marché du travail");
+    v.field("fertility", p.fertility, "fécondité");
+    v.omit(p.alignment, "section [alignment]");
+    v.omit(p.departure, "section [departure]");
+}
+
+}  // namespace microsim
+
+namespace microsim::legislation {
+
+template <class V>
+constexpr void describe(V& v, ReformeRg& p) {
+    v.field("heures_smic_par_trimestre", p.heures_smic_par_trimestre, "heures de SMIC par trimestre (R. 351-9 : 150)");
+    v.field("jours_chomage_par_trimestre", p.jours_chomage_par_trimestre, "jours de chômage indemnisé par trimestre (R. 351-12 : 50)");
+    v.field("trimestres_max_par_annee", p.trimestres_max_par_annee, "trimestres validés au plus par année (4)");
+    v.field("decalage_age_ouverture_droits", p.decalage_age_ouverture_droits, "mois ajoutés à l'âge d'ouverture des droits");
+    v.field("decalage_duree_requise", p.decalage_duree_requise, "trimestres ajoutés à la durée requise");
+    v.field("age_annulation_decote", p.age_annulation_decote, "âge d'annulation de la décote, en mois (67 ans = 804)");
+    v.field("taux_plein", p.taux_plein, "taux plein, cent-millièmes (50 % = 50000)");
+    v.field("coefficient_minoration_par_trimestre", p.coefficient_minoration_par_trimestre, "décote par trimestre, cent-millièmes (1,25 % = 1250)");
+    v.field("taux_surcote_par_trimestre", p.taux_surcote_par_trimestre, "surcote par trimestre, cent-millièmes (1,25 % = 1250)");
+    v.field("nombre_annees_sam", p.nombre_annees_sam, "années du salaire annuel moyen (25)");
+    v.field("sous_indexation", p.sous_indexation, "points retranchés au coefficient de revalorisation, cent-millièmes");
+}
+
+}  // namespace microsim::legislation
+
+namespace microsim::scenario {
+
+template <class V>
+constexpr void describe(V& v, RunSection& s) {
+    v.field("seed", s.seed, "graine (32 bits)");
+    v.field("households", s.households, "taille de population : foyers d'origine (≈ 3,5 personnes chacun)");
+    v.field("replications", s.replications, "nombre de réplications (flux aléatoires indépendants)");
+    v.field("last_year", s.last_year, "dernière année simulée, incluse (la première est synthetic.t0)");
+}
+template <class V>
+constexpr void describe(V& v, DepartureSection& s) {
+    v.field("module", s.module, "module de départ");
+    v.flatten(s.params);
+}
+template <class V>
+constexpr void describe(V& v, LegislationSection& s) {
+    v.field("backend", s.backend, "backend législatif");
+    v.field("baremes", s.baremes, "dossier des barèmes publiés (legislation/baremes), obligatoire");
+    v.field("hypotheses_macro", s.hypotheses_macro, "hypothèses macroéconomiques (CSV), obligatoire");
+    v.field("reforme_rg", s.reforme_rg, "variables contexte du régime général ; absente : droit en vigueur");
+}
+template <class V>
+constexpr void describe(V& v, AlignmentSection& s) {
+    v.field("source", s.source, "origine des cibles");
+    v.field("file", s.file, "fichier des cibles (CSV), si source = \"file\"");
+    v.field("theta", s.theta, "bornes du multiplicateur d'alignement");
+}
+template <class V>
+constexpr void describe(V& v, ChecksSection& s) {
+    v.field("alignment", s.alignment, "cellule impossible : signalée (report) ou erreur (fail)");
+    v.field("validate_each_year", s.validate_each_year, "validate après chaque année (auto : en Debug)");
+    v.field("audit", s.audit, "recalcul des droits et pensions de l'année");
+}
+template <class V>
+constexpr void describe(V& v, OutputSection& s) {
+    v.field("panel", s.panel, "tables du panel individuel (vide : pas de panel)");
+    v.field("compression", s.compression, "compression Parquet");
+    v.field("row_group_rows", s.row_group_rows, "lignes par groupe de lignes Parquet");
+}
+template <class V>
+constexpr void describe(V& v, Scenario& s) {
+    v.field("name", s.name, "nom ([a-z0-9_-]), préfixe du dossier d'exécution, obligatoire");
+    v.field("run", s.run, "exécution");
+    v.field("departure", s.departure, "départ à la retraite");
+    v.field("legislation", s.legislation, "législation");
+    v.field("alignment", s.alignment, "alignement démographique");
+    v.field("checks", s.checks, "contrôles pendant la simulation");
+    v.field("output", s.output, "sorties");
+    v.field("synthetic", s.synthetic, "population synthétique initiale");
+    v.field("engine", s.engine, "moteur temporel");
+}
+
+}  // namespace microsim::scenario
+
+namespace microsim::scenario::detail {
+
+/// Visiteur de comptage : un membre par appel.
+struct FieldCounter {
+    std::size_t n = 0;
+    template <class T>
+    constexpr void field(std::string_view, T&, std::string_view) {
+        ++n;
+    }
+    template <class T>
+    constexpr void flatten(T&) {
+        ++n;
+    }
+    template <class T>
+    constexpr void omit(T&, std::string_view) {
+        ++n;
+    }
+};
+
+template <class T>
+inline constexpr bool kIsOptional = false;
+template <class T>
+inline constexpr bool kIsOptional<std::optional<T>> = true;
+
+/// Convertible en tout type de membre, sauf std::optional (initialisé par son
+/// constructeur convertissant, sinon l'initialisation serait ambiguë).
+struct AnyInit {
+    template <class T>
+        requires(!kIsOptional<T>)
+    constexpr operator T() const;  // NOLINT(google-explicit-constructor) : déclaré seulement, jamais appelé
+};
+
+template <class T, class... A>
+consteval std::size_t aggregate_field_count() {
+    if constexpr (sizeof...(A) < 64 && requires { T{A{}..., AnyInit{}}; }) {
+        return aggregate_field_count<T, A..., AnyInit>();
+    } else {
+        return sizeof...(A);
+    }
+}
+
+}  // namespace microsim::scenario::detail
+
+namespace microsim::scenario {
+
+/// Structure dotée d'un descripteur.
+template <class T>
+concept Described = requires(detail::FieldCounter& c, T& t) { describe(c, t); };
+
+template <Described T>
+consteval std::size_t described_field_count() {
+    T t{};
+    detail::FieldCounter c;
+    describe(c, t);
+    return c.n;
+}
+
+/// Vrai si le descripteur mentionne autant de membres que l'agrégat en a.
+template <Described T>
+consteval bool fully_described() {
+    return described_field_count<T>() == detail::aggregate_field_count<T>();
+}
+
+}  // namespace microsim::scenario

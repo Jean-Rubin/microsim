@@ -22,16 +22,19 @@ add_executable(microsim_tests
   engine/test_alignment.cpp
   engine/test_bilan.cpp
   engine/test_departure.cpp
-  engine/test_simulate_full.cpp)
+  engine/test_simulate_full.cpp
+  scenario/test_scenario.cpp
+  app/test_run.cpp)
 
 target_include_directories(microsim_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 # Barèmes du régime général (legislation/baremes/*.csv), lus par les tests.
 target_compile_definitions(microsim_tests PRIVATE
   MICROSIM_LEGISLATION_DIR="${PROJECT_SOURCE_DIR}/legislation"
-  MICROSIM_PARAMS_DIR="${PROJECT_SOURCE_DIR}/params")
+  MICROSIM_PARAMS_DIR="${PROJECT_SOURCE_DIR}/params"
+  MICROSIM_TESTS_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 
 target_link_libraries(microsim_tests PRIVATE
-  microsim_core microsim_legislation microsim_warnings microsim_sanitizers Catch2::Catch2WithMain
+  microsim_core microsim_legislation microsim_app microsim_warnings microsim_sanitizers Catch2::Catch2WithMain
   rapidcheck OpenMP::OpenMP_CXX)
 
 # TSan : le runtime de GCC 13 (et des Clang antérieurs à 18) plante au démarrage

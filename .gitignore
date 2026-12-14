@@ -20,3 +20,6 @@ CLAUDE.local.md
 .DS_Store
 .idea/
 .vscode/
+
+# Dépendances construites hors du projet (Arrow, cmake/arrow.cmake)
+/.deps-cache/

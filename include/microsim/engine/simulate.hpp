@@ -73,6 +73,8 @@ struct SimulationOptions {
     AlignmentCheck alignment_check = AlignmentCheck::Report;
     /// Contexte du recalcul des droits de l'année (audit) ; nul : pas d'audit.
     const legislation::ContexteRg* audit = nullptr;
+    /// Réplication (rng/philox.hpp) : 0 par défaut.
+    rng::Replication replication{0};
 };
 
 /// Année qui a échoué : violations d'invariants, (mode strict) cellules
@@ -94,7 +96,7 @@ template <class S, class Modules>
         const Year year = pop.first_unsimulated_year();
         const std::size_t log_before = pop.size<AlignmentLog>();
         const std::size_t legislation_before = pop.size<LegislationLog>();
-        scheduler.run_year(pop, YearContext{year, options.seed, options.scales});
+        scheduler.run_year(pop, YearContext{year, options.seed, options.scales, options.replication});
         pop.advance_year();
         if (pop.size<LegislationLog>() > legislation_before) {
             std::vector<LegislationLogId> failed;

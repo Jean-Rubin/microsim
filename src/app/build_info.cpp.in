@@ -1,0 +1,15 @@
+// Généré par cmake/build_info.cmake à chaque construction : ne pas modifier.
+
+#include "microsim/app/build_info.hpp"
+
+namespace microsim::app::build_info {
+
+const std::string_view kGitCommit = "@MICROSIM_GIT_COMMIT@";
+const bool kGitDirty = @MICROSIM_GIT_DIRTY@;
+const std::string_view kGitDiffSha256 = "@MICROSIM_GIT_DIFF_SHA256@";
+const std::string_view kCompilerId = "@CMAKE_CXX_COMPILER_ID@";
+const std::string_view kCompilerVersion = "@CMAKE_CXX_COMPILER_VERSION@";
+const std::string_view kBuildType = "@CMAKE_BUILD_TYPE@";
+const std::string_view kCompileOptions = "@MICROSIM_COMPILE_OPTIONS@";
+
+}  // namespace microsim::app::build_info

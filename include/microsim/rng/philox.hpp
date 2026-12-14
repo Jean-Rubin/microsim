@@ -16,7 +16,11 @@
 //   ctr[1]          rang de l'événement        EventRank  (32 bits)
 //   ctr[2]          bloc = tirage / 2          DrawIndex  (31 bits utiles)
 //   ctr[3]  7..0    type d'entité              EntityKind (8 bits)
-//   ctr[3] 31..8    réservé, toujours 0
+//   ctr[3] 31..8    réplication                Replication (24 bits, tâche 10)
+//
+// La réplication 0 laisse ctr[3] 31..8 à 0 : ses tirages sont exactement ceux
+// d'avant la tâche 10. Placée dans le compteur plutôt que dérivée de la graine
+// (graine + r), elle ne peut pas collisionner avec une autre graine.
 //
 // Chaque champ occupe une plage de bits disjointe, de largeur au moins égale
 // à son domaine : deux combinaisons distinctes donnent un couple (clé,
@@ -47,6 +51,9 @@ enum class Seed : std::uint32_t {};
 enum class EventRank : std::uint32_t {};
 /// Indice du tirage quand un événement demande plusieurs uniformes.
 enum class DrawIndex : std::uint32_t {};
+/// Réplication d'un scénario (flux indépendants, même graine). 24 bits.
+enum class Replication : std::uint32_t {};
+inline constexpr std::uint32_t kReplicationCount = 1U << 24U;
 
 /// Type d'entité porté par le compteur : la personne 5 et le ménage 5 d'un
 /// même module ont des flux différents.
@@ -89,8 +96,8 @@ inline constexpr int kMaxYear = static_cast<int>(Year::max());
 }
 
 [[nodiscard]] constexpr CtrWords make_counter(EntityKind kind, std::uint32_t id, EventRank rank,
-                                              std::uint32_t block) noexcept {
-    return {id, static_cast<std::uint32_t>(rank), block, static_cast<std::uint32_t>(kind)};
+                                              std::uint32_t block, std::uint32_t replication_bits = 0) noexcept {
+    return {id, static_cast<std::uint32_t>(rank), block, replication_bits | static_cast<std::uint32_t>(kind)};
 }
 
 /// Deux mots de 32 bits → uniforme dans ]0, 1[, exacte, sur la grille
@@ -119,20 +126,28 @@ inline constexpr int kMaxYear = static_cast<int>(Year::max());
 
 }  // namespace detail
 
-/// Clé d'un flux (graine, module, année), à construire une fois par passe d'un
-/// module sur une année, hors de la boucle chaude.
-/// Précondition : année ≥ 0 (assertion) ; la borne haute est celle de std::chrono::year (32767).
+/// Clé d'un flux (graine, module, année, réplication), à construire une fois par
+/// passe d'un module sur une année, hors de la boucle chaude. La réplication
+/// n'entre pas dans la clé Philox mais dans le compteur (ctr[3] 31..8).
+/// Préconditions : année ≥ 0 (la borne haute est celle de std::chrono::year,
+/// 32767), réplication < 2²⁴ (assertions).
 class StreamKey {
 public:
-    constexpr StreamKey(Seed seed, StreamId stream, Year year) noexcept
-        : words_{detail::make_key(seed, stream, year)} {}
+    constexpr StreamKey(Seed seed, StreamId stream, Year year, Replication replication = Replication{0}) noexcept
+        : words_{detail::make_key(seed, stream, year)},
+          replication_bits_{static_cast<std::uint32_t>(replication) << 8U} {
+        assert(static_cast<std::uint32_t>(replication) < kReplicationCount && "réplication hors de 24 bits");
+    }
 
     [[nodiscard]] constexpr const detail::KeyWords& words() const noexcept { return words_; }
+    /// Réplication décalée en place dans ctr[3].
+    [[nodiscard]] constexpr std::uint32_t replication_bits() const noexcept { return replication_bits_; }
 
     friend constexpr bool operator==(const StreamKey&, const StreamKey&) noexcept = default;
 
 private:
     detail::KeyWords words_;
+    std::uint32_t replication_bits_;
 };
 
 /// Uniforme dans ]0, 1[ pour le tirage `draw` de l'événement `rank` de l'entité `id`.
@@ -143,7 +158,7 @@ template <RngEntity IdT>
     assert(id.is_valid() && "tirage pour un identifiant invalide");
     const auto d = static_cast<std::uint32_t>(draw);
     const auto w = detail::philox_block(
-        key.words(), detail::make_counter(kEntityKind<IdT>, id.value(), rank, d >> 1U));
+        key.words(), detail::make_counter(kEntityKind<IdT>, id.value(), rank, d >> 1U, key.replication_bits()));
     return detail::lane(w, d & 1U);
 }
 
@@ -158,7 +173,7 @@ template <std::size_t N, RngEntity IdT>
     for (std::size_t b = 0; 2 * b < N; ++b) {
         const auto w = detail::philox_block(
             key.words(), detail::make_counter(kEntityKind<IdT>, id.value(), rank,
-                                              static_cast<std::uint32_t>(b)));
+                                              static_cast<std::uint32_t>(b), key.replication_bits()));
         out[2 * b] = detail::lane(w, 0U);
         if (2 * b + 1 < N) {
             out[2 * b + 1] = detail::lane(w, 1U);

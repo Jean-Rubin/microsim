@@ -172,6 +172,25 @@ TEST_CASE("Philox : valeur figée de la disposition des bits", "[fast][rng]") {
     CHECK(bits(uniform(kKey, HouseholdId{42}, EventRank{3})) == 0x3fe4'8fd4'f698'4db1U);
 }
 
+TEST_CASE("Philox : réplication dans ctr[3] 31..8, la réplication 0 inchangée", "[fast][rng]") {
+    // Réplication 0 explicite : mêmes tirages que la clé sans réplication, donc
+    // que toutes les simulations d'avant la tâche 10 (valeur figée ci-dessus).
+    const StreamKey rep0{Seed{20'201'231}, StreamId::Mortalite, Year{2020}, Replication{0}};
+    CHECK(rep0 == kKey);
+    CHECK(bits(uniform(rep0, PersonId{42}, EventRank{3})) == 0x3fec'bd83'a765'62fdU);
+
+    // Réplication r : ctr[3] = r << 8 | type d'entité, le reste inchangé.
+    const StreamKey rep5{Seed{20'201'231}, StreamId::Mortalite, Year{2020}, Replication{5}};
+    const CtrWords ctr{42U, 3U, 0U, (5U << 8U) | 1U};  // ménage 42, rang 3, bloc 0
+    const auto w = detail::philox_block(kKey.words(), ctr);
+    CHECK(bits(uniform(rep5, HouseholdId{42}, EventRank{3})) == bits(detail::lane(w, 0U)));
+    CHECK(bits(uniform(rep5, HouseholdId{42}, EventRank{3}, DrawIndex{1})) == bits(detail::lane(w, 1U)));
+
+    // Plus grande réplication admise : 2²⁴ − 1, sans empiéter sur le type d'entité.
+    const StreamKey last{Seed{20'201'231}, StreamId::Mortalite, Year{2020}, Replication{kReplicationCount - 1U}};
+    CHECK(last.replication_bits() == 0xFFFF'FF00U);
+}
+
 TEST_CASE("Philox : déterminisme et absence d'état", "[fast][rng]") {
     constexpr std::uint32_t kN = 1'000;
     std::vector<std::uint64_t> forward(kN);
@@ -223,6 +242,8 @@ TEST_CASE("Philox : un champ différent donne une suite différente", "[fast][rn
     CHECK(no_common_position(base, [&](std::uint32_t i) { return uniform(other_seed, PersonId{i}, EventRank{0}); }));
     CHECK(no_common_position(base, [&](std::uint32_t i) { return uniform(other_module, PersonId{i}, EventRank{0}); }));
     CHECK(no_common_position(base, [&](std::uint32_t i) { return uniform(other_year, PersonId{i}, EventRank{0}); }));
+    const StreamKey other_replication{Seed{20'201'231}, StreamId::Mortalite, Year{2020}, Replication{1}};
+    CHECK(no_common_position(base, [&](std::uint32_t i) { return uniform(other_replication, PersonId{i}, EventRank{0}); }));
     CHECK(no_common_position(base, [&](std::uint32_t i) { return uniform(kKey, HouseholdId{i}, EventRank{0}); }));
     CHECK(no_common_position(base, [&](std::uint32_t i) { return uniform(kKey, UnionId{i}, EventRank{0}); }));
     CHECK(no_common_position(base, [&](std::uint32_t i) { return uniform(kKey, PersonId{i}, EventRank{1}); }));

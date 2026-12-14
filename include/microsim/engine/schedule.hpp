@@ -92,6 +92,8 @@ struct YearContext {
     rng::Seed seed;
     /// Multiplicateurs exogènes de risque par cellule (engine/hazard_scales.hpp). Jamais nul.
     const HazardScales* scales = &kUnitScales;
+    /// Réplication du scénario (rng/philox.hpp, ctr[3]) : 0 par défaut.
+    rng::Replication replication{0};
 };
 
 /// Un module : `using access = Access<…>;` et `run(View<access, Store>, const YearContext&) const noexcept`.
