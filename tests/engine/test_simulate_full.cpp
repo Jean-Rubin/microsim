@@ -43,13 +43,21 @@ double secs(Clock::duration d) {
 }  // namespace
 
 TEST_CASE("simulation complète 2020-2070, 10⁴ individus : aucune violation, aucun écart", "[slow][engine][omp]") {
-    const legislation::ContexteRg& ctx = reference_legislation();
+    // Hypothèses macroéconomiques du COR (params/hypotheses_macro.csv).
+    const TestLegislation cor{{}, cor_hypotheses()};
+    const legislation::ContexteRg& ctx = cor.context();
     const EngineParams params;
     const ValidationBounds bounds;
 
     // 2 820 foyers d'origine : environ 10⁴ personnes à T0.
     const auto t_replay = Clock::now();
-    Population pop = replayed_population(kSeed, 2'820, params);
+    SyntheticParams sp;
+    sp.households = 2'820;
+    auto generated = generate_synthetic_population(kSeed, sp);
+    REQUIRE(generated.has_value());
+    auto replayed = rejouer_droits(std::move(*generated), ctx, params.departure);
+    REQUIRE(replayed.has_value());
+    Population pop = std::move(*replayed);
     const double replay_s = secs(Clock::now() - t_replay);
     const std::size_t persons_t0 = pop.size<Persons>();
     REQUIRE(persons_t0 > 9'500);

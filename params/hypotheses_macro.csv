@@ -1,0 +1,30 @@
+# Hypothèses macroéconomiques de la simulation (macro/hypotheses.hpp, EAD-015).
+# Scénario de référence du COR, rapport annuel de juin 2026 (« Évolutions et
+# perspectives des retraites en France », RA 2026), complété par l'INSEE pour
+# les années 2021 à 2024, que le rapport ne donne pas.
+#
+# Format : <début>;<inflation>;<croissance réelle du salaire moyen>;<source>
+# Taux en cent-millièmes (1 000 = 1 %), applicables à partir de l'année <début>
+# jusqu'au palier suivant ; le dernier palier vaut jusqu'à la fin de la simulation.
+#
+# Inflation 2021-2024 : évolution des moyennes annuelles de l'indice des prix à la
+# consommation hors tabac (INSEE, base 2015, ensemble des ménages, France, série
+# 001763852), calculée à partir des 12 indices mensuels de chaque année lus sur
+# bdm.insee.fr (SDMX) le 14/12/2026. Moyennes annuelles : 2020 103,9833 ;
+# 2021 105,5992 ; 2022 111,2433 ; 2023 116,6075 ; 2024 118,7633.
+#
+# Croissance réelle du salaire moyen : le COR retient une croissance de la
+# productivité horaire du travail de 0,7 % par an à compter de 2040, qui
+# détermine celle de la rémunération horaire (partage de la valeur ajoutée et
+# durée du travail stables). La trajectoire de convergence 2026-2039 n'est
+# publiée que sous forme de graphique (figure 1.10) : la valeur de long terme est
+# appliquée dès 2021 (simplification, EAD-015). Variantes du COR : 0,4 % et 1,0 %.
+annee_base;2020;base du modèle : salaires en euros de 2020 (EAD-015)
+2021;1554;700;inflation INSEE série 001763852 (moyennes annuelles 2021/2020) — croissance COR RA 2026 p. 46 (0,7 % de long terme appliqué dès 2021)
+2022;5345;700;inflation INSEE série 001763852 (moyennes annuelles 2022/2021) — croissance COR RA 2026 p. 46
+2023;4822;700;inflation INSEE série 001763852 (moyennes annuelles 2023/2022) — croissance COR RA 2026 p. 46
+2024;1849;700;inflation INSEE série 001763852 (moyennes annuelles 2024/2023) — croissance COR RA 2026 p. 46
+2025;900;700;COR RA 2026 p. 43 : « L'inflation mesurée par l'IPC s'est révélée plus faible qu'anticipé en 2025, à + 0,9 % » — croissance p. 46
+2026;1900;700;COR RA 2026 p. 43 : « elle est désormais attendue en hausse en 2026, à + 1,9 % » — croissance p. 46
+2027;1600;700;COR RA 2026 p. 44 : « plus modérée en 2027, à + 1,6 % » — croissance p. 46
+2028;1750;700;COR RA 2026 p. 44 : « avant de converger vers un rythme annuel de + 1,75 % à partir de 2028 » — croissance p. 46 : « 0,7 % par an à compter de 2040 »

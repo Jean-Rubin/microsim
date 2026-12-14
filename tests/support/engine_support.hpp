@@ -34,13 +34,22 @@ inline macro::HypothesesMacro test_hypotheses() {
     return macro::HypothesesMacro{Year{2020}, {macro::Palier{Year{2021}, Taux{1'500}, Taux{700}}}};
 }
 
+/// Hypothèses du scénario de référence du COR (params/hypotheses_macro.csv).
+inline macro::HypothesesMacro cor_hypotheses() {
+    auto h = macro::charger_hypotheses(std::filesystem::path{MICROSIM_PARAMS_DIR} / "hypotheses_macro.csv");
+    REQUIRE(h.has_value());
+    return std::move(*h);
+}
+
 /// Législation des tests : barèmes publiés de legislation/baremes, prolongés de
-/// 1901 à 2100 par test_hypotheses() (baremes_depuis_hypotheses), backend Catala.
+/// 1901 à 2100 par des hypothèses macro (test_hypotheses() par défaut, stables
+/// quand le fichier du COR change), backend Catala.
 /// Non copiable : le contexte pointe sur ses propres membres.
 class TestLegislation {
 public:
-    explicit TestLegislation(legislation::ReformeRg reforme = {})
-        : indices_{test_hypotheses(), Year{1900}, Year{2100}},
+    explicit TestLegislation(legislation::ReformeRg reforme = {},
+                             const macro::HypothesesMacro& hypotheses = test_hypotheses())
+        : indices_{hypotheses, Year{1900}, Year{2100}},
           backend_{baremes(indices_), std::move(reforme)},
           ctx_{legislation::LegislationBackendRef{backend_}, &indices_} {}
     TestLegislation(const TestLegislation&) = delete;

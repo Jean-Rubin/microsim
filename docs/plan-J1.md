@@ -410,14 +410,14 @@ Le choix des tâches 1 et 2 est délibéré : ce sont les incertitudes technique
     - Vérifié en local : `scripts/check-full.sh` avec GCC 13 : dev 76/76, tsan 66/66 (sans `[omp]`), release 76/76, `clerk test` 15/15 en interprété et 15/15 en C.
       - Clang 19 non relancé : `libomp-19-dev` n'est pas installé sur la machine. La CI couvre Clang 19 en dev et en tsan, dont le test `[omp]` du backend sous TSan.
 
-- [ ] **9. Bilan annuel, droits rejoués, départ au taux plein**
+- [x] **9. Bilan annuel, droits rejoués, départ au taux plein**
   - Droits à T0 obtenus en rejouant l'acquisition sur les épisodes passés ; pensions des retraités de 2020 obtenues en rejouant la liquidation.
   - Module de départ `TauxPlein`.
   - *Fin* : invariant « droits = acquisition(épisodes) » testé ; simulation 2020-2070 complète sur 10⁴ individus.
   - *Notes* :
     - **Barèmes** (EAD-015) : salaires du modèle en euros de 2020 ; indices des prix I_p et du salaire moyen I_w (`macro/hypotheses.hpp`, paliers « à partir de l'année N », chargeur `charger_hypotheses`), égaux à 1 jusqu'en 2020 ; `baremes_depuis_hypotheses` construit PASS, SMIC, coefficients des salaires et revalorisation des pensions pour toute année. La couche d'adaptation convertit le bilan en euros courants (× I_w).
       - **Écart au plan de session** : coefficient des salaires I_p(E−1)/I_p(y−1), et non I_p(E−1)/I_p(y), pour retrouver la convention du tableau CNAV (coefficient 2025 pour un effet en 2026 = revalorisation du 1/1/2026).
-      - **Reste à faire** : `params/hypotheses_macro.csv` (scénario central du COR). Le rapport annuel 2026 a été téléchargé mais pas lu : l'extraction du texte du PDF n'a pas été autorisée. Aucune valeur n'est inscrite sans lecture. Les tests utilisent des hypothèses de test (inflation 1,5 %, croissance réelle 0,7 %, `tests/support/engine_support.hpp`). La tâche 10 rendra le scénario choisissable.
+      - `params/hypotheses_macro.csv` : scénario de référence du COR (RA juin 2026, p. 43-46) pour l'inflation à partir de 2025 (0,9 %, 1,9 %, 1,6 %, puis 1,75 % dès 2028) ; inflation 2021-2024 calculée sur l'indice INSEE hors tabac (série 001763852, indices mensuels lus par SDMX), le rapport ne la donnant pas ; croissance réelle 0,7 % dès 2021, la convergence 2026-2039 n'étant publiée qu'en graphique (choix validés en séance). La simulation complète [slow] tourne sous ces hypothèses ; les autres tests gardent des hypothèses de test (`test_hypotheses()`), stables quand le fichier change. La tâche 10 rendra le scénario choisissable (variantes de productivité 0,4 % et 1,0 %).
     - **Bilan** (`engine/bilan.hpp`) : fonction pure (épisodes d'une personne, fenêtre) → salaire par emploi et jours par état ; découpage par année civile ; salaire au prorata des jours de l'année civile, arrondi au centime par morceau (convention du modèle). Pas de module à l'étape d : trois fenêtres (année, année jusqu'au départ, projection). Couche d'adaptation `adaptation_rg.hpp` ; FP validée au RG jusqu'à J4 (EAD-016).
     - **Catala** :
       - salaires de l'année de la date d'effet : comptés pour la durée, exclus du SAM, règle non relue (EAD-017, cas type « Cas 1 bis ») ;

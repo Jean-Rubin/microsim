@@ -27,7 +27,8 @@ add_executable(microsim_tests
 target_include_directories(microsim_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 # Barèmes du régime général (legislation/baremes/*.csv), lus par les tests.
 target_compile_definitions(microsim_tests PRIVATE
-  MICROSIM_LEGISLATION_DIR="${PROJECT_SOURCE_DIR}/legislation")
+  MICROSIM_LEGISLATION_DIR="${PROJECT_SOURCE_DIR}/legislation"
+  MICROSIM_PARAMS_DIR="${PROJECT_SOURCE_DIR}/params")
 
 target_link_libraries(microsim_tests PRIVATE
   microsim_core microsim_legislation microsim_warnings microsim_sanitizers Catch2::Catch2WithMain

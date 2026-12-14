@@ -521,3 +521,28 @@ TEST_CASE("hypothèses macroéconomiques : chargement d'un fichier de paliers", 
     CHECK(ligne_en_erreur("sans_base.csv", "# vide\n") == 0);
     std::filesystem::remove_all(dir);
 }
+
+TEST_CASE("hypothèses macroéconomiques : fichier du scénario de référence du COR", "[fast][legislation]") {
+    // Valeurs relues dans le rapport annuel du COR de juin 2026 et calculées sur
+    // la série INSEE 001763852 (en-tête de params/hypotheses_macro.csv).
+    const auto h = macro::charger_hypotheses(std::filesystem::path{MICROSIM_PARAMS_DIR} / "hypotheses_macro.csv");
+    REQUIRE(h.has_value());
+    CHECK(h->annee_base == Year{2020});
+    CHECK(h->taux(Year{2022}).inflation == Taux{5'345});
+    CHECK(h->taux(Year{2025}).inflation == Taux{900});
+    CHECK(h->taux(Year{2026}).inflation == Taux{1'900});
+    CHECK(h->taux(Year{2027}).inflation == Taux{1'600});
+    CHECK(h->taux(Year{2028}).inflation == Taux{1'750});
+    CHECK(h->taux(Year{2070}).inflation == Taux{1'750});
+    CHECK(h->taux(Year{2040}).croissance_salaire_reel == Taux{700});
+
+    // Les barèmes se construisent sur tout l'horizon des tests (1901-2100).
+    const macro::IndicesMacro idx{*h, Year{1900}, Year{2100}};
+    CHECK(idx.prix(Year{2020}) == 1.0);
+    // 2021-2024 : 1,01554 × 1,05345 × 1,04822 × 1,01849.
+    CHECK(std::abs(idx.prix(Year{2024}) - 1.01554 * 1.05345 * 1.04822 * 1.01849) < 1e-12);
+    auto b = baremes_depuis_hypotheses(baremes(), idx, Year{1901}, Year{2100});
+    REQUIRE(b.has_value());
+    // Revalorisation au 1/1/2023 = inflation 2022 : 1,05345 → 1,053 (au millième).
+    CHECK(b->revalorisation(Year{2023}) == std::optional<Coefficient>{Coefficient{1'053}});
+}
