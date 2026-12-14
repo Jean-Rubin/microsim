@@ -1,0 +1,57 @@
+#pragma once
+
+// Module Transitions (étape a, SPEC.md § 2 et § 3.2) : le moteur en temps continu
+// des risques individuels de l'année [1er janvier t, 1er janvier t+1).
+//
+// Pour chaque personne vivante au 1er janvier :
+//   1. décès : une horloge unique par (personne, année), flux Mortalite, rang 0 ;
+//      risque de Gompertz par âge, coupé aux anniversaires, certain à l'âge ω.
+//      Le décès ne dépend pas du marché du travail : une réforme de celui-ci ne
+//      change aucune date de décès (nombres aléatoires communs) ;
+//   2. entrée dans l'historique : épisode d'études au 16e anniversaire
+//      (EngineParams::history_start_age), s'il tombe dans l'année et avant le décès ;
+//   3. marché du travail, par tours, sur [curseur, min(décès, 1er janvier t+1)) :
+//      un temps latent par destination (flux MarcheTravail, rang = n-ième événement
+//      de la personne dans l'année, risque = état de destination), on retient le
+//      minimum. Un tour traite un événement par personne active ; la liste des
+//      actifs se réduit à chaque tour. Chaque événement avance d'au moins un jour :
+//      au plus 366 tours. Salaire tiré à l'entrée en emploi (flux Salaires).
+//      La retraite est absorbante ; aucune entrée en retraite avant la tâche 9.
+//
+// Les tours n'écrivent rien dans la population : les événements vont dans un
+// journal, appliqué en série à la fin (fermeture de l'épisode ouvert, ajout du
+// suivant, dans l'ordre tour puis personne ; décès ; fin des unions en cours par
+// veuvage). Un épisode en cours au 31 décembre reste ouvert : l'année suivante
+// reprend le calcul avec de nouveaux tirages, ce qui est exact en loi (risques
+// markoviens en état, âge et ancienneté ; l'ancienneté part de episodes::Start).
+//
+// Dates : un événement à l'instant τ prend effet le jour origine + ⌈τ⌉
+// (engine/hazard.hpp). Une transition qui prendrait effet le jour du décès est
+// sans objet (la personne n'est plus là ce jour-là) : elle est ignorée.
+//
+// Résultats indépendants du nombre de threads et de l'ordre de parcours : chaque
+// tirage ne dépend que de (graine, flux, année, personne, rang, risque).
+
+#include "microsim/engine/schedule.hpp"
+#include "microsim/engine/transition_params.hpp"
+#include "microsim/engine/view.hpp"
+#include "microsim/population/schema.hpp"
+
+namespace microsim {
+
+struct Transitions {
+    using access = Access<Reads<persons::Sex, persons::Diploma, persons::BirthDate, episodes::Person,
+                                episodes::Start, episodes::State, unions::PartnerA, unions::PartnerB>,
+                          Writes<persons::DeathDate, episodes::End, unions::End, unions::EndReason>,
+                          Appends<Episodes>>;
+
+    /// `params` doit survivre au module ; check_params(params) doit réussir.
+    explicit Transitions(const EngineParams& params) noexcept : params_{&params} {}
+
+    void run(View<access> v, const YearContext& ctx) const noexcept;
+
+private:
+    const EngineParams* params_;
+};
+
+}  // namespace microsim

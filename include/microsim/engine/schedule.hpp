@@ -48,6 +48,7 @@
 // nomme le problème ; les types fautifs apparaissent dans le contexte d'instanciation.
 
 #include "microsim/engine/access.hpp"
+#include "microsim/engine/hazard_scales.hpp"
 #include "microsim/engine/view.hpp"
 #include "microsim/rng/philox.hpp"
 #include "microsim/types.hpp"
@@ -89,6 +90,8 @@ struct Step {
 struct YearContext {
     Year year;
     rng::Seed seed;
+    /// Multiplicateurs de risque par cellule (alignement, tâche 7). Jamais nul.
+    const HazardScales* scales = &kUnitScales;
 };
 
 /// Un module : `using access = Access<…>;` et `run(View<access, Store>, const YearContext&) const noexcept`.

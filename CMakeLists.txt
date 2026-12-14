@@ -30,7 +30,10 @@ add_library(microsim_core STATIC
   src/core/validate.cpp
   src/population/synthetic_params.cpp
   src/population/synthetic.cpp
-  src/population/coverage.cpp)
+  src/population/coverage.cpp
+  src/engine/transition_params.cpp
+  src/engine/transitions.cpp
+  src/engine/births.cpp)
 target_include_directories(microsim_core PUBLIC
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>)
 target_compile_features(microsim_core PUBLIC cxx_std_23)

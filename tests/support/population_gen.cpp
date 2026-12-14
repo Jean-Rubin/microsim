@@ -180,10 +180,12 @@ Population build(const PopulationPlan& plan, const ValidationBounds& bounds) {
         const PersonId id{p};
         const Date limit = limit_of(p);
 
-        // Épisodes dans l'ordre chronologique, sans chevauchement. Le dernier épisode
-        // d'une personne vivante qui atteint la date d'observation reste en cours ;
-        // celui d'une personne décédée s'arrête au décès.
+        // Épisodes dans l'ordre chronologique, contigus (EpisodeGap). Le dernier
+        // épisode d'une personne vivante reste en cours (AliveWithoutOpenEpisode) ;
+        // celui d'une personne décédée s'arrête au décès, ou avant si la liste
+        // d'épisodes s'épuise. EpisodePlan::gap ne sert plus depuis la tâche 6.
         Date cursor = plus_days(birth[p], pick(cp.first_offset, 8000));
+        std::optional<EpisodeId> last;
         for (const EpisodePlan& ep : cp.episodes) {
             if (cursor >= limit) {
                 break;
@@ -200,14 +202,20 @@ Population build(const PopulationPlan& plan, const ValidationBounds& bounds) {
                     state = EpisodeState::Inactivity;
                 }
             }
+            if (last && start > cursor) {
+                pop.get_mut<episodes::End>()[*last] = start;  // l'épisode précédent s'étend jusqu'à la retraite
+            }
             const Cents wage = is_employment(state) ? Cents{ep.wage % 10'000'000} : Cents{0};
             const Date end = plus_days(start, 1 + pick(ep.length, 5000));
             if (end >= limit) {
-                add_episode(pop, id, start, death[p] ? std::optional<Date>{limit} : std::nullopt, state, wage);
+                last = add_episode(pop, id, start, death[p] ? std::optional<Date>{limit} : std::nullopt, state, wage);
                 break;
             }
-            add_episode(pop, id, start, end, state, wage);
-            cursor = plus_days(end, pick(ep.gap, 400));
+            last = add_episode(pop, id, start, end, state, wage);
+            cursor = end;
+        }
+        if (last && !death[p]) {
+            pop.get_mut<episodes::End>()[*last] = std::nullopt;
         }
 
         // Droits : années strictement croissantes, de la naissance à l'année

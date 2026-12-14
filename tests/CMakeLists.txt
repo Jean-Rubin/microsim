@@ -11,7 +11,11 @@ add_executable(microsim_tests
   support/population_gen.cpp
   support/mutators.cpp
   legislation/test_essai_c.cpp
-  engine/test_registry.cpp)
+  engine/test_registry.cpp
+  engine/test_hazard.cpp
+  engine/test_transitions.cpp
+  engine/test_simulate.cpp
+  engine/test_simulate_threads.cpp)
 
 target_include_directories(microsim_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 

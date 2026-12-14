@@ -262,13 +262,61 @@ Le choix des tâches 1 et 2 est délibéré : ce sont les incertitudes technique
       - `scripts/check-full.sh` avec GCC 13 : dev 42/42, tsan 39/39 (sans `[omp]`), release 42/42, `clerk test` vert ;
       - Clang 19 × dev, tsan et release : 42/42, avec `libomp` 19.1.1 extrait à nouveau du paquet Ubuntu.
 
-- [ ] **6. Moteur temporel**
+- [x] **6. Moteur temporel**
   - Épisodes emploi / chômage en risques concurrents constants par morceaux, traités par tours (SPEC.md § 3.2).
   - Mortalité et naissances.
   - *Fin* :
     - durées simulées conformes aux lois théoriques (test statistique à graine fixée) ;
     - `validate` passe après chaque année ;
     - résultats identiques en 1 et N threads.
+  - *Notes* :
+    - Vérifications préalables sur la tâche 5 (sans modification) :
+      - couverture : le test `[slow]` exige chaque cas sur 10⁵ personnes vivantes × 4 graines ; minimum observé 234 (`ParentGapAtMax`) ;
+      - conjoints décédés avant 2020 : prévus par le schéma et déjà produits (≈ 5 600 par graine) ;
+      - `validate` avant rejeu : aucune ligne retirée de `validate.cpp` par la tâche 5.
+    - Fichiers :
+      - `include/microsim/engine/{hazard, hazard_scales, draws, transition_params, transitions, births, simulate}.hpp` ;
+      - `src/engine/{transition_params, transitions, births}.cpp` ;
+      - tests : `tests/engine/test_{hazard, transitions, simulate, simulate_threads}.cpp`, `tests/support/engine_support.hpp`.
+    - **Temps en jours** : un événement tiré à τ prend effet le jour origine + ⌈τ⌉. Conséquences : jamais d'épisode vide, au plus un événement par jour, survie exacte aux jours entiers. La date de décès est la borne exclusive de la vie (SPEC.md § 3.3).
+    - **Risques concurrents, méthode (a)** : un temps latent par risque, indexé par la destination (`draws.hpp` : `DrawIndex` = risque << 8 | sous-indice). Rang = n-ième événement de la personne dans l'année, ≤ 366.
+      - Démonstration : la méthode (b) (temps du risque total, cause au prorata), substituée le temps d'un essai, passe les tests KS, χ² et par morceaux, ainsi que le critère « jamais exposé ». Elle échoue en revanche au critère fort : 154 personnes chez qui la cause réformée ne s'est jamais réalisée changent de trajectoire.
+      - Décès : une horloge par personne et par année (flux `Mortalite`, rang 0). Les décès et les naissances sont identiques entre référence et réforme du marché du travail (test).
+    - **Modules** :
+      - `Transitions` (étape a) : décès, entrée dans l'historique au 16e anniversaire, marché du travail par tours, salaire à l'entrée en emploi, veuvage au décès.
+      - `Births` (étape b) : au plus deux accouchements par an (`min_gap` ≥ 183 jours), deux emplacements par mère, ajouts en série dans l'ordre canonique, ménage de la mère, second parent = partenaire de l'union en cours si l'écart d'âge est dans les bornes.
+      - Risques du nouveau-né l'année suivante : pas de décès l'année de naissance, biais assumé en phase 1.
+      - Retraite absorbante, aucune entrée avant la tâche 9.
+      - Les modules gardent un pointeur `const` vers `EngineParams` ; `make_annual_scheduler(params)`.
+    - **État courant déduit** : dernier épisode de chaque personne, par un balayage des épisodes à chaque année, sans colonne ni cache. Coût inclus dans les mesures ci-dessous ; il ne justifie pas de cache.
+    - **Alignement préparé** : `HazardScales` (famille × sexe × âge, 1 par défaut), passé par `YearContext::scales` et appliqué à chaque risque.
+    - **Pilote** : `Population::advance_year()`, `simulate(pop, scheduler, options)` → `std::expected<void, YearFailure>` ; `validate` après chaque année par défaut si `!NDEBUG`.
+    - **Invariants** : 2 de plus, 44 au total.
+      - `EpisodeGap` : carrières continues.
+      - `AliveWithoutOpenEpisode` : personne vivante avec un historique, sans épisode en cours.
+      - **Écart au plan de session** : l'invariant ne vise que les personnes qui ont déjà un historique, et non « toute personne vivante de 16 ans ou plus ». La version large aurait imposé une carrière à toutes les personnes isolées du harnais de mutation (tâche 3), dont plusieurs mutateurs dépendent. L'entrée au 16e anniversaire est vérifiée par un test du moteur, et `ValidationBounds::history_start_age` n'a pas été ajouté.
+      - Harnais adapté :
+        - générateur RapidCheck à carrières contiguës, dernier épisode ouvert pour les vivants ;
+        - greffe d'un salarié isolé ;
+        - cibles restreintes pour `break_reference<episodes::Person>`, `episode_empty`, `episode_after_as_of` (désormais : début repoussé après `as_of`) et `retirement_not_first_of_month` ;
+        - deux mutateurs nouveaux.
+        - Exploration : 2 graines × `max_success=1000`, sans contre-exemple.
+    - **Tests statistiques** (graine 20201, valeurs observées) :
+      - KS sur le noyau (N = 20 000) : D = 0,0072 pour un seuil de 0,0138 ;
+      - KS de bout en bout sur les durées en jours (N = 4 000, dix 1er janvier traversés) : D = 0,0091 pour un seuil de 0,031 ;
+      - χ² des causes (1:2:3) : 0,34 pour un seuil de 13,8 ;
+      - survie par morceaux aux jours 182, 366, 500 et 700 : écarts de 0,0007, 0,0075, 0,0014 et 0,0049, pour des tolérances à 4σ de 0,026 à 0,032 ;
+      - risque extrême : 360 à 366 événements par personne en 2020, `validate` vide.
+    - **Nombres aléatoires communs** : réforme « entrée en chômage indemnisé × 0,5 » sur 2020-2030. Trajectoires identiques pour les jamais exposés et pour toutes les personnes chez qui la cause ne s'est pas réalisée ; décès et filiations identiques pour tous.
+    - **Mesures** (10⁵ personnes vivantes en 2020, 2020-2070, release, GCC 13, WSL2) :
+      - moteur : 1,42 s avec 1 thread, 0,71 s avec 4, 1,73 s avec 22 (surabonnement) ;
+      - `validate` : 1,6 à 1,8 s en tout, sur 51 années ;
+      - année la plus lente : 0,05 s ;
+      - au plus 7 épisodes ajoutés à une même personne dans une année ;
+      - 110 268 personnes et 753 859 épisodes en 2020, 157 360 personnes (dont 73 473 vivantes) et 1 671 750 épisodes en 2071. La population décroît avec la fécondité par défaut, sans importance en phase 1.
+    - `docs/ecarts-au-droit.md` : EAD-002, durée d'indemnisation du chômage.
+    - Test lent en dev (ASan + UBSan) : 3 min 26 s (moteur 48 s, `validate` 157 s). Mêmes comptes de personnes et d'épisodes qu'en release.
+    - Vérifié en local : `scripts/check-full.sh` avec GCC 13 : dev 56/56, tsan 51/51 (sans `[omp]`), release 56/56, `clerk test` vert. Clang 19 non relancé pour cette tâche.
 
 - [ ] **7. Alignement démographique**
   - Mise à l'échelle des risques par cellule, sur des cibles fictives.

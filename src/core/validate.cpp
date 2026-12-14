@@ -75,6 +75,8 @@ std::string_view invariant_name(InvariantId id) noexcept {
         case InvariantId::PensionAmountNegative: return "PensionAmountNegative";
         case InvariantId::PensionDuplicate: return "PensionDuplicate";
         case InvariantId::PensionBeforeReplay: return "PensionBeforeReplay";
+        case InvariantId::EpisodeGap: return "EpisodeGap";
+        case InvariantId::AliveWithoutOpenEpisode: return "AliveWithoutOpenEpisode";
     }
     return {};
 }
@@ -84,6 +86,7 @@ ViolationEntity entity_of(InvariantId id) noexcept {
         case InvariantId::PersonHouseholdRef:
         case InvariantId::AgeOutOfRange:
         case InvariantId::DeathDateOutOfRange:
+        case InvariantId::AliveWithoutOpenEpisode:
             return ViolationEntity::Person;
         case InvariantId::UnionPartnerARef:
         case InvariantId::UnionPartnerBRef:
@@ -113,6 +116,7 @@ ViolationEntity entity_of(InvariantId id) noexcept {
         case InvariantId::WageOutsideEmployment:
         case InvariantId::RetirementBeforeMinAge:
         case InvariantId::RetirementNotFirstOfMonth:
+        case InvariantId::EpisodeGap:
             return ViolationEntity::Episode;
         case InvariantId::DroitsRgPersonRef:
         case InvariantId::DroitsRgYearOutOfRange:
@@ -474,6 +478,35 @@ private:
                 std::ranges::stable_sort(group, {}, [&](EpisodeId ep) { return start[ep]; });
             }
             report_overlaps(group, start, end, InvariantId::EpisodeOverlap);
+            report_gaps(group, start, end);
+            // Une carrière commencée reste continue jusqu'au décès : une personne
+            // vivante qui a un historique a un épisode en cours.
+            if (!group.empty() && !death_[p] &&
+                std::ranges::all_of(group, [&](EpisodeId ep) { return end[ep].has_value(); })) {
+                report(InvariantId::AliveWithoutOpenEpisode, p);
+            }
+        }
+    }
+
+    /// Signale chaque épisode qui commence après la fin de tous les précédents
+    /// (groupe trié par début) : les carrières sont continues. Un chevauchement
+    /// relève de EpisodeOverlap, pas d'ici.
+    template <class StartCol, class EndCol>
+    void report_gaps(const std::vector<EpisodeId>& sorted, const StartCol& start, const EndCol& end) {
+        bool any = false;
+        bool open = false;
+        Date max_end{};
+        for (const EpisodeId ep : sorted) {
+            if (any && !open && max_end < start[ep]) {
+                report(InvariantId::EpisodeGap, ep);
+            }
+            const std::optional<Date> e = end[ep];
+            if (!e) {
+                open = true;
+            } else if (!any || *e > max_end) {
+                max_end = *e;
+            }
+            any = true;
         }
     }
 

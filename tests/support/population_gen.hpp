@@ -54,7 +54,7 @@ struct FiliationPlan {
 struct EpisodePlan {
     std::uint32_t state = 0;
     std::uint32_t length = 0;
-    std::uint32_t gap = 0;
+    std::uint32_t gap = 0;  // inutilisé depuis la tâche 6 (carrières contiguës)
     std::uint32_t wage = 0;
 };
 

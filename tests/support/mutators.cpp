@@ -52,6 +52,7 @@ struct Graft {
     UnionId trio_second;         // … puis X et Z en cours
     PersonId lone_parent, lone_child;
     PersonId lone_retiree;       // retraité vivant, un seul épisode (retraite en cours), sans autre lien
+    PersonId lone_worker;        // personne vivante, un seul épisode (emploi en cours), sans autre lien
 };
 
 Graft graft(Population& pop) {
@@ -114,6 +115,10 @@ Graft graft(Population& pop) {
     // Retraité isolé, 70 ans, en retraite depuis 5 ans (au 1er janvier).
     g.lone_retiree = add_person(pop, add_household(pop), ago(70), std::nullopt, Sex::Male);
     add_episode(pop, g.lone_retiree, ago(5), std::nullopt, EpisodeState::Retirement, Cents{0});
+
+    // Salarié isolé, 40 ans, en emploi depuis 20 ans.
+    g.lone_worker = add_person(pop, add_household(pop), ago(40), std::nullopt, Sex::Female);
+    add_episode(pop, g.lone_worker, ago(20), std::nullopt, EpisodeState::EmploymentPrivate, Cents{2'500'000});
 
     // Retraitée décédée il y a 2 ans, pensionnée depuis ses 65 ans.
     const PersonId retiree = add_person(pop, add_household(pop), ago(80), ago(2));
@@ -180,6 +185,23 @@ std::vector<UnionId> unmarried_unions_with(const Population& pop, UnionEndReason
     return out;
 }
 
+/// Premier épisode de chaque personne, et dernier épisode de chaque personne décédée.
+std::vector<EpisodeId> first_or_deceased_last_episodes(const Population& pop) {
+    const auto groups = episode_groups(pop);
+    std::vector<EpisodeId> out;
+    for (const PersonId p : pop.table<Persons>().row_ids()) {
+        const auto g = groups[p];
+        if (g.empty()) {
+            continue;
+        }
+        out.push_back(g.front());
+        if (g.size() > 1 && pop.get<persons::DeathDate>()[p]) {
+            out.push_back(g.back());
+        }
+    }
+    return out;
+}
+
 // --- Références -----------------------------------------------------------------
 
 /// Remplace la référence d'une ligne quelconque par l'identifiant invalide ou par
@@ -190,7 +212,15 @@ std::vector<UnionId> unmarried_unions_with(const Population& pop, UnionEndReason
 template <ColumnTag C>
 Mutation break_reference(Population pop) {
     using IdT = typename C::value_type;
-    const auto r = choose(rows_of<typename C::table>(pop));
+    auto candidates = rows_of<typename C::table>(pop);
+    if constexpr (std::same_as<C, episodes::Person>) {
+        // Carrières continues (tâche 6) : on ne retire qu'un premier épisode, ou le
+        // dernier d'une personne décédée. Retirer un épisode du milieu laisserait un
+        // trou (EpisodeGap) ; retirer l'épisode en cours d'une personne vivante qui
+        // en a d'autres la laisserait sans épisode en cours (AliveWithoutOpenEpisode).
+        candidates = first_or_deceased_last_episodes(pop);
+    }
+    const auto r = choose(candidates);
     const std::size_t n = pop.size<table_for<IdT>>();
     const IdT bad = coin() ? IdT::invalid()
                            : IdT{static_cast<typename IdT::rep>(n + static_cast<std::size_t>(draw(0, 3)))};
@@ -334,13 +364,15 @@ Mutation filiation_duplicate(Population pop) {
 
 // --- Épisodes ---------------------------------------------------------------------
 
-/// Épisode terminé : fin ramenée au début ou avant. Fin plus précoce : ni
-/// chevauchement, ni débordement du décès ou de la date d'observation.
+/// Dernier épisode terminé d'une personne (donc décédée) : fin ramenée au début
+/// ou avant. Fin plus précoce : ni chevauchement, ni débordement du décès ou de la
+/// date d'observation ; aucun épisode ne suit, donc pas de trou.
 Mutation episode_empty(Population pop) {
+    const auto groups = episode_groups(pop);
     std::vector<EpisodeId> candidates;
-    for (const EpisodeId e : pop.table<Episodes>().row_ids()) {
-        if (pop.get<episodes::End>()[e]) {
-            candidates.push_back(e);
+    for (const PersonId p : pop.table<Persons>().row_ids()) {
+        if (!groups[p].empty() && pop.get<episodes::End>()[groups[p].back()]) {
+            candidates.push_back(groups[p].back());
         }
     }
     const EpisodeId e = choose(candidates);
@@ -381,17 +413,22 @@ Mutation episode_after_death(Population pop) {
     return {std::move(pop), e};
 }
 
-/// Dernier épisode d'une personne vivante : fin après la date d'observation.
+/// Seul épisode d'une personne vivante, en cours, hors retraite : début repoussé
+/// après la date d'observation. Il reste seul et en cours : ni trou, ni
+/// chevauchement (une fin après as_of fermerait l'épisode en cours, d'où
+/// AliveWithoutOpenEpisode). Retraite exclue : le 1er du mois serait perdu.
 Mutation episode_after_as_of(Population pop) {
     const auto groups = episode_groups(pop);
     std::vector<EpisodeId> candidates;
     for (const PersonId p : pop.table<Persons>().row_ids()) {
-        if (!groups[p].empty() && !pop.get<persons::DeathDate>()[p]) {
-            candidates.push_back(groups[p].back());
+        const auto g = groups[p];
+        if (g.size() == 1 && !pop.get<persons::DeathDate>()[p] && !pop.get<episodes::End>()[g.front()] &&
+            pop.get<episodes::State>()[g.front()] != EpisodeState::Retirement) {
+            candidates.push_back(g.front());
         }
     }
     const EpisodeId e = choose(candidates);
-    pop.get_mut<episodes::End>()[e] = plus_days(pop.as_of(), draw(1, 30));
+    pop.get_mut<episodes::Start>()[e] = plus_days(pop.as_of(), draw(1, 30));
     return {std::move(pop), e};
 }
 
@@ -479,8 +516,8 @@ Mutation retirement_before_min_age(Population pop, const Graft& g) {
     return {std::move(pop), e};
 }
 
-/// Dernier épisode d'une personne, en retraite : début retardé de 1 à 27 jours,
-/// donc hors du 1er du mois. Il reste après l'âge minimal, le dernier, avant sa
+/// Seul épisode d'une personne, en retraite : début retardé de 1 à 27 jours, donc
+/// hors du 1er du mois. Il reste après l'âge minimal, seul (pas de trou), avant sa
 /// fin (ou avant la date d'observation s'il est en cours) : rien d'autre ne change.
 Mutation retirement_not_first_of_month(Population pop) {
     const auto groups = episode_groups(pop);
@@ -489,7 +526,7 @@ Mutation retirement_not_first_of_month(Population pop) {
     const auto k = draw(1, 27);
     std::vector<EpisodeId> candidates;
     for (const PersonId p : pop.table<Persons>().row_ids()) {
-        if (groups[p].empty()) {
+        if (groups[p].size() != 1) {
             continue;
         }
         const EpisodeId e = groups[p].back();
@@ -502,6 +539,49 @@ Mutation retirement_not_first_of_month(Population pop) {
     const EpisodeId e = choose(candidates);
     pop.get_mut<episodes::Start>()[e] = plus_days(start[e], k);
     return {std::move(pop), e};
+}
+
+/// Deux épisodes consécutifs d'une personne, le premier terminé et long d'au moins
+/// deux jours : sa fin est avancée, sans atteindre son début. Le second commence
+/// alors après la fin de tous les précédents. Fin plus précoce : rien d'autre ne change.
+Mutation episode_gap(Population pop) {
+    const auto groups = episode_groups(pop);
+    const auto start = pop.get<episodes::Start>();
+    const auto end = pop.get<episodes::End>();
+    std::vector<std::pair<EpisodeId, EpisodeId>> candidates;
+    for (const PersonId p : pop.table<Persons>().row_ids()) {
+        const auto g = groups[p];
+        for (std::size_t i = 1; i < g.size(); ++i) {
+            const EpisodeId prev = g[i - 1];
+            if (end[prev] && (*end[prev] - start[prev]).count() >= 2) {
+                candidates.emplace_back(prev, g[i]);
+            }
+        }
+    }
+    const auto [prev, next] = choose(candidates);
+    const auto length = (*end[prev] - start[prev]).count();
+    pop.get_mut<episodes::End>()[prev] = plus_days(*end[prev], -draw(1, length - 1));
+    return {std::move(pop), next};
+}
+
+/// Épisode en cours d'une personne vivante, commencé avant la date d'observation :
+/// fermé à une date de ]début, as_of]. Aucun épisode ne le suit.
+Mutation alive_without_open_episode(Population pop) {
+    const auto groups = episode_groups(pop);
+    const auto start = pop.get<episodes::Start>();
+    std::vector<EpisodeId> candidates;
+    for (const PersonId p : pop.table<Persons>().row_ids()) {
+        const auto g = groups[p];
+        if (!g.empty() && !pop.get<persons::DeathDate>()[p] && !pop.get<episodes::End>()[g.back()] &&
+            start[g.back()] < pop.as_of()) {
+            candidates.push_back(g.back());
+        }
+    }
+    const EpisodeId e = choose(candidates);
+    const auto room = (pop.as_of() - start[e]).count();
+    pop.get_mut<episodes::End>()[e] = plus_days(start[e], draw(1, room));
+    const PersonId p = pop.get<episodes::Person>()[e];
+    return {std::move(pop), p};
 }
 
 // --- Droits RG --------------------------------------------------------------------
@@ -658,6 +738,8 @@ Mutation mutate(InvariantId id, Population pop) {
         case InvariantId::PensionAfterDeath: return pension_after_death(std::move(pop));
         case InvariantId::PensionAmountNegative: return pension_amount_negative(std::move(pop));
         case InvariantId::PensionDuplicate: return pension_duplicate(std::move(pop));
+        case InvariantId::EpisodeGap: return episode_gap(std::move(pop));
+        case InvariantId::AliveWithoutOpenEpisode: return alive_without_open_episode(std::move(pop));
         // Invariants d'avant rejeu : contrôlés par validate(PopulationBeforeReplay)
         // seulement, testés dans tests/population/test_synthetic.cpp.
         case InvariantId::DroitsRgBeforeReplay:

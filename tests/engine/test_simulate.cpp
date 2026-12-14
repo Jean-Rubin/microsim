@@ -1,0 +1,289 @@
+// Moteur temporel sur population générée (tâche 6) : invariants après chaque
+// année, entrée dans l'historique, naissances, nombres aléatoires communs,
+// performance. Indépendance au nombre de threads : test_simulate_threads.cpp.
+
+#include "microsim/calendar.hpp"
+#include "microsim/engine/annual_schedule.hpp"
+#include "microsim/engine/hazard_scales.hpp"
+#include "microsim/engine/simulate.hpp"
+#include "microsim/engine/transition_params.hpp"
+#include "microsim/population/validate.hpp"
+#include "microsim/table/group_index.hpp"
+#include "support/engine_support.hpp"
+#include "support/population_equal.hpp"
+#include "support/population_gen.hpp"
+
+#include <catch2/catch_test_macros.hpp>
+#include <omp.h>  // omp_get_max_threads (test lent)
+
+#include <algorithm>
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <vector>
+
+namespace {
+
+using namespace microsim;
+using namespace microsim::testing;
+using namespace std::chrono;
+
+constexpr rng::Seed kSeed{20201};
+constexpr Date kJan2020 = sys_days{2020y / January / 1};
+
+const EngineParams kParams{};
+
+std::expected<void, YearFailure> run(Population& pop, Year last_year, const HazardScales& scales = kUnitScales,
+                                     ValidateEachYear validate_each_year = ValidateEachYear::No) {
+    const AnnualScheduler scheduler = make_annual_scheduler(kParams);
+    return simulate(pop, scheduler,
+                    SimulationOptions{.seed = kSeed, .last_year = last_year, .scales = &scales,
+                                      .validate = validate_each_year});
+}
+
+/// Petite population (150 foyers d'origine, environ 530 personnes) simulée de
+/// 2020 à 2030 avec validate après chaque année ; calculée une fois, partagée.
+struct SmallRun {
+    std::size_t initial_persons = 0;
+    std::size_t initial_episodes = 0;
+    Population pop{2020y};
+    std::expected<void, YearFailure> result;
+};
+
+std::string describe_failure(const std::expected<void, YearFailure>& r);
+
+const SmallRun& small_run() {
+    static const SmallRun run_ = [] {
+        SmallRun r;
+        r.pop = generated_population_without_replay(kSeed, 150);
+        r.initial_persons = r.pop.size<Persons>();
+        r.initial_episodes = r.pop.size<Episodes>();
+        r.result = run(r.pop, 2030y, kUnitScales, ValidateEachYear::Yes);
+        return r;
+    }();
+    return run_;
+}
+
+std::string describe_failure(const std::expected<void, YearFailure>& r) {
+    if (r) {
+        return "aucune violation";
+    }
+    return "année " + std::to_string(static_cast<int>(r.error().year)) + " : " + describe(r.error().violations);
+}
+
+}  // namespace
+
+TEST_CASE("moteur : paramètres par défaut cohérents, paramètres incohérents refusés", "[fast][engine]") {
+    REQUIRE(check_params(kParams).has_value());
+    const auto refused = [](auto mutate, std::string_view field) {
+        EngineParams p;
+        mutate(p);
+        const auto r = check_params(p);
+        REQUIRE_FALSE(r.has_value());
+        CHECK(r.error().field == field);
+    };
+    refused([](EngineParams& p) { p.mortality.omega = years{121}; }, "mortality.omega");
+    refused([](EngineParams& p) { p.fertility.min_gap = days{182}; }, "fertility.min_gap");
+    refused([](EngineParams& p) { p.fertility.ages.max = years{61}; }, "fertility.ages");
+    refused([](EngineParams& p) { p.labour.annual_rates[career_index(EpisodeState::Studies)]
+                                                       [career_index(EpisodeState::UnemploymentCompensated)] = 0.1; },
+            "labour.annual_rates");
+    refused([](EngineParams& p) { p.labour.annual_rates[0][1] = -1.0; }, "labour.annual_rates");
+}
+
+TEST_CASE("moteur : validate après chaque année, 2020-2030", "[fast][engine]") {
+    const SmallRun& run_ = small_run();
+    const Population& pop = run_.pop;
+    const std::size_t initial_persons = run_.initial_persons;
+    const std::size_t initial_episodes = run_.initial_episodes;
+    INFO(describe_failure(run_.result));
+    REQUIRE(run_.result.has_value());
+    REQUIRE(pop.first_unsimulated_year() == 2031y);
+
+    // Le moteur a fait quelque chose : décès, veuvages, naissances, épisodes.
+    std::size_t deaths = 0;
+    for (const PersonId p : pop.table<Persons>().row_ids()) {
+        const auto d = pop.get<persons::DeathDate>()[p];
+        deaths += d && *d > kJan2020 ? 1U : 0U;
+    }
+    std::size_t widowhoods = 0;
+    for (const UnionId u : pop.table<Unions>().row_ids()) {
+        const auto e = pop.get<unions::End>()[u];
+        widowhoods += e && *e > kJan2020 && pop.get<unions::EndReason>()[u] == UnionEndReason::Widowhood ? 1U : 0U;
+    }
+    const std::size_t newborns = pop.size<Persons>() - initial_persons;
+    INFO("décès " << deaths << ", veuvages " << widowhoods << ", naissances " << newborns << ", épisodes ajoutés "
+                  << pop.size<Episodes>() - initial_episodes);
+    CHECK(deaths > 0);
+    CHECK(widowhoods > 0);
+    CHECK(newborns > 0);
+    CHECK(pop.size<Episodes>() > initial_episodes);
+}
+
+TEST_CASE("moteur : entrée dans l'historique au 16e anniversaire, nouveau-nés chez leur mère",
+          "[fast][engine]") {
+    const SmallRun& run_ = small_run();
+    const Population& pop = run_.pop;
+    const std::size_t initial_persons = run_.initial_persons;
+    REQUIRE(run_.result.has_value());
+
+    const auto groups = group_by<episodes::Person>(pop.table<Episodes>(), pop.size<Persons>());
+    const auto birth = pop.get<persons::BirthDate>();
+    const auto death = pop.get<persons::DeathDate>();
+    std::size_t entered = 0;
+    std::size_t bad_entry = 0;
+    for (const PersonId p : pop.table<Persons>().row_ids()) {
+        const Date s16 = add_years(birth[p], kParams.history_start_age);
+        const Date limit = death[p] ? *death[p] : pop.as_of();
+        const auto g = groups[p];
+        const bool has_career = s16 < limit;
+        if (g.empty() != !has_career) {
+            ++bad_entry;
+            continue;
+        }
+        if (has_career && s16 >= kJan2020) {
+            ++entered;
+            const EpisodeId first = g.front();
+            if (pop.get<episodes::Start>()[first] != s16 ||
+                pop.get<episodes::State>()[first] != EpisodeState::Studies) {
+                ++bad_entry;
+            }
+        }
+    }
+    INFO(entered << " entrées dans l'historique");
+    CHECK(entered > 0);
+    CHECK(bad_entry == 0);
+
+    // Nouveau-nés : une filiation à une mère (femme) du même ménage, élevé ;
+    // éventuellement un second parent ; aucun épisode avant 16 ans.
+    const auto by_child = group_by<filiations::Child>(pop.table<Filiations>(), pop.size<Persons>());
+    std::size_t bad_newborn = 0;
+    for (std::size_t i = initial_persons; i < pop.size<Persons>(); ++i) {
+        const PersonId c{static_cast<std::uint32_t>(i)};
+        const auto fs = by_child[c];
+        const bool mother_ok =
+            !fs.empty() && pop.get<persons::Sex>()[pop.get<filiations::Parent>()[fs.front()]] == Sex::Female &&
+            pop.get<persons::Household>()[pop.get<filiations::Parent>()[fs.front()]] ==
+                pop.get<persons::Household>()[c];
+        if (!mother_ok || fs.size() > 2 || birth[c] <= kJan2020 || !groups[c].empty()) {
+            ++bad_newborn;
+        }
+    }
+    CHECK(pop.size<Persons>() > initial_persons);
+    CHECK(bad_newborn == 0);
+}
+
+TEST_CASE("moteur : nombres aléatoires communs, une réforme d'une seule cause", "[fast][engine]") {
+    // Réforme : risque d'entrée en chômage indemnisé × 0,5 (toutes origines).
+    // Avec un temps latent par cause (plan D2), le temps latent de la cause
+    // réformée ne peut que reculer et les autres ne bougent pas. Donc :
+    //   (i)   une personne jamais exposée (jamais en emploi pendant la simulation)
+    //         a la même trajectoire ;
+    //   (ii)  plus fort : une personne chez qui la cause ne s'est jamais réalisée
+    //         dans la référence a la même trajectoire, même si elle y était
+    //         exposée. Avec la méthode du risque total (b), c'est faux : changer
+    //         un risque déplace la date de tous les événements des exposés ;
+    //   (iii) décès et naissances sont identiques pour tous (horloge de décès par
+    //         personne et par année ; naissances indépendantes du travail).
+    const Population initial = generated_population_without_replay(kSeed, 150);
+    Population reference = initial;
+    Population reform = initial;
+    HazardScales scales;
+    scales.set_family(labour_family(EpisodeState::UnemploymentCompensated), 0.5);
+    REQUIRE(run(reference, 2030y).has_value());
+    REQUIRE(run(reform, 2030y, scales).has_value());
+
+    // (iii)
+    REQUIRE(reference.size<Persons>() == reform.size<Persons>());
+    REQUIRE(std::ranges::equal(reference.get<persons::DeathDate>(), reform.get<persons::DeathDate>()));
+    REQUIRE(std::ranges::equal(reference.get<filiations::Parent>(), reform.get<filiations::Parent>()));
+    REQUIRE(std::ranges::equal(reference.get<filiations::Child>(), reform.get<filiations::Child>()));
+
+    const auto ref = trajectories(reference);
+    const auto alt = trajectories(reform);
+    std::size_t untouched = 0;
+    std::size_t untouched_differ = 0;
+    std::size_t never_exposed = 0;
+    std::size_t never_exposed_differ = 0;
+    std::size_t touched = 0;
+    std::size_t differ = 0;
+    for (std::size_t i = 0; i < ref.size(); ++i) {
+        bool occurred = false;
+        bool exposed = false;
+        for (const auto& [start, end, state, wage] : ref[i].episodes) {
+            const bool in_simulation = !end || *end > kJan2020;
+            occurred = occurred || (state == EpisodeState::UnemploymentCompensated && start > kJan2020);
+            exposed = exposed || (in_simulation && is_employment(state));
+        }
+        const bool same = ref[i] == alt[i];
+        differ += same ? 0U : 1U;
+        if (occurred) {
+            ++touched;
+            continue;
+        }
+        ++untouched;
+        untouched_differ += same ? 0U : 1U;
+        if (!exposed) {
+            ++never_exposed;
+            never_exposed_differ += same ? 0U : 1U;
+        }
+    }
+    INFO(ref.size() << " personnes ; cause réalisée chez " << touched << " ; trajectoires différentes " << differ
+                    << " ; jamais exposées " << never_exposed);
+    CHECK(touched > 0);
+    CHECK(differ > 0);  // la réforme agit
+    CHECK(never_exposed > 0);
+    CHECK(never_exposed_differ == 0);  // (i)
+    CHECK(untouched_differ == 0);      // (ii)
+}
+
+// --- Test lent : 10⁵ personnes, 2020-2070 --------------------------------------
+
+TEST_CASE("moteur : 10⁵ personnes vivantes, 2020-2070, validate chaque année, temps mesuré",
+          "[slow][engine][omp]") {
+    Population pop = generated_population_without_replay(kSeed, 31'000);
+    const AnnualScheduler scheduler = make_annual_scheduler(kParams);
+    const std::size_t initial_persons = pop.size<Persons>();
+    const std::size_t initial_episodes = pop.size<Episodes>();
+
+    double t_engine = 0.0;
+    double t_validate = 0.0;
+    double t_slowest_year = 0.0;
+    std::size_t max_events_in_year = 0;
+    while (pop.first_unsimulated_year() <= 2070y) {
+        const Year y = pop.first_unsimulated_year();
+        const std::size_t episodes_before = pop.size<Episodes>();
+        auto t = steady_clock::now();
+        const auto r = simulate(pop, scheduler,
+                                SimulationOptions{.seed = kSeed, .last_year = y, .validate = ValidateEachYear::No});
+        const double dt = duration<double>(steady_clock::now() - t).count();
+        REQUIRE(r.has_value());
+        t_engine += dt;
+        t_slowest_year = std::max(t_slowest_year, dt);
+
+        // Nombre maximal d'épisodes ajoutés à une même personne dans l'année
+        // (entrée et transitions) : borne le nombre de tours.
+        std::vector<std::uint32_t> added(pop.size<Persons>(), 0);
+        for (std::size_t e = episodes_before; e < pop.size<Episodes>(); ++e) {
+            ++added[pop.get<episodes::Person>()[EpisodeId{static_cast<std::uint32_t>(e)}].value()];
+        }
+        max_events_in_year = std::max<std::size_t>(max_events_in_year, std::ranges::max(added));
+
+        t = steady_clock::now();
+        const auto violations = validate(pop);
+        t_validate += duration<double>(steady_clock::now() - t).count();
+        INFO("année " << static_cast<int>(y) << " : " << describe(violations));
+        REQUIRE(violations.empty());
+    }
+
+    std::size_t alive = 0;
+    for (const auto& d : pop.get<persons::DeathDate>()) {
+        alive += d ? 0U : 1U;
+    }
+    WARN("10⁵ : " << initial_persons << " personnes en 2020, " << pop.size<Persons>() << " en 2071 dont " << alive
+                  << " vivantes ; épisodes " << initial_episodes << " → " << pop.size<Episodes>()
+                  << "\nmoteur " << t_engine << " s (année la plus lente " << t_slowest_year << " s), validate "
+                  << t_validate << " s ; au plus " << max_events_in_year
+                  << " épisodes ajoutés à une personne dans une année ; " << omp_get_max_threads() << " threads");
+}

@@ -1,0 +1,56 @@
+#pragma once
+
+// Indexation des tirages du moteur temporel dans le compteur Philox
+// (plan de la tâche 6, D3 ; disposition des bits : rng/philox.hpp, inchangée).
+//
+//   clé      (graine, flux du module, année)
+//   ctr[0]   PersonId                      < 2³² − 1 (Table::kMaxRows)
+//   ctr[1]   rang = n-ième événement de la personne dans l'année
+//            marché du travail : <= kMaxRank (un événement avance d'au moins un jour)
+//            naissances : <= 1 (au plus deux accouchements par an) ; décès : 0
+//   ctr[2]   DrawIndex = (risque << 8) | indice du tirage   <= 0xFFFF
+//   ctr[3]   EntityKind::Person
+//
+// Risques : pour le marché du travail, la valeur de l'EpisodeState de
+// destination (figée, 1 à 8) ; ailleurs, 0. Le tirage d'un risque ne dépend que
+// de (personne, année, rang, risque) : ni de l'ordre de parcours, ni des autres
+// risques présents. C'est ce qui donne les nombres aléatoires communs.
+
+#include "microsim/population/enums.hpp"
+#include "microsim/rng/philox.hpp"
+
+#include <cstdint>
+
+namespace microsim::draws {
+
+/// Rang maximal d'un événement du marché du travail dans une année : chaque
+/// événement avance le curseur d'au moins un jour, et une année a au plus 366
+/// jours ; l'entrée dans l'historique au 16e anniversaire ne consomme pas de rang.
+inline constexpr std::uint32_t kMaxRank = 366;
+
+/// Indice de tirage (risque, sous-indice).
+[[nodiscard]] constexpr rng::DrawIndex draw_index(std::uint8_t risk, std::uint8_t sub) noexcept {
+    return rng::DrawIndex{(std::uint32_t{risk} << 8U) | std::uint32_t{sub}};
+}
+
+/// Risque d'entrée dans un état (marché du travail).
+[[nodiscard]] constexpr std::uint8_t labour_risk(EpisodeState destination) noexcept {
+    return static_cast<std::uint8_t>(destination);
+}
+
+static_assert(static_cast<std::uint32_t>(draw_index(0xFF, 0xFF)) == 0xFFFFU);
+
+/// Sous-indices des tirages d'une naissance (flux Naissances, risque 0).
+namespace birth {
+inline constexpr std::uint8_t kTime = 0;
+inline constexpr std::uint8_t kTwins = 1;
+/// Sexe et diplôme de l'enfant k (0 ou 1).
+[[nodiscard]] constexpr std::uint8_t sex(std::uint8_t k) noexcept {
+    return static_cast<std::uint8_t>(2U + 2U * k);
+}
+[[nodiscard]] constexpr std::uint8_t diploma(std::uint8_t k) noexcept {
+    return static_cast<std::uint8_t>(3U + 2U * k);
+}
+}  // namespace birth
+
+}  // namespace microsim::draws

@@ -2,12 +2,16 @@
 
 // Registre de production de la boucle annuelle (SPEC.md § 2).
 //
-// Vide en J1 jusqu'à la tâche 6 : chaque nouveau module s'ajoute ici, dans son
-// étape (procédure : skill new-module). Le registre est vérifié à la compilation
-// dès qu'un Scheduler<AnnualSchedule> est instancié ; tests/engine/test_registry.cpp
-// le fait.
+// Chaque nouveau module s'ajoute ici, dans son étape (procédure : skill
+// new-module). Le registre est vérifié à la compilation dès qu'un
+// Scheduler<AnnualSchedule> est instancié ; tests/engine/test_registry.cpp le fait.
+//
+// Tâche 6 : Transitions (a) puis Births (b). Births lit les décès et les fins
+// d'union écrits à l'étape a.
 
+#include "microsim/engine/births.hpp"
 #include "microsim/engine/schedule.hpp"
+#include "microsim/engine/transitions.hpp"
 #include "microsim/population/population.hpp"
 #include "microsim/population/schema.hpp"
 
@@ -41,6 +45,16 @@ using AllColumns = typename detail::initial_of_tables<TableList>::type;
 /// partie : l'en exclure ici.
 using InitialColumns = AllColumns<AllTables>;
 
-using AnnualSchedule = Schedule<InitialColumns>;
+using AnnualSchedule =
+    Schedule<InitialColumns, Step<Stage::Transitions, Transitions>, Step<Stage::DatedEvents, Births>>;
+
+/// Exécuteur du registre de production.
+using AnnualScheduler = Scheduler<AnnualSchedule>;
+
+/// Exécuteur de production pour un jeu de paramètres (qui doit lui survivre).
+[[nodiscard]] inline AnnualScheduler make_annual_scheduler(const EngineParams& params,
+                                                           const ValidationBounds& bounds = {}) noexcept {
+    return AnnualScheduler{Transitions{params}, Births{params, bounds}};
+}
 
 }  // namespace microsim

@@ -33,6 +33,19 @@ namespace microsim {
     return std::chrono::sys_days{y / std::chrono::January / 1};
 }
 
+/// Âge en années révolues à la date d : le plus grand n tel que
+/// add_years(birth, n) <= d. Précondition : d >= birth. Un 29 février prend
+/// un an le 28 février des années non bissextiles, comme add_years.
+[[nodiscard]] constexpr int age_on(Date birth, Date d) noexcept {
+    const int diff = static_cast<int>(year_of(d)) - static_cast<int>(year_of(birth));
+    return add_years(birth, std::chrono::years{diff}) > d ? diff - 1 : diff;
+}
+
+/// Premier anniversaire strictement postérieur à d. Précondition : d >= birth.
+[[nodiscard]] constexpr Date next_birthday_after(Date birth, Date d) noexcept {
+    return add_years(birth, std::chrono::years{age_on(birth, d) + 1});
+}
+
 /// Premier 1er du mois postérieur ou égal à d (d lui-même si c'est un 1er).
 [[nodiscard]] constexpr Date first_of_month_on_or_after(Date d) noexcept {
     using namespace std::chrono;

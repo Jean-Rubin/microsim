@@ -93,6 +93,10 @@ enum class InvariantId : std::uint16_t {
     PensionAmountNegative = 73,
     PensionDuplicate = 74,      // même (personne, régime, type) deux fois (la seconde ligne)
     PensionBeforeReplay = 75,   // pension avant le rejeu (PopulationBeforeReplay seulement)
+
+    // Épisodes (suite ; le groupe 50 est plein). Carrières continues (tâche 6).
+    EpisodeGap = 80,               // trou entre la fin des épisodes précédents et le début de celui-ci
+    AliveWithoutOpenEpisode = 81,  // personne vivante, avec au moins un épisode, sans épisode en cours
 };
 
 /// Liste exhaustive des invariants, dans l'ordre des valeurs.
@@ -139,6 +143,8 @@ inline constexpr std::array kAllInvariants{
     InvariantId::PensionAmountNegative,
     InvariantId::PensionDuplicate,
     InvariantId::PensionBeforeReplay,
+    InvariantId::EpisodeGap,
+    InvariantId::AliveWithoutOpenEpisode,
 };
 
 /// Invariants propres à une population avant le rejeu des droits : contrôlés

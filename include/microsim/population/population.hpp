@@ -12,6 +12,7 @@
 #include "microsim/table/table_set.hpp"
 #include "microsim/types.hpp"
 
+#include <chrono>
 #include <utility>
 
 namespace microsim {
@@ -26,6 +27,11 @@ public:
     [[nodiscard]] Year first_unsimulated_year() const noexcept { return year_; }
     /// Date d'observation : 1er janvier de first_unsimulated_year().
     [[nodiscard]] Date as_of() const noexcept { return first_day_of(year_); }
+
+    /// Marque l'année first_unsimulated_year() comme simulée : la date
+    /// d'observation passe au 1er janvier suivant. Réservé au pilote de
+    /// simulation (engine/simulate.hpp), après l'exécution de toutes les étapes.
+    void advance_year() noexcept { year_ += std::chrono::years{1}; }
 
 private:
     Year year_;

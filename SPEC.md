@@ -89,16 +89,21 @@ Principes transverses [D] :
 - En fin d'année, un **bilan annuel** agrège les épisodes de l'année et produit les entrées législatives : salaires soumis à cotisation, périodes assimilées, durées par régime, etc.
 - Les événements **datés** (naissance, décès, mise en couple, séparation, départ à la retraite) portent une date précise.
 
-### 3.2 Algorithme de transition [P]
+### 3.2 Algorithme de transition [D, tâche 6]
 
-- Les risques sont **constants par morceaux**, avec coupure aux anniversaires et au 1er janvier, pour suivre des covariables qui varient dans le temps.
-- Pour un individu au temps s : on tire une durée par risque concurrent, par inversion du risque cumulé à partir d'une uniforme, puis on retient le minimum. On applique la transition et on recommence jusqu'à dépasser t+1.
-- Vectorisation **par tours** : tous les individus actifs tirent leur prochain événement. Ceux dont la date reste dans l'année passent au tour suivant.
+- Les risques sont **constants par morceaux**. Coupures : anniversaires, 1er janvier (fin de l'année simulée) et seuils d'ancienneté dans l'état (par exemple, fin d'indemnisation du chômage). Tirage par inversion du risque cumulé, en parcourant les morceaux (`engine/hazard.hpp`).
+- **Risques concurrents : un temps latent par risque, puis le minimum.** Chaque tirage est indexé par (personne, année, rang de l'événement, risque) et ne dépend pas des autres risques. Une réforme qui réduit un seul risque ne change donc la trajectoire que des personnes chez qui ce risque se réalise. La méthode équivalente en loi (temps du risque total, puis cause au prorata) ne le garantit pas, et le test des nombres aléatoires communs la rejette.
+- **Décès : une seule horloge par personne et par année**, indépendante du marché du travail. Une réforme du marché du travail ne change aucune date de décès.
+- Vectorisation **par tours** : tous les individus actifs tirent leur prochain événement. Ceux dont la date reste dans l'année passent au tour suivant. Chaque événement avance d'au moins un jour, d'où au plus 366 tours. Les tours n'écrivent rien dans la population : un journal est appliqué en série à la fin de l'étape.
+- Un épisode en cours au 31 décembre continue l'année suivante. Le calcul reprend avec les tirages de l'année t+1, ce qui est exact en loi (risques markoviens en état, âge et ancienneté). Le découpage par année relève du bilan annuel.
+- Naissances à l'étape b, après les décès. Les nouveau-nés passent par un tampon, sont ajoutés en fin d'étape dans l'ordre canonique, et leurs risques démarrent l'année suivante.
+- Alignement préparé : un multiplicateur par cellule (famille de risque × sexe × âge), égal à 1 par défaut (`engine/hazard_scales.hpp`).
 - Les interactions de population (marché matrimonial) ne se règlent pas individu par individu. Les individus entrent dans un état « en recherche » par un risque ; l'appariement se fait ensuite par fenêtre (annuelle, **[Q]** ou trimestrielle).
 
 ### 3.3 Représentation du temps
 
 - **[P]** Dates internes au jour (`std::chrono::sys_days`), cohérentes avec les dates Catala.
+- **[D]** Un événement tiré à l'instant continu τ (en jours depuis le début du jour d'origine) prend effet le jour origine + ⌈τ⌉, borne exclusive comme toutes les fins `[début, fin)`. La date de décès est donc le premier jour où la personne n'est plus en vie. Conséquences : jamais d'épisode vide, au plus un événement par jour, et P(effet > origine + n) = exp(−H(n)) exactement aux jours entiers.
 - **[P]** Départs en retraite au **1er du mois**, comme en droit.
 - **[D]** Année de départ **T0 = 2020**. **[P]** Horizon **2070**, comme les exercices du COR.
 
@@ -110,7 +115,7 @@ Principes transverses [D] :
 
 | Table | Contenu principal |
 | :- | :- |
-| `Personnes` | sexe, date de naissance, diplôme, date de décès, ménage courant, état courant |
+| `Personnes` | sexe, date de naissance, diplôme, date de décès, ménage courant ; l'état courant est déduit du dernier épisode, jamais stocké |
 | `Unions` | deux personnes, dates de début et de fin, motif de fin (séparation, veuvage), date de mariage (absente : union non mariée) |
 | `Filiations` | parent ↔ enfant, enfant élevé ou non (pour les majorations et les durées) |
 | `Ménages` | composition courante ; départ des enfants, cohabitation |
@@ -152,6 +157,7 @@ Invariants minimaux [P] :
 
 - dates de naissance dans un intervalle plausible pour les âges présents ;
 - épisodes d'une même personne sans chevauchement, et tous terminés avant T0 ou en cours à T0 ;
+- carrières continues : pas de trou entre deux épisodes, et une personne vivante qui a un historique a un épisode en cours ;
 - unions entre deux adultes vivants aux dates de l'union ;
 - écart d'âge parent-enfant dans des bornes fixées ;
 - un retraité a une date de liquidation postérieure à l'âge minimal en vigueur ; un épisode de retraite commence le 1er du mois, après un âge minimal de plausibilité ;
@@ -294,6 +300,7 @@ Si le runtime n'est pas sûr en parallèle, on parallélise **par processus** (r
 
 - Générateur à compteur **Philox (Random123)**.
 - Clé = (graine, module, année) ; compteur = (identifiant individuel, rang de l'événement dans l'année).
+  Moteur temporel : indice de tirage = (risque << 8) | sous-indice, le risque d'une transition étant l'état de destination (`engine/draws.hpp`).
   Le compteur porte aussi l'indice du tirage, quand un événement demande plusieurs uniformes, et le type d'entité (personne, ménage, union). Disposition des bits : `include/microsim/rng/philox.hpp`.
 - **Nombres aléatoires communs** : référence et réforme reçoivent exactement les mêmes tirages.
 - Résultats **identiques au bit près, quel que soit le nombre de threads**. C'est un test de non-régression à part entière.

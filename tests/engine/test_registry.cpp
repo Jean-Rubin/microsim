@@ -89,7 +89,7 @@ static_assert(!is_write_once_v<persons::DeathDate> && !is_write_once_v<episodes:
 
 static_assert(ValidSchedule<ToySchedule>);
 static_assert(ValidSchedule<ToyScheduleReversed>);
-static_assert(ValidSchedule<AnnualSchedule>, "registre de production (vide en J1)");
+static_assert(ValidSchedule<AnnualSchedule>, "registre de production");
 static_assert(ToySchedule::module_count == 4);
 static_assert(ToySchedule::module_stages ==
               std::array{Stage::Transitions, Stage::Transitions, Stage::DatedEvents, Stage::AnnualSummary});
@@ -101,8 +101,9 @@ static_assert(!std::is_polymorphic_v<ToyScheduler>, "aucun appel virtuel");
 static_assert(noexcept(std::declval<const ToyScheduler&>().run_year(std::declval<Store&>(),
                                                                      std::declval<const YearContext&>())));
 static_assert(std::is_empty_v<Aging> && sizeof(ToyScheduler) == 1, "modules sans état : exécuteur vide");
-// Le registre de production s'instancie (vérification complète, à vide).
-static_assert(sizeof(Scheduler<AnnualSchedule>) >= 1);
+// Le registre de production s'instancie (vérification complète).
+static_assert(sizeof(AnnualScheduler) >= 1);
+static_assert(SimulationModule<Transitions, Population> && SimulationModule<Births, Population>);
 
 // --- Registres fautifs : un par manquement -----------------------------------
 

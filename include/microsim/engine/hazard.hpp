@@ -1,0 +1,126 @@
+#pragma once
+
+// Risques constants par morceaux : noyau pur du moteur temporel (SPEC.md § 3.2).
+//
+// Temps en jours (décision D0 du plan de la tâche 6) :
+//   - l'origine est le début du jour du curseur ; un morceau est une durée
+//     (nombre entier de jours, > 0) et un risque instantané par jour ;
+//   - on tire E = −log(u), exponentielle unité, et on cherche le premier instant
+//     τ où le risque cumulé H(τ) atteint E (inversion du risque cumulé) ;
+//   - l'événement prend effet le jour origine + ⌈τ⌉ (effect_offset) : au plus un
+//     événement par jour, jamais d'intervalle vide, et, comme toutes les coupures
+//     tombent sur des débuts de jour, P(effet > origine + n) = exp(−H(n)) exactement.
+//
+// Les risques des paramètres sont annuels ; per_day() les convertit avec une
+// année moyenne de 365,25 jours.
+//
+// Aucune allocation, aucune exception, aucun état : utilisable dans une région
+// parallèle.
+
+#include "microsim/types.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cassert>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <limits>
+#include <optional>
+#include <span>
+
+namespace microsim::hazard {
+
+inline constexpr double kDaysPerYear = 365.25;
+/// Risque infini : l'événement est certain au début du morceau (décès à l'âge ω).
+inline constexpr double kInfinite = std::numeric_limits<double>::infinity();
+
+/// Risque annuel → risque par jour.
+[[nodiscard]] constexpr double per_day(double annual) noexcept {
+    return annual / kDaysPerYear;
+}
+
+/// Morceau : durée en jours (> 0) et risque par jour (>= 0, éventuellement infini).
+struct Piece {
+    double length;
+    double rate;
+};
+
+/// Suite de morceaux contigus depuis l'origine, de capacité fixe (pas d'allocation).
+template <std::size_t N>
+class Pieces {
+public:
+    void push(double length, double rate) noexcept {
+        assert(n_ < N && "trop de morceaux");
+        assert(length > 0.0 && rate >= 0.0);
+        pieces_[n_++] = Piece{length, rate};
+    }
+
+    [[nodiscard]] std::span<const Piece> view() const noexcept { return {pieces_.data(), n_}; }
+    [[nodiscard]] std::size_t size() const noexcept { return n_; }
+
+private:
+    std::array<Piece, N> pieces_{};
+    std::size_t n_ = 0;
+};
+
+/// Exponentielle unité par inversion : E = −log(u), pour u dans ]0, 1[ (rng::uniform).
+[[nodiscard]] inline double unit_exponential(double u) noexcept {
+    assert(u > 0.0 && u < 1.0);
+    return -std::log(u);
+}
+
+/// Premier instant τ (jours depuis l'origine) où le risque cumulé atteint e ;
+/// nullopt si les morceaux s'épuisent avant (censure à l'horizon).
+/// τ reste dans le morceau où le franchissement a lieu, même après arrondi.
+[[nodiscard]] inline std::optional<double> first_passage(std::span<const Piece> pieces, double e) noexcept {
+    double h = 0.0;  // risque cumulé au début du morceau
+    double t = 0.0;  // début du morceau (entier exact : somme de longueurs entières)
+    for (const Piece& p : pieces) {
+        if (p.rate == kInfinite) {
+            return t;
+        }
+        if (p.rate > 0.0) {
+            const double dh = p.rate * p.length;
+            if (h + dh >= e) {
+                return std::min(t + (e - h) / p.rate, t + p.length);
+            }
+            h += dh;
+        }
+        t += p.length;
+    }
+    return std::nullopt;
+}
+
+/// Décalage en jours de la date d'effet : ⌈τ⌉, au moins 1 (τ = 0 n'arrive qu'avec
+/// un risque infini dès l'origine).
+[[nodiscard]] inline std::int64_t effect_offset(double tau) noexcept {
+    return std::max<std::int64_t>(1, static_cast<std::int64_t>(std::ceil(tau)));
+}
+
+/// Nombre de jours de a à b (b >= a), en double exact.
+[[nodiscard]] constexpr double days_between(Date a, Date b) noexcept {
+    return static_cast<double>((b - a).count());
+}
+
+/// Découpe [from, to) aux dates de `cuts` (non triées ; celles hors de ]from, to[
+/// sont ignorées, les doublons aussi) et affecte à chaque morceau le risque par
+/// jour rate_at(début du morceau). Au plus K + 1 morceaux.
+template <std::size_t K, class RateAt>
+[[nodiscard]] Pieces<K + 1> date_pieces(Date from, Date to, std::array<Date, K> cuts, RateAt&& rate_at) noexcept {
+    std::ranges::sort(cuts);
+    Pieces<K + 1> out;
+    Date cur = from;
+    for (const Date c : cuts) {
+        if (c > cur && c < to) {
+            out.push(days_between(cur, c), rate_at(cur));
+            cur = c;
+        }
+    }
+    if (cur < to) {
+        out.push(days_between(cur, to), rate_at(cur));
+    }
+    return out;
+}
+
+}  // namespace microsim::hazard
