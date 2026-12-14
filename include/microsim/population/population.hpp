@@ -9,14 +9,14 @@
 
 #include "microsim/calendar.hpp"
 #include "microsim/population/schema.hpp"
+#include "microsim/table/table_set.hpp"
 #include "microsim/types.hpp"
-
-#include <cstddef>
-#include <tuple>
 
 namespace microsim {
 
-class Population {
+/// Les tables de AllTables (accès table<Tag>(), get<C>(), get_mut<C>() hérités
+/// de TableSet) et la date d'observation.
+class Population : public TableSet<AllTables> {
 public:
     explicit Population(Year first_unsimulated_year) noexcept : year_{first_unsimulated_year} {}
 
@@ -25,41 +25,8 @@ public:
     /// Date d'observation : 1er janvier de first_unsimulated_year().
     [[nodiscard]] Date as_of() const noexcept { return first_day_of(year_); }
 
-    /// Table par étiquette : pop.table<Persons>().
-    template <class Tag>
-    [[nodiscard]] table_t<Tag>& table() noexcept {
-        return std::get<table_t<Tag>>(tables_);
-    }
-    template <class Tag>
-    [[nodiscard]] const table_t<Tag>& table() const noexcept {
-        return std::get<table_t<Tag>>(tables_);
-    }
-
-    template <class Tag>
-    [[nodiscard]] std::size_t size() const noexcept {
-        return table<Tag>().size();
-    }
-
-    /// Colonne par étiquette, quelle que soit sa table : pop.get<persons::BirthDate>().
-    template <ColumnTag C>
-    [[nodiscard]] auto get() const noexcept {
-        return table<typename C::table>().template get<C>();
-    }
-    template <ColumnTag C>
-    [[nodiscard]] auto get_mut() noexcept {
-        return table<typename C::table>().template get_mut<C>();
-    }
-
 private:
-    template <class List>
-    struct Storage;
-    template <class... Ts>
-    struct Storage<TypeList<Ts...>> {
-        using type = std::tuple<Ts...>;
-    };
-
     Year year_;
-    typename Storage<AllTables>::type tables_;
 };
 
 }  // namespace microsim

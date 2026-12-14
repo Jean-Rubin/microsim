@@ -8,7 +8,8 @@ add_executable(microsim_tests
   population/test_validate.cpp
   support/population_gen.cpp
   support/mutators.cpp
-  legislation/test_essai_c.cpp)
+  legislation/test_essai_c.cpp
+  engine/test_registry.cpp)
 
 target_include_directories(microsim_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 
@@ -79,3 +80,35 @@ catch_discover_tests(microsim_tests
 catch_discover_tests(microsim_tests
   TEST_SPEC "[slow]${_microsim_test_spec_suffix}"
   PROPERTIES LABELS slow ENVIRONMENT "${_microsim_rc_params}")
+
+# Tests d'échec de compilation (registre des modules, tâche 4). Chaque cas est
+# compilé deux fois : témoin sans la faute (doit compiler), puis avec
+# MICROSIM_EXPECT_FAILURE (doit échouer avec le message attendu). Les cibles sont
+# hors de « all » ; ctest les construit via cmake/expect_compile_failure.cmake.
+# Étiquette « compile » : hors du hook Stop (-L fast), lancés par check-full.sh et
+# la CI. RESOURCE_LOCK : un seul ninja à la fois dans le répertoire de build.
+set(_cf_expect_write_conflict
+  "conflit d'ecriture@@WriteConflict@@toy::Age@@toy::Rejuvenation")
+set(_cf_expect_implicit_lagged_read
+  "lue avant d'etre produite@@ReadsLagged@@toy::Alive@@toy::EarningsNoLag@@toy::Mortality")
+set(_cf_expect_write_readonly
+  "deleted@@toy::Age@@absente de Writes du module")
+
+foreach(_case write_conflict implicit_lagged_read write_readonly)
+  foreach(_variant ok fail)
+    set(_tgt compile_fail_${_case}_${_variant})
+    add_library(${_tgt} OBJECT EXCLUDE_FROM_ALL compile_fail/${_case}.cpp)
+    target_include_directories(${_tgt} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(${_tgt} PRIVATE microsim_core microsim_warnings)
+  endforeach()
+  target_compile_definitions(compile_fail_${_case}_fail PRIVATE MICROSIM_EXPECT_FAILURE)
+  add_test(NAME compile_fail.${_case}
+    COMMAND "${CMAKE_COMMAND}"
+      "-DBUILD_DIR=${CMAKE_BINARY_DIR}"
+      "-DTARGET_OK=compile_fail_${_case}_ok"
+      "-DTARGET_FAIL=compile_fail_${_case}_fail"
+      "-DEXPECT=${_cf_expect_${_case}}"
+      -P "${PROJECT_SOURCE_DIR}/cmake/expect_compile_failure.cmake")
+  set_tests_properties(compile_fail.${_case} PROPERTIES
+    LABELS compile RESOURCE_LOCK microsim_build_dir)
+endforeach()

@@ -10,6 +10,10 @@
 //   - une colonne dont le type est un Id est une référence vers la table de cet Id.
 //     validate() en contrôle l'intégrité (garde-fou de complétude dans validate.cpp).
 //   - ajouter une colonne, c'est l'ajouter ici ET ajouter ses invariants à validate().
+//   - WriteOnce marque les colonnes fixées à l'ajout de la ligne : clés de
+//     regroupement et attributs qui définissent la ligne. Un module ne peut pas
+//     les écrire (engine/schedule.hpp) ; un GroupIndex n'est donc invalidé que
+//     par un ajout de lignes, jamais par une écriture.
 //
 // Tables en ajout seul et chronologiques par personne : Episodes, DroitsRg (et, par
 // construction, Unions et Filiations, qui n'ont pas d'invariant d'ordre). L'accès
@@ -36,9 +40,9 @@ struct Pensions { using row_id = PensionId; };
 // --- Colonnes ----------------------------------------------------------------
 
 namespace persons {
-struct Sex : Column<Persons, microsim::Sex> {};
+struct Sex : Column<Persons, microsim::Sex>, WriteOnce {};
 struct Diploma : Column<Persons, microsim::Diploma> {};
-struct BirthDate : Column<Persons, Date> {};
+struct BirthDate : Column<Persons, Date>, WriteOnce {};
 struct DeathDate : Column<Persons, std::optional<Date>> {};  // absente : vivant
 struct Household : Column<Persons, HouseholdId> {};          // ménage courant
 }  // namespace persons
@@ -47,43 +51,43 @@ struct Household : Column<Persons, HouseholdId> {};          // ménage courant
 // se déduit de persons::Household (group_by<persons::Household>).
 
 namespace unions {
-struct PartnerA : Column<Unions, PersonId> {};  // A et B ne sont pas ordonnés
-struct PartnerB : Column<Unions, PersonId> {};
-struct Start : Column<Unions, Date> {};
+struct PartnerA : Column<Unions, PersonId>, WriteOnce {};  // A et B ne sont pas ordonnés
+struct PartnerB : Column<Unions, PersonId>, WriteOnce {};
+struct Start : Column<Unions, Date>, WriteOnce {};
 struct End : Column<Unions, std::optional<Date>> {};  // absente : en cours
 struct EndReason : Column<Unions, UnionEndReason> {};
 }  // namespace unions
 
 namespace filiations {
-struct Parent : Column<Filiations, PersonId> {};
-struct Child : Column<Filiations, PersonId> {};
+struct Parent : Column<Filiations, PersonId>, WriteOnce {};
+struct Child : Column<Filiations, PersonId>, WriteOnce {};
 struct Upbringing : Column<Filiations, microsim::Upbringing> {};
 }  // namespace filiations
 
 // Épisodes : intervalles [Start, End) ; End absente = en cours à la date d'observation.
 namespace episodes {
-struct Person : Column<Episodes, PersonId> {};
-struct Start : Column<Episodes, Date> {};
+struct Person : Column<Episodes, PersonId>, WriteOnce {};
+struct Start : Column<Episodes, Date>, WriteOnce {};
 struct End : Column<Episodes, std::optional<Date>> {};
-struct State : Column<Episodes, EpisodeState> {};
+struct State : Column<Episodes, EpisodeState>, WriteOnce {};
 struct Wage : Column<Episodes, Cents> {};  // salaire annuel ; nul hors emploi
 }  // namespace episodes
 
 // Droits au régime général : une ligne par (personne, année) portée au compte.
 namespace droits_rg {
-struct Person : Column<DroitsRg, PersonId> {};
-struct Year : Column<DroitsRg, microsim::Year> {};
-struct SalairePorteAuCompte : Column<DroitsRg, Cents> {};
-struct TrimestresValides : Column<DroitsRg, Trimestres> {};
+struct Person : Column<DroitsRg, PersonId>, WriteOnce {};
+struct Year : Column<DroitsRg, microsim::Year>, WriteOnce {};
+struct SalairePorteAuCompte : Column<DroitsRg, Cents>, WriteOnce {};
+struct TrimestresValides : Column<DroitsRg, Trimestres>, WriteOnce {};
 }  // namespace droits_rg
 
 // Pensions en cours de service : une ligne par (personne, régime, type).
 namespace pensions {
-struct Person : Column<Pensions, PersonId> {};
-struct Regime : Column<Pensions, microsim::Regime> {};
-struct Kind : Column<Pensions, PensionKind> {};
-struct Start : Column<Pensions, Date> {};              // date d'effet
-struct MonthlyAmount : Column<Pensions, Cents> {};     // montant mensuel brut courant
+struct Person : Column<Pensions, PersonId>, WriteOnce {};
+struct Regime : Column<Pensions, microsim::Regime>, WriteOnce {};
+struct Kind : Column<Pensions, PensionKind>, WriteOnce {};
+struct Start : Column<Pensions, Date>, WriteOnce {};  // date d'effet
+struct MonthlyAmount : Column<Pensions, Cents> {};  // montant mensuel brut courant
 }  // namespace pensions
 
 // --- Tables ------------------------------------------------------------------

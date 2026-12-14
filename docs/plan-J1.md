@@ -113,9 +113,87 @@ Le choix des tâches 1 et 2 est délibéré : ce sont les incertitudes technique
       - `scripts/check-full.sh` avec GCC 13 : dev 24/24, tsan 23/23 (sans `[omp]`), release 24/24, `clerk test` vert ;
       - Clang 19 × dev, tsan et release : 24/24, avec `libomp` 19.1.1 extrait du paquet Ubuntu.
 
-- [ ] **4. Registre des modules**
+- [x] **4. Registre des modules**
   - Déclarations `Reads<…>` / `Writes<…>` et registre `constexpr` qui détecte les conflits d'écriture et les lectures avant production.
   - *Fin* : des `static_assert` positifs ; des cas négatifs démontrés par des *concepts* évalués à `false` (même technique que `test_types.cpp`).
+  - *Notes* :
+    - Fichiers : `include/microsim/engine/` (`access.hpp`, `view.hpp`, `schedule.hpp`, `annual_schedule.hpp`) et `include/microsim/table/table_set.hpp`. `Population` hérite désormais de `TableSet<AllTables>`, sans changer d'API.
+    - Accès imposé par la déclaration :
+      - un module (`using access = Access<Reads<…>, Writes<…>, ReadsLagged<…>, Appends<…>>`) ne reçoit qu'une `View`, un simple pointeur vers le stockage, jamais la `Population` ;
+      - `read<C>` est permis pour Reads, ReadsLagged et Writes ; `write<C>` pour Writes seulement ; `append<T>` pour Appends ; `rows<T>` dès qu'une colonne de T est déclarée ;
+      - hors déclaration, la surcharge choisie est `= delete`. Le concept vaut alors `false` (testable), et l'erreur cite la ligne `= delete`, qui porte un commentaire `ERREUR : …`. Un `static_assert` dans le corps aurait été une erreur dure, impossible à tester par concept ;
+      - `Writes<C>` donne aussi la lecture ; déclarer C deux fois est refusé.
+    - Écriture unique : marqueur `WriteOnce` (`table.hpp`) posé sur les clés et sur les attributs qui définissent la ligne :
+      - persons : `Sex`, `BirthDate` ;
+      - unions : `PartnerA`, `PartnerB`, `Start` ;
+      - filiations : `Parent`, `Child` ;
+      - episodes : `Person`, `Start`, `State` ;
+      - droits_rg : toutes les colonnes ;
+      - pensions : `Person`, `Regime`, `Kind`, `Start`.
+      - Aucun module ne peut les écrire : un `GroupIndex` n'est donc invalidé que par un ajout. `Table::get_mut` reste disponible pour le générateur et les mutateurs de test.
+    - Étapes : `Stage` a…f (SPEC.md § 2), dans l'ordre strict, chacune au plus une fois.
+      - Les modules d'une étape sont indépendants par contrat (ordre indifférent, parallélisables). Le registre interdit, dans une étape : deux écrivains d'une colonne, une lecture de ce qu'un autre écrit, un ajout à une table qu'un autre module déclare.
+      - Exécution en J1 : en série, dans l'ordre de déclaration ; le parallélisme est à l'intérieur des modules (OpenMP), sans parallélisme imbriqué.
+      - Un test exécute chaque étape dans l'ordre inverse et obtient la même population.
+    - Décalage : `ReadsLagged<C>` exige un écrivain dans une étape postérieure, aucun dans une étape antérieure, et C dans `Initial<…>` (sinon pas de valeur la première année). Un `Reads<C>` dont le seul producteur tourne plus tard est refusé (`ImplicitLaggedRead`). Une colonne lue sans producteur doit être initiale. En production, `InitialColumns` = toutes les colonnes du schéma actuel.
+    - Ajouts :
+      - l'ensemble des lignes n'entre pas dans l'analyse de décalage, car les tables ne font que croître ;
+      - au plus un module ajoute à une table donnée par étape, et l'exécution est en série : identifiants déterministes ;
+      - non vérifié à la compilation : ne pas garder un `ColumnView` au-delà d'un `append` sur la même table. C'est documenté dans `view.hpp` et le skill ; ASan le détecte en dev.
+    - Vérification en deux phases (`schedule.hpp`) :
+      - `diagnose<S>()` est `consteval`, sans erreur dure, et sert au concept `ValidSchedule<S>` ;
+      - `Scheduler<S>` instancie `schedule_error::<Manquement><Colonne, Modules…>`, dont le `static_assert` porte un message littéral. Les types fautifs apparaissent dans le contexte d'instanciation. GCC 13 n'accepte pas de message calculé (P2741).
+      - 11 manquements : `StagesOutOfOrder`, `DuplicateDeclaration`, `WriteToWriteOnce`, `WriteConflict`, `ReadWriteSameStep`, `AppendConflict`, `ImplicitLaggedRead`, `LaggedButProducedEarlier`, `LaggedWithoutWriter`, `LaggedNotInitial`, `NeverProduced`.
+    - Identité des types dans `diagnose` : c'est l'indice dans l'« univers » du registre, la liste des types qu'il mentionne. L'adresse d'une variable gabarit, essayée d'abord, échoue avec GCC 13 sous `-fsanitize=undefined` : « `(&type_tag<Income>) == (&type_tag<Alive>)` is not a constant expression ».
+    - Exécution : `run_year` déplie les modules à la compilation et les appelle directement, avec `run` `noexcept`. Garanties vérifiées par `static_assert` :
+      - `View` de la taille d'un pointeur et trivialement copiable ;
+      - exécuteur non polymorphe, et vide quand les modules sont sans état ;
+      - `run_year` `noexcept`.
+    - Tests :
+      - `tests/engine/test_registry.cpp` `[fast][engine]` :
+        - registre jouet de 4 modules (`tests/engine/toy_modules.hpp`) ;
+        - concepts de vue à `false` ;
+        - un registre fautif par manquement, avec `diagnose<S>().kind` vérifié ;
+        - trois années calculées à la main ;
+        - ordre inversé des modules.
+      - `tests/compile_fail/` : trois cas (conflit d'écriture, lecture implicitement décalée, écriture d'une colonne en lecture seule), lancés par `cmake/expect_compile_failure.cmake`. Le témoin sans la faute doit compiler, puis la variante fautive doit échouer avec chaque expression attendue, avec GCC comme avec Clang. Étiquette ctest `compile`, hors du hook.
+    - Démonstrations :
+      - `ctest --preset dev -L compile` : 3/3. Avec GCC 13, `Reads<Alive>` à la place de `ReadsLagged<Alive>` donne `In instantiation of 'struct microsim::schedule_error::ImplicitLaggedRead<microsim::toy::Alive, microsim::toy::EarningsNoLag, microsim::toy::Mortality>'` puis « static assertion failed: registre : colonne lue avant d'etre produite dans l'annee (lecture implicitement decalee). Declarer ReadsLagged<C> […] ». Clang 19 donne le même message, avec les types dans « due to requirement ».
+      - `Writes<episodes::Person>` sur le vrai schéma : `schedule_error::WriteToWriteOnce<microsim::episodes::Person, MovesEpisodes>`, « registre : Writes sur une colonne WriteOnce […] ».
+      - Écriture d'une colonne déclarée en `Reads` : avec GCC, « use of deleted function […] write() const [with C = microsim::toy::Age …] » ; avec Clang, « call to deleted member function 'write' ». Les deux citent la ligne `// ERREUR : colonne C absente de Writes du module (lecture seule ?)`.
+    - Coût de compilation :
+      - `scripts/registry-compile-time.py` génère un registre valide de N modules (4 lectures et 2 écritures au plus par module, étapes en tourniquet) sur K colonnes réparties en 4 tables.
+        - Il compare la compilation des mêmes modules appelés à la main (« direct ») et via `Schedule` + `Scheduler`.
+        - Options exactes de chaque build ; meilleur de 5 essais ; WSL2.
+      - Écart dû au registre, en secondes :
+
+        | N × K | GCC 13 dev | Clang 19 dev | GCC 13 release |
+        | :- | -: | -: | -: |
+        | 4 × 20 | 0,04 | 0,20 | 0,02 |
+        | 15 × 100 | 0,22 | 0,32 | 0,20 |
+        | 30 × 100 | 0,60 | 0,46 | 0,48 |
+        | 60 × 100 | 0,77 | 0,96 | 0,68 |
+        | 30 × 200 | 1,25 | 1,21 | 0,72 |
+        | 60 × 200 | 1,60 | 1,79 | 1,33 |
+
+      - Registre jouet : `test_registry.cpp` compile en 2,6 s, contre 0,8 s pour `test_types.cpp` (GCC 13, dev). Ce fichier instancie une vingtaine de registres et inclut Catch2 et la population.
+      - Évolution : pour la cible de J1 et au-delà (≈ 30 modules, ≈ 100 colonnes), on attend environ 0,5 s, payées une fois, dans l'unité de traduction qui instancie `Scheduler<AnnualSchedule>`.
+        - La croissance est à peu près linéaire en N, plus forte en K : la liste `Initial<…>` entre dans l'univers des types et dans tous les noms instanciés (les informations de débogage coûtent environ 0,8 s à 60 × 200).
+        - Si cela gêne, deux leviers : réduire `Initial` aux colonnes réellement lues sans producteur, et confiner l'instanciation du registre à un seul `.cpp`.
+      - Pistes essayées sans gain mesurable :
+        - registre déclaré comme type nommé plutôt qu'alias ;
+        - `__is_same` à la place de `std::same_as` ;
+        - concaténation par paquets de 8.
+        - Les boucles de `diagnose` ont été rendues linéaires (plages par module et par étape, premier et dernier écrivain par type) ; c'est une garantie pour les grands registres, même si le gain mesuré est faible.
+    - Contradictions avec SPEC.md § 11, corrigées :
+      - lecture avant production permise si elle est déclarée (`ReadsLagged`) ;
+      - règles d'étape plus strictes (lecture et écriture croisées, ajouts exclusifs) ;
+      - `System<…>` devient `Access<…>`.
+    - Reste ouvert (noté dans SPEC.md § 11, **[Q]**) : SPEC.md § 5.3 et § 10 font choisir les modules par le scénario, à l'exécution, alors que le registre est statique. Parade pressentie pour J3 (`HasardCale`) : un emplacement à variantes, chacune vérifiée, avec un `std::visit` par an.
+    - Vérifié en local :
+      - `scripts/check-full.sh` avec GCC 13 : dev 29/29, tsan 28/28 (sans `[omp]`), release 29/29, `clerk test` vert ;
+      - Clang 19 × dev, tsan et release : 29/29 ;
+      - les 29 tests comprennent les 3 tests `compile`.
 
 - [ ] **5. Générateur de population synthétique (phase 1, sans droits)**
   - Personnes, ménages, unions, filiations, historique d'épisodes jusqu'à T0 = 2020.

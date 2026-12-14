@@ -9,7 +9,8 @@ paths:
   - aucune exception ;
   - aucun `std::map` ni `std::unordered_map` indexé par individu.
 - On itère sur des listes d'indices de sous-population, construites en début d'étape, plutôt que de faire un `if` par individu (SPEC.md § 2).
-- Un module ne touche que les colonnes qu'il déclare. Ajouter une colonne à une table, c'est l'ajouter au schéma de la table **et** aux invariants de `validate(Population)`.
+- Un module ne touche que les colonnes qu'il déclare : il ne reçoit qu'une `View` construite à partir de son `access` (`include/microsim/engine/view.hpp`), jamais la `Population`.
+- Ajouter une colonne à une table, c'est l'ajouter au schéma de la table **et** aux invariants de `validate(Population)`.
 - Les identifiants sont des indices stables : jamais de suppression de ligne. Un décès met à jour un indicateur ; les entrées s'ajoutent en fin de table.
 - Pour toute fonction appelée dans une région parallèle : pas d'état global mutable. Tout état passe en argument.
 - Les tirages aléatoires d'un module utilisent sa propre clé de flux (SPEC.md § 9). Une imputation de la couche d'adaptation légale a aussi sa clé.

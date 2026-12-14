@@ -5,11 +5,46 @@ description: Ajouter un module de simulation (comportemental, démographique, al
 
 # Ajouter un module de simulation
 
-1. **Situer le module** dans la boucle annuelle de SPEC.md § 2 (transitions, événements, alignement, bilan, législation, départ) et dans son étape.
-2. **Déclarer ses accès** : colonnes lues (`Reads<…>`) et colonnes écrites (`Writes<…>`). Si une colonne écrite n'existe pas encore :
-   - l'ajouter au schéma de sa table ;
-   - ajouter ses invariants à `validate(Population)`.
-3. **Enregistrer le module** dans le registre `constexpr`. La compilation doit échouer si une colonne a deux modules qui l'écrivent dans la même étape, ou si une colonne est lue avant d'avoir été produite. Ne jamais contourner cette vérification.
+1. **Situer le module** dans la boucle annuelle de SPEC.md § 2, c'est-à-dire choisir son étape : `Stage::Transitions`, `DatedEvents`, `Alignment`, `AnnualSummary`, `Legislation` ou `Retirement` (a à f).
+2. **Déclarer ses accès** dans le module, qui est une struct sans état mutable :
+
+   ```cpp
+   struct Mortality {
+       using access = Access<Reads<persons::BirthDate>, Writes<persons::DeathDate>>;
+       void run(View<access> v, const YearContext& ctx) const noexcept;
+   };
+   ```
+
+   - `Reads<C…>` : valeur de l'année en cours. Le producteur de C tourne dans une étape antérieure, ou C est une colonne initiale que personne n'écrit.
+   - `ReadsLagged<C…>` : valeur de l'année précédente, voulue. Le producteur de C tourne dans une étape **postérieure**, et C figure dans `Initial` (sinon la première année n'a pas de valeur).
+   - `Writes<C…>` : écriture ; donne aussi la lecture de l'état antérieur. Ne pas déclarer la même colonne dans `Reads`.
+   - `Appends<Table…>` : ajout de lignes, par `v.append<Table>(Field<C>{…}…)`.
+   - Les colonnes `WriteOnce` (clés, attributs qui définissent la ligne : `episodes::Person`, `episodes::Start`…) ne s'écrivent jamais : on ajoute une ligne.
+   - Le module n'accède qu'à sa vue : `v.read<C>()`, `v.write<C>()`, `v.append<T>(…)`, `v.rows<T>()`. Tout le reste est une erreur de compilation (« use of deleted function », avec un commentaire `ERREUR : …` sur la ligne citée).
+   - **Ne jamais conserver un `ColumnView` d'une table au-delà d'un `append` sur cette table** : redemander `v.read<C>()` après l'ajout. Ce n'est pas vérifié à la compilation ; ASan le détecte en dev.
+   - Les ajouts se font en série (pas dans une région OpenMP), dans l'ordre des identifiants.
+   - Si une colonne écrite n'existe pas encore :
+     - l'ajouter au schéma de sa table ;
+     - ajouter ses invariants à `validate(Population)` ;
+     - décider si la population initiale la fournit. Si non, l'exclure de `InitialColumns` (`include/microsim/engine/annual_schedule.hpp`).
+3. **Enregistrer le module** dans `AnnualSchedule` (`include/microsim/engine/annual_schedule.hpp`), dans le `Step<Stage::…>` de son étape. Les modules d'une même étape doivent être indépendants : ordre indifférent, parallélisables. Ne jamais contourner la vérification.
+   - Si la compilation échoue, l'erreur cite une struct `schedule_error::<Manquement><Colonne, Module…>` :
+
+     | Manquement | Conduite à tenir |
+     | :- | :- |
+     | `WriteConflict` | deux écrivains dans l'étape : fusionner les modules ou changer l'un d'étape |
+     | `ReadWriteSameStep` | lecture de ce qu'un autre module de l'étape écrit : changer l'un d'étape |
+     | `AppendConflict` | ajout à une table qu'un autre module de l'étape déclare : changer l'un d'étape |
+     | `ImplicitLaggedRead` | lecture avant production : `ReadsLagged<C>` si la valeur de l'an dernier est voulue, sinon placer le lecteur après le producteur |
+     | `LaggedButProducedEarlier` | la colonne est déjà produite dans l'année : `Reads<C>` |
+     | `LaggedWithoutWriter` | personne n'écrit la colonne : `Reads<C>` |
+     | `LaggedNotInitial` | pas de valeur à T0 : la fournir dans la population initiale, ou lire après le producteur |
+     | `NeverProduced` | ajouter le producteur, ou la colonne à `Initial` |
+     | `WriteToWriteOnce` | ajouter une ligne plutôt que modifier une colonne `WriteOnce` |
+     | `DuplicateDeclaration` | une seule déclaration par colonne (`Writes` donne la lecture) |
+     | `StagesOutOfOrder` | étapes dans l'ordre a…f de SPEC.md § 2, une fois chacune |
+
+   - Ajouter un `static_assert(ValidSchedule<…>)` n'est pas nécessaire : instancier `Scheduler<AnnualSchedule>` fait la vérification et produit le message.
 4. **Aléa** : réserver une clé de flux propre au module, et ne tirer qu'à travers l'API Philox.
 5. **Paramètres** : les déclarer dans le schéma des paramètres, avec une valeur dans le jeu de paramètres par défaut. Rien en dur dans le code.
 6. **Tests** :

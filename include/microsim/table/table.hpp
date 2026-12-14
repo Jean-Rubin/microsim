@@ -71,12 +71,26 @@ struct Column {
                   "append ajoute sans pouvoir lever une fois la capacité réservée");
 };
 
+/// Marqueur des colonnes en écriture unique : leur valeur est fixée à l'ajout de
+/// la ligne (append) et ne change plus. Exemples : clés de regroupement
+/// (episodes::Person), attributs qui définissent la ligne (episodes::Start).
+///
+///     struct Person : Column<Episodes, PersonId>, WriteOnce {};
+///
+/// Un module ne peut pas déclarer une telle colonne dans Writes (engine/schedule.hpp).
+/// Table::get_mut reste permis hors des modules : générateur, tests.
+struct WriteOnce {};
+
 /// Étiquette de colonne : un type dérivé de Column<Table, Valeur>.
 template <class C>
 concept ColumnTag = requires {
     typename C::table;
     typename C::value_type;
 } && std::derived_from<C, Column<typename C::table, typename C::value_type>>;
+
+/// Vrai pour une colonne en écriture unique.
+template <class C>
+inline constexpr bool is_write_once_v = std::derived_from<C, WriteOnce>;
 
 /// Valeur d'une colonne nommée par son type, pour Table::append.
 template <ColumnTag C>

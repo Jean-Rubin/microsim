@@ -326,7 +326,13 @@ Si le runtime n'est pas sûr en parallèle, on parallélise **par processus** (r
 ### Garanties par le typage
 
 - Types forts : `Cents` (int64), `Trimestres`, `Points`, `Annee`, `Date`, `PersonId`. Pas de `double` pour la monnaie.
-- Chaque module déclare ses lectures et écritures (`System<Reads<…>, Writes<…>>`). Un registre `constexpr` vérifie qu'une colonne n'est écrite que par un seul module par étape, et qu'aucune colonne n'est lue avant d'avoir été produite.
+- Chaque module déclare ses accès : `using access = Access<Reads<…>, Writes<…>, ReadsLagged<…>, Appends<…>>`. Il ne reçoit qu'une vue construite à partir de cette déclaration ; tout accès non déclaré est une erreur de compilation.
+- Un registre `constexpr` (`Schedule<Initial<…>, Step<Stage, Modules…>…>`) vérifie :
+  - les modules d'une même étape sont indépendants : une colonne n'a qu'un écrivain par étape, aucun module ne lit ce qu'un autre de l'étape écrit, et une table ne reçoit d'ajouts que d'un module qui est seul, dans l'étape, à la déclarer ;
+  - aucune colonne n'est lue avant d'avoir été produite dans l'année, sauf lecture **déclarée** de la valeur de l'année précédente (`ReadsLagged`). Les colonnes fournies par la population initiale (`Initial`) comptent comme produites à T0 ;
+  - toute colonne lue est produite par un module ou par la population initiale ;
+  - aucune colonne en écriture unique (clés, attributs qui définissent la ligne) n'est déclarée en écriture.
+- **[Q]** Le scénario choisit certains modules à l'exécution (§ 5.3, § 10), alors que le registre est statique. Parade pressentie pour J3 : un emplacement à variantes, chacune vérifiée, choisi une fois par an.
 - `enum class` pour tous les états ; `std::expected` pour les erreurs de chargement.
 
 ---
