@@ -64,6 +64,18 @@ using Cents = Quantity<struct CentsTag, std::int64_t>;
 /// Durée légale exprimée en trimestres.
 using Trimestres = Quantity<struct TrimestresTag, std::int32_t>;
 
+/// Durée légale exprimée en jours (jours de chômage indemnisé, R. 351-12 CSS).
+using Jours = Quantity<struct JoursTag, std::int32_t>;
+
+/// Taux légal en cent-millièmes (1/100 000) : exact pour 50 %, 0,625 % et 1,25 %.
+/// Un taux Catala qui n'est pas un multiple de 1/100 000 n'est pas représentable :
+/// l'adaptateur le signale au lieu de l'arrondir.
+using Taux = Quantity<struct TauxTag, std::int32_t>;
+
+/// Coefficient multiplicatif en millièmes (trois décimales exactes), comme les
+/// coefficients de revalorisation des salaires publiés par la CNAV.
+using Coefficient = Quantity<struct CoefficientTag, std::int32_t>;
+
 /// Points de retraite complémentaire, en centièmes de point (deux décimales exactes).
 using CentiPoints = Quantity<struct CentiPointsTag, std::int64_t>;
 

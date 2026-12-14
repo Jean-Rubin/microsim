@@ -86,7 +86,10 @@ namespace droits_rg {
 struct Person : Column<DroitsRg, PersonId>, WriteOnce {};
 struct Year : Column<DroitsRg, microsim::Year>, WriteOnce {};
 struct SalairePorteAuCompte : Column<DroitsRg, Cents>, WriteOnce {};
-struct TrimestresValides : Column<DroitsRg, Trimestres>, WriteOnce {};
+// Trimestres cotisés (R. 351-9 CSS) et assimilés (R. 351-12 CSS) distingués : la
+// surcote ne compte que les cotisés (L. 351-1-2), comme le minimum contributif (J3).
+struct TrimestresCotises : Column<DroitsRg, Trimestres>, WriteOnce {};
+struct TrimestresAssimiles : Column<DroitsRg, Trimestres>, WriteOnce {};
 }  // namespace droits_rg
 
 // Pensions en cours de service : une ligne par (personne, régime, type).
@@ -125,7 +128,8 @@ using FiliationsTable = Table<Filiations, filiations::Parent, filiations::Child,
 using EpisodesTable = Table<Episodes, episodes::Person, episodes::Start, episodes::End,
                             episodes::State, episodes::Wage>;
 using DroitsRgTable = Table<DroitsRg, droits_rg::Person, droits_rg::Year,
-                            droits_rg::SalairePorteAuCompte, droits_rg::TrimestresValides>;
+                            droits_rg::SalairePorteAuCompte, droits_rg::TrimestresCotises,
+                            droits_rg::TrimestresAssimiles>;
 using PensionsTable = Table<Pensions, pensions::Person, pensions::Regime, pensions::Kind,
                             pensions::Start, pensions::MonthlyAmount>;
 

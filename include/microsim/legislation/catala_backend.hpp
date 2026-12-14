@@ -1,0 +1,39 @@
+#pragma once
+
+// Backend Catala de la législation (SPEC.md § 7.3) : le régime général simplifié
+// de legislation/regime_general/, compilé en C. Rien de propre à Catala dans cet
+// en-tête : les conversions vivent dans src/legislation/.
+
+#include "microsim/legislation/backend.hpp"
+#include "microsim/legislation/baremes_rg.hpp"
+
+namespace microsim::legislation {
+
+class CatalaBackend {
+public:
+    explicit CatalaBackend(BaremesRg baremes, ReformeRg reforme = {}) noexcept
+        : baremes_{std::move(baremes)}, reforme_{std::move(reforme)} {}
+
+    /// Acquisition de l'année `annee` (R. 351-9, R. 351-12, R. 351-29 CSS) avec le
+    /// PASS et le SMIC horaire au 1er janvier de cette année. Année absente des
+    /// barèmes : toutes les lignes échouent avec MissingBareme.
+    [[nodiscard]] BatchResult acquisition_rg(Year annee, const AcquisitionRgIn& in,
+                                             const AcquisitionRgOut& out) const;
+
+    /// Liquidation à la date d'effet de chaque ligne. Les salaires sont revalorisés
+    /// avec la table de coefficients de la date d'effet ; une date d'effet sans
+    /// table, ou une année de carrière absente de la table, donne MissingBareme
+    /// pour cette personne seulement.
+    [[nodiscard]] BatchResult liquidation_rg(const LiquidationRgIn& in, const LiquidationRgOut& out) const;
+
+    [[nodiscard]] const BaremesRg& baremes() const noexcept { return baremes_; }
+    [[nodiscard]] const ReformeRg& reforme() const noexcept { return reforme_; }
+
+private:
+    BaremesRg baremes_;
+    ReformeRg reforme_;
+};
+
+static_assert(LegislationBackend<CatalaBackend>);
+
+}  // namespace microsim::legislation

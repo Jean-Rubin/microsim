@@ -523,7 +523,8 @@ private:
         const auto person = tbl.get<droits_rg::Person>();
         const auto year = tbl.get<droits_rg::Year>();
         const auto salaire = tbl.get<droits_rg::SalairePorteAuCompte>();
-        const auto trimestres = tbl.get<droits_rg::TrimestresValides>();
+        const auto cotises = tbl.get<droits_rg::TrimestresCotises>();
+        const auto assimiles = tbl.get<droits_rg::TrimestresAssimiles>();
         const Mask& mask = masks_.droits_rg;
         const Year as_of_year = pop_.first_unsimulated_year();
 
@@ -540,7 +541,9 @@ private:
             if (y < year_of(birth_[p]) || y >= as_of_year || (death && y > year_of(*death))) {
                 report(InvariantId::DroitsRgYearOutOfRange, d);
             }
-            if (trimestres[d] < Trimestres{0} || trimestres[d] > Trimestres{4}) {
+            // R. 351-9 et R. 351-12 CSS : au plus 4 trimestres par année civile, tous motifs confondus.
+            if (cotises[d] < Trimestres{0} || assimiles[d] < Trimestres{0} ||
+                cotises[d] + assimiles[d] > Trimestres{4}) {
                 report(InvariantId::TrimestresOutOfRange, d);
             }
             if (salaire[d] < Cents{0}) {

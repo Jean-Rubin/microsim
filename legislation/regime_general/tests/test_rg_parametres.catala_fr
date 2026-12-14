@@ -1,0 +1,135 @@
+# Cas types : barèmes par génération et par date d'effet
+
+> Usage de Rg_parametres
+
+## Cas 8 : génération 1964, date d'effet de part et d'autre du 1er septembre 2026
+
+Assuré né le 15 janvier 1964.
+
+- Pension prenant effet le **31 août 2026** (dernier jour avant la bascule ;
+  ce n'est pas un premier du mois, on interroge ici le barème seul) :
+  rédaction LFRSS 2023, circulaire CNAV n° 2023-19 § 1 et 2 → âge d'ouverture
+  des droits 63 ans, durée requise 171 trimestres.
+- Pension prenant effet le **1er août 2026** : même barème (63 ans, 171).
+- Pension prenant effet le **1er septembre 2026** : article 105 de la LFSS
+  2026, L. 161-17-2 3° (« nés entre le 1er janvier 1963 et le 31 mars 1965 »)
+  et L. 161-17-3 4° → 62 ans et 9 mois, 170 trimestres.
+- Âge d'annulation de la décote : 67 ans dans les trois cas (L. 351-8 1°).
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestGeneration1964Bascule:
+  résultat avant contenu Rg_parametres.ParametresGeneration
+  résultat avant_aout contenu Rg_parametres.ParametresGeneration
+  résultat apres contenu Rg_parametres.ParametresGeneration
+```
+
+```catala
+champ d'application TestGeneration1964Bascule:
+  définition avant égal à
+    résultat de Rg_parametres.ParametresGeneration avec {
+      -- date_naissance: |1964-01-15|
+      -- date_effet: |2026-08-31|
+    }
+  définition avant_aout égal à
+    résultat de Rg_parametres.ParametresGeneration avec {
+      -- date_naissance: |1964-01-15|
+      -- date_effet: |2026-08-01|
+    }
+  définition apres égal à
+    résultat de Rg_parametres.ParametresGeneration avec {
+      -- date_naissance: |1964-01-15|
+      -- date_effet: |2026-09-01|
+    }
+  assertion (avant.age_ouverture_droits = 63 an)
+  assertion (avant.duree_requise = 171)
+  assertion (avant_aout.age_ouverture_droits = 63 an)
+  assertion (avant_aout.duree_requise = 171)
+  assertion (apres.age_ouverture_droits = 62 an + 9 mois)
+  assertion (apres.duree_requise = 170)
+  assertion (avant.age_annulation_decote = 67 an)
+  assertion (apres.age_annulation_decote = 67 an)
+```
+
+## Bornes des tranches de génération (rédaction LFSS 2026)
+
+Date d'effet 1er octobre 2026 (rédaction 2026). Tableaux de la circulaire
+CNAV n° 2026-07, § 1.1 et 2.1 :
+
+| Naissance | Âge | Durée |
+| :- | :- | :- |
+| 31/08/1961 | 62 ans | 168 |
+| 01/09/1961 | 62 ans et 3 mois | 169 |
+| 31/03/1965 | 62 ans et 9 mois | 170 |
+| 01/04/1965 | 63 ans | 171 |
+| 01/01/1966 | 63 ans et 3 mois | 172 |
+| 31/12/1968 | 63 ans et 9 mois | 172 |
+| 01/01/1969 | 64 ans | 172 |
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestBornesGenerations2026:
+  résultat a contenu Rg_parametres.ParametresGeneration
+  résultat b contenu Rg_parametres.ParametresGeneration
+  résultat c contenu Rg_parametres.ParametresGeneration
+  résultat d contenu Rg_parametres.ParametresGeneration
+  résultat e contenu Rg_parametres.ParametresGeneration
+  résultat f contenu Rg_parametres.ParametresGeneration
+  résultat g contenu Rg_parametres.ParametresGeneration
+```
+
+```catala
+champ d'application TestBornesGenerations2026:
+  définition a égal à résultat de Rg_parametres.ParametresGeneration avec {
+    -- date_naissance: |1961-08-31| -- date_effet: |2026-10-01| }
+  définition b égal à résultat de Rg_parametres.ParametresGeneration avec {
+    -- date_naissance: |1961-09-01| -- date_effet: |2026-10-01| }
+  définition c égal à résultat de Rg_parametres.ParametresGeneration avec {
+    -- date_naissance: |1965-03-31| -- date_effet: |2026-10-01| }
+  définition d égal à résultat de Rg_parametres.ParametresGeneration avec {
+    -- date_naissance: |1965-04-01| -- date_effet: |2026-10-01| }
+  définition e égal à résultat de Rg_parametres.ParametresGeneration avec {
+    -- date_naissance: |1966-01-01| -- date_effet: |2026-10-01| }
+  définition f égal à résultat de Rg_parametres.ParametresGeneration avec {
+    -- date_naissance: |1968-12-31| -- date_effet: |2026-10-01| }
+  définition g égal à résultat de Rg_parametres.ParametresGeneration avec {
+    -- date_naissance: |1969-01-01| -- date_effet: |2026-10-01| }
+  assertion (a.age_ouverture_droits = 62 an et a.duree_requise = 168)
+  assertion (b.age_ouverture_droits = 62 an + 3 mois et b.duree_requise = 169)
+  assertion (c.age_ouverture_droits = 62 an + 9 mois et c.duree_requise = 170)
+  assertion (d.age_ouverture_droits = 63 an et d.duree_requise = 171)
+  assertion (e.age_ouverture_droits = 63 an + 3 mois et e.duree_requise = 172)
+  assertion (f.age_ouverture_droits = 63 an + 9 mois et f.duree_requise = 172)
+  assertion (g.age_ouverture_droits = 64 an et g.duree_requise = 172)
+```
+
+## Bornes de la rédaction LFRSS 2023
+
+Date d'effet 1er juin 2026. Circulaire CNAV n° 2023-19, § 1 et 2 :
+né le 31/12/1965 → 63 ans et 3 mois, 172 ; né le 31/12/1968 → 64 ans, 172 ;
+né le 15/06/1958 → 62 ans, 167 ; né le 15/06/1950 → barème 1958 (EAD-011).
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestBornesGenerations2023:
+  résultat a contenu Rg_parametres.ParametresGeneration
+  résultat b contenu Rg_parametres.ParametresGeneration
+  résultat c contenu Rg_parametres.ParametresGeneration
+  résultat d contenu Rg_parametres.ParametresGeneration
+```
+
+```catala
+champ d'application TestBornesGenerations2023:
+  définition a égal à résultat de Rg_parametres.ParametresGeneration avec {
+    -- date_naissance: |1965-12-31| -- date_effet: |2026-06-01| }
+  définition b égal à résultat de Rg_parametres.ParametresGeneration avec {
+    -- date_naissance: |1968-12-31| -- date_effet: |2026-06-01| }
+  définition c égal à résultat de Rg_parametres.ParametresGeneration avec {
+    -- date_naissance: |1958-06-15| -- date_effet: |2026-06-01| }
+  définition d égal à résultat de Rg_parametres.ParametresGeneration avec {
+    -- date_naissance: |1950-06-15| -- date_effet: |2026-06-01| }
+  assertion (a.age_ouverture_droits = 63 an + 3 mois et a.duree_requise = 172)
+  assertion (b.age_ouverture_droits = 64 an et b.duree_requise = 172)
+  assertion (c.age_ouverture_droits = 62 an et c.duree_requise = 167)
+  assertion (d.age_ouverture_droits = 62 an et d.duree_requise = 167)
+```

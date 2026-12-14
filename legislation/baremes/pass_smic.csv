@@ -1,0 +1,22 @@
+# Plafond annuel de la sécurité sociale (PASS) et SMIC horaire en vigueur au 1er janvier,
+# par année civile. Montants en centimes.
+# PASS annuel = 12 × plafond mensuel (D. 242-17 CSS) ; utilisé pour écrêter le salaire
+# porté au compte (R. 351-29 CSS).
+# SMIC horaire au 1er janvier : R. 351-9 CSS (150 heures par trimestre depuis 2014).
+# Valeurs SMIC : série INSEE du SMIC horaire brut, avec la date de publication au JO
+# du décret de revalorisation ; numéro du décret non relevé avant 2026 (voir plan-J1.md).
+# Une année absente est une erreur MissingBareme : aucune valeur n'est extrapolée.
+# Colonnes : annee;plafond_annuel_cents;smic_horaire_cents;source_plafond;source_smic
+2014;3754800;953;arrêté du 7/11/2013, JO du 19/11/2013, JORFTEXT000028214098;SMIC horaire 9,53 € (JO du 19/12/2013)
+2015;3804000;961;arrêté du 26/11/2014, JORFTEXT000029862934;SMIC horaire 9,61 € (JO du 22/12/2014)
+2016;3861600;967;arrêté du 17/12/2015, JORFTEXT000031680291;SMIC horaire 9,67 € (JO du 18/12/2015)
+2017;3922800;976;arrêté du 5/12/2016, JORFTEXT000033578230;SMIC horaire 9,76 € (JO du 23/12/2016)
+2018;3973200;988;arrêté du 5/12/2017, JORFTEXT000036171732;SMIC horaire 9,88 € (JO du 21/12/2017)
+2019;4052400;1003;arrêté du 11/12/2018, JORFTEXT000037814803;SMIC horaire 10,03 € (JO du 20/12/2018)
+2020;4113600;1015;arrêté du 2/12/2019, JORFTEXT000039440180;SMIC horaire 10,15 € (JO du 19/12/2019)
+2021;4113600;1025;arrêté du 22/12/2020, JORFTEXT000042748904;SMIC horaire 10,25 € (JO du 17/12/2020)
+2022;4113600;1057;arrêté du 15/12/2021, JORFTEXT000044514684;SMIC horaire 10,57 € (JO du 22/12/2021)
+2023;4399200;1127;arrêté du 9/12/2022, JORFTEXT000046745084;SMIC horaire 11,27 € (JO du 23/12/2022)
+2024;4636800;1165;arrêté du 19/12/2023, JO du 29/12/2023, JORFTEXT000048708693;SMIC horaire 11,65 € (JO du 21/12/2023)
+2025;4710000;1188;arrêté du 19/12/2024, JORFTEXT000050854392;SMIC horaire 11,88 € (JO du 24/10/2024, en vigueur au 01/11/2024)
+2026;4806000;1202;arrêté du 22/12/2025, JO du 23/12/2025, circulaire CNAV n° 2026-01 du 05/01/2026;SMIC horaire 12,02 € (décret n° 2025-1228 du 17/12/2025, JO du 18/12/2025, circulaire CNAV n° 2025-33)

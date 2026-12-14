@@ -45,7 +45,11 @@ target_link_libraries(microsim_core
   PRIVATE microsim_warnings microsim_sanitizers OpenMP::OpenMP_CXX)
 
 # Adaptateurs de la législation : seul endroit où les types Catala apparaissent.
-add_library(microsim_legislation STATIC src/legislation/essai_c.cpp)
+add_library(microsim_legislation STATIC
+  src/legislation/catala_glue.cpp
+  src/legislation/essai_c.cpp
+  src/legislation/baremes_rg.cpp
+  src/legislation/catala_backend.cpp)
 target_link_libraries(microsim_legislation
   PUBLIC microsim_core
   PRIVATE microsim_catala_c microsim_warnings microsim_sanitizers)

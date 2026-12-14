@@ -624,14 +624,19 @@ Mutation droits_rg_year_order(Population pop) {
     const DroitsRgId d = choose(first_and_last_droits(pop).second);
     const DroitsRgId copy =
         add_droits_rg(pop, pop.get<droits_rg::Person>()[d], pop.get<droits_rg::Year>()[d],
-                      pop.get<droits_rg::SalairePorteAuCompte>()[d], pop.get<droits_rg::TrimestresValides>()[d]);
+                      pop.get<droits_rg::SalairePorteAuCompte>()[d], pop.get<droits_rg::TrimestresCotises>()[d],
+                      pop.get<droits_rg::TrimestresAssimiles>()[d]);
     return {std::move(pop), copy};
 }
 
 Mutation trimestres_out_of_range(Population pop) {
     const DroitsRgId d = choose(rows_of<DroitsRg>(pop));
     const auto k = static_cast<std::int32_t>(draw(1, 4));
-    pop.get_mut<droits_rg::TrimestresValides>()[d] = coin() ? Trimestres{4 + k} : Trimestres{-k};
+    // Somme > 4 (en portant l'un des deux à 4 + k) ou l'un des deux négatif.
+    auto cotises = pop.get_mut<droits_rg::TrimestresCotises>();
+    auto assimiles = pop.get_mut<droits_rg::TrimestresAssimiles>();
+    auto& cible = coin() ? cotises[d] : assimiles[d];
+    cible = coin() ? Trimestres{4 + k} : Trimestres{-k};
     return {std::move(pop), d};
 }
 

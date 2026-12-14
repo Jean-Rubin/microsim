@@ -8,15 +8,21 @@ Organisation prévue (SPEC.md § 7.1), un sous-dossier par régime :
 legislation/
   clerk.toml            configuration Clerk : dossiers, cibles compilées en C
   essais/               essai technique de l'outillage (tâche 1), pas du droit
-  regime_general/
-    acquisition.catala_fr
-    liquidation.catala_fr
-    service.catala_fr
-    tests/
+  baremes/              séries annuelles sourcées (CSV), chargées par l'adaptateur
+    pass_smic.csv              PASS et SMIC horaire au 1er janvier, 2014-2026
+    coefficients_salaires.csv  coefficients de revalorisation, effet 2026
+  regime_general/       régime général simplifié (tâche 8)
+    rg_parametres.catala_fr    AOD, durée requise, âge d'annulation par génération et date d'effet
+    rg_acquisition.catala_fr   bilan annuel : trimestres cotisés et assimilés, salaire porté au compte
+    rg_liquidation.catala_fr   SAM, taux, décote, surcote, proratisation, montant
+    tests/                     cas types Clerk
+  (service, revalorisation des pensions : à venir)
   agirc_arrco/          (J3)
   fonction_publique/    (J4)
   commun/               (minima, réversion, dates)
 ```
+
+Le droit (règles, barèmes par génération, leviers de réforme en `contexte`) vit en Catala. Les séries longues (PASS, SMIC, coefficients de revalorisation) sont des **données** dans `baremes/`, une source citée par ligne : elles changent chaque année, et le scénario doit pouvoir les remplacer sans recompiler. L'adaptateur (`src/legislation/catala_backend.cpp`) choisit la valeur de l'année et la passe au champ d'application ; une valeur absente donne l'erreur `MissingBareme`, jamais une extrapolation.
 
 Syntaxe : voir `docs/catala-aide-memoire.md`. Interface C et runtime : voir `docs/mesures-catala-J1.md`.
 
@@ -103,6 +109,8 @@ L'adaptateur C++ (`src/legislation/`) est le seul code qui inclut les en-têtes 
 - Les en-têtes générés supposent `catala_runtime.h` déjà inclus : l'inclure en premier.
 - `<gmp.h>` doit être inclus avant le bloc `extern "C"` qui contient les en-têtes Catala.
 - Un champ d'application de test doit être public (bloc `catala-metadata`) et sans `entrée`.
+- Seuls les `contexte` du champ **appelé** sont exposés en C : un levier de réforme se déclare au niveau du champ appelé par l'adaptateur, puis se transmet au sous-champ.
+- Pas de citation Markdown `>` dans le texte littéraire : réservé aux directives `> Module` et `> Usage de`.
 
 ## Règles
 

@@ -357,12 +357,58 @@ Le choix des tâches 1 et 2 est délibéré : ce sont les incertitudes technique
     - Deux tests d'alignement portent `[omp]` : 400 et 31 000 foyers font passer la génération synthétique par sa région parallèle. Sous TSan avec GCC, c'est la fausse course connue de libgomp (tâche 0), constatée au premier passage de `check-full.sh`.
     - Vérifié en local : `scripts/check-full.sh` avec GCC 13 : dev 67/67, tsan 58/58 (sans `[omp]`), release 67/67, `clerk test` vert. Clang non relancé pour cette tâche.
 
-- [ ] **8. Régime général simplifié en Catala**
+- [x] **8. Régime général simplifié en Catala**
   - Acquisition : trimestres et salaires portés au compte.
   - Liquidation : salaire annuel moyen, taux, décote / surcote, proratisation.
   - Adaptateur `LegislationBackend` par lot (SPEC.md § 7.2).
   - Registre des écarts au droit à jour.
   - *Fin* : au moins 6 cas types (skill `cas-type`), dont des cas limites aux seuils, verts en Catala et en C++.
+  - *Notes* :
+    - **Sources** : Légifrance refuse les accès automatisés (HTTP 403). Les textes ont été lus dans des documents officiels téléchargeables, aucun article de presse :
+      - LFSS 2026 (loi n° 2025-1403 du 30/12/2025), art. 105 : texte adopté n° 199 de l'Assemblée nationale, p. 125-131 ;
+      - circulaires CNAV 2023-19 (barèmes LFRSS 2023), 2026-07 (barèmes pour un effet à partir du 01/09/2026, départ le 1er du mois, décote R. 351-27), 2025-29 (coefficients 2026), 2025-33 (SMIC 2026, 150 heures), 2026-01 (PASS 2026, pension maximale), 2018-04 (surcote), 2017-27 et 2026-18 (années du SAM), 2020-18 (chômage, 50 jours).
+      - **Signalé, non deviné** : numéros des décrets SMIC avant 2026 non relevés (série INSEE + date du JO) ; fondement du montant maximum de pension non relu (EAD-014) ; aucun texte trouvé sur les arrondis du SAM et du montant (EAD-013).
+    - **Trois points tranchés sur les textes** :
+      - SAM : seules comptent les années ayant validé au moins un trimestre cotisé (circulaires 2017-27, 2026-18) ;
+      - un assuré né le 1er du mois peut partir le jour même où il atteint l'âge (circulaires 2023-19 et 2026-07) ;
+      - arrondis : partie entière pour les trimestres cotisés et assimilés, entier supérieur pour la décote par l'âge (R. 351-27), un seul arrondi au centime sur le montant mensuel (EAD-013).
+    - **Écart au plan de session** : R. 351-27 ne plafonne pas la décote à 20 trimestres. Le levier `plafond_trimestres_decote` est retiré. Le maximum effectif vient de l'âge (17 trimestres, 39,375 % pour un AOD de 62 a 9 m). Le cas « plafond de la décote » devient donc ce maximum de génération, plus un levier d'âge abaissé de 3 ans, qui donne 26 trimestres.
+    - **Droit** (`legislation/regime_general/`) :
+      - `rg_parametres` : AOD, durée requise et âge d'annulation par génération et par date d'effet. Le barème LFRSS 2023 est étiqueté ; les exceptions LFSS 2026 s'appliquent à partir du 01/09/2026 ;
+      - `rg_acquisition` : R. 351-9 (150 h de SMIC au 1er janvier), R. 351-12 (50 jours de chômage indemnisé), au plus 4 trimestres, salaire porté au compte écrêté au PASS ;
+      - `rg_liquidation` :
+        - SAM des 25 meilleures années revalorisées (tri avec départage par l'année), en décimal exact ;
+        - taux plein par la durée ou par l'âge ; décote au minimum des deux manques ;
+        - surcote d'après les totaux annuels (EAD-010) ; proratisation ;
+        - pension nulle si le droit n'est pas ouvert.
+      - Leviers en `contexte` sur les champs appelés : `decalage_age_ouverture_droits`, `decalage_duree_requise`, `age_annulation_decote`, `taux_plein`, `coefficient_minoration_par_trimestre`, `taux_surcote_par_trimestre`, `nombre_annees_sam`, `heures_smic_par_trimestre`, `jours_chomage_par_trimestre`, `trimestres_max_par_annee`.
+    - **Barèmes en données** (`legislation/baremes/*.csv`, une source par ligne) :
+      - PASS et SMIC au 1er janvier, de 2014 à 2026 ;
+      - coefficients de revalorisation pour un effet en 2026 (salaires de 1930 à 2025), recoupés automatiquement avec le texte de la circulaire 2025-29.
+      - Toute valeur absente donne `MissingBareme`. **Pour la tâche 9** : les salaires de l'année de la date d'effet n'ont pas de coefficient. La règle (exclusion du SAM ?) reste à relire avant de passer ces lignes à la liquidation.
+    - **Schéma** : `droits_rg::TrimestresValides` est remplacé par `TrimestresCotises` + `TrimestresAssimiles`, puisque la surcote ne compte que les cotisés. L'invariant `TrimestresOutOfRange` devient : chacun ≥ 0, et leur somme ≤ 4. Générateur de test et mutateurs adaptés. Nouveaux types `Jours`, `Taux` (cent-millièmes) et `Coefficient` (millièmes).
+    - **Adaptateur** :
+      - `backend.hpp` contient le concept `LegislationBackend` et `BatchResult = expected<void, vector<LegislationFailure{PersonId, erreur}>>` ;
+      - `CatalaBackend` :
+        - `acquisition_rg(Year, …)` et `liquidation_rg(…)`, avec une carrière au format CSR ;
+        - leviers `ReformeRg` ;
+      - `catala_glue` :
+        - verrou de processus ;
+        - reprise à la ligne suivante après une erreur ;
+        - `catala_free_all` toutes les 1 024 lignes et après chaque échec ;
+        - suppression LSan définie une seule fois.
+      - `essai_c` est réécrit sur la même glue.
+    - **Défaut du runtime constaté** : le tas de `catala_malloc` reste désaligné après une assertion en échec (UBSan). Il est contourné par un `catala_free_all` après chaque échec (`mesures-catala-J1.md` § 4).
+    - **Cas types** : Clerk, 15/15 en interprété et en C. Les cas 1 à 8 et le chômage sont rejoués via l'adaptateur dans `tests/legislation/test_regime_general.cpp` : mêmes résultats au centime. Les bornes de génération de `rg_parametres` ne sont testées qu'en Clerk.
+      - Tests C++ en plus :
+        - barème absent → `MissingBareme` sur la bonne personne, et les lignes avant et après sont calculées ;
+        - assertion Catala → `AssertionFailed` ;
+        - `SizeMismatch` ;
+        - 4 threads OpenMP → résultats identiques.
+      - Démonstration : une valeur attendue altérée (1 350,10 → 1 350,11 €) fait échouer Clerk ; le coefficient 1983 altéré dans le CSV fait échouer 4 assertions C++. Tout a été restauré.
+    - GCC 13 à -O2 : `std::istreambuf_iterator` déclenche un faux positif de `-Wnull-dereference`. Le chargeur lit donc ligne à ligne (`std::getline`).
+    - Vérifié en local : `scripts/check-full.sh` avec GCC 13 : dev 76/76, tsan 66/66 (sans `[omp]`), release 76/76, `clerk test` 15/15 en interprété et 15/15 en C.
+      - Clang 19 non relancé : `libomp-19-dev` n'est pas installé sur la machine. La CI couvre Clang 19 en dev et en tsan, dont le test `[omp]` du backend sous TSan.
 
 - [ ] **9. Bilan annuel, droits rejoués, départ au taux plein**
   - Droits à T0 obtenus en rejouant l'acquisition sur les épisodes passés ; pensions des retraités de 2020 obtenues en rejouant la liquidation.

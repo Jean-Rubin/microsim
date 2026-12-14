@@ -1,0 +1,279 @@
+# Régime général : barèmes par génération et par date d'effet
+
+> Module Rg_parametres
+
+Ce module donne, pour un assuré du régime général, les trois paramètres qui
+dépendent de sa génération (date de naissance) et de la date d'effet de sa
+pension :
+
+- l'**âge d'ouverture des droits** (article L. 161-17-2 du code de la sécurité
+  sociale, ci-après CSS) ;
+- la **durée d'assurance requise** pour le taux plein, qui est aussi la durée
+  de référence de la proratisation (article L. 161-17-3 CSS) ;
+- l'**âge d'annulation de la décote** (article L. 351-8, 1° CSS).
+
+Deux rédactions coexistent depuis la loi de financement de la sécurité sociale
+pour 2026 : celle issue de la loi n° 2023-270 du 14 avril 2023 (LFRSS 2023),
+qui reste applicable aux pensions prenant effet avant le 1er septembre 2026,
+et celle issue de l'article 105 de la loi n° 2025-1403 du 30 décembre 2025
+(LFSS 2026), qui s'applique aux pensions prenant effet à compter de cette date.
+Le code suit cette structure : la rédaction de 2023 est la règle générale
+(étiquette `lfrss_2023`), celle de 2026 en est l'exception, conditionnée par
+la date d'effet.
+
+Sources lues (Légifrance refusant les accès automatisés, les textes ont été lus
+dans des documents officiels téléchargeables) :
+
+- article 105 de la LFSS 2026, dans le texte définitif adopté par l'Assemblée
+  nationale le 16 décembre 2025 (texte adopté n° 199, p. 125 à 131) ;
+- circulaire CNAV n° 2026-07 du 5 mars 2026, « Âge légal de la retraite et
+  durée d'assurance pour les assurés nés à compter du 1er septembre 1961 dont
+  la retraite prend effet à compter du 1er septembre 2026 », § 1.1, 2.1, 3.1
+  et annexes ;
+- circulaire CNAV n° 2023-19 du 15 septembre 2023, même objet pour les
+  retraites prenant effet à compter du 1er septembre 2023, § 1 et 2 (annulée et
+  remplacée par la circulaire CNAV n° 2024-25 du 1er août 2024, non relue :
+  les valeurs par génération ci-dessous sont celles que la circulaire 2026-07
+  déclare « restées opposables » avant le 1er septembre 2026).
+
+**Écart au droit** : les générations nées avant le 1er janvier 1958 reçoivent
+le barème de la génération 1958 (EAD-011 de `docs/ecarts-au-droit.md`).
+
+```catala-metadata
+déclaration champ d'application ParametresGeneration:
+  entrée date_naissance contenu date
+  entrée date_effet contenu date
+  résultat age_ouverture_droits contenu durée
+  résultat duree_requise contenu entier
+  résultat age_annulation_decote contenu durée
+```
+
+## Âge d'ouverture des droits
+
+### Rédaction issue de la LFRSS 2023 (pensions prenant effet avant le 1er septembre 2026)
+
+Article L. 161-17-2 CSS, issu de l'article 10 de la loi n° 2023-270 du
+14 avril 2023, et article D. 161-2-1-9 CSS (décret n° 2023-436 du 3 juin 2023) :
+l'âge est fixé à 64 ans pour les assurés nés à compter du 1er janvier 1968, et
+relevé de trois mois par génération pour les assurés nés entre le
+1er septembre 1961 et le 31 décembre 1967. Il est de 62 ans pour les assurés
+nés entre le 1er janvier 1955 et le 31 août 1961.
+
+Tableau de la circulaire CNAV n° 2023-19, § 1 : 62 ans et 3 mois (du
+1er septembre au 31 décembre 1961), 62 ans et 6 mois (1962), 62 ans et 9 mois
+(1963), 63 ans (1964), 63 ans et 3 mois (1965), 63 ans et 6 mois (1966),
+63 ans et 9 mois (1967), 64 ans (à partir de 1968).
+
+```catala
+champ d'application ParametresGeneration:
+  # Ajout d'une durée à une date : quand le jour n'existe pas dans le mois
+  # d'arrivée (né un 31 + 9 mois, né un 29 février), on retient le dernier
+  # jour du mois. Le choix est sans effet sur la date d'effet possible, qui
+  # est le premier jour du mois qui suit (voir Rg_liquidation), ni sur le
+  # décompte des trimestres manquants (arrondi au trimestre supérieur).
+  date arrondi inférieur
+
+  # EAD-011 : générations nées avant 1958, barème de la génération 1958.
+  étiquette lfrss_2023 définition age_ouverture_droits
+    sous condition date_naissance < |1961-09-01|
+    conséquence égal à 62 an
+  étiquette lfrss_2023 définition age_ouverture_droits
+    sous condition date_naissance >= |1961-09-01| et date_naissance < |1962-01-01|
+    conséquence égal à 62 an + 3 mois
+  étiquette lfrss_2023 définition age_ouverture_droits
+    sous condition date_naissance >= |1962-01-01| et date_naissance < |1963-01-01|
+    conséquence égal à 62 an + 6 mois
+  étiquette lfrss_2023 définition age_ouverture_droits
+    sous condition date_naissance >= |1963-01-01| et date_naissance < |1964-01-01|
+    conséquence égal à 62 an + 9 mois
+  étiquette lfrss_2023 définition age_ouverture_droits
+    sous condition date_naissance >= |1964-01-01| et date_naissance < |1965-01-01|
+    conséquence égal à 63 an
+  étiquette lfrss_2023 définition age_ouverture_droits
+    sous condition date_naissance >= |1965-01-01| et date_naissance < |1966-01-01|
+    conséquence égal à 63 an + 3 mois
+  étiquette lfrss_2023 définition age_ouverture_droits
+    sous condition date_naissance >= |1966-01-01| et date_naissance < |1967-01-01|
+    conséquence égal à 63 an + 6 mois
+  étiquette lfrss_2023 définition age_ouverture_droits
+    sous condition date_naissance >= |1967-01-01| et date_naissance < |1968-01-01|
+    conséquence égal à 63 an + 9 mois
+  étiquette lfrss_2023 définition age_ouverture_droits
+    sous condition date_naissance >= |1968-01-01|
+    conséquence égal à 64 an
+```
+
+### Rédaction issue de la LFSS 2026 (pensions prenant effet à compter du 1er septembre 2026)
+
+Article 105 de la loi n° 2025-1403 du 30 décembre 2025 :
+
+    I. – Le code de la sécurité sociale est ainsi modifié :
+
+    1° L'article L. 161-17-2 est ainsi modifié :
+
+    a) À la fin du premier alinéa, l'année : « 1968 » est remplacée par
+    l'année : « 1969 » ;
+
+    b) Le second alinéa est remplacé par neuf alinéas ainsi rédigés :
+
+    « Cet âge est fixé à :
+
+    « 1° Soixante-deux ans et trois mois, pour les assurés nés entre le
+    1er septembre 1961 et le 31 décembre 1961 ;
+
+    « 2° Soixante-deux ans et six mois, pour les assurés nés en 1962 ;
+
+    « 3° Soixante-deux ans et neuf mois, pour les assurés nés entre le
+    1er janvier 1963 et le 31 mars 1965 ;
+
+    « 4° Soixante-trois ans, pour les assurés nés entre le 1er avril et le
+    31 décembre 1965 ;
+
+    « 5° Soixante-trois ans et trois mois, pour les assurés nés en 1966 ;
+
+    « 6° Soixante-trois ans et six mois, pour les assurés nés en 1967 ;
+
+    « 7° Soixante-trois ans et neuf mois, pour les assurés nés en 1968.
+
+    « Pour les assurés nés avant le 1er septembre 1961, il est celui
+    applicable en application du présent article dans sa rédaction antérieure
+    à la loi n° du de financement de la sécurité sociale pour 2026. » ;
+
+    […]
+
+    VI. – Le présent article s'applique aux pensions prenant effet à compter
+    du 1er septembre 2026, à l'exception du IV, qui s'applique aux pensions
+    prenant effet à compter du 1er mars 2026.
+
+Le premier alinéa de L. 161-17-2 fixe à 64 ans l'âge des assurés nés à
+compter du 1er janvier 1969 (circulaire CNAV n° 2026-07, § 1.1 : « L'âge cible
+de 64 [ans] à compter de la génération 1969 (au lieu de 1968) »). Les assurés
+nés avant le 1er septembre 1961 gardent l'âge de la rédaction antérieure :
+la règle générale ci-dessus s'applique, sans exception.
+
+```catala
+champ d'application ParametresGeneration:
+  exception lfrss_2023 définition age_ouverture_droits
+    sous condition date_effet >= |2026-09-01|
+      et date_naissance >= |1961-09-01| et date_naissance < |1962-01-01|
+    conséquence égal à 62 an + 3 mois
+  exception lfrss_2023 définition age_ouverture_droits
+    sous condition date_effet >= |2026-09-01|
+      et date_naissance >= |1962-01-01| et date_naissance < |1963-01-01|
+    conséquence égal à 62 an + 6 mois
+  exception lfrss_2023 définition age_ouverture_droits
+    sous condition date_effet >= |2026-09-01|
+      et date_naissance >= |1963-01-01| et date_naissance < |1965-04-01|
+    conséquence égal à 62 an + 9 mois
+  exception lfrss_2023 définition age_ouverture_droits
+    sous condition date_effet >= |2026-09-01|
+      et date_naissance >= |1965-04-01| et date_naissance < |1966-01-01|
+    conséquence égal à 63 an
+  exception lfrss_2023 définition age_ouverture_droits
+    sous condition date_effet >= |2026-09-01|
+      et date_naissance >= |1966-01-01| et date_naissance < |1967-01-01|
+    conséquence égal à 63 an + 3 mois
+  exception lfrss_2023 définition age_ouverture_droits
+    sous condition date_effet >= |2026-09-01|
+      et date_naissance >= |1967-01-01| et date_naissance < |1968-01-01|
+    conséquence égal à 63 an + 6 mois
+  exception lfrss_2023 définition age_ouverture_droits
+    sous condition date_effet >= |2026-09-01|
+      et date_naissance >= |1968-01-01| et date_naissance < |1969-01-01|
+    conséquence égal à 63 an + 9 mois
+  exception lfrss_2023 définition age_ouverture_droits
+    sous condition date_effet >= |2026-09-01|
+      et date_naissance >= |1969-01-01|
+    conséquence égal à 64 an
+```
+
+## Durée d'assurance requise
+
+### Rédaction issue de la LFRSS 2023
+
+Article L. 161-17-3 CSS issu de la loi n° 2023-270 du 14 avril 2023, tel que
+le reproduit la circulaire CNAV n° 2023-19, § 2 (« durée d'assurance requise
+pour la retraite à taux plein et dénominateur du prorata de pension ») :
+167 trimestres pour les assurés nés en 1958, 1959 et 1960 ; 168 du 1er janvier
+au 31 août 1961 ; 169 du 1er septembre 1961 au 31 décembre 1962 ; 170 en
+1963 ; 171 en 1964 ; 172 à partir de 1965.
+
+La circulaire CNAV n° 2026-07, § 2.1, confirme que « la durée de
+171 trimestres pour les assurés nés en 1964 et celle de 172 trimestres pour
+les assurés nés en 1965 reste opposable aux assurés prenant leur retraite
+avant le 1er septembre 2026 ».
+
+```catala
+champ d'application ParametresGeneration:
+  # EAD-011 : générations nées avant 1958, barème de la génération 1958.
+  étiquette lfrss_2023 définition duree_requise
+    sous condition date_naissance < |1961-01-01|
+    conséquence égal à 167
+  étiquette lfrss_2023 définition duree_requise
+    sous condition date_naissance >= |1961-01-01| et date_naissance < |1961-09-01|
+    conséquence égal à 168
+  étiquette lfrss_2023 définition duree_requise
+    sous condition date_naissance >= |1961-09-01| et date_naissance < |1963-01-01|
+    conséquence égal à 169
+  étiquette lfrss_2023 définition duree_requise
+    sous condition date_naissance >= |1963-01-01| et date_naissance < |1964-01-01|
+    conséquence égal à 170
+  étiquette lfrss_2023 définition duree_requise
+    sous condition date_naissance >= |1964-01-01| et date_naissance < |1965-01-01|
+    conséquence égal à 171
+  étiquette lfrss_2023 définition duree_requise
+    sous condition date_naissance >= |1965-01-01|
+    conséquence égal à 172
+```
+
+### Rédaction issue de la LFSS 2026
+
+Article 105 de la loi n° 2025-1403 du 30 décembre 2025 :
+
+    2° L'article L. 161-17-3 est ainsi modifié :
+
+    a) À la fin du 4°, les mots : « en 1963 » sont remplacés par les mots :
+    « entre le 1er janvier 1963 et le 31 mars 1965 » ;
+
+    b) À la fin du 5°, les mots : « en 1964 » sont remplacés par les mots :
+    « entre le 1er avril 1965 et le 31 décembre 1965 » ;
+
+    c) À la fin du 6°, l'année : « 1965 » est remplacée par l'année : « 1966 ».
+
+Soit, d'après le tableau de la circulaire CNAV n° 2026-07, § 2.1 : 170
+trimestres du 1er janvier 1963 au 31 mars 1965 (4°), 171 du 1er avril au
+31 décembre 1965 (5°), 172 à partir de 1966 (6°). Les 1° à 3° (générations
+1958 à 1962) ne sont pas modifiés.
+
+```catala
+champ d'application ParametresGeneration:
+  exception lfrss_2023 définition duree_requise
+    sous condition date_effet >= |2026-09-01|
+      et date_naissance >= |1963-01-01| et date_naissance < |1965-04-01|
+    conséquence égal à 170
+  exception lfrss_2023 définition duree_requise
+    sous condition date_effet >= |2026-09-01|
+      et date_naissance >= |1965-04-01| et date_naissance < |1966-01-01|
+    conséquence égal à 171
+  exception lfrss_2023 définition duree_requise
+    sous condition date_effet >= |2026-09-01|
+      et date_naissance >= |1966-01-01|
+    conséquence égal à 172
+```
+
+## Âge d'annulation de la décote
+
+Article L. 351-8, 1° CSS, tel que le présente la circulaire CNAV n° 2026-07,
+§ 3.1 : bénéficient du taux plein « les assurés qui atteignent l'âge mentionné
+au 1er alinéa de l'article L. 161-17-2 (64 ans), augmenté de 3 années ».
+« Ainsi l'âge du taux plein est maintenu à 67 ans pour les assurés nés à
+compter du 1er septembre 1961. » Le tableau du même paragraphe donne aussi
+67 ans pour les générations 1955 à 1961 (âge légal de 62 ans + 5 ans).
+L'article 105 de la LFSS 2026 ne modifie pas l'article L. 351-8.
+
+```catala
+champ d'application ParametresGeneration:
+  # EAD-011 : générations nées avant 1958, barème de la génération 1958
+  # (67 ans, valeur que le droit donne d'ailleurs dès la génération 1955).
+  définition age_annulation_decote égal à 64 an + 3 an
+```

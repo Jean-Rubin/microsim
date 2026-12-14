@@ -1,9 +1,14 @@
 # Configuration Clerk du projet (voir legislation/README.md).
 [project]
-include_dirs = [ "essais", "essais/tests" ]
+include_dirs = [ "essais", "essais/tests", "regime_general", "regime_general/tests" ]
 
-# Cible compilée en C et liée au moteur C++ (cmake/catala.cmake).
+# Cibles compilées en C et liées au moteur C++ (cmake/catala.cmake).
 [[target]]
 name = "essais"
 modules = [ "Essai_c" ]
+backends = [ "c" ]
+
+[[target]]
+name = "regime_general"
+modules = [ "Rg_parametres", "Rg_acquisition", "Rg_liquidation" ]
 backends = [ "c" ]

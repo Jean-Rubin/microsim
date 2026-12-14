@@ -1,0 +1,130 @@
+# Cas types : acquisition annuelle au régime général
+
+> Usage de Rg_acquisition
+
+Barèmes de l'année 2026 (fichier `legislation/baremes/pass_smic.csv`) :
+
+- SMIC horaire au 1er janvier 2026 : 12,02 € (décret n° 2025-1228 du
+  17 décembre 2025, JO du 18 décembre 2025 ; circulaire CNAV n° 2025-33) ;
+- plafond annuel de la sécurité sociale 2026 : 48 060 € (arrêté du
+  22 décembre 2025, JO du 23 décembre 2025 ; circulaire CNAV n° 2026-01).
+
+Salaire validant un trimestre : 150 × 12,02 € = 1 803,00 € (circulaire CNAV
+n° 2025-33, § 2.2 : « 1 803 » euros pour un trimestre en 2026).
+
+## Cas 6 : salaire au-dessus du plafond
+
+Salaire 2026 : 60 000 €, aucun chômage.
+
+- salaire porté au compte = min(60 000 €, 48 060 €) = 48 060,00 € ;
+- trimestres cotisés = min(partie entière de 60 000 / 1 803, 4)
+  = min(33, 4) = 4 ;
+- trimestres assimilés = min(0 / 50, 4 − 4) = 0.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestAuDessusDuPlafond:
+  résultat a contenu Rg_acquisition.AcquisitionAnnuelle
+```
+
+```catala
+champ d'application TestAuDessusDuPlafond:
+  définition a égal à résultat de Rg_acquisition.AcquisitionAnnuelle avec {
+    -- salaire_annuel: 60 000 €
+    -- jours_chomage_indemnise: 0
+    -- smic_horaire_1er_janvier: 12,02 €
+    -- plafond_annuel: 48 060 €
+  }
+  assertion (a.salaire_porte_au_compte = 48 060 €)
+  assertion (a.trimestres_cotises = 4)
+  assertion (a.trimestres_assimiles = 0)
+```
+
+## Cas 7 : salaire exactement égal au seuil d'un trimestre
+
+- 1 803,00 € : 1 803,00 / 1 803,00 = 1 exactement → 1 trimestre ;
+- 1 802,99 € : 1 802,99 / 1 803,00 = 0,99999… → partie entière 0 trimestre.
+
+Le salaire porté au compte est le salaire lui-même (sous le plafond).
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestSeuilExactTrimestre:
+  résultat seuil contenu Rg_acquisition.AcquisitionAnnuelle
+  résultat sous_le_seuil contenu Rg_acquisition.AcquisitionAnnuelle
+```
+
+```catala
+champ d'application TestSeuilExactTrimestre:
+  définition seuil égal à résultat de Rg_acquisition.AcquisitionAnnuelle avec {
+    -- salaire_annuel: 1 803 €
+    -- jours_chomage_indemnise: 0
+    -- smic_horaire_1er_janvier: 12,02 €
+    -- plafond_annuel: 48 060 €
+  }
+  définition sous_le_seuil égal à résultat de Rg_acquisition.AcquisitionAnnuelle avec {
+    -- salaire_annuel: 1 802,99 €
+    -- jours_chomage_indemnise: 0
+    -- smic_horaire_1er_janvier: 12,02 €
+    -- plafond_annuel: 48 060 €
+  }
+  assertion (seuil.trimestres_cotises = 1)
+  assertion (seuil.salaire_porte_au_compte = 1 803 €)
+  assertion (sous_le_seuil.trimestres_cotises = 0)
+  assertion (sous_le_seuil.salaire_porte_au_compte = 1 802,99 €)
+```
+
+## Chômage indemnisé : trimestres assimilés et limite de quatre
+
+Article R. 351-12 4° c) CSS (circulaire CNAV n° 2020-18) : un trimestre par
+tranche entière de 50 jours, total de l'année limité à quatre.
+
+- Salaire 5 409 € (3 × 1 803 €) et 120 jours : cotisés = 3 ;
+  assimilés = min(partie entière de 120 / 50 = 2, 4 − 3 = 1) = 1 ;
+  total 4.
+- Aucun salaire et 120 jours : assimilés = min(2, 4) = 2.
+- 49 jours : partie entière de 49 / 50 = 0. 50 jours : 1.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestChomageIndemnise:
+  résultat limite contenu Rg_acquisition.AcquisitionAnnuelle
+  résultat chomage_seul contenu Rg_acquisition.AcquisitionAnnuelle
+  résultat j49 contenu Rg_acquisition.AcquisitionAnnuelle
+  résultat j50 contenu Rg_acquisition.AcquisitionAnnuelle
+```
+
+```catala
+champ d'application TestChomageIndemnise:
+  définition limite égal à résultat de Rg_acquisition.AcquisitionAnnuelle avec {
+    -- salaire_annuel: 5 409 €
+    -- jours_chomage_indemnise: 120
+    -- smic_horaire_1er_janvier: 12,02 €
+    -- plafond_annuel: 48 060 €
+  }
+  définition chomage_seul égal à résultat de Rg_acquisition.AcquisitionAnnuelle avec {
+    -- salaire_annuel: 0 €
+    -- jours_chomage_indemnise: 120
+    -- smic_horaire_1er_janvier: 12,02 €
+    -- plafond_annuel: 48 060 €
+  }
+  définition j49 égal à résultat de Rg_acquisition.AcquisitionAnnuelle avec {
+    -- salaire_annuel: 0 €
+    -- jours_chomage_indemnise: 49
+    -- smic_horaire_1er_janvier: 12,02 €
+    -- plafond_annuel: 48 060 €
+  }
+  définition j50 égal à résultat de Rg_acquisition.AcquisitionAnnuelle avec {
+    -- salaire_annuel: 0 €
+    -- jours_chomage_indemnise: 50
+    -- smic_horaire_1er_janvier: 12,02 €
+    -- plafond_annuel: 48 060 €
+  }
+  assertion (limite.trimestres_cotises = 3)
+  assertion (limite.trimestres_assimiles = 1)
+  assertion (chomage_seul.trimestres_cotises = 0)
+  assertion (chomage_seul.trimestres_assimiles = 2)
+  assertion (chomage_seul.salaire_porte_au_compte = 0 €)
+  assertion (j49.trimestres_assimiles = 0)
+  assertion (j50.trimestres_assimiles = 1)
+```

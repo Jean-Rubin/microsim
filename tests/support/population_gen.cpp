@@ -229,8 +229,11 @@ Population build(const PopulationPlan& plan, const ValidationBounds& bounds) {
             if (y > last_year) {
                 break;
             }
-            add_droits_rg(pop, id, y, Cents{dp.salaire % 5'000'000},
-                          Trimestres{static_cast<std::int32_t>(dp.trimestres % 5)});
+            // Total dans [0, 4], réparti entre cotisés et assimilés.
+            const auto total = static_cast<std::int32_t>(dp.trimestres % 5);
+            const auto cotises = static_cast<std::int32_t>((dp.trimestres / 5) % static_cast<std::uint32_t>(total + 1));
+            add_droits_rg(pop, id, y, Cents{dp.salaire % 5'000'000}, Trimestres{cotises},
+                          Trimestres{total - cotises});
             y += years{1 + static_cast<int>(dp.skip % 3)};
         }
 
@@ -285,10 +288,12 @@ EpisodeId add_episode(Population& pop, PersonId p, Date start, std::optional<Dat
                                         Field<episodes::Wage>{wage});
 }
 
-DroitsRgId add_droits_rg(Population& pop, PersonId p, Year year, Cents salaire, Trimestres trimestres) {
+DroitsRgId add_droits_rg(Population& pop, PersonId p, Year year, Cents salaire, Trimestres cotises,
+                         Trimestres assimiles) {
     return pop.table<DroitsRg>().append(Field<droits_rg::Person>{p}, Field<droits_rg::Year>{year},
                                         Field<droits_rg::SalairePorteAuCompte>{salaire},
-                                        Field<droits_rg::TrimestresValides>{trimestres});
+                                        Field<droits_rg::TrimestresCotises>{cotises},
+                                        Field<droits_rg::TrimestresAssimiles>{assimiles});
 }
 
 PensionId add_pension(Population& pop, PersonId p, Date start, Cents monthly_amount) {

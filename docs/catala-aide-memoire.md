@@ -2,13 +2,14 @@
 
 Résumé dans nos propres mots de ce qui sert au projet, pour Catala 1.3.2. Ce n'est pas un substitut à la documentation officielle (https://book.catala-lang.org/fr/), qui fait foi.
 
-Légende : **[vérifié]** = écrit et compilé dans ce dépôt (`legislation/essais/`) ; **[doc]** = lu dans la documentation, pas encore essayé ici.
+Légende : **[vérifié]** = écrit et compilé dans ce dépôt (`legislation/essais/`, `legislation/regime_general/`) ; **[doc]** = lu dans la documentation, pas encore essayé ici.
 
 ## Fichier littéraire
 
 - Extension `.catala_fr`. Le fichier est du Markdown (variante Pandoc) : la prose porte le texte de loi, le code vit dans des blocs délimités. **[vérifié]**
 - Bloc de code : une ligne ` ```catala ` en début de ligne, sans espace, puis une ligne ` ``` ` seule pour fermer. Pas de blocs imbriqués. **[vérifié]**
 - Bloc ` ```catala-metadata ` : même syntaxe, mais ses déclarations sont **publiques** (visibles des autres modules). Dans un bloc ` ```catala `, elles restent privées au module. **[vérifié]**
+- **Pas de citation Markdown `>`** : une ligne qui commence par `>` est une directive (`> Module`, `> Usage de`), et le texte cité déclenche une erreur d'analyse. Citer un article en bloc indenté de 4 espaces. **[vérifié]**
 - Titres Markdown `#`, `##`… pour la structure (livre, article). Dans un bloc de code, `#` commence un commentaire, et `##` une documentation attachée à la déclaration suivante. **[doc]**
 
 ## Modules
@@ -103,4 +104,32 @@ Syntaxe minimale **[vérifié]** :
   exception base définition e sous condition x > 5 conséquence égal à 0
 ```
 
-Mécanisme central de Catala pour suivre la structure « règle générale, puis dérogations » des textes : une définition étiquetée, puis des définitions marquées comme exceptions, chacune sous une condition (`sous condition … conséquence`). Si deux définitions s'appliquent à la fois sans relation d'exception, l'exécution échoue (« conflit »). Si aucune ne s'applique, elle échoue aussi (« aucune valeur »). **[doc]** À détailler à la tâche 8, avec des exemples vérifiés.
+Mécanisme central de Catala pour suivre la structure « règle générale, puis dérogations » des textes : une définition étiquetée, puis des définitions marquées comme exceptions, chacune sous une condition (`sous condition … conséquence`). Si deux définitions s'appliquent à la fois sans relation d'exception, l'exécution échoue (« conflit »). Si aucune ne s'applique, elle échoue aussi (« aucune valeur »). **[vérifié]**
+
+Une même étiquette peut porter **plusieurs morceaux** de définition, chacun sous sa condition (une tranche de générations par morceau) ; une exception à l'étiquette l'emporte sur tous **[vérifié]** (`rg_parametres.catala_fr`, barème LFRSS 2023 puis exceptions LFSS 2026 pour les dates d'effet à partir du 01/09/2026) :
+
+```catala
+  étiquette lfrss_2023 définition age_ouverture_droits
+    sous condition date_naissance >= |1964-01-01| et date_naissance < |1965-01-01|
+    conséquence égal à 63 an
+  # … un morceau par tranche, tous étiquetés lfrss_2023 …
+  exception lfrss_2023 définition age_ouverture_droits
+    sous condition date_effet >= |2026-09-01|
+      et date_naissance >= |1963-01-01| et date_naissance < |1965-04-01|
+    conséquence égal à 62 an + 9 mois
+```
+
+## Listes, fonctions et bibliothèque standard **[vérifié]**
+
+- Filtre : `liste de l parmi carriere tel que l.trimestres_cotises >= 1`.
+- Transformation : `transforme chaque x parmi L en x.montant`.
+- Tri : `trie tout s parmi L par ordre décroissant de s.montant puis - s.annee` (`puis` départage ; le mot-clé de liaison est `tout`).
+- Taille et concaténation : `nombre de L`, `L1 ++ L2`.
+- Les fonctions de la bibliothèque standard exigent le **préfixe du module** : `Liste.séquence`, `Liste.nième_élément`, `Entier.min`, `Entier.positif`, `Entier.somme`, `Décimal.somme`, `Décimal.arrondi_par_excès`, `Argent.min`, `Date.accès_jour`, `Date.accès_mois`, `Date.accès_année`, `Date.depuis_année_mois_jour`.
+- **`Liste.séquence de a, b` exclut `b`** : intervalle [a, b), contrairement à ce que laisse entendre sa documentation. Écrire `Liste.séquence de debut, (fin + 1)`.
+- `Liste.nième_élément` renvoie une option : `selon … sous forme -- Présent contenu x : … -- Absent : impossible`.
+- Fonction globale : `déclaration f contenu T dépend de x contenu T1, y contenu T2 égal à …`.
+- Liaison locale : `soit x égal à … dans …`.
+- Précédence : parenthéser les arguments composés (`Entier.min de 2, (n + 1)`), sinon erreur d'analyse ou sens inattendu.
+- Dates : `date arrondi inférieur` se déclare dans le bloc du champ d'application ; `|2026-09-01|` ; `62 an + 9 mois`.
+- Arithmétique : `argent × décimal` arrondit au centime le plus proche (égalité loin de zéro) ; `entier de` tronque un décimal.

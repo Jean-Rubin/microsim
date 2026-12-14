@@ -1,0 +1,112 @@
+# Régime général : acquisition annuelle des droits
+
+> Module Rg_acquisition
+
+Ce module calcule, pour une année civile, ce que l'assuré acquiert au régime
+général : le salaire porté à son compte et les trimestres validés, cotisés
+ou assimilés. Il est appelé une fois par année et par personne, à partir du
+bilan annuel (SPEC.md § 3.1, tâche 9 de `docs/plan-J1.md`).
+
+Les séries annuelles (plafond de la sécurité sociale, SMIC horaire) sont des
+**données** : l'appelant fournit la valeur de l'année (fichier
+`legislation/baremes/pass_smic.csv`, chaque ligne citant son texte). Le droit
+qui les emploie est ici.
+
+Champ simplifié (registre `docs/ecarts-au-droit.md`) : seules les périodes
+d'emploi salarié et de chômage indemnisé sont prises en compte (EAD-008), et
+le plafond est appliqué au salaire de l'année entière, sans proratisation
+par période d'emploi (EAD-009).
+
+```catala-metadata
+déclaration champ d'application AcquisitionAnnuelle:
+  entrée salaire_annuel contenu argent
+  entrée jours_chomage_indemnise contenu entier
+  entrée smic_horaire_1er_janvier contenu argent
+  entrée plafond_annuel contenu argent
+  contexte heures_smic_par_trimestre contenu entier
+  contexte jours_chomage_par_trimestre contenu entier
+  contexte trimestres_max_par_annee contenu entier
+  résultat salaire_porte_au_compte contenu argent
+  résultat trimestres_cotises contenu entier
+  résultat trimestres_assimiles contenu entier
+```
+
+Les entrées sont des grandeurs positives ou nulles ; l'adaptateur le garantit,
+le code le vérifie.
+
+```catala
+champ d'application AcquisitionAnnuelle:
+  assertion salaire_annuel >= 0 €
+  assertion jours_chomage_indemnise >= 0
+  assertion smic_horaire_1er_janvier > 0 €
+  assertion plafond_annuel > 0 €
+```
+
+## Trimestres cotisés
+
+Article R. 351-9 CSS, tel que le présente la circulaire CNAV n° 2025-33 du
+23 décembre 2025, § 2.2 : l'assuré valide autant de trimestres que le salaire
+annuel soumis à cotisation « représente de fois le montant du salaire minimum
+de croissance en vigueur au 1er janvier de l'année considérée calculé sur la
+base de 150 heures », dans la limite de quatre trimestres par année civile.
+La même circulaire en déduit, pour 2026 (SMIC horaire de 12,02 €), un salaire
+de 1 803 € par trimestre.
+
+La base de 150 heures s'applique depuis le 1er janvier 2014 (décret
+n° 2014-349 du 19 mars 2014, texte non relu). Les séries de SMIC du modèle
+commencent en 2014 : aucune année antérieure ne peut être calculée.
+
+**Arrondi** : « autant de trimestres que … représente de fois » désigne un
+nombre entier de fois, d'où la partie entière (`entier de` tronque vers zéro,
+ce qui vaut l'arrondi inférieur pour une grandeur positive).
+
+```catala
+champ d'application AcquisitionAnnuelle:
+  définition heures_smic_par_trimestre égal à 150
+  définition trimestres_max_par_annee égal à 4
+
+  définition trimestres_cotises égal à
+    Entier.min de
+      (entier de
+        (salaire_annuel / (smic_horaire_1er_janvier * heures_smic_par_trimestre))),
+      trimestres_max_par_annee
+```
+
+## Trimestres assimilés : chômage indemnisé
+
+Article R. 351-12 CSS, 4° c), tel que le présente la circulaire CNAV
+n° 2020-18 du 20 mars 2020 : il est validé autant de trimestres assimilés que
+l'assuré réunit de fois 50 jours de chômage indemnisé au cours de l'année
+civile, dans la limite de quatre trimestres. Le total des trimestres validés
+au titre d'une même année civile ne peut dépasser quatre.
+
+Le nombre de jours de chômage indemnisé de l'année vient du bilan annuel. Les
+jours de différé d'indemnisation, que la circulaire totalise avec les jours
+indemnisés, ne sont pas distingués dans le modèle (EAD-008).
+
+**Arrondi** : partie entière (« autant de trimestres que … réunit de fois
+50 jours »).
+
+```catala
+champ d'application AcquisitionAnnuelle:
+  définition jours_chomage_par_trimestre égal à 50
+
+  définition trimestres_assimiles égal à
+    Entier.min de
+      (entier de (jours_chomage_indemnise / jours_chomage_par_trimestre)),
+      (trimestres_max_par_annee - trimestres_cotises)
+```
+
+## Salaire porté au compte
+
+Article R. 351-29 CSS, tel que le présente la circulaire CNAV n° 2017-27 du
+21 juillet 2017 : les salaires annuels sont écrêtés « à hauteur du plafond
+annuel de la sécurité sociale en vigueur au cours de chaque année
+considérée ». Le salaire porté au compte est donc le salaire soumis à
+cotisation, dans la limite du plafond de l'année.
+
+```catala
+champ d'application AcquisitionAnnuelle:
+  définition salaire_porte_au_compte égal à
+    Argent.min de salaire_annuel, plafond_annuel
+```

@@ -7,6 +7,7 @@
 // forme (SPEC.md § 7.2) : appel par lot sur des colonnes, types du modèle en
 // entrée et en sortie, rien de propre à Catala dans cet en-tête.
 
+#include "microsim/legislation/backend.hpp"
 #include "microsim/types.hpp"
 
 #include <cstdint>
@@ -16,25 +17,14 @@
 
 namespace microsim::legislation {
 
-/// Échec d'un appel par lot à la législation.
-enum class LegislationError : std::uint8_t {
-    SizeMismatch,     ///< colonnes d'entrée et de sortie de longueurs différentes
-    AssertionFailed,  ///< une `assertion` du code législatif est fausse
-    NoValue,          ///< aucune définition ne s'applique
-    Conflict,         ///< plusieurs définitions s'appliquent à la fois
-    DivisionByZero,
-    Overflow,         ///< un montant calculé ne tient pas dans `Cents`
-    Other,
-};
-
 /// Variables `contexte` du champ d'application : absentes, le code Catala
 /// applique sa valeur par défaut ; présentes, elles la remplacent (SPEC.md § 7.5).
 struct EssaiContexte {
     std::optional<Trimestres> duree_requise;
 };
 
-/// Calcule `pension[i]` pour chaque ligne `i`. En cas d'échec, `pension` est
-/// dans un état indéterminé.
+/// Calcule `pension[i]` pour chaque ligne `i`. En cas d'échec, renvoie l'erreur de
+/// la première ligne en échec ; les autres lignes sont calculées.
 [[nodiscard]] std::expected<void, LegislationError> essai_proratisation(
     std::span<const Cents> sam, std::span<const Trimestres> trimestres,
     const EssaiContexte& contexte, std::span<Cents> pension) noexcept;

@@ -106,7 +106,8 @@ FiliationId add_filiation(Population& pop, PersonId parent, PersonId child,
                           Upbringing upbringing = Upbringing::Raised);
 EpisodeId add_episode(Population& pop, PersonId p, Date start, std::optional<Date> end, EpisodeState state,
                       Cents wage);
-DroitsRgId add_droits_rg(Population& pop, PersonId p, Year year, Cents salaire, Trimestres trimestres);
+DroitsRgId add_droits_rg(Population& pop, PersonId p, Year year, Cents salaire, Trimestres cotises,
+                         Trimestres assimiles = Trimestres{0});
 PensionId add_pension(Population& pop, PersonId p, Date start, Cents monthly_amount);
 /// Ligne de journal d'alignement : cellule alignée exactement (réalisé = cible), θ donné.
 AlignmentLogId add_alignment_log(Population& pop, Year year, DemographicEvent event, Sex sex, int age_min,

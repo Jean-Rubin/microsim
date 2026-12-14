@@ -82,7 +82,7 @@ enum class InvariantId : std::uint16_t {
     // Droits au régime général.
     DroitsRgYearOutOfRange = 60,  // année < naissance, >= année d'as_of, ou > année du décès
     DroitsRgYearOrder = 61,       // années d'une personne non strictement croissantes
-    TrimestresOutOfRange = 62,    // hors [0, 4] sur une année
+    TrimestresOutOfRange = 62,    // cotisés ou assimilés < 0, ou leur somme > 4 sur une année
     SalairePorteAuCompteNegative = 63,
     DroitsRgBeforeReplay = 64,  // ligne de droits avant le rejeu (PopulationBeforeReplay seulement)
 

@@ -77,17 +77,25 @@ C'est ce qui conditionne la réponse au § 7.4 (« parallélisme par thread ou p
 2. Faire accepter en amont le correctif du § 4 (supprimer `zconst_100`), ou l'appliquer localement en attendant ;
 3. Sérialiser les appels.
 
+**Choix provisoire (tâche 8)** : option 3. Tous les appels au runtime passent par un verrou de processus (`src/legislation/catala_glue.cpp`, `detail::run_rows`). Un appel depuis une région OpenMP est donc sûr, mais sérialisé ; le test `[omp]` de `tests/legislation/test_regime_general.cpp` le vérifie (4 threads, résultats identiques). La tâche 12 tranchera entre le correctif local et le parallélisme par processus.
+
 ## 4. Défaut constaté : fuite à l'initialisation
 
 Au premier `catala_do`, `catala_init` alloue `zconst_100` avec le `malloc` par défaut de GMP, *avant* d'installer son propre allocateur. Les appels suivants le réinitialisent sans libérer ce premier bloc. Il en résulte une fuite de 8 octets, une seule fois par processus. LeakSanitizer la signale dès qu'un processus fait deux appels.
 
-Elle est neutralisée de façon ciblée (`__lsan_default_suppressions`, motif `leak:catala_init`) dans `src/legislation/essai_c.cpp`.
+Elle est neutralisée de façon ciblée (`__lsan_default_suppressions`, motif `leak:catala_init`), définie une seule fois pour le processus dans `src/legislation/catala_glue.cpp`.
 
 **Signalement en amont** : deux issues sont rédigées, pas encore publiées, avec leurs reproductions minimales. La première couvre la fuite et le plantage multi-thread, qui ont la même cause (`zconst_100`) ; la seconde, le pointeur nul de `catala_malloc`. Le correctif proposé supprime `zconst_100` : on divise directement par 100 (`mpz_tdiv_qr_ui`, ou un `mpz_t` local), et on compare des tailles dans `catala_malloc`. Il règle les trois défauts, et donne des arrondis identiques octet pour octet à ceux du runtime actuel, de −1 000 € à +1 000 €.
 
 ### Comportement indéfini dans `catala_malloc`
 
 Sur un tas vide (premier appel d'un thread), `catala_malloc` calcule `ptr + sz` alors que `ptr` vaut `NULL`, avant de tester la place restante. C'est formellement indéfini, sans effet en pratique. UBSan de Clang 19 l'arrête (« applying non-zero offset to null pointer ») ; GCC 13 ne le relève pas. Le contrôle `pointer-overflow` est retiré pour la seule bibliothèque `microsim_catala_c` (`cmake/catala.cmake`). C'est l'objet de la seconde issue.
+
+### Tas désaligné après une erreur (tâche 8)
+
+`catala_malloc` est un allocateur par incrément qui **n'aligne pas** les blocs. Sur le chemin normal, les tailles demandées sont des multiples de 8 et l'alignement tient. Mais quand une `assertion` échoue, le code généré écrit la valeur fautive sur `stderr` (`catala_print`), et alloue au passage des chaînes de longueur quelconque. Les allocations suivantes sont alors désalignées (UBSan : « misaligned address … for type 'struct catala_array' »). L'adaptateur appelle `catala_free_all` après chaque ligne en échec, avant de reprendre : le tas repart d'un bloc neuf, aligné.
+
+Conséquence visible : une assertion qui échoue écrit une ligne sur la sortie d'erreur (par exemple `date_effet = |2026-11-02|`). Le code est généré, on ne peut pas l'en empêcher.
 
 ## 5. Arithmétique et arrondis
 
@@ -103,6 +111,14 @@ Le premier essai (`src/legislation/essai_c.cpp`) donne une idée du coût. Pour 
 - relire chaque résultat `mpz`.
 
 Les `contexte` communs au lot se construisent une seule fois. Le code est mécanique et pourrait être généré à partir de l'en-tête (tâche 8).
+
+**Tâche 8** (`src/legislation/catala_backend.cpp`) :
+- une entrée `liste de` structure devient en C un `const CATALA_ARRAY(Struct*)`, c'est-à-dire un `catala_array { size_t size; void const** elements; }`. L'adaptateur l'alloue dans le tas Catala (`catala_malloc`, public), avec une structure par ligne de carrière ;
+- une date est un `const dc_date*` : `catala_new_date(a, m, j)` à l'aller, `dc_date_year/month/day` au retour ;
+- un `contexte` de type durée prend `catala_new_duration(ans, mois, jours)` ; un décimal exact, `catala_new_frac(num, den)` (taux en cent-millièmes, coefficients en millièmes) ;
+- un taux renvoyé (`mpq`) n'est accepté que s'il est un multiple exact de 1/100 000, sinon `NonRepresentable` ;
+- finalement, les `contexte` sont **reconstruits à chaque ligne** : une valeur Catala ne survit pas à `catala_free_all`, appelé toutes les `kRowsPerFree` (1 024) lignes et après chaque échec. Leur coût est négligeable devant celui d'une liquidation ;
+- une erreur sur une ligne est notée (`PersonId`, code), puis l'exécution reprend à la ligne suivante dans un nouveau `catala_do`. Les erreurs que détecte l'adaptateur lui-même (barème absent, dépassement) suivent le même chemin, sans passer par `longjmp`.
 
 ## 7. À mesurer à la tâche 12
 

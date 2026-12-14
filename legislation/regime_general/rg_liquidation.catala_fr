@@ -1,0 +1,355 @@
+# Régime général : liquidation de la pension de droit propre
+
+> Module Rg_liquidation
+
+> Usage de Rg_parametres
+
+Ce module calcule la pension mensuelle de droit propre du régime général à une
+date d'effet donnée, à partir des lignes annuelles du compte de l'assuré
+(salaire porté au compte, trimestres cotisés et assimilés, produits par
+`Rg_acquisition`).
+
+La formule est celle de l'article L. 351-1 du code de la sécurité sociale
+(CSS) :
+
+  pension = salaire annuel moyen × taux × (durée d'assurance au régime
+  général / durée de référence) × (1 + majoration de surcote)
+
+Les coefficients de revalorisation des salaires portés au compte sont des
+**données**, fournies ligne par ligne par l'appelant, pour la date d'effet de
+la pension (fichier `legislation/baremes/coefficients_salaires.csv`, issu de
+la circulaire CNAV n° 2025-29 du 22 décembre 2025 pour les pensions prenant
+effet en 2026). Le droit qui les applique est ici.
+
+Hors champ, chacun inscrit au registre `docs/ecarts-au-droit.md` : minimum
+contributif (EAD-003), majorations pour enfants (EAD-004), retraite anticipée
+pour carrière longue (EAD-005), handicap, inaptitude et invalidité (EAD-006),
+cumul emploi-retraite et retraite progressive (EAD-007). La durée tous
+régimes est confondue avec la durée au régime général (EAD-012) ; le montant
+maximum de la pension n'est pas appliqué (EAD-014).
+
+```catala-metadata
+déclaration structure LigneCarriere:
+  donnée annee contenu entier
+  donnée salaire_porte_au_compte contenu argent
+  donnée coefficient_revalorisation contenu décimal
+  donnée trimestres_cotises contenu entier
+  donnée trimestres_assimiles contenu entier
+
+déclaration structure SalaireRevalorise:
+  donnée annee contenu entier
+  donnée montant contenu décimal
+
+déclaration champ d'application LiquidationRg:
+  entrée date_naissance contenu date
+  entrée date_effet contenu date
+  entrée carriere contenu liste de LigneCarriere
+
+  # Leviers de réforme paramétrique (SPEC.md § 7.5). Valeurs par défaut :
+  # le droit en vigueur.
+  contexte decalage_age_ouverture_droits contenu durée
+  contexte decalage_duree_requise contenu entier
+  contexte age_annulation_decote contenu durée
+  contexte taux_plein contenu décimal
+  contexte coefficient_minoration_par_trimestre contenu décimal
+  contexte taux_surcote_par_trimestre contenu décimal
+  contexte nombre_annees_sam contenu entier
+
+  interne parametres contenu Rg_parametres.ParametresGeneration
+  interne date_annulation_decote contenu date
+  interne taux_plein_par_la_duree contenu booléen
+  interne taux_plein_par_l_age contenu booléen
+  interne mois_jusqu_a_l_annulation contenu entier
+  interne trimestres_manquants_duree contenu entier
+  interne trimestres_manquants_age contenu entier
+  interne annees_retenues contenu liste de SalaireRevalorise
+  interne meilleures_annees contenu liste de décimal
+  interne sam_exact contenu décimal
+  interne coefficient_proratisation contenu décimal
+  interne trimestres_surcote_potentiels contenu entier
+  interne montant_annuel_exact contenu décimal
+
+  résultat droit_ouvert contenu booléen
+  résultat date_ouverture_droits contenu date
+  résultat duree_requise contenu entier
+  résultat duree_assurance contenu entier
+  résultat sam contenu argent
+  résultat trimestres_decote contenu entier
+  résultat trimestres_surcote contenu entier
+  résultat taux contenu décimal
+  résultat pension_mensuelle contenu argent
+```
+
+## Barèmes de la génération
+
+Les barèmes par génération et par date d'effet viennent de `Rg_parametres`.
+Les leviers de réforme sont déclarés ici, sur le champ appelé : un `contexte`
+d'un sous-champ n'est pas exposé dans l'interface C (tâche 1). Par défaut,
+les décalages sont nuls.
+
+```catala
+champ d'application LiquidationRg:
+  date arrondi inférieur
+
+  définition parametres égal à
+    résultat de Rg_parametres.ParametresGeneration avec {
+      -- date_naissance: date_naissance
+      -- date_effet: date_effet
+    }
+
+  définition decalage_age_ouverture_droits égal à 0 mois
+  définition decalage_duree_requise égal à 0
+  définition age_annulation_decote égal à parametres.age_annulation_decote
+
+  définition date_ouverture_droits égal à
+    date_naissance + (parametres.age_ouverture_droits + decalage_age_ouverture_droits)
+  définition duree_requise égal à parametres.duree_requise + decalage_duree_requise
+  définition date_annulation_decote égal à date_naissance + age_annulation_decote
+```
+
+## Date d'effet et ouverture du droit
+
+Article R. 351-37 CSS : la pension prend effet le premier jour d'un mois. Les
+circulaires CNAV n° 2026-07 (§ 1.1, exemples) et n° 2023-19 (annexes)
+précisent que la retraite peut prendre effet « au plus tôt » le « 1er jour du
+mois qui suit celui au cours duquel [l'assuré] a atteint » l'âge d'ouverture
+des droits. Leurs annexes traitent l'assuré né le premier d'un mois : né le
+1er janvier 1964, il atteint 62 ans et 9 mois le 1er octobre 2026 et peut
+partir « à compter du 1er octobre 2026 » (circulaire 2026-07, annexe 2).
+
+La règle se ramène donc à : la date d'effet est un premier du mois,
+postérieure ou égale à la date où l'âge est atteint. Une date d'effet qui
+n'est pas un premier du mois est une erreur de l'appelant.
+
+```catala
+champ d'application LiquidationRg:
+  assertion (Date.accès_jour de date_effet) = 1
+
+  définition droit_ouvert égal à date_effet >= date_ouverture_droits
+```
+
+## Durée d'assurance
+
+La durée d'assurance au régime général est la somme des trimestres validés,
+cotisés et assimilés, de toutes les années du compte.
+
+```catala
+champ d'application LiquidationRg:
+  définition duree_assurance égal à
+    Entier.somme de
+      (transforme chaque l parmi carriere en
+         l.trimestres_cotises + l.trimestres_assimiles)
+```
+
+## Taux : taux plein et décote
+
+Article L. 351-1, deuxième alinéa, CSS : le taux plein est le taux maximum de
+50 % (circulaire CNAV n° 2026-07, § 2.1). Il est acquis par la durée
+(article L. 161-17-3) ou par l'âge (article L. 351-8, 1°).
+
+Article R. 351-27 CSS (modifié par l'article 2-I-29° du décret n° 2025-1409
+du 30 décembre 2025), tel que le présente la circulaire CNAV n° 2026-07,
+§ 4.1.1 : à défaut, « le taux plein est affecté d'un coefficient de minoration
+déterminé compte tenu : soit du nombre de trimestres manquants au point de
+départ de la retraite par rapport à la durée d'assurance […] requise pour le
+taux plein en fonction de leur génération ; soit du nombre de trimestres
+correspondant à la durée séparant l'âge auquel leur retraite prend effet [de
+l'âge] de la retraite au taux plein […]. Le nombre de trimestres est arrondi
+au chiffre supérieur. Le plus petit nombre est retenu. Le coefficient de
+minoration appliqué au taux plein (50 %) par trimestre manquant est de
+1,25 %. La diminution du taux par trimestre manquant est donc de 0,625
+points. »
+
+Exemple de la circulaire (exemple 1 du § 4.1.1) : effet au 1er avril 2024,
+67 ans atteints le 8 novembre 2028 : « 56 mois / 3 = 18,66 arrondis à
+19 trimestres ». Les mois entamés comptent pour un mois entier (du 1er avril
+2024 au 8 novembre 2028 : 55 mois et 7 jours, soit 56 mois), puis le nombre
+de trimestres est arrondi au chiffre supérieur.
+
+Le texte ne fixe aucun plafond propre au nombre de trimestres de décote : le
+maximum de 20 trimestres (taux de 37,5 %) des générations à 62 ans découle de
+l'écart de cinq ans entre 62 et 67 ans. Pour un âge d'ouverture de 62 ans et
+9 mois, ce maximum est de 17 trimestres, soit 39,375 % (circulaire CNAV
+n° 2026-07, annexe 3).
+
+**Arrondis** : mois entamés comptés entiers, puis trimestres arrondis à
+l'entier supérieur (R. 351-27). Le taux reste un décimal exact.
+
+```catala
+champ d'application LiquidationRg:
+  définition taux_plein égal à 50 %
+  définition coefficient_minoration_par_trimestre égal à 1,25 %
+
+  définition taux_plein_par_la_duree égal à duree_assurance >= duree_requise
+  définition taux_plein_par_l_age égal à date_effet >= date_annulation_decote
+
+  définition trimestres_manquants_duree égal à
+    Entier.positif de (duree_requise - duree_assurance)
+
+  # La date d'effet est un premier du mois (assertion ci-dessus) : le nombre
+  # de mois entamés jusqu'à l'âge d'annulation est l'écart en mois, plus un
+  # si cet âge n'est pas atteint un premier du mois.
+  définition mois_jusqu_a_l_annulation égal à
+    si taux_plein_par_l_age alors 0
+    sinon
+      ((Date.accès_année de date_annulation_decote)
+         - (Date.accès_année de date_effet)) * 12
+      + (Date.accès_mois de date_annulation_decote)
+      - (Date.accès_mois de date_effet)
+      + (si (Date.accès_jour de date_annulation_decote) > 1 alors 1 sinon 0)
+
+  définition trimestres_manquants_age égal à
+    entier de (Décimal.arrondi_par_excès de (mois_jusqu_a_l_annulation / 3))
+
+  définition trimestres_decote égal à
+    si taux_plein_par_la_duree ou taux_plein_par_l_age alors 0
+    sinon Entier.min de trimestres_manquants_duree, trimestres_manquants_age
+
+  définition taux égal à
+    taux_plein
+      * (1,0 - coefficient_minoration_par_trimestre * (décimal de trimestres_decote))
+```
+
+## Salaire annuel moyen
+
+Article R. 351-29 CSS, tel que le présentent les circulaires CNAV n° 2017-27
+du 21 juillet 2017 et n° 2026-18 du 15 juin 2026 : le salaire annuel moyen est
+déterminé « à partir des salaires ou revenus permettant la validation d'au
+moins un trimestre, et versés au cours des vingt-cinq années civiles
+d'assurance dont la prise en considération est la plus avantageuse pour
+l'assuré ». Seules comptent les années postérieures au 31 décembre 1947.
+Quand l'assuré a moins de vingt-cinq années retenues, le salaire annuel moyen
+est la moyenne de toutes ses années retenues.
+
+« Permettant la validation d'au moins un trimestre » est lu comme : année
+ayant validé au moins un trimestre cotisé (R. 351-9). Les salaires
+écrêtés au plafond (`Rg_acquisition`) sont revalorisés par le coefficient de
+leur année applicable à la date d'effet (articles L. 351-11 et L. 161-25 CSS).
+
+**Départage** : à salaire revalorisé égal, l'année la plus ancienne passe
+devant ; le salaire annuel moyen n'en dépend pas, seule la liste des années
+retenues en dépend.
+
+**Arrondis** : aucun texte consulté ne fixe d'arrondi du salaire revalorisé
+ni du salaire annuel moyen. Le calcul reste exact (décimal) jusqu'au montant
+mensuel, arrondi une seule fois au centime (EAD-013). Le résultat `sam` est
+le salaire annuel moyen arrondi au centime, pour information seulement.
+
+```catala
+champ d'application LiquidationRg:
+  définition nombre_annees_sam égal à 25
+
+  définition annees_retenues égal à
+    transforme chaque l parmi
+      (liste de l parmi carriere
+         tel que l.trimestres_cotises >= 1 et l.annee >= 1948)
+    en SalaireRevalorise {
+      -- annee: l.annee
+      -- montant: (l.salaire_porte_au_compte / 1 €) * l.coefficient_revalorisation
+    }
+
+  définition meilleures_annees égal à
+    soit triees égal à
+      trie tout s parmi annees_retenues
+        par ordre décroissant de s.montant puis - s.annee
+    dans
+    soit n égal à Entier.min de nombre_annees_sam, (nombre de triees) dans
+    transforme chaque i parmi (Liste.séquence de 1, (n + 1)) en
+      (selon (Liste.nième_élément de triees, i) sous forme
+       -- Présent contenu s: s.montant
+       -- Absent: impossible)
+
+  définition sam_exact égal à
+    si nombre de meilleures_annees = 0 alors 0,0
+    sinon (Décimal.somme de meilleures_annees) / (décimal de (nombre de meilleures_annees))
+
+  définition sam égal à 1 € * sam_exact
+```
+
+## Proratisation
+
+Article L. 351-1, troisième alinéa, CSS : la pension est proportionnelle à la
+durée d'assurance au régime général, dans la limite de la durée de
+référence, qui est la durée de l'article L. 161-17-3 (circulaire CNAV
+n° 2026-07, § 2.1 : « dénominateur du prorata de pension » ; exemple : « la
+retraite sera proratisée en 170ème »).
+
+```catala
+champ d'application LiquidationRg:
+  définition coefficient_proratisation égal à
+    (décimal de (Entier.min de duree_assurance, duree_requise))
+      / (décimal de duree_requise)
+```
+
+## Surcote
+
+Articles L. 351-1-2 et D. 351-1-4 CSS, tels que les présentent les
+circulaires CNAV n° 2018-04 du 1er février 2018 et n° 2026-07, § 4.2 : les
+trimestres cotisés accomplis après l'âge d'ouverture des droits et au-delà
+de la durée requise pour le taux plein donnent lieu à une majoration de la
+pension de 1,25 % par trimestre, « dans la limite de quatre trimestres par
+année ». La période de référence débute le premier jour du trimestre civil
+qui suit la date où l'assuré atteint l'âge d'ouverture des droits, s'il
+réunit alors la durée requise, ou sinon le premier jour du mois qui suit la
+date où il l'atteint.
+
+**Écart au droit** (EAD-010) : le compte ne connaît que des totaux annuels.
+Pour chaque année, on compte les trimestres civils entièrement compris entre
+l'âge d'ouverture des droits (exclu) et la date d'effet, dans la limite des
+trimestres cotisés de l'année ; le total est borné par l'excédent de durée
+d'assurance sur la durée requise.
+
+```catala-metadata
+déclaration trimestres_civils_apres_ouverture
+  contenu entier
+  dépend de
+    annee contenu entier,
+    date_ouverture contenu date,
+    date_effet contenu date
+  égal à
+    nombre de
+      (liste de m parmi [1; 4; 7; 10]
+         tel que
+           soit debut égal à Date.depuis_année_mois_jour de annee, m, 1 dans
+           debut > date_ouverture et debut + 3 mois <= date_effet)
+```
+
+```catala
+champ d'application LiquidationRg:
+  définition taux_surcote_par_trimestre égal à 1,25 %
+
+  définition trimestres_surcote_potentiels égal à
+    Entier.somme de
+      (transforme chaque l parmi carriere en
+         Entier.min de l.trimestres_cotises,
+           (trimestres_civils_apres_ouverture de
+              l.annee, date_ouverture_droits, date_effet))
+
+  définition trimestres_surcote égal à
+    si droit_ouvert
+    alors Entier.min de trimestres_surcote_potentiels,
+           (Entier.positif de (duree_assurance - duree_requise))
+    sinon 0
+```
+
+## Montant
+
+Article L. 351-1 CSS : salaire annuel moyen × taux × coefficient de
+proratisation, majoré de la surcote. Montant mensuel = montant annuel / 12.
+
+**Arrondi** : un seul arrondi, au centime le plus proche (égalité loin de
+zéro, règle de l'opérateur `argent × décimal` de Catala), sur le montant
+mensuel. Aucun texte consulté ne fixe cet arrondi (EAD-013).
+
+Si le droit n'est pas ouvert à la date d'effet, la pension est nulle.
+
+```catala
+champ d'application LiquidationRg:
+  définition montant_annuel_exact égal à
+    sam_exact * taux * coefficient_proratisation
+      * (1,0 + taux_surcote_par_trimestre * (décimal de trimestres_surcote))
+
+  définition pension_mensuelle égal à
+    si droit_ouvert alors 1 € * (montant_annuel_exact / 12,0)
+    sinon 0 €
+```

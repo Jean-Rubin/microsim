@@ -11,6 +11,7 @@ add_executable(microsim_tests
   support/population_gen.cpp
   support/mutators.cpp
   legislation/test_essai_c.cpp
+  legislation/test_regime_general.cpp
   engine/test_registry.cpp
   engine/test_hazard.cpp
   engine/test_transitions.cpp
@@ -19,6 +20,9 @@ add_executable(microsim_tests
   engine/test_alignment.cpp)
 
 target_include_directories(microsim_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+# Barèmes du régime général (legislation/baremes/*.csv), lus par les tests.
+target_compile_definitions(microsim_tests PRIVATE
+  MICROSIM_LEGISLATION_DIR="${PROJECT_SOURCE_DIR}/legislation")
 
 target_link_libraries(microsim_tests PRIVATE
   microsim_core microsim_legislation microsim_warnings microsim_sanitizers Catch2::Catch2WithMain

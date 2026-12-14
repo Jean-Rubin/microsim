@@ -1,0 +1,430 @@
+# Cas types : liquidation au régime général
+
+> Usage de Rg_liquidation
+
+Toutes les pensions de ces cas prennent effet en 2026 : les coefficients de
+revalorisation sont ceux de la circulaire CNAV n° 2025-29 du 22 décembre 2025
+(§ 1, pensions prenant effet à compter du 1er janvier 2026), recopiés ci-dessous
+pour les années utilisées.
+
+Les carrières sont volontairement régulières : salaire porté au compte
+constant (S), quatre trimestres cotisés par an. Les coefficients décroissant
+avec l'année, les 25 meilleures années revalorisées sont alors les 25 plus
+anciennes, et le salaire annuel moyen vaut S × (somme de leurs coefficients)
+/ 25.
+
+Rappels (`Rg_liquidation`) :
+
+- taux = 50 % × (1 − 1,25 % × trimestres de décote) ;
+- pension mensuelle = SAM × taux × min(durée, durée requise) / durée requise
+  × (1 + 1,25 % × trimestres de surcote) / 12, arrondie une seule fois au
+  centime le plus proche (EAD-013).
+
+## Outils de test
+
+```catala-metadata
+déclaration structure Coefficient:
+  donnée annee contenu entier
+  donnée valeur contenu décimal
+
+## Coefficients de revalorisation des salaires portés au compte, pensions
+## prenant effet en 2026 (circulaire CNAV n° 2025-29, § 1), années 1980 à 2025.
+déclaration coefficients_2026 contenu liste de Coefficient
+  égal à [
+    Coefficient { -- annee: 1980 -- valeur: 2,924 };
+    Coefficient { -- annee: 1981 -- valeur: 2,58 };
+    Coefficient { -- annee: 1982 -- valeur: 2,304 };
+    Coefficient { -- annee: 1983 -- valeur: 2,173 };
+    Coefficient { -- annee: 1984 -- valeur: 2,06 };
+    Coefficient { -- annee: 1985 -- valeur: 1,974 };
+    Coefficient { -- annee: 1986 -- valeur: 1,93 };
+    Coefficient { -- annee: 1987 -- valeur: 1,858 };
+    Coefficient { -- annee: 1988 -- valeur: 1,816 };
+    Coefficient { -- annee: 1989 -- valeur: 1,751 };
+    Coefficient { -- annee: 1990 -- valeur: 1,704 };
+    Coefficient { -- annee: 1991 -- valeur: 1,677 };
+    Coefficient { -- annee: 1992 -- valeur: 1,623 };
+    Coefficient { -- annee: 1993 -- valeur: 1,623 };
+    Coefficient { -- annee: 1994 -- valeur: 1,595 };
+    Coefficient { -- annee: 1995 -- valeur: 1,577 };
+    Coefficient { -- annee: 1996 -- valeur: 1,538 };
+    Coefficient { -- annee: 1997 -- valeur: 1,522 };
+    Coefficient { -- annee: 1998 -- valeur: 1,505 };
+    Coefficient { -- annee: 1999 -- valeur: 1,487 };
+    Coefficient { -- annee: 2000 -- valeur: 1,48 };
+    Coefficient { -- annee: 2001 -- valeur: 1,449 };
+    Coefficient { -- annee: 2002 -- valeur: 1,418 };
+    Coefficient { -- annee: 2003 -- valeur: 1,395 };
+    Coefficient { -- annee: 2004 -- valeur: 1,374 };
+    Coefficient { -- annee: 2005 -- valeur: 1,348 };
+    Coefficient { -- annee: 2006 -- valeur: 1,324 };
+    Coefficient { -- annee: 2007 -- valeur: 1,302 };
+    Coefficient { -- annee: 2008 -- valeur: 1,29 };
+    Coefficient { -- annee: 2009 -- valeur: 1,279 };
+    Coefficient { -- annee: 2010 -- valeur: 1,267 };
+    Coefficient { -- annee: 2011 -- valeur: 1,256 };
+    Coefficient { -- annee: 2012 -- valeur: 1,231 };
+    Coefficient { -- annee: 2013 -- valeur: 1,205 };
+    Coefficient { -- annee: 2014 -- valeur: 1,191 };
+    Coefficient { -- annee: 2015 -- valeur: 1,191 };
+    Coefficient { -- annee: 2016 -- valeur: 1,19 };
+    Coefficient { -- annee: 2017 -- valeur: 1,19 };
+    Coefficient { -- annee: 2018 -- valeur: 1,181 };
+    Coefficient { -- annee: 2019 -- valeur: 1,164 };
+    Coefficient { -- annee: 2020 -- valeur: 1,153 };
+    Coefficient { -- annee: 2021 -- valeur: 1,149 };
+    Coefficient { -- annee: 2022 -- valeur: 1,137 };
+    Coefficient { -- annee: 2023 -- valeur: 1,085 };
+    Coefficient { -- annee: 2024 -- valeur: 1,031 };
+    Coefficient { -- annee: 2025 -- valeur: 1,009 }
+  ]
+
+déclaration coefficient_2026
+  contenu décimal
+  dépend de annee contenu entier
+  égal à
+    Décimal.somme de
+      (transforme chaque c parmi
+         (liste de c parmi coefficients_2026 tel que c.annee = annee)
+       en c.valeur)
+
+## Années `debut` à `fin` incluses, salaire `salaire`, `trimestres`
+## trimestres cotisés par an, aucun trimestre assimilé.
+déclaration carriere_reguliere
+  contenu liste de Rg_liquidation.LigneCarriere
+  dépend de
+    debut contenu entier,
+    fin contenu entier,
+    salaire contenu argent,
+    trimestres contenu entier
+  égal à
+    transforme chaque a parmi (Liste.séquence de debut, (fin + 1)) en
+      Rg_liquidation.LigneCarriere {
+        -- annee: a
+        -- salaire_porte_au_compte: salaire
+        -- coefficient_revalorisation: coefficient_2026 de a
+        -- trimestres_cotises: trimestres
+        -- trimestres_assimiles: 0
+      }
+```
+
+## Cas 1 : durée requise atteinte exactement, puis un trimestre manquant
+
+Né le 15 janvier 1964, pension au 1er novembre 2026 (rédaction LFSS 2026) :
+âge d'ouverture 62 ans et 9 mois, atteint le 15 octobre 2026 ; durée requise
+170 ; 67 ans le 15 janvier 2031.
+
+Carrière à 20 000 € par an : 1983 (2 trimestres), 1984 à 2025 (42 ans ×
+4 = 168 trimestres). Durée : 170.
+
+- Taux plein par la durée (170 ≥ 170) : décote 0, taux 50 %.
+- SAM : les 25 meilleures années revalorisées sont 1983 à 2007 (1983 compte :
+  il a validé au moins un trimestre). Somme des coefficients 1983 à 2007 =
+  40,503, donc SAM = 20 000 × 40,503 / 25 = 32 402,40 €.
+- Proratisation 170 / 170 = 1 ; pas de surcote (170 − 170 = 0).
+- Pension = 32 402,40 × 0,5 / 12 = 1 350,10 € (exact).
+
+Variante à 169 trimestres (1983 : 1 trimestre) :
+
+- manque de durée : 170 − 169 = 1 ;
+- manque par l'âge : du 1er novembre 2026 au 15 janvier 2031, (2031 − 2026)
+  × 12 + 1 − 11 = 50 mois, plus 1 mois entamé = 51 mois ; 51 / 3 = 17
+  trimestres ;
+- décote = min(1, 17) = 1 ; taux = 50 % × (1 − 1,25 %) = 49,375 % ;
+- SAM inchangé (1983 compte encore) : 32 402,40 € ;
+- pension = 32 402,40 × 0,49375 × 169 / 170 / 12 = 1 325,381 257… →
+  1 325,38 €.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestDureeExacte:
+  résultat exacte contenu Rg_liquidation.LiquidationRg
+  résultat un_manquant contenu Rg_liquidation.LiquidationRg
+```
+
+```catala
+champ d'application TestDureeExacte:
+  définition exacte égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1964-01-15|
+    -- date_effet: |2026-11-01|
+    -- carriere:
+         (carriere_reguliere de 1983, 1983, 20 000 €, 2)
+           ++ (carriere_reguliere de 1984, 2025, 20 000 €, 4)
+  }
+  définition un_manquant égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1964-01-15|
+    -- date_effet: |2026-11-01|
+    -- carriere:
+         (carriere_reguliere de 1983, 1983, 20 000 €, 1)
+           ++ (carriere_reguliere de 1984, 2025, 20 000 €, 4)
+  }
+  assertion (exacte.droit_ouvert)
+  assertion (exacte.date_ouverture_droits = |2026-10-15|)
+  assertion (exacte.duree_requise = 170)
+  assertion (exacte.duree_assurance = 170)
+  assertion (exacte.trimestres_decote = 0)
+  assertion (exacte.trimestres_surcote = 0)
+  assertion (exacte.taux = 50 %)
+  assertion (exacte.sam = 32 402,40 €)
+  assertion (exacte.pension_mensuelle = 1 350,10 €)
+
+  assertion (un_manquant.duree_assurance = 169)
+  assertion (un_manquant.trimestres_decote = 1)
+  assertion (un_manquant.taux = 49,375 %)
+  assertion (un_manquant.sam = 32 402,40 €)
+  assertion (un_manquant.pension_mensuelle = 1 325,38 €)
+```
+
+## Cas 2 : décote maximale de la génération
+
+Même assuré (né le 15 janvier 1964, effet au 1er novembre 2026), carrière de
+120 trimestres : 1996 à 2025 à 20 000 €.
+
+- manque de durée : 170 − 120 = 50 ; manque par l'âge : 17 (cas 1) ;
+- décote = min(50, 17) = 17 : c'est le maximum pour un âge d'ouverture de
+  62 ans et 9 mois (circulaire CNAV n° 2026-07, annexe 3 : 17 trimestres,
+  39,375 %) ;
+- taux = 50 % × (1 − 17 × 1,25 %) = 50 % × 0,7875 = 39,375 % ;
+- SAM : 25 meilleures années = 1996 à 2020, somme des coefficients 32,93 →
+  SAM = 20 000 × 32,93 / 25 = 26 344,00 € ;
+- pension = 26 344 × 0,39375 × 120 / 170 / 12 = 610,173 529… → 610,17 €.
+
+Le texte ne connaît pas de plafond propre de vingt trimestres (voir
+`Rg_liquidation`). Le levier `decalage_age_ouverture_droits` le montre : né le
+15 janvier 1966, âge d'ouverture 63 ans et 3 mois (rédaction 2026) abaissé de
+3 ans, soit 60 ans et 3 mois, atteint le 15 avril 2026 ; effet au 1er septembre
+2026 ; 67 ans le 15 janvier 2033 ; carrière 1991 à 2025 (140 trimestres),
+durée requise 172.
+
+- manque par l'âge : (2033 − 2026) × 12 + 1 − 9 = 76 mois, + 1 entamé =
+  77 mois ; 77 / 3 = 25,67 → 26 ;
+- manque de durée : 172 − 140 = 32 ; décote = min(32, 26) = 26 ;
+- taux = 50 % × (1 − 26 × 1,25 %) = 33,75 % ;
+- SAM : 1991 à 2015, somme des coefficients 35,147 → 28 117,60 € ;
+- pension = 28 117,60 × 0,3375 × 140 / 172 / 12 = 643,680 523… → 643,68 €.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestDecoteMaximale:
+  résultat generation_1964 contenu Rg_liquidation.LiquidationRg
+  résultat age_abaisse contenu Rg_liquidation.LiquidationRg
+```
+
+```catala
+champ d'application TestDecoteMaximale:
+  définition generation_1964 égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1964-01-15|
+    -- date_effet: |2026-11-01|
+    -- carriere: carriere_reguliere de 1996, 2025, 20 000 €, 4
+  }
+  définition age_abaisse égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1966-01-15|
+    -- date_effet: |2026-09-01|
+    -- carriere: carriere_reguliere de 1991, 2025, 20 000 €, 4
+    -- decalage_age_ouverture_droits: - 3 an
+  }
+  assertion (generation_1964.duree_assurance = 120)
+  assertion (generation_1964.trimestres_decote = 17)
+  assertion (generation_1964.taux = 39,375 %)
+  assertion (generation_1964.sam = 26 344 €)
+  assertion (generation_1964.pension_mensuelle = 610,17 €)
+
+  assertion (age_abaisse.droit_ouvert)
+  assertion (age_abaisse.date_ouverture_droits = |2026-04-15|)
+  assertion (age_abaisse.duree_requise = 172)
+  assertion (age_abaisse.trimestres_decote = 26)
+  assertion (age_abaisse.taux = 33,75 %)
+  assertion (age_abaisse.sam = 28 117,60 €)
+  assertion (age_abaisse.pension_mensuelle = 643,68 €)
+```
+
+## Cas 3 : départ le premier jour du mois qui suit l'âge d'ouverture
+
+Article R. 351-37 CSS et circulaire CNAV n° 2026-07 (annexe 2, assurés nés en
+1964) : né le 15 janvier 1964, l'âge de 62 ans et 9 mois est atteint le
+15 octobre 2026 et la retraite est possible « à compter du 1er novembre
+2026 » ; né le 1er janvier 1964, il est atteint le 1er octobre 2026 et la
+retraite est possible « à compter du 1er octobre 2026 ».
+
+Carrière complète du cas 1 (170 trimestres), donc pension de 1 350,10 € quand
+le droit est ouvert.
+
+| Naissance | Effet | Droit ouvert |
+| :- | :- | :- |
+| 15/01/1964 | 01/10/2026 | non (15/10/2026 > 01/10/2026) |
+| 15/01/1964 | 01/11/2026 | oui (cas 1) |
+| 01/01/1964 | 01/09/2026 | non |
+| 01/01/1964 | 01/10/2026 | oui |
+
+Levier de réforme : avec `decalage_age_ouverture_droits` = 1 an (le scénario
+« âge légal + 1 an » de la tâche 11), né le 15 janvier 1964, l'âge passe à
+63 ans et 9 mois, atteint le 15 octobre 2027 : au 1er novembre 2026, le droit
+n'est pas ouvert.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestPremierDuMois:
+  résultat un_mois_trop_tot contenu Rg_liquidation.LiquidationRg
+  résultat ne_le_1er_trop_tot contenu Rg_liquidation.LiquidationRg
+  résultat ne_le_1er contenu Rg_liquidation.LiquidationRg
+  résultat age_releve contenu Rg_liquidation.LiquidationRg
+```
+
+```catala
+champ d'application TestPremierDuMois:
+  définition un_mois_trop_tot égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1964-01-15|
+    -- date_effet: |2026-10-01|
+    -- carriere:
+         (carriere_reguliere de 1983, 1983, 20 000 €, 2)
+           ++ (carriere_reguliere de 1984, 2025, 20 000 €, 4)
+  }
+  définition ne_le_1er_trop_tot égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1964-01-01|
+    -- date_effet: |2026-09-01|
+    -- carriere:
+         (carriere_reguliere de 1983, 1983, 20 000 €, 2)
+           ++ (carriere_reguliere de 1984, 2025, 20 000 €, 4)
+  }
+  définition ne_le_1er égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1964-01-01|
+    -- date_effet: |2026-10-01|
+    -- carriere:
+         (carriere_reguliere de 1983, 1983, 20 000 €, 2)
+           ++ (carriere_reguliere de 1984, 2025, 20 000 €, 4)
+  }
+  définition age_releve égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1964-01-15|
+    -- date_effet: |2026-11-01|
+    -- carriere:
+         (carriere_reguliere de 1983, 1983, 20 000 €, 2)
+           ++ (carriere_reguliere de 1984, 2025, 20 000 €, 4)
+    -- decalage_age_ouverture_droits: 1 an
+  }
+  assertion (non un_mois_trop_tot.droit_ouvert)
+  assertion (un_mois_trop_tot.pension_mensuelle = 0 €)
+  assertion (non ne_le_1er_trop_tot.droit_ouvert)
+  assertion (ne_le_1er.droit_ouvert)
+  assertion (ne_le_1er.date_ouverture_droits = |2026-10-01|)
+  assertion (ne_le_1er.pension_mensuelle = 1 350,10 €)
+  assertion (non age_releve.droit_ouvert)
+  assertion (age_releve.date_ouverture_droits = |2027-10-15|)
+  assertion (age_releve.pension_mensuelle = 0 €)
+```
+
+## Cas 4 : surcote
+
+Né le 20 juin 1958 : âge d'ouverture 62 ans (atteint le 20 juin 2020), durée
+requise 167, 67 ans le 20 juin 2025. Pension au 1er juillet 2026. Carrière
+1980 à 2025 à 20 000 € : 46 × 4 = 184 trimestres.
+
+- Taux plein (par la durée et par l'âge) : taux 50 %, décote 0.
+- Trimestres de surcote potentiels (EAD-010) : en 2020, trimestres civils
+  commençant après le 20 juin 2020 et finis avant le 1er juillet 2026 :
+  juillet et octobre, soit 2 (min avec 4 cotisés = 2) ; 2021 à 2025 :
+  4 × 5 = 20. Total 22.
+- Excédent de durée : 184 − 167 = 17. Surcote = min(22, 17) = 17.
+  (Décompte exact du droit : la durée de 167 trimestres est atteinte au
+  3e trimestre 2021 ; les trimestres cotisés suivants, du 4e trimestre 2021
+  à 2025, sont 1 + 16 = 17. Les deux décomptes coïncident ici.)
+- SAM : 1980 à 2004, somme des coefficients 44,337 → 35 469,60 €.
+- Pension = 35 469,60 × 0,5 × 1 × (1 + 17 × 1,25 %) / 12
+  = 35 469,60 × 0,5 × 1,2125 / 12 = 1 791,953 75 → 1 791,95 €.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestSurcote:
+  résultat l contenu Rg_liquidation.LiquidationRg
+```
+
+```catala
+champ d'application TestSurcote:
+  définition l égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1958-06-20|
+    -- date_effet: |2026-07-01|
+    -- carriere: carriere_reguliere de 1980, 2025, 20 000 €, 4
+  }
+  assertion (l.droit_ouvert)
+  assertion (l.duree_requise = 167)
+  assertion (l.duree_assurance = 184)
+  assertion (l.taux = 50 %)
+  assertion (l.trimestres_surcote = 17)
+  assertion (l.sam = 35 469,60 €)
+  assertion (l.pension_mensuelle = 1 791,95 €)
+```
+
+## Cas 5 : carrière de moins de 25 ans
+
+Né le 15 janvier 1964, effet au 1er novembre 2026. Carrière : 2007 à 1 000 €
+sans trimestre validé (1 000 € < 1 803 € : l'année ne compte pas dans le SAM),
+puis 2008 à 2025 à 25 000 € (18 ans × 4 = 72 trimestres).
+
+- Années retenues : 18 (2008 à 2025) ; somme des coefficients 21,199 ;
+  SAM = 25 000 × 21,199 / 18 = 29 443,055 5… → 29 443,06 € (pour
+  information ; le calcul garde la valeur exacte).
+- Décote : min(170 − 72 = 98, 17) = 17 ; taux 39,375 %.
+- Pension = 25 000 × 21,199 / 18 × 0,39375 × 72 / 170 / 12
+  = 409,171 875 → 409,17 €.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestCarriereCourte:
+  résultat l contenu Rg_liquidation.LiquidationRg
+```
+
+```catala
+champ d'application TestCarriereCourte:
+  définition l égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1964-01-15|
+    -- date_effet: |2026-11-01|
+    -- carriere:
+         (carriere_reguliere de 2007, 2007, 1 000 €, 0)
+           ++ (carriere_reguliere de 2008, 2025, 25 000 €, 4)
+  }
+  assertion (l.duree_assurance = 72)
+  assertion (l.trimestres_decote = 17)
+  assertion (l.sam = 29 443,06 €)
+  assertion (l.pension_mensuelle = 409,17 €)
+```
+
+## Cas 8 : génération 1964, liquidation de part et d'autre du 1er septembre 2026
+
+Né le 15 janvier 1964, carrière du cas 1.
+
+- Effet au 1er août 2026 (rédaction LFRSS 2023) : âge 63 ans, atteint le
+  15 janvier 2027 ; durée requise 171 ; droit non ouvert.
+- Effet au 1er septembre 2026 (rédaction LFSS 2026) : âge 62 ans et 9 mois,
+  atteint le 15 octobre 2026 ; durée requise 170 ; droit toujours non ouvert
+  (aucun assuré né en 1964 ne peut partir avant le 1er octobre 2026).
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestGeneration1964Liquidation:
+  résultat aout contenu Rg_liquidation.LiquidationRg
+  résultat septembre contenu Rg_liquidation.LiquidationRg
+```
+
+```catala
+champ d'application TestGeneration1964Liquidation:
+  définition aout égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1964-01-15|
+    -- date_effet: |2026-08-01|
+    -- carriere:
+         (carriere_reguliere de 1983, 1983, 20 000 €, 2)
+           ++ (carriere_reguliere de 1984, 2025, 20 000 €, 4)
+  }
+  définition septembre égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1964-01-15|
+    -- date_effet: |2026-09-01|
+    -- carriere:
+         (carriere_reguliere de 1983, 1983, 20 000 €, 2)
+           ++ (carriere_reguliere de 1984, 2025, 20 000 €, 4)
+  }
+  assertion (non aout.droit_ouvert)
+  assertion (aout.date_ouverture_droits = |2027-01-15|)
+  assertion (aout.duree_requise = 171)
+  assertion (aout.pension_mensuelle = 0 €)
+  assertion (non septembre.droit_ouvert)
+  assertion (septembre.date_ouverture_droits = |2026-10-15|)
+  assertion (septembre.duree_requise = 170)
+```
