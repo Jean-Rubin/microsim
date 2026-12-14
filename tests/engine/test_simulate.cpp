@@ -230,10 +230,11 @@ TEST_CASE("moteur : nombres aléatoires communs, une réforme d'une seule cause"
         }
     }
     INFO(ref.size() << " personnes ; cause réalisée chez " << touched << " ; trajectoires différentes " << differ
-                    << " ; jamais exposées " << never_exposed);
+                    << " ; jamais exposées " << never_exposed << " ; cause non réalisée " << untouched);
     CHECK(touched > 0);
     CHECK(differ > 0);  // la réforme agit
     CHECK(never_exposed > 0);
+    CHECK(untouched > never_exposed);  // (ii) porte bien sur des personnes exposées
     CHECK(never_exposed_differ == 0);  // (i)
     CHECK(untouched_differ == 0);      // (ii)
 }
@@ -264,11 +265,15 @@ TEST_CASE("moteur : 10⁵ personnes vivantes, 2020-2070, validate chaque année,
 
         // Nombre maximal d'épisodes ajoutés à une même personne dans l'année
         // (entrée et transitions) : borne le nombre de tours.
+        // Maximum suivi dans la boucle : std::ranges::max(added) déclenche un
+        // faux positif -Wnull-dereference de GCC 14 en -O2/-O3.
         std::vector<std::uint32_t> added(pop.size<Persons>(), 0);
+        std::uint32_t most_added = 0;
         for (std::size_t e = episodes_before; e < pop.size<Episodes>(); ++e) {
-            ++added[pop.get<episodes::Person>()[EpisodeId{static_cast<std::uint32_t>(e)}].value()];
+            const auto p = pop.get<episodes::Person>()[EpisodeId{static_cast<std::uint32_t>(e)}].value();
+            most_added = std::max(most_added, ++added[p]);
         }
-        max_events_in_year = std::max<std::size_t>(max_events_in_year, std::ranges::max(added));
+        max_events_in_year = std::max<std::size_t>(max_events_in_year, most_added);
 
         t = steady_clock::now();
         const auto violations = validate(pop);
