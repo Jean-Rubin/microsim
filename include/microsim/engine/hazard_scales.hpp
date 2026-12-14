@@ -1,14 +1,15 @@
 #pragma once
 
-// Multiplicateurs de risque par cellule, préparés pour l'alignement (tâche 7).
+// Multiplicateurs exogènes de risque par cellule (famille, sexe, âge exact) :
+// réformes ou variantes d'un risque, données par le scénario avant l'année.
 //
 // λ = risque de base × m(famille, sexe, âge). Les multiplicateurs valent 1 par
-// défaut et rien ne les calcule encore : la tâche 7 décidera s'ils sont produits
-// avant l'année (dichotomie sur les comptes) ou à l'étape c (avec un décalage).
+// défaut. Avec la méthode des temps latents par risque (plan de la tâche 6, D2),
+// le multiplicateur d'une famille ne change pas les tirages des autres familles.
 //
-// Avec la méthode des temps latents par risque (plan de la tâche 6, D2), le
-// multiplicateur d'une famille ne change pas les tirages des autres familles, et
-// les comptes d'événements sont monotones en chaque multiplicateur à tirages fixés.
+// L'alignement démographique (tâche 7, engine/alignment.hpp) ne passe pas par ici :
+// son multiplicateur θ dépend des tirages de l'année et se calcule à l'intérieur
+// des modules, par cellule d'âge atteint, par-dessus le risque λ ci-dessus.
 //
 // Passé aux modules en lecture seule par YearContext (engine/schedule.hpp).
 

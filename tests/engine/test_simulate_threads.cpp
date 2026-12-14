@@ -21,8 +21,7 @@ using namespace std::chrono;
 
 constexpr rng::Seed kSeed{20201};
 
-void run(Population& pop, Year last_year) {
-    const EngineParams params{};
+void run(Population& pop, Year last_year, const EngineParams& params = {}) {
     const AnnualScheduler scheduler = make_annual_scheduler(params);
     REQUIRE(simulate(pop, scheduler, SimulationOptions{.seed = kSeed, .last_year = last_year, .validate = ValidateEachYear::No}).has_value());
 }
@@ -54,3 +53,25 @@ TEST_CASE("moteur : résultats identiques avec 1 et 4 threads", "[fast][engine][
     REQUIRE(first_difference(one, four).empty());
 }
 
+
+TEST_CASE("moteur : alignement démographique, résultats identiques avec 1 et 4 threads", "[fast][engine][omp]") {
+    // Mêmes 1 300 foyers ; décès et naissances alignés sur les cibles fictives.
+    // Seuils, θ par bande (régions parallèles sur les bandes) et dates ne doivent
+    // dépendre ni du nombre de threads ni de l'ordonnancement.
+    const Population initial = generated_population_without_replay(kSeed, 1300);
+    EngineParams params;
+    params.alignment = fictive_alignment(params, 2020y, 2021y);
+
+    const int saved = omp_get_max_threads();
+    omp_set_num_threads(1);
+    Population one = initial;
+    run(one, 2021y, params);
+    omp_set_num_threads(4);
+    Population four = initial;
+    run(four, 2021y, params);
+    omp_set_num_threads(saved);
+
+    REQUIRE(one.size<AlignmentLog>() == params.alignment.targets.size());
+    INFO(first_difference(one, four));
+    REQUIRE(first_difference(one, four).empty());
+}

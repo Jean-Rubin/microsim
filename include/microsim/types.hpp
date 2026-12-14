@@ -67,6 +67,9 @@ using Trimestres = Quantity<struct TrimestresTag, std::int32_t>;
 /// Points de retraite complémentaire, en centièmes de point (deux décimales exactes).
 using CentiPoints = Quantity<struct CentiPointsTag, std::int64_t>;
 
+/// Effectif : nombre de personnes ou d'événements (cibles et diagnostics d'alignement).
+using Count = Quantity<struct CountTag, std::int64_t>;
+
 /// Identifiant typé, sans arithmétique. Construit par défaut à la valeur invalide.
 template <class Tag, std::unsigned_integral Rep = std::uint32_t>
 class Id {
@@ -96,6 +99,7 @@ using FiliationId = Id<struct FiliationTag>;
 using EpisodeId = Id<struct EpisodeTag>;
 using DroitsRgId = Id<struct DroitsRgTag>;
 using PensionId = Id<struct PensionTag>;
+using AlignmentLogId = Id<struct AlignmentLogTag>;
 
 /// Dates au jour près (SPEC.md § 3.3), cohérentes avec les dates Catala.
 using Date = std::chrono::sys_days;

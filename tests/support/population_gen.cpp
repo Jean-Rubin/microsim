@@ -298,6 +298,16 @@ PensionId add_pension(Population& pop, PersonId p, Date start, Cents monthly_amo
                                         Field<pensions::MonthlyAmount>{monthly_amount});
 }
 
+AlignmentLogId add_alignment_log(Population& pop, Year year, DemographicEvent event, Sex sex, int age_min,
+                                 int age_max, Count target, double theta) {
+    return pop.table<AlignmentLog>().append(
+        Field<alignment_log::Year>{year}, Field<alignment_log::Event>{event}, Field<alignment_log::Sex>{sex},
+        Field<alignment_log::AgeMin>{age_min}, Field<alignment_log::AgeMax>{age_max},
+        Field<alignment_log::Exposed>{target * 10}, Field<alignment_log::Target>{target},
+        Field<alignment_log::Realized>{target}, Field<alignment_log::Theta>{theta},
+        Field<alignment_log::Status>{AlignmentStatus::Aligned});
+}
+
 std::string describe(const std::vector<Violation>& violations) {
     std::ostringstream os;
     os << violations.size() << " violation(s) :";

@@ -8,6 +8,11 @@
 // année dans les builds de débogage, par défaut). Pas d'exception : une
 // violation arrête la simulation et renvoie l'année et les violations.
 //
+// Alignement (engine/alignment.hpp) : une cellule impossible à caler est toujours
+// plafonnée et signalée dans le journal AlignmentLog. En mode strict
+// (AlignmentCheck::Fail), elle arrête aussi la simulation : l'erreur donne
+// l'année et les lignes du journal en cause.
+//
 // Le pilote ne prend qu'une Population : une PopulationBeforeReplay (droits non
 // rejoués) ne peut pas être simulée.
 
@@ -18,6 +23,7 @@
 #include "microsim/rng/philox.hpp"
 #include "microsim/types.hpp"
 
+#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <utility>
@@ -26,6 +32,24 @@
 namespace microsim {
 
 enum class ValidateEachYear : std::uint8_t { No, Yes };
+
+/// Conduite face à une cellule d'alignement impossible (NoExposure, CappedHigh,
+/// CappedLow) : la signaler dans le journal seulement, ou arrêter la simulation.
+enum class AlignmentCheck : std::uint8_t { Report, Fail };
+
+/// Statut d'une cellule qui n'a pas pu être calée (à un jumeau près).
+[[nodiscard]] constexpr bool is_alignment_failure(AlignmentStatus s) noexcept {
+    switch (s) {
+        case AlignmentStatus::Aligned:
+        case AlignmentStatus::AlignedOffByJump:
+            return false;
+        case AlignmentStatus::NoExposure:
+        case AlignmentStatus::CappedHigh:
+        case AlignmentStatus::CappedLow:
+            return true;
+    }
+    return true;
+}
 
 #ifdef NDEBUG
 inline constexpr ValidateEachYear kValidateEachYearByDefault = ValidateEachYear::No;
@@ -39,12 +63,15 @@ struct SimulationOptions {
     const HazardScales* scales = &kUnitScales;  // jamais nul
     ValidateEachYear validate = kValidateEachYearByDefault;
     ValidationBounds bounds{};
+    AlignmentCheck alignment_check = AlignmentCheck::Report;
 };
 
-/// Année dont le bilan viole des invariants, et ces violations.
+/// Année qui a échoué : violations d'invariants, ou (mode strict) cellules
+/// d'alignement impossibles, désignées par leur ligne du journal.
 struct YearFailure {
     Year year;
     std::vector<Violation> violations;
+    std::vector<AlignmentLogId> alignment = {};
 };
 
 template <class S, class Modules>
@@ -53,8 +80,22 @@ template <class S, class Modules>
                                                         const SimulationOptions& options) {
     while (pop.first_unsimulated_year() <= options.last_year) {
         const Year year = pop.first_unsimulated_year();
+        const std::size_t log_before = pop.size<AlignmentLog>();
         scheduler.run_year(pop, YearContext{year, options.seed, options.scales});
         pop.advance_year();
+        if (options.alignment_check == AlignmentCheck::Fail) {
+            std::vector<AlignmentLogId> failed;
+            const auto status = pop.get<alignment_log::Status>();
+            for (std::size_t r = log_before; r < pop.size<AlignmentLog>(); ++r) {
+                const AlignmentLogId id{static_cast<AlignmentLogId::rep>(r)};
+                if (is_alignment_failure(status[id])) {
+                    failed.push_back(id);
+                }
+            }
+            if (!failed.empty()) {
+                return std::unexpected(YearFailure{year, {}, std::move(failed)});
+            }
+        }
         if (options.validate == ValidateEachYear::Yes) {
             std::vector<Violation> violations = validate(pop, options.bounds);
             if (!violations.empty()) {

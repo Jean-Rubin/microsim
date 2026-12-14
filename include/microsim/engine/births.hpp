@@ -11,6 +11,10 @@
 //   - Tirages : flux Naissances, rang = n-ième accouchement de la mère dans
 //     l'année ; risque 0 ; sous-indices : temps, jumeaux, sexe et diplôme de chaque
 //     enfant (engine/draws.hpp).
+//   - Alignement : quand EngineParams::alignment vise la bande (âge atteint) de
+//     la mère, θ est calculé avant les dates (engine/alignment.hpp), sur les seuils
+//     d'activation de ses deux accouchements possibles ; une ligne de journal
+//     AlignmentLog par bande visée.
 //   - Tampon : la passe parallèle ne remplit que des emplacements ; les ajouts à
 //     Persons et Filiations se font ensuite en série, dans l'ordre canonique
 //     (mère, date, rang de jumeau), après toutes les lectures : aucune vue n'est
@@ -33,7 +37,7 @@ struct Births {
     using access = Access<Reads<persons::Sex, persons::BirthDate, persons::DeathDate, persons::Household,
                                 unions::PartnerA, unions::PartnerB, unions::Start, unions::End,
                                 filiations::Parent, filiations::Child>,
-                          Appends<Persons, Filiations>>;
+                          Appends<Persons, Filiations, AlignmentLog>>;
 
     /// `params` doit survivre au module ; check_params(params, bounds) doit réussir.
     explicit Births(const EngineParams& params, const ValidationBounds& bounds = {}) noexcept

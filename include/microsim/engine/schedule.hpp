@@ -90,7 +90,7 @@ struct Step {
 struct YearContext {
     Year year;
     rng::Seed seed;
-    /// Multiplicateurs de risque par cellule (alignement, tâche 7). Jamais nul.
+    /// Multiplicateurs exogènes de risque par cellule (engine/hazard_scales.hpp). Jamais nul.
     const HazardScales* scales = &kUnitScales;
 };
 

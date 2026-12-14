@@ -69,6 +69,8 @@ Hors champ en V1 : indépendants, régimes spéciaux.
      └──────────────────┘                   └──────────────────┘
 ```
 
+L'étape c ne tire rien en J1 : l'alignement démographique doit connaître θ avant les dates, il est donc calculé dans les étapes a (décès) et b (naissances), a priori (§ 5.1). L'étape c reste réservée à un alignement a posteriori, si un module en demande un.
+
 Principes transverses [D] :
 
 - **C++ intégral pour le simulateur.**
@@ -97,7 +99,8 @@ Principes transverses [D] :
 - Vectorisation **par tours** : tous les individus actifs tirent leur prochain événement. Ceux dont la date reste dans l'année passent au tour suivant. Chaque événement avance d'au moins un jour, d'où au plus 366 tours. Les tours n'écrivent rien dans la population : un journal est appliqué en série à la fin de l'étape.
 - Un épisode en cours au 31 décembre continue l'année suivante. Le calcul reprend avec les tirages de l'année t+1, ce qui est exact en loi (risques markoviens en état, âge et ancienneté). Le découpage par année relève du bilan annuel.
 - Naissances à l'étape b, après les décès. Les nouveau-nés passent par un tampon, sont ajoutés en fin d'étape dans l'ordre canonique, et leurs risques démarrent l'année suivante.
-- Alignement préparé : un multiplicateur par cellule (famille de risque × sexe × âge), égal à 1 par défaut (`engine/hazard_scales.hpp`).
+- Multiplicateurs exogènes de risque par cellule (famille de risque × sexe × âge), égaux à 1 par défaut (`engine/hazard_scales.hpp`) : réformes et variantes d'un risque.
+- Alignement démographique (§ 5.1) : un multiplicateur θ par cellule, calculé dans le module qui tire les événements, avant les dates (`engine/alignment.hpp`).
 - Les interactions de population (marché matrimonial) ne se règlent pas individu par individu. Les individus entrent dans un état « en recherche » par un risque ; l'appariement se fait ensuite par fenêtre (annuelle, **[Q]** ou trimestrielle).
 
 ### 3.3 Représentation du temps
@@ -183,7 +186,15 @@ Invariants minimaux [P] :
 ### 5.1 Démographie [D : alignée]
 
 - Mortalité, fécondité et solde migratoire **alignés sur les projections de population de l'Insee** (hypothèse centrale et variantes).
-- **[P]** Méthode d'alignement : mise à l'échelle des risques (décalage du logit ou du log-risque) par cellule, pour retrouver les totaux projetés à chaque date.
+- **[D, tâche 7]** Méthode d'alignement : mise à l'échelle du risque (décalage du log-risque) par cellule, θ choisi pour que le total soit **exact** (quantile des temps latents, `engine/alignment.hpp`) :
+  - une personne exposée a son tirage habituel Eᵢ = −log uᵢ et un risque cumulé de base Λᵢ sur son exposition de l'année. Avec le risque multiplié par θ, l'événement a lieu dans l'année si et seulement si θ ≥ Eᵢ/Λᵢ, et à la date H⁻¹(Eᵢ/θ). θ est pris dans le palier où le nombre d'événements égale la cible (moyenne géométrique du palier). Mêmes tirages, aucun aléa nouveau : les nombres aléatoires communs sont préservés ;
+  - écartées : l'alignement en espérance (Newton sur Σ Pᵢ(θ) = cible), dont les totaux s'écartent de la cible d'un ordre de √cible ; l'alignement par tri sur un score (sidewalk), qui dépend de l'ordre de parcours ou tire la date à part, hors de la loi du risque, et ne fournit pas de θ ;
+  - cellule = sexe × **âge atteint dans l'année** (année − année de naissance), comme les projections Insee : chaque personne reste dans une cellule toute l'année. Les cibles sont des bandes d'âges, en compte ou en taux par tête ; une bande de plusieurs âges est un regroupement déclaré. Sans cible, une cellule n'est pas alignée ;
+  - ordre : θ des décès à l'étape a (exposition : l'année entière, rien ne censure le décès en J1), θ des naissances à l'étape b (exposition des mères jusqu'à leur décès, déjà fixé). Les nés de l'année ne sont exposés à aucun risque l'année de leur naissance ;
+  - naissances : seuils d'activation des deux accouchements possibles de l'année, pondérés par les jumeaux. Le total est exact à un jumeau près ;
+  - θ est borné à [θmin, θmax] (0,1 et 10 par défaut). Une cellule impossible (aucune exposition, cible hors de portée) est plafonnée et signalée ; le mode strict de `simulate` en fait une erreur ;
+  - diagnostic : table `AlignmentLog` (année, événement, sexe, bande, exposés, cible, réalisé, θ, statut). Un θ qui s'éloigne de 1 révèle un risque de base mal calibré ;
+  - marges multiples (raking) : prévues dans l'API, pas implémentées en J1.
 - Unions, séparations, remises en couple : risques tirés de la littérature, puis appariement (§ 3.2).
 
 ### 5.2 Marché du travail
@@ -362,7 +373,7 @@ Une tâche n'est terminée que si les vérifications applicables passent :
 4. **Invariants**, testés par propriétés : personne ne meurt deux fois, les épisodes d'un individu ne se chevauchent pas, les durées validées ne dépassent pas les durées possibles, une union relie deux personnes vivantes, etc. La même fonction `validate(Population)` s'applique à la population générée (§ 4.3), puis après chaque année simulée dans les builds de débogage.
 5. **Déterminisme** : sorties identiques avec 1 et N threads, et d'une exécution à l'autre à graine égale.
 6. **Non-régression** : sorties de référence sur une petite population figée.
-7. **Alignement** : totaux démographiques simulés égaux aux cibles, à tolérance près.
+7. **Alignement** : totaux démographiques simulés égaux aux cibles : exactement pour les décès, à un jumeau près pour les naissances. Toute cellule qui n'y parvient pas est signalée.
 8. **Sanitizers** (en CI) : ASan/UBSan sur toute la suite, TSan sur les sections parallèles.
 
 ---

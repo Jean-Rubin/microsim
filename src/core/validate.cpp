@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstddef>
 #include <optional>
 #include <tuple>
@@ -77,6 +78,8 @@ std::string_view invariant_name(InvariantId id) noexcept {
         case InvariantId::PensionBeforeReplay: return "PensionBeforeReplay";
         case InvariantId::EpisodeGap: return "EpisodeGap";
         case InvariantId::AliveWithoutOpenEpisode: return "AliveWithoutOpenEpisode";
+        case InvariantId::AlignmentLogOverlap: return "AlignmentLogOverlap";
+        case InvariantId::AlignmentLogInconsistent: return "AlignmentLogInconsistent";
     }
     return {};
 }
@@ -133,6 +136,9 @@ ViolationEntity entity_of(InvariantId id) noexcept {
         case InvariantId::PensionDuplicate:
         case InvariantId::PensionBeforeReplay:
             return ViolationEntity::Pension;
+        case InvariantId::AlignmentLogOverlap:
+        case InvariantId::AlignmentLogInconsistent:
+            return ViolationEntity::AlignmentLog;
     }
     return ViolationEntity::Person;
 }
@@ -146,6 +152,7 @@ static_assert(std::is_same_v<std::variant_alternative_t<2, EntityRef>, Filiation
 static_assert(std::is_same_v<std::variant_alternative_t<3, EntityRef>, EpisodeId>);
 static_assert(std::is_same_v<std::variant_alternative_t<4, EntityRef>, DroitsRgId>);
 static_assert(std::is_same_v<std::variant_alternative_t<5, EntityRef>, PensionId>);
+static_assert(std::is_same_v<std::variant_alternative_t<6, EntityRef>, AlignmentLogId>);
 
 // --- Références : liste des contrôles et garde-fou de complétude ------------
 
@@ -244,6 +251,7 @@ public:
         check_episodes();
         check_droits_rg();
         check_pensions();
+        check_alignment_log();
         std::ranges::sort(out_);
         const auto dup = std::ranges::unique(out_);
         out_.erase(dup.begin(), dup.end());
@@ -594,6 +602,74 @@ private:
                     report(InvariantId::PensionDuplicate, std::get<2>(group[i]));
                 }
             }
+        }
+    }
+
+    // --- Journal d'alignement -----------------------------------------------
+
+    [[nodiscard]] static bool status_matches(AlignmentStatus s, Count target, Count realized) noexcept {
+        switch (s) {
+            case AlignmentStatus::Aligned: return realized == target;
+            case AlignmentStatus::AlignedOffByJump:
+                return realized - target == Count{1} || target - realized == Count{1};
+            case AlignmentStatus::NoExposure: return realized == Count{0} && target > Count{0};
+            case AlignmentStatus::CappedHigh: return realized < target;
+            case AlignmentStatus::CappedLow: return realized > target;
+        }
+        return false;
+    }
+
+    void check_alignment_log() {
+        const auto& tbl = pop_.table<AlignmentLog>();
+        const auto year = tbl.get<alignment_log::Year>();
+        const auto event = tbl.get<alignment_log::Event>();
+        const auto sex = tbl.get<alignment_log::Sex>();
+        const auto age_min = tbl.get<alignment_log::AgeMin>();
+        const auto age_max = tbl.get<alignment_log::AgeMax>();
+        const auto exposed = tbl.get<alignment_log::Exposed>();
+        const auto target = tbl.get<alignment_log::Target>();
+        const auto realized = tbl.get<alignment_log::Realized>();
+        const auto theta = tbl.get<alignment_log::Theta>();
+        const auto status = tbl.get<alignment_log::Status>();
+        const int max_age = static_cast<int>(bounds_.max_age.count());
+
+        // Lignes bien formées : contrôle de chevauchement ensuite.
+        // Clé : (année, événement, sexe, âge min, ligne).
+        std::vector<std::tuple<int, DemographicEvent, Sex, int, AlignmentLogId>> keys;
+        keys.reserve(tbl.size());
+        for (const auto r : tbl.row_ids()) {
+            const bool ages_ok = age_min[r] >= 0 && age_max[r] <= max_age && age_min[r] <= age_max[r];
+            const bool counts_ok = exposed[r] >= Count{0} && target[r] >= Count{0} && realized[r] >= Count{0};
+            const bool theta_ok = std::isfinite(theta[r]) && theta[r] > 0.0;
+            if (year[r] >= pop_.first_unsimulated_year() || !ages_ok || !counts_ok || !theta_ok ||
+                !status_matches(status[r], target[r], realized[r])) {
+                report(InvariantId::AlignmentLogInconsistent, r);
+            }
+            if (ages_ok) {
+                keys.emplace_back(static_cast<int>(year[r]), event[r], sex[r], age_min[r], r);
+            }
+        }
+        // Balayage par (année, événement, sexe), dans l'ordre des âges : une bande qui
+        // commence avant la fin la plus tardive des précédentes chevauche ; on signale
+        // la plus récente des deux lignes.
+        std::ranges::sort(keys);
+        for (std::size_t i = 0; i < keys.size();) {
+            std::size_t j = i;
+            int max_end = -1;
+            AlignmentLogId max_row{};
+            for (; j < keys.size() && std::get<0>(keys[j]) == std::get<0>(keys[i]) &&
+                   std::get<1>(keys[j]) == std::get<1>(keys[i]) && std::get<2>(keys[j]) == std::get<2>(keys[i]);
+                 ++j) {
+                const AlignmentLogId r = std::get<4>(keys[j]);
+                if (age_min[r] <= max_end) {
+                    report(InvariantId::AlignmentLogOverlap, std::max(r, max_row));
+                }
+                if (age_max[r] > max_end) {
+                    max_end = age_max[r];
+                    max_row = r;
+                }
+            }
+            i = j;
         }
     }
 

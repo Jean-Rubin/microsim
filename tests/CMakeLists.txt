@@ -15,7 +15,8 @@ add_executable(microsim_tests
   engine/test_hazard.cpp
   engine/test_transitions.cpp
   engine/test_simulate.cpp
-  engine/test_simulate_threads.cpp)
+  engine/test_simulate_threads.cpp
+  engine/test_alignment.cpp)
 
 target_include_directories(microsim_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 

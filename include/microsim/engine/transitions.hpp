@@ -6,6 +6,9 @@
 // Pour chaque personne vivante au 1er janvier :
 //   1. décès : une horloge unique par (personne, année), flux Mortalite, rang 0 ;
 //      risque de Gompertz par âge, coupé aux anniversaires, certain à l'âge ω.
+//      Aligné par bande (sexe × âge atteint) quand EngineParams::alignment vise
+//      la bande : θ calculé avant les dates (engine/alignment.hpp), une ligne de
+//      journal AlignmentLog par bande visée.
 //      Le décès ne dépend pas du marché du travail : une réforme de celui-ci ne
 //      change aucune date de décès (nombres aléatoires communs) ;
 //   2. entrée dans l'historique : épisode d'études au 16e anniversaire
@@ -43,7 +46,7 @@ struct Transitions {
     using access = Access<Reads<persons::Sex, persons::Diploma, persons::BirthDate, episodes::Person,
                                 episodes::Start, episodes::State, unions::PartnerA, unions::PartnerB>,
                           Writes<persons::DeathDate, episodes::End, unions::End, unions::EndReason>,
-                          Appends<Episodes>>;
+                          Appends<Episodes, AlignmentLog>>;
 
     /// `params` doit survivre au module ; check_params(params) doit réussir.
     explicit Transitions(const EngineParams& params) noexcept : params_{&params} {}

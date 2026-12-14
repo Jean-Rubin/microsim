@@ -108,6 +108,9 @@ EpisodeId add_episode(Population& pop, PersonId p, Date start, std::optional<Dat
                       Cents wage);
 DroitsRgId add_droits_rg(Population& pop, PersonId p, Year year, Cents salaire, Trimestres trimestres);
 PensionId add_pension(Population& pop, PersonId p, Date start, Cents monthly_amount);
+/// Ligne de journal d'alignement : cellule alignée exactement (réalisé = cible), θ donné.
+AlignmentLogId add_alignment_log(Population& pop, Year year, DemographicEvent event, Sex sex, int age_min,
+                                 int age_max, Count target, double theta = 1.0);
 
 /// Liste lisible des violations, pour les messages d'échec.
 [[nodiscard]] std::string describe(const std::vector<Violation>& violations);

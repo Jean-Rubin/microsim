@@ -124,6 +124,10 @@ Graft graft(Population& pop) {
     const PersonId retiree = add_person(pop, add_household(pop), ago(80), ago(2));
     add_pension(pop, retiree, ago(15), Cents{120'000});
 
+    // Journal d'alignement : deux bandes contiguës de l'année précédente.
+    add_alignment_log(pop, y - years{1}, DemographicEvent::Death, Sex::Male, 60, 64, Count{12}, 0.9);
+    add_alignment_log(pop, y - years{1}, DemographicEvent::Death, Sex::Male, 65, 69, Count{20}, 1.1);
+
     return g;
 }
 
@@ -692,6 +696,50 @@ Mutation pension_duplicate(Population pop) {
     return {std::move(pop), copy};
 }
 
+// --- Journal d'alignement -------------------------------------------------------
+
+/// Copie d'une ligne : même bande, donc chevauchement ; la copie est signalée.
+/// Elle est par ailleurs cohérente (copie d'une ligne valide).
+Mutation alignment_log_overlap(Population pop) {
+    const AlignmentLogId r = choose(rows_of<AlignmentLog>(pop));
+    const auto& t = pop.table<AlignmentLog>();
+    const AlignmentLogId copy = pop.table<AlignmentLog>().append(
+        Field<alignment_log::Year>{t.get<alignment_log::Year>()[r]},
+        Field<alignment_log::Event>{t.get<alignment_log::Event>()[r]},
+        Field<alignment_log::Sex>{t.get<alignment_log::Sex>()[r]},
+        Field<alignment_log::AgeMin>{t.get<alignment_log::AgeMin>()[r]},
+        Field<alignment_log::AgeMax>{t.get<alignment_log::AgeMax>()[r]},
+        Field<alignment_log::Exposed>{t.get<alignment_log::Exposed>()[r]},
+        Field<alignment_log::Target>{t.get<alignment_log::Target>()[r]},
+        Field<alignment_log::Realized>{t.get<alignment_log::Realized>()[r]},
+        Field<alignment_log::Theta>{t.get<alignment_log::Theta>()[r]},
+        Field<alignment_log::Status>{t.get<alignment_log::Status>()[r]});
+    return {std::move(pop), copy};
+}
+
+/// Une seule incohérence, sans toucher aux âges (donc pas de chevauchement) :
+/// θ non positif, réalisé ≠ cible pour un statut Aligned, ou année non encore simulée.
+Mutation alignment_log_inconsistent(Population pop) {
+    const AlignmentLogId r = choose(rows_of<AlignmentLog>(pop));
+    switch (draw(0, 2)) {
+        case 0:
+            pop.get_mut<alignment_log::Theta>()[r] = coin() ? 0.0 : -static_cast<double>(draw(1, 10));
+            break;
+        case 1:
+            pop.get_mut<alignment_log::Realized>()[r] = pop.get<alignment_log::Target>()[r] + Count{draw(1, 5)};
+            break;
+        default:
+            break;
+    }
+    if (pop.get<alignment_log::Theta>()[r] > 0.0 &&
+        pop.get<alignment_log::Realized>()[r] == pop.get<alignment_log::Target>()[r]) {
+        // Troisième cas : année non encore simulée. WriteOnce interdit l'écriture
+        // aux modules, pas aux tests.
+        pop.get_mut<alignment_log::Year>()[r] = pop.first_unsimulated_year() + years{draw(0, 3)};
+    }
+    return {std::move(pop), r};
+}
+
 }  // namespace
 
 Mutation mutate(InvariantId id, Population pop) {
@@ -740,6 +788,8 @@ Mutation mutate(InvariantId id, Population pop) {
         case InvariantId::PensionDuplicate: return pension_duplicate(std::move(pop));
         case InvariantId::EpisodeGap: return episode_gap(std::move(pop));
         case InvariantId::AliveWithoutOpenEpisode: return alive_without_open_episode(std::move(pop));
+        case InvariantId::AlignmentLogOverlap: return alignment_log_overlap(std::move(pop));
+        case InvariantId::AlignmentLogInconsistent: return alignment_log_inconsistent(std::move(pop));
         // Invariants d'avant rejeu : contrôlés par validate(PopulationBeforeReplay)
         // seulement, testés dans tests/population/test_synthetic.cpp.
         case InvariantId::DroitsRgBeforeReplay:

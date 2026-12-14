@@ -36,6 +36,7 @@ struct Filiations { using row_id = FiliationId; };
 struct Episodes { using row_id = EpisodeId; };
 struct DroitsRg { using row_id = DroitsRgId; };
 struct Pensions { using row_id = PensionId; };
+struct AlignmentLog { using row_id = AlignmentLogId; };
 
 // --- Colonnes ----------------------------------------------------------------
 
@@ -97,6 +98,22 @@ struct Start : Column<Pensions, Date>, WriteOnce {};  // date d'effet
 struct MonthlyAmount : Column<Pensions, Cents> {};  // montant mensuel brut courant
 }  // namespace pensions
 
+// Journal de l'alignement démographique (tâche 7, engine/alignment.hpp) : une
+// ligne par (année, événement, sexe, bande d'âge atteint dans l'année) visée par
+// une cible. Diagnostic, pas un état du monde : aucun module ne le lit.
+namespace alignment_log {
+struct Year : Column<AlignmentLog, microsim::Year>, WriteOnce {};
+struct Event : Column<AlignmentLog, DemographicEvent>, WriteOnce {};
+struct Sex : Column<AlignmentLog, microsim::Sex>, WriteOnce {};
+struct AgeMin : Column<AlignmentLog, int>, WriteOnce {};  // âge atteint dans l'année, inclus
+struct AgeMax : Column<AlignmentLog, int>, WriteOnce {};  // inclus
+struct Exposed : Column<AlignmentLog, Count>, WriteOnce {};  // vivants de la bande au 1er janvier
+struct Target : Column<AlignmentLog, Count>, WriteOnce {};
+struct Realized : Column<AlignmentLog, Count>, WriteOnce {};
+struct Theta : Column<AlignmentLog, double>, WriteOnce {};  // multiplicateur du risque de base
+struct Status : Column<AlignmentLog, AlignmentStatus>, WriteOnce {};
+}  // namespace alignment_log
+
 // --- Tables ------------------------------------------------------------------
 
 using PersonsTable = Table<Persons, persons::Sex, persons::Diploma, persons::BirthDate,
@@ -112,9 +129,18 @@ using DroitsRgTable = Table<DroitsRg, droits_rg::Person, droits_rg::Year,
 using PensionsTable = Table<Pensions, pensions::Person, pensions::Regime, pensions::Kind,
                             pensions::Start, pensions::MonthlyAmount>;
 
-/// Toutes les tables de la population, dans un ordre figé.
+using AlignmentLogTable =
+    Table<AlignmentLog, alignment_log::Year, alignment_log::Event, alignment_log::Sex, alignment_log::AgeMin,
+          alignment_log::AgeMax, alignment_log::Exposed, alignment_log::Target, alignment_log::Realized,
+          alignment_log::Theta, alignment_log::Status>;
+
+/// Tables d'état de la population (SPEC.md § 4.1), dans un ordre figé.
+using StateTables = TypeList<PersonsTable, HouseholdsTable, UnionsTable, FiliationsTable,
+                             EpisodesTable, DroitsRgTable, PensionsTable>;
+
+/// Toutes les tables de la population : l'état, puis les journaux de diagnostic.
 using AllTables = TypeList<PersonsTable, HouseholdsTable, UnionsTable, FiliationsTable,
-                           EpisodesTable, DroitsRgTable, PensionsTable>;
+                           EpisodesTable, DroitsRgTable, PensionsTable, AlignmentLogTable>;
 
 namespace detail {
 

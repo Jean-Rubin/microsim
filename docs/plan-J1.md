@@ -318,9 +318,44 @@ Le choix des tâches 1 et 2 est délibéré : ce sont les incertitudes technique
     - Test lent en dev (ASan + UBSan) : 3 min 26 s (moteur 48 s, `validate` 157 s). Mêmes comptes de personnes et d'épisodes qu'en release.
     - Vérifié en local : `scripts/check-full.sh` avec GCC 13 : dev 56/56, tsan 51/51 (sans `[omp]`), release 56/56, `clerk test` vert. Clang 19 non relancé pour cette tâche.
 
-- [ ] **7. Alignement démographique**
+- [x] **7. Alignement démographique**
   - Mise à l'échelle des risques par cellule, sur des cibles fictives.
   - *Fin* : totaux alignés sur les cibles à la tolérance fixée ; nombres aléatoires communs préservés.
+  - *Notes* :
+    - **Méthode retenue : quantile des temps latents** (SPEC.md § 5.1). L'événement a lieu ssi θ ≥ Eᵢ/Λᵢ, à la date H⁻¹(Eᵢ/θ) ; θ est la moyenne géométrique du palier où le compte égale la cible, jamais sa borne (sinon l'événement marginal tomberait pile à la fin de l'exposition). Totaux exacts, mêmes tirages, aucun flux Philox nouveau.
+      - Écartées : l'alignement en espérance (Newton), dont les totaux ne sont pas exacts et dont l'espérance du second accouchement n'a pas de forme close ; le tri sur un score (sidewalk), qui dépend de l'ordre de parcours ou tire la date à part et ne fournit pas de θ. La méthode retenue est un tri dont le score est le seuil latent.
+      - Les tests propres à la méthode en espérance (tolérance binomiale, θ = 1 « en espérance ») sont remplacés par leurs équivalents exacts.
+    - **Cellule = sexe × âge atteint dans l'année** : une personne reste dans sa cellule toute l'année, alors qu'avec l'âge exact les θ de deux âges seraient couplés. Le risque de base garde l'âge exact.
+    - **Ordre** : θ des décès dans `Transitions` (étape a), en trois passes : seuils, θ par bande, dates. θ des naissances dans `Births` (étape b), après les décès, qui bornent l'exposition des mères. L'étape c reste vide.
+      - Naissances : seuil du premier accouchement en forme close, pondéré par les jumeaux. Seuil du second par dichotomie sur le code de tirage lui-même, pour les seules mères sous un majorant de coupure (solution « premiers accouchements seuls »). Total exact à un jumeau près.
+      - Nés dans l'année : aucune exposition (biais de la tâche 6), donc une cible de décès à l'âge atteint 0 donne `NoExposure`.
+    - **Cibles** (`AlignmentParams` dans `EngineParams`) : bandes d'âges atteints, en compte ou en taux par tête des vivants au 1er janvier ; une bande de plusieurs âges est un regroupement déclaré.
+      - Aucune cible par défaut : le moteur est alors celui de la tâche 6, et ses tests passent sans modification.
+      - `fictive_alignment` : décès par âge de 1 à 99 ans, puis 100-120 regroupés, Gompertz de base − 1 % par an ; naissances 15-45 ans en cloche autour de 30 ans. Le scénario par défaut de la tâche 10 l'activera.
+    - **Cellules impossibles** : θ borné à [0,1 ; 10]. Statuts `NoExposure`, `CappedHigh`, `CappedLow` (plafonnement et signalement), `AlignedOffByJump` (jumeau marginal). Mode strict : `SimulationOptions::alignment_check = AlignmentCheck::Fail`, et `YearFailure::alignment` désigne les lignes du journal en cause. Pas de regroupement automatique.
+    - **Diagnostic** : table `AlignmentLog` dans la population (hors `InitialColumns`), une ligne par (année, événement, sexe, bande), avec θ. Deux invariants, 46 au total : `AlignmentLogOverlap`, `AlignmentLogInconsistent` ; mutateurs et greffe adaptés. Nouveaux types `Count` et `AlignmentLogId`.
+    - **Marges multiples** : raking prévu dans l'API (seuils divisés par un multiplicateur a priori de la personne), pas implémenté.
+    - `HazardScales` reste le multiplicateur exogène de scénario ; l'alignement s'applique par-dessus.
+    - Fichiers : `include/microsim/engine/alignment.hpp`, `src/engine/alignment.cpp`, `tests/engine/test_alignment.cpp` ; modifiés : `transitions`, `births`, `simulate`, `transition_params`, `schema`, `validate`, harnais de test.
+    - **Tests** (graine 20201) :
+      - solveur : sélection exacte, égalités, seuils nuls et infinis, poids 2, bornes ;
+      - θ = 1 retrouvé au niveau du solveur (10⁵ seuils, |θ − 1| ≤ 4σθ par la méthode delta) ;
+      - totaux recomptés dans la population (400 foyers, 2020-2021, bandes de 10 et 5 ans) : toutes les bandes exactes, sauf 3 à un jumeau près dans le jeu à 20 % de jumeaux, et aucune plafonnée ;
+      - nombres aléatoires communs : avec une réforme du marché du travail, décès, naissances et journal identiques ; une cible changée dans une cellule ne change aucun décès hors de cette cellule ;
+      - cellules impossibles, en mode signalement et en mode strict ;
+      - 1 et 4 threads identiques avec alignement.
+    - **Écart au plan de session** : le test des totaux exigeait d'abord zéro cellule plafonnée sur 150 foyers et des cellules d'un seul âge. C'était faux : une cellule de 1 à 4 personnes a une cible en taux arrondie à 0, et un seuil sous θmin suffit à la plafonner (`CappedLow`, comportement voulu). Le test passe donc à des bandes regroupées sur 400 foyers. Une cible nulle plafonnée reste admise, mais avec ses contrôles (`CappedLow`, θ = θmin, réalisé ≤ 2).
+    - **Tests lents** (10⁵ personnes vivantes, release) :
+      - θ = 1 par cellule, cibles = espérance de base : Σz² = 56,4 sur 68 cellules (≥ 20 décès attendus), pour un quantile 99,9 % de 109,9 ;
+      - dérive sous les cibles fictives 2020-2070 : pente de log θ −0,00959 pour log 0,99 = −0,01005 attendu (erreur-type 0,00038) ;
+      - 82 lignes plafonnées sur 11 781, toutes des `CappedLow` de décès, dont 70 à cible nulle : petites cellules aux âges extrêmes. À regrouper davantage quand les cibles réelles arriveront (J5).
+    - **Coût** (10⁵ personnes, 2020-2070, release) : moteur 1,37 → 1,62 s avec 1 thread (+18 %), 0,64 → 0,83 s avec 4 threads (+30 %). C'est plus que les « quelques % » annoncés au plan de session.
+      - Le reste du coût est le calcul des Λ de toute la population exposée.
+      - Décès seuls, 1 thread : la première version ajoutait +31 % (1,38 → 1,80 s). La sélection `nth_element` en O(n), au lieu d'un tri complet, gagne peu (1,76 s). L'essentiel vient de ne plus recalculer morceaux et tirages pour les non-retenus dans la passe des dates (1,50 s).
+      - La région parallèle sur les bandes a été retirée, et celle des seconds accouchements ne porte plus que sur les mères candidates.
+      - Avec 22 threads (surabonnement, voir tâche 6), les mesures sont trop bruitées pour conclure.
+    - Deux tests d'alignement portent `[omp]` : 400 et 31 000 foyers font passer la génération synthétique par sa région parallèle. Sous TSan avec GCC, c'est la fausse course connue de libgomp (tâche 0), constatée au premier passage de `check-full.sh`.
+    - Vérifié en local : `scripts/check-full.sh` avec GCC 13 : dev 67/67, tsan 58/58 (sans `[omp]`), release 67/67, `clerk test` vert. Clang non relancé pour cette tâche.
 
 - [ ] **8. Régime général simplifié en Catala**
   - Acquisition : trimestres et salaires portés au compte.

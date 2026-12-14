@@ -9,6 +9,7 @@
 // valide par construction. Tous les risques sont annuels (convertis par jour
 // dans engine/hazard.hpp).
 
+#include "microsim/engine/alignment.hpp"
 #include "microsim/population/enums.hpp"
 #include "microsim/population/synthetic_params.hpp"
 #include "microsim/population/validate.hpp"
@@ -128,12 +129,25 @@ struct EngineParams {
     MortalityParams mortality;
     LabourParams labour;
     FertilityParams fertility;
+    /// Cibles d'alignement des décès et des naissances (engine/alignment.hpp).
+    /// Aucune par défaut : risques de base seuls, comme à la tâche 6.
+    AlignmentParams alignment;
 };
 
 struct EngineParamsError {
     std::string_view field;
     std::string_view reason;
 };
+
+/// Cibles fictives de phase 1, en taux par tête, pour les années [first, last] :
+///   - décès, âges atteints 1 à 99 un par un, puis 100 à 120 regroupés : quotient
+///     du Gompertz de `base`, réduit de 1 % par an depuis 2020 (amélioration
+///     fictive de la mortalité : θ doit dériver sous 1) ;
+///   - naissances, âges atteints de la mère 15 à 45 : profil en cloche centré sur
+///     30 ans, au lieu du taux plat de `base` (θ varie avec l'âge) ; demi-taux aux
+///     âges extrêmes, exposés une demi-année en moyenne.
+/// Bornes de θ par défaut.
+[[nodiscard]] AlignmentParams fictive_alignment(const EngineParams& base, Year first, Year last);
 
 /// Cohérence des paramètres et inclusion dans les bornes de validation.
 [[nodiscard]] std::expected<void, EngineParamsError> check_params(const EngineParams& params,

@@ -1,6 +1,7 @@
 #include "microsim/engine/transitions.hpp"
 
 #include "microsim/calendar.hpp"
+#include "microsim/engine/alignment.hpp"
 #include "microsim/engine/draws.hpp"
 #include "microsim/engine/hazard.hpp"
 #include "microsim/engine/hazard_scales.hpp"
@@ -44,11 +45,10 @@ struct LabourEvent {
     Cents wage;
 };
 
-/// Date de décès dans [from, to], ou nullopt. Une seule horloge par (personne,
-/// année) : le rang est toujours 0.
-[[nodiscard]] std::optional<Date> draw_death(const EngineParams& params, const HazardScales& scales,
-                                             const rng::StreamKey& key, PersonId p, Sex sex, Date birth,
-                                             Date from, Date to) noexcept {
+/// Morceaux du risque de décès sur [from, to) : Gompertz par âge exact, coupé à
+/// l'anniversaire, certain à l'âge ω (risque infini). Avant alignement.
+[[nodiscard]] hazard::Pieces<3> death_pieces(const EngineParams& params, const HazardScales& scales, Sex sex,
+                                             Date birth, Date from, Date to) noexcept {
     const MortalityParams& m = params.mortality;
     const Date omega = add_years(birth, m.omega);
     const auto rate_at = [&](Date d) {
@@ -58,10 +58,18 @@ struct LabourEvent {
         const int age = age_on(birth, d);
         return hazard::per_day(m.annual_rate(sex, age) * scales(RiskFamily::Death, sex, age));
     };
-    const auto pieces =
-        hazard::date_pieces(from, to, std::array<Date, 2>{next_birthday_after(birth, from), omega}, rate_at);
-    const double u = rng::uniform(key, p, rng::EventRank{0}, draws::draw_index(0, 0));
-    const std::optional<double> tau = hazard::first_passage(pieces.view(), hazard::unit_exponential(u));
+    return hazard::date_pieces(from, to, std::array<Date, 2>{next_birthday_after(birth, from), omega}, rate_at);
+}
+
+/// Exponentielle unité de l'horloge de décès : une seule par (personne, année),
+/// rang 0. Le décès ne dépend pas du marché du travail.
+[[nodiscard]] double death_clock(const rng::StreamKey& key, PersonId p) noexcept {
+    return hazard::unit_exponential(rng::uniform(key, p, rng::EventRank{0}, draws::draw_index(0, 0)));
+}
+
+/// Date d'effet du premier passage de e, ou nullopt (censure au 1er janvier suivant).
+[[nodiscard]] std::optional<Date> passage_date(const hazard::Pieces<3>& pieces, Date from, double e) noexcept {
+    const std::optional<double> tau = hazard::first_passage(pieces.view(), e);
     if (!tau) {
         return std::nullopt;
     }
@@ -162,7 +170,55 @@ void Transitions::run(View<access> v, const YearContext& ctx) const noexcept {
     }
     const std::size_t n_alive = alive.size();
 
-    // 1. Décès, entrée dans l'historique, situation au 1er janvier.
+    // 1. Décès. Sans cible, la date est le premier passage de l'horloge E (tâche 6).
+    //    Dans une bande visée par une cible (engine/alignment.hpp) :
+    //      a. seuils tᵢ = Eᵢ/Λᵢ, Λᵢ risque cumulé sur l'année entière : rien ne
+    //         censure le décès en J1, la personne y est exposée jusqu'au 1er janvier
+    //         suivant (ou jusqu'à ω) ;
+    //      b. θ par bande, et décès retenus (statistique d'ordre) ;
+    //      c. date au premier passage de min(Eᵢ/θ, Λᵢ) pour les retenus ; le plafond
+    //         à Λᵢ absorbe l'arrondi quand Eᵢ/θ est à un ulp de Λᵢ.
+    const YearTargets targets{params.alignment, ctx.year, DemographicEvent::Death};
+    std::vector<std::uint32_t> band(n_alive, YearTargets::kNoBand);
+    std::vector<unsigned char> selected(n_alive, 0);
+    BandSolutions solved;
+    std::vector<Count> exposed(targets.bands().size(), Count{0});
+    if (!targets.empty()) {
+        for (std::size_t i = 0; i < n_alive; ++i) {
+            const PersonId p = alive[i];
+            band[i] = targets.band_of(sex[p], age_reached(ctx.year, birth[p]));
+            if (band[i] != YearTargets::kNoBand) {
+                exposed[band[i]] += Count{1};
+            }
+        }
+        std::vector<std::uint32_t> members;  // indices dans `alive` des personnes visées
+        for (std::size_t i = 0; i < n_alive; ++i) {
+            if (band[i] != YearTargets::kNoBand) {
+                members.push_back(static_cast<std::uint32_t>(i));
+            }
+        }
+        std::vector<Threshold> thresholds(members.size());
+        std::vector<std::uint32_t> member_band(members.size());
+        const auto m = static_cast<std::int64_t>(members.size());
+#pragma omp parallel for schedule(static) if (m > kParallelMin)
+        for (std::int64_t k = 0; k < m; ++k) {
+            const auto j = static_cast<std::size_t>(k);
+            const std::size_t i = members[j];
+            const PersonId p = alive[i];
+            const auto pieces = death_pieces(params, scales, sex[p], birth[p], jan1, next_jan1);
+            const double t = activation_threshold(death_clock(key_death, p), hazard::cumulative(pieces.view()));
+            thresholds[j] = Threshold{t, 1, threshold_key(i, 0)};
+            member_band[j] = band[i];
+        }
+        solved = solve_bands(targets, thresholds, member_band, exposed);
+        for (std::size_t b = 0; b < solved.cells.size(); ++b) {
+            for (const Threshold& t : solved.selected(b)) {
+                selected[threshold_index(t.key)] = 1;
+            }
+        }
+    }
+
+    //    Puis entrée dans l'historique et situation au 1er janvier.
     std::vector<std::optional<Date>> death(n_alive);
     std::vector<Career> career(n_alive);
     std::vector<std::optional<Date>> entry(n_alive);
@@ -175,7 +231,18 @@ void Transitions::run(View<access> v, const YearContext& ctx) const noexcept {
         for (std::int64_t k = 0; k < n; ++k) {
             const auto i = static_cast<std::size_t>(k);
             const PersonId p = alive[i];
-            death[i] = draw_death(params, scales, key_death, p, sex[p], birth[p], jan1, next_jan1);
+            // Dans une bande visée, les non-retenus (la grande majorité) ne meurent
+            // pas cette année : rien à recalculer.
+            if (band[i] == YearTargets::kNoBand) {
+                const auto pieces = death_pieces(params, scales, sex[p], birth[p], jan1, next_jan1);
+                death[i] = passage_date(pieces, jan1, death_clock(key_death, p));
+            } else if (selected[i] != 0) {
+                const auto pieces = death_pieces(params, scales, sex[p], birth[p], jan1, next_jan1);
+                const double theta = solved.cells[band[i]].theta;
+                const double e = std::min(death_clock(key_death, p) / theta, hazard::cumulative(pieces.view()));
+                death[i] = passage_date(pieces, jan1, e);
+                assert(death[i].has_value());
+            }
             const Date horizon = death[i].value_or(next_jan1);
             Career c{EpisodeState::Studies, jan1, jan1, horizon};
             if (const EpisodeId e = last[p.value()]; e.is_valid()) {
@@ -285,6 +352,11 @@ void Transitions::run(View<access> v, const YearContext& ctx) const noexcept {
                 }
             }
         }
+    }
+
+    // Journal d'alignement : une ligne par bande visée.
+    for (std::size_t b = 0; b < targets.bands().size(); ++b) {
+        append_alignment_log(v, ctx.year, targets.bands()[b], exposed[b], solved.cells[b]);
     }
 
     // Unions en cours dont un partenaire est mort cette année : fin au premier

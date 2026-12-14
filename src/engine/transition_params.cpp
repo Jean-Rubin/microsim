@@ -103,7 +103,45 @@ Result check_params(const EngineParams& p, const ValidationBounds& b) {
     if (total <= 0.0) {
         return fail("fertility.diploma_weights", "somme nulle");
     }
+
+    // Alignement.
+    if (const auto reason = check_alignment(p.alignment)) {
+        return fail("alignment", *reason);
+    }
     return {};
+}
+
+AlignmentParams fictive_alignment(const EngineParams& base, Year first, Year last) {
+    using std::chrono::years;
+    AlignmentParams out;
+    const MortalityParams& m = base.mortality;
+    const FertilityParams& f = base.fertility;
+    for (Year y = first; y <= last; y += years{1}) {
+        const double improvement = std::pow(0.99, static_cast<double>(static_cast<int>(y) - 2020));
+        // Décès : l'âge exact passe de a − 1 à a dans l'année ; risque moyen des deux âges.
+        const auto death_rate = [&](Sex s, int a) {
+            const double mu = 0.5 * (m.annual_rate(s, a - 1) + m.annual_rate(s, a)) * improvement;
+            return TargetRate{1.0 - std::exp(-mu)};
+        };
+        for (const Sex s : {Sex::Male, Sex::Female}) {
+            for (int a = 1; a <= 99; ++a) {
+                out.targets.push_back(TargetBand{y, DemographicEvent::Death, s, a, a, death_rate(s, a)});
+            }
+            out.targets.push_back(TargetBand{y, DemographicEvent::Death, s, 100, kMaxAlignmentAge, death_rate(s, 102)});
+        }
+        // Naissances : 0,6 à 1,4 fois le taux de base, maximum à 30 ans.
+        const int a_min = static_cast<int>(f.ages.min.count());
+        const int a_max = static_cast<int>(f.ages.max.count());
+        for (int a = a_min; a <= a_max; ++a) {
+            const double z = (static_cast<double>(a) - 30.0) / 7.0;
+            double rate = f.annual_rate * (0.6 + 0.8 * std::exp(-z * z));
+            if (a == a_min || a == a_max) {
+                rate *= 0.5;
+            }
+            out.targets.push_back(TargetBand{y, DemographicEvent::Birth, Sex::Female, a, a, TargetRate{rate}});
+        }
+    }
+    return out;
 }
 
 }  // namespace microsim

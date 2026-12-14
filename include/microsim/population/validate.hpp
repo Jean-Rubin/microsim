@@ -97,6 +97,11 @@ enum class InvariantId : std::uint16_t {
     // Épisodes (suite ; le groupe 50 est plein). Carrières continues (tâche 6).
     EpisodeGap = 80,               // trou entre la fin des épisodes précédents et le début de celui-ci
     AliveWithoutOpenEpisode = 81,  // personne vivante, avec au moins un épisode, sans épisode en cours
+
+    // Journal d'alignement (tâche 7).
+    AlignmentLogOverlap = 90,       // bande qui chevauche une précédente de même (année, événement, sexe)
+    AlignmentLogInconsistent = 91,  // année >= année d'as_of, âges hors [0, 120] ou inversés,
+                                    // effectifs négatifs, θ non fini ou <= 0, statut contraire aux comptes
 };
 
 /// Liste exhaustive des invariants, dans l'ordre des valeurs.
@@ -145,6 +150,8 @@ inline constexpr std::array kAllInvariants{
     InvariantId::PensionBeforeReplay,
     InvariantId::EpisodeGap,
     InvariantId::AliveWithoutOpenEpisode,
+    InvariantId::AlignmentLogOverlap,
+    InvariantId::AlignmentLogInconsistent,
 };
 
 /// Invariants propres à une population avant le rejeu des droits : contrôlés
@@ -158,7 +165,7 @@ inline constexpr std::array kBeforeReplayInvariants{
 [[nodiscard]] std::string_view invariant_name(InvariantId id) noexcept;
 
 /// Entité fautive. L'ordre des alternatives suit ViolationEntity.
-using EntityRef = std::variant<PersonId, UnionId, FiliationId, EpisodeId, DroitsRgId, PensionId>;
+using EntityRef = std::variant<PersonId, UnionId, FiliationId, EpisodeId, DroitsRgId, PensionId, AlignmentLogId>;
 
 enum class ViolationEntity : std::uint8_t {
     Person = 0,
@@ -167,6 +174,7 @@ enum class ViolationEntity : std::uint8_t {
     Episode = 3,
     DroitsRg = 4,
     Pension = 5,
+    AlignmentLog = 6,
 };
 
 /// Type d'entité signalée pour un invariant donné.

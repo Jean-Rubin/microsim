@@ -73,4 +73,19 @@ enum class PensionKind : std::uint8_t {
     DroitPropre = 1,
 };
 
+/// Événement démographique aligné (tâche 7).
+enum class DemographicEvent : std::uint8_t {
+    Death = 1,
+    Birth = 2,
+};
+
+/// Issue de l'alignement d'une cellule (engine/alignment.hpp).
+enum class AlignmentStatus : std::uint8_t {
+    Aligned = 0,           // réalisé = cible
+    AlignedOffByJump = 1,  // |réalisé − cible| = 1 : l'événement marginal compte double (jumeaux)
+    NoExposure = 2,        // cible > 0, personne n'est exposé
+    CappedHigh = 3,        // cible inatteignable avec θ <= θmax : θ = θmax
+    CappedLow = 4,         // cible inatteignable avec θ >= θmin : θ = θmin
+};
+
 }  // namespace microsim

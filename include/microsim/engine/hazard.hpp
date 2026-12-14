@@ -92,6 +92,22 @@ private:
     return std::nullopt;
 }
 
+/// Risque cumulé sur tous les morceaux (exposition totale) ; infini si un
+/// morceau l'est. Même accumulation, dans le même ordre, que first_passage :
+/// first_passage(pieces, e) existe pour tout e <= cumulative(pieces), au bit près.
+[[nodiscard]] inline double cumulative(std::span<const Piece> pieces) noexcept {
+    double h = 0.0;
+    for (const Piece& p : pieces) {
+        if (p.rate == kInfinite) {
+            return kInfinite;
+        }
+        if (p.rate > 0.0) {
+            h += p.rate * p.length;
+        }
+    }
+    return h;
+}
+
 /// Décalage en jours de la date d'effet : ⌈τ⌉, au moins 1 (τ = 0 n'arrive qu'avec
 /// un risque infini dès l'origine).
 [[nodiscard]] inline std::int64_t effect_offset(double tau) noexcept {

@@ -1,6 +1,7 @@
 #pragma once
 
-// Population : les sept tables de SPEC.md § 4.1 et la date d'observation.
+// Population : les sept tables de SPEC.md § 4.1, le journal d'alignement
+// (tâche 7) et la date d'observation.
 //
 // La date d'observation est le 1er janvier de la première année non encore
 // simulée : T0 = 2020 donne le 1er janvier 2020, et après la simulation de
