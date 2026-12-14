@@ -1,0 +1,66 @@
+#pragma once
+
+// Audit législatif : recalcule les droits et les pensions d'une population et
+// les compare à ce qui est stocké (invariant « droits = acquisition(épisodes) »).
+//
+// validate et validate_droits disent quelles lignes doivent exister, sans
+// backend ; l'audit dit si leurs VALEURS sont justes, avec le backend :
+//   - chaque ligne DroitsRg = acquisition(bilan(épisodes, année civile)) ;
+//   - chaque pension RG de droit propre = liquidation à sa date d'effet, sur les
+//     lignes DroitsRg de la personne, puis revalorisation à chaque 1er janvier
+//     postérieur, jusqu'à la date d'observation, tant que le titulaire est vivant
+//     (legislation::vivant_le) ;
+//   - aucune de ces liquidations ne renvoie « droit non ouvert » : c'est le
+//     contrôle de l'âge minimal légal par génération, que validate ne peut pas
+//     faire sans la législation.
+//
+// Le recalcul suit une autre traversée que la production (par personne, avec un
+// lot par année de droits, au lieu d'une année à la fois sur toute la
+// population) ; il partage le bilan, la couche d'adaptation et le backend.
+//
+// Portée :
+//   - Full : tout l'historique ;
+//   - Year(t) : les lignes DroitsRg de l'année t et les pensions entrées en
+//     jouissance en t. Après chaque année simulée, cela suffit pour les droits :
+//     DroitsRg n'est qu'ajoutée (colonnes WriteOnce) et les épisodes passés ne
+//     changent plus (Start, State, Wage WriteOnce ou jamais réécrits ; seule la
+//     fin de l'épisode ouvert bouge, et la fenêtre de l'année la découpe). La
+//     revalorisation des pensions plus anciennes n'est vérifiée que par Full.
+
+#include "microsim/legislation/lots_rg.hpp"
+#include "microsim/population/population.hpp"
+#include "microsim/types.hpp"
+
+#include <cstdint>
+#include <optional>
+#include <vector>
+
+namespace microsim::legislation {
+
+enum class AuditKind : std::uint8_t {
+    DroitsRgMismatch,    ///< ligne DroitsRg différente du recalcul
+    PensionMismatch,     ///< montant différent du recalcul
+    LiquidationRefusee,  ///< droit non ouvert à la date d'effet d'une pension
+    Echec,               ///< le backend a échoué sur le recalcul
+};
+
+struct AuditFinding {
+    AuditKind kind;
+    PersonId person;
+    Year year;  ///< année de la ligne de droits, ou de la date d'effet de la pension
+
+    friend bool operator==(const AuditFinding&, const AuditFinding&) = default;
+};
+
+struct AuditScope {
+    std::optional<Year> year;  ///< absent : tout l'historique
+
+    [[nodiscard]] static AuditScope full() noexcept { return {}; }
+    [[nodiscard]] static AuditScope only(Year t) noexcept { return {t}; }
+};
+
+/// Écarts trouvés, par personne puis par type ; vide si tout est juste.
+[[nodiscard]] std::vector<AuditFinding> audit_legislation(const Population& pop, const ContexteRg& ctx,
+                                                          AuditScope scope = AuditScope::full());
+
+}  // namespace microsim::legislation

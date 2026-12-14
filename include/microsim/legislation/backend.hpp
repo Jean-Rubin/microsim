@@ -4,8 +4,8 @@
 // colonnes, avec les types du modèle. Rien ici n'est propre à Catala : un backend
 // natif doit pouvoir remplacer CatalaBackend sans toucher aux appelants.
 //
-// Familles couvertes au J1 (tâche 8) : acquisition et liquidation au régime
-// général. Le service (revalorisation des pensions en cours) viendra ensuite.
+// Familles couvertes au J1 : acquisition et liquidation au régime général
+// (tâche 8), service des pensions en cours, réduit à la revalorisation (tâche 9).
 
 #include "microsim/types.hpp"
 
@@ -30,6 +30,10 @@ enum class LegislationError : std::uint8_t {
     MissingBareme,     ///< valeur de barème absente (année, date d'effet) : jamais extrapolée
     NonRepresentable,  ///< résultat exact non représentable dans le type du modèle (taux…)
     InvalidInput,      ///< entrée hors du domaine accepté par l'adaptateur (carrière mal formée…)
+    /// Liquidation demandée à une date où le droit n'est pas ouvert. Le backend ne
+    /// la renvoie jamais (c'est un statut, StatutLiquidation::DroitNonOuvert) : le
+    /// journal législatif l'emploie quand un départ effectif n'est pas liquidable.
+    DroitNonOuvert,
     Other,
 };
 
@@ -97,6 +101,18 @@ struct LiquidationRgOut {
     std::span<Cents> pension_mensuelle;  ///< 0 si le droit n'est pas ouvert
 };
 
+// --- Régime général : service (revalorisation au 1er janvier) ------------------
+
+struct ServiceRgIn {
+    std::span<const PersonId> person;
+    std::span<const Cents> pension_mensuelle;  ///< montant avant la revalorisation
+    std::span<const Date> date_effet;          ///< date d'effet de la pension
+};
+
+struct ServiceRgOut {
+    std::span<Cents> pension_mensuelle;  ///< montant revalorisé (inchangé si non concerné)
+};
+
 // --- Réformes ----------------------------------------------------------------
 
 /// Leviers de réforme paramétrique du régime général (SPEC.md § 7.5). Absent, un
@@ -115,16 +131,64 @@ struct ReformeRg {
     std::optional<Taux> coefficient_minoration_par_trimestre;          ///< 1,25 % (R. 351-27)
     std::optional<Taux> taux_surcote_par_trimestre;                    ///< 1,25 % (L. 351-1-2)
     std::optional<std::chrono::years> nombre_annees_sam;               ///< 25 ans (R. 351-29)
+
+    // Service.
+    std::optional<Taux> sous_indexation;  ///< points retranchés au coefficient de revalorisation (0)
 };
 
 /// Backend de la législation. Chaque appel traite un lot ; une erreur sur une
 /// ligne n'interrompt ni le lot ni le processus.
+///
+/// service_rg(annee, …) revalorise au 1er janvier de `annee` les pensions qui ont
+/// pris effet avant cette date ; les autres sont recopiées.
 template <class B>
 concept LegislationBackend =
     requires(const B& b, Year annee, const AcquisitionRgIn& acq_in, const AcquisitionRgOut& acq_out,
-             const LiquidationRgIn& liq_in, const LiquidationRgOut& liq_out) {
+             const LiquidationRgIn& liq_in, const LiquidationRgOut& liq_out, const ServiceRgIn& srv_in,
+             const ServiceRgOut& srv_out) {
         { b.acquisition_rg(annee, acq_in, acq_out) } -> std::same_as<BatchResult>;
         { b.liquidation_rg(liq_in, liq_out) } -> std::same_as<BatchResult>;
+        { b.service_rg(annee, srv_in, srv_out) } -> std::same_as<BatchResult>;
     };
+
+/// Référence non propriétaire à un backend quelconque, pour les modules et le
+/// rejeu, compilés une fois pour toutes dans microsim_core. L'indirection coûte un
+/// appel par LOT, jamais par individu (.claude/rules/core.md). Le backend
+/// désigné doit survivre à la référence.
+class LegislationBackendRef {
+public:
+    template <LegislationBackend B>
+        requires(!std::same_as<B, LegislationBackendRef>)
+    explicit LegislationBackendRef(const B& backend) noexcept
+        : backend_{&backend},
+          acquisition_{[](const void* b, Year a, const AcquisitionRgIn& in, const AcquisitionRgOut& out) {
+              return static_cast<const B*>(b)->acquisition_rg(a, in, out);
+          }},
+          liquidation_{[](const void* b, const LiquidationRgIn& in, const LiquidationRgOut& out) {
+              return static_cast<const B*>(b)->liquidation_rg(in, out);
+          }},
+          service_{[](const void* b, Year a, const ServiceRgIn& in, const ServiceRgOut& out) {
+              return static_cast<const B*>(b)->service_rg(a, in, out);
+          }} {}
+
+    [[nodiscard]] BatchResult acquisition_rg(Year annee, const AcquisitionRgIn& in,
+                                             const AcquisitionRgOut& out) const {
+        return acquisition_(backend_, annee, in, out);
+    }
+    [[nodiscard]] BatchResult liquidation_rg(const LiquidationRgIn& in, const LiquidationRgOut& out) const {
+        return liquidation_(backend_, in, out);
+    }
+    [[nodiscard]] BatchResult service_rg(Year annee, const ServiceRgIn& in, const ServiceRgOut& out) const {
+        return service_(backend_, annee, in, out);
+    }
+
+private:
+    const void* backend_;
+    BatchResult (*acquisition_)(const void*, Year, const AcquisitionRgIn&, const AcquisitionRgOut&);
+    BatchResult (*liquidation_)(const void*, const LiquidationRgIn&, const LiquidationRgOut&);
+    BatchResult (*service_)(const void*, Year, const ServiceRgIn&, const ServiceRgOut&);
+};
+
+static_assert(LegislationBackend<LegislationBackendRef>);
 
 }  // namespace microsim::legislation

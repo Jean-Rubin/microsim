@@ -1,0 +1,65 @@
+#pragma once
+
+// Rejeu des droits à T0 (tâche 9) : de la population générée sans droits
+// (PopulationBeforeReplay) à une population simulable.
+//
+//   1. le module LegislationRg (legislation/module_rg.hpp) est exécuté pour
+//      chaque année passée, de la première année d'épisode à T0 − 1 : acquisition
+//      de l'année, liquidation des départs de l'année à la date de début de leur
+//      épisode Retirement, revalorisation au 1er janvier suivant. C'est le même
+//      code que l'étape e de la simulation : « droits = acquisition(épisodes) »
+//      n'a qu'une définition ;
+//   2. le module TauxPlein (engine/departure.hpp), exécuté comme à la fin de
+//      T0 − 1, planifie les départs de l'année T0.
+//
+// Le passé est rejoué avec la législation de RÉFÉRENCE, jamais avec une réforme :
+// la population à T0 est commune aux scénarios comparés (tâche 11), et une réforme
+// appliquée au passé refuserait des départs qui ont eu lieu. Le contexte passé
+// ici doit donc être celui du droit en vigueur (ReformeRg vide).
+//
+// Refus, sans liquidation forcée :
+//   - un retraité d'avant T0 dont la liquidation renvoie « droit non ouvert »
+//     (le générateur l'a fait partir trop tôt) : RetraiteAvantOuverture ;
+//   - tout échec du backend : Legislation.
+// Le rejeu s'arrête à la première année en échec.
+//
+// Les barèmes et les indices du contexte doivent couvrir la première année
+// d'épisode (environ T0 − 104 ans pour une population de 120 ans au plus) et T0.
+
+#include "microsim/engine/transition_params.hpp"
+#include "microsim/legislation/backend.hpp"
+#include "microsim/legislation/lots_rg.hpp"
+#include "microsim/population/enums.hpp"
+#include "microsim/population/population.hpp"
+#include "microsim/types.hpp"
+
+#include <cstdint>
+#include <expected>
+#include <vector>
+
+namespace microsim {
+
+enum class ReplayErrorKind : std::uint8_t {
+    RetraiteAvantOuverture,  ///< un départ passé n'ouvre pas de droit
+    Legislation,             ///< échec du backend
+};
+
+struct ReplayFailure {
+    Year year;
+    PersonId person;
+    LegislationCall call;
+    legislation::LegislationError error;
+
+    friend bool operator==(const ReplayFailure&, const ReplayFailure&) = default;
+};
+
+struct ReplayError {
+    ReplayErrorKind kind;
+    std::vector<ReplayFailure> failures;  ///< ceux de l'année en échec
+};
+
+[[nodiscard]] std::expected<Population, ReplayError> rejouer_droits(PopulationBeforeReplay&& before,
+                                                                    const legislation::ContexteRg& reference,
+                                                                    const DepartureParams& departure);
+
+}  // namespace microsim

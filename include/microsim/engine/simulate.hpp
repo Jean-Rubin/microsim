@@ -13,11 +13,18 @@
 // (AlignmentCheck::Fail), elle arrête aussi la simulation : l'erreur donne
 // l'année et les lignes du journal en cause.
 //
+// Législation (tâche 9) : toute ligne nouvelle du journal LegislationLog arrête
+// la simulation (pas de mode « signalement »). Avec validate, la cohérence des
+// droits (validate_droits) est contrôlée aussi ; avec un contexte d'audit, les
+// valeurs des droits et des pensions de l'année sont recalculées
+// (legislation/audit.hpp, portée Year(t)).
+//
 // Le pilote ne prend qu'une Population : une PopulationBeforeReplay (droits non
 // rejoués) ne peut pas être simulée.
 
 #include "microsim/engine/hazard_scales.hpp"
 #include "microsim/engine/schedule.hpp"
+#include "microsim/legislation/audit.hpp"
 #include "microsim/population/population.hpp"
 #include "microsim/population/validate.hpp"
 #include "microsim/rng/philox.hpp"
@@ -64,14 +71,19 @@ struct SimulationOptions {
     ValidateEachYear validate = kValidateEachYearByDefault;
     ValidationBounds bounds{};
     AlignmentCheck alignment_check = AlignmentCheck::Report;
+    /// Contexte du recalcul des droits de l'année (audit) ; nul : pas d'audit.
+    const legislation::ContexteRg* audit = nullptr;
 };
 
-/// Année qui a échoué : violations d'invariants, ou (mode strict) cellules
-/// d'alignement impossibles, désignées par leur ligne du journal.
+/// Année qui a échoué : violations d'invariants, (mode strict) cellules
+/// d'alignement impossibles, échecs législatifs (lignes des journaux), ou écarts
+/// de l'audit.
 struct YearFailure {
     Year year;
     std::vector<Violation> violations;
     std::vector<AlignmentLogId> alignment = {};
+    std::vector<LegislationLogId> legislation = {};
+    std::vector<legislation::AuditFinding> audit = {};
 };
 
 template <class S, class Modules>
@@ -81,8 +93,16 @@ template <class S, class Modules>
     while (pop.first_unsimulated_year() <= options.last_year) {
         const Year year = pop.first_unsimulated_year();
         const std::size_t log_before = pop.size<AlignmentLog>();
+        const std::size_t legislation_before = pop.size<LegislationLog>();
         scheduler.run_year(pop, YearContext{year, options.seed, options.scales});
         pop.advance_year();
+        if (pop.size<LegislationLog>() > legislation_before) {
+            std::vector<LegislationLogId> failed;
+            for (std::size_t r = legislation_before; r < pop.size<LegislationLog>(); ++r) {
+                failed.push_back(LegislationLogId{static_cast<LegislationLogId::rep>(r)});
+            }
+            return std::unexpected(YearFailure{.year = year, .violations = {}, .legislation = std::move(failed)});
+        }
         if (options.alignment_check == AlignmentCheck::Fail) {
             std::vector<AlignmentLogId> failed;
             const auto status = pop.get<alignment_log::Status>();
@@ -98,8 +118,17 @@ template <class S, class Modules>
         }
         if (options.validate == ValidateEachYear::Yes) {
             std::vector<Violation> violations = validate(pop, options.bounds);
+            std::vector<Violation> droits = validate_droits(pop);
+            violations.insert(violations.end(), droits.begin(), droits.end());
             if (!violations.empty()) {
                 return std::unexpected(YearFailure{year, std::move(violations)});
+            }
+        }
+        if (options.audit != nullptr) {
+            std::vector<legislation::AuditFinding> findings =
+                legislation::audit_legislation(pop, *options.audit, legislation::AuditScope::only(year));
+            if (!findings.empty()) {
+                return std::unexpected(YearFailure{.year = year, .violations = {}, .audit = std::move(findings)});
             }
         }
     }

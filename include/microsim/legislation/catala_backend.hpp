@@ -22,9 +22,16 @@ public:
 
     /// Liquidation à la date d'effet de chaque ligne. Les salaires sont revalorisés
     /// avec la table de coefficients de la date d'effet ; une date d'effet sans
-    /// table, ou une année de carrière absente de la table, donne MissingBareme
-    /// pour cette personne seulement.
+    /// table, ou une année de carrière antérieure à celle de la date d'effet et
+    /// absente de la table, donne MissingBareme pour cette personne seulement. Les
+    /// lignes de l'année de la date d'effet, exclues du salaire annuel moyen
+    /// (EAD-017), reçoivent un coefficient sans objet.
     [[nodiscard]] BatchResult liquidation_rg(const LiquidationRgIn& in, const LiquidationRgOut& out) const;
+
+    /// Revalorisation au 1er janvier de `annee`, avec le coefficient de cette année
+    /// (BaremesRg::revalorisation_pensions). Année absente : toutes les lignes
+    /// échouent avec MissingBareme.
+    [[nodiscard]] BatchResult service_rg(Year annee, const ServiceRgIn& in, const ServiceRgOut& out) const;
 
     [[nodiscard]] const BaremesRg& baremes() const noexcept { return baremes_; }
     [[nodiscard]] const ReformeRg& reforme() const noexcept { return reforme_; }

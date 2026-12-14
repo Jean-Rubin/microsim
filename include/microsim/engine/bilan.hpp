@@ -1,0 +1,88 @@
+#pragma once
+
+// Bilan annuel (SPEC.md § 3.1 et § 6) : frontière entre le moteur et la couche
+// d'adaptation légale.
+//
+// Fonction pure : (épisodes d'une personne, fenêtre [début, fin)) → constat typé
+// de ce qui s'est passé dans la fenêtre. Le bilan ne contient AUCUNE notion de
+// droit : ni trimestres, ni plafond, ni régime. La couche d'adaptation
+// (legislation/adaptation_rg.hpp) le traduit en entrées législatives.
+//
+// Trois usages, trois fenêtres :
+//   - l'année civile t, après l'étape a (acquisition annuelle, étape e) ;
+//   - [1er janvier, date de départ) l'année du départ (même chose : les épisodes
+//     sont clos à la date de départ) ;
+//   - [1er janvier, date candidate) pour projeter l'acquisition de l'année à venir
+//     (module TauxPlein) : un épisode ouvert (fin absente) court jusqu'à la fin de
+//     la fenêtre, ce qui prolonge la situation en cours sans code particulier.
+//
+// Conventions du modèle (pas du droit) :
+//   - un épisode qui déborde de la fenêtre est découpé à la fenêtre, et un
+//     morceau qui couvre plusieurs années civiles est découpé par année ;
+//   - salaire d'un morceau = Wage × jours du morceau / jours de son année civile
+//     (365 ou 366), arrondi au centime le plus proche, égalité loin de zéro, une
+//     fois par morceau. Wage est un salaire annuel en euros de l'année de base
+//     (macro/hypotheses.hpp) : le bilan aussi.
+
+#include "microsim/population/enums.hpp"
+#include "microsim/population/schema.hpp"
+#include "microsim/table/table.hpp"
+#include "microsim/types.hpp"
+
+#include <array>
+#include <cstddef>
+#include <span>
+
+namespace microsim {
+
+/// Fenêtre [debut, fin).
+struct Fenetre {
+    Date debut;
+    Date fin;
+};
+
+/// Année civile t : [1er janvier t, 1er janvier t+1).
+[[nodiscard]] Fenetre annee_civile(Year t) noexcept;
+
+/// Emplois salariés distingués par le bilan.
+enum class Emploi : std::uint8_t { Prive = 0, FpSedentaire = 1, FpActive = 2 };
+inline constexpr std::size_t kEmploiCount = 3;
+
+struct BilanAnnuel {
+    /// Salaire perçu dans la fenêtre, par emploi, en euros de l'année de base.
+    std::array<Cents, kEmploiCount> salaire{};
+    /// Jours passés dans chaque état (indice state_index).
+    std::array<Jours, kEpisodeStateCount> jours{};
+
+    [[nodiscard]] Cents salaire_de(Emploi e) const noexcept { return salaire[static_cast<std::size_t>(e)]; }
+    [[nodiscard]] Jours jours_en(EpisodeState s) const noexcept { return jours[state_index(s)]; }
+    /// Au moins un jour hors retraite dans la fenêtre.
+    [[nodiscard]] bool actif() const noexcept;
+
+    friend bool operator==(const BilanAnnuel&, const BilanAnnuel&) = default;
+};
+
+/// Colonnes d'épisodes lues par le bilan.
+struct EpisodeColumns {
+    ColumnView<const Date, EpisodeId> start;
+    ColumnView<const std::optional<Date>, EpisodeId> end;
+    ColumnView<const EpisodeState, EpisodeId> state;
+    ColumnView<const Cents, EpisodeId> wage;
+};
+
+/// Bilan des épisodes `eps` (ceux d'une personne, dans n'importe quel ordre) sur
+/// la fenêtre `f`. Sans allocation.
+[[nodiscard]] BilanAnnuel bilan(const EpisodeColumns& cols, std::span<const EpisodeId> eps, Fenetre f) noexcept;
+
+/// Suffixe de `eps` (épisodes d'une personne, dans l'ordre chronologique) qui
+/// touche [debut, +∞) : les épisodes en cours ou terminés après `debut`. Les
+/// carrières étant contiguës, c'est tout ce que le bilan d'une fenêtre qui
+/// commence à `debut` peut lire ; la recherche part de la fin.
+[[nodiscard]] std::span<const EpisodeId> episodes_depuis(const EpisodeColumns& cols, std::span<const EpisodeId> eps,
+                                                         Date debut) noexcept;
+
+/// Salaire d'un morceau [debut, fin) d'un emploi de salaire annuel `wage`, inclus
+/// dans une seule année civile. Exposé pour les tests.
+[[nodiscard]] Cents salaire_morceau(Cents wage, Date debut, Date fin) noexcept;
+
+}  // namespace microsim

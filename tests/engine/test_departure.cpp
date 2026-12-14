@@ -1,0 +1,317 @@
+// Module TauxPlein (engine/departure.hpp) et départ planifié dans Transitions.
+//
+// Carrières construites à la main, rejouées avec la législation de référence des
+// tests (support/engine_support.hpp) : le rejeu planifie les départs de 2020.
+// Barèmes avant 2021 : euros de 2020 constants (EAD-015), SMIC horaire 10,15 €,
+// donc un trimestre pour 150 × 10,15 = 1 522,50 € de salaire.
+
+#include "support/engine_support.hpp"
+#include "support/population_gen.hpp"
+
+#include "microsim/calendar.hpp"
+#include "microsim/engine/departure.hpp"
+#include "microsim/engine/view.hpp"
+#include "microsim/legislation/audit.hpp"
+#include "microsim/legislation/lots_rg.hpp"
+#include "microsim/population/replay.hpp"
+#include "microsim/population/validate.hpp"
+#include "microsim/table/group_index.hpp"
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <chrono>
+#include <cstddef>
+#include <optional>
+#include <vector>
+
+namespace {
+
+using namespace microsim;
+using namespace microsim::testing;
+using namespace std::chrono;
+
+constexpr rng::Seed kSeed{20201};
+
+constexpr Date ymd(int y, unsigned m, unsigned d) {
+    return sys_days{year{y} / month{m} / day{d}};
+}
+
+/// Une personne en emploi privé continu depuis `start`, salaire annuel `wage`
+/// (euros de 2020), vivante au 1er janvier 2020.
+struct Worker {
+    Date birth;
+    Date start;
+    Cents wage;
+};
+
+Population replay(const std::vector<Worker>& workers, const legislation::ContexteRg& ctx = reference_legislation()) {
+    Population pop{2020y};
+    for (const Worker& w : workers) {
+        const PersonId p = add_person(pop, add_household(pop), w.birth, std::nullopt, Sex::Male);
+        add_episode(pop, p, w.start, std::nullopt, EpisodeState::EmploymentPrivate, w.wage);
+    }
+    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, ctx, DepartureParams{});
+    REQUIRE(r.has_value());
+    return std::move(*r);
+}
+
+std::optional<Date> planned(const Population& pop, PersonId p) {
+    return pop.get<persons::PlannedRetirement>()[p];
+}
+
+/// Paramètres sans aucun événement aléatoire ; décès certain à `omega` ans.
+EngineParams quiet_with_omega(years omega) {
+    EngineParams p = quiet_params();
+    p.mortality.omega = omega;
+    REQUIRE(check_params(p).has_value());
+    return p;
+}
+
+/// Simule 2020 avec la législation de référence et contrôle tout : validate,
+/// validate_droits, audit de l'année, journal législatif vide.
+void simulate_2020(Population& pop, const EngineParams& params) {
+    const legislation::ContexteRg& ctx = reference_legislation();
+    const AnnualScheduler scheduler = make_annual_scheduler(params, ctx);
+    const auto r = simulate(pop, scheduler,
+                            SimulationOptions{.seed = kSeed, .last_year = 2020y, .validate = ValidateEachYear::Yes,
+                                              .audit = &ctx});
+    INFO((r ? std::string{"ok"} : describe(r.error().violations)));
+    REQUIRE(r.has_value());
+    CHECK(legislation::audit_legislation(pop, ctx).empty());
+}
+
+/// Durée requise pour une génération, lue dans la législation (liquidation d'essai).
+Trimestres duree_requise(Date birth, Date effet) {
+    legislation::LotLiquidationRg liq;
+    liq.ouvrir(PersonId{0}, birth, effet);
+    liq.fermer();
+    REQUIRE(liq.executer(reference_legislation()).has_value());
+    return liq.duree_requise(0);
+}
+
+}  // namespace
+
+TEST_CASE("départ : âge d'ouverture, né le 1er du mois ou en cours de mois", "[fast][engine]") {
+    // Carrières complètes depuis 1976 : taux plein par la durée dès l'âge
+    // d'ouverture (62 ans pour ces générations, EAD-011).
+    const Population pop = replay({{ymd(1958, 3, 1), ymd(1976, 1, 1), Cents{3'000'000}},
+                                   {ymd(1958, 3, 15), ymd(1976, 1, 1), Cents{3'000'000}}});
+    // Né le 1er : droit ouvert le jour même des 62 ans.
+    CHECK(planned(pop, PersonId{0}) == ymd(2020, 3, 1));
+    // Né le 15 : 1er du mois suivant.
+    CHECK(planned(pop, PersonId{1}) == ymd(2020, 4, 1));
+}
+
+TEST_CASE("départ : taux plein atteint par la durée en cours d'année", "[fast][engine]") {
+    // Né le 1/1/1958, droit ouvert le 1/1/2020. Salaire 9 300 € : 4 trimestres par
+    // année pleine ; 1978 (depuis le 1/10, 92 jours, 2 344 €) en donne 1. Au
+    // 31/12/2019 : 1 + 41 × 4 = 165 trimestres, il en manque 2.
+    // En 2020 (366 jours), le salaire projeté de [1/1, d) donne :
+    //   d = 1/4 : 91 jours, 2 312 € → 1 trimestre ;
+    //   d = 1/5 : 121 jours, 3 074 € → 2 trimestres : taux plein.
+    const Date birth = ymd(1958, 1, 1);
+    REQUIRE(duree_requise(birth, ymd(2020, 1, 1)) == Trimestres{167});
+    Population pop = replay({{birth, ymd(1978, 10, 1), Cents{930'000}}});
+    CHECK(planned(pop, PersonId{0}) == ymd(2020, 5, 1));
+
+    // Puis le départ effectif, liquidé sans décote.
+    const EngineParams params = quiet_params();
+    simulate_2020(pop, params);
+    REQUIRE(pop.size<Pensions>() == 1);
+    CHECK(pop.get<pensions::Start>()[PensionId{0}] == ymd(2020, 5, 1));
+}
+
+TEST_CASE("départ : taux plein par l'âge d'annulation de la décote", "[fast][engine]") {
+    // Né le 15/6/1953, carrière courte (depuis 2000) : la durée n'est jamais
+    // atteinte ; 67 ans le 15/6/2020, taux plein au 1er du mois suivant.
+    const Population pop = replay({{ymd(1953, 6, 15), ymd(2000, 1, 1), Cents{3'000'000}}});
+    CHECK(planned(pop, PersonId{0}) == ymd(2020, 7, 1));
+}
+
+TEST_CASE("départ : décès le jour du départ, ou le lendemain", "[fast][engine]") {
+    // Départ planifié à la main au 1/6/2020 ; décès certain à 65 ans (ω).
+    const auto run = [](Date birth) {
+        Population pop = replay({{birth, ymd(1975, 1, 1), Cents{3'000'000}}});
+        pop.get_mut<persons::PlannedRetirement>()[PersonId{0}] = ymd(2020, 6, 1);
+        const EngineParams params = quiet_with_omega(years{65});
+        simulate_2020(pop, params);
+        return pop;
+    };
+    SECTION("décès le jour du départ : pas de départ") {
+        const Population pop = run(ymd(1955, 6, 1));
+        CHECK(pop.get<persons::DeathDate>()[PersonId{0}] == ymd(2020, 6, 1));
+        CHECK(std::ranges::none_of(pop.get<episodes::State>(),
+                                   [](EpisodeState s) { return s == EpisodeState::Retirement; }));
+        CHECK(pop.size<Pensions>() == 0);
+    }
+    SECTION("décès le lendemain : départ, pension, puis décès") {
+        const Population pop = run(ymd(1955, 6, 2));
+        CHECK(pop.get<persons::DeathDate>()[PersonId{0}] == ymd(2020, 6, 2));
+        const auto last = EpisodeId{static_cast<EpisodeId::rep>(pop.size<Episodes>() - 1)};
+        CHECK(pop.get<episodes::State>()[last] == EpisodeState::Retirement);
+        CHECK(pop.get<episodes::Start>()[last] == ymd(2020, 6, 1));
+        CHECK(pop.get<episodes::End>()[last] == ymd(2020, 6, 2));
+        REQUIRE(pop.size<Pensions>() == 1);
+        CHECK(pop.get<pensions::Start>()[PensionId{0}] == ymd(2020, 6, 1));
+        // Décédé avant le 1/1/2021 : pas de revalorisation (montant figé).
+    }
+}
+
+TEST_CASE("départ : âge d'examen sous l'âge d'ouverture de toutes les générations", "[fast][engine]") {
+    // DepartureParams::age_examen est un filtre de coût : il ne doit écarter
+    // personne qui pourrait partir. Âge d'ouverture lu dans la législation, pour
+    // une date d'effet avant et après la bascule du 1/9/2026.
+    const DepartureParams params;
+    legislation::LotLiquidationRg liq;
+    for (int y = 1950; y <= 2010; ++y) {
+        for (const unsigned m : {1U, 2U, 3U, 9U, 12U}) {
+            for (const unsigned d : {1U, 15U, 28U}) {
+                // Premier 1er du mois à partir de l'âge d'examen, et onze mois plus tard.
+                const Date birth = ymd(y, m, d);
+                const Date effet = first_of_month_on_or_after(add_years(birth, params.age_examen));
+                for (const int k : {0, 11}) {
+                    liq.ouvrir(PersonId{0}, birth, first_of_month_plus(effet, months{k}));
+                    liq.fermer();
+                }
+            }
+        }
+    }
+    REQUIRE(liq.executer(reference_legislation()).has_value());
+    // Droit non ouvert : l'âge d'ouverture est postérieur à ces dates, donc à
+    // l'âge d'examen.
+    for (std::size_t i = 0; i < liq.size(); ++i) {
+        INFO("ligne " << i);
+        CHECK(liq.statut(i) == legislation::StatutLiquidation::DroitNonOuvert);
+    }
+}
+
+TEST_CASE("départ : le module égale un balayage complet des 12 mois", "[fast][engine]") {
+    // Propriété P de departure.hpp : seul décembre est essayé pour tous. On
+    // compare à la recherche naïve (12 essais par candidat), planifiant 2020,
+    // 2026 (bascule du 1/9/2026) et 2027, sur une population générée rejouée.
+    const legislation::ContexteRg& ctx = reference_legislation();
+    const Population initial = replayed_population(kSeed, 60);
+    const DepartureParams dp;
+    const std::size_t n = initial.size<Persons>();
+    const auto ep_groups = group_by<episodes::Person>(initial.table<Episodes>(), n);
+    const auto dr_groups = group_by<droits_rg::Person>(initial.table<DroitsRg>(), n);
+    const EpisodeColumns ep{initial.get<episodes::Start>(), initial.get<episodes::End>(),
+                            initial.get<episodes::State>(), initial.get<episodes::Wage>()};
+    const legislation::DroitsRgColumns dr{
+        initial.get<droits_rg::Year>(), initial.get<droits_rg::SalairePorteAuCompte>(),
+        initial.get<droits_rg::TrimestresCotises>(), initial.get<droits_rg::TrimestresAssimiles>()};
+    const auto birth = initial.get<persons::BirthDate>();
+
+    for (const Year annee : {2020y, 2026y, 2027y}) {
+        // Module.
+        Population pop = initial;
+        const TauxPlein module{dp, ctx};
+        module.run(View<TauxPlein::access>{pop}, YearContext{annee - years{1}, kSeed});
+        REQUIRE(pop.size<LegislationLog>() == 0);
+
+        // Balayage naïf, personne par personne.
+        const Date debut = first_day_of(annee);
+        std::size_t candidates = 0;
+        std::size_t departures = 0;
+        for (const PersonId p : initial.table<Persons>().row_ids()) {
+            const auto eps = ep_groups[p];
+            std::optional<Date> expected;
+            if (!initial.get<persons::DeathDate>()[p] && !eps.empty() &&
+                ep.state[eps.back()] != EpisodeState::Retirement &&
+                add_years(birth[p], dp.age_examen) < first_day_of(annee + years{1})) {
+                ++candidates;
+                for (int m = 0; m < 12 && !expected; ++m) {
+                    const Date d = first_of_month_plus(debut, months{m});
+                    legislation::LotAcquisitionRg acq;
+                    acq.commencer(ctx, annee);
+                    const BilanAnnuel b = bilan(ep, eps, Fenetre{debut, d});
+                    if (d > debut && b.actif()) {
+                        acq.ajouter(p, b);
+                    }
+                    REQUIRE(acq.executer(ctx).has_value());
+                    legislation::LotLiquidationRg liq;
+                    liq.ouvrir(p, birth[p], d);
+                    liq.carriere(dr, dr_groups[p]);
+                    if (acq.size() == 1) {
+                        liq.ligne(annee, acq.salaire_porte_au_compte(0), acq.trimestres_cotises(0),
+                                  acq.trimestres_assimiles(0));
+                    }
+                    liq.fermer();
+                    REQUIRE(liq.executer(ctx).has_value());
+                    if (liq.statut(0) == legislation::StatutLiquidation::Liquidee &&
+                        liq.trimestres_decote(0) == Trimestres{0}) {
+                        expected = d;
+                    }
+                }
+            }
+            departures += expected ? 1U : 0U;
+            INFO("année " << static_cast<int>(annee) << ", personne " << p.value());
+            CHECK(pop.get<persons::PlannedRetirement>()[p] == expected);
+        }
+        INFO("année " << static_cast<int>(annee));
+        CHECK(candidates > 0);
+        CHECK(departures > 0);
+    }
+}
+
+TEST_CASE("départ : nombres aléatoires communs sous « âge d'ouverture + 1 an »", "[fast][engine]") {
+    // Même population à T0 (rejouée avec la référence), deux législations pour la
+    // simulation. Les décès ne dépendent pas du marché du travail : identiques.
+    // Pour chaque personne, la trajectoire est identique avant son premier départ
+    // dans l'une ou l'autre simulation.
+    legislation::ReformeRg reforme;
+    reforme.decalage_age_ouverture_droits = months{12};
+    const TestLegislation age_plus_un{reforme};
+    const Population initial = replayed_population(kSeed, 60);
+    const EngineParams params;
+
+    const auto run = [&](const legislation::ContexteRg& ctx) {
+        Population pop = initial;
+        // Les départs de 2020 ont été planifiés avec la référence : sous la
+        // réforme, on les replanifie avec elle, comme le ferait l'étape f de 2019.
+        TauxPlein{params.departure, ctx}.run(View<TauxPlein::access>{pop}, YearContext{2019y, kSeed});
+        const AnnualScheduler scheduler = make_annual_scheduler(params, ctx);
+        REQUIRE(simulate(pop, scheduler,
+                         SimulationOptions{.seed = kSeed, .last_year = 2023y, .validate = ValidateEachYear::No})
+                    .has_value());
+        return pop;
+    };
+    const Population ref = run(reference_legislation());
+    const Population reform = run(age_plus_un.context());
+
+    REQUIRE(ref.size<Persons>() == reform.size<Persons>());
+    CHECK(std::ranges::equal(ref.get<persons::DeathDate>(), reform.get<persons::DeathDate>()));
+    const auto ta = trajectories(ref);
+    const auto tb = trajectories(reform);
+    const auto first_departure = [](const Trajectory& t) {
+        for (const auto& [start, end, state, wage] : t.episodes) {
+            if (state == EpisodeState::Retirement) {
+                return std::optional<Date>{start};
+            }
+        }
+        return std::optional<Date>{};
+    };
+    const auto before = [](const Trajectory& t, std::optional<Date> limit) {
+        std::vector<std::tuple<Date, EpisodeState, Cents>> out;
+        for (const auto& [start, end, state, wage] : t.episodes) {
+            if (!limit || start < *limit) {
+                out.emplace_back(start, state, wage);
+            }
+        }
+        return out;
+    };
+    std::size_t differing = 0;
+    for (std::size_t i = 0; i < ta.size(); ++i) {
+        const std::optional<Date> da = first_departure(ta[i]);
+        const std::optional<Date> db = first_departure(tb[i]);
+        // Départ antérieur à 2020 (rejeu) : commun ; sinon, le plus tôt des deux.
+        std::optional<Date> limit = da;
+        if (!limit || (db && *db < *limit)) {
+            limit = db;
+        }
+        INFO("personne " << i);
+        CHECK(before(ta[i], limit) == before(tb[i], limit));
+        differing += da != db ? 1U : 0U;
+    }
+    CHECK(differing > 0);
+}

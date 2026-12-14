@@ -117,8 +117,11 @@ namespace {
 
 /// Invariants d'avant rejeu : contrôlés par validate(PopulationBeforeReplay)
 /// seulement, testés dans test_synthetic.cpp, hors du harnais des mutateurs.
+/// Invariants de cohérence épisodes ↔ droits : contrôlés par validate_droits,
+/// testés dans test_validate_droits.cpp.
 bool is_before_replay(InvariantId id) {
-    return std::ranges::find(kBeforeReplayInvariants, id) != kBeforeReplayInvariants.end();
+    return std::ranges::find(kBeforeReplayInvariants, id) != kBeforeReplayInvariants.end() ||
+           std::ranges::find(kDroitsCoherenceInvariants, id) != kDroitsCoherenceInvariants.end();
 }
 
 /// Casse l'invariant `id` dans une copie de `valid` et vérifie que validate

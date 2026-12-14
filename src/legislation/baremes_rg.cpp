@@ -1,7 +1,10 @@
 #include "microsim/legislation/baremes_rg.hpp"
 
+#include "../core/semicolon_csv.hpp"
+
 #include <algorithm>
 #include <charconv>
+#include <cmath>
 #include <cstdint>
 #include <fstream>
 #include <string>
@@ -15,31 +18,7 @@ using std::chrono::day;
 using std::chrono::month;
 using std::chrono::year_month_day;
 
-// Analyseur volontairement minimal (toml++ arrive à la tâche 10) : séparateur `;`,
-// lignes vides et lignes commençant par `#` ignorées, pas de guillemets. Les sources
-// citées ne contiennent donc pas de `;`.
-std::vector<std::string_view> split(std::string_view line) {
-    std::vector<std::string_view> out;
-    std::size_t start = 0;
-    while (true) {
-        const std::size_t pos = line.find(';', start);
-        out.push_back(line.substr(start, pos - start));
-        if (pos == std::string_view::npos) {
-            return out;
-        }
-        start = pos + 1;
-    }
-}
-
-template <class Int>
-std::optional<Int> parse_int(std::string_view s) {
-    Int v{};
-    const auto [ptr, ec] = std::from_chars(s.data(), s.data() + s.size(), v);
-    if (ec != std::errc{} || ptr != s.data() + s.size() || s.empty()) {
-        return std::nullopt;
-    }
-    return v;
-}
+using csv::parse_int;
 
 std::optional<Date> parse_date(std::string_view s) {
     if (s.size() != 10 || s[4] != '-' || s[7] != '-') {
@@ -58,55 +37,21 @@ std::optional<Date> parse_date(std::string_view s) {
     return std::chrono::sys_days{ymd};
 }
 
-/// Lignes de données d'un fichier, avec leur numéro (1-indexé).
-struct Ligne {
-    std::size_t numero;
-    std::vector<std::string_view> champs;
-};
-
 std::expected<std::string, BaremeLoadError> lire(const std::filesystem::path& fichier) {
-    std::ifstream in(fichier, std::ios::binary);
-    if (!in) {
-        return std::unexpected(BaremeLoadError{fichier, 0, "fichier illisible"});
+    auto t = csv::lire(fichier);
+    if (!t) {
+        return std::unexpected(BaremeLoadError{fichier, t.error().ligne, std::move(t.error().message)});
     }
-    // Lecture ligne à ligne : std::istreambuf_iterator déclenche, à -O2 avec GCC 13,
-    // un faux positif de -Wnull-dereference dans <streambuf>.
-    std::string texte;
-    for (std::string ligne; std::getline(in, ligne);) {
-        texte += ligne;
-        texte += '\n';
-    }
-    return texte;
+    return std::move(*t);
 }
 
-/// Découpe `texte` en lignes de données de `nb_champs` champs exactement.
-std::expected<std::vector<Ligne>, BaremeLoadError> lignes(const std::filesystem::path& fichier,
-                                                          std::string_view texte, std::size_t nb_champs) {
-    std::vector<Ligne> out;
-    std::size_t numero = 0;
-    while (!texte.empty()) {
-        ++numero;
-        const std::size_t fin = texte.find('\n');
-        std::string_view ligne = texte.substr(0, fin);
-        texte = fin == std::string_view::npos ? std::string_view{} : texte.substr(fin + 1);
-        if (!ligne.empty() && ligne.back() == '\r') {
-            ligne.remove_suffix(1);
-        }
-        if (ligne.empty() || ligne.front() == '#') {
-            continue;
-        }
-        auto champs = split(ligne);
-        if (champs.size() != nb_champs) {
-            return std::unexpected(BaremeLoadError{
-                fichier, numero,
-                std::to_string(nb_champs) + " champs attendus, " + std::to_string(champs.size()) + " trouvés"});
-        }
-        if (champs.back().empty()) {
-            return std::unexpected(BaremeLoadError{fichier, numero, "source absente"});
-        }
-        out.push_back(Ligne{numero, std::move(champs)});
+std::expected<std::vector<csv::Ligne>, BaremeLoadError> lignes(const std::filesystem::path& fichier,
+                                                               std::string_view texte, std::size_t nb_champs) {
+    auto ls = csv::lignes(texte, {nb_champs});
+    if (!ls) {
+        return std::unexpected(BaremeLoadError{fichier, ls.error().ligne, std::move(ls.error().message)});
     }
-    return out;
+    return std::move(*ls);
 }
 
 std::expected<std::vector<ValeursAnnuellesRg>, BaremeLoadError> charger_annuel(
@@ -121,7 +66,7 @@ std::expected<std::vector<ValeursAnnuellesRg>, BaremeLoadError> charger_annuel(
         return std::unexpected(ls.error());
     }
     std::vector<ValeursAnnuellesRg> out;
-    for (const Ligne& l : *ls) {
+    for (const csv::Ligne& l : *ls) {
         const auto annee = parse_int<int>(l.champs[0]);
         const auto plafond = parse_int<std::int64_t>(l.champs[1]);
         const auto smic = parse_int<std::int64_t>(l.champs[2]);
@@ -153,7 +98,7 @@ std::expected<std::vector<TableCoefficientsRg>, BaremeLoadError> charger_coeffic
         return std::unexpected(ls.error());
     }
     std::vector<TableCoefficientsRg> out;
-    for (const Ligne& l : *ls) {
+    for (const csv::Ligne& l : *ls) {
         const auto debut = parse_date(l.champs[0]);
         const auto fin = parse_date(l.champs[1]);
         const auto annee = parse_int<int>(l.champs[2]);
@@ -217,7 +162,55 @@ std::expected<BaremesRg, BaremeLoadError> charger_baremes_rg(const std::filesyst
     if (!coefficients) {
         return std::unexpected(coefficients.error());
     }
-    return BaremesRg{std::move(*annuel), std::move(*coefficients)};
+    return BaremesRg{std::move(*annuel), std::move(*coefficients), {}};
+}
+
+std::optional<Coefficient> BaremesRg::revalorisation(Year annee) const noexcept {
+    const auto it = std::ranges::lower_bound(revalorisation_pensions, annee, {}, &RevalorisationPensionsRg::annee);
+    if (it == revalorisation_pensions.end() || it->annee != annee) {
+        return std::nullopt;
+    }
+    return it->coefficient;
+}
+
+std::expected<BaremesRg, BaremeLoadError> baremes_depuis_hypotheses(const BaremesRg& publies,
+                                                                    const macro::IndicesMacro& indices,
+                                                                    Year premiere, Year derniere) {
+    using std::chrono::years;
+    const auto erreur = [](std::string message) {
+        return std::unexpected(BaremeLoadError{{}, 0, std::move(message)});
+    };
+    const ValeursAnnuellesRg* base = publies.valeurs(indices.annee_base());
+    if (base == nullptr) {
+        return erreur("année de base absente des valeurs publiées (pass_smic.csv)");
+    }
+    if (premiere > derniere || !indices.couvre(premiere - years{1}) || !indices.couvre(derniere)) {
+        return erreur("indices macro trop courts pour la plage demandée");
+    }
+    // Coefficient en millièmes, au plus proche (égalité loin de zéro).
+    const auto milliemes = [](double ratio) {
+        return Coefficient{static_cast<Coefficient::rep>(std::llround(1000.0 * ratio))};
+    };
+
+    BaremesRg out;
+    for (Year y = premiere; y <= derniere; y += years{1}) {
+        const double iw = indices.salaire(y);
+        out.annuel.push_back(ValeursAnnuellesRg{y, macro::en_euros_courants(base->plafond_annuel, iw),
+                                                macro::en_euros_courants(base->smic_horaire_1er_janvier, iw)});
+    }
+    for (Year e = premiere + years{1}; e <= derniere; e += years{1}) {
+        TableCoefficientsRg t{std::chrono::sys_days{e / std::chrono::January / 1},
+                              std::chrono::sys_days{e / std::chrono::December / 31}, premiere, {}};
+        const double pe = indices.prix(e - years{1});
+        for (Year y = premiere; y < e; y += years{1}) {
+            t.coefficients.push_back(milliemes(pe / indices.prix(y - years{1})));
+        }
+        out.coefficients.push_back(std::move(t));
+    }
+    for (Year t = premiere + years{1}; t <= derniere; t += years{1}) {
+        out.revalorisation_pensions.push_back(RevalorisationPensionsRg{t, milliemes(indices.revalorisation(t))});
+    }
+    return out;
 }
 
 }  // namespace microsim::legislation

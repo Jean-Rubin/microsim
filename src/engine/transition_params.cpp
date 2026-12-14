@@ -26,6 +26,9 @@ Result check_params(const EngineParams& p, const ValidationBounds& b) {
     using std::chrono::days;
     using std::chrono::years;
 
+    if (p.departure.age_examen < b.min_liquidation_age || p.departure.age_examen > b.max_age) {
+        return fail("departure.age_examen", "hors de [âge minimal de liquidation, âge maximal]");
+    }
     if (p.history_start_age < years{0}) {
         return fail("history_start_age", "négatif");
     }

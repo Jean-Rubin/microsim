@@ -647,7 +647,8 @@ Population assemble(const std::vector<Batch>& batches, const SyntheticParams& pa
                 const HouseholdId hh = h == kPrimary ? HouseholdId{unit} : HouseholdId{next_secondary + h - 1};
                 pop.table<Persons>().append(Field<persons::Sex>{b.sex[i]}, Field<persons::Diploma>{b.diploma[i]},
                                             Field<persons::BirthDate>{b.birth[i]},
-                                            Field<persons::DeathDate>{b.death[i]}, Field<persons::Household>{hh});
+                                            Field<persons::DeathDate>{b.death[i]}, Field<persons::Household>{hh},
+                                            Field<persons::PlannedRetirement>{std::nullopt});
             }
             next_secondary += b.unit_secondary[j];
         }

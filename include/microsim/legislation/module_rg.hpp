@@ -1,0 +1,52 @@
+#pragma once
+
+// Module LegislationRg (étape e, SPEC.md § 2 et § 7) : les appels au régime
+// général de l'année t, dans cet ordre :
+//   1. acquisition de t : une ligne DroitsRg par personne qui a passé au moins un
+//      jour hors retraite dans l'année (validate_droits), calculée sur son bilan
+//      de l'année civile (engine/bilan.hpp) converti par la couche d'adaptation ;
+//   2. liquidation des départs de t : chaque épisode Retirement qui commence dans
+//      l'année est liquidé à sa date de début, sur toutes les lignes DroitsRg de
+//      la personne (celle de t, ajoutée en 1, comprise) ; une ligne Pensions (RG,
+//      droit propre, Start = date de départ) ;
+//   3. service au 1er janvier t+1 : revalorisation des pensions RG entrées en
+//      jouissance avant cette date, dont le titulaire est vivant ce jour-là
+//      (legislation::vivant_le) ; le montant d'un décédé reste figé.
+//
+// Un seul module, parce que 2 relit les lignes que 1 vient d'ajouter : deux
+// modules de la même étape qui ajoutent à DroitsRg seraient refusés
+// (AppendConflict), et 2 ne peut pas précéder 1.
+//
+// Les échecs (backend, ou départ effectif sans droit ouvert) ne s'arrêtent pas
+// au module, dont run est noexcept : une ligne de LegislationLog par (appel,
+// personne). La personne en échec n'a ni ligne de droits ni pension pour cet
+// appel ; simulate() s'arrête sur toute ligne nouvelle du journal.
+//
+// Le rejeu des droits à T0 (population/replay.hpp) exécute ce même module année
+// par année sur le passé : une seule définition de « droits = acquisition(épisodes) ».
+
+#include "microsim/engine/schedule.hpp"
+#include "microsim/engine/view.hpp"
+#include "microsim/legislation/lots_rg.hpp"
+#include "microsim/population/schema.hpp"
+
+namespace microsim::legislation {
+
+struct LegislationRg {
+    using access = Access<Reads<persons::BirthDate, persons::DeathDate, episodes::Person, episodes::Start,
+                                episodes::End, episodes::State, episodes::Wage, droits_rg::Person,
+                                droits_rg::Year, droits_rg::SalairePorteAuCompte, droits_rg::TrimestresCotises,
+                                droits_rg::TrimestresAssimiles, pensions::Person, pensions::Regime,
+                                pensions::Start>,
+                          Writes<pensions::MonthlyAmount>, Appends<DroitsRg, Pensions, LegislationLog>>;
+
+    /// Le contexte (backend et indices) doit survivre au module.
+    explicit LegislationRg(const ContexteRg& ctx) noexcept : ctx_{&ctx} {}
+
+    void run(View<access> v, const YearContext& ctx) const noexcept;
+
+private:
+    const ContexteRg* ctx_;
+};
+
+}  // namespace microsim::legislation

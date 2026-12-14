@@ -128,6 +128,10 @@ Graft graft(Population& pop) {
     add_alignment_log(pop, y - years{1}, DemographicEvent::Death, Sex::Male, 60, 64, Count{12}, 0.9);
     add_alignment_log(pop, y - years{1}, DemographicEvent::Death, Sex::Male, 65, 69, Count{20}, 1.1);
 
+    // Journal législatif : un échec de l'année précédente, sur le parent isolé.
+    add_legislation_log(pop, y - years{1}, g.lone_parent, LegislationCall::Liquidation,
+                        legislation::LegislationError::MissingBareme);
+
     return g;
 }
 
@@ -153,6 +157,7 @@ std::vector<PersonId> unlinked_persons(const Population& pop, bool alive_only) {
     for (const PersonId p : pop.get<episodes::Person>()) mark(p);
     for (const PersonId p : pop.get<droits_rg::Person>()) mark(p);
     for (const PersonId p : pop.get<pensions::Person>()) mark(p);
+    for (const PersonId p : pop.get<legislation_log::Person>()) mark(p);
     std::vector<PersonId> out;
     for (const PersonId p : pop.table<Persons>().row_ids()) {
         if (linked[p.value()] == 0 && (!alive_only || !pop.get<persons::DeathDate>()[p])) {
@@ -745,6 +750,46 @@ Mutation alignment_log_inconsistent(Population pop) {
     return {std::move(pop), r};
 }
 
+// --- Départ planifié ------------------------------------------------------------
+
+/// Départ planifié invalide, sur une personne sans épisode ni droits (aucun autre
+/// contrôle ne lit la colonne) :
+///   - la personne isolée de 30 ans, sous l'âge minimal, à une date quelconque de l'année ;
+///   - le parent isolé de 70 ans, à une date hors du 1er du mois ou hors de l'année ;
+///   - le retraité isolé, déjà en retraite, au 1er d'un mois de l'année.
+Mutation planned_retirement_invalid(Population pop, const Graft& g) {
+    const Date a = pop.as_of();
+    const auto first_of_month = [a](int k) { return first_of_month_plus(a, std::chrono::months{k}); };
+    PersonId p;
+    Date d;
+    switch (draw(0, 2)) {
+        case 0:
+            p = g.lone;
+            d = plus_days(a, draw(-30, 400));
+            break;
+        case 1:
+            p = g.lone_parent;
+            d = coin() ? plus_days(first_of_month(static_cast<int>(draw(0, 11))), draw(1, 27))
+                       : first_of_month(coin() ? -static_cast<int>(draw(1, 12)) : static_cast<int>(draw(12, 24)));
+            break;
+        default:
+            p = g.lone_retiree;
+            d = first_of_month(static_cast<int>(draw(0, 11)));
+            break;
+    }
+    pop.get_mut<persons::PlannedRetirement>()[p] = d;
+    return {std::move(pop), p};
+}
+
+// --- Journal législatif ---------------------------------------------------------
+
+/// Ligne datée d'une année non encore simulée.
+Mutation legislation_log_inconsistent(Population pop) {
+    const LegislationLogId r = choose(rows_of<LegislationLog>(pop));
+    pop.get_mut<legislation_log::Year>()[r] = pop.first_unsimulated_year() + years{draw(0, 3)};
+    return {std::move(pop), r};
+}
+
 }  // namespace
 
 Mutation mutate(InvariantId id, Population pop) {
@@ -759,6 +804,9 @@ Mutation mutate(InvariantId id, Population pop) {
         case InvariantId::EpisodePersonRef: return break_reference<episodes::Person>(std::move(pop));
         case InvariantId::DroitsRgPersonRef: return break_reference<droits_rg::Person>(std::move(pop));
         case InvariantId::PensionPersonRef: return break_reference<pensions::Person>(std::move(pop));
+        case InvariantId::LegislationLogPersonRef: return break_reference<legislation_log::Person>(std::move(pop));
+        case InvariantId::PlannedRetirementInvalid: return planned_retirement_invalid(std::move(pop), g);
+        case InvariantId::LegislationLogInconsistent: return legislation_log_inconsistent(std::move(pop));
         case InvariantId::AgeOutOfRange: return age_out_of_range(std::move(pop));
         case InvariantId::DeathDateOutOfRange: return death_date_out_of_range(std::move(pop));
         case InvariantId::UnionSamePerson: return union_same_person(std::move(pop));
@@ -800,6 +848,14 @@ Mutation mutate(InvariantId id, Population pop) {
         case InvariantId::DroitsRgBeforeReplay:
         case InvariantId::PensionBeforeReplay:
             RC_FAIL("invariant d'avant rejeu : pas de mutateur sur Population");
+        // Cohérence épisodes ↔ droits : contrôlée par validate_droits, testée
+        // directement dans tests/population/test_validate_droits.cpp (la greffe et
+        // le générateur produisent des droits sans lien avec les épisodes).
+        case InvariantId::DroitsRgMissingYear:
+        case InvariantId::DroitsRgOutsideHistory:
+        case InvariantId::RetirementWithoutPension:
+        case InvariantId::PensionWithoutRetirement:
+            RC_FAIL("invariant de cohérence des droits : pas de mutateur");
     }
     std::abort();
 }

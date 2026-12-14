@@ -36,7 +36,7 @@ struct Career {
     EpisodeState state;
     Date start;    // début de l'épisode en cours (ancienneté)
     Date cursor;   // instant courant
-    Date horizon;  // min(décès, 1er janvier t+1), exclu
+    Date horizon;  // min(décès, départ, 1er janvier t+1), exclu
 };
 
 struct LabourEvent {
@@ -223,7 +223,9 @@ void Transitions::run(View<access> v, const YearContext& ctx) const noexcept {
     std::vector<Career> career(n_alive);
     std::vector<std::optional<Date>> entry(n_alive);
     std::vector<unsigned char> in_labour(n_alive, 0);
+    std::vector<std::optional<Date>> departure(n_alive);
     {
+        const auto planned = v.read<persons::PlannedRetirement>();
         const auto ep_start = v.read<episodes::Start>();
         const auto ep_state = v.read<episodes::State>();
         const auto n = static_cast<std::int64_t>(n_alive);
@@ -243,12 +245,18 @@ void Transitions::run(View<access> v, const YearContext& ctx) const noexcept {
                 death[i] = passage_date(pieces, jan1, e);
                 assert(death[i].has_value());
             }
-            const Date horizon = death[i].value_or(next_jan1);
+            Date horizon = death[i].value_or(next_jan1);
             Career c{EpisodeState::Studies, jan1, jan1, horizon};
             if (const EpisodeId e = last[p.value()]; e.is_valid()) {
                 c.state = ep_state[e];
                 c.start = ep_start[e];
                 in_labour[i] = c.state != EpisodeState::Retirement ? 1 : 0;
+                // Départ planifié : vivant le jour d (décès strictement après d).
+                if (const std::optional<Date> d = planned[p];
+                    d && in_labour[i] != 0 && *d >= jan1 && *d < next_jan1 && *d < horizon) {
+                    departure[i] = *d;
+                    c.horizon = *d;
+                }
             } else {
                 // Sans historique : il commence au 16e anniversaire, s'il tombe
                 // avant le décès. Il ne peut être antérieur au 1er janvier que dans
@@ -300,8 +308,8 @@ void Transitions::run(View<access> v, const YearContext& ctx) const noexcept {
         for (std::size_t k = 0; k < active.size(); ++k) {
             const std::uint32_t i = active[k];
             const std::optional<LabourEvent>& ev = next[k];
-            if (!ev || (death[i] && ev->date >= *death[i])) {
-                continue;  // censure, ou transition le jour du décès (sans objet)
+            if (!ev || (death[i] && ev->date >= *death[i]) || (departure[i] && ev->date >= *departure[i])) {
+                continue;  // censure, ou transition le jour du décès ou du départ, ou après
             }
             log.push_back(Logged{i, *ev});
             Career& c = career[i];
@@ -337,6 +345,18 @@ void Transitions::run(View<access> v, const YearContext& ctx) const noexcept {
                                            Field<episodes::End>{std::nullopt},
                                            Field<episodes::State>{l.event.to},
                                            Field<episodes::Wage>{l.event.wage});
+        }
+    }
+
+    // Départs : fermeture de l'épisode en cours à d, épisode Retirement ensuite.
+    for (std::size_t i = 0; i < n_alive; ++i) {
+        if (departure[i]) {
+            assert(open[i].is_valid());
+            v.write<episodes::End>()[open[i]] = *departure[i];
+            open[i] = v.append<Episodes>(Field<episodes::Person>{alive[i]}, Field<episodes::Start>{*departure[i]},
+                                         Field<episodes::End>{std::nullopt},
+                                         Field<episodes::State>{EpisodeState::Retirement},
+                                         Field<episodes::Wage>{Cents{0}});
         }
     }
 

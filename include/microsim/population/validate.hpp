@@ -47,10 +47,14 @@ enum class InvariantId : std::uint16_t {
     EpisodePersonRef = 6,
     DroitsRgPersonRef = 7,
     PensionPersonRef = 8,
+    LegislationLogPersonRef = 9,
 
     // Personnes.
     AgeOutOfRange = 20,        // naissance > as_of, ou âge à min(décès, as_of) > max_age
     DeathDateOutOfRange = 21,  // décès < naissance, ou décès > as_of
+    // Départ planifié hors du 1er d'un mois, hors de [as_of, as_of + 1 an), d'une
+    // personne décédée ou déjà retraitée, ou avant min_liquidation_age (tâche 9).
+    PlannedRetirementInvalid = 22,
 
     // Unions.
     UnionSamePerson = 30,
@@ -102,6 +106,15 @@ enum class InvariantId : std::uint16_t {
     AlignmentLogOverlap = 90,       // bande qui chevauche une précédente de même (année, événement, sexe)
     AlignmentLogInconsistent = 91,  // année >= année d'as_of, âges hors [0, 120] ou inversés,
                                     // effectifs négatifs, θ non fini ou <= 0, statut contraire aux comptes
+
+    // Journal des échecs législatifs (tâche 9).
+    LegislationLogInconsistent = 95,  // année >= année d'as_of
+
+    // Cohérence des droits avec les épisodes (tâche 9) : validate_droits seulement.
+    DroitsRgMissingYear = 100,       // année passée avec un jour hors retraite, sans ligne de droits
+    DroitsRgOutsideHistory = 101,    // ligne de droits d'une année sans aucun jour hors retraite
+    RetirementWithoutPension = 102,  // épisode Retirement sans pension RG de droit propre à la même date
+    PensionWithoutRetirement = 103,  // pension RG de droit propre sans épisode Retirement à la même date
 };
 
 /// Liste exhaustive des invariants, dans l'ordre des valeurs.
@@ -114,8 +127,10 @@ inline constexpr std::array kAllInvariants{
     InvariantId::EpisodePersonRef,
     InvariantId::DroitsRgPersonRef,
     InvariantId::PensionPersonRef,
+    InvariantId::LegislationLogPersonRef,
     InvariantId::AgeOutOfRange,
     InvariantId::DeathDateOutOfRange,
+    InvariantId::PlannedRetirementInvalid,
     InvariantId::UnionSamePerson,
     InvariantId::UnionEmpty,
     InvariantId::UnionAfterAsOf,
@@ -152,6 +167,11 @@ inline constexpr std::array kAllInvariants{
     InvariantId::AliveWithoutOpenEpisode,
     InvariantId::AlignmentLogOverlap,
     InvariantId::AlignmentLogInconsistent,
+    InvariantId::LegislationLogInconsistent,
+    InvariantId::DroitsRgMissingYear,
+    InvariantId::DroitsRgOutsideHistory,
+    InvariantId::RetirementWithoutPension,
+    InvariantId::PensionWithoutRetirement,
 };
 
 /// Invariants propres à une population avant le rejeu des droits : contrôlés
@@ -161,11 +181,24 @@ inline constexpr std::array kBeforeReplayInvariants{
     InvariantId::PensionBeforeReplay,
 };
 
+/// Cohérence des droits et des pensions avec les épisodes (tâche 9) : contrôlés
+/// seulement par validate_droits, testés directement (tests/population/
+/// test_replay.cpp), hors du harnais des mutateurs : la greffe et le générateur
+/// de propriétés de la tâche 3 produisent des droits et des pensions sans lien
+/// avec les épisodes.
+inline constexpr std::array kDroitsCoherenceInvariants{
+    InvariantId::DroitsRgMissingYear,
+    InvariantId::DroitsRgOutsideHistory,
+    InvariantId::RetirementWithoutPension,
+    InvariantId::PensionWithoutRetirement,
+};
+
 /// Nom stable de l'invariant (messages, journaux).
 [[nodiscard]] std::string_view invariant_name(InvariantId id) noexcept;
 
 /// Entité fautive. L'ordre des alternatives suit ViolationEntity.
-using EntityRef = std::variant<PersonId, UnionId, FiliationId, EpisodeId, DroitsRgId, PensionId, AlignmentLogId>;
+using EntityRef =
+    std::variant<PersonId, UnionId, FiliationId, EpisodeId, DroitsRgId, PensionId, AlignmentLogId, LegislationLogId>;
 
 enum class ViolationEntity : std::uint8_t {
     Person = 0,
@@ -175,6 +208,7 @@ enum class ViolationEntity : std::uint8_t {
     DroitsRg = 4,
     Pension = 5,
     AlignmentLog = 6,
+    LegislationLog = 7,
 };
 
 /// Type d'entité signalée pour un invariant donné.
@@ -188,7 +222,8 @@ struct Violation {
 };
 
 /// Bornes de plausibilité. Ce ne sont pas des règles de droit : l'âge minimal de
-/// liquidation légal, qui dépend de la génération, sera contrôlé à la tâche 9.
+/// liquidation légal, qui dépend de la génération, est contrôlé par l'audit
+/// législatif (legislation/audit.hpp), qui rejoue chaque liquidation.
 struct ValidationBounds {
     std::chrono::years max_age{120};
     std::chrono::years min_union_age{18};
@@ -200,6 +235,16 @@ struct ValidationBounds {
 /// Toutes les violations d'invariants, triées (invariant, entité) et sans doublon.
 /// Socle commun à toutes les phases (kBeforeReplayInvariants exclus).
 [[nodiscard]] std::vector<Violation> validate(const Population& pop, const ValidationBounds& bounds = {});
+
+/// Cohérence des droits et des pensions avec les épisodes (kDroitsCoherenceInvariants),
+/// sans backend législatif : quelles lignes doivent exister, pas leurs valeurs
+/// (celles-ci relèvent de l'audit, legislation/audit.hpp).
+///   - une ligne DroitsRg par année civile passée (< année d'as_of) qui contient au
+///     moins un jour d'épisode hors retraite, et aucune autre ;
+///   - une pension RG de droit propre par épisode Retirement, de même date, et
+///     réciproquement.
+/// Ne s'applique qu'à une population rejouée. Triées, sans doublon.
+[[nodiscard]] std::vector<Violation> validate_droits(const Population& pop);
 
 /// Population avant le rejeu des droits (tâche 9) : le socle commun, plus
 /// kBeforeReplayInvariants (tables DroitsRg et Pensions vides). Plus strict que

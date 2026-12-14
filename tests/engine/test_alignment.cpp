@@ -53,7 +53,7 @@ std::expected<void, YearFailure> run(Population& pop, const EngineParams& params
                                      const HazardScales& scales = kUnitScales,
                                      AlignmentCheck check = AlignmentCheck::Report,
                                      ValidateEachYear v = ValidateEachYear::No) {
-    const AnnualScheduler scheduler = make_annual_scheduler(params);
+    const AnnualScheduler scheduler = make_annual_scheduler(params, reference_legislation());
     return simulate(pop, scheduler,
                     SimulationOptions{.seed = kSeed, .last_year = last, .scales = &scales, .validate = v,
                                       .alignment_check = check});
@@ -314,7 +314,7 @@ TEST_CASE("alignement : totaux exacts, recomptés dans la population, 2020-2021"
     // a un seuil Eᵢ/Λᵢ sous θmin ; c'est CappedLow, avec son réalisé au plus juste
     // (N(θmin), une ou deux personnes).
     std::size_t off_total = 0;
-    const Population initial = generated_population_without_replay(kSeed, 400);
+    const Population initial = replayed_population(kSeed, 400);
     for (const auto& [scale, twins] : {std::pair{1.0, 0.0}, std::pair{1.3, 0.2}}) {
         {
             EngineParams params = aligned_params(2020y, 2021y, scale);
@@ -378,7 +378,7 @@ TEST_CASE("alignement : nombres aléatoires communs, réforme du marché du trav
     // travail, les tirages sont les mêmes : θ, décès, naissances et journal
     // identiques.
     const EngineParams params = aligned_params(2020y, 2022y);
-    const Population initial = generated_population_without_replay(kSeed, 150);
+    const Population initial = replayed_population(kSeed, 150);
     Population reference = initial;
     Population reform = initial;
     HazardScales scales;
@@ -407,7 +407,7 @@ TEST_CASE("alignement : changer la cible d'une cellule ne change aucun décès h
             std::get<TargetRate>(t.value).per_head *= 1.5;
         }
     }
-    const Population initial = generated_population_without_replay(kSeed, 150);
+    const Population initial = replayed_population(kSeed, 150);
     Population a = initial;
     Population b = initial;
     REQUIRE(run(a, base, 2020y).has_value());
@@ -440,7 +440,7 @@ TEST_CASE("alignement : cellules impossibles plafonnées, signalées, et erreur 
         TargetBand{2020y, DemographicEvent::Death, Sex::Female, 60, 99, Count{0}},
     };
     REQUIRE(check_params(params).has_value());
-    const Population initial = generated_population_without_replay(kSeed, 150);
+    const Population initial = replayed_population(kSeed, 150);
 
     Population reported = initial;
     REQUIRE(run(reported, params, 2020y).has_value());
@@ -498,7 +498,7 @@ TEST_CASE("alignement : θ = 1 retrouvé par cellule, cible = espérance sans al
     // θc proche de la normale) ; Σ zc² suit alors à peu près un χ² à C degrés de
     // liberté, et on exige Σ zc² sous son quantile 99,9 % (Wilson-Hilferty). Un
     // test à 4σ cellule par cellule multiplierait les faux positifs.
-    const Population initial = generated_population_without_replay(kSeed, 31'000);
+    const Population initial = replayed_population(kSeed, 31'000);
     const EngineParams base{};
     const Date jan1 = first_day_of(2020y);
     const Date next = first_day_of(2021y);
@@ -555,7 +555,7 @@ TEST_CASE("alignement : dérive de θ sous les cibles fictives, 10⁵ personnes,
     // 4 erreurs-types de la pente, calculées sur les résidus.
     const EngineParams params = aligned_params(2020y, 2070y);
     const EngineParams plain{};
-    const Population initial = generated_population_without_replay(kSeed, 31'000);
+    const Population initial = replayed_population(kSeed, 31'000);
 
     Population unaligned = initial;
     auto t = steady_clock::now();

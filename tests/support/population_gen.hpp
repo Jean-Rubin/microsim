@@ -113,6 +113,10 @@ PensionId add_pension(Population& pop, PersonId p, Date start, Cents monthly_amo
 AlignmentLogId add_alignment_log(Population& pop, Year year, DemographicEvent event, Sex sex, int age_min,
                                  int age_max, Count target, double theta = 1.0);
 
+/// Ligne de journal législatif (échec d'un appel au backend pour une personne).
+LegislationLogId add_legislation_log(Population& pop, Year year, PersonId p, LegislationCall call,
+                                     legislation::LegislationError error);
+
 /// Liste lisible des violations, pour les messages d'échec.
 [[nodiscard]] std::string describe(const std::vector<Violation>& violations);
 

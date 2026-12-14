@@ -5,6 +5,7 @@
 extern "C" {
 #include <Rg_acquisition.h>
 #include <Rg_liquidation.h>
+#include <Rg_service.h>
 }
 
 namespace microsim::legislation {
@@ -88,13 +89,17 @@ std::optional<LegislationError> liquidation_row(const void* context, std::size_t
     const std::size_t first = c.offsets[i];
     const std::size_t last = c.offsets[i + 1];
 
-    // Barèmes vérifiés avant toute allocation Catala.
-    const TableCoefficientsRg* table = b.baremes->table(b.in->date_effet[i]);
+    // Barèmes vérifiés avant toute allocation Catala. Les lignes de l'année de la
+    // date d'effet (ou postérieures) sont exclues du SAM par Rg_liquidation
+    // (EAD-017) : leur coefficient est sans objet, on transmet 1.
+    const Date date_effet = b.in->date_effet[i];
+    const Year annee_effet = std::chrono::year_month_day{date_effet}.year();
+    const TableCoefficientsRg* table = b.baremes->table(date_effet);
     if (table == nullptr) {
         return LegislationError::MissingBareme;
     }
     for (std::size_t k = first; k < last; ++k) {
-        if (!coefficient(*table, c.annee[k])) {
+        if (c.annee[k] < annee_effet && !coefficient(*table, c.annee[k])) {
             return LegislationError::MissingBareme;
         }
     }
@@ -107,7 +112,8 @@ std::optional<LegislationError> liquidation_row(const void* context, std::size_t
         auto* ligne = static_cast<RgLiquidation__LigneCarriere*>(catala_malloc(sizeof(RgLiquidation__LigneCarriere)));
         ligne->RgLiquidation__annee = detail::to_catala_int(static_cast<int>(c.annee[k]));
         ligne->RgLiquidation__salaire_porte_au_compte = to_catala(c.salaire_porte_au_compte[k]);
-        ligne->RgLiquidation__coefficient_revalorisation = to_catala(*coefficient(*table, c.annee[k]));
+        ligne->RgLiquidation__coefficient_revalorisation =
+            to_catala(c.annee[k] < annee_effet ? *coefficient(*table, c.annee[k]) : Coefficient{1000});
         ligne->RgLiquidation__trimestres_cotises = to_catala(c.trimestres_cotises[k]);
         ligne->RgLiquidation__trimestres_assimiles = to_catala(c.trimestres_assimiles[k]);
         elements[k - first] = ligne;
@@ -157,6 +163,34 @@ std::optional<LegislationError> liquidation_row(const void* context, std::size_t
     return std::nullopt;
 }
 
+// --- Service ------------------------------------------------------------------------
+
+struct ServiceBatch {
+    Year annee;
+    const ServiceRgIn* in;
+    const ServiceRgOut* out;
+    Coefficient coefficient;
+    const ReformeRg* reforme;
+};
+
+// Appelée sous catala_do : aucun objet non trivialement destructible.
+std::optional<LegislationError> service_row(const void* context, std::size_t i) {
+    const auto& b = *static_cast<const ServiceBatch*>(context);
+    RgService__RevalorisationRg_in in{};
+    in.RgService__pension_mensuelle_in = to_catala(b.in->pension_mensuelle[i]);
+    in.RgService__date_effet_pension_in = to_catala(b.in->date_effet[i]);
+    in.RgService__date_revalorisation_in = to_catala(Date{b.annee / std::chrono::January / 1});
+    in.RgService__coefficient_in = to_catala(b.coefficient);
+    in.RgService__sous_indexation_in = contexte(b.reforme->sous_indexation);
+    const RgService__RevalorisationRg* r = RgService__revalorisation_rg(&in);
+    const auto pension = detail::to_cents(r->RgService__pension_revalorisee);
+    if (!pension) {
+        return LegislationError::Overflow;
+    }
+    b.out->pension_mensuelle[i] = *pension;
+    return std::nullopt;
+}
+
 /// Carrière CSR bien formée pour n personnes.
 bool carriere_valide(const CarriereRg& c, std::size_t n) {
     const std::size_t lignes = c.annee.size();
@@ -201,6 +235,19 @@ BatchResult CatalaBackend::liquidation_rg(const LiquidationRgIn& in, const Liqui
     }
     const LiquidationBatch batch{&in, &out, &baremes_, &reforme_};
     return detail::to_batch_result(detail::run_rows(n, &liquidation_row, &batch), in.person);
+}
+
+BatchResult CatalaBackend::service_rg(Year annee, const ServiceRgIn& in, const ServiceRgOut& out) const {
+    const std::size_t n = in.person.size();
+    if (in.pension_mensuelle.size() != n || in.date_effet.size() != n || out.pension_mensuelle.size() != n) {
+        return whole_batch_failure(LegislationError::SizeMismatch, in.person);
+    }
+    const std::optional<Coefficient> coefficient = baremes_.revalorisation(annee);
+    if (!coefficient) {
+        return whole_batch_failure(LegislationError::MissingBareme, in.person);
+    }
+    const ServiceBatch batch{annee, &in, &out, *coefficient, &reforme_};
+    return detail::to_batch_result(detail::run_rows(n, &service_row, &batch), in.person);
 }
 
 }  // namespace microsim::legislation

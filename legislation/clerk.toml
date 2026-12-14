@@ -10,5 +10,5 @@ backends = [ "c" ]
 
 [[target]]
 name = "regime_general"
-modules = [ "Rg_parametres", "Rg_acquisition", "Rg_liquidation" ]
+modules = [ "Rg_parametres", "Rg_acquisition", "Rg_liquidation", "Rg_service" ]
 backends = [ "c" ]

@@ -34,7 +34,15 @@ add_library(microsim_core STATIC
   src/engine/alignment.cpp
   src/engine/transition_params.cpp
   src/engine/transitions.cpp
-  src/engine/births.cpp)
+  src/engine/births.cpp
+  src/engine/bilan.cpp
+  src/macro/hypotheses.cpp
+  src/legislation/adaptation_rg.cpp
+  src/legislation/lots_rg.cpp
+  src/legislation/module_rg.cpp
+  src/legislation/audit.cpp
+  src/engine/departure.cpp
+  src/population/replay.cpp)
 target_include_directories(microsim_core PUBLIC
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>)
 target_compile_features(microsim_core PUBLIC cxx_std_23)

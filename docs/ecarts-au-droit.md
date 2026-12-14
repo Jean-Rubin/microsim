@@ -160,3 +160,49 @@ Toute différence entre le modèle et la législation est inscrite ici (SPEC.md 
 - **Biais attendu** : pensions surestimées pour les carrières au plafond dont les salaires revalorisés dépassent le PASS courant.
 - **Tests** : aucun (dispositif absent).
 - **Depuis** : J1, tâche 8.
+
+### EAD-015 — Barèmes hors des séries publiées : euros de 2020 constants, puis hypothèses macroéconomiques
+
+- **Référence** : CSS, art. L. 241-3 et D. 242-17 (plafond de la sécurité sociale) ; code du travail, art. L. 3231-2 et suivants (SMIC) ; CSS, art. L. 351-11 et L. 161-25 (revalorisation des salaires portés au compte et des pensions sur l'évolution des prix).
+- **Traitement** : simplification documentée.
+- **Description** : les séries publiées (`legislation/baremes/`) ne couvrent que 2014-2026 pour le PASS et le SMIC, et un seul tableau de coefficients de revalorisation des salaires. Le modèle exprime les salaires (`episodes::Wage`, bilan annuel) en euros de 2020 et construit les barèmes de toutes les autres années à partir de deux indices, égaux à 1 jusqu'en 2020 (`baremes_depuis_hypotheses`, `macro/hypotheses.hpp`) :
+  - indice des prix I_p et indice du salaire moyen I_w, tirés des hypothèses macroéconomiques par paliers ;
+  - PASS(y) = PASS(2020) × I_w(y) et SMIC(y) = SMIC(2020) × I_w(y), arrondis au centime ;
+  - coefficient des salaires de l'année y pour une pension prenant effet l'année E : I_p(E − 1) / I_p(y − 1), arrondi au millième (même convention que le tableau publié, où le coefficient de 2025 pour un effet en 2026 égale la revalorisation des pensions au 1er janvier 2026) ;
+  - revalorisation des pensions au 1er janvier t : I_p(t − 1) / I_p(t − 2), au millième ;
+  - le salaire du bilan est converti en euros courants de l'année (× I_w) par la couche d'adaptation, avant l'appel au backend.
+  Avant 2020, tout est donc en euros de 2020 constants (coefficients égaux à 1) ; le droit prévoit les barèmes historiques de chaque année. Les valeurs publiées de 2021 à 2026 ne servent pas à la simulation : l'indice est la seule source.
+- **Justification** : en phase 1, la population est synthétique (SPEC.md § 4.3) et le passé n'est pas calé ; un historique de barèmes sans historique de salaires n'apporterait rien. Le futur suit la convention des projections du COR : pensions indexées sur les prix, salaires sur les prix et la productivité.
+- **Biais attendu** : sans objet pour le passé tant que la population est synthétique (à reconstituer au J5). Arrondi des coefficients au millième : écart relatif au plus 5 × 10⁻⁴ par coefficient.
+- **Tests** : `tests/legislation/test_regime_general.cpp`, « barèmes construits à partir des hypothèses » (valeurs à la main pour quelques années ; croissance nulle = euros constants) ; `tests/engine/test_bilan.cpp` (conversion par I_w).
+- **Depuis** : J1, tâche 9.
+
+### EAD-016 — Emploi public validé au régime général
+
+- **Référence** : code des pensions civiles et militaires de retraite ; CSS, art. L. 173-1 et suivants (coordination).
+- **Traitement** : simplification documentée.
+- **Description** : la couche d'adaptation additionne les salaires de l'emploi privé et de la fonction publique (sédentaire et active) dans le salaire annuel du régime général. En droit, les fonctionnaires relèvent du régime de la fonction publique (traitement indiciaire, six derniers mois, catégorie active).
+- **Justification** : le régime de la fonction publique est prévu au J4. D'ici là, cohérent avec EAD-012 (durée tous régimes égale à la durée au régime général).
+- **Biais attendu** : pensions des fonctionnaires calculées sur le SAM des 25 meilleures années au lieu du dernier traitement ; âges de départ des catégories actives surestimés.
+- **Tests** : `tests/engine/test_bilan.cpp`, « plusieurs épisodes dans l'année » (adaptation).
+- **Depuis** : J1, tâche 9.
+
+### EAD-017 — Salaires de l'année de la date d'effet
+
+- **Référence** : CSS, art. R. 351-29 (salaire annuel moyen) ; circulaire CNAV en vigueur sur les coefficients de revalorisation.
+- **Traitement** : simplification documentée.
+- **Description** : la ligne de carrière de l'année de la date d'effet (salaire de [1er janvier, date d'effet)) compte pour la durée d'assurance, mais est exclue du salaire annuel moyen (`rg_liquidation`, filtre « année < année de la date d'effet ») ; aucun coefficient de revalorisation n'existe pour elle. La règle exacte de prise en compte de ces salaires n'a pas été relue.
+- **Justification** : les tableaux de coefficients ne couvrent que les années antérieures à celle de l'effet ; sans texte relu, la règle la plus prudente est retenue, sans rien deviner.
+- **Biais attendu** : SAM légèrement sous-estimé quand l'année du départ serait parmi les meilleures (rare : année incomplète).
+- **Tests** : cas type « Cas 1 bis » (`legislation/regime_general/tests/test_rg_liquidation.catala_fr`) et `tests/legislation/test_regime_general.cpp`.
+- **Depuis** : J1, tâche 9.
+
+### EAD-018 — Revalorisation des pensions : textes non relus
+
+- **Référence** : CSS, art. L. 161-23-1 (revalorisation au 1er janvier) et L. 161-25 (coefficient égal à l'évolution des prix).
+- **Traitement** : simplification documentée.
+- **Description** : `rg_service` revalorise au 1er janvier t, par le coefficient de l'année, toute pension dont la date d'effet précède cette date, au centime le plus proche. Le coefficient est une donnée (EAD-015). Le texte des articles, la règle de la première revalorisation (pension liquidée dans l'année écoulée) et la règle d'arrondi n'ont pas été relus. Le titulaire décédé avant le 1er janvier n'est plus revalorisé (montant figé) ; celui qui décède ce jour-là l'est.
+- **Justification** : le service est rangé dans le droit (SPEC.md § 7.1) ; la sous-indexation est un levier de réforme (`ReformeRg::sous_indexation`). Les textes seront relus avant J2 (réversion).
+- **Biais attendu** : écart d'au plus un centime par revalorisation ; première revalorisation peut-être trop forte si le droit la proratise.
+- **Tests** : cas types de `legislation/regime_general/tests/test_rg_service.catala_fr` et `tests/legislation/test_regime_general.cpp` ; audit des pensions (`tests/population/test_replay.cpp`).
+- **Depuis** : J1, tâche 9.

@@ -1,0 +1,151 @@
+// Bilan annuel (engine/bilan.hpp) et couche d'adaptation du régime général
+// (legislation/adaptation_rg.hpp). Valeurs attendues calculées à la main.
+
+#include "microsim/engine/bilan.hpp"
+#include "microsim/legislation/adaptation_rg.hpp"
+#include "microsim/legislation/baremes_rg.hpp"
+#include "microsim/legislation/catala_backend.hpp"
+
+#include "microsim/table/group_index.hpp"
+
+#include "support/population_gen.hpp"
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <chrono>
+#include <filesystem>
+#include <vector>
+
+namespace {
+
+using namespace microsim;
+using microsim::testing::add_episode;
+using microsim::testing::add_household;
+using microsim::testing::add_person;
+
+constexpr Date date(int y, unsigned m, unsigned d) {
+    return std::chrono::sys_days{std::chrono::year{y} / std::chrono::month{m} / std::chrono::day{d}};
+}
+
+EpisodeColumns columns(const Population& pop) {
+    return EpisodeColumns{pop.get<episodes::Start>(), pop.get<episodes::End>(), pop.get<episodes::State>(),
+                          pop.get<episodes::Wage>()};
+}
+
+std::vector<EpisodeId> all_episodes(const Population& pop) {
+    std::vector<EpisodeId> out;
+    for (const EpisodeId e : pop.table<Episodes>().row_ids()) {
+        out.push_back(e);
+    }
+    return out;
+}
+
+}  // namespace
+
+TEST_CASE("Bilan : épisode à cheval sur deux années", "[fast][engine]") {
+    Population pop{Year{2021}};
+    const PersonId p = add_person(pop, add_household(pop), date(1980, 5, 10));
+    // Emploi à 36 500 € par an du 1er juillet 2019 au 1er mars 2020.
+    add_episode(pop, p, date(2019, 7, 1), date(2020, 3, 1), EpisodeState::EmploymentPrivate, Cents{3'650'000});
+    add_episode(pop, p, date(2020, 3, 1), std::nullopt, EpisodeState::Inactivity, Cents{0});
+    const auto eps = all_episodes(pop);
+
+    // 2019 : 184 jours ; 36 500 × 184 / 365 = 18 400,00 € (exact).
+    const BilanAnnuel b19 = bilan(columns(pop), eps, annee_civile(Year{2019}));
+    CHECK(b19.salaire_de(Emploi::Prive) == Cents{1'840'000});
+    CHECK(b19.jours_en(EpisodeState::EmploymentPrivate) == Jours{184});
+    // 2020, bissextile : 60 jours ; 36 500 × 60 / 366 = 5 983,606… → 5 983,61 €.
+    const BilanAnnuel b20 = bilan(columns(pop), eps, annee_civile(Year{2020}));
+    CHECK(b20.salaire_de(Emploi::Prive) == Cents{598'361});
+    CHECK(b20.jours_en(EpisodeState::EmploymentPrivate) == Jours{60});
+    CHECK(b20.jours_en(EpisodeState::Inactivity) == Jours{306});
+    // Fenêtre couvrant les deux années : découpage par année civile, même somme.
+    const BilanAnnuel deux = bilan(columns(pop), eps, Fenetre{date(2019, 1, 1), date(2021, 1, 1)});
+    CHECK(deux.salaire_de(Emploi::Prive) == Cents{1'840'000 + 598'361});
+}
+
+TEST_CASE("Bilan : plusieurs épisodes dans l'année, épisode ouvert découpé", "[fast][engine]") {
+    Population pop{Year{2022}};
+    const PersonId p = add_person(pop, add_household(pop), date(1980, 5, 10));
+    add_episode(pop, p, date(2020, 6, 1), date(2021, 4, 1), EpisodeState::EmploymentPrivate, Cents{2'400'000});
+    add_episode(pop, p, date(2021, 4, 1), date(2021, 9, 1), EpisodeState::UnemploymentCompensated, Cents{0});
+    add_episode(pop, p, date(2021, 9, 1), std::nullopt, EpisodeState::EmploymentFpSedentaire, Cents{3'000'000});
+    const auto eps = all_episodes(pop);
+
+    const BilanAnnuel b = bilan(columns(pop), eps, annee_civile(Year{2021}));
+    // Privé : 90 jours, 24 000 × 90 / 365 = 5 917,808… → 5 917,81 €.
+    CHECK(b.salaire_de(Emploi::Prive) == Cents{591'781});
+    // Chômage indemnisé : 1er avril au 1er septembre, 153 jours.
+    CHECK(b.jours_en(EpisodeState::UnemploymentCompensated) == Jours{153});
+    // FP, épisode ouvert découpé au 1er janvier 2022 : 122 jours,
+    // 30 000 × 122 / 365 = 10 027,397… → 10 027,40 €.
+    CHECK(b.salaire_de(Emploi::FpSedentaire) == Cents{1'002'740});
+    CHECK(b.jours_en(EpisodeState::EmploymentFpSedentaire) == Jours{122});
+    CHECK(b.actif());
+
+    // Couche d'adaptation : privé + FP (EAD-016), euros de base × I_w.
+    const auto e = legislation::entree_acquisition_rg(b, 1.0);
+    CHECK(e.salaire_annuel == Cents{591'781 + 1'002'740});
+    CHECK(e.jours_chomage_indemnise == Jours{153});
+    // I_w = 1,1 : 15 945,21 × 1,1 = 17 539,731 → 17 539,73 €.
+    CHECK(legislation::entree_acquisition_rg(b, 1.1).salaire_annuel == Cents{1'753'973});
+
+    // Projection : fenêtre [1er janvier 2022, 1er mars 2022), l'épisode ouvert
+    // court jusqu'à la fin de la fenêtre : 59 jours, 30 000 × 59 / 365 = 4 849,315… → 4 849,32 €.
+    const BilanAnnuel proj = bilan(columns(pop), eps, Fenetre{date(2022, 1, 1), date(2022, 3, 1)});
+    CHECK(proj.salaire_de(Emploi::FpSedentaire) == Cents{484'932});
+    CHECK(proj.jours_en(EpisodeState::EmploymentFpSedentaire) == Jours{59});
+}
+
+TEST_CASE("Bilan : 29 février et retraite", "[fast][engine]") {
+    Population pop{Year{2025}};
+    const PersonId p = add_person(pop, add_household(pop), date(1960, 2, 29));
+    // Un seul jour, le 29 février 2024 : 36 600 / 366 = 100,00 € (exact).
+    add_episode(pop, p, date(2024, 2, 1), date(2024, 2, 29), EpisodeState::Inactivity, Cents{0});
+    add_episode(pop, p, date(2024, 2, 29), date(2024, 3, 1), EpisodeState::EmploymentPrivate, Cents{3'660'000});
+    add_episode(pop, p, date(2024, 3, 1), std::nullopt, EpisodeState::Retirement, Cents{0});
+    const auto eps = all_episodes(pop);
+    const BilanAnnuel b = bilan(columns(pop), eps, annee_civile(Year{2024}));
+    CHECK(b.salaire_de(Emploi::Prive) == Cents{10'000});
+    CHECK(b.jours_en(EpisodeState::Retirement) == Jours{306});
+    CHECK(b.actif());
+    // L'année suivante, rien que la retraite : aucun jour hors retraite.
+    CHECK_FALSE(bilan(columns(pop), eps, annee_civile(Year{2025})).actif());
+    // Avant le premier épisode : bilan vide.
+    CHECK(bilan(columns(pop), eps, annee_civile(Year{2023})) == BilanAnnuel{});
+}
+
+TEST_CASE("Bilan : salaire tout juste au seuil d'un trimestre, jusqu'au backend", "[fast][engine][legislation]") {
+    using namespace microsim::legislation;
+    auto baremes = charger_baremes_rg(std::filesystem::path{MICROSIM_LEGISLATION_DIR} / "baremes");
+    REQUIRE(baremes.has_value());
+    const CatalaBackend backend{*baremes};
+
+    // 2026 : SMIC 12,02 €, un trimestre = 150 × 12,02 = 1 803,00 €. 73 jours d'emploi :
+    // 9 015,00 × 73 / 365 = 1 803,00 € (exact) ; 9 014,95 × 73 / 365 = 1 802,99 €.
+    Population pop{Year{2027}};
+    const PersonId a = add_person(pop, add_household(pop), date(1980, 5, 10));
+    const PersonId b = add_person(pop, add_household(pop), date(1980, 5, 10));
+    for (const auto& [p, wage] : {std::pair{a, Cents{901'500}}, std::pair{b, Cents{901'495}}}) {
+        add_episode(pop, p, date(2025, 1, 1), date(2026, 1, 1), EpisodeState::Inactivity, Cents{0});
+        add_episode(pop, p, date(2026, 1, 1), date(2026, 3, 15), EpisodeState::EmploymentPrivate, wage);
+        add_episode(pop, p, date(2026, 3, 15), std::nullopt, EpisodeState::Inactivity, Cents{0});
+    }
+    const auto by_person = group_by<episodes::Person>(pop.table<Episodes>(), pop.size<Persons>());
+    std::vector<PersonId> person{a, b};
+    std::vector<Cents> salaire;
+    std::vector<Jours> jours;
+    for (const PersonId p : person) {
+        const auto e = entree_acquisition_rg(bilan(columns(pop), by_person[p], annee_civile(Year{2026})), 1.0);
+        salaire.push_back(e.salaire_annuel);
+        jours.push_back(e.jours_chomage_indemnise);
+    }
+    CHECK(salaire == std::vector<Cents>{Cents{180'300}, Cents{180'299}});
+    std::vector<Cents> porte(2);
+    std::vector<Trimestres> cotises(2);
+    std::vector<Trimestres> assimiles(2);
+    REQUIRE(backend.acquisition_rg(Year{2026}, AcquisitionRgIn{person, salaire, jours},
+                                   AcquisitionRgOut{porte, cotises, assimiles})
+                .has_value());
+    CHECK(cotises == std::vector<Trimestres>{Trimestres{1}, Trimestres{0}});
+}

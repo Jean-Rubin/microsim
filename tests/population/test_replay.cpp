@@ -1,0 +1,126 @@
+// Rejeu des droits à T0 (population/replay.hpp) et audit (legislation/audit.hpp).
+
+#include "support/engine_support.hpp"
+#include "support/population_gen.hpp"
+
+#include "microsim/calendar.hpp"
+#include "microsim/legislation/audit.hpp"
+#include "microsim/population/replay.hpp"
+#include "microsim/population/synthetic.hpp"
+#include "microsim/population/validate.hpp"
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
+
+namespace {
+
+using namespace microsim;
+using namespace microsim::testing;
+using namespace std::chrono;
+
+constexpr rng::Seed kSeed{20201};
+
+PopulationBeforeReplay generate(rng::Seed seed, std::uint32_t households, double retirement_at_min_age) {
+    SyntheticParams sp;
+    sp.households = households;
+    sp.edge.retirement_at_min_age = retirement_at_min_age;
+    auto g = generate_synthetic_population(seed, sp);
+    REQUIRE(g.has_value());
+    return std::move(*g);
+}
+
+struct Counts {
+    std::size_t retirees = 0;   // épisodes Retirement
+    std::size_t pensions = 0;
+    std::size_t planned = 0;
+};
+
+Counts counts(const Population& pop) {
+    Counts c;
+    for (const EpisodeState s : pop.get<episodes::State>()) {
+        c.retirees += s == EpisodeState::Retirement ? 1U : 0U;
+    }
+    c.pensions = pop.size<Pensions>();
+    for (const auto& d : pop.get<persons::PlannedRetirement>()) {
+        c.planned += d ? 1U : 0U;
+    }
+    return c;
+}
+
+/// Contrôles complets d'une population rejouée : socle, cohérence, audit complet.
+void check_replayed(const Population& pop, const legislation::ContexteRg& ctx) {
+    CHECK(describe(validate(pop)) == describe(std::vector<Violation>{}));
+    CHECK(describe(validate_droits(pop)) == describe(std::vector<Violation>{}));
+    const auto findings = legislation::audit_legislation(pop, ctx);
+    CHECK(findings.empty());
+    CHECK(pop.size<LegislationLog>() == 0);
+}
+
+}  // namespace
+
+TEST_CASE("rejeu : droits, pensions et départs de T0 conformes, audit complet sans écart", "[fast][population]") {
+    // 60 foyers, dont des retraités partis exactement à l'âge minimal du
+    // générateur (1er du mois qui suit 62 ans) : aucun « droit non ouvert ».
+    const legislation::ContexteRg& ctx = reference_legislation();
+    auto replayed = rejouer_droits(generate(kSeed, 60, 0.5), ctx, DepartureParams{});
+    REQUIRE(replayed.has_value());
+    const Population& pop = *replayed;
+    const Counts c = counts(pop);
+    INFO("retraités " << c.retirees << ", départs planifiés en 2020 " << c.planned);
+    CHECK(c.retirees > 0);
+    CHECK(c.pensions == c.retirees);
+    CHECK(c.planned > 0);
+    CHECK(pop.size<DroitsRg>() > 0);
+    check_replayed(pop, ctx);
+}
+
+TEST_CASE("rejeu : refusé sous une réforme qui recule l'âge d'ouverture", "[fast][population]") {
+    // Le passé se rejoue avec la législation de référence : sous « âge + 1 an »,
+    // les départs passés à 62 ans n'ouvrent pas de droit.
+    legislation::ReformeRg reforme;
+    reforme.decalage_age_ouverture_droits = months{12};
+    const TestLegislation age_plus_un{reforme};
+    auto replayed = rejouer_droits(generate(kSeed, 60, 0.5), age_plus_un.context(), DepartureParams{});
+    REQUIRE_FALSE(replayed.has_value());
+    CHECK(replayed.error().kind == ReplayErrorKind::RetraiteAvantOuverture);
+    CHECK_FALSE(replayed.error().failures.empty());
+}
+
+TEST_CASE("audit : un centime d'écart sur une ligne de droits est signalé", "[fast][population]") {
+    const legislation::ContexteRg& ctx = reference_legislation();
+    auto replayed = rejouer_droits(generate(kSeed, 20, 0.05), ctx, DepartureParams{});
+    REQUIRE(replayed.has_value());
+    Population pop = std::move(*replayed);
+    REQUIRE(pop.size<DroitsRg>() > 0);
+
+    SECTION("droits") {
+        // Ligne quelconque : la première d'une personne dont le salaire porté au compte est non nul.
+        DroitsRgId r = DroitsRgId::invalid();
+        for (const DroitsRgId id : pop.table<DroitsRg>().row_ids()) {
+            if (pop.get<droits_rg::SalairePorteAuCompte>()[id] > Cents{0}) {
+                r = id;
+                break;
+            }
+        }
+        REQUIRE(r.is_valid());
+        pop.get_mut<droits_rg::SalairePorteAuCompte>()[r] += Cents{1};
+        const auto findings = legislation::audit_legislation(pop, ctx);
+        REQUIRE(findings.size() >= 1);
+        CHECK(findings.front() == legislation::AuditFinding{legislation::AuditKind::DroitsRgMismatch,
+                                                            pop.get<droits_rg::Person>()[r],
+                                                            pop.get<droits_rg::Year>()[r]});
+    }
+    SECTION("pension") {
+        REQUIRE(pop.size<Pensions>() > 0);
+        const PensionId r{0};
+        pop.get_mut<pensions::MonthlyAmount>()[r] += Cents{1};
+        CHECK(legislation::audit_legislation(pop, ctx) ==
+              std::vector<legislation::AuditFinding>{{legislation::AuditKind::PensionMismatch,
+                                                      pop.get<pensions::Person>()[r],
+                                                      year_of(pop.get<pensions::Start>()[r])}});
+    }
+}
+

@@ -1,0 +1,74 @@
+#pragma once
+
+// Module TauxPlein (étape f, SPEC.md § 2) : planifie les départs en retraite de
+// l'année t+1 à la fin de l'année t.
+//
+// Règle de comportement (pas de droit) : chacun part au taux plein, dès que
+// possible. Pour chaque personne vivante, non retraitée, ayant un historique
+// d'épisodes, et qui atteint DepartureParams::age_examen au plus tard le 31
+// décembre t+1, on cherche la plus petite date d parmi les 1er des mois de t+1
+// telle que la liquidation à d est possible (StatutLiquidation::Liquidee) et
+// sans décote (trimestres_decote == 0, c'est-à-dire taux plein par la durée ou
+// par l'âge d'annulation). Tout le droit reste dans la législation : âge
+// d'ouverture par génération, 1er du mois suivant, né un 1er, 29 février, âge
+// d'annulation, durée requise ; le module ne fait que proposer des dates.
+//
+// Durée à la date candidate d : lignes DroitsRg jusqu'au 31 décembre t, plus
+// l'acquisition du bilan de [1er janvier t+1, d) en prolongeant la situation en
+// cours (l'épisode ouvert court jusqu'à d, engine/bilan.hpp). C'est une
+// anticipation : si une transition de l'année t+1 fait perdre des trimestres
+// avant d, la liquidation effective (étape e de t+1, sur le bilan réel)
+// applique la décote exacte. Ces cas ne sont pas une erreur.
+//
+// Recherche, deux lots par date essayée (acquisition projetée, puis liquidation) :
+//   1. essai au 1er décembre t+1 pour tous les candidats ; ceux qui n'y ont pas
+//      le taux plein ne partent pas en t+1 ;
+//   2. pour les autres, mois par mois de janvier à novembre ; le premier mois qui
+//      convient est retenu, décembre sinon.
+// Seule propriété utilisée (P) : qui n'a pas le taux plein au 1er décembre ne
+// l'a à aucune date antérieure de la même année. Elle tient parce que, à mesure
+// que la date candidate avance dans l'année, la durée projetée ne diminue pas
+// (la fenêtre du bilan s'allonge), l'âge et la durée requise ne changent que dans
+// le sens favorable (bascule du 1er septembre 2026, LFSS 2026), et les leviers de
+// réforme (ReformeRg) sont des constantes. Aucune monotonie n'est supposée entre
+// janvier et novembre. tests/engine/test_departure.cpp compare le module à un
+// balayage complet des 12 mois, en 2020, 2026 et 2027. Sans (1), les candidats
+// encore loin de l'âge d'ouverture (55 à 61 ans) coûteraient 12 essais par an.
+//
+// Le résultat va dans persons::PlannedRetirement (nullopt pour tous les autres),
+// que Transitions lit l'année suivante (ReadsLagged) : le départ est un
+// événement daté, en concurrence avec le décès et les transitions (censure à d).
+// La date de l'année t+1 est donc fixée avec les droits au 31 décembre t ; la
+// population initiale la reçoit du rejeu (population/replay.hpp).
+//
+// Les échecs du backend vont dans LegislationLog (appel Planification) ; la
+// personne n'est pas planifiée.
+
+#include "microsim/engine/schedule.hpp"
+#include "microsim/engine/transition_params.hpp"
+#include "microsim/engine/view.hpp"
+#include "microsim/legislation/lots_rg.hpp"
+#include "microsim/population/schema.hpp"
+
+namespace microsim {
+
+struct TauxPlein {
+    using access = Access<Reads<persons::BirthDate, persons::DeathDate, episodes::Person, episodes::Start,
+                                episodes::End, episodes::State, episodes::Wage, droits_rg::Person,
+                                droits_rg::Year, droits_rg::SalairePorteAuCompte, droits_rg::TrimestresCotises,
+                                droits_rg::TrimestresAssimiles>,
+                          Writes<persons::PlannedRetirement>, Appends<LegislationLog>>;
+
+    /// `params` et `ctx` doivent survivre au module.
+    TauxPlein(const DepartureParams& params, const legislation::ContexteRg& ctx) noexcept
+        : params_{&params}, ctx_{&ctx} {}
+
+    /// Planifie les départs de l'année ctx.year + 1.
+    void run(View<access> v, const YearContext& ctx) const noexcept;
+
+private:
+    const DepartureParams* params_;
+    const legislation::ContexteRg* ctx_;
+};
+
+}  // namespace microsim

@@ -52,7 +52,7 @@ Population cohort(std::size_t n, Date birth, EpisodeState state) {
 
 void run(Population& pop, const EngineParams& params, Year last_year) {
     REQUIRE(check_params(params).has_value());
-    const AnnualScheduler scheduler = make_annual_scheduler(params);
+    const AnnualScheduler scheduler = make_annual_scheduler(params, reference_legislation());
     const auto r = simulate(pop, scheduler,
                             SimulationOptions{.seed = kSeed, .last_year = last_year, .validate = ValidateEachYear::No});
     REQUIRE(r.has_value());

@@ -19,6 +19,7 @@
 // construction, Unions et Filiations, qui n'ont pas d'invariant d'ordre). L'accès
 // par personne passe par un GroupIndex (table/group_index.hpp).
 
+#include "microsim/legislation/backend.hpp"
 #include "microsim/population/enums.hpp"
 #include "microsim/table/table.hpp"
 #include "microsim/types.hpp"
@@ -37,6 +38,7 @@ struct Episodes { using row_id = EpisodeId; };
 struct DroitsRg { using row_id = DroitsRgId; };
 struct Pensions { using row_id = PensionId; };
 struct AlignmentLog { using row_id = AlignmentLogId; };
+struct LegislationLog { using row_id = LegislationLogId; };
 
 // --- Colonnes ----------------------------------------------------------------
 
@@ -49,6 +51,11 @@ struct DeathDate : Column<Persons, std::optional<Date>> {};  // absente : vivant
 // pour un conjoint décédé). La composition courante d'un ménage est l'ensemble
 // de ses membres VIVANTS.
 struct Household : Column<Persons, HouseholdId> {};
+// Départ en retraite programmé par le module de départ (étape f) pour l'année
+// first_unsimulated_year(), et appliqué par Transitions (étape a) l'année
+// suivante (ReadsLagged) : 1er d'un mois de cette année, ou absent. Rempli à T0
+// par le rejeu des droits (population/replay.hpp).
+struct PlannedRetirement : Column<Persons, std::optional<Date>> {};
 }  // namespace persons
 
 // Households : aucune colonne en J1. Un ménage est une identité ; sa composition
@@ -117,10 +124,20 @@ struct Theta : Column<AlignmentLog, double>, WriteOnce {};  // multiplicateur du
 struct Status : Column<AlignmentLog, AlignmentStatus>, WriteOnce {};
 }  // namespace alignment_log
 
+// Journal des échecs législatifs (tâche 9) : une ligne par (année, personne,
+// appel) en échec. Diagnostic : toute ligne arrête la simulation
+// (engine/simulate.hpp). Aucun module ne le lit.
+namespace legislation_log {
+struct Year : Column<LegislationLog, microsim::Year>, WriteOnce {};
+struct Person : Column<LegislationLog, PersonId>, WriteOnce {};
+struct Call : Column<LegislationLog, LegislationCall>, WriteOnce {};
+struct Error : Column<LegislationLog, legislation::LegislationError>, WriteOnce {};
+}  // namespace legislation_log
+
 // --- Tables ------------------------------------------------------------------
 
 using PersonsTable = Table<Persons, persons::Sex, persons::Diploma, persons::BirthDate,
-                           persons::DeathDate, persons::Household>;
+                           persons::DeathDate, persons::Household, persons::PlannedRetirement>;
 using HouseholdsTable = Table<Households>;
 using UnionsTable = Table<Unions, unions::PartnerA, unions::PartnerB, unions::Start, unions::End,
                           unions::EndReason, unions::MarriageDate>;
@@ -138,13 +155,16 @@ using AlignmentLogTable =
           alignment_log::AgeMax, alignment_log::Exposed, alignment_log::Target, alignment_log::Realized,
           alignment_log::Theta, alignment_log::Status>;
 
+using LegislationLogTable = Table<LegislationLog, legislation_log::Year, legislation_log::Person,
+                                  legislation_log::Call, legislation_log::Error>;
+
 /// Tables d'état de la population (SPEC.md § 4.1), dans un ordre figé.
 using StateTables = TypeList<PersonsTable, HouseholdsTable, UnionsTable, FiliationsTable,
                              EpisodesTable, DroitsRgTable, PensionsTable>;
 
 /// Toutes les tables de la population : l'état, puis les journaux de diagnostic.
 using AllTables = TypeList<PersonsTable, HouseholdsTable, UnionsTable, FiliationsTable,
-                           EpisodesTable, DroitsRgTable, PensionsTable, AlignmentLogTable>;
+                           EpisodesTable, DroitsRgTable, PensionsTable, AlignmentLogTable, LegislationLogTable>;
 
 namespace detail {
 

@@ -53,8 +53,12 @@ La même circulaire en déduit, pour 2026 (SMIC horaire de 12,02 €), un salair
 de 1 803 € par trimestre.
 
 La base de 150 heures s'applique depuis le 1er janvier 2014 (décret
-n° 2014-349 du 19 mars 2014, texte non relu). Les séries de SMIC du modèle
-commencent en 2014 : aucune année antérieure ne peut être calculée.
+n° 2014-349 du 19 mars 2014, texte non relu). Les séries publiées du modèle
+commencent en 2014. Pour les autres années, l'appelant construit les barèmes
+(EAD-015) : avant 2020, PASS et SMIC de 2020 en euros constants, et la règle
+des 150 heures appliquée rétroactivement (EAD-001) ; après 2020, valeurs de
+2020 indexées sur le salaire moyen des hypothèses macroéconomiques. Ce module
+ne connaît que la valeur de l'année qu'on lui passe.
 
 **Arrondi** : « autant de trimestres que … représente de fois » désigne un
 nombre entier de fois, d'où la partie entière (`entier de` tronque vers zéro,

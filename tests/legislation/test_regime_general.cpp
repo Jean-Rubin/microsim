@@ -7,10 +7,12 @@
 
 #include "microsim/legislation/baremes_rg.hpp"
 #include "microsim/legislation/catala_backend.hpp"
+#include "microsim/macro/hypotheses.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -384,4 +386,138 @@ TEST_CASE("Barèmes RG : chargement et erreurs", "[fast][legislation]") {
         CHECK(r.error().ligne == 3);
         CHECK(r.error().message == "source absente");
     }
+}
+
+TEST_CASE("Régime général : salaires de l'année de la date d'effet (cas 1 bis, EAD-017)", "[fast][legislation]") {
+    const CatalaBackend backend{baremes()};
+    LotLiquidation lot;
+    // Cas 1, variante à 169 trimestres, plus une ligne 2026 : 100 000 €, 2 trimestres.
+    // 2026 n'a pas de coefficient pour un effet en 2026 : la ligne doit passer.
+    const std::size_t i = lot.add(date(1964, 1, 15), date(2026, 11, 1),
+                                  {{1983, 1983, k20000, 1}, {1984, 2025, k20000, 4}, {2026, 2026, Cents{10'000'000}, 2}});
+    REQUIRE(lot.run(backend).has_value());
+    CHECK(lot.statut[i] == StatutLiquidation::Liquidee);
+    CHECK(lot.duree[i] == Trimestres{171});
+    CHECK(lot.decote[i] == Trimestres{0});
+    CHECK(lot.surcote[i] == Trimestres{0});
+    CHECK(lot.taux[i] == Taux{50'000});
+    CHECK(lot.sam[i] == Cents{3'240'240});
+    CHECK(lot.pension[i] == Cents{135'010});
+}
+
+TEST_CASE("Régime général : revalorisation au 1er janvier (cas types de Rg_service)", "[fast][legislation]") {
+    // Coefficient de test 1,009 pour le 1er janvier 2027 (test_rg_service.catala_fr).
+    BaremesRg b = baremes();
+    b.revalorisation_pensions = {RevalorisationPensionsRg{Year{2027}, Coefficient{1009}}};
+    const CatalaBackend backend{b};
+
+    std::vector<PersonId> person{PersonId{1}, PersonId{2}, PersonId{3}, PersonId{4}};
+    std::vector<Cents> avant{Cents{100'000}, Cents{123'456}, Cents{100'050}, Cents{100'000}};
+    std::vector<Date> effet{date(2026, 11, 1), date(2026, 11, 1), date(2026, 11, 1), date(2027, 1, 1)};
+    std::vector<Cents> apres(4, Cents{-1});
+    REQUIRE(backend.service_rg(Year{2027}, ServiceRgIn{person, avant, effet}, ServiceRgOut{apres}).has_value());
+    CHECK(apres[0] == Cents{100'900});
+    CHECK(apres[1] == Cents{124'567});
+    CHECK(apres[2] == Cents{100'950});
+    CHECK(apres[3] == Cents{100'000});
+
+    ReformeRg reforme;
+    reforme.sous_indexation = Taux{500};  // 0,5 point
+    const CatalaBackend sous_indexe{b, reforme};
+    REQUIRE(sous_indexe.service_rg(Year{2027}, ServiceRgIn{person, avant, effet}, ServiceRgOut{apres}).has_value());
+    CHECK(apres[0] == Cents{100'400});
+
+    // Année sans coefficient : MissingBareme pour tout le lot.
+    const BatchResult r = backend.service_rg(Year{2028}, ServiceRgIn{person, avant, effet}, ServiceRgOut{apres});
+    REQUIRE_FALSE(r.has_value());
+    CHECK(r.error().size() == 4);
+    CHECK(r.error().front().error == LegislationError::MissingBareme);
+}
+
+TEST_CASE("Barèmes construits à partir des hypothèses macro (EAD-015)", "[fast][legislation]") {
+    using std::chrono::years;
+    // Base 2020 ; inflation 2 % et croissance réelle 1 % à partir de 2021, puis
+    // inflation 1 % à partir de 2023.
+    macro::HypothesesMacro h{Year{2020},
+                             {macro::Palier{Year{2021}, Taux{2'000}, Taux{1'000}},
+                              macro::Palier{Year{2023}, Taux{1'000}, Taux{1'000}}}};
+    const macro::IndicesMacro idx{h, Year{2017}, Year{2024}};
+    CHECK(idx.prix(Year{2019}) == 1.0);
+    CHECK(idx.prix(Year{2020}) == 1.0);
+    // Indices calculés à la main : I_p(2022) = 1,02² = 1,0404 ; I_p(2023) = 1,0404 × 1,01.
+    CHECK(std::abs(idx.prix(Year{2022}) - 1.0404) < 1e-12);
+    CHECK(std::abs(idx.prix(Year{2023}) - 1.050804) < 1e-12);
+    CHECK(std::abs(idx.salaire(Year{2021}) - 1.0302) < 1e-12);
+
+    auto b = baremes_depuis_hypotheses(baremes(), idx, Year{2018}, Year{2024});
+    REQUIRE(b.has_value());
+    // PASS 2020 publié : 41 136 € ; SMIC 2020 : 10,15 €.
+    CHECK(b->valeurs(Year{2018})->plafond_annuel == Cents{4'113'600});  // euros 2020 constants
+    CHECK(b->valeurs(Year{2020})->smic_horaire_1er_janvier == Cents{1015});
+    // 2021 : 41 136 × 1,0302 = 42 378,3072 → 42 378,31 € ; 10,15 × 1,0302 = 10,45653 → 10,46 €.
+    CHECK(b->valeurs(Year{2021})->plafond_annuel == Cents{4'237'831});
+    CHECK(b->valeurs(Year{2021})->smic_horaire_1er_janvier == Cents{1046});
+    // Coefficients pour un effet en 2023 : salaires de y revalorisés par
+    // I_p(2022) / I_p(y − 1) : 2022 → 1,0404 / 1,02 = 1,02 ; 2021 → 1,0404 ; 2019 → 1,0404.
+    const TableCoefficientsRg* t = b->table(date(2023, 6, 1));
+    REQUIRE(t != nullptr);
+    CHECK(coefficient(*t, Year{2022}) == Coefficient{1020});
+    CHECK(coefficient(*t, Year{2021}) == Coefficient{1040});
+    CHECK(coefficient(*t, Year{2019}) == Coefficient{1040});
+    CHECK_FALSE(coefficient(*t, Year{2023}).has_value());
+    // Effet en 2021 : tout le passé à 1,000 (euros constants jusqu'en 2020).
+    CHECK(coefficient(*b->table(date(2021, 1, 1)), Year{2018}) == Coefficient{1000});
+    // Revalorisation des pensions : 1er janvier 2022 → inflation 2021 = 2 % ;
+    // 1er janvier 2024 → inflation 2023 = 1 % ; 1er janvier 2021 → 1,000.
+    CHECK(b->revalorisation(Year{2021}) == Coefficient{1000});
+    CHECK(b->revalorisation(Year{2022}) == Coefficient{1020});
+    CHECK(b->revalorisation(Year{2024}) == Coefficient{1010});
+
+    // Croissance nulle : euros de 2020 constants partout.
+    const macro::IndicesMacro zero{macro::croissance_nulle(), Year{1930}, Year{2070}};
+    auto c = baremes_depuis_hypotheses(baremes(), zero, Year{1931}, Year{2070});
+    REQUIRE(c.has_value());
+    CHECK(c->valeurs(Year{2070})->plafond_annuel == Cents{4'113'600});
+    CHECK(coefficient(*c->table(date(2070, 3, 1)), Year{1931}) == Coefficient{1000});
+    CHECK(c->revalorisation(Year{2050}) == Coefficient{1000});
+
+    // Indices trop courts : erreur, pas d'extrapolation.
+    CHECK_FALSE(baremes_depuis_hypotheses(baremes(), idx, Year{2017}, Year{2024}).has_value());
+}
+
+TEST_CASE("hypothèses macroéconomiques : chargement d'un fichier de paliers", "[fast][legislation]") {
+    // Fichiers écrits dans un répertoire temporaire propre au test. Valeurs de
+    // test, pas celles du COR.
+    const std::filesystem::path dir = std::filesystem::temp_directory_path() / "microsim_test_hypotheses";
+    std::filesystem::create_directories(dir);
+    const auto write = [&](const char* name, const char* text) {
+        const std::filesystem::path p = dir / name;
+        std::ofstream{p} << text;
+        return p;
+    };
+
+    const auto ok = macro::charger_hypotheses(write("ok.csv",
+                                                    "# commentaire\n"
+                                                    "annee_base;2020;source de test\n"
+                                                    "\n"
+                                                    "2021;1500;700;source de test\n"
+                                                    "2030;1750;-200;source de test\n"));
+    REQUIRE(ok.has_value());
+    CHECK(ok->annee_base == Year{2020});
+    REQUIRE(ok->paliers.size() == 2);
+    CHECK(ok->taux(Year{2029}).inflation == Taux{1'500});
+    CHECK(ok->taux(Year{2045}).croissance_salaire_reel == Taux{-200});
+
+    const auto ligne_en_erreur = [&](const char* name, const char* text) {
+        const auto r = macro::charger_hypotheses(write(name, text));
+        REQUIRE_FALSE(r.has_value());
+        return r.error().ligne;
+    };
+    CHECK(ligne_en_erreur("sans_source.csv", "annee_base;2020;s\n2021;1500;700;\n") == 2);
+    CHECK(ligne_en_erreur("non_croissant.csv", "annee_base;2020;s\n2025;0;0;s\n2024;0;0;s\n") == 3);
+    CHECK(ligne_en_erreur("avant_base.csv", "annee_base;2020;s\n2020;0;0;s\n") == 2);
+    CHECK(ligne_en_erreur("base_apres.csv", "2021;0;0;s\nannee_base;2020;s\n") == 1);
+    CHECK(ligne_en_erreur("taux_absurde.csv", "annee_base;2020;s\n2021;-100000;0;s\n") == 2);
+    CHECK(ligne_en_erreur("sans_base.csv", "# vide\n") == 0);
+    std::filesystem::remove_all(dir);
 }

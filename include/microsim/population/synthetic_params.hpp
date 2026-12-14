@@ -139,7 +139,10 @@ struct SyntheticParams {
     struct Retirement {
         /// Âge minimal de départ du générateur. 62 ans majore l'âge légal de toutes
         /// les générations parties avant 2020 : les dates sont légales sans coder la
-        /// législation (l'âge légal par génération est contrôlé à la tâche 9).
+        /// législation. Contrôlé par le rejeu (population/replay.hpp), qui refuse
+        /// tout départ sans droit ouvert : tests/population/test_replay.cpp
+        /// (retraités forcés à l'âge minimal) et tests/engine/test_simulate_full.cpp
+        /// (10⁵ personnes, 4 graines, aucun refus).
         std::chrono::years min_age{62};
         std::chrono::years max_age{70};  // départ obligatoire au plus tard à cet âge
         double p_retired = 0.85;         // retraité si éligible, avant max_age

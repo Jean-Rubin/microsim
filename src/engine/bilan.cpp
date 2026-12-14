@@ -1,0 +1,99 @@
+#include "microsim/engine/bilan.hpp"
+
+#include "microsim/calendar.hpp"
+
+#include <algorithm>
+#include <cassert>
+#include <chrono>
+#include <cstdint>
+
+namespace microsim {
+
+namespace {
+
+[[nodiscard]] std::int64_t days_between(Date a, Date b) noexcept {
+    return (b - a).count();
+}
+
+[[nodiscard]] std::size_t emploi_index(EpisodeState s) noexcept {
+    switch (s) {
+        case EpisodeState::EmploymentPrivate: return static_cast<std::size_t>(Emploi::Prive);
+        case EpisodeState::EmploymentFpSedentaire: return static_cast<std::size_t>(Emploi::FpSedentaire);
+        case EpisodeState::EmploymentFpActive: return static_cast<std::size_t>(Emploi::FpActive);
+        case EpisodeState::UnemploymentCompensated:
+        case EpisodeState::UnemploymentUncompensated:
+        case EpisodeState::SicknessDisability:
+        case EpisodeState::Studies:
+        case EpisodeState::Inactivity:
+        case EpisodeState::Retirement:
+            break;
+    }
+    return kEmploiCount;
+}
+
+}  // namespace
+
+Fenetre annee_civile(Year t) noexcept {
+    return Fenetre{first_day_of(t), first_day_of(t + std::chrono::years{1})};
+}
+
+bool BilanAnnuel::actif() const noexcept {
+    for (std::size_t i = 0; i < kEpisodeStateCount; ++i) {
+        if (i != state_index(EpisodeState::Retirement) && jours[i] > Jours{0}) {
+            return true;
+        }
+    }
+    return false;
+}
+
+Cents salaire_morceau(Cents wage, Date debut, Date fin) noexcept {
+    assert(debut <= fin && year_of(debut) == year_of(fin - std::chrono::days{1}));
+    const Year y = year_of(debut);
+    const std::int64_t n = days_between(debut, fin);
+    const std::int64_t jours_annee = y.is_leap() ? 366 : 365;
+    // Au plus proche, égalité loin de zéro ; salaire >= 0 (EpisodeWageNegative).
+    // Produit borné : salaire < 2^53 centimes et n <= 366, donc sans débordement
+    // pour tout salaire plausible (< 10^13 centimes).
+    const std::int64_t num = 2 * wage.value() * n + jours_annee;
+    return Cents{num / (2 * jours_annee)};
+}
+
+BilanAnnuel bilan(const EpisodeColumns& cols, std::span<const EpisodeId> eps, Fenetre f) noexcept {
+    BilanAnnuel b{};
+    for (const EpisodeId ep : eps) {
+        const Date debut = std::max(cols.start[ep], f.debut);
+        const std::optional<Date> end = cols.end[ep];
+        const Date fin = end ? std::min(*end, f.fin) : f.fin;
+        if (debut >= fin) {
+            continue;
+        }
+        const EpisodeState s = cols.state[ep];
+        b.jours[state_index(s)] += Jours{static_cast<Jours::rep>(days_between(debut, fin))};
+        const std::size_t e = emploi_index(s);
+        if (e == kEmploiCount) {
+            continue;
+        }
+        // Découpage par année civile : le prorata se fait sur les jours de l'année.
+        for (Date d = debut; d < fin;) {
+            const Date fin_annee = std::min(fin, first_day_of(year_of(d) + std::chrono::years{1}));
+            b.salaire[e] += salaire_morceau(cols.wage[ep], d, fin_annee);
+            d = fin_annee;
+        }
+    }
+    return b;
+}
+
+std::span<const EpisodeId> episodes_depuis(const EpisodeColumns& cols, std::span<const EpisodeId> eps,
+                                           Date debut) noexcept {
+    std::size_t k = eps.size();
+    while (k > 0) {
+        const std::optional<Date>& end = cols.end[eps[k - 1]];
+        if (end && *end <= debut) {
+            break;
+        }
+        --k;
+    }
+    return eps.subspan(k);
+}
+
+}  // namespace microsim

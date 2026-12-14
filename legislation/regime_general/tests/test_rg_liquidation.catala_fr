@@ -175,6 +175,55 @@ champ d'application TestDureeExacte:
   assertion (un_manquant.pension_mensuelle = 1 325,38 €)
 ```
 
+## Cas 1 bis : salaires de l'année de la date d'effet (EAD-017)
+
+Même assuré que la variante à 169 trimestres du cas 1 (né le 15 janvier 1964,
+effet au 1er novembre 2026), plus une ligne 2026 : 100 000 € de salaire porté
+au compte, 2 trimestres cotisés. Les tables de la circulaire n° 2025-29
+s'arrêtent aux salaires de 2025 : le coefficient de la ligne 2026 est sans
+objet (1 transmis).
+
+- Durée : 169 + 2 = 171 ≥ 170 : taux plein par la durée, décote 0, taux 50 %.
+- SAM : la ligne 2026 est exclue (année de la date d'effet). Les 25 meilleures
+  années restent 1983 à 2007 : SAM = 32 402,40 € (cas 1). Sans l'exclusion,
+  2026 (100 000 × 1 = 100 000) serait la meilleure année et le SAM serait plus
+  élevé.
+- Surcote : aucun trimestre civil n'est entièrement compris entre l'âge
+  d'ouverture (15 octobre 2026) et la date d'effet (1er novembre 2026) : 0.
+- Proratisation min(171, 170) / 170 = 1.
+- Pension = 32 402,40 × 0,5 / 12 = 1 350,10 €.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestAnneeDeLaDateDEffet:
+  résultat l contenu Rg_liquidation.LiquidationRg
+```
+
+```catala
+champ d'application TestAnneeDeLaDateDEffet:
+  définition l égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1964-01-15|
+    -- date_effet: |2026-11-01|
+    -- carriere:
+         (carriere_reguliere de 1983, 1983, 20 000 €, 1)
+           ++ (carriere_reguliere de 1984, 2025, 20 000 €, 4)
+           ++ [Rg_liquidation.LigneCarriere {
+                 -- annee: 2026
+                 -- salaire_porte_au_compte: 100 000 €
+                 -- coefficient_revalorisation: 1,0
+                 -- trimestres_cotises: 2
+                 -- trimestres_assimiles: 0
+               }]
+  }
+  assertion (l.droit_ouvert)
+  assertion (l.duree_assurance = 171)
+  assertion (l.trimestres_decote = 0)
+  assertion (l.trimestres_surcote = 0)
+  assertion (l.taux = 50 %)
+  assertion (l.sam = 32 402,40 €)
+  assertion (l.pension_mensuelle = 1 350,10 €)
+```
+
 ## Cas 2 : décote maximale de la génération
 
 Même assuré (né le 15 janvier 1964, effet au 1er novembre 2026), carrière de

@@ -1,0 +1,63 @@
+# Régime général : service des pensions de droit propre
+
+> Module Rg_service
+
+Ce module traite la troisième famille de la législation (SPEC.md § 7.1) : le
+service d'une pension déjà liquidée. Au J1, il ne contient que la
+revalorisation annuelle. La réversion (J2) viendra ici.
+
+Le coefficient de revalorisation de l'année est une **donnée**, fournie par
+l'appelant (série construite à partir des hypothèses de prix, EAD-015). Le
+droit qui l'applique est ici.
+
+**Textes** : article L. 161-23-1 du code de la sécurité sociale (CSS) : les
+pensions de vieillesse sont revalorisées chaque année au 1er janvier, par le
+coefficient de l'article L. 161-25 CSS (évolution des prix à la
+consommation hors tabac). Ces articles n'ont pas pu être relus dans leur
+version en vigueur (Légifrance refuse les accès automatisés) : la date, la
+règle d'arrondi et le sort des pensions liquidées dans l'année qui précède
+sont donc des choix du modèle, inscrits au registre (EAD-018).
+
+```catala-metadata
+déclaration champ d'application RevalorisationRg:
+  entrée pension_mensuelle contenu argent
+  entrée date_effet_pension contenu date
+  entrée date_revalorisation contenu date
+  entrée coefficient contenu décimal
+
+  # Levier de réforme paramétrique (SPEC.md § 7.5) : sous-indexation, en
+  # points retranchés au coefficient. Par défaut, aucune.
+  contexte sous_indexation contenu décimal
+
+  interne coefficient_applique contenu décimal
+  résultat pension_revalorisee contenu argent
+```
+
+## Date et assiette de la revalorisation
+
+La revalorisation a lieu le 1er janvier. Elle s'applique aux pensions qui ont
+pris effet avant cette date ; une pension qui prend effet le 1er janvier
+même a été liquidée avec des salaires déjà revalorisés pour cette date (les
+coefficients des salaires de l'année précédente incluent la revalorisation
+du 1er janvier : circulaire CNAV n° 2025-29, coefficient 1,009 des salaires
+de 2025 pour un effet en 2026) et n'est pas revalorisée une seconde fois.
+
+**Arrondi** (EAD-018) : un seul arrondi, au centime le plus proche (égalité
+loin de zéro, règle de l'opérateur `argent × décimal`), sur le montant
+mensuel revalorisé.
+
+```catala
+champ d'application RevalorisationRg:
+  assertion (Date.accès_jour de date_revalorisation) = 1
+  assertion (Date.accès_mois de date_revalorisation) = 1
+  assertion pension_mensuelle >= 0 €
+  assertion coefficient > 0,0
+
+  définition sous_indexation égal à 0,0
+  définition coefficient_applique égal à coefficient - sous_indexation
+
+  définition pension_revalorisee égal à
+    si date_effet_pension < date_revalorisation
+    alors pension_mensuelle * coefficient_applique
+    sinon pension_mensuelle
+```

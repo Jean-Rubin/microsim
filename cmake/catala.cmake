@@ -63,7 +63,8 @@ set(_module_sources
   "${_c_dir}/essais/Essai_c.c"
   "${_c_dir}/regime_general/Rg_parametres.c"
   "${_c_dir}/regime_general/Rg_acquisition.c"
-  "${_c_dir}/regime_general/Rg_liquidation.c")
+  "${_c_dir}/regime_general/Rg_liquidation.c"
+  "${_c_dir}/regime_general/Rg_service.c")
 
 file(GLOB_RECURSE _catala_inputs CONFIGURE_DEPENDS
   "${_leg_dir}/*.catala_fr")

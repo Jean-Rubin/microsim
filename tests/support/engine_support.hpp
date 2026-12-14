@@ -5,7 +5,12 @@
 #include "microsim/engine/annual_schedule.hpp"
 #include "microsim/engine/simulate.hpp"
 #include "microsim/engine/transition_params.hpp"
+#include "microsim/legislation/baremes_rg.hpp"
+#include "microsim/legislation/catala_backend.hpp"
+#include "microsim/legislation/lots_rg.hpp"
+#include "microsim/macro/hypotheses.hpp"
 #include "microsim/population/population.hpp"
+#include "microsim/population/replay.hpp"
 #include "microsim/population/synthetic.hpp"
 #include "microsim/population/synthetic_params.hpp"
 #include "microsim/table/group_index.hpp"
@@ -13,6 +18,8 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <cstdint>
+#include <filesystem>
+#include <memory>
 #include <optional>
 #include <tuple>
 #include <utility>
@@ -20,17 +27,56 @@
 
 namespace microsim::testing {
 
-/// Population synthétique prête à simuler, SANS rejeu des droits.
-///
-/// Droits non rejoués : le moteur de la tâche 6 ne lit ni DroitsRg ni Pensions,
-/// qui restent vides. À remplacer par le rejeu de la tâche 9. Ni le code de
-/// production ni le CLI n'appellent into_population_for_replay() ainsi.
-inline Population generated_population_without_replay(rng::Seed seed, std::uint32_t households) {
-    SyntheticParams params;
-    params.households = households;
-    auto generated = generate_synthetic_population(seed, params);
+/// Hypothèses macro des tests : inflation 1,5 % et croissance réelle du salaire
+/// moyen 0,7 % par an à partir de 2021. Valeurs de TEST, choisies non nulles pour
+/// exercer la conversion en euros courants ; ce ne sont pas celles du COR.
+inline macro::HypothesesMacro test_hypotheses() {
+    return macro::HypothesesMacro{Year{2020}, {macro::Palier{Year{2021}, Taux{1'500}, Taux{700}}}};
+}
+
+/// Législation des tests : barèmes publiés de legislation/baremes, prolongés de
+/// 1901 à 2100 par test_hypotheses() (baremes_depuis_hypotheses), backend Catala.
+/// Non copiable : le contexte pointe sur ses propres membres.
+class TestLegislation {
+public:
+    explicit TestLegislation(legislation::ReformeRg reforme = {})
+        : indices_{test_hypotheses(), Year{1900}, Year{2100}},
+          backend_{baremes(indices_), std::move(reforme)},
+          ctx_{legislation::LegislationBackendRef{backend_}, &indices_} {}
+    TestLegislation(const TestLegislation&) = delete;
+    TestLegislation& operator=(const TestLegislation&) = delete;
+
+    [[nodiscard]] const legislation::ContexteRg& context() const noexcept { return ctx_; }
+
+private:
+    static legislation::BaremesRg baremes(const macro::IndicesMacro& indices) {
+        auto publies = legislation::charger_baremes_rg(std::filesystem::path{MICROSIM_LEGISLATION_DIR} / "baremes");
+        REQUIRE(publies.has_value());
+        auto b = legislation::baremes_depuis_hypotheses(*publies, indices, Year{1901}, Year{2100});
+        REQUIRE(b.has_value());
+        return std::move(*b);
+    }
+
+    macro::IndicesMacro indices_;
+    legislation::CatalaBackend backend_;
+    legislation::ContexteRg ctx_;
+};
+
+/// Législation de référence des tests, construite une fois.
+inline const legislation::ContexteRg& reference_legislation() {
+    static const TestLegislation l;
+    return l.context();
+}
+
+/// Population synthétique générée puis rejouée avec la législation de référence.
+inline Population replayed_population(rng::Seed seed, std::uint32_t households, const EngineParams& params = {}) {
+    SyntheticParams sp;
+    sp.households = households;
+    auto generated = generate_synthetic_population(seed, sp);
     REQUIRE(generated.has_value());
-    return std::move(*generated).into_population_for_replay();
+    auto replayed = rejouer_droits(std::move(*generated), reference_legislation(), params.departure);
+    REQUIRE(replayed.has_value());
+    return std::move(*replayed);
 }
 
 /// Paramètres sans aucun événement : ni décès, ni naissance, ni transition, et

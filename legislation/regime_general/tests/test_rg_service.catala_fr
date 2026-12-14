@@ -1,0 +1,85 @@
+# Cas types : revalorisation des pensions au régime général
+
+> Usage de Rg_service
+
+Le coefficient de 1,009 est un coefficient **de test**, choisi pour être
+calculable à la main ; ce n'est pas la revalorisation légale d'une année
+donnée. Règles appliquées (`Rg_service`, EAD-018) : revalorisation au
+1er janvier des pensions ayant pris effet avant cette date, un seul arrondi au
+centime le plus proche, égalité loin de zéro.
+
+## Cas 1 : pension liquidée l'année précédente
+
+Pension de 1 000,00 € prenant effet le 1er novembre 2026, revalorisation au
+1er janvier 2027, coefficient 1,009 :
+1 000,00 × 1,009 = 1 009,00 € (exact).
+
+## Cas 2 : arrondi au centime
+
+Pension de 1 234,56 € : 1 234,56 × 1,009 = 1 245,671 04 → 1 245,67 €.
+
+Pension de 1 000,50 € : 1 000,50 × 1,009 = 1 009,504 5 → 1 009,50 € (la
+troisième décimale est 4 : arrondi inférieur).
+
+## Cas 3 : pension prenant effet le jour de la revalorisation
+
+Pension de 1 000,00 € prenant effet le 1er janvier 2027 : elle n'a pas pris
+effet avant le 1er janvier 2027, elle n'est pas revalorisée : 1 000,00 €.
+
+## Cas 4 : sous-indexation d'un demi-point (levier de réforme)
+
+Coefficient appliqué : 1,009 − 0,005 = 1,004 ; 1 000,00 × 1,004 = 1 004,00 €.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestRevalorisation:
+  résultat annee_precedente contenu Rg_service.RevalorisationRg
+  résultat centime contenu Rg_service.RevalorisationRg
+  résultat centime_inferieur contenu Rg_service.RevalorisationRg
+  résultat meme_jour contenu Rg_service.RevalorisationRg
+  résultat sous_indexee contenu Rg_service.RevalorisationRg
+```
+
+```catala
+champ d'application TestRevalorisation:
+  définition annee_precedente égal à résultat de Rg_service.RevalorisationRg avec {
+    -- pension_mensuelle: 1 000 €
+    -- date_effet_pension: |2026-11-01|
+    -- date_revalorisation: |2027-01-01|
+    -- coefficient: 1,009
+  }
+  assertion (annee_precedente.pension_revalorisee = 1 009 €)
+
+  définition centime égal à résultat de Rg_service.RevalorisationRg avec {
+    -- pension_mensuelle: 1 234,56 €
+    -- date_effet_pension: |2026-11-01|
+    -- date_revalorisation: |2027-01-01|
+    -- coefficient: 1,009
+  }
+  assertion (centime.pension_revalorisee = 1 245,67 €)
+
+  définition centime_inferieur égal à résultat de Rg_service.RevalorisationRg avec {
+    -- pension_mensuelle: 1 000,50 €
+    -- date_effet_pension: |2026-11-01|
+    -- date_revalorisation: |2027-01-01|
+    -- coefficient: 1,009
+  }
+  assertion (centime_inferieur.pension_revalorisee = 1 009,50 €)
+
+  définition meme_jour égal à résultat de Rg_service.RevalorisationRg avec {
+    -- pension_mensuelle: 1 000 €
+    -- date_effet_pension: |2027-01-01|
+    -- date_revalorisation: |2027-01-01|
+    -- coefficient: 1,009
+  }
+  assertion (meme_jour.pension_revalorisee = 1 000 €)
+
+  définition sous_indexee égal à résultat de Rg_service.RevalorisationRg avec {
+    -- pension_mensuelle: 1 000 €
+    -- date_effet_pension: |2026-11-01|
+    -- date_revalorisation: |2027-01-01|
+    -- coefficient: 1,009
+    -- sous_indexation: 0,005
+  }
+  assertion (sous_indexee.pension_revalorisee = 1 004 €)
+```

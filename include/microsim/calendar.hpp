@@ -57,4 +57,11 @@ namespace microsim {
     return sys_days{next / 1};
 }
 
+/// 1er du mois situé n mois après le mois de d (n peut être négatif).
+[[nodiscard]] constexpr Date first_of_month_plus(Date d, std::chrono::months n) noexcept {
+    using namespace std::chrono;
+    const year_month_day ymd{d};
+    return sys_days{(year_month{ymd.year(), ymd.month()} + n) / 1};
+}
+
 }  // namespace microsim

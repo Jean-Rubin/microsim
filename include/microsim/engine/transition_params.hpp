@@ -122,6 +122,15 @@ struct FertilityParams {
     }
 };
 
+/// Module de départ TauxPlein (engine/departure.hpp).
+struct DepartureParams {
+    /// Âge, atteint au plus tard le 31 décembre de l'année planifiée, à partir
+    /// duquel on cherche une date de départ. Filtre de coût, PAS une règle de
+    /// droit : il doit rester sous l'âge d'ouverture des droits de toutes les
+    /// générations (vérifié par tests/engine/test_departure.cpp contre Catala).
+    std::chrono::years age_examen{55};
+};
+
 struct EngineParams {
     /// Âge d'entrée dans l'historique d'épisodes (études), comme
     /// SyntheticParams::ages::career_start pour la population initiale.
@@ -132,6 +141,7 @@ struct EngineParams {
     /// Cibles d'alignement des décès et des naissances (engine/alignment.hpp).
     /// Aucune par défaut : risques de base seuls, comme à la tâche 6.
     AlignmentParams alignment;
+    DepartureParams departure;
 };
 
 struct EngineParamsError {

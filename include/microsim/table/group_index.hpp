@@ -71,6 +71,31 @@ public:
         return index;
     }
 
+    /// Regroupe les lignes d'après une seule colonne clé, donnée par sa vue (un
+    /// module n'a accès qu'à des vues, jamais à la table).
+    [[nodiscard]] static GroupIndex from_keys(ColumnView<const KeyId, RowId> keys, std::size_t n_keys) {
+        GroupIndex index;
+        index.offsets_.assign(n_keys + 1, 0);
+        for (const KeyId k : keys) {
+            if (k.is_valid() && k.value() < n_keys) {
+                ++index.offsets_[k.value() + 1];
+            }
+        }
+        for (std::size_t k = 0; k < n_keys; ++k) {
+            index.offsets_[k + 1] += index.offsets_[k];
+        }
+        index.rows_.resize(index.offsets_[n_keys]);
+        std::vector<std::size_t> cursor(index.offsets_.begin(), index.offsets_.end() - 1);
+        for (std::size_t r = 0; r < keys.size(); ++r) {
+            const RowId row{static_cast<typename RowId::rep>(r)};
+            const KeyId k = keys[row];
+            if (k.is_valid() && k.value() < n_keys) {
+                index.rows_[cursor[k.value()]++] = row;
+            }
+        }
+        return index;
+    }
+
     /// Lignes de la clé k, dans l'ordre croissant des identifiants.
     [[nodiscard]] std::span<const RowId> operator[](KeyId k) const noexcept {
         assert(k.is_valid() && k.value() < key_count());

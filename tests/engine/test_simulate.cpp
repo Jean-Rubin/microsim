@@ -36,7 +36,7 @@ const EngineParams kParams{};
 
 std::expected<void, YearFailure> run(Population& pop, Year last_year, const HazardScales& scales = kUnitScales,
                                      ValidateEachYear validate_each_year = ValidateEachYear::No) {
-    const AnnualScheduler scheduler = make_annual_scheduler(kParams);
+    const AnnualScheduler scheduler = make_annual_scheduler(kParams, reference_legislation());
     return simulate(pop, scheduler,
                     SimulationOptions{.seed = kSeed, .last_year = last_year, .scales = &scales,
                                       .validate = validate_each_year});
@@ -56,7 +56,7 @@ std::string describe_failure(const std::expected<void, YearFailure>& r);
 const SmallRun& small_run() {
     static const SmallRun run_ = [] {
         SmallRun r;
-        r.pop = generated_population_without_replay(kSeed, 150);
+        r.pop = replayed_population(kSeed, 150);
         r.initial_persons = r.pop.size<Persons>();
         r.initial_episodes = r.pop.size<Episodes>();
         r.result = run(r.pop, 2030y, kUnitScales, ValidateEachYear::Yes);
@@ -186,7 +186,7 @@ TEST_CASE("moteur : nombres aléatoires communs, une réforme d'une seule cause"
     //         un risque déplace la date de tous les événements des exposés ;
     //   (iii) décès et naissances sont identiques pour tous (horloge de décès par
     //         personne et par année ; naissances indépendantes du travail).
-    const Population initial = generated_population_without_replay(kSeed, 150);
+    const Population initial = replayed_population(kSeed, 150);
     Population reference = initial;
     Population reform = initial;
     HazardScales scales;
@@ -243,8 +243,8 @@ TEST_CASE("moteur : nombres aléatoires communs, une réforme d'une seule cause"
 
 TEST_CASE("moteur : 10⁵ personnes vivantes, 2020-2070, validate chaque année, temps mesuré",
           "[slow][engine][omp]") {
-    Population pop = generated_population_without_replay(kSeed, 31'000);
-    const AnnualScheduler scheduler = make_annual_scheduler(kParams);
+    Population pop = replayed_population(kSeed, 31'000);
+    const AnnualScheduler scheduler = make_annual_scheduler(kParams, reference_legislation());
     const std::size_t initial_persons = pop.size<Persons>();
     const std::size_t initial_episodes = pop.size<Episodes>();
 

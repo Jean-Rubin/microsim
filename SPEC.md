@@ -71,6 +71,10 @@ Hors champ en V1 : indépendants, régimes spéciaux.
 
 L'étape c ne tire rien en J1 : l'alignement démographique doit connaître θ avant les dates, il est donc calculé dans les étapes a (décès) et b (naissances), a priori (§ 5.1). L'étape c reste réservée à un alignement a posteriori, si un module en demande un.
 
+L'étape d n'a pas de module non plus : le bilan annuel est une fonction pure des épisodes d'une personne sur une fenêtre (`engine/bilan.hpp`), appelée avec trois fenêtres (année civile, année jusqu'au départ, projection jusqu'à une date candidate). La couche d'adaptation légale le traduit en entrées du backend au moment de l'appel, à l'étape e ou f.
+
+Le départ de l'année t est décidé à l'étape f de t−1, avec les droits au 31 décembre t−1 et une projection des trimestres de t, puis programmé : `Transitions` le lit l'année suivante (colonne `PlannedRetirement`, lecture décalée déclarée) et le traite comme un événement daté, en concurrence avec le décès et les transitions. Les tables ne faisant que croître, on ne pourrait pas retirer après coup les épisodes postérieurs à un départ découvert à l'étape e.
+
 Principes transverses [D] :
 
 - **C++ intégral pour le simulateur.**
@@ -124,7 +128,9 @@ Principes transverses [D] :
 | `Ménages` | composition courante ; départ des enfants, cohabitation |
 | `Épisodes` | personne, début, fin, état, attributs (salaire, régime, catégorie FP, …) |
 | `Droits` | état des droits, **une table par régime** (`DroitsRg` en J1), une ligne par personne et par année : durées, points, salaires portés au compte, … |
-| `Pensions` | pensions en cours de service, par régime et par type (droit propre, réversion) |
+| `Pensions` | pensions en cours de service, par régime et par type (droit propre, réversion) ; montant mensuel courant, revalorisé chaque 1er janvier |
+
+Les personnes portent aussi la date de départ planifiée pour l'année à venir (`PlannedRetirement`, écrite par le module de départ, lue l'année suivante). Le journal `LegislationLog` (année, personne, appel, erreur) recueille les échecs du backend ; il n'est pas un état du monde et la simulation s'arrête sur toute ligne nouvelle.
 
 **[P]** Identifiants stables égaux aux indices :
 
@@ -253,7 +259,7 @@ Le droit est vu comme une **fonction de transition annuelle**, en trois familles
 
 - **Acquisition** : droits à t−1 + bilan de l'année t → droits à t (durées, salaires portés au compte, points, services FP).
 - **Liquidation** : droits + date de départ + situation familiale → pension par régime (taux, décote / surcote, proratisation, minima, majorations).
-- **Service** : pension à t−1 + date → pension revalorisée ; réversion au décès du conjoint ; ASPA.
+- **Service** : pension à t−1 + date → pension revalorisée ; réversion au décès du conjoint ; ASPA. En J1 : revalorisation au 1er janvier par un coefficient donné (indice des prix des hypothèses macroéconomiques), sous-indexation en levier de réforme.
 
 La dépendance aux dates (quelle règle s'applique à quelle génération et à quelle date) reste dans la législation, pas dans le moteur.
 

@@ -6,6 +6,8 @@ add_executable(microsim_tests
   test_rng_parallel.cpp
   test_table.cpp
   population/test_validate.cpp
+  population/test_validate_droits.cpp
+  population/test_replay.cpp
   population/test_synthetic.cpp
   population/test_coverage.cpp
   support/population_gen.cpp
@@ -17,7 +19,10 @@ add_executable(microsim_tests
   engine/test_transitions.cpp
   engine/test_simulate.cpp
   engine/test_simulate_threads.cpp
-  engine/test_alignment.cpp)
+  engine/test_alignment.cpp
+  engine/test_bilan.cpp
+  engine/test_departure.cpp
+  engine/test_simulate_full.cpp)
 
 target_include_directories(microsim_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 # Barèmes du régime général (legislation/baremes/*.csv), lus par les tests.

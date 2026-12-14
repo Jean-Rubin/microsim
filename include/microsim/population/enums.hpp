@@ -3,6 +3,7 @@
 // États et modalités des tables de population (SPEC.md § 4).
 // Valeurs explicites et figées : elles apparaîtront dans les sorties Parquet.
 
+#include <cstddef>
 #include <cstdint>
 
 namespace microsim {
@@ -31,6 +32,13 @@ enum class EpisodeState : std::uint8_t {
     Inactivity = 8,
     Retirement = 9,
 };
+
+/// Nombre d'états d'épisode ; l'indice d'un état est sa valeur moins 1.
+inline constexpr std::size_t kEpisodeStateCount = 9;
+
+[[nodiscard]] constexpr std::size_t state_index(EpisodeState s) noexcept {
+    return static_cast<std::size_t>(s) - 1;
+}
 
 /// L'état est-il un emploi (seuls les emplois portent un salaire) ?
 [[nodiscard]] constexpr bool is_employment(EpisodeState s) noexcept {
@@ -77,6 +85,14 @@ enum class PensionKind : std::uint8_t {
 enum class DemographicEvent : std::uint8_t {
     Death = 1,
     Birth = 2,
+};
+
+/// Appel législatif en échec (journal LegislationLog, tâche 9).
+enum class LegislationCall : std::uint8_t {
+    Acquisition = 1,
+    Liquidation = 2,
+    Service = 3,
+    Planification = 4,  // liquidations d'essai du module de départ
 };
 
 /// Issue de l'alignement d'une cellule (engine/alignment.hpp).

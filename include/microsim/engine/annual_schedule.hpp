@@ -8,10 +8,20 @@
 //
 // Tâche 6 : Transitions (a) puis Births (b). Births lit les décès et les fins
 // d'union écrits à l'étape a.
+// Tâche 9 : LegislationRg (e) et TauxPlein (f). Les étapes c et d sont vides :
+// le bilan annuel est une fonction pure (engine/bilan.hpp), appelée avec trois
+// fenêtres différentes, pas une colonne. TauxPlein écrit à l'étape f de t le
+// départ planifié que Transitions lit à l'étape a de t+1 (ReadsLagged) : la date
+// de départ de l'année est fixée avec les droits au 31 décembre précédent, puis
+// programmée, parce que les tables ne font que croître (on ne pourrait pas
+// retirer après coup les épisodes postérieurs à un départ découvert à l'étape e).
 
 #include "microsim/engine/births.hpp"
+#include "microsim/engine/departure.hpp"
 #include "microsim/engine/schedule.hpp"
 #include "microsim/engine/transitions.hpp"
+#include "microsim/legislation/lots_rg.hpp"
+#include "microsim/legislation/module_rg.hpp"
 #include "microsim/population/population.hpp"
 #include "microsim/population/schema.hpp"
 
@@ -41,21 +51,26 @@ using AllColumns = typename detail::initial_of_tables<TableList>::type;
 /// Colonnes fournies par la population initiale : celles des tables d'état.
 /// Le générateur synthétique (population/synthetic.hpp) remplit Persons,
 /// Households, Unions, Filiations et Episodes ; le rejeu des droits (tâche 9)
-/// remplit DroitsRg et Pensions. Une future colonne annuelle (bilan) n'en fera pas
-/// partie : l'en exclure ici. Le journal d'alignement (AlignmentLog) est vide à T0
-/// et n'est qu'ajouté : il n'en fait pas partie.
+/// remplit DroitsRg, Pensions et persons::PlannedRetirement. Les journaux
+/// (AlignmentLog, LegislationLog) sont vides à T0 et ne sont qu'ajoutés : ils
+/// n'en font pas partie.
 using InitialColumns = AllColumns<StateTables>;
 
 using AnnualSchedule =
-    Schedule<InitialColumns, Step<Stage::Transitions, Transitions>, Step<Stage::DatedEvents, Births>>;
+    Schedule<InitialColumns, Step<Stage::Transitions, Transitions>, Step<Stage::DatedEvents, Births>,
+             Step<Stage::Legislation, legislation::LegislationRg>, Step<Stage::Retirement, TauxPlein>>;
 
 /// Exécuteur du registre de production.
 using AnnualScheduler = Scheduler<AnnualSchedule>;
 
-/// Exécuteur de production pour un jeu de paramètres (qui doit lui survivre).
+/// Exécuteur de production pour un jeu de paramètres et une législation (qui
+/// doivent lui survivre). Les barèmes et les indices de `legislation` doivent
+/// couvrir la dernière année simulée + 1 (départs planifiés l'année suivante).
 [[nodiscard]] inline AnnualScheduler make_annual_scheduler(const EngineParams& params,
+                                                           const legislation::ContexteRg& legislation,
                                                            const ValidationBounds& bounds = {}) noexcept {
-    return AnnualScheduler{Transitions{params}, Births{params, bounds}};
+    return AnnualScheduler{Transitions{params}, Births{params, bounds}, legislation::LegislationRg{legislation},
+                           TauxPlein{params.departure, legislation}};
 }
 
 }  // namespace microsim

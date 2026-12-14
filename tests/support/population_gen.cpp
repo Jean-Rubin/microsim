@@ -266,7 +266,8 @@ HouseholdId add_household(Population& pop) {
 PersonId add_person(Population& pop, HouseholdId hh, Date birth, std::optional<Date> death, Sex sex) {
     return pop.table<Persons>().append(Field<persons::Sex>{sex}, Field<persons::Diploma>{Diploma::Secondary},
                                        Field<persons::BirthDate>{birth}, Field<persons::DeathDate>{death},
-                                       Field<persons::Household>{hh});
+                                       Field<persons::Household>{hh},
+                                       Field<persons::PlannedRetirement>{std::nullopt});
 }
 
 UnionId add_union(Population& pop, PersonId a, PersonId b, Date start, std::optional<Date> end,
@@ -311,6 +312,13 @@ AlignmentLogId add_alignment_log(Population& pop, Year year, DemographicEvent ev
         Field<alignment_log::Exposed>{target * 10}, Field<alignment_log::Target>{target},
         Field<alignment_log::Realized>{target}, Field<alignment_log::Theta>{theta},
         Field<alignment_log::Status>{AlignmentStatus::Aligned});
+}
+
+LegislationLogId add_legislation_log(Population& pop, Year year, PersonId p, LegislationCall call,
+                                     legislation::LegislationError error) {
+    return pop.table<LegislationLog>().append(Field<legislation_log::Year>{year}, Field<legislation_log::Person>{p},
+                                              Field<legislation_log::Call>{call},
+                                              Field<legislation_log::Error>{error});
 }
 
 std::string describe(const std::vector<Violation>& violations) {

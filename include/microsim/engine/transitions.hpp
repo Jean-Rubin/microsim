@@ -19,7 +19,16 @@
 //      minimum. Un tour traite un événement par personne active ; la liste des
 //      actifs se réduit à chaque tour. Chaque événement avance d'au moins un jour :
 //      au plus 366 tours. Salaire tiré à l'entrée en emploi (flux Salaires).
-//      La retraite est absorbante ; aucune entrée en retraite avant la tâche 9.
+//      La retraite est absorbante ;
+//   4. départ en retraite planifié (persons::PlannedRetirement, écrit l'année
+//      précédente par TauxPlein, engine/departure.hpp) : événement daté
+//      déterministe, en concurrence avec les autres. L'horizon du marché du
+//      travail devient min(décès, d, 1er janvier t+1) et tout événement daté de d
+//      ou après est censuré ; si la personne est vivante le jour d (décès après
+//      d), l'épisode en cours est clos à d et un épisode Retirement [d, …)
+//      s'ouvre. Décès le jour d ou avant : pas de départ. Aucun tirage : les
+//      rangs des événements antérieurs à d ne changent pas (nombres aléatoires
+//      communs entre deux législations qui ne diffèrent que par d).
 //
 // Les tours n'écrivent rien dans la population : les événements vont dans un
 // journal, appliqué en série à la fin (fermeture de l'épisode ouvert, ajout du
@@ -45,6 +54,7 @@ namespace microsim {
 struct Transitions {
     using access = Access<Reads<persons::Sex, persons::Diploma, persons::BirthDate, episodes::Person,
                                 episodes::Start, episodes::State, unions::PartnerA, unions::PartnerB>,
+                          ReadsLagged<persons::PlannedRetirement>,
                           Writes<persons::DeathDate, episodes::End, unions::End, unions::EndReason>,
                           Appends<Episodes, AlignmentLog>>;
 

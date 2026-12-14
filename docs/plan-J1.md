@@ -414,6 +414,38 @@ Le choix des tâches 1 et 2 est délibéré : ce sont les incertitudes technique
   - Droits à T0 obtenus en rejouant l'acquisition sur les épisodes passés ; pensions des retraités de 2020 obtenues en rejouant la liquidation.
   - Module de départ `TauxPlein`.
   - *Fin* : invariant « droits = acquisition(épisodes) » testé ; simulation 2020-2070 complète sur 10⁴ individus.
+  - *Notes* :
+    - **Barèmes** (EAD-015) : salaires du modèle en euros de 2020 ; indices des prix I_p et du salaire moyen I_w (`macro/hypotheses.hpp`, paliers « à partir de l'année N », chargeur `charger_hypotheses`), égaux à 1 jusqu'en 2020 ; `baremes_depuis_hypotheses` construit PASS, SMIC, coefficients des salaires et revalorisation des pensions pour toute année. La couche d'adaptation convertit le bilan en euros courants (× I_w).
+      - **Écart au plan de session** : coefficient des salaires I_p(E−1)/I_p(y−1), et non I_p(E−1)/I_p(y), pour retrouver la convention du tableau CNAV (coefficient 2025 pour un effet en 2026 = revalorisation du 1/1/2026).
+      - **Reste à faire** : `params/hypotheses_macro.csv` (scénario central du COR). Le rapport annuel 2026 a été téléchargé mais pas lu : l'extraction du texte du PDF n'a pas été autorisée. Aucune valeur n'est inscrite sans lecture. Les tests utilisent des hypothèses de test (inflation 1,5 %, croissance réelle 0,7 %, `tests/support/engine_support.hpp`). La tâche 10 rendra le scénario choisissable.
+    - **Bilan** (`engine/bilan.hpp`) : fonction pure (épisodes d'une personne, fenêtre) → salaire par emploi et jours par état ; découpage par année civile ; salaire au prorata des jours de l'année civile, arrondi au centime par morceau (convention du modèle). Pas de module à l'étape d : trois fenêtres (année, année jusqu'au départ, projection). Couche d'adaptation `adaptation_rg.hpp` ; FP validée au RG jusqu'à J4 (EAD-016).
+    - **Catala** :
+      - salaires de l'année de la date d'effet : comptés pour la durée, exclus du SAM, règle non relue (EAD-017, cas type « Cas 1 bis ») ;
+      - `rg_service` : `RevalorisationRg` au 1er janvier, sous-indexation en `contexte` ; textes non relus (EAD-018) ; 5 cas types ;
+      - `service_rg` ajouté au concept `LegislationBackend` ; `LegislationBackendRef` (effacement de type, un appel indirect par lot) pour compiler modules, rejeu et audit une fois dans `microsim_core` ;
+      - `LegislationError::DroitNonOuvert` : réservé au journal (départ effectif non liquidable) ; le backend renvoie toujours un statut.
+    - **Schéma** : `persons::PlannedRetirement` (Initial, écrit par TauxPlein, lu décalé par Transitions) ; journal `LegislationLog` (année, personne, appel, erreur), hors `InitialColumns`. Invariants du socle avec mutateurs : `PlannedRetirementInvalid`, `LegislationLogPersonRef`, `LegislationLogInconsistent`.
+      - **Écart au plan de session** : les invariants de cohérence épisodes ↔ droits (`DroitsRgMissingYear`, `DroitsRgOutsideHistory`, `RetirementWithoutPension`, `PensionWithoutRetirement`) sont dans `validate_droits`, pas dans `validate` : la greffe et le générateur RapidCheck produisent des droits sans lien avec les épisodes (précédent : `kBeforeReplayInvariants`). Testés directement (`tests/population/test_validate_droits.cpp`) ; `simulate` les contrôle avec validate.
+    - **Modules** :
+      - `LegislationRg` (étape e) : acquisition de t, liquidation des départs de t, revalorisation au 1/1/t+1 ; un seul module, parce que la liquidation relit les lignes ajoutées ; échecs dans `LegislationLog`, `simulate` s'arrête sur toute ligne nouvelle ;
+      - `TauxPlein` (étape f) : plus petite date d de t+1 (1er du mois) liquidée sans décote ; durée = droits au 31/12/t + acquisition projetée de [1/1, d). Tout le droit reste en Catala ;
+      - `Transitions` : `ReadsLagged<PlannedRetirement>` ; horizon min(décès, d) ; événements ≥ d censurés ; départ si décès > d ; aucun tirage.
+      - **Écart au plan de session** : la recherche essaie d'abord le 1er décembre pour tous les candidats, puis janvier-novembre pour ceux qui y ont le taux plein (propriété P de `departure.hpp`, vérifiée contre un balayage des 12 mois en 2020, 2026 et 2027). Sans cela, l'étape f coûtait 270 ms par an pour 4 600 personnes (release), contre 35 ms.
+      - `age_examen` (55 ans, `EngineParams::departure`) : filtre de coût, contrôlé par `check_params` et testé sous l'âge d'ouverture de Catala pour les générations 1950-2010.
+    - **Rejeu** (`population/replay.hpp`) : exécute `LegislationRg` sur chaque année passée, puis `TauxPlein` comme à la fin de 2019 : une seule définition de l'acquisition. Législation de référence obligatoire ; refus `RetraiteAvantOuverture` sous « âge + 1 an » (testé).
+      - **Générateur** : conforme, aucune correction. Aucun « droit non ouvert » sur 4 graines × 10⁵ personnes, ni sur une population où la moitié des retraités part à l'âge minimal du générateur.
+    - **Audit** (`legislation/audit.hpp`) : recalcul par personne des droits (acquisition du bilan) et des pensions (liquidation puis revalorisations), portée `Full` ou `only(t)` ; `SimulationOptions::audit`. Il partage le bilan et le backend avec la production : il détecte une valeur stockée fausse, pas une erreur du bilan lui-même, couverte par les valeurs calculées à la main de `test_bilan.cpp`.
+    - **Démonstrations** (retirées ensuite) :
+      - 1 centime ajouté au salaire porté au compte stocké par `LegislationRg` : `simulate` s'arrête en 2020 sur l'audit ;
+      - départ sans censure dans Transitions : `EpisodeEmpty`, `EpisodeOverlap`, `EpisodeOrder` dès 2020 ;
+      - `Reads<PlannedRetirement>` au lieu de `ReadsLagged` : `schedule_error::ImplicitLaggedRead<persons::PlannedRetirement, Transitions, TauxPlein>`.
+    - **Mesures** (release, GCC 13, `tests/engine/test_simulate_full.cpp`) : 9 871 personnes à T0 → 14 059 en 2071 ; 525 532 lignes de droits ; 4 481 départs de 2020 à 2070, dont 19 avec décote (projection démentie).
+      - 1 thread : rejeu 0,39 s ; étapes a 0,09 s, b 0,01 s, e 0,44 s, f 4,63 s ; validate 0,26 s, validate_droits 0,40 s, audit annuel 0,45 s, audit complet 0,70 s (51 années cumulées).
+      - 22 threads : étape a 1,02 s au lieu de 0,09 s. À 10⁴ personnes, les régions parallèles coûtent plus qu'elles ne rapportent ; à revoir avec les mesures de la tâche 12.
+      - Rejeu de 10⁵ personnes : environ 5 s par graine, contrôles complets compris (≈ 3 × 10⁶ lignes de droits, 3 × 10⁴ pensions).
+      - Âge au départ : 62 → 251, 63 → 187, 64 → 1 317, 65 → 312, 66 → 307, 67 → 2 081 ; 68-70 → 26 (personnes déjà au-delà de 67 ans à T0, non retraitées par le générateur).
+      - Vérifié en local : `scripts/check-full.sh` avec GCC 13 : dev 99/99, tsan 87/87 (sans `[omp]`), release 99/99, `clerk test` vert en interprété et en C (36 min 49 s).
+      - Tests `[fast]` : 10,5 s → environ 23 s (dev, ASan) : les tests moteur rejouent leur population (jusqu'à 3,5 s pour les deux tests « 1 et 4 threads », qui doivent dépasser 4 096 vivants).
 
 - [ ] **10. Scénarios et sorties**
   - Lecture TOML (toml++) avec base + surcouches.

@@ -22,7 +22,7 @@ using namespace std::chrono;
 constexpr rng::Seed kSeed{20201};
 
 void run(Population& pop, Year last_year, const EngineParams& params = {}) {
-    const AnnualScheduler scheduler = make_annual_scheduler(params);
+    const AnnualScheduler scheduler = make_annual_scheduler(params, reference_legislation());
     REQUIRE(simulate(pop, scheduler, SimulationOptions{.seed = kSeed, .last_year = last_year, .validate = ValidateEachYear::No}).has_value());
 }
 
@@ -32,7 +32,7 @@ TEST_CASE("moteur : résultats identiques avec 1 et 4 threads", "[fast][engine][
     // 1 300 foyers d'origine : environ 4 400 personnes, dont plus de 4 096 vivantes
     // (seuil de parallélisme des modules) ; les premières années passent donc par
     // les régions parallèles.
-    const Population initial = generated_population_without_replay(kSeed, 1300);
+    const Population initial = replayed_population(kSeed, 1300);
     std::size_t alive = 0;
     for (const auto& d : initial.get<persons::DeathDate>()) {
         alive += d ? 0U : 1U;
@@ -58,7 +58,7 @@ TEST_CASE("moteur : alignement démographique, résultats identiques avec 1 et 4
     // Mêmes 1 300 foyers ; décès et naissances alignés sur les cibles fictives.
     // Seuils, θ par bande (régions parallèles sur les bandes) et dates ne doivent
     // dépendre ni du nombre de threads ni de l'ordonnancement.
-    const Population initial = generated_population_without_replay(kSeed, 1300);
+    const Population initial = replayed_population(kSeed, 1300);
     EngineParams params;
     params.alignment = fictive_alignment(params, 2020y, 2021y);
 
