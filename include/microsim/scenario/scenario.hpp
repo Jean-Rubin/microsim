@@ -1,0 +1,114 @@
+#pragma once
+
+// Scénario d'exécution (SPEC.md § 10, tâche 10).
+//
+// Un scénario est une chaîne de fichiers TOML (base + surcouches, clé `extends`)
+// suivie des `--set` de la ligne de commande, fusionnés puis décodés dans la
+// structure Scenario. Sémantique de la fusion : docs/scenarios.md.
+//
+// Source unique de vérité (SPEC.md § 8.2) : les structures C++ ci-dessous et
+// celles des paramètres (SyntheticParams, EngineParams, ReformeRg). Leurs
+// initialiseurs de membres sont les valeurs par défaut ; leurs descripteurs
+// (scenario/describe.hpp) listent chaque champ une fois, et servent à la
+// lecture, à l'écriture canonique et à l'export du schéma (`microsim schema`).
+
+#include "microsim/engine/alignment.hpp"
+#include "microsim/engine/transition_params.hpp"
+#include "microsim/legislation/backend.hpp"
+#include "microsim/population/synthetic_params.hpp"
+#include "microsim/types.hpp"
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace microsim::scenario {
+
+/// Module de départ à la retraite (SPEC.md § 5.3). J1 : TauxPlein seulement.
+enum class DepartureModule : std::uint8_t { TauxPlein };
+/// Backend de la législation (SPEC.md § 7.3). J1 : Catala seulement.
+enum class BackendKind : std::uint8_t { Catala };
+/// Origine des cibles d'alignement démographique.
+enum class AlignmentSource : std::uint8_t {
+    None,     ///< aucune cible : risques de base seuls
+    Fictive,  ///< cibles fictives de phase 1 (fictive_alignment)
+    File,     ///< fichier CSV (alignment.file)
+};
+/// Conduite face à une cellule d'alignement impossible (SimulationOptions).
+enum class AlignmentCheckMode : std::uint8_t { Report, Fail };
+/// validate après chaque année : selon le build (Debug oui, Release non), oui, non.
+enum class ValidateMode : std::uint8_t { Auto, Yes, No };
+/// Audit des droits et pensions de l'année (legislation/audit.hpp).
+enum class AuditMode : std::uint8_t { None, Yearly };
+/// Compression des fichiers Parquet. Le niveau est fixé dans le code.
+enum class Compression : std::uint8_t { Zstd, None };
+/// Tables de l'état du monde que le panel individuel peut contenir.
+enum class PanelTable : std::uint8_t { Persons, Unions, Filiations, Episodes, DroitsRg, Pensions };
+
+/// Fichier d'entrée. Écrit relatif au fichier de scénario qui le déclare (au
+/// dossier courant pour un --set) ; chemin absolu après résolution. Vide : absent.
+struct InputFile {
+    std::string path;
+};
+
+/// Dossier d'entrée (barèmes) : son empreinte couvre ses fichiers ordinaires.
+struct InputDir {
+    std::string path;
+};
+
+struct RunSection {
+    std::uint32_t seed = 20201;
+    /// Taille de population : foyers d'origine du générateur. Le nombre de
+    /// personnes à T0 en découle (environ 3,5 par foyer) et figure au manifeste.
+    std::uint32_t households = 1000;
+    std::uint32_t replications = 1;
+    /// Dernière année simulée, incluse. La première est synthetic.t0.
+    Year last_year{2070};
+};
+
+struct DepartureSection {
+    DepartureModule module = DepartureModule::TauxPlein;
+    DepartureParams params;
+};
+
+struct LegislationSection {
+    BackendKind backend = BackendKind::Catala;
+    InputDir baremes;           ///< obligatoire : legislation/baremes
+    InputFile hypotheses_macro; ///< obligatoire : params/hypotheses_macro.csv
+    legislation::ReformeRg reforme_rg;
+};
+
+struct AlignmentSection {
+    AlignmentSource source = AlignmentSource::None;
+    InputFile file;  ///< obligatoire si source = file
+    ThetaBounds theta;
+};
+
+struct ChecksSection {
+    AlignmentCheckMode alignment = AlignmentCheckMode::Report;
+    ValidateMode validate_each_year = ValidateMode::Auto;
+    AuditMode audit = AuditMode::None;
+};
+
+struct OutputSection {
+    std::vector<PanelTable> panel;  ///< vide : pas de panel individuel
+    Compression compression = Compression::Zstd;
+    std::uint32_t row_group_rows = 1U << 20U;
+};
+
+struct Scenario {
+    /// Nom ([a-z0-9_-], 1 à 64 caractères) : préfixe du dossier d'exécution.
+    std::string name;
+    RunSection run;
+    DepartureSection departure;
+    LegislationSection legislation;
+    AlignmentSection alignment;
+    ChecksSection checks;
+    OutputSection output;
+    SyntheticParams synthetic;
+    /// Moteur ; ses membres alignment et departure viennent des sections
+    /// [alignment] et [departure] (engine_params()).
+    EngineParams engine;
+};
+
+}  // namespace microsim::scenario

@@ -56,6 +56,15 @@ jobs:
           opam init -y --disable-sandboxing -c "${OCAML_VERSION}"
           opam install -y "catala.${CATALA_VERSION}"
 
+      # Arrow C++ est construit depuis les sources par cmake/arrow.cmake, une fois
+      # par compilateur (≈ 3 min) : le cache le garde entre les exécutions. La clé
+      # suit le compilateur et cmake/arrow.cmake (version, options).
+      - name: Cache Arrow
+        uses: actions/cache@v4
+        with:
+          path: .deps-cache
+          key: arrow-${{ runner.os }}-${{ matrix.compiler.cxx }}-${{ hashFiles('cmake/arrow.cmake') }}
+
       - name: Configurer
         run: cmake --preset ${{ matrix.preset }}
 

@@ -1,0 +1,232 @@
+# Scénario par défaut complet (microsim schema). Généré depuis les descripteurs
+# C++ (include/microsim/scenario/describe.hpp) : ne pas modifier à la main.
+
+# nom ([a-z0-9_-]), préfixe du dossier d'exécution, obligatoire — chaîne
+name = ""
+# départ à la retraite — table
+departure = { age_examen = 55, module = "taux_plein" }
+
+# exécution
+[run]
+# graine (32 bits) — entier dans [0, 4294967295]
+seed = 20201
+# taille de population : foyers d'origine (≈ 3,5 personnes chacun) — entier dans [0, 4294967295]
+households = 1000
+# nombre de réplications (flux aléatoires indépendants) — entier dans [0, 4294967295]
+replications = 1
+# dernière année simulée, incluse (la première est synthetic.t0) — année (entier)
+last_year = 2070
+
+# législation
+[legislation]
+# backend législatif — chaîne parmi {"catala"}
+backend = "catala"
+# dossier des barèmes publiés (legislation/baremes), obligatoire — chemin de dossier (chaîne)
+# baremes =
+# hypothèses macroéconomiques (CSV), obligatoire — chemin de fichier (chaîne)
+# hypotheses_macro =
+
+# variables contexte du régime général ; absente : droit en vigueur
+[legislation.reforme_rg]
+# heures de SMIC par trimestre (R. 351-9 : 150) — entier (heures) (facultatif)
+# heures_smic_par_trimestre =
+# jours de chômage indemnisé par trimestre (R. 351-12 : 50) — entier (jours) (facultatif)
+# jours_chomage_par_trimestre =
+# trimestres validés au plus par année (4) — entier (trimestres) (facultatif)
+# trimestres_max_par_annee =
+# mois ajoutés à l'âge d'ouverture des droits — entier (mois) (facultatif)
+# decalage_age_ouverture_droits =
+# trimestres ajoutés à la durée requise — entier (trimestres) (facultatif)
+# decalage_duree_requise =
+# âge d'annulation de la décote, en mois (67 ans = 804) — entier (mois) (facultatif)
+# age_annulation_decote =
+# taux plein, cent-millièmes (50 % = 50000) — entier (cent-millièmes) (facultatif)
+# taux_plein =
+# décote par trimestre, cent-millièmes (1,25 % = 1250) — entier (cent-millièmes) (facultatif)
+# coefficient_minoration_par_trimestre =
+# surcote par trimestre, cent-millièmes (1,25 % = 1250) — entier (cent-millièmes) (facultatif)
+# taux_surcote_par_trimestre =
+# années du salaire annuel moyen (25) — entier (années) (facultatif)
+# nombre_annees_sam =
+# points retranchés au coefficient de revalorisation, cent-millièmes — entier (cent-millièmes) (facultatif)
+# sous_indexation =
+
+# alignement démographique
+[alignment]
+# origine des cibles — chaîne parmi {"none", "fictive", "file"}
+source = "none"
+# fichier des cibles (CSV), si source = "file" — chemin de fichier (chaîne)
+# file =
+# bornes du multiplicateur d'alignement — table
+theta = { max = 10.0, min = 0.1 }
+
+# contrôles pendant la simulation
+[checks]
+# cellule impossible : signalée (report) ou erreur (fail) — chaîne parmi {"report", "fail"}
+alignment = "report"
+# validate après chaque année (auto : en Debug) — chaîne parmi {"auto", "yes", "no"}
+validate_each_year = "auto"
+# recalcul des droits et pensions de l'année — chaîne parmi {"none", "yearly"}
+audit = "none"
+
+# sorties
+[output]
+# tables du panel individuel (vide : pas de panel) — tableau de chaîne parmi {"persons", "unions", "filiations", "episodes", "droits_rg", "pensions"}
+panel = []
+# compression Parquet — chaîne parmi {"zstd", "none"}
+compression = "zstd"
+# lignes par groupe de lignes Parquet — entier dans [0, 4294967295]
+row_group_rows = 1048576
+
+# population synthétique initiale
+[synthetic]
+# année T0 : population observée au 1er janvier — année (entier)
+t0 = 2020
+
+# âges et diplômes
+[synthetic.ages]
+# âge du référent à T0, uniforme — table
+reference = { max = 100, min = 18 }
+# âge maximal d'une personne vivante à T0 — entier (années)
+max_alive = 110
+# début des études et de l'historique d'épisodes — entier (années)
+career_start = 16
+# poids des diplômes None, Secondary, Higher — tableau de 3 × flottant fini
+diploma_weights = [0.3, 0.45, 0.25]
+
+# unions
+[synthetic.unions]
+# probabilité d'au moins une union — flottant fini
+p_first = 0.85
+# probabilité d'une nouvelle union après la précédente — flottant fini
+p_repartner = 0.5
+# nombre maximal d'unions — entier dans [0, 4294967295]
+max_unions = 4
+# âge à la première union — table
+first_union_age = { max = 45, min = 18 }
+# délai entre deux unions — table
+gap_between = { max = 3650, min = 1 }
+# durée d'une union — table
+duration = { max = 16425, min = 30 }
+# fin par décès du conjoint plutôt que séparation — flottant fini
+p_widowhood = 0.3
+# écart de naissance conjoint − référent — table
+partner_birth_offset = { max = 4380, min = -4380 }
+# probabilité d'une union de même sexe — flottant fini
+p_same_sex = 0.03
+# probabilité de mariage — flottant fini
+p_married = 0.6
+# délai entre début d'union et mariage — table
+marriage_delay = { max = 3650, min = 0 }
+
+# enfants
+[synthetic.children]
+# poids de 0 à 4 enfants par union — tableau de 5 × flottant fini
+per_union_weights = [0.25, 0.2, 0.3, 0.15, 0.1]
+# poids de 0 à 2 enfants hors union — tableau de 3 × flottant fini
+outside_union_weights = [0.7, 0.2, 0.1]
+# âge du parent à la naissance (tirage courant) — table
+parent_age = { max = 45, min = 18 }
+# probabilité de jumeaux — flottant fini
+p_twins = 0.015
+# probabilité de décès avant T0 — flottant fini
+p_death = 0.01
+# âge de départ du foyer — table
+leave_home_age = { max = 28, min = 18 }
+# enfant élevé par le parent séparé — flottant fini
+p_raised_by_ex = 0.5
+
+# carrières passées
+[synthetic.careers]
+# âge de fin d'études par diplôme (None, Secondary, Higher) — tableau de 3 × table
+studies_end = [{ max = 18, min = 16 }, { max = 21, min = 18 }, { max = 26, min = 21 }]
+# poids de l'état suivant, ligne = état d'origine (8 × 8) — tableau de 8 × tableau de 8 × flottant fini
+transitions = [[0.3, 0.05, 0.02, 0.3, 0.08, 0.08, 0.02, 0.15], [0.15, 0.4, 0.05, 0.15, 0.05, 0.1, 0.0, 0.1], [0.15, 0.1, 0.35, 0.15, 0.05, 0.1, 0.0, 0.1], [0.45, 0.08, 0.04, 0.0, 0.3, 0.05, 0.03, 0.05], [0.45, 0.08, 0.04, 0.0, 0.1, 0.08, 0.05, 0.2], [0.4, 0.1, 0.05, 0.0, 0.15, 0.0, 0.0, 0.3], [0.55, 0.12, 0.05, 0.0, 0.15, 0.0, 0.0, 0.13], [0.4, 0.08, 0.04, 0.0, 0.18, 0.1, 0.05, 0.15]]
+# durée d'un épisode par état — tableau de 8 × table
+duration = [{ max = 7300, min = 180 }, { max = 7300, min = 365 }, { max = 7300, min = 365 }, { max = 730, min = 30 }, { max = 1095, min = 30 }, { max = 730, min = 15 }, { max = 1460, min = 180 }, { max = 1825, min = 30 }]
+# probabilité d'un épisode court — flottant fini
+p_short = 0.15
+# durée d'un épisode court — table
+short_duration = { max = 120, min = 1 }
+# nombre maximal d'épisodes — entier dans [0, 4294967295]
+max_spells = 400
+# salaire annuel d'un emploi par diplôme, uniforme — tableau de 3 × table
+annual_wage = [{ max = 3000000, min = 1200000 }, { max = 4500000, min = 1500000 }, { max = 9000000, min = 2500000 }]
+
+# départs passés
+[synthetic.retirement]
+# âge minimal de départ du générateur — entier (années)
+min_age = 62
+# départ obligatoire au plus tard à cet âge — entier (années)
+max_age = 70
+# probabilité d'être retraité si éligible — flottant fini
+p_retired = 0.85
+
+# cas limites produits volontairement
+[synthetic.edge]
+# naissance un 29 février — flottant fini
+birth_feb29 = 0.01
+# naissance un 1er janvier — flottant fini
+birth_jan1 = 0.01
+# référent en union à l'âge minimal — flottant fini
+union_at_min_age = 0.03
+# conjoint à l'âge minimal — flottant fini
+partner_at_min_age = 0.03
+# écart parent-enfant minimal — flottant fini
+parent_gap_min = 0.02
+# écart parent-enfant maximal — flottant fini
+parent_gap_max = 0.02
+# nouvelle union le jour de la fin — flottant fini
+repartner_same_day = 0.05
+# naissance le jour du début d'union — flottant fini
+birth_on_union_start = 0.02
+# naissance le jour du décès du conjoint — flottant fini
+birth_on_partner_death = 0.05
+# départ à l'âge minimal — flottant fini
+retirement_at_min_age = 0.05
+
+# moteur temporel
+[engine]
+# âge d'entrée dans l'historique d'épisodes — entier (années)
+history_start_age = 16
+
+# mortalité
+[engine.mortality]
+# Gompertz a · exp(b · âge), a par sexe (Male, Female) — tableau de 2 × flottant fini
+gompertz_a = [5e-05, 3e-05]
+# Gompertz b — flottant fini
+gompertz_b = 0.095
+# âge de décès certain — entier (années)
+omega = 115
+
+# marché du travail
+[engine.labour]
+# risques annuels de l'état i vers l'état j (8 × 8) — tableau de 8 × tableau de 8 × flottant fini
+annual_rates = [[0.08, 0.01, 0.005, 0.08, 0.02, 0.03, 0.005, 0.03], [0.02, 0.03, 0.005, 0.01, 0.005, 0.03, 0.0, 0.01], [0.02, 0.01, 0.03, 0.01, 0.005, 0.04, 0.0, 0.01], [0.9, 0.1, 0.05, 0.0, 0.05, 0.05, 0.03, 0.05], [0.6, 0.06, 0.03, 0.0, 0.0, 0.05, 0.03, 0.2], [0.5, 0.1, 0.05, 0.0, 0.15, 0.0, 0.0, 0.3], [0.35, 0.08, 0.03, 0.0, 0.1, 0.0, 0.0, 0.05], [0.15, 0.03, 0.01, 0.0, 0.08, 0.03, 0.02, 0.0]]
+# coupures d'âge des multiplicateurs — tableau de 3 × entier dans [-2147483648, 2147483647]
+age_cuts = [25, 50, 60]
+# multiplicateur par tranche d'âge — tableau de 4 × flottant fini
+age_multiplier = [1.3, 1.0, 0.8, 0.6]
+# seuil d'ancienneté par état d'origine, jours (0 : aucun) — tableau de 8 × entier (jours)
+duration_threshold = [0, 0, 0, 730, 0, 0, 0, 0]
+# multiplicateurs au-delà du seuil (8 × 8) — tableau de 8 × tableau de 8 × flottant fini
+after_threshold = [[1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0], [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0], [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0], [1.0, 1.0, 1.0, 1.0, 20.0, 1.0, 1.0, 1.0], [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0], [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0], [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0], [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]]
+# âge minimal de sortie des études par diplôme — tableau de 3 × entier dans [-2147483648, 2147483647]
+studies_min_exit_age = [16, 18, 21]
+# salaire annuel à l'entrée en emploi par diplôme — tableau de 3 × table
+annual_wage = [{ max = 3000000, min = 1200000 }, { max = 4500000, min = 1500000 }, { max = 9000000, min = 2500000 }]
+
+# fécondité
+[engine.fertility]
+# âges féconds [min, max) — table
+ages = { max = 45, min = 15 }
+# risque annuel d'accouchement — flottant fini
+annual_rate = 0.065
+# délai minimal entre deux accouchements, jours — entier (jours)
+min_gap = 274
+# probabilité de jumeaux — flottant fini
+p_twins = 0.015
+# probabilité d'une fille — flottant fini
+p_female = 0.488
+# poids des diplômes du nouveau-né — tableau de 3 × flottant fini
+diploma_weights = [0.3, 0.45, 0.25]

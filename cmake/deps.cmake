@@ -21,6 +21,24 @@ target_include_directories(random123 SYSTEM INTERFACE "${random123_SOURCE_DIR}/i
 # compilateur (libgomp pour GCC, libomp pour Clang : paquet libomp-19-dev).
 find_package(OpenMP REQUIRED COMPONENTS CXX)
 
+# toml++, tâche 10 : lecture des scénarios et écriture du manifeste.
+# Bibliothèque d'en-têtes ; épinglée par hash de commit (étiquette v3.5.1).
+# TOML_EXCEPTIONS=0 sur une cible INTERFACE commune : toutes nos unités de
+# traduction voient la même configuration (sinon, violation de l'ODR) et
+# l'analyse renvoie un résultat au lieu de lever une exception.
+FetchContent_Declare(tomlplusplus
+  GIT_REPOSITORY https://github.com/marzer/tomlplusplus.git
+  GIT_TAG        efd80e03356af65c7d4e61c56ffb326b34f8d0f4 # v3.5.1
+  SYSTEM)
+FetchContent_MakeAvailable(tomlplusplus)
+add_library(microsim_toml INTERFACE)
+target_link_libraries(microsim_toml INTERFACE tomlplusplus::tomlplusplus)
+target_compile_definitions(microsim_toml INTERFACE TOML_EXCEPTIONS=0)
+
+# Arrow C++ / Parquet, tâche 10 : sorties. Construit hors du projet, une fois par
+# compilateur (cmake/arrow.cmake).
+include(cmake/arrow.cmake)
+
 # --- Dépendances des tests ---------------------------------------------------
 
 if(MICROSIM_BUILD_TESTS)
@@ -51,6 +69,4 @@ endif()
 #     trouvée par pkg-config dans cmake/catala.cmake.
 
 # À ajouter au fil du plan J1, versions à épingler au moment de l'ajout :
-#   - toml++               : tâche 10
-#   - Arrow / Parquet      : tâche 10
 #   - Google Benchmark     : tâche 12

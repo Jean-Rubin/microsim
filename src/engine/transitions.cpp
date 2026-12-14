@@ -137,9 +137,9 @@ void Transitions::run(View<access> v, const YearContext& ctx) const noexcept {
     const HazardScales& scales = *ctx.scales;
     const Date jan1 = first_day_of(ctx.year);
     const Date next_jan1 = first_day_of(ctx.year + years{1});
-    const rng::StreamKey key_death{ctx.seed, rng::StreamId::Mortalite, ctx.year};
-    const rng::StreamKey key_labour{ctx.seed, rng::StreamId::MarcheTravail, ctx.year};
-    const rng::StreamKey key_wage{ctx.seed, rng::StreamId::Salaires, ctx.year};
+    const rng::StreamKey key_death{ctx.seed, rng::StreamId::Mortalite, ctx.year, ctx.replication};
+    const rng::StreamKey key_labour{ctx.seed, rng::StreamId::MarcheTravail, ctx.year, ctx.replication};
+    const rng::StreamKey key_wage{ctx.seed, rng::StreamId::Salaires, ctx.year, ctx.replication};
 
     const auto sex = v.read<persons::Sex>();
     const auto diploma = v.read<persons::Diploma>();

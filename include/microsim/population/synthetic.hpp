@@ -35,8 +35,11 @@
 namespace microsim {
 
 /// Population synthétique à T0 = params.t0, sans droits ni pensions (rejeu : tâche 9).
+/// Chaque réplication tire sa propre population (rng/philox.hpp, ctr[3]) ; la
+/// réplication 0 est celle d'avant la tâche 10.
 /// Erreur si check_params(params, bounds) échoue.
 [[nodiscard]] std::expected<PopulationBeforeReplay, SyntheticParamsError> generate_synthetic_population(
-    rng::Seed seed, const SyntheticParams& params = {}, const ValidationBounds& bounds = {});
+    rng::Seed seed, const SyntheticParams& params = {}, const ValidationBounds& bounds = {},
+    rng::Replication replication = rng::Replication{0});
 
 }  // namespace microsim

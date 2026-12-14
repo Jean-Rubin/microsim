@@ -1,43 +1,19 @@
-// Point d'entrée de la CLI. Pour l'instant : version et aide.
-// La commande `run scenario.toml` arrive à la tâche 10 de docs/plan-J1.md.
+// Point d'entrée de la CLI (SPEC.md § 10, tâche 10). La logique vit dans
+// microsim_app (src/app/), appelée aussi par les tests.
 
-#include <cstdlib>
+#include "microsim/app/cli.hpp"
+
+#include <cstddef>
 #include <iostream>
 #include <span>
-#include <string_view>
-
-namespace {
-
-void print_usage(std::ostream& out) {
-    out << "Usage : microsim <commande>\n"
-           "\n"
-           "Commandes :\n"
-           "  --version   affiche la version\n"
-           "  --help      affiche cette aide\n"
-           "  run <scenario.toml>   (à venir)\n";
-}
-
-}  // namespace
+#include <string>
+#include <vector>
 
 int main(int argc, char* argv[]) {
-    const std::span<char*> args{argv, static_cast<std::size_t>(argc)};
-
-    if (args.size() < 2) {
-        print_usage(std::cerr);
-        return EXIT_FAILURE;
+    const std::span<char*> raw{argv, static_cast<std::size_t>(argc)};
+    std::vector<std::string> args;
+    for (std::size_t i = 1; i < raw.size(); ++i) {
+        args.emplace_back(raw[i]);
     }
-
-    const std::string_view command{args[1]};
-    if (command == "--version") {
-        std::cout << "microsim " << MICROSIM_VERSION << '\n';
-        return EXIT_SUCCESS;
-    }
-    if (command == "--help") {
-        print_usage(std::cout);
-        return EXIT_SUCCESS;
-    }
-
-    std::cerr << "Commande inconnue : " << command << "\n\n";
-    print_usage(std::cerr);
-    return EXIT_FAILURE;
+    return microsim::app::main(args, std::cout, std::cerr);
 }

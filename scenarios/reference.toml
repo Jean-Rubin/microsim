@@ -1,0 +1,3 @@
+# Législation de référence (droit en vigueur), sur la base commune.
+extends = "base.toml"
+name = "reference"

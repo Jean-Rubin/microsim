@@ -1,0 +1,17 @@
+# Base commune des scénarios de J1 (tâche 10). Seules les valeurs qui diffèrent
+# des défauts du code figurent ici ; le scénario complet s'obtient par
+# `microsim resolve scenarios/reference.toml`, et la liste des clés par
+# `microsim schema`. Sémantique de la fusion : docs/scenarios.md.
+
+[run]
+seed = 20201
+households = 2820   # environ 10⁴ personnes à T0
+last_year = 2070
+
+[legislation]
+backend = "catala"
+baremes = "../legislation/baremes"
+hypotheses_macro = "../params/hypotheses_macro.csv"   # scénario de référence du COR (RA 2026)
+
+[alignment]
+source = "fictive"  # cibles fictives de phase 1 (fictive_alignment, tâche 7)

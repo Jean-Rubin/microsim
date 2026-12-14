@@ -250,4 +250,12 @@ BatchResult CatalaBackend::service_rg(Year annee, const ServiceRgIn& in, const S
     return detail::to_batch_result(detail::run_rows(n, &service_row, &batch), in.person);
 }
 
+std::string_view catala_version() noexcept {
+    return MICROSIM_CATALA_VERSION;
+}
+
+std::string_view gmp_library_version() noexcept {
+    return ::gmp_version;  // macro de gmp.h : __gmp_version
+}
+
 }  // namespace microsim::legislation
