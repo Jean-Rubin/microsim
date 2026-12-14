@@ -91,6 +91,10 @@ Elle est neutralisée de façon ciblée (`__lsan_default_suppressions`, motif `l
 
 Sur un tas vide (premier appel d'un thread), `catala_malloc` calcule `ptr + sz` alors que `ptr` vaut `NULL`, avant de tester la place restante. C'est formellement indéfini, sans effet en pratique. UBSan de Clang 19 l'arrête (« applying non-zero offset to null pointer ») ; GCC 13 ne le relève pas. Le contrôle `pointer-overflow` est retiré pour la seule bibliothèque `microsim_catala_c` (`cmake/catala.cmake`). C'est l'objet de la seconde issue.
 
+### Appels de fermetures par un pointeur de type générique (tâche 10)
+
+Le runtime appelle les fermetures du code généré par un pointeur de fonction de type générique (`const void *(*)(const void **, const void *)`), différent du type réel de la fonction (« call to function closure_annees_retenues through pointer to incorrect function type », `catala_runtime.c`). C'est formellement indéfini en C, et c'est la conception du backend C de Catala. Seul Clang le contrôle (`-fsanitize=function`, inclus dans `-fsanitize=undefined` pour le C depuis Clang 17) : la CI Clang dev échouait depuis la tâche 8 sur les quatre tests de liquidation, masqués ensuite par une erreur de compilation. Ce contrôle est retiré pour la seule bibliothèque `microsim_catala_c` (`cmake/catala.cmake`), comme `pointer-overflow`. Pas encore signalé en amont.
+
 ### Tas désaligné après une erreur (tâche 8)
 
 `catala_malloc` est un allocateur par incrément qui **n'aligne pas** les blocs. Sur le chemin normal, les tailles demandées sont des multiples de 8 et l'alignement tient. Mais quand une `assertion` échoue, le code généré écrit la valeur fautive sur `stderr` (`catala_print`), et alloue au passage des chaînes de longueur quelconque. Les allocations suivantes sont alors désalignées (UBSan : « misaligned address … for type 'struct catala_array' »). L'adaptateur appelle `catala_free_all` après chaque ligne en échec, avant de reprendre : le tas repart d'un bloc neuf, aligné.

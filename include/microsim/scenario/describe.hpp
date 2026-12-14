@@ -29,6 +29,7 @@
 #include <optional>
 #include <string_view>
 #include <type_traits>
+#include <utility>
 
 namespace microsim {
 
@@ -269,10 +270,15 @@ inline constexpr bool kIsOptional<std::optional<T>> = true;
 
 /// Convertible en tout type de membre, sauf std::optional (initialisé par son
 /// constructeur convertissant, sinon l'initialisation serait ambiguë).
+/// Utilisé seulement dans des expressions non évaluées (requires) : le corps
+/// n'existe que pour Clang, qui refuse une fonction inline utilisée sans
+/// définition (-Wundefined-inline).
 struct AnyInit {
     template <class T>
         requires(!kIsOptional<T>)
-    constexpr operator T() const;  // NOLINT(google-explicit-constructor) : déclaré seulement, jamais appelé
+    [[noreturn]] operator T() const {  // NOLINT(google-explicit-constructor)
+        std::unreachable();
+    }
 };
 
 template <class T, class... A>

@@ -111,6 +111,16 @@ add_library(microsim_catala_c_sanitizer_exceptions INTERFACE)
 if("undefined" IN_LIST MICROSIM_SANITIZE)
   target_compile_options(microsim_catala_c_sanitizer_exceptions INTERFACE
     -fno-sanitize=pointer-overflow)
+  # Second défaut, vu par Clang seulement (-fsanitize=function, inclus dans
+  # -fsanitize=undefined pour le C depuis Clang 17, absent de GCC) : le runtime
+  # appelle les fermetures du code généré par un pointeur de fonction de type
+  # générique (catala_runtime.c, « call to function closure_annees_retenues
+  # through pointer to incorrect function type »). C'est la conception du
+  # backend C de Catala ; même traitement, pour cette seule bibliothèque.
+  if(CMAKE_C_COMPILER_ID MATCHES "Clang")
+    target_compile_options(microsim_catala_c_sanitizer_exceptions INTERFACE
+      -fno-sanitize=function)
+  endif()
 endif()
 
 target_link_libraries(microsim_catala_c
