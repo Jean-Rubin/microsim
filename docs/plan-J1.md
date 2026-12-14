@@ -58,7 +58,7 @@ Le choix des tâches 1 et 2 est délibéré : ce sont les incertitudes technique
     - Uniformes à 52 bits sur la grille (2m + 1) · 2⁻⁵³ : exactes, dans [2⁻⁵³, 1 − 2⁻⁵³], 2 par appel Philox. La variante naïve à 53 bits atteint 1.0 (`static_assert` à l'appui).
     - Garde-fou des identifiants de modules : `stream_name` est un `switch` sans `default`. Démonstration : `Salaires = 4` (doublon de `MarcheTravail`) donne `streams.hpp:40:9: error: duplicate case value` avec GCC 13 ; une fois la valeur remise, la compilation repasse.
     - Valeur figée de `uniform(...)` recalculée indépendamment par un Philox réécrit en Python (validé sur les vecteurs de référence `kat_vectors`, lignes 27 à 29).
-    - Graine sur 32 bits : suffisant si les graines sont attribuées (graine de base + réplication). Où placer l'indice de réplication reste à décider à la tâche 10 ; les 24 bits réservés de `ctr[3]` peuvent l'accueillir.
+    - Graine sur 32 bits : suffisant si les graines sont attribuées (graine de base + réplication). Indice de réplication : bits 31..8 de `ctr[3]`, décidé à la tâche 10.
     - TSan et OpenMP : `libgomp` n'est pas instrumentée, d'où un faux positif de GCC + TSan sur le test multi-thread (barrière de fin de région invisible). Choix retenu :
       - avec Clang, Archer (`libarcher_static.a`, lié dans le binaire de test) et une suppression limitée à `libomp` (`tests/tsan_suppressions.cpp`, `called_from_lib:libomp.so.5`) ;
       - sans Archer, 10 avertissements ; avec Archer, 2, internes à `libomp` (verrou initialisé puis pris au démarrage des threads) ; avec la suppression, 0 ;
@@ -447,11 +447,28 @@ Le choix des tâches 1 et 2 est délibéré : ce sont les incertitudes technique
       - Vérifié en local : `scripts/check-full.sh` avec GCC 13 : dev 99/99, tsan 87/87 (sans `[omp]`), release 99/99, `clerk test` vert en interprété et en C (36 min 49 s).
       - Tests `[fast]` : 10,5 s → environ 23 s (dev, ASan) : les tests moteur rejouent leur population (jusqu'à 3,5 s pour les deux tests « 1 et 4 threads », qui doivent dépasser 4 096 vivants).
 
-- [ ] **10. Scénarios et sorties**
+- [x] **10. Scénarios et sorties**
   - Lecture TOML (toml++) avec base + surcouches.
   - `microsim run scenario.toml`.
   - Sorties Parquet (Arrow) et manifeste (hash git, hash des paramètres, graine, version Catala).
   - *Fin* : deux exécutions avec le même scénario produisent des sorties identiques octet pour octet (hors horodatage du manifeste).
+  - *Notes* (référence : `docs/scenarios.md`) :
+    - **Scénarios** : toml++ 3.5.1 (`TOML_EXCEPTIONS=0`). Chaîne explicite `extends` (relative au fichier, 16 fichiers au plus, cycles détectés) ; tables fusionnées en profondeur, tout le reste remplacé ; clé inconnue en erreur avec la liste des clés valides ; chaque fichier et chaque `--set` validé seul avant la fusion, pour attribuer chaque faute à sa source (fichier, ligne, colonne, chemin de la clé, type attendu et trouvé). Entier accepté pour un flottant (|n| ≤ 2⁵³), jamais l'inverse.
+    - **Source de vérité** : les structures C++ portent types et défauts ; un descripteur par structure (`scenario/describe.hpp`) donne clés et documentation ; décodage, forme canonique et schéma commenté (`microsim schema`, figé dans `tests/golden/scenario-defaut.toml`) en sont dérivés. Membre non décrit : `static_assert(fully_described<T>())` (comptage des membres d'agrégat).
+      - **Écart à SPEC.md § 8.2** : le schéma est dérivé des structures, pas l'inverse (SPEC mise à jour).
+    - **Hash** : SHA-256 (FIPS 180-4, implémentation du projet) de la forme canonique du scénario résolu ; fichiers d'entrée remplacés par le hash de leur contenu. `--set` et surcouche équivalente : même hash et mêmes octets (testé).
+    - **Réplications** : indice dans `ctr[3]` bits 31..8 (2²⁴ réplications), génération de la population comprise ; la réplication 0 redonne exactement les tirages antérieurs (valeur figée dans `test_rng.cpp`).
+    - **Sorties** : agrégats par (réplication, année, sexe, génération, diplôme), états au 1/1 suivant, journal d'alignement (θ), panel en option (tables du schéma, pensions annuelles). Place des écarts appariés réservée (`paired` dans le manifeste). Dossier `runs/<nom>-<hash court>/` réservé par `create_directory`, suffixe `-2`, `-3`… : jamais d'écrasement ; manifeste écrit en dernier. Codes de retour : 1 usage, 2 scénario, 3 simulation, 4 écriture (testés en processus, par `app::main`).
+    - **Manifeste** : hash du scénario, chaîne, `--set`, entrées, graine, réplications ; commit git, modifications non commitées et SHA-256 du diff, à la **construction** (`cmake/build_info.cmake`) ; compilateur, type de build, options effectives, versions de Catala, GMP, Arrow, toml++, libstdc++, OpenMP ; threads, horodatage. Seuls les champs de `run` diffèrent entre deux exécutions (testé).
+    - **Arrow** : 26.0.1, construit depuis les sources une fois par compilateur dans `.deps-cache/` (statique, minimal, dépendances embarquées, sans SIMD à l'exécution), clé de cache CI par compilateur. Première configuration : 160 s (téléchargements compris) ; installation 53 Mo ; binaire +18 Mo (13,6 Mo sans symboles). Arrow n'apparaît que dans `src/output/parquet.cpp`.
+    - **Déterminisme** : niveau vérifié par le test, octets identiques (réglages épinglés : version d'Arrow, un thread d'écriture, groupes de lignes, zstd 3, sans index de pages), plus relecture du contenu décodé. Flottants : `-ffp-contract=off -fno-fast-math`, options dangereuses refusées à la configuration, `#error` sur `__FAST_MATH__`.
+      - Mesuré, scénario `reference` (2 820 foyers, 2020-2070), GCC 13.3 : mêmes octets pour les quatre fichiers en release (`-O3`) à 1 et 4 threads, en dev (`-O0`, ASan/UBSan) et en tsan (`-O2`, 1 thread).
+      - **Non mesuré** : GCC contre Clang. Clang 19 est installé mais pas `libomp-19-dev`, nécessaire à OpenMP. La CI construit avec les deux compilateurs sans comparer leurs sorties.
+    - **Mesures** (release, GCC 13, WSL2) : `microsim run scenarios/reference.toml` en 6,7 s (1 thread) et 6,9 s (4 threads), pic RSS 110 Mo, 9 871 personnes à T0 ; sorties 440 Kio (agrégats 30 802 lignes, états 80 528, alignement 11 781).
+    - **Tests lents sous sanitizers** : populations divisées par 10 (`tests/support/test_scale.hpp`, `slow_test_size`) ; seuils de taille divisés d'autant ; bande « 10⁴ personnes » élargie de √10 (erreur relative d'échantillonnage). Le test χ² « θ = 1 » n'a plus de puissance à 10⁴ (aucune cellule à 20 décès attendus) : étiquette `[full_size]`, écarté sous sanitizers, vérifié en release. Tests `[slow]` en dev : 3 min 34 s (≈ 1 h estimée auparavant, d'après 138 s pour la seule simulation 10⁴) ; release inchangé.
+    - **Compilation bornée par la mémoire** (`cmake/job_pools.cmake`) : le build tsan a été tué par le noyau (22 compilations de 550 à 700 Mio sur 7,7 Gio). Pools Ninja : 800 Mio par compilation, 2 Gio par édition de liens (9 et 3 ici), aussi pour la construction d'Arrow.
+    - **Faux positif TSan** relevé : le binaire `microsim` (tsan, GCC) signale des courses à 4 threads entre une variable de pile écrite avant une région OpenMP et sa lecture dans la région (`transitions.cpp:203`) ; libgomp n'est pas instrumentée (même raison que l'exclusion des tests `[omp]`).
+    - Vérifié en local : `scripts/check-full.sh` avec GCC 13 : dev 118/118, tsan 107/107 (sans `[omp]`), release 119/119, `clerk test` vert en interprété et en C.
 
 - [ ] **11. Premier contrefactuel**
   - Scénario « âge légal + 1 an », exécuté avec la référence en nombres aléatoires communs ; écarts appariés en sortie.

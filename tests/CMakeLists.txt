@@ -32,6 +32,12 @@ target_compile_definitions(microsim_tests PRIVATE
   MICROSIM_LEGISLATION_DIR="${PROJECT_SOURCE_DIR}/legislation"
   MICROSIM_PARAMS_DIR="${PROJECT_SOURCE_DIR}/params"
   MICROSIM_TESTS_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+# Tests [slow] sur des populations réduites sous sanitizers (support/test_scale.hpp).
+if(MICROSIM_SANITIZE)
+  target_compile_definitions(microsim_tests PRIVATE MICROSIM_TEST_SANITIZED=1)
+else()
+  target_compile_definitions(microsim_tests PRIVATE MICROSIM_TEST_SANITIZED=0)
+endif()
 
 target_link_libraries(microsim_tests PRIVATE
   microsim_core microsim_legislation microsim_app microsim_warnings microsim_sanitizers Catch2::Catch2WithMain
@@ -87,6 +93,7 @@ endif()
 #   [fast] : tests unitaires rapides, lancés par le hook Stop
 #   [slow] : tests longs (propriétés massives, différentiels), lancés en CI
 #   [omp]  : tests qui ouvrent des régions OpenMP (voir TSan ci-dessus)
+#   [full_size] : tests [slow] valables seulement à la taille de référence (ci-dessous)
 #
 # Tests de propriétés (RapidCheck) : graine fixée sous ctest, pour qu'un test ne
 # puisse pas échouer « parfois ». Lancé directement, le binaire tire une graine
@@ -97,8 +104,15 @@ catch_discover_tests(microsim_tests
   TEST_SPEC "[fast]${_microsim_test_spec_suffix}"
   PROPERTIES LABELS fast ENVIRONMENT "${_microsim_rc_params}")
 
+# [full_size] : tests [slow] qui n'ont de sens qu'à la taille de référence
+# (puissance statistique) ; écartés sous sanitizers, où les populations des
+# tests [slow] sont divisées par 10 (support/test_scale.hpp).
+set(_microsim_slow_spec_suffix "${_microsim_test_spec_suffix}")
+if(MICROSIM_SANITIZE)
+  string(APPEND _microsim_slow_spec_suffix "~[full_size]")
+endif()
 catch_discover_tests(microsim_tests
-  TEST_SPEC "[slow]${_microsim_test_spec_suffix}"
+  TEST_SPEC "[slow]${_microsim_slow_spec_suffix}"
   PROPERTIES LABELS slow ENVIRONMENT "${_microsim_rc_params}")
 
 # Tests d'échec de compilation (registre des modules, tâche 4). Chaque cas est

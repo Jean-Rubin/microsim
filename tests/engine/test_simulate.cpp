@@ -12,6 +12,7 @@
 #include "support/engine_support.hpp"
 #include "support/population_equal.hpp"
 #include "support/population_gen.hpp"
+#include "support/test_scale.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <omp.h>  // omp_get_max_threads (test lent)
@@ -243,7 +244,8 @@ TEST_CASE("moteur : nombres aléatoires communs, une réforme d'une seule cause"
 
 TEST_CASE("moteur : 10⁵ personnes vivantes, 2020-2070, validate chaque année, temps mesuré",
           "[slow][engine][omp]") {
-    Population pop = replayed_population(kSeed, 31'000);
+    // 10⁴ personnes sous sanitizers (support/test_scale.hpp).
+    Population pop = replayed_population(kSeed, slow_test_size(31'000));
     const AnnualScheduler scheduler = make_annual_scheduler(kParams, reference_legislation());
     const std::size_t initial_persons = pop.size<Persons>();
     const std::size_t initial_episodes = pop.size<Episodes>();

@@ -15,6 +15,7 @@
 
 #include <cmath>
 #include <limits>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -48,8 +49,12 @@ app::RunResult run_ok(const fs::path& scenario, const fs::path& out, int threads
 /// Fichiers de sortie (chemins relatifs) d'un manifeste.
 std::vector<std::string> output_paths(const toml::table& manifest) {
     std::vector<std::string> paths;
-    for (const auto& o : *manifest["outputs"].as_array()) {
-        paths.push_back(std::string{*o.as_table()->get_as<std::string>("path")});
+    const toml::array* outputs = manifest["outputs"].as_array();
+    REQUIRE(outputs != nullptr);
+    for (const auto& o : *outputs) {
+        const std::optional<std::string> path = o.at_path("path").value<std::string>();
+        REQUIRE(path.has_value());
+        paths.push_back(*path);
     }
     return paths;
 }

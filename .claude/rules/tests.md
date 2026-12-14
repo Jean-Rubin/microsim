@@ -5,6 +5,7 @@ paths:
 - Chaque `TEST_CASE` porte l'étiquette `[fast]` ou `[slow]`, plus une étiquette de domaine (`[types]`, `[rng]`, `[population]`…).
   - `[fast]` : moins d'une seconde au total pour le fichier, lancé par le hook `Stop`.
   - `[slow]` : tests de propriétés massifs, tests différentiels, non-régression sur une population complète.
+  - Taille d'un test `[slow]` : `slow_test_size(référence)` (`tests/support/test_scale.hpp`) ; référence en release, divisée par 10 sous sanitizers. Un test qui n'a de sens qu'à la taille de référence (puissance statistique) porte en plus `[full_size]` : écarté sous sanitizers.
 - Les garanties de typage se testent par des `static_assert` sur des *concepts* (voir `test_types.cpp`), pas par des tests d'exécution.
 - Tests statistiques (durées simulées comparées aux lois théoriques, etc.) :
   - graine fixée ;

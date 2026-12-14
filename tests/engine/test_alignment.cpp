@@ -12,6 +12,7 @@
 #include "microsim/rng/philox.hpp"
 #include "support/engine_support.hpp"
 #include "support/population_gen.hpp"
+#include "support/test_scale.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -490,8 +491,13 @@ double death_lambda(const MortalityParams& m, Sex sex, Date birth, Date from, Da
 
 }  // namespace
 
+// [full_size] : à 10⁴ personnes, aucune cellule n'atteint 20 décès attendus et le
+// test n'a plus de puissance ; écarté sous sanitizers (support/test_scale.hpp).
 TEST_CASE("alignement : θ = 1 retrouvé par cellule, cible = espérance sans alignement, 10⁵ personnes",
-          "[slow][alignment][omp]") {
+          "[slow][alignment][omp][full_size]") {
+    if constexpr (kSanitizedBuild) {
+        SKIP("statistique à 10⁵ personnes : vérifiée dans les builds sans sanitizers");
+    }
     // Cible de chaque cellule (sexe × âge atteint) de décès en 2020 : T = round(Σ pᵢ).
     // Par cellule, zc = (θc − 1)/σc avec σc de la méthode delta (voir le test du
     // solveur). On ne garde que les cellules d'au moins 20 décès attendus (loi de
@@ -555,7 +561,9 @@ TEST_CASE("alignement : dérive de θ sous les cibles fictives, 10⁵ personnes,
     // 4 erreurs-types de la pente, calculées sur les résidus.
     const EngineParams params = aligned_params(2020y, 2070y);
     const EngineParams plain{};
-    const Population initial = replayed_population(kSeed, 31'000);
+    // 10⁴ personnes sous sanitizers (support/test_scale.hpp) : la tolérance
+    // s'étalonne sur l'erreur-type de la pente.
+    const Population initial = replayed_population(kSeed, slow_test_size(31'000));
 
     Population unaligned = initial;
     auto t = steady_clock::now();
