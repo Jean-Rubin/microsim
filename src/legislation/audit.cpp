@@ -93,6 +93,7 @@ std::vector<AuditFinding> audit_legislation(const Population& pop, const Context
     const auto pn_kind = pop.get<pensions::Kind>();
     const auto pn_start = pop.get<pensions::Start>();
     const auto pn_amount = pop.get<pensions::MonthlyAmount>();
+    const auto pn_amount_at_start = pop.get<pensions::AmountAtStart>();
     const auto birth = pop.get<persons::BirthDate>();
     const auto death = pop.get<persons::DeathDate>();
     std::vector<PensionId> pensions;
@@ -116,6 +117,9 @@ std::vector<AuditFinding> audit_legislation(const Population& pop, const Context
         if (failed[p.value()] == 0 && liq.statut(i) == StatutLiquidation::DroitNonOuvert) {
             out.push_back({AuditKind::LiquidationRefusee, p, year_of(liq.effet(i))});
             failed[p.value()] = 1;
+        }
+        if (failed[p.value()] == 0 && amount[i] != pn_amount_at_start[pensions[i]]) {
+            out.push_back({AuditKind::PensionAtStartMismatch, p, year_of(liq.effet(i))});
         }
     }
     Year earliest = as_of_year;

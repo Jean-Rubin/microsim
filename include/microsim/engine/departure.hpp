@@ -30,9 +30,12 @@
 // que la date candidate avance dans l'année, la durée projetée ne diminue pas
 // (la fenêtre du bilan s'allonge), l'âge et la durée requise ne changent que dans
 // le sens favorable (bascule du 1er septembre 2026, LFSS 2026), et les leviers de
-// réforme (ReformeRg) sont des constantes. Aucune monotonie n'est supposée entre
-// janvier et novembre. tests/engine/test_departure.cpp compare le module à un
-// balayage complet des 12 mois, en 2020, 2026 et 2027. Sans (1), les candidats
+// réforme (ReformeRg) sont constants dans chaque année civile : le décalage de
+// l'âge d'ouverture ne dépend que de la génération et d'une date d'effet, qui est
+// un 1er janvier (contrôlé par check_scenario, tâche 11). Aucune monotonie n'est
+// supposée entre janvier et novembre. tests/engine/test_departure.cpp compare le
+// module à un balayage complet des 12 mois, en 2020, 2026 et 2027, puis sous la
+// réforme de la tâche 11 en 2027 et 2028. Sans (1), les candidats
 // encore loin de l'âge d'ouverture (55 à 61 ans) coûteraient 12 essais par an.
 //
 // Le résultat va dans persons::PlannedRetirement (nullopt pour tous les autres),

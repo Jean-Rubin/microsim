@@ -1,5 +1,7 @@
 #include "microsim/scenario/toml_text.hpp"
 
+#include <cstdio>
+
 #include <algorithm>
 #include <array>
 #include <charconv>
@@ -50,6 +52,10 @@ std::string render(const Value& value) {
                 return format_double(x);
             } else if constexpr (std::is_same_v<T, std::string>) {
                 return quote(x);
+            } else if constexpr (std::is_same_v<T, LocalDate>) {
+                char buf[16];
+                std::snprintf(buf, sizeof buf, "%04d-%02u-%02u", static_cast<int>(x.year), x.month, x.day);
+                return buf;
             } else if constexpr (std::is_same_v<T, std::shared_ptr<Array>>) {
                 std::string s = "[";
                 for (std::size_t i = 0; i < x->size(); ++i) {

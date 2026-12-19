@@ -698,6 +698,12 @@ Mutation pension_amount_negative(Population pop) {
     return {std::move(pop), pn};
 }
 
+Mutation pension_amount_at_start_negative(Population pop) {
+    const PensionId pn = choose(rows_of<Pensions>(pop));
+    pop.get_mut<pensions::AmountAtStart>()[pn] = Cents{-draw(1, 100'000)};
+    return {std::move(pop), pn};
+}
+
 /// Copie d'une pension : même (personne, régime, type) ; la copie est signalée.
 Mutation pension_duplicate(Population pop) {
     const PensionId pn = choose(rows_of<Pensions>(pop));
@@ -838,6 +844,7 @@ Mutation mutate(InvariantId id, Population pop) {
         case InvariantId::PensionAfterAsOf: return pension_after_as_of(std::move(pop));
         case InvariantId::PensionAfterDeath: return pension_after_death(std::move(pop));
         case InvariantId::PensionAmountNegative: return pension_amount_negative(std::move(pop));
+        case InvariantId::PensionAmountAtStartNegative: return pension_amount_at_start_negative(std::move(pop));
         case InvariantId::PensionDuplicate: return pension_duplicate(std::move(pop));
         case InvariantId::EpisodeGap: return episode_gap(std::move(pop));
         case InvariantId::AliveWithoutOpenEpisode: return alive_without_open_episode(std::move(pop));

@@ -22,6 +22,7 @@
 #include <chrono>
 #include <cstddef>
 #include <optional>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -189,7 +190,15 @@ TEST_CASE("départ : le module égale un balayage complet des 12 mois", "[fast][
     // Propriété P de departure.hpp : seul décembre est essayé pour tous. On
     // compare à la recherche naïve (12 essais par candidat), planifiant 2020,
     // 2026 (bascule du 1/9/2026) et 2027, sur une population générée rejouée.
-    const legislation::ContexteRg& ctx = reference_legislation();
+    // Puis sous la réforme de la tâche 11 (AOD + 12 mois, nés à compter de 1965,
+    // effet à compter du 1/1/2028) : 2027 (sans effet) et 2028 (avec effet). Ses
+    // leviers sont constants dans chaque année civile, P doit tenir.
+    legislation::ReformeRg aod;
+    aod.decalage_age_ouverture_droits = months{12};
+    aod.decalage_aod_nes_a_partir_du = ymd(1965, 1, 1);
+    aod.decalage_aod_effet_a_partir_du = ymd(2028, 1, 1);
+    const TestLegislation reforme{aod};
+    const legislation::ContexteRg& reference = reference_legislation();
     const Population initial = replayed_population(kSeed, 60);
     const DepartureParams dp;
     const std::size_t n = initial.size<Persons>();
@@ -202,7 +211,11 @@ TEST_CASE("départ : le module égale un balayage complet des 12 mois", "[fast][
         initial.get<droits_rg::TrimestresCotises>(), initial.get<droits_rg::TrimestresAssimiles>()};
     const auto birth = initial.get<persons::BirthDate>();
 
-    for (const Year annee : {2020y, 2026y, 2027y}) {
+    const std::vector<std::pair<const legislation::ContexteRg*, Year>> runs{
+        {&reference, 2020y}, {&reference, 2026y}, {&reference, 2027y}, {&reforme.context(), 2027y},
+        {&reforme.context(), 2028y}};
+    for (const auto& [ctx_ptr, annee] : runs) {
+        const legislation::ContexteRg& ctx = *ctx_ptr;
         // Module.
         Population pop = initial;
         const TauxPlein module{dp, ctx};
@@ -248,7 +261,7 @@ TEST_CASE("départ : le module égale un balayage complet des 12 mois", "[fast][
             INFO("année " << static_cast<int>(annee) << ", personne " << p.value());
             CHECK(pop.get<persons::PlannedRetirement>()[p] == expected);
         }
-        INFO("année " << static_cast<int>(annee));
+        INFO("année " << static_cast<int>(annee) << (ctx_ptr == &reference ? ", référence" : ", réforme"));
         CHECK(candidates > 0);
         CHECK(departures > 0);
     }

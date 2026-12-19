@@ -78,10 +78,11 @@ inline const legislation::ContexteRg& reference_legislation() {
 }
 
 /// Population synthétique générée puis rejouée avec la législation de référence.
-inline Population replayed_population(rng::Seed seed, std::uint32_t households, const EngineParams& params = {}) {
+inline Population replayed_population(rng::Seed seed, std::uint32_t households, const EngineParams& params = {},
+                                      rng::Replication replication = rng::Replication{0}) {
     SyntheticParams sp;
     sp.households = households;
-    auto generated = generate_synthetic_population(seed, sp);
+    auto generated = generate_synthetic_population(seed, sp, {}, replication);
     REQUIRE(generated.has_value());
     auto replayed = rejouer_droits(std::move(*generated), reference_legislation(), params.departure);
     REQUIRE(replayed.has_value());

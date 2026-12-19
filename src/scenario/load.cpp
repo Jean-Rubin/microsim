@@ -17,6 +17,7 @@
 #include <cmath>
 #include <concepts>
 #include <cstdint>
+#include <cstdio>
 #include <limits>
 #include <map>
 #include <optional>
@@ -177,6 +178,8 @@ std::string expected_type() {
         return "flottant fini";
     } else if constexpr (std::is_same_v<T, Year>) {
         return "année (entier)";
+    } else if constexpr (std::is_same_v<T, Date>) {
+        return "date (AAAA-MM-JJ)";
     } else if constexpr (std::is_integral_v<T>) {
         return "entier dans [" + std::to_string(std::numeric_limits<T>::min()) + ", " +
                std::to_string(std::numeric_limits<T>::max()) + "]";
@@ -388,6 +391,22 @@ void decode_value(toml::node& node, T& out, const std::string& key, DecodeContex
             }
             out = Year{y};
         }
+    } else if constexpr (std::is_same_v<T, Date>) {
+        // Date locale TOML seulement : ni chaîne, ni date avec heure.
+        const auto* d = node.as_date();
+        if (d == nullptr) {
+            add_error(ctx, ScenarioErrorKind::WrongType, key, expected_type<T>(), &node);
+            return;
+        }
+        const toml::date v = d->get();
+        const std::chrono::year_month_day ymd{std::chrono::year{static_cast<int>(v.year)},
+                                              std::chrono::month{static_cast<unsigned>(v.month)},
+                                              std::chrono::day{static_cast<unsigned>(v.day)}};
+        if (!ymd.ok()) {
+            add_error(ctx, ScenarioErrorKind::OutOfRange, key, "date valide du calendrier", &node);
+            return;
+        }
+        out = Date{ymd};
     } else if constexpr (std::is_integral_v<T>) {
         decode_integer(node, out, key, ctx, expected_type<T>());
     } else if constexpr (kIsDuration<T> || kIsQuantity<T>) {
@@ -568,6 +587,10 @@ std::optional<toml_text::Value> encode_value(const T& v, const std::string& key,
         return Value{v};
     } else if constexpr (std::is_same_v<T, Year>) {
         return Value{std::int64_t{static_cast<int>(v)}};
+    } else if constexpr (std::is_same_v<T, Date>) {
+        const std::chrono::year_month_day ymd{v};
+        return Value{toml_text::LocalDate{static_cast<int>(ymd.year()), static_cast<unsigned>(ymd.month()),
+                                          static_cast<unsigned>(ymd.day())}};
     } else if constexpr (std::is_integral_v<T>) {
         return Value{static_cast<std::int64_t>(v)};
     } else if constexpr (kIsDuration<T>) {
@@ -739,6 +762,14 @@ std::optional<std::vector<LoadedFile>> load_chain(const fs::path& leaf, Scenario
 
 // --- Contrôles du scénario résolu --------------------------------------------------
 
+std::string date_text(Date d) {
+    const std::chrono::year_month_day ymd{d};
+    char buf[16];
+    std::snprintf(buf, sizeof buf, "%04d-%02u-%02u", static_cast<int>(ymd.year()),
+                  static_cast<unsigned>(ymd.month()), static_cast<unsigned>(ymd.day()));
+    return buf;
+}
+
 void check_scenario(const Scenario& s, ScenarioErrors& errors) {
     auto err = [&](ScenarioErrorKind kind, std::string key, std::string expected, std::string found = {}) {
         errors.push_back(ScenarioError{kind, "scénario résolu", std::move(key), std::move(expected), std::move(found)});
@@ -774,6 +805,33 @@ void check_scenario(const Scenario& s, ScenarioErrors& errors) {
     }
     if (auto reason = check_alignment(AlignmentParams{s.alignment.theta, {}})) {
         err(ScenarioErrorKind::InvalidValue, "alignment.theta", std::string{*reason});
+    }
+    // Réforme de l'âge d'ouverture (tâche 11, SPEC.md § 7.5). La date d'effet est
+    // obligatoire : un décalage sans date s'appliquerait dès T0, alors que le
+    // rejeu a planifié les départs de T0 avec le droit en vigueur. Un 1er janvier,
+    // pour que les leviers restent constants dans chaque année civile (propriété P
+    // de TauxPlein, engine/departure.hpp).
+    const legislation::ReformeRg& rf = s.legislation.reforme_rg;
+    constexpr std::string_view kEffet = "legislation.reforme_rg.decalage_aod_effet_a_partir_du";
+    if (rf.decalage_age_ouverture_droits && !rf.decalage_aod_effet_a_partir_du) {
+        err(ScenarioErrorKind::MissingKey, std::string{kEffet},
+            "date d'effet du décalage de l'âge d'ouverture (obligatoire avec decalage_age_ouverture_droits)");
+    }
+    if (rf.decalage_aod_effet_a_partir_du) {
+        const std::chrono::year_month_day e{*rf.decalage_aod_effet_a_partir_du};
+        const std::string found = date_text(*rf.decalage_aod_effet_a_partir_du);
+        if (e.month() != std::chrono::January || e.day() != std::chrono::day{1}) {
+            err(ScenarioErrorKind::InvalidValue, std::string{kEffet}, "un 1er janvier", found);
+        } else if (e.year() <= s.synthetic.t0) {
+            err(ScenarioErrorKind::InvalidValue, std::string{kEffet},
+                "au plus tôt le 1er janvier de synthetic.t0 + 1 (le rejeu planifie les départs de T0 "
+                "avec le droit en vigueur)",
+                found);
+        }
+    }
+    if ((rf.decalage_aod_nes_a_partir_du || rf.decalage_aod_effet_a_partir_du) && !rf.decalage_age_ouverture_droits) {
+        err(ScenarioErrorKind::MissingKey, "legislation.reforme_rg.decalage_age_ouverture_droits",
+            "décalage de l'âge d'ouverture (son champ d'application est donné sans lui)");
     }
     if (s.output.row_group_rows == 0) {
         err(ScenarioErrorKind::InvalidValue, "output.row_group_rows", "au moins 1", "0");

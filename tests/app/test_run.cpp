@@ -131,10 +131,12 @@ TEST_CASE("run : --set et surcouche équivalente donnent les mêmes sorties", "[
     const auto base = dir.write("petit.toml", small_scenario());
     const auto overlay =
         dir.write("reforme.toml", "extends = \"petit.toml\"\n[run]\nreplications = 1\n"
-                                  "[legislation.reforme_rg]\ndecalage_age_ouverture_droits = 8\n");
+                                  "[legislation.reforme_rg]\ndecalage_age_ouverture_droits = 8\n"
+                                  "decalage_aod_effet_a_partir_du = 2021-01-01\n");
     const app::RunResult a = run_ok(overlay, dir.path() / "a", 2);
-    const app::RunResult b = run_ok(
-        base, dir.path() / "b", 2, {"run.replications=1", "legislation.reforme_rg.decalage_age_ouverture_droits=8"});
+    const app::RunResult b = run_ok(base, dir.path() / "b", 2,
+                                    {"run.replications=1", "legislation.reforme_rg.decalage_age_ouverture_droits=8",
+                                     "legislation.reforme_rg.decalage_aod_effet_a_partir_du=2021-01-01"});
     CHECK(a.run_dir.filename() == b.run_dir.filename());  // même nom, même hash court
     const auto files = output_paths(a.manifest);
     REQUIRE(files == output_paths(b.manifest));
@@ -145,7 +147,7 @@ TEST_CASE("run : --set et surcouche équivalente donnent les mêmes sorties", "[
     // Les --set sont inscrits dans le manifeste.
     const auto* sets = b.manifest["scenarios"][0]["sets"].as_array();
     REQUIRE(sets != nullptr);
-    CHECK(sets->size() == 2);
+    CHECK(sets->size() == 3);
     CHECK(a.manifest["scenarios"][0]["sha256"] == b.manifest["scenarios"][0]["sha256"]);
 }
 
