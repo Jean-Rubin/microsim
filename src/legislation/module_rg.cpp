@@ -108,7 +108,8 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
             }
             v.append<Pensions>(Field<pensions::Person>{p}, Field<pensions::Regime>{Regime::Rg},
                                Field<pensions::Kind>{PensionKind::DroitPropre}, Field<pensions::Start>{liq.effet(i)},
-                               Field<pensions::MonthlyAmount>{liq.pension_mensuelle(i)});
+                               Field<pensions::MonthlyAmount>{liq.pension_mensuelle(i)},
+                               Field<pensions::AmountAtStart>{liq.pension_mensuelle(i)});
         }
     }
 

@@ -106,6 +106,10 @@ struct Regime : Column<Pensions, microsim::Regime>, WriteOnce {};
 struct Kind : Column<Pensions, PensionKind>, WriteOnce {};
 struct Start : Column<Pensions, Date>, WriteOnce {};  // date d'effet
 struct MonthlyAmount : Column<Pensions, Cents> {};  // montant mensuel brut courant
+// Montant mensuel brut à la date d'effet, avant toute revalorisation (tâche 11) :
+// MonthlyAmount est réécrit à chaque 1er janvier, la pension à la liquidation ne
+// se lirait plus après coup.
+struct AmountAtStart : Column<Pensions, Cents>, WriteOnce {};
 }  // namespace pensions
 
 // Journal de l'alignement démographique (tâche 7, engine/alignment.hpp) : une
@@ -148,7 +152,7 @@ using DroitsRgTable = Table<DroitsRg, droits_rg::Person, droits_rg::Year,
                             droits_rg::SalairePorteAuCompte, droits_rg::TrimestresCotises,
                             droits_rg::TrimestresAssimiles>;
 using PensionsTable = Table<Pensions, pensions::Person, pensions::Regime, pensions::Kind,
-                            pensions::Start, pensions::MonthlyAmount>;
+                            pensions::Start, pensions::MonthlyAmount, pensions::AmountAtStart>;
 
 using AlignmentLogTable =
     Table<AlignmentLog, alignment_log::Year, alignment_log::Event, alignment_log::Sex, alignment_log::AgeMin,

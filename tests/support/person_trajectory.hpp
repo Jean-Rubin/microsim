@@ -1,0 +1,63 @@
+#pragma once
+
+// Trajectoire complète d'une personne, extraite de toutes les tables (tâche 11).
+//
+// Deux populations simulées sous deux législations n'ont pas les mêmes indices
+// de lignes : les tables ne font que croître, et une personne qui diverge décale
+// les identifiants d'épisodes, de droits et de pensions de toutes les suivantes.
+// La comparaison « bit à bit » se fait donc personne par personne, sur ces
+// extraits sans identifiants de lignes, dans l'ordre chronologique.
+
+#include "microsim/population/population.hpp"
+#include "microsim/population/schema.hpp"
+#include "microsim/table/group_index.hpp"
+
+#include <optional>
+#include <tuple>
+#include <vector>
+
+namespace microsim::testing {
+
+struct PersonRecord {
+    std::tuple<Sex, Diploma, Date, std::optional<Date>, HouseholdId, std::optional<Date>> person;
+    std::vector<std::tuple<Date, std::optional<Date>, EpisodeState, Cents>> episodes;
+    std::vector<std::tuple<Year, Cents, Trimestres, Trimestres>> droits;
+    std::vector<std::tuple<Regime, PensionKind, Date, Cents, Cents>> pensions;
+    std::vector<std::tuple<Year, LegislationCall, legislation::LegislationError>> legislation_log;
+
+    friend bool operator==(const PersonRecord&, const PersonRecord&) = default;
+};
+
+/// Extraits de toutes les personnes, indexés par PersonId.
+inline std::vector<PersonRecord> person_records(const Population& pop) {
+    const std::size_t n = pop.size<Persons>();
+    std::vector<PersonRecord> out(n);
+    for (const PersonId p : pop.table<Persons>().row_ids()) {
+        out[p.value()].person = {pop.get<persons::Sex>()[p],       pop.get<persons::Diploma>()[p],
+                                 pop.get<persons::BirthDate>()[p], pop.get<persons::DeathDate>()[p],
+                                 pop.get<persons::Household>()[p], pop.get<persons::PlannedRetirement>()[p]};
+    }
+    for (const EpisodeId e : pop.table<Episodes>().row_ids()) {
+        out[pop.get<episodes::Person>()[e].value()].episodes.emplace_back(
+            pop.get<episodes::Start>()[e], pop.get<episodes::End>()[e], pop.get<episodes::State>()[e],
+            pop.get<episodes::Wage>()[e]);
+    }
+    for (const DroitsRgId d : pop.table<DroitsRg>().row_ids()) {
+        out[pop.get<droits_rg::Person>()[d].value()].droits.emplace_back(
+            pop.get<droits_rg::Year>()[d], pop.get<droits_rg::SalairePorteAuCompte>()[d],
+            pop.get<droits_rg::TrimestresCotises>()[d], pop.get<droits_rg::TrimestresAssimiles>()[d]);
+    }
+    for (const PensionId r : pop.table<Pensions>().row_ids()) {
+        out[pop.get<pensions::Person>()[r].value()].pensions.emplace_back(
+            pop.get<pensions::Regime>()[r], pop.get<pensions::Kind>()[r], pop.get<pensions::Start>()[r],
+            pop.get<pensions::AmountAtStart>()[r], pop.get<pensions::MonthlyAmount>()[r]);
+    }
+    for (const LegislationLogId l : pop.table<LegislationLog>().row_ids()) {
+        out[pop.get<legislation_log::Person>()[l].value()].legislation_log.emplace_back(
+            pop.get<legislation_log::Year>()[l], pop.get<legislation_log::Call>()[l],
+            pop.get<legislation_log::Error>()[l]);
+    }
+    return out;
+}
+
+}  // namespace microsim::testing

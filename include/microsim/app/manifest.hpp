@@ -11,8 +11,12 @@
 //                duration_seconds, threads ;
 //   scenarios  : [{ name, sha256, short_hash, chain [{path, sha256}], sets,
 //                inputs [{key, path, sha256}], seed, replications, households,
-//                persons_t0 (par réplication) }] — un seul en J1 ;
-//   paired     : [] — écarts appariés, réservé à la tâche 11 ;
+//                persons_t0 (par réplication) }] — un pour `run`, deux pour
+//                `compare` (référence puis réforme) ;
+//   paired     : [] pour `run` ; pour `compare` (tâche 11), une entrée
+//                { reference, scenario, persons (somme sur les réplications),
+//                diagnostics { none, at_reference_departure, legislation_only,
+//                other } : effectifs de divergence_kind, files [chemins] } ;
 //   code       : git_commit, git_dirty, git_diff_sha256 (état à la construction) ;
 //   toolchain  : compiler_id, compiler_version, build_type, compile_options,
 //                catala, gmp, arrow, tomlplusplus, libstdcxx, openmp ;
@@ -39,8 +43,24 @@ struct OutputFile {
     std::string sha256;
 };
 
-struct ManifestData {
+/// Un scénario simulé et ses effectifs à T0.
+struct ManifestScenario {
     const scenario::ResolvedScenario* resolved = nullptr;
+    std::vector<std::uint64_t> persons_t0;  ///< par réplication
+};
+
+/// Écarts appariés d'une comparaison (tâche 11).
+struct ManifestPaired {
+    std::string reference;
+    std::string scenario;
+    std::int64_t persons = 0;
+    std::array<std::int64_t, 4> diagnostics{};  ///< indice : DivergenceKind
+    std::vector<std::string> files;
+};
+
+struct ManifestData {
+    std::vector<ManifestScenario> scenarios;
+    std::vector<ManifestPaired> paired;
     std::string directory;  ///< nom du dossier d'exécution
     std::string started_at;
     std::string finished_at;
@@ -48,7 +68,6 @@ struct ManifestData {
     int threads = 1;
     std::string status = "ok";
     std::string error;
-    std::vector<std::uint64_t> persons_t0;
     std::vector<OutputFile> outputs;
 };
 

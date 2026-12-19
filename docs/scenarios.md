@@ -1,11 +1,12 @@
 # Scénarios, exécutions et sorties
 
-Tâche 10 du plan J1. Référence : SPEC.md § 8.2, § 9 et § 10.
+Tâches 10 et 11 du plan J1. Référence : SPEC.md § 8.2, § 9 et § 10.
 
 ## Commandes
 
 ```sh
 microsim run <scenario.toml> [--out DIR] [--threads N] [--set clé=valeur]...
+microsim compare <reference.toml> <reforme.toml> [--out DIR] [--threads N] [--set clé=valeur]...
 microsim resolve <scenario.toml> [--set clé=valeur]...   # scénario résolu, forme canonique, puis son hash
 microsim schema                                          # scénario par défaut complet, commenté
 ```
@@ -14,7 +15,7 @@ microsim schema                                          # scénario par défaut
 | :-: | :- |
 | 0 | succès |
 | 1 | usage : arguments de la ligne de commande |
-| 2 | scénario : tout ce qui est détecté **avant** de simuler (syntaxe, clé inconnue, type, valeur, fichier d'entrée illisible ou invalide, cibles d'alignement incohérentes). Rien n'est écrit. |
+| 2 | scénario : tout ce qui est détecté **avant** de simuler (syntaxe, clé inconnue, type, valeur, fichier d'entrée illisible ou invalide, cibles d'alignement incohérentes ; pour `compare`, deux scénarios qui diffèrent hors `name` et `legislation.reforme_rg.*`, ou de même nom). Rien n'est écrit. |
 | 3 | simulation : échec du générateur, du rejeu des droits, d'un contrôle annuel (invariants, `checks.alignment = "fail"`, audit) ou du backend législatif |
 | 4 | écriture : dossier de sortie, fichier Parquet, manifeste |
 
@@ -78,7 +79,74 @@ Le hash du scénario est le SHA-256 de ce texte ; le hash court en est les 12 pr
 | `panel/pensions_annual.parquet` | si `output.panel` contient `pensions` : montant de chaque pension en service au 1/1 de chaque année |
 | `manifest.json` | manifeste, ci-dessous |
 
-Chaque table commence par `scenario` (dictionnaire) et `replication`. Les énumérations sont des colonnes dictionnaire dont le dictionnaire est toujours complet ; les montants sont en centimes (`int64`), les dates en `date32`, une date absente est nulle. Les **écarts appariés** (tâche 11) iront dans `paired/` ; le manifeste réserve leur place (`paired`, liste vide en J1 ; `scenarios` est déjà une liste).
+Chaque table commence par `scenario` (dictionnaire) et `replication`. Les énumérations sont des colonnes dictionnaire dont le dictionnaire est toujours complet ; les montants sont en centimes (`int64`), les dates en `date32`, une date absente est nulle. Les **écarts appariés** (tâche 11) sont dans `paired/` (section suivante).
+
+## Contrefactuel apparié : `microsim compare` (tâche 11)
+
+`compare` simule une référence et une réforme **sur la même population**, avec les mêmes nombres aléatoires (SPEC.md § 9), et calcule les écarts **personne par personne**.
+
+- **Contrôle avant de simuler.** Les `--set` s'appliquent aux deux scénarios ; pour n'en modifier qu'un, on écrit une surcouche. Les deux formes canoniques résolues ne doivent différer que par `name` et les clés `legislation.reforme_rg.*` : même graine, même taille, mêmes réplications, mêmes barèmes et hypothèses, donc même population et même rejeu. Sinon : code 2, avec la liste des clés qui diffèrent. Les deux noms doivent différer.
+- **Exécution, par réplication** : génération et rejeu des droits (droit en vigueur) **une seule fois** ; copie de la population ; simulation de la référence, puis de la réforme ; appariement sur les deux populations finales (les tables ne font que croître : toute l'histoire y est). L'appariement est donc garanti par construction.
+- **Dossier** : `<DIR>/<référence>-vs-<réforme>-<hash court>/`, où le hash court est le début du SHA-256 de la concaténation des deux hash (référence d'abord). C'est aussi la métadonnée `microsim.scenario_sha256` des fichiers Parquet.
+
+| Fichier | Contenu |
+| :- | :- |
+| `reference.canonical.toml`, `reforme.canonical.toml` | formes canoniques des deux scénarios |
+| `aggregates.parquet`, `states.parquet`, `alignment.parquet`, `panel/…` | comme pour `run`, avec les lignes des deux scénarios : colonne `scenario` à deux modalités (référence, réforme) ; un fichier de panel par réplication contient les deux scénarios |
+| `paired/individuals.parquet` | une ligne par (réplication, personne du champ) |
+| `paired/aggregates.parquet` | une ligne par (réplication, génération, sexe, décile) non vide |
+| `paired/by_generation.parquet` | si R ≥ 2 : incertitude Monte Carlo, une ligne par (génération, indicateur) |
+
+### Champ et sous-populations
+
+- **Champ** : personnes vivantes au 1er janvier de T0, ou nées ensuite.
+- **Génération** (année de naissance) et **sexe**.
+- **Décile de salaire de carrière** dans la génération (1 à 10 ; nul : non classé). Salaire de carrière : somme des salaires du bilan, en euros de l'année de base, sur [16 ans, min(55 ans, décès, fin d'horizon)), divisée par le nombre d'années civiles qui y comptent au moins un jour d'emploi ; tri par (salaire, identifiant), décile = ⌊10 · rang / n⌋ + 1. Non classé : aucune année d'emploi dans la fenêtre. Les générations nées après `last_year` − 55 ont une fenêtre tronquée par l'horizon.
+- Le décile est calculé **une fois, sur la référence**, et appliqué aux deux scénarios : personne ne change de groupe, les écarts ne mêlent pas d'effet de composition. La fenêtre close à 55 ans le rend de plus invariant pour une réforme de l'âge de départ (testé).
+- **Concerné** : né à compter de `decalage_aod_nes_a_partir_du` de la réforme ; tout le monde si cette date est absente.
+
+### `paired/individuals`
+
+| Colonne | Contenu |
+| :- | :- |
+| `scenario`, `replication`, `reference` | réforme, réplication, référence |
+| `person_id`, `generation`, `sex`, `decile`, `concerned` | identité et sous-population |
+| `departure_ref`, `departure_reforme`, `delta_departure_months` | date du premier épisode de retraite ; écart en mois (nul si l'un manque) |
+| `pension_liq_ref`, `pension_liq_reforme`, `delta_pension_liq` | pension mensuelle à la date d'effet (`pensions.amount_at_start`), en centimes d'euros constants |
+| `pension_cumul_ref`, `pension_cumul_reforme`, `delta_pension_cumul` | pensions servies sur l'horizon, en centimes d'euros constants |
+| `jours_emploi_ref`, `jours_emploi_reforme`, `delta_jours_emploi` | jours d'emploi salarié du bilan sur [1/1/T0, 1/1/(`last_year` + 1)) ; « années travaillées » = jours / 365,25 à la lecture |
+| `divergence_date`, `divergence_kind` | début de la divergence et sa catégorie (ci-dessous) |
+
+Conventions d'indicateur (pas du droit) :
+
+- **Euros constants** : montant divisé par l'indice des prix de l'année (base 2020), arrondi au centime.
+- **Pension cumulée** : pour chaque mois m d'une année simulée, si le 1er de m est postérieur ou égal à la date d'effet et antérieur au décès, le montant mensuel en vigueur pendant l'année (montant à la date d'effet l'année de la liquidation) ; conversion et arrondi une fois par (pension, année).
+
+`divergence_kind` :
+
+| Modalité | Sens |
+| :- | :- |
+| `none` | trajectoires identiques : épisodes, droits, pensions, décès |
+| `at_reference_departure` | première différence le jour où la référence part en retraite (état absorbant) |
+| `legislation_only` | épisodes identiques, droits ou pensions différents (exemple : même date de départ, un trimestre de surcote de moins) |
+| `other` | ailleurs : la référence n'est pas dans un état absorbant ; seule catégorie exposée au décalage des rangs de tirage (SPEC.md § 9) |
+
+### `paired/aggregates`
+
+Par (réplication, génération, sexe, décile) : effectifs (`persons`, `diverged`, `departed_ref`, `departed_reforme`, `departed_both`) et **sommes exactes** en `int64` (âges au départ en mois, écarts de date, pensions à la liquidation et cumulées, jours d'emploi), jamais de moyennes : une moyenne se recalcule exactement à toute agrégation.
+
+### `paired/by_generation` : incertitude Monte Carlo
+
+Pour une génération g, un indicateur et une réplication r : moyenne par tête dans chaque scénario, sur sa propre population, M_ref(g,r) et M_reforme(g,r), puis D(g,r) = M_reforme − M_ref.
+
+| Indicateur | Moyenne |
+| :- | :- |
+| `pension_cumul` | pensions cumulées par tête (centimes constants) |
+| `jours_emploi` | jours d'emploi par tête |
+| `age_departure_months` | âge au départ, en mois, parmi les partants du scénario |
+| `pension_liq` | pension à la liquidation, parmi les partants du scénario (centimes constants) |
+
+Colonnes : `replications` (réplications où l'indicateur est défini dans les deux scénarios), `mean_ref`, `mean_reforme`, `mean_delta` ; `sd_crn`, écart-type empirique de D (dénominateur R − 1), et `se_crn` = `sd_crn` / √R ; `sd_indep` = √(Var M_ref + Var M_reforme), l'écart-type qu'aurait D avec des graines indépendantes (les réplications sont indépendantes entre elles par construction) ; `variance_ratio` = `sd_indep`² / `sd_crn`², le gain des nombres aléatoires communs, nul si `sd_crn` = 0 (génération non touchée). Ce sont des statistiques en `float64`, pas des montants du modèle.
 
 ## Manifeste
 
@@ -86,8 +154,8 @@ Chaque table commence par `scenario` (dictionnaire) et `replication`. Les énum�
 
 - `format_version`, `microsim_version`, `status`, `error` ;
 - `run` : `directory`, `started_at`, `finished_at` (UTC), `duration_seconds`, `threads` ;
-- `scenarios[]` : `name`, `sha256`, `short_hash`, `chain` (chemin et SHA-256 de chaque fichier), `sets`, `inputs` (chemin et SHA-256 de chaque fichier d'entrée), `seed`, `replications`, `households`, `persons_t0` ;
-- `paired` : réservé à la tâche 11 ;
+- `scenarios[]` : `name`, `sha256`, `short_hash`, `chain` (chemin et SHA-256 de chaque fichier), `sets`, `inputs` (chemin et SHA-256 de chaque fichier d'entrée), `seed`, `replications`, `households`, `persons_t0` ; un scénario pour `run`, deux pour `compare` (référence, puis réforme) ;
+- `paired[]` : vide pour `run` ; pour `compare`, `reference`, `scenario`, `persons` (lignes de `paired/individuals`), `diagnostics` (effectifs de chaque `divergence_kind`, sommés sur les réplications) et `files` ;
 - `code` : `git_commit`, `git_dirty` (fichiers suivis modifiés), `git_diff_sha256` (SHA-256 de `git diff HEAD`). C'est l'état du dépôt **à la construction** du binaire (`cmake/build_info.cmake`, régénéré à chaque construction), donc celui du code exécuté ;
 - `toolchain` : compilateur et version, type de build, options de compilation effectives, versions de Catala, GMP, Arrow, toml++, de la bibliothèque standard et d'OpenMP ;
 - `outputs[]` : chemin, nombre de lignes et SHA-256 de chaque fichier, dans l'ordre d'écriture.
@@ -101,7 +169,7 @@ Deux niveaux :
 1. **Contenu décodé** : même schéma, mêmes lignes dans le même ordre, mêmes valeurs au bit près. Toujours exigé.
 2. **Octets** : en plus, fichiers identiques octet pour octet, à réglages d'écriture épinglés : même version d'Arrow (elle figure dans le fichier, champ `created_by`), écriture sur un seul thread, taille des groupes de lignes (`output.row_group_rows`), compression et niveau (`zstd` 3), pas d'index de pages, métadonnées sans horodatage.
 
-Le test (`tests/app/test_run.cpp`) vérifie le **niveau 2** : deux exécutions du même scénario, l'une avec 1 thread et l'autre avec 4, donnent des fichiers identiques octet pour octet, et des manifestes identiques hors champs de `run`. Il relit aussi les fichiers (niveau 1). L'ordre des lignes ne dépend pas des threads : les tables sont construites séquentiellement après chaque année, dans l'ordre des identifiants et des cellules.
+Les tests (`tests/app/test_run.cpp`, `tests/app/test_compare.cpp`) vérifient le **niveau 2** : deux exécutions du même scénario, l'une avec 1 thread et l'autre avec 4, donnent des fichiers identiques octet pour octet, et des manifestes identiques hors champs de `run`. Il relit aussi les fichiers (niveau 1). L'ordre des lignes ne dépend pas des threads : les tables sont construites séquentiellement après chaque année, dans l'ordre des identifiants et des cellules.
 
 Portée de la garantie :
 

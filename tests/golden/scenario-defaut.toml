@@ -36,6 +36,10 @@ backend = "catala"
 # trimestres_max_par_annee =
 # mois ajoutés à l'âge d'ouverture des droits — entier (mois) (facultatif)
 # decalage_age_ouverture_droits =
+# décalage de l'âge d'ouverture : assurés nés à compter de cette date (absente : toutes les générations) — date (AAAA-MM-JJ) (facultatif)
+# decalage_aod_nes_a_partir_du =
+# décalage de l'âge d'ouverture : pensions prenant effet à compter de cette date, un 1er janvier, après T0 (obligatoire avec le décalage) — date (AAAA-MM-JJ) (facultatif)
+# decalage_aod_effet_a_partir_du =
 # trimestres ajoutés à la durée requise — entier (trimestres) (facultatif)
 # decalage_duree_requise =
 # âge d'annulation de la décote, en mois (67 ans = 804) — entier (mois) (facultatif)

@@ -470,9 +470,46 @@ Le choix des tâches 1 et 2 est délibéré : ce sont les incertitudes technique
     - **Faux positif TSan** relevé : le binaire `microsim` (tsan, GCC) signale des courses à 4 threads entre une variable de pile écrite avant une région OpenMP et sa lecture dans la région (`transitions.cpp:203`) ; libgomp n'est pas instrumentée (même raison que l'exclusion des tests `[omp]`).
     - Vérifié en local : `scripts/check-full.sh` avec GCC 13 : dev 118/118, tsan 107/107 (sans `[omp]`), release 119/119, `clerk test` vert en interprété et en C.
 
-- [ ] **11. Premier contrefactuel**
+- [x] **11. Premier contrefactuel**
   - Scénario « âge légal + 1 an », exécuté avec la référence en nombres aléatoires communs ; écarts appariés en sortie.
   - *Fin* : un individu non concerné par la réforme a exactement la même trajectoire dans les deux scénarios (test) ; tableau des écarts par génération.
+  - *Notes* (référence : `docs/scenarios.md`, section `compare`) :
+    - **Réforme** (`scenarios/aod_plus_1an.toml`) : âge d'ouverture + 12 mois pour les assurés nés à compter du 1/1/1965, sur les pensions prenant effet à compter du 1/1/2028 ; pas de montée en charge ; âge d'annulation de la décote inchangé. Deux `contexte` de date dans `rg_liquidation.catala_fr` (défaut 1800-01-01 : comportement antérieur). Date d'effet obligatoire si le décalage est présent, au 1er janvier (propriété P de `TauxPlein`, balayage de `test_departure` étendu à la réforme en 2027 et 2028) et postérieure à T0 (rejeu). Dates TOML locales ajoutées aux scénarios et à leur forme canonique. Cas types 9 et 9 bis (Clerk et adaptateur C++) : 1 041,67 € au 1/7/2028 contre 1 062,50 € au 1/7/2029 ; bornes de génération (31/12/1964, 1/1/1965) et de date d'effet (1/12/2027, 1/1/2028).
+    - **Nouvelle colonne** `pensions::AmountAtStart` (montant à la date d'effet, avant revalorisation), invariant 76, audit `PensionAtStartMismatch`, mutateur.
+    - **Exécution conjointe** : `microsim compare <référence> <réforme>` ; une population générée et rejouée par réplication, copiée, simulée sous chaque scénario. Les deux formes canoniques ne peuvent différer que par `name` et `legislation.reforme_rg.*` (code 2 sinon, clés listées). Briques partagées avec `run` dans `src/app/pipeline.{hpp,cpp}` ; sorties de `run` inchangées octet pour octet (`test_run`). Manifeste : `scenarios` à deux entrées, `paired` rempli (effectifs par catégorie de divergence).
+    - **Sorties** : `paired/individuals`, `paired/aggregates` (sommes exactes par génération, sexe, décile de salaire de carrière figé dans la référence), `paired/by_generation` (R ≥ 2). Conventions d'indicateur (euros constants 2020, cumul mensuel des pensions) documentées, pas des règles de droit : aucune entrée au registre des écarts.
+    - **Tests** (`tests/output/test_paired.cpp`, `tests/app/test_compare.cpp`) :
+      - tout identique jusqu'à fin 2026 ; fin 2027, seuls les départs planifiés pour 2028 diffèrent ;
+      - décès, naissances, filiations, unions et journal d'alignement (θ au bit près) identiques pour tous ; audits vides dans les deux scénarios ;
+      - non-concernés : extraits par personne identiques, catégorie `none` ;
+      - concernés : divergence au départ de référence (≥ 2028), épisodes antérieurs et droits des années antérieures identiques ; aucun `other` ;
+      - déciles recalculés sur la réforme : identiques ; effectifs par décile égaux à ±1 ;
+      - cas manuel moteur : départ décalé de 12 mois exactement, 365 jours d'emploi de plus ;
+      - `compare` : octets identiques à 1 et 4 threads, codes 2, générations non concernées à écart exactement nul dans `by_generation`.
+    - **Défaut volontaire** (condition de génération ignorée dans l'adaptateur) : détecté par le cas type 9 bis via l'adaptateur (2 assertions), et par le test lent « non-concernés identiques » **à taille réelle** (release, 2 820 foyers : natifs de juin et septembre 1964 partis en février et mars 2028, décalés). Non détecté par le test rapide (30 foyers) ni par le test lent sous sanitizers (282 foyers) : les générations antérieures à 1965 atteignent leur âge d'ouverture avant 2028, seuls les natifs de 1964 partant entre janvier et septembre 2028 révèlent le défaut. Défaut retiré.
+    - **Constat** : `legislation_only` existe pour des concernés, mêmes dates de départ mais pension plus faible d'exactement 1,25 % : un trimestre de surcote de moins, la surcote ne comptant que les trimestres postérieurs à l'âge d'ouverture. Légitime.
+    - **Rangs de tirage (point 5 du plan)** : disposition de la tâche 2 conservée. Pour cette réforme, aucune personne exposée au décalage des rangs (`other` = 0 sur 217 257 personnes-réplications, R = 16). Mesure secondaire, réforme de la tâche 6 « chômage indemnisé × 0,5 » (2 820 foyers, 2020-2030, release) : 1 784 personnes `other` sur 10 355, 11 901 personnes-années exposées. Les tirages décalés restent des uniformes valides : perte d'efficacité des nombres aléatoires communs, pas biais. Indexation (risque, k-ième occurrence) reportée à la première réforme comportementale (J3). SPEC.md § 9 mis à jour.
+    - **Gain des nombres aléatoires communs** (test lent `[full_size]`, 1 000 foyers, 2020-2045, R = 16 paires, plus 16 réplications indépendantes de la réforme) : écart exactement nul pour les générations 1950-1964 ; rapport Var_indep / Var_crn de 10,2 (âge au départ, 1973) à 10⁴ (pension à la liquidation) pour 1965-1975 ; la variance de M_reforme(r + 16) − M_ref(r) recoupe `sd_indep`² (rapports de 0,39 à 2,27, dans [1/6, 6], quantiles à 0,05 % de F(15, 15)). Seuil du test : rapport ≥ 4.
+    - **Critère de fin** (release, GCC 13, WSL2) : `./build/release/microsim compare scenarios/reference.toml scenarios/aod_plus_1an.toml --set run.replications=16` → 3 min 17 s (22 threads), pic RSS 490 Mo (tables de sortie des 32 simulations gardées en mémoire jusqu'à l'écriture) ; 217 257 personnes-réplications : 193 187 `none`, 23 813 `at_reference_departure`, 257 `legislation_only`, 0 `other`. Une réplication à 1 thread : 12,4 s et 141 Mo, contre 6,7 s et 110 Mo pour `run`.
+    - **Écarts par génération** (`paired/by_generation.parquet`, R = 16 ; moyennes par tête, D = réforme − référence ; rapport = Var_indep / Var_crn) :
+
+      | Génération | Pensions cumulées 2020-2070 (€ 2020) | sd_crn | sd_indep | rapport | Jours d'emploi | rapport | Âge au départ (mois) | sd_crn | rapport |
+      | :-: | -: | -: | -: | -: | -: | -: | -: | -: | -: |
+      | 1960-1964 | 0 | 0 | 9 260 à 11 985 | – | 0 | – | 0 | 0 | – |
+      | 1965 | −3 143 | 531 | 10 374 | 381 | +78,7 | 52 | +3,43 | 0,57 | 31 |
+      | 1966 | −3 867 | 631 | 8 527 | 183 | +95,0 | 136 | +4,23 | 0,62 | 20 |
+      | 1967 | −3 894 | 604 | 14 146 | 548 | +93,4 | 67 | +4,09 | 0,43 | 20 |
+      | 1968 | −4 019 | 501 | 9 644 | 371 | +99,2 | 55 | +4,31 | 0,45 | 16 |
+      | 1969 | −4 337 | 420 | 13 917 | 1 097 | +105,3 | 111 | +4,58 | 0,54 | 12 |
+      | 1970 | −4 111 | 529 | 10 637 | 405 | +98,1 | 222 | +4,36 | 0,52 | 12 |
+      | 1972 | −4 044 | 671 | 10 835 | 261 | +98,9 | 169 | +4,36 | 0,56 | 14 |
+      | 1975 | −4 044 | 476 | 10 209 | 459 | +99,9 | 225 | +4,30 | 0,41 | 9 |
+      | 1980 | −4 013 | 588 | 10 851 | 340 | +99,1 | 259 | +4,17 | 0,57 | 11 |
+
+      L'âge moyen au départ ne recule que de 4,3 mois : seuls les assurés au taux plein par la durée partent à l'âge d'ouverture ; les départs à 67 ans sont inchangés. Pension à la liquidation : +1,3 à +3,8 € par mois (une année de plus au compte), rapport 100 à 1 000. Génération 1965 : effet réduit, les natifs de janvier à mars qui partent avant 2028 gardent le droit en vigueur.
+    - **TSan** : les tests appariés au-delà de 4 096 vivants ouvrent des régions OpenMP (générateur, moteur) ; avec GCC, libgomp n'est pas instrumentée (faux positifs dans `synthetic.cpp` : écriture d'un thread de travail lue après la barrière) : étiquette `[omp]`, comme les tests moteur de même taille.
+    - **Tests `[fast]`** : `test_compare` 0,77 s (20 foyers, 2 réplications ; 40 foyers dépassaient la seconde) ; `test_paired` rapide 0,62 s (30 foyers, 2020-2030).
+    - Vérifié en local : `scripts/check-full.sh` avec GCC 13 : dev 129/129, tsan 116/116 (sans `[omp]`), release 131/131, `clerk test` vert en interprété et en C (19/19).
 
 - [ ] **12. Mesures du backend Catala (SPEC.md § 7.4)**
   - Banc d'essai Google Benchmark : débit en mono-thread et multi-thread, allocations, coût de l'arithmétique exacte, redéfinition des variables `contexte`.

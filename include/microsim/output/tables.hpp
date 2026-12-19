@@ -33,6 +33,9 @@ namespace microsim::output {
 struct RunKeys {
     std::string scenario;
     std::uint32_t replication = 0;
+    /// Dictionnaire de la colonne `scenario` : vide, {scenario} seul (`run`) ;
+    /// `compare` y met les deux noms, pour réunir les deux scénarios dans une table.
+    std::vector<std::string> scenarios = {};
 };
 
 /// Tables annuelles, alimentées après chaque année simulée.

@@ -285,6 +285,87 @@ TEST_CASE("Régime général : leviers de réforme sur l'âge d'ouverture", "[fa
     }
 }
 
+namespace {
+
+/// Carrière des cas 9 et 9 bis : 4 trimestres par an, 10 000 € + 500 € × (année − 1985).
+std::vector<Tranche> carriere_croissante(int debut, int fin) {
+    std::vector<Tranche> c;
+    for (int a = debut; a <= fin; ++a) {
+        c.push_back({a, a, Cents{1'000'000 + 50'000 * static_cast<std::int64_t>(a - 1985)}, 4});
+    }
+    return c;
+}
+
+/// Réforme fictive de la tâche 11 (scenarios/aod_plus_1an.toml).
+ReformeRg reforme_aod_plus_12_mois() {
+    ReformeRg r;
+    r.decalage_age_ouverture_droits = months{12};
+    r.decalage_aod_nes_a_partir_du = date(1965, 1, 1);
+    r.decalage_aod_effet_a_partir_du = date(2028, 1, 1);
+    return r;
+}
+
+/// Barèmes à croissance nulle : coefficients de revalorisation égaux à 1, comme
+/// les coefficients fictifs des cas 9 et 9 bis.
+BaremesRg baremes_croissance_nulle() {
+    const macro::IndicesMacro zero{macro::croissance_nulle(), Year{1930}, Year{2070}};
+    auto b = baremes_depuis_hypotheses(baremes(), zero, Year{1931}, Year{2070});
+    REQUIRE(b.has_value());
+    return *std::move(b);
+}
+
+}  // namespace
+
+TEST_CASE("Régime général : réforme fictive AOD + 12 mois (cas 9 et 9 bis)", "[fast][legislation]") {
+    SECTION("cas 9 : départ décalé de 12 mois, pension recalculée à la main") {
+        const CatalaBackend reference{baremes_croissance_nulle()};
+        const CatalaBackend reforme{baremes_croissance_nulle(), reforme_aod_plus_12_mois()};
+        LotLiquidation ref;
+        ref.add(date(1965, 6, 15), date(2028, 7, 1), carriere_croissante(1985, 2027));
+        REQUIRE(ref.run(reference).has_value());
+        CHECK(ref.statut[0] == StatutLiquidation::Liquidee);
+        CHECK(ref.aod[0] == date(2028, 6, 15));
+        CHECK(ref.requise[0] == Trimestres{171});
+        CHECK(ref.duree[0] == Trimestres{172});
+        CHECK(ref.decote[0] == Trimestres{0});
+        CHECK(ref.surcote[0] == Trimestres{0});
+        CHECK(ref.taux[0] == Taux{50'000});
+        CHECK(ref.sam[0] == Cents{2'500'000});
+        CHECK(ref.pension[0] == Cents{104'167});
+
+        LotLiquidation lot;
+        const std::size_t meme_date = lot.add(date(1965, 6, 15), date(2028, 7, 1), carriere_croissante(1985, 2027));
+        const std::size_t decale = lot.add(date(1965, 6, 15), date(2029, 7, 1), carriere_croissante(1985, 2028));
+        REQUIRE(lot.run(reforme).has_value());
+        CHECK(lot.statut[meme_date] == StatutLiquidation::DroitNonOuvert);
+        CHECK(lot.aod[meme_date] == date(2029, 6, 15));
+        CHECK(lot.pension[meme_date] == Cents{0});
+        CHECK(lot.statut[decale] == StatutLiquidation::Liquidee);
+        CHECK(lot.aod[decale] == date(2029, 6, 15));
+        CHECK(lot.requise[decale] == Trimestres{171});
+        CHECK(lot.duree[decale] == Trimestres{176});
+        CHECK(lot.decote[decale] == Trimestres{0});
+        CHECK(lot.surcote[decale] == Trimestres{0});
+        CHECK(lot.taux[decale] == Taux{50'000});
+        CHECK(lot.sam[decale] == Cents{2'550'000});
+        CHECK(lot.pension[decale] == Cents{106'250});
+    }
+    SECTION("cas 9 bis : bornes de la génération et de la date d'effet") {
+        const CatalaBackend reforme{baremes_croissance_nulle(), reforme_aod_plus_12_mois()};
+        LotLiquidation lot;
+        const std::size_t fin_1964 = lot.add(date(1964, 12, 31), date(2028, 1, 1), carriere_croissante(1985, 2026));
+        const std::size_t debut_1965 = lot.add(date(1965, 1, 1), date(2028, 1, 1), carriere_croissante(1985, 2026));
+        const std::size_t effet_avant = lot.add(date(1965, 1, 1), date(2027, 12, 1), carriere_croissante(1985, 2026));
+        REQUIRE(lot.run(reforme).has_value());
+        CHECK(lot.statut[fin_1964] == StatutLiquidation::Liquidee);
+        CHECK(lot.aod[fin_1964] == date(2027, 9, 30));
+        CHECK(lot.statut[debut_1965] == StatutLiquidation::DroitNonOuvert);
+        CHECK(lot.aod[debut_1965] == date(2028, 10, 1));
+        CHECK(lot.statut[effet_avant] == StatutLiquidation::Liquidee);
+        CHECK(lot.aod[effet_avant] == date(2027, 10, 1));
+    }
+}
+
 TEST_CASE("Régime général : une ligne en échec n'interrompt pas le lot", "[fast][legislation]") {
     const CatalaBackend backend{baremes()};
     LotLiquidation lot;

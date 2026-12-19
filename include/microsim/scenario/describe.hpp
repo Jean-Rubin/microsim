@@ -179,6 +179,11 @@ constexpr void describe(V& v, ReformeRg& p) {
     v.field("jours_chomage_par_trimestre", p.jours_chomage_par_trimestre, "jours de chômage indemnisé par trimestre (R. 351-12 : 50)");
     v.field("trimestres_max_par_annee", p.trimestres_max_par_annee, "trimestres validés au plus par année (4)");
     v.field("decalage_age_ouverture_droits", p.decalage_age_ouverture_droits, "mois ajoutés à l'âge d'ouverture des droits");
+    v.field("decalage_aod_nes_a_partir_du", p.decalage_aod_nes_a_partir_du,
+            "décalage de l'âge d'ouverture : assurés nés à compter de cette date (absente : toutes les générations)");
+    v.field("decalage_aod_effet_a_partir_du", p.decalage_aod_effet_a_partir_du,
+            "décalage de l'âge d'ouverture : pensions prenant effet à compter de cette date, un 1er janvier, "
+            "après T0 (obligatoire avec le décalage)");
     v.field("decalage_duree_requise", p.decalage_duree_requise, "trimestres ajoutés à la durée requise");
     v.field("age_annulation_decote", p.age_annulation_decote, "âge d'annulation de la décote, en mois (67 ans = 804)");
     v.field("taux_plein", p.taux_plein, "taux plein, cent-millièmes (50 % = 50000)");

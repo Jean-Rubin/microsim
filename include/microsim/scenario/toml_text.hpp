@@ -7,7 +7,7 @@
 //   - une ligne par feuille : `a.b.c = valeur`, clés pointées complètes ;
 //   - lignes triées par suite de segments (ordre des octets) ;
 //   - segment nu s'il ne contient que [A-Za-z0-9_-], sinon chaîne entre guillemets ;
-//   - entiers en décimal ; flottants au plus court aller-retour (std::to_chars),
+//   - entiers en décimal ; dates locales TOML `AAAA-MM-JJ` (tâche 11) ; flottants au plus court aller-retour (std::to_chars),
 //     avec « .0 » s'il le faut pour rester un flottant TOML ;
 //   - chaînes entre guillemets, « " », « \ » et caractères de contrôle échappés ;
 //   - tableaux en ligne `[a, b]`, tables dans un tableau en ligne `{ k = v }`, clés triées ;
@@ -27,10 +27,18 @@ struct Table;
 struct Value;
 using Array = std::vector<Value>;
 
+/// Date locale TOML (sans heure ni fuseau), écrite `AAAA-MM-JJ`.
+struct LocalDate {
+    std::int32_t year = 0;   ///< 0 à 9999 (TOML, RFC 3339)
+    std::uint32_t month = 0; ///< 1 à 12
+    std::uint32_t day = 0;   ///< 1 à 31
+};
+
 struct Value {
-    std::variant<std::int64_t, double, std::string, std::shared_ptr<Array>, std::shared_ptr<Table>> v;
+    std::variant<std::int64_t, double, std::string, LocalDate, std::shared_ptr<Array>, std::shared_ptr<Table>> v;
 
     explicit Value(std::int64_t x) : v{x} {}
+    explicit Value(LocalDate x) : v{x} {}
     explicit Value(double x) : v{x} {}
     explicit Value(std::string x) : v{std::move(x)} {}
     explicit Value(std::shared_ptr<Array> x) : v{std::move(x)} {}

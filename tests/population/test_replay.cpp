@@ -122,5 +122,14 @@ TEST_CASE("audit : un centime d'écart sur une ligne de droits est signalé", "[
                                                       pop.get<pensions::Person>()[r],
                                                       year_of(pop.get<pensions::Start>()[r])}});
     }
+    SECTION("pension à la date d'effet (tâche 11)") {
+        REQUIRE(pop.size<Pensions>() > 0);
+        const PensionId r{0};
+        pop.get_mut<pensions::AmountAtStart>()[r] += Cents{1};
+        CHECK(legislation::audit_legislation(pop, ctx) ==
+              std::vector<legislation::AuditFinding>{{legislation::AuditKind::PensionAtStartMismatch,
+                                                      pop.get<pensions::Person>()[r],
+                                                      year_of(pop.get<pensions::Start>()[r])}});
+    }
 }
 

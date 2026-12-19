@@ -79,6 +79,10 @@ private:
 /// Montant en euros de l'année de base converti en euros courants de l'année y,
 /// arrondi au centime le plus proche (égalité loin de zéro).
 [[nodiscard]] Cents en_euros_courants(Cents montant_base, double indice) noexcept;
+/// Inverse : montant en euros courants de l'année y converti en euros de l'année
+/// de base (division par l'indice, pas multiplication par son inverse), arrondi
+/// au centime le plus proche (égalité loin de zéro). Sorties appariées (tâche 11).
+[[nodiscard]] Cents en_euros_constants(Cents montant_courant, double indice) noexcept;
 
 struct HypothesesLoadError {
     std::filesystem::path fichier;

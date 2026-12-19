@@ -301,7 +301,8 @@ PensionId add_pension(Population& pop, PersonId p, Date start, Cents monthly_amo
     return pop.table<Pensions>().append(Field<pensions::Person>{p}, Field<pensions::Regime>{Regime::Rg},
                                         Field<pensions::Kind>{PensionKind::DroitPropre},
                                         Field<pensions::Start>{start},
-                                        Field<pensions::MonthlyAmount>{monthly_amount});
+                                        Field<pensions::MonthlyAmount>{monthly_amount},
+                                        Field<pensions::AmountAtStart>{monthly_amount});
 }
 
 AlignmentLogId add_alignment_log(Population& pop, Year year, DemographicEvent event, Sex sex, int age_min,

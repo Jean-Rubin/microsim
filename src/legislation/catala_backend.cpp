@@ -126,6 +126,8 @@ std::optional<LegislationError> liquidation_row(const void* context, std::size_t
     in.RgLiquidation__date_effet_in = to_catala(b.in->date_effet[i]);
     in.RgLiquidation__carriere_in = carriere;
     in.RgLiquidation__decalage_age_ouverture_droits_in = contexte(r.decalage_age_ouverture_droits);
+    in.RgLiquidation__decalage_aod_nes_a_partir_du_in = contexte(r.decalage_aod_nes_a_partir_du);
+    in.RgLiquidation__decalage_aod_effet_a_partir_du_in = contexte(r.decalage_aod_effet_a_partir_du);
     in.RgLiquidation__decalage_duree_requise_in = contexte(r.decalage_duree_requise);
     in.RgLiquidation__age_annulation_decote_in = contexte(r.age_annulation_decote);
     in.RgLiquidation__taux_plein_in = contexte(r.taux_plein);
