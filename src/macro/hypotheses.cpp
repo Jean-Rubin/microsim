@@ -77,6 +77,10 @@ Cents en_euros_courants(Cents montant_base, double indice) noexcept {
     return Cents{static_cast<Cents::rep>(std::llround(static_cast<double>(montant_base.value()) * indice))};
 }
 
+Cents en_euros_constants(Cents montant_courant, double indice) noexcept {
+    return Cents{static_cast<Cents::rep>(std::llround(static_cast<double>(montant_courant.value()) / indice))};
+}
+
 std::expected<HypothesesMacro, HypothesesLoadError> charger_hypotheses(const std::filesystem::path& fichier) {
     const auto erreur = [&](std::size_t ligne, std::string message) {
         return std::unexpected(HypothesesLoadError{fichier, ligne, std::move(message)});

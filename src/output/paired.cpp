@@ -1,0 +1,790 @@
+#include "microsim/output/paired.hpp"
+
+#include "columns.hpp"
+
+#include "microsim/calendar.hpp"
+#include "microsim/engine/bilan.hpp"
+#include "microsim/population/schema.hpp"
+#include "microsim/table/group_index.hpp"
+
+#include <algorithm>
+#include <cassert>
+#include <cmath>
+#include <limits>
+#include <map>
+#include <tuple>
+
+namespace microsim::output {
+
+namespace detail {
+
+template <>
+struct Names<DivergenceKind> {
+    static constexpr std::array values{DivergenceKind::None, DivergenceKind::AtReferenceDeparture,
+                                       DivergenceKind::LegislationOnly, DivergenceKind::Other};
+    static constexpr std::string_view name(DivergenceKind v) {
+        switch (v) {
+            case DivergenceKind::None: return "none";
+            case DivergenceKind::AtReferenceDeparture: return "at_reference_departure";
+            case DivergenceKind::LegislationOnly: return "legislation_only";
+            case DivergenceKind::Other: return "other";
+        }
+        return "?";
+    }
+};
+
+}  // namespace detail
+
+namespace {
+
+using namespace detail;
+using std::chrono::years;
+
+PersonId person_at(std::size_t i) {
+    return PersonId{static_cast<PersonId::rep>(i)};
+}
+
+EpisodeColumns episode_columns(const Population& pop) {
+    return EpisodeColumns{pop.get<episodes::Start>(), pop.get<episodes::End>(), pop.get<episodes::State>(),
+                          pop.get<episodes::Wage>()};
+}
+
+Jours employment_days(const BilanAnnuel& b) {
+    return b.jours_en(EpisodeState::EmploymentPrivate) + b.jours_en(EpisodeState::EmploymentFpSedentaire) +
+           b.jours_en(EpisodeState::EmploymentFpActive);
+}
+
+Cents total_wage(const BilanAnnuel& b) {
+    return b.salaire_de(Emploi::Prive) + b.salaire_de(Emploi::FpSedentaire) + b.salaire_de(Emploi::FpActive);
+}
+
+/// Dans le champ : vivant au 1er janvier de T0, ou né ensuite (la date de décès
+/// est la borne exclusive de la vie).
+bool in_scope(const std::optional<Date>& death, Date t0_start) {
+    return !death || *death > t0_start;
+}
+
+std::optional<Date> first_retirement(const EpisodeColumns& c, std::span<const EpisodeId> eps) {
+    for (const EpisodeId e : eps) {
+        if (c.state[e] == EpisodeState::Retirement) {
+            return c.start[e];
+        }
+    }
+    return std::nullopt;
+}
+
+std::optional<Date> min_date(std::optional<Date> a, std::optional<Date> b) {
+    if (!a) {
+        return b;
+    }
+    if (!b) {
+        return a;
+    }
+    return std::min(*a, *b);
+}
+
+/// Premier jour où les épisodes diffèrent (état, salaire ou bornes), en
+/// parcourant les deux carrières contiguës dans l'ordre chronologique.
+std::optional<Date> first_episode_difference(const EpisodeColumns& ca, std::span<const EpisodeId> a,
+                                             const EpisodeColumns& cb, std::span<const EpisodeId> b) {
+    const std::size_t n = std::min(a.size(), b.size());
+    for (std::size_t k = 0; k < n; ++k) {
+        const EpisodeId x = a[k];
+        const EpisodeId y = b[k];
+        if (ca.start[x] != cb.start[y]) {
+            return std::min(ca.start[x], cb.start[y]);
+        }
+        if (ca.state[x] != cb.state[y] || ca.wage[x] != cb.wage[y]) {
+            return ca.start[x];
+        }
+        if (ca.end[x] != cb.end[y]) {
+            return min_date(ca.end[x], cb.end[y]);
+        }
+    }
+    if (a.size() > n) {
+        return ca.start[a[n]];
+    }
+    if (b.size() > n) {
+        return cb.start[b[n]];
+    }
+    return std::nullopt;
+}
+
+/// Premier écart des droits ou des pensions d'une personne aux épisodes identiques.
+std::optional<Date> first_legislation_difference(const Population& ra, std::span<const DroitsRgId> da,
+                                                 std::span<const PensionId> pa, const Population& rb,
+                                                 std::span<const DroitsRgId> db, std::span<const PensionId> pb) {
+    std::optional<Date> d;
+    const auto row = [](const Population& pop, DroitsRgId r) {
+        return std::tuple{pop.get<droits_rg::Year>()[r], pop.get<droits_rg::SalairePorteAuCompte>()[r],
+                          pop.get<droits_rg::TrimestresCotises>()[r], pop.get<droits_rg::TrimestresAssimiles>()[r]};
+    };
+    const std::size_t nd = std::min(da.size(), db.size());
+    for (std::size_t k = 0; k < nd; ++k) {
+        const auto x = row(ra, da[k]);
+        const auto y = row(rb, db[k]);
+        if (x != y) {
+            d = first_day_of(std::min(std::get<0>(x), std::get<0>(y)));
+            break;
+        }
+    }
+    if (!d && da.size() != db.size()) {
+        d = first_day_of(da.size() > nd ? ra.get<droits_rg::Year>()[da[nd]] : rb.get<droits_rg::Year>()[db[nd]]);
+    }
+    const auto pension = [](const Population& pop, PensionId r) {
+        return std::tuple{pop.get<pensions::Start>()[r], pop.get<pensions::Regime>()[r], pop.get<pensions::Kind>()[r],
+                          pop.get<pensions::AmountAtStart>()[r], pop.get<pensions::MonthlyAmount>()[r]};
+    };
+    const std::size_t np = std::min(pa.size(), pb.size());
+    for (std::size_t k = 0; k < np; ++k) {
+        const auto x = pension(ra, pa[k]);
+        const auto y = pension(rb, pb[k]);
+        if (x != y) {
+            return min_date(d, std::min(std::get<0>(x), std::get<0>(y)));
+        }
+    }
+    if (pa.size() != pb.size()) {
+        return min_date(d, pa.size() > np ? ra.get<pensions::Start>()[pa[np]] : rb.get<pensions::Start>()[pb[np]]);
+    }
+    return d;
+}
+
+/// Pension de droit propre du régime général (une au plus par personne).
+std::optional<PensionId> rg_pension(const Population& pop, std::span<const PensionId> rows) {
+    for (const PensionId r : rows) {
+        if (pop.get<pensions::Regime>()[r] == Regime::Rg && pop.get<pensions::Kind>()[r] == PensionKind::DroitPropre) {
+            return r;
+        }
+    }
+    return std::nullopt;
+}
+
+ColumnData nullable(ColumnData c) {
+    c.valid = std::vector<std::uint8_t>{};
+    return c;
+}
+
+std::vector<std::int32_t>& d32(ColumnData& c) {
+    return std::get<Date32Data>(c.values).v;
+}
+
+ColumnData date_col(std::string name) {
+    return ColumnData{std::move(name), Date32Data{}, {}};
+}
+
+void add_paired_keys(TableData& t, const PairedKeys& keys) {
+    t.columns.push_back(ColumnData{"scenario", DictData{{}, {keys.reform}}, {}});
+    t.columns.push_back(int32_col("replication"));
+    t.columns.push_back(ColumnData{"reference", DictData{{}, {keys.reference}}, {}});
+}
+
+void push_paired_keys(TableData& t, const PairedKeys& keys) {
+    codes(t.columns[0]).push_back(0);
+    i32(t.columns[1]).push_back(static_cast<std::int32_t>(keys.replication));
+    codes(t.columns[2]).push_back(0);
+}
+
+/// Valeur facultative dans une colonne nullable.
+template <class T, class V>
+void push_opt(ColumnData& c, std::vector<T>& values, const std::optional<V>& v, auto to_value) {
+    values.push_back(v ? to_value(*v) : T{});
+    c.valid.push_back(v ? 1 : 0);
+}
+
+}  // namespace
+
+// --- Déciles de salaire de carrière ---------------------------------------------------
+
+std::vector<std::optional<Decile>> career_deciles(const Population& pop, Year t0, Year last_year,
+                                                  CareerWindow window) {
+    const std::size_t n = pop.size<Persons>();
+    const auto birth = pop.get<persons::BirthDate>();
+    const auto death = pop.get<persons::DeathDate>();
+    const auto groups = group_by<episodes::Person>(pop.table<Episodes>(), n);
+    const EpisodeColumns cols = episode_columns(pop);
+    const Date t0_start = first_day_of(t0);
+    const Date horizon = first_day_of(last_year + years{1});
+
+    struct Career {
+        std::int64_t total;  // centimes de l'année de base
+        std::int64_t years;  // années civiles avec au moins un jour d'emploi
+        PersonId person;
+    };
+    std::vector<std::vector<Career>> by_generation;
+    int gmin = std::numeric_limits<int>::max();
+    for (std::size_t i = 0; i < n; ++i) {
+        gmin = std::min(gmin, static_cast<int>(year_of(birth[person_at(i)])));
+    }
+    std::vector<std::optional<Decile>> out(n);
+    for (std::size_t i = 0; i < n; ++i) {
+        const PersonId p = person_at(i);
+        if (!in_scope(death[p], t0_start)) {
+            continue;
+        }
+        const Date start = add_years(birth[p], window.start_age);
+        Date end = std::min(add_years(birth[p], window.end_age), horizon);
+        if (death[p]) {
+            end = std::min(end, *death[p]);
+        }
+        if (end <= start) {
+            continue;
+        }
+        std::int64_t total = 0;
+        std::int64_t worked_years = 0;
+        for (Year y = year_of(start); first_day_of(y) < end; y += years{1}) {
+            const Date from = std::max(start, first_day_of(y));
+            const Date to = std::min(end, first_day_of(y + years{1}));
+            const BilanAnnuel b = bilan(cols, groups[p], Fenetre{from, to});
+            if (employment_days(b) > Jours{0}) {
+                ++worked_years;
+                total += total_wage(b).value();
+            }
+        }
+        if (worked_years == 0) {
+            continue;
+        }
+        const auto g = static_cast<std::size_t>(static_cast<int>(year_of(birth[p])) - gmin);
+        if (by_generation.size() <= g) {
+            by_generation.resize(g + 1);
+        }
+        by_generation[g].push_back(Career{total, worked_years, p});
+    }
+    for (auto& gen : by_generation) {
+        // Ordre (total / années, PersonId), sans division : produits croisés. Bornes :
+        // total < 2⁴⁰ centimes (10¹⁰ € sur une vie) et années ≤ 40, loin de 2⁶³.
+        std::ranges::sort(gen, [](const Career& a, const Career& b) {
+            assert(a.total < (std::int64_t{1} << 40) && b.total < (std::int64_t{1} << 40));
+            const std::int64_t lhs = a.total * b.years;
+            const std::int64_t rhs = b.total * a.years;
+            return lhs != rhs ? lhs < rhs : a.person < b.person;
+        });
+        const auto count = static_cast<std::int64_t>(gen.size());
+        for (std::size_t k = 0; k < gen.size(); ++k) {
+            const std::int64_t d = 10 * static_cast<std::int64_t>(k) / count + 1;
+            out[gen[k].person.value()] = Decile{static_cast<std::uint8_t>(d)};
+        }
+    }
+    return out;
+}
+
+// --- Cumul des pensions ---------------------------------------------------------------
+
+void PensionCumul::before_year(const Population& pop) {
+    const auto amount = pop.get<pensions::MonthlyAmount>();
+    snapshot_.assign(amount.begin(), amount.end());
+}
+
+void PensionCumul::after_year(const Population& pop, Year y) {
+    const std::size_t n = pop.size<Persons>();
+    by_person_.resize(n, Cents{0});
+    const auto person = pop.get<pensions::Person>();
+    const auto start = pop.get<pensions::Start>();
+    const auto at_start = pop.get<pensions::AmountAtStart>();
+    const auto death = pop.get<persons::DeathDate>();
+    const Date jan1 = first_day_of(y);
+    const double prix = indices_->prix(y);
+    for (std::size_t r = 0; r < pop.size<Pensions>(); ++r) {
+        const PensionId id{static_cast<PensionId::rep>(r)};
+        const PersonId p = person[id];
+        const Date s = start[id];
+        if (year_of(s) > y) {
+            continue;
+        }
+        // Mois m de y servis : 1er de m >= date d'effet (un 1er du mois) et < décès.
+        unsigned first = 1;
+        if (s >= jan1) {
+            first = static_cast<unsigned>(std::chrono::year_month_day{s}.month());
+        }
+        unsigned last = 12;
+        if (const std::optional<Date> d = death[p]) {
+            if (*d <= jan1) {
+                continue;
+            }
+            const std::chrono::year_month_day ymd{*d};
+            if (ymd.year() == y) {
+                last = static_cast<unsigned>(ymd.month()) - (ymd.day() == std::chrono::day{1} ? 1U : 0U);
+            }
+        }
+        if (last < first) {
+            continue;
+        }
+        const Cents monthly = r < snapshot_.size() ? snapshot_[r] : at_start[id];
+        const auto months = static_cast<std::int64_t>(last - first + 1);
+        by_person_[p.value()] += macro::en_euros_constants(monthly * months, prix);
+    }
+}
+
+// --- Appariement ----------------------------------------------------------------------
+
+std::expected<std::vector<PairedPerson>, std::string> pair_individuals(
+    const Population& ref, const Population& reform, std::span<const Cents> cumul_ref,
+    std::span<const Cents> cumul_reform, std::span<const std::optional<Decile>> deciles, const PairingSpec& spec) {
+    assert(spec.indices != nullptr);
+    const std::size_t n = ref.size<Persons>();
+    if (reform.size<Persons>() != n) {
+        return std::unexpected("populations non appariables : " + std::to_string(n) + " et " +
+                               std::to_string(reform.size<Persons>()) + " personnes");
+    }
+    const auto birth = ref.get<persons::BirthDate>();
+    const auto sex = ref.get<persons::Sex>();
+    if (!std::ranges::equal(birth, reform.get<persons::BirthDate>()) ||
+        !std::ranges::equal(sex, reform.get<persons::Sex>())) {
+        return std::unexpected("populations non appariables : dates de naissance ou sexes différents");
+    }
+    const auto death_a = ref.get<persons::DeathDate>();
+    const auto death_b = reform.get<persons::DeathDate>();
+    const auto ep_a = group_by<episodes::Person>(ref.table<Episodes>(), n);
+    const auto ep_b = group_by<episodes::Person>(reform.table<Episodes>(), n);
+    const auto dr_a = group_by<droits_rg::Person>(ref.table<DroitsRg>(), n);
+    const auto dr_b = group_by<droits_rg::Person>(reform.table<DroitsRg>(), n);
+    const auto pn_a = group_by<pensions::Person>(ref.table<Pensions>(), n);
+    const auto pn_b = group_by<pensions::Person>(reform.table<Pensions>(), n);
+    const EpisodeColumns ca = episode_columns(ref);
+    const EpisodeColumns cb = episode_columns(reform);
+    const Date t0_start = first_day_of(spec.t0);
+    const Fenetre horizon{t0_start, first_day_of(spec.last_year + years{1})};
+
+    const auto liquidation = [&](const Population& pop, std::span<const PensionId> rows) -> std::optional<Cents> {
+        const std::optional<PensionId> r = rg_pension(pop, rows);
+        if (!r) {
+            return std::nullopt;
+        }
+        const Date s = pop.get<pensions::Start>()[*r];
+        return macro::en_euros_constants(pop.get<pensions::AmountAtStart>()[*r], spec.indices->prix(year_of(s)));
+    };
+
+    std::vector<PairedPerson> out;
+    for (std::size_t i = 0; i < n; ++i) {
+        const PersonId p = person_at(i);
+        if (!in_scope(death_a[p], t0_start)) {
+            continue;
+        }
+        PairedPerson x;
+        x.person = p;
+        x.birth = birth[p];
+        x.generation = year_of(birth[p]);
+        x.sex = sex[p];
+        x.decile = i < deciles.size() ? deciles[i] : std::nullopt;
+        x.concerned = spec.concerned_from && birth[p] >= *spec.concerned_from;
+        x.departure_ref = first_retirement(ca, ep_a[p]);
+        x.departure_reform = first_retirement(cb, ep_b[p]);
+        x.pension_liq_ref = liquidation(ref, pn_a[p]);
+        x.pension_liq_reform = liquidation(reform, pn_b[p]);
+        x.pension_cumul_ref = i < cumul_ref.size() ? cumul_ref[i] : Cents{0};
+        x.pension_cumul_reform = i < cumul_reform.size() ? cumul_reform[i] : Cents{0};
+        x.emploi_ref = employment_days(bilan(ca, ep_a[p], horizon));
+        x.emploi_reform = employment_days(bilan(cb, ep_b[p], horizon));
+
+        std::optional<Date> d = first_episode_difference(ca, ep_a[p], cb, ep_b[p]);
+        if (death_a[p] != death_b[p]) {
+            d = min_date(d, min_date(death_a[p], death_b[p]));
+        }
+        if (d) {
+            x.divergence = d;
+            x.divergence_kind = (death_a[p] == death_b[p] && x.departure_ref == d) ? DivergenceKind::AtReferenceDeparture
+                                                                                   : DivergenceKind::Other;
+        } else if (const auto l = first_legislation_difference(ref, dr_a[p], pn_a[p], reform, dr_b[p], pn_b[p])) {
+            x.divergence = l;
+            x.divergence_kind = DivergenceKind::LegislationOnly;
+        }
+        out.push_back(x);
+    }
+    return out;
+}
+
+std::array<std::int64_t, kDivergenceKindCount> count_divergences(std::span<const PairedPerson> paired) {
+    std::array<std::int64_t, kDivergenceKindCount> c{};
+    for (const PairedPerson& x : paired) {
+        ++c[static_cast<std::size_t>(x.divergence_kind)];
+    }
+    return c;
+}
+
+std::string_view divergence_kind_name(DivergenceKind k) noexcept {
+    return Names<DivergenceKind>::name(k);
+}
+
+std::int32_t age_in_months(Date birth, Date d) noexcept {
+    const std::chrono::year_month_day b{birth};
+    const std::chrono::year_month_day x{d};
+    const int months = (static_cast<int>(x.year()) - static_cast<int>(b.year())) * 12 +
+                       static_cast<int>(static_cast<unsigned>(x.month())) -
+                       static_cast<int>(static_cast<unsigned>(b.month())) - (x.day() < b.day() ? 1 : 0);
+    return static_cast<std::int32_t>(months);
+}
+
+std::int32_t months_between(Date a, Date b) noexcept {
+    const std::chrono::year_month_day x{a};
+    const std::chrono::year_month_day y{b};
+    return static_cast<std::int32_t>((static_cast<int>(y.year()) - static_cast<int>(x.year())) * 12 +
+                                     static_cast<int>(static_cast<unsigned>(y.month())) -
+                                     static_cast<int>(static_cast<unsigned>(x.month())));
+}
+
+// --- Tables ---------------------------------------------------------------------------
+
+TableData paired_individuals_table(std::span<const PairedPerson> paired, const PairedKeys& keys) {
+    TableData t;
+    add_paired_keys(t, keys);
+    enum Col : std::size_t {
+        Person = 3,
+        Generation,
+        SexC,
+        DecileC,
+        Concerned,
+        DepRef,
+        DepReform,
+        DeltaDep,
+        LiqRef,
+        LiqReform,
+        DeltaLiq,
+        CumulRef,
+        CumulReform,
+        DeltaCumul,
+        EmploiRef,
+        EmploiReform,
+        DeltaEmploi,
+        DivDate,
+        DivKind,
+    };
+    t.columns.push_back(int64_col("person_id"));
+    t.columns.push_back(int32_col("generation"));
+    t.columns.push_back(dict_col<Sex>("sex"));
+    t.columns.push_back(nullable(int32_col("decile")));
+    t.columns.push_back(int32_col("concerned"));
+    t.columns.push_back(nullable(date_col("departure_ref")));
+    t.columns.push_back(nullable(date_col("departure_reforme")));
+    t.columns.push_back(nullable(int32_col("delta_departure_months")));
+    t.columns.push_back(nullable(int64_col("pension_liq_ref")));
+    t.columns.push_back(nullable(int64_col("pension_liq_reforme")));
+    t.columns.push_back(nullable(int64_col("delta_pension_liq")));
+    t.columns.push_back(int64_col("pension_cumul_ref"));
+    t.columns.push_back(int64_col("pension_cumul_reforme"));
+    t.columns.push_back(int64_col("delta_pension_cumul"));
+    t.columns.push_back(int32_col("jours_emploi_ref"));
+    t.columns.push_back(int32_col("jours_emploi_reforme"));
+    t.columns.push_back(int32_col("delta_jours_emploi"));
+    t.columns.push_back(nullable(date_col("divergence_date")));
+    t.columns.push_back(dict_col<DivergenceKind>("divergence_kind"));
+
+    const auto as_date = [](Date d) { return date32(d); };
+    const auto as_cents = [](Cents c) { return c.value(); };
+    for (const PairedPerson& x : paired) {
+        push_paired_keys(t, keys);
+        auto& c = t.columns;
+        i64(c[Person]).push_back(static_cast<std::int64_t>(x.person.value()));
+        i32(c[Generation]).push_back(static_cast<std::int32_t>(static_cast<int>(x.generation)));
+        codes(c[SexC]).push_back(code(x.sex));
+        push_opt(c[DecileC], i32(c[DecileC]), x.decile,
+                 [](Decile d) { return static_cast<std::int32_t>(static_cast<std::uint8_t>(d)); });
+        i32(c[Concerned]).push_back(x.concerned ? 1 : 0);
+        push_opt(c[DepRef], d32(c[DepRef]), x.departure_ref, as_date);
+        push_opt(c[DepReform], d32(c[DepReform]), x.departure_reform, as_date);
+        std::optional<std::int32_t> delta_dep;
+        if (x.departure_ref && x.departure_reform) {
+            delta_dep = months_between(*x.departure_ref, *x.departure_reform);
+        }
+        push_opt(c[DeltaDep], i32(c[DeltaDep]), delta_dep, [](std::int32_t v) { return v; });
+        push_opt(c[LiqRef], i64(c[LiqRef]), x.pension_liq_ref, as_cents);
+        push_opt(c[LiqReform], i64(c[LiqReform]), x.pension_liq_reform, as_cents);
+        std::optional<Cents> delta_liq;
+        if (x.pension_liq_ref && x.pension_liq_reform) {
+            delta_liq = *x.pension_liq_reform - *x.pension_liq_ref;
+        }
+        push_opt(c[DeltaLiq], i64(c[DeltaLiq]), delta_liq, as_cents);
+        i64(c[CumulRef]).push_back(x.pension_cumul_ref.value());
+        i64(c[CumulReform]).push_back(x.pension_cumul_reform.value());
+        i64(c[DeltaCumul]).push_back((x.pension_cumul_reform - x.pension_cumul_ref).value());
+        i32(c[EmploiRef]).push_back(x.emploi_ref.value());
+        i32(c[EmploiReform]).push_back(x.emploi_reform.value());
+        i32(c[DeltaEmploi]).push_back((x.emploi_reform - x.emploi_ref).value());
+        push_opt(c[DivDate], d32(c[DivDate]), x.divergence, as_date);
+        codes(c[DivKind]).push_back(code(x.divergence_kind));
+    }
+    return t;
+}
+
+namespace {
+
+enum AggMeasure : std::size_t {
+    Persons_,
+    Diverged,
+    DepartedRef,
+    DepartedReform,
+    DepartedBoth,
+    AgeDepartureRef,
+    AgeDepartureReform,
+    DeltaDepartureMonths,
+    PensionLiqRef,
+    PensionLiqReform,
+    DeltaPensionLiq,
+    PensionCumulRef,
+    PensionCumulReform,
+    JoursEmploiRef,
+    JoursEmploiReform,
+    kAggCount
+};
+constexpr std::array<std::string_view, kAggCount> kAggNames{
+    "persons",                          // personnes du champ
+    "diverged",                         // trajectoires différentes
+    "departed_ref",                     // parties (épisode Retirement), référence
+    "departed_reforme",                 // parties, réforme
+    "departed_both",                    // parties dans les deux scénarios
+    "sum_age_departure_months_ref",     // âge au départ, mois révolus, parmi departed_ref
+    "sum_age_departure_months_reforme", // parmi departed_reforme
+    "sum_delta_departure_months",       // écart de date de départ, parmi departed_both
+    "sum_pension_liq_ref",              // pension à la liquidation, centimes constants, parmi departed_ref
+    "sum_pension_liq_reforme",          // parmi departed_reforme
+    "sum_delta_pension_liq",            // parmi departed_both
+    "sum_pension_cumul_ref",            // pensions cumulées sur l'horizon, centimes constants
+    "sum_pension_cumul_reforme",
+    "sum_jours_emploi_ref",             // jours d'emploi sur l'horizon
+    "sum_jours_emploi_reforme",
+};
+
+constexpr std::size_t kDecileCells = 11;  // 0 : non classé, 1 à 10
+
+}  // namespace
+
+TableData paired_aggregates_table(std::span<const PairedPerson> paired, const PairedKeys& keys) {
+    TableData t;
+    add_paired_keys(t, keys);
+    t.columns.push_back(int32_col("generation"));
+    t.columns.push_back(dict_col<Sex>("sex"));
+    t.columns.push_back(nullable(int32_col("decile")));
+    for (const auto name : kAggNames) {
+        t.columns.push_back(int64_col(std::string{name}));
+    }
+    if (paired.empty()) {
+        return t;
+    }
+    int gmin = std::numeric_limits<int>::max();
+    int gmax = std::numeric_limits<int>::min();
+    for (const PairedPerson& x : paired) {
+        gmin = std::min(gmin, static_cast<int>(x.generation));
+        gmax = std::max(gmax, static_cast<int>(x.generation));
+    }
+    const auto generations = static_cast<std::size_t>(gmax - gmin + 1);
+    constexpr auto sexes = Names<Sex>::values.size();
+    std::vector<std::array<std::int64_t, kAggCount>> cells(generations * sexes * kDecileCells,
+                                                           std::array<std::int64_t, kAggCount>{});
+    for (const PairedPerson& x : paired) {
+        const auto g = static_cast<std::size_t>(static_cast<int>(x.generation) - gmin);
+        const auto s = static_cast<std::size_t>(code(x.sex));
+        const std::size_t d = x.decile ? static_cast<std::size_t>(static_cast<std::uint8_t>(*x.decile)) : 0U;
+        auto& m = cells[(g * sexes + s) * kDecileCells + d];
+        ++m[Persons_];
+        m[Diverged] += x.divergence_kind != DivergenceKind::None ? 1 : 0;
+        m[PensionCumulRef] += x.pension_cumul_ref.value();
+        m[PensionCumulReform] += x.pension_cumul_reform.value();
+        m[JoursEmploiRef] += x.emploi_ref.value();
+        m[JoursEmploiReform] += x.emploi_reform.value();
+        if (x.departure_ref) {
+            ++m[DepartedRef];
+            m[AgeDepartureRef] += age_in_months(x.birth, *x.departure_ref);
+            m[PensionLiqRef] += x.pension_liq_ref.value_or(Cents{0}).value();
+        }
+        if (x.departure_reform) {
+            ++m[DepartedReform];
+            m[AgeDepartureReform] += age_in_months(x.birth, *x.departure_reform);
+            m[PensionLiqReform] += x.pension_liq_reform.value_or(Cents{0}).value();
+        }
+        if (x.departure_ref && x.departure_reform) {
+            ++m[DepartedBoth];
+            m[DeltaDepartureMonths] += months_between(*x.departure_ref, *x.departure_reform);
+            m[DeltaPensionLiq] +=
+                (x.pension_liq_reform.value_or(Cents{0}) - x.pension_liq_ref.value_or(Cents{0})).value();
+        }
+    }
+    for (std::size_t g = 0; g < generations; ++g) {
+        for (std::size_t s = 0; s < sexes; ++s) {
+            for (std::size_t d = 0; d < kDecileCells; ++d) {
+                const auto& m = cells[(g * sexes + s) * kDecileCells + d];
+                if (m[Persons_] == 0) {
+                    continue;
+                }
+                push_paired_keys(t, keys);
+                i32(t.columns[3]).push_back(static_cast<std::int32_t>(gmin + static_cast<int>(g)));
+                codes(t.columns[4]).push_back(static_cast<std::int8_t>(s));
+                i32(t.columns[5]).push_back(static_cast<std::int32_t>(d));
+                t.columns[5].valid.push_back(d == 0 ? 0 : 1);
+                for (std::size_t k = 0; k < kAggCount; ++k) {
+                    i64(t.columns[6 + k]).push_back(m[k]);
+                }
+            }
+        }
+    }
+    return t;
+}
+
+std::string_view indicator_name(Indicator i) noexcept {
+    switch (i) {
+        case Indicator::PensionCumul: return "pension_cumul";
+        case Indicator::JoursEmploi: return "jours_emploi";
+        case Indicator::AgeDepartureMonths: return "age_departure_months";
+        case Indicator::PensionLiq: return "pension_liq";
+    }
+    return "?";
+}
+
+std::vector<GenerationMeans> generation_means(std::span<const PairedPerson> paired) {
+    // Sommes exactes par génération, divisées une fois à la fin.
+    struct Sums {
+        std::int64_t persons = 0;
+        std::array<std::int64_t, 2> departed{};
+        std::array<std::array<std::int64_t, kIndicatorCount>, 2> sum{};
+    };
+    std::map<Year, Sums> by_generation;
+    for (const PairedPerson& x : paired) {
+        Sums& g = by_generation[x.generation];
+        ++g.persons;
+        const std::array<std::optional<Date>, 2> departure{x.departure_ref, x.departure_reform};
+        const std::array<std::optional<Cents>, 2> liq{x.pension_liq_ref, x.pension_liq_reform};
+        const std::array<Cents, 2> cumul{x.pension_cumul_ref, x.pension_cumul_reform};
+        const std::array<Jours, 2> emploi{x.emploi_ref, x.emploi_reform};
+        for (std::size_t s = 0; s < 2; ++s) {
+            g.sum[s][0] += cumul[s].value();
+            g.sum[s][1] += emploi[s].value();
+            if (departure[s]) {
+                ++g.departed[s];
+                g.sum[s][2] += age_in_months(x.birth, *departure[s]);
+                g.sum[s][3] += liq[s].value_or(Cents{0}).value();
+            }
+        }
+    }
+    static_assert(static_cast<std::size_t>(Indicator::PensionCumul) == 0 &&
+                  static_cast<std::size_t>(Indicator::JoursEmploi) == 1 &&
+                  static_cast<std::size_t>(Indicator::AgeDepartureMonths) == 2 &&
+                  static_cast<std::size_t>(Indicator::PensionLiq) == 3);
+    std::vector<GenerationMeans> out;
+    out.reserve(by_generation.size());
+    for (const auto& [generation, g] : by_generation) {
+        GenerationMeans m{generation};
+        for (std::size_t s = 0; s < 2; ++s) {
+            auto& dst = s == 0 ? m.ref : m.reform;
+            const auto persons = static_cast<double>(g.persons);
+            dst[0] = static_cast<double>(g.sum[s][0]) / persons;
+            dst[1] = static_cast<double>(g.sum[s][1]) / persons;
+            if (g.departed[s] > 0) {
+                const auto departed = static_cast<double>(g.departed[s]);
+                dst[2] = static_cast<double>(g.sum[s][2]) / departed;
+                dst[3] = static_cast<double>(g.sum[s][3]) / departed;
+            }
+        }
+        out.push_back(m);
+    }
+    return out;
+}
+
+namespace {
+
+double mean(std::span<const double> v) {
+    double s = 0.0;
+    for (const double x : v) {
+        s += x;
+    }
+    return s / static_cast<double>(v.size());
+}
+
+/// Variance empirique, dénominateur n − 1 (n ≥ 2).
+double variance(std::span<const double> v) {
+    const double m = mean(v);
+    double s = 0.0;
+    for (const double x : v) {
+        s += (x - m) * (x - m);
+    }
+    return s / static_cast<double>(v.size() - 1);
+}
+
+}  // namespace
+
+MonteCarloStats monte_carlo_stats(std::span<const double> ref, std::span<const double> reform) {
+    MonteCarloStats st;
+    st.replications = static_cast<std::int32_t>(ref.size());
+    if (ref.empty() || ref.size() != reform.size()) {
+        return st;
+    }
+    std::vector<double> delta(ref.size());
+    for (std::size_t r = 0; r < ref.size(); ++r) {
+        delta[r] = reform[r] - ref[r];
+    }
+    st.mean_ref = mean(ref);
+    st.mean_reform = mean(reform);
+    st.mean_delta = mean(delta);
+    if (ref.size() >= 2) {
+        st.sd_crn = std::sqrt(variance(delta));
+        st.sd_indep = std::sqrt(variance(ref) + variance(reform));
+    }
+    return st;
+}
+
+TableData paired_by_generation_table(std::span<const std::vector<GenerationMeans>> replications,
+                                     const std::string& reform, const std::string& reference) {
+    TableData t;
+    t.columns.push_back(ColumnData{"scenario", DictData{{}, {reform}}, {}});
+    t.columns.push_back(ColumnData{"reference", DictData{{}, {reference}}, {}});
+    t.columns.push_back(int32_col("generation"));
+    std::vector<std::string> indicators;
+    for (std::size_t k = 0; k < kIndicatorCount; ++k) {
+        indicators.emplace_back(indicator_name(static_cast<Indicator>(k)));
+    }
+    t.columns.push_back(ColumnData{"indicator", DictData{{}, std::move(indicators)}, {}});
+    t.columns.push_back(int32_col("replications"));
+    for (const char* name : {"mean_ref", "mean_reforme", "mean_delta"}) {
+        t.columns.push_back(ColumnData{name, Float64Data{}, {}});
+    }
+    for (const char* name : {"sd_crn", "se_crn", "sd_indep", "variance_ratio"}) {
+        t.columns.push_back(ColumnData{name, Float64Data{}, std::vector<std::uint8_t>{}});
+    }
+    const auto f64 = [&](std::size_t c) -> std::vector<double>& { return std::get<Float64Data>(t.columns[c].values).v; };
+    const auto push_opt_f64 = [&](std::size_t c, std::optional<double> v) {
+        f64(c).push_back(v.value_or(0.0));
+        t.columns[c].valid.push_back(v ? 1 : 0);
+    };
+
+    // Valeurs par (génération, indicateur), dans l'ordre des réplications.
+    struct Series {
+        std::vector<double> ref;
+        std::vector<double> reform;
+    };
+    std::map<Year, std::array<Series, kIndicatorCount>> series;
+    for (const auto& rep : replications) {
+        for (const GenerationMeans& g : rep) {
+            auto& s = series[g.generation];
+            for (std::size_t k = 0; k < kIndicatorCount; ++k) {
+                if (g.ref[k] && g.reform[k]) {
+                    s[k].ref.push_back(*g.ref[k]);
+                    s[k].reform.push_back(*g.reform[k]);
+                }
+            }
+        }
+    }
+    for (const auto& [generation, by_indicator] : series) {
+        for (std::size_t k = 0; k < kIndicatorCount; ++k) {
+            const Series& s = by_indicator[k];
+            if (s.ref.empty()) {
+                continue;
+            }
+            const MonteCarloStats st = monte_carlo_stats(s.ref, s.reform);
+            codes(t.columns[0]).push_back(0);
+            codes(t.columns[1]).push_back(0);
+            i32(t.columns[2]).push_back(static_cast<std::int32_t>(static_cast<int>(generation)));
+            codes(t.columns[3]).push_back(static_cast<std::int8_t>(k));
+            i32(t.columns[4]).push_back(st.replications);
+            f64(5).push_back(st.mean_ref);
+            f64(6).push_back(st.mean_reform);
+            f64(7).push_back(st.mean_delta);
+            push_opt_f64(8, st.sd_crn);
+            push_opt_f64(9, st.sd_crn ? std::optional{*st.sd_crn / std::sqrt(static_cast<double>(st.replications))}
+                                      : std::nullopt);
+            push_opt_f64(10, st.sd_indep);
+            // Rapport absent si D est constant (sd_crn = 0) : génération non touchée.
+            push_opt_f64(11, st.sd_crn && *st.sd_crn > 0.0
+                                 ? std::optional{(*st.sd_indep * *st.sd_indep) / (*st.sd_crn * *st.sd_crn)}
+                                 : std::nullopt);
+        }
+    }
+    return t;
+}
+
+}  // namespace microsim::output

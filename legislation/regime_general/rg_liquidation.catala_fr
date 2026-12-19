@@ -48,6 +48,8 @@ déclaration champ d'application LiquidationRg:
   # Leviers de réforme paramétrique (SPEC.md § 7.5). Valeurs par défaut :
   # le droit en vigueur.
   contexte decalage_age_ouverture_droits contenu durée
+  contexte decalage_aod_nes_a_partir_du contenu date
+  contexte decalage_aod_effet_a_partir_du contenu date
   contexte decalage_duree_requise contenu entier
   contexte age_annulation_decote contenu durée
   contexte taux_plein contenu décimal
@@ -56,6 +58,7 @@ déclaration champ d'application LiquidationRg:
   contexte nombre_annees_sam contenu entier
 
   interne parametres contenu Rg_parametres.ParametresGeneration
+  interne decalage_aod_applique contenu durée
   interne date_annulation_decote contenu date
   interne taux_plein_par_la_duree contenu booléen
   interne taux_plein_par_l_age contenu booléen
@@ -102,9 +105,37 @@ champ d'application LiquidationRg:
   définition age_annulation_decote égal à parametres.age_annulation_decote
 
   définition date_ouverture_droits égal à
-    date_naissance + (parametres.age_ouverture_droits + decalage_age_ouverture_droits)
+    date_naissance + (parametres.age_ouverture_droits + decalage_aod_applique)
   définition duree_requise égal à parametres.duree_requise + decalage_duree_requise
   définition date_annulation_decote égal à date_naissance + age_annulation_decote
+```
+
+### Champ d'application du décalage de l'âge d'ouverture
+
+**Réforme fictive, pas du droit** (tâche 11 du plan J1) : un relèvement de
+l'âge d'ouverture vise des générations et des pensions prenant effet à partir
+d'une date, comme les réformes réelles (la LFRSS 2023 visait les assurés nés à
+compter du 1er septembre 1961, pour les pensions prenant effet à compter du
+1er septembre 2023). Le décalage `decalage_age_ouverture_droits` ne s'applique
+donc qu'aux assurés nés à compter de `decalage_aod_nes_a_partir_du` **et** aux
+pensions prenant effet à compter de `decalage_aod_effet_a_partir_du`. Sinon,
+l'âge est celui du barème de la génération.
+
+Par défaut, les deux dates sont très anciennes : le décalage, s'il est donné,
+vise alors toutes les générations et toutes les dates d'effet (comportement
+antérieur à la tâche 11). Le décalage s'ajoute à l'âge du barème, lui-même
+fonction de la date d'effet (rédactions LFRSS 2023 et LFSS 2026).
+
+```catala
+champ d'application LiquidationRg:
+  définition decalage_aod_nes_a_partir_du égal à |1800-01-01|
+  définition decalage_aod_effet_a_partir_du égal à |1800-01-01|
+
+  définition decalage_aod_applique égal à
+    si date_naissance >= decalage_aod_nes_a_partir_du
+       et date_effet >= decalage_aod_effet_a_partir_du
+    alors decalage_age_ouverture_droits
+    sinon 0 mois
 ```
 
 ## Date d'effet et ouverture du droit

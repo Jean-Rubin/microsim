@@ -1,0 +1,17 @@
+# Premier contrefactuel (tâche 11, plan J1) : âge d'ouverture des droits + 1 an.
+# Réforme fictive, à comparer avec la référence :
+#   microsim compare scenarios/reference.toml scenarios/aod_plus_1an.toml
+#
+# Définition : l'âge d'ouverture du barème de la génération (LFRSS 2023, LFSS 2026
+# selon la date d'effet) est relevé de 12 mois pour les assurés nés à compter du
+# 1er janvier 1965, sur les pensions prenant effet à compter du 1er janvier 2028.
+# Pas de montée en charge. L'âge d'annulation de la décote (67 ans) est inchangé.
+# Le rejeu du passé reste sous le droit en vigueur. Les natifs de janvier à mars
+# 1965 qui peuvent partir avant le 1er janvier 2028 gardent l'âge du barème.
+extends = "reference.toml"
+name = "aod_plus_1an"
+
+[legislation.reforme_rg]
+decalage_age_ouverture_droits = 12          # mois
+decalage_aod_nes_a_partir_du = 1965-01-01
+decalage_aod_effet_a_partir_du = 2028-01-01

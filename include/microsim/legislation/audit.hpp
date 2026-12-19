@@ -40,6 +40,7 @@ namespace microsim::legislation {
 enum class AuditKind : std::uint8_t {
     DroitsRgMismatch,    ///< ligne DroitsRg différente du recalcul
     PensionMismatch,     ///< montant différent du recalcul
+    PensionAtStartMismatch,  ///< montant à la date d'effet différent de la liquidation recalculée (tâche 11)
     LiquidationRefusee,  ///< droit non ouvert à la date d'effet d'une pension
     Echec,               ///< le backend a échoué sur le recalcul
 };

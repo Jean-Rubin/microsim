@@ -1,0 +1,207 @@
+#include "pipeline.hpp"
+
+#include "microsim/engine/alignment_targets.hpp"
+#include "microsim/io/sha256.hpp"
+#include "microsim/output/parquet.hpp"
+#include "microsim/population/replay.hpp"
+#include "microsim/population/synthetic.hpp"
+
+#include <fstream>
+#include <sstream>
+
+namespace microsim::app::pipeline {
+
+namespace fs = std::filesystem;
+using scenario::Scenario;
+
+std::expected<void, std::string> Legislation::build(const legislation::BaremesRg& publies,
+                                                    legislation::ReformeRg reforme) {
+    auto b = legislation::baremes_depuis_hypotheses(publies, indices_, indices_.premiere() + std::chrono::years{1},
+                                                    indices_.derniere());
+    if (!b) {
+        return std::unexpected(b.error().fichier.string() + " : " + b.error().message);
+    }
+    backend_ = std::make_unique<legislation::CatalaBackend>(std::move(*b), std::move(reforme));
+    ctx_ = std::make_unique<legislation::ContexteRg>(legislation::LegislationBackendRef{*backend_}, &indices_);
+    return {};
+}
+
+std::string describe_failure(const YearFailure& f) {
+    std::ostringstream os;
+    os << "année " << static_cast<int>(f.year) << " : ";
+    if (!f.violations.empty()) {
+        os << f.violations.size() << " violation(s) d'invariants ";
+    }
+    if (!f.alignment.empty()) {
+        os << f.alignment.size() << " cellule(s) d'alignement impossibles (checks.alignment = \"fail\") ";
+    }
+    if (!f.legislation.empty()) {
+        os << f.legislation.size() << " échec(s) du backend législatif ";
+    }
+    if (!f.audit.empty()) {
+        os << f.audit.size() << " écart(s) de l'audit ";
+    }
+    return os.str();
+}
+
+/// create_directory échoue si le dossier existe, ce qui rend la réservation sûre
+/// même entre deux exécutions simultanées.
+std::expected<fs::path, std::string> claim_run_dir(const fs::path& out, const std::string& base) {
+    std::error_code ec;
+    fs::create_directories(out, ec);
+    if (ec) {
+        return std::unexpected("création de " + out.string() + " : " + ec.message());
+    }
+    for (int k = 1; k < 10'000; ++k) {
+        const fs::path dir = out / (k == 1 ? base : base + "-" + std::to_string(k));
+        if (fs::create_directory(dir, ec)) {
+            return dir;
+        }
+        if (ec) {
+            return std::unexpected("création de " + dir.string() + " : " + ec.message());
+        }
+    }
+    return std::unexpected("trop d'exécutions de même nom dans " + out.string());
+}
+
+std::expected<void, std::string> write_text(const fs::path& file, const std::string& text) {
+    std::error_code ec;
+    if (fs::exists(file, ec)) {
+        return std::unexpected("le fichier existe déjà : " + file.string());
+    }
+    std::ofstream os{file, std::ios::binary};
+    os << text;
+    os.close();
+    if (!os) {
+        return std::unexpected("écriture de " + file.string());
+    }
+    return {};
+}
+
+std::expected<Prepared, std::string> prepare(const Scenario& s) {
+    auto h = macro::charger_hypotheses(s.legislation.hypotheses_macro.path);
+    if (!h) {
+        return std::unexpected(h.error().fichier.string() + ":" + std::to_string(h.error().ligne) + " : " +
+                               h.error().message);
+    }
+    auto publies = legislation::charger_baremes_rg(s.legislation.baremes.path);
+    if (!publies) {
+        return std::unexpected(publies.error().fichier.string() + ":" + std::to_string(publies.error().ligne) + " : " +
+                               publies.error().message);
+    }
+    // Indices de T0 − 120 (première année d'épisode des plus âgés) à la dernière
+    // année simulée + 1 (départs planifiés l'année suivante).
+    const Year first = s.synthetic.t0 - std::chrono::years{120};
+    const Year last = s.run.last_year + std::chrono::years{1};
+    Prepared p;
+    p.reference = std::make_unique<Legislation>(*h, first, last);
+    p.simulated = std::make_unique<Legislation>(*h, first, last);
+    if (auto r = p.reference->build(*publies, {}); !r) {
+        return std::unexpected(r.error());
+    }
+    if (auto r = p.simulated->build(*publies, s.legislation.reforme_rg); !r) {
+        return std::unexpected(r.error());
+    }
+    p.engine = scenario::engine_params(s);
+    switch (s.alignment.source) {
+        case scenario::AlignmentSource::None:
+            break;
+        case scenario::AlignmentSource::Fictive:
+            p.engine.alignment = fictive_alignment(p.engine, s.synthetic.t0, s.run.last_year);
+            break;
+        case scenario::AlignmentSource::File: {
+            auto t = charger_cibles(s.alignment.file.path);
+            if (!t) {
+                return std::unexpected(t.error().fichier.string() + ":" + std::to_string(t.error().ligne) + " : " +
+                                       t.error().message);
+            }
+            p.engine.alignment.targets = std::move(*t);
+            break;
+        }
+    }
+    if (auto reason = check_alignment(p.engine.alignment)) {
+        return std::unexpected("alignement : " + std::string{*reason});
+    }
+    return p;
+}
+
+std::expected<void, std::string> Writer::table(const std::string& relative, const output::TableData& t,
+                                               const std::string& table_name) {
+    const fs::path file = dir_ / relative;
+    std::error_code ec;
+    fs::create_directories(file.parent_path(), ec);
+    output::WriterSettings ws;
+    ws.compression = config_.compression;
+    ws.row_group_rows = config_.row_group_rows;
+    ws.metadata = {{"microsim.format_version", "1"},
+                   {"microsim.scenario_sha256", config_.scenario_sha256},
+                   {"microsim.table", table_name}};
+    if (auto w = output::write_parquet(t, file, ws); !w) {
+        return w;
+    }
+    return record(relative, t.rows());
+}
+
+std::expected<void, std::string> Writer::text(const std::string& relative, const std::string& content) {
+    std::error_code ec;
+    fs::create_directories((dir_ / relative).parent_path(), ec);
+    if (auto w = write_text(dir_ / relative, content); !w) {
+        return w;
+    }
+    return record(relative, 0);
+}
+
+std::expected<void, std::string> Writer::record(const std::string& relative, std::uint64_t rows) {
+    auto h = io::sha256_file(dir_ / relative);
+    if (!h) {
+        return std::unexpected("relecture de " + relative);
+    }
+    outputs_.push_back(OutputFile{relative, rows, *h});
+    return {};
+}
+
+std::string rep_suffix(std::uint32_t r) {
+    std::string s = std::to_string(r);
+    return std::string(s.size() < 4 ? 4 - s.size() : 0, '0') + s;
+}
+
+SimulationOptions simulation_options(const Scenario& s, const Prepared& p, rng::Replication rep) {
+    SimulationOptions opts{.seed = rng::Seed{s.run.seed}, .last_year = s.run.last_year};
+    switch (s.checks.validate_each_year) {
+        case scenario::ValidateMode::Auto:
+            opts.validate = kValidateEachYearByDefault;
+            break;
+        case scenario::ValidateMode::Yes:
+            opts.validate = ValidateEachYear::Yes;
+            break;
+        case scenario::ValidateMode::No:
+            opts.validate = ValidateEachYear::No;
+            break;
+    }
+    opts.alignment_check =
+        s.checks.alignment == scenario::AlignmentCheckMode::Fail ? AlignmentCheck::Fail : AlignmentCheck::Report;
+    opts.audit = s.checks.audit == scenario::AuditMode::Yearly ? &p.simulated->context() : nullptr;
+    opts.replication = rep;
+    return opts;
+}
+
+std::expected<Population, std::string> initial_population(const Scenario& s, const Prepared& p,
+                                                          rng::Replication rep) {
+    SyntheticParams sp = s.synthetic;
+    sp.households = s.run.households;
+    auto generated = generate_synthetic_population(rng::Seed{s.run.seed}, sp, {}, rep);
+    if (!generated) {
+        return std::unexpected("population synthétique : " + std::string{generated.error().field} + " " +
+                               std::string{generated.error().reason});
+    }
+    auto replayed = rejouer_droits(std::move(*generated), p.reference->context(), p.engine.departure);
+    if (!replayed) {
+        return std::unexpected("rejeu des droits : échec en " +
+                               std::to_string(replayed.error().failures.empty()
+                                                  ? 0
+                                                  : static_cast<int>(replayed.error().failures.front().year)));
+    }
+    return std::move(*replayed);
+}
+
+}  // namespace microsim::app::pipeline

@@ -23,8 +23,10 @@ add_executable(microsim_tests
   engine/test_bilan.cpp
   engine/test_departure.cpp
   engine/test_simulate_full.cpp
+  output/test_paired.cpp
   scenario/test_scenario.cpp
-  app/test_run.cpp)
+  app/test_run.cpp
+  app/test_compare.cpp)
 
 target_include_directories(microsim_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 # Barèmes du régime général (legislation/baremes/*.csv), lus par les tests.

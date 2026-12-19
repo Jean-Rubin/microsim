@@ -80,7 +80,7 @@ TEST_CASE("descripteurs : chaque membre de chaque structure est décrit", "[fast
         double b = 0;
     };
     STATIC_CHECK(scenario::detail::aggregate_field_count<Two>() == 2);
-    STATIC_CHECK(scenario::detail::aggregate_field_count<legislation::ReformeRg>() == 11);  // tout en std::optional
+    STATIC_CHECK(scenario::detail::aggregate_field_count<legislation::ReformeRg>() == 13);  // tout en std::optional
     STATIC_CHECK(fully_described<Scenario>());
     STATIC_CHECK(fully_described<EngineParams>());
     STATIC_CHECK(fully_described<SyntheticParams>());
@@ -274,16 +274,54 @@ TEST_CASE("surcouche : --set équivaut à une surcouche équivalente (même hash
     const auto base = dir.write("base.toml", "name = \"x\"\n" + required_keys());
     const auto overlay = dir.write("overlay.toml", "extends = \"base.toml\"\n[run]\nseed = 99\n"
                                                    "[legislation.reforme_rg]\ndecalage_age_ouverture_droits = 12\n"
+                                                   "decalage_aod_effet_a_partir_du = 2028-01-01\n"
                                                    "[output]\npanel = [\"persons\"]\n");
     const ResolvedScenario via_file = resolve_ok(overlay);
-    const ResolvedScenario via_set = resolve_ok(
-        base, {"run.seed=99", "legislation.reforme_rg.decalage_age_ouverture_droits=12", "output.panel=[\"persons\"]"});
+    const ResolvedScenario via_set =
+        resolve_ok(base, {"run.seed=99", "legislation.reforme_rg.decalage_age_ouverture_droits=12",
+                          "legislation.reforme_rg.decalage_aod_effet_a_partir_du=2028-01-01", "output.panel=[\"persons\"]"});
     CHECK(via_file.canonical == via_set.canonical);
     CHECK(via_file.sha256 == via_set.sha256);
-    REQUIRE(via_set.sets.size() == 3);
+    CHECK(via_set.canonical.find("legislation.reforme_rg.decalage_aod_effet_a_partir_du = 2028-01-01\n") !=
+          std::string::npos);
+    REQUIRE(via_set.sets.size() == 4);
     CHECK(via_set.sets[0] == "run.seed=99");
     // Le dernier --set l'emporte.
     CHECK(resolve_ok(base, {"run.seed=1", "run.seed=2"}).scenario.run.seed == 2);
+}
+
+TEST_CASE("réforme de l'âge d'ouverture : champ d'application et date d'effet (tâche 11)", "[fast][scenario]") {
+    const TempDir dir;
+    const auto f = dir.write("s.toml", "name = \"x\"\n" + required_keys());
+    const std::string kDecalage = "legislation.reforme_rg.decalage_age_ouverture_droits=12";
+    const std::string kNes = "legislation.reforme_rg.decalage_aod_nes_a_partir_du=";
+    const std::string kEffet = "legislation.reforme_rg.decalage_aod_effet_a_partir_du=";
+    const std::string kEffetKey = "legislation.reforme_rg.decalage_aod_effet_a_partir_du";
+
+    // Réforme complète : dates relues telles quelles.
+    const auto ok = resolve_ok(f, {kDecalage, kNes + "1965-01-01", kEffet + "2028-01-01"});
+    CHECK(ok.scenario.legislation.reforme_rg.decalage_aod_nes_a_partir_du ==
+          Date{std::chrono::year{1965} / std::chrono::January / 1});
+    CHECK(ok.scenario.legislation.reforme_rg.decalage_aod_effet_a_partir_du ==
+          Date{std::chrono::year{2028} / std::chrono::January / 1});
+    // Génération facultative.
+    CHECK(resolve_ok(f, {kDecalage, kEffet + "2021-01-01"}).scenario.legislation.reforme_rg.decalage_aod_nes_a_partir_du ==
+          std::nullopt);
+
+    // Date d'effet obligatoire avec le décalage.
+    CHECK(has_error(resolve_err(f, {kDecalage}), ScenarioErrorKind::MissingKey, kEffetKey));
+    // Un 1er janvier (propriété P de TauxPlein).
+    CHECK(has_error(resolve_err(f, {kDecalage, kEffet + "2028-07-01"}), ScenarioErrorKind::InvalidValue, kEffetKey));
+    // Après T0 (2020) : le rejeu planifie les départs de 2020 avec le droit en vigueur.
+    CHECK(has_error(resolve_err(f, {kDecalage, kEffet + "2020-01-01"}), ScenarioErrorKind::InvalidValue, kEffetKey));
+    CHECK(resolve_ok(f, {kDecalage, kEffet + "2021-01-01"}).scenario.legislation.reforme_rg.decalage_aod_effet_a_partir_du
+              .has_value());
+    // Champ d'application sans décalage.
+    CHECK(has_error(resolve_err(f, {kEffet + "2028-01-01"}), ScenarioErrorKind::MissingKey,
+                    "legislation.reforme_rg.decalage_age_ouverture_droits"));
+    // Type : date locale TOML seulement.
+    CHECK(has_error(resolve_err(f, {kDecalage, kEffet + "\"2028-01-01\""}), ScenarioErrorKind::WrongType, kEffetKey));
+    CHECK(has_error(resolve_err(f, {kDecalage, kEffet + "2028"}), ScenarioErrorKind::WrongType, kEffetKey));
 }
 
 TEST_CASE("schéma : le scénario par défaut commenté est figé et se relit", "[fast][scenario]") {

@@ -288,6 +288,7 @@ Si le runtime n'est pas sûr en parallèle, on parallélise **par processus** (r
 
 - **Paramétriques** (âge légal, durée requise, taux de décote, revalorisation) : variables `contexte` redéfinies par le scénario.
 - **Structurelles** (nouvelle formule, système à points) : module Catala alternatif, compilé séparément, avec le même contrat d'appel.
+- **[D, tâche 11]** Champ d'application d'une réforme paramétrique : par des `contexte` de date, eux-mêmes paramètres du scénario. Premier cas, `scenarios/aod_plus_1an.toml` : âge d'ouverture + 12 mois pour les assurés nés à compter du 1/1/1965, sur les pensions prenant effet à compter du 1/1/2028, sans montée en charge ni décalage de l'âge d'annulation de la décote. La date d'effet est obligatoire, au 1er janvier (les leviers restent constants dans l'année civile, condition de la propriété P de `TauxPlein`) et postérieure à T0 (le rejeu planifie les départs de T0 selon le droit en vigueur).
 
 ---
 
@@ -322,6 +323,8 @@ Si le runtime n'est pas sûr en parallèle, on parallélise **par processus** (r
 - **Nombres aléatoires communs** : référence et réforme reçoivent exactement les mêmes tirages.
 - Résultats **identiques au bit près, quel que soit le nombre de threads**. C'est un test de non-régression à part entière.
 - Une comparaison référence/réforme fait toujours tourner les deux scénarios **ensemble**, et les écarts sont calculés individu par individu.
+- **[D, tâche 11]** `microsim compare` : une population générée et rejouée par réplication, copiée, puis simulée sous chaque scénario dans le même processus ; les deux scénarios ne diffèrent que par `name` et `legislation.reforme_rg.*`. Les identifiants de lignes des tables d'épisodes, de droits et de pensions se décalent dès qu'une personne diverge : la comparaison se fait **par personne**.
+- **[D, tâche 11]** Rang de l'événement dans l'année (`ctr[1]`) conservé. Après la divergence, deux branches qui tirent encore dans la même année peuvent donner au même compteur des sens différents. Pour une réforme de l'âge de départ, la divergence commence au départ de référence, état absorbant : aucun compteur n'est réutilisé (mesuré : 0 personne exposée sur 16 réplications de 10⁴ personnes). Pour une réforme du marché du travail (chômage indemnisé × 0,5), 17 % des personnes divergent hors de tout état absorbant. Les tirages décalés restent des uniformes valides : c'est une perte d'efficacité des nombres aléatoires communs, pas un biais. L'indexation par (risque, k-ième occurrence) est reportée à la première réforme de ce type (J3). La catégorie `divergence_kind` des sorties appariées mesure cette exposition à chaque comparaison.
 - **[D, tâche 10]** Réplications : l'indice de réplication occupe les bits 31..8 de `ctr[3]`, génération de la population comprise ; la réplication 0 reproduit les tirages d'une exécution sans réplication. Référence et réforme de même graine partagent les tirages réplication par réplication.
 - **[D, tâche 10]** Garantie au bit près pour un **même binaire**. Entre niveaux d'optimisation ou entre GCC et Clang, elle n'est pas garantie (fonctions de `libm`), mais les écarts évitables sont fermés : `-ffast-math`, `-Ofast` et apparentés sont refusés, la contraction en FMA est désactivée (`-ffp-contract=off`), pas de `-march=native`.
 
@@ -345,6 +348,10 @@ Si le runtime n'est pas sûr en parallèle, on parallélise **par processus** (r
   - chaque exécution dans `runs/<nom>-<hash court>/`, jamais écrasé ; manifeste JSON écrit en dernier ;
   - codes de retour : 1 usage, 2 scénario, 3 simulation, 4 écriture ;
   - sorties identiques octet pour octet à réglages d'écriture Parquet épinglés (version d'Arrow, un thread, groupes de lignes, compression).
+- **[D, tâche 11]** Écarts appariés (`microsim compare`, `docs/scenarios.md`) dans `paired/` :
+  - `individuals` : une ligne par personne et par réplication ; date de départ, pension à la liquidation et pensions cumulées (euros constants), jours d'emploi, dans les deux scénarios, avec l'écart, le début de la divergence et sa catégorie ;
+  - `aggregates` : sommes exactes par (génération, sexe, décile de salaire de carrière), le décile étant calculé une fois sur la référence ;
+  - `by_generation` : incertitude Monte Carlo par génération, écart-type de l'écart avec nombres aléatoires communs comparé à celui qu'il aurait avec des graines indépendantes.
 - **Interface web** (jalon J6) : exploration des sorties Parquet existantes, sans lancer de simulation lourde. **[Q]** Technologie : tableau de bord Quarto + DuckDB-WASM, ou autre.
 - Pas de package R ni de module Python en V1. Les sorties Parquet restent lisibles depuis R et Python.
 

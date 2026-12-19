@@ -80,6 +80,7 @@ target_link_libraries(microsim_scenario
 add_library(microsim_output STATIC
   src/output/table_data.cpp
   src/output/tables.cpp
+  src/output/paired.cpp
   src/output/parquet.cpp)
 target_link_libraries(microsim_output
   PUBLIC microsim_core
@@ -90,6 +91,8 @@ target_link_libraries(microsim_output
 add_library(microsim_app STATIC
   src/app/cli.cpp
   src/app/run.cpp
+  src/app/pipeline.cpp
+  src/app/compare.cpp
   src/app/manifest.cpp)
 target_link_libraries(microsim_app
   PUBLIC microsim_scenario microsim_legislation microsim_output

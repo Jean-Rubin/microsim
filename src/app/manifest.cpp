@@ -51,8 +51,8 @@ toml::table manifest_table(const ManifestData& d) {
                                 {"threads", d.threads}});
 
     toml::array scenarios;
-    if (d.resolved != nullptr) {
-        const auto& r = *d.resolved;
+    for (const ManifestScenario& sc : d.scenarios) {
+        const auto& r = *sc.resolved;
         toml::array chain;
         for (const auto& f : r.chain) {
             chain.push_back(toml::table{{"path", f.path}, {"sha256", f.sha256}});
@@ -66,7 +66,7 @@ toml::table manifest_table(const ManifestData& d) {
             inputs.push_back(toml::table{{"key", i.key}, {"path", i.path}, {"sha256", i.sha256}});
         }
         toml::array persons;
-        for (const auto n : d.persons_t0) {
+        for (const auto n : sc.persons_t0) {
             persons.push_back(static_cast<std::int64_t>(n));
         }
         scenarios.push_back(toml::table{{"name", r.scenario.name},
@@ -81,7 +81,23 @@ toml::table manifest_table(const ManifestData& d) {
                                         {"persons_t0", std::move(persons)}});
     }
     m.insert("scenarios", std::move(scenarios));
-    m.insert("paired", toml::array{});
+
+    toml::array paired;
+    for (const ManifestPaired& pa : d.paired) {
+        toml::array files;
+        for (const auto& f : pa.files) {
+            files.push_back(f);
+        }
+        paired.push_back(toml::table{{"reference", pa.reference},
+                                     {"scenario", pa.scenario},
+                                     {"persons", pa.persons},
+                                     {"diagnostics", toml::table{{"none", pa.diagnostics[0]},
+                                                                 {"at_reference_departure", pa.diagnostics[1]},
+                                                                 {"legislation_only", pa.diagnostics[2]},
+                                                                 {"other", pa.diagnostics[3]}}},
+                                     {"files", std::move(files)}});
+    }
+    m.insert("paired", std::move(paired));
 
     m.insert("code", toml::table{{"git_commit", std::string{build_info::kGitCommit}},
                                  {"git_dirty", build_info::kGitDirty},

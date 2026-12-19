@@ -88,6 +88,27 @@ déclaration coefficient_2026
          (liste de c parmi coefficients_2026 tel que c.annee = annee)
        en c.valeur)
 
+## Années `debut` à `fin` incluses, 4 trimestres cotisés par an, salaire
+## `salaire_initial` + `pas` × (année − `debut`), coefficients fictifs égaux à 1
+## (cas 9 : les coefficients sont des données de l'appelant, la règle testée
+## n'en dépend pas).
+déclaration carriere_croissante
+  contenu liste de Rg_liquidation.LigneCarriere
+  dépend de
+    debut contenu entier,
+    fin contenu entier,
+    salaire_initial contenu argent,
+    pas contenu argent
+  égal à
+    transforme chaque a parmi (Liste.séquence de debut, (fin + 1)) en
+      Rg_liquidation.LigneCarriere {
+        -- annee: a
+        -- salaire_porte_au_compte: salaire_initial + pas * (décimal de (a - debut))
+        -- coefficient_revalorisation: 1,0
+        -- trimestres_cotises: 4
+        -- trimestres_assimiles: 0
+      }
+
 ## Années `debut` à `fin` incluses, salaire `salaire`, `trimestres`
 ## trimestres cotisés par an, aucun trimestre assimilé.
 déclaration carriere_reguliere
@@ -476,4 +497,168 @@ champ d'application TestGeneration1964Liquidation:
   assertion (non septembre.droit_ouvert)
   assertion (septembre.date_ouverture_droits = |2026-10-15|)
   assertion (septembre.duree_requise = 170)
+```
+
+## Cas 9 : réforme fictive « âge d'ouverture + 12 mois » (tâche 11)
+
+Réforme du scénario `scenarios/aod_plus_1an.toml` : âge d'ouverture du barème
++ 12 mois, pour les assurés nés à compter du 1er janvier 1965 et les pensions
+prenant effet à compter du 1er janvier 2028. Âge d'annulation de la décote
+inchangé. Ce n'est pas du droit : le cas teste le champ d'application du
+levier (`Rg_liquidation`, « Champ d'application du décalage »).
+
+Né le 15 juin 1965 (génération 1965, née à compter du 1er avril 1965 ;
+rédaction LFSS 2026 pour toute date d'effet de ces cas) : âge d'ouverture
+63 ans, durée requise 171 trimestres, âge d'annulation 67 ans (15 juin 2032).
+
+Carrière : 4 trimestres cotisés par an à partir de 1985, salaire porté au
+compte 10 000 € + 500 € × (année − 1985), soit 10 000 € en 1985, 31 000 € en
+2027, 31 500 € en 2028 (sous le PASS). Coefficients fictifs égaux à 1. La
+ligne de l'année de la date d'effet est omise : elle n'entre pas au SAM
+(EAD-017) et la durée est déjà acquise sans elle.
+
+**Référence** (droit en vigueur), effet au 1er juillet 2028, carrière 1985 à
+2027 :
+
+- âge d'ouverture atteint le 15 juin 2028 ≤ 1er juillet 2028 : droit ouvert ;
+- durée : 43 ans × 4 = 172 ≥ 171 : taux plein par la durée, décote 0,
+  taux 50 % ;
+- surcote : toutes les lignes sont antérieures à l'âge d'ouverture : 0 ;
+- SAM : les salaires croissent avec l'année, les 25 meilleures années sont
+  2003 à 2027, de 19 000 € à 31 000 € ; moyenne (19 000 + 31 000) / 2 =
+  25 000,00 € ;
+- proratisation min(172, 171) / 171 = 1 ;
+- pension = 25 000 × 0,5 / 12 = 1 041,666… → **1 041,67 €**.
+
+**Réforme**, même date d'effet : né à compter du 1er janvier 1965 et effet à
+compter du 1er janvier 2028, le décalage s'applique ; âge d'ouverture
+63 + 1 = 64 ans, atteint le 15 juin 2029 > 1er juillet 2028 : **droit non
+ouvert**, pension 0 €.
+
+**Réforme**, départ décalé de 12 mois, effet au 1er juillet 2029, carrière
+1985 à 2028 :
+
+- âge d'ouverture atteint le 15 juin 2029 ≤ 1er juillet 2029 : droit ouvert ;
+- durée : 44 × 4 = 176 ≥ 171 : taux 50 %, décote 0 ; surcote 0 (lignes
+  antérieures à l'âge d'ouverture) ;
+- SAM : 25 meilleures années 2004 à 2028, de 19 500 € à 31 500 € ; moyenne
+  25 500,00 €. L'année 2028 (31 500 €) entre, l'année 2003 (19 000 €) sort :
+  écart (31 500 − 19 000) / 25 = 500 € ;
+- proratisation min(176, 171) / 171 = 1 ;
+- pension = 25 500 × 0,5 / 12 = **1 062,50 €** (exact) ; écart avec la
+  référence : +20,83 €.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestReformeAodPlus12Mois:
+  résultat reference contenu Rg_liquidation.LiquidationRg
+  résultat reforme_meme_date contenu Rg_liquidation.LiquidationRg
+  résultat reforme_decale contenu Rg_liquidation.LiquidationRg
+```
+
+```catala
+champ d'application TestReformeAodPlus12Mois:
+  définition reference égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1965-06-15|
+    -- date_effet: |2028-07-01|
+    -- carriere: carriere_croissante de 1985, 2027, 10 000 €, 500 €
+  }
+  définition reforme_meme_date égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1965-06-15|
+    -- date_effet: |2028-07-01|
+    -- carriere: carriere_croissante de 1985, 2027, 10 000 €, 500 €
+    -- decalage_age_ouverture_droits: 12 mois
+    -- decalage_aod_nes_a_partir_du: |1965-01-01|
+    -- decalage_aod_effet_a_partir_du: |2028-01-01|
+  }
+  définition reforme_decale égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1965-06-15|
+    -- date_effet: |2029-07-01|
+    -- carriere: carriere_croissante de 1985, 2028, 10 000 €, 500 €
+    -- decalage_age_ouverture_droits: 12 mois
+    -- decalage_aod_nes_a_partir_du: |1965-01-01|
+    -- decalage_aod_effet_a_partir_du: |2028-01-01|
+  }
+  assertion (reference.droit_ouvert)
+  assertion (reference.date_ouverture_droits = |2028-06-15|)
+  assertion (reference.duree_requise = 171)
+  assertion (reference.duree_assurance = 172)
+  assertion (reference.trimestres_decote = 0)
+  assertion (reference.trimestres_surcote = 0)
+  assertion (reference.taux = 50 %)
+  assertion (reference.sam = 25 000 €)
+  assertion (reference.pension_mensuelle = 1 041,67 €)
+
+  assertion (non reforme_meme_date.droit_ouvert)
+  assertion (reforme_meme_date.date_ouverture_droits = |2029-06-15|)
+  assertion (reforme_meme_date.pension_mensuelle = 0 €)
+
+  assertion (reforme_decale.droit_ouvert)
+  assertion (reforme_decale.date_ouverture_droits = |2029-06-15|)
+  assertion (reforme_decale.duree_requise = 171)
+  assertion (reforme_decale.duree_assurance = 176)
+  assertion (reforme_decale.trimestres_decote = 0)
+  assertion (reforme_decale.trimestres_surcote = 0)
+  assertion (reforme_decale.taux = 50 %)
+  assertion (reforme_decale.sam = 25 500 €)
+  assertion (reforme_decale.pension_mensuelle = 1 062,50 €)
+```
+
+## Cas 9 bis : bornes de la génération et de la date d'effet de la réforme fictive
+
+Même réforme que le cas 9 ; carrière 1985 à 2026 du cas 9 (seuls l'ouverture
+du droit et sa date sont testés). Générations 1964 et 1965 (janvier à mars) :
+âge du barème 62 ans et 9 mois (rédaction LFSS 2026).
+
+- Né le 31 décembre 1964, effet au 1er janvier 2028 : né avant le 1er janvier
+  1965, pas de décalage. 62 ans le 31 décembre 2026, + 9 mois : 31 septembre
+  2027, qui n'existe pas, donc 30 septembre 2027 (dernier jour du mois,
+  `Rg_parametres`) ; droit ouvert.
+- Né le 1er janvier 1965, effet au 1er janvier 2028 : décalage appliqué ;
+  62 ans et 9 mois + 12 mois = 63 ans et 9 mois, atteints le 1er octobre
+  2028 ; droit non ouvert.
+- Né le 1er janvier 1965, effet au 1er décembre 2027 : effet antérieur au
+  1er janvier 2028, pas de décalage ; 62 ans et 9 mois atteints le
+  1er octobre 2027 ; droit ouvert.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestReformeAodBornes:
+  résultat ne_fin_1964 contenu Rg_liquidation.LiquidationRg
+  résultat ne_debut_1965 contenu Rg_liquidation.LiquidationRg
+  résultat effet_avant contenu Rg_liquidation.LiquidationRg
+```
+
+```catala
+champ d'application TestReformeAodBornes:
+  définition ne_fin_1964 égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1964-12-31|
+    -- date_effet: |2028-01-01|
+    -- carriere: carriere_croissante de 1985, 2026, 10 000 €, 500 €
+    -- decalage_age_ouverture_droits: 12 mois
+    -- decalage_aod_nes_a_partir_du: |1965-01-01|
+    -- decalage_aod_effet_a_partir_du: |2028-01-01|
+  }
+  définition ne_debut_1965 égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1965-01-01|
+    -- date_effet: |2028-01-01|
+    -- carriere: carriere_croissante de 1985, 2026, 10 000 €, 500 €
+    -- decalage_age_ouverture_droits: 12 mois
+    -- decalage_aod_nes_a_partir_du: |1965-01-01|
+    -- decalage_aod_effet_a_partir_du: |2028-01-01|
+  }
+  définition effet_avant égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1965-01-01|
+    -- date_effet: |2027-12-01|
+    -- carriere: carriere_croissante de 1985, 2026, 10 000 €, 500 €
+    -- decalage_age_ouverture_droits: 12 mois
+    -- decalage_aod_nes_a_partir_du: |1965-01-01|
+    -- decalage_aod_effet_a_partir_du: |2028-01-01|
+  }
+  assertion (ne_fin_1964.droit_ouvert)
+  assertion (ne_fin_1964.date_ouverture_droits = |2027-09-30|)
+  assertion (non ne_debut_1965.droit_ouvert)
+  assertion (ne_debut_1965.date_ouverture_droits = |2028-10-01|)
+  assertion (effet_avant.droit_ouvert)
+  assertion (effet_avant.date_ouverture_droits = |2027-10-01|)
 ```

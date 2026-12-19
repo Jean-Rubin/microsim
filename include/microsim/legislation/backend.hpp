@@ -125,6 +125,10 @@ struct ReformeRg {
 
     // Liquidation.
     std::optional<std::chrono::months> decalage_age_ouverture_droits;  ///< ajouté au barème légal
+    /// Champ d'application du décalage (tâche 11) : nés à compter de cette date,
+    /// et pensions prenant effet à compter de la suivante. Absentes : tous.
+    std::optional<Date> decalage_aod_nes_a_partir_du;
+    std::optional<Date> decalage_aod_effet_a_partir_du;
     std::optional<Trimestres> decalage_duree_requise;                  ///< ajouté au barème légal
     std::optional<std::chrono::months> age_annulation_decote;          ///< remplace 67 ans
     std::optional<Taux> taux_plein;                                    ///< 50 %

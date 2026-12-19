@@ -1,0 +1,104 @@
+#pragma once
+
+// Briques communes à `microsim run` (tâche 10) et `microsim compare` (tâche 11) :
+// législation construite pour une exécution, préparation d'un scénario, dossier
+// d'exécution, écriture des fichiers, options de simulation, population initiale.
+// En-tête privé de microsim_app.
+
+#include "microsim/app/manifest.hpp"
+#include "microsim/engine/simulate.hpp"
+#include "microsim/legislation/backend.hpp"
+#include "microsim/legislation/baremes_rg.hpp"
+#include "microsim/legislation/catala_backend.hpp"
+#include "microsim/legislation/lots_rg.hpp"
+#include "microsim/macro/hypotheses.hpp"
+#include "microsim/output/table_data.hpp"
+#include "microsim/population/population.hpp"
+#include "microsim/rng/philox.hpp"
+#include "microsim/scenario/load.hpp"
+
+#include <expected>
+#include <filesystem>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace microsim::app::pipeline {
+
+/// Législation construite pour une exécution : indices macro, barèmes de
+/// simulation et backend. Non copiable : le contexte pointe sur ses membres.
+class Legislation {
+public:
+    Legislation(const macro::HypothesesMacro& h, Year first, Year last) : indices_{h, first, last} {}
+    Legislation(const Legislation&) = delete;
+    Legislation& operator=(const Legislation&) = delete;
+
+    /// Barèmes de [first + 1, last] (les indices doivent couvrir l'année précédente).
+    std::expected<void, std::string> build(const legislation::BaremesRg& publies, legislation::ReformeRg reforme);
+
+    [[nodiscard]] const legislation::ContexteRg& context() const noexcept { return *ctx_; }
+    [[nodiscard]] const macro::IndicesMacro& indices() const noexcept { return indices_; }
+
+private:
+    macro::IndicesMacro indices_;
+    std::unique_ptr<legislation::CatalaBackend> backend_;
+    std::unique_ptr<legislation::ContexteRg> ctx_;
+};
+
+/// Ce que l'exécution prépare avant de simuler. Toute erreur ici est une erreur
+/// de scénario (code 2).
+struct Prepared {
+    std::unique_ptr<Legislation> reference;  ///< rejeu du passé : toujours le droit en vigueur
+    std::unique_ptr<Legislation> simulated;  ///< simulation : avec la réforme du scénario
+    EngineParams engine;
+};
+
+[[nodiscard]] std::expected<Prepared, std::string> prepare(const scenario::Scenario& s);
+
+[[nodiscard]] std::string describe_failure(const YearFailure& f);
+
+/// Réserve <out>/<base>, ou -2, -3… si le nom est pris : jamais d'écrasement.
+[[nodiscard]] std::expected<std::filesystem::path, std::string> claim_run_dir(const std::filesystem::path& out,
+                                                                             const std::string& base);
+
+[[nodiscard]] std::expected<void, std::string> write_text(const std::filesystem::path& file, const std::string& text);
+
+/// Réglages d'écriture communs à tous les fichiers d'une exécution.
+struct WriterConfig {
+    scenario::Compression compression = scenario::Compression::Zstd;
+    std::uint32_t row_group_rows = 1U << 20U;
+    std::string scenario_sha256;  ///< métadonnée de chaque fichier Parquet
+};
+
+class Writer {
+public:
+    Writer(std::filesystem::path dir, WriterConfig config) : dir_{std::move(dir)}, config_{std::move(config)} {}
+
+    std::expected<void, std::string> table(const std::string& relative, const output::TableData& t,
+                                           const std::string& table_name);
+    std::expected<void, std::string> text(const std::string& relative, const std::string& content);
+
+    [[nodiscard]] const std::vector<OutputFile>& outputs() const noexcept { return outputs_; }
+
+private:
+    std::expected<void, std::string> record(const std::string& relative, std::uint64_t rows);
+
+    std::filesystem::path dir_;
+    WriterConfig config_;
+    std::vector<OutputFile> outputs_;
+};
+
+/// Numéro de réplication sur 4 chiffres (rep-0001).
+[[nodiscard]] std::string rep_suffix(std::uint32_t r);
+
+/// Options de simulation du scénario (contrôles, audit, réplication) ; last_year
+/// est la dernière année du scénario.
+[[nodiscard]] SimulationOptions simulation_options(const scenario::Scenario& s, const Prepared& p,
+                                                   rng::Replication rep);
+
+/// Population synthétique de la réplication, droits rejoués avec le droit en
+/// vigueur. Erreur : message (code 3).
+[[nodiscard]] std::expected<Population, std::string> initial_population(const scenario::Scenario& s,
+                                                                       const Prepared& p, rng::Replication rep);
+
+}  // namespace microsim::app::pipeline
