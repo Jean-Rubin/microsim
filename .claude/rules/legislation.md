@@ -12,3 +12,4 @@ paths:
 - Côté C++, le code généré par Catala n'est jamais modifié à la main. Les conversions entre types du modèle (`Cents`, `Trimestres`, `Date`…) et types Catala vivent **uniquement** dans l'adaptateur du backend (`src/legislation/`).
 - L'interface `LegislationBackend` s'appelle par lot, sur des vues de colonnes (SPEC.md § 7.2). Elle ne doit rien exposer qui soit propre à Catala, pour qu'un backend natif puisse la remplacer.
 - Les paramètres de réforme passent par des variables `contexte` (SPEC.md § 7.5). Une valeur qui pourrait faire l'objet d'une réforme paramétrique ne doit pas être écrite en dur.
+- `LiquidationRg` a un double natif (`src/legislation/native_liquidation.cpp`, SPEC.md § 7.3). Toute modification de `rg_liquidation.catala_fr`, des barèmes de `rg_parametres.catala_fr` qu'elle lit, ou de ses leviers `contexte`, est reportée dans le natif **dans le même commit**. Le test différentiel `test_native_backend.cpp` doit rester exact.

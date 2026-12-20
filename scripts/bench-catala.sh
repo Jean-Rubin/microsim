@@ -16,6 +16,7 @@
 #   liqperf    profil perf du banc de liquidation, ventilé par sous-champ (SamRg…)
 #   borne      borne native : DecoteRg et SamRg contre leur réécriture en int64
 #   mur        contrôle du débit multi-thread par la durée murale du processus
+#   natif      backend natif (liquidation native) contre Catala : bancs et simulation
 #
 # Données brutes : docs/mesures-catala-J1/. Conditions à respecter (WSL2) :
 # secteur branché, mode Windows « Performances optimales », autres applications
@@ -189,6 +190,21 @@ for b in ("release", "bench-patch"):
         lignes = 100 * int(t) * 256
         print(f"{b}, {t} threads : {lignes / (m["120"] - m["20"]):.0f} lignes/s réelles")
 ' "$f"
+}
+
+# Backend natif (décision de la tâche 12) : liquidation native contre Catala,
+# au banc (mêmes lots, entrelacés) et en simulation complète ; Catala relancé
+# dans la même séance pour un rapport mesuré dans les mêmes conditions.
+step_natif() {
+  taskset -c "$PIN_CPU" build/release/bench/microsim_bench "${COMMON[@]}" \
+    '--benchmark_filter=^BM_Liquidation(_natif)?/(1|64|1024|10000)$|^BM_Liquidation_classe' \
+    --benchmark_out="$OUT/natif-liquidation.json"
+  for t in 1 6; do
+    build/release/bench/microsim_sim_profile --backend native --households "$SIM_HOUSEHOLDS" --threads "$t" \
+      --repetitions "$SIM_REPS" --json "$OUT/natif-sim-1e5-threads$t.json"
+  done
+  build/release/bench/microsim_sim_profile --backend catala --households "$SIM_HOUSEHOLDS" --threads 1 \
+    --repetitions 3 --json "$OUT/natif-sim-1e5-catala-controle.json"
 }
 
 steps=("$@")

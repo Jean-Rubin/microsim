@@ -95,6 +95,16 @@ Sur un tas vide (premier appel d'un thread), `catala_malloc` calcule `ptr + sz` 
 
 Le runtime appelle les fermetures du code généré par un pointeur de fonction de type générique (`const void *(*)(const void **, const void *)`), différent du type réel de la fonction (« call to function closure_annees_retenues through pointer to incorrect function type », `catala_runtime.c`). C'est formellement indéfini en C, et c'est la conception du backend C de Catala. Seul Clang le contrôle (`-fsanitize=function`, inclus dans `-fsanitize=undefined` pour le C depuis Clang 17) : la CI Clang dev échouait depuis la tâche 8 sur les quatre tests de liquidation, masqués ensuite par une erreur de compilation. Ce contrôle est retiré pour la seule bibliothèque `microsim_catala_c` (`cmake/catala.cmake`), comme `pointer-overflow`. Pas encore signalé en amont.
 
+### Mois négatifs multiples de 12 dans `dc_add_months` (trouvé par le test différentiel du backend natif)
+
+`dc_add_months` (`dates_calc.c`) calcule l'année et le mois d'arrivée par `month % 12 + 12` et `month / 12 - 1` dès que l'indice de mois est négatif. C'est faux pour un multiple négatif de 12 : −24 donne le mois 13 de l'année −3 au lieu du mois 1 de l'année −2. La date lue en sortie, une fois normalisée, est juste ; les **comparaisons**, faites champ par champ, sont fausses (« 2009-13-30 » < 2010-01-01).
+
+Le cas se présente avec un levier `decalage_age_ouverture_droits` négatif. Exemple : né le 30 juin 1950, âge de 62 ans, décalage de −29 mois : 2012-06-30, puis 5 − 29 = −24 mois. L'ouverture tombe le 30 janvier 2010. Une pension au 1er janvier 2010 est pourtant liquidée, et le premier trimestre de l'année d'ouverture compte pour la surcote. L'**interpréteur** de Catala (`dates_calc.ml`, `add_months_to_first_of_month_date`) est juste : seul le runtime C s'en écarte.
+
+Le défaut n'a été trouvé ni par les cas types Clerk ni par les tests C++ de la tâche 8 : aucun ne tombait sur ce cas. Le test différentiel natif/Catala (RapidCheck, 20 000 lots) l'a trouvé en quelques milliers de lots, puis l'a réduit à une ligne.
+
+**Correctif toujours appliqué** (exactitude, pas d'option) : `cmake/catala_dates_patch.cmake` écrit une copie corrigée de `dates_calc.c` dans le dossier de construction (division par défaut), sur le modèle du correctif du runtime : le motif doit se trouver exactement une fois, sinon la construction échoue. Le C généré n'est pas touché. `clerk test` en C compile le runtime livré, non corrigé ; aucun cas type Clerk ne tombe sur ce cas. Le test « âge d'ouverture abaissé : multiple négatif de 12 mois » (`test_native_backend.cpp`) échoue pour le backend Catala sans le correctif, et passe avec. Le droit en vigueur et la réforme de la tâche 11 (décalage positif) ne sont pas concernés : les sorties de non-régression sont inchangées. **À signaler en amont** (troisième issue).
+
 ### Tas désaligné après une erreur (tâche 8)
 
 `catala_malloc` est un allocateur par incrément qui **n'aligne pas** les blocs. Sur le chemin normal, les tailles demandées sont des multiples de 8 et l'alignement tient. Mais quand une `assertion` échoue, le code généré écrit la valeur fautive sur `stderr` (`catala_print`), et alloue au passage des chaînes de longueur quelconque. Les allocations suivantes sont alors désalignées (UBSan : « misaligned address … for type 'struct catala_array' »). L'adaptateur appelle `catala_free_all` après chaque ligne en échec, avant de reprendre : le tas repart d'un bloc neuf, aligné.
@@ -380,7 +390,7 @@ Les leviers sortent B de la dernière colonne, pas A. **Par les règles du § 8,
 
 ## 19. Recommandation
 
-1. **Écrire un backend natif C++ pour `LiquidationRg` seulement**, validé par test différentiel contre Catala. Il porte 97 % du temps législatif de la simulation et la totalité du coût de `ValeurOption`. Gain attendu : simulation de référence de 52,8 s à ≈ 7 s à 1 thread ; `ValeurOption` centrale de 244 s à ≈ 7 s.
+1. **Écrire un backend natif C++ pour `LiquidationRg` seulement**, validé par test différentiel contre Catala (réalisé : § 20, ×6,5 sur la simulation). Il porte 97 % du temps législatif de la simulation et la totalité du coût de `ValeurOption`. Gain attendu : simulation de référence de 52,8 s à ≈ 7 s à 1 thread ; `ValeurOption` centrale de 244 s à ≈ 7 s.
    - **Catala reste la source du droit.** Toute règle et toute réforme s'écrit d'abord en Catala, avec ses cas types Clerk ; le natif suit et doit donner **exactement** les mêmes sorties (Q7 : exactitude au centime, défaut du § 7.3, atteinte ici sur la décote et le SAM).
    - Test différentiel : carrières aléatoires (RapidCheck, comme `test_native_bound.cpp`) et population rejouée complète, sur le droit en vigueur et sur chaque jeu de leviers `ReformeRg`. Le backend natif accepte tous les leviers `contexte` de `LiquidationRg`.
    - **Choix du backend dans le scénario** (SPEC.md § 10) ; Catala reste disponible pour tout, et seul possible pour une réforme structurelle (module Catala alternatif, § 7.5) tant que le natif ne la couvre pas.
@@ -397,3 +407,64 @@ Les leviers sortent B de la dernière colonne, pas A. **Par les règles du § 8,
    - remesurer à J5 avec le vrai module `ValeurOption`, et à chaque nouveau champ d'application coûteux (J3, J4) : y appliquer les mêmes critères ;
    - une version de Catala nettement plus rapide (listes, allocations) ou un coût de maintenance du natif supérieur au gain feraient revoir la décision ;
    - si l'écart natif/Catala devient non nul sur un cas, c'est un défaut du natif : il se corrige, il ne se tolère pas.
+
+## 20. Backend natif de la liquidation : réalisation et gain mesuré
+
+Suite de la recommandation du § 19 (point 1).
+
+**Code** :
+- `src/legislation/native_liquidation.cpp` : `LiquidationRg`, `DecoteRg`, `SamRg` et les barèmes de `ParametresGeneration`, réécrits règle par règle ;
+- `include/microsim/legislation/native_backend.hpp` : `NativeBackend`, acquisition et revalorisation déléguées à Catala ;
+- `legislation.backend = "native"` dans le scénario.
+
+**Arithmétique** : tout est entier et exact :
+- salaires revalorisés en 1e-5 € (int64) ;
+- taux en 1e-10 ;
+- la pension est un seul quotient de deux entiers de 128 bits, arrondi au centime (égalités loin de zéro, comme `argent × décimal`).
+
+Une ligne dont un calcul dépasserait 128 bits (leviers hors de toute valeur plausible) est confiée à Catala, qui calcule en précision arbitraire. Les échecs suivent l'ordre de Catala : barème manquant (adaptateur), assertion « 1er du mois », durée requise nulle, puis lecture des sorties (Overflow, NonRepresentable).
+
+**Test différentiel** (`tests/legislation/test_native_backend.cpp`) : sorties **et** échecs identiques.
+
+| Test | Contenu | Résultat |
+| :- | :- | :- |
+| `[fast]` RapidCheck | lots aléatoires : naissances 1925-2035, fins de mois et 29 février, effets hors du 1er du mois, carrières désordonnées, années absentes des tables, tous les leviers absents ou quelconques (décalages négatifs, durée requise nulle, taux nuls) ; 100 lots par exécution | identique |
+| RapidCheck, campagne en release | même propriété, 5 graines × 20 000 lots | identique |
+| Ordre des échecs | une ligne par cause, causes cumulées | identique |
+| Repli au-delà de 128 bits | cas dédié | identique |
+| `[slow]` simulation complète | 10⁴ personnes, 2020-2070, droit en vigueur et réforme de la tâche 11 | populations identiques au bit près |
+| Bout en bout | `microsim run` avec chaque backend | tables décodées identiques |
+
+Les cas types C++ de la liquidation passent par les deux backends (`TEMPLATE_TEST_CASE`).
+
+**Défaut de Catala trouvé** : le test différentiel a révélé le défaut de `dc_add_months` (§ 4, mois négatifs multiples de 12). L'écart venait de Catala et non du natif : l'interpréteur Catala donne le résultat du natif. Le runtime C est corrigé à la construction.
+
+**Gain** (`scripts/bench-catala.sh natif`, même séance et mêmes conditions que le § 9 ; Catala relancé pour contrôle). Banc, coût par ligne, médianes de 20 répétitions entrelacées (`natif-liquidation.json`) :
+
+| Lot | Catala | natif | rapport |
+| :- | -: | -: | -: |
+| 1 ligne | 26,4 µs | 0,57 µs | 47 |
+| 64 | 32,2 µs | 0,68 µs | 48 |
+| 1 024 | 43,7 µs | 0,91 µs | 48 |
+| 10 000 | 44,9 µs | 0,93 µs | 48 |
+| classes de carrière (30 lignes et plus, 3 statuts) | 36,9 à 46,2 µs | 0,64 à 0,99 µs | 47 à 58 |
+
+Le natif dépasse la borne prudente du § 16 (s = 37, SAM seul) : la surcote, l'ouverture du droit et la durée d'assurance y gagnent davantage que le SAM.
+
+Simulation complète, 10⁵ personnes, 2020-2070, audit désactivé (`natif-sim-1e5-*.json`) :
+
+| | Catala (contrôle, 3 rép.) | natif, 1 thread (5 rép.) | natif, 6 threads (5 rép.) |
+| :- | -: | -: | -: |
+| simulation, médiane | 53,38 s | **8,23 s** (8,13 à 8,28) | 7,72 s |
+| dont législation | 46,70 s (87,5 %) | 2,09 s (25,4 %) | 2,08 s (26,9 %) |
+| dont liquidation, étape f | 42,86 s (51,3 µs par ligne) | 0,73 s (0,87 µs par ligne) | 0,74 s |
+| rejeu des droits à T0 | 4,15 s | 2,19 s | 2,15 s |
+
+- **Gain sur la simulation : ×6,5** à 1 thread, contre G = 6,9 prévu au § 18. La part restante de la législation (25 %) est aux deux tiers en Catala : acquisition et revalorisation, 1,32 s.
+- **Budget du § 8.3** (10⁵ personnes de 2025 à 2070 en moins de 30 s) : la simulation de 2020 à 2070 tient en 8,2 s à 1 thread.
+- **`ValeurOption`**, hypothèse centrale du § 17 (4,73 M liquidations et 4,73 M acquisitions projetées), avec les coûts en situation mesurés ici : 4,73 M × 0,87 µs + 4,73 M × 0,32 µs ≈ **5,6 s** à 1 thread, contre 244 s avec Catala. L'hypothèse haute (567 M liquidations) passe de 29 120 s à ≈ 510 s à 1 thread. Elle reste hors budget ; le parallélisme entre threads devient possible, puisque le natif n'a pas de verrou.
+- **À 6 threads**, le gain est faible (7,7 s) : les appels législatifs restent séquentiels dans les étapes e et f, et le reste de la simulation profite peu des threads à cette taille. Le levier « appels législatifs répartis entre threads » du § 19 reste à appliquer.
+- **Critères du § 8 à nouveau** : p₁ = 25,4 %, dans la zone grise (25 % ≤ p₁ < 50 %), au seuil bas. Les leviers suivants sont ceux de la zone grise : `kRowsPerFree = 1` sur l'acquisition Catala et parallélisme des appels. Rien ne justifie de porter l'acquisition en natif : elle coûte 0,31 µs par ligne, et Catala y est déjà rapide.
+
+**Maintenance** : toute modification de `LiquidationRg`, de ses barèmes ou de ses leviers est reportée dans le natif dans le même commit (`.claude/rules/legislation.md`, `legislation/README.md`). Le test différentiel la vérifie.
+

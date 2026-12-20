@@ -87,6 +87,22 @@ add_custom_command(
   COMMENT "Catala : génération du C (clerk build)"
   VERBATIM)
 
+# --- Dates : correctif toujours appliqué ------------------------------------
+
+# dc_add_months se trompe sur les multiples négatifs de 12 mois : voir
+# cmake/catala_dates_patch.cmake. Correctif d'exactitude, pas d'option.
+set(_dates_in "${_c_dir}/libcatala/dates_calc.c")
+set(_dates_out "${_catala_out}/dates_calc_microsim.c")
+add_custom_command(
+  OUTPUT "${_dates_out}"
+  COMMAND ${CMAKE_COMMAND} "-DIN=${_dates_in}" "-DOUT=${_dates_out}"
+          -P "${PROJECT_SOURCE_DIR}/cmake/catala_dates_patch.cmake"
+  DEPENDS "${_dates_in}" "${PROJECT_SOURCE_DIR}/cmake/catala_dates_patch.cmake"
+  COMMENT "Catala : copie corrigée de dates_calc.c"
+  VERBATIM)
+list(REMOVE_ITEM _libcatala_sources "${_dates_in}")
+list(APPEND _libcatala_sources "${_dates_out}")
+
 # --- Runtime corrigé (tâche 12) ----------------------------------------------
 
 # Désactivées par défaut : le runtime livré est compilé tel quel. Voir

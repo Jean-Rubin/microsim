@@ -37,6 +37,7 @@ BaremesRg bench_baremes(const macro::IndicesMacro& indices) {
 BenchLegislation::BenchLegislation(ReformeRg reforme)
     : indices_{cor_hypotheses(), Year{1900}, Year{2100}},
       backend_{std::make_unique<CatalaBackend>(bench_baremes(indices_), std::move(reforme))},
+      native_{std::make_unique<NativeBackend>(backend_->baremes(), backend_->reforme())},
       ctx_{LegislationBackendRef{*backend_}, &indices_} {}
 
 std::uint32_t env_uint(const char* name, std::uint32_t fallback) {

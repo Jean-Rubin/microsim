@@ -211,7 +211,8 @@ constexpr void describe(V& v, DepartureSection& s) {
 }
 template <class V>
 constexpr void describe(V& v, LegislationSection& s) {
-    v.field("backend", s.backend, "backend législatif");
+    v.field("backend", s.backend,
+            "backend législatif : catala (référence) ou native (liquidation native, mêmes résultats)");
     v.field("baremes", s.baremes, "dossier des barèmes publiés (legislation/baremes), obligatoire");
     v.field("hypotheses_macro", s.hypotheses_macro, "hypothèses macroéconomiques (CSV), obligatoire");
     v.field("reforme_rg", s.reforme_rg, "variables contexte du régime général ; absente : droit en vigueur");

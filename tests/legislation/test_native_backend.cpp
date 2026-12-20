@@ -1,0 +1,391 @@
+// Backend natif (décision de la tâche 12, SPEC.md § 7.3) : la liquidation native
+// doit donner EXACTEMENT les sorties et les échecs du backend Catala, qui reste la
+// source du droit (politique de tolérance Q7 : aucun écart).
+//
+//   - entrées aléatoires (RapidCheck) : dates de naissance et d'effet
+//     quelconques (jours en fin de mois, 29 février, effet hors du 1er du mois),
+//     carrières désordonnées avec années manquantes à la table, leviers de
+//     réforme absents ou quelconques ;
+//   - repli sur Catala quand un calcul dépasse 128 bits ;
+//   - simulation complète 2020-2070 avec chacun des deux backends : populations
+//     identiques au bit près (droit en vigueur et réforme de la tâche 11).
+//
+// Les cas types du régime général passent aussi par les deux backends
+// (test_regime_general.cpp).
+
+#include "support/engine_support.hpp"
+#include "support/population_equal.hpp"
+#include "support/test_scale.hpp"
+
+#include "microsim/engine/annual_schedule.hpp"
+#include "microsim/engine/simulate.hpp"
+#include "microsim/legislation/catala_backend.hpp"
+#include "microsim/legislation/native_backend.hpp"
+
+#include <catch2/catch_template_test_macros.hpp>
+#include <catch2/catch_test_macros.hpp>
+#include <rapidcheck.h>
+
+#include <chrono>
+#include <algorithm>
+#include <cstdint>
+#include <optional>
+#include <sstream>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace {
+
+using namespace microsim;
+using namespace microsim::legislation;
+using namespace microsim::testing;
+using namespace std::chrono;
+
+Date date(int y, unsigned m, unsigned d) { return sys_days{year{y} / month{m} / day{d}}; }
+
+struct Lot {
+    std::vector<PersonId> person;
+    std::vector<Date> naissance;
+    std::vector<Date> effet;
+    std::vector<std::uint32_t> offsets{0};
+    std::vector<Year> annee;
+    std::vector<Cents> salaire;
+    std::vector<Trimestres> cotises;
+    std::vector<Trimestres> assimiles;
+
+    void personne(Date n, Date e) {
+        person.push_back(PersonId{static_cast<PersonId::rep>(person.size())});
+        naissance.push_back(n);
+        effet.push_back(e);
+        offsets.push_back(offsets.back());
+    }
+    void ligne(int a, std::int64_t cents, std::int32_t cot, std::int32_t assim) {
+        annee.emplace_back(a);
+        salaire.emplace_back(cents);
+        cotises.emplace_back(cot);
+        assimiles.emplace_back(assim);
+        ++offsets.back();
+    }
+    [[nodiscard]] LiquidationRgIn in() const {
+        return LiquidationRgIn{person, naissance, effet, CarriereRg{offsets, annee, salaire, cotises, assimiles}};
+    }
+};
+
+struct Sorties {
+    explicit Sorties(std::size_t n)
+        : statut(n), ouverture(n), requise(n, Trimestres{-1}), duree(n, Trimestres{-1}), sam(n, Cents{-1}),
+          decote(n, Trimestres{-1}), surcote(n, Trimestres{-1}), taux(n, Taux{-1}), pension(n, Cents{-1}) {}
+    std::vector<StatutLiquidation> statut;
+    std::vector<Date> ouverture;
+    std::vector<Trimestres> requise;
+    std::vector<Trimestres> duree;
+    std::vector<Cents> sam;
+    std::vector<Trimestres> decote;
+    std::vector<Trimestres> surcote;
+    std::vector<Taux> taux;
+    std::vector<Cents> pension;
+    BatchResult status;
+
+    [[nodiscard]] LiquidationRgOut out() {
+        return LiquidationRgOut{statut, ouverture, requise, duree, sam, decote, surcote, taux, pension};
+    }
+};
+
+template <class B>
+Sorties liquide(const B& backend, const Lot& lot) {
+    Sorties s{lot.person.size()};
+    s.status = backend.liquidation_rg(lot.in(), s.out());
+    return s;
+}
+
+/// Vide si les deux backends donnent les mêmes échecs et les mêmes sorties.
+std::string compare(const Lot& lot, const Sorties& c, const Sorties& n) {
+    std::ostringstream os;
+    const std::vector<LegislationFailure> none;
+    const auto& fc = c.status ? none : c.status.error();
+    const auto& fn = n.status ? none : n.status.error();
+    if (fc != fn) {
+        os << "échecs différents : Catala " << fc.size() << ", natif " << fn.size() << " ;";
+        for (const auto& f : fc) {
+            os << " C" << f.person.value() << ":" << static_cast<int>(f.error);
+        }
+        for (const auto& f : fn) {
+            os << " N" << f.person.value() << ":" << static_cast<int>(f.error);
+        }
+        os << '\n';
+        return os.str();
+    }
+    std::vector<bool> failed(lot.person.size(), false);
+    for (const auto& f : fc) {
+        failed[f.person.value()] = true;
+    }
+    for (std::size_t i = 0; i < lot.person.size(); ++i) {
+        if (failed[i]) {
+            continue;
+        }
+        if (c.statut[i] != n.statut[i] || c.ouverture[i] != n.ouverture[i] || c.requise[i] != n.requise[i] ||
+            c.duree[i] != n.duree[i] || c.sam[i] != n.sam[i] || c.decote[i] != n.decote[i] ||
+            c.surcote[i] != n.surcote[i] || c.taux[i] != n.taux[i] || c.pension[i] != n.pension[i]) {
+            os << "ligne " << i << " (né " << lot.naissance[i] << ", effet " << lot.effet[i] << ") : Catala "
+               << static_cast<int>(c.statut[i]) << " " << c.ouverture[i] << " " << c.requise[i].value() << " "
+               << c.duree[i].value() << " " << c.sam[i].value() << " " << c.decote[i].value() << " "
+               << c.surcote[i].value() << " " << c.taux[i].value() << " " << c.pension[i].value() << " ; natif "
+               << static_cast<int>(n.statut[i]) << " " << n.ouverture[i] << " " << n.requise[i].value() << " "
+               << n.duree[i].value() << " " << n.sam[i].value() << " " << n.decote[i].value() << " "
+               << n.surcote[i].value() << " " << n.taux[i].value() << " " << n.pension[i].value() << "\n  carrière :";
+            for (std::uint32_t k = lot.offsets[i]; k < lot.offsets[i + 1]; ++k) {
+                os << " (" << static_cast<int>(lot.annee[k]) << ", " << lot.salaire[k].value() << ", "
+                   << lot.cotises[k].value() << ", " << lot.assimiles[k].value() << ")";
+            }
+            os << '\n';
+        }
+    }
+    return os.str();
+}
+
+/// Tables de coefficients pour les dates d'effet de 1990 à 2099, années 1930 à
+/// (effet − 1) ; une table sur sept tronquée de 20 ans (MissingBareme).
+/// Coefficients déterministes de 0,500 à 20,499.
+const BaremesRg& baremes_varies() {
+    static const BaremesRg b = [] {
+        BaremesRg r;
+        for (int y = 1990; y <= 2099; ++y) {
+            const int couvertes = y - 1930 - (y % 7 == 0 ? 20 : 0);
+            std::vector<Coefficient> coef;
+            for (int k = 0; k < couvertes; ++k) {
+                coef.emplace_back(500 + (y * 7919 + k * 104'729) % 20'000);
+            }
+            r.coefficients.push_back(TableCoefficientsRg{date(y, 1, 1), date(y, 12, 31), Year{1930}, coef});
+        }
+        return r;
+    }();
+    return b;
+}
+
+Date date_quelconque(int y_min, int y_max) {
+    const int y = *rc::gen::inRange(y_min, y_max + 1);
+    const auto m = static_cast<unsigned>(*rc::gen::inRange(1, 13));
+    const unsigned dernier = static_cast<unsigned>(year_month_day_last{year{y}, month_day_last{month{m}}}.day());
+    // Fins de mois (31, 30, 29 février) une fois sur quatre : arrondi des âges.
+    const unsigned d = *rc::gen::inRange(0, 4) == 0 ? dernier : static_cast<unsigned>(*rc::gen::inRange(1, 29));
+    return date(y, m, d);
+}
+
+template <class T, class G>
+std::optional<T> parfois(G&& gen) {
+    if (*rc::gen::inRange(0, 3) == 0) {
+        return T{*std::forward<G>(gen)};
+    }
+    return std::nullopt;
+}
+
+ReformeRg leviers_quelconques() {
+    ReformeRg r;
+    r.decalage_age_ouverture_droits = parfois<months>(rc::gen::inRange(-36, 37));
+    if (*rc::gen::inRange(0, 3) == 0) {
+        r.decalage_aod_nes_a_partir_du = date_quelconque(1950, 2000);
+        r.decalage_aod_effet_a_partir_du = date_quelconque(2000, 2060);
+    }
+    // Durée requise : décalages modérés, et parfois −172 (durée nulle pour les
+    // générations à 172 trimestres : DivisionByZero).
+    r.decalage_duree_requise = parfois<Trimestres>(rc::gen::weightedOneOf<std::int32_t>(
+        {{9, rc::gen::inRange<std::int32_t>(-10, 11)}, {1, rc::gen::just(std::int32_t{-172})}}));
+    r.age_annulation_decote = parfois<months>(rc::gen::inRange(60 * 12, 72 * 12 + 1));
+    r.taux_plein = parfois<Taux>(rc::gen::inRange<std::int32_t>(0, 100'001));
+    r.coefficient_minoration_par_trimestre = parfois<Taux>(rc::gen::inRange<std::int32_t>(0, 5'001));
+    r.taux_surcote_par_trimestre = parfois<Taux>(rc::gen::inRange<std::int32_t>(0, 5'001));
+    r.nombre_annees_sam = parfois<years>(rc::gen::inRange(-2, 41));
+    return r;
+}
+
+Lot lot_quelconque() {
+    Lot lot;
+    const auto n = *rc::gen::inRange<std::size_t>(1, 9);
+    for (std::size_t i = 0; i < n; ++i) {
+        const Date naissance = date_quelconque(1925, 2035);
+        const year_month_day yn{naissance};
+        // Effet de 55 à 75 ans, au 1er du mois neuf fois sur dix.
+        const Date e0 = sys_days{yn} + days{*rc::gen::inRange(55 * 365, 75 * 365)};
+        const year_month_day ye{e0};
+        const Date effet =
+            *rc::gen::inRange(0, 10) == 0 ? e0 : sys_days{ye.year() / ye.month() / day{1}};
+        lot.personne(naissance, effet);
+        // Carrière de 0 à 50 lignes, de 16 ans à l'année suivant l'effet ; quelques
+        // années très anciennes (avant 1948, ou absentes de la table).
+        const int debut = static_cast<int>(yn.year()) + *rc::gen::inRange(16, 31);
+        const int fin = static_cast<int>(year_month_day{effet}.year()) + 1;
+        const int lignes = *rc::gen::inRange(0, 51);
+        for (int k = 0; k < lignes; ++k) {
+            const int a = *rc::gen::inRange(0, 40) == 0 ? *rc::gen::inRange(1925, 1950)
+                                                         : *rc::gen::inRange(std::min(debut, fin), fin + 1);
+            const std::int64_t cents =
+                *rc::gen::inRange(0, 4) == 0 ? 0 : *rc::gen::inRange<std::int64_t>(0, 10'000'001);
+            lot.ligne(a, cents, *rc::gen::inRange(0, 5), *rc::gen::inRange(0, 5));
+        }
+    }
+    return lot;
+}
+
+}  // namespace
+
+TEST_CASE("backend natif : liquidation = Catala, entrées et leviers aléatoires", "[fast][legislation]") {
+    const bool ok = rc::check("NativeBackend::liquidation_rg = CatalaBackend::liquidation_rg", [] {
+        const ReformeRg reforme = leviers_quelconques();
+        const Lot lot = lot_quelconque();
+        const CatalaBackend catala{baremes_varies(), reforme};
+        const NativeBackend natif{baremes_varies(), reforme};
+        const std::string diff = compare(lot, liquide(catala, lot), liquide(natif, lot));
+        if (!diff.empty()) {
+            RC_FAIL(diff);
+        }
+    });
+    CHECK(ok);
+}
+
+TEST_CASE("backend natif : échecs dans l'ordre de Catala", "[fast][legislation]") {
+    // Une ligne par cause, et une ligne saine entre chacune.
+    ReformeRg r;
+    r.decalage_duree_requise = Trimestres{-172};  // nés à partir de 1966 : durée requise nulle
+    Lot lot;
+    lot.personne(date(1960, 3, 10), date(2024, 5, 1));  // saine (durée 168)
+    lot.ligne(2000, 3'000'000, 4, 0);
+    lot.personne(date(1960, 3, 10), date(2120, 5, 1));  // aucune table : MissingBareme
+    lot.personne(date(1960, 3, 10), date(2024, 5, 2));  // pas un 1er du mois : AssertionFailed
+    lot.personne(date(1960, 3, 10), date(2024, 5, 2));  // barème manquant ET jour : MissingBareme d'abord
+    lot.ligne(1925, 100, 4, 0);
+    lot.personne(date(1970, 3, 10), date(2034, 5, 1));  // durée requise nulle : DivisionByZero
+    lot.personne(date(1970, 3, 10), date(2034, 5, 2));  // durée nulle ET jour : AssertionFailed d'abord
+    const CatalaBackend catala{baremes_varies(), r};
+    const NativeBackend natif{baremes_varies(), r};
+    const Sorties c = liquide(catala, lot);
+    const Sorties n = liquide(natif, lot);
+    REQUIRE_FALSE(c.status.has_value());
+    CHECK(c.status.error() == std::vector<LegislationFailure>{{PersonId{1}, LegislationError::MissingBareme},
+                                                              {PersonId{2}, LegislationError::AssertionFailed},
+                                                              {PersonId{3}, LegislationError::MissingBareme},
+                                                              {PersonId{4}, LegislationError::DivisionByZero},
+                                                              {PersonId{5}, LegislationError::AssertionFailed}});
+    CHECK(compare(lot, c, n).empty());
+
+    SECTION("lot mal formé : SizeMismatch une seule fois") {
+        Lot faux = lot;
+        faux.offsets.back() += 1;
+        const Sorties fc = liquide(catala, faux);
+        const Sorties fn = liquide(natif, faux);
+        REQUIRE_FALSE(fn.status.has_value());
+        CHECK(fn.status.error() ==
+              std::vector<LegislationFailure>{{PersonId::invalid(), LegislationError::SizeMismatch}});
+        CHECK(fc.status.error() == fn.status.error());
+    }
+}
+
+TEMPLATE_TEST_CASE("âge d'ouverture abaissé : multiple négatif de 12 mois (dates_calc.c corrigé)",
+                   "[fast][legislation]", CatalaBackend, NativeBackend) {
+    // Né le 30 juin 1950, âge de 62 ans, décalage de −29 mois : le runtime C de
+    // Catala calcule 2012-06-30 puis 5 − 29 = −24 mois et, sans le correctif de
+    // cmake/catala_dates_patch.cmake, obtient la date « 2009-13-30 », affichée
+    // 2010-01-30 mais comparée comme antérieure à 2010-01-01 : droit ouvert dès
+    // janvier 2010 et un trimestre de surcote de trop pour 1986. L'interpréteur
+    // Catala et le backend natif donnent l'ouverture au 30 janvier 2010.
+    ReformeRg r;
+    r.decalage_age_ouverture_droits = months{-29};
+    Lot lot;
+    lot.personne(date(1950, 6, 30), date(2010, 1, 1));  // la veille de l'âge : droit non ouvert
+    lot.ligne(2009, 3'000'000, 4, 0);
+    lot.personne(date(1950, 6, 30), date(2010, 2, 1));  // âge atteint
+    lot.ligne(2009, 3'000'000, 4, 0);
+    // Surcote : ouverture le 12 janvier 1986 (né le 12 juin 1926), effet en 1990.
+    // Le premier trimestre de 1986 commence avant l'ouverture : 3 trimestres en
+    // 1986, pas 4.
+    lot.personne(date(1926, 6, 12), date(1990, 1, 1));
+    lot.ligne(1986, 3'000'000, 4, 0);
+    for (int a = 1950; a < 1986; ++a) {
+        lot.ligne(a, 3'000'000, 4, 0);
+    }
+    const Sorties s = liquide(TestType{baremes_varies(), r}, lot);
+    REQUIRE(s.status.has_value());
+    CHECK(s.ouverture[0] == date(2010, 1, 30));
+    CHECK(s.statut[0] == StatutLiquidation::DroitNonOuvert);
+    CHECK(s.statut[1] == StatutLiquidation::Liquidee);
+    CHECK(s.ouverture[2] == date(1986, 1, 12));
+    CHECK(s.statut[2] == StatutLiquidation::Liquidee);
+    // Surcote visible si la durée excède largement la durée requise : 37 lignes
+    // × 4 = 148 trimestres, requis 167 (barème de 1958, EAD-011) − 30 = 137,
+    // excédent 11. Surcote potentielle : avril, juillet et octobre 1986 = 3 (les
+    // années antérieures précèdent l'ouverture). Sans le correctif : 4.
+    ReformeRg r2 = r;
+    r2.decalage_duree_requise = Trimestres{-30};
+    const Sorties s2 = liquide(TestType{baremes_varies(), r2}, lot);
+    REQUIRE(s2.status.has_value());
+    CHECK(s2.duree[2] == Trimestres{148});
+    CHECK(s2.requise[2] == Trimestres{137});
+    CHECK(s2.surcote[2] == Trimestres{3});
+}
+
+TEST_CASE("backend natif : repli sur Catala au-delà de 128 bits", "[fast][legislation]") {
+    // Salaire porté au compte proche de la limite d'int64 : le salaire revalorisé
+    // (centimes × coefficient) ne tient plus dans 64 bits ; Catala, en précision
+    // arbitraire, calcule la ligne. Le résultat est le sien.
+    Lot lot;
+    lot.personne(date(1960, 3, 10), date(2024, 5, 1));
+    lot.ligne(2000, 4'000'000'000'000'000'000, 4, 0);
+    lot.ligne(2001, 3'000'000, 4, 0);
+    lot.personne(date(1960, 3, 10), date(2024, 5, 1));  // ligne ordinaire, calculée en natif
+    lot.ligne(2000, 3'000'000, 4, 0);
+    const CatalaBackend catala{baremes_varies()};
+    const NativeBackend natif{baremes_varies()};
+    const Sorties c = liquide(catala, lot);
+    const Sorties n = liquide(natif, lot);
+    INFO(compare(lot, c, n));
+    CHECK(compare(lot, c, n).empty());
+    CHECK(c.status.has_value() == n.status.has_value());
+}
+
+namespace {
+
+constexpr rng::Seed kSeed{20201};
+
+template <class Legislation>
+Population simule(const Population& initial, const Legislation& l) {
+    Population pop = initial;
+    const EngineParams params;  // l'ordonnanceur en garde une référence
+    const AnnualScheduler scheduler = make_annual_scheduler(params, l.context());
+    REQUIRE(simulate(pop, scheduler,
+                     SimulationOptions{.seed = kSeed, .last_year = 2070y, .validate = ValidateEachYear::No})
+                .has_value());
+    return pop;
+}
+
+ReformeRg aod_plus_1an() {
+    ReformeRg r;
+    r.decalage_age_ouverture_droits = months{12};
+    r.decalage_aod_nes_a_partir_du = date(1965, 1, 1);
+    r.decalage_aod_effet_a_partir_du = date(2028, 1, 1);
+    return r;
+}
+
+}  // namespace
+
+TEST_CASE("backend natif : simulation complète identique au bit près", "[slow][legislation][omp]") {
+    // 2 820 foyers (282 sous sanitizers), 2020-2070, rejeu par le backend Catala
+    // de référence puis simulation par chacun des deux backends.
+    const Population initial = replayed_population(kSeed, slow_test_size(2'820));
+    SECTION("droit en vigueur") {
+        const TestLegislation catala;
+        const NativeTestLegislation natif;
+        const Population c = simule(initial, catala);
+        const Population n = simule(initial, natif);
+        REQUIRE(c.size<Pensions>() > initial.size<Pensions>());
+        INFO(first_difference(c, n));
+        CHECK(first_difference(c, n).empty());
+    }
+    SECTION("réforme « âge d'ouverture + 1 an » (tâche 11)") {
+        const TestLegislation catala{aod_plus_1an()};
+        const NativeTestLegislation natif{aod_plus_1an()};
+        const Population c = simule(initial, catala);
+        const Population n = simule(initial, natif);
+        INFO(first_difference(c, n));
+        CHECK(first_difference(c, n).empty());
+    }
+}

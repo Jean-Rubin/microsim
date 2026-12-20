@@ -1,0 +1,51 @@
+#pragma once
+
+// Backend natif de la législation (SPEC.md § 7.3, décision de la tâche 12) :
+// la liquidation du régime général (LiquidationRg) réécrite en C++ avec des
+// entiers, l'acquisition et la revalorisation déléguées au backend Catala.
+//
+// Catala reste la source du droit : legislation/regime_general/
+// rg_liquidation.catala_fr et rg_parametres.catala_fr. Ce code les suit règle
+// par règle, et doit donner exactement les mêmes sorties et les mêmes échecs
+// (test différentiel tests/legislation/test_native_backend.cpp). Toute
+// modification du droit se fait d'abord en Catala, avec ses cas types.
+
+#include "microsim/legislation/backend.hpp"
+#include "microsim/legislation/baremes_rg.hpp"
+#include "microsim/legislation/catala_backend.hpp"
+
+namespace microsim::legislation {
+
+class NativeBackend {
+public:
+    explicit NativeBackend(BaremesRg baremes, ReformeRg reforme = {}) noexcept
+        : catala_{std::move(baremes), std::move(reforme)} {}
+
+    /// Déléguée au backend Catala.
+    [[nodiscard]] BatchResult acquisition_rg(Year annee, const AcquisitionRgIn& in,
+                                             const AcquisitionRgOut& out) const {
+        return catala_.acquisition_rg(annee, in, out);
+    }
+
+    /// Native ; mêmes résultats et mêmes erreurs que CatalaBackend::liquidation_rg.
+    /// Une ligne dont un calcul intermédiaire dépasse 128 bits (leviers hors de
+    /// toute valeur plausible) est confiée à Catala, qui calcule en précision
+    /// arbitraire : le résultat reste celui de Catala.
+    /// Sûre en parallèle : aucun état partagé, hors ce repli.
+    [[nodiscard]] BatchResult liquidation_rg(const LiquidationRgIn& in, const LiquidationRgOut& out) const;
+
+    /// Déléguée au backend Catala.
+    [[nodiscard]] BatchResult service_rg(Year annee, const ServiceRgIn& in, const ServiceRgOut& out) const {
+        return catala_.service_rg(annee, in, out);
+    }
+
+    [[nodiscard]] const BaremesRg& baremes() const noexcept { return catala_.baremes(); }
+    [[nodiscard]] const ReformeRg& reforme() const noexcept { return catala_.reforme(); }
+
+private:
+    CatalaBackend catala_;
+};
+
+static_assert(LegislationBackend<NativeBackend>);
+
+}  // namespace microsim::legislation

@@ -1,5 +1,6 @@
 #include "microsim/legislation/catala_backend.hpp"
 
+#include "batch_checks.hpp"
 #include "catala_backend_rows.hpp"
 #include "catala_glue.hpp"
 
@@ -160,19 +161,7 @@ namespace {
 
 using detail::contexte;
 using detail::to_catala;
-
-BatchResult whole_batch_failure(LegislationError e, std::span<const PersonId> person) {
-    std::vector<LegislationFailure> out;
-    if (e == LegislationError::SizeMismatch) {
-        out.push_back(LegislationFailure{PersonId::invalid(), e});
-    } else {
-        out.reserve(person.size());
-        for (const PersonId p : person) {
-            out.push_back(LegislationFailure{p, e});
-        }
-    }
-    return std::unexpected(std::move(out));
-}
+using detail::whole_batch_failure;
 
 // --- Service ------------------------------------------------------------------------
 
@@ -202,22 +191,6 @@ std::optional<LegislationError> service_row(const void* context, std::size_t i) 
     return std::nullopt;
 }
 
-/// Carrière CSR bien formée pour n personnes.
-bool carriere_valide(const CarriereRg& c, std::size_t n) {
-    const std::size_t lignes = c.annee.size();
-    if (c.offsets.size() != n + 1 || c.offsets.front() != 0 || c.offsets.back() != lignes ||
-        c.salaire_porte_au_compte.size() != lignes || c.trimestres_cotises.size() != lignes ||
-        c.trimestres_assimiles.size() != lignes) {
-        return false;
-    }
-    for (std::size_t i = 0; i < n; ++i) {
-        if (c.offsets[i] > c.offsets[i + 1]) {
-            return false;
-        }
-    }
-    return true;
-}
-
 }  // namespace
 
 BatchResult CatalaBackend::acquisition_rg(Year annee, const AcquisitionRgIn& in,
@@ -238,10 +211,7 @@ BatchResult CatalaBackend::acquisition_rg(Year annee, const AcquisitionRgIn& in,
 
 BatchResult CatalaBackend::liquidation_rg(const LiquidationRgIn& in, const LiquidationRgOut& out) const {
     const std::size_t n = in.person.size();
-    if (in.date_naissance.size() != n || in.date_effet.size() != n || !carriere_valide(in.carriere, n) ||
-        out.statut.size() != n || out.date_ouverture_droits.size() != n || out.duree_requise.size() != n ||
-        out.duree_assurance.size() != n || out.sam.size() != n || out.trimestres_decote.size() != n ||
-        out.trimestres_surcote.size() != n || out.taux.size() != n || out.pension_mensuelle.size() != n) {
+    if (!detail::liquidation_valide(in, out)) {
         return whole_batch_failure(LegislationError::SizeMismatch, in.person);
     }
     const detail::LiquidationBatch batch{&in, &out, &baremes_, &reforme_};

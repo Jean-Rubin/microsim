@@ -7,6 +7,7 @@
 #include "microsim/engine/transition_params.hpp"
 #include "microsim/legislation/baremes_rg.hpp"
 #include "microsim/legislation/catala_backend.hpp"
+#include "microsim/legislation/native_backend.hpp"
 #include "microsim/legislation/lots_rg.hpp"
 #include "microsim/macro/hypotheses.hpp"
 #include "microsim/population/population.hpp"
@@ -43,17 +44,18 @@ inline macro::HypothesesMacro cor_hypotheses() {
 
 /// Législation des tests : barèmes publiés de legislation/baremes, prolongés de
 /// 1901 à 2100 par des hypothèses macro (test_hypotheses() par défaut, stables
-/// quand le fichier du COR change), backend Catala.
+/// quand le fichier du COR change), backend Catala par défaut.
 /// Non copiable : le contexte pointe sur ses propres membres.
-class TestLegislation {
+template <class Backend>
+class BasicTestLegislation {
 public:
-    explicit TestLegislation(legislation::ReformeRg reforme = {},
-                             const macro::HypothesesMacro& hypotheses = test_hypotheses())
+    explicit BasicTestLegislation(legislation::ReformeRg reforme = {},
+                                  const macro::HypothesesMacro& hypotheses = test_hypotheses())
         : indices_{hypotheses, Year{1900}, Year{2100}},
           backend_{baremes(indices_), std::move(reforme)},
           ctx_{legislation::LegislationBackendRef{backend_}, &indices_} {}
-    TestLegislation(const TestLegislation&) = delete;
-    TestLegislation& operator=(const TestLegislation&) = delete;
+    BasicTestLegislation(const BasicTestLegislation&) = delete;
+    BasicTestLegislation& operator=(const BasicTestLegislation&) = delete;
 
     [[nodiscard]] const legislation::ContexteRg& context() const noexcept { return ctx_; }
 
@@ -67,9 +69,12 @@ private:
     }
 
     macro::IndicesMacro indices_;
-    legislation::CatalaBackend backend_;
+    Backend backend_;
     legislation::ContexteRg ctx_;
 };
+
+using TestLegislation = BasicTestLegislation<legislation::CatalaBackend>;
+using NativeTestLegislation = BasicTestLegislation<legislation::NativeBackend>;
 
 /// Législation de référence des tests, construite une fois.
 inline const legislation::ContexteRg& reference_legislation() {

@@ -1,0 +1,56 @@
+#pragma once
+
+// Contrôles de forme des lots, communs aux backends Catala et natif (en-tête
+// privé de src/legislation/) : un lot mal formé échoue en entier, avec
+// SizeMismatch, de la même façon quel que soit le backend.
+
+#include "microsim/legislation/backend.hpp"
+
+#include <cstddef>
+#include <expected>
+#include <span>
+#include <utility>
+#include <vector>
+
+namespace microsim::legislation::detail {
+
+/// Offsets croissants, de 0 au nombre de lignes, et colonnes de même longueur.
+[[nodiscard]] inline bool carriere_valide(const CarriereRg& c, std::size_t n) {
+    const std::size_t lignes = c.annee.size();
+    if (c.offsets.size() != n + 1 || c.offsets.front() != 0 || c.offsets.back() != lignes ||
+        c.salaire_porte_au_compte.size() != lignes || c.trimestres_cotises.size() != lignes ||
+        c.trimestres_assimiles.size() != lignes) {
+        return false;
+    }
+    for (std::size_t i = 0; i < n; ++i) {
+        if (c.offsets[i] > c.offsets[i + 1]) {
+            return false;
+        }
+    }
+    return true;
+}
+
+[[nodiscard]] inline bool liquidation_valide(const LiquidationRgIn& in, const LiquidationRgOut& out) {
+    const std::size_t n = in.person.size();
+    return in.date_naissance.size() == n && in.date_effet.size() == n && carriere_valide(in.carriere, n) &&
+           out.statut.size() == n && out.date_ouverture_droits.size() == n && out.duree_requise.size() == n &&
+           out.duree_assurance.size() == n && out.sam.size() == n && out.trimestres_decote.size() == n &&
+           out.trimestres_surcote.size() == n && out.taux.size() == n && out.pension_mensuelle.size() == n;
+}
+
+/// Échec de tout le lot : SizeMismatch une seule fois (personne invalide), une
+/// autre erreur pour chaque personne.
+[[nodiscard]] inline BatchResult whole_batch_failure(LegislationError e, std::span<const PersonId> person) {
+    std::vector<LegislationFailure> out;
+    if (e == LegislationError::SizeMismatch) {
+        out.push_back(LegislationFailure{PersonId::invalid(), e});
+    } else {
+        out.reserve(person.size());
+        for (const PersonId p : person) {
+            out.push_back(LegislationFailure{p, e});
+        }
+    }
+    return std::unexpected(std::move(out));
+}
+
+}  // namespace microsim::legislation::detail

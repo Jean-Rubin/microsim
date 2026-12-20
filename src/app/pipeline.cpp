@@ -15,14 +15,22 @@ namespace fs = std::filesystem;
 using scenario::Scenario;
 
 std::expected<void, std::string> Legislation::build(const legislation::BaremesRg& publies,
-                                                    legislation::ReformeRg reforme) {
+                                                    legislation::ReformeRg reforme, scenario::BackendKind kind) {
     auto b = legislation::baremes_depuis_hypotheses(publies, indices_, indices_.premiere() + std::chrono::years{1},
                                                     indices_.derniere());
     if (!b) {
         return std::unexpected(b.error().fichier.string() + " : " + b.error().message);
     }
-    backend_ = std::make_unique<legislation::CatalaBackend>(std::move(*b), std::move(reforme));
-    ctx_ = std::make_unique<legislation::ContexteRg>(legislation::LegislationBackendRef{*backend_}, &indices_);
+    switch (kind) {
+        case scenario::BackendKind::Catala:
+            catala_ = std::make_unique<legislation::CatalaBackend>(std::move(*b), std::move(reforme));
+            ctx_ = std::make_unique<legislation::ContexteRg>(legislation::LegislationBackendRef{*catala_}, &indices_);
+            break;
+        case scenario::BackendKind::Native:
+            native_ = std::make_unique<legislation::NativeBackend>(std::move(*b), std::move(reforme));
+            ctx_ = std::make_unique<legislation::ContexteRg>(legislation::LegislationBackendRef{*native_}, &indices_);
+            break;
+    }
     return {};
 }
 
@@ -96,10 +104,10 @@ std::expected<Prepared, std::string> prepare(const Scenario& s) {
     Prepared p;
     p.reference = std::make_unique<Legislation>(*h, first, last);
     p.simulated = std::make_unique<Legislation>(*h, first, last);
-    if (auto r = p.reference->build(*publies, {}); !r) {
+    if (auto r = p.reference->build(*publies, {}, s.legislation.backend); !r) {
         return std::unexpected(r.error());
     }
-    if (auto r = p.simulated->build(*publies, s.legislation.reforme_rg); !r) {
+    if (auto r = p.simulated->build(*publies, s.legislation.reforme_rg, s.legislation.backend); !r) {
         return std::unexpected(r.error());
     }
     p.engine = scenario::engine_params(s);

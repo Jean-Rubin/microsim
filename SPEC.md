@@ -278,6 +278,7 @@ La dépendance aux dates (quelle règle s'applique à quelle génération et à 
   - **Catala reste la source du droit** : toute règle et toute réforme s'écrit d'abord en Catala, avec ses cas types ; le natif suit. Acquisition et revalorisation restent en Catala (3 % du temps). Le backend se choisit dans le scénario ; Catala reste seul possible pour une réforme structurelle que le natif ne couvre pas.
   - **Politique de tolérance (Q7)** : exactitude. Le natif donne exactement les mêmes sorties et les mêmes échecs que Catala, sur des carrières aléatoires et sur une population rejouée complète, pour le droit en vigueur et pour chaque jeu de leviers `contexte`. Un écart est un défaut du natif, jamais une tolérance.
   - **Réexamen** : à J5 avec le vrai module `ValeurOption`, à chaque nouveau champ d'application coûteux (mêmes critères), ou si une version de Catala change nettement les coûts.
+  - **Réalisé** (`docs/mesures-catala-J1.md` § 20) : `NativeBackend` (`src/legislation/native_liquidation.cpp`), `legislation.backend = "native"`. Le défaut reste `catala`. Liquidation 48 fois plus rapide ; simulation de référence 8,2 s au lieu de 53,4 s. Test différentiel exact : RapidCheck, ordre des échecs, simulation complète, `microsim run`. Il a révélé un défaut du runtime C de Catala (`dc_add_months`, mois négatifs multiples de 12), où l'interpréteur Catala donnait raison au natif. Le runtime est corrigé à la construction (`cmake/catala_dates_patch.cmake`). Un écart dont l'interpréteur Catala donne raison au natif est un défaut du runtime ; il se corrige aussi, il ne se tolère pas.
 
 ### 7.4 Points à mesurer dès J1
 
@@ -318,7 +319,7 @@ Si le runtime n'est pas sûr en parallèle, on parallélise **par processus** (r
 - Petite (10³–10⁴) pour l'ABC, qui demande des milliers de simulations.
 - Grande (10⁵–10⁶) pour les projections finales.
 - **[P]** Objectifs de performance à fixer après les mesures de J1, à titre indicatif : 10⁵ individus de 2025 à 2070 en moins de 30 s sur un portable.
-- **[D, tâche 12]** Objectif confirmé, `ValeurOption` comprise. Mesuré à J1 (portable, 1 thread) : 52,8 s pour 2020-2070 sans `ValeurOption`, dont 46,8 s de législation ; estimé avec la liquidation native : ≈ 7 s, et ≈ 7 s de plus pour `ValeurOption` (hypothèse centrale).
+- **[D, tâche 12]** Objectif confirmé, `ValeurOption` comprise. Mesuré à J1 (portable, 1 thread) : 52,8 s pour 2020-2070 sans `ValeurOption`, dont 46,8 s de législation ; estimé avec la liquidation native : ≈ 7 s, et ≈ 7 s de plus pour `ValeurOption` (hypothèse centrale). Mesuré avec le backend natif : 8,2 s, et ≈ 5,6 s estimées pour `ValeurOption` centrale (§ 7.3, `docs/mesures-catala-J1.md` § 20).
 
 ---
 

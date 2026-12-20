@@ -94,7 +94,8 @@ Depuis `legislation/` (après `eval $(opam env)`) :
 - trouve `catala` et `clerk`, y compris hors de `eval $(opam env)` (il interroge `opam var bin`), et vérifie que la version est 1.3.2 ;
 - trouve GMP par `pkg-config` ;
 - lance `clerk build` à la compilation, quand un `.catala_fr` ou `clerk.toml` change. Le C est généré dans `build/<preset>/catala/_targets/c/`, jamais dans les sources ;
-- compile le C généré et le runtime (`libcatala/`) en une bibliothèque statique `microsim_catala_c`, sans nos avertissements (code généré, non modifiable) mais avec les sanitizers du preset.
+- compile le C généré et le runtime (`libcatala/`) en une bibliothèque statique `microsim_catala_c`, sans nos avertissements (code généré, non modifiable) mais avec les sanitizers du preset ;
+- remplace `dates_calc.c` par une copie corrigée (`cmake/catala_dates_patch.cmake` : mois négatifs multiples de 12, `docs/mesures-catala-J1.md` § 4).
 
 L'adaptateur C++ (`src/legislation/`) est le seul code qui inclut les en-têtes Catala.
 
@@ -111,6 +112,10 @@ L'adaptateur C++ (`src/legislation/`) est le seul code qui inclut les en-têtes 
 - Un champ d'application de test doit être public (bloc `catala-metadata`) et sans `entrée`.
 - Seuls les `contexte` du champ **appelé** sont exposés en C : un levier de réforme se déclare au niveau du champ appelé par l'adaptateur, puis se transmet au sous-champ.
 - Pas de citation Markdown `>` dans le texte littéraire : réservé aux directives `> Module` et `> Usage de`.
+
+## Backend natif de la liquidation
+
+`LiquidationRg` (avec `DecoteRg`, `SamRg` et les barèmes de `ParametresGeneration`) est aussi écrite en C++ : `src/legislation/native_liquidation.cpp`, backend `native` du scénario (décision de la tâche 12, SPEC.md § 7.3). **Le Catala reste la source du droit.** Toute modification de ces champs ou de leurs barèmes, et tout nouveau levier `contexte`, se fait d'abord en Catala avec ses cas types, puis est reportée dans le natif. Le test différentiel `tests/legislation/test_native_backend.cpp` (entrées et leviers aléatoires, simulation complète) doit rester vert : un écart est un défaut du natif.
 
 ## Règles
 

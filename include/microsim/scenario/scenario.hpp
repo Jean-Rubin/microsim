@@ -26,8 +26,9 @@ namespace microsim::scenario {
 
 /// Module de départ à la retraite (SPEC.md § 5.3). J1 : TauxPlein seulement.
 enum class DepartureModule : std::uint8_t { TauxPlein };
-/// Backend de la législation (SPEC.md § 7.3). J1 : Catala seulement.
-enum class BackendKind : std::uint8_t { Catala };
+/// Backend de la législation (SPEC.md § 7.3) : Catala, ou liquidation native
+/// (décision de la tâche 12), identique à Catala au centime près et plus rapide.
+enum class BackendKind : std::uint8_t { Catala, Native };
 /// Origine des cibles d'alignement démographique.
 enum class AlignmentSource : std::uint8_t {
     None,     ///< aucune cible : risques de base seuls

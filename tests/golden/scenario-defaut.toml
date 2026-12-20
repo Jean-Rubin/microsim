@@ -19,7 +19,7 @@ last_year = 2070
 
 # législation
 [legislation]
-# backend législatif — chaîne parmi {"catala"}
+# backend législatif : catala (référence) ou native (liquidation native, mêmes résultats) — chaîne parmi {"catala", "native"}
 backend = "catala"
 # dossier des barèmes publiés (legislation/baremes), obligatoire — chemin de dossier (chaîne)
 # baremes =

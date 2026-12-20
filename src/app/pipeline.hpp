@@ -10,6 +10,7 @@
 #include "microsim/legislation/backend.hpp"
 #include "microsim/legislation/baremes_rg.hpp"
 #include "microsim/legislation/catala_backend.hpp"
+#include "microsim/legislation/native_backend.hpp"
 #include "microsim/legislation/lots_rg.hpp"
 #include "microsim/macro/hypotheses.hpp"
 #include "microsim/output/table_data.hpp"
@@ -34,14 +35,17 @@ public:
     Legislation& operator=(const Legislation&) = delete;
 
     /// Barèmes de [first + 1, last] (les indices doivent couvrir l'année précédente).
-    std::expected<void, std::string> build(const legislation::BaremesRg& publies, legislation::ReformeRg reforme);
+    std::expected<void, std::string> build(const legislation::BaremesRg& publies, legislation::ReformeRg reforme,
+                                           scenario::BackendKind kind);
 
     [[nodiscard]] const legislation::ContexteRg& context() const noexcept { return *ctx_; }
     [[nodiscard]] const macro::IndicesMacro& indices() const noexcept { return indices_; }
 
 private:
     macro::IndicesMacro indices_;
-    std::unique_ptr<legislation::CatalaBackend> backend_;
+    // Un seul des deux est construit, selon le scénario.
+    std::unique_ptr<legislation::CatalaBackend> catala_;
+    std::unique_ptr<legislation::NativeBackend> native_;
     std::unique_ptr<legislation::ContexteRg> ctx_;
 };
 

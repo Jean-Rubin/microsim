@@ -4,10 +4,12 @@
 //
 //   microsim_sim_profile [--scenario F] [--households N] [--last-year Y]
 //                        [--threads T] [--repetitions R] [--json F]
+//                        [--backend catala|native]
 //
 // Même chaîne que `microsim run` (pipeline::prepare, population synthétique,
 // rejeu, simulate), sans écriture des sorties, sans audit, avec trois backends
-// chronométrés (TimedBackend) sur le même CatalaBackend : rejeu, module
+// chronométrés (TimedBackend) sur le même backend (Catala, ou natif avec
+// --backend native) : rejeu, module
 // LegislationRg (étape e) et module TauxPlein (étape f). Le temps législatif est
 // mesuré lot par lot ; la part de l'adaptateur et de Catala dans ce temps vient
 // du profilage (perf, callgrind) et des bancs microsim_bench.
@@ -51,6 +53,7 @@ struct Options {
     int threads = 1;
     int repetitions = 1;
     std::filesystem::path json;
+    bool native = false;  ///< backend natif (liquidation native, décision de la tâche 12)
 };
 
 Options parse(int argc, char** argv) {
@@ -75,6 +78,12 @@ Options parse(int argc, char** argv) {
             o.repetitions = std::stoi(value());
         } else if (a == "--json") {
             o.json = value();
+        } else if (a == "--backend") {
+            const std::string b = value();
+            if (b != "catala" && b != "native") {
+                die("backend inconnu : " + b);
+            }
+            o.native = b == "native";
         } else {
             die("option inconnue : " + a);
         }
@@ -156,12 +165,13 @@ void store(const BackendStats& s, std::size_t k, Repetition& r) {
     }
 }
 
-Repetition run_once(const scenario::Scenario& s, const app::pipeline::Prepared& p, const Options& o) {
+template <class Backend>
+Repetition run_once(const scenario::Scenario& s, const app::pipeline::Prepared& p, const Options& o,
+                    const BenchLegislation& leg, const Backend& backend) {
     Repetition r;
-    const BenchLegislation leg;
-    const TimedBackend replay_backend{leg.backend()};
-    const TimedBackend e_backend{leg.backend()};
-    const TimedBackend f_backend{leg.backend()};
+    const TimedBackend replay_backend{backend};
+    const TimedBackend e_backend{backend};
+    const TimedBackend f_backend{backend};
     const legislation::ContexteRg replay_ctx{legislation::LegislationBackendRef{replay_backend}, &leg.indices()};
     const legislation::ContexteRg e_ctx{legislation::LegislationBackendRef{e_backend}, &leg.indices()};
     const legislation::ContexteRg f_ctx{legislation::LegislationBackendRef{f_backend}, &leg.indices()};
@@ -226,7 +236,8 @@ std::string json_array(const A& a) {
 std::string to_json(const Options& o, const std::vector<Repetition>& reps) {
     std::ostringstream os;
     os.precision(9);
-    os << "{\n  \"scenario\": \"" << o.scenario.filename().string() << "\",\n  \"households\": " << o.households
+    os << "{\n  \"scenario\": \"" << o.scenario.filename().string() << "\",\n  \"backend\": \""
+       << (o.native ? "native" : "catala") << "\",\n  \"households\": " << o.households
        << ",\n  \"last_year\": " << o.last_year << ",\n  \"threads\": " << o.threads
        << ",\n  \"callers\": [\"rejeu\", \"etape_e\", \"etape_f\"],\n  \"families\": [\"acquisition\", "
           "\"liquidation\", \"service\"],\n  \"repetitions\": [\n";
@@ -275,7 +286,9 @@ int main(int argc, char** argv) {
 
     std::vector<Repetition> reps;
     for (int k = 0; k < o.repetitions; ++k) {
-        reps.push_back(run_once(s, *prepared, o));
+        const BenchLegislation leg;
+        reps.push_back(o.native ? run_once(s, *prepared, o, leg, leg.native())
+                                : run_once(s, *prepared, o, leg, leg.backend()));
         const Repetition& r = reps.back();
         double leg_sim = 0, leg_replay = 0;
         for (std::size_t j = 0; j < 3; ++j) {

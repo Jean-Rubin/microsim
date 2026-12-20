@@ -336,6 +336,20 @@ void BM_Liquidation(benchmark::State& state) {
     probe.finish(n);
 }
 
+/// Même lot, backend natif (décision de la tâche 12).
+void BM_Liquidation_natif(benchmark::State& state) {
+    const auto n = rows(static_cast<std::size_t>(state.range(0)));
+    LotLiquidation lot{data().mix, n};
+    const auto in = lot.rows.view();
+    const auto out = lot.out.view();
+    Probe probe{state};
+    for (auto _ : state) {
+        check(reference().native().liquidation_rg(in, out), state);
+    }
+    probe.finish(n);
+}
+
+/// Classe de carrière (longueur × statut) ; range(1) : 0 Catala, 1 natif.
 void BM_Liquidation_classe(benchmark::State& state) {
     const LiquidationRows& from = data().classes[static_cast<std::size_t>(state.range(0))];
     if (from.size() == 0) {
@@ -355,8 +369,10 @@ void BM_Liquidation_classe(benchmark::State& state) {
     const auto in = lot.rows.view();
     const auto out = lot.out.view();
     Probe probe{state};
+    const bool natif = state.range(1) != 0;
     for (auto _ : state) {
-        check(reference().backend().liquidation_rg(in, out), state);
+        check(natif ? reference().native().liquidation_rg(in, out) : reference().backend().liquidation_rg(in, out),
+              state);
     }
     probe.finish(n);
 }
@@ -670,7 +686,11 @@ void etapes(benchmark::Benchmark* b) {
 BENCHMARK(BM_Acquisition)->Apply(lots);
 BENCHMARK(BM_Liquidation)->Apply(lots);
 BENCHMARK(BM_Service)->Apply(lots);
-BENCHMARK(BM_Liquidation_classe)->ArgName("classe")->DenseRange(0, kLongueurMin.size() * kStatutNom.size() - 1);
+BENCHMARK(BM_Liquidation_natif)->Apply(lots);
+BENCHMARK(BM_Liquidation_classe)
+    ->ArgNames({"classe", "natif"})
+    ->ArgsProduct({benchmark::CreateDenseRange(0, static_cast<int>(kLongueurMin.size() * kStatutNom.size()) - 1, 1),
+                   {0, 1}});
 BENCHMARK(BM_Acquisition_etape)->Apply(etapes);
 BENCHMARK(BM_Liquidation_etape)->Apply(etapes);
 BENCHMARK(BM_Liquidation_free)->ArgName("lignes")->Arg(1)->Arg(64)->Arg(1024)->Arg(16'384);

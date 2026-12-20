@@ -3,12 +3,15 @@
 // Les cas types sont ceux de legislation/regime_general/tests/*.catala_fr (calculs
 // détaillés à la main dans ces fichiers) : on vérifie ici que l'adaptateur donne
 // les mêmes résultats que Clerk, au centime, avec les barèmes chargés depuis
-// legislation/baremes/.
+// legislation/baremes/. Les cas types de la liquidation passent aussi par le
+// backend natif (décision de la tâche 12) : mêmes valeurs attendues.
 
 #include "microsim/legislation/baremes_rg.hpp"
 #include "microsim/legislation/catala_backend.hpp"
+#include "microsim/legislation/native_backend.hpp"
 #include "microsim/macro/hypotheses.hpp"
 
+#include <catch2/catch_template_test_macros.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <chrono>
@@ -126,7 +129,10 @@ struct LotLiquidation {
     [[nodiscard]] LiquidationRgOut out() {
         return LiquidationRgOut{statut, aod, requise, duree, sam, decote, surcote, taux, pension};
     }
-    BatchResult run(const CatalaBackend& backend) { return backend.liquidation_rg(in(), out()); }
+    template <class B>
+    BatchResult run(const B& backend) {
+        return backend.liquidation_rg(in(), out());
+    }
 };
 
 constexpr Cents k20000{2'000'000};
@@ -180,8 +186,9 @@ TEST_CASE("Régime général : levier de réforme sur l'acquisition", "[fast][le
     CHECK(lot.cotises == std::vector<Trimestres>{Trimestres{1}, Trimestres{0}});
 }
 
-TEST_CASE("Régime général : liquidation, cas types en un seul lot", "[fast][legislation]") {
-    const CatalaBackend backend{baremes()};
+TEMPLATE_TEST_CASE("Régime général : liquidation, cas types en un seul lot", "[fast][legislation]",
+                   CatalaBackend, NativeBackend) {
+    const TestType backend{baremes()};
     LotLiquidation lot;
     const std::size_t cas1 = lot.add(date(1964, 1, 15), date(2026, 11, 1), carriere_cas1_2());
     const std::size_t cas1_manquant =
@@ -256,11 +263,12 @@ TEST_CASE("Régime général : liquidation, cas types en un seul lot", "[fast][l
     }
 }
 
-TEST_CASE("Régime général : leviers de réforme sur l'âge d'ouverture", "[fast][legislation]") {
+TEMPLATE_TEST_CASE("Régime général : leviers de réforme sur l'âge d'ouverture", "[fast][legislation]",
+                   CatalaBackend, NativeBackend) {
     SECTION("âge abaissé de 3 ans : décote au-delà de 20 trimestres (cas 2)") {
         ReformeRg reforme;
         reforme.decalage_age_ouverture_droits = months{-36};
-        const CatalaBackend backend{baremes(), reforme};
+        const TestType backend{baremes(), reforme};
         LotLiquidation lot;
         lot.add(date(1966, 1, 15), date(2026, 9, 1), {{1991, 2025, k20000, 4}});
         REQUIRE(lot.run(backend).has_value());
@@ -275,7 +283,7 @@ TEST_CASE("Régime général : leviers de réforme sur l'âge d'ouverture", "[fa
     SECTION("âge relevé d'un an : droit non ouvert (cas 3)") {
         ReformeRg reforme;
         reforme.decalage_age_ouverture_droits = months{12};
-        const CatalaBackend backend{baremes(), reforme};
+        const TestType backend{baremes(), reforme};
         LotLiquidation lot;
         lot.add(date(1964, 1, 15), date(2026, 11, 1), carriere_cas1_2());
         REQUIRE(lot.run(backend).has_value());
@@ -316,10 +324,11 @@ BaremesRg baremes_croissance_nulle() {
 
 }  // namespace
 
-TEST_CASE("Régime général : réforme fictive AOD + 12 mois (cas 9 et 9 bis)", "[fast][legislation]") {
+TEMPLATE_TEST_CASE("Régime général : réforme fictive AOD + 12 mois (cas 9 et 9 bis)", "[fast][legislation]",
+                   CatalaBackend, NativeBackend) {
     SECTION("cas 9 : départ décalé de 12 mois, pension recalculée à la main") {
-        const CatalaBackend reference{baremes_croissance_nulle()};
-        const CatalaBackend reforme{baremes_croissance_nulle(), reforme_aod_plus_12_mois()};
+        const TestType reference{baremes_croissance_nulle()};
+        const TestType reforme{baremes_croissance_nulle(), reforme_aod_plus_12_mois()};
         LotLiquidation ref;
         ref.add(date(1965, 6, 15), date(2028, 7, 1), carriere_croissante(1985, 2027));
         REQUIRE(ref.run(reference).has_value());
@@ -351,7 +360,7 @@ TEST_CASE("Régime général : réforme fictive AOD + 12 mois (cas 9 et 9 bis)",
         CHECK(lot.pension[decale] == Cents{106'250});
     }
     SECTION("cas 9 bis : bornes de la génération et de la date d'effet") {
-        const CatalaBackend reforme{baremes_croissance_nulle(), reforme_aod_plus_12_mois()};
+        const TestType reforme{baremes_croissance_nulle(), reforme_aod_plus_12_mois()};
         LotLiquidation lot;
         const std::size_t fin_1964 = lot.add(date(1964, 12, 31), date(2028, 1, 1), carriere_croissante(1985, 2026));
         const std::size_t debut_1965 = lot.add(date(1965, 1, 1), date(2028, 1, 1), carriere_croissante(1985, 2026));
@@ -366,8 +375,9 @@ TEST_CASE("Régime général : réforme fictive AOD + 12 mois (cas 9 et 9 bis)",
     }
 }
 
-TEST_CASE("Régime général : une ligne en échec n'interrompt pas le lot", "[fast][legislation]") {
-    const CatalaBackend backend{baremes()};
+TEMPLATE_TEST_CASE("Régime général : une ligne en échec n'interrompt pas le lot", "[fast][legislation]",
+                   CatalaBackend, NativeBackend) {
+    const TestType backend{baremes()};
     LotLiquidation lot;
     const std::size_t ok_avant = lot.add(date(1964, 1, 15), date(2026, 11, 1), carriere_cas1_2());
     // Date d'effet en 2027 : aucune table de coefficients chargée.
@@ -469,8 +479,10 @@ TEST_CASE("Barèmes RG : chargement et erreurs", "[fast][legislation]") {
     }
 }
 
-TEST_CASE("Régime général : salaires de l'année de la date d'effet (cas 1 bis, EAD-017)", "[fast][legislation]") {
-    const CatalaBackend backend{baremes()};
+TEMPLATE_TEST_CASE("Régime général : salaires de l'année de la date d'effet (cas 1 bis, EAD-017)",
+                   "[fast][legislation]",
+                   CatalaBackend, NativeBackend) {
+    const TestType backend{baremes()};
     LotLiquidation lot;
     // Cas 1, variante à 169 trimestres, plus une ligne 2026 : 100 000 €, 2 trimestres.
     // 2026 n'a pas de coefficient pour un effet en 2026 : la ligne doit passer.

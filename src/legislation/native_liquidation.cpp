@@ -1,0 +1,403 @@
+// Liquidation native du régime général (décision de la tâche 12, SPEC.md § 7.3).
+//
+// Réécriture, règle par règle, de legislation/regime_general/rg_liquidation.catala_fr
+// (LiquidationRg, DecoteRg, SamRg) et de rg_parametres.catala_fr
+// (ParametresGeneration). Les articles cités, les écarts au droit et les cas types
+// sont dans ces fichiers : c'est la source du droit. Ce code doit en donner
+// exactement les sorties et les échecs (tests/legislation/test_native_backend.cpp).
+//
+// Arithmétique : Catala calcule en précision arbitraire (entiers et rationnels
+// GMP). Ici, tout est entier et exact :
+//   - salaire revalorisé = centimes × coefficient en millièmes, en 1e-5 € ;
+//   - taux = taux plein × (1e5 − coefficient × décote), en 1e-10 ;
+//   - pension = un seul quotient de deux entiers de 128 bits, arrondi au centime.
+// Un calcul intermédiaire qui dépasserait 128 bits (leviers hors de toute valeur
+// plausible) n'est pas tronqué : la ligne est confiée à Catala.
+
+#include "microsim/legislation/native_backend.hpp"
+
+#include "batch_checks.hpp"
+
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cstdint>
+#include <functional>
+#include <limits>
+#include <optional>
+#include <vector>
+
+namespace microsim::legislation {
+namespace {
+
+__extension__ using i128 = __int128;  // extension de GCC et Clang (-Wpedantic)
+
+using std::chrono::day;
+using std::chrono::month;
+using std::chrono::sys_days;
+using std::chrono::year;
+using std::chrono::year_month_day;
+
+constexpr Date jour(int y, unsigned m, unsigned d) { return sys_days{year{y} / month{m} / day{d}}; }
+
+/// Date + durée en mois, « date arrondi inférieur » : les mois s'ajoutent, puis un
+/// jour qui n'existe pas dans le mois d'arrivée devient le dernier jour du mois
+/// (runtime Catala, dates_calc.c, dc_add_dates).
+Date ajoute_mois(Date d, std::int64_t mois) {
+    const year_month_day ymd{d};
+    const std::int64_t total =
+        std::int64_t{static_cast<int>(ymd.year())} * 12 + std::int64_t{static_cast<unsigned>(ymd.month())} - 1 + mois;
+    std::int64_t a = total / 12;
+    std::int64_t m = total % 12;
+    if (m < 0) {
+        m += 12;
+        --a;
+    }
+    const year y{static_cast<int>(a)};
+    const month mo{static_cast<unsigned>(m + 1)};
+    const day dernier = std::chrono::year_month_day_last{y, std::chrono::month_day_last{mo}}.day();
+    return sys_days{y / mo / std::min(ymd.day(), dernier)};
+}
+
+// --- Rg_parametres : barèmes de la génération -------------------------------------
+
+constexpr std::int64_t k62Ans = 62 * 12;
+
+/// Âge d'ouverture des droits en mois (L. 161-17-2 CSS) : rédaction LFRSS 2023,
+/// et exceptions LFSS 2026 pour les pensions prenant effet à compter du
+/// 1er septembre 2026. EAD-011 : générations antérieures à 1958, barème de 1958.
+std::int64_t age_ouverture_mois(Date naissance, Date effet) {
+    if (effet >= jour(2026, 9, 1) && naissance >= jour(1961, 9, 1)) {
+        if (naissance < jour(1962, 1, 1)) return k62Ans + 3;
+        if (naissance < jour(1963, 1, 1)) return k62Ans + 6;
+        if (naissance < jour(1965, 4, 1)) return k62Ans + 9;
+        if (naissance < jour(1966, 1, 1)) return k62Ans + 12;
+        if (naissance < jour(1967, 1, 1)) return k62Ans + 15;
+        if (naissance < jour(1968, 1, 1)) return k62Ans + 18;
+        if (naissance < jour(1969, 1, 1)) return k62Ans + 21;
+        return k62Ans + 24;
+    }
+    if (naissance < jour(1961, 9, 1)) return k62Ans;
+    if (naissance < jour(1962, 1, 1)) return k62Ans + 3;
+    if (naissance < jour(1963, 1, 1)) return k62Ans + 6;
+    if (naissance < jour(1964, 1, 1)) return k62Ans + 9;
+    if (naissance < jour(1965, 1, 1)) return k62Ans + 12;
+    if (naissance < jour(1966, 1, 1)) return k62Ans + 15;
+    if (naissance < jour(1967, 1, 1)) return k62Ans + 18;
+    if (naissance < jour(1968, 1, 1)) return k62Ans + 21;
+    return k62Ans + 24;
+}
+
+/// Durée d'assurance requise (L. 161-17-3 CSS) : rédaction LFRSS 2023, et
+/// exceptions LFSS 2026 (effet à compter du 1er septembre 2026). EAD-011.
+std::int64_t duree_requise_bareme(Date naissance, Date effet) {
+    if (effet >= jour(2026, 9, 1)) {
+        if (naissance >= jour(1963, 1, 1) && naissance < jour(1965, 4, 1)) return 170;
+        if (naissance >= jour(1965, 4, 1) && naissance < jour(1966, 1, 1)) return 171;
+        if (naissance >= jour(1966, 1, 1)) return 172;
+    }
+    if (naissance < jour(1961, 1, 1)) return 167;
+    if (naissance < jour(1961, 9, 1)) return 168;
+    if (naissance < jour(1963, 1, 1)) return 169;
+    if (naissance < jour(1964, 1, 1)) return 170;
+    if (naissance < jour(1965, 1, 1)) return 171;
+    return 172;
+}
+
+/// Âge d'annulation de la décote (L. 351-8, 1° CSS) : 67 ans.
+constexpr std::int64_t kAgeAnnulationMois = 67 * 12;
+
+// --- Leviers (variables `contexte` de LiquidationRg) ----------------------------------
+
+struct Leviers {
+    std::int64_t decalage_aod_mois;
+    Date decalage_aod_nes_a_partir_du;
+    Date decalage_aod_effet_a_partir_du;
+    std::int64_t decalage_duree_requise;
+    std::int64_t age_annulation_mois;
+    std::int64_t taux_plein;  ///< en 1e-5
+    std::int64_t coefficient_minoration;
+    std::int64_t taux_surcote;
+    std::int64_t nombre_annees_sam;
+};
+
+/// Un levier absent prend la définition par défaut du code Catala.
+Leviers leviers(const ReformeRg& r) {
+    return Leviers{
+        r.decalage_age_ouverture_droits.value_or(std::chrono::months{0}).count(),
+        r.decalage_aod_nes_a_partir_du.value_or(jour(1800, 1, 1)),
+        r.decalage_aod_effet_a_partir_du.value_or(jour(1800, 1, 1)),
+        r.decalage_duree_requise.value_or(Trimestres{0}).value(),
+        r.age_annulation_decote ? r.age_annulation_decote->count() : kAgeAnnulationMois,
+        r.taux_plein.value_or(Taux{50'000}).value(),
+        r.coefficient_minoration_par_trimestre.value_or(Taux{1'250}).value(),
+        r.taux_surcote_par_trimestre.value_or(Taux{1'250}).value(),
+        r.nombre_annees_sam.value_or(std::chrono::years{25}).count(),
+    };
+}
+
+// --- Arithmétique --------------------------------------------------------------------
+
+/// Produit en place ; vrai en cas de dépassement.
+[[nodiscard]] bool multiplie(i128& acc, i128 v) { return __builtin_mul_overflow(acc, v, &acc); }
+
+/// Quotient arrondi au plus proche, égalité loin de zéro (opérateur
+/// argent × décimal de Catala). den > 0, |num| loin de la limite.
+i128 arrondi(i128 num, i128 den) {
+    i128 q = num / den;
+    const i128 r = num % den;  // même signe que num
+    if (2 * (r < 0 ? -r : r) >= den) {
+        q += num < 0 ? -1 : 1;
+    }
+    return q;
+}
+
+template <class T>
+[[nodiscard]] bool tient_dans(i128 v) {
+    return v >= std::numeric_limits<T>::min() && v <= std::numeric_limits<T>::max();
+}
+
+/// Nombre de trimestres civils de `annee` entièrement compris entre la date
+/// d'ouverture (exclue) et la date d'effet (fonction
+/// trimestres_civils_apres_ouverture de Rg_liquidation, EAD-010).
+std::int64_t trimestres_civils_apres_ouverture(Year annee, Date ouverture, Date effet) {
+    std::int64_t n = 0;
+    for (const unsigned m : {1U, 4U, 7U, 10U}) {
+        const Date debut = sys_days{annee / month{m} / day{1}};
+        if (debut > ouverture && ajoute_mois(debut, 3) <= effet) {
+            ++n;
+        }
+    }
+    return n;
+}
+
+// --- Une ligne -----------------------------------------------------------------------
+
+enum class Issue : std::uint8_t { Calculee, Echec, ParCatala };
+
+struct Ligne {
+    StatutLiquidation statut;
+    Date ouverture;
+    Trimestres duree_requise;
+    Trimestres duree_assurance;
+    Cents sam;
+    Trimestres decote;
+    Trimestres surcote;
+    Taux taux;
+    Cents pension;
+};
+
+constexpr i128 k1e5 = 100'000;
+
+/// LiquidationRg sur la ligne i. Ordre des échecs, celui du backend Catala :
+///   1. barèmes (adaptateur, avant tout calcul) : MissingBareme ;
+///   2. assertion « date d'effet au 1er du mois » (DecoteRg, évalué avant la
+///      proratisation) : AssertionFailed ;
+///   3. durée requise nulle (dénominateur de la proratisation) : DivisionByZero ;
+///   4. lecture des sorties : Overflow (entiers, centimes), puis NonRepresentable
+///      (taux qui n'est pas un multiple de 1e-5).
+Issue liquider(const LiquidationRgIn& in, std::size_t i, const BaremesRg& baremes, const Leviers& lv,
+               std::vector<std::int64_t>& montants, Ligne& o, LegislationError& erreur) {
+    const CarriereRg& c = in.carriere;
+    const std::size_t first = c.offsets[i];
+    const std::size_t last = c.offsets[i + 1];
+    const Date naissance = in.date_naissance[i];
+    const Date effet = in.date_effet[i];
+    const year_month_day ymd_effet{effet};
+    const Year annee_effet = ymd_effet.year();
+
+    // 1. Barèmes : table de la date d'effet, coefficient de chaque année antérieure.
+    const TableCoefficientsRg* table = baremes.table(effet);
+    if (table == nullptr) {
+        erreur = LegislationError::MissingBareme;
+        return Issue::Echec;
+    }
+    for (std::size_t k = first; k < last; ++k) {
+        if (c.annee[k] < annee_effet && !coefficient(*table, c.annee[k])) {
+            erreur = LegislationError::MissingBareme;
+            return Issue::Echec;
+        }
+    }
+    // 2. R. 351-37 : la pension prend effet le premier jour d'un mois.
+    if (ymd_effet.day() != day{1}) {
+        erreur = LegislationError::AssertionFailed;
+        return Issue::Echec;
+    }
+    // 3. Durée requise (L. 161-17-3), dénominateur de la proratisation.
+    const std::int64_t duree_requise = duree_requise_bareme(naissance, effet) + lv.decalage_duree_requise;
+    if (duree_requise == 0) {
+        erreur = LegislationError::DivisionByZero;
+        return Issue::Echec;
+    }
+
+    // Âges : ouverture des droits (avec le décalage de la réforme, dans son champ)
+    // et annulation de la décote.
+    const bool decalage_applique =
+        naissance >= lv.decalage_aod_nes_a_partir_du && effet >= lv.decalage_aod_effet_a_partir_du;
+    const Date ouverture =
+        ajoute_mois(naissance, age_ouverture_mois(naissance, effet) + (decalage_applique ? lv.decalage_aod_mois : 0));
+    const Date annulation = ajoute_mois(naissance, lv.age_annulation_mois);
+    const bool droit_ouvert = effet >= ouverture;
+
+    // Durée d'assurance (cotisés + assimilés) et trimestres de surcote potentiels.
+    std::int64_t duree_assurance = 0;
+    std::int64_t surcote_potentielle = 0;
+    for (std::size_t k = first; k < last; ++k) {
+        const std::int64_t cotises = c.trimestres_cotises[k].value();
+        duree_assurance += cotises + c.trimestres_assimiles[k].value();
+        surcote_potentielle +=
+            std::min(cotises, trimestres_civils_apres_ouverture(c.annee[k], ouverture, effet));
+    }
+
+    // SamRg (R. 351-29) : années antérieures à celle de l'effet (EAD-017), depuis
+    // 1948, avec au moins un trimestre cotisé ; les n meilleures. Départage
+    // inutile : la somme des n plus grandes valeurs n'en dépend pas.
+    montants.clear();
+    for (std::size_t k = first; k < last; ++k) {
+        if (c.annee[k] >= annee_effet || c.trimestres_cotises[k].value() < 1 || c.annee[k] < Year{1948}) {
+            continue;
+        }
+        std::int64_t m = 0;
+        if (__builtin_mul_overflow(c.salaire_porte_au_compte[k].value(),
+                                   std::int64_t{coefficient(*table, c.annee[k])->value()}, &m)) {
+            return Issue::ParCatala;
+        }
+        montants.push_back(m);
+    }
+    const auto disponibles = static_cast<std::int64_t>(montants.size());
+    const std::int64_t retenues = std::max<std::int64_t>(0, std::min(lv.nombre_annees_sam, disponibles));
+    std::int64_t somme = 0;  // en 1e-5 €
+    if (retenues > 0) {
+        const auto milieu = montants.begin() + retenues;
+        std::nth_element(montants.begin(), milieu - 1, montants.end(), std::greater<>{});
+        for (auto it = montants.begin(); it != milieu; ++it) {
+            if (__builtin_add_overflow(somme, *it, &somme)) {
+                return Issue::ParCatala;
+            }
+        }
+    }
+    // sam = 1 € × (somme / retenues) en centimes : somme / (retenues × 1 000).
+    const i128 sam = retenues > 0 ? arrondi(somme, i128{retenues} * 1000) : 0;
+
+    // DecoteRg (R. 351-27) : mois entamés jusqu'à l'annulation, trimestres
+    // arrondis par excès, le plus petit des deux manques.
+    std::int64_t decote = 0;
+    if (duree_assurance < duree_requise && effet < annulation) {
+        const year_month_day a{annulation};
+        const std::int64_t mois = (std::int64_t{static_cast<int>(a.year())} - static_cast<int>(ymd_effet.year())) * 12 +
+                                  std::int64_t{static_cast<unsigned>(a.month())} -
+                                  static_cast<unsigned>(ymd_effet.month()) + (a.day() > day{1} ? 1 : 0);
+        decote = std::min(duree_requise - duree_assurance, (mois + 2) / 3);  // mois ≥ 1
+    }
+    // taux = taux plein × (1 − coefficient × décote), en 1e-10.
+    i128 taux = lv.taux_plein;
+    if (multiplie(taux, k1e5 - i128{lv.coefficient_minoration} * decote)) {
+        return Issue::ParCatala;
+    }
+
+    // Surcote (L. 351-1-2, EAD-010) : bornée par l'excédent de durée.
+    const std::int64_t surcote =
+        droit_ouvert ? std::min(surcote_potentielle, std::max<std::int64_t>(0, duree_assurance - duree_requise)) : 0;
+
+    // Montant (L. 351-1, EAD-013) : sam × taux × min(durée, requise) / requise ×
+    // (1 + taux de surcote × surcote) / 12, un seul arrondi au centime.
+    i128 pension = 0;
+    if (droit_ouvert && retenues > 0) {
+        i128 num = somme;
+        i128 den = retenues;
+        if (multiplie(num, taux) || multiplie(num, std::min(duree_assurance, duree_requise)) ||
+            multiplie(num, k1e5 + i128{lv.taux_surcote} * surcote) || multiplie(num, 100) ||  //
+            multiplie(den, k1e5) || multiplie(den, k1e5 * k1e5) || multiplie(den, duree_requise) ||
+            multiplie(den, k1e5) || multiplie(den, 12)) {
+            return Issue::ParCatala;
+        }
+        if (den < 0) {
+            num = -num;
+            den = -den;
+        }
+        pension = arrondi(num, den);
+    }
+
+    // 4. Lecture des sorties, comme l'adaptateur Catala.
+    if (!tient_dans<std::int32_t>(duree_requise) || !tient_dans<std::int32_t>(duree_assurance) ||
+        !tient_dans<std::int64_t>(sam) || !tient_dans<std::int32_t>(decote) || !tient_dans<std::int32_t>(surcote) ||
+        !tient_dans<std::int64_t>(pension)) {
+        erreur = LegislationError::Overflow;
+        return Issue::Echec;
+    }
+    if (taux % k1e5 != 0 || !tient_dans<std::int32_t>(taux / k1e5)) {
+        erreur = LegislationError::NonRepresentable;
+        return Issue::Echec;
+    }
+    o = Ligne{droit_ouvert ? StatutLiquidation::Liquidee : StatutLiquidation::DroitNonOuvert,
+              ouverture,
+              Trimestres{static_cast<std::int32_t>(duree_requise)},
+              Trimestres{static_cast<std::int32_t>(duree_assurance)},
+              Cents{static_cast<std::int64_t>(sam)},
+              Trimestres{static_cast<std::int32_t>(decote)},
+              Trimestres{static_cast<std::int32_t>(surcote)},
+              Taux{static_cast<std::int32_t>(taux / k1e5)},
+              Cents{static_cast<std::int64_t>(pension)}};
+    return Issue::Calculee;
+}
+
+}  // namespace
+
+BatchResult NativeBackend::liquidation_rg(const LiquidationRgIn& in, const LiquidationRgOut& out) const {
+    if (!detail::liquidation_valide(in, out)) {
+        return detail::whole_batch_failure(LegislationError::SizeMismatch, in.person);
+    }
+    const Leviers lv = leviers(reforme());
+    std::vector<std::int64_t> montants;  // une allocation par lot, réutilisée
+    montants.reserve(64);
+    std::vector<LegislationFailure> failures;
+    for (std::size_t i = 0; i < in.person.size(); ++i) {
+        Ligne l{};
+        LegislationError erreur{};
+        switch (liquider(in, i, baremes(), lv, montants, l, erreur)) {
+            case Issue::Calculee:
+                out.statut[i] = l.statut;
+                out.date_ouverture_droits[i] = l.ouverture;
+                out.duree_requise[i] = l.duree_requise;
+                out.duree_assurance[i] = l.duree_assurance;
+                out.sam[i] = l.sam;
+                out.trimestres_decote[i] = l.decote;
+                out.trimestres_surcote[i] = l.surcote;
+                out.taux[i] = l.taux;
+                out.pension_mensuelle[i] = l.pension;
+                break;
+            case Issue::Echec:
+                failures.push_back(LegislationFailure{in.person[i], erreur});
+                break;
+            case Issue::ParCatala: {
+                // Lot d'une ligne, carrière ramenée à ses propres lignes.
+                const CarriereRg& c = in.carriere;
+                const std::size_t first = c.offsets[i];
+                const std::size_t len = c.offsets[i + 1] - first;
+                const std::array<std::uint32_t, 2> offsets{0, static_cast<std::uint32_t>(len)};
+                const LiquidationRgIn un{in.person.subspan(i, 1), in.date_naissance.subspan(i, 1),
+                                         in.date_effet.subspan(i, 1),
+                                         CarriereRg{offsets, c.annee.subspan(first, len),
+                                                    c.salaire_porte_au_compte.subspan(first, len),
+                                                    c.trimestres_cotises.subspan(first, len),
+                                                    c.trimestres_assimiles.subspan(first, len)}};
+                const LiquidationRgOut un_out{
+                    out.statut.subspan(i, 1),        out.date_ouverture_droits.subspan(i, 1),
+                    out.duree_requise.subspan(i, 1), out.duree_assurance.subspan(i, 1),
+                    out.sam.subspan(i, 1),           out.trimestres_decote.subspan(i, 1),
+                    out.trimestres_surcote.subspan(i, 1), out.taux.subspan(i, 1),
+                    out.pension_mensuelle.subspan(i, 1)};
+                if (const BatchResult r = catala_.liquidation_rg(un, un_out); !r) {
+                    failures.insert(failures.end(), r.error().begin(), r.error().end());
+                }
+                break;
+            }
+        }
+    }
+    if (!failures.empty()) {
+        return std::unexpected(std::move(failures));
+    }
+    return {};
+}
+
+}  // namespace microsim::legislation

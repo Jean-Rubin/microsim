@@ -14,6 +14,7 @@
 #include "microsim/legislation/backend.hpp"
 #include "microsim/legislation/baremes_rg.hpp"
 #include "microsim/legislation/catala_backend.hpp"
+#include "microsim/legislation/native_backend.hpp"
 #include "microsim/legislation/lots_rg.hpp"
 #include "microsim/macro/hypotheses.hpp"
 
@@ -44,11 +45,14 @@ public:
 
     [[nodiscard]] const macro::IndicesMacro& indices() const noexcept { return indices_; }
     [[nodiscard]] const legislation::CatalaBackend& backend() const noexcept { return *backend_; }
+    /// Backend natif sur les mêmes barèmes et la même réforme.
+    [[nodiscard]] const legislation::NativeBackend& native() const noexcept { return *native_; }
     [[nodiscard]] const legislation::ContexteRg& context() const noexcept { return ctx_; }
 
 private:
     macro::IndicesMacro indices_;
     std::unique_ptr<legislation::CatalaBackend> backend_;
+    std::unique_ptr<legislation::NativeBackend> native_;
     legislation::ContexteRg ctx_;
 };
 

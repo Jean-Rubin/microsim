@@ -151,6 +151,38 @@ TEST_CASE("run : --set et surcouche équivalente donnent les mêmes sorties", "[
     CHECK(a.manifest["scenarios"][0]["sha256"] == b.manifest["scenarios"][0]["sha256"]);
 }
 
+TEST_CASE("run : backend natif et backend Catala écrivent les mêmes tables", "[fast][app]") {
+    // Décision de la tâche 12 (SPEC.md § 7.3) : le backend se choisit dans le
+    // scénario et ne change aucun résultat. Les octets des fichiers diffèrent par
+    // le hash du scénario (métadonnée de chaque fichier Parquet) : on compare le
+    // contenu décodé, table par table. Réforme incluse, pour exercer les leviers.
+    const TempDir dir;
+    const auto base = dir.write("petit.toml", small_scenario());
+    const std::vector<std::string> reforme{"legislation.reforme_rg.decalage_age_ouverture_droits=8",
+                                           "legislation.reforme_rg.decalage_aod_effet_a_partir_du=2021-01-01"};
+    std::vector<std::string> natif = reforme;
+    natif.emplace_back("legislation.backend=\"native\"");
+    const app::RunResult c = run_ok(base, dir.path() / "c", 2, reforme);
+    const app::RunResult n = run_ok(base, dir.path() / "n", 2, natif);
+    CHECK(c.manifest["scenarios"][0]["sha256"] != n.manifest["scenarios"][0]["sha256"]);
+    const auto files = output_paths(c.manifest);
+    REQUIRE(files == output_paths(n.manifest));
+    std::size_t tables = 0;
+    for (const std::string& f : files) {
+        if (!f.ends_with(".parquet")) {
+            continue;
+        }
+        INFO(f);
+        auto tc = output::read_parquet(c.run_dir / f);
+        auto tn = output::read_parquet(n.run_dir / f);
+        REQUIRE(tc.has_value());
+        REQUIRE(tn.has_value());
+        CHECK(tc->table == tn->table);
+        ++tables;
+    }
+    CHECK(tables == files.size() - 1);  // tout sauf la forme canonique
+}
+
 TEST_CASE("run : le manifeste contient tous les champs", "[fast][app]") {
     const TempDir dir;
     const auto scenario = dir.write("petit.toml", small_scenario());
