@@ -130,3 +130,45 @@ Les `contexte` communs au lot se construisent une seule fois. Le code est mécan
 - Nombre d'allocations et mémoire par appel, et choix de la fréquence de `catala_free_all`.
 - Coût de GMP par rapport à un calcul en `int64` équivalent.
 - Parallélisme : selon la réponse en amont, appels concurrents sous TSan avec un runtime corrigé, ou parallélisme par processus.
+
+## 8. Critères de décision (tâche 12)
+
+**Écrits et validés avant toute mesure.** Ils sont commités seuls, avant le premier banc d'essai : le hash de ce commit prouve qu'ils précèdent les résultats. Ils ne changent plus. Si une mesure révèle un défaut des critères, ce défaut est discuté dans la recommandation, sans réécrire cette section.
+
+### 8.1 Définitions
+
+- **p₁** : part du temps total de la simulation de référence passée dans la législation.
+  - Elle couvre les appels au backend : Catala généré, runtime, GMP et adaptateur (`catala_glue`, `catala_backend`).
+  - La préparation des lots (`lots_rg`, bilan annuel) en est exclue : elle subsisterait avec un backend natif.
+  - Configuration : 10⁵ personnes à T0, 2020-2070, scénario `reference`, un thread, audit désactivé. Le rejeu des droits à T0 est mesuré, mais rapporté à part.
+- **p_N** : la même part à N = 6 threads (le nombre de cœurs P de la machine de mesure), avec le verrou actuel du runtime.
+- **s** : facteur de gain natif / Catala, mesuré sur la règle la plus coûteuse réécrite en C++ avec des int64 (décote, et SAM s'il dépasse la moitié du coût de la liquidation).
+- **G = 1 / ((1 − p₁) + p₁ / s)** : gain total qu'un backend natif apporterait au mieux sur la simulation (loi d'Amdahl).
+- **C_VO** : coût législatif estimé du module `ValeurOption` (J5) pour 10⁵ personnes de 2025 à 2070, sous l'hypothèse centrale de l'extrapolation, avec le parallélisme réellement disponible.
+- **Budget** : l'objectif indicatif de SPEC.md § 8.3, soit 10⁵ personnes de 2025 à 2070 en moins de 30 s sur un portable.
+
+### 8.2 Seuils
+
+| Critère | Catala dans la boucle | Zone grise : leviers moins coûteux d'abord | Backend natif justifié |
+| :- | :- | :- | :- |
+| A. Part dans la simulation | p₁ < 25 % (G < 1,33 quel que soit s) | 25 % ≤ p₁ < 50 %, ou G < 2 | p₁ ≥ 50 % **et** G ≥ 2 |
+| B. `ValeurOption` (J5) | C_VO ≤ 15 s (moitié du budget) | 15 s < C_VO ≤ 60 s | C_VO > 60 s (deux fois le budget entier) |
+| C. Parallélisme | p_N proche de p₁ | p_N ≥ 50 % alors que p₁ < 50 % : le remède est le parallélisme (correctif du runtime ou processus), pas un backend natif | — |
+| D. Adaptateur | adaptateur < 1/3 du temps législatif | adaptateur ≥ 1/3 : on optimise d'abord notre code, sans test différentiel | — |
+
+### 8.3 Règles de lecture
+
+1. Un backend natif n'est recommandé que si A ou B tombe dans la dernière colonne, **et** si les leviers C et D, estimés à partir des mesures, ne suffisent pas à revenir sous le seuil. Il est alors **limité aux champs d'application dominants**, et validé par test différentiel contre Catala (SPEC.md § 7.3).
+2. **Charge de la preuve** : le défaut de SPEC.md § 7.3 est Catala. Un seuil n'est franchi que si la borne prudente le franchit : le minimum de p₁ sur les répétitions, la borne basse de s. Un intervalle à cheval sur un seuil se lit comme « non franchi ».
+
+### 8.4 Justification des seuils
+
+- **25 %** : en dessous, même un backend natif infiniment rapide gagne moins d'un tiers du temps. Ce gain est à la portée du parallélisme par processus, que SPEC.md § 11 prévoit déjà pour les réplications et l'ABC.
+- **50 % et G ≥ 2** : un backend natif double la maintenance du droit. Chaque réforme s'écrit deux fois, il faut un test différentiel, et le droit codé perd son lien avec le texte. Seul un gain d'au moins un facteur 2 sur la simulation entière paie ce prix.
+- **15 s et 60 s** : budget de SPEC.md § 8.3.
+  - Sous la moitié du budget, `ValeurOption` y tient avec le reste du modèle.
+  - Au-delà de deux fois le budget entier, aucune optimisation de l'adaptateur ni de l'algorithme ne suffira vraisemblablement. Exemples de telles optimisations : réutiliser les acquisitions projetées, réduire les dates candidates comme le fait la propriété P de `TauxPlein`.
+  - Entre les deux, on optimise d'abord, puis on remesure à J5 avec le vrai module.
+  - L'ABC (10⁴ personnes, des milliers de simulations parallélisées par processus) passe à l'échelle linéairement : le critère B à 10⁵ personnes la couvre.
+- **1/3 pour l'adaptateur** : c'est notre code. Le réduire ne demande ni test différentiel ni seconde copie du droit.
+- **Stabilité** (SPEC.md § 7.3 cite aussi ce motif) : les défauts du runtime relevés au § 4 (`zconst_100`, tas désaligné, comportements indéfinis) sont traités par des contournements et des correctifs proposés en amont. À eux seuls, ils ne justifient pas un backend natif. Ce point est rappelé sans seuil.
