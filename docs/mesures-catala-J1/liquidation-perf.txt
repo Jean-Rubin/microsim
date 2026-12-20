@@ -1,0 +1,6 @@
+échantillons : 38801 ; dans liquidation_row : 37903
+  SamRg (salaire annuel moyen)       18910   49.9 % de la liquidation
+  surcote (trimestres civils)         8839   23.3 % de la liquidation
+  DecoteRg                            1273    3.4 % de la liquidation
+  entrées : carrière (adaptateur)     3695    9.7 % de la liquidation
+  sorties (adaptateur)                 132    0.3 % de la liquidation

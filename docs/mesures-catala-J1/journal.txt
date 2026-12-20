@@ -1,0 +1,1532 @@
+=== bench ===
+2026-12-20T14:12:56+01:00
+Running build/release/bench/microsim_bench
+Run on (22 X 2995.2 MHz CPU s)
+CPU Caches:
+  L1 Data 48 KiB (x11)
+  L1 Instruction 64 KiB (x11)
+  L2 Unified 2048 KiB (x11)
+  L3 Unified 24576 KiB (x1)
+Load Average: 0.21, 0.20, 0.49
+données : 2820 foyers ; acquisition 2014 : 5597 lignes ; liquidations : 4258 ; service 2020 : 2845 lignes
+  lignes_0-14/taux_plein : 0
+  lignes_0-14/decote : 0
+  lignes_0-14/non_ouvert : 0
+  lignes_15-29/taux_plein : 0
+  lignes_15-29/decote : 0
+  lignes_15-29/non_ouvert : 0
+  lignes_30-41/taux_plein : 0
+  lignes_30-41/decote : 0
+  lignes_30-41/non_ouvert : 250
+  lignes_42+/taux_plein : 1967
+  lignes_42+/decote : 1329
+  lignes_42+/non_ouvert : 712
+---------------------------------------------------------------------------------------------------
+Benchmark                                         Time             CPU   Iterations UserCounters...
+---------------------------------------------------------------------------------------------------
+BM_Acquisition_etape/etape:1                  33286 ns        34099 ns         7835 items_per_second=30.0301M/s s_par_ligne=33.2999ns
+BM_Acquisition_etape/etape:1                  32426 ns        33222 ns         7835 items_per_second=30.8233M/s s_par_ligne=32.443ns
+BM_Acquisition_etape/etape:1                  31750 ns        32527 ns         7835 items_per_second=31.4819M/s s_par_ligne=31.7643ns
+BM_Acquisition_etape/etape:1                  32839 ns        33642 ns         7835 items_per_second=30.4385M/s s_par_ligne=32.8531ns
+BM_Acquisition_etape/etape:1                  32524 ns        33314 ns         7835 items_per_second=30.7381M/s s_par_ligne=32.533ns
+BM_Acquisition_etape/etape:1                  34962 ns        35817 ns         7835 items_per_second=28.59M/s s_par_ligne=34.9773ns
+BM_Acquisition_etape/etape:1                  32670 ns        33470 ns         7835 items_per_second=30.5946M/s s_par_ligne=32.6855ns
+BM_Acquisition_etape/etape:1                  32425 ns        33217 ns         7835 items_per_second=30.8277M/s s_par_ligne=32.4383ns
+BM_Acquisition_etape/etape:1                  32001 ns        32787 ns         7835 items_per_second=31.2321M/s s_par_ligne=32.0184ns
+BM_Acquisition_etape/etape:1                  32361 ns        33156 ns         7835 items_per_second=30.8843M/s s_par_ligne=32.379ns
+BM_Acquisition_etape/etape:1                  32481 ns        33277 ns         7835 items_per_second=30.7725M/s s_par_ligne=32.4966ns
+BM_Acquisition_etape/etape:1                  32676 ns        33476 ns         7835 items_per_second=30.5891M/s s_par_ligne=32.6914ns
+BM_Acquisition_etape/etape:1                  32128 ns        32918 ns         7835 items_per_second=31.1076M/s s_par_ligne=32.1465ns
+BM_Acquisition_etape/etape:1                  32494 ns        33293 ns         7835 items_per_second=30.7568M/s s_par_ligne=32.5131ns
+BM_Acquisition_etape/etape:1                  32040 ns        32821 ns         7835 items_per_second=31.1993M/s s_par_ligne=32.052ns
+BM_Acquisition_etape/etape:1                  32269 ns        33046 ns         7835 items_per_second=30.9871M/s s_par_ligne=32.2714ns
+BM_Acquisition_etape/etape:1                  32407 ns        33177 ns         7835 items_per_second=30.8644M/s s_par_ligne=32.3998ns
+BM_Acquisition_etape/etape:1                  32466 ns        33255 ns         7835 items_per_second=30.7922M/s s_par_ligne=32.4757ns
+BM_Acquisition_etape/etape:1                  32674 ns        33421 ns         7835 items_per_second=30.6393M/s s_par_ligne=32.6378ns
+BM_Acquisition_etape/etape:1                  32239 ns        33017 ns         7835 items_per_second=31.0143M/s s_par_ligne=32.2432ns
+BM_Acquisition_etape/etape:1_mean             32556 ns        33348 ns           20 items_per_second=30.7182M/s s_par_ligne=32.566ns
+BM_Acquisition_etape/etape:1_median           32446 ns        33238 ns           20 items_per_second=30.8077M/s s_par_ligne=32.4594ns
+BM_Acquisition_etape/etape:1_stddev             655 ns          671 ns           20 items_per_second=589.015k/s s_par_ligne=655.149ps
+BM_Acquisition_etape/etape:1_cv                2.01 %          2.01 %            20 items_per_second=1.92% s_par_ligne=2.01%
+BM_Acquisition_contexte/leviers:1            323355 ns       331238 ns          795 items_per_second=3.09144M/s s_par_ligne=323.474ns
+BM_Acquisition_contexte/leviers:1            311739 ns       319385 ns          795 items_per_second=3.20616M/s s_par_ligne=311.9ns
+BM_Acquisition_contexte/leviers:1            317264 ns       325058 ns          795 items_per_second=3.15021M/s s_par_ligne=317.439ns
+BM_Acquisition_contexte/leviers:1            315443 ns       323184 ns          795 items_per_second=3.16847M/s s_par_ligne=315.61ns
+BM_Acquisition_contexte/leviers:1            315506 ns       323238 ns          795 items_per_second=3.16794M/s s_par_ligne=315.662ns
+BM_Acquisition_contexte/leviers:1            313379 ns       319919 ns          795 items_per_second=3.20081M/s s_par_ligne=312.421ns
+BM_Acquisition_contexte/leviers:1            315163 ns       322895 ns          795 items_per_second=3.17131M/s s_par_ligne=315.328ns
+BM_Acquisition_contexte/leviers:1            316356 ns       324123 ns          795 items_per_second=3.15929M/s s_par_ligne=316.526ns
+BM_Acquisition_contexte/leviers:1            313734 ns       321438 ns          795 items_per_second=3.18569M/s s_par_ligne=313.904ns
+BM_Acquisition_contexte/leviers:1            311215 ns       318826 ns          795 items_per_second=3.21178M/s s_par_ligne=311.354ns
+BM_Acquisition_contexte/leviers:1            315907 ns       323671 ns          795 items_per_second=3.16371M/s s_par_ligne=316.084ns
+BM_Acquisition_contexte/leviers:1            310514 ns       317859 ns          795 items_per_second=3.22156M/s s_par_ligne=310.409ns
+BM_Acquisition_contexte/leviers:1            321631 ns       329532 ns          795 items_per_second=3.10743M/s s_par_ligne=321.809ns
+BM_Acquisition_contexte/leviers:1            317009 ns       324819 ns          795 items_per_second=3.15253M/s s_par_ligne=317.206ns
+BM_Acquisition_contexte/leviers:1            315801 ns       322356 ns          795 items_per_second=3.17661M/s s_par_ligne=314.801ns
+BM_Acquisition_contexte/leviers:1            316906 ns       324706 ns          795 items_per_second=3.15362M/s s_par_ligne=317.096ns
+BM_Acquisition_contexte/leviers:1            315324 ns       322930 ns          795 items_per_second=3.17097M/s s_par_ligne=315.361ns
+BM_Acquisition_contexte/leviers:1            318175 ns       325477 ns          795 items_per_second=3.14615M/s s_par_ligne=317.849ns
+BM_Acquisition_contexte/leviers:1            313292 ns       320926 ns          795 items_per_second=3.19077M/s s_par_ligne=313.404ns
+BM_Acquisition_contexte/leviers:1            316088 ns       323798 ns          795 items_per_second=3.16246M/s s_par_ligne=316.209ns
+BM_Acquisition_contexte/leviers:1_mean       315690 ns       323269 ns           20 items_per_second=3.16795M/s s_par_ligne=315.692ns
+BM_Acquisition_contexte/leviers:1_median     315653 ns       323211 ns           20 items_per_second=3.16821M/s s_par_ligne=315.636ns
+BM_Acquisition_contexte/leviers:1_stddev       3116 ns         3258 ns           20 items_per_second=31.7372k/s s_par_ligne=3.18177ns
+BM_Acquisition_contexte/leviers:1_cv           0.99 %          1.01 %            20 items_per_second=1.00% s_par_ligne=1.01%
+BM_Liquidation_classe/classe:4           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:4           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:4           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:4           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:4           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:4           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:4           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:4           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:4           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:4           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:4           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:4           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:4           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:4           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:4           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:4           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:4           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:4           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:4           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:4           SKIPPED: 'classe vide'
+BM_Liquidation_etape/etape:3               41373468 ns     42390535 ns            6 items_per_second=24.1563k/s s_par_ligne=41.397us
+BM_Liquidation_etape/etape:3               43507127 ns     44571060 ns            6 items_per_second=22.9745k/s s_par_ligne=43.5264us
+BM_Liquidation_etape/etape:3               40579660 ns     41577582 ns            6 items_per_second=24.6287k/s s_par_ligne=40.6031us
+BM_Liquidation_etape/etape:3               40728790 ns     41727721 ns            6 items_per_second=24.54k/s s_par_ligne=40.7497us
+BM_Liquidation_etape/etape:3               46478366 ns     47615003 ns            6 items_per_second=21.5058k/s s_par_ligne=46.499us
+BM_Liquidation_etape/etape:3               42819356 ns     43869659 ns            6 items_per_second=23.3419k/s s_par_ligne=42.8415us
+BM_Liquidation_etape/etape:3               41657595 ns     42681108 ns            6 items_per_second=23.9919k/s s_par_ligne=41.6808us
+BM_Liquidation_etape/etape:3               42344080 ns     43384446 ns            6 items_per_second=23.6029k/s s_par_ligne=42.3676us
+BM_Liquidation_etape/etape:3               41106988 ns     42113061 ns            6 items_per_second=24.3155k/s s_par_ligne=41.126us
+BM_Liquidation_etape/etape:3               41429781 ns     42448334 ns            6 items_per_second=24.1234k/s s_par_ligne=41.4535us
+BM_Liquidation_etape/etape:3               41374995 ns     42383243 ns            6 items_per_second=24.1605k/s s_par_ligne=41.3899us
+BM_Liquidation_etape/etape:3               41683895 ns     42524804 ns            6 items_per_second=24.0801k/s s_par_ligne=41.5281us
+BM_Liquidation_etape/etape:3               41556647 ns     42543837 ns            6 items_per_second=24.0693k/s s_par_ligne=41.5467us
+BM_Liquidation_etape/etape:3               41921477 ns     42904618 ns            6 items_per_second=23.8669k/s s_par_ligne=41.899us
+BM_Liquidation_etape/etape:3               41899825 ns     42922392 ns            6 items_per_second=23.857k/s s_par_ligne=41.9164us
+BM_Liquidation_etape/etape:3               42112051 ns     43146574 ns            6 items_per_second=23.7331k/s s_par_ligne=42.1353us
+BM_Liquidation_etape/etape:3               41957744 ns     42991299 ns            6 items_per_second=23.8188k/s s_par_ligne=41.9837us
+BM_Liquidation_etape/etape:3               41411199 ns     42418893 ns            6 items_per_second=24.1402k/s s_par_ligne=41.4247us
+BM_Liquidation_etape/etape:3               40967253 ns     41974242 ns            6 items_per_second=24.3959k/s s_par_ligne=40.9905us
+BM_Liquidation_etape/etape:3               40987858 ns     41997215 ns            6 items_per_second=24.3826k/s s_par_ligne=41.0129us
+BM_Liquidation_etape/etape:3_mean          41894908 ns     42909281 ns           20 items_per_second=23.8843k/s s_par_ligne=41.9036us
+BM_Liquidation_etape/etape:3_median        41607121 ns     42534320 ns           20 items_per_second=24.0747k/s s_par_ligne=41.5374us
+BM_Liquidation_etape/etape:3_stddev         1283850 ns      1317064 ns           20 items_per_second=685.315/s s_par_ligne=1.2862us
+BM_Liquidation_etape/etape:3_cv                3.06 %          3.07 %            20 items_per_second=2.87% s_par_ligne=3.07%
+BM_Liquidation_classe/classe:5           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:5           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:5           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:5           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:5           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:5           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:5           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:5           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:5           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:5           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:5           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:5           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:5           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:5           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:5           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:5           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:5           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:5           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:5           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:5           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:7           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:7           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:7           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:7           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:7           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:7           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:7           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:7           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:7           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:7           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:7           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:7           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:7           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:7           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:7           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:7           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:7           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:7           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:7           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:7           SKIPPED: 'classe vide'
+BM_Service/64                                 21194 ns        21709 ns        13377 items_per_second=2.9481M/s s_par_ligne=339.201ns
+BM_Service/64                                 21301 ns        21823 ns        13377 items_per_second=2.93267M/s s_par_ligne=340.986ns
+BM_Service/64                                 20601 ns        21104 ns        13377 items_per_second=3.03259M/s s_par_ligne=329.752ns
+BM_Service/64                                 20777 ns        21285 ns        13377 items_per_second=3.00685M/s s_par_ligne=332.574ns
+BM_Service/64                                 21507 ns        22033 ns        13377 items_per_second=2.90479M/s s_par_ligne=344.259ns
+BM_Service/64                                 22162 ns        22707 ns        13377 items_per_second=2.8185M/s s_par_ligne=354.798ns
+BM_Service/64                                 21177 ns        21696 ns        13377 items_per_second=2.94988M/s s_par_ligne=338.997ns
+BM_Service/64                                 21456 ns        21983 ns        13377 items_per_second=2.91127M/s s_par_ligne=343.492ns
+BM_Service/64                                 20834 ns        21345 ns        13377 items_per_second=2.99841M/s s_par_ligne=333.51ns
+BM_Service/64                                 21717 ns        22248 ns        13377 items_per_second=2.87673M/s s_par_ligne=347.617ns
+BM_Service/64                                 21198 ns        21650 ns        13377 items_per_second=2.95617M/s s_par_ligne=338.276ns
+BM_Service/64                                 21107 ns        21622 ns        13377 items_per_second=2.96M/s s_par_ligne=337.838ns
+BM_Service/64                                 21008 ns        21524 ns        13377 items_per_second=2.97347M/s s_par_ligne=336.308ns
+BM_Service/64                                 21408 ns        21856 ns        13377 items_per_second=2.9282M/s s_par_ligne=341.507ns
+BM_Service/64                                 21595 ns        22108 ns        13377 items_per_second=2.89487M/s s_par_ligne=345.438ns
+BM_Service/64                                 20839 ns        21313 ns        13377 items_per_second=3.0029M/s s_par_ligne=333.011ns
+BM_Service/64                                 21584 ns        22079 ns        13377 items_per_second=2.89865M/s s_par_ligne=344.988ns
+BM_Service/64                                 20932 ns        21411 ns        13377 items_per_second=2.98916M/s s_par_ligne=334.542ns
+BM_Service/64                                 21069 ns        21587 ns        13377 items_per_second=2.9647M/s s_par_ligne=337.303ns
+BM_Service/64                                 21169 ns        21681 ns        13377 items_per_second=2.95186M/s s_par_ligne=338.769ns
+BM_Service/64_mean                            21232 ns        21738 ns           20 items_per_second=2.94499M/s s_par_ligne=339.658ns
+BM_Service/64_median                          21185 ns        21689 ns           20 items_per_second=2.95087M/s s_par_ligne=338.883ns
+BM_Service/64_stddev                            372 ns          382 ns           20 items_per_second=51.1928k/s s_par_ligne=5.96198ns
+BM_Service/64_cv                               1.75 %          1.76 %            20 items_per_second=1.74% s_par_ligne=1.76%
+BM_Service/10000                            3419611 ns      3503191 ns           80 items_per_second=2.85454M/s s_par_ligne=350.319ns
+BM_Service/10000                            3290272 ns      3370833 ns           80 items_per_second=2.96663M/s s_par_ligne=337.083ns
+BM_Service/10000                            3315559 ns      3397090 ns           80 items_per_second=2.9437M/s s_par_ligne=339.709ns
+BM_Service/10000                            3262567 ns      3342760 ns           80 items_per_second=2.99154M/s s_par_ligne=334.276ns
+BM_Service/10000                            3363708 ns      3446112 ns           80 items_per_second=2.90182M/s s_par_ligne=344.611ns
+BM_Service/10000                            3254786 ns      3334531 ns           80 items_per_second=2.99892M/s s_par_ligne=333.453ns
+BM_Service/10000                            3323176 ns      3394468 ns           80 items_per_second=2.94597M/s s_par_ligne=339.447ns
+BM_Service/10000                            3360038 ns      3440333 ns           80 items_per_second=2.9067M/s s_par_ligne=344.033ns
+BM_Service/10000                            3328782 ns      3410588 ns           80 items_per_second=2.93205M/s s_par_ligne=341.059ns
+BM_Service/10000                            3453310 ns      3527602 ns           80 items_per_second=2.83479M/s s_par_ligne=352.76ns
+BM_Service/10000                            3255962 ns      3335900 ns           80 items_per_second=2.99769M/s s_par_ligne=333.59ns
+BM_Service/10000                            3311263 ns      3392659 ns           80 items_per_second=2.94754M/s s_par_ligne=339.266ns
+BM_Service/10000                            3264891 ns      3344541 ns           80 items_per_second=2.98995M/s s_par_ligne=334.454ns
+BM_Service/10000                            3322994 ns      3403822 ns           80 items_per_second=2.93787M/s s_par_ligne=340.382ns
+BM_Service/10000                            3340513 ns      3422390 ns           80 items_per_second=2.92193M/s s_par_ligne=342.239ns
+BM_Service/10000                            3285464 ns      3366172 ns           80 items_per_second=2.97073M/s s_par_ligne=336.617ns
+BM_Service/10000                            3422345 ns      3500899 ns           80 items_per_second=2.85641M/s s_par_ligne=350.09ns
+BM_Service/10000                            3382396 ns      3465118 ns           80 items_per_second=2.8859M/s s_par_ligne=346.512ns
+BM_Service/10000                            3353002 ns      3434872 ns           80 items_per_second=2.91132M/s s_par_ligne=343.487ns
+BM_Service/10000                            3379959 ns      3461703 ns           80 items_per_second=2.88875M/s s_par_ligne=346.17ns
+BM_Service/10000_mean                       3334530 ns      3414779 ns           20 items_per_second=2.92924M/s s_par_ligne=341.478ns
+BM_Service/10000_median                     3325979 ns      3407205 ns           20 items_per_second=2.93496M/s s_par_ligne=340.721ns
+BM_Service/10000_stddev                       57772 ns        57685 ns           20 items_per_second=49.253k/s s_par_ligne=5.76846ns
+BM_Service/10000_cv                            1.73 %          1.69 %            20 items_per_second=1.68% s_par_ligne=1.69%
+BM_Decote_etape/etape:3                     1008718 ns      1033461 ns          263 items_per_second=990.845k/s s_par_ligne=1.00924us
+BM_Decote_etape/etape:3                     1026819 ns      1051678 ns          263 items_per_second=973.682k/s s_par_ligne=1.02703us
+BM_Decote_etape/etape:3                     1083913 ns      1110513 ns          263 items_per_second=922.096k/s s_par_ligne=1.08449us
+BM_Decote_etape/etape:3                     1064008 ns      1090080 ns          263 items_per_second=939.381k/s s_par_ligne=1.06453us
+BM_Decote_etape/etape:3                     1070918 ns      1097226 ns          263 items_per_second=933.263k/s s_par_ligne=1.07151us
+BM_Decote_etape/etape:3                     1033693 ns      1058962 ns          263 items_per_second=966.985k/s s_par_ligne=1.03414us
+BM_Decote_etape/etape:3                     1071110 ns      1097265 ns          263 items_per_second=933.229k/s s_par_ligne=1.07155us
+BM_Decote_etape/etape:3                     1072035 ns      1098302 ns          263 items_per_second=932.348k/s s_par_ligne=1.07256us
+BM_Decote_etape/etape:3                     1050317 ns      1076015 ns          263 items_per_second=951.659k/s s_par_ligne=1.0508us
+BM_Decote_etape/etape:3                     1045078 ns      1070459 ns          263 items_per_second=956.599k/s s_par_ligne=1.04537us
+BM_Decote_etape/etape:3                     1043692 ns      1068788 ns          263 items_per_second=958.095k/s s_par_ligne=1.04374us
+BM_Decote_etape/etape:3                     1044269 ns      1069805 ns          263 items_per_second=957.184k/s s_par_ligne=1.04473us
+BM_Decote_etape/etape:3                     1059790 ns      1085854 ns          263 items_per_second=943.037k/s s_par_ligne=1.0604us
+BM_Decote_etape/etape:3                     1040592 ns      1066227 ns          263 items_per_second=960.396k/s s_par_ligne=1.04124us
+BM_Decote_etape/etape:3                     1119671 ns      1145196 ns          263 items_per_second=894.17k/s s_par_ligne=1.11836us
+BM_Decote_etape/etape:3                     1037571 ns      1061334 ns          263 items_per_second=964.823k/s s_par_ligne=1.03646us
+BM_Decote_etape/etape:3                     1076551 ns      1102916 ns          263 items_per_second=928.448k/s s_par_ligne=1.07707us
+BM_Decote_etape/etape:3                     1031244 ns      1056566 ns          263 items_per_second=969.177k/s s_par_ligne=1.0318us
+BM_Decote_etape/etape:3                     1024729 ns      1049961 ns          263 items_per_second=975.275k/s s_par_ligne=1.02535us
+BM_Decote_etape/etape:3                     1043294 ns      1065142 ns          263 items_per_second=961.374k/s s_par_ligne=1.04018us
+BM_Decote_etape/etape:3_mean                1052401 ns      1077787 ns           20 items_per_second=950.603k/s s_par_ligne=1.05253us
+BM_Decote_etape/etape:3_median              1044673 ns      1070132 ns           20 items_per_second=956.892k/s s_par_ligne=1.04505us
+BM_Decote_etape/etape:3_stddev                25275 ns        25785 ns           20 items_per_second=22.3981k/s s_par_ligne=25.1802ns
+BM_Decote_etape/etape:3_cv                     2.40 %          2.39 %            20 items_per_second=2.36% s_par_ligne=2.39%
+BM_Liquidation_etape/etape:1                3888135 ns      3983609 ns           70 items_per_second=257.053k/s s_par_ligne=3.89024us
+BM_Liquidation_etape/etape:1                4028657 ns      3919040 ns           70 items_per_second=261.288k/s s_par_ligne=3.82719us
+BM_Liquidation_etape/etape:1                3748651 ns      3840280 ns           70 items_per_second=266.647k/s s_par_ligne=3.75027us
+BM_Liquidation_etape/etape:1                3815049 ns      3894202 ns           70 items_per_second=262.955k/s s_par_ligne=3.80293us
+BM_Liquidation_etape/etape:1                3759984 ns      3851412 ns           70 items_per_second=265.877k/s s_par_ligne=3.76114us
+BM_Liquidation_etape/etape:1                4216557 ns      4320175 ns           70 items_per_second=237.027k/s s_par_ligne=4.21892us
+BM_Liquidation_etape/etape:1                4226009 ns      4329428 ns           70 items_per_second=236.521k/s s_par_ligne=4.22796us
+BM_Liquidation_etape/etape:1                3915562 ns      4011580 ns           70 items_per_second=255.261k/s s_par_ligne=3.91756us
+BM_Liquidation_etape/etape:1                3864989 ns      3959744 ns           70 items_per_second=258.603k/s s_par_ligne=3.86694us
+BM_Liquidation_etape/etape:1                3863504 ns      3956854 ns           70 items_per_second=258.791k/s s_par_ligne=3.86412us
+BM_Liquidation_etape/etape:1                3882951 ns      3978211 ns           70 items_per_second=257.402k/s s_par_ligne=3.88497us
+BM_Liquidation_etape/etape:1                3908723 ns      4004821 ns           70 items_per_second=255.692k/s s_par_ligne=3.91096us
+BM_Liquidation_etape/etape:1                4006134 ns      4101128 ns           70 items_per_second=249.687k/s s_par_ligne=4.00501us
+BM_Liquidation_etape/etape:1                4018359 ns      4113805 ns           70 items_per_second=248.918k/s s_par_ligne=4.01739us
+BM_Liquidation_etape/etape:1                3896952 ns      3991422 ns           70 items_per_second=256.55k/s s_par_ligne=3.89787us
+BM_Liquidation_etape/etape:1                3913394 ns      4007528 ns           70 items_per_second=255.519k/s s_par_ligne=3.9136us
+BM_Liquidation_etape/etape:1                3932814 ns      4029676 ns           70 items_per_second=254.115k/s s_par_ligne=3.93523us
+BM_Liquidation_etape/etape:1                3887570 ns      3980683 ns           70 items_per_second=257.242k/s s_par_ligne=3.88739us
+BM_Liquidation_etape/etape:1                3850835 ns      3943970 ns           70 items_per_second=259.637k/s s_par_ligne=3.85153us
+BM_Liquidation_etape/etape:1                3868789 ns      3961738 ns           70 items_per_second=258.472k/s s_par_ligne=3.86889us
+BM_Liquidation_etape/etape:1_mean           3924681 ns      4008965 ns           20 items_per_second=255.663k/s s_par_ligne=3.91501us
+BM_Liquidation_etape/etape:1_median         3892543 ns      3982146 ns           20 items_per_second=257.148k/s s_par_ligne=3.88881us
+BM_Liquidation_etape/etape:1_stddev          124389 ns       127385 ns           20 items_per_second=7.80564k/s s_par_ligne=124.4ns
+BM_Liquidation_etape/etape:1_cv                3.17 %          3.18 %            20 items_per_second=3.05% s_par_ligne=3.18%
+BM_Liquidation_classe/classe:2           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:2           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:2           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:2           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:2           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:2           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:2           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:2           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:2           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:2           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:2           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:2           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:2           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:2           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:2           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:2           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:2           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:2           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:2           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:2           SKIPPED: 'classe vide'
+BM_Acquisition/1024                          332737 ns       325287 ns          908 items_per_second=3.14799M/s s_par_ligne=317.664ns
+BM_Acquisition/1024                          295080 ns       302295 ns          908 items_per_second=3.38742M/s s_par_ligne=295.21ns
+BM_Acquisition/1024                          291366 ns       298477 ns          908 items_per_second=3.43075M/s s_par_ligne=291.482ns
+BM_Acquisition/1024                          289536 ns       296586 ns          908 items_per_second=3.45262M/s s_par_ligne=289.635ns
+BM_Acquisition/1024                          294721 ns       301797 ns          908 items_per_second=3.393M/s s_par_ligne=294.724ns
+BM_Acquisition/1024                          293991 ns       301214 ns          908 items_per_second=3.39958M/s s_par_ligne=294.154ns
+BM_Acquisition/1024                          293598 ns       300811 ns          908 items_per_second=3.40413M/s s_par_ligne=293.761ns
+BM_Acquisition/1024                          293265 ns       300359 ns          908 items_per_second=3.40926M/s s_par_ligne=293.319ns
+BM_Acquisition/1024                          291724 ns       298835 ns          908 items_per_second=3.42664M/s s_par_ligne=291.831ns
+BM_Acquisition/1024                          292669 ns       299848 ns          908 items_per_second=3.41506M/s s_par_ligne=292.821ns
+BM_Acquisition/1024                          288564 ns       295659 ns          908 items_per_second=3.46345M/s s_par_ligne=288.729ns
+BM_Acquisition/1024                          290848 ns       297943 ns          908 items_per_second=3.4369M/s s_par_ligne=290.96ns
+BM_Acquisition/1024                          296404 ns       303656 ns          908 items_per_second=3.37224M/s s_par_ligne=296.539ns
+BM_Acquisition/1024                          297600 ns       304914 ns          908 items_per_second=3.35832M/s s_par_ligne=297.768ns
+BM_Acquisition/1024                          294382 ns       301635 ns          908 items_per_second=3.39483M/s s_par_ligne=294.565ns
+BM_Acquisition/1024                          296997 ns       304223 ns          908 items_per_second=3.36596M/s s_par_ligne=297.092ns
+BM_Acquisition/1024                          293967 ns       301121 ns          908 items_per_second=3.40063M/s s_par_ligne=294.063ns
+BM_Acquisition/1024                          294199 ns       300790 ns          908 items_per_second=3.40436M/s s_par_ligne=293.741ns
+BM_Acquisition/1024                          291417 ns       298593 ns          908 items_per_second=3.42942M/s s_par_ligne=291.595ns
+BM_Acquisition/1024                          292462 ns       299436 ns          908 items_per_second=3.41976M/s s_par_ligne=292.418ns
+BM_Acquisition/1024_mean                     295276 ns       301674 ns           20 items_per_second=3.39562M/s s_par_ligne=294.603ns
+BM_Acquisition/1024_median                   293783 ns       300801 ns           20 items_per_second=3.40425M/s s_par_ligne=293.751ns
+BM_Acquisition/1024_stddev                     9121 ns         6047 ns           20 items_per_second=64.2546k/s s_par_ligne=5.90542ns
+BM_Acquisition/1024_cv                         3.09 %          2.00 %            20 items_per_second=1.89% s_par_ligne=2.00%
+BM_Liquidation_contexte/leviers:0          42093722 ns     42934025 ns            6 items_per_second=23.8505k/s s_par_ligne=41.9278us
+BM_Liquidation_contexte/leviers:0          41621684 ns     42645261 ns            6 items_per_second=24.012k/s s_par_ligne=41.6458us
+BM_Liquidation_contexte/leviers:0          40869897 ns     41859401 ns            6 items_per_second=24.4628k/s s_par_ligne=40.8783us
+BM_Liquidation_contexte/leviers:0          40579177 ns     41360169 ns            6 items_per_second=24.7581k/s s_par_ligne=40.3908us
+BM_Liquidation_contexte/leviers:0          43508485 ns     44571676 ns            6 items_per_second=22.9742k/s s_par_ligne=43.527us
+BM_Liquidation_contexte/leviers:0          42818790 ns     43855276 ns            6 items_per_second=23.3495k/s s_par_ligne=42.8274us
+BM_Liquidation_contexte/leviers:0          41173455 ns     42172419 ns            6 items_per_second=24.2813k/s s_par_ligne=41.184us
+BM_Liquidation_contexte/leviers:0          41640214 ns     42661276 ns            6 items_per_second=24.003k/s s_par_ligne=41.6614us
+BM_Liquidation_contexte/leviers:0          41438127 ns     42453953 ns            6 items_per_second=24.1203k/s s_par_ligne=41.4589us
+BM_Liquidation_contexte/leviers:0          42390257 ns     43429128 ns            6 items_per_second=23.5786k/s s_par_ligne=42.4113us
+BM_Liquidation_contexte/leviers:0          42201351 ns     43236406 ns            6 items_per_second=23.6837k/s s_par_ligne=42.2231us
+BM_Liquidation_contexte/leviers:0          41445739 ns     42459970 ns            6 items_per_second=24.1168k/s s_par_ligne=41.4648us
+BM_Liquidation_contexte/leviers:0          41064451 ns     42044447 ns            6 items_per_second=24.3552k/s s_par_ligne=41.059us
+BM_Liquidation_contexte/leviers:0          41435939 ns     42453349 ns            6 items_per_second=24.1206k/s s_par_ligne=41.4583us
+BM_Liquidation_contexte/leviers:0          40912789 ns     41918286 ns            6 items_per_second=24.4285k/s s_par_ligne=40.9358us
+BM_Liquidation_contexte/leviers:0          41406588 ns     42423928 ns            6 items_per_second=24.1373k/s s_par_ligne=41.4296us
+BM_Liquidation_contexte/leviers:0          41542494 ns     42553421 ns            6 items_per_second=24.0639k/s s_par_ligne=41.5561us
+BM_Liquidation_contexte/leviers:0          40982868 ns     41918875 ns            6 items_per_second=24.4281k/s s_par_ligne=40.9364us
+BM_Liquidation_contexte/leviers:0          41870887 ns     42884973 ns            6 items_per_second=23.8778k/s s_par_ligne=41.8799us
+BM_Liquidation_contexte/leviers:0          41871682 ns     42737988 ns            6 items_per_second=23.9599k/s s_par_ligne=41.7363us
+BM_Liquidation_contexte/leviers:0_mean     41643430 ns     42628711 ns           20 items_per_second=24.0281k/s s_par_ligne=41.6296us
+BM_Liquidation_contexte/leviers:0_median   41494116 ns     42506696 ns           20 items_per_second=24.0904k/s s_par_ligne=41.5104us
+BM_Liquidation_contexte/leviers:0_stddev     706505 ns       738357 ns           20 items_per_second=410.571/s s_par_ligne=721.052ns
+BM_Liquidation_contexte/leviers:0_cv           1.70 %          1.73 %            20 items_per_second=1.71% s_par_ligne=1.73%
+BM_Acquisition_etape/etape:3                 293558 ns       300686 ns          924 items_per_second=3.40554M/s s_par_ligne=293.639ns
+BM_Acquisition_etape/etape:3                 296409 ns       303680 ns          924 items_per_second=3.37197M/s s_par_ligne=296.562ns
+BM_Acquisition_etape/etape:3                 287586 ns       294637 ns          924 items_per_second=3.47546M/s s_par_ligne=287.732ns
+BM_Acquisition_etape/etape:3                 285295 ns       292272 ns          924 items_per_second=3.50358M/s s_par_ligne=285.422ns
+BM_Acquisition_etape/etape:3                 294609 ns       301815 ns          924 items_per_second=3.3928M/s s_par_ligne=294.742ns
+BM_Acquisition_etape/etape:3                 298615 ns       305917 ns          924 items_per_second=3.34731M/s s_par_ligne=298.747ns
+BM_Acquisition_etape/etape:3                 297740 ns       305001 ns          924 items_per_second=3.35737M/s s_par_ligne=297.853ns
+BM_Acquisition_etape/etape:3                 288276 ns       295357 ns          924 items_per_second=3.46699M/s s_par_ligne=288.435ns
+BM_Acquisition_etape/etape:3                 301266 ns       308638 ns          924 items_per_second=3.3178M/s s_par_ligne=301.405ns
+BM_Acquisition_etape/etape:3                 292076 ns       299188 ns          924 items_per_second=3.42259M/s s_par_ligne=292.176ns
+BM_Acquisition_etape/etape:3                 297434 ns       304737 ns          924 items_per_second=3.36028M/s s_par_ligne=297.595ns
+BM_Acquisition_etape/etape:3                 294094 ns       301322 ns          924 items_per_second=3.39836M/s s_par_ligne=294.26ns
+BM_Acquisition_etape/etape:3                 290475 ns       297321 ns          924 items_per_second=3.44409M/s s_par_ligne=290.352ns
+BM_Acquisition_etape/etape:3                 298961 ns       306064 ns          924 items_per_second=3.34571M/s s_par_ligne=298.89ns
+BM_Acquisition_etape/etape:3                 298009 ns       305294 ns          924 items_per_second=3.35414M/s s_par_ligne=298.139ns
+BM_Acquisition_etape/etape:3                 300840 ns       308220 ns          924 items_per_second=3.3223M/s s_par_ligne=300.996ns
+BM_Acquisition_etape/etape:3                 298533 ns       305887 ns          924 items_per_second=3.34765M/s s_par_ligne=298.717ns
+BM_Acquisition_etape/etape:3                 296896 ns       303710 ns          924 items_per_second=3.37164M/s s_par_ligne=296.592ns
+BM_Acquisition_etape/etape:3                 303666 ns       311011 ns          924 items_per_second=3.29249M/s s_par_ligne=303.722ns
+BM_Acquisition_etape/etape:3                 296866 ns       304047 ns          924 items_per_second=3.36791M/s s_par_ligne=296.92ns
+BM_Acquisition_etape/etape:3_mean            295560 ns       302740 ns           20 items_per_second=3.3833M/s s_par_ligne=295.645ns
+BM_Acquisition_etape/etape:3_median          296881 ns       303878 ns           20 items_per_second=3.36977M/s s_par_ligne=296.756ns
+BM_Acquisition_etape/etape:3_stddev            4820 ns         4932 ns           20 items_per_second=55.6341k/s s_par_ligne=4.8167ns
+BM_Acquisition_etape/etape:3_cv                1.63 %          1.63 %            20 items_per_second=1.64% s_par_ligne=1.63%
+BM_Liquidation_contexte/leviers:1          40659779 ns     41652877 ns            5 items_per_second=24.5841k/s s_par_ligne=40.6766us
+BM_Liquidation_contexte/leviers:1          41523951 ns     42029275 ns            5 items_per_second=24.364k/s s_par_ligne=41.0442us
+BM_Liquidation_contexte/leviers:1          40251786 ns     41241183 ns            5 items_per_second=24.8295k/s s_par_ligne=40.2746us
+BM_Liquidation_contexte/leviers:1          44637479 ns     41068068 ns            5 items_per_second=24.9342k/s s_par_ligne=40.1055us
+BM_Liquidation_contexte/leviers:1          41487526 ns     42502089 ns            5 items_per_second=24.0929k/s s_par_ligne=41.5059us
+BM_Liquidation_contexte/leviers:1          40894374 ns     41888049 ns            5 items_per_second=24.4461k/s s_par_ligne=40.9063us
+BM_Liquidation_contexte/leviers:1          41253793 ns     42268644 ns            5 items_per_second=24.226k/s s_par_ligne=41.278us
+BM_Liquidation_contexte/leviers:1          41098394 ns     42106671 ns            5 items_per_second=24.3192k/s s_par_ligne=41.1198us
+BM_Liquidation_contexte/leviers:1          41982757 ns     43014808 ns            5 items_per_second=23.8058k/s s_par_ligne=42.0066us
+BM_Liquidation_contexte/leviers:1          42087943 ns     43120190 ns            5 items_per_second=23.7476k/s s_par_ligne=42.1096us
+BM_Liquidation_contexte/leviers:1          41500034 ns     42517198 ns            5 items_per_second=24.0844k/s s_par_ligne=41.5207us
+BM_Liquidation_contexte/leviers:1          41894443 ns     42904845 ns            5 items_per_second=23.8668k/s s_par_ligne=41.8993us
+BM_Liquidation_contexte/leviers:1          43804959 ns     44873028 ns            5 items_per_second=22.8199k/s s_par_ligne=43.8213us
+BM_Liquidation_contexte/leviers:1          41336574 ns     42351546 ns            5 items_per_second=24.1786k/s s_par_ligne=41.3589us
+BM_Liquidation_contexte/leviers:1          41771442 ns     42796962 ns            5 items_per_second=23.9269k/s s_par_ligne=41.7939us
+BM_Liquidation_contexte/leviers:1          42289532 ns     43294485 ns            5 items_per_second=23.652k/s s_par_ligne=42.2798us
+BM_Liquidation_contexte/leviers:1          41398757 ns     42382483 ns            5 items_per_second=24.1609k/s s_par_ligne=41.3891us
+BM_Liquidation_contexte/leviers:1          41875592 ns     42894604 ns            5 items_per_second=23.8725k/s s_par_ligne=41.8893us
+BM_Liquidation_contexte/leviers:1          41813628 ns     42837015 ns            5 items_per_second=23.9046k/s s_par_ligne=41.833us
+BM_Liquidation_contexte/leviers:1          42234254 ns     43252358 ns            5 items_per_second=23.675k/s s_par_ligne=42.2386us
+BM_Liquidation_contexte/leviers:1_mean     41789850 ns     42549819 ns           20 items_per_second=24.0745k/s s_par_ligne=41.5526us
+BM_Liquidation_contexte/leviers:1_median   41647696 ns     42509644 ns           20 items_per_second=24.0887k/s s_par_ligne=41.5133us
+BM_Liquidation_contexte/leviers:1_stddev     988797 ns       831708 ns           20 items_per_second=465.558/s s_par_ligne=812.215ns
+BM_Liquidation_contexte/leviers:1_cv           2.37 %          1.95 %            20 items_per_second=1.93% s_par_ligne=1.95%
+BM_Acquisition/64                             18570 ns        19022 ns        14859 items_per_second=3.3646M/s s_par_ligne=297.212ns
+BM_Acquisition/64                             17118 ns        17536 ns        14859 items_per_second=3.64968M/s s_par_ligne=273.997ns
+BM_Acquisition/64                             18147 ns        18585 ns        14859 items_per_second=3.44361M/s s_par_ligne=290.393ns
+BM_Acquisition/64                             18262 ns        18708 ns        14859 items_per_second=3.42105M/s s_par_ligne=292.308ns
+BM_Acquisition/64                             17372 ns        17798 ns        14859 items_per_second=3.59583M/s s_par_ligne=278.1ns
+BM_Acquisition/64                             17562 ns        17990 ns        14859 items_per_second=3.55744M/s s_par_ligne=281.101ns
+BM_Acquisition/64                             17181 ns        17603 ns        14859 items_per_second=3.63566M/s s_par_ligne=275.053ns
+BM_Acquisition/64                             18860 ns        19322 ns        14859 items_per_second=3.31227M/s s_par_ligne=301.907ns
+BM_Acquisition/64                             18094 ns        18537 ns        14859 items_per_second=3.45253M/s s_par_ligne=289.643ns
+BM_Acquisition/64                             17674 ns        18104 ns        14859 items_per_second=3.53513M/s s_par_ligne=282.875ns
+BM_Acquisition/64                             17965 ns        18406 ns        14859 items_per_second=3.47705M/s s_par_ligne=287.6ns
+BM_Acquisition/64                             17697 ns        18131 ns        14859 items_per_second=3.52977M/s s_par_ligne=283.304ns
+BM_Acquisition/64                             17965 ns        18405 ns        14859 items_per_second=3.47727M/s s_par_ligne=287.582ns
+BM_Acquisition/64                             17799 ns        18232 ns        14859 items_per_second=3.51023M/s s_par_ligne=284.881ns
+BM_Acquisition/64                             18220 ns        18663 ns        14859 items_per_second=3.4293M/s s_par_ligne=291.605ns
+BM_Acquisition/64                             17859 ns        18298 ns        14859 items_per_second=3.49772M/s s_par_ligne=285.901ns
+BM_Acquisition/64                             17999 ns        18435 ns        14859 items_per_second=3.47169M/s s_par_ligne=288.044ns
+BM_Acquisition/64                             17490 ns        17890 ns        14859 items_per_second=3.57741M/s s_par_ligne=279.532ns
+BM_Acquisition/64                             18225 ns        18663 ns        14859 items_per_second=3.42916M/s s_par_ligne=291.617ns
+BM_Acquisition/64                             17470 ns        17893 ns        14859 items_per_second=3.57681M/s s_par_ligne=279.579ns
+BM_Acquisition/64_mean                        17876 ns        18311 ns           20 items_per_second=3.49721M/s s_par_ligne=286.112ns
+BM_Acquisition/64_median                      17912 ns        18351 ns           20 items_per_second=3.48749M/s s_par_ligne=286.741ns
+BM_Acquisition/64_stddev                        447 ns          458 ns           20 items_per_second=87.1663k/s s_par_ligne=7.16263ns
+BM_Acquisition/64_cv                           2.50 %          2.50 %            20 items_per_second=2.49% s_par_ligne=2.50%
+BM_Acquisition_etape/etape:2                 279740 ns       286614 ns          937 items_per_second=3.57275M/s s_par_ligne=279.896ns
+BM_Acquisition_etape/etape:2                 274978 ns       281688 ns          937 items_per_second=3.63522M/s s_par_ligne=275.086ns
+BM_Acquisition_etape/etape:2                 285807 ns       292824 ns          937 items_per_second=3.49698M/s s_par_ligne=285.961ns
+BM_Acquisition_etape/etape:2                 275575 ns       282332 ns          937 items_per_second=3.62694M/s s_par_ligne=275.714ns
+BM_Acquisition_etape/etape:2                 280327 ns       287203 ns          937 items_per_second=3.56543M/s s_par_ligne=280.471ns
+BM_Acquisition_etape/etape:2                 276937 ns       283725 ns          937 items_per_second=3.60913M/s s_par_ligne=277.075ns
+BM_Acquisition_etape/etape:2                 272332 ns       279025 ns          937 items_per_second=3.66992M/s s_par_ligne=272.485ns
+BM_Acquisition_etape/etape:2                 277729 ns       284555 ns          937 items_per_second=3.5986M/s s_par_ligne=277.886ns
+BM_Acquisition_etape/etape:2                 279818 ns       286676 ns          937 items_per_second=3.57198M/s s_par_ligne=279.957ns
+BM_Acquisition_etape/etape:2                 280934 ns       287830 ns          937 items_per_second=3.55766M/s s_par_ligne=281.084ns
+BM_Acquisition_etape/etape:2                 279921 ns       286788 ns          937 items_per_second=3.57058M/s s_par_ligne=280.067ns
+BM_Acquisition_etape/etape:2                 275785 ns       282302 ns          937 items_per_second=3.62732M/s s_par_ligne=275.686ns
+BM_Acquisition_etape/etape:2                 279822 ns       286659 ns          937 items_per_second=3.57219M/s s_par_ligne=279.94ns
+BM_Acquisition_etape/etape:2                 282016 ns       288962 ns          937 items_per_second=3.54371M/s s_par_ligne=282.19ns
+BM_Acquisition_etape/etape:2                 280371 ns       287193 ns          937 items_per_second=3.56555M/s s_par_ligne=280.461ns
+BM_Acquisition_etape/etape:2                 279241 ns       286030 ns          937 items_per_second=3.58005M/s s_par_ligne=279.326ns
+BM_Acquisition_etape/etape:2                 279814 ns       286147 ns          937 items_per_second=3.57858M/s s_par_ligne=279.44ns
+BM_Acquisition_etape/etape:2                 284392 ns       291320 ns          937 items_per_second=3.51504M/s s_par_ligne=284.492ns
+BM_Acquisition_etape/etape:2                 277938 ns       284709 ns          937 items_per_second=3.59665M/s s_par_ligne=278.036ns
+BM_Acquisition_etape/etape:2                 275537 ns       282183 ns          937 items_per_second=3.62885M/s s_par_ligne=275.569ns
+BM_Acquisition_etape/etape:2_mean            278951 ns       285738 ns           20 items_per_second=3.58416M/s s_par_ligne=279.041ns
+BM_Acquisition_etape/etape:2_median          279777 ns       286380 ns           20 items_per_second=3.57567M/s s_par_ligne=279.668ns
+BM_Acquisition_etape/etape:2_stddev            3220 ns         3311 ns           20 items_per_second=41.4911k/s s_par_ligne=3.23325ns
+BM_Acquisition_etape/etape:2_cv                1.15 %          1.16 %            20 items_per_second=1.16% s_par_ligne=1.16%
+BM_Service/1024                              346736 ns       355239 ns          808 items_per_second=2.88257M/s s_par_ligne=346.913ns
+BM_Service/1024                              338055 ns       346240 ns          808 items_per_second=2.95749M/s s_par_ligne=338.125ns
+BM_Service/1024                              332557 ns       340711 ns          808 items_per_second=3.00548M/s s_par_ligne=332.725ns
+BM_Service/1024                              349228 ns       357680 ns          808 items_per_second=2.8629M/s s_par_ligne=349.297ns
+BM_Service/1024                              348512 ns       357033 ns          808 items_per_second=2.86808M/s s_par_ligne=348.665ns
+BM_Service/1024                              332829 ns       340940 ns          808 items_per_second=3.00346M/s s_par_ligne=332.949ns
+BM_Service/1024                              341470 ns       349858 ns          808 items_per_second=2.9269M/s s_par_ligne=341.658ns
+BM_Service/1024                              336007 ns       344261 ns          808 items_per_second=2.97449M/s s_par_ligne=336.192ns
+BM_Service/1024                              341817 ns       350218 ns          808 items_per_second=2.9239M/s s_par_ligne=342.01ns
+BM_Service/1024                              338011 ns       346318 ns          808 items_per_second=2.95682M/s s_par_ligne=338.201ns
+BM_Service/1024                              342951 ns       351345 ns          808 items_per_second=2.91451M/s s_par_ligne=343.11ns
+BM_Service/1024                              340414 ns       348662 ns          808 items_per_second=2.93694M/s s_par_ligne=340.49ns
+BM_Service/1024                              346393 ns       354898 ns          808 items_per_second=2.88534M/s s_par_ligne=346.58ns
+BM_Service/1024                              344473 ns       352605 ns          808 items_per_second=2.9041M/s s_par_ligne=344.341ns
+BM_Service/1024                              339952 ns       348303 ns          808 items_per_second=2.93997M/s s_par_ligne=340.14ns
+BM_Service/1024                              342868 ns       351314 ns          808 items_per_second=2.91478M/s s_par_ligne=343.08ns
+BM_Service/1024                              342308 ns       350163 ns          808 items_per_second=2.92435M/s s_par_ligne=341.956ns
+BM_Service/1024                              349346 ns       357311 ns          808 items_per_second=2.86585M/s s_par_ligne=348.937ns
+BM_Service/1024                              341844 ns       350095 ns          808 items_per_second=2.92492M/s s_par_ligne=341.889ns
+BM_Service/1024                              339997 ns       348220 ns          808 items_per_second=2.94067M/s s_par_ligne=340.059ns
+BM_Service/1024_mean                         341788 ns       350071 ns           20 items_per_second=2.92568M/s s_par_ligne=341.866ns
+BM_Service/1024_median                       341830 ns       350129 ns           20 items_per_second=2.92464M/s s_par_ligne=341.923ns
+BM_Service/1024_stddev                         4862 ns         4923 ns           20 items_per_second=41.2824k/s s_par_ligne=4.8078ns
+BM_Service/1024_cv                             1.42 %          1.41 %            20 items_per_second=1.41% s_par_ligne=1.41%
+BM_Liquidation_etape/etape:0                   1049 ns         1075 ns       263270 items_per_second=952.951M/s s_par_ligne=1.04937ns
+BM_Liquidation_etape/etape:0                   1137 ns         1165 ns       263270 items_per_second=879.003M/s s_par_ligne=1.13765ns
+BM_Liquidation_etape/etape:0                   1111 ns         1138 ns       263270 items_per_second=899.575M/s s_par_ligne=1.11164ns
+BM_Liquidation_etape/etape:0                   1057 ns         1083 ns       263270 items_per_second=945.633M/s s_par_ligne=1.05749ns
+BM_Liquidation_etape/etape:0                   1032 ns         1053 ns       263270 items_per_second=972.541M/s s_par_ligne=1.02823ns
+BM_Liquidation_etape/etape:0                   1134 ns         1162 ns       263270 items_per_second=881.459M/s s_par_ligne=1.13448ns
+BM_Liquidation_etape/etape:0                   1078 ns         1104 ns       263270 items_per_second=927.143M/s s_par_ligne=1.07858ns
+BM_Liquidation_etape/etape:0                   1079 ns         1105 ns       263270 items_per_second=926.48M/s s_par_ligne=1.07935ns
+BM_Liquidation_etape/etape:0                   1127 ns         1154 ns       263270 items_per_second=887.133M/s s_par_ligne=1.12723ns
+BM_Liquidation_etape/etape:0                   1089 ns         1116 ns       263270 items_per_second=917.75M/s s_par_ligne=1.08962ns
+BM_Liquidation_etape/etape:0                   1086 ns         1112 ns       263270 items_per_second=920.654M/s s_par_ligne=1.08618ns
+BM_Liquidation_etape/etape:0                   1084 ns         1111 ns       263270 items_per_second=921.793M/s s_par_ligne=1.08484ns
+BM_Liquidation_etape/etape:0                   1095 ns         1121 ns       263270 items_per_second=913.164M/s s_par_ligne=1.09509ns
+BM_Liquidation_etape/etape:0                   1065 ns         1091 ns       263270 items_per_second=938.659M/s s_par_ligne=1.06535ns
+BM_Liquidation_etape/etape:0                   1177 ns         1206 ns       263270 items_per_second=848.88M/s s_par_ligne=1.17802ns
+BM_Liquidation_etape/etape:0                   1066 ns         1092 ns       263270 items_per_second=937.319M/s s_par_ligne=1.06687ns
+BM_Liquidation_etape/etape:0                   1092 ns         1118 ns       263270 items_per_second=915.766M/s s_par_ligne=1.09198ns
+BM_Liquidation_etape/etape:0                   1069 ns         1094 ns       263270 items_per_second=935.595M/s s_par_ligne=1.06884ns
+BM_Liquidation_etape/etape:0                   1071 ns         1098 ns       263270 items_per_second=932.897M/s s_par_ligne=1.07193ns
+BM_Liquidation_etape/etape:0                   1044 ns         1066 ns       263270 items_per_second=960.484M/s s_par_ligne=1.04114ns
+BM_Liquidation_etape/etape:0_mean              1087 ns         1113 ns           20 items_per_second=920.744M/s s_par_ligne=1.0872ns
+BM_Liquidation_etape/etape:0_median            1082 ns         1108 ns           20 items_per_second=924.137M/s s_par_ligne=1.0821ns
+BM_Liquidation_etape/etape:0_stddev            35.5 ns         37.0 ns           20 items_per_second=29.9797M/s s_par_ligne=36.1541ps
+BM_Liquidation_etape/etape:0_cv                3.26 %          3.33 %            20 items_per_second=3.26% s_par_ligne=3.33%
+BM_Acquisition_contexte/leviers:0            293031 ns       300188 ns          926 items_per_second=3.4112M/s s_par_ligne=293.152ns
+BM_Acquisition_contexte/leviers:0            304888 ns       312340 ns          926 items_per_second=3.27848M/s s_par_ligne=305.02ns
+BM_Acquisition_contexte/leviers:0            293264 ns       300415 ns          926 items_per_second=3.40861M/s s_par_ligne=293.374ns
+BM_Acquisition_contexte/leviers:0            280328 ns       287221 ns          926 items_per_second=3.5652M/s s_par_ligne=280.489ns
+BM_Acquisition_contexte/leviers:0            290198 ns       297313 ns          926 items_per_second=3.44418M/s s_par_ligne=290.345ns
+BM_Acquisition_contexte/leviers:0            297219 ns       304496 ns          926 items_per_second=3.36294M/s s_par_ligne=297.359ns
+BM_Acquisition_contexte/leviers:0            308791 ns       316380 ns          926 items_per_second=3.23662M/s s_par_ligne=308.964ns
+BM_Acquisition_contexte/leviers:0            303161 ns       310612 ns          926 items_per_second=3.29672M/s s_par_ligne=303.332ns
+BM_Acquisition_contexte/leviers:0            295170 ns       302402 ns          926 items_per_second=3.38622M/s s_par_ligne=295.315ns
+BM_Acquisition_contexte/leviers:0            295787 ns       303003 ns          926 items_per_second=3.3795M/s s_par_ligne=295.902ns
+BM_Acquisition_contexte/leviers:0            291443 ns       298608 ns          926 items_per_second=3.42924M/s s_par_ligne=291.61ns
+BM_Acquisition_contexte/leviers:0            291391 ns       298461 ns          926 items_per_second=3.43094M/s s_par_ligne=291.466ns
+BM_Acquisition_contexte/leviers:0            291370 ns       298512 ns          926 items_per_second=3.43035M/s s_par_ligne=291.515ns
+BM_Acquisition_contexte/leviers:0            294470 ns       301691 ns          926 items_per_second=3.3942M/s s_par_ligne=294.62ns
+BM_Acquisition_contexte/leviers:0            298012 ns       305289 ns          926 items_per_second=3.3542M/s s_par_ligne=298.134ns
+BM_Acquisition_contexte/leviers:0            296698 ns       303989 ns          926 items_per_second=3.36855M/s s_par_ligne=296.864ns
+BM_Acquisition_contexte/leviers:0            295853 ns       303057 ns          926 items_per_second=3.3789M/s s_par_ligne=295.954ns
+BM_Acquisition_contexte/leviers:0            290973 ns       298054 ns          926 items_per_second=3.43562M/s s_par_ligne=291.068ns
+BM_Acquisition_contexte/leviers:0            292053 ns       299131 ns          926 items_per_second=3.42325M/s s_par_ligne=292.12ns
+BM_Acquisition_contexte/leviers:0            292981 ns       298966 ns          926 items_per_second=3.42513M/s s_par_ligne=291.959ns
+BM_Acquisition_contexte/leviers:0_mean       294854 ns       302006 ns           20 items_per_second=3.392M/s s_par_ligne=294.928ns
+BM_Acquisition_contexte/leviers:0_median     293867 ns       301053 ns           20 items_per_second=3.40141M/s s_par_ligne=293.997ns
+BM_Acquisition_contexte/leviers:0_stddev       6008 ns         6184 ns           20 items_per_second=69.2114k/s s_par_ligne=6.03913ns
+BM_Acquisition_contexte/leviers:0_cv           2.04 %          2.05 %            20 items_per_second=2.04% s_par_ligne=2.05%
+BM_Decote_etape/etape:0                        1141 ns         1169 ns       240661 items_per_second=876.191M/s s_par_ligne=1.1413ns
+BM_Decote_etape/etape:0                        1067 ns         1093 ns       240661 items_per_second=937.037M/s s_par_ligne=1.06719ns
+BM_Decote_etape/etape:0                        1059 ns         1085 ns       240661 items_per_second=943.653M/s s_par_ligne=1.05971ns
+BM_Decote_etape/etape:0                        1092 ns         1119 ns       240661 items_per_second=915.069M/s s_par_ligne=1.09281ns
+BM_Decote_etape/etape:0                        1088 ns         1058 ns       240661 items_per_second=967.743M/s s_par_ligne=1.03333ns
+BM_Decote_etape/etape:0                        1020 ns         1045 ns       240661 items_per_second=980.318M/s s_par_ligne=1.02008ns
+BM_Decote_etape/etape:0                        1068 ns         1094 ns       240661 items_per_second=935.792M/s s_par_ligne=1.06861ns
+BM_Decote_etape/etape:0                        1112 ns         1139 ns       240661 items_per_second=898.796M/s s_par_ligne=1.1126ns
+BM_Decote_etape/etape:0                        1060 ns         1086 ns       240661 items_per_second=943.036M/s s_par_ligne=1.06041ns
+BM_Decote_etape/etape:0                        1074 ns         1101 ns       240661 items_per_second=930.231M/s s_par_ligne=1.075ns
+BM_Decote_etape/etape:0                        1067 ns         1093 ns       240661 items_per_second=937.155M/s s_par_ligne=1.06706ns
+BM_Decote_etape/etape:0                        1092 ns         1119 ns       240661 items_per_second=915.142M/s s_par_ligne=1.09273ns
+BM_Decote_etape/etape:0                        1079 ns         1106 ns       240661 items_per_second=926.183M/s s_par_ligne=1.0797ns
+BM_Decote_etape/etape:0                        1075 ns         1100 ns       240661 items_per_second=930.605M/s s_par_ligne=1.07457ns
+BM_Decote_etape/etape:0                        1095 ns         1121 ns       240661 items_per_second=913.661M/s s_par_ligne=1.0945ns
+BM_Decote_etape/etape:0                        1075 ns         1101 ns       240661 items_per_second=929.959M/s s_par_ligne=1.07532ns
+BM_Decote_etape/etape:0                        1035 ns         1061 ns       240661 items_per_second=965.51M/s s_par_ligne=1.03572ns
+BM_Decote_etape/etape:0                        1064 ns         1090 ns       240661 items_per_second=939.705M/s s_par_ligne=1.06416ns
+BM_Decote_etape/etape:0                        1051 ns         1077 ns       240661 items_per_second=950.958M/s s_par_ligne=1.05157ns
+BM_Decote_etape/etape:0                        1106 ns         1128 ns       240661 items_per_second=907.776M/s s_par_ligne=1.10159ns
+BM_Decote_etape/etape:0_mean                   1076 ns         1099 ns           20 items_per_second=932.226M/s s_par_ligne=1.0734ns
+BM_Decote_etape/etape:0_median                 1075 ns         1097 ns           20 items_per_second=933.199M/s s_par_ligne=1.07159ns
+BM_Decote_etape/etape:0_stddev                 27.0 ns         28.8 ns           20 items_per_second=24.3126M/s s_par_ligne=28.1661ps
+BM_Decote_etape/etape:0_cv                     2.51 %          2.62 %            20 items_per_second=2.61% s_par_ligne=2.62%
+BM_Liquidation_free/lignes:16384         1421229242 ns   1454539554 ns            1 items_per_second=11.264k/s s_par_ligne=88.778us
+BM_Liquidation_free/lignes:16384         1333252874 ns   1365917815 ns            1 items_per_second=11.9949k/s s_par_ligne=83.369us
+BM_Liquidation_free/lignes:16384         1008625316 ns   1033353835 ns            1 items_per_second=15.8552k/s s_par_ligne=63.0709us
+BM_Liquidation_free/lignes:16384          680339908 ns    696964967 ns            1 items_per_second=23.5076k/s s_par_ligne=42.5394us
+BM_Liquidation_free/lignes:16384          680438528 ns    697035223 ns            1 items_per_second=23.5053k/s s_par_ligne=42.5437us
+BM_Liquidation_free/lignes:16384          776433598 ns    795494157 ns            1 items_per_second=20.596k/s s_par_ligne=48.5531us
+BM_Liquidation_free/lignes:16384          688472663 ns    705339084 ns            1 items_per_second=23.2285k/s s_par_ligne=43.0505us
+BM_Liquidation_free/lignes:16384          705902440 ns    722223389 ns            1 items_per_second=22.6855k/s s_par_ligne=44.081us
+BM_Liquidation_free/lignes:16384          690775428 ns    707672660 ns            1 items_per_second=23.1519k/s s_par_ligne=43.1929us
+BM_Liquidation_free/lignes:16384          766218114 ns    784973974 ns            1 items_per_second=20.872k/s s_par_ligne=47.911us
+BM_Liquidation_free/lignes:16384          707984360 ns    725340238 ns            1 items_per_second=22.588k/s s_par_ligne=44.2713us
+BM_Liquidation_free/lignes:16384          691529118 ns    708487099 ns            1 items_per_second=23.1253k/s s_par_ligne=43.2426us
+BM_Liquidation_free/lignes:16384          740214058 ns    758280197 ns            1 items_per_second=21.6068k/s s_par_ligne=46.2818us
+BM_Liquidation_free/lignes:16384          699825031 ns    716807413 ns            1 items_per_second=22.8569k/s s_par_ligne=43.7505us
+BM_Liquidation_free/lignes:16384          719205870 ns    735601650 ns            1 items_per_second=22.2729k/s s_par_ligne=44.8976us
+BM_Liquidation_free/lignes:16384          716126891 ns    733529136 ns            1 items_per_second=22.3359k/s s_par_ligne=44.7711us
+BM_Liquidation_free/lignes:16384          685344026 ns    702011995 ns            1 items_per_second=23.3386k/s s_par_ligne=42.8474us
+BM_Liquidation_free/lignes:16384          697262095 ns    712937976 ns            1 items_per_second=22.981k/s s_par_ligne=43.5143us
+BM_Liquidation_free/lignes:16384          700163067 ns    716891525 ns            1 items_per_second=22.8542k/s s_par_ligne=43.7556us
+BM_Liquidation_free/lignes:16384          700768965 ns    715137751 ns            1 items_per_second=22.9103k/s s_par_ligne=43.6485us
+BM_Liquidation_free/lignes:16384_mean     790505580 ns    809426982 ns           20 items_per_second=21.1765k/s s_par_ligne=49.4035us
+BM_Liquidation_free/lignes:16384_median   703335702 ns    719557457 ns           20 items_per_second=22.7699k/s s_par_ligne=43.9183us
+BM_Liquidation_free/lignes:16384_stddev   213548797 ns    218707418 ns           20 items_per_second=3.68246k/s s_par_ligne=13.3488us
+BM_Liquidation_free/lignes:16384_cv           27.01 %         27.02 %            20 items_per_second=17.39% s_par_ligne=27.02%
+BM_Liquidation_classe/classe:0           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:0           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:0           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:0           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:0           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:0           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:0           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:0           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:0           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:0           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:0           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:0           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:0           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:0           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:0           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:0           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:0           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:0           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:0           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:0           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:10            40020296 ns     41003822 ns            5 effectif=1.329k items_per_second=24.9733k/s lignes_moyennes=48.5636 s_par_ligne=40.0428us
+BM_Liquidation_classe/classe:10            42723464 ns     43769723 ns            5 effectif=1.329k items_per_second=23.3952k/s lignes_moyennes=48.5636 s_par_ligne=42.7439us
+BM_Liquidation_classe/classe:10            41337458 ns     42348589 ns            5 effectif=1.329k items_per_second=24.1803k/s lignes_moyennes=48.5636 s_par_ligne=41.356us
+BM_Liquidation_classe/classe:10            40886407 ns     41882184 ns            5 effectif=1.329k items_per_second=24.4495k/s lignes_moyennes=48.5636 s_par_ligne=40.9006us
+BM_Liquidation_classe/classe:10            42263116 ns     43297760 ns            5 effectif=1.329k items_per_second=23.6502k/s lignes_moyennes=48.5636 s_par_ligne=42.283us
+BM_Liquidation_classe/classe:10            39952882 ns     40922914 ns            5 effectif=1.329k items_per_second=25.0227k/s lignes_moyennes=48.5636 s_par_ligne=39.9638us
+BM_Liquidation_classe/classe:10            40640761 ns     41636061 ns            5 effectif=1.329k items_per_second=24.5941k/s lignes_moyennes=48.5636 s_par_ligne=40.6602us
+BM_Liquidation_classe/classe:10            40776263 ns     41773214 ns            5 effectif=1.329k items_per_second=24.5133k/s lignes_moyennes=48.5636 s_par_ligne=40.7942us
+BM_Liquidation_classe/classe:10            39973497 ns     40953651 ns            5 effectif=1.329k items_per_second=25.0039k/s lignes_moyennes=48.5636 s_par_ligne=39.9938us
+BM_Liquidation_classe/classe:10            40383925 ns     41368473 ns            5 effectif=1.329k items_per_second=24.7531k/s lignes_moyennes=48.5636 s_par_ligne=40.3989us
+BM_Liquidation_classe/classe:10            40862914 ns     41862889 ns            5 effectif=1.329k items_per_second=24.4608k/s lignes_moyennes=48.5636 s_par_ligne=40.8817us
+BM_Liquidation_classe/classe:10            41281184 ns     42293300 ns            5 effectif=1.329k items_per_second=24.2119k/s lignes_moyennes=48.5636 s_par_ligne=41.3021us
+BM_Liquidation_classe/classe:10            40633285 ns     41334663 ns            5 effectif=1.329k items_per_second=24.7734k/s lignes_moyennes=48.5636 s_par_ligne=40.3659us
+BM_Liquidation_classe/classe:10            41660337 ns     42684960 ns            5 effectif=1.329k items_per_second=23.9897k/s lignes_moyennes=48.5636 s_par_ligne=41.6845us
+BM_Liquidation_classe/classe:10            40084316 ns     41066545 ns            5 effectif=1.329k items_per_second=24.9351k/s lignes_moyennes=48.5636 s_par_ligne=40.104us
+BM_Liquidation_classe/classe:10            40087722 ns     41072642 ns            5 effectif=1.329k items_per_second=24.9314k/s lignes_moyennes=48.5636 s_par_ligne=40.11us
+BM_Liquidation_classe/classe:10            40443652 ns     41437261 ns            5 effectif=1.329k items_per_second=24.7121k/s lignes_moyennes=48.5636 s_par_ligne=40.4661us
+BM_Liquidation_classe/classe:10            40032061 ns     40996450 ns            5 effectif=1.329k items_per_second=24.9778k/s lignes_moyennes=48.5636 s_par_ligne=40.0356us
+BM_Liquidation_classe/classe:10            41286971 ns     42288500 ns            5 effectif=1.329k items_per_second=24.2146k/s lignes_moyennes=48.5636 s_par_ligne=41.2974us
+BM_Liquidation_classe/classe:10            41391877 ns     42240739 ns            5 effectif=1.329k items_per_second=24.242k/s lignes_moyennes=48.5636 s_par_ligne=41.2507us
+BM_Liquidation_classe/classe:10_mean       40836119 ns     41811717 ns           20 effectif=1.329k items_per_second=24.4992k/s lignes_moyennes=48.5636 s_par_ligne=40.8318us
+BM_Liquidation_classe/classe:10_median     40708512 ns     41704638 ns           20 effectif=1.329k items_per_second=24.5537k/s lignes_moyennes=48.5636 s_par_ligne=40.7272us
+BM_Liquidation_classe/classe:10_stddev       782894 ns       804118 ns           20 effectif=0 items_per_second=463.862/s lignes_moyennes=0 s_par_ligne=785.271ns
+BM_Liquidation_classe/classe:10_cv             1.92 %          1.92 %            20 effectif=0.00% items_per_second=1.89% lignes_moyennes=0.00% s_par_ligne=1.92%
+BM_Liquidation/64                           1918714 ns      1965527 ns          136 items_per_second=32.5612k/s s_par_ligne=30.7114us
+BM_Liquidation/64                           2088907 ns      2140090 ns          136 items_per_second=29.9053k/s s_par_ligne=33.4389us
+BM_Liquidation/64                           1918091 ns      1965219 ns          136 items_per_second=32.5663k/s s_par_ligne=30.7065us
+BM_Liquidation/64                           2033877 ns      2083741 ns          136 items_per_second=30.714k/s s_par_ligne=32.5585us
+BM_Liquidation/64                           1950331 ns      1997727 ns          136 items_per_second=32.0364k/s s_par_ligne=31.2145us
+BM_Liquidation/64                           1918859 ns      1965906 ns          136 items_per_second=32.555k/s s_par_ligne=30.7173us
+BM_Liquidation/64                           1962563 ns      2010277 ns          136 items_per_second=31.8364k/s s_par_ligne=31.4106us
+BM_Liquidation/64                           1951870 ns      1999873 ns          136 items_per_second=32.002k/s s_par_ligne=31.248us
+BM_Liquidation/64                           1931168 ns      1978650 ns          136 items_per_second=32.3453k/s s_par_ligne=30.9164us
+BM_Liquidation/64                           1952102 ns      1999299 ns          136 items_per_second=32.0112k/s s_par_ligne=31.239us
+BM_Liquidation/64                           2041814 ns      2091296 ns          136 items_per_second=30.603k/s s_par_ligne=32.6765us
+BM_Liquidation/64                           1945743 ns      1993595 ns          136 items_per_second=32.1028k/s s_par_ligne=31.1499us
+BM_Liquidation/64                           1933897 ns      1981427 ns          136 items_per_second=32.3k/s s_par_ligne=30.9598us
+BM_Liquidation/64                           1966290 ns      2012867 ns          136 items_per_second=31.7954k/s s_par_ligne=31.451us
+BM_Liquidation/64                           1969724 ns      2018109 ns          136 items_per_second=31.7129k/s s_par_ligne=31.5329us
+BM_Liquidation/64                           1967754 ns      2012916 ns          136 items_per_second=31.7947k/s s_par_ligne=31.4518us
+BM_Liquidation/64                           1967461 ns      2015102 ns          136 items_per_second=31.7602k/s s_par_ligne=31.486us
+BM_Liquidation/64                           1992336 ns      2040868 ns          136 items_per_second=31.3592k/s s_par_ligne=31.8886us
+BM_Liquidation/64                           1994306 ns      2043022 ns          136 items_per_second=31.3261k/s s_par_ligne=31.9222us
+BM_Liquidation/64                           1976230 ns      2016731 ns          136 items_per_second=31.7345k/s s_par_ligne=31.5114us
+BM_Liquidation/64_mean                      1969102 ns      2016612 ns           20 items_per_second=31.7511k/s s_par_ligne=31.5096us
+BM_Liquidation/64_median                    1964427 ns      2011572 ns           20 items_per_second=31.8159k/s s_par_ligne=31.4308us
+BM_Liquidation/64_stddev                      44096 ns        45106 ns           20 items_per_second=692.251/s s_par_ligne=704.782ns
+BM_Liquidation/64_cv                           2.24 %          2.24 %            20 items_per_second=2.18% s_par_ligne=2.24%
+BM_Liquidation/1                              25397 ns        25686 ns        11521 items_per_second=38.9313k/s s_par_ligne=25.6863us
+BM_Liquidation/1                              26945 ns        24881 ns        11521 items_per_second=40.1906k/s s_par_ligne=24.8815us
+BM_Liquidation/1                              25304 ns        25926 ns        11521 items_per_second=38.5717k/s s_par_ligne=25.9258us
+BM_Liquidation/1                              25771 ns        26400 ns        11521 items_per_second=37.8793k/s s_par_ligne=26.3996us
+BM_Liquidation/1                              26222 ns        26788 ns        11521 items_per_second=37.33k/s s_par_ligne=26.7881us
+BM_Liquidation/1                              25433 ns        26058 ns        11521 items_per_second=38.3759k/s s_par_ligne=26.058us
+BM_Liquidation/1                              25093 ns        25707 ns        11521 items_per_second=38.8994k/s s_par_ligne=25.7073us
+BM_Liquidation/1                              24658 ns        25265 ns        11521 items_per_second=39.5812k/s s_par_ligne=25.2645us
+BM_Liquidation/1                              24994 ns        25525 ns        11521 items_per_second=39.1767k/s s_par_ligne=25.5253us
+BM_Liquidation/1                              24505 ns        25106 ns        11521 items_per_second=39.8308k/s s_par_ligne=25.1062us
+BM_Liquidation/1                              24555 ns        25157 ns        11521 items_per_second=39.7497k/s s_par_ligne=25.1574us
+BM_Liquidation/1                              24982 ns        25586 ns        11521 items_per_second=39.0839k/s s_par_ligne=25.586us
+BM_Liquidation/1                              25509 ns        26129 ns        11521 items_per_second=38.2723k/s s_par_ligne=26.1286us
+BM_Liquidation/1                              25561 ns        26189 ns        11521 items_per_second=38.1846k/s s_par_ligne=26.1885us
+BM_Liquidation/1                              24993 ns        25604 ns        11521 items_per_second=39.0563k/s s_par_ligne=25.6041us
+BM_Liquidation/1                              25520 ns        26148 ns        11521 items_per_second=38.2432k/s s_par_ligne=26.1484us
+BM_Liquidation/1                              25183 ns        25801 ns        11521 items_per_second=38.7585k/s s_par_ligne=25.8008us
+BM_Liquidation/1                              24866 ns        25471 ns        11521 items_per_second=39.2605k/s s_par_ligne=25.4709us
+BM_Liquidation/1                              25170 ns        25779 ns        11521 items_per_second=38.792k/s s_par_ligne=25.7785us
+BM_Liquidation/1                              26944 ns        27484 ns        11521 items_per_second=36.385k/s s_par_ligne=27.4838us
+BM_Liquidation/1_mean                         25380 ns        25834 ns           20 items_per_second=38.7277k/s s_par_ligne=25.8345us
+BM_Liquidation/1_median                       25243 ns        25743 ns           20 items_per_second=38.8457k/s s_par_ligne=25.7429us
+BM_Liquidation/1_stddev                         676 ns          604 ns           20 items_per_second=887.714/s s_par_ligne=603.706ns
+BM_Liquidation/1_cv                            2.66 %          2.34 %            20 items_per_second=2.29% s_par_ligne=2.34%
+BM_Decote_etape/etape:4                        5658 ns         5795 ns        49217 items_per_second=176.711M/s s_par_ligne=5.65895ns
+BM_Decote_etape/etape:4                        5794 ns         5935 ns        49217 items_per_second=172.529M/s s_par_ligne=5.79613ns
+BM_Decote_etape/etape:4                        5826 ns         5968 ns        49217 items_per_second=171.577M/s s_par_ligne=5.82829ns
+BM_Decote_etape/etape:4                        5965 ns         6111 ns        49217 items_per_second=167.571M/s s_par_ligne=5.96761ns
+BM_Decote_etape/etape:4                        5521 ns         5656 ns        49217 items_per_second=181.045M/s s_par_ligne=5.52348ns
+BM_Decote_etape/etape:4                        5776 ns         5918 ns        49217 items_per_second=173.041M/s s_par_ligne=5.77896ns
+BM_Decote_etape/etape:4                        5748 ns         5889 ns        49217 items_per_second=173.87M/s s_par_ligne=5.75143ns
+BM_Decote_etape/etape:4                        5748 ns         5890 ns        49217 items_per_second=173.867M/s s_par_ligne=5.75154ns
+BM_Decote_etape/etape:4                        5859 ns         6003 ns        49217 items_per_second=170.592M/s s_par_ligne=5.86192ns
+BM_Decote_etape/etape:4                        5730 ns         5871 ns        49217 items_per_second=174.423M/s s_par_ligne=5.73318ns
+BM_Decote_etape/etape:4                        5819 ns         5957 ns        49217 items_per_second=171.892M/s s_par_ligne=5.81761ns
+BM_Decote_etape/etape:4                        5710 ns         5846 ns        49217 items_per_second=175.168M/s s_par_ligne=5.70881ns
+BM_Decote_etape/etape:4                        5702 ns         5841 ns        49217 items_per_second=175.305M/s s_par_ligne=5.70433ns
+BM_Decote_etape/etape:4                        5864 ns         6008 ns        49217 items_per_second=170.439M/s s_par_ligne=5.86721ns
+BM_Decote_etape/etape:4                        5729 ns         5870 ns        49217 items_per_second=174.436M/s s_par_ligne=5.73275ns
+BM_Decote_etape/etape:4                        5669 ns         5807 ns        49217 items_per_second=176.34M/s s_par_ligne=5.67085ns
+BM_Decote_etape/etape:4                        6135 ns         6284 ns        49217 items_per_second=162.963M/s s_par_ligne=6.13637ns
+BM_Decote_etape/etape:4                        5709 ns         5840 ns        49217 items_per_second=175.337M/s s_par_ligne=5.70331ns
+BM_Decote_etape/etape:4                        5764 ns         5902 ns        49217 items_per_second=173.49M/s s_par_ligne=5.76401ns
+BM_Decote_etape/etape:4                        6062 ns         6187 ns        49217 items_per_second=165.518M/s s_par_ligne=6.04164ns
+BM_Decote_etape/etape:4_mean                   5790 ns         5929 ns           20 items_per_second=172.806M/s s_par_ligne=5.78992ns
+BM_Decote_etape/etape:4_median                 5756 ns         5896 ns           20 items_per_second=173.678M/s s_par_ligne=5.75777ns
+BM_Decote_etape/etape:4_stddev                  140 ns          141 ns           20 items_per_second=4.05387M/s s_par_ligne=138.1ps
+BM_Decote_etape/etape:4_cv                     2.42 %          2.39 %            20 items_per_second=2.35% s_par_ligne=2.39%
+BM_Acquisition_etape/etape:0                   1084 ns         1111 ns       244234 items_per_second=921.912M/s s_par_ligne=1.0847ns
+BM_Acquisition_etape/etape:0                   1105 ns         1132 ns       244234 items_per_second=904.38M/s s_par_ligne=1.10573ns
+BM_Acquisition_etape/etape:0                   1116 ns         1144 ns       244234 items_per_second=895.287M/s s_par_ligne=1.11696ns
+BM_Acquisition_etape/etape:0                   1078 ns         1105 ns       244234 items_per_second=926.82M/s s_par_ligne=1.07896ns
+BM_Acquisition_etape/etape:0                   1079 ns         1102 ns       244234 items_per_second=929.487M/s s_par_ligne=1.07586ns
+BM_Acquisition_etape/etape:0                   1071 ns         1097 ns       244234 items_per_second=933.09M/s s_par_ligne=1.07171ns
+BM_Acquisition_etape/etape:0                   1068 ns         1094 ns       244234 items_per_second=936.406M/s s_par_ligne=1.06791ns
+BM_Acquisition_etape/etape:0                   1141 ns         1169 ns       244234 items_per_second=875.936M/s s_par_ligne=1.14164ns
+BM_Acquisition_etape/etape:0                   1112 ns         1139 ns       244234 items_per_second=898.869M/s s_par_ligne=1.11251ns
+BM_Acquisition_etape/etape:0                   1076 ns         1102 ns       244234 items_per_second=928.973M/s s_par_ligne=1.07646ns
+BM_Acquisition_etape/etape:0                   1079 ns         1105 ns       244234 items_per_second=926.547M/s s_par_ligne=1.07928ns
+BM_Acquisition_etape/etape:0                   1071 ns         1097 ns       244234 items_per_second=933.33M/s s_par_ligne=1.07143ns
+BM_Acquisition_etape/etape:0                   1091 ns         1117 ns       244234 items_per_second=916.473M/s s_par_ligne=1.09114ns
+BM_Acquisition_etape/etape:0                   1103 ns         1130 ns       244234 items_per_second=906.338M/s s_par_ligne=1.10334ns
+BM_Acquisition_etape/etape:0                   1112 ns         1140 ns       244234 items_per_second=898.406M/s s_par_ligne=1.11308ns
+BM_Acquisition_etape/etape:0                   1066 ns         1093 ns       244234 items_per_second=937.23M/s s_par_ligne=1.06697ns
+BM_Acquisition_etape/etape:0                   1072 ns         1098 ns       244234 items_per_second=932.347M/s s_par_ligne=1.07256ns
+BM_Acquisition_etape/etape:0                   1078 ns         1104 ns       244234 items_per_second=927.422M/s s_par_ligne=1.07826ns
+BM_Acquisition_etape/etape:0                   1066 ns         1092 ns       244234 items_per_second=937.867M/s s_par_ligne=1.06625ns
+BM_Acquisition_etape/etape:0                   1189 ns         1213 ns       244234 items_per_second=844.156M/s s_par_ligne=1.18462ns
+BM_Acquisition_etape/etape:0_mean              1093 ns         1119 ns           20 items_per_second=915.564M/s s_par_ligne=1.09297ns
+BM_Acquisition_etape/etape:0_median            1079 ns         1105 ns           20 items_per_second=926.684M/s s_par_ligne=1.07912ns
+BM_Acquisition_etape/etape:0_stddev            30.6 ns         30.6 ns           20 items_per_second=24.0311M/s s_par_ligne=29.9006ps
+BM_Acquisition_etape/etape:0_cv                2.80 %          2.74 %            20 items_per_second=2.62% s_par_ligne=2.74%
+BM_Liquidation/10000                      405973027 ns    415882751 ns            1 items_per_second=24.0452k/s s_par_ligne=41.5883us
+BM_Liquidation/10000                      418014368 ns    428266911 ns            1 items_per_second=23.3499k/s s_par_ligne=42.8267us
+BM_Liquidation/10000                      450080341 ns    461119369 ns            1 items_per_second=21.6864k/s s_par_ligne=46.1119us
+BM_Liquidation/10000                      413331372 ns    423448932 ns            1 items_per_second=23.6156k/s s_par_ligne=42.3449us
+BM_Liquidation/10000                      416678158 ns    426841328 ns            1 items_per_second=23.4279k/s s_par_ligne=42.6841us
+BM_Liquidation/10000                      411069242 ns    420923267 ns            1 items_per_second=23.7573k/s s_par_ligne=42.0923us
+BM_Liquidation/10000                      423402000 ns    433670808 ns            1 items_per_second=23.059k/s s_par_ligne=43.3671us
+BM_Liquidation/10000                      398704673 ns    408498217 ns            1 items_per_second=24.4799k/s s_par_ligne=40.8498us
+BM_Liquidation/10000                      408409921 ns    416581676 ns            1 items_per_second=24.0049k/s s_par_ligne=41.6582us
+BM_Liquidation/10000                      452534821 ns    463605442 ns            1 items_per_second=21.5701k/s s_par_ligne=46.3605us
+BM_Liquidation/10000                      405081148 ns    415029193 ns            1 items_per_second=24.0947k/s s_par_ligne=41.5029us
+BM_Liquidation/10000                      408794659 ns    418839510 ns            1 items_per_second=23.8755k/s s_par_ligne=41.884us
+BM_Liquidation/10000                      415193146 ns    425394920 ns            1 items_per_second=23.5076k/s s_par_ligne=42.5395us
+BM_Liquidation/10000                      418179163 ns    428422675 ns            1 items_per_second=23.3414k/s s_par_ligne=42.8423us
+BM_Liquidation/10000                      416483587 ns    426667929 ns            1 items_per_second=23.4374k/s s_par_ligne=42.6668us
+BM_Liquidation/10000                      425775490 ns    436190392 ns            1 items_per_second=22.9258k/s s_par_ligne=43.619us
+BM_Liquidation/10000                      413784060 ns    423945944 ns            1 items_per_second=23.5879k/s s_par_ligne=42.3946us
+BM_Liquidation/10000                      413110448 ns    423222673 ns            1 items_per_second=23.6282k/s s_par_ligne=42.3223us
+BM_Liquidation/10000                      410184091 ns    418782247 ns            1 items_per_second=23.8788k/s s_par_ligne=41.8782us
+BM_Liquidation/10000                      427368923 ns    436071395 ns            1 items_per_second=22.932k/s s_par_ligne=43.6071us
+BM_Liquidation/10000_mean                 417607632 ns    427570279 ns           20 items_per_second=23.4103k/s s_par_ligne=42.757us
+BM_Liquidation/10000_median               414488603 ns    424670432 ns           20 items_per_second=23.5477k/s s_par_ligne=42.467us
+BM_Liquidation/10000_stddev                13458047 ns     13841561 ns           20 items_per_second=725.871/s s_par_ligne=1.38416us
+BM_Liquidation/10000_cv                        3.22 %          3.24 %            20 items_per_second=3.10% s_par_ligne=3.24%
+BM_Liquidation_classe/classe:11            39697657 ns     40669605 ns            5 effectif=712 items_per_second=25.1785k/s lignes_moyennes=44.4691 s_par_ligne=39.7164us
+BM_Liquidation_classe/classe:11            38274660 ns     39210664 ns            5 effectif=712 items_per_second=26.1153k/s lignes_moyennes=44.4691 s_par_ligne=38.2917us
+BM_Liquidation_classe/classe:11            45196623 ns     44742252 ns            5 effectif=712 items_per_second=22.8866k/s lignes_moyennes=44.4691 s_par_ligne=43.6936us
+BM_Liquidation_classe/classe:11            39268635 ns     40233524 ns            5 effectif=712 items_per_second=25.4514k/s lignes_moyennes=44.4691 s_par_ligne=39.2906us
+BM_Liquidation_classe/classe:11            41412321 ns     42420608 ns            5 effectif=712 items_per_second=24.1392k/s lignes_moyennes=44.4691 s_par_ligne=41.4264us
+BM_Liquidation_classe/classe:11            38512589 ns     39458769 ns            5 effectif=712 items_per_second=25.9511k/s lignes_moyennes=44.4691 s_par_ligne=38.534us
+BM_Liquidation_classe/classe:11            40161220 ns     41148254 ns            5 effectif=712 items_per_second=24.8856k/s lignes_moyennes=44.4691 s_par_ligne=40.1838us
+BM_Liquidation_classe/classe:11            39941275 ns     40922622 ns            5 effectif=712 items_per_second=25.0228k/s lignes_moyennes=44.4691 s_par_ligne=39.9635us
+BM_Liquidation_classe/classe:11            39236131 ns     40200264 ns            5 effectif=712 items_per_second=25.4725k/s lignes_moyennes=44.4691 s_par_ligne=39.2581us
+BM_Liquidation_classe/classe:11            39980681 ns     40963610 ns            5 effectif=712 items_per_second=24.9978k/s lignes_moyennes=44.4691 s_par_ligne=40.0035us
+BM_Liquidation_classe/classe:11            38179052 ns     39115442 ns            5 effectif=712 items_per_second=26.1789k/s lignes_moyennes=44.4691 s_par_ligne=38.1987us
+BM_Liquidation_classe/classe:11            39001149 ns     39952615 ns            5 effectif=712 items_per_second=25.6304k/s lignes_moyennes=44.4691 s_par_ligne=39.0162us
+BM_Liquidation_classe/classe:11            40066294 ns     41043954 ns            5 effectif=712 items_per_second=24.9489k/s lignes_moyennes=44.4691 s_par_ligne=40.082us
+BM_Liquidation_classe/classe:11            38804176 ns     39757951 ns            5 effectif=712 items_per_second=25.7559k/s lignes_moyennes=44.4691 s_par_ligne=38.8261us
+BM_Liquidation_classe/classe:11            39057065 ns     39978323 ns            5 effectif=712 items_per_second=25.6139k/s lignes_moyennes=44.4691 s_par_ligne=39.0413us
+BM_Liquidation_classe/classe:11            38442034 ns     39378652 ns            5 effectif=712 items_per_second=26.0039k/s lignes_moyennes=44.4691 s_par_ligne=38.4557us
+BM_Liquidation_classe/classe:11            39582734 ns     40557565 ns            5 effectif=712 items_per_second=25.2481k/s lignes_moyennes=44.4691 s_par_ligne=39.607us
+BM_Liquidation_classe/classe:11            39046019 ns     40007660 ns            5 effectif=712 items_per_second=25.5951k/s lignes_moyennes=44.4691 s_par_ligne=39.07us
+BM_Liquidation_classe/classe:11            39832294 ns     40650521 ns            5 effectif=712 items_per_second=25.1903k/s lignes_moyennes=44.4691 s_par_ligne=39.6978us
+BM_Liquidation_classe/classe:11            40089717 ns     40896129 ns            5 effectif=712 items_per_second=25.039k/s lignes_moyennes=44.4691 s_par_ligne=39.9376us
+BM_Liquidation_classe/classe:11_mean       39689116 ns     40565449 ns           20 effectif=712 items_per_second=25.2653k/s lignes_moyennes=44.4691 s_par_ligne=39.6147us
+BM_Liquidation_classe/classe:11_median     39425685 ns     40395544 ns           20 effectif=712 items_per_second=25.3497k/s lignes_moyennes=44.4691 s_par_ligne=39.4488us
+BM_Liquidation_classe/classe:11_stddev      1516229 ns      1264239 ns           20 effectif=0 items_per_second=747.64/s lignes_moyennes=1.29437u s_par_ligne=1.23461us
+BM_Liquidation_classe/classe:11_cv             3.82 %          3.12 %            20 effectif=0.00% items_per_second=2.96% lignes_moyennes=0.00% s_par_ligne=3.12%
+BM_Decote_etape/etape:1                      105631 ns       108217 ns         2656 items_per_second=9.4625M/s s_par_ligne=105.68ns
+BM_Decote_etape/etape:1                      104730 ns       107299 ns         2656 items_per_second=9.54347M/s s_par_ligne=104.784ns
+BM_Decote_etape/etape:1                      103426 ns       105957 ns         2656 items_per_second=9.66431M/s s_par_ligne=103.473ns
+BM_Decote_etape/etape:1                      104093 ns       106632 ns         2656 items_per_second=9.60312M/s s_par_ligne=104.133ns
+BM_Decote_etape/etape:1                      105940 ns       108540 ns         2656 items_per_second=9.43431M/s s_par_ligne=105.996ns
+BM_Decote_etape/etape:1                      105522 ns       108092 ns         2656 items_per_second=9.47341M/s s_par_ligne=105.559ns
+BM_Decote_etape/etape:1                      103890 ns       106437 ns         2656 items_per_second=9.62073M/s s_par_ligne=103.942ns
+BM_Decote_etape/etape:1                      105685 ns       108196 ns         2656 items_per_second=9.46431M/s s_par_ligne=105.66ns
+BM_Decote_etape/etape:1                      104955 ns       107448 ns         2656 items_per_second=9.53015M/s s_par_ligne=104.93ns
+BM_Decote_etape/etape:1                      103443 ns       105890 ns         2656 items_per_second=9.67037M/s s_par_ligne=103.409ns
+BM_Decote_etape/etape:1                      103850 ns       106402 ns         2656 items_per_second=9.62392M/s s_par_ligne=103.908ns
+BM_Decote_etape/etape:1                      104900 ns       107447 ns         2656 items_per_second=9.53029M/s s_par_ligne=104.929ns
+BM_Decote_etape/etape:1                      104833 ns       107381 ns         2656 items_per_second=9.53614M/s s_par_ligne=104.864ns
+BM_Decote_etape/etape:1                      106020 ns       108441 ns         2656 items_per_second=9.44291M/s s_par_ligne=105.9ns
+BM_Decote_etape/etape:1                      103256 ns       105752 ns         2656 items_per_second=9.68304M/s s_par_ligne=103.273ns
+BM_Decote_etape/etape:1                      105130 ns       107673 ns         2656 items_per_second=9.5103M/s s_par_ligne=105.149ns
+BM_Decote_etape/etape:1                      106032 ns       108597 ns         2656 items_per_second=9.42937M/s s_par_ligne=106.052ns
+BM_Decote_etape/etape:1                      105218 ns       107380 ns         2656 items_per_second=9.53624M/s s_par_ligne=104.863ns
+BM_Decote_etape/etape:1                      112888 ns       115208 ns         2656 items_per_second=8.88828M/s s_par_ligne=112.508ns
+BM_Decote_etape/etape:1                      109524 ns       111769 ns         2656 items_per_second=9.16172M/s s_par_ligne=109.15ns
+BM_Decote_etape/etape:1_mean                 105448 ns       107938 ns           20 items_per_second=9.49044M/s s_par_ligne=105.408ns
+BM_Decote_etape/etape:1_median               105042 ns       107448 ns           20 items_per_second=9.53022M/s s_par_ligne=104.929ns
+BM_Decote_etape/etape:1_stddev                 2228 ns         2171 ns           20 items_per_second=183.431k/s s_par_ligne=2.12006ns
+BM_Decote_etape/etape:1_cv                     2.11 %          2.01 %            20 items_per_second=1.93% s_par_ligne=2.01%
+BM_Liquidation_classe/classe:6           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:6           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:6           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:6           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:6           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:6           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:6           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:6           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:6           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:6           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:6           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:6           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:6           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:6           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:6           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:6           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:6           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:6           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:6           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:6           SKIPPED: 'classe vide'
+BM_Acquisition/10000                        2875253 ns      2945031 ns           95 items_per_second=3.39555M/s s_par_ligne=294.503ns
+BM_Acquisition/10000                        2893948 ns      2965055 ns           95 items_per_second=3.37262M/s s_par_ligne=296.506ns
+BM_Acquisition/10000                        2935096 ns      3007217 ns           95 items_per_second=3.32533M/s s_par_ligne=300.722ns
+BM_Acquisition/10000                        2840453 ns      2910301 ns           95 items_per_second=3.43607M/s s_par_ligne=291.03ns
+BM_Acquisition/10000                        3033817 ns      3108023 ns           95 items_per_second=3.21748M/s s_par_ligne=310.802ns
+BM_Acquisition/10000                        2900728 ns      2971547 ns           95 items_per_second=3.36525M/s s_par_ligne=297.155ns
+BM_Acquisition/10000                        2861811 ns      2931830 ns           95 items_per_second=3.41084M/s s_par_ligne=293.183ns
+BM_Acquisition/10000                        2839139 ns      2908477 ns           95 items_per_second=3.43823M/s s_par_ligne=290.848ns
+BM_Acquisition/10000                        2878905 ns      2949537 ns           95 items_per_second=3.39036M/s s_par_ligne=294.954ns
+BM_Acquisition/10000                        2910086 ns      2981572 ns           95 items_per_second=3.35394M/s s_par_ligne=298.157ns
+BM_Acquisition/10000                        2872003 ns      2941465 ns           95 items_per_second=3.39967M/s s_par_ligne=294.146ns
+BM_Acquisition/10000                        2948452 ns      3020523 ns           95 items_per_second=3.31068M/s s_par_ligne=302.052ns
+BM_Acquisition/10000                        2856136 ns      2926077 ns           95 items_per_second=3.41755M/s s_par_ligne=292.608ns
+BM_Acquisition/10000                        2954061 ns      3026581 ns           95 items_per_second=3.30406M/s s_par_ligne=302.658ns
+BM_Acquisition/10000                        2910779 ns      2981461 ns           95 items_per_second=3.35406M/s s_par_ligne=298.146ns
+BM_Acquisition/10000                        2894291 ns      2960538 ns           95 items_per_second=3.37776M/s s_par_ligne=296.054ns
+BM_Acquisition/10000                        2879598 ns      2948606 ns           95 items_per_second=3.39143M/s s_par_ligne=294.861ns
+BM_Acquisition/10000                        2910074 ns      2968252 ns           95 items_per_second=3.36899M/s s_par_ligne=296.825ns
+BM_Acquisition/10000                        2963257 ns      3023355 ns           95 items_per_second=3.30758M/s s_par_ligne=302.336ns
+BM_Acquisition/10000                        3069442 ns      3144023 ns           95 items_per_second=3.18064M/s s_par_ligne=314.402ns
+BM_Acquisition/10000_mean                   2911366 ns      2980974 ns           20 items_per_second=3.3559M/s s_par_ligne=298.097ns
+BM_Acquisition/10000_median                 2897509 ns      2966653 ns           20 items_per_second=3.3708M/s s_par_ligne=296.665ns
+BM_Acquisition/10000_stddev                   59743 ns        60848 ns           20 items_per_second=66.8315k/s s_par_ligne=6.08475ns
+BM_Acquisition/10000_cv                        2.05 %          2.04 %            20 items_per_second=1.99% s_par_ligne=2.04%
+BM_Liquidation_free/lignes:1              560491699 ns    574141378 ns            1 items_per_second=28.5365k/s s_par_ligne=35.0428us
+BM_Liquidation_free/lignes:1              572081083 ns    586051785 ns            1 items_per_second=27.9566k/s s_par_ligne=35.7698us
+BM_Liquidation_free/lignes:1              573458248 ns    585030698 ns            1 items_per_second=28.0054k/s s_par_ligne=35.7074us
+BM_Liquidation_free/lignes:1              562398900 ns    572965210 ns            1 items_per_second=28.5951k/s s_par_ligne=34.971us
+BM_Liquidation_free/lignes:1              644934516 ns    658990348 ns            1 items_per_second=24.8623k/s s_par_ligne=40.2216us
+BM_Liquidation_free/lignes:1              549370019 ns    562832395 ns            1 items_per_second=29.1099k/s s_par_ligne=34.3526us
+BM_Liquidation_free/lignes:1              574708360 ns    588775950 ns            1 items_per_second=27.8272k/s s_par_ligne=35.936us
+BM_Liquidation_free/lignes:1              568034837 ns    581957246 ns            1 items_per_second=28.1533k/s s_par_ligne=35.5199us
+BM_Liquidation_free/lignes:1              566416390 ns    580338101 ns            1 items_per_second=28.2318k/s s_par_ligne=35.421us
+BM_Liquidation_free/lignes:1              568345151 ns    582255355 ns            1 items_per_second=28.1389k/s s_par_ligne=35.538us
+BM_Liquidation_free/lignes:1              570119678 ns    584053029 ns            1 items_per_second=28.0522k/s s_par_ligne=35.6478us
+BM_Liquidation_free/lignes:1              569022331 ns    582978931 ns            1 items_per_second=28.1039k/s s_par_ligne=35.5822us
+BM_Liquidation_free/lignes:1              564731491 ns    578097604 ns            1 items_per_second=28.3412k/s s_par_ligne=35.2843us
+BM_Liquidation_free/lignes:1              567611908 ns    581051394 ns            1 items_per_second=28.1972k/s s_par_ligne=35.4646us
+BM_Liquidation_free/lignes:1              569460858 ns    582972459 ns            1 items_per_second=28.1042k/s s_par_ligne=35.5818us
+BM_Liquidation_free/lignes:1              565101813 ns    578830423 ns            1 items_per_second=28.3054k/s s_par_ligne=35.329us
+BM_Liquidation_free/lignes:1              572353050 ns    584021225 ns            1 items_per_second=28.0538k/s s_par_ligne=35.6458us
+BM_Liquidation_free/lignes:1              575124163 ns    586932614 ns            1 items_per_second=27.9146k/s s_par_ligne=35.8235us
+BM_Liquidation_free/lignes:1              600350576 ns    612694504 ns            1 items_per_second=26.7409k/s s_par_ligne=37.3959us
+BM_Liquidation_free/lignes:1              593905910 ns    608370283 ns            1 items_per_second=26.931k/s s_par_ligne=37.132us
+BM_Liquidation_free/lignes:1_mean         574401049 ns    587667047 ns           20 items_per_second=27.9081k/s s_par_ligne=35.8684us
+BM_Liquidation_free/lignes:1_median       569241594 ns    582975695 ns           20 items_per_second=28.1041k/s s_par_ligne=35.582us
+BM_Liquidation_free/lignes:1_stddev        19791860 ns     19958624 ns           20 items_per_second=879.287/s s_par_ligne=1.21818us
+BM_Liquidation_free/lignes:1_cv                3.45 %          3.40 %            20 items_per_second=3.15% s_par_ligne=3.40%
+BM_Liquidation_classe/classe:1           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:1           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:1           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:1           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:1           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:1           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:1           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:1           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:1           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:1           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:1           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:1           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:1           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:1           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:1           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:1           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:1           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:1           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:1           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:1           SKIPPED: 'classe vide'
+BM_Acquisition/1                                372 ns          377 ns       691910 items_per_second=2.64928M/s s_par_ligne=377.461ns
+BM_Acquisition/1                                381 ns          387 ns       691910 items_per_second=2.58472M/s s_par_ligne=386.889ns
+BM_Acquisition/1                                375 ns          385 ns       691910 items_per_second=2.60058M/s s_par_ligne=384.53ns
+BM_Acquisition/1                                388 ns          397 ns       691910 items_per_second=2.51587M/s s_par_ligne=397.477ns
+BM_Acquisition/1                                356 ns          365 ns       691910 items_per_second=2.73982M/s s_par_ligne=364.988ns
+BM_Acquisition/1                                387 ns          396 ns       691910 items_per_second=2.52516M/s s_par_ligne=396.014ns
+BM_Acquisition/1                                383 ns          392 ns       691910 items_per_second=2.54921M/s s_par_ligne=392.279ns
+BM_Acquisition/1                                383 ns          392 ns       691910 items_per_second=2.54834M/s s_par_ligne=392.412ns
+BM_Acquisition/1                                376 ns          385 ns       691910 items_per_second=2.59704M/s s_par_ligne=385.054ns
+BM_Acquisition/1                                383 ns          392 ns       691910 items_per_second=2.5497M/s s_par_ligne=392.203ns
+BM_Acquisition/1                                383 ns          393 ns       691910 items_per_second=2.54712M/s s_par_ligne=392.601ns
+BM_Acquisition/1                                381 ns          390 ns       691910 items_per_second=2.56236M/s s_par_ligne=390.265ns
+BM_Acquisition/1                                373 ns          382 ns       691910 items_per_second=2.61495M/s s_par_ligne=382.417ns
+BM_Acquisition/1                                373 ns          382 ns       691910 items_per_second=2.61884M/s s_par_ligne=381.849ns
+BM_Acquisition/1                                365 ns          374 ns       691910 items_per_second=2.67653M/s s_par_ligne=373.617ns
+BM_Acquisition/1                                380 ns          388 ns       691910 items_per_second=2.57522M/s s_par_ligne=388.317ns
+BM_Acquisition/1                                377 ns          385 ns       691910 items_per_second=2.5948M/s s_par_ligne=385.386ns
+BM_Acquisition/1                                361 ns          370 ns       691910 items_per_second=2.70297M/s s_par_ligne=369.963ns
+BM_Acquisition/1                                371 ns          380 ns       691910 items_per_second=2.63095M/s s_par_ligne=380.091ns
+BM_Acquisition/1                                393 ns          402 ns       691910 items_per_second=2.48541M/s s_par_ligne=402.348ns
+BM_Acquisition/1_mean                           377 ns          386 ns           20 items_per_second=2.59344M/s s_par_ligne=385.808ns
+BM_Acquisition/1_median                         378 ns          386 ns           20 items_per_second=2.58976M/s s_par_ligne=386.137ns
+BM_Acquisition/1_stddev                        9.08 ns         9.40 ns           20 items_per_second=63.9899k/s s_par_ligne=9.39991ns
+BM_Acquisition/1_cv                            2.41 %          2.44 %            20 items_per_second=2.47% s_par_ligne=2.44%
+BM_Liquidation_free/lignes:64             580866826 ns    595067563 ns            1 items_per_second=27.533k/s s_par_ligne=36.32us
+BM_Liquidation_free/lignes:64             582036776 ns    596256414 ns            1 items_per_second=27.4781k/s s_par_ligne=36.3926us
+BM_Liquidation_free/lignes:64             633264841 ns    648745930 ns            1 items_per_second=25.2549k/s s_par_ligne=39.5963us
+BM_Liquidation_free/lignes:64             590629513 ns    605073654 ns            1 items_per_second=27.0777k/s s_par_ligne=36.9308us
+BM_Liquidation_free/lignes:64             588431328 ns    602836943 ns            1 items_per_second=27.1782k/s s_par_ligne=36.7942us
+BM_Liquidation_free/lignes:64             640629761 ns    656335522 ns            1 items_per_second=24.9628k/s s_par_ligne=40.0595us
+BM_Liquidation_free/lignes:64             593726776 ns    608225914 ns            1 items_per_second=26.9374k/s s_par_ligne=37.1232us
+BM_Liquidation_free/lignes:64             592560595 ns    605992074 ns            1 items_per_second=27.0367k/s s_par_ligne=36.9868us
+BM_Liquidation_free/lignes:64             597970958 ns    612489836 ns            1 items_per_second=26.7498k/s s_par_ligne=37.3834us
+BM_Liquidation_free/lignes:64             594384631 ns    608919364 ns            1 items_per_second=26.9067k/s s_par_ligne=37.1655us
+BM_Liquidation_free/lignes:64             586393510 ns    600644946 ns            1 items_per_second=27.2773k/s s_par_ligne=36.6605us
+BM_Liquidation_free/lignes:64             591373872 ns    605861243 ns            1 items_per_second=27.0425k/s s_par_ligne=36.9788us
+BM_Liquidation_free/lignes:64             589695191 ns    604139026 ns            1 items_per_second=27.1196k/s s_par_ligne=36.8737us
+BM_Liquidation_free/lignes:64             588633425 ns    603058955 ns            1 items_per_second=27.1682k/s s_par_ligne=36.8078us
+BM_Liquidation_free/lignes:64             600805122 ns    615451767 ns            1 items_per_second=26.6211k/s s_par_ligne=37.5642us
+BM_Liquidation_free/lignes:64             594596397 ns    609203899 ns            1 items_per_second=26.8941k/s s_par_ligne=37.1829us
+BM_Liquidation_free/lignes:64             595509260 ns    610126432 ns            1 items_per_second=26.8535k/s s_par_ligne=37.2392us
+BM_Liquidation_free/lignes:64             593952569 ns    608365503 ns            1 items_per_second=26.9312k/s s_par_ligne=37.1317us
+BM_Liquidation_free/lignes:64             626008879 ns    638726982 ns            1 items_per_second=25.651k/s s_par_ligne=38.9848us
+BM_Liquidation_free/lignes:64             603073222 ns    617734096 ns            1 items_per_second=26.5227k/s s_par_ligne=37.7035us
+BM_Liquidation_free/lignes:64_mean        598227173 ns    612662803 ns           20 items_per_second=26.7598k/s s_par_ligne=37.394us
+BM_Liquidation_free/lignes:64_median      593839673 ns    608295708 ns           20 items_per_second=26.9343k/s s_par_ligne=37.1274us
+BM_Liquidation_free/lignes:64_stddev       16226422 ns     16424807 ns           20 items_per_second=688.957/s s_par_ligne=1.00249us
+BM_Liquidation_free/lignes:64_cv               2.71 %          2.68 %            20 items_per_second=2.57% s_par_ligne=2.68%
+BM_Liquidation_contexte/leviers:2          43456612 ns     44507204 ns            5 items_per_second=23.0075k/s s_par_ligne=43.4641us
+BM_Liquidation_contexte/leviers:2          40500955 ns     41478379 ns            5 items_per_second=24.6876k/s s_par_ligne=40.5062us
+BM_Liquidation_contexte/leviers:2          40408093 ns     41401663 ns            5 items_per_second=24.7333k/s s_par_ligne=40.4313us
+BM_Liquidation_contexte/leviers:2          41021512 ns     42027623 ns            5 items_per_second=24.3649k/s s_par_ligne=41.0426us
+BM_Liquidation_contexte/leviers:2          42045076 ns     43073061 ns            5 items_per_second=23.7736k/s s_par_ligne=42.0635us
+BM_Liquidation_contexte/leviers:2          41766583 ns     42792666 ns            5 items_per_second=23.9293k/s s_par_ligne=41.7897us
+BM_Liquidation_contexte/leviers:2          42570954 ns     43602426 ns            5 items_per_second=23.4849k/s s_par_ligne=42.5805us
+BM_Liquidation_contexte/leviers:2          42310001 ns     43349489 ns            5 items_per_second=23.622k/s s_par_ligne=42.3335us
+BM_Liquidation_contexte/leviers:2          41624172 ns     42642223 ns            5 items_per_second=24.0138k/s s_par_ligne=41.6428us
+BM_Liquidation_contexte/leviers:2          42878216 ns     43746909 ns            5 items_per_second=23.4074k/s s_par_ligne=42.7216us
+BM_Liquidation_contexte/leviers:2          42065235 ns     42908223 ns            5 items_per_second=23.8649k/s s_par_ligne=41.9026us
+BM_Liquidation_contexte/leviers:2          41282056 ns     42288963 ns            5 items_per_second=24.2144k/s s_par_ligne=41.2978us
+BM_Liquidation_contexte/leviers:2          42376611 ns     43413223 ns            5 items_per_second=23.5873k/s s_par_ligne=42.3957us
+BM_Liquidation_contexte/leviers:2          41405802 ns     42356259 ns            5 items_per_second=24.1759k/s s_par_ligne=41.3635us
+BM_Liquidation_contexte/leviers:2          42543486 ns     43519849 ns            5 items_per_second=23.5295k/s s_par_ligne=42.4999us
+BM_Liquidation_contexte/leviers:2          41714850 ns     42731144 ns            5 items_per_second=23.9638k/s s_par_ligne=41.7296us
+BM_Liquidation_contexte/leviers:2          41514523 ns     42524920 ns            5 items_per_second=24.08k/s s_par_ligne=41.5282us
+BM_Liquidation_contexte/leviers:2          42155130 ns     43170894 ns            5 items_per_second=23.7197k/s s_par_ligne=42.1591us
+BM_Liquidation_contexte/leviers:2          40763645 ns     41746674 ns            5 items_per_second=24.5289k/s s_par_ligne=40.7682us
+BM_Liquidation_contexte/leviers:2          44021374 ns     45099938 ns            5 items_per_second=22.7051k/s s_par_ligne=44.0429us
+BM_Liquidation_contexte/leviers:2_mean     41921244 ns     42919087 ns           20 items_per_second=23.8697k/s s_par_ligne=41.9132us
+BM_Liquidation_contexte/leviers:2_median   41905829 ns     42850445 ns           20 items_per_second=23.8971k/s s_par_ligne=41.8461us
+BM_Liquidation_contexte/leviers:2_stddev     928867 ns       941797 ns           20 items_per_second=519.841/s s_par_ligne=919.724ns
+BM_Liquidation_contexte/leviers:2_cv           2.22 %          2.19 %            20 items_per_second=2.18% s_par_ligne=2.19%
+BM_Decote_etape/etape:2                     1089084 ns      1115346 ns          265 items_per_second=918.1k/s s_par_ligne=1.08921us
+BM_Decote_etape/etape:2                     1006765 ns      1014697 ns          265 items_per_second=1.00917M/s s_par_ligne=990.915ns
+BM_Decote_etape/etape:2                     1018942 ns      1043912 ns          265 items_per_second=980.926k/s s_par_ligne=1.01944us
+BM_Decote_etape/etape:2                      970494 ns       994364 ns          265 items_per_second=1.0298M/s s_par_ligne=971.059ns
+BM_Decote_etape/etape:2                     1064460 ns      1090495 ns          265 items_per_second=939.023k/s s_par_ligne=1.06494us
+BM_Decote_etape/etape:2                      967489 ns       991121 ns          265 items_per_second=1.03317M/s s_par_ligne=967.892ns
+BM_Decote_etape/etape:2                      991992 ns      1016361 ns          265 items_per_second=1.00752M/s s_par_ligne=992.54ns
+BM_Decote_etape/etape:2                     1013702 ns      1038560 ns          265 items_per_second=985.98k/s s_par_ligne=1.01422us
+BM_Decote_etape/etape:2                     1004290 ns      1025732 ns          265 items_per_second=998.312k/s s_par_ligne=1.00169us
+BM_Decote_etape/etape:2                     1007521 ns      1032272 ns          265 items_per_second=991.987k/s s_par_ligne=1.00808us
+BM_Decote_etape/etape:2                      994970 ns      1016180 ns          265 items_per_second=1.0077M/s s_par_ligne=992.363ns
+BM_Decote_etape/etape:2                     1002572 ns      1027228 ns          265 items_per_second=996.858k/s s_par_ligne=1.00315us
+BM_Decote_etape/etape:2                      994787 ns      1019066 ns          265 items_per_second=1.00484M/s s_par_ligne=995.182ns
+BM_Decote_etape/etape:2                      991747 ns      1015991 ns          265 items_per_second=1.00788M/s s_par_ligne=992.179ns
+BM_Decote_etape/etape:2                     1017330 ns      1042352 ns          265 items_per_second=982.394k/s s_par_ligne=1.01792us
+BM_Decote_etape/etape:2                     1005384 ns      1029907 ns          265 items_per_second=994.264k/s s_par_ligne=1.00577us
+BM_Decote_etape/etape:2                     1009580 ns      1034120 ns          265 items_per_second=990.214k/s s_par_ligne=1.00988us
+BM_Decote_etape/etape:2                      997210 ns      1021634 ns          265 items_per_second=1.00232M/s s_par_ligne=997.69ns
+BM_Decote_etape/etape:2                      987947 ns      1011492 ns          265 items_per_second=1.01237M/s s_par_ligne=987.785ns
+BM_Decote_etape/etape:2                     1022780 ns      1047783 ns          265 items_per_second=977.302k/s s_par_ligne=1.02323us
+BM_Decote_etape/etape:2_mean                1007952 ns      1031431 ns           20 items_per_second=993.506k/s s_par_ligne=1.00726us
+BM_Decote_etape/etape:2_median              1004837 ns      1026480 ns           20 items_per_second=997.585k/s s_par_ligne=1.00242us
+BM_Decote_etape/etape:2_stddev                27820 ns        28844 ns           20 items_per_second=26.76k/s s_par_ligne=28.1678ns
+BM_Decote_etape/etape:2_cv                     2.76 %          2.80 %            20 items_per_second=2.69% s_par_ligne=2.80%
+BM_Service/1                                    439 ns          450 ns       632357 items_per_second=2.22435M/s s_par_ligne=449.569ns
+BM_Service/1                                    443 ns          453 ns       632357 items_per_second=2.20565M/s s_par_ligne=453.381ns
+BM_Service/1                                    445 ns          456 ns       632357 items_per_second=2.19259M/s s_par_ligne=456.083ns
+BM_Service/1                                    415 ns          425 ns       632357 items_per_second=2.35422M/s s_par_ligne=424.769ns
+BM_Service/1                                    440 ns          450 ns       632357 items_per_second=2.22059M/s s_par_ligne=450.33ns
+BM_Service/1                                    433 ns          444 ns       632357 items_per_second=2.25351M/s s_par_ligne=443.753ns
+BM_Service/1                                    439 ns          450 ns       632357 items_per_second=2.22127M/s s_par_ligne=450.192ns
+BM_Service/1                                    440 ns          450 ns       632357 items_per_second=2.21993M/s s_par_ligne=450.464ns
+BM_Service/1                                    445 ns          455 ns       632357 items_per_second=2.19551M/s s_par_ligne=455.475ns
+BM_Service/1                                    441 ns          452 ns       632357 items_per_second=2.21272M/s s_par_ligne=451.932ns
+BM_Service/1                                    441 ns          451 ns       632357 items_per_second=2.2157M/s s_par_ligne=451.325ns
+BM_Service/1                                    443 ns          454 ns       632357 items_per_second=2.20352M/s s_par_ligne=453.819ns
+BM_Service/1                                    444 ns          455 ns       632357 items_per_second=2.19977M/s s_par_ligne=454.594ns
+BM_Service/1                                    434 ns          445 ns       632357 items_per_second=2.24768M/s s_par_ligne=444.903ns
+BM_Service/1                                    469 ns          480 ns       632357 items_per_second=2.08169M/s s_par_ligne=480.378ns
+BM_Service/1                                    430 ns          440 ns       632357 items_per_second=2.27234M/s s_par_ligne=440.075ns
+BM_Service/1                                    427 ns          437 ns       632357 items_per_second=2.28603M/s s_par_ligne=437.44ns
+BM_Service/1                                    430 ns          441 ns       632357 items_per_second=2.26798M/s s_par_ligne=440.921ns
+BM_Service/1                                    435 ns          445 ns       632357 items_per_second=2.24544M/s s_par_ligne=445.347ns
+BM_Service/1                                    468 ns          480 ns       632357 items_per_second=2.08414M/s s_par_ligne=479.813ns
+BM_Service/1_mean                               440 ns          451 ns           20 items_per_second=2.22023M/s s_par_ligne=450.728ns
+BM_Service/1_median                             440 ns          450 ns           20 items_per_second=2.22026M/s s_par_ligne=450.397ns
+BM_Service/1_stddev                            12.2 ns         12.5 ns           20 items_per_second=60.64k/s s_par_ligne=12.5302ns
+BM_Service/1_cv                                2.78 %          2.78 %            20 items_per_second=2.73% s_par_ligne=2.78%
+BM_Liquidation/1024                        42648207 ns     43685854 ns            5 items_per_second=23.4401k/s s_par_ligne=42.662us
+BM_Liquidation/1024                        45599755 ns     46720111 ns            5 items_per_second=21.9178k/s s_par_ligne=45.6251us
+BM_Liquidation/1024                        44659731 ns     45756053 ns            5 items_per_second=22.3796k/s s_par_ligne=44.6836us
+BM_Liquidation/1024                        46773576 ns     47923049 ns            5 items_per_second=21.3676k/s s_par_ligne=46.7999us
+BM_Liquidation/1024                        41446414 ns     42465382 ns            5 items_per_second=24.1138k/s s_par_ligne=41.4701us
+BM_Liquidation/1024                        40899591 ns     41897417 ns            5 items_per_second=24.4406k/s s_par_ligne=40.9154us
+BM_Liquidation/1024                        41482247 ns     42500777 ns            5 items_per_second=24.0937k/s s_par_ligne=41.5047us
+BM_Liquidation/1024                        42043002 ns     43074411 ns            5 items_per_second=23.7728k/s s_par_ligne=42.0649us
+BM_Liquidation/1024                        41143799 ns     42154578 ns            5 items_per_second=24.2915k/s s_par_ligne=41.1666us
+BM_Liquidation/1024                        42225535 ns     43076787 ns            5 items_per_second=23.7715k/s s_par_ligne=42.0672us
+BM_Liquidation/1024                        41400952 ns     42414194 ns            5 items_per_second=24.1429k/s s_par_ligne=41.4201us
+BM_Liquidation/1024                        41955831 ns     42975359 ns            5 items_per_second=23.8276k/s s_par_ligne=41.9681us
+BM_Liquidation/1024                        41640191 ns     42652491 ns            5 items_per_second=24.008k/s s_par_ligne=41.6528us
+BM_Liquidation/1024                        44501882 ns     45589264 ns            5 items_per_second=22.4614k/s s_par_ligne=44.5208us
+BM_Liquidation/1024                        41201755 ns     42214143 ns            5 items_per_second=24.2573k/s s_par_ligne=41.2247us
+BM_Liquidation/1024                        41198892 ns     42209277 ns            5 items_per_second=24.2601k/s s_par_ligne=41.22us
+BM_Liquidation/1024                        41078074 ns     42020798 ns            5 items_per_second=24.3689k/s s_par_ligne=41.0359us
+BM_Liquidation/1024                        41077611 ns     42078436 ns            5 items_per_second=24.3355k/s s_par_ligne=41.0922us
+BM_Liquidation/1024                        42027492 ns     43062295 ns            5 items_per_second=23.7795k/s s_par_ligne=42.053us
+BM_Liquidation/1024                        42305913 ns     43331266 ns            5 items_per_second=23.6319k/s s_par_ligne=42.3157us
+BM_Liquidation/1024_mean                   42365523 ns     43390097 ns           20 items_per_second=23.6331k/s s_par_ligne=42.3731us
+BM_Liquidation/1024_median                 41798011 ns     42813925 ns           20 items_per_second=23.9178k/s s_par_ligne=41.8105us
+BM_Liquidation/1024_stddev                  1669580 ns      1715389 ns           20 items_per_second=885.587/s s_par_ligne=1.67518us
+BM_Liquidation/1024_cv                         3.94 %          3.95 %            20 items_per_second=3.75% s_par_ligne=3.95%
+BM_Liquidation_etape/etape:2               43505329 ns     44570099 ns            7 items_per_second=22.975k/s s_par_ligne=43.5255us
+BM_Liquidation_etape/etape:2               39872157 ns     40852133 ns            7 items_per_second=25.066k/s s_par_ligne=39.8947us
+BM_Liquidation_etape/etape:2               41611168 ns     42631259 ns            7 items_per_second=24.0199k/s s_par_ligne=41.6321us
+BM_Liquidation_etape/etape:2               44184901 ns     43146735 ns            7 items_per_second=23.733k/s s_par_ligne=42.1355us
+BM_Liquidation_etape/etape:2               40235507 ns     41219429 ns            7 items_per_second=24.8427k/s s_par_ligne=40.2533us
+BM_Liquidation_etape/etape:2               41493676 ns     42503814 ns            7 items_per_second=24.092k/s s_par_ligne=41.5076us
+BM_Liquidation_etape/etape:2               41166983 ns     42032138 ns            7 items_per_second=24.3623k/s s_par_ligne=41.047us
+BM_Liquidation_etape/etape:2               41778989 ns     42621038 ns            7 items_per_second=24.0257k/s s_par_ligne=41.6221us
+BM_Liquidation_etape/etape:2               41816562 ns     42831969 ns            7 items_per_second=23.9074k/s s_par_ligne=41.8281us
+BM_Liquidation_etape/etape:2               40243083 ns     41230777 ns            7 items_per_second=24.8358k/s s_par_ligne=40.2644us
+BM_Liquidation_etape/etape:2               40769616 ns     41767572 ns            7 items_per_second=24.5166k/s s_par_ligne=40.7886us
+BM_Liquidation_etape/etape:2               41148880 ns     42152605 ns            7 items_per_second=24.2927k/s s_par_ligne=41.1647us
+BM_Liquidation_etape/etape:2               41647781 ns     42656847 ns            7 items_per_second=24.0055k/s s_par_ligne=41.6571us
+BM_Liquidation_etape/etape:2               41096649 ns     42105531 ns            7 items_per_second=24.3198k/s s_par_ligne=41.1187us
+BM_Liquidation_etape/etape:2               41829656 ns     42857421 ns            7 items_per_second=23.8932k/s s_par_ligne=41.8529us
+BM_Liquidation_etape/etape:2               41235844 ns     42246204 ns            7 items_per_second=24.2389k/s s_par_ligne=41.2561us
+BM_Liquidation_etape/etape:2               41318289 ns     42202498 ns            7 items_per_second=24.264k/s s_par_ligne=41.2134us
+BM_Liquidation_etape/etape:2               40604332 ns     41604523 ns            7 items_per_second=24.6127k/s s_par_ligne=40.6294us
+BM_Liquidation_etape/etape:2               41432260 ns     42448423 ns            7 items_per_second=24.1234k/s s_par_ligne=41.4535us
+BM_Liquidation_etape/etape:2               42314231 ns     43348347 ns            7 items_per_second=23.6226k/s s_par_ligne=42.3324us
+BM_Liquidation_etape/etape:2_mean          41465295 ns     42351468 ns           20 items_per_second=24.1875k/s s_par_ligne=41.3589us
+BM_Liquidation_etape/etape:2_median        41375275 ns     42347314 ns           20 items_per_second=24.1811k/s s_par_ligne=41.3548us
+BM_Liquidation_etape/etape:2_stddev         1022342 ns       834513 ns           20 items_per_second=472.371/s s_par_ligne=814.954ns
+BM_Liquidation_etape/etape:2_cv                2.47 %          1.97 %            20 items_per_second=1.95% s_par_ligne=1.97%
+BM_Liquidation_classe/classe:3           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:3           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:3           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:3           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:3           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:3           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:3           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:3           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:3           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:3           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:3           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:3           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:3           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:3           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:3           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:3           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:3           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:3           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:3           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:3           SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:9             42943262 ns     43984190 ns            5 effectif=1.967k items_per_second=23.2811k/s lignes_moyennes=51.2471 s_par_ligne=42.9533us
+BM_Liquidation_classe/classe:9             43779113 ns     44855262 ns            5 effectif=1.967k items_per_second=22.829k/s lignes_moyennes=51.2471 s_par_ligne=43.804us
+BM_Liquidation_classe/classe:9             43267589 ns     44328645 ns            5 effectif=1.967k items_per_second=23.1002k/s lignes_moyennes=51.2471 s_par_ligne=43.2897us
+BM_Liquidation_classe/classe:9             44697403 ns     45785290 ns            5 effectif=1.967k items_per_second=22.3653k/s lignes_moyennes=51.2471 s_par_ligne=44.7122us
+BM_Liquidation_classe/classe:9             48155579 ns     49322218 ns            5 effectif=1.967k items_per_second=20.7614k/s lignes_moyennes=51.2471 s_par_ligne=48.1662us
+BM_Liquidation_classe/classe:9             46795503 ns     47941823 ns            5 effectif=1.967k items_per_second=21.3592k/s lignes_moyennes=51.2471 s_par_ligne=46.8182us
+BM_Liquidation_classe/classe:9             43722532 ns     44796864 ns            5 effectif=1.967k items_per_second=22.8587k/s lignes_moyennes=51.2471 s_par_ligne=43.7469us
+BM_Liquidation_classe/classe:9             43583541 ns     44641618 ns            5 effectif=1.967k items_per_second=22.9382k/s lignes_moyennes=51.2471 s_par_ligne=43.5953us
+BM_Liquidation_classe/classe:9             45683388 ns     46797362 ns            5 effectif=1.967k items_per_second=21.8816k/s lignes_moyennes=51.2471 s_par_ligne=45.7005us
+BM_Liquidation_classe/classe:9             43974560 ns     45049116 ns            5 effectif=1.967k items_per_second=22.7307k/s lignes_moyennes=51.2471 s_par_ligne=43.9933us
+BM_Liquidation_classe/classe:9             44390433 ns     45474518 ns            5 effectif=1.967k items_per_second=22.5181k/s lignes_moyennes=51.2471 s_par_ligne=44.4087us
+BM_Liquidation_classe/classe:9             44811430 ns     45912729 ns            5 effectif=1.967k items_per_second=22.3032k/s lignes_moyennes=51.2471 s_par_ligne=44.8366us
+BM_Liquidation_classe/classe:9             44138238 ns     45218970 ns            5 effectif=1.967k items_per_second=22.6454k/s lignes_moyennes=51.2471 s_par_ligne=44.1592us
+BM_Liquidation_classe/classe:9             44085137 ns     45169046 ns            5 effectif=1.967k items_per_second=22.6704k/s lignes_moyennes=51.2471 s_par_ligne=44.1104us
+BM_Liquidation_classe/classe:9             44491957 ns     45579054 ns            5 effectif=1.967k items_per_second=22.4665k/s lignes_moyennes=51.2471 s_par_ligne=44.5108us
+BM_Liquidation_classe/classe:9             43630049 ns     44704815 ns            5 effectif=1.967k items_per_second=22.9058k/s lignes_moyennes=51.2471 s_par_ligne=43.657us
+BM_Liquidation_classe/classe:9             44892201 ns     45981446 ns            5 effectif=1.967k items_per_second=22.2699k/s lignes_moyennes=51.2471 s_par_ligne=44.9038us
+BM_Liquidation_classe/classe:9             43988787 ns     45054800 ns            5 effectif=1.967k items_per_second=22.7279k/s lignes_moyennes=51.2471 s_par_ligne=43.9988us
+BM_Liquidation_classe/classe:9             46785073 ns     47931455 ns            5 effectif=1.967k items_per_second=21.3638k/s lignes_moyennes=51.2471 s_par_ligne=46.8081us
+BM_Liquidation_classe/classe:9             46816046 ns     47949074 ns            5 effectif=1.967k items_per_second=21.356k/s lignes_moyennes=51.2471 s_par_ligne=46.8253us
+BM_Liquidation_classe/classe:9_mean        44731591 ns     45823915 ns           20 effectif=1.967k items_per_second=22.3666k/s lignes_moyennes=51.2471 s_par_ligne=44.7499us
+BM_Liquidation_classe/classe:9_median      44264336 ns     45346744 ns           20 effectif=1.967k items_per_second=22.5817k/s lignes_moyennes=51.2471 s_par_ligne=44.2839us
+BM_Liquidation_classe/classe:9_stddev       1402091 ns      1434462 ns           20 effectif=0 items_per_second=679.817/s lignes_moyennes=0 s_par_ligne=1.40084us
+BM_Liquidation_classe/classe:9_cv              3.13 %          3.13 %            20 effectif=0.00% items_per_second=3.04% lignes_moyennes=0.00% s_par_ligne=3.13%
+BM_Liquidation_classe/classe:8             36320308 ns     37211929 ns            6 effectif=250 items_per_second=27.5181k/s lignes_moyennes=40.504 s_par_ligne=36.3398us
+BM_Liquidation_classe/classe:8             34645161 ns     35492443 ns            6 effectif=250 items_per_second=28.8512k/s lignes_moyennes=40.504 s_par_ligne=34.6606us
+BM_Liquidation_classe/classe:8             34541162 ns     35382079 ns            6 effectif=250 items_per_second=28.9412k/s lignes_moyennes=40.504 s_par_ligne=34.5528us
+BM_Liquidation_classe/classe:8             34702493 ns     35551454 ns            6 effectif=250 items_per_second=28.8033k/s lignes_moyennes=40.504 s_par_ligne=34.7182us
+BM_Liquidation_classe/classe:8             34490128 ns     35315222 ns            6 effectif=250 items_per_second=28.996k/s lignes_moyennes=40.504 s_par_ligne=34.4875us
+BM_Liquidation_classe/classe:8             36868683 ns     37774352 ns            6 effectif=250 items_per_second=27.1083k/s lignes_moyennes=40.504 s_par_ligne=36.889us
+BM_Liquidation_classe/classe:8             37669961 ns     38592090 ns            6 effectif=250 items_per_second=26.5339k/s lignes_moyennes=40.504 s_par_ligne=37.6876us
+BM_Liquidation_classe/classe:8             38553827 ns     39501070 ns            6 effectif=250 items_per_second=25.9233k/s lignes_moyennes=40.504 s_par_ligne=38.5753us
+BM_Liquidation_classe/classe:8             35395953 ns     36257287 ns            6 effectif=250 items_per_second=28.2426k/s lignes_moyennes=40.504 s_par_ligne=35.4075us
+BM_Liquidation_classe/classe:8             35812058 ns     36692116 ns            6 effectif=250 items_per_second=27.9079k/s lignes_moyennes=40.504 s_par_ligne=35.8321us
+BM_Liquidation_classe/classe:8             35349078 ns     36217588 ns            6 effectif=250 items_per_second=28.2736k/s lignes_moyennes=40.504 s_par_ligne=35.3687us
+BM_Liquidation_classe/classe:8             35501632 ns     36374345 ns            6 effectif=250 items_per_second=28.1517k/s lignes_moyennes=40.504 s_par_ligne=35.5218us
+BM_Liquidation_classe/classe:8             35678431 ns     36555937 ns            6 effectif=250 items_per_second=28.0119k/s lignes_moyennes=40.504 s_par_ligne=35.6992us
+BM_Liquidation_classe/classe:8             35973597 ns     36858058 ns            6 effectif=250 items_per_second=27.7823k/s lignes_moyennes=40.504 s_par_ligne=35.9942us
+BM_Liquidation_classe/classe:8             35067184 ns     35929366 ns            6 effectif=250 items_per_second=28.5004k/s lignes_moyennes=40.504 s_par_ligne=35.0873us
+BM_Liquidation_classe/classe:8             35417671 ns     36282422 ns            6 effectif=250 items_per_second=28.223k/s lignes_moyennes=40.504 s_par_ligne=35.4321us
+BM_Liquidation_classe/classe:8             35592843 ns     36465346 ns            6 effectif=250 items_per_second=28.0815k/s lignes_moyennes=40.504 s_par_ligne=35.6107us
+BM_Liquidation_classe/classe:8             35603768 ns     36478539 ns            6 effectif=250 items_per_second=28.0713k/s lignes_moyennes=40.504 s_par_ligne=35.6236us
+BM_Liquidation_classe/classe:8             35986143 ns     36868250 ns            6 effectif=250 items_per_second=27.7746k/s lignes_moyennes=40.504 s_par_ligne=36.0042us
+BM_Liquidation_classe/classe:8             37217619 ns     38123289 ns            6 effectif=250 items_per_second=26.8602k/s lignes_moyennes=40.504 s_par_ligne=37.2298us
+BM_Liquidation_classe/classe:8_mean        35819385 ns     36696159 ns           20 effectif=250 items_per_second=27.9278k/s lignes_moyennes=40.504 s_par_ligne=35.8361us
+BM_Liquidation_classe/classe:8_median      35598305 ns     36471943 ns           20 effectif=250 items_per_second=28.0764k/s lignes_moyennes=40.504 s_par_ligne=35.6171us
+BM_Liquidation_classe/classe:8_stddev       1067062 ns      1094985 ns           20 effectif=0 items_per_second=811.34/s lignes_moyennes=0 s_par_ligne=1.06932us
+BM_Liquidation_classe/classe:8_cv              2.98 %          2.98 %            20 effectif=0.00% items_per_second=2.91% lignes_moyennes=0.00% s_par_ligne=2.98%
+BM_Liquidation_free/lignes:1024           699017866 ns    716138735 ns            1 items_per_second=22.8782k/s s_par_ligne=43.7096us
+BM_Liquidation_free/lignes:1024           722412318 ns    709297783 ns            1 items_per_second=23.0989k/s s_par_ligne=43.2921us
+BM_Liquidation_free/lignes:1024           666794157 ns    683164134 ns            1 items_per_second=23.9825k/s s_par_ligne=41.697us
+BM_Liquidation_free/lignes:1024           676714980 ns    692146171 ns            1 items_per_second=23.6713k/s s_par_ligne=42.2452us
+BM_Liquidation_free/lignes:1024           672004304 ns    688444682 ns            1 items_per_second=23.7986k/s s_par_ligne=42.0193us
+BM_Liquidation_free/lignes:1024           680291349 ns    695792531 ns            1 items_per_second=23.5472k/s s_par_ligne=42.4678us
+BM_Liquidation_free/lignes:1024           713168544 ns    730605151 ns            1 items_per_second=22.4252k/s s_par_ligne=44.5926us
+BM_Liquidation_free/lignes:1024           686395019 ns    703202804 ns            1 items_per_second=23.2991k/s s_par_ligne=42.9201us
+BM_Liquidation_free/lignes:1024           679519648 ns    696168489 ns            1 items_per_second=23.5345k/s s_par_ligne=42.4908us
+BM_Liquidation_free/lignes:1024           674363288 ns    690758831 ns            1 items_per_second=23.7188k/s s_par_ligne=42.1606us
+BM_Liquidation_free/lignes:1024           675730954 ns    692297452 ns            1 items_per_second=23.6661k/s s_par_ligne=42.2545us
+BM_Liquidation_free/lignes:1024           671276324 ns    687766040 ns            1 items_per_second=23.8221k/s s_par_ligne=41.9779us
+BM_Liquidation_free/lignes:1024           676583073 ns    692813078 ns            1 items_per_second=23.6485k/s s_par_ligne=42.286us
+BM_Liquidation_free/lignes:1024           677369733 ns    694021080 ns            1 items_per_second=23.6074k/s s_par_ligne=42.3597us
+BM_Liquidation_free/lignes:1024           675455620 ns    690907837 ns            1 items_per_second=23.7137k/s s_par_ligne=42.1697us
+BM_Liquidation_free/lignes:1024           675949116 ns    691434713 ns            1 items_per_second=23.6957k/s s_par_ligne=42.2018us
+BM_Liquidation_free/lignes:1024           676752367 ns    693188622 ns            1 items_per_second=23.6357k/s s_par_ligne=42.3089us
+BM_Liquidation_free/lignes:1024           674933637 ns    690576374 ns            1 items_per_second=23.7251k/s s_par_ligne=42.1494us
+BM_Liquidation_free/lignes:1024           674189283 ns    687959863 ns            1 items_per_second=23.8153k/s s_par_ligne=41.9897us
+BM_Liquidation_free/lignes:1024           698812585 ns    715843304 ns            1 items_per_second=22.8877k/s s_par_ligne=43.6916us
+BM_Liquidation_free/lignes:1024_mean      682386708 ns    697126384 ns           20 items_per_second=23.5086k/s s_par_ligne=42.5492us
+BM_Liquidation_free/lignes:1024_median    676649027 ns    692555265 ns           20 items_per_second=23.6573k/s s_par_ligne=42.2702us
+BM_Liquidation_free/lignes:1024_stddev     14586737 ns     11940045 ns           20 items_per_second=393.124/s s_par_ligne=728.763ns
+BM_Liquidation_free/lignes:1024_cv             2.14 %          1.71 %            20 items_per_second=1.67% s_par_ligne=1.71%
+=== threads ===
+2026-12-20T14:16:57+01:00
+Running build/release/bench/microsim_bench
+Run on (22 X 2995.2 MHz CPU s)
+CPU Caches:
+  L1 Data 48 KiB (x11)
+  L1 Instruction 64 KiB (x11)
+  L2 Unified 2048 KiB (x11)
+  L3 Unified 24576 KiB (x1)
+Load Average: 1.06, 0.69, 0.63
+données : 2820 foyers ; acquisition 2014 : 5597 lignes ; liquidations : 4258 ; service 2020 : 2845 lignes
+  lignes_0-14/taux_plein : 0
+  lignes_0-14/decote : 0
+  lignes_0-14/non_ouvert : 0
+  lignes_15-29/taux_plein : 0
+  lignes_15-29/decote : 0
+  lignes_15-29/non_ouvert : 0
+  lignes_30-41/taux_plein : 0
+  lignes_30-41/decote : 0
+  lignes_30-41/non_ouvert : 250
+  lignes_42+/taux_plein : 1967
+  lignes_42+/decote : 1329
+  lignes_42+/non_ouvert : 712
+-------------------------------------------------------------------------------------------------------------
+Benchmark                                                   Time             CPU   Iterations UserCounters...
+-------------------------------------------------------------------------------------------------------------
+BM_Liquidation_threads/real_time/threads:1           11120850 ns     11392754 ns           62 items_per_second=23.0198k/s s_par_ligne=43.4408us
+BM_Liquidation_threads/real_time/threads:1           11470090 ns     11680426 ns           62 items_per_second=22.3189k/s s_par_ligne=44.805us
+BM_Liquidation_threads/real_time/threads:1           11217888 ns     11492234 ns           62 items_per_second=22.8207k/s s_par_ligne=43.8199us
+BM_Liquidation_threads/real_time/threads:1           11384149 ns     11667653 ns           62 items_per_second=22.4874k/s s_par_ligne=44.4693us
+BM_Liquidation_threads/real_time/threads:1           11611795 ns     11810534 ns           62 items_per_second=22.0465k/s s_par_ligne=45.3586us
+BM_Liquidation_threads/real_time/threads:1           11619916 ns     11910326 ns           62 items_per_second=22.0311k/s s_par_ligne=45.3903us
+BM_Liquidation_threads/real_time/threads:1           11115418 ns     11392746 ns           62 items_per_second=23.0311k/s s_par_ligne=43.4196us
+BM_Liquidation_threads/real_time/threads:1           11556537 ns     11754185 ns           62 items_per_second=22.152k/s s_par_ligne=45.1427us
+BM_Liquidation_threads/real_time/threads:1           11613892 ns     11902786 ns           62 items_per_second=22.0426k/s s_par_ligne=45.3668us
+BM_Liquidation_threads/real_time/threads:1           11645320 ns     11936069 ns           62 items_per_second=21.9831k/s s_par_ligne=45.4895us
+BM_Liquidation_threads/real_time/threads:1_mean      11435586 ns     11693971 ns           10 items_per_second=22.3933k/s s_par_ligne=44.6703us
+BM_Liquidation_threads/real_time/threads:1_median    11513314 ns     11717305 ns           10 items_per_second=22.2354k/s s_par_ligne=44.9739us
+BM_Liquidation_threads/real_time/threads:1_stddev      212977 ns       207974 ns           10 items_per_second=421.278/s s_par_ligne=831.942ns
+BM_Liquidation_threads/real_time/threads:1_cv            1.86 %          1.78 %            10 items_per_second=1.88% s_par_ligne=1.86%
+BM_Liquidation_threads/real_time/threads:2           15078099 ns     10565721 ns           44 items_per_second=33.9565k/s s_par_ligne=14.7247us
+BM_Liquidation_threads/real_time/threads:2           16310353 ns     10659075 ns           44 items_per_second=31.3911k/s s_par_ligne=15.9281us
+BM_Liquidation_threads/real_time/threads:2           14943114 ns     10498184 ns           44 items_per_second=34.2633k/s s_par_ligne=14.5929us
+BM_Liquidation_threads/real_time/threads:2           14850157 ns     10456368 ns           44 items_per_second=34.4777k/s s_par_ligne=14.5021us
+BM_Liquidation_threads/real_time/threads:2           19076526 ns     10895412 ns           44 items_per_second=26.8393k/s s_par_ligne=18.6294us
+BM_Liquidation_threads/real_time/threads:2           17839412 ns     10919860 ns           44 items_per_second=28.7005k/s s_par_ligne=17.4213us
+BM_Liquidation_threads/real_time/threads:2           17009339 ns     10829826 ns           44 items_per_second=30.1011k/s s_par_ligne=16.6107us
+BM_Liquidation_threads/real_time/threads:2           15148139 ns     10594314 ns           44 items_per_second=33.7995k/s s_par_ligne=14.7931us
+BM_Liquidation_threads/real_time/threads:2           18458493 ns     10652359 ns           44 items_per_second=27.7379k/s s_par_ligne=18.0259us
+BM_Liquidation_threads/real_time/threads:2           14948170 ns     10529910 ns           44 items_per_second=34.2517k/s s_par_ligne=14.5978us
+BM_Liquidation_threads/real_time/threads:2_mean      16366180 ns     10660103 ns           10 items_per_second=31.5519k/s s_par_ligne=15.9826us
+BM_Liquidation_threads/real_time/threads:2_median    15729246 ns     10623337 ns           10 items_per_second=32.5953k/s s_par_ligne=15.3606us
+BM_Liquidation_threads/real_time/threads:2_stddev     1625761 ns       166541 ns           10 items_per_second=3.00096k/s s_par_ligne=1.58766us
+BM_Liquidation_threads/real_time/threads:2_cv            9.93 %          1.56 %            10 items_per_second=9.51% s_par_ligne=9.93%
+BM_Liquidation_threads/real_time/threads:4           28384482 ns     11034044 ns           20 items_per_second=36.0761k/s s_par_ligne=6.92981us
+BM_Liquidation_threads/real_time/threads:4           30126754 ns     11270009 ns           20 items_per_second=33.9897k/s s_par_ligne=7.35516us
+BM_Liquidation_threads/real_time/threads:4           25726647 ns     10678215 ns           20 items_per_second=39.8031k/s s_par_ligne=6.28092us
+BM_Liquidation_threads/real_time/threads:4           27282675 ns     11116019 ns           20 items_per_second=37.533k/s s_par_ligne=6.66081us
+BM_Liquidation_threads/real_time/threads:4           26210132 ns     10785711 ns           20 items_per_second=39.0689k/s s_par_ligne=6.39896us
+BM_Liquidation_threads/real_time/threads:4           26892349 ns     11034545 ns           20 items_per_second=38.0777k/s s_par_ligne=6.56551us
+BM_Liquidation_threads/real_time/threads:4           30726682 ns     11050856 ns           20 items_per_second=33.3261k/s s_par_ligne=7.50163us
+BM_Liquidation_threads/real_time/threads:4           26754764 ns     10911519 ns           20 items_per_second=38.2736k/s s_par_ligne=6.53192us
+BM_Liquidation_threads/real_time/threads:4           25998762 ns     10699177 ns           20 items_per_second=39.3865k/s s_par_ligne=6.34735us
+BM_Liquidation_threads/real_time/threads:4           26532714 ns     10835595 ns           20 items_per_second=38.5939k/s s_par_ligne=6.47771us
+BM_Liquidation_threads/real_time/threads:4_mean      27463596 ns     10941569 ns           10 items_per_second=37.4128k/s s_par_ligne=6.70498us
+BM_Liquidation_threads/real_time/threads:4_median    26823557 ns     10972782 ns           10 items_per_second=38.1757k/s s_par_ligne=6.54872us
+BM_Liquidation_threads/real_time/threads:4_stddev     1733657 ns       192059 ns           10 items_per_second=2.23978k/s s_par_ligne=423.256ns
+BM_Liquidation_threads/real_time/threads:4_cv            6.31 %          1.76 %            10 items_per_second=5.99% s_par_ligne=6.31%
+BM_Liquidation_threads/real_time/threads:8           64330709 ns     15622380 ns            8 items_per_second=31.8355k/s s_par_ligne=3.92643us
+BM_Liquidation_threads/real_time/threads:8           62301689 ns     14272228 ns            8 items_per_second=32.8723k/s s_par_ligne=3.80259us
+BM_Liquidation_threads/real_time/threads:8           63851005 ns     15611319 ns            8 items_per_second=32.0747k/s s_par_ligne=3.89716us
+BM_Liquidation_threads/real_time/threads:8           61625079 ns     14116270 ns            8 items_per_second=33.2332k/s s_par_ligne=3.7613us
+BM_Liquidation_threads/real_time/threads:8           67432975 ns     15113336 ns            8 items_per_second=30.3709k/s s_par_ligne=4.11578us
+BM_Liquidation_threads/real_time/threads:8           60294107 ns     13765369 ns            8 items_per_second=33.9668k/s s_par_ligne=3.68006us
+BM_Liquidation_threads/real_time/threads:8           59586823 ns     13657196 ns            8 items_per_second=34.37k/s s_par_ligne=3.63689us
+BM_Liquidation_threads/real_time/threads:8           60062976 ns     13706645 ns            8 items_per_second=34.0975k/s s_par_ligne=3.66595us
+BM_Liquidation_threads/real_time/threads:8           59659779 ns     13616352 ns            8 items_per_second=34.328k/s s_par_ligne=3.64134us
+BM_Liquidation_threads/real_time/threads:8           59958273 ns     14296295 ns            8 items_per_second=34.1571k/s s_par_ligne=3.65956us
+BM_Liquidation_threads/real_time/threads:8_mean      61910342 ns     14377739 ns           10 items_per_second=33.1306k/s s_par_ligne=3.77871us
+BM_Liquidation_threads/real_time/threads:8_median    60959593 ns     14194249 ns           10 items_per_second=33.6k/s s_par_ligne=3.72068us
+BM_Liquidation_threads/real_time/threads:8_stddev     2596101 ns       790383 ns           10 items_per_second=1.33929k/s s_par_ligne=158.453ns
+BM_Liquidation_threads/real_time/threads:8_cv            4.19 %          5.50 %            10 items_per_second=4.04% s_par_ligne=4.19%
+BM_Liquidation_threads/real_time/threads:16         120458347 ns     15394468 ns           16 items_per_second=34.0035k/s s_par_ligne=1.83805us
+BM_Liquidation_threads/real_time/threads:16         114696657 ns     14245442 ns           16 items_per_second=35.7116k/s s_par_ligne=1.75013us
+BM_Liquidation_threads/real_time/threads:16         119129494 ns     15049938 ns           16 items_per_second=34.3828k/s s_par_ligne=1.81777us
+BM_Liquidation_threads/real_time/threads:16         115446940 ns     14121743 ns           16 items_per_second=35.4795k/s s_par_ligne=1.76158us
+BM_Liquidation_threads/real_time/threads:16         117506672 ns     14368450 ns           16 items_per_second=34.8576k/s s_par_ligne=1.79301us
+BM_Liquidation_threads/real_time/threads:16         114697396 ns     14027585 ns           16 items_per_second=35.7114k/s s_par_ligne=1.75014us
+BM_Liquidation_threads/real_time/threads:16         118312046 ns     14184669 ns           16 items_per_second=34.6203k/s s_par_ligne=1.8053us
+BM_Liquidation_threads/real_time/threads:16         117832814 ns     14152783 ns           16 items_per_second=34.7611k/s s_par_ligne=1.79799us
+BM_Liquidation_threads/real_time/threads:16         117009484 ns     14172204 ns           16 items_per_second=35.0057k/s s_par_ligne=1.78542us
+BM_Liquidation_threads/real_time/threads:16         114512149 ns     13865237 ns           16 items_per_second=35.7691k/s s_par_ligne=1.74732us
+BM_Liquidation_threads/real_time/threads:16_mean    116960200 ns     14358252 ns           10 items_per_second=35.0303k/s s_par_ligne=1.78467us
+BM_Liquidation_threads/real_time/threads:16_median  117258078 ns     14178436 ns           10 items_per_second=34.9317k/s s_par_ligne=1.78922us
+BM_Liquidation_threads/real_time/threads:16_stddev    2064507 ns       480776 ns           10 items_per_second=616.474/s s_par_ligne=31.5019ns
+BM_Liquidation_threads/real_time/threads:16_cv           1.77 %          3.35 %            10 items_per_second=1.76% s_par_ligne=1.77%
+BM_Liquidation_threads/real_time/threads:6           38607970 ns     11502866 ns           18 items_per_second=39.7845k/s s_par_ligne=4.18923us
+BM_Liquidation_threads/real_time/threads:6           38831165 ns     11399826 ns           18 items_per_second=39.5559k/s s_par_ligne=4.21345us
+BM_Liquidation_threads/real_time/threads:6           38376384 ns     11236871 ns           18 items_per_second=40.0246k/s s_par_ligne=4.1641us
+BM_Liquidation_threads/real_time/threads:6           38495577 ns     11310819 ns           18 items_per_second=39.9007k/s s_par_ligne=4.17704us
+BM_Liquidation_threads/real_time/threads:6           38357374 ns     11202470 ns           18 items_per_second=40.0445k/s s_par_ligne=4.16204us
+BM_Liquidation_threads/real_time/threads:6           38822490 ns     11174050 ns           18 items_per_second=39.5647k/s s_par_ligne=4.21251us
+BM_Liquidation_threads/real_time/threads:6           38009498 ns     11040065 ns           18 items_per_second=40.411k/s s_par_ligne=4.12429us
+BM_Liquidation_threads/real_time/threads:6           40496363 ns     11405822 ns           18 items_per_second=37.9293k/s s_par_ligne=4.39414us
+BM_Liquidation_threads/real_time/threads:6           39601440 ns     11677869 ns           18 items_per_second=38.7865k/s s_par_ligne=4.29703us
+BM_Liquidation_threads/real_time/threads:6           38373740 ns     11215496 ns           18 items_per_second=40.0274k/s s_par_ligne=4.16382us
+BM_Liquidation_threads/real_time/threads:6_mean      38797200 ns     11316615 ns           10 items_per_second=39.6029k/s s_par_ligne=4.20977us
+BM_Liquidation_threads/real_time/threads:6_median    38551773 ns     11273845 ns           10 items_per_second=39.8426k/s s_par_ligne=4.18314us
+BM_Liquidation_threads/real_time/threads:6_stddev      732792 ns       184550 ns           10 items_per_second=730.195/s s_par_ligne=79.513ns
+BM_Liquidation_threads/real_time/threads:6_cv            1.89 %          1.63 %            10 items_per_second=1.84% s_par_ligne=1.89%
+BM_Liquidation_threads/real_time/threads:12          85467851 ns     13475562 ns           12 items_per_second=35.9433k/s s_par_ligne=2.31846us
+BM_Liquidation_threads/real_time/threads:12          87678019 ns     13898220 ns           12 items_per_second=35.0373k/s s_par_ligne=2.37842us
+BM_Liquidation_threads/real_time/threads:12          97028018 ns     14348076 ns           12 items_per_second=31.661k/s s_par_ligne=2.63205us
+BM_Liquidation_threads/real_time/threads:12          89237151 ns     13992905 ns           12 items_per_second=34.4251k/s s_par_ligne=2.42071us
+BM_Liquidation_threads/real_time/threads:12          87447250 ns     13885850 ns           12 items_per_second=35.1297k/s s_par_ligne=2.37216us
+BM_Liquidation_threads/real_time/threads:12          88150411 ns     13681840 ns           12 items_per_second=34.8495k/s s_par_ligne=2.39123us
+BM_Liquidation_threads/real_time/threads:12          85349301 ns     13275197 ns           12 items_per_second=35.9933k/s s_par_ligne=2.31525us
+BM_Liquidation_threads/real_time/threads:12          89431957 ns     13969689 ns           12 items_per_second=34.3501k/s s_par_ligne=2.426us
+BM_Liquidation_threads/real_time/threads:12          86841805 ns     13689993 ns           12 items_per_second=35.3747k/s s_par_ligne=2.35573us
+BM_Liquidation_threads/real_time/threads:12          85266566 ns     13461212 ns           12 items_per_second=36.0282k/s s_par_ligne=2.313us
+BM_Liquidation_threads/real_time/threads:12_mean     88189833 ns     13767854 ns           10 items_per_second=34.8792k/s s_par_ligne=2.3923us
+BM_Liquidation_threads/real_time/threads:12_median   87562635 ns     13787922 ns           10 items_per_second=35.0835k/s s_par_ligne=2.37529us
+BM_Liquidation_threads/real_time/threads:12_stddev    3454605 ns       315277 ns           10 items_per_second=1.28543k/s s_par_ligne=93.7122ns
+BM_Liquidation_threads/real_time/threads:12_cv           3.92 %          2.29 %            10 items_per_second=3.69% s_par_ligne=3.92%
+BM_Liquidation_threads/real_time/threads:22         157086102 ns     14348600 ns           22 items_per_second=35.8529k/s s_par_ligne=1.2678us
+BM_Liquidation_threads/real_time/threads:22         160570251 ns     14276223 ns           22 items_per_second=35.075k/s s_par_ligne=1.29592us
+BM_Liquidation_threads/real_time/threads:22         158929958 ns     14008376 ns           22 items_per_second=35.437k/s s_par_ligne=1.28269us
+BM_Liquidation_threads/real_time/threads:22         154294247 ns     14314948 ns           22 items_per_second=36.5017k/s s_par_ligne=1.24527us
+BM_Liquidation_threads/real_time/threads:22         159329348 ns     14059437 ns           22 items_per_second=35.3482k/s s_par_ligne=1.28591us
+BM_Liquidation_threads/real_time/threads:22         155021851 ns     13700432 ns           22 items_per_second=36.3304k/s s_par_ligne=1.25114us
+BM_Liquidation_threads/real_time/threads:22         157308396 ns     14162941 ns           22 items_per_second=35.8023k/s s_par_ligne=1.2696us
+BM_Liquidation_threads/real_time/threads:22         153854766 ns     13693803 ns           22 items_per_second=36.606k/s s_par_ligne=1.24173us
+BM_Liquidation_threads/real_time/threads:22         156933362 ns     14351706 ns           22 items_per_second=35.8878k/s s_par_ligne=1.26657us
+BM_Liquidation_threads/real_time/threads:22         156084065 ns     13838138 ns           22 items_per_second=36.0831k/s s_par_ligne=1.25972us
+BM_Liquidation_threads/real_time/threads:22_mean    156941234 ns     14075460 ns           10 items_per_second=35.8924k/s s_par_ligne=1.26664us
+BM_Liquidation_threads/real_time/threads:22_median  157009732 ns     14111189 ns           10 items_per_second=35.8704k/s s_par_ligne=1.26719us
+BM_Liquidation_threads/real_time/threads:22_stddev    2209458 ns       258976 ns           10 items_per_second=504.426/s s_par_ligne=17.832ns
+BM_Liquidation_threads/real_time/threads:22_cv           1.41 %          1.84 %            10 items_per_second=1.41% s_par_ligne=1.41%
+2026-12-20T14:17:24+01:00
+Running build/bench-patch/bench/microsim_bench
+Run on (22 X 2995.2 MHz CPU s)
+CPU Caches:
+  L1 Data 48 KiB (x11)
+  L1 Instruction 64 KiB (x11)
+  L2 Unified 2048 KiB (x11)
+  L3 Unified 24576 KiB (x1)
+Load Average: 1.04, 0.72, 0.64
+données : 2820 foyers ; acquisition 2014 : 5597 lignes ; liquidations : 4258 ; service 2020 : 2845 lignes
+  lignes_0-14/taux_plein : 0
+  lignes_0-14/decote : 0
+  lignes_0-14/non_ouvert : 0
+  lignes_15-29/taux_plein : 0
+  lignes_15-29/decote : 0
+  lignes_15-29/non_ouvert : 0
+  lignes_30-41/taux_plein : 0
+  lignes_30-41/decote : 0
+  lignes_30-41/non_ouvert : 250
+  lignes_42+/taux_plein : 1967
+  lignes_42+/decote : 1329
+  lignes_42+/non_ouvert : 712
+-------------------------------------------------------------------------------------------------------------
+Benchmark                                                   Time             CPU   Iterations UserCounters...
+-------------------------------------------------------------------------------------------------------------
+BM_Liquidation_threads/real_time/threads:1           11455476 ns     11698666 ns           61 items_per_second=22.3474k/s s_par_ligne=44.748us
+BM_Liquidation_threads/real_time/threads:1           11449970 ns     11710936 ns           61 items_per_second=22.3581k/s s_par_ligne=44.7264us
+BM_Liquidation_threads/real_time/threads:1           11396546 ns     11581693 ns           61 items_per_second=22.4629k/s s_par_ligne=44.5178us
+BM_Liquidation_threads/real_time/threads:1           11126041 ns     11381254 ns           61 items_per_second=23.0091k/s s_par_ligne=43.4611us
+BM_Liquidation_threads/real_time/threads:1           11108908 ns     11363977 ns           61 items_per_second=23.0446k/s s_par_ligne=43.3942us
+BM_Liquidation_threads/real_time/threads:1           11193347 ns     11361878 ns           61 items_per_second=22.8707k/s s_par_ligne=43.724us
+BM_Liquidation_threads/real_time/threads:1           11225244 ns     11482267 ns           61 items_per_second=22.8057k/s s_par_ligne=43.8486us
+BM_Liquidation_threads/real_time/threads:1           11091926 ns     11345517 ns           61 items_per_second=23.0799k/s s_par_ligne=43.3278us
+BM_Liquidation_threads/real_time/threads:1           11190547 ns     11447094 ns           61 items_per_second=22.8765k/s s_par_ligne=43.7131us
+BM_Liquidation_threads/real_time/threads:1           11267050 ns     11523151 ns           61 items_per_second=22.7211k/s s_par_ligne=44.0119us
+BM_Liquidation_threads/real_time/threads:1_mean      11250505 ns     11489643 ns           10 items_per_second=22.7576k/s s_par_ligne=43.9473us
+BM_Liquidation_threads/real_time/threads:1_median    11209295 ns     11464681 ns           10 items_per_second=22.8382k/s s_par_ligne=43.7863us
+BM_Liquidation_threads/real_time/threads:1_stddev      138078 ns       136934 ns           10 items_per_second=277.824/s s_par_ligne=539.366ns
+BM_Liquidation_threads/real_time/threads:1_cv            1.23 %          1.19 %            10 items_per_second=1.22% s_par_ligne=1.23%
+BM_Liquidation_threads/real_time/threads:2           10610343 ns     10853485 ns           64 items_per_second=48.2548k/s s_par_ligne=10.3617us
+BM_Liquidation_threads/real_time/threads:2           10901287 ns     11151652 ns           64 items_per_second=46.9669k/s s_par_ligne=10.6458us
+BM_Liquidation_threads/real_time/threads:2           10675968 ns     10921252 ns           64 items_per_second=47.9582k/s s_par_ligne=10.4257us
+BM_Liquidation_threads/real_time/threads:2           10533998 ns     10775205 ns           64 items_per_second=48.6045k/s s_par_ligne=10.2871us
+BM_Liquidation_threads/real_time/threads:2           10661052 ns     10911293 ns           64 items_per_second=48.0253k/s s_par_ligne=10.4112us
+BM_Liquidation_threads/real_time/threads:2           10529691 ns     10790335 ns           64 items_per_second=48.6244k/s s_par_ligne=10.2829us
+BM_Liquidation_threads/real_time/threads:2           10711388 ns     10976055 ns           64 items_per_second=47.7996k/s s_par_ligne=10.4603us
+BM_Liquidation_threads/real_time/threads:2           10485193 ns     10744913 ns           64 items_per_second=48.8308k/s s_par_ligne=10.2394us
+BM_Liquidation_threads/real_time/threads:2           10559949 ns     10821036 ns           64 items_per_second=48.4851k/s s_par_ligne=10.3125us
+BM_Liquidation_threads/real_time/threads:2           10692176 ns     10956687 ns           64 items_per_second=47.8855k/s s_par_ligne=10.4416us
+BM_Liquidation_threads/real_time/threads:2_mean      10636105 ns     10890191 ns           10 items_per_second=48.1435k/s s_par_ligne=10.3868us
+BM_Liquidation_threads/real_time/threads:2_median    10635698 ns     10882389 ns           10 items_per_second=48.14k/s s_par_ligne=10.3864us
+BM_Liquidation_threads/real_time/threads:2_stddev      121258 ns       121103 ns           10 items_per_second=543.926/s s_par_ligne=118.416ns
+BM_Liquidation_threads/real_time/threads:2_cv            1.14 %          1.11 %            10 items_per_second=1.13% s_par_ligne=1.14%
+BM_Liquidation_threads/real_time/threads:4           10511685 ns     10772244 ns           48 items_per_second=97.4154k/s s_par_ligne=2.56633us
+BM_Liquidation_threads/real_time/threads:4           10616962 ns     10880129 ns           48 items_per_second=96.4494k/s s_par_ligne=2.59203us
+BM_Liquidation_threads/real_time/threads:4           10790331 ns     11056899 ns           48 items_per_second=94.8998k/s s_par_ligne=2.63436us
+BM_Liquidation_threads/real_time/threads:4           10905617 ns     11175929 ns           48 items_per_second=93.8966k/s s_par_ligne=2.6625us
+BM_Liquidation_threads/real_time/threads:4           10958706 ns     11229645 ns           48 items_per_second=93.4417k/s s_par_ligne=2.67547us
+BM_Liquidation_threads/real_time/threads:4           10761590 ns     11028042 ns           48 items_per_second=95.1532k/s s_par_ligne=2.62734us
+BM_Liquidation_threads/real_time/threads:4           10730589 ns     10996553 ns           48 items_per_second=95.4281k/s s_par_ligne=2.61977us
+BM_Liquidation_threads/real_time/threads:4           10825141 ns     11093428 ns           48 items_per_second=94.5946k/s s_par_ligne=2.64286us
+BM_Liquidation_threads/real_time/threads:4           10757759 ns     11024353 ns           48 items_per_second=95.1871k/s s_par_ligne=2.62641us
+BM_Liquidation_threads/real_time/threads:4           10827172 ns     11095278 ns           48 items_per_second=94.5769k/s s_par_ligne=2.64335us
+BM_Liquidation_threads/real_time/threads:4_mean      10768555 ns     11035250 ns           10 items_per_second=95.1043k/s s_par_ligne=2.62904us
+BM_Liquidation_threads/real_time/threads:4_median    10775960 ns     11042471 ns           10 items_per_second=95.0265k/s s_par_ligne=2.63085us
+BM_Liquidation_threads/real_time/threads:4_stddev      130224 ns       133308 ns           10 items_per_second=1.15794k/s s_par_ligne=31.793ns
+BM_Liquidation_threads/real_time/threads:4_cv            1.21 %          1.21 %            10 items_per_second=1.22% s_par_ligne=1.21%
+BM_Liquidation_threads/real_time/threads:8           13046529 ns     13367446 ns           40 items_per_second=156.977k/s s_par_ligne=796.297ns
+BM_Liquidation_threads/real_time/threads:8           13785399 ns     14125380 ns           40 items_per_second=148.563k/s s_par_ligne=841.394ns
+BM_Liquidation_threads/real_time/threads:8           12758725 ns     13068552 ns           40 items_per_second=160.518k/s s_par_ligne=778.731ns
+BM_Liquidation_threads/real_time/threads:8           12865913 ns     13183435 ns           40 items_per_second=159.18k/s s_par_ligne=785.273ns
+BM_Liquidation_threads/real_time/threads:8           12581103 ns     12890622 ns           40 items_per_second=162.784k/s s_par_ligne=767.89ns
+BM_Liquidation_threads/real_time/threads:8           13177859 ns     13502633 ns           40 items_per_second=155.412k/s s_par_ligne=804.313ns
+BM_Liquidation_threads/real_time/threads:8           12768587 ns     13082282 ns           40 items_per_second=160.394k/s s_par_ligne=779.333ns
+BM_Liquidation_threads/real_time/threads:8           13139293 ns     13463661 ns           40 items_per_second=155.868k/s s_par_ligne=801.959ns
+BM_Liquidation_threads/real_time/threads:8           12630623 ns     12941970 ns           40 items_per_second=162.146k/s s_par_ligne=770.912ns
+BM_Liquidation_threads/real_time/threads:8           12959151 ns     13278767 ns           40 items_per_second=158.035k/s s_par_ligne=790.964ns
+BM_Liquidation_threads/real_time/threads:8_mean      12971318 ns     13290475 ns           10 items_per_second=157.988k/s s_par_ligne=791.706ns
+BM_Liquidation_threads/real_time/threads:8_median    12912532 ns     13231101 ns           10 items_per_second=158.608k/s s_par_ligne=788.118ns
+BM_Liquidation_threads/real_time/threads:8_stddev      350421 ns       359556 ns           10 items_per_second=4.14832k/s s_par_ligne=21.388ns
+BM_Liquidation_threads/real_time/threads:8_cv            2.70 %          2.71 %            10 items_per_second=2.63% s_par_ligne=2.70%
+BM_Liquidation_threads/real_time/threads:16          19723285 ns     20204584 ns           32 items_per_second=207.673k/s s_par_ligne=300.953ns
+BM_Liquidation_threads/real_time/threads:16          20044607 ns     20535641 ns           32 items_per_second=204.344k/s s_par_ligne=305.856ns
+BM_Liquidation_threads/real_time/threads:16          19889826 ns     20375699 ns           32 items_per_second=205.934k/s s_par_ligne=303.495ns
+BM_Liquidation_threads/real_time/threads:16          19652294 ns     20136240 ns           32 items_per_second=208.424k/s s_par_ligne=299.87ns
+BM_Liquidation_threads/real_time/threads:16          19475887 ns     19956669 ns           32 items_per_second=210.311k/s s_par_ligne=297.178ns
+BM_Liquidation_threads/real_time/threads:16          19961663 ns     20449678 ns           32 items_per_second=205.193k/s s_par_ligne=304.591ns
+BM_Liquidation_threads/real_time/threads:16          19817636 ns     20304590 ns           32 items_per_second=206.685k/s s_par_ligne=302.393ns
+BM_Liquidation_threads/real_time/threads:16          20135529 ns     20629624 ns           32 items_per_second=203.422k/s s_par_ligne=307.244ns
+BM_Liquidation_threads/real_time/threads:16          19713727 ns     20197584 ns           32 items_per_second=207.774k/s s_par_ligne=300.808ns
+BM_Liquidation_threads/real_time/threads:16          19490345 ns     19970692 ns           32 items_per_second=210.155k/s s_par_ligne=297.399ns
+BM_Liquidation_threads/real_time/threads:16_mean     19790480 ns     20276100 ns           10 items_per_second=206.992k/s s_par_ligne=301.979ns
+BM_Liquidation_threads/real_time/threads:16_median   19770461 ns     20254587 ns           10 items_per_second=207.179k/s s_par_ligne=301.673ns
+BM_Liquidation_threads/real_time/threads:16_stddev     221636 ns       225918 ns           10 items_per_second=2.31797k/s s_par_ligne=3.38189ns
+BM_Liquidation_threads/real_time/threads:16_cv           1.12 %          1.11 %            10 items_per_second=1.12% s_par_ligne=1.12%
+BM_Liquidation_threads/real_time/threads:6           11573620 ns     11860296 ns           60 items_per_second=132.716k/s s_par_ligne=1.25582us
+BM_Liquidation_threads/real_time/threads:6           11588160 ns     11872730 ns           60 items_per_second=132.549k/s s_par_ligne=1.2574us
+BM_Liquidation_threads/real_time/threads:6           11331847 ns     11612141 ns           60 items_per_second=135.547k/s s_par_ligne=1.22958us
+BM_Liquidation_threads/real_time/threads:6           12203457 ns     12505532 ns           60 items_per_second=125.866k/s s_par_ligne=1.32416us
+BM_Liquidation_threads/real_time/threads:6           11628769 ns     11915334 ns           60 items_per_second=132.086k/s s_par_ligne=1.2618us
+BM_Liquidation_threads/real_time/threads:6           13139184 ns     13462656 ns           60 items_per_second=116.902k/s s_par_ligne=1.42569us
+BM_Liquidation_threads/real_time/threads:6           11837607 ns     12129649 ns           60 items_per_second=129.756k/s s_par_ligne=1.28446us
+BM_Liquidation_threads/real_time/threads:6           11370351 ns     11650954 ns           60 items_per_second=135.088k/s s_par_ligne=1.23376us
+BM_Liquidation_threads/real_time/threads:6           11633936 ns     11922291 ns           60 items_per_second=132.028k/s s_par_ligne=1.26236us
+BM_Liquidation_threads/real_time/threads:6           11387641 ns     11669885 ns           60 items_per_second=134.883k/s s_par_ligne=1.23564us
+BM_Liquidation_threads/real_time/threads:6_mean      11769457 ns     12060147 ns           10 items_per_second=130.742k/s s_par_ligne=1.27707us
+BM_Liquidation_threads/real_time/threads:6_median    11608465 ns     11894032 ns           10 items_per_second=132.318k/s s_par_ligne=1.2596us
+BM_Liquidation_threads/real_time/threads:6_stddev      545192 ns       558343 ns           10 items_per_second=5.63752k/s s_par_ligne=59.1571ns
+BM_Liquidation_threads/real_time/threads:6_cv            4.63 %          4.63 %            10 items_per_second=4.31% s_par_ligne=4.63%
+BM_Liquidation_threads/real_time/threads:12          16555314 ns     16961478 ns           36 items_per_second=185.56k/s s_par_ligne=449.092ns
+BM_Liquidation_threads/real_time/threads:12          16902079 ns     17315259 ns           36 items_per_second=181.753k/s s_par_ligne=458.498ns
+BM_Liquidation_threads/real_time/threads:12          16906123 ns     17321344 ns           36 items_per_second=181.709k/s s_par_ligne=458.608ns
+BM_Liquidation_threads/real_time/threads:12          16712396 ns     17122548 ns           36 items_per_second=183.816k/s s_par_ligne=453.353ns
+BM_Liquidation_threads/real_time/threads:12          16972734 ns     17387922 ns           36 items_per_second=180.996k/s s_par_ligne=460.415ns
+BM_Liquidation_threads/real_time/threads:12          17136556 ns     17556526 ns           36 items_per_second=179.266k/s s_par_ligne=464.859ns
+BM_Liquidation_threads/real_time/threads:12          16863948 ns     17275632 ns           36 items_per_second=182.164k/s s_par_ligne=457.464ns
+BM_Liquidation_threads/real_time/threads:12          16664330 ns     17073633 ns           36 items_per_second=184.346k/s s_par_ligne=452.049ns
+BM_Liquidation_threads/real_time/threads:12          16962657 ns     17379786 ns           36 items_per_second=181.104k/s s_par_ligne=460.142ns
+BM_Liquidation_threads/real_time/threads:12          16241730 ns     16640692 ns           36 items_per_second=189.142k/s s_par_ligne=440.585ns
+BM_Liquidation_threads/real_time/threads:12_mean     16791787 ns     17203482 ns           10 items_per_second=182.986k/s s_par_ligne=455.506ns
+BM_Liquidation_threads/real_time/threads:12_median   16883013 ns     17295445 ns           10 items_per_second=181.958k/s s_par_ligne=457.981ns
+BM_Liquidation_threads/real_time/threads:12_stddev     256532 ns       262476 ns           10 items_per_second=2.83297k/s s_par_ligne=6.95888ns
+BM_Liquidation_threads/real_time/threads:12_cv           1.53 %          1.53 %            10 items_per_second=1.55% s_par_ligne=1.53%
+BM_Liquidation_threads/real_time/threads:22          26991158 ns     26274918 ns           22 items_per_second=208.661k/s s_par_ligne=217.839ns
+BM_Liquidation_threads/real_time/threads:22          27798367 ns     26982139 ns           22 items_per_second=202.602k/s s_par_ligne=224.354ns
+BM_Liquidation_threads/real_time/threads:22          28556638 ns     29252542 ns           22 items_per_second=197.222k/s s_par_ligne=230.474ns
+BM_Liquidation_threads/real_time/threads:22          27726521 ns     28399320 ns           22 items_per_second=203.127k/s s_par_ligne=223.774ns
+BM_Liquidation_threads/real_time/threads:22          29246888 ns     29749371 ns           22 items_per_second=192.567k/s s_par_ligne=236.045ns
+BM_Liquidation_threads/real_time/threads:22          27978720 ns     28656456 ns           22 items_per_second=201.296k/s s_par_ligne=225.81ns
+BM_Liquidation_threads/real_time/threads:22          29405178 ns     29380511 ns           22 items_per_second=191.531k/s s_par_ligne=237.322ns
+BM_Liquidation_threads/real_time/threads:22          28228237 ns     28787630 ns           22 items_per_second=199.517k/s s_par_ligne=227.823ns
+BM_Liquidation_threads/real_time/threads:22          27605574 ns     28159966 ns           22 items_per_second=204.017k/s s_par_ligne=222.798ns
+BM_Liquidation_threads/real_time/threads:22          27906559 ns     27696232 ns           22 items_per_second=201.816k/s s_par_ligne=225.227ns
+BM_Liquidation_threads/real_time/threads:22_mean     28144384 ns     28333908 ns           10 items_per_second=200.236k/s s_par_ligne=227.147ns
+BM_Liquidation_threads/real_time/threads:22_median   27942639 ns     28527888 ns           10 items_per_second=201.556k/s s_par_ligne=225.518ns
+BM_Liquidation_threads/real_time/threads:22_stddev     743915 ns      1093444 ns           10 items_per_second=5.23911k/s s_par_ligne=6.00397ns
+BM_Liquidation_threads/real_time/threads:22_cv           2.64 %          3.86 %            10 items_per_second=2.62% s_par_ligne=2.64%
+=== procs ===
+1 processus : débit agrégé 23813 lignes/s ; par processus min 23813 max 23813
+2 processus : débit agrégé 46790 lignes/s ; par processus min 23380 max 23410
+4 processus : débit agrégé 89799 lignes/s ; par processus min 22386 max 22529
+6 processus : débit agrégé 129941 lignes/s ; par processus min 20836 max 22156
+8 processus : débit agrégé 149869 lignes/s ; par processus min 18194 max 18995
+12 processus : débit agrégé 185471 lignes/s ; par processus min 15019 max 15774
+16 processus : débit agrégé 206477 lignes/s ; par processus min 12148 max 13283
+22 processus : débit agrégé 239414 lignes/s ; par processus min 9776 max 12085
+=== count ===
+2026-12-20T14:19:13+01:00
+Running build/bench-count/bench/microsim_bench
+Run on (22 X 2995.2 MHz CPU s)
+CPU Caches:
+  L1 Data 48 KiB (x11)
+  L1 Instruction 64 KiB (x11)
+  L2 Unified 2048 KiB (x11)
+  L3 Unified 24576 KiB (x1)
+Load Average: 8.77, 2.84, 1.38
+données : 2820 foyers ; acquisition 2014 : 5597 lignes ; liquidations : 4258 ; service 2020 : 2845 lignes
+  lignes_0-14/taux_plein : 0
+  lignes_0-14/decote : 0
+  lignes_0-14/non_ouvert : 0
+  lignes_15-29/taux_plein : 0
+  lignes_15-29/decote : 0
+  lignes_15-29/non_ouvert : 0
+  lignes_30-41/taux_plein : 0
+  lignes_30-41/decote : 0
+  lignes_30-41/non_ouvert : 250
+  lignes_42+/taux_plein : 1967
+  lignes_42+/decote : 1329
+  lignes_42+/non_ouvert : 712
+--------------------------------------------------------------------------------------------
+Benchmark                                  Time             CPU   Iterations UserCounters...
+--------------------------------------------------------------------------------------------
+BM_Acquisition/1                        8674 ns         7031 ns            1 blocs_par_ligne=1 items_per_second=142.227k/s malloc_par_ligne=48 octets_par_ligne=632 s_par_ligne=7.031us
+BM_Acquisition/64                      22548 ns        22950 ns            1 blocs_par_ligne=0.046875 items_per_second=2.78867M/s malloc_par_ligne=46.7344 octets_par_ligne=621.875 s_par_ligne=358.594ns
+BM_Acquisition/1024                   330261 ns       338326 ns            1 blocs_par_ligne=0.0380859 items_per_second=3.02667M/s malloc_par_ligne=46.7295 octets_par_ligne=621.836 s_par_ligne=330.396ns
+BM_Acquisition/10000                 3655447 ns      3745401 ns            1 blocs_par_ligne=0.0381 items_per_second=2.66994M/s malloc_par_ligne=46.7498 octets_par_ligne=621.998 s_par_ligne=374.54ns
+BM_Liquidation/1                      135407 ns       141040 ns            1 blocs_par_ligne=4 items_per_second=7.09019k/s malloc_par_ligne=4.589k octets_par_ligne=64.136k s_par_ligne=141.04us
+BM_Liquidation/64                    2773473 ns      2840678 ns            1 blocs_par_ligne=4.375 items_per_second=22.5298k/s malloc_par_ligne=5.08502k octets_par_ligne=71.5016k s_par_ligne=44.3856us
+BM_Liquidation/1024                 60401115 ns     61847140 ns            1 blocs_par_ligne=4.82031 items_per_second=16.5569k/s malloc_par_ligne=5.60132k octets_par_ligne=78.8807k s_par_ligne=60.3976us
+BM_Liquidation/10000               437859598 ns    443825706 ns            1 blocs_par_ligne=4.8223 items_per_second=22.5314k/s malloc_par_ligne=5.60715k octets_par_ligne=78.9126k s_par_ligne=44.3826us
+BM_Service/1                            7168 ns         7060 ns            1 blocs_par_ligne=1 items_per_second=141.643k/s malloc_par_ligne=55 octets_par_ligne=752 s_par_ligne=7.06us
+BM_Service/64                          23263 ns        23793 ns            1 blocs_par_ligne=0.046875 items_per_second=2.68987M/s malloc_par_ligne=54.0156 octets_par_ligne=744.125 s_par_ligne=371.766ns
+BM_Service/1024                       394306 ns       404095 ns            1 blocs_par_ligne=0.0458984 items_per_second=2.53406M/s malloc_par_ligne=54.001 octets_par_ligne=744.008 s_par_ligne=394.624ns
+BM_Service/10000                     5290440 ns      5418644 ns            1 blocs_par_ligne=0.0459 items_per_second=1.84548M/s malloc_par_ligne=54.001 octets_par_ligne=744.008 s_par_ligne=541.864ns
+BM_Liquidation_classe/classe:0    SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:1    SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:2    SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:3    SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:4    SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:5    SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:6    SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:7    SKIPPED: 'classe vide'
+BM_Liquidation_classe/classe:8      51282143 ns     52522736 ns            1 blocs_par_ligne=4.07715 effectif=250 items_per_second=19.4963k/s lignes_moyennes=40.504 malloc_par_ligne=4.74132k octets_par_ligne=66.7244k s_par_ligne=51.2917us
+BM_Liquidation_classe/classe:9      48838506 ns     50018854 ns            1 blocs_par_ligne=5.05176 effectif=1.967k items_per_second=20.4723k/s lignes_moyennes=51.2471 malloc_par_ligne=5.86391k octets_par_ligne=82.6731k s_par_ligne=48.8465us
+BM_Liquidation_classe/classe:10     41527275 ns     42531967 ns            1 blocs_par_ligne=4.69336 effectif=1.329k items_per_second=24.076k/s lignes_moyennes=48.5636 malloc_par_ligne=5.46513k octets_par_ligne=76.8015k s_par_ligne=41.5351us
+BM_Liquidation_classe/classe:11     41622998 ns     42628712 ns            1 blocs_par_ligne=4.44824 effectif=712 items_per_second=24.0214k/s lignes_moyennes=44.4691 malloc_par_ligne=5.18341k octets_par_ligne=72.7987k s_par_ligne=41.6296us
+BM_Acquisition_etape/etape:0            4120 ns         3860 ns            1 blocs_par_ligne=976.562u items_per_second=265.285M/s malloc_par_ligne=976.562u octets_par_ligne=7.8125m s_par_ligne=3.76953ns
+BM_Acquisition_etape/etape:1           40614 ns        40856 ns            1 blocs_par_ligne=6.83594m items_per_second=25.0636M/s malloc_par_ligne=8.00098 octets_par_ligne=96.0078 s_par_ligne=39.8984ns
+BM_Acquisition_etape/etape:2          362836 ns       371811 ns            1 blocs_par_ligne=0.0380859 items_per_second=2.75409M/s malloc_par_ligne=46.7295 octets_par_ligne=621.836 s_par_ligne=363.097ns
+BM_Acquisition_etape/etape:3         2438004 ns      2497281 ns            1 blocs_par_ligne=0.0380859 items_per_second=410.046k/s malloc_par_ligne=46.7295 octets_par_ligne=621.836 s_par_ligne=2.43875us
+BM_Liquidation_etape/etape:0            4833 ns         4303 ns            1 blocs_par_ligne=976.562u items_per_second=237.974M/s malloc_par_ligne=976.562u octets_par_ligne=7.8125m s_par_ligne=4.20215ns
+BM_Liquidation_etape/etape:1         5379658 ns      5509601 ns            1 blocs_par_ligne=0.594727 items_per_second=185.857k/s malloc_par_ligne=607.716 octets_par_ligne=9.72345k s_par_ligne=5.38047us
+BM_Liquidation_etape/etape:2        58967911 ns     60393851 ns            1 blocs_par_ligne=4.81934 items_per_second=16.9554k/s malloc_par_ligne=5.60032k octets_par_ligne=78.8647k s_par_ligne=58.9784us
+BM_Liquidation_etape/etape:3        45523718 ns     46625043 ns            1 blocs_par_ligne=4.82031 items_per_second=21.9624k/s malloc_par_ligne=5.60132k octets_par_ligne=78.8807k s_par_ligne=45.5323us
+BM_Liquidation_free/lignes:1       604197078 ns    618765845 ns            1 blocs_par_ligne=5.32037 items_per_second=26.4785k/s malloc_par_ligne=5.60487k octets_par_ligne=78.8689k s_par_ligne=37.7665us
+BM_Liquidation_free/lignes:64      633360554 ns    648605021 ns            1 blocs_par_ligne=4.82648 items_per_second=25.2604k/s malloc_par_ligne=5.60388k octets_par_ligne=78.861k s_par_ligne=39.5877us
+BM_Liquidation_free/lignes:1024    736902637 ns    750158316 ns            1 blocs_par_ligne=4.81915 items_per_second=21.8407k/s malloc_par_ligne=5.60387k octets_par_ligne=78.8609k s_par_ligne=45.786us
+BM_Liquidation_free/lignes:16384  1180254646 ns   1208687901 ns            1 blocs_par_ligne=4.8186 items_per_second=13.5552k/s malloc_par_ligne=5.60387k octets_par_ligne=78.8609k s_par_ligne=73.7725us
+BM_Liquidation_contexte/leviers:0   45867655 ns     46977662 ns            1 blocs_par_ligne=4.82031 items_per_second=21.7976k/s malloc_par_ligne=5.60132k octets_par_ligne=78.8807k s_par_ligne=45.8766us
+BM_Liquidation_contexte/leviers:1   44206683 ns     45274483 ns            1 blocs_par_ligne=4.83105 items_per_second=22.6176k/s malloc_par_ligne=5.61132k octets_par_ligne=79.0487k s_par_ligne=44.2134us
+BM_Liquidation_contexte/leviers:2   46295942 ns     47416745 ns            1 blocs_par_ligne=4.8252 items_per_second=21.5957k/s malloc_par_ligne=5.60532k octets_par_ligne=78.9527k s_par_ligne=46.3054us
+BM_Acquisition_contexte/leviers:0     353772 ns       361321 ns            1 blocs_par_ligne=0.0380859 items_per_second=2.83405M/s malloc_par_ligne=46.7295 octets_par_ligne=621.836 s_par_ligne=352.853ns
+BM_Acquisition_contexte/leviers:1     366148 ns       375886 ns            1 blocs_par_ligne=0.0410156 items_per_second=2.72423M/s malloc_par_ligne=49.7295 octets_par_ligne=669.836 s_par_ligne=367.076ns
+BM_Decote_etape/etape:0                 2613 ns         2371 ns            1 blocs_par_ligne=976.562u items_per_second=431.885M/s malloc_par_ligne=976.562u octets_par_ligne=7.8125m s_par_ligne=2.31543ns
+BM_Decote_etape/etape:1               115777 ns       118510 ns            1 blocs_par_ligne=0.0126953 items_per_second=8.64062M/s malloc_par_ligne=12.001 octets_par_ligne=192.008 s_par_ligne=115.732ns
+BM_Decote_etape/etape:2              1932973 ns      1979991 ns            1 blocs_par_ligne=0.128906 items_per_second=517.174k/s malloc_par_ligne=148.34 octets_par_ligne=2.09862k s_par_ligne=1.93358us
+BM_Decote_etape/etape:3              1146656 ns      1174528 ns            1 blocs_par_ligne=0.129883 items_per_second=871.84k/s malloc_par_ligne=149.34 octets_par_ligne=2.11462k s_par_ligne=1.147us
+BM_Decote_etape/etape:4                 8293 ns         8309 ns            1 blocs_par_ligne=0 items_per_second=123.24M/s malloc_par_ligne=0 octets_par_ligne=0 s_par_ligne=8.11426ns
+=== sim ===
+répétition 1 : 100289 personnes à T0 ; génération 0.06 s ; rejeu 4.10 s (législation 3.12 s, 76.1 %) ; simulation 49.92 s (législation 43.88 s, 87.9 %)
+répétition 2 : 100289 personnes à T0 ; génération 0.05 s ; rejeu 4.04 s (législation 3.10 s, 76.7 %) ; simulation 52.93 s (législation 46.80 s, 88.4 %)
+répétition 3 : 100289 personnes à T0 ; génération 0.06 s ; rejeu 4.05 s (législation 3.08 s, 76.1 %) ; simulation 52.04 s (législation 46.05 s, 88.5 %)
+répétition 4 : 100289 personnes à T0 ; génération 0.06 s ; rejeu 4.07 s (législation 3.09 s, 75.9 %) ; simulation 52.78 s (législation 46.82 s, 88.7 %)
+répétition 5 : 100289 personnes à T0 ; génération 0.05 s ; rejeu 3.85 s (législation 2.90 s, 75.3 %) ; simulation 52.78 s (législation 46.94 s, 88.9 %)
+répétition 1 : 100289 personnes à T0 ; génération 0.03 s ; rejeu 4.09 s (législation 3.14 s, 76.8 %) ; simulation 48.78 s (législation 43.02 s, 88.2 %)
+répétition 2 : 100289 personnes à T0 ; génération 0.02 s ; rejeu 4.09 s (législation 3.14 s, 76.7 %) ; simulation 52.77 s (législation 47.17 s, 89.4 %)
+répétition 3 : 100289 personnes à T0 ; génération 0.02 s ; rejeu 4.41 s (législation 3.41 s, 77.2 %) ; simulation 51.68 s (législation 46.27 s, 89.5 %)
+répétition 4 : 100289 personnes à T0 ; génération 0.02 s ; rejeu 4.17 s (législation 3.20 s, 76.9 %) ; simulation 51.51 s (législation 46.01 s, 89.3 %)
+répétition 5 : 100289 personnes à T0 ; génération 0.02 s ; rejeu 4.18 s (législation 3.18 s, 76.0 %) ; simulation 50.97 s (législation 45.61 s, 89.5 %)
+répétition 1 : 100289 personnes à T0 ; génération 0.04 s ; rejeu 4.12 s (législation 3.15 s, 76.4 %) ; simulation 53.11 s (législation 45.92 s, 86.5 %)
+répétition 1 : 100289 personnes à T0 ; génération 0.07 s ; rejeu 4.03 s (législation 3.08 s, 76.6 %) ; simulation 49.59 s (législation 43.50 s, 87.7 %)
+=== perf ===
+Error:
+Access to performance monitoring and observability operations is limited.
+Consider adjusting /proc/sys/kernel/perf_event_paranoid setting to open
+access to performance monitoring and observability operations for processes
+without CAP_PERFMON, CAP_SYS_PTRACE or CAP_SYS_ADMIN Linux capability.
+More information can be found at 'Perf events and tool security' document:
+https://www.kernel.org/doc/html/latest/admin-guide/perf-security.html
+perf_event_paranoid setting is 2:
+  -1: Allow use of (almost) all events by all users
+      Ignore mlock limit after perf_event_mlock_kb without CAP_IPC_LOCK
+>= 0: Disallow raw and ftrace function tracepoint access
+>= 1: Disallow CPU event access
+>= 2: Disallow kernel profiling
+To make the adjusted perf_event_paranoid setting permanent preserve it
+in /etc/sysctl.conf (e.g. kernel.perf_event_paranoid = <setting>)
+exit 255
+=== perf ===
+répétition 1 : 100289 personnes à T0 ; génération 0.07 s ; rejeu 4.12 s (législation 3.17 s, 76.9 %) ; simulation 49.90 s (législation 43.84 s, 87.9 %)
+[ perf record: Woken up 36 times to write data ]
+[ perf record: Captured and wrote 9.235 MB /tmp/tmp.UellU5TT9V.perf.data (49103 samples) ]
+échantillons : 49103
+dans la législation (run_rows dans la pile) : 42131 (85.8 %)
+  catala_runtime      17758   36.2 % du total   42.1 % de la législation
+  gmp                 14342   29.2 % du total   34.0 % de la législation
+  libc                 5693   11.6 % du total   13.5 % de la législation
+  catala_genere        1451    3.0 % du total    3.4 % de la législation
+  adaptateur           1055    2.1 % du total    2.5 % de la législation
+  autre                 948    1.9 % du total    2.3 % de la législation
+  catala_stdlib         884    1.8 % du total    2.1 % de la législation
+reste                  5750   11.7 % du total
+preparation_lots       1222    2.5 % du total
+fonctions générées les plus proches de la feuille (part de la législation) :
+   33.5 %  RgLiquidation__liquidation_rg
+   11.9 %  closure_trimestres_civils_apres_ouverture__1
+   10.9 %  closure_annees_retenues__2
+    7.0 %  RgLiquidation__trimestres_civils_apres_ouverture
+    6.9 %  closure_meilleures_annees
+    6.7 %  closure_annees_retenues__1
+    3.4 %  RgAcquisition__acquisition_annuelle
+    3.4 %  RgLiquidation__decote_rg
+    1.4 %  closure_trimestres_surcote_potentiels__2
+    1.2 %  RgParametres__parametres_generation
+    0.8 %  closure_meilleures_annees__4
+    0.8 %  RgService__revalorisation_rg
+    0.1 %  closure_duree_assurance__1
+    0.0 %  closure_annees_retenues
+    0.0 %  closure_mois_jusqu_a_l_annulation__1
+=== callgrind ===
+==54504== Callgrind, a call-graph generating cache profiler
+==54504== Copyright (C) 2002-2017, and GNU GPL'd, by Josef Weidendorfer et al.
+==54504== Using Valgrind-3.22.0 and LibVEX; rerun with -h for copyright info
+==54504== Command: build/profile/bench/microsim_sim_profile --households 2820 --last-year 2030 --threads 1 --json /dev/null
+==54504== 
+==54504== For interactive control, run 'callgrind_control -h'.
+==54504== brk segment overflow in thread #1: can't grow to 0x4849000
+==54504== (see section Limitations in user manual)
+==54504== NOTE: further instances of this message will not be shown
+répétition 1 : 9871 personnes à T0 ; génération 0.13 s ; rejeu 24.09 s (législation 21.29 s, 88.4 %) ; simulation 60.27 s (législation 57.63 s, 95.6 %)
+==54504== 
+==54504== Events    : Ir
+==54504== Collected : 20791557972
+==54504== 
+==54504== I   refs:      20,791,557,972
+exit 0

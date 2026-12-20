@@ -1,0 +1,18 @@
+date : 2026-12-20T13:12:53Z
+commit : 367854cec8cb9c4dd836d596b8bb2cfb752d20e8 (modifications non commitées)
+processeur : Intel(R) Core(TM) Ultra 7 155H
+vCPU : 22 ; Thread(s) per core: 2;Core(s) per socket: 11
+hyperviseur : Microsoft
+mémoire : 7.6Gi
+noyau : 6.18.58.1-microsoft-standard-WSL2
+WSL : Version WSL : 3.0.5.0;Version du noyau : 6.18.58.1-1
+cpufreq visible : non
+drapeaux TSC : constant_tsc nonstop_tsc tsc_known_freq
+alimentation : schéma Utilisation normale ; batterie (2 = secteur) : 2 ; mode déclaré : « Mode d'alimentation », sur secteur : « Performances élevées » (Windows 11, déclaré par l'utilisateur, inchangé pendant les mesures), applications lourdes fermées
+compilateur : c++ (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0
+options (release) : CMAKE_CXX_FLAGS:STRING= CMAKE_CXX_FLAGS_RELEASE:STRING=-O3 -DNDEBUG
+Catala : set(MICROSIM_CATALA_VERSION "1.3.2")
+GMP : 6.3.0
+Google Benchmark : v1.10.0
+perf : perf version 6.8.12 ; événements matériels : non
+valgrind : valgrind-3.22.0

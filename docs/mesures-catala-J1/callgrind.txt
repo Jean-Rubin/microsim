@@ -1,0 +1,400 @@
+--------------------------------------------------------------------------------
+Profile data file '/tmp/tmp.LXytwujSXE/cg.out' (creator: callgrind-3.22.0)
+--------------------------------------------------------------------------------
+I1 cache: 
+D1 cache: 
+LL cache: 
+Timerange: Basic block 0 - 5064490373
+Trigger: Program termination
+Profiled target:  build/profile/bench/microsim_sim_profile --households 2820 --last-year 2030 --threads 1 --json /dev/null (PID 54504, part 1)
+Events recorded:  Ir
+Events shown:     Ir
+Event sort order: Ir
+Thresholds:       100
+Include dirs:     
+User annotated:   
+Auto-annotation:  on
+
+--------------------------------------------------------------------------------
+Ir                      
+--------------------------------------------------------------------------------
+20,791,557,972 (100.0%)  PROGRAM TOTALS
+
+--------------------------------------------------------------------------------
+Ir                       file:function
+--------------------------------------------------------------------------------
+20,791,557,972 (100.0%)  ???:0x000000000001f530 [/usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2]
+20,788,482,743 (99.99%)  ???:(below main) [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+20,788,482,731 (99.99%)  ./csu/../csu/libc-start.c:__libc_start_main@@GLIBC_2.34 [/usr/lib/x86_64-linux-gnu/libc.so.6]
+20,788,433,067 (99.98%)  ./csu/../sysdeps/nptl/libc_start_call_main.h:(below main) [/usr/lib/x86_64-linux-gnu/libc.so.6]
+20,788,402,284 (99.98%)  /home/rubin/microsim/bench/sim_profile.cpp:main
+20,784,413,385 (99.97%)  bench/sim_profile.cpp:main [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+19,217,960,644 (92.43%)  /home/rubin/microsim/src/legislation/catala_glue.cpp:microsim::legislation::detail::run_rows(unsigned long, std::optional<microsim::legislation::LegislationError> (*)(void const*, unsigned long), void const*, unsigned long)
+19,217,909,921 (92.43%)  src/legislation/catala_glue.cpp:microsim::legislation::detail::run_rows(unsigned long, std::optional<microsim::legislation::LegislationError> (*)(void const*, unsigned long), void const*, unsigned long) [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+19,159,113,173 (92.15%)  /home/rubin/microsim/build/profile/catala/_targets/c/libcatala/catala_runtime.c:catala_do
+19,159,113,173 (92.15%)  build/profile/catala/_targets/c/libcatala/catala_runtime.c:catala_do [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+19,142,839,292 (92.07%)  /home/rubin/microsim/src/legislation/catala_glue.cpp:microsim_catala_run_rows
+19,142,839,292 (92.07%)  src/legislation/catala_glue.cpp:microsim_catala_run_rows [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+16,639,802,914 (80.03%)  /home/rubin/microsim/src/legislation/lots_rg.cpp:microsim::legislation::LotLiquidationRg::executer(microsim::legislation::ContexteRg const&)
+16,638,923,004 (80.03%)  include/microsim/legislation/backend.hpp:microsim::legislation::LotLiquidationRg::executer(microsim::legislation::ContexteRg const&)
+16,638,921,989 (80.03%)  include/microsim/legislation/backend.hpp:microsim::legislation::LegislationBackendRef::LegislationBackendRef<microsim::bench::TimedBackend<microsim::legislation::CatalaBackend> >(microsim::bench::TimedBackend<microsim::legislation::CatalaBackend> const&)::{lambda(void const*, microsim::legislation::LiquidationRgIn const&, microsim::legislation::LiquidationRgOut const&)#1}::_FUN(void const*, microsim::legislation::LiquidationRgIn const&, microsim::legislation::LiquidationRgOut const&) [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+16,638,915,290 (80.03%)  bench/bench_support.hpp:microsim::legislation::LegislationBackendRef::LegislationBackendRef<microsim::bench::TimedBackend<microsim::legislation::CatalaBackend> >(microsim::bench::TimedBackend<microsim::legislation::CatalaBackend> const&)::{lambda(void const*, microsim::legislation::LiquidationRgIn const&, microsim::legislation::LiquidationRgOut const&)#1}::_FUN(void const*, microsim::legislation::LiquidationRgIn const&, microsim::legislation::LiquidationRgOut const&)
+16,638,901,080 (80.03%)  /home/rubin/microsim/src/legislation/catala_backend.cpp:microsim::legislation::CatalaBackend::liquidation_rg(microsim::legislation::LiquidationRgIn const&, microsim::legislation::LiquidationRgOut const&) const
+16,638,899,659 (80.03%)  src/legislation/catala_backend.cpp:microsim::legislation::CatalaBackend::liquidation_rg(microsim::legislation::LiquidationRgIn const&, microsim::legislation::LiquidationRgOut const&) const [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+16,582,655,730 (79.76%)  /home/rubin/microsim/src/legislation/catala_backend.cpp:microsim::legislation::detail::liquidation_row(void const*, unsigned long)
+16,582,655,730 (79.76%)  src/legislation/catala_backend.cpp:microsim::legislation::detail::liquidation_row(void const*, unsigned long) [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+14,891,915,289 (71.62%)  /home/rubin/microsim/include/microsim/engine/simulate.hpp:std::expected<void, microsim::YearFailure> microsim::simulate<microsim::Schedule<microsim::Initial<microsim::persons::Sex, microsim::persons::Diploma, microsim::persons::BirthDate, microsim::persons::DeathDate, microsim::persons::Household, microsim::persons::PlannedRetirement, microsim::unions::PartnerA, microsim::unions::PartnerB, microsim::unions::Start, microsim::unions::End, microsim::unions::EndReason, microsim::unions::MarriageDate, microsim::filiations::Parent, microsim::filiations::Child, microsim::filiations::Upbringing, microsim::episodes::Person, microsim::episodes::Start, microsim::episodes::End, microsim::episodes::State, microsim::episodes::Wage, microsim::droits_rg::Person, microsim::droits_rg::Year, microsim::droits_rg::SalairePorteAuCompte, microsim::droits_rg::TrimestresCotises, microsim::droits_rg::TrimestresAssimiles, microsim::pensions::Person, microsim::pensions::Regime, microsim::pensions::Kind, microsim::pensions::Start, microsim::pensions::MonthlyAmount, microsim::pensions::AmountAtStart>, microsim::Step<(microsim::Stage)0, microsim::Transitions>, microsim::Step<(microsim::Stage)1, microsim::Births>, microsim::Step<(microsim::Stage)4, microsim::legislation::LegislationRg>, microsim::Step<(microsim::Stage)5, microsim::TauxPlein> >, microsim::TypeList<microsim::Transitions, microsim::Births, microsim::legislation::LegislationRg, microsim::TauxPlein> >(microsim::Population&, microsim::Scheduler<microsim::Schedule<microsim::Initial<microsim::persons::Sex, microsim::persons::Diploma, microsim::persons::BirthDate, microsim::persons::DeathDate, microsim::persons::Household, microsim::persons::PlannedRetirement, microsim::unions::PartnerA, microsim::unions::PartnerB, microsim::unions::Start, microsim::unions::End, microsim::unions::EndReason, microsim::unions::MarriageDate, microsim::filiations::Parent, microsim::filiations::Child, microsim::filiations::Upbringing, microsim::episodes::Person, microsim::episodes::Start, microsim::episodes::End, microsim::episodes::State, microsim::episodes::Wage, microsim::droits_rg::Person, microsim::droits_rg::Year, microsim::droits_rg::SalairePorteAuCompte, microsim::droits_rg::TrimestresCotises, microsim::droits_rg::TrimestresAssimiles, microsim::pensions::Person, microsim::pensions::Regime, microsim::pensions::Kind, microsim::pensions::Start, microsim::pensions::MonthlyAmount, microsim::pensions::AmountAtStart>, microsim::Step<(microsim::Stage)0, microsim::Transitions>, microsim::Step<(microsim::Stage)1, microsim::Births>, microsim::Step<(microsim::Stage)4, microsim::legislation::LegislationRg>, microsim::Step<(microsim::Stage)5, microsim::TauxPlein> >, microsim::Population, microsim::TypeList<microsim::Transitions, microsim::Births, microsim::legislation::LegislationRg, microsim::TauxPlein> > const&, microsim::SimulationOptions const&)
+14,891,914,574 (71.62%)  include/microsim/engine/schedule.hpp:std::expected<void, microsim::YearFailure> microsim::simulate<microsim::Schedule<microsim::Initial<microsim::persons::Sex, microsim::persons::Diploma, microsim::persons::BirthDate, microsim::persons::DeathDate, microsim::persons::Household, microsim::persons::PlannedRetirement, microsim::unions::PartnerA, microsim::unions::PartnerB, microsim::unions::Start, microsim::unions::End, microsim::unions::EndReason, microsim::unions::MarriageDate, microsim::filiations::Parent, microsim::filiations::Child, microsim::filiations::Upbringing, microsim::episodes::Person, microsim::episodes::Start, microsim::episodes::End, microsim::episodes::State, microsim::episodes::Wage, microsim::droits_rg::Person, microsim::droits_rg::Year, microsim::droits_rg::SalairePorteAuCompte, microsim::droits_rg::TrimestresCotises, microsim::droits_rg::TrimestresAssimiles, microsim::pensions::Person, microsim::pensions::Regime, microsim::pensions::Kind, microsim::pensions::Start, microsim::pensions::MonthlyAmount, microsim::pensions::AmountAtStart>, microsim::Step<(microsim::Stage)0, microsim::Transitions>, microsim::Step<(microsim::Stage)1, microsim::Births>, microsim::Step<(microsim::Stage)4, microsim::legislation::LegislationRg>, microsim::Step<(microsim::Stage)5, microsim::TauxPlein> >, microsim::TypeList<microsim::Transitions, microsim::Births, microsim::legislation::LegislationRg, microsim::TauxPlein> >(microsim::Population&, microsim::Scheduler<microsim::Schedule<microsim::Initial<microsim::persons::Sex, microsim::persons::Diploma, microsim::persons::BirthDate, microsim::persons::DeathDate, microsim::persons::Household, microsim::persons::PlannedRetirement, microsim::unions::PartnerA, microsim::unions::PartnerB, microsim::unions::Start, microsim::unions::End, microsim::unions::EndReason, microsim::unions::MarriageDate, microsim::filiations::Parent, microsim::filiations::Child, microsim::filiations::Upbringing, microsim::episodes::Person, microsim::episodes::Start, microsim::episodes::End, microsim::episodes::State, microsim::episodes::Wage, microsim::droits_rg::Person, microsim::droits_rg::Year, microsim::droits_rg::SalairePorteAuCompte, microsim::droits_rg::TrimestresCotises, microsim::droits_rg::TrimestresAssimiles, microsim::pensions::Person, microsim::pensions::Regime, microsim::pensions::Kind, microsim::pensions::Start, microsim::pensions::MonthlyAmount, microsim::pensions::AmountAtStart>, microsim::Step<(microsim::Stage)0, microsim::Transitions>, microsim::Step<(microsim::Stage)1, microsim::Births>, microsim::Step<(microsim::Stage)4, microsim::legislation::LegislationRg>, microsim::Step<(microsim::Stage)5, microsim::TauxPlein> >, microsim::Population, microsim::TypeList<microsim::Transitions, microsim::Births, microsim::legislation::LegislationRg, microsim::TauxPlein> > const&, microsim::SimulationOptions const&)
+14,868,281,513 (71.51%)  /home/rubin/microsim/build/profile/catala/_targets/c/regime_general/Rg_liquidation.c:RgLiquidation__liquidation_rg
+14,868,281,513 (71.51%)  build/profile/catala/_targets/c/regime_general/Rg_liquidation.c:RgLiquidation__liquidation_rg [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+14,066,021,525 (67.65%)  /home/rubin/microsim/src/engine/departure.cpp:microsim::TauxPlein::run(microsim::View<microsim::Access<microsim::Reads<microsim::persons::BirthDate, microsim::persons::DeathDate, microsim::episodes::Person, microsim::episodes::Start, microsim::episodes::End, microsim::episodes::State, microsim::episodes::Wage, microsim::droits_rg::Person, microsim::droits_rg::Year, microsim::droits_rg::SalairePorteAuCompte, microsim::droits_rg::TrimestresCotises, microsim::droits_rg::TrimestresAssimiles>, microsim::Writes<microsim::persons::PlannedRetirement>, microsim::Appends<microsim::LegislationLog> >, microsim::Population>, microsim::YearContext const&) const
+14,060,395,392 (67.63%)  src/engine/departure.cpp:microsim::TauxPlein::run(microsim::View<microsim::Access<microsim::Reads<microsim::persons::BirthDate, microsim::persons::DeathDate, microsim::episodes::Person, microsim::episodes::Start, microsim::episodes::End, microsim::episodes::State, microsim::episodes::Wage, microsim::droits_rg::Person, microsim::droits_rg::Year, microsim::droits_rg::SalairePorteAuCompte, microsim::droits_rg::TrimestresCotises, microsim::droits_rg::TrimestresAssimiles>, microsim::Writes<microsim::persons::PlannedRetirement>, microsim::Appends<microsim::LegislationLog> >, microsim::Population>, microsim::YearContext const&) const [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+13,911,035,803 (66.91%)  src/engine/departure.cpp:microsim::TauxPlein::run(microsim::View<microsim::Access<microsim::Reads<microsim::persons::BirthDate, microsim::persons::DeathDate, microsim::episodes::Person, microsim::episodes::Start, microsim::episodes::End, microsim::episodes::State, microsim::episodes::Wage, microsim::droits_rg::Person, microsim::droits_rg::Year, microsim::droits_rg::SalairePorteAuCompte, microsim::droits_rg::TrimestresCotises, microsim::droits_rg::TrimestresAssimiles>, microsim::Writes<microsim::persons::PlannedRetirement>, microsim::Appends<microsim::LegislationLog> >, microsim::Population>, microsim::YearContext const&) const::{lambda(std::chrono::time_point<std::chrono::_V2::system_clock, std::chrono::duration<long, std::ratio<86400l, 1l> > >)#1}::operator()(std::chrono::time_point<std::chrono::_V2::system_clock, std::chrono::duration<long, std::ratio<86400l, 1l> > >) const [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+ 7,021,948,320 (33.77%)  /home/rubin/microsim/build/profile/catala/_targets/c/libcatala/catala_runtime.c:o_map
+ 7,021,948,320 (33.77%)  build/profile/catala/_targets/c/libcatala/catala_runtime.c:o_map [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+ 6,234,539,230 (29.99%)  /home/rubin/microsim/src/legislation/module_rg.cpp:microsim::legislation::LegislationRg::run(microsim::View<microsim::Access<microsim::Reads<microsim::persons::BirthDate, microsim::persons::DeathDate, microsim::episodes::Person, microsim::episodes::Start, microsim::episodes::End, microsim::episodes::State, microsim::episodes::Wage, microsim::droits_rg::Person, microsim::droits_rg::Year, microsim::droits_rg::SalairePorteAuCompte, microsim::droits_rg::TrimestresCotises, microsim::droits_rg::TrimestresAssimiles, microsim::pensions::Person, microsim::pensions::Regime, microsim::pensions::Start>, microsim::Writes<microsim::pensions::MonthlyAmount>, microsim::Appends<microsim::DroitsRg, microsim::Pensions, microsim::LegislationLog> >, microsim::Population>, microsim::YearContext const&) const
+ 6,193,460,645 (29.79%)  src/legislation/module_rg.cpp:microsim::legislation::LegislationRg::run(microsim::View<microsim::Access<microsim::Reads<microsim::persons::BirthDate, microsim::persons::DeathDate, microsim::episodes::Person, microsim::episodes::Start, microsim::episodes::End, microsim::episodes::State, microsim::episodes::Wage, microsim::droits_rg::Person, microsim::droits_rg::Year, microsim::droits_rg::SalairePorteAuCompte, microsim::droits_rg::TrimestresCotises, microsim::droits_rg::TrimestresAssimiles, microsim::pensions::Person, microsim::pensions::Regime, microsim::pensions::Start>, microsim::Writes<microsim::pensions::MonthlyAmount>, microsim::Appends<microsim::DroitsRg, microsim::Pensions, microsim::LegislationLog> >, microsim::Population>, microsim::YearContext const&) const [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+ 5,806,238,619 (27.93%)  /home/rubin/microsim/src/population/replay.cpp:microsim::rejouer_droits(microsim::PopulationBeforeReplay&&, microsim::legislation::ContexteRg const&, microsim::DepartureParams const&)
+ 5,805,010,867 (27.92%)  src/population/replay.cpp:microsim::rejouer_droits(microsim::PopulationBeforeReplay&&, microsim::legislation::ContexteRg const&, microsim::DepartureParams const&) [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+ 4,546,351,625 (21.87%)  /home/rubin/microsim/build/profile/catala/_targets/c/regime_general/Rg_liquidation.c:closure_trimestres_surcote_potentiels__2
+ 4,546,351,625 (21.87%)  build/profile/catala/_targets/c/regime_general/Rg_liquidation.c:closure_trimestres_surcote_potentiels__2 [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+ 4,410,704,637 (21.21%)  /home/rubin/microsim/build/profile/catala/_targets/c/libcatala/catala_runtime.c:o_filter
+ 4,410,704,637 (21.21%)  build/profile/catala/_targets/c/libcatala/catala_runtime.c:o_filter [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+ 4,334,024,714 (20.85%)  build/profile/catala/_targets/c/regime_general/Rg_liquidation.c:RgLiquidation__trimestres_civils_apres_ouverture [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+ 3,813,380,509 (18.34%)  /home/rubin/microsim/build/profile/catala/_targets/c/libcatala/catala_runtime.c:catala_malloc
+ 3,770,108,467 (18.13%)  /home/rubin/microsim/build/profile/catala/_targets/c/libcatala/catala_runtime.c:o_sort_desc
+ 3,768,707,950 (18.13%)  build/profile/catala/_targets/c/libcatala/catala_runtime.c:o_sort_desc [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+ 3,759,233,334 (18.08%)  build/profile/catala/_targets/c/libcatala/catala_runtime.c:catala_mergeSort [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+ 3,722,928,957 (17.91%)  build/profile/catala/_targets/c/libcatala/catala_runtime.c:catala_merge [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+ 3,244,795,535 (15.61%)  /home/rubin/microsim/build/profile/catala/_targets/c/libcatala/catala_runtime.c:catala_new_int
+ 2,852,134,359 (13.72%)  /home/rubin/microsim/build/profile/catala/_targets/c/regime_general/Rg_liquidation.c:closure_trimestres_civils_apres_ouverture__1
+ 2,852,134,359 (13.72%)  build/profile/catala/_targets/c/regime_general/Rg_liquidation.c:closure_trimestres_civils_apres_ouverture__1 [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+ 2,737,799,190 (13.17%)  ???:__gmpz_realloc [/usr/lib/x86_64-linux-gnu/libgmp.so.10.5.0]
+ 2,575,816,056 (12.39%)  build/profile/catala/_targets/c/libcatala/catala_runtime.c:catala_compare [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+ 2,500,892,618 (12.03%)  ???:0x000000000019f850 [???]
+ 2,483,276,463 (11.94%)  build/profile/catala/_targets/c/libcatala/catala_runtime.c:catala_malloc [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+ 2,447,218,758 (11.77%)  ???:__gmpz_set_si [/usr/lib/x86_64-linux-gnu/libgmp.so.10.5.0]
+ 2,190,649,629 (10.54%)  ./string/../sysdeps/x86_64/multiarch/memset-vec-unaligned-erms.S:__memset_avx2_unaligned_erms [/usr/lib/x86_64-linux-gnu/libc.so.6]
+ 2,116,831,870 (10.18%)  ???:0x000000000019f1c0 [???]
+ 2,116,580,720 (10.18%)  ./malloc/./malloc/malloc.c:calloc [/usr/lib/x86_64-linux-gnu/libc.so.6]
+ 2,097,080,391 (10.09%)  /home/rubin/microsim/src/legislation/lots_rg.cpp:microsim::legislation::LotAcquisitionRg::executer(microsim::legislation::ContexteRg const&)
+ 2,091,158,036 (10.06%)  include/microsim/legislation/backend.hpp:microsim::legislation::LotAcquisitionRg::executer(microsim::legislation::ContexteRg const&)
+ 2,091,156,614 (10.06%)  include/microsim/legislation/backend.hpp:microsim::legislation::LegislationBackendRef::LegislationBackendRef<microsim::bench::TimedBackend<microsim::legislation::CatalaBackend> >(microsim::bench::TimedBackend<microsim::legislation::CatalaBackend> const&)::{lambda(void const*, std::chrono::year, microsim::legislation::AcquisitionRgIn const&, microsim::legislation::AcquisitionRgOut const&)#1}::_FUN(void const*, std::chrono::year, microsim::legislation::AcquisitionRgIn const&, microsim::legislation::AcquisitionRgOut const&) [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+ 2,091,140,972 (10.06%)  bench/bench_support.hpp:microsim::legislation::LegislationBackendRef::LegislationBackendRef<microsim::bench::TimedBackend<microsim::legislation::CatalaBackend> >(microsim::bench::TimedBackend<microsim::legislation::CatalaBackend> const&)::{lambda(void const*, std::chrono::year, microsim::legislation::AcquisitionRgIn const&, microsim::legislation::AcquisitionRgOut const&)#1}::_FUN(void const*, std::chrono::year, microsim::legislation::AcquisitionRgIn const&, microsim::legislation::AcquisitionRgOut const&)
+ 2,091,131,729 (10.06%)  /home/rubin/microsim/src/legislation/catala_backend.cpp:microsim::legislation::CatalaBackend::acquisition_rg(std::chrono::year, microsim::legislation::AcquisitionRgIn const&, microsim::legislation::AcquisitionRgOut const&) const
+ 2,091,130,781 (10.06%)  src/legislation/catala_backend.cpp:microsim::legislation::CatalaBackend::acquisition_rg(std::chrono::year, microsim::legislation::AcquisitionRgIn const&, microsim::legislation::AcquisitionRgOut const&) const [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+ 2,071,278,132 ( 9.96%)  /home/rubin/microsim/src/legislation/catala_backend.cpp:microsim::legislation::detail::acquisition_row(void const*, unsigned long)
+ 2,071,278,132 ( 9.96%)  src/legislation/catala_backend.cpp:microsim::legislation::detail::acquisition_row(void const*, unsigned long) [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+ 2,068,654,137 ( 9.95%)  ./malloc/../string/bits/string_fortified.h:calloc
+ 2,068,275,816 ( 9.95%)  ???:0x0000000004ce1740 [???]
+ 1,976,759,262 ( 9.51%)  /home/rubin/microsim/build/profile/catala/_targets/c/regime_general/Rg_liquidation.c:closure_annees_retenues__2
+ 1,976,759,262 ( 9.51%)  build/profile/catala/_targets/c/regime_general/Rg_liquidation.c:closure_annees_retenues__2 [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+ 1,735,524,297 ( 8.35%)  build/profile/catala/_targets/c/libcatala/catala_runtime.c:catala_compare_values [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+ 1,734,664,307 ( 8.34%)  /home/rubin/microsim/build/profile/catala/_targets/c/regime_general/Rg_acquisition.c:RgAcquisition__acquisition_annuelle
+ 1,734,664,307 ( 8.34%)  build/profile/catala/_targets/c/regime_general/Rg_acquisition.c:RgAcquisition__acquisition_annuelle [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+ 1,689,823,326 ( 8.13%)  src/legislation/catala_backend.cpp:microsim::legislation::detail::liquidation_entree(microsim::legislation::detail::LiquidationBatch const&, unsigned long, RgLiquidation__LiquidationRg_in&) [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+ 1,487,935,240 ( 7.16%)  /home/rubin/microsim/build/profile/catala/_targets/c/regime_general/Rg_liquidation.c:closure_meilleures_annees
+ 1,487,935,240 ( 7.16%)  build/profile/catala/_targets/c/regime_general/Rg_liquidation.c:closure_meilleures_annees [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+ 1,478,326,947 ( 7.11%)  src/legislation/catala_glue.hpp:microsim::legislation::detail::liquidation_entree(microsim::legislation::detail::LiquidationBatch const&, unsigned long, RgLiquidation__LiquidationRg_in&)
+ 1,385,269,483 ( 6.66%)  /home/rubin/microsim/build/profile/catala/_targets/c/libcatala/catala_runtime.c:o_fold
+ 1,385,269,483 ( 6.66%)  build/profile/catala/_targets/c/libcatala/catala_runtime.c:o_fold [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+ 1,332,480,401 ( 6.41%)  /home/rubin/microsim/build/profile/catala/_targets/c/regime_general/Rg_liquidation.c:closure_annees_retenues__1
+ 1,332,480,401 ( 6.41%)  build/profile/catala/_targets/c/regime_general/Rg_liquidation.c:closure_annees_retenues__1 [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+ 1,323,399,695 ( 6.37%)  build/profile/catala/_targets/c/libcatala/catala_runtime.c:catala_mergeSort'2 [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+ 1,303,397,966 ( 6.27%)  /home/rubin/microsim/build/profile/catala/_targets/c/libcatala/catala_runtime.c:o_mult_rat_rat
+ 1,303,397,966 ( 6.27%)  build/profile/catala/_targets/c/libcatala/catala_runtime.c:o_mult_rat_rat [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+ 1,240,201,282 ( 5.96%)  /home/rubin/microsim/build/profile/catala/_targets/c/libcatala/Date_fr.c:DateFr__depuis_annee_mois_jour
+ 1,240,201,282 ( 5.96%)  build/profile/catala/_targets/c/libcatala/Date_fr.c:DateFr__depuis_annee_mois_jour [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+ 1,225,726,067 ( 5.90%)  build/profile/catala/_targets/c/libcatala/catala_runtime.c:catala_compare_values'2 [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+ 1,207,004,608 ( 5.81%)  ???:0x000000000019e770 [???]
+ 1,200,598,904 ( 5.77%)  ???:__gmpq_canonicalize [/usr/lib/x86_64-linux-gnu/libgmp.so.10.5.0]
+ 1,161,584,412 ( 5.59%)  ???:0x000000000019e920 [???]
+ 1,159,589,404 ( 5.58%)  ???:__gmpq_mul [/usr/lib/x86_64-linux-gnu/libgmp.so.10.5.0]
+ 1,097,860,277 ( 5.28%)  /home/rubin/microsim/build/profile/catala/_targets/c/libcatala/catala_runtime.c:o_minus_int
+ 1,075,556,387 ( 5.17%)  build/profile/catala/_targets/c/libcatala/catala_runtime.c:catala_compare'2 [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+ 1,042,094,994 ( 5.01%)  ???:__gmpz_set [/usr/lib/x86_64-linux-gnu/libgmp.so.10.5.0]
+ 1,020,608,836 ( 4.91%)  ???:__gmpz_divexact_gcd [/usr/lib/x86_64-linux-gnu/libgmp.so.10.5.0]
+   964,158,841 ( 4.64%)  /home/rubin/microsim/build/profile/catala/_targets/c/libcatala/catala_runtime.c:catala_new_frac
+   964,158,841 ( 4.64%)  build/profile/catala/_targets/c/libcatala/catala_runtime.c:catala_new_frac [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+   935,827,767 ( 4.50%)  ???:0x000000000019e9e0 [???]
+   935,081,161 ( 4.50%)  ???:__gmpz_gcd [/usr/lib/x86_64-linux-gnu/libgmp.so.10.5.0]
+   929,508,555 ( 4.47%)  ???:__gmpq_cmp [/usr/lib/x86_64-linux-gnu/libgmp.so.10.5.0]
+   897,485,977 ( 4.32%)  /home/rubin/microsim/build/profile/catala/_targets/c/libcatala/catala_runtime.c:o_add_rat_rat
+   897,485,977 ( 4.32%)  build/profile/catala/_targets/c/libcatala/catala_runtime.c:o_add_rat_rat [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+   888,179,711 ( 4.27%)  /home/rubin/microsim/build/profile/catala/_targets/c/libcatala/catala_runtime.c:o_div_mon_mon
+   888,179,711 ( 4.27%)  build/profile/catala/_targets/c/libcatala/catala_runtime.c:o_div_mon_mon [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+   881,009,553 ( 4.24%)  build/profile/catala/_targets/c/regime_general/Rg_liquidation.c:closure_sam_exact [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+   880,939,692 ( 4.24%)  /home/rubin/microsim/build/profile/catala/_targets/c/libcatala/Decimal_fr.c:DecimalFr__somme
+   880,939,692 ( 4.24%)  build/profile/catala/_targets/c/libcatala/Decimal_fr.c:DecimalFr__somme [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+   880,592,071 ( 4.24%)  ???:0x000000000019e720 [???]
+   864,314,287 ( 4.16%)  /home/rubin/microsim/build/profile/catala/_targets/c/libcatala/Decimal_fr.c:closure_somme
+   864,314,287 ( 4.16%)  build/profile/catala/_targets/c/libcatala/Decimal_fr.c:closure_somme [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+   808,836,154 ( 3.89%)  ???:0x000000000019f5a0 [???]
+   807,599,848 ( 3.88%)  ???:__gmpq_add [/usr/lib/x86_64-linux-gnu/libgmp.so.10.5.0]
+   784,494,832 ( 3.77%)  ???:__gmpz_mul [/usr/lib/x86_64-linux-gnu/libgmp.so.10.5.0]
+   778,704,115 ( 3.75%)  /home/rubin/microsim/build/profile/catala/_targets/c/libcatala/Date_internal.c:DateInternal__of_ymd
+   777,901,736 ( 3.74%)  build/profile/catala/_targets/c/libcatala/Date_fr.c:DateFr__vers_annee_mois_jour [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+   756,092,048 ( 3.64%)  /home/rubin/microsim/build/profile/catala/_targets/c/libcatala/catala_runtime.c:o_add_int_int
+   756,092,048 ( 3.64%)  build/profile/catala/_targets/c/libcatala/catala_runtime.c:o_add_int_int [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+   754,485,539 ( 3.63%)  /home/rubin/microsim/build/profile/catala/_targets/c/libcatala/catala_runtime.c:catala_new_money
+   754,485,539 ( 3.63%)  build/profile/catala/_targets/c/libcatala/catala_runtime.c:catala_new_money [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+   722,126,607 ( 3.47%)  build/profile/catala/_targets/c/libcatala/Date_internal.c:DateInternal__of_ymd [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+   687,471,249 ( 3.31%)  /usr/include/x86_64-linux-gnu/gmp.h:o_minus_int
+   673,050,353 ( 3.24%)  /home/rubin/microsim/build/profile/catala/_targets/c/libcatala/Date_internal.c:DateInternal__to_ymd
+   673,050,353 ( 3.24%)  build/profile/catala/_targets/c/libcatala/Date_internal.c:DateInternal__to_ymd [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+   632,372,946 ( 3.04%)  /home/rubin/microsim/build/profile/catala/_targets/c/libcatala/Date_fr.c:DateFr__acces_annee
+   632,372,946 ( 3.04%)  build/profile/catala/_targets/c/libcatala/Date_fr.c:DateFr__acces_annee [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+   604,983,763 ( 2.91%)  build/profile/catala/_targets/c/regime_general/Rg_liquidation.c:closure_annees_retenues [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+   581,131,516 ( 2.80%)  ???:__gmpn_gcd_1 [/usr/lib/x86_64-linux-gnu/libgmp.so.10.5.0]
+   560,629,115 ( 2.70%)  ???:__gmpz_add [/usr/lib/x86_64-linux-gnu/libgmp.so.10.5.0]
+   527,929,261 ( 2.54%)  /home/rubin/microsim/build/profile/catala/_targets/c/libcatala/Integer_fr.c:IntegerFr__somme
+   527,929,261 ( 2.54%)  build/profile/catala/_targets/c/libcatala/Integer_fr.c:IntegerFr__somme [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+   508,573,376 ( 2.45%)  ???:0x000000000019e5b0 [???]
+   497,505,928 ( 2.39%)  /home/rubin/microsim/build/profile/catala/_targets/c/libcatala/Integer_fr.c:closure_somme
+   497,505,928 ( 2.39%)  build/profile/catala/_targets/c/libcatala/Integer_fr.c:closure_somme [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+   488,522,875 ( 2.35%)  /home/rubin/microsim/src/legislation/lots_rg.cpp:microsim::legislation::LotServiceRg::executer(microsim::legislation::ContexteRg const&, std::chrono::year)
+   488,156,478 ( 2.35%)  include/microsim/legislation/backend.hpp:microsim::legislation::LotServiceRg::executer(microsim::legislation::ContexteRg const&, std::chrono::year)
+   488,156,124 ( 2.35%)  include/microsim/legislation/backend.hpp:microsim::legislation::LegislationBackendRef::LegislationBackendRef<microsim::bench::TimedBackend<microsim::legislation::CatalaBackend> >(microsim::bench::TimedBackend<microsim::legislation::CatalaBackend> const&)::{lambda(void const*, std::chrono::year, microsim::legislation::ServiceRgIn const&, microsim::legislation::ServiceRgOut const&)#1}::_FUN(void const*, std::chrono::year, microsim::legislation::ServiceRgIn const&, microsim::legislation::ServiceRgOut const&) [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+   488,154,118 ( 2.35%)  bench/bench_support.hpp:microsim::legislation::LegislationBackendRef::LegislationBackendRef<microsim::bench::TimedBackend<microsim::legislation::CatalaBackend> >(microsim::bench::TimedBackend<microsim::legislation::CatalaBackend> const&)::{lambda(void const*, std::chrono::year, microsim::legislation::ServiceRgIn const&, microsim::legislation::ServiceRgOut const&)#1}::_FUN(void const*, std::chrono::year, microsim::legislation::ServiceRgIn const&, microsim::legislation::ServiceRgOut const&)
+   488,149,929 ( 2.35%)  /home/rubin/microsim/src/legislation/catala_backend.cpp:microsim::legislation::CatalaBackend::service_rg(std::chrono::year, microsim::legislation::ServiceRgIn const&, microsim::legislation::ServiceRgOut const&) const
+   488,149,693 ( 2.35%)  src/legislation/catala_backend.cpp:microsim::legislation::CatalaBackend::service_rg(std::chrono::year, microsim::legislation::ServiceRgIn const&, microsim::legislation::ServiceRgOut const&) const [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+   484,331,020 ( 2.33%)  /home/rubin/microsim/src/legislation/catala_backend.cpp:microsim::legislation::(anonymous namespace)::service_row(void const*, unsigned long)
+   474,910,987 ( 2.28%)  /home/rubin/microsim/include/microsim/table/group_index.hpp:microsim::GroupIndex<microsim::Id<microsim::PersonTag, unsigned int>, microsim::Id<microsim::DroitsRgTag, unsigned int> >::from_keys(microsim::ColumnView<microsim::Id<microsim::PersonTag, unsigned int> const, microsim::Id<microsim::DroitsRgTag, unsigned int> >, unsigned long)
+   473,501,975 ( 2.28%)  build/profile/catala/_targets/c/regime_general/Rg_liquidation.c:RgLiquidation__decote_rg [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+   447,086,163 ( 2.15%)  /home/rubin/microsim/build/profile/catala/_targets/c/libcatala/catala_runtime.c:o_gt
+   447,086,163 ( 2.15%)  build/profile/catala/_targets/c/libcatala/catala_runtime.c:o_gt [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+   410,389,028 ( 1.97%)  build/profile/catala/_targets/c/libcatala/catala_runtime.c:o_minus_int [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+   392,467,630 ( 1.89%)  ???:0x000000000019f350 [???]
+   392,467,392 ( 1.89%)  ???:GOMP_parallel [/usr/lib/x86_64-linux-gnu/libgomp.so.1.0.0]
+   379,512,576 ( 1.83%)  ???:__gmpn_mul [/usr/lib/x86_64-linux-gnu/libgmp.so.10.5.0]
+   373,994,460 ( 1.80%)  src/legislation/catala_backend.cpp:microsim::legislation::(anonymous namespace)::service_row(void const*, unsigned long) [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+   371,385,254 ( 1.79%)  include/microsim/table/group_index.hpp:microsim::GroupIndex<microsim::Id<microsim::PersonTag, unsigned int>, microsim::Id<microsim::DroitsRgTag, unsigned int> >::from_keys(microsim::ColumnView<microsim::Id<microsim::PersonTag, unsigned int> const, microsim::Id<microsim::DroitsRgTag, unsigned int> >, unsigned long) [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+   370,214,991 ( 1.78%)  ???:__gmpn_gcd_11 [/usr/lib/x86_64-linux-gnu/libgmp.so.10.5.0]
+   356,695,605 ( 1.72%)  /home/rubin/microsim/src/engine/transitions.cpp:microsim::Transitions::run(microsim::View<microsim::Access<microsim::Reads<microsim::persons::Sex, microsim::persons::Diploma, microsim::persons::BirthDate, microsim::episodes::Person, microsim::episodes::Start, microsim::episodes::State, microsim::unions::PartnerA, microsim::unions::PartnerB>, microsim::ReadsLagged<microsim::persons::PlannedRetirement>, microsim::Writes<microsim::persons::DeathDate, microsim::episodes::End, microsim::unions::End, microsim::unions::EndReason>, microsim::Appends<microsim::Episodes, microsim::AlignmentLog> >, microsim::Population>, microsim::YearContext const&) const
+   349,272,217 ( 1.68%)  /home/rubin/microsim/build/profile/catala/_targets/c/regime_general/Rg_service.c:RgService__revalorisation_rg
+   349,272,217 ( 1.68%)  build/profile/catala/_targets/c/regime_general/Rg_service.c:RgService__revalorisation_rg [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+   343,539,160 ( 1.65%)  src/engine/transitions.cpp:microsim::Transitions::run(microsim::View<microsim::Access<microsim::Reads<microsim::persons::Sex, microsim::persons::Diploma, microsim::persons::BirthDate, microsim::episodes::Person, microsim::episodes::Start, microsim::episodes::State, microsim::unions::PartnerA, microsim::unions::PartnerB>, microsim::ReadsLagged<microsim::persons::PlannedRetirement>, microsim::Writes<microsim::persons::DeathDate, microsim::episodes::End, microsim::unions::End, microsim::unions::EndReason>, microsim::Appends<microsim::Episodes, microsim::AlignmentLog> >, microsim::Population>, microsim::YearContext const&) const [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+   340,365,804 ( 1.64%)  ???:__gmpz_tdiv_q_2exp [/usr/lib/x86_64-linux-gnu/libgmp.so.10.5.0]
+   293,038,821 ( 1.41%)  ???:0x000000000019ede0 [???]
+   282,727,767 ( 1.36%)  ???:__gmpq_init [/usr/lib/x86_64-linux-gnu/libgmp.so.10.5.0]
+   276,952,163 ( 1.33%)  build/profile/catala/_targets/c/regime_general/Rg_liquidation.c:closure_duree_assurance [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+   270,247,376 ( 1.30%)  /home/rubin/microsim/include/microsim/table/group_index.hpp:microsim::GroupIndex<microsim::Id<microsim::PersonTag, unsigned int>, microsim::Id<microsim::EpisodeTag, unsigned int> >::from_keys(microsim::ColumnView<microsim::Id<microsim::PersonTag, unsigned int> const, microsim::Id<microsim::EpisodeTag, unsigned int> >, unsigned long)
+   259,778,722 ( 1.25%)  ???:0x000000000019ef50 [???]
+   254,570,393 ( 1.22%)  src/legislation/catala_backend.cpp:microsim::legislation::detail::acquisition_entree(microsim::legislation::detail::AcquisitionBatch const&, unsigned long, RgAcquisition__AcquisitionAnnuelle_in&) [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+   251,619,882 ( 1.21%)  /home/rubin/microsim/build/profile/catala/_targets/c/regime_general/Rg_liquidation.c:closure_duree_assurance__1
+   251,619,882 ( 1.21%)  build/profile/catala/_targets/c/regime_general/Rg_liquidation.c:closure_duree_assurance__1 [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+   251,116,820 ( 1.21%)  build/profile/catala/_targets/c/regime_general/Rg_liquidation.c:closure_trimestres_surcote_potentiels [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+   243,990,497 ( 1.17%)  src/legislation/catala_glue.hpp:microsim::legislation::detail::acquisition_entree(microsim::legislation::detail::AcquisitionBatch const&, unsigned long, RgAcquisition__AcquisitionAnnuelle_in&)
+   242,898,565 ( 1.17%)  /home/rubin/microsim/src/engine/transitions.cpp:microsim::Transitions::run(microsim::View<microsim::Access<microsim::Reads<microsim::persons::Sex, microsim::persons::Diploma, microsim::persons::BirthDate, microsim::episodes::Person, microsim::episodes::Start, microsim::episodes::State, microsim::unions::PartnerA, microsim::unions::PartnerB>, microsim::ReadsLagged<microsim::persons::PlannedRetirement>, microsim::Writes<microsim::persons::DeathDate, microsim::episodes::End, microsim::unions::End, microsim::unions::EndReason>, microsim::Appends<microsim::Episodes, microsim::AlignmentLog> >, microsim::Population>, microsim::YearContext const&) const [clone ._omp_fn.2]
+   241,089,580 ( 1.16%)  build/profile/catala/_targets/c/libcatala/catala_runtime.c:embed [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+   237,552,230 ( 1.14%)  /home/rubin/microsim/build/profile/catala/_targets/c/libcatala/catala_runtime.c:o_gte
+   237,552,230 ( 1.14%)  build/profile/catala/_targets/c/libcatala/catala_runtime.c:o_gte [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+   217,106,899 ( 1.04%)  /home/rubin/microsim/build/profile/catala/_targets/c/libcatala/catala_runtime.c:o_div_int_int
+   217,106,899 ( 1.04%)  build/profile/catala/_targets/c/libcatala/catala_runtime.c:o_div_int_int [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+   217,080,675 ( 1.04%)  /home/rubin/microsim/build/profile/catala/_targets/c/libcatala/dates_calc.c:dc_make_date
+   217,080,675 ( 1.04%)  build/profile/catala/_targets/c/libcatala/dates_calc.c:dc_make_date [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+   202,286,046 ( 0.97%)  include/microsim/table/group_index.hpp:microsim::GroupIndex<microsim::Id<microsim::PersonTag, unsigned int>, microsim::Id<microsim::EpisodeTag, unsigned int> >::from_keys(microsim::ColumnView<microsim::Id<microsim::PersonTag, unsigned int> const, microsim::Id<microsim::EpisodeTag, unsigned int> >, unsigned long) [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+   186,554,650 ( 0.90%)  /home/rubin/microsim/build/profile/catala/_targets/c/regime_general/Rg_parametres.c:RgParametres__parametres_generation
+   186,554,650 ( 0.90%)  build/profile/catala/_targets/c/regime_general/Rg_parametres.c:RgParametres__parametres_generation [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+   186,407,350 ( 0.90%)  /home/rubin/microsim/build/profile/catala/_targets/c/libcatala/catala_runtime.c:o_length
+   186,407,350 ( 0.90%)  build/profile/catala/_targets/c/libcatala/catala_runtime.c:o_length [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+   185,556,230 ( 0.89%)  ???:__gmpz_init [/usr/lib/x86_64-linux-gnu/libgmp.so.10.5.0]
+   185,070,478 ( 0.89%)  ???:__gmpn_copyi [/usr/lib/x86_64-linux-gnu/libgmp.so.10.5.0]
+   182,933,680 ( 0.88%)  build/profile/catala/_targets/c/libcatala/catala_runtime.c:catala_new_int [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+   182,484,588 ( 0.88%)  ???:0x000000000019f5c0 [???]
+   180,975,045 ( 0.87%)  /home/rubin/microsim/build/profile/catala/_targets/c/libcatala/catala_runtime.c:catala_set_array
+   180,975,045 ( 0.87%)  build/profile/catala/_targets/c/libcatala/catala_runtime.c:catala_set_array [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+   180,501,812 ( 0.87%)  /home/rubin/microsim/build/profile/catala/_targets/c/libcatala/Integer_fr.c:IntegerFr__min
+   180,501,812 ( 0.87%)  build/profile/catala/_targets/c/libcatala/Integer_fr.c:IntegerFr__min [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+   179,214,272 ( 0.86%)  ???:__gmpn_mul_basecase [/usr/lib/x86_64-linux-gnu/libgmp.so.10.5.0]
+   178,366,634 ( 0.86%)  /home/rubin/microsim/build/profile/catala/_targets/c/libcatala/catala_runtime.c:o_toint_rat
+   178,366,634 ( 0.86%)  build/profile/catala/_targets/c/libcatala/catala_runtime.c:o_toint_rat [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+   173,553,009 ( 0.83%)  /home/rubin/microsim/build/profile/catala/_targets/c/libcatala/catala_runtime.c:catala_realloc
+   172,148,018 ( 0.83%)  /home/rubin/microsim/build/profile/catala/_targets/c/libcatala/Decimal_fr.c:DecimalFr__arrondi_par_exces
+   172,148,018 ( 0.83%)  build/profile/catala/_targets/c/libcatala/Decimal_fr.c:DecimalFr__arrondi_par_exces [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+   166,607,632 ( 0.80%)  ???:__gmpz_cmp [/usr/lib/x86_64-linux-gnu/libgmp.so.10.5.0]
+   166,490,886 ( 0.80%)  /home/rubin/microsim/build/profile/catala/_targets/c/regime_general/Rg_liquidation.c:closure_meilleures_annees__4
+   166,490,886 ( 0.80%)  build/profile/catala/_targets/c/regime_general/Rg_liquidation.c:closure_meilleures_annees__4 [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+   159,191,095 ( 0.77%)  build/profile/catala/_targets/c/libcatala/dates_calc.c:dc_is_valid_date [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+   145,486,419 ( 0.70%)  build/profile/catala/_targets/c/libcatala/catala_runtime.c:round_div [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+   137,598,099 ( 0.66%)  build/profile/catala/_targets/c/libcatala/Decimal_fr.c:DecimalFr__troncature [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+   136,612,827 ( 0.66%)  /home/rubin/microsim/build/profile/catala/_targets/c/libcatala/catala_runtime.c:catala_some
+   136,612,827 ( 0.66%)  build/profile/catala/_targets/c/libcatala/catala_runtime.c:catala_some [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+   134,618,649 ( 0.65%)  build/profile/catala/_targets/c/libcatala/catala_runtime.c:catala_realloc [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+   124,735,617 ( 0.60%)  /home/rubin/microsim/build/profile/catala/_targets/c/libcatala/catala_runtime.c:o_mult_mon_rat
+   124,735,617 ( 0.60%)  build/profile/catala/_targets/c/libcatala/catala_runtime.c:o_mult_mon_rat [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+   124,596,706 ( 0.60%)  ???:0x000000000019f3b0 [???]
+   123,090,836 ( 0.59%)  ???:__gmpz_tdiv_q [/usr/lib/x86_64-linux-gnu/libgmp.so.10.5.0]
+   122,632,097 ( 0.59%)  ???:0x000000000019e8b0 [???]
+   122,529,428 ( 0.59%)  /home/rubin/microsim/build/profile/catala/_targets/c/libcatala/List_fr.c:ListFr__sequence
+   122,529,428 ( 0.59%)  build/profile/catala/_targets/c/libcatala/List_fr.c:ListFr__sequence [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+   120,351,179 ( 0.58%)  /home/rubin/microsim/build/profile/catala/_targets/c/libcatala/List_internal.c:ListInternal__sequence
+   120,304,605 ( 0.58%)  build/profile/catala/_targets/c/libcatala/List_internal.c:ListInternal__sequence [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+   116,148,677 ( 0.56%)  /home/rubin/microsim/build/profile/catala/_targets/c/libcatala/catala_runtime.c:o_sub_rat_rat
+   116,148,677 ( 0.56%)  build/profile/catala/_targets/c/libcatala/catala_runtime.c:o_sub_rat_rat [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+   109,245,168 ( 0.53%)  src/legislation/catala_glue.hpp:microsim::legislation::(anonymous namespace)::service_row(void const*, unsigned long)
+   107,002,434 ( 0.51%)  ???:__gmpn_mul_1 [/usr/lib/x86_64-linux-gnu/libgmp.so.10.5.0]
+   106,907,847 ( 0.51%)  /home/rubin/microsim/build/profile/catala/_targets/c/libcatala/List_fr.c:ListFr__nieme_element
+   106,907,847 ( 0.51%)  build/profile/catala/_targets/c/libcatala/List_fr.c:ListFr__nieme_element [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+   105,834,493 ( 0.51%)  /home/rubin/microsim/build/profile/catala/_targets/c/libcatala/catala_runtime.c:catala_new_date
+   105,834,493 ( 0.51%)  build/profile/catala/_targets/c/libcatala/catala_runtime.c:catala_new_date [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+   101,145,699 ( 0.49%)  /home/rubin/microsim/build/profile/catala/_targets/c/libcatala/catala_runtime.c:o_sub_int_int
+   101,145,699 ( 0.49%)  build/profile/catala/_targets/c/libcatala/catala_runtime.c:o_sub_int_int [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+   100,664,530 ( 0.48%)  ???:0x000000000019eb60 [???]
+   100,409,778 ( 0.48%)  ???:__gmpq_sub [/usr/lib/x86_64-linux-gnu/libgmp.so.10.5.0]
+    98,399,469 ( 0.47%)  ???:__gmpn_rshift [/usr/lib/x86_64-linux-gnu/libgmp.so.10.5.0]
+    96,271,491 ( 0.46%)  ???:__gmpn_divexact_1 [/usr/lib/x86_64-linux-gnu/libgmp.so.10.5.0]
+    90,031,711 ( 0.43%)  ???:__gmpz_sub [/usr/lib/x86_64-linux-gnu/libgmp.so.10.5.0]
+    89,759,567 ( 0.43%)  /home/rubin/microsim/build/profile/catala/_targets/c/libcatala/catala_runtime.c:o_mult_mon_int
+    89,759,567 ( 0.43%)  build/profile/catala/_targets/c/libcatala/catala_runtime.c:o_mult_mon_int [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+    87,015,496 ( 0.42%)  ???:0x000000000019eb10 [???]
+    85,101,885 ( 0.41%)  /home/rubin/microsim/build/profile/catala/_targets/c/libcatala/Date_fr.c:DateFr__acces_jour
+    85,101,885 ( 0.41%)  build/profile/catala/_targets/c/libcatala/Date_fr.c:DateFr__acces_jour [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+    82,469,163 ( 0.40%)  ???:0x000000000019f7a0 [???]
+    80,374,328 ( 0.39%)  ./malloc/./malloc/malloc.c:_int_malloc [/usr/lib/x86_64-linux-gnu/libc.so.6]
+    78,976,779 ( 0.38%)  /home/rubin/microsim/build/profile/catala/_targets/c/libcatala/catala_runtime.c:o_lt
+    78,976,779 ( 0.38%)  build/profile/catala/_targets/c/libcatala/catala_runtime.c:o_lt [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+    76,490,805 ( 0.37%)  /home/rubin/microsim/src/engine/bilan.cpp:microsim::bilan(microsim::EpisodeColumns const&, std::span<microsim::Id<microsim::EpisodeTag, unsigned int> const, 18446744073709551615ul>, microsim::Fenetre)
+    75,659,878 ( 0.36%)  ???:__gmpz_fits_slong_p [/usr/lib/x86_64-linux-gnu/libgmp.so.10.5.0]
+    74,725,515 ( 0.36%)  /home/rubin/microsim/src/engine/transitions.cpp:microsim::Transitions::run(microsim::View<microsim::Access<microsim::Reads<microsim::persons::Sex, microsim::persons::Diploma, microsim::persons::BirthDate, microsim::episodes::Person, microsim::episodes::Start, microsim::episodes::State, microsim::unions::PartnerA, microsim::unions::PartnerB>, microsim::ReadsLagged<microsim::persons::PlannedRetirement>, microsim::Writes<microsim::persons::DeathDate, microsim::episodes::End, microsim::unions::End, microsim::unions::EndReason>, microsim::Appends<microsim::Episodes, microsim::AlignmentLog> >, microsim::Population>, microsim::YearContext const&) const [clone ._omp_fn.0]
+    74,446,396 ( 0.36%)  /home/rubin/microsim/build/profile/catala/_targets/c/libcatala/catala_runtime.c:o_div_rat_rat
+    74,446,396 ( 0.36%)  build/profile/catala/_targets/c/libcatala/catala_runtime.c:o_div_rat_rat [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+    74,383,583 ( 0.36%)  build/profile/catala/_targets/c/libcatala/dates_calc.c:dc_days_in_month [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+    71,513,353 ( 0.34%)  ???:0x000000000019ef10 [???]
+    70,785,170 ( 0.34%)  include/microsim/engine/hazard.hpp:microsim::Transitions::run(microsim::View<microsim::Access<microsim::Reads<microsim::persons::Sex, microsim::persons::Diploma, microsim::persons::BirthDate, microsim::episodes::Person, microsim::episodes::Start, microsim::episodes::State, microsim::unions::PartnerA, microsim::unions::PartnerB>, microsim::ReadsLagged<microsim::persons::PlannedRetirement>, microsim::Writes<microsim::persons::DeathDate, microsim::episodes::End, microsim::unions::End, microsim::unions::EndReason>, microsim::Appends<microsim::Episodes, microsim::AlignmentLog> >, microsim::Population>, microsim::YearContext const&) const [clone ._omp_fn.2]
+    69,963,139 ( 0.34%)  ???:0x000000000019f0e0 [???]
+    68,802,243 ( 0.33%)  ???:__gmpz_add_ui [/usr/lib/x86_64-linux-gnu/libgmp.so.10.5.0]
+    68,587,673 ( 0.33%)  /home/rubin/microsim/build/profile/catala/_targets/c/libcatala/Date_fr.c:DateFr__acces_mois
+    68,587,673 ( 0.33%)  build/profile/catala/_targets/c/libcatala/Date_fr.c:DateFr__acces_mois [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+    68,491,647 ( 0.33%)  /home/rubin/microsim/src/engine/bilan.cpp:microsim::episodes_depuis(microsim::EpisodeColumns const&, std::span<microsim::Id<microsim::EpisodeTag, unsigned int> const, 18446744073709551615ul>, std::chrono::time_point<std::chrono::_V2::system_clock, std::chrono::duration<long, std::ratio<86400l, 1l> > >)
+    68,293,763 ( 0.33%)  ???:0x000000000019f5d0 [???]
+    65,737,087 ( 0.32%)  ???:0x000000000019ec70 [???]
+    65,622,427 ( 0.32%)  ???:__gmpq_div [/usr/lib/x86_64-linux-gnu/libgmp.so.10.5.0]
+    61,304,561 ( 0.29%)  include/microsim/types.hpp:microsim::GroupIndex<microsim::Id<microsim::PersonTag, unsigned int>, microsim::Id<microsim::DroitsRgTag, unsigned int> >::from_keys(microsim::ColumnView<microsim::Id<microsim::PersonTag, unsigned int> const, microsim::Id<microsim::DroitsRgTag, unsigned int> >, unsigned long)
+    59,713,571 ( 0.29%)  ./malloc/./malloc/malloc.c:free [/usr/lib/x86_64-linux-gnu/libc.so.6]
+    58,757,316 ( 0.28%)  /home/rubin/microsim/build/profile/catala/_targets/c/libcatala/catala_runtime.c:catala_free_all
+    58,757,316 ( 0.28%)  build/profile/catala/_targets/c/libcatala/catala_runtime.c:catala_free_all [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+    57,856,233 ( 0.28%)  build/profile/_deps/random123-src/include/Random123/philox.h:microsim::Transitions::run(microsim::View<microsim::Access<microsim::Reads<microsim::persons::Sex, microsim::persons::Diploma, microsim::persons::BirthDate, microsim::episodes::Person, microsim::episodes::Start, microsim::episodes::State, microsim::unions::PartnerA, microsim::unions::PartnerB>, microsim::ReadsLagged<microsim::persons::PlannedRetirement>, microsim::Writes<microsim::persons::DeathDate, microsim::episodes::End, microsim::unions::End, microsim::unions::EndReason>, microsim::Appends<microsim::Episodes, microsim::AlignmentLog> >, microsim::Population>, microsim::YearContext const&) const [clone ._omp_fn.2]
+    57,326,368 ( 0.28%)  /home/rubin/microsim/src/population/synthetic.cpp:microsim::generate_synthetic_population(microsim::rng::Seed, microsim::SyntheticParams const&, microsim::ValidationBounds const&, microsim::rng::Replication)
+    57,270,487 ( 0.28%)  src/population/synthetic.cpp:microsim::generate_synthetic_population(microsim::rng::Seed, microsim::SyntheticParams const&, microsim::ValidationBounds const&, microsim::rng::Replication) [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+    57,105,794 ( 0.27%)  ???:0x000000000019e6a0 [???]
+    56,867,160 ( 0.27%)  ???:__gmpn_divrem_1 [/usr/lib/x86_64-linux-gnu/libgmp.so.10.5.0]
+    56,577,508 ( 0.27%)  /usr/include/x86_64-linux-gnu/gmp.h:DateInternal__of_ymd
+    55,777,249 ( 0.27%)  ???:__gmpz_get_si [/usr/lib/x86_64-linux-gnu/libgmp.so.10.5.0]
+    53,693,709 ( 0.26%)  src/engine/transitions.cpp:microsim::Transitions::run(microsim::View<microsim::Access<microsim::Reads<microsim::persons::Sex, microsim::persons::Diploma, microsim::persons::BirthDate, microsim::episodes::Person, microsim::episodes::Start, microsim::episodes::State, microsim::unions::PartnerA, microsim::unions::PartnerB>, microsim::ReadsLagged<microsim::persons::PlannedRetirement>, microsim::Writes<microsim::persons::DeathDate, microsim::episodes::End, microsim::unions::End, microsim::unions::EndReason>, microsim::Appends<microsim::Episodes, microsim::AlignmentLog> >, microsim::Population>, microsim::YearContext const&) const [clone ._omp_fn.0] [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+    52,865,328 ( 0.25%)  ???:__gmpn_div_q [/usr/lib/x86_64-linux-gnu/libgmp.so.10.5.0]
+    52,350,590 ( 0.25%)  ???:0x000000000019edc0 [???]
+    52,074,326 ( 0.25%)  ???:__gmpz_fdiv_q [/usr/lib/x86_64-linux-gnu/libgmp.so.10.5.0]
+    51,067,708 ( 0.25%)  ./malloc/./malloc/malloc.c:_int_free [/usr/lib/x86_64-linux-gnu/libc.so.6]
+    50,909,868 ( 0.24%)  src/engine/transitions.cpp:microsim::(anonymous namespace)::death_pieces(microsim::EngineParams const&, microsim::HazardScales const&, microsim::Sex, std::chrono::time_point<std::chrono::_V2::system_clock, std::chrono::duration<long, std::ratio<86400l, 1l> > >, std::chrono::time_point<std::chrono::_V2::system_clock, std::chrono::duration<long, std::ratio<86400l, 1l> > >, std::chrono::time_point<std::chrono::_V2::system_clock, std::chrono::duration<long, std::ratio<86400l, 1l> > >) [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+    50,645,027 ( 0.24%)  src/engine/bilan.cpp:microsim::episodes_depuis(microsim::EpisodeColumns const&, std::span<microsim::Id<microsim::EpisodeTag, unsigned int> const, 18446744073709551615ul>, std::chrono::time_point<std::chrono::_V2::system_clock, std::chrono::duration<long, std::ratio<86400l, 1l> > >) [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+    50,519,248 ( 0.24%)  /home/rubin/microsim/src/population/synthetic.cpp:microsim::generate_synthetic_population(microsim::rng::Seed, microsim::SyntheticParams const&, microsim::ValidationBounds const&, microsim::rng::Replication) [clone ._omp_fn.0]
+    50,517,676 ( 0.24%)  src/population/synthetic.cpp:microsim::generate_synthetic_population(microsim::rng::Seed, microsim::SyntheticParams const&, microsim::ValidationBounds const&, microsim::rng::Replication) [clone ._omp_fn.0] [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+    50,500,511 ( 0.24%)  src/population/synthetic.cpp:microsim::(anonymous namespace)::UnitGenerator::run(unsigned int) [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+    50,439,529 ( 0.24%)  /home/rubin/microsim/src/legislation/lots_rg.cpp:microsim::legislation::LotLiquidationRg::carriere(microsim::legislation::DroitsRgColumns const&, std::span<microsim::Id<microsim::DroitsRgTag, unsigned int> const, 18446744073709551615ul>)
+    49,765,925 ( 0.24%)  /home/rubin/microsim/build/profile/catala/_targets/c/libcatala/List_internal.c:ListInternal__nth_element
+    49,765,925 ( 0.24%)  build/profile/catala/_targets/c/libcatala/List_internal.c:ListInternal__nth_element [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+    49,410,482 ( 0.24%)  /home/rubin/microsim/build/profile/catala/_targets/c/libcatala/catala_runtime.c:o_round_rat
+    49,410,482 ( 0.24%)  build/profile/catala/_targets/c/libcatala/catala_runtime.c:o_round_rat [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+    48,091,298 ( 0.23%)  ./malloc/./malloc/malloc.c:malloc [/usr/lib/x86_64-linux-gnu/libc.so.6]
+    48,052,284 ( 0.23%)  /home/rubin/microsim/build/profile/catala/_targets/c/libcatala/dates_calc.c:dc_compare_dates
+    48,052,284 ( 0.23%)  build/profile/catala/_targets/c/libcatala/dates_calc.c:dc_compare_dates [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+    48,015,310 ( 0.23%)  /home/rubin/microsim/build/profile/catala/_targets/c/libcatala/catala_runtime.c:o_add_dat_dur
+    48,015,310 ( 0.23%)  build/profile/catala/_targets/c/libcatala/catala_runtime.c:o_add_dat_dur [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+    46,906,376 ( 0.23%)  /home/rubin/microsim/src/legislation/baremes_rg.cpp:microsim::legislation::coefficient(microsim::legislation::TableCoefficientsRg const&, std::chrono::year)
+    46,614,570 ( 0.22%)  /usr/include/c++/13/chrono:microsim::Transitions::run(microsim::View<microsim::Access<microsim::Reads<microsim::persons::Sex, microsim::persons::Diploma, microsim::persons::BirthDate, microsim::episodes::Person, microsim::episodes::Start, microsim::episodes::State, microsim::unions::PartnerA, microsim::unions::PartnerB>, microsim::ReadsLagged<microsim::persons::PlannedRetirement>, microsim::Writes<microsim::persons::DeathDate, microsim::episodes::End, microsim::unions::End, microsim::unions::EndReason>, microsim::Appends<microsim::Episodes, microsim::AlignmentLog> >, microsim::Population>, microsim::YearContext const&) const [clone ._omp_fn.2]
+    45,708,090 ( 0.22%)  ./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S:__memcpy_avx_unaligned_erms [/usr/lib/x86_64-linux-gnu/libc.so.6]
+    44,852,612 ( 0.22%)  /home/rubin/microsim/src/legislation/catala_glue.cpp:microsim::legislation::detail::to_trimestres(__mpz_struct const*)
+    44,852,612 ( 0.22%)  src/legislation/catala_glue.cpp:microsim::legislation::detail::to_trimestres(__mpz_struct const*) [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+    44,267,424 ( 0.21%)  ???:0x000000000019f300 [???]
+    43,510,142 ( 0.21%)  ???:__gmpz_tdiv_qr [/usr/lib/x86_64-linux-gnu/libgmp.so.10.5.0]
+    43,332,702 ( 0.21%)  ???:0x000000000019e830 [???]
+    42,733,600 ( 0.21%)  ???:__gmpz_mul_ui [/usr/lib/x86_64-linux-gnu/libgmp.so.10.5.0]
+    42,220,988 ( 0.20%)  src/engine/bilan.cpp:microsim::bilan(microsim::EpisodeColumns const&, std::span<microsim::Id<microsim::EpisodeTag, unsigned int> const, 18446744073709551615ul>, microsim::Fenetre) [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+    39,525,173 ( 0.19%)  /home/rubin/microsim/src/legislation/lots_rg.cpp:microsim::legislation::LotAcquisitionRg::ajouter(microsim::Id<microsim::PersonTag, unsigned int>, microsim::BilanAnnuel const&)
+    39,392,396 ( 0.19%)  /home/rubin/microsim/src/engine/births.cpp:microsim::Births::run(microsim::View<microsim::Access<microsim::Reads<microsim::persons::Sex, microsim::persons::BirthDate, microsim::persons::DeathDate, microsim::persons::Household, microsim::unions::PartnerA, microsim::unions::PartnerB, microsim::unions::Start, microsim::unions::End, microsim::filiations::Parent, microsim::filiations::Child>, microsim::Appends<microsim::Persons, microsim::Filiations, microsim::AlignmentLog> >, microsim::Population>, microsim::YearContext const&) const
+    38,949,052 ( 0.19%)  build/profile/catala/_targets/c/regime_general/Rg_service.c:closure_assert__1 [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+    38,949,052 ( 0.19%)  build/profile/catala/_targets/c/regime_general/Rg_service.c:closure_assert__2 [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+    38,934,360 ( 0.19%)  /usr/include/x86_64-linux-gnu/bits/string_fortified.h:catala_realloc
+    38,014,201 ( 0.18%)  /home/rubin/microsim/build/profile/catala/_targets/c/libcatala/Money_fr.c:MoneyFr__min
+    38,014,201 ( 0.18%)  build/profile/catala/_targets/c/libcatala/Money_fr.c:MoneyFr__min [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+    36,263,345 ( 0.17%)  ???:0x000000000019e670 [???]
+    35,109,504 ( 0.17%)  ./malloc/./malloc/malloc.c:_int_free_merge_chunk [/usr/lib/x86_64-linux-gnu/libc.so.6]
+    34,963,845 ( 0.17%)  ./math/./w_log_template.c:log@@GLIBC_2.29 [/usr/lib/x86_64-linux-gnu/libm.so.6]
+    34,341,105 ( 0.17%)  /home/rubin/microsim/build/profile/catala/_targets/c/libcatala/catala_runtime.c:catala_new_bool
+    34,341,105 ( 0.17%)  build/profile/catala/_targets/c/libcatala/catala_runtime.c:catala_new_bool [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+    32,743,715 ( 0.16%)  include/microsim/types.hpp:microsim::GroupIndex<microsim::Id<microsim::PersonTag, unsigned int>, microsim::Id<microsim::EpisodeTag, unsigned int> >::from_keys(microsim::ColumnView<microsim::Id<microsim::PersonTag, unsigned int> const, microsim::Id<microsim::EpisodeTag, unsigned int> >, unsigned long)
+    32,391,680 ( 0.16%)  /home/rubin/microsim/build/profile/catala/_targets/c/libcatala/dates_calc.c:dc_add_dates
+    32,391,680 ( 0.16%)  build/profile/catala/_targets/c/libcatala/dates_calc.c:dc_add_dates [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+    31,842,700 ( 0.15%)  ???:0x000000000019e710 [???]
+    31,715,095 ( 0.15%)  ???:0x0000000004bb0340 [???]
+    31,670,522 ( 0.15%)  src/population/synthetic.cpp:microsim::(anonymous namespace)::UnitGenerator::add_career(unsigned int) [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+    30,829,301 ( 0.15%)  src/engine/births.cpp:microsim::Births::run(microsim::View<microsim::Access<microsim::Reads<microsim::persons::Sex, microsim::persons::BirthDate, microsim::persons::DeathDate, microsim::persons::Household, microsim::unions::PartnerA, microsim::unions::PartnerB, microsim::unions::Start, microsim::unions::End, microsim::filiations::Parent, microsim::filiations::Child>, microsim::Appends<microsim::Persons, microsim::Filiations, microsim::AlignmentLog> >, microsim::Population>, microsim::YearContext const&) const [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+    30,671,514 ( 0.15%)  ???:0x000000000019e520 [???]
+    30,415,595 ( 0.15%)  ./math/../sysdeps/ieee754/dbl-64/e_log.c:__ieee754_log_fma [/usr/lib/x86_64-linux-gnu/libm.so.6]
+    29,849,512 ( 0.14%)  src/legislation/baremes_rg.cpp:microsim::legislation::coefficient(microsim::legislation::TableCoefficientsRg const&, std::chrono::year) [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+    28,658,430 ( 0.14%)  ???:__gmpz_set_ui [/usr/lib/x86_64-linux-gnu/libgmp.so.10.5.0]
+    27,655,615 ( 0.13%)  src/legislation/lots_rg.cpp:microsim::legislation::LotAcquisitionRg::ajouter(microsim::Id<microsim::PersonTag, unsigned int>, microsim::BilanAnnuel const&) [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+    27,086,146 ( 0.13%)  /home/rubin/microsim/build/profile/catala/_targets/c/libcatala/catala_runtime.c:o_torat_int
+    27,086,146 ( 0.13%)  build/profile/catala/_targets/c/libcatala/catala_runtime.c:o_torat_int [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+    25,694,390 ( 0.12%)  /home/rubin/microsim/src/legislation/catala_glue.cpp:microsim::legislation::detail::to_cents(__mpz_struct const*)
+    25,694,390 ( 0.12%)  src/legislation/catala_glue.cpp:microsim::legislation::detail::to_cents(__mpz_struct const*) [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+    24,667,622 ( 0.12%)  /usr/include/c++/13/bits/stl_vector.h:microsim::legislation::LotLiquidationRg::carriere(microsim::legislation::DroitsRgColumns const&, std::span<microsim::Id<microsim::DroitsRgTag, unsigned int> const, 18446744073709551615ul>)
+    24,563,781 ( 0.12%)  /home/rubin/microsim/src/legislation/catala_glue.cpp:microsim::legislation::detail::to_catala(std::chrono::time_point<std::chrono::_V2::system_clock, std::chrono::duration<long, std::ratio<86400l, 1l> > >)
+    23,386,541 ( 0.11%)  src/legislation/catala_backend.cpp:microsim::legislation::detail::liquidation_sortie(microsim::legislation::detail::LiquidationBatch const&, unsigned long, RgLiquidation__LiquidationRg const&) [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+    22,853,755 ( 0.11%)  /home/rubin/microsim/src/legislation/baremes_rg.cpp:microsim::legislation::BaremesRg::table(std::chrono::time_point<std::chrono::_V2::system_clock, std::chrono::duration<long, std::ratio<86400l, 1l> > >) const
+    22,848,355 ( 0.11%)  ./malloc/./malloc/malloc.c:_int_free_maybe_consolidate [/usr/lib/x86_64-linux-gnu/libc.so.6]
+    22,807,181 ( 0.11%)  src/legislation/baremes_rg.cpp:microsim::legislation::BaremesRg::table(std::chrono::time_point<std::chrono::_V2::system_clock, std::chrono::duration<long, std::ratio<86400l, 1l> > >) const [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+    22,223,412 ( 0.11%)  ???:__gmpn_tdiv_qr [/usr/lib/x86_64-linux-gnu/libgmp.so.10.5.0]
+    20,794,666 ( 0.10%)  /usr/include/c++/13/chrono:microsim::(anonymous namespace)::death_pieces(microsim::EngineParams const&, microsim::HazardScales const&, microsim::Sex, std::chrono::time_point<std::chrono::_V2::system_clock, std::chrono::duration<long, std::ratio<86400l, 1l> > >, std::chrono::time_point<std::chrono::_V2::system_clock, std::chrono::duration<long, std::ratio<86400l, 1l> > >, std::chrono::time_point<std::chrono::_V2::system_clock, std::chrono::duration<long, std::ratio<86400l, 1l> > >)
+    20,315,982 ( 0.10%)  /usr/include/x86_64-linux-gnu/gmp.h:round_div
+    20,034,612 ( 0.10%)  ???:__gmpn_add_n [/usr/lib/x86_64-linux-gnu/libgmp.so.10.5.0]
+    19,970,574 ( 0.10%)  /home/rubin/microsim/build/profile/catala/_targets/c/libcatala/catala_runtime.c:catala_new_duration
+    19,970,574 ( 0.10%)  build/profile/catala/_targets/c/libcatala/catala_runtime.c:catala_new_duration [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+    19,715,284 ( 0.09%)  /home/rubin/microsim/build/profile/catala/_targets/c/libcatala/catala_runtime.c:o_eq
+    19,715,284 ( 0.09%)  build/profile/catala/_targets/c/libcatala/catala_runtime.c:o_eq [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+    19,256,839 ( 0.09%)  src/legislation/catala_glue.cpp:microsim::legislation::detail::to_catala(std::chrono::time_point<std::chrono::_V2::system_clock, std::chrono::duration<long, std::ratio<86400l, 1l> > >) [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+    19,156,020 ( 0.09%)  ???:__gmpn_invert_limb [/usr/lib/x86_64-linux-gnu/libgmp.so.10.5.0]
+    18,979,423 ( 0.09%)  ???:0x000000000019e640 [???]
+    18,977,840 ( 0.09%)  ???:__gmpn_bdiv_dbm1c [/usr/lib/x86_64-linux-gnu/libgmp.so.10.5.0]
+    18,897,617 ( 0.09%)  /home/rubin/microsim/src/legislation/adaptation_rg.cpp:microsim::legislation::entree_acquisition_rg(microsim::BilanAnnuel const&, double)
+    18,678,814 ( 0.09%)  /usr/include/c++/13/bits/stl_algobase.h:microsim::GroupIndex<microsim::Id<microsim::PersonTag, unsigned int>, microsim::Id<microsim::EpisodeTag, unsigned int> >::from_keys(microsim::ColumnView<microsim::Id<microsim::PersonTag, unsigned int> const, microsim::Id<microsim::EpisodeTag, unsigned int> >, unsigned long)
+    18,366,659 ( 0.09%)  ./malloc/./malloc/malloc.c:malloc_consolidate [/usr/lib/x86_64-linux-gnu/libc.so.6]
+    17,438,321 ( 0.08%)  src/legislation/adaptation_rg.cpp:microsim::legislation::entree_acquisition_rg(microsim::BilanAnnuel const&, double) [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+    16,401,696 ( 0.08%)  src/engine/transitions.cpp:microsim::Transitions::run(microsim::View<microsim::Access<microsim::Reads<microsim::persons::Sex, microsim::persons::Diploma, microsim::persons::BirthDate, microsim::episodes::Person, microsim::episodes::Start, microsim::episodes::State, microsim::unions::PartnerA, microsim::unions::PartnerB>, microsim::ReadsLagged<microsim::persons::PlannedRetirement>, microsim::Writes<microsim::persons::DeathDate, microsim::episodes::End, microsim::unions::End, microsim::unions::EndReason>, microsim::Appends<microsim::Episodes, microsim::AlignmentLog> >, microsim::Population>, microsim::YearContext const&) const [clone ._omp_fn.2] [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+    16,234,419 ( 0.08%)  build/profile/catala/_targets/c/regime_general/Rg_liquidation.c:closure_assert__2 [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+    16,211,101 ( 0.08%)  build/profile/catala/_targets/c/libcatala/catala_runtime.c:catala_init [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+    16,184,441 ( 0.08%)  ???:0x000000000019eed0 [???]
+    16,182,721 ( 0.08%)  ???:__gmpz_init_set_ui [/usr/lib/x86_64-linux-gnu/libgmp.so.10.5.0]
+    15,719,042 ( 0.08%)  build/profile/catala/_targets/c/regime_general/Rg_liquidation.c:closure_assert__1 [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+    15,585,968 ( 0.07%)  include/microsim/engine/hazard_scales.hpp:microsim::Transitions::run(microsim::View<microsim::Access<microsim::Reads<microsim::persons::Sex, microsim::persons::Diploma, microsim::persons::BirthDate, microsim::episodes::Person, microsim::episodes::Start, microsim::episodes::State, microsim::unions::PartnerA, microsim::unions::PartnerB>, microsim::ReadsLagged<microsim::persons::PlannedRetirement>, microsim::Writes<microsim::persons::DeathDate, microsim::episodes::End, microsim::unions::End, microsim::unions::EndReason>, microsim::Appends<microsim::Episodes, microsim::AlignmentLog> >, microsim::Population>, microsim::YearContext const&) const [clone ._omp_fn.2]
+    15,328,856 ( 0.07%)  /usr/include/c++/13/bits/stl_vector.h:microsim::GroupIndex<microsim::Id<microsim::PersonTag, unsigned int>, microsim::Id<microsim::DroitsRgTag, unsigned int> >::from_keys(microsim::ColumnView<microsim::Id<microsim::PersonTag, unsigned int> const, microsim::Id<microsim::DroitsRgTag, unsigned int> >, unsigned long)
+    15,325,803 ( 0.07%)  /usr/include/c++/13/span:microsim::GroupIndex<microsim::Id<microsim::PersonTag, unsigned int>, microsim::Id<microsim::DroitsRgTag, unsigned int> >::from_keys(microsim::ColumnView<microsim::Id<microsim::PersonTag, unsigned int> const, microsim::Id<microsim::DroitsRgTag, unsigned int> >, unsigned long)
+    15,173,470 ( 0.07%)  build/profile/catala/_targets/c/regime_general/Rg_liquidation.c:closure_mois_jusqu_a_l_annulation__4 [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+    15,001,728 ( 0.07%)  build/profile/catala/_targets/c/regime_general/Rg_liquidation.c:closure_mois_jusqu_a_l_annulation__2 [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+    14,971,060 ( 0.07%)  build/profile/catala/_targets/c/regime_general/Rg_liquidation.c:closure_mois_jusqu_a_l_annulation__3 [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+    14,970,283 ( 0.07%)  build/profile/catala/_targets/c/regime_general/Rg_liquidation.c:closure_mois_jusqu_a_l_annulation__1 [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+    14,637,021 ( 0.07%)  build/profile/catala/_targets/c/libcatala/catala_runtime.c:catala_equal [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+    14,608,107 ( 0.07%)  build/profile/catala/_targets/c/regime_general/Rg_liquidation.c:closure_mois_jusqu_a_l_annulation [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+    14,354,925 ( 0.07%)  /home/rubin/microsim/src/engine/births.cpp:microsim::Births::run(microsim::View<microsim::Access<microsim::Reads<microsim::persons::Sex, microsim::persons::BirthDate, microsim::persons::DeathDate, microsim::persons::Household, microsim::unions::PartnerA, microsim::unions::PartnerB, microsim::unions::Start, microsim::unions::End, microsim::filiations::Parent, microsim::filiations::Child>, microsim::Appends<microsim::Persons, microsim::Filiations, microsim::AlignmentLog> >, microsim::Population>, microsim::YearContext const&) const [clone ._omp_fn.0]
+    14,273,254 ( 0.07%)  build/profile/_deps/random123-src/include/Random123/philox.h:microsim::(anonymous namespace)::UnitGenerator::add_career(unsigned int)
+    13,985,193 ( 0.07%)  include/microsim/engine/transition_params.hpp:microsim::Transitions::run(microsim::View<microsim::Access<microsim::Reads<microsim::persons::Sex, microsim::persons::Diploma, microsim::persons::BirthDate, microsim::episodes::Person, microsim::episodes::Start, microsim::episodes::State, microsim::unions::PartnerA, microsim::unions::PartnerB>, microsim::ReadsLagged<microsim::persons::PlannedRetirement>, microsim::Writes<microsim::persons::DeathDate, microsim::episodes::End, microsim::unions::End, microsim::unions::EndReason>, microsim::Appends<microsim::Episodes, microsim::AlignmentLog> >, microsim::Population>, microsim::YearContext const&) const [clone ._omp_fn.2]
+    13,909,088 ( 0.07%)  include/microsim/engine/transition_params.hpp:microsim::(anonymous namespace)::death_pieces(microsim::EngineParams const&, microsim::HazardScales const&, microsim::Sex, std::chrono::time_point<std::chrono::_V2::system_clock, std::chrono::duration<long, std::ratio<86400l, 1l> > >, std::chrono::time_point<std::chrono::_V2::system_clock, std::chrono::duration<long, std::ratio<86400l, 1l> > >, std::chrono::time_point<std::chrono::_V2::system_clock, std::chrono::duration<long, std::ratio<86400l, 1l> > >)
+    13,827,041 ( 0.07%)  /home/rubin/microsim/src/macro/hypotheses.cpp:microsim::macro::en_euros_courants(microsim::Quantity<microsim::CentsTag, long>, double)
+    13,827,041 ( 0.07%)  src/macro/hypotheses.cpp:microsim::macro::en_euros_courants(microsim::Quantity<microsim::CentsTag, long>, double) [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+    12,762,471 ( 0.06%)  ./malloc/./malloc/malloc.c:unlink_chunk.isra.0 [/usr/lib/x86_64-linux-gnu/libc.so.6]
+    12,707,318 ( 0.06%)  /usr/include/c++/13/bits/stl_vector.h:microsim::legislation::LegislationRg::run(microsim::View<microsim::Access<microsim::Reads<microsim::persons::BirthDate, microsim::persons::DeathDate, microsim::episodes::Person, microsim::episodes::Start, microsim::episodes::End, microsim::episodes::State, microsim::episodes::Wage, microsim::droits_rg::Person, microsim::droits_rg::Year, microsim::droits_rg::SalairePorteAuCompte, microsim::droits_rg::TrimestresCotises, microsim::droits_rg::TrimestresAssimiles, microsim::pensions::Person, microsim::pensions::Regime, microsim::pensions::Start>, microsim::Writes<microsim::pensions::MonthlyAmount>, microsim::Appends<microsim::DroitsRg, microsim::Pensions, microsim::LegislationLog> >, microsim::Population>, microsim::YearContext const&) const
+    12,621,360 ( 0.06%)  /usr/include/c++/13/span:microsim::episodes_depuis(microsim::EpisodeColumns const&, std::span<microsim::Id<microsim::EpisodeTag, unsigned int> const, 18446744073709551615ul>, std::chrono::time_point<std::chrono::_V2::system_clock, std::chrono::duration<long, std::ratio<86400l, 1l> > >)
+    12,306,154 ( 0.06%)  /usr/include/c++/13/bits/stl_algobase.h:microsim::bilan(microsim::EpisodeColumns const&, std::span<microsim::Id<microsim::EpisodeTag, unsigned int> const, 18446744073709551615ul>, microsim::Fenetre)
+    12,180,956 ( 0.06%)  /home/rubin/microsim/src/legislation/catala_glue.cpp:microsim::legislation::detail::to_taux(__mpq_struct const*)
+    12,180,956 ( 0.06%)  src/legislation/catala_glue.cpp:microsim::legislation::detail::to_taux(__mpq_struct const*) [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+    11,922,564 ( 0.06%)  ???:0x000000000019e610 [???]
+    11,524,238 ( 0.06%)  ./math/./w_exp_template.c:exp@@GLIBC_2.29 [/usr/lib/x86_64-linux-gnu/libm.so.6]
+    11,410,586 ( 0.05%)  /usr/include/c++/13/bits/stl_algobase.h:microsim::GroupIndex<microsim::Id<microsim::PersonTag, unsigned int>, microsim::Id<microsim::DroitsRgTag, unsigned int> >::from_keys(microsim::ColumnView<microsim::Id<microsim::PersonTag, unsigned int> const, microsim::Id<microsim::DroitsRgTag, unsigned int> >, unsigned long)
+    11,360,883 ( 0.05%)  ???:0x000000000019f830 [???]
+    11,263,685 ( 0.05%)  /home/rubin/microsim/src/engine/alignment.cpp:microsim::solve_bands(microsim::YearTargets const&, std::span<microsim::Threshold const, 18446744073709551615ul>, std::span<unsigned int const, 18446744073709551615ul>, std::span<microsim::Quantity<microsim::CountTag, long> const, 18446744073709551615ul>)
+    11,061,724 ( 0.05%)  ???:0x000000000019ef80 [???]
+    10,828,854 ( 0.05%)  ???:__gmpq_set_z [/usr/lib/x86_64-linux-gnu/libgmp.so.10.5.0]
+    10,790,255 ( 0.05%)  /usr/include/c++/13/chrono:microsim::bilan(microsim::EpisodeColumns const&, std::span<microsim::Id<microsim::EpisodeTag, unsigned int> const, 18446744073709551615ul>, microsim::Fenetre)
+    10,679,048 ( 0.05%)  build/profile/catala/_targets/c/libcatala/dates_calc.c:dc_round_date [/home/rubin/microsim/build/profile/bench/microsim_sim_profile]
+    10,548,845 ( 0.05%)  ./math/../sysdeps/ieee754/dbl-64/s_llround.c:lround [/usr/lib/x86_64-linux-gnu/libm.so.6]

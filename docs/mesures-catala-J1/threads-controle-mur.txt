@@ -1,0 +1,24 @@
+# Contrôle du débit multi-thread par la durée murale (2026-12-20)
+# Méthode : même banc lancé avec 20 puis 120 itérations fixées par thread
+# (--benchmark_min_time=Nx) ; la différence de durée murale du processus élimine
+# la préparation des données. Lignes = 100 itérations x threads x 256.
+# Pourquoi : Google Benchmark divise la somme des lignes par la MOYENNE des temps
+# réels des threads ; avec un verrou non équitable, les threads finissent l'un
+# après l'autre et cette moyenne sous-estime la durée du lot entier.
+
+## Build release (verrou du runtime), BM_Liquidation_threads, 6 threads, tous les vCPU
+it=20  mur=2.0316 s  (affiché 43,70k/s)
+it=120 mur=7.7387 s  (affiché 43,82k/s)
+it=20  mur=2.0533 s  (affiché 40,53k/s)
+it=120 mur=7.6762 s  (affiché 40,84k/s)
+=> 153 600 lignes en 5,707 s et 5,623 s : 26,9k et 27,3k lignes/s réelles
+   (mono-thread épinglé sur le vCPU 2 : 27,2k lignes/s) ; affiché : 40-44k (artefact)
+
+## Même banc, 1/2/6 threads, taskset -c 2 (un seul vCPU) : médianes de 3
+threads:1 27,24k/s ; threads:2 23,43k/s ; threads:6 25,33k/s (aucun gain)
+
+## Build bench-patch (runtime corrigé, sans verrou)
+t=6  it=20 mur=1.1168 s (affiché 133,5k/s) ; it=120 mur=2.2464 s (affiché 135,5k/s)
+=> 153 600 lignes en 1,130 s : 136k lignes/s réelles (affiché conforme)
+t=22 it=20 mur=1.4053 s (affiché 239,0k/s) ; it=120 mur=3.6773 s (affiché 254,5k/s)
+=> 563 200 lignes en 2,272 s : 248k lignes/s réelles (affiché conforme)

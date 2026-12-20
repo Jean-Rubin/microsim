@@ -511,7 +511,29 @@ Le choix des tâches 1 et 2 est délibéré : ce sont les incertitudes technique
     - **Tests `[fast]`** : `test_compare` 0,77 s (20 foyers, 2 réplications ; 40 foyers dépassaient la seconde) ; `test_paired` rapide 0,62 s (30 foyers, 2020-2030).
     - Vérifié en local : `scripts/check-full.sh` avec GCC 13 : dev 129/129, tsan 116/116 (sans `[omp]`), release 131/131, `clerk test` vert en interprété et en C (19/19).
 
-- [ ] **12. Mesures du backend Catala (SPEC.md § 7.4)**
+- [x] **12. Mesures du backend Catala (SPEC.md § 7.4)**
   - Banc d'essai Google Benchmark : débit en mono-thread et multi-thread, allocations, coût de l'arithmétique exacte, redéfinition des variables `contexte`.
   - Synthèse dans `docs/mesures-catala-J1.md`.
   - *Fin* : recommandation argumentée : Catala dans la boucle, ou backend natif validé par test différentiel.
+  - *Notes* (référence : `docs/mesures-catala-J1.md`, § 8 à 19 ; données brutes dans `docs/mesures-catala-J1/`) :
+    - **Critères écrits avant toute mesure** et commités seuls (`367854c`) : part de la législation p₁ et gain d'Amdahl G, coût de `ValeurOption` C_VO, parallélisme, adaptateur ; seuils 25 % / 50 % et G ≥ 2, 15 s / 60 s, 1/3.
+    - **Outillage** :
+      - Google Benchmark v1.10.0 (`cmake/deps.cmake`, `MICROSIM_BUILD_BENCH`) ;
+      - presets `profile` (pointeurs de cadre), `bench-patch` (runtime corrigé, sans verrou), `bench-count` (compteurs d'allocation) ;
+      - copie corrigée du runtime à la construction (`cmake/catala_runtime_patch.cmake`, options `MICROSIM_CATALA_RUNTIME_PATCH` et `MICROSIM_CATALA_COUNT_ALLOCS`, désactivées par défaut ; chaque motif remplacé doit apparaître exactement une fois) ;
+      - `bench/` : `microsim_bench` (bancs sur des lignes enregistrées au rejeu d'une population), `microsim_sim_profile` (simulation chronométrée par un décorateur `TimedBackend`), règles natives ;
+      - `scripts/bench-catala.sh` (campagne par étapes), `bench-tables.py`, `perf-buckets.py`, `perf-liquidation.py`, `valeur-option.py`.
+    - **Sous-champs d'application** `DecoteRg` et `SamRg` extraits de `LiquidationRg` (cas types 10 et 11, Clerk en interprété et en C) ; conversion de la carrière partagée (`detail::carriere_entree`). Aucune règle ne change, aucune entrée au registre des écarts. Coût de l'extraction : +0,5 %, dans le bruit.
+    - **Résultats** (release, GCC 13, WSL2, Core Ultra 7 155H) :
+      - liquidation 41,8 µs, acquisition 294 ns, revalorisation 342 ns par ligne ;
+      - adaptateur 9,8 % de la liquidation ; 5 606 `catala_malloc` et 79 Ko par liquidation ;
+      - `catala_free_all` à chaque ligne : −16 % ;
+      - `contexte` : coût nul sur la liquidation, +7 % sur l'acquisition ;
+      - runtime corrigé : efficacité 0,97 à 6 threads, comme des processus. Avec le verrou, aucun gain ; le 1,8× affiché par Google Benchmark est un artefact (moyenne des temps des threads), démenti par la durée murale ;
+      - simulation à 10⁵ personnes : 52,8 s, **législation 88,5 %** (perf : 85,8 %), liquidation 97 % du temps législatif, SAM la moitié de la liquidation ;
+      - borne native : décote ×166, **SAM ×37** (bornes prudentes) ; G = 6,9 ;
+      - `ValeurOption`, hypothèse centrale : 244 s à 1 thread.
+    - **Test différentiel** `tests/legislation/test_native_bound.cpp` (`[fast]`, 0,7 s sous ASan) : natif = Catala exactement, échecs compris. Démonstration : arrondi des trimestres de décote altéré, puis filtre des années du SAM décalé : tous deux détectés, puis retirés.
+    - **Décision** (SPEC.md § 7.3, § 7.4, § 8.3, § 13 ; Q7 tranchée) : backend natif pour `LiquidationRg` seulement, test différentiel exact, Catala source du droit ; leviers `kRowsPerFree = 1` et appels législatifs parallèles à appliquer de toute façon ; correctif du runtime non activé en production, réplications et ABC par processus.
+    - **Vérifications** : sorties de `microsim run` identiques octet pour octet avec et sans le runtime corrigé, à 1 et 6 threads ; runtime corrigé sous TSan (Clang 19, libomp) sans avertissement, test `[omp]` vert.
+    - Vérifié en local : `scripts/check-full.sh` avec GCC 13 : dev 135/135, tsan 122/122, release 137/137, `clerk test` vert en interprété et en C (21/21) ; tests `[fast]` du banc (`bench.smoke`, `bench.sim_profile_smoke`) compris.

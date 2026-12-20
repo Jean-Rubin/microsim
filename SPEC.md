@@ -272,7 +272,12 @@ La dépendance aux dates (quelle règle s'applique à quelle génération et à 
 ### 7.3 Backends [D : Catala seul d'abord]
 
 - **V1 : Catala compilé en C**, syntaxe française **[P]**, avec le texte de loi en programmation littéraire.
-- **Backend natif C++** : écrit **seulement si les mesures l'exigent** (performance, stabilité). S'il voit le jour, il est validé par **test différentiel** contre le backend Catala sur des carrières aléatoires. **[Q]** La politique de tolérance sera fixée à ce moment-là : exactitude au centime par défaut, écarts admis seulement s'ils sont bornés et inscrits au registre.
+- **Backend natif C++** : écrit **seulement si les mesures l'exigent** (performance, stabilité). S'il voit le jour, il est validé par **test différentiel** contre le backend Catala sur des carrières aléatoires.
+- **[D, tâche 12] Backend natif pour `LiquidationRg` seulement.** Mesures et critères (écrits avant les mesures) : `docs/mesures-catala-J1.md`, § 8 à 19.
+  - Motif : la législation fait 88 % du temps de la simulation de référence (10⁵ personnes, 2020-2070, 52,8 s à 1 thread), la liquidation 97 % de ce temps ; la réécriture en int64 du SAM est 37 fois plus rapide que Catala (borne prudente), d'où un gain total de 6,9 (Amdahl). `ValeurOption` (J5, hypothèse centrale) coûterait 244 s en Catala. Les leviers moins coûteux (adaptateur, fréquence de `catala_free_all`, parallélisme à 6 threads avec un runtime corrigé) laissent la législation au-dessus de la moitié du temps.
+  - **Catala reste la source du droit** : toute règle et toute réforme s'écrit d'abord en Catala, avec ses cas types ; le natif suit. Acquisition et revalorisation restent en Catala (3 % du temps). Le backend se choisit dans le scénario ; Catala reste seul possible pour une réforme structurelle que le natif ne couvre pas.
+  - **Politique de tolérance (Q7)** : exactitude. Le natif donne exactement les mêmes sorties et les mêmes échecs que Catala, sur des carrières aléatoires et sur une population rejouée complète, pour le droit en vigueur et pour chaque jeu de leviers `contexte`. Un écart est un défaut du natif, jamais une tolérance.
+  - **Réexamen** : à J5 avec le vrai module `ValeurOption`, à chaque nouveau champ d'application coûteux (mêmes critères), ou si une version de Catala change nettement les coûts.
 
 ### 7.4 Points à mesurer dès J1
 
@@ -283,6 +288,8 @@ La dépendance aux dates (quelle règle s'applique à quelle génération et à 
 - Ergonomie de la conversion colonnes → structures Catala.
 
 Si le runtime n'est pas sûr en parallèle, on parallélise **par processus** (réplications, tirages ABC) plutôt que par thread.
+
+**[D, tâche 12]** Mesures : `docs/mesures-catala-J1.md`. Le runtime Catala 1.3.2 n'est pas sûr en parallèle (`zconst_100`) ; un correctif local le rend sûr (TSan, sorties identiques) avec la même efficacité que des processus, mais il n'est **pas activé en production** (option CMake `MICROSIM_CATALA_RUNTIME_PATCH`, désactivée) : la liquidation devient native, et le verrou des appels Catala reste. Réplications et ABC : parallélisme par processus.
 
 ### 7.5 Réformes
 
@@ -311,6 +318,7 @@ Si le runtime n'est pas sûr en parallèle, on parallélise **par processus** (r
 - Petite (10³–10⁴) pour l'ABC, qui demande des milliers de simulations.
 - Grande (10⁵–10⁶) pour les projections finales.
 - **[P]** Objectifs de performance à fixer après les mesures de J1, à titre indicatif : 10⁵ individus de 2025 à 2070 en moins de 30 s sur un portable.
+- **[D, tâche 12]** Objectif confirmé, `ValeurOption` comprise. Mesuré à J1 (portable, 1 thread) : 52,8 s pour 2020-2070 sans `ValeurOption`, dont 46,8 s de législation ; estimé avec la liquidation native : ≈ 7 s, et ≈ 7 s de plus pour `ValeurOption` (hypothèse centrale).
 
 ---
 
@@ -411,7 +419,7 @@ Une tâche n'est terminée que si les vérifications applicables passent :
 | J5 — calibration | Calage de la population initiale et entiérisation par duplication (§ 4.3, phase 2) ; chaîne ABC ; projections sur tirages a posteriori ; module `ValeurOption` | Moments cibles reproduits ; bandes d'incertitude |
 | J6 — interface web | Exploration des sorties | Tableau de bord sur un jeu de scénarios |
 
-Décision prévue après J1 : garder Catala dans la boucle, ou ajouter un backend natif validé par test différentiel (§ 7.3).
+Décision après J1 (tâche 12) : backend natif pour `LiquidationRg` seulement, validé par test différentiel exact contre Catala, qui reste la source du droit (§ 7.3).
 
 ---
 
@@ -425,5 +433,5 @@ Décision prévue après J1 : garder Catala dans la boucle, ou ajouter un backen
 | Q4 | Fenêtre d'appariement matrimonial (annuelle ou trimestrielle) | J2 |
 | Q5 | Cumul emploi-retraite, retraite progressive | J3 |
 | Q6 | Langage de la chaîne ABC (R ou Python) | J5 |
-| Q7 | Politique de tolérance du test différentiel, si un backend natif est écrit | après J1 |
+| ~~Q7~~ | ~~Politique de tolérance du test différentiel~~ → exactitude : mêmes sorties et mêmes échecs (§ 7.3) | tranchée |
 | Q8 | Technologie de l'interface web | J6 |

@@ -1,0 +1,8 @@
+1 processus : débit agrégé 23813 lignes/s ; par processus min 23813 max 23813
+2 processus : débit agrégé 46790 lignes/s ; par processus min 23380 max 23410
+4 processus : débit agrégé 89799 lignes/s ; par processus min 22386 max 22529
+6 processus : débit agrégé 129941 lignes/s ; par processus min 20836 max 22156
+8 processus : débit agrégé 149869 lignes/s ; par processus min 18194 max 18995
+12 processus : débit agrégé 185471 lignes/s ; par processus min 15019 max 15774
+16 processus : débit agrégé 206477 lignes/s ; par processus min 12148 max 13283
+22 processus : débit agrégé 239414 lignes/s ; par processus min 9776 max 12085

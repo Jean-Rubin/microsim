@@ -1,0 +1,27 @@
+échantillons : 49103
+dans la législation (run_rows dans la pile) : 42131 (85.8 %)
+  catala_runtime      17758   36.2 % du total   42.1 % de la législation
+  gmp                 14342   29.2 % du total   34.0 % de la législation
+  libc                 5693   11.6 % du total   13.5 % de la législation
+  catala_genere        1451    3.0 % du total    3.4 % de la législation
+  adaptateur           1055    2.1 % du total    2.5 % de la législation
+  autre                 948    1.9 % du total    2.3 % de la législation
+  catala_stdlib         884    1.8 % du total    2.1 % de la législation
+reste                  5750   11.7 % du total
+preparation_lots       1222    2.5 % du total
+fonctions générées les plus proches de la feuille (part de la législation) :
+   33.5 %  RgLiquidation__liquidation_rg
+   11.9 %  closure_trimestres_civils_apres_ouverture__1
+   10.9 %  closure_annees_retenues__2
+    7.0 %  RgLiquidation__trimestres_civils_apres_ouverture
+    6.9 %  closure_meilleures_annees
+    6.7 %  closure_annees_retenues__1
+    3.4 %  RgAcquisition__acquisition_annuelle
+    3.4 %  RgLiquidation__decote_rg
+    1.4 %  closure_trimestres_surcote_potentiels__2
+    1.2 %  RgParametres__parametres_generation
+    0.8 %  closure_meilleures_annees__4
+    0.8 %  RgService__revalorisation_rg
+    0.1 %  closure_duree_assurance__1
+    0.0 %  closure_annees_retenues
+    0.0 %  closure_mois_jusqu_a_l_annulation__1
