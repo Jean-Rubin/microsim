@@ -47,16 +47,18 @@ struct RowFailure {
 ///
 /// - Une erreur sur la ligne i est notée, puis l'exécution reprend à la ligne
 ///   i + 1 dans un nouveau catala_do : le lot n'est pas interrompu.
-/// - Le runtime Catala 1.3.2 a un état global (tas, constante `zconst_100`,
-///   gestionnaire d'erreurs, tampon de longjmp) : tous les appels passent par un
-///   verrou de processus. Appeler depuis plusieurs threads est sûr, mais
-///   sérialisé (docs/mesures-catala-J1.md).
-/// - La mémoire allouée par Catala est libérée toutes les kRowsPerFree lignes :
+/// - Le runtime Catala 1.3.2 a un état global (constante `zconst_100`,
+///   gestionnaire d'erreurs) : tous les appels passent par un verrou de
+///   processus. Appeler depuis plusieurs threads est sûr, mais sérialisé
+///   (docs/mesures-catala-J1.md). Avec le runtime corrigé
+///   (MICROSIM_CATALA_RUNTIME_PATCH), les appels sont concurrents.
+/// - La mémoire allouée par Catala est libérée toutes les `rows_per_free` lignes
+///   (kRowsPerFree par défaut ; d'autres valeurs servent aux bancs d'essai) :
 ///   toute valeur Catala construite pour une ligne ne vit que le temps de la ligne.
-[[nodiscard]] std::vector<RowFailure> run_rows(std::size_t n, RowFunction row, const void* context);
+inline constexpr std::size_t kRowsPerFree = 1024;  ///< borne la mémoire d'un lot
 
-/// Nombre de lignes calculées entre deux catala_free_all (borne la mémoire d'un lot).
-inline constexpr std::size_t kRowsPerFree = 1024;
+[[nodiscard]] std::vector<RowFailure> run_rows(std::size_t n, RowFunction row, const void* context,
+                                               std::size_t rows_per_free = kRowsPerFree);
 
 /// Traduit les échecs par ligne en résultat de lot.
 [[nodiscard]] BatchResult to_batch_result(const std::vector<RowFailure>& failures,

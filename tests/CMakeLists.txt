@@ -14,6 +14,9 @@ add_executable(microsim_tests
   support/mutators.cpp
   legislation/test_essai_c.cpp
   legislation/test_regime_general.cpp
+  legislation/test_native_bound.cpp
+  # Borne native de la tâche 12 : règle réécrite en int64, comparée à Catala.
+  ${PROJECT_SOURCE_DIR}/bench/native_rules.cpp
   engine/test_registry.cpp
   engine/test_hazard.cpp
   engine/test_transitions.cpp
@@ -28,7 +31,7 @@ add_executable(microsim_tests
   app/test_run.cpp
   app/test_compare.cpp)
 
-target_include_directories(microsim_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_include_directories(microsim_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${PROJECT_SOURCE_DIR}/bench")
 # Barèmes du régime général (legislation/baremes/*.csv), lus par les tests.
 target_compile_definitions(microsim_tests PRIVATE
   MICROSIM_LEGISLATION_DIR="${PROJECT_SOURCE_DIR}/legislation"

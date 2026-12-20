@@ -11,7 +11,7 @@ const catala_code_position kAdapterPosition = {"src/legislation (adaptateur C++)
 namespace {
 
 // catala_do() prend une fonction sans argument : l'état du lot lui est passé par
-// une variable propre au thread (les appels sont de toute façon sérialisés).
+// une variable propre au thread.
 struct RunState {
     RowFunction row;
     const void* context;
@@ -25,8 +25,12 @@ thread_local LegislationError raised_error = LegislationError::Other;
 int rows_done_sentinel = 0;
 int adapter_error_sentinel = 0;
 
-// Verrou du runtime Catala : voir run_rows.
+// Verrou du runtime Catala : voir run_rows. Inutile avec le runtime corrigé
+// (MICROSIM_CATALA_RUNTIME_PATCH, cmake/catala_runtime_patch.cmake), dont tout
+// l'état modifié pendant un calcul est propre au thread.
+#if !MICROSIM_CATALA_THREAD_SAFE_RUNTIME
 std::mutex runtime_mutex;
+#endif
 
 LegislationError to_error(catala_error_code code) noexcept {
     switch (code) {
@@ -77,9 +81,11 @@ const char* __lsan_default_suppressions(void) { return "leak:catala_init\n"; }
 
 namespace microsim::legislation::detail {
 
-std::vector<RowFailure> run_rows(std::size_t n, RowFunction row, const void* context) {
+std::vector<RowFailure> run_rows(std::size_t n, RowFunction row, const void* context, std::size_t rows_per_free) {
     std::vector<RowFailure> failures;
+#if !MICROSIM_CATALA_THREAD_SAFE_RUNTIME
     const std::lock_guard lock(runtime_mutex);
+#endif
 
     // Le gestionnaire d'erreurs du runtime est global : on l'installe une fois.
     // Il n'écrit que dans des variables propres au thread.
@@ -88,9 +94,10 @@ std::vector<RowFailure> run_rows(std::size_t n, RowFunction row, const void* con
 
     RunState run{row, context, 0, 0, std::nullopt};
     current_run = &run;
-    for (std::size_t chunk = 0; chunk < n; chunk += kRowsPerFree) {
+    rows_per_free = std::max<std::size_t>(rows_per_free, 1);
+    for (std::size_t chunk = 0; chunk < n; chunk += rows_per_free) {
         run.next = chunk;
-        run.end = std::min(n, chunk + kRowsPerFree);
+        run.end = std::min(n, chunk + rows_per_free);
         while (run.next < run.end) {
             // catala_do réinitialise le runtime puis pose son point de reprise :
             // après une erreur, on repart de la ligne suivante.

@@ -1,0 +1,210 @@
+#pragma once
+
+// Outils communs aux bancs d'essai du backend Catala (tâche 12,
+// docs/mesures-catala-J1.md) :
+//   - BenchLegislation : barèmes publiés prolongés par les hypothèses du COR,
+//     backend Catala, comme une exécution réelle ;
+//   - TimedBackend : décorateur qui chronomètre chaque lot et compte lots et
+//     lignes, par famille ; il satisfait LegislationBackend et ne change rien au
+//     code de production ;
+//   - RecordingBackend : décorateur qui enregistre les entrées réelles des lots
+//     (rejeu d'une population synthétique), rejouées ensuite par les bancs.
+// Aucun de ces outils n'est lié au binaire microsim.
+
+#include "microsim/legislation/backend.hpp"
+#include "microsim/legislation/baremes_rg.hpp"
+#include "microsim/legislation/catala_backend.hpp"
+#include "microsim/legislation/lots_rg.hpp"
+#include "microsim/macro/hypotheses.hpp"
+
+#include <atomic>
+#include <chrono>
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace microsim::bench {
+
+// --- Législation ------------------------------------------------------------------
+
+/// Hypothèses macro du scénario de référence (params/hypotheses_macro.csv).
+[[nodiscard]] macro::HypothesesMacro cor_hypotheses();
+
+/// Barèmes publiés (legislation/baremes) prolongés de 1901 à 2100.
+[[nodiscard]] legislation::BaremesRg bench_baremes(const macro::IndicesMacro& indices);
+
+/// Législation complète pour les bancs. Non copiable : le contexte pointe sur
+/// ses membres. Arrête le processus si un fichier manque (outil de mesure).
+class BenchLegislation {
+public:
+    explicit BenchLegislation(legislation::ReformeRg reforme = {});
+    BenchLegislation(const BenchLegislation&) = delete;
+    BenchLegislation& operator=(const BenchLegislation&) = delete;
+
+    [[nodiscard]] const macro::IndicesMacro& indices() const noexcept { return indices_; }
+    [[nodiscard]] const legislation::CatalaBackend& backend() const noexcept { return *backend_; }
+    [[nodiscard]] const legislation::ContexteRg& context() const noexcept { return ctx_; }
+
+private:
+    macro::IndicesMacro indices_;
+    std::unique_ptr<legislation::CatalaBackend> backend_;
+    legislation::ContexteRg ctx_;
+};
+
+/// Arrête le processus avec un message (erreurs de préparation des bancs).
+[[noreturn]] void die(const std::string& message);
+
+// --- Chronométrage par lot ---------------------------------------------------------
+
+struct FamilyStats {
+    std::atomic<std::int64_t> nanoseconds{0};
+    std::atomic<std::int64_t> batches{0};
+    std::atomic<std::int64_t> rows{0};
+
+    void add(std::chrono::steady_clock::duration d, std::size_t n) noexcept {
+        nanoseconds += std::chrono::duration_cast<std::chrono::nanoseconds>(d).count();
+        batches += 1;
+        rows += static_cast<std::int64_t>(n);
+    }
+    [[nodiscard]] double seconds() const noexcept { return static_cast<double>(nanoseconds.load()) * 1e-9; }
+};
+
+struct BackendStats {
+    FamilyStats acquisition;
+    FamilyStats liquidation;
+    FamilyStats service;
+
+    [[nodiscard]] double seconds() const noexcept {
+        return acquisition.seconds() + liquidation.seconds() + service.seconds();
+    }
+};
+
+/// Décorateur chronométré : une lecture de steady_clock avant et après chaque
+/// LOT (jamais par individu). Les compteurs sont atomiques, mais un temps cumulé
+/// n'a de sens que pour des appels non simultanés (c'est le cas du moteur : les
+/// modules appellent le backend hors des régions parallèles).
+template <legislation::LegislationBackend B>
+class TimedBackend {
+public:
+    explicit TimedBackend(const B& backend) noexcept : backend_{&backend} {}
+
+    [[nodiscard]] legislation::BatchResult acquisition_rg(Year annee, const legislation::AcquisitionRgIn& in,
+                                                          const legislation::AcquisitionRgOut& out) const {
+        const auto t0 = std::chrono::steady_clock::now();
+        auto r = backend_->acquisition_rg(annee, in, out);
+        stats_.acquisition.add(std::chrono::steady_clock::now() - t0, in.person.size());
+        return r;
+    }
+    [[nodiscard]] legislation::BatchResult liquidation_rg(const legislation::LiquidationRgIn& in,
+                                                          const legislation::LiquidationRgOut& out) const {
+        const auto t0 = std::chrono::steady_clock::now();
+        auto r = backend_->liquidation_rg(in, out);
+        stats_.liquidation.add(std::chrono::steady_clock::now() - t0, in.person.size());
+        return r;
+    }
+    [[nodiscard]] legislation::BatchResult service_rg(Year annee, const legislation::ServiceRgIn& in,
+                                                      const legislation::ServiceRgOut& out) const {
+        const auto t0 = std::chrono::steady_clock::now();
+        auto r = backend_->service_rg(annee, in, out);
+        stats_.service.add(std::chrono::steady_clock::now() - t0, in.person.size());
+        return r;
+    }
+
+    [[nodiscard]] const BackendStats& stats() const noexcept { return stats_; }
+
+private:
+    const B* backend_;
+    mutable BackendStats stats_;
+};
+
+// --- Enregistrement des entrées réelles ------------------------------------------------
+
+/// Lignes d'acquisition enregistrées (une par personne-année).
+struct AcquisitionRows {
+    std::vector<Year> annee;
+    std::vector<PersonId> person;
+    std::vector<Cents> salaire;
+    std::vector<Jours> chomage;
+};
+
+/// Lignes de liquidation enregistrées, carrières au format CSR.
+struct LiquidationRows {
+    std::vector<PersonId> person;
+    std::vector<Date> naissance;
+    std::vector<Date> effet;
+    std::vector<std::uint32_t> offsets{0};
+    std::vector<Year> annee;
+    std::vector<Cents> spc;
+    std::vector<Trimestres> cotises;
+    std::vector<Trimestres> assimiles;
+
+    [[nodiscard]] std::size_t size() const noexcept { return person.size(); }
+    [[nodiscard]] std::size_t longueur(std::size_t i) const noexcept { return offsets[i + 1] - offsets[i]; }
+    /// Ajoute la ligne i de `from`.
+    void push(const LiquidationRows& from, std::size_t i);
+    /// Entrée du backend sur toutes les lignes.
+    [[nodiscard]] legislation::LiquidationRgIn view() const noexcept;
+};
+
+struct ServiceRows {
+    std::vector<Year> annee;
+    std::vector<PersonId> person;
+    std::vector<Cents> pension;
+    std::vector<Date> effet;
+};
+
+/// Décorateur qui enregistre les entrées (au plus `limit` lignes par famille)
+/// avant de déléguer. Appels en série seulement.
+class RecordingBackend {
+public:
+    RecordingBackend(const legislation::CatalaBackend& backend, std::size_t limit) noexcept
+        : backend_{&backend}, limit_{limit} {}
+
+    [[nodiscard]] legislation::BatchResult acquisition_rg(Year annee, const legislation::AcquisitionRgIn& in,
+                                                          const legislation::AcquisitionRgOut& out) const;
+    [[nodiscard]] legislation::BatchResult liquidation_rg(const legislation::LiquidationRgIn& in,
+                                                          const legislation::LiquidationRgOut& out) const;
+    [[nodiscard]] legislation::BatchResult service_rg(Year annee, const legislation::ServiceRgIn& in,
+                                                      const legislation::ServiceRgOut& out) const;
+
+    [[nodiscard]] const AcquisitionRows& acquisitions() const noexcept { return acq_; }
+    [[nodiscard]] const LiquidationRows& liquidations() const noexcept { return liq_; }
+    [[nodiscard]] const ServiceRows& services() const noexcept { return srv_; }
+
+private:
+    const legislation::CatalaBackend* backend_;
+    std::size_t limit_;
+    mutable AcquisitionRows acq_;
+    mutable LiquidationRows liq_;
+    mutable ServiceRows srv_;
+};
+
+/// Sorties d'une liquidation, une colonne par résultat.
+struct LiquidationOutputs {
+    explicit LiquidationOutputs(std::size_t n)
+        : statut(n), ouverture(n), duree_requise(n), duree_assurance(n), sam(n), decote(n), surcote(n), taux(n),
+          pension(n) {}
+
+    std::vector<legislation::StatutLiquidation> statut;
+    std::vector<Date> ouverture;
+    std::vector<Trimestres> duree_requise;
+    std::vector<Trimestres> duree_assurance;
+    std::vector<Cents> sam;
+    std::vector<Trimestres> decote;
+    std::vector<Trimestres> surcote;
+    std::vector<Taux> taux;
+    std::vector<Cents> pension;
+
+    [[nodiscard]] legislation::LiquidationRgOut view() noexcept {
+        return {statut, ouverture, duree_requise, duree_assurance, sam, decote, surcote, taux, pension};
+    }
+};
+
+static_assert(legislation::LegislationBackend<TimedBackend<legislation::CatalaBackend>>);
+static_assert(legislation::LegislationBackend<RecordingBackend>);
+
+/// Environnement : entier lu dans la variable `name`, ou `fallback`.
+[[nodiscard]] std::uint32_t env_uint(const char* name, std::uint32_t fallback);
+
+}  // namespace microsim::bench

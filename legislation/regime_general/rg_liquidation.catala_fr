@@ -60,13 +60,8 @@ déclaration champ d'application LiquidationRg:
   interne parametres contenu Rg_parametres.ParametresGeneration
   interne decalage_aod_applique contenu durée
   interne date_annulation_decote contenu date
-  interne taux_plein_par_la_duree contenu booléen
-  interne taux_plein_par_l_age contenu booléen
-  interne mois_jusqu_a_l_annulation contenu entier
-  interne trimestres_manquants_duree contenu entier
-  interne trimestres_manquants_age contenu entier
-  interne annees_retenues contenu liste de SalaireRevalorise
-  interne meilleures_annees contenu liste de décimal
+  interne decote contenu DecoteRg
+  interne calcul_sam contenu SamRg
   interne sam_exact contenu décimal
   interne coefficient_proratisation contenu décimal
   interne trimestres_surcote_potentiels contenu entier
@@ -81,6 +76,42 @@ déclaration champ d'application LiquidationRg:
   résultat trimestres_surcote contenu entier
   résultat taux contenu décimal
   résultat pension_mensuelle contenu argent
+
+# Décote (R. 351-27), champ d'application distinct depuis la tâche 12 : il
+# est appelé par LiquidationRg et, seul, par les bancs d'essai du backend
+# (docs/mesures-catala-J1.md). Le taux plein et le coefficient de minoration
+# restent des `contexte` de LiquidationRg (un `contexte` d'un sous-champ n'est
+# pas exposé dans l'interface C) : ils sont passés ici en entrée.
+déclaration champ d'application DecoteRg:
+  entrée date_effet contenu date
+  entrée date_annulation_decote contenu date
+  entrée duree_assurance contenu entier
+  entrée duree_requise contenu entier
+  entrée taux_plein contenu décimal
+  entrée coefficient_minoration_par_trimestre contenu décimal
+
+  interne taux_plein_par_la_duree contenu booléen
+  interne taux_plein_par_l_age contenu booléen
+  interne mois_jusqu_a_l_annulation contenu entier
+  interne trimestres_manquants_duree contenu entier
+  interne trimestres_manquants_age contenu entier
+
+  résultat trimestres_decote contenu entier
+  résultat taux contenu décimal
+
+# Salaire annuel moyen (R. 351-29), champ d'application distinct depuis la
+# tâche 12, pour la même raison que DecoteRg. Le nombre d'années retenues reste
+# un `contexte` de LiquidationRg, passé ici en entrée.
+déclaration champ d'application SamRg:
+  entrée date_effet contenu date
+  entrée carriere contenu liste de LigneCarriere
+  entrée nombre_annees_sam contenu entier
+
+  interne annees_retenues contenu liste de SalaireRevalorise
+  interne meilleures_annees contenu liste de décimal
+
+  résultat sam_exact contenu décimal
+  résultat sam contenu argent
 ```
 
 ## Barèmes de la génération
@@ -211,13 +242,31 @@ champ d'application LiquidationRg:
   définition taux_plein égal à 50 %
   définition coefficient_minoration_par_trimestre égal à 1,25 %
 
+  définition decote égal à résultat de DecoteRg avec {
+    -- date_effet: date_effet
+    -- date_annulation_decote: date_annulation_decote
+    -- duree_assurance: duree_assurance
+    -- duree_requise: duree_requise
+    -- taux_plein: taux_plein
+    -- coefficient_minoration_par_trimestre: coefficient_minoration_par_trimestre
+  }
+  définition trimestres_decote égal à decote.trimestres_decote
+  définition taux égal à decote.taux
+```
+
+Le calcul lui-même, dans `DecoteRg` :
+
+```catala
+champ d'application DecoteRg:
+  assertion (Date.accès_jour de date_effet) = 1
+
   définition taux_plein_par_la_duree égal à duree_assurance >= duree_requise
   définition taux_plein_par_l_age égal à date_effet >= date_annulation_decote
 
   définition trimestres_manquants_duree égal à
     Entier.positif de (duree_requise - duree_assurance)
 
-  # La date d'effet est un premier du mois (assertion ci-dessus) : le nombre
+  # La date d'effet est un premier du mois (R. 351-37, assertion) : le nombre
   # de mois entamés jusqu'à l'âge d'annulation est l'écart en mois, plus un
   # si cet âge n'est pas atteint un premier du mois.
   définition mois_jusqu_a_l_annulation égal à
@@ -279,6 +328,19 @@ le salaire annuel moyen arrondi au centime, pour information seulement.
 champ d'application LiquidationRg:
   définition nombre_annees_sam égal à 25
 
+  définition calcul_sam égal à résultat de SamRg avec {
+    -- date_effet: date_effet
+    -- carriere: carriere
+    -- nombre_annees_sam: nombre_annees_sam
+  }
+  définition sam_exact égal à calcul_sam.sam_exact
+  définition sam égal à calcul_sam.sam
+```
+
+Le calcul lui-même, dans `SamRg` :
+
+```catala
+champ d'application SamRg:
   définition annees_retenues égal à
     transforme chaque l parmi
       (liste de l parmi carriere

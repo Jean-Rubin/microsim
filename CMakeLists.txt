@@ -11,6 +11,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 option(MICROSIM_BUILD_TESTS "Construire les tests" ON)
+option(MICROSIM_BUILD_BENCH "Construire les bancs d'essai (bench/, Google Benchmark)" ON)
 set(MICROSIM_SANITIZE "" CACHE STRING
   "Sanitizers, séparés par des points-virgules : address;undefined ou thread")
 
@@ -60,12 +61,15 @@ add_library(microsim_legislation STATIC
   src/legislation/catala_glue.cpp
   src/legislation/essai_c.cpp
   src/legislation/baremes_rg.cpp
-  src/legislation/catala_backend.cpp)
+  src/legislation/catala_backend.cpp
+  src/legislation/catala_decote.cpp
+  src/legislation/catala_sam.cpp)
 target_link_libraries(microsim_legislation
   PUBLIC microsim_core
   PRIVATE microsim_catala_c microsim_warnings microsim_sanitizers)
 target_compile_definitions(microsim_legislation PRIVATE
-  MICROSIM_CATALA_VERSION="${MICROSIM_CATALA_VERSION}")
+  MICROSIM_CATALA_VERSION="${MICROSIM_CATALA_VERSION}"
+  MICROSIM_CATALA_THREAD_SAFE_RUNTIME=$<BOOL:${MICROSIM_CATALA_RUNTIME_PATCH}>)
 
 # Scénarios (tâche 10) : seul endroit, avec microsim_output, où toml++ apparaît.
 add_library(microsim_scenario STATIC
@@ -111,4 +115,8 @@ target_link_libraries(microsim PRIVATE
 if(MICROSIM_BUILD_TESTS)
   enable_testing()
   add_subdirectory(tests)
+endif()
+
+if(MICROSIM_BUILD_BENCH)
+  add_subdirectory(bench)
 endif()

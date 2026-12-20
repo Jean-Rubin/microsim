@@ -1,0 +1,107 @@
+#include "bench_support.hpp"
+
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <string>
+
+namespace microsim::bench {
+
+using namespace microsim::legislation;
+
+void die(const std::string& message) {
+    std::fprintf(stderr, "microsim bench : %s\n", message.c_str());
+    std::exit(1);
+}
+
+macro::HypothesesMacro cor_hypotheses() {
+    auto h = macro::charger_hypotheses(std::filesystem::path{MICROSIM_PARAMS_DIR} / "hypotheses_macro.csv");
+    if (!h) {
+        die("hypothèses macro : " + h.error().message);
+    }
+    return std::move(*h);
+}
+
+BaremesRg bench_baremes(const macro::IndicesMacro& indices) {
+    auto publies = charger_baremes_rg(std::filesystem::path{MICROSIM_LEGISLATION_DIR} / "baremes");
+    if (!publies) {
+        die("barèmes : " + publies.error().message);
+    }
+    auto b = baremes_depuis_hypotheses(*publies, indices, Year{1901}, Year{2100});
+    if (!b) {
+        die("barèmes prolongés : " + b.error().message);
+    }
+    return std::move(*b);
+}
+
+BenchLegislation::BenchLegislation(ReformeRg reforme)
+    : indices_{cor_hypotheses(), Year{1900}, Year{2100}},
+      backend_{std::make_unique<CatalaBackend>(bench_baremes(indices_), std::move(reforme))},
+      ctx_{LegislationBackendRef{*backend_}, &indices_} {}
+
+std::uint32_t env_uint(const char* name, std::uint32_t fallback) {
+    const char* v = std::getenv(name);  // NOLINT(concurrency-mt-unsafe) : lu au démarrage, en série
+    if (v == nullptr || *v == '\0') {
+        return fallback;
+    }
+    return static_cast<std::uint32_t>(std::stoul(v));
+}
+
+// --- Enregistrement ---------------------------------------------------------------------
+
+void LiquidationRows::push(const LiquidationRows& from, std::size_t i) {
+    person.push_back(from.person[i]);
+    naissance.push_back(from.naissance[i]);
+    effet.push_back(from.effet[i]);
+    for (std::size_t k = from.offsets[i]; k < from.offsets[i + 1]; ++k) {
+        annee.push_back(from.annee[k]);
+        spc.push_back(from.spc[k]);
+        cotises.push_back(from.cotises[k]);
+        assimiles.push_back(from.assimiles[k]);
+    }
+    offsets.push_back(static_cast<std::uint32_t>(annee.size()));
+}
+
+LiquidationRgIn LiquidationRows::view() const noexcept {
+    return LiquidationRgIn{person, naissance, effet, CarriereRg{offsets, annee, spc, cotises, assimiles}};
+}
+
+BatchResult RecordingBackend::acquisition_rg(Year annee, const AcquisitionRgIn& in,
+                                             const AcquisitionRgOut& out) const {
+    for (std::size_t i = 0; i < in.person.size() && acq_.person.size() < limit_; ++i) {
+        acq_.annee.push_back(annee);
+        acq_.person.push_back(in.person[i]);
+        acq_.salaire.push_back(in.salaire_annuel[i]);
+        acq_.chomage.push_back(in.jours_chomage_indemnise[i]);
+    }
+    return backend_->acquisition_rg(annee, in, out);
+}
+
+BatchResult RecordingBackend::liquidation_rg(const LiquidationRgIn& in, const LiquidationRgOut& out) const {
+    const CarriereRg& c = in.carriere;
+    for (std::size_t i = 0; i < in.person.size() && liq_.size() < limit_; ++i) {
+        liq_.person.push_back(in.person[i]);
+        liq_.naissance.push_back(in.date_naissance[i]);
+        liq_.effet.push_back(in.date_effet[i]);
+        for (std::size_t k = c.offsets[i]; k < c.offsets[i + 1]; ++k) {
+            liq_.annee.push_back(c.annee[k]);
+            liq_.spc.push_back(c.salaire_porte_au_compte[k]);
+            liq_.cotises.push_back(c.trimestres_cotises[k]);
+            liq_.assimiles.push_back(c.trimestres_assimiles[k]);
+        }
+        liq_.offsets.push_back(static_cast<std::uint32_t>(liq_.annee.size()));
+    }
+    return backend_->liquidation_rg(in, out);
+}
+
+BatchResult RecordingBackend::service_rg(Year annee, const ServiceRgIn& in, const ServiceRgOut& out) const {
+    for (std::size_t i = 0; i < in.person.size() && srv_.person.size() < limit_; ++i) {
+        srv_.annee.push_back(annee);
+        srv_.person.push_back(in.person[i]);
+        srv_.pension.push_back(in.pension_mensuelle[i]);
+        srv_.effet.push_back(in.date_effet[i]);
+    }
+    return backend_->service_rg(annee, in, out);
+}
+
+}  // namespace microsim::bench

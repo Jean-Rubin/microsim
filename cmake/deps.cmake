@@ -62,11 +62,27 @@ if(MICROSIM_BUILD_TESTS)
   FetchContent_MakeAvailable(rapidcheck)
 endif()
 
+# --- Dépendances des bancs d'essai -----------------------------------------------
+
+if(MICROSIM_BUILD_BENCH)
+  # Google Benchmark, tâche 12 : mesures du backend Catala (bench/). Épinglé par
+  # hash de commit (étiquette v1.10.0). Ses propres tests et son -Werror sont
+  # désactivés : nos options ne s'appliquent qu'à nos cibles.
+  set(BENCHMARK_ENABLE_TESTING OFF CACHE BOOL "" FORCE)
+  set(BENCHMARK_ENABLE_GTEST_TESTS OFF CACHE BOOL "" FORCE)
+  set(BENCHMARK_ENABLE_INSTALL OFF CACHE BOOL "" FORCE)
+  set(BENCHMARK_ENABLE_WERROR OFF CACHE BOOL "" FORCE)
+  set(BENCHMARK_INSTALL_DOCS OFF CACHE BOOL "" FORCE)
+  FetchContent_Declare(benchmark
+    GIT_REPOSITORY https://github.com/google/benchmark.git
+    GIT_TAG        f2bc56f35f4f2c9921496d19e25f558e69d1eff7 # v1.10.0
+    SYSTEM)
+  FetchContent_MakeAvailable(benchmark)
+endif()
+
 # Exceptions, hors FetchContent (tâche 1) :
 #   - Catala 1.3.2 et Clerk : compilateur OCaml installé par opam, vérifié par
 #     cmake/catala.cmake ; procédure dans legislation/README.md.
 #   - GMP : bibliothèque système (libgmp-dev), exigée par le runtime C de Catala,
 #     trouvée par pkg-config dans cmake/catala.cmake.
 
-# À ajouter au fil du plan J1, versions à épingler au moment de l'ajout :
-#   - Google Benchmark     : tâche 12

@@ -87,6 +87,32 @@ add_custom_command(
   COMMENT "Catala : génération du C (clerk build)"
   VERBATIM)
 
+# --- Runtime corrigé (tâche 12) ----------------------------------------------
+
+# Désactivées par défaut : le runtime livré est compilé tel quel. Voir
+# cmake/catala_runtime_patch.cmake et docs/mesures-catala-J1.md.
+option(MICROSIM_CATALA_RUNTIME_PATCH
+  "Runtime Catala sûr en multi-thread (zconst_100 propre au thread), appels sans verrou" OFF)
+option(MICROSIM_CATALA_COUNT_ALLOCS
+  "Compteurs d'allocation dans le runtime Catala (bancs d'essai seulement)" OFF)
+
+if(MICROSIM_CATALA_RUNTIME_PATCH OR MICROSIM_CATALA_COUNT_ALLOCS)
+  set(_runtime_in "${_c_dir}/libcatala/catala_runtime.c")
+  set(_runtime_out "${_catala_out}/catala_runtime_microsim.c")
+  add_custom_command(
+    OUTPUT "${_runtime_out}"
+    COMMAND ${CMAKE_COMMAND}
+            "-DIN=${_runtime_in}" "-DOUT=${_runtime_out}"
+            "-DTHREAD_SAFE=${MICROSIM_CATALA_RUNTIME_PATCH}"
+            "-DCOUNT_ALLOCS=${MICROSIM_CATALA_COUNT_ALLOCS}"
+            -P "${PROJECT_SOURCE_DIR}/cmake/catala_runtime_patch.cmake"
+    DEPENDS "${_runtime_in}" "${PROJECT_SOURCE_DIR}/cmake/catala_runtime_patch.cmake"
+    COMMENT "Catala : copie corrigée du runtime"
+    VERBATIM)
+  list(REMOVE_ITEM _libcatala_sources "${_runtime_in}")
+  list(APPEND _libcatala_sources "${_runtime_out}")
+endif()
+
 # --- Bibliothèque C ----------------------------------------------------------
 
 # Code généré, C89 : on ne lui applique pas microsim_warnings (-Wconversion…

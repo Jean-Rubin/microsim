@@ -37,12 +37,42 @@
         "CMAKE_BUILD_TYPE": "Release",
         "MICROSIM_BUILD_TESTS": "ON"
       }
+    },
+    {
+      "name": "profile",
+      "displayName": "Optimisé, pointeurs de cadre et symboles (perf, tâche 12)",
+      "inherits": "release",
+      "cacheVariables": {
+        "MICROSIM_BUILD_TESTS": "OFF",
+        "CMAKE_C_FLAGS": "-g -fno-omit-frame-pointer",
+        "CMAKE_CXX_FLAGS": "-g -fno-omit-frame-pointer"
+      }
+    },
+    {
+      "name": "bench-patch",
+      "displayName": "Optimisé, runtime Catala corrigé, sans verrou (tâche 12)",
+      "inherits": "release",
+      "cacheVariables": {
+        "MICROSIM_CATALA_RUNTIME_PATCH": "ON"
+      }
+    },
+    {
+      "name": "bench-count",
+      "displayName": "Optimisé, compteurs d'allocation du runtime Catala (tâche 12)",
+      "inherits": "release",
+      "cacheVariables": {
+        "MICROSIM_BUILD_TESTS": "OFF",
+        "MICROSIM_CATALA_COUNT_ALLOCS": "ON"
+      }
     }
   ],
   "buildPresets": [
     { "name": "dev", "configurePreset": "dev" },
     { "name": "tsan", "configurePreset": "tsan" },
-    { "name": "release", "configurePreset": "release" }
+    { "name": "release", "configurePreset": "release" },
+    { "name": "profile", "configurePreset": "profile" },
+    { "name": "bench-patch", "configurePreset": "bench-patch" },
+    { "name": "bench-count", "configurePreset": "bench-count" }
   ],
   "testPresets": [
     {
@@ -58,6 +88,11 @@
     {
       "name": "release",
       "configurePreset": "release",
+      "output": { "outputOnFailure": true }
+    },
+    {
+      "name": "bench-patch",
+      "configurePreset": "bench-patch",
       "output": { "outputOnFailure": true }
     }
   ]
