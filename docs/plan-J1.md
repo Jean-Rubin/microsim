@@ -1,5 +1,7 @@
 # Plan du jalon J1 : squelette de bout en bout
 
+**Jalon clos le 22 décembre 2026** (bilan en fin de fichier). Suite : [plan-J2.md](plan-J2.md).
+
 Référence : SPEC.md § 13. Une tâche correspond à une session Claude Code : `/clear` entre deux tâches.
 
 Une tâche n'est close que si trois conditions sont réunies :
@@ -543,3 +545,26 @@ Le choix des tâches 1 et 2 est délibéré : ce sont les incertitudes technique
     - **Défaut du runtime C de Catala trouvé** par ce test : `dc_add_months` faux pour les multiples négatifs de 12 mois (comparaisons de dates fausses avec un décalage d'âge négatif). L'interpréteur est juste. Correctif toujours appliqué à la construction (`cmake/catala_dates_patch.cmake`) ; test de non-régression qui échoue sans lui (démontré). À signaler en amont.
     - **Gain** : liquidation ×48 au banc (0,91 µs contre 43,7 µs) ; simulation à 10⁵ personnes 8,2 s au lieu de 53,4 s (×6,5) ; `ValeurOption` centrale estimée à 5,6 s au lieu de 244 s.
     - Vérifié en local : `scripts/check-full.sh` : dev 147/147, tsan 133/133, release 149/149, `clerk test` 21/21 en interprété et en C.
+  - *Suite : leviers de la zone grise* (`docs/mesures-catala-J1.md` § 20, commit `211a5a9`) :
+    - appels législatifs découpés en tranches entre threads (`src/legislation/lots_rg.cpp`), étapes e et f et rejeu ; sorties identiques au bit près à 1 et 6 threads ;
+    - `catala_free_all` à chaque ligne pour la liquidation (−17 %), toutes les 64 lignes pour l'acquisition et la revalorisation ;
+    - simulation à 10⁵ personnes, backend natif : 7,74 s à 1 thread, 6,68 s à 6 threads.
+
+---
+
+## Clôture du jalon (22 décembre 2026)
+
+**J1 est clos.** Critère de SPEC.md § 13 :
+
+- contrefactuel apparié reproductible : tâche 11 ;
+- rapport de mesures du backend : tâche 12 et ses suites, `docs/mesures-catala-J1.md`.
+
+CI verte sur le dernier commit du jalon (`211a5a9`, run 51188438348) : GCC 14 et Clang 19 × dev, tsan et release.
+
+Points repris dans [plan-J2.md](plan-J2.md) :
+
+- SPEC.md § 12, point 6 (sorties de référence sur une petite population figée) n'a pas été livré : tâche 1 de J2 ;
+- la relecture des textes sur la revalorisation, promise avant J2 par EAD-018 : tâche 2 de J2 ;
+- `pensions::End`, question laissée par la tâche 5 : inutile, une pension est en service si son titulaire est vivant.
+
+Mis en attente : le signalement en amont des défauts du runtime C de Catala. Les correctifs locaux et le verrou restent en place.

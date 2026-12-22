@@ -12,14 +12,14 @@ Projet personnel, sous licence Apache-2.0. Aucune microdonnée confidentielle.
 ## Documentation
 
 - [Spécification](SPEC.md)
-- [Plan du jalon en cours](docs/plan-J1.md)
+- [Plan du jalon en cours](docs/plan-J2.md) ; [jalon J1, clos](docs/plan-J1.md)
 - [Registre des écarts au droit](docs/ecarts-au-droit.md)
 - [Scénarios, sorties, manifeste](docs/scenarios.md)
 
 ## Prérequis
 
 - CMake ≥ 3.25, Ninja
-- GCC ≥ 13 ou Clang ≥ 18
+- GCC ≥ 13 ou Clang ≥ 19
 - ccache (facultatif)
 - Catala et Clerk : voir [legislation/README.md](legislation/README.md)
 

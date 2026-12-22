@@ -105,7 +105,7 @@ Principes transverses [D] :
 - Naissances à l'étape b, après les décès. Les nouveau-nés passent par un tampon, sont ajoutés en fin d'étape dans l'ordre canonique, et leurs risques démarrent l'année suivante.
 - Multiplicateurs exogènes de risque par cellule (famille de risque × sexe × âge), égaux à 1 par défaut (`engine/hazard_scales.hpp`) : réformes et variantes d'un risque.
 - Alignement démographique (§ 5.1) : un multiplicateur θ par cellule, calculé dans le module qui tire les événements, avant les dates (`engine/alignment.hpp`).
-- Les interactions de population (marché matrimonial) ne se règlent pas individu par individu. Les individus entrent dans un état « en recherche » par un risque ; l'appariement se fait ensuite par fenêtre (annuelle, **[Q]** ou trimestrielle).
+- Les interactions de population (marché matrimonial) ne se règlent pas individu par individu. Les individus entrent dans un état « en recherche » par un risque ; l'appariement se fait ensuite par fenêtre **annuelle [D]** ; les personnes non appariées restent en recherche. L'appariement ne lit que l'âge, le sexe, le diplôme et les liens familiaux, jamais ce que la législation peut changer (état, salaire, pension) : une réforme ne recompose pas les couples (§ 9).
 
 ### 3.3 Représentation du temps
 
@@ -319,7 +319,7 @@ Si le runtime n'est pas sûr en parallèle, on parallélise **par processus** (r
 - Petite (10³–10⁴) pour l'ABC, qui demande des milliers de simulations.
 - Grande (10⁵–10⁶) pour les projections finales.
 - **[P]** Objectifs de performance à fixer après les mesures de J1, à titre indicatif : 10⁵ individus de 2025 à 2070 en moins de 30 s sur un portable.
-- **[D, tâche 12]** Objectif confirmé, `ValeurOption` comprise. Mesuré à J1 (portable, 1 thread) : 52,8 s pour 2020-2070 sans `ValeurOption`, dont 46,8 s de législation ; estimé avec la liquidation native : ≈ 7 s, et ≈ 7 s de plus pour `ValeurOption` (hypothèse centrale). Mesuré avec le backend natif : 8,2 s, et ≈ 5,6 s estimées pour `ValeurOption` centrale (§ 7.3, `docs/mesures-catala-J1.md` § 20).
+- **[D, tâche 12]** Objectif confirmé, `ValeurOption` comprise. Mesuré à J1 (portable, 1 thread) : 52,8 s pour 2020-2070 sans `ValeurOption`, dont 46,8 s de législation ; estimé avec la liquidation native : ≈ 7 s, et ≈ 7 s de plus pour `ValeurOption` (hypothèse centrale). Mesuré avec le backend natif : 8,2 s, et ≈ 5,6 s estimées pour `ValeurOption` centrale (§ 7.3, `docs/mesures-catala-J1.md` § 20). Après les appels par tranches : 7,74 s à 1 thread, 6,68 s à 6 threads.
 
 ---
 
@@ -371,9 +371,9 @@ Si le runtime n'est pas sûr en parallèle, on parallélise **par processus** (r
 | Sujet | Choix |
 | :- | :- |
 | Langage, norme | C++23 (`std::expected`, *concepts*, `std::chrono` calendaire) |
-| Construction | CMake + presets, vcpkg, ccache ; GCC et Clang |
+| Construction | CMake + presets, dépendances par `FetchContent` en version épinglée (`cmake/deps.cmake`), ccache ; GCC et Clang |
 | Avertissements | `-Wall -Wextra -Wconversion -Werror` ; `-fmax-errors=3` / `-ferror-limit=3` |
-| Analyse | clang-tidy ; builds ASan/UBSan et TSan |
+| Analyse | builds ASan/UBSan et TSan ; clang-tidy envisagé, pas mis en place |
 | Tests | Catch2 ; RapidCheck (propriétés) ; Google Benchmark |
 | Parallélisme | OpenMP sur les colonnes ; parallélisme par processus pour réplications et ABC |
 | E/S | Arrow C++ / Parquet, construit depuis les sources une fois par compilateur (`cmake/arrow.cmake`) ; TOML pour les scénarios (toml++) |
@@ -414,7 +414,7 @@ Une tâche n'est terminée que si les vérifications applicables passent :
 | Jalon | Contenu | Critère de fin |
 | :- | :- | :- |
 | **J1 — squelette de bout en bout** [D] | Population purement synthétique à T0 = 2020 (invariants seulement, droits rejoués, § 4.3) ; mortalité et naissances alignées ; épisodes emploi/chômage en temps continu ; salaire simple ; bilan annuel ; **régime général simplifié en Catala compilé en C** (durée, salaire annuel moyen, taux, décote / surcote) ; départ `TauxPlein` ; un contrefactuel (âge légal + 1 an) ; CLI + Parquet ; nombres aléatoires communs ; **mesures du § 7.4** | Contrefactuel apparié reproductible ; rapport de mesures du backend |
-| J2 — ménages et réversion | Unions, séparations, filiations, appariement ; majorations pour enfants ; réversion RG | Cas types réversion |
+| J2 — ménages et réversion | Mariages, séparations, appariement annuel, ménages ; droits liés aux enfants au RG (trimestres, SAM sur 24 ou 23 ans, surcote parentale, majoration de 10 %) ; réversion RG. Détail : `docs/plan-J2.md` | Cas types réversion ; contrefactuel apparié sur la réversion |
 | J3 — Agirc-Arrco et minima | Points Agirc-Arrco ; minimum contributif ; ASPA ; module `HasardCale` | Cas types ; registre des écarts à jour |
 | J4 — fonction publique | SRE, CNRACL, catégories actives (imputation), polypensionnés privé/public | Cas types polypensionnés |
 | J5 — calibration | Calage de la population initiale et entiérisation par duplication (§ 4.3, phase 2) ; chaîne ABC ; projections sur tirages a posteriori ; module `ValeurOption` | Moments cibles reproduits ; bandes d'incertitude |
@@ -431,7 +431,7 @@ Décision après J1 (tâche 12) : backend natif pour `LiquidationRg` seulement, 
 | ~~Q1~~ | ~~Licence~~ → Apache-2.0, sans code Destinie | tranchée |
 | ~~Q2~~ | ~~Pondérée ou entiérisée~~ → entiérisation par duplication de ménages | tranchée |
 | ~~Q3~~ | ~~Année T0~~ → 2020, population purement synthétique jusqu'à J5 | tranchée |
-| Q4 | Fenêtre d'appariement matrimonial (annuelle ou trimestrielle) | J2 |
+| ~~Q4~~ | ~~Fenêtre d'appariement matrimonial~~ → annuelle (§ 3.2) | tranchée |
 | Q5 | Cumul emploi-retraite, retraite progressive | J3 |
 | Q6 | Langage de la chaîne ABC (R ou Python) | J5 |
 | ~~Q7~~ | ~~Politique de tolérance du test différentiel~~ → exactitude : mêmes sorties et mêmes échecs (§ 7.3) | tranchée |

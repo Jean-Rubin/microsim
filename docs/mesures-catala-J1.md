@@ -85,7 +85,7 @@ Au premier `catala_do`, `catala_init` alloue `zconst_100` avec le `malloc` par d
 
 Elle est neutralisée de façon ciblée (`__lsan_default_suppressions`, motif `leak:catala_init`), définie une seule fois pour le processus dans `src/legislation/catala_glue.cpp`.
 
-**Signalement en amont** : deux issues sont rédigées, pas encore publiées, avec leurs reproductions minimales. La première couvre la fuite et le plantage multi-thread, qui ont la même cause (`zconst_100`) ; la seconde, le pointeur nul de `catala_malloc`. Le correctif proposé supprime `zconst_100` : on divise directement par 100 (`mpz_tdiv_qr_ui`, ou un `mpz_t` local), et on compare des tailles dans `catala_malloc`. Il règle les trois défauts, et donne des arrondis identiques octet pour octet à ceux du runtime actuel, de −1 000 € à +1 000 €.
+**Signalement en amont** (mis en attente à la clôture de J1 ; les correctifs locaux et le verrou restent en place) : deux issues sont rédigées, pas publiées, avec leurs reproductions minimales. La première couvre la fuite et le plantage multi-thread, qui ont la même cause (`zconst_100`) ; la seconde, le pointeur nul de `catala_malloc`. Le correctif proposé supprime `zconst_100` : on divise directement par 100 (`mpz_tdiv_qr_ui`, ou un `mpz_t` local), et on compare des tailles dans `catala_malloc`. Il règle les trois défauts, et donne des arrondis identiques octet pour octet à ceux du runtime actuel, de −1 000 € à +1 000 €.
 
 ### Comportement indéfini dans `catala_malloc`
 
