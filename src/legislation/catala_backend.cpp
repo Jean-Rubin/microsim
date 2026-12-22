@@ -206,7 +206,8 @@ BatchResult CatalaBackend::acquisition_rg(Year annee, const AcquisitionRgIn& in,
         return whole_batch_failure(LegislationError::MissingBareme, in.person);
     }
     const detail::AcquisitionBatch batch{&in, &out, valeurs, &reforme_};
-    return detail::to_batch_result(detail::run_rows(n, &detail::acquisition_row, &batch), in.person);
+    return detail::to_batch_result(
+        detail::run_rows(n, &detail::acquisition_row, &batch, detail::kRowsPerFreeLight), in.person);
 }
 
 BatchResult CatalaBackend::liquidation_rg(const LiquidationRgIn& in, const LiquidationRgOut& out) const {
@@ -228,7 +229,8 @@ BatchResult CatalaBackend::service_rg(Year annee, const ServiceRgIn& in, const S
         return whole_batch_failure(LegislationError::MissingBareme, in.person);
     }
     const ServiceBatch batch{annee, &in, &out, *coefficient, &reforme_};
-    return detail::to_batch_result(detail::run_rows(n, &service_row, &batch), in.person);
+    return detail::to_batch_result(detail::run_rows(n, &service_row, &batch, detail::kRowsPerFreeLight),
+                                   in.person);
 }
 
 std::string_view catala_version() noexcept {

@@ -463,8 +463,44 @@ Simulation complète, 10⁵ personnes, 2020-2070, audit désactivé (`natif-sim-
 - **Gain sur la simulation : ×6,5** à 1 thread, contre G = 6,9 prévu au § 18. La part restante de la législation (25 %) est aux deux tiers en Catala : acquisition et revalorisation, 1,32 s.
 - **Budget du § 8.3** (10⁵ personnes de 2025 à 2070 en moins de 30 s) : la simulation de 2020 à 2070 tient en 8,2 s à 1 thread.
 - **`ValeurOption`**, hypothèse centrale du § 17 (4,73 M liquidations et 4,73 M acquisitions projetées), avec les coûts en situation mesurés ici : 4,73 M × 0,87 µs + 4,73 M × 0,32 µs ≈ **5,6 s** à 1 thread, contre 244 s avec Catala. L'hypothèse haute (567 M liquidations) passe de 29 120 s à ≈ 510 s à 1 thread. Elle reste hors budget ; le parallélisme entre threads devient possible, puisque le natif n'a pas de verrou.
-- **À 6 threads**, le gain est faible (7,7 s) : les appels législatifs restent séquentiels dans les étapes e et f, et le reste de la simulation profite peu des threads à cette taille. Le levier « appels législatifs répartis entre threads » du § 19 reste à appliquer.
+- **À 6 threads**, le gain est faible (7,7 s) : les appels législatifs restent séquentiels dans les étapes e et f, et le reste de la simulation profite peu des threads à cette taille. Le levier « appels législatifs répartis entre threads » du § 19 restait à appliquer (fait : « Leviers de la zone grise appliqués », ci-dessous).
 - **Critères du § 8 à nouveau** : p₁ = 25,4 %, dans la zone grise (25 % ≤ p₁ < 50 %), au seuil bas. Les leviers suivants sont ceux de la zone grise : `kRowsPerFree = 1` sur l'acquisition Catala et parallélisme des appels. Rien ne justifie de porter l'acquisition en natif : elle coûte 0,31 µs par ligne, et Catala y est déjà rapide.
+
+**Leviers de la zone grise appliqués** (§ 19, point 2) : appels législatifs répartis entre threads, et fréquence de `catala_free_all`.
+
+*Appels par tranches* (`src/legislation/lots_rg.cpp`). Les trois lots du régime général (acquisition, liquidation, service) découpent leurs lignes en tranches consécutives, envoyées au backend depuis une boucle OpenMP (`schedule(dynamic, 1)`). Les échecs sont fusionnés dans l'ordre des tranches, donc du lot. Chaque ligne est calculée indépendamment des autres : les sorties et l'ordre des échecs sont ceux d'un appel unique, quel que soit le nombre de threads. Cela couvre les étapes e (`LegislationRg`) et f (`TauxPlein`), ainsi que le rejeu à T0.
+- Liquidation : tranches de 64 lignes. Le natif n'a ni verrou ni état partagé, et les lots de la planification comptent environ 1 400 personnes.
+- Acquisition et service : tranches de 16 384 lignes. Ces appels restent en Catala, sérialisés par le verrou de `detail::run_rows` ; le correctif du runtime n'est pas activé. Avec des tranches de 2 048 lignes, les passages du verrou d'un cœur à l'autre rendaient ces familles 10 à 25 % plus lentes à 6 threads qu'à 1. À 16 384, seuls les grands lots (étape e, rejeu) sont découpés.
+- Contrat : le concept `LegislationBackend` admet désormais des appels simultanés sur des tranches disjointes. `TimedBackend` (bancs) compte le temps mural, c'est-à-dire l'union des intervalles des appels en cours, et non la somme de leurs durées. Ses `batches` comptent les appels (tranches) : les décomptes de cette mesure ne se comparent pas à ceux des mesures précédentes.
+
+*Fréquence de `catala_free_all`* (`src/legislation/catala_glue.hpp`). Le runtime alloue son tas par blocs de 16 Ko mis à zéro (`calloc`). Le gain du § 12 ne vaut que pour une ligne lourde ; une ligne légère n'occupe qu'une fraction de bloc. Banc, coût par ligne, médianes de 20 répétitions entrelacées (`paralleles-free.json`) :
+
+| Lignes par libération | 1 | 16 | 64 | 1 024 | 16 384 |
+| :- | -: | -: | -: | -: | -: |
+| liquidation | **36,2 µs** | | 38,0 µs | 43,6 µs | 44,7 µs |
+| acquisition | 390 ns | 299 ns | **303 ns** | 309 ns | 327 ns |
+
+- `kRowsPerFree = 1` pour la liquidation : −17 %.
+- `kRowsPerFreeLight = 64` pour l'acquisition et le service. Libérer à chaque ligne y coûterait un `calloc` de 16 Ko par ligne, soit +26 % ; 64 lignes partagent un bloc.
+- La recommandation « `kRowsPerFree = 1` sur chaque appel Catala » (§ 19, et le dernier point ci-dessus) est donc corrigée : elle ne vaut que pour les lignes lourdes.
+
+*Sorties* : identiques au bit près avant et après le changement, à 1 et à 6 threads. Vérifié sur les fichiers Parquet (empreintes SHA-256, panel des pensions compris) de `microsim run` en natif à 10⁵ personnes et en Catala à 10⁴, et de `microsim compare` (réforme de la tâche 11). Un test `[omp]` (`tests/legislation/test_lots_rg.cpp`) fait passer des lots de plusieurs tranches, avec des échecs dans plusieurs d'entre elles, par 1 et 4 threads, et les compare à des lots d'une seule tranche.
+
+*Gain* (`scripts/bench-catala.sh paralleles`, `paralleles-sim-1e5-*.json`). Simulation complète, 10⁵ personnes, 2020-2070, médianes :
+
+| | natif, 1 thread (5 rép.) | natif, 6 threads (5 rép.) | Catala, 1 thread (contrôle, 3 rép.) |
+| :- | -: | -: | -: |
+| simulation, avant (mesure ci-dessus) | 8,23 s | 7,72 s | 53,38 s |
+| simulation, après | 7,74 s (7,53 à 8,20) | **6,68 s** (6,58 à 6,85) | **39,91 s** |
+| législation des étapes e et f, avant | 2,09 s | 2,08 s | 46,80 s |
+| législation des étapes e et f, après | 2,03 s | **1,49 s** | 34,04 s |
+| dont liquidation, étape f | 0,73 s | **0,19 s** | 30,95 s (37,0 µs par ligne) |
+| dont acquisition et service, étapes e et f | 1,25 s | 1,29 s | 1,25 s |
+
+- **À 6 threads : −1,04 s (−13 %)**, de 7,72 s à 6,68 s. Une mesure de l'état précédent dans la même séance donnait 7,16 s ; le gain propre aux leviers est donc d'environ 0,5 s, ce qu'économise la législation (2,08 → 1,49 s). La liquidation de l'étape f est divisée par 3,9 à 6 threads.
+- **À 1 thread, pas de gain significatif** : 7,74 s contre 7,54 s pour l'état précédent mesuré dans la même séance, dans la dispersion des répétitions. La législation passe de 2,09 à 2,03 s, grâce aux 64 lignes par libération sur l'acquisition. L'écart avec les 8,23 s de la mesure ci-dessus tient aux conditions de la séance.
+- **Backend Catala : −25 %** (53,4 → 39,9 s à 1 thread). La liquidation Catala gagne 28 % en situation (51,3 → 37,0 µs par ligne), plus qu'au banc (−17 %).
+- **Ce qui reste** : à 6 threads, la législation ne pèse plus que 1,49 s sur 6,68 s, et l'acquisition et la revalorisation Catala sérialisées en font 1,29 s. Le reste de la simulation (environ 5,2 s) profite peu des threads à cette taille. C'est lui, désormais, qui borne le gain du parallélisme.
 
 **Maintenance** : toute modification de `LiquidationRg`, de ses barèmes ou de ses leviers est reportée dans le natif dans le même commit (`.claude/rules/legislation.md`, `legislation/README.md`). Le test différentiel la vérifie.
 

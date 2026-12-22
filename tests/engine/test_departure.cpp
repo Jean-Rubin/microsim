@@ -158,7 +158,7 @@ TEST_CASE("départ : décès le jour du départ, ou le lendemain", "[fast][engin
     }
 }
 
-TEST_CASE("départ : âge d'examen sous l'âge d'ouverture de toutes les générations", "[fast][engine]") {
+TEST_CASE("départ : âge d'examen sous l'âge d'ouverture de toutes les générations", "[fast][engine][omp]") {
     // DepartureParams::age_examen est un filtre de coût : il ne doit écarter
     // personne qui pourrait partir. Âge d'ouverture lu dans la législation, pour
     // une date d'effet avant et après la bascule du 1/9/2026.

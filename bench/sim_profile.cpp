@@ -11,8 +11,9 @@
 // chronométrés (TimedBackend) sur le même backend (Catala, ou natif avec
 // --backend native) : rejeu, module
 // LegislationRg (étape e) et module TauxPlein (étape f). Le temps législatif est
-// mesuré lot par lot ; la part de l'adaptateur et de Catala dans ce temps vient
-// du profilage (perf, callgrind) et des bancs microsim_bench.
+// mesuré appel par appel (tranche de lot), en temps mural ; la part de
+// l'adaptateur et de Catala dans ce temps vient du profilage (perf, callgrind)
+// et des bancs microsim_bench.
 //
 // Décomptes, à la fin de chaque année t : personnes vivantes, non retraitées,
 // par âge atteint au 31 décembre t (55 à 70 ans), et longueur de leur compte au

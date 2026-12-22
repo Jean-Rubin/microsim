@@ -143,6 +143,10 @@ struct ReformeRg {
 /// Backend de la législation. Chaque appel traite un lot ; une erreur sur une
 /// ligne n'interrompt ni le lot ni le processus.
 ///
+/// Les appels peuvent être simultanés (lots_rg.hpp les envoie par tranches
+/// depuis les threads OpenMP), sur des tranches disjointes : un backend doit le
+/// supporter, quitte à les sérialiser (CatalaBackend, verrou du runtime).
+///
 /// service_rg(annee, …) revalorise au 1er janvier de `annee` les pensions qui ont
 /// pris effet avant cette date ; les autres sont recopiées.
 template <class B>

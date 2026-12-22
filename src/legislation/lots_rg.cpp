@@ -1,10 +1,56 @@
 #include "microsim/legislation/lots_rg.hpp"
 
+#include <algorithm>
+#include <cstdint>
 #include <utility>
 
 namespace microsim::legislation {
 
 namespace {
+
+// Tailles des tranches (lignes du lot). Elles ne changent aucun résultat :
+// chaque ligne est calculée indépendamment des autres. Elles ne dépendent pas du
+// nombre de threads.
+//   - Liquidation : ~1 µs par ligne en natif, et des lots d'environ 1 400
+//     personnes dans la planification (étape f) : des tranches de 64 lignes
+//     occupent tous les threads.
+//   - Acquisition et service : Catala, sérialisé par le verrou du runtime
+//     (catala_glue.hpp). Le verrou qui passe d'un thread à l'autre coûte : avec
+//     des tranches de 2 048 lignes, ces familles étaient 10 à 25 % plus lentes à
+//     6 threads qu'à 1 (docs/mesures-catala-J1.md § 20). Avec 16 384, seuls les
+//     grands lots (acquisition et service de l'étape e, rejeu) sont découpés.
+constexpr std::size_t kTrancheLiquidation = 64;
+constexpr std::size_t kTrancheCatala = 16384;
+
+/// Appelle `appel(debut, fin)` sur les tranches [debut, fin) de [0, n), de
+/// `taille` lignes, réparties entre les threads OpenMP (aucune équipe pour une
+/// seule tranche). Les échecs sont fusionnés dans l'ordre des tranches, donc
+/// dans l'ordre du lot : le résultat est celui d'un appel unique, quels que
+/// soient le nombre de threads et l'ordonnancement (SPEC.md § 9).
+///
+/// Le backend doit accepter des appels simultanés (LegislationBackend). Un lot
+/// est toujours bien formé : aucune tranche ne renvoie SizeMismatch.
+template <class Appel>
+BatchResult par_tranches(std::size_t n, std::size_t taille, const Appel& appel) {
+    const std::size_t k = (n + taille - 1) / taille;
+    std::vector<BatchResult> resultats(k);
+    const auto nk = static_cast<std::int64_t>(k);
+#pragma omp parallel for schedule(dynamic, 1) if (nk > 1)
+    for (std::int64_t c = 0; c < nk; ++c) {
+        const std::size_t debut = static_cast<std::size_t>(c) * taille;
+        resultats[static_cast<std::size_t>(c)] = appel(debut, std::min(n, debut + taille));
+    }
+    std::vector<LegislationFailure> echecs;
+    for (const BatchResult& r : resultats) {
+        if (!r) {
+            echecs.insert(echecs.end(), r.error().begin(), r.error().end());
+        }
+    }
+    if (echecs.empty()) {
+        return {};
+    }
+    return std::unexpected(std::move(echecs));
+}
 
 /// Échec de toutes les lignes d'un lot, avec la même erreur.
 BatchResult echec_du_lot(std::span<const PersonId> persons, LegislationError e) {
@@ -47,8 +93,18 @@ BatchResult LotAcquisitionRg::executer(const ContexteRg& ctx) {
     if (!couvert_) {
         return echec_du_lot(person_, LegislationError::MissingBareme);
     }
-    return ctx.backend.acquisition_rg(annee_, AcquisitionRgIn{person_, salaire_, chomage_},
-                                      AcquisitionRgOut{spc_, cotises_, assimiles_});
+    const std::span<const PersonId> person{person_};
+    const std::span<const Cents> salaire{salaire_};
+    const std::span<const Jours> chomage{chomage_};
+    const std::span<Cents> spc{spc_};
+    const std::span<Trimestres> cotises{cotises_};
+    const std::span<Trimestres> assimiles{assimiles_};
+    return par_tranches(n, kTrancheCatala, [&](std::size_t debut, std::size_t fin) {
+        const std::size_t m = fin - debut;
+        return ctx.backend.acquisition_rg(
+            annee_, AcquisitionRgIn{person.subspan(debut, m), salaire.subspan(debut, m), chomage.subspan(debut, m)},
+            AcquisitionRgOut{spc.subspan(debut, m), cotises.subspan(debut, m), assimiles.subspan(debut, m)});
+    });
 }
 
 // --- Liquidation ---------------------------------------------------------------
@@ -102,11 +158,46 @@ BatchResult LotLiquidationRg::executer(const ContexteRg& ctx) {
     if (n == 0) {
         return {};
     }
+
+    // Offsets de chaque tranche ramenés à 0 (CarriereRg), calculés avant la
+    // région parallèle : la tranche c, lignes [debut, fin), occupe
+    // offsets_tranches_[debut + c, fin + c].
+    const std::size_t taille = kTrancheLiquidation;
+    offsets_tranches_.clear();
+    for (std::size_t debut = 0; debut < n; debut += taille) {
+        const std::size_t fin = std::min(n, debut + taille);
+        for (std::size_t j = debut; j <= fin; ++j) {
+            offsets_tranches_.push_back(offsets_[j] - offsets_[debut]);
+        }
+    }
+
     const LiquidationRgIn in{person_, naissance_, effet_,
                              CarriereRg{offsets_, annee_, spc_, cotises_, assimiles_}};
     const LiquidationRgOut out{statut_, ouverture_, duree_requise_, duree_assurance_, sam_,
                                decote_,  surcote_,   taux_,          pension_};
-    return ctx.backend.liquidation_rg(in, out);
+    const std::span<const std::uint32_t> offsets_tranches{offsets_tranches_};
+    return par_tranches(n, taille, [&](std::size_t debut, std::size_t fin) {
+        const std::size_t m = fin - debut;
+        const std::size_t premiere = in.carriere.offsets[debut];
+        const std::size_t lignes = in.carriere.offsets[fin] - premiere;
+        const CarriereRg& c = in.carriere;
+        const LiquidationRgIn tr_in{
+            in.person.subspan(debut, m), in.date_naissance.subspan(debut, m), in.date_effet.subspan(debut, m),
+            CarriereRg{offsets_tranches.subspan(debut + debut / taille, m + 1), c.annee.subspan(premiere, lignes),
+                       c.salaire_porte_au_compte.subspan(premiere, lignes),
+                       c.trimestres_cotises.subspan(premiere, lignes),
+                       c.trimestres_assimiles.subspan(premiere, lignes)}};
+        const LiquidationRgOut tr_out{out.statut.subspan(debut, m),
+                                      out.date_ouverture_droits.subspan(debut, m),
+                                      out.duree_requise.subspan(debut, m),
+                                      out.duree_assurance.subspan(debut, m),
+                                      out.sam.subspan(debut, m),
+                                      out.trimestres_decote.subspan(debut, m),
+                                      out.trimestres_surcote.subspan(debut, m),
+                                      out.taux.subspan(debut, m),
+                                      out.pension_mensuelle.subspan(debut, m)};
+        return ctx.backend.liquidation_rg(tr_in, tr_out);
+    });
 }
 
 // --- Service -------------------------------------------------------------------
@@ -128,7 +219,16 @@ BatchResult LotServiceRg::executer(const ContexteRg& ctx, Year annee) {
     if (person_.empty()) {
         return {};
     }
-    return ctx.backend.service_rg(annee, ServiceRgIn{person_, avant_, effet_}, ServiceRgOut{apres_});
+    const std::span<const PersonId> person{person_};
+    const std::span<const Cents> avant{avant_};
+    const std::span<const Date> effet{effet_};
+    const std::span<Cents> apres{apres_};
+    return par_tranches(person.size(), kTrancheCatala, [&](std::size_t debut, std::size_t fin) {
+        const std::size_t m = fin - debut;
+        return ctx.backend.service_rg(
+            annee, ServiceRgIn{person.subspan(debut, m), avant.subspan(debut, m), effet.subspan(debut, m)},
+            ServiceRgOut{apres.subspan(debut, m)});
+    });
 }
 
 }  // namespace microsim::legislation

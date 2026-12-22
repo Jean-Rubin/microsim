@@ -61,7 +61,7 @@ void check_replayed(const Population& pop, const legislation::ContexteRg& ctx) {
 
 }  // namespace
 
-TEST_CASE("rejeu : droits, pensions et départs de T0 conformes, audit complet sans écart", "[fast][population]") {
+TEST_CASE("rejeu : droits, pensions et départs de T0 conformes, audit complet sans écart", "[fast][population][omp]") {
     // 60 foyers, dont des retraités partis exactement à l'âge minimal du
     // générateur (1er du mois qui suit 62 ans) : aucun « droit non ouvert ».
     const legislation::ContexteRg& ctx = reference_legislation();

@@ -55,7 +55,15 @@ struct RowFailure {
 /// - La mémoire allouée par Catala est libérée toutes les `rows_per_free` lignes
 ///   (kRowsPerFree par défaut ; d'autres valeurs servent aux bancs d'essai) :
 ///   toute valeur Catala construite pour une ligne ne vit que le temps de la ligne.
-inline constexpr std::size_t kRowsPerFree = 1024;  ///< borne la mémoire d'un lot
+///   Le runtime alloue son tas par blocs de 16 Ko mis à zéro (calloc) :
+///   - ligne lourde (liquidation, ~79 Ko) : une libération par ligne garde son tas
+///     dans le cache L2, −17 % contre 1 024 lignes (kRowsPerFree) ;
+///   - ligne légère (acquisition, service : une fraction de bloc) : libérer à
+///     chaque ligne paierait un calloc de 16 Ko par ligne, +24 % ; 64 lignes
+///     partagent un bloc, −3 % contre 1 024 (kRowsPerFreeLight).
+///   Mesures : docs/mesures-catala-J1.md § 12 et § 20.
+inline constexpr std::size_t kRowsPerFree = 1;
+inline constexpr std::size_t kRowsPerFreeLight = 64;
 
 [[nodiscard]] std::vector<RowFailure> run_rows(std::size_t n, RowFunction row, const void* context,
                                                std::size_t rows_per_free = kRowsPerFree);

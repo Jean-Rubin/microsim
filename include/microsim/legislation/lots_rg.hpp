@@ -5,8 +5,11 @@
 //
 // Un lot possède ses colonnes (entrées et sorties) et les réutilise d'un appel à
 // l'autre : on le vide (clear) puis on le remplit, sans réallocation une fois la
-// capacité atteinte. Le remplissage se fait en série ; l'appel au backend traite
-// le lot entier (un appel par lot, jamais par individu).
+// capacité atteinte. Le remplissage se fait en série. L'exécution découpe le lot
+// en tranches de lignes consécutives, envoyées au backend depuis les threads
+// OpenMP (un appel par tranche, jamais par individu) ; les échecs sont rendus
+// dans l'ordre du lot, et les sorties ne dépendent pas du nombre de threads.
+// Le backend doit donc accepter des appels simultanés (LegislationBackend).
 //
 // La conversion du bilan (euros de l'année de base) en euros courants de l'année
 // se fait ici, à l'ajout dans le lot d'acquisition (EAD-015) : c'est la couche
@@ -54,7 +57,7 @@ public:
     /// Ajoute une personne, avec le bilan de sa fenêtre (en euros de l'année de base).
     void ajouter(PersonId p, const BilanAnnuel& b);
 
-    /// Appelle le backend sur tout le lot.
+    /// Appelle le backend sur tout le lot, par tranches (voir en tête).
     [[nodiscard]] BatchResult executer(const ContexteRg& ctx);
 
     [[nodiscard]] std::size_t size() const noexcept { return person_.size(); }
@@ -105,6 +108,7 @@ private:
     std::vector<Date> naissance_;
     std::vector<Date> effet_;
     std::vector<std::uint32_t> offsets_{0};
+    std::vector<std::uint32_t> offsets_tranches_;  ///< offsets de chaque tranche, ramenés à 0
     std::vector<Year> annee_;
     std::vector<Cents> spc_;
     std::vector<Trimestres> cotises_;

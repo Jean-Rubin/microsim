@@ -16,6 +16,7 @@ add_executable(microsim_tests
   legislation/test_regime_general.cpp
   legislation/test_native_bound.cpp
   legislation/test_native_backend.cpp
+  legislation/test_lots_rg.cpp
   # Borne native de la tâche 12 : règle réécrite en int64, comparée à Catala.
   ${PROJECT_SOURCE_DIR}/bench/native_rules.cpp
   engine/test_registry.cpp
@@ -99,6 +100,8 @@ endif()
 #   [fast] : tests unitaires rapides, lancés par le hook Stop
 #   [slow] : tests longs (propriétés massives, différentiels), lancés en CI
 #   [omp]  : tests qui ouvrent des régions OpenMP (voir TSan ci-dessus)
+#            y compris par les lots législatifs (lots_rg.cpp : un lot de plus
+#            d'une tranche, soit plus de 64 liquidations, suffit)
 #   [full_size] : tests [slow] valables seulement à la taille de référence (ci-dessous)
 #
 # Tests de propriétés (RapidCheck) : graine fixée sous ctest, pour qu'un test ne

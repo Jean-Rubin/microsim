@@ -17,6 +17,8 @@
 #   borne      borne native : DecoteRg et SamRg contre leur réécriture en int64
 #   mur        contrôle du débit multi-thread par la durée murale du processus
 #   natif      backend natif (liquidation native) contre Catala : bancs et simulation
+#   paralleles appels législatifs par tranches entre threads et fréquence de
+#              catala_free_all par famille : bancs et simulation (§ 20)
 #
 # Données brutes : docs/mesures-catala-J1/. Conditions à respecter (WSL2) :
 # secteur branché, mode Windows « Performances optimales », autres applications
@@ -205,6 +207,21 @@ step_natif() {
   done
   build/release/bench/microsim_sim_profile --backend catala --households "$SIM_HOUSEHOLDS" --threads 1 \
     --repetitions 3 --json "$OUT/natif-sim-1e5-catala-controle.json"
+}
+
+# Appels législatifs répartis entre threads (lots_rg.cpp) et kRowsPerFree par
+# famille (catala_glue.hpp) : mêmes simulations que l'étape natif, fichiers
+# distincts pour garder les données brutes de la mesure précédente.
+step_paralleles() {
+  taskset -c "$PIN_CPU" build/release/bench/microsim_bench "${COMMON[@]}" \
+    '--benchmark_filter=^BM_(Acquisition|Liquidation)_free/' \
+    --benchmark_out="$OUT/paralleles-free.json"
+  for t in 1 6; do
+    build/release/bench/microsim_sim_profile --backend native --households "$SIM_HOUSEHOLDS" --threads "$t" \
+      --repetitions "$SIM_REPS" --json "$OUT/paralleles-sim-1e5-threads$t.json"
+  done
+  build/release/bench/microsim_sim_profile --backend catala --households "$SIM_HOUSEHOLDS" --threads 1 \
+    --repetitions 3 --json "$OUT/paralleles-sim-1e5-catala-controle.json"
 }
 
 steps=("$@")

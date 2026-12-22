@@ -51,7 +51,8 @@ target_include_directories(microsim_core PUBLIC
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>)
 target_compile_features(microsim_core PUBLIC cxx_std_23)
 # OpenMP en PRIVATE : seules les sources du cœur ouvrent des régions parallèles
-# (générateur de population) ; l'exécutable final lie le runtime OpenMP.
+# (générateur de population, modules, lots législatifs) ; l'exécutable final
+# lie le runtime OpenMP.
 target_link_libraries(microsim_core
   PUBLIC random123
   PRIVATE microsim_warnings microsim_sanitizers OpenMP::OpenMP_CXX)

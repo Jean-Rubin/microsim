@@ -22,6 +22,7 @@
 #include <chrono>
 #include <cstdint>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -61,17 +62,40 @@ private:
 
 // --- Chronométrage par lot ---------------------------------------------------------
 
+/// Temps, appels et lignes d'une famille. Les lots envoient leurs tranches en
+/// parallèle (lots_rg.hpp) : on compte le temps MURAL pendant lequel au moins un
+/// appel de la famille est en cours (union des intervalles), et non la somme des
+/// durées des appels. `batches` compte les appels, c'est-à-dire les tranches :
+/// il ne dépend pas du nombre de threads.
 struct FamilyStats {
     std::atomic<std::int64_t> nanoseconds{0};
     std::atomic<std::int64_t> batches{0};
     std::atomic<std::int64_t> rows{0};
 
-    void add(std::chrono::steady_clock::duration d, std::size_t n) noexcept {
-        nanoseconds += std::chrono::duration_cast<std::chrono::nanoseconds>(d).count();
+    /// Début d'un appel.
+    void debut() {
+        const auto now = std::chrono::steady_clock::now();
+        const std::lock_guard lock{mutex_};
+        if (en_cours_++ == 0) {
+            depuis_ = now;
+        }
+    }
+    /// Fin d'un appel de `n` lignes.
+    void fin(std::size_t n) {
+        const auto now = std::chrono::steady_clock::now();
         batches += 1;
         rows += static_cast<std::int64_t>(n);
+        const std::lock_guard lock{mutex_};
+        if (--en_cours_ == 0) {
+            nanoseconds += std::chrono::duration_cast<std::chrono::nanoseconds>(now - depuis_).count();
+        }
     }
     [[nodiscard]] double seconds() const noexcept { return static_cast<double>(nanoseconds.load()) * 1e-9; }
+
+private:
+    std::mutex mutex_;
+    int en_cours_ = 0;
+    std::chrono::steady_clock::time_point depuis_{};
 };
 
 struct BackendStats {
@@ -85,9 +109,8 @@ struct BackendStats {
 };
 
 /// Décorateur chronométré : une lecture de steady_clock avant et après chaque
-/// LOT (jamais par individu). Les compteurs sont atomiques, mais un temps cumulé
-/// n'a de sens que pour des appels non simultanés (c'est le cas du moteur : les
-/// modules appellent le backend hors des régions parallèles).
+/// appel (une tranche de lot, jamais un individu). Sûr pour des appels
+/// simultanés ; temps mural et appels comptés comme dit FamilyStats.
 template <legislation::LegislationBackend B>
 class TimedBackend {
 public:
@@ -95,23 +118,23 @@ public:
 
     [[nodiscard]] legislation::BatchResult acquisition_rg(Year annee, const legislation::AcquisitionRgIn& in,
                                                           const legislation::AcquisitionRgOut& out) const {
-        const auto t0 = std::chrono::steady_clock::now();
+        stats_.acquisition.debut();
         auto r = backend_->acquisition_rg(annee, in, out);
-        stats_.acquisition.add(std::chrono::steady_clock::now() - t0, in.person.size());
+        stats_.acquisition.fin(in.person.size());
         return r;
     }
     [[nodiscard]] legislation::BatchResult liquidation_rg(const legislation::LiquidationRgIn& in,
                                                           const legislation::LiquidationRgOut& out) const {
-        const auto t0 = std::chrono::steady_clock::now();
+        stats_.liquidation.debut();
         auto r = backend_->liquidation_rg(in, out);
-        stats_.liquidation.add(std::chrono::steady_clock::now() - t0, in.person.size());
+        stats_.liquidation.fin(in.person.size());
         return r;
     }
     [[nodiscard]] legislation::BatchResult service_rg(Year annee, const legislation::ServiceRgIn& in,
                                                       const legislation::ServiceRgOut& out) const {
-        const auto t0 = std::chrono::steady_clock::now();
+        stats_.service.debut();
         auto r = backend_->service_rg(annee, in, out);
-        stats_.service.add(std::chrono::steady_clock::now() - t0, in.person.size());
+        stats_.service.fin(in.person.size());
         return r;
     }
 
@@ -159,7 +182,9 @@ struct ServiceRows {
 };
 
 /// Décorateur qui enregistre les entrées (au plus `limit` lignes par famille)
-/// avant de déléguer. Appels en série seulement.
+/// avant de déléguer. Appels en série seulement : les lots envoient leurs
+/// tranches depuis les threads OpenMP, il faut l'utiliser avec un seul thread
+/// (les tranches arrivent alors dans l'ordre du lot).
 class RecordingBackend {
 public:
     RecordingBackend(const legislation::CatalaBackend& backend, std::size_t limit) noexcept

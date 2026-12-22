@@ -13,7 +13,8 @@
 //   Liquidation_classe/<classe> : par longueur de carrière et par statut ;
 //   *_etape/<étape> : découpage de l'adaptateur (vide, entrées, entrées + champ
 //     d'application, complet) ; les différences donnent chaque part ;
-//   Liquidation_free/<lignes> : fréquence de catala_free_all ;
+//   Liquidation_free/<lignes>, Acquisition_free/<lignes> : fréquence de
+//     catala_free_all ;
 //   Liquidation_threads : N threads (verrou du runtime, ou runtime corrigé selon
 //     la construction : preset bench-patch) ;
 //   *_contexte/<k> : leviers absents, fournis aux valeurs par défaut, réforme ;
@@ -34,6 +35,7 @@
 #include "microsim/population/synthetic_params.hpp"
 
 #include <benchmark/benchmark.h>
+#include <omp.h>
 
 #include <algorithm>
 #include <array>
@@ -151,9 +153,13 @@ Data build_data() {
     if (!generated) {
         die("population synthétique");
     }
+    // Un seul thread : RecordingBackend n'accepte pas d'appels simultanés.
+    const int saved_threads = omp_get_max_threads();
+    omp_set_num_threads(1);
     if (auto replayed = rejouer_droits(std::move(*generated), ctx, DepartureParams{}); !replayed) {
         die("rejeu des droits");
     }
+    omp_set_num_threads(saved_threads);
 
     Data d;
     {
@@ -437,7 +443,7 @@ void BM_Acquisition_etape(benchmark::State& state) {
     }
     Probe probe{state};
     for (auto _ : state) {
-        benchmark::DoNotOptimize(ld::run_rows(n, f, &batch));
+        benchmark::DoNotOptimize(ld::run_rows(n, f, &batch, ld::kRowsPerFreeLight));
     }
     probe.finish(n);
 }
@@ -492,6 +498,21 @@ void BM_Liquidation_free(benchmark::State& state) {
     Probe probe{state};
     for (auto _ : state) {
         benchmark::DoNotOptimize(ld::run_rows(n, &ld::liquidation_row, &batch, rows_per_free));
+    }
+    probe.finish(n);
+}
+
+void BM_Acquisition_free(benchmark::State& state) {
+    const std::size_t n = rows(16'384);
+    LotAcquisition lot{n};
+    const auto in = lot.in();
+    const auto out = lot.out();
+    const ld::AcquisitionBatch batch{&in, &out, reference().backend().baremes().valeurs(data().acq_annee),
+                                         &reference().backend().reforme()};
+    const auto rows_per_free = static_cast<std::size_t>(state.range(0));
+    Probe probe{state};
+    for (auto _ : state) {
+        benchmark::DoNotOptimize(ld::run_rows(n, &ld::acquisition_row, &batch, rows_per_free));
     }
     probe.finish(n);
 }
@@ -694,6 +715,7 @@ BENCHMARK(BM_Liquidation_classe)
 BENCHMARK(BM_Acquisition_etape)->Apply(etapes);
 BENCHMARK(BM_Liquidation_etape)->Apply(etapes);
 BENCHMARK(BM_Liquidation_free)->ArgName("lignes")->Arg(1)->Arg(64)->Arg(1024)->Arg(16'384);
+BENCHMARK(BM_Acquisition_free)->ArgName("lignes")->Arg(1)->Arg(16)->Arg(64)->Arg(1024)->Arg(16'384);
 BENCHMARK(BM_Liquidation_threads)->ThreadRange(1, 16)->Threads(6)->Threads(12)->Threads(22)->UseRealTime();
 BENCHMARK(BM_Liquidation_contexte)->ArgName("leviers")->Arg(0)->Arg(1)->Arg(2);
 BENCHMARK(BM_Acquisition_contexte)->ArgName("leviers")->Arg(0)->Arg(1);

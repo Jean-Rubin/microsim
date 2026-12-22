@@ -373,7 +373,7 @@ TEST_CASE("alignement : totaux exacts, recomptés dans la population, 2020-2021"
     CHECK(off_total > 0);  // le cas des jumeaux marginaux est bien exercé
 }
 
-TEST_CASE("alignement : nombres aléatoires communs, réforme du marché du travail", "[fast][alignment]") {
+TEST_CASE("alignement : nombres aléatoires communs, réforme du marché du travail", "[fast][alignment][omp]") {
     // Décès et naissances alignés ; la réforme divise par deux l'entrée en chômage
     // indemnisé. Les Λ de décès et de naissances ne dépendent pas du marché du
     // travail, les tirages sont les mêmes : θ, décès, naissances et journal
@@ -398,7 +398,7 @@ TEST_CASE("alignement : nombres aléatoires communs, réforme du marché du trav
 }
 
 TEST_CASE("alignement : changer la cible d'une cellule ne change aucun décès hors de cette cellule",
-          "[fast][alignment]") {
+          "[fast][alignment][omp]") {
     // Une seule année (sinon les décès changent les effectifs, donc les cibles en
     // taux, des années suivantes). Cellule modifiée : hommes d'âge atteint 70 à 79.
     const EngineParams base = aligned_params(2020y, 2020y);
@@ -426,7 +426,7 @@ TEST_CASE("alignement : changer la cible d'une cellule ne change aucun décès h
 }
 
 TEST_CASE("alignement : cellules impossibles plafonnées, signalées, et erreur en mode strict",
-          "[fast][alignment]") {
+          "[fast][alignment][omp]") {
     // 2020 seulement, trois cibles impossibles :
     //   - hommes 40-49 ans, 1,5 décès par tête : plus que d'exposés → CappedHigh ;
     //   - femmes d'âge atteint 0 : nées en 2020, exposées à aucun risque l'année

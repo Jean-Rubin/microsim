@@ -93,7 +93,7 @@ TEST_CASE("moteur : paramètres par défaut cohérents, paramètres incohérents
     refused([](EngineParams& p) { p.labour.annual_rates[0][1] = -1.0; }, "labour.annual_rates");
 }
 
-TEST_CASE("moteur : validate après chaque année, 2020-2030", "[fast][engine]") {
+TEST_CASE("moteur : validate après chaque année, 2020-2030", "[fast][engine][omp]") {
     const SmallRun& run_ = small_run();
     const Population& pop = run_.pop;
     const std::size_t initial_persons = run_.initial_persons;
@@ -123,7 +123,7 @@ TEST_CASE("moteur : validate après chaque année, 2020-2030", "[fast][engine]")
 }
 
 TEST_CASE("moteur : entrée dans l'historique au 16e anniversaire, nouveau-nés chez leur mère",
-          "[fast][engine]") {
+          "[fast][engine][omp]") {
     const SmallRun& run_ = small_run();
     const Population& pop = run_.pop;
     const std::size_t initial_persons = run_.initial_persons;
@@ -175,7 +175,7 @@ TEST_CASE("moteur : entrée dans l'historique au 16e anniversaire, nouveau-nés 
     CHECK(bad_newborn == 0);
 }
 
-TEST_CASE("moteur : nombres aléatoires communs, une réforme d'une seule cause", "[fast][engine]") {
+TEST_CASE("moteur : nombres aléatoires communs, une réforme d'une seule cause", "[fast][engine][omp]") {
     // Réforme : risque d'entrée en chômage indemnisé × 0,5 (toutes origines).
     // Avec un temps latent par cause (plan D2), le temps latent de la cause
     // réformée ne peut que reculer et les autres ne bougent pas. Donc :
