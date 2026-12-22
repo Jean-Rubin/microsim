@@ -244,6 +244,26 @@ TEST_CASE("Parquet : aller-retour de tous les types, valeurs absentes comprises"
     CHECK_FALSE(output::write_parquet(t, dir.path() / "t.parquet", ws).has_value());
 }
 
+TEST_CASE("Parquet : aller-retour d'une table sans ligne", "[fast][app]") {
+    // Cas réel : journal d'alignement avec alignment.source = "none".
+    const TempDir dir;
+    output::TableData t;
+    t.columns.push_back({"i32", output::Int32Data{}, {}});
+    t.columns.push_back({"i64", output::Int64Data{}, {}});
+    t.columns.push_back({"f64", output::Float64Data{}, {}});
+    t.columns.push_back({"date", output::Date32Data{}, {}});
+    t.columns.push_back({"dict", output::DictData{{}, {"a", "b"}}, {}});
+    REQUIRE(output::write_parquet(t, dir.path() / "vide.parquet", {}).has_value());
+    const auto back = output::read_parquet(dir.path() / "vide.parquet");
+    REQUIRE(back.has_value());
+    CHECK(back->table.rows() == 0);
+    REQUIRE(back->table.columns.size() == t.columns.size());
+    for (std::size_t i = 0; i < t.columns.size(); ++i) {
+        CHECK(back->table.columns[i].name == t.columns[i].name);
+        CHECK(back->table.columns[i].values.index() == t.columns[i].values.index());
+    }
+}
+
 TEST_CASE("microsim : codes de retour distincts", "[fast][app]") {
     const TempDir dir;
     const auto good = dir.write("petit.toml", small_scenario());

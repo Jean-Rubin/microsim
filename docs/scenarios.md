@@ -177,6 +177,20 @@ Portée de la garantie :
 - **backend législatif** (`legislation.backend`, `"catala"` par défaut ou `"native"`) : contenu décodé identique (niveau 1) ; les octets diffèrent par le hash du scénario, inscrit dans chaque fichier. Le backend natif calcule la liquidation en C++ (48 fois plus vite ; simulation de référence à 10⁵ personnes : 8,2 s au lieu de 53,4 s), exactement comme le Catala, qui reste la source du droit et garde l'acquisition et la revalorisation (SPEC.md § 7.3). Vérifié par `tests/app/test_run.cpp` et `tests/legislation/test_native_backend.cpp`. `compare` exige le même backend des deux côtés ;
 - **niveaux d'optimisation, GCC et Clang** : pas garanti par construction, mais les sources d'écart connues sont fermées. `-ffast-math`, `-Ofast` et apparentés sont interdits (refus à la configuration, `#error` dans `types.hpp`), la contraction en FMA est désactivée (`-ffp-contract=off`), x86-64 utilise SSE2 (pas de x87), pas de `-march=native`. Restent les fonctions de `libm` (`exp`, `log`, `pow` dans les hasards), dont le résultat peut différer d'une bibliothèque C à l'autre, et la bibliothèque standard (algorithmes et distributions ne sont pas utilisés pour l'aléa). Mesure de la tâche 10 : voir `docs/plan-J1.md`.
 
+## Non-régression : `tests/golden/`
+
+Le contenu décodé des sorties est figé en texte (`;`, dates ISO, champ vide pour une valeur absente) sur les scénarios du dépôt, réduits à 60 foyers, 2020-2035, une réplication. Les backends Catala et natif sont comparés aux mêmes fichiers (`tests/app/test_golden.cpp`).
+
+| Dossier | Commande | Particularité |
+| :- | :- | :- |
+| `run-reference/` | `run scenarios/reference.toml`, panel complet | `alignment.source = "none"` |
+| `compare-aod_plus_1an/` | `compare` de la référence et de « âge + 1 an » | cibles des scénarios ; journal d'alignement figé |
+
+- **Deux chemins d'alignement** : la cible d'une cellule (un âge, un sexe) est arrondie à l'entier. À 60 foyers, presque toutes les cibles de naissance valent 0 : l'alignement ramène les naissances de 30 à 1.
+- **Non figé** : colonnes flottantes (`theta`, nommée en tête de fichier), octets Parquet, `id` des tables où aucune colonne ne le référence, `paired/by_generation` (absent avec une seule réplication).
+- **Régénérer** : `scripts/regen-golden.sh`. Il n'écrit rien si les deux backends diffèrent. Quand le faire : `.claude/rules/tests.md`.
+- **Portée** : mêmes fichiers avec GCC 13.3 et Clang 19.1, et avec les variantes de `libm` sans FMA (glibc 2.39). Constat, pas garantie.
+
 ## Arrow
 
 Arrow C++ 26.0.1 est construit **depuis les sources**, une seule fois par compilateur, dans `.deps-cache/` (variable `MICROSIM_DEPS_CACHE`), par `cmake/arrow.cmake` : construction minimale, statique, Release, dépendances embarquées (zstd, Thrift, Boost en en-têtes), sans jemalloc ni mimalloc ni SIMD à l'exécution. Arrow n'apparaît que dans `src/output/parquet.cpp`.

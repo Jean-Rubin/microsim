@@ -38,11 +38,19 @@ La tâche 2 ne dépend de rien. Les branches 3-5 (moteur) et 6-9 (droit) sont in
 
 ---
 
-- [ ] **1. Filet de non-régression**
+- [x] **1. Filet de non-régression**
   - Motif : SPEC.md § 12, point 6, demande des sorties de référence sur une petite population figée. J1 ne les a pas livrées (`tests/golden/` ne contient que le schéma des scénarios), et J2 va changer les trajectoires.
   - Figer dans `tests/golden/` les sorties de `microsim run` et de `microsim compare` sur une petite population, avec les backends natif et Catala. On fige le contenu décodé, en texte, colonnes entières seulement ; pas les octets Parquet, qui dépendent de la version d'Arrow.
   - La comparaison montre les lignes qui diffèrent. La régénération est une commande explicite, jamais un effet de bord du test (`.claude/rules/tests.md`).
   - *Fin* : test vert en CI avec GCC et Clang ; un centime altéré volontairement dans une pension est détecté.
+  - *Notes* (référence : `docs/scenarios.md`, section « Non-régression ») :
+    - **Figé** : 60 foyers, 2020-2035, 1 réplication ; 13 fichiers, 27 337 lignes, 1,0 Mo. `run` : 286 personnes, 30 naissances, 67 décès, 11 veuvages, 33 départs. `compare` (âge + 1 an) : 5 personnes divergentes sur 247. Horizon 2035, car la réforme n'agit qu'à compter de 2028.
+    - **Une seule référence pour les deux backends.** Test `[slow]` : un test `[fast]` bloquerait le hook `Stop` à chaque tâche qui change les sorties, et pousserait à régénérer par réflexe. Le comparateur, lui, est testé en `[fast]`.
+    - **Alignement et petite population** : la cible d'une cellule (un âge, un sexe) est arrondie à l'entier. À 60 foyers, l'alignement ramène les naissances de 30 à 1 (100 foyers : de 61 à 5 ; 200 foyers : de 108 à 34). `run` est donc figé sans alignement, `compare` avec. À retenir pour la tâche 5 : ne pas juger la fécondité alignée sur une petite population.
+    - **Défaut trouvé** : `write_parquet` passait un pointeur nul à `memcpy` pour une table sans ligne, cas du journal d'alignement avec `alignment.source = "none"`, le défaut. Sans effet en release, arrêt sous UBSan. Corrigé, avec un test.
+    - **Défaut volontaire** (1 centime de plus sur la pension liquidée, `module_rg.cpp`) : détecté avec les deux backends, dans 6 fichiers sur 13 ; `tests/golden/` intact après l'échec. Défaut retiré.
+    - **Portée** : mêmes fichiers avec GCC 13.3 et Clang 19.1 (release), et avec `libm` sans FMA (`GLIBC_TUNABLES`, effet de la variable vérifié sur un programme témoin).
+    - **Piège** : ne pas modifier de fichier suivi pendant `scripts/check-full.sh`. L'état git est inscrit dans le binaire : le hook `Stop` le relie en plein ctest, et les tests suivants ne se lancent pas (`BAD_COMMAND`).
 
 - [ ] **2. Textes et barèmes**
   - Relire, avec la version et la date d'effet :

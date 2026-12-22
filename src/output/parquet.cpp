@@ -25,7 +25,10 @@ namespace {
 template <class Builder, class T>
 arrow::Result<std::shared_ptr<arrow::Array>> build(const std::vector<T>& v, const std::vector<std::uint8_t>& valid) {
     Builder b;
-    ARROW_RETURN_NOT_OK(b.AppendValues(v.data(), static_cast<std::int64_t>(v.size()), valid.empty() ? nullptr : valid.data()));
+    // Table sans ligne : v.data() peut être nul, et Arrow le passerait à memcpy.
+    if (!v.empty()) {
+        ARROW_RETURN_NOT_OK(b.AppendValues(v.data(), static_cast<std::int64_t>(v.size()), valid.empty() ? nullptr : valid.data()));
+    }
     std::shared_ptr<arrow::Array> out;
     ARROW_RETURN_NOT_OK(b.Finish(&out));
     return out;

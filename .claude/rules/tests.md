@@ -11,5 +11,8 @@ paths:
   - graine fixée ;
   - seuil de tolérance justifié en commentaire (intervalle de confiance, nombre de tirages) ;
   - pas de test qui échoue « parfois ».
-- Les fichiers de référence de non-régression vont dans `tests/golden/`. On ne les régénère que sur demande explicite, en expliquant l'écart dans le message de commit.
+- Les fichiers de référence de non-régression vont dans `tests/golden/`. Le test (`tests/app/test_golden.cpp`) ne fait que les lire ; `scripts/regen-golden.sh` les réécrit.
+  - Une tâche dont l'objet est de changer les sorties les régénère, relit l'écart et l'explique dans le message de commit.
+  - Un écart que la tâche ne prévoyait pas arrête le travail et se signale : on ne régénère pas pour faire passer le test.
+  - Une nouvelle table de sortie est figée ou écartée nommément dans `tests/support/golden.cpp`.
 - Ne jamais affaiblir une assertion pour faire passer un test. Si le test est faux, le dire et le corriger explicitement.

@@ -403,7 +403,7 @@ Une tâche n'est terminée que si les vérifications applicables passent :
 3. **Cas types législatifs** : carrières fictives dont la pension est calculée à la main à partir des barèmes publiés, testées dans Catala (Clerk) **et** via l'adaptateur C++.
 4. **Invariants**, testés par propriétés : personne ne meurt deux fois, les épisodes d'un individu ne se chevauchent pas, les durées validées ne dépassent pas les durées possibles, une union relie deux personnes vivantes, etc. La même fonction `validate(Population)` s'applique à la population générée (§ 4.3), puis après chaque année simulée dans les builds de débogage.
 5. **Déterminisme** : sorties identiques avec 1 et N threads, et d'une exécution à l'autre à graine égale.
-6. **Non-régression** : sorties de référence sur une petite population figée.
+6. **Non-régression** : sorties de référence sur une petite population figée (`tests/golden/`, comparées par `tests/app/test_golden.cpp` avec les deux backends ; `docs/scenarios.md`).
 7. **Alignement** : totaux démographiques simulés égaux aux cibles : exactement pour les décès, à un jumeau près pour les naissances. Toute cellule qui n'y parvient pas est signalée.
 8. **Sanitizers** (en CI) : ASan/UBSan sur toute la suite, TSan sur les sections parallèles.
 

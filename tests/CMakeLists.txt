@@ -31,7 +31,9 @@ add_executable(microsim_tests
   output/test_paired.cpp
   scenario/test_scenario.cpp
   app/test_run.cpp
-  app/test_compare.cpp)
+  app/test_compare.cpp
+  app/test_golden.cpp
+  support/golden.cpp)
 
 target_include_directories(microsim_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${PROJECT_SOURCE_DIR}/bench")
 # Barèmes du régime général (legislation/baremes/*.csv), lus par les tests.
@@ -49,6 +51,14 @@ endif()
 target_link_libraries(microsim_tests PRIVATE
   microsim_core microsim_legislation microsim_app microsim_warnings microsim_sanitizers Catch2::Catch2WithMain
   rapidcheck OpenMP::OpenMP_CXX)
+
+# Régénération des sorties de référence (tests/golden/) : commande explicite,
+# lancée par scripts/regen-golden.sh, jamais par ctest. Hors de « all » :
+# support/golden.cpp est déjà compilé avec les tests.
+add_executable(microsim_golden EXCLUDE_FROM_ALL golden_main.cpp support/golden.cpp)
+target_include_directories(microsim_golden PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_definitions(microsim_golden PRIVATE MICROSIM_TESTS_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(microsim_golden PRIVATE microsim_app microsim_warnings microsim_sanitizers)
 
 # TSan : le runtime de GCC 13 (et des Clang antérieurs à 18) plante au démarrage
 # (« unexpected memory mapping ») sur les noyaux récents dont l'entropie ASLR
