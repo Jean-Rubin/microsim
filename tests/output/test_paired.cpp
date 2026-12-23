@@ -28,6 +28,7 @@
 #include <format>
 #include <map>
 #include <optional>
+#include <span>
 #include <vector>
 
 namespace {
@@ -424,6 +425,54 @@ std::vector<double> series(const std::vector<std::vector<GenerationMeans>>& reps
     return v;
 }
 
+/// Jours passés dans un état différent entre les deux scénarios, de la divergence
+/// au décès ou à la fin de l'horizon, pour les personnes « Other ».
+struct StateGap {
+    std::int64_t different = 0;
+    std::int64_t exposed = 0;
+
+    [[nodiscard]] double share() const {
+        return exposed == 0 ? 0.0 : static_cast<double>(different) / static_cast<double>(exposed);
+    }
+};
+
+/// Part des jours passés dans un état différent après la divergence. Contrairement
+/// au nombre de personnes « Other », elle ne compte pas une divergence vite refermée
+/// comme une divergence durable.
+StateGap state_gap(const Population& ref, const Population& reform, std::span<const PairedPerson> paired, Date end) {
+    const std::vector<Trajectory> a = trajectories(ref);
+    const std::vector<Trajectory> b = trajectories(reform);
+    StateGap gap;
+    for (const PairedPerson& x : paired) {
+        if (x.divergence_kind != DivergenceKind::Other) {
+            continue;
+        }
+        REQUIRE(x.divergence.has_value());
+        const Trajectory& ta = a[x.person.value()];
+        const Trajectory& tb = b[x.person.value()];
+        const Date from = *x.divergence;
+        const Date to = std::min(ta.death.value_or(end), end);
+        if (from >= to) {
+            continue;
+        }
+        gap.exposed += (to - from).count();
+        // Épisodes contigus dans chaque branche : les recouvrements d'épisodes
+        // d'états égaux donnent les jours passés dans le même état.
+        std::int64_t same = 0;
+        for (const auto& [sa, ea, state_a, wage_a] : ta.episodes) {
+            for (const auto& [sb, eb, state_b, wage_b] : tb.episodes) {
+                const Date lo = std::max({sa, sb, from});
+                const Date hi = std::min({ea.value_or(to), eb.value_or(to), to});
+                if (state_a == state_b && lo < hi) {
+                    same += (hi - lo).count();
+                }
+            }
+        }
+        gap.different += (to - from).count() - same;
+    }
+    return gap;
+}
+
 }  // namespace
 
 TEST_CASE("écarts appariés : non-concernés identiques, divergence au départ de référence", "[fast][paired]") {
@@ -698,10 +747,11 @@ TEST_CASE("divergence : réforme du marché du travail (chômage indemnisé × 0
     // Mesure secondaire du plan (point 5), pour J3 : la même classification sur
     // une réforme qui laisse les deux branches dans des états non absorbants.
     // Ici la première différence n'est pas un départ en retraite : les personnes
-    // divergentes sont classées « Other », exposées au décalage des rangs
-    // (ctr[1] = rang de l'événement dans l'année). Les tirages restent des
-    // uniformes valides : perte d'efficacité des nombres aléatoires communs, pas
-    // biais. Effectifs mesurés reportés dans plan-J1 (tâche 11).
+    // divergentes sont classées « Other ». Les horloges sont indexées par (risque,
+    // k-ième réalisation) : un événement de plus ne décale pas les autres tirages
+    // de l'année (J3, tâche 1). L'efficacité des nombres aléatoires communs se lit
+    // dans la part des jours passés dans un état différent après la divergence, pas
+    // dans l'effectif « Other », qui compte aussi les effets réels de la réforme.
     const std::uint32_t households = slow_test_size(2820);
     constexpr Year kLast = 2030y;
     const legislation::ContexteRg& ctx = reference_legislation();
@@ -738,11 +788,17 @@ TEST_CASE("divergence : réforme du marché du travail (chômage indemnisé × 0
         const int end = d ? static_cast<int>(year_month_day{*d}.year()) : static_cast<int>(kLast);
         exposed_years += end - static_cast<int>(year_month_day{*x.divergence}.year()) + 1;
     }
-    // Mesuré en release (10 355 personnes) : 8 571 None, 1 784 Other, 11 901
-    // personnes-années exposées.
+    const StateGap gap = state_gap(ref, reform, *paired, ymd(2031, 1, 1));
     INFO(std::format("{} personnes ; None {}, AtReferenceDeparture {}, LegislationOnly {}, Other {} ; "
-                     "personnes-années exposées {}",
-                     paired->size(), counts[0], counts[1], counts[2], counts[3], exposed_years));
+                     "personnes-années exposées {} ; jours dans un état différent {} / {} = {:.4f}",
+                     paired->size(), counts[0], counts[1], counts[2], counts[3], exposed_years, gap.different,
+                     gap.exposed, gap.share()));
     CHECK(counts[static_cast<std::size_t>(DivergenceKind::AtReferenceDeparture)] == 0);
     CHECK(counts[static_cast<std::size_t>(DivergenceKind::Other)] > 0);
+    // Mesuré en release, réplication 0 : 0,2117 quand les tirages étaient indexés par
+    // le rang de l'événement, 0,1903 depuis. Le seuil sépare les deux ; il n'a de sens
+    // qu'à la taille de référence (écart-type entre réplications : 0,007).
+    if constexpr (!kSanitizedBuild) {
+        CHECK(gap.share() < 0.20);
+    }
 }
