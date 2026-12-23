@@ -108,6 +108,28 @@ private:
     return h;
 }
 
+/// Risque cumulé sur les `until` premiers jours (au-delà des morceaux : exposition
+/// totale). Sert à reprendre une horloge interrompue : si E n'est pas atteint au
+/// jour n, l'horloge continue avec E − H(n), encore exponentielle unité (absence de
+/// mémoire). Repartir de E serait biaisé : on sait déjà que E > H(n).
+[[nodiscard]] inline double cumulative_until(std::span<const Piece> pieces, double until) noexcept {
+    double h = 0.0;
+    double t = 0.0;
+    for (const Piece& p : pieces) {
+        if (t >= until) {
+            break;
+        }
+        if (p.rate == kInfinite) {
+            return kInfinite;
+        }
+        if (p.rate > 0.0) {
+            h += p.rate * std::min(p.length, until - t);
+        }
+        t += p.length;
+    }
+    return h;
+}
+
 /// Décalage en jours de la date d'effet : ⌈τ⌉, au moins 1 (τ = 0 n'arrive qu'avec
 /// un risque infini dès l'origine).
 [[nodiscard]] inline std::int64_t effect_offset(double tau) noexcept {

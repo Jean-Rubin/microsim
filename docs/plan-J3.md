@@ -72,7 +72,7 @@ La tâche 2 ne dépend de rien. Après la tâche 1, les branches 3-4 (moteur) et
 
 ---
 
-- [ ] **1. Tirages par (risque, k-ième occurrence)**
+- [x] **1. Tirages par (risque, k-ième occurrence)**
   - Motif : `ctr[1]` est aujourd'hui le rang de l'événement dans l'année (`engine/draws.hpp`, `next_labour_event` dans `engine/transitions.cpp`). Un événement de plus décale tous les tirages suivants de la personne.
   - Une horloge exponentielle par (personne, année, risque). Quand un autre événement survient, le risque cumulé déjà consommé est **conservé**, et l'horloge continue. Un nouveau tirage (k + 1) n'a lieu qu'à la réalisation de ce risque.
   - Piège : reprendre le même tirage en repartant de zéro serait biaisé, car on sait déjà que l'événement n'a pas eu lieu.
@@ -83,6 +83,15 @@ La tâche 2 ne dépend de rien. Après la tâche 1, les branches 3-4 (moteur) et
     - 1 et 4 threads identiques ;
     - réforme « chômage indemnisé × 0,5 » (`tests/output/test_paired.cpp`) : part des jours passés dans un état différent **après** la divergence, mesurée avant et après la tâche, et en baisse. Le nombre de personnes `other` (17 %) ne convient pas : il compte aussi les effets réels de la réforme ;
     - référence régénérée, SPEC.md § 9 à jour.
+  - *Notes* :
+    - **Horloges** (`LabourClocks`, `src/engine/transitions.cpp`) : par personne et par année, ce qui reste de l'exponentielle de chaque risque et le nombre k de ses réalisations. Le risque est l'état de destination, quel que soit l'état d'origine : l'horloge avance au risque de l'état occupé, et ne s'écoule pas là où il est nul. `hazard::cumulative_until` donne le risque consommé.
+    - **Même jour** : le risque est consommé jusqu'au jour d'effet, pas jusqu'à l'instant tiré. Une horloge qui sonne plus tard le même jour qu'un autre événement compte comme réalisée, sans effet, et est retirée. La loi reste exacte, et une horloge interrompue sonne le même jour que sans interruption.
+    - **Lois** : nouveau test sur les épisodes de rang 2 à 5 (trois états en cycle), les anciens tests ne regardant que le premier épisode. D de 0,008 à 0,010 pour un seuil de 0,027 ; χ² des destinations de 0,6 à 2,6 pour 10,8. À grande échelle (40 réplications de 10⁴ personnes, 2020-2070), aucun écart significatif avec l'ancien moteur sur les parts d'états, les départs, les trimestres et les salaires (|t| < 1,9).
+    - **Défaut volontaire** (horloge reprise sans ôter le risque consommé) : détecté pour les trois états, D de 0,18 à 0,21. Défaut retiré.
+    - **Nombres aléatoires communs** : test au jour près, « un événement de plus ne décale ni les autres horloges ni le salaire ». L'ancien moteur y échoue pour 2 782 personnes sur 4 000.
+    - **Mesure** (chômage indemnisé × 0,5, 2020-2030, 8 réplications de 10⁴ personnes) : part des jours dans un état différent après la divergence, 21,9 % avant, 20,1 % après ; en baisse dans les 8 réplications (de 0,4 à 3,2 points). Sur la seule année de la divergence : 50,0 % avant, 49,1 % après (en baisse dans 7 sur 8). Gain modeste : le reste mêle les effets réels de la réforme et des horloges qui avancent à des risques différents parce que les états diffèrent.
+    - **Non-régression** : personnes, unions, filiations, appariement et alignement identiques à l'octet. 104 trajectoires sur 255 changent, toutes à partir du deuxième événement d'une même année ; aucune avant T0. Droits, pensions et agrégats suivent.
+    - **Coût** : 12,0 s au lieu de 11,4 s à 10⁵ personnes (natif, 1 thread, 2 mesures alternées), garde-fou 15 s. Machine plus lente que pour les mesures de J2 (10,7 s).
 
 - [ ] **2. Textes et barèmes**
   - Produire `docs/sources-J3.md`, sur le modèle de [sources-J2.md](sources-J2.md) : règle, article, source, version, date d'effet, « lu » ou « non lu ».

@@ -230,3 +230,136 @@ TEST_CASE("moteur : risque extrême, un événement par jour, épisodes jamais v
     CHECK(min_events >= 350);
     CHECK(max_events <= 366);
 }
+
+namespace {
+
+constexpr EpisodeState kI = EpisodeState::Inactivity;
+constexpr EpisodeState kU = EpisodeState::UnemploymentUncompensated;
+constexpr EpisodeState kS = EpisodeState::SicknessDisability;
+constexpr EpisodeState kE = EpisodeState::EmploymentPrivate;
+
+/// Impose le risque par jour de l'état `from` vers l'état `to`.
+void set_daily_rate(EngineParams& params, EpisodeState from, EpisodeState to, double per_day) {
+    params.labour.annual_rates[career_index(from)][career_index(to)] = per_day * hazard::kDaysPerYear;
+}
+
+}  // namespace
+
+TEST_CASE("moteur : après un événement, durées et destinations suivent toujours leur loi", "[fast][engine]") {
+    // Horloges reprises après un événement (SPEC.md § 3.2). Les tests précédents ne
+    // regardent que le premier épisode, où aucune horloge n'a encore été
+    // interrompue. Ici, trois états en cycle, deux sorties chacun, risques différents
+    // selon l'origine : la loi exige que chaque épisode, quel que soit son rang, ait
+    // une durée exponentielle de risque Λ (somme des deux sorties) et des
+    // destinations au prorata, sans mémoire de ce qui précède.
+    //
+    // Épisodes de rang 2 à 5, regroupés par état. Durée moyenne d'environ 30 jours :
+    // ils tiennent presque tous dans 2020, l'année où les horloges sont reprises. À
+    // rang fixe et sans censure notable avant fin 2021, pas de biais de longueur.
+    //
+    // Seuils : KS, 1,95 / √n (α = 0,001 par état, n ≈ 5 000) ; χ² à 1 degré de
+    // liberté, 10,8 (α = 0,001 par état). Défaut volontaire (horloge reprise à zéro
+    // avec le même tirage) : voir plan-J3, tâche 1.
+    struct Exit {
+        EpisodeState from;
+        EpisodeState to;
+        double rate;
+    };
+    constexpr std::array<Exit, 6> kExits{{{kI, kU, 1.0 / 60.0},
+                                          {kI, kS, 1.0 / 90.0},
+                                          {kU, kI, 1.0 / 80.0},
+                                          {kU, kS, 1.0 / 50.0},
+                                          {kS, kI, 1.0 / 40.0},
+                                          {kS, kU, 1.0 / 120.0}}};
+    EngineParams params = quiet_params();
+    for (const Exit& x : kExits) {
+        set_daily_rate(params, x.from, x.to, x.rate);
+    }
+    Population pop = cohort(kN, sys_days{1980y / March / 1}, kI);
+    run(pop, params, 2021y);
+
+    const auto groups = group_by<episodes::Person>(pop.table<Episodes>(), pop.size<Persons>());
+    const auto start = pop.get<episodes::Start>();
+    const auto end = pop.get<episodes::End>();
+    const auto state = pop.get<episodes::State>();
+    for (std::size_t s = 0; s < 3; ++s) {
+        const Exit& a = kExits[2 * s];
+        const Exit& b = kExits[2 * s + 1];
+        const double total_rate = a.rate + b.rate;
+        std::vector<std::int64_t> durations;
+        std::size_t total = 0;
+        std::size_t to_a = 0;
+        for (const PersonId p : pop.table<Persons>().row_ids()) {
+            const auto g = groups[p];
+            for (std::size_t k = 1; k < std::min<std::size_t>(5, g.size()); ++k) {
+                if (state[g[k]] != a.from) {
+                    continue;
+                }
+                ++total;
+                if (end[g[k]]) {
+                    durations.push_back((*end[g[k]] - start[g[k]]).count());
+                    to_a += state[g[k + 1]] == a.to ? 1U : 0U;
+                }
+            }
+        }
+        const auto cdf = [&](std::int64_t n) { return 1.0 - std::exp(-total_rate * static_cast<double>(n)); };
+        const double d = ks_distance(durations, total, cdf);
+        const double n = static_cast<double>(durations.size());
+        const double expected = n * a.rate / total_rate;
+        const double gap = static_cast<double>(to_a) - expected;
+        const double chi2 = gap * gap / expected + gap * gap / (n - expected);
+        INFO("état " << static_cast<int>(a.from) << " : n = " << total << ", D = " << d << " (seuil "
+                     << ks_threshold(total) << "), χ² = " << chi2);
+        CHECK(total > 3'000);
+        CHECK(total - durations.size() < 10);
+        CHECK(d < ks_threshold(total));
+        CHECK(chi2 < 10.8);
+    }
+}
+
+TEST_CASE("moteur : un événement de plus ne décale ni les autres horloges ni le salaire", "[fast][engine]") {
+    // Nombres aléatoires communs dans l'année. Le risque d'entrer en emploi est le
+    // même en inactivité et au chômage. La référence fait des allers-retours entre
+    // les deux, la réforme les supprime : l'horloge de l'emploi doit sonner le même
+    // jour, et la première embauche avoir le même salaire.
+    // Seule exception admise : l'horloge de l'emploi sonne le jour où prend effet un
+    // aller-retour survenu plus tôt dans la même journée (un événement par jour).
+    EngineParams reference = quiet_params();
+    set_daily_rate(reference, kI, kE, 1.0 / 150.0);
+    set_daily_rate(reference, kU, kE, 1.0 / 150.0);
+    EngineParams reform = reference;
+    set_daily_rate(reference, kI, kU, 1.0 / 60.0);
+    set_daily_rate(reference, kU, kI, 1.0 / 40.0);
+
+    constexpr Date kBirth = sys_days{1980y / March / 1};
+    Population a = cohort(kN, kBirth, kI);
+    Population b = cohort(kN, kBirth, kI);
+    run(a, reference, 2020y);
+    run(b, reform, 2020y);
+    const std::vector<Trajectory> ta = trajectories(a);
+    const std::vector<Trajectory> tb = trajectories(b);
+
+    std::size_t shifted_ranks = 0;  // embauches précédées d'au moins un aller-retour
+    std::size_t same_day = 0;
+    std::size_t errors = 0;
+    for (std::size_t i = 0; i < kN; ++i) {
+        const auto& ea = ta[i].episodes;
+        const auto& eb = tb[i].episodes;  // inactivité, puis emploi s'il y a embauche
+        const bool hired_a = std::get<2>(ea.back()) == kE;
+        const bool hired_b = eb.size() == 2;
+        if (hired_a == hired_b && (!hired_a || ea.back() == eb.back())) {
+            shifted_ranks += hired_a && ea.size() > 2 ? 1U : 0U;
+            continue;
+        }
+        const bool collision = hired_b && std::ranges::any_of(ea, [&](const auto& e) {
+            return std::get<0>(e) == std::get<0>(eb.back()) && std::get<2>(e) != kE;
+        });
+        (collision ? same_day : errors) += 1;
+    }
+    INFO("embauches après un aller-retour : " << shifted_ranks << ", même jour : " << same_day << ", écarts : "
+                                              << errors);
+    CHECK(errors == 0);
+    CHECK(shifted_ranks > 1'000);
+    // Attendu : environ N × 0,9 embauche × P(aller-retour plus tôt le même jour, ≈ 1/100).
+    CHECK(same_day < 80);
+}

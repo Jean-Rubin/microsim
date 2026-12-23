@@ -5,8 +5,10 @@
 //
 //   clé      (graine, flux du module, année)
 //   ctr[0]   PersonId                      < 2³² − 1 (Table::kMaxRows)
-//   ctr[1]   rang = n-ième événement de la personne dans l'année
-//            marché du travail : <= kMaxRank (un événement avance d'au moins un jour)
+//   ctr[1]   rang
+//            marché du travail : k-ième réalisation du risque dans l'année (depuis 0) ;
+//            salaires : k-ième entrée en emploi de l'année (depuis 0) ;
+//            <= kMaxRank dans les deux cas
 //            naissances : <= 1 (au plus deux accouchements par an) ; décès,
 //            séparation et mariage : 0
 //   ctr[2]   DrawIndex = (risque << 8) | indice du tirage   <= 0xFFFF
@@ -20,7 +22,8 @@
 // destination (figée, 1 à 8) ; pour les unions, matrimonial::kSeparation ou
 // kMarriage, l'entité étant le plus petit PersonId du couple ; ailleurs, 0. Le tirage d'un risque ne dépend que
 // de (personne, année, rang, risque) : ni de l'ordre de parcours, ni des autres
-// risques présents. C'est ce qui donne les nombres aléatoires communs.
+// risques présents, ni, pour le marché du travail, des événements des autres
+// risques survenus avant lui. C'est ce qui donne les nombres aléatoires communs.
 
 #include "microsim/population/enums.hpp"
 #include "microsim/rng/philox.hpp"
@@ -29,9 +32,10 @@
 
 namespace microsim::draws {
 
-/// Rang maximal d'un événement du marché du travail dans une année : chaque
-/// événement avance le curseur d'au moins un jour, et une année a au plus 366
-/// jours ; l'entrée dans l'historique au 16e anniversaire ne consomme pas de rang.
+/// Rang maximal d'un tirage du marché du travail ou des salaires dans une année :
+/// un risque se réalise au plus une fois par événement, chaque événement avance le
+/// curseur d'au moins un jour, et une année a au plus 366 jours ; l'entrée dans
+/// l'historique au 16e anniversaire ne consomme pas de rang.
 inline constexpr std::uint32_t kMaxRank = 366;
 
 /// Indice de tirage (risque, sous-indice).

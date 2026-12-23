@@ -30,8 +30,9 @@
 //
 // Discipline d'appel (la seule source de répétition possible) : au sein d'un
 // module et d'une année, un même (entité, rang, tirage) ne sert qu'à un seul
-// besoin. Convention : le rang est l'indice du tour de l'algorithme de
-// transition (SPEC.md § 3.2), le tirage est l'indice du risque concurrent.
+// besoin. Convention du moteur temporel : le tirage est l'indice du risque
+// concurrent, le rang compte les réalisations de ce risque dans l'année
+// (SPEC.md § 3.2 et § 9, engine/draws.hpp).
 
 #include "microsim/rng/streams.hpp"
 #include "microsim/types.hpp"

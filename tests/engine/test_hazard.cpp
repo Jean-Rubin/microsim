@@ -63,6 +63,32 @@ TEST_CASE("risque par morceaux : premier passage exact, censure, risques nul et 
     REQUIRE(effect_offset(1.0001) == 2);
 }
 
+TEST_CASE("risque par morceaux : horloge interrompue puis reprise", "[fast][engine]") {
+    Pieces<4> p;
+    p.push(10.0, 0.1);  // H(10) = 1
+    p.push(5.0, 0.0);   // H reste 1
+    p.push(20.0, 0.5);  // H(35) = 11
+    REQUIRE(cumulative_until(p.view(), 0.0) == 0.0);
+    REQUIRE(cumulative_until(p.view(), 5.0) == 0.5);
+    REQUIRE(cumulative_until(p.view(), 12.0) == 1.0);
+    REQUIRE(cumulative_until(p.view(), 17.0) == 2.0);
+    REQUIRE(cumulative_until(p.view(), 35.0) == cumulative(p.view()));
+    REQUIRE(cumulative_until(p.view(), 100.0) == cumulative(p.view()));
+
+    // Interrompue au jour 17, l'horloge E = 4 repart avec E − H(17) = 2 et sonne au
+    // même jour (21) que sans interruption.
+    REQUIRE(first_passage(p.view(), 4.0) == 21.0);
+    Pieces<1> rest;
+    rest.push(18.0, 0.5);
+    REQUIRE(17.0 + first_passage(rest.view(), 4.0 - cumulative_until(p.view(), 17.0)).value() == 21.0);
+
+    Pieces<2> q;
+    q.push(30.0, 0.0);
+    q.push(10.0, kInfinite);
+    REQUIRE(cumulative_until(q.view(), 30.0) == 0.0);
+    REQUIRE(cumulative_until(q.view(), 31.0) == kInfinite);
+}
+
 TEST_CASE("risque par morceaux : découpe par dates", "[fast][engine]") {
     const Date from = d(2020, 1, 1);
     const Date to = d(2021, 1, 1);

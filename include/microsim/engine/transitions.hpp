@@ -14,11 +14,14 @@
 //   2. entrée dans l'historique : épisode d'études au 16e anniversaire
 //      (EngineParams::history_start_age), s'il tombe dans l'année et avant le décès ;
 //   3. marché du travail, par tours, sur [curseur, min(décès, 1er janvier t+1)) :
-//      un temps latent par destination (flux MarcheTravail, rang = n-ième événement
-//      de la personne dans l'année, risque = état de destination), on retient le
-//      minimum. Un tour traite un événement par personne active ; la liste des
+//      une horloge exponentielle par destination et par année (flux MarcheTravail,
+//      risque = état de destination, rang = k-ième réalisation de ce risque dans
+//      l'année), on retient la première qui sonne. Les autres gardent le risque
+//      cumulé déjà consommé et continuent dans le nouvel état ; un nouveau tirage
+//      n'a lieu qu'à la réalisation du risque. Un tour traite un événement par personne active ; la liste des
 //      actifs se réduit à chaque tour. Chaque événement avance d'au moins un jour :
-//      au plus 366 tours. Salaire tiré à l'entrée en emploi (flux Salaires).
+//      au plus 366 tours. Salaire tiré à l'entrée en emploi (flux Salaires,
+//      rang = k-ième entrée en emploi de l'année).
 //      La retraite est absorbante ;
 //   4. départ en retraite planifié (persons::PlannedRetirement, écrit l'année
 //      précédente par TauxPlein, engine/departure.hpp) : événement daté
@@ -27,8 +30,7 @@
 //      ou après est censuré ; si la personne est vivante le jour d (décès après
 //      d), l'épisode en cours est clos à d et un épisode Retirement [d, …)
 //      s'ouvre. Décès le jour d ou avant : pas de départ. Aucun tirage : les
-//      rangs des événements antérieurs à d ne changent pas (nombres aléatoires
-//      communs entre deux législations qui ne diffèrent que par d).
+//      événements antérieurs à d ne changent pas (nombres aléatoires communs entre deux législations qui ne diffèrent que par d).
 //
 // Les tours n'écrivent rien dans la population : les événements vont dans un
 // journal, appliqué en série à la fin (fermeture de l'épisode ouvert, ajout du

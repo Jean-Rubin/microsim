@@ -134,7 +134,7 @@ Conventions d'indicateur (pas du droit) :
 | `none` | trajectoires identiques : épisodes, droits, pensions, décès |
 | `at_reference_departure` | première différence le jour où la référence part en retraite (état absorbant) |
 | `legislation_only` | épisodes identiques, droits ou pensions différents (exemples : même date de départ, un trimestre de surcote de moins ; réversion plus élevée ; réversion d'un conjoint survivant, même né avant la première génération concernée). Pour une réversion, la date est celle de son effet, ou du décès de l'assuré si elle n'est pas ouverte |
-| `other` | ailleurs : la référence n'est pas dans un état absorbant ; seule catégorie exposée au décalage des rangs de tirage (SPEC.md § 9) |
+| `other` | ailleurs : la référence n'est pas dans un état absorbant. Effets réels de la réforme compris : cet effectif ne mesure pas l'efficacité des nombres aléatoires communs (SPEC.md § 9) |
 
 ### `paired/aggregates`
 

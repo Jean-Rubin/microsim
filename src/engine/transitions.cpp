@@ -76,58 +76,102 @@ struct LabourEvent {
     return effect_date(from, *tau);
 }
 
+/// Horloges des risques du marché du travail d'une personne pendant une année :
+/// une par état de destination. Une horloge porte ce qui reste de son exponentielle
+/// unité, une fois ôté le risque cumulé déjà consommé, quel que soit l'état où il
+/// l'a été. Elle n'est retirée (k + 1) qu'à la réalisation de son risque.
+struct LabourClocks {
+    static constexpr double kUndrawn = -1.0;
+
+    std::array<double, kCareerStateCount> remaining;  // kUndrawn : à tirer au premier usage
+    std::array<std::uint16_t, kCareerStateCount> occurrence{};  // k : réalisations déjà eues dans l'année
+    std::uint16_t hires = 0;                                    // entrées en emploi déjà eues dans l'année
+
+    LabourClocks() noexcept { remaining.fill(kUndrawn); }
+};
+
 /// Prochain événement du marché du travail depuis c.cursor, ou nullopt (censure
-/// à l'horizon). Méthode des temps latents : un tirage par destination possible,
-/// indexé par la destination ; on retient le premier passage le plus précoce
-/// (à égalité, la destination de plus petite valeur).
+/// à l'horizon). Méthode des temps latents : une horloge par destination ; on
+/// retient le premier passage le plus précoce (à égalité, la destination de plus
+/// petite valeur). Les horloges avancent jusqu'à la date d'effet de l'événement.
 [[nodiscard]] std::optional<LabourEvent> next_labour_event(const EngineParams& params, const HazardScales& scales,
                                                            const rng::StreamKey& key_labour,
-                                                           const rng::StreamKey& key_wage, PersonId p,
-                                                           std::uint32_t rank, Sex sex, Diploma diploma,
-                                                           Date birth, const Career& c) noexcept {
-    assert(rank <= draws::kMaxRank);
+                                                           const rng::StreamKey& key_wage, PersonId p, Sex sex,
+                                                           Diploma diploma, Date birth, const Career& c,
+                                                           LabourClocks& clocks) noexcept {
     const LabourParams& l = params.labour;
     const std::size_t from = career_index(c.state);
     const days threshold = l.duration_threshold[from];
     const bool has_threshold = threshold > days{0};
     const Date threshold_date = has_threshold ? c.start + threshold : c.horizon;
     const std::array<Date, 2> cuts{next_birthday_after(birth, c.cursor), threshold_date};
-
-    double best = hazard::kInfinite;
-    std::optional<EpisodeState> to;
-    for (std::size_t j = 0; j < kCareerStateCount; ++j) {
-        if (l.annual_rates[from][j] == 0.0) {
-            continue;  // aucun tirage : l'indice ne dépend que de la destination
-        }
+    // Morceaux du risque d'aller vers la destination j, du curseur à l'horizon.
+    const auto pieces_to = [&](std::size_t j) {
         const EpisodeState dest = career_state(j);
         const RiskFamily family = labour_family(dest);
-        const auto rate_at = [&](Date d) {
+        return hazard::date_pieces(c.cursor, c.horizon, cuts, [&](Date d) {
             const int age = age_on(birth, d);
             const bool after = has_threshold && d >= threshold_date;
             return hazard::per_day(l.annual_rate(c.state, dest, diploma, age, after) * scales(family, sex, age));
-        };
-        const auto pieces = hazard::date_pieces(c.cursor, c.horizon, cuts, rate_at);
-        const double u =
-            rng::uniform(key_labour, p, rng::EventRank{rank}, draws::draw_index(draws::labour_risk(dest), 0));
-        const std::optional<double> tau = hazard::first_passage(pieces.view(), hazard::unit_exponential(u));
+        });
+    };
+
+    double best = hazard::kInfinite;
+    std::optional<std::size_t> to;
+    for (std::size_t j = 0; j < kCareerStateCount; ++j) {
+        if (l.annual_rates[from][j] == 0.0) {
+            continue;  // risque nul : l'horloge ne s'écoule pas
+        }
+        if (clocks.remaining[j] == LabourClocks::kUndrawn) {
+            assert(clocks.occurrence[j] <= draws::kMaxRank);
+            clocks.remaining[j] = hazard::unit_exponential(
+                rng::uniform(key_labour, p, rng::EventRank{clocks.occurrence[j]},
+                             draws::draw_index(draws::labour_risk(career_state(j)), 0)));
+        }
+        const std::optional<double> tau = hazard::first_passage(pieces_to(j).view(), clocks.remaining[j]);
         if (tau && *tau < best) {
             best = *tau;
-            to = dest;
+            to = j;
         }
     }
     if (!to) {
         return std::nullopt;
     }
 
-    Cents wage{0};
-    if (is_employment(*to)) {
-        const CentsRange& r = l.annual_wage[static_cast<std::size_t>(diploma)];
-        const double u = rng::uniform(key_wage, p, rng::EventRank{rank}, draws::draw_index(0, 0));
-        const std::int64_t span = (r.max - r.min).value() + 1;
-        const auto offset = std::min(static_cast<std::int64_t>(u * static_cast<double>(span)), span - 1);
-        wage = r.min + Cents{offset};
+    // Risque consommé jusqu'au début du jour d'effet : l'état d'origine dure
+    // jusque-là. Une horloge atteinte dans l'intervalle s'est réalisée : celle de
+    // l'événement retenu, et celles qui ont sonné plus tard le même jour, sans effet
+    // puisqu'il y a au plus un événement par jour. Elles seront retirées. Les autres
+    // gardent leur reste. Dans les deux cas l'horloge est, au jour d'effet, une
+    // exponentielle unité indépendante du passé : la loi est exacte. Les morceaux
+    // sont recalculés : peu de personnes ont un événement dans l'année.
+    const std::int64_t offset = hazard::effect_offset(best);
+    for (std::size_t j = 0; j < kCareerStateCount; ++j) {
+        if (l.annual_rates[from][j] == 0.0) {
+            continue;
+        }
+        const double left =
+            clocks.remaining[j] - hazard::cumulative_until(pieces_to(j).view(), static_cast<double>(offset));
+        if (j == *to || left <= 0.0) {
+            clocks.remaining[j] = LabourClocks::kUndrawn;
+            ++clocks.occurrence[j];
+        } else {
+            clocks.remaining[j] = left;
+        }
     }
-    return LabourEvent{effect_date(c.cursor, best), *to, wage};
+
+    const EpisodeState dest = career_state(*to);
+    Cents wage{0};
+    if (is_employment(dest)) {
+        assert(clocks.hires <= draws::kMaxRank);
+        const CentsRange& r = l.annual_wage[static_cast<std::size_t>(diploma)];
+        const double u = rng::uniform(key_wage, p, rng::EventRank{clocks.hires}, draws::draw_index(0, 0));
+        ++clocks.hires;
+        const std::int64_t span = (r.max - r.min).value() + 1;
+        const auto drawn = std::min(static_cast<std::int64_t>(u * static_cast<double>(span)), span - 1);
+        wage = r.min + Cents{drawn};
+    }
+    return LabourEvent{effect_date(c.cursor, best), dest, wage};
 }
 
 }  // namespace
@@ -274,8 +318,9 @@ void Transitions::run(View<access> v, const YearContext& ctx) const noexcept {
     }
 
     // 2. Marché du travail, par tours. Chaque tour tire un événement par personne
-    //    active, en parallèle, sans rien écrire dans la population ; puis, en
-    //    série, le journal du tour et le compactage stable de la liste.
+    //    active, en parallèle, sans rien écrire dans la population (chaque
+    //    itération n'avance que les horloges de sa personne) ; puis, en série, le
+    //    journal du tour et le compactage stable de la liste.
     struct Logged {
         std::uint32_t i;  // indice dans `alive`
         LabourEvent event;
@@ -288,18 +333,20 @@ void Transitions::run(View<access> v, const YearContext& ctx) const noexcept {
             active.push_back(static_cast<std::uint32_t>(i));
         }
     }
+    std::vector<LabourClocks> clocks(n_alive);
     std::vector<std::optional<LabourEvent>> next;
-    for (std::uint32_t rank = 0; !active.empty(); ++rank) {
-        // Chaque événement avance le curseur d'au moins un jour : au plus 366 tours.
-        assert(rank <= draws::kMaxRank);
+    while (!active.empty()) {
+        // Chaque événement avance le curseur d'au moins un jour : au plus 366 tours
+        // avec événement, puis un tour de censure.
+        assert(journal.size() <= draws::kMaxRank);
         next.assign(active.size(), std::nullopt);
         const auto m = static_cast<std::int64_t>(active.size());
 #pragma omp parallel for schedule(static) if (m > kParallelMin)
         for (std::int64_t k = 0; k < m; ++k) {
             const std::uint32_t i = active[static_cast<std::size_t>(k)];
             const PersonId p = alive[i];
-            next[static_cast<std::size_t>(k)] = next_labour_event(params, scales, key_labour, key_wage, p, rank,
-                                                                  sex[p], diploma[p], birth[p], career[i]);
+            next[static_cast<std::size_t>(k)] = next_labour_event(
+                params, scales, key_labour, key_wage, p, sex[p], diploma[p], birth[p], career[i], clocks[i]);
         }
 
         std::vector<Logged>& log = journal.emplace_back();
