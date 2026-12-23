@@ -89,6 +89,8 @@ struct Wage : Column<Episodes, Cents> {};  // salaire annuel ; nul hors emploi
 }  // namespace episodes
 
 // Droits au régime général : une ligne par (personne, année) portée au compte.
+// L'année du départ, la ligne s'arrête au trimestre civil de la date d'effet
+// (R. 351-1 CSS) : elle est nulle pour un départ de janvier à mars.
 namespace droits_rg {
 struct Person : Column<DroitsRg, PersonId>, WriteOnce {};
 struct Year : Column<DroitsRg, microsim::Year>, WriteOnce {};

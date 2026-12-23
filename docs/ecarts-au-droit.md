@@ -19,6 +19,10 @@ Toute différence entre le modèle et la législation est inscrite ici (SPEC.md 
 
 ---
 
+Un écart levé est retiré. Son numéro n'est pas réutilisé :
+
+- **EAD-017** (trimestres de l'année de la date d'effet), levée à la tâche 7 de J2 : le compte est arrêté au trimestre civil qui précède la date d'effet, comme le prévoit R. 351-1.
+
 ## Entrées
 
 ### EAD-001 — Rétroactivité des règles simplifiées (population de phase 1)
@@ -189,16 +193,6 @@ Toute différence entre le modèle et la législation est inscrite ici (SPEC.md 
 - **Justification** : le régime de la fonction publique est prévu au J4. D'ici là, cohérent avec EAD-012 (durée tous régimes égale à la durée au régime général).
 - **Biais attendu** : pensions des fonctionnaires calculées sur le SAM des 25 meilleures années au lieu du dernier traitement ; âges de départ des catégories actives surestimés.
 - **Tests** : `tests/engine/test_bilan.cpp`, « plusieurs épisodes dans l'année » (adaptation).
-- **Depuis** : J1, tâche 9.
-
-### EAD-017 — Trimestres de l'année de la date d'effet
-
-- **Référence** : CSS, art. R. 351-1, 1° (LEGIARTI000006749339) : cotisations arrêtées au dernier jour du trimestre civil précédant l'entrée en jouissance ; art. R. 351-29, I, C, 2° (LEGIARTI000053335651) : année d'entrée en jouissance exclue du salaire annuel moyen.
-- **Traitement** : simplification documentée.
-- **Description** : la ligne de carrière de l'année de la date d'effet (salaire de [1er janvier, date d'effet)) compte pour la durée d'assurance et est exclue du salaire annuel moyen (`rg_liquidation`, filtre « année < année de la date d'effet »). L'exclusion est **conforme au droit** (textes lus à la tâche 2 de J2). L'écart porte sur la durée : le modèle retient les salaires jusqu'à la date d'effet, le droit jusqu'à la fin du trimestre civil précédent.
-- **Justification** : texte lu après l'écriture du module. La correction change les dates de départ, donc les sorties : elle n'est pas faite à la tâche 2, qui ne touche pas au calcul.
-- **Biais attendu** : durée surestimée d'un trimestre au plus dans la plupart des cas, quand la date d'effet n'est pas le premier jour d'un trimestre civil et que les un ou deux derniers mois de salaire font franchir un seuil de 150 SMIC horaires. Nul pour un effet au 1er janvier, avril, juillet ou octobre.
-- **Tests** : cas type « Cas 1 bis » (`legislation/regime_general/tests/test_rg_liquidation.catala_fr`) et `tests/legislation/test_regime_general.cpp`.
 - **Depuis** : J1, tâche 9.
 
 ### EAD-018 — Revalorisation des pensions : arrondi et plancher

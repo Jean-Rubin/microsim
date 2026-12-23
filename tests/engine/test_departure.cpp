@@ -107,19 +107,20 @@ TEST_CASE("départ : taux plein atteint par la durée en cours d'année", "[fast
     // Né le 1/1/1958, droit ouvert le 1/1/2020. Salaire 9 300 € : 4 trimestres par
     // année pleine ; 1978 (depuis le 1/10, 92 jours, 2 344 €) en donne 1. Au
     // 31/12/2019 : 1 + 41 × 4 = 165 trimestres, il en manque 2.
-    // En 2020 (366 jours), le salaire projeté de [1/1, d) donne :
-    //   d = 1/4 : 91 jours, 2 312 € → 1 trimestre ;
-    //   d = 1/5 : 121 jours, 3 074 € → 2 trimestres : taux plein.
+    // En 2020 (366 jours), le compte s'arrête au trimestre civil de d (R. 351-1) :
+    //   d = 1/4 à 1/6 : [1/1, 1/4), 91 jours, 2 312 € → 1 trimestre. Au 1/5, le
+    //     salaire de [1/1, 1/5) (121 jours, 3 074 €) en donnerait 2 : pas retenu ;
+    //   d = 1/7 : 182 jours, 4 625 € → 3 trimestres : taux plein.
     const Date birth = ymd(1958, 1, 1);
     REQUIRE(duree_requise(birth, ymd(2020, 1, 1)) == Trimestres{167});
     Population pop = replay({{birth, ymd(1978, 10, 1), Cents{930'000}}});
-    CHECK(planned(pop, PersonId{0}) == ymd(2020, 5, 1));
+    CHECK(planned(pop, PersonId{0}) == ymd(2020, 7, 1));
 
     // Puis le départ effectif, liquidé sans décote.
     const EngineParams params = quiet_params();
     simulate_2020(pop, params);
     REQUIRE(pop.size<Pensions>() == 1);
-    CHECK(pop.get<pensions::Start>()[PensionId{0}] == ymd(2020, 5, 1));
+    CHECK(pop.get<pensions::Start>()[PensionId{0}] == ymd(2020, 7, 1));
 }
 
 TEST_CASE("départ : pas le jour où commence la situation en cours", "[fast][engine]") {
@@ -256,8 +257,10 @@ TEST_CASE("départ : le module égale un balayage complet des 12 mois", "[fast][
                     const Date d = first_of_month_plus(debut, months{m});
                     legislation::LotAcquisitionRg acq;
                     acq.commencer(ctx, annee);
-                    const BilanAnnuel b = bilan(ep, eps, Fenetre{debut, d});
-                    if (d > debut && b.actif()) {
+                    // Compte arrêté au 1er janvier, avril, juillet ou octobre.
+                    const Date arret = first_of_month_plus(debut, months{m / 3 * 3});
+                    const BilanAnnuel b = bilan(ep, eps, Fenetre{debut, arret});
+                    if (arret > debut && b.actif()) {
                         acq.ajouter(p, b);
                     }
                     REQUIRE(acq.executer(ctx).has_value());

@@ -125,11 +125,12 @@ TEST_CASE("enfants : départ avancé et pension de la mère, du père et du pèr
 
     const auto planned = [&](PersonId p) { return pop.get<persons::PlannedRetirement>()[p]; };
     // 165 + 8 = 173, et 165 + 4 = 169 : la durée requise (167) est atteinte dès
-    // l'âge d'ouverture, le 1/1/2020. Les deux autres attendent le 1/5/2020.
+    // l'âge d'ouverture, le 1/1/2020. Les deux autres attendent le 1/7/2020 :
+    // compte arrêté au 1/4 (1 trimestre), puis au 1/7 (3), voir test_departure.cpp.
     CHECK(planned(mere) == ymd(2020, 1, 1));
-    CHECK(planned(pere) == ymd(2020, 5, 1));
+    CHECK(planned(pere) == ymd(2020, 7, 1));
     CHECK(planned(veuf_2010) == ymd(2020, 1, 1));
-    CHECK(planned(veuf_2009) == ymd(2020, 5, 1));
+    CHECK(planned(veuf_2009) == ymd(2020, 7, 1));
 
     // Départs effectifs et pensions de 2020. Pas de validate : les enfants de ce
     // test n'ont pas d'épisodes.
@@ -148,7 +149,7 @@ TEST_CASE("enfants : départ avancé et pension de la mère, du père et du pèr
     for (const PensionId r : pop.table<Pensions>().row_ids()) {
         const PersonId p = pop.get<pensions::Person>()[r];
         const Date effet = pop.get<pensions::Start>()[r];
-        CHECK(effet == (p == mere || p == veuf_2010 ? ymd(2020, 1, 1) : ymd(2020, 5, 1)));
+        CHECK(effet == (p == mere || p == veuf_2010 ? ymd(2020, 1, 1) : ymd(2020, 7, 1)));
         const MajorationsEnfantsRg attendues =
             p == mere        ? MajorationsEnfantsRg{Trimestres{8}, NombreEnfants{1}}
             : p == veuf_2010 ? MajorationsEnfantsRg{Trimestres{4}, NombreEnfants{1}}

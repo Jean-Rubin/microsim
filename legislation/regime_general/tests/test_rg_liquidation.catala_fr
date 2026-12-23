@@ -205,11 +205,11 @@ champ d'application TestDureeExacte:
   assertion (un_manquant.pension_mensuelle = 1 325,38 €)
 ```
 
-## Cas 1 bis : salaires de l'année de la date d'effet (EAD-017)
+## Cas 1 bis : salaires de l'année de la date d'effet
 
 Même assuré que la variante à 169 trimestres du cas 1 (né le 15 janvier 1964,
-effet au 1er novembre 2026), plus une ligne 2026 : 100 000 € de salaire porté
-au compte, 2 trimestres cotisés. Les tables de la circulaire n° 2025-29
+effet au 1er novembre 2026), plus une ligne 2026, arrêtée au 30 septembre 2026
+(R. 351-1) : 100 000 € de salaire porté au compte, 2 trimestres cotisés. Les tables de la circulaire n° 2025-29
 s'arrêtent aux salaires de 2025 : le coefficient de la ligne 2026 est sans
 objet (1 transmis).
 
@@ -557,7 +557,7 @@ Carrière : 4 trimestres cotisés par an à partir de 1985, salaire porté au
 compte 10 000 € + 500 € × (année − 1985), soit 10 000 € en 1985, 31 000 € en
 2027, 31 500 € en 2028 (sous le PASS). Coefficients fictifs égaux à 1. La
 ligne de l'année de la date d'effet est omise : elle n'entre pas au SAM
-(EAD-017) et la durée est déjà acquise sans elle.
+(R. 351-29) et la durée est déjà acquise sans elle.
 
 **Référence** (droit en vigueur), effet au 1er juillet 2028, carrière 1985 à
 2027 :
@@ -816,7 +816,7 @@ coefficients sont fictifs pour que le calcul se fasse à la main :
 | 2021 | 30 000 € | 1,000 | 0 (4 assimilés) | non : aucun trimestre cotisé | — |
 | 2022 | 15 000,01 € | 1,050 | 4 | oui | 15 750,010 5 |
 | 2023 | 21 000 € | 1,001 | 4 | oui | 21 021 |
-| 2026 | 50 000 € | 1,000 | 4 | non : année de la date d'effet (EAD-017) | — |
+| 2026 | 50 000 € | 1,000 | 4 | non : année de la date d'effet | — |
 
 | Cas | Années retenues au plus | Meilleures années | SAM exact | SAM au centime |
 | :- | -: | :- | -: | -: |

@@ -65,7 +65,7 @@ std::vector<AuditFinding> audit_legislation(const Population& pop, const Context
                 continue;
             }
             const auto k = static_cast<std::size_t>(static_cast<int>(y) - static_cast<int>(first));
-            lots[k].ajouter(p, bilan(ep, ep_groups[p], annee_civile(y)));
+            lots[k].ajouter(p, bilan(ep, ep_groups[p], fenetre_acquisition(y, date_de_depart(ep, ep_groups[p]))));
             rows_of_lot[k].push_back(r);
         }
     }

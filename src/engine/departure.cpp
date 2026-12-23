@@ -86,10 +86,13 @@ void TauxPlein::run(View<access> v, const YearContext& yctx) const noexcept {
     const auto essai = [&](Date d) {
         acq.commencer(ctx, annee);
         projected.assign(remaining.size(), kNone);
-        if (d > debut) {
+        // Compte arrêté au trimestre civil de d : rien de t+1 pour un effet de
+        // janvier à mars.
+        const Fenetre retenue{debut, arret_du_compte(d)};
+        if (retenue.fin > debut) {
             for (std::size_t i = 0; i < remaining.size(); ++i) {
                 const PersonId p = remaining[i];
-                const BilanAnnuel b = bilan(ep, episodes_depuis(ep, ep_groups[p], debut), Fenetre{debut, d});
+                const BilanAnnuel b = bilan(ep, episodes_depuis(ep, ep_groups[p], debut), retenue);
                 if (b.actif()) {
                     projected[i] = acq.size();
                     acq.ajouter(p, b);

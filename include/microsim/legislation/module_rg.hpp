@@ -4,7 +4,9 @@
 // général de l'année t, dans cet ordre :
 //   1. acquisition de t : une ligne DroitsRg par personne qui a passé au moins un
 //      jour hors retraite dans l'année (validate_droits), calculée sur son bilan
-//      de l'année civile (engine/bilan.hpp) converti par la couche d'adaptation ;
+//      de l'année civile (engine/bilan.hpp) converti par la couche d'adaptation.
+//      L'année du départ, le compte est arrêté au trimestre civil
+//      (fenetre_acquisition) ;
 //   2. liquidation des départs de t : chaque épisode Retirement qui commence dans
 //      l'année est liquidé à sa date de début, sur toutes les lignes DroitsRg de
 //      la personne (celle de t, ajoutée en 1, comprise) et les trimestres de ses

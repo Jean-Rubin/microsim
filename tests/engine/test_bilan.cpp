@@ -149,3 +149,31 @@ TEST_CASE("Bilan : salaire tout juste au seuil d'un trimestre, jusqu'au backend"
                 .has_value());
     CHECK(cotises == std::vector<Trimestres>{Trimestres{1}, Trimestres{0}});
 }
+
+TEST_CASE("Arrêt du compte : trimestre civil qui précède la date d'effet (R. 351-1)", "[fast][engine][legislation]") {
+    using namespace microsim::legislation;
+    // Date d'effet : 1er de chaque mois de 2026.
+    for (unsigned m = 1; m <= 12; ++m) {
+        INFO("mois " << m);
+        const unsigned trimestre = (m - 1) / 3;
+        CHECK(arret_du_compte(date(2026, m, 1)) == date(2026, 3 * trimestre + 1, 1));
+    }
+    CHECK(arret_du_compte(date(2026, 3, 31)) == date(2026, 1, 1));  // décès en cours de mois
+
+    // Emploi à 36 500 € par an, soit 100 € par jour, puis départ au 1/6/2026.
+    Population pop{Year{2027}};
+    const PersonId p = add_person(pop, add_household(pop), date(1964, 1, 15));
+    add_episode(pop, p, date(2020, 1, 1), date(2026, 6, 1), EpisodeState::EmploymentPrivate, Cents{3'650'000});
+    add_episode(pop, p, date(2026, 6, 1), std::nullopt, EpisodeState::Retirement, Cents{0});
+    const auto by_person = group_by<episodes::Person>(pop.table<Episodes>(), pop.size<Persons>());
+    const auto eps = by_person[p];
+    const auto cols = columns(pop);
+    const auto depart = date_de_depart(cols, eps);
+    REQUIRE(depart == date(2026, 6, 1));
+    const auto salaire = [&](int annee) {
+        return bilan(cols, eps, fenetre_acquisition(Year{annee}, depart)).salaire_de(Emploi::Prive);
+    };
+    CHECK(salaire(2025) == Cents{3'650'000});  // année civile entière
+    CHECK(salaire(2026) == Cents{900'000});    // 90 jours, du 1/1 au 31/3 (et non 151)
+    CHECK_FALSE(date_de_depart(cols, eps.first(1)).has_value());
+}

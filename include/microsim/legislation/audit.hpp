@@ -5,7 +5,8 @@
 //
 // validate et validate_droits disent quelles lignes doivent exister, sans
 // backend ; l'audit dit si leurs VALEURS sont justes, avec le backend :
-//   - chaque ligne DroitsRg = acquisition(bilan(épisodes, année civile)) ;
+//   - chaque ligne DroitsRg = acquisition(bilan(épisodes, année civile, ou jusqu'à
+//     l'arrêt du compte l'année du départ)) ;
 //   - chaque pension RG de droit propre = liquidation à sa date d'effet, sur les
 //     lignes DroitsRg de la personne et les trimestres de ses enfants, puis revalorisation à chaque 1er janvier
 //     postérieur, jusqu'à la date d'observation, tant que le titulaire est vivant

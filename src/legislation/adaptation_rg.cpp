@@ -13,6 +13,14 @@ EntreeAcquisitionRg entree_acquisition_rg(const BilanAnnuel& b, double indice_sa
                                b.jours_en(EpisodeState::UnemploymentCompensated)};
 }
 
+Fenetre fenetre_acquisition(Year annee, const std::optional<Date>& depart) noexcept {
+    const Fenetre f = annee_civile(annee);
+    if (depart && year_of(*depart) == annee) {
+        return Fenetre{f.debut, arret_du_compte(*depart)};
+    }
+    return f;
+}
+
 EntreeEnfantRg FamillesRg::entree(FiliationId f) const noexcept {
     const PersonId p = cols_.parent[f];
     const PersonId c = cols_.child[f];

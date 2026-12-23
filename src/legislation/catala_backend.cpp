@@ -62,7 +62,7 @@ std::optional<LegislationError> carriere_entree(const CarriereRg& c, std::size_t
 
     // Barèmes vérifiés avant toute allocation Catala. Les lignes de l'année de la
     // date d'effet (ou postérieures) sont exclues du SAM par Rg_liquidation
-    // (EAD-017) : leur coefficient est sans objet, on transmet 1.
+    // (R. 351-29, I, C, 2°) : leur coefficient est sans objet, on transmet 1.
     const Year annee_effet = std::chrono::year_month_day{date_effet}.year();
     const TableCoefficientsRg* table = baremes.table(date_effet);
     if (table == nullptr) {

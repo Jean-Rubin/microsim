@@ -30,7 +30,7 @@ public:
     /// table, ou une année de carrière antérieure à celle de la date d'effet et
     /// absente de la table, donne MissingBareme pour cette personne seulement. Les
     /// lignes de l'année de la date d'effet, exclues du salaire annuel moyen
-    /// (EAD-017), reçoivent un coefficient sans objet.
+    /// (R. 351-29, I, C, 2°), reçoivent un coefficient sans objet.
     [[nodiscard]] BatchResult liquidation_rg(const LiquidationRgIn& in, const LiquidationRgOut& out) const;
 
     /// Revalorisation au 1er janvier de `annee`, avec le coefficient de cette année

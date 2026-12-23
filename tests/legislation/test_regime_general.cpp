@@ -647,7 +647,7 @@ TEST_CASE("Barèmes RG : chargement et erreurs", "[fast][legislation]") {
     }
 }
 
-TEMPLATE_TEST_CASE("Régime général : salaires de l'année de la date d'effet (cas 1 bis, EAD-017)",
+TEMPLATE_TEST_CASE("Régime général : salaires de l'année de la date d'effet (cas 1 bis)",
                    "[fast][legislation]",
                    CatalaBackend, NativeBackend) {
     const TestType backend{baremes()};

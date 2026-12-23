@@ -269,7 +269,7 @@ Issue liquider(const LiquidationRgIn& in, std::size_t i, const BaremesRg& bareme
             std::min(cotises, trimestres_civils_apres_ouverture(c.annee[k], ouverture, effet));
     }
 
-    // SamRg (R. 351-29, R. 173-3-2) : années antérieures à celle de l'effet (EAD-017), depuis
+    // SamRg (R. 351-29, R. 173-3-2) : années antérieures à celle de l'effet, depuis
     // 1948, avec au moins un trimestre cotisé ; les n meilleures. Départage
     // inutile : la somme des n plus grandes valeurs n'en dépend pas.
     montants.clear();

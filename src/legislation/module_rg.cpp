@@ -5,6 +5,7 @@
 #include "microsim/table/group_index.hpp"
 
 #include <cstddef>
+#include <optional>
 #include <vector>
 
 namespace microsim::legislation {
@@ -60,13 +61,13 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
         if (eps.empty() || ep.start[eps.front()] >= annee.fin) {
             continue;
         }
-        const BilanAnnuel b = bilan(ep, eps, annee);
-        if (b.actif()) {
-            acq.ajouter(p, b);
+        const std::optional<Date> depart = date_de_depart(ep, eps);
+        // La ligne existe dès qu'un jour de l'année est hors retraite (validate_droits),
+        // même si l'arrêt du compte n'en retient aucun.
+        if (bilan(ep, eps, annee).actif()) {
+            acq.ajouter(p, bilan(ep, eps, fenetre_acquisition(t, depart)));
         }
-        const EpisodeId last = eps.back();
-        if (ep.state[last] == EpisodeState::Retirement && ep.start[last] >= annee.debut &&
-            ep.start[last] < annee.fin) {
+        if (depart && year_of(*depart) == t) {
             departs.push_back(p);
         }
     }

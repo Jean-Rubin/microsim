@@ -344,14 +344,18 @@ ayant validé au moins un trimestre cotisé (R. 351-9). Les salaires
 écrêtés au plafond (`Rg_acquisition`) sont revalorisés par le coefficient de
 leur année applicable à la date d'effet (articles L. 351-11 et L. 161-25 CSS).
 
-**Salaires de l'année de la date d'effet** (EAD-017) : les tables de
-coefficients de la CNAV pour une date d'effet en année N s'arrêtent aux
-salaires de l'année N − 1 (circulaire n° 2025-29 pour 2026), et R. 351-29 (I,
-C, 2°) **exclut** du salaire annuel moyen « l'année d'entrée en jouissance de
-la pension ». Leur coefficient, transmis par l'appelant, est sans objet. Leurs
-trimestres comptent dans la durée d'assurance (R. 351-9). Écart : le modèle
-les compte jusqu'à la date d'effet, R. 351-1 jusqu'au dernier jour du
-trimestre civil précédent.
+**Salaires de l'année de la date d'effet** : R. 351-29 (I, C, 2°,
+LEGIARTI000053335651) **exclut** du salaire annuel moyen « l'année d'entrée en
+jouissance de la pension ». Les tables de coefficients de la CNAV pour une date
+d'effet en année N s'arrêtent d'ailleurs aux salaires de l'année N − 1 (circulaire
+n° 2025-29 pour 2026) : le coefficient transmis pour l'année N est sans objet.
+Les trimestres de cette année comptent dans la durée d'assurance.
+
+**Arrêt du compte** : R. 351-1, 1° (LEGIARTI000006749339), arrête les cotisations au
+dernier jour du trimestre civil qui précède l'entrée en jouissance. La ligne de
+l'année N transmise par l'appelant s'arrête donc à cette date
+(`arret_du_compte`, `include/microsim/legislation/adaptation_rg.hpp`) : elle est
+nulle pour un effet de janvier à mars.
 
 **Départage** : à salaire revalorisé égal, l'année la plus ancienne passe
 devant ; le salaire annuel moyen n'en dépend pas, seule la liste des années

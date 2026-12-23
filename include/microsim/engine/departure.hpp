@@ -14,8 +14,10 @@
 // d'annulation, durée requise ; le module ne fait que proposer des dates.
 //
 // Durée à la date candidate d : lignes DroitsRg jusqu'au 31 décembre t, plus
-// l'acquisition du bilan de [1er janvier t+1, d) en prolongeant la situation en
-// cours (l'épisode ouvert court jusqu'à d, engine/bilan.hpp). C'est une
+// l'acquisition du bilan de t+1 jusqu'à l'arrêt du compte, premier jour du trimestre
+// civil de d (R. 351-1 CSS, legislation::arret_du_compte), en prolongeant la
+// situation en cours (épisode ouvert, engine/bilan.hpp). Dans un même trimestre
+// civil, seuls l'âge et les enfants distinguent donc deux dates. C'est une
 // anticipation : si une transition de l'année t+1 fait perdre des trimestres
 // avant d, la liquidation effective (étape e de t+1, sur le bilan réel)
 // applique la décote exacte. Ces cas ne sont pas une erreur. S'y ajoutent les
@@ -33,7 +35,7 @@
 // Seule propriété utilisée (P) : qui n'a pas le taux plein au 1er décembre ne
 // l'a à aucune date antérieure de la même année. Elle tient parce que, à mesure
 // que la date candidate avance dans l'année, la durée projetée ne diminue pas
-// (la fenêtre du bilan s'allonge ; un enfant né, ou un parent mort, avant une date
+// (l'arrêt du compte avance par trimestre civil, la fenêtre du bilan s'allonge ; un enfant né, ou un parent mort, avant une date
 // l'est aussi avant les suivantes, donc les trimestres pour enfants ne diminuent
 // pas non plus), l'âge et la durée requise ne changent que dans
 // le sens favorable (bascule du 1er septembre 2026, LFSS 2026), et les leviers de
