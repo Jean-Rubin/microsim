@@ -52,21 +52,28 @@ La tâche 2 ne dépend de rien. Les branches 3-5 (moteur) et 6-9 (droit) sont in
     - **Portée** : mêmes fichiers avec GCC 13.3 et Clang 19.1 (release), et avec `libm` sans FMA (`GLIBC_TUNABLES`, effet de la variable vérifié sur un programme témoin).
     - **Piège** : ne pas modifier de fichier suivi pendant `scripts/check-full.sh`. L'état git est inscrit dans le binaire : le hook `Stop` le relie en plein ctest, et les tests suivants ne se lancent pas (`BAD_COMMAND`).
 
-- [ ] **2. Textes et barèmes**
+- [x] **2. Textes et barèmes**
   - Relire, avec la version et la date d'effet :
     - enfants : L. 351-4, L. 351-12, R. 351-30, L. 351-1-2-1, R. 351-29, décrets n° 2026-699 et n° 2026-700 du 29 juillet 2026 ;
     - réversion : L. 353-1 à L. 353-6, R. 353-1 et suivants, D. 353-1 et suivants ;
     - revalorisation : L. 161-23-1 et L. 161-25, que EAD-018 promettait de relire avant J2.
-  - Sources : circulaires en PDF de `legislation.lassuranceretraite.fr`, téléchargeables (Légifrance répond 403). Prérequis système pour les lire : `poppler-utils`.
+  - Sources : base LEGI de la DILA pour les articles (Légifrance répond 403) ; circulaires, exposés et barèmes de `legislation.lassuranceretraite.fr`. Accès détaillés : [sources-J2.md](sources-J2.md), § 1.
   - Produire `docs/sources-J2.md` : règle, article, source, date d'effet, « lu » ou « non lu ».
-  - **À établir, non trouvé pendant la préparation du plan** :
+  - **À établir** (tout a été trouvé, voir les notes) :
     - pension d'un assuré mort avant d'avoir liquidé (taux plein d'office ? date du calcul ?), ou parti avec une décote ;
     - maximum de la réversion ;
     - ordre d'application du minimum, du partage, des ressources et des majorations ;
     - effet du remariage du survivant ;
     - texte officiel du salaire annuel moyen sur 24 ou 23 ans, vu seulement dans des sources secondaires.
-  - Barèmes en CSV, une source par ligne (`legislation/baremes/`) : minimum de réversion, plafonds de ressources, plafond de la majoration de 11,1 %. Leur projection suit EAD-015.
+  - Barèmes en CSV, une source par ligne (`legislation/baremes/`) : minimum de réversion et plafond de la majoration de 11,1 %. Les plafonds de ressources et le maximum se calculent sur le SMIC et le PASS. Projection : EAD-015.
   - *Fin* : chaque règle des tâches 6 à 8 a un texte lu ou une entrée au registre des écarts ; EAD-018 mise à jour.
+  - *Notes* (détail : [sources-J2.md](sources-J2.md)) :
+    - **Défunt mort avant l'âge du taux plein automatique** : pension recalculée à 50 % (R. 353-6), même s'il était déjà parti avec une décote. La CNAV ne le dit que pour l'assuré sans pension ; on suit l'article.
+    - **Maximum** : 54 % de 50 % du PASS, plus 54 % de la surcote. **Remariage** : sans effet sur le droit, mais les ressources du nouveau ménage comptent jusqu'à la dernière révision.
+    - **Ordre** : partage, minimum, ressources, maximum, puis 10 % et 11,1 % sur le même montant. Reconstitué : aucun texte ne le donne en entier.
+    - **SAM sur 24 ou 23 ans** : R. 173-3-2, pensions à compter du 1/9/2026.
+    - **Registre** : EAD-014 a maintenant son texte (arrêté du 9/10/1986). EAD-017 change d'objet : l'exclusion du SAM est conforme, mais la durée devrait s'arrêter au trimestre civil précédant l'effet. EAD-018 : textes lus ; restent l'arrondi du montant et le plancher du coefficient.
+    - **Aucun changement de calcul** : seuls des commentaires Catala sont corrigés.
 
 - [ ] **3. Vie des unions : mariage, séparation, veuvage**
   - Nouvelle étape `Stage::Unions` entre `Stage::Transitions` et `Stage::DatedEvents` (`engine/schedule.hpp`), avec un module `MarcheMatrimonial` (`engine/matrimonial.{hpp,cpp}` ; `Unions` est déjà l'étiquette de la table). Les skills qui listent les étapes sont mis à jour.
@@ -91,33 +98,35 @@ La tâche 2 ne dépend de rien. Les branches 3-5 (moteur) et 6-9 (droit) sont in
   - *Fin* : `validate` vert sur 2020-2070 à 10⁵ personnes ; rapport de couverture étendu (familles recomposées, veufs avec mineurs).
 
 - [ ] **6. Trimestres pour enfants et salaire annuel moyen réduit**
-  - Champ d'application Catala `DroitsEnfants` : par (parent, enfant), trimestres de maternité et d'éducation, naissances avant et après 2010. Sans choix exprimé, tout va à la mère : registre des écarts.
-  - `LiquidationRg` reçoit des totaux : trimestres pour enfants (durée, décote, prorata ; jamais les cotisés), et nombre d'enfants ouvrant droit au salaire moyen sur 24 ou 23 ans pour un effet à compter du 1/9/2026.
+  - Champ d'application Catala `DroitsEnfants` : par (parent, enfant), trimestres de maternité et d'éducation, naissances avant et après 2010. Sans choix exprimé, tout va à la mère : c'est la règle de L. 351-4 (le modèle suppose qu'aucun couple ne choisit : registre des écarts). Conditions à traiter ou à inscrire au registre : deux ans d'assurance pour chaque parent, résidence avec l'enfant, décès d'un parent avant la majorité, couple de même sexe.
+  - `LiquidationRg` reçoit des totaux : trimestres pour enfants (durée, décote, prorata ; jamais les cotisés), et nombre d'enfants au titre desquels la personne **a** une majoration de durée (R. 173-3-2) : salaire moyen sur 24 ou 23 ans pour un effet à compter du 1/9/2026. Un père sans trimestre reste à 25 ans.
   - Reporter dans le natif, `TauxPlein`, le rejeu et l'audit. Vérifier que la propriété P de `engine/departure.hpp` tient à la bascule du 1/9/2026.
   - *Fin* : cas types en Catala et en C++ (0, 1, 2 et 3 enfants ; effets au 1/8/2026 et au 1/9/2026) ; test différentiel exact ; EAD-004 réécrite.
 
 - [ ] **7. Surcote parentale et majoration de 10 %**
-  - Surcote parentale : 1,25 % par trimestre cotisé dans l'année qui précède l'âge d'ouverture, 5 % au plus, pour les assurés qui ont la durée requise et au moins un trimestre pour enfant. Génération concernée : à relire (tâche 2). Le compte ne connaît que des totaux annuels, comme pour EAD-010.
+  - Surcote parentale : 1,25 % par trimestre cotisé dans l'année qui précède l'âge d'ouverture, 5 % au plus, pour les assurés qui ont la durée requise et au moins un trimestre pour enfant. Condition : âge d'ouverture d'au moins 63 ans (L. 351-1-2-1), donc natifs à compter du 1/4/1965 dans le droit actuel. La condition se code sur l'âge, pas sur la génération : « âge + 1 an » élargit la population concernée. Le compte ne connaît que des totaux annuels, comme pour EAD-010.
   - Majoration de 10 % à partir de trois enfants eus, sans condition d'éducation pour la filiation directe (circulaire CNAV n° 2022-26, § 2.1), calculée surcote comprise (§ 3.2). Les enfants du conjoint élevés neuf ans ne sont pas suivis : registre des écarts.
-  - Colonne `pensions::BaseAmount` (hors 10 %), revalorisée avec le total : la réversion se calcule sur la base.
+  - **Maximum de la pension** (EAD-014, à lever) : 50 % du PASS, avant la surcote. **Durée arrêtée au dernier trimestre civil** précédant l'effet (EAD-017, à lever ; R. 351-1). Les deux changent les sorties, natif et référence compris : un commit chacun.
+  - Montants à conserver pour la réversion, revalorisés avec le total, avant maximum et hors 10 % : la pension de base (`pensions::BaseAmount`), sa part de surcote, et ce qu'elle vaudrait à 50 % (défunt parti avec décote, R. 353-6). Colonnes ou recalcul depuis les droits : à choisir ici.
   - *Fin* : cas types, dont l'exemple chiffré de la circulaire (600 + 22,50 + 62,25 €) ; test différentiel exact ; audit étendu à la nouvelle colonne.
 
 - [ ] **8. Réversion en Catala**
   - Module `legislation/regime_general/rg_reversion.catala_fr` :
     - ouverture : mariage, 55 ans, effet au 1er du mois ;
-    - montant : 54 % de la pension de base, minimum proratisé sous 60 trimestres, partage au prorata de la durée des mariages en mois ;
-    - ressources : plafond pour une personne seule ou en couple, 3 puis 12 mois, revenus d'activité retenus à 70 %, réduction au dépassement ;
-    - majorations de 10 % et de 11,1 % ;
+    - montant : 54 % de la pension de base, partage au prorata de la durée des mariages en mois, minimum proratisé sous 60 trimestres, maximum (ordre : [sources-J2.md](sources-J2.md), § 3) ;
+    - ressources : plafond pour une personne seule ou en couple, 3 puis 12 mois, revenus d'activité retenus à 70 % à partir de 55 ans, rejet si elles dépassent le plafond sans la réversion, sinon réduction au dépassement ; majoration de 10 % du survivant exclue ;
+    - majorations de 10 % (plancher : un dixième du minimum, R. 353-2) et de 11,1 % (plafond trimestriel, 10 % compris) ;
     - date à laquelle le montant devient définitif.
-  - `LiquidationRg` reçoit ce que la tâche 2 aura établi pour l'assuré mort avant liquidation, natif compris. Une entrée « taux plein d'office » servirait aussi à lever une partie d'EAD-006.
+  - `LiquidationRg` reçoit une entrée « taux plein d'office » pour l'assuré mort avant liquidation (R. 353-6), natif compris. Durée arrêtée au trimestre civil précédant le décès, salaire moyen et surcote selon les règles en vigueur à l'effet de la réversion. L'entrée servirait aussi à lever une partie d'EAD-006.
+  - Chargement de `reversion_minimum.csv` et `reversion_plafond_majoration.csv` (dates d'effet en cours d'année) ; un test compare les plafonds calculés aux valeurs de la CNAV.
   - Leviers `contexte` : taux, âge, plafond de ressources, date d'effet de la réforme.
   - `LegislationBackend` gagne `reversion_rg`. Catala seul : le volume est faible, le backend natif délègue.
-  - Au registre des écarts : pensions complémentaires (J3), patrimoine, enfant à charge, pension d'invalidité de veuve ou de veuf.
+  - Au registre des écarts : pensions complémentaires (J3), patrimoine, enfant à charge, pension d'invalidité de veuve ou de veuf, demande supposée immédiate, et les deux lectures de [sources-J2.md](sources-J2.md), § 6.
   - *Fin* : au moins 10 cas types (skill `cas-type`), verts en Catala et en C++, dont : 54 et 55 ans, ressources sous et au-dessus du plafond, deux ex-conjoints, décès avant liquidation, survivant remis en couple, minimum au prorata.
 
 - [ ] **9. Réversion dans la simulation**
   - `PensionKind::Reversion` ; colonne `pensions::Origin` (assuré d'origine, soi-même en droit propre) ; clé d'unicité étendue ; âge minimal selon le type de pension.
-  - Table `DroitsReversion`, une ligne par (bénéficiaire, défunt) : part, montant avant ressources, revalorisé, et date où il devient définitif. Elle porte aussi les droits en attente des 55 ans.
+  - Table `DroitsReversion`, une ligne par (bénéficiaire, défunt) : part, montant avant ressources, revalorisé, et date où il devient définitif. Elle porte aussi les droits en attente des 55 ans. Le montant revalorisé est celui d'avant le maximum ; s'il a été réduit pour ressources à titre définitif, c'est le montant réduit (circulaire 105/90, § 22).
   - `LegislationRg` (étape e), après la liquidation et avant la revalorisation : ouverture au décès ou aux 55 ans, report de la part d'un bénéficiaire décédé, réexamen annuel des ressources jusqu'à la date définitive (périodicité au registre des écarts). Les ressources se calculent avec `bilan()` sur des fenêtres de 3 et 12 mois.
   - Le rejeu à T0 exécute le même module : il produit les réversions des veufs et des veuves de 2020.
   - Sorties : droit propre et réversion séparés dans les agrégats. `departures` et `pension_liq` ne comptent que le droit propre.

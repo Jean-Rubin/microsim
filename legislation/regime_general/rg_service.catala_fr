@@ -13,10 +13,10 @@ droit qui l'applique est ici.
 **Textes** : article L. 161-23-1 du code de la sécurité sociale (CSS) : les
 pensions de vieillesse sont revalorisées chaque année au 1er janvier, par le
 coefficient de l'article L. 161-25 CSS (évolution des prix à la
-consommation hors tabac). Ces articles n'ont pas pu être relus dans leur
-version en vigueur (Légifrance refuse les accès automatisés) : la date, la
-règle d'arrondi et le sort des pensions liquidées dans l'année qui précède
-sont donc des choix du modèle, inscrits au registre (EAD-018).
+consommation hors tabac). Versions lues dans la base LEGI :
+LEGIARTI000051289722 et LEGIARTI000031781092 (docs/sources-J2.md, § 4). Elles
+ne prévoient ni exception ni prorata pour une pension récente. L'arrondi du
+montant et le plancher de 1 du coefficient sont traités au registre (EAD-018).
 
 ```catala-metadata
 déclaration champ d'application RevalorisationRg:

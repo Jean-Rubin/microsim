@@ -11,6 +11,9 @@ legislation/
   baremes/              séries annuelles sourcées (CSV), chargées par l'adaptateur
     pass_smic.csv              PASS et SMIC horaire au 1er janvier, 2014-2026
     coefficients_salaires.csv  coefficients de revalorisation, effet 2026
+    reversion_minimum.csv      minimum annuel de la réversion, par date d'effet, 2013-2026
+    reversion_plafond_majoration.csv  plafond trimestriel de la majoration de 11,1 %, idem
+                               (ces deux séries ne sont pas encore chargées : tâche 8 de J2)
   regime_general/       régime général simplifié (tâche 8)
     rg_parametres.catala_fr    AOD, durée requise, âge d'annulation par génération et date d'effet
     rg_acquisition.catala_fr   bilan annuel : trimestres cotisés et assimilés, salaire porté au compte

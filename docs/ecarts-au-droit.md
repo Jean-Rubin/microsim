@@ -145,18 +145,18 @@ Toute différence entre le modèle et la législation est inscrite ici (SPEC.md 
 
 - **Référence** : CSS, art. R. 351-29 (salaire annuel moyen) et L. 351-1 (montant) ; circulaires CNAV n° 2017-27 et n° 2026-18.
 - **Traitement** : simplification documentée.
-- **Description** : les textes consultés ne fixent d'arrondi ni pour les salaires revalorisés, ni pour le salaire annuel moyen, ni pour le montant de la pension. Le modèle calcule en décimal exact jusqu'au montant mensuel, arrondi une seule fois au centime le plus proche (égalité loin de zéro). Le résultat `sam` est le salaire annuel moyen arrondi au centime, pour information. La pratique de la CNAV (arrondi intermédiaire éventuel) n'a pas été vérifiée.
-- **Justification** : aucun arrondi n'est inventé ; un seul arrondi minimise l'écart possible à la pratique.
-- **Biais attendu** : au plus quelques centimes par mois et par pension, de signe indéterminé.
+- **Description** : aucun article du code de la sécurité sociale consulté ne fixe l'arrondi du montant de la pension (recherche dans la base LEGI, J2, tâche 2). La CNAV arrondit à l'euro les revenus qui entrent dans le salaire annuel moyen (exposé « Revenu annuel moyen », qui cite L. 133-10) : le modèle ne le fait pas. Le modèle calcule en décimal exact jusqu'au montant mensuel, arrondi une seule fois au centime le plus proche (égalité loin de zéro). Le résultat `sam` est le salaire annuel moyen arrondi au centime, pour information. Les autres arrondis intermédiaires de la CNAV n'ont pas été vérifiés.
+- **Justification** : un seul arrondi, le moins éloigné du calcul exact. L'arrondi des salaires à l'euro porte sur un salaire annuel : effet d'au plus 2 centimes par mois sur une pension à 50 %.
+- **Biais attendu** : quelques centimes par mois et par pension, de signe indéterminé.
 - **Tests** : `test_rg_liquidation.catala_fr` (cas 1, 2, 4, 5 : montants calculés à la main avec un arrondi final).
 - **Depuis** : J1, tâche 8.
 
 ### EAD-014 — Montant maximum de la pension
 
-- **Référence** : arrêté du 9 octobre 1986, cité par la circulaire CNAV n° 2026-01 (pension personnelle maximale de 24 030 € par an en 2026, soit 50 % du PASS).
+- **Référence** : arrêté du 9 octobre 1986, art. 2 (LEGIARTI000006784464, en vigueur) : la revalorisation ne peut porter une pension au-delà de 50 % du plafond de l'article L. 241-3 du CSS. Circulaire CNAV n° 2026-01 : 24 030 € par an en 2026. La surcote s'ajoute au maximum (circulaire n° 2018-04).
 - **Traitement** : simplification documentée.
 - **Description** : la pension (avant surcote) n'est pas limitée au maximum de 50 % du plafond de la sécurité sociale. Le SAM étant écrêté au PASS de chaque année puis revalorisé, il peut dépasser le PASS de l'année de liquidation.
-- **Justification** : le fondement réglementaire exact du plafonnement n'a pas pu être relu sur Légifrance pendant la tâche 8 ; il n'est pas codé sans texte.
+- **Justification** : le texte n'avait pas pu être lu au J1 ; il l'a été à la tâche 2 de J2 ([sources-J2.md](sources-J2.md), § 4). À coder à la tâche 7 de J2, avant la réversion, dont le maximum en dépend.
 - **Biais attendu** : pensions surestimées pour les carrières au plafond dont les salaires revalorisés dépassent le PASS courant.
 - **Tests** : aucun (dispositif absent).
 - **Depuis** : J1, tâche 8.
@@ -173,6 +173,7 @@ Toute différence entre le modèle et la législation est inscrite ici (SPEC.md 
   - le salaire du bilan est converti en euros courants de l'année (× I_w) par la couche d'adaptation, avant l'appel au backend.
   Avant 2020, tout est donc en euros de 2020 constants (coefficients égaux à 1) ; le droit prévoit les barèmes historiques de chaque année. Les valeurs publiées de 2021 à 2026 ne servent pas à la simulation : l'indice est la seule source.
   Hypothèses (`params/hypotheses_macro.csv`, une source par ligne) : inflation 2021-2024 calculée sur l'indice INSEE hors tabac (série 001763852), puis scénario de référence du COR (rapport annuel de juin 2026) : 0,9 % en 2025, 1,9 % en 2026, 1,6 % en 2027, 1,75 % à partir de 2028. Croissance réelle du salaire moyen : 0,7 % par an, valeur de long terme du COR (productivité horaire à compter de 2040), appliquée dès 2021 ; la trajectoire de convergence 2026-2039 n'est publiée qu'en graphique. Le salaire moyen suit la productivité horaire (partage de la valeur ajoutée et durée du travail stables, hypothèse du COR).
+- **Barèmes de la réversion** (J2, tâche 2 ; code à la tâche 8) : même règle. Le minimum et le plafond de la majoration de 11,1 % (`reversion_minimum.csv`, `reversion_plafond_majoration.csv`) partent de leur valeur de 2020 et suivent les prix (I_p), tronqués au centime comme dans la série publiée. Les plafonds de ressources et le maximum se calculent sur le SMIC et le PASS du modèle, et suivent donc I_w.
 - **Justification** : en phase 1, la population est synthétique (SPEC.md § 4.3) et le passé n'est pas calé ; un historique de barèmes sans historique de salaires n'apporterait rien. Le futur suit la convention des projections du COR : pensions indexées sur les prix, salaires sur les prix et la productivité.
 - **Biais attendu** : sans objet pour le passé tant que la population est synthétique (à reconstituer au J5). Arrondi des coefficients au millième : écart relatif au plus 5 × 10⁻⁴ par coefficient. Croissance réelle de 0,7 % dès 2021 : salaires réels de 2021-2039 différents de la trajectoire du COR (sens non mesuré, faute de valeurs lisibles) ; écart de pension relative sur les générations parties avant 2040.
 - **Tests** : `tests/legislation/test_regime_general.cpp`, « barèmes construits à partir des hypothèses » (valeurs à la main pour quelques années ; croissance nulle = euros constants) et « fichier du scénario de référence du COR » ; `tests/engine/test_bilan.cpp` (conversion par I_w) ; simulation 2020-2070 sous les hypothèses du COR (`tests/engine/test_simulate_full.cpp`).
@@ -188,22 +189,22 @@ Toute différence entre le modèle et la législation est inscrite ici (SPEC.md 
 - **Tests** : `tests/engine/test_bilan.cpp`, « plusieurs épisodes dans l'année » (adaptation).
 - **Depuis** : J1, tâche 9.
 
-### EAD-017 — Salaires de l'année de la date d'effet
+### EAD-017 — Trimestres de l'année de la date d'effet
 
-- **Référence** : CSS, art. R. 351-29 (salaire annuel moyen) ; circulaire CNAV en vigueur sur les coefficients de revalorisation.
+- **Référence** : CSS, art. R. 351-1, 1° (LEGIARTI000006749339) : cotisations arrêtées au dernier jour du trimestre civil précédant l'entrée en jouissance ; art. R. 351-29, I, C, 2° (LEGIARTI000053335651) : année d'entrée en jouissance exclue du salaire annuel moyen.
 - **Traitement** : simplification documentée.
-- **Description** : la ligne de carrière de l'année de la date d'effet (salaire de [1er janvier, date d'effet)) compte pour la durée d'assurance, mais est exclue du salaire annuel moyen (`rg_liquidation`, filtre « année < année de la date d'effet ») ; aucun coefficient de revalorisation n'existe pour elle. La règle exacte de prise en compte de ces salaires n'a pas été relue.
-- **Justification** : les tableaux de coefficients ne couvrent que les années antérieures à celle de l'effet ; sans texte relu, la règle la plus prudente est retenue, sans rien deviner.
-- **Biais attendu** : SAM légèrement sous-estimé quand l'année du départ serait parmi les meilleures (rare : année incomplète).
+- **Description** : la ligne de carrière de l'année de la date d'effet (salaire de [1er janvier, date d'effet)) compte pour la durée d'assurance et est exclue du salaire annuel moyen (`rg_liquidation`, filtre « année < année de la date d'effet »). L'exclusion est **conforme au droit** (textes lus à la tâche 2 de J2). L'écart porte sur la durée : le modèle retient les salaires jusqu'à la date d'effet, le droit jusqu'à la fin du trimestre civil précédent.
+- **Justification** : texte lu après l'écriture du module. La correction change les dates de départ, donc les sorties : elle n'est pas faite à la tâche 2, qui ne touche pas au calcul.
+- **Biais attendu** : durée surestimée d'un trimestre au plus dans la plupart des cas, quand la date d'effet n'est pas le premier jour d'un trimestre civil et que les un ou deux derniers mois de salaire font franchir un seuil de 150 SMIC horaires. Nul pour un effet au 1er janvier, avril, juillet ou octobre.
 - **Tests** : cas type « Cas 1 bis » (`legislation/regime_general/tests/test_rg_liquidation.catala_fr`) et `tests/legislation/test_regime_general.cpp`.
 - **Depuis** : J1, tâche 9.
 
-### EAD-018 — Revalorisation des pensions : textes non relus
+### EAD-018 — Revalorisation des pensions : arrondi et plancher
 
-- **Référence** : CSS, art. L. 161-23-1 (revalorisation au 1er janvier) et L. 161-25 (coefficient égal à l'évolution des prix).
+- **Référence** : CSS, art. L. 161-23-1 (LEGIARTI000051289722 : revalorisation au 1er janvier), L. 161-25 (LEGIARTI000031781092 : évolution des prix hors tabac, au moins 1) et R. 161-21 (LEGIARTI000032348340 : coefficient arrondi à la troisième décimale). Textes lus à la tâche 2 de J2 ([sources-J2.md](sources-J2.md), § 4).
 - **Traitement** : simplification documentée.
-- **Description** : `rg_service` revalorise au 1er janvier t, par le coefficient de l'année, toute pension dont la date d'effet précède cette date, au centime le plus proche. Le coefficient est une donnée (EAD-015). Le texte des articles, la règle de la première revalorisation (pension liquidée dans l'année écoulée) et la règle d'arrondi n'ont pas été relus. Le titulaire décédé avant le 1er janvier n'est plus revalorisé (montant figé) ; celui qui décède ce jour-là l'est.
-- **Justification** : le service est rangé dans le droit (SPEC.md § 7.1) ; la sous-indexation est un levier de réforme (`ReformeRg::sous_indexation`). Les textes seront relus avant J2 (réversion).
-- **Biais attendu** : écart d'au plus un centime par revalorisation ; première revalorisation peut-être trop forte si le droit la proratise.
+- **Description** : `rg_service` revalorise au 1er janvier t, par le coefficient de l'année, toute pension dont la date d'effet précède cette date, au centime le plus proche. Le coefficient est une donnée (EAD-015). La date, l'arrondi du coefficient au millième et l'absence de prorata pour une pension récente sont conformes aux textes. Deux écarts restent. (1) Aucun texte lu ne fixe l'arrondi du montant ; la CNAV **tronque** au centime les barèmes qu'elle revalorise (22 enchaînements sur 22), et sa pratique sur les pensions elles-mêmes n'est pas vérifiée. (2) Le plancher de 1 du coefficient n'est pas appliqué : une inflation négative ferait baisser les pensions. Le titulaire décédé avant le 1er janvier n'est plus revalorisé (montant figé) ; celui qui décède ce jour-là l'est.
+- **Justification** : le service est rangé dans le droit (SPEC.md § 7.1) ; la sous-indexation est un levier de réforme (`ReformeRg::sous_indexation`). L'arrondi au plus proche est gardé tant que la pratique n'est pas établie ; la réversion doit suivre la même règle que le droit propre. Le plancher est sans effet avec les hypothèses actuelles, où les prix ne baissent jamais.
+- **Biais attendu** : montant surestimé d'un centime au plus par revalorisation si la CNAV tronque.
 - **Tests** : cas types de `legislation/regime_general/tests/test_rg_service.catala_fr` et `tests/legislation/test_regime_general.cpp` ; audit des pensions (`tests/population/test_replay.cpp`).
 - **Depuis** : J1, tâche 9.
