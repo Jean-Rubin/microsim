@@ -317,6 +317,7 @@ void PensionCumul::after_year(const Population& pop, Year y) {
     by_person_.resize(n, Cents{0});
     reversions_.resize(n, Cents{0});
     const auto person = pop.get<pensions::Person>();
+    const auto regime = pop.get<pensions::Regime>();
     const auto kind = pop.get<pensions::Kind>();
     const auto start = pop.get<pensions::Start>();
     const auto at_start = pop.get<pensions::AmountAtStart>();
@@ -327,7 +328,7 @@ void PensionCumul::after_year(const Population& pop, Year y) {
         const PensionId id{static_cast<PensionId::rep>(r)};
         const PersonId p = person[id];
         const Date s = start[id];
-        if (year_of(s) > y || kind[id] == PensionKind::Reversion) {
+        if (year_of(s) > y || regime[id] != Regime::Rg || kind[id] == PensionKind::Reversion) {
             continue;
         }
         // Mois m de y servis : 1er de m >= date d'effet (un 1er du mois) et < décès.

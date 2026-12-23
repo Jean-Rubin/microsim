@@ -119,6 +119,7 @@ void reversion(V v, const ContexteRg& ctx, Year t, const EpisodeColumns& ep,
         const auto person = v.read<droits_reversion::Person>();
         const auto origin = v.read<droits_reversion::Origin>();
         const auto pn_de = GroupIndex<PersonId, PensionId>::from_keys(v.read<pensions::Person>(), n);
+        const auto pn_regime = v.read<pensions::Regime>();
         const auto pn_kind = v.read<pensions::Kind>();
         const auto pn_origin = v.read<pensions::Origin>();
         for (const DroitsReversionId r : v.rows<DroitsReversion>()) {
@@ -138,7 +139,7 @@ void reversion(V v, const ContexteRg& ctx, Year t, const EpisodeColumns& ep,
                                .montant_reduit = v.read<droits_reversion::MontantReduit>()[r]};
             PensionId pension = PensionId::invalid();
             for (const PensionId q : pn_de[person[r]]) {
-                if (pn_kind[q] == PensionKind::Reversion && pn_origin[q] == origin[r]) {
+                if (pn_regime[q] == Regime::Rg && pn_kind[q] == PensionKind::Reversion && pn_origin[q] == origin[r]) {
                     pension = q;
                     d.pension = v.read<pensions::MonthlyAmount>()[q];
                     d.montant = v.read<pensions::BaseAmount>()[q];

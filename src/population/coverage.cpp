@@ -450,7 +450,7 @@ ReversionCoverage reversion_coverage(const Population& pop) {
     }
     std::vector<unsigned char> pensionne(n, 0);
     for (const PensionId r : pop.table<Pensions>().row_ids()) {
-        if (pop.get<pensions::Kind>()[r] == PensionKind::DroitPropre) {
+        if (pop.get<pensions::Regime>()[r] == Regime::Rg && pop.get<pensions::Kind>()[r] == PensionKind::DroitPropre) {
             pensionne[pop.get<pensions::Person>()[r].value()] = 1;
         }
     }

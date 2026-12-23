@@ -146,7 +146,7 @@ TEST_CASE("simulation complète 2020-2070, 10⁴ individus : aucune violation, a
     std::vector<PensionId> departs;
     for (std::size_t r = pensions_t0; r < pop.size<Pensions>(); ++r) {
         const PensionId id{static_cast<PensionId::rep>(r)};
-        if (pop.get<pensions::Kind>()[id] != PensionKind::DroitPropre) {
+        if (pop.get<pensions::Regime>()[id] != Regime::Rg || pop.get<pensions::Kind>()[id] != PensionKind::DroitPropre) {
             continue;
         }
         departs.push_back(id);

@@ -116,7 +116,7 @@ YearCounts count_year(const Population& pop, Year t) {
     const auto& death = pop.get<persons::DeathDate>();
     std::vector<bool> retired(pop.size<Persons>(), false);
     for (const PensionId r : pop.table<Pensions>().row_ids()) {
-        if (pop.get<pensions::Kind>()[r] == PensionKind::DroitPropre) {
+        if (pop.get<pensions::Regime>()[r] == Regime::Rg && pop.get<pensions::Kind>()[r] == PensionKind::DroitPropre) {
             retired[pop.get<pensions::Person>()[r].value()] = true;
         }
     }

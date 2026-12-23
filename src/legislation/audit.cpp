@@ -239,7 +239,8 @@ void audit_reversions(const Population& pop, const ContexteRg& ctx, AuditScope s
     for (const PensionId r : pn.row_ids()) {
         const PersonId p = pn.get<pensions::Person>()[r];
         const PersonId q = pn.get<pensions::Origin>()[r];
-        if (pn.get<pensions::Kind>()[r] != PensionKind::Reversion || !controle(p)) {
+        if (pn.get<pensions::Regime>()[r] != Regime::Rg || pn.get<pensions::Kind>()[r] != PensionKind::Reversion ||
+            !controle(p)) {
             continue;
         }
         const DossierReversion* d = dossier(p, q);

@@ -140,19 +140,24 @@ void YearlyTables::add_year(const Population& pop, Year y) {
     }
 
     const auto pension_person = pop.get<pensions::Person>();
+    const auto pension_regime = pop.get<pensions::Regime>();
     const auto pension_kind = pop.get<pensions::Kind>();
     const auto pension_start = pop.get<pensions::Start>();
     const auto amount = pop.get<pensions::MonthlyAmount>();
     for (std::size_t r = 0; r < pop.size<Pensions>(); ++r) {
         const PensionId id{static_cast<PensionId::rep>(r)};
         const PersonId p = pension_person[id];
+        // Les mesures des agrégats sont celles du régime général.
+        const bool rg = pension_regime[id] == Regime::Rg;
         const bool reversion = pension_kind[id] == PensionKind::Reversion;
         auto& c = m[cell_of(p)];
-        if (pension_start[id] >= start && pension_start[id] < end) {
+        if (rg && pension_start[id] >= start && pension_start[id] < end) {
             ++c[reversion ? ReversionsOpened : Departures];
         }
         if (alive_end[p.value()] != 0) {
-            if (reversion) {
+            if (!rg) {
+                // Rien à compter ici : la pension n'entre que dans pensions_annual.
+            } else if (reversion) {
                 c[ReversionsInService] += amount[id] > Cents{0} ? 1 : 0;  // nulle : suspendue
                 c[ReversionMonthlySum] += amount[id].value();
             } else {

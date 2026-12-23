@@ -984,6 +984,9 @@ std::vector<Violation> validate_droits(const Population& pop) {
     const auto droit_propre_rg = [&](PensionId r) {
         return pn_regime[r] == Regime::Rg && pn_kind[r] == PensionKind::DroitPropre;
     };
+    const auto reversion_rg = [&](PensionId r) {
+        return pn_regime[r] == Regime::Rg && pn_kind[r] == PensionKind::Reversion;
+    };
     for (const EpisodeId ep : eps.row_ids()) {
         if (ep_state[ep] != EpisodeState::Retirement || !valid(ep_person[ep])) {
             continue;
@@ -1018,7 +1021,7 @@ std::vector<Violation> validate_droits(const Population& pop) {
     const auto& un = pop.table<Unions>();
     const auto by_person_un = group_by<unions::PartnerA, unions::PartnerB>(un, n);
     for (const PensionId r : pn.row_ids()) {
-        if (pn_kind[r] != PensionKind::Reversion || !valid(pn_person[r])) {
+        if (!reversion_rg(r) || !valid(pn_person[r])) {
             continue;
         }
         if (std::ranges::none_of(by_person_rv[pn_person[r]], [&](DroitsReversionId d) {
@@ -1033,7 +1036,7 @@ std::vector<Violation> validate_droits(const Population& pop) {
             continue;
         }
         if (rv_effet[d] && std::ranges::none_of(by_person_pn[p], [&](PensionId r) {
-                return pn_kind[r] == PensionKind::Reversion && pn_origin[r] == rv_origin[d] && pn_start[r] == *rv_effet[d];
+                return reversion_rg(r) && pn_origin[r] == rv_origin[d] && pn_start[r] == *rv_effet[d];
             })) {
             out.push_back(Violation{InvariantId::DroitsReversionWithoutPension, d});
         }
