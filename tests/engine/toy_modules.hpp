@@ -102,6 +102,16 @@ struct Summary {
     }
 };
 
+/// Variante d'Aging pour les emplacements OneOf : mêmes accès, deux ans par an.
+struct FastAging {
+    using access = Access<Writes<Age>>;
+    void run(ToyView<access> v, const YearContext&) const noexcept {
+        for (auto& age : v.write<Age>()) {
+            age += Years{2};
+        }
+    }
+};
+
 using ToyInitial = Initial<Age, Alive, Income>;
 
 /// Registre jouet valide.
@@ -115,5 +125,13 @@ using ToyScheduleReversed = Schedule<ToyInitial,                                
                                      Step<Stage::Transitions, Earnings, Aging>,  //
                                      Step<Stage::DatedEvents, Mortality>,        //
                                      Step<Stage::AnnualSummary, Summary>>;
+
+/// Registre jouet dont le vieillissement est un emplacement à variantes.
+using ToyAgingSlot = OneOf<Aging, FastAging>;
+template <class AgingModule>
+using ToyScheduleWith = Schedule<ToyInitial,                                       //
+                                 Step<Stage::Transitions, AgingModule, Earnings>,  //
+                                 Step<Stage::DatedEvents, Mortality>,              //
+                                 Step<Stage::AnnualSummary, Summary>>;
 
 }  // namespace microsim::toy

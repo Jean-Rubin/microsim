@@ -19,6 +19,8 @@
 // de départ de l'année est fixée avec les droits au 31 décembre précédent, puis
 // programmée, parce que les tables ne font que croître (on ne pourrait pas
 // retirer après coup les épisodes postérieurs à un départ découvert à l'étape e).
+// J3, tâche 3 : l'étape f est un emplacement à variantes (DepartureSlot), choisi par
+// departure.module du scénario.
 
 #include "microsim/engine/births.hpp"
 #include "microsim/engine/departure.hpp"
@@ -67,7 +69,7 @@ using AnnualSchedule =
     Schedule<InitialColumns, Step<Stage::Transitions, Transitions>, Step<Stage::Unions, MarcheMatrimonial>,
              Step<Stage::Matching, PartnerMatching>,
              Step<Stage::DatedEvents, Births>, Step<Stage::Households, HouseholdDynamics>,
-             Step<Stage::Legislation, legislation::LegislationRg>, Step<Stage::Retirement, TauxPlein>>;
+             Step<Stage::Legislation, legislation::LegislationRg>, Step<Stage::Retirement, DepartureSlot>>;
 
 /// Exécuteur du registre de production.
 using AnnualScheduler = Scheduler<AnnualSchedule>;
@@ -81,7 +83,7 @@ using AnnualScheduler = Scheduler<AnnualSchedule>;
     return AnnualScheduler{Transitions{params}, MarcheMatrimonial{params},
                            PartnerMatching{params, bounds}, Births{params, bounds},
                            HouseholdDynamics{params, bounds},
-                           legislation::LegislationRg{legislation}, TauxPlein{params.departure, legislation}};
+                           legislation::LegislationRg{legislation}, make_departure(params.departure, legislation)};
 }
 
 }  // namespace microsim

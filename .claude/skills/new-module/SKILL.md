@@ -45,6 +45,11 @@ description: Ajouter un module de simulation (comportemental, démographique, al
      | `StagesOutOfOrder` | étapes dans l'ordre a, b1, b1 bis, b2, b3, c…f de SPEC.md § 2, une fois chacune |
 
    - Ajouter un `static_assert(ValidSchedule<…>)` n'est pas nécessaire : instancier `Scheduler<AnnualSchedule>` fait la vérification et produit le message.
+   - **Module au choix du scénario** (exemple : le départ, `DepartureSlot`) : l'ajouter comme variante d'un emplacement `OneOf<ModuleA, ModuleB>`, à la place du module dans le `Step`.
+     - Chaque combinaison de variantes est vérifiée comme si elle était seule. Le message d'erreur nomme la variante fautive.
+     - Chaque variante déclare ses propres accès. Une colonne écrite par une seule variante et lue plus loin doit aussi être produite quand l'autre est choisie.
+     - Pour le départ : ajouter la valeur à `DepartureModule` (`transition_params.hpp`), son nom dans `src/scenario/load.cpp`, la variante à `DepartureSlot` et son cas dans `make_departure` (`engine/departure.hpp`). Le registre et le rejeu à T0 passent tous deux par `make_departure` : ne pas construire le module ailleurs.
+     - Le nombre de combinaisons est le produit des tailles des emplacements, et le temps de vérification le suit.
 4. **Aléa** : réserver une clé de flux propre au module, et ne tirer qu'à travers l'API Philox.
 5. **Paramètres** : les déclarer dans le schéma des paramètres, avec une valeur dans le jeu de paramètres par défaut. Rien en dur dans le code.
 6. **Tests** :

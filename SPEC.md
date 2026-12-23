@@ -402,7 +402,7 @@ Si le runtime n'est pas sûr en parallèle, on parallélise **par processus** (r
   - aucune colonne n'est lue avant d'avoir été produite dans l'année, sauf lecture **déclarée** de la valeur de l'année précédente (`ReadsLagged`). Les colonnes fournies par la population initiale (`Initial`) comptent comme produites à T0 ;
   - toute colonne lue est produite par un module ou par la population initiale ;
   - aucune colonne en écriture unique (clés, attributs qui définissent la ligne) n'est déclarée en écriture.
-- **[Q]** Le scénario choisit certains modules à l'exécution (§ 5.3, § 10), alors que le registre est statique. Parade prévue en J3 (`docs/plan-J3.md`, tâche 3) : un emplacement à variantes, chacune vérifiée, choisi une fois par an.
+- **[D, J3, tâche 3]** Un module choisi par le scénario (§ 5.3, § 10) occupe un **emplacement à variantes** du registre, `OneOf<ModuleA, ModuleB>`, à la place d'un module dans son `Step`. Le registre est vérifié à la compilation pour chaque combinaison de variantes, comme si elle était seule : une variante fautive suffit à refuser le registre, et aucune ne profite de ce qu'une autre produit. La variante est fixée à la construction de l'exécuteur ; `std::visit` lit ce choix une fois par an, jamais par individu. Pour le départ, `departure.module` choisit la variante, et le rejeu à T0 suit le même choix (`make_departure`, `engine/departure.hpp`).
 - `enum class` pour tous les états ; `std::expected` pour les erreurs de chargement.
 
 ---

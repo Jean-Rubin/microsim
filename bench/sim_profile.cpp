@@ -200,7 +200,7 @@ Repetition run_once(const scenario::Scenario& s, const app::pipeline::Prepared& 
     const AnnualScheduler scheduler{Transitions{p.engine}, MarcheMatrimonial{p.engine},
                                     PartnerMatching{p.engine},
                                     Births{p.engine, ValidationBounds{}}, HouseholdDynamics{p.engine},
-                                    legislation::LegislationRg{e_ctx}, TauxPlein{p.engine.departure, f_ctx}};
+                                    legislation::LegislationRg{e_ctx}, make_departure(p.engine.departure, f_ctx)};
     SimulationOptions opts = app::pipeline::simulation_options(s, p, rng::Replication{0});
     opts.audit = nullptr;
     Clock::duration t_simulate{};

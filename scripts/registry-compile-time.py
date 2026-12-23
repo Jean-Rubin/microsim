@@ -4,12 +4,14 @@
 Génère un registre synthétique valide de N modules sur K colonnes, puis
 chronomètre sa compilation avec les options exactes d'un répertoire de build
 (lues dans compile_commands.json, commande de tests/engine/test_registry.cpp).
-Deux variantes de la même unité de traduction sont chronométrées :
+Trois versions de la même unité de traduction sont chronométrées :
   - « direct » : mêmes tables, mêmes modules, appelés à la main l'un après
     l'autre, sans registre ;
   - « registre » : les mêmes modules dans un Schedule vérifié, exécutés par un
-    Scheduler.
-L'écart est le coût propre du registre (vérifications et exécuteur). Le corps
+    Scheduler ;
+  - « emplacement » : le registre, dont le dernier module devient un
+    OneOf<module, jumeau> (J3, tâche 3). Deux combinaisons sont vérifiées.
+L'écart entre les deux premières est le coût propre du registre (vérifications et exécuteur). Le corps
 des modules, les tables et les vues sont dans les deux.
 
 Registre généré :
@@ -41,7 +43,7 @@ N_STAGES = 6
 STAGES = ["Transitions", "DatedEvents", "Alignment", "AnnualSummary", "Legislation", "Retirement"]
 
 
-def generate(n_modules: int, n_columns: int, seed: int = 1, direct: bool = False) -> str:
+def generate(n_modules: int, n_columns: int, seed: int = 1, direct: bool = False, slot: bool = False) -> str:
     rng = random.Random(seed)
     out = [
         '#include "microsim/engine/schedule.hpp"',
@@ -96,14 +98,20 @@ def generate(n_modules: int, n_columns: int, seed: int = 1, direct: bool = False
                 parts.append(f"{name}<{', '.join(f'C{c}' for c in lst)}>")
         body = [f"(void)v.template read<C{c}>();" for c in reads + lagged]
         body += [f"(void)v.template write<C{c}>();" for c in writes[i]]
-        out.append(
-            f"struct M{i} {{ using access = Access<{', '.join(parts)}>; "
-            f"void run(View<access, Store> v, const YearContext&) const noexcept {{ {' '.join(body)} }} }};"
-        )
+        names = [f"M{i}", "Twin"] if slot and i == n_modules - 1 else [f"M{i}"]
+        for name in names:
+            out.append(
+                f"struct {name} {{ using access = Access<{', '.join(parts)}>; "
+                f"void run(View<access, Store> v, const YearContext&) const noexcept {{ {' '.join(body)} }} }};"
+            )
 
     steps = []
     for s in range(N_STAGES):
-        mods = [f"M{i}" for i in range(n_modules) if stage_of[i] == s]
+        mods = [
+            f"OneOf<M{i}, Twin>" if slot and i == n_modules - 1 else f"M{i}"
+            for i in range(n_modules)
+            if stage_of[i] == s
+        ]
         if mods:
             steps.append(f"Step<Stage::{STAGES[s]}, {', '.join(mods)}>")
     initial = ", ".join(f"C{c}" for c in range(n_columns))
@@ -167,16 +175,16 @@ def main() -> None:
     cmd = compile_command(ROOT / args.build_dir)
     sizes = [tuple(int(x) for x in s.split("x")) for s in args.sizes.split(",")]
     print(f"compilateur : {cmd[0]} ; build : {args.build_dir} ; meilleur de {args.repeat} essais")
-    print("modules  colonnes  déclarations  direct (s)  registre (s)  écart (s)")
+    print("modules  colonnes  déclarations  direct (s)  registre (s)  écart (s)  emplacement (s)")
     with tempfile.TemporaryDirectory() as tmp:
         for n, k in sizes:
             times = []
-            for direct in (True, False):
-                src = Path(tmp) / f"gen_{n}_{k}_{int(direct)}.cpp"
-                src.write_text(generate(n, k, direct=direct))
+            for version in ("direct", "registre", "emplacement"):
+                src = Path(tmp) / f"gen_{n}_{k}_{version}.cpp"
+                src.write_text(generate(n, k, direct=version == "direct", slot=version == "emplacement"))
                 times.append(time_compile(cmd, src, args.repeat))
             decls = 6 * n  # au plus 4 lectures et 2 écritures par module
-            print(f"{n:7d}  {k:8d}  {decls:12d}  {times[0]:10.2f}  {times[1]:12.2f}  {times[1] - times[0]:9.2f}")
+            print(f"{n:7d}  {k:8d}  {decls:12d}  {times[0]:10.2f}  {times[1]:12.2f}  {times[1] - times[0]:9.2f}  {times[2]:15.2f}")
 
 
 if __name__ == "__main__":

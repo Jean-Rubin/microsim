@@ -19,6 +19,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <expected>
 #include <string_view>
 
@@ -189,8 +190,13 @@ struct HouseholdParams {
     double p_raised_by_ex = 0.5;
 };
 
-/// Module de départ TauxPlein (engine/departure.hpp).
+/// Module de départ à la retraite (SPEC.md § 5.3) : une valeur par variante de
+/// DepartureSlot (engine/departure.hpp).
+enum class DepartureModule : std::uint8_t { TauxPlein };
+
+/// Départ à la retraite : choix du module, et ses paramètres.
 struct DepartureParams {
+    DepartureModule module = DepartureModule::TauxPlein;
     /// Âge, atteint au plus tard le 31 décembre de l'année planifiée, à partir
     /// duquel on cherche une date de départ. Filtre de coût, PAS une règle de
     /// droit : il doit rester sous l'âge d'ouverture des droits de toutes les

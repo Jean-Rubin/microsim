@@ -161,4 +161,12 @@ void TauxPlein::run(View<access> v, const YearContext& yctx) const noexcept {
     }
 }
 
+DepartureSlot make_departure(const DepartureParams& params, const ContexteRg& ctx) noexcept {
+    // Sans default : une nouvelle valeur de DepartureModule sans variante ne compile pas.
+    switch (params.module) {
+        case DepartureModule::TauxPlein: return DepartureSlot{TauxPlein{params, ctx}};
+    }
+    std::unreachable();
+}
+
 }  // namespace microsim

@@ -180,6 +180,7 @@ constexpr void describe(V& v, HouseholdParams& p) {
 }
 template <class V>
 constexpr void describe(V& v, DepartureParams& p) {
+    v.field("module", p.module, "module de départ");
     v.field("age_examen", p.age_examen, "âge à partir duquel on cherche une date de départ (filtre de coût)");
 }
 template <class V>
@@ -264,11 +265,6 @@ constexpr void describe(V& v, RunSection& s) {
     v.field("households", s.households, "taille de population : foyers d'origine (≈ 3,5 personnes chacun)");
     v.field("replications", s.replications, "nombre de réplications (flux aléatoires indépendants)");
     v.field("last_year", s.last_year, "dernière année simulée, incluse (la première est synthetic.t0)");
-}
-template <class V>
-constexpr void describe(V& v, DepartureSection& s) {
-    v.field("module", s.module, "module de départ");
-    v.flatten(s.params);
 }
 template <class V>
 constexpr void describe(V& v, LegislationSection& s) {

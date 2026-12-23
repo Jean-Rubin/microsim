@@ -44,7 +44,7 @@ static_assert(fully_described<MortalityParams>() && fully_described<LabourParams
 static_assert(fully_described<FertilityParams>() && fully_described<DepartureParams>());
 static_assert(fully_described<ThetaBounds>() && fully_described<EngineParams>());
 static_assert(fully_described<legislation::ReformeRg>());
-static_assert(fully_described<RunSection>() && fully_described<DepartureSection>());
+static_assert(fully_described<RunSection>());
 static_assert(fully_described<LegislationSection>() && fully_described<AlignmentSection>());
 static_assert(fully_described<ChecksSection>() && fully_described<OutputSection>());
 static_assert(fully_described<Scenario>());
@@ -926,7 +926,7 @@ std::string describe(const ScenarioError& e) {
 
 EngineParams engine_params(const Scenario& s) {
     EngineParams p = s.engine;
-    p.departure = s.departure.params;
+    p.departure = s.departure;
     p.alignment.theta = s.alignment.theta;
     return p;
 }

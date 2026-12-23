@@ -121,11 +121,19 @@ La tâche 2 ne dépend de rien. Après la tâche 1, les branches 3-4 (moteur) et
     - tâche 8 : un ex-conjoint **seul** a une part réduite (durée du mariage / durée d'assurance du défunt) ; pas de report de part au décès d'un autre ayant droit ; majoration pour enfants du défunt réversible à 100 % ;
     - tâche 9 : dans un couple à **un seul** allocataire, l'allocation est limitée au montant d'une personne seule.
 
-- [ ] **3. Emplacement à variantes dans le registre**
+- [x] **3. Emplacement à variantes dans le registre**
   - `OneOf<TauxPlein, HasardCale>` dans un `Step` (`engine/schedule.hpp`) : chaque variante est vérifiée à la compilation comme si elle était seule dans le registre ; choix par `std::visit`, une fois par an, jamais par individu.
   - Le scénario choisit par `departure.module` (`DepartureModule` existe, avec une seule valeur). Le rejeu à T0, qui planifie les départs de 2020, suit le même choix.
   - Le mécanisme se teste avec des modules jouets (`tests/engine/toy_modules.hpp`) ; `HasardCale` arrive à la tâche 4.
   - *Fin* : sorties inchangées avec `TauxPlein` ; un registre dont une seule variante est fautive ne compile pas (`tests/compile_fail/`) ; temps de compilation comparé (`scripts/registry-compile-time.py`) ; question **[Q]** de SPEC.md § 11 tranchée ; skill `new-module` à jour.
+  - *Notes* :
+    - **Emplacement** (`OneOf`, `engine/schedule.hpp`) : le registre est déplié en registres ordinaires, un par combinaison de variantes, et chacun passe la vérification existante. Réunir les déclarations des variantes aurait accepté à tort une colonne produite par une seule d'entre elles ; ce cas est testé.
+    - **Tests** (`tests/engine/test_registry.cpp`) : variante fautive au premier ou au second rang, conflit avec un voisin d'étape, deux emplacements dont une seule combinaison sur quatre est fautive. À l'exécution, chaque variante donne le même résultat que le registre où elle est écrite en dur.
+    - **Échec de compilation** (`tests/compile_fail/faulty_variant.cpp`) : la première variante est correcte, la seconde non ; le message nomme la colonne, la variante fautive et le producteur.
+    - **Choix du scénario** : `DepartureModule` passe de la section du scénario à `DepartureParams`, que le registre et le rejeu lisent déjà. `make_departure` est le seul endroit où le choix est lu. Clés, ordre et valeurs du TOML inchangés.
+    - **À faire en tâche 4** : avec une seule variante, aucun test ne peut encore montrer que le rejeu suit le choix ; à tester avec `HasardCale`.
+    - **Non-régression** : référence inchangée.
+    - **Temps de compilation** (GCC 13, dev, meilleur de 3) : 15 modules et 100 colonnes, 2,93 s sans emplacement et 2,90 s avec ; 60 modules et 200 colonnes, 6,08 s et 6,32 s. Avant la tâche, sans emplacement : 2,94 et 6,04 s.
 
 - [ ] **4. Module `HasardCale`**
   - Risque mensuel de départ selon l'âge et l'écart au taux plein, en trimestres. Nul avant l'ouverture des droits, certain à un âge maximal. Paramètres arbitraires en phase 1, à caler en J5.

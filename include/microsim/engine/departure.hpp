@@ -86,4 +86,13 @@ private:
     const legislation::ContexteRg* ctx_;
 };
 
+/// Emplacement du départ dans le registre (étape f) : une variante par valeur de
+/// DepartureModule.
+using DepartureSlot = OneOf<TauxPlein>;
+
+/// Variante choisie par `params.module` (departure.module du scénario). Seul endroit
+/// où ce choix est lu : le registre et le rejeu à T0 passent par ici, et planifient
+/// donc avec le même module. `params` et `ctx` doivent survivre à l'emplacement.
+[[nodiscard]] DepartureSlot make_departure(const DepartureParams& params, const legislation::ContexteRg& ctx) noexcept;
+
 }  // namespace microsim

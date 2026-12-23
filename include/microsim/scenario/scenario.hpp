@@ -24,8 +24,6 @@
 
 namespace microsim::scenario {
 
-/// Module de départ à la retraite (SPEC.md § 5.3). J1 : TauxPlein seulement.
-enum class DepartureModule : std::uint8_t { TauxPlein };
 /// Backend de la législation (SPEC.md § 7.3) : Catala, ou liquidation native
 /// (décision de la tâche 12), identique à Catala au centime près et plus rapide.
 enum class BackendKind : std::uint8_t { Catala, Native };
@@ -67,11 +65,6 @@ struct RunSection {
     Year last_year{2070};
 };
 
-struct DepartureSection {
-    DepartureModule module = DepartureModule::TauxPlein;
-    DepartureParams params;
-};
-
 struct LegislationSection {
     BackendKind backend = BackendKind::Catala;
     InputDir baremes;           ///< obligatoire : legislation/baremes
@@ -101,7 +94,7 @@ struct Scenario {
     /// Nom ([a-z0-9_-], 1 à 64 caractères) : préfixe du dossier d'exécution.
     std::string name;
     RunSection run;
-    DepartureSection departure;
+    DepartureParams departure;
     LegislationSection legislation;
     AlignmentSection alignment;
     ChecksSection checks;

@@ -7,6 +7,7 @@
 // Les messages d'erreur eux-mêmes sont vérifiés par tests/compile_fail/.
 
 #include "engine/toy_modules.hpp"
+#include "support/engine_support.hpp"
 
 #include "microsim/engine/annual_schedule.hpp"
 #include "microsim/engine/schedule.hpp"
@@ -16,6 +17,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <chrono>
+#include <concepts>
 #include <cstddef>
 #include <type_traits>
 #include <utility>
@@ -202,6 +204,52 @@ static_assert(kind_of<OutOfOrderS> == DiagnosticKind::StagesOutOfOrder);
 using RepeatedS = Schedule<ToyInitial, Step<Stage::Transitions, Aging>, Step<Stage::Transitions, Earnings>>;
 static_assert(kind_of<RepeatedS> == DiagnosticKind::StagesOutOfOrder);
 
+// --- Emplacements à variantes (J3, tâche 3) ----------------------------------
+// Chaque combinaison de variantes est vérifiée comme si elle était seule.
+
+using WritesBonus = Fake<Access<Writes<Bonus>>>;
+using Idle = Fake<Access<Reads<Income>>>;
+
+static_assert(ValidSchedule<ToyScheduleWith<ToyAgingSlot>>);
+// Deux variantes écrivent la même colonne : pas de conflit, une seule tourne.
+static_assert(ValidSchedule<Schedule<ToyInitial, Step<Stage::Transitions, OneOf<Aging, AgingTwin>>>>);
+// Un registre sans emplacement ne représente que lui-même ; sinon, le produit des choix.
+static_assert(std::same_as<detail::combinations<ToySchedule>::type, TypeList<ToySchedule>>);
+static_assert(std::same_as<detail::combinations<ToyScheduleWith<ToyAgingSlot>>::type,
+                           TypeList<ToyScheduleWith<Aging>, ToyScheduleWith<FastAging>>>);
+
+// Une seule variante fautive suffit, quel que soit son rang.
+template <class Slot>
+using EarningsSlotS = Schedule<ToyInitial, Step<Stage::Transitions, Aging, Slot>, Step<Stage::DatedEvents, Mortality>>;
+static_assert(ValidSchedule<EarningsSlotS<OneOf<Earnings>>>);
+static_assert(!ValidSchedule<EarningsSlotS<OneOf<Earnings, EarningsNoLag>>>);
+static_assert(kind_of<EarningsSlotS<OneOf<Earnings, EarningsNoLag>>> == DiagnosticKind::ImplicitLaggedRead);
+static_assert(kind_of<EarningsSlotS<OneOf<EarningsNoLag, Earnings>>> == DiagnosticKind::ImplicitLaggedRead);
+// Conflit entre une variante et un autre module de l'étape.
+static_assert(kind_of<EarningsSlotS<OneOf<Earnings, AgingTwin>>> == DiagnosticKind::WriteConflict);
+
+// Une variante ne profite pas de ce qu'une autre produit : si Idle est choisi,
+// personne ne fournit Bonus. Réunir les déclarations des variantes l'accepterait.
+template <class Slot>
+using BonusSlotS = Schedule<ToyInitial, Step<Stage::Transitions, Slot>, Step<Stage::DatedEvents, ReadsBonus>>;
+static_assert(ValidSchedule<BonusSlotS<WritesBonus>>);
+static_assert(kind_of<BonusSlotS<OneOf<WritesBonus, Idle>>> == DiagnosticKind::NeverProduced);
+
+// Deux emplacements : trois combinaisons sur quatre conviennent, seule celle des deux
+// secondes variantes est fautive.
+using WritesIncome = Fake<Access<Writes<Income>>>;
+template <class First, class Second>
+using PairS = Schedule<ToyInitial, Step<Stage::Transitions, First, Second>>;
+static_assert(ValidSchedule<PairS<WritesIncome, AppendsLedger>> && ValidSchedule<PairS<WritesIncome, AgingTwin>> &&
+              ValidSchedule<PairS<Aging, AppendsLedger>>);
+static_assert(kind_of<PairS<OneOf<WritesIncome, Aging>, OneOf<AppendsLedger, AgingTwin>>> ==
+              DiagnosticKind::WriteConflict);
+
+using ToySlotScheduler = Scheduler<ToyScheduleWith<ToyAgingSlot>, Store>;
+static_assert(!std::is_polymorphic_v<ToySlotScheduler>, "aucun appel virtuel");
+static_assert(noexcept(std::declval<const ToySlotScheduler&>().run_year(std::declval<Store&>(),
+                                                                         std::declval<const YearContext&>())));
+
 // --- Exécution ---------------------------------------------------------------
 
 /// Trois personnes : 0 an vivante, 2 ans vivante avec 5 € de revenu, 5 ans décédée.
@@ -218,9 +266,8 @@ Store make_store() {
 }
 
 template <class S>
-Store simulate(int years) {
+Store simulate(int years, const Scheduler<S, Store>& sched = {}) {
     Store store = make_store();
-    const Scheduler<S, Store> sched{};
     for (int k = 0; k < years; ++k) {
         sched.run_year(store, YearContext{Year{2020 + k}, rng::Seed{1}});
     }
@@ -260,4 +307,38 @@ TEST_CASE("Registre jouet : l'ordre des modules d'une étape ne change rien", "[
     CHECK(column<Income>(a) == column<Income>(b));
     CHECK(column<ledger::Person>(a) == column<ledger::Person>(b));
     CHECK(column<ledger::Amount>(a) == column<ledger::Amount>(b));
+}
+
+TEST_CASE("Registre jouet : un emplacement exécute la variante choisie, et elle seule", "[fast][engine]") {
+    using SlotS = ToyScheduleWith<ToyAgingSlot>;
+    const auto run = [](ToyAgingSlot slot) {
+        return simulate<SlotS>(3, Scheduler<SlotS, Store>{slot, Earnings{}, Mortality{}, Summary{}});
+    };
+    const auto same = [](const Store& a, const Store& b) {
+        CHECK(column<Age>(a) == column<Age>(b));
+        CHECK(column<Alive>(a) == column<Alive>(b));
+        CHECK(column<Income>(a) == column<Income>(b));
+        CHECK(column<ledger::Person>(a) == column<ledger::Person>(b));
+        CHECK(column<ledger::Amount>(a) == column<ledger::Amount>(b));
+    };
+    const ToyAgingSlot slow{Aging{}};
+    const ToyAgingSlot fast{FastAging{}};
+    CHECK((slow.holds<Aging>() && !slow.holds<FastAging>()));
+    CHECK((fast.holds<FastAging>() && !fast.holds<Aging>()));
+
+    // Même résultat que le registre où la variante est écrite en dur.
+    same(run(slow), simulate<ToyScheduleWith<Aging>>(3));
+    same(run(fast), simulate<ToyScheduleWith<FastAging>>(3));
+    // À la main : deux ans par an ; la personne 0 atteint 3 ans dès l'année 2.
+    CHECK(column<Age>(run(fast)) == std::vector{Years{6}, Years{8}, Years{11}});
+    CHECK(column<ledger::Person>(run(fast)) == std::vector{PersonId{0}});
+    // Sans argument : la première variante.
+    same(simulate<SlotS>(3), simulate<ToyScheduleWith<Aging>>(3));
+}
+
+TEST_CASE("Départ : l'emplacement contient le module choisi par les paramètres", "[fast][engine]") {
+    const DepartureParams params;  // departure.module : taux_plein par défaut
+    REQUIRE(params.module == DepartureModule::TauxPlein);
+    const legislation::ContexteRg& ctx = microsim::testing::reference_legislation();
+    CHECK(make_departure(params, ctx).holds<TauxPlein>());
 }

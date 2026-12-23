@@ -150,10 +150,12 @@ set(_cf_expect_write_conflict
   "conflit d'ecriture@@WriteConflict@@toy::Age@@toy::Rejuvenation")
 set(_cf_expect_implicit_lagged_read
   "lue avant d'etre produite@@ReadsLagged@@toy::Alive@@toy::EarningsNoLag@@toy::Mortality")
+set(_cf_expect_faulty_variant
+  "lue avant d'etre produite@@ReadsLagged@@toy::Alive@@toy::EarningsNoLag@@toy::Mortality")
 set(_cf_expect_write_readonly
   "deleted@@toy::Age@@absente de Writes du module")
 
-foreach(_case write_conflict implicit_lagged_read write_readonly)
+foreach(_case write_conflict implicit_lagged_read write_readonly faulty_variant)
   foreach(_variant ok fail)
     set(_tgt compile_fail_${_case}_${_variant})
     add_library(${_tgt} OBJECT EXCLUDE_FROM_ALL compile_fail/${_case}.cpp)

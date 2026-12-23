@@ -54,8 +54,7 @@ std::expected<Population, ReplayError> rejouer_droits(PopulationBeforeReplay&& b
         }
     }
 
-    const TauxPlein taux_plein{departure, reference};
-    taux_plein.run(View<TauxPlein::access>{pop}, YearContext{t0 - std::chrono::years{1}, rng::Seed{0}});
+    make_departure(departure, reference).run(pop, YearContext{t0 - std::chrono::years{1}, rng::Seed{0}});
     if (auto f = failures_since(pop, 0); !f.empty()) {
         return std::unexpected(error_of(std::move(f)));
     }

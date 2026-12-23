@@ -41,6 +41,14 @@
 // ne font que croître et un module voit toutes les lignes ajoutées avant lui.
 // Au plus un module ajoute à une table donnée par étape : identifiants déterministes.
 //
+// Emplacement à variantes (J3, tâche 3) : OneOf<ModuleA, ModuleB> tient la place
+// d'un module dans une étape. La variante est choisie à la construction, d'après le
+// scénario, et le choix est lu une fois par an (std::visit), jamais par individu.
+// Le registre est vérifié pour chaque combinaison de variantes, comme si elle était
+// seule : aucune ne profite de ce qu'une autre lit, écrit ou ajoute, et deux
+// variantes d'un même emplacement ne sont pas en conflit. Le message d'erreur nomme
+// la variante fautive. Coût de compilation proportionnel au nombre de combinaisons.
+//
 // Mise en œuvre : diagnose<S>() est une fonction consteval sur des tableaux de
 // déclarations (types comparés par adresse d'une variable gabarit), sans erreur
 // dure : ValidSchedule<S> s'en sert. Scheduler<S> instancie, en cas de manquement,
@@ -60,6 +68,7 @@
 #include <tuple>
 #include <type_traits>
 #include <utility>
+#include <variant>
 
 namespace microsim {
 
@@ -106,10 +115,24 @@ concept SimulationModule = requires { typename M::access; } && is_access_v<typen
                                { m.run(v, ctx) } noexcept;
                            };
 
+/// Emplacement à variantes : exactement un des modules Ms, choisi à la construction.
+/// S'emploie à la place d'un module dans un Step.
+template <class... Ms>
+class OneOf;
+
 template <class InitialList, class... Steps>
 struct Schedule;
 
 namespace detail {
+
+template <class M>
+inline constexpr bool is_one_of_v = false;
+template <class... Ms>
+inline constexpr bool is_one_of_v<OneOf<Ms...>> = true;
+
+/// M figure exactement une fois dans la liste.
+template <class M, class... Ms>
+inline constexpr bool appears_once_v = (static_cast<std::size_t>(std::same_as<M, Ms>) + ... + 0) == 1;
 
 template <class T>
 inline constexpr bool is_step_v = false;
@@ -121,13 +144,46 @@ inline constexpr std::size_t step_size_v = list_size_v<typename StepT::modules>;
 
 }  // namespace detail
 
+template <class... Ms>
+class OneOf {
+    static_assert(sizeof...(Ms) > 0, "OneOf<…> : au moins une variante");
+    static_assert((detail::appears_once_v<Ms, Ms...> && ...), "OneOf<…> : variantes distinctes");
+    static_assert((!detail::is_one_of_v<Ms> && ...), "OneOf<…> : pas d'emplacement dans un emplacement");
+    // La variante active existe toujours : std::visit ne peut pas lever d'exception.
+    static_assert((std::is_nothrow_move_constructible_v<Ms> && ...), "OneOf<…> : modules déplaçables sans exception");
+
+public:
+    using variants = TypeList<Ms...>;
+
+    /// Première variante, si elle se construit sans argument.
+    constexpr OneOf() = default;
+    template <class M>
+        requires(detail::in_list_v<M, variants>)
+    constexpr explicit OneOf(M module) noexcept : module_{std::in_place_type<M>, std::move(module)} {}
+
+    template <class M>
+        requires(detail::in_list_v<M, variants>)
+    [[nodiscard]] constexpr bool holds() const noexcept {
+        return std::holds_alternative<M>(module_);
+    }
+
+    /// Exécute la variante choisie, avec la vue construite sur sa propre déclaration.
+    template <class Store>
+    void run(Store& store, const YearContext& ctx) const noexcept {
+        std::visit([&]<class M>(const M& m) { m.run(View<typename M::access, Store>{store}, ctx); }, module_);
+    }
+
+private:
+    std::variant<Ms...> module_;
+};
+
 template <ColumnTag... Init, class... Steps>
 struct Schedule<Initial<Init...>, Steps...> {
     static_assert((detail::is_step_v<Steps> && ...), "Schedule<Initial<…>, Step<…>…>");
 
     using initial = TypeList<Init...>;
     using steps = TypeList<Steps...>;
-    /// Tous les modules, étape par étape, dans l'ordre d'exécution.
+    /// Tous les modules (ou emplacements OneOf), étape par étape, dans l'ordre d'exécution.
     using modules = detail::concat_t<typename Steps::modules...>;
 
     static constexpr std::size_t module_count = (detail::step_size_v<Steps> + ... + 0);
@@ -148,6 +204,97 @@ struct Schedule<Initial<Init...>, Steps...> {
     }();
 };
 
+// --- Combinaisons de variantes -----------------------------------------------
+
+namespace detail {
+
+/// Choix possibles pour une place d'une étape : le module, ou les variantes.
+template <class M>
+struct choices_of {
+    using type = TypeList<M>;
+};
+template <class... Ms>
+struct choices_of<OneOf<Ms...>> {
+    using type = TypeList<Ms...>;
+};
+
+/// Chaque préfixe (une TypeList) prolongé par chaque choix.
+template <class Prefix, class Choices>
+struct extend;
+template <class... Xs, class... Cs>
+struct extend<TypeList<Xs...>, TypeList<Cs...>> {
+    using type = TypeList<TypeList<Xs..., Cs>...>;
+};
+template <class Prefixes, class Choices>
+struct extend_all;
+template <class... Ps, class Choices>
+struct extend_all<TypeList<Ps...>, Choices> {
+    using type = concat_t<typename extend<Ps, Choices>::type...>;
+};
+
+/// Produit cartésien de listes de choix : une TypeList de TypeList.
+template <class Prefixes, class... ChoiceLists>
+struct product {
+    using type = Prefixes;
+};
+template <class Prefixes, class First, class... Rest>
+struct product<Prefixes, First, Rest...> : product<typename extend_all<Prefixes, First>::type, Rest...> {};
+
+template <Stage S, class Combinations>
+struct steps_of;
+template <Stage S, class... Ls>
+struct steps_of<S, TypeList<Ls...>> {
+    template <class L>
+    struct to_step;
+    template <class... Ms>
+    struct to_step<TypeList<Ms...>> {
+        using type = Step<S, Ms...>;
+    };
+    using type = TypeList<typename to_step<Ls>::type...>;
+};
+
+/// Étapes sans emplacement que représente une étape.
+template <class StepT>
+struct choices_of_step;
+template <Stage S, class... Ms>
+struct choices_of_step<Step<S, Ms...>> {
+    using type =
+        typename steps_of<S, typename product<TypeList<TypeList<>>, typename choices_of<Ms>::type...>::type>::type;
+};
+
+template <class Modules>
+inline constexpr bool has_one_of_v = false;
+template <class... Ms>
+inline constexpr bool has_one_of_v<TypeList<Ms...>> = (is_one_of_v<Ms> || ...);
+
+template <class InitialList, class Combinations>
+struct schedules_of;
+template <class InitialList, class... Ls>
+struct schedules_of<InitialList, TypeList<Ls...>> {
+    template <class L>
+    struct to_schedule;
+    template <class... Steps>
+    struct to_schedule<TypeList<Steps...>> {
+        using type = Schedule<InitialList, Steps...>;
+    };
+    using type = TypeList<typename to_schedule<Ls>::type...>;
+};
+
+/// Registres ordinaires, sans emplacement, que représente un registre : un par
+/// combinaison de variantes. Un registre sans emplacement ne représente que lui-même.
+template <class S, bool = has_one_of_v<typename S::modules>>
+struct combinations {
+    using type = TypeList<S>;
+};
+template <class InitialList, class... Steps>
+struct combinations<Schedule<InitialList, Steps...>, true> {
+    using type = typename schedules_of<
+        InitialList,
+        typename product<TypeList<TypeList<>>, typename choices_of_step<Steps>::type...>::type>::type;
+};
+
+}  // namespace detail
+
 // --- Diagnostic --------------------------------------------------------------
 
 enum class DiagnosticKind : std::uint8_t {
@@ -165,7 +312,8 @@ enum class DiagnosticKind : std::uint8_t {
     NeverProduced,
 };
 
-/// Premier manquement du registre. decl_a et decl_b indexent les déclarations
+/// Premier manquement du registre, ou de la première combinaison de variantes
+/// fautive (detail::checked_schedule_t). decl_a et decl_b indexent les déclarations
 /// (detail::schedule_decls) ; step indexe les étapes (StagesOutOfOrder).
 struct Diagnostic {
     DiagnosticKind kind = DiagnosticKind::Ok;
@@ -412,12 +560,26 @@ consteval Diagnostic compute_diagnostic() {
 template <class S>
 inline constexpr Diagnostic diagnostic_v = compute_diagnostic<S>();
 
+/// Rang de la première combinaison fautive, 0 s'il n'y en a pas.
+template <class... Ss>
+consteval std::size_t first_faulty(TypeList<Ss...>) {
+    std::size_t k = 0;
+    const bool found = ((diagnostic_v<Ss>.kind != DiagnosticKind::Ok || (++k, false)) || ...);
+    return found ? k : 0;
+}
+
+/// Registre sans emplacement sur lequel porte le diagnostic de S : la première
+/// combinaison fautive, sinon la première.
+template <class S>
+using checked_schedule_t = type_at_t<first_faulty(typename combinations<S>::type{}), typename combinations<S>::type>;
+
 }  // namespace detail
 
-/// Premier manquement du registre S, ou DiagnosticKind::Ok. Sans erreur dure.
+/// Premier manquement du registre S, toutes combinaisons de variantes comprises, ou
+/// DiagnosticKind::Ok. Sans erreur dure.
 template <class S>
 consteval Diagnostic diagnose() {
-    return detail::diagnostic_v<S>;
+    return detail::diagnostic_v<detail::checked_schedule_t<S>>;
 }
 
 /// Registre sans manquement. Faux, sans erreur dure, pour un registre fautif :
@@ -531,10 +693,11 @@ struct NotAModule {
 
 namespace detail {
 
-/// Instancie le message du manquement de S, s'il y en a un.
-template <class S>
+/// Instancie le message du manquement de Declared, s'il y en a un.
+template <class Declared>
 consteval bool enforce() {
-    constexpr Diagnostic d = diagnose<S>();
+    using S = checked_schedule_t<Declared>;
+    constexpr Diagnostic d = diagnostic_v<S>;
     constexpr auto K = d.kind;
     if constexpr (K == DiagnosticKind::Ok) {
         return true;
@@ -573,10 +736,24 @@ consteval bool enforce() {
 
 template <class M, class Store>
 consteval bool enforce_module() {
-    if constexpr (SimulationModule<M, Store>) {
+    if constexpr (is_one_of_v<M>) {
+        return []<class... Ms>(TypeList<Ms...>) {
+            return (enforce_module<Ms, Store>() && ...);
+        }(typename M::variants{});
+    } else if constexpr (SimulationModule<M, Store>) {
         return true;
     } else {
         return sizeof(schedule_error::NotAModule<M>) == 0;
+    }
+}
+
+/// Exécute un module, ou la variante choisie d'un emplacement.
+template <class M, class Store>
+void run_module(const M& m, Store& store, const YearContext& ctx) noexcept {
+    if constexpr (is_one_of_v<M>) {
+        m.run(store, ctx);
+    } else {
+        m.run(View<typename M::access, Store>{store}, ctx);
     }
 }
 
@@ -584,7 +761,7 @@ consteval bool enforce_module() {
 
 /// Exécuteur d'un registre vérifié. Contient les modules (construits une fois,
 /// hors de la boucle) et les appelle directement : ni virtuel, ni allocation, ni
-/// effacement de type.
+/// effacement de type. Un emplacement OneOf coûte un branchement par an.
 template <class S, class Store = Population, class Modules = typename S::modules>
 class Scheduler;
 
@@ -608,11 +785,11 @@ public:
     /// l'ordre de déclaration.
     void run_year(Store& store, const YearContext& ctx) const noexcept {
         [&]<std::size_t... I>(std::index_sequence<I...>) {
-            (std::get<I>(modules_).run(View<typename Ms::access, Store>{store}, ctx), ...);
+            (detail::run_module(std::get<I>(modules_), store, ctx), ...);
         }(std::index_sequence_for<Ms...>{});
     }
 
-    /// Module par type, pour les tests et le paramétrage.
+    /// Module (ou emplacement) par type, pour les tests et le paramétrage.
     template <class M>
     [[nodiscard]] const M& module() const noexcept {
         return std::get<M>(modules_);
