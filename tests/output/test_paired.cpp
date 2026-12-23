@@ -113,6 +113,13 @@ void check_pair(std::uint32_t households, Year last) {
     CHECK(std::ranges::equal(ref.pop.get<persons::Household>(), reform.pop.get<persons::Household>()));
     CHECK(std::ranges::equal(ref.pop.get<filiations::Parent>(), reform.pop.get<filiations::Parent>()));
     CHECK(std::ranges::equal(ref.pop.get<filiations::Child>(), reform.pop.get<filiations::Child>()));
+    // Mêmes unions formées, mêmes recherches, même journal d'appariement.
+    CHECK(std::ranges::equal(ref.pop.get<unions::PartnerA>(), reform.pop.get<unions::PartnerA>()));
+    CHECK(std::ranges::equal(ref.pop.get<unions::PartnerB>(), reform.pop.get<unions::PartnerB>()));
+    CHECK(std::ranges::equal(ref.pop.get<unions::Start>(), reform.pop.get<unions::Start>()));
+    CHECK(std::ranges::equal(ref.pop.get<persons::SearchSince>(), reform.pop.get<persons::SearchSince>()));
+    CHECK(std::ranges::equal(ref.pop.get<matching_log::Matched>(), reform.pop.get<matching_log::Matched>()));
+    CHECK(std::ranges::equal(ref.pop.get<matching_log::Remaining>(), reform.pop.get<matching_log::Remaining>()));
     CHECK(std::ranges::equal(ref.pop.get<unions::End>(), reform.pop.get<unions::End>()));
     CHECK(std::ranges::equal(ref.pop.get<unions::EndReason>(), reform.pop.get<unions::EndReason>()));
     CHECK(std::ranges::equal(ref.pop.get<unions::MarriageDate>(), reform.pop.get<unions::MarriageDate>()));
@@ -126,6 +133,7 @@ void check_pair(std::uint32_t households, Year last) {
                active(ref.pop.get<unions::End>()[u]);
     }));
     CHECK(std::ranges::any_of(ref.pop.get<unions::MarriageDate>(), active));
+    CHECK(std::ranges::any_of(ref.pop.get<unions::Start>(), [&](Date d) { return d >= active_from; }));
     REQUIRE(ref.pop.size<AlignmentLog>() == reform.pop.size<AlignmentLog>());
     CHECK(ref.pop.size<AlignmentLog>() > 0);
     CHECK(std::ranges::equal(ref.pop.get<alignment_log::Theta>(), reform.pop.get<alignment_log::Theta>()));

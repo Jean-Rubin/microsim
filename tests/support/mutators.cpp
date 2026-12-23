@@ -132,6 +132,9 @@ Graft graft(Population& pop) {
     add_legislation_log(pop, y - years{1}, g.lone_parent, LegislationCall::Liquidation,
                         legislation::LegislationError::MissingBareme);
 
+    // Journal de l'appariement : une ligne de l'année précédente.
+    add_matching_log(pop, y - years{1}, PartnerPool::OtherSex, Sex::Female, Count{4}, Count{7});
+
     return g;
 }
 
@@ -787,6 +790,59 @@ Mutation planned_retirement_invalid(Population pop, const Graft& g) {
     return {std::move(pop), p};
 }
 
+// --- Recherche d'un partenaire ----------------------------------------------------
+
+/// Recherche invalide, sur une personne ajoutée ou sans autre lien que ses unions :
+///   - après la date d'observation, ou avant la majorité (personne isolée de 30 ans) ;
+///   - pendant l'union en cours du couple isolé, à une date quelconque ;
+///   - avant la fin d'une union (séparation il y a 10 ans) ;
+///   - personne décédée.
+Mutation search_since_invalid(Population pop, const Graft& g) {
+    const Date a = pop.as_of();
+    const auto ago = [a](int n) { return add_years(a, years{-n}); };
+    PersonId p = g.lone;
+    Date d;
+    switch (draw(0, 4)) {
+        case 0: d = plus_days(a, draw(1, 400)); break;
+        case 1: d = plus_days(ago(12), -draw(1, 400)); break;
+        case 2:
+            p = coin() ? g.ongoing_x : g.ongoing_y;
+            d = plus_days(a, -draw(0, 9000));
+            break;
+        case 3: {
+            p = add_person(pop, add_household(pop), ago(50), std::nullopt, Sex::Male);
+            const PersonId q = add_person(pop, add_household(pop), ago(48));
+            add_union(pop, p, q, ago(20), ago(10), UnionEndReason::Separation);
+            d = plus_days(ago(10), -draw(1, 4000));
+            break;
+        }
+        default:
+            p = add_person(pop, add_household(pop), ago(60), ago(5));
+            d = plus_days(ago(5), draw(-1000, 1000));
+            break;
+    }
+    pop.get_mut<persons::SearchSince>()[p] = d;
+    return {std::move(pop), p};
+}
+
+// --- Journal de l'appariement -----------------------------------------------------
+
+/// Ligne datée d'une année non encore simulée, effectif négatif, ou bilan faux.
+Mutation matching_log_inconsistent(Population pop) {
+    const MatchingLogId r = choose(rows_of<MatchingLog>(pop));
+    switch (draw(0, 2)) {
+        case 0: pop.get_mut<matching_log::Year>()[r] = pop.first_unsimulated_year() + years{draw(0, 3)}; break;
+        case 1: {
+            const Count n{draw(1, 5)};  // bilan juste, mais un effectif négatif
+            pop.get_mut<matching_log::Deceased>()[r] = Count{0} - n;
+            pop.get_mut<matching_log::Remaining>()[r] = pop.get<matching_log::Remaining>()[r] + n;
+            break;
+        }
+        default: pop.get_mut<matching_log::Matched>()[r] = pop.get<matching_log::Matched>()[r] + Count{draw(1, 5)};
+    }
+    return {std::move(pop), r};
+}
+
 // --- Journal législatif ---------------------------------------------------------
 
 /// Ligne datée d'une année non encore simulée.
@@ -812,6 +868,8 @@ Mutation mutate(InvariantId id, Population pop) {
         case InvariantId::PensionPersonRef: return break_reference<pensions::Person>(std::move(pop));
         case InvariantId::LegislationLogPersonRef: return break_reference<legislation_log::Person>(std::move(pop));
         case InvariantId::PlannedRetirementInvalid: return planned_retirement_invalid(std::move(pop), g);
+        case InvariantId::SearchSinceInvalid: return search_since_invalid(std::move(pop), g);
+        case InvariantId::MatchingLogInconsistent: return matching_log_inconsistent(std::move(pop));
         case InvariantId::LegislationLogInconsistent: return legislation_log_inconsistent(std::move(pop));
         case InvariantId::AgeOutOfRange: return age_out_of_range(std::move(pop));
         case InvariantId::DeathDateOutOfRange: return death_date_out_of_range(std::move(pop));

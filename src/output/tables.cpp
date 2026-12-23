@@ -223,6 +223,7 @@ template <> inline constexpr std::string_view column_name<persons::BirthDate> = 
 template <> inline constexpr std::string_view column_name<persons::DeathDate> = "death_date";
 template <> inline constexpr std::string_view column_name<persons::Household> = "household_id";
 template <> inline constexpr std::string_view column_name<persons::PlannedRetirement> = "planned_retirement";
+template <> inline constexpr std::string_view column_name<persons::SearchSince> = "search_since";
 template <> inline constexpr std::string_view column_name<unions::PartnerA> = "partner_a";
 template <> inline constexpr std::string_view column_name<unions::PartnerB> = "partner_b";
 template <> inline constexpr std::string_view column_name<unions::Start> = "start";
@@ -258,6 +259,14 @@ template <> inline constexpr std::string_view column_name<alignment_log::Target>
 template <> inline constexpr std::string_view column_name<alignment_log::Realized> = "realized";
 template <> inline constexpr std::string_view column_name<alignment_log::Theta> = "theta";
 template <> inline constexpr std::string_view column_name<alignment_log::Status> = "status";
+template <> inline constexpr std::string_view column_name<matching_log::Year> = "year";
+template <> inline constexpr std::string_view column_name<matching_log::Pool> = "pool";
+template <> inline constexpr std::string_view column_name<matching_log::Sex> = "sex";
+template <> inline constexpr std::string_view column_name<matching_log::Searching> = "searching";
+template <> inline constexpr std::string_view column_name<matching_log::Entered> = "entered";
+template <> inline constexpr std::string_view column_name<matching_log::Matched> = "matched";
+template <> inline constexpr std::string_view column_name<matching_log::Deceased> = "deceased";
+template <> inline constexpr std::string_view column_name<matching_log::Remaining> = "remaining";
 
 template <class T>
 inline constexpr bool kIsId = false;
@@ -348,6 +357,10 @@ TableData dump_table(const Population& pop, const RunKeys& keys) {
 
 TableData alignment_table(const Population& pop, const RunKeys& keys) {
     return dump_table<AlignmentLogTable>(pop, keys);
+}
+
+TableData matching_table(const Population& pop, const RunKeys& keys) {
+    return dump_table<MatchingLogTable>(pop, keys);
 }
 
 std::string_view panel_table_name(scenario::PanelTable t) noexcept {

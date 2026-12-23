@@ -55,6 +55,9 @@ enum class InvariantId : std::uint16_t {
     // Départ planifié hors du 1er d'un mois, hors de [as_of, as_of + 1 an), d'une
     // personne décédée ou déjà retraitée, ou avant min_liquidation_age (tâche 9).
     PlannedRetirementInvalid = 22,
+    // En recherche d'un partenaire : date > as_of, avant la majorité, avant la fin
+    // d'une union ou pendant une union en cours, ou personne décédée (J2, tâche 4).
+    SearchSinceInvalid = 23,
 
     // Unions.
     UnionSamePerson = 30,
@@ -111,6 +114,9 @@ enum class InvariantId : std::uint16_t {
     // Journal des échecs législatifs (tâche 9).
     LegislationLogInconsistent = 95,  // année >= année d'as_of
 
+    // Journal de l'appariement (J2, tâche 4).
+    MatchingLogInconsistent = 97,  // année >= année d'as_of, effectif négatif, ou entrées ≠ sorties + restants
+
     // Cohérence des droits avec les épisodes (tâche 9) : validate_droits seulement.
     DroitsRgMissingYear = 100,       // année passée avec un jour hors retraite, sans ligne de droits
     DroitsRgOutsideHistory = 101,    // ligne de droits d'une année sans aucun jour hors retraite
@@ -132,6 +138,7 @@ inline constexpr std::array kAllInvariants{
     InvariantId::AgeOutOfRange,
     InvariantId::DeathDateOutOfRange,
     InvariantId::PlannedRetirementInvalid,
+    InvariantId::SearchSinceInvalid,
     InvariantId::UnionSamePerson,
     InvariantId::UnionEmpty,
     InvariantId::UnionAfterAsOf,
@@ -170,6 +177,7 @@ inline constexpr std::array kAllInvariants{
     InvariantId::AlignmentLogOverlap,
     InvariantId::AlignmentLogInconsistent,
     InvariantId::LegislationLogInconsistent,
+    InvariantId::MatchingLogInconsistent,
     InvariantId::DroitsRgMissingYear,
     InvariantId::DroitsRgOutsideHistory,
     InvariantId::RetirementWithoutPension,
@@ -200,7 +208,8 @@ inline constexpr std::array kDroitsCoherenceInvariants{
 
 /// Entité fautive. L'ordre des alternatives suit ViolationEntity.
 using EntityRef =
-    std::variant<PersonId, UnionId, FiliationId, EpisodeId, DroitsRgId, PensionId, AlignmentLogId, LegislationLogId>;
+    std::variant<PersonId, UnionId, FiliationId, EpisodeId, DroitsRgId, PensionId, AlignmentLogId, LegislationLogId,
+                 MatchingLogId>;
 
 enum class ViolationEntity : std::uint8_t {
     Person = 0,
@@ -211,6 +220,7 @@ enum class ViolationEntity : std::uint8_t {
     Pension = 5,
     AlignmentLog = 6,
     LegislationLog = 7,
+    MatchingLog = 8,
 };
 
 /// Type d'entité signalée pour un invariant donné.

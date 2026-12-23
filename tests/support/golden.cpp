@@ -79,6 +79,7 @@ std::vector<Output> run_outputs() {
         {"panel/pensions/rep-0000.parquet", "pensions.csv", {"scenario", "replication"}},
         {"panel/pensions_annual.parquet", "pensions_annual.csv", {"scenario", "replication"}},
         {"alignment.parquet", "", {}},  // vide sans alignement ; figé par `compare`
+        {"matching.parquet", "matching.csv", {"scenario", "replication", "id"}},
     };
 }
 
@@ -88,6 +89,7 @@ std::vector<Output> compare_outputs() {
         {"paired/aggregates.parquet", "paired_aggregates.csv", {"scenario", "replication", "reference"}},
         {"panel/pensions/rep-0000.parquet", "pensions.csv", {"replication"}},
         {"alignment.parquet", "alignment.csv", {"replication", "id"}},
+        {"matching.parquet", "matching.csv", {"replication", "id"}},
         // Écartées : leur construction est déjà figée par `run`, et les trajectoires
         // des deux scénarios le sont, personne par personne, par les tables ci-dessus.
         {"aggregates.parquet", "", {}},

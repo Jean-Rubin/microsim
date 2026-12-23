@@ -267,7 +267,8 @@ PersonId add_person(Population& pop, HouseholdId hh, Date birth, std::optional<D
     return pop.table<Persons>().append(Field<persons::Sex>{sex}, Field<persons::Diploma>{Diploma::Secondary},
                                        Field<persons::BirthDate>{birth}, Field<persons::DeathDate>{death},
                                        Field<persons::Household>{hh},
-                                       Field<persons::PlannedRetirement>{std::nullopt});
+                                       Field<persons::PlannedRetirement>{std::nullopt},
+                                       Field<persons::SearchSince>{std::nullopt});
 }
 
 UnionId add_union(Population& pop, PersonId a, PersonId b, Date start, std::optional<Date> end,
@@ -320,6 +321,15 @@ LegislationLogId add_legislation_log(Population& pop, Year year, PersonId p, Leg
     return pop.table<LegislationLog>().append(Field<legislation_log::Year>{year}, Field<legislation_log::Person>{p},
                                               Field<legislation_log::Call>{call},
                                               Field<legislation_log::Error>{error});
+}
+
+MatchingLogId add_matching_log(Population& pop, Year year, PartnerPool pool, Sex sex, Count matched,
+                               Count remaining) {
+    return pop.table<MatchingLog>().append(
+        Field<matching_log::Year>{year}, Field<matching_log::Pool>{pool}, Field<matching_log::Sex>{sex},
+        Field<matching_log::Searching>{remaining}, Field<matching_log::Entered>{matched},
+        Field<matching_log::Matched>{matched}, Field<matching_log::Deceased>{Count{0}},
+        Field<matching_log::Remaining>{remaining});
 }
 
 std::string describe(const std::vector<Violation>& violations) {

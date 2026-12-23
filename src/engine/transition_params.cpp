@@ -126,6 +126,33 @@ Result check_params(const EngineParams& p, const ValidationBounds& b) {
         return fail("unions.marriage_annual_rate", "négatif ou non fini");
     }
 
+    // Formation des unions.
+    const auto& g = p.matching;
+    for (std::size_t k = 0; k < MatchingParams::kAgeCuts; ++k) {
+        if (g.age_cuts[k] <= (k == 0 ? years{0} : g.age_cuts[k - 1])) {
+            return fail("matching.age_cuts", "non strictement croissantes ou non strictement positives");
+        }
+    }
+    for (const auto& row : g.entry_annual_rates) {
+        for (const double r : row) {
+            if (!is_rate(r)) {
+                return fail("matching.entry_annual_rates", "négatif ou non fini");
+            }
+        }
+    }
+    if (!is_rate(g.repartner_multiplier)) {
+        return fail("matching.repartner_multiplier", "négatif ou non fini");
+    }
+    if (!is_probability(g.p_same_sex)) {
+        return fail("matching.p_same_sex", "probabilité hors de [0, 1]");
+    }
+    if (g.max_age_gap < years{0} || g.max_age_gap > b.max_age) {
+        return fail("matching.max_age_gap", "hors de [0, ValidationBounds::max_age]");
+    }
+    if (!is_rate(g.diploma_weight) || !is_rate(g.noise_weight)) {
+        return fail("matching", "poids du score négatif ou non fini");
+    }
+
     // Alignement.
     if (const auto reason = check_alignment(p.alignment)) {
         return fail("alignment", *reason);

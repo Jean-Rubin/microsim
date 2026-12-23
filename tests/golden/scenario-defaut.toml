@@ -245,3 +245,20 @@ separation_annual_rates = [0.06, 0.04, 0.02, 0.005]
 married_multiplier = 0.5
 # risque annuel de mariage d'un couple non marié — flottant fini
 marriage_annual_rate = 0.04
+
+# formation des unions : entrée en recherche et score des paires
+[engine.matching]
+# coupures d'âge du risque d'entrée en recherche — tableau de 4 × entier (années)
+age_cuts = [25, 35, 50, 65]
+# risque annuel d'entrée en recherche, par sexe (Male, Female) et tranche d'âge — tableau de 2 × tableau de 5 × flottant fini
+entry_annual_rates = [[0.1, 0.2, 0.12, 0.05, 0.02], [0.14, 0.2, 0.1, 0.04, 0.01]]
+# multiplicateur du risque d'entrée après une union — flottant fini
+repartner_multiplier = 0.8
+# probabilité de chercher un partenaire de même sexe — flottant fini
+p_same_sex = 0.03
+# écart d'âge maximal d'une paire — entier (années)
+max_age_gap = 15
+# score : années d'écart d'âge équivalentes à un niveau de diplôme — flottant fini
+diploma_weight = 3.0
+# score : amplitude du bruit propre à la paire, en années d'écart d'âge — flottant fini
+noise_weight = 10.0

@@ -19,7 +19,8 @@
 namespace microsim::testing {
 
 struct PersonRecord {
-    std::tuple<Sex, Diploma, Date, std::optional<Date>, HouseholdId, std::optional<Date>> person;
+    std::tuple<Sex, Diploma, Date, std::optional<Date>, HouseholdId, std::optional<Date>, std::optional<Date>>
+        person;
     std::vector<std::tuple<Date, std::optional<Date>, EpisodeState, Cents>> episodes;
     std::vector<std::tuple<Year, Cents, Trimestres, Trimestres>> droits;
     std::vector<std::tuple<Regime, PensionKind, Date, Cents, Cents>> pensions;
@@ -35,7 +36,8 @@ inline std::vector<PersonRecord> person_records(const Population& pop) {
     for (const PersonId p : pop.table<Persons>().row_ids()) {
         out[p.value()].person = {pop.get<persons::Sex>()[p],       pop.get<persons::Diploma>()[p],
                                  pop.get<persons::BirthDate>()[p], pop.get<persons::DeathDate>()[p],
-                                 pop.get<persons::Household>()[p], pop.get<persons::PlannedRetirement>()[p]};
+                                 pop.get<persons::Household>()[p], pop.get<persons::PlannedRetirement>()[p],
+                                 pop.get<persons::SearchSince>()[p]};
     }
     for (const EpisodeId e : pop.table<Episodes>().row_ids()) {
         out[pop.get<episodes::Person>()[e].value()].episodes.emplace_back(

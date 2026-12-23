@@ -46,14 +46,15 @@ using FBirth = Field<persons::BirthDate>;
 using FDeath = Field<persons::DeathDate>;
 using FHh = Field<persons::Household>;
 using FPlan = Field<persons::PlannedRetirement>;
+using FSearch = Field<persons::SearchSince>;
 
 // Une ligne complète, dans n'importe quel ordre.
-static_assert(CanAppend<PersonsTable, FSex, FDip, FBirth, FDeath, FHh, FPlan>);
-static_assert(CanAppend<PersonsTable, FHh, FPlan, FBirth, FDeath, FSex, FDip>);
+static_assert(CanAppend<PersonsTable, FSex, FDip, FBirth, FDeath, FHh, FPlan, FSearch>);
+static_assert(CanAppend<PersonsTable, FHh, FPlan, FSearch, FBirth, FDeath, FSex, FDip>);
 // Colonne manquante, en double, ou étrangère à la table : refusé.
 static_assert(!CanAppend<PersonsTable, FSex, FDip, FBirth, FDeath, FHh>, "colonne manquante");
-static_assert(!CanAppend<PersonsTable, FSex, FSex, FBirth, FDeath, FHh, FPlan>, "colonne en double");
-static_assert(!CanAppend<PersonsTable, FSex, FDip, FBirth, FDeath, FPlan, Field<episodes::Person>>,
+static_assert(!CanAppend<PersonsTable, FSex, FSex, FBirth, FDeath, FHh, FPlan, FSearch>, "colonne en double");
+static_assert(!CanAppend<PersonsTable, FSex, FDip, FBirth, FDeath, FPlan, FSearch, Field<episodes::Person>>,
               "colonne d'une autre table");
 static_assert(!CanAppend<PersonsTable, Sex, Diploma, Date, std::optional<Date>, HouseholdId, std::optional<Date>>,
               "valeurs nues, sans nom de colonne");
@@ -88,7 +89,7 @@ constexpr Date kDay = sys_days{2000y / January / 1};
 
 PersonId add_person(PersonsTable& t, Date birth, HouseholdId hh) {
     return t.append(FSex{Sex::Female}, FDip{Diploma::Higher}, FBirth{birth}, FDeath{std::nullopt},
-                    FHh{hh}, FPlan{std::nullopt});
+                    FHh{hh}, FPlan{std::nullopt}, FSearch{std::nullopt});
 }
 
 }  // namespace
@@ -98,7 +99,8 @@ TEST_CASE("Table : ajout de lignes et accès par type de colonne", "[fast][table
     REQUIRE(t.empty());
     const PersonId a = add_person(t, kDay, HouseholdId{0});
     const PersonId b = t.append(FHh{HouseholdId{1}}, FDeath{kDay + days{10}}, FBirth{kDay - days{5}},
-                                FSex{Sex::Male}, FDip{Diploma::None}, FPlan{std::nullopt});
+                                FSex{Sex::Male}, FDip{Diploma::None}, FPlan{std::nullopt},
+                                FSearch{std::nullopt});
     REQUIRE(a == PersonId{0});
     REQUIRE(b == PersonId{1});
     REQUIRE(t.size() == 2);

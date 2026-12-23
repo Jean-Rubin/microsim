@@ -81,6 +81,12 @@ enum class PensionKind : std::uint8_t {
     DroitPropre = 1,
 };
 
+/// Vivier d'une personne en recherche d'un partenaire (engine/matching.hpp).
+enum class PartnerPool : std::uint8_t {
+    OtherSex = 0,
+    SameSex = 1,
+};
+
 /// Événement démographique aligné (tâche 7).
 enum class DemographicEvent : std::uint8_t {
     Death = 1,

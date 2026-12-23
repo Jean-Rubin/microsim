@@ -172,6 +172,7 @@ RunResult compare(const CompareRequest& request, std::ostream& out, std::ostream
     output::TableData aggregates;
     output::TableData states;
     output::TableData alignment;
+    output::TableData matching;
     output::TableData pensions;
     output::TableData paired_individuals;
     output::TableData paired_aggregates;
@@ -248,6 +249,7 @@ RunResult compare(const CompareRequest& request, std::ostream& out, std::ostream
             ok = ok && output::append_rows(aggregates, yearly->aggregates()) &&
                  output::append_rows(states, yearly->states()) &&
                  output::append_rows(alignment, output::alignment_table(*pop, *keys)) &&
+                 output::append_rows(matching, output::matching_table(*pop, *keys)) &&
                  (!pensions_annual || output::append_rows(pensions, yearly->pensions_annual()));
         }
         if (!ok) {
@@ -267,7 +269,8 @@ RunResult compare(const CompareRequest& request, std::ostream& out, std::ostream
 
     for (const auto& [name, table] : {std::pair<std::string, const output::TableData*>{"aggregates", &aggregates},
                                       {"states", &states},
-                                      {"alignment", &alignment}}) {
+                                      {"alignment", &alignment},
+                                      {"matching", &matching}}) {
         if (auto w = writer.table(name + ".parquet", *table, name); !w) {
             return write_failed(w.error());
         }

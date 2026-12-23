@@ -94,7 +94,7 @@ TEST_CASE("run : deux exécutions, 1 et 4 threads, donnent les mêmes octets", "
 
     const std::vector<std::string> files = output_paths(a.manifest);
     REQUIRE(files == output_paths(b.manifest));
-    CHECK(files.size() == 1 + 2 * 6 + 3 + 1);  // canonique, panel × réplications, 3 tables, pensions annuelles
+    CHECK(files.size() == 1 + 2 * 6 + 4 + 1);  // canonique, panel × réplications, 4 tables, pensions annuelles
     for (const std::string& f : files) {
         INFO(f);
         CHECK(read_bytes(a.run_dir / f) == read_bytes(b.run_dir / f));

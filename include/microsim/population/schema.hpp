@@ -39,6 +39,7 @@ struct DroitsRg { using row_id = DroitsRgId; };
 struct Pensions { using row_id = PensionId; };
 struct AlignmentLog { using row_id = AlignmentLogId; };
 struct LegislationLog { using row_id = LegislationLogId; };
+struct MatchingLog { using row_id = MatchingLogId; };
 
 // --- Colonnes ----------------------------------------------------------------
 
@@ -56,6 +57,10 @@ struct Household : Column<Persons, HouseholdId> {};
 // suivante (ReadsLagged) : 1er d'un mois de cette année, ou absent. Rempli à T0
 // par le rejeu des droits (population/replay.hpp).
 struct PlannedRetirement : Column<Persons, std::optional<Date>> {};
+// Date d'entrée en recherche d'un partenaire ; absente : ne cherche pas. Écrite
+// par PartnerMatching seul (engine/matching.hpp) : posée par un risque, effacée à
+// la formation d'une union ou au décès. Personne ne cherche à T0.
+struct SearchSince : Column<Persons, std::optional<Date>> {};
 }  // namespace persons
 
 // Households : aucune colonne en J1. Un ménage est une identité ; sa composition
@@ -138,10 +143,25 @@ struct Call : Column<LegislationLog, LegislationCall>, WriteOnce {};
 struct Error : Column<LegislationLog, legislation::LegislationError>, WriteOnce {};
 }  // namespace legislation_log
 
+// Journal de l'appariement annuel (J2, tâche 4, engine/matching.hpp) : une ligne
+// par (année, vivier, sexe). Diagnostic : aucun module ne le lit.
+// Invariant : Searching + Entered = Matched + Deceased + Remaining.
+namespace matching_log {
+struct Year : Column<MatchingLog, microsim::Year>, WriteOnce {};
+struct Pool : Column<MatchingLog, PartnerPool>, WriteOnce {};
+struct Sex : Column<MatchingLog, microsim::Sex>, WriteOnce {};
+struct Searching : Column<MatchingLog, Count>, WriteOnce {};  // en recherche avant l'année
+struct Entered : Column<MatchingLog, Count>, WriteOnce {};    // entrés en recherche dans l'année
+struct Matched : Column<MatchingLog, Count>, WriteOnce {};    // appariés
+struct Deceased : Column<MatchingLog, Count>, WriteOnce {};   // morts dans l'année sans être appariés
+struct Remaining : Column<MatchingLog, Count>, WriteOnce {};  // toujours en recherche à la fin de l'année
+}  // namespace matching_log
+
 // --- Tables ------------------------------------------------------------------
 
 using PersonsTable = Table<Persons, persons::Sex, persons::Diploma, persons::BirthDate,
-                           persons::DeathDate, persons::Household, persons::PlannedRetirement>;
+                           persons::DeathDate, persons::Household, persons::PlannedRetirement,
+                           persons::SearchSince>;
 using HouseholdsTable = Table<Households>;
 using UnionsTable = Table<Unions, unions::PartnerA, unions::PartnerB, unions::Start, unions::End,
                           unions::EndReason, unions::MarriageDate>;
@@ -162,13 +182,18 @@ using AlignmentLogTable =
 using LegislationLogTable = Table<LegislationLog, legislation_log::Year, legislation_log::Person,
                                   legislation_log::Call, legislation_log::Error>;
 
+using MatchingLogTable =
+    Table<MatchingLog, matching_log::Year, matching_log::Pool, matching_log::Sex, matching_log::Searching,
+          matching_log::Entered, matching_log::Matched, matching_log::Deceased, matching_log::Remaining>;
+
 /// Tables d'état de la population (SPEC.md § 4.1), dans un ordre figé.
 using StateTables = TypeList<PersonsTable, HouseholdsTable, UnionsTable, FiliationsTable,
                              EpisodesTable, DroitsRgTable, PensionsTable>;
 
 /// Toutes les tables de la population : l'état, puis les journaux de diagnostic.
 using AllTables = TypeList<PersonsTable, HouseholdsTable, UnionsTable, FiliationsTable,
-                           EpisodesTable, DroitsRgTable, PensionsTable, AlignmentLogTable, LegislationLogTable>;
+                           EpisodesTable, DroitsRgTable, PensionsTable, AlignmentLogTable, LegislationLogTable,
+                           MatchingLogTable>;
 
 namespace detail {
 

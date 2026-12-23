@@ -39,6 +39,7 @@ add_library(microsim_core STATIC
   src/engine/transition_params.cpp
   src/engine/transitions.cpp
   src/engine/matrimonial.cpp
+  src/engine/matching.cpp
   src/engine/births.cpp
   src/engine/bilan.cpp
   src/macro/hypotheses.cpp

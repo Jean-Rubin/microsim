@@ -104,9 +104,9 @@ TEST_CASE("compare : 1 et 4 threads donnent les mêmes octets ; manifeste et tab
 
     const std::vector<std::string> files = output_paths(a.manifest);
     REQUIRE(files == output_paths(b.manifest));
-    // 2 formes canoniques, panel 2 tables × 2 réplications, 3 tables, 3 tables
+    // 2 formes canoniques, panel 2 tables × 2 réplications, 4 tables, 3 tables
     // appariées (by_generation : R = 2).
-    CHECK(files.size() == 2 + 2 * 2 + 3 + 3);
+    CHECK(files.size() == 2 + 2 * 2 + 4 + 3);
     for (const std::string& f : files) {
         INFO(f);
         CHECK(read_bytes(a.run_dir / f) == read_bytes(b.run_dir / f));

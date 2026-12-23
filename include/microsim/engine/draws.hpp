@@ -12,6 +12,10 @@
 //   ctr[2]   DrawIndex = (risque << 8) | indice du tirage   <= 0xFFFF
 //   ctr[3]   EntityKind::Person
 //
+// Exception : le bruit d'une paire (flux Appariement, matching::kPairNoise) met le
+// plus petit PersonId dans ctr[0] et le plus grand dans ctr[1]. Son risque ne sert
+// à rien d'autre dans ce flux : pas de collision avec les tirages individuels.
+//
 // Risques : pour le marché du travail, la valeur de l'EpisodeState de
 // destination (figée, 1 à 8) ; pour les unions, matrimonial::kSeparation ou
 // kMarriage, l'entité étant le plus petit PersonId du couple ; ailleurs, 0. Le tirage d'un risque ne dépend que
@@ -60,5 +64,12 @@ namespace matrimonial {
 inline constexpr std::uint8_t kSeparation = 1;
 inline constexpr std::uint8_t kMarriage = 2;
 }  // namespace matrimonial
+
+/// Risques du flux Appariement (sous-indice 0). Valeurs figées.
+namespace matching {
+inline constexpr std::uint8_t kEntry = 1;      // entrée en recherche (rang 0)
+inline constexpr std::uint8_t kPool = 2;       // vivier, dans la clé de l'année d'entrée (rang 0)
+inline constexpr std::uint8_t kPairNoise = 3;  // bruit d'une paire (rang = plus grand PersonId)
+}  // namespace matching
 
 }  // namespace microsim::draws

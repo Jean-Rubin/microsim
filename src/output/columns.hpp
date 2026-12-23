@@ -117,6 +117,17 @@ struct Names<PensionKind> {
     }
 };
 template <>
+struct Names<PartnerPool> {
+    static constexpr std::array values{PartnerPool::OtherSex, PartnerPool::SameSex};
+    static constexpr std::string_view name(PartnerPool v) {
+        switch (v) {
+            case PartnerPool::OtherSex: return "other_sex";
+            case PartnerPool::SameSex: return "same_sex";
+        }
+        return "?";
+    }
+};
+template <>
 struct Names<DemographicEvent> {
     static constexpr std::array values{DemographicEvent::Death, DemographicEvent::Birth};
     static constexpr std::string_view name(DemographicEvent v) {

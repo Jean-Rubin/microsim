@@ -159,6 +159,17 @@ constexpr void describe(V& v, UnionParams& p) {
     v.field("marriage_annual_rate", p.marriage_annual_rate, "risque annuel de mariage d'un couple non marié");
 }
 template <class V>
+constexpr void describe(V& v, MatchingParams& p) {
+    v.field("age_cuts", p.age_cuts, "coupures d'âge du risque d'entrée en recherche");
+    v.field("entry_annual_rates", p.entry_annual_rates,
+            "risque annuel d'entrée en recherche, par sexe (Male, Female) et tranche d'âge");
+    v.field("repartner_multiplier", p.repartner_multiplier, "multiplicateur du risque d'entrée après une union");
+    v.field("p_same_sex", p.p_same_sex, "probabilité de chercher un partenaire de même sexe");
+    v.field("max_age_gap", p.max_age_gap, "écart d'âge maximal d'une paire");
+    v.field("diploma_weight", p.diploma_weight, "score : années d'écart d'âge équivalentes à un niveau de diplôme");
+    v.field("noise_weight", p.noise_weight, "score : amplitude du bruit propre à la paire, en années d'écart d'âge");
+}
+template <class V>
 constexpr void describe(V& v, DepartureParams& p) {
     v.field("age_examen", p.age_examen, "âge à partir duquel on cherche une date de départ (filtre de coût)");
 }
@@ -174,6 +185,7 @@ constexpr void describe(V& v, EngineParams& p) {
     v.field("labour", p.labour, "marché du travail");
     v.field("fertility", p.fertility, "fécondité");
     v.field("unions", p.unions, "vie des unions : séparation et mariage");
+    v.field("matching", p.matching, "formation des unions : entrée en recherche et score des paires");
     v.omit(p.alignment, "section [alignment]");
     v.omit(p.departure, "section [departure]");
 }

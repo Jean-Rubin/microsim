@@ -10,6 +10,7 @@
 //   states          personnes vivantes au 1er janvier suivant, par état de leur
 //                   dernier épisode (cellules : année, sexe, génération, diplôme, état) ;
 //   alignment       journal AlignmentLog (θ de la tâche 7) ;
+//   matching        journal MatchingLog : appariés et restants de l'année (J2, tâche 4) ;
 //   panel/<table>   tables de l'état du monde en fin de simulation, en option ;
 //   pensions_annual montant de chaque pension en service au 1er janvier suivant,
 //                   par année (seule colonne d'état qui change sans ajout), si le
@@ -66,6 +67,7 @@ private:
 };
 
 [[nodiscard]] TableData alignment_table(const Population& pop, const RunKeys& keys);
+[[nodiscard]] TableData matching_table(const Population& pop, const RunKeys& keys);
 
 /// Nom de fichier d'une table du panel (« persons », « droits_rg »…).
 [[nodiscard]] std::string_view panel_table_name(scenario::PanelTable t) noexcept;

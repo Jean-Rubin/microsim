@@ -96,6 +96,10 @@ TEST_CASE("moteur : paramètres par défaut cohérents, paramètres incohérents
     refused([](EngineParams& p) { p.unions.separation_annual_rates[3] = -0.1; }, "unions.separation_annual_rates");
     refused([](EngineParams& p) { p.unions.married_multiplier = -1.0; }, "unions.married_multiplier");
     refused([](EngineParams& p) { p.unions.marriage_annual_rate = -1.0; }, "unions.marriage_annual_rate");
+    refused([](EngineParams& p) { p.matching.age_cuts[1] = p.matching.age_cuts[0]; }, "matching.age_cuts");
+    refused([](EngineParams& p) { p.matching.entry_annual_rates[1][2] = -0.1; }, "matching.entry_annual_rates");
+    refused([](EngineParams& p) { p.matching.p_same_sex = 1.5; }, "matching.p_same_sex");
+    refused([](EngineParams& p) { p.matching.max_age_gap = std::chrono::years{-1}; }, "matching.max_age_gap");
 }
 
 TEST_CASE("moteur : validate après chaque année, 2020-2030", "[fast][engine][omp]") {

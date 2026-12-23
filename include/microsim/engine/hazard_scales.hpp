@@ -12,7 +12,8 @@
 // des modules, par cellule d'âge atteint, par-dessus le risque λ ci-dessus.
 //
 // Séparation et mariage n'y passent pas non plus : ce sont les risques d'un couple,
-// sans sexe ni âge (UnionParams, engine/transition_params.hpp).
+// sans sexe ni âge (UnionParams, engine/transition_params.hpp). L'entrée en
+// recherche d'un partenaire non plus : son risque se règle par MatchingParams.
 //
 // Passé aux modules en lecture seule par YearContext (engine/schedule.hpp).
 

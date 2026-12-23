@@ -77,11 +77,12 @@ TEST_CASE("simulation complète 2020-2070, 10⁴ individus : aucune violation, a
 
     const Transitions transitions{params};
     const MarcheMatrimonial matrimonial{params};
+    const PartnerMatching matching{params, bounds};
     const Births births{params, bounds};
     const legislation::LegislationRg legislation{ctx};
     const TauxPlein taux_plein{params.departure, ctx};
 
-    std::array<double, 8> t{};  // a, b2, e, f, validate, validate_droits, audit, b1
+    std::array<double, 9> t{};  // a, b2, e, f, validate, validate_droits, audit, b1, b1 bis
     for (Year y = 2020y; y <= 2070y; y += years{1}) {
         const YearContext yc{y, kSeed};
         const std::size_t log_before = pop.size<LegislationLog>();
@@ -90,6 +91,8 @@ TEST_CASE("simulation complète 2020-2070, 10⁴ individus : aucune violation, a
         auto c1 = Clock::now();
         matrimonial.run(View<MarcheMatrimonial::access>{pop}, yc);
         const auto c1_unions = Clock::now();
+        matching.run(View<PartnerMatching::access>{pop}, yc);
+        const auto c1_matching = Clock::now();
         births.run(View<Births::access>{pop}, yc);
         auto c2 = Clock::now();
         legislation.run(View<legislation::LegislationRg::access>{pop}, yc);
@@ -110,7 +113,8 @@ TEST_CASE("simulation complète 2020-2070, 10⁴ individus : aucune violation, a
         REQUIRE(findings.empty());
         t[0] += secs(c1 - c0);
         t[7] += secs(c1_unions - c1);
-        t[1] += secs(c2 - c1_unions);
+        t[8] += secs(c1_matching - c1_unions);
+        t[1] += secs(c2 - c1_matching);
         t[2] += secs(c3 - c2);
         t[3] += secs(c4 - c3);
         t[4] += secs(c5 - c4);
@@ -153,7 +157,7 @@ TEST_CASE("simulation complète 2020-2070, 10⁴ individus : aucune violation, a
     std::ostringstream report;
     report << "threads " << omp_get_max_threads() << " ; personnes " << persons_t0 << " (T0) → " << n
            << " (2071), droits " << pop.size<DroitsRg>() << ", pensions " << pop.size<Pensions>() << "\n"
-           << "rejeu " << replay_s << " s ; a " << t[0] << " s, b1 " << t[7] << " s, b2 " << t[1] << " s, e " << t[2] << " s, f " << t[3]
+           << "rejeu " << replay_s << " s ; a " << t[0] << " s, b1 " << t[7] << " s, b1 bis " << t[8] << " s, b2 " << t[1] << " s, e " << t[2] << " s, f " << t[3]
            << " s ; validate " << t[4] << " s, validate_droits " << t[5] << " s, audit annuel " << t[6]
            << " s ; audit complet " << full_s << " s\n"
            << "départs 2020-2070 : " << departures << ", dont avec décote (projection démentie) " << with_decote

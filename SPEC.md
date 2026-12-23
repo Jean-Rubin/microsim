@@ -54,7 +54,7 @@ Hors champ en V1 : indépendants, régimes spéciaux.
  │  [1] Population synthétique initiale (génération ; calage dès J5)    │
  │  [2] Boucle annuelle :                                               │
  │        a. transitions en temps continu (épisodes, risques concurrents)│
- │        b. marché matrimonial (b1), puis naissances (b2)              │
+ │        b. marché matrimonial (b1, b1 bis), puis naissances (b2)      │
  │        c. alignement démographique                                   │
  │        d. bilan annuel → couche d'adaptation légale                  │
  │        e. appels législatifs : acquisition / liquidation / service   │
@@ -71,7 +71,7 @@ Hors champ en V1 : indépendants, régimes spéciaux.
 
 L'étape c ne tire rien en J1 : l'alignement démographique doit connaître θ avant les dates, il est donc calculé dans les étapes a (décès) et b2 (naissances), a priori (§ 5.1). L'étape c reste réservée à un alignement a posteriori, si un module en demande un.
 
-L'étape b compte deux étapes du registre : le marché matrimonial (b1, `MarcheMatrimonial`), puis les événements démographiques datés (b2, `Births`), qui lisent les unions de l'année.
+L'étape b compte trois étapes du registre : la vie des unions (b1, `MarcheMatrimonial`), leur formation (b1 bis, `PartnerMatching`), puis les événements démographiques datés (b2, `Births`), qui lisent les unions de l'année.
 
 L'étape d n'a pas de module non plus : le bilan annuel est une fonction pure des épisodes d'une personne sur une fenêtre (`engine/bilan.hpp`), appelée avec trois fenêtres (année civile, année jusqu'au départ, projection jusqu'à une date candidate). La couche d'adaptation légale le traduit en entrées du backend au moment de l'appel, à l'étape e ou f.
 
@@ -105,7 +105,8 @@ Principes transverses [D] :
 - Vectorisation **par tours** : tous les individus actifs tirent leur prochain événement. Ceux dont la date reste dans l'année passent au tour suivant. Chaque événement avance d'au moins un jour, d'où au plus 366 tours. Les tours n'écrivent rien dans la population : un journal est appliqué en série à la fin de l'étape.
 - Un épisode en cours au 31 décembre continue l'année suivante. Le calcul reprend avec les tirages de l'année t+1, ce qui est exact en loi (risques markoviens en état, âge et ancienneté). Le découpage par année relève du bilan annuel.
 - **Vie des unions** (étape b1, `engine/matrimonial.hpp`) : un seul module ferme les unions, à la première des deux dates, séparation ou décès d'un partenaire (à date égale, le veuvage). Risque de séparation selon l'ancienneté de l'union, multiplié à partir du mariage ; risque de mariage des couples non mariés. Une horloge par risque, par année et par couple, indexée par le plus petit `PersonId` ; le mariage coupe le risque cumulé de l'horloge de séparation sans nouveau tirage.
-- Naissances à l'étape b2, après les décès et les fins d'union. Les nouveau-nés passent par un tampon, sont ajoutés en fin d'étape dans l'ordre canonique, et leurs risques démarrent l'année suivante.
+- **Appariement annuel** (étape b1 bis, `engine/matching.hpp`) : les majeurs sans union entrent en recherche selon un risque par âge, sexe et union passée. Les paires admissibles sont prises par score croissant (écart d'âge, écart de diplôme, bruit propre à la paire ; départage par `PersonId`) : c'est l'unique appariement stable, indépendant de l'ordre de parcours et des threads. Une fenêtre d'écart d'âge borne le coût. L'union commence à la plus tardive des deux entrées en recherche ; elle n'est exposée à la séparation et au mariage qu'à partir du 1er janvier suivant. Rien de ce que la législation peut changer n'est lu. Journal annuel : `MatchingLog`.
+- Naissances à l'étape b2, après les décès, les fins et les formations d'union. Les nouveau-nés passent par un tampon, sont ajoutés en fin d'étape dans l'ordre canonique, et leurs risques démarrent l'année suivante.
 - Multiplicateurs exogènes de risque par cellule (famille de risque × sexe × âge), égaux à 1 par défaut (`engine/hazard_scales.hpp`) : réformes et variantes d'un risque.
 - Alignement démographique (§ 5.1) : un multiplicateur θ par cellule, calculé dans le module qui tire les événements, avant les dates (`engine/alignment.hpp`).
 - Les interactions de population (marché matrimonial) ne se règlent pas individu par individu. Les individus entrent dans un état « en recherche » par un risque ; l'appariement se fait ensuite par fenêtre **annuelle [D]** ; les personnes non appariées restent en recherche. L'appariement ne lit que l'âge, le sexe, le diplôme et les liens familiaux, jamais ce que la législation peut changer (état, salaire, pension) : une réforme ne recompose pas les couples (§ 9).
@@ -125,7 +126,7 @@ Principes transverses [D] :
 
 | Table | Contenu principal |
 | :- | :- |
-| `Personnes` | sexe, date de naissance, diplôme, date de décès, ménage courant ; l'état courant est déduit du dernier épisode, jamais stocké |
+| `Personnes` | sexe, date de naissance, diplôme, date de décès, ménage courant, date d'entrée en recherche d'un partenaire (`SearchSince`, absente sinon) ; l'état courant est déduit du dernier épisode, jamais stocké |
 | `Unions` | deux personnes, dates de début et de fin, motif de fin (séparation, veuvage), date de mariage (absente : union non mariée) |
 | `Filiations` | parent ↔ enfant, enfant élevé ou non (pour les majorations et les durées) |
 | `Ménages` | composition courante ; départ des enfants, cohabitation |
@@ -174,6 +175,7 @@ Invariants minimaux [P] :
 - écart d'âge parent-enfant dans des bornes fixées ;
 - un retraité a une date de liquidation postérieure à l'âge minimal en vigueur ; un épisode de retraite commence le 1er du mois, après un âge minimal de plausibilité ;
 - une date de mariage est comprise dans son union ;
+- une personne en recherche d'un partenaire est vivante, majeure et sans union depuis le début de sa recherche ;
 - montants monétaires positifs ou nuls ;
 - chaque personne appartient à exactement un ménage.
 

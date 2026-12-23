@@ -119,6 +119,7 @@ using DroitsRgId = Id<struct DroitsRgTag>;
 using PensionId = Id<struct PensionTag>;
 using AlignmentLogId = Id<struct AlignmentLogTag>;
 using LegislationLogId = Id<struct LegislationLogTag>;
+using MatchingLogId = Id<struct MatchingLogTag>;
 
 /// Dates au jour près (SPEC.md § 3.3), cohérentes avec les dates Catala.
 using Date = std::chrono::sys_days;

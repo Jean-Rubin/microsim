@@ -23,6 +23,7 @@ add_executable(microsim_tests
   engine/test_hazard.cpp
   engine/test_transitions.cpp
   engine/test_matrimonial.cpp
+  engine/test_matching.cpp
   engine/test_simulate.cpp
   engine/test_simulate_threads.cpp
   engine/test_alignment.cpp

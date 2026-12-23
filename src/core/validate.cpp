@@ -44,6 +44,7 @@ std::string_view invariant_name(InvariantId id) noexcept {
         case InvariantId::PensionPersonRef: return "PensionPersonRef";
         case InvariantId::LegislationLogPersonRef: return "LegislationLogPersonRef";
         case InvariantId::PlannedRetirementInvalid: return "PlannedRetirementInvalid";
+        case InvariantId::SearchSinceInvalid: return "SearchSinceInvalid";
         case InvariantId::AgeOutOfRange: return "AgeOutOfRange";
         case InvariantId::DeathDateOutOfRange: return "DeathDateOutOfRange";
         case InvariantId::UnionSamePerson: return "UnionSamePerson";
@@ -84,6 +85,7 @@ std::string_view invariant_name(InvariantId id) noexcept {
         case InvariantId::AlignmentLogOverlap: return "AlignmentLogOverlap";
         case InvariantId::AlignmentLogInconsistent: return "AlignmentLogInconsistent";
         case InvariantId::LegislationLogInconsistent: return "LegislationLogInconsistent";
+        case InvariantId::MatchingLogInconsistent: return "MatchingLogInconsistent";
         case InvariantId::DroitsRgMissingYear: return "DroitsRgMissingYear";
         case InvariantId::DroitsRgOutsideHistory: return "DroitsRgOutsideHistory";
         case InvariantId::RetirementWithoutPension: return "RetirementWithoutPension";
@@ -99,6 +101,7 @@ ViolationEntity entity_of(InvariantId id) noexcept {
         case InvariantId::DeathDateOutOfRange:
         case InvariantId::AliveWithoutOpenEpisode:
         case InvariantId::PlannedRetirementInvalid:
+        case InvariantId::SearchSinceInvalid:
         case InvariantId::DroitsRgMissingYear:
             return ViolationEntity::Person;
         case InvariantId::UnionPartnerARef:
@@ -156,6 +159,8 @@ ViolationEntity entity_of(InvariantId id) noexcept {
         case InvariantId::LegislationLogPersonRef:
         case InvariantId::LegislationLogInconsistent:
             return ViolationEntity::LegislationLog;
+        case InvariantId::MatchingLogInconsistent:
+            return ViolationEntity::MatchingLog;
     }
     return ViolationEntity::Person;
 }
@@ -171,6 +176,7 @@ static_assert(std::is_same_v<std::variant_alternative_t<4, EntityRef>, DroitsRgI
 static_assert(std::is_same_v<std::variant_alternative_t<5, EntityRef>, PensionId>);
 static_assert(std::is_same_v<std::variant_alternative_t<6, EntityRef>, AlignmentLogId>);
 static_assert(std::is_same_v<std::variant_alternative_t<7, EntityRef>, LegislationLogId>);
+static_assert(std::is_same_v<std::variant_alternative_t<8, EntityRef>, MatchingLogId>);
 
 // --- Références : liste des contrôles et garde-fou de complétude ------------
 
@@ -274,6 +280,7 @@ public:
         check_pensions();
         check_alignment_log();
         check_legislation_log();
+        check_matching_log();
         std::ranges::sort(out_);
         const auto dup = std::ranges::unique(out_);
         out_.erase(dup.begin(), dup.end());
@@ -398,6 +405,7 @@ private:
         // avant la fin la plus tardive des précédentes est signalée.
         const auto by_person = group_by<unions::PartnerA, unions::PartnerB>(tbl, pop_.size<Persons>());
         std::vector<UnionId> group;
+        const auto search = pop_.get<persons::SearchSince>();
         for (const auto p : pop_.table<Persons>().row_ids()) {
             group.clear();
             for (const UnionId u : by_person[p]) {
@@ -407,6 +415,12 @@ private:
             }
             std::ranges::stable_sort(group, {}, [&](UnionId u) { return start[u]; });
             report_overlaps(group, start, end, InvariantId::UnionOverlap);
+            // Une recherche suit la fin de toutes les unions de la personne.
+            if (const std::optional<Date> s = search[p];
+                s && (*s > as_of_ || *s < add_years(birth_[p], bounds_.min_union_age) || death_[p] ||
+                      std::ranges::any_of(group, [&](UnionId u) { return !end[u] || *s < *end[u]; }))) {
+                report(InvariantId::SearchSinceInvalid, p);
+            }
         }
     }
 
@@ -731,6 +745,26 @@ private:
         for (const auto r : tbl.row_ids()) {
             if (ok(masks_.legislation_log, r) && year[r] >= pop_.first_unsimulated_year()) {
                 report(InvariantId::LegislationLogInconsistent, r);
+            }
+        }
+    }
+
+    // --- Journal de l'appariement -----------------------------------------------
+
+    void check_matching_log() {
+        const auto& tbl = pop_.table<MatchingLog>();
+        const auto year = tbl.get<matching_log::Year>();
+        const auto searching = tbl.get<matching_log::Searching>();
+        const auto entered = tbl.get<matching_log::Entered>();
+        const auto matched = tbl.get<matching_log::Matched>();
+        const auto deceased = tbl.get<matching_log::Deceased>();
+        const auto remaining = tbl.get<matching_log::Remaining>();
+        for (const auto r : tbl.row_ids()) {
+            const bool counts_ok = searching[r] >= Count{0} && entered[r] >= Count{0} && matched[r] >= Count{0} &&
+                                   deceased[r] >= Count{0} && remaining[r] >= Count{0};
+            if (year[r] >= pop_.first_unsimulated_year() || !counts_ok ||
+                searching[r] + entered[r] != matched[r] + deceased[r] + remaining[r]) {
+                report(InvariantId::MatchingLogInconsistent, r);
             }
         }
     }

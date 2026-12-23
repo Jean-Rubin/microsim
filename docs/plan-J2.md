@@ -93,13 +93,29 @@ La tâche 2 ne dépend de rien. Les branches 3-5 (moteur) et 6-9 (droit) sont in
     - **Pour la tâche 4** : seules les unions en cours au 1er janvier sont exposées, d'où un seul tirage par personne et par an. Une union formée dans l'année devra attendre l'année suivante, ou prendre un autre rang.
     - **Pour la tâche 5** : une séparation ne change encore ni `persons::Household` ni `filiations::Upbringing`. Les ex-partenaires restent dans le même ménage.
 
-- [ ] **4. Appariement annuel**
+- [x] **4. Appariement annuel**
   - Colonne `persons::SearchSince` : date d'entrée en recherche, absente sinon. Risque d'entrée selon l'âge, le sexe et les unions passées.
   - Score symétrique par paire : écart d'âge, diplôme, et un bruit Philox propre à la paire. Les paires sont prises par score croissant. Sans égalité de scores, c'est l'unique appariement stable : il ne dépend ni de l'ordre de parcours ni des threads. Départage par identifiants.
   - Interdits : parent et enfant, fratrie, ex-conjoints, mineurs, personnes décédées avant l'union. Couples de même sexe : vivier tiré à l'entrée en recherche.
   - Date de l'union : la plus tardive des deux entrées en recherche.
   - Coût borné par une fenêtre d'écart d'âge ; à mesurer à 10⁵ et 10⁶ personnes.
   - *Fin* : 1 et 4 threads identiques ; stabilité vérifiée par RapidCheck ; effet du retrait d'une personne sur les autres couples mesuré et noté ; journal annuel des appariés et des restants.
+  - *Notes* :
+    - **Module `PartnerMatching`** (`engine/matching.{hpp,cpp}`), dans sa propre étape b1 bis, `Stage::Matching` : il ajoute des lignes à `Unions`, que `MarcheMatrimonial` lit et écrit. b1 et b2 gardent leur nom. Flux Philox `Appariement`.
+    - **Entrée en recherche** : une horloge par personne et par an, à partir de la majorité et de la fin de la dernière union, même survenue dans l'année. Personne ne cherche à T0 : pas de tirage de plus dans le générateur, mais un stock de couples bas les premières années.
+    - **Vivier sans colonne** : tiré dans la clé de l'année d'entrée, il se recalcule à partir de `SearchSince` et reste le même tant que la recherche dure.
+    - **Appariement** par choix réciproques, en s'éloignant de sa date de naissance jusqu'à ce que l'écart d'âge seul dépasse le meilleur score trouvé. Résultat égal à « paires par score croissant » (RapidCheck, avec scores égaux, contre une version naïve).
+    - **Date de l'union** : toujours dans l'année, car deux personnes admissibles l'une pour l'autre ne restent pas toutes deux seules : une paire compte au moins un nouvel entrant.
+    - **Union formée dans l'année** : ni séparation ni mariage avant le 1er janvier suivant (exposition perdue, une demi-année en moyenne). Si un partenaire meurt après le début, la ligne est ajoutée déjà close, par veuvage.
+    - **Paramètres** (`engine.matching`), arbitraires : entrée de 20 % par an au plus (25-34 ans), écart d'âge de 15 ans au plus, un niveau de diplôme vaut 3 ans d'écart, bruit de 0 à 10 ans.
+    - **Retrait d'une personne** (4 000 personnes en recherche, 1 988 couples, 397 essais) : 2,9 autres couples défaits en moyenne, médiane 3, 9e décile 5, maximum 8. Retirer une personne restée seule ne change rien.
+    - **Coût** (1 thread, sans législation) : 0,8 s sur 2020-2070 à 10⁵ personnes ; à 10⁶ personnes, 0,85 s la première année, 0,2 s ensuite. Simulation complète à 10⁵ personnes, natif : 8,7 s (3 répétitions, garde-fou 12 s).
+    - **Part des majeurs en union** à 10⁵ personnes : 30 % fin 2020, 50 % en 2030, 60 % en 2070.
+    - **Journal** : table `MatchingLog`, sortie `matching.parquet` ; invariants `SearchSinceInvalid` et `MatchingLogInconsistent`.
+    - **Défauts volontaires** (arrêt trop précoce de la recherche du meilleur choix ; fin d'union de l'année ignorée) : détectés tous les deux, puis retirés.
+    - **Non-régression** : `run-reference` gagne 45 unions, 12 seconds parents, la colonne `search_since` et `matching.csv` ; aucune ligne existante ne change. `compare` ne gagne que `matching.csv`.
+    - **Pour la tâche 5** : les nouveaux partenaires gardent chacun leur ménage, et le nouveau-né celui de sa mère. L'invariant « pas de couple sur deux ménages » échouera tant que la mise en couple n'écrit pas `persons::Household`. Une union peut être ajoutée déjà close par veuvage.
+    - **Pour la tâche 10** : retirer ou décaler une personne défait quelques couples voisins ; une réforme n'y touche pas, puisque l'appariement ne lit rien qu'elle change.
 
 - [ ] **5. Ménages et enfants**
   - Écritures de `persons::Household` : mise en couple, séparation, départ des enfants (18 à 28 ans), mineur orphelin rattaché à l'autre parent vivant.

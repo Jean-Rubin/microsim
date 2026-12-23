@@ -8,7 +8,8 @@
 //
 // Tâche 6 : Transitions (a) puis Births (b2). J2, tâche 3 : MarcheMatrimonial (b1)
 // entre les deux : il lit les décès écrits à l'étape a, et Births lit les fins
-// d'union qu'il écrit.
+// d'union qu'il écrit. Tâche 4 : PartnerMatching (b1 bis) forme les unions, après
+// les fins d'union de l'année et avant les naissances.
 // Tâche 9 : LegislationRg (e) et TauxPlein (f). Les étapes c et d sont vides :
 // le bilan annuel est une fonction pure (engine/bilan.hpp), appelée avec trois
 // fenêtres différentes, pas une colonne. TauxPlein écrit à l'étape f de t le
@@ -19,6 +20,7 @@
 
 #include "microsim/engine/births.hpp"
 #include "microsim/engine/departure.hpp"
+#include "microsim/engine/matching.hpp"
 #include "microsim/engine/matrimonial.hpp"
 #include "microsim/engine/schedule.hpp"
 #include "microsim/engine/transitions.hpp"
@@ -54,12 +56,13 @@ using AllColumns = typename detail::initial_of_tables<TableList>::type;
 /// Le générateur synthétique (population/synthetic.hpp) remplit Persons,
 /// Households, Unions, Filiations et Episodes ; le rejeu des droits (tâche 9)
 /// remplit DroitsRg, Pensions et persons::PlannedRetirement. Les journaux
-/// (AlignmentLog, LegislationLog) sont vides à T0 et ne sont qu'ajoutés : ils
+/// (AlignmentLog, LegislationLog, MatchingLog) sont vides à T0 et ne sont qu'ajoutés : ils
 /// n'en font pas partie.
 using InitialColumns = AllColumns<StateTables>;
 
 using AnnualSchedule =
     Schedule<InitialColumns, Step<Stage::Transitions, Transitions>, Step<Stage::Unions, MarcheMatrimonial>,
+             Step<Stage::Matching, PartnerMatching>,
              Step<Stage::DatedEvents, Births>,
              Step<Stage::Legislation, legislation::LegislationRg>, Step<Stage::Retirement, TauxPlein>>;
 
@@ -72,7 +75,8 @@ using AnnualScheduler = Scheduler<AnnualSchedule>;
 [[nodiscard]] inline AnnualScheduler make_annual_scheduler(const EngineParams& params,
                                                            const legislation::ContexteRg& legislation,
                                                            const ValidationBounds& bounds = {}) noexcept {
-    return AnnualScheduler{Transitions{params}, MarcheMatrimonial{params}, Births{params, bounds},
+    return AnnualScheduler{Transitions{params}, MarcheMatrimonial{params},
+                           PartnerMatching{params, bounds}, Births{params, bounds},
                            legislation::LegislationRg{legislation}, TauxPlein{params.departure, legislation}};
 }
 

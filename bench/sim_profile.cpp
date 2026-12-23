@@ -196,6 +196,7 @@ Repetition run_once(const scenario::Scenario& s, const app::pipeline::Prepared& 
     Population pop = std::move(*replayed);
     r.persons_t0 = pop.size<Persons>();
     const AnnualScheduler scheduler{Transitions{p.engine}, MarcheMatrimonial{p.engine},
+                                    PartnerMatching{p.engine},
                                     Births{p.engine, ValidationBounds{}},
                                     legislation::LegislationRg{e_ctx}, TauxPlein{p.engine.departure, f_ctx}};
     SimulationOptions opts = app::pipeline::simulation_options(s, p, rng::Replication{0});

@@ -117,6 +117,9 @@ AlignmentLogId add_alignment_log(Population& pop, Year year, DemographicEvent ev
 LegislationLogId add_legislation_log(Population& pop, Year year, PersonId p, LegislationCall call,
                                      legislation::LegislationError error);
 
+/// Ligne de journal d'appariement cohérente : `matched` appariés, `remaining` restants.
+MatchingLogId add_matching_log(Population& pop, Year year, PartnerPool pool, Sex sex, Count matched, Count remaining);
+
 /// Liste lisible des violations, pour les messages d'échec.
 [[nodiscard]] std::string describe(const std::vector<Violation>& violations);
 

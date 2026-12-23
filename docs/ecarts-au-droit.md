@@ -215,6 +215,16 @@ Toute différence entre le modèle et la législation est inscrite ici (SPEC.md 
 - **Traitement** : simplification documentée.
 - **Description** : le modèle ne connaît que la séparation. Pour un couple marié, elle vaut divorce le jour même : le mariage dure de `unions::MarriageDate` à `unions::End`. En droit, le mariage ne prend fin qu'au divorce définitif, souvent des mois ou des années après la séparation, et des époux séparés de fait peuvent ne jamais divorcer. La séparation de corps n'est pas représentée.
 - **Justification** : la population ne suit pas la procédure de divorce. L'ouverture du droit à réversion n'en dépend pas, puisque le conjoint divorcé est assimilé au conjoint survivant.
-- **Biais attendu** : durée des mariages rompus sous-estimée, donc part de réversion de l'ex-conjoint sous-estimée en cas de partage, au profit des autres ayants droit. Remariage possible plus tôt qu'en droit (à partir de la tâche 4 de J2). Sans effet sur les pensions tant que la réversion n'est pas codée (tâches 8 et 9).
+- **Biais attendu** : durée des mariages rompus sous-estimée, donc part de réversion de l'ex-conjoint sous-estimée en cas de partage, au profit des autres ayants droit. Remariage possible plus tôt qu'en droit : la recherche d'un partenaire peut reprendre dès la séparation (`PartnerMatching`). Sans effet sur les pensions tant que la réversion n'est pas codée (tâches 8 et 9).
 - **Tests** : `tests/engine/test_matrimonial.cpp` (dates de fin et de mariage) ; partage à couvrir par les cas types de la tâche 8.
 - **Depuis** : J2, tâche 3.
+
+### EAD-020 — Empêchements à mariage : parenté proche seulement
+
+- **Référence** : code civil, art. 147 (pas de second mariage avant la dissolution du premier), 161 (ligne directe, alliés compris), 162 (frères et sœurs) et 163 (oncle ou tante et nièce ou neveu). Articles non relus pour cette tâche.
+- **Traitement** : simplification documentée.
+- **Description** : l'appariement (`engine/matching.hpp`) exclut les mineurs, les personnes déjà en union, parent et enfant, et les personnes qui ont un parent commun. Ne sont pas vérifiés : oncle ou tante et nièce ou neveu ; les alliés en ligne directe (l'enfant d'un ancien conjoint) ; les grands-parents, que seule la fenêtre d'écart d'âge (15 ans par défaut) écarte. Une fratrie dont aucun parent commun n'est dans la population n'est pas détectée. À l'inverse, deux anciens partenaires ne peuvent plus se remettre ensemble, ce que le droit permet. Les interdits s'appliquent à toute union, mariée ou non, alors que les empêchements du droit ne visent que le mariage.
+- **Justification** : dans une population de la taille simulée, deux personnes prises au hasard dans la même tranche d'âge sont très rarement parentes. Une union naît non mariée ; la filtrer dès sa formation évite un second contrôle au mariage.
+- **Biais attendu** : négligeable sur le nombre de mariages. L'interdit entre anciens partenaires supprime les remariages entre ex-époux, donc le cumul de leurs durées de mariage pour la réversion.
+- **Tests** : `tests/engine/test_matching.cpp` (parenté, anciens partenaires, écart d'âge).
+- **Depuis** : J2, tâche 4.

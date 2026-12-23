@@ -648,7 +648,8 @@ Population assemble(const std::vector<Batch>& batches, const SyntheticParams& pa
                 pop.table<Persons>().append(Field<persons::Sex>{b.sex[i]}, Field<persons::Diploma>{b.diploma[i]},
                                             Field<persons::BirthDate>{b.birth[i]},
                                             Field<persons::DeathDate>{b.death[i]}, Field<persons::Household>{hh},
-                                            Field<persons::PlannedRetirement>{std::nullopt});
+                                            Field<persons::PlannedRetirement>{std::nullopt},
+                                            Field<persons::SearchSince>{std::nullopt});
             }
             next_secondary += b.unit_secondary[j];
         }

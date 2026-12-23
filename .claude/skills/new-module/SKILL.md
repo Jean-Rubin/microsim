@@ -5,7 +5,7 @@ description: Ajouter un module de simulation (comportemental, démographique, al
 
 # Ajouter un module de simulation
 
-1. **Situer le module** dans la boucle annuelle de SPEC.md § 2, c'est-à-dire choisir son étape : `Stage::Transitions` (a), `Unions` (b1), `DatedEvents` (b2), `Alignment` (c), `AnnualSummary` (d), `Legislation` (e) ou `Retirement` (f).
+1. **Situer le module** dans la boucle annuelle de SPEC.md § 2, c'est-à-dire choisir son étape : `Stage::Transitions` (a), `Unions` (b1), `Matching` (b1 bis), `DatedEvents` (b2), `Alignment` (c), `AnnualSummary` (d), `Legislation` (e) ou `Retirement` (f).
 2. **Déclarer ses accès** dans le module, qui est une struct sans état mutable :
 
    ```cpp
@@ -42,7 +42,7 @@ description: Ajouter un module de simulation (comportemental, démographique, al
      | `NeverProduced` | ajouter le producteur, ou la colonne à `Initial` |
      | `WriteToWriteOnce` | ajouter une ligne plutôt que modifier une colonne `WriteOnce` |
      | `DuplicateDeclaration` | une seule déclaration par colonne (`Writes` donne la lecture) |
-     | `StagesOutOfOrder` | étapes dans l'ordre a, b1, b2, c…f de SPEC.md § 2, une fois chacune |
+     | `StagesOutOfOrder` | étapes dans l'ordre a, b1, b1 bis, b2, c…f de SPEC.md § 2, une fois chacune |
 
    - Ajouter un `static_assert(ValidSchedule<…>)` n'est pas nécessaire : instancier `Scheduler<AnnualSchedule>` fait la vérification et produit le message.
 4. **Aléa** : réserver une clé de flux propre au module, et ne tirer qu'à travers l'API Philox.

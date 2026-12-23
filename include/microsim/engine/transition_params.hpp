@@ -142,6 +142,33 @@ struct UnionParams {
     }
 };
 
+/// Formation des unions : entrée en recherche et score des paires (engine/matching.hpp).
+struct MatchingParams {
+    static constexpr std::size_t kAgeCuts = 4;
+
+    /// Coupures d'âge du risque d'entrée en recherche, strictement croissantes.
+    std::array<std::chrono::years, kAgeCuts> age_cuts{std::chrono::years{25}, std::chrono::years{35},
+                                                      std::chrono::years{50}, std::chrono::years{65}};
+    /// Risque annuel d'entrée en recherche d'une personne majeure sans union, par
+    /// sexe (Male, Female) et tranche d'âge : [majorité, cut0), …, [cut3, ..).
+    std::array<std::array<double, kAgeCuts + 1>, 2> entry_annual_rates{{{0.10, 0.20, 0.12, 0.05, 0.02},
+                                                                        {0.14, 0.20, 0.10, 0.04, 0.01}}};
+    /// Multiplicateur du risque d'entrée après au moins une union.
+    double repartner_multiplier = 0.8;
+    /// Probabilité, tirée à l'entrée en recherche, de chercher un partenaire de même sexe.
+    double p_same_sex = 0.03;
+    /// Écart d'âge maximal d'une paire : borne aussi le coût de la recherche.
+    std::chrono::years max_age_gap{15};
+    /// Score d'une paire, en années d'écart d'âge équivalentes : écart d'âge
+    /// + diploma_weight × écart de diplôme (0 à 2) + noise_weight × uniforme.
+    double diploma_weight = 3.0;
+    double noise_weight = 10.0;
+
+    [[nodiscard]] double entry_annual_rate(Sex s, std::size_t band, bool past_union) const noexcept {
+        return entry_annual_rates[s == Sex::Male ? 0U : 1U][band] * (past_union ? repartner_multiplier : 1.0);
+    }
+};
+
 /// Module de départ TauxPlein (engine/departure.hpp).
 struct DepartureParams {
     /// Âge, atteint au plus tard le 31 décembre de l'année planifiée, à partir
@@ -159,6 +186,7 @@ struct EngineParams {
     LabourParams labour;
     FertilityParams fertility;
     UnionParams unions;
+    MatchingParams matching;
     /// Cibles d'alignement des décès et des naissances (engine/alignment.hpp).
     /// Aucune par défaut : risques de base seuls, comme à la tâche 6.
     AlignmentParams alignment;

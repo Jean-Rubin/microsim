@@ -75,6 +75,7 @@ Le hash du scénario est le SHA-256 de ce texte ; le hash court en est les 12 pr
 | `aggregates.parquet` | une ligne par (réplication, année, sexe, génération, diplôme) ayant au moins une personne vivante au 1/1 ou née dans l'année : `alive_start`, `births`, `deaths`, `alive_end`, `departures` (pensions prenant effet dans l'année), `pensions_in_service` et `pension_monthly_sum` (au 1/1 suivant, titulaire vivant), `droits_rows`, `trimestres_cotises`, `trimestres_assimiles`, `salaire_porte_au_compte` (de l'année) |
 | `states.parquet` | personnes vivantes au 1/1 suivant, par cellule et par état du dernier épisode |
 | `alignment.parquet` | journal de l'alignement (tâche 7) : bande, exposés, cible, réalisé, θ, statut |
+| `matching.parquet` | journal de l'appariement annuel, une ligne par (réplication, année, vivier, sexe) : `searching` (déjà en recherche au 1/1), `entered` (entrées de l'année), `matched`, `deceased` (morts en recherche), `remaining` (encore en recherche au 1/1 suivant) |
 | `panel/<table>/rep-NNNN.parquet` | si `output.panel` liste la table : la table du schéma en fin de simulation, une colonne par colonne du schéma |
 | `panel/pensions_annual.parquet` | si `output.panel` contient `pensions` : montant de chaque pension en service au 1/1 de chaque année |
 | `manifest.json` | manifeste, ci-dessous |
@@ -92,7 +93,7 @@ Chaque table commence par `scenario` (dictionnaire) et `replication`. Les énum�
 | Fichier | Contenu |
 | :- | :- |
 | `reference.canonical.toml`, `reforme.canonical.toml` | formes canoniques des deux scénarios |
-| `aggregates.parquet`, `states.parquet`, `alignment.parquet`, `panel/…` | comme pour `run`, avec les lignes des deux scénarios : colonne `scenario` à deux modalités (référence, réforme) ; un fichier de panel par réplication contient les deux scénarios |
+| `aggregates.parquet`, `states.parquet`, `alignment.parquet`, `matching.parquet`, `panel/…` | comme pour `run`, avec les lignes des deux scénarios : colonne `scenario` à deux modalités (référence, réforme) ; un fichier de panel par réplication contient les deux scénarios |
 | `paired/individuals.parquet` | une ligne par (réplication, personne du champ) |
 | `paired/aggregates.parquet` | une ligne par (réplication, génération, sexe, décile) non vide |
 | `paired/by_generation.parquet` | si R ≥ 2 : incertitude Monte Carlo, une ligne par (génération, indicateur) |

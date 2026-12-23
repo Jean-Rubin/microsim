@@ -96,6 +96,7 @@ RunResult run(const RunRequest& request, std::ostream& out, std::ostream& err) {
     output::TableData aggregates;
     output::TableData states;
     output::TableData alignment;
+    output::TableData matching;
     output::TableData pensions;
     const Prepared& p = *prepared;
     for (std::uint32_t r = 0; r < s.run.replications; ++r) {
@@ -123,6 +124,7 @@ RunResult run(const RunRequest& request, std::ostream& out, std::ostream& err) {
         }
         if (!output::append_rows(aggregates, yearly.aggregates()) || !output::append_rows(states, yearly.states()) ||
             !output::append_rows(alignment, output::alignment_table(pop, keys)) ||
+            !output::append_rows(matching, output::matching_table(pop, keys)) ||
             (pensions_annual && !output::append_rows(pensions, yearly.pensions_annual()))) {
             return write_failed("tables de réplications incompatibles");
         }
@@ -138,7 +140,8 @@ RunResult run(const RunRequest& request, std::ostream& out, std::ostream& err) {
 
     for (const auto& [name, table] : {std::pair<std::string, const output::TableData*>{"aggregates", &aggregates},
                                       {"states", &states},
-                                      {"alignment", &alignment}}) {
+                                      {"alignment", &alignment},
+                                      {"matching", &matching}}) {
         if (auto w = writer.table(name + ".parquet", *table, name); !w) {
             return write_failed(w.error());
         }
