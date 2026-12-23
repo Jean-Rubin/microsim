@@ -63,9 +63,16 @@ struct EntreeAcquisitionRg {
                : std::nullopt;
 }
 
+/// Fait qui clôt le compte d'une personne : son départ en retraite ou, à défaut, son
+/// décès (la réversion se calcule alors sur ce compte).
+[[nodiscard]] constexpr std::optional<Date> cloture_du_compte(const std::optional<Date>& depart,
+                                                              const std::optional<Date>& deces) noexcept {
+    return depart ? depart : deces;
+}
+
 /// Période de l'année portée au compte : l'année civile, ou [1er janvier, arrêt du
-/// compte) l'année du départ. Elle est vide pour un départ de janvier à mars.
-[[nodiscard]] Fenetre fenetre_acquisition(Year annee, const std::optional<Date>& depart) noexcept;
+/// compte) l'année de sa clôture. Elle est vide pour une clôture de janvier à mars.
+[[nodiscard]] Fenetre fenetre_acquisition(Year annee, const std::optional<Date>& cloture) noexcept;
 
 // --- Trimestres pour enfants (J2, tâche 6) ------------------------------------------
 

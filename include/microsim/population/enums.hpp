@@ -76,9 +76,20 @@ enum class Regime : std::uint8_t {
     Rg = 1,
 };
 
-/// Type de pension. La réversion arrive en J2, avec ses invariants.
+/// Type de pension.
 enum class PensionKind : std::uint8_t {
     DroitPropre = 1,
+    Reversion = 2,  // pension du conjoint ou de l'ex-conjoint d'un assuré décédé (L. 353-1 CSS)
+};
+
+/// État d'un droit à réversion (table DroitsReversion). « Définitif » : la réversion
+/// n'est plus révisable selon les ressources (R. 353-1-1 CSS).
+enum class EtatDroitReversion : std::uint8_t {
+    EnAttente = 1,           // pas encore ouvert : moins de 55 ans, ou ressources trop élevées
+    Revisable = 2,           // ouvert ; montant nul tant que les ressources dépassent le plafond
+    DefinitiveEntiere = 3,
+    DefinitiveReduite = 4,   // MontantReduit est revalorisé
+    Eteinte = 5,             // suspendue à la date définitive : plus rien n'est dû (EAD-029)
 };
 
 /// Événement démographique aligné (tâche 7).
@@ -93,6 +104,7 @@ enum class LegislationCall : std::uint8_t {
     Liquidation = 2,
     Service = 3,
     Planification = 4,  // liquidations d'essai du module de départ
+    Reversion = 5,      // droits du défunt, ouverture, réexamen et revalorisation de la réversion
 };
 
 /// Issue de l'alignement d'une cellule (engine/alignment.hpp).

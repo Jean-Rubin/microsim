@@ -26,6 +26,9 @@ enum Measure : std::size_t {
     Departures,
     PensionsInService,
     PensionMonthlySum,
+    ReversionsOpened,
+    ReversionsInService,
+    ReversionMonthlySum,
     DroitsRows,
     TrimestresCotises,
     TrimestresAssimiles,
@@ -37,9 +40,12 @@ constexpr std::array<std::string_view, kMeasureCount> kMeasureNames{
     "births",                // nés dans l'année
     "deaths",                // décédés dans l'année
     "alive_end",             // vivants au 1er janvier suivant
-    "departures",            // pensions liquidées avec effet dans l'année
-    "pensions_in_service",   // pensions en service au 1er janvier suivant (titulaire vivant)
+    "departures",            // pensions de droit propre liquidées avec effet dans l'année
+    "pensions_in_service",   // droit propre en service au 1er janvier suivant (titulaire vivant)
     "pension_monthly_sum",   // somme de leurs montants mensuels au 1er janvier suivant, centimes courants
+    "reversions_opened",     // réversions prenant effet dans l'année
+    "reversions_in_service",  // réversions servies au 1er janvier suivant (titulaire vivant, montant non nul)
+    "reversion_monthly_sum",  // somme de leurs montants mensuels au 1er janvier suivant, centimes courants
     "droits_rows",           // lignes de droits RG de l'année (personnes ayant un bilan)
     "trimestres_cotises",    // somme des trimestres cotisés de l'année
     "trimestres_assimiles",  // somme des trimestres assimilés de l'année
@@ -134,18 +140,25 @@ void YearlyTables::add_year(const Population& pop, Year y) {
     }
 
     const auto pension_person = pop.get<pensions::Person>();
+    const auto pension_kind = pop.get<pensions::Kind>();
     const auto pension_start = pop.get<pensions::Start>();
     const auto amount = pop.get<pensions::MonthlyAmount>();
     for (std::size_t r = 0; r < pop.size<Pensions>(); ++r) {
         const PensionId id{static_cast<PensionId::rep>(r)};
         const PersonId p = pension_person[id];
+        const bool reversion = pension_kind[id] == PensionKind::Reversion;
         auto& c = m[cell_of(p)];
         if (pension_start[id] >= start && pension_start[id] < end) {
-            ++c[Departures];
+            ++c[reversion ? ReversionsOpened : Departures];
         }
         if (alive_end[p.value()] != 0) {
-            ++c[PensionsInService];
-            c[PensionMonthlySum] += amount[id].value();
+            if (reversion) {
+                c[ReversionsInService] += amount[id] > Cents{0} ? 1 : 0;  // nulle : suspendue
+                c[ReversionMonthlySum] += amount[id].value();
+            } else {
+                ++c[PensionsInService];
+                c[PensionMonthlySum] += amount[id].value();
+            }
             if (with_pensions_annual_) {
                 push_keys(pensions_annual_, keys_);
                 i32(pensions_annual_.columns[2]).push_back(static_cast<std::int32_t>(static_cast<int>(y)));
@@ -245,12 +258,25 @@ template <> inline constexpr std::string_view column_name<droits_rg::TrimestresA
 template <> inline constexpr std::string_view column_name<pensions::Person> = "person_id";
 template <> inline constexpr std::string_view column_name<pensions::Regime> = "regime";
 template <> inline constexpr std::string_view column_name<pensions::Kind> = "kind";
+template <> inline constexpr std::string_view column_name<pensions::Origin> = "origin_id";
 template <> inline constexpr std::string_view column_name<pensions::Start> = "start";
 template <> inline constexpr std::string_view column_name<pensions::MonthlyAmount> = "monthly_amount";
 template <> inline constexpr std::string_view column_name<pensions::AmountAtStart> = "amount_at_start";
 template <> inline constexpr std::string_view column_name<pensions::BaseAmount> = "base_amount";
 template <> inline constexpr std::string_view column_name<pensions::SurcoteAmount> = "surcote_amount";
 template <> inline constexpr std::string_view column_name<pensions::BaseAmountTauxPlein> = "base_amount_taux_plein";
+template <> inline constexpr std::string_view column_name<droits_reversion::Person> = "person_id";
+template <> inline constexpr std::string_view column_name<droits_reversion::Origin> = "origin_id";
+template <> inline constexpr std::string_view column_name<droits_reversion::Etat> = "etat";
+template <> inline constexpr std::string_view column_name<droits_reversion::DateEffet> = "date_effet";
+template <> inline constexpr std::string_view column_name<droits_reversion::DateDefinitive> = "date_definitive";
+template <> inline constexpr std::string_view column_name<droits_reversion::EnfantsEus> = "enfants_eus";
+template <> inline constexpr std::string_view column_name<droits_reversion::DureeAssurance> = "duree_assurance";
+template <> inline constexpr std::string_view column_name<droits_reversion::BaseAmount> = "base_amount";
+template <> inline constexpr std::string_view column_name<droits_reversion::SurcoteAmount> = "surcote_amount";
+template <> inline constexpr std::string_view column_name<droits_reversion::BaseAmountTauxPlein> = "base_amount_taux_plein";
+template <> inline constexpr std::string_view column_name<droits_reversion::MontantReduit> = "montant_reduit";
+template <> inline constexpr std::string_view column_name<droits_reversion::ServiAnnee> = "servi_annee";
 template <> inline constexpr std::string_view column_name<alignment_log::Year> = "year";
 template <> inline constexpr std::string_view column_name<alignment_log::Event> = "event";
 template <> inline constexpr std::string_view column_name<alignment_log::Sex> = "sex";
@@ -298,7 +324,7 @@ ColumnData convert_column(const Population& pop) {
             d.v.push_back(x.value());
         }
         out.values = std::move(d);
-    } else if constexpr (std::is_same_v<V, Trimestres>) {
+    } else if constexpr (std::is_same_v<V, Trimestres> || std::is_same_v<V, NombreEnfants>) {
         Int32Data d;
         for (const V x : view) {
             d.v.push_back(x.value());
@@ -361,6 +387,7 @@ std::string_view panel_table_name(scenario::PanelTable t) noexcept {
         case scenario::PanelTable::Episodes: return "episodes";
         case scenario::PanelTable::DroitsRg: return "droits_rg";
         case scenario::PanelTable::Pensions: return "pensions";
+        case scenario::PanelTable::DroitsReversion: return "droits_reversion";
     }
     return "?";
 }
@@ -373,6 +400,7 @@ TableData panel_table(const Population& pop, scenario::PanelTable t, const RunKe
         case scenario::PanelTable::Episodes: return dump_table<EpisodesTable>(pop, keys);
         case scenario::PanelTable::DroitsRg: return dump_table<DroitsRgTable>(pop, keys);
         case scenario::PanelTable::Pensions: return dump_table<PensionsTable>(pop, keys);
+        case scenario::PanelTable::DroitsReversion: return dump_table<DroitsReversionTable>(pop, keys);
     }
     return {};
 }

@@ -109,6 +109,11 @@ EpisodeId add_episode(Population& pop, PersonId p, Date start, std::optional<Dat
 DroitsRgId add_droits_rg(Population& pop, PersonId p, Year year, Cents salaire, Trimestres cotises,
                          Trimestres assimiles = Trimestres{0});
 PensionId add_pension(Population& pop, PersonId p, Date start, Cents monthly_amount);
+/// Pension de réversion, sans ligne DroitsReversion.
+PensionId add_reversion(Population& pop, PersonId p, PersonId defunt, Date start, Cents monthly_amount);
+/// Droit à réversion : révisable s'il a une date d'effet, en attente sinon.
+DroitsReversionId add_droits_reversion(Population& pop, PersonId p, PersonId defunt,
+                                       std::optional<Date> effet = std::nullopt);
 /// Ligne de journal d'alignement : cellule alignée exactement (réalisé = cible), θ donné.
 AlignmentLogId add_alignment_log(Population& pop, Year year, DemographicEvent event, Sex sex, int age_min,
                                  int age_max, Count target, double theta = 1.0);

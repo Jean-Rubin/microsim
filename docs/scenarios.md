@@ -72,11 +72,11 @@ Le hash du scénario est le SHA-256 de ce texte ; le hash court en est les 12 pr
 | Fichier | Contenu |
 | :- | :- |
 | `scenario.canonical.toml` | forme canonique du scénario |
-| `aggregates.parquet` | une ligne par (réplication, année, sexe, génération, diplôme) ayant au moins une personne vivante au 1/1 ou née dans l'année : `alive_start`, `births`, `deaths`, `alive_end`, `departures` (pensions prenant effet dans l'année), `pensions_in_service` et `pension_monthly_sum` (au 1/1 suivant, titulaire vivant), `droits_rows`, `trimestres_cotises`, `trimestres_assimiles`, `salaire_porte_au_compte` (de l'année) |
+| `aggregates.parquet` | une ligne par (réplication, année, sexe, génération, diplôme) ayant au moins une personne vivante au 1/1 ou née dans l'année : `alive_start`, `births`, `deaths`, `alive_end`, `departures` (pensions de droit propre prenant effet dans l'année), `pensions_in_service` et `pension_monthly_sum` (droit propre au 1/1 suivant, titulaire vivant), `reversions_opened`, `reversions_in_service` et `reversion_monthly_sum` (mêmes comptes pour la réversion ; une réversion suspendue, de montant nul, n'est pas en service), `droits_rows`, `trimestres_cotises`, `trimestres_assimiles`, `salaire_porte_au_compte` (de l'année) |
 | `states.parquet` | personnes vivantes au 1/1 suivant, par cellule et par état du dernier épisode |
 | `alignment.parquet` | journal de l'alignement (tâche 7) : bande, exposés, cible, réalisé, θ, statut |
 | `panel/<table>/rep-NNNN.parquet` | si `output.panel` liste la table : la table du schéma en fin de simulation, une colonne par colonne du schéma |
-| `panel/pensions_annual.parquet` | si `output.panel` contient `pensions` : montant de chaque pension en service au 1/1 de chaque année |
+| `panel/pensions_annual.parquet` | si `output.panel` contient `pensions` : montant de chaque pension en service au 1/1 de chaque année, droit propre et réversion (`pension_id` renvoie à `panel/pensions`, qui donne le type ; montant nul : réversion suspendue) |
 | `manifest.json` | manifeste, ci-dessous |
 
 Chaque table commence par `scenario` (dictionnaire) et `replication`. Les énumérations sont des colonnes dictionnaire dont le dictionnaire est toujours complet ; les montants sont en centimes (`int64`), les dates en `date32`, une date absente est nulle. Les **écarts appariés** (tâche 11) sont dans `paired/` (section suivante).
@@ -113,14 +113,14 @@ Chaque table commence par `scenario` (dictionnaire) et `replication`. Les énum�
 | `person_id`, `generation`, `sex`, `decile`, `concerned` | identité et sous-population |
 | `departure_ref`, `departure_reforme`, `delta_departure_months` | date du premier épisode de retraite ; écart en mois (nul si l'un manque) |
 | `pension_liq_ref`, `pension_liq_reforme`, `delta_pension_liq` | pension mensuelle à la date d'effet (`pensions.amount_at_start`), en centimes d'euros constants |
-| `pension_cumul_ref`, `pension_cumul_reforme`, `delta_pension_cumul` | pensions servies sur l'horizon, en centimes d'euros constants |
+| `pension_cumul_ref`, `pension_cumul_reforme`, `delta_pension_cumul` | pensions servies sur l'horizon, droit propre et réversion, en centimes d'euros constants |
 | `jours_emploi_ref`, `jours_emploi_reforme`, `delta_jours_emploi` | jours d'emploi salarié du bilan sur [1/1/T0, 1/1/(`last_year` + 1)) ; « années travaillées » = jours / 365,25 à la lecture |
 | `divergence_date`, `divergence_kind` | début de la divergence et sa catégorie (ci-dessous) |
 
 Conventions d'indicateur (pas du droit) :
 
 - **Euros constants** : montant divisé par l'indice des prix de l'année (base 2020), arrondi au centime.
-- **Pension cumulée** : pour chaque mois m d'une année simulée, si le 1er de m est postérieur ou égal à la date d'effet et antérieur au décès, le montant mensuel en vigueur pendant l'année (montant à la date d'effet l'année de la liquidation) ; conversion et arrondi une fois par (pension, année).
+- **Pension cumulée** : droit propre et réversion. Les mensualités de réversion changent en cours d'année : leur somme est tenue par la législation (`droits_reversion.servi_annee`). Pour le droit propre, pour chaque mois m d'une année simulée, si le 1er de m est postérieur ou égal à la date d'effet et antérieur au décès, le montant mensuel en vigueur pendant l'année (montant à la date d'effet l'année de la liquidation) ; conversion et arrondi une fois par (pension, année).
 
 `divergence_kind` :
 
@@ -128,7 +128,7 @@ Conventions d'indicateur (pas du droit) :
 | :- | :- |
 | `none` | trajectoires identiques : épisodes, droits, pensions, décès |
 | `at_reference_departure` | première différence le jour où la référence part en retraite (état absorbant) |
-| `legislation_only` | épisodes identiques, droits ou pensions différents (exemple : même date de départ, un trimestre de surcote de moins) |
+| `legislation_only` | épisodes identiques, droits ou pensions différents (exemples : même date de départ, un trimestre de surcote de moins ; réversion d'un conjoint survivant, même né avant la première génération concernée). Pour une réversion, la date est celle de son effet, ou du décès de l'assuré si elle n'est pas ouverte |
 | `other` | ailleurs : la référence n'est pas dans un état absorbant ; seule catégorie exposée au décalage des rangs de tirage (SPEC.md § 9) |
 
 ### `paired/aggregates`

@@ -6,12 +6,15 @@
 // validate et validate_droits disent quelles lignes doivent exister, sans
 // backend ; l'audit dit si leurs VALEURS sont justes, avec le backend :
 //   - chaque ligne DroitsRg = acquisition(bilan(épisodes, année civile, ou jusqu'à
-//     l'arrêt du compte l'année du départ)) ;
+//     l'arrêt du compte l'année du départ ou du décès)) ;
 //   - chaque pension RG de droit propre = liquidation à sa date d'effet, sur les
 //     lignes DroitsRg de la personne et les trimestres de ses enfants, puis revalorisation à
 //     chaque 1er janvier postérieur, jusqu'à la date d'observation, tant que le titulaire est vivant
 //     (legislation::vivant_le). Même recalcul pour les montants conservés pour la
 //     réversion : pension de base, surcote, pension de base au taux plein ;
+//   - chaque droit à réversion et chaque pension de réversion = cycle rejoué année par
+//     année depuis le décès de l'assuré (reversion_rg.hpp), sur des droits propres
+//     eux-mêmes recalculés ; aucune ligne en trop ni en moins ;
 //   - aucune de ces liquidations ne renvoie « droit non ouvert » : c'est le
 //     contrôle de l'âge minimal légal par génération, que validate ne peut pas
 //     faire sans la législation.
@@ -23,7 +26,8 @@
 // Portée :
 //   - Full : tout l'historique ;
 //   - Year(t) : les lignes DroitsRg de l'année t et les pensions entrées en
-//     jouissance en t. Après chaque année simulée, cela suffit pour les droits :
+//     jouissance en t ; pour la réversion, tout l'historique des personnes qui ont
+//     perdu un conjoint ou un ex-conjoint en t. Après chaque année simulée, cela suffit pour les droits :
 //     DroitsRg n'est qu'ajoutée (colonnes WriteOnce) et les épisodes passés ne
 //     changent plus (Start, State, Wage WriteOnce ou jamais réécrits ; seule la
 //     fin de l'épisode ouvert bouge, et la fenêtre de l'année la découpe). La
@@ -49,6 +53,7 @@ enum class AuditKind : std::uint8_t {
     PensionMismatch,     ///< montant différent du recalcul
     PensionAtStartMismatch,  ///< montant à la date d'effet différent de la liquidation recalculée (tâche 11)
     PensionComponentsMismatch,  ///< montants pour la réversion différents du recalcul (J2, tâche 7)
+    ReversionMismatch,   ///< droit ou pension de réversion différent du recalcul, en trop ou absent (J2, tâche 9)
     LiquidationRefusee,  ///< droit non ouvert à la date d'effet d'une pension
     Echec,               ///< le backend a échoué sur le recalcul
 };
@@ -56,7 +61,7 @@ enum class AuditKind : std::uint8_t {
 struct AuditFinding {
     AuditKind kind;
     PersonId person;
-    Year year;  ///< année de la ligne de droits, ou de la date d'effet de la pension
+    Year year;  ///< année de la ligne de droits, de la date d'effet de la pension, ou du décès de l'assuré
 
     friend bool operator==(const AuditFinding&, const AuditFinding&) = default;
 };

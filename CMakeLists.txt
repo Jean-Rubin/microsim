@@ -44,6 +44,7 @@ add_library(microsim_core STATIC
   src/macro/hypotheses.cpp
   src/legislation/adaptation_rg.cpp
   src/legislation/lots_rg.cpp
+  src/legislation/reversion_rg.cpp
   src/legislation/module_rg.cpp
   src/legislation/audit.cpp
   src/engine/departure.cpp

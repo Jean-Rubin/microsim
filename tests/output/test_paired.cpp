@@ -79,6 +79,33 @@ std::vector<PersonRecord> records_without_plan(const Population& pop) {
     return r;
 }
 
+/// Extrait sans la réversion : la trajectoire, les droits et la pension propres.
+PersonRecord without_reversion(PersonRecord r) {
+    r.droits_reversion.clear();
+    std::erase_if(r.pensions, [](const auto& x) { return std::get<1>(x) == PensionKind::Reversion; });
+    return r;
+}
+
+/// Personnes unies, à un moment quelconque, à une personne concernée. Le recalcul
+/// d'une réversion ne lit que la pension propre du bénéficiaire, de l'assuré décédé et
+/// du partenaire du moment : le lien s'arrête au premier degré. La définition complète
+/// et la colonne `linked` des sorties relèvent de la tâche 10 de docs/plan-J2.md.
+std::vector<unsigned char> linked_to_concerned(const Population& pop) {
+    std::vector<unsigned char> linked(pop.size<Persons>(), 0);
+    const auto birth = pop.get<persons::BirthDate>();
+    for (const UnionId u : pop.table<Unions>().row_ids()) {
+        const PersonId a = pop.get<unions::PartnerA>()[u];
+        const PersonId b = pop.get<unions::PartnerB>()[u];
+        if (birth[b] >= kConcernedFrom) {
+            linked[a.value()] = 1;
+        }
+        if (birth[a] >= kConcernedFrom) {
+            linked[b.value()] = 1;
+        }
+    }
+    return linked;
+}
+
 /// Contrôles communs aux tests rapide et lent (points 7.1 à 7.3 et 7.5 du plan).
 void check_pair(std::uint32_t households, Year last) {
     const TestLegislation reform_law{aod_plus_12_months()};
@@ -150,7 +177,9 @@ void check_pair(std::uint32_t households, Year last) {
     const auto ra_states = records_without_plan(ref.pop);
     const auto rb_states = records_without_plan(reform.pop);
 
+    const auto linked = linked_to_concerned(ref.pop);
     std::size_t unconcerned = 0;
+    std::size_t reversion_only = 0;
     std::size_t at_departure = 0;
     std::size_t concerned_identical = 0;
     std::size_t legislation_only = 0;
@@ -169,7 +198,23 @@ void check_pair(std::uint32_t households, Year last) {
             ++decile_counts[static_cast<int>(x.generation)][static_cast<std::uint8_t>(*x.decile)];
         }
         // 7.1 : générations non concernées, trajectoires identiques bit à bit
-        // (épisodes, droits, pensions, journal, départ planifié).
+        // (épisodes, droits, pensions, journal, départ planifié). Depuis la tâche 9 de
+        // J2, la pension d'un conjoint concerné entre dans la réversion : pour une
+        // personne qui lui est liée, l'identité exclut la réversion, et elle seule.
+        if (!x.concerned && linked[i] != 0) {
+            CHECK(without_reversion(ra[i]) == without_reversion(rb[i]));
+            CHECK(x.departure_ref == x.departure_reform);
+            CHECK(x.pension_liq_ref == x.pension_liq_reform);
+            const bool same = ra[i] == rb[i];
+            CHECK(x.divergence_kind == (same ? DivergenceKind::None : DivergenceKind::LegislationOnly));
+            if (same) {
+                CHECK(x.pension_cumul_ref == x.pension_cumul_reform);
+            } else {
+                ++legislation_only;
+                ++reversion_only;
+            }
+            continue;
+        }
         if (!x.concerned) {
             ++unconcerned;
             CHECK(ra[i] == rb[i]);
@@ -185,10 +230,20 @@ void check_pair(std::uint32_t households, Year last) {
         CHECK(x.divergence_kind != DivergenceKind::Other);
         if (x.divergence_kind == DivergenceKind::LegislationOnly) {
             ++legislation_only;
-            REQUIRE(x.departure_ref.has_value());
             CHECK(x.departure_reform == x.departure_ref);
-            CHECK(x.divergence == x.departure_ref);
-            CHECK(*x.divergence >= kEffect);
+            if (without_reversion(ra_states[i]) == without_reversion(rb_states[i])) {
+                ++reversion_only;
+                CHECK(x.pension_liq_ref == x.pension_liq_reform);
+                continue;
+            }
+            REQUIRE(x.departure_ref.has_value());
+            CHECK(*x.departure_ref >= kEffect);
+            REQUIRE(x.divergence.has_value());
+            if (ra_states[i].droits_reversion == rb_states[i].droits_reversion) {
+                CHECK(x.divergence == x.departure_ref);
+            } else {
+                CHECK(*x.divergence <= *x.departure_ref);  // la réversion a pu s'ouvrir avant
+            }
             CHECK(ra_states[i].episodes == rb_states[i].episodes);
             CHECK(ra_states[i].droits == rb_states[i].droits);
             REQUIRE(x.pension_liq_ref.has_value());
@@ -245,6 +300,9 @@ void check_pair(std::uint32_t households, Year last) {
     }
     CHECK(counts[static_cast<std::size_t>(DivergenceKind::LegislationOnly)] ==
           static_cast<std::int64_t>(legislation_only));
+    if (last >= 2060y) {
+        CHECK(reversion_only > 0);  // la réforme atteint bien des conjoints
+    }
     static_cast<void>(concerned_identical);
 }
 
@@ -464,8 +522,10 @@ TEST_CASE("Monte Carlo : gain des nombres aléatoires communs (R = 16)", "[slow]
     }
     // Seuils (graine fixe, donc test déterministe ; mesures de plan-J1, tâche 11) :
     //
-    // 1. Générations non concernées (1950-1964) : trajectoires identiques, donc
-    //    D = 0 exactement dans chaque réplication.
+    // 1. Générations non concernées (1950-1964) : départs et pensions liquidées
+    //    identiques, donc D = 0 exactement dans chaque réplication. Le cumul des
+    //    pensions contient la réversion, que change un conjoint concerné (J2, tâche 9 ;
+    //    check_pair vérifie qu'aucune autre personne ne change) : il suit la règle 2.
     // 2. Générations concernées (1965-1975) : Var_indep / Var_crn ≥ 4, soit un
     //    écart-type de D au moins divisé par 2 par l'appariement. Mesuré : 10,2 au
     //    plus bas (âge au départ, 1973), 10⁴ au plus haut (pension à la liquidation).
@@ -491,10 +551,11 @@ TEST_CASE("Monte Carlo : gain des nombres aléatoires communs (R = 16)", "[slow]
             REQUIRE(st.sd_crn.has_value());
             const double var_crn = *st.sd_crn * *st.sd_crn;
             const double var_indep = *st.sd_indep * *st.sd_indep;
-            if (gi < 1965) {
+            if (gi < 1965 && ind != Indicator::PensionCumul) {
                 CHECK(st.mean_delta == 0.0);
                 CHECK(var_crn == 0.0);
             } else {
+                INFO("variances : " << var_indep << " / " << var_crn);
                 CHECK(var_indep >= 4.0 * var_crn);
             }
             if (var_indep > 0.0) {  // 0 : indicateur constant (générations sorties de l'emploi avant T0)

@@ -37,6 +37,7 @@ struct Filiations { using row_id = FiliationId; };
 struct Episodes { using row_id = EpisodeId; };
 struct DroitsRg { using row_id = DroitsRgId; };
 struct Pensions { using row_id = PensionId; };
+struct DroitsReversion { using row_id = DroitsReversionId; };
 struct AlignmentLog { using row_id = AlignmentLogId; };
 struct LegislationLog { using row_id = LegislationLogId; };
 
@@ -101,11 +102,13 @@ struct TrimestresCotises : Column<DroitsRg, Trimestres>, WriteOnce {};
 struct TrimestresAssimiles : Column<DroitsRg, Trimestres>, WriteOnce {};
 }  // namespace droits_rg
 
-// Pensions en cours de service : une ligne par (personne, régime, type).
+// Pensions : une ligne par (personne, régime, type, assuré d'origine).
 namespace pensions {
 struct Person : Column<Pensions, PersonId>, WriteOnce {};
 struct Regime : Column<Pensions, microsim::Regime>, WriteOnce {};
 struct Kind : Column<Pensions, PensionKind>, WriteOnce {};
+// Assuré d'origine : le défunt pour une réversion, la personne elle-même en droit propre.
+struct Origin : Column<Pensions, PersonId>, WriteOnce {};
 struct Start : Column<Pensions, Date>, WriteOnce {};  // date d'effet
 struct MonthlyAmount : Column<Pensions, Cents> {};  // montant mensuel brut courant
 // Montant mensuel brut à la date d'effet, avant toute revalorisation (tâche 11) :
@@ -117,7 +120,36 @@ struct AmountAtStart : Column<Pensions, Cents>, WriteOnce {};
 struct BaseAmount : Column<Pensions, Cents> {};     // avant maximum, sans surcote ni majoration de 10 %
 struct SurcoteAmount : Column<Pensions, Cents> {};  // part de surcote
 struct BaseAmountTauxPlein : Column<Pensions, Cents> {};  // BaseAmount sans décote (R. 353-6 CSS)
+// Pour une réversion : BaseAmount = BaseAmountTauxPlein = montant après ressources et
+// maximum, sans aucune majoration ; SurcoteAmount = 0. Le montant est recalculé par la
+// législation, pas revalorisé : les montants revalorisés sont dans DroitsReversion.
 }  // namespace pensions
+
+// Droits à réversion (J2, tâche 9) : une ligne par (bénéficiaire, défunt) dès le décès
+// d'un assuré qui a été marié au bénéficiaire. La ligne existe avant l'ouverture du
+// droit (EnAttente) et garde ce qu'il faut pour le calculer chaque année. La pension
+// servie est la ligne Pensions de même (Person, Origin), créée à l'ouverture. La part
+// du bénéficiaire ne s'y trouve pas : elle se déduit des mariages (Unions).
+namespace droits_reversion {
+struct Person : Column<DroitsReversion, PersonId>, WriteOnce {};  // bénéficiaire
+struct Origin : Column<DroitsReversion, PersonId>, WriteOnce {};  // défunt
+struct Etat : Column<DroitsReversion, EtatDroitReversion> {};
+struct DateEffet : Column<DroitsReversion, std::optional<Date>> {};  // absente : pas ouvert
+// Date à partir de laquelle la réversion n'est plus révisable, si elle est connue.
+struct DateDefinitive : Column<DroitsReversion, std::optional<Date>> {};
+struct EnfantsEus : Column<DroitsReversion, NombreEnfants> {};  // du bénéficiaire, à la date d'effet
+// Défunt : durée d'assurance et montants mensuels, revalorisés chaque 1er janvier. Pour
+// un assuré mort sans pension, nuls jusqu'à l'ouverture, où sa pension est calculée.
+struct DureeAssurance : Column<DroitsReversion, Trimestres> {};
+struct BaseAmount : Column<DroitsReversion, Cents> {};
+struct SurcoteAmount : Column<DroitsReversion, Cents> {};
+struct BaseAmountTauxPlein : Column<DroitsReversion, Cents> {};
+// Montant après réduction pour ressources, revalorisé ; nul sauf DefinitiveReduite.
+struct MontantReduit : Column<DroitsReversion, Cents> {};
+// Réversion servie pendant la dernière année simulée : somme des mensualités, qui
+// changent en cours d'année (ouverture, dernière révision, report d'une part).
+struct ServiAnnee : Column<DroitsReversion, Cents> {};
+}  // namespace droits_reversion
 
 // Journal de l'alignement démographique (tâche 7, engine/alignment.hpp) : une
 // ligne par (année, événement, sexe, bande d'âge atteint dans l'année) visée par
@@ -158,9 +190,14 @@ using EpisodesTable = Table<Episodes, episodes::Person, episodes::Start, episode
 using DroitsRgTable = Table<DroitsRg, droits_rg::Person, droits_rg::Year,
                             droits_rg::SalairePorteAuCompte, droits_rg::TrimestresCotises,
                             droits_rg::TrimestresAssimiles>;
-using PensionsTable = Table<Pensions, pensions::Person, pensions::Regime, pensions::Kind,
+using PensionsTable = Table<Pensions, pensions::Person, pensions::Regime, pensions::Kind, pensions::Origin,
                             pensions::Start, pensions::MonthlyAmount, pensions::AmountAtStart,
                             pensions::BaseAmount, pensions::SurcoteAmount, pensions::BaseAmountTauxPlein>;
+using DroitsReversionTable =
+    Table<DroitsReversion, droits_reversion::Person, droits_reversion::Origin, droits_reversion::Etat,
+          droits_reversion::DateEffet, droits_reversion::DateDefinitive, droits_reversion::EnfantsEus,
+          droits_reversion::DureeAssurance, droits_reversion::BaseAmount, droits_reversion::SurcoteAmount,
+          droits_reversion::BaseAmountTauxPlein, droits_reversion::MontantReduit, droits_reversion::ServiAnnee>;
 
 using AlignmentLogTable =
     Table<AlignmentLog, alignment_log::Year, alignment_log::Event, alignment_log::Sex, alignment_log::AgeMin,
@@ -172,11 +209,12 @@ using LegislationLogTable = Table<LegislationLog, legislation_log::Year, legisla
 
 /// Tables d'état de la population (SPEC.md § 4.1), dans un ordre figé.
 using StateTables = TypeList<PersonsTable, HouseholdsTable, UnionsTable, FiliationsTable,
-                             EpisodesTable, DroitsRgTable, PensionsTable>;
+                             EpisodesTable, DroitsRgTable, PensionsTable, DroitsReversionTable>;
 
 /// Toutes les tables de la population : l'état, puis les journaux de diagnostic.
 using AllTables = TypeList<PersonsTable, HouseholdsTable, UnionsTable, FiliationsTable,
-                           EpisodesTable, DroitsRgTable, PensionsTable, AlignmentLogTable, LegislationLogTable>;
+                           EpisodesTable, DroitsRgTable, PensionsTable, DroitsReversionTable, AlignmentLogTable,
+                           LegislationLogTable>;
 
 namespace detail {
 

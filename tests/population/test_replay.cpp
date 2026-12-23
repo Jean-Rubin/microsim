@@ -11,6 +11,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -43,7 +44,8 @@ Counts counts(const Population& pop) {
     for (const EpisodeState s : pop.get<episodes::State>()) {
         c.retirees += s == EpisodeState::Retirement ? 1U : 0U;
     }
-    c.pensions = pop.size<Pensions>();
+    // Droit propre : une pension par retraité (les réversions n'y sont pour rien).
+    c.pensions = static_cast<std::size_t>(std::ranges::count(pop.get<pensions::Kind>(), PensionKind::DroitPropre));
     for (const auto& d : pop.get<persons::PlannedRetirement>()) {
         c.planned += d ? 1U : 0U;
     }

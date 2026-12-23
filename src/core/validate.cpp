@@ -90,6 +90,17 @@ std::string_view invariant_name(InvariantId id) noexcept {
         case InvariantId::DroitsRgOutsideHistory: return "DroitsRgOutsideHistory";
         case InvariantId::RetirementWithoutPension: return "RetirementWithoutPension";
         case InvariantId::PensionWithoutRetirement: return "PensionWithoutRetirement";
+        case InvariantId::PensionOriginRef: return "PensionOriginRef";
+        case InvariantId::DroitsReversionPersonRef: return "DroitsReversionPersonRef";
+        case InvariantId::DroitsReversionOriginRef: return "DroitsReversionOriginRef";
+        case InvariantId::PensionOriginMismatch: return "PensionOriginMismatch";
+        case InvariantId::ReversionWithoutDroit: return "ReversionWithoutDroit";
+        case InvariantId::DroitsReversionWithoutPension: return "DroitsReversionWithoutPension";
+        case InvariantId::DroitsReversionWithoutMarriage: return "DroitsReversionWithoutMarriage";
+        case InvariantId::DroitsReversionDuplicate: return "DroitsReversionDuplicate";
+        case InvariantId::DroitsReversionOriginAlive: return "DroitsReversionOriginAlive";
+        case InvariantId::DroitsReversionInconsistent: return "DroitsReversionInconsistent";
+        case InvariantId::DroitsReversionBeforeReplay: return "DroitsReversionBeforeReplay";
     }
     return {};
 }
@@ -153,7 +164,19 @@ ViolationEntity entity_of(InvariantId id) noexcept {
         case InvariantId::PensionDuplicate:
         case InvariantId::PensionBeforeReplay:
         case InvariantId::PensionWithoutRetirement:
+        case InvariantId::PensionOriginRef:
+        case InvariantId::PensionOriginMismatch:
+        case InvariantId::ReversionWithoutDroit:
             return ViolationEntity::Pension;
+        case InvariantId::DroitsReversionPersonRef:
+        case InvariantId::DroitsReversionOriginRef:
+        case InvariantId::DroitsReversionWithoutPension:
+        case InvariantId::DroitsReversionWithoutMarriage:
+        case InvariantId::DroitsReversionDuplicate:
+        case InvariantId::DroitsReversionOriginAlive:
+        case InvariantId::DroitsReversionInconsistent:
+        case InvariantId::DroitsReversionBeforeReplay:
+            return ViolationEntity::DroitsReversion;
         case InvariantId::AlignmentLogOverlap:
         case InvariantId::AlignmentLogInconsistent:
             return ViolationEntity::AlignmentLog;
@@ -175,6 +198,7 @@ static_assert(std::is_same_v<std::variant_alternative_t<4, EntityRef>, DroitsRgI
 static_assert(std::is_same_v<std::variant_alternative_t<5, EntityRef>, PensionId>);
 static_assert(std::is_same_v<std::variant_alternative_t<6, EntityRef>, AlignmentLogId>);
 static_assert(std::is_same_v<std::variant_alternative_t<7, EntityRef>, LegislationLogId>);
+static_assert(std::is_same_v<std::variant_alternative_t<8, EntityRef>, DroitsReversionId>);
 
 // --- Références : liste des contrôles et garde-fou de complétude ------------
 
@@ -197,6 +221,9 @@ using RefChecks = TypeList<RefCheck<persons::Household, InvariantId::PersonHouse
                            RefCheck<episodes::Person, InvariantId::EpisodePersonRef>,
                            RefCheck<droits_rg::Person, InvariantId::DroitsRgPersonRef>,
                            RefCheck<pensions::Person, InvariantId::PensionPersonRef>,
+                           RefCheck<pensions::Origin, InvariantId::PensionOriginRef>,
+                           RefCheck<droits_reversion::Person, InvariantId::DroitsReversionPersonRef>,
+                           RefCheck<droits_reversion::Origin, InvariantId::DroitsReversionOriginRef>,
                            RefCheck<legislation_log::Person, InvariantId::LegislationLogPersonRef>>;
 
 template <class C, class Checks>
@@ -235,7 +262,7 @@ static_assert(AllRefColumns<AllTables>::count == list_size_v<RefChecks>,
 using Mask = std::vector<unsigned char>;  // 1 : la ligne passe à la phase B
 
 struct Masks {
-    Mask persons, unions, filiations, episodes, droits_rg, pensions, legislation_log;
+    Mask persons, unions, filiations, episodes, droits_rg, pensions, droits_reversion, legislation_log;
 
     Mask& of(Persons) noexcept { return persons; }
     Mask& of(Unions) noexcept { return unions; }
@@ -243,6 +270,7 @@ struct Masks {
     Mask& of(Episodes) noexcept { return episodes; }
     Mask& of(DroitsRg) noexcept { return droits_rg; }
     Mask& of(Pensions) noexcept { return pensions; }
+    Mask& of(DroitsReversion) noexcept { return droits_reversion; }
     Mask& of(LegislationLog) noexcept { return legislation_log; }
 };
 
@@ -265,6 +293,7 @@ public:
         masks_.episodes.assign(pop.size<Episodes>(), 1);
         masks_.droits_rg.assign(pop.size<DroitsRg>(), 1);
         masks_.pensions.assign(pop.size<Pensions>(), 1);
+        masks_.droits_reversion.assign(pop.size<DroitsReversion>(), 1);
         masks_.legislation_log.assign(pop.size<LegislationLog>(), 1);
     }
 
@@ -276,6 +305,7 @@ public:
         check_episodes();
         check_droits_rg();
         check_pensions();
+        check_droits_reversion();
         check_alignment_log();
         check_legislation_log();
         std::ranges::sort(out_);
@@ -611,6 +641,7 @@ private:
         const auto person = tbl.get<pensions::Person>();
         const auto regime = tbl.get<pensions::Regime>();
         const auto kind = tbl.get<pensions::Kind>();
+        const auto origin = tbl.get<pensions::Origin>();
         const auto start = tbl.get<pensions::Start>();
         const auto amount = tbl.get<pensions::MonthlyAmount>();
         const auto amount_at_start = tbl.get<pensions::AmountAtStart>();
@@ -625,8 +656,13 @@ private:
             }
             const PersonId p = person[pn];
             const Date s = start[pn];
-            if (s < add_years(birth_[p], bounds_.min_liquidation_age)) {
+            const bool reversion = kind[pn] == PensionKind::Reversion;
+            if (s < add_years(birth_[p], reversion ? bounds_.min_reversion_age : bounds_.min_liquidation_age)) {
                 report(InvariantId::PensionBeforeMinAge, pn);
+            }
+            const std::optional<Date> origin_death = death_[origin[pn]];
+            if (reversion ? origin[pn] == p || !origin_death || *origin_death >= s : origin[pn] != p) {
+                report(InvariantId::PensionOriginMismatch, pn);
             }
             if (s > as_of_) {
                 report(InvariantId::PensionAfterAsOf, pn);
@@ -648,22 +684,68 @@ private:
             }
         }
 
-        // Doublons (personne, régime, type) : la seconde ligne est signalée.
+        // Doublons (personne, régime, type, origine) : la seconde ligne est signalée.
         const auto by_person = group_by<pensions::Person>(tbl, pop_.size<Persons>());
-        std::vector<std::tuple<Regime, PensionKind, PensionId>> group;
+        std::vector<std::pair<std::tuple<Regime, PensionKind, PersonId>, PensionId>> group;
         for (const auto p : pop_.table<Persons>().row_ids()) {
             group.clear();
             for (const PensionId pn : by_person[p]) {
                 if (ok(mask, pn)) {
-                    group.emplace_back(regime[pn], kind[pn], pn);
+                    group.emplace_back(std::tuple{regime[pn], kind[pn], origin[pn]}, pn);
                 }
             }
             std::ranges::sort(group);
             for (std::size_t i = 1; i < group.size(); ++i) {
-                if (std::get<0>(group[i]) == std::get<0>(group[i - 1]) &&
-                    std::get<1>(group[i]) == std::get<1>(group[i - 1])) {
-                    report(InvariantId::PensionDuplicate, std::get<2>(group[i]));
+                if (group[i].first == group[i - 1].first) {
+                    report(InvariantId::PensionDuplicate, group[i].second);
                 }
+            }
+        }
+    }
+
+    void check_droits_reversion() {
+        const auto& tbl = pop_.table<DroitsReversion>();
+        const auto person = tbl.get<droits_reversion::Person>();
+        const auto origin = tbl.get<droits_reversion::Origin>();
+        const auto etat = tbl.get<droits_reversion::Etat>();
+        const auto effet = tbl.get<droits_reversion::DateEffet>();
+        const auto definitive = tbl.get<droits_reversion::DateDefinitive>();
+        const auto enfants = tbl.get<droits_reversion::EnfantsEus>();
+        const auto duree = tbl.get<droits_reversion::DureeAssurance>();
+        const auto base = tbl.get<droits_reversion::BaseAmount>();
+        const auto surcote = tbl.get<droits_reversion::SurcoteAmount>();
+        const auto base_taux_plein = tbl.get<droits_reversion::BaseAmountTauxPlein>();
+        const auto reduit = tbl.get<droits_reversion::MontantReduit>();
+        const auto servi = tbl.get<droits_reversion::ServiAnnee>();
+
+        std::vector<std::tuple<PersonId, PersonId, DroitsReversionId>> keys;
+        keys.reserve(tbl.size());
+        for (const auto r : tbl.row_ids()) {
+            if (!ok(masks_.droits_reversion, r)) {
+                continue;
+            }
+            keys.emplace_back(person[r], origin[r], r);
+            if (origin[r] == person[r] || !death_[origin[r]]) {
+                report(InvariantId::DroitsReversionOriginAlive, r);
+            }
+            const EtatDroitReversion e = etat[r];
+            const bool ouvert = effet[r].has_value();
+            const bool etat_ok = ouvert == (e != EtatDroitReversion::EnAttente) &&
+                                 (!ouvert || *effet[r] <= as_of_) &&
+                                 (e == EtatDroitReversion::EnAttente || e == EtatDroitReversion::Revisable ||
+                                  definitive[r].has_value()) &&
+                                 (e == EtatDroitReversion::DefinitiveReduite || reduit[r] == Cents{0});
+            const bool montants_ok = base[r] >= Cents{0} && surcote[r] >= Cents{0} && base_taux_plein[r] >= base[r] &&
+                                     reduit[r] >= Cents{0} && servi[r] >= Cents{0} && duree[r] >= Trimestres{0} &&
+                                     enfants[r] >= NombreEnfants{0};
+            if (!etat_ok || !montants_ok) {
+                report(InvariantId::DroitsReversionInconsistent, r);
+            }
+        }
+        std::ranges::sort(keys);
+        for (std::size_t i = 1; i < keys.size(); ++i) {
+            if (std::get<0>(keys[i]) == std::get<0>(keys[i - 1]) && std::get<1>(keys[i]) == std::get<1>(keys[i - 1])) {
+                report(InvariantId::DroitsReversionDuplicate, std::get<2>(keys[i]));
             }
         }
     }
@@ -861,6 +943,44 @@ std::vector<Violation> validate_droits(const Population& pop) {
             out.push_back(Violation{InvariantId::PensionWithoutRetirement, r});
         }
     }
+
+    // 3. Droit à réversion ouvert <=> pension de réversion, à la même date ; un mariage
+    // entre le bénéficiaire et le défunt.
+    const auto& rv = pop.table<DroitsReversion>();
+    const auto rv_person = rv.get<droits_reversion::Person>();
+    const auto rv_origin = rv.get<droits_reversion::Origin>();
+    const auto rv_effet = rv.get<droits_reversion::DateEffet>();
+    const auto by_person_rv = group_by<droits_reversion::Person>(rv, n);
+    const auto pn_origin = pn.get<pensions::Origin>();
+    const auto& un = pop.table<Unions>();
+    const auto by_person_un = group_by<unions::PartnerA, unions::PartnerB>(un, n);
+    for (const PensionId r : pn.row_ids()) {
+        if (pn_kind[r] != PensionKind::Reversion || !valid(pn_person[r])) {
+            continue;
+        }
+        if (std::ranges::none_of(by_person_rv[pn_person[r]], [&](DroitsReversionId d) {
+                return rv_origin[d] == pn_origin[r] && rv_effet[d] == pn_start[r];
+            })) {
+            out.push_back(Violation{InvariantId::ReversionWithoutDroit, r});
+        }
+    }
+    for (const DroitsReversionId d : rv.row_ids()) {
+        const PersonId p = rv_person[d];
+        if (!valid(p)) {
+            continue;
+        }
+        if (rv_effet[d] && std::ranges::none_of(by_person_pn[p], [&](PensionId r) {
+                return pn_kind[r] == PensionKind::Reversion && pn_origin[r] == rv_origin[d] && pn_start[r] == *rv_effet[d];
+            })) {
+            out.push_back(Violation{InvariantId::DroitsReversionWithoutPension, d});
+        }
+        if (std::ranges::none_of(by_person_un[p], [&](UnionId u) {
+                return un.get<unions::MarriageDate>()[u] &&
+                       (un.get<unions::PartnerA>()[u] == rv_origin[d] || un.get<unions::PartnerB>()[u] == rv_origin[d]);
+            })) {
+            out.push_back(Violation{InvariantId::DroitsReversionWithoutMarriage, d});
+        }
+    }
     std::ranges::sort(out);
     out.erase(std::ranges::unique(out).begin(), out.end());
     return out;
@@ -876,6 +996,9 @@ std::vector<Violation> validate(const PopulationBeforeReplay& before, const Vali
     }
     for (const auto pn : pop.table<Pensions>().row_ids()) {
         out.push_back(Violation{InvariantId::PensionBeforeReplay, pn});
+    }
+    for (const auto r : pop.table<DroitsReversion>().row_ids()) {
+        out.push_back(Violation{InvariantId::DroitsReversionBeforeReplay, r});
     }
     std::ranges::sort(out);
     return out;

@@ -14,6 +14,7 @@
 #include "microsim/engine/view.hpp"
 #include "microsim/legislation/audit.hpp"
 #include "microsim/legislation/module_rg.hpp"
+#include "microsim/population/coverage.hpp"
 #include "microsim/population/replay.hpp"
 #include "microsim/population/validate.hpp"
 #include "microsim/table/group_index.hpp"
@@ -134,18 +135,23 @@ TEST_CASE("simulation complète 2020-2070, 10⁴ individus : aucune violation, a
     legislation::LotLiquidationRg liq;
     const legislation::FamillesRg liens = familles(pop);
     legislation::LotEnfantsRg enfants;
+    std::vector<PensionId> departs;
     for (std::size_t r = pensions_t0; r < pop.size<Pensions>(); ++r) {
         const PensionId id{static_cast<PensionId::rep>(r)};
+        if (pop.get<pensions::Kind>()[id] != PensionKind::DroitPropre) {
+            continue;
+        }
+        departs.push_back(id);
         enfants.ajouter(liens, pop.get<pensions::Person>()[id], pop.get<pensions::Start>()[id]);
     }
     REQUIRE(enfants.executer(ctx).has_value());
     std::map<int, std::size_t> by_age;
-    for (std::size_t r = pensions_t0; r < pop.size<Pensions>(); ++r) {
-        const PensionId id{static_cast<PensionId::rep>(r)};
+    for (std::size_t i = 0; i < departs.size(); ++i) {
+        const PensionId id = departs[i];
         const PersonId p = pop.get<pensions::Person>()[id];
         const Date start = pop.get<pensions::Start>()[id];
         ++by_age[age_on(birth[p], start)];
-        liq.ouvrir(p, birth[p], start, enfants.total(r - pensions_t0));
+        liq.ouvrir(p, birth[p], start, enfants.total(i));
         liq.carriere(dr, dr_groups[p]);
         liq.fermer();
     }
@@ -154,7 +160,7 @@ TEST_CASE("simulation complète 2020-2070, 10⁴ individus : aucune violation, a
     for (std::size_t i = 0; i < liq.size(); ++i) {
         with_decote += liq.trimestres_decote(i) > Trimestres{0} ? 1U : 0U;
     }
-    const std::size_t departures = pop.size<Pensions>() - pensions_t0;
+    const std::size_t departures = departs.size();
     CHECK(departures > slow_test_size(1'000));
 
     std::ostringstream report;
@@ -167,6 +173,19 @@ TEST_CASE("simulation complète 2020-2070, 10⁴ individus : aucune violation, a
            << "\nâge au départ :";
     for (const auto& [age, count] : by_age) {
         report << " " << age << "→" << count;
+    }
+    // Situations de réversion (population/coverage.hpp).
+    const ReversionCoverage rv = reversion_coverage(pop);
+    report << "\nréversion :";
+    for (std::size_t c = 0; c < kReversionCaseCount; ++c) {
+        const auto cas = static_cast<ReversionCase>(c);
+        report << " " << reversion_case_name(cas) << " " << rv[c];
+        // Sous sanitizers la population est dix fois plus petite : les cas rares peuvent
+        // manquer. SurvivantEnMenage n'existe pas encore (coverage.hpp).
+        if (slow_test_size(10) == 10 && cas != ReversionCase::SurvivantEnMenage) {
+            INFO(reversion_case_name(cas));
+            CHECK(rv[c] > 0);
+        }
     }
     WARN(report.str());
 }

@@ -211,7 +211,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Traitement** : simplification documentée.
 - **Description** : le modèle ne connaît que la séparation. Pour un couple marié, elle vaut divorce le jour même : le mariage dure de `unions::MarriageDate` à `unions::End`. En droit, le mariage ne prend fin qu'au divorce définitif, souvent des mois ou des années après la séparation, et des époux séparés de fait peuvent ne jamais divorcer. La séparation de corps n'est pas représentée.
 - **Justification** : la population ne suit pas la procédure de divorce. L'ouverture du droit à réversion n'en dépend pas, puisque le conjoint divorcé est assimilé au conjoint survivant.
-- **Biais attendu** : durée des mariages rompus sous-estimée, donc part de réversion de l'ex-conjoint sous-estimée en cas de partage, au profit des autres ayants droit. Remariage possible plus tôt qu'en droit (à partir de la tâche 4 de J2). Sans effet sur les pensions tant que la réversion n'est pas codée (tâches 8 et 9).
+- **Biais attendu** : durée des mariages rompus sous-estimée, donc part de réversion de l'ex-conjoint sous-estimée en cas de partage, au profit des autres ayants droit. Remariage possible plus tôt qu'en droit (à partir de la tâche 4 de J2). Les parts de réversion en dépendent depuis la tâche 9.
 - **Tests** : `tests/engine/test_matrimonial.cpp` (dates de fin et de mariage) ; partage à couvrir par les cas types de la tâche 8.
 - **Depuis** : J2, tâche 3.
 
@@ -298,3 +298,34 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Biais attendu** : réversions un peu surestimées quand le défunt était parti avec une décote. Rien d'autre si le défunt était parti à taux plein.
 - **Tests** : `test_rg_reversion.catala_fr` (cas 7 et 10) ; `tests/legislation/test_reversion.cpp`.
 - **Depuis** : J2, tâche 8.
+
+### EAD-028 — Réversion : droits antérieurs à 2014 et ressources reconstituées
+
+- **Référence** : CSS, art. L. 353-1 et R. 353-1 (LEGIARTI000038790257) ; circulaire CNAV n° 2005-17, § 14 et 31. Barèmes : `legislation/baremes/reversion_minimum.csv` et `reversion_plafond_majoration.csv`, qui commencent en avril 2013.
+- **Traitement** : simplification documentée.
+- **Description** :
+  - au rejeu, aucune réversion ne s'ouvre avant le 1er janvier 2014 (`kPremiereReversion`). Un droit né plus tôt s'ouvre ce jour-là, avec les règles en vigueur et la pension du défunt revalorisée jusque-là. Les règles d'avant le 1er juillet 2004 (deux ans de mariage, cumul limité) ne sont pas reconstituées ;
+  - les pensions comptées dans les ressources des 3 ou 12 mois précédents le sont au montant de l'année du calcul, y compris pour les mois de l'année précédente ;
+  - la majoration de 10 % est retirée des ressources par min(pension servie, pension de base + surcote). Quand le maximum de la pension s'applique, une part de la majoration peut y rester ;
+  - les réversions que perçoit le partenaire du bénéficiaire ne comptent pas dans les ressources du ménage ;
+  - une union qui commence le jour même du calcul ne compte pas encore.
+- **Justification** : les barèmes lus ne remontent pas plus haut, et la population de phase 1 est synthétique (EAD-001). Le reste évite de garder l'historique mensuel des pensions, et de faire dépendre l'une de l'autre les réversions de deux partenaires.
+- **Biais attendu** : date d'effet fausse, et ressources examinées trop tard, pour les veuvages antérieurs à 2014. Ressources surestimées d'un quart à une revalorisation annuelle sur la fenêtre, donc réversions un peu sous-estimées. Ressources sous-estimées quand le partenaire est lui-même veuf.
+- **Tests** : `tests/legislation/test_reversion_simulation.cpp` ; audit par recalcul complet.
+- **Depuis** : J2, tâche 9.
+
+### EAD-029 — Réversion : dates de réexamen, nouvelle demande, extinction
+
+- **Référence** : CSS, art. R. 353-1-1 (révision, date définitive) et R. 353-7 (date d'effet) ; circulaire CNAV n° 2005-17, § 32 (§ 321 : rétablissement ; § 322 : après la dernière révision, aucun événement ne modifie plus le montant) ; circulaire n° 105/90, § 22.
+- **Traitement** : simplification documentée. En droit, la révision prend effet le premier jour du mois qui suit la variation des ressources, appréciées sur trois mois.
+- **Description** :
+  - une réversion révisable est réexaminée chaque 1er janvier, à la date d'effet de la pension personnelle du bénéficiaire, à la date définitive, et le mois qui suit le décès d'un autre ayant droit. Un changement de salaire ou de ménage en cours d'année attend le 1er janvier ;
+  - après un rejet pour ressources, une nouvelle demande est déposée chaque 1er janvier, sans limite de durée ;
+  - une réversion suspendue garde sa ligne avec un montant nul. Elle est rétablie d'elle-même au réexamen suivant si les ressources le permettent, alors que le droit demande une requête ;
+  - une réversion suspendue à la date définitive est éteinte pour toujours (`Eteinte`) ;
+  - quand un ayant droit meurt après que la réversion d'un autre a été réduite à titre définitif, sa part s'ajoute au montant réduit, sans nouvel examen des ressources. L'accroissement est l'écart entre les deux montants entiers, sans et avec le report ;
+  - la majoration de 11,1 % est recalculée aux mêmes dates : elle peut commencer jusqu'à un an après les 67 ans.
+- **Justification** : le pas annuel du modèle. La nouvelle demande évite qu'un rejet pendant l'activité prive du droit à la retraite, ce qu'aucun texte ne prévoit.
+- **Biais attendu** : retard de six mois en moyenne sur les variations de ressources, dans les deux sens. Trop de réversions rétablies ou redemandées. Majoration de 11,1 % versée six mois trop tard en moyenne.
+- **Tests** : `tests/legislation/test_reversion_simulation.cpp` (rejets puis ouverture, report de part) ; `tests/engine/test_simulate_full.cpp` (situations présentes sur 10⁴ personnes).
+- **Depuis** : J2, tâche 9.

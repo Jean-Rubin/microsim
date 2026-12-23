@@ -121,6 +121,7 @@ using FiliationId = Id<struct FiliationTag>;
 using EpisodeId = Id<struct EpisodeTag>;
 using DroitsRgId = Id<struct DroitsRgTag>;
 using PensionId = Id<struct PensionTag>;
+using DroitsReversionId = Id<struct DroitsReversionTag>;
 using AlignmentLogId = Id<struct AlignmentLogTag>;
 using LegislationLogId = Id<struct LegislationLogTag>;
 

@@ -23,7 +23,8 @@
 //   - pension cumulée : pour chaque mois m d'une année simulée, si le 1er de m
 //     est postérieur ou égal à la date d'effet et antérieur au décès, le montant
 //     mensuel en vigueur pendant l'année (revalorisé au 1er janvier) ; arrondi
-//     après conversion, une fois par (pension, année) ;
+//     après conversion, une fois par (pension, année). Droit propre et réversion ;
+//     pour celle-ci, les mensualités de l'année sont dans droits_reversion::ServiAnnee ;
 //   - jours d'emploi : jours en emploi salarié (privé ou public) du bilan, sur
 //     [1/1/T0, 1/1/(dernière année + 1)).
 

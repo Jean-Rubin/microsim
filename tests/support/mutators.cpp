@@ -124,6 +124,17 @@ Graft graft(Population& pop) {
     const PersonId retiree = add_person(pop, add_household(pop), ago(80), ago(2));
     add_pension(pop, retiree, ago(15), Cents{120'000});
 
+    // Veuve de 70 ans, réversion ouverte depuis 3 ans ; veuf de 40 ans, droit en attente.
+    const PersonId widow = add_person(pop, add_household(pop), ago(70));
+    const PersonId husband = add_person(pop, add_household(pop), ago(72), plus_days(ago(3), -20), Sex::Male);
+    add_union(pop, widow, husband, ago(40), plus_days(ago(3), -20), UnionEndReason::Widowhood, ago(39));
+    add_droits_reversion(pop, widow, husband, ago(3));
+    add_reversion(pop, widow, husband, ago(3), Cents{54'000});
+    const PersonId widower = add_person(pop, add_household(pop), ago(40), std::nullopt, Sex::Male);
+    const PersonId wife = add_person(pop, add_household(pop), ago(41), ago(1));
+    add_union(pop, widower, wife, ago(15), ago(1), UnionEndReason::Widowhood, ago(10));
+    add_droits_reversion(pop, widower, wife);
+
     // Journal d'alignement : deux bandes contiguës de l'année précédente.
     add_alignment_log(pop, y - years{1}, DemographicEvent::Death, Sex::Male, 60, 64, Count{12}, 0.9);
     add_alignment_log(pop, y - years{1}, DemographicEvent::Death, Sex::Male, 65, 69, Count{20}, 1.1);
@@ -157,6 +168,9 @@ std::vector<PersonId> unlinked_persons(const Population& pop, bool alive_only) {
     for (const PersonId p : pop.get<episodes::Person>()) mark(p);
     for (const PersonId p : pop.get<droits_rg::Person>()) mark(p);
     for (const PersonId p : pop.get<pensions::Person>()) mark(p);
+    for (const PersonId p : pop.get<pensions::Origin>()) mark(p);
+    for (const PersonId p : pop.get<droits_reversion::Person>()) mark(p);
+    for (const PersonId p : pop.get<droits_reversion::Origin>()) mark(p);
     for (const PersonId p : pop.get<legislation_log::Person>()) mark(p);
     std::vector<PersonId> out;
     for (const PersonId p : pop.table<Persons>().row_ids()) {
@@ -653,10 +667,21 @@ Mutation salaire_porte_au_compte_negative(Population pop) {
 
 // --- Pensions ---------------------------------------------------------------------
 
-/// Date d'effet avancée juste avant l'âge minimal : plus tôt, donc toujours avant
-/// le décès et la date d'observation.
+std::vector<PensionId> pensions_of_kind(const Population& pop, PensionKind kind) {
+    std::vector<PensionId> out;
+    for (const PensionId pn : pop.table<Pensions>().row_ids()) {
+        if (pop.get<pensions::Kind>()[pn] == kind) {
+            out.push_back(pn);
+        }
+    }
+    return out;
+}
+
+/// Date d'effet d'un droit propre avancée juste avant l'âge minimal : plus tôt, donc
+/// toujours avant le décès et la date d'observation. (Une réversion avancée avant la
+/// majorité précéderait aussi le décès de l'assuré : test direct dans test_validate.cpp.)
 Mutation pension_before_min_age(Population pop) {
-    const PensionId pn = choose(rows_of<Pensions>(pop));
+    const PensionId pn = choose(pensions_of_kind(pop, PensionKind::DroitPropre));
     const Date birth = pop.get<persons::BirthDate>()[pop.get<pensions::Person>()[pn]];
     pop.get_mut<pensions::Start>()[pn] = plus_days(add_years(birth, kBounds.min_liquidation_age), -draw(1, 30));
     return {std::move(pop), pn};
@@ -722,12 +747,57 @@ Mutation pension_base_taux_plein_below_base(Population pop) {
     return {std::move(pop), pn};
 }
 
-/// Copie d'une pension : même (personne, régime, type) ; la copie est signalée.
+/// Copie d'une pension : même (personne, régime, type, origine) ; la copie est signalée.
 Mutation pension_duplicate(Population pop) {
-    const PensionId pn = choose(rows_of<Pensions>(pop));
-    const PensionId copy = add_pension(pop, pop.get<pensions::Person>()[pn], pop.get<pensions::Start>()[pn],
-                                       pop.get<pensions::MonthlyAmount>()[pn]);
+    const PensionId pn = choose(pensions_of_kind(pop, coin() ? PensionKind::DroitPropre : PensionKind::Reversion));
+    const PersonId p = pop.get<pensions::Person>()[pn];
+    const PersonId origin = pop.get<pensions::Origin>()[pn];
+    const Date start = pop.get<pensions::Start>()[pn];
+    const Cents amount = pop.get<pensions::MonthlyAmount>()[pn];
+    const PensionId copy = origin == p ? add_pension(pop, p, start, amount) : add_reversion(pop, p, origin, start, amount);
     return {std::move(pop), copy};
+}
+
+/// Droit propre attribué à une autre personne, ou réversion d'un assuré vivant ou de soi-même.
+Mutation pension_origin_mismatch(Population pop, const Graft& g) {
+    const bool reversion = coin();
+    const PensionId pn = choose(pensions_of_kind(pop, reversion ? PensionKind::Reversion : PensionKind::DroitPropre));
+    pop.get_mut<pensions::Origin>()[pn] = reversion && coin() ? pop.get<pensions::Person>()[pn] : g.lone;
+    return {std::move(pop), pn};
+}
+
+// --- Droits à réversion -------------------------------------------------------------
+
+Mutation droits_reversion_duplicate(Population pop) {
+    const DroitsReversionId r = choose(rows_of<DroitsReversion>(pop));
+    const DroitsReversionId copy =
+        add_droits_reversion(pop, pop.get<droits_reversion::Person>()[r], pop.get<droits_reversion::Origin>()[r],
+                             pop.get<droits_reversion::DateEffet>()[r]);
+    return {std::move(pop), copy};
+}
+
+Mutation droits_reversion_origin_alive(Population pop, const Graft& g) {
+    const DroitsReversionId r = choose(rows_of<DroitsReversion>(pop));
+    pop.get_mut<droits_reversion::Origin>()[r] = coin() ? g.lone : pop.get<droits_reversion::Person>()[r];
+    return {std::move(pop), r};
+}
+
+/// Une seule incohérence, tirée parmi celles que l'invariant énumère.
+Mutation droits_reversion_inconsistent(Population pop) {
+    const DroitsReversionId r = choose(rows_of<DroitsReversion>(pop));
+    const bool open = pop.get<droits_reversion::DateEffet>()[r].has_value();
+    switch (draw(0, 5)) {
+        case 0:
+            pop.get_mut<droits_reversion::Etat>()[r] =
+                open ? EtatDroitReversion::EnAttente : EtatDroitReversion::Revisable;
+            break;
+        case 1: pop.get_mut<droits_reversion::Etat>()[r] = EtatDroitReversion::Eteinte; break;  // sans date définitive
+        case 2: pop.get_mut<droits_reversion::MontantReduit>()[r] = Cents{draw(1, 100'000)}; break;
+        case 3: pop.get_mut<droits_reversion::BaseAmountTauxPlein>()[r] = Cents{draw(0, 99'999)}; break;
+        case 4: pop.get_mut<droits_reversion::ServiAnnee>()[r] = Cents{-draw(1, 100'000)}; break;
+        default: pop.get_mut<droits_reversion::DureeAssurance>()[r] = Trimestres{-1}; break;
+    }
+    return {std::move(pop), r};
 }
 
 // --- Journal d'alignement -------------------------------------------------------
@@ -829,6 +899,11 @@ Mutation mutate(InvariantId id, Population pop) {
         case InvariantId::DroitsRgPersonRef: return break_reference<droits_rg::Person>(std::move(pop));
         case InvariantId::PensionPersonRef: return break_reference<pensions::Person>(std::move(pop));
         case InvariantId::LegislationLogPersonRef: return break_reference<legislation_log::Person>(std::move(pop));
+        case InvariantId::PensionOriginRef: return break_reference<pensions::Origin>(std::move(pop));
+        case InvariantId::DroitsReversionPersonRef:
+            return break_reference<droits_reversion::Person>(std::move(pop));
+        case InvariantId::DroitsReversionOriginRef:
+            return break_reference<droits_reversion::Origin>(std::move(pop));
         case InvariantId::PlannedRetirementInvalid: return planned_retirement_invalid(std::move(pop), g);
         case InvariantId::LegislationLogInconsistent: return legislation_log_inconsistent(std::move(pop));
         case InvariantId::AgeOutOfRange: return age_out_of_range(std::move(pop));
@@ -866,6 +941,10 @@ Mutation mutate(InvariantId id, Population pop) {
         case InvariantId::PensionComponentNegative: return pension_component_negative(std::move(pop));
         case InvariantId::PensionBaseTauxPleinBelowBase: return pension_base_taux_plein_below_base(std::move(pop));
         case InvariantId::PensionDuplicate: return pension_duplicate(std::move(pop));
+        case InvariantId::PensionOriginMismatch: return pension_origin_mismatch(std::move(pop), g);
+        case InvariantId::DroitsReversionDuplicate: return droits_reversion_duplicate(std::move(pop));
+        case InvariantId::DroitsReversionOriginAlive: return droits_reversion_origin_alive(std::move(pop), g);
+        case InvariantId::DroitsReversionInconsistent: return droits_reversion_inconsistent(std::move(pop));
         case InvariantId::EpisodeGap: return episode_gap(std::move(pop));
         case InvariantId::AliveWithoutOpenEpisode: return alive_without_open_episode(std::move(pop));
         case InvariantId::AlignmentLogOverlap: return alignment_log_overlap(std::move(pop));
@@ -874,6 +953,7 @@ Mutation mutate(InvariantId id, Population pop) {
         // seulement, testés dans tests/population/test_synthetic.cpp.
         case InvariantId::DroitsRgBeforeReplay:
         case InvariantId::PensionBeforeReplay:
+        case InvariantId::DroitsReversionBeforeReplay:
             RC_FAIL("invariant d'avant rejeu : pas de mutateur sur Population");
         // Cohérence épisodes ↔ droits : contrôlée par validate_droits, testée
         // directement dans tests/population/test_validate_droits.cpp (la greffe et
@@ -882,6 +962,9 @@ Mutation mutate(InvariantId id, Population pop) {
         case InvariantId::DroitsRgOutsideHistory:
         case InvariantId::RetirementWithoutPension:
         case InvariantId::PensionWithoutRetirement:
+        case InvariantId::ReversionWithoutDroit:
+        case InvariantId::DroitsReversionWithoutPension:
+        case InvariantId::DroitsReversionWithoutMarriage:
             RC_FAIL("invariant de cohérence des droits : pas de mutateur");
     }
     std::abort();

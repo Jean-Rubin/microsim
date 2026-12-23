@@ -1,0 +1,420 @@
+// Réversion dans la simulation (J2, tâche 9) : cycle des droits d'un conjoint survivant,
+// du décès au réexamen annuel, sur des populations construites à la main puis rejouées
+// de 2014 à 2019. Les règles de calcul elles-mêmes ont leurs cas types dans
+// test_reversion.cpp et legislation/regime_general/tests/.
+
+#include "support/engine_support.hpp"
+#include "support/population_gen.hpp"
+
+#include "microsim/engine/annual_schedule.hpp"
+#include "microsim/engine/simulate.hpp"
+#include "microsim/legislation/audit.hpp"
+#include "microsim/population/replay.hpp"
+#include "microsim/population/validate.hpp"
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdint>
+#include <cstdlib>
+#include <optional>
+#include <utility>
+#include <vector>
+
+namespace {
+
+using namespace microsim;
+using namespace microsim::testing;
+using namespace std::chrono;
+
+constexpr Date ymd(int y, unsigned m, unsigned d) { return sys_days{year{y} / month{m} / day{d}}; }
+
+constexpr Cents kSalaire{2'000'000};
+
+struct Vie {
+    Date naissance;
+    std::optional<Date> deces = std::nullopt;
+    std::optional<Date> emploi_du = std::nullopt;
+    std::optional<Date> emploi_au = std::nullopt;  ///< retraite ce jour-là si `retraite`
+    bool retraite = false;
+    Cents salaire = kSalaire;
+    Sex sexe = Sex::Female;
+};
+
+PersonId personne(Population& pop, const Vie& v) {
+    const PersonId p = add_person(pop, add_household(pop), v.naissance, v.deces, v.sexe);
+    if (v.emploi_du) {
+        add_episode(pop, p, *v.emploi_du, v.emploi_au ? v.emploi_au : v.deces, EpisodeState::EmploymentPrivate,
+                    v.salaire);
+    }
+    if (v.emploi_au) {
+        add_episode(pop, p, *v.emploi_au, v.deces, v.retraite ? EpisodeState::Retirement : EpisodeState::Inactivity,
+                    Cents{0});
+    }
+    return p;
+}
+
+/// Assuré né le 15/6/1945, carrière complète, retraité le 1/7/2008.
+PersonId retraite_decede(Population& pop, Date deces) {
+    return personne(pop, {.naissance = ymd(1945, 6, 15),
+                          .deces = deces,
+                          .emploi_du = ymd(1965, 7, 1),
+                          .emploi_au = ymd(2008, 7, 1),
+                          .retraite = true,
+                          .sexe = Sex::Male});
+}
+
+/// Mariage dissous par le décès de `b`.
+void veuvage(Population& pop, PersonId a, PersonId b, Date mariage) {
+    add_union(pop, a, b, mariage, pop.get<persons::DeathDate>()[b], UnionEndReason::Widowhood, mariage);
+}
+
+/// Population rejouée, valide, et conforme à l'audit.
+Population rejouer(Population pop) {
+    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, reference_legislation(), DepartureParams{});
+    REQUIRE(r.has_value());
+    const auto violations = validate(*r);
+    INFO(describe(violations));
+    REQUIRE(violations.empty());
+    REQUIRE(legislation::audit_legislation(*r, reference_legislation()).empty());
+    return std::move(*r);
+}
+
+std::optional<DroitsReversionId> droit(const Population& pop, PersonId p, PersonId defunt) {
+    for (const DroitsReversionId r : pop.table<DroitsReversion>().row_ids()) {
+        if (pop.get<droits_reversion::Person>()[r] == p && pop.get<droits_reversion::Origin>()[r] == defunt) {
+            return r;
+        }
+    }
+    return std::nullopt;
+}
+
+PensionId pension(const Population& pop, PersonId p, PersonId origine) {
+    for (const PensionId r : pop.table<Pensions>().row_ids()) {
+        if (pop.get<pensions::Person>()[r] == p && pop.get<pensions::Origin>()[r] == origine) {
+            return r;
+        }
+    }
+    FAIL("pension absente");
+    std::abort();
+}
+
+/// a et b égaux à `tolerance` centimes près (arrondis successifs).
+bool proches(Cents a, Cents b, std::int64_t tolerance = 1) { return std::abs(a.value() - b.value()) <= tolerance; }
+
+/// 54 % (D. 353-1) de la pension de base et de la surcote du défunt.
+Cents taux_54(Cents assiette) { return Cents{(assiette.value() * 54 + 50) / 100}; }
+
+/// Assiette de la réversion sur la pension du défunt, et dans la ligne de droits.
+Cents assiette(const Population& pop, PensionId r) {
+    return pop.get<pensions::BaseAmount>()[r] + pop.get<pensions::SurcoteAmount>()[r];
+}
+Cents assiette(const Population& pop, DroitsReversionId r) {
+    return pop.get<droits_reversion::BaseAmount>()[r] + pop.get<droits_reversion::SurcoteAmount>()[r];
+}
+
+}  // namespace
+
+TEST_CASE("réversion simulée : décès de l'assuré dans l'année", "[fast][legislation][reversion]") {
+    // Le mari, retraité, meurt le 10/5/2019. La veuve a 64 ans et n'a jamais cotisé : la
+    // réversion prend effet le 1/6/2019, 54 % de la pension de base et de la
+    // surcote, sans minimum ni majoration de 11,1 % (67 ans). Sept mensualités, de juin à décembre.
+    Population pop{2020y};
+    const PersonId mari = retraite_decede(pop, ymd(2019, 5, 10));
+    const PersonId veuve = personne(pop, {.naissance = ymd(1955, 3, 20)});
+    veuvage(pop, veuve, mari, ymd(1975, 6, 1));
+    pop = rejouer(std::move(pop));
+
+    const auto r = droit(pop, veuve, mari);
+    REQUIRE(r.has_value());
+    CHECK(pop.get<droits_reversion::DateEffet>()[*r] == ymd(2019, 6, 1));
+    // Ni trimestre ni pension personnelle à demander, âge d'ouverture passé : définitive.
+    CHECK(pop.get<droits_reversion::Etat>()[*r] == EtatDroitReversion::DefinitiveEntiere);
+    const PensionId pn = pension(pop, veuve, mari);
+    const Cents base = assiette(pop, pension(pop, mari, mari));
+    CHECK(base > Cents{0});
+    CHECK(pop.get<pensions::Kind>()[pn] == PensionKind::Reversion);
+    CHECK(pop.get<pensions::Start>()[pn] == ymd(2019, 6, 1));
+    CHECK(proches(pop.get<pensions::AmountAtStart>()[pn], taux_54(base)));
+    CHECK(pop.get<droits_reversion::ServiAnnee>()[*r] == pop.get<pensions::AmountAtStart>()[pn] * std::int64_t{7});
+
+    // Simulée jusqu'en 2023 sans autre événement : la pension du défunt est revalorisée
+    // chaque 1er janvier (prix stables jusqu'en 2020, + 1,5 % par an ensuite), la
+    // réversion en reste à 54 %, et ses douze mensualités sont comptées. La veuve a
+    // 67 ans le 20/3/2022 : majoration de 11,1 % depuis le 1er janvier suivant.
+    const EngineParams params = quiet_params();
+    const AnnualScheduler scheduler = make_annual_scheduler(params, reference_legislation());
+    REQUIRE(simulate(pop, scheduler, SimulationOptions{.seed = rng::Seed{1}, .last_year = 2023y}).has_value());
+    REQUIRE(legislation::audit_legislation(pop, reference_legislation()).empty());
+    CHECK(proches(assiette(pop, *r), Cents{std::llround(static_cast<double>(base.value()) * 1.015 * 1.015 * 1.015)}, 3));
+    const Cents reversion = pop.get<pensions::BaseAmount>()[pn];
+    CHECK(proches(reversion, taux_54(assiette(pop, *r))));
+    CHECK(proches(pop.get<pensions::MonthlyAmount>()[pn], Cents{reversion.value() * 1111 / 1000}));
+    CHECK(proches(pop.get<droits_reversion::ServiAnnee>()[*r],
+                  Cents{pop.get<pensions::MonthlyAmount>()[pn].value() * 12 * 1000 / 1015}, 24));
+}
+
+TEST_CASE("réversion simulée : décès des deux conjoints la même année", "[fast][legislation][reversion]") {
+    Population pop{2020y};
+    // Huit mensualités, d'avril à novembre : la mensualité du mois du décès est due.
+    const PersonId mari = retraite_decede(pop, ymd(2019, 3, 10));
+    const PersonId veuve = personne(pop, {.naissance = ymd(1955, 3, 20), .deces = ymd(2019, 11, 20)});
+    veuvage(pop, veuve, mari, ymd(1975, 6, 1));
+    // Morte avant le premier jour possible (1/4/2019) : aucun droit.
+    const PersonId mari2 = retraite_decede(pop, ymd(2019, 3, 10));
+    const PersonId veuve2 = personne(pop, {.naissance = ymd(1955, 3, 20), .deces = ymd(2019, 3, 25)});
+    veuvage(pop, veuve2, mari2, ymd(1975, 6, 1));
+    pop = rejouer(std::move(pop));
+
+    const auto r = droit(pop, veuve, mari);
+    REQUIRE(r.has_value());
+    CHECK(pop.get<droits_reversion::DateEffet>()[*r] == ymd(2019, 4, 1));
+    const PensionId pn = pension(pop, veuve, mari);
+    CHECK(pop.get<droits_reversion::ServiAnnee>()[*r] == pop.get<pensions::AmountAtStart>()[pn] * std::int64_t{8});
+    // Plus rien ne change après le décès : pas de revalorisation au 1/1/2020.
+    CHECK(pop.get<pensions::MonthlyAmount>()[pn] == pop.get<pensions::AmountAtStart>()[pn]);
+    CHECK(pop.size<DroitsReversion>() == 1);
+}
+
+TEST_CASE("réversion simulée : veuvage avant 55 ans", "[fast][legislation][reversion]") {
+    Population pop{2020y};
+    const PersonId mari = retraite_decede(pop, ymd(2014, 5, 5));
+    // 55 ans le 20/7/2017 : ouverture au 1/8/2017.
+    const PersonId veuve = personne(pop, {.naissance = ymd(1962, 7, 20)});
+    veuvage(pop, veuve, mari, ymd(1985, 6, 1));
+    // 49 ans à T0 : droit en attente, montants du défunt revalorisés.
+    const PersonId mari2 = retraite_decede(pop, ymd(2014, 5, 5));
+    const PersonId jeune = personne(pop, {.naissance = ymd(1970, 7, 20)});
+    veuvage(pop, jeune, mari2, ymd(1995, 6, 1));
+    pop = rejouer(std::move(pop));
+
+    const auto r = droit(pop, veuve, mari);
+    REQUIRE(r.has_value());
+    CHECK(pop.get<droits_reversion::DateEffet>()[*r] == ymd(2017, 8, 1));
+    const PensionId pn = pension(pop, veuve, mari);
+    CHECK(pop.get<pensions::Start>()[pn] == ymd(2017, 8, 1));
+    CHECK(proches(pop.get<pensions::MonthlyAmount>()[pn], taux_54(assiette(pop, *r))));
+
+    const auto attente = droit(pop, jeune, mari2);
+    REQUIRE(attente.has_value());
+    CHECK(pop.get<droits_reversion::Etat>()[*attente] == EtatDroitReversion::EnAttente);
+    CHECK_FALSE(pop.get<droits_reversion::DateEffet>()[*attente].has_value());
+    CHECK(pop.get<droits_reversion::BaseAmount>()[*attente] == pop.get<droits_reversion::BaseAmount>()[*r]);
+    CHECK(pop.get<droits_reversion::ServiAnnee>()[*attente] == Cents{0});
+    CHECK(pop.size<Pensions>() == 3);  // deux droits propres et une réversion
+}
+
+TEST_CASE("réversion simulée : plusieurs ex-conjoints et report de part", "[fast][legislation][reversion]") {
+    // Mariages du 1/1/1970 au 1/1/1985 (180 mois) et du 1/1/1990 au décès, le 15/12/2015
+    // (311 mois entiers). La seconde épouse meurt le 12/4/2018 : le 1/5/2018, la première
+    // reçoit la réversion entière, alors que ses droits sont définitifs depuis 2017.
+    // Une compagne non mariée (1986-1989) n'a aucun droit.
+    Population pop{2020y};
+    const PersonId assure = retraite_decede(pop, ymd(2015, 12, 15));
+    const PersonId premiere = personne(pop, {.naissance = ymd(1955, 1, 20)});
+    const PersonId compagne = personne(pop, {.naissance = ymd(1955, 1, 20)});
+    const PersonId seconde = personne(pop, {.naissance = ymd(1955, 1, 20), .deces = ymd(2018, 4, 12)});
+    // Âge minimal d'union : 1970 est trop tôt pour une personne née en 1955.
+    pop.get_mut<persons::BirthDate>()[premiere] = ymd(1951, 12, 20);
+    add_union(pop, premiere, assure, ymd(1970, 1, 1), ymd(1985, 1, 1), UnionEndReason::Separation, ymd(1970, 1, 1));
+    add_union(pop, compagne, assure, ymd(1986, 1, 1), ymd(1989, 1, 1), UnionEndReason::Separation, std::nullopt);
+    veuvage(pop, seconde, assure, ymd(1990, 1, 1));
+    pop = rejouer(std::move(pop));
+
+    CHECK_FALSE(droit(pop, compagne, assure).has_value());
+    const auto r1 = droit(pop, premiere, assure);
+    const auto r2 = droit(pop, seconde, assure);
+    REQUIRE(r1.has_value());
+    REQUIRE(r2.has_value());
+    const PensionId p1 = pension(pop, premiere, assure);
+    const PensionId p2 = pension(pop, seconde, assure);
+    const std::int64_t entiere = taux_54(assiette(pop, pension(pop, assure, assure))).value();
+    CHECK(pop.get<pensions::Start>()[p1] == ymd(2016, 1, 1));
+    CHECK(pop.get<pensions::Start>()[p2] == ymd(2016, 1, 1));
+    CHECK(proches(pop.get<pensions::AmountAtStart>()[p1], Cents{entiere * 180 / 491}, 2));
+    CHECK(proches(pop.get<pensions::AmountAtStart>()[p2], Cents{entiere * 311 / 491}, 2));
+    // Après le report : 54 % de la pension du défunt, et 11,1 % de plus à 67 ans.
+    CHECK(pop.get<droits_reversion::Etat>()[*r1] == EtatDroitReversion::DefinitiveEntiere);
+    CHECK(proches(pop.get<pensions::BaseAmount>()[p1], Cents{entiere}));
+    CHECK(proches(pop.get<pensions::MonthlyAmount>()[p1], Cents{entiere * 1111 / 1000}));
+    // Quatre mensualités l'année de son décès, de janvier à avril ; les lignes d'une
+    // bénéficiaire décédée ne changent plus.
+    CHECK(pop.get<droits_reversion::ServiAnnee>()[*r2] ==
+          pop.get<pensions::AmountAtStart>()[p2] * std::int64_t{4});
+}
+
+TEST_CASE("réversion simulée : assuré mort sans pension", "[fast][legislation][reversion]") {
+    // Né en 1965, en emploi depuis le 1/1/1985, mort le 20/8/2016 : compte arrêté au
+    // 30/6/2016, dernier trimestre civil avant le décès, soit 31 × 4 + 2 = 126 trimestres.
+    Population pop{2020y};
+    const PersonId assure = personne(pop, {.naissance = ymd(1965, 2, 3),
+                                           .deces = ymd(2016, 8, 20),
+                                           .emploi_du = ymd(1985, 1, 1),
+                                           .salaire = Cents{700'000},
+                                           .sexe = Sex::Male});
+    const PersonId veuve = personne(pop, {.naissance = ymd(1958, 2, 10)});
+    veuvage(pop, veuve, assure, ymd(1990, 6, 1));
+    // Ni trimestre ni pension : le conjoint survivant n'a pas de droit.
+    const PersonId sans_carriere =
+        personne(pop, {.naissance = ymd(1950, 2, 3), .deces = ymd(2016, 8, 20), .sexe = Sex::Male});
+    const PersonId veuve2 = personne(pop, {.naissance = ymd(1958, 2, 10)});
+    veuvage(pop, veuve2, sans_carriere, ymd(1990, 6, 1));
+    pop = rejouer(std::move(pop));
+
+    std::optional<Trimestres> derniers;
+    for (const DroitsRgId r : pop.table<DroitsRg>().row_ids()) {
+        if (pop.get<droits_rg::Person>()[r] == assure && pop.get<droits_rg::Year>()[r] == 2016y) {
+            derniers = pop.get<droits_rg::TrimestresCotises>()[r];
+        }
+    }
+    REQUIRE(derniers.has_value());
+    CHECK(derniers->value() == 2);
+    const auto r = droit(pop, veuve, assure);
+    REQUIRE(r.has_value());
+    CHECK(pop.get<droits_reversion::DateEffet>()[*r] == ymd(2016, 9, 1));
+    CHECK(pop.get<droits_reversion::DureeAssurance>()[*r].value() == 126);
+    CHECK(pop.get<droits_reversion::BaseAmount>()[*r] > Cents{0});
+    CHECK_FALSE(droit(pop, veuve2, sans_carriere).has_value());
+}
+
+TEST_CASE("réversion simulée : ressources du bénéficiaire et de son ménage", "[fast][legislation][reversion]") {
+    Population pop{2020y};
+    const Cents eleve{4'000'000};
+    // 1. Salariée jusqu'au 1/1/2017 : demandes rejetées en 2015, 2016 et 2017 (ses
+    //    salaires de l'année passée, même réduits de 30 %, dépassent 2 080 SMIC
+    //    horaires) ; la demande du 1/1/2018 aboutit.
+    const PersonId mari1 = retraite_decede(pop, ymd(2015, 3, 10));
+    const PersonId salariee = personne(pop, {.naissance = ymd(1959, 1, 10),
+                                             .emploi_du = ymd(1985, 1, 1),
+                                             .emploi_au = ymd(2017, 1, 1),
+                                             .salaire = eleve});
+    veuvage(pop, salariee, mari1, ymd(1985, 6, 1));
+    // 2. Sans ressources propres, mais en couple avec un salarié bien payé : rejetée.
+    const PersonId mari2 = retraite_decede(pop, ymd(2015, 3, 10));
+    const PersonId remise = personne(pop, {.naissance = ymd(1955, 1, 10)});
+    veuvage(pop, remise, mari2, ymd(1985, 6, 1));
+    const PersonId compagnon = personne(
+        pop, {.naissance = ymd(1965, 1, 10), .emploi_du = ymd(1985, 1, 1), .salaire = eleve, .sexe = Sex::Male});
+    add_union(pop, remise, compagnon, ymd(2015, 3, 20), std::nullopt, UnionEndReason::Ongoing);
+    // 3. Séparée de lui le 15/6/2018 : ouverture à la demande du 1/1/2019, où il ne
+    //    compte plus (ressources du ménage à la date de la demande).
+    const PersonId mari3 = retraite_decede(pop, ymd(2015, 3, 10));
+    const PersonId separee = personne(pop, {.naissance = ymd(1955, 1, 10)});
+    veuvage(pop, separee, mari3, ymd(1985, 6, 1));
+    const PersonId compagnon3 = personne(
+        pop, {.naissance = ymd(1965, 1, 10), .emploi_du = ymd(1985, 1, 1), .salaire = eleve, .sexe = Sex::Male});
+    add_union(pop, separee, compagnon3, ymd(2015, 3, 20), ymd(2018, 6, 15), UnionEndReason::Separation);
+    // 4. Un peu sous le plafond d'un ménage : réversion réduite, à titre définitif.
+    const PersonId mari4 = retraite_decede(pop, ymd(2019, 5, 10));
+    const PersonId reduite = personne(pop, {.naissance = ymd(1955, 1, 10)});
+    veuvage(pop, reduite, mari4, ymd(1985, 6, 1));
+    const PersonId compagnon4 = personne(pop, {.naissance = ymd(1965, 1, 10),
+                                               .emploi_du = ymd(1985, 1, 1),
+                                               .salaire = Cents{3'100'000},
+                                               .sexe = Sex::Male});
+    add_union(pop, reduite, compagnon4, ymd(2019, 5, 15), std::nullopt, UnionEndReason::Ongoing);
+    pop = rejouer(std::move(pop));
+
+    const auto r1 = droit(pop, salariee, mari1);
+    REQUIRE(r1.has_value());
+    CHECK(pop.get<droits_reversion::DateEffet>()[*r1] == ymd(2018, 1, 1));
+    // Elle a cotisé et n'a pas demandé sa pension : la réversion reste révisable.
+    CHECK(pop.get<droits_reversion::Etat>()[*r1] == EtatDroitReversion::Revisable);
+
+    const auto r2 = droit(pop, remise, mari2);
+    REQUIRE(r2.has_value());
+    CHECK(pop.get<droits_reversion::Etat>()[*r2] == EtatDroitReversion::EnAttente);
+
+    const auto r3 = droit(pop, separee, mari3);
+    REQUIRE(r3.has_value());
+    CHECK(pop.get<droits_reversion::DateEffet>()[*r3] == ymd(2019, 1, 1));
+
+    // Plafond trimestriel d'un ménage : 1,6 × 520 × 10,15 = 8 444,80 € (les barèmes de
+    // test, stables avant 2021, donnent à 2019 le SMIC de 2020). Salaire de mars à mai :
+    // 92 jours sur 365. La réversion mensuelle est le tiers de l'écart.
+    const auto r4 = droit(pop, reduite, mari4);
+    REQUIRE(r4.has_value());
+    CHECK(pop.get<droits_reversion::Etat>()[*r4] == EtatDroitReversion::DefinitiveReduite);
+    std::optional<Cents> salaire_2019;
+    for (const DroitsRgId r : pop.table<DroitsRg>().row_ids()) {
+        if (pop.get<droits_rg::Person>()[r] == compagnon4 && pop.get<droits_rg::Year>()[r] == 2019y) {
+            salaire_2019 = pop.get<droits_rg::SalairePorteAuCompte>()[r];
+        }
+    }
+    REQUIRE(salaire_2019.has_value());
+    const Cents attendu{(844'480 - salaire_2019->value() * 92 / 365) / 3};
+    const Cents obtenu = pop.get<pensions::AmountAtStart>()[pension(pop, reduite, mari4)];
+    INFO("salaire " << salaire_2019->value() << ", attendu " << attendu.value() << ", obtenu " << obtenu.value());
+    CHECK(attendu > Cents{0});
+    CHECK(attendu < taux_54(assiette(pop, pension(pop, mari4, mari4))));
+    CHECK(proches(obtenu, attendu, 2));
+}
+
+TEST_CASE("réversion simulée : l'audit et les invariants détectent une ligne altérée", "[fast][legislation][reversion]") {
+    Population pop{2020y};
+    const PersonId mari = retraite_decede(pop, ymd(2016, 5, 10));
+    const PersonId veuve = personne(pop, {.naissance = ymd(1955, 3, 20)});
+    veuvage(pop, veuve, mari, ymd(1975, 6, 1));
+    const PersonId tiers = personne(pop, {.naissance = ymd(1955, 3, 20)});
+    pop = rejouer(std::move(pop));
+    const DroitsReversionId r = *droit(pop, veuve, mari);
+    const PensionId pn = pension(pop, veuve, mari);
+    using legislation::AuditFinding;
+    using legislation::AuditKind;
+    const auto audit = [&](legislation::AuditScope scope = legislation::AuditScope::full()) {
+        return legislation::audit_legislation(pop, reference_legislation(), scope);
+    };
+    const std::vector<AuditFinding> ecart{{AuditKind::ReversionMismatch, veuve, 2016y}};
+    const Cents un{1};
+    REQUIRE(audit().empty());
+
+    SECTION("montant servi") {
+        pop.get_mut<pensions::MonthlyAmount>()[pn] += un;
+        CHECK(audit() == ecart);
+        CHECK(audit(legislation::AuditScope::only(2016y)) == ecart);
+        CHECK(audit(legislation::AuditScope::only(2017y)).empty());  // année d'un autre décès
+    }
+    SECTION("mensualités de l'année") {
+        pop.get_mut<droits_reversion::ServiAnnee>()[r] += un;
+        CHECK(audit() == ecart);
+    }
+    SECTION("montant du défunt") {
+        pop.get_mut<droits_reversion::BaseAmount>()[r] -= un;
+        CHECK(audit() == ecart);
+    }
+    SECTION("état") {
+        pop.get_mut<droits_reversion::Etat>()[r] = EtatDroitReversion::Eteinte;
+        CHECK(audit() == ecart);
+    }
+    SECTION("droit et pension d'une personne qui n'était pas mariée au défunt") {
+        const DroitsReversionId faux = add_droits_reversion(pop, tiers, mari, ymd(2016, 6, 1));
+        const PensionId fausse = add_reversion(pop, tiers, mari, ymd(2016, 6, 1), Cents{100});
+        const auto trouve = audit();
+        CHECK(std::ranges::find(trouve, AuditFinding{AuditKind::ReversionMismatch, tiers, 2016y}) != trouve.end());
+        CHECK(validate(pop).empty());
+        CHECK(validate_droits(pop) ==
+              std::vector<Violation>{{InvariantId::DroitsReversionWithoutMarriage, faux}});
+        // Date d'effet différente dans les deux tables : la pension et le droit sont signalés.
+        pop.get_mut<droits_reversion::DateEffet>()[faux] = ymd(2016, 7, 1);
+        CHECK(validate_droits(pop) ==
+              std::vector<Violation>{{InvariantId::ReversionWithoutDroit, fausse},
+                                     {InvariantId::DroitsReversionWithoutPension, faux},
+                                     {InvariantId::DroitsReversionWithoutMarriage, faux}});
+    }
+    SECTION("réversion d'un bénéficiaire mineur") {
+        const PersonId mineur = personne(pop, {.naissance = ymd(2000, 1, 1)});
+        const PensionId trop_tot = add_reversion(pop, mineur, mari, ymd(2016, 6, 1), Cents{100});
+        CHECK(validate(pop) == std::vector<Violation>{{InvariantId::PensionBeforeMinAge, trop_tot}});
+    }
+}
+
+TEST_CASE("réversion simulée : aucun droit avant le rejeu", "[fast][legislation][reversion]") {
+    Population pop{2020y};
+    const PersonId mari = personne(pop, {.naissance = ymd(1945, 6, 15), .deces = ymd(2016, 5, 10), .sexe = Sex::Male});
+    const PersonId veuve = personne(pop, {.naissance = ymd(1955, 3, 20)});
+    veuvage(pop, veuve, mari, ymd(1975, 6, 1));
+    const DroitsReversionId r = add_droits_reversion(pop, veuve, mari);
+    CHECK(validate(PopulationBeforeReplay{std::move(pop)}) == std::vector<Violation>{{InvariantId::DroitsReversionBeforeReplay, r}});
+}

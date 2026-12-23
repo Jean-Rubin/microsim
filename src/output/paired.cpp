@@ -64,6 +64,11 @@ bool in_scope(const std::optional<Date>& death, Date t0_start) {
     return !death || *death > t0_start;
 }
 
+/// Vivant pendant l'année qui commence le 1er janvier `jan1` (décès le jour même exclu).
+bool vivant_au(const std::optional<Date>& death, Date jan1) {
+    return !death || *death > jan1;
+}
+
 std::optional<Date> first_retirement(const EpisodeColumns& c, std::span<const EpisodeId> eps) {
     for (const EpisodeId e : eps) {
         if (c.state[e] == EpisodeState::Retirement) {
@@ -110,6 +115,32 @@ std::optional<Date> first_episode_difference(const EpisodeColumns& ca, std::span
     return std::nullopt;
 }
 
+/// Premier écart des droits à réversion d'une personne : date d'effet, ou décès de
+/// l'assuré pour un droit qui n'est pas ouvert.
+std::optional<Date> first_reversion_difference(const Population& ra, std::span<const DroitsReversionId> a,
+                                               const Population& rb, std::span<const DroitsReversionId> b) {
+    using namespace droits_reversion;
+    const auto row = [](const Population& pop, DroitsReversionId r) {
+        return std::tuple{pop.get<Origin>()[r],         pop.get<Etat>()[r],          pop.get<DateEffet>()[r],
+                          pop.get<DateDefinitive>()[r], pop.get<EnfantsEus>()[r],    pop.get<DureeAssurance>()[r],
+                          pop.get<BaseAmount>()[r],     pop.get<SurcoteAmount>()[r], pop.get<BaseAmountTauxPlein>()[r],
+                          pop.get<MontantReduit>()[r],  pop.get<ServiAnnee>()[r]};
+    };
+    const auto date = [](const Population& pop, DroitsReversionId r) {
+        const std::optional<Date> effet = pop.get<DateEffet>()[r];
+        return effet ? effet : pop.get<persons::DeathDate>()[pop.get<Origin>()[r]];
+    };
+    std::optional<Date> d;
+    for (std::size_t k = 0; k < std::max(a.size(), b.size()); ++k) {
+        if (k < a.size() && k < b.size() && row(ra, a[k]) == row(rb, b[k])) {
+            continue;
+        }
+        d = min_date(d, k < a.size() ? date(ra, a[k]) : std::nullopt);
+        d = min_date(d, k < b.size() ? date(rb, b[k]) : std::nullopt);
+    }
+    return d;
+}
+
 /// Premier écart des droits ou des pensions d'une personne aux épisodes identiques.
 std::optional<Date> first_legislation_difference(const Population& ra, std::span<const DroitsRgId> da,
                                                  std::span<const PensionId> pa, const Population& rb,
@@ -133,6 +164,7 @@ std::optional<Date> first_legislation_difference(const Population& ra, std::span
     }
     const auto pension = [](const Population& pop, PensionId r) {
         return std::tuple{pop.get<pensions::Start>()[r], pop.get<pensions::Regime>()[r], pop.get<pensions::Kind>()[r],
+                          pop.get<pensions::Origin>()[r],
                           pop.get<pensions::AmountAtStart>()[r], pop.get<pensions::MonthlyAmount>()[r],
                           pop.get<pensions::BaseAmount>()[r], pop.get<pensions::SurcoteAmount>()[r],
                           pop.get<pensions::BaseAmountTauxPlein>()[r]};
@@ -280,6 +312,7 @@ void PensionCumul::after_year(const Population& pop, Year y) {
     const std::size_t n = pop.size<Persons>();
     by_person_.resize(n, Cents{0});
     const auto person = pop.get<pensions::Person>();
+    const auto kind = pop.get<pensions::Kind>();
     const auto start = pop.get<pensions::Start>();
     const auto at_start = pop.get<pensions::AmountAtStart>();
     const auto death = pop.get<persons::DeathDate>();
@@ -289,7 +322,7 @@ void PensionCumul::after_year(const Population& pop, Year y) {
         const PensionId id{static_cast<PensionId::rep>(r)};
         const PersonId p = person[id];
         const Date s = start[id];
-        if (year_of(s) > y) {
+        if (year_of(s) > y || kind[id] == PensionKind::Reversion) {
             continue;
         }
         // Mois m de y servis : 1er de m >= date d'effet (un 1er du mois) et < décès.
@@ -299,7 +332,7 @@ void PensionCumul::after_year(const Population& pop, Year y) {
         }
         unsigned last = 12;
         if (const std::optional<Date> d = death[p]) {
-            if (*d <= jan1) {
+            if (!vivant_au(d, jan1)) {
                 continue;
             }
             const std::chrono::year_month_day ymd{*d};
@@ -313,6 +346,15 @@ void PensionCumul::after_year(const Population& pop, Year y) {
         const Cents monthly = r < snapshot_.size() ? snapshot_[r] : at_start[id];
         const auto months = static_cast<std::int64_t>(last - first + 1);
         by_person_[p.value()] += macro::en_euros_constants(monthly * months, prix);
+    }
+    // Réversion : la mensualité change en cours d'année, la législation tient le compte.
+    const auto beneficiaire = pop.get<droits_reversion::Person>();
+    const auto servi = pop.get<droits_reversion::ServiAnnee>();
+    for (const DroitsReversionId r : pop.table<DroitsReversion>().row_ids()) {
+        const PersonId p = beneficiaire[r];
+        if (vivant_au(death[p], jan1)) {
+            by_person_[p.value()] += macro::en_euros_constants(servi[r], prix);
+        }
     }
 }
 
@@ -341,6 +383,8 @@ std::expected<std::vector<PairedPerson>, std::string> pair_individuals(
     const auto dr_b = group_by<droits_rg::Person>(reform.table<DroitsRg>(), n);
     const auto pn_a = group_by<pensions::Person>(ref.table<Pensions>(), n);
     const auto pn_b = group_by<pensions::Person>(reform.table<Pensions>(), n);
+    const auto rv_a = group_by<droits_reversion::Person>(ref.table<DroitsReversion>(), n);
+    const auto rv_b = group_by<droits_reversion::Person>(reform.table<DroitsReversion>(), n);
     const EpisodeColumns ca = episode_columns(ref);
     const EpisodeColumns cb = episode_columns(reform);
     const Date t0_start = first_day_of(spec.t0);
@@ -385,7 +429,9 @@ std::expected<std::vector<PairedPerson>, std::string> pair_individuals(
             x.divergence = d;
             x.divergence_kind = (death_a[p] == death_b[p] && x.departure_ref == d) ? DivergenceKind::AtReferenceDeparture
                                                                                    : DivergenceKind::Other;
-        } else if (const auto l = first_legislation_difference(ref, dr_a[p], pn_a[p], reform, dr_b[p], pn_b[p])) {
+        } else if (const auto l =
+                       min_date(first_legislation_difference(ref, dr_a[p], pn_a[p], reform, dr_b[p], pn_b[p]),
+                                first_reversion_difference(ref, rv_a[p], reform, rv_b[p]))) {
             x.divergence = l;
             x.divergence_kind = DivergenceKind::LegislationOnly;
         }

@@ -300,12 +300,34 @@ DroitsRgId add_droits_rg(Population& pop, PersonId p, Year year, Cents salaire, 
 PensionId add_pension(Population& pop, PersonId p, Date start, Cents monthly_amount) {
     return pop.table<Pensions>().append(Field<pensions::Person>{p}, Field<pensions::Regime>{Regime::Rg},
                                         Field<pensions::Kind>{PensionKind::DroitPropre},
+                                        Field<pensions::Origin>{p},
                                         Field<pensions::Start>{start},
                                         Field<pensions::MonthlyAmount>{monthly_amount},
                                         Field<pensions::AmountAtStart>{monthly_amount},
                                         Field<pensions::BaseAmount>{monthly_amount},
                                         Field<pensions::SurcoteAmount>{Cents{0}},
                                         Field<pensions::BaseAmountTauxPlein>{monthly_amount});
+}
+
+PensionId add_reversion(Population& pop, PersonId p, PersonId defunt, Date start, Cents monthly_amount) {
+    return pop.table<Pensions>().append(
+        Field<pensions::Person>{p}, Field<pensions::Regime>{Regime::Rg},
+        Field<pensions::Kind>{PensionKind::Reversion}, Field<pensions::Origin>{defunt}, Field<pensions::Start>{start},
+        Field<pensions::MonthlyAmount>{monthly_amount}, Field<pensions::AmountAtStart>{monthly_amount},
+        Field<pensions::BaseAmount>{monthly_amount}, Field<pensions::SurcoteAmount>{Cents{0}},
+        Field<pensions::BaseAmountTauxPlein>{monthly_amount});
+}
+
+DroitsReversionId add_droits_reversion(Population& pop, PersonId p, PersonId defunt, std::optional<Date> effet) {
+    return pop.table<DroitsReversion>().append(
+        Field<droits_reversion::Person>{p}, Field<droits_reversion::Origin>{defunt},
+        Field<droits_reversion::Etat>{effet ? EtatDroitReversion::Revisable : EtatDroitReversion::EnAttente},
+        Field<droits_reversion::DateEffet>{effet}, Field<droits_reversion::DateDefinitive>{std::nullopt},
+        Field<droits_reversion::EnfantsEus>{NombreEnfants{0}},
+        Field<droits_reversion::DureeAssurance>{Trimestres{160}}, Field<droits_reversion::BaseAmount>{Cents{100'000}},
+        Field<droits_reversion::SurcoteAmount>{Cents{0}},
+        Field<droits_reversion::BaseAmountTauxPlein>{Cents{100'000}},
+        Field<droits_reversion::MontantReduit>{Cents{0}}, Field<droits_reversion::ServiAnnee>{Cents{0}});
 }
 
 AlignmentLogId add_alignment_log(Population& pop, Year year, DemographicEvent event, Sex sex, int age_min,

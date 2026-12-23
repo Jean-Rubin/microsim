@@ -44,7 +44,7 @@ enum class AuditMode : std::uint8_t { None, Yearly };
 /// Compression des fichiers Parquet. Le niveau est fixé dans le code.
 enum class Compression : std::uint8_t { Zstd, None };
 /// Tables de l'état du monde que le panel individuel peut contenir.
-enum class PanelTable : std::uint8_t { Persons, Unions, Filiations, Episodes, DroitsRg, Pensions };
+enum class PanelTable : std::uint8_t { Persons, Unions, Filiations, Episodes, DroitsRg, Pensions, DroitsReversion };
 
 /// Fichier d'entrée. Écrit relatif au fichier de scénario qui le déclare (au
 /// dossier courant pour un --set) ; chemin absolu après résolution. Vide : absent.

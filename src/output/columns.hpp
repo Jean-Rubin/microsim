@@ -108,10 +108,27 @@ struct Names<Regime> {
 };
 template <>
 struct Names<PensionKind> {
-    static constexpr std::array values{PensionKind::DroitPropre};
+    static constexpr std::array values{PensionKind::DroitPropre, PensionKind::Reversion};
     static constexpr std::string_view name(PensionKind v) {
         switch (v) {
             case PensionKind::DroitPropre: return "droit_propre";
+            case PensionKind::Reversion: return "reversion";
+        }
+        return "?";
+    }
+};
+template <>
+struct Names<EtatDroitReversion> {
+    static constexpr std::array values{EtatDroitReversion::EnAttente, EtatDroitReversion::Revisable,
+                                       EtatDroitReversion::DefinitiveEntiere, EtatDroitReversion::DefinitiveReduite,
+                                       EtatDroitReversion::Eteinte};
+    static constexpr std::string_view name(EtatDroitReversion v) {
+        switch (v) {
+            case EtatDroitReversion::EnAttente: return "en_attente";
+            case EtatDroitReversion::Revisable: return "revisable";
+            case EtatDroitReversion::DefinitiveEntiere: return "definitive_entiere";
+            case EtatDroitReversion::DefinitiveReduite: return "definitive_reduite";
+            case EtatDroitReversion::Eteinte: return "eteinte";
         }
         return "?";
     }
