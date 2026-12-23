@@ -1,0 +1,16 @@
+# Valeur de service du point Agirc-Arrco (ANI du 17/11/2017, art. 27 et 92) : pension annuelle
+# brute rapportée par un point. Pension = points × valeur de service × coefficient d'anticipation.
+# Revalorisée au 1er novembre ; une ligne vaut jusqu'à la suivante.
+# Valeurs en dix-millièmes d'euro (12588 = 1,2588 €). Une date antérieure à la première ligne
+# est une erreur MissingBareme : le régime unifié commence le 01/01/2019.
+# Règle et projection : docs/sources-J3.md § 2 et 6.
+# Colonnes : date_effet;valeur_service_dix_milliemes;source
+2019-01-01;12588;circulaire Agirc-Arrco 2020-02-DRJ du 20/01/2020, fiche 1, § I.1
+2019-11-01;12714;circulaire Agirc-Arrco 2019-14-DT du 07/10/2019
+2020-11-01;12714;circulaire Agirc-Arrco 2020-22-DRJ du 31/12/2020
+2021-11-01;12841;circulaire Agirc-Arrco 2021-6-DT du 07/10/2021
+2022-11-01;13498;circulaire Agirc-Arrco 2022-09-DT du 12/10/2022
+2023-11-01;14159;circulaire Agirc-Arrco 2023-10-DT du 09/11/2023
+2024-11-01;14386;circulaire Agirc-Arrco 2024-12-DT du 15/10/2024
+2025-11-01;14386;circulaire Agirc-Arrco 2025-15-DT du 23/10/2025
+2026-11-01;14587;circulaire Agirc-Arrco 2026-3-DT du 21/10/2026

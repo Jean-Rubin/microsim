@@ -1,0 +1,16 @@
+# Valeur d'achat du point Agirc-Arrco (ANI du 17/11/2017, art. 28 et 51) : prix d'un point.
+# Points d'une année = assiette × taux de calcul des points / valeur d'achat de l'année.
+# Fixée chaque année, effet au 1er janvier ; une ligne vaut jusqu'à la suivante.
+# Valeurs en dix-millièmes d'euro (170571 = 17,0571 €). Une date antérieure à la première ligne
+# est une erreur MissingBareme : le régime unifié commence le 01/01/2019.
+# 2027 n'est pas fixée : 20,1877 € est appliquée en attendant (circulaire 2026-4-SG-DRJ du 19/11/2026).
+# Règle et projection : docs/sources-J3.md § 2 et 6.
+# Colonnes : date_effet;valeur_achat_dix_milliemes;source
+2019-01-01;170571;circulaire Agirc-Arrco 2019-08-DRJ du 03/07/2019, barème Agirc-Arrco consulté le 23/12/2026
+2020-01-01;173982;circulaire Agirc-Arrco 2019-14-DT du 07/10/2019
+2021-01-01;173982;circulaire Agirc-Arrco 2020-22-DRJ du 31/12/2020
+2022-01-01;174316;circulaire Agirc-Arrco 2021-6-DT du 07/10/2021
+2023-01-01;187669;circulaire Agirc-Arrco 2023-10-DT du 09/11/2023, ANI du 05/10/2023, art. 5
+2024-01-01;196321;circulaire Agirc-Arrco 2023-10-DT du 09/11/2023, ANI du 05/10/2023, art. 5
+2025-01-01;201877;circulaire Agirc-Arrco 2024-12-DT du 15/10/2024
+2026-01-01;201877;circulaire Agirc-Arrco 2025-15-DT du 23/10/2025

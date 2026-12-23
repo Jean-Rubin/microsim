@@ -1,0 +1,29 @@
+# Plafond mensuel des retraites personnelles, de base et complémentaires, au-delà duquel le
+# minimum contributif est réduit (L. 173-2 et D. 173-21-4 CSS).
+# Plafond à la date d'effet de la pension. Il suit le SMIC, y compris en cours d'année.
+# Montants en centimes, par date d'effet : une ligne vaut jusqu'à la suivante. Une date antérieure à la première ligne est une erreur MissingBareme.
+# Règle, version des textes et projection : docs/sources-J3.md § 3 et 6.
+# Colonnes : date_effet;plafond_mensuel_cents;source
+2013-01-01;102817;décret n° 2012-1429 du 19/12/2012, barème CNAV consulté le 23/12/2026
+2014-01-01;103947;décret n° 2013-1190 du 19/12/2013, barème CNAV consulté le 23/12/2026
+2014-02-01;112000;décret n° 2014-129 du 14/02/2014, barème CNAV consulté le 23/12/2026
+2015-01-01;112896;circulaire CNAV n° 2015-4 du 26/01/2015, barème CNAV consulté le 23/12/2026
+2016-01-01;113573;circulaire CNAV n° 2015-64 du 18/12/2015, barème CNAV consulté le 23/12/2026
+2017-01-01;114595;circulaire CNAV n° 2016-55 du 30/12/2016, barème CNAV consulté le 23/12/2026
+2018-01-01;116004;circulaire CNAV n° 2017-44 du 27/12/2017, barème CNAV consulté le 23/12/2026
+2019-01-01;117744;circulaire CNAV n° 2018-32 du 27/12/2018, barème CNAV consulté le 23/12/2026
+2020-01-01;119156;circulaire CNAV n° 2019-34 du 30/12/2019, barème CNAV consulté le 23/12/2026
+2021-01-01;120335;circulaire CNAV n° 2020-40 du 22/12/2020, barème CNAV consulté le 23/12/2026
+2021-10-01;122982;circulaire CNAV n° 2021-29 du 15/10/2021, barème CNAV consulté le 23/12/2026
+2022-01-01;124088;circulaire CNAV n° 2022-2 du 10/01/2022, barème CNAV consulté le 23/12/2026
+2022-05-01;127376;circulaire CNAV n° 2022-13 du 28/04/2022, barème CNAV consulté le 23/12/2026
+2022-08-01;129936;circulaire CNAV n° 2022-17 du 02/08/2022, barème CNAV consulté le 23/12/2026
+2023-01-01;132287;circulaire CNAV n° 2022-40 du 30/12/2022, barème CNAV consulté le 23/12/2026
+2023-05-01;135223;circulaire CNAV n° 2023-11 du 05/05/2023, barème CNAV consulté le 23/12/2026
+2023-09-01;135223;circulaire CNAV n° 2023-16 du 08/09/2023, barème CNAV consulté le 23/12/2026
+2024-01-01;136751;circulaire CNAV n° 2024-3 du 09/01/2024, barème CNAV consulté le 23/12/2026
+2024-11-01;139444;circulaire CNAV n° 2025-8 du 05/03/2025, barème CNAV consulté le 23/12/2026
+2025-01-01;139444;circulaire CNAV n° 2025-8 du 05/03/2025, barème CNAV consulté le 23/12/2026
+2026-01-01;141089;circulaire CNAV n° 2025-33 du 23/12/2025, barème CNAV consulté le 23/12/2026
+2026-06-01;144489;circulaire CNAV n° 2026-16 du 12/06/2026, barème CNAV consulté le 23/12/2026
+2026-12-01;146800;circulaire CNAV n° 2026-38 du 04/12/2026, barème CNAV consulté le 23/12/2026
