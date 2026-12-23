@@ -70,7 +70,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Référence** : CSS, art. L. 351-1-1.
 - **Traitement** : simplification documentée.
 - **Description** : aucun départ n'est possible avant l'âge d'ouverture des droits de la génération.
-- **Justification** : hors du périmètre de la tâche 8 ; demande les trimestres cotisés par âge, que le compte annuel permettra de reconstituer.
+- **Justification** : hors du périmètre de la tâche 8 ; demande les trimestres cotisés par âge, que le compte annuel permettra de reconstituer. Proposée au jalon J4 bis (SPEC.md § 13).
 - **Biais attendu** : âges de départ surestimés pour les carrières commencées tôt.
 - **Tests** : aucun (dispositif absent).
 - **Depuis** : J1, tâche 8.
@@ -90,7 +90,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Référence** : CSS, art. L. 161-22 (cumul), L. 351-15 (retraite progressive).
 - **Traitement** : simplification documentée.
 - **Description** : la liquidation est unique et définitive ; aucun droit n'est acquis après la liquidation, et la retraite progressive n'existe pas.
-- **Justification** : hors du périmètre de la tâche 8 ; question Q5 de SPEC.md, prévue au jalon J3.
+- **Justification** : hors du périmètre de la tâche 8 ; question Q5 de SPEC.md, tranchée avant J3 : jalon dédié après la fonction publique (J4 bis). La loi de financement pour 2026 (n° 2025-1403) refond le cumul pour les assurés dont la première pension de base prend effet à compter du 1er janvier 2027 ; textes à relire à ce jalon.
 - **Biais attendu** : sans effet sur la pension liquidée ; activité des retraités absente.
 - **Tests** : aucun (dispositif absent).
 - **Depuis** : J1, tâche 8.

@@ -1,6 +1,6 @@
 # Plan du jalon J2 : ménages, enfants et réversion
 
-**Jalon clos le 23 décembre 2026** (bilan en fin de fichier). Le plan de J3 reste à écrire.
+**Jalon clos le 23 décembre 2026** (bilan en fin de fichier). Suite : [plan-J3.md](plan-J3.md).
 
 Référence : SPEC.md § 13. Une tâche correspond à une session Claude Code : `/clear` entre deux tâches. Jalon précédent : [plan-J1.md](plan-J1.md), clos.
 

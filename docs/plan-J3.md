@@ -1,0 +1,192 @@
+# Plan du jalon J3 : Agirc-Arrco et minima
+
+Référence : SPEC.md § 13. Une tâche correspond à une session Claude Code : `/clear` entre deux tâches. Jalon précédent : [plan-J2.md](plan-J2.md), clos.
+
+Une tâche n'est close que si quatre conditions sont réunies :
+
+1. son critère de fin est vérifié, et la preuve (commande lancée + sortie) figure dans le résumé ;
+2. `scripts/check-full.sh` passe, puis la CI ;
+3. si elle change les sorties, la référence de non-régression est régénérée et le message de commit explique l'écart ;
+4. ce fichier est mis à jour : case cochée, et notes si un choix a été fait en cours de route.
+
+**Critère de fin du jalon** : cas types Agirc-Arrco, minimum contributif et ASPA ; registre des écarts à jour ; contrefactuel apparié sur le minimum contributif.
+
+## Décisions prises avant de commencer
+
+- **Réversion Agirc-Arrco** : dans J3. SPEC.md § 1.3 prévoit la réversion « tous régimes du champ », et aucun jalon ne la portait.
+- **Q5, cumul emploi-retraite et retraite progressive** : jalon dédié après J4 (J4 bis). La retraite reste donc un état absorbant pendant tout J3.
+- **Tirages par (risque, k-ième occurrence)** : faits en tête du jalon. Toutes les trajectoires changent une seule fois, avant tout nouveau droit.
+- **Contrefactuel** : montant majoré du minimum contributif relevé, pour les pensions prenant effet à compter du 1/1/2028.
+- **Backend** : les nouvelles familles sont en Catala seul. Natif seulement si les critères de J1 sont remplis ([mesures-catala-J1.md](mesures-catala-J1.md), § 8).
+
+## Retours de J2 et suite donnée
+
+| Retour | Source | Suite |
+| :- | :- | :- |
+| Pensions complémentaires absentes des ressources de la réversion | bilan J2, EAD-024 | tâche 7 |
+| Minimum contributif | bilan J2, EAD-003 | tâche 7 |
+| ASPA | bilan J2 | tâches 9 et 10 |
+| Indexation des tirages | bilan J2, SPEC.md § 9 | tâche 1 |
+| Module choisi par le scénario alors que le registre est statique | SPEC.md § 11 **[Q]** | tâche 3 |
+| 313 016 réexamens de réversion, 19 % du temps de simulation | [mesures-catala-J2.md](mesures-catala-J2.md), § 5 | tâche 12, premier levier |
+| Simulation à 10,7 s, pour un garde-fou de 12 s | mesures J2, § 2 | garde-fou porté à 15 s (tâche 12) |
+| Maximum de la pension non recomparé (EAD-014) | bilan J2 | inchangé, sans effet avec les barèmes actuels |
+| Paramètres d'unions, de ménages et de fécondité arbitraires | bilan J2 | J5 |
+| Fausse alerte TSan d'Arrow | CI du commit de clôture | réglée (`0fd32cd`) |
+
+## Ce que J2 impose
+
+- **Le lien entre personnes ne s'arrête plus au premier degré.** `ReformScope` (`output/paired.hpp`) suppose qu'aucune règle ne lit la réversion d'autrui. L'ASPA lira celle du partenaire. Le commentaire de `ReformScope` le prévoit : la relation est à refermer (tâche 11).
+- **Un complément rangé dans le seul total serait perdu sans erreur.** `pension_retenue` (`src/legislation/reversion_rg.cpp`) prend min(total, base + surcote) pour écarter la majoration de 10 %. Le minimum contributif doit avoir sa colonne, et y être ajouté (tâche 7).
+- **Des filtres lisent `PensionKind` sans `Regime`** et seront faux dès la première pension Agirc-Arrco : `module_rg.cpp:141`, `audit.cpp:242`, `validate.cpp:1021` et `1036`, `tables.cpp:149`, `paired.cpp:330` (tâche 5).
+- **Projeter un barème depuis sa valeur de 2020 (EAD-015) efface les réformes postérieures**, dont le relèvement du minimum contributif en 2023 (tâche 2).
+- **Double natif** : inchangé si le minimum contributif reste hors de `LiquidationRg`. C'est le choix de la tâche 7.
+- **Appariement et ménages** : ils ne lisent toujours rien que la législation puisse changer.
+
+## Ordre des calculs dans l'année
+
+Étape e, dans `LegislationRg` (un seul module, pour les raisons données en tête de `module_rg.hpp`) :
+
+1. acquisition au régime général et à l'Agirc-Arrco ;
+2. liquidation au régime général ;
+3. liquidation Agirc-Arrco : lit la décote du régime général ;
+4. minimum contributif : lit la pension Agirc-Arrco, comptée dans son plafond ;
+5. réversion du régime général : lit les pensions propres, minimum et Agirc-Arrco compris ;
+6. réversion Agirc-Arrco ;
+7. service au 1er janvier suivant.
+
+Puis l'ASPA, dans sa propre étape : elle lit tout ce qui précède, et rien ne la lit. Il n'y a donc pas de cycle. La tâche 2 vérifie cet ordre dans les textes.
+
+## Dépendances
+
+```
+1 (tirages) ──> 3 (variantes) ──> 4 (HasardCale) ──────────────────────────────┐
+     └───────┐                                                                 │
+2 (textes) ──┴> 5 (points) ──> 6 (pension AA) ─┬─> 7 (minimum) ──┐             │
+                                               └─> 8 (réversion) ┴> 9 ──> 10 ──┴─> 11 ──> 12
+```
+
+La tâche 2 ne dépend de rien. Après la tâche 1, les branches 3-4 (moteur) et 5-10 (droit) sont indépendantes, comme les deux branches de J2. 7 et 8 modifient toutes deux `module_rg.cpp` : l'une après l'autre.
+
+**Liste de contrôle d'une nouvelle table ou colonne** (tâches 5, 6, 7, 8 et 10) : schéma ; `validate` et son mutateur ; rejeu ; audit ; `tests/support/person_trajectory.hpp` ; panel et [scenarios.md](scenarios.md) ; référence figée ou écartée nommément dans `tests/support/golden.cpp`.
+
+---
+
+- [ ] **1. Tirages par (risque, k-ième occurrence)**
+  - Motif : `ctr[1]` est aujourd'hui le rang de l'événement dans l'année (`engine/draws.hpp`, `next_labour_event` dans `engine/transitions.cpp`). Un événement de plus décale tous les tirages suivants de la personne.
+  - Une horloge exponentielle par (personne, année, risque). Quand un autre événement survient, le risque cumulé déjà consommé est **conservé**, et l'horloge continue. Un nouveau tirage (k + 1) n'a lieu qu'à la réalisation de ce risque.
+  - Piège : reprendre le même tirage en repartant de zéro serait biaisé, car on sait déjà que l'événement n'a pas eu lieu.
+  - Le salaire est indexé par la k-ième entrée en emploi de l'année. Décès, naissances, unions et ménages ne changent pas.
+  - *Fin* :
+    - lois inchangées : test de Kolmogorov-Smirnov sur les durées, parts par destination ;
+    - défaut volontaire (horloge reprise sans le risque consommé) détecté ;
+    - 1 et 4 threads identiques ;
+    - réforme « chômage indemnisé × 0,5 » (`tests/output/test_paired.cpp`) : part des jours passés dans un état différent **après** la divergence, mesurée avant et après la tâche, et en baisse. Le nombre de personnes `other` (17 %) ne convient pas : il compte aussi les effets réels de la réforme ;
+    - référence régénérée, SPEC.md § 9 à jour.
+
+- [ ] **2. Textes et barèmes**
+  - Produire `docs/sources-J3.md`, sur le modèle de [sources-J2.md](sources-J2.md) : règle, article, source, version, date d'effet, « lu » ou « non lu ».
+  - **Agirc-Arrco** : accord national interprofessionnel du 17 novembre 2017 et avenants, circulaires du régime. Taux de cotisation et d'appel, tranches, prix d'achat et valeur du point, coefficients d'anticipation, points de chômage, majorations pour enfants et leur plafond, versement unique des petits montants, réversion. Ce ne sont pas des articles du code : l'accès officiel est à trouver et à noter.
+  - **Minimum contributif** : L. 351-10 et L. 173-2 CSS, décrets d'application ; circulaires CNAV n° 2025-33, 2025-34 et 2026-16.
+  - **ASPA** : L. 815-1 et suivants, R. 815-1 et suivants CSS ; circulaire CNAV n° 2025-32.
+  - **À établir** :
+    - place de la surcote et de la majoration de 10 % par rapport au minimum contributif ;
+    - pensions comptées dans le plafond tous régimes, et sort du complément quand elles changent après la liquidation ;
+    - base de la réversion Agirc-Arrco quand la pension du défunt avait une minoration ;
+    - ASPA et réversion : laquelle entre dans les ressources de l'autre ;
+    - convention du COR pour projeter le prix d'achat et la valeur du point.
+  - Barèmes en CSV datés au jour, une source par ligne (`legislation/baremes/`).
+  - Valeurs relevées pendant la préparation du plan, dans des sources secondaires ou des extraits de circulaires, **à confirmer** : point à 1,4587 € au 1/11/2026 ; minimum contributif à 756,29 € par mois, majoré à 903,93 €, plafond à 1 410,89 € au 1/1/2026 puis 1 444,89 € au 1/6/2026 ; ASPA à 12 523,14 € par an pour une personne seule et 19 442,21 € pour un couple au 1/1/2026.
+  - **Projection** : partir de la valeur qui suit la dernière réforme, ramenée en euros de 2020 par l'indice du modèle, et non de la valeur de 2020. Compléter EAD-015.
+  - *Fin* : chaque règle des tâches 5 à 10 a un texte lu ou une entrée prévue au registre ; l'ordre des calculs ci-dessus est confirmé ou corrigé.
+
+- [ ] **3. Emplacement à variantes dans le registre**
+  - `OneOf<TauxPlein, HasardCale>` dans un `Step` (`engine/schedule.hpp`) : chaque variante est vérifiée à la compilation comme si elle était seule dans le registre ; choix par `std::visit`, une fois par an, jamais par individu.
+  - Le scénario choisit par `departure.module` (`DepartureModule` existe, avec une seule valeur). Le rejeu à T0, qui planifie les départs de 2020, suit le même choix.
+  - Le mécanisme se teste avec des modules jouets (`tests/engine/toy_modules.hpp`) ; `HasardCale` arrive à la tâche 4.
+  - *Fin* : sorties inchangées avec `TauxPlein` ; un registre dont une seule variante est fautive ne compile pas (`tests/compile_fail/`) ; temps de compilation comparé (`scripts/registry-compile-time.py`) ; question **[Q]** de SPEC.md § 11 tranchée ; skill `new-module` à jour.
+
+- [ ] **4. Module `HasardCale`**
+  - Risque mensuel de départ selon l'âge et l'écart au taux plein, en trimestres. Nul avant l'ouverture des droits, certain à un âge maximal. Paramètres arbitraires en phase 1, à caler en J5.
+  - Une horloge par personne et par an, inversée sur les 12 mois (`engine/hazard.hpp`). Nouveau flux Philox `Depart`, valeur 9.
+  - Reprend les essais de `engine/departure.cpp`, mais pas la propriété P : tout mois où le droit est ouvert compte, avec ou sans décote. Dans un trimestre civil, seuls l'âge et les enfants distinguent deux dates : à exploiter pour réduire les essais.
+  - Premier usage courant de la décote : relire EAD-027 (défunt parti avec une décote) et la surcote (EAD-010).
+  - *Fin* :
+    - loi des départs conforme au risque (test statistique, seuil justifié) ;
+    - un risque plus faible chaque mois ne fait jamais partir plus tôt (RapidCheck) ;
+    - simulation 2020-2070 à 10⁴ personnes sans échec, 1 et 4 threads identiques ;
+    - coût mesuré à 10⁵ personnes ; part des départs avec décote et avec surcote notée ici.
+
+- [ ] **5. Points Agirc-Arrco : acquisition**
+  - D'abord, dans un commit sans effet sur les sorties : ajouter le régime aux filtres listés dans « Ce que J2 impose ».
+  - `Regime::AgircArrco` ; table `DroitsAgircArrco`, une ligne par personne et par année, points par tranche en `CentiPoints` (type existant).
+  - Module Catala dans `legislation/agirc_arrco/`, famille d'acquisition du backend, `Catala` seul.
+  - Assiette : emploi **privé** seulement, au salaire **non plafonné** du bilan (`salaire_de(Emploi::Prive)`), deuxième tranche jusqu'à 8 plafonds. L'emploi public ne donne pas de points, alors qu'il valide encore au régime général (EAD-016).
+  - Points de chômage indemnisé : sur le salaire du dernier emploi, que le bilan ne donne pas encore.
+  - Années antérieures à 2019 : règles actuelles appliquées rétroactivement (EAD-001).
+  - *Fin* : cas types (sous le plafond, au-dessus, année incomplète, chômage, emploi public) en Catala et en C++ ; invariant « points = acquisition(épisodes) » ; rejeu à T0 et audit verts ; aucune colonne du régime général changée dans la référence.
+
+- [ ] **6. Pension Agirc-Arrco : liquidation et service**
+  - Même date d'effet que le régime général. Coefficient d'anticipation tiré de la décote ; majoration pour enfants plafonnée.
+  - Points et coefficient sont conservés avec la pension : le montant est recalculé chaque année (points × valeur du point), pas revalorisé de proche en proche. La valeur change le 1er novembre ; le modèle l'applique au 1er janvier suivant : registre.
+  - Le coefficient de solidarité de 2019-2023 n'est pas repris : registre (EAD-001).
+  - Leviers `contexte` : taux, valeur et prix d'achat du point, sous-indexation, date d'effet.
+  - Sorties : agrégats séparés par régime ; `departures` ne compte chaque départ qu'une fois.
+  - *Fin* : cas types (taux plein, décote, trois enfants, plafond de la majoration) ; audit étendu ; pensions du régime général inchangées dans la référence.
+
+- [ ] **7. Minimum contributif et ressources de la réversion**
+  - Famille `minimum_rg` à part, appelée aux seuls départs réels. `LiquidationRg`, son double natif et les essais de départ ne changent pas ; `TauxPlein` ne lit aucun montant.
+  - Règle : taux plein requis ; montant simple, ou majoré à partir de 120 trimestres cotisés ; prorata de la durée ; complément réduit quand le total des pensions personnelles dépasse le plafond.
+  - Nouvelle colonne `pensions::MinimumAmount` (le complément), revalorisée avec les autres montants. La base de la réversion reste **avant** minimum : `BaseAmount` ne change pas.
+  - Ressources de la réversion : `pension_retenue` ajoute le complément et la pension Agirc-Arrco, pour le bénéficiaire et pour le partenaire.
+  - Leviers `contexte` : les deux montants, le seuil de trimestres, le plafond, la date d'effet de la réforme.
+  - *Fin* :
+    - au moins 8 cas types (skill `cas-type`), dont 119 et 120 trimestres cotisés, départ à 67 ans avec une carrière courte, départ avec décote, surcote, trois enfants, plafond dépassé par la complémentaire ;
+    - pension identique au centime quand il n'y a pas de complément ;
+    - cas type de réversion réduite par une pension Agirc-Arrco, et un autre par un minimum contributif ;
+    - EAD-003 levée ; EAD-024 réduite au patrimoine, à la période retenue et à la répartition ; effet sur le nombre de réversions noté ici.
+
+- [ ] **8. Réversion Agirc-Arrco**
+  - Règle : 60 % des droits du défunt, à partir de 55 ans, sans condition de ressources, partage entre conjoint et ex-conjoints ; perte définitive en cas de **remariage**, pas de simple vie en couple.
+  - Réutilise les faits datés de `legislation/reversion_rg.hpp` (`FaitsReversion`, mariages au format CSR), sans le cycle des réexamens.
+  - Le remariage est un événement de la simulation (`MarcheMatrimonial`) : une pension servie peut donc s'éteindre. À représenter sans supprimer de ligne.
+  - Hors champ, au registre : ouverture avant 55 ans (enfants à charge, invalidité).
+  - *Fin* : cas types (54 et 55 ans, deux ex-conjoints, remariage avant et après l'ouverture, défunt sans pension, défunt avec minoration) ; audit par recalcul complet ; la réversion du régime général n'en dépend pas.
+
+- [ ] **9. ASPA en Catala**
+  - Module `legislation/commun/aspa.catala_fr` : 65 ans ; plafond pour une personne seule ou un couple, marié ou non ; allocation égale à la différence entre le plafond et les ressources ; partage entre deux allocataires ; abattement sur les revenus d'activité.
+  - Au registre : patrimoine, condition de résidence, récupération sur succession, ouverture avant 65 ans pour inaptitude, demande supposée immédiate. Ce dernier biais est fort : le non-recours à l'ASPA est important.
+  - Leviers `contexte` : montants, âge, date d'effet.
+  - *Fin* : au moins 8 cas types, dont 64 et 65 ans, couple avec un seul membre de 65 ans, couple à deux allocataires, réversions des deux régimes dans les ressources, allocation nulle.
+
+- [ ] **10. ASPA dans la simulation**
+  - Nouvelle étape entre `Stage::Legislation` et `Stage::Retirement`, avec un seul module ; table `Allocations`. Le module lit les pensions et n'y écrit rien.
+  - Réexamen chaque 1er janvier : registre, comme EAD-029. Le couple se lit dans `Unions`, jamais dans les ménages. Les personnes sans aucune pension sont comprises.
+  - Exécuté aussi au rejeu, pour les allocataires de 2020.
+  - Sorties : ASPA à part dans les agrégats, jamais ajoutée aux pensions.
+  - *Fin* : simulation 2020-2070 à 10⁵ personnes sans échec ; invariants et audit ; couverture (couples à deux allocataires, veuves, personnes sans carrière, allocation qui cesse puis reprend).
+
+- [ ] **11. Contrefactuel sur le minimum contributif**
+  - `scenarios/mico_releve.toml` : montant majoré relevé de 100 € par mois (euros de 2020), pour les pensions prenant effet à compter du 1/1/2028.
+  - `ReformScope` :
+    - *concerné* : pension propre du régime général prenant effet à compter de cette date, ou pas encore liquidée ;
+    - *lié* : réversion **ou ASPA** qui dépend d'une personne concernée. Pour l'ASPA, le lien va jusqu'au **second degré** : la réversion du partenaire dépend elle-même d'un défunt. À refaire aussi pour les réformes de J1 et de J2.
+  - Écarts séparés : pension du régime général, Agirc-Arrco, réversions, ASPA. Le gain net compte la baisse de l'ASPA et des réversions.
+  - *Fin* :
+    - personnes ni concernées ni liées identiques au bit près, et `other` = 0, pour les trois réformes ; part de la population liée mesurée ;
+    - cas type du second degré ; défaut volontaire (réversion du partenaire oubliée dans le lien) détecté ;
+    - tableau des écarts par génération et par sexe (R = 16).
+  - Commande : `./build/release/microsim compare scenarios/reference.toml scenarios/mico_releve.toml --set run.replications=16`.
+
+- [ ] **12. Mesures et clôture**
+  - Garde-fou : simulation 2020-2070 à 10⁵ personnes, natif, 1 thread, `TauxPlein`, en **15 s** au plus (10,7 s à la fin de J2). Il laisse la place de `ValeurOption` sous l'objectif de 30 s (SPEC.md § 8.3). `HasardCale` est mesuré à part.
+  - Premier levier si besoin : ne pas réexaminer une réversion dont aucune entrée n'a changé, à sorties identiques.
+  - Critères de J1 appliqués à chaque nouvelle famille ; résultats dans `docs/mesures-catala-J3.md`.
+  - Relire le registre des écarts, SPEC.md et README.md.
+  - *Fin* : CI verte sur le dernier commit ; bilan de clôture inscrit ici.
+
+## Hors de J3
+
+- **J4** : fonction publique, polypensionnés ; durée tous régimes (EAD-012) et emploi public au régime général (EAD-016).
+- **J4 bis** : cumul emploi-retraite, retraite progressive (EAD-007) ; carrières longues (EAD-005), proposées dans le même jalon.
+- **J5** : calage des paramètres (unions, `HasardCale`), non-recours à l'ASPA, patrimoine.

@@ -12,6 +12,7 @@ Projet personnel, sous licence Apache-2.0. Aucune microdonnée confidentielle.
 ## Documentation
 
 - [Spécification](SPEC.md)
+- [Plan du jalon en cours](docs/plan-J3.md) (Agirc-Arrco et minima)
 - Plans des jalons clos : [J1](docs/plan-J1.md) (squelette de bout en bout), [J2](docs/plan-J2.md) (ménages, enfants, réversion)
 - [Registre des écarts au droit](docs/ecarts-au-droit.md)
 - [Scénarios, sorties, manifeste](docs/scenarios.md)

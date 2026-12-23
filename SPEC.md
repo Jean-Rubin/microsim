@@ -37,7 +37,7 @@ Conséquence : les **polypensionnés privé/public** entrent dans le champ.
 
 Hors champ en V1 : indépendants, régimes spéciaux.
 
-**[Q]** Statut du cumul emploi-retraite et de la retraite progressive.
+**[D]** Cumul emploi-retraite et retraite progressive : jalon dédié après la fonction publique (J4 bis, § 13). D'ici là, la retraite est un état absorbant (EAD-007).
 
 ---
 
@@ -345,7 +345,7 @@ Si le runtime n'est pas sûr en parallèle, on parallélise **par processus** (r
 - Une comparaison référence/réforme fait toujours tourner les deux scénarios **ensemble**, et les écarts sont calculés individu par individu.
 - **[D, tâche 11]** `microsim compare` : une population générée et rejouée par réplication, copiée, puis simulée sous chaque scénario dans le même processus ; les deux scénarios ne diffèrent que par `name` et `legislation.reforme_rg.*`. Les identifiants de lignes des tables d'épisodes, de droits et de pensions se décalent dès qu'une personne diverge : la comparaison se fait **par personne**.
 - **[D, J2, tâche 10]** Personnes concernées et **personnes liées** (`ReformScope`, `output/paired.hpp`). Depuis la réversion, une réforme atteint aussi le conjoint survivant d'une personne concernée, ou celui dont le partenaire l'est. Les personnes **ni concernées ni liées** sont identiques au bit près dans les deux scénarios ; pour une personne seulement liée, tout l'est sauf la réversion. Le lien s'arrête au premier degré, parce que le calcul d'une réversion ne lit la réversion de personne d'autre.
-- **[D, tâche 11]** Rang de l'événement dans l'année (`ctr[1]`) conservé. Après la divergence, deux branches qui tirent encore dans la même année peuvent donner au même compteur des sens différents. Pour une réforme de l'âge de départ, la divergence commence au départ de référence, état absorbant : aucun compteur n'est réutilisé (mesuré : 0 personne exposée sur 16 réplications de 10⁴ personnes). Pour une réforme du marché du travail (chômage indemnisé × 0,5), 17 % des personnes divergent hors de tout état absorbant. Les tirages décalés restent des uniformes valides : c'est une perte d'efficacité des nombres aléatoires communs, pas un biais. L'indexation par (risque, k-ième occurrence) est reportée à la première réforme de ce type (J3). La catégorie `divergence_kind` des sorties appariées mesure cette exposition à chaque comparaison.
+- **[D, tâche 11]** Rang de l'événement dans l'année (`ctr[1]`) conservé. Après la divergence, deux branches qui tirent encore dans la même année peuvent donner au même compteur des sens différents. Pour une réforme de l'âge de départ, la divergence commence au départ de référence, état absorbant : aucun compteur n'est réutilisé (mesuré : 0 personne exposée sur 16 réplications de 10⁴ personnes). Pour une réforme du marché du travail (chômage indemnisé × 0,5), 17 % des personnes divergent hors de tout état absorbant. Les tirages décalés restent des uniformes valides : c'est une perte d'efficacité des nombres aléatoires communs, pas un biais. L'indexation par (risque, k-ième occurrence) est prévue en tête de J3 (`docs/plan-J3.md`, tâche 1). La catégorie `divergence_kind` des sorties appariées mesure cette exposition à chaque comparaison.
 - **[D, tâche 10]** Réplications : l'indice de réplication occupe les bits 31..8 de `ctr[3]`, génération de la population comprise ; la réplication 0 reproduit les tirages d'une exécution sans réplication. Référence et réforme de même graine partagent les tirages réplication par réplication.
 - **[D, tâche 10]** Garantie au bit près pour un **même binaire**. Entre niveaux d'optimisation ou entre GCC et Clang, elle n'est pas garantie (fonctions de `libm`), mais les écarts évitables sont fermés : `-ffast-math`, `-Ofast` et apparentés sont refusés, la contraction en FMA est désactivée (`-ffp-contract=off`), pas de `-march=native`.
 
@@ -401,7 +401,7 @@ Si le runtime n'est pas sûr en parallèle, on parallélise **par processus** (r
   - aucune colonne n'est lue avant d'avoir été produite dans l'année, sauf lecture **déclarée** de la valeur de l'année précédente (`ReadsLagged`). Les colonnes fournies par la population initiale (`Initial`) comptent comme produites à T0 ;
   - toute colonne lue est produite par un module ou par la population initiale ;
   - aucune colonne en écriture unique (clés, attributs qui définissent la ligne) n'est déclarée en écriture.
-- **[Q]** Le scénario choisit certains modules à l'exécution (§ 5.3, § 10), alors que le registre est statique. Parade pressentie pour J3 : un emplacement à variantes, chacune vérifiée, choisi une fois par an.
+- **[Q]** Le scénario choisit certains modules à l'exécution (§ 5.3, § 10), alors que le registre est statique. Parade prévue en J3 (`docs/plan-J3.md`, tâche 3) : un emplacement à variantes, chacune vérifiée, choisi une fois par an.
 - `enum class` pour tous les états ; `std::expected` pour les erreurs de chargement.
 
 ---
@@ -427,8 +427,9 @@ Une tâche n'est terminée que si les vérifications applicables passent :
 | :- | :- | :- |
 | **J1 — squelette de bout en bout** [D] | Population purement synthétique à T0 = 2020 (invariants seulement, droits rejoués, § 4.3) ; mortalité et naissances alignées ; épisodes emploi/chômage en temps continu ; salaire simple ; bilan annuel ; **régime général simplifié en Catala compilé en C** (durée, salaire annuel moyen, taux, décote / surcote) ; départ `TauxPlein` ; un contrefactuel (âge légal + 1 an) ; CLI + Parquet ; nombres aléatoires communs ; **mesures du § 7.4** | Contrefactuel apparié reproductible ; rapport de mesures du backend |
 | J2 — ménages et réversion | Mariages, séparations, appariement annuel, ménages ; droits liés aux enfants au RG (trimestres, SAM sur 24 ou 23 ans, surcote parentale, majoration de 10 %) ; réversion RG. Détail : `docs/plan-J2.md` | Cas types réversion ; contrefactuel apparié sur la réversion |
-| J3 — Agirc-Arrco et minima | Points Agirc-Arrco ; minimum contributif ; ASPA ; module `HasardCale` | Cas types ; registre des écarts à jour |
+| J3 — Agirc-Arrco et minima | Points, pension et réversion Agirc-Arrco ; minimum contributif ; ASPA ; module `HasardCale` ; tirages indexés par (risque, k-ième occurrence). Détail : `docs/plan-J3.md` | Cas types ; registre des écarts à jour ; contrefactuel apparié sur le minimum contributif |
 | J4 — fonction publique | SRE, CNRACL, catégories actives (imputation), polypensionnés privé/public | Cas types polypensionnés |
+| J4 bis — transitions emploi-retraite | Cumul emploi-retraite, retraite progressive **[D]** ; carrières longues **[P]** | À définir avec le plan du jalon |
 | J5 — calibration | Calage de la population initiale et entiérisation par duplication (§ 4.3, phase 2) ; chaîne ABC ; projections sur tirages a posteriori ; module `ValeurOption` | Moments cibles reproduits ; bandes d'incertitude |
 | J6 — interface web | Exploration des sorties | Tableau de bord sur un jeu de scénarios |
 
@@ -444,7 +445,7 @@ Décision après J1 (tâche 12) : backend natif pour `LiquidationRg` seulement, 
 | ~~Q2~~ | ~~Pondérée ou entiérisée~~ → entiérisation par duplication de ménages | tranchée |
 | ~~Q3~~ | ~~Année T0~~ → 2020, population purement synthétique jusqu'à J5 | tranchée |
 | ~~Q4~~ | ~~Fenêtre d'appariement matrimonial~~ → annuelle (§ 3.2) | tranchée |
-| Q5 | Cumul emploi-retraite, retraite progressive | J3 |
+| ~~Q5~~ | ~~Cumul emploi-retraite, retraite progressive~~ → jalon dédié après J4 (J4 bis, § 13) | tranchée |
 | Q6 | Langage de la chaîne ABC (R ou Python) | J5 |
 | ~~Q7~~ | ~~Politique de tolérance du test différentiel~~ → exactitude : mêmes sorties et mêmes échecs (§ 7.3) | tranchée |
 | Q8 | Technologie de l'interface web | J6 |
