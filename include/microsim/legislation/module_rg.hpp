@@ -7,7 +7,8 @@
 //      de l'année civile (engine/bilan.hpp) converti par la couche d'adaptation ;
 //   2. liquidation des départs de t : chaque épisode Retirement qui commence dans
 //      l'année est liquidé à sa date de début, sur toutes les lignes DroitsRg de
-//      la personne (celle de t, ajoutée en 1, comprise) ; une ligne Pensions (RG,
+//      la personne (celle de t, ajoutée en 1, comprise) et les trimestres de ses
+//      enfants (DroitsEnfants, un appel par enfant) ; une ligne Pensions (RG,
 //      droit propre, Start = date de départ) ;
 //   3. service au 1er janvier t+1 : revalorisation des pensions RG entrées en
 //      jouissance avant cette date, dont le titulaire est vivant ce jour-là
@@ -33,7 +34,8 @@
 namespace microsim::legislation {
 
 struct LegislationRg {
-    using access = Access<Reads<persons::BirthDate, persons::DeathDate, episodes::Person, episodes::Start,
+    using access = Access<Reads<persons::Sex, persons::BirthDate, persons::DeathDate, filiations::Parent,
+                                filiations::Child, filiations::Upbringing, episodes::Person, episodes::Start,
                                 episodes::End, episodes::State, episodes::Wage, droits_rg::Person,
                                 droits_rg::Year, droits_rg::SalairePorteAuCompte, droits_rg::TrimestresCotises,
                                 droits_rg::TrimestresAssimiles, pensions::Person, pensions::Regime,

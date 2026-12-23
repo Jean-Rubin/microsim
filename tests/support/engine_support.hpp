@@ -82,6 +82,23 @@ inline const legislation::ContexteRg& reference_legislation() {
     return l.context();
 }
 
+/// Liens entre parents et enfants d'une population (trimestres pour enfants).
+inline legislation::FamillesRg familles(const Population& pop) {
+    return legislation::FamillesRg{legislation::FamillesColumns{
+        pop.get<persons::Sex>(), pop.get<persons::BirthDate>(), pop.get<persons::DeathDate>(),
+        pop.get<filiations::Parent>(), pop.get<filiations::Child>(), pop.get<filiations::Upbringing>()}};
+}
+
+/// Trimestres pour enfants d'une personne, pour une pension à la date `effet`.
+inline legislation::MajorationsEnfantsRg majorations_enfants(const legislation::ContexteRg& ctx,
+                                                             const legislation::FamillesRg& f, PersonId p,
+                                                             Date effet) {
+    legislation::LotEnfantsRg lot;
+    lot.ajouter(f, p, effet);
+    REQUIRE(lot.executer(ctx).has_value());
+    return lot.total(0);
+}
+
 /// Population synthétique générée puis rejouée avec la législation de référence.
 inline Population replayed_population(rng::Seed seed, std::uint32_t households, const EngineParams& params = {},
                                       rng::Replication replication = rng::Replication{0}) {

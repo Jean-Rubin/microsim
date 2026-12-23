@@ -13,4 +13,28 @@ EntreeAcquisitionRg entree_acquisition_rg(const BilanAnnuel& b, double indice_sa
                                b.jours_en(EpisodeState::UnemploymentCompensated)};
 }
 
+EntreeEnfantRg FamillesRg::entree(FiliationId f) const noexcept {
+    const PersonId p = cols_.parent[f];
+    const PersonId c = cols_.child[f];
+    // Autre parent, et première femme inscrite parmi les parents (celle qui a
+    // accouché, EAD-021). Un enfant a au plus deux parents inscrits.
+    PersonId autre = PersonId::invalid();
+    PersonId mere = PersonId::invalid();
+    for (const FiliationId g : par_enfant_[c]) {
+        const PersonId q = cols_.parent[g];
+        if (!mere.is_valid() && cols_.sex[q] == Sex::Female) {
+            mere = q;
+        }
+        if (!autre.is_valid() && q != p) {
+            autre = q;
+        }
+    }
+    const bool meme_sexe = autre.is_valid() && cols_.sex[autre] == cols_.sex[p];
+    const QualiteParent qualite = meme_sexe ? (p == mere ? QualiteParent::MereCoupleMemeSexe
+                                                         : QualiteParent::AutreParentMemeSexe)
+                                            : (p == mere ? QualiteParent::Mere : QualiteParent::Pere);
+    return EntreeEnfantRg{cols_.birth[c], qualite, cols_.upbringing[f],
+                          autre.is_valid() ? cols_.death[autre] : std::nullopt};
+}
+
 }  // namespace microsim::legislation

@@ -7,7 +7,7 @@
 // backend ; l'audit dit si leurs VALEURS sont justes, avec le backend :
 //   - chaque ligne DroitsRg = acquisition(bilan(épisodes, année civile)) ;
 //   - chaque pension RG de droit propre = liquidation à sa date d'effet, sur les
-//     lignes DroitsRg de la personne, puis revalorisation à chaque 1er janvier
+//     lignes DroitsRg de la personne et les trimestres de ses enfants, puis revalorisation à chaque 1er janvier
 //     postérieur, jusqu'à la date d'observation, tant que le titulaire est vivant
 //     (legislation::vivant_le) ;
 //   - aucune de ces liquidations ne renvoie « droit non ouvert » : c'est le
@@ -26,6 +26,11 @@
 //     changent plus (Start, State, Wage WriteOnce ou jamais réécrits ; seule la
 //     fin de l'épisode ouvert bouge, et la fenêtre de l'année la découpe). La
 //     revalorisation des pensions plus anciennes n'est vérifiée que par Full.
+//
+// Trimestres pour enfants : DroitsEnfants ne retient que les faits antérieurs à la
+// date d'effet (naissance de l'enfant, décès de l'autre parent). Le recalcul est
+// donc le même des années plus tard, à une condition : filiations::Upbringing
+// d'un enfant ne change pas après la liquidation d'un de ses parents.
 
 #include "microsim/legislation/lots_rg.hpp"
 #include "microsim/population/population.hpp"

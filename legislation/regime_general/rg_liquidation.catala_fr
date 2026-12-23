@@ -22,7 +22,8 @@ la circulaire CNAV n° 2025-29 du 22 décembre 2025 pour les pensions prenant
 effet en 2026). Le droit qui les applique est ici.
 
 Hors champ, chacun inscrit au registre `docs/ecarts-au-droit.md` : minimum
-contributif (EAD-003), majorations pour enfants (EAD-004), retraite anticipée
+contributif (EAD-003), majoration de pension pour trois enfants et surcote
+parentale (EAD-004, tâche 7 de J2), retraite anticipée
 pour carrière longue (EAD-005), handicap, inaptitude et invalidité (EAD-006),
 cumul emploi-retraite et retraite progressive (EAD-007). La durée tous
 régimes est confondue avec la durée au régime général (EAD-012) ; le montant
@@ -44,6 +45,10 @@ déclaration champ d'application LiquidationRg:
   entrée date_naissance contenu date
   entrée date_effet contenu date
   entrée carriere contenu liste de LigneCarriere
+  # Totaux de `Rg_enfants` sur les enfants de l'assuré : trimestres de
+  # majoration, et nombre d'enfants au titre desquels il en a au moins un.
+  entrée trimestres_enfants contenu entier
+  entrée nombre_enfants_majoration contenu entier
 
   # Leviers de réforme paramétrique (SPEC.md § 7.5). Valeurs par défaut :
   # le droit en vigueur.
@@ -56,7 +61,10 @@ déclaration champ d'application LiquidationRg:
   contexte coefficient_minoration_par_trimestre contenu décimal
   contexte taux_surcote_par_trimestre contenu décimal
   contexte nombre_annees_sam contenu entier
+  contexte reduction_annees_sam_un_enfant contenu entier
+  contexte reduction_annees_sam_plusieurs_enfants contenu entier
 
+  interne nombre_annees_sam_retenu contenu entier
   interne parametres contenu Rg_parametres.ParametresGeneration
   interne decalage_aod_applique contenu durée
   interne date_annulation_decote contenu date
@@ -193,7 +201,14 @@ champ d'application LiquidationRg:
 ## Durée d'assurance
 
 La durée d'assurance au régime général est la somme des trimestres validés,
-cotisés et assimilés, de toutes les années du compte.
+cotisés et assimilés, de toutes les années du compte, et des majorations de
+durée d'assurance pour enfants (article L. 351-4 CSS, LEGIARTI000053280393 ;
+`Rg_enfants`). Ces majorations comptent donc pour le taux, pour la
+proratisation et pour l'excédent de durée qui ouvre droit à surcote. Elles ne
+sont pas des trimestres cotisés : elles ne donnent elles-mêmes aucune surcote, et
+n'ajoutent aucune année au salaire annuel moyen. La limite de quatre trimestres
+par année civile ne leur est pas applicable : elles ne sont rattachées à aucune
+année.
 
 ```catala
 champ d'application LiquidationRg:
@@ -201,6 +216,7 @@ champ d'application LiquidationRg:
     Entier.somme de
       (transforme chaque l parmi carriere en
          l.trimestres_cotises + l.trimestres_assimiles)
+    + trimestres_enfants
 ```
 
 ## Taux : taux plein et décote
@@ -301,6 +317,22 @@ l'assuré ». Seules comptent les années postérieures au 31 décembre 1947.
 Quand l'assuré a moins de vingt-cinq années retenues, le salaire annuel moyen
 est la moyenne de toutes ses années retenues.
 
+**Nombre d'années** : depuis le 1er janvier 2026, il n'est plus dans
+R. 351-29, qui renvoie à l'article R. 173-3-2, I, CSS (LEGIARTI000054589934,
+décret n° 2026-699 du 29 juillet 2026, lu dans la base LEGI). Il est de 25 ans.
+Pour les pensions prenant effet **à compter du 1er septembre 2026** (article 6
+du décret), il est de :
+
+- 24 ans pour l'assuré qui bénéficie d'une majoration de durée d'assurance au
+  titre d'un seul enfant ;
+- 23 ans pour l'assuré qui en bénéficie au titre de deux enfants ou plus.
+
+Il faut **bénéficier** d'une majoration : un père sans trimestre au titre de ses
+enfants reste à 25 ans. Le nombre d'enfants à retenir est donc
+`nombre_enfants_majoration`, résultat de `Rg_enfants`, et non le nombre
+d'enfants de l'assuré. Les leviers de réforme s'expriment en années retranchées
+(1 et 2), pour qu'une réforme des 25 ans déplace aussi les deux autres durées.
+
 « Permettant la validation d'au moins un trimestre » est lu comme : année
 ayant validé au moins un trimestre cotisé (R. 351-9). Les salaires
 écrêtés au plafond (`Rg_acquisition`) sont revalorisés par le coefficient de
@@ -327,11 +359,22 @@ le salaire annuel moyen arrondi au centime, pour information seulement.
 ```catala
 champ d'application LiquidationRg:
   définition nombre_annees_sam égal à 25
+  définition reduction_annees_sam_un_enfant égal à 1
+  définition reduction_annees_sam_plusieurs_enfants égal à 2
+
+  étiquette annees_droit_commun définition nombre_annees_sam_retenu
+    égal à nombre_annees_sam
+  exception annees_droit_commun définition nombre_annees_sam_retenu
+    sous condition date_effet >= |2026-09-01| et nombre_enfants_majoration = 1
+    conséquence égal à nombre_annees_sam - reduction_annees_sam_un_enfant
+  exception annees_droit_commun définition nombre_annees_sam_retenu
+    sous condition date_effet >= |2026-09-01| et nombre_enfants_majoration >= 2
+    conséquence égal à nombre_annees_sam - reduction_annees_sam_plusieurs_enfants
 
   définition calcul_sam égal à résultat de SamRg avec {
     -- date_effet: date_effet
     -- carriere: carriere
-    -- nombre_annees_sam: nombre_annees_sam
+    -- nombre_annees_sam: nombre_annees_sam_retenu
   }
   définition sam_exact égal à calcul_sam.sam_exact
   définition sam égal à calcul_sam.sam

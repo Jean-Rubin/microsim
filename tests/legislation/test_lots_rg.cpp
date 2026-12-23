@@ -83,7 +83,7 @@ void remplir(LotLiquidationRg& liq, std::size_t debut, std::size_t fin) {
             effet = date(naissance + 55, mois, 1);
         }
         liq.ouvrir(PersonId{static_cast<std::uint32_t>(i)}, date(naissance, mois, static_cast<unsigned>(1 + k % 28)),
-                   effet);
+                   effet, MajorationsEnfantsRg{Trimestres{8 * (k % 4)}, NombreEnfants{k % 4}});
         const int premiere = naissance + 20 + k % 4;
         const int derniere = std::min(premiere + 20 + k % 25, static_cast<int>(year_month_day{effet}.year()) - 1);
         for (int y = premiere; y <= derniere; ++y) {

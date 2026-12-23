@@ -34,6 +34,10 @@ backend = "catala"
 # jours_chomage_par_trimestre =
 # trimestres validés au plus par année (4) — entier (trimestres) (facultatif)
 # trimestres_max_par_annee =
+# trimestres de maternité par enfant (L. 351-4 : 4) — entier (trimestres) (facultatif)
+# trimestres_maternite =
+# trimestres d'éducation par enfant (L. 351-4 : 4) — entier (trimestres) (facultatif)
+# trimestres_education =
 # mois ajoutés à l'âge d'ouverture des droits — entier (mois) (facultatif)
 # decalage_age_ouverture_droits =
 # décalage de l'âge d'ouverture : assurés nés à compter de cette date (absente : toutes les générations) — date (AAAA-MM-JJ) (facultatif)
@@ -52,6 +56,10 @@ backend = "catala"
 # taux_surcote_par_trimestre =
 # années du salaire annuel moyen (25) — entier (années) (facultatif)
 # nombre_annees_sam =
+# années retranchées du salaire annuel moyen pour un enfant donnant une majoration de durée, effet à compter du 1/9/2026 (1) — entier (années) (facultatif)
+# reduction_annees_sam_un_enfant =
+# années retranchées pour deux enfants ou plus (2) — entier (années) (facultatif)
+# reduction_annees_sam_plusieurs_enfants =
 # points retranchés au coefficient de revalorisation, cent-millièmes — entier (cent-millièmes) (facultatif)
 # sous_indexation =
 

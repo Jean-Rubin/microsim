@@ -51,15 +51,17 @@ Toute différence entre le modèle et la législation est inscrite ici (SPEC.md 
 - **Tests** : aucun (dispositif absent).
 - **Depuis** : J1, tâche 8.
 
-### EAD-004 — Majorations de durée et de pension pour enfants
+### EAD-004 — Droits pour enfants non repris
 
-- **Référence** : CSS, art. L. 351-4 à L. 351-5 (trimestres pour enfants) et L. 351-12 (majoration pour trois enfants).
+- **Référence** : CSS, art. L. 351-12 (majoration de 10 % pour trois enfants) et L. 351-1-2-1 (surcote parentale), textes lus ([sources-J2.md](sources-J2.md), § 2) ; L. 351-4, III (adoption), L. 351-4-1 (enfant handicapé) et L. 351-5 (congé parental), non relus.
 - **Traitement** : simplification documentée.
-- **Description** : aucun trimestre n'est attribué au titre des enfants, et la pension n'est pas majorée pour trois enfants ou plus.
-- **Justification** : hors du périmètre de la tâche 8 ; prévu au jalon J2 (liens de filiation déjà présents dans la population).
-- **Biais attendu** : durée d'assurance des mères sous-estimée de 8 trimestres par enfant au plus ; décote surestimée et pensions sous-estimées, surtout pour les femmes.
-- **Tests** : aucun (dispositif absent).
-- **Depuis** : J1, tâche 8.
+- **Description** : les trimestres de maternité et d'éducation (L. 351-4, I et II) et le salaire annuel moyen sur 24 ou 23 ans (R. 173-3-2) sont calculés depuis la tâche 6 de J2, avec les simplifications d'EAD-021. Restent absents :
+  - la majoration de pension de 10 % à partir de trois enfants, et la surcote parentale : tâche 7 de J2 ;
+  - les trimestres d'adoption, ceux pour enfant handicapé et ceux du congé parental.
+- **Justification** : la tâche 7 traite les deux premiers. Pour les autres, la population ne connaît ni l'adoption, ni le handicap, ni le congé parental.
+- **Biais attendu** : pensions sous-estimées, de 10 % pour les parents de trois enfants ou plus jusqu'à la tâche 7. Durée d'assurance un peu sous-estimée pour les parents d'un enfant handicapé et après un congé parental.
+- **Tests** : aucun pour les dispositifs absents. Trimestres pour enfants : voir EAD-021.
+- **Depuis** : J1, tâche 8 ; réécrite à la tâche 6 de J2.
 
 ### EAD-005 — Retraite anticipée pour carrière longue
 
@@ -218,3 +220,21 @@ Toute différence entre le modèle et la législation est inscrite ici (SPEC.md 
 - **Biais attendu** : durée des mariages rompus sous-estimée, donc part de réversion de l'ex-conjoint sous-estimée en cas de partage, au profit des autres ayants droit. Remariage possible plus tôt qu'en droit (à partir de la tâche 4 de J2). Sans effet sur les pensions tant que la réversion n'est pas codée (tâches 8 et 9).
 - **Tests** : `tests/engine/test_matrimonial.cpp` (dates de fin et de mariage) ; partage à couvrir par les cas types de la tâche 8.
 - **Depuis** : J2, tâche 3.
+
+### EAD-021 — Trimestres pour enfants : attribution entre les parents et conditions
+
+- **Référence** : CSS, art. L. 351-4 (LEGIARTI000053280393, pensions à compter du 1er septembre 2026) ; loi n° 2009-1646 du 24 décembre 2009, art. 65, IX (LEGIARTI000021530945, enfants nés avant 2010).
+- **Traitement** : simplification documentée.
+- **Description** : `Rg_enfants` donne par enfant 4 trimestres de maternité à la mère et 4 trimestres d'éducation. Écarts :
+  1. **Choix des parents** : aucun couple ne choisit, tout va donc à la mère. En droit, pour un enfant né à compter de 2010, les parents peuvent donner au père jusqu'à 2 des 4 trimestres d'éducation.
+  2. **Résidence** : le droit donne un trimestre par année de résidence avec l'enfant pendant ses quatre premières années. Le modèle ne connaît que `filiations::Upbringing`, « élevé » ou « non élevé », pour toute l'enfance : 4 trimestres ou aucun. Un enfant de moins de quatre ans à la date d'effet compte en entier.
+  3. **Mère qui n'a pas élevé l'enfant** : ses trimestres d'éducation sont perdus. En droit, ils peuvent aller au père.
+  4. **Père ayant élevé seul l'enfant**, sans décès de la mère, ou père seul parent inscrit : aucun trimestre. Avant 2010, le droit exigeait une preuve dans un délai aujourd'hui expiré ; les pères qui l'ont apportée ne sont pas représentés.
+  5. **Deux ans d'assurance** (L. 351-4, VII) : condition non vérifiée.
+  6. **Décès d'un parent avant la majorité de l'enfant** : les trimestres d'éducation vont au père survivant qui a élevé l'enfant (enfants nés à compter de 2010), même si la mère, déjà retraitée, en avait bénéficié.
+  7. **Parents de même sexe** : 2 trimestres d'éducation chacun, quelle que soit l'année de naissance de l'enfant. Entre deux femmes, la population ne dit pas qui a accouché : c'est la première inscrite dans `Filiations` (`FamillesRg::entree`). Un décès ne change rien au partage.
+  8. **Pensions antérieures au 1er septembre 2026** : même règle, sans relecture des versions précédentes de l'article (EAD-001).
+- **Justification** : la population ne connaît ni les choix des parents, ni la résidence année par année. La condition de deux ans ne touche que des carrières de moins de 8 trimestres, dont la pension est très faible.
+- **Biais attendu** : trimestres des mères surestimés et ceux des pères sous-estimés, pour les enfants nés à compter de 2010. Total du couple sous-estimé quand la mère n'a pas élevé l'enfant (4 trimestres).
+- **Tests** : `legislation/regime_general/tests/test_rg_enfants.catala_fr` ; `tests/legislation/test_regime_general.cpp` (cas types) ; `tests/legislation/test_enfants_rg.cpp` (liens de parenté, départs, audit).
+- **Depuis** : J2, tâche 6.

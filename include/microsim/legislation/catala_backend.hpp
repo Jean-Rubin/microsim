@@ -22,6 +22,9 @@ public:
     [[nodiscard]] BatchResult acquisition_rg(Year annee, const AcquisitionRgIn& in,
                                              const AcquisitionRgOut& out) const;
 
+    /// Trimestres pour enfants, une ligne par (parent, enfant) (L. 351-4 CSS).
+    [[nodiscard]] BatchResult enfants_rg(const EnfantsRgIn& in, const EnfantsRgOut& out) const;
+
     /// Liquidation à la date d'effet de chaque ligne. Les salaires sont revalorisés
     /// avec la table de coefficients de la date d'effet ; une date d'effet sans
     /// table, ou une année de carrière antérieure à celle de la date d'effet et

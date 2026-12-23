@@ -673,7 +673,7 @@ year;sex;generation;diploma;state;persons
 2023;female;1956;none;retirement;1
 2023;female;1957;higher;retirement;1
 2023;female;1959;higher;employment_private;1
-2023;female;1960;none;inactivity;1
+2023;female;1960;none;retirement;1
 2023;female;1960;secondary;employment_private;1
 2023;female;1960;secondary;unemployment_uncompensated;1
 2023;female;1961;secondary;inactivity;1
@@ -848,7 +848,7 @@ year;sex;generation;diploma;state;persons
 2024;female;1956;none;retirement;1
 2024;female;1957;higher;retirement;1
 2024;female;1959;higher;retirement;1
-2024;female;1960;none;inactivity;1
+2024;female;1960;none;retirement;1
 2024;female;1960;secondary;employment_private;1
 2024;female;1960;secondary;unemployment_uncompensated;1
 2024;female;1961;secondary;inactivity;1
@@ -1025,7 +1025,7 @@ year;sex;generation;diploma;state;persons
 2025;female;1956;none;retirement;1
 2025;female;1957;higher;retirement;1
 2025;female;1959;higher;retirement;1
-2025;female;1960;none;inactivity;1
+2025;female;1960;none;retirement;1
 2025;female;1960;secondary;employment_private;1
 2025;female;1960;secondary;unemployment_uncompensated;1
 2025;female;1961;secondary;inactivity;1
@@ -1196,7 +1196,7 @@ year;sex;generation;diploma;state;persons
 2026;female;1956;none;retirement;1
 2026;female;1957;higher;retirement;1
 2026;female;1959;higher;retirement;1
-2026;female;1960;none;inactivity;1
+2026;female;1960;none;retirement;1
 2026;female;1960;secondary;employment_private;2
 2026;female;1961;secondary;inactivity;1
 2026;female;1962;secondary;retirement;2
@@ -1366,7 +1366,7 @@ year;sex;generation;diploma;state;persons
 2027;female;1956;none;retirement;1
 2027;female;1957;higher;retirement;1
 2027;female;1959;higher;retirement;1
-2027;female;1960;none;inactivity;1
+2027;female;1960;none;retirement;1
 2027;female;1960;secondary;retirement;2
 2027;female;1961;secondary;inactivity;1
 2027;female;1962;secondary;retirement;2
@@ -2193,8 +2193,9 @@ year;sex;generation;diploma;state;persons
 2032;female;1965;higher;retirement;1
 2032;female;1966;higher;retirement;1
 2032;female;1967;secondary;employment_private;1
-2032;female;1968;secondary;employment_private;2
-2032;female;1968;higher;employment_private;1
+2032;female;1968;secondary;employment_private;1
+2032;female;1968;secondary;retirement;1
+2032;female;1968;higher;retirement;1
 2032;female;1970;secondary;sickness_disability;1
 2032;female;1971;none;employment_private;2
 2032;female;1971;higher;employment_private;1
@@ -2351,8 +2352,9 @@ year;sex;generation;diploma;state;persons
 2033;female;1965;higher;retirement;1
 2033;female;1966;higher;retirement;1
 2033;female;1967;secondary;employment_private;1
-2033;female;1968;secondary;employment_private;2
-2033;female;1968;higher;unemployment_compensated;1
+2033;female;1968;secondary;employment_private;1
+2033;female;1968;secondary;retirement;1
+2033;female;1968;higher;retirement;1
 2033;female;1970;secondary;employment_private;1
 2033;female;1971;none;employment_private;2
 2033;female;1971;higher;employment_private;1
@@ -2511,9 +2513,10 @@ year;sex;generation;diploma;state;persons
 2034;female;1965;higher;retirement;1
 2034;female;1966;higher;retirement;1
 2034;female;1967;secondary;retirement;1
-2034;female;1968;secondary;employment_private;2
-2034;female;1968;higher;unemployment_compensated;1
-2034;female;1970;secondary;employment_private;1
+2034;female;1968;secondary;employment_private;1
+2034;female;1968;secondary;retirement;1
+2034;female;1968;higher;retirement;1
+2034;female;1970;secondary;retirement;1
 2034;female;1971;none;employment_private;2
 2034;female;1971;higher;employment_private;1
 2034;female;1971;higher;employment_fp_sedentaire;1
@@ -2674,10 +2677,11 @@ year;sex;generation;diploma;state;persons
 2035;female;1968;secondary;employment_private;1
 2035;female;1968;secondary;retirement;1
 2035;female;1968;higher;retirement;1
-2035;female;1970;secondary;employment_private;1
-2035;female;1971;none;employment_private;2
+2035;female;1970;secondary;retirement;1
+2035;female;1971;none;employment_private;1
+2035;female;1971;none;retirement;1
 2035;female;1971;higher;employment_private;1
-2035;female;1971;higher;employment_fp_sedentaire;1
+2035;female;1971;higher;retirement;1
 2035;female;1972;none;employment_fp_sedentaire;1
 2035;female;1973;secondary;sickness_disability;1
 2035;female;1973;higher;employment_private;2

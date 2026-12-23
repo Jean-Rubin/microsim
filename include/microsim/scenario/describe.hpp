@@ -187,6 +187,8 @@ constexpr void describe(V& v, ReformeRg& p) {
     v.field("heures_smic_par_trimestre", p.heures_smic_par_trimestre, "heures de SMIC par trimestre (R. 351-9 : 150)");
     v.field("jours_chomage_par_trimestre", p.jours_chomage_par_trimestre, "jours de chômage indemnisé par trimestre (R. 351-12 : 50)");
     v.field("trimestres_max_par_annee", p.trimestres_max_par_annee, "trimestres validés au plus par année (4)");
+    v.field("trimestres_maternite", p.trimestres_maternite, "trimestres de maternité par enfant (L. 351-4 : 4)");
+    v.field("trimestres_education", p.trimestres_education, "trimestres d'éducation par enfant (L. 351-4 : 4)");
     v.field("decalage_age_ouverture_droits", p.decalage_age_ouverture_droits, "mois ajoutés à l'âge d'ouverture des droits");
     v.field("decalage_aod_nes_a_partir_du", p.decalage_aod_nes_a_partir_du,
             "décalage de l'âge d'ouverture : assurés nés à compter de cette date (absente : toutes les générations)");
@@ -199,6 +201,11 @@ constexpr void describe(V& v, ReformeRg& p) {
     v.field("coefficient_minoration_par_trimestre", p.coefficient_minoration_par_trimestre, "décote par trimestre, cent-millièmes (1,25 % = 1250)");
     v.field("taux_surcote_par_trimestre", p.taux_surcote_par_trimestre, "surcote par trimestre, cent-millièmes (1,25 % = 1250)");
     v.field("nombre_annees_sam", p.nombre_annees_sam, "années du salaire annuel moyen (25)");
+    v.field("reduction_annees_sam_un_enfant", p.reduction_annees_sam_un_enfant,
+            "années retranchées du salaire annuel moyen pour un enfant donnant une majoration de durée, "
+            "effet à compter du 1/9/2026 (1)");
+    v.field("reduction_annees_sam_plusieurs_enfants", p.reduction_annees_sam_plusieurs_enfants,
+            "années retranchées pour deux enfants ou plus (2)");
     v.field("sous_indexation", p.sous_indexation, "points retranchés au coefficient de revalorisation, cent-millièmes");
 }
 

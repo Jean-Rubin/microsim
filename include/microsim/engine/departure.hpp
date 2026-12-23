@@ -18,21 +18,30 @@
 // cours (l'épisode ouvert court jusqu'à d, engine/bilan.hpp). C'est une
 // anticipation : si une transition de l'année t+1 fait perdre des trimestres
 // avant d, la liquidation effective (étape e de t+1, sur le bilan réel)
-// applique la décote exacte. Ces cas ne sont pas une erreur.
+// applique la décote exacte. Ces cas ne sont pas une erreur. S'y ajoutent les
+// trimestres pour enfants (DroitsEnfants) à la date d, sur les familles connues au
+// 31 décembre t.
 //
-// Recherche, deux lots par date essayée (acquisition projetée, puis liquidation) :
+// Recherche, trois lots par date essayée (acquisition projetée, enfants, puis
+// liquidation) :
 //   1. essai au 1er décembre t+1 pour tous les candidats ; ceux qui n'y ont pas
 //      le taux plein ne partent pas en t+1 ;
 //   2. pour les autres, mois par mois de janvier à novembre ; le premier mois qui
-//      convient est retenu, décembre sinon.
+//      convient est retenu, décembre sinon. Il doit suivre le début de la situation
+//      en cours : un épisode ouvert le 1er janvier t+1 (transition tirée le 31
+//      décembre t) serait sinon fermé le jour même, donc vide. Départ en février.
 // Seule propriété utilisée (P) : qui n'a pas le taux plein au 1er décembre ne
 // l'a à aucune date antérieure de la même année. Elle tient parce que, à mesure
 // que la date candidate avance dans l'année, la durée projetée ne diminue pas
-// (la fenêtre du bilan s'allonge), l'âge et la durée requise ne changent que dans
+// (la fenêtre du bilan s'allonge ; un enfant né, ou un parent mort, avant une date
+// l'est aussi avant les suivantes, donc les trimestres pour enfants ne diminuent
+// pas non plus), l'âge et la durée requise ne changent que dans
 // le sens favorable (bascule du 1er septembre 2026, LFSS 2026), et les leviers de
 // réforme (ReformeRg) sont constants dans chaque année civile : le décalage de
 // l'âge d'ouverture ne dépend que de la génération et d'une date d'effet, qui est
-// un 1er janvier (contrôlé par check_scenario, tâche 11). Aucune monotonie n'est
+// un 1er janvier (contrôlé par check_scenario, tâche 11). Le passage du salaire
+// annuel moyen à 24 ou 23 ans, au 1er septembre 2026 (R. 173-3-2), change le montant,
+// jamais la durée ni la décote : il est sans effet sur P. Aucune monotonie n'est
 // supposée entre janvier et novembre. tests/engine/test_departure.cpp compare le
 // module à un balayage complet des 12 mois, en 2020, 2026 et 2027, puis sous la
 // réforme de la tâche 11 en 2027 et 2028. Sans (1), les candidats
@@ -56,7 +65,8 @@
 namespace microsim {
 
 struct TauxPlein {
-    using access = Access<Reads<persons::BirthDate, persons::DeathDate, episodes::Person, episodes::Start,
+    using access = Access<Reads<persons::Sex, persons::BirthDate, persons::DeathDate, filiations::Parent,
+                                filiations::Child, filiations::Upbringing, episodes::Person, episodes::Start,
                                 episodes::End, episodes::State, episodes::Wage, droits_rg::Person,
                                 droits_rg::Year, droits_rg::SalairePorteAuCompte, droits_rg::TrimestresCotises,
                                 droits_rg::TrimestresAssimiles>,

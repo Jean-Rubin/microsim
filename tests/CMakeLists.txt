@@ -16,6 +16,7 @@ add_executable(microsim_tests
   legislation/test_regime_general.cpp
   legislation/test_native_bound.cpp
   legislation/test_native_backend.cpp
+  legislation/test_enfants_rg.cpp
   legislation/test_lots_rg.cpp
   # Borne native de la tâche 12 : règle réécrite en int64, comparée à Catala.
   ${PROJECT_SOURCE_DIR}/bench/native_rules.cpp

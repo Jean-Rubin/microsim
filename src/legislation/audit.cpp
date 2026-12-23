@@ -97,18 +97,26 @@ std::vector<AuditFinding> audit_legislation(const Population& pop, const Context
     const auto birth = pop.get<persons::BirthDate>();
     const auto death = pop.get<persons::DeathDate>();
     std::vector<PensionId> pensions;
-    LotLiquidationRg liq;
+    std::vector<unsigned char> failed(n, 0);
+    const FamillesRg familles{FamillesColumns{pop.get<persons::Sex>(), birth, death, pop.get<filiations::Parent>(),
+                                               pop.get<filiations::Child>(), pop.get<filiations::Upbringing>()}};
+    LotEnfantsRg enfants;
     for (const PensionId r : pop.table<Pensions>().row_ids()) {
         if (pn_regime[r] != Regime::Rg || pn_kind[r] != PensionKind::DroitPropre || !in_scope(year_of(pn_start[r]))) {
             continue;
         }
-        const PersonId p = pn_person[r];
         pensions.push_back(r);
-        liq.ouvrir(p, birth[p], pn_start[r]);
+        enfants.ajouter(familles, pn_person[r], pn_start[r]);
+    }
+    record(enfants.executer(ctx), enfants, as_of_year, failed, out);
+    LotLiquidationRg liq;
+    for (std::size_t i = 0; i < pensions.size(); ++i) {
+        const PensionId r = pensions[i];
+        const PersonId p = pn_person[r];
+        liq.ouvrir(p, birth[p], pn_start[r], enfants.total(i));
         liq.carriere(dr, dr_groups[p]);
         liq.fermer();
     }
-    std::vector<unsigned char> failed(n, 0);
     record(liq.executer(ctx), liq, as_of_year, failed, out);
     std::vector<Cents> amount(pensions.size(), Cents{0});
     for (std::size_t i = 0; i < pensions.size(); ++i) {

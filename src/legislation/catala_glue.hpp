@@ -81,6 +81,7 @@ extern const catala_code_position kAdapterPosition;
 [[nodiscard]] inline CATALA_INT to_catala_int(std::int64_t v) { return catala_new_int(static_cast<long>(v)); }
 [[nodiscard]] inline CATALA_INT to_catala(Trimestres t) { return to_catala_int(t.value()); }
 [[nodiscard]] inline CATALA_INT to_catala(Jours j) { return to_catala_int(j.value()); }
+[[nodiscard]] inline CATALA_INT to_catala(NombreEnfants n) { return to_catala_int(n.value()); }
 [[nodiscard]] inline CATALA_MONEY to_catala(Cents c) { return catala_new_money(static_cast<long>(c.value())); }
 [[nodiscard]] CATALA_DATE to_catala(Date d);
 /// Taux en cent-millièmes → décimal exact.

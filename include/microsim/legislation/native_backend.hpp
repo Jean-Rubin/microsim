@@ -2,7 +2,7 @@
 
 // Backend natif de la législation (SPEC.md § 7.3, décision de la tâche 12) :
 // la liquidation du régime général (LiquidationRg) réécrite en C++ avec des
-// entiers, l'acquisition et la revalorisation déléguées au backend Catala.
+// entiers, l'acquisition, les trimestres pour enfants et la revalorisation délégués au backend Catala.
 //
 // Catala reste la source du droit : legislation/regime_general/
 // rg_liquidation.catala_fr et rg_parametres.catala_fr. Ce code les suit règle
@@ -25,6 +25,11 @@ public:
     [[nodiscard]] BatchResult acquisition_rg(Year annee, const AcquisitionRgIn& in,
                                              const AcquisitionRgOut& out) const {
         return catala_.acquisition_rg(annee, in, out);
+    }
+
+    /// Déléguée au backend Catala.
+    [[nodiscard]] BatchResult enfants_rg(const EnfantsRgIn& in, const EnfantsRgOut& out) const {
+        return catala_.enfants_rg(in, out);
     }
 
     /// Native ; mêmes résultats et mêmes erreurs que CatalaBackend::liquidation_rg.

@@ -7,9 +7,21 @@
 //     courants de l'année par l'indice du salaire moyen ;
 //   - EAD-016 : l'emploi public valide au régime général jusqu'à J4 ;
 //   - EAD-008 : seul le chômage indemnisé donne des trimestres assimilés.
+//   - EAD-021 : attribution des trimestres pour enfants. Ici, une seule
+//     imputation : la mère qui a accouché est la première femme inscrite parmi les
+//     parents de l'enfant (Births et le générateur l'inscrivent en premier).
 
 #include "microsim/engine/bilan.hpp"
+#include "microsim/legislation/backend.hpp"
+#include "microsim/population/enums.hpp"
+#include "microsim/population/schema.hpp"
+#include "microsim/table/group_index.hpp"
+#include "microsim/table/table.hpp"
 #include "microsim/types.hpp"
+
+#include <cstddef>
+#include <optional>
+#include <span>
 
 namespace microsim::legislation {
 
@@ -22,5 +34,45 @@ struct EntreeAcquisitionRg {
 
 /// Entrées d'acquisition d'un bilan ; `indice_salaire` = I_w de l'année du bilan.
 [[nodiscard]] EntreeAcquisitionRg entree_acquisition_rg(const BilanAnnuel& b, double indice_salaire) noexcept;
+
+// --- Trimestres pour enfants (J2, tâche 6) ------------------------------------------
+
+/// Colonnes lues pour établir les liens entre un parent et ses enfants.
+struct FamillesColumns {
+    ColumnView<const Sex, PersonId> sex;
+    ColumnView<const Date, PersonId> birth;
+    ColumnView<const std::optional<Date>, PersonId> death;
+    ColumnView<const PersonId, FiliationId> parent;
+    ColumnView<const PersonId, FiliationId> child;
+    ColumnView<const Upbringing, FiliationId> upbringing;
+};
+
+/// Ce que DroitsEnfants demande sur un couple (parent, enfant), date d'effet à part.
+struct EntreeEnfantRg {
+    Date naissance_enfant;
+    QualiteParent qualite;
+    Upbringing upbringing;
+    std::optional<Date> deces_autre_parent;
+
+    friend bool operator==(const EntreeEnfantRg&, const EntreeEnfantRg&) = default;
+};
+
+/// Filiations regroupées par parent et par enfant. Valeur dérivée : à reconstruire
+/// après tout ajout à Persons ou à Filiations.
+class FamillesRg {
+public:
+    explicit FamillesRg(const FamillesColumns& cols)
+        : cols_{cols},
+          par_parent_{GroupIndex<PersonId, FiliationId>::from_keys(cols.parent, cols.birth.size())},
+          par_enfant_{GroupIndex<PersonId, FiliationId>::from_keys(cols.child, cols.birth.size())} {}
+
+    [[nodiscard]] std::span<const FiliationId> enfants(PersonId parent) const noexcept { return par_parent_[parent]; }
+    [[nodiscard]] EntreeEnfantRg entree(FiliationId f) const noexcept;
+
+private:
+    FamillesColumns cols_;
+    GroupIndex<PersonId, FiliationId> par_parent_;
+    GroupIndex<PersonId, FiliationId> par_enfant_;
+};
 
 }  // namespace microsim::legislation

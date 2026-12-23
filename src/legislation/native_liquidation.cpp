@@ -119,6 +119,8 @@ struct Leviers {
     std::int64_t coefficient_minoration;
     std::int64_t taux_surcote;
     std::int64_t nombre_annees_sam;
+    std::int64_t reduction_annees_sam_un_enfant;
+    std::int64_t reduction_annees_sam_plusieurs_enfants;
 };
 
 /// Un levier absent prend la définition par défaut du code Catala.
@@ -133,7 +135,20 @@ Leviers leviers(const ReformeRg& r) {
         r.coefficient_minoration_par_trimestre.value_or(Taux{1'250}).value(),
         r.taux_surcote_par_trimestre.value_or(Taux{1'250}).value(),
         r.nombre_annees_sam.value_or(std::chrono::years{25}).count(),
+        r.reduction_annees_sam_un_enfant.value_or(std::chrono::years{1}).count(),
+        r.reduction_annees_sam_plusieurs_enfants.value_or(std::chrono::years{2}).count(),
     };
+}
+
+/// Années du salaire annuel moyen (R. 173-3-2 CSS) : réduites, pour un effet à
+/// compter du 1er septembre 2026, selon le nombre d'enfants au titre desquels
+/// l'assuré a une majoration de durée.
+std::int64_t annees_sam(const Leviers& lv, Date effet, NombreEnfants enfants) {
+    if (effet >= jour(2026, 9, 1)) {
+        if (enfants >= NombreEnfants{2}) return lv.nombre_annees_sam - lv.reduction_annees_sam_plusieurs_enfants;
+        if (enfants == NombreEnfants{1}) return lv.nombre_annees_sam - lv.reduction_annees_sam_un_enfant;
+    }
+    return lv.nombre_annees_sam;
 }
 
 // --- Arithmétique --------------------------------------------------------------------
@@ -239,8 +254,9 @@ Issue liquider(const LiquidationRgIn& in, std::size_t i, const BaremesRg& bareme
     const Date annulation = ajoute_mois(naissance, lv.age_annulation_mois);
     const bool droit_ouvert = effet >= ouverture;
 
-    // Durée d'assurance (cotisés + assimilés) et trimestres de surcote potentiels.
-    std::int64_t duree_assurance = 0;
+    // Durée d'assurance (cotisés + assimilés + majorations pour enfants) et
+    // trimestres de surcote potentiels (cotisés seulement).
+    std::int64_t duree_assurance = in.trimestres_enfants[i].value();
     std::int64_t surcote_potentielle = 0;
     for (std::size_t k = first; k < last; ++k) {
         const std::int64_t cotises = c.trimestres_cotises[k].value();
@@ -249,7 +265,7 @@ Issue liquider(const LiquidationRgIn& in, std::size_t i, const BaremesRg& bareme
             std::min(cotises, trimestres_civils_apres_ouverture(c.annee[k], ouverture, effet));
     }
 
-    // SamRg (R. 351-29) : années antérieures à celle de l'effet (EAD-017), depuis
+    // SamRg (R. 351-29, R. 173-3-2) : années antérieures à celle de l'effet (EAD-017), depuis
     // 1948, avec au moins un trimestre cotisé ; les n meilleures. Départage
     // inutile : la somme des n plus grandes valeurs n'en dépend pas.
     montants.clear();
@@ -264,8 +280,9 @@ Issue liquider(const LiquidationRgIn& in, std::size_t i, const BaremesRg& bareme
         }
         montants.push_back(m);
     }
+    const std::int64_t nombre_annees = annees_sam(lv, effet, in.nombre_enfants_majoration[i]);
     const auto disponibles = static_cast<std::int64_t>(montants.size());
-    const std::int64_t retenues = std::max<std::int64_t>(0, std::min(lv.nombre_annees_sam, disponibles));
+    const std::int64_t retenues = std::max<std::int64_t>(0, std::min(nombre_annees, disponibles));
     std::int64_t somme = 0;  // en 1e-5 €
     if (retenues > 0) {
         const auto milieu = montants.begin() + retenues;
@@ -376,7 +393,8 @@ BatchResult NativeBackend::liquidation_rg(const LiquidationRgIn& in, const Liqui
                 const std::size_t len = c.offsets[i + 1] - first;
                 const std::array<std::uint32_t, 2> offsets{0, static_cast<std::uint32_t>(len)};
                 const LiquidationRgIn un{in.person.subspan(i, 1), in.date_naissance.subspan(i, 1),
-                                         in.date_effet.subspan(i, 1),
+                                         in.date_effet.subspan(i, 1), in.trimestres_enfants.subspan(i, 1),
+                                         in.nombre_enfants_majoration.subspan(i, 1),
                                          CarriereRg{offsets, c.annee.subspan(first, len),
                                                     c.salaire_porte_au_compte.subspan(first, len),
                                                     c.trimestres_cotises.subspan(first, len),

@@ -6,7 +6,9 @@
 //
 // Familles couvertes au J1 : acquisition et liquidation au régime général
 // (tâche 8), service des pensions en cours, réduit à la revalorisation (tâche 9).
+// Ajout de J2 : trimestres pour enfants (tâche 6).
 
+#include "microsim/population/enums.hpp"
 #include "microsim/types.hpp"
 
 #include <chrono>
@@ -65,6 +67,31 @@ struct AcquisitionRgOut {
     std::span<Trimestres> trimestres_assimiles;
 };
 
+// --- Régime général : trimestres pour enfants ------------------------------------
+
+/// Place d'un parent auprès d'un enfant, pour l'attribution des trimestres
+/// (L. 351-4 CSS). « Mère » : celle qui a accouché.
+enum class QualiteParent : std::uint8_t {
+    Mere,                 ///< l'autre parent est un homme, ou n'est pas connu
+    Pere,                 ///< l'autre parent est une femme, ou n'est pas connu
+    MereCoupleMemeSexe,   ///< a accouché ; l'autre parent est une femme
+    AutreParentMemeSexe,  ///< parents de même sexe ; n'a pas accouché
+};
+
+/// Une ligne par (parent, enfant).
+struct EnfantsRgIn {
+    std::span<const PersonId> person;  ///< le parent
+    std::span<const Date> date_effet;  ///< de la pension du parent
+    std::span<const Date> naissance_enfant;
+    std::span<const QualiteParent> qualite;
+    std::span<const Upbringing> upbringing;  ///< enfant élevé par ce parent, ou non
+    std::span<const std::optional<Date>> deces_autre_parent;
+};
+
+struct EnfantsRgOut {
+    std::span<Trimestres> trimestres;  ///< maternité et éducation ; 0 : aucune majoration
+};
+
 // --- Régime général : liquidation ---------------------------------------------
 
 /// Carrières du lot au format CSR : les lignes de la personne i sont
@@ -82,6 +109,9 @@ struct LiquidationRgIn {
     std::span<const PersonId> person;
     std::span<const Date> date_naissance;
     std::span<const Date> date_effet;  ///< 1er jour d'un mois
+    std::span<const Trimestres> trimestres_enfants;  ///< total des majorations pour enfants
+    /// Enfants au titre desquels la personne a au moins un trimestre de majoration.
+    std::span<const NombreEnfants> nombre_enfants_majoration;
     CarriereRg carriere;
 };
 
@@ -123,6 +153,10 @@ struct ReformeRg {
     std::optional<Jours> jours_chomage_par_trimestre;             ///< 50 jours (R. 351-12)
     std::optional<Trimestres> trimestres_max_par_annee;           ///< 4
 
+    // Trimestres pour enfants (L. 351-4), par enfant.
+    std::optional<Trimestres> trimestres_maternite;  ///< 4
+    std::optional<Trimestres> trimestres_education;  ///< 4
+
     // Liquidation.
     std::optional<std::chrono::months> decalage_age_ouverture_droits;  ///< ajouté au barème légal
     /// Champ d'application du décalage (tâche 11) : nés à compter de cette date,
@@ -134,7 +168,10 @@ struct ReformeRg {
     std::optional<Taux> taux_plein;                                    ///< 50 %
     std::optional<Taux> coefficient_minoration_par_trimestre;          ///< 1,25 % (R. 351-27)
     std::optional<Taux> taux_surcote_par_trimestre;                    ///< 1,25 % (L. 351-1-2)
-    std::optional<std::chrono::years> nombre_annees_sam;               ///< 25 ans (R. 351-29)
+    std::optional<std::chrono::years> nombre_annees_sam;               ///< 25 ans (R. 173-3-2)
+    /// Années retranchées aux précédentes, effet à compter du 1er septembre 2026.
+    std::optional<std::chrono::years> reduction_annees_sam_un_enfant;          ///< 1 (24 ans)
+    std::optional<std::chrono::years> reduction_annees_sam_plusieurs_enfants;  ///< 2 (23 ans)
 
     // Service.
     std::optional<Taux> sous_indexation;  ///< points retranchés au coefficient de revalorisation (0)
@@ -152,9 +189,10 @@ struct ReformeRg {
 template <class B>
 concept LegislationBackend =
     requires(const B& b, Year annee, const AcquisitionRgIn& acq_in, const AcquisitionRgOut& acq_out,
-             const LiquidationRgIn& liq_in, const LiquidationRgOut& liq_out, const ServiceRgIn& srv_in,
-             const ServiceRgOut& srv_out) {
+             const EnfantsRgIn& enf_in, const EnfantsRgOut& enf_out, const LiquidationRgIn& liq_in,
+             const LiquidationRgOut& liq_out, const ServiceRgIn& srv_in, const ServiceRgOut& srv_out) {
         { b.acquisition_rg(annee, acq_in, acq_out) } -> std::same_as<BatchResult>;
+        { b.enfants_rg(enf_in, enf_out) } -> std::same_as<BatchResult>;
         { b.liquidation_rg(liq_in, liq_out) } -> std::same_as<BatchResult>;
         { b.service_rg(annee, srv_in, srv_out) } -> std::same_as<BatchResult>;
     };
@@ -172,6 +210,9 @@ public:
           acquisition_{[](const void* b, Year a, const AcquisitionRgIn& in, const AcquisitionRgOut& out) {
               return static_cast<const B*>(b)->acquisition_rg(a, in, out);
           }},
+          enfants_{[](const void* b, const EnfantsRgIn& in, const EnfantsRgOut& out) {
+              return static_cast<const B*>(b)->enfants_rg(in, out);
+          }},
           liquidation_{[](const void* b, const LiquidationRgIn& in, const LiquidationRgOut& out) {
               return static_cast<const B*>(b)->liquidation_rg(in, out);
           }},
@@ -183,6 +224,9 @@ public:
                                              const AcquisitionRgOut& out) const {
         return acquisition_(backend_, annee, in, out);
     }
+    [[nodiscard]] BatchResult enfants_rg(const EnfantsRgIn& in, const EnfantsRgOut& out) const {
+        return enfants_(backend_, in, out);
+    }
     [[nodiscard]] BatchResult liquidation_rg(const LiquidationRgIn& in, const LiquidationRgOut& out) const {
         return liquidation_(backend_, in, out);
     }
@@ -193,6 +237,7 @@ public:
 private:
     const void* backend_;
     BatchResult (*acquisition_)(const void*, Year, const AcquisitionRgIn&, const AcquisitionRgOut&);
+    BatchResult (*enfants_)(const void*, const EnfantsRgIn&, const EnfantsRgOut&);
     BatchResult (*liquidation_)(const void*, const LiquidationRgIn&, const LiquidationRgOut&);
     BatchResult (*service_)(const void*, Year, const ServiceRgIn&, const ServiceRgOut&);
 };

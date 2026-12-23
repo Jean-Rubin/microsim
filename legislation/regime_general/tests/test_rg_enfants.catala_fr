@@ -1,0 +1,221 @@
+# Cas types : trimestres pour enfants
+
+> Usage de Rg_enfants
+
+Barème (article L. 351-4 CSS, `Rg_enfants`) : 4 trimestres de maternité à la
+mère, 4 trimestres d'éducation. Toutes les pensions prennent effet le
+1er septembre 2040, sauf mention contraire.
+
+## Cas 1 : enfants d'un couple de sexes différents, les deux parents vivants
+
+| Enfant né le | Parent | Maternité | Éducation | Total |
+| :- | :- | -: | -: | -: |
+| 31/12/2009 | mère, l'a élevé | 4 | 4 | 8 |
+| 01/01/2010 | mère, l'a élevé | 4 | 4 | 8 |
+| 01/01/2010 | père, l'a élevé | 0 | 0 (sans choix, à la mère) | 0 |
+| 01/01/2010 | mère, ne l'a pas élevé | 4 | 0 | 4 |
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestCoupleSexesDifferents:
+  résultat mere_2009 contenu Rg_enfants.DroitsEnfants
+  résultat mere_2010 contenu Rg_enfants.DroitsEnfants
+  résultat pere_2010 contenu Rg_enfants.DroitsEnfants
+  résultat mere_non_elevee contenu Rg_enfants.DroitsEnfants
+```
+
+```catala
+champ d'application TestCoupleSexesDifferents:
+  définition mere_2009 égal à résultat de Rg_enfants.DroitsEnfants avec {
+    -- date_effet: |2040-09-01|
+    -- date_naissance_enfant: |2009-12-31|
+    -- est_la_mere: vrai
+    -- parents_de_meme_sexe: faux
+    -- a_eleve_l_enfant: vrai
+    -- date_deces_autre_parent: Absent
+  }
+  définition mere_2010 égal à résultat de Rg_enfants.DroitsEnfants avec {
+    -- date_effet: |2040-09-01|
+    -- date_naissance_enfant: |2010-01-01|
+    -- est_la_mere: vrai
+    -- parents_de_meme_sexe: faux
+    -- a_eleve_l_enfant: vrai
+    -- date_deces_autre_parent: Absent
+  }
+  définition pere_2010 égal à résultat de Rg_enfants.DroitsEnfants avec {
+    -- date_effet: |2040-09-01|
+    -- date_naissance_enfant: |2010-01-01|
+    -- est_la_mere: faux
+    -- parents_de_meme_sexe: faux
+    -- a_eleve_l_enfant: vrai
+    -- date_deces_autre_parent: Absent
+  }
+  définition mere_non_elevee égal à résultat de Rg_enfants.DroitsEnfants avec {
+    -- date_effet: |2040-09-01|
+    -- date_naissance_enfant: |2010-01-01|
+    -- est_la_mere: vrai
+    -- parents_de_meme_sexe: faux
+    -- a_eleve_l_enfant: faux
+    -- date_deces_autre_parent: Absent
+  }
+  assertion (mere_2009.majoration_maternite = 4)
+  assertion (mere_2009.majoration_education = 4)
+  assertion (mere_2009.trimestres = 8)
+  assertion (mere_2009.ouvre_une_majoration)
+  assertion (mere_2010.trimestres = 8)
+  assertion (pere_2010.trimestres = 0)
+  assertion (non pere_2010.ouvre_une_majoration)
+  assertion (mere_non_elevee.majoration_maternite = 4)
+  assertion (mere_non_elevee.majoration_education = 0)
+  assertion (mere_non_elevee.ouvre_une_majoration)
+```
+
+## Cas 2 : père survivant
+
+La mère meurt avant la majorité de l'enfant : les 4 trimestres d'éducation vont
+au père qui l'a élevé, si l'enfant est né à compter du 1er janvier 2010.
+
+| Enfant né le | Décès de la mère | Effet | Élevé | Trimestres du père |
+| :- | :- | :- | :- | -: |
+| 15/06/2012 | 14/06/2030 (veille des 18 ans) | 01/09/2040 | oui | 4 |
+| 15/06/2012 | 15/06/2030 (jour des 18 ans) | 01/09/2040 | oui | 0 |
+| 31/12/2009 | 14/06/2020 | 01/09/2040 | oui | 0 (né avant 2010) |
+| 15/06/2012 | 14/06/2030 | 01/09/2040 | non | 0 |
+| 15/06/2012 | 01/03/2025 | 01/03/2025 | oui | 0 (décès le jour de l'effet, pas avant) |
+| 15/06/2012 | 28/02/2025 | 01/03/2025 | oui | 4 |
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestPereSurvivant:
+  résultat veille_des_18_ans contenu Rg_enfants.DroitsEnfants
+  résultat jour_des_18_ans contenu Rg_enfants.DroitsEnfants
+  résultat ne_avant_2010 contenu Rg_enfants.DroitsEnfants
+  résultat non_eleve contenu Rg_enfants.DroitsEnfants
+  résultat deces_le_jour_de_l_effet contenu Rg_enfants.DroitsEnfants
+  résultat deces_la_veille_de_l_effet contenu Rg_enfants.DroitsEnfants
+```
+
+```catala
+champ d'application TestPereSurvivant:
+  définition veille_des_18_ans égal à résultat de Rg_enfants.DroitsEnfants avec {
+    -- date_effet: |2040-09-01|
+    -- date_naissance_enfant: |2012-06-15|
+    -- est_la_mere: faux
+    -- parents_de_meme_sexe: faux
+    -- a_eleve_l_enfant: vrai
+    -- date_deces_autre_parent: Présent contenu |2030-06-14|
+  }
+  définition jour_des_18_ans égal à résultat de Rg_enfants.DroitsEnfants avec {
+    -- date_effet: |2040-09-01|
+    -- date_naissance_enfant: |2012-06-15|
+    -- est_la_mere: faux
+    -- parents_de_meme_sexe: faux
+    -- a_eleve_l_enfant: vrai
+    -- date_deces_autre_parent: Présent contenu |2030-06-15|
+  }
+  définition ne_avant_2010 égal à résultat de Rg_enfants.DroitsEnfants avec {
+    -- date_effet: |2040-09-01|
+    -- date_naissance_enfant: |2009-12-31|
+    -- est_la_mere: faux
+    -- parents_de_meme_sexe: faux
+    -- a_eleve_l_enfant: vrai
+    -- date_deces_autre_parent: Présent contenu |2020-06-14|
+  }
+  définition non_eleve égal à résultat de Rg_enfants.DroitsEnfants avec {
+    -- date_effet: |2040-09-01|
+    -- date_naissance_enfant: |2012-06-15|
+    -- est_la_mere: faux
+    -- parents_de_meme_sexe: faux
+    -- a_eleve_l_enfant: faux
+    -- date_deces_autre_parent: Présent contenu |2030-06-14|
+  }
+  définition deces_le_jour_de_l_effet égal à résultat de Rg_enfants.DroitsEnfants avec {
+    -- date_effet: |2025-03-01|
+    -- date_naissance_enfant: |2012-06-15|
+    -- est_la_mere: faux
+    -- parents_de_meme_sexe: faux
+    -- a_eleve_l_enfant: vrai
+    -- date_deces_autre_parent: Présent contenu |2025-03-01|
+  }
+  définition deces_la_veille_de_l_effet égal à résultat de Rg_enfants.DroitsEnfants avec {
+    -- date_effet: |2025-03-01|
+    -- date_naissance_enfant: |2012-06-15|
+    -- est_la_mere: faux
+    -- parents_de_meme_sexe: faux
+    -- a_eleve_l_enfant: vrai
+    -- date_deces_autre_parent: Présent contenu |2025-02-28|
+  }
+  assertion (veille_des_18_ans.trimestres = 4)
+  assertion (jour_des_18_ans.trimestres = 0)
+  assertion (ne_avant_2010.trimestres = 0)
+  assertion (non_eleve.trimestres = 0)
+  assertion (deces_le_jour_de_l_effet.trimestres = 0)
+  assertion (deces_la_veille_de_l_effet.trimestres = 4)
+```
+
+## Cas 3 : parents de même sexe, et enfant né après la date d'effet
+
+Enfant né le 15 juin 2015 :
+
+- la mère qui a accouché : 4 (maternité) + 4 / 2 (éducation, moitié) = 6 ;
+- l'autre parent : 0 + 2 = 2.
+
+Enfant né le jour de la date d'effet, ou après : rien, même pour la mère.
+
+Leviers de réforme : maternité portée à 6 trimestres et éducation à 5, la mère
+qui a accouché reçoit 6 + partie entière de 5 / 2 = 6 + 2 = 8.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestMemeSexe:
+  résultat mere contenu Rg_enfants.DroitsEnfants
+  résultat autre_parent contenu Rg_enfants.DroitsEnfants
+  résultat ne_le_jour_de_l_effet contenu Rg_enfants.DroitsEnfants
+  résultat leviers contenu Rg_enfants.DroitsEnfants
+```
+
+```catala
+champ d'application TestMemeSexe:
+  définition mere égal à résultat de Rg_enfants.DroitsEnfants avec {
+    -- date_effet: |2040-09-01|
+    -- date_naissance_enfant: |2015-06-15|
+    -- est_la_mere: vrai
+    -- parents_de_meme_sexe: vrai
+    -- a_eleve_l_enfant: vrai
+    -- date_deces_autre_parent: Absent
+  }
+  définition autre_parent égal à résultat de Rg_enfants.DroitsEnfants avec {
+    -- date_effet: |2040-09-01|
+    -- date_naissance_enfant: |2015-06-15|
+    -- est_la_mere: faux
+    -- parents_de_meme_sexe: vrai
+    -- a_eleve_l_enfant: vrai
+    -- date_deces_autre_parent: Absent
+  }
+  définition ne_le_jour_de_l_effet égal à résultat de Rg_enfants.DroitsEnfants avec {
+    -- date_effet: |2015-06-01|
+    -- date_naissance_enfant: |2015-06-01|
+    -- est_la_mere: vrai
+    -- parents_de_meme_sexe: faux
+    -- a_eleve_l_enfant: vrai
+    -- date_deces_autre_parent: Absent
+  }
+  définition leviers égal à résultat de Rg_enfants.DroitsEnfants avec {
+    -- date_effet: |2040-09-01|
+    -- date_naissance_enfant: |2015-06-15|
+    -- est_la_mere: vrai
+    -- parents_de_meme_sexe: vrai
+    -- a_eleve_l_enfant: vrai
+    -- date_deces_autre_parent: Absent
+    -- trimestres_maternite: 6
+    -- trimestres_education: 5
+  }
+  assertion (mere.majoration_maternite = 4)
+  assertion (mere.majoration_education = 2)
+  assertion (mere.trimestres = 6)
+  assertion (autre_parent.trimestres = 2)
+  assertion (autre_parent.ouvre_une_majoration)
+  assertion (ne_le_jour_de_l_effet.trimestres = 0)
+  assertion (non ne_le_jour_de_l_effet.ouvre_une_majoration)
+  assertion (leviers.trimestres = 8)
+```

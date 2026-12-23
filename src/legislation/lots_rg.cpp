@@ -14,7 +14,7 @@ namespace {
 //   - Liquidation : ~1 µs par ligne en natif, et des lots d'environ 1 400
 //     personnes dans la planification (étape f) : des tranches de 64 lignes
 //     occupent tous les threads.
-//   - Acquisition et service : Catala, sérialisé par le verrou du runtime
+//   - Acquisition, enfants et service : Catala, sérialisé par le verrou du runtime
 //     (catala_glue.hpp). Le verrou qui passe d'un thread à l'autre coûte : avec
 //     des tranches de 2 048 lignes, ces familles étaient 10 à 25 % plus lentes à
 //     6 threads qu'à 1 (docs/mesures-catala-J1.md § 20). Avec 16 384, seuls les
@@ -107,12 +107,71 @@ BatchResult LotAcquisitionRg::executer(const ContexteRg& ctx) {
     });
 }
 
+// --- Trimestres pour enfants ------------------------------------------------------
+
+void LotEnfantsRg::clear() noexcept {
+    person_.clear();
+    offsets_.assign(1, 0);
+    parent_.clear();
+    effet_.clear();
+    naissance_.clear();
+    qualite_.clear();
+    upbringing_.clear();
+    deces_.clear();
+}
+
+void LotEnfantsRg::ajouter(const FamillesRg& familles, PersonId p, Date effet) {
+    person_.push_back(p);
+    for (const FiliationId f : familles.enfants(p)) {
+        const EntreeEnfantRg e = familles.entree(f);
+        parent_.push_back(p);
+        effet_.push_back(effet);
+        naissance_.push_back(e.naissance_enfant);
+        qualite_.push_back(e.qualite);
+        upbringing_.push_back(e.upbringing);
+        deces_.push_back(e.deces_autre_parent);
+    }
+    offsets_.push_back(static_cast<std::uint32_t>(parent_.size()));
+}
+
+BatchResult LotEnfantsRg::executer(const ContexteRg& ctx) {
+    trimestres_.assign(parent_.size(), Trimestres{0});
+    BatchResult r;
+    if (!parent_.empty()) {
+        const EnfantsRgIn in{parent_, effet_, naissance_, qualite_, upbringing_, deces_};
+        const std::span<Trimestres> trimestres{trimestres_};
+        r = par_tranches(parent_.size(), kTrancheCatala, [&](std::size_t debut, std::size_t fin) {
+            const std::size_t m = fin - debut;
+            return ctx.backend.enfants_rg(
+                EnfantsRgIn{in.person.subspan(debut, m), in.date_effet.subspan(debut, m),
+                            in.naissance_enfant.subspan(debut, m), in.qualite.subspan(debut, m),
+                            in.upbringing.subspan(debut, m), in.deces_autre_parent.subspan(debut, m)},
+                EnfantsRgOut{trimestres.subspan(debut, m)});
+        });
+    }
+    total_.assign(person_.size(), MajorationsEnfantsRg{});
+    for (std::size_t i = 0; i < person_.size(); ++i) {
+        for (std::size_t k = offsets_[i]; k < offsets_[i + 1]; ++k) {
+            total_[i].trimestres += trimestres_[k];
+            total_[i].nombre += NombreEnfants{trimestres_[k] > Trimestres{0} ? 1 : 0};
+        }
+    }
+    if (!r) {
+        // Les enfants d'une personne se suivent : un seul échec par personne.
+        auto& echecs = r.error();
+        echecs.erase(std::ranges::unique(echecs, {}, &LegislationFailure::person).begin(), echecs.end());
+    }
+    return r;
+}
+
 // --- Liquidation ---------------------------------------------------------------
 
 void LotLiquidationRg::clear() noexcept {
     person_.clear();
     naissance_.clear();
     effet_.clear();
+    trimestres_enfants_.clear();
+    nombre_enfants_.clear();
     offsets_.assign(1, 0);
     annee_.clear();
     spc_.clear();
@@ -120,10 +179,12 @@ void LotLiquidationRg::clear() noexcept {
     assimiles_.clear();
 }
 
-void LotLiquidationRg::ouvrir(PersonId p, Date naissance, Date effet) {
+void LotLiquidationRg::ouvrir(PersonId p, Date naissance, Date effet, const MajorationsEnfantsRg& enfants) {
     person_.push_back(p);
     naissance_.push_back(naissance);
     effet_.push_back(effet);
+    trimestres_enfants_.push_back(enfants.trimestres);
+    nombre_enfants_.push_back(enfants.nombre);
 }
 
 void LotLiquidationRg::ligne(Year annee, Cents spc, Trimestres cotises, Trimestres assimiles) {
@@ -171,7 +232,7 @@ BatchResult LotLiquidationRg::executer(const ContexteRg& ctx) {
         }
     }
 
-    const LiquidationRgIn in{person_, naissance_, effet_,
+    const LiquidationRgIn in{person_, naissance_, effet_, trimestres_enfants_, nombre_enfants_,
                              CarriereRg{offsets_, annee_, spc_, cotises_, assimiles_}};
     const LiquidationRgOut out{statut_, ouverture_, duree_requise_, duree_assurance_, sam_,
                                decote_,  surcote_,   taux_,          pension_};
@@ -183,6 +244,7 @@ BatchResult LotLiquidationRg::executer(const ContexteRg& ctx) {
         const CarriereRg& c = in.carriere;
         const LiquidationRgIn tr_in{
             in.person.subspan(debut, m), in.date_naissance.subspan(debut, m), in.date_effet.subspan(debut, m),
+            in.trimestres_enfants.subspan(debut, m), in.nombre_enfants_majoration.subspan(debut, m),
             CarriereRg{offsets_tranches.subspan(debut + debut / taille, m + 1), c.annee.subspan(premiere, lignes),
                        c.salaire_porte_au_compte.subspan(premiere, lignes),
                        c.trimestres_cotises.subspan(premiere, lignes),

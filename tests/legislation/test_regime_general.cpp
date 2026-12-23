@@ -19,6 +19,8 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <optional>
+#include <span>
 #include <vector>
 
 namespace {
@@ -80,6 +82,8 @@ struct LotLiquidation {
     std::vector<PersonId> person;
     std::vector<Date> naissance;
     std::vector<Date> effet;
+    std::vector<Trimestres> trimestres_enfants;
+    std::vector<NombreEnfants> nombre_enfants;
     std::vector<std::uint32_t> offsets{0};
     std::vector<Year> annee;
     std::vector<Cents> salaire;
@@ -97,10 +101,13 @@ struct LotLiquidation {
     std::vector<Cents> pension;
 
     /// Ajoute une personne ; renvoie son rang dans le lot.
-    std::size_t add(Date n, Date e, const std::vector<Tranche>& carriere) {
+    std::size_t add(Date n, Date e, const std::vector<Tranche>& carriere, Trimestres enfants = Trimestres{0},
+                    NombreEnfants nombre = NombreEnfants{0}) {
         person.push_back(PersonId{static_cast<std::uint32_t>(person.size() + 100)});
         naissance.push_back(n);
         effet.push_back(e);
+        trimestres_enfants.push_back(enfants);
+        nombre_enfants.push_back(nombre);
         for (const Tranche& t : carriere) {
             for (int y = t.debut; y <= t.fin; ++y) {
                 annee.emplace_back(y);
@@ -123,7 +130,7 @@ struct LotLiquidation {
     }
 
     [[nodiscard]] LiquidationRgIn in() const {
-        return LiquidationRgIn{person, naissance, effet,
+        return LiquidationRgIn{person, naissance, effet, trimestres_enfants, nombre_enfants,
                                CarriereRg{offsets, annee, salaire, cotises, assimiles}};
     }
     [[nodiscard]] LiquidationRgOut out() {
@@ -260,6 +267,140 @@ TEMPLATE_TEST_CASE("Régime général : liquidation, cas types en un seul lot", 
         CHECK(lot.statut[cas8_sept] == StatutLiquidation::DroitNonOuvert);
         CHECK(lot.aod[cas8_sept] == date(2026, 10, 15));
         CHECK(lot.requise[cas8_sept] == Trimestres{170});
+    }
+}
+
+TEMPLATE_TEST_CASE("Régime général : liquidation avec enfants (cas 12 et 13)", "[fast][legislation]", CatalaBackend,
+                   NativeBackend) {
+    // Mère née le 15/1/1962 ; calculs dans test_rg_liquidation.catala_fr.
+    const Date naissance = date(1962, 1, 15);
+    const auto huit = [](std::int32_t enfants) { return Trimestres{8 * enfants}; };
+    SECTION("cas 12 : 0, 1, 2 et 3 enfants, effets au 1/8/2026 et au 1/9/2026") {
+        struct Attendu {
+            Date effet;
+            std::int32_t enfants;
+            Trimestres duree;
+            Trimestres decote;
+            Taux taux;
+            Cents sam;
+            Cents pension;
+        };
+        const Date aout = date(2026, 8, 1);
+        const Date septembre = date(2026, 9, 1);
+        const std::vector<Attendu> attendus{
+            {aout, 0, Trimestres{144}, Trimestres{10}, Taux{43'750}, Cents{2'852'800}, Cents{88'622}},
+            {aout, 1, Trimestres{152}, Trimestres{10}, Taux{43'750}, Cents{2'852'800}, Cents{93'546}},
+            {aout, 2, Trimestres{160}, Trimestres{9}, Taux{44'375}, Cents{2'852'800}, Cents{99'876}},
+            {aout, 3, Trimestres{168}, Trimestres{1}, Taux{49'375}, Cents{2'852'800}, Cents{116'686}},
+            {septembre, 0, Trimestres{144}, Trimestres{10}, Taux{43'750}, Cents{2'852'800}, Cents{88'622}},
+            {septembre, 1, Trimestres{152}, Trimestres{10}, Taux{43'750}, Cents{2'872'417}, Cents{94'189}},
+            {septembre, 2, Trimestres{160}, Trimestres{9}, Taux{44'375}, Cents{2'892'522}, Cents{101'267}},
+            {septembre, 3, Trimestres{168}, Trimestres{1}, Taux{49'375}, Cents{2'892'522}, Cents{118'311}}};
+        const TestType backend{baremes()};
+        LotLiquidation lot;
+        for (const Attendu& a : attendus) {
+            lot.add(naissance, a.effet, {{1990, 2025, k20000, 4}}, huit(a.enfants), NombreEnfants{a.enfants});
+        }
+        REQUIRE(lot.run(backend).has_value());
+        for (std::size_t i = 0; i < attendus.size(); ++i) {
+            const Attendu& a = attendus[i];
+            INFO("enfants " << a.enfants << (a.effet == aout ? ", août" : ", septembre"));
+            CHECK(lot.statut[i] == StatutLiquidation::Liquidee);
+            CHECK(lot.requise[i] == Trimestres{169});
+            CHECK(lot.duree[i] == a.duree);
+            CHECK(lot.decote[i] == a.decote);
+            CHECK(lot.surcote[i] == Trimestres{0});
+            CHECK(lot.taux[i] == a.taux);
+            CHECK(lot.sam[i] == a.sam);
+            CHECK(lot.pension[i] == a.pension);
+        }
+    }
+    SECTION("cas 13 : les trimestres pour enfants ouvrent la surcote sans en donner") {
+        const TestType backend{baremes()};
+        LotLiquidation lot;
+        lot.add(naissance, date(2026, 9, 1), {{1984, 2025, k20000, 4}}, Trimestres{8}, NombreEnfants{1});
+        REQUIRE(lot.run(backend).has_value());
+        CHECK(lot.duree[0] == Trimestres{176});
+        CHECK(lot.decote[0] == Trimestres{0});
+        CHECK(lot.surcote[0] == Trimestres{5});
+        CHECK(lot.sam[0] == Cents{3'194'167});
+        CHECK(lot.pension[0] == Cents{141'408});
+    }
+    SECTION("cas 13 : leviers sur le nombre d'années") {
+        const auto pension = [&](const ReformeRg& r) {
+            const TestType backend{baremes(), r};
+            LotLiquidation lot;
+            lot.add(naissance, date(2026, 9, 1), {{1990, 2025, k20000, 4}}, Trimestres{8}, NombreEnfants{1});
+            REQUIRE(lot.run(backend).has_value());
+            return lot.pension[0];
+        };
+        ReformeRg vingt_ans;
+        vingt_ans.nombre_annees_sam = std::chrono::years{20};
+        CHECK(pension(vingt_ans) == Cents{97'444});
+        ReformeRg sans_reduction;
+        sans_reduction.reduction_annees_sam_un_enfant = std::chrono::years{0};
+        CHECK(pension(sans_reduction) == Cents{93'546});
+    }
+}
+
+TEMPLATE_TEST_CASE("Régime général : trimestres pour enfants, cas types", "[fast][legislation]", CatalaBackend,
+                   NativeBackend) {
+    // Cas 1 à 3 de test_rg_enfants.catala_fr.
+    std::vector<PersonId> person;
+    std::vector<Date> effet;
+    std::vector<Date> naissance;
+    std::vector<QualiteParent> qualite;
+    std::vector<Upbringing> upbringing;
+    std::vector<std::optional<Date>> deces;
+    std::vector<Trimestres> attendus;
+    const auto cas = [&](Date e, Date n, QualiteParent q, Upbringing u, std::optional<Date> d, std::int32_t attendu) {
+        person.push_back(PersonId{static_cast<std::uint32_t>(person.size())});
+        effet.push_back(e);
+        naissance.push_back(n);
+        qualite.push_back(q);
+        upbringing.push_back(u);
+        deces.push_back(d);
+        attendus.emplace_back(attendu);
+    };
+    using enum QualiteParent;
+    using enum Upbringing;
+    const Date e2040 = date(2040, 9, 1);
+    // Cas 1 : couple de sexes différents.
+    cas(e2040, date(2009, 12, 31), Mere, Raised, std::nullopt, 8);
+    cas(e2040, date(2010, 1, 1), Mere, Raised, std::nullopt, 8);
+    cas(e2040, date(2010, 1, 1), Pere, Raised, std::nullopt, 0);
+    cas(e2040, date(2010, 1, 1), Mere, NotRaised, std::nullopt, 4);
+    // Cas 2 : père survivant.
+    cas(e2040, date(2012, 6, 15), Pere, Raised, date(2030, 6, 14), 4);
+    cas(e2040, date(2012, 6, 15), Pere, Raised, date(2030, 6, 15), 0);
+    cas(e2040, date(2009, 12, 31), Pere, Raised, date(2020, 6, 14), 0);
+    cas(e2040, date(2012, 6, 15), Pere, NotRaised, date(2030, 6, 14), 0);
+    cas(date(2025, 3, 1), date(2012, 6, 15), Pere, Raised, date(2025, 3, 1), 0);
+    cas(date(2025, 3, 1), date(2012, 6, 15), Pere, Raised, date(2025, 2, 28), 4);
+    // Cas 3 : parents de même sexe, enfant né le jour de l'effet.
+    cas(e2040, date(2015, 6, 15), MereCoupleMemeSexe, Raised, std::nullopt, 6);
+    cas(e2040, date(2015, 6, 15), AutreParentMemeSexe, Raised, std::nullopt, 2);
+    cas(date(2015, 6, 1), date(2015, 6, 1), Mere, Raised, std::nullopt, 0);
+
+    const EnfantsRgIn in{person, effet, naissance, qualite, upbringing, deces};
+    std::vector<Trimestres> trimestres(person.size(), Trimestres{-1});
+    REQUIRE(TestType{baremes()}.enfants_rg(in, EnfantsRgOut{trimestres}).has_value());
+    CHECK(trimestres == attendus);
+
+    SECTION("leviers : 6 trimestres de maternité, 5 d'éducation") {
+        ReformeRg r;
+        r.trimestres_maternite = Trimestres{6};
+        r.trimestres_education = Trimestres{5};
+        REQUIRE(TestType{baremes(), r}.enfants_rg(in, EnfantsRgOut{trimestres}).has_value());
+        CHECK(trimestres[0] == Trimestres{11});
+        CHECK(trimestres[10] == Trimestres{8});  // 6 + partie entière de 5 / 2
+    }
+    SECTION("colonne trop courte : SizeMismatch") {
+        const BatchResult r = TestType{baremes()}.enfants_rg(
+            in, EnfantsRgOut{std::span<Trimestres>{trimestres}.first(trimestres.size() - 1)});
+        REQUIRE_FALSE(r.has_value());
+        CHECK(r.error() ==
+              std::vector<LegislationFailure>{{PersonId::invalid(), LegislationError::SizeMismatch}});
     }
 }
 

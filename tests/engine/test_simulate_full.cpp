@@ -132,13 +132,20 @@ TEST_CASE("simulation complète 2020-2070, 10⁴ individus : aucune violation, a
                                           pop.get<droits_rg::TrimestresCotises>(),
                                           pop.get<droits_rg::TrimestresAssimiles>()};
     legislation::LotLiquidationRg liq;
+    const legislation::FamillesRg liens = familles(pop);
+    legislation::LotEnfantsRg enfants;
+    for (std::size_t r = pensions_t0; r < pop.size<Pensions>(); ++r) {
+        const PensionId id{static_cast<PensionId::rep>(r)};
+        enfants.ajouter(liens, pop.get<pensions::Person>()[id], pop.get<pensions::Start>()[id]);
+    }
+    REQUIRE(enfants.executer(ctx).has_value());
     std::map<int, std::size_t> by_age;
     for (std::size_t r = pensions_t0; r < pop.size<Pensions>(); ++r) {
         const PensionId id{static_cast<PensionId::rep>(r)};
         const PersonId p = pop.get<pensions::Person>()[id];
         const Date start = pop.get<pensions::Start>()[id];
         ++by_age[age_on(birth[p], start)];
-        liq.ouvrir(p, birth[p], start);
+        liq.ouvrir(p, birth[p], start, enfants.total(r - pensions_t0));
         liq.carriere(dr, dr_groups[p]);
         liq.fermer();
     }

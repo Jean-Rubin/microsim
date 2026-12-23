@@ -104,6 +104,8 @@ std::optional<LegislationError> liquidation_entree(const LiquidationBatch& b, st
     in.RgLiquidation__date_naissance_in = to_catala(b.in->date_naissance[i]);
     in.RgLiquidation__date_effet_in = to_catala(b.in->date_effet[i]);
     in.RgLiquidation__carriere_in = carriere;
+    in.RgLiquidation__trimestres_enfants_in = to_catala(b.in->trimestres_enfants[i]);
+    in.RgLiquidation__nombre_enfants_majoration_in = to_catala(b.in->nombre_enfants_majoration[i]);
     in.RgLiquidation__decalage_age_ouverture_droits_in = contexte(r.decalage_age_ouverture_droits);
     in.RgLiquidation__decalage_aod_nes_a_partir_du_in = contexte(r.decalage_aod_nes_a_partir_du);
     in.RgLiquidation__decalage_aod_effet_a_partir_du_in = contexte(r.decalage_aod_effet_a_partir_du);
@@ -113,6 +115,9 @@ std::optional<LegislationError> liquidation_entree(const LiquidationBatch& b, st
     in.RgLiquidation__coefficient_minoration_par_trimestre_in = contexte(r.coefficient_minoration_par_trimestre);
     in.RgLiquidation__taux_surcote_par_trimestre_in = contexte(r.taux_surcote_par_trimestre);
     in.RgLiquidation__nombre_annees_sam_in = contexte_annees(r.nombre_annees_sam);
+    in.RgLiquidation__reduction_annees_sam_un_enfant_in = contexte_annees(r.reduction_annees_sam_un_enfant);
+    in.RgLiquidation__reduction_annees_sam_plusieurs_enfants_in =
+        contexte_annees(r.reduction_annees_sam_plusieurs_enfants);
     return std::nullopt;
 }
 
@@ -163,6 +168,38 @@ using detail::contexte;
 using detail::to_catala;
 using detail::whole_batch_failure;
 
+// --- Trimestres pour enfants ----------------------------------------------------------
+
+struct EnfantsBatch {
+    const EnfantsRgIn* in;
+    const EnfantsRgOut* out;
+    const ReformeRg* reforme;
+};
+
+// Appelée sous catala_do : aucun objet non trivialement destructible.
+std::optional<LegislationError> enfants_row(const void* context, std::size_t i) {
+    const auto& b = *static_cast<const EnfantsBatch*>(context);
+    const QualiteParent q = b.in->qualite[i];
+    const bool mere = q == QualiteParent::Mere || q == QualiteParent::MereCoupleMemeSexe;
+    const bool meme_sexe = q == QualiteParent::MereCoupleMemeSexe || q == QualiteParent::AutreParentMemeSexe;
+    const std::optional<Date>& deces = b.in->deces_autre_parent[i];
+    RgEnfants__DroitsEnfants_in in{};
+    in.RgEnfants__date_effet_in = to_catala(b.in->date_effet[i]);
+    in.RgEnfants__date_naissance_enfant_in = to_catala(b.in->naissance_enfant[i]);
+    in.RgEnfants__est_la_mere_in = catala_new_bool(mere ? 1 : 0);
+    in.RgEnfants__parents_de_meme_sexe_in = catala_new_bool(meme_sexe ? 1 : 0);
+    in.RgEnfants__a_eleve_l_enfant_in = catala_new_bool(b.in->upbringing[i] == Upbringing::Raised ? 1 : 0);
+    in.RgEnfants__date_deces_autre_parent_in = deces ? catala_some(to_catala(*deces)) : CATALA_NONE;
+    in.RgEnfants__trimestres_maternite_in = contexte(b.reforme->trimestres_maternite);
+    in.RgEnfants__trimestres_education_in = contexte(b.reforme->trimestres_education);
+    const auto trimestres = detail::to_trimestres(RgEnfants__droits_enfants(&in)->RgEnfants__trimestres);
+    if (!trimestres) {
+        return LegislationError::Overflow;
+    }
+    b.out->trimestres[i] = *trimestres;
+    return std::nullopt;
+}
+
 // --- Service ------------------------------------------------------------------------
 
 struct ServiceBatch {
@@ -208,6 +245,17 @@ BatchResult CatalaBackend::acquisition_rg(Year annee, const AcquisitionRgIn& in,
     const detail::AcquisitionBatch batch{&in, &out, valeurs, &reforme_};
     return detail::to_batch_result(
         detail::run_rows(n, &detail::acquisition_row, &batch, detail::kRowsPerFreeLight), in.person);
+}
+
+BatchResult CatalaBackend::enfants_rg(const EnfantsRgIn& in, const EnfantsRgOut& out) const {
+    const std::size_t n = in.person.size();
+    if (in.date_effet.size() != n || in.naissance_enfant.size() != n || in.qualite.size() != n ||
+        in.upbringing.size() != n || in.deces_autre_parent.size() != n || out.trimestres.size() != n) {
+        return whole_batch_failure(LegislationError::SizeMismatch, in.person);
+    }
+    const EnfantsBatch batch{&in, &out, &reforme_};
+    return detail::to_batch_result(detail::run_rows(n, &enfants_row, &batch, detail::kRowsPerFreeLight),
+                                   in.person);
 }
 
 BatchResult CatalaBackend::liquidation_rg(const LiquidationRgIn& in, const LiquidationRgOut& out) const {

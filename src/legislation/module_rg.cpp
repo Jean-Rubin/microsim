@@ -87,12 +87,23 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
         const DroitsRgColumns dr{v.read<droits_rg::Year>(), v.read<droits_rg::SalairePorteAuCompte>(),
                                  v.read<droits_rg::TrimestresCotises>(), v.read<droits_rg::TrimestresAssimiles>()};
         const auto birth = v.read<persons::BirthDate>();
-        LotLiquidationRg liq;
+        // Acquisition de t en échec : carrière incomplète, pas de liquidation.
+        std::erase_if(departs, [&](PersonId p) { return failed[p.value()] != 0; });
+        const FamillesRg familles{FamillesColumns{v.read<persons::Sex>(), birth, v.read<persons::DeathDate>(),
+                                                   v.read<filiations::Parent>(), v.read<filiations::Child>(),
+                                                   v.read<filiations::Upbringing>()}};
+        LotEnfantsRg enfants;
         for (const PersonId p : departs) {
+            enfants.ajouter(familles, p, ep.start[ep_groups[p].back()]);
+        }
+        record(v, t, LegislationCall::Liquidation, enfants.executer(ctx), enfants, failed);
+        LotLiquidationRg liq;
+        for (std::size_t i = 0; i < departs.size(); ++i) {
+            const PersonId p = departs[i];
             if (failed[p.value()] != 0) {
-                continue;  // acquisition de t en échec : carrière incomplète
+                continue;
             }
-            liq.ouvrir(p, birth[p], ep.start[ep_groups[p].back()]);
+            liq.ouvrir(p, birth[p], ep.start[ep_groups[p].back()], enfants.total(i));
             liq.carriere(dr, dr_groups[p]);
             liq.fermer();
         }

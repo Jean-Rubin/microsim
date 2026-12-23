@@ -17,6 +17,7 @@ legislation/
   regime_general/       régime général simplifié (tâche 8)
     rg_parametres.catala_fr    AOD, durée requise, âge d'annulation par génération et date d'effet
     rg_acquisition.catala_fr   bilan annuel : trimestres cotisés et assimilés, salaire porté au compte
+    rg_enfants.catala_fr       trimestres de maternité et d'éducation, par parent et par enfant
     rg_liquidation.catala_fr   SAM, taux, décote, surcote, proratisation, montant
     tests/                     cas types Clerk
   (service, revalorisation des pensions : à venir)
