@@ -74,6 +74,22 @@ struct EpisodeColumns {
 /// la fenêtre `f`. Sans allocation.
 [[nodiscard]] BilanAnnuel bilan(const EpisodeColumns& cols, std::span<const EpisodeId> eps, Fenetre f) noexcept;
 
+/// Chômage indemnisé d'une fenêtre, et salaire de l'emploi qui le précède.
+struct ChomageIndemnise {
+    Jours jours{};
+    /// Ce que cet emploi aurait rapporté pendant ces jours, en euros de l'année de base.
+    Cents salaire_reference{};
+
+    friend bool operator==(const ChomageIndemnise&, const ChomageIndemnise&) = default;
+};
+
+/// Jours de chômage indemnisé de la fenêtre `f` dont le dernier emploi est de type `e`.
+/// `eps` : TOUS les épisodes de la personne, dans l'ordre chronologique, car le dernier
+/// emploi peut précéder la fenêtre de plusieurs années. Un chômage sans emploi antérieur
+/// ne compte pas. Sans allocation.
+[[nodiscard]] ChomageIndemnise chomage_apres_emploi(const EpisodeColumns& cols, std::span<const EpisodeId> eps,
+                                                    Emploi e, Fenetre f) noexcept;
+
 /// Suffixe de `eps` (épisodes d'une personne, dans l'ordre chronologique) qui
 /// touche [debut, +∞) : les épisodes en cours ou terminés après `debut`. Les
 /// carrières étant contiguës, c'est tout ce que le bilan d'une fenêtre qui

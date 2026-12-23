@@ -7,6 +7,7 @@
 // Familles couvertes au J1 : acquisition et liquidation au régime général
 // (tâche 8), service des pensions en cours, réduit à la revalorisation (tâche 9).
 // Ajouts de J2 : trimestres pour enfants (tâche 6), réversion (tâche 8).
+// Ajout de J3 : points Agirc-Arrco (tâche 5).
 
 #include "microsim/population/enums.hpp"
 #include "microsim/types.hpp"
@@ -65,6 +66,24 @@ struct AcquisitionRgOut {
     std::span<Cents> salaire_porte_au_compte;
     std::span<Trimestres> trimestres_cotises;
     std::span<Trimestres> trimestres_assimiles;
+};
+
+// --- Agirc-Arrco : acquisition annuelle des points --------------------------------
+
+/// Une année civile, une ligne par personne (J3, tâche 5). Emploi privé, et chômage
+/// indemnisé qui suit un emploi privé.
+struct AcquisitionAgircArrcoIn {
+    std::span<const PersonId> person;
+    std::span<const Cents> salaire_annuel;  ///< emploi privé, brut, nominal, non plafonné
+    std::span<const Jours> jours_emploi;    ///< jours de cet emploi : le plafond leur est proportionnel
+    /// Salaire journalier de référence × jours indemnisés de l'année, nominal.
+    std::span<const Cents> salaire_reference_chomage;
+    std::span<const Jours> jours_chomage_indemnise;
+};
+
+struct AcquisitionAgircArrcoOut {
+    std::span<CentiPoints> points_tranche_1;  ///< jusqu'au plafond de la sécurité sociale
+    std::span<CentiPoints> points_tranche_2;  ///< de un à huit plafonds
 };
 
 // --- Régime général : trimestres pour enfants ------------------------------------
@@ -312,10 +331,12 @@ struct ReformeRg {
 template <class B>
 concept LegislationBackend =
     requires(const B& b, Year annee, const AcquisitionRgIn& acq_in, const AcquisitionRgOut& acq_out,
+             const AcquisitionAgircArrcoIn& aa_in, const AcquisitionAgircArrcoOut& aa_out,
              const EnfantsRgIn& enf_in, const EnfantsRgOut& enf_out, const LiquidationRgIn& liq_in,
              const LiquidationRgOut& liq_out, const ReversionRgIn& rev_in, const ReversionRgOut& rev_out,
              const ServiceRgIn& srv_in, const ServiceRgOut& srv_out) {
         { b.acquisition_rg(annee, acq_in, acq_out) } -> std::same_as<BatchResult>;
+        { b.acquisition_agirc_arrco(annee, aa_in, aa_out) } -> std::same_as<BatchResult>;
         { b.enfants_rg(enf_in, enf_out) } -> std::same_as<BatchResult>;
         { b.liquidation_rg(liq_in, liq_out) } -> std::same_as<BatchResult>;
         { b.reversion_rg(rev_in, rev_out) } -> std::same_as<BatchResult>;
@@ -335,6 +356,10 @@ public:
           acquisition_{[](const void* b, Year a, const AcquisitionRgIn& in, const AcquisitionRgOut& out) {
               return static_cast<const B*>(b)->acquisition_rg(a, in, out);
           }},
+          acquisition_aa_{[](const void* b, Year a, const AcquisitionAgircArrcoIn& in,
+                             const AcquisitionAgircArrcoOut& out) {
+              return static_cast<const B*>(b)->acquisition_agirc_arrco(a, in, out);
+          }},
           enfants_{[](const void* b, const EnfantsRgIn& in, const EnfantsRgOut& out) {
               return static_cast<const B*>(b)->enfants_rg(in, out);
           }},
@@ -352,6 +377,10 @@ public:
                                              const AcquisitionRgOut& out) const {
         return acquisition_(backend_, annee, in, out);
     }
+    [[nodiscard]] BatchResult acquisition_agirc_arrco(Year annee, const AcquisitionAgircArrcoIn& in,
+                                                      const AcquisitionAgircArrcoOut& out) const {
+        return acquisition_aa_(backend_, annee, in, out);
+    }
     [[nodiscard]] BatchResult enfants_rg(const EnfantsRgIn& in, const EnfantsRgOut& out) const {
         return enfants_(backend_, in, out);
     }
@@ -368,6 +397,7 @@ public:
 private:
     const void* backend_;
     BatchResult (*acquisition_)(const void*, Year, const AcquisitionRgIn&, const AcquisitionRgOut&);
+    BatchResult (*acquisition_aa_)(const void*, Year, const AcquisitionAgircArrcoIn&, const AcquisitionAgircArrcoOut&);
     BatchResult (*enfants_)(const void*, const EnfantsRgIn&, const EnfantsRgOut&);
     BatchResult (*liquidation_)(const void*, const LiquidationRgIn&, const LiquidationRgOut&);
     BatchResult (*reversion_)(const void*, const ReversionRgIn&, const ReversionRgOut&);

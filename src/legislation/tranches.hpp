@@ -1,13 +1,14 @@
 #pragma once
 
 // Découpage d'un lot en tranches réparties entre les threads OpenMP. En-tête privé de
-// src/legislation, partagé par lots_rg.cpp et reversion_rg.cpp.
+// src/legislation, partagé par lots_rg.cpp, agirc_arrco.cpp et reversion_rg.cpp.
 
 #include "microsim/legislation/backend.hpp"
 
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -55,6 +56,16 @@ BatchResult par_tranches(std::size_t n, std::size_t taille, const Appel& appel) 
         return {};
     }
     return std::unexpected(std::move(echecs));
+}
+
+/// Échec de toutes les lignes d'un lot, avec la même erreur.
+inline BatchResult echec_du_lot(std::span<const PersonId> persons, LegislationError e) {
+    std::vector<LegislationFailure> failures;
+    failures.reserve(persons.size());
+    for (const PersonId p : persons) {
+        failures.push_back({p, e});
+    }
+    return std::unexpected(std::move(failures));
 }
 
 }  // namespace microsim::legislation

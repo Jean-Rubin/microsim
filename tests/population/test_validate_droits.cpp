@@ -29,21 +29,24 @@ constexpr Date ymd(int y, unsigned m, unsigned d) {
 /// Salarié : né le 10/6/1980, études du 10/6/1998 au 1/1/2000 (une fin au 1er
 /// janvier ne crée pas d'année 2000), puis emploi en cours depuis le 1/6/2015
 /// après une inactivité. Droits de 1998 à 2019 ; aucune ligne pour 2020, année
-/// non encore simulée.
+/// non encore simulée. Points Agirc-Arrco : les années de leur emploi privé.
 struct Fixture {
     Population pop{Year{2020}};
     PersonId retiree, worker;
     EpisodeId retirement;
     PensionId pension;
     std::vector<DroitsRgId> worker_rows;
+    std::vector<DroitsAgircArrcoId> points_rows;
 
-    explicit Fixture(bool with_pension = true, Date pension_start = ymd(2017, 3, 1)) {
+    explicit Fixture(bool with_pension = true, Date pension_start = ymd(2017, 3, 1),
+                     bool with_points = true) {
         retiree = add_person(pop, add_household(pop), ymd(1955, 3, 1));
         add_episode(pop, retiree, ymd(1975, 1, 1), ymd(2017, 3, 1), EpisodeState::EmploymentPrivate,
                     Cents{3'000'000});
         retirement = add_episode(pop, retiree, ymd(2017, 3, 1), std::nullopt, EpisodeState::Retirement, Cents{0});
         for (int y = 1975; y <= 2017; ++y) {
             add_droits_rg(pop, retiree, Year{y}, Cents{3'000'000}, Trimestres{4});
+            add_droits_agirc_arrco(pop, retiree, Year{y}, CentiPoints{10'000});
         }
         if (with_pension) {
             pension = add_pension(pop, retiree, pension_start, Cents{150'000});
@@ -53,6 +56,15 @@ struct Fixture {
         add_episode(pop, worker, ymd(1998, 6, 10), ymd(2000, 1, 1), EpisodeState::Studies, Cents{0});
         add_episode(pop, worker, ymd(2000, 1, 1), ymd(2015, 6, 1), EpisodeState::Inactivity, Cents{0});
         add_episode(pop, worker, ymd(2015, 6, 1), std::nullopt, EpisodeState::EmploymentPrivate, Cents{2'500'000});
+        if (with_points) {
+            worker_points(2015, 2019);
+        }
+    }
+
+    void worker_points(int from, int to) {
+        for (int y = from; y <= to; ++y) {
+            points_rows.push_back(add_droits_agirc_arrco(pop, worker, Year{y}, CentiPoints{8'000}));
+        }
     }
 
     void worker_droits(int from, int to, int skip = 0) {
@@ -101,6 +113,45 @@ TEST_CASE("validate_droits : année manquante ou hors de l'historique", "[fast][
         f.worker_droits(1998, 2019);
         const DroitsRgId extra = add_droits_rg(f.pop, f.retiree, Year{2018}, Cents{0}, Trimestres{0});
         CHECK(validate_droits(f.pop) == std::vector<Violation>{{InvariantId::DroitsRgOutsideHistory, extra}});
+    }
+}
+
+TEST_CASE("validate_droits : années qui donnent des points Agirc-Arrco", "[fast][population]") {
+    SECTION("année manquante") {
+        Fixture f{true, ymd(2017, 3, 1), false};
+        f.worker_droits(1998, 2019);
+        f.worker_points(2015, 2018);
+        CHECK(validate_droits(f.pop) == std::vector<Violation>{{InvariantId::DroitsAgircArrcoMissingYear, f.worker}});
+    }
+    SECTION("ligne d'une année d'inactivité") {
+        Fixture f{true, ymd(2017, 3, 1), false};
+        f.worker_droits(1998, 2019);
+        f.worker_points(2014, 2019);
+        CHECK(validate_droits(f.pop) ==
+              std::vector<Violation>{{InvariantId::DroitsAgircArrcoOutsideHistory, f.points_rows.front()}});
+    }
+    SECTION("emploi public, et chômage selon le dernier emploi") {
+        Population pop{Year{2020}};
+        const PersonId p = add_person(pop, add_household(pop), ymd(1980, 6, 10));
+        const auto episode = [&](int from, int to, EpisodeState s) {
+            add_episode(pop, p, ymd(from, 1, 1), to < 2020 ? std::optional<Date>{ymd(to, 1, 1)} : std::nullopt, s,
+                        Cents{is_employment(s) ? 2'000'000 : 0});
+        };
+        episode(2010, 2011, EpisodeState::UnemploymentCompensated);    // aucun emploi avant
+        episode(2011, 2012, EpisodeState::EmploymentPrivate);          // points
+        episode(2012, 2013, EpisodeState::UnemploymentUncompensated);  // non indemnisé
+        episode(2013, 2014, EpisodeState::UnemploymentCompensated);    // points : dernier emploi privé
+        episode(2014, 2015, EpisodeState::EmploymentFpActive);         // public
+        episode(2015, 2020, EpisodeState::UnemploymentCompensated);    // après le public
+        for (int y = 2010; y <= 2019; ++y) {
+            add_droits_rg(pop, p, Year{y}, Cents{0}, Trimestres{0});
+        }
+        add_droits_agirc_arrco(pop, p, Year{2011}, CentiPoints{7'000});
+        CHECK(validate_droits(pop) == std::vector<Violation>{{InvariantId::DroitsAgircArrcoMissingYear, p}});
+        add_droits_agirc_arrco(pop, p, Year{2013}, CentiPoints{7'000});
+        CHECK(validate_droits(pop).empty());
+        const DroitsAgircArrcoId extra = add_droits_agirc_arrco(pop, p, Year{2015}, CentiPoints{0});
+        CHECK(validate_droits(pop) == std::vector<Violation>{{InvariantId::DroitsAgircArrcoOutsideHistory, extra}});
     }
 }
 

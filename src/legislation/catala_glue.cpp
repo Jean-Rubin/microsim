@@ -178,21 +178,35 @@ std::optional<Date> to_optional_date(const CATALA_OPTION(CATALA_DATE) d) {
                                          : std::optional<Date>{to_date(static_cast<CATALA_DATE>(d->payload))};
 }
 
-std::optional<Taux> to_taux(CATALA_DEC v) {
+namespace {
+
+/// v × `echelle`, si c'est un entier exact qui tient sur 64 bits.
+std::optional<std::int64_t> multiple_exact(CATALA_DEC v, unsigned long echelle) {
     // Les mpz_t sont des structures C : rien à détruire si une erreur Catala
     // survenait (aucune ne peut survenir ici). Leur mémoire vient du tas Catala.
     mpz_t scaled;
     mpz_init(scaled);
-    mpz_mul_ui(scaled, mpq_numref(v), 100'000UL);
+    mpz_mul_ui(scaled, mpq_numref(v), echelle);
     if (mpz_divisible_p(scaled, mpq_denref(v)) == 0) {
         return std::nullopt;
     }
     mpz_divexact(scaled, scaled, mpq_denref(v));
-    const auto i = to_int64(scaled);
+    return to_int64(scaled);
+}
+
+}  // namespace
+
+std::optional<Taux> to_taux(CATALA_DEC v) {
+    const auto i = multiple_exact(v, 100'000UL);
     if (!i || *i < std::numeric_limits<std::int32_t>::min() || *i > std::numeric_limits<std::int32_t>::max()) {
         return std::nullopt;
     }
     return Taux{static_cast<std::int32_t>(*i)};
+}
+
+std::optional<CentiPoints> to_centipoints(CATALA_DEC v) {
+    const auto i = multiple_exact(v, 100UL);
+    return i ? std::optional<CentiPoints>{CentiPoints{*i}} : std::nullopt;
 }
 
 }  // namespace microsim::legislation::detail

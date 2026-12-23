@@ -89,6 +89,10 @@ using Coefficient = Quantity<struct CoefficientTag, std::int32_t>;
 /// Points de retraite complémentaire, en centièmes de point (deux décimales exactes).
 using CentiPoints = Quantity<struct CentiPointsTag, std::int64_t>;
 
+/// Valeur d'un point de retraite (d'achat ou de service), en dix-millièmes d'euro :
+/// 17,3982 € = 173 982. Le régime la fixe à quatre décimales, plus fines que Cents.
+using ValeurPoint = Quantity<struct ValeurPointTag, std::int32_t>;
+
 /// Effectif : nombre de personnes ou d'événements (cibles et diagnostics d'alignement).
 using Count = Quantity<struct CountTag, std::int64_t>;
 
@@ -120,6 +124,7 @@ using UnionId = Id<struct UnionTag>;
 using FiliationId = Id<struct FiliationTag>;
 using EpisodeId = Id<struct EpisodeTag>;
 using DroitsRgId = Id<struct DroitsRgTag>;
+using DroitsAgircArrcoId = Id<struct DroitsAgircArrcoTag>;
 using PensionId = Id<struct PensionTag>;
 using DroitsReversionId = Id<struct DroitsReversionTag>;
 using AlignmentLogId = Id<struct AlignmentLogTag>;

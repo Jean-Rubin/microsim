@@ -153,15 +153,16 @@ struct Repetition {
     double generate = 0, replay = 0, simulate = 0, counting = 0;
     std::size_t persons_t0 = 0, persons_end = 0, droits_rows = 0, pensions_rows = 0;
     // Temps législatif par appelant et par famille : rejeu, étape e, étape f.
-    std::array<std::array<double, 5>, 3> leg_seconds{};
-    std::array<std::array<std::int64_t, 5>, 3> leg_batches{};
-    std::array<std::array<std::int64_t, 5>, 3> leg_rows{};
+    std::array<std::array<double, 6>, 3> leg_seconds{};
+    std::array<std::array<std::int64_t, 6>, 3> leg_batches{};
+    std::array<std::array<std::int64_t, 6>, 3> leg_rows{};
     std::vector<YearCounts> years;
 };
 
 void store(const BackendStats& s, std::size_t k, Repetition& r) {
-    const std::array<const FamilyStats*, 5> f{&s.acquisition, &s.liquidation, &s.service, &s.enfants, &s.reversion};
-    for (std::size_t j = 0; j < 5; ++j) {
+    const std::array<const FamilyStats*, 6> f{&s.acquisition, &s.liquidation,  &s.service,
+                                              &s.enfants,     &s.reversion, &s.acquisition_aa};
+    for (std::size_t j = 0; j < 6; ++j) {
         r.leg_seconds[k][j] = f[j]->seconds();
         r.leg_batches[k][j] = f[j]->batches.load();
         r.leg_rows[k][j] = f[j]->rows.load();
@@ -246,7 +247,7 @@ std::string to_json(const Options& o, const std::vector<Repetition>& reps) {
        << (o.native ? "native" : "catala") << "\",\n  \"households\": " << o.households
        << ",\n  \"last_year\": " << o.last_year << ",\n  \"threads\": " << o.threads
        << ",\n  \"callers\": [\"rejeu\", \"etape_e\", \"etape_f\"],\n  \"families\": [\"acquisition\", "
-          "\"liquidation\", \"service\", \"enfants\", \"reversion\"],\n  \"repetitions\": [\n";
+          "\"liquidation\", \"service\", \"enfants\", \"reversion\", \"acquisition_aa\"],\n  \"repetitions\": [\n";
     for (std::size_t k = 0; k < reps.size(); ++k) {
         const Repetition& r = reps[k];
         os << "    {\"generate_s\": " << r.generate << ", \"replay_s\": " << r.replay << ", \"simulate_s\": "
@@ -297,7 +298,7 @@ int main(int argc, char** argv) {
                                 : run_once(s, *prepared, o, leg, leg.backend()));
         const Repetition& r = reps.back();
         double leg_sim = 0, leg_replay = 0;
-        for (std::size_t j = 0; j < 5; ++j) {
+        for (std::size_t j = 0; j < 6; ++j) {
             leg_replay += r.leg_seconds[0][j];
             leg_sim += r.leg_seconds[1][j] + r.leg_seconds[2][j];
         }

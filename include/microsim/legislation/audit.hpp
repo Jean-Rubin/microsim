@@ -25,7 +25,7 @@
 //
 // Portée :
 //   - Full : tout l'historique ;
-//   - Year(t) : les lignes DroitsRg de l'année t et les pensions entrées en
+//   - Year(t) : les lignes DroitsRg et DroitsAgircArrco de l'année t et les pensions entrées en
 //     jouissance en t ; pour la réversion, tout l'historique des personnes qui ont
 //     perdu un conjoint ou un ex-conjoint en t. Après chaque année simulée, cela suffit pour les droits :
 //     DroitsRg n'est qu'ajoutée (colonnes WriteOnce) et les épisodes passés ne
@@ -50,6 +50,7 @@ namespace microsim::legislation {
 
 enum class AuditKind : std::uint8_t {
     DroitsRgMismatch,    ///< ligne DroitsRg différente du recalcul
+    DroitsAgircArrcoMismatch,  ///< points d'une année différents du recalcul (J3, tâche 5)
     PensionMismatch,     ///< montant différent du recalcul
     PensionAtStartMismatch,  ///< montant à la date d'effet différent de la liquidation recalculée (tâche 11)
     PensionComponentsMismatch,  ///< montants pour la réversion différents du recalcul (J2, tâche 7)

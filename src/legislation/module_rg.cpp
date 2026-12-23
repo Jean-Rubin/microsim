@@ -2,6 +2,7 @@
 
 #include "microsim/calendar.hpp"
 #include "microsim/engine/bilan.hpp"
+#include "microsim/legislation/agirc_arrco.hpp"
 #include "microsim/legislation/reversion_rg.hpp"
 #include "microsim/table/group_index.hpp"
 
@@ -221,6 +222,8 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
     std::vector<PersonId> departs;
     LotAcquisitionRg acq;
     acq.commencer(ctx, t);
+    LotAcquisitionAgircArrco points;
+    points.commencer(ctx, t);
     for (const PersonId p : v.rows<Persons>()) {
         const auto eps = episodes_depuis(ep, ep_groups[p], annee.debut);
         if (eps.empty() || ep.start[eps.front()] >= annee.fin) {
@@ -229,8 +232,16 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
         const std::optional<Date> depart = date_de_depart(ep, eps);
         // La ligne existe dès qu'un jour de l'année est hors retraite (validate_droits),
         // même si l'arrêt du compte n'en retient aucun.
-        if (bilan(ep, eps, annee).actif()) {
+        const BilanAnnuel b = bilan(ep, eps, annee);
+        if (b.actif()) {
             acq.ajouter(p, bilan(ep, eps, fenetre_acquisition(t, cloture_du_compte(depart, death[p]))));
+        }
+        // Le dernier emploi peut être antérieur à l'année : toute la carrière est passée.
+        const ChomageIndemnise chomage = b.jours_en(EpisodeState::UnemploymentCompensated) > Jours{0}
+                                             ? chomage_apres_emploi(ep, ep_groups[p], Emploi::Prive, annee)
+                                             : ChomageIndemnise{};
+        if (acquiert_agirc_arrco(b, chomage)) {
+            points.ajouter(p, b, chomage);
         }
         if (depart && year_of(*depart) == t) {
             departs.push_back(p);
@@ -244,6 +255,18 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
                                Field<droits_rg::SalairePorteAuCompte>{acq.salaire_porte_au_compte(i)},
                                Field<droits_rg::TrimestresCotises>{acq.trimestres_cotises(i)},
                                Field<droits_rg::TrimestresAssimiles>{acq.trimestres_assimiles(i)});
+        }
+    }
+
+    std::vector<unsigned char> points_failed(n, 0);
+    record(v, t, LegislationCall::AcquisitionAgircArrco, points.executer(ctx), points, points_failed);
+    for (std::size_t i = 0; i < points.size(); ++i) {
+        const PersonId p = points.person(i);
+        if (points_failed[p.value()] == 0) {
+            const PointsAgircArrco a = points.points(i);
+            v.append<DroitsAgircArrco>(Field<droits_agirc_arrco::Person>{p}, Field<droits_agirc_arrco::Year>{t},
+                                       Field<droits_agirc_arrco::PointsTranche1>{a.tranche_1},
+                                       Field<droits_agirc_arrco::PointsTranche2>{a.tranche_2});
         }
     }
 

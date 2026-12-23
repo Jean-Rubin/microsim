@@ -76,11 +76,11 @@ Le hash du scénario est le SHA-256 de ce texte ; le hash court en est les 12 pr
 | `states.parquet` | personnes vivantes au 1/1 suivant, par cellule et par état du dernier épisode |
 | `alignment.parquet` | journal de l'alignement (tâche 7) : bande, exposés, cible, réalisé, θ, statut |
 | `matching.parquet` | journal de l'appariement annuel, une ligne par (réplication, année, vivier, sexe) : `searching` (déjà en recherche au 1/1), `entered` (entrées de l'année), `matched`, `deceased` (morts en recherche), `remaining` (encore en recherche au 1/1 suivant) |
-| `panel/<table>/rep-NNNN.parquet` | si `output.panel` liste la table : la table du schéma en fin de simulation, une colonne par colonne du schéma |
+| `panel/<table>/rep-NNNN.parquet` | si `output.panel` liste la table : la table du schéma en fin de simulation, une colonne par colonne du schéma. Tables : `persons`, `unions`, `filiations`, `episodes`, `droits_rg`, `droits_agirc_arrco`, `pensions`, `droits_reversion` |
 | `panel/pensions_annual.parquet` | si `output.panel` contient `pensions` : montant de chaque pension en service au 1/1 de chaque année, droit propre et réversion (`pension_id` renvoie à `panel/pensions`, qui donne le type ; montant nul : réversion suspendue) |
 | `manifest.json` | manifeste, ci-dessous |
 
-Chaque table commence par `scenario` (dictionnaire) et `replication`. Les énumérations sont des colonnes dictionnaire dont le dictionnaire est toujours complet ; les montants sont en centimes (`int64`), les dates en `date32`, une date absente est nulle. Les **écarts appariés** (tâche 11) sont dans `paired/` (section suivante).
+Chaque table commence par `scenario` (dictionnaire) et `replication`. Les énumérations sont des colonnes dictionnaire dont le dictionnaire est toujours complet ; les montants sont en centimes (`int64`), les points Agirc-Arrco en centièmes de point (`int64`), les dates en `date32`, une date absente est nulle. Les **écarts appariés** (tâche 11) sont dans `paired/` (section suivante).
 
 ## Contrefactuel apparié : `microsim compare` (tâche 11)
 

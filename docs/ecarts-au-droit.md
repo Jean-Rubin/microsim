@@ -29,7 +29,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 
 - **Référence** : ensemble de la législation du champ.
 - **Traitement** : simplification documentée.
-- **Description** : pour rejouer les droits acquis avant 2020, le modèle applique à toutes les années passées la version simplifiée des règles en vigueur, au lieu de l'historique complet des barèmes et des règles.
+- **Description** : pour rejouer les droits acquis avant 2020, le modèle applique à toutes les années passées la version simplifiée des règles en vigueur, au lieu de l'historique complet des barèmes et des règles. Agirc-Arrco (J3, tâche 5) : l'accord de 2017, en vigueur depuis 2019, s'applique à toutes les années, avec la valeur d'achat de 2020 ; les points Arrco et Agirc d'avant 2019 et leur conversion ne sont pas repris.
 - **Justification** : en phase 1, la population est purement synthétique et ne vise aucun réalisme statistique (SPEC.md § 4.3). L'historique législatif sera reconstitué au fil des jalons.
 - **Biais attendu** : sans objet tant que la population est synthétique ; à réévaluer avant J5.
 - **Tests** : invariant « droits = acquisition(épisodes) ».
@@ -107,9 +107,9 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 
 ### EAD-009 — Plafond appliqué au salaire annuel
 
-- **Référence** : CSS, art. R. 351-29 (salaires retenus dans la limite du plafond) ; D. 242-17 (plafond annuel). Les règles de proratisation du plafond par période d'emploi n'ont pas été relues pendant la tâche 8.
+- **Référence** : CSS, art. R. 351-29 (salaires retenus dans la limite du plafond) ; D. 242-17 (plafond annuel). Proratisation du plafond selon les jours d'emploi : R. 242-2 (LEGIARTI000039222466), lu au J3, tâche 5.
 - **Traitement** : simplification documentée.
-- **Description** : le salaire porté au compte est le minimum du salaire de l'année et du plafond annuel de la sécurité sociale. En droit, le plafond s'apprécie par employeur et par période de paie : une personne employée six mois au-dessus du plafond mensuel voit son salaire écrêté à six plafonds mensuels, non à douze.
+- **Description** : le salaire porté au compte est le minimum du salaire de l'année et du plafond annuel de la sécurité sociale. En droit, le plafond s'apprécie par employeur et par période de paie : une personne employée six mois au-dessus du plafond mensuel voit son salaire écrêté à six plafonds mensuels, non à douze. L'Agirc-Arrco du modèle réduit déjà le plafond selon les jours d'emploi (EAD-031) ; le régime général garde le plafond entier. Une même année incomplète peut donc donner un salaire porté au compte supérieur à l'assiette de la tranche 1.
 - **Justification** : le compte du modèle est annuel et ne connaît ni les employeurs ni les périodes de paie.
 - **Biais attendu** : salaire porté au compte surestimé pour les hauts salaires à emploi partiel sur l'année.
 - **Tests** : `test_rg_acquisition.catala_fr` (TestAuDessusDuPlafond) ; `tests/legislation/test_regime_general.cpp` (cas type 6).
@@ -180,7 +180,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   Avant 2020, tout est donc en euros de 2020 constants (coefficients égaux à 1) ; le droit prévoit les barèmes historiques de chaque année. Les valeurs publiées de 2021 à 2026 ne servent pas à la simulation : l'indice est la seule source.
   Hypothèses (`params/hypotheses_macro.csv`, une source par ligne) : inflation 2021-2024 calculée sur l'indice INSEE hors tabac (série 001763852), puis scénario de référence du COR (rapport annuel de juin 2026) : 0,9 % en 2025, 1,9 % en 2026, 1,6 % en 2027, 1,75 % à partir de 2028. Croissance réelle du salaire moyen : 0,7 % par an, valeur de long terme du COR (productivité horaire à compter de 2040), appliquée dès 2021 ; la trajectoire de convergence 2026-2039 n'est publiée qu'en graphique. Le salaire moyen suit la productivité horaire (partage de la valeur ajoutée et durée du travail stables, hypothèse du COR).
 - **Barèmes de la réversion** (J2, tâche 8) : même règle. Le minimum et le plafond de la majoration de 11,1 % (`reversion_minimum.csv`, `reversion_plafond_majoration.csv`) partent de leur valeur de 2020 et suivent les prix (I_p), tronqués au centime comme dans la série publiée. Les plafonds de ressources et le maximum se calculent sur le SMIC et le PASS du modèle, et suivent donc I_w.
-- **Barèmes de J3** (convention fixée au J3, tâche 2 ; appliquée par les tâches 5 à 9) : partir de 2020 effacerait les réformes postérieures. Chaque barème part donc de la valeur qui suit sa dernière réforme, ramenée en euros de 2020 par l'indice du modèle. Valeurs et écarts : [sources-J3.md](sources-J3.md), § 6.
+- **Barèmes de J3** (convention fixée au J3, tâche 2 ; appliquée par les tâches 5 à 9 ; déjà en place pour la valeur d'achat du point) : partir de 2020 effacerait les réformes postérieures. Chaque barème part donc de la valeur qui suit sa dernière réforme, ramenée en euros de 2020 par l'indice du modèle. Valeurs et écarts : [sources-J3.md](sources-J3.md), § 6.
   - minimum contributif, simple et majoré, et plafond des pensions personnelles : valeur du 1/1/2024, divisée par I_w(2024) ; ils suivent ensuite I_w, car ils sont indexés sur le SMIC. La hausse du plafond en cours d'année attend le 1er janvier ;
   - ASPA : valeur du 1/1/2020, puis I_p de l'année précédente ;
   - valeur d'achat du point Agirc-Arrco : valeur du 1/1/2020, puis I_w de l'année précédente ;
@@ -190,7 +190,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   Avant 2020, ces barèmes sont constants, comme les autres. Le relèvement du minimum contributif de 2023 vaut donc aussi pour les pensions liquidées avant cette date.
 - **Justification** : en phase 1, la population est synthétique (SPEC.md § 4.3) et le passé n'est pas calé ; un historique de barèmes sans historique de salaires n'apporterait rien. Le futur suit la convention des projections du COR : pensions indexées sur les prix, salaires sur les prix et la productivité.
 - **Biais attendu** : sans objet pour le passé tant que la population est synthétique (à reconstituer au J5). Arrondi des coefficients au millième : écart relatif au plus 5 × 10⁻⁴ par coefficient. Croissance réelle de 0,7 % dès 2021 : salaires réels de 2021-2039 différents de la trajectoire du COR (sens non mesuré, faute de valeurs lisibles) ; écart de pension relative sur les générations parties avant 2040. Barèmes de J3 : I_w dépasse le SMIC et le PASS publiés de 3,4 et 4,8 % en 2026 ; le minimum contributif et son plafond sont trop hauts de 1,1 %, la valeur d'achat du point de 2,8 %, l'ASPA trop basse de 0,3 %. Pour les pensions d'avant septembre 2023, en euros de 2020, minimum majoré surestimé de 6,2 % et minimum simple sous-estimé de 2,9 %, par rapport aux montants publiés de 2020. La convention du COR sur le point n'engage pas les partenaires sociaux : sens indéterminé.
-- **Tests** : `tests/legislation/test_regime_general.cpp`, « barèmes construits à partir des hypothèses » (valeurs à la main pour quelques années ; croissance nulle = euros constants) et « fichier du scénario de référence du COR » ; `tests/engine/test_bilan.cpp` (conversion par I_w) ; simulation 2020-2070 sous les hypothèses du COR (`tests/engine/test_simulate_full.cpp`).
+- **Tests** : `tests/legislation/test_regime_general.cpp`, « barèmes construits à partir des hypothèses » (valeurs à la main pour quelques années ; croissance nulle = euros constants) et « fichier du scénario de référence du COR » ; `tests/legislation/test_agirc_arrco.cpp`, « valeur d'achat du point, publiée et projetée » ; `tests/engine/test_bilan.cpp` (conversion par I_w) ; simulation 2020-2070 sous les hypothèses du COR (`tests/engine/test_simulate_full.cpp`).
 - **Depuis** : J1, tâche 9.
 
 ### EAD-016 — Emploi public validé au régime général
@@ -198,8 +198,8 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Référence** : code des pensions civiles et militaires de retraite ; CSS, art. L. 173-1 et suivants (coordination).
 - **Traitement** : simplification documentée.
 - **Description** : la couche d'adaptation additionne les salaires de l'emploi privé et de la fonction publique (sédentaire et active) dans le salaire annuel du régime général. En droit, les fonctionnaires relèvent du régime de la fonction publique (traitement indiciaire, six derniers mois, catégorie active).
-- **Justification** : le régime de la fonction publique est prévu au J4. D'ici là, cohérent avec EAD-012 (durée tous régimes égale à la durée au régime général).
-- **Biais attendu** : pensions des fonctionnaires calculées sur le SAM des 25 meilleures années au lieu du dernier traitement ; âges de départ des catégories actives surestimés.
+- **Justification** : le régime de la fonction publique est prévu au J4. D'ici là, cohérent avec EAD-012 (durée tous régimes égale à la durée au régime général). L'emploi public ne donne en revanche aucun point Agirc-Arrco (J3, tâche 5), ni le chômage qui le suit.
+- **Biais attendu** : pensions des fonctionnaires calculées sur le SAM des 25 meilleures années au lieu du dernier traitement ; âges de départ des catégories actives surestimés. Les agents contractuels, que le modèle ne distingue pas, relèvent de l'Ircantec, absent du modèle.
 - **Tests** : `tests/engine/test_bilan.cpp`, « plusieurs épisodes dans l'année » (adaptation).
 - **Depuis** : J1, tâche 9.
 
@@ -358,3 +358,18 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Biais attendu** : sens indéterminé sur les trimestres d'éducation d'un parent séparé. La majoration de 10 % n'en dépend pas pour ses propres enfants.
 - **Tests** : `tests/engine/test_households.cpp` (séparation, orphelins, éducation figée à 55 ans, ordre des dates).
 - **Depuis** : J2, tâche 5.
+
+### EAD-031 — Agirc-Arrco : acquisition des points
+
+- **Référence** : accord national interprofessionnel du 17/11/2017, art. 32, 35, 36, 51, 53, 60 et 67 ([sources-J3.md](sources-J3.md), § 2) ; CSS, art. R. 242-2.
+- **Traitement** : simplification documentée ; imputation déterministe du salaire de référence du chômage.
+- **Description** :
+  - **taux** : 6,20 % et 17 % pour tous. Les taux supérieurs que certaines entreprises d'avant 1993 ont gardés sont absents ;
+  - **plafond** : celui de l'année, réduit selon les jours d'emploi privé. Le droit le compte par employeur et par période de paie ; ici, tous les emplois privés de l'année partagent un seul plafond ;
+  - **chômage indemnisé** : le droit retient le salaire journalier de référence, limité à quatre plafonds. Le modèle prend le salaire du dernier emploi, avec la même limite. Le dernier emploi doit être privé. Tous les jours de l'épisode comptent, délais d'attente compris ; le chômage non indemnisé ne donne rien ;
+  - **année du départ** : jours jusqu'à la veille de la date d'effet, à la valeur d'achat du 1er janvier ;
+  - **incapacité de travail et activité partielle** : aucun point, car la population n'a pas ces états.
+- **Justification** : le bilan du modèle est annuel et ne connaît ni les employeurs, ni les périodes de paie, ni les indemnités versées.
+- **Biais attendu** : points sous-estimés dans les entreprises à taux supérieur, après un arrêt de travail, et pour qui enchaîne dans l'année un emploi au-dessus du plafond et un autre au-dessous. Points de chômage surestimés par les délais d'attente ; effet du salaire de référence de sens indéterminé.
+- **Tests** : `legislation/agirc_arrco/tests/test_aa_acquisition.catala_fr` (six cas types) ; `tests/legislation/test_agirc_arrco.cpp` ; `tests/engine/test_bilan.cpp` (chômage selon le dernier emploi) ; invariants `DroitsAgircArrco*`.
+- **Depuis** : J3, tâche 5.

@@ -34,7 +34,8 @@ std::string small_scenario() {
            "[legislation]\nbaremes = \"" MICROSIM_LEGISLATION_DIR "/baremes\"\n"
            "hypotheses_macro = \"" MICROSIM_PARAMS_DIR "/hypotheses_macro.csv\"\n"
            "[alignment]\nsource = \"fictive\"\n"
-           "[output]\npanel = [\"persons\", \"unions\", \"filiations\", \"episodes\", \"droits_rg\", \"pensions\"]\n";
+           "[output]\npanel = [\"persons\", \"unions\", \"filiations\", \"episodes\", \"droits_rg\", "
+           "\"droits_agirc_arrco\", \"pensions\"]\n";
 }
 
 app::RunResult run_ok(const fs::path& scenario, const fs::path& out, int threads, std::vector<std::string> sets = {}) {
@@ -94,7 +95,7 @@ TEST_CASE("run : deux exécutions, 1 et 4 threads, donnent les mêmes octets", "
 
     const std::vector<std::string> files = output_paths(a.manifest);
     REQUIRE(files == output_paths(b.manifest));
-    CHECK(files.size() == 1 + 2 * 6 + 4 + 1);  // canonique, panel × réplications, 4 tables, pensions annuelles
+    CHECK(files.size() == 1 + 2 * 7 + 4 + 1);  // canonique, panel × réplications, 4 tables, pensions annuelles
     for (const std::string& f : files) {
         INFO(f);
         CHECK(read_bytes(a.run_dir / f) == read_bytes(b.run_dir / f));

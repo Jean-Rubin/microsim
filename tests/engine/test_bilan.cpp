@@ -11,9 +11,13 @@
 #include "support/population_gen.hpp"
 
 #include <catch2/catch_test_macros.hpp>
+#include <rapidcheck.h>
 
+#include <array>
 #include <chrono>
+#include <cstddef>
 #include <filesystem>
+#include <optional>
 #include <vector>
 
 namespace {
@@ -95,6 +99,90 @@ TEST_CASE("Bilan : plusieurs épisodes dans l'année, épisode ouvert découpé"
     const BilanAnnuel proj = bilan(columns(pop), eps, Fenetre{date(2022, 1, 1), date(2022, 3, 1)});
     CHECK(proj.salaire_de(Emploi::FpSedentaire) == Cents{484'932});
     CHECK(proj.jours_en(EpisodeState::EmploymentFpSedentaire) == Jours{59});
+}
+
+TEST_CASE("Bilan : chômage indemnisé, au salaire de l'emploi précédent", "[fast][engine]") {
+    Population pop{Year{2024}};
+    const PersonId p = add_person(pop, add_household(pop), date(1980, 5, 10));
+    // Chômage avant tout emploi ; privé ; chômage coupé par une inactivité ; public ; chômage.
+    add_episode(pop, p, date(2018, 1, 1), date(2019, 1, 1), EpisodeState::UnemploymentCompensated, Cents{0});
+    add_episode(pop, p, date(2019, 1, 1), date(2020, 1, 1), EpisodeState::EmploymentPrivate, Cents{3'650'000});
+    add_episode(pop, p, date(2020, 1, 1), date(2021, 1, 31), EpisodeState::UnemploymentCompensated, Cents{0});
+    add_episode(pop, p, date(2021, 1, 31), date(2021, 7, 1), EpisodeState::Inactivity, Cents{0});
+    add_episode(pop, p, date(2021, 7, 1), date(2021, 8, 1), EpisodeState::UnemploymentCompensated, Cents{0});
+    add_episode(pop, p, date(2021, 8, 1), date(2022, 1, 1), EpisodeState::EmploymentFpActive, Cents{5'000'000});
+    add_episode(pop, p, date(2022, 1, 1), std::nullopt, EpisodeState::UnemploymentCompensated, Cents{0});
+    const auto eps = all_episodes(pop);
+    const auto chomage = [&](int y, Emploi e) { return chomage_apres_emploi(columns(pop), eps, e, annee_civile(Year{y})); };
+
+    // Sans emploi antérieur : rien.
+    CHECK(chomage(2018, Emploi::Prive) == ChomageIndemnise{});
+    CHECK(chomage(2019, Emploi::Prive) == ChomageIndemnise{});
+    // L'emploi perdu est hors de la fenêtre : 366 jours à 36 500 € par an.
+    CHECK(chomage(2020, Emploi::Prive) == ChomageIndemnise{Jours{366}, Cents{3'650'000}});
+    // 2021 : 30 jours, puis 31 jours après l'inactivité ; 100 € par jour.
+    CHECK(chomage(2021, Emploi::Prive) == ChomageIndemnise{Jours{61}, Cents{610'000}});
+    CHECK(chomage(2021, Emploi::FpActive) == ChomageIndemnise{});
+    // Après un emploi public : au titre de cet emploi seulement ; épisode ouvert découpé.
+    CHECK(chomage(2022, Emploi::Prive) == ChomageIndemnise{});
+    CHECK(chomage(2022, Emploi::FpActive) == ChomageIndemnise{Jours{365}, Cents{5'000'000}});
+    // Fenêtre de deux années : découpage par année civile.
+    CHECK(chomage_apres_emploi(columns(pop), eps, Emploi::Prive, Fenetre{date(2020, 12, 31), date(2021, 1, 2)}) ==
+          ChomageIndemnise{Jours{2}, Cents{9'973 + 10'000}});  // 36 500 / 366 = 99,726… → 99,73 €
+}
+
+TEST_CASE("Bilan : chômage indemnisé, emploi perdu plusieurs épisodes avant la fenêtre", "[fast][engine]") {
+    // Entre l'emploi et le chômage de 2022, deux années entières sans emploi.
+    Population pop{Year{2023}};
+    const PersonId p = add_person(pop, add_household(pop), date(1980, 5, 10));
+    add_episode(pop, p, date(2019, 1, 1), date(2020, 1, 1), EpisodeState::EmploymentPrivate, Cents{3'650'000});
+    add_episode(pop, p, date(2020, 1, 1), date(2021, 1, 1), EpisodeState::Inactivity, Cents{0});
+    add_episode(pop, p, date(2021, 1, 1), date(2022, 1, 1), EpisodeState::UnemploymentUncompensated, Cents{0});
+    add_episode(pop, p, date(2022, 1, 1), std::nullopt, EpisodeState::UnemploymentCompensated, Cents{0});
+    CHECK(chomage_apres_emploi(columns(pop), all_episodes(pop), Emploi::Prive, annee_civile(Year{2022})) ==
+          ChomageIndemnise{Jours{365}, Cents{3'650'000}});
+}
+
+TEST_CASE("Bilan : chômage par emploi == définition jour par jour", "[fast][engine]") {
+    REQUIRE(rc::check("chomage_apres_emploi == parcours naïf", [] {
+        // Taille nominale imposée : sinon les premiers essais n'ont que des épisodes et
+        // des fenêtres de quelques jours, sans emploi antérieur à la fenêtre.
+        const auto tirer = [](int min, int max) {
+            return *rc::gen::resize(rc::kNominalSize, rc::gen::inRange(min, max));
+        };
+        constexpr std::array kStates{EpisodeState::EmploymentPrivate, EpisodeState::EmploymentFpSedentaire,
+                                     EpisodeState::UnemploymentCompensated, EpisodeState::Inactivity};
+        Population pop{Year{2025}};
+        const PersonId p = add_person(pop, add_household(pop), date(1980, 5, 10));
+        const Date origine = date(2018, 1, 1);
+        // État de chaque jour, et type du dernier emploi à la fin de ce jour.
+        std::vector<EpisodeState> etat;
+        Date debut = origine;
+        for (int k = tirer(3, 12); k > 0; --k) {
+            const EpisodeState s = kStates[static_cast<std::size_t>(tirer(0, static_cast<int>(kStates.size())))];
+            const int jours = tirer(1, 400);
+            const Date fin = debut + std::chrono::days{jours};
+            const bool emploi = s == EpisodeState::EmploymentPrivate || s == EpisodeState::EmploymentFpSedentaire;
+            add_episode(pop, p, debut, fin, s, Cents{emploi ? 3'650'000 : 0});
+            etat.insert(etat.end(), static_cast<std::size_t>(jours), s);
+            debut = fin;
+        }
+        const Date f0 = origine + std::chrono::days{tirer(0, static_cast<int>(etat.size()))};
+        const Fenetre f{f0, f0 + std::chrono::days{tirer(1, 800)}};
+        Jours attendu{0};
+        std::optional<EpisodeState> dernier_emploi;
+        for (std::size_t i = 0; i < etat.size(); ++i) {
+            const Date jour = origine + std::chrono::days{static_cast<int>(i)};
+            if (etat[i] == EpisodeState::EmploymentPrivate || etat[i] == EpisodeState::EmploymentFpSedentaire) {
+                dernier_emploi = etat[i];
+            }
+            if (etat[i] == EpisodeState::UnemploymentCompensated && jour >= f.debut && jour < f.fin &&
+                dernier_emploi == EpisodeState::EmploymentPrivate) {
+                attendu += Jours{1};
+            }
+        }
+        RC_ASSERT(chomage_apres_emploi(columns(pop), all_episodes(pop), Emploi::Prive, f).jours == attendu);
+    }));
 }
 
 TEST_CASE("Bilan : 29 février et retraite", "[fast][engine]") {

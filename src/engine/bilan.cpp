@@ -31,6 +31,18 @@ namespace {
     return kEmploiCount;
 }
 
+/// Salaire d'un emploi de salaire annuel `wage` sur [debut, fin), découpé par année
+/// civile : le prorata se fait sur les jours de l'année.
+[[nodiscard]] Cents salaire_periode(Cents wage, Date debut, Date fin) noexcept {
+    Cents total{0};
+    for (Date d = debut; d < fin;) {
+        const Date fin_annee = std::min(fin, first_day_of(year_of(d) + std::chrono::years{1}));
+        total += salaire_morceau(wage, d, fin_annee);
+        d = fin_annee;
+    }
+    return total;
+}
+
 }  // namespace
 
 Fenetre annee_civile(Year t) noexcept {
@@ -73,14 +85,37 @@ BilanAnnuel bilan(const EpisodeColumns& cols, std::span<const EpisodeId> eps, Fe
         if (e == kEmploiCount) {
             continue;
         }
-        // Découpage par année civile : le prorata se fait sur les jours de l'année.
-        for (Date d = debut; d < fin;) {
-            const Date fin_annee = std::min(fin, first_day_of(year_of(d) + std::chrono::years{1}));
-            b.salaire[e] += salaire_morceau(cols.wage[ep], d, fin_annee);
-            d = fin_annee;
-        }
+        b.salaire[e] += salaire_periode(cols.wage[ep], debut, fin);
     }
     return b;
+}
+
+ChomageIndemnise chomage_apres_emploi(const EpisodeColumns& cols, std::span<const EpisodeId> eps, Emploi e,
+                                      Fenetre f) noexcept {
+    ChomageIndemnise c{};
+    const std::size_t premier = eps.size() - episodes_depuis(cols, eps, f.debut).size();
+    for (std::size_t k = premier; k < eps.size() && cols.start[eps[k]] < f.fin; ++k) {
+        if (cols.state[eps[k]] != EpisodeState::UnemploymentCompensated) {
+            continue;
+        }
+        const Date debut = std::max(cols.start[eps[k]], f.debut);
+        const std::optional<Date> end = cols.end[eps[k]];
+        const Date fin = end ? std::min(*end, f.fin) : f.fin;
+        if (debut >= fin) {
+            continue;
+        }
+        // Dernier emploi avant ce chômage, en remontant la carrière.
+        std::size_t j = k;
+        while (j > 0 && emploi_index(cols.state[eps[j - 1]]) == kEmploiCount) {
+            --j;
+        }
+        if (j == 0 || emploi_index(cols.state[eps[j - 1]]) != static_cast<std::size_t>(e)) {
+            continue;
+        }
+        c.jours += Jours{static_cast<Jours::rep>(days_between(debut, fin))};
+        c.salaire_reference += salaire_periode(cols.wage[eps[j - 1]], debut, fin);
+    }
+    return c;
 }
 
 std::span<const EpisodeId> episodes_depuis(const EpisodeColumns& cols, std::span<const EpisodeId> eps,

@@ -1,8 +1,9 @@
 #pragma once
 
-// Séries annuelles du régime général, données et non droit (plan tâche 8, § 3) :
+// Séries annuelles du régime général et de l'Agirc-Arrco, données et non droit (plan tâche 8, § 3) :
 // PASS, SMIC horaire au 1er janvier, coefficients de revalorisation des salaires,
-// minimum de la réversion et plafond de sa majoration (J2, tâche 8).
+// minimum de la réversion et plafond de sa majoration (J2, tâche 8), valeur d'achat du
+// point (J3, tâche 5).
 // Chargées depuis legislation/baremes/*.csv, chaque ligne citant sa source.
 // Une valeur absente n'est jamais extrapolée : l'adaptateur renvoie MissingBareme.
 
@@ -54,12 +55,26 @@ struct MontantDateRg {
 /// strictement croissantes.
 [[nodiscard]] std::optional<Cents> montant_en_vigueur(std::span<const MontantDateRg> serie, Date d) noexcept;
 
+/// Valeur d'un point en vigueur à compter de `effet`, jusqu'à la ligne suivante.
+struct ValeurPointDatee {
+    Date effet;
+    ValeurPoint valeur;
+
+    friend bool operator==(const ValeurPointDatee&, const ValeurPointDatee&) = default;
+};
+
+/// Valeur en vigueur à la date `d` ; absente avant la première ligne. `serie` : dates
+/// strictement croissantes.
+[[nodiscard]] std::optional<ValeurPoint> valeur_point_en_vigueur(std::span<const ValeurPointDatee> serie,
+                                                                 Date d) noexcept;
+
 struct BaremesRg {
     std::vector<ValeursAnnuellesRg> annuel;      ///< années strictement croissantes
     std::vector<TableCoefficientsRg> coefficients;  ///< périodes d'effet disjointes
     std::vector<RevalorisationPensionsRg> revalorisation_pensions;  ///< années strictement croissantes
     std::vector<MontantDateRg> reversion_minimum;  ///< annuel, défunt de 60 trimestres ou plus (D. 353-1)
     std::vector<MontantDateRg> reversion_plafond_majoration;  ///< trimestriel, majoration de 11,1 % (D. 353-4)
+    std::vector<ValeurPointDatee> agirc_arrco_valeur_achat;  ///< prix d'un point (ANI du 17/11/2017, art. 28)
 
     [[nodiscard]] const ValeursAnnuellesRg* valeurs(Year annee) const noexcept;
     [[nodiscard]] const TableCoefficientsRg* table(Date date_effet) const noexcept;
@@ -86,15 +101,18 @@ struct BaremeLoadError {
 ///     ]premiere + 1, derniere] : I_p(t − 1) / I_p(t − 2), en millièmes ;
 ///   - minimum de la réversion et plafond de sa majoration : valeur publiée au
 ///     1er janvier de l'année de base, puis revalorisée chaque 1er janvier comme les
-///     pensions, tronquée au centime (docs/sources-J2.md, § 5).
+///     pensions, tronquée au centime (docs/sources-J2.md, § 5) ;
+///   - valeur d'achat du point Agirc-Arrco au 1er janvier t : valeur publiée de l'année
+///     de base × I_w(t − 1), au dix-millième ; à partir de 2038, sa croissance est celle
+///     du salaire moyen moins 0,86 point (convention du COR, docs/sources-J3.md, § 6).
 /// Jusqu'à l'année de base, tout est en euros de l'année de base constants.
 /// Les indices doivent couvrir [premiere − 1, derniere]. Erreur si l'année de base
-/// est absente des valeurs publiées (PASS et SMIC, ou séries de la réversion).
+/// est absente des valeurs publiées (PASS et SMIC, séries de la réversion, point).
 [[nodiscard]] std::expected<BaremesRg, BaremeLoadError> baremes_depuis_hypotheses(
     const BaremesRg& publies, const macro::IndicesMacro& indices, Year premiere, Year derniere);
 
-/// Charge pass_smic.csv, coefficients_salaires.csv, reversion_minimum.csv et
-/// reversion_plafond_majoration.csv depuis `dossier`.
+/// Charge pass_smic.csv, coefficients_salaires.csv, reversion_minimum.csv,
+/// reversion_plafond_majoration.csv et agirc_arrco_valeur_achat.csv depuis `dossier`.
 [[nodiscard]] std::expected<BaremesRg, BaremeLoadError> charger_baremes_rg(const std::filesystem::path& dossier);
 
 }  // namespace microsim::legislation

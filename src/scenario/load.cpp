@@ -83,7 +83,8 @@ MICROSIM_ENUM_NAMES(Compression, NZ{Compression::Zstd, "zstd"}, NZ{Compression::
 using NP = std::pair<PanelTable, std::string_view>;
 MICROSIM_ENUM_NAMES(PanelTable, NP{PanelTable::Persons, "persons"}, NP{PanelTable::Unions, "unions"},
                     NP{PanelTable::Filiations, "filiations"}, NP{PanelTable::Episodes, "episodes"},
-                    NP{PanelTable::DroitsRg, "droits_rg"}, NP{PanelTable::Pensions, "pensions"},
+                    NP{PanelTable::DroitsRg, "droits_rg"}, NP{PanelTable::DroitsAgircArrco, "droits_agirc_arrco"},
+                    NP{PanelTable::Pensions, "pensions"},
                     NP{PanelTable::DroitsReversion, "droits_reversion"})
 using NR = std::pair<legislation::PlafondRessources, std::string_view>;
 MICROSIM_ENUM_NAMES(legislation::PlafondRessources, NR{legislation::PlafondRessources::Applique, "applique"},

@@ -273,6 +273,10 @@ Population build(const PopulationPlan& plan, const ValidationBounds& bounds) {
             const auto cotises = static_cast<std::int32_t>((dp.trimestres / 5) % static_cast<std::uint32_t>(total + 1));
             add_droits_rg(pop, id, y, Cents{dp.salaire % 5'000'000}, Trimestres{cotises},
                           Trimestres{total - cotises});
+            // Des points une année sur deux environ, tirés des mêmes nombres.
+            if (dp.salaire % 2 == 0) {
+                add_droits_agirc_arrco(pop, id, y, CentiPoints{dp.salaire % 20'000}, CentiPoints{dp.trimestres % 7});
+            }
             y += years{1 + static_cast<int>(dp.skip % 3)};
         }
 
@@ -335,6 +339,14 @@ DroitsRgId add_droits_rg(Population& pop, PersonId p, Year year, Cents salaire, 
                                         Field<droits_rg::SalairePorteAuCompte>{salaire},
                                         Field<droits_rg::TrimestresCotises>{cotises},
                                         Field<droits_rg::TrimestresAssimiles>{assimiles});
+}
+
+DroitsAgircArrcoId add_droits_agirc_arrco(Population& pop, PersonId p, Year year, CentiPoints tranche_1,
+                                          CentiPoints tranche_2) {
+    return pop.table<DroitsAgircArrco>().append(Field<droits_agirc_arrco::Person>{p},
+                                                Field<droits_agirc_arrco::Year>{year},
+                                                Field<droits_agirc_arrco::PointsTranche1>{tranche_1},
+                                                Field<droits_agirc_arrco::PointsTranche2>{tranche_2});
 }
 
 PensionId add_pension(Population& pop, PersonId p, Date start, Cents monthly_amount) {

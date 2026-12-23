@@ -10,16 +10,6 @@ namespace microsim::legislation {
 
 namespace {
 
-/// Échec de toutes les lignes d'un lot, avec la même erreur.
-BatchResult echec_du_lot(std::span<const PersonId> persons, LegislationError e) {
-    std::vector<LegislationFailure> failures;
-    failures.reserve(persons.size());
-    for (const PersonId p : persons) {
-        failures.push_back({p, e});
-    }
-    return std::unexpected(std::move(failures));
-}
-
 /// Plusieurs lignes consécutives pour une même personne : un seul échec chacune.
 void un_echec_par_personne(BatchResult& r) {
     if (!r) {

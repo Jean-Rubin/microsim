@@ -2,11 +2,13 @@
 
 #include "microsim/calendar.hpp"
 #include "microsim/engine/bilan.hpp"
+#include "microsim/legislation/agirc_arrco.hpp"
 #include "microsim/legislation/reversion_rg.hpp"
 #include "microsim/table/group_index.hpp"
 
 #include <algorithm>
 #include <cstddef>
+#include <map>
 #include <span>
 #include <utility>
 #include <vector>
@@ -30,6 +32,38 @@ void record(const BatchResult& r, const Lot& lot, Year year, std::vector<unsigne
             for (std::size_t i = 0; i < lot.size(); ++i) {
                 failed[lot.person(i).value()] = 1;
                 out.push_back({AuditKind::Echec, lot.person(i), year});
+            }
+        }
+    }
+}
+
+/// Points Agirc-Arrco : chaque ligne recalculée sur les épisodes, un lot par année.
+void audit_points(const Population& pop, const ContexteRg& ctx, AuditScope scope, const EpisodeColumns& ep,
+                  const GroupIndex<PersonId, EpisodeId>& ep_groups, std::vector<AuditFinding>& out) {
+    using namespace droits_agirc_arrco;
+    const auto& aa = pop.table<DroitsAgircArrco>();
+    const auto person = aa.get<Person>();
+    const auto year = aa.get<droits_agirc_arrco::Year>();
+    std::map<microsim::Year, std::vector<DroitsAgircArrcoId>> par_annee;
+    for (const DroitsAgircArrcoId r : aa.row_ids()) {
+        if (!scope.year || *scope.year == year[r]) {
+            par_annee[year[r]].push_back(r);
+        }
+    }
+    LotAcquisitionAgircArrco lot;
+    for (const auto& [y, rows] : par_annee) {
+        lot.commencer(ctx, y);
+        for (const DroitsAgircArrcoId r : rows) {
+            const auto eps = ep_groups[person[r]];
+            lot.ajouter(person[r], bilan(ep, eps, annee_civile(y)),
+                        chomage_apres_emploi(ep, eps, Emploi::Prive, annee_civile(y)));
+        }
+        std::vector<unsigned char> failed(pop.size<Persons>(), 0);
+        record(lot.executer(ctx), lot, y, failed, out);
+        for (std::size_t i = 0; i < rows.size(); ++i) {
+            const PointsAgircArrco lus{aa.get<PointsTranche1>()[rows[i]], aa.get<PointsTranche2>()[rows[i]]};
+            if (failed[lot.person(i).value()] == 0 && lot.points(i) != lus) {
+                out.push_back({AuditKind::DroitsAgircArrcoMismatch, lot.person(i), y});
             }
         }
     }
@@ -318,6 +352,8 @@ std::vector<AuditFinding> audit_legislation(const Population& pop, const Context
             }
         }
     }
+
+    audit_points(pop, ctx, scope, ep, ep_groups, out);
 
     // 2. Pensions : liquidation à la date d'effet, puis revalorisations.
     const auto pn_person = pop.get<pensions::Person>();

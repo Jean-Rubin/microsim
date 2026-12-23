@@ -51,6 +51,7 @@ enum class InvariantId : std::uint16_t {
     PensionOriginRef = 10,
     DroitsReversionPersonRef = 11,
     DroitsReversionOriginRef = 12,
+    DroitsAgircArrcoPersonRef = 13,
 
     // Personnes.
     AgeOutOfRange = 20,        // naissance > as_of, ou âge à min(décès, as_of) > max_age
@@ -143,6 +144,15 @@ enum class InvariantId : std::uint16_t {
     DroitsReversionOriginAlive = 111,   // assuré d'origine vivant, ou bénéficiaire lui-même
     DroitsReversionInconsistent = 112,  // état contraire aux dates ou aux montants, montant négatif
     DroitsReversionBeforeReplay = 113,  // droit avant le rejeu (PopulationBeforeReplay seulement)
+
+    // Points Agirc-Arrco (J3, tâche 5).
+    DroitsAgircArrcoYearOutOfRange = 120,  // année < naissance, >= année d'as_of, ou > année du décès
+    DroitsAgircArrcoYearOrder = 121,       // années d'une personne non strictement croissantes
+    PointsNegative = 122,
+    DroitsAgircArrcoBeforeReplay = 123,  // points avant le rejeu (PopulationBeforeReplay seulement)
+    // Cohérence avec les épisodes : validate_droits seulement.
+    DroitsAgircArrcoMissingYear = 124,     // année passée qui donne des points, sans ligne
+    DroitsAgircArrcoOutsideHistory = 125,  // ligne d'une année qui n'en donne pas
 };
 
 /// Liste exhaustive des invariants, dans l'ordre des valeurs.
@@ -159,6 +169,7 @@ inline constexpr std::array kAllInvariants{
     InvariantId::PensionOriginRef,
     InvariantId::DroitsReversionPersonRef,
     InvariantId::DroitsReversionOriginRef,
+    InvariantId::DroitsAgircArrcoPersonRef,
     InvariantId::AgeOutOfRange,
     InvariantId::DeathDateOutOfRange,
     InvariantId::PlannedRetirementInvalid,
@@ -218,6 +229,12 @@ inline constexpr std::array kAllInvariants{
     InvariantId::DroitsReversionOriginAlive,
     InvariantId::DroitsReversionInconsistent,
     InvariantId::DroitsReversionBeforeReplay,
+    InvariantId::DroitsAgircArrcoYearOutOfRange,
+    InvariantId::DroitsAgircArrcoYearOrder,
+    InvariantId::PointsNegative,
+    InvariantId::DroitsAgircArrcoBeforeReplay,
+    InvariantId::DroitsAgircArrcoMissingYear,
+    InvariantId::DroitsAgircArrcoOutsideHistory,
 };
 
 /// Invariants propres à une population avant le rejeu des droits : contrôlés
@@ -226,6 +243,7 @@ inline constexpr std::array kBeforeReplayInvariants{
     InvariantId::DroitsRgBeforeReplay,
     InvariantId::PensionBeforeReplay,
     InvariantId::DroitsReversionBeforeReplay,
+    InvariantId::DroitsAgircArrcoBeforeReplay,
 };
 
 /// Cohérence des droits et des pensions avec les épisodes (tâche 9) : contrôlés
@@ -241,6 +259,8 @@ inline constexpr std::array kDroitsCoherenceInvariants{
     InvariantId::ReversionWithoutDroit,
     InvariantId::DroitsReversionWithoutPension,
     InvariantId::DroitsReversionWithoutMarriage,
+    InvariantId::DroitsAgircArrcoMissingYear,
+    InvariantId::DroitsAgircArrcoOutsideHistory,
 };
 
 /// Nom stable de l'invariant (messages, journaux).
@@ -249,7 +269,7 @@ inline constexpr std::array kDroitsCoherenceInvariants{
 /// Entité fautive. L'ordre des alternatives suit ViolationEntity.
 using EntityRef =
     std::variant<PersonId, UnionId, FiliationId, EpisodeId, DroitsRgId, PensionId, AlignmentLogId, LegislationLogId,
-                 MatchingLogId, DroitsReversionId>;
+                 MatchingLogId, DroitsReversionId, DroitsAgircArrcoId>;
 
 enum class ViolationEntity : std::uint8_t {
     Person = 0,
@@ -262,6 +282,7 @@ enum class ViolationEntity : std::uint8_t {
     LegislationLog = 7,
     MatchingLog = 8,
     DroitsReversion = 9,
+    DroitsAgircArrco = 10,
 };
 
 /// Type d'entité signalée pour un invariant donné.
@@ -297,6 +318,8 @@ struct ValidationBounds {
 /// (celles-ci relèvent de l'audit, legislation/audit.hpp).
 ///   - une ligne DroitsRg par année civile passée (< année d'as_of) qui contient au
 ///     moins un jour d'épisode hors retraite, et aucune autre ;
+///   - une ligne DroitsAgircArrco par année civile passée qui contient au moins un jour
+///     d'emploi privé, ou de chômage indemnisé dont le dernier emploi est privé ;
 ///   - une pension RG de droit propre par épisode Retirement, de même date, et
 ///     réciproquement ;
 ///   - une réversion par droit à réversion ouvert (DroitsReversion), de même date, et

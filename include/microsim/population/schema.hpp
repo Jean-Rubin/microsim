@@ -36,6 +36,7 @@ struct Unions { using row_id = UnionId; };
 struct Filiations { using row_id = FiliationId; };
 struct Episodes { using row_id = EpisodeId; };
 struct DroitsRg { using row_id = DroitsRgId; };
+struct DroitsAgircArrco { using row_id = DroitsAgircArrcoId; };
 struct Pensions { using row_id = PensionId; };
 struct DroitsReversion { using row_id = DroitsReversionId; };
 struct AlignmentLog { using row_id = AlignmentLogId; };
@@ -106,6 +107,18 @@ struct SalairePorteAuCompte : Column<DroitsRg, Cents>, WriteOnce {};
 struct TrimestresCotises : Column<DroitsRg, Trimestres>, WriteOnce {};
 struct TrimestresAssimiles : Column<DroitsRg, Trimestres>, WriteOnce {};
 }  // namespace droits_rg
+
+// Points Agirc-Arrco : une ligne par (personne, année) qui contient au moins un jour
+// d'emploi privé, ou de chômage indemnisé après un emploi privé (J3, tâche 5).
+// Contrairement à DroitsRg, l'année du départ compte jusqu'à la date d'effet.
+namespace droits_agirc_arrco {
+struct Person : Column<DroitsAgircArrco, PersonId>, WriteOnce {};
+struct Year : Column<DroitsAgircArrco, microsim::Year>, WriteOnce {};
+// Points acquis sur la part du salaire sous le plafond de la sécurité sociale, puis
+// de un à huit plafonds, chacun arrondi au centième de point.
+struct PointsTranche1 : Column<DroitsAgircArrco, CentiPoints>, WriteOnce {};
+struct PointsTranche2 : Column<DroitsAgircArrco, CentiPoints>, WriteOnce {};
+}  // namespace droits_agirc_arrco
 
 // Pensions : une ligne par (personne, régime, type, assuré d'origine).
 namespace pensions {
@@ -210,6 +223,9 @@ using EpisodesTable = Table<Episodes, episodes::Person, episodes::Start, episode
 using DroitsRgTable = Table<DroitsRg, droits_rg::Person, droits_rg::Year,
                             droits_rg::SalairePorteAuCompte, droits_rg::TrimestresCotises,
                             droits_rg::TrimestresAssimiles>;
+using DroitsAgircArrcoTable =
+    Table<DroitsAgircArrco, droits_agirc_arrco::Person, droits_agirc_arrco::Year,
+          droits_agirc_arrco::PointsTranche1, droits_agirc_arrco::PointsTranche2>;
 using PensionsTable = Table<Pensions, pensions::Person, pensions::Regime, pensions::Kind, pensions::Origin,
                             pensions::Start, pensions::MonthlyAmount, pensions::AmountAtStart,
                             pensions::BaseAmount, pensions::SurcoteAmount, pensions::BaseAmountTauxPlein>;
@@ -233,12 +249,13 @@ using MatchingLogTable =
 
 /// Tables d'état de la population (SPEC.md § 4.1), dans un ordre figé.
 using StateTables = TypeList<PersonsTable, HouseholdsTable, UnionsTable, FiliationsTable,
-                             EpisodesTable, DroitsRgTable, PensionsTable, DroitsReversionTable>;
+                             EpisodesTable, DroitsRgTable, DroitsAgircArrcoTable, PensionsTable,
+                             DroitsReversionTable>;
 
 /// Toutes les tables de la population : l'état, puis les journaux de diagnostic.
 using AllTables = TypeList<PersonsTable, HouseholdsTable, UnionsTable, FiliationsTable,
-                           EpisodesTable, DroitsRgTable, PensionsTable, DroitsReversionTable, AlignmentLogTable,
-                           LegislationLogTable, MatchingLogTable>;
+                           EpisodesTable, DroitsRgTable, DroitsAgircArrcoTable, PensionsTable, DroitsReversionTable,
+                           AlignmentLogTable, LegislationLogTable, MatchingLogTable>;
 
 namespace detail {
 

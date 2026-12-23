@@ -112,6 +112,8 @@ PensionId add_pension(Population& pop, PersonId p, Date start, Cents monthly_amo
 /// Pension de réversion, sans ligne DroitsReversion.
 PensionId add_reversion(Population& pop, PersonId p, PersonId defunt, Date start, Cents monthly_amount);
 /// Droit à réversion : révisable s'il a une date d'effet, en attente sinon.
+DroitsAgircArrcoId add_droits_agirc_arrco(Population& pop, PersonId p, Year year, CentiPoints tranche_1,
+                                          CentiPoints tranche_2 = CentiPoints{0});
 DroitsReversionId add_droits_reversion(Population& pop, PersonId p, PersonId defunt,
                                        std::optional<Date> effet = std::nullopt);
 /// Ligne de journal d'alignement : cellule alignée exactement (réalisé = cible), θ donné.

@@ -77,6 +77,7 @@ Graft graft(Population& pop) {
     add_episode(pop, mother, ago(5), std::nullopt, EpisodeState::Retirement, Cents{0});
     for (int k = 50; k >= 48; --k) {
         add_droits_rg(pop, mother, y - years{k}, Cents{3'000'000}, Trimestres{4});
+        add_droits_agirc_arrco(pop, mother, y - years{k}, CentiPoints{9'000}, CentiPoints{100});
     }
     add_pension(pop, mother, ago(5), Cents{150'000});
 
@@ -170,6 +171,7 @@ std::vector<PersonId> unlinked_persons(const Population& pop, bool alive_only) {
     for (const PersonId p : pop.get<filiations::Child>()) mark(p);
     for (const PersonId p : pop.get<episodes::Person>()) mark(p);
     for (const PersonId p : pop.get<droits_rg::Person>()) mark(p);
+    for (const PersonId p : pop.get<droits_agirc_arrco::Person>()) mark(p);
     for (const PersonId p : pop.get<pensions::Person>()) mark(p);
     for (const PersonId p : pop.get<pensions::Origin>()) mark(p);
     for (const PersonId p : pop.get<droits_reversion::Person>()) mark(p);
@@ -610,45 +612,67 @@ Mutation alive_without_open_episode(Population pop) {
     return {std::move(pop), p};
 }
 
-// --- Droits RG --------------------------------------------------------------------
+// --- Droits annuels (DroitsRg, DroitsAgircArrco) -----------------------------------
 
 /// Première et dernière année de droits de chaque personne (ordre des lignes).
-std::pair<std::vector<DroitsRgId>, std::vector<DroitsRgId>> first_and_last_droits(const Population& pop) {
-    const auto groups = group_by<droits_rg::Person>(pop.table<DroitsRg>(), pop.size<Persons>());
-    std::vector<DroitsRgId> first;
-    std::vector<DroitsRgId> last;
+template <class Tag, class PersonCol>
+auto first_and_last_droits(const Population& pop) {
+    using RowId = typename Tag::row_id;
+    const auto groups = group_by<PersonCol>(pop.table<Tag>(), pop.size<Persons>());
+    std::pair<std::vector<RowId>, std::vector<RowId>> out;
     for (const PersonId p : pop.table<Persons>().row_ids()) {
         if (!groups[p].empty()) {
-            first.push_back(groups[p].front());
-            last.push_back(groups[p].back());
+            out.first.push_back(groups[p].front());
+            out.second.push_back(groups[p].back());
         }
     }
-    return {first, last};
+    return out;
 }
 
 /// Dernière année repoussée à l'année d'observation ou au-delà, ou première année
 /// avancée avant la naissance : l'ordre strictement croissant est préservé.
-Mutation droits_rg_year_out_of_range(Population pop) {
-    const auto [first, last] = first_and_last_droits(pop);
+template <class Tag, class PersonCol, class YearCol>
+Mutation droits_year_out_of_range(Population pop) {
+    const auto [first, last] = first_and_last_droits<Tag, PersonCol>(pop);
     if (coin()) {
-        const DroitsRgId d = choose(last);
-        pop.get_mut<droits_rg::Year>()[d] = pop.first_unsimulated_year() + years{static_cast<int>(draw(0, 3))};
+        const auto d = choose(last);
+        pop.get_mut<YearCol>()[d] = pop.first_unsimulated_year() + years{static_cast<int>(draw(0, 3))};
         return {std::move(pop), d};
     }
-    const DroitsRgId d = choose(first);
-    const Date birth = pop.get<persons::BirthDate>()[pop.get<droits_rg::Person>()[d]];
-    pop.get_mut<droits_rg::Year>()[d] = year_of(birth) - years{static_cast<int>(draw(1, 3))};
+    const auto d = choose(first);
+    const Date birth = pop.get<persons::BirthDate>()[pop.get<PersonCol>()[d]];
+    pop.get_mut<YearCol>()[d] = year_of(birth) - years{static_cast<int>(draw(1, 3))};
     return {std::move(pop), d};
 }
 
 /// Copie de la dernière année d'une personne : même année deux fois.
 Mutation droits_rg_year_order(Population pop) {
-    const DroitsRgId d = choose(first_and_last_droits(pop).second);
+    const DroitsRgId d = choose(first_and_last_droits<DroitsRg, droits_rg::Person>(pop).second);
     const DroitsRgId copy =
         add_droits_rg(pop, pop.get<droits_rg::Person>()[d], pop.get<droits_rg::Year>()[d],
                       pop.get<droits_rg::SalairePorteAuCompte>()[d], pop.get<droits_rg::TrimestresCotises>()[d],
                       pop.get<droits_rg::TrimestresAssimiles>()[d]);
     return {std::move(pop), copy};
+}
+
+Mutation droits_agirc_arrco_year_order(Population pop) {
+    namespace aa = droits_agirc_arrco;
+    const DroitsAgircArrcoId d = choose(first_and_last_droits<DroitsAgircArrco, aa::Person>(pop).second);
+    const DroitsAgircArrcoId copy =
+        add_droits_agirc_arrco(pop, pop.get<aa::Person>()[d], pop.get<aa::Year>()[d], pop.get<aa::PointsTranche1>()[d],
+                               pop.get<aa::PointsTranche2>()[d]);
+    return {std::move(pop), copy};
+}
+
+Mutation points_negative(Population pop) {
+    const DroitsAgircArrcoId d = choose(rows_of<DroitsAgircArrco>(pop));
+    const CentiPoints negatif{-draw(1, 100'000)};
+    if (coin()) {
+        pop.get_mut<droits_agirc_arrco::PointsTranche1>()[d] = negatif;
+    } else {
+        pop.get_mut<droits_agirc_arrco::PointsTranche2>()[d] = negatif;
+    }
+    return {std::move(pop), d};
 }
 
 Mutation trimestres_out_of_range(Population pop) {
@@ -1012,7 +1036,8 @@ Mutation mutate(InvariantId id, Population pop) {
         case InvariantId::WageOutsideEmployment: return wage_outside_employment(std::move(pop));
         case InvariantId::RetirementBeforeMinAge: return retirement_before_min_age(std::move(pop), g);
         case InvariantId::RetirementNotFirstOfMonth: return retirement_not_first_of_month(std::move(pop));
-        case InvariantId::DroitsRgYearOutOfRange: return droits_rg_year_out_of_range(std::move(pop));
+        case InvariantId::DroitsRgYearOutOfRange:
+            return droits_year_out_of_range<DroitsRg, droits_rg::Person, droits_rg::Year>(std::move(pop));
         case InvariantId::DroitsRgYearOrder: return droits_rg_year_order(std::move(pop));
         case InvariantId::TrimestresOutOfRange: return trimestres_out_of_range(std::move(pop));
         case InvariantId::SalairePorteAuCompteNegative: return salaire_porte_au_compte_negative(std::move(pop));
@@ -1028,6 +1053,13 @@ Mutation mutate(InvariantId id, Population pop) {
         case InvariantId::DroitsReversionDuplicate: return droits_reversion_duplicate(std::move(pop));
         case InvariantId::DroitsReversionOriginAlive: return droits_reversion_origin_alive(std::move(pop), g);
         case InvariantId::DroitsReversionInconsistent: return droits_reversion_inconsistent(std::move(pop));
+        case InvariantId::DroitsAgircArrcoPersonRef:
+            return break_reference<droits_agirc_arrco::Person>(std::move(pop));
+        case InvariantId::DroitsAgircArrcoYearOutOfRange:
+            return droits_year_out_of_range<DroitsAgircArrco, droits_agirc_arrco::Person, droits_agirc_arrco::Year>(
+                std::move(pop));
+        case InvariantId::DroitsAgircArrcoYearOrder: return droits_agirc_arrco_year_order(std::move(pop));
+        case InvariantId::PointsNegative: return points_negative(std::move(pop));
         case InvariantId::EpisodeGap: return episode_gap(std::move(pop));
         case InvariantId::AliveWithoutOpenEpisode: return alive_without_open_episode(std::move(pop));
         case InvariantId::AlignmentLogOverlap: return alignment_log_overlap(std::move(pop));
@@ -1037,6 +1069,7 @@ Mutation mutate(InvariantId id, Population pop) {
         case InvariantId::DroitsRgBeforeReplay:
         case InvariantId::PensionBeforeReplay:
         case InvariantId::DroitsReversionBeforeReplay:
+        case InvariantId::DroitsAgircArrcoBeforeReplay:
             RC_FAIL("invariant d'avant rejeu : pas de mutateur sur Population");
         // Cohérence épisodes ↔ droits : contrôlée par validate_droits, testée
         // directement dans tests/population/test_validate_droits.cpp (la greffe et
@@ -1048,6 +1081,8 @@ Mutation mutate(InvariantId id, Population pop) {
         case InvariantId::ReversionWithoutDroit:
         case InvariantId::DroitsReversionWithoutPension:
         case InvariantId::DroitsReversionWithoutMarriage:
+        case InvariantId::DroitsAgircArrcoMissingYear:
+        case InvariantId::DroitsAgircArrcoOutsideHistory:
             RC_FAIL("invariant de cohérence des droits : pas de mutateur");
     }
     std::abort();

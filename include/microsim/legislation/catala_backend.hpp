@@ -1,7 +1,8 @@
 #pragma once
 
 // Backend Catala de la législation (SPEC.md § 7.3) : le régime général simplifié
-// de legislation/regime_general/, compilé en C. Rien de propre à Catala dans cet
+// de legislation/regime_general/ et l'Agirc-Arrco de legislation/agirc_arrco/,
+// compilés en C. Rien de propre à Catala dans cet
 // en-tête : les conversions vivent dans src/legislation/.
 
 #include "microsim/legislation/backend.hpp"
@@ -21,6 +22,12 @@ public:
     /// barèmes : toutes les lignes échouent avec MissingBareme.
     [[nodiscard]] BatchResult acquisition_rg(Year annee, const AcquisitionRgIn& in,
                                              const AcquisitionRgOut& out) const;
+
+    /// Points Agirc-Arrco de l'année `annee` (ANI du 17/11/2017, art. 32, 35, 51 et 60),
+    /// avec le PASS et la valeur d'achat au 1er janvier de cette année. Valeur absente
+    /// des barèmes : toutes les lignes échouent avec MissingBareme.
+    [[nodiscard]] BatchResult acquisition_agirc_arrco(Year annee, const AcquisitionAgircArrcoIn& in,
+                                                      const AcquisitionAgircArrcoOut& out) const;
 
     /// Trimestres pour enfants, une ligne par (parent, enfant) (L. 351-4 CSS).
     [[nodiscard]] BatchResult enfants_rg(const EnfantsRgIn& in, const EnfantsRgOut& out) const;

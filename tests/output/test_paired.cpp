@@ -611,6 +611,17 @@ TEST_CASE("écarts appariés : un départ décalé de 12 mois, construit à la m
     // Un an de pension de moins sur l'horizon : le cumul de la réforme est plus faible.
     CHECK(x.pension_cumul_reform < x.pension_cumul_ref);
     CHECK(x.pension_cumul_ref > Cents{0});
+
+    // Points Agirc-Arrco seuls différents : écart daté du 1er janvier de leur année.
+    Population autre = ref.pop;
+    const DroitsAgircArrcoId dernier{static_cast<DroitsAgircArrcoId::rep>(autre.size<DroitsAgircArrco>() - 1)};
+    CHECK(autre.get<droits_agirc_arrco::Year>()[dernier] == 2028y);
+    autre.get_mut<droits_agirc_arrco::PointsTranche1>()[dernier] += CentiPoints{1};
+    const auto points = pair_individuals(ref.pop, autre, ref.cumul, ref.cumul, career_deciles(ref.pop, 2020y, 2030y),
+                                         spec);
+    REQUIRE(points.has_value());
+    CHECK(points->front().divergence == ymd(2028, 1, 1));
+    CHECK(points->front().divergence_kind == DivergenceKind::LegislationOnly);
 }
 
 TEST_CASE("écarts appariés : cumul des pensions, mois servis et euros constants", "[fast][paired]") {

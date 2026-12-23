@@ -23,6 +23,7 @@ struct PersonRecord {
         person;
     std::vector<std::tuple<Date, std::optional<Date>, EpisodeState, Cents>> episodes;
     std::vector<std::tuple<Year, Cents, Trimestres, Trimestres>> droits;
+    std::vector<std::tuple<Year, CentiPoints, CentiPoints>> points;
     std::vector<std::tuple<Regime, PensionKind, PersonId, Date, Cents, Cents, Cents, Cents, Cents>> pensions;
     std::vector<std::tuple<PersonId, EtatDroitReversion, std::optional<Date>, std::optional<Date>, NombreEnfants,
                            Trimestres, Cents, Cents, Cents, Cents, Cents>>
@@ -51,6 +52,11 @@ inline std::vector<PersonRecord> person_records(const Population& pop) {
         out[pop.get<droits_rg::Person>()[d].value()].droits.emplace_back(
             pop.get<droits_rg::Year>()[d], pop.get<droits_rg::SalairePorteAuCompte>()[d],
             pop.get<droits_rg::TrimestresCotises>()[d], pop.get<droits_rg::TrimestresAssimiles>()[d]);
+    }
+    for (const DroitsAgircArrcoId d : pop.table<DroitsAgircArrco>().row_ids()) {
+        namespace aa = microsim::droits_agirc_arrco;
+        out[pop.get<aa::Person>()[d].value()].points.emplace_back(
+            pop.get<aa::Year>()[d], pop.get<aa::PointsTranche1>()[d], pop.get<aa::PointsTranche2>()[d]);
     }
     for (const PensionId r : pop.table<Pensions>().row_ids()) {
         out[pop.get<pensions::Person>()[r].value()].pensions.emplace_back(

@@ -1,12 +1,14 @@
 #pragma once
 
-// Module LegislationRg (étape e, SPEC.md § 2 et § 7) : les appels au régime
-// général de l'année t, dans cet ordre :
+// Module LegislationRg (étape e, SPEC.md § 2 et § 7) : les appels au régime général et
+// à l'Agirc-Arrco de l'année t, dans cet ordre :
 //   1. acquisition de t : une ligne DroitsRg par personne qui a passé au moins un
 //      jour hors retraite dans l'année (validate_droits), calculée sur son bilan
 //      de l'année civile (engine/bilan.hpp) converti par la couche d'adaptation.
 //      L'année du départ, le compte est arrêté au trimestre civil
-//      (fenetre_acquisition), comme l'année du décès d'une personne sans pension ;
+//      (fenetre_acquisition), comme l'année du décès d'une personne sans pension.
+//      Puis les points Agirc-Arrco de t : une ligne DroitsAgircArrco par personne qui a
+//      eu un emploi privé, ou un chômage indemnisé après un tel emploi (agirc_arrco.hpp) ;
 //   2. liquidation des départs de t : chaque épisode Retirement qui commence dans
 //      l'année est liquidé à sa date de début, sur toutes les lignes DroitsRg de
 //      la personne (celle de t, ajoutée en 1, comprise) et les trimestres de ses
@@ -54,7 +56,7 @@ struct LegislationRg {
                                  droits_reversion::BaseAmount, droits_reversion::SurcoteAmount,
                                  droits_reversion::BaseAmountTauxPlein, droits_reversion::MontantReduit,
                                  droits_reversion::ServiAnnee>,
-                          Appends<DroitsRg, Pensions, DroitsReversion, LegislationLog>>;
+                          Appends<DroitsRg, DroitsAgircArrco, Pensions, DroitsReversion, LegislationLog>>;
 
     /// Le contexte (backend et indices) doit survivre au module.
     explicit LegislationRg(const ContexteRg& ctx) noexcept : ctx_{&ctx} {}

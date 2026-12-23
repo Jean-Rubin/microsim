@@ -261,6 +261,10 @@ template <> inline constexpr std::string_view column_name<droits_rg::Year> = "ye
 template <> inline constexpr std::string_view column_name<droits_rg::SalairePorteAuCompte> = "salaire_porte_au_compte";
 template <> inline constexpr std::string_view column_name<droits_rg::TrimestresCotises> = "trimestres_cotises";
 template <> inline constexpr std::string_view column_name<droits_rg::TrimestresAssimiles> = "trimestres_assimiles";
+template <> inline constexpr std::string_view column_name<droits_agirc_arrco::Person> = "person_id";
+template <> inline constexpr std::string_view column_name<droits_agirc_arrco::Year> = "year";
+template <> inline constexpr std::string_view column_name<droits_agirc_arrco::PointsTranche1> = "points_tranche_1";
+template <> inline constexpr std::string_view column_name<droits_agirc_arrco::PointsTranche2> = "points_tranche_2";
 template <> inline constexpr std::string_view column_name<pensions::Person> = "person_id";
 template <> inline constexpr std::string_view column_name<pensions::Regime> = "regime";
 template <> inline constexpr std::string_view column_name<pensions::Kind> = "kind";
@@ -332,7 +336,7 @@ ColumnData convert_column(const Population& pop) {
             d.v.push_back(x.is_valid() ? static_cast<std::int64_t>(x.value()) : -1);
         }
         out.values = std::move(d);
-    } else if constexpr (std::is_same_v<V, Cents> || std::is_same_v<V, Count>) {
+    } else if constexpr (std::is_same_v<V, Cents> || std::is_same_v<V, CentiPoints> || std::is_same_v<V, Count>) {
         Int64Data d;
         for (const V x : view) {
             d.v.push_back(x.value());
@@ -404,6 +408,7 @@ std::string_view panel_table_name(scenario::PanelTable t) noexcept {
         case scenario::PanelTable::Filiations: return "filiations";
         case scenario::PanelTable::Episodes: return "episodes";
         case scenario::PanelTable::DroitsRg: return "droits_rg";
+        case scenario::PanelTable::DroitsAgircArrco: return "droits_agirc_arrco";
         case scenario::PanelTable::Pensions: return "pensions";
         case scenario::PanelTable::DroitsReversion: return "droits_reversion";
     }
@@ -417,6 +422,7 @@ TableData panel_table(const Population& pop, scenario::PanelTable t, const RunKe
         case scenario::PanelTable::Filiations: return dump_table<FiliationsTable>(pop, keys);
         case scenario::PanelTable::Episodes: return dump_table<EpisodesTable>(pop, keys);
         case scenario::PanelTable::DroitsRg: return dump_table<DroitsRgTable>(pop, keys);
+        case scenario::PanelTable::DroitsAgircArrco: return dump_table<DroitsAgircArrcoTable>(pop, keys);
         case scenario::PanelTable::Pensions: return dump_table<PensionsTable>(pop, keys);
         case scenario::PanelTable::DroitsReversion: return dump_table<DroitsReversionTable>(pop, keys);
     }

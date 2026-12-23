@@ -1,0 +1,148 @@
+# Agirc-Arrco : acquisition annuelle des points
+
+> Module Aa_acquisition
+
+Ce module calcule les points de retraite complémentaire qu'un salarié du privé
+acquiert dans une année civile, par tranche de rémunération. Il est appelé une
+fois par année et par personne (SPEC.md § 3.1, tâche 5 de `docs/plan-J3.md`).
+
+« ANI » désigne l'accord national interprofessionnel du 17 novembre 2017, qui
+crée le régime au 1er janvier 2019. Les versions d'articles lues sont dans
+`docs/sources-J3.md`, § 2.
+
+Le plafond de la sécurité sociale et la valeur d'achat du point sont des
+**données** : l'appelant fournit la valeur de l'année (fichiers
+`legislation/baremes/pass_smic.csv` et `agirc_arrco_valeur_achat.csv`). Les
+taux et les limites des tranches, inchangés depuis 2019, sont ici.
+
+Champ simplifié (registre `docs/ecarts-au-droit.md`, EAD-031) : taux obligatoires
+pour toutes les entreprises ; un seul plafond pour tous les emplois de l'année ;
+le salaire de référence du chômage est le salaire du dernier emploi ; ni
+incapacité de travail, ni activité partielle.
+
+```catala-metadata
+déclaration champ d'application AcquisitionPoints:
+  # Emploi salarié du secteur privé.
+  entrée salaire_annuel contenu argent
+  entrée jours_emploi contenu entier
+  # Chômage indemnisé qui suit un emploi du secteur privé : salaire de
+  # référence des jours indemnisés de l'année (salaire journalier de référence
+  # multiplié par ces jours).
+  entrée salaire_reference_chomage contenu argent
+  entrée jours_chomage_indemnise contenu entier
+  entrée jours_de_l_annee contenu entier
+  entrée plafond_annuel contenu argent
+  # Valeur d'achat du point, en euros : quatre décimales, donc pas un `argent`.
+  entrée valeur_achat contenu décimal
+  contexte taux_tranche_1 contenu décimal
+  contexte taux_tranche_2 contenu décimal
+  contexte plafonds_tranche_2 contenu entier
+  contexte plafonds_reference_chomage contenu entier
+  interne plafond_emploi contenu argent
+  interne plafond_chomage contenu argent
+  interne reference_retenue contenu argent
+  résultat assiette_tranche_1 contenu argent
+  résultat assiette_tranche_2 contenu argent
+  résultat points_tranche_1 contenu décimal
+  résultat points_tranche_2 contenu décimal
+```
+
+```catala
+champ d'application AcquisitionPoints:
+  assertion salaire_annuel >= 0 €
+  assertion salaire_reference_chomage >= 0 €
+  assertion jours_emploi >= 0
+  assertion jours_chomage_indemnise >= 0
+  assertion jours_emploi + jours_chomage_indemnise <= jours_de_l_annee
+  assertion plafond_annuel > 0 €
+  assertion valeur_achat > 0,0
+```
+
+## Plafond de la période
+
+Les tranches se mesurent au plafond de la sécurité sociale (article 32 de
+l'ANI). Quand l'emploi ne couvre pas toute l'année, ce plafond est réduit « à
+due proportion du nombre de jours » de la période d'emploi (article R. 242-2
+CSS, version en vigueur depuis le 1er janvier 2020). Sans cette réduction, six
+mois d'un salaire de 1,5 plafond n'atteindraient jamais la tranche 2.
+
+Le chômage indemnisé suit la même règle : son plafond est celui des jours
+indemnisés. Le salaire journalier de référence se compare ainsi au plafond
+d'un jour.
+
+**Arrondi** : chaque plafond réduit est arrondi au centime le plus proche.
+
+```catala
+champ d'application AcquisitionPoints:
+  définition plafond_emploi égal à
+    plafond_annuel * (jours_emploi / jours_de_l_annee)
+  définition plafond_chomage égal à
+    plafond_annuel * (jours_chomage_indemnise / jours_de_l_annee)
+```
+
+## Salaire de référence du chômage
+
+Article 60 de l'ANI : les périodes de chômage indemnisé donnent des points,
+calculés sur le salaire journalier de référence qui sert au calcul de
+l'allocation, aux taux obligatoires et à la valeur d'achat de l'année.
+
+Ce salaire est retenu dans la limite de quatre plafonds (fiche de l'Unédic
+« Trimestres et points de retraite », tableau des taux d'acquisition).
+
+```catala
+champ d'application AcquisitionPoints:
+  définition plafonds_reference_chomage égal à 4
+  définition reference_retenue égal à
+    Argent.min de
+      salaire_reference_chomage,
+      (plafond_chomage * plafonds_reference_chomage)
+```
+
+## Tranches
+
+Article 32 de l'ANI : la tranche 1 va jusqu'au plafond ; la tranche 2, de un à
+huit plafonds. Au-delà, le salaire ne donne pas de points.
+
+L'emploi et le chômage ont chacun leur plafond : leurs assiettes sont
+calculées séparément, puis additionnées par tranche.
+
+```catala
+champ d'application AcquisitionPoints:
+  définition plafonds_tranche_2 égal à 8
+
+  définition assiette_tranche_1 égal à
+    (Argent.min de salaire_annuel, plafond_emploi)
+    + (Argent.min de reference_retenue, plafond_chomage)
+
+  définition assiette_tranche_2 égal à
+    (Argent.min de salaire_annuel, (plafond_emploi * plafonds_tranche_2))
+    + (Argent.min de reference_retenue, (plafond_chomage * plafonds_tranche_2))
+    - assiette_tranche_1
+```
+
+## Points
+
+Article 35 de l'ANI : le taux de calcul des points est de 6,20 % sur la
+tranche 1 et de 17 % sur la tranche 2. Le taux d'appel de 127 % (article 36)
+et les contributions d'équilibre (articles 37 et 51) augmentent la cotisation
+sans donner de points : ils n'apparaissent pas ici.
+
+Articles 51 et 53 : points = assiette × taux de calcul / valeur d'achat de
+l'année.
+
+**Arrondi** : au centième de point le plus proche, pour l'année ; un millième
+égal à 5 s'arrondit au centième supérieur (fiche réglementaire « Alimentation
+des comptes de points »). Un seul arrondi par tranche : le quotient est exact.
+
+```catala
+champ d'application AcquisitionPoints:
+  définition taux_tranche_1 égal à 6,20 %
+  définition taux_tranche_2 égal à 17 %
+
+  définition points_tranche_1 égal à
+    Décimal.arrondi_à_la_décimale de
+      ((assiette_tranche_1 / 1 €) * taux_tranche_1 / valeur_achat), 2
+  définition points_tranche_2 égal à
+    Décimal.arrondi_à_la_décimale de
+      ((assiette_tranche_2 / 1 €) * taux_tranche_2 / valeur_achat), 2
+```

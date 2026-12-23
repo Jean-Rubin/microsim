@@ -158,7 +158,7 @@ La tâche 2 ne dépend de rien. Après la tâche 1, les branches 3-4 (moteur) et
     - **Non-régression** : seul `scenario-defaut.toml` change (nouvelles clés) ; `run` et `compare` identiques.
     - **Vérification** : dev 240/240, tsan 204/204, release 242/242, Catala dans les deux modes. Nouveaux tests rejoués avec Clang 19 et TSan, simulation complète comprise : aucune course.
 
-- [ ] **5. Points Agirc-Arrco : acquisition**
+- [x] **5. Points Agirc-Arrco : acquisition**
   - D'abord, dans un commit sans effet sur les sorties : ajouter le régime aux filtres listés dans « Ce que J2 impose ».
   - `Regime::AgircArrco` ; table `DroitsAgircArrco`, une ligne par personne et par année, points par tranche en `CentiPoints` (type existant).
   - Module Catala dans `legislation/agirc_arrco/`, famille d'acquisition du backend, `Catala` seul.
@@ -166,6 +166,18 @@ La tâche 2 ne dépend de rien. Après la tâche 1, les branches 3-4 (moteur) et
   - Points de chômage indemnisé : sur le salaire du dernier emploi, que le bilan ne donne pas encore.
   - Années antérieures à 2019 : règles actuelles appliquées rétroactivement (EAD-001).
   - *Fin* : cas types (sous le plafond, au-dessus, année incomplète, chômage, emploi public) en Catala et en C++ ; invariant « points = acquisition(épisodes) » ; rejeu à T0 et audit verts ; aucune colonne du régime général changée dans la référence.
+  - *Notes* :
+    - **Filtres** : le régime est ajouté partout où `PensionKind` était lu seul (réversion, audit, `validate`, agrégats, écarts appariés, couverture, banc). Sorties identiques.
+    - **Règle** (`legislation/agirc_arrco/aa_acquisition.catala_fr`) : assiettes et points des deux tranches, arrondis au centième. Plafond réduit selon les jours d'emploi (R. 242-2 CSS), alors que le régime général garde le plafond entier (EAD-009). Taux et bornes en `contexte`, pour les leviers de la tâche 6.
+    - **Chômage** (`chomage_apres_emploi`, `engine/bilan.hpp`) : le dernier emploi est cherché dans toute la carrière, car il peut précéder l'année de plusieurs années. Il doit être privé.
+    - **Année du départ** : les points courent jusqu'à la date d'effet. L'arrêt au trimestre civil (R. 351-1) ne vaut que pour le régime général.
+    - **Table** `DroitsAgircArrco` : une ligne si l'année a au moins un jour d'emploi privé, ou de chômage indemnisé après un emploi privé. Sept invariants, audit par recalcul, panel, écarts appariés.
+    - **Valeur d'achat** : type `ValeurPoint`, en dix-millièmes d'euro ; projection d'EAD-015 en place, convention du COR à partir de 2038 comprise. Contrôle : 20,7617 € en 2026.
+    - **Défauts volontaires** : compte arrêté au trimestre civil, détecté. Dernier emploi cherché dans la seule fenêtre : **non détecté au premier essai** ; cas ajouté et tirage aléatoire renforcé, détecté depuis.
+    - **Coût à 10⁵ personnes** (natif, 1 thread, deux mesures) : **13,5 à 14,1 s**, contre 11,7 à 11,9 s, dont 1,9 s pour les points (1,3 million de lignes, Catala seul). Garde-fou : 15 s. La marge est de l'ordre d'une seconde avant les tâches 6 à 10 : le premier levier de la tâche 12 (réversion, 2,2 s) sera sans doute nécessaire plus tôt.
+    - **Écarts** : EAD-031 ajouté ; EAD-001, 009, 015 et 016 complétés.
+    - **Non-régression** : un fichier de plus (`droits_agirc_arrco.csv`, 5 600 lignes) et la nouvelle table dans la liste du panel de `scenario-defaut.toml`. Tout le reste est identique.
+    - **Vérification** : dev 251/251, tsan 214/214, release 253/253, Catala 51/51 dans les deux modes. Nouveaux tests rejoués avec Clang 19 et TSan.
 
 - [ ] **6. Pension Agirc-Arrco : liquidation et service**
   - Même date d'effet que le régime général. Coefficient d'anticipation tiré de la décote ; majoration pour enfants plafonnée.

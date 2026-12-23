@@ -131,9 +131,9 @@ std::expected<std::vector<TableCoefficientsRg>, BaremeLoadError> charger_coeffic
     return out;
 }
 
-/// Série datée au jour : date_effet;montant_cents;source.
-std::expected<std::vector<MontantDateRg>, BaremeLoadError> charger_montants_dates(
-    const std::filesystem::path& fichier) {
+/// Série datée au jour : date_effet;valeur;source. Chaque ligne donne une `Ligne{date, valeur}`.
+template <class Ligne, class Valeur>
+std::expected<std::vector<Ligne>, BaremeLoadError> charger_serie_datee(const std::filesystem::path& fichier) {
     const auto texte = lire(fichier);
     if (!texte) {
         return std::unexpected(texte.error());
@@ -142,17 +142,17 @@ std::expected<std::vector<MontantDateRg>, BaremeLoadError> charger_montants_date
     if (!ls) {
         return std::unexpected(ls.error());
     }
-    std::vector<MontantDateRg> out;
+    std::vector<Ligne> out;
     for (const csv::Ligne& l : *ls) {
         const auto effet = parse_date(l.champs[0]);
-        const auto montant = parse_int<std::int64_t>(l.champs[1]);
-        if (!effet || !montant || *montant <= 0 || l.champs[2].empty()) {
+        const auto valeur = parse_int<typename Valeur::rep>(l.champs[1]);
+        if (!effet || !valeur || *valeur <= 0 || l.champs[2].empty()) {
             return std::unexpected(BaremeLoadError{fichier, l.numero, "valeur invalide"});
         }
         if (!out.empty() && *effet <= out.back().effet) {
             return std::unexpected(BaremeLoadError{fichier, l.numero, "dates d'effet non croissantes"});
         }
-        out.push_back(MontantDateRg{*effet, Cents{*montant}});
+        out.push_back(Ligne{*effet, Valeur{*valeur}});
     }
     if (out.empty()) {
         return std::unexpected(BaremeLoadError{fichier, 0, "aucune ligne"});
@@ -160,11 +160,27 @@ std::expected<std::vector<MontantDateRg>, BaremeLoadError> charger_montants_date
     return out;
 }
 
+std::expected<std::vector<MontantDateRg>, BaremeLoadError> charger_montants_dates(
+    const std::filesystem::path& fichier) {
+    return charger_serie_datee<MontantDateRg, Cents>(fichier);
+}
+
+/// Convention du COR pour la valeur d'achat du point (rapport de juin 2026, p. 62 ;
+/// docs/sources-J3.md, § 6) : à partir de cette année, croissance du salaire moyen
+/// diminuée de ce nombre de points.
+constexpr Year kDebutConventionPoint{2038};
+constexpr double kSousIndexationPoint = 0.0086;
+
 }  // namespace
 
 std::optional<Cents> montant_en_vigueur(std::span<const MontantDateRg> serie, Date d) noexcept {
     const auto it = std::ranges::upper_bound(serie, d, {}, &MontantDateRg::effet);
     return it == serie.begin() ? std::nullopt : std::optional<Cents>{std::prev(it)->montant};
+}
+
+std::optional<ValeurPoint> valeur_point_en_vigueur(std::span<const ValeurPointDatee> serie, Date d) noexcept {
+    const auto it = std::ranges::upper_bound(serie, d, {}, &ValeurPointDatee::effet);
+    return it == serie.begin() ? std::nullopt : std::optional<ValeurPoint>{std::prev(it)->valeur};
 }
 
 const ValeursAnnuellesRg* BaremesRg::valeurs(Year annee) const noexcept {
@@ -206,8 +222,12 @@ std::expected<BaremesRg, BaremeLoadError> charger_baremes_rg(const std::filesyst
     if (!plafond_majoration) {
         return std::unexpected(plafond_majoration.error());
     }
+    auto valeur_achat = charger_serie_datee<ValeurPointDatee, ValeurPoint>(dossier / "agirc_arrco_valeur_achat.csv");
+    if (!valeur_achat) {
+        return std::unexpected(valeur_achat.error());
+    }
     return BaremesRg{std::move(*annuel), std::move(*coefficients), {}, std::move(*minimum),
-                     std::move(*plafond_majoration)};
+                     std::move(*plafond_majoration), std::move(*valeur_achat)};
 }
 
 std::optional<Coefficient> BaremesRg::revalorisation(Year annee) const noexcept {
@@ -235,6 +255,11 @@ std::expected<BaremesRg, BaremeLoadError> baremes_depuis_hypotheses(const Bareme
         montant_en_vigueur(publies.reversion_plafond_majoration, un_janvier(indices.annee_base()));
     if (!minimum || !plafond_majoration) {
         return erreur("année de base antérieure aux séries de la réversion (reversion_*.csv)");
+    }
+    const auto valeur_achat =
+        valeur_point_en_vigueur(publies.agirc_arrco_valeur_achat, un_janvier(indices.annee_base()));
+    if (!valeur_achat) {
+        return erreur("année de base antérieure à la valeur d'achat du point (agirc_arrco_valeur_achat.csv)");
     }
     if (premiere > derniere || !indices.couvre(premiere - years{1}) || !indices.couvre(derniere)) {
         return erreur("indices macro trop courts pour la plage demandée");
@@ -276,6 +301,18 @@ std::expected<BaremesRg, BaremeLoadError> baremes_depuis_hypotheses(const Bareme
     };
     out.reversion_minimum = projeter(*minimum);
     out.reversion_plafond_majoration = projeter(*plafond_majoration);
+    // Valeur d'achat du point : elle suit le salaire moyen de l'année précédente. Les
+    // évolutions se composent sans arrondi ; seule la valeur de chaque année est arrondie.
+    double evolution = indices.salaire(premiere - years{1});
+    for (Year t = premiere; t <= derniere; t += years{1}) {
+        if (t > premiere) {
+            const double salaire = indices.salaire(t - years{1}) / indices.salaire(t - years{2});
+            evolution *= t >= kDebutConventionPoint ? salaire - kSousIndexationPoint : salaire;
+        }
+        out.agirc_arrco_valeur_achat.push_back(ValeurPointDatee{
+            un_janvier(t), ValeurPoint{static_cast<ValeurPoint::rep>(
+                               std::llround(static_cast<double>(valeur_achat->value()) * evolution))}});
+    }
     return out;
 }
 

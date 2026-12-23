@@ -71,9 +71,10 @@ enum class Upbringing : std::uint8_t {
     Raised = 1,
 };
 
-/// Régimes de retraite. J3 ajoutera l'Agirc-Arrco, J4 le SRE et la CNRACL.
+/// Régimes de retraite. J4 ajoutera le SRE et la CNRACL.
 enum class Regime : std::uint8_t {
     Rg = 1,
+    AgircArrco = 2,  // complémentaire des salariés du privé (J3)
 };
 
 /// Type de pension.
@@ -111,6 +112,7 @@ enum class LegislationCall : std::uint8_t {
     Service = 3,
     Planification = 4,  // liquidations d'essai du module de départ
     Reversion = 5,      // droits du défunt, ouverture, réexamen et revalorisation de la réversion
+    AcquisitionAgircArrco = 6,
 };
 
 /// Issue de l'alignement d'une cellule (engine/alignment.hpp).

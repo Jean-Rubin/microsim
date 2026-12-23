@@ -187,6 +187,30 @@ std::optional<Date> first_legislation_difference(const Population& ra, std::span
     return d;
 }
 
+/// Premier écart des points Agirc-Arrco d'une personne : 1er janvier de l'année.
+std::optional<Date> first_points_difference(const Population& ra, std::span<const DroitsAgircArrcoId> a,
+                                            const Population& rb, std::span<const DroitsAgircArrcoId> b) {
+    using namespace droits_agirc_arrco;
+    const auto row = [](const Population& pop, DroitsAgircArrcoId r) {
+        return std::tuple{pop.get<droits_agirc_arrco::Year>()[r], pop.get<PointsTranche1>()[r],
+                          pop.get<PointsTranche2>()[r]};
+    };
+    for (std::size_t k = 0; k < std::min(a.size(), b.size()); ++k) {
+        const auto x = row(ra, a[k]);
+        const auto y = row(rb, b[k]);
+        if (x != y) {
+            return first_day_of(std::min(std::get<0>(x), std::get<0>(y)));
+        }
+    }
+    if (a.size() > b.size()) {
+        return first_day_of(ra.get<droits_agirc_arrco::Year>()[a[b.size()]]);
+    }
+    if (b.size() > a.size()) {
+        return first_day_of(rb.get<droits_agirc_arrco::Year>()[b[a.size()]]);
+    }
+    return std::nullopt;
+}
+
 /// Pension de droit propre du régime général (une au plus par personne).
 std::optional<PensionId> rg_pension(const Population& pop, std::span<const PensionId> rows) {
     for (const PensionId r : rows) {
@@ -458,6 +482,8 @@ std::expected<std::vector<PairedPerson>, std::string> pair_individuals(
     const auto ep_b = group_by<episodes::Person>(reform.table<Episodes>(), n);
     const auto dr_a = group_by<droits_rg::Person>(ref.table<DroitsRg>(), n);
     const auto dr_b = group_by<droits_rg::Person>(reform.table<DroitsRg>(), n);
+    const auto aa_a = group_by<droits_agirc_arrco::Person>(ref.table<DroitsAgircArrco>(), n);
+    const auto aa_b = group_by<droits_agirc_arrco::Person>(reform.table<DroitsAgircArrco>(), n);
     const auto pn_a = group_by<pensions::Person>(ref.table<Pensions>(), n);
     const auto pn_b = group_by<pensions::Person>(reform.table<Pensions>(), n);
     const auto rv_a = group_by<droits_reversion::Person>(ref.table<DroitsReversion>(), n);
@@ -512,7 +538,8 @@ std::expected<std::vector<PairedPerson>, std::string> pair_individuals(
             x.divergence_kind = (death_a[p] == death_b[p] && x.departure_ref == d) ? DivergenceKind::AtReferenceDeparture
                                                                                    : DivergenceKind::Other;
         } else if (const auto l =
-                       min_date(first_legislation_difference(ref, dr_a[p], pn_a[p], reform, dr_b[p], pn_b[p]),
+                       min_date(min_date(first_legislation_difference(ref, dr_a[p], pn_a[p], reform, dr_b[p], pn_b[p]),
+                                         first_points_difference(ref, aa_a[p], reform, aa_b[p])),
                                 first_reversion_difference(ref, rv_a[p], reform, rv_b[p]))) {
             x.divergence = l;
             x.divergence_kind = DivergenceKind::LegislationOnly;

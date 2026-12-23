@@ -17,8 +17,9 @@ legislation/
     minimum_contributif.csv    montants annuels, simple et majoré, idem (pas encore chargé)
     minimum_contributif_plafond.csv  plafond mensuel des pensions personnelles, idem (pas encore chargé)
     aspa.csv                   montants annuels, seul et couple, idem (pas encore chargé)
-    agirc_arrco_*.csv          valeurs d'achat et de service du point, plafond de la majoration
-                               pour enfants, depuis 2019 (pas encore chargés)
+    agirc_arrco_valeur_achat.csv  valeur d'achat du point, par date d'effet, depuis 2019
+    agirc_arrco_*.csv          autres séries : valeur de service du point, plafond de la majoration
+                               pour enfants, depuis 2019 (pas encore chargées)
   regime_general/       régime général simplifié (tâche 8)
     rg_parametres.catala_fr    AOD, durée requise, âge d'annulation par génération et date d'effet
     rg_acquisition.catala_fr   bilan annuel : trimestres cotisés et assimilés, salaire porté au compte
@@ -27,7 +28,9 @@ legislation/
     rg_reversion.catala_fr     réversion : ouverture, ressources, montant, majorations, dernière révision
     rg_service.catala_fr       revalorisation annuelle des pensions servies
     tests/                     cas types Clerk
-  agirc_arrco/          (J3)
+  agirc_arrco/          retraite complémentaire du privé (J3)
+    aa_acquisition.catala_fr   bilan annuel : assiettes et points des deux tranches
+    tests/                     cas types Clerk
   fonction_publique/    (J4)
   commun/               (minima, dates)
 ```

@@ -35,6 +35,12 @@ Les textes de l'Agirc-Arrco ne sont pas dans LEGI. Accès officiels :
 | Points d'avant 2019 : 1 point Arrco = 1 point ; 1 point Agirc = 0,347791548 point | circulaire 2020-02-DRJ, fiche 1, § I | — | lu |
 | Contributions d'équilibre (CEG, CET) : financement du régime, sans points | 37 ; 51 | 000036731900 ; 000036731816 | lu |
 
+Compléments lus pour la tâche 5 :
+
+- **Plafond d'une année incomplète** : CSS, R. 242-2 (LEGIARTI000039222466) ; le plafond est réduit selon les jours d'emploi.
+- **Arrondi et année de la liquidation** : fiche réglementaire Agirc-Arrco « [Alimentation des comptes de points](https://reglementation.agirc-arrco.fr/home/liste-fiche-reglementaires/listes-area/liste-de-fiches-reglementaires/alimentation-des-comptes-de-points.html) ». Points au centième, 5 millièmes au-dessus ; points de l'année du départ calculés avec la valeur d'achat connue.
+- **Chômage** : Unédic, « [Trimestres et points de retraite](https://www.unedic.org/la-reglementation/fiches-thematiques/trimestres-et-points-de-retraite) ». Salaire journalier de référence, dans la limite de quatre plafonds ; seuls les jours indemnisés comptent.
+
 Taux et tranches n'ont pas changé de 2019 à 2027. Ils vont dans Catala, pas dans un CSV ([legislation/README.md](../legislation/README.md)).
 
 ### Liquidation

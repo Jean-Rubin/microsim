@@ -98,10 +98,11 @@ struct Names<Upbringing> {
 };
 template <>
 struct Names<Regime> {
-    static constexpr std::array values{Regime::Rg};
+    static constexpr std::array values{Regime::Rg, Regime::AgircArrco};
     static constexpr std::string_view name(Regime v) {
         switch (v) {
             case Regime::Rg: return "rg";
+            case Regime::AgircArrco: return "agirc_arrco";
         }
         return "?";
     }

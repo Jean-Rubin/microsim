@@ -1,0 +1,279 @@
+# Cas types : acquisition annuelle des points Agirc-Arrco
+
+> Usage de Aa_acquisition
+
+Barèmes de l'année 2026 (365 jours) :
+
+- plafond annuel de la sécurité sociale : 48 060 € (arrêté du 22 décembre 2025,
+  `legislation/baremes/pass_smic.csv`) ;
+- valeur d'achat du point : 20,1877 €
+  (`legislation/baremes/agirc_arrco_valeur_achat.csv`).
+
+Taux de calcul des points : 6,20 % jusqu'au plafond, 17 % au-delà et jusqu'à
+huit plafonds (ANI du 17 novembre 2017, articles 32 et 35).
+
+## Cas 1 : salaire sous le plafond, année entière
+
+Salaire 2026 : 30 000 €, 365 jours d'emploi.
+
+- tranche 1 = min(30 000 ; 48 060) = 30 000 € ; tranche 2 = 0 ;
+- points = 30 000 × 6,20 % / 20,1877 = 1 860 / 20,1877 = 92,1353… → 92,14.
+
+Au plafond exactement, 48 060 € : 2 979,72 / 20,1877 = 147,6007… → 147,60
+points, et rien en tranche 2.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestSousLePlafond:
+  résultat a contenu Aa_acquisition.AcquisitionPoints
+  résultat au_plafond contenu Aa_acquisition.AcquisitionPoints
+```
+
+```catala
+champ d'application TestSousLePlafond:
+  définition a égal à résultat de Aa_acquisition.AcquisitionPoints avec {
+    -- salaire_annuel: 30 000 €
+    -- jours_emploi: 365
+    -- salaire_reference_chomage: 0 €
+    -- jours_chomage_indemnise: 0
+    -- jours_de_l_annee: 365
+    -- plafond_annuel: 48 060 €
+    -- valeur_achat: 20,1877
+  }
+  définition au_plafond égal à résultat de Aa_acquisition.AcquisitionPoints avec {
+    -- salaire_annuel: 48 060 €
+    -- jours_emploi: 365
+    -- salaire_reference_chomage: 0 €
+    -- jours_chomage_indemnise: 0
+    -- jours_de_l_annee: 365
+    -- plafond_annuel: 48 060 €
+    -- valeur_achat: 20,1877
+  }
+  assertion (a.points_tranche_1 = 92,14)
+  assertion (a.points_tranche_2 = 0,0)
+  assertion (au_plafond.points_tranche_1 = 147,60)
+  assertion (au_plafond.points_tranche_2 = 0,0)
+```
+
+## Cas 2 : salaire au-dessus du plafond
+
+Salaire de 60 000 €, 365 jours.
+
+- tranche 1 = 48 060 € → 147,60 points (cas 1) ;
+- tranche 2 = 60 000 − 48 060 = 11 940 € ;
+  11 940 × 17 % / 20,1877 = 2 029,80 / 20,1877 = 100,5463… → 100,55 points.
+
+Salaire de 400 000 €, au-delà de huit plafonds (8 × 48 060 = 384 480 €) :
+tranche 2 = 384 480 − 48 060 = 336 420 € ;
+336 420 × 17 % / 20,1877 = 57 191,40 / 20,1877 = 2 832,9824… → 2 832,98.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestAuDessusDuPlafond:
+  résultat a contenu Aa_acquisition.AcquisitionPoints
+  résultat au_dela_de_huit contenu Aa_acquisition.AcquisitionPoints
+```
+
+```catala
+champ d'application TestAuDessusDuPlafond:
+  définition a égal à résultat de Aa_acquisition.AcquisitionPoints avec {
+    -- salaire_annuel: 60 000 €
+    -- jours_emploi: 365
+    -- salaire_reference_chomage: 0 €
+    -- jours_chomage_indemnise: 0
+    -- jours_de_l_annee: 365
+    -- plafond_annuel: 48 060 €
+    -- valeur_achat: 20,1877
+  }
+  définition au_dela_de_huit égal à résultat de Aa_acquisition.AcquisitionPoints avec {
+    -- salaire_annuel: 400 000 €
+    -- jours_emploi: 365
+    -- salaire_reference_chomage: 0 €
+    -- jours_chomage_indemnise: 0
+    -- jours_de_l_annee: 365
+    -- plafond_annuel: 48 060 €
+    -- valeur_achat: 20,1877
+  }
+  assertion (a.assiette_tranche_1 = 48 060 €)
+  assertion (a.assiette_tranche_2 = 11 940 €)
+  assertion (a.points_tranche_1 = 147,60)
+  assertion (a.points_tranche_2 = 100,55)
+  assertion (au_dela_de_huit.assiette_tranche_2 = 336 420 €)
+  assertion (au_dela_de_huit.points_tranche_1 = 147,60)
+  assertion (au_dela_de_huit.points_tranche_2 = 2832,98)
+```
+
+## Cas 3 : année incomplète
+
+Emploi à 100 000 € par an pendant 73 jours, un cinquième de l'année : salaire
+perçu 20 000 €. Le reste de l'année ne donne pas de points.
+
+- plafond réduit (article R. 242-2 CSS) = 48 060 × 73 / 365 = 9 612 € ;
+- tranche 1 = 9 612 € ; 9 612 × 6,20 % / 20,1877 = 595,944 / 20,1877
+  = 29,5201… → 29,52 ;
+- tranche 2 = 20 000 − 9 612 = 10 388 € ; 10 388 × 17 % / 20,1877
+  = 1 765,96 / 20,1877 = 87,4770… → 87,48.
+
+Avec le plafond de l'année entière, les 20 000 € seraient tous en tranche 1 :
+61,42 points au lieu de 117,00.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestAnneeIncomplete:
+  résultat a contenu Aa_acquisition.AcquisitionPoints
+```
+
+```catala
+champ d'application TestAnneeIncomplete:
+  définition a égal à résultat de Aa_acquisition.AcquisitionPoints avec {
+    -- salaire_annuel: 20 000 €
+    -- jours_emploi: 73
+    -- salaire_reference_chomage: 0 €
+    -- jours_chomage_indemnise: 0
+    -- jours_de_l_annee: 365
+    -- plafond_annuel: 48 060 €
+    -- valeur_achat: 20,1877
+  }
+  assertion (a.assiette_tranche_1 = 9 612 €)
+  assertion (a.assiette_tranche_2 = 10 388 €)
+  assertion (a.points_tranche_1 = 29,52)
+  assertion (a.points_tranche_2 = 87,48)
+```
+
+## Cas 4 : chômage indemnisé après un emploi
+
+Emploi à 30 000 € par an pendant 73 jours (6 000 €), puis 146 jours de chômage
+indemnisé. Le salaire de référence est celui de l'emploi perdu :
+30 000 × 146 / 365 = 12 000 €.
+
+- plafonds : 9 612 € pour l'emploi ; 48 060 × 146 / 365 = 19 224 € pour le
+  chômage ;
+- tranche 1 = 6 000 + 12 000 = 18 000 € ; 18 000 × 6,20 % / 20,1877
+  = 1 116 / 20,1877 = 55,2811… → 55,28 ; tranche 2 = 0.
+
+Même calendrier à 100 000 € par an : 20 000 € de salaire et 40 000 € de
+référence.
+
+- tranche 1 = 9 612 + 19 224 = 28 836 € ; 28 836 × 6,20 % / 20,1877
+  = 1 787,832 / 20,1877 = 88,5604… → 88,56 ;
+- tranche 2 = (20 000 − 9 612) + (40 000 − 19 224) = 31 164 € ;
+  31 164 × 17 % / 20,1877 = 5 297,88 / 20,1877 = 262,4310… → 262,43.
+
+Salaire de référence au-delà de quatre plafonds : 73 jours à 500 000 € par an,
+soit 100 000 €. Limite : 4 × 9 612 = 38 448 €.
+
+- tranche 1 = 9 612 € → 29,52 points (cas 3) ;
+- tranche 2 = 38 448 − 9 612 = 28 836 € ; 28 836 × 17 % / 20,1877
+  = 4 902,12 / 20,1877 = 242,8270… → 242,83.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestChomageIndemnise:
+  résultat sous_le_plafond contenu Aa_acquisition.AcquisitionPoints
+  résultat au_dessus contenu Aa_acquisition.AcquisitionPoints
+  résultat limite_quatre contenu Aa_acquisition.AcquisitionPoints
+```
+
+```catala
+champ d'application TestChomageIndemnise:
+  définition sous_le_plafond égal à résultat de Aa_acquisition.AcquisitionPoints avec {
+    -- salaire_annuel: 6 000 €
+    -- jours_emploi: 73
+    -- salaire_reference_chomage: 12 000 €
+    -- jours_chomage_indemnise: 146
+    -- jours_de_l_annee: 365
+    -- plafond_annuel: 48 060 €
+    -- valeur_achat: 20,1877
+  }
+  définition au_dessus égal à résultat de Aa_acquisition.AcquisitionPoints avec {
+    -- salaire_annuel: 20 000 €
+    -- jours_emploi: 73
+    -- salaire_reference_chomage: 40 000 €
+    -- jours_chomage_indemnise: 146
+    -- jours_de_l_annee: 365
+    -- plafond_annuel: 48 060 €
+    -- valeur_achat: 20,1877
+  }
+  définition limite_quatre égal à résultat de Aa_acquisition.AcquisitionPoints avec {
+    -- salaire_annuel: 0 €
+    -- jours_emploi: 0
+    -- salaire_reference_chomage: 100 000 €
+    -- jours_chomage_indemnise: 73
+    -- jours_de_l_annee: 365
+    -- plafond_annuel: 48 060 €
+    -- valeur_achat: 20,1877
+  }
+  assertion (sous_le_plafond.points_tranche_1 = 55,28)
+  assertion (sous_le_plafond.points_tranche_2 = 0,0)
+  assertion (au_dessus.assiette_tranche_1 = 28 836 €)
+  assertion (au_dessus.assiette_tranche_2 = 31 164 €)
+  assertion (au_dessus.points_tranche_1 = 88,56)
+  assertion (au_dessus.points_tranche_2 = 262,43)
+  assertion (limite_quatre.assiette_tranche_2 = 28 836 €)
+  assertion (limite_quatre.points_tranche_1 = 29,52)
+  assertion (limite_quatre.points_tranche_2 = 242,83)
+```
+
+## Cas 5 : emploi public, ou aucun emploi
+
+L'emploi public ne donne pas de points (EAD-016) : l'adaptateur ne transmet ni
+son salaire, ni ses jours. Il reste une année sans salaire, donc sans points.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestSansEmploiPrive:
+  résultat a contenu Aa_acquisition.AcquisitionPoints
+```
+
+```catala
+champ d'application TestSansEmploiPrive:
+  définition a égal à résultat de Aa_acquisition.AcquisitionPoints avec {
+    -- salaire_annuel: 0 €
+    -- jours_emploi: 0
+    -- salaire_reference_chomage: 0 €
+    -- jours_chomage_indemnise: 0
+    -- jours_de_l_annee: 365
+    -- plafond_annuel: 48 060 €
+    -- valeur_achat: 20,1877
+  }
+  assertion (a.assiette_tranche_1 = 0 €)
+  assertion (a.points_tranche_1 = 0,0)
+  assertion (a.points_tranche_2 = 0,0)
+```
+
+## Cas 6 : arrondi au centième, millième égal à 5
+
+Valeur d'achat fictive de 40 €, choisie pour tomber juste : 100 € de salaire
+donnent 6,20 / 40 = 0,155 point exactement → 0,16 (centième supérieur).
+99 € : 6,138 / 40 = 0,15345 → 0,15.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestArrondi:
+  résultat moitie contenu Aa_acquisition.AcquisitionPoints
+  résultat dessous contenu Aa_acquisition.AcquisitionPoints
+```
+
+```catala
+champ d'application TestArrondi:
+  définition moitie égal à résultat de Aa_acquisition.AcquisitionPoints avec {
+    -- salaire_annuel: 100 €
+    -- jours_emploi: 365
+    -- salaire_reference_chomage: 0 €
+    -- jours_chomage_indemnise: 0
+    -- jours_de_l_annee: 365
+    -- plafond_annuel: 48 060 €
+    -- valeur_achat: 40,0
+  }
+  définition dessous égal à résultat de Aa_acquisition.AcquisitionPoints avec {
+    -- salaire_annuel: 99 €
+    -- jours_emploi: 365
+    -- salaire_reference_chomage: 0 €
+    -- jours_chomage_indemnise: 0
+    -- jours_de_l_annee: 365
+    -- plafond_annuel: 48 060 €
+    -- valeur_achat: 40,0
+  }
+  assertion (moitie.points_tranche_1 = 0,16)
+  assertion (dessous.points_tranche_1 = 0,15)
+```

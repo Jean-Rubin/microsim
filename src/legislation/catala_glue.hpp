@@ -88,6 +88,8 @@ extern const catala_code_position kAdapterPosition;
 [[nodiscard]] inline CATALA_DEC to_catala(Taux t) { return catala_new_frac(static_cast<long>(t.value()), 100'000UL); }
 /// Coefficient en millièmes → décimal exact.
 [[nodiscard]] inline CATALA_DEC to_catala(Coefficient c) { return catala_new_frac(static_cast<long>(c.value()), 1'000UL); }
+/// Valeur d'un point, en dix-millièmes d'euro → nombre décimal d'euros, exact.
+[[nodiscard]] inline CATALA_DEC to_catala(ValeurPoint v) { return catala_new_frac(static_cast<long>(v.value()), 10'000UL); }
 [[nodiscard]] inline CATALA_DURATION to_catala(std::chrono::months m) {
     return catala_new_duration(0, static_cast<long>(m.count()), 0);
 }
@@ -115,5 +117,8 @@ template <class T>
 /// Décimal exact → cent-millièmes ; absent si le décimal n'est pas un multiple
 /// exact de 1/100 000 ou ne tient pas dans Taux.
 [[nodiscard]] std::optional<Taux> to_taux(CATALA_DEC v);
+/// Décimal exact → centièmes de point ; absent si le décimal n'est pas un multiple
+/// exact de 1/100 (l'arrondi relève de la règle) ou ne tient pas dans CentiPoints.
+[[nodiscard]] std::optional<CentiPoints> to_centipoints(CATALA_DEC v);
 
 }  // namespace microsim::legislation::detail

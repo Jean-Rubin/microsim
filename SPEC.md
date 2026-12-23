@@ -134,7 +134,7 @@ Principes transverses [D] :
 | `Filiations` | parent ↔ enfant, enfant élevé ou non (pour les majorations et les durées) |
 | `Ménages` | composition courante ; départ des enfants, cohabitation |
 | `Épisodes` | personne, début, fin, état, attributs (salaire, régime, catégorie FP, …) |
-| `Droits` | état des droits, **une table par régime** (`DroitsRg` en J1 et J2), une ligne par personne et par année : durées, points, salaires portés au compte, … |
+| `Droits` | état des droits, **une table par régime** (`DroitsRg` en J1 et J2, `DroitsAgircArrco` en J3), une ligne par personne et par année : durées, points, salaires portés au compte, … |
 | `Pensions` | pensions en cours de service, par régime et par type (droit propre, réversion) ; montant mensuel courant, revalorisé chaque 1er janvier |
 
 Les personnes portent aussi la date de départ planifiée pour l'année à venir (`PlannedRetirement`, écrite par le module de départ, lue l'année suivante). Le journal `LegislationLog` (année, personne, appel, erreur) recueille les échecs du backend ; il n'est pas un état du monde et la simulation s'arrête sur toute ligne nouvelle.

@@ -82,6 +82,7 @@ TEST_CASE("rejeu : droits, pensions et départs de T0 conformes, audit complet s
     CHECK(c.pensions == c.retirees);
     CHECK(c.planned > 0);
     CHECK(pop.size<DroitsRg>() > 0);
+    CHECK(pop.size<DroitsAgircArrco>() > 0);
     check_replayed(pop, ctx);
 }
 
@@ -122,6 +123,16 @@ TEST_CASE("audit : un centime d'écart sur une ligne de droits est signalé", "[
         CHECK(findings.front() == legislation::AuditFinding{legislation::AuditKind::DroitsRgMismatch,
                                                             pop.get<droits_rg::Person>()[r],
                                                             pop.get<droits_rg::Year>()[r]});
+    }
+    SECTION("points Agirc-Arrco (J3, tâche 5)") {
+        REQUIRE(pop.size<DroitsAgircArrco>() > 0);
+        const DroitsAgircArrcoId r{0};
+        SECTION("tranche 1") { pop.get_mut<droits_agirc_arrco::PointsTranche1>()[r] += CentiPoints{1}; }
+        SECTION("tranche 2") { pop.get_mut<droits_agirc_arrco::PointsTranche2>()[r] += CentiPoints{1}; }
+        CHECK(legislation::audit_legislation(pop, ctx) ==
+              std::vector<legislation::AuditFinding>{{legislation::AuditKind::DroitsAgircArrcoMismatch,
+                                                      pop.get<droits_agirc_arrco::Person>()[r],
+                                                      pop.get<droits_agirc_arrco::Year>()[r]}});
     }
     SECTION("pension") {
         REQUIRE(pop.size<Pensions>() > 0);
