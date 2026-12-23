@@ -48,7 +48,8 @@ PersonId add_child(Population& pop, Date birth, const std::vector<std::pair<Pers
 }
 
 Population replay(Population pop) {
-    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, reference_legislation(), DepartureParams{});
+    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, reference_legislation(), DepartureParams{},
+                            rng::Seed{0}, rng::Replication{0});
     REQUIRE(r.has_value());
     return std::move(*r);
 }

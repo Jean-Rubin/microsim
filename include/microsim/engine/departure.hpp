@@ -1,7 +1,11 @@
 #pragma once
 
-// Module TauxPlein (étape f, SPEC.md § 2) : planifie les départs en retraite de
-// l'année t+1 à la fin de l'année t.
+// Modules de départ (étape f, SPEC.md § 2 et § 5.3) : ils planifient les départs en
+// retraite de l'année t+1 à la fin de l'année t. Le scénario en choisit un
+// (departure.module) : TauxPlein ou HasardCale. Candidats, essais de liquidation,
+// journal des échecs et colonne écrite sont communs (src/engine/departure.cpp).
+//
+// === TauxPlein ===
 //
 // Règle de comportement (pas de droit) : chacun part au taux plein, dès que
 // possible. Pour chaque personne vivante, non retraitée, ayant un historique
@@ -57,6 +61,28 @@
 //
 // Les échecs du backend vont dans LegislationLog (appel Planification) ; la
 // personne n'est pas planifiée.
+//
+// === HasardCale (J3, tâche 4) ===
+//
+// Règle de comportement : chaque 1er du mois où le droit est ouvert, avec ou sans
+// décote, la personne part avec la probabilité 1 − exp(−λ). Le risque λ dépend de son
+// âge et de son écart au taux plein : trimestres de décote manquants, taux plein, ou
+// surcote (HasardCaleParams::risque_mensuel). Il est nul avant l'ouverture des droits
+// et infini à HasardCaleParams::age_certain. Dates candidates, durée projetée et
+// droit : comme TauxPlein.
+//
+// Une horloge exponentielle par personne et par année de départ (flux Depart), sur
+// les douze mois (hazard::PeriodClock) : départ au premier mois où le risque cumulé
+// l'atteint. L'année suivante a sa propre horloge, ce qui est exact (absence de
+// mémoire). Une réforme qui abaisse le risque de chaque mois ne fait donc jamais
+// partir plus tôt.
+//
+// Recherche : essai au 1er décembre pour tous les candidats, puis mois par mois pour
+// ceux qui y ont le droit ouvert. Seule propriété utilisée (O) : qui n'a pas le droit
+// ouvert au 1er décembre ne l'a à aucune date antérieure de l'année. Elle tient pour
+// les mêmes raisons que l'âge dans P ; P elle-même ne sert pas, puisque les mois avec
+// décote comptent. Le nombre d'essais est plus grand que pour TauxPlein : une personne
+// qui a ses droits et ne part pas est essayée chaque mois.
 
 #include "microsim/engine/schedule.hpp"
 #include "microsim/engine/transition_params.hpp"
@@ -66,13 +92,16 @@
 
 namespace microsim {
 
+/// Accès communs aux modules de départ.
+using DepartureAccess =
+    Access<Reads<persons::Sex, persons::BirthDate, persons::DeathDate, filiations::Parent, filiations::Child,
+                 filiations::Upbringing, episodes::Person, episodes::Start, episodes::End, episodes::State,
+                 episodes::Wage, droits_rg::Person, droits_rg::Year, droits_rg::SalairePorteAuCompte,
+                 droits_rg::TrimestresCotises, droits_rg::TrimestresAssimiles>,
+           Writes<persons::PlannedRetirement>, Appends<LegislationLog>>;
+
 struct TauxPlein {
-    using access = Access<Reads<persons::Sex, persons::BirthDate, persons::DeathDate, filiations::Parent,
-                                filiations::Child, filiations::Upbringing, episodes::Person, episodes::Start,
-                                episodes::End, episodes::State, episodes::Wage, droits_rg::Person,
-                                droits_rg::Year, droits_rg::SalairePorteAuCompte, droits_rg::TrimestresCotises,
-                                droits_rg::TrimestresAssimiles>,
-                          Writes<persons::PlannedRetirement>, Appends<LegislationLog>>;
+    using access = DepartureAccess;
 
     /// `params` et `ctx` doivent survivre au module.
     TauxPlein(const DepartureParams& params, const legislation::ContexteRg& ctx) noexcept
@@ -86,9 +115,25 @@ private:
     const legislation::ContexteRg* ctx_;
 };
 
+struct HasardCale {
+    using access = DepartureAccess;
+
+    /// `params` et `ctx` doivent survivre au module.
+    HasardCale(const DepartureParams& params, const legislation::ContexteRg& ctx) noexcept
+        : params_{&params}, ctx_{&ctx} {}
+
+    /// Planifie les départs de l'année ctx.year + 1. Tire dans la clé (ctx.seed,
+    /// Depart, ctx.year + 1, ctx.replication).
+    void run(View<access> v, const YearContext& ctx) const noexcept;
+
+private:
+    const DepartureParams* params_;
+    const legislation::ContexteRg* ctx_;
+};
+
 /// Emplacement du départ dans le registre (étape f) : une variante par valeur de
 /// DepartureModule.
-using DepartureSlot = OneOf<TauxPlein>;
+using DepartureSlot = OneOf<TauxPlein, HasardCale>;
 
 /// Variante choisie par `params.module` (departure.module du scénario). Seul endroit
 /// où ce choix est lu : le registre et le rejeu à T0 passent par ici, et planifient

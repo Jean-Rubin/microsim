@@ -24,7 +24,7 @@
 //      rang = k-ième entrée en emploi de l'année).
 //      La retraite est absorbante ;
 //   4. départ en retraite planifié (persons::PlannedRetirement, écrit l'année
-//      précédente par TauxPlein, engine/departure.hpp) : événement daté
+//      précédente par le module de départ, engine/departure.hpp) : événement daté
 //      déterministe, en concurrence avec les autres. L'horizon du marché du
 //      travail devient min(décès, d, 1er janvier t+1) et tout événement daté de d
 //      ou après est censuré ; si la personne est vivante le jour d (décès après

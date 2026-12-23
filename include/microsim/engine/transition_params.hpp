@@ -21,6 +21,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <limits>
 #include <string_view>
 
 namespace microsim {
@@ -192,7 +193,43 @@ struct HouseholdParams {
 
 /// Module de départ à la retraite (SPEC.md § 5.3) : une valeur par variante de
 /// DepartureSlot (engine/departure.hpp).
-enum class DepartureModule : std::uint8_t { TauxPlein };
+enum class DepartureModule : std::uint8_t { TauxPlein, HasardCale };
+
+/// Module HasardCale : risque mensuel de départ λ, d'où une probabilité 1 − exp(−λ)
+/// de partir dans le mois. λ = risque selon l'écart au taux plein × multiplicateur
+/// d'âge. Nul tant que le droit n'est pas ouvert. Valeurs arbitraires en phase 1, à
+/// caler en J5.
+struct HasardCaleParams {
+    /// Départ certain au premier mois où cet âge est atteint (droit ouvert).
+    std::chrono::years age_certain{70};
+    /// Trimestres de décote : jusqu'à cuts[0], jusqu'à cuts[1], au-delà.
+    std::array<Trimestres, 2> decote_cuts{Trimestres{4}, Trimestres{12}};
+    std::array<double, 3> risque_decote{0.03, 0.01, 0.003};
+    /// Taux plein, sans trimestre de surcote : le mois où il est atteint, et les
+    /// suivants tant que rien ne s'y ajoute.
+    double risque_taux_plein = 0.35;
+    /// Au moins un trimestre de surcote.
+    double risque_surcote = 0.08;
+    /// Multiplicateur par classe d'âge : avant cuts[0], avant cuts[1], …, au-delà.
+    std::array<std::chrono::years, 2> age_cuts{std::chrono::years{65}, std::chrono::years{67}};
+    std::array<double, 3> age_multiplier{1.0, 1.2, 1.5};
+
+    /// Risque du mois, le droit étant ouvert. `age` en années révolues.
+    [[nodiscard]] double risque_mensuel(int age, Trimestres decote, Trimestres surcote) const noexcept {
+        if (age >= static_cast<int>(age_certain.count())) {
+            return std::numeric_limits<double>::infinity();
+        }
+        double r = surcote > Trimestres{0} ? risque_surcote : risque_taux_plein;
+        if (decote > Trimestres{0}) {
+            r = risque_decote[decote <= decote_cuts[0] ? 0 : decote <= decote_cuts[1] ? 1 : 2];
+        }
+        std::size_t k = 0;
+        while (k < age_cuts.size() && age >= static_cast<int>(age_cuts[k].count())) {
+            ++k;
+        }
+        return r * age_multiplier[k];
+    }
+};
 
 /// Départ à la retraite : choix du module, et ses paramètres.
 struct DepartureParams {
@@ -202,6 +239,7 @@ struct DepartureParams {
     /// droit : il doit rester sous l'âge d'ouverture des droits de toutes les
     /// générations (vérifié par tests/engine/test_departure.cpp contre Catala).
     std::chrono::years age_examen{55};
+    HasardCaleParams hasard;
 };
 
 struct EngineParams {

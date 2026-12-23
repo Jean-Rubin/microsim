@@ -130,6 +130,28 @@ private:
     return h;
 }
 
+/// Horloge sur des périodes entières (les mois d'une année) : l'événement survient à
+/// la première période où le risque cumulé atteint l'exponentielle unité tirée.
+/// P(rien jusqu'à la période n) = exp(−somme des risques) exactement. Un risque nul ne
+/// la déclenche jamais, un risque infini toujours. Les sommes flottantes sont
+/// croissantes en chaque terme : des risques tous plus faibles ne la font jamais
+/// sonner plus tôt, au bit près.
+class PeriodClock {
+public:
+    explicit PeriodClock(double e) noexcept : e_{e} { assert(e > 0.0); }
+
+    /// Passe une période de risque cumulé `risk` ; vrai si l'horloge y sonne.
+    [[nodiscard]] bool advance(double risk) noexcept {
+        assert(risk >= 0.0);
+        h_ += risk;
+        return h_ >= e_;
+    }
+
+private:
+    double e_;
+    double h_ = 0.0;
+};
+
 /// Décalage en jours de la date d'effet : ⌈τ⌉, au moins 1 (τ = 0 n'arrive qu'avec
 /// un risque infini dès l'origine).
 [[nodiscard]] inline std::int64_t effect_offset(double tau) noexcept {

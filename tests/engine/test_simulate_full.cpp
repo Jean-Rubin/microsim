@@ -59,7 +59,7 @@ TEST_CASE("simulation complète 2020-2070, 10⁴ individus : aucune violation, a
     sp.households = slow_test_size(2'820);
     auto generated = generate_synthetic_population(kSeed, sp);
     REQUIRE(generated.has_value());
-    auto replayed = rejouer_droits(std::move(*generated), ctx, params.departure);
+    auto replayed = rejouer_droits(std::move(*generated), ctx, params.departure, kSeed, rng::Replication{0});
     REQUIRE(replayed.has_value());
     Population pop = std::move(*replayed);
     const double replay_s = secs(Clock::now() - t_replay);

@@ -42,6 +42,7 @@ static_assert(fully_described<SyntheticParams::Retirement>() && fully_described<
 static_assert(fully_described<SyntheticParams>());
 static_assert(fully_described<MortalityParams>() && fully_described<LabourParams>());
 static_assert(fully_described<FertilityParams>() && fully_described<DepartureParams>());
+static_assert(fully_described<HasardCaleParams>());
 static_assert(fully_described<ThetaBounds>() && fully_described<EngineParams>());
 static_assert(fully_described<legislation::ReformeRg>());
 static_assert(fully_described<RunSection>());
@@ -63,7 +64,8 @@ struct EnumNames;
     };
 
 using NE = std::pair<DepartureModule, std::string_view>;
-MICROSIM_ENUM_NAMES(DepartureModule, NE{DepartureModule::TauxPlein, "taux_plein"})
+MICROSIM_ENUM_NAMES(DepartureModule, NE{DepartureModule::TauxPlein, "taux_plein"},
+                    NE{DepartureModule::HasardCale, "hasard_cale"})
 using NB = std::pair<BackendKind, std::string_view>;
 MICROSIM_ENUM_NAMES(BackendKind, NB{BackendKind::Catala, "catala"}, NB{BackendKind::Native, "native"})
 using NA = std::pair<AlignmentSource, std::string_view>;

@@ -92,6 +92,18 @@ TEST_CASE("moteur : paramètres par défaut cohérents, paramètres incohérents
                                                        [career_index(EpisodeState::UnemploymentCompensated)] = 0.1; },
             "labour.annual_rates");
     refused([](EngineParams& p) { p.labour.annual_rates[0][1] = -1.0; }, "labour.annual_rates");
+    // Vérifiés même quand le module choisi est TauxPlein.
+    refused([](EngineParams& p) { p.departure.hasard.age_certain = years{54}; }, "departure.hasard.age_certain");
+    refused([](EngineParams& p) { p.departure.hasard.age_certain = years{200}; }, "departure.hasard.age_certain");
+    refused([](EngineParams& p) { p.departure.hasard.decote_cuts[0] = Trimestres{0}; }, "departure.hasard.decote_cuts");
+    refused([](EngineParams& p) { p.departure.hasard.decote_cuts[1] = p.departure.hasard.decote_cuts[0]; },
+            "departure.hasard.decote_cuts");
+    refused([](EngineParams& p) { p.departure.hasard.risque_decote[1] = -0.1; }, "departure.hasard.risque_decote");
+    refused([](EngineParams& p) { p.departure.hasard.risque_taux_plein = -0.1; }, "departure.hasard.risque_taux_plein");
+    refused([](EngineParams& p) { p.departure.hasard.risque_surcote = -0.1; }, "departure.hasard.risque_surcote");
+    refused([](EngineParams& p) { p.departure.hasard.age_cuts[1] = p.departure.hasard.age_cuts[0]; },
+            "departure.hasard.age_cuts");
+    refused([](EngineParams& p) { p.departure.hasard.age_multiplier[2] = -1.0; }, "departure.hasard.age_multiplier");
     refused([](EngineParams& p) { p.unions.seniority_cuts[0] = years{0}; }, "unions.seniority_cuts");
     refused([](EngineParams& p) { p.unions.seniority_cuts[2] = p.unions.seniority_cuts[1]; }, "unions.seniority_cuts");
     refused([](EngineParams& p) { p.unions.separation_annual_rates[3] = -0.1; }, "unions.separation_annual_rates");

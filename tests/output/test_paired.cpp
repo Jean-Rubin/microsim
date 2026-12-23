@@ -483,6 +483,55 @@ TEST_CASE("écarts appariés : non-concernés identiques sur 10⁴ personnes, 20
     check_pair(slow_test_size(2820), 2070y);
 }
 
+TEST_CASE("écarts appariés avec HasardCale : non-concernés identiques, départs avancés expliqués", "[fast][paired][omp]") {
+    // Un âge d'ouverture relevé retarde le début de la surcote. À date égale, une
+    // personne concernée peut donc être au taux plein sous la réforme et en surcote
+    // dans la référence. Si le risque de partir est plus élevé au taux plein, elle part
+    // plus tôt sous la réforme : divergence « other », effet du comportement choisi.
+    // Preuve par neutralisation : à risques égaux avec et sans surcote, la réforme ne
+    // fait que fermer des mois, et plus personne ne part plus tôt.
+    const NativeTestLegislation ref_law;
+    const NativeTestLegislation reform_law{aod_plus_12_months()};
+    const Year horizon = 2036y;
+    const auto others = [&](double risque_surcote) {
+        EngineParams params;
+        params.departure.module = DepartureModule::HasardCale;
+        params.departure.hasard.risque_surcote = risque_surcote;
+        const Population initial = replayed_population(kSeed, 400, params);
+        Branch ref{initial, ref_law.context()};
+        Branch reform{initial, reform_law.context()};
+        ref.run_until(params, ref_law.context(), horizon);
+        reform.run_until(params, reform_law.context(), horizon);
+        const PairingSpec spec{2020y, horizon, reform_scope(aod_plus_12_months()), ref_law.context().indices};
+        const auto paired =
+            pair_individuals(ref.pop, reform.pop, ref.cumul, reform.cumul, career_deciles(ref.pop, 2020y, horizon), spec);
+        REQUIRE(paired.has_value());
+        std::size_t other = 0;
+        std::size_t at_departure = 0;
+        for (const PairedPerson& x : *paired) {
+            INFO("personne " << x.person.value());
+            if (!x.concerned && !x.linked) {
+                CHECK(x.divergence_kind == DivergenceKind::None);
+            }
+            at_departure += x.divergence_kind == DivergenceKind::AtReferenceDeparture ? 1U : 0U;
+            if (x.divergence_kind == DivergenceKind::Other) {
+                ++other;
+                CHECK(x.concerned);
+                REQUIRE(x.departure_reform.has_value());
+                CHECK(x.divergence == x.departure_reform);
+                CHECK(*x.departure_reform >= kEffect);
+                CHECK((!x.departure_ref || *x.departure_ref > *x.departure_reform));
+            }
+        }
+        CHECK(at_departure > 0);
+        return other;
+    };
+    const HasardCaleParams defaut;
+    REQUIRE(defaut.risque_surcote < defaut.risque_taux_plein);
+    CHECK(others(defaut.risque_surcote) > 0);
+    CHECK(others(defaut.risque_taux_plein) == 0);
+}
+
 TEST_CASE("écarts appariés : champ d'une réforme", "[fast][paired]") {
     using legislation::ReformeRg;
     const auto scope = [](const ReformeRg& r) {
@@ -525,7 +574,8 @@ TEST_CASE("écarts appariés : un départ décalé de 12 mois, construit à la m
     Population pop{2020y};
     const PersonId p = add_person(pop, add_household(pop), ymd(1965, 6, 15), std::nullopt, Sex::Female);
     add_episode(pop, p, ymd(1985, 7, 1), std::nullopt, EpisodeState::EmploymentPrivate, Cents{3'000'000});
-    auto replayed = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, reference_legislation(), params.departure);
+    auto replayed = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, reference_legislation(), params.departure,
+                                   rng::Seed{0}, rng::Replication{0});
     REQUIRE(replayed.has_value());
 
     const TestLegislation reform_law{aod_plus_12_months()};

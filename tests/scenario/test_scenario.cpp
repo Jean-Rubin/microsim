@@ -354,6 +354,19 @@ TEST_CASE("réforme de la réversion : leviers et date d'effet (J2, tâche 8)", 
                     ScenarioErrorKind::InvalidValue, kPrefixe + "plafond_ressources_reversion"));
 }
 
+TEST_CASE("scénario : module de départ HasardCale et ses paramètres", "[fast][scenario]") {
+    const TempDir dir;
+    const auto f = dir.write("min.toml", required_keys());
+    CHECK(resolve_ok(f, {"name=\"x\""}).scenario.departure.module == DepartureModule::TauxPlein);
+    const ResolvedScenario r = resolve_ok(f, {"name=\"x\"", "departure.module=\"hasard_cale\"",
+                                              "departure.hasard.risque_surcote=0.25", "departure.hasard.age_certain=68"});
+    CHECK(r.scenario.departure.module == DepartureModule::HasardCale);
+    CHECK(r.scenario.departure.hasard.risque_surcote == 0.25);
+    CHECK(r.scenario.departure.hasard.age_certain == std::chrono::years{68});
+    CHECK(has_error(resolve_err(f, {"name=\"x\"", "departure.module=\"hasard\""}), ScenarioErrorKind::InvalidValue,
+                    "departure.module"));
+}
+
 TEST_CASE("schéma : le scénario par défaut commenté est figé et se relit", "[fast][scenario]") {
     // Référence : tests/golden/scenario-defaut.toml (microsim schema). À ne
     // régénérer que sur décision explicite, expliquée dans le message de commit.

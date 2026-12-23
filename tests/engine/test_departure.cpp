@@ -6,6 +6,7 @@
 // donc un trimestre pour 150 × 10,15 = 1 522,50 € de salaire.
 
 #include "support/engine_support.hpp"
+#include "support/essai_naif.hpp"
 #include "support/population_gen.hpp"
 
 #include "microsim/calendar.hpp"
@@ -15,7 +16,6 @@
 #include "microsim/legislation/lots_rg.hpp"
 #include "microsim/population/replay.hpp"
 #include "microsim/population/validate.hpp"
-#include "microsim/table/group_index.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -51,7 +51,8 @@ Population replay(const std::vector<Worker>& workers, const legislation::Context
         const PersonId p = add_person(pop, add_household(pop), w.birth, std::nullopt, Sex::Male);
         add_episode(pop, p, w.start, std::nullopt, EpisodeState::EmploymentPrivate, w.wage);
     }
-    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, ctx, DepartureParams{});
+    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, ctx, DepartureParams{},
+                            rng::Seed{0}, rng::Replication{0});
     REQUIRE(r.has_value());
     return std::move(*r);
 }
@@ -219,16 +220,7 @@ TEST_CASE("départ : le module égale un balayage complet des 12 mois", "[fast][
     const legislation::ContexteRg& reference = reference_legislation();
     const Population initial = replayed_population(kSeed, 60);
     const DepartureParams dp;
-    const std::size_t n = initial.size<Persons>();
-    const auto ep_groups = group_by<episodes::Person>(initial.table<Episodes>(), n);
-    const auto dr_groups = group_by<droits_rg::Person>(initial.table<DroitsRg>(), n);
-    const EpisodeColumns ep{initial.get<episodes::Start>(), initial.get<episodes::End>(),
-                            initial.get<episodes::State>(), initial.get<episodes::Wage>()};
-    const legislation::DroitsRgColumns dr{
-        initial.get<droits_rg::Year>(), initial.get<droits_rg::SalairePorteAuCompte>(),
-        initial.get<droits_rg::TrimestresCotises>(), initial.get<droits_rg::TrimestresAssimiles>()};
-    const auto birth = initial.get<persons::BirthDate>();
-    const legislation::FamillesRg liens = familles(initial);
+    const EssaiNaif naif{initial};
 
     const std::vector<std::pair<const legislation::ContexteRg*, Year>> runs{
         {&reference, 2020y}, {&reference, 2026y}, {&reference, 2027y}, {&reforme.context(), 2027y},
@@ -242,46 +234,24 @@ TEST_CASE("départ : le module égale un balayage complet des 12 mois", "[fast][
         REQUIRE(pop.size<LegislationLog>() == 0);
 
         // Balayage naïf, personne par personne.
-        const Date debut = first_day_of(annee);
         std::size_t candidates = 0;
         std::size_t departures = 0;
         std::size_t avec_enfants = 0;  // départs planifiés avec des trimestres pour enfants
         for (const PersonId p : initial.table<Persons>().row_ids()) {
-            const auto eps = ep_groups[p];
             std::optional<Date> expected;
-            if (!initial.get<persons::DeathDate>()[p] && !eps.empty() &&
-                ep.state[eps.back()] != EpisodeState::Retirement &&
-                add_years(birth[p], dp.age_examen) < first_day_of(annee + years{1})) {
+            if (naif.candidat(p, annee, dp.age_examen)) {
                 ++candidates;
                 for (int m = 0; m < 12 && !expected; ++m) {
-                    const Date d = first_of_month_plus(debut, months{m});
-                    legislation::LotAcquisitionRg acq;
-                    acq.commencer(ctx, annee);
-                    // Compte arrêté au 1er janvier, avril, juillet ou octobre.
-                    const Date arret = first_of_month_plus(debut, months{m / 3 * 3});
-                    const BilanAnnuel b = bilan(ep, eps, Fenetre{debut, arret});
-                    if (arret > debut && b.actif()) {
-                        acq.ajouter(p, b);
-                    }
-                    REQUIRE(acq.executer(ctx).has_value());
-                    legislation::LotLiquidationRg liq;
-                    liq.ouvrir(p, birth[p], d, majorations_enfants(ctx, liens, p, d));
-                    liq.carriere(dr, dr_groups[p]);
-                    if (acq.size() == 1) {
-                        liq.ligne(annee, acq.salaire_porte_au_compte(0), acq.trimestres_cotises(0),
-                                  acq.trimestres_assimiles(0));
-                    }
-                    liq.fermer();
-                    REQUIRE(liq.executer(ctx).has_value());
-                    if (liq.statut(0) == legislation::StatutLiquidation::Liquidee &&
-                        liq.trimestres_decote(0) == Trimestres{0} && ep.start[eps.back()] < d) {
+                    const Date d = first_of_month_plus(first_day_of(annee), months{m});
+                    const IssueNaive issue = naif.essayer(ctx, p, annee, m);
+                    if (issue.ouvert && issue.decote == Trimestres{0} && naif.situation_commencee(p, d)) {
                         expected = d;
                     }
                 }
             }
             departures += expected ? 1U : 0U;
             avec_enfants +=
-                expected && majorations_enfants(ctx, liens, p, *expected).nombre > NombreEnfants{0} ? 1U : 0U;
+                expected && naif.enfants(ctx, p, *expected).nombre > NombreEnfants{0} ? 1U : 0U;
             INFO("année " << static_cast<int>(annee) << ", personne " << p.value());
             CHECK(pop.get<persons::PlannedRetirement>()[p] == expected);
         }

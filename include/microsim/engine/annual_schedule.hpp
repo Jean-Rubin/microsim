@@ -12,9 +12,9 @@
 // les fins d'union de l'année et avant les naissances. Tâche 5 : HouseholdDynamics
 // (b3) déplace les personnes d'un ménage à l'autre, une fois connus tous les
 // événements de l'année ; Births lit les ménages du 1er janvier (ReadsLagged).
-// Tâche 9 : LegislationRg (e) et TauxPlein (f). Les étapes c et d sont vides :
+// Tâche 9 : LegislationRg (e) et le module de départ (f). Les étapes c et d sont vides :
 // le bilan annuel est une fonction pure (engine/bilan.hpp), appelée avec trois
-// fenêtres différentes, pas une colonne. TauxPlein écrit à l'étape f de t le
+// fenêtres différentes, pas une colonne. Le module de départ écrit à l'étape f de t le
 // départ planifié que Transitions lit à l'étape a de t+1 (ReadsLagged) : la date
 // de départ de l'année est fixée avec les droits au 31 décembre précédent, puis
 // programmée, parce que les tables ne font que croître (on ne pourrait pas

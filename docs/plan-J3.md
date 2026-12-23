@@ -135,7 +135,7 @@ La tâche 2 ne dépend de rien. Après la tâche 1, les branches 3-4 (moteur) et
     - **Non-régression** : référence inchangée.
     - **Temps de compilation** (GCC 13, dev, meilleur de 3) : 15 modules et 100 colonnes, 2,93 s sans emplacement et 2,90 s avec ; 60 modules et 200 colonnes, 6,08 s et 6,32 s. Avant la tâche, sans emplacement : 2,94 et 6,04 s.
 
-- [ ] **4. Module `HasardCale`**
+- [x] **4. Module `HasardCale`**
   - Risque mensuel de départ selon l'âge et l'écart au taux plein, en trimestres. Nul avant l'ouverture des droits, certain à un âge maximal. Paramètres arbitraires en phase 1, à caler en J5.
   - Une horloge par personne et par an, inversée sur les 12 mois (`engine/hazard.hpp`). Nouveau flux Philox `Depart`, valeur 9.
   - Reprend les essais de `engine/departure.cpp`, mais pas la propriété P : tout mois où le droit est ouvert compte, avec ou sans décote. Dans un trimestre civil, seuls l'âge et les enfants distinguent deux dates : à exploiter pour réduire les essais.
@@ -145,6 +145,18 @@ La tâche 2 ne dépend de rien. Après la tâche 1, les branches 3-4 (moteur) et
     - un risque plus faible chaque mois ne fait jamais partir plus tôt (RapidCheck) ;
     - simulation 2020-2070 à 10⁴ personnes sans échec, 1 et 4 threads identiques ;
     - coût mesuré à 10⁵ personnes ; part des départs avec décote et avec surcote notée ici.
+  - *Notes* :
+    - **Code** (`engine/departure.cpp`) : la recherche des candidats et les liquidations d'essai sont mises en commun ; `TauxPlein` donne exactement les mêmes sorties. `HasardCale` essaie décembre pour tous, puis chaque mois pour qui a le droit ouvert en décembre (propriété O, plus faible que P). Horloge : `hazard::PeriodClock`.
+    - **Paramètres** (`departure.hasard.*`, arbitraires) : risque mensuel de 0,35 au taux plein, 0,08 en surcote, 0,03 à 0,003 selon la décote ; multiplié par 1,2 dès 65 ans et 1,5 dès 67 ans ; départ certain à 70 ans.
+    - **Rejeu** : `rejouer_droits` prend la graine et la réplication, sans valeur par défaut. Les départs de 2020 suivent le module, la graine et la réplication (testé).
+    - **Loi des départs** : χ² sur trois cohortes, 2 000 tirages chacune, seuil 32,9 (α = 0,001, 12 degrés de liberté). Module égal à un balayage naïf des 12 mois sur 2020, 2026 et 2028 réformé. Défauts volontaires détectés : risque majoré de 15 %, horloge remise à zéro chaque mois, rejeu sans la graine.
+    - **Départs, 2020-2070, 10⁴ personnes** (hypothèses du COR) : 4 536 départs, dont **28 % avec décote** (1 265) et **26 % avec surcote** (1 158). `TauxPlein` : 4 539 départs, 15 avec décote.
+    - **Coût à 10⁵ personnes** (natif, 1 thread, deux mesures) : **14,8 s**, contre 11,7 à 11,9 s pour `TauxPlein`.
+    - **Essais non réduits par trimestre civil** : la piste suppose que rien d'autre que l'âge et les enfants ne change dans un trimestre. C'est faux en 2026 (barème au 1er septembre). Le gain possible est borné par le surcoût total de 3 s : écarté tant que ce coût ne gêne pas.
+    - **Réforme de l'âge** (`aod_plus_1an`, 10⁴ personnes) : 83 divergences « ailleurs » avec `HasardCale`, 0 avec `TauxPlein`. Ce sont des départs avancés : la surcote commence plus tard sous la réforme, et le risque est plus élevé au taux plein. À risques égaux, il n'en reste aucune (testé). À revoir au calage de J5. Le critère « `other` = 0 » de la tâche 11 suppose donc `TauxPlein`, module par défaut.
+    - **Écarts** : EAD-010 et EAD-027 relus, biais désormais courants avec `HasardCale`.
+    - **Non-régression** : seul `scenario-defaut.toml` change (nouvelles clés) ; `run` et `compare` identiques.
+    - **Vérification** : dev 240/240, tsan 204/204, release 242/242, Catala dans les deux modes. Nouveaux tests rejoués avec Clang 19 et TSan, simulation complète comprise : aucune course.
 
 - [ ] **5. Points Agirc-Arrco : acquisition**
   - D'abord, dans un commit sans effet sur les sorties : ajouter le régime aux filtres listés dans « Ce que J2 impose ».

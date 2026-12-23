@@ -171,7 +171,7 @@ Data build_data() {
     // Un seul thread : RecordingBackend n'accepte pas d'appels simultanés.
     const int saved_threads = omp_get_max_threads();
     omp_set_num_threads(1);
-    if (auto replayed = rejouer_droits(std::move(*generated), ctx, DepartureParams{}); !replayed) {
+    if (auto replayed = rejouer_droits(std::move(*generated), ctx, DepartureParams{}, rng::Seed{0}, rng::Replication{0}); !replayed) {
         die("rejeu des droits");
     }
     omp_set_num_threads(saved_threads);

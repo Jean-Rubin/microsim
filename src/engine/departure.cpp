@@ -2,10 +2,15 @@
 
 #include "microsim/calendar.hpp"
 #include "microsim/engine/bilan.hpp"
+#include "microsim/engine/draws.hpp"
+#include "microsim/engine/hazard.hpp"
+#include "microsim/rng/philox.hpp"
 #include "microsim/table/group_index.hpp"
 
 #include <cstddef>
+#include <cstdint>
 #include <limits>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -15,156 +20,258 @@ using namespace legislation;
 
 namespace {
 
-using V = View<TauxPlein::access>;
+using V = View<DepartureAccess>;
 
-/// Journalise les échecs d'un lot et retire les personnes concernées.
-template <class Lot>
-void record(V v, Year year, const BatchResult& r, const Lot& lot, std::vector<unsigned char>& removed) {
-    if (r) {
-        return;
+/// Ce qu'une liquidation d'essai apprend à un module de départ.
+struct Issue {
+    bool ouvert = false;  ///< droit ouvert à la date essayée ; sinon, le reste vaut 0
+    Trimestres decote;
+    Trimestres surcote;
+
+    [[nodiscard]] bool taux_plein() const noexcept { return ouvert && decote == Trimestres{0}; }
+};
+
+/// Candidats au départ de l'année t + 1, et liquidations d'essai de ceux qui restent
+/// en lice : tout ce que les modules de départ ont en commun. Vide la colonne des
+/// départs planifiés à la construction.
+class Essais {
+public:
+    Essais(V v, const DepartureParams& params, const ContexteRg& ctx, Year t)
+        : v_{v},
+          ctx_{&ctx},
+          t_{t},
+          annee_{t + std::chrono::years{1}},
+          debut_{first_day_of(annee_)},
+          n_{v.read<persons::BirthDate>().size()},
+          birth_{v.read<persons::BirthDate>()},
+          ep_{v.read<episodes::Start>(), v.read<episodes::End>(), v.read<episodes::State>(), v.read<episodes::Wage>()},
+          ep_groups_{GroupIndex<PersonId, EpisodeId>::from_keys(v.read<episodes::Person>(), n_)},
+          restants_{candidats(params)},
+          dr_{v.read<droits_rg::Year>(), v.read<droits_rg::SalairePorteAuCompte>(),
+              v.read<droits_rg::TrimestresCotises>(), v.read<droits_rg::TrimestresAssimiles>()},
+          dr_groups_{GroupIndex<PersonId, DroitsRgId>::from_keys(v.read<droits_rg::Person>(), masque(restants_, n_))},
+          familles_{FamillesColumns{v.read<persons::Sex>(), birth_, v.read<persons::DeathDate>(),
+                                    v.read<filiations::Parent>(), v.read<filiations::Child>(),
+                                    v.read<filiations::Upbringing>()}},
+          echec_(n_, 0),
+          issue_(n_) {
+        auto planned = v.write<persons::PlannedRetirement>();
+        for (const PersonId p : v.rows<Persons>()) {
+            planned[p] = std::nullopt;
+        }
     }
-    for (const LegislationFailure& f : r.error()) {
-        if (f.person.is_valid() && f.person.value() < removed.size()) {
-            removed[f.person.value()] = 1;
-        } else {
-            for (std::size_t i = 0; i < lot.size(); ++i) {
-                removed[lot.person(i).value()] = 1;
+
+    /// Premier jour du mois m (0 à 11) de l'année planifiée.
+    [[nodiscard]] Date mois(int m) const noexcept { return first_of_month_plus(debut_, std::chrono::months{m}); }
+    [[nodiscard]] Year annee() const noexcept { return annee_; }
+
+    [[nodiscard]] std::span<const PersonId> restants() const noexcept { return restants_; }
+    /// Retire de la course les personnes que `sort` désigne, et celles en échec.
+    template <class Pred>
+    void retirer_si(Pred&& sort) {
+        std::erase_if(restants_, [&](PersonId p) { return echec_[p.value()] != 0 || sort(p); });
+    }
+
+    /// Issue du dernier essai pour p. Un échec du backend compte comme un droit fermé.
+    [[nodiscard]] const Issue& issue(PersonId p) const noexcept { return issue_[p.value()]; }
+
+    /// La situation en cours a commencé avant d. Une transition tirée le 31 décembre
+    /// ouvre un épisode au 1er janvier : partir ce jour-là le laisserait vide.
+    [[nodiscard]] bool situation_commencee(PersonId p, Date d) const noexcept {
+        return ep_.start[ep_groups_[p].back()] < d;
+    }
+
+    /// Liquidation d'essai à la date d pour tous les restants ; issue() en sortie.
+    void essayer(Date d) {
+        acq_.commencer(*ctx_, annee_);
+        projected_.assign(restants_.size(), kNone);
+        // Compte arrêté au trimestre civil de d : rien de t+1 pour un effet de
+        // janvier à mars.
+        const Fenetre retenue{debut_, arret_du_compte(d)};
+        if (retenue.fin > debut_) {
+            for (std::size_t i = 0; i < restants_.size(); ++i) {
+                const PersonId p = restants_[i];
+                const BilanAnnuel b = bilan(ep_, episodes_depuis(ep_, ep_groups_[p], debut_), retenue);
+                if (b.actif()) {
+                    projected_[i] = acq_.size();
+                    acq_.ajouter(p, b);
+                }
+            }
+            journaliser(acq_.executer(*ctx_), acq_);
+        }
+        enfants_.clear();
+        for (const PersonId p : restants_) {
+            enfants_.ajouter(familles_, p, d);
+        }
+        journaliser(enfants_.executer(*ctx_), enfants_);
+        liq_.clear();
+        for (std::size_t i = 0; i < restants_.size(); ++i) {
+            const PersonId p = restants_[i];
+            issue_[p.value()] = Issue{};
+            if (echec_[p.value()] != 0) {
+                continue;
+            }
+            liq_.ouvrir(p, birth_[p], d, enfants_.total(i));
+            liq_.carriere(dr_, dr_groups_[p]);
+            if (const std::size_t k = projected_[i]; k != kNone) {
+                liq_.ligne(annee_, acq_.salaire_porte_au_compte(k), acq_.trimestres_cotises(k),
+                           acq_.trimestres_assimiles(k));
+            }
+            liq_.fermer();
+        }
+        journaliser(liq_.executer(*ctx_), liq_);
+        for (std::size_t i = 0; i < liq_.size(); ++i) {
+            const PersonId p = liq_.person(i);
+            if (echec_[p.value()] == 0 && liq_.statut(i) == StatutLiquidation::Liquidee) {
+                issue_[p.value()] = Issue{true, liq_.trimestres_decote(i), liq_.trimestres_surcote(i)};
             }
         }
-        v.append<LegislationLog>(Field<legislation_log::Year>{year}, Field<legislation_log::Person>{f.person},
-                                 Field<legislation_log::Call>{LegislationCall::Planification},
-                                 Field<legislation_log::Error>{f.error});
     }
-}
+
+private:
+    static constexpr std::size_t kNone = std::numeric_limits<std::size_t>::max();
+
+    /// Vivants, non retraités, avec un historique, et assez âgés dans l'année planifiée.
+    [[nodiscard]] std::vector<PersonId> candidats(const DepartureParams& params) const {
+        const auto death = v_.read<persons::DeathDate>();
+        const Date fin = first_day_of(annee_ + std::chrono::years{1});
+        std::vector<PersonId> out;
+        for (const PersonId p : v_.rows<Persons>()) {
+            const auto eps = ep_groups_[p];
+            if (!death[p] && !eps.empty() && ep_.state[eps.back()] != EpisodeState::Retirement &&
+                add_years(birth_[p], params.age_examen) < fin) {
+                out.push_back(p);
+            }
+        }
+        return out;
+    }
+
+    [[nodiscard]] static std::vector<unsigned char> masque(const std::vector<PersonId>& ps, std::size_t n) {
+        std::vector<unsigned char> m(n, 0);
+        for (const PersonId p : ps) {
+            m[p.value()] = 1;
+        }
+        return m;
+    }
+
+    /// Journalise les échecs d'un lot et marque les personnes concernées.
+    template <class Lot>
+    void journaliser(const BatchResult& r, const Lot& lot) {
+        if (r) {
+            return;
+        }
+        for (const LegislationFailure& f : r.error()) {
+            if (f.person.is_valid() && f.person.value() < echec_.size()) {
+                echec_[f.person.value()] = 1;
+            } else {
+                for (std::size_t i = 0; i < lot.size(); ++i) {
+                    echec_[lot.person(i).value()] = 1;
+                }
+            }
+            v_.append<LegislationLog>(Field<legislation_log::Year>{t_}, Field<legislation_log::Person>{f.person},
+                                      Field<legislation_log::Call>{LegislationCall::Planification},
+                                      Field<legislation_log::Error>{f.error});
+        }
+    }
+
+    V v_;
+    const ContexteRg* ctx_;
+    Year t_;
+    Year annee_;
+    Date debut_;
+    std::size_t n_;
+    ColumnView<const Date, PersonId> birth_;
+    EpisodeColumns ep_;
+    GroupIndex<PersonId, EpisodeId> ep_groups_;
+    std::vector<PersonId> restants_;
+    DroitsRgColumns dr_;
+    GroupIndex<PersonId, DroitsRgId> dr_groups_;
+    FamillesRg familles_;
+    std::vector<unsigned char> echec_;  // par personne
+    std::vector<Issue> issue_;          // par personne, dernier essai
+    std::vector<std::size_t> projected_;  // indice dans le lot d'acquisition, par restant
+    LotAcquisitionRg acq_;
+    LotEnfantsRg enfants_;
+    LotLiquidationRg liq_;
+};
 
 }  // namespace
 
 void TauxPlein::run(View<access> v, const YearContext& yctx) const noexcept {
-    const ContexteRg& ctx = *ctx_;
-    const Year t = yctx.year;
-    const Year annee = t + std::chrono::years{1};
-    const Date debut = first_day_of(annee);
-    const Date fin = first_day_of(annee + std::chrono::years{1});
-    const std::size_t n = v.read<persons::BirthDate>().size();
-
+    Essais essais{v, *params_, *ctx_, yctx.year};
     auto planned = v.write<persons::PlannedRetirement>();
-    for (const PersonId p : v.rows<Persons>()) {
-        planned[p] = std::nullopt;
-    }
-
-    // Candidats.
-    const auto birth = v.read<persons::BirthDate>();
-    const auto death = v.read<persons::DeathDate>();
-    const auto ep_groups = GroupIndex<PersonId, EpisodeId>::from_keys(v.read<episodes::Person>(), n);
-    const EpisodeColumns ep{v.read<episodes::Start>(), v.read<episodes::End>(), v.read<episodes::State>(),
-                            v.read<episodes::Wage>()};
-    std::vector<PersonId> remaining;
-    for (const PersonId p : v.rows<Persons>()) {
-        const auto eps = ep_groups[p];
-        if (!death[p] && !eps.empty() && ep.state[eps.back()] != EpisodeState::Retirement &&
-            add_years(birth[p], params_->age_examen) < fin) {
-            remaining.push_back(p);
-        }
-    }
-    if (remaining.empty()) {
-        return;
-    }
-
-    std::vector<unsigned char> candidats(n, 0);
-    for (const PersonId p : remaining) {
-        candidats[p.value()] = 1;
-    }
-    const auto dr_groups =
-        GroupIndex<PersonId, DroitsRgId>::from_keys(v.read<droits_rg::Person>(), std::move(candidats));
-    const DroitsRgColumns dr{v.read<droits_rg::Year>(), v.read<droits_rg::SalairePorteAuCompte>(),
-                             v.read<droits_rg::TrimestresCotises>(), v.read<droits_rg::TrimestresAssimiles>()};
-
-    constexpr std::size_t kNone = std::numeric_limits<std::size_t>::max();
-    std::vector<unsigned char> removed(n, 0);
-    std::vector<std::size_t> projected;  // indice dans le lot d'acquisition, par candidat restant
-    LotAcquisitionRg acq;
-    const FamillesRg familles{FamillesColumns{v.read<persons::Sex>(), birth, death, v.read<filiations::Parent>(),
-                                               v.read<filiations::Child>(), v.read<filiations::Upbringing>()}};
-    LotEnfantsRg enfants;
-    LotLiquidationRg liq;
-    // Essai à la date d pour tous les candidats restants ; `taux_plein[i]` en sortie.
-    std::vector<unsigned char> taux_plein;
-    const auto essai = [&](Date d) {
-        acq.commencer(ctx, annee);
-        projected.assign(remaining.size(), kNone);
-        // Compte arrêté au trimestre civil de d : rien de t+1 pour un effet de
-        // janvier à mars.
-        const Fenetre retenue{debut, arret_du_compte(d)};
-        if (retenue.fin > debut) {
-            for (std::size_t i = 0; i < remaining.size(); ++i) {
-                const PersonId p = remaining[i];
-                const BilanAnnuel b = bilan(ep, episodes_depuis(ep, ep_groups[p], debut), retenue);
-                if (b.actif()) {
-                    projected[i] = acq.size();
-                    acq.ajouter(p, b);
-                }
-            }
-            record(v, t, acq.executer(ctx), acq, removed);
-        }
-        enfants.clear();
-        for (const PersonId p : remaining) {
-            enfants.ajouter(familles, p, d);
-        }
-        record(v, t, enfants.executer(ctx), enfants, removed);
-        liq.clear();
-        for (std::size_t i = 0; i < remaining.size(); ++i) {
-            const PersonId p = remaining[i];
-            if (removed[p.value()] != 0) {
-                continue;
-            }
-            liq.ouvrir(p, birth[p], d, enfants.total(i));
-            liq.carriere(dr, dr_groups[p]);
-            if (const std::size_t k = projected[i]; k != kNone) {
-                liq.ligne(annee, acq.salaire_porte_au_compte(k), acq.trimestres_cotises(k),
-                          acq.trimestres_assimiles(k));
-            }
-            liq.fermer();
-        }
-        record(v, t, liq.executer(ctx), liq, removed);
-        taux_plein.assign(n, 0);
-        for (std::size_t i = 0; i < liq.size(); ++i) {
-            const PersonId p = liq.person(i);
-            taux_plein[p.value()] = removed[p.value()] == 0 && liq.statut(i) == StatutLiquidation::Liquidee &&
-                                            liq.trimestres_decote(i) == Trimestres{0}
-                                        ? 1
-                                        : 0;
-        }
-    };
 
     // 1. Décembre : qui n'y a pas le taux plein ne part pas cette année (propriété P).
-    const Date december = first_of_month_plus(debut, std::chrono::months{11});
-    essai(december);
-    std::erase_if(remaining, [&](PersonId p) { return removed[p.value()] != 0 || taux_plein[p.value()] == 0; });
+    const Date december = essais.mois(11);
+    essais.essayer(december);
+    essais.retirer_si([&](PersonId p) { return !essais.issue(p).taux_plein(); });
 
     // 2. Janvier à novembre : premier mois qui convient.
-    for (int m = 0; m < 11 && !remaining.empty(); ++m) {
-        const Date d = first_of_month_plus(debut, std::chrono::months{m});
-        essai(d);
-        for (const PersonId p : remaining) {
-            // Une transition tirée le 31 décembre ouvre un épisode au 1er janvier :
-            // partir ce jour-là le laisserait vide.
-            const bool situation_commencee = ep.start[ep_groups[p].back()] < d;
-            if (removed[p.value()] == 0 && taux_plein[p.value()] != 0 && situation_commencee) {
-                planned[p] = d;
-                removed[p.value()] = 1;
+    for (int m = 0; m < 11 && !essais.restants().empty(); ++m) {
+        const Date d = essais.mois(m);
+        essais.essayer(d);
+        essais.retirer_si([&](PersonId p) {
+            if (!essais.issue(p).taux_plein() || !essais.situation_commencee(p, d)) {
+                return false;
             }
-        }
-        std::erase_if(remaining, [&](PersonId p) { return removed[p.value()] != 0; });
+            planned[p] = d;
+            return true;
+        });
     }
-    for (const PersonId p : remaining) {
+    for (const PersonId p : essais.restants()) {
         planned[p] = december;
     }
+}
+
+void HasardCale::run(View<access> v, const YearContext& yctx) const noexcept {
+    Essais essais{v, *params_, *ctx_, yctx.year};
+    auto planned = v.write<persons::PlannedRetirement>();
+    const auto birth = v.read<persons::BirthDate>();
+
+    // 1. Décembre : qui n'a pas le droit ouvert ne part pas cette année (propriété O).
+    essais.essayer(essais.mois(11));
+    essais.retirer_si([&](PersonId p) { return !essais.issue(p).ouvert; });
+    std::vector<Issue> decembre(birth.size());
+    for (const PersonId p : essais.restants()) {
+        decembre[p.value()] = essais.issue(p);
+    }
+
+    // 2. Une horloge par personne, dans la clé de l'année du départ.
+    const rng::StreamKey key{yctx.seed, rng::StreamId::Depart, essais.annee(), yctx.replication};
+    std::vector<hazard::PeriodClock> horloges;
+    std::vector<std::uint32_t> horloge_de(birth.size(), 0);
+    horloges.reserve(essais.restants().size());
+    for (const PersonId p : essais.restants()) {
+        horloge_de[p.value()] = static_cast<std::uint32_t>(horloges.size());
+        horloges.emplace_back(
+            hazard::unit_exponential(rng::uniform(key, p, rng::EventRank{0}, draws::draw_index(0, 0))));
+    }
+
+    // 3. Mois par mois, le risque du 1er s'ajoute ; départ quand l'horloge sonne.
+    const auto sonne = [&](PersonId p, Date d, const Issue& i) {
+        if (!i.ouvert || !essais.situation_commencee(p, d)) {
+            return false;
+        }
+        const double risque = params_->hasard.risque_mensuel(age_on(birth[p], d), i.decote, i.surcote);
+        if (!horloges[horloge_de[p.value()]].advance(risque)) {
+            return false;
+        }
+        planned[p] = d;
+        return true;
+    };
+    for (int m = 0; m < 11 && !essais.restants().empty(); ++m) {
+        const Date d = essais.mois(m);
+        essais.essayer(d);
+        essais.retirer_si([&](PersonId p) { return sonne(p, d, essais.issue(p)); });
+    }
+    essais.retirer_si([&](PersonId p) { return sonne(p, essais.mois(11), decembre[p.value()]); });
 }
 
 DepartureSlot make_departure(const DepartureParams& params, const ContexteRg& ctx) noexcept {
     // Sans default : une nouvelle valeur de DepartureModule sans variante ne compile pas.
     switch (params.module) {
         case DepartureModule::TauxPlein: return DepartureSlot{TauxPlein{params, ctx}};
+        case DepartureModule::HasardCale: return DepartureSlot{HasardCale{params, ctx}};
     }
     std::unreachable();
 }

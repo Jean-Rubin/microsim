@@ -36,7 +36,8 @@ ReplayError error_of(std::vector<ReplayFailure> failures) {
 
 std::expected<Population, ReplayError> rejouer_droits(PopulationBeforeReplay&& before,
                                                       const legislation::ContexteRg& reference,
-                                                      const DepartureParams& departure) {
+                                                      const DepartureParams& departure, rng::Seed seed,
+                                                      rng::Replication replication) {
     Population pop = std::move(before).into_population_for_replay();
     const Year t0 = pop.first_unsimulated_year();
 
@@ -54,7 +55,8 @@ std::expected<Population, ReplayError> rejouer_droits(PopulationBeforeReplay&& b
         }
     }
 
-    make_departure(departure, reference).run(pop, YearContext{t0 - std::chrono::years{1}, rng::Seed{0}});
+    make_departure(departure, reference)
+        .run(pop, YearContext{.year = t0 - std::chrono::years{1}, .seed = seed, .replication = replication});
     if (auto f = failures_since(pop, 0); !f.empty()) {
         return std::unexpected(error_of(std::move(f)));
     }

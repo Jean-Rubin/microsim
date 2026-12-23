@@ -187,7 +187,8 @@ Repetition run_once(const scenario::Scenario& s, const app::pipeline::Prepared& 
         die("population synthétique");
     }
     auto t1 = Clock::now();
-    auto replayed = rejouer_droits(std::move(*generated), replay_ctx, p.engine.departure);
+    auto replayed = rejouer_droits(std::move(*generated), replay_ctx, p.engine.departure,
+                                   rng::Seed{s.run.seed}, rng::Replication{0});
     if (!replayed) {
         die("rejeu des droits");
     }

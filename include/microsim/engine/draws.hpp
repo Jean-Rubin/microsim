@@ -10,7 +10,8 @@
 //            salaires : k-ième entrée en emploi de l'année (depuis 0) ;
 //            <= kMaxRank dans les deux cas
 //            naissances : <= 1 (au plus deux accouchements par an) ; décès,
-//            séparation et mariage : 0
+//            séparation et mariage : 0 ; départ en retraite : 0, dans la clé de
+//            l'année du départ (et non de celle où il est planifié)
 //   ctr[2]   DrawIndex = (risque << 8) | indice du tirage   <= 0xFFFF
 //   ctr[3]   EntityKind::Person
 //

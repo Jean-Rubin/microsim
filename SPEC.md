@@ -226,8 +226,10 @@ Interface commune : à partir de l'état légal d'un individu, le module renvoie
 | Module | Description | Jalon |
 | :- | :- | :- |
 | `TauxPlein` | Départ dès que le taux plein est atteint (ou à l'âge d'annulation de la décote) | J1 |
-| `HasardCale` | Risque mensuel selon l'âge et l'écart au taux plein | J3 |
+| `HasardCale` | Risque mensuel selon l'âge et l'écart au taux plein (décote, taux plein, surcote) | J3 |
 | `ValeurOption` | Arbitrage à la Stock-Wise | J5 |
+
+**[D, J3, tâche 4]** `HasardCale` : chaque 1er du mois où le droit est ouvert, avec ou sans décote, on part avec la probabilité 1 − exp(−λ). λ est nul avant l'ouverture des droits et infini à un âge maximal (70 ans). Une horloge exponentielle par personne et par année de départ (flux `Depart`, § 9) : un risque plus faible chaque mois ne fait jamais partir plus tôt. Paramètres arbitraires jusqu'au calage de J5. Une réforme change aussi l'écart au taux plein à date égale : avec un âge d'ouverture relevé, la surcote commence plus tard, et certaines personnes partent plus tôt parce que le risque est plus élevé au taux plein qu'en surcote. C'est un effet du comportement choisi, à garder en tête lors du calage.
 
 Point d'attention : `ValeurOption` doit calculer la pension pour de nombreuses dates de départ possibles. Le nombre d'appels au backend législatif est multiplié d'autant (§ 7.4).
 
@@ -308,7 +310,7 @@ Si le runtime n'est pas sûr en parallèle, on parallélise **par processus** (r
 
 - **Paramétriques** (âge légal, durée requise, taux de décote, revalorisation) : variables `contexte` redéfinies par le scénario.
 - **Structurelles** (nouvelle formule, système à points) : module Catala alternatif, compilé séparément, avec le même contrat d'appel.
-- **[D, tâche 11]** Champ d'application d'une réforme paramétrique : par des `contexte` de date, eux-mêmes paramètres du scénario. Premier cas, `scenarios/aod_plus_1an.toml` : âge d'ouverture + 12 mois pour les assurés nés à compter du 1/1/1965, sur les pensions prenant effet à compter du 1/1/2028, sans montée en charge ni décalage de l'âge d'annulation de la décote. La date d'effet est obligatoire, au 1er janvier (les leviers restent constants dans l'année civile, condition de la propriété P de `TauxPlein`) et postérieure à T0 (le rejeu planifie les départs de T0 selon le droit en vigueur).
+- **[D, tâche 11]** Champ d'application d'une réforme paramétrique : par des `contexte` de date, eux-mêmes paramètres du scénario. Premier cas, `scenarios/aod_plus_1an.toml` : âge d'ouverture + 12 mois pour les assurés nés à compter du 1/1/1965, sur les pensions prenant effet à compter du 1/1/2028, sans montée en charge ni décalage de l'âge d'annulation de la décote. La date d'effet est obligatoire, au 1er janvier (les leviers restent constants dans l'année civile, condition des propriétés P de `TauxPlein` et O de `HasardCale`) et postérieure à T0 (le rejeu planifie les départs de T0 selon le droit en vigueur).
 
 ---
 

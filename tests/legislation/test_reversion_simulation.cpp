@@ -86,7 +86,8 @@ void loger_les_couples(Population& pop) {
 /// Population rejouée, valide, et conforme à l'audit.
 Population rejouer(Population pop, const legislation::ContexteRg& ctx = reference_legislation()) {
     loger_les_couples(pop);
-    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, ctx, DepartureParams{});
+    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, ctx, DepartureParams{},
+                            rng::Seed{0}, rng::Replication{0});
     REQUIRE(r.has_value());
     const auto violations = validate(*r);
     INFO(describe(violations));

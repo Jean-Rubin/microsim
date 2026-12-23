@@ -179,9 +179,20 @@ constexpr void describe(V& v, HouseholdParams& p) {
     v.field("p_raised_by_ex", p.p_raised_by_ex, "probabilité qu'un enfant mineur soit élevé aussi par l'ex-parent");
 }
 template <class V>
+constexpr void describe(V& v, HasardCaleParams& p) {
+    v.field("age_certain", p.age_certain, "âge auquel le départ est certain");
+    v.field("decote_cuts", p.decote_cuts, "bornes des classes de trimestres de décote (incluses)");
+    v.field("risque_decote", p.risque_decote, "risque mensuel avec décote, par classe");
+    v.field("risque_taux_plein", p.risque_taux_plein, "risque mensuel au taux plein, sans surcote");
+    v.field("risque_surcote", p.risque_surcote, "risque mensuel avec au moins un trimestre de surcote");
+    v.field("age_cuts", p.age_cuts, "bornes des classes d'âge");
+    v.field("age_multiplier", p.age_multiplier, "multiplicateur du risque, par classe d'âge");
+}
+template <class V>
 constexpr void describe(V& v, DepartureParams& p) {
-    v.field("module", p.module, "module de départ");
+    v.field("module", p.module, "module de départ : taux_plein ou hasard_cale");
     v.field("age_examen", p.age_examen, "âge à partir duquel on cherche une date de départ (filtre de coût)");
+    v.field("hasard", p.hasard, "module hasard_cale : risque mensuel de départ");
 }
 template <class V>
 constexpr void describe(V& v, ThetaBounds& p) {

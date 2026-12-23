@@ -52,7 +52,7 @@ namespace microsim::output {
 enum class Decile : std::uint8_t {};
 
 /// Fenêtre du salaire de carrière : [start_age, min(end_age, décès, fin d'horizon)).
-/// end_age = 55 ans, l'âge d'examen de TauxPlein : avant tout départ possible, donc
+/// end_age = 55 ans, l'âge d'examen des modules de départ : avant tout départ possible, donc
 /// avant tout effet d'une réforme de l'âge de départ. Le décile est alors en plus
 /// invariant par construction (testé), ce qui ne dispense pas de le figer.
 struct CareerWindow {

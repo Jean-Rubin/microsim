@@ -29,6 +29,34 @@ Result check_params(const EngineParams& p, const ValidationBounds& b) {
     if (p.departure.age_examen < b.min_liquidation_age || p.departure.age_examen > b.max_age) {
         return fail("departure.age_examen", "hors de [âge minimal de liquidation, âge maximal]");
     }
+    // Vérifié même si le module choisi est TauxPlein : un scénario ne porte pas de
+    // valeurs absurdes en attente.
+    const auto& hc = p.departure.hasard;
+    if (hc.age_certain < p.departure.age_examen || hc.age_certain > b.max_age) {
+        return fail("departure.hasard.age_certain", "hors de [âge d'examen, âge maximal]");
+    }
+    if (hc.decote_cuts[0] < Trimestres{1} || hc.decote_cuts[1] <= hc.decote_cuts[0]) {
+        return fail("departure.hasard.decote_cuts", "non strictement croissantes ou inférieures à 1");
+    }
+    for (const double r : hc.risque_decote) {
+        if (!is_rate(r)) {
+            return fail("departure.hasard.risque_decote", "négatif ou non fini");
+        }
+    }
+    if (!is_rate(hc.risque_taux_plein)) {
+        return fail("departure.hasard.risque_taux_plein", "négatif ou non fini");
+    }
+    if (!is_rate(hc.risque_surcote)) {
+        return fail("departure.hasard.risque_surcote", "négatif ou non fini");
+    }
+    if (hc.age_cuts[1] <= hc.age_cuts[0]) {
+        return fail("departure.hasard.age_cuts", "non strictement croissantes");
+    }
+    for (const double x : hc.age_multiplier) {
+        if (!is_rate(x)) {
+            return fail("departure.hasard.age_multiplier", "négatif ou non fini");
+        }
+    }
     if (p.history_start_age < years{0}) {
         return fail("history_start_age", "négatif");
     }

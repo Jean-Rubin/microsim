@@ -106,7 +106,8 @@ inline Population replayed_population(rng::Seed seed, std::uint32_t households, 
     sp.households = households;
     auto generated = generate_synthetic_population(seed, sp, {}, replication);
     REQUIRE(generated.has_value());
-    auto replayed = rejouer_droits(std::move(*generated), reference_legislation(), params.departure);
+    auto replayed = rejouer_droits(std::move(*generated), reference_legislation(), params.departure, seed,
+                                   replication);
     REQUIRE(replayed.has_value());
     return std::move(*replayed);
 }

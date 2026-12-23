@@ -67,7 +67,8 @@ TEST_CASE("rejeu : droits, pensions et départs de T0 conformes, audit complet s
     // 60 foyers, dont des retraités partis exactement à l'âge minimal du
     // générateur (1er du mois qui suit 62 ans) : aucun « droit non ouvert ».
     const legislation::ContexteRg& ctx = reference_legislation();
-    auto replayed = rejouer_droits(generate(kSeed, 60, 0.5), ctx, DepartureParams{});
+    auto replayed = rejouer_droits(generate(kSeed, 60, 0.5), ctx, DepartureParams{}, kSeed,
+                                   rng::Replication{0});
     REQUIRE(replayed.has_value());
     const Population& pop = *replayed;
     const Counts c = counts(pop);
@@ -85,7 +86,8 @@ TEST_CASE("rejeu : refusé sous une réforme qui recule l'âge d'ouverture", "[f
     legislation::ReformeRg reforme;
     reforme.decalage_age_ouverture_droits = months{12};
     const TestLegislation age_plus_un{reforme};
-    auto replayed = rejouer_droits(generate(kSeed, 60, 0.5), age_plus_un.context(), DepartureParams{});
+    auto replayed = rejouer_droits(generate(kSeed, 60, 0.5), age_plus_un.context(), DepartureParams{}, kSeed,
+                                   rng::Replication{0});
     REQUIRE_FALSE(replayed.has_value());
     CHECK(replayed.error().kind == ReplayErrorKind::RetraiteAvantOuverture);
     CHECK_FALSE(replayed.error().failures.empty());
@@ -93,7 +95,8 @@ TEST_CASE("rejeu : refusé sous une réforme qui recule l'âge d'ouverture", "[f
 
 TEST_CASE("audit : un centime d'écart sur une ligne de droits est signalé", "[fast][population]") {
     const legislation::ContexteRg& ctx = reference_legislation();
-    auto replayed = rejouer_droits(generate(kSeed, 20, 0.05), ctx, DepartureParams{});
+    auto replayed = rejouer_droits(generate(kSeed, 20, 0.05), ctx, DepartureParams{}, kSeed,
+                                   rng::Replication{0});
     REQUIRE(replayed.has_value());
     Population pop = std::move(*replayed);
     REQUIRE(pop.size<DroitsRg>() > 0);

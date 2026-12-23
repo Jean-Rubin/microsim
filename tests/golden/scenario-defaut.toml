@@ -3,8 +3,6 @@
 
 # nom ([a-z0-9_-]), préfixe du dossier d'exécution, obligatoire — chaîne
 name = ""
-# départ à la retraite — table
-departure = { age_examen = 55, module = "taux_plein" }
 
 # exécution
 [run]
@@ -16,6 +14,30 @@ households = 1000
 replications = 1
 # dernière année simulée, incluse (la première est synthetic.t0) — année (entier)
 last_year = 2070
+
+# départ à la retraite
+[departure]
+# module de départ : taux_plein ou hasard_cale — chaîne parmi {"taux_plein", "hasard_cale"}
+module = "taux_plein"
+# âge à partir duquel on cherche une date de départ (filtre de coût) — entier (années)
+age_examen = 55
+
+# module hasard_cale : risque mensuel de départ
+[departure.hasard]
+# âge auquel le départ est certain — entier (années)
+age_certain = 70
+# bornes des classes de trimestres de décote (incluses) — tableau de 2 × entier (trimestres)
+decote_cuts = [4, 12]
+# risque mensuel avec décote, par classe — tableau de 3 × flottant fini
+risque_decote = [0.03, 0.01, 0.003]
+# risque mensuel au taux plein, sans surcote — flottant fini
+risque_taux_plein = 0.35
+# risque mensuel avec au moins un trimestre de surcote — flottant fini
+risque_surcote = 0.08
+# bornes des classes d'âge — tableau de 2 × entier (années)
+age_cuts = [65, 67]
+# multiplicateur du risque, par classe d'âge — tableau de 3 × flottant fini
+age_multiplier = [1.0, 1.2, 1.5]
 
 # législation
 [legislation]
