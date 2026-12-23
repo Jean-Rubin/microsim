@@ -158,9 +158,24 @@ arrow::Result<ColumnData> from_arrow(const std::string& name, const arrow::Array
     return c;
 }
 
+/// Lecteur qui fait tout dans le thread appelant. Par défaut (pre_buffer), Arrow
+/// lit par son pool d'entrées-sorties : comme il n'est pas instrumenté
+/// (cmake/arrow.cmake), TSan ne voit pas ses décréments de compteurs de
+/// références et prend la libération d'un tampon par le dernier détenteur pour
+/// une course. Sans thread d'Arrow, aucune suppression TSan n'est nécessaire.
+arrow::Result<std::unique_ptr<parquet::arrow::FileReader>> open_reader(
+    std::shared_ptr<arrow::io::RandomAccessFile> input) {
+    parquet::ArrowReaderProperties props;
+    props.set_use_threads(false);
+    props.set_pre_buffer(false);
+    parquet::arrow::FileReaderBuilder builder;
+    ARROW_RETURN_NOT_OK(builder.Open(std::move(input)));
+    return builder.memory_pool(arrow::default_memory_pool())->properties(props)->Build();
+}
+
 arrow::Result<ReadBack> read_impl(const fs::path& file) {
     ARROW_ASSIGN_OR_RAISE(auto input, arrow::io::ReadableFile::Open(file.string()));
-    ARROW_ASSIGN_OR_RAISE(auto reader, parquet::arrow::OpenFile(input, arrow::default_memory_pool()));
+    ARROW_ASSIGN_OR_RAISE(auto reader, open_reader(std::move(input)));
     ARROW_ASSIGN_OR_RAISE(std::shared_ptr<arrow::Table> table, reader->ReadTable());
     ARROW_ASSIGN_OR_RAISE(table, table->CombineChunks());
     ReadBack out;

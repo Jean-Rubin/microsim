@@ -300,5 +300,6 @@ Points laissés à la suite :
 
 - **J3** : pensions complémentaires dans les ressources de la réversion (EAD-024), minimum contributif, ASPA, indexation des tirages par (risque, k-ième occurrence) ;
 - **EAD-014** réduite et non levée : le maximum de la pension n'est pas recomparé aux revalorisations, sans effet avec les barèmes actuels ;
-- **J5** : paramètres d'unions, de ménages et de fécondité en couple, arbitraires, à caler. Jusque-là, les chiffres du contrefactuel valident la chaîne, pas une réforme ;
-- **fausse alerte TSan d'Arrow** à la relecture de Parquet : correctif `0fd32cd` prêt sur `claude/fervent-chatelet-75856c`, non fusionné. Sans lui, la CI peut échouer au hasard en tsan.
+- **J5** : paramètres d'unions, de ménages et de fécondité en couple, arbitraires, à caler. Jusque-là, les chiffres du contrefactuel valident la chaîne, pas une réforme.
+
+La fausse alerte TSan d'Arrow, qui faisait échouer des tests au hasard, est corrigée après la clôture (`0fd32cd`, relecture de Parquet sans thread d'Arrow).
