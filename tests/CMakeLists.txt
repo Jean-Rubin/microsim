@@ -14,6 +14,7 @@ add_executable(microsim_tests
   support/mutators.cpp
   legislation/test_essai_c.cpp
   legislation/test_regime_general.cpp
+  legislation/test_reversion.cpp
   legislation/test_native_bound.cpp
   legislation/test_native_backend.cpp
   legislation/test_enfants_rg.cpp

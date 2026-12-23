@@ -36,6 +36,7 @@ public:
     /// Revalorisation au 1er janvier de `annee`, avec le coefficient de cette année
     /// (BaremesRg::revalorisation_pensions). Année absente : toutes les lignes
     /// échouent avec MissingBareme.
+    [[nodiscard]] BatchResult reversion_rg(const ReversionRgIn& in, const ReversionRgOut& out) const;
     [[nodiscard]] BatchResult service_rg(Year annee, const ServiceRgIn& in, const ServiceRgOut& out) const;
 
     [[nodiscard]] const BaremesRg& baremes() const noexcept { return baremes_; }

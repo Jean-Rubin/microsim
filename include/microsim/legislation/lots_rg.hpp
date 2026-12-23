@@ -141,8 +141,10 @@ class LotLiquidationRg {
 public:
     void clear() noexcept;
     /// Ouvre la personne suivante du lot ; ses lignes de carrière suivent, par
-    /// année croissante (ligne, carriere), puis fermer().
-    void ouvrir(PersonId p, Date naissance, Date effet, const MajorationsEnfantsRg& enfants);
+    /// année croissante (ligne, carriere), puis fermer(). `deces` : assuré mort sans
+    /// pension, liquidé pour la réversion (LiquidationRgIn::date_deces).
+    void ouvrir(PersonId p, Date naissance, Date effet, const MajorationsEnfantsRg& enfants,
+                const std::optional<Date>& deces = std::nullopt);
     void ligne(Year annee, Cents spc, Trimestres cotises, Trimestres assimiles);
     /// Ajoute les lignes DroitsRg `rows` (celles d'une personne, dans l'ordre des années).
     void carriere(const DroitsRgColumns& cols, std::span<const DroitsRgId> rows);
@@ -170,6 +172,7 @@ private:
     std::vector<Trimestres> trimestres_enfants_;
     std::vector<NombreEnfants> nombre_enfants_;
     std::vector<NombreEnfants> enfants_eus_;
+    std::vector<std::optional<Date>> deces_;
     std::vector<std::uint32_t> offsets_{0};
     std::vector<std::uint32_t> offsets_tranches_;  ///< offsets de chaque tranche, ramenés à 0
     std::vector<Year> annee_;

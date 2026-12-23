@@ -51,6 +51,7 @@ struct Lot {
     std::vector<Trimestres> trimestres_enfants;
     std::vector<NombreEnfants> nombre_enfants;
     std::vector<NombreEnfants> enfants_eus;
+    std::vector<std::optional<Date>> deces;
     std::vector<std::uint32_t> offsets{0};
     std::vector<Year> annee;
     std::vector<Cents> salaire;
@@ -58,13 +59,14 @@ struct Lot {
     std::vector<Trimestres> assimiles;
 
     void personne(Date n, Date e, Trimestres enfants = Trimestres{0}, NombreEnfants nombre = NombreEnfants{0},
-                  NombreEnfants eus = NombreEnfants{0}) {
+                  NombreEnfants eus = NombreEnfants{0}, std::optional<Date> mort = std::nullopt) {
         person.push_back(PersonId{static_cast<PersonId::rep>(person.size())});
         naissance.push_back(n);
         effet.push_back(e);
         trimestres_enfants.push_back(enfants);
         nombre_enfants.push_back(nombre);
         enfants_eus.push_back(eus);
+        deces.push_back(mort);
         offsets.push_back(offsets.back());
     }
     void ligne(int a, std::int64_t cents, std::int32_t cot, std::int32_t assim) {
@@ -75,7 +77,7 @@ struct Lot {
         ++offsets.back();
     }
     [[nodiscard]] LiquidationRgIn in() const {
-        return LiquidationRgIn{person, naissance, effet, trimestres_enfants, nombre_enfants, enfants_eus,
+        return LiquidationRgIn{person, naissance, effet, trimestres_enfants, nombre_enfants, enfants_eus, deces,
                                CarriereRg{offsets, annee, salaire, cotises, assimiles}};
     }
 };
@@ -143,7 +145,8 @@ std::string compare(const Lot& lot, const Sorties& c, const Sorties& n) {
             c.base[i] != n.base[i] || c.montant_surcote[i] != n.montant_surcote[i] ||
             c.base_taux_plein[i] != n.base_taux_plein[i]) {
             os << "ligne " << i << " (né " << lot.naissance[i] << ", effet " << lot.effet[i] << ", enfants " << lot.nombre_enfants[i].value() << " / "
-               << lot.trimestres_enfants[i].value() << " / " << lot.enfants_eus[i].value() << ") : Catala "
+               << lot.trimestres_enfants[i].value() << " / " << lot.enfants_eus[i].value()
+               << (lot.deces[i] ? ", mort sans pension" : "") << ") : Catala "
                << static_cast<int>(c.statut[i]) << " " << c.ouverture[i] << " " << c.requise[i].value() << " "
                << c.duree[i].value() << " " << c.sam[i].value() << " " << c.decote[i].value() << " "
                << c.surcote[i].value() << " " << c.taux[i].value() << " " << c.pension[i].value() << " "
@@ -242,9 +245,14 @@ Lot lot_quelconque() {
             const Date ne = date_quelconque(1964, 1966);
             const int an = static_cast<int>(year_month_day{ne}.year());
             const Date e = date(an + *rc::gen::inRange(62, 67), static_cast<unsigned>(*rc::gen::inRange(1, 13)), 1);
+            // Une fois sur quatre, mort dans les cinq ans qui précèdent l'effet : surcote
+            // arrêtée en cours de compte.
+            const std::optional<Date> mort =
+                *rc::gen::inRange(0, 4) == 0 ? std::optional<Date>{e - days{*rc::gen::inRange(1, 5 * 365)}}
+                                             : std::nullopt;
             lot.personne(ne, e, Trimestres{*rc::gen::inRange<std::int32_t>(0, 25)},
                          NombreEnfants{*rc::gen::inRange<std::int32_t>(0, 3)},
-                         NombreEnfants{*rc::gen::inRange<std::int32_t>(0, 6)});
+                         NombreEnfants{*rc::gen::inRange<std::int32_t>(0, 6)}, mort);
             const int fin = static_cast<int>(year_month_day{e}.year());
             for (int a = an + *rc::gen::inRange(18, 24); a <= fin; ++a) {
                 lot.ligne(a, *rc::gen::inRange<std::int64_t>(1'000'000, 5'000'000), *rc::gen::inRange(3, 5), 0);
@@ -266,7 +274,13 @@ Lot lot_quelconque() {
         const Trimestres enfants{*rc::gen::inRange<std::int32_t>(0, 41)};
         const Date effet_retenu =
             *rc::gen::inRange(0, 6) == 0 ? date(2026, *rc::gen::element(8U, 9U), 1) : effet;
-        lot.personne(naissance, effet_retenu, enfants, nombre, eus);
+        // Une personne sur quatre est morte sans pension : le décès, de 30 ans à un an après
+        // l'effet, ne suit aucun ordre (la liquidation n'en suppose pas).
+        const std::optional<Date> mort =
+            *rc::gen::inRange(0, 4) == 0
+                ? std::optional<Date>{effet_retenu - days{*rc::gen::inRange(-365, 30 * 365)}}
+                : std::nullopt;
+        lot.personne(naissance, effet_retenu, enfants, nombre, eus, mort);
         // Carrière de 0 à 50 lignes, de 16 ans à l'année suivant l'effet ; quelques
         // années très anciennes (avant 1948, ou absentes de la table).
         const int debut = static_cast<int>(yn.year()) + *rc::gen::inRange(16, 31);

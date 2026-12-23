@@ -23,6 +23,7 @@
 #include <cstdint>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -102,10 +103,12 @@ struct BackendStats {
     FamilyStats acquisition;
     FamilyStats enfants;
     FamilyStats liquidation;
+    FamilyStats reversion;
     FamilyStats service;
 
     [[nodiscard]] double seconds() const noexcept {
-        return acquisition.seconds() + enfants.seconds() + liquidation.seconds() + service.seconds();
+        return acquisition.seconds() + enfants.seconds() + liquidation.seconds() + reversion.seconds() +
+               service.seconds();
     }
 };
 
@@ -136,6 +139,13 @@ public:
         stats_.liquidation.debut();
         auto r = backend_->liquidation_rg(in, out);
         stats_.liquidation.fin(in.person.size());
+        return r;
+    }
+    [[nodiscard]] legislation::BatchResult reversion_rg(const legislation::ReversionRgIn& in,
+                                                        const legislation::ReversionRgOut& out) const {
+        stats_.reversion.debut();
+        auto r = backend_->reversion_rg(in, out);
+        stats_.reversion.fin(in.person.size());
         return r;
     }
     [[nodiscard]] legislation::BatchResult service_rg(Year annee, const legislation::ServiceRgIn& in,
@@ -171,6 +181,7 @@ struct LiquidationRows {
     std::vector<Trimestres> trimestres_enfants;
     std::vector<NombreEnfants> nombre_enfants;
     std::vector<NombreEnfants> enfants_eus;
+    std::vector<std::optional<Date>> deces;
     std::vector<std::uint32_t> offsets{0};
     std::vector<Year> annee;
     std::vector<Cents> spc;
@@ -210,6 +221,11 @@ public:
     }
     [[nodiscard]] legislation::BatchResult liquidation_rg(const legislation::LiquidationRgIn& in,
                                                           const legislation::LiquidationRgOut& out) const;
+    /// Déléguée sans enregistrement : aucun banc ne rejoue cette famille.
+    [[nodiscard]] legislation::BatchResult reversion_rg(const legislation::ReversionRgIn& in,
+                                                        const legislation::ReversionRgOut& out) const {
+        return backend_->reversion_rg(in, out);
+    }
     [[nodiscard]] legislation::BatchResult service_rg(Year annee, const legislation::ServiceRgIn& in,
                                                       const legislation::ServiceRgOut& out) const;
 

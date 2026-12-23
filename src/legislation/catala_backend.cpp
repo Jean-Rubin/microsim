@@ -14,9 +14,6 @@ namespace detail {
 // --- Acquisition --------------------------------------------------------------------
 
 namespace {
-const catala_option* contexte_heures(const std::optional<std::chrono::hours>& h) {
-    return h ? some_contexte(to_catala_int(h->count())) : CATALA_NONE;
-}
 const catala_option* contexte_annees(const std::optional<std::chrono::years>& y) {
     return y ? some_contexte(to_catala_int(y->count())) : CATALA_NONE;
 }
@@ -27,7 +24,7 @@ void acquisition_entree(const AcquisitionBatch& b, std::size_t i, RgAcquisition_
     in.RgAcquisition__jours_chomage_indemnise_in = to_catala(b.in->jours_chomage_indemnise[i]);
     in.RgAcquisition__smic_horaire_1er_janvier_in = to_catala(b.valeurs->smic_horaire_1er_janvier);
     in.RgAcquisition__plafond_annuel_in = to_catala(b.valeurs->plafond_annuel);
-    in.RgAcquisition__heures_smic_par_trimestre_in = contexte_heures(b.reforme->heures_smic_par_trimestre);
+    in.RgAcquisition__heures_smic_par_trimestre_in = contexte(b.reforme->heures_smic_par_trimestre);
     in.RgAcquisition__jours_chomage_par_trimestre_in = contexte(b.reforme->jours_chomage_par_trimestre);
     in.RgAcquisition__trimestres_max_par_annee_in = contexte(b.reforme->trimestres_max_par_annee);
 }
@@ -113,6 +110,8 @@ std::optional<LegislationError> liquidation_entree(const LiquidationBatch& b, st
     in.RgLiquidation__trimestres_enfants_in = to_catala(b.in->trimestres_enfants[i]);
     in.RgLiquidation__nombre_enfants_majoration_in = to_catala(b.in->nombre_enfants_majoration[i]);
     in.RgLiquidation__nombre_enfants_eus_in = to_catala(b.in->nombre_enfants_eus[i]);
+    const std::optional<Date>& deces = b.in->date_deces[i];
+    in.RgLiquidation__date_deces_in = deces ? catala_some(to_catala(*deces)) : CATALA_NONE;
     in.RgLiquidation__plafond_annuel_in = to_catala(valeurs->plafond_annuel);
     in.RgLiquidation__decalage_age_ouverture_droits_in = contexte(r.decalage_age_ouverture_droits);
     in.RgLiquidation__decalage_aod_nes_a_partir_du_in = contexte(r.decalage_aod_nes_a_partir_du);

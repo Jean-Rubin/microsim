@@ -183,13 +183,13 @@ template <class T>
 }
 
 /// Nombre de trimestres civils de `annee` entièrement compris entre la date où la
-/// surcote commence à courir (exclue) et la date d'effet (fonction
+/// surcote commence à courir (exclue) et celle où elle s'arrête (fonction
 /// trimestres_civils_apres_ouverture de Rg_liquidation, EAD-010).
-std::int64_t trimestres_civils_apres_ouverture(Year annee, Date debut_surcote, Date effet) {
+std::int64_t trimestres_civils_apres_ouverture(Year annee, Date debut_surcote, Date fin) {
     std::int64_t n = 0;
     for (const unsigned m : {1U, 4U, 7U, 10U}) {
         const Date debut = sys_days{annee / month{m} / day{1}};
-        if (debut > debut_surcote && ajoute_mois(debut, 3) <= effet) {
+        if (debut > debut_surcote && ajoute_mois(debut, 3) <= fin) {
             ++n;
         }
     }
@@ -273,7 +273,12 @@ Issue liquider(const LiquidationRgIn& in, std::size_t i, const BaremesRg& bareme
     const Date debut_surcote =
         surcote_parentale ? ajoute_mois(naissance, age_ouverture - lv.anticipation_surcote_mois) : ouverture;
     const Date annulation = ajoute_mois(naissance, lv.age_annulation_mois);
-    const bool droit_ouvert = effet >= ouverture;
+    // Assuré mort sans pension (R. 353-6) : droit ouvert et taux plein d'office, surcote
+    // arrêtée au décès.
+    const std::optional<Date>& deces = in.date_deces[i];
+    const bool taux_plein_d_office = deces.has_value();
+    const bool droit_ouvert = effet >= ouverture || taux_plein_d_office;
+    const Date fin_surcote = deces && *deces < effet ? *deces : effet;
 
     // Durée d'assurance (cotisés + assimilés + majorations pour enfants) et
     // trimestres de surcote potentiels (cotisés seulement).
@@ -283,7 +288,7 @@ Issue liquider(const LiquidationRgIn& in, std::size_t i, const BaremesRg& bareme
         const std::int64_t cotises = c.trimestres_cotises[k].value();
         duree_assurance += cotises + c.trimestres_assimiles[k].value();
         surcote_potentielle +=
-            std::min(cotises, trimestres_civils_apres_ouverture(c.annee[k], debut_surcote, effet));
+            std::min(cotises, trimestres_civils_apres_ouverture(c.annee[k], debut_surcote, fin_surcote));
     }
 
     // SamRg (R. 351-29, R. 173-3-2) : années antérieures à celle de l'effet, depuis
@@ -320,7 +325,7 @@ Issue liquider(const LiquidationRgIn& in, std::size_t i, const BaremesRg& bareme
     // DecoteRg (R. 351-27) : mois entamés jusqu'à l'annulation, trimestres
     // arrondis par excès, le plus petit des deux manques.
     std::int64_t decote = 0;
-    if (duree_assurance < duree_requise && effet < annulation) {
+    if (!taux_plein_d_office && duree_assurance < duree_requise && effet < annulation) {
         const year_month_day a{annulation};
         const std::int64_t mois = (std::int64_t{static_cast<int>(a.year())} - static_cast<int>(ymd_effet.year())) * 12 +
                                   std::int64_t{static_cast<unsigned>(a.month())} -
@@ -470,7 +475,7 @@ BatchResult NativeBackend::liquidation_rg(const LiquidationRgIn& in, const Liqui
                 const LiquidationRgIn un{in.person.subspan(i, 1), in.date_naissance.subspan(i, 1),
                                          in.date_effet.subspan(i, 1), in.trimestres_enfants.subspan(i, 1),
                                          in.nombre_enfants_majoration.subspan(i, 1),
-                                         in.nombre_enfants_eus.subspan(i, 1),
+                                         in.nombre_enfants_eus.subspan(i, 1), in.date_deces.subspan(i, 1),
                                          CarriereRg{offsets, c.annee.subspan(first, len),
                                                     c.salaire_porte_au_compte.subspan(first, len),
                                                     c.trimestres_cotises.subspan(first, len),

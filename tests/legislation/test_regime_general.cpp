@@ -86,6 +86,7 @@ struct LotLiquidation {
     std::vector<Trimestres> trimestres_enfants;
     std::vector<NombreEnfants> nombre_enfants;
     std::vector<NombreEnfants> enfants_eus;
+    std::vector<std::optional<Date>> deces;
     std::vector<std::uint32_t> offsets{0};
     std::vector<Year> annee;
     std::vector<Cents> salaire;
@@ -107,13 +108,15 @@ struct LotLiquidation {
 
     /// Ajoute une personne ; renvoie son rang dans le lot.
     std::size_t add(Date n, Date e, const std::vector<Tranche>& carriere, Trimestres enfants = Trimestres{0},
-                    NombreEnfants nombre = NombreEnfants{0}, NombreEnfants eus = NombreEnfants{0}) {
+                    NombreEnfants nombre = NombreEnfants{0}, NombreEnfants eus = NombreEnfants{0},
+                    std::optional<Date> mort = std::nullopt) {
         person.push_back(PersonId{static_cast<std::uint32_t>(person.size() + 100)});
         naissance.push_back(n);
         effet.push_back(e);
         trimestres_enfants.push_back(enfants);
         nombre_enfants.push_back(nombre);
         enfants_eus.push_back(eus);
+        deces.push_back(mort);
         for (const Tranche& t : carriere) {
             for (int y = t.debut; y <= t.fin; ++y) {
                 annee.emplace_back(y);
@@ -139,7 +142,7 @@ struct LotLiquidation {
     }
 
     [[nodiscard]] LiquidationRgIn in() const {
-        return LiquidationRgIn{person, naissance, effet, trimestres_enfants, nombre_enfants, enfants_eus,
+        return LiquidationRgIn{person, naissance, effet, trimestres_enfants, nombre_enfants, enfants_eus, deces,
                                CarriereRg{offsets, annee, salaire, cotises, assimiles}};
     }
     [[nodiscard]] LiquidationRgOut out() {
@@ -484,6 +487,34 @@ TEMPLATE_TEST_CASE("Régime général : majoration de 10 % et montants pour la r
     }
 }
 
+TEMPLATE_TEST_CASE("Régime général : assuré mort sans pension (cas 18)", "[fast][legislation]", CatalaBackend,
+                   NativeBackend) {
+    const TestType backend{baremes()};
+    LotLiquidation lot;
+    const std::vector<Tranche> carriere{{1996, 2025, k20000, 4}};
+    const std::size_t mort = lot.add(date(1964, 1, 15), date(2026, 6, 1), carriere, Trimestres{0}, NombreEnfants{0},
+                                     NombreEnfants{0}, date(2026, 5, 20));
+    const std::size_t vivant = lot.add(date(1964, 1, 15), date(2026, 6, 1), carriere);
+    const std::size_t en_surcote = lot.add(date(1958, 6, 20), date(2026, 7, 1), {{1980, 2022, k20000, 4}},
+                                           Trimestres{16}, NombreEnfants{0}, NombreEnfants{0}, date(2022, 11, 10));
+    REQUIRE(lot.run(backend).has_value());
+    CHECK(lot.statut[mort] == StatutLiquidation::Liquidee);
+    CHECK(lot.aod[mort] == date(2027, 1, 15));
+    CHECK(lot.requise[mort] == Trimestres{171});
+    CHECK(lot.decote[mort] == Trimestres{0});
+    CHECK(lot.taux[mort] == Taux{50'000});
+    CHECK(lot.pension[mort] == Cents{77'029});
+    CHECK(lot.base[mort] == Cents{77'029});
+    CHECK(lot.base_taux_plein[mort] == Cents{77'029});
+    CHECK(lot.statut[vivant] == StatutLiquidation::DroitNonOuvert);
+    CHECK(lot.pension[vivant] == Cents{0});
+    CHECK(lot.duree[en_surcote] == Trimestres{188});
+    CHECK(lot.surcote[en_surcote] == Trimestres{9});
+    CHECK(lot.base[en_surcote] == Cents{147'790});
+    CHECK(lot.montant_surcote[en_surcote] == Cents{16'626});
+    CHECK(lot.pension[en_surcote] == Cents{164'416});
+}
+
 TEMPLATE_TEST_CASE("Régime général : trimestres pour enfants, cas types", "[fast][legislation]", CatalaBackend,
                    NativeBackend) {
     // Cas 1 à 3 de test_rg_enfants.catala_fr.
@@ -767,6 +798,27 @@ TEST_CASE("Barèmes RG : chargement et erreurs", "[fast][legislation]") {
         CHECK(r.error().ligne == 3);
         CHECK(r.error().message == "source absente");
     }
+    SECTION("série datée de la réversion : dates croissantes et montants positifs") {
+        const auto publies = std::filesystem::path{MICROSIM_LEGISLATION_DIR} / "baremes";
+        const auto dir = std::filesystem::temp_directory_path() / "microsim_test_baremes_reversion";
+        std::filesystem::remove_all(dir);
+        std::filesystem::create_directories(dir);
+        for (const char* f : {"pass_smic.csv", "coefficients_salaires.csv", "reversion_plafond_majoration.csv"}) {
+            std::filesystem::copy_file(publies / f, dir / f);
+        }
+        const auto ligne_en_erreur = [&](const char* texte) {
+            std::ofstream{dir / "reversion_minimum.csv"} << texte;
+            const auto r = charger_baremes_rg(dir);
+            REQUIRE_FALSE(r.has_value());
+            CHECK(r.error().fichier.filename() == "reversion_minimum.csv");
+            return r.error().ligne;
+        };
+        CHECK(ligne_en_erreur("2020-01-01;347846;s\n2020-01-01;349237;s\n") == 2);
+        CHECK(ligne_en_erreur("2020-01-01;0;s\n") == 1);
+        CHECK(ligne_en_erreur("2020-02-30;347846;s\n") == 1);
+        CHECK(ligne_en_erreur("# vide\n") == 0);
+        std::filesystem::remove_all(dir);
+    }
 }
 
 TEMPLATE_TEST_CASE("Régime général : salaires de l'année de la date d'effet (cas 1 bis)",
@@ -856,6 +908,17 @@ TEST_CASE("Barèmes construits à partir des hypothèses macro (EAD-015)", "[fas
     CHECK(b->revalorisation(Year{2022}) == Coefficient{1020});
     CHECK(b->revalorisation(Year{2024}) == Coefficient{1010});
 
+    // Séries de la réversion : 3 478,46 € et 2 613,81 € en 2020, puis +2 % aux 1ers
+    // janvier 2022 et 2023, +1 % en 2024, tronqués : 3 548,0292 → 3 548,02 € ;
+    // 3 618,9804 → 3 618,98 € ; 3 655,1698 → 3 655,16 €. 2 666,0862 → 2 666,08 €.
+    CHECK(montant_en_vigueur(b->reversion_minimum, date(2017, 12, 31)) == std::nullopt);
+    CHECK(montant_en_vigueur(b->reversion_minimum, date(2018, 1, 1)) == Cents{347'846});
+    CHECK(montant_en_vigueur(b->reversion_minimum, date(2021, 12, 1)) == Cents{347'846});
+    CHECK(montant_en_vigueur(b->reversion_minimum, date(2022, 1, 1)) == Cents{354'802});
+    CHECK(montant_en_vigueur(b->reversion_minimum, date(2023, 7, 1)) == Cents{361'898});
+    CHECK(montant_en_vigueur(b->reversion_minimum, date(2024, 1, 1)) == Cents{365'516});
+    CHECK(montant_en_vigueur(b->reversion_plafond_majoration, date(2022, 1, 1)) == Cents{266'608});
+
     // Croissance nulle : euros de 2020 constants partout.
     const macro::IndicesMacro zero{macro::croissance_nulle(), Year{1930}, Year{2070}};
     auto c = baremes_depuis_hypotheses(baremes(), zero, Year{1931}, Year{2070});
@@ -863,6 +926,12 @@ TEST_CASE("Barèmes construits à partir des hypothèses macro (EAD-015)", "[fas
     CHECK(c->valeurs(Year{2070})->plafond_annuel == Cents{4'113'600});
     CHECK(coefficient(*c->table(date(2070, 3, 1)), Year{1931}) == Coefficient{1000});
     CHECK(c->revalorisation(Year{2050}) == Coefficient{1000});
+    CHECK(montant_en_vigueur(c->reversion_minimum, date(2070, 12, 1)) == Cents{347'846});
+
+    // Année de base antérieure aux séries de la réversion : erreur.
+    BaremesRg tardif = baremes();
+    tardif.reversion_minimum = {MontantDateRg{date(2020, 1, 2), Cents{347'846}}};
+    CHECK_FALSE(baremes_depuis_hypotheses(tardif, idx, Year{2018}, Year{2024}).has_value());
 
     // Indices trop courts : erreur, pas d'extrapolation.
     CHECK_FALSE(baremes_depuis_hypotheses(baremes(), idx, Year{2017}, Year{2024}).has_value());

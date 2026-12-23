@@ -173,6 +173,11 @@ Date to_date(CATALA_DATE d) {
     return std::chrono::sys_days{ymd};
 }
 
+std::optional<Date> to_optional_date(const CATALA_OPTION(CATALA_DATE) d) {
+    return d->code == catala_option_none ? std::nullopt
+                                         : std::optional<Date>{to_date(static_cast<CATALA_DATE>(d->payload))};
+}
+
 std::optional<Taux> to_taux(CATALA_DEC v) {
     // Les mpz_t sont des structures C : rien à détruire si une erreur Catala
     // survenait (aucune ne peut survenir ici). Leur mémoire vient du tas Catala.

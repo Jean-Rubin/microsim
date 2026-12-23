@@ -215,6 +215,20 @@ constexpr void describe(V& v, ReformeRg& p) {
             "effet à compter du 1/9/2026 (1)");
     v.field("reduction_annees_sam_plusieurs_enfants", p.reduction_annees_sam_plusieurs_enfants,
             "années retranchées pour deux enfants ou plus (2)");
+    v.field("reversion_effet_a_partir_du", p.reversion_effet_a_partir_du,
+            "leviers de la réversion : réversions prenant effet à compter de cette date, un 1er janvier, "
+            "après T0 (obligatoire avec l'un d'eux)");
+    v.field("plafond_ressources_reversion", p.plafond_ressources_reversion, "réversion : condition de ressources");
+    v.field("taux_reversion", p.taux_reversion, "taux de réversion, cent-millièmes (54 % = 54000)");
+    v.field("age_reversion", p.age_reversion, "réversion : âge minimal, en mois (55 ans = 660)");
+    v.field("heures_smic_plafond_reversion", p.heures_smic_plafond_reversion,
+            "réversion : plafond annuel de ressources d'une personne seule, en heures de SMIC (2080)");
+    v.field("coefficient_menage_reversion", p.coefficient_menage_reversion,
+            "réversion : plafond d'un ménage, en part de celui d'une personne seule, cent-millièmes (1,6 = 160000)");
+    v.field("abattement_activite_reversion", p.abattement_activite_reversion,
+            "réversion : abattement sur les revenus d'activité dès 55 ans, cent-millièmes (30 % = 30000)");
+    v.field("taux_majoration_reversion", p.taux_majoration_reversion,
+            "réversion : majoration à l'âge du taux plein automatique, cent-millièmes (11,1 % = 11100)");
     v.field("sous_indexation", p.sous_indexation, "points retranchés au coefficient de revalorisation, cent-millièmes");
 }
 

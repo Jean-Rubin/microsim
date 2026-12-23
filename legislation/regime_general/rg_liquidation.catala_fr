@@ -53,6 +53,9 @@ déclaration champ d'application LiquidationRg:
   entrée nombre_enfants_majoration contenu entier
   # Enfants eus par l'assuré, qu'il les ait élevés ou non.
   entrée nombre_enfants_eus contenu entier
+  # Assuré mort sans avoir demandé sa pension : elle est calculée pour la réversion
+  # de son conjoint. Absent pour un départ.
+  entrée date_deces contenu optionnel de date
   # Plafond annuel de la sécurité sociale de l'année de la date d'effet.
   entrée plafond_annuel contenu argent
 
@@ -76,6 +79,7 @@ déclaration champ d'application LiquidationRg:
   contexte reduction_annees_sam_plusieurs_enfants contenu entier
 
   interne nombre_annees_sam_retenu contenu entier
+  interne taux_plein_d_office contenu booléen
   interne parametres contenu Rg_parametres.ParametresGeneration
   interne decalage_aod_applique contenu durée
   interne date_annulation_decote contenu date
@@ -86,6 +90,7 @@ déclaration champ d'application LiquidationRg:
   interne age_ouverture_droits contenu durée
   interne surcote_parentale contenu booléen
   interne date_debut_surcote contenu date
+  interne date_fin_surcote contenu date
   interne trimestres_surcote_potentiels contenu entier
   interne pension_base_annuelle contenu décimal
   interne maximum_annuel contenu décimal
@@ -219,7 +224,34 @@ n'est pas un premier du mois est une erreur de l'appelant.
 champ d'application LiquidationRg:
   assertion (Date.accès_jour de date_effet) = 1
 
-  définition droit_ouvert égal à date_effet >= date_ouverture_droits
+  définition droit_ouvert égal à
+    date_effet >= date_ouverture_droits ou taux_plein_d_office
+```
+
+## Assuré mort sans pension
+
+La réversion se calcule sur la pension dont l'assuré « eût bénéficié » (article D. 353-1
+CSS, LEGIARTI000053356066). S'il est mort avant l'âge du taux plein automatique, c'est la
+pension « qui lui aurait été allouée au titre de l'inaptitude » (article R. 353-6,
+LEGIARTI000024113077) : elle est au taux plein, **d'office**, sans condition d'âge ni de
+durée. Après cet âge, le taux plein est acquis de toute façon. La date de décès,
+`date_deces`, ouvre donc le droit et donne le taux plein dans tous les cas.
+
+La pension est calculée à la date d'effet de la réversion, avec les règles alors en
+vigueur (circulaire CNAV n° 2018-04, § 5) et les barèmes de la génération du défunt
+(`docs/sources-J2.md`, § 6). La durée s'arrête au dernier jour du trimestre civil qui
+précède le décès (même circulaire) : l'appelant arrête le compte à cette date, et la
+surcote ne compte aucun trimestre civil fini après le décès.
+
+L'inaptitude et l'invalidité d'un assuré vivant (EAD-006) donneraient aussi le taux plein
+d'office, mais pas l'ouverture du droit avant l'âge.
+
+```catala
+champ d'application LiquidationRg:
+  définition taux_plein_d_office égal à
+    selon date_deces sous forme
+    -- Présent contenu d: vrai
+    -- Absent: faux
 ```
 
 ## Durée d'assurance
@@ -290,8 +322,10 @@ champ d'application LiquidationRg:
     -- taux_plein: taux_plein
     -- coefficient_minoration_par_trimestre: coefficient_minoration_par_trimestre
   }
-  définition trimestres_decote égal à decote.trimestres_decote
-  définition taux égal à decote.taux
+  définition trimestres_decote égal à
+    si taux_plein_d_office alors 0 sinon decote.trimestres_decote
+  définition taux égal à
+    si taux_plein_d_office alors taux_plein sinon decote.taux
 ```
 
 Le calcul lui-même, dans `DecoteRg` :
@@ -492,13 +526,13 @@ déclaration trimestres_civils_apres_ouverture
   dépend de
     annee contenu entier,
     date_debut contenu date,
-    date_effet contenu date
+    date_fin contenu date
   égal à
     nombre de
       (liste de m parmi [1; 4; 7; 10]
          tel que
            soit debut égal à Date.depuis_année_mois_jour de annee, m, 1 dans
-           debut > date_debut et debut + 3 mois <= date_effet)
+           debut > date_debut et debut + 3 mois <= date_fin)
 ```
 
 ```catala
@@ -516,12 +550,17 @@ champ d'application LiquidationRg:
     alors date_naissance + (age_ouverture_droits - anticipation_surcote_parentale)
     sinon date_ouverture_droits
 
+  définition date_fin_surcote égal à
+    selon date_deces sous forme
+    -- Présent contenu d: (si d < date_effet alors d sinon date_effet)
+    -- Absent: date_effet
+
   définition trimestres_surcote_potentiels égal à
     Entier.somme de
       (transforme chaque l parmi carriere en
          Entier.min de l.trimestres_cotises,
            (trimestres_civils_apres_ouverture de
-              l.annee, date_debut_surcote, date_effet))
+              l.annee, date_debut_surcote, date_fin_surcote))
 
   définition trimestres_surcote égal à
     si droit_ouvert
@@ -612,7 +651,7 @@ La réversion du conjoint survivant se calcule sur la pension de l'assuré avant
 maximum et hors majoration de 10 %, surcote comprise ; la surcote est comptée à
 part (circulaire CNAV n° 2018-04, § 5). Si l'assuré meurt avant l'âge du taux plein
 automatique, l'article R. 353-6 CSS retient le taux plein : sa pension vaut alors
-ce qu'elle aurait valu sans décote (`docs/sources-J2.md`, § 3 et 6).
+ce qu'elle aurait valu sans décote (`Rg_reversion` ; `docs/sources-J2.md`, § 3 et 6).
 
 Trois montants mensuels sont donc rendus avec la pension :
 

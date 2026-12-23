@@ -1,0 +1,624 @@
+# Régime général : pension de réversion
+
+> Module Rg_reversion
+
+> Usage de Rg_parametres
+
+Ce module calcule la pension de réversion que le conjoint ou l'ex-conjoint d'un
+assuré décédé reçoit du régime général (articles L. 353-1 à L. 353-6 du code de la
+sécurité sociale, CSS). Les versions lues et les liens entre textes sont dans
+`docs/sources-J2.md`, § 3.
+
+Une exécution porte sur **un bénéficiaire et un défunt**, à une date de calcul : la
+date d'effet de la réversion, ou une date de révision. La pension du défunt vient de
+`Rg_liquidation` (« Montants pour la réversion ») ; elle est transmise revalorisée
+jusqu'à la date de calcul.
+
+Aucun texte ne donne l'ordre complet du calcul. Il est reconstitué :
+
+1. pension du défunt, à 50 % s'il est mort avant l'âge du taux plein automatique ;
+2. ouverture : âge, et ressources **sans** la réversion au plus égales au plafond ;
+3. part du bénéficiaire : 54 % de cette pension, selon la durée de son mariage ;
+4. minimum, réduit en soixantièmes puis comme la durée du mariage ;
+5. réduction du dépassement du plafond de ressources ;
+6. maximum, réduit comme la durée du mariage ;
+7. majoration de 10 % pour enfants ;
+8. majoration de 11,1 %.
+
+L'étape 5 précède l'étape 6 : la circulaire CNAV n° 105/90, § 22, compare au
+maximum le montant déjà réduit.
+
+Hors champ, chacun inscrit au registre `docs/ecarts-au-droit.md` : pensions
+complémentaires et patrimoine dans les ressources (EAD-024), majoration pour enfant à
+charge (L. 353-5), assuré disparu (L. 353-2) et pension d'invalidité de veuve ou de
+veuf (EAD-025), demande supposée immédiate (EAD-026).
+
+```catala-metadata
+# Mariage du défunt avec un ayant droit, vivant à la date de calcul.
+déclaration structure Mariage:
+  donnée debut contenu date
+  # Divorce, ou décès de l'assuré.
+  donnée fin contenu date
+  donnée est_celui_du_beneficiaire contenu booléen
+
+# Ressources du bénéficiaire, ou de son ménage, sur une période de référence.
+déclaration structure Ressources:
+  # Revenus d'activité du bénéficiaire perçus à compter du premier jour du mois
+  # qui suit ses 55 ans : soumis à l'abattement.
+  donnée activite_abattable contenu argent
+  # Toutes les autres ressources retenues.
+  donnée autres contenu argent
+
+# Valeurs du droit en vigueur, hors du champ d'une réforme.
+déclaration taux_en_vigueur contenu décimal égal à 54 %
+déclaration age_en_vigueur contenu durée égal à 55 an
+déclaration heures_smic_du_plafond_en_vigueur contenu entier égal à 2080
+déclaration coefficient_menage_en_vigueur contenu décimal égal à 1,6
+déclaration abattement_activite_en_vigueur contenu décimal égal à 30 %
+déclaration taux_majoration_en_vigueur contenu décimal égal à 11,1 %
+
+déclaration champ d'application ReversionRg:
+  # Défunt.
+  entrée date_naissance_defunt contenu date
+  entrée date_deces contenu date
+  entrée duree_assurance_defunt contenu entier
+  # Montants mensuels de `LiquidationRg`, revalorisés jusqu'à la date de calcul.
+  entrée pension_base contenu argent
+  entrée pension_base_taux_plein contenu argent
+  entrée montant_surcote contenu argent
+  entrée mariages contenu liste de Mariage
+
+  # Bénéficiaire.
+  entrée date_naissance contenu date
+  entrée date_effet contenu date
+  entrée date_calcul contenu date
+  # Marié, partenaire de PACS ou concubin à la date de calcul.
+  entrée en_menage contenu booléen
+  # Trois mois, puis douze mois civils précédant la date de calcul.
+  entrée ressources_trimestre contenu Ressources
+  entrée ressources_annee contenu Ressources
+  # Réversions de base dues au titre d'autres défunts : montant mensuel avant
+  # réduction pour ressources.
+  entrée autres_reversions contenu argent
+  # Le bénéficiaire a des droits propres à pension qu'il n'a pas encore demandés.
+  entrée droits_personnels_en_attente contenu booléen
+  # Date d'effet de sa dernière pension de droit propre, s'il en a une.
+  entrée date_derniere_pension_personnelle contenu optionnel de date
+  entrée nombre_enfants_eus contenu entier
+  # Réversion devenue définitive ; montant réduit à titre définitif, s'il l'a été,
+  # revalorisé jusqu'à la date de calcul.
+  entrée reversion_definitive contenu booléen
+  entrée montant_reduit_definitif contenu optionnel de argent
+  # Pensions des trois mois précédant la date de calcul, majorations de 10 %
+  # comprises, réversion calculée ici exclue ; et, parmi elles, les réversions qui
+  # donnent aussi droit à la majoration de 11,1 %, pour leur montant sans majoration.
+  entrée pensions_trimestre contenu argent
+  entrée reversions_majorables_trimestre contenu argent
+
+  # Barèmes : au 1er janvier de l'année de la date de calcul, puis à cette date.
+  entrée smic_horaire_1er_janvier contenu argent
+  entrée plafond_annuel contenu argent
+  entrée minimum_annuel contenu argent
+  entrée plafond_trimestriel_majoration contenu argent
+
+  # Leviers de réforme paramétrique (SPEC.md § 7.5). Par défaut, le droit en vigueur.
+  # Les sept premiers ne visent que les réversions prenant effet à compter de
+  # `reforme_effet_a_partir_du`.
+  contexte taux_reversion contenu décimal
+  contexte age_reversion contenu durée
+  contexte heures_smic_du_plafond contenu entier
+  contexte coefficient_menage contenu décimal
+  contexte abattement_activite contenu décimal
+  contexte taux_majoration_reversion contenu décimal
+  contexte plafond_de_ressources_applique contenu booléen
+  contexte reforme_effet_a_partir_du contenu date
+  # Leviers partagés avec `LiquidationRg`.
+  contexte age_annulation_decote_defunt contenu durée
+  contexte age_annulation_decote_beneficiaire contenu durée
+  contexte decalage_age_ouverture_droits contenu durée
+  contexte decalage_aod_nes_a_partir_du contenu date
+  contexte decalage_aod_effet_a_partir_du contenu date
+  contexte taux_maximum_pension contenu décimal
+  contexte nombre_enfants_majoration_pension contenu entier
+  contexte taux_majoration_enfants contenu décimal
+
+  interne reforme_applicable contenu booléen
+  interne taux_applique contenu décimal
+  interne age_applique contenu durée
+  interne heures_appliquees contenu entier
+  interne coefficient_menage_applique contenu décimal
+  interne abattement_applique contenu décimal
+  interne taux_majoration_applique contenu décimal
+  interne plafond_oppose contenu booléen
+
+  interne parametres_defunt contenu Rg_parametres.ParametresGeneration
+  interne parametres_beneficiaire contenu Rg_parametres.ParametresGeneration
+  interne mois_suivant_le_deces contenu date
+  interne effet_en_vigueur contenu date
+  interne effet_apres_reforme contenu date
+  interne mois_de_mariage contenu entier
+  interne mois_de_tous_les_mariages contenu entier
+  interne part contenu décimal
+  interne pension_du_defunt contenu argent
+  interne minimum_mensuel contenu décimal
+  interne montant_calcule contenu décimal
+  interne maximum_mensuel contenu décimal
+  interne ressources_mensuelles contenu décimal
+  interne depassement contenu décimal
+  interne montant_apres_reduction contenu décimal
+  interne age_ouverture_droits_beneficiaire contenu durée
+  interne majoration_theorique contenu argent
+  interne depassement_majoration contenu argent
+
+  # La date d'effet respecte le décès et l'âge ; les ressources, le plafond.
+  résultat date_effet_recevable contenu booléen
+  résultat ressources_admises contenu booléen
+  # Première date d'effet possible, ressources mises à part.
+  résultat date_effet_au_plus_tot contenu date
+  résultat plafond_ressources contenu argent
+  résultat maximum_annuel contenu argent
+  # Montants mensuels. Avant ressources : étapes 1 à 4 ; après : étape 5.
+  résultat montant_avant_ressources contenu argent
+  résultat montant_apres_ressources contenu argent
+  résultat reduite contenu booléen
+  # Étape 6, puis majorations et total servi.
+  résultat montant contenu argent
+  résultat majoration_enfants contenu argent
+  résultat majoration_reversion contenu argent
+  résultat pension_mensuelle contenu argent
+  # Date à partir de laquelle la réversion n'est plus révisable, si elle est connue.
+  résultat date_definitive contenu optionnel de date
+```
+
+## Dates et champ de la réforme
+
+La réversion prend effet le premier jour d'un mois (article R. 353-7 CSS,
+LEGIARTI000020082988), comme sa révision (article R. 353-1-1,
+LEGIARTI000053335692).
+
+**Réforme fictive, pas du droit** : les leviers propres à la réversion ne visent que les
+réversions prenant effet à compter de `reforme_effet_a_partir_du`. Les autres restent au
+droit en vigueur, même quand elles sont révisées plus tard. Par défaut, cette date
+est très ancienne : un levier donné seul vise toutes les réversions.
+
+```catala
+champ d'application ReversionRg:
+  date arrondi inférieur
+
+  assertion (Date.accès_jour de date_effet) = 1
+  assertion (Date.accès_jour de date_calcul) = 1
+  assertion date_calcul >= date_effet
+
+  définition reforme_effet_a_partir_du égal à |1800-01-01|
+  définition taux_reversion égal à taux_en_vigueur
+  définition age_reversion égal à age_en_vigueur
+  définition heures_smic_du_plafond égal à heures_smic_du_plafond_en_vigueur
+  définition coefficient_menage égal à coefficient_menage_en_vigueur
+  définition abattement_activite égal à abattement_activite_en_vigueur
+  définition taux_majoration_reversion égal à taux_majoration_en_vigueur
+  définition plafond_de_ressources_applique égal à vrai
+
+  définition reforme_applicable égal à date_effet >= reforme_effet_a_partir_du
+  définition taux_applique égal à
+    si reforme_applicable alors taux_reversion sinon taux_en_vigueur
+  définition age_applique égal à
+    si reforme_applicable alors age_reversion sinon age_en_vigueur
+  définition heures_appliquees égal à
+    si reforme_applicable alors heures_smic_du_plafond
+    sinon heures_smic_du_plafond_en_vigueur
+  définition coefficient_menage_applique égal à
+    si reforme_applicable alors coefficient_menage sinon coefficient_menage_en_vigueur
+  définition abattement_applique égal à
+    si reforme_applicable alors abattement_activite sinon abattement_activite_en_vigueur
+  définition taux_majoration_applique égal à
+    si reforme_applicable alors taux_majoration_reversion sinon taux_majoration_en_vigueur
+  définition plafond_oppose égal à
+    non reforme_applicable ou plafond_de_ressources_applique
+
+  définition parametres_defunt égal à
+    résultat de Rg_parametres.ParametresGeneration avec {
+      -- date_naissance: date_naissance_defunt
+      -- date_effet: date_effet
+    }
+  définition parametres_beneficiaire égal à
+    résultat de Rg_parametres.ParametresGeneration avec {
+      -- date_naissance: date_naissance
+      -- date_effet: date_calcul
+    }
+  définition age_annulation_decote_defunt égal à parametres_defunt.age_annulation_decote
+  définition age_annulation_decote_beneficiaire égal à
+    parametres_beneficiaire.age_annulation_decote
+```
+
+## Ouverture du droit : mariage et âge
+
+Article L. 353-1 CSS (LEGIARTI000047453693) : « En cas de décès de l'assuré, son
+conjoint survivant a droit à une pension de réversion », sous condition d'âge et de
+ressources. Le conjoint divorcé y est assimilé (article L. 353-3,
+LEGIARTI000006742651). Le mariage est nécessaire ; sa durée ne compte que pour le
+partage. Le remariage du survivant est sans effet sur le droit depuis le 1er juillet
+2004 (circulaire CNAV n° 2005-17, § 13) : il ne change que les ressources à retenir.
+
+L'âge est de 55 ans (article D. 353-3, LEGIARTI000020090020).
+
+La date d'effet est au plus tôt le premier jour du mois qui suit le décès, si la
+demande est faite dans l'année, et ne précède pas l'âge requis (R. 353-7). Le modèle
+suppose la demande immédiate (EAD-026). Comme pour la pension de droit propre, une
+personne née le premier d'un mois peut l'obtenir à cette date même.
+
+```catala-metadata
+# Premier jour du mois qui suit celui de d.
+déclaration premier_du_mois_suivant contenu date
+  dépend de d contenu date
+  égal à
+    (Date.depuis_année_mois_jour de (Date.accès_année de d), (Date.accès_mois de d), 1)
+      + 1 mois
+
+# Premier jour d'un mois postérieur ou égal à d.
+déclaration premier_du_mois_a_partir_de contenu date
+  dépend de d contenu date
+  égal à
+    si (Date.accès_jour de d) = 1 alors d
+    sinon (premier_du_mois_suivant de d)
+```
+
+```catala
+champ d'application ReversionRg:
+  définition mois_suivant_le_deces égal à premier_du_mois_suivant de date_deces
+
+  définition date_effet_recevable égal à
+    date_effet >= mois_suivant_le_deces
+      et date_effet >= date_naissance + age_applique
+
+  définition effet_en_vigueur égal à
+    soit age_atteint égal à
+      premier_du_mois_a_partir_de de (date_naissance + age_en_vigueur) dans
+    si age_atteint > mois_suivant_le_deces alors age_atteint sinon mois_suivant_le_deces
+
+  définition effet_apres_reforme égal à
+    soit age_atteint égal à
+      premier_du_mois_a_partir_de de (date_naissance + age_reversion) dans
+    soit entree_en_vigueur égal à
+      premier_du_mois_a_partir_de de reforme_effet_a_partir_du dans
+    soit plus_tard égal à
+      si age_atteint > mois_suivant_le_deces alors age_atteint
+      sinon mois_suivant_le_deces dans
+    si plus_tard > entree_en_vigueur alors plus_tard sinon entree_en_vigueur
+
+  # Le droit en vigueur s'applique tant que l'effet précède la réforme.
+  définition date_effet_au_plus_tot égal à
+    si effet_en_vigueur < reforme_effet_a_partir_du alors effet_en_vigueur
+    sinon effet_apres_reforme
+```
+
+## Pension du défunt
+
+Article D. 353-1 CSS (LEGIARTI000053356066) : la réversion est égale à 54 % de la
+pension principale dont le défunt « bénéficiait ou eût bénéficié ». Cette pension
+est prise avant minimum et maximum, hors majoration de 10 %, surcote comprise
+(circulaire CNAV n° 2018-04, § 5), et revalorisée.
+
+Article R. 353-6 CSS (LEGIARTI000024113077) : si l'assuré est mort **avant l'âge du
+taux plein automatique**, la pension retenue est celle qu'il aurait eue au titre de
+l'inaptitude, donc à 50 %. L'article vise « le pensionné ou le titulaire de
+droits » : le modèle l'applique aussi au défunt déjà parti avec une décote, ce que la CNAV
+ne fait pas (EAD-027). Un défunt mort sans pension est liquidé par `LiquidationRg` avec
+la date de son décès, donc au taux plein.
+
+```catala
+champ d'application ReversionRg:
+  définition pension_du_defunt égal à
+    si date_deces < date_naissance_defunt + age_annulation_decote_defunt
+    alors pension_base_taux_plein
+    sinon pension_base
+```
+
+## Partage entre les ayants droit
+
+Article L. 353-3 CSS : la pension est partagée entre le conjoint survivant et les
+conjoints divorcés « au prorata de la durée respective de chaque mariage ». Au décès
+de l'un d'eux, sa part accroît celle des autres : l'appelant retire alors ses mariages
+de la liste, à compter du premier jour du mois suivant.
+
+Article R. 353-4 CSS (LEGIARTI000006749411) : la durée de chaque mariage est
+déterminée de date à date et arrondie au nombre inférieur de mois.
+
+Deux mariages avec la même personne s'ajoutent. Si tous les mariages durent moins d'un
+mois, la règle ne donne rien : les parts sont alors égales, par mariage.
+
+```catala-metadata
+déclaration mois_entiers contenu entier
+  dépend de debut contenu date, fin contenu date
+  égal à
+    ((Date.accès_année de fin) - (Date.accès_année de debut)) * 12
+      + (Date.accès_mois de fin) - (Date.accès_mois de debut)
+      - (si (Date.accès_jour de fin) < (Date.accès_jour de debut) alors 1 sinon 0)
+```
+
+```catala
+champ d'application ReversionRg:
+  # Sans mariage avec le défunt, il n'y a pas de droit : erreur de l'appelant.
+  assertion nombre de (liste de m parmi mariages tel que m.est_celui_du_beneficiaire) >= 1
+
+  définition mois_de_mariage égal à
+    Entier.somme de
+      (transforme chaque m parmi
+         (liste de m parmi mariages tel que m.est_celui_du_beneficiaire)
+       en (mois_entiers de m.debut, m.fin))
+
+  définition mois_de_tous_les_mariages égal à
+    Entier.somme de
+      (transforme chaque m parmi mariages en (mois_entiers de m.debut, m.fin))
+
+  définition part égal à
+    si mois_de_tous_les_mariages = 0
+    alors
+      (décimal de
+         (nombre de (liste de m parmi mariages tel que m.est_celui_du_beneficiaire)))
+        / (décimal de (nombre de mariages))
+    sinon
+      (décimal de mois_de_mariage) / (décimal de mois_de_tous_les_mariages)
+```
+
+## Minimum
+
+Articles L. 353-1 et D. 353-1 CSS : la réversion ne peut être inférieure à un
+minimum, réduit à autant de soixantièmes que le défunt avait de trimestres
+d'assurance, s'il en avait moins de soixante. En cas de partage, chaque part est
+comparée au minimum et au maximum réduits comme la durée du mariage (circulaire
+CNAV n° 105/90, § 3). La durée tous régimes est confondue avec la durée au régime
+général (EAD-012).
+
+Une réversion réduite à titre définitif n'est plus comparée au minimum : c'est le
+montant réduit qui est revalorisé (circulaire n° 105/90, § 21 et 22).
+
+```catala
+champ d'application ReversionRg:
+  définition minimum_mensuel égal à
+    (minimum_annuel / 1 €) / 12,0
+      * (décimal de (Entier.min de duree_assurance_defunt, 60)) / 60,0
+      * part
+
+  définition montant_calcule égal à
+    selon montant_reduit_definitif sous forme
+    -- Présent contenu m: m / 1 €
+    -- Absent:
+        Décimal.max de
+          (((pension_du_defunt + montant_surcote) / 1 €) * taux_applique * part),
+          minimum_mensuel
+
+  définition montant_avant_ressources égal à
+    si date_effet_recevable alors 1 € * montant_calcule sinon 0 €
+```
+
+## Ressources
+
+**Plafond** : article D. 353-1-1 CSS (LEGIARTI000006736552) : 2 080 fois le SMIC horaire
+en vigueur au 1er janvier ; 1,6 fois ce montant pour un ménage. Forment un ménage les
+époux, les partenaires de PACS et les concubins (article R. 815-27).
+
+**Période** : article R. 353-1 CSS (LEGIARTI000038790257). Les ressources des trois mois
+civils précédant la date d'effet sont comparées au quart du plafond. Si elles le
+dépassent, on compare celles des douze mois au plafond. À la révision, seuls comptent
+les trois derniers mois (circulaire CNAV n° 2005-17, § 321).
+
+**Abattement** : les revenus d'activité du survivant de 55 ans ou plus sont réduits de
+30 % ; ni les revenus de remplacement, ni ceux du nouveau conjoint ne le sont
+(circulaire n° 2005-17, § 1442).
+
+**Ressources exclues** : les réversions du régime général, seulement pour ouvrir
+le droit (circulaire n° 2005-17, § 142 ; article R. 173-17) ; les ressources du défunt ;
+la majoration de 10 % des pensions du survivant (lettre ministérielle du
+22 mars 2005, EAD-027). L'appelant ne les transmet pas.
+
+**Réduction** : article L. 353-1, dernier alinéa : lorsque la réversion et les
+ressources dépassent le plafond, la réversion est réduite du dépassement
+(circulaire n° 2005-17, § 31). Les ressources sont celles de la période qui a ouvert le
+droit, en moyenne mensuelle. S'il y a plusieurs réversions, le dépassement est réparti
+entre elles selon leur montant avant réduction (EAD-024).
+
+```catala-metadata
+déclaration ressources_retenues contenu décimal
+  dépend de r contenu Ressources, abattement contenu décimal
+  égal à
+    (r.activite_abattable / 1 €) * (1,0 - abattement) + r.autres / 1 €
+```
+
+```catala
+champ d'application ReversionRg:
+  définition plafond_ressources égal à
+    smic_horaire_1er_janvier
+      * ((décimal de heures_appliquees)
+           * (si en_menage alors coefficient_menage_applique sinon 1,0))
+
+  définition ressources_mensuelles égal à
+    soit trimestre égal à
+      ressources_retenues de ressources_trimestre, abattement_applique dans
+    soit annee égal à
+      ressources_retenues de ressources_annee, abattement_applique dans
+    soit plafond égal à plafond_ressources / 1 € dans
+    si date_calcul = date_effet et trimestre > plafond / 4,0 et annee <= plafond
+    alors annee / 12,0
+    sinon trimestre / 3,0
+
+  définition ressources_admises égal à
+    non plafond_oppose
+      ou reversion_definitive
+      ou ressources_mensuelles <= (plafond_ressources / 1 €) / 12,0
+
+  définition depassement égal à
+    si non plafond_oppose ou reversion_definitive alors 0,0
+    sinon
+      Décimal.max de 0,0,
+        (montant_calcule + autres_reversions / 1 € + ressources_mensuelles
+           - (plafond_ressources / 1 €) / 12,0)
+
+  définition montant_apres_reduction égal à
+    si depassement = 0,0 alors montant_calcule
+    sinon si montant_calcule = 0,0 alors 0,0
+    sinon
+      Décimal.max de 0,0,
+        (montant_calcule
+           - depassement * montant_calcule
+               / (montant_calcule + autres_reversions / 1 €))
+
+  définition montant_apres_ressources égal à
+    si date_effet_recevable et ressources_admises
+    alors 1 € * montant_apres_reduction
+    sinon 0 €
+
+  définition reduite égal à
+    date_effet_recevable et ressources_admises
+      et (depassement > 0,0
+          ou (selon montant_reduit_definitif sous forme
+              -- Présent contenu m: vrai
+              -- Absent: faux))
+```
+
+## Maximum
+
+La réversion ne peut dépasser 54 % du maximum de la pension du défunt, soit 54 % de 50 %
+du plafond de la sécurité sociale (circulaire CNAV n° 120/82, § 4 ; 12 976,20 € par an en
+2026). S'y ajoutent, sans limite, 54 % de la surcote (circulaire n° 2018-04, § 5). Le
+maximum est réduit comme la durée du mariage (circulaire n° 105/90, § 3).
+
+```catala
+champ d'application ReversionRg:
+  définition taux_maximum_pension égal à 50 %
+
+  définition maximum_annuel égal à
+    plafond_annuel * (taux_maximum_pension * taux_applique)
+
+  définition maximum_mensuel égal à
+    ((plafond_annuel / 1 €) * taux_maximum_pension / 12,0 + montant_surcote / 1 €)
+      * taux_applique * part
+
+  définition montant égal à
+    si date_effet_recevable et ressources_admises
+    alors 1 € * (Décimal.min de montant_apres_reduction, maximum_mensuel)
+    sinon 0 €
+```
+
+## Majoration pour enfants
+
+Article L. 353-1 CSS : la pension de réversion est majorée de 10 % quand le bénéficiaire
+a eu au moins trois enfants (L. 351-12). La majoration ne peut être inférieure à un
+dixième du minimum (article R. 353-2, LEGIARTI000006749405) ; ce minimum est lu
+comme celui du bénéficiaire, soixantièmes et partage compris. Elle s'applique au montant
+réduit, après maximum, sans la majoration de 11,1 % (circulaire CNAV n° 2022-26, § 3.5
+et 3.6). Une réversion ramenée à zéro n'en ouvre pas (EAD-027).
+
+Les leviers `nombre_enfants_majoration_pension` et `taux_majoration_enfants` sont ceux de
+la pension de droit propre : l'article L. 353-1 renvoie à L. 351-12.
+
+```catala
+champ d'application ReversionRg:
+  définition nombre_enfants_majoration_pension égal à 3
+  définition taux_majoration_enfants égal à 10 %
+
+  définition majoration_enfants égal à
+    si montant > 0 € et nombre_enfants_eus >= nombre_enfants_majoration_pension
+    alors
+      1 € * (Décimal.max de
+               ((montant / 1 €) * taux_majoration_enfants),
+               (minimum_mensuel / 10,0))
+    sinon 0 €
+```
+
+## Majoration de 11,1 %
+
+Articles L. 353-6 (LEGIARTI000019959401), R. 353-12 (LEGIARTI000020791843), R. 353-13
+(LEGIARTI000053335717) et D. 353-4 (LEGIARTI000020791861) CSS : la réversion est majorée
+de 11,1 % si le bénéficiaire :
+
+- a atteint l'âge du taux plein automatique ;
+- a demandé toutes ses pensions ;
+- a, sur les trois mois précédents, un total de pensions au plus égal à un plafond.
+
+La majoration se calcule sur le montant réduit pour ressources. Lorsque la somme de la
+majoration et des pensions dépasse le plafond, elle est réduite du dépassement. La
+réversion compte pour trois fois son montant mensuel, et les majorations de 10 %
+comptent (circulaire CNAV n° 2010-15, § 131, 1342 et 3211). Si plusieurs réversions
+sont majorées, le dépassement se répartit selon leurs montants (même circulaire,
+§ 3211).
+
+```catala
+champ d'application ReversionRg:
+  définition majoration_theorique égal à
+    si date_calcul >= date_naissance + age_annulation_decote_beneficiaire
+       et non droits_personnels_en_attente
+    alors montant * taux_majoration_applique
+    sinon 0 €
+
+  # Sur trois mois, majorations comprises.
+  définition depassement_majoration égal à
+    soit total égal à
+      pensions_trimestre
+        + reversions_majorables_trimestre * taux_majoration_applique
+        + (montant + majoration_enfants + majoration_theorique) * 3,0 dans
+    si total > plafond_trimestriel_majoration
+    alors total - plafond_trimestriel_majoration
+    sinon 0 €
+
+  définition majoration_reversion égal à
+    si majoration_theorique = 0 € alors 0 €
+    sinon
+      soit reduction égal à
+        (depassement_majoration / 1 €) / 3,0
+          * ((montant * 3,0) / (montant * 3,0 + reversions_majorables_trimestre)) dans
+      1 € * (Décimal.max de 0,0, ((majoration_theorique / 1 €) - reduction))
+```
+
+## Total
+
+**Arrondis** : aucun texte consulté n'en fixe. Les étapes 1 à 6 sont exactes, puis
+chaque montant rendu est arrondi une fois au centime le plus proche (EAD-013). Les
+majorations se calculent sur le montant arrondi, comme dans les exemples des
+circulaires, et le total est leur somme.
+
+```catala
+champ d'application ReversionRg:
+  définition pension_mensuelle égal à montant + majoration_enfants + majoration_reversion
+```
+
+## Dernière révision
+
+Article R. 353-1-1 CSS : la réversion est révisable quand les ressources varient. Elle ne
+l'est plus :
+
+- trois mois après la date d'effet de la dernière pension personnelle du
+  bénéficiaire, de base ou complémentaire ;
+- s'il n'a pas de droit propre, à compter du premier jour du mois qui suit la date où il
+  atteint l'âge d'ouverture des droits (circulaire CNAV n° 2005-17, § 322, exemples).
+
+Une réversion ouverte plus tard est définitive dès son effet. Tant que des
+droits propres restent à demander, la date est inconnue.
+
+L'âge d'ouverture suit la génération, et le décalage d'une réforme de cet âge (mêmes
+leviers et même champ que dans `Rg_liquidation`).
+
+```catala
+champ d'application ReversionRg:
+  définition decalage_age_ouverture_droits égal à 0 mois
+  définition decalage_aod_nes_a_partir_du égal à |1800-01-01|
+  définition decalage_aod_effet_a_partir_du égal à |1800-01-01|
+
+  définition age_ouverture_droits_beneficiaire égal à
+    parametres_beneficiaire.age_ouverture_droits
+      + (si date_naissance >= decalage_aod_nes_a_partir_du
+            et date_calcul >= decalage_aod_effet_a_partir_du
+         alors decalage_age_ouverture_droits
+         sinon 0 mois)
+
+  définition date_definitive égal à
+    si droits_personnels_en_attente alors Absent
+    sinon
+      soit derniere_revision égal à
+        selon date_derniere_pension_personnelle sous forme
+        -- Présent contenu d: d + 3 mois
+        -- Absent:
+            premier_du_mois_a_partir_de de
+              (date_naissance + age_ouverture_droits_beneficiaire) dans
+      Présent contenu
+        (si derniere_revision > date_effet alors derniere_revision sinon date_effet)
+```

@@ -180,6 +180,7 @@ void LotLiquidationRg::clear() noexcept {
     trimestres_enfants_.clear();
     nombre_enfants_.clear();
     enfants_eus_.clear();
+    deces_.clear();
     offsets_.assign(1, 0);
     annee_.clear();
     spc_.clear();
@@ -187,13 +188,15 @@ void LotLiquidationRg::clear() noexcept {
     assimiles_.clear();
 }
 
-void LotLiquidationRg::ouvrir(PersonId p, Date naissance, Date effet, const MajorationsEnfantsRg& enfants) {
+void LotLiquidationRg::ouvrir(PersonId p, Date naissance, Date effet, const MajorationsEnfantsRg& enfants,
+                              const std::optional<Date>& deces) {
     person_.push_back(p);
     naissance_.push_back(naissance);
     effet_.push_back(effet);
     trimestres_enfants_.push_back(enfants.trimestres);
     nombre_enfants_.push_back(enfants.nombre);
     enfants_eus_.push_back(enfants.eus);
+    deces_.push_back(deces);
 }
 
 void LotLiquidationRg::ligne(Year annee, Cents spc, Trimestres cotises, Trimestres assimiles) {
@@ -245,7 +248,7 @@ BatchResult LotLiquidationRg::executer(const ContexteRg& ctx) {
     }
 
     const LiquidationRgIn in{person_, naissance_, effet_, trimestres_enfants_, nombre_enfants_, enfants_eus_,
-                             CarriereRg{offsets_, annee_, spc_, cotises_, assimiles_}};
+                             deces_, CarriereRg{offsets_, annee_, spc_, cotises_, assimiles_}};
     const LiquidationRgOut out{statut_, ouverture_, duree_requise_, duree_assurance_, sam_,
                                decote_, surcote_,   taux_,          pension_,         base_,
                                montant_surcote_, base_taux_plein_};
@@ -258,7 +261,7 @@ BatchResult LotLiquidationRg::executer(const ContexteRg& ctx) {
         const LiquidationRgIn tr_in{
             in.person.subspan(debut, m), in.date_naissance.subspan(debut, m), in.date_effet.subspan(debut, m),
             in.trimestres_enfants.subspan(debut, m), in.nombre_enfants_majoration.subspan(debut, m),
-            in.nombre_enfants_eus.subspan(debut, m),
+            in.nombre_enfants_eus.subspan(debut, m), in.date_deces.subspan(debut, m),
             CarriereRg{offsets_tranches.subspan(debut + debut / taille, m + 1), c.annee.subspan(premiere, lignes),
                        c.salaire_porte_au_compte.subspan(premiere, lignes),
                        c.trimestres_cotises.subspan(premiere, lignes),

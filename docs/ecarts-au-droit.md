@@ -83,7 +83,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Justification** : la population n'a pas encore d'état de santé ni d'invalidité.
 - **Biais attendu** : décote surestimée pour les personnes concernées.
 - **Tests** : aucun (dispositif absent).
-- **Depuis** : J1, tâche 8.
+- **Depuis** : J1, tâche 8. L'entrée `date_deces` de `LiquidationRg` (J2, tâche 8) donne le taux plein d'office, mais seulement à l'assuré mort sans pension : elle ouvre aussi le droit avant l'âge, ce que l'inaptitude ne fait pas.
 
 ### EAD-007 — Cumul emploi-retraite, retraite progressive
 
@@ -142,6 +142,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Description** : la durée tous régimes, qui détermine la décote et la surcote, est la durée au régime général. La durée au régime général reste celle de la proratisation.
 - **Justification** : au J1, la population ne relève que du régime général (monopensionnés) ; les autres régimes arrivent au jalon J4.
 - **Biais attendu** : nul pour les monopensionnés du régime général ; décote surestimée pour les polypensionnés, qui n'existent pas encore.
+- **Réversion** (J2, tâche 8) : le minimum est réduit en soixantièmes selon cette même durée.
 - **Tests** : cas types de `test_rg_liquidation.catala_fr`.
 - **Depuis** : J1, tâche 8.
 
@@ -152,7 +153,8 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Description** : aucun article du code de la sécurité sociale consulté ne fixe l'arrondi du montant de la pension (recherche dans la base LEGI, J2, tâche 2). La CNAV arrondit à l'euro les revenus qui entrent dans le salaire annuel moyen (exposé « Revenu annuel moyen », qui cite L. 133-10) : le modèle ne le fait pas. Le modèle calcule en décimal exact jusqu'au montant mensuel, arrondi une seule fois au centime le plus proche (égalité loin de zéro). Le résultat `sam` est le salaire annuel moyen arrondi au centime, pour information. Les autres arrondis intermédiaires de la CNAV n'ont pas été vérifiés. Les montants gardés pour la réversion (pension de base, surcote, pension au taux plein) sont arrondis à part, à la liquidation puis à chaque revalorisation : leur somme s'écarte de la pension servie d'un centime au départ, de quelques centimes après des décennies.
 - **Justification** : un seul arrondi, le moins éloigné du calcul exact. L'arrondi des salaires à l'euro porte sur un salaire annuel : effet d'au plus 2 centimes par mois sur une pension à 50 %.
 - **Biais attendu** : quelques centimes par mois et par pension, de signe indéterminé.
-- **Tests** : `test_rg_liquidation.catala_fr` (cas 1, 2, 4, 5 : montants calculés à la main avec un arrondi final).
+- **Réversion** (J2, tâche 8) : calcul exact jusqu'au montant après ressources et maximum, arrondi une fois ; les deux majorations se calculent sur ce montant arrondi, et le total est leur somme. Le plafond de ressources mensuel n'est pas arrondi : l'exemple de la circulaire n° 2005-17, § 31, le tronque et trouve 169,06 € au lieu de 169,07 €.
+- **Tests** : `test_rg_liquidation.catala_fr` (cas 1, 2, 4, 5 : montants calculés à la main avec un arrondi final) ; `test_rg_reversion.catala_fr` (cas 4).
 - **Depuis** : J1, tâche 8.
 
 ### EAD-014 — Maximum de la pension : pas de comparaison aux revalorisations
@@ -177,7 +179,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   - le salaire du bilan est converti en euros courants de l'année (× I_w) par la couche d'adaptation, avant l'appel au backend.
   Avant 2020, tout est donc en euros de 2020 constants (coefficients égaux à 1) ; le droit prévoit les barèmes historiques de chaque année. Les valeurs publiées de 2021 à 2026 ne servent pas à la simulation : l'indice est la seule source.
   Hypothèses (`params/hypotheses_macro.csv`, une source par ligne) : inflation 2021-2024 calculée sur l'indice INSEE hors tabac (série 001763852), puis scénario de référence du COR (rapport annuel de juin 2026) : 0,9 % en 2025, 1,9 % en 2026, 1,6 % en 2027, 1,75 % à partir de 2028. Croissance réelle du salaire moyen : 0,7 % par an, valeur de long terme du COR (productivité horaire à compter de 2040), appliquée dès 2021 ; la trajectoire de convergence 2026-2039 n'est publiée qu'en graphique. Le salaire moyen suit la productivité horaire (partage de la valeur ajoutée et durée du travail stables, hypothèse du COR).
-- **Barèmes de la réversion** (J2, tâche 2 ; code à la tâche 8) : même règle. Le minimum et le plafond de la majoration de 11,1 % (`reversion_minimum.csv`, `reversion_plafond_majoration.csv`) partent de leur valeur de 2020 et suivent les prix (I_p), tronqués au centime comme dans la série publiée. Les plafonds de ressources et le maximum se calculent sur le SMIC et le PASS du modèle, et suivent donc I_w.
+- **Barèmes de la réversion** (J2, tâche 8) : même règle. Le minimum et le plafond de la majoration de 11,1 % (`reversion_minimum.csv`, `reversion_plafond_majoration.csv`) partent de leur valeur de 2020 et suivent les prix (I_p), tronqués au centime comme dans la série publiée. Les plafonds de ressources et le maximum se calculent sur le SMIC et le PASS du modèle, et suivent donc I_w.
 - **Justification** : en phase 1, la population est synthétique (SPEC.md § 4.3) et le passé n'est pas calé ; un historique de barèmes sans historique de salaires n'apporterait rien. Le futur suit la convention des projections du COR : pensions indexées sur les prix, salaires sur les prix et la productivité.
 - **Biais attendu** : sans objet pour le passé tant que la population est synthétique (à reconstituer au J5). Arrondi des coefficients au millième : écart relatif au plus 5 × 10⁻⁴ par coefficient. Croissance réelle de 0,7 % dès 2021 : salaires réels de 2021-2039 différents de la trajectoire du COR (sens non mesuré, faute de valeurs lisibles) ; écart de pension relative sur les générations parties avant 2040.
 - **Tests** : `tests/legislation/test_regime_general.cpp`, « barèmes construits à partir des hypothèses » (valeurs à la main pour quelques années ; croissance nulle = euros constants) et « fichier du scénario de référence du COR » ; `tests/engine/test_bilan.cpp` (conversion par I_w) ; simulation 2020-2070 sous les hypothèses du COR (`tests/engine/test_simulate_full.cpp`).
@@ -250,3 +252,49 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Biais attendu** : négligeable.
 - **Tests** : `test_rg_enfants.catala_fr` (enfant né le jour de l'effet) ; `tests/legislation/test_enfants_rg.cpp`.
 - **Depuis** : J2, tâche 7.
+
+### EAD-024 — Réversion : ressources incomplètes
+
+- **Référence** : CSS, art. L. 353-1, R. 353-1 (LEGIARTI000038790257) et D. 353-1-1 ; circulaire CNAV n° 2005-17, § 14 et 31.
+- **Traitement** : simplification documentée.
+- **Description** :
+  - les ressources ne comprennent ni pension complémentaire personnelle (Agirc-Arrco, prévue au J3) ni revenu du patrimoine. Le droit compte ces pensions et les revenus des biens, sauf ceux de la communauté avec le défunt (circulaire n° 2005-17, § 141 et 142) ;
+  - la réversion est réduite selon les ressources moyennes de la période qui a ouvert le droit, trois ou douze mois. Aucun texte lu ne dit laquelle retenir quand les trois mois dépassent le plafond et pas les douze ;
+  - quand un bénéficiaire a plusieurs réversions du régime général, le dépassement est réparti entre elles selon leur montant avant réduction. Les textes lus ne fixent cette règle que pour la majoration de 11,1 % (circulaire n° 2010-15, § 3211).
+- **Justification** : la population n'a encore ni droits complémentaires ni patrimoine. La répartition garde un total égal à celui du droit.
+- **Biais attendu** : ressources sous-estimées, donc trop de réversions ouvertes et des réductions trop faibles, surtout pour les anciens cadres. Le coût d'une suppression du plafond est sous-estimé d'autant.
+- **Tests** : `test_rg_reversion.catala_fr` (cas 3 à 5 et 13) ; `tests/legislation/test_reversion.cpp`.
+- **Depuis** : J2, tâche 8.
+
+### EAD-025 — Réversion : enfant à charge, assuré disparu, veuve ou veuf invalide
+
+- **Référence** : CSS, art. L. 353-5 (majoration forfaitaire par enfant à charge), L. 353-2 (assuré disparu depuis plus d'un an), L. 342-1 et suivants (pension d'invalidité de veuve ou de veuf ; articles non lus).
+- **Traitement** : simplification documentée.
+- **Description** : ces trois dispositifs sont absents. Un survivant de moins de 55 ans ne reçoit rien du régime général, même invalide.
+- **Justification** : la population ne connaît ni l'invalidité ni les disparitions. La majoration pour enfant à charge est laissée hors du périmètre du J2.
+- **Biais attendu** : réversions un peu sous-estimées pour les survivants jeunes.
+- **Tests** : aucun (dispositifs absents).
+- **Depuis** : J2, tâche 8.
+
+### EAD-026 — Réversion : demande supposée immédiate
+
+- **Référence** : CSS, art. R. 353-7 : la réversion prend effet au plus tôt le premier jour du mois qui suit le décès si la demande est faite dans l'année.
+- **Traitement** : simplification documentée.
+- **Description** : chaque ayant droit demande sa réversion dès qu'il remplit les conditions. La date d'effet est la première possible : premier jour du mois qui suit le décès, ou premier jour du mois à compter des 55 ans.
+- **Justification** : ni le recours ni son délai ne sont observés dans la population synthétique.
+- **Biais attendu** : non-recours ignoré, donc trop de réversions, surtout pour les ex-conjoints divorcés.
+- **Tests** : `test_rg_reversion.catala_fr` (cas 1 et 2).
+- **Depuis** : J2, tâche 8.
+
+### EAD-027 — Réversion : lectures retenues quand les sources divergent
+
+- **Référence** : CSS, art. R. 353-6 (LEGIARTI000024113077), L. 351-12, R. 353-2 (LEGIARTI000006749405) ; circulaires CNAV n° 2005-17, § 142, et n° 2022-26, § 3 ; lettre ministérielle du 22 mars 2005. Divergences : `docs/sources-J2.md`, § 6.
+- **Traitement** : simplification documentée.
+- **Description** :
+  - défunt déjà pensionné, mort avant l'âge du taux plein automatique : sa pension est reprise à 50 %, comme l'écrit l'article R. 353-6. La CNAV part de la pension servie, décote comprise ;
+  - la majoration de 10 % du survivant n'entre pas dans ses ressources, comme le veut la lettre ministérielle. L'article L. 351-12, alinéa 3, l'y inclut ;
+  - le plancher de la majoration de 10 % est un dixième du minimum **du bénéficiaire**, soixantièmes et partage compris. Une réversion ramenée à zéro par les ressources n'ouvre pas de majoration. Aucun texte lu ne tranche ces deux points.
+- **Justification** : l'article prime la circulaire dans le premier cas ; dans le deuxième, l'instruction est explicite et favorable à l'assuré ; dans le troisième, un plancher entier pourrait dépasser la part elle-même quand le mariage a été court.
+- **Biais attendu** : réversions un peu surestimées quand le défunt était parti avec une décote. Rien d'autre si le défunt était parti à taux plein.
+- **Tests** : `test_rg_reversion.catala_fr` (cas 7 et 10) ; `tests/legislation/test_reversion.cpp`.
+- **Depuis** : J2, tâche 8.

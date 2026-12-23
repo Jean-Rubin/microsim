@@ -13,17 +13,18 @@ legislation/
     coefficients_salaires.csv  coefficients de revalorisation, effet 2026
     reversion_minimum.csv      minimum annuel de la réversion, par date d'effet, 2013-2026
     reversion_plafond_majoration.csv  plafond trimestriel de la majoration de 11,1 %, idem
-                               (ces deux séries ne sont pas encore chargées : tâche 8 de J2)
+                               (valeur à la date, et non à l'année : revalorisations en cours d'année)
   regime_general/       régime général simplifié (tâche 8)
     rg_parametres.catala_fr    AOD, durée requise, âge d'annulation par génération et date d'effet
     rg_acquisition.catala_fr   bilan annuel : trimestres cotisés et assimilés, salaire porté au compte
     rg_enfants.catala_fr       trimestres de maternité et d'éducation, par parent et par enfant
     rg_liquidation.catala_fr   SAM, taux, décote, surcote, proratisation, montant
+    rg_reversion.catala_fr     réversion : ouverture, ressources, montant, majorations, dernière révision
+    rg_service.catala_fr       revalorisation annuelle des pensions servies
     tests/                     cas types Clerk
-  (service, revalorisation des pensions : à venir)
   agirc_arrco/          (J3)
   fonction_publique/    (J4)
-  commun/               (minima, réversion, dates)
+  commun/               (minima, dates)
 ```
 
 Le droit (règles, barèmes par génération, leviers de réforme en `contexte`) vit en Catala. Les séries longues (PASS, SMIC, coefficients de revalorisation) sont des **données** dans `baremes/`, une source citée par ligne : elles changent chaque année, et le scénario doit pouvoir les remplacer sans recompiler. L'adaptateur (`src/legislation/catala_backend.cpp`) choisit la valeur de l'année et la passe au champ d'application ; une valeur absente donne l'erreur `MissingBareme`, jamais une extrapolation.

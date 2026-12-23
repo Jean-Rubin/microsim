@@ -6,7 +6,7 @@
 //
 // Familles couvertes au J1 : acquisition et liquidation au régime général
 // (tâche 8), service des pensions en cours, réduit à la revalorisation (tâche 9).
-// Ajout de J2 : trimestres pour enfants (tâche 6).
+// Ajouts de J2 : trimestres pour enfants (tâche 6), réversion (tâche 8).
 
 #include "microsim/population/enums.hpp"
 #include "microsim/types.hpp"
@@ -114,6 +114,10 @@ struct LiquidationRgIn {
     /// Enfants au titre desquels la personne a au moins un trimestre de majoration.
     std::span<const NombreEnfants> nombre_enfants_majoration;
     std::span<const NombreEnfants> nombre_enfants_eus;  ///< élevés ou non (majoration de 10 %)
+    /// Assuré mort sans pension, liquidé pour la réversion de son conjoint : droit
+    /// ouvert et taux plein d'office (R. 353-6), surcote arrêtée au décès. La
+    /// carrière s'arrête à arret_du_compte(décès). Absente pour un départ.
+    std::span<const std::optional<Date>> date_deces;
     CarriereRg carriere;
 };
 
@@ -137,6 +141,98 @@ struct LiquidationRgOut {
     std::span<Cents> pension_base_taux_plein;  ///< pension_base sans décote (R. 353-6)
 };
 
+// --- Régime général : réversion ------------------------------------------------
+
+/// À qui se rapporte un mariage du défunt.
+enum class AyantDroit : std::uint8_t { Beneficiaire, Autre };
+
+/// Mariages de chaque défunt du lot, au format CSR comme CarriereRg : ceux dont le
+/// conjoint ou l'ex-conjoint est vivant à la date de calcul, avec ou sans demande de
+/// sa part. Au moins un est celui du bénéficiaire (sinon AssertionFailed) ; ligne vide :
+/// InvalidInput.
+struct MariagesRg {
+    std::span<const std::uint32_t> offsets;
+    std::span<const Date> debut;
+    std::span<const Date> fin;  ///< divorce, ou décès de l'assuré
+    std::span<const AyantDroit> ayant_droit;
+};
+
+/// Ressources retenues sur une période (R. 353-1 CSS), hors réversions de base et hors
+/// majorations de 10 % : celles du bénéficiaire, ou de son ménage.
+struct RessourcesRg {
+    /// Revenus d'activité du bénéficiaire perçus à compter du 1er du mois qui suit ses
+    /// 55 ans (debut_abattement_activite, adaptation_rg.hpp).
+    std::span<const Cents> activite_abattable;
+    std::span<const Cents> autres;
+};
+
+enum class SituationFamiliale : std::uint8_t { Seul, EnMenage };
+
+enum class DroitsPersonnels : std::uint8_t {
+    EnAttente,  ///< des pensions de droit propre restent à demander
+    Demandes,   ///< toutes demandées, ou aucun droit propre
+};
+
+/// Révision de la réversion à la date de calcul (R. 353-1-1 CSS).
+enum class EtatReversion : std::uint8_t {
+    Revisable,
+    DefinitiveEntiere,
+    DefinitiveReduite,  ///< `montant_reduit` est le montant réduit, revalorisé
+};
+
+/// Une ligne par (bénéficiaire, défunt) et par date de calcul : la date d'effet, ou une
+/// date de révision. Montants mensuels du défunt : sorties de liquidation_rg,
+/// revalorisées jusqu'à la date de calcul.
+struct ReversionRgIn {
+    std::span<const PersonId> person;  ///< le bénéficiaire
+    // Défunt.
+    std::span<const Date> naissance_defunt;
+    std::span<const Date> deces;
+    std::span<const Trimestres> duree_assurance_defunt;
+    std::span<const Cents> pension_base;
+    std::span<const Cents> pension_base_taux_plein;
+    std::span<const Cents> montant_surcote;
+    MariagesRg mariages;
+    // Bénéficiaire.
+    std::span<const Date> naissance;
+    std::span<const Date> date_effet;   ///< de la réversion ; 1er jour d'un mois
+    std::span<const Date> date_calcul;  ///< 1er jour d'un mois, au plus tôt la date d'effet
+    std::span<const SituationFamiliale> situation;
+    RessourcesRg ressources_trimestre;  ///< trois mois précédant la date de calcul
+    RessourcesRg ressources_annee;      ///< douze mois ; lues seulement à la date d'effet
+    /// Réversions dues au titre d'autres défunts : leur montant_avant_ressources.
+    std::span<const Cents> autres_reversions;
+    std::span<const DroitsPersonnels> droits_personnels;
+    std::span<const std::optional<Date>> derniere_pension_personnelle;  ///< date d'effet
+    std::span<const NombreEnfants> nombre_enfants_eus;
+    std::span<const EtatReversion> etat;
+    std::span<const Cents> montant_reduit;  ///< lu si DefinitiveReduite
+    // Majoration de 11,1 % : trois mois précédant la date de calcul.
+    std::span<const Cents> pensions_trimestre;  ///< majorations de 10 % comprises, sans cette réversion
+    std::span<const Cents> reversions_majorables_trimestre;  ///< parmi elles, autres réversions
+};
+
+/// Résultats de droit, pas des erreurs. Au-delà du plafond, la demande est rejetée à la
+/// date d'effet ; à une date de révision, le service est suspendu.
+enum class StatutReversion : std::uint8_t { Entiere, Reduite, EffetTropTot, RessourcesTropElevees };
+
+struct ReversionRgOut {
+    std::span<StatutReversion> statut;
+    std::span<Date> date_effet_au_plus_tot;  ///< décès et âge seulement
+    std::span<Cents> plafond_ressources;     ///< annuel, selon la situation familiale
+    std::span<Cents> maximum_annuel;         ///< hors surcote, avant partage
+    // Montants mensuels, 0 si l'effet est trop tôt.
+    std::span<Cents> montant_avant_ressources;  ///< part, minimum compris, avant maximum
+    std::span<Cents> montant_apres_ressources;  ///< avant maximum ; 0 si ressources trop élevées
+    std::span<Cents> montant;                   ///< après maximum, sans majoration
+    std::span<Cents> majoration_enfants;        ///< 10 %
+    std::span<Cents> majoration_reversion;      ///< 11,1 %
+    std::span<Cents> pension_mensuelle;         ///< somme des trois précédents
+    /// Date à partir de laquelle la réversion n'est plus révisable ; absente tant que
+    /// des droits propres restent à demander.
+    std::span<std::optional<Date>> date_definitive;
+};
+
 // --- Régime général : service (revalorisation au 1er janvier) ------------------
 
 struct ServiceRgIn {
@@ -150,6 +246,9 @@ struct ServiceRgOut {
 };
 
 // --- Réformes ----------------------------------------------------------------
+
+/// Condition de ressources de la réversion (L. 353-1 CSS).
+enum class PlafondRessources : std::uint8_t { Applique, Supprime };
 
 /// Leviers de réforme paramétrique du régime général (SPEC.md § 7.5). Absent, un
 /// levier laisse la valeur du droit en vigueur ; présent, il la remplace.
@@ -184,6 +283,17 @@ struct ReformeRg {
     std::optional<std::chrono::years> reduction_annees_sam_un_enfant;          ///< 1 (24 ans)
     std::optional<std::chrono::years> reduction_annees_sam_plusieurs_enfants;  ///< 2 (23 ans)
 
+    // Réversion. Ces leviers ne visent que les réversions prenant effet à compter de
+    // `reversion_effet_a_partir_du` (absente : toutes).
+    std::optional<Date> reversion_effet_a_partir_du;
+    std::optional<PlafondRessources> plafond_ressources_reversion;  ///< appliqué
+    std::optional<Taux> taux_reversion;                             ///< 54 % (D. 353-1)
+    std::optional<std::chrono::months> age_reversion;               ///< 55 ans (D. 353-3)
+    std::optional<std::chrono::hours> heures_smic_plafond_reversion;  ///< 2 080 h (D. 353-1-1)
+    std::optional<Taux> coefficient_menage_reversion;                 ///< 160 % (D. 353-1-1)
+    std::optional<Taux> abattement_activite_reversion;                ///< 30 % (R. 353-1)
+    std::optional<Taux> taux_majoration_reversion;                    ///< 11,1 % (D. 353-4)
+
     // Service.
     std::optional<Taux> sous_indexation;  ///< points retranchés au coefficient de revalorisation (0)
 };
@@ -201,10 +311,12 @@ template <class B>
 concept LegislationBackend =
     requires(const B& b, Year annee, const AcquisitionRgIn& acq_in, const AcquisitionRgOut& acq_out,
              const EnfantsRgIn& enf_in, const EnfantsRgOut& enf_out, const LiquidationRgIn& liq_in,
-             const LiquidationRgOut& liq_out, const ServiceRgIn& srv_in, const ServiceRgOut& srv_out) {
+             const LiquidationRgOut& liq_out, const ReversionRgIn& rev_in, const ReversionRgOut& rev_out,
+             const ServiceRgIn& srv_in, const ServiceRgOut& srv_out) {
         { b.acquisition_rg(annee, acq_in, acq_out) } -> std::same_as<BatchResult>;
         { b.enfants_rg(enf_in, enf_out) } -> std::same_as<BatchResult>;
         { b.liquidation_rg(liq_in, liq_out) } -> std::same_as<BatchResult>;
+        { b.reversion_rg(rev_in, rev_out) } -> std::same_as<BatchResult>;
         { b.service_rg(annee, srv_in, srv_out) } -> std::same_as<BatchResult>;
     };
 
@@ -227,6 +339,9 @@ public:
           liquidation_{[](const void* b, const LiquidationRgIn& in, const LiquidationRgOut& out) {
               return static_cast<const B*>(b)->liquidation_rg(in, out);
           }},
+          reversion_{[](const void* b, const ReversionRgIn& in, const ReversionRgOut& out) {
+              return static_cast<const B*>(b)->reversion_rg(in, out);
+          }},
           service_{[](const void* b, Year a, const ServiceRgIn& in, const ServiceRgOut& out) {
               return static_cast<const B*>(b)->service_rg(a, in, out);
           }} {}
@@ -241,6 +356,9 @@ public:
     [[nodiscard]] BatchResult liquidation_rg(const LiquidationRgIn& in, const LiquidationRgOut& out) const {
         return liquidation_(backend_, in, out);
     }
+    [[nodiscard]] BatchResult reversion_rg(const ReversionRgIn& in, const ReversionRgOut& out) const {
+        return reversion_(backend_, in, out);
+    }
     [[nodiscard]] BatchResult service_rg(Year annee, const ServiceRgIn& in, const ServiceRgOut& out) const {
         return service_(backend_, annee, in, out);
     }
@@ -250,6 +368,7 @@ private:
     BatchResult (*acquisition_)(const void*, Year, const AcquisitionRgIn&, const AcquisitionRgOut&);
     BatchResult (*enfants_)(const void*, const EnfantsRgIn&, const EnfantsRgOut&);
     BatchResult (*liquidation_)(const void*, const LiquidationRgIn&, const LiquidationRgOut&);
+    BatchResult (*reversion_)(const void*, const ReversionRgIn&, const ReversionRgOut&);
     BatchResult (*service_)(const void*, Year, const ServiceRgIn&, const ServiceRgOut&);
 };
 

@@ -7,6 +7,8 @@
 #include <cmath>
 #include <cstdint>
 #include <fstream>
+#include <iterator>
+#include <span>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -129,7 +131,41 @@ std::expected<std::vector<TableCoefficientsRg>, BaremeLoadError> charger_coeffic
     return out;
 }
 
+/// Série datée au jour : date_effet;montant_cents;source.
+std::expected<std::vector<MontantDateRg>, BaremeLoadError> charger_montants_dates(
+    const std::filesystem::path& fichier) {
+    const auto texte = lire(fichier);
+    if (!texte) {
+        return std::unexpected(texte.error());
+    }
+    const auto ls = lignes(fichier, *texte, 3);
+    if (!ls) {
+        return std::unexpected(ls.error());
+    }
+    std::vector<MontantDateRg> out;
+    for (const csv::Ligne& l : *ls) {
+        const auto effet = parse_date(l.champs[0]);
+        const auto montant = parse_int<std::int64_t>(l.champs[1]);
+        if (!effet || !montant || *montant <= 0 || l.champs[2].empty()) {
+            return std::unexpected(BaremeLoadError{fichier, l.numero, "valeur invalide"});
+        }
+        if (!out.empty() && *effet <= out.back().effet) {
+            return std::unexpected(BaremeLoadError{fichier, l.numero, "dates d'effet non croissantes"});
+        }
+        out.push_back(MontantDateRg{*effet, Cents{*montant}});
+    }
+    if (out.empty()) {
+        return std::unexpected(BaremeLoadError{fichier, 0, "aucune ligne"});
+    }
+    return out;
+}
+
 }  // namespace
+
+std::optional<Cents> montant_en_vigueur(std::span<const MontantDateRg> serie, Date d) noexcept {
+    const auto it = std::ranges::upper_bound(serie, d, {}, &MontantDateRg::effet);
+    return it == serie.begin() ? std::nullopt : std::optional<Cents>{std::prev(it)->montant};
+}
 
 const ValeursAnnuellesRg* BaremesRg::valeurs(Year annee) const noexcept {
     const auto it = std::ranges::lower_bound(annuel, annee, {}, &ValeursAnnuellesRg::annee);
@@ -162,7 +198,16 @@ std::expected<BaremesRg, BaremeLoadError> charger_baremes_rg(const std::filesyst
     if (!coefficients) {
         return std::unexpected(coefficients.error());
     }
-    return BaremesRg{std::move(*annuel), std::move(*coefficients), {}};
+    auto minimum = charger_montants_dates(dossier / "reversion_minimum.csv");
+    if (!minimum) {
+        return std::unexpected(minimum.error());
+    }
+    auto plafond_majoration = charger_montants_dates(dossier / "reversion_plafond_majoration.csv");
+    if (!plafond_majoration) {
+        return std::unexpected(plafond_majoration.error());
+    }
+    return BaremesRg{std::move(*annuel), std::move(*coefficients), {}, std::move(*minimum),
+                     std::move(*plafond_majoration)};
 }
 
 std::optional<Coefficient> BaremesRg::revalorisation(Year annee) const noexcept {
@@ -183,6 +228,13 @@ std::expected<BaremesRg, BaremeLoadError> baremes_depuis_hypotheses(const Bareme
     const ValeursAnnuellesRg* base = publies.valeurs(indices.annee_base());
     if (base == nullptr) {
         return erreur("année de base absente des valeurs publiées (pass_smic.csv)");
+    }
+    const auto un_janvier = [](Year y) { return Date{std::chrono::sys_days{y / std::chrono::January / 1}}; };
+    const auto minimum = montant_en_vigueur(publies.reversion_minimum, un_janvier(indices.annee_base()));
+    const auto plafond_majoration =
+        montant_en_vigueur(publies.reversion_plafond_majoration, un_janvier(indices.annee_base()));
+    if (!minimum || !plafond_majoration) {
+        return erreur("année de base antérieure aux séries de la réversion (reversion_*.csv)");
     }
     if (premiere > derniere || !indices.couvre(premiere - years{1}) || !indices.couvre(derniere)) {
         return erreur("indices macro trop courts pour la plage demandée");
@@ -210,6 +262,20 @@ std::expected<BaremesRg, BaremeLoadError> baremes_depuis_hypotheses(const Bareme
     for (Year t = premiere + years{1}; t <= derniere; t += years{1}) {
         out.revalorisation_pensions.push_back(RevalorisationPensionsRg{t, milliemes(indices.revalorisation(t))});
     }
+    // Séries de la réversion : prix de l'année précédant `premiere`, puis revalorisation
+    // des pensions, tronquée au centime comme dans les séries publiées.
+    const auto projeter = [&](Cents valeur_de_base) {
+        Cents v{static_cast<Cents::rep>(
+            std::floor(static_cast<double>(valeur_de_base.value()) * indices.prix(premiere - years{1})))};
+        std::vector<MontantDateRg> serie{{un_janvier(premiere), v}};
+        for (const RevalorisationPensionsRg& r : out.revalorisation_pensions) {
+            v = Cents{v.value() * r.coefficient.value() / 1000};
+            serie.push_back(MontantDateRg{un_janvier(r.annee), v});
+        }
+        return serie;
+    };
+    out.reversion_minimum = projeter(*minimum);
+    out.reversion_plafond_majoration = projeter(*plafond_majoration);
     return out;
 }
 

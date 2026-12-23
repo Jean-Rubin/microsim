@@ -46,6 +46,14 @@ struct EntreeAcquisitionRg {
 /// sans pension, avec la date du décès (circulaire n° 2018-04, § 5).
 [[nodiscard]] constexpr Date arret_du_compte(Date effet) noexcept { return first_of_quarter(effet); }
 
+/// Date à partir de laquelle les revenus d'activité d'un bénéficiaire de réversion sont
+/// retenus après abattement (RessourcesRg::activite_abattable) : premier jour du mois
+/// qui suit son 55e anniversaire. Article R. 353-1 CSS (LEGIARTI000038790257) ;
+/// circulaire CNAV n° 2005-17, § 1442.
+[[nodiscard]] constexpr Date debut_abattement_activite(Date naissance) noexcept {
+    return first_of_month_plus(add_years(naissance, std::chrono::years{55}), std::chrono::months{1});
+}
+
 /// Date de départ en retraite : début du dernier épisode, si c'est Retirement.
 /// `eps` : épisodes d'une personne, dans l'ordre chronologique.
 [[nodiscard]] inline std::optional<Date> date_de_depart(const EpisodeColumns& cols,

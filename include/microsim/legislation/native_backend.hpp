@@ -40,6 +40,11 @@ public:
     [[nodiscard]] BatchResult liquidation_rg(const LiquidationRgIn& in, const LiquidationRgOut& out) const;
 
     /// Déléguée au backend Catala.
+    [[nodiscard]] BatchResult reversion_rg(const ReversionRgIn& in, const ReversionRgOut& out) const {
+        return catala_.reversion_rg(in, out);
+    }
+
+    /// Déléguée au backend Catala.
     [[nodiscard]] BatchResult service_rg(Year annee, const ServiceRgIn& in, const ServiceRgOut& out) const {
         return catala_.service_rg(annee, in, out);
     }

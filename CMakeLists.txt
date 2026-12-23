@@ -65,6 +65,7 @@ add_library(microsim_legislation STATIC
   src/legislation/baremes_rg.cpp
   src/legislation/catala_backend.cpp
   src/legislation/catala_decote.cpp
+  src/legislation/catala_reversion.cpp
   src/legislation/catala_sam.cpp
   src/legislation/native_liquidation.cpp)
 target_link_libraries(microsim_legislation

@@ -174,6 +174,7 @@ champ d'application TestDureeExacte:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
+    -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere:
          (carriere_reguliere de 1983, 1983, 20 000 €, 2)
@@ -185,6 +186,7 @@ champ d'application TestDureeExacte:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
+    -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere:
          (carriere_reguliere de 1983, 1983, 20 000 €, 1)
@@ -239,6 +241,7 @@ champ d'application TestAnneeDeLaDateDEffet:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
+    -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere:
          (carriere_reguliere de 1983, 1983, 20 000 €, 1)
@@ -303,6 +306,7 @@ champ d'application TestDecoteMaximale:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
+    -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere: carriere_reguliere de 1996, 2025, 20 000 €, 4
   }
@@ -312,6 +316,7 @@ champ d'application TestDecoteMaximale:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
+    -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere: carriere_reguliere de 1991, 2025, 20 000 €, 4
     -- decalage_age_ouverture_droits: - 3 an
@@ -371,6 +376,7 @@ champ d'application TestPremierDuMois:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
+    -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere:
          (carriere_reguliere de 1983, 1983, 20 000 €, 2)
@@ -382,6 +388,7 @@ champ d'application TestPremierDuMois:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
+    -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere:
          (carriere_reguliere de 1983, 1983, 20 000 €, 2)
@@ -393,6 +400,7 @@ champ d'application TestPremierDuMois:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
+    -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere:
          (carriere_reguliere de 1983, 1983, 20 000 €, 2)
@@ -404,6 +412,7 @@ champ d'application TestPremierDuMois:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
+    -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere:
          (carriere_reguliere de 1983, 1983, 20 000 €, 2)
@@ -454,6 +463,7 @@ champ d'application TestSurcote:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
+    -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere: carriere_reguliere de 1980, 2025, 20 000 €, 4
   }
@@ -493,6 +503,7 @@ champ d'application TestCarriereCourte:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
+    -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere:
          (carriere_reguliere de 2007, 2007, 1 000 €, 0)
@@ -529,6 +540,7 @@ champ d'application TestGeneration1964Liquidation:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
+    -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere:
          (carriere_reguliere de 1983, 1983, 20 000 €, 2)
@@ -540,6 +552,7 @@ champ d'application TestGeneration1964Liquidation:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
+    -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere:
          (carriere_reguliere de 1983, 1983, 20 000 €, 2)
@@ -619,6 +632,7 @@ champ d'application TestReformeAodPlus12Mois:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
+    -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere: carriere_croissante de 1985, 2027, 10 000 €, 500 €
   }
@@ -628,6 +642,7 @@ champ d'application TestReformeAodPlus12Mois:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
+    -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere: carriere_croissante de 1985, 2027, 10 000 €, 500 €
     -- decalage_age_ouverture_droits: 12 mois
@@ -640,6 +655,7 @@ champ d'application TestReformeAodPlus12Mois:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
+    -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere: carriere_croissante de 1985, 2028, 10 000 €, 500 €
     -- decalage_age_ouverture_droits: 12 mois
@@ -704,6 +720,7 @@ champ d'application TestReformeAodBornes:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
+    -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere: carriere_croissante de 1985, 2026, 10 000 €, 500 €
     -- decalage_age_ouverture_droits: 12 mois
@@ -716,6 +733,7 @@ champ d'application TestReformeAodBornes:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
+    -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere: carriere_croissante de 1985, 2026, 10 000 €, 500 €
     -- decalage_age_ouverture_droits: 12 mois
@@ -728,6 +746,7 @@ champ d'application TestReformeAodBornes:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
+    -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere: carriere_croissante de 1985, 2026, 10 000 €, 500 €
     -- decalage_age_ouverture_droits: 12 mois
@@ -967,6 +986,7 @@ champ d'application TestEnfants:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
+    -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere: carriere_reguliere de 1990, 2025, 20 000 €, 4
   }
@@ -976,6 +996,7 @@ champ d'application TestEnfants:
     -- trimestres_enfants: 8
     -- nombre_enfants_majoration: 1
     -- nombre_enfants_eus: 0
+    -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere: carriere_reguliere de 1990, 2025, 20 000 €, 4
   }
@@ -985,6 +1006,7 @@ champ d'application TestEnfants:
     -- trimestres_enfants: 16
     -- nombre_enfants_majoration: 2
     -- nombre_enfants_eus: 0
+    -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere: carriere_reguliere de 1990, 2025, 20 000 €, 4
   }
@@ -994,6 +1016,7 @@ champ d'application TestEnfants:
     -- trimestres_enfants: 24
     -- nombre_enfants_majoration: 3
     -- nombre_enfants_eus: 0
+    -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere: carriere_reguliere de 1990, 2025, 20 000 €, 4
   }
@@ -1003,6 +1026,7 @@ champ d'application TestEnfants:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
+    -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere: carriere_reguliere de 1990, 2025, 20 000 €, 4
   }
@@ -1012,6 +1036,7 @@ champ d'application TestEnfants:
     -- trimestres_enfants: 8
     -- nombre_enfants_majoration: 1
     -- nombre_enfants_eus: 0
+    -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere: carriere_reguliere de 1990, 2025, 20 000 €, 4
   }
@@ -1021,6 +1046,7 @@ champ d'application TestEnfants:
     -- trimestres_enfants: 16
     -- nombre_enfants_majoration: 2
     -- nombre_enfants_eus: 0
+    -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere: carriere_reguliere de 1990, 2025, 20 000 €, 4
   }
@@ -1030,6 +1056,7 @@ champ d'application TestEnfants:
     -- trimestres_enfants: 24
     -- nombre_enfants_majoration: 3
     -- nombre_enfants_eus: 0
+    -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere: carriere_reguliere de 1990, 2025, 20 000 €, 4
   }
@@ -1133,6 +1160,7 @@ champ d'application TestEnfantsNonCotises:
     -- trimestres_enfants: 8
     -- nombre_enfants_majoration: 1
     -- nombre_enfants_eus: 0
+    -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere: carriere_reguliere de 1984, 2025, 20 000 €, 4
   }
@@ -1142,6 +1170,7 @@ champ d'application TestEnfantsNonCotises:
     -- trimestres_enfants: 8
     -- nombre_enfants_majoration: 1
     -- nombre_enfants_eus: 0
+    -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere: carriere_reguliere de 1990, 2025, 20 000 €, 4
     -- nombre_annees_sam: 20
@@ -1152,6 +1181,7 @@ champ d'application TestEnfantsNonCotises:
     -- trimestres_enfants: 8
     -- nombre_enfants_majoration: 1
     -- nombre_enfants_eus: 0
+    -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere: carriere_reguliere de 1990, 2025, 20 000 €, 4
     -- reduction_annees_sam_un_enfant: 0
@@ -1228,6 +1258,7 @@ champ d'application TestMaximum:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
+    -- date_deces: Absent
     -- plafond_annuel: 39 228 €
     -- carriere: carriere_cas_14 de 40 800 €
   }
@@ -1237,6 +1268,7 @@ champ d'application TestMaximum:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
+    -- date_deces: Absent
     -- plafond_annuel: 39 228 €
     -- carriere: carriere_cas_14 de 39 228 €
   }
@@ -1246,6 +1278,7 @@ champ d'application TestMaximum:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
+    -- date_deces: Absent
     -- plafond_annuel: 39 228 €
     -- carriere: carriere_cas_14 de 39 000 €
   }
@@ -1255,6 +1288,7 @@ champ d'application TestMaximum:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
+    -- date_deces: Absent
     -- plafond_annuel: 39 228 €
     -- carriere: carriere_cas_14 de 40 800 €
     -- taux_maximum_pension: 100 %
@@ -1341,6 +1375,7 @@ champ d'application TestSurcoteParentale:
     -- trimestres_enfants: 8
     -- nombre_enfants_majoration: 1
     -- nombre_enfants_eus: 1
+    -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere: carriere_cas_15 de 2
   }
@@ -1350,6 +1385,7 @@ champ d'application TestSurcoteParentale:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 3
+    -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere: carriere_cas_15 de 2
   }
@@ -1359,6 +1395,7 @@ champ d'application TestSurcoteParentale:
     -- trimestres_enfants: 8
     -- nombre_enfants_majoration: 1
     -- nombre_enfants_eus: 1
+    -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere: carriere_cas_15 de 4
   }
@@ -1368,6 +1405,7 @@ champ d'application TestSurcoteParentale:
     -- trimestres_enfants: 8
     -- nombre_enfants_majoration: 1
     -- nombre_enfants_eus: 1
+    -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere: carriere_cas_15 de 2
     -- anticipation_surcote_parentale: 0 mois
@@ -1378,6 +1416,7 @@ champ d'application TestSurcoteParentale:
     -- trimestres_enfants: 8
     -- nombre_enfants_majoration: 1
     -- nombre_enfants_eus: 1
+    -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere: carriere_cas_15 de 0
   }
@@ -1387,6 +1426,7 @@ champ d'application TestSurcoteParentale:
     -- trimestres_enfants: 8
     -- nombre_enfants_majoration: 1
     -- nombre_enfants_eus: 1
+    -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere: carriere_cas_15 de 4
     -- decalage_age_ouverture_droits: 12 mois
@@ -1457,6 +1497,7 @@ champ d'application TestMajorationEnfants:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 3
+    -- date_deces: Absent
     -- plafond_annuel: 39 732 €
     -- carriere: carriere_croissante de 1975, 2017, 14 400 €, 0 €
   }
@@ -1466,6 +1507,7 @@ champ d'application TestMajorationEnfants:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 2
+    -- date_deces: Absent
     -- plafond_annuel: 39 732 €
     -- carriere: carriere_croissante de 1975, 2017, 14 400 €, 0 €
   }
@@ -1475,6 +1517,7 @@ champ d'application TestMajorationEnfants:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 2
+    -- date_deces: Absent
     -- plafond_annuel: 39 732 €
     -- carriere: carriere_croissante de 1975, 2017, 14 400 €, 0 €
     -- nombre_enfants_majoration_pension: 2
@@ -1485,6 +1528,7 @@ champ d'application TestMajorationEnfants:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 3
+    -- date_deces: Absent
     -- plafond_annuel: 39 732 €
     -- carriere: carriere_croissante de 1975, 2017, 14 400 €, 0 €
     -- taux_majoration_enfants: 20 %
@@ -1495,6 +1539,7 @@ champ d'application TestMajorationEnfants:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 3
+    -- date_deces: Absent
     -- plafond_annuel: 39 732 €
     -- carriere: carriere_croissante de 1975, 2017, 40 800 €, 0 €
   }
@@ -1542,6 +1587,7 @@ champ d'application TestMontantsReversion:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 3
+    -- date_deces: Absent
     -- plafond_annuel: 39 228 €
     -- carriere: carriere_croissante de 1978, 2016, 14 400 €, 0 €
   }
@@ -1551,6 +1597,7 @@ champ d'application TestMontantsReversion:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 3
+    -- date_deces: Absent
     -- plafond_annuel: 39 228 €
     -- carriere: carriere_croissante de 1978, 2016, 14 400 €, 0 €
   }
@@ -1564,4 +1611,84 @@ champ d'application TestMontantsReversion:
   assertion (non_ouvert.pension_mensuelle = 0 €)
   assertion (non_ouvert.pension_base = 0 €)
   assertion (non_ouvert.pension_base_taux_plein = 0 €)
+```
+
+## Cas 18 : assuré mort sans pension
+
+**Avant l'âge d'ouverture.** Né le 15 janvier 1964, mort le 20 mai 2026, à 62 ans, sans avoir
+demandé sa pension. Réversion au 1er juin 2026. Carrière du cas 2 : 1996 à 2025 à 20 000 €,
+soit 120 trimestres pour 171 requis (rédaction en vigueur avant le 1er septembre 2026).
+
+- taux plein d'office : 50 %, aucune décote ;
+- SAM de 26 344 € (cas 2) ;
+- pension = 26 344 × 0,5 × 120 / 171 / 12 = 770,292… → 770,29 € ;
+- sans décès, l'âge d'ouverture de 63 ans n'est pas atteint : aucun droit.
+
+**Surcote arrêtée au décès.** Né le 20 juin 1958 (cas 4), mort le 10 novembre 2022, à
+64 ans, en activité. Réversion au 1er juillet 2026, quand le conjoint a 55 ans. Compte de
+1980 à 2022, quatre trimestres par an, soit 172 ; 16 trimestres pour enfants : 188 pour
+167 requis, 21 de plus.
+
+- Trimestres civils après le 20 juin 2020 et finis avant le décès : 2 en 2020, 4 en 2021,
+  3 en 2022 (le quatrième finit après le décès). Surcote : 9 trimestres.
+- SAM : 35 469,60 € (cas 4).
+- Base : 35 469,60 × 0,5 / 12 = 1 477,90 € ; surcote : 1 477,90 × 11,25 % = 166,26 € ;
+  pension : 1 644,163 75 → 1 644,16 €.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestMortSansPension:
+  résultat avant_l_age contenu Rg_liquidation.LiquidationRg
+  résultat vivant contenu Rg_liquidation.LiquidationRg
+  résultat en_surcote contenu Rg_liquidation.LiquidationRg
+```
+
+```catala
+champ d'application TestMortSansPension:
+  définition avant_l_age égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1964-01-15|
+    -- date_effet: |2026-06-01|
+    -- trimestres_enfants: 0
+    -- nombre_enfants_majoration: 0
+    -- nombre_enfants_eus: 0
+    -- date_deces: Présent contenu |2026-05-20|
+    -- plafond_annuel: 48 060 €
+    -- carriere: carriere_reguliere de 1996, 2025, 20 000 €, 4
+  }
+  définition vivant égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1964-01-15|
+    -- date_effet: |2026-06-01|
+    -- trimestres_enfants: 0
+    -- nombre_enfants_majoration: 0
+    -- nombre_enfants_eus: 0
+    -- date_deces: Absent
+    -- plafond_annuel: 48 060 €
+    -- carriere: carriere_reguliere de 1996, 2025, 20 000 €, 4
+  }
+  définition en_surcote égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1958-06-20|
+    -- date_effet: |2026-07-01|
+    -- trimestres_enfants: 16
+    -- nombre_enfants_majoration: 0
+    -- nombre_enfants_eus: 0
+    -- date_deces: Présent contenu |2022-11-10|
+    -- plafond_annuel: 48 060 €
+    -- carriere: carriere_reguliere de 1980, 2022, 20 000 €, 4
+  }
+
+  assertion (avant_l_age.droit_ouvert)
+  assertion (avant_l_age.date_ouverture_droits = |2027-01-15|)
+  assertion (avant_l_age.duree_requise = 171)
+  assertion (avant_l_age.trimestres_decote = 0)
+  assertion (avant_l_age.taux = 50 %)
+  assertion (avant_l_age.pension_base = 770,29 €)
+  assertion (avant_l_age.pension_base_taux_plein = 770,29 €)
+  assertion (avant_l_age.pension_mensuelle = 770,29 €)
+  assertion (non vivant.droit_ouvert)
+  assertion (vivant.pension_mensuelle = 0 €)
+  assertion (en_surcote.duree_assurance = 188)
+  assertion (en_surcote.trimestres_surcote = 9)
+  assertion (en_surcote.pension_base = 1 477,90 €)
+  assertion (en_surcote.montant_surcote = 166,26 €)
+  assertion (en_surcote.pension_mensuelle = 1 644,16 €)
 ```

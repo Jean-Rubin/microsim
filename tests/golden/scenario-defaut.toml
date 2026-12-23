@@ -70,6 +70,22 @@ backend = "catala"
 # reduction_annees_sam_un_enfant =
 # années retranchées pour deux enfants ou plus (2) — entier (années) (facultatif)
 # reduction_annees_sam_plusieurs_enfants =
+# leviers de la réversion : réversions prenant effet à compter de cette date, un 1er janvier, après T0 (obligatoire avec l'un d'eux) — date (AAAA-MM-JJ) (facultatif)
+# reversion_effet_a_partir_du =
+# réversion : condition de ressources — chaîne parmi {"applique", "supprime"} (facultatif)
+# plafond_ressources_reversion =
+# taux de réversion, cent-millièmes (54 % = 54000) — entier (cent-millièmes) (facultatif)
+# taux_reversion =
+# réversion : âge minimal, en mois (55 ans = 660) — entier (mois) (facultatif)
+# age_reversion =
+# réversion : plafond annuel de ressources d'une personne seule, en heures de SMIC (2080) — entier (heures) (facultatif)
+# heures_smic_plafond_reversion =
+# réversion : plafond d'un ménage, en part de celui d'une personne seule, cent-millièmes (1,6 = 160000) — entier (cent-millièmes) (facultatif)
+# coefficient_menage_reversion =
+# réversion : abattement sur les revenus d'activité dès 55 ans, cent-millièmes (30 % = 30000) — entier (cent-millièmes) (facultatif)
+# abattement_activite_reversion =
+# réversion : majoration à l'âge du taux plein automatique, cent-millièmes (11,1 % = 11100) — entier (cent-millièmes) (facultatif)
+# taux_majoration_reversion =
 # points retranchés au coefficient de revalorisation, cent-millièmes — entier (cent-millièmes) (facultatif)
 # sous_indexation =
 
