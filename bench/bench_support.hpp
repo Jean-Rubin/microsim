@@ -170,6 +170,7 @@ struct LiquidationRows {
     std::vector<Date> effet;
     std::vector<Trimestres> trimestres_enfants;
     std::vector<NombreEnfants> nombre_enfants;
+    std::vector<NombreEnfants> enfants_eus;
     std::vector<std::uint32_t> offsets{0};
     std::vector<Year> annee;
     std::vector<Cents> spc;
@@ -228,7 +229,7 @@ private:
 struct LiquidationOutputs {
     explicit LiquidationOutputs(std::size_t n)
         : statut(n), ouverture(n), duree_requise(n), duree_assurance(n), sam(n), decote(n), surcote(n), taux(n),
-          pension(n) {}
+          pension(n), base(n), montant_surcote(n), base_taux_plein(n) {}
 
     std::vector<legislation::StatutLiquidation> statut;
     std::vector<Date> ouverture;
@@ -239,9 +240,13 @@ struct LiquidationOutputs {
     std::vector<Trimestres> surcote;
     std::vector<Taux> taux;
     std::vector<Cents> pension;
+    std::vector<Cents> base;
+    std::vector<Cents> montant_surcote;
+    std::vector<Cents> base_taux_plein;
 
     [[nodiscard]] legislation::LiquidationRgOut view() noexcept {
-        return {statut, ouverture, duree_requise, duree_assurance, sam, decote, surcote, taux, pension};
+        return {statut, ouverture, duree_requise, duree_assurance, sam, decote, surcote, taux, pension,
+                base, montant_surcote, base_taux_plein};
     }
 };
 

@@ -90,6 +90,7 @@ struct EnfantsRgIn {
 
 struct EnfantsRgOut {
     std::span<Trimestres> trimestres;  ///< maternité et éducation ; 0 : aucune majoration
+    std::span<NombreEnfants> eus;      ///< 1 si l'enfant est né avant la date d'effet, sinon 0
 };
 
 // --- Régime général : liquidation ---------------------------------------------
@@ -112,6 +113,7 @@ struct LiquidationRgIn {
     std::span<const Trimestres> trimestres_enfants;  ///< total des majorations pour enfants
     /// Enfants au titre desquels la personne a au moins un trimestre de majoration.
     std::span<const NombreEnfants> nombre_enfants_majoration;
+    std::span<const NombreEnfants> nombre_enfants_eus;  ///< élevés ou non (majoration de 10 %)
     CarriereRg carriere;
 };
 
@@ -128,7 +130,11 @@ struct LiquidationRgOut {
     std::span<Trimestres> trimestres_decote;
     std::span<Trimestres> trimestres_surcote;
     std::span<Taux> taux;
-    std::span<Cents> pension_mensuelle;  ///< 0 si le droit n'est pas ouvert
+    std::span<Cents> pension_mensuelle;  ///< 0 si le droit n'est pas ouvert, comme les suivants
+    // Montants mensuels conservés pour la réversion (circulaire CNAV n° 2018-04, § 5).
+    std::span<Cents> pension_base;             ///< avant maximum, sans surcote ni majoration de 10 %
+    std::span<Cents> montant_surcote;          ///< calculé sur la pension ramenée au maximum
+    std::span<Cents> pension_base_taux_plein;  ///< pension_base sans décote (R. 353-6)
 };
 
 // --- Régime général : service (revalorisation au 1er janvier) ------------------
@@ -168,7 +174,11 @@ struct ReformeRg {
     std::optional<Taux> taux_plein;                                    ///< 50 %
     std::optional<Taux> coefficient_minoration_par_trimestre;          ///< 1,25 % (R. 351-27)
     std::optional<Taux> taux_surcote_par_trimestre;                    ///< 1,25 % (L. 351-1-2)
+    std::optional<std::chrono::months> age_ouverture_surcote_parentale;  ///< 63 ans (L. 351-1-2-1)
+    std::optional<std::chrono::months> anticipation_surcote_parentale;   ///< 12 mois
     std::optional<Taux> taux_maximum_pension;                          ///< 50 % du PASS (arrêté du 9/10/1986)
+    std::optional<NombreEnfants> nombre_enfants_majoration_pension;    ///< 3 (L. 351-12)
+    std::optional<Taux> taux_majoration_enfants;                       ///< 10 % (R. 351-30)
     std::optional<std::chrono::years> nombre_annees_sam;               ///< 25 ans (R. 173-3-2)
     /// Années retranchées aux précédentes, effet à compter du 1er septembre 2026.
     std::optional<std::chrono::years> reduction_annees_sam_un_enfant;          ///< 1 (24 ans)

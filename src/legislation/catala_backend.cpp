@@ -112,6 +112,7 @@ std::optional<LegislationError> liquidation_entree(const LiquidationBatch& b, st
     in.RgLiquidation__carriere_in = carriere;
     in.RgLiquidation__trimestres_enfants_in = to_catala(b.in->trimestres_enfants[i]);
     in.RgLiquidation__nombre_enfants_majoration_in = to_catala(b.in->nombre_enfants_majoration[i]);
+    in.RgLiquidation__nombre_enfants_eus_in = to_catala(b.in->nombre_enfants_eus[i]);
     in.RgLiquidation__plafond_annuel_in = to_catala(valeurs->plafond_annuel);
     in.RgLiquidation__decalage_age_ouverture_droits_in = contexte(r.decalage_age_ouverture_droits);
     in.RgLiquidation__decalage_aod_nes_a_partir_du_in = contexte(r.decalage_aod_nes_a_partir_du);
@@ -121,7 +122,11 @@ std::optional<LegislationError> liquidation_entree(const LiquidationBatch& b, st
     in.RgLiquidation__taux_plein_in = contexte(r.taux_plein);
     in.RgLiquidation__coefficient_minoration_par_trimestre_in = contexte(r.coefficient_minoration_par_trimestre);
     in.RgLiquidation__taux_surcote_par_trimestre_in = contexte(r.taux_surcote_par_trimestre);
+    in.RgLiquidation__age_ouverture_surcote_parentale_in = contexte(r.age_ouverture_surcote_parentale);
+    in.RgLiquidation__anticipation_surcote_parentale_in = contexte(r.anticipation_surcote_parentale);
     in.RgLiquidation__taux_maximum_pension_in = contexte(r.taux_maximum_pension);
+    in.RgLiquidation__nombre_enfants_majoration_pension_in = contexte(r.nombre_enfants_majoration_pension);
+    in.RgLiquidation__taux_majoration_enfants_in = contexte(r.taux_majoration_enfants);
     in.RgLiquidation__nombre_annees_sam_in = contexte_annees(r.nombre_annees_sam);
     in.RgLiquidation__reduction_annees_sam_un_enfant_in = contexte_annees(r.reduction_annees_sam_un_enfant);
     in.RgLiquidation__reduction_annees_sam_plusieurs_enfants_in =
@@ -137,7 +142,11 @@ std::optional<LegislationError> liquidation_sortie(const LiquidationBatch& b, st
     const auto decote = to_trimestres(res.RgLiquidation__trimestres_decote);
     const auto surcote = to_trimestres(res.RgLiquidation__trimestres_surcote);
     const auto pension = to_cents(res.RgLiquidation__pension_mensuelle);
-    if (!duree_requise || !duree_assurance || !sam || !decote || !surcote || !pension) {
+    const auto base = to_cents(res.RgLiquidation__pension_base);
+    const auto montant_surcote = to_cents(res.RgLiquidation__montant_surcote);
+    const auto base_taux_plein = to_cents(res.RgLiquidation__pension_base_taux_plein);
+    if (!duree_requise || !duree_assurance || !sam || !decote || !surcote || !pension || !base || !montant_surcote ||
+        !base_taux_plein) {
         return LegislationError::Overflow;
     }
     const auto taux = to_taux(res.RgLiquidation__taux);
@@ -156,6 +165,9 @@ std::optional<LegislationError> liquidation_sortie(const LiquidationBatch& b, st
     o.trimestres_surcote[i] = *surcote;
     o.taux[i] = *taux;
     o.pension_mensuelle[i] = *pension;
+    o.pension_base[i] = *base;
+    o.montant_surcote[i] = *montant_surcote;
+    o.pension_base_taux_plein[i] = *base_taux_plein;
     return std::nullopt;
 }
 
@@ -200,11 +212,13 @@ std::optional<LegislationError> enfants_row(const void* context, std::size_t i) 
     in.RgEnfants__date_deces_autre_parent_in = deces ? catala_some(to_catala(*deces)) : CATALA_NONE;
     in.RgEnfants__trimestres_maternite_in = contexte(b.reforme->trimestres_maternite);
     in.RgEnfants__trimestres_education_in = contexte(b.reforme->trimestres_education);
-    const auto trimestres = detail::to_trimestres(RgEnfants__droits_enfants(&in)->RgEnfants__trimestres);
+    const RgEnfants__DroitsEnfants* res = RgEnfants__droits_enfants(&in);
+    const auto trimestres = detail::to_trimestres(res->RgEnfants__trimestres);
     if (!trimestres) {
         return LegislationError::Overflow;
     }
     b.out->trimestres[i] = *trimestres;
+    b.out->eus[i] = NombreEnfants{*res->RgEnfants__enfant_ne != 0 ? 1 : 0};
     return std::nullopt;
 }
 
@@ -258,7 +272,8 @@ BatchResult CatalaBackend::acquisition_rg(Year annee, const AcquisitionRgIn& in,
 BatchResult CatalaBackend::enfants_rg(const EnfantsRgIn& in, const EnfantsRgOut& out) const {
     const std::size_t n = in.person.size();
     if (in.date_effet.size() != n || in.naissance_enfant.size() != n || in.qualite.size() != n ||
-        in.upbringing.size() != n || in.deces_autre_parent.size() != n || out.trimestres.size() != n) {
+        in.upbringing.size() != n || in.deces_autre_parent.size() != n || out.trimestres.size() != n ||
+        out.eus.size() != n) {
         return whole_batch_failure(LegislationError::SizeMismatch, in.person);
     }
     const EnfantsBatch batch{&in, &out, &reforme_};

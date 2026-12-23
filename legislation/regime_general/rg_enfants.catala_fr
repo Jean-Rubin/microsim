@@ -6,8 +6,9 @@ Ce module calcule, pour **un parent et un enfant**, les trimestres de majoration
 de durée d'assurance que cet enfant donne à ce parent : la majoration de
 maternité et la majoration d'éducation (article L. 351-4 du code de la sécurité
 sociale, ci-après CSS). L'appelant additionne les résultats sur les enfants du
-parent, puis les passe à `Rg_liquidation` : total des trimestres, et nombre
-d'enfants au titre desquels une majoration est acquise.
+parent, puis les passe à `Rg_liquidation` : total des trimestres, nombre
+d'enfants au titre desquels une majoration est acquise, et nombre d'enfants eus
+(majoration de pension de 10 %).
 
 Textes, lus à la tâche 2 de J2 dans la base LEGI et résumés ici
 (`docs/sources-J2.md`, § 2) :
@@ -43,17 +44,23 @@ déclaration champ d'application DroitsEnfants:
   contexte trimestres_maternite contenu entier
   contexte trimestres_education contenu entier
 
-  interne enfant_ne contenu booléen
   interne autre_parent_decede_avant_la_majorite contenu booléen
 
   résultat majoration_maternite contenu entier
   résultat majoration_education contenu entier
   résultat trimestres contenu entier
   résultat ouvre_une_majoration contenu booléen
+  # Enfant né avant la date d'effet : compte parmi les enfants eus.
+  résultat enfant_ne contenu booléen
 ```
 
 Une pension est liquidée une fois pour toutes : un enfant né à la date d'effet
-ou après ne donne rien.
+ou après ne donne rien (EAD-023).
+
+Le parent **a eu** tout enfant né à cette date, qu'il l'ait élevé ou non : pour la
+filiation directe, la majoration de pension de 10 % ne demande aucune condition
+d'éducation (article L. 351-12 CSS, LEGIARTI000047453177 ; circulaire CNAV
+n° 2022-26, § 2.1). Le nombre d'enfants eus est la somme de `enfant_ne`.
 
 ```catala
 champ d'application DroitsEnfants:

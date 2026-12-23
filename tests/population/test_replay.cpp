@@ -122,6 +122,17 @@ TEST_CASE("audit : un centime d'écart sur une ligne de droits est signalé", "[
                                                       pop.get<pensions::Person>()[r],
                                                       year_of(pop.get<pensions::Start>()[r])}});
     }
+    SECTION("montants pour la réversion (J2, tâche 7)") {
+        REQUIRE(pop.size<Pensions>() > 0);
+        const PensionId r{0};
+        const auto ecart = std::vector<legislation::AuditFinding>{{legislation::AuditKind::PensionComponentsMismatch,
+                                                                   pop.get<pensions::Person>()[r],
+                                                                   year_of(pop.get<pensions::Start>()[r])}};
+        SECTION("pension de base") { pop.get_mut<pensions::BaseAmount>()[r] += Cents{1}; }
+        SECTION("surcote") { pop.get_mut<pensions::SurcoteAmount>()[r] += Cents{1}; }
+        SECTION("pension de base au taux plein") { pop.get_mut<pensions::BaseAmountTauxPlein>()[r] += Cents{1}; }
+        CHECK(legislation::audit_legislation(pop, ctx) == ecart);
+    }
     SECTION("pension à la date d'effet (tâche 11)") {
         REQUIRE(pop.size<Pensions>() > 0);
         const PensionId r{0};

@@ -93,6 +93,9 @@ std::vector<AuditFinding> audit_legislation(const Population& pop, const Context
     const auto pn_kind = pop.get<pensions::Kind>();
     const auto pn_start = pop.get<pensions::Start>();
     const auto pn_amount = pop.get<pensions::MonthlyAmount>();
+    const auto pn_base = pop.get<pensions::BaseAmount>();
+    const auto pn_surcote = pop.get<pensions::SurcoteAmount>();
+    const auto pn_base_taux_plein = pop.get<pensions::BaseAmountTauxPlein>();
     const auto pn_amount_at_start = pop.get<pensions::AmountAtStart>();
     const auto birth = pop.get<persons::BirthDate>();
     const auto death = pop.get<persons::DeathDate>();
@@ -118,15 +121,15 @@ std::vector<AuditFinding> audit_legislation(const Population& pop, const Context
         liq.fermer();
     }
     record(liq.executer(ctx), liq, as_of_year, failed, out);
-    std::vector<Cents> amount(pensions.size(), Cents{0});
+    std::vector<MontantsPensionRg> amount(pensions.size());
     for (std::size_t i = 0; i < pensions.size(); ++i) {
-        amount[i] = liq.pension_mensuelle(i);
+        amount[i] = liq.montants(i);
         const PersonId p = liq.person(i);
         if (failed[p.value()] == 0 && liq.statut(i) == StatutLiquidation::DroitNonOuvert) {
             out.push_back({AuditKind::LiquidationRefusee, p, year_of(liq.effet(i))});
             failed[p.value()] = 1;
         }
-        if (failed[p.value()] == 0 && amount[i] != pn_amount_at_start[pensions[i]]) {
+        if (failed[p.value()] == 0 && amount[i].total != pn_amount_at_start[pensions[i]]) {
             out.push_back({AuditKind::PensionAtStartMismatch, p, year_of(liq.effet(i))});
         }
     }
@@ -150,14 +153,21 @@ std::vector<AuditFinding> audit_legislation(const Population& pop, const Context
         }
         record(srv.executer(ctx, t), srv, t, failed, out);
         for (std::size_t k = 0; k < idx.size(); ++k) {
-            amount[idx[k]] = srv.pension_mensuelle(k);
+            amount[idx[k]] = srv.montants(k);
         }
     }
     for (std::size_t i = 0; i < pensions.size(); ++i) {
         const PensionId r = pensions[i];
         const PersonId p = pn_person[r];
-        if (failed[p.value()] == 0 && amount[i] != pn_amount[r]) {
+        if (failed[p.value()] != 0) {
+            continue;
+        }
+        const MontantsPensionRg& m = amount[i];
+        if (m.total != pn_amount[r]) {
             out.push_back({AuditKind::PensionMismatch, p, year_of(pn_start[r])});
+        }
+        if (m.base != pn_base[r] || m.surcote != pn_surcote[r] || m.base_taux_plein != pn_base_taux_plein[r]) {
+            out.push_back({AuditKind::PensionComponentsMismatch, p, year_of(pn_start[r])});
         }
     }
 

@@ -97,11 +97,11 @@ TEST_CASE("enfants : place de chaque parent auprès de l'enfant", "[fast][legisl
     }
     REQUIRE(lot.executer(reference_legislation()).has_value());
     REQUIRE(lot.size() == 4);
-    CHECK(lot.total(0) == MajorationsEnfantsRg{Trimestres{22}, NombreEnfants{4}});
+    CHECK(lot.total(0) == MajorationsEnfantsRg{Trimestres{22}, NombreEnfants{4}, NombreEnfants{4}});
     CHECK(lot.total(1) == MajorationsEnfantsRg{});
-    CHECK(lot.total(2) == MajorationsEnfantsRg{Trimestres{6}, NombreEnfants{1}});
-    // homme2 : 2 avec un homme, 0 comme père seul inscrit.
-    CHECK(lot.total(3) == MajorationsEnfantsRg{Trimestres{2}, NombreEnfants{1}});
+    CHECK(lot.total(2) == MajorationsEnfantsRg{Trimestres{6}, NombreEnfants{1}, NombreEnfants{1}});
+    // homme2 : 2 avec un homme, 0 comme père seul inscrit ; deux enfants eus.
+    CHECK(lot.total(3) == MajorationsEnfantsRg{Trimestres{2}, NombreEnfants{1}, NombreEnfants{2}});
 
     lot.clear();
     REQUIRE(lot.executer(reference_legislation()).has_value());
@@ -151,9 +151,9 @@ TEST_CASE("enfants : départ avancé et pension de la mère, du père et du pèr
         const Date effet = pop.get<pensions::Start>()[r];
         CHECK(effet == (p == mere || p == veuf_2010 ? ymd(2020, 1, 1) : ymd(2020, 7, 1)));
         const MajorationsEnfantsRg attendues =
-            p == mere        ? MajorationsEnfantsRg{Trimestres{8}, NombreEnfants{1}}
-            : p == veuf_2010 ? MajorationsEnfantsRg{Trimestres{4}, NombreEnfants{1}}
-                             : MajorationsEnfantsRg{};
+            p == mere        ? MajorationsEnfantsRg{Trimestres{8}, NombreEnfants{1}, NombreEnfants{1}}
+            : p == veuf_2010 ? MajorationsEnfantsRg{Trimestres{4}, NombreEnfants{1}, NombreEnfants{1}}
+                             : MajorationsEnfantsRg{Trimestres{0}, NombreEnfants{0}, NombreEnfants{1}};
         LotLiquidationRg liq;
         liq.ouvrir(p, ymd(1958, 1, 1), effet, attendues);
         liq.carriere(dr, droits[p]);
@@ -171,7 +171,8 @@ TEST_CASE("enfants : départ avancé et pension de la mère, du père et du pèr
         add_filiation(pop, veuf_2010, tardif);
         add_filiation(pop, mere, tardif);
         for (const AuditFinding& f : audit_legislation(pop, ctx)) {
-            CHECK(f.kind == AuditKind::PensionMismatch);  // la mère n'est plus revalorisée au 1/1/2021
+            // La mère n'est plus revalorisée au 1/1/2021 : ni sa pension, ni ses parties.
+            CHECK((f.kind == AuditKind::PensionMismatch || f.kind == AuditKind::PensionComponentsMismatch));
             CHECK(f.person == mere);
         }
     }

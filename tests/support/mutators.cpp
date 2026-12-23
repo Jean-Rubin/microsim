@@ -704,6 +704,24 @@ Mutation pension_amount_at_start_negative(Population pop) {
     return {std::move(pop), pn};
 }
 
+/// Pension de base ou surcote négative, une fois sur deux chacune.
+Mutation pension_component_negative(Population pop) {
+    const PensionId pn = choose(rows_of<Pensions>(pop));
+    const Cents x{-draw(1, 100'000)};
+    if (draw(0, 1) == 0) {
+        pop.get_mut<pensions::BaseAmount>()[pn] = x;
+    } else {
+        pop.get_mut<pensions::SurcoteAmount>()[pn] = x;
+    }
+    return {std::move(pop), pn};
+}
+
+Mutation pension_base_taux_plein_below_base(Population pop) {
+    const PensionId pn = choose(rows_of<Pensions>(pop));
+    pop.get_mut<pensions::BaseAmountTauxPlein>()[pn] = pop.get<pensions::BaseAmount>()[pn] - Cents{draw(1, 100'000)};
+    return {std::move(pop), pn};
+}
+
 /// Copie d'une pension : même (personne, régime, type) ; la copie est signalée.
 Mutation pension_duplicate(Population pop) {
     const PensionId pn = choose(rows_of<Pensions>(pop));
@@ -845,6 +863,8 @@ Mutation mutate(InvariantId id, Population pop) {
         case InvariantId::PensionAfterDeath: return pension_after_death(std::move(pop));
         case InvariantId::PensionAmountNegative: return pension_amount_negative(std::move(pop));
         case InvariantId::PensionAmountAtStartNegative: return pension_amount_at_start_negative(std::move(pop));
+        case InvariantId::PensionComponentNegative: return pension_component_negative(std::move(pop));
+        case InvariantId::PensionBaseTauxPleinBelowBase: return pension_base_taux_plein_below_base(std::move(pop));
         case InvariantId::PensionDuplicate: return pension_duplicate(std::move(pop));
         case InvariantId::EpisodeGap: return episode_gap(std::move(pop));
         case InvariantId::AliveWithoutOpenEpisode: return alive_without_open_episode(std::move(pop));

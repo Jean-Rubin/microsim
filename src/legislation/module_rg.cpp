@@ -118,10 +118,12 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
                 log_failure(v, t, p, LegislationCall::Liquidation, LegislationError::DroitNonOuvert);
                 continue;
             }
+            const MontantsPensionRg m = liq.montants(i);
             v.append<Pensions>(Field<pensions::Person>{p}, Field<pensions::Regime>{Regime::Rg},
                                Field<pensions::Kind>{PensionKind::DroitPropre}, Field<pensions::Start>{liq.effet(i)},
-                               Field<pensions::MonthlyAmount>{liq.pension_mensuelle(i)},
-                               Field<pensions::AmountAtStart>{liq.pension_mensuelle(i)});
+                               Field<pensions::MonthlyAmount>{m.total}, Field<pensions::AmountAtStart>{m.total},
+                               Field<pensions::BaseAmount>{m.base}, Field<pensions::SurcoteAmount>{m.surcote},
+                               Field<pensions::BaseAmountTauxPlein>{m.base_taux_plein});
         }
     }
 
@@ -131,13 +133,16 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
     const auto pn_start = v.read<pensions::Start>();
     const auto death = v.read<persons::DeathDate>();
     auto amount = v.write<pensions::MonthlyAmount>();
+    auto base = v.write<pensions::BaseAmount>();
+    auto surcote = v.write<pensions::SurcoteAmount>();
+    auto base_taux_plein = v.write<pensions::BaseAmountTauxPlein>();
     std::vector<PensionId> rows;
     LotServiceRg srv;
     for (const PensionId r : v.rows<Pensions>()) {
         const PersonId p = pn_person[r];
         if (pn_regime[r] == Regime::Rg && pn_start[r] < annee.fin && vivant_le(death[p], annee.fin)) {
             rows.push_back(r);
-            srv.ajouter(p, amount[r], pn_start[r]);
+            srv.ajouter(p, MontantsPensionRg{amount[r], base[r], surcote[r], base_taux_plein[r]}, pn_start[r]);
         }
     }
     const Year suivante = t + std::chrono::years{1};
@@ -145,7 +150,11 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
     record(v, t, LegislationCall::Service, srv.executer(ctx, suivante), srv, srv_failed);
     for (std::size_t i = 0; i < rows.size(); ++i) {
         if (srv_failed[srv.person(i).value()] == 0) {
-            amount[rows[i]] = srv.pension_mensuelle(i);
+            const MontantsPensionRg m = srv.montants(i);
+            amount[rows[i]] = m.total;
+            base[rows[i]] = m.base;
+            surcote[rows[i]] = m.surcote;
+            base_taux_plein[rows[i]] = m.base_taux_plein;
         }
     }
 }

@@ -302,7 +302,10 @@ PensionId add_pension(Population& pop, PersonId p, Date start, Cents monthly_amo
                                         Field<pensions::Kind>{PensionKind::DroitPropre},
                                         Field<pensions::Start>{start},
                                         Field<pensions::MonthlyAmount>{monthly_amount},
-                                        Field<pensions::AmountAtStart>{monthly_amount});
+                                        Field<pensions::AmountAtStart>{monthly_amount},
+                                        Field<pensions::BaseAmount>{monthly_amount},
+                                        Field<pensions::SurcoteAmount>{Cents{0}},
+                                        Field<pensions::BaseAmountTauxPlein>{monthly_amount});
 }
 
 AlignmentLogId add_alignment_log(Population& pop, Year year, DemographicEvent event, Sex sex, int age_min,

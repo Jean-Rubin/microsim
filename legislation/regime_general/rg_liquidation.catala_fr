@@ -14,6 +14,7 @@ La formule est celle de l'article L. 351-1 du code de la sécurité sociale
 
   pension = min(salaire annuel moyen × taux × (durée d'assurance au régime
   général / durée de référence), maximum) × (1 + majoration de surcote)
+  × (1 + majoration pour enfants)
 
 Les coefficients de revalorisation des salaires portés au compte sont des
 **données**, fournies ligne par ligne par l'appelant, pour la date d'effet de
@@ -23,12 +24,12 @@ effet en 2026). Le plafond annuel de la sécurité sociale de l'année de la dat
 d'effet est aussi une donnée. Le droit qui les applique est ici.
 
 Hors champ, chacun inscrit au registre `docs/ecarts-au-droit.md` : minimum
-contributif (EAD-003), majoration de pension pour trois enfants et surcote
-parentale (EAD-004, tâche 7 de J2), retraite anticipée
-pour carrière longue (EAD-005), handicap, inaptitude et invalidité (EAD-006),
-cumul emploi-retraite et retraite progressive (EAD-007). La durée tous
-régimes est confondue avec la durée au régime général (EAD-012) ; le maximum
-de la pension n'est comparé qu'à la liquidation (EAD-014).
+contributif (EAD-003), retraite anticipée pour carrière longue (EAD-005),
+handicap, inaptitude et invalidité (EAD-006), cumul emploi-retraite et retraite
+progressive (EAD-007). La durée tous régimes est confondue avec la durée au
+régime général (EAD-012) ; le maximum de la pension n'est comparé qu'à la
+liquidation (EAD-014) ; la majoration pour trois enfants ne compte ni les enfants
+du conjoint (EAD-022), ni ceux nés après la date d'effet (EAD-023).
 
 ```catala-metadata
 déclaration structure LigneCarriere:
@@ -50,6 +51,8 @@ déclaration champ d'application LiquidationRg:
   # majoration, et nombre d'enfants au titre desquels il en a au moins un.
   entrée trimestres_enfants contenu entier
   entrée nombre_enfants_majoration contenu entier
+  # Enfants eus par l'assuré, qu'il les ait élevés ou non.
+  entrée nombre_enfants_eus contenu entier
   # Plafond annuel de la sécurité sociale de l'année de la date d'effet.
   entrée plafond_annuel contenu argent
 
@@ -63,7 +66,11 @@ déclaration champ d'application LiquidationRg:
   contexte taux_plein contenu décimal
   contexte coefficient_minoration_par_trimestre contenu décimal
   contexte taux_surcote_par_trimestre contenu décimal
+  contexte age_ouverture_surcote_parentale contenu durée
+  contexte anticipation_surcote_parentale contenu durée
   contexte taux_maximum_pension contenu décimal
+  contexte nombre_enfants_majoration_pension contenu entier
+  contexte taux_majoration_enfants contenu décimal
   contexte nombre_annees_sam contenu entier
   contexte reduction_annees_sam_un_enfant contenu entier
   contexte reduction_annees_sam_plusieurs_enfants contenu entier
@@ -76,9 +83,15 @@ déclaration champ d'application LiquidationRg:
   interne calcul_sam contenu SamRg
   interne sam_exact contenu décimal
   interne coefficient_proratisation contenu décimal
+  interne age_ouverture_droits contenu durée
+  interne surcote_parentale contenu booléen
+  interne date_debut_surcote contenu date
   interne trimestres_surcote_potentiels contenu entier
   interne pension_base_annuelle contenu décimal
   interne maximum_annuel contenu décimal
+  interne pension_plafonnee_annuelle contenu décimal
+  interne surcote_annuelle contenu décimal
+  interne majoration_enfants contenu décimal
   interne montant_annuel_exact contenu décimal
 
   résultat droit_ouvert contenu booléen
@@ -90,6 +103,10 @@ déclaration champ d'application LiquidationRg:
   résultat trimestres_surcote contenu entier
   résultat taux contenu décimal
   résultat pension_mensuelle contenu argent
+  # Montants mensuels conservés pour la réversion (« Montants pour la réversion »).
+  résultat pension_base contenu argent
+  résultat montant_surcote contenu argent
+  résultat pension_base_taux_plein contenu argent
 
 # Décote (R. 351-27), champ d'application distinct depuis la tâche 12 : il
 # est appelé par LiquidationRg et, seul, par les bancs d'essai du backend
@@ -149,8 +166,9 @@ champ d'application LiquidationRg:
   définition decalage_duree_requise égal à 0
   définition age_annulation_decote égal à parametres.age_annulation_decote
 
-  définition date_ouverture_droits égal à
-    date_naissance + (parametres.age_ouverture_droits + decalage_aod_applique)
+  définition age_ouverture_droits égal à
+    parametres.age_ouverture_droits + decalage_aod_applique
+  définition date_ouverture_droits égal à date_naissance + age_ouverture_droits
   définition duree_requise égal à parametres.duree_requise + decalage_duree_requise
   définition date_annulation_decote égal à date_naissance + age_annulation_decote
 ```
@@ -451,35 +469,59 @@ date où il l'atteint.
 
 **Écart au droit** (EAD-010) : le compte ne connaît que des totaux annuels.
 Pour chaque année, on compte les trimestres civils entièrement compris entre
-l'âge d'ouverture des droits (exclu) et la date d'effet, dans la limite des
+l'âge à partir duquel la surcote court (exclu) et la date d'effet, dans la limite des
 trimestres cotisés de l'année ; le total est borné par l'excédent de durée
 d'assurance sur la durée requise.
+
+**Surcote parentale** : article L. 351-1-2-1 CSS (LEGIARTI000051289776, en
+vigueur). Cet âge est abaissé d'un an si l'âge d'ouverture des droits est d'au
+moins 63 ans et si l'assuré a au moins un trimestre de majoration de durée
+d'assurance au titre de ses enfants (`nombre_enfants_majoration` ≥ 1). Le taux est
+celui de la surcote (D. 351-1-4) : quatre trimestres dans l'année donnent 5 % au
+plus. La pension, elle, ne peut toujours pas prendre effet avant l'âge
+d'ouverture.
+
+La condition porte sur l'âge, pas sur la génération. Dans le droit en vigueur, les
+premiers concernés sont les assurés nés à compter du 1er avril 1965, pour les
+pensions à compter du 1er septembre 2026 (L. 161-17-2). Une réforme de l'âge
+d'ouverture change donc la population concernée.
 
 ```catala-metadata
 déclaration trimestres_civils_apres_ouverture
   contenu entier
   dépend de
     annee contenu entier,
-    date_ouverture contenu date,
+    date_debut contenu date,
     date_effet contenu date
   égal à
     nombre de
       (liste de m parmi [1; 4; 7; 10]
          tel que
            soit debut égal à Date.depuis_année_mois_jour de annee, m, 1 dans
-           debut > date_ouverture et debut + 3 mois <= date_effet)
+           debut > date_debut et debut + 3 mois <= date_effet)
 ```
 
 ```catala
 champ d'application LiquidationRg:
   définition taux_surcote_par_trimestre égal à 1,25 %
+  définition age_ouverture_surcote_parentale égal à 63 an
+  définition anticipation_surcote_parentale égal à 12 mois
+
+  définition surcote_parentale égal à
+    age_ouverture_droits >= age_ouverture_surcote_parentale
+      et nombre_enfants_majoration >= 1
+
+  définition date_debut_surcote égal à
+    si surcote_parentale
+    alors date_naissance + (age_ouverture_droits - anticipation_surcote_parentale)
+    sinon date_ouverture_droits
 
   définition trimestres_surcote_potentiels égal à
     Entier.somme de
       (transforme chaque l parmi carriere en
          Entier.min de l.trimestres_cotises,
            (trimestres_civils_apres_ouverture de
-              l.annee, date_ouverture_droits, date_effet))
+              l.annee, date_debut_surcote, date_effet))
 
   définition trimestres_surcote égal à
     si droit_ouvert
@@ -508,11 +550,35 @@ champ d'application LiquidationRg:
   définition maximum_annuel égal à (plafond_annuel / 1 €) * taux_maximum_pension
 ```
 
+## Majoration pour enfants
+
+Articles L. 351-12 (LEGIARTI000047453177) et R. 351-30 (LEGIARTI000006750045)
+CSS : la pension est majorée de 10 % pour l'assuré qui a eu au moins trois
+enfants. Pour ses propres enfants, il n'y a pas de condition d'éducation
+(circulaire CNAV n° 2022-26, § 2.1). Les enfants du conjoint, élevés neuf ans, ne
+sont pas suivis (EAD-022) ; un enfant né après la date d'effet ne compte pas
+(EAD-023).
+
+La majoration se calcule surcote comprise (D. 351-1-4, dernier alinéa,
+LEGIARTI000053356001 ; circulaire n° 2022-26, § 3.2) et s'ajoute après le maximum
+de la pension (§ 3.4 et 3.5).
+
+```catala
+champ d'application LiquidationRg:
+  définition nombre_enfants_majoration_pension égal à 3
+  définition taux_majoration_enfants égal à 10 %
+
+  définition majoration_enfants égal à
+    si nombre_enfants_eus >= nombre_enfants_majoration_pension
+    alors taux_majoration_enfants
+    sinon 0 %
+```
+
 ## Montant
 
 Article L. 351-1 CSS : salaire annuel moyen × taux × coefficient de
-proratisation, ramené au maximum, puis majoré de la surcote. Montant mensuel =
-montant annuel / 12.
+proratisation, ramené au maximum, puis majoré de la surcote et enfin de la
+majoration pour enfants. Montant mensuel = montant annuel / 12.
 
 **Arrondi** : un seul arrondi, au centime le plus proche (égalité loin de
 zéro, règle de l'opérateur `argent × décimal` de Catala), sur le montant
@@ -525,11 +591,52 @@ champ d'application LiquidationRg:
   définition pension_base_annuelle égal à
     sam_exact * taux * coefficient_proratisation
 
+  définition pension_plafonnee_annuelle égal à
+    Décimal.min de pension_base_annuelle, maximum_annuel
+
+  définition surcote_annuelle égal à
+    pension_plafonnee_annuelle
+      * taux_surcote_par_trimestre * (décimal de trimestres_surcote)
+
   définition montant_annuel_exact égal à
-    (Décimal.min de pension_base_annuelle, maximum_annuel)
-      * (1,0 + taux_surcote_par_trimestre * (décimal de trimestres_surcote))
+    (pension_plafonnee_annuelle + surcote_annuelle) * (1,0 + majoration_enfants)
 
   définition pension_mensuelle égal à
     si droit_ouvert alors 1 € * (montant_annuel_exact / 12,0)
+    sinon 0 €
+```
+
+## Montants pour la réversion
+
+La réversion du conjoint survivant se calcule sur la pension de l'assuré avant
+maximum et hors majoration de 10 %, surcote comprise ; la surcote est comptée à
+part (circulaire CNAV n° 2018-04, § 5). Si l'assuré meurt avant l'âge du taux plein
+automatique, l'article R. 353-6 CSS retient le taux plein : sa pension vaut alors
+ce qu'elle aurait valu sans décote (`docs/sources-J2.md`, § 3 et 6).
+
+Trois montants mensuels sont donc rendus avec la pension :
+
+- `pension_base` : la pension avant maximum, sans surcote ni majoration de 10 % ;
+- `montant_surcote` : la surcote, calculée sur la pension ramenée au maximum ;
+- `pension_base_taux_plein` : `pension_base` au taux plein. Les deux sont égales
+  sans décote. Une pension avec décote n'a pas de surcote : la surcote demande la
+  durée requise.
+
+**Arrondi** : chacun est arrondi une fois, au centime le plus proche. Leur somme
+peut différer d'un centime de la pension (EAD-013).
+
+```catala
+champ d'application LiquidationRg:
+  définition pension_base égal à
+    si droit_ouvert alors 1 € * (pension_base_annuelle / 12,0)
+    sinon 0 €
+
+  définition montant_surcote égal à
+    si droit_ouvert alors 1 € * (surcote_annuelle / 12,0)
+    sinon 0 €
+
+  définition pension_base_taux_plein égal à
+    si droit_ouvert
+    alors 1 € * (sam_exact * taux_plein * coefficient_proratisation / 12,0)
     sinon 0 €
 ```

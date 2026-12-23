@@ -77,6 +77,8 @@ std::string_view invariant_name(InvariantId id) noexcept {
         case InvariantId::PensionAfterDeath: return "PensionAfterDeath";
         case InvariantId::PensionAmountNegative: return "PensionAmountNegative";
         case InvariantId::PensionAmountAtStartNegative: return "PensionAmountAtStartNegative";
+        case InvariantId::PensionComponentNegative: return "PensionComponentNegative";
+        case InvariantId::PensionBaseTauxPleinBelowBase: return "PensionBaseTauxPleinBelowBase";
         case InvariantId::PensionDuplicate: return "PensionDuplicate";
         case InvariantId::PensionBeforeReplay: return "PensionBeforeReplay";
         case InvariantId::EpisodeGap: return "EpisodeGap";
@@ -146,6 +148,8 @@ ViolationEntity entity_of(InvariantId id) noexcept {
         case InvariantId::PensionAfterDeath:
         case InvariantId::PensionAmountNegative:
         case InvariantId::PensionAmountAtStartNegative:
+        case InvariantId::PensionComponentNegative:
+        case InvariantId::PensionBaseTauxPleinBelowBase:
         case InvariantId::PensionDuplicate:
         case InvariantId::PensionBeforeReplay:
         case InvariantId::PensionWithoutRetirement:
@@ -610,6 +614,9 @@ private:
         const auto start = tbl.get<pensions::Start>();
         const auto amount = tbl.get<pensions::MonthlyAmount>();
         const auto amount_at_start = tbl.get<pensions::AmountAtStart>();
+        const auto base = tbl.get<pensions::BaseAmount>();
+        const auto surcote = tbl.get<pensions::SurcoteAmount>();
+        const auto base_taux_plein = tbl.get<pensions::BaseAmountTauxPlein>();
         const Mask& mask = masks_.pensions;
 
         for (const auto pn : tbl.row_ids()) {
@@ -632,6 +639,12 @@ private:
             }
             if (amount_at_start[pn] < Cents{0}) {
                 report(InvariantId::PensionAmountAtStartNegative, pn);
+            }
+            if (base[pn] < Cents{0} || surcote[pn] < Cents{0}) {
+                report(InvariantId::PensionComponentNegative, pn);
+            }
+            if (base_taux_plein[pn] < base[pn]) {
+                report(InvariantId::PensionBaseTauxPleinBelowBase, pn);
             }
         }
 

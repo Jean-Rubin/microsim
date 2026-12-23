@@ -112,6 +112,11 @@ struct MonthlyAmount : Column<Pensions, Cents> {};  // montant mensuel brut cour
 // MonthlyAmount est réécrit à chaque 1er janvier, la pension à la liquidation ne
 // se lirait plus après coup.
 struct AmountAtStart : Column<Pensions, Cents>, WriteOnce {};
+// Montants mensuels conservés pour la réversion (J2, tâche 7), revalorisés avec
+// MonthlyAmount : une réversion naît des années après la liquidation.
+struct BaseAmount : Column<Pensions, Cents> {};     // avant maximum, sans surcote ni majoration de 10 %
+struct SurcoteAmount : Column<Pensions, Cents> {};  // part de surcote
+struct BaseAmountTauxPlein : Column<Pensions, Cents> {};  // BaseAmount sans décote (R. 353-6 CSS)
 }  // namespace pensions
 
 // Journal de l'alignement démographique (tâche 7, engine/alignment.hpp) : une
@@ -154,7 +159,8 @@ using DroitsRgTable = Table<DroitsRg, droits_rg::Person, droits_rg::Year,
                             droits_rg::SalairePorteAuCompte, droits_rg::TrimestresCotises,
                             droits_rg::TrimestresAssimiles>;
 using PensionsTable = Table<Pensions, pensions::Person, pensions::Regime, pensions::Kind,
-                            pensions::Start, pensions::MonthlyAmount, pensions::AmountAtStart>;
+                            pensions::Start, pensions::MonthlyAmount, pensions::AmountAtStart,
+                            pensions::BaseAmount, pensions::SurcoteAmount, pensions::BaseAmountTauxPlein>;
 
 using AlignmentLogTable =
     Table<AlignmentLog, alignment_log::Year, alignment_log::Event, alignment_log::Sex, alignment_log::AgeMin,

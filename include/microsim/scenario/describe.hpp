@@ -200,6 +200,14 @@ constexpr void describe(V& v, ReformeRg& p) {
     v.field("taux_plein", p.taux_plein, "taux plein, cent-millièmes (50 % = 50000)");
     v.field("coefficient_minoration_par_trimestre", p.coefficient_minoration_par_trimestre, "décote par trimestre, cent-millièmes (1,25 % = 1250)");
     v.field("taux_surcote_par_trimestre", p.taux_surcote_par_trimestre, "surcote par trimestre, cent-millièmes (1,25 % = 1250)");
+    v.field("age_ouverture_surcote_parentale", p.age_ouverture_surcote_parentale,
+            "surcote parentale : âge d'ouverture des droits minimal (63 ans = 756 mois)");
+    v.field("anticipation_surcote_parentale", p.anticipation_surcote_parentale,
+            "surcote parentale : avance du début de la surcote sur l'âge d'ouverture (12 mois)");
+    v.field("nombre_enfants_majoration_pension", p.nombre_enfants_majoration_pension,
+            "enfants eus ouvrant la majoration de pension (3)");
+    v.field("taux_majoration_enfants", p.taux_majoration_enfants,
+            "majoration de pension pour enfants, cent-millièmes (10 % = 10000)");
     v.field("taux_maximum_pension", p.taux_maximum_pension, "maximum de la pension avant surcote, en part du plafond de la sécurité sociale, cent-millièmes (50 % = 50000)");
     v.field("nombre_annees_sam", p.nombre_annees_sam, "années du salaire annuel moyen (25)");
     v.field("reduction_annees_sam_un_enfant", p.reduction_annees_sam_un_enfant,

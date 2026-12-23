@@ -42,7 +42,9 @@ struct LegislationRg {
                                 droits_rg::Year, droits_rg::SalairePorteAuCompte, droits_rg::TrimestresCotises,
                                 droits_rg::TrimestresAssimiles, pensions::Person, pensions::Regime,
                                 pensions::Start>,
-                          Writes<pensions::MonthlyAmount>, Appends<DroitsRg, Pensions, LegislationLog>>;
+                          Writes<pensions::MonthlyAmount, pensions::BaseAmount, pensions::SurcoteAmount,
+                                 pensions::BaseAmountTauxPlein>,
+                          Appends<DroitsRg, Pensions, LegislationLog>>;
 
     /// Le contexte (backend et indices) doit survivre au module.
     explicit LegislationRg(const ContexteRg& ctx) noexcept : ctx_{&ctx} {}

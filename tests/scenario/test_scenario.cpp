@@ -80,7 +80,7 @@ TEST_CASE("descripteurs : chaque membre de chaque structure est décrit", "[fast
         double b = 0;
     };
     STATIC_CHECK(scenario::detail::aggregate_field_count<Two>() == 2);
-    STATIC_CHECK(scenario::detail::aggregate_field_count<legislation::ReformeRg>() == 18);  // tout en std::optional
+    STATIC_CHECK(scenario::detail::aggregate_field_count<legislation::ReformeRg>() == 22);  // tout en std::optional
     STATIC_CHECK(fully_described<Scenario>());
     STATIC_CHECK(fully_described<EngineParams>());
     STATIC_CHECK(fully_described<SyntheticParams>());

@@ -118,7 +118,11 @@ struct Leviers {
     std::int64_t taux_plein;  ///< en 1e-5
     std::int64_t coefficient_minoration;
     std::int64_t taux_surcote;
+    std::int64_t age_surcote_parentale_mois;
+    std::int64_t anticipation_surcote_mois;
     std::int64_t taux_maximum;  ///< en part du plafond annuel, 1e-5
+    NombreEnfants enfants_majoration_pension;
+    std::int64_t taux_majoration_enfants;
     std::int64_t nombre_annees_sam;
     std::int64_t reduction_annees_sam_un_enfant;
     std::int64_t reduction_annees_sam_plusieurs_enfants;
@@ -135,7 +139,11 @@ Leviers leviers(const ReformeRg& r) {
         r.taux_plein.value_or(Taux{50'000}).value(),
         r.coefficient_minoration_par_trimestre.value_or(Taux{1'250}).value(),
         r.taux_surcote_par_trimestre.value_or(Taux{1'250}).value(),
+        r.age_ouverture_surcote_parentale.value_or(std::chrono::months{63 * 12}).count(),
+        r.anticipation_surcote_parentale.value_or(std::chrono::months{12}).count(),
         r.taux_maximum_pension.value_or(Taux{50'000}).value(),
+        r.nombre_enfants_majoration_pension.value_or(NombreEnfants{3}),
+        r.taux_majoration_enfants.value_or(Taux{10'000}).value(),
         r.nombre_annees_sam.value_or(std::chrono::years{25}).count(),
         r.reduction_annees_sam_un_enfant.value_or(std::chrono::years{1}).count(),
         r.reduction_annees_sam_plusieurs_enfants.value_or(std::chrono::years{2}).count(),
@@ -174,14 +182,14 @@ template <class T>
     return v >= std::numeric_limits<T>::min() && v <= std::numeric_limits<T>::max();
 }
 
-/// Nombre de trimestres civils de `annee` entièrement compris entre la date
-/// d'ouverture (exclue) et la date d'effet (fonction
+/// Nombre de trimestres civils de `annee` entièrement compris entre la date où la
+/// surcote commence à courir (exclue) et la date d'effet (fonction
 /// trimestres_civils_apres_ouverture de Rg_liquidation, EAD-010).
-std::int64_t trimestres_civils_apres_ouverture(Year annee, Date ouverture, Date effet) {
+std::int64_t trimestres_civils_apres_ouverture(Year annee, Date debut_surcote, Date effet) {
     std::int64_t n = 0;
     for (const unsigned m : {1U, 4U, 7U, 10U}) {
         const Date debut = sys_days{annee / month{m} / day{1}};
-        if (debut > ouverture && ajoute_mois(debut, 3) <= effet) {
+        if (debut > debut_surcote && ajoute_mois(debut, 3) <= effet) {
             ++n;
         }
     }
@@ -202,6 +210,9 @@ struct Ligne {
     Trimestres surcote;
     Taux taux;
     Cents pension;
+    Cents base;
+    Cents montant_surcote;
+    Cents base_taux_plein;
 };
 
 constexpr i128 k1e5 = 100'000;
@@ -253,8 +264,14 @@ Issue liquider(const LiquidationRgIn& in, std::size_t i, const BaremesRg& bareme
     // et annulation de la décote.
     const bool decalage_applique =
         naissance >= lv.decalage_aod_nes_a_partir_du && effet >= lv.decalage_aod_effet_a_partir_du;
-    const Date ouverture =
-        ajoute_mois(naissance, age_ouverture_mois(naissance, effet) + (decalage_applique ? lv.decalage_aod_mois : 0));
+    const std::int64_t age_ouverture =
+        age_ouverture_mois(naissance, effet) + (decalage_applique ? lv.decalage_aod_mois : 0);
+    const Date ouverture = ajoute_mois(naissance, age_ouverture);
+    // Surcote parentale (L. 351-1-2-1) : la surcote court un an plus tôt.
+    const bool surcote_parentale =
+        age_ouverture >= lv.age_surcote_parentale_mois && in.nombre_enfants_majoration[i] >= NombreEnfants{1};
+    const Date debut_surcote =
+        surcote_parentale ? ajoute_mois(naissance, age_ouverture - lv.anticipation_surcote_mois) : ouverture;
     const Date annulation = ajoute_mois(naissance, lv.age_annulation_mois);
     const bool droit_ouvert = effet >= ouverture;
 
@@ -266,7 +283,7 @@ Issue liquider(const LiquidationRgIn& in, std::size_t i, const BaremesRg& bareme
         const std::int64_t cotises = c.trimestres_cotises[k].value();
         duree_assurance += cotises + c.trimestres_assimiles[k].value();
         surcote_potentielle +=
-            std::min(cotises, trimestres_civils_apres_ouverture(c.annee[k], ouverture, effet));
+            std::min(cotises, trimestres_civils_apres_ouverture(c.annee[k], debut_surcote, effet));
     }
 
     // SamRg (R. 351-29, R. 173-3-2) : années antérieures à celle de l'effet, depuis
@@ -320,41 +337,67 @@ Issue liquider(const LiquidationRgIn& in, std::size_t i, const BaremesRg& bareme
     const std::int64_t surcote =
         droit_ouvert ? std::min(surcote_potentielle, std::max<std::int64_t>(0, duree_assurance - duree_requise)) : 0;
 
-    // Montant (L. 351-1, EAD-013) : min(sam × taux × min(durée, requise) / requise,
-    // maximum) × (1 + taux de surcote × surcote) / 12, un seul arrondi au centime.
-    // Montants annuels en centimes, sous forme de fractions.
+    // Montant (L. 351-1, L. 351-12, EAD-013) : min(sam × taux × min(durée, requise) /
+    // requise, maximum) × (1 + taux de surcote × surcote) × (1 + majoration pour
+    // enfants) / 12, un seul arrondi au centime. Les montants pour la réversion en
+    // sont des parties, arrondies chacune une fois. Montants annuels en centimes,
+    // sous forme de fractions.
     i128 pension = 0;
+    i128 base = 0;
+    i128 montant_surcote = 0;
+    i128 base_taux_plein = 0;
     if (droit_ouvert) {
         i128 num = 0;  // pension de base annuelle, avant maximum
+        i128 num_plein = 0;  // la même au taux plein, même dénominateur
         i128 den = 1;
         if (retenues > 0) {
             // somme en 1e-5 € = 1e-3 centime ; taux en 1e-10.
-            num = somme;
+            i128 prorata = somme;
             den = i128{retenues} * 1000;
-            if (multiplie(num, taux) || multiplie(num, std::min(duree_assurance, duree_requise)) ||
-                multiplie(den, k1e5 * k1e5) || multiplie(den, duree_requise)) {
+            if (multiplie(prorata, std::min(duree_assurance, duree_requise)) || multiplie(den, k1e5 * k1e5) ||
+                multiplie(den, duree_requise)) {
                 return Issue::ParCatala;
             }
             if (den < 0) {
-                num = -num;
+                prorata = -prorata;
                 den = -den;
             }
+            num = prorata;
+            num_plein = prorata;
+            if (multiplie(num, taux) || multiplie(num_plein, i128{lv.taux_plein} * k1e5)) {
+                return Issue::ParCatala;
+            }
         }
+        i128 den_mensuel = den;
+        if (multiplie(den_mensuel, 12)) {
+            return Issue::ParCatala;
+        }
+        base = arrondi(num, den_mensuel);
+        base_taux_plein = arrondi(num_plein, den_mensuel);
+
         // Maximum (arrêté du 9 octobre 1986, art. 2) : plafond × taux, en 1e-5 centime.
         i128 maximum = valeurs->plafond_annuel.value();
-        i128 base = num;
-        if (multiplie(maximum, lv.taux_maximum) || multiplie(base, k1e5)) {
+        i128 avant_maximum = num;
+        if (multiplie(maximum, lv.taux_maximum) || multiplie(avant_maximum, k1e5)) {
             return Issue::ParCatala;
         }
         i128 seuil = maximum;
         if (multiplie(seuil, den)) {
             return Issue::ParCatala;
         }
-        if (seuil < base) {
+        if (seuil < avant_maximum) {
             num = maximum;
             den = k1e5;
         }
-        if (multiplie(num, k1e5 + i128{lv.taux_surcote} * surcote) || multiplie(den, k1e5 * 12)) {
+        // Surcote, puis majoration pour enfants (R. 351-30), surcote comprise.
+        const i128 part_surcote = i128{lv.taux_surcote} * surcote;
+        const bool majoree = in.nombre_enfants_eus[i] >= lv.enfants_majoration_pension;
+        i128 num_surcote = num;
+        if (multiplie(den, k1e5 * 12) || multiplie(num_surcote, part_surcote) || multiplie(num, k1e5 + part_surcote)) {
+            return Issue::ParCatala;
+        }
+        montant_surcote = arrondi(num_surcote, den);
+        if (majoree && (multiplie(num, k1e5 + i128{lv.taux_majoration_enfants}) || multiplie(den, k1e5))) {
             return Issue::ParCatala;
         }
         pension = arrondi(num, den);
@@ -363,7 +406,8 @@ Issue liquider(const LiquidationRgIn& in, std::size_t i, const BaremesRg& bareme
     // 4. Lecture des sorties, comme l'adaptateur Catala.
     if (!tient_dans<std::int32_t>(duree_requise) || !tient_dans<std::int32_t>(duree_assurance) ||
         !tient_dans<std::int64_t>(sam) || !tient_dans<std::int32_t>(decote) || !tient_dans<std::int32_t>(surcote) ||
-        !tient_dans<std::int64_t>(pension)) {
+        !tient_dans<std::int64_t>(pension) || !tient_dans<std::int64_t>(base) ||
+        !tient_dans<std::int64_t>(montant_surcote) || !tient_dans<std::int64_t>(base_taux_plein)) {
         erreur = LegislationError::Overflow;
         return Issue::Echec;
     }
@@ -379,7 +423,10 @@ Issue liquider(const LiquidationRgIn& in, std::size_t i, const BaremesRg& bareme
               Trimestres{static_cast<std::int32_t>(decote)},
               Trimestres{static_cast<std::int32_t>(surcote)},
               Taux{static_cast<std::int32_t>(taux / k1e5)},
-              Cents{static_cast<std::int64_t>(pension)}};
+              Cents{static_cast<std::int64_t>(pension)},
+              Cents{static_cast<std::int64_t>(base)},
+              Cents{static_cast<std::int64_t>(montant_surcote)},
+              Cents{static_cast<std::int64_t>(base_taux_plein)}};
     return Issue::Calculee;
 }
 
@@ -407,6 +454,9 @@ BatchResult NativeBackend::liquidation_rg(const LiquidationRgIn& in, const Liqui
                 out.trimestres_surcote[i] = l.surcote;
                 out.taux[i] = l.taux;
                 out.pension_mensuelle[i] = l.pension;
+                out.pension_base[i] = l.base;
+                out.montant_surcote[i] = l.montant_surcote;
+                out.pension_base_taux_plein[i] = l.base_taux_plein;
                 break;
             case Issue::Echec:
                 failures.push_back(LegislationFailure{in.person[i], erreur});
@@ -420,6 +470,7 @@ BatchResult NativeBackend::liquidation_rg(const LiquidationRgIn& in, const Liqui
                 const LiquidationRgIn un{in.person.subspan(i, 1), in.date_naissance.subspan(i, 1),
                                          in.date_effet.subspan(i, 1), in.trimestres_enfants.subspan(i, 1),
                                          in.nombre_enfants_majoration.subspan(i, 1),
+                                         in.nombre_enfants_eus.subspan(i, 1),
                                          CarriereRg{offsets, c.annee.subspan(first, len),
                                                     c.salaire_porte_au_compte.subspan(first, len),
                                                     c.trimestres_cotises.subspan(first, len),
@@ -429,7 +480,8 @@ BatchResult NativeBackend::liquidation_rg(const LiquidationRgIn& in, const Liqui
                     out.duree_requise.subspan(i, 1), out.duree_assurance.subspan(i, 1),
                     out.sam.subspan(i, 1),           out.trimestres_decote.subspan(i, 1),
                     out.trimestres_surcote.subspan(i, 1), out.taux.subspan(i, 1),
-                    out.pension_mensuelle.subspan(i, 1)};
+                    out.pension_mensuelle.subspan(i, 1), out.pension_base.subspan(i, 1),
+                    out.montant_surcote.subspan(i, 1), out.pension_base_taux_plein.subspan(i, 1)};
                 if (const BatchResult r = catala_.liquidation_rg(un, un_out); !r) {
                     failures.insert(failures.end(), r.error().begin(), r.error().end());
                 }

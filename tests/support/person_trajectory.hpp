@@ -22,7 +22,7 @@ struct PersonRecord {
     std::tuple<Sex, Diploma, Date, std::optional<Date>, HouseholdId, std::optional<Date>> person;
     std::vector<std::tuple<Date, std::optional<Date>, EpisodeState, Cents>> episodes;
     std::vector<std::tuple<Year, Cents, Trimestres, Trimestres>> droits;
-    std::vector<std::tuple<Regime, PensionKind, Date, Cents, Cents>> pensions;
+    std::vector<std::tuple<Regime, PensionKind, Date, Cents, Cents, Cents, Cents, Cents>> pensions;
     std::vector<std::tuple<Year, LegislationCall, legislation::LegislationError>> legislation_log;
 
     friend bool operator==(const PersonRecord&, const PersonRecord&) = default;
@@ -50,7 +50,8 @@ inline std::vector<PersonRecord> person_records(const Population& pop) {
     for (const PensionId r : pop.table<Pensions>().row_ids()) {
         out[pop.get<pensions::Person>()[r].value()].pensions.emplace_back(
             pop.get<pensions::Regime>()[r], pop.get<pensions::Kind>()[r], pop.get<pensions::Start>()[r],
-            pop.get<pensions::AmountAtStart>()[r], pop.get<pensions::MonthlyAmount>()[r]);
+            pop.get<pensions::AmountAtStart>()[r], pop.get<pensions::MonthlyAmount>()[r], pop.get<pensions::BaseAmount>()[r],
+            pop.get<pensions::SurcoteAmount>()[r], pop.get<pensions::BaseAmountTauxPlein>()[r]);
     }
     for (const LegislationLogId l : pop.table<LegislationLog>().row_ids()) {
         out[pop.get<legislation_log::Person>()[l].value()].legislation_log.emplace_back(

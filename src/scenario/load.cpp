@@ -160,6 +160,8 @@ std::string_view quantity_unit() {
         return "jours";
     } else if constexpr (std::is_same_v<Q, Trimestres>) {
         return "trimestres";
+    } else if constexpr (std::is_same_v<Q, NombreEnfants>) {
+        return "enfants";
     } else {
         static_assert(sizeof(Q) == 0, "grandeur non prévue dans les scénarios");
     }

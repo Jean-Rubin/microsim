@@ -153,9 +153,9 @@ Les deux premières lectures sont des choix du modèle : à inscrire au registre
 | 6 | trimestres d'éducation avant 2010 | § 2, lu | père ayant élevé seul l'enfant |
 | 6 | salaire annuel moyen sur 24 ou 23 ans | § 2, lu | — |
 | 7 | surcote parentale | § 2, lu | trimestres déduits de totaux annuels (EAD-010) |
-| 7 | majoration de 10 % | § 2, lu | enfants du conjoint non suivis |
-| 7 | maximum de la pension | § 4, lu | EAD-014 à lever |
-| 7 | durée arrêtée au trimestre civil précédent | § 4, lu | EAD-017 à lever |
+| 7 | majoration de 10 % | § 2, lu | enfants du conjoint non suivis (EAD-022) ; enfant né après l'effet (EAD-023) |
+| 7 | maximum de la pension | § 4, lu | non recomparé à la revalorisation (EAD-014) |
+| 7 | durée arrêtée au trimestre civil précédent | § 4, lu | aucun (EAD-017 levée) |
 | 8 | ouverture, âge, date d'effet | § 3, lu | demande supposée immédiate |
 | 8 | base, défunt mort avant l'âge du taux plein | § 3 et 6, lu | lecture de R. 353-6 |
 | 8 | minimum, partage, maximum | § 3, lu | ordre reconstitué |

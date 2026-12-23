@@ -57,15 +57,13 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 
 ### EAD-004 — Droits pour enfants non repris
 
-- **Référence** : CSS, art. L. 351-12 (majoration de 10 % pour trois enfants) et L. 351-1-2-1 (surcote parentale), textes lus ([sources-J2.md](sources-J2.md), § 2) ; L. 351-4, III (adoption), L. 351-4-1 (enfant handicapé) et L. 351-5 (congé parental), non relus.
+- **Référence** : CSS, art. L. 351-4, III (adoption), L. 351-4-1 (enfant handicapé) et L. 351-5 (congé parental), non relus.
 - **Traitement** : simplification documentée.
-- **Description** : les trimestres de maternité et d'éducation (L. 351-4, I et II) et le salaire annuel moyen sur 24 ou 23 ans (R. 173-3-2) sont calculés depuis la tâche 6 de J2, avec les simplifications d'EAD-021. Restent absents :
-  - la majoration de pension de 10 % à partir de trois enfants, et la surcote parentale : tâche 7 de J2 ;
-  - les trimestres d'adoption, ceux pour enfant handicapé et ceux du congé parental.
-- **Justification** : la tâche 7 traite les deux premiers. Pour les autres, la population ne connaît ni l'adoption, ni le handicap, ni le congé parental.
-- **Biais attendu** : pensions sous-estimées, de 10 % pour les parents de trois enfants ou plus jusqu'à la tâche 7. Durée d'assurance un peu sous-estimée pour les parents d'un enfant handicapé et après un congé parental.
-- **Tests** : aucun pour les dispositifs absents. Trimestres pour enfants : voir EAD-021.
-- **Depuis** : J1, tâche 8 ; réécrite à la tâche 6 de J2.
+- **Description** : les trimestres d'adoption, ceux pour enfant handicapé et ceux du congé parental sont absents. Les autres droits pour enfants sont calculés depuis J2, avec leurs propres écarts : trimestres de maternité et d'éducation, salaire annuel moyen sur 24 ou 23 ans (EAD-021), surcote parentale (EAD-010), majoration de 10 % (EAD-022 et EAD-023).
+- **Justification** : la population ne connaît ni l'adoption, ni le handicap, ni le congé parental.
+- **Biais attendu** : durée d'assurance un peu sous-estimée pour les parents d'un enfant handicapé et après un congé parental.
+- **Tests** : aucun (dispositifs absents).
+- **Depuis** : J1, tâche 8 ; réécrite aux tâches 6 et 7 de J2.
 
 ### EAD-005 — Retraite anticipée pour carrière longue
 
@@ -119,12 +117,12 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 
 ### EAD-010 — Trimestres de surcote déduits des totaux annuels
 
-- **Référence** : CSS, art. L. 351-1-2 et D. 351-1-4 ; circulaire CNAV n° 2018-04 (période de référence, quatre trimestres par année au plus).
+- **Référence** : CSS, art. L. 351-1-2, L. 351-1-2-1 (surcote parentale, LEGIARTI000051289776) et D. 351-1-4 ; circulaire CNAV n° 2018-04 (période de référence, quatre trimestres par année au plus).
 - **Traitement** : simplification documentée.
-- **Description** : pour chaque année, le modèle compte les trimestres civils entièrement compris entre l'âge d'ouverture des droits (exclu) et la date d'effet, dans la limite des trimestres cotisés de l'année ; le total est borné par l'excédent de la durée d'assurance sur la durée requise. En droit, seuls comptent les trimestres cotisés au-delà de la durée requise, dans la période de référence qui débute au premier jour du trimestre civil suivant l'âge d'ouverture si la durée est alors réunie, et la date réelle des périodes cotisées dans l'année compte.
+- **Description** : pour chaque année, le modèle compte les trimestres civils entièrement compris entre l'âge à partir duquel la surcote court (exclu) et la date d'effet, dans la limite des trimestres cotisés de l'année ; le total est borné par l'excédent de la durée d'assurance sur la durée requise. En droit, seuls comptent les trimestres cotisés au-delà de la durée requise, dans la période de référence qui débute au premier jour du trimestre civil suivant l'âge d'ouverture si la durée est alors réunie, et la date réelle des périodes cotisées dans l'année compte. La **surcote parentale** suit le même calcul : cet âge est l'âge d'ouverture, ou un an plus tôt pour qui a au moins un trimestre pour enfant et un âge d'ouverture d'au moins 63 ans.
 - **Justification** : le compte du modèle ne connaît que des totaux annuels.
-- **Biais attendu** : surcote surestimée quand la durée requise est atteinte après l'âge d'ouverture (le modèle ne recale pas le début de la période de référence) ; sans biais pour une carrière continue qui a la durée à l'âge d'ouverture.
-- **Tests** : `test_rg_liquidation.catala_fr` (TestSurcote) ; `tests/legislation/test_regime_general.cpp` (cas type 4).
+- **Biais attendu** : surcote surestimée quand la durée requise est atteinte après l'âge d'ouverture (le modèle ne recale pas le début de la période de référence), y compris pendant l'année de la surcote parentale ; sans biais pour une carrière continue qui a la durée à l'âge d'ouverture.
+- **Tests** : `test_rg_liquidation.catala_fr` (TestSurcote, TestSurcoteParentale) ; `tests/legislation/test_regime_general.cpp` (cas types 4 et 15).
 - **Depuis** : J1, tâche 8.
 
 ### EAD-011 — Générations nées avant 1958
@@ -151,7 +149,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 
 - **Référence** : CSS, art. R. 351-29 (salaire annuel moyen) et L. 351-1 (montant) ; circulaires CNAV n° 2017-27 et n° 2026-18.
 - **Traitement** : simplification documentée.
-- **Description** : aucun article du code de la sécurité sociale consulté ne fixe l'arrondi du montant de la pension (recherche dans la base LEGI, J2, tâche 2). La CNAV arrondit à l'euro les revenus qui entrent dans le salaire annuel moyen (exposé « Revenu annuel moyen », qui cite L. 133-10) : le modèle ne le fait pas. Le modèle calcule en décimal exact jusqu'au montant mensuel, arrondi une seule fois au centime le plus proche (égalité loin de zéro). Le résultat `sam` est le salaire annuel moyen arrondi au centime, pour information. Les autres arrondis intermédiaires de la CNAV n'ont pas été vérifiés.
+- **Description** : aucun article du code de la sécurité sociale consulté ne fixe l'arrondi du montant de la pension (recherche dans la base LEGI, J2, tâche 2). La CNAV arrondit à l'euro les revenus qui entrent dans le salaire annuel moyen (exposé « Revenu annuel moyen », qui cite L. 133-10) : le modèle ne le fait pas. Le modèle calcule en décimal exact jusqu'au montant mensuel, arrondi une seule fois au centime le plus proche (égalité loin de zéro). Le résultat `sam` est le salaire annuel moyen arrondi au centime, pour information. Les autres arrondis intermédiaires de la CNAV n'ont pas été vérifiés. Les montants gardés pour la réversion (pension de base, surcote, pension au taux plein) sont arrondis à part, à la liquidation puis à chaque revalorisation : leur somme s'écarte de la pension servie d'un centime au départ, de quelques centimes après des décennies.
 - **Justification** : un seul arrondi, le moins éloigné du calcul exact. L'arrondi des salaires à l'euro porte sur un salaire annuel : effet d'au plus 2 centimes par mois sur une pension à 50 %.
 - **Biais attendu** : quelques centimes par mois et par pension, de signe indéterminé.
 - **Tests** : `test_rg_liquidation.catala_fr` (cas 1, 2, 4, 5 : montants calculés à la main avec un arrondi final).
@@ -232,3 +230,23 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Biais attendu** : trimestres des mères surestimés et ceux des pères sous-estimés, pour les enfants nés à compter de 2010. Total du couple sous-estimé quand la mère n'a pas élevé l'enfant (4 trimestres).
 - **Tests** : `legislation/regime_general/tests/test_rg_enfants.catala_fr` ; `tests/legislation/test_regime_general.cpp` (cas types) ; `tests/legislation/test_enfants_rg.cpp` (liens de parenté, départs, audit).
 - **Depuis** : J2, tâche 6.
+
+### EAD-022 — Majoration de 10 % : enfants du conjoint non suivis
+
+- **Référence** : CSS, art. L. 351-12 (LEGIARTI000047453177), R. 351-30 (LEGIARTI000006750045), L. 342-4 et R. 342-2 ; circulaire CNAV n° 2022-26, § 2.
+- **Traitement** : simplification documentée.
+- **Description** : le modèle majore la pension de 10 % à partir de trois enfants eus (`filiations::Parent`), élevés ou non. Le droit compte aussi les enfants élevés par l'assuré pendant au moins neuf ans avant leur seizième anniversaire et à sa charge ou à celle de son conjoint, par exemple ceux du conjoint. Ils ne sont pas comptés.
+- **Justification** : la population ne connaît que la filiation, pas la durée de vie commune avec l'enfant d'un conjoint.
+- **Biais attendu** : majoration manquante pour des beaux-parents de familles recomposées ; pensions un peu sous-estimées.
+- **Tests** : `test_rg_liquidation.catala_fr` (cas 16) ; `tests/legislation/test_regime_general.cpp`.
+- **Depuis** : J2, tâche 7.
+
+### EAD-023 — Enfant né à la date d'effet de la pension ou après
+
+- **Référence** : CSS, art. L. 351-12 ; circulaire CNAV n° 2022-26, § 4 (conditions remplies après la date d'effet).
+- **Traitement** : simplification documentée.
+- **Description** : seuls comptent les enfants nés avant la date d'effet. En droit, la majoration de 10 % est due à partir du premier jour du mois qui suit la naissance du troisième enfant, même après le départ. Le modèle ne révise jamais une pension.
+- **Justification** : le montant ne dépend ainsi que de faits antérieurs à la date d'effet, et l'audit le recalcule à l'identique des années plus tard. Le cas ne touche que des pères de plus de 60 ans.
+- **Biais attendu** : négligeable.
+- **Tests** : `test_rg_enfants.catala_fr` (enfant né le jour de l'effet) ; `tests/legislation/test_enfants_rg.cpp`.
+- **Depuis** : J2, tâche 7.

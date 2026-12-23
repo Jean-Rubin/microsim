@@ -68,6 +68,10 @@ champ d'application TestCoupleSexesDifferents:
   assertion (mere_non_elevee.majoration_maternite = 4)
   assertion (mere_non_elevee.majoration_education = 0)
   assertion (mere_non_elevee.ouvre_une_majoration)
+
+  # Enfants eus : les deux parents, sans condition d'éducation.
+  assertion (pere_2010.enfant_ne)
+  assertion (mere_non_elevee.enfant_ne)
 ```
 
 ## Cas 2 : père survivant
@@ -217,5 +221,6 @@ champ d'application TestMemeSexe:
   assertion (autre_parent.ouvre_une_majoration)
   assertion (ne_le_jour_de_l_effet.trimestres = 0)
   assertion (non ne_le_jour_de_l_effet.ouvre_une_majoration)
+  assertion (non ne_le_jour_de_l_effet.enfant_ne)
   assertion (leviers.trimestres = 8)
 ```

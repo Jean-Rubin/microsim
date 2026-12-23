@@ -54,6 +54,14 @@ backend = "catala"
 # coefficient_minoration_par_trimestre =
 # surcote par trimestre, cent-millièmes (1,25 % = 1250) — entier (cent-millièmes) (facultatif)
 # taux_surcote_par_trimestre =
+# surcote parentale : âge d'ouverture des droits minimal (63 ans = 756 mois) — entier (mois) (facultatif)
+# age_ouverture_surcote_parentale =
+# surcote parentale : avance du début de la surcote sur l'âge d'ouverture (12 mois) — entier (mois) (facultatif)
+# anticipation_surcote_parentale =
+# enfants eus ouvrant la majoration de pension (3) — entier (enfants) (facultatif)
+# nombre_enfants_majoration_pension =
+# majoration de pension pour enfants, cent-millièmes (10 % = 10000) — entier (cent-millièmes) (facultatif)
+# taux_majoration_enfants =
 # maximum de la pension avant surcote, en part du plafond de la sécurité sociale, cent-millièmes (50 % = 50000) — entier (cent-millièmes) (facultatif)
 # taux_maximum_pension =
 # années du salaire annuel moyen (25) — entier (années) (facultatif)

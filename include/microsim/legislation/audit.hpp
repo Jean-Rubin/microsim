@@ -8,9 +8,10 @@
 //   - chaque ligne DroitsRg = acquisition(bilan(épisodes, année civile, ou jusqu'à
 //     l'arrêt du compte l'année du départ)) ;
 //   - chaque pension RG de droit propre = liquidation à sa date d'effet, sur les
-//     lignes DroitsRg de la personne et les trimestres de ses enfants, puis revalorisation à chaque 1er janvier
-//     postérieur, jusqu'à la date d'observation, tant que le titulaire est vivant
-//     (legislation::vivant_le) ;
+//     lignes DroitsRg de la personne et les trimestres de ses enfants, puis revalorisation à
+//     chaque 1er janvier postérieur, jusqu'à la date d'observation, tant que le titulaire est vivant
+//     (legislation::vivant_le). Même recalcul pour les montants conservés pour la
+//     réversion : pension de base, surcote, pension de base au taux plein ;
 //   - aucune de ces liquidations ne renvoie « droit non ouvert » : c'est le
 //     contrôle de l'âge minimal légal par génération, que validate ne peut pas
 //     faire sans la législation.
@@ -47,6 +48,7 @@ enum class AuditKind : std::uint8_t {
     DroitsRgMismatch,    ///< ligne DroitsRg différente du recalcul
     PensionMismatch,     ///< montant différent du recalcul
     PensionAtStartMismatch,  ///< montant à la date d'effet différent de la liquidation recalculée (tâche 11)
+    PensionComponentsMismatch,  ///< montants pour la réversion différents du recalcul (J2, tâche 7)
     LiquidationRefusee,  ///< droit non ouvert à la date d'effet d'une pension
     Echec,               ///< le backend a échoué sur le recalcul
 };

@@ -133,7 +133,9 @@ std::optional<Date> first_legislation_difference(const Population& ra, std::span
     }
     const auto pension = [](const Population& pop, PensionId r) {
         return std::tuple{pop.get<pensions::Start>()[r], pop.get<pensions::Regime>()[r], pop.get<pensions::Kind>()[r],
-                          pop.get<pensions::AmountAtStart>()[r], pop.get<pensions::MonthlyAmount>()[r]};
+                          pop.get<pensions::AmountAtStart>()[r], pop.get<pensions::MonthlyAmount>()[r],
+                          pop.get<pensions::BaseAmount>()[r], pop.get<pensions::SurcoteAmount>()[r],
+                          pop.get<pensions::BaseAmountTauxPlein>()[r]};
     };
     const std::size_t np = std::min(pa.size(), pb.size());
     for (std::size_t k = 0; k < np; ++k) {
