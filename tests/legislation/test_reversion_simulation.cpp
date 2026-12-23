@@ -4,11 +4,13 @@
 // test_reversion.cpp et legislation/regime_general/tests/.
 
 #include "support/engine_support.hpp"
+#include "support/person_trajectory.hpp"
 #include "support/population_gen.hpp"
 
 #include "microsim/engine/annual_schedule.hpp"
 #include "microsim/engine/simulate.hpp"
 #include "microsim/legislation/audit.hpp"
+#include "microsim/output/paired.hpp"
 #include "microsim/population/replay.hpp"
 #include "microsim/population/validate.hpp"
 
@@ -72,13 +74,13 @@ void veuvage(Population& pop, PersonId a, PersonId b, Date mariage) {
 }
 
 /// Population rejouée, valide, et conforme à l'audit.
-Population rejouer(Population pop) {
-    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, reference_legislation(), DepartureParams{});
+Population rejouer(Population pop, const legislation::ContexteRg& ctx = reference_legislation()) {
+    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, ctx, DepartureParams{});
     REQUIRE(r.has_value());
     const auto violations = validate(*r);
     INFO(describe(violations));
     REQUIRE(violations.empty());
-    REQUIRE(legislation::audit_legislation(*r, reference_legislation()).empty());
+    REQUIRE(legislation::audit_legislation(*r, ctx).empty());
     return std::move(*r);
 }
 
@@ -417,4 +419,163 @@ TEST_CASE("réversion simulée : aucun droit avant le rejeu", "[fast][legislatio
     veuvage(pop, veuve, mari, ymd(1975, 6, 1));
     const DroitsReversionId r = add_droits_reversion(pop, veuve, mari);
     CHECK(validate(PopulationBeforeReplay{std::move(pop)}) == std::vector<Violation>{{InvariantId::DroitsReversionBeforeReplay, r}});
+}
+
+TEST_CASE("réversion simulée : une réforme de l'âge s'arrête au premier degré du lien",
+          "[fast][legislation][reversion][paired]") {
+    // Âge d'ouverture + 1 an pour les générations 1965 et suivantes. Histoire écrite
+    // jusqu'en 2036 et rejouée sous les deux droits, mêmes dates de départ : la réforme
+    // ne change que des montants (un an de surcote de moins).
+    legislation::ReformeRg reforme;
+    reforme.decalage_age_ouverture_droits = months{12};
+    reforme.decalage_aod_nes_a_partir_du = ymd(1965, 1, 1);
+    reforme.decalage_aod_effet_a_partir_du = ymd(2028, 1, 1);
+
+    Population pop{2036y};
+    // Né en 1965, retraité à 65 ans avec surcote : seule génération visée.
+    const auto vise = [&](std::optional<Date> deces, Sex sexe) {
+        return personne(pop, {.naissance = ymd(1965, 2, 3),
+                              .deces = deces,
+                              .emploi_du = ymd(1985, 1, 1),
+                              .emploi_au = ymd(2031, 1, 1),
+                              .retraite = true,
+                              .salaire = Cents{4'000'000},
+                              .sexe = sexe});
+    };
+    // Né en 1953 : non visé.
+    const auto ancien = [&](Date deces, Sex sexe = Sex::Male, Date retraite = ymd(2018, 1, 1)) {
+        return personne(pop, {.naissance = ymd(1953, 2, 3),
+                              .deces = deces,
+                              .emploi_du = ymd(1973, 1, 1),
+                              .emploi_au = retraite,
+                              .retraite = true,
+                              .salaire = Cents{4'000'000},
+                              .sexe = sexe});
+    };
+    const auto sans_carriere = [&](int annee) { return personne(pop, {.naissance = ymd(annee, 8, 10)}); };
+
+    // 1. Deux ayants droit d'un assuré visé : tous deux liés, tous deux touchés.
+    const PersonId assure = vise(ymd(2033, 5, 10), Sex::Male);
+    const PersonId divorcee = sans_carriere(1964);
+    const PersonId veuve = sans_carriere(1963);
+    add_union(pop, divorcee, assure, ymd(1990, 1, 1), ymd(2005, 1, 1), UnionEndReason::Separation, ymd(1990, 1, 1));
+    veuvage(pop, veuve, assure, ymd(2008, 1, 1));
+    // 2. Second degré : le compagnon de la divorcée, dont l'ex-épouse meurt à son tour.
+    //    Sa pension et cette réversion (toutes deux relevées par une longue surcote)
+    //    dépassent le plafond du ménage : la réversion est réduite, donc sensible à toute
+    //    ressource de plus. La réversion de sa compagne, déjà servie, n'en est pas une.
+    const PersonId epouse = ancien(ymd(2034, 6, 10), Sex::Female, ymd(2024, 1, 1));
+    const PersonId compagnon = personne(pop, {.naissance = ymd(1960, 2, 3),
+                                              .emploi_du = ymd(1980, 1, 1),
+                                              .emploi_au = ymd(2031, 1, 1),
+                                              .retraite = true,
+                                              .salaire = Cents{4'500'000},
+                                              .sexe = Sex::Male});
+    add_union(pop, compagnon, epouse, ymd(1985, 1, 1), ymd(2004, 1, 1), UnionEndReason::Separation, ymd(1985, 1, 1));
+    add_union(pop, divorcee, compagnon, ymd(2006, 1, 1), std::nullopt, UnionEndReason::Ongoing);
+    // 3. Ressources du ménage : l'ex-épouse d'un assuré non visé vit avec une personne
+    //    visée, dont la pension réduit sa réversion.
+    const PersonId defunt = ancien(ymd(2031, 8, 10));
+    const PersonId partenaire = vise(std::nullopt, Sex::Male);
+    const PersonId remise = personne(pop, {.naissance = ymd(1960, 8, 10),
+                                           .emploi_du = ymd(1980, 1, 1),
+                                           .emploi_au = ymd(2026, 1, 1),
+                                           .retraite = true,
+                                           .salaire = Cents{1'200'000}});
+    add_union(pop, remise, defunt, ymd(1985, 1, 1), ymd(2015, 1, 1), UnionEndReason::Separation, ymd(1985, 1, 1));
+    add_union(pop, remise, partenaire, ymd(2016, 1, 1), std::nullopt, UnionEndReason::Ongoing);
+    // 4. La même, séparée de la personne visée avant le décès : ni liée, ni touchée.
+    const PersonId defunt4 = ancien(ymd(2031, 8, 10));
+    const PersonId ex_partenaire = vise(std::nullopt, Sex::Male);
+    const PersonId separee = sans_carriere(1960);
+    add_union(pop, separee, ex_partenaire, ymd(1985, 1, 1), ymd(1995, 1, 1), UnionEndReason::Separation, std::nullopt);
+    veuvage(pop, separee, defunt4, ymd(1996, 1, 1));
+    // 5. Deux ayants droit d'un assuré non visé, dont l'une est visée : la part de l'autre
+    //    ne dépend pas d'elle, même quand sa mort la lui reporte.
+    const PersonId defunt5 = ancien(ymd(2031, 8, 10));
+    const PersonId premiere = sans_carriere(1958);
+    const PersonId seconde = vise(ymd(2034, 3, 3), Sex::Female);
+    add_union(pop, premiere, defunt5, ymd(1980, 1, 1), ymd(1995, 1, 1), UnionEndReason::Separation, ymd(1980, 1, 1));
+    veuvage(pop, seconde, defunt5, ymd(1996, 1, 1));
+
+    const BasicTestLegislation<legislation::CatalaBackend> loi{reforme};
+    const Population ref = rejouer(pop);
+    const Population ref_reforme = rejouer(pop, loi.context());
+    const output::PairingSpec spec{2036y, 2036y, output::reform_scope(reforme), reference_legislation().indices};
+    const output::PensionCumul cumul{*reference_legislation().indices};
+    const auto ecarts = output::pair_individuals(ref, ref_reforme, cumul, cumul, {}, spec);
+    REQUIRE(ecarts.has_value());
+    const auto a = person_records(ref);
+    const auto b = person_records(ref_reforme);
+    const auto lien = [&](PersonId p) {
+        const auto it = std::ranges::find(*ecarts, p, &output::PairedPerson::person);
+        REQUIRE(it != ecarts->end());
+        CHECK_FALSE(it->concerned);
+        return it->linked;
+    };
+    const auto touche = [&](PersonId p) { return a[p.value()] != b[p.value()]; };
+
+    CHECK(touche(partenaire));  // la réforme change bien les pensions visées
+    CHECK((lien(divorcee) && touche(divorcee)));
+    const auto servie = [&](const Population& q) { return q.get<pensions::MonthlyAmount>()[pension(q, divorcee, assure)]; };
+    CHECK(servie(ref) > servie(ref_reforme));  // sa réversion est servie, et change
+    CHECK(servie(ref_reforme) > Cents{0});
+    CHECK((lien(veuve) && touche(veuve)));
+    CHECK((lien(remise) && touche(remise)));
+    CHECK_FALSE(lien(compagnon));
+    CHECK_FALSE(touche(compagnon));
+    const Cents reduite = ref.get<pensions::BaseAmount>()[pension(ref, compagnon, epouse)];
+    CHECK(reduite > Cents{0});  // sensible aux ressources : ni nulle, ni entière
+    CHECK(reduite < taux_54(assiette(ref, *droit(ref, compagnon, epouse))));
+    CHECK_FALSE(lien(separee));
+    CHECK_FALSE(touche(separee));
+    CHECK_FALSE(lien(premiere));
+    CHECK_FALSE(touche(premiere));
+}
+
+TEST_CASE("réversion simulée : champ de la fin du plafond, au jour près", "[fast][legislation][reversion][paired]") {
+    // Plafond supprimé pour les réversions prenant effet à compter du 1/1/2028. Des veuves
+    // au salaire trop élevé, rejetées chaque année dans la référence, ne diffèrent que par
+    // la date de leur décès.
+    legislation::ReformeRg reforme;
+    reforme.plafond_ressources_reversion = legislation::PlafondRessources::Supprime;
+    reforme.reversion_effet_a_partir_du = ymd(2028, 1, 1);
+
+    Population pop{2030y};
+    const auto veuve_salariee = [&](std::optional<Date> deces) {
+        const PersonId mari = retraite_decede(pop, ymd(2020, 5, 10));
+        const PersonId p = personne(
+            pop, {.naissance = ymd(1963, 1, 10), .deces = deces, .emploi_du = ymd(1985, 1, 1), .salaire = Cents{4'000'000}});
+        veuvage(pop, p, mari, ymd(1985, 6, 1));
+        return p;
+    };
+    const PersonId vivante = veuve_salariee(std::nullopt);
+    const PersonId morte_la_veille = veuve_salariee(ymd(2027, 12, 31));
+    const PersonId morte_le_jour = veuve_salariee(ymd(2028, 1, 1));  // vivante ce jour-là pour la législation
+    // Réversion ouverte avant 2028 : le plafond lui reste applicable.
+    const PersonId mari = retraite_decede(pop, ymd(2026, 5, 10));
+    const PersonId ouverte = personne(pop, {.naissance = ymd(1960, 1, 10)});
+    veuvage(pop, ouverte, mari, ymd(1985, 6, 1));
+
+    const BasicTestLegislation<legislation::CatalaBackend> loi{reforme};
+    const Population ref = rejouer(pop);
+    const Population sans_plafond = rejouer(pop, loi.context());
+    const output::PairingSpec spec{2020y, 2030y, output::reform_scope(reforme), reference_legislation().indices};
+    const output::PensionCumul cumul{*reference_legislation().indices};
+    const auto ecarts = output::pair_individuals(ref, sans_plafond, cumul, cumul, {}, spec);
+    REQUIRE(ecarts.has_value());
+    const auto a = person_records(ref);
+    const auto b = person_records(sans_plafond);
+    const auto verifier = [&](PersonId p, bool attendu) {
+        const auto it = std::ranges::find(*ecarts, p, &output::PairedPerson::person);
+        REQUIRE(it != ecarts->end());
+        INFO("personne " << p.value());
+        CHECK_FALSE(it->linked);
+        CHECK(it->concerned == attendu);
+        CHECK((a[p.value()] != b[p.value()]) == attendu);
+    };
+    verifier(vivante, true);
+    verifier(morte_le_jour, true);
+    verifier(morte_la_veille, false);
+    verifier(ouverte, false);
 }

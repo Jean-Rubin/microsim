@@ -202,6 +202,46 @@ La tâche 2 ne dépend de rien. Les branches 3-5 (moteur) et 6-9 (droit) sont in
   - Définir le lien par fermeture : époux, ex-époux, partenaire dont les ressources comptent, puis de proche en proche. Mesurer la part de la population liée : si elle est trop large, le test perd son pouvoir et la définition est à resserrer.
   - *Fin* : personnes ni concernées ni liées strictement identiques, pour cette réforme et pour « âge + 1 an » de J1 ; `other` = 0 ; tableau des écarts par génération et par sexe (R = 16) ; défaut volontaire détecté.
   - Commande : `./build/release/microsim compare scenarios/reference.toml scenarios/reversion_sans_plafond.toml --set run.replications=16`.
+  - *Notes* (préparation, avant la fusion avec les tâches 4 et 5 ; la case reste ouverte) :
+    - **Lien retenu** (`ReformScope`, `output/paired.hpp`), lu dans la population de référence :
+      - *concerné* : pour l'âge, né à compter de la génération visée ; pour la réversion, titulaire d'un droit pas encore ouvert à la date de la réforme, s'il y vit encore ;
+      - *lié* : a un droit à réversion dont le défunt est visé par la réforme de l'âge, ou dont un partenaire l'est, si l'union n'est pas close au premier jour du mois suivant le décès.
+    - **Pas de fermeture de proche en proche** : `reversion_rg.cpp` ne lit que trois pensions propres (bénéficiaire, défunt, partenaire du moment), et aucune réversion d'une autre personne (EAD-028). Les parts entre ayants droit, et leur report, ne dépendent que des dates de mariage et de décès. L'effet s'arrête donc au premier degré, et une réforme de la réversion ne lie personne. Si une règle lit un jour la réversion d'autrui, la relation est à refermer. La définition vaut pour les unions formées pendant la simulation : elle lit les dates des unions, pas le ménage de 2020.
+    - **Cas types** (`test_reversion_simulation.cpp`) : deux ayants droit d'un même défunt, report de part, ressources du ménage, séparation avant le décès, second degré, champ de la réforme au jour près.
+    - **Part liée sans être concernée** (R = 16, 217 257 personnes) : « âge + 1 an » 0,39 % (856 personnes, dont 199 changent), à côté de 72,5 % de concernés ; fin du plafond 0 %, à côté de 6,1 % de concernés. Restent 58 877 et 204 060 personnes ni concernées ni liées, toutes identiques ; `other` = 0.
+    - **Défaut trouvé par cette mesure** : une personne morte le 1/1/2028 était touchée sans être comptée concernée. La législation la tient pour vivante ce jour-là (`vivant_le`), le champ ne le faisait pas. Corrigé, avec un cas type.
+    - **Défauts volontaires**, retirés ensuite : partenaire oublié dans le lien, et réversions déjà ouvertes oubliées dans le champ : détectés par le test sur 10⁴ personnes. Réversion du partenaire ajoutée aux ressources (second degré) : **non détectée** par ce test, la situation étant trop rare ; détectée par le cas type du second degré, réécrit pour cela.
+    - **Tableau provisoire** (R = 16, `run.replications=16`, à refaire après la fusion). Réversion cumulée 2020-2070 par tête de la génération, bénéficiaire ou non, en euros constants ; écart = réforme − référence, ± une erreur type entre réplications. La pension propre ne change pour personne. Regroupé par décennie depuis `paired/individuals.parquet` ; les moyennes de `by_generation.parquet`, année par année et par sexe, ont été recoupées.
+
+    | Génération | F : concernées (%) | F : réversion de référence | F : écart | H : concernés (%) | H : réversion de référence | H : écart |
+    |---|---|---|---|---|---|---|
+    | 1920-1929 | 0,7 | 6 003 | 123 ± 25 | 0,1 | 3 198 | 19 ± 15 |
+    | 1930-1939 | 5,6 | 11 438 | 1 550 ± 172 | 2,0 | 6 975 | 297 ± 49 |
+    | 1940-1949 | 12,6 | 17 358 | 4 875 ± 313 | 7,3 | 10 683 | 1 493 ± 149 |
+    | 1950-1959 | 16,0 | 21 274 | 4 293 ± 228 | 10,7 | 13 150 | 1 652 ± 97 |
+    | 1960-1969 | 19,0 | 20 940 | 5 040 ± 215 | 11,7 | 11 493 | 2 294 ± 140 |
+    | 1970-1979 | 21,4 | 21 108 | 4 856 ± 280 | 13,7 | 11 319 | 2 577 ± 143 |
+    | 1980-1989 | 15,3 | 13 333 | 3 285 ± 138 | 9,8 | 7 779 | 1 446 ± 151 |
+    | 1990-1999 | 5,6 | 3 512 | 1 140 ± 107 | 3,3 | 1 932 | 486 ± 60 |
+    | 2000-2009 | 0,2 | 70 | 83 ± 33 | 0,1 | 58 | 12 ± 11 |
+    | Toutes | 7,6 | 8 579 | 1 931 ± 40 | 4,6 | 4 858 | 806 ± 29 |
+
+    - **Lecture** : la réversion cumulée augmente de 20 % (femmes 22,5 %, hommes 16,6 %). 3,2 % des personnes touchent davantage. Les générations 1910 changent à peine, celles d'après 2010 pas du tout sur l'horizon. Les unions de 2020 évoluent (mariage, séparation, veuvage), mais aucune ne se forme : ni remise en couple, ni union nouvelle.
+    - **Sorties** : `pension_cumul` ne compte de nouveau que le droit propre ; `reversion_cumul` s'ajoute ; `linked` par personne ; effectifs concernés, liés et bénéficiaires dans les agrégats ; `sex` dans `by_generation`. Une réversion dont seules les mensualités passées diffèrent est désormais classée `legislation_only`.
+    - **Non-régression** : colonnes ajoutées à deux tables de `compare-aod_plus_1an` ; la pension cumulée des 17 personnes changées par la tâche 9 retrouve exactement ses valeurs d'avant. Rien d'autre ne change.
+    - **À refaire après la fusion** :
+      1. régénérer `tests/golden/` et relire l'écart (unions, `persons`, réversions, agrégats) ;
+      2. remesurer la part liée : les unions nouvelles l'augmentent, surtout pour « âge + 1 an » ;
+      3. refaire le tableau et sa lecture ;
+      4. retirer l'exception `SurvivantEnMenage` dans `test_simulate_full.cpp`, et le commentaire de `coverage.hpp` ;
+      5. relancer les tests appariés des deux réformes, et ajouter un cas type d'union formée après le décès, avec un partenaire visé ;
+      6. relire l'argument du premier degré si la tâche 5 fait lire le ménage à la législation.
+  - *Fusion* (estimée en comparant les lignes modifiées de part et d'autre depuis `bdc8471` ; aucune fusion essayée ; `main` à `cdb97f1`, tâche 4 seule) :
+    - **Conflits de texte probables**, tous par ajouts voisins, à garder des deux côtés : `enums.hpp`, `schema.hpp`, `types.hpp`, `validate.hpp`, `validate.cpp`, `tests/support/golden.cpp`, `tests/support/mutators.cpp`, `docs/ecarts-au-droit.md` (EAD-020 avant EAD-021), `docs/scenarios.md`.
+    - **À renuméroter** : `ViolationEntity` vaut 8 des deux côtés (`MatchingLog` et `DroitsReversion`), de même que le rang 8 de `EntityRef` et son `static_assert`. Les numéros d'invariants ne se recouvrent pas.
+    - **Sans conflit de texte, à vérifier** : nombre de fichiers attendu dans `test_run.cpp` ; ordre des modules dans `sim_profile.cpp` et `test_simulate_full.cpp` ; égalités d'unions ajoutées par `main` à `check_pair` dans `test_paired.cpp`, à reprendre dans `check_reversion_pair`.
+    - **Référence** : `run-reference/persons.csv` est en conflit ; régénérer plutôt que résoudre à la main.
+    - La tâche 5 n'est pas encore sur `main` : ses conflits ne sont pas estimés.
 
 - [ ] **11. Mesures et clôture**
   - Rejouer `scripts/bench-catala.sh` à 10⁵ personnes. Appliquer à `reversion_rg` et à `DroitsEnfants` les critères de la tâche 12 de J1 (`docs/mesures-catala-J1.md` § 8) : natif seulement si les mesures le justifient.

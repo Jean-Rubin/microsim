@@ -147,7 +147,7 @@ TEST_CASE("compare : 1 et 4 threads donnent les mêmes octets ; manifeste et tab
           meta.end());
 
     // Incertitude Monte Carlo : générations non concernées (nées avant 1958),
-    // trajectoires identiques, donc écart nul dans chaque réplication : sd_crn = 0
+    // trajectoires et droits propres identiques (la réversion peut dépendre d'un conjoint), donc écart nul dans chaque réplication : sd_crn = 0
     // et rapport des variances absent.
     auto bygen = output::read_parquet(a.run_dir / "paired/by_generation.parquet");
     REQUIRE(bygen.has_value());
@@ -161,12 +161,13 @@ TEST_CASE("compare : 1 et 4 threads donnent les mêmes octets ; manifeste et tab
     const auto& reps = std::get<output::Int32Data>(column("replications").values).v;
     const auto& delta = std::get<output::Float64Data>(column("mean_delta").values).v;
     const auto& sd_crn = std::get<output::Float64Data>(column("sd_crn").values).v;
+    const auto& indicator = std::get<output::DictData>(column("indicator").values);
     const auto& ratio_valid = column("variance_ratio").valid;
     REQUIRE(bt.rows() > 0);
     std::size_t unconcerned = 0;
     for (std::size_t i = 0; i < bt.rows(); ++i) {
         CHECK(reps[i] <= 2);
-        if (generation[i] < 1958 && reps[i] == 2) {
+        if (generation[i] < 1958 && reps[i] == 2 && indicator.dictionary.at(static_cast<std::size_t>(indicator.codes[i])) != "reversion_cumul") {
             ++unconcerned;
             CHECK(delta[i] == 0.0);
             CHECK(sd_crn[i] == 0.0);
@@ -181,6 +182,53 @@ TEST_CASE("compare : 1 et 4 threads donnent les mêmes octets ; manifeste et tab
     const auto& scenario = std::get<output::DictData>(agg->table.columns[0].values);
     CHECK(scenario.dictionary == std::vector<std::string>{"ref", "aod"});
     CHECK(std::ranges::count(scenario.codes, 0) == std::ranges::count(scenario.codes, 1));
+}
+
+TEST_CASE("compare : scénario « fin du plafond de la réversion » livré, écarts sur la seule réversion", "[slow][app][paired][omp]") {
+    // Le fichier du dépôt, sur une petite population : personne n'est lié, la pension
+    // propre ne bouge pour personne, et la réversion ne change que chez les concernés.
+    const TempDir dir;
+    const fs::path scenarios = fs::path{MICROSIM_TESTS_DIR}.parent_path() / "scenarios";
+    std::ostringstream o;
+    std::ostringstream e;
+    const app::RunResult r = app::compare(
+        app::CompareRequest{scenarios / "reference.toml", scenarios / "reversion_sans_plafond.toml",
+                            {"run.households=100", "run.replications=2", "run.last_year=2040"}, dir.path() / "runs", 4},
+        o, e);
+    INFO(e.str());
+    REQUIRE(r.code == app::ExitCode::Ok);
+    CHECK(integer(r.manifest, "paired[0].diagnostics.other") == 0);
+    CHECK(integer(r.manifest, "paired[0].diagnostics.at_reference_departure") == 0);
+
+    auto ind = output::read_parquet(r.run_dir / "paired/individuals.parquet");
+    REQUIRE(ind.has_value());
+    const auto& t = ind->table;
+    const auto column = [&](std::string_view name) -> const output::ColumnData& {
+        const auto it = std::ranges::find_if(t.columns, [&](const auto& c) { return c.name == name; });
+        REQUIRE(it != t.columns.end());
+        return *it;
+    };
+    const auto& concerned = std::get<output::Int32Data>(column("concerned").values).v;
+    const auto& linked = std::get<output::Int32Data>(column("linked").values).v;
+    const auto& pension = std::get<output::Int64Data>(column("delta_pension_cumul").values).v;
+    const auto& reversion = std::get<output::Int64Data>(column("delta_reversion_cumul").values).v;
+    std::size_t gained = 0;
+    for (std::size_t i = 0; i < t.rows(); ++i) {
+        CHECK(linked[i] == 0);
+        CHECK(pension[i] == 0);
+        CHECK(reversion[i] >= 0);
+        CHECK((concerned[i] == 1 || reversion[i] == 0));
+        gained += reversion[i] > 0 ? 1U : 0U;
+    }
+    CHECK(gained > 0);
+
+    // Incertitude Monte Carlo par génération, ensemble et par sexe.
+    auto bygen = output::read_parquet(r.run_dir / "paired/by_generation.parquet");
+    REQUIRE(bygen.has_value());
+    const auto sex = std::ranges::find_if(bygen->table.columns, [](const auto& c) { return c.name == "sex"; });
+    REQUIRE(sex != bygen->table.columns.end());
+    CHECK(std::ranges::count(sex->valid, 0) > 0);
+    CHECK(std::ranges::count(sex->valid, 1) > 0);
 }
 
 TEST_CASE("compare : codes de retour", "[fast][app]") {

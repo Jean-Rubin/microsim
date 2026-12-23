@@ -296,6 +296,8 @@ struct ReformeRg {
 
     // Service.
     std::optional<Taux> sous_indexation;  ///< points retranchés au coefficient de revalorisation (0)
+
+    friend bool operator==(const ReformeRg&, const ReformeRg&) = default;
 };
 
 /// Backend de la législation. Chaque appel traite un lot ; une erreur sur une
