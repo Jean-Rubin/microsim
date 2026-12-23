@@ -208,3 +208,13 @@ Toute différence entre le modèle et la législation est inscrite ici (SPEC.md 
 - **Biais attendu** : montant surestimé d'un centime au plus par revalorisation si la CNAV tronque.
 - **Tests** : cas types de `legislation/regime_general/tests/test_rg_service.catala_fr` et `tests/legislation/test_regime_general.cpp` ; audit des pensions (`tests/population/test_replay.cpp`).
 - **Depuis** : J1, tâche 9.
+
+### EAD-019 — Séparation d'un couple marié : divorce à la même date
+
+- **Référence** : code civil, art. 227 et 260 (dissolution du mariage par le divorce, à la date où la convention ou la décision devient définitive ; articles non relus pour cette tâche). CSS, art. L. 353-3 (LEGIARTI000006742651 : conjoint divorcé assimilé au conjoint survivant, partage selon la durée de chaque mariage) et R. 353-4 (LEGIARTI000006749411 : durée du mariage de date à date).
+- **Traitement** : simplification documentée.
+- **Description** : le modèle ne connaît que la séparation. Pour un couple marié, elle vaut divorce le jour même : le mariage dure de `unions::MarriageDate` à `unions::End`. En droit, le mariage ne prend fin qu'au divorce définitif, souvent des mois ou des années après la séparation, et des époux séparés de fait peuvent ne jamais divorcer. La séparation de corps n'est pas représentée.
+- **Justification** : la population ne suit pas la procédure de divorce. L'ouverture du droit à réversion n'en dépend pas, puisque le conjoint divorcé est assimilé au conjoint survivant.
+- **Biais attendu** : durée des mariages rompus sous-estimée, donc part de réversion de l'ex-conjoint sous-estimée en cas de partage, au profit des autres ayants droit. Remariage possible plus tôt qu'en droit (à partir de la tâche 4 de J2). Sans effet sur les pensions tant que la réversion n'est pas codée (tâches 8 et 9).
+- **Tests** : `tests/engine/test_matrimonial.cpp` (dates de fin et de mariage) ; partage à couvrir par les cas types de la tâche 8.
+- **Depuis** : J2, tâche 3.

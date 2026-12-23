@@ -17,6 +17,7 @@
 #include "microsim/engine/simulate.hpp"
 #include "microsim/population/validate.hpp"
 #include "support/engine_support.hpp"
+#include "support/ks.hpp"
 #include "support/population_gen.hpp"
 
 #include <catch2/catch_test_macros.hpp>
@@ -125,21 +126,11 @@ TEST_CASE("moteur : risque constant, durées exponentielles (Kolmogorov-Smirnov)
     }
     std::ranges::sort(n);
     REQUIRE(n.front() >= 1);
-    const double total = static_cast<double>(spells.size());
     const auto g = [](std::int64_t x) { return 1.0 - std::exp(-kTotalPerDay * static_cast<double>(x)); };
-    double d = 0.0;
-    for (std::size_t i = 0; i < n.size(); ++i) {
-        // F(v) après la dernière occurrence de v ; F(v − 1) avant la première.
-        if (i + 1 == n.size() || n[i + 1] != n[i]) {
-            d = std::max(d, std::abs(static_cast<double>(i + 1) / total - g(n[i])));
-        }
-        if (i == 0 || n[i - 1] != n[i]) {
-            d = std::max(d, std::abs(static_cast<double>(i) / total - g(n[i] - 1)));
-        }
-    }
+    const double d = ks_distance(n, spells.size(), g);
     INFO("D = " << d << ", censurés : " << spells.size() - n.size());
     CHECK(spells.size() - n.size() < 10);
-    CHECK(d < 1.95 / std::sqrt(total));
+    CHECK(d < ks_threshold(spells.size()));
 }
 
 TEST_CASE("moteur : risques concurrents, part de la cause k = λk / Σλ (χ²)", "[fast][engine]") {

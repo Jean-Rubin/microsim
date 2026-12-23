@@ -54,7 +54,7 @@ Hors champ en V1 : indépendants, régimes spéciaux.
  │  [1] Population synthétique initiale (génération ; calage dès J5)    │
  │  [2] Boucle annuelle :                                               │
  │        a. transitions en temps continu (épisodes, risques concurrents)│
- │        b. événements démographiques datés, marché matrimonial        │
+ │        b. marché matrimonial (b1), puis naissances (b2)              │
  │        c. alignement démographique                                   │
  │        d. bilan annuel → couche d'adaptation légale                  │
  │        e. appels législatifs : acquisition / liquidation / service   │
@@ -69,7 +69,9 @@ Hors champ en V1 : indépendants, régimes spéciaux.
      └──────────────────┘                   └──────────────────┘
 ```
 
-L'étape c ne tire rien en J1 : l'alignement démographique doit connaître θ avant les dates, il est donc calculé dans les étapes a (décès) et b (naissances), a priori (§ 5.1). L'étape c reste réservée à un alignement a posteriori, si un module en demande un.
+L'étape c ne tire rien en J1 : l'alignement démographique doit connaître θ avant les dates, il est donc calculé dans les étapes a (décès) et b2 (naissances), a priori (§ 5.1). L'étape c reste réservée à un alignement a posteriori, si un module en demande un.
+
+L'étape b compte deux étapes du registre : le marché matrimonial (b1, `MarcheMatrimonial`), puis les événements démographiques datés (b2, `Births`), qui lisent les unions de l'année.
 
 L'étape d n'a pas de module non plus : le bilan annuel est une fonction pure des épisodes d'une personne sur une fenêtre (`engine/bilan.hpp`), appelée avec trois fenêtres (année civile, année jusqu'au départ, projection jusqu'à une date candidate). La couche d'adaptation légale le traduit en entrées du backend au moment de l'appel, à l'étape e ou f.
 
@@ -102,7 +104,8 @@ Principes transverses [D] :
 - **Décès : une seule horloge par personne et par année**, indépendante du marché du travail. Une réforme du marché du travail ne change aucune date de décès.
 - Vectorisation **par tours** : tous les individus actifs tirent leur prochain événement. Ceux dont la date reste dans l'année passent au tour suivant. Chaque événement avance d'au moins un jour, d'où au plus 366 tours. Les tours n'écrivent rien dans la population : un journal est appliqué en série à la fin de l'étape.
 - Un épisode en cours au 31 décembre continue l'année suivante. Le calcul reprend avec les tirages de l'année t+1, ce qui est exact en loi (risques markoviens en état, âge et ancienneté). Le découpage par année relève du bilan annuel.
-- Naissances à l'étape b, après les décès. Les nouveau-nés passent par un tampon, sont ajoutés en fin d'étape dans l'ordre canonique, et leurs risques démarrent l'année suivante.
+- **Vie des unions** (étape b1, `engine/matrimonial.hpp`) : un seul module ferme les unions, à la première des deux dates, séparation ou décès d'un partenaire (à date égale, le veuvage). Risque de séparation selon l'ancienneté de l'union, multiplié à partir du mariage ; risque de mariage des couples non mariés. Une horloge par risque, par année et par couple, indexée par le plus petit `PersonId` ; le mariage coupe le risque cumulé de l'horloge de séparation sans nouveau tirage.
+- Naissances à l'étape b2, après les décès et les fins d'union. Les nouveau-nés passent par un tampon, sont ajoutés en fin d'étape dans l'ordre canonique, et leurs risques démarrent l'année suivante.
 - Multiplicateurs exogènes de risque par cellule (famille de risque × sexe × âge), égaux à 1 par défaut (`engine/hazard_scales.hpp`) : réformes et variantes d'un risque.
 - Alignement démographique (§ 5.1) : un multiplicateur θ par cellule, calculé dans le module qui tire les événements, avant les dates (`engine/alignment.hpp`).
 - Les interactions de population (marché matrimonial) ne se règlent pas individu par individu. Les individus entrent dans un état « en recherche » par un risque ; l'appariement se fait ensuite par fenêtre **annuelle [D]** ; les personnes non appariées restent en recherche. L'appariement ne lit que l'âge, le sexe, le diplôme et les liens familiaux, jamais ce que la législation peut changer (état, salaire, pension) : une réforme ne recompose pas les couples (§ 9).
@@ -196,7 +199,7 @@ Invariants minimaux [P] :
   - une personne exposée a son tirage habituel Eᵢ = −log uᵢ et un risque cumulé de base Λᵢ sur son exposition de l'année. Avec le risque multiplié par θ, l'événement a lieu dans l'année si et seulement si θ ≥ Eᵢ/Λᵢ, et à la date H⁻¹(Eᵢ/θ). θ est pris dans le palier où le nombre d'événements égale la cible (moyenne géométrique du palier). Mêmes tirages, aucun aléa nouveau : les nombres aléatoires communs sont préservés ;
   - écartées : l'alignement en espérance (Newton sur Σ Pᵢ(θ) = cible), dont les totaux s'écartent de la cible d'un ordre de √cible ; l'alignement par tri sur un score (sidewalk), qui dépend de l'ordre de parcours ou tire la date à part, hors de la loi du risque, et ne fournit pas de θ ;
   - cellule = sexe × **âge atteint dans l'année** (année − année de naissance), comme les projections Insee : chaque personne reste dans une cellule toute l'année. Les cibles sont des bandes d'âges, en compte ou en taux par tête ; une bande de plusieurs âges est un regroupement déclaré. Sans cible, une cellule n'est pas alignée ;
-  - ordre : θ des décès à l'étape a (exposition : l'année entière, rien ne censure le décès en J1), θ des naissances à l'étape b (exposition des mères jusqu'à leur décès, déjà fixé). Les nés de l'année ne sont exposés à aucun risque l'année de leur naissance ;
+  - ordre : θ des décès à l'étape a (exposition : l'année entière, rien ne censure le décès en J1), θ des naissances à l'étape b2 (exposition des mères jusqu'à leur décès, déjà fixé). Les nés de l'année ne sont exposés à aucun risque l'année de leur naissance ;
   - naissances : seuils d'activation des deux accouchements possibles de l'année, pondérés par les jumeaux. Le total est exact à un jumeau près ;
   - θ est borné à [θmin, θmax] (0,1 et 10 par défaut). Une cellule impossible (aucune exposition, cible hors de portée) est plafonnée et signalée ; le mode strict de `simulate` en fait une erreur ;
   - diagnostic : table `AlignmentLog` (année, événement, sexe, bande, exposés, cible, réalisé, θ, statut). Un θ qui s'éloigne de 1 révèle un risque de base mal calibré ;

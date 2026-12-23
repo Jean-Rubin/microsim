@@ -75,12 +75,23 @@ La tâche 2 ne dépend de rien. Les branches 3-5 (moteur) et 6-9 (droit) sont in
     - **Registre** : EAD-014 a maintenant son texte (arrêté du 9/10/1986). EAD-017 change d'objet : l'exclusion du SAM est conforme, mais la durée devrait s'arrêter au trimestre civil précédant l'effet. EAD-018 : textes lus ; restent l'arrondi du montant et le plancher du coefficient.
     - **Aucun changement de calcul** : seuls des commentaires Catala sont corrigés.
 
-- [ ] **3. Vie des unions : mariage, séparation, veuvage**
+- [x] **3. Vie des unions : mariage, séparation, veuvage**
   - Nouvelle étape `Stage::Unions` entre `Stage::Transitions` et `Stage::DatedEvents` (`engine/schedule.hpp`), avec un module `MarcheMatrimonial` (`engine/matrimonial.{hpp,cpp}` ; `Unions` est déjà l'étiquette de la table). Les skills qui listent les étapes sont mis à jour.
   - La fin d'union par veuvage quitte `Transitions` : un seul module ferme les unions, à la première des deux dates, séparation ou décès.
   - Séparation : risque selon l'ancienneté de l'union et le mariage. Mariage : risque des couples non mariés. Même noyau que J1 (`engine/hazard.hpp`), nouveau flux Philox, tirages indexés par le plus petit `PersonId` du couple.
   - La séparation d'un couple marié vaut divorce à la même date : registre des écarts.
   - *Fin* : durées conformes à la loi (test de Kolmogorov-Smirnov) ; `validate` vert chaque année ; la réforme de l'âge de J1 ne change aucune union.
+  - *Notes* :
+    - **Étape b dédoublée** : b1 `Stage::Unions`, b2 `Stage::DatedEvents`. Les lettres c à f, citées partout, ne bougent pas.
+    - **Une horloge par risque, pas de tours** : au plus un mariage et une séparation par union et par an. Le mariage coupe le risque cumulé de l'horloge de séparation, sans nouveau tirage : exact en loi, même quand il tombe en cours d'année.
+    - **Dates égales** : le veuvage l'emporte sur la séparation. Un mariage qui tomberait le jour de la fin de l'union n'est pas écrit.
+    - **Paramètres** (`engine.unions`), arbitraires comme le reste de la phase 1 : séparation 6 %, 4 %, 2 % puis 0,5 % par an, coupures à 5, 15 et 30 ans d'ancienneté ; moitié moins à partir du mariage ; mariage 4 % par an.
+    - **Tests** (`tests/engine/test_matrimonial.cpp`) : le module tourne seul, 4 000 couples, seuil KS à α = 0,001. Défaut volontaire (risque des mariés appliqué au 1er janvier suivant seulement) : détecté, D = 0,194 pour un seuil de 0,038. Défaut retiré.
+    - **Réforme de l'âge** : dates de fin, motifs et mariages identiques (`tests/output/test_paired.cpp`), avec des séparations et des mariages après 2028 dans le test lent.
+    - **Non-régression** : seules changent `run-reference/unions.csv` (5 séparations, dont une à la place d'un veuvage plus tardif ; 5 mariages) et `filiations.csv` (un enfant né après la séparation n'a plus de second parent). `compare` est inchangé.
+    - **Coût** : simulation 2020-2070 à 10⁵ personnes, natif, 1 thread : 8,8 s (3 répétitions ; 7,74 s à la fin de J1, garde-fou 12 s). Le module n'y est pour rien : 2 ms sur les 51 années à 10⁴ personnes (`tests/engine/test_simulate_full.cpp`, étape b1). La législation, que cette tâche ne touche pas, est elle aussi 10 % plus lente dans cette séance.
+    - **Pour la tâche 4** : seules les unions en cours au 1er janvier sont exposées, d'où un seul tirage par personne et par an. Une union formée dans l'année devra attendre l'année suivante, ou prendre un autre rang.
+    - **Pour la tâche 5** : une séparation ne change encore ni `persons::Household` ni `filiations::Upbringing`. Les ex-partenaires restent dans le même ménage.
 
 - [ ] **4. Appariement annuel**
   - Colonne `persons::SearchSince` : date d'entrée en recherche, absente sinon. Risque d'entrée selon l'âge, le sexe et les unions passées.

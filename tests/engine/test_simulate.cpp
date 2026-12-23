@@ -91,6 +91,11 @@ TEST_CASE("moteur : paramètres par défaut cohérents, paramètres incohérents
                                                        [career_index(EpisodeState::UnemploymentCompensated)] = 0.1; },
             "labour.annual_rates");
     refused([](EngineParams& p) { p.labour.annual_rates[0][1] = -1.0; }, "labour.annual_rates");
+    refused([](EngineParams& p) { p.unions.seniority_cuts[0] = years{0}; }, "unions.seniority_cuts");
+    refused([](EngineParams& p) { p.unions.seniority_cuts[2] = p.unions.seniority_cuts[1]; }, "unions.seniority_cuts");
+    refused([](EngineParams& p) { p.unions.separation_annual_rates[3] = -0.1; }, "unions.separation_annual_rates");
+    refused([](EngineParams& p) { p.unions.married_multiplier = -1.0; }, "unions.married_multiplier");
+    refused([](EngineParams& p) { p.unions.marriage_annual_rate = -1.0; }, "unions.marriage_annual_rate");
 }
 
 TEST_CASE("moteur : validate après chaque année, 2020-2030", "[fast][engine][omp]") {
@@ -102,22 +107,30 @@ TEST_CASE("moteur : validate après chaque année, 2020-2030", "[fast][engine][o
     REQUIRE(run_.result.has_value());
     REQUIRE(pop.first_unsimulated_year() == 2031y);
 
-    // Le moteur a fait quelque chose : décès, veuvages, naissances, épisodes.
+    // Le moteur a fait quelque chose : décès, unions, naissances, épisodes.
     std::size_t deaths = 0;
     for (const PersonId p : pop.table<Persons>().row_ids()) {
         const auto d = pop.get<persons::DeathDate>()[p];
         deaths += d && *d > kJan2020 ? 1U : 0U;
     }
     std::size_t widowhoods = 0;
+    std::size_t separations = 0;
+    std::size_t marriages = 0;
     for (const UnionId u : pop.table<Unions>().row_ids()) {
         const auto e = pop.get<unions::End>()[u];
         widowhoods += e && *e > kJan2020 && pop.get<unions::EndReason>()[u] == UnionEndReason::Widowhood ? 1U : 0U;
+        separations += e && *e > kJan2020 && pop.get<unions::EndReason>()[u] == UnionEndReason::Separation ? 1U : 0U;
+        const auto m = pop.get<unions::MarriageDate>()[u];
+        marriages += m && *m > kJan2020 ? 1U : 0U;
     }
     const std::size_t newborns = pop.size<Persons>() - initial_persons;
-    INFO("décès " << deaths << ", veuvages " << widowhoods << ", naissances " << newborns << ", épisodes ajoutés "
+    INFO("décès " << deaths << ", veuvages " << widowhoods << ", séparations " << separations
+                  << ", mariages " << marriages << ", naissances " << newborns << ", épisodes ajoutés "
                   << pop.size<Episodes>() - initial_episodes);
     CHECK(deaths > 0);
     CHECK(widowhoods > 0);
+    CHECK(separations > 0);
+    CHECK(marriages > 0);
     CHECK(newborns > 0);
     CHECK(pop.size<Episodes>() > initial_episodes);
 }

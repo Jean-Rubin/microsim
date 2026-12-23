@@ -151,6 +151,14 @@ constexpr void describe(V& v, FertilityParams& p) {
     v.field("diploma_weights", p.diploma_weights, "poids des diplômes du nouveau-né");
 }
 template <class V>
+constexpr void describe(V& v, UnionParams& p) {
+    v.field("seniority_cuts", p.seniority_cuts, "coupures d'ancienneté de l'union");
+    v.field("separation_annual_rates", p.separation_annual_rates,
+            "risque annuel de séparation hors mariage, par tranche d'ancienneté");
+    v.field("married_multiplier", p.married_multiplier, "multiplicateur du risque de séparation à partir du mariage");
+    v.field("marriage_annual_rate", p.marriage_annual_rate, "risque annuel de mariage d'un couple non marié");
+}
+template <class V>
 constexpr void describe(V& v, DepartureParams& p) {
     v.field("age_examen", p.age_examen, "âge à partir duquel on cherche une date de départ (filtre de coût)");
 }
@@ -165,6 +173,7 @@ constexpr void describe(V& v, EngineParams& p) {
     v.field("mortality", p.mortality, "mortalité");
     v.field("labour", p.labour, "marché du travail");
     v.field("fertility", p.fertility, "fécondité");
+    v.field("unions", p.unions, "vie des unions : séparation et mariage");
     v.omit(p.alignment, "section [alignment]");
     v.omit(p.departure, "section [departure]");
 }

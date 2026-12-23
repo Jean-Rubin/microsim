@@ -107,6 +107,25 @@ Result check_params(const EngineParams& p, const ValidationBounds& b) {
         return fail("fertility.diploma_weights", "somme nulle");
     }
 
+    // Unions.
+    const auto& u = p.unions;
+    for (std::size_t k = 0; k < UnionParams::kCuts; ++k) {
+        if (u.seniority_cuts[k] <= (k == 0 ? years{0} : u.seniority_cuts[k - 1])) {
+            return fail("unions.seniority_cuts", "non strictement croissantes ou non strictement positives");
+        }
+    }
+    for (const double r : u.separation_annual_rates) {
+        if (!is_rate(r)) {
+            return fail("unions.separation_annual_rates", "négatif ou non fini");
+        }
+    }
+    if (!is_rate(u.married_multiplier)) {
+        return fail("unions.married_multiplier", "négatif ou non fini");
+    }
+    if (!is_rate(u.marriage_annual_rate)) {
+        return fail("unions.marriage_annual_rate", "négatif ou non fini");
+    }
+
     // Alignement.
     if (const auto reason = check_alignment(p.alignment)) {
         return fail("alignment", *reason);

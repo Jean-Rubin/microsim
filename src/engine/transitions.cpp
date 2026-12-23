@@ -378,28 +378,6 @@ void Transitions::run(View<access> v, const YearContext& ctx) const noexcept {
     for (std::size_t b = 0; b < targets.bands().size(); ++b) {
         append_alignment_log(v, ctx.year, targets.bands()[b], exposed[b], solved.cells[b]);
     }
-
-    // Unions en cours dont un partenaire est mort cette année : fin au premier
-    // décès, par veuvage. Une union en cours ne compte que des vivants au
-    // 1er janvier (UnionPartnerDeadDuringUnion), donc tout décès vu ici est de l'année.
-    {
-        const auto a = v.read<unions::PartnerA>();
-        const auto b = v.read<unions::PartnerB>();
-        const auto dd = v.read<persons::DeathDate>();
-        const auto end_w = v.write<unions::End>();
-        const auto reason_w = v.write<unions::EndReason>();
-        for (const UnionId u : v.rows<Unions>()) {
-            if (end_w[u]) {
-                continue;
-            }
-            const std::optional<Date> da = dd[a[u]];
-            const std::optional<Date> db = dd[b[u]];
-            if (da || db) {
-                end_w[u] = da && db ? std::min(*da, *db) : (da ? *da : *db);
-                reason_w[u] = UnionEndReason::Widowhood;
-            }
-        }
-    }
 }
 
 }  // namespace microsim

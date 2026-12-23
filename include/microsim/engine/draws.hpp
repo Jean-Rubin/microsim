@@ -7,12 +7,14 @@
 //   ctr[0]   PersonId                      < 2³² − 1 (Table::kMaxRows)
 //   ctr[1]   rang = n-ième événement de la personne dans l'année
 //            marché du travail : <= kMaxRank (un événement avance d'au moins un jour)
-//            naissances : <= 1 (au plus deux accouchements par an) ; décès : 0
+//            naissances : <= 1 (au plus deux accouchements par an) ; décès,
+//            séparation et mariage : 0
 //   ctr[2]   DrawIndex = (risque << 8) | indice du tirage   <= 0xFFFF
 //   ctr[3]   EntityKind::Person
 //
 // Risques : pour le marché du travail, la valeur de l'EpisodeState de
-// destination (figée, 1 à 8) ; ailleurs, 0. Le tirage d'un risque ne dépend que
+// destination (figée, 1 à 8) ; pour les unions, matrimonial::kSeparation ou
+// kMarriage, l'entité étant le plus petit PersonId du couple ; ailleurs, 0. Le tirage d'un risque ne dépend que
 // de (personne, année, rang, risque) : ni de l'ordre de parcours, ni des autres
 // risques présents. C'est ce qui donne les nombres aléatoires communs.
 
@@ -52,5 +54,11 @@ inline constexpr std::uint8_t kTwins = 1;
     return static_cast<std::uint8_t>(3U + 2U * k);
 }
 }  // namespace birth
+
+/// Risques du flux MarcheMatrimonial (rang 0, sous-indice 0). Valeurs figées.
+namespace matrimonial {
+inline constexpr std::uint8_t kSeparation = 1;
+inline constexpr std::uint8_t kMarriage = 2;
+}  // namespace matrimonial
 
 }  // namespace microsim::draws

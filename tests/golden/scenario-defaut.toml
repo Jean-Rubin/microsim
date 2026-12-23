@@ -234,3 +234,14 @@ p_twins = 0.015
 p_female = 0.488
 # poids des diplômes du nouveau-né — tableau de 3 × flottant fini
 diploma_weights = [0.3, 0.45, 0.25]
+
+# vie des unions : séparation et mariage
+[engine.unions]
+# coupures d'ancienneté de l'union — tableau de 3 × entier (années)
+seniority_cuts = [5, 15, 30]
+# risque annuel de séparation hors mariage, par tranche d'ancienneté — tableau de 4 × flottant fini
+separation_annual_rates = [0.06, 0.04, 0.02, 0.005]
+# multiplicateur du risque de séparation à partir du mariage — flottant fini
+married_multiplier = 0.5
+# risque annuel de mariage d'un couple non marié — flottant fini
+marriage_annual_rate = 0.04

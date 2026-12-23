@@ -115,6 +115,17 @@ void check_pair(std::uint32_t households, Year last) {
     CHECK(std::ranges::equal(ref.pop.get<filiations::Child>(), reform.pop.get<filiations::Child>()));
     CHECK(std::ranges::equal(ref.pop.get<unions::End>(), reform.pop.get<unions::End>()));
     CHECK(std::ranges::equal(ref.pop.get<unions::EndReason>(), reform.pop.get<unions::EndReason>()));
+    CHECK(std::ranges::equal(ref.pop.get<unions::MarriageDate>(), reform.pop.get<unions::MarriageDate>()));
+    // Non vide : des unions se terminent et des mariages ont lieu pendant la
+    // simulation ; quand elle est longue (test lent), aussi pendant que la réforme
+    // agit, à compter de 2028.
+    const Date active_from = last >= 2040y ? ymd(2028, 1, 1) : ymd(2020, 1, 2);
+    const auto active = [&](const std::optional<Date>& d) { return d && *d >= active_from; };
+    CHECK(std::ranges::any_of(ref.pop.table<Unions>().row_ids(), [&](UnionId u) {
+        return ref.pop.get<unions::EndReason>()[u] == UnionEndReason::Separation &&
+               active(ref.pop.get<unions::End>()[u]);
+    }));
+    CHECK(std::ranges::any_of(ref.pop.get<unions::MarriageDate>(), active));
     REQUIRE(ref.pop.size<AlignmentLog>() == reform.pop.size<AlignmentLog>());
     CHECK(ref.pop.size<AlignmentLog>() > 0);
     CHECK(std::ranges::equal(ref.pop.get<alignment_log::Theta>(), reform.pop.get<alignment_log::Theta>()));

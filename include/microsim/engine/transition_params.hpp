@@ -1,7 +1,7 @@
 #pragma once
 
 // Paramètres du moteur temporel (tâche 6) : mortalité, marché du travail, salaires
-// à l'entrée en emploi, fécondité.
+// à l'entrée en emploi, fécondité, vie des unions (J2, tâche 3).
 //
 // Phase 1 : valeurs arbitraires, sans réalisme statistique (SPEC.md § 4.3). Les
 // initialiseurs de membres forment le jeu par défaut ; check_params() vérifie la
@@ -122,6 +122,26 @@ struct FertilityParams {
     }
 };
 
+/// Vie des unions en cours (engine/matrimonial.hpp).
+struct UnionParams {
+    static constexpr std::size_t kCuts = 3;
+
+    /// Coupures d'ancienneté de l'union (depuis unions::Start), croissantes et > 0.
+    std::array<std::chrono::years, kCuts> seniority_cuts{std::chrono::years{5}, std::chrono::years{15},
+                                                         std::chrono::years{30}};
+    /// Risque annuel de séparation d'un couple non marié, par tranche
+    /// d'ancienneté : [0, cut0), [cut0, cut1), [cut1, cut2), [cut2, ..).
+    std::array<double, kCuts + 1> separation_annual_rates{0.060, 0.040, 0.020, 0.005};
+    /// Multiplicateur du risque de séparation à partir du mariage.
+    double married_multiplier = 0.5;
+    /// Risque annuel de mariage d'un couple non marié.
+    double marriage_annual_rate = 0.040;
+
+    [[nodiscard]] double separation_annual_rate(std::size_t band, bool married) const noexcept {
+        return separation_annual_rates[band] * (married ? married_multiplier : 1.0);
+    }
+};
+
 /// Module de départ TauxPlein (engine/departure.hpp).
 struct DepartureParams {
     /// Âge, atteint au plus tard le 31 décembre de l'année planifiée, à partir
@@ -138,6 +158,7 @@ struct EngineParams {
     MortalityParams mortality;
     LabourParams labour;
     FertilityParams fertility;
+    UnionParams unions;
     /// Cibles d'alignement des décès et des naissances (engine/alignment.hpp).
     /// Aucune par défaut : risques de base seuls, comme à la tâche 6.
     AlignmentParams alignment;

@@ -11,6 +11,9 @@
 // son multiplicateur θ dépend des tirages de l'année et se calcule à l'intérieur
 // des modules, par cellule d'âge atteint, par-dessus le risque λ ci-dessus.
 //
+// Séparation et mariage n'y passent pas non plus : ce sont les risques d'un couple,
+// sans sexe ni âge (UnionParams, engine/transition_params.hpp).
+//
 // Passé aux modules en lecture seule par YearContext (engine/schedule.hpp).
 
 #include "microsim/population/enums.hpp"

@@ -32,10 +32,11 @@
 //
 // Les tours n'écrivent rien dans la population : les événements vont dans un
 // journal, appliqué en série à la fin (fermeture de l'épisode ouvert, ajout du
-// suivant, dans l'ordre tour puis personne ; décès ; fin des unions en cours par
-// veuvage). Un épisode en cours au 31 décembre reste ouvert : l'année suivante
-// reprend le calcul avec de nouveaux tirages, ce qui est exact en loi (risques
-// markoviens en état, âge et ancienneté ; l'ancienneté part de episodes::Start).
+// suivant, dans l'ordre tour puis personne ; décès). La fin d'une union par veuvage
+// revient à MarcheMatrimonial (engine/matrimonial.hpp). Un épisode en cours au
+// 31 décembre reste ouvert : l'année suivante reprend le calcul avec de nouveaux
+// tirages, ce qui est exact en loi (risques markoviens en état, âge et ancienneté ;
+// l'ancienneté part de episodes::Start).
 //
 // Dates : un événement à l'instant τ prend effet le jour origine + ⌈τ⌉
 // (engine/hazard.hpp). Une transition qui prendrait effet le jour du décès est
@@ -53,9 +54,9 @@ namespace microsim {
 
 struct Transitions {
     using access = Access<Reads<persons::Sex, persons::Diploma, persons::BirthDate, episodes::Person,
-                                episodes::Start, episodes::State, unions::PartnerA, unions::PartnerB>,
+                                episodes::Start, episodes::State>,
                           ReadsLagged<persons::PlannedRetirement>,
-                          Writes<persons::DeathDate, episodes::End, unions::End, unions::EndReason>,
+                          Writes<persons::DeathDate, episodes::End>,
                           Appends<Episodes, AlignmentLog>>;
 
     /// `params` doit survivre au module ; check_params(params) doit réussir.

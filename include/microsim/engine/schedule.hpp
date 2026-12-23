@@ -8,8 +8,8 @@
 //     Scheduler<S> sched{};          // vérifie S à la compilation
 //     sched.run_year(pop, ctx);      // appels directs, dans l'ordre
 //
-// Étapes : une par lettre de SPEC.md § 2, dans l'ordre strict, chacune au plus
-// une fois (une étape peut manquer).
+// Étapes : celles de SPEC.md § 2, dans l'ordre strict (a, b1, b2, c à f), chacune
+// au plus une fois (une étape peut manquer).
 //
 // Contrat d'une étape : ses modules sont indépendants. Leur ordre ne change pas
 // le résultat, et ils pourraient tourner en parallèle. En J1, ils tournent en
@@ -63,14 +63,15 @@
 
 namespace microsim {
 
-/// Étapes de la boucle annuelle, a à f de SPEC.md § 2.
+/// Étapes de la boucle annuelle, a à f de SPEC.md § 2 (b compte deux étapes).
 enum class Stage : std::uint8_t {
     Transitions = 0,    // a. transitions en temps continu
-    DatedEvents = 1,    // b. événements démographiques datés, marché matrimonial
-    Alignment = 2,      // c. alignement démographique
-    AnnualSummary = 3,  // d. bilan annuel, couche d'adaptation légale
-    Legislation = 4,    // e. appels législatifs
-    Retirement = 5,     // f. décision de départ
+    Unions = 1,         // b1. marché matrimonial : vie et fin des unions
+    DatedEvents = 2,    // b2. événements démographiques datés (naissances)
+    Alignment = 3,      // c. alignement démographique
+    AnnualSummary = 4,  // d. bilan annuel, couche d'adaptation légale
+    Legislation = 5,    // e. appels législatifs
+    Retirement = 6,     // f. décision de départ
 };
 
 /// Colonnes fournies par la population initiale.

@@ -1,7 +1,7 @@
 #pragma once
 
-// Module Births (étape b, SPEC.md § 2) : naissances de l'année [1er janvier t,
-// 1er janvier t+1), après les décès de l'étape a.
+// Module Births (étape b2, SPEC.md § 2) : naissances de l'année [1er janvier t,
+// 1er janvier t+1), après les décès de l'étape a et les fins d'union de l'étape b1.
 //
 //   - Mères : femmes vivantes au 1er janvier (ou mortes dans l'année, jusqu'à
 //     leur décès), aux âges féconds (FertilityParams::ages). Risque constant par

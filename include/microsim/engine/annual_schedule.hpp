@@ -6,8 +6,9 @@
 // new-module). Le registre est vérifié à la compilation dès qu'un
 // Scheduler<AnnualSchedule> est instancié ; tests/engine/test_registry.cpp le fait.
 //
-// Tâche 6 : Transitions (a) puis Births (b). Births lit les décès et les fins
-// d'union écrits à l'étape a.
+// Tâche 6 : Transitions (a) puis Births (b2). J2, tâche 3 : MarcheMatrimonial (b1)
+// entre les deux : il lit les décès écrits à l'étape a, et Births lit les fins
+// d'union qu'il écrit.
 // Tâche 9 : LegislationRg (e) et TauxPlein (f). Les étapes c et d sont vides :
 // le bilan annuel est une fonction pure (engine/bilan.hpp), appelée avec trois
 // fenêtres différentes, pas une colonne. TauxPlein écrit à l'étape f de t le
@@ -18,6 +19,7 @@
 
 #include "microsim/engine/births.hpp"
 #include "microsim/engine/departure.hpp"
+#include "microsim/engine/matrimonial.hpp"
 #include "microsim/engine/schedule.hpp"
 #include "microsim/engine/transitions.hpp"
 #include "microsim/legislation/lots_rg.hpp"
@@ -57,7 +59,8 @@ using AllColumns = typename detail::initial_of_tables<TableList>::type;
 using InitialColumns = AllColumns<StateTables>;
 
 using AnnualSchedule =
-    Schedule<InitialColumns, Step<Stage::Transitions, Transitions>, Step<Stage::DatedEvents, Births>,
+    Schedule<InitialColumns, Step<Stage::Transitions, Transitions>, Step<Stage::Unions, MarcheMatrimonial>,
+             Step<Stage::DatedEvents, Births>,
              Step<Stage::Legislation, legislation::LegislationRg>, Step<Stage::Retirement, TauxPlein>>;
 
 /// Exécuteur du registre de production.
@@ -69,8 +72,8 @@ using AnnualScheduler = Scheduler<AnnualSchedule>;
 [[nodiscard]] inline AnnualScheduler make_annual_scheduler(const EngineParams& params,
                                                            const legislation::ContexteRg& legislation,
                                                            const ValidationBounds& bounds = {}) noexcept {
-    return AnnualScheduler{Transitions{params}, Births{params, bounds}, legislation::LegislationRg{legislation},
-                           TauxPlein{params.departure, legislation}};
+    return AnnualScheduler{Transitions{params}, MarcheMatrimonial{params}, Births{params, bounds},
+                           legislation::LegislationRg{legislation}, TauxPlein{params.departure, legislation}};
 }
 
 }  // namespace microsim
