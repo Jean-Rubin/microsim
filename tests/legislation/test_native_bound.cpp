@@ -223,7 +223,7 @@ TEST_CASE("borne native : SAM natif = SamRg, cas types", "[fast][legislation]") 
     c.ligne(2021, 3'000'000, 0, 4);  // aucun trimestre cotisé : exclue
     c.ligne(2022, 1'500'001, 4);     // 15 750,010 5
     c.ligne(2023, 2'100'000, 4);     // 21 021
-    c.ligne(2026, 5'000'000, 4);     // année d'effet : exclue (EAD-017)
+    c.ligne(2026, 5'000'000, 4);     // année d'effet : exclue (R. 351-29)
     c.personne(date(2026, 1, 1));    // carrière vide : 0
     c.personne(date(2040, 1, 1));    // aucune table : MissingBareme
     c.ligne(2030, 1'000'000, 4);

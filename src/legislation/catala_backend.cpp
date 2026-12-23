@@ -14,9 +14,6 @@ namespace detail {
 // --- Acquisition --------------------------------------------------------------------
 
 namespace {
-const catala_option* contexte_heures(const std::optional<std::chrono::hours>& h) {
-    return h ? some_contexte(to_catala_int(h->count())) : CATALA_NONE;
-}
 const catala_option* contexte_annees(const std::optional<std::chrono::years>& y) {
     return y ? some_contexte(to_catala_int(y->count())) : CATALA_NONE;
 }
@@ -27,7 +24,7 @@ void acquisition_entree(const AcquisitionBatch& b, std::size_t i, RgAcquisition_
     in.RgAcquisition__jours_chomage_indemnise_in = to_catala(b.in->jours_chomage_indemnise[i]);
     in.RgAcquisition__smic_horaire_1er_janvier_in = to_catala(b.valeurs->smic_horaire_1er_janvier);
     in.RgAcquisition__plafond_annuel_in = to_catala(b.valeurs->plafond_annuel);
-    in.RgAcquisition__heures_smic_par_trimestre_in = contexte_heures(b.reforme->heures_smic_par_trimestre);
+    in.RgAcquisition__heures_smic_par_trimestre_in = contexte(b.reforme->heures_smic_par_trimestre);
     in.RgAcquisition__jours_chomage_par_trimestre_in = contexte(b.reforme->jours_chomage_par_trimestre);
     in.RgAcquisition__trimestres_max_par_annee_in = contexte(b.reforme->trimestres_max_par_annee);
 }
@@ -62,7 +59,7 @@ std::optional<LegislationError> carriere_entree(const CarriereRg& c, std::size_t
 
     // Barèmes vérifiés avant toute allocation Catala. Les lignes de l'année de la
     // date d'effet (ou postérieures) sont exclues du SAM par Rg_liquidation
-    // (EAD-017) : leur coefficient est sans objet, on transmet 1.
+    // (R. 351-29, I, C, 2°) : leur coefficient est sans objet, on transmet 1.
     const Year annee_effet = std::chrono::year_month_day{date_effet}.year();
     const TableCoefficientsRg* table = baremes.table(date_effet);
     if (table == nullptr) {
@@ -95,6 +92,12 @@ std::optional<LegislationError> carriere_entree(const CarriereRg& c, std::size_t
 
 std::optional<LegislationError> liquidation_entree(const LiquidationBatch& b, std::size_t i,
                                                    RgLiquidation__LiquidationRg_in& in) {
+    // Plafond de l'année d'effet, pour le maximum de la pension.
+    const ValeursAnnuellesRg* valeurs =
+        b.baremes->valeurs(std::chrono::year_month_day{b.in->date_effet[i]}.year());
+    if (valeurs == nullptr) {
+        return LegislationError::MissingBareme;
+    }
     const catala_array* carriere = nullptr;
     if (const auto e = carriere_entree(b.in->carriere, i, b.in->date_effet[i], *b.baremes, carriere)) {
         return e;
@@ -104,6 +107,12 @@ std::optional<LegislationError> liquidation_entree(const LiquidationBatch& b, st
     in.RgLiquidation__date_naissance_in = to_catala(b.in->date_naissance[i]);
     in.RgLiquidation__date_effet_in = to_catala(b.in->date_effet[i]);
     in.RgLiquidation__carriere_in = carriere;
+    in.RgLiquidation__trimestres_enfants_in = to_catala(b.in->trimestres_enfants[i]);
+    in.RgLiquidation__nombre_enfants_majoration_in = to_catala(b.in->nombre_enfants_majoration[i]);
+    in.RgLiquidation__nombre_enfants_eus_in = to_catala(b.in->nombre_enfants_eus[i]);
+    const std::optional<Date>& deces = b.in->date_deces[i];
+    in.RgLiquidation__date_deces_in = deces ? catala_some(to_catala(*deces)) : CATALA_NONE;
+    in.RgLiquidation__plafond_annuel_in = to_catala(valeurs->plafond_annuel);
     in.RgLiquidation__decalage_age_ouverture_droits_in = contexte(r.decalage_age_ouverture_droits);
     in.RgLiquidation__decalage_aod_nes_a_partir_du_in = contexte(r.decalage_aod_nes_a_partir_du);
     in.RgLiquidation__decalage_aod_effet_a_partir_du_in = contexte(r.decalage_aod_effet_a_partir_du);
@@ -112,7 +121,15 @@ std::optional<LegislationError> liquidation_entree(const LiquidationBatch& b, st
     in.RgLiquidation__taux_plein_in = contexte(r.taux_plein);
     in.RgLiquidation__coefficient_minoration_par_trimestre_in = contexte(r.coefficient_minoration_par_trimestre);
     in.RgLiquidation__taux_surcote_par_trimestre_in = contexte(r.taux_surcote_par_trimestre);
+    in.RgLiquidation__age_ouverture_surcote_parentale_in = contexte(r.age_ouverture_surcote_parentale);
+    in.RgLiquidation__anticipation_surcote_parentale_in = contexte(r.anticipation_surcote_parentale);
+    in.RgLiquidation__taux_maximum_pension_in = contexte(r.taux_maximum_pension);
+    in.RgLiquidation__nombre_enfants_majoration_pension_in = contexte(r.nombre_enfants_majoration_pension);
+    in.RgLiquidation__taux_majoration_enfants_in = contexte(r.taux_majoration_enfants);
     in.RgLiquidation__nombre_annees_sam_in = contexte_annees(r.nombre_annees_sam);
+    in.RgLiquidation__reduction_annees_sam_un_enfant_in = contexte_annees(r.reduction_annees_sam_un_enfant);
+    in.RgLiquidation__reduction_annees_sam_plusieurs_enfants_in =
+        contexte_annees(r.reduction_annees_sam_plusieurs_enfants);
     return std::nullopt;
 }
 
@@ -124,7 +141,11 @@ std::optional<LegislationError> liquidation_sortie(const LiquidationBatch& b, st
     const auto decote = to_trimestres(res.RgLiquidation__trimestres_decote);
     const auto surcote = to_trimestres(res.RgLiquidation__trimestres_surcote);
     const auto pension = to_cents(res.RgLiquidation__pension_mensuelle);
-    if (!duree_requise || !duree_assurance || !sam || !decote || !surcote || !pension) {
+    const auto base = to_cents(res.RgLiquidation__pension_base);
+    const auto montant_surcote = to_cents(res.RgLiquidation__montant_surcote);
+    const auto base_taux_plein = to_cents(res.RgLiquidation__pension_base_taux_plein);
+    if (!duree_requise || !duree_assurance || !sam || !decote || !surcote || !pension || !base || !montant_surcote ||
+        !base_taux_plein) {
         return LegislationError::Overflow;
     }
     const auto taux = to_taux(res.RgLiquidation__taux);
@@ -143,6 +164,9 @@ std::optional<LegislationError> liquidation_sortie(const LiquidationBatch& b, st
     o.trimestres_surcote[i] = *surcote;
     o.taux[i] = *taux;
     o.pension_mensuelle[i] = *pension;
+    o.pension_base[i] = *base;
+    o.montant_surcote[i] = *montant_surcote;
+    o.pension_base_taux_plein[i] = *base_taux_plein;
     return std::nullopt;
 }
 
@@ -162,6 +186,40 @@ namespace {
 using detail::contexte;
 using detail::to_catala;
 using detail::whole_batch_failure;
+
+// --- Trimestres pour enfants ----------------------------------------------------------
+
+struct EnfantsBatch {
+    const EnfantsRgIn* in;
+    const EnfantsRgOut* out;
+    const ReformeRg* reforme;
+};
+
+// Appelée sous catala_do : aucun objet non trivialement destructible.
+std::optional<LegislationError> enfants_row(const void* context, std::size_t i) {
+    const auto& b = *static_cast<const EnfantsBatch*>(context);
+    const QualiteParent q = b.in->qualite[i];
+    const bool mere = q == QualiteParent::Mere || q == QualiteParent::MereCoupleMemeSexe;
+    const bool meme_sexe = q == QualiteParent::MereCoupleMemeSexe || q == QualiteParent::AutreParentMemeSexe;
+    const std::optional<Date>& deces = b.in->deces_autre_parent[i];
+    RgEnfants__DroitsEnfants_in in{};
+    in.RgEnfants__date_effet_in = to_catala(b.in->date_effet[i]);
+    in.RgEnfants__date_naissance_enfant_in = to_catala(b.in->naissance_enfant[i]);
+    in.RgEnfants__est_la_mere_in = catala_new_bool(mere ? 1 : 0);
+    in.RgEnfants__parents_de_meme_sexe_in = catala_new_bool(meme_sexe ? 1 : 0);
+    in.RgEnfants__a_eleve_l_enfant_in = catala_new_bool(b.in->upbringing[i] == Upbringing::Raised ? 1 : 0);
+    in.RgEnfants__date_deces_autre_parent_in = deces ? catala_some(to_catala(*deces)) : CATALA_NONE;
+    in.RgEnfants__trimestres_maternite_in = contexte(b.reforme->trimestres_maternite);
+    in.RgEnfants__trimestres_education_in = contexte(b.reforme->trimestres_education);
+    const RgEnfants__DroitsEnfants* res = RgEnfants__droits_enfants(&in);
+    const auto trimestres = detail::to_trimestres(res->RgEnfants__trimestres);
+    if (!trimestres) {
+        return LegislationError::Overflow;
+    }
+    b.out->trimestres[i] = *trimestres;
+    b.out->eus[i] = NombreEnfants{*res->RgEnfants__enfant_ne != 0 ? 1 : 0};
+    return std::nullopt;
+}
 
 // --- Service ------------------------------------------------------------------------
 
@@ -208,6 +266,18 @@ BatchResult CatalaBackend::acquisition_rg(Year annee, const AcquisitionRgIn& in,
     const detail::AcquisitionBatch batch{&in, &out, valeurs, &reforme_};
     return detail::to_batch_result(
         detail::run_rows(n, &detail::acquisition_row, &batch, detail::kRowsPerFreeLight), in.person);
+}
+
+BatchResult CatalaBackend::enfants_rg(const EnfantsRgIn& in, const EnfantsRgOut& out) const {
+    const std::size_t n = in.person.size();
+    if (in.date_effet.size() != n || in.naissance_enfant.size() != n || in.qualite.size() != n ||
+        in.upbringing.size() != n || in.deces_autre_parent.size() != n || out.trimestres.size() != n ||
+        out.eus.size() != n) {
+        return whole_batch_failure(LegislationError::SizeMismatch, in.person);
+    }
+    const EnfantsBatch batch{&in, &out, &reforme_};
+    return detail::to_batch_result(detail::run_rows(n, &enfants_row, &batch, detail::kRowsPerFreeLight),
+                                   in.person);
 }
 
 BatchResult CatalaBackend::liquidation_rg(const LiquidationRgIn& in, const LiquidationRgOut& out) const {

@@ -81,7 +81,11 @@ MICROSIM_ENUM_NAMES(Compression, NZ{Compression::Zstd, "zstd"}, NZ{Compression::
 using NP = std::pair<PanelTable, std::string_view>;
 MICROSIM_ENUM_NAMES(PanelTable, NP{PanelTable::Persons, "persons"}, NP{PanelTable::Unions, "unions"},
                     NP{PanelTable::Filiations, "filiations"}, NP{PanelTable::Episodes, "episodes"},
-                    NP{PanelTable::DroitsRg, "droits_rg"}, NP{PanelTable::Pensions, "pensions"})
+                    NP{PanelTable::DroitsRg, "droits_rg"}, NP{PanelTable::Pensions, "pensions"},
+                    NP{PanelTable::DroitsReversion, "droits_reversion"})
+using NR = std::pair<legislation::PlafondRessources, std::string_view>;
+MICROSIM_ENUM_NAMES(legislation::PlafondRessources, NR{legislation::PlafondRessources::Applique, "applique"},
+                    NR{legislation::PlafondRessources::Supprime, "supprime"})
 
 #undef MICROSIM_ENUM_NAMES
 
@@ -160,6 +164,8 @@ std::string_view quantity_unit() {
         return "jours";
     } else if constexpr (std::is_same_v<Q, Trimestres>) {
         return "trimestres";
+    } else if constexpr (std::is_same_v<Q, NombreEnfants>) {
+        return "enfants";
     } else {
         static_assert(sizeof(Q) == 0, "grandeur non prévue dans les scénarios");
     }
@@ -817,22 +823,40 @@ void check_scenario(const Scenario& s, ScenarioErrors& errors) {
         err(ScenarioErrorKind::MissingKey, std::string{kEffet},
             "date d'effet du décalage de l'âge d'ouverture (obligatoire avec decalage_age_ouverture_droits)");
     }
-    if (rf.decalage_aod_effet_a_partir_du) {
-        const std::chrono::year_month_day e{*rf.decalage_aod_effet_a_partir_du};
-        const std::string found = date_text(*rf.decalage_aod_effet_a_partir_du);
-        if (e.month() != std::chrono::January || e.day() != std::chrono::day{1}) {
-            err(ScenarioErrorKind::InvalidValue, std::string{kEffet}, "un 1er janvier", found);
-        } else if (e.year() <= s.synthetic.t0) {
-            err(ScenarioErrorKind::InvalidValue, std::string{kEffet},
-                "au plus tôt le 1er janvier de synthetic.t0 + 1 (le rejeu planifie les départs de T0 "
-                "avec le droit en vigueur)",
-                found);
+    const auto check_effet = [&](std::string_view key, const std::optional<Date>& effet, std::string_view motif) {
+        if (!effet) {
+            return;
         }
-    }
+        const std::chrono::year_month_day e{*effet};
+        if (e.month() != std::chrono::January || e.day() != std::chrono::day{1}) {
+            err(ScenarioErrorKind::InvalidValue, std::string{key}, "un 1er janvier", date_text(*effet));
+        } else if (e.year() <= s.synthetic.t0) {
+            err(ScenarioErrorKind::InvalidValue, std::string{key},
+                "au plus tôt le 1er janvier de synthetic.t0 + 1 (" + std::string{motif} + ")", date_text(*effet));
+        }
+    };
+    check_effet(kEffet, rf.decalage_aod_effet_a_partir_du,
+                "le rejeu planifie les départs de T0 avec le droit en vigueur");
     if ((rf.decalage_aod_nes_a_partir_du || rf.decalage_aod_effet_a_partir_du) && !rf.decalage_age_ouverture_droits) {
         err(ScenarioErrorKind::MissingKey, "legislation.reforme_rg.decalage_age_ouverture_droits",
             "décalage de l'âge d'ouverture (son champ d'application est donné sans lui)");
     }
+    // Réforme de la réversion (J2, tâche 8) : mêmes règles, car le rejeu ouvre les
+    // réversions des veuves et des veufs de T0 avec le droit en vigueur.
+    constexpr std::string_view kEffetReversion = "legislation.reforme_rg.reversion_effet_a_partir_du";
+    const bool leviers_reversion = rf.plafond_ressources_reversion || rf.taux_reversion || rf.age_reversion ||
+                                   rf.heures_smic_plafond_reversion || rf.coefficient_menage_reversion ||
+                                   rf.abattement_activite_reversion || rf.taux_majoration_reversion;
+    if (leviers_reversion && !rf.reversion_effet_a_partir_du) {
+        err(ScenarioErrorKind::MissingKey, std::string{kEffetReversion},
+            "date d'effet de la réforme de la réversion (obligatoire avec un de ses leviers)");
+    }
+    if (!leviers_reversion && rf.reversion_effet_a_partir_du) {
+        err(ScenarioErrorKind::MissingKey, "legislation.reforme_rg.plafond_ressources_reversion",
+            "au moins un levier de la réversion (la date d'effet est donnée seule)");
+    }
+    check_effet(kEffetReversion, rf.reversion_effet_a_partir_du,
+                "le rejeu ouvre les réversions de T0 avec le droit en vigueur");
     if (s.output.row_group_rows == 0) {
         err(ScenarioErrorKind::InvalidValue, "output.row_group_rows", "au moins 1", "0");
     }

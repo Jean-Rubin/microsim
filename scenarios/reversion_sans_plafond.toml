@@ -1,0 +1,15 @@
+# Contrefactuel sur la réversion (tâche 10, plan J2) : fin de la condition de ressources.
+# Réforme fictive, à comparer avec la référence :
+#   microsim compare scenarios/reference.toml scenarios/reversion_sans_plafond.toml
+#
+# Définition : le plafond de ressources de l'article L. 353-1 CSS est supprimé pour les
+# réversions prenant effet à compter du 1er janvier 2028. Une réversion ouverte avant
+# cette date garde le plafond à chaque réexamen. Un droit déjà rejeté pour ressources
+# s'ouvre à la demande suivante, le 1er janvier 2028 (EAD-029). L'âge minimal (55 ans),
+# le taux (54 %), le partage entre conjoints et la majoration de 11,1 % sont inchangés.
+extends = "reference.toml"
+name = "reversion_sans_plafond"
+
+[legislation.reforme_rg]
+plafond_ressources_reversion = "supprime"
+reversion_effet_a_partir_du = 2028-01-01

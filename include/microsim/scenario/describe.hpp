@@ -209,6 +209,8 @@ constexpr void describe(V& v, ReformeRg& p) {
     v.field("heures_smic_par_trimestre", p.heures_smic_par_trimestre, "heures de SMIC par trimestre (R. 351-9 : 150)");
     v.field("jours_chomage_par_trimestre", p.jours_chomage_par_trimestre, "jours de chômage indemnisé par trimestre (R. 351-12 : 50)");
     v.field("trimestres_max_par_annee", p.trimestres_max_par_annee, "trimestres validés au plus par année (4)");
+    v.field("trimestres_maternite", p.trimestres_maternite, "trimestres de maternité par enfant (L. 351-4 : 4)");
+    v.field("trimestres_education", p.trimestres_education, "trimestres d'éducation par enfant (L. 351-4 : 4)");
     v.field("decalage_age_ouverture_droits", p.decalage_age_ouverture_droits, "mois ajoutés à l'âge d'ouverture des droits");
     v.field("decalage_aod_nes_a_partir_du", p.decalage_aod_nes_a_partir_du,
             "décalage de l'âge d'ouverture : assurés nés à compter de cette date (absente : toutes les générations)");
@@ -220,7 +222,35 @@ constexpr void describe(V& v, ReformeRg& p) {
     v.field("taux_plein", p.taux_plein, "taux plein, cent-millièmes (50 % = 50000)");
     v.field("coefficient_minoration_par_trimestre", p.coefficient_minoration_par_trimestre, "décote par trimestre, cent-millièmes (1,25 % = 1250)");
     v.field("taux_surcote_par_trimestre", p.taux_surcote_par_trimestre, "surcote par trimestre, cent-millièmes (1,25 % = 1250)");
+    v.field("age_ouverture_surcote_parentale", p.age_ouverture_surcote_parentale,
+            "surcote parentale : âge d'ouverture des droits minimal (63 ans = 756 mois)");
+    v.field("anticipation_surcote_parentale", p.anticipation_surcote_parentale,
+            "surcote parentale : avance du début de la surcote sur l'âge d'ouverture (12 mois)");
+    v.field("nombre_enfants_majoration_pension", p.nombre_enfants_majoration_pension,
+            "enfants eus ouvrant la majoration de pension (3)");
+    v.field("taux_majoration_enfants", p.taux_majoration_enfants,
+            "majoration de pension pour enfants, cent-millièmes (10 % = 10000)");
+    v.field("taux_maximum_pension", p.taux_maximum_pension, "maximum de la pension avant surcote, en part du plafond de la sécurité sociale, cent-millièmes (50 % = 50000)");
     v.field("nombre_annees_sam", p.nombre_annees_sam, "années du salaire annuel moyen (25)");
+    v.field("reduction_annees_sam_un_enfant", p.reduction_annees_sam_un_enfant,
+            "années retranchées du salaire annuel moyen pour un enfant donnant une majoration de durée, "
+            "effet à compter du 1/9/2026 (1)");
+    v.field("reduction_annees_sam_plusieurs_enfants", p.reduction_annees_sam_plusieurs_enfants,
+            "années retranchées pour deux enfants ou plus (2)");
+    v.field("reversion_effet_a_partir_du", p.reversion_effet_a_partir_du,
+            "leviers de la réversion : réversions prenant effet à compter de cette date, un 1er janvier, "
+            "après T0 (obligatoire avec l'un d'eux)");
+    v.field("plafond_ressources_reversion", p.plafond_ressources_reversion, "réversion : condition de ressources");
+    v.field("taux_reversion", p.taux_reversion, "taux de réversion, cent-millièmes (54 % = 54000)");
+    v.field("age_reversion", p.age_reversion, "réversion : âge minimal, en mois (55 ans = 660)");
+    v.field("heures_smic_plafond_reversion", p.heures_smic_plafond_reversion,
+            "réversion : plafond annuel de ressources d'une personne seule, en heures de SMIC (2080)");
+    v.field("coefficient_menage_reversion", p.coefficient_menage_reversion,
+            "réversion : plafond d'un ménage, en part de celui d'une personne seule, cent-millièmes (1,6 = 160000)");
+    v.field("abattement_activite_reversion", p.abattement_activite_reversion,
+            "réversion : abattement sur les revenus d'activité dès 55 ans, cent-millièmes (30 % = 30000)");
+    v.field("taux_majoration_reversion", p.taux_majoration_reversion,
+            "réversion : majoration à l'âge du taux plein automatique, cent-millièmes (11,1 % = 11100)");
     v.field("sous_indexation", p.sous_indexation, "points retranchés au coefficient de revalorisation, cent-millièmes");
 }
 

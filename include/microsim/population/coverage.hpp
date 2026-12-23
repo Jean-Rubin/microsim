@@ -135,4 +135,32 @@ struct CoverageReport {
 /// Tableau lisible, une ligne par cas : nom et compte.
 [[nodiscard]] std::string format(const CoverageReport& report);
 
+// --- Réversion (J2, tâche 9) ----------------------------------------------------------
+//
+// Rapport à part : ces situations n'existent qu'après le rejeu et, pour plusieurs,
+// après quelques années simulées. Le générateur ne donne à T0 ni assuré décédé marié
+// plusieurs fois, ni décès de deux conjoints.
+
+enum class ReversionCase : std::uint8_t {
+    OpenedInYearOfDeath = 0,     // droits ouverts l'année du décès de l'assuré
+    BothSpousesDeadSameYear = 1,  // couples mariés dont les deux conjoints meurent la même année civile
+    WidowedBefore55 = 2,         // droits d'un bénéficiaire de moins de 55 ans au décès
+    OpenedAfterWaiting55 = 3,    // … ouverts depuis
+    SeveralAyantsDroit = 4,      // assurés décédés avec au moins deux ayants droit
+    ReportDePart = 5,            // droits ouverts dont un autre ayant droit est mort depuis l'ouverture
+    SeveralReversions = 6,       // bénéficiaires d'au moins deux réversions ouvertes
+    DefuntSansPension = 7,       // droits ouverts d'un assuré mort sans pension
+    RessourcesTropElevees = 8,   // droits ouverts plus d'un mois après la première date possible : demandes rejetées
+    DefinitiveReduite = 9,       // réversions réduites à titre définitif
+    Eteinte = 10,                // réversions suspendues à la date définitive
+    SurvivantEnMenage = 11,      // droits ouverts d'un bénéficiaire vivant remis en couple
+};
+inline constexpr std::size_t kReversionCaseCount = 12;
+
+[[nodiscard]] std::string_view reversion_case_name(ReversionCase c) noexcept;
+
+using ReversionCoverage = std::array<std::uint64_t, kReversionCaseCount>;
+
+[[nodiscard]] ReversionCoverage reversion_coverage(const Population& pop);
+
 }  // namespace microsim

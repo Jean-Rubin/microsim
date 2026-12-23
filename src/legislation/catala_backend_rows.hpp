@@ -18,7 +18,9 @@
 
 extern "C" {
 #include <Rg_acquisition.h>
+#include <Rg_enfants.h>
 #include <Rg_liquidation.h>
+#include <Rg_reversion.h>
 #include <Rg_service.h>
 }
 

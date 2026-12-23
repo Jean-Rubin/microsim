@@ -81,6 +81,7 @@ extern const catala_code_position kAdapterPosition;
 [[nodiscard]] inline CATALA_INT to_catala_int(std::int64_t v) { return catala_new_int(static_cast<long>(v)); }
 [[nodiscard]] inline CATALA_INT to_catala(Trimestres t) { return to_catala_int(t.value()); }
 [[nodiscard]] inline CATALA_INT to_catala(Jours j) { return to_catala_int(j.value()); }
+[[nodiscard]] inline CATALA_INT to_catala(NombreEnfants n) { return to_catala_int(n.value()); }
 [[nodiscard]] inline CATALA_MONEY to_catala(Cents c) { return catala_new_money(static_cast<long>(c.value())); }
 [[nodiscard]] CATALA_DATE to_catala(Date d);
 /// Taux en cent-millièmes → décimal exact.
@@ -90,6 +91,9 @@ extern const catala_code_position kAdapterPosition;
 [[nodiscard]] inline CATALA_DURATION to_catala(std::chrono::months m) {
     return catala_new_duration(0, static_cast<long>(m.count()), 0);
 }
+
+/// Nombre d'heures, dans une variable Catala entière.
+[[nodiscard]] inline CATALA_INT to_catala(std::chrono::hours h) { return to_catala_int(h.count()); }
 
 /// Valeur d'une variable `contexte` : présente, elle remplace la définition par défaut.
 [[nodiscard]] inline const catala_option* some_contexte(const void* value) {
@@ -107,6 +111,7 @@ template <class T>
 [[nodiscard]] std::optional<Trimestres> to_trimestres(CATALA_INT v);
 [[nodiscard]] std::optional<Cents> to_cents(CATALA_MONEY v);
 [[nodiscard]] Date to_date(CATALA_DATE d);
+[[nodiscard]] std::optional<Date> to_optional_date(const CATALA_OPTION(CATALA_DATE) d);
 /// Décimal exact → cent-millièmes ; absent si le décimal n'est pas un multiple
 /// exact de 1/100 000 ou ne tient pas dans Taux.
 [[nodiscard]] std::optional<Taux> to_taux(CATALA_DEC v);

@@ -79,7 +79,22 @@ ReformeRg leviers_par_defaut() {
     r.taux_plein = Taux{50'000};
     r.coefficient_minoration_par_trimestre = Taux{1'250};
     r.taux_surcote_par_trimestre = Taux{1'250};
+    r.age_ouverture_surcote_parentale = std::chrono::months{63 * 12};
+    r.anticipation_surcote_parentale = std::chrono::months{12};
+    r.taux_maximum_pension = Taux{50'000};
+    r.nombre_enfants_majoration_pension = NombreEnfants{3};
+    r.taux_majoration_enfants = Taux{10'000};
     r.nombre_annees_sam = std::chrono::years{25};
+    r.reduction_annees_sam_un_enfant = std::chrono::years{1};
+    r.reduction_annees_sam_plusieurs_enfants = std::chrono::years{2};
+    r.reversion_effet_a_partir_du = Date{std::chrono::year{1800} / 1 / 1};
+    r.plafond_ressources_reversion = PlafondRessources::Applique;
+    r.taux_reversion = Taux{54'000};
+    r.age_reversion = std::chrono::months{55 * 12};
+    r.heures_smic_plafond_reversion = std::chrono::hours{2'080};
+    r.coefficient_menage_reversion = Taux{160'000};
+    r.abattement_activite_reversion = Taux{30'000};
+    r.taux_majoration_reversion = Taux{11'100};
     r.sous_indexation = Taux{0};
     return r;
 }

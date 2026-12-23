@@ -2,9 +2,11 @@
 
 #include "microsim/calendar.hpp"
 #include "microsim/engine/bilan.hpp"
+#include "microsim/legislation/reversion_rg.hpp"
 #include "microsim/table/group_index.hpp"
 
 #include <cstddef>
+#include <optional>
 #include <vector>
 
 namespace microsim::legislation {
@@ -39,6 +41,138 @@ void record(V v, Year year, LegislationCall call, const BatchResult& r, const Lo
     }
 }
 
+/// Réversion de l'année t (3) : dossiers lus dans DroitsReversion, avancés d'un an, puis
+/// réécrits. Un échec est journalisé et laisse les tables inchangées.
+void reversion(V v, const ContexteRg& ctx, Year t, const EpisodeColumns& ep,
+               const GroupIndex<PersonId, EpisodeId>& ep_groups, const GroupIndex<PersonId, DroitsRgId>& dr_groups,
+               const FamillesRg& familles) {
+    const auto birth = v.read<persons::BirthDate>();
+    const auto death = v.read<persons::DeathDate>();
+    const std::size_t n = birth.size();
+
+    PensionsPropresRg propres{n};
+    {
+        const auto person = v.read<pensions::Person>();
+        const auto regime = v.read<pensions::Regime>();
+        const auto kind = v.read<pensions::Kind>();
+        const auto start = v.read<pensions::Start>();
+        const auto amount = v.read<pensions::MonthlyAmount>();
+        const auto base = v.read<pensions::BaseAmount>();
+        const auto surcote = v.read<pensions::SurcoteAmount>();
+        const auto base_taux_plein = v.read<pensions::BaseAmountTauxPlein>();
+        for (const PensionId r : v.rows<Pensions>()) {
+            if (regime[r] == Regime::Rg && kind[r] == PensionKind::DroitPropre) {
+                propres.ajouter(person[r], PensionPropreRg{start[r], MontantsPensionRg{amount[r], base[r], surcote[r],
+                                                                                       base_taux_plein[r]}});
+            }
+        }
+    }
+    const auto unions_de = GroupIndex<PersonId, UnionId>::from_keys(v.read<unions::PartnerA>(),
+                                                                    v.read<unions::PartnerB>(), n);
+    const FaitsReversion faits{
+        .birth = birth,
+        .death = death,
+        .unions = UnionsColumns{v.read<unions::PartnerA>(), v.read<unions::PartnerB>(), v.read<unions::Start>(),
+                                v.read<unions::End>(), v.read<unions::MarriageDate>()},
+        .unions_de = unions_de,
+        .ep = ep,
+        .episodes_de = ep_groups,
+        .dr = DroitsRgColumns{v.read<droits_rg::Year>(), v.read<droits_rg::SalairePorteAuCompte>(),
+                              v.read<droits_rg::TrimestresCotises>(), v.read<droits_rg::TrimestresAssimiles>()},
+        .droits_de = dr_groups,
+        .familles = familles};
+
+    // Dossiers des bénéficiaires vivants au 1er janvier t, avec la ligne de leur pension.
+    std::vector<DossierReversion> dossiers;
+    std::vector<DroitsReversionId> lignes;
+    std::vector<PensionId> servies;
+    {
+        const auto person = v.read<droits_reversion::Person>();
+        const auto origin = v.read<droits_reversion::Origin>();
+        const auto pn_de = GroupIndex<PersonId, PensionId>::from_keys(v.read<pensions::Person>(), n);
+        const auto pn_kind = v.read<pensions::Kind>();
+        const auto pn_origin = v.read<pensions::Origin>();
+        for (const DroitsReversionId r : v.rows<DroitsReversion>()) {
+            if (!vivant_le(death[person[r]], first_day_of(t))) {
+                continue;
+            }
+            DossierReversion d{.beneficiaire = person[r],
+                               .defunt = origin[r],
+                               .etat = v.read<droits_reversion::Etat>()[r],
+                               .date_effet = v.read<droits_reversion::DateEffet>()[r],
+                               .date_definitive = v.read<droits_reversion::DateDefinitive>()[r],
+                               .enfants_eus = v.read<droits_reversion::EnfantsEus>()[r],
+                               .duree_assurance = v.read<droits_reversion::DureeAssurance>()[r],
+                               .base = v.read<droits_reversion::BaseAmount>()[r],
+                               .surcote = v.read<droits_reversion::SurcoteAmount>()[r],
+                               .base_taux_plein = v.read<droits_reversion::BaseAmountTauxPlein>()[r],
+                               .montant_reduit = v.read<droits_reversion::MontantReduit>()[r]};
+            PensionId pension = PensionId::invalid();
+            for (const PensionId q : pn_de[person[r]]) {
+                if (pn_kind[q] == PensionKind::Reversion && pn_origin[q] == origin[r]) {
+                    pension = q;
+                    d.pension = v.read<pensions::MonthlyAmount>()[q];
+                    d.montant = v.read<pensions::BaseAmount>()[q];
+                }
+            }
+            dossiers.push_back(d);
+            lignes.push_back(r);
+            servies.push_back(pension);
+        }
+    }
+
+    EchecsReversion echecs = ouvrir_dossiers(ctx, faits, propres, t, {}, dossiers);
+    if (echecs.empty()) {
+        echecs = avancer_dossiers(ctx, faits, propres, t, dossiers);
+    }
+    if (!echecs.empty()) {
+        for (const LegislationFailure& f : echecs) {
+            log_failure(v, t, f.person, LegislationCall::Reversion, f.error);
+        }
+        return;
+    }
+
+    for (std::size_t k = 0; k < dossiers.size(); ++k) {
+        const DossierReversion& d = dossiers[k];
+        if (k < lignes.size()) {
+            const DroitsReversionId r = lignes[k];
+            v.write<droits_reversion::Etat>()[r] = d.etat;
+            v.write<droits_reversion::DateEffet>()[r] = d.date_effet;
+            v.write<droits_reversion::DateDefinitive>()[r] = d.date_definitive;
+            v.write<droits_reversion::EnfantsEus>()[r] = d.enfants_eus;
+            v.write<droits_reversion::DureeAssurance>()[r] = d.duree_assurance;
+            v.write<droits_reversion::BaseAmount>()[r] = d.base;
+            v.write<droits_reversion::SurcoteAmount>()[r] = d.surcote;
+            v.write<droits_reversion::BaseAmountTauxPlein>()[r] = d.base_taux_plein;
+            v.write<droits_reversion::MontantReduit>()[r] = d.montant_reduit;
+            v.write<droits_reversion::ServiAnnee>()[r] = d.servi_annee;
+        } else {
+            v.append<DroitsReversion>(
+                Field<droits_reversion::Person>{d.beneficiaire}, Field<droits_reversion::Origin>{d.defunt},
+                Field<droits_reversion::Etat>{d.etat}, Field<droits_reversion::DateEffet>{d.date_effet},
+                Field<droits_reversion::DateDefinitive>{d.date_definitive},
+                Field<droits_reversion::EnfantsEus>{d.enfants_eus},
+                Field<droits_reversion::DureeAssurance>{d.duree_assurance}, Field<droits_reversion::BaseAmount>{d.base},
+                Field<droits_reversion::SurcoteAmount>{d.surcote},
+                Field<droits_reversion::BaseAmountTauxPlein>{d.base_taux_plein},
+                Field<droits_reversion::MontantReduit>{d.montant_reduit},
+                Field<droits_reversion::ServiAnnee>{d.servi_annee});
+        }
+        if (k < servies.size() && servies[k].is_valid()) {
+            v.write<pensions::MonthlyAmount>()[servies[k]] = d.pension;
+            v.write<pensions::BaseAmount>()[servies[k]] = d.montant;
+            v.write<pensions::BaseAmountTauxPlein>()[servies[k]] = d.montant;
+        } else if (d.date_effet) {
+            v.append<Pensions>(Field<pensions::Person>{d.beneficiaire}, Field<pensions::Regime>{Regime::Rg},
+                               Field<pensions::Kind>{PensionKind::Reversion}, Field<pensions::Origin>{d.defunt},
+                               Field<pensions::Start>{*d.date_effet}, Field<pensions::MonthlyAmount>{d.pension},
+                               Field<pensions::AmountAtStart>{d.pension_a_l_effet},
+                               Field<pensions::BaseAmount>{d.montant}, Field<pensions::SurcoteAmount>{Cents{0}},
+                               Field<pensions::BaseAmountTauxPlein>{d.montant});
+        }
+    }
+}
+
 }  // namespace
 
 void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept {
@@ -52,6 +186,8 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
     const auto ep_groups = GroupIndex<PersonId, EpisodeId>::from_keys(v.read<episodes::Person>(), n);
     const EpisodeColumns ep{v.read<episodes::Start>(), v.read<episodes::End>(), v.read<episodes::State>(),
                             v.read<episodes::Wage>()};
+    const auto birth = v.read<persons::BirthDate>();
+    const auto death = v.read<persons::DeathDate>();
     std::vector<PersonId> departs;
     LotAcquisitionRg acq;
     acq.commencer(ctx, t);
@@ -60,13 +196,13 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
         if (eps.empty() || ep.start[eps.front()] >= annee.fin) {
             continue;
         }
-        const BilanAnnuel b = bilan(ep, eps, annee);
-        if (b.actif()) {
-            acq.ajouter(p, b);
+        const std::optional<Date> depart = date_de_depart(ep, eps);
+        // La ligne existe dès qu'un jour de l'année est hors retraite (validate_droits),
+        // même si l'arrêt du compte n'en retient aucun.
+        if (bilan(ep, eps, annee).actif()) {
+            acq.ajouter(p, bilan(ep, eps, fenetre_acquisition(t, cloture_du_compte(depart, death[p]))));
         }
-        const EpisodeId last = eps.back();
-        if (ep.state[last] == EpisodeState::Retirement && ep.start[last] >= annee.debut &&
-            ep.start[last] < annee.fin) {
+        if (depart && year_of(*depart) == t) {
             departs.push_back(p);
         }
     }
@@ -82,17 +218,26 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
     }
 
     // 2. Liquidation des départs de t, sur toutes les lignes de droits (après l'ajout).
+    const auto dr_groups = GroupIndex<PersonId, DroitsRgId>::from_keys(v.read<droits_rg::Person>(), n);
+    const FamillesRg familles{FamillesColumns{v.read<persons::Sex>(), birth, death, v.read<filiations::Parent>(),
+                                               v.read<filiations::Child>(), v.read<filiations::Upbringing>()}};
     if (!departs.empty()) {
-        const auto dr_groups = GroupIndex<PersonId, DroitsRgId>::from_keys(v.read<droits_rg::Person>(), n);
         const DroitsRgColumns dr{v.read<droits_rg::Year>(), v.read<droits_rg::SalairePorteAuCompte>(),
                                  v.read<droits_rg::TrimestresCotises>(), v.read<droits_rg::TrimestresAssimiles>()};
-        const auto birth = v.read<persons::BirthDate>();
-        LotLiquidationRg liq;
+        // Acquisition de t en échec : carrière incomplète, pas de liquidation.
+        std::erase_if(departs, [&](PersonId p) { return failed[p.value()] != 0; });
+        LotEnfantsRg enfants;
         for (const PersonId p : departs) {
+            enfants.ajouter(familles, p, ep.start[ep_groups[p].back()]);
+        }
+        record(v, t, LegislationCall::Liquidation, enfants.executer(ctx), enfants, failed);
+        LotLiquidationRg liq;
+        for (std::size_t i = 0; i < departs.size(); ++i) {
+            const PersonId p = departs[i];
             if (failed[p.value()] != 0) {
-                continue;  // acquisition de t en échec : carrière incomplète
+                continue;
             }
-            liq.ouvrir(p, birth[p], ep.start[ep_groups[p].back()]);
+            liq.ouvrir(p, birth[p], ep.start[ep_groups[p].back()], enfants.total(i));
             liq.carriere(dr, dr_groups[p]);
             liq.fermer();
         }
@@ -106,26 +251,36 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
                 log_failure(v, t, p, LegislationCall::Liquidation, LegislationError::DroitNonOuvert);
                 continue;
             }
+            const MontantsPensionRg m = liq.montants(i);
             v.append<Pensions>(Field<pensions::Person>{p}, Field<pensions::Regime>{Regime::Rg},
-                               Field<pensions::Kind>{PensionKind::DroitPropre}, Field<pensions::Start>{liq.effet(i)},
-                               Field<pensions::MonthlyAmount>{liq.pension_mensuelle(i)},
-                               Field<pensions::AmountAtStart>{liq.pension_mensuelle(i)});
+                               Field<pensions::Kind>{PensionKind::DroitPropre}, Field<pensions::Origin>{p},
+                               Field<pensions::Start>{liq.effet(i)},
+                               Field<pensions::MonthlyAmount>{m.total}, Field<pensions::AmountAtStart>{m.total},
+                               Field<pensions::BaseAmount>{m.base}, Field<pensions::SurcoteAmount>{m.surcote},
+                               Field<pensions::BaseAmountTauxPlein>{m.base_taux_plein});
         }
     }
 
-    // 3. Service au 1er janvier t+1.
+    // 3. Réversion.
+    reversion(v, ctx, t, ep, ep_groups, dr_groups, familles);
+
+    // 4. Service au 1er janvier t+1.
     const auto pn_person = v.read<pensions::Person>();
     const auto pn_regime = v.read<pensions::Regime>();
+    const auto pn_kind = v.read<pensions::Kind>();
     const auto pn_start = v.read<pensions::Start>();
-    const auto death = v.read<persons::DeathDate>();
     auto amount = v.write<pensions::MonthlyAmount>();
+    auto base = v.write<pensions::BaseAmount>();
+    auto surcote = v.write<pensions::SurcoteAmount>();
+    auto base_taux_plein = v.write<pensions::BaseAmountTauxPlein>();
     std::vector<PensionId> rows;
     LotServiceRg srv;
     for (const PensionId r : v.rows<Pensions>()) {
         const PersonId p = pn_person[r];
-        if (pn_regime[r] == Regime::Rg && pn_start[r] < annee.fin && vivant_le(death[p], annee.fin)) {
+        if (pn_regime[r] == Regime::Rg && pn_kind[r] == PensionKind::DroitPropre && pn_start[r] < annee.fin &&
+            vivant_le(death[p], annee.fin)) {
             rows.push_back(r);
-            srv.ajouter(p, amount[r], pn_start[r]);
+            srv.ajouter(p, MontantsPensionRg{amount[r], base[r], surcote[r], base_taux_plein[r]}, pn_start[r]);
         }
     }
     const Year suivante = t + std::chrono::years{1};
@@ -133,7 +288,11 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
     record(v, t, LegislationCall::Service, srv.executer(ctx, suivante), srv, srv_failed);
     for (std::size_t i = 0; i < rows.size(); ++i) {
         if (srv_failed[srv.person(i).value()] == 0) {
-            amount[rows[i]] = srv.pension_mensuelle(i);
+            const MontantsPensionRg m = srv.montants(i);
+            amount[rows[i]] = m.total;
+            base[rows[i]] = m.base;
+            surcote[rows[i]] = m.surcote;
+            base_taux_plein[rows[i]] = m.base_taux_plein;
         }
     }
 }

@@ -61,7 +61,7 @@ struct SortiesLiquidation {
     std::vector<StatutLiquidation> statut;
     std::vector<Trimestres> duree_assurance;
     std::vector<Trimestres> decote;
-    std::vector<Cents> pension;
+    std::vector<MontantsPensionRg> montants;
 
     friend bool operator==(const SortiesLiquidation&, const SortiesLiquidation&) = default;
 };
@@ -83,7 +83,7 @@ void remplir(LotLiquidationRg& liq, std::size_t debut, std::size_t fin) {
             effet = date(naissance + 55, mois, 1);
         }
         liq.ouvrir(PersonId{static_cast<std::uint32_t>(i)}, date(naissance, mois, static_cast<unsigned>(1 + k % 28)),
-                   effet);
+                   effet, MajorationsEnfantsRg{Trimestres{8 * (k % 4)}, NombreEnfants{k % 4}, NombreEnfants{k % 5}});
         const int premiere = naissance + 20 + k % 4;
         const int derniere = std::min(premiere + 20 + k % 25, static_cast<int>(year_month_day{effet}.year()) - 1);
         for (int y = premiere; y <= derniere; ++y) {
@@ -101,7 +101,7 @@ void lire(const LotLiquidationRg& liq, SortiesLiquidation& s) {
         s.statut.push_back(liq.statut(i));
         s.duree_assurance.push_back(liq.duree_assurance(i));
         s.decote.push_back(liq.trimestres_decote(i));
-        s.pension.push_back(liq.pension_mensuelle(i));
+        s.montants.push_back(liq.montants(i));
     }
 }
 
@@ -150,20 +150,32 @@ Resultat<SortiesAcquisition> acquerir(const ContexteRg& ctx, std::size_t n, std:
     return r;
 }
 
-Resultat<std::vector<Cents>> servir(const ContexteRg& ctx, std::size_t n, std::size_t par_lot) {
-    Resultat<std::vector<Cents>> r;
+/// Montants variés : toutes les égalités que LotServiceRg exploite, et aucune.
+MontantsPensionRg montants_varies(int k) {
+    const Cents base{50'000 + 37 * k};
+    switch (k % 4) {
+        case 0: return {base, base, Cents{0}, base};                                       // taux plein seul
+        case 1: return {base, base, Cents{0}, base + Cents{9'001}};                        // décote
+        case 2: return {base + Cents{1'875}, base, Cents{1'875}, base};                    // surcote
+        default: return {base + Cents{5'003}, base, Cents{0}, base + Cents{4'321 + k}};    // 10 %, décote
+    }
+}
+
+Date effet_varie(int k) { return date(2024 + k % 4, static_cast<unsigned>(1 + k % 12), 1); }
+
+Resultat<std::vector<MontantsPensionRg>> servir(const ContexteRg& ctx, std::size_t n, std::size_t par_lot) {
+    Resultat<std::vector<MontantsPensionRg>> r;
     LotServiceRg srv;
     for (std::size_t debut = 0; debut < n; debut += par_lot) {
         srv.clear();
         for (std::size_t i = debut; i < std::min(n, debut + par_lot); ++i) {
             const auto k = static_cast<int>(i);
             // Effets avant et après le 1er janvier 2027 : revalorisées ou recopiées.
-            srv.ajouter(PersonId{static_cast<std::uint32_t>(i)}, Cents{50'000 + 37 * k},
-                        date(2024 + k % 4, static_cast<unsigned>(1 + k % 12), 1));
+            srv.ajouter(PersonId{static_cast<std::uint32_t>(i)}, montants_varies(k), effet_varie(k));
         }
         ajouter_echecs(r.echecs, srv.executer(ctx, Year{2027}));
         for (std::size_t i = 0; i < srv.size(); ++i) {
-            r.sorties.push_back(srv.pension_mensuelle(i));
+            r.sorties.push_back(srv.montants(i));
         }
     }
     return r;
@@ -216,4 +228,40 @@ TEST_CASE("lots RG : acquisition et service par tranches, identiques avec 1 et 4
         CHECK(un == reference);
         CHECK(quatre == reference);
     }
+}
+
+TEST_CASE("lots RG : service, chaque montant revalorisé comme s'il était seul", "[fast][legislation]") {
+    const ContexteRg& ctx = reference_legislation();
+    constexpr int n = 48;
+    const auto lot = servir(ctx, n, n);
+    REQUIRE(lot.echecs.empty());
+    // Appel direct du backend, une ligne par montant.
+    std::vector<PersonId> person;
+    std::vector<Cents> avant;
+    std::vector<Date> effet;
+    for (int k = 0; k < n; ++k) {
+        const MontantsPensionRg m = montants_varies(k);
+        for (const Cents c : {m.total, m.base, m.surcote, m.base_taux_plein}) {
+            person.push_back(PersonId{static_cast<std::uint32_t>(k)});
+            avant.push_back(c);
+            effet.push_back(effet_varie(k));
+        }
+    }
+    std::vector<Cents> apres(avant.size());
+    REQUIRE(ctx.backend.service_rg(Year{2027}, ServiceRgIn{person, avant, effet}, ServiceRgOut{apres}).has_value());
+    CHECK(apres != avant);
+    for (std::size_t k = 0; k < static_cast<std::size_t>(n); ++k) {
+        CHECK(lot.sorties[k] ==
+              MontantsPensionRg{apres[4 * k], apres[4 * k + 1], apres[4 * k + 2], apres[4 * k + 3]});
+    }
+}
+
+TEST_CASE("lots RG : service sans coefficient, un seul échec par pension", "[fast][legislation]") {
+    LotServiceRg srv;
+    srv.ajouter(PersonId{4}, montants_varies(3), date(2024, 1, 1));  // trois lignes
+    srv.ajouter(PersonId{7}, montants_varies(0), date(2024, 1, 1));
+    const BatchResult r = srv.executer(reference_legislation(), Year{2500});
+    REQUIRE_FALSE(r.has_value());
+    CHECK(r.error() == std::vector<LegislationFailure>{{PersonId{4}, LegislationError::MissingBareme},
+                                                       {PersonId{7}, LegislationError::MissingBareme}});
 }

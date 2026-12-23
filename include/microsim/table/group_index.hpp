@@ -96,6 +96,35 @@ public:
         return index;
     }
 
+    /// Même index que build<A, B>, à partir des vues de deux colonnes clés.
+    [[nodiscard]] static GroupIndex from_keys(ColumnView<const KeyId, RowId> a, ColumnView<const KeyId, RowId> b,
+                                              std::size_t n_keys) {
+        GroupIndex index;
+        index.offsets_.assign(n_keys + 1, 0);
+        const auto in_range = [n_keys](KeyId k) { return k.is_valid() && k.value() < n_keys; };
+        for (const auto& keys : {a, b}) {
+            for (const KeyId k : keys) {
+                if (in_range(k)) {
+                    ++index.offsets_[k.value() + 1];
+                }
+            }
+        }
+        for (std::size_t k = 0; k < n_keys; ++k) {
+            index.offsets_[k + 1] += index.offsets_[k];
+        }
+        index.rows_.resize(index.offsets_[n_keys]);
+        std::vector<std::size_t> cursor(index.offsets_.begin(), index.offsets_.end() - 1);
+        for (std::size_t r = 0; r < a.size(); ++r) {
+            const RowId row{static_cast<typename RowId::rep>(r)};
+            for (const KeyId k : {a[row], b[row]}) {
+                if (in_range(k)) {
+                    index.rows_[cursor[k.value()]++] = row;
+                }
+            }
+        }
+        return index;
+    }
+
     /// Lignes de la clé k, dans l'ordre croissant des identifiants.
     [[nodiscard]] std::span<const RowId> operator[](KeyId k) const noexcept {
         assert(k.is_valid() && k.value() < key_count());

@@ -1,7 +1,8 @@
 #pragma once
 
 // Séries annuelles du régime général, données et non droit (plan tâche 8, § 3) :
-// PASS, SMIC horaire au 1er janvier, coefficients de revalorisation des salaires.
+// PASS, SMIC horaire au 1er janvier, coefficients de revalorisation des salaires,
+// minimum de la réversion et plafond de sa majoration (J2, tâche 8).
 // Chargées depuis legislation/baremes/*.csv, chaque ligne citant sa source.
 // Une valeur absente n'est jamais extrapolée : l'adaptateur renvoie MissingBareme.
 
@@ -12,6 +13,7 @@
 #include <expected>
 #include <filesystem>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -40,10 +42,24 @@ struct RevalorisationPensionsRg {
     Coefficient coefficient;
 };
 
+/// Montant en vigueur à compter de `effet`, jusqu'à la ligne suivante de la série.
+struct MontantDateRg {
+    Date effet;
+    Cents montant;
+
+    friend bool operator==(const MontantDateRg&, const MontantDateRg&) = default;
+};
+
+/// Montant en vigueur à la date `d` ; absent avant la première ligne. `serie` : dates
+/// strictement croissantes.
+[[nodiscard]] std::optional<Cents> montant_en_vigueur(std::span<const MontantDateRg> serie, Date d) noexcept;
+
 struct BaremesRg {
     std::vector<ValeursAnnuellesRg> annuel;      ///< années strictement croissantes
     std::vector<TableCoefficientsRg> coefficients;  ///< périodes d'effet disjointes
     std::vector<RevalorisationPensionsRg> revalorisation_pensions;  ///< années strictement croissantes
+    std::vector<MontantDateRg> reversion_minimum;  ///< annuel, défunt de 60 trimestres ou plus (D. 353-1)
+    std::vector<MontantDateRg> reversion_plafond_majoration;  ///< trimestriel, majoration de 11,1 % (D. 353-4)
 
     [[nodiscard]] const ValeursAnnuellesRg* valeurs(Year annee) const noexcept;
     [[nodiscard]] const TableCoefficientsRg* table(Date date_effet) const noexcept;
@@ -67,14 +83,18 @@ struct BaremeLoadError {
 ///     revalorisations annuelles des années y + 1 à E, c'est-à-dire
 ///     I_p(E − 1) / I_p(y − 1), en millièmes ;
 ///   - revalorisation des pensions au 1er janvier de chaque année de
-///     ]premiere + 1, derniere] : I_p(t − 1) / I_p(t − 2), en millièmes.
+///     ]premiere + 1, derniere] : I_p(t − 1) / I_p(t − 2), en millièmes ;
+///   - minimum de la réversion et plafond de sa majoration : valeur publiée au
+///     1er janvier de l'année de base, puis revalorisée chaque 1er janvier comme les
+///     pensions, tronquée au centime (docs/sources-J2.md, § 5).
 /// Jusqu'à l'année de base, tout est en euros de l'année de base constants.
 /// Les indices doivent couvrir [premiere − 1, derniere]. Erreur si l'année de base
-/// est absente des valeurs publiées.
+/// est absente des valeurs publiées (PASS et SMIC, ou séries de la réversion).
 [[nodiscard]] std::expected<BaremesRg, BaremeLoadError> baremes_depuis_hypotheses(
     const BaremesRg& publies, const macro::IndicesMacro& indices, Year premiere, Year derniere);
 
-/// Charge pass_smic.csv et coefficients_salaires.csv depuis `dossier`.
+/// Charge pass_smic.csv, coefficients_salaires.csv, reversion_minimum.csv et
+/// reversion_plafond_majoration.csv depuis `dossier`.
 [[nodiscard]] std::expected<BaremesRg, BaremeLoadError> charger_baremes_rg(const std::filesystem::path& dossier);
 
 }  // namespace microsim::legislation

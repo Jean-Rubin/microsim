@@ -73,6 +73,10 @@ using Trimestres = Quantity<struct TrimestresTag, std::int32_t>;
 /// Durée légale exprimée en jours (jours de chômage indemnisé, R. 351-12 CSS).
 using Jours = Quantity<struct JoursTag, std::int32_t>;
 
+/// Nombre d'enfants, au sens d'une règle de droit (R. 173-3-2 CSS : enfants au titre
+/// desquels l'assuré bénéficie d'une majoration de durée d'assurance).
+using NombreEnfants = Quantity<struct NombreEnfantsTag, std::int32_t>;
+
 /// Taux légal en cent-millièmes (1/100 000) : exact pour 50 %, 0,625 % et 1,25 %.
 /// Un taux Catala qui n'est pas un multiple de 1/100 000 n'est pas représentable :
 /// l'adaptateur le signale au lieu de l'arrondir.
@@ -117,6 +121,7 @@ using FiliationId = Id<struct FiliationTag>;
 using EpisodeId = Id<struct EpisodeTag>;
 using DroitsRgId = Id<struct DroitsRgTag>;
 using PensionId = Id<struct PensionTag>;
+using DroitsReversionId = Id<struct DroitsReversionTag>;
 using AlignmentLogId = Id<struct AlignmentLogTag>;
 using LegislationLogId = Id<struct LegislationLogTag>;
 using MatchingLogId = Id<struct MatchingLogTag>;

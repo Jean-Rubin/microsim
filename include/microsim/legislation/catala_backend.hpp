@@ -22,17 +22,21 @@ public:
     [[nodiscard]] BatchResult acquisition_rg(Year annee, const AcquisitionRgIn& in,
                                              const AcquisitionRgOut& out) const;
 
+    /// Trimestres pour enfants, une ligne par (parent, enfant) (L. 351-4 CSS).
+    [[nodiscard]] BatchResult enfants_rg(const EnfantsRgIn& in, const EnfantsRgOut& out) const;
+
     /// Liquidation à la date d'effet de chaque ligne. Les salaires sont revalorisés
     /// avec la table de coefficients de la date d'effet ; une date d'effet sans
     /// table, ou une année de carrière antérieure à celle de la date d'effet et
     /// absente de la table, donne MissingBareme pour cette personne seulement. Les
     /// lignes de l'année de la date d'effet, exclues du salaire annuel moyen
-    /// (EAD-017), reçoivent un coefficient sans objet.
+    /// (R. 351-29, I, C, 2°), reçoivent un coefficient sans objet.
     [[nodiscard]] BatchResult liquidation_rg(const LiquidationRgIn& in, const LiquidationRgOut& out) const;
 
     /// Revalorisation au 1er janvier de `annee`, avec le coefficient de cette année
     /// (BaremesRg::revalorisation_pensions). Année absente : toutes les lignes
     /// échouent avec MissingBareme.
+    [[nodiscard]] BatchResult reversion_rg(const ReversionRgIn& in, const ReversionRgOut& out) const;
     [[nodiscard]] BatchResult service_rg(Year annee, const ServiceRgIn& in, const ServiceRgOut& out) const;
 
     [[nodiscard]] const BaremesRg& baremes() const noexcept { return baremes_; }

@@ -23,6 +23,7 @@
 #include <cstdint>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -100,11 +101,14 @@ private:
 
 struct BackendStats {
     FamilyStats acquisition;
+    FamilyStats enfants;
     FamilyStats liquidation;
+    FamilyStats reversion;
     FamilyStats service;
 
     [[nodiscard]] double seconds() const noexcept {
-        return acquisition.seconds() + liquidation.seconds() + service.seconds();
+        return acquisition.seconds() + enfants.seconds() + liquidation.seconds() + reversion.seconds() +
+               service.seconds();
     }
 };
 
@@ -123,11 +127,25 @@ public:
         stats_.acquisition.fin(in.person.size());
         return r;
     }
+    [[nodiscard]] legislation::BatchResult enfants_rg(const legislation::EnfantsRgIn& in,
+                                                      const legislation::EnfantsRgOut& out) const {
+        stats_.enfants.debut();
+        auto r = backend_->enfants_rg(in, out);
+        stats_.enfants.fin(in.person.size());
+        return r;
+    }
     [[nodiscard]] legislation::BatchResult liquidation_rg(const legislation::LiquidationRgIn& in,
                                                           const legislation::LiquidationRgOut& out) const {
         stats_.liquidation.debut();
         auto r = backend_->liquidation_rg(in, out);
         stats_.liquidation.fin(in.person.size());
+        return r;
+    }
+    [[nodiscard]] legislation::BatchResult reversion_rg(const legislation::ReversionRgIn& in,
+                                                        const legislation::ReversionRgOut& out) const {
+        stats_.reversion.debut();
+        auto r = backend_->reversion_rg(in, out);
+        stats_.reversion.fin(in.person.size());
         return r;
     }
     [[nodiscard]] legislation::BatchResult service_rg(Year annee, const legislation::ServiceRgIn& in,
@@ -160,6 +178,10 @@ struct LiquidationRows {
     std::vector<PersonId> person;
     std::vector<Date> naissance;
     std::vector<Date> effet;
+    std::vector<Trimestres> trimestres_enfants;
+    std::vector<NombreEnfants> nombre_enfants;
+    std::vector<NombreEnfants> enfants_eus;
+    std::vector<std::optional<Date>> deces;
     std::vector<std::uint32_t> offsets{0};
     std::vector<Year> annee;
     std::vector<Cents> spc;
@@ -192,8 +214,18 @@ public:
 
     [[nodiscard]] legislation::BatchResult acquisition_rg(Year annee, const legislation::AcquisitionRgIn& in,
                                                           const legislation::AcquisitionRgOut& out) const;
+    /// Déléguée sans enregistrement : aucun banc ne rejoue cette famille.
+    [[nodiscard]] legislation::BatchResult enfants_rg(const legislation::EnfantsRgIn& in,
+                                                      const legislation::EnfantsRgOut& out) const {
+        return backend_->enfants_rg(in, out);
+    }
     [[nodiscard]] legislation::BatchResult liquidation_rg(const legislation::LiquidationRgIn& in,
                                                           const legislation::LiquidationRgOut& out) const;
+    /// Déléguée sans enregistrement : aucun banc ne rejoue cette famille.
+    [[nodiscard]] legislation::BatchResult reversion_rg(const legislation::ReversionRgIn& in,
+                                                        const legislation::ReversionRgOut& out) const {
+        return backend_->reversion_rg(in, out);
+    }
     [[nodiscard]] legislation::BatchResult service_rg(Year annee, const legislation::ServiceRgIn& in,
                                                       const legislation::ServiceRgOut& out) const;
 
@@ -213,7 +245,7 @@ private:
 struct LiquidationOutputs {
     explicit LiquidationOutputs(std::size_t n)
         : statut(n), ouverture(n), duree_requise(n), duree_assurance(n), sam(n), decote(n), surcote(n), taux(n),
-          pension(n) {}
+          pension(n), base(n), montant_surcote(n), base_taux_plein(n) {}
 
     std::vector<legislation::StatutLiquidation> statut;
     std::vector<Date> ouverture;
@@ -224,9 +256,13 @@ struct LiquidationOutputs {
     std::vector<Trimestres> surcote;
     std::vector<Taux> taux;
     std::vector<Cents> pension;
+    std::vector<Cents> base;
+    std::vector<Cents> montant_surcote;
+    std::vector<Cents> base_taux_plein;
 
     [[nodiscard]] legislation::LiquidationRgOut view() noexcept {
-        return {statut, ouverture, duree_requise, duree_assurance, sam, decote, surcote, taux, pension};
+        return {statut, ouverture, duree_requise, duree_assurance, sam, decote, surcote, taux, pension,
+                base, montant_surcote, base_taux_plein};
     }
 };
 

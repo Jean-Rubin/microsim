@@ -51,13 +51,6 @@ bool may_differ(const std::string& key) {
     return key == "name" || key.starts_with("legislation.reforme_rg.");
 }
 
-/// Nés à compter de cette date : concernés par la réforme. Sans condition de
-/// génération, tout le monde (date très ancienne, comme le défaut Catala).
-Date concerned_from(const Scenario& reform) {
-    return reform.legislation.reforme_rg.decalage_aod_nes_a_partir_du.value_or(
-        Date{std::chrono::year{1800} / std::chrono::January / 1});
-}
-
 }  // namespace
 
 std::vector<std::string> forbidden_differences(const std::string& canonical_reference,
@@ -183,8 +176,8 @@ RunResult compare(const CompareRequest& request, std::ostream& out, std::ostream
     const Prepared& p_ref = *prepared_ref;
     const Prepared& p_reform = *prepared_reform;
     const std::vector<std::string> dictionary{s_ref.name, s_reform.name};
-    const output::PairingSpec spec{s_ref.synthetic.t0, s_ref.run.last_year, concerned_from(s_reform),
-                                   &p_ref.simulated->indices()};
+    const output::PairingSpec spec{s_ref.synthetic.t0, s_ref.run.last_year,
+                                   output::reform_scope(s_reform.legislation.reforme_rg), &p_ref.simulated->indices()};
 
     for (std::uint32_t r = 0; r < s_ref.run.replications; ++r) {
         const rng::Replication rep{r};
@@ -225,8 +218,7 @@ RunResult compare(const CompareRequest& request, std::ostream& out, std::ostream
 
         // Déciles figés dans la référence, appliqués aux deux scénarios.
         const auto deciles = output::career_deciles(pop_ref, s_ref.synthetic.t0, s_ref.run.last_year);
-        const auto paired = output::pair_individuals(pop_ref, pop_reform, cumul_ref.by_person(),
-                                                     cumul_reform.by_person(), deciles, spec);
+        const auto paired = output::pair_individuals(pop_ref, pop_reform, cumul_ref, cumul_reform, deciles, spec);
         if (!paired) {
             return simulation_failed("appariement, réplication " + std::to_string(r) + " : " + paired.error());
         }
@@ -238,6 +230,10 @@ RunResult compare(const CompareRequest& request, std::ostream& out, std::ostream
         paired_manifest.persons += static_cast<std::int64_t>(paired->size());
         out << "  écarts appariés : " << paired->size() << " personnes, " << counts[1] << " divergent au départ de "
             << "référence, " << counts[2] << " par la seule législation, " << counts[3] << " ailleurs\n";
+        const auto vises = std::ranges::count_if(*paired, &output::PairedPerson::concerned);
+        const auto lies = std::ranges::count_if(
+            *paired, [](const output::PairedPerson& x) { return x.linked && !x.concerned; });
+        out << "  champ de la réforme : " << vises << " personnes concernées, " << lies << " liées sans l'être\n";
 
         const output::PairedKeys pkeys{s_reform.name, s_ref.name, r};
         bool ok = output::append_rows(paired_individuals, output::paired_individuals_table(*paired, pkeys)) &&

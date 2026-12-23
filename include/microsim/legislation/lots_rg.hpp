@@ -25,6 +25,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -79,14 +80,71 @@ private:
     std::vector<Trimestres> assimiles_;
 };
 
+// --- Trimestres pour enfants (J2, tâche 6) ----------------------------------------
+
+/// Total des enfants d'une personne : trimestres de majoration, nombre d'enfants au
+/// titre desquels elle en a au moins un (R. 173-3-2 et L. 351-1-2-1 CSS), et nombre
+/// d'enfants eus, élevés ou non (L. 351-12 CSS).
+struct MajorationsEnfantsRg {
+    Trimestres trimestres;
+    NombreEnfants nombre;
+    NombreEnfants eus;
+
+    friend bool operator==(const MajorationsEnfantsRg&, const MajorationsEnfantsRg&) = default;
+};
+
+/// Un appel au backend par (parent, enfant), puis un total par personne. L'indice i
+/// est celui de la personne, dans l'ordre des ajouts.
+class LotEnfantsRg {
+public:
+    void clear() noexcept;
+    /// Ajoute une personne et tous ses enfants, pour une pension à la date `effet`.
+    void ajouter(const FamillesRg& familles, PersonId p, Date effet);
+
+    /// Au plus un échec par personne.
+    [[nodiscard]] BatchResult executer(const ContexteRg& ctx);
+
+    [[nodiscard]] std::size_t size() const noexcept { return person_.size(); }
+    [[nodiscard]] PersonId person(std::size_t i) const noexcept { return person_[i]; }
+    [[nodiscard]] const MajorationsEnfantsRg& total(std::size_t i) const noexcept { return total_[i]; }
+
+private:
+    std::vector<PersonId> person_;
+    std::vector<std::uint32_t> offsets_{0};  ///< lignes (parent, enfant) de chaque personne
+    std::vector<PersonId> parent_;
+    std::vector<Date> effet_;
+    std::vector<Date> naissance_;
+    std::vector<QualiteParent> qualite_;
+    std::vector<Upbringing> upbringing_;
+    std::vector<std::optional<Date>> deces_;
+    std::vector<Trimestres> trimestres_;
+    std::vector<NombreEnfants> eus_;
+    std::vector<MajorationsEnfantsRg> total_;
+};
+
 // --- Liquidation ---------------------------------------------------------------
+
+/// Montants mensuels d'une pension : ce qui est servi, et les trois montants
+/// conservés pour la réversion (LiquidationRgOut). Tous suivent la même
+/// revalorisation (colonnes MonthlyAmount, BaseAmount, SurcoteAmount et
+/// BaseAmountTauxPlein de Pensions).
+struct MontantsPensionRg {
+    Cents total;
+    Cents base;
+    Cents surcote;
+    Cents base_taux_plein;
+
+    friend bool operator==(const MontantsPensionRg&, const MontantsPensionRg&) = default;
+};
 
 class LotLiquidationRg {
 public:
     void clear() noexcept;
     /// Ouvre la personne suivante du lot ; ses lignes de carrière suivent, par
-    /// année croissante (ligne, carriere), puis fermer().
-    void ouvrir(PersonId p, Date naissance, Date effet);
+    /// année croissante (ligne, carriere), puis fermer(). `deces` : assuré mort sans
+    /// pension, liquidé pour la réversion (LiquidationRgIn::date_deces).
+    void ouvrir(PersonId p, Date naissance, Date effet, const MajorationsEnfantsRg& enfants,
+                const std::optional<Date>& deces = std::nullopt);
     void ligne(Year annee, Cents spc, Trimestres cotises, Trimestres assimiles);
     /// Ajoute les lignes DroitsRg `rows` (celles d'une personne, dans l'ordre des années).
     void carriere(const DroitsRgColumns& cols, std::span<const DroitsRgId> rows);
@@ -101,12 +159,20 @@ public:
     [[nodiscard]] Trimestres trimestres_decote(std::size_t i) const noexcept { return decote_[i]; }
     [[nodiscard]] Trimestres duree_assurance(std::size_t i) const noexcept { return duree_assurance_[i]; }
     [[nodiscard]] Trimestres duree_requise(std::size_t i) const noexcept { return duree_requise_[i]; }
+    [[nodiscard]] Trimestres trimestres_surcote(std::size_t i) const noexcept { return surcote_[i]; }
     [[nodiscard]] Cents pension_mensuelle(std::size_t i) const noexcept { return pension_[i]; }
+    [[nodiscard]] MontantsPensionRg montants(std::size_t i) const noexcept {
+        return {pension_[i], base_[i], montant_surcote_[i], base_taux_plein_[i]};
+    }
 
 private:
     std::vector<PersonId> person_;
     std::vector<Date> naissance_;
     std::vector<Date> effet_;
+    std::vector<Trimestres> trimestres_enfants_;
+    std::vector<NombreEnfants> nombre_enfants_;
+    std::vector<NombreEnfants> enfants_eus_;
+    std::vector<std::optional<Date>> deces_;
     std::vector<std::uint32_t> offsets_{0};
     std::vector<std::uint32_t> offsets_tranches_;  ///< offsets de chaque tranche, ramenés à 0
     std::vector<Year> annee_;
@@ -123,23 +189,45 @@ private:
     std::vector<Trimestres> surcote_;
     std::vector<Taux> taux_;
     std::vector<Cents> pension_;
+    std::vector<Cents> base_;
+    std::vector<Cents> montant_surcote_;
+    std::vector<Cents> base_taux_plein_;
 };
 
 // --- Service -------------------------------------------------------------------
 
+/// Une ligne du backend par montant distinct d'une pension : deux montants égaux, de
+/// même date d'effet, se revalorisent à l'identique, et 0 reste 0. Une pension sans
+/// décote, ni surcote, ni majoration pour enfants n'a qu'une ligne.
 class LotServiceRg {
 public:
     void clear() noexcept;
-    void ajouter(PersonId p, Cents pension_mensuelle, Date effet);
-    /// Revalorisation au 1er janvier de `annee`.
+    void ajouter(PersonId p, const MontantsPensionRg& m, Date effet);
+    /// Revalorisation au 1er janvier de `annee`. Au plus un échec par pension.
     [[nodiscard]] BatchResult executer(const ContexteRg& ctx, Year annee);
 
     [[nodiscard]] std::size_t size() const noexcept { return person_.size(); }
     [[nodiscard]] PersonId person(std::size_t i) const noexcept { return person_[i]; }
-    [[nodiscard]] Cents pension_mensuelle(std::size_t i) const noexcept { return apres_[i]; }
+    [[nodiscard]] MontantsPensionRg montants(std::size_t i) const noexcept {
+        const Lignes& l = lignes_[i];
+        return {apres_[l.total], apres_[l.base], l.surcote == kNulle ? Cents{0} : apres_[l.surcote],
+                apres_[l.base_taux_plein]};
+    }
 
 private:
-    std::vector<PersonId> person_;
+    /// Ligne du backend où lire chaque montant.
+    struct Lignes {
+        std::uint32_t total;
+        std::uint32_t base;
+        std::uint32_t surcote;  ///< kNulle : pas de surcote
+        std::uint32_t base_taux_plein;
+    };
+    static constexpr std::uint32_t kNulle = 0xFFFF'FFFF;
+    std::uint32_t ligne(PersonId p, Cents montant, Date effet);
+
+    std::vector<PersonId> person_;  ///< une entrée par pension
+    std::vector<Lignes> lignes_;
+    std::vector<PersonId> titulaire_;  ///< une entrée par ligne, comme les suivantes
     std::vector<Cents> avant_;
     std::vector<Date> effet_;
     std::vector<Cents> apres_;

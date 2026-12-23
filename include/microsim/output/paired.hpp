@@ -20,14 +20,17 @@
 // Conventions d'indicateur (pas du droit) :
 //   - montants en euros constants de l'année de base (indice des prix,
 //     macro/hypotheses.hpp), arrondis au centime ;
-//   - pension cumulée : pour chaque mois m d'une année simulée, si le 1er de m
+//   - pension cumulée (droit propre) : pour chaque mois m d'une année simulée, si le 1er de m
 //     est postérieur ou égal à la date d'effet et antérieur au décès, le montant
 //     mensuel en vigueur pendant l'année (revalorisé au 1er janvier) ; arrondi
 //     après conversion, une fois par (pension, année) ;
+//   - réversion cumulée, à part : mensualités de l'année, que la législation compte dans
+//     droits_reversion::ServiAnnee, converties et arrondies de même ;
 //   - jours d'emploi : jours en emploi salarié (privé ou public) du bilan, sur
 //     [1/1/T0, 1/1/(dernière année + 1)).
 
 #include "microsim/engine/simulate.hpp"
+#include "microsim/legislation/backend.hpp"
 #include "microsim/macro/hypotheses.hpp"
 #include "microsim/output/table_data.hpp"
 #include "microsim/output/tables.hpp"
@@ -80,13 +83,16 @@ public:
     /// antérieures à y, montant à la date d'effet pour celles prises en y.
     void after_year(const Population& pop, Year y);
 
-    /// Cumul par personne (indexé par PersonId ; une personne absente vaut 0).
+    /// Droit propre, cumul par personne (indexé par PersonId ; une personne absente vaut 0).
     [[nodiscard]] std::span<const Cents> by_person() const noexcept { return by_person_; }
+    /// Réversion, de même.
+    [[nodiscard]] std::span<const Cents> reversions() const noexcept { return reversions_; }
 
 private:
     const macro::IndicesMacro* indices_;
     std::vector<Cents> snapshot_;
     std::vector<Cents> by_person_;
+    std::vector<Cents> reversions_;
 };
 
 /// Simule les années de pop.first_unsimulated_year() à options.last_year, une à
@@ -116,7 +122,7 @@ template <class S, class Modules>
 enum class DivergenceKind : std::uint8_t {
     None,                  ///< trajectoires identiques (épisodes, droits, pensions, décès)
     AtReferenceDeparture,  ///< première différence le jour où la référence part en retraite
-    LegislationOnly,       ///< épisodes identiques, droits ou pensions différents
+    LegislationOnly,       ///< épisodes identiques, droits, pensions ou réversions servies différents
     Other,                 ///< ailleurs : la référence n'est pas dans un état absorbant
 };
 inline constexpr std::size_t kDivergenceKindCount = 4;
@@ -127,14 +133,17 @@ struct PairedPerson {
     Year generation;
     Sex sex;
     std::optional<Decile> decile;
-    bool concerned = false;  ///< visé par la réforme (génération)
+    bool concerned = false;  ///< visé par la réforme (ReformScope)
+    bool linked = false;     ///< sa réversion dépend de la pension d'une personne visée (ReformScope)
 
     std::optional<Date> departure_ref;  ///< premier épisode Retirement
     std::optional<Date> departure_reform;
     std::optional<Cents> pension_liq_ref;  ///< montant à la date d'effet, euros constants
     std::optional<Cents> pension_liq_reform;
-    Cents pension_cumul_ref{0};
+    Cents pension_cumul_ref{0};  ///< droit propre
     Cents pension_cumul_reform{0};
+    Cents reversion_cumul_ref{0};
+    Cents reversion_cumul_reform{0};
     Jours emploi_ref{0};
     Jours emploi_reform{0};
 
@@ -142,11 +151,39 @@ struct PairedPerson {
     DivergenceKind divergence_kind = DivergenceKind::None;
 };
 
+/// Qui la réforme vise. Tout se lit dans la référence et ne dépend pas de la réforme.
+///
+/// Concerné : né à compter de `born_from` (réforme de la pension propre), ou titulaire
+/// d'un droit à réversion qui n'est pas ouvert avant `reversion_from` (réforme de la
+/// réversion) : droit ouvert à compter de cette date, ou jamais, si la personne y vit
+/// encore (le jour de son décès compris, comme legislation::vivant_le).
+///
+/// Lié : une réforme de la pension propre atteint aussi d'autres personnes, par la
+/// réversion. Son calcul (legislation/reversion_rg.cpp) lit la pension propre de trois
+/// personnes : le bénéficiaire, l'assuré décédé, et le partenaire à la date du calcul,
+/// marié ou non. Est donc liée une personne qui a un droit à réversion si l'assuré est né
+/// à compter de `born_from`, ou si un partenaire l'est, dans une union qui n'est pas
+/// close au premier jour du mois suivant le décès.
+///
+/// Le lien s'arrête là : aucune règle ne lit la réversion d'une autre personne (celles du
+/// partenaire ne comptent pas dans les ressources, EAD-028 ; la part d'un ayant droit ne
+/// dépend que des dates de mariage et de décès des autres). Une réforme de la réversion
+/// ne lie donc personne. Si une règle se met à lire la réversion d'autrui, il faut fermer
+/// la relation de proche en proche.
+struct ReformScope {
+    std::optional<Date> born_from;       ///< absente : personne à ce titre
+    std::optional<Date> reversion_from;  ///< absente : personne à ce titre
+};
+
+/// Champ d'une réforme : `born_from` est la condition de génération du décalage de l'âge
+/// d'ouverture si c'est le seul levier hors réversion, et tout le monde (1800) si un
+/// autre levier est présent.
+[[nodiscard]] ReformScope reform_scope(const legislation::ReformeRg& reform);
+
 struct PairingSpec {
     Year t0;
     Year last_year;
-    /// Nés à compter de cette date : concernés. Absente : personne.
-    std::optional<Date> concerned_from;
+    ReformScope scope;
     const macro::IndicesMacro* indices = nullptr;
 };
 
@@ -154,8 +191,8 @@ struct PairingSpec {
 /// Erreur si les deux populations n'ont pas les mêmes personnes (taille, dates de
 /// naissance, sexe) : elles ne viennent pas de la même population initiale.
 [[nodiscard]] std::expected<std::vector<PairedPerson>, std::string> pair_individuals(
-    const Population& ref, const Population& reform, std::span<const Cents> cumul_ref,
-    std::span<const Cents> cumul_reform, std::span<const std::optional<Decile>> deciles, const PairingSpec& spec);
+    const Population& ref, const Population& reform, const PensionCumul& cumul_ref,
+    const PensionCumul& cumul_reform, std::span<const std::optional<Decile>> deciles, const PairingSpec& spec);
 
 /// Effectifs par catégorie de divergence (indice : valeur de DivergenceKind).
 [[nodiscard]] std::array<std::int64_t, kDivergenceKindCount> count_divergences(std::span<const PairedPerson> paired);
@@ -190,24 +227,26 @@ struct PairedKeys {
 // double : jamais des montants du modèle.
 
 enum class Indicator : std::uint8_t {
-    PensionCumul,        ///< pensions cumulées par tête, centimes d'euros constants
+    PensionCumul,        ///< pensions de droit propre cumulées par tête, centimes d'euros constants
     JoursEmploi,         ///< jours d'emploi par tête
     AgeDepartureMonths,  ///< âge au départ en mois, parmi les partants du scénario
     PensionLiq,          ///< pension à la liquidation, centimes constants, parmi les partants
+    ReversionCumul,      ///< réversions cumulées par tête, centimes d'euros constants
 };
-inline constexpr std::size_t kIndicatorCount = 4;
+inline constexpr std::size_t kIndicatorCount = 5;
 
 [[nodiscard]] std::string_view indicator_name(Indicator i) noexcept;
 
-/// Moyennes d'une génération dans une réplication. Indicateurs conditionnels
+/// Moyennes d'une génération, ou d'un sexe dans une génération, dans une réplication. Indicateurs conditionnels
 /// (âge au départ, pension à la liquidation) absents si le scénario n'a aucun partant.
 struct GenerationMeans {
     Year generation;
+    std::optional<Sex> sex;  ///< absent : les deux sexes ensemble
     std::array<std::optional<double>, kIndicatorCount> ref{};
     std::array<std::optional<double>, kIndicatorCount> reform{};
 };
 
-/// Une entrée par génération présente, dans l'ordre des générations.
+/// Dans l'ordre des générations présentes : les deux sexes ensemble, puis chaque sexe présent.
 [[nodiscard]] std::vector<GenerationMeans> generation_means(std::span<const PairedPerson> paired);
 
 struct MonteCarloStats {
@@ -222,7 +261,7 @@ struct MonteCarloStats {
 /// Statistiques de R couples (M_ref(r), M_reforme(r)) appariés par réplication.
 [[nodiscard]] MonteCarloStats monte_carlo_stats(std::span<const double> ref, std::span<const double> reform);
 
-/// paired/by_generation : une ligne par (génération, indicateur) ; R compte les
+/// paired/by_generation : une ligne par (génération, sexe ou ensemble, indicateur) ; R compte les
 /// réplications où l'indicateur est défini dans les deux scénarios.
 /// `replications[r]` : generation_means de la réplication r.
 [[nodiscard]] TableData paired_by_generation_table(std::span<const std::vector<GenerationMeans>> replications,

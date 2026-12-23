@@ -32,10 +32,13 @@ namespace microsim::legislation::detail {
 
 [[nodiscard]] inline bool liquidation_valide(const LiquidationRgIn& in, const LiquidationRgOut& out) {
     const std::size_t n = in.person.size();
-    return in.date_naissance.size() == n && in.date_effet.size() == n && carriere_valide(in.carriere, n) &&
+    return in.date_naissance.size() == n && in.date_effet.size() == n && in.trimestres_enfants.size() == n &&
+           in.nombre_enfants_majoration.size() == n && in.nombre_enfants_eus.size() == n &&
+           in.date_deces.size() == n && carriere_valide(in.carriere, n) &&
            out.statut.size() == n && out.date_ouverture_droits.size() == n && out.duree_requise.size() == n &&
            out.duree_assurance.size() == n && out.sam.size() == n && out.trimestres_decote.size() == n &&
-           out.trimestres_surcote.size() == n && out.taux.size() == n && out.pension_mensuelle.size() == n;
+           out.trimestres_surcote.size() == n && out.taux.size() == n && out.pension_mensuelle.size() == n &&
+           out.pension_base.size() == n && out.montant_surcote.size() == n && out.pension_base_taux_plein.size() == n;
 }
 
 /// Échec de tout le lot : SizeMismatch une seule fois (personne invalide), une

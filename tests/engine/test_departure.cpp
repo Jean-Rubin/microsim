@@ -84,7 +84,7 @@ void simulate_2020(Population& pop, const EngineParams& params) {
 /// Durée requise pour une génération, lue dans la législation (liquidation d'essai).
 Trimestres duree_requise(Date birth, Date effet) {
     legislation::LotLiquidationRg liq;
-    liq.ouvrir(PersonId{0}, birth, effet);
+    liq.ouvrir(PersonId{0}, birth, effet, {});
     liq.fermer();
     REQUIRE(liq.executer(reference_legislation()).has_value());
     return liq.duree_requise(0);
@@ -107,19 +107,37 @@ TEST_CASE("départ : taux plein atteint par la durée en cours d'année", "[fast
     // Né le 1/1/1958, droit ouvert le 1/1/2020. Salaire 9 300 € : 4 trimestres par
     // année pleine ; 1978 (depuis le 1/10, 92 jours, 2 344 €) en donne 1. Au
     // 31/12/2019 : 1 + 41 × 4 = 165 trimestres, il en manque 2.
-    // En 2020 (366 jours), le salaire projeté de [1/1, d) donne :
-    //   d = 1/4 : 91 jours, 2 312 € → 1 trimestre ;
-    //   d = 1/5 : 121 jours, 3 074 € → 2 trimestres : taux plein.
+    // En 2020 (366 jours), le compte s'arrête au trimestre civil de d (R. 351-1) :
+    //   d = 1/4 à 1/6 : [1/1, 1/4), 91 jours, 2 312 € → 1 trimestre. Au 1/5, le
+    //     salaire de [1/1, 1/5) (121 jours, 3 074 €) en donnerait 2 : pas retenu ;
+    //   d = 1/7 : 182 jours, 4 625 € → 3 trimestres : taux plein.
     const Date birth = ymd(1958, 1, 1);
     REQUIRE(duree_requise(birth, ymd(2020, 1, 1)) == Trimestres{167});
     Population pop = replay({{birth, ymd(1978, 10, 1), Cents{930'000}}});
-    CHECK(planned(pop, PersonId{0}) == ymd(2020, 5, 1));
+    CHECK(planned(pop, PersonId{0}) == ymd(2020, 7, 1));
 
     // Puis le départ effectif, liquidé sans décote.
     const EngineParams params = quiet_params();
     simulate_2020(pop, params);
     REQUIRE(pop.size<Pensions>() == 1);
-    CHECK(pop.get<pensions::Start>()[PensionId{0}] == ymd(2020, 5, 1));
+    CHECK(pop.get<pensions::Start>()[PensionId{0}] == ymd(2020, 7, 1));
+}
+
+TEST_CASE("départ : pas le jour où commence la situation en cours", "[fast][engine]") {
+    // Né le 1/1/1959, 62 ans le 1/1/2021, plus de 167 trimestres : taux plein dès
+    // le 1er janvier. Un changement d'emploi tiré le 31/12/2020 prend effet ce même
+    // 1/1/2021 : partir ce jour-là laisserait un épisode vide (EpisodeEmpty).
+    const auto plan = [](Date changement) {
+        Population pop = replay({{ymd(1959, 1, 1), ymd(1977, 1, 1), Cents{3'000'000}}});
+        pop.get_mut<episodes::End>()[EpisodeId{0}] = changement;
+        add_episode(pop, PersonId{0}, changement, std::nullopt, EpisodeState::EmploymentPrivate, Cents{3'000'000});
+        const DepartureParams params;
+        TauxPlein{params, reference_legislation()}.run(View<TauxPlein::access>{pop},
+                                                       YearContext{2020y, kSeed});
+        return planned(pop, PersonId{0});
+    };
+    CHECK(plan(ymd(2020, 12, 31)) == ymd(2021, 1, 1));
+    CHECK(plan(ymd(2021, 1, 1)) == ymd(2021, 2, 1));
 }
 
 TEST_CASE("départ : taux plein par l'âge d'annulation de la décote", "[fast][engine]") {
@@ -171,7 +189,7 @@ TEST_CASE("départ : âge d'examen sous l'âge d'ouverture de toutes les génér
                 const Date birth = ymd(y, m, d);
                 const Date effet = first_of_month_on_or_after(add_years(birth, params.age_examen));
                 for (const int k : {0, 11}) {
-                    liq.ouvrir(PersonId{0}, birth, first_of_month_plus(effet, months{k}));
+                    liq.ouvrir(PersonId{0}, birth, first_of_month_plus(effet, months{k}), {});
                     liq.fermer();
                 }
             }
@@ -210,6 +228,7 @@ TEST_CASE("départ : le module égale un balayage complet des 12 mois", "[fast][
         initial.get<droits_rg::Year>(), initial.get<droits_rg::SalairePorteAuCompte>(),
         initial.get<droits_rg::TrimestresCotises>(), initial.get<droits_rg::TrimestresAssimiles>()};
     const auto birth = initial.get<persons::BirthDate>();
+    const legislation::FamillesRg liens = familles(initial);
 
     const std::vector<std::pair<const legislation::ContexteRg*, Year>> runs{
         {&reference, 2020y}, {&reference, 2026y}, {&reference, 2027y}, {&reforme.context(), 2027y},
@@ -226,6 +245,7 @@ TEST_CASE("départ : le module égale un balayage complet des 12 mois", "[fast][
         const Date debut = first_day_of(annee);
         std::size_t candidates = 0;
         std::size_t departures = 0;
+        std::size_t avec_enfants = 0;  // départs planifiés avec des trimestres pour enfants
         for (const PersonId p : initial.table<Persons>().row_ids()) {
             const auto eps = ep_groups[p];
             std::optional<Date> expected;
@@ -237,13 +257,15 @@ TEST_CASE("départ : le module égale un balayage complet des 12 mois", "[fast][
                     const Date d = first_of_month_plus(debut, months{m});
                     legislation::LotAcquisitionRg acq;
                     acq.commencer(ctx, annee);
-                    const BilanAnnuel b = bilan(ep, eps, Fenetre{debut, d});
-                    if (d > debut && b.actif()) {
+                    // Compte arrêté au 1er janvier, avril, juillet ou octobre.
+                    const Date arret = first_of_month_plus(debut, months{m / 3 * 3});
+                    const BilanAnnuel b = bilan(ep, eps, Fenetre{debut, arret});
+                    if (arret > debut && b.actif()) {
                         acq.ajouter(p, b);
                     }
                     REQUIRE(acq.executer(ctx).has_value());
                     legislation::LotLiquidationRg liq;
-                    liq.ouvrir(p, birth[p], d);
+                    liq.ouvrir(p, birth[p], d, majorations_enfants(ctx, liens, p, d));
                     liq.carriere(dr, dr_groups[p]);
                     if (acq.size() == 1) {
                         liq.ligne(annee, acq.salaire_porte_au_compte(0), acq.trimestres_cotises(0),
@@ -252,18 +274,21 @@ TEST_CASE("départ : le module égale un balayage complet des 12 mois", "[fast][
                     liq.fermer();
                     REQUIRE(liq.executer(ctx).has_value());
                     if (liq.statut(0) == legislation::StatutLiquidation::Liquidee &&
-                        liq.trimestres_decote(0) == Trimestres{0}) {
+                        liq.trimestres_decote(0) == Trimestres{0} && ep.start[eps.back()] < d) {
                         expected = d;
                     }
                 }
             }
             departures += expected ? 1U : 0U;
+            avec_enfants +=
+                expected && majorations_enfants(ctx, liens, p, *expected).nombre > NombreEnfants{0} ? 1U : 0U;
             INFO("année " << static_cast<int>(annee) << ", personne " << p.value());
             CHECK(pop.get<persons::PlannedRetirement>()[p] == expected);
         }
         INFO("année " << static_cast<int>(annee) << (ctx_ptr == &reference ? ", référence" : ", réforme"));
         CHECK(candidates > 0);
         CHECK(departures > 0);
+        CHECK(avec_enfants > 0);
     }
 }
 

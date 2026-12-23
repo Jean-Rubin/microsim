@@ -407,4 +407,88 @@ std::string format(const CoverageReport& report) {
     return os.str();
 }
 
+// --- Réversion ------------------------------------------------------------------------
+
+std::string_view reversion_case_name(ReversionCase c) noexcept {
+    switch (c) {
+        case ReversionCase::OpenedInYearOfDeath: return "OpenedInYearOfDeath";
+        case ReversionCase::BothSpousesDeadSameYear: return "BothSpousesDeadSameYear";
+        case ReversionCase::WidowedBefore55: return "WidowedBefore55";
+        case ReversionCase::OpenedAfterWaiting55: return "OpenedAfterWaiting55";
+        case ReversionCase::SeveralAyantsDroit: return "SeveralAyantsDroit";
+        case ReversionCase::ReportDePart: return "ReportDePart";
+        case ReversionCase::SeveralReversions: return "SeveralReversions";
+        case ReversionCase::DefuntSansPension: return "DefuntSansPension";
+        case ReversionCase::RessourcesTropElevees: return "RessourcesTropElevees";
+        case ReversionCase::DefinitiveReduite: return "DefinitiveReduite";
+        case ReversionCase::Eteinte: return "Eteinte";
+        case ReversionCase::SurvivantEnMenage: return "SurvivantEnMenage";
+    }
+    return {};
+}
+
+ReversionCoverage reversion_coverage(const Population& pop) {
+    using std::chrono::years;
+    ReversionCoverage out{};
+    const auto add = [&](ReversionCase c, bool yes) { out[static_cast<std::size_t>(c)] += yes ? 1U : 0U; };
+    const std::size_t n = pop.size<Persons>();
+    const auto birth = pop.get<persons::BirthDate>();
+    const auto death = pop.get<persons::DeathDate>();
+    const auto a = pop.get<unions::PartnerA>();
+    const auto b = pop.get<unions::PartnerB>();
+    for (const UnionId u : pop.table<Unions>().row_ids()) {
+        add(ReversionCase::BothSpousesDeadSameYear,
+            pop.get<unions::EndReason>()[u] == UnionEndReason::Widowhood && pop.get<unions::MarriageDate>()[u] &&
+                death[a[u]] && death[b[u]] && year_of(*death[a[u]]) == year_of(*death[b[u]]));
+    }
+    std::vector<unsigned char> en_couple(n, 0);
+    for (const UnionId u : pop.table<Unions>().row_ids()) {
+        if (!pop.get<unions::End>()[u]) {
+            en_couple[a[u].value()] = 1;
+            en_couple[b[u].value()] = 1;
+        }
+    }
+    std::vector<unsigned char> pensionne(n, 0);
+    for (const PensionId r : pop.table<Pensions>().row_ids()) {
+        if (pop.get<pensions::Kind>()[r] == PensionKind::DroitPropre) {
+            pensionne[pop.get<pensions::Person>()[r].value()] = 1;
+        }
+    }
+    const auto& droits = pop.table<DroitsReversion>();
+    const auto person = droits.get<droits_reversion::Person>();
+    const auto origin = droits.get<droits_reversion::Origin>();
+    const auto etat = droits.get<droits_reversion::Etat>();
+    const auto effet = droits.get<droits_reversion::DateEffet>();
+    const auto par_beneficiaire = group_by<droits_reversion::Person>(droits, n);
+    const auto par_defunt = group_by<droits_reversion::Origin>(droits, n);
+    for (const DroitsReversionId r : droits.row_ids()) {
+        const PersonId p = person[r];
+        const Date deces = *death[origin[r]];
+        const bool ouvert = effet[r].has_value();
+        const bool jeune = add_years(birth[p], years{55}) > deces;
+        add(ReversionCase::OpenedInYearOfDeath, ouvert && year_of(*effet[r]) == year_of(deces));
+        add(ReversionCase::WidowedBefore55, jeune);
+        add(ReversionCase::OpenedAfterWaiting55, jeune && ouvert);
+        add(ReversionCase::ReportDePart, ouvert && std::ranges::any_of(par_defunt[origin[r]], [&](DroitsReversionId s) {
+                const std::optional<Date> autre = death[person[s]];
+                return s != r && autre && *autre > *effet[r] && (!death[p] || *death[p] > *autre);
+            }));
+        add(ReversionCase::DefuntSansPension, ouvert && pensionne[origin[r].value()] == 0);
+        // Première date possible : le mois qui suit le décès et les 55 ans. Les droits
+        // d'avant 2020 sont écartés : le rejeu ouvre les plus anciens en 2014 (EAD-028).
+        const Date possible = std::max(deces, add_years(birth[p], years{55}));
+        add(ReversionCase::RessourcesTropElevees,
+            ouvert && year_of(possible) >= Year{2020} && *effet[r] > first_of_month_plus(possible, std::chrono::months{2}));
+        add(ReversionCase::DefinitiveReduite, etat[r] == EtatDroitReversion::DefinitiveReduite);
+        add(ReversionCase::Eteinte, etat[r] == EtatDroitReversion::Eteinte);
+        add(ReversionCase::SurvivantEnMenage, ouvert && !death[p] && en_couple[p.value()] != 0);
+    }
+    for (const PersonId p : pop.table<Persons>().row_ids()) {
+        add(ReversionCase::SeveralAyantsDroit, par_defunt[p].size() >= 2);
+        add(ReversionCase::SeveralReversions,
+            std::ranges::count_if(par_beneficiaire[p], [&](DroitsReversionId r) { return effet[r].has_value(); }) >= 2);
+    }
+    return out;
+}
+
 }  // namespace microsim

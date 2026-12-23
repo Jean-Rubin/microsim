@@ -10,9 +10,9 @@
 //
 // Trois usages, trois fenêtres :
 //   - l'année civile t, après l'étape a (acquisition annuelle, étape e) ;
-//   - [1er janvier, date de départ) l'année du départ (même chose : les épisodes
-//     sont clos à la date de départ) ;
-//   - [1er janvier, date candidate) pour projeter l'acquisition de l'année à venir
+//   - [1er janvier, arrêt du compte) l'année du départ : premier jour du trimestre
+//     civil de la date d'effet (legislation::fenetre_acquisition) ;
+//   - la même, pour chaque date candidate, pour projeter l'acquisition de l'année à venir
 //     (module TauxPlein) : un épisode ouvert (fin absente) court jusqu'à la fin de
 //     la fenêtre, ce qui prolonge la situation en cours sans code particulier.
 //

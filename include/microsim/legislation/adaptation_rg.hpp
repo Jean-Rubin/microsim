@@ -7,9 +7,22 @@
 //     courants de l'année par l'indice du salaire moyen ;
 //   - EAD-016 : l'emploi public valide au régime général jusqu'à J4 ;
 //   - EAD-008 : seul le chômage indemnisé donne des trimestres assimilés.
+//   - EAD-021 : attribution des trimestres pour enfants. Ici, une seule
+//     imputation : la mère qui a accouché est la première femme inscrite parmi les
+//     parents de l'enfant (Births et le générateur l'inscrivent en premier).
 
+#include "microsim/calendar.hpp"
 #include "microsim/engine/bilan.hpp"
+#include "microsim/legislation/backend.hpp"
+#include "microsim/population/enums.hpp"
+#include "microsim/population/schema.hpp"
+#include "microsim/table/group_index.hpp"
+#include "microsim/table/table.hpp"
 #include "microsim/types.hpp"
+
+#include <cstddef>
+#include <optional>
+#include <span>
 
 namespace microsim::legislation {
 
@@ -22,5 +35,83 @@ struct EntreeAcquisitionRg {
 
 /// Entrées d'acquisition d'un bilan ; `indice_salaire` = I_w de l'année du bilan.
 [[nodiscard]] EntreeAcquisitionRg entree_acquisition_rg(const BilanAnnuel& b, double indice_salaire) noexcept;
+
+// --- Arrêt du compte (J2, tâche 7) ---------------------------------------------------
+
+/// Arrêt du compte pour une pension prenant effet à `effet` : le compte retient les
+/// périodes antérieures à cette date, fin exclue. Article R. 351-1, 1° CSS
+/// (LEGIARTI000006749339) : jusqu'au « dernier jour du trimestre civil » qui précède
+/// l'entrée en jouissance. Vaut pour les cotisés et les assimilés, et pour la
+/// surcote (circulaire CNAV n° 2018-04, § 2.1.2). Même règle pour un assuré décédé
+/// sans pension, avec la date du décès (circulaire n° 2018-04, § 5).
+[[nodiscard]] constexpr Date arret_du_compte(Date effet) noexcept { return first_of_quarter(effet); }
+
+/// Date à partir de laquelle les revenus d'activité d'un bénéficiaire de réversion sont
+/// retenus après abattement (RessourcesRg::activite_abattable) : premier jour du mois
+/// qui suit son 55e anniversaire. Article R. 353-1 CSS (LEGIARTI000038790257) ;
+/// circulaire CNAV n° 2005-17, § 1442.
+[[nodiscard]] constexpr Date debut_abattement_activite(Date naissance) noexcept {
+    return first_of_month_plus(add_years(naissance, std::chrono::years{55}), std::chrono::months{1});
+}
+
+/// Date de départ en retraite : début du dernier épisode, si c'est Retirement.
+/// `eps` : épisodes d'une personne, dans l'ordre chronologique.
+[[nodiscard]] inline std::optional<Date> date_de_depart(const EpisodeColumns& cols,
+                                                        std::span<const EpisodeId> eps) noexcept {
+    return !eps.empty() && cols.state[eps.back()] == EpisodeState::Retirement
+               ? std::optional<Date>{cols.start[eps.back()]}
+               : std::nullopt;
+}
+
+/// Fait qui clôt le compte d'une personne : son départ en retraite ou, à défaut, son
+/// décès (la réversion se calcule alors sur ce compte).
+[[nodiscard]] constexpr std::optional<Date> cloture_du_compte(const std::optional<Date>& depart,
+                                                              const std::optional<Date>& deces) noexcept {
+    return depart ? depart : deces;
+}
+
+/// Période de l'année portée au compte : l'année civile, ou [1er janvier, arrêt du
+/// compte) l'année de sa clôture. Elle est vide pour une clôture de janvier à mars.
+[[nodiscard]] Fenetre fenetre_acquisition(Year annee, const std::optional<Date>& cloture) noexcept;
+
+// --- Trimestres pour enfants (J2, tâche 6) ------------------------------------------
+
+/// Colonnes lues pour établir les liens entre un parent et ses enfants.
+struct FamillesColumns {
+    ColumnView<const Sex, PersonId> sex;
+    ColumnView<const Date, PersonId> birth;
+    ColumnView<const std::optional<Date>, PersonId> death;
+    ColumnView<const PersonId, FiliationId> parent;
+    ColumnView<const PersonId, FiliationId> child;
+    ColumnView<const Upbringing, FiliationId> upbringing;
+};
+
+/// Ce que DroitsEnfants demande sur un couple (parent, enfant), date d'effet à part.
+struct EntreeEnfantRg {
+    Date naissance_enfant;
+    QualiteParent qualite;
+    Upbringing upbringing;
+    std::optional<Date> deces_autre_parent;
+
+    friend bool operator==(const EntreeEnfantRg&, const EntreeEnfantRg&) = default;
+};
+
+/// Filiations regroupées par parent et par enfant. Valeur dérivée : à reconstruire
+/// après tout ajout à Persons ou à Filiations.
+class FamillesRg {
+public:
+    explicit FamillesRg(const FamillesColumns& cols)
+        : cols_{cols},
+          par_parent_{GroupIndex<PersonId, FiliationId>::from_keys(cols.parent, cols.birth.size())},
+          par_enfant_{GroupIndex<PersonId, FiliationId>::from_keys(cols.child, cols.birth.size())} {}
+
+    [[nodiscard]] std::span<const FiliationId> enfants(PersonId parent) const noexcept { return par_parent_[parent]; }
+    [[nodiscard]] EntreeEnfantRg entree(FiliationId f) const noexcept;
+
+private:
+    FamillesColumns cols_;
+    GroupIndex<PersonId, FiliationId> par_parent_;
+    GroupIndex<PersonId, FiliationId> par_enfant_;
+};
 
 }  // namespace microsim::legislation

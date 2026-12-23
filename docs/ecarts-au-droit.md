@@ -19,6 +19,10 @@ Toute différence entre le modèle et la législation est inscrite ici (SPEC.md 
 
 ---
 
+Un écart levé est retiré. Son numéro n'est pas réutilisé :
+
+- **EAD-017** (trimestres de l'année de la date d'effet), levée à la tâche 7 de J2 : le compte est arrêté au trimestre civil qui précède la date d'effet, comme le prévoit R. 351-1.
+
 ## Entrées
 
 ### EAD-001 — Rétroactivité des règles simplifiées (population de phase 1)
@@ -51,15 +55,15 @@ Toute différence entre le modèle et la législation est inscrite ici (SPEC.md 
 - **Tests** : aucun (dispositif absent).
 - **Depuis** : J1, tâche 8.
 
-### EAD-004 — Majorations de durée et de pension pour enfants
+### EAD-004 — Droits pour enfants non repris
 
-- **Référence** : CSS, art. L. 351-4 à L. 351-5 (trimestres pour enfants) et L. 351-12 (majoration pour trois enfants).
+- **Référence** : CSS, art. L. 351-4, III (adoption), L. 351-4-1 (enfant handicapé) et L. 351-5 (congé parental), non relus.
 - **Traitement** : simplification documentée.
-- **Description** : aucun trimestre n'est attribué au titre des enfants, et la pension n'est pas majorée pour trois enfants ou plus.
-- **Justification** : hors du périmètre de la tâche 8 ; prévu au jalon J2 (liens de filiation déjà présents dans la population).
-- **Biais attendu** : durée d'assurance des mères sous-estimée de 8 trimestres par enfant au plus ; décote surestimée et pensions sous-estimées, surtout pour les femmes.
-- **Tests** : aucun (dispositif absent).
-- **Depuis** : J1, tâche 8.
+- **Description** : les trimestres d'adoption, ceux pour enfant handicapé et ceux du congé parental sont absents. Les autres droits pour enfants sont calculés depuis J2, avec leurs propres écarts : trimestres de maternité et d'éducation, salaire annuel moyen sur 24 ou 23 ans (EAD-021), surcote parentale (EAD-010), majoration de 10 % (EAD-022 et EAD-023).
+- **Justification** : la population ne connaît ni l'adoption, ni le handicap, ni le congé parental.
+- **Biais attendu** : durée d'assurance un peu sous-estimée pour les parents d'un enfant handicapé et après un congé parental.
+- **Tests** : aucun (dispositifs absents).
+- **Depuis** : J1, tâche 8 ; réécrite aux tâches 6 et 7 de J2.
 
 ### EAD-005 — Retraite anticipée pour carrière longue
 
@@ -79,7 +83,7 @@ Toute différence entre le modèle et la législation est inscrite ici (SPEC.md 
 - **Justification** : la population n'a pas encore d'état de santé ni d'invalidité.
 - **Biais attendu** : décote surestimée pour les personnes concernées.
 - **Tests** : aucun (dispositif absent).
-- **Depuis** : J1, tâche 8.
+- **Depuis** : J1, tâche 8. L'entrée `date_deces` de `LiquidationRg` (J2, tâche 8) donne le taux plein d'office, mais seulement à l'assuré mort sans pension : elle ouvre aussi le droit avant l'âge, ce que l'inaptitude ne fait pas.
 
 ### EAD-007 — Cumul emploi-retraite, retraite progressive
 
@@ -113,12 +117,12 @@ Toute différence entre le modèle et la législation est inscrite ici (SPEC.md 
 
 ### EAD-010 — Trimestres de surcote déduits des totaux annuels
 
-- **Référence** : CSS, art. L. 351-1-2 et D. 351-1-4 ; circulaire CNAV n° 2018-04 (période de référence, quatre trimestres par année au plus).
+- **Référence** : CSS, art. L. 351-1-2, L. 351-1-2-1 (surcote parentale, LEGIARTI000051289776) et D. 351-1-4 ; circulaire CNAV n° 2018-04 (période de référence, quatre trimestres par année au plus).
 - **Traitement** : simplification documentée.
-- **Description** : pour chaque année, le modèle compte les trimestres civils entièrement compris entre l'âge d'ouverture des droits (exclu) et la date d'effet, dans la limite des trimestres cotisés de l'année ; le total est borné par l'excédent de la durée d'assurance sur la durée requise. En droit, seuls comptent les trimestres cotisés au-delà de la durée requise, dans la période de référence qui débute au premier jour du trimestre civil suivant l'âge d'ouverture si la durée est alors réunie, et la date réelle des périodes cotisées dans l'année compte.
+- **Description** : pour chaque année, le modèle compte les trimestres civils entièrement compris entre l'âge à partir duquel la surcote court (exclu) et la date d'effet, dans la limite des trimestres cotisés de l'année ; le total est borné par l'excédent de la durée d'assurance sur la durée requise. En droit, seuls comptent les trimestres cotisés au-delà de la durée requise, dans la période de référence qui débute au premier jour du trimestre civil suivant l'âge d'ouverture si la durée est alors réunie, et la date réelle des périodes cotisées dans l'année compte. La **surcote parentale** suit le même calcul : cet âge est l'âge d'ouverture, ou un an plus tôt pour qui a au moins un trimestre pour enfant et un âge d'ouverture d'au moins 63 ans.
 - **Justification** : le compte du modèle ne connaît que des totaux annuels.
-- **Biais attendu** : surcote surestimée quand la durée requise est atteinte après l'âge d'ouverture (le modèle ne recale pas le début de la période de référence) ; sans biais pour une carrière continue qui a la durée à l'âge d'ouverture.
-- **Tests** : `test_rg_liquidation.catala_fr` (TestSurcote) ; `tests/legislation/test_regime_general.cpp` (cas type 4).
+- **Biais attendu** : surcote surestimée quand la durée requise est atteinte après l'âge d'ouverture (le modèle ne recale pas le début de la période de référence), y compris pendant l'année de la surcote parentale ; sans biais pour une carrière continue qui a la durée à l'âge d'ouverture.
+- **Tests** : `test_rg_liquidation.catala_fr` (TestSurcote, TestSurcoteParentale) ; `tests/legislation/test_regime_general.cpp` (cas types 4 et 15).
 - **Depuis** : J1, tâche 8.
 
 ### EAD-011 — Générations nées avant 1958
@@ -138,6 +142,7 @@ Toute différence entre le modèle et la législation est inscrite ici (SPEC.md 
 - **Description** : la durée tous régimes, qui détermine la décote et la surcote, est la durée au régime général. La durée au régime général reste celle de la proratisation.
 - **Justification** : au J1, la population ne relève que du régime général (monopensionnés) ; les autres régimes arrivent au jalon J4.
 - **Biais attendu** : nul pour les monopensionnés du régime général ; décote surestimée pour les polypensionnés, qui n'existent pas encore.
+- **Réversion** (J2, tâche 8) : le minimum est réduit en soixantièmes selon cette même durée.
 - **Tests** : cas types de `test_rg_liquidation.catala_fr`.
 - **Depuis** : J1, tâche 8.
 
@@ -145,21 +150,22 @@ Toute différence entre le modèle et la législation est inscrite ici (SPEC.md 
 
 - **Référence** : CSS, art. R. 351-29 (salaire annuel moyen) et L. 351-1 (montant) ; circulaires CNAV n° 2017-27 et n° 2026-18.
 - **Traitement** : simplification documentée.
-- **Description** : aucun article du code de la sécurité sociale consulté ne fixe l'arrondi du montant de la pension (recherche dans la base LEGI, J2, tâche 2). La CNAV arrondit à l'euro les revenus qui entrent dans le salaire annuel moyen (exposé « Revenu annuel moyen », qui cite L. 133-10) : le modèle ne le fait pas. Le modèle calcule en décimal exact jusqu'au montant mensuel, arrondi une seule fois au centime le plus proche (égalité loin de zéro). Le résultat `sam` est le salaire annuel moyen arrondi au centime, pour information. Les autres arrondis intermédiaires de la CNAV n'ont pas été vérifiés.
+- **Description** : aucun article du code de la sécurité sociale consulté ne fixe l'arrondi du montant de la pension (recherche dans la base LEGI, J2, tâche 2). La CNAV arrondit à l'euro les revenus qui entrent dans le salaire annuel moyen (exposé « Revenu annuel moyen », qui cite L. 133-10) : le modèle ne le fait pas. Le modèle calcule en décimal exact jusqu'au montant mensuel, arrondi une seule fois au centime le plus proche (égalité loin de zéro). Le résultat `sam` est le salaire annuel moyen arrondi au centime, pour information. Les autres arrondis intermédiaires de la CNAV n'ont pas été vérifiés. Les montants gardés pour la réversion (pension de base, surcote, pension au taux plein) sont arrondis à part, à la liquidation puis à chaque revalorisation : leur somme s'écarte de la pension servie d'un centime au départ, de quelques centimes après des décennies.
 - **Justification** : un seul arrondi, le moins éloigné du calcul exact. L'arrondi des salaires à l'euro porte sur un salaire annuel : effet d'au plus 2 centimes par mois sur une pension à 50 %.
 - **Biais attendu** : quelques centimes par mois et par pension, de signe indéterminé.
-- **Tests** : `test_rg_liquidation.catala_fr` (cas 1, 2, 4, 5 : montants calculés à la main avec un arrondi final).
+- **Réversion** (J2, tâche 8) : calcul exact jusqu'au montant après ressources et maximum, arrondi une fois ; les deux majorations se calculent sur ce montant arrondi, et le total est leur somme. Le plafond de ressources mensuel n'est pas arrondi : l'exemple de la circulaire n° 2005-17, § 31, le tronque et trouve 169,06 € au lieu de 169,07 €.
+- **Tests** : `test_rg_liquidation.catala_fr` (cas 1, 2, 4, 5 : montants calculés à la main avec un arrondi final) ; `test_rg_reversion.catala_fr` (cas 4).
 - **Depuis** : J1, tâche 8.
 
-### EAD-014 — Montant maximum de la pension
+### EAD-014 — Maximum de la pension : pas de comparaison aux revalorisations
 
-- **Référence** : arrêté du 9 octobre 1986, art. 2 (LEGIARTI000006784464, en vigueur) : la revalorisation ne peut porter une pension au-delà de 50 % du plafond de l'article L. 241-3 du CSS. Circulaire CNAV n° 2026-01 : 24 030 € par an en 2026. La surcote s'ajoute au maximum (circulaire n° 2018-04).
+- **Référence** : arrêté du 9 octobre 1986, art. 2 (LEGIARTI000006784464, en vigueur) : la revalorisation ne peut porter une pension au-delà de 50 % du plafond de l'article L. 241-3 du CSS. Circulaires CNAV n° 2026-01 (24 030 € par an en 2026) et n° 2018-04, § 3.6 (la surcote s'ajoute au maximum).
 - **Traitement** : simplification documentée.
-- **Description** : la pension (avant surcote) n'est pas limitée au maximum de 50 % du plafond de la sécurité sociale. Le SAM étant écrêté au PASS de chaque année puis revalorisé, il peut dépasser le PASS de l'année de liquidation.
-- **Justification** : le texte n'avait pas pu être lu au J1 ; il l'a été à la tâche 2 de J2 ([sources-J2.md](sources-J2.md), § 4). À coder à la tâche 7 de J2, avant la réversion, dont le maximum en dépend.
-- **Biais attendu** : pensions surestimées pour les carrières au plafond dont les salaires revalorisés dépassent le PASS courant.
-- **Tests** : aucun (dispositif absent).
-- **Depuis** : J1, tâche 8.
+- **Description** : à la liquidation, la pension avant surcote est ramenée à 50 % du plafond de l'année de la date d'effet, comme le veut le droit (J2, tâche 7 ; auparavant, aucun maximum). Reste un écart : la comparaison n'est pas refaite à chaque revalorisation. Le maximum n'est pas proratisé selon la durée d'assurance ; aucun texte lu ne le prévoit.
+- **Justification** : après la liquidation, la pension suit les prix, et le plafond les salaires, qui augmentent plus vite. Avec les barèmes du modèle (EAD-015), le maximum n'est d'ailleurs jamais dépassé : une carrière entière au plafond, liquidée au taux de 50 %, donne exactement le maximum pour un effet avant 2021 (euros constants), et de 91 % à 98 % du maximum ensuite, sur 25 comme sur 23 années.
+- **Biais attendu** : nul sous les hypothèses du COR. Le maximum ne joue que sous d'autres hypothèses (salaires moins dynamiques que les prix) ou sous une réforme du taux plein ou du nombre d'années ; la pension peut alors le dépasser après une revalorisation.
+- **Tests** : `test_rg_liquidation.catala_fr` (cas 14, exemple de la circulaire n° 2018-04) et `tests/legislation/test_regime_general.cpp`.
+- **Depuis** : J1, tâche 8 ; réduit à la revalorisation à la tâche 7 de J2.
 
 ### EAD-015 — Barèmes hors des séries publiées : euros de 2020 constants, puis hypothèses macroéconomiques
 
@@ -173,7 +179,7 @@ Toute différence entre le modèle et la législation est inscrite ici (SPEC.md 
   - le salaire du bilan est converti en euros courants de l'année (× I_w) par la couche d'adaptation, avant l'appel au backend.
   Avant 2020, tout est donc en euros de 2020 constants (coefficients égaux à 1) ; le droit prévoit les barèmes historiques de chaque année. Les valeurs publiées de 2021 à 2026 ne servent pas à la simulation : l'indice est la seule source.
   Hypothèses (`params/hypotheses_macro.csv`, une source par ligne) : inflation 2021-2024 calculée sur l'indice INSEE hors tabac (série 001763852), puis scénario de référence du COR (rapport annuel de juin 2026) : 0,9 % en 2025, 1,9 % en 2026, 1,6 % en 2027, 1,75 % à partir de 2028. Croissance réelle du salaire moyen : 0,7 % par an, valeur de long terme du COR (productivité horaire à compter de 2040), appliquée dès 2021 ; la trajectoire de convergence 2026-2039 n'est publiée qu'en graphique. Le salaire moyen suit la productivité horaire (partage de la valeur ajoutée et durée du travail stables, hypothèse du COR).
-- **Barèmes de la réversion** (J2, tâche 2 ; code à la tâche 8) : même règle. Le minimum et le plafond de la majoration de 11,1 % (`reversion_minimum.csv`, `reversion_plafond_majoration.csv`) partent de leur valeur de 2020 et suivent les prix (I_p), tronqués au centime comme dans la série publiée. Les plafonds de ressources et le maximum se calculent sur le SMIC et le PASS du modèle, et suivent donc I_w.
+- **Barèmes de la réversion** (J2, tâche 8) : même règle. Le minimum et le plafond de la majoration de 11,1 % (`reversion_minimum.csv`, `reversion_plafond_majoration.csv`) partent de leur valeur de 2020 et suivent les prix (I_p), tronqués au centime comme dans la série publiée. Les plafonds de ressources et le maximum se calculent sur le SMIC et le PASS du modèle, et suivent donc I_w.
 - **Justification** : en phase 1, la population est synthétique (SPEC.md § 4.3) et le passé n'est pas calé ; un historique de barèmes sans historique de salaires n'apporterait rien. Le futur suit la convention des projections du COR : pensions indexées sur les prix, salaires sur les prix et la productivité.
 - **Biais attendu** : sans objet pour le passé tant que la population est synthétique (à reconstituer au J5). Arrondi des coefficients au millième : écart relatif au plus 5 × 10⁻⁴ par coefficient. Croissance réelle de 0,7 % dès 2021 : salaires réels de 2021-2039 différents de la trajectoire du COR (sens non mesuré, faute de valeurs lisibles) ; écart de pension relative sur les générations parties avant 2040.
 - **Tests** : `tests/legislation/test_regime_general.cpp`, « barèmes construits à partir des hypothèses » (valeurs à la main pour quelques années ; croissance nulle = euros constants) et « fichier du scénario de référence du COR » ; `tests/engine/test_bilan.cpp` (conversion par I_w) ; simulation 2020-2070 sous les hypothèses du COR (`tests/engine/test_simulate_full.cpp`).
@@ -187,16 +193,6 @@ Toute différence entre le modèle et la législation est inscrite ici (SPEC.md 
 - **Justification** : le régime de la fonction publique est prévu au J4. D'ici là, cohérent avec EAD-012 (durée tous régimes égale à la durée au régime général).
 - **Biais attendu** : pensions des fonctionnaires calculées sur le SAM des 25 meilleures années au lieu du dernier traitement ; âges de départ des catégories actives surestimés.
 - **Tests** : `tests/engine/test_bilan.cpp`, « plusieurs épisodes dans l'année » (adaptation).
-- **Depuis** : J1, tâche 9.
-
-### EAD-017 — Trimestres de l'année de la date d'effet
-
-- **Référence** : CSS, art. R. 351-1, 1° (LEGIARTI000006749339) : cotisations arrêtées au dernier jour du trimestre civil précédant l'entrée en jouissance ; art. R. 351-29, I, C, 2° (LEGIARTI000053335651) : année d'entrée en jouissance exclue du salaire annuel moyen.
-- **Traitement** : simplification documentée.
-- **Description** : la ligne de carrière de l'année de la date d'effet (salaire de [1er janvier, date d'effet)) compte pour la durée d'assurance et est exclue du salaire annuel moyen (`rg_liquidation`, filtre « année < année de la date d'effet »). L'exclusion est **conforme au droit** (textes lus à la tâche 2 de J2). L'écart porte sur la durée : le modèle retient les salaires jusqu'à la date d'effet, le droit jusqu'à la fin du trimestre civil précédent.
-- **Justification** : texte lu après l'écriture du module. La correction change les dates de départ, donc les sorties : elle n'est pas faite à la tâche 2, qui ne touche pas au calcul.
-- **Biais attendu** : durée surestimée d'un trimestre au plus dans la plupart des cas, quand la date d'effet n'est pas le premier jour d'un trimestre civil et que les un ou deux derniers mois de salaire font franchir un seuil de 150 SMIC horaires. Nul pour un effet au 1er janvier, avril, juillet ou octobre.
-- **Tests** : cas type « Cas 1 bis » (`legislation/regime_general/tests/test_rg_liquidation.catala_fr`) et `tests/legislation/test_regime_general.cpp`.
 - **Depuis** : J1, tâche 9.
 
 ### EAD-018 — Revalorisation des pensions : arrondi et plancher
@@ -215,7 +211,7 @@ Toute différence entre le modèle et la législation est inscrite ici (SPEC.md 
 - **Traitement** : simplification documentée.
 - **Description** : le modèle ne connaît que la séparation. Pour un couple marié, elle vaut divorce le jour même : le mariage dure de `unions::MarriageDate` à `unions::End`. En droit, le mariage ne prend fin qu'au divorce définitif, souvent des mois ou des années après la séparation, et des époux séparés de fait peuvent ne jamais divorcer. La séparation de corps n'est pas représentée.
 - **Justification** : la population ne suit pas la procédure de divorce. L'ouverture du droit à réversion n'en dépend pas, puisque le conjoint divorcé est assimilé au conjoint survivant.
-- **Biais attendu** : durée des mariages rompus sous-estimée, donc part de réversion de l'ex-conjoint sous-estimée en cas de partage, au profit des autres ayants droit. Remariage possible plus tôt qu'en droit : la recherche d'un partenaire peut reprendre dès la séparation (`PartnerMatching`). Sans effet sur les pensions tant que la réversion n'est pas codée (tâches 8 et 9).
+- **Biais attendu** : durée des mariages rompus sous-estimée, donc part de réversion de l'ex-conjoint sous-estimée en cas de partage, au profit des autres ayants droit. Remariage possible plus tôt qu'en droit : la recherche d'un partenaire peut reprendre dès la séparation (`PartnerMatching`). Les parts de réversion en dépendent depuis la tâche 9.
 - **Tests** : `tests/engine/test_matrimonial.cpp` (dates de fin et de mariage) ; partage à couvrir par les cas types de la tâche 8.
 - **Depuis** : J2, tâche 3.
 
@@ -228,6 +224,121 @@ Toute différence entre le modèle et la législation est inscrite ici (SPEC.md 
 - **Biais attendu** : négligeable sur le nombre de mariages. L'interdit entre anciens partenaires supprime les remariages entre ex-époux, donc le cumul de leurs durées de mariage pour la réversion.
 - **Tests** : `tests/engine/test_matching.cpp` (parenté, anciens partenaires, écart d'âge).
 - **Depuis** : J2, tâche 4.
+
+### EAD-021 — Trimestres pour enfants : attribution entre les parents et conditions
+
+- **Référence** : CSS, art. L. 351-4 (LEGIARTI000053280393, pensions à compter du 1er septembre 2026) ; loi n° 2009-1646 du 24 décembre 2009, art. 65, IX (LEGIARTI000021530945, enfants nés avant 2010).
+- **Traitement** : simplification documentée.
+- **Description** : `Rg_enfants` donne par enfant 4 trimestres de maternité à la mère et 4 trimestres d'éducation. Écarts :
+  1. **Choix des parents** : aucun couple ne choisit, tout va donc à la mère. En droit, pour un enfant né à compter de 2010, les parents peuvent donner au père jusqu'à 2 des 4 trimestres d'éducation.
+  2. **Résidence** : le droit donne un trimestre par année de résidence avec l'enfant pendant ses quatre premières années. Le modèle ne connaît que `filiations::Upbringing`, « élevé » ou « non élevé », pour toute l'enfance : 4 trimestres ou aucun. Un enfant de moins de quatre ans à la date d'effet compte en entier.
+  3. **Mère qui n'a pas élevé l'enfant** : ses trimestres d'éducation sont perdus. En droit, ils peuvent aller au père.
+  4. **Père ayant élevé seul l'enfant**, sans décès de la mère, ou père seul parent inscrit : aucun trimestre. Avant 2010, le droit exigeait une preuve dans un délai aujourd'hui expiré ; les pères qui l'ont apportée ne sont pas représentés.
+  5. **Deux ans d'assurance** (L. 351-4, VII) : condition non vérifiée.
+  6. **Décès d'un parent avant la majorité de l'enfant** : les trimestres d'éducation vont au père survivant qui a élevé l'enfant (enfants nés à compter de 2010), même si la mère, déjà retraitée, en avait bénéficié.
+  7. **Parents de même sexe** : 2 trimestres d'éducation chacun, quelle que soit l'année de naissance de l'enfant. Entre deux femmes, la population ne dit pas qui a accouché : c'est la première inscrite dans `Filiations` (`FamillesRg::entree`). Un décès ne change rien au partage.
+  8. **Pensions antérieures au 1er septembre 2026** : même règle, sans relecture des versions précédentes de l'article (EAD-001).
+- **Justification** : la population ne connaît ni les choix des parents, ni la résidence année par année. La condition de deux ans ne touche que des carrières de moins de 8 trimestres, dont la pension est très faible.
+- **Biais attendu** : trimestres des mères surestimés et ceux des pères sous-estimés, pour les enfants nés à compter de 2010. Total du couple sous-estimé quand la mère n'a pas élevé l'enfant (4 trimestres).
+- **Tests** : `legislation/regime_general/tests/test_rg_enfants.catala_fr` ; `tests/legislation/test_regime_general.cpp` (cas types) ; `tests/legislation/test_enfants_rg.cpp` (liens de parenté, départs, audit).
+- **Depuis** : J2, tâche 6.
+
+### EAD-022 — Majoration de 10 % : enfants du conjoint non suivis
+
+- **Référence** : CSS, art. L. 351-12 (LEGIARTI000047453177), R. 351-30 (LEGIARTI000006750045), L. 342-4 et R. 342-2 ; circulaire CNAV n° 2022-26, § 2.
+- **Traitement** : simplification documentée.
+- **Description** : le modèle majore la pension de 10 % à partir de trois enfants eus (`filiations::Parent`), élevés ou non. Le droit compte aussi les enfants élevés par l'assuré pendant au moins neuf ans avant leur seizième anniversaire et à sa charge ou à celle de son conjoint, par exemple ceux du conjoint. Ils ne sont pas comptés.
+- **Justification** : la population ne connaît que la filiation, pas la durée de vie commune avec l'enfant d'un conjoint.
+- **Biais attendu** : majoration manquante pour des beaux-parents de familles recomposées ; pensions un peu sous-estimées.
+- **Tests** : `test_rg_liquidation.catala_fr` (cas 16) ; `tests/legislation/test_regime_general.cpp`.
+- **Depuis** : J2, tâche 7.
+
+### EAD-023 — Enfant né à la date d'effet de la pension ou après
+
+- **Référence** : CSS, art. L. 351-12 ; circulaire CNAV n° 2022-26, § 4 (conditions remplies après la date d'effet).
+- **Traitement** : simplification documentée.
+- **Description** : seuls comptent les enfants nés avant la date d'effet. En droit, la majoration de 10 % est due à partir du premier jour du mois qui suit la naissance du troisième enfant, même après le départ. Le modèle ne révise jamais une pension.
+- **Justification** : le montant ne dépend ainsi que de faits antérieurs à la date d'effet, et l'audit le recalcule à l'identique des années plus tard. Le cas ne touche que des pères de plus de 60 ans.
+- **Biais attendu** : négligeable.
+- **Tests** : `test_rg_enfants.catala_fr` (enfant né le jour de l'effet) ; `tests/legislation/test_enfants_rg.cpp`.
+- **Depuis** : J2, tâche 7.
+
+### EAD-024 — Réversion : ressources incomplètes
+
+- **Référence** : CSS, art. L. 353-1, R. 353-1 (LEGIARTI000038790257) et D. 353-1-1 ; circulaire CNAV n° 2005-17, § 14 et 31.
+- **Traitement** : simplification documentée.
+- **Description** :
+  - les ressources ne comprennent ni pension complémentaire personnelle (Agirc-Arrco, prévue au J3) ni revenu du patrimoine. Le droit compte ces pensions et les revenus des biens, sauf ceux de la communauté avec le défunt (circulaire n° 2005-17, § 141 et 142) ;
+  - la réversion est réduite selon les ressources moyennes de la période qui a ouvert le droit, trois ou douze mois. Aucun texte lu ne dit laquelle retenir quand les trois mois dépassent le plafond et pas les douze ;
+  - quand un bénéficiaire a plusieurs réversions du régime général, le dépassement est réparti entre elles selon leur montant avant réduction. Les textes lus ne fixent cette règle que pour la majoration de 11,1 % (circulaire n° 2010-15, § 3211).
+- **Justification** : la population n'a encore ni droits complémentaires ni patrimoine. La répartition garde un total égal à celui du droit.
+- **Biais attendu** : ressources sous-estimées, donc trop de réversions ouvertes et des réductions trop faibles, surtout pour les anciens cadres. Le coût d'une suppression du plafond est sous-estimé d'autant.
+- **Tests** : `test_rg_reversion.catala_fr` (cas 3 à 5 et 13) ; `tests/legislation/test_reversion.cpp`.
+- **Depuis** : J2, tâche 8.
+
+### EAD-025 — Réversion : enfant à charge, assuré disparu, veuve ou veuf invalide
+
+- **Référence** : CSS, art. L. 353-5 (majoration forfaitaire par enfant à charge), L. 353-2 (assuré disparu depuis plus d'un an), L. 342-1 et suivants (pension d'invalidité de veuve ou de veuf ; articles non lus).
+- **Traitement** : simplification documentée.
+- **Description** : ces trois dispositifs sont absents. Un survivant de moins de 55 ans ne reçoit rien du régime général, même invalide.
+- **Justification** : la population ne connaît ni l'invalidité ni les disparitions. La majoration pour enfant à charge est laissée hors du périmètre du J2.
+- **Biais attendu** : réversions un peu sous-estimées pour les survivants jeunes.
+- **Tests** : aucun (dispositifs absents).
+- **Depuis** : J2, tâche 8.
+
+### EAD-026 — Réversion : demande supposée immédiate
+
+- **Référence** : CSS, art. R. 353-7 : la réversion prend effet au plus tôt le premier jour du mois qui suit le décès si la demande est faite dans l'année.
+- **Traitement** : simplification documentée.
+- **Description** : chaque ayant droit demande sa réversion dès qu'il remplit les conditions. La date d'effet est la première possible : premier jour du mois qui suit le décès, ou premier jour du mois à compter des 55 ans.
+- **Justification** : ni le recours ni son délai ne sont observés dans la population synthétique.
+- **Biais attendu** : non-recours ignoré, donc trop de réversions, surtout pour les ex-conjoints divorcés.
+- **Tests** : `test_rg_reversion.catala_fr` (cas 1 et 2).
+- **Depuis** : J2, tâche 8.
+
+### EAD-027 — Réversion : lectures retenues quand les sources divergent
+
+- **Référence** : CSS, art. R. 353-6 (LEGIARTI000024113077), L. 351-12, R. 353-2 (LEGIARTI000006749405) ; circulaires CNAV n° 2005-17, § 142, et n° 2022-26, § 3 ; lettre ministérielle du 22 mars 2005. Divergences : `docs/sources-J2.md`, § 6.
+- **Traitement** : simplification documentée.
+- **Description** :
+  - défunt déjà pensionné, mort avant l'âge du taux plein automatique : sa pension est reprise à 50 %, comme l'écrit l'article R. 353-6. La CNAV part de la pension servie, décote comprise ;
+  - la majoration de 10 % du survivant n'entre pas dans ses ressources, comme le veut la lettre ministérielle. L'article L. 351-12, alinéa 3, l'y inclut ;
+  - le plancher de la majoration de 10 % est un dixième du minimum **du bénéficiaire**, soixantièmes et partage compris. Une réversion ramenée à zéro par les ressources n'ouvre pas de majoration. Aucun texte lu ne tranche ces deux points.
+- **Justification** : l'article prime la circulaire dans le premier cas ; dans le deuxième, l'instruction est explicite et favorable à l'assuré ; dans le troisième, un plancher entier pourrait dépasser la part elle-même quand le mariage a été court.
+- **Biais attendu** : réversions un peu surestimées quand le défunt était parti avec une décote. Rien d'autre si le défunt était parti à taux plein.
+- **Tests** : `test_rg_reversion.catala_fr` (cas 7 et 10) ; `tests/legislation/test_reversion.cpp`.
+- **Depuis** : J2, tâche 8.
+
+### EAD-028 — Réversion : droits antérieurs à 2014 et ressources reconstituées
+
+- **Référence** : CSS, art. L. 353-1 et R. 353-1 (LEGIARTI000038790257) ; circulaire CNAV n° 2005-17, § 14 et 31. Barèmes : `legislation/baremes/reversion_minimum.csv` et `reversion_plafond_majoration.csv`, qui commencent en avril 2013.
+- **Traitement** : simplification documentée.
+- **Description** :
+  - au rejeu, aucune réversion ne s'ouvre avant le 1er janvier 2014 (`kPremiereReversion`). Un droit né plus tôt s'ouvre ce jour-là, avec les règles en vigueur et la pension du défunt revalorisée jusque-là. Les règles d'avant le 1er juillet 2004 (deux ans de mariage, cumul limité) ne sont pas reconstituées ;
+  - les pensions comptées dans les ressources des 3 ou 12 mois précédents le sont au montant de l'année du calcul, y compris pour les mois de l'année précédente ;
+  - la majoration de 10 % est retirée des ressources par min(pension servie, pension de base + surcote). Quand le maximum de la pension s'applique, une part de la majoration peut y rester ;
+  - les réversions que perçoit le partenaire du bénéficiaire ne comptent pas dans les ressources du ménage ;
+  - une union qui commence le jour même du calcul ne compte pas encore.
+- **Justification** : les barèmes lus ne remontent pas plus haut, et la population de phase 1 est synthétique (EAD-001). Le reste évite de garder l'historique mensuel des pensions, et de faire dépendre l'une de l'autre les réversions de deux partenaires.
+- **Biais attendu** : date d'effet fausse, et ressources examinées trop tard, pour les veuvages antérieurs à 2014. Ressources surestimées d'un quart à une revalorisation annuelle sur la fenêtre, donc réversions un peu sous-estimées. Ressources sous-estimées quand le partenaire est lui-même veuf.
+- **Tests** : `tests/legislation/test_reversion_simulation.cpp` ; audit par recalcul complet.
+- **Depuis** : J2, tâche 9.
+
+### EAD-029 — Réversion : dates de réexamen, nouvelle demande, extinction
+
+- **Référence** : CSS, art. R. 353-1-1 (révision, date définitive) et R. 353-7 (date d'effet) ; circulaire CNAV n° 2005-17, § 32 (§ 321 : rétablissement ; § 322 : après la dernière révision, aucun événement ne modifie plus le montant) ; circulaire n° 105/90, § 22.
+- **Traitement** : simplification documentée. En droit, la révision prend effet le premier jour du mois qui suit la variation des ressources, appréciées sur trois mois.
+- **Description** :
+  - une réversion révisable est réexaminée chaque 1er janvier, à la date d'effet de la pension personnelle du bénéficiaire, à la date définitive, et le mois qui suit le décès d'un autre ayant droit. Un changement de salaire ou de ménage en cours d'année attend le 1er janvier ;
+  - après un rejet pour ressources, une nouvelle demande est déposée chaque 1er janvier, sans limite de durée ;
+  - une réversion suspendue garde sa ligne avec un montant nul. Elle est rétablie d'elle-même au réexamen suivant si les ressources le permettent, alors que le droit demande une requête ;
+  - une réversion suspendue à la date définitive est éteinte pour toujours (`Eteinte`) ;
+  - quand un ayant droit meurt après que la réversion d'un autre a été réduite à titre définitif, sa part s'ajoute au montant réduit, sans nouvel examen des ressources. L'accroissement est l'écart entre les deux montants entiers, sans et avec le report ;
+  - la majoration de 11,1 % est recalculée aux mêmes dates : elle peut commencer jusqu'à un an après les 67 ans.
+- **Justification** : le pas annuel du modèle. La nouvelle demande évite qu'un rejet pendant l'activité prive du droit à la retraite, ce qu'aucun texte ne prévoit.
+- **Biais attendu** : retard de six mois en moyenne sur les variations de ressources, dans les deux sens. Trop de réversions rétablies ou redemandées. Majoration de 11,1 % versée six mois trop tard en moyenne.
+- **Tests** : `tests/legislation/test_reversion_simulation.cpp` (rejets puis ouverture, report de part) ; `tests/engine/test_simulate_full.cpp` (situations présentes sur 10⁴ personnes).
+- **Depuis** : J2, tâche 9.
 
 ### EAD-030 — Enfants élevés après une séparation ou un décès
 

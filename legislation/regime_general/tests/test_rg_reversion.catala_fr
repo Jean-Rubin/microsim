@@ -1,0 +1,874 @@
+# Cas types : pension de réversion
+
+> Usage de Rg_reversion
+
+Barèmes de 2026, sauf mention contraire (`docs/sources-J2.md`, § 5) :
+
+| Barème | Par an | Par mois |
+| :- | -: | -: |
+| SMIC horaire au 1er janvier | 12,02 € | |
+| Plafond de ressources, personne seule (2 080 × 12,02 €) | 25 001,60 € | 2 083,4667 € |
+| Plafond de ressources, ménage (× 1,6) | 40 002,56 € | 3 333,5467 € |
+| Plafond de la sécurité sociale | 48 060 € | |
+| Maximum de la réversion (54 % × 50 % × 48 060 €) | 12 976,20 € | 1 081,35 € |
+| Minimum de la réversion | 4 019,13 € | 334,9275 € |
+| Plafond de la majoration de 11,1 % | 3 020,07 € par trimestre | |
+
+**Situation de base** : le défunt, né le 10 mars 1955, est mort le 20 mai 2026, à
+71 ans. Sa pension était de 1 000 € par mois, au taux plein, sans surcote, pour
+160 trimestres. Il était marié depuis le 12 juin 1980. Le conjoint survivant, né le
+5 août 1960, a eu deux enfants, vit seul et reçoit 900 € par mois de pensions
+personnelles, toutes demandées, la dernière depuis le 1er septembre 2022. La réversion
+prend effet le 1er juin 2026. Chaque cas ne décrit que ce qui change.
+
+## Outils de test
+
+```catala-metadata
+déclaration structure Situation:
+  donnée naissance_defunt contenu date
+  donnée deces contenu date
+  donnée duree contenu entier
+  donnée base contenu argent
+  donnée base_taux_plein contenu argent
+  donnée surcote contenu argent
+  donnée mariages contenu liste de Rg_reversion.Mariage
+  donnée naissance contenu date
+  donnée effet contenu date
+  donnée calcul contenu date
+  donnée menage contenu booléen
+  donnée trimestre contenu Rg_reversion.Ressources
+  donnée annee contenu Rg_reversion.Ressources
+  donnée autres_reversions contenu argent
+  donnée en_attente contenu booléen
+  donnée derniere_pension contenu optionnel de date
+  donnée enfants contenu entier
+  donnée definitive contenu booléen
+  donnée reduit_definitif contenu optionnel de argent
+  donnée pensions contenu argent
+  donnée majorables contenu argent
+  donnée smic contenu argent
+  donnée pass contenu argent
+  donnée minimum_reversion contenu argent
+  donnée plafond_majoration contenu argent
+
+déclaration mariage contenu Rg_reversion.Mariage
+  dépend de debut contenu date, fin contenu date, le_sien contenu booléen
+  égal à Rg_reversion.Mariage {
+    -- debut: debut
+    -- fin: fin
+    -- est_celui_du_beneficiaire: le_sien
+  }
+
+# Ressources sans revenu d'activité abattable.
+déclaration autres contenu Rg_reversion.Ressources
+  dépend de m contenu argent
+  égal à Rg_reversion.Ressources { -- activite_abattable: 0 € -- autres: m }
+
+déclaration situation_de_base contenu Situation
+  égal à Situation {
+    -- naissance_defunt: |1955-03-10|
+    -- deces: |2026-05-20|
+    -- duree: 160
+    -- base: 1 000 €
+    -- base_taux_plein: 1 000 €
+    -- surcote: 0 €
+    -- mariages: [mariage de |1980-06-12|, |2026-05-20|, vrai]
+    -- naissance: |1960-08-05|
+    -- effet: |2026-06-01|
+    -- calcul: |2026-06-01|
+    -- menage: faux
+    -- trimestre: autres de 2 700 €
+    -- annee: autres de 10 800 €
+    -- autres_reversions: 0 €
+    -- en_attente: faux
+    -- derniere_pension: Présent contenu |2022-09-01|
+    -- enfants: 2
+    -- definitive: faux
+    -- reduit_definitif: Absent
+    -- pensions: 2 700 €
+    -- majorables: 0 €
+    -- smic: 12,02 €
+    -- pass: 48 060 €
+    -- minimum_reversion: 4 019,13 €
+    -- plafond_majoration: 3 020,07 €
+  }
+
+# Appel de `ReversionRg` sur une situation, au droit en vigueur.
+déclaration champ d'application Calcul:
+  entrée s contenu Situation
+  résultat r contenu Rg_reversion.ReversionRg
+```
+
+```catala
+champ d'application Calcul:
+  définition r égal à résultat de Rg_reversion.ReversionRg avec {
+    -- date_naissance_defunt: s.naissance_defunt
+    -- date_deces: s.deces
+    -- duree_assurance_defunt: s.duree
+    -- pension_base: s.base
+    -- pension_base_taux_plein: s.base_taux_plein
+    -- montant_surcote: s.surcote
+    -- mariages: s.mariages
+    -- date_naissance: s.naissance
+    -- date_effet: s.effet
+    -- date_calcul: s.calcul
+    -- en_menage: s.menage
+    -- ressources_trimestre: s.trimestre
+    -- ressources_annee: s.annee
+    -- autres_reversions: s.autres_reversions
+    -- droits_personnels_en_attente: s.en_attente
+    -- date_derniere_pension_personnelle: s.derniere_pension
+    -- nombre_enfants_eus: s.enfants
+    -- reversion_definitive: s.definitive
+    -- montant_reduit_definitif: s.reduit_definitif
+    -- pensions_trimestre: s.pensions
+    -- reversions_majorables_trimestre: s.majorables
+    -- smic_horaire_1er_janvier: s.smic
+    -- plafond_annuel: s.pass
+    -- minimum_annuel: s.minimum_reversion
+    -- plafond_trimestriel_majoration: s.plafond_majoration
+  }
+```
+
+## Cas 1 : conjoint survivant seul, sous le plafond
+
+- Part : 54 % × 1 000 € = 540 €, au-dessus du minimum (334,93 €) et sous le maximum
+  (1 081,35 €).
+- Ressources : 2 700 € / 3 = 900 € ; 900 + 540 = 1 440 €, sous 2 083,47 €.
+- Réversion : 540 €. À 65 ans, pas de majoration de 11,1 % ; deux enfants, pas de
+  majoration de 10 %.
+- Décès le 20 mai : effet au plus tôt le 1er juin 2026. La dernière pension personnelle a
+  plus de trois mois : la réversion est définitive dès son effet.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestSousLePlafond:
+  résultat r contenu Rg_reversion.ReversionRg
+```
+
+```catala
+champ d'application TestSousLePlafond:
+  définition r égal à (résultat de Calcul avec { -- s: situation_de_base }).r
+  assertion r.date_effet_recevable et r.ressources_admises et non r.reduite
+  assertion (r.date_effet_au_plus_tot = |2026-06-01|)
+  assertion (r.plafond_ressources = 25 001,60 €)
+  assertion (r.maximum_annuel = 12 976,20 €)
+  assertion (r.montant_avant_ressources = 540 €)
+  assertion (r.montant_apres_ressources = 540 €)
+  assertion (r.montant = 540 €)
+  assertion (r.majoration_enfants = 0 €)
+  assertion (r.majoration_reversion = 0 €)
+  assertion (r.pension_mensuelle = 540 €)
+  assertion (r.date_definitive = Présent contenu |2026-06-01|)
+```
+
+## Cas 2 : 54 et 55 ans
+
+Décès le 10 mars 2026. Le survivant, né le 15 juin 1971, a 54 ans ; il a 55 ans le 15 juin
+2026. L'effet est possible le 1er juillet 2026, pas avant. Né le 1er juillet 1971, il
+l'obtient aussi le 1er juillet ; né le 2, le 1er août. Il n'a encore demandé aucune
+pension : la date définitive est inconnue.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestAge:
+  interne s contenu Situation
+  résultat a_54_ans contenu Rg_reversion.ReversionRg
+  résultat veille contenu Rg_reversion.ReversionRg
+  résultat a_55_ans contenu Rg_reversion.ReversionRg
+  résultat ne_le_premier contenu Rg_reversion.ReversionRg
+  résultat ne_le_deux contenu Rg_reversion.ReversionRg
+```
+
+```catala
+champ d'application TestAge:
+  définition s égal à situation_de_base mais en remplaçant {
+    -- deces: |2026-03-10|
+    -- naissance: |1971-06-15|
+    -- en_attente: vrai
+    -- derniere_pension: Absent
+    -- effet: |2026-07-01|
+    -- calcul: |2026-07-01|
+  }
+  définition a_54_ans égal à
+    (résultat de Calcul avec { -- s: s mais en remplaçant { -- effet: |2026-04-01| -- calcul: |2026-04-01| } }).r
+  définition veille égal à
+    (résultat de Calcul avec { -- s: s mais en remplaçant { -- effet: |2026-06-01| -- calcul: |2026-06-01| } }).r
+  définition a_55_ans égal à (résultat de Calcul avec { -- s: s }).r
+  définition ne_le_premier égal à
+    (résultat de Calcul avec { -- s: s mais en remplaçant { -- naissance: |1971-07-01| } }).r
+  définition ne_le_deux égal à
+    (résultat de Calcul avec { -- s: s mais en remplaçant { -- naissance: |1971-07-02| } }).r
+  assertion non a_54_ans.date_effet_recevable
+  assertion (a_54_ans.date_effet_au_plus_tot = |2026-07-01|)
+  assertion (a_54_ans.montant_avant_ressources = 0 €)
+  assertion (a_54_ans.pension_mensuelle = 0 €)
+  assertion non veille.date_effet_recevable
+  assertion a_55_ans.date_effet_recevable
+  assertion (a_55_ans.pension_mensuelle = 540 €)
+  assertion (a_55_ans.date_definitive = Absent)
+  assertion ne_le_premier.date_effet_recevable
+  assertion (ne_le_premier.date_effet_au_plus_tot = |2026-07-01|)
+  assertion non ne_le_deux.date_effet_recevable
+  assertion (ne_le_deux.date_effet_au_plus_tot = |2026-08-01|)
+```
+
+## Cas 3 : ressources autour du plafond
+
+Quart du plafond : 25 001,60 € / 4 = 6 250,40 €.
+
+| Ressources, 3 mois | 12 mois | Calcul | Résultat |
+| -: | -: | :- | :- |
+| 6 250,40 € | 25 001,60 € | dépassement = 540 + 2 083,4667 − 2 083,4667 = 540 € | ouvert, 0 € |
+| 6 250,41 € | 25 001,61 € | au-dessus sur les deux périodes | rejet |
+| 6 250,41 € | 24 000 € | 2 000 € par mois ; dépassement = 456,5333 € ; 540 − 456,5333 | 83,47 € |
+
+La troisième situation, à la **révision** du 1er janvier 2027 : seuls comptent les trois
+derniers mois, donc 0 € (mêmes barèmes, par simplification).
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestRessources:
+  interne s contenu Situation
+  résultat au_plafond contenu Rg_reversion.ReversionRg
+  résultat rejet contenu Rg_reversion.ReversionRg
+  résultat douze_mois contenu Rg_reversion.ReversionRg
+  résultat revision contenu Rg_reversion.ReversionRg
+```
+
+```catala
+champ d'application TestRessources:
+  définition s égal à situation_de_base mais en remplaçant {
+    -- trimestre: autres de 6 250,41 €
+    -- annee: autres de 24 000 €
+  }
+  définition au_plafond égal à
+    (résultat de Calcul avec { -- s: s mais en remplaçant {
+         -- trimestre: autres de 6 250,40 €
+         -- annee: autres de 25 001,60 €
+       } }).r
+  définition rejet égal à
+    (résultat de Calcul avec { -- s: s mais en remplaçant { -- annee: autres de 25 001,61 € } }).r
+  définition douze_mois égal à (résultat de Calcul avec { -- s: s }).r
+  définition revision égal à
+    (résultat de Calcul avec { -- s: s mais en remplaçant { -- calcul: |2027-01-01| } }).r
+  assertion au_plafond.ressources_admises et au_plafond.reduite
+  assertion (au_plafond.montant_avant_ressources = 540 €)
+  assertion (au_plafond.montant = 0 €)
+  assertion non rejet.ressources_admises et non rejet.reduite
+  assertion (rejet.montant_avant_ressources = 540 €)
+  assertion (rejet.pension_mensuelle = 0 €)
+  assertion douze_mois.ressources_admises et douze_mois.reduite
+  assertion (douze_mois.montant_apres_ressources = 83,47 €)
+  assertion (douze_mois.pension_mensuelle = 83,47 €)
+  assertion non revision.ressources_admises
+  assertion (revision.pension_mensuelle = 0 €)
+```
+
+## Cas 4 : exemples de la circulaire n° 2005-17
+
+Barèmes de 2005 : SMIC horaire de 7,61 € (plafond de 15 828,80 € par an, soit
+1 319,0667 € par mois), minimum de 2 994,31 €, plafond de la sécurité sociale de
+30 192 €. Pension du défunt de 981,48 €, soit une réversion de 529,9992 €.
+
+- **§ 31** : salaire de 1 150 € par mois. Dépassement : 530 + 1 150 − 1 319,07 =
+  360,93 € ; réversion : 169,0667 €, soit 169,07 €. La circulaire trouve 169,06 €, car elle
+  tronque le plafond mensuel à 1 319,06 €.
+- **§ 1442** : salaires de 900, 910 et 910 €, 55 ans en janvier : seul février est
+  abattu. Ressources : 900 + 910 + 70 % × 910 = 2 447 €, soit 815,6667 € par mois.
+  Dépassement : 529,9992 + 815,6667 − 1 319,0667 = 26,5992 € ; réversion : 503,40 €.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestCirculaire2005:
+  interne s contenu Situation
+  résultat reduction contenu Rg_reversion.ReversionRg
+  résultat abattement contenu Rg_reversion.ReversionRg
+```
+
+```catala
+champ d'application TestCirculaire2005:
+  définition s égal à situation_de_base mais en remplaçant {
+    -- naissance_defunt: |1935-03-10|
+    -- deces: |2005-02-10|
+    -- mariages: [mariage de |1975-06-12|, |2005-02-10|, vrai]
+    -- naissance: |1950-01-15|
+    -- effet: |2005-03-01|
+    -- calcul: |2005-03-01|
+    -- en_attente: vrai
+    -- derniere_pension: Absent
+    -- base: 981,48 €
+    -- base_taux_plein: 981,48 €
+    -- trimestre: autres de 3 450 €
+    -- smic: 7,61 €
+    -- pass: 30 192 €
+    -- minimum_reversion: 2 994,31 €
+  }
+  définition reduction égal à (résultat de Calcul avec { -- s: s }).r
+  définition abattement égal à
+    (résultat de Calcul avec { -- s: s mais en remplaçant {
+         -- trimestre: Rg_reversion.Ressources { -- activite_abattable: 910 € -- autres: 1 810 € }
+       } }).r
+  assertion (reduction.plafond_ressources = 15 828,80 €)
+  assertion (reduction.montant_avant_ressources = 530 €)
+  assertion (reduction.pension_mensuelle = 169,07 €)
+  assertion (abattement.pension_mensuelle = 503,40 €)
+```
+
+## Cas 5 : survivant remis en couple
+
+Le nouveau conjoint gagne 2 000 € par mois. Ressources du ménage : 2 900 €, sous
+3 333,5467 € ; elles seraient au-dessus du plafond d'une personne seule. Dépassement :
+540 + 2 900 − 3 333,5467 = 106,4533 € ; réversion : 433,5467 €, soit 433,55 €.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestRemisEnCouple:
+  interne s contenu Situation
+  résultat menage contenu Rg_reversion.ReversionRg
+  résultat seul contenu Rg_reversion.ReversionRg
+```
+
+```catala
+champ d'application TestRemisEnCouple:
+  définition s égal à situation_de_base mais en remplaçant {
+    -- menage: vrai
+    -- trimestre: autres de 8 700 €
+    -- annee: autres de 34 800 €
+  }
+  définition menage égal à (résultat de Calcul avec { -- s: s }).r
+  définition seul égal à (résultat de Calcul avec { -- s: s mais en remplaçant { -- menage: faux } }).r
+  assertion (menage.plafond_ressources = 40 002,56 €)
+  assertion menage.ressources_admises et menage.reduite
+  assertion (menage.pension_mensuelle = 433,55 €)
+  assertion non seul.ressources_admises
+```
+
+## Cas 6 : deux ex-conjoints
+
+- Premier mariage, du 12 juin 1980 au 11 septembre 2000 : 20 ans, 2 mois et 30 jours, soit
+  242 mois.
+- Second mariage, du 1er octobre 2002 au 20 mai 2026 : 23 ans, 7 mois et 19 jours, soit
+  283 mois. Total : 525 mois.
+- Parts : 540 × 242 / 525 = 248,9143 € et 540 × 283 / 525 = 291,0857 €.
+- Au décès de l'ex-conjoint, le second reçoit tout : 540 €.
+- Pension du défunt de 3 000 € : la part du premier, 1 620 × 242 / 525 = 746,7429 €, est
+  ramenée au maximum réduit comme la durée du mariage : 1 081,35 × 242 / 525 =
+  498,4509 €.
+- Deux mariages de moins d'un mois : la moitié chacun, 270 €.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestDeuxExConjoints:
+  interne s contenu Situation
+  résultat premier contenu Rg_reversion.ReversionRg
+  résultat second contenu Rg_reversion.ReversionRg
+  résultat second_seul contenu Rg_reversion.ReversionRg
+  résultat premier_au_maximum contenu Rg_reversion.ReversionRg
+  résultat tres_courts contenu Rg_reversion.ReversionRg
+```
+
+```catala
+champ d'application TestDeuxExConjoints:
+  définition s égal à situation_de_base mais en remplaçant {
+    -- mariages: [
+         mariage de |1980-06-12|, |2000-09-11|, vrai;
+         mariage de |2002-10-01|, |2026-05-20|, faux ]
+  }
+  définition premier égal à (résultat de Calcul avec { -- s: s }).r
+  définition second égal à
+    (résultat de Calcul avec { -- s: s mais en remplaçant {
+         -- mariages: [
+              mariage de |1980-06-12|, |2000-09-11|, faux;
+              mariage de |2002-10-01|, |2026-05-20|, vrai ]
+       } }).r
+  définition second_seul égal à
+    (résultat de Calcul avec { -- s: s mais en remplaçant { -- mariages: [mariage de |2002-10-01|, |2026-05-20|, vrai] } }).r
+  définition premier_au_maximum égal à
+    (résultat de Calcul avec { -- s: s mais en remplaçant { -- base: 3 000 € -- base_taux_plein: 3 000 € } }).r
+  définition tres_courts égal à
+    (résultat de Calcul avec { -- s: s mais en remplaçant {
+         -- mariages: [
+              mariage de |2000-03-05|, |2000-03-25|, vrai;
+              mariage de |2026-05-01|, |2026-05-20|, faux ]
+       } }).r
+  assertion (premier.pension_mensuelle = 248,91 €)
+  assertion (second.pension_mensuelle = 291,09 €)
+  assertion (second_seul.pension_mensuelle = 540 €)
+  assertion (premier_au_maximum.montant_avant_ressources = 746,74 €)
+  assertion (premier_au_maximum.pension_mensuelle = 498,45 €)
+  assertion (premier_au_maximum.maximum_annuel = 12 976,20 €)
+  assertion (tres_courts.pension_mensuelle = 270 €)
+```
+
+## Cas 7 : décès avant l'âge du taux plein automatique
+
+Pension du défunt : 700 € avec décote, 750 € au taux plein. Mort le 20 mai 2026 :
+
+- né le 21 mai 1959, il allait avoir 67 ans le lendemain : 54 % × 750 = 405 € ;
+- né le 20 mai 1959, il a 67 ans ce jour-là : 54 % × 700 = 378 €.
+
+Le décès avant toute liquidation est aussi traité dans `test_rg_liquidation.catala_fr`
+(cas 18), qui donne la pension au taux plein.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestDecesAvantTauxPlein:
+  interne s contenu Situation
+  résultat avant contenu Rg_reversion.ReversionRg
+  résultat a_67_ans contenu Rg_reversion.ReversionRg
+```
+
+```catala
+champ d'application TestDecesAvantTauxPlein:
+  définition s égal à situation_de_base mais en remplaçant {
+    -- naissance_defunt: |1959-05-21|
+    -- base: 700 €
+    -- base_taux_plein: 750 €
+  }
+  définition avant égal à (résultat de Calcul avec { -- s: s }).r
+  définition a_67_ans égal à
+    (résultat de Calcul avec { -- s: s mais en remplaçant { -- naissance_defunt: |1959-05-20| } }).r
+  assertion (avant.pension_mensuelle = 405 €)
+  assertion (a_67_ans.pension_mensuelle = 378 €)
+```
+
+## Cas 8 : minimum au prorata
+
+Pension du défunt de 200 € : 54 % = 108 €.
+
+| Durée | Mariage | Minimum | Réversion |
+| -: | :- | :- | -: |
+| 45 trimestres | un seul | 334,9275 × 45 / 60 = 251,1956 € | 251,20 € |
+| 60 trimestres | un seul | 334,9275 € | 334,93 € |
+| 45 trimestres | 242 mois sur 525 | 251,1956 × 242 / 525 = 115,7892 € | 115,79 € |
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestMinimum:
+  interne s contenu Situation
+  résultat t45 contenu Rg_reversion.ReversionRg
+  résultat t60 contenu Rg_reversion.ReversionRg
+  résultat t45_partage contenu Rg_reversion.ReversionRg
+```
+
+```catala
+champ d'application TestMinimum:
+  définition s égal à situation_de_base mais en remplaçant {
+    -- base: 200 €
+    -- base_taux_plein: 200 €
+    -- duree: 45
+  }
+  définition t45 égal à (résultat de Calcul avec { -- s: s }).r
+  définition t60 égal à (résultat de Calcul avec { -- s: s mais en remplaçant { -- duree: 60 } }).r
+  définition t45_partage égal à
+    (résultat de Calcul avec { -- s: s mais en remplaçant {
+         -- mariages: [
+              mariage de |1980-06-12|, |2000-09-11|, vrai;
+              mariage de |2002-10-01|, |2026-05-20|, faux ]
+       } }).r
+  assertion (t45.montant_avant_ressources = 251,20 €)
+  assertion (t45.pension_mensuelle = 251,20 €)
+  assertion (t60.pension_mensuelle = 334,93 €)
+  assertion (t45_partage.pension_mensuelle = 115,79 €)
+```
+
+## Cas 9 : maximum et surcote
+
+Pension du défunt de 2 500 €, plus 100 € de surcote.
+
+- Avant ressources : 54 % × 2 600 = 1 404 €.
+- Maximum : 1 081,35 + 54 % × 100 = 1 135,35 €.
+- Sans autre ressource, 1 404 € est ramené à 1 135,35 €.
+- Avec 2 650,40 € de ressources en trois mois (883,4667 € par mois), le dépassement est de
+  1 404 + 883,4667 − 2 083,4667 = 204 €. La réduction précède le maximum : 1 200 €, ramenés à
+  1 135,35 €. L'ordre inverse donnerait 1 135,35 € aussi, mais sans réduction.
+- Avec 3 250,40 € (1 083,4667 € par mois), le dépassement est de 404 € : 1 000 €.
+  L'ordre inverse donnerait 1 135,35 − 135,35 = 1 000 € : la réduction laisse toujours la
+  somme au plafond.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestMaximum:
+  interne s contenu Situation
+  résultat sans_ressources contenu Rg_reversion.ReversionRg
+  résultat reduite_puis_plafonnee contenu Rg_reversion.ReversionRg
+  résultat sous_le_maximum contenu Rg_reversion.ReversionRg
+```
+
+```catala
+champ d'application TestMaximum:
+  définition s égal à situation_de_base mais en remplaçant {
+    -- base: 2 500 €
+    -- base_taux_plein: 2 500 €
+    -- surcote: 100 €
+    -- trimestre: autres de 0 €
+    -- annee: autres de 0 €
+  }
+  définition sans_ressources égal à (résultat de Calcul avec { -- s: s }).r
+  définition reduite_puis_plafonnee égal à
+    (résultat de Calcul avec { -- s: s mais en remplaçant { -- trimestre: autres de 2 650,40 € } }).r
+  définition sous_le_maximum égal à
+    (résultat de Calcul avec { -- s: s mais en remplaçant { -- trimestre: autres de 3 250,40 € } }).r
+  assertion (sans_ressources.montant_avant_ressources = 1 404 €)
+  assertion non sans_ressources.reduite
+  assertion (sans_ressources.pension_mensuelle = 1 135,35 €)
+  assertion reduite_puis_plafonnee.reduite
+  assertion (reduite_puis_plafonnee.montant_apres_ressources = 1 200 €)
+  assertion (reduite_puis_plafonnee.pension_mensuelle = 1 135,35 €)
+  assertion (sous_le_maximum.pension_mensuelle = 1 000 €)
+```
+
+## Cas 10 : majoration de 10 % pour enfants
+
+- Trois enfants : 540 + 54 = 594 €.
+- Exemple de la circulaire n° 2022-26, § 3.5 (2018, plafond de la sécurité sociale de
+  39 732 €) : réversion calculée de 1 100 €, ramenée à 893,97 € ; majoration de 89,40 €,
+  total de 983,37 €. Pension du défunt : 2 037,04 €, car 54 % de ce montant font
+  1 100,0016 €.
+- **Plancher** : réversion réduite à 83,47 € (cas 3). 10 % font 8,35 €, moins qu'un
+  dixième du minimum : 334,9275 / 10 = 33,49 €. Total : 116,96 €.
+- Réversion ramenée à zéro : pas de majoration.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestMajorationEnfants:
+  interne s contenu Situation
+  résultat trois contenu Rg_reversion.ReversionRg
+  résultat circulaire contenu Rg_reversion.ReversionRg
+  résultat plancher contenu Rg_reversion.ReversionRg
+  résultat nulle contenu Rg_reversion.ReversionRg
+```
+
+```catala
+champ d'application TestMajorationEnfants:
+  définition s égal à situation_de_base mais en remplaçant { -- enfants: 3 }
+  définition trois égal à (résultat de Calcul avec { -- s: s }).r
+  définition circulaire égal à
+    (résultat de Calcul avec { -- s: s mais en remplaçant {
+         -- base: 2 037,04 €
+         -- base_taux_plein: 2 037,04 €
+         -- trimestre: autres de 0 €
+         -- pass: 39 732 €
+       } }).r
+  définition plancher égal à
+    (résultat de Calcul avec { -- s: s mais en remplaçant {
+         -- trimestre: autres de 6 250,41 €
+         -- annee: autres de 24 000 €
+       } }).r
+  définition nulle égal à
+    (résultat de Calcul avec { -- s: s mais en remplaçant { -- trimestre: autres de 6 250,40 € } }).r
+  assertion (trois.majoration_enfants = 54 €)
+  assertion (trois.pension_mensuelle = 594 €)
+  assertion (circulaire.montant_avant_ressources = 1 100 €)
+  assertion (circulaire.montant = 893,97 €)
+  assertion (circulaire.majoration_enfants = 89,40 €)
+  assertion (circulaire.pension_mensuelle = 983,37 €)
+  assertion (plancher.montant = 83,47 €)
+  assertion (plancher.majoration_enfants = 33,49 €)
+  assertion (plancher.pension_mensuelle = 116,96 €)
+  assertion (nulle.montant = 0 €)
+  assertion (nulle.pension_mensuelle = 0 €)
+```
+
+## Cas 11 : majoration de 11,1 %
+
+Le survivant, né le 1er juin 1959, a 67 ans le jour de l'effet.
+
+- **Entière** : 540 € × 11,1 % = 59,94 €. Total sur trois mois : 3 × (540 + 59,94) =
+  1 799,82 €, plus 900 € de pensions : 2 699,82 €, sous 3 020,07 €. Réversion : 599,94 €.
+- **Pas encore 67 ans** (né le 2 juin 1959), ou une pension personnelle reste à
+  demander : 540 €.
+- **Exemple de la circulaire n° 2022-26, § 3.6** : réversion de 300 €, réduite à 250 € ;
+  majoration de 11,1 % écrêtée à 20 € ; majoration pour enfants de 25 € ; total de 295 €. La
+  circulaire écrit 250 × 11,1 % = 27,25 € ; le produit exact est 27,75 €, sans effet ici.
+  - Pension du défunt : 555,56 €, soit 300,0024 € ; durée de 30 trimestres, pour un minimum
+    de 167,46 €.
+  - Ressources : 5 500,40 € en trois mois, soit 1 833,4667 € ; dépassement : 50,0024 €.
+  - Écrêtement de 7,75 € par mois, soit 23,25 € en trois mois : pensions de
+    3 020,07 + 23,25 − 3 × (250 + 25 + 27,75) = 2 135,07 €.
+- **Exemple de la circulaire n° 2010-15, § 3211**, montants multipliés par trois pour
+  passer au trimestre (plafond de 2 400 €). Réversions de 100 € (régime général) et 50 €
+  (régime agricole) ; pensions de 500 et 140 €.
+  - Total mensuel : 790 + 11,10 + 5,55 = 806,65 € ; dépassement de 6,65 €.
+  - Part du régime général : 100 / 150, soit 4,4333 € ; majoration : 6,67 €.
+  - Pension du défunt : 185,19 €, soit 100,0026 € ; durée de 10 trimestres (minimum de
+    55,82 €).
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestMajorationReversion:
+  interne s contenu Situation
+  résultat entiere contenu Rg_reversion.ReversionRg
+  résultat trop_jeune contenu Rg_reversion.ReversionRg
+  résultat en_attente contenu Rg_reversion.ReversionRg
+  résultat circulaire_2022 contenu Rg_reversion.ReversionRg
+  résultat circulaire_2010 contenu Rg_reversion.ReversionRg
+```
+
+```catala
+champ d'application TestMajorationReversion:
+  définition s égal à situation_de_base mais en remplaçant {
+    -- naissance: |1959-06-01|
+    -- trimestre: autres de 900 €
+    -- pensions: 900 €
+  }
+  définition entiere égal à (résultat de Calcul avec { -- s: s }).r
+  définition trop_jeune égal à
+    (résultat de Calcul avec { -- s: s mais en remplaçant { -- naissance: |1959-06-02| } }).r
+  définition en_attente égal à (résultat de Calcul avec { -- s: s mais en remplaçant { -- en_attente: vrai } }).r
+  définition circulaire_2022 égal à
+    (résultat de Calcul avec { -- s: s mais en remplaçant {
+         -- base: 555,56 €
+         -- base_taux_plein: 555,56 €
+         -- duree: 30
+         -- enfants: 3
+         -- trimestre: autres de 5 500,40 €
+         -- pensions: 2 135,07 €
+       } }).r
+  définition circulaire_2010 égal à
+    (résultat de Calcul avec { -- s: s mais en remplaçant {
+         -- base: 185,19 €
+         -- base_taux_plein: 185,19 €
+         -- duree: 10
+         -- trimestre: autres de 1 920 €
+         -- autres_reversions: 50 €
+         -- pensions: 2 070 €
+         -- majorables: 150 €
+         -- plafond_majoration: 2 400 €
+       } }).r
+  assertion (entiere.majoration_reversion = 59,94 €)
+  assertion (entiere.pension_mensuelle = 599,94 €)
+  assertion (trop_jeune.majoration_reversion = 0 €)
+  assertion (en_attente.majoration_reversion = 0 €)
+  assertion (circulaire_2022.montant_avant_ressources = 300 €)
+  assertion (circulaire_2022.montant = 250 €)
+  assertion (circulaire_2022.majoration_reversion = 20 €)
+  assertion (circulaire_2022.majoration_enfants = 25 €)
+  assertion (circulaire_2022.pension_mensuelle = 295 €)
+  assertion (circulaire_2010.montant = 100 €)
+  assertion (circulaire_2010.majoration_reversion = 6,67 €)
+```
+
+## Cas 12 : dernière révision et réversion définitive
+
+**Date** (circulaire n° 2005-17, § 322) :
+
+- dernière pension personnelle au 1er septembre 2026 : révisable jusqu'au 1er décembre 2026 ;
+- aucun droit propre, né le 17 août 1964 : âge d'ouverture de 63 ans (barème en vigueur en
+  juin 2026) le 17 août 2027, donc 1er septembre 2027. Calculée en janvier 2027, après la
+  loi de financement pour 2026 : 62 ans et 9 mois, le 17 mai 2027, donc 1er juin 2027.
+
+**Après cette date**, les ressources ne comptent plus (10 000 € en trois mois ici) :
+
+- jamais réduite : le montant entier, revalorisé, 540 € ;
+- réduite à titre définitif à 90 € : 90 €, sans comparaison au minimum de 334,93 €.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestDefinitive:
+  interne s contenu Situation
+  interne sans_droit contenu Situation
+  résultat trois_mois contenu Rg_reversion.ReversionRg
+  résultat sans_droit_2026 contenu Rg_reversion.ReversionRg
+  résultat sans_droit_2027 contenu Rg_reversion.ReversionRg
+  résultat entiere contenu Rg_reversion.ReversionRg
+  résultat reduite contenu Rg_reversion.ReversionRg
+```
+
+```catala
+champ d'application TestDefinitive:
+  définition s égal à situation_de_base mais en remplaçant {
+    -- calcul: |2027-01-01|
+    -- definitive: vrai
+    -- trimestre: autres de 10 000 €
+    -- annee: autres de 40 000 €
+  }
+  définition sans_droit égal à situation_de_base mais en remplaçant {
+    -- naissance: |1964-08-17|
+    -- derniere_pension: Absent
+  }
+  définition trois_mois égal à
+    (résultat de Calcul avec { -- s: situation_de_base mais en remplaçant {
+         -- derniere_pension: Présent contenu |2026-09-01|
+       } }).r
+  définition sans_droit_2026 égal à (résultat de Calcul avec { -- s: sans_droit }).r
+  définition sans_droit_2027 égal à
+    (résultat de Calcul avec { -- s: sans_droit mais en remplaçant { -- calcul: |2027-01-01| } }).r
+  définition entiere égal à (résultat de Calcul avec { -- s: s }).r
+  définition reduite égal à
+    (résultat de Calcul avec { -- s: s mais en remplaçant { -- reduit_definitif: Présent contenu 90 € } }).r
+  assertion (trois_mois.date_definitive = Présent contenu |2026-12-01|)
+  assertion (sans_droit_2026.date_definitive = Présent contenu |2027-09-01|)
+  assertion (sans_droit_2027.date_definitive = Présent contenu |2027-06-01|)
+  assertion entiere.ressources_admises et non entiere.reduite
+  assertion (entiere.pension_mensuelle = 540 €)
+  assertion reduite.ressources_admises et reduite.reduite
+  assertion (reduite.montant_apres_ressources = 90 €)
+  assertion (reduite.pension_mensuelle = 90 €)
+```
+
+## Cas 13 : deux réversions
+
+Le survivant reçoit deux réversions, de 540 € et 360 € avant réduction, et 1 800 € par mois
+d'autres ressources. Dépassement : 540 + 360 + 1 800 − 2 083,4667 = 616,5333 €.
+
+- Première : 540 − 616,5333 × 540 / 900 = 540 − 369,92 = 170,08 €.
+- Seconde : 360 − 616,5333 × 360 / 900 = 360 − 246,6133 = 113,39 €. Pension du défunt :
+  666,67 €.
+- Total : 283,47 € = 2 083,47 − 1 800 €.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestDeuxReversions:
+  interne s contenu Situation
+  résultat premiere contenu Rg_reversion.ReversionRg
+  résultat seconde contenu Rg_reversion.ReversionRg
+```
+
+```catala
+champ d'application TestDeuxReversions:
+  définition s égal à situation_de_base mais en remplaçant { -- trimestre: autres de 5 400 € }
+  définition premiere égal à
+    (résultat de Calcul avec { -- s: s mais en remplaçant { -- autres_reversions: 360 € } }).r
+  définition seconde égal à
+    (résultat de Calcul avec { -- s: s mais en remplaçant {
+         -- base: 666,67 €
+         -- base_taux_plein: 666,67 €
+         -- autres_reversions: 540 €
+       } }).r
+  assertion (premiere.pension_mensuelle = 170,08 €)
+  assertion (seconde.montant_avant_ressources = 360 €)
+  assertion (seconde.pension_mensuelle = 113,39 €)
+```
+
+## Cas 14 : réformes
+
+**Réformes fictives**, avec 30 000 € de ressources en trois mois quand le plafond est en
+cause :
+
+- plafond supprimé à compter du 1er janvier 2028 : la réversion du 1er juin 2026 est refusée ;
+  celle du 1er janvier 2028 vaut 540 € (décès le 20 décembre 2027, mêmes barèmes) ;
+- âge porté à 57 ans pour les effets à compter du 1er janvier 2026 : né le 15 juin 1971, le
+  survivant peut l'obtenir le 1er juillet 2028. Si la réforme ne vise que les effets à compter
+  du 1er août 2026, il garde le 1er juillet 2026. Si elle abaisse l'âge à 50 ans à compter de
+  cette date, il garde aussi le 1er juillet ; né le 15 juin 1975, il aurait 55 ans en
+  2030 et l'obtient le 1er août 2026 ;
+- taux de 60 % : 600 €, et un maximum de 60 % × 50 % × 48 060 = 14 418 € par an.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestReformes:
+  interne sans_plafond contenu Rg_reversion.ReversionRg
+  résultat avant_2028 contenu booléen
+  résultat apres_2028 contenu argent
+  résultat age_57 contenu date
+  résultat age_57_plus_tard contenu date
+  résultat age_50 contenu date
+  résultat age_50_plus_jeune contenu date
+  résultat taux_60 contenu Rg_reversion.ReversionRg
+```
+
+```catala-metadata
+# Même appel que `Calcul`, avec les leviers utilisés ici.
+déclaration champ d'application CalculReforme:
+  entrée s contenu Situation
+  entrée taux contenu décimal
+  entrée age contenu durée
+  entrée plafond contenu booléen
+  entrée a_partir_du contenu date
+  résultat r contenu Rg_reversion.ReversionRg
+```
+
+```catala
+champ d'application CalculReforme:
+  définition r égal à résultat de Rg_reversion.ReversionRg avec {
+    -- date_naissance_defunt: s.naissance_defunt
+    -- date_deces: s.deces
+    -- duree_assurance_defunt: s.duree
+    -- pension_base: s.base
+    -- pension_base_taux_plein: s.base_taux_plein
+    -- montant_surcote: s.surcote
+    -- mariages: s.mariages
+    -- date_naissance: s.naissance
+    -- date_effet: s.effet
+    -- date_calcul: s.calcul
+    -- en_menage: s.menage
+    -- ressources_trimestre: s.trimestre
+    -- ressources_annee: s.annee
+    -- autres_reversions: s.autres_reversions
+    -- droits_personnels_en_attente: s.en_attente
+    -- date_derniere_pension_personnelle: s.derniere_pension
+    -- nombre_enfants_eus: s.enfants
+    -- reversion_definitive: s.definitive
+    -- montant_reduit_definitif: s.reduit_definitif
+    -- pensions_trimestre: s.pensions
+    -- reversions_majorables_trimestre: s.majorables
+    -- smic_horaire_1er_janvier: s.smic
+    -- plafond_annuel: s.pass
+    -- minimum_annuel: s.minimum_reversion
+    -- plafond_trimestriel_majoration: s.plafond_majoration
+    -- taux_reversion: taux
+    -- age_reversion: age
+    -- plafond_de_ressources_applique: plafond
+    -- reforme_effet_a_partir_du: a_partir_du
+  }
+```
+
+```catala
+champ d'application TestReformes:
+  définition sans_plafond égal à
+    (résultat de CalculReforme avec {
+       -- s: situation_de_base mais en remplaçant {
+         -- trimestre: autres de 30 000 €
+         -- annee: autres de 120 000 €
+         -- deces: |2027-12-20|
+         -- effet: |2028-01-01|
+         -- calcul: |2028-01-01|
+       }
+       -- taux: 54 % -- age: 55 an -- plafond: faux -- a_partir_du: |2028-01-01|
+     }).r
+  définition avant_2028 égal à
+    ((résultat de CalculReforme avec {
+       -- s: situation_de_base mais en remplaçant {
+         -- trimestre: autres de 30 000 €
+         -- annee: autres de 120 000 €
+       }
+       -- taux: 54 % -- age: 55 an -- plafond: faux -- a_partir_du: |2028-01-01|
+     }).r).ressources_admises
+  définition apres_2028 égal à sans_plafond.pension_mensuelle
+  définition age_57 égal à
+    ((résultat de CalculReforme avec {
+       -- s: situation_de_base mais en remplaçant { -- naissance: |1971-06-15| }
+       -- taux: 54 % -- age: 57 an -- plafond: vrai -- a_partir_du: |2026-01-01|
+     }).r).date_effet_au_plus_tot
+  définition age_57_plus_tard égal à
+    ((résultat de CalculReforme avec {
+       -- s: situation_de_base mais en remplaçant { -- naissance: |1971-06-15| }
+       -- taux: 54 % -- age: 57 an -- plafond: vrai -- a_partir_du: |2026-08-01|
+     }).r).date_effet_au_plus_tot
+  définition age_50 égal à
+    ((résultat de CalculReforme avec {
+       -- s: situation_de_base mais en remplaçant { -- naissance: |1971-06-15| }
+       -- taux: 54 % -- age: 50 an -- plafond: vrai -- a_partir_du: |2026-08-01|
+     }).r).date_effet_au_plus_tot
+  définition age_50_plus_jeune égal à
+    ((résultat de CalculReforme avec {
+       -- s: situation_de_base mais en remplaçant { -- naissance: |1975-06-15| }
+       -- taux: 54 % -- age: 50 an -- plafond: vrai -- a_partir_du: |2026-08-01|
+     }).r).date_effet_au_plus_tot
+  définition taux_60 égal à
+    (résultat de CalculReforme avec {
+       -- s: situation_de_base
+       -- taux: 60 % -- age: 55 an -- plafond: vrai -- a_partir_du: |2026-06-01|
+     }).r
+  assertion non avant_2028
+  assertion sans_plafond.ressources_admises et non sans_plafond.reduite
+  assertion (apres_2028 = 540 €)
+  assertion (age_57 = |2028-07-01|)
+  assertion (age_57_plus_tard = |2026-07-01|)
+  assertion (age_50 = |2026-07-01|)
+  assertion (age_50_plus_jeune = |2026-08-01|)
+  assertion (taux_60.pension_mensuelle = 600 €)
+  assertion (taux_60.maximum_annuel = 14 418 €)
+```

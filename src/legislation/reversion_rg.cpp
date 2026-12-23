@@ -1,0 +1,766 @@
+#include "microsim/legislation/reversion_rg.hpp"
+
+#include "tranches.hpp"
+
+#include "microsim/calendar.hpp"
+#include "microsim/macro/hypotheses.hpp"
+
+#include <algorithm>
+#include <chrono>
+#include <cstddef>
+#include <numeric>
+
+namespace microsim::legislation {
+
+namespace {
+
+using std::chrono::months;
+
+/// Premier jour du mois qui suit le décès : effet possible de la réversion (R. 353-7
+/// CSS), et du report de la part d'un ayant droit (L. 353-3).
+[[nodiscard]] Date mois_suivant(Date deces) noexcept {
+    return first_of_month_plus(deces, months{1});
+}
+
+/// Nombre de 1ers du mois dans [from, to), deux 1ers du mois ; 0 si to <= from.
+[[nodiscard]] std::int64_t nombre_de_mois(Date from, Date to) noexcept {
+    if (to <= from) {
+        return 0;
+    }
+    const std::chrono::year_month_day a{from};
+    const std::chrono::year_month_day b{to};
+    return ((b.year() / b.month()) - (a.year() / a.month())).count();
+}
+
+struct Mariage {
+    Date debut;
+    Date fin;
+    AyantDroit ayant_droit;
+};
+
+struct Ressources {
+    Cents activite_abattable{0};
+    Cents autres{0};
+};
+
+/// Une ligne de reversion_rg, avant sa mise en colonnes.
+struct Ligne {
+    std::size_t dossier;
+    Date date_effet;
+    Date date_calcul;
+    EtatReversion etat = EtatReversion::Revisable;
+    SituationFamiliale situation = SituationFamiliale::Seul;
+    Ressources trimestre;
+    Ressources annee;
+    DroitsPersonnels droits_personnels = DroitsPersonnels::EnAttente;
+    std::optional<Date> derniere_pension;
+    Cents pensions_trimestre{0};
+    // Autres réversions du même bénéficiaire, à la même date.
+    Cents autres_reversions{0};
+    Cents reversions_trimestre{0};   // majorations de 10 % comprises
+    Cents majorables_trimestre{0};
+    /// Les mariages se lisent à cette date ; sauf pour un report, c'est la date de calcul.
+    Date date_mariages;
+};
+
+struct Sortie {
+    StatutReversion statut;
+    Date au_plus_tot;
+    Cents avant_ressources;
+    Cents apres_ressources;
+    Cents montant;
+    Cents majoration_enfants;
+    Cents pension;
+    std::optional<Date> definitive;
+};
+
+/// Colonnes d'un lot de reversion_rg.
+class Lot {
+public:
+    void ajouter(const FaitsReversion& faits, const DossierReversion& d, const Ligne& l) {
+        person_.push_back(d.beneficiaire);
+        naissance_defunt_.push_back(faits.birth[d.defunt]);
+        const Date deces = *faits.death[d.defunt];
+        deces_.push_back(deces);
+        duree_.push_back(d.duree_assurance);
+        base_.push_back(d.base);
+        base_taux_plein_.push_back(d.base_taux_plein);
+        surcote_.push_back(d.surcote);
+        for (const UnionId u : faits.unions_de[d.defunt]) {
+            const std::optional<Date> mariage = faits.unions.marriage[u];
+            if (!mariage) {
+                continue;
+            }
+            const PersonId x = faits.unions.a[u] == d.defunt ? faits.unions.b[u] : faits.unions.a[u];
+            const std::optional<Date> mort = faits.death[x];
+            if (x != d.beneficiaire && mort && mois_suivant(*mort) <= l.date_mariages) {
+                continue;  // sa part est reportée sur les autres
+            }
+            debut_.push_back(*mariage);
+            fin_.push_back(std::min(faits.unions.end[u].value_or(deces), deces));
+            ayant_droit_.push_back(x == d.beneficiaire ? AyantDroit::Beneficiaire : AyantDroit::Autre);
+        }
+        offsets_.push_back(static_cast<std::uint32_t>(debut_.size()));
+        naissance_.push_back(faits.birth[d.beneficiaire]);
+        effet_.push_back(l.date_effet);
+        calcul_.push_back(l.date_calcul);
+        situation_.push_back(l.situation);
+        t_activite_.push_back(l.trimestre.activite_abattable);
+        t_autres_.push_back(l.trimestre.autres);
+        a_activite_.push_back(l.annee.activite_abattable);
+        a_autres_.push_back(l.annee.autres);
+        autres_reversions_.push_back(l.autres_reversions);
+        droits_.push_back(l.droits_personnels);
+        derniere_.push_back(l.derniere_pension);
+        enfants_.push_back(d.enfants_eus);
+        etat_.push_back(l.etat);
+        reduit_.push_back(d.montant_reduit);
+        pensions_.push_back(l.pensions_trimestre + l.reversions_trimestre);
+        majorables_.push_back(l.majorables_trimestre);
+    }
+
+    [[nodiscard]] BatchResult executer(const ContexteRg& ctx) {
+        const std::size_t n = person_.size();
+        statut_.assign(n, StatutReversion::EffetTropTot);
+        au_plus_tot_.assign(n, Date{});
+        definitive_.assign(n, std::nullopt);
+        for (std::vector<Cents>* c : {&plafond_, &maximum_, &avant_, &apres_, &montant_, &maj_enfants_,
+                                      &maj_reversion_, &pension_}) {
+            c->assign(n, Cents{0});
+        }
+        if (n == 0) {
+            return {};
+        }
+        // Offsets de chaque tranche ramenés à 0, calculés avant la région parallèle.
+        std::vector<std::uint32_t> offsets;
+        for (std::size_t debut = 0; debut < n; debut += kTrancheCatala) {
+            for (std::size_t j = debut; j <= std::min(n, debut + kTrancheCatala); ++j) {
+                offsets.push_back(offsets_[j] - offsets_[debut]);
+            }
+        }
+        return par_tranches(n, kTrancheCatala, [&](std::size_t debut, std::size_t fin) {
+            const std::size_t m = fin - debut;
+            const auto in = [&](const auto& v) { return std::span{v}.subspan(debut, m); };
+            const auto out = [&](auto& v) { return std::span{v}.subspan(debut, m); };
+            const std::size_t premier = offsets_[debut];
+            const std::size_t mariages = offsets_[fin] - premier;
+            return ctx.backend.reversion_rg(
+                ReversionRgIn{in(person_), in(naissance_defunt_), in(deces_), in(duree_), in(base_),
+                              in(base_taux_plein_), in(surcote_),
+                              MariagesRg{std::span<const std::uint32_t>{offsets}.subspan(
+                                             debut + debut / kTrancheCatala, m + 1),
+                                         std::span<const Date>{debut_}.subspan(premier, mariages),
+                                         std::span<const Date>{fin_}.subspan(premier, mariages),
+                                         std::span<const AyantDroit>{ayant_droit_}.subspan(premier, mariages)},
+                              in(naissance_), in(effet_), in(calcul_), in(situation_),
+                              RessourcesRg{in(t_activite_), in(t_autres_)},
+                              RessourcesRg{in(a_activite_), in(a_autres_)}, in(autres_reversions_), in(droits_),
+                              in(derniere_), in(enfants_), in(etat_), in(reduit_), in(pensions_), in(majorables_)},
+                ReversionRgOut{out(statut_), out(au_plus_tot_), out(plafond_), out(maximum_), out(avant_),
+                               out(apres_), out(montant_), out(maj_enfants_), out(maj_reversion_), out(pension_),
+                               out(definitive_)});
+        });
+    }
+
+    [[nodiscard]] Sortie sortie(std::size_t i) const noexcept {
+        return Sortie{statut_[i],  au_plus_tot_[i],  avant_[i],   apres_[i],
+                      montant_[i], maj_enfants_[i], pension_[i], definitive_[i]};
+    }
+
+private:
+    std::vector<PersonId> person_;
+    std::vector<Date> naissance_defunt_, deces_;
+    std::vector<Trimestres> duree_;
+    std::vector<Cents> base_, base_taux_plein_, surcote_;
+    std::vector<std::uint32_t> offsets_{0};
+    std::vector<Date> debut_, fin_;
+    std::vector<AyantDroit> ayant_droit_;
+    std::vector<Date> naissance_, effet_, calcul_;
+    std::vector<SituationFamiliale> situation_;
+    std::vector<Cents> t_activite_, t_autres_, a_activite_, a_autres_, autres_reversions_;
+    std::vector<DroitsPersonnels> droits_;
+    std::vector<std::optional<Date>> derniere_;
+    std::vector<NombreEnfants> enfants_;
+    std::vector<EtatReversion> etat_;
+    std::vector<Cents> reduit_, pensions_, majorables_;
+
+    std::vector<StatutReversion> statut_;
+    std::vector<Date> au_plus_tot_;
+    std::vector<Cents> plafond_, maximum_, avant_, apres_, montant_, maj_enfants_, maj_reversion_, pension_;
+    std::vector<std::optional<Date>> definitive_;
+};
+
+/// Au moins un trimestre au régime général, à la fin de t.
+[[nodiscard]] bool assure(const FaitsReversion& f, PersonId p, Year t) noexcept {
+    return std::ranges::any_of(f.droits_de[p], [&](DroitsRgId r) {
+        return f.dr.annee[r] <= t && f.dr.trimestres_cotises[r] + f.dr.trimestres_assimiles[r] > Trimestres{0};
+    });
+}
+
+class Annee {
+public:
+    Annee(const ContexteRg& ctx, const FaitsReversion& faits, const PensionsPropresRg& propres, Year t,
+          std::span<DossierReversion> dossiers)
+        : ctx_{ctx},
+          f_{faits},
+          propres_{propres},
+          t_{t},
+          debut_{first_day_of(t)},
+          fin_{first_day_of(t + std::chrono::years{1})},
+          d_{dossiers},
+          depuis_(dossiers.size(), debut_),
+          essai_(dossiers.size()) {
+        // Dossiers des bénéficiaires vivants, regroupés par bénéficiaire.
+        for (std::size_t k = 0; k < d_.size(); ++k) {
+            if (vivant_le(f_.death[d_[k].beneficiaire], debut_)) {
+                ordre_.push_back(k);
+                d_[k].servi_annee = Cents{0};
+                if (d_[k].etat == EtatDroitReversion::EnAttente) {
+                    const Date premier = std::max({mois_suivant(*f_.death[d_[k].defunt]), debut_, kPremiereReversion});
+                    essai_[k] = premier < fin_ ? std::optional<Date>{premier} : std::nullopt;
+                }
+            }
+        }
+        std::ranges::sort(ordre_, [&](std::size_t x, std::size_t y) {
+            return d_[x].beneficiaire != d_[y].beneficiaire ? d_[x].beneficiaire < d_[y].beneficiaire
+                                                           : d_[x].defunt < d_[y].defunt;
+        });
+        for (std::size_t i = 0; i < ordre_.size();) {
+            std::size_t j = i + 1;
+            while (j < ordre_.size() && d_[ordre_[j]].beneficiaire == d_[ordre_[i]].beneficiaire) {
+                ++j;
+            }
+            groupes_.push_back({i, j, debut_ - std::chrono::days{1}});
+            i = j;
+        }
+    }
+
+    [[nodiscard]] EchecsReversion run() {
+        // 1. Au fil de l'année : à chaque tour, la prochaine date de chaque bénéficiaire.
+        for (;;) {
+            lignes_.clear();
+            for (Groupe& g : groupes_) {
+                if (const std::optional<Date> d = prochaine_date(g)) {
+                    g.examine = *d;
+                    preparer(g, *d);
+                }
+            }
+            if (lignes_.empty()) {
+                break;
+            }
+            if (!liquider_defunts() || !examiner()) {
+                return std::move(echecs_);
+            }
+        }
+        // 2. Mensualités servies jusqu'à la fin de l'année ou au décès.
+        for (const std::size_t k : ordre_) {
+            verser(k, fin_);
+        }
+        // 3. Au 1er janvier suivant : revalorisation, puis réexamen des droits ouverts.
+        if (!revaloriser()) {
+            return std::move(echecs_);
+        }
+        lignes_.clear();
+        for (const Groupe& g : groupes_) {
+            if (vivant_le(f_.death[beneficiaire(g)], fin_)) {
+                preparer(g, fin_);
+            }
+        }
+        static_cast<void>(examiner());
+        return std::move(echecs_);
+    }
+
+private:
+    /// Dossiers ordre_[debut, fin) d'un bénéficiaire ; dernière date examinée.
+    struct Groupe {
+        std::size_t debut;
+        std::size_t fin;
+        Date examine;
+    };
+
+    [[nodiscard]] PersonId beneficiaire(const Groupe& g) const noexcept { return d_[ordre_[g.debut]].beneficiaire; }
+
+    [[nodiscard]] static bool ouvert(const DossierReversion& d) noexcept {
+        return d.etat != EtatDroitReversion::EnAttente && d.etat != EtatDroitReversion::Eteinte;
+    }
+
+    /// Prochaine date de l'année où un dossier du groupe doit être calculé.
+    [[nodiscard]] std::optional<Date> prochaine_date(const Groupe& g) const {
+        const PersonId p = beneficiaire(g);
+        std::optional<Date> best;
+        const auto proposer = [&](std::optional<Date> x) {
+            if (x && *x > g.examine && *x >= debut_ && *x < fin_ && vivant_le(f_.death[p], *x) &&
+                (!best || *x < *best)) {
+                best = x;
+            }
+        };
+        const PensionPropreRg* propre = propres_.de(p);
+        for (std::size_t i = g.debut; i < g.fin; ++i) {
+            const std::size_t k = ordre_[i];
+            const DossierReversion& d = d_[k];
+            if (d.etat == EtatDroitReversion::EnAttente) {
+                proposer(essai_[k]);
+                continue;
+            }
+            if (!ouvert(d)) {
+                continue;
+            }
+            if (d.etat == EtatDroitReversion::Revisable) {
+                proposer(propre != nullptr ? std::optional<Date>{propre->effet} : std::nullopt);
+                proposer(d.date_definitive);
+            }
+            pour_autres_ayants_droit(d, [&](Date mort) { proposer(mois_suivant(mort)); });
+        }
+        return best;
+    }
+
+    /// Décès des autres ayants droit du défunt.
+    template <class F>
+    void pour_autres_ayants_droit(const DossierReversion& d, const F& f) const {
+        for (const UnionId u : f_.unions_de[d.defunt]) {
+            const PersonId x = f_.unions.a[u] == d.defunt ? f_.unions.b[u] : f_.unions.a[u];
+            if (x != d.beneficiaire && f_.unions.marriage[u] && f_.death[x]) {
+                f(*f_.death[x]);
+            }
+        }
+    }
+
+    /// Lignes du groupe à la date x : ses droits ouverts, et les demandes prévues ce jour.
+    void preparer(const Groupe& g, Date x) {
+        const PersonId p = beneficiaire(g);
+        std::optional<Ligne> commun;
+        for (std::size_t i = g.debut; i < g.fin; ++i) {
+            const std::size_t k = ordre_[i];
+            const DossierReversion& d = d_[k];
+            const bool demande = d.etat == EtatDroitReversion::EnAttente && essai_[k] == x;
+            if (!demande && !ouvert(d)) {
+                continue;
+            }
+            const bool definitif = d.etat == EtatDroitReversion::DefinitiveEntiere ||
+                                   d.etat == EtatDroitReversion::DefinitiveReduite;
+            if (!commun) {
+                commun = situation(p, x);
+            }
+            Ligne l = *commun;
+            l.dossier = k;
+            l.date_effet = demande ? x : *d.date_effet;
+            l.etat = d.etat == EtatDroitReversion::DefinitiveEntiere   ? EtatReversion::DefinitiveEntiere
+                     : d.etat == EtatDroitReversion::DefinitiveReduite ? EtatReversion::DefinitiveReduite
+                                                                       : EtatReversion::Revisable;
+            if (!definitif) {
+                l.trimestre = ressources(p, x, months{3});
+                l.annee = demande ? ressources(p, x, months{12}) : Ressources{};
+            }
+            lignes_.push_back(l);
+        }
+    }
+
+    /// Ce qui ne dépend pas du défunt : ménage, droits propres, pensions du trimestre.
+    [[nodiscard]] Ligne situation(PersonId p, Date x) const {
+        Ligne l{};
+        l.date_calcul = x;
+        l.date_mariages = x;
+        l.situation = conjoint(p, x).is_valid() ? SituationFamiliale::EnMenage : SituationFamiliale::Seul;
+        const PensionPropreRg* propre = propres_.de(p);
+        if (!assure(f_, p, t_)) {
+            l.droits_personnels = DroitsPersonnels::Demandes;
+        } else if (propre != nullptr && propre->effet <= x) {
+            l.droits_personnels = DroitsPersonnels::Demandes;
+            l.derniere_pension = propre->effet;
+        }
+        if (propre != nullptr) {
+            l.pensions_trimestre = propre->montants.total * mois_servis(*propre, x, months{3});
+        }
+        return l;
+    }
+
+    /// Partenaire de p à la date x (marié ou non), ou invalide. Une union qui commence
+    /// ce jour-là ne compte pas : elle n'est pas encore connue au 1er janvier t+1.
+    [[nodiscard]] PersonId conjoint(PersonId p, Date x) const noexcept {
+        for (const UnionId u : f_.unions_de[p]) {
+            if (f_.unions.start[u] < x && (!f_.unions.end[u] || *f_.unions.end[u] > x)) {
+                return f_.unions.a[u] == p ? f_.unions.b[u] : f_.unions.a[u];
+            }
+        }
+        return PersonId::invalid();
+    }
+
+    /// Mensualités d'une pension dans les `m` mois qui précèdent x.
+    [[nodiscard]] static std::int64_t mois_servis(const PensionPropreRg& pension, Date x, months m) noexcept {
+        return nombre_de_mois(std::max(pension.effet, first_of_month_plus(x, -m)), x);
+    }
+
+    /// Salaires de [f.debut, f.fin), en euros courants de chaque année.
+    [[nodiscard]] Cents salaires(PersonId p, Fenetre f) const noexcept {
+        Cents total{0};
+        const auto eps = episodes_depuis(f_.ep, f_.episodes_de[p], f.debut);
+        for (Date a = f.debut; a < f.fin;) {
+            const Year y = year_of(a);
+            const Date b = std::min(f.fin, first_day_of(y + std::chrono::years{1}));
+            const double indice = ctx_.indices->couvre(y) ? ctx_.indices->salaire(y) : 1.0;
+            total += entree_acquisition_rg(bilan(f_.ep, eps, Fenetre{a, b}), indice).salaire_annuel;
+            a = b;
+        }
+        return total;
+    }
+
+    /// Pension personnelle retenue dans les ressources : sans la majoration de 10 %.
+    [[nodiscard]] Cents pension_retenue(PersonId p, Date x, months m) const noexcept {
+        const PensionPropreRg* pension = propres_.de(p);
+        if (pension == nullptr) {
+            return Cents{0};
+        }
+        const MontantsPensionRg& q = pension->montants;
+        return std::min(q.total, q.base + q.surcote) * mois_servis(*pension, x, m);
+    }
+
+    /// Ressources de p, et de son ménage, dans les `m` mois qui précèdent x (R. 353-1).
+    [[nodiscard]] Ressources ressources(PersonId p, Date x, months m) const {
+        const Fenetre fenetre{first_of_month_plus(x, -m), x};
+        const Date abattement = std::clamp(debut_abattement_activite(f_.birth[p]), fenetre.debut, fenetre.fin);
+        Ressources r;
+        r.activite_abattable = salaires(p, Fenetre{abattement, fenetre.fin});
+        r.autres = salaires(p, Fenetre{fenetre.debut, abattement}) + pension_retenue(p, x, m);
+        if (const PersonId c = conjoint(p, x); c.is_valid()) {
+            r.autres += salaires(c, fenetre) + pension_retenue(c, x, m);
+        }
+        return r;
+    }
+
+    bool noter(const BatchResult& r) {
+        if (!r) {
+            echecs_.insert(echecs_.end(), r.error().begin(), r.error().end());
+        }
+        return r.has_value();
+    }
+
+    /// Demandes du tour : enfants du bénéficiaire, et pension d'un défunt mort sans
+    /// l'avoir demandée, liquidée à la date d'effet de la réversion.
+    [[nodiscard]] bool liquider_defunts() {
+        LotEnfantsRg beneficiaires;
+        LotEnfantsRg enfants;
+        std::vector<std::size_t> demandes;
+        std::vector<std::size_t> sans_pension;
+        for (const Ligne& l : lignes_) {
+            const DossierReversion& d = d_[l.dossier];
+            if (d.etat != EtatDroitReversion::EnAttente) {
+                continue;
+            }
+            demandes.push_back(l.dossier);
+            beneficiaires.ajouter(f_.familles, d.beneficiaire, l.date_calcul);
+            if (propres_.de(d.defunt) == nullptr) {
+                sans_pension.push_back(l.dossier);
+                enfants.ajouter(f_.familles, d.defunt, l.date_calcul);
+            }
+        }
+        if (!noter(beneficiaires.executer(ctx_)) || !noter(enfants.executer(ctx_))) {
+            return false;
+        }
+        for (std::size_t i = 0; i < demandes.size(); ++i) {
+            d_[demandes[i]].enfants_eus = beneficiaires.total(i).eus;
+        }
+        LotLiquidationRg liq;
+        for (std::size_t i = 0; i < sans_pension.size(); ++i) {
+            const PersonId q = d_[sans_pension[i]].defunt;
+            liq.ouvrir(q, f_.birth[q], *essai_[sans_pension[i]], enfants.total(i), f_.death[q]);
+            liq.carriere(f_.dr, f_.droits_de[q]);
+            liq.fermer();
+        }
+        if (!noter(liq.executer(ctx_))) {
+            return false;
+        }
+        for (std::size_t i = 0; i < sans_pension.size(); ++i) {
+            DossierReversion& d = d_[sans_pension[i]];
+            const MontantsPensionRg m = liq.montants(i);
+            d.duree_assurance = liq.duree_assurance(i);
+            d.base = m.base;
+            d.surcote = m.surcote;
+            d.base_taux_plein = m.base_taux_plein;
+        }
+        return true;
+    }
+
+    /// Calcule les lignes du tour et met à jour leurs dossiers.
+    [[nodiscard]] bool examiner() {
+        if (!reporter_parts()) {
+            return false;
+        }
+        std::vector<Sortie> s;
+        if (!calculer(lignes_, s)) {
+            return false;
+        }
+        // Plusieurs réversions du même bénéficiaire : chacune dépend des autres. Le
+        // premier calcul donne les montants avant ressources, le deuxième la réduction,
+        // le troisième la majoration de 11,1 %.
+        std::vector<std::size_t> multiples;
+        for (std::size_t i = 0; i < lignes_.size();) {
+            const std::size_t j = fin_du_beneficiaire(i);
+            if (j - i > 1) {
+                for (std::size_t k = i; k < j; ++k) {
+                    multiples.push_back(k);
+                }
+            }
+            i = j;
+        }
+        for (int passe = 0; passe < 2 && !multiples.empty(); ++passe) {
+            std::vector<Ligne> lignes;
+            for (const std::size_t k : multiples) {
+                Ligne& l = lignes_[k];
+                Cents avant{0};
+                Cents sans_majoration{0};
+                Cents avec_majoration{0};
+                for (std::size_t q = debut_du_beneficiaire(k); q < fin_du_beneficiaire(k); ++q) {
+                    if (q != k && (s[q].statut == StatutReversion::Entiere || s[q].statut == StatutReversion::Reduite)) {
+                        avant += s[q].avant_ressources;
+                        sans_majoration += s[q].montant;
+                        avec_majoration += s[q].montant + s[q].majoration_enfants;
+                    }
+                }
+                if (passe == 0) {
+                    l.autres_reversions = avant;
+                } else {
+                    l.majorables_trimestre = sans_majoration * std::int64_t{3};
+                    l.reversions_trimestre = avec_majoration * std::int64_t{3};
+                }
+                lignes.push_back(l);
+            }
+            std::vector<Sortie> r;
+            if (!calculer(lignes, r)) {
+                return false;
+            }
+            for (std::size_t i = 0; i < multiples.size(); ++i) {
+                s[multiples[i]] = r[i];
+            }
+        }
+        for (std::size_t i = 0; i < lignes_.size(); ++i) {
+            appliquer(lignes_[i], s[i]);
+        }
+        return true;
+    }
+
+    /// Lignes consécutives d'un même bénéficiaire.
+    [[nodiscard]] std::size_t fin_du_beneficiaire(std::size_t i) const noexcept {
+        const PersonId p = d_[lignes_[i].dossier].beneficiaire;
+        while (i < lignes_.size() && d_[lignes_[i].dossier].beneficiaire == p) {
+            ++i;
+        }
+        return i;
+    }
+    [[nodiscard]] std::size_t debut_du_beneficiaire(std::size_t i) const noexcept {
+        const PersonId p = d_[lignes_[i].dossier].beneficiaire;
+        while (i > 0 && d_[lignes_[i - 1].dossier].beneficiaire == p) {
+            --i;
+        }
+        return i;
+    }
+
+    [[nodiscard]] bool calculer(std::span<const Ligne> lignes, std::vector<Sortie>& s) {
+        Lot lot;
+        for (const Ligne& l : lignes) {
+            lot.ajouter(f_, d_[l.dossier], l);
+        }
+        if (!noter(lot.executer(ctx_))) {
+            return false;
+        }
+        s.clear();
+        for (std::size_t i = 0; i < lignes.size(); ++i) {
+            s.push_back(lot.sortie(i));
+        }
+        return true;
+    }
+
+    /// Réversion réduite à titre définitif : la part d'un ayant droit décédé s'ajoute au
+    /// montant réduit, sans nouvel examen des ressources (EAD-029). L'accroissement est
+    /// l'écart entre deux montants entiers, sans et avec le report.
+    [[nodiscard]] bool reporter_parts() {
+        std::vector<Ligne> lignes;
+        for (const Ligne& l : lignes_) {
+            const DossierReversion& d = d_[l.dossier];
+            // Au 1er janvier t, le report a été fait à la fin de t−1.
+            if (d.etat != EtatDroitReversion::DefinitiveReduite || l.date_calcul == debut_) {
+                continue;
+            }
+            bool report = false;
+            pour_autres_ayants_droit(d, [&](Date mort) { report = report || mois_suivant(mort) == l.date_calcul; });
+            if (report) {
+                Ligne entiere = l;
+                entiere.etat = EtatReversion::DefinitiveEntiere;
+                entiere.date_mariages = l.date_calcul - std::chrono::days{1};
+                lignes.push_back(entiere);
+                entiere.date_mariages = l.date_calcul;
+                lignes.push_back(entiere);
+            }
+        }
+        std::vector<Sortie> s;
+        if (!calculer(lignes, s)) {
+            return false;
+        }
+        for (std::size_t i = 0; i < lignes.size(); i += 2) {
+            d_[lignes[i].dossier].montant_reduit += s[i + 1].avant_ressources - s[i].avant_ressources;
+        }
+        return true;
+    }
+
+    void appliquer(const Ligne& l, const Sortie& s) {
+        DossierReversion& d = d_[l.dossier];
+        const bool demande = d.etat == EtatDroitReversion::EnAttente;
+        if (demande) {
+            // Trop tôt : nouvel essai à la première date possible. Ressources trop
+            // élevées : nouvelle demande au 1er janvier suivant (EAD-029).
+            essai_[l.dossier] = s.statut == StatutReversion::EffetTropTot && s.au_plus_tot > l.date_calcul
+                                    ? std::optional<Date>{s.au_plus_tot}
+                                    : std::nullopt;
+            if (s.statut == StatutReversion::EffetTropTot || s.statut == StatutReversion::RessourcesTropElevees) {
+                return;
+            }
+            d.etat = EtatDroitReversion::Revisable;
+            d.date_effet = l.date_calcul;
+            d.pension_a_l_effet = s.pension;
+            depuis_[l.dossier] = l.date_calcul;
+        } else {
+            verser(l.dossier, l.date_calcul);
+        }
+        d.montant = s.montant;
+        d.pension = s.pension;
+        if (d.etat != EtatDroitReversion::Revisable) {
+            return;
+        }
+        d.date_definitive = s.definitive;
+        if (s.definitive && *s.definitive <= l.date_calcul) {
+            switch (s.statut) {
+                case StatutReversion::Entiere: d.etat = EtatDroitReversion::DefinitiveEntiere; break;
+                case StatutReversion::Reduite:
+                    d.etat = EtatDroitReversion::DefinitiveReduite;
+                    d.montant_reduit = s.apres_ressources;
+                    break;
+                case StatutReversion::EffetTropTot:
+                case StatutReversion::RessourcesTropElevees: d.etat = EtatDroitReversion::Eteinte; break;
+            }
+        }
+    }
+
+    /// Ajoute les mensualités dues de la dernière date comptée à `x`, exclue. Une
+    /// mensualité est due si le bénéficiaire vit au-delà du 1er du mois (output/paired.hpp).
+    void verser(std::size_t k, Date x) {
+        DossierReversion& d = d_[k];
+        Date fin = x;
+        if (const std::optional<Date> mort = f_.death[d.beneficiaire]) {
+            fin = std::min(fin, first_of_month_on_or_after(*mort));
+        }
+        d.servi_annee += d.pension * nombre_de_mois(depuis_[k], fin);
+        depuis_[k] = x;
+    }
+
+    /// Montants du défunt et montant réduit, au 1er janvier t+1.
+    [[nodiscard]] bool revaloriser() {
+        LotServiceRg srv;
+        std::vector<std::size_t> rang;
+        for (const std::size_t k : ordre_) {
+            const DossierReversion& d = d_[k];
+            if (d.etat != EtatDroitReversion::Eteinte && vivant_le(f_.death[d.beneficiaire], fin_)) {
+                rang.push_back(k);
+                // Toute date antérieure à la revalorisation convient (Rg_service).
+                srv.ajouter(d.beneficiaire, MontantsPensionRg{d.montant_reduit, d.base, d.surcote, d.base_taux_plein},
+                            *f_.death[d.defunt]);
+            }
+        }
+        if (!noter(srv.executer(ctx_, t_ + std::chrono::years{1}))) {
+            return false;
+        }
+        for (std::size_t i = 0; i < rang.size(); ++i) {
+            const MontantsPensionRg m = srv.montants(i);
+            DossierReversion& d = d_[rang[i]];
+            d.montant_reduit = m.total;
+            d.base = m.base;
+            d.surcote = m.surcote;
+            d.base_taux_plein = m.base_taux_plein;
+        }
+        return true;
+    }
+
+    const ContexteRg& ctx_;
+    const FaitsReversion& f_;
+    const PensionsPropresRg& propres_;
+    Year t_;
+    Date debut_;
+    Date fin_;
+    std::span<DossierReversion> d_;
+    std::vector<Date> depuis_;                  ///< mensualités comptées jusqu'à cette date
+    std::vector<std::optional<Date>> essai_;    ///< prochaine demande dans l'année
+    std::vector<std::size_t> ordre_;
+    std::vector<Groupe> groupes_;
+    std::vector<Ligne> lignes_;
+    EchecsReversion echecs_;
+};
+
+}  // namespace
+
+EchecsReversion ouvrir_dossiers(const ContexteRg& ctx, const FaitsReversion& faits, const PensionsPropresRg& propres,
+                                Year t, std::span<const unsigned char> retenus,
+                                std::vector<DossierReversion>& dossiers) {
+    const std::size_t premier = dossiers.size();
+    for (std::size_t i = 0; i < faits.death.size(); ++i) {
+        const PersonId q{static_cast<PersonId::rep>(i)};
+        const std::optional<Date> deces = faits.death[q];
+        if (!deces || year_of(*deces) != t || faits.unions_de[q].empty()) {
+            continue;
+        }
+        const PensionPropreRg* propre = propres.de(q);
+        if (propre == nullptr && !assure(faits, q, t)) {
+            continue;
+        }
+        const std::size_t debut = dossiers.size();
+        for (const UnionId u : faits.unions_de[q]) {
+            const PersonId x = faits.unions.a[u] == q ? faits.unions.b[u] : faits.unions.a[u];
+            if (!faits.unions.marriage[u] || (!retenus.empty() && retenus[x.value()] == 0) ||
+                !vivant_le(faits.death[x], mois_suivant(*deces)) ||
+                std::ranges::any_of(std::span{dossiers}.subspan(debut),
+                                    [&](const DossierReversion& d) { return d.beneficiaire == x; })) {
+                continue;
+            }
+            DossierReversion d{.beneficiaire = x, .defunt = q};
+            if (propre != nullptr) {
+                d.base = propre->montants.base;
+                d.surcote = propre->montants.surcote;
+                d.base_taux_plein = propre->montants.base_taux_plein;
+            }
+            dossiers.push_back(d);
+        }
+    }
+
+    // Durée d'assurance d'un défunt pensionné : celle de sa liquidation. Pour les autres,
+    // elle est calculée à la date d'effet de la réversion.
+    LotEnfantsRg enfants;
+    std::vector<std::size_t> rang;
+    for (std::size_t k = premier; k < dossiers.size(); ++k) {
+        const PersonId q = dossiers[k].defunt;
+        if (const PensionPropreRg* propre = propres.de(q)) {
+            rang.push_back(k);
+            enfants.ajouter(faits.familles, q, propre->effet);
+        }
+    }
+    if (const BatchResult r = enfants.executer(ctx); !r) {
+        return r.error();
+    }
+    LotLiquidationRg liq;
+    for (std::size_t i = 0; i < rang.size(); ++i) {
+        const PersonId q = dossiers[rang[i]].defunt;
+        liq.ouvrir(q, faits.birth[q], propres.de(q)->effet, enfants.total(i));
+        liq.carriere(faits.dr, faits.droits_de[q]);
+        liq.fermer();
+    }
+    if (const BatchResult r = liq.executer(ctx); !r) {
+        return r.error();
+    }
+    for (std::size_t i = 0; i < rang.size(); ++i) {
+        dossiers[rang[i]].duree_assurance = liq.duree_assurance(i);
+    }
+    return {};
+}
+
+EchecsReversion avancer_dossiers(const ContexteRg& ctx, const FaitsReversion& faits, const PensionsPropresRg& propres,
+                                 Year t, std::span<DossierReversion> dossiers) {
+    return Annee{ctx, faits, propres, t, dossiers}.run();
+}
+
+}  // namespace microsim::legislation

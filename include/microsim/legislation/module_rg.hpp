@@ -4,18 +4,24 @@
 // général de l'année t, dans cet ordre :
 //   1. acquisition de t : une ligne DroitsRg par personne qui a passé au moins un
 //      jour hors retraite dans l'année (validate_droits), calculée sur son bilan
-//      de l'année civile (engine/bilan.hpp) converti par la couche d'adaptation ;
+//      de l'année civile (engine/bilan.hpp) converti par la couche d'adaptation.
+//      L'année du départ, le compte est arrêté au trimestre civil
+//      (fenetre_acquisition), comme l'année du décès d'une personne sans pension ;
 //   2. liquidation des départs de t : chaque épisode Retirement qui commence dans
 //      l'année est liquidé à sa date de début, sur toutes les lignes DroitsRg de
-//      la personne (celle de t, ajoutée en 1, comprise) ; une ligne Pensions (RG,
+//      la personne (celle de t, ajoutée en 1, comprise) et les trimestres de ses
+//      enfants (DroitsEnfants, un appel par enfant) ; une ligne Pensions (RG,
 //      droit propre, Start = date de départ) ;
-//   3. service au 1er janvier t+1 : revalorisation des pensions RG entrées en
-//      jouissance avant cette date, dont le titulaire est vivant ce jour-là
+//   3. réversion (reversion_rg.hpp) : droits nés des décès de t, ouvertures et réexamens
+//      de l'année, puis montants au 1er janvier t+1. Elle précède 4, parce que les
+//      ressources du bénéficiaire et la pension du défunt se lisent aux montants de t ;
+//   4. service au 1er janvier t+1 : revalorisation des pensions RG de droit propre
+//      entrées en jouissance avant cette date, dont le titulaire est vivant ce jour-là
 //      (legislation::vivant_le) ; le montant d'un décédé reste figé.
 //
-// Un seul module, parce que 2 relit les lignes que 1 vient d'ajouter : deux
-// modules de la même étape qui ajoutent à DroitsRg seraient refusés
-// (AppendConflict), et 2 ne peut pas précéder 1.
+// Un seul module, parce que 2 relit les lignes que 1 vient d'ajouter, et 3 celles de 1
+// et 2 : deux modules de la même étape qui ajoutent à DroitsRg ou à Pensions seraient
+// refusés (AppendConflict), et aucun de ces appels ne peut précéder les autres.
 //
 // Les échecs (backend, ou départ effectif sans droit ouvert) ne s'arrêtent pas
 // au module, dont run est noexcept : une ligne de LegislationLog par (appel,
@@ -33,12 +39,22 @@
 namespace microsim::legislation {
 
 struct LegislationRg {
-    using access = Access<Reads<persons::BirthDate, persons::DeathDate, episodes::Person, episodes::Start,
+    using access = Access<Reads<persons::Sex, persons::BirthDate, persons::DeathDate, filiations::Parent,
+                                filiations::Child, filiations::Upbringing, episodes::Person, episodes::Start,
                                 episodes::End, episodes::State, episodes::Wage, droits_rg::Person,
                                 droits_rg::Year, droits_rg::SalairePorteAuCompte, droits_rg::TrimestresCotises,
                                 droits_rg::TrimestresAssimiles, pensions::Person, pensions::Regime,
-                                pensions::Start>,
-                          Writes<pensions::MonthlyAmount>, Appends<DroitsRg, Pensions, LegislationLog>>;
+                                pensions::Kind, pensions::Origin, pensions::Start, unions::PartnerA,
+                                unions::PartnerB, unions::Start, unions::End, unions::MarriageDate,
+                                droits_reversion::Person, droits_reversion::Origin>,
+                          Writes<pensions::MonthlyAmount, pensions::BaseAmount, pensions::SurcoteAmount,
+                                 pensions::BaseAmountTauxPlein, droits_reversion::Etat,
+                                 droits_reversion::DateEffet, droits_reversion::DateDefinitive,
+                                 droits_reversion::EnfantsEus, droits_reversion::DureeAssurance,
+                                 droits_reversion::BaseAmount, droits_reversion::SurcoteAmount,
+                                 droits_reversion::BaseAmountTauxPlein, droits_reversion::MontantReduit,
+                                 droits_reversion::ServiAnnee>,
+                          Appends<DroitsRg, Pensions, DroitsReversion, LegislationLog>>;
 
     /// Le contexte (backend et indices) doit survivre au module.
     explicit LegislationRg(const ContexteRg& ctx) noexcept : ctx_{&ctx} {}

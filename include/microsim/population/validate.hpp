@@ -48,6 +48,9 @@ enum class InvariantId : std::uint16_t {
     DroitsRgPersonRef = 7,
     PensionPersonRef = 8,
     LegislationLogPersonRef = 9,
+    PensionOriginRef = 10,
+    DroitsReversionPersonRef = 11,
+    DroitsReversionOriginRef = 12,
 
     // Personnes.
     AgeOutOfRange = 20,        // naissance > as_of, ou âge à min(décès, as_of) > max_age
@@ -97,13 +100,18 @@ enum class InvariantId : std::uint16_t {
     DroitsRgBeforeReplay = 64,  // ligne de droits avant le rejeu (PopulationBeforeReplay seulement)
 
     // Pensions.
-    PensionBeforeMinAge = 70,
+    PensionBeforeMinAge = 70,  // droit propre : min_liquidation_age ; réversion : min_reversion_age
     PensionAfterAsOf = 71,
     PensionAfterDeath = 72,
     PensionAmountNegative = 73,
-    PensionDuplicate = 74,      // même (personne, régime, type) deux fois (la seconde ligne)
+    PensionDuplicate = 74,      // même (personne, régime, type, origine) deux fois (la seconde ligne)
     PensionBeforeReplay = 75,   // pension avant le rejeu (PopulationBeforeReplay seulement)
     PensionAmountAtStartNegative = 76,  // montant à la date d'effet < 0 (tâche 11)
+    PensionComponentNegative = 77,      // pension de base ou surcote < 0 (J2, tâche 7)
+    PensionBaseTauxPleinBelowBase = 78,  // au taux plein, moins que la pension de base (J2, tâche 7)
+    // Droit propre dont l'origine est une autre personne ; réversion de soi-même, ou d'un
+    // assuré vivant à la date d'effet (J2, tâche 9).
+    PensionOriginMismatch = 79,
 
     // Épisodes (suite ; le groupe 50 est plein). Carrières continues (tâche 6).
     EpisodeGap = 80,               // trou entre la fin des épisodes précédents et le début de celui-ci
@@ -125,6 +133,16 @@ enum class InvariantId : std::uint16_t {
     DroitsRgOutsideHistory = 101,    // ligne de droits d'une année sans aucun jour hors retraite
     RetirementWithoutPension = 102,  // épisode Retirement sans pension RG de droit propre à la même date
     PensionWithoutRetirement = 103,  // pension RG de droit propre sans épisode Retirement à la même date
+    // Cohérence de la réversion (J2, tâche 9) : validate_droits seulement.
+    ReversionWithoutDroit = 104,         // réversion sans ligne DroitsReversion ouverte à la même date
+    DroitsReversionWithoutPension = 105,   // droit ouvert sans pension de réversion à la même date
+    DroitsReversionWithoutMarriage = 106,  // droit sans mariage entre le bénéficiaire et le défunt
+
+    // Droits à réversion (J2, tâche 9).
+    DroitsReversionDuplicate = 110,     // même (bénéficiaire, défunt) deux fois (la seconde ligne)
+    DroitsReversionOriginAlive = 111,   // assuré d'origine vivant, ou bénéficiaire lui-même
+    DroitsReversionInconsistent = 112,  // état contraire aux dates ou aux montants, montant négatif
+    DroitsReversionBeforeReplay = 113,  // droit avant le rejeu (PopulationBeforeReplay seulement)
 };
 
 /// Liste exhaustive des invariants, dans l'ordre des valeurs.
@@ -138,6 +156,9 @@ inline constexpr std::array kAllInvariants{
     InvariantId::DroitsRgPersonRef,
     InvariantId::PensionPersonRef,
     InvariantId::LegislationLogPersonRef,
+    InvariantId::PensionOriginRef,
+    InvariantId::DroitsReversionPersonRef,
+    InvariantId::DroitsReversionOriginRef,
     InvariantId::AgeOutOfRange,
     InvariantId::DeathDateOutOfRange,
     InvariantId::PlannedRetirementInvalid,
@@ -177,6 +198,9 @@ inline constexpr std::array kAllInvariants{
     InvariantId::PensionDuplicate,
     InvariantId::PensionBeforeReplay,
     InvariantId::PensionAmountAtStartNegative,
+    InvariantId::PensionComponentNegative,
+    InvariantId::PensionBaseTauxPleinBelowBase,
+    InvariantId::PensionOriginMismatch,
     InvariantId::EpisodeGap,
     InvariantId::AliveWithoutOpenEpisode,
     InvariantId::AlignmentLogOverlap,
@@ -187,6 +211,13 @@ inline constexpr std::array kAllInvariants{
     InvariantId::DroitsRgOutsideHistory,
     InvariantId::RetirementWithoutPension,
     InvariantId::PensionWithoutRetirement,
+    InvariantId::ReversionWithoutDroit,
+    InvariantId::DroitsReversionWithoutPension,
+    InvariantId::DroitsReversionWithoutMarriage,
+    InvariantId::DroitsReversionDuplicate,
+    InvariantId::DroitsReversionOriginAlive,
+    InvariantId::DroitsReversionInconsistent,
+    InvariantId::DroitsReversionBeforeReplay,
 };
 
 /// Invariants propres à une population avant le rejeu des droits : contrôlés
@@ -194,6 +225,7 @@ inline constexpr std::array kAllInvariants{
 inline constexpr std::array kBeforeReplayInvariants{
     InvariantId::DroitsRgBeforeReplay,
     InvariantId::PensionBeforeReplay,
+    InvariantId::DroitsReversionBeforeReplay,
 };
 
 /// Cohérence des droits et des pensions avec les épisodes (tâche 9) : contrôlés
@@ -206,6 +238,9 @@ inline constexpr std::array kDroitsCoherenceInvariants{
     InvariantId::DroitsRgOutsideHistory,
     InvariantId::RetirementWithoutPension,
     InvariantId::PensionWithoutRetirement,
+    InvariantId::ReversionWithoutDroit,
+    InvariantId::DroitsReversionWithoutPension,
+    InvariantId::DroitsReversionWithoutMarriage,
 };
 
 /// Nom stable de l'invariant (messages, journaux).
@@ -214,7 +249,7 @@ inline constexpr std::array kDroitsCoherenceInvariants{
 /// Entité fautive. L'ordre des alternatives suit ViolationEntity.
 using EntityRef =
     std::variant<PersonId, UnionId, FiliationId, EpisodeId, DroitsRgId, PensionId, AlignmentLogId, LegislationLogId,
-                 MatchingLogId>;
+                 MatchingLogId, DroitsReversionId>;
 
 enum class ViolationEntity : std::uint8_t {
     Person = 0,
@@ -226,6 +261,7 @@ enum class ViolationEntity : std::uint8_t {
     AlignmentLog = 6,
     LegislationLog = 7,
     MatchingLog = 8,
+    DroitsReversion = 9,
 };
 
 /// Type d'entité signalée pour un invariant donné.
@@ -247,6 +283,9 @@ struct ValidationBounds {
     std::chrono::years min_parent_gap{14};
     std::chrono::years max_parent_gap{60};
     std::chrono::years min_liquidation_age{55};
+    /// Une réversion suppose un mariage, donc la majorité. L'âge légal (55 ans) est un
+    /// levier de réforme : l'audit le contrôle.
+    std::chrono::years min_reversion_age{18};
 };
 
 /// Toutes les violations d'invariants, triées (invariant, entité) et sans doublon.
@@ -259,12 +298,14 @@ struct ValidationBounds {
 ///   - une ligne DroitsRg par année civile passée (< année d'as_of) qui contient au
 ///     moins un jour d'épisode hors retraite, et aucune autre ;
 ///   - une pension RG de droit propre par épisode Retirement, de même date, et
-///     réciproquement.
+///     réciproquement ;
+///   - une réversion par droit à réversion ouvert (DroitsReversion), de même date, et
+///     réciproquement ; un mariage entre le bénéficiaire et le défunt par droit.
 /// Ne s'applique qu'à une population rejouée. Triées, sans doublon.
 [[nodiscard]] std::vector<Violation> validate_droits(const Population& pop);
 
 /// Population avant le rejeu des droits (tâche 9) : le socle commun, plus
-/// kBeforeReplayInvariants (tables DroitsRg et Pensions vides). Plus strict que
+/// kBeforeReplayInvariants (tables DroitsRg, Pensions et DroitsReversion vides). Plus strict que
 /// validate(const Population&), jamais moins.
 [[nodiscard]] std::vector<Violation> validate(const PopulationBeforeReplay& pop,
                                               const ValidationBounds& bounds = {});

@@ -11,6 +11,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -43,7 +44,8 @@ Counts counts(const Population& pop) {
     for (const EpisodeState s : pop.get<episodes::State>()) {
         c.retirees += s == EpisodeState::Retirement ? 1U : 0U;
     }
-    c.pensions = pop.size<Pensions>();
+    // Droit propre : une pension par retraité (les réversions n'y sont pour rien).
+    c.pensions = static_cast<std::size_t>(std::ranges::count(pop.get<pensions::Kind>(), PensionKind::DroitPropre));
     for (const auto& d : pop.get<persons::PlannedRetirement>()) {
         c.planned += d ? 1U : 0U;
     }
@@ -121,6 +123,17 @@ TEST_CASE("audit : un centime d'écart sur une ligne de droits est signalé", "[
               std::vector<legislation::AuditFinding>{{legislation::AuditKind::PensionMismatch,
                                                       pop.get<pensions::Person>()[r],
                                                       year_of(pop.get<pensions::Start>()[r])}});
+    }
+    SECTION("montants pour la réversion (J2, tâche 7)") {
+        REQUIRE(pop.size<Pensions>() > 0);
+        const PensionId r{0};
+        const auto ecart = std::vector<legislation::AuditFinding>{{legislation::AuditKind::PensionComponentsMismatch,
+                                                                   pop.get<pensions::Person>()[r],
+                                                                   year_of(pop.get<pensions::Start>()[r])}};
+        SECTION("pension de base") { pop.get_mut<pensions::BaseAmount>()[r] += Cents{1}; }
+        SECTION("surcote") { pop.get_mut<pensions::SurcoteAmount>()[r] += Cents{1}; }
+        SECTION("pension de base au taux plein") { pop.get_mut<pensions::BaseAmountTauxPlein>()[r] += Cents{1}; }
+        CHECK(legislation::audit_legislation(pop, ctx) == ecart);
     }
     SECTION("pension à la date d'effet (tâche 11)") {
         REQUIRE(pop.size<Pensions>() > 0);

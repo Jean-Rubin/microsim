@@ -3,8 +3,8 @@
 > Module Rg_service
 
 Ce module traite la troisième famille de la législation (SPEC.md § 7.1) : le
-service d'une pension déjà liquidée. Au J1, il ne contient que la
-revalorisation annuelle. La réversion (J2) viendra ici.
+service d'une pension déjà liquidée. Il ne contient que la revalorisation
+annuelle ; la réversion a son propre module, `Rg_reversion`.
 
 Le coefficient de revalorisation de l'année est une **donnée**, fournie par
 l'appelant (série construite à partir des hypothèses de prix, EAD-015). Le

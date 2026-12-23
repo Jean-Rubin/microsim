@@ -1,0 +1,154 @@
+# Régime général : trimestres pour enfants
+
+> Module Rg_enfants
+
+Ce module calcule, pour **un parent et un enfant**, les trimestres de majoration
+de durée d'assurance que cet enfant donne à ce parent : la majoration de
+maternité et la majoration d'éducation (article L. 351-4 du code de la sécurité
+sociale, ci-après CSS). L'appelant additionne les résultats sur les enfants du
+parent, puis les passe à `Rg_liquidation` : total des trimestres, nombre
+d'enfants au titre desquels une majoration est acquise, et nombre d'enfants eus
+(majoration de pension de 10 %).
+
+Textes, lus à la tâche 2 de J2 dans la base LEGI et résumés ici
+(`docs/sources-J2.md`, § 2) :
+
+- article L. 351-4 CSS, version LEGIARTI000053280393, applicable aux pensions
+  prenant effet à compter du 1er septembre 2026. Le modèle l'applique aussi aux
+  pensions antérieures (EAD-001) ;
+- article 65, IX, de la loi n° 2009-1646 du 24 décembre 2009
+  (LEGIARTI000021530945), pour les enfants nés avant le 1er janvier 2010,
+  pensions prenant effet à compter du 1er avril 2010.
+
+Les conditions et les cas d'attribution que ce module simplifie sont à l'entrée
+EAD-021 de `docs/ecarts-au-droit.md` : choix des parents, résidence pendant les
+quatre premières années, deux ans d'assurance, père ayant élevé seul l'enfant.
+L'adoption, l'enfant handicapé et le congé parental sont hors champ (EAD-004).
+
+```catala-metadata
+déclaration champ d'application DroitsEnfants:
+  # Date d'effet de la pension du parent : seuls comptent les faits antérieurs.
+  entrée date_effet contenu date
+  entrée date_naissance_enfant contenu date
+  # Le parent est la mère, celle qui a accouché.
+  entrée est_la_mere contenu booléen
+  # Les deux parents de l'enfant sont de même sexe.
+  entrée parents_de_meme_sexe contenu booléen
+  # Le parent a élevé l'enfant.
+  entrée a_eleve_l_enfant contenu booléen
+  # Décès de l'autre parent, s'il est connu et décédé.
+  entrée date_deces_autre_parent contenu optionnel de date
+
+  # Leviers de réforme paramétrique (SPEC.md § 7.5). Valeurs par défaut :
+  # le droit en vigueur.
+  contexte trimestres_maternite contenu entier
+  contexte trimestres_education contenu entier
+
+  interne autre_parent_decede_avant_la_majorite contenu booléen
+
+  résultat majoration_maternite contenu entier
+  résultat majoration_education contenu entier
+  résultat trimestres contenu entier
+  résultat ouvre_une_majoration contenu booléen
+  # Enfant né avant la date d'effet : compte parmi les enfants eus.
+  résultat enfant_ne contenu booléen
+```
+
+Une pension est liquidée une fois pour toutes : un enfant né à la date d'effet
+ou après ne donne rien (EAD-023).
+
+Le parent **a eu** tout enfant né à cette date, qu'il l'ait élevé ou non : pour la
+filiation directe, la majoration de pension de 10 % ne demande aucune condition
+d'éducation (article L. 351-12 CSS, LEGIARTI000047453177 ; circulaire CNAV
+n° 2022-26, § 2.1). Le nombre d'enfants eus est la somme de `enfant_ne`.
+
+```catala
+champ d'application DroitsEnfants:
+  date arrondi inférieur
+
+  définition enfant_ne égal à date_naissance_enfant < date_effet
+```
+
+## Majoration de maternité
+
+Article L. 351-4, I, CSS : quatre trimestres sont attribués à la mère, par
+enfant, au titre de l'incidence de la maternité sur sa vie professionnelle. La
+règle est la même pour les enfants nés avant 2010 (loi n° 2009-1646,
+article 65) : elle ne dépend pas de la date de naissance de l'enfant, ni du fait
+que la mère l'ait élevé.
+
+```catala
+champ d'application DroitsEnfants:
+  définition trimestres_maternite égal à 4
+
+  définition majoration_maternite égal à
+    si enfant_ne et est_la_mere alors trimestres_maternite sinon 0
+```
+
+## Majoration d'éducation
+
+Article L. 351-4, II, CSS : quatre trimestres sont attribués par enfant au titre
+de son éducation. Les parents peuvent les répartir ; **sans choix exprimé, ils
+vont à la mère**. Si les parents sont de même sexe, ils sont partagés par
+moitié. Le modèle suppose qu'aucun couple ne choisit (EAD-021).
+
+Le parent doit avoir élevé l'enfant (L. 351-4, VI : un trimestre par année de
+résidence avec l'enfant pendant ses quatre premières années). Le modèle ne
+connaît que « élevé » ou « non élevé », pour toute l'enfance : quatre trimestres
+ou aucun (EAD-021).
+
+Article L. 351-4, II, CSS : si l'un des parents meurt **avant la majorité** de
+l'enfant, les trimestres d'éducation vont au survivant qui l'a élevé. Cette
+règle ne vaut que pour les enfants nés à compter du 1er janvier 2010. Pour les
+enfants nés avant, l'article 65, IX, de la loi n° 2009-1646 réserve les
+trimestres d'éducation à la mère, sauf preuve apportée par le père, dans un
+délai aujourd'hui expiré, qu'il a élevé seul l'enfant (EAD-021).
+
+L'enfant est majeur le jour de ses 18 ans : un décès survenu ce jour-là n'est
+pas antérieur à la majorité.
+
+```catala
+champ d'application DroitsEnfants:
+  définition trimestres_education égal à 4
+
+  définition autre_parent_decede_avant_la_majorite égal à
+    selon date_deces_autre_parent sous forme
+    -- Absent: faux
+    -- Présent contenu deces:
+        deces < date_naissance_enfant + 18 an et deces < date_effet
+
+  # Règle générale : rien pour qui n'est pas la mère.
+  étiquette regle_generale définition majoration_education égal à 0
+
+  # Attribution à la mère, sans choix exprimé.
+  exception regle_generale définition majoration_education
+    sous condition enfant_ne et a_eleve_l_enfant
+      et est_la_mere et non parents_de_meme_sexe
+    conséquence égal à trimestres_education
+
+  # Parents de même sexe : moitié chacun.
+  exception regle_generale définition majoration_education
+    sous condition enfant_ne et a_eleve_l_enfant et parents_de_meme_sexe
+    conséquence égal à entier de (trimestres_education / 2)
+
+  # Père survivant, enfants nés à compter du 1er janvier 2010.
+  exception regle_generale définition majoration_education
+    sous condition enfant_ne et a_eleve_l_enfant
+      et non est_la_mere et non parents_de_meme_sexe
+      et date_naissance_enfant >= |2010-01-01|
+      et autre_parent_decede_avant_la_majorite
+    conséquence égal à trimestres_education
+```
+
+## Total
+
+Le parent « bénéficie d'une majoration de durée d'assurance » au titre de cet
+enfant s'il en reçoit au moins un trimestre : c'est ce que demande
+l'article R. 173-3-2 CSS pour réduire le nombre d'années du salaire annuel moyen
+(`Rg_liquidation`). Avoir un enfant ne suffit pas.
+
+```catala
+champ d'application DroitsEnfants:
+  définition trimestres égal à majoration_maternite + majoration_education
+  définition ouvre_une_majoration égal à trimestres >= 1
+```

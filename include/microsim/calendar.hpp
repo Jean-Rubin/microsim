@@ -64,4 +64,12 @@ namespace microsim {
     return sys_days{(year_month{ymd.year(), ymd.month()} + n) / 1};
 }
 
+/// Premier jour du trimestre civil de d : 1er janvier, avril, juillet ou octobre.
+[[nodiscard]] constexpr Date first_of_quarter(Date d) noexcept {
+    using namespace std::chrono;
+    const year_month_day ymd{d};
+    const unsigned m = static_cast<unsigned>(ymd.month());
+    return sys_days{ymd.year() / month{m - (m - 1) % 3} / 1};
+}
+
 }  // namespace microsim

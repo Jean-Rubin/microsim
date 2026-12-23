@@ -18,7 +18,10 @@ Rappels (`Rg_liquidation`) :
 - taux = 50 % × (1 − 1,25 % × trimestres de décote) ;
 - pension mensuelle = SAM × taux × min(durée, durée requise) / durée requise
   × (1 + 1,25 % × trimestres de surcote) / 12, arrondie une seule fois au
-  centime le plus proche (EAD-013).
+  centime le plus proche (EAD-013) ;
+- le maximum de la pension avant surcote, 50 % du plafond de la sécurité sociale,
+  est de 2 002,50 € par mois en 2026 (plafond de 48 060 €). Aucun cas ne
+  l'atteint, sauf le cas 14.
 
 ## Outils de test
 
@@ -168,6 +171,11 @@ champ d'application TestDureeExacte:
   définition exacte égal à résultat de Rg_liquidation.LiquidationRg avec {
     -- date_naissance: |1964-01-15|
     -- date_effet: |2026-11-01|
+    -- trimestres_enfants: 0
+    -- nombre_enfants_majoration: 0
+    -- nombre_enfants_eus: 0
+    -- date_deces: Absent
+    -- plafond_annuel: 48 060 €
     -- carriere:
          (carriere_reguliere de 1983, 1983, 20 000 €, 2)
            ++ (carriere_reguliere de 1984, 2025, 20 000 €, 4)
@@ -175,6 +183,11 @@ champ d'application TestDureeExacte:
   définition un_manquant égal à résultat de Rg_liquidation.LiquidationRg avec {
     -- date_naissance: |1964-01-15|
     -- date_effet: |2026-11-01|
+    -- trimestres_enfants: 0
+    -- nombre_enfants_majoration: 0
+    -- nombre_enfants_eus: 0
+    -- date_deces: Absent
+    -- plafond_annuel: 48 060 €
     -- carriere:
          (carriere_reguliere de 1983, 1983, 20 000 €, 1)
            ++ (carriere_reguliere de 1984, 2025, 20 000 €, 4)
@@ -196,11 +209,11 @@ champ d'application TestDureeExacte:
   assertion (un_manquant.pension_mensuelle = 1 325,38 €)
 ```
 
-## Cas 1 bis : salaires de l'année de la date d'effet (EAD-017)
+## Cas 1 bis : salaires de l'année de la date d'effet
 
 Même assuré que la variante à 169 trimestres du cas 1 (né le 15 janvier 1964,
-effet au 1er novembre 2026), plus une ligne 2026 : 100 000 € de salaire porté
-au compte, 2 trimestres cotisés. Les tables de la circulaire n° 2025-29
+effet au 1er novembre 2026), plus une ligne 2026, arrêtée au 30 septembre 2026
+(R. 351-1) : 100 000 € de salaire porté au compte, 2 trimestres cotisés. Les tables de la circulaire n° 2025-29
 s'arrêtent aux salaires de 2025 : le coefficient de la ligne 2026 est sans
 objet (1 transmis).
 
@@ -225,6 +238,11 @@ champ d'application TestAnneeDeLaDateDEffet:
   définition l égal à résultat de Rg_liquidation.LiquidationRg avec {
     -- date_naissance: |1964-01-15|
     -- date_effet: |2026-11-01|
+    -- trimestres_enfants: 0
+    -- nombre_enfants_majoration: 0
+    -- nombre_enfants_eus: 0
+    -- date_deces: Absent
+    -- plafond_annuel: 48 060 €
     -- carriere:
          (carriere_reguliere de 1983, 1983, 20 000 €, 1)
            ++ (carriere_reguliere de 1984, 2025, 20 000 €, 4)
@@ -285,11 +303,21 @@ champ d'application TestDecoteMaximale:
   définition generation_1964 égal à résultat de Rg_liquidation.LiquidationRg avec {
     -- date_naissance: |1964-01-15|
     -- date_effet: |2026-11-01|
+    -- trimestres_enfants: 0
+    -- nombre_enfants_majoration: 0
+    -- nombre_enfants_eus: 0
+    -- date_deces: Absent
+    -- plafond_annuel: 48 060 €
     -- carriere: carriere_reguliere de 1996, 2025, 20 000 €, 4
   }
   définition age_abaisse égal à résultat de Rg_liquidation.LiquidationRg avec {
     -- date_naissance: |1966-01-15|
     -- date_effet: |2026-09-01|
+    -- trimestres_enfants: 0
+    -- nombre_enfants_majoration: 0
+    -- nombre_enfants_eus: 0
+    -- date_deces: Absent
+    -- plafond_annuel: 48 060 €
     -- carriere: carriere_reguliere de 1991, 2025, 20 000 €, 4
     -- decalage_age_ouverture_droits: - 3 an
   }
@@ -345,6 +373,11 @@ champ d'application TestPremierDuMois:
   définition un_mois_trop_tot égal à résultat de Rg_liquidation.LiquidationRg avec {
     -- date_naissance: |1964-01-15|
     -- date_effet: |2026-10-01|
+    -- trimestres_enfants: 0
+    -- nombre_enfants_majoration: 0
+    -- nombre_enfants_eus: 0
+    -- date_deces: Absent
+    -- plafond_annuel: 48 060 €
     -- carriere:
          (carriere_reguliere de 1983, 1983, 20 000 €, 2)
            ++ (carriere_reguliere de 1984, 2025, 20 000 €, 4)
@@ -352,6 +385,11 @@ champ d'application TestPremierDuMois:
   définition ne_le_1er_trop_tot égal à résultat de Rg_liquidation.LiquidationRg avec {
     -- date_naissance: |1964-01-01|
     -- date_effet: |2026-09-01|
+    -- trimestres_enfants: 0
+    -- nombre_enfants_majoration: 0
+    -- nombre_enfants_eus: 0
+    -- date_deces: Absent
+    -- plafond_annuel: 48 060 €
     -- carriere:
          (carriere_reguliere de 1983, 1983, 20 000 €, 2)
            ++ (carriere_reguliere de 1984, 2025, 20 000 €, 4)
@@ -359,6 +397,11 @@ champ d'application TestPremierDuMois:
   définition ne_le_1er égal à résultat de Rg_liquidation.LiquidationRg avec {
     -- date_naissance: |1964-01-01|
     -- date_effet: |2026-10-01|
+    -- trimestres_enfants: 0
+    -- nombre_enfants_majoration: 0
+    -- nombre_enfants_eus: 0
+    -- date_deces: Absent
+    -- plafond_annuel: 48 060 €
     -- carriere:
          (carriere_reguliere de 1983, 1983, 20 000 €, 2)
            ++ (carriere_reguliere de 1984, 2025, 20 000 €, 4)
@@ -366,6 +409,11 @@ champ d'application TestPremierDuMois:
   définition age_releve égal à résultat de Rg_liquidation.LiquidationRg avec {
     -- date_naissance: |1964-01-15|
     -- date_effet: |2026-11-01|
+    -- trimestres_enfants: 0
+    -- nombre_enfants_majoration: 0
+    -- nombre_enfants_eus: 0
+    -- date_deces: Absent
+    -- plafond_annuel: 48 060 €
     -- carriere:
          (carriere_reguliere de 1983, 1983, 20 000 €, 2)
            ++ (carriere_reguliere de 1984, 2025, 20 000 €, 4)
@@ -412,6 +460,11 @@ champ d'application TestSurcote:
   définition l égal à résultat de Rg_liquidation.LiquidationRg avec {
     -- date_naissance: |1958-06-20|
     -- date_effet: |2026-07-01|
+    -- trimestres_enfants: 0
+    -- nombre_enfants_majoration: 0
+    -- nombre_enfants_eus: 0
+    -- date_deces: Absent
+    -- plafond_annuel: 48 060 €
     -- carriere: carriere_reguliere de 1980, 2025, 20 000 €, 4
   }
   assertion (l.droit_ouvert)
@@ -447,6 +500,11 @@ champ d'application TestCarriereCourte:
   définition l égal à résultat de Rg_liquidation.LiquidationRg avec {
     -- date_naissance: |1964-01-15|
     -- date_effet: |2026-11-01|
+    -- trimestres_enfants: 0
+    -- nombre_enfants_majoration: 0
+    -- nombre_enfants_eus: 0
+    -- date_deces: Absent
+    -- plafond_annuel: 48 060 €
     -- carriere:
          (carriere_reguliere de 2007, 2007, 1 000 €, 0)
            ++ (carriere_reguliere de 2008, 2025, 25 000 €, 4)
@@ -479,6 +537,11 @@ champ d'application TestGeneration1964Liquidation:
   définition aout égal à résultat de Rg_liquidation.LiquidationRg avec {
     -- date_naissance: |1964-01-15|
     -- date_effet: |2026-08-01|
+    -- trimestres_enfants: 0
+    -- nombre_enfants_majoration: 0
+    -- nombre_enfants_eus: 0
+    -- date_deces: Absent
+    -- plafond_annuel: 48 060 €
     -- carriere:
          (carriere_reguliere de 1983, 1983, 20 000 €, 2)
            ++ (carriere_reguliere de 1984, 2025, 20 000 €, 4)
@@ -486,6 +549,11 @@ champ d'application TestGeneration1964Liquidation:
   définition septembre égal à résultat de Rg_liquidation.LiquidationRg avec {
     -- date_naissance: |1964-01-15|
     -- date_effet: |2026-09-01|
+    -- trimestres_enfants: 0
+    -- nombre_enfants_majoration: 0
+    -- nombre_enfants_eus: 0
+    -- date_deces: Absent
+    -- plafond_annuel: 48 060 €
     -- carriere:
          (carriere_reguliere de 1983, 1983, 20 000 €, 2)
            ++ (carriere_reguliere de 1984, 2025, 20 000 €, 4)
@@ -515,7 +583,7 @@ Carrière : 4 trimestres cotisés par an à partir de 1985, salaire porté au
 compte 10 000 € + 500 € × (année − 1985), soit 10 000 € en 1985, 31 000 € en
 2027, 31 500 € en 2028 (sous le PASS). Coefficients fictifs égaux à 1. La
 ligne de l'année de la date d'effet est omise : elle n'entre pas au SAM
-(EAD-017) et la durée est déjà acquise sans elle.
+(R. 351-29) et la durée est déjà acquise sans elle.
 
 **Référence** (droit en vigueur), effet au 1er juillet 2028, carrière 1985 à
 2027 :
@@ -561,11 +629,21 @@ champ d'application TestReformeAodPlus12Mois:
   définition reference égal à résultat de Rg_liquidation.LiquidationRg avec {
     -- date_naissance: |1965-06-15|
     -- date_effet: |2028-07-01|
+    -- trimestres_enfants: 0
+    -- nombre_enfants_majoration: 0
+    -- nombre_enfants_eus: 0
+    -- date_deces: Absent
+    -- plafond_annuel: 48 060 €
     -- carriere: carriere_croissante de 1985, 2027, 10 000 €, 500 €
   }
   définition reforme_meme_date égal à résultat de Rg_liquidation.LiquidationRg avec {
     -- date_naissance: |1965-06-15|
     -- date_effet: |2028-07-01|
+    -- trimestres_enfants: 0
+    -- nombre_enfants_majoration: 0
+    -- nombre_enfants_eus: 0
+    -- date_deces: Absent
+    -- plafond_annuel: 48 060 €
     -- carriere: carriere_croissante de 1985, 2027, 10 000 €, 500 €
     -- decalage_age_ouverture_droits: 12 mois
     -- decalage_aod_nes_a_partir_du: |1965-01-01|
@@ -574,6 +652,11 @@ champ d'application TestReformeAodPlus12Mois:
   définition reforme_decale égal à résultat de Rg_liquidation.LiquidationRg avec {
     -- date_naissance: |1965-06-15|
     -- date_effet: |2029-07-01|
+    -- trimestres_enfants: 0
+    -- nombre_enfants_majoration: 0
+    -- nombre_enfants_eus: 0
+    -- date_deces: Absent
+    -- plafond_annuel: 48 060 €
     -- carriere: carriere_croissante de 1985, 2028, 10 000 €, 500 €
     -- decalage_age_ouverture_droits: 12 mois
     -- decalage_aod_nes_a_partir_du: |1965-01-01|
@@ -634,6 +717,11 @@ champ d'application TestReformeAodBornes:
   définition ne_fin_1964 égal à résultat de Rg_liquidation.LiquidationRg avec {
     -- date_naissance: |1964-12-31|
     -- date_effet: |2028-01-01|
+    -- trimestres_enfants: 0
+    -- nombre_enfants_majoration: 0
+    -- nombre_enfants_eus: 0
+    -- date_deces: Absent
+    -- plafond_annuel: 48 060 €
     -- carriere: carriere_croissante de 1985, 2026, 10 000 €, 500 €
     -- decalage_age_ouverture_droits: 12 mois
     -- decalage_aod_nes_a_partir_du: |1965-01-01|
@@ -642,6 +730,11 @@ champ d'application TestReformeAodBornes:
   définition ne_debut_1965 égal à résultat de Rg_liquidation.LiquidationRg avec {
     -- date_naissance: |1965-01-01|
     -- date_effet: |2028-01-01|
+    -- trimestres_enfants: 0
+    -- nombre_enfants_majoration: 0
+    -- nombre_enfants_eus: 0
+    -- date_deces: Absent
+    -- plafond_annuel: 48 060 €
     -- carriere: carriere_croissante de 1985, 2026, 10 000 €, 500 €
     -- decalage_age_ouverture_droits: 12 mois
     -- decalage_aod_nes_a_partir_du: |1965-01-01|
@@ -650,6 +743,11 @@ champ d'application TestReformeAodBornes:
   définition effet_avant égal à résultat de Rg_liquidation.LiquidationRg avec {
     -- date_naissance: |1965-01-01|
     -- date_effet: |2027-12-01|
+    -- trimestres_enfants: 0
+    -- nombre_enfants_majoration: 0
+    -- nombre_enfants_eus: 0
+    -- date_deces: Absent
+    -- plafond_annuel: 48 060 €
     -- carriere: carriere_croissante de 1985, 2026, 10 000 €, 500 €
     -- decalage_age_ouverture_droits: 12 mois
     -- decalage_aod_nes_a_partir_du: |1965-01-01|
@@ -756,7 +854,7 @@ coefficients sont fictifs pour que le calcul se fasse à la main :
 | 2021 | 30 000 € | 1,000 | 0 (4 assimilés) | non : aucun trimestre cotisé | — |
 | 2022 | 15 000,01 € | 1,050 | 4 | oui | 15 750,010 5 |
 | 2023 | 21 000 € | 1,001 | 4 | oui | 21 021 |
-| 2026 | 50 000 € | 1,000 | 4 | non : année de la date d'effet (EAD-017) | — |
+| 2026 | 50 000 € | 1,000 | 4 | non : année de la date d'effet | — |
 
 | Cas | Années retenues au plus | Meilleures années | SAM exact | SAM au centime |
 | :- | -: | :- | -: | -: |
@@ -832,4 +930,765 @@ champ d'application TestSamSeul:
   assertion (droit_en_vigueur.sam = 19 590,34 €)
   assertion (carriere_vide.sam_exact = 0,0)
   assertion (carriere_vide.sam = 0,00 €)
+```
+
+## Cas 12 : trimestres pour enfants, et salaire annuel moyen sur 24 ou 23 ans (J2, tâche 6)
+
+Mère née le 15 janvier 1962 : âge d'ouverture 62 ans et 6 mois, atteint le
+15 juillet 2024 ; durée requise 169 ; 67 ans le 15 janvier 2029. Ces trois
+valeurs sont les mêmes de part et d'autre du 1er septembre 2026 : seul le nombre
+d'années du salaire annuel moyen change (R. 173-3-2 CSS). Carrière 1990 à 2025 à
+20 000 € : 36 × 4 = 144 trimestres cotisés. Elle a élevé ses enfants :
+8 trimestres chacun (`test_rg_enfants`, cas 1).
+
+Salaire annuel moyen (les coefficients décroissent : les meilleures années sont
+les plus anciennes) :
+
+| Années | Période | Somme des coefficients | Salaire annuel moyen |
+| -: | :- | -: | -: |
+| 25 | 1990-2014 | 35,66 | 20 000 × 35,66 / 25 = 28 528,00 € |
+| 24 | 1990-2013 | 34,469 | 20 000 × 34,469 / 24 = 28 724,17 € |
+| 23 | 1990-2012 | 33,264 | 20 000 × 33,264 / 23 = 28 925,22 € |
+
+Décote : le manque par l'âge est de 30 mois au 1er août 2026 (de août 2026 à
+janvier 2029 : 29 mois, plus un entamé), soit 10 trimestres ; de 29 mois au
+1er septembre, soit 9,67 arrondis à 10 trimestres. Le manque de durée est de
+169 − 144 = 25, puis 17, 9 et 1 avec un, deux et trois enfants. Aucune surcote :
+la durée requise n'est pas atteinte.
+
+Pension = salaire annuel moyen × taux × durée / 169 / 12 :
+
+| Enfants | Durée | Décote | Taux | Effet 1/8/2026 (25 ans) | Effet 1/9/2026 |
+| -: | -: | -: | -: | -: | -: |
+| 0 | 144 | 10 | 43,75 % | 886,224… → 886,22 € | 25 ans : 886,22 € |
+| 1 | 152 | 10 | 43,75 % | 935,459… → 935,46 € | 24 ans : 941,892… → 941,89 € |
+| 2 | 160 | 9 | 44,375 % | 998,761… → 998,76 € | 23 ans : 1 012,667… → 1 012,67 € |
+| 3 | 168 | 1 | 49,375 % | 1 166,862… → 1 166,86 € | 23 ans : 1 183,109… → 1 183,11 € |
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestEnfants:
+  résultat aout_0 contenu Rg_liquidation.LiquidationRg
+  résultat aout_1 contenu Rg_liquidation.LiquidationRg
+  résultat aout_2 contenu Rg_liquidation.LiquidationRg
+  résultat aout_3 contenu Rg_liquidation.LiquidationRg
+  résultat sept_0 contenu Rg_liquidation.LiquidationRg
+  résultat sept_1 contenu Rg_liquidation.LiquidationRg
+  résultat sept_2 contenu Rg_liquidation.LiquidationRg
+  résultat sept_3 contenu Rg_liquidation.LiquidationRg
+```
+
+```catala
+champ d'application TestEnfants:
+  définition aout_0 égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1962-01-15|
+    -- date_effet: |2026-08-01|
+    -- trimestres_enfants: 0
+    -- nombre_enfants_majoration: 0
+    -- nombre_enfants_eus: 0
+    -- date_deces: Absent
+    -- plafond_annuel: 48 060 €
+    -- carriere: carriere_reguliere de 1990, 2025, 20 000 €, 4
+  }
+  définition aout_1 égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1962-01-15|
+    -- date_effet: |2026-08-01|
+    -- trimestres_enfants: 8
+    -- nombre_enfants_majoration: 1
+    -- nombre_enfants_eus: 0
+    -- date_deces: Absent
+    -- plafond_annuel: 48 060 €
+    -- carriere: carriere_reguliere de 1990, 2025, 20 000 €, 4
+  }
+  définition aout_2 égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1962-01-15|
+    -- date_effet: |2026-08-01|
+    -- trimestres_enfants: 16
+    -- nombre_enfants_majoration: 2
+    -- nombre_enfants_eus: 0
+    -- date_deces: Absent
+    -- plafond_annuel: 48 060 €
+    -- carriere: carriere_reguliere de 1990, 2025, 20 000 €, 4
+  }
+  définition aout_3 égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1962-01-15|
+    -- date_effet: |2026-08-01|
+    -- trimestres_enfants: 24
+    -- nombre_enfants_majoration: 3
+    -- nombre_enfants_eus: 0
+    -- date_deces: Absent
+    -- plafond_annuel: 48 060 €
+    -- carriere: carriere_reguliere de 1990, 2025, 20 000 €, 4
+  }
+  définition sept_0 égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1962-01-15|
+    -- date_effet: |2026-09-01|
+    -- trimestres_enfants: 0
+    -- nombre_enfants_majoration: 0
+    -- nombre_enfants_eus: 0
+    -- date_deces: Absent
+    -- plafond_annuel: 48 060 €
+    -- carriere: carriere_reguliere de 1990, 2025, 20 000 €, 4
+  }
+  définition sept_1 égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1962-01-15|
+    -- date_effet: |2026-09-01|
+    -- trimestres_enfants: 8
+    -- nombre_enfants_majoration: 1
+    -- nombre_enfants_eus: 0
+    -- date_deces: Absent
+    -- plafond_annuel: 48 060 €
+    -- carriere: carriere_reguliere de 1990, 2025, 20 000 €, 4
+  }
+  définition sept_2 égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1962-01-15|
+    -- date_effet: |2026-09-01|
+    -- trimestres_enfants: 16
+    -- nombre_enfants_majoration: 2
+    -- nombre_enfants_eus: 0
+    -- date_deces: Absent
+    -- plafond_annuel: 48 060 €
+    -- carriere: carriere_reguliere de 1990, 2025, 20 000 €, 4
+  }
+  définition sept_3 égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1962-01-15|
+    -- date_effet: |2026-09-01|
+    -- trimestres_enfants: 24
+    -- nombre_enfants_majoration: 3
+    -- nombre_enfants_eus: 0
+    -- date_deces: Absent
+    -- plafond_annuel: 48 060 €
+    -- carriere: carriere_reguliere de 1990, 2025, 20 000 €, 4
+  }
+  assertion (aout_0.duree_requise = 169)
+  assertion (aout_0.duree_assurance = 144)
+  assertion (aout_0.trimestres_decote = 10)
+  assertion (aout_0.trimestres_surcote = 0)
+  assertion (aout_0.taux = 43,75 %)
+  assertion (aout_0.sam = 28 528 €)
+  assertion (aout_0.pension_mensuelle = 886,22 €)
+  assertion (aout_1.duree_requise = 169)
+  assertion (aout_1.duree_assurance = 152)
+  assertion (aout_1.trimestres_decote = 10)
+  assertion (aout_1.trimestres_surcote = 0)
+  assertion (aout_1.taux = 43,75 %)
+  assertion (aout_1.sam = 28 528 €)
+  assertion (aout_1.pension_mensuelle = 935,46 €)
+  assertion (aout_2.duree_requise = 169)
+  assertion (aout_2.duree_assurance = 160)
+  assertion (aout_2.trimestres_decote = 9)
+  assertion (aout_2.trimestres_surcote = 0)
+  assertion (aout_2.taux = 44,375 %)
+  assertion (aout_2.sam = 28 528 €)
+  assertion (aout_2.pension_mensuelle = 998,76 €)
+  assertion (aout_3.duree_requise = 169)
+  assertion (aout_3.duree_assurance = 168)
+  assertion (aout_3.trimestres_decote = 1)
+  assertion (aout_3.trimestres_surcote = 0)
+  assertion (aout_3.taux = 49,375 %)
+  assertion (aout_3.sam = 28 528 €)
+  assertion (aout_3.pension_mensuelle = 1 166,86 €)
+  assertion (sept_0.duree_requise = 169)
+  assertion (sept_0.duree_assurance = 144)
+  assertion (sept_0.trimestres_decote = 10)
+  assertion (sept_0.trimestres_surcote = 0)
+  assertion (sept_0.taux = 43,75 %)
+  assertion (sept_0.sam = 28 528 €)
+  assertion (sept_0.pension_mensuelle = 886,22 €)
+  assertion (sept_1.duree_requise = 169)
+  assertion (sept_1.duree_assurance = 152)
+  assertion (sept_1.trimestres_decote = 10)
+  assertion (sept_1.trimestres_surcote = 0)
+  assertion (sept_1.taux = 43,75 %)
+  assertion (sept_1.sam = 28 724,17 €)
+  assertion (sept_1.pension_mensuelle = 941,89 €)
+  assertion (sept_2.duree_requise = 169)
+  assertion (sept_2.duree_assurance = 160)
+  assertion (sept_2.trimestres_decote = 9)
+  assertion (sept_2.trimestres_surcote = 0)
+  assertion (sept_2.taux = 44,375 %)
+  assertion (sept_2.sam = 28 925,22 €)
+  assertion (sept_2.pension_mensuelle = 1 012,67 €)
+  assertion (sept_3.duree_requise = 169)
+  assertion (sept_3.duree_assurance = 168)
+  assertion (sept_3.trimestres_decote = 1)
+  assertion (sept_3.trimestres_surcote = 0)
+  assertion (sept_3.taux = 49,375 %)
+  assertion (sept_3.sam = 28 925,22 €)
+  assertion (sept_3.pension_mensuelle = 1 183,11 €)
+```
+
+## Cas 13 : les trimestres pour enfants ne sont pas cotisés
+
+Mère du cas 12, un enfant (8 trimestres), carrière 1984 à 2025 à 20 000 € :
+42 × 4 = 168 trimestres cotisés. Effet au 1er septembre 2026.
+
+- Durée : 168 + 8 = 176 ≥ 169 : taux plein par la durée, 50 %. Sans l'enfant, il
+  manquerait un trimestre.
+- Surcote : trimestres civils cotisés après le 15 juillet 2024 : octobre 2024,
+  puis quatre en 2025, soit 5. L'excédent de durée est de 176 − 169 = 7 :
+  surcote = min(5, 7) = 5. Les 8 trimestres pour enfant portent l'excédent, mais
+  ne donnent aucun trimestre de surcote.
+- Salaire annuel moyen sur 24 ans, 1984 à 2007 : somme des coefficients 38,33 ;
+  20 000 × 38,33 / 24 = 31 941,666… → 31 941,67 €.
+- Pension = 31 941,666… × 0,5 × 1 × (1 + 5 × 1,25 %) / 12 = 1 414,084… →
+  1 414,08 €.
+
+Leviers de réforme : `nombre_annees_sam` = 20 et mère du cas 12 avec un enfant au
+1er septembre 2026 : 20 − 1 = 19 années, 1990 à 2008, somme des coefficients
+28,231 ; salaire annuel moyen 20 000 × 28,231 / 19 = 29 716,842… → 29 716,84 € ;
+pension = 29 716,842… × 0,4375 × 152 / 169 / 12 = 974,442… → 974,44 €. Avec
+`reduction_annees_sam_un_enfant` = 0 seul (25 − 0 années), on retrouve les 25 ans du cas 12, soit 935,46 €.
+
+Père de trois enfants, sans trimestre à leur titre (`Rg_enfants`, cas 1) :
+`trimestres_enfants` = 0 et `nombre_enfants_majoration` = 0. C'est la ligne « 0
+enfant » du cas 12 : 25 ans, même après le 1er septembre 2026.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestEnfantsNonCotises:
+  résultat surcote contenu Rg_liquidation.LiquidationRg
+  résultat vingt_ans contenu Rg_liquidation.LiquidationRg
+  résultat sans_reduction contenu Rg_liquidation.LiquidationRg
+```
+
+```catala
+champ d'application TestEnfantsNonCotises:
+  définition surcote égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1962-01-15|
+    -- date_effet: |2026-09-01|
+    -- trimestres_enfants: 8
+    -- nombre_enfants_majoration: 1
+    -- nombre_enfants_eus: 0
+    -- date_deces: Absent
+    -- plafond_annuel: 48 060 €
+    -- carriere: carriere_reguliere de 1984, 2025, 20 000 €, 4
+  }
+  définition vingt_ans égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1962-01-15|
+    -- date_effet: |2026-09-01|
+    -- trimestres_enfants: 8
+    -- nombre_enfants_majoration: 1
+    -- nombre_enfants_eus: 0
+    -- date_deces: Absent
+    -- plafond_annuel: 48 060 €
+    -- carriere: carriere_reguliere de 1990, 2025, 20 000 €, 4
+    -- nombre_annees_sam: 20
+  }
+  définition sans_reduction égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1962-01-15|
+    -- date_effet: |2026-09-01|
+    -- trimestres_enfants: 8
+    -- nombre_enfants_majoration: 1
+    -- nombre_enfants_eus: 0
+    -- date_deces: Absent
+    -- plafond_annuel: 48 060 €
+    -- carriere: carriere_reguliere de 1990, 2025, 20 000 €, 4
+    -- reduction_annees_sam_un_enfant: 0
+  }
+  assertion (surcote.duree_assurance = 176)
+  assertion (surcote.trimestres_decote = 0)
+  assertion (surcote.trimestres_surcote = 5)
+  assertion (surcote.sam = 31 941,67 €)
+  assertion (surcote.pension_mensuelle = 1 414,08 €)
+  assertion (vingt_ans.sam = 29 716,84 €)
+  assertion (vingt_ans.pension_mensuelle = 974,44 €)
+  assertion (sans_reduction.sam = 28 528 €)
+  assertion (sans_reduction.pension_mensuelle = 935,46 €)
+```
+
+## Cas 14 : maximum de la pension
+
+Exemple de la circulaire CNAV n° 2018-04, § 3.6 : retraite au 1er octobre 2017,
+1 700 € par mois avant application du maximum, maximum de 1 634,50 €,
+17 trimestres de surcote. La circulaire trouve 347,33 € de surcote et
+1 981,83 € au total. Carrière construite pour retrouver ces données :
+
+- né le 10 juin 1951 : 62 ans le 10 juin 2013, durée requise 167 (barème de la
+  génération 1958, EAD-011) ;
+- 1971 à 2016 à 40 800 € par an (coefficients fictifs égaux à 1), quatre
+  trimestres cotisés par an, puis trois trimestres en 2017 : durée
+  46 × 4 + 3 = 187 ;
+- SAM = 40 800 € ; pension avant maximum = 40 800 × 0,5 / 12 = 1 700 € ;
+- plafond de 2017 = 39 228 € ; maximum = 39 228 × 0,5 / 12 = 1 634,50 € ;
+- surcote : trimestres civils après le 10 juin 2013 et finis au 1er octobre
+  2017 : 2 en 2013, 4 par an de 2014 à 2016, 3 en 2017, soit 17 ; excédent de
+  durée 187 − 167 = 20 ; surcote = 17 ;
+- pension = 1 634,50 × (1 + 17 × 1,25 %) = 1 634,50 × 1,2125 = 1 981,831 25 →
+  1 981,83 €.
+
+Variantes :
+
+- salaire de 39 228 € par an : pension avant maximum = 1 634,50 €, égale au
+  maximum. Même pension : 1 981,83 € ;
+- salaire de 39 000 € : 39 000 × 0,5 / 12 = 1 625 €, sous le maximum ;
+  1 625 × 1,2125 = 1 970,312 5 → 1 970,31 € ;
+- levier `taux_maximum_pension` à 100 % : 1 700 × 1,2125 = 2 061,25 €.
+
+Montants pour la réversion : pension avant maximum 1 700 €, surcote
+1 634,50 × 21,25 % = 347,331 25 → 347,33 €, comme dans la circulaire.
+
+```catala-metadata
+déclaration carriere_cas_14
+  contenu liste de Rg_liquidation.LigneCarriere
+  dépend de salaire contenu argent
+  égal à
+    (carriere_croissante de 1971, 2016, salaire, 0 €)
+      ++ [Rg_liquidation.LigneCarriere {
+            -- annee: 2017
+            -- salaire_porte_au_compte: salaire
+            -- coefficient_revalorisation: 1,0
+            -- trimestres_cotises: 3
+            -- trimestres_assimiles: 0
+          }]
+
+#[test]
+déclaration champ d'application TestMaximum:
+  résultat ramenee contenu Rg_liquidation.LiquidationRg
+  résultat egale contenu Rg_liquidation.LiquidationRg
+  résultat dessous contenu Rg_liquidation.LiquidationRg
+  résultat levier contenu Rg_liquidation.LiquidationRg
+```
+
+```catala
+champ d'application TestMaximum:
+  définition ramenee égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1951-06-10|
+    -- date_effet: |2017-10-01|
+    -- trimestres_enfants: 0
+    -- nombre_enfants_majoration: 0
+    -- nombre_enfants_eus: 0
+    -- date_deces: Absent
+    -- plafond_annuel: 39 228 €
+    -- carriere: carriere_cas_14 de 40 800 €
+  }
+  définition egale égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1951-06-10|
+    -- date_effet: |2017-10-01|
+    -- trimestres_enfants: 0
+    -- nombre_enfants_majoration: 0
+    -- nombre_enfants_eus: 0
+    -- date_deces: Absent
+    -- plafond_annuel: 39 228 €
+    -- carriere: carriere_cas_14 de 39 228 €
+  }
+  définition dessous égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1951-06-10|
+    -- date_effet: |2017-10-01|
+    -- trimestres_enfants: 0
+    -- nombre_enfants_majoration: 0
+    -- nombre_enfants_eus: 0
+    -- date_deces: Absent
+    -- plafond_annuel: 39 228 €
+    -- carriere: carriere_cas_14 de 39 000 €
+  }
+  définition levier égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1951-06-10|
+    -- date_effet: |2017-10-01|
+    -- trimestres_enfants: 0
+    -- nombre_enfants_majoration: 0
+    -- nombre_enfants_eus: 0
+    -- date_deces: Absent
+    -- plafond_annuel: 39 228 €
+    -- carriere: carriere_cas_14 de 40 800 €
+    -- taux_maximum_pension: 100 %
+  }
+
+  assertion (ramenee.duree_requise = 167)
+  assertion (ramenee.duree_assurance = 187)
+  assertion (ramenee.sam = 40 800 €)
+  assertion (ramenee.trimestres_surcote = 17)
+  assertion (ramenee.pension_mensuelle = 1 981,83 €)
+  assertion (ramenee.pension_base = 1 700 €)
+  assertion (ramenee.montant_surcote = 347,33 €)
+  assertion (ramenee.pension_base_taux_plein = 1 700 €)
+  assertion (egale.pension_mensuelle = 1 981,83 €)
+  assertion (dessous.pension_mensuelle = 1 970,31 €)
+  assertion (levier.pension_mensuelle = 2 061,25 €)
+```
+
+## Cas 15 : surcote parentale
+
+Carrière commune : quatre trimestres cotisés par an à partir de 1985, 20 000 € par
+an, coefficients fictifs égaux à 1. SAM = 20 000 € ; pension annuelle au taux
+plein, sans proratisation = 10 000 €.
+
+**Né le 15 juin 1965** (âge d'ouverture 63 ans, le 15 juin 2028 ; durée requise
+171), effet au 1er juillet 2028. Carrière de 1985 à 2027 (43 × 4 = 172), plus deux
+trimestres en 2028 :
+
+- un enfant, 8 trimestres : durée 172 + 2 + 8 = 182, excédent 11. L'âge
+  d'ouverture est d'au moins 63 ans : la surcote court du 15 juin 2027. Trimestres
+  civils entiers jusqu'au 1er juillet 2028 : juillet et octobre 2027, janvier et
+  avril 2028, soit 4 ; pension = 10 000 × 1,05 / 12 = 875,00 € ;
+- même personne sans majoration (père de trois enfants, sans trimestre) : durée
+  174, excédent 3. La surcote court du 15 juin 2028 : aucun trimestre civil
+  entier ; 10 000 / 12 = 833,33 €, puis 10 % pour trois enfants : 11 000 / 12 =
+  916,67 € ;
+- un enfant, effet au 1er janvier 2029, quatre trimestres en 2028 : durée 184,
+  excédent 13 ; 2 trimestres en 2027 et 4 en 2028, soit 6 ;
+  10 000 × 1,075 / 12 = 895,833… → 895,83 € ;
+- levier `anticipation_surcote_parentale` à 0 mois, effet au 1er juillet 2028 :
+  833,33 €.
+
+**Né le 15 mars 1965** (62 ans et 9 mois, le 15 décembre 2027 ; durée requise
+170), un enfant et 8 trimestres :
+
+- effet au 1er janvier 2028, carrière de 1985 à 2027 : l'âge d'ouverture est
+  inférieur à 63 ans, pas de surcote parentale ; du 15 décembre 2027 au
+  1er janvier 2028, aucun trimestre civil : 833,33 € ;
+- réforme « âge + 12 mois » : ouverture à 63 ans et 9 mois, le 15 décembre 2028.
+  Il entre dans le champ de la surcote parentale, qui court du 15 décembre 2027.
+  Effet au 1er janvier 2029, quatre trimestres en 2028 : 4 trimestres, 875,00 €.
+
+```catala-metadata
+déclaration carriere_cas_15
+  contenu liste de Rg_liquidation.LigneCarriere
+  dépend de trimestres_2028 contenu entier
+  égal à
+    (carriere_croissante de 1985, 2027, 20 000 €, 0 €)
+      ++ [Rg_liquidation.LigneCarriere {
+            -- annee: 2028
+            -- salaire_porte_au_compte: 20 000 €
+            -- coefficient_revalorisation: 1,0
+            -- trimestres_cotises: trimestres_2028
+            -- trimestres_assimiles: 0
+          }]
+```
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestSurcoteParentale:
+  résultat mere contenu Rg_liquidation.LiquidationRg
+  résultat pere contenu Rg_liquidation.LiquidationRg
+  résultat mere_2029 contenu Rg_liquidation.LiquidationRg
+  résultat sans_anticipation contenu Rg_liquidation.LiquidationRg
+  résultat nee_en_mars contenu Rg_liquidation.LiquidationRg
+  résultat nee_en_mars_reforme contenu Rg_liquidation.LiquidationRg
+```
+
+```catala
+champ d'application TestSurcoteParentale:
+  définition mere égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1965-06-15|
+    -- date_effet: |2028-07-01|
+    -- trimestres_enfants: 8
+    -- nombre_enfants_majoration: 1
+    -- nombre_enfants_eus: 1
+    -- date_deces: Absent
+    -- plafond_annuel: 48 060 €
+    -- carriere: carriere_cas_15 de 2
+  }
+  définition pere égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1965-06-15|
+    -- date_effet: |2028-07-01|
+    -- trimestres_enfants: 0
+    -- nombre_enfants_majoration: 0
+    -- nombre_enfants_eus: 3
+    -- date_deces: Absent
+    -- plafond_annuel: 48 060 €
+    -- carriere: carriere_cas_15 de 2
+  }
+  définition mere_2029 égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1965-06-15|
+    -- date_effet: |2029-01-01|
+    -- trimestres_enfants: 8
+    -- nombre_enfants_majoration: 1
+    -- nombre_enfants_eus: 1
+    -- date_deces: Absent
+    -- plafond_annuel: 48 060 €
+    -- carriere: carriere_cas_15 de 4
+  }
+  définition sans_anticipation égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1965-06-15|
+    -- date_effet: |2028-07-01|
+    -- trimestres_enfants: 8
+    -- nombre_enfants_majoration: 1
+    -- nombre_enfants_eus: 1
+    -- date_deces: Absent
+    -- plafond_annuel: 48 060 €
+    -- carriere: carriere_cas_15 de 2
+    -- anticipation_surcote_parentale: 0 mois
+  }
+  définition nee_en_mars égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1965-03-15|
+    -- date_effet: |2028-01-01|
+    -- trimestres_enfants: 8
+    -- nombre_enfants_majoration: 1
+    -- nombre_enfants_eus: 1
+    -- date_deces: Absent
+    -- plafond_annuel: 48 060 €
+    -- carriere: carriere_cas_15 de 0
+  }
+  définition nee_en_mars_reforme égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1965-03-15|
+    -- date_effet: |2029-01-01|
+    -- trimestres_enfants: 8
+    -- nombre_enfants_majoration: 1
+    -- nombre_enfants_eus: 1
+    -- date_deces: Absent
+    -- plafond_annuel: 48 060 €
+    -- carriere: carriere_cas_15 de 4
+    -- decalage_age_ouverture_droits: 12 mois
+  }
+
+  assertion (mere.date_ouverture_droits = |2028-06-15|)
+  assertion (mere.duree_requise = 171)
+  assertion (mere.duree_assurance = 182)
+  assertion (mere.trimestres_surcote = 4)
+  assertion (mere.pension_mensuelle = 875 €)
+  assertion (mere.pension_base = 833,33 €)
+  assertion (mere.montant_surcote = 41,67 €)
+  assertion (pere.trimestres_surcote = 0)
+  assertion (pere.pension_mensuelle = 916,67 €)
+  assertion (mere_2029.trimestres_surcote = 6)
+  assertion (mere_2029.pension_mensuelle = 895,83 €)
+  assertion (sans_anticipation.trimestres_surcote = 0)
+  assertion (sans_anticipation.pension_mensuelle = 833,33 €)
+  assertion (nee_en_mars.date_ouverture_droits = |2027-12-15|)
+  assertion (nee_en_mars.trimestres_surcote = 0)
+  assertion (nee_en_mars.pension_mensuelle = 833,33 €)
+  assertion (nee_en_mars_reforme.date_ouverture_droits = |2028-12-15|)
+  assertion (nee_en_mars_reforme.trimestres_surcote = 4)
+  assertion (nee_en_mars_reforme.pension_mensuelle = 875 €)
+```
+
+## Cas 16 : majoration de 10 % pour trois enfants
+
+**Exemple de la circulaire CNAV n° 2022-26, § 3.2** : pension de 600 €, trois
+trimestres de surcote (22,50 €), majoration de 10 % de 622,50 € (62,25 €), soit
+684,75 €. Carrière construite pour retrouver ces données :
+
+- né le 15 janvier 1955 : 62 ans le 15 janvier 2017, durée requise 167 (EAD-011) ;
+  effet au 1er janvier 2018 ;
+- 1975 à 2017 à 14 400 € par an, quatre trimestres par an : durée 43 × 4 = 172,
+  excédent 5 ; pension = 14 400 × 0,5 / 12 = 600 € ;
+- surcote : avril, juillet et octobre 2017, soit 3 trimestres :
+  600 × 3,75 % = 22,50 € ;
+- pension = 622,50 × 1,1 = 684,75 €.
+
+Le père a eu trois enfants et n'a aucun trimestre à ce titre : la majoration ne
+demande pas de les avoir élevés. Variantes :
+
+- deux enfants : 622,50 € ;
+- deux enfants et levier `nombre_enfants_majoration_pension` à 2 : 684,75 € ;
+- levier `taux_majoration_enfants` à 20 % : 622,50 × 1,2 = 747,00 €.
+
+**Exemple du § 3.4, après le maximum** : pension calculée de 1 700 €, maximum de
+1 655,50 € en 2018 (39 732 × 0,5 / 12), majoration de 165,55 €, soit 1 821,05 €. Né
+le 15 février 1956 (62 ans le 15 février 2018), effet au 1er mars 2018, 1975 à 2017
+à 40 800 € par an, aucun trimestre de surcote.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestMajorationEnfants:
+  résultat circulaire contenu Rg_liquidation.LiquidationRg
+  résultat deux_enfants contenu Rg_liquidation.LiquidationRg
+  résultat levier_seuil contenu Rg_liquidation.LiquidationRg
+  résultat levier_taux contenu Rg_liquidation.LiquidationRg
+  résultat apres_maximum contenu Rg_liquidation.LiquidationRg
+```
+
+```catala
+champ d'application TestMajorationEnfants:
+  définition circulaire égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1955-01-15|
+    -- date_effet: |2018-01-01|
+    -- trimestres_enfants: 0
+    -- nombre_enfants_majoration: 0
+    -- nombre_enfants_eus: 3
+    -- date_deces: Absent
+    -- plafond_annuel: 39 732 €
+    -- carriere: carriere_croissante de 1975, 2017, 14 400 €, 0 €
+  }
+  définition deux_enfants égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1955-01-15|
+    -- date_effet: |2018-01-01|
+    -- trimestres_enfants: 0
+    -- nombre_enfants_majoration: 0
+    -- nombre_enfants_eus: 2
+    -- date_deces: Absent
+    -- plafond_annuel: 39 732 €
+    -- carriere: carriere_croissante de 1975, 2017, 14 400 €, 0 €
+  }
+  définition levier_seuil égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1955-01-15|
+    -- date_effet: |2018-01-01|
+    -- trimestres_enfants: 0
+    -- nombre_enfants_majoration: 0
+    -- nombre_enfants_eus: 2
+    -- date_deces: Absent
+    -- plafond_annuel: 39 732 €
+    -- carriere: carriere_croissante de 1975, 2017, 14 400 €, 0 €
+    -- nombre_enfants_majoration_pension: 2
+  }
+  définition levier_taux égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1955-01-15|
+    -- date_effet: |2018-01-01|
+    -- trimestres_enfants: 0
+    -- nombre_enfants_majoration: 0
+    -- nombre_enfants_eus: 3
+    -- date_deces: Absent
+    -- plafond_annuel: 39 732 €
+    -- carriere: carriere_croissante de 1975, 2017, 14 400 €, 0 €
+    -- taux_majoration_enfants: 20 %
+  }
+  définition apres_maximum égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1956-02-15|
+    -- date_effet: |2018-03-01|
+    -- trimestres_enfants: 0
+    -- nombre_enfants_majoration: 0
+    -- nombre_enfants_eus: 3
+    -- date_deces: Absent
+    -- plafond_annuel: 39 732 €
+    -- carriere: carriere_croissante de 1975, 2017, 40 800 €, 0 €
+  }
+
+  assertion (circulaire.trimestres_surcote = 3)
+  assertion (circulaire.pension_base = 600 €)
+  assertion (circulaire.montant_surcote = 22,50 €)
+  assertion (circulaire.pension_mensuelle = 684,75 €)
+  assertion (circulaire.pension_mensuelle - circulaire.pension_base - circulaire.montant_surcote = 62,25 €)
+  assertion (deux_enfants.pension_mensuelle = 622,50 €)
+  assertion (levier_seuil.pension_mensuelle = 684,75 €)
+  assertion (levier_taux.pension_mensuelle = 747 €)
+  assertion (apres_maximum.trimestres_surcote = 0)
+  assertion (apres_maximum.pension_base = 1 700 €)
+  assertion (apres_maximum.pension_mensuelle = 1 821,05 €)
+```
+
+## Cas 17 : montants pour la réversion d'une pension avec décote
+
+Né le 15 janvier 1955, effet au 1er février 2017, trois enfants. 1978 à 2016 à
+14 400 € par an, quatre trimestres par an : durée 39 × 4 = 156 pour 167 requis.
+
+- décote : 11 trimestres manquants par la durée, 60 mois entamés jusqu'au
+  15 janvier 2022, soit 20 trimestres ; 11 est retenu ;
+  taux = 50 % × (1 − 11 × 1,25 %) = 43,125 % ;
+- pension de base = 14 400 × 0,431 25 × 156 / 167 / 12 = 483,413… → 483,41 € ;
+- au taux plein : 14 400 × 0,5 × 156 / 167 / 12 = 560,479… → 560,48 € ;
+- pension servie = 483,413… × 1,1 = 531,754… → 531,75 € ; aucune surcote.
+
+La même personne avec une date d'effet au 1er janvier 2017, avant ses 62 ans, n'a
+pas de droit ouvert : tous les montants sont nuls.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestMontantsReversion:
+  résultat avec_decote contenu Rg_liquidation.LiquidationRg
+  résultat non_ouvert contenu Rg_liquidation.LiquidationRg
+```
+
+```catala
+champ d'application TestMontantsReversion:
+  définition avec_decote égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1955-01-15|
+    -- date_effet: |2017-02-01|
+    -- trimestres_enfants: 0
+    -- nombre_enfants_majoration: 0
+    -- nombre_enfants_eus: 3
+    -- date_deces: Absent
+    -- plafond_annuel: 39 228 €
+    -- carriere: carriere_croissante de 1978, 2016, 14 400 €, 0 €
+  }
+  définition non_ouvert égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1955-01-15|
+    -- date_effet: |2017-01-01|
+    -- trimestres_enfants: 0
+    -- nombre_enfants_majoration: 0
+    -- nombre_enfants_eus: 3
+    -- date_deces: Absent
+    -- plafond_annuel: 39 228 €
+    -- carriere: carriere_croissante de 1978, 2016, 14 400 €, 0 €
+  }
+
+  assertion (avec_decote.trimestres_decote = 11)
+  assertion (avec_decote.pension_base = 483,41 €)
+  assertion (avec_decote.pension_base_taux_plein = 560,48 €)
+  assertion (avec_decote.montant_surcote = 0 €)
+  assertion (avec_decote.pension_mensuelle = 531,75 €)
+  assertion (non non_ouvert.droit_ouvert)
+  assertion (non_ouvert.pension_mensuelle = 0 €)
+  assertion (non_ouvert.pension_base = 0 €)
+  assertion (non_ouvert.pension_base_taux_plein = 0 €)
+```
+
+## Cas 18 : assuré mort sans pension
+
+**Avant l'âge d'ouverture.** Né le 15 janvier 1964, mort le 20 mai 2026, à 62 ans, sans avoir
+demandé sa pension. Réversion au 1er juin 2026. Carrière du cas 2 : 1996 à 2025 à 20 000 €,
+soit 120 trimestres pour 171 requis (rédaction en vigueur avant le 1er septembre 2026).
+
+- taux plein d'office : 50 %, aucune décote ;
+- SAM de 26 344 € (cas 2) ;
+- pension = 26 344 × 0,5 × 120 / 171 / 12 = 770,292… → 770,29 € ;
+- sans décès, l'âge d'ouverture de 63 ans n'est pas atteint : aucun droit.
+
+**Surcote arrêtée au décès.** Né le 20 juin 1958 (cas 4), mort le 10 novembre 2022, à
+64 ans, en activité. Réversion au 1er juillet 2026, quand le conjoint a 55 ans. Compte de
+1980 à 2022, quatre trimestres par an, soit 172 ; 16 trimestres pour enfants : 188 pour
+167 requis, 21 de plus.
+
+- Trimestres civils après le 20 juin 2020 et finis avant le décès : 2 en 2020, 4 en 2021,
+  3 en 2022 (le quatrième finit après le décès). Surcote : 9 trimestres.
+- SAM : 35 469,60 € (cas 4).
+- Base : 35 469,60 × 0,5 / 12 = 1 477,90 € ; surcote : 1 477,90 × 11,25 % = 166,26 € ;
+  pension : 1 644,163 75 → 1 644,16 €.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestMortSansPension:
+  résultat avant_l_age contenu Rg_liquidation.LiquidationRg
+  résultat vivant contenu Rg_liquidation.LiquidationRg
+  résultat en_surcote contenu Rg_liquidation.LiquidationRg
+```
+
+```catala
+champ d'application TestMortSansPension:
+  définition avant_l_age égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1964-01-15|
+    -- date_effet: |2026-06-01|
+    -- trimestres_enfants: 0
+    -- nombre_enfants_majoration: 0
+    -- nombre_enfants_eus: 0
+    -- date_deces: Présent contenu |2026-05-20|
+    -- plafond_annuel: 48 060 €
+    -- carriere: carriere_reguliere de 1996, 2025, 20 000 €, 4
+  }
+  définition vivant égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1964-01-15|
+    -- date_effet: |2026-06-01|
+    -- trimestres_enfants: 0
+    -- nombre_enfants_majoration: 0
+    -- nombre_enfants_eus: 0
+    -- date_deces: Absent
+    -- plafond_annuel: 48 060 €
+    -- carriere: carriere_reguliere de 1996, 2025, 20 000 €, 4
+  }
+  définition en_surcote égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1958-06-20|
+    -- date_effet: |2026-07-01|
+    -- trimestres_enfants: 16
+    -- nombre_enfants_majoration: 0
+    -- nombre_enfants_eus: 0
+    -- date_deces: Présent contenu |2022-11-10|
+    -- plafond_annuel: 48 060 €
+    -- carriere: carriere_reguliere de 1980, 2022, 20 000 €, 4
+  }
+
+  assertion (avant_l_age.droit_ouvert)
+  assertion (avant_l_age.date_ouverture_droits = |2027-01-15|)
+  assertion (avant_l_age.duree_requise = 171)
+  assertion (avant_l_age.trimestres_decote = 0)
+  assertion (avant_l_age.taux = 50 %)
+  assertion (avant_l_age.pension_base = 770,29 €)
+  assertion (avant_l_age.pension_base_taux_plein = 770,29 €)
+  assertion (avant_l_age.pension_mensuelle = 770,29 €)
+  assertion (non vivant.droit_ouvert)
+  assertion (vivant.pension_mensuelle = 0 €)
+  assertion (en_surcote.duree_assurance = 188)
+  assertion (en_surcote.trimestres_surcote = 9)
+  assertion (en_surcote.pension_base = 1 477,90 €)
+  assertion (en_surcote.montant_surcote = 166,26 €)
+  assertion (en_surcote.pension_mensuelle = 1 644,16 €)
 ```

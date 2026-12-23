@@ -97,7 +97,7 @@ std::optional<LegislationError> sam_ligne(const legislation::SamRgIn& in, std::s
     }
     montants.clear();
     for (std::size_t k = c.offsets[i]; k < c.offsets[i + 1]; ++k) {
-        // EAD-017 : année d'effet et suivantes exclues ; R. 351-29 : au moins un
+        // R. 351-29, I, C, 2° : année d'effet et suivantes exclues ; R. 351-29 : au moins un
         // trimestre cotisé, années postérieures au 31 décembre 1947.
         if (c.annee[k] >= annee_effet || c.trimestres_cotises[k].value() < 1 || c.annee[k] < Year{1948}) {
             continue;

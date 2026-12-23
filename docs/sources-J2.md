@@ -119,9 +119,9 @@ Deux séries sont ajoutées, 2013-2026, car elles ne se déduisent d'aucune autr
 - `legislation/baremes/reversion_minimum.csv` : minimum annuel, en centimes ;
 - `legislation/baremes/reversion_plafond_majoration.csv` : plafond trimestriel de la majoration de 11,1 %.
 
-Elles sont datées au jour, car certaines revalorisations ont eu lieu en cours d'année (1/10/2015, 1/10/2017, 1/7/2022). Les valeurs de 2026 sont aussi lues dans la circulaire 2025-29. Le code qui les charge viendra avec la tâche 8.
+Elles sont datées au jour, car certaines revalorisations ont eu lieu en cours d'année (1/10/2015, 1/10/2017, 1/7/2022). Les valeurs de 2026 sont aussi lues dans la circulaire 2025-29. `charger_baremes_rg` les charge, et `montant_en_vigueur` donne la valeur à une date.
 
-**Pas de fichier pour les deux autres barèmes : ils se calculent**, et une copie pourrait diverger. Vérifié sur les 13 années de `pass_smic.csv` (2014-2026), au centime près :
+**Pas de fichier pour les deux autres barèmes : ils se calculent**, et une copie pourrait diverger. Vérifié sur les 13 années de `pass_smic.csv` (2014-2026), au centime près, et comparé aux barèmes publiés par la CNAV dans `tests/legislation/test_reversion.cpp` :
 
 | Barème | Formule | 2026 |
 | :- | :- | :- |
@@ -143,7 +143,7 @@ Projection au-delà de 2020 : EAD-015. Les deux séries suivent les prix, les tr
 | Majoration de 10 % et plafond des 11,1 % | aucune : elle est comptée (circulaire 2010-15 ; exposé) | la compter |
 | Année du SAM et durée maximale d'un défunt sans pension | circulaire 2005-17 : année du décès ; exposé actuel : génération du défunt | suivre l'exposé, plus récent, et R. 353-3 |
 
-Les deux premières lectures sont des choix du modèle : à inscrire au registre par la tâche 8.
+Les deux premières lectures sont des choix du modèle, inscrits au registre (EAD-027).
 
 ## 7. Couverture des tâches 6 à 8
 
@@ -153,15 +153,15 @@ Les deux premières lectures sont des choix du modèle : à inscrire au registre
 | 6 | trimestres d'éducation avant 2010 | § 2, lu | père ayant élevé seul l'enfant |
 | 6 | salaire annuel moyen sur 24 ou 23 ans | § 2, lu | — |
 | 7 | surcote parentale | § 2, lu | trimestres déduits de totaux annuels (EAD-010) |
-| 7 | majoration de 10 % | § 2, lu | enfants du conjoint non suivis |
-| 7 | maximum de la pension | § 4, lu | EAD-014 à lever |
-| 7 | durée arrêtée au trimestre civil précédent | § 4, lu | EAD-017 à lever |
-| 8 | ouverture, âge, date d'effet | § 3, lu | demande supposée immédiate |
-| 8 | base, défunt mort avant l'âge du taux plein | § 3 et 6, lu | lecture de R. 353-6 |
-| 8 | minimum, partage, maximum | § 3, lu | ordre reconstitué |
-| 8 | ressources, réduction, dernière révision | § 3, lu | complémentaires (J3), patrimoine, majoration de 10 % |
-| 8 | majorations de 10 % et de 11,1 % | § 3, lu | condition « toutes les pensions demandées » |
-| 8 | enfant à charge, assuré disparu, pension de veuve ou de veuf invalide | § 3, lu, sauf la dernière | hors champ |
+| 7 | majoration de 10 % | § 2, lu | enfants du conjoint non suivis (EAD-022) ; enfant né après l'effet (EAD-023) |
+| 7 | maximum de la pension | § 4, lu | non recomparé à la revalorisation (EAD-014) |
+| 7 | durée arrêtée au trimestre civil précédent | § 4, lu | aucun (EAD-017 levée) |
+| 8 | ouverture, âge, date d'effet | § 3, lu | demande supposée immédiate (EAD-026) |
+| 8 | base, défunt mort avant l'âge du taux plein | § 3 et 6, lu | lecture de R. 353-6 (EAD-027) |
+| 8 | minimum, partage, maximum | § 3, lu | ordre reconstitué ; durée tous régimes (EAD-012) |
+| 8 | ressources, réduction, dernière révision | § 3, lu | complémentaires (J3), patrimoine, plusieurs réversions (EAD-024) ; majoration de 10 % (EAD-027) |
+| 8 | majorations de 10 % et de 11,1 % | § 3, lu | plancher des 10 % (EAD-027) |
+| 8 | enfant à charge, assuré disparu, pension de veuve ou de veuf invalide | § 3, lu, sauf la dernière | hors champ (EAD-025) |
 
 ## 8. Textes cités mais non lus
 

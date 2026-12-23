@@ -80,7 +80,7 @@ TEST_CASE("descripteurs : chaque membre de chaque structure est décrit", "[fast
         double b = 0;
     };
     STATIC_CHECK(scenario::detail::aggregate_field_count<Two>() == 2);
-    STATIC_CHECK(scenario::detail::aggregate_field_count<legislation::ReformeRg>() == 13);  // tout en std::optional
+    STATIC_CHECK(scenario::detail::aggregate_field_count<legislation::ReformeRg>() == 30);  // tout en std::optional
     STATIC_CHECK(fully_described<Scenario>());
     STATIC_CHECK(fully_described<EngineParams>());
     STATIC_CHECK(fully_described<SyntheticParams>());
@@ -322,6 +322,36 @@ TEST_CASE("réforme de l'âge d'ouverture : champ d'application et date d'effet 
     // Type : date locale TOML seulement.
     CHECK(has_error(resolve_err(f, {kDecalage, kEffet + "\"2028-01-01\""}), ScenarioErrorKind::WrongType, kEffetKey));
     CHECK(has_error(resolve_err(f, {kDecalage, kEffet + "2028"}), ScenarioErrorKind::WrongType, kEffetKey));
+}
+
+TEST_CASE("réforme de la réversion : leviers et date d'effet (J2, tâche 8)", "[fast][scenario]") {
+    const TempDir dir;
+    const auto f = dir.write("s.toml", "name = \"x\"\n" + required_keys());
+    const std::string kPrefixe = "legislation.reforme_rg.";
+    const std::string kSupprime = kPrefixe + "plafond_ressources_reversion=\"supprime\"";
+    const std::string kEffetKey = kPrefixe + "reversion_effet_a_partir_du";
+
+    const auto ok = resolve_ok(f, {kSupprime, kEffetKey + "=2028-01-01"});
+    const legislation::ReformeRg& r = ok.scenario.legislation.reforme_rg;
+    CHECK(r.plafond_ressources_reversion == legislation::PlafondRessources::Supprime);
+    CHECK(r.reversion_effet_a_partir_du == Date{std::chrono::year{2028} / std::chrono::January / 1});
+    CHECK(ok.canonical.find(kPrefixe + "plafond_ressources_reversion = \"supprime\"\n") != std::string::npos);
+
+    // Chaque levier exige la date d'effet.
+    for (const char* levier : {"plafond_ressources_reversion=\"supprime\"", "taux_reversion=60000", "age_reversion=600",
+                               "heures_smic_plafond_reversion=1820", "coefficient_menage_reversion=150000",
+                               "abattement_activite_reversion=0", "taux_majoration_reversion=0"}) {
+        CAPTURE(levier);
+        CHECK(has_error(resolve_err(f, {kPrefixe + levier}), ScenarioErrorKind::MissingKey, kEffetKey));
+        static_cast<void>(resolve_ok(f, {kPrefixe + levier, kEffetKey + "=2021-01-01"}));  // REQUIRE interne
+    }
+    // Un 1er janvier, après T0 ; pas de date sans levier ; valeur inconnue.
+    CHECK(has_error(resolve_err(f, {kSupprime, kEffetKey + "=2028-07-01"}), ScenarioErrorKind::InvalidValue, kEffetKey));
+    CHECK(has_error(resolve_err(f, {kSupprime, kEffetKey + "=2020-01-01"}), ScenarioErrorKind::InvalidValue, kEffetKey));
+    CHECK(has_error(resolve_err(f, {kEffetKey + "=2028-01-01"}), ScenarioErrorKind::MissingKey,
+                    kPrefixe + "plafond_ressources_reversion"));
+    CHECK(has_error(resolve_err(f, {kPrefixe + "plafond_ressources_reversion=\"non\"", kEffetKey + "=2028-01-01"}),
+                    ScenarioErrorKind::InvalidValue, kPrefixe + "plafond_ressources_reversion"));
 }
 
 TEST_CASE("schéma : le scénario par défaut commenté est figé et se relit", "[fast][scenario]") {

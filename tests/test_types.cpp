@@ -24,6 +24,8 @@ static_assert(!Addable<Taux, Cents>, "un taux n'est pas un montant");
 static_assert(!std::is_convertible_v<std::int32_t, Taux>);
 static_assert(!Addable<Coefficient, Taux>, "millièmes et cent-millièmes ne s'additionnent pas");
 static_assert(!std::is_convertible_v<std::int32_t, Jours>);
+static_assert(!Addable<Trimestres, NombreEnfants>, "trimestres et enfants ne s'additionnent pas");
+static_assert(!std::is_convertible_v<std::int32_t, NombreEnfants>);
 static_assert(!Addable<Cents, std::int64_t>, "pas de conversion implicite depuis un entier nu");
 static_assert(!Addable<PersonId, PersonId>, "un identifiant n'a pas d'arithmétique");
 static_assert(!Comparable<PersonId, HouseholdId>, "identifiants d'entités différentes");

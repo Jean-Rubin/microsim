@@ -19,7 +19,7 @@ namespace microsim::legislation {
 
 struct SamRgIn {
     std::span<const PersonId> person;
-    std::span<const Date> date_effet;  ///< donne l'année exclue (EAD-017) et la table de coefficients
+    std::span<const Date> date_effet;  ///< donne l'année exclue (R. 351-29) et la table de coefficients
     CarriereRg carriere;
     const BaremesRg* baremes;               ///< coefficients de revalorisation
     std::chrono::years nombre_annees_sam;   ///< 25 ans (R. 351-29)

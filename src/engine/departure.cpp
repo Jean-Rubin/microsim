@@ -77,16 +77,22 @@ void TauxPlein::run(View<access> v, const YearContext& yctx) const noexcept {
     std::vector<unsigned char> removed(n, 0);
     std::vector<std::size_t> projected;  // indice dans le lot d'acquisition, par candidat restant
     LotAcquisitionRg acq;
+    const FamillesRg familles{FamillesColumns{v.read<persons::Sex>(), birth, death, v.read<filiations::Parent>(),
+                                               v.read<filiations::Child>(), v.read<filiations::Upbringing>()}};
+    LotEnfantsRg enfants;
     LotLiquidationRg liq;
     // Essai à la date d pour tous les candidats restants ; `taux_plein[i]` en sortie.
     std::vector<unsigned char> taux_plein;
     const auto essai = [&](Date d) {
         acq.commencer(ctx, annee);
         projected.assign(remaining.size(), kNone);
-        if (d > debut) {
+        // Compte arrêté au trimestre civil de d : rien de t+1 pour un effet de
+        // janvier à mars.
+        const Fenetre retenue{debut, arret_du_compte(d)};
+        if (retenue.fin > debut) {
             for (std::size_t i = 0; i < remaining.size(); ++i) {
                 const PersonId p = remaining[i];
-                const BilanAnnuel b = bilan(ep, episodes_depuis(ep, ep_groups[p], debut), Fenetre{debut, d});
+                const BilanAnnuel b = bilan(ep, episodes_depuis(ep, ep_groups[p], debut), retenue);
                 if (b.actif()) {
                     projected[i] = acq.size();
                     acq.ajouter(p, b);
@@ -94,13 +100,18 @@ void TauxPlein::run(View<access> v, const YearContext& yctx) const noexcept {
             }
             record(v, t, acq.executer(ctx), acq, removed);
         }
+        enfants.clear();
+        for (const PersonId p : remaining) {
+            enfants.ajouter(familles, p, d);
+        }
+        record(v, t, enfants.executer(ctx), enfants, removed);
         liq.clear();
         for (std::size_t i = 0; i < remaining.size(); ++i) {
             const PersonId p = remaining[i];
             if (removed[p.value()] != 0) {
                 continue;
             }
-            liq.ouvrir(p, birth[p], d);
+            liq.ouvrir(p, birth[p], d, enfants.total(i));
             liq.carriere(dr, dr_groups[p]);
             if (const std::size_t k = projected[i]; k != kNone) {
                 liq.ligne(annee, acq.salaire_porte_au_compte(k), acq.trimestres_cotises(k),
@@ -129,7 +140,10 @@ void TauxPlein::run(View<access> v, const YearContext& yctx) const noexcept {
         const Date d = first_of_month_plus(debut, std::chrono::months{m});
         essai(d);
         for (const PersonId p : remaining) {
-            if (removed[p.value()] == 0 && taux_plein[p.value()] != 0) {
+            // Une transition tirée le 31 décembre ouvre un épisode au 1er janvier :
+            // partir ce jour-là le laisserait vide.
+            const bool situation_commencee = ep.start[ep_groups[p].back()] < d;
+            if (removed[p.value()] == 0 && taux_plein[p.value()] != 0 && situation_commencee) {
                 planned[p] = d;
                 removed[p.value()] = 1;
             }

@@ -72,12 +72,12 @@ Le hash du scénario est le SHA-256 de ce texte ; le hash court en est les 12 pr
 | Fichier | Contenu |
 | :- | :- |
 | `scenario.canonical.toml` | forme canonique du scénario |
-| `aggregates.parquet` | une ligne par (réplication, année, sexe, génération, diplôme) ayant au moins une personne vivante au 1/1 ou née dans l'année : `alive_start`, `births`, `deaths`, `alive_end`, `departures` (pensions prenant effet dans l'année), `pensions_in_service` et `pension_monthly_sum` (au 1/1 suivant, titulaire vivant), `droits_rows`, `trimestres_cotises`, `trimestres_assimiles`, `salaire_porte_au_compte` (de l'année) |
+| `aggregates.parquet` | une ligne par (réplication, année, sexe, génération, diplôme) ayant au moins une personne vivante au 1/1 ou née dans l'année : `alive_start`, `births`, `deaths`, `alive_end`, `departures` (pensions de droit propre prenant effet dans l'année), `pensions_in_service` et `pension_monthly_sum` (droit propre au 1/1 suivant, titulaire vivant), `reversions_opened`, `reversions_in_service` et `reversion_monthly_sum` (mêmes comptes pour la réversion ; une réversion suspendue, de montant nul, n'est pas en service), `droits_rows`, `trimestres_cotises`, `trimestres_assimiles`, `salaire_porte_au_compte` (de l'année) |
 | `states.parquet` | personnes vivantes au 1/1 suivant, par cellule et par état du dernier épisode |
 | `alignment.parquet` | journal de l'alignement (tâche 7) : bande, exposés, cible, réalisé, θ, statut |
 | `matching.parquet` | journal de l'appariement annuel, une ligne par (réplication, année, vivier, sexe) : `searching` (déjà en recherche au 1/1), `entered` (entrées de l'année), `matched`, `deceased` (morts en recherche), `remaining` (encore en recherche au 1/1 suivant) |
 | `panel/<table>/rep-NNNN.parquet` | si `output.panel` liste la table : la table du schéma en fin de simulation, une colonne par colonne du schéma |
-| `panel/pensions_annual.parquet` | si `output.panel` contient `pensions` : montant de chaque pension en service au 1/1 de chaque année |
+| `panel/pensions_annual.parquet` | si `output.panel` contient `pensions` : montant de chaque pension en service au 1/1 de chaque année, droit propre et réversion (`pension_id` renvoie à `panel/pensions`, qui donne le type ; montant nul : réversion suspendue) |
 | `manifest.json` | manifeste, ci-dessous |
 
 Chaque table commence par `scenario` (dictionnaire) et `replication`. Les énumérations sont des colonnes dictionnaire dont le dictionnaire est toujours complet ; les montants sont en centimes (`int64`), les dates en `date32`, une date absente est nulle. Les **écarts appariés** (tâche 11) sont dans `paired/` (section suivante).
@@ -96,7 +96,7 @@ Chaque table commence par `scenario` (dictionnaire) et `replication`. Les énum�
 | `aggregates.parquet`, `states.parquet`, `alignment.parquet`, `matching.parquet`, `panel/…` | comme pour `run`, avec les lignes des deux scénarios : colonne `scenario` à deux modalités (référence, réforme) ; un fichier de panel par réplication contient les deux scénarios |
 | `paired/individuals.parquet` | une ligne par (réplication, personne du champ) |
 | `paired/aggregates.parquet` | une ligne par (réplication, génération, sexe, décile) non vide |
-| `paired/by_generation.parquet` | si R ≥ 2 : incertitude Monte Carlo, une ligne par (génération, indicateur) |
+| `paired/by_generation.parquet` | si R ≥ 2 : incertitude Monte Carlo, une ligne par (génération, sexe ou ensemble, indicateur) |
 
 ### Champ et sous-populations
 
@@ -104,24 +104,28 @@ Chaque table commence par `scenario` (dictionnaire) et `replication`. Les énum�
 - **Génération** (année de naissance) et **sexe**.
 - **Décile de salaire de carrière** dans la génération (1 à 10 ; nul : non classé). Salaire de carrière : somme des salaires du bilan, en euros de l'année de base, sur [16 ans, min(55 ans, décès, fin d'horizon)), divisée par le nombre d'années civiles qui y comptent au moins un jour d'emploi ; tri par (salaire, identifiant), décile = ⌊10 · rang / n⌋ + 1. Non classé : aucune année d'emploi dans la fenêtre. Les générations nées après `last_year` − 55 ont une fenêtre tronquée par l'horizon.
 - Le décile est calculé **une fois, sur la référence**, et appliqué aux deux scénarios : personne ne change de groupe, les écarts ne mêlent pas d'effet de composition. La fenêtre close à 55 ans le rend de plus invariant pour une réforme de l'âge de départ (testé).
-- **Concerné** : né à compter de `decalage_aod_nes_a_partir_du` de la réforme ; tout le monde si cette date est absente.
+- **Concerné** (`concerned`) : visé par la réforme. Pour un relèvement de l'âge d'ouverture : né à compter de `decalage_aod_nes_a_partir_du`, ou tout le monde si cette date est absente ou si un autre levier de la pension propre est actif. Pour les leviers de la réversion : titulaire, dans la référence, d'un droit à réversion ouvert à compter de `reversion_effet_a_partir_du`, ou pas encore ouvert à cette date.
+- **Lié** (`linked`) : a un droit à réversion dont le calcul lit la pension propre d'une personne née à compter de `decalage_aod_nes_a_partir_du`, qui est soit l'assuré décédé, soit un partenaire dont l'union n'est pas close au premier jour du mois suivant le décès. Le lien ne se propage pas plus loin : aucune règle ne lit la réversion d'une autre personne. Une réforme de la réversion ne lie donc personne. Une personne peut être concernée et liée.
+- **Garantie testée** : une personne ni concernée ni liée est strictement identique dans les deux scénarios (`tests/output/test_paired.cpp`).
 
 ### `paired/individuals`
 
 | Colonne | Contenu |
 | :- | :- |
 | `scenario`, `replication`, `reference` | réforme, réplication, référence |
-| `person_id`, `generation`, `sex`, `decile`, `concerned` | identité et sous-population |
+| `person_id`, `generation`, `sex`, `decile`, `concerned`, `linked` | identité et sous-population |
 | `departure_ref`, `departure_reforme`, `delta_departure_months` | date du premier épisode de retraite ; écart en mois (nul si l'un manque) |
 | `pension_liq_ref`, `pension_liq_reforme`, `delta_pension_liq` | pension mensuelle à la date d'effet (`pensions.amount_at_start`), en centimes d'euros constants |
-| `pension_cumul_ref`, `pension_cumul_reforme`, `delta_pension_cumul` | pensions servies sur l'horizon, en centimes d'euros constants |
+| `pension_cumul_ref`, `pension_cumul_reforme`, `delta_pension_cumul` | pensions de droit propre servies sur l'horizon, en centimes d'euros constants |
+| `reversion_cumul_ref`, `reversion_cumul_reforme`, `delta_reversion_cumul` | réversions servies sur l'horizon, en centimes d'euros constants |
 | `jours_emploi_ref`, `jours_emploi_reforme`, `delta_jours_emploi` | jours d'emploi salarié du bilan sur [1/1/T0, 1/1/(`last_year` + 1)) ; « années travaillées » = jours / 365,25 à la lecture |
 | `divergence_date`, `divergence_kind` | début de la divergence et sa catégorie (ci-dessous) |
 
 Conventions d'indicateur (pas du droit) :
 
 - **Euros constants** : montant divisé par l'indice des prix de l'année (base 2020), arrondi au centime.
-- **Pension cumulée** : pour chaque mois m d'une année simulée, si le 1er de m est postérieur ou égal à la date d'effet et antérieur au décès, le montant mensuel en vigueur pendant l'année (montant à la date d'effet l'année de la liquidation) ; conversion et arrondi une fois par (pension, année).
+- **Réversion cumulée** : les mensualités changent en cours d'année, leur somme est tenue par la législation (`droits_reversion.servi_annee`) ; conversion et arrondi une fois par (droit, année).
+- **Pension cumulée** (droit propre) : pour chaque mois m d'une année simulée, si le 1er de m est postérieur ou égal à la date d'effet et antérieur au décès, le montant mensuel en vigueur pendant l'année (montant à la date d'effet l'année de la liquidation) ; conversion et arrondi une fois par (pension, année).
 
 `divergence_kind` :
 
@@ -129,20 +133,21 @@ Conventions d'indicateur (pas du droit) :
 | :- | :- |
 | `none` | trajectoires identiques : épisodes, droits, pensions, décès |
 | `at_reference_departure` | première différence le jour où la référence part en retraite (état absorbant) |
-| `legislation_only` | épisodes identiques, droits ou pensions différents (exemple : même date de départ, un trimestre de surcote de moins) |
+| `legislation_only` | épisodes identiques, droits ou pensions différents (exemples : même date de départ, un trimestre de surcote de moins ; réversion plus élevée ; réversion d'un conjoint survivant, même né avant la première génération concernée). Pour une réversion, la date est celle de son effet, ou du décès de l'assuré si elle n'est pas ouverte |
 | `other` | ailleurs : la référence n'est pas dans un état absorbant ; seule catégorie exposée au décalage des rangs de tirage (SPEC.md § 9) |
 
 ### `paired/aggregates`
 
-Par (réplication, génération, sexe, décile) : effectifs (`persons`, `diverged`, `departed_ref`, `departed_reforme`, `departed_both`) et **sommes exactes** en `int64` (âges au départ en mois, écarts de date, pensions à la liquidation et cumulées, jours d'emploi), jamais de moyennes : une moyenne se recalcule exactement à toute agrégation.
+Par (réplication, génération, sexe, décile) : effectifs (`persons`, `concerned`, `linked` (liés sans être concernés), `diverged`, `departed_ref`, `departed_reforme`, `departed_both`, `with_reversion_ref`, `with_reversion_reforme`) et **sommes exactes** en `int64` (âges au départ en mois, écarts de date, pensions à la liquidation et cumulées, réversions cumulées, jours d'emploi), jamais de moyennes : une moyenne se recalcule exactement à toute agrégation.
 
 ### `paired/by_generation` : incertitude Monte Carlo
 
-Pour une génération g, un indicateur et une réplication r : moyenne par tête dans chaque scénario, sur sa propre population, M_ref(g,r) et M_reforme(g,r), puis D(g,r) = M_reforme − M_ref.
+Pour une génération g, les deux sexes ensemble (`sex` nul) ou un seul, un indicateur et une réplication r : moyenne par tête dans chaque scénario, sur sa propre population, M_ref(g,r) et M_reforme(g,r), puis D(g,r) = M_reforme − M_ref.
 
 | Indicateur | Moyenne |
 | :- | :- |
-| `pension_cumul` | pensions cumulées par tête (centimes constants) |
+| `pension_cumul` | pensions de droit propre cumulées par tête (centimes constants) |
+| `reversion_cumul` | réversions cumulées par tête (centimes constants) |
 | `jours_emploi` | jours d'emploi par tête |
 | `age_departure_months` | âge au départ, en mois, parmi les partants du scénario |
 | `pension_liq` | pension à la liquidation, parmi les partants du scénario (centimes constants) |
