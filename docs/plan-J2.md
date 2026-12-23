@@ -1,5 +1,7 @@
 # Plan du jalon J2 : ménages, enfants et réversion
 
+**Jalon clos le 23 décembre 2026** (bilan en fin de fichier). Le plan de J3 reste à écrire.
+
 Référence : SPEC.md § 13. Une tâche correspond à une session Claude Code : `/clear` entre deux tâches. Jalon précédent : [plan-J1.md](plan-J1.md), clos.
 
 Une tâche n'est close que si quatre conditions sont réunies :
@@ -272,7 +274,7 @@ La tâche 2 ne dépend de rien. Les branches 3-5 (moteur) et 6-9 (droit) sont in
     - **Exception `SurvivantEnMenage`** retirée : la situation apparaît désormais dans la simulation. Égalité des unions et des ménages ajoutée à `check_reversion_pair`.
     - **Référence** : somme exacte des deux branches. Pensions, droits, épisodes et réversions sont ceux de la branche du droit ; unions, filiations, appariement et alignement sont ceux de `main`, de même que `persons`, à deux départs planifiés près.
 
-- [ ] **11. Mesures et clôture**
+- [x] **11. Mesures et clôture**
   - Rejouer `scripts/bench-catala.sh` à 10⁵ personnes. Appliquer à `reversion_rg` et à `DroitsEnfants` les critères de la tâche 12 de J1 (`docs/mesures-catala-J1.md` § 8) : natif seulement si les mesures le justifient.
   - Garde-fou : simulation 2020-2070 à 10⁵ personnes, backend natif, 1 thread, en 12 s au plus (7,74 s à la fin de J1). Au-delà, profiler avant de clore.
   - Relire le registre des écarts, SPEC.md et README.md.
@@ -284,3 +286,19 @@ La tâche 2 ne dépend de rien. Les branches 3-5 (moteur) et 6-9 (droit) sont in
     - **Pas de nouveau backend natif** : réversion 19 % de la simulation (G = 1,23 au mieux), enfants 1,5 %. Les critères demandent p₁ ≥ 50 % et G ≥ 2.
     - **Campagne partielle** : seule l'étape `j2` du script a été lancée. Les bancs unitaires de J1 n'éclairent pas cette décision.
     - **Relecture** : SPEC.md § 4, 7 et 9 (réversion, personnes liées), README.md, EAD-022 (familles recomposées désormais simulées).
+
+## Clôture du jalon (23 décembre 2026)
+
+**J2 est clos.** Critère de SPEC.md § 13 :
+
+- cas types réversion : tâche 8, 14 cas calculés à la main, verts en Catala (interprété et C) et en C++ ;
+- contrefactuel apparié sur la réversion : tâche 10, fin du plafond de ressources, réversion cumulée +24 %, personnes ni concernées ni liées toutes identiques.
+
+CI verte sur `c476dd4` (run 51296912431) : GCC 14 et Clang 19 × dev, tsan et release. Le commit de clôture ne change que ce fichier.
+
+Points laissés à la suite :
+
+- **J3** : pensions complémentaires dans les ressources de la réversion (EAD-024), minimum contributif, ASPA, indexation des tirages par (risque, k-ième occurrence) ;
+- **EAD-014** réduite et non levée : le maximum de la pension n'est pas recomparé aux revalorisations, sans effet avec les barèmes actuels ;
+- **J5** : paramètres d'unions, de ménages et de fécondité en couple, arbitraires, à caler. Jusque-là, les chiffres du contrefactuel valident la chaîne, pas une réforme ;
+- **fausse alerte TSan d'Arrow** à la relecture de Parquet : correctif `0fd32cd` prêt sur `claude/fervent-chatelet-75856c`, non fusionné. Sans lui, la CI peut échouer au hasard en tsan.
