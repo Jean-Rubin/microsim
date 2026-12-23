@@ -14,6 +14,11 @@ legislation/
     reversion_minimum.csv      minimum annuel de la réversion, par date d'effet, 2013-2026
     reversion_plafond_majoration.csv  plafond trimestriel de la majoration de 11,1 %, idem
                                (valeur à la date, et non à l'année : revalorisations en cours d'année)
+    minimum_contributif.csv    montants annuels, simple et majoré, idem (pas encore chargé)
+    minimum_contributif_plafond.csv  plafond mensuel des pensions personnelles, idem (pas encore chargé)
+    aspa.csv                   montants annuels, seul et couple, idem (pas encore chargé)
+    agirc_arrco_*.csv          valeurs d'achat et de service du point, plafond de la majoration
+                               pour enfants, depuis 2019 (pas encore chargés)
   regime_general/       régime général simplifié (tâche 8)
     rg_parametres.catala_fr    AOD, durée requise, âge d'annulation par génération et date d'effet
     rg_acquisition.catala_fr   bilan annuel : trimestres cotisés et assimilés, salaire porté au compte

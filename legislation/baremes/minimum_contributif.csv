@@ -1,0 +1,21 @@
+# Montant minimum annuel de la pension du régime général liquidée au taux plein (L. 351-10,
+# D. 351-2-1 CSS), pour la durée maximale : montant simple, et montant majoré au titre des
+# périodes cotisées, dû à partir de 120 trimestres cotisés (D. 351-2-2 CSS).
+# Montants à la date d'effet de la pension ; une pension servie suit ensuite les prix.
+# Montants en centimes, par date d'effet : une ligne vaut jusqu'à la suivante. Une date antérieure à la première ligne est une erreur MissingBareme.
+# Relèvement exceptionnel au 01/09/2023 (réforme de 2023), puis revalorisation sur le SMIC.
+# Règle, version des textes et projection : docs/sources-J3.md § 3 et 6.
+# Colonnes : date_effet;minimum_annuel_cents;minimum_majore_annuel_cents;source
+2013-04-01;754796;824785;circulaire CNAV n° 2013-29 du 18/04/2013, barème CNAV consulté le 23/12/2026
+2015-10-01;755550;825609;circulaire CNAV n° 2015-48 du 19/10/2015, barème CNAV consulté le 23/12/2026
+2017-10-01;761594;832213;circulaire CNAV n° 2017-32 du 26/09/2017, barème CNAV consulté le 23/12/2026
+2019-01-01;763878;834709;circulaire CNAV n° 2019-4 du 09/01/2019, barème CNAV consulté le 23/12/2026
+2020-01-01;771516;843056;circulaire CNAV n° 2020-9 du 04/02/2020, barème CNAV consulté le 23/12/2026
+2021-01-01;774602;846428;circulaire CNAV n° 2021-1 du 11/01/2021, barème CNAV consulté le 23/12/2026
+2022-01-01;783122;855738;circulaire CNAV n° 2022-3 du 11/01/2022, barème CNAV consulté le 23/12/2026
+2022-07-01;814446;889967;circulaire CNAV n° 2022-19 du 18/08/2022, barème CNAV consulté le 23/12/2026
+2023-01-01;820961;897086;circulaire CNAV n° 2023-3 du 09/01/2023, barème CNAV consulté le 23/12/2026
+2023-09-01;850961;1017086;circulaire CNAV n° 2023-16 du 08/09/2023, barème CNAV consulté le 23/12/2026
+2024-01-01;879638;1051361;circulaire CNAV n° 2024-3 du 09/01/2024, barème CNAV consulté le 23/12/2026
+2025-01-01;896966;1072072;circulaire CNAV n° 2025-8 du 05/03/2025, barème CNAV consulté le 23/12/2026
+2026-01-01;907550;1084722;circulaire CNAV n° 2025-33 du 23/12/2025, barème CNAV consulté le 23/12/2026

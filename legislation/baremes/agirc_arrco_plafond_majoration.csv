@@ -1,0 +1,16 @@
+# Plafond annuel de la majoration Agirc-Arrco pour enfants nés ou élevés (ANI du 17/11/2017,
+# art. 94) : 10 % de la pension au plus, dans la limite de ce montant. Il ne s'applique pas aux
+# personnes nées avant le 02/08/1951. Droits directs et réversion ont chacun leur plafond.
+# Plafond à la date d'effet de la pension. Il suit la valeur de service du point.
+# Montants en centimes, par date d'effet : une ligne vaut jusqu'à la suivante. Une date
+# antérieure à la première ligne est une erreur MissingBareme.
+# Règle et projection : docs/sources-J3.md § 2 et 6.
+# Colonnes : date_effet;plafond_annuel_cents;source
+2019-01-01;207158;circulaire Agirc-Arrco 2020-02-DRJ du 20/01/2020, fiche 4, § II.2.2
+2019-11-01;209232;calculé, valeur publiée non trouvée : 2 071,58 € × valeur de service / 1,2588 € (ANI, art. 94)
+2021-11-01;211322;calculé, valeur publiée non trouvée : 2 071,58 € × valeur de service / 1,2588 € (ANI, art. 94)
+2022-11-01;222134;circulaire Agirc-Arrco 2022-12-DRJ du 20/12/2022
+2023-11-01;233012;circulaire Agirc-Arrco 2023-10-DT du 09/11/2023
+2024-11-01;236748;circulaire Agirc-Arrco 2024-12-DT du 15/10/2024
+2025-11-01;236748;circulaire Agirc-Arrco 2025-15-DT du 23/10/2025
+2026-11-01;240055;circulaire Agirc-Arrco 2026-3-DT du 21/10/2026

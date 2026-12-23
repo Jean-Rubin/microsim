@@ -1,0 +1,23 @@
+# Allocation de solidarité aux personnes âgées (ASPA) : montant maximal annuel, égal au plafond
+# de ressources (L. 815-4, L. 815-9, D. 815-1, D. 815-2 CSS).
+# Seul : personne seule, ou couple dont un seul membre est allocataire (montant seulement).
+# Couple : plafond de tout couple, et montant quand ses deux membres sont allocataires.
+# Montants en centimes, par date d'effet : une ligne vaut jusqu'à la suivante. Une date antérieure à la première ligne est une erreur MissingBareme.
+# Dernière revalorisation exceptionnelle au 01/01/2020 ; ensuite, sur les prix.
+# Règle, version des textes et projection : docs/sources-J3.md § 4 et 6.
+# Colonnes : date_effet;montant_seul_annuel_cents;montant_couple_annuel_cents;source
+2013-04-01;944721;1466732;circulaire CNAV n° 2013-29 du 18/04/2013, barème CNAV consulté le 23/12/2026
+2014-04-01;950389;1475532;circulaire CNAV n° 2014-28 du 09/04/2014, barème CNAV consulté le 23/12/2026
+2014-10-01;960000;1490400;circulaire CNAV n° 2014-58 du 25/11/2014, barème CNAV consulté le 23/12/2026
+2016-04-01;960960;1491890;circulaire CNAV n° 2016-18 du 29/03/2016, barème CNAV consulté le 23/12/2026
+2017-04-01;963842;1496365;circulaire CNAV n° 2017-13 du 04/04/2017, barème CNAV consulté le 23/12/2026
+2018-04-01;999840;1552254;circulaire CNAV n° 2018-10 du 05/04/2018, barème CNAV consulté le 23/12/2026
+2019-01-01;1041840;1617459;circulaire CNAV n° 2019-4 du 09/01/2019, barème CNAV consulté le 23/12/2026
+2020-01-01;1083840;1682664;circulaire CNAV n° 2020-9 du 04/02/2020, barème CNAV consulté le 23/12/2026
+2021-01-01;1088175;1689394;circulaire CNAV n° 2021-1 du 11/01/2021, barème CNAV consulté le 23/12/2026
+2022-01-01;1100144;1707977;circulaire CNAV n° 2022-3 du 11/01/2022, barème CNAV consulté le 23/12/2026
+2022-07-01;1144149;1776296;circulaire CNAV n° 2022-19 du 18/08/2022, barème CNAV consulté le 23/12/2026
+2023-01-01;1153302;1790506;circulaire CNAV n° 2023-3 du 09/01/2023, barème CNAV consulté le 23/12/2026
+2024-01-01;1214427;1885402;circulaire CNAV n° 2023-34 du 29/12/2023, barème CNAV consulté le 23/12/2026
+2025-01-01;1241144;1926880;circulaire CNAV n° 2024-39 du 23/12/2024, barème CNAV consulté le 23/12/2026
+2026-01-01;1252314;1944221;circulaire CNAV n° 2025-29 du 22/12/2025, barème CNAV consulté le 23/12/2026

@@ -49,13 +49,13 @@ Une tâche n'est close que si quatre conditions sont réunies :
 
 1. acquisition au régime général et à l'Agirc-Arrco ;
 2. liquidation au régime général ;
-3. liquidation Agirc-Arrco : lit la décote du régime général ;
-4. minimum contributif : lit la pension Agirc-Arrco, comptée dans son plafond ;
+3. liquidation Agirc-Arrco : lit le nombre de trimestres de décote du régime général ;
+4. minimum contributif : lit la pension Agirc-Arrco et ses majorations, comptées dans son plafond ;
 5. réversion du régime général : lit les pensions propres, minimum et Agirc-Arrco compris ;
 6. réversion Agirc-Arrco ;
 7. service au 1er janvier suivant.
 
-Puis l'ASPA, dans sa propre étape : elle lit tout ce qui précède, et rien ne la lit. Il n'y a donc pas de cycle. La tâche 2 vérifie cet ordre dans les textes.
+Puis l'ASPA, dans sa propre étape : elle lit tout ce qui précède, et rien ne la lit. Il n'y a donc pas de cycle. Ordre confirmé dans les textes par la tâche 2 ([sources-J3.md](sources-J3.md), § 5).
 
 ## Dépendances
 
@@ -84,11 +84,11 @@ La tâche 2 ne dépend de rien. Après la tâche 1, les branches 3-4 (moteur) et
     - réforme « chômage indemnisé × 0,5 » (`tests/output/test_paired.cpp`) : part des jours passés dans un état différent **après** la divergence, mesurée avant et après la tâche, et en baisse. Le nombre de personnes `other` (17 %) ne convient pas : il compte aussi les effets réels de la réforme ;
     - référence régénérée, SPEC.md § 9 à jour.
 
-- [ ] **2. Textes et barèmes**
+- [x] **2. Textes et barèmes**
   - Produire `docs/sources-J3.md`, sur le modèle de [sources-J2.md](sources-J2.md) : règle, article, source, version, date d'effet, « lu » ou « non lu ».
   - **Agirc-Arrco** : accord national interprofessionnel du 17 novembre 2017 et avenants, circulaires du régime. Taux de cotisation et d'appel, tranches, prix d'achat et valeur du point, coefficients d'anticipation, points de chômage, majorations pour enfants et leur plafond, versement unique des petits montants, réversion. Ce ne sont pas des articles du code : l'accès officiel est à trouver et à noter.
-  - **Minimum contributif** : L. 351-10 et L. 173-2 CSS, décrets d'application ; circulaires CNAV n° 2025-33, 2025-34 et 2026-16.
-  - **ASPA** : L. 815-1 et suivants, R. 815-1 et suivants CSS ; circulaire CNAV n° 2025-32.
+  - **Minimum contributif** : L. 351-10 et L. 173-2 CSS, décrets d'application ; circulaires CNAV n° 2025-33, 2026-16 et 2026-38.
+  - **ASPA** : L. 815-1 et suivants, R. 815-1 et suivants CSS ; circulaire CNAV n° 2025-29, § 7.
   - **À établir** :
     - place de la surcote et de la majoration de 10 % par rapport au minimum contributif ;
     - pensions comptées dans le plafond tous régimes, et sort du complément quand elles changent après la liquidation ;
@@ -96,9 +96,21 @@ La tâche 2 ne dépend de rien. Après la tâche 1, les branches 3-4 (moteur) et
     - ASPA et réversion : laquelle entre dans les ressources de l'autre ;
     - convention du COR pour projeter le prix d'achat et la valeur du point.
   - Barèmes en CSV datés au jour, une source par ligne (`legislation/baremes/`).
-  - Valeurs relevées pendant la préparation du plan, dans des sources secondaires ou des extraits de circulaires, **à confirmer** : point à 1,4587 € au 1/11/2026 ; minimum contributif à 756,29 € par mois, majoré à 903,93 €, plafond à 1 410,89 € au 1/1/2026 puis 1 444,89 € au 1/6/2026 ; ASPA à 12 523,14 € par an pour une personne seule et 19 442,21 € pour un couple au 1/1/2026.
+  - Valeurs relevées pendant la préparation du plan, dans des sources secondaires ou des extraits de circulaires, **toutes confirmées** : point à 1,4587 € au 1/11/2026 ; minimum contributif à 756,29 € par mois, majoré à 903,93 €, plafond à 1 410,89 € au 1/1/2026 puis 1 444,89 € au 1/6/2026 (et 1 468,00 € au 1/12/2026, ajouté par la tâche 2) ; ASPA à 12 523,14 € par an pour une personne seule et 19 442,21 € pour un couple au 1/1/2026.
   - **Projection** : partir de la valeur qui suit la dernière réforme, ramenée en euros de 2020 par l'indice du modèle, et non de la valeur de 2020. Compléter EAD-015.
   - *Fin* : chaque règle des tâches 5 à 10 a un texte lu ou une entrée prévue au registre ; l'ordre des calculs ci-dessus est confirmé ou corrigé.
+  - *Notes* (détail et références dans [sources-J3.md](sources-J3.md)) :
+    - six séries ajoutées, non chargées par le code. Les taux, tranches et coefficients Agirc-Arrco, constants depuis 2019, iront dans Catala ;
+    - minimum contributif : la surcote se calcule sur la pension avant minimum, puis s'ajoute ; les 10 % portent sur le tout. Le plafond compte l'Agirc-Arrco et les majorations pour enfants, pas la surcote ni les réversions. Avec trois enfants, la réduction est le dépassement divisé par 1,1. Une fois liquidé, le complément suit les pensions, sans réexamen à chaque revalorisation ;
+    - réversion Agirc-Arrco : calculée sans la minoration du défunt. La limite « pas plus de points que le défunt après minoration » ne joue pas dans le modèle, où le coefficient est d'au moins 0,78 ;
+    - l'ASPA compte les réversions. L'inverse est sans effet : avec l'ASPA, on reste sous le plafond de la réversion ;
+    - deux plafonds de la majoration pour enfants (1/11/2019 et 1/11/2021), non trouvés publiés, sont calculés et marqués comme tels ;
+    - projection : COR pour le point, valeurs du 1/1/2024 pour le minimum contributif et son plafond, de 2020 pour l'ASPA et la valeur d'achat, du 1/11/2026 pour la valeur de service (EAD-015).
+  - *À reprendre dans les tâches suivantes* :
+    - tâche 5 : points de chômage sur le salaire journalier de référence (le salaire du dernier emploi est une approximation, au registre) ; points arrondis au centième ;
+    - tâche 6 : coefficient lu avec le nombre de trimestres de décote, pas avec le taux ; majoration pour enfants calculée sans la minoration ;
+    - tâche 8 : un ex-conjoint **seul** a une part réduite (durée du mariage / durée d'assurance du défunt) ; pas de report de part au décès d'un autre ayant droit ; majoration pour enfants du défunt réversible à 100 % ;
+    - tâche 9 : dans un couple à **un seul** allocataire, l'allocation est limitée au montant d'une personne seule.
 
 - [ ] **3. Emplacement à variantes dans le registre**
   - `OneOf<TauxPlein, HasardCale>` dans un `Step` (`engine/schedule.hpp`) : chaque variante est vérifiée à la compilation comme si elle était seule dans le registre ; choix par `std::visit`, une fois par an, jamais par individu.
