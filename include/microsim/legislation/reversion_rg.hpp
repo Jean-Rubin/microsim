@@ -112,6 +112,7 @@ struct FaitsReversion {
     EpisodeColumns ep;
     const GroupIndex<PersonId, EpisodeId>& episodes_de;
     DroitsRgColumns dr;
+    /// Carrières ; seules lues : celles des bénéficiaires et des défunts, dossiers à ouvrir compris.
     const GroupIndex<PersonId, DroitsRgId>& droits_de;
     const FamillesRg& familles;
 };

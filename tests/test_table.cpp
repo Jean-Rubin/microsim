@@ -192,3 +192,33 @@ TEST_CASE("GroupIndex : identique à un regroupement naïf", "[fast][table]") {
     });
     REQUIRE(ok);
 }
+
+TEST_CASE("GroupIndex : restreint à des clés retenues, mêmes groupes que l'index complet", "[fast][table]") {
+    const bool ok = rc::check("from_keys(clés, retenues) == index complet sur les clés retenues", [] {
+        const auto retenues = *rc::gen::container<std::vector<unsigned char>>(rc::gen::element<unsigned char>(0, 1));
+        const auto raw = *rc::gen::container<std::vector<std::uint32_t>>(rc::gen::inRange<std::uint32_t>(0, 15));
+        UnionsTable t;
+        for (const std::uint32_t a : raw) {
+            t.append(Field<unions::PartnerA>{a == 14 ? PersonId::invalid() : PersonId{a}},
+                     Field<unions::PartnerB>{PersonId{0}}, Field<unions::Start>{kDay},
+                     Field<unions::End>{std::nullopt}, Field<unions::EndReason>{UnionEndReason::Ongoing},
+                     Field<unions::MarriageDate>{std::nullopt});
+        }
+        const UnionsTable& vue = t;
+        using Index = GroupIndex<PersonId, UnionId>;
+        const auto complet = Index::from_keys(vue.get<unions::PartnerA>(), retenues.size());
+        const auto restreint = Index::from_keys(vue.get<unions::PartnerA>(), retenues);
+        RC_ASSERT(restreint.key_count() == retenues.size());
+        std::size_t total = 0;
+        for (std::uint32_t k = 0; k < retenues.size(); ++k) {
+            if (retenues[k] != 0) {
+                const auto a = complet[PersonId{k}];
+                const auto b = restreint[PersonId{k}];
+                RC_ASSERT(std::vector<UnionId>(a.begin(), a.end()) == std::vector<UnionId>(b.begin(), b.end()));
+                total += b.size();
+            }
+        }
+        RC_ASSERT(restreint.entry_count() == total);
+    });
+    REQUIRE(ok);
+}

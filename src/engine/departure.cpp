@@ -6,6 +6,7 @@
 
 #include <cstddef>
 #include <limits>
+#include <utility>
 #include <vector>
 
 namespace microsim {
@@ -69,7 +70,12 @@ void TauxPlein::run(View<access> v, const YearContext& yctx) const noexcept {
         return;
     }
 
-    const auto dr_groups = GroupIndex<PersonId, DroitsRgId>::from_keys(v.read<droits_rg::Person>(), n);
+    std::vector<unsigned char> candidats(n, 0);
+    for (const PersonId p : remaining) {
+        candidats[p.value()] = 1;
+    }
+    const auto dr_groups =
+        GroupIndex<PersonId, DroitsRgId>::from_keys(v.read<droits_rg::Person>(), std::move(candidats));
     const DroitsRgColumns dr{v.read<droits_rg::Year>(), v.read<droits_rg::SalairePorteAuCompte>(),
                              v.read<droits_rg::TrimestresCotises>(), v.read<droits_rg::TrimestresAssimiles>()};
 

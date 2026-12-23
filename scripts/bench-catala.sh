@@ -20,13 +20,17 @@
 #   paralleles appels législatifs par tranches entre threads et fréquence de
 #              catala_free_all par famille : bancs et simulation (§ 20)
 #
-# Données brutes : docs/mesures-catala-J1/. Conditions à respecter (WSL2) :
+#   j2         clôture du J2 : simulation native (1 et 6 threads) et Catala, avec la
+#              réversion et les trimestres pour enfants (docs/mesures-catala-J2.md)
+#
+# Données brutes : docs/mesures-catala-J1/, ou MICROSIM_BENCH_OUT (l'étape j2 écrit
+# toujours dans docs/mesures-catala-J2/). Conditions à respecter (WSL2) :
 # secteur branché, mode Windows « Performances optimales », autres applications
 # fermées ; consigner le mode dans MICROSIM_POWER_MODE (relevé par l'étape env).
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-OUT=docs/mesures-catala-J1
+OUT=${MICROSIM_BENCH_OUT:-docs/mesures-catala-J1}
 mkdir -p "$OUT"
 
 REPS=${MICROSIM_BENCH_REPS:-20}
@@ -222,6 +226,19 @@ step_paralleles() {
   done
   build/release/bench/microsim_sim_profile --backend catala --households "$SIM_HOUSEHOLDS" --threads 1 \
     --repetitions 3 --json "$OUT/paralleles-sim-1e5-catala-controle.json"
+}
+
+# Clôture du J2 : part des familles ajoutées (enfants, réversion) dans la simulation.
+step_j2() {
+  OUT=docs/mesures-catala-J2
+  mkdir -p "$OUT"
+  step_env
+  for t in 1 6; do
+    build/release/bench/microsim_sim_profile --backend native --households "$SIM_HOUSEHOLDS" --threads "$t" \
+      --repetitions "$SIM_REPS" --json "$OUT/sim-1e5-native-threads$t.json"
+  done
+  build/release/bench/microsim_sim_profile --backend catala --households "$SIM_HOUSEHOLDS" --threads 1 \
+    --repetitions 3 --json "$OUT/sim-1e5-catala-threads1.json"
 }
 
 steps=("$@")

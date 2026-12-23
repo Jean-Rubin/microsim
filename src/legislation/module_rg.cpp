@@ -7,6 +7,7 @@
 
 #include <cstddef>
 #include <optional>
+#include <utility>
 #include <vector>
 
 namespace microsim::legislation {
@@ -39,6 +40,34 @@ void record(V v, Year year, LegislationCall call, const BatchResult& r, const Lo
             log_failure(v, year, f.person, call, f.error);
         }
     }
+}
+
+/// Personnes dont la réversion de t lit la carrière (`FaitsReversion::droits_de`) : les
+/// deux partenaires d'une union quand l'un meurt en t (dossiers à ouvrir), les
+/// bénéficiaires des dossiers (droits propres à demander) et, tant que le droit est en
+/// attente, leurs défunts (assurés morts sans pension). Un oubli est arrêté par l'assertion de GroupIndex.
+std::vector<unsigned char> carrieres_de_la_reversion(V v, Year t) {
+    const auto death = v.read<persons::DeathDate>();
+    std::vector<unsigned char> lues(death.size(), 0);
+    const auto meurt = [&](PersonId p) { return death[p] && year_of(*death[p]) == t; };
+    for (const UnionId u : v.rows<Unions>()) {
+        const PersonId a = v.read<unions::PartnerA>()[u];
+        const PersonId b = v.read<unions::PartnerB>()[u];
+        if (meurt(a) || meurt(b)) {
+            lues[a.value()] = 1;
+            lues[b.value()] = 1;
+        }
+    }
+    for (const DroitsReversionId r : v.rows<DroitsReversion>()) {
+        const PersonId p = v.read<droits_reversion::Person>()[r];
+        if (vivant_le(death[p], first_day_of(t))) {
+            lues[p.value()] = 1;
+            if (v.read<droits_reversion::Etat>()[r] == EtatDroitReversion::EnAttente) {
+                lues[v.read<droits_reversion::Origin>()[r].value()] = 1;
+            }
+        }
+    }
+    return lues;
 }
 
 /// Réversion de l'année t (3) : dossiers lus dans DroitsReversion, avancés d'un an, puis
@@ -218,7 +247,12 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
     }
 
     // 2. Liquidation des départs de t, sur toutes les lignes de droits (après l'ajout).
-    const auto dr_groups = GroupIndex<PersonId, DroitsRgId>::from_keys(v.read<droits_rg::Person>(), n);
+    std::vector<unsigned char> carrieres = carrieres_de_la_reversion(v, t);
+    for (const PersonId p : departs) {
+        carrieres[p.value()] = 1;
+    }
+    const auto dr_groups =
+        GroupIndex<PersonId, DroitsRgId>::from_keys(v.read<droits_rg::Person>(), std::move(carrieres));
     const FamillesRg familles{FamillesColumns{v.read<persons::Sex>(), birth, death, v.read<filiations::Parent>(),
                                                v.read<filiations::Child>(), v.read<filiations::Upbringing>()}};
     if (!departs.empty()) {
