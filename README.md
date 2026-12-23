@@ -12,9 +12,10 @@ Projet personnel, sous licence Apache-2.0. Aucune microdonnée confidentielle.
 ## Documentation
 
 - [Spécification](SPEC.md)
-- [Plan du jalon en cours](docs/plan-J2.md) ; [jalon J1, clos](docs/plan-J1.md)
+- Plans des jalons clos : [J1](docs/plan-J1.md) (squelette de bout en bout), [J2](docs/plan-J2.md) (ménages, enfants, réversion)
 - [Registre des écarts au droit](docs/ecarts-au-droit.md)
 - [Scénarios, sorties, manifeste](docs/scenarios.md)
+- Mesures du backend législatif : [J1](docs/mesures-catala-J1.md), [J2](docs/mesures-catala-J2.md)
 
 ## Prérequis
 
@@ -41,6 +42,7 @@ La première configuration construit Arrow C++ depuis les sources (environ 3 min
 ./build/release/microsim run scenarios/reference.toml --threads 4
 ./build/release/microsim run scenarios/reference.toml --set run.replications=4 --set 'output.panel=["persons"]'
 ./build/release/microsim resolve scenarios/reference.toml   # scénario résolu et son hash
+./build/release/microsim compare scenarios/reference.toml scenarios/reversion_sans_plafond.toml   # écarts appariés
 ./build/release/microsim schema                             # toutes les clés, avec leurs défauts
 ```
 

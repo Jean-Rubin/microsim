@@ -278,3 +278,9 @@ La tâche 2 ne dépend de rien. Les branches 3-5 (moteur) et 6-9 (droit) sont in
   - Relire le registre des écarts, SPEC.md et README.md.
   - Reports vers J3 : pensions complémentaires dans les ressources, minimum contributif, ASPA, indexation des tirages par (risque, k-ième occurrence).
   - *Fin* : CI verte sur le dernier commit ; bilan de clôture inscrit ici.
+  - *Notes* :
+    - **Mesures** : `docs/mesures-catala-J2.md`. Simulation native à 1 thread : 10,7 s (10,6 à 11,0), sous le garde-fou de 12 s ; Catala : 44,8 s.
+    - **Garde-fou** : la simulation prenait 12,0 s juste après la fusion. Le profil a désigné le regroupement des lignes de droits par personne (18 % du temps), limité depuis aux carrières lues : −1,2 s, référence inchangée. Lire une carrière écartée est arrêté par une assertion en dev et tsan.
+    - **Pas de nouveau backend natif** : réversion 19 % de la simulation (G = 1,23 au mieux), enfants 1,5 %. Les critères demandent p₁ ≥ 50 % et G ≥ 2.
+    - **Campagne partielle** : seule l'étape `j2` du script a été lancée. Les bancs unitaires de J1 n'éclairent pas cette décision.
+    - **Relecture** : SPEC.md § 4, 7 et 9 (réversion, personnes liées), README.md, EAD-022 (familles recomposées désormais simulées).

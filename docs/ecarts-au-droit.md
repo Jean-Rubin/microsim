@@ -249,7 +249,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Traitement** : simplification documentée.
 - **Description** : le modèle majore la pension de 10 % à partir de trois enfants eus (`filiations::Parent`), élevés ou non. Le droit compte aussi les enfants élevés par l'assuré pendant au moins neuf ans avant leur seizième anniversaire et à sa charge ou à celle de son conjoint, par exemple ceux du conjoint. Ils ne sont pas comptés.
 - **Justification** : la population ne connaît que la filiation, pas la durée de vie commune avec l'enfant d'un conjoint.
-- **Biais attendu** : majoration manquante pour des beaux-parents de familles recomposées ; pensions un peu sous-estimées.
+- **Biais attendu** : majoration manquante pour des beaux-parents de familles recomposées ; pensions un peu sous-estimées. Depuis les tâches 4 et 5 de J2, la simulation forme de telles familles (1 540 en 2071 sur 10⁵ personnes à T0) : l'écart augmente avec l'horizon.
 - **Tests** : `test_rg_liquidation.catala_fr` (cas 16) ; `tests/legislation/test_regime_general.cpp`.
 - **Depuis** : J2, tâche 7.
 
