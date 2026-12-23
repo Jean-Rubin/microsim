@@ -118,6 +118,7 @@ struct Leviers {
     std::int64_t taux_plein;  ///< en 1e-5
     std::int64_t coefficient_minoration;
     std::int64_t taux_surcote;
+    std::int64_t taux_maximum;  ///< en part du plafond annuel, 1e-5
     std::int64_t nombre_annees_sam;
     std::int64_t reduction_annees_sam_un_enfant;
     std::int64_t reduction_annees_sam_plusieurs_enfants;
@@ -134,6 +135,7 @@ Leviers leviers(const ReformeRg& r) {
         r.taux_plein.value_or(Taux{50'000}).value(),
         r.coefficient_minoration_par_trimestre.value_or(Taux{1'250}).value(),
         r.taux_surcote_par_trimestre.value_or(Taux{1'250}).value(),
+        r.taux_maximum_pension.value_or(Taux{50'000}).value(),
         r.nombre_annees_sam.value_or(std::chrono::years{25}).count(),
         r.reduction_annees_sam_un_enfant.value_or(std::chrono::years{1}).count(),
         r.reduction_annees_sam_plusieurs_enfants.value_or(std::chrono::years{2}).count(),
@@ -221,9 +223,11 @@ Issue liquider(const LiquidationRgIn& in, std::size_t i, const BaremesRg& bareme
     const year_month_day ymd_effet{effet};
     const Year annee_effet = ymd_effet.year();
 
-    // 1. Barèmes : table de la date d'effet, coefficient de chaque année antérieure.
+    // 1. Barèmes : plafond de l'année d'effet, table de la date d'effet,
+    //    coefficient de chaque année antérieure.
+    const ValeursAnnuellesRg* valeurs = baremes.valeurs(annee_effet);
     const TableCoefficientsRg* table = baremes.table(effet);
-    if (table == nullptr) {
+    if (valeurs == nullptr || table == nullptr) {
         erreur = LegislationError::MissingBareme;
         return Issue::Echec;
     }
@@ -316,21 +320,42 @@ Issue liquider(const LiquidationRgIn& in, std::size_t i, const BaremesRg& bareme
     const std::int64_t surcote =
         droit_ouvert ? std::min(surcote_potentielle, std::max<std::int64_t>(0, duree_assurance - duree_requise)) : 0;
 
-    // Montant (L. 351-1, EAD-013) : sam × taux × min(durée, requise) / requise ×
-    // (1 + taux de surcote × surcote) / 12, un seul arrondi au centime.
+    // Montant (L. 351-1, EAD-013) : min(sam × taux × min(durée, requise) / requise,
+    // maximum) × (1 + taux de surcote × surcote) / 12, un seul arrondi au centime.
+    // Montants annuels en centimes, sous forme de fractions.
     i128 pension = 0;
-    if (droit_ouvert && retenues > 0) {
-        i128 num = somme;
-        i128 den = retenues;
-        if (multiplie(num, taux) || multiplie(num, std::min(duree_assurance, duree_requise)) ||
-            multiplie(num, k1e5 + i128{lv.taux_surcote} * surcote) || multiplie(num, 100) ||  //
-            multiplie(den, k1e5) || multiplie(den, k1e5 * k1e5) || multiplie(den, duree_requise) ||
-            multiplie(den, k1e5) || multiplie(den, 12)) {
+    if (droit_ouvert) {
+        i128 num = 0;  // pension de base annuelle, avant maximum
+        i128 den = 1;
+        if (retenues > 0) {
+            // somme en 1e-5 € = 1e-3 centime ; taux en 1e-10.
+            num = somme;
+            den = i128{retenues} * 1000;
+            if (multiplie(num, taux) || multiplie(num, std::min(duree_assurance, duree_requise)) ||
+                multiplie(den, k1e5 * k1e5) || multiplie(den, duree_requise)) {
+                return Issue::ParCatala;
+            }
+            if (den < 0) {
+                num = -num;
+                den = -den;
+            }
+        }
+        // Maximum (arrêté du 9 octobre 1986, art. 2) : plafond × taux, en 1e-5 centime.
+        i128 maximum = valeurs->plafond_annuel.value();
+        i128 base = num;
+        if (multiplie(maximum, lv.taux_maximum) || multiplie(base, k1e5)) {
             return Issue::ParCatala;
         }
-        if (den < 0) {
-            num = -num;
-            den = -den;
+        i128 seuil = maximum;
+        if (multiplie(seuil, den)) {
+            return Issue::ParCatala;
+        }
+        if (seuil < base) {
+            num = maximum;
+            den = k1e5;
+        }
+        if (multiplie(num, k1e5 + i128{lv.taux_surcote} * surcote) || multiplie(den, k1e5 * 12)) {
+            return Issue::ParCatala;
         }
         pension = arrondi(num, den);
     }

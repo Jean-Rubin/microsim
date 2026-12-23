@@ -152,7 +152,9 @@ std::string compare(const Lot& lot, const Sorties& c, const Sorties& n) {
 
 /// Tables de coefficients pour les dates d'effet de 1990 à 2099, années 1930 à
 /// (effet − 1) ; une table sur sept tronquée de 20 ans (MissingBareme).
-/// Coefficients déterministes de 0,500 à 20,499.
+/// Coefficients déterministes de 0,500 à 20,499. Plafonds annuels de 5 000 € à
+/// 995 000 €, sauf pour 1991 (MissingBareme) : le maximum de la pension joue
+/// souvent, mais pas toujours.
 const BaremesRg& baremes_varies() {
     static const BaremesRg b = [] {
         BaremesRg r;
@@ -163,6 +165,9 @@ const BaremesRg& baremes_varies() {
                 coef.emplace_back(500 + (y * 7919 + k * 104'729) % 20'000);
             }
             r.coefficients.push_back(TableCoefficientsRg{date(y, 1, 1), date(y, 12, 31), Year{1930}, coef});
+            if (y != 1991) {
+                r.annuel.push_back(ValeursAnnuellesRg{Year{y}, Cents{500'000 + (y * 7919 % 100) * 1'000'000}, Cents{1'000}});
+            }
         }
         return r;
     }();
@@ -201,6 +206,7 @@ ReformeRg leviers_quelconques() {
     r.taux_plein = parfois<Taux>(rc::gen::inRange<std::int32_t>(0, 100'001));
     r.coefficient_minoration_par_trimestre = parfois<Taux>(rc::gen::inRange<std::int32_t>(0, 5'001));
     r.taux_surcote_par_trimestre = parfois<Taux>(rc::gen::inRange<std::int32_t>(0, 5'001));
+    r.taux_maximum_pension = parfois<Taux>(rc::gen::inRange<std::int32_t>(0, 200'001));
     r.nombre_annees_sam = parfois<years>(rc::gen::inRange(-2, 41));
     r.reduction_annees_sam_un_enfant = parfois<years>(rc::gen::inRange(-3, 30));
     r.reduction_annees_sam_plusieurs_enfants = parfois<years>(rc::gen::inRange(-3, 30));

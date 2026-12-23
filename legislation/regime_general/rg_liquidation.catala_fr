@@ -12,22 +12,23 @@ date d'effet donnée, à partir des lignes annuelles du compte de l'assuré
 La formule est celle de l'article L. 351-1 du code de la sécurité sociale
 (CSS) :
 
-  pension = salaire annuel moyen × taux × (durée d'assurance au régime
-  général / durée de référence) × (1 + majoration de surcote)
+  pension = min(salaire annuel moyen × taux × (durée d'assurance au régime
+  général / durée de référence), maximum) × (1 + majoration de surcote)
 
 Les coefficients de revalorisation des salaires portés au compte sont des
 **données**, fournies ligne par ligne par l'appelant, pour la date d'effet de
 la pension (fichier `legislation/baremes/coefficients_salaires.csv`, issu de
 la circulaire CNAV n° 2025-29 du 22 décembre 2025 pour les pensions prenant
-effet en 2026). Le droit qui les applique est ici.
+effet en 2026). Le plafond annuel de la sécurité sociale de l'année de la date
+d'effet est aussi une donnée. Le droit qui les applique est ici.
 
 Hors champ, chacun inscrit au registre `docs/ecarts-au-droit.md` : minimum
 contributif (EAD-003), majoration de pension pour trois enfants et surcote
 parentale (EAD-004, tâche 7 de J2), retraite anticipée
 pour carrière longue (EAD-005), handicap, inaptitude et invalidité (EAD-006),
 cumul emploi-retraite et retraite progressive (EAD-007). La durée tous
-régimes est confondue avec la durée au régime général (EAD-012) ; le montant
-maximum de la pension n'est pas appliqué (EAD-014).
+régimes est confondue avec la durée au régime général (EAD-012) ; le maximum
+de la pension n'est comparé qu'à la liquidation (EAD-014).
 
 ```catala-metadata
 déclaration structure LigneCarriere:
@@ -49,6 +50,8 @@ déclaration champ d'application LiquidationRg:
   # majoration, et nombre d'enfants au titre desquels il en a au moins un.
   entrée trimestres_enfants contenu entier
   entrée nombre_enfants_majoration contenu entier
+  # Plafond annuel de la sécurité sociale de l'année de la date d'effet.
+  entrée plafond_annuel contenu argent
 
   # Leviers de réforme paramétrique (SPEC.md § 7.5). Valeurs par défaut :
   # le droit en vigueur.
@@ -60,6 +63,7 @@ déclaration champ d'application LiquidationRg:
   contexte taux_plein contenu décimal
   contexte coefficient_minoration_par_trimestre contenu décimal
   contexte taux_surcote_par_trimestre contenu décimal
+  contexte taux_maximum_pension contenu décimal
   contexte nombre_annees_sam contenu entier
   contexte reduction_annees_sam_un_enfant contenu entier
   contexte reduction_annees_sam_plusieurs_enfants contenu entier
@@ -73,6 +77,8 @@ déclaration champ d'application LiquidationRg:
   interne sam_exact contenu décimal
   interne coefficient_proratisation contenu décimal
   interne trimestres_surcote_potentiels contenu entier
+  interne pension_base_annuelle contenu décimal
+  interne maximum_annuel contenu décimal
   interne montant_annuel_exact contenu décimal
 
   résultat droit_ouvert contenu booléen
@@ -478,10 +484,31 @@ champ d'application LiquidationRg:
     sinon 0
 ```
 
+## Maximum de la pension
+
+Arrêté du 9 octobre 1986, article 2 (LEGIARTI000006784464, en vigueur) : une
+pension ne peut dépasser 50 % du plafond de l'article L. 241-3 CSS (24 030 € par
+an en 2026, circulaire CNAV n° 2026-01). Circulaire CNAV n° 2018-04, § 3.6, qui
+cite la lettre ministérielle n° 2006-5614 du 1er septembre 2006 : il convient de
+« ramener la retraite calculée au maximum des retraites avant d'appliquer à ce
+montant la surcote », et le total « n'est pas ramené au maximum des retraites ».
+
+Le plafond est celui de l'année de la date d'effet, donnée de l'appelant. Le
+maximum n'est pas proratisé selon la durée d'assurance. Les revalorisations
+suivantes ne sont pas comparées au maximum (EAD-014).
+
+```catala
+champ d'application LiquidationRg:
+  définition taux_maximum_pension égal à 50 %
+
+  définition maximum_annuel égal à (plafond_annuel / 1 €) * taux_maximum_pension
+```
+
 ## Montant
 
 Article L. 351-1 CSS : salaire annuel moyen × taux × coefficient de
-proratisation, majoré de la surcote. Montant mensuel = montant annuel / 12.
+proratisation, ramené au maximum, puis majoré de la surcote. Montant mensuel =
+montant annuel / 12.
 
 **Arrondi** : un seul arrondi, au centime le plus proche (égalité loin de
 zéro, règle de l'opérateur `argent × décimal` de Catala), sur le montant
@@ -491,8 +518,11 @@ Si le droit n'est pas ouvert à la date d'effet, la pension est nulle.
 
 ```catala
 champ d'application LiquidationRg:
-  définition montant_annuel_exact égal à
+  définition pension_base_annuelle égal à
     sam_exact * taux * coefficient_proratisation
+
+  définition montant_annuel_exact égal à
+    (Décimal.min de pension_base_annuelle, maximum_annuel)
       * (1,0 + taux_surcote_par_trimestre * (décimal de trimestres_surcote))
 
   définition pension_mensuelle égal à

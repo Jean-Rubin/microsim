@@ -343,6 +343,33 @@ TEMPLATE_TEST_CASE("Régime général : liquidation avec enfants (cas 12 et 13)"
     }
 }
 
+TEMPLATE_TEST_CASE("Régime général : maximum de la pension (cas 14)", "[fast][legislation]", CatalaBackend,
+                   NativeBackend) {
+    // Exemple de la circulaire CNAV n° 2018-04, § 3.6 ; calculs dans
+    // test_rg_liquidation.catala_fr. Plafond publié de 2017, coefficients égaux à 1.
+    BaremesRg b = baremes();
+    REQUIRE(b.valeurs(Year{2017})->plafond_annuel == Cents{3'922'800});
+    b.coefficients.push_back(TableCoefficientsRg{date(2017, 1, 1), date(2017, 12, 31), Year{1971},
+                                                 std::vector<Coefficient>(46, Coefficient{1000})});
+    const auto liquide = [&](Cents salaire, const ReformeRg& r = {}) {
+        const TestType backend{b, r};
+        LotLiquidation lot;
+        lot.add(date(1951, 6, 10), date(2017, 10, 1), {{1971, 2016, salaire, 4}, {2017, 2017, salaire, 3}});
+        REQUIRE(lot.run(backend).has_value());
+        CHECK(lot.requise[0] == Trimestres{167});
+        CHECK(lot.duree[0] == Trimestres{187});
+        CHECK(lot.surcote[0] == Trimestres{17});
+        CHECK(lot.sam[0] == salaire);
+        return lot.pension[0];
+    };
+    CHECK(liquide(Cents{4'080'000}) == Cents{198'183});  // 1 700 € ramenés à 1 634,50 €
+    CHECK(liquide(Cents{3'922'800}) == Cents{198'183});  // égale au maximum
+    CHECK(liquide(Cents{3'900'000}) == Cents{197'031});  // sous le maximum
+    ReformeRg r;
+    r.taux_maximum_pension = Taux{100'000};
+    CHECK(liquide(Cents{4'080'000}, r) == Cents{206'125});
+}
+
 TEMPLATE_TEST_CASE("Régime général : trimestres pour enfants, cas types", "[fast][legislation]", CatalaBackend,
                    NativeBackend) {
     // Cas 1 à 3 de test_rg_enfants.catala_fr.

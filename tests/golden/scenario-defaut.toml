@@ -54,6 +54,8 @@ backend = "catala"
 # coefficient_minoration_par_trimestre =
 # surcote par trimestre, cent-millièmes (1,25 % = 1250) — entier (cent-millièmes) (facultatif)
 # taux_surcote_par_trimestre =
+# maximum de la pension avant surcote, en part du plafond de la sécurité sociale, cent-millièmes (50 % = 50000) — entier (cent-millièmes) (facultatif)
+# taux_maximum_pension =
 # années du salaire annuel moyen (25) — entier (années) (facultatif)
 # nombre_annees_sam =
 # années retranchées du salaire annuel moyen pour un enfant donnant une majoration de durée, effet à compter du 1/9/2026 (1) — entier (années) (facultatif)

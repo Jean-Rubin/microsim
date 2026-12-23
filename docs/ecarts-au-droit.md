@@ -153,15 +153,15 @@ Toute différence entre le modèle et la législation est inscrite ici (SPEC.md 
 - **Tests** : `test_rg_liquidation.catala_fr` (cas 1, 2, 4, 5 : montants calculés à la main avec un arrondi final).
 - **Depuis** : J1, tâche 8.
 
-### EAD-014 — Montant maximum de la pension
+### EAD-014 — Maximum de la pension : pas de comparaison aux revalorisations
 
-- **Référence** : arrêté du 9 octobre 1986, art. 2 (LEGIARTI000006784464, en vigueur) : la revalorisation ne peut porter une pension au-delà de 50 % du plafond de l'article L. 241-3 du CSS. Circulaire CNAV n° 2026-01 : 24 030 € par an en 2026. La surcote s'ajoute au maximum (circulaire n° 2018-04).
+- **Référence** : arrêté du 9 octobre 1986, art. 2 (LEGIARTI000006784464, en vigueur) : la revalorisation ne peut porter une pension au-delà de 50 % du plafond de l'article L. 241-3 du CSS. Circulaires CNAV n° 2026-01 (24 030 € par an en 2026) et n° 2018-04, § 3.6 (la surcote s'ajoute au maximum).
 - **Traitement** : simplification documentée.
-- **Description** : la pension (avant surcote) n'est pas limitée au maximum de 50 % du plafond de la sécurité sociale. Le SAM étant écrêté au PASS de chaque année puis revalorisé, il peut dépasser le PASS de l'année de liquidation.
-- **Justification** : le texte n'avait pas pu être lu au J1 ; il l'a été à la tâche 2 de J2 ([sources-J2.md](sources-J2.md), § 4). À coder à la tâche 7 de J2, avant la réversion, dont le maximum en dépend.
-- **Biais attendu** : pensions surestimées pour les carrières au plafond dont les salaires revalorisés dépassent le PASS courant.
-- **Tests** : aucun (dispositif absent).
-- **Depuis** : J1, tâche 8.
+- **Description** : à la liquidation, la pension avant surcote est ramenée à 50 % du plafond de l'année de la date d'effet, comme le veut le droit (J2, tâche 7 ; auparavant, aucun maximum). Reste un écart : la comparaison n'est pas refaite à chaque revalorisation. Le maximum n'est pas proratisé selon la durée d'assurance ; aucun texte lu ne le prévoit.
+- **Justification** : après la liquidation, la pension suit les prix, et le plafond les salaires, qui augmentent plus vite. Avec les barèmes du modèle (EAD-015), le maximum n'est d'ailleurs jamais dépassé : une carrière entière au plafond, liquidée au taux de 50 %, donne exactement le maximum pour un effet avant 2021 (euros constants), et de 91 % à 98 % du maximum ensuite, sur 25 comme sur 23 années.
+- **Biais attendu** : nul sous les hypothèses du COR. Le maximum ne joue que sous d'autres hypothèses (salaires moins dynamiques que les prix) ou sous une réforme du taux plein ou du nombre d'années ; la pension peut alors le dépasser après une revalorisation.
+- **Tests** : `test_rg_liquidation.catala_fr` (cas 14, exemple de la circulaire n° 2018-04) et `tests/legislation/test_regime_general.cpp`.
+- **Depuis** : J1, tâche 8 ; réduit à la revalorisation à la tâche 7 de J2.
 
 ### EAD-015 — Barèmes hors des séries publiées : euros de 2020 constants, puis hypothèses macroéconomiques
 

@@ -168,6 +168,7 @@ struct ReformeRg {
     std::optional<Taux> taux_plein;                                    ///< 50 %
     std::optional<Taux> coefficient_minoration_par_trimestre;          ///< 1,25 % (R. 351-27)
     std::optional<Taux> taux_surcote_par_trimestre;                    ///< 1,25 % (L. 351-1-2)
+    std::optional<Taux> taux_maximum_pension;                          ///< 50 % du PASS (arrêté du 9/10/1986)
     std::optional<std::chrono::years> nombre_annees_sam;               ///< 25 ans (R. 173-3-2)
     /// Années retranchées aux précédentes, effet à compter du 1er septembre 2026.
     std::optional<std::chrono::years> reduction_annees_sam_un_enfant;          ///< 1 (24 ans)

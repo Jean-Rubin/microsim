@@ -95,6 +95,12 @@ std::optional<LegislationError> carriere_entree(const CarriereRg& c, std::size_t
 
 std::optional<LegislationError> liquidation_entree(const LiquidationBatch& b, std::size_t i,
                                                    RgLiquidation__LiquidationRg_in& in) {
+    // Plafond de l'année d'effet, pour le maximum de la pension.
+    const ValeursAnnuellesRg* valeurs =
+        b.baremes->valeurs(std::chrono::year_month_day{b.in->date_effet[i]}.year());
+    if (valeurs == nullptr) {
+        return LegislationError::MissingBareme;
+    }
     const catala_array* carriere = nullptr;
     if (const auto e = carriere_entree(b.in->carriere, i, b.in->date_effet[i], *b.baremes, carriere)) {
         return e;
@@ -106,6 +112,7 @@ std::optional<LegislationError> liquidation_entree(const LiquidationBatch& b, st
     in.RgLiquidation__carriere_in = carriere;
     in.RgLiquidation__trimestres_enfants_in = to_catala(b.in->trimestres_enfants[i]);
     in.RgLiquidation__nombre_enfants_majoration_in = to_catala(b.in->nombre_enfants_majoration[i]);
+    in.RgLiquidation__plafond_annuel_in = to_catala(valeurs->plafond_annuel);
     in.RgLiquidation__decalage_age_ouverture_droits_in = contexte(r.decalage_age_ouverture_droits);
     in.RgLiquidation__decalage_aod_nes_a_partir_du_in = contexte(r.decalage_aod_nes_a_partir_du);
     in.RgLiquidation__decalage_aod_effet_a_partir_du_in = contexte(r.decalage_aod_effet_a_partir_du);
@@ -114,6 +121,7 @@ std::optional<LegislationError> liquidation_entree(const LiquidationBatch& b, st
     in.RgLiquidation__taux_plein_in = contexte(r.taux_plein);
     in.RgLiquidation__coefficient_minoration_par_trimestre_in = contexte(r.coefficient_minoration_par_trimestre);
     in.RgLiquidation__taux_surcote_par_trimestre_in = contexte(r.taux_surcote_par_trimestre);
+    in.RgLiquidation__taux_maximum_pension_in = contexte(r.taux_maximum_pension);
     in.RgLiquidation__nombre_annees_sam_in = contexte_annees(r.nombre_annees_sam);
     in.RgLiquidation__reduction_annees_sam_un_enfant_in = contexte_annees(r.reduction_annees_sam_un_enfant);
     in.RgLiquidation__reduction_annees_sam_plusieurs_enfants_in =
