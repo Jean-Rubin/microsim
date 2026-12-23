@@ -1130,7 +1130,7 @@ reference;2024;birth;female;17;17;2;0;0;aligned
 reference;2024;birth;female;18;18;1;0;0;aligned
 reference;2024;birth;female;19;19;1;0;0;aligned
 reference;2024;birth;female;20;20;1;0;0;aligned
-reference;2024;birth;female;21;21;1;0;1;capped_low
+reference;2024;birth;female;21;21;1;0;0;aligned
 reference;2024;birth;female;22;22;1;0;0;aligned
 reference;2024;birth;female;23;23;0;0;0;aligned
 reference;2024;birth;female;24;24;3;0;0;aligned
@@ -1255,7 +1255,7 @@ reference;2025;death;male;97;97;1;0;0;aligned
 reference;2025;death;male;98;98;1;0;0;aligned
 reference;2025;death;male;99;99;0;0;0;aligned
 reference;2025;death;male;100;120;1;1;1;aligned
-reference;2025;death;female;1;1;1;0;0;aligned
+reference;2025;death;female;1;1;0;0;0;aligned
 reference;2025;death;female;2;2;0;0;0;aligned
 reference;2025;death;female;3;3;0;0;0;aligned
 reference;2025;death;female;4;4;0;0;0;aligned
@@ -1487,7 +1487,7 @@ reference;2026;death;male;98;98;1;0;0;aligned
 reference;2026;death;male;99;99;1;0;0;aligned
 reference;2026;death;male;100;120;0;0;0;aligned
 reference;2026;death;female;1;1;0;0;0;aligned
-reference;2026;death;female;2;2;1;0;0;aligned
+reference;2026;death;female;2;2;0;0;0;aligned
 reference;2026;death;female;3;3;0;0;0;aligned
 reference;2026;death;female;4;4;0;0;0;aligned
 reference;2026;death;female;5;5;0;0;0;aligned
@@ -1719,7 +1719,7 @@ reference;2027;death;male;99;99;1;0;0;aligned
 reference;2027;death;male;100;120;1;1;1;aligned
 reference;2027;death;female;1;1;0;0;0;aligned
 reference;2027;death;female;2;2;0;0;0;aligned
-reference;2027;death;female;3;3;1;0;0;aligned
+reference;2027;death;female;3;3;0;0;0;aligned
 reference;2027;death;female;4;4;0;0;0;aligned
 reference;2027;death;female;5;5;0;0;0;aligned
 reference;2027;death;female;6;6;0;0;0;aligned
@@ -1951,7 +1951,7 @@ reference;2028;death;male;100;120;1;1;1;aligned
 reference;2028;death;female;1;1;0;0;0;aligned
 reference;2028;death;female;2;2;0;0;0;aligned
 reference;2028;death;female;3;3;0;0;0;aligned
-reference;2028;death;female;4;4;1;0;0;aligned
+reference;2028;death;female;4;4;0;0;0;aligned
 reference;2028;death;female;5;5;0;0;0;aligned
 reference;2028;death;female;6;6;0;0;0;aligned
 reference;2028;death;female;7;7;0;0;0;aligned
@@ -2183,7 +2183,7 @@ reference;2029;death;female;1;1;0;0;0;aligned
 reference;2029;death;female;2;2;0;0;0;aligned
 reference;2029;death;female;3;3;0;0;0;aligned
 reference;2029;death;female;4;4;0;0;0;aligned
-reference;2029;death;female;5;5;1;0;0;aligned
+reference;2029;death;female;5;5;0;0;0;aligned
 reference;2029;death;female;6;6;0;0;0;aligned
 reference;2029;death;female;7;7;0;0;0;aligned
 reference;2029;death;female;8;8;0;0;0;aligned
@@ -2415,7 +2415,7 @@ reference;2030;death;female;2;2;0;0;0;aligned
 reference;2030;death;female;3;3;0;0;0;aligned
 reference;2030;death;female;4;4;0;0;0;aligned
 reference;2030;death;female;5;5;0;0;0;aligned
-reference;2030;death;female;6;6;1;0;0;aligned
+reference;2030;death;female;6;6;0;0;0;aligned
 reference;2030;death;female;7;7;0;0;0;aligned
 reference;2030;death;female;8;8;0;0;0;aligned
 reference;2030;death;female;9;9;0;0;0;aligned
@@ -2647,7 +2647,7 @@ reference;2031;death;female;3;3;0;0;0;aligned
 reference;2031;death;female;4;4;0;0;0;aligned
 reference;2031;death;female;5;5;0;0;0;aligned
 reference;2031;death;female;6;6;0;0;0;aligned
-reference;2031;death;female;7;7;1;0;0;aligned
+reference;2031;death;female;7;7;0;0;0;aligned
 reference;2031;death;female;8;8;0;0;0;aligned
 reference;2031;death;female;9;9;0;0;0;aligned
 reference;2031;death;female;10;10;0;0;0;aligned
@@ -2879,7 +2879,7 @@ reference;2032;death;female;4;4;0;0;0;aligned
 reference;2032;death;female;5;5;0;0;0;aligned
 reference;2032;death;female;6;6;0;0;0;aligned
 reference;2032;death;female;7;7;0;0;0;aligned
-reference;2032;death;female;8;8;1;0;0;aligned
+reference;2032;death;female;8;8;0;0;0;aligned
 reference;2032;death;female;9;9;0;0;0;aligned
 reference;2032;death;female;10;10;0;0;0;aligned
 reference;2032;death;female;11;11;0;0;0;aligned
@@ -3111,7 +3111,7 @@ reference;2033;death;female;5;5;0;0;0;aligned
 reference;2033;death;female;6;6;0;0;0;aligned
 reference;2033;death;female;7;7;0;0;0;aligned
 reference;2033;death;female;8;8;0;0;0;aligned
-reference;2033;death;female;9;9;1;0;0;aligned
+reference;2033;death;female;9;9;0;0;0;aligned
 reference;2033;death;female;10;10;0;0;0;aligned
 reference;2033;death;female;11;11;0;0;0;aligned
 reference;2033;death;female;12;12;0;0;0;aligned
@@ -3343,7 +3343,7 @@ reference;2034;death;female;6;6;0;0;0;aligned
 reference;2034;death;female;7;7;0;0;0;aligned
 reference;2034;death;female;8;8;0;0;0;aligned
 reference;2034;death;female;9;9;0;0;0;aligned
-reference;2034;death;female;10;10;1;0;0;aligned
+reference;2034;death;female;10;10;0;0;0;aligned
 reference;2034;death;female;11;11;0;0;0;aligned
 reference;2034;death;female;12;12;0;0;0;aligned
 reference;2034;death;female;13;13;0;0;0;aligned
@@ -3575,7 +3575,7 @@ reference;2035;death;female;7;7;0;0;0;aligned
 reference;2035;death;female;8;8;0;0;0;aligned
 reference;2035;death;female;9;9;0;0;0;aligned
 reference;2035;death;female;10;10;0;0;0;aligned
-reference;2035;death;female;11;11;1;0;0;aligned
+reference;2035;death;female;11;11;0;0;0;aligned
 reference;2035;death;female;12;12;0;0;0;aligned
 reference;2035;death;female;13;13;0;0;0;aligned
 reference;2035;death;female;14;14;0;0;0;aligned
@@ -4826,7 +4826,7 @@ aod_plus_1an;2024;birth;female;17;17;2;0;0;aligned
 aod_plus_1an;2024;birth;female;18;18;1;0;0;aligned
 aod_plus_1an;2024;birth;female;19;19;1;0;0;aligned
 aod_plus_1an;2024;birth;female;20;20;1;0;0;aligned
-aod_plus_1an;2024;birth;female;21;21;1;0;1;capped_low
+aod_plus_1an;2024;birth;female;21;21;1;0;0;aligned
 aod_plus_1an;2024;birth;female;22;22;1;0;0;aligned
 aod_plus_1an;2024;birth;female;23;23;0;0;0;aligned
 aod_plus_1an;2024;birth;female;24;24;3;0;0;aligned
@@ -4951,7 +4951,7 @@ aod_plus_1an;2025;death;male;97;97;1;0;0;aligned
 aod_plus_1an;2025;death;male;98;98;1;0;0;aligned
 aod_plus_1an;2025;death;male;99;99;0;0;0;aligned
 aod_plus_1an;2025;death;male;100;120;1;1;1;aligned
-aod_plus_1an;2025;death;female;1;1;1;0;0;aligned
+aod_plus_1an;2025;death;female;1;1;0;0;0;aligned
 aod_plus_1an;2025;death;female;2;2;0;0;0;aligned
 aod_plus_1an;2025;death;female;3;3;0;0;0;aligned
 aod_plus_1an;2025;death;female;4;4;0;0;0;aligned
@@ -5183,7 +5183,7 @@ aod_plus_1an;2026;death;male;98;98;1;0;0;aligned
 aod_plus_1an;2026;death;male;99;99;1;0;0;aligned
 aod_plus_1an;2026;death;male;100;120;0;0;0;aligned
 aod_plus_1an;2026;death;female;1;1;0;0;0;aligned
-aod_plus_1an;2026;death;female;2;2;1;0;0;aligned
+aod_plus_1an;2026;death;female;2;2;0;0;0;aligned
 aod_plus_1an;2026;death;female;3;3;0;0;0;aligned
 aod_plus_1an;2026;death;female;4;4;0;0;0;aligned
 aod_plus_1an;2026;death;female;5;5;0;0;0;aligned
@@ -5415,7 +5415,7 @@ aod_plus_1an;2027;death;male;99;99;1;0;0;aligned
 aod_plus_1an;2027;death;male;100;120;1;1;1;aligned
 aod_plus_1an;2027;death;female;1;1;0;0;0;aligned
 aod_plus_1an;2027;death;female;2;2;0;0;0;aligned
-aod_plus_1an;2027;death;female;3;3;1;0;0;aligned
+aod_plus_1an;2027;death;female;3;3;0;0;0;aligned
 aod_plus_1an;2027;death;female;4;4;0;0;0;aligned
 aod_plus_1an;2027;death;female;5;5;0;0;0;aligned
 aod_plus_1an;2027;death;female;6;6;0;0;0;aligned
@@ -5647,7 +5647,7 @@ aod_plus_1an;2028;death;male;100;120;1;1;1;aligned
 aod_plus_1an;2028;death;female;1;1;0;0;0;aligned
 aod_plus_1an;2028;death;female;2;2;0;0;0;aligned
 aod_plus_1an;2028;death;female;3;3;0;0;0;aligned
-aod_plus_1an;2028;death;female;4;4;1;0;0;aligned
+aod_plus_1an;2028;death;female;4;4;0;0;0;aligned
 aod_plus_1an;2028;death;female;5;5;0;0;0;aligned
 aod_plus_1an;2028;death;female;6;6;0;0;0;aligned
 aod_plus_1an;2028;death;female;7;7;0;0;0;aligned
@@ -5879,7 +5879,7 @@ aod_plus_1an;2029;death;female;1;1;0;0;0;aligned
 aod_plus_1an;2029;death;female;2;2;0;0;0;aligned
 aod_plus_1an;2029;death;female;3;3;0;0;0;aligned
 aod_plus_1an;2029;death;female;4;4;0;0;0;aligned
-aod_plus_1an;2029;death;female;5;5;1;0;0;aligned
+aod_plus_1an;2029;death;female;5;5;0;0;0;aligned
 aod_plus_1an;2029;death;female;6;6;0;0;0;aligned
 aod_plus_1an;2029;death;female;7;7;0;0;0;aligned
 aod_plus_1an;2029;death;female;8;8;0;0;0;aligned
@@ -6111,7 +6111,7 @@ aod_plus_1an;2030;death;female;2;2;0;0;0;aligned
 aod_plus_1an;2030;death;female;3;3;0;0;0;aligned
 aod_plus_1an;2030;death;female;4;4;0;0;0;aligned
 aod_plus_1an;2030;death;female;5;5;0;0;0;aligned
-aod_plus_1an;2030;death;female;6;6;1;0;0;aligned
+aod_plus_1an;2030;death;female;6;6;0;0;0;aligned
 aod_plus_1an;2030;death;female;7;7;0;0;0;aligned
 aod_plus_1an;2030;death;female;8;8;0;0;0;aligned
 aod_plus_1an;2030;death;female;9;9;0;0;0;aligned
@@ -6343,7 +6343,7 @@ aod_plus_1an;2031;death;female;3;3;0;0;0;aligned
 aod_plus_1an;2031;death;female;4;4;0;0;0;aligned
 aod_plus_1an;2031;death;female;5;5;0;0;0;aligned
 aod_plus_1an;2031;death;female;6;6;0;0;0;aligned
-aod_plus_1an;2031;death;female;7;7;1;0;0;aligned
+aod_plus_1an;2031;death;female;7;7;0;0;0;aligned
 aod_plus_1an;2031;death;female;8;8;0;0;0;aligned
 aod_plus_1an;2031;death;female;9;9;0;0;0;aligned
 aod_plus_1an;2031;death;female;10;10;0;0;0;aligned
@@ -6575,7 +6575,7 @@ aod_plus_1an;2032;death;female;4;4;0;0;0;aligned
 aod_plus_1an;2032;death;female;5;5;0;0;0;aligned
 aod_plus_1an;2032;death;female;6;6;0;0;0;aligned
 aod_plus_1an;2032;death;female;7;7;0;0;0;aligned
-aod_plus_1an;2032;death;female;8;8;1;0;0;aligned
+aod_plus_1an;2032;death;female;8;8;0;0;0;aligned
 aod_plus_1an;2032;death;female;9;9;0;0;0;aligned
 aod_plus_1an;2032;death;female;10;10;0;0;0;aligned
 aod_plus_1an;2032;death;female;11;11;0;0;0;aligned
@@ -6807,7 +6807,7 @@ aod_plus_1an;2033;death;female;5;5;0;0;0;aligned
 aod_plus_1an;2033;death;female;6;6;0;0;0;aligned
 aod_plus_1an;2033;death;female;7;7;0;0;0;aligned
 aod_plus_1an;2033;death;female;8;8;0;0;0;aligned
-aod_plus_1an;2033;death;female;9;9;1;0;0;aligned
+aod_plus_1an;2033;death;female;9;9;0;0;0;aligned
 aod_plus_1an;2033;death;female;10;10;0;0;0;aligned
 aod_plus_1an;2033;death;female;11;11;0;0;0;aligned
 aod_plus_1an;2033;death;female;12;12;0;0;0;aligned
@@ -7039,7 +7039,7 @@ aod_plus_1an;2034;death;female;6;6;0;0;0;aligned
 aod_plus_1an;2034;death;female;7;7;0;0;0;aligned
 aod_plus_1an;2034;death;female;8;8;0;0;0;aligned
 aod_plus_1an;2034;death;female;9;9;0;0;0;aligned
-aod_plus_1an;2034;death;female;10;10;1;0;0;aligned
+aod_plus_1an;2034;death;female;10;10;0;0;0;aligned
 aod_plus_1an;2034;death;female;11;11;0;0;0;aligned
 aod_plus_1an;2034;death;female;12;12;0;0;0;aligned
 aod_plus_1an;2034;death;female;13;13;0;0;0;aligned
@@ -7271,7 +7271,7 @@ aod_plus_1an;2035;death;female;7;7;0;0;0;aligned
 aod_plus_1an;2035;death;female;8;8;0;0;0;aligned
 aod_plus_1an;2035;death;female;9;9;0;0;0;aligned
 aod_plus_1an;2035;death;female;10;10;0;0;0;aligned
-aod_plus_1an;2035;death;female;11;11;1;0;0;aligned
+aod_plus_1an;2035;death;female;11;11;0;0;0;aligned
 aod_plus_1an;2035;death;female;12;12;0;0;0;aligned
 aod_plus_1an;2035;death;female;13;13;0;0;0;aligned
 aod_plus_1an;2035;death;female;14;14;0;0;0;aligned

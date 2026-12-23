@@ -6,6 +6,8 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
+#include <ranges>
 #include <set>
 #include <sstream>
 #include <utility>
@@ -157,8 +159,14 @@ Population build(const PopulationPlan& plan, const ValidationBounds& bounds) {
         intervals[b].emplace_back(start, end);
     }
 
-    // Filiations : écart d'âge dans les bornes, pas de doublon.
+    // Filiations : écart d'âge dans les bornes, pas de doublon, ni entre partenaires.
     std::set<std::pair<std::uint32_t, std::uint32_t>> pairs;
+    for (const UnionId u : pop.table<Unions>().row_ids()) {
+        const std::uint32_t a = pop.get<unions::PartnerA>()[u].value();
+        const std::uint32_t b = pop.get<unions::PartnerB>()[u].value();
+        pairs.emplace(a, b);
+        pairs.emplace(b, a);
+    }
     for (const FiliationPlan& fp : plan.filiations) {
         if (n_persons < 2) {
             break;
@@ -172,6 +180,37 @@ Population build(const PopulationPlan& plan, const ValidationBounds& bounds) {
         }
         add_filiation(pop, PersonId{parent}, PersonId{child},
                       fp.raised % 2 == 0 ? Upbringing::Raised : Upbringing::NotRaised);
+    }
+
+    // Ménages cohérents avec les liens : un couple en cours a son propre ménage, comme
+    // dans le modèle (jamais chez les parents de l'un des deux) ; un mineur vit avec un parent vivant s'il en a un. Des aînés aux cadets : le
+    // ménage d'un parent, lui-même mineur ou non, est fixé avant celui de l'enfant.
+    {
+        auto household = pop.get_mut<persons::Household>();
+        for (const UnionId u : pop.table<Unions>().row_ids()) {
+            if (!pop.get<unions::End>()[u]) {
+                const HouseholdId h = add_household(pop);
+                household[pop.get<unions::PartnerA>()[u]] = h;
+                household[pop.get<unions::PartnerB>()[u]] = h;
+            }
+        }
+        std::vector<std::uint32_t> by_age(n_persons);
+        std::ranges::copy(std::views::iota(0U, n_persons), by_age.begin());
+        std::ranges::stable_sort(by_age, {}, [&](std::uint32_t p) { return birth[p]; });
+        for (const std::uint32_t c : by_age) {
+            if (death[c] || add_years(birth[c], bounds.min_union_age) <= as_of) {
+                continue;
+            }
+            std::optional<HouseholdId> home;
+            for (const FiliationId f : pop.table<Filiations>().row_ids()) {
+                const PersonId p = pop.get<filiations::Parent>()[f];
+                if (pop.get<filiations::Child>()[f] == PersonId{c} && !death[p.value()] &&
+                    (!home || household[p] == household[PersonId{c}])) {
+                    home = household[p];
+                }
+            }
+            household[PersonId{c}] = home.value_or(household[PersonId{c}]);
+        }
     }
 
     // Carrières : épisodes successifs, droits, pension.

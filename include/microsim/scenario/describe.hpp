@@ -145,6 +145,8 @@ template <class V>
 constexpr void describe(V& v, FertilityParams& p) {
     v.field("ages", p.ages, "âges féconds [min, max)");
     v.field("annual_rate", p.annual_rate, "risque annuel d'accouchement");
+    v.field("in_union_multiplier", p.in_union_multiplier, "multiplicateur du risque pour une femme en couple");
+    v.field("single_multiplier", p.single_multiplier, "multiplicateur du risque pour une femme hors couple");
     v.field("min_gap", p.min_gap, "délai minimal entre deux accouchements, jours");
     v.field("p_twins", p.p_twins, "probabilité de jumeaux");
     v.field("p_female", p.p_female, "probabilité d'une fille");
@@ -170,6 +172,13 @@ constexpr void describe(V& v, MatchingParams& p) {
     v.field("noise_weight", p.noise_weight, "score : amplitude du bruit propre à la paire, en années d'écart d'âge");
 }
 template <class V>
+constexpr void describe(V& v, HouseholdParams& p) {
+    v.field("leave_home_age", p.leave_home_age, "âge de départ du foyer, uniforme sur [min, max]");
+    v.field("p_custody_mother", p.p_custody_mother,
+            "probabilité que la mère garde le logement et les enfants communs à la séparation");
+    v.field("p_raised_by_ex", p.p_raised_by_ex, "probabilité qu'un enfant mineur soit élevé aussi par l'ex-parent");
+}
+template <class V>
 constexpr void describe(V& v, DepartureParams& p) {
     v.field("age_examen", p.age_examen, "âge à partir duquel on cherche une date de départ (filtre de coût)");
 }
@@ -186,6 +195,7 @@ constexpr void describe(V& v, EngineParams& p) {
     v.field("fertility", p.fertility, "fécondité");
     v.field("unions", p.unions, "vie des unions : séparation et mariage");
     v.field("matching", p.matching, "formation des unions : entrée en recherche et score des paires");
+    v.field("households", p.households, "ménages : départ des enfants, garde après une séparation");
     v.omit(p.alignment, "section [alignment]");
     v.omit(p.departure, "section [departure]");
 }

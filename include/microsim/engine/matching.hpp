@@ -33,7 +33,7 @@
 // Nombres aléatoires communs : rien de ce que la législation peut changer n'est
 // lu (ni état, ni salaire, ni pension). Une réforme de l'âge ne change aucune union.
 //
-// Hors du module : les ménages (J2, tâche 5). Les partenaires gardent le leur.
+// Hors du module : les ménages, écrits à l'étape b3 (engine/households.hpp).
 
 #include "microsim/engine/schedule.hpp"
 #include "microsim/engine/transition_params.hpp"

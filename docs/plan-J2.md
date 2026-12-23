@@ -117,12 +117,30 @@ La tâche 2 ne dépend de rien. Les branches 3-5 (moteur) et 6-9 (droit) sont in
     - **Pour la tâche 5** : les nouveaux partenaires gardent chacun leur ménage, et le nouveau-né celui de sa mère. L'invariant « pas de couple sur deux ménages » échouera tant que la mise en couple n'écrit pas `persons::Household`. Une union peut être ajoutée déjà close par veuvage.
     - **Pour la tâche 10** : retirer ou décaler une personne défait quelques couples voisins ; une réforme n'y touche pas, puisque l'appariement ne lit rien qu'elle change.
 
-- [ ] **5. Ménages et enfants**
+- [x] **5. Ménages et enfants**
   - Écritures de `persons::Household` : mise en couple, séparation, départ des enfants (18 à 28 ans), mineur orphelin rattaché à l'autre parent vivant.
   - `filiations::Upbringing` fixé à la séparation (élevé ou non par l'ex-parent), sur le principe du générateur (`p_raised_by_ex`).
   - Fécondité modulée par la vie en couple. Les cibles d'alignement des naissances restent respectées, à un jumeau près.
   - Nouveaux invariants, avec leurs mutateurs : pas de couple en cours réparti sur deux ménages, pas de mineur seul dans un ménage si un de ses parents vit. Vérifier d'abord que le générateur les respecte.
   - *Fin* : `validate` vert sur 2020-2070 à 10⁵ personnes ; rapport de couverture étendu (familles recomposées, veufs avec mineurs).
+  - *Notes* :
+    - **Module `HouseholdDynamics`** (`engine/households.{hpp,cpp}`), étape b3, `Stage::Households`, après `Births` : il écrit `persons::Household`, que `Births` lit (désormais `ReadsLagged` : le ménage du 1er janvier). Flux Philox `Menages`. En série : 0,17 s sur 2020-2070 à 10⁵ personnes. Simulation complète, natif, 1 thread : 9,7 à 10,0 s (3 répétitions ; 8,7 s après la tâche 4, garde-fou 12 s). Le module n'explique pas l'essentiel de la hausse, dont la cause n'a pas été isolée.
+    - **Ordre des dates** : les événements de l'année sont triés, puis appliqués un par un. Le même jour : union, naissance, séparation, départ, décès. Une union ajoutée déjà close par veuvage, deux décès de parents ou une naissance entre une séparation et une nouvelle union n'ont donc pas de traitement à part.
+    - **Mise en couple** : le couple fonde toujours un nouveau ménage, chacun avec sa descendance du même ménage. Un couple n'habite jamais chez les parents de l'un des deux : c'est ce qui permet de déplacer une personne avec sa descendance sans séparer un couple. `Households` ne fait que croître, les ménages quittés restent vides.
+    - **Séparation** : un parent garde le logement et les enfants communs (la mère 8 fois sur 10 ; à parts égales dans un couple de même sexe). `Upbringing` de l'autre est tiré pour chaque enfant commun **mineur** (0,5, comme le générateur) ; un majeur reste « élevé ».
+    - **Départ des enfants** : à chaque anniversaire de 18 à 28 ans, probabilité 1/(29 − âge). C'est exactement la loi du générateur (âge uniforme), sans colonne ni raccord à T0.
+    - **Orphelins** : un mineur rejoint son autre parent vivant, qui l'élève désormais. Sans parent vivant, il reste où il est, seul parfois (EAD-030).
+    - **`Upbringing` figé à 55 ans** : une séparation ou un décès ne change plus l'éducation donnée par un parent qui a atteint l'âge minimal de liquidation du modèle (`ValidationBounds::min_liquidation_age`). Elle ne change donc jamais après sa liquidation. Le critère est l'âge, pas la retraite, que la législation peut déplacer.
+    - **Fécondité** : risque × 1,6 en couple, × 0,3 hors couple, coupé aux dates des unions. Arbitraire. Sans alignement, 0,038 naissance par femme de 15 à 44 ans en 2020 (29 % en couple), 0,06 ensuite (55 %). Part des enfants à deux parents : 56 % en 2020, 85 % en 2030.
+    - **Cibles de naissances** (10⁵ personnes, 1 581 bandes sur 51 ans) : 1 557 exactes, 24 à un enfant près (jumeaux). θ de 0,29 à 4,39, dans ses bornes.
+    - **Invariants** : `UnionSplitHousehold` (39) et `MinorAwayFromParents` (24). Le second est plus fort que prévu : un mineur qui a un parent vivant vit **avec** un parent vivant. Le générateur respecte les deux ; son âge minimal de départ doit maintenant atteindre la majorité. `MinorAwayFromParents` n'est pas jugé quand une référence de filiation est cassée : le parent gardien peut être celui qui manque.
+    - **`validate` vert** chaque année de 2020 à 2070 à 10⁵ personnes (110 268 en 2020, 153 208 en 2071, vivants et morts).
+    - **Couverture en 2071** (même simulation) : 1 540 familles recomposées, 277 veufs ou veuves avec mineur, 2 799 enfants majeurs chez un parent, 2 135 personnes avec des enfants de plusieurs unions, 40 mineurs sans parent vivant. Le dernier cas est le seul absent à T0.
+    - **Défauts volontaires** (événements triés par type et non par date ; enfants communs emmenés par l'ex-parent ; orphelin laissé sur place ; fin d'union ignorée par la fécondité) : détectés tous les quatre, puis retirés.
+    - **Non-régression**, en deux temps. Avec des multiplicateurs de fécondité à 1, seuls changent `household_id` (124 personnes) et un `upbringing`. Avec les valeurs par défaut, `run` passe de 30 à 25 naissances simulées, `compare` d'une naissance à zéro (une bande de 2024 dont la cible était nulle). Aucune union, aucun épisode, aucun droit, aucune pension ne change.
+    - **Pour la tâche 6** (fusion) : `Upbringing` est stable après la liquidation, l'audit peut le relire. Les **naissances**, elles, ne le sont pas : un père peut avoir un enfant après sa liquidation. Le recalcul doit écarter les enfants nés après la date d'effet de la pension.
+    - **Pour la tâche 9** : le ménage d'un décédé reste son dernier ménage ; le couple se lit dans `Unions`, pas dans les ménages.
+    - **Pour la tâche 10** : ménages, éducation et fécondité ne lisent rien que la législation change (`test_paired.cpp`).
 
 - [ ] **6. Trimestres pour enfants et salaire annuel moyen réduit**
   - Champ d'application Catala `DroitsEnfants` : par (parent, enfant), trimestres de maternité et d'éducation, naissances avant et après 2010. Sans choix exprimé, tout va à la mère : c'est la règle de L. 351-4 (le modèle suppose qu'aucun couple ne choisit : registre des écarts). Conditions à traiter ou à inscrire au registre : deux ans d'assurance pour chaque parent, résidence avec l'enfant, décès d'un parent avant la majorité, couple de même sexe.

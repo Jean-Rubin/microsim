@@ -54,7 +54,7 @@ Hors champ en V1 : indépendants, régimes spéciaux.
  │  [1] Population synthétique initiale (génération ; calage dès J5)    │
  │  [2] Boucle annuelle :                                               │
  │        a. transitions en temps continu (épisodes, risques concurrents)│
- │        b. marché matrimonial (b1, b1 bis), puis naissances (b2)      │
+ │        b. unions (b1, b1 bis), naissances (b2), puis ménages (b3)    │
  │        c. alignement démographique                                   │
  │        d. bilan annuel → couche d'adaptation légale                  │
  │        e. appels législatifs : acquisition / liquidation / service   │
@@ -71,7 +71,7 @@ Hors champ en V1 : indépendants, régimes spéciaux.
 
 L'étape c ne tire rien en J1 : l'alignement démographique doit connaître θ avant les dates, il est donc calculé dans les étapes a (décès) et b2 (naissances), a priori (§ 5.1). L'étape c reste réservée à un alignement a posteriori, si un module en demande un.
 
-L'étape b compte trois étapes du registre : la vie des unions (b1, `MarcheMatrimonial`), leur formation (b1 bis, `PartnerMatching`), puis les événements démographiques datés (b2, `Births`), qui lisent les unions de l'année.
+L'étape b compte quatre étapes du registre : la vie des unions (b1, `MarcheMatrimonial`), leur formation (b1 bis, `PartnerMatching`), les événements démographiques datés (b2, `Births`), qui lisent les unions de l'année, et les ménages (b3, `HouseholdDynamics`), qui lisent tout ce qui précède.
 
 L'étape d n'a pas de module non plus : le bilan annuel est une fonction pure des épisodes d'une personne sur une fenêtre (`engine/bilan.hpp`), appelée avec trois fenêtres (année civile, année jusqu'au départ, projection jusqu'à une date candidate). La couche d'adaptation légale le traduit en entrées du backend au moment de l'appel, à l'étape e ou f.
 
@@ -107,6 +107,8 @@ Principes transverses [D] :
 - **Vie des unions** (étape b1, `engine/matrimonial.hpp`) : un seul module ferme les unions, à la première des deux dates, séparation ou décès d'un partenaire (à date égale, le veuvage). Risque de séparation selon l'ancienneté de l'union, multiplié à partir du mariage ; risque de mariage des couples non mariés. Une horloge par risque, par année et par couple, indexée par le plus petit `PersonId` ; le mariage coupe le risque cumulé de l'horloge de séparation sans nouveau tirage.
 - **Appariement annuel** (étape b1 bis, `engine/matching.hpp`) : les majeurs sans union entrent en recherche selon un risque par âge, sexe et union passée. Les paires admissibles sont prises par score croissant (écart d'âge, écart de diplôme, bruit propre à la paire ; départage par `PersonId`) : c'est l'unique appariement stable, indépendant de l'ordre de parcours et des threads. Une fenêtre d'écart d'âge borne le coût. L'union commence à la plus tardive des deux entrées en recherche ; elle n'est exposée à la séparation et au mariage qu'à partir du 1er janvier suivant. Rien de ce que la législation peut changer n'est lu. Journal annuel : `MatchingLog`.
 - Naissances à l'étape b2, après les décès, les fins et les formations d'union. Les nouveau-nés passent par un tampon, sont ajoutés en fin d'étape dans l'ordre canonique, et leurs risques démarrent l'année suivante.
+- **Fécondité** : le risque d'accouchement dépend de l'âge et de la vie en couple le jour même (union en cours ou non), coupé aux dates des unions. Les cibles d'alignement ne distinguent pas les couples : elles restent respectées (§ 5.1).
+- **Ménages** (étape b3, `engine/households.hpp`) : les événements de l'année sont repris un par un, par date. Un couple fonde son ménage, chacun y venant avec sa descendance ; à la séparation, un parent garde le logement et les enfants communs, et l'éducation par l'autre est tirée ; un enfant part entre 18 et 28 ans ; un mineur dont le parent gardien meurt rejoint son autre parent vivant. L'éducation donnée par un parent ne change plus à partir de ses 55 ans, âge minimal de liquidation du modèle. La table des ménages ne fait que croître : un ménage quitté par tous reste vide.
 - Multiplicateurs exogènes de risque par cellule (famille de risque × sexe × âge), égaux à 1 par défaut (`engine/hazard_scales.hpp`) : réformes et variantes d'un risque.
 - Alignement démographique (§ 5.1) : un multiplicateur θ par cellule, calculé dans le module qui tire les événements, avant les dates (`engine/alignment.hpp`).
 - Les interactions de population (marché matrimonial) ne se règlent pas individu par individu. Les individus entrent dans un état « en recherche » par un risque ; l'appariement se fait ensuite par fenêtre **annuelle [D]** ; les personnes non appariées restent en recherche. L'appariement ne lit que l'âge, le sexe, le diplôme et les liens familiaux, jamais ce que la législation peut changer (état, salaire, pension) : une réforme ne recompose pas les couples (§ 9).
@@ -177,7 +179,9 @@ Invariants minimaux [P] :
 - une date de mariage est comprise dans son union ;
 - une personne en recherche d'un partenaire est vivante, majeure et sans union depuis le début de sa recherche ;
 - montants monétaires positifs ou nuls ;
-- chaque personne appartient à exactement un ménage.
+- chaque personne appartient à exactement un ménage ;
+- un couple en cours partage un ménage ;
+- un mineur qui a un parent vivant vit avec un parent vivant.
 
 #### Phase 2 (J5) — réalisme statistique
 
@@ -246,7 +250,7 @@ Fichier versionné `docs/ecarts-au-droit.md`, avec une entrée par dispositif :
 
 | Dispositif | Traitement pressenti |
 | :- | :- |
-| Enfants élevés (majorations, durées) | Produit par le module ménages : aucun écart |
+| Enfants élevés (majorations, durées) | Produit par le module ménages ; après une séparation ou un décès : EAD-030 |
 | Périodes assimilées (chômage, maladie) | Produites par les épisodes : règles d'assimilation dans le bilan annuel |
 | Catégories actives FP | Imputation stochastique à l'entrée dans un emploi FP, calée sur des parts publiées |
 | Carrières longues (début de carrière) | Produit par l'historique d'épisodes ; simplification à documenter si nécessaire |

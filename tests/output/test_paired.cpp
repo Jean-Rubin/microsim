@@ -110,7 +110,11 @@ void check_pair(std::uint32_t households, Year last) {
     CHECK(std::ranges::equal(ref.pop.get<persons::DeathDate>(), reform.pop.get<persons::DeathDate>()));
     CHECK(std::ranges::equal(ref.pop.get<persons::BirthDate>(), reform.pop.get<persons::BirthDate>()));
     CHECK(std::ranges::equal(ref.pop.get<persons::Sex>(), reform.pop.get<persons::Sex>()));
+    // Ménages (départs, séparations, orphelins), éducation des enfants et fécondité.
+    CHECK(ref.pop.size<Households>() == reform.pop.size<Households>());
+    CHECK(ref.pop.size<Households>() > initial.size<Households>());
     CHECK(std::ranges::equal(ref.pop.get<persons::Household>(), reform.pop.get<persons::Household>()));
+    CHECK(std::ranges::equal(ref.pop.get<filiations::Upbringing>(), reform.pop.get<filiations::Upbringing>()));
     CHECK(std::ranges::equal(ref.pop.get<filiations::Parent>(), reform.pop.get<filiations::Parent>()));
     CHECK(std::ranges::equal(ref.pop.get<filiations::Child>(), reform.pop.get<filiations::Child>()));
     // Mêmes unions formées, mêmes recherches, même journal d'appariement.

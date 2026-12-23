@@ -825,6 +825,29 @@ Mutation search_since_invalid(Population pop, const Graft& g) {
     return {std::move(pop), p};
 }
 
+// --- Ménages ----------------------------------------------------------------------
+
+/// Couple en cours sans autre lien : l'un des deux change de ménage.
+Mutation union_split_household(Population pop, const Graft& g) {
+    pop.get_mut<persons::Household>()[coin() ? g.ongoing_x : g.ongoing_y] = add_household(pop);
+    return {std::move(pop), g.ongoing_union};
+}
+
+/// Enfant de 11 à 17 ans dans un autre ménage que son seul parent vivant ; une
+/// fois sur deux, il reste dans celui de son autre parent, décédé.
+Mutation minor_away_from_parents(Population pop, const Graft& g) {
+    const Date a = pop.as_of();
+    const auto ago = [a](std::int64_t n) { return add_years(a, years{-static_cast<int>(n)}); };
+    const HouseholdId elsewhere = add_household(pop);
+    const PersonId c = add_person(pop, elsewhere, ago(draw(11, 17)));
+    if (coin()) {
+        const PersonId dead = add_person(pop, elsewhere, ago(50), ago(1));
+        add_filiation(pop, dead, c);
+    }
+    add_filiation(pop, g.lone_parent, c);
+    return {std::move(pop), c};
+}
+
 // --- Journal de l'appariement -----------------------------------------------------
 
 /// Ligne datée d'une année non encore simulée, effectif négatif, ou bilan faux.
@@ -869,6 +892,8 @@ Mutation mutate(InvariantId id, Population pop) {
         case InvariantId::LegislationLogPersonRef: return break_reference<legislation_log::Person>(std::move(pop));
         case InvariantId::PlannedRetirementInvalid: return planned_retirement_invalid(std::move(pop), g);
         case InvariantId::SearchSinceInvalid: return search_since_invalid(std::move(pop), g);
+        case InvariantId::UnionSplitHousehold: return union_split_household(std::move(pop), g);
+        case InvariantId::MinorAwayFromParents: return minor_away_from_parents(std::move(pop), g);
         case InvariantId::MatchingLogInconsistent: return matching_log_inconsistent(std::move(pop));
         case InvariantId::LegislationLogInconsistent: return legislation_log_inconsistent(std::move(pop));
         case InvariantId::AgeOutOfRange: return age_out_of_range(std::move(pop));

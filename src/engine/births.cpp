@@ -54,14 +54,44 @@ struct Slot {
     return Diploma::Higher;
 }
 
-/// Morceaux du risque d'accouchement sur [cursor, horizon), coupés à l'anniversaire.
-[[nodiscard]] hazard::Pieces<2> delivery_pieces(const FertilityParams& f, const HazardScales& scales, Date birth,
-                                                Date cursor, Date horizon) noexcept {
+/// Vie en couple d'une mère pendant l'année : intervalles [début, fin) de ses
+/// unions. Au plus deux touchent l'année : celle qui est en cours au 1er janvier,
+/// et une nouvelle, formée après sa fin (l'appariement n'a lieu qu'une fois par an).
+struct Couple {
+    std::array<Date, 2> start{Date::max(), Date::max()};
+    std::array<Date, 2> end{Date::max(), Date::max()};
+    std::uint8_t count = 0;
+
+    void add(Date s, std::optional<Date> e) noexcept {
+        assert(count < start.size());
+        start[count] = s;
+        end[count] = e.value_or(Date::max());
+        ++count;
+    }
+    [[nodiscard]] bool at(Date d) const noexcept {
+        return (start[0] <= d && d < end[0]) || (start[1] <= d && d < end[1]);
+    }
+};
+
+/// Ce qui fait le risque d'une mère : sa naissance et sa vie en couple.
+struct Mother {
+    Date birth;
+    Couple couple;
+};
+
+using DeliveryPieces = hazard::Pieces<6>;
+
+/// Morceaux du risque d'accouchement sur [cursor, horizon), coupés à
+/// l'anniversaire, au début et à la fin des unions.
+[[nodiscard]] DeliveryPieces delivery_pieces(const FertilityParams& f, const HazardScales& scales, const Mother& m,
+                                             Date cursor, Date horizon) noexcept {
     const auto rate_at = [&](Date d) {
-        const int age = age_on(birth, d);
-        return hazard::per_day(f.annual_rate_at(age) * scales(RiskFamily::Birth, Sex::Female, age));
+        const int age = age_on(m.birth, d);
+        return hazard::per_day(f.annual_rate_at(age, m.couple.at(d)) * scales(RiskFamily::Birth, Sex::Female, age));
     };
-    return hazard::date_pieces(cursor, horizon, std::array<Date, 1>{next_birthday_after(birth, cursor)}, rate_at);
+    const std::array<Date, 5> cuts{next_birthday_after(m.birth, cursor), m.couple.start[0], m.couple.end[0],
+                                   m.couple.start[1], m.couple.end[1]};
+    return hazard::date_pieces(cursor, horizon, cuts, rate_at);
 }
 
 /// Exponentielle unité du temps du n-ième accouchement de l'année.
@@ -92,7 +122,7 @@ struct Slot {
 }
 
 /// Date d'effet du premier passage de e sur [cursor, …), ou nullopt.
-[[nodiscard]] std::optional<Date> passage_date(const hazard::Pieces<2>& pieces, Date cursor, double e) noexcept {
+[[nodiscard]] std::optional<Date> passage_date(const DeliveryPieces& pieces, Date cursor, double e) noexcept {
     const std::optional<double> tau = hazard::first_passage(pieces.view(), e);
     if (!tau) {
         return std::nullopt;
@@ -102,10 +132,10 @@ struct Slot {
 
 /// Accouchements d'une mère dans [cursor, horizon), risque de base (sans alignement).
 [[nodiscard]] Slot draw_deliveries(const FertilityParams& f, const HazardScales& scales, const rng::StreamKey& key,
-                                   PersonId mother, Date birth, Date cursor, Date horizon) noexcept {
+                                   PersonId mother, const Mother& who, Date cursor, Date horizon) noexcept {
     Slot slot;
     for (std::uint32_t n = 0; n < 2 && cursor < horizon; ++n) {
-        const auto pieces = delivery_pieces(f, scales, birth, cursor, horizon);
+        const auto pieces = delivery_pieces(f, scales, who, cursor, horizon);
         const std::optional<Date> date = passage_date(pieces, cursor, delivery_clock(key, mother, n));
         if (!date) {
             break;
@@ -128,9 +158,9 @@ struct Exposure {
 
 /// Date du premier accouchement avec le multiplicateur θ, s'il est retenu
 /// (θ >= t₁) ; le plafond à Λ₁ absorbe l'arrondi (engine/alignment.hpp).
-[[nodiscard]] Date first_delivery_at(const FertilityParams& f, const HazardScales& scales, Date birth,
+[[nodiscard]] Date first_delivery_at(const FertilityParams& f, const HazardScales& scales, const Mother& who,
                                      const Exposure& x, double theta) noexcept {
-    const auto pieces = delivery_pieces(f, scales, birth, x.cursor, x.horizon);
+    const auto pieces = delivery_pieces(f, scales, who, x.cursor, x.horizon);
     const std::optional<Date> d = passage_date(pieces, x.cursor, std::min(x.e1 / theta, x.lambda1));
     assert(d.has_value());
     return *d;
@@ -140,13 +170,13 @@ struct Exposure {
 /// retenu) : date, ou nullopt. Croissant en θ : le premier accouchement avance,
 /// la fenêtre du second s'allonge et E₂/θ diminue.
 [[nodiscard]] std::optional<Date> second_delivery_at(const FertilityParams& f, const HazardScales& scales,
-                                                     Date birth, const Exposure& x, double theta,
+                                                     const Mother& who, const Exposure& x, double theta,
                                                      bool clamp) noexcept {
-    const Date cursor2 = first_delivery_at(f, scales, birth, x, theta) + f.min_gap;
+    const Date cursor2 = first_delivery_at(f, scales, who, x, theta) + f.min_gap;
     if (cursor2 >= x.horizon) {
         return std::nullopt;
     }
-    const auto pieces = delivery_pieces(f, scales, birth, cursor2, x.horizon);
+    const auto pieces = delivery_pieces(f, scales, who, cursor2, x.horizon);
     const double lambda2 = hazard::cumulative(pieces.view());
     const double e = x.e2 / theta;
     if (!clamp && e > lambda2) {
@@ -158,9 +188,9 @@ struct Exposure {
 /// Seuil d'activation du second accouchement : plus petit θ de ]t₁, cap] où il a
 /// lieu, à la résolution du double près (dichotomie en échelle logarithmique) ;
 /// +∞ s'il n'a pas lieu en θ = cap.
-[[nodiscard]] double second_threshold(const FertilityParams& f, const HazardScales& scales, Date birth,
+[[nodiscard]] double second_threshold(const FertilityParams& f, const HazardScales& scales, const Mother& who,
                                       const Exposure& x, double t1, double cap) noexcept {
-    if (!(t1 < cap) || !second_delivery_at(f, scales, birth, x, cap, false)) {
+    if (!(t1 < cap) || !second_delivery_at(f, scales, who, x, cap, false)) {
         return std::numeric_limits<double>::infinity();
     }
     double lo = t1;  // pas de second accouchement (ou à la limite)
@@ -170,7 +200,7 @@ struct Exposure {
         if (!(mid > lo && mid < hi)) {
             break;  // lo et hi sont deux doubles consécutifs
         }
-        (second_delivery_at(f, scales, birth, x, mid, false) ? hi : lo) = mid;
+        (second_delivery_at(f, scales, who, x, mid, false) ? hi : lo) = mid;
     }
     return hi;
 }
@@ -218,6 +248,37 @@ void Births::run(View<access> v, const YearContext& ctx) const noexcept {
         if (sex[p] == Sex::Female && (!death[p] || *death[p] > jan1) && add_years(birth[p], f.ages.min) < next_jan1 &&
             add_years(birth[p], f.ages.max) > jan1) {
             mothers.push_back(p);
+        }
+    }
+
+    // Unions qui touchent l'année, triées par personne : elles donnent la vie en
+    // couple de la mère, donc son risque, puis le second parent de l'enfant
+    // (partenaire de l'union qui couvre la date de naissance).
+    std::vector<std::pair<PersonId, UnionId>> unions_of;
+    std::vector<Mother> who(mothers.size());
+    {
+        const auto a = v.read<unions::PartnerA>();
+        const auto b = v.read<unions::PartnerB>();
+        const auto start = v.read<unions::Start>();
+        const auto end = v.read<unions::End>();
+        for (const UnionId u : v.rows<Unions>()) {
+            if (!end[u] || *end[u] >= jan1) {
+                unions_of.emplace_back(a[u], u);
+                unions_of.emplace_back(b[u], u);
+            }
+        }
+        std::ranges::sort(unions_of);
+        auto it = unions_of.begin();
+        for (std::size_t k = 0; k < mothers.size(); ++k) {  // mères et unions dans le même ordre
+            who[k].birth = birth[mothers[k]];
+            while (it != unions_of.end() && it->first < mothers[k]) {
+                ++it;
+            }
+            for (; it != unions_of.end() && it->first == mothers[k]; ++it) {
+                if (!end[it->second] || *end[it->second] > jan1) {
+                    who[k].couple.add(start[it->second], end[it->second]);
+                }
+            }
         }
     }
 
@@ -276,7 +337,7 @@ void Births::run(View<access> v, const YearContext& ctx) const noexcept {
             Exposure& x = exposure[k];
             x = Exposure{cursor, horizon, delivery_clock(key, m, 0), delivery_clock(key, m, 1), 0.0};
             if (cursor < horizon) {
-                x.lambda1 = hazard::cumulative(delivery_pieces(f, scales, birth[m], cursor, horizon).view());
+                x.lambda1 = hazard::cumulative(delivery_pieces(f, scales, who[k], cursor, horizon).view());
             }
             const std::uint32_t weight = delivery_twins(f, key, m, 0) ? 2U : 1U;
             first[static_cast<std::size_t>(j)] =
@@ -316,7 +377,7 @@ void Births::run(View<access> v, const YearContext& ctx) const noexcept {
             const std::size_t j = candidates[static_cast<std::size_t>(c)];
             const std::size_t k = members[j];
             const PersonId m = mothers[k];
-            const double t2 = second_threshold(f, scales, birth[m], exposure[k], first[j].t, cap[band[k]]);
+            const double t2 = second_threshold(f, scales, who[k], exposure[k], first[j].t, cap[band[k]]);
             if (t2 < std::numeric_limits<double>::infinity()) {
                 second[static_cast<std::size_t>(c)] =
                     Threshold{t2, delivery_twins(f, key, m, 1) ? 2U : 1U, threshold_key(k, 1)};
@@ -350,37 +411,21 @@ void Births::run(View<access> v, const YearContext& ctx) const noexcept {
         Slot& slot = slots[k];
         if (band[k] == YearTargets::kNoBand) {
             const auto [cursor, horizon] = window(m);
-            slot = draw_deliveries(f, scales, key, m, birth[m], cursor, horizon);
+            slot = draw_deliveries(f, scales, key, m, who[k], cursor, horizon);
             continue;
         }
         const double theta = solved.cells[band[k]].theta;
         if (n_selected[k] >= 1) {
-            const Date d1 = first_delivery_at(f, scales, birth[m], exposure[k], theta);
+            const Date d1 = first_delivery_at(f, scales, who[k], exposure[k], theta);
             slot.deliveries[slot.count++] = make_delivery(f, key, m, 0, d1);
         }
         if (n_selected[k] == 2) {
-            const std::optional<Date> d2 = second_delivery_at(f, scales, birth[m], exposure[k], theta, true);
+            const std::optional<Date> d2 = second_delivery_at(f, scales, who[k], exposure[k], theta, true);
             assert(d2.has_value());
             if (d2) {
                 slot.deliveries[slot.count++] = make_delivery(f, key, m, 1, *d2);
             }
         }
-    }
-
-    // Second parent : partenaire de l'union qui couvre la date de naissance.
-    // Unions utiles : en cours au 1er janvier ou finies depuis ; triées par personne.
-    std::vector<std::pair<PersonId, UnionId>> unions_of;
-    {
-        const auto a = v.read<unions::PartnerA>();
-        const auto b = v.read<unions::PartnerB>();
-        const auto end = v.read<unions::End>();
-        for (const UnionId u : v.rows<Unions>()) {
-            if (!end[u] || *end[u] >= jan1) {
-                unions_of.emplace_back(a[u], u);
-                unions_of.emplace_back(b[u], u);
-            }
-        }
-        std::ranges::sort(unions_of);
     }
 
     // Tampon des nouveau-nés, dans l'ordre canonique, avant tout ajout.

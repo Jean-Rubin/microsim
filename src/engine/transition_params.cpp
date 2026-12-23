@@ -90,6 +90,9 @@ Result check_params(const EngineParams& p, const ValidationBounds& b) {
     if (!is_rate(f.annual_rate)) {
         return fail("fertility.annual_rate", "négatif ou non fini");
     }
+    if (!is_rate(f.in_union_multiplier) || !is_rate(f.single_multiplier)) {
+        return fail("fertility.multipliers", "négatif ou non fini");
+    }
     if (f.min_gap < days{183}) {
         return fail("fertility.min_gap", "moins de 183 jours (plus de deux accouchements par an)");
     }
@@ -151,6 +154,16 @@ Result check_params(const EngineParams& p, const ValidationBounds& b) {
     }
     if (!is_rate(g.diploma_weight) || !is_rate(g.noise_weight)) {
         return fail("matching", "poids du score négatif ou non fini");
+    }
+
+    // Ménages.
+    const auto& h = p.households;
+    if (h.leave_home_age.min > h.leave_home_age.max || h.leave_home_age.min < b.min_union_age ||
+        h.leave_home_age.max > b.max_age) {
+        return fail("households.leave_home_age", "bornes non ordonnées ou hors de [majorité, âge maximal]");
+    }
+    if (!is_probability(h.p_custody_mother) || !is_probability(h.p_raised_by_ex)) {
+        return fail("households", "probabilité hors de [0, 1]");
     }
 
     // Alignement.

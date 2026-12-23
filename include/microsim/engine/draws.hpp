@@ -72,4 +72,11 @@ inline constexpr std::uint8_t kPool = 2;       // vivier, dans la clé de l'ann�
 inline constexpr std::uint8_t kPairNoise = 3;  // bruit d'une paire (rang = plus grand PersonId)
 }  // namespace matching
 
+/// Risques du flux Menages (rang 0, sous-indice 0). Valeurs figées.
+namespace household {
+inline constexpr std::uint8_t kLeaveHome = 1;    // départ de l'enfant à son anniversaire
+inline constexpr std::uint8_t kCustody = 2;      // qui garde le logement et les enfants (plus petit PersonId)
+inline constexpr std::uint8_t kRaisedByEx = 3;   // enfant élevé ou non par l'ex-parent
+}  // namespace household
+
 }  // namespace microsim::draws

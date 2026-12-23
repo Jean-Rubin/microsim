@@ -50,6 +50,11 @@ std::string_view coverage_case_name(CoverageCase c) noexcept {
         case CoverageCase::DeceasedChild: return "DeceasedChild";
         case CoverageCase::ChildLeftHome: return "ChildLeftHome";
         case CoverageCase::SingleParent: return "SingleParent";
+        case CoverageCase::BlendedFamily: return "BlendedFamily";
+        case CoverageCase::WidowedWithMinor: return "WidowedWithMinor";
+        case CoverageCase::AdultChildAtHome: return "AdultChildAtHome";
+        case CoverageCase::ChildrenOfSeveralCouples: return "ChildrenOfSeveralCouples";
+        case CoverageCase::FullOrphanMinor: return "FullOrphanMinor";
     }
     return {};
 }
@@ -89,6 +94,7 @@ public:
         persons();
         unions();
         filiations();
+        families();
         episodes();
         return report_;
     }
@@ -238,6 +244,74 @@ private:
                     return alive(child[f]) && household_[child[f]] == household_[p];
                 })) {
                 add(CoverageCase::SingleParent);
+            }
+        }
+    }
+
+    void families() {
+        const auto child = pop_.get<filiations::Child>();
+        const auto parent = pop_.get<filiations::Parent>();
+        const auto a = pop_.get<unions::PartnerA>();
+        const auto b = pop_.get<unions::PartnerB>();
+        const auto end = pop_.get<unions::End>();
+        const auto reason = pop_.get<unions::EndReason>();
+        const auto minor = [&](PersonId c) { return add_years(birth_[c], t_.bounds.min_union_age) > pop_.as_of(); };
+        const auto is_parent = [&](PersonId p, PersonId c) {
+            return std::ranges::any_of(parents_of_[c], [&](FiliationId f) { return parent[f] == p; });
+        };
+        // Un enfant mineur vivant de p, dans son ménage, qui vérifie `also`.
+        const auto minor_at_home = [&](PersonId p, auto also) {
+            return std::ranges::any_of(children_of_[p], [&](FiliationId f) {
+                const PersonId c = child[f];
+                return alive(c) && minor(c) && household_[c] == household_[p] && also(c);
+            });
+        };
+
+        for (const UnionId u : pop_.table<Unions>().row_ids()) {
+            if (!end[u] && (minor_at_home(a[u], [&](PersonId c) { return !is_parent(b[u], c); }) ||
+                            minor_at_home(b[u], [&](PersonId c) { return !is_parent(a[u], c); }))) {
+                add(CoverageCase::BlendedFamily);
+            }
+        }
+        std::vector<PersonId> others;
+        for (const PersonId p : pop_.table<Persons>().row_ids()) {
+            if (!alive(p)) {
+                continue;
+            }
+            // Dernière union (début le plus tardif) finie par veuvage, sans nouvelle union.
+            std::optional<UnionId> last;
+            for (const UnionId u : unions_of_[p]) {
+                if (!last || pop_.get<unions::Start>()[u] > pop_.get<unions::Start>()[*last]) {
+                    last = u;
+                }
+            }
+            if (last && reason[*last] == UnionEndReason::Widowhood && minor_at_home(p, [](PersonId) { return true; })) {
+                add(CoverageCase::WidowedWithMinor);
+            }
+            // Autres parents des enfants de p, distincts.
+            others.clear();
+            for (const FiliationId f : children_of_[p]) {
+                for (const FiliationId g : parents_of_[child[f]]) {
+                    if (parent[g] != p) {
+                        others.push_back(parent[g]);
+                    }
+                }
+            }
+            if (std::ranges::any_of(others, [&](PersonId q) { return q != others.front(); })) {
+                add(CoverageCase::ChildrenOfSeveralCouples);
+            }
+            const auto ps = parents_of_[p];
+            if (ps.empty()) {
+                continue;
+            }
+            if (minor(p)) {
+                if (std::ranges::none_of(ps, [&](FiliationId f) { return alive(parent[f]); })) {
+                    add(CoverageCase::FullOrphanMinor);
+                }
+            } else if (std::ranges::any_of(ps, [&](FiliationId f) {
+                           return alive(parent[f]) && household_[parent[f]] == household_[p];
+                       })) {
+                add(CoverageCase::AdultChildAtHome);
             }
         }
     }

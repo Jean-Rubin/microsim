@@ -62,9 +62,15 @@ enum class CoverageCase : std::uint8_t {
     DeceasedChild = 29,      // enfants décédés avant la date d'observation
     ChildLeftHome = 30,      // enfants vivants majeurs, hors du ménage de chacun de leurs parents
     SingleParent = 31,       // personnes vivantes sans union en cours, avec un enfant vivant dans leur ménage
+    // Familles et ménages (J2, tâche 5).
+    BlendedFamily = 32,         // couples en cours, un enfant mineur d'un seul des deux dans leur ménage
+    WidowedWithMinor = 33,      // personnes seules après un veuvage, un de leurs enfants mineur dans leur ménage
+    AdultChildAtHome = 34,      // enfants vivants majeurs, dans le ménage d'un parent vivant
+    ChildrenOfSeveralCouples = 35, // personnes vivantes avec des enfants de deux autres parents ou plus
+    FullOrphanMinor = 36,       // mineurs vivants dont aucun parent connu n'est vivant (absents à T0)
 };
 
-inline constexpr std::size_t kCoverageCaseCount = 32;
+inline constexpr std::size_t kCoverageCaseCount = 37;
 
 inline constexpr std::array<CoverageCase, kCoverageCaseCount> kAllCoverageCases{
     CoverageCase::BirthFeb29,
@@ -99,6 +105,11 @@ inline constexpr std::array<CoverageCase, kCoverageCaseCount> kAllCoverageCases{
     CoverageCase::DeceasedChild,
     CoverageCase::ChildLeftHome,
     CoverageCase::SingleParent,
+    CoverageCase::BlendedFamily,
+    CoverageCase::WidowedWithMinor,
+    CoverageCase::AdultChildAtHome,
+    CoverageCase::ChildrenOfSeveralCouples,
+    CoverageCase::FullOrphanMinor,
 };
 
 /// Nom stable du cas (rapports, messages).

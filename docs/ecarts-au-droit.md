@@ -228,3 +228,14 @@ Toute différence entre le modèle et la législation est inscrite ici (SPEC.md 
 - **Biais attendu** : négligeable sur le nombre de mariages. L'interdit entre anciens partenaires supprime les remariages entre ex-époux, donc le cumul de leurs durées de mariage pour la réversion.
 - **Tests** : `tests/engine/test_matching.cpp` (parenté, anciens partenaires, écart d'âge).
 - **Depuis** : J2, tâche 4.
+
+### EAD-030 — Enfants élevés après une séparation ou un décès
+
+- **Référence** : CSS, art. L. 351-4, II, VI et VII ([sources-J2.md](sources-J2.md), § 2 : résidence avec l'enfant, parent ayant élevé seul l'enfant, survivant qui l'a élevé) ; art. R. 351-30 (enfant élevé neuf ans avant ses 16 ans).
+- **Traitement** : imputation stochastique.
+- **Description** : un enfant est « élevé » par ses parents tant qu'ils vivent ensemble. À la séparation, un parent garde les enfants communs ; pour chaque enfant mineur, l'autre parent l'élève aussi avec la probabilité `p_raised_by_ex` (0,5), tirée une fois pour toutes. Un mineur dont le parent gardien meurt rejoint l'autre parent vivant, qui est réputé l'élever. Le droit compte des années de résidence ou d'éducation effective ; le modèle garde un oui ou un non, sans durée. À partir des 55 ans d'un parent (`min_liquidation_age`), une séparation ou un décès ne change plus l'éducation qu'il donne : elle entre dans le calcul de sa pension, qui ne doit pas dépendre d'un événement postérieur. Pas de résidence alternée, ni de garde changée après coup. Un beau-parent n'est jamais réputé élever l'enfant de son conjoint. Un mineur sans parent vivant reste dans son ménage, seul parfois : ni tuteur, ni placement.
+- **Justification** : la colonne `filiations::Upbringing` suffit aux règles prévues en J2 ; aucune donnée de phase 1 ne porte de durée de résidence.
+- **Source** : aucune ; paramètres arbitraires de phase 1 (`engine.households`), à caler en J5.
+- **Biais attendu** : sens indéterminé sur les trimestres d'éducation d'un parent séparé. La majoration de 10 % n'en dépend pas pour ses propres enfants.
+- **Tests** : `tests/engine/test_households.cpp` (séparation, orphelins, éducation figée à 55 ans, ordre des dates).
+- **Depuis** : J2, tâche 5.

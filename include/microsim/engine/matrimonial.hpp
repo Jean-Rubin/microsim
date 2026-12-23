@@ -26,7 +26,7 @@
 // lu (ni état, ni salaire, ni pension). Une réforme de l'âge ne change aucune union.
 //
 // Hors du module : les ménages et l'éducation des enfants après une séparation
-// (J2, tâche 5) et la formation des unions (engine/matching.hpp). Une séparation d'un
+// (engine/households.hpp) et la formation des unions (engine/matching.hpp). Une séparation d'un
 // couple marié vaut divorce à la même date (EAD-019).
 
 #include "microsim/engine/schedule.hpp"

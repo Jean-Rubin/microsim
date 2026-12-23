@@ -111,14 +111,21 @@ struct FertilityParams {
     /// Âges féconds [min, max) : dans les bornes d'écart parent-enfant.
     YearRange ages{std::chrono::years{15}, std::chrono::years{45}};
     double annual_rate = 0.065;
+    /// Multiplicateurs du risque selon la vie en couple le jour même (union en
+    /// cours ou non). Avec une femme sur deux en couple, le risque moyen reste
+    /// proche de annual_rate.
+    double in_union_multiplier = 1.6;
+    double single_multiplier = 0.3;
     /// Délai minimal entre deux accouchements ; >= 183 jours, d'où au plus deux par an.
     std::chrono::days min_gap{274};
     double p_twins = 0.015;
     double p_female = 0.488;
     std::array<double, 3> diploma_weights{0.30, 0.45, 0.25};  // None, Secondary, Higher
 
-    [[nodiscard]] double annual_rate_at(int age) const noexcept {
-        return age >= ages.min.count() && age < ages.max.count() ? annual_rate : 0.0;
+    [[nodiscard]] double annual_rate_at(int age, bool in_union) const noexcept {
+        return age >= ages.min.count() && age < ages.max.count()
+                   ? annual_rate * (in_union ? in_union_multiplier : single_multiplier)
+                   : 0.0;
     }
 };
 
@@ -169,6 +176,19 @@ struct MatchingParams {
     }
 };
 
+/// Ménages et éducation des enfants (engine/households.hpp).
+struct HouseholdParams {
+    /// Âge de départ du foyer, uniforme sur [min, max] en années entières : même
+    /// loi que SyntheticParams::Children::leave_home_age. Le minimum est au moins la majorité.
+    YearRange leave_home_age{std::chrono::years{18}, std::chrono::years{28}};
+    /// Séparation d'un couple de sexes différents : probabilité que la mère garde
+    /// le logement et les enfants communs.
+    double p_custody_mother = 0.8;
+    /// Probabilité qu'un enfant mineur à la séparation soit élevé par l'ex-parent
+    /// aussi : même sens que SyntheticParams::Children::p_raised_by_ex.
+    double p_raised_by_ex = 0.5;
+};
+
 /// Module de départ TauxPlein (engine/departure.hpp).
 struct DepartureParams {
     /// Âge, atteint au plus tard le 31 décembre de l'année planifiée, à partir
@@ -187,6 +207,7 @@ struct EngineParams {
     FertilityParams fertility;
     UnionParams unions;
     MatchingParams matching;
+    HouseholdParams households;
     /// Cibles d'alignement des décès et des naissances (engine/alignment.hpp).
     /// Aucune par défaut : risques de base seuls, comme à la tâche 6.
     AlignmentParams alignment;

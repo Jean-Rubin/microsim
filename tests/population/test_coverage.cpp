@@ -136,12 +136,72 @@ TEST_CASE("couverture : comptes exacts sur une population construite à la main"
         {CoverageCase::DeceasedChild, 1},
         {CoverageCase::ChildLeftHome, 4},  // C1, C2, C3, Q
         {CoverageCase::SingleParent, 2},   // G, R
+        {CoverageCase::BlendedFamily, 0},  // cas de famille : test suivant
+        {CoverageCase::WidowedWithMinor, 0},
+        {CoverageCase::AdultChildAtHome, 2},  // K, S
+        {CoverageCase::ChildrenOfSeveralCouples, 0},
+        {CoverageCase::FullOrphanMinor, 0},
     };
     REQUIRE(expected.size() == kCoverageCaseCount);
     for (const auto& [c, n] : expected) {
         INFO(coverage_case_name(c));
         CHECK(rep[c] == n);
     }
+}
+
+TEST_CASE("couverture : familles et ménages, comptes exacts", "[fast][population]") {
+    Population pop{2020y};
+    const Date past = d(1975y, June, 1);
+    const auto adult = [&](HouseholdId h, std::optional<Date> death = {}) { return add_person(pop, h, past, death); };
+    const auto minor = [&](HouseholdId h) { return add_person(pop, h, d(2010y, May, 5)); };
+
+    // A et B en couple. A a une fille d'une première union avec X, séparé, et un
+    // fils avec B : famille recomposée, et A a des enfants de deux autres parents.
+    const HouseholdId h1 = add_household(pop);
+    const PersonId a = adult(h1);
+    const PersonId b = adult(h1);
+    const PersonId x = adult(add_household(pop));
+    add_union(pop, a, x, d(2005y, May, 1), d(2012y, May, 1), UnionEndReason::Separation);
+    add_union(pop, a, b, d(2013y, May, 1), std::nullopt, UnionEndReason::Ongoing);
+    const PersonId daughter = minor(h1);
+    add_filiation(pop, a, daughter);
+    add_filiation(pop, x, daughter);
+    const PersonId son = add_person(pop, h1, d(2015y, May, 5));
+    add_filiation(pop, a, son);
+    add_filiation(pop, b, son);
+    // Couple dont le seul enfant est commun : pas une famille recomposée.
+    const HouseholdId h2 = add_household(pop);
+    const PersonId c = adult(h2);
+    const PersonId e = adult(h2);
+    add_union(pop, c, e, d(2008y, May, 1), std::nullopt, UnionEndReason::Ongoing);
+    const PersonId common = minor(h2);
+    add_filiation(pop, c, common);
+    add_filiation(pop, e, common);
+    // Veuf avec un mineur et un enfant majeur chez lui.
+    const HouseholdId h3 = add_household(pop);
+    const PersonId w = adult(h3);
+    const PersonId dead = adult(h3, d(2018y, March, 1));
+    add_union(pop, w, dead, d(1998y, May, 1), d(2018y, March, 1), UnionEndReason::Widowhood);
+    const PersonId grown = add_person(pop, h3, d(1999y, May, 5));
+    const PersonId young = minor(h3);
+    for (const PersonId k : {grown, young}) {
+        add_filiation(pop, w, k);
+        add_filiation(pop, dead, k);
+    }
+    // Orphelin de son seul parent connu.
+    const HouseholdId h4 = add_household(pop);
+    add_filiation(pop, adult(h4, d(2019y, March, 1)), minor(h4));
+
+    INFO(describe(validate(pop)));
+    REQUIRE(validate(pop).empty());
+    const CoverageReport rep = coverage(pop);
+    INFO(format(rep));
+    CHECK(rep[CoverageCase::BlendedFamily] == 1);
+    CHECK(rep[CoverageCase::WidowedWithMinor] == 1);
+    CHECK(rep[CoverageCase::AdultChildAtHome] == 1);
+    CHECK(rep[CoverageCase::ChildrenOfSeveralCouples] == 1);
+    CHECK(rep[CoverageCase::FullOrphanMinor] == 1);
+    CHECK(rep[CoverageCase::SingleParent] == 1);  // w
 }
 
 TEST_CASE("couverture : chaque cas limite forcé apparaît", "[fast][population]") {
@@ -273,7 +333,9 @@ TEST_CASE("synthétique : 10⁵ personnes vivantes, plusieurs graines, valide et
                            << format(rep));
             for (const CoverageCase c : kAllCoverageCases) {
                 INFO(coverage_case_name(c));
-                CHECK(rep[c] > 0);
+                // Le référent est vivant et ses enfants mineurs vivent avec lui :
+                // un orphelin sans parent n'apparaît qu'en simulation.
+                CHECK((rep[c] > 0) == (c != CoverageCase::FullOrphanMinor));
             }
         }
     }

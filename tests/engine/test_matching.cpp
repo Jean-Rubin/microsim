@@ -43,7 +43,9 @@ using matching::Kinship;
 using matching::PersonLists;
 using matching::Seeker;
 
-using MatchingOnly = Schedule<InitialColumns, Step<Stage::Matching, PartnerMatching>>;
+// Les ménages suivent les unions : sans HouseholdDynamics, validate refuserait un couple en deux ménages.
+using MatchingOnly = Schedule<InitialColumns, Step<Stage::Matching, PartnerMatching>,
+                              Step<Stage::Households, HouseholdDynamics>>;
 
 constexpr Date kJan2020 = sys_days{2020y / January / 1};
 constexpr Date kJan2 = kJan2020 + days{1};
@@ -65,7 +67,7 @@ EngineParams entry_params(double rate) {
 
 void run(Population& pop, const EngineParams& params, Year last_year, ValidateEachYear check = ValidateEachYear::Yes) {
     REQUIRE(check_params(params).has_value());
-    const Scheduler<MatchingOnly> scheduler{PartnerMatching{params}};
+    const Scheduler<MatchingOnly> scheduler{PartnerMatching{params}, HouseholdDynamics{params}};
     const auto r =
         simulate(pop, scheduler, SimulationOptions{.seed = kSeed, .last_year = last_year, .validate = check});
     INFO((r ? std::string{} : describe(r.error().violations)));
@@ -313,7 +315,7 @@ TEST_CASE("appariement : date de l'union, exposition, décès dans l'année", "[
     const PersonId b = add(p2, Sex::Female);
     const PersonId c = add(p2, Sex::Female, kBirth + days{3'000});
     const PersonId d = add(p2, Sex::Male);
-    const PersonId e = add(p2, Sex::Female);
+    const PersonId e = add_person(p2, p2.get<persons::Household>()[d], kBirth, std::nullopt, Sex::Female);
     add_union(p2, a, b, sys_days{2010y / May / 1}, june, Separation);
     add_union(p2, d, e, sys_days{2010y / May / 1}, std::nullopt, Ongoing);
     run(p2, wide, 2020y);

@@ -117,8 +117,8 @@ Result check_params(const SyntheticParams& p, const ValidationBounds& b) {
     if (!ordered(c.parent_age) || c.parent_age.min < b.min_parent_gap || c.parent_age.max > b.max_parent_gap) {
         return fail("children.parent_age", "hors des bornes d'écart d'âge parent-enfant");
     }
-    if (!ordered(c.leave_home_age) || c.leave_home_age.min < years{0}) {
-        return fail("children.leave_home_age", "bornes non ordonnées ou négatives");
+    if (!ordered(c.leave_home_age) || c.leave_home_age.min < b.min_union_age) {
+        return fail("children.leave_home_age", "bornes non ordonnées ou avant la majorité");
     }
 
     // Carrières.

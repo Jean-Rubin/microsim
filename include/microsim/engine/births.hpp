@@ -1,13 +1,16 @@
 #pragma once
 
 // Module Births (étape b2, SPEC.md § 2) : naissances de l'année [1er janvier t,
-// 1er janvier t+1), après les décès de l'étape a et les fins d'union de l'étape b1.
+// 1er janvier t+1), après les décès de l'étape a et les unions des étapes b1 et b1 bis.
 //
 //   - Mères : femmes vivantes au 1er janvier (ou mortes dans l'année, jusqu'à
 //     leur décès), aux âges féconds (FertilityParams::ages). Risque constant par
 //     morceaux, coupé à l'anniversaire, nul pendant min_gap après le dernier
 //     accouchement (lu dans les filiations). min_gap >= 183 jours : au plus deux
 //     accouchements par an, d'où deux emplacements par mère, alloués avant la boucle.
+//     Le risque dépend de la vie en couple le jour même (FertilityParams), coupé
+//     au début et à la fin des unions de l'année. Les cibles d'alignement ne la
+//     distinguent pas : elles restent respectées, θ absorbe l'écart de niveau.
 //   - Tirages : flux Naissances, rang = n-ième accouchement de la mère dans
 //     l'année ; risque 0 ; sous-indices : temps, jumeaux, sexe et diplôme de chaque
 //     enfant (engine/draws.hpp).
@@ -20,7 +23,8 @@
 //     (mère, date, rang de jumeau), après toutes les lectures : aucune vue n'est
 //     conservée au-delà d'un ajout. Les identifiants des nouveau-nés ne dépendent
 //     donc que de l'ensemble des naissances.
-//   - Nouveau-né : ménage de la mère ; filiation à la mère et au partenaire de
+//   - Nouveau-né : ménage de la mère au 1er janvier (HouseholdDynamics, étape b3,
+//     le rattache à celui du jour de la naissance) ; filiation à la mère et au partenaire de
 //     l'union en cours à la date de naissance si l'écart d'âge respecte
 //     ValidationBounds ; élevé par les deux. Ses propres risques (décès) démarrent
 //     l'année suivante : pas de décès l'année de naissance (biais assumé en phase 1).
@@ -34,10 +38,10 @@
 namespace microsim {
 
 struct Births {
-    using access = Access<Reads<persons::Sex, persons::BirthDate, persons::DeathDate, persons::Household,
+    using access = Access<Reads<persons::Sex, persons::BirthDate, persons::DeathDate,
                                 unions::PartnerA, unions::PartnerB, unions::Start, unions::End,
                                 filiations::Parent, filiations::Child>,
-                          Appends<Persons, Filiations, AlignmentLog>>;
+                          ReadsLagged<persons::Household>, Appends<Persons, Filiations, AlignmentLog>>;
 
     /// `params` doit survivre au module ; check_params(params, bounds) doit réussir.
     explicit Births(const EngineParams& params, const ValidationBounds& bounds = {}) noexcept

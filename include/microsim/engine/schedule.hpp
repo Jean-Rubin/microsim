@@ -69,10 +69,11 @@ enum class Stage : std::uint8_t {
     Unions = 1,         // b1. marché matrimonial : vie et fin des unions
     Matching = 2,       // b1 bis. marché matrimonial : formation des unions (appariement)
     DatedEvents = 3,    // b2. événements démographiques datés (naissances)
-    Alignment = 4,      // c. alignement démographique
-    AnnualSummary = 5,  // d. bilan annuel, couche d'adaptation légale
-    Legislation = 6,    // e. appels législatifs
-    Retirement = 7,     // f. décision de départ
+    Households = 4,     // b3. ménages : couples, séparations, départ des enfants, orphelins
+    Alignment = 5,      // c. alignement démographique
+    AnnualSummary = 6,  // d. bilan annuel, couche d'adaptation légale
+    Legislation = 7,    // e. appels législatifs
+    Retirement = 8,     // f. décision de départ
 };
 
 /// Colonnes fournies par la population initiale.

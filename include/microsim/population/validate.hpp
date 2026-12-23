@@ -58,6 +58,8 @@ enum class InvariantId : std::uint16_t {
     // En recherche d'un partenaire : date > as_of, avant la majorité, avant la fin
     // d'une union ou pendant une union en cours, ou personne décédée (J2, tâche 4).
     SearchSinceInvalid = 23,
+    // Mineur vivant qui a un parent vivant, mais ne vit avec aucun d'eux (J2, tâche 5).
+    MinorAwayFromParents = 24,
 
     // Unions.
     UnionSamePerson = 30,
@@ -69,6 +71,7 @@ enum class InvariantId : std::uint16_t {
     UnionPartnerDeadDuringUnion = 36,  // décès avant la fin, ou union en cours avec un décédé
     UnionOverlap = 37,                 // une personne dans deux unions à la fois (la plus tardive)
     UnionMarriageOutOfRange = 38,      // mariage < début, >= fin, ou > as_of
+    UnionSplitHousehold = 39,          // union en cours, partenaires dans deux ménages (J2, tâche 5)
 
     // Filiations.
     ParentAgeGap = 40,        // écart d'âge parent-enfant hors bornes
@@ -139,6 +142,7 @@ inline constexpr std::array kAllInvariants{
     InvariantId::DeathDateOutOfRange,
     InvariantId::PlannedRetirementInvalid,
     InvariantId::SearchSinceInvalid,
+    InvariantId::MinorAwayFromParents,
     InvariantId::UnionSamePerson,
     InvariantId::UnionEmpty,
     InvariantId::UnionAfterAsOf,
@@ -148,6 +152,7 @@ inline constexpr std::array kAllInvariants{
     InvariantId::UnionPartnerDeadDuringUnion,
     InvariantId::UnionOverlap,
     InvariantId::UnionMarriageOutOfRange,
+    InvariantId::UnionSplitHousehold,
     InvariantId::ParentAgeGap,
     InvariantId::FiliationDuplicate,
     InvariantId::EpisodeEmpty,
@@ -238,7 +243,7 @@ struct Violation {
 /// législatif (legislation/audit.hpp), qui rejoue chaque liquidation.
 struct ValidationBounds {
     std::chrono::years max_age{120};
-    std::chrono::years min_union_age{18};
+    std::chrono::years min_union_age{18};  // majorité : aussi la fin de la garde (MinorAwayFromParents)
     std::chrono::years min_parent_gap{14};
     std::chrono::years max_parent_gap{60};
     std::chrono::years min_liquidation_age{55};

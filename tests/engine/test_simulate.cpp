@@ -7,6 +7,7 @@
 #include "microsim/engine/hazard_scales.hpp"
 #include "microsim/engine/simulate.hpp"
 #include "microsim/engine/transition_params.hpp"
+#include "microsim/population/coverage.hpp"
 #include "microsim/population/validate.hpp"
 #include "microsim/table/group_index.hpp"
 #include "support/engine_support.hpp"
@@ -99,6 +100,10 @@ TEST_CASE("moteur : paramètres par défaut cohérents, paramètres incohérents
     refused([](EngineParams& p) { p.matching.age_cuts[1] = p.matching.age_cuts[0]; }, "matching.age_cuts");
     refused([](EngineParams& p) { p.matching.entry_annual_rates[1][2] = -0.1; }, "matching.entry_annual_rates");
     refused([](EngineParams& p) { p.matching.p_same_sex = 1.5; }, "matching.p_same_sex");
+    refused([](EngineParams& p) { p.fertility.single_multiplier = -1.0; }, "fertility.multipliers");
+    refused([](EngineParams& p) { p.households.leave_home_age.min = years{17}; }, "households.leave_home_age");
+    refused([](EngineParams& p) { p.households.leave_home_age.max = years{17}; }, "households.leave_home_age");
+    refused([](EngineParams& p) { p.households.p_custody_mother = 1.5; }, "households");
     refused([](EngineParams& p) { p.matching.max_age_gap = std::chrono::years{-1}; }, "matching.max_age_gap");
 }
 
@@ -139,7 +144,7 @@ TEST_CASE("moteur : validate après chaque année, 2020-2030", "[fast][engine][o
     CHECK(pop.size<Episodes>() > initial_episodes);
 }
 
-TEST_CASE("moteur : entrée dans l'historique au 16e anniversaire, nouveau-nés chez leur mère",
+TEST_CASE("moteur : entrée dans l'historique au 16e anniversaire, nouveau-nés chez un parent",
           "[fast][engine][omp]") {
     const SmallRun& run_ = small_run();
     const Population& pop = run_.pop;
@@ -173,8 +178,9 @@ TEST_CASE("moteur : entrée dans l'historique au 16e anniversaire, nouveau-nés 
     CHECK(entered > 0);
     CHECK(bad_entry == 0);
 
-    // Nouveau-nés : une filiation à une mère (femme) du même ménage, élevé ;
-    // éventuellement un second parent ; aucun épisode avant 16 ans.
+    // Nouveau-nés : une filiation à une mère (femme), éventuellement un second
+    // parent, dans le ménage de l'un des deux (la mère, sauf garde par l'autre ou
+    // décès) ; aucun épisode avant 16 ans.
     const auto by_child = group_by<filiations::Child>(pop.table<Filiations>(), pop.size<Persons>());
     std::size_t bad_newborn = 0;
     for (std::size_t i = initial_persons; i < pop.size<Persons>(); ++i) {
@@ -182,8 +188,10 @@ TEST_CASE("moteur : entrée dans l'historique au 16e anniversaire, nouveau-nés 
         const auto fs = by_child[c];
         const bool mother_ok =
             !fs.empty() && pop.get<persons::Sex>()[pop.get<filiations::Parent>()[fs.front()]] == Sex::Female &&
-            pop.get<persons::Household>()[pop.get<filiations::Parent>()[fs.front()]] ==
-                pop.get<persons::Household>()[c];
+            std::ranges::any_of(fs, [&](FiliationId f) {
+                return pop.get<persons::Household>()[pop.get<filiations::Parent>()[f]] ==
+                       pop.get<persons::Household>()[c];
+            });
         if (!mother_ok || fs.size() > 2 || birth[c] <= kJan2020 || !groups[c].empty()) {
             ++bad_newborn;
         }
@@ -301,10 +309,22 @@ TEST_CASE("moteur : 10⁵ personnes vivantes, 2020-2070, validate chaque année,
         REQUIRE(violations.empty());
     }
 
+    // Familles et ménages en fin de simulation (J2, tâche 5) : chaque situation
+    // apparaît, y compris celles que le générateur ne produit pas.
+    const CoverageReport families = coverage(pop);
+    for (const CoverageCase c :
+         {CoverageCase::BlendedFamily, CoverageCase::WidowedWithMinor, CoverageCase::AdultChildAtHome,
+          CoverageCase::ChildrenOfSeveralCouples, CoverageCase::FullOrphanMinor, CoverageCase::SingleParent,
+          CoverageCase::ChildLeftHome}) {
+        INFO(coverage_case_name(c));
+        CHECK(families[c] > 0);
+    }
+
     std::size_t alive = 0;
     for (const auto& d : pop.get<persons::DeathDate>()) {
         alive += d ? 0U : 1U;
     }
+    WARN("couverture en 2071 :\n" << format(families));
     WARN("10⁵ : " << initial_persons << " personnes en 2020, " << pop.size<Persons>() << " en 2071 dont " << alive
                   << " vivantes ; épisodes " << initial_episodes << " → " << pop.size<Episodes>()
                   << "\nmoteur " << t_engine << " s (année la plus lente " << t_slowest_year << " s), validate "

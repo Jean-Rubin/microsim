@@ -45,6 +45,8 @@ std::string_view invariant_name(InvariantId id) noexcept {
         case InvariantId::LegislationLogPersonRef: return "LegislationLogPersonRef";
         case InvariantId::PlannedRetirementInvalid: return "PlannedRetirementInvalid";
         case InvariantId::SearchSinceInvalid: return "SearchSinceInvalid";
+        case InvariantId::MinorAwayFromParents: return "MinorAwayFromParents";
+        case InvariantId::UnionSplitHousehold: return "UnionSplitHousehold";
         case InvariantId::AgeOutOfRange: return "AgeOutOfRange";
         case InvariantId::DeathDateOutOfRange: return "DeathDateOutOfRange";
         case InvariantId::UnionSamePerson: return "UnionSamePerson";
@@ -102,11 +104,13 @@ ViolationEntity entity_of(InvariantId id) noexcept {
         case InvariantId::AliveWithoutOpenEpisode:
         case InvariantId::PlannedRetirementInvalid:
         case InvariantId::SearchSinceInvalid:
+        case InvariantId::MinorAwayFromParents:
         case InvariantId::DroitsRgMissingYear:
             return ViolationEntity::Person;
         case InvariantId::UnionPartnerARef:
         case InvariantId::UnionPartnerBRef:
         case InvariantId::UnionSamePerson:
+        case InvariantId::UnionSplitHousehold:
         case InvariantId::UnionEmpty:
         case InvariantId::UnionAfterAsOf:
         case InvariantId::UnionEndReasonMismatch:
@@ -364,6 +368,7 @@ private:
         const auto end = tbl.get<unions::End>();
         const auto reason = tbl.get<unions::EndReason>();
         const auto marriage = tbl.get<unions::MarriageDate>();
+        const auto household = pop_.get<persons::Household>();
         Mask& mask = masks_.unions;
 
         for (const auto u : tbl.row_ids()) {
@@ -398,6 +403,9 @@ private:
             }
             if (const std::optional<Date> m = marriage[u]; m && (*m < s || (e && *m >= *e) || *m > as_of_)) {
                 report(InvariantId::UnionMarriageOutOfRange, u);
+            }
+            if (!e && ok(masks_.persons, a[u]) && ok(masks_.persons, b[u]) && household[a[u]] != household[b[u]]) {
+                report(InvariantId::UnionSplitHousehold, u);
             }
         }
 
@@ -450,6 +458,7 @@ private:
         const auto& tbl = pop_.table<Filiations>();
         const auto parent = tbl.get<filiations::Parent>();
         const auto child = tbl.get<filiations::Child>();
+        const auto household = pop_.get<persons::Household>();
         const Mask& mask = masks_.filiations;
 
         for (const auto f : tbl.row_ids()) {
@@ -462,6 +471,10 @@ private:
                 report(InvariantId::ParentAgeGap, f);
             }
         }
+
+        // Une référence cassée cache un parent ou un enfant : la garde n'est alors pas
+        // jugeable. La population est déjà signalée invalide.
+        const bool all_links = std::ranges::all_of(mask, [](auto m) { return m != 0; });
 
         // Doublons : par enfant, tri des (parent, ligne) ; la seconde ligne est signalée.
         const auto by_child = group_by<filiations::Child>(tbl, pop_.size<Persons>());
@@ -478,6 +491,22 @@ private:
                 if (group[i].first == group[i - 1].first) {
                     report(InvariantId::FiliationDuplicate, group[i].second);
                 }
+            }
+            // Garde : un mineur vivant qui a un parent vivant vit avec un parent
+            // vivant. Non jugé si un des ménages en cause n'existe pas (PersonHouseholdRef).
+            if (!all_links || death_[c] || add_years(birth_[c], bounds_.min_union_age) <= as_of_ || !ok(masks_.persons, c)) {
+                continue;
+            }
+            bool living_parent = false;
+            bool at_home = false;
+            for (const auto& [p, f] : group) {
+                if (!death_[p]) {
+                    living_parent = true;
+                    at_home = at_home || !ok(masks_.persons, p) || household[p] == household[c];
+                }
+            }
+            if (living_parent && !at_home) {
+                report(InvariantId::MinorAwayFromParents, c);
             }
         }
     }

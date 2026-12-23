@@ -226,6 +226,10 @@ annual_wage = [{ max = 3000000, min = 1200000 }, { max = 4500000, min = 1500000 
 ages = { max = 45, min = 15 }
 # risque annuel d'accouchement — flottant fini
 annual_rate = 0.065
+# multiplicateur du risque pour une femme en couple — flottant fini
+in_union_multiplier = 1.6
+# multiplicateur du risque pour une femme hors couple — flottant fini
+single_multiplier = 0.3
 # délai minimal entre deux accouchements, jours — entier (jours)
 min_gap = 274
 # probabilité de jumeaux — flottant fini
@@ -262,3 +266,12 @@ max_age_gap = 15
 diploma_weight = 3.0
 # score : amplitude du bruit propre à la paire, en années d'écart d'âge — flottant fini
 noise_weight = 10.0
+
+# ménages : départ des enfants, garde après une séparation
+[engine.households]
+# âge de départ du foyer, uniforme sur [min, max] — table
+leave_home_age = { max = 28, min = 18 }
+# probabilité que la mère garde le logement et les enfants communs à la séparation — flottant fini
+p_custody_mother = 0.8
+# probabilité qu'un enfant mineur soit élevé aussi par l'ex-parent — flottant fini
+p_raised_by_ex = 0.5

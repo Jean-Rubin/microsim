@@ -9,7 +9,9 @@
 // Tâche 6 : Transitions (a) puis Births (b2). J2, tâche 3 : MarcheMatrimonial (b1)
 // entre les deux : il lit les décès écrits à l'étape a, et Births lit les fins
 // d'union qu'il écrit. Tâche 4 : PartnerMatching (b1 bis) forme les unions, après
-// les fins d'union de l'année et avant les naissances.
+// les fins d'union de l'année et avant les naissances. Tâche 5 : HouseholdDynamics
+// (b3) déplace les personnes d'un ménage à l'autre, une fois connus tous les
+// événements de l'année ; Births lit les ménages du 1er janvier (ReadsLagged).
 // Tâche 9 : LegislationRg (e) et TauxPlein (f). Les étapes c et d sont vides :
 // le bilan annuel est une fonction pure (engine/bilan.hpp), appelée avec trois
 // fenêtres différentes, pas une colonne. TauxPlein écrit à l'étape f de t le
@@ -20,6 +22,7 @@
 
 #include "microsim/engine/births.hpp"
 #include "microsim/engine/departure.hpp"
+#include "microsim/engine/households.hpp"
 #include "microsim/engine/matching.hpp"
 #include "microsim/engine/matrimonial.hpp"
 #include "microsim/engine/schedule.hpp"
@@ -63,7 +66,7 @@ using InitialColumns = AllColumns<StateTables>;
 using AnnualSchedule =
     Schedule<InitialColumns, Step<Stage::Transitions, Transitions>, Step<Stage::Unions, MarcheMatrimonial>,
              Step<Stage::Matching, PartnerMatching>,
-             Step<Stage::DatedEvents, Births>,
+             Step<Stage::DatedEvents, Births>, Step<Stage::Households, HouseholdDynamics>,
              Step<Stage::Legislation, legislation::LegislationRg>, Step<Stage::Retirement, TauxPlein>>;
 
 /// Exécuteur du registre de production.
@@ -77,6 +80,7 @@ using AnnualScheduler = Scheduler<AnnualSchedule>;
                                                            const ValidationBounds& bounds = {}) noexcept {
     return AnnualScheduler{Transitions{params}, MarcheMatrimonial{params},
                            PartnerMatching{params, bounds}, Births{params, bounds},
+                           HouseholdDynamics{params, bounds},
                            legislation::LegislationRg{legislation}, TauxPlein{params.departure, legislation}};
 }
 
