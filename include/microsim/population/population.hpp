@@ -1,6 +1,7 @@
 #pragma once
 
-// Population : les tables d'état (SPEC.md § 4.1, et DroitsReversion depuis J2), les
+// Population : les tables d'état (SPEC.md § 4.1, DroitsReversion depuis J2, DroitsAgircArrco et
+// Allocations depuis J3), les
 // journaux de diagnostic et la date d'observation.
 //
 // La date d'observation est le 1er janvier de la première année non encore
@@ -44,7 +45,7 @@ private:
 ///
 /// Le type distingue les deux phases sans affaiblir aucun invariant :
 ///   - validate(const PopulationBeforeReplay&) contrôle le socle commun ET exige
-///     des tables DroitsRg, Pensions et DroitsReversion vides (validate.hpp) ;
+///     des tables de droits, de pensions et d'allocations vides (validate.hpp) ;
 ///   - validate(const Population&) contrôle le socle commun, et recevra à la
 ///     tâche 9 la cohérence des droits et des pensions avec les épisodes ;
 ///   - le moteur (Scheduler, run_year) ne prend qu'une Population : une
@@ -55,8 +56,8 @@ public:
 
     [[nodiscard]] const Population& population() const noexcept { return pop_; }
 
-    /// Réservé au rejeu des droits (tâche 9), qui complète DroitsRg, Pensions
-    /// et DroitsReversion.
+    /// Réservé au rejeu des droits (tâche 9), qui complète les droits, les pensions
+    /// et les allocations.
     [[nodiscard]] Population into_population_for_replay() && noexcept { return std::move(pop_); }
 
 private:

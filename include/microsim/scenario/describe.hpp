@@ -293,6 +293,17 @@ constexpr void describe(V& v, ReformeAgircArrco& p) {
             "points retranchés chaque année à l'évolution de la valeur de service, cent-millièmes");
 }
 
+template <class V>
+constexpr void describe(V& v, ReformeAspa& p) {
+    v.field("effet_a_partir_du", p.effet_a_partir_du,
+            "date d'effet de tous les leviers ci-dessous, un 1er janvier, après T0 (obligatoire avec l'un d'eux)");
+    v.field("coefficient_montant_seul", p.coefficient_montant_seul,
+            "multiplie le montant et le plafond d'une personne seule, cent-millièmes (inchangés = 100000)");
+    v.field("coefficient_montant_couple", p.coefficient_montant_couple,
+            "multiplie le montant et le plafond d'un couple, cent-millièmes (inchangés = 100000)");
+    v.field("age", p.age, "âge d'ouverture, en mois (65 ans = 780 ; au moins 720)");
+}
+
 }  // namespace microsim::legislation
 
 namespace microsim::scenario {
@@ -313,6 +324,7 @@ constexpr void describe(V& v, LegislationSection& s) {
     v.field("reforme_rg", s.reforme_rg, "variables contexte du régime général ; absente : droit en vigueur");
     v.field("reforme_agirc_arrco", s.reforme_agirc_arrco,
             "variables contexte de l'Agirc-Arrco ; absente : droit en vigueur");
+    v.field("reforme_aspa", s.reforme_aspa, "variables contexte de l'ASPA ; absente : droit en vigueur");
 }
 template <class V>
 constexpr void describe(V& v, AlignmentSection& s) {

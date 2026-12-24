@@ -44,7 +44,8 @@ static_assert(fully_described<MortalityParams>() && fully_described<LabourParams
 static_assert(fully_described<FertilityParams>() && fully_described<DepartureParams>());
 static_assert(fully_described<HasardCaleParams>());
 static_assert(fully_described<ThetaBounds>() && fully_described<EngineParams>());
-static_assert(fully_described<legislation::ReformeRg>() && fully_described<legislation::ReformeAgircArrco>());
+static_assert(fully_described<legislation::ReformeRg>() && fully_described<legislation::ReformeAgircArrco>() &&
+              fully_described<legislation::ReformeAspa>());
 static_assert(fully_described<RunSection>());
 static_assert(fully_described<LegislationSection>() && fully_described<AlignmentSection>());
 static_assert(fully_described<ChecksSection>() && fully_described<OutputSection>());
@@ -85,7 +86,7 @@ MICROSIM_ENUM_NAMES(PanelTable, NP{PanelTable::Persons, "persons"}, NP{PanelTabl
                     NP{PanelTable::Filiations, "filiations"}, NP{PanelTable::Episodes, "episodes"},
                     NP{PanelTable::DroitsRg, "droits_rg"}, NP{PanelTable::DroitsAgircArrco, "droits_agirc_arrco"},
                     NP{PanelTable::Pensions, "pensions"},
-                    NP{PanelTable::DroitsReversion, "droits_reversion"})
+                    NP{PanelTable::DroitsReversion, "droits_reversion"}, NP{PanelTable::Allocations, "allocations"})
 using NR = std::pair<legislation::PlafondRessources, std::string_view>;
 MICROSIM_ENUM_NAMES(legislation::PlafondRessources, NR{legislation::PlafondRessources::Applique, "applique"},
                     NR{legislation::PlafondRessources::Supprime, "supprime"})
@@ -894,6 +895,24 @@ void check_scenario(const Scenario& s, ScenarioErrors& errors) {
             err(ScenarioErrorKind::InvalidValue, join_key("legislation.reforme_agirc_arrco", cle), "plus de 0",
                 std::to_string(valeur->value()));
         }
+    }
+    // Réforme de l'ASPA (J3, tâche 10) : même règle ; l'âge ne descend pas sous celui à partir
+    // duquel le modèle examine les foyers.
+    const legislation::ReformeAspa& as = s.legislation.reforme_aspa;
+    constexpr std::string_view kEffetAspa = "legislation.reforme_aspa.effet_a_partir_du";
+    const bool leviers_aspa = as.coefficient_montant_seul || as.coefficient_montant_couple || as.age;
+    if (leviers_aspa && !as.effet_a_partir_du) {
+        err(ScenarioErrorKind::MissingKey, std::string{kEffetAspa},
+            "date d'effet de la réforme de l'ASPA (obligatoire avec un de ses leviers)");
+    }
+    if (!leviers_aspa && as.effet_a_partir_du) {
+        err(ScenarioErrorKind::MissingKey, "legislation.reforme_aspa.coefficient_montant_seul",
+            "au moins un levier de l'ASPA (la date d'effet est donnée seule)");
+    }
+    check_effet(kEffetAspa, as.effet_a_partir_du, "le rejeu ouvre les allocations de T0 avec le droit en vigueur");
+    if (as.age && *as.age < legislation::kAgeExamenAspa) {
+        err(ScenarioErrorKind::InvalidValue, "legislation.reforme_aspa.age", "au moins 720 mois (60 ans)",
+            std::to_string(as.age->count()));
     }
     if (s.output.row_group_rows == 0) {
         err(ScenarioErrorKind::InvalidValue, "output.row_group_rows", "au moins 1", "0");

@@ -214,12 +214,14 @@ TEST_CASE("validate avant rejeu : toute ligne de droits ou de pension est une vi
     const DroitsRgId d = add_droits_rg(pop, p, year_of(b) + years{30}, Cents{2'000'000}, Trimestres{4});
     const DroitsAgircArrcoId points = add_droits_agirc_arrco(pop, p, year_of(b) + years{30}, CentiPoints{8'000});
     const PensionId pn = add_pension(pop, p, first_of_month_on_or_after(add_years(b, years{62})), Cents{100'000});
+    const AllocationId al = add_allocation(pop, p, pop.as_of(), Cents{10'000});
 
     INFO(describe(validate(pop)));
     REQUIRE(validate(pop).empty());
     const std::vector<Violation> expected{{InvariantId::DroitsRgBeforeReplay, d},
                                           {InvariantId::PensionBeforeReplay, pn},
-                                          {InvariantId::DroitsAgircArrcoBeforeReplay, points}};
+                                          {InvariantId::DroitsAgircArrcoBeforeReplay, points},
+                                          {InvariantId::AllocationBeforeReplay, al}};
     const auto got = validate(PopulationBeforeReplay{std::move(pop)});
     INFO(describe(got));
     REQUIRE(got == expected);

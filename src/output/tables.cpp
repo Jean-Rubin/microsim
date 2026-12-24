@@ -38,6 +38,8 @@ enum Measure : std::size_t {
     AaReversionsOpened,
     AaReversionsInService,
     AaReversionMonthlySum,
+    AspaInService,
+    AspaMonthlySum,
     kMeasureCount
 };
 constexpr std::array<std::string_view, kMeasureCount> kMeasureNames{
@@ -61,6 +63,9 @@ constexpr std::array<std::string_view, kMeasureCount> kMeasureNames{
     "aa_reversions_opened",      // réversions prenant effet dans l'année
     "aa_reversions_in_service",  // réversions servies au 1er janvier suivant (titulaire vivant, non éteintes)
     "aa_reversion_monthly_sum",  // somme de leurs montants mensuels au 1er janvier suivant, centimes courants
+    // ASPA : à part, jamais comprise dans une somme de pensions.
+    "aspa_in_service",   // allocataires au 1er janvier suivant (vivants)
+    "aspa_monthly_sum",  // somme de leurs montants mensuels au 1er janvier suivant, centimes courants
 };
 
 constexpr std::size_t kDiplomas = 3;
@@ -193,6 +198,17 @@ void YearlyTables::add_year(const Population& pop, Year y) {
         }
     }
 
+    const auto allocataire = pop.get<allocations::Person>();
+    const auto allocation = pop.get<allocations::MonthlyAmount>();
+    for (const AllocationId r : pop.table<Allocations>().row_ids()) {
+        const PersonId p = allocataire[r];
+        if (alive_end[p.value()] != 0 && allocation[r] > Cents{0}) {  // nulle : période close
+            auto& c = m[cell_of(p)];
+            ++c[AspaInService];
+            c[AspaMonthlySum] += allocation[r].value();
+        }
+    }
+
     const auto dr_person = pop.get<droits_rg::Person>();
     const auto dr_year = pop.get<droits_rg::Year>();
     const auto dr_cot = pop.get<droits_rg::TrimestresCotises>();
@@ -311,6 +327,10 @@ template <> inline constexpr std::string_view column_name<droits_reversion::Surc
 template <> inline constexpr std::string_view column_name<droits_reversion::BaseAmountTauxPlein> = "base_amount_taux_plein";
 template <> inline constexpr std::string_view column_name<droits_reversion::MontantReduit> = "montant_reduit";
 template <> inline constexpr std::string_view column_name<droits_reversion::ServiAnnee> = "servi_annee";
+template <> inline constexpr std::string_view column_name<allocations::Person> = "person_id";
+template <> inline constexpr std::string_view column_name<allocations::Start> = "start";
+template <> inline constexpr std::string_view column_name<allocations::End> = "end";
+template <> inline constexpr std::string_view column_name<allocations::MonthlyAmount> = "monthly_amount";
 template <> inline constexpr std::string_view column_name<alignment_log::Year> = "year";
 template <> inline constexpr std::string_view column_name<alignment_log::Event> = "event";
 template <> inline constexpr std::string_view column_name<alignment_log::Sex> = "sex";
@@ -435,6 +455,7 @@ std::string_view panel_table_name(scenario::PanelTable t) noexcept {
         case scenario::PanelTable::DroitsAgircArrco: return "droits_agirc_arrco";
         case scenario::PanelTable::Pensions: return "pensions";
         case scenario::PanelTable::DroitsReversion: return "droits_reversion";
+        case scenario::PanelTable::Allocations: return "allocations";
     }
     return "?";
 }
@@ -449,6 +470,7 @@ TableData panel_table(const Population& pop, scenario::PanelTable t, const RunKe
         case scenario::PanelTable::DroitsAgircArrco: return dump_table<DroitsAgircArrcoTable>(pop, keys);
         case scenario::PanelTable::Pensions: return dump_table<PensionsTable>(pop, keys);
         case scenario::PanelTable::DroitsReversion: return dump_table<DroitsReversionTable>(pop, keys);
+        case scenario::PanelTable::Allocations: return dump_table<AllocationsTable>(pop, keys);
     }
     return {};
 }

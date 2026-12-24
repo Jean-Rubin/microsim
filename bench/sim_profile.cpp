@@ -10,7 +10,7 @@
 // rejeu, simulate), sans écriture des sorties, sans audit, avec trois backends
 // chronométrés (TimedBackend) sur le même backend (Catala, ou natif avec
 // --backend native) : rejeu, module
-// LegislationRg (étape e) et module TauxPlein (étape f). Le temps législatif est
+// LegislationRg et AllocationsAspa (étape e) et module TauxPlein (étape f). Le temps législatif est
 // mesuré appel par appel (tranche de lot), en temps mural ; la part de
 // l'adaptateur et de Catala dans ce temps vient du profilage (perf, callgrind)
 // et des bancs microsim_bench.
@@ -206,7 +206,8 @@ Repetition run_once(const scenario::Scenario& s, const app::pipeline::Prepared& 
     const AnnualScheduler scheduler{Transitions{p.engine}, MarcheMatrimonial{p.engine},
                                     PartnerMatching{p.engine},
                                     Births{p.engine, ValidationBounds{}}, HouseholdDynamics{p.engine},
-                                    legislation::LegislationRg{e_ctx}, make_departure(p.engine.departure, f_ctx)};
+                                    legislation::LegislationRg{e_ctx}, legislation::AllocationsAspa{e_ctx},
+                                    make_departure(p.engine.departure, f_ctx)};
     SimulationOptions opts = app::pipeline::simulation_options(s, p, rng::Replication{0});
     opts.audit = nullptr;
     Clock::duration t_simulate{};

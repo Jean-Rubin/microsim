@@ -127,6 +127,7 @@ using DroitsRgId = Id<struct DroitsRgTag>;
 using DroitsAgircArrcoId = Id<struct DroitsAgircArrcoTag>;
 using PensionId = Id<struct PensionTag>;
 using DroitsReversionId = Id<struct DroitsReversionTag>;
+using AllocationId = Id<struct AllocationTag>;
 using AlignmentLogId = Id<struct AlignmentLogTag>;
 using LegislationLogId = Id<struct LegislationLogTag>;
 using MatchingLogId = Id<struct MatchingLogTag>;

@@ -118,6 +118,10 @@ std::string_view invariant_name(InvariantId id) noexcept {
         case InvariantId::PensionPointsInconsistent: return "PensionPointsInconsistent";
         case InvariantId::PensionAgircArrcoMissing: return "PensionAgircArrcoMissing";
         case InvariantId::PensionAgircArrcoWithoutDroits: return "PensionAgircArrcoWithoutDroits";
+        case InvariantId::AllocationPersonRef: return "AllocationPersonRef";
+        case InvariantId::AllocationInconsistent: return "AllocationInconsistent";
+        case InvariantId::AllocationOverlap: return "AllocationOverlap";
+        case InvariantId::AllocationBeforeReplay: return "AllocationBeforeReplay";
     }
     return {};
 }
@@ -211,6 +215,11 @@ ViolationEntity entity_of(InvariantId id) noexcept {
         case InvariantId::DroitsAgircArrcoBeforeReplay:
         case InvariantId::DroitsAgircArrcoOutsideHistory:
             return ViolationEntity::DroitsAgircArrco;
+        case InvariantId::AllocationPersonRef:
+        case InvariantId::AllocationInconsistent:
+        case InvariantId::AllocationOverlap:
+        case InvariantId::AllocationBeforeReplay:
+            return ViolationEntity::Allocation;
         case InvariantId::AlignmentLogOverlap:
         case InvariantId::AlignmentLogInconsistent:
             return ViolationEntity::AlignmentLog;
@@ -237,6 +246,7 @@ static_assert(std::is_same_v<std::variant_alternative_t<7, EntityRef>, Legislati
 static_assert(std::is_same_v<std::variant_alternative_t<8, EntityRef>, MatchingLogId>);
 static_assert(std::is_same_v<std::variant_alternative_t<9, EntityRef>, DroitsReversionId>);
 static_assert(std::is_same_v<std::variant_alternative_t<10, EntityRef>, DroitsAgircArrcoId>);
+static_assert(std::is_same_v<std::variant_alternative_t<11, EntityRef>, AllocationId>);
 
 // --- Références : liste des contrôles et garde-fou de complétude ------------
 
@@ -263,6 +273,7 @@ using RefChecks = TypeList<RefCheck<persons::Household, InvariantId::PersonHouse
                            RefCheck<droits_reversion::Person, InvariantId::DroitsReversionPersonRef>,
                            RefCheck<droits_reversion::Origin, InvariantId::DroitsReversionOriginRef>,
                            RefCheck<droits_agirc_arrco::Person, InvariantId::DroitsAgircArrcoPersonRef>,
+                           RefCheck<allocations::Person, InvariantId::AllocationPersonRef>,
                            RefCheck<legislation_log::Person, InvariantId::LegislationLogPersonRef>>;
 
 template <class C, class Checks>
@@ -301,7 +312,8 @@ static_assert(AllRefColumns<AllTables>::count == list_size_v<RefChecks>,
 using Mask = std::vector<unsigned char>;  // 1 : la ligne passe à la phase B
 
 struct Masks {
-    Mask persons, unions, filiations, episodes, droits_rg, droits_agirc_arrco, pensions, droits_reversion, legislation_log;
+    Mask persons, unions, filiations, episodes, droits_rg, droits_agirc_arrco, pensions, droits_reversion, allocations,
+        legislation_log;
 
     Mask& of(Persons) noexcept { return persons; }
     Mask& of(Unions) noexcept { return unions; }
@@ -311,6 +323,7 @@ struct Masks {
     Mask& of(DroitsAgircArrco) noexcept { return droits_agirc_arrco; }
     Mask& of(Pensions) noexcept { return pensions; }
     Mask& of(DroitsReversion) noexcept { return droits_reversion; }
+    Mask& of(Allocations) noexcept { return allocations; }
     Mask& of(LegislationLog) noexcept { return legislation_log; }
 };
 
@@ -335,6 +348,7 @@ public:
         masks_.droits_agirc_arrco.assign(pop.size<DroitsAgircArrco>(), 1);
         masks_.pensions.assign(pop.size<Pensions>(), 1);
         masks_.droits_reversion.assign(pop.size<DroitsReversion>(), 1);
+        masks_.allocations.assign(pop.size<Allocations>(), 1);
         masks_.legislation_log.assign(pop.size<LegislationLog>(), 1);
     }
 
@@ -348,6 +362,7 @@ public:
         check_droits_agirc_arrco();
         check_pensions();
         check_droits_reversion();
+        check_allocations();
         check_alignment_log();
         check_legislation_log();
         check_matching_log();
@@ -877,6 +892,44 @@ private:
         }
     }
 
+    // --- Allocations (ASPA) ---------------------------------------------------
+
+    void check_allocations() {
+        const auto& tbl = pop_.table<Allocations>();
+        const auto person = tbl.get<allocations::Person>();
+        const auto start = tbl.get<allocations::Start>();
+        const auto end = tbl.get<allocations::End>();
+        const auto amount = tbl.get<allocations::MonthlyAmount>();
+        const Mask& mask = masks_.allocations;
+        // Un 1er janvier déjà atteint, où la personne vit (legislation::vivant_le : une
+        // personne qui meurt ce jour-là compte encore).
+        const auto date_ok = [&](PersonId p, Date d) {
+            return d == first_day_of(year_of(d)) && d <= as_of_ && (!death_[p] || d <= *death_[p]);
+        };
+        for (const auto r : tbl.row_ids()) {
+            if (!ok(mask, r)) {
+                continue;
+            }
+            const PersonId p = person[r];
+            const std::optional<Date> e = end[r];
+            const bool debut_ok = date_ok(p, start[r]) && add_years(birth_[p], bounds_.min_allocation_age) <= start[r];
+            const bool fin_ok = !e || (*e > start[r] && date_ok(p, *e));
+            const bool montant_ok = e ? amount[r] == Cents{0} : amount[r] > Cents{0};
+            if (!debut_ok || !fin_ok || !montant_ok) {
+                report(InvariantId::AllocationInconsistent, r);
+            }
+        }
+        const auto by_person = group_by<allocations::Person>(tbl, pop_.size<Persons>());
+        std::vector<AllocationId> group;
+        for (const auto p : pop_.table<Persons>().row_ids()) {
+            group.assign(by_person[p].begin(), by_person[p].end());
+            if (group.size() > 1) {
+                std::ranges::stable_sort(group, {}, [&](AllocationId r) { return start[r]; });
+                report_overlaps(group, start, end, InvariantId::AllocationOverlap);
+            }
+        }
+    }
+
     // --- Journal d'alignement -----------------------------------------------
 
     [[nodiscard]] static bool status_matches(AlignmentStatus s, Count target, Count realized) noexcept {
@@ -1220,6 +1273,9 @@ std::vector<Violation> validate(const PopulationBeforeReplay& before, const Vali
     }
     for (const auto r : pop.table<DroitsReversion>().row_ids()) {
         out.push_back(Violation{InvariantId::DroitsReversionBeforeReplay, r});
+    }
+    for (const auto r : pop.table<Allocations>().row_ids()) {
+        out.push_back(Violation{InvariantId::AllocationBeforeReplay, r});
     }
     std::ranges::sort(out);
     return out;

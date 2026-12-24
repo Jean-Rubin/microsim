@@ -39,6 +39,7 @@ struct DroitsRg { using row_id = DroitsRgId; };
 struct DroitsAgircArrco { using row_id = DroitsAgircArrcoId; };
 struct Pensions { using row_id = PensionId; };
 struct DroitsReversion { using row_id = DroitsReversionId; };
+struct Allocations { using row_id = AllocationId; };
 struct AlignmentLog { using row_id = AlignmentLogId; };
 struct LegislationLog { using row_id = LegislationLogId; };
 struct MatchingLog { using row_id = MatchingLogId; };
@@ -201,6 +202,18 @@ struct Theta : Column<AlignmentLog, double>, WriteOnce {};  // multiplicateur du
 struct Status : Column<AlignmentLog, AlignmentStatus>, WriteOnce {};
 }  // namespace alignment_log
 
+// ASPA (J3, tâche 10, legislation/module_aspa.hpp) : une ligne par période de service. Une
+// allocation qui reprend après une interruption ouvre une nouvelle ligne. Montants et dates
+// changent au 1er janvier seulement ; la première période connue commence au 1er janvier de
+// T0. Ce n'est pas une pension : elle ne s'ajoute à aucune somme de pensions. Au décès, la
+// ligne reste telle quelle, sans date de fin, comme une pension.
+namespace allocations {
+struct Person : Column<Allocations, PersonId>, WriteOnce {};
+struct Start : Column<Allocations, Date>, WriteOnce {};
+struct End : Column<Allocations, std::optional<Date>> {};  // absente : en cours, ou servie jusqu'au décès
+struct MonthlyAmount : Column<Allocations, Cents> {};      // courant ; nul une fois la période close
+}  // namespace allocations
+
 // Journal des échecs législatifs (tâche 9) : une ligne par (année, personne,
 // appel) en échec. Diagnostic : toute ligne arrête la simulation
 // (engine/simulate.hpp). Aucun module ne le lit.
@@ -252,6 +265,9 @@ using DroitsReversionTable =
           droits_reversion::DureeAssurance, droits_reversion::BaseAmount, droits_reversion::SurcoteAmount,
           droits_reversion::BaseAmountTauxPlein, droits_reversion::MontantReduit, droits_reversion::ServiAnnee>;
 
+using AllocationsTable = Table<Allocations, allocations::Person, allocations::Start, allocations::End,
+                               allocations::MonthlyAmount>;
+
 using AlignmentLogTable =
     Table<AlignmentLog, alignment_log::Year, alignment_log::Event, alignment_log::Sex, alignment_log::AgeMin,
           alignment_log::AgeMax, alignment_log::Exposed, alignment_log::Target, alignment_log::Realized,
@@ -267,12 +283,12 @@ using MatchingLogTable =
 /// Tables d'état de la population (SPEC.md § 4.1), dans un ordre figé.
 using StateTables = TypeList<PersonsTable, HouseholdsTable, UnionsTable, FiliationsTable,
                              EpisodesTable, DroitsRgTable, DroitsAgircArrcoTable, PensionsTable,
-                             DroitsReversionTable>;
+                             DroitsReversionTable, AllocationsTable>;
 
 /// Toutes les tables de la population : l'état, puis les journaux de diagnostic.
 using AllTables = TypeList<PersonsTable, HouseholdsTable, UnionsTable, FiliationsTable,
                            EpisodesTable, DroitsRgTable, DroitsAgircArrcoTable, PensionsTable, DroitsReversionTable,
-                           AlignmentLogTable, LegislationLogTable, MatchingLogTable>;
+                           AllocationsTable, AlignmentLogTable, LegislationLogTable, MatchingLogTable>;
 
 namespace detail {
 

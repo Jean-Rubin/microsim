@@ -51,6 +51,7 @@ enum class PanelTable : std::uint8_t {
     DroitsAgircArrco,
     Pensions,
     DroitsReversion,
+    Allocations,
 };
 
 /// Fichier d'entrée. Écrit relatif au fichier de scénario qui le déclare (au
@@ -80,6 +81,7 @@ struct LegislationSection {
     InputFile hypotheses_macro; ///< obligatoire : params/hypotheses_macro.csv
     legislation::ReformeRg reforme_rg;
     legislation::ReformeAgircArrco reforme_agirc_arrco;
+    legislation::ReformeAspa reforme_aspa;
 };
 
 struct AlignmentSection {

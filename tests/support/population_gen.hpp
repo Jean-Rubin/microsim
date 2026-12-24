@@ -121,6 +121,9 @@ DroitsAgircArrcoId add_droits_agirc_arrco(Population& pop, PersonId p, Year year
                                           CentiPoints tranche_2 = CentiPoints{0});
 DroitsReversionId add_droits_reversion(Population& pop, PersonId p, PersonId defunt,
                                        std::optional<Date> effet = std::nullopt);
+/// ASPA : en cours, ou close (montant nul) si `end` est donnée.
+AllocationId add_allocation(Population& pop, PersonId p, Date start, Cents monthly_amount,
+                            std::optional<Date> end = std::nullopt);
 /// Ligne de journal d'alignement : cellule alignée exactement (réalisé = cible), θ donné.
 AlignmentLogId add_alignment_log(Population& pop, Year year, DemographicEvent event, Sex sex, int age_min,
                                  int age_max, Count target, double theta = 1.0);

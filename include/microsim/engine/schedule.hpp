@@ -82,7 +82,8 @@ enum class Stage : std::uint8_t {
     Alignment = 5,      // c. alignement démographique
     AnnualSummary = 6,  // d. bilan annuel, couche d'adaptation légale
     Legislation = 7,    // e. appels législatifs
-    Retirement = 8,     // f. décision de départ
+    Allocations = 8,    // e bis. allocations de solidarité, après les pensions
+    Retirement = 9,     // f. décision de départ
 };
 
 /// Colonnes fournies par la population initiale.

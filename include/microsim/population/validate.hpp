@@ -52,6 +52,7 @@ enum class InvariantId : std::uint16_t {
     DroitsReversionPersonRef = 11,
     DroitsReversionOriginRef = 12,
     DroitsAgircArrcoPersonRef = 13,
+    AllocationPersonRef = 14,
 
     // Personnes.
     AgeOutOfRange = 20,        // naissance > as_of, ou âge à min(décès, as_of) > max_age
@@ -170,6 +171,14 @@ enum class InvariantId : std::uint16_t {
     PensionEndInconsistent = 134,
     // Sans mariage avec le défunt : validate_droits seulement.
     ReversionAgircArrcoWithoutMarriage = 135,
+
+    // ASPA (J3, tâche 10).
+    // Début ou fin hors d'un 1er janvier ou après as_of ; début avant min_allocation_age ou
+    // après le décès ; fin avant le début ou après le décès ; montant non positif d'une
+    // période en cours, ou non nul d'une période close.
+    AllocationInconsistent = 140,
+    AllocationOverlap = 141,       // deux périodes d'une personne qui se chevauchent (la plus tardive)
+    AllocationBeforeReplay = 142,  // allocation avant le rejeu (PopulationBeforeReplay seulement)
 };
 
 /// Liste exhaustive des invariants, dans l'ordre des valeurs.
@@ -187,6 +196,7 @@ inline constexpr std::array kAllInvariants{
     InvariantId::DroitsReversionPersonRef,
     InvariantId::DroitsReversionOriginRef,
     InvariantId::DroitsAgircArrcoPersonRef,
+    InvariantId::AllocationPersonRef,
     InvariantId::AgeOutOfRange,
     InvariantId::DeathDateOutOfRange,
     InvariantId::PlannedRetirementInvalid,
@@ -258,6 +268,9 @@ inline constexpr std::array kAllInvariants{
     InvariantId::ReversionAgircArrcoWithoutMarriage,
     InvariantId::PensionAgircArrcoMissing,
     InvariantId::PensionAgircArrcoWithoutDroits,
+    InvariantId::AllocationInconsistent,
+    InvariantId::AllocationOverlap,
+    InvariantId::AllocationBeforeReplay,
 };
 
 /// Invariants propres à une population avant le rejeu des droits : contrôlés
@@ -267,6 +280,7 @@ inline constexpr std::array kBeforeReplayInvariants{
     InvariantId::PensionBeforeReplay,
     InvariantId::DroitsReversionBeforeReplay,
     InvariantId::DroitsAgircArrcoBeforeReplay,
+    InvariantId::AllocationBeforeReplay,
 };
 
 /// Cohérence des droits et des pensions avec les épisodes (tâche 9) : contrôlés
@@ -295,7 +309,7 @@ inline constexpr std::array kDroitsCoherenceInvariants{
 /// Entité fautive. L'ordre des alternatives suit ViolationEntity.
 using EntityRef =
     std::variant<PersonId, UnionId, FiliationId, EpisodeId, DroitsRgId, PensionId, AlignmentLogId, LegislationLogId,
-                 MatchingLogId, DroitsReversionId, DroitsAgircArrcoId>;
+                 MatchingLogId, DroitsReversionId, DroitsAgircArrcoId, AllocationId>;
 
 enum class ViolationEntity : std::uint8_t {
     Person = 0,
@@ -309,6 +323,7 @@ enum class ViolationEntity : std::uint8_t {
     MatchingLog = 8,
     DroitsReversion = 9,
     DroitsAgircArrco = 10,
+    Allocation = 11,
 };
 
 /// Type d'entité signalée pour un invariant donné.
@@ -333,6 +348,7 @@ struct ValidationBounds {
     /// Une réversion suppose un mariage, donc la majorité. L'âge légal (55 ans) est un
     /// levier de réforme : l'audit le contrôle.
     std::chrono::years min_reversion_age{18};
+    std::chrono::years min_allocation_age{legislation::kAgeExamenAspa};
 };
 
 /// Toutes les violations d'invariants, triées (invariant, entité) et sans doublon.
@@ -354,7 +370,7 @@ struct ValidationBounds {
 [[nodiscard]] std::vector<Violation> validate_droits(const Population& pop);
 
 /// Population avant le rejeu des droits (tâche 9) : le socle commun, plus
-/// kBeforeReplayInvariants (tables DroitsRg, Pensions et DroitsReversion vides). Plus strict que
+/// kBeforeReplayInvariants (tables de droits, de pensions et d'allocations vides). Plus strict que
 /// validate(const Population&), jamais moins.
 [[nodiscard]] std::vector<Violation> validate(const PopulationBeforeReplay& pop,
                                               const ValidationBounds& bounds = {});

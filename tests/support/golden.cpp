@@ -41,7 +41,7 @@ constexpr std::string_view kRunAlignment = "alignment.source=\"none\"";
 
 constexpr std::array kPanel{PanelTable::Persons,  PanelTable::Unions,   PanelTable::Filiations,
                             PanelTable::Episodes, PanelTable::DroitsRg, PanelTable::DroitsAgircArrco,
-                            PanelTable::Pensions, PanelTable::DroitsReversion};
+                            PanelTable::Pensions, PanelTable::DroitsReversion, PanelTable::Allocations};
 
 /// Une table ajoutée au panel fait échouer la compilation ici (-Wswitch) :
 /// l'ajouter à kPanel et à kRunFiles.
@@ -54,7 +54,8 @@ constexpr bool in_panel(PanelTable t) {
         case PanelTable::DroitsRg:
         case PanelTable::DroitsAgircArrco:
         case PanelTable::Pensions:
-        case PanelTable::DroitsReversion: return std::ranges::find(kPanel, t) != kPanel.end();
+        case PanelTable::DroitsReversion:
+        case PanelTable::Allocations: return std::ranges::find(kPanel, t) != kPanel.end();
     }
     return false;
 }
@@ -82,6 +83,7 @@ std::vector<Output> run_outputs() {
         {"panel/droits_agirc_arrco/rep-0000.parquet", "droits_agirc_arrco.csv", {"scenario", "replication", "id"}},
         {"panel/pensions/rep-0000.parquet", "pensions.csv", {"scenario", "replication"}},
         {"panel/droits_reversion/rep-0000.parquet", "droits_reversion.csv", {"scenario", "replication", "id"}},
+        {"panel/allocations/rep-0000.parquet", "allocations.csv", {"scenario", "replication", "id"}},
         {"panel/pensions_annual.parquet", "pensions_annual.csv", {"scenario", "replication"}},
         {"alignment.parquet", "", {}},  // vide sans alignement ; figé par `compare`
         {"matching.parquet", "matching.csv", {"scenario", "replication", "id"}},

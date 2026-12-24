@@ -136,6 +136,10 @@ Graft graft(Population& pop) {
     add_union(pop, widower, wife, ago(15), ago(1), UnionEndReason::Widowhood, ago(10));
     add_droits_reversion(pop, widower, wife);
 
+    // ASPA de la veuve : une période close, puis une autre en cours.
+    add_allocation(pop, widow, ago(4), Cents{30'000}, ago(3));
+    add_allocation(pop, widow, ago(1), Cents{20'000});
+
     // Journal d'alignement : deux bandes contiguës de l'année précédente.
     add_alignment_log(pop, y - years{1}, DemographicEvent::Death, Sex::Male, 60, 64, Count{12}, 0.9);
     add_alignment_log(pop, y - years{1}, DemographicEvent::Death, Sex::Male, 65, 69, Count{20}, 1.1);
@@ -176,6 +180,7 @@ std::vector<PersonId> unlinked_persons(const Population& pop, bool alive_only) {
     for (const PersonId p : pop.get<pensions::Origin>()) mark(p);
     for (const PersonId p : pop.get<droits_reversion::Person>()) mark(p);
     for (const PersonId p : pop.get<droits_reversion::Origin>()) mark(p);
+    for (const PersonId p : pop.get<allocations::Person>()) mark(p);
     for (const PersonId p : pop.get<legislation_log::Person>()) mark(p);
     std::vector<PersonId> out;
     for (const PersonId p : pop.table<Persons>().row_ids()) {
@@ -857,6 +862,50 @@ Mutation droits_reversion_inconsistent(Population pop) {
     return {std::move(pop), r};
 }
 
+// --- Allocations (ASPA) ------------------------------------------------------------
+
+/// Une seule incohérence, tirée parmi celles que l'invariant énumère ; jamais de
+/// chevauchement : aucune période n'est allongée du côté d'une autre.
+Mutation allocation_inconsistent(Population pop) {
+    std::vector<AllocationId> closes;
+    std::vector<AllocationId> ouvertes;
+    for (const AllocationId r : pop.table<Allocations>().row_ids()) {
+        (pop.get<allocations::End>()[r] ? closes : ouvertes).push_back(r);
+    }
+    const AllocationId ouverte = choose(ouvertes);
+    const AllocationId close = choose(closes);
+    switch (draw(0, 6)) {
+        case 0: pop.get_mut<allocations::MonthlyAmount>()[ouverte] = Cents{-draw(0, 100)}; return {std::move(pop), ouverte};
+        case 1: pop.get_mut<allocations::MonthlyAmount>()[close] = Cents{draw(1, 100)}; return {std::move(pop), close};
+        case 2:  // hors d'un 1er janvier
+            pop.get_mut<allocations::Start>()[ouverte] = plus_days(pop.get<allocations::Start>()[ouverte], -1);
+            return {std::move(pop), ouverte};
+        case 3:  // après la date d'observation
+            pop.get_mut<allocations::Start>()[ouverte] = add_years(pop.as_of(), years{1});
+            return {std::move(pop), ouverte};
+        case 4:  // période vide
+            pop.get_mut<allocations::End>()[close] = pop.get<allocations::Start>()[close];
+            return {std::move(pop), close};
+        case 5:  // fin hors d'un 1er janvier
+            pop.get_mut<allocations::End>()[close] = plus_days(*pop.get<allocations::End>()[close], -1);
+            return {std::move(pop), close};
+        default: {  // avant l'âge minimal
+            const PersonId jeune = add_person(pop, add_household(pop), add_years(pop.as_of(), -years{50}));
+            const AllocationId r = add_allocation(pop, jeune, pop.as_of(), Cents{10'000});
+            return {std::move(pop), r};
+        }
+    }
+}
+
+/// Copie d'une période, donc chevauchement ; la copie est signalée.
+Mutation allocation_overlap(Population pop) {
+    const AllocationId r = choose(rows_of<Allocations>(pop));
+    const std::optional<Date> end = pop.get<allocations::End>()[r];
+    const AllocationId copy =
+        add_allocation(pop, pop.get<allocations::Person>()[r], pop.get<allocations::Start>()[r], Cents{10'000}, end);
+    return {std::move(pop), copy};
+}
+
 // --- Journal d'alignement -------------------------------------------------------
 
 /// Copie d'une ligne : même bande, donc chevauchement ; la copie est signalée.
@@ -1093,6 +1142,9 @@ Mutation mutate(InvariantId id, Population pop) {
                 std::move(pop));
         case InvariantId::DroitsAgircArrcoYearOrder: return droits_agirc_arrco_year_order(std::move(pop));
         case InvariantId::PointsNegative: return points_negative(std::move(pop));
+        case InvariantId::AllocationPersonRef: return break_reference<allocations::Person>(std::move(pop));
+        case InvariantId::AllocationInconsistent: return allocation_inconsistent(std::move(pop));
+        case InvariantId::AllocationOverlap: return allocation_overlap(std::move(pop));
         case InvariantId::EpisodeGap: return episode_gap(std::move(pop));
         case InvariantId::AliveWithoutOpenEpisode: return alive_without_open_episode(std::move(pop));
         case InvariantId::AlignmentLogOverlap: return alignment_log_overlap(std::move(pop));
@@ -1103,6 +1155,7 @@ Mutation mutate(InvariantId id, Population pop) {
         case InvariantId::PensionBeforeReplay:
         case InvariantId::DroitsReversionBeforeReplay:
         case InvariantId::DroitsAgircArrcoBeforeReplay:
+        case InvariantId::AllocationBeforeReplay:
             RC_FAIL("invariant d'avant rejeu : pas de mutateur sur Population");
         // Cohérence épisodes ↔ droits : contrôlée par validate_droits, testée
         // directement dans tests/population/test_validate_droits.cpp (la greffe et

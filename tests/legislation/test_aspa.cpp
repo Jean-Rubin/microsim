@@ -3,7 +3,7 @@
 // Les cas types sont ceux de legislation/commun/tests/test_aspa.catala_fr (calculs
 // détaillés à la main dans ce fichier) : on vérifie ici que l'adaptateur donne les mêmes
 // montants que Clerk, avec les barèmes chargés depuis legislation/baremes/. Le backend
-// natif délègue cette famille à Catala.
+// natif écarte lui-même les foyers sans droit : test différentiel plus bas.
 
 #include "support/engine_support.hpp"
 
@@ -83,7 +83,7 @@ constexpr Paire paire(std::int64_t a, std::int64_t b = 0) { return {Cents{a}, Ce
 
 /// Allocations d'un seul foyer : de la personne, puis du partenaire.
 template <class Backend>
-Paire allocations(const Backend& backend, const Cas& c) {
+Paire montants_dus(const Backend& backend, const Cas& c) {
     Lot lot;
     lot.add(c);
     REQUIRE(lot.run(backend).has_value());
@@ -143,12 +143,12 @@ TEMPLATE_TEST_CASE("ASPA : leviers de réforme", "[fast][legislation]", CatalaBa
                                        .age = std::chrono::months{64 * 12}}};
     const Date avant = date(2026, 12, 1);
     const Date apres = date(2027, 1, 1);
-    CHECK(allocations(backend, {.calcul = avant}) == paire(104'359));
-    CHECK(allocations(backend, {.calcul = apres}) == paire(114'795));  // allocation déjà servie comprise
-    CHECK(allocations(backend, {.calcul = apres, .partenaire = kDe68Ans}) == paire(85'059, 85'059));
+    CHECK(montants_dus(backend, {.calcul = avant}) == paire(104'359));
+    CHECK(montants_dus(backend, {.calcul = apres}) == paire(114'795));  // allocation déjà servie comprise
+    CHECK(montants_dus(backend, {.calcul = apres, .partenaire = kDe68Ans}) == paire(85'059, 85'059));
     // 64 ans en mars 2026.
-    CHECK(allocations(backend, {.calcul = avant, .naissance = date(1962, 3, 15)}) == paire(0));
-    CHECK(allocations(backend, {.calcul = apres, .naissance = date(1962, 3, 15)}) == paire(114'795));
+    CHECK(montants_dus(backend, {.calcul = avant, .naissance = date(1962, 3, 15)}) == paire(0));
+    CHECK(montants_dus(backend, {.calcul = apres, .naissance = date(1962, 3, 15)}) == paire(114'795));
 }
 
 TEMPLATE_TEST_CASE("ASPA : erreurs par ligne et de taille", "[fast][legislation]", CatalaBackend, NativeBackend) {
@@ -181,13 +181,13 @@ TEST_CASE("ASPA : ressources et allocation ne dépassent jamais le plafond du fo
         Cents precedente{1'000'000};
         for (std::int64_t p = 0; p <= 180'000; p += 7'321) {
             CAPTURE(p, partenaire.has_value());
-            const Paire a = allocations(backend, {.partenaire = partenaire, .pensions = Cents{p}});
+            const Paire a = montants_dus(backend, {.partenaire = partenaire, .pensions = Cents{p}});
             const Cents total = a.first + a.second;
             CHECK(total <= precedente);
             CHECK(a.first * std::int64_t{12} <= m.seul);
             CHECK(((total == Cents{0}) || (total + Cents{p}) * std::int64_t{12} <= plafond));
             if (partenaire) {
-                const Paire inverse = allocations(
+                const Paire inverse = montants_dus(
                     backend, {.naissance = *partenaire, .partenaire = date(1956, 3, 15), .pensions = Cents{p}});
                 CHECK(inverse == Paire{a.second, a.first});
             }
@@ -196,6 +196,79 @@ TEST_CASE("ASPA : ressources et allocation ne dépassent jamais le plafond du fo
             }
             precedente = total;
         }
+    }
+}
+
+TEST_CASE("ASPA : le tri natif des foyers sans droit donne les mêmes résultats que Catala", "[fast][legislation]") {
+    // Grille autour des seuils : âge requis à un jour près (levier compris, 29 février),
+    // pensions à quelques centimes du plafond, avant et après la date d'effet de la réforme.
+    BaremesRg b = baremes();
+    b.annuel.push_back({Year{2027}, b.annuel.back().plafond_annuel, b.annuel.back().smic_horaire_1er_janvier});
+    const ReformeAspa hausse{.effet_a_partir_du = date(2027, 1, 1),
+                             .coefficient_montant_seul = Taux{113'333},
+                             .coefficient_montant_couple = Taux{91'111},
+                             .age = std::chrono::months{62 * 12 + 5}};
+    const ReformeAspa supprimee{.effet_a_partir_du = std::nullopt,
+                                .coefficient_montant_seul = Taux{0},
+                                .coefficient_montant_couple = Taux{0},
+                                .age = std::nullopt};
+    for (const ReformeAspa& reforme : {ReformeAspa{}, hausse, supprimee}) {
+        const CatalaBackend catala{b, {}, {}, reforme};
+        const NativeBackend natif{b, {}, {}, reforme};
+        Lot lot;
+        for (const Date calcul : {date(2024, 3, 1), date(2026, 7, 1), date(2027, 1, 1)}) {
+            const AspaDatee m = *aspa_en_vigueur(b.aspa, calcul);
+            const std::chrono::year_month_day c{calcul};
+            std::vector<Date> naissances{date(1960, 2, 29), date(1959, 2, 28), date(1959, 3, 1), date(1990, 1, 1)};
+            for (const std::chrono::months age : {std::chrono::months{65 * 12}, std::chrono::months{62 * 12 + 5}}) {
+                const Date pile{c - age};
+                naissances.insert(naissances.end(), {pile, pile - std::chrono::days{1}, pile + std::chrono::days{1}});
+            }
+            std::vector<Cents> pensions{Cents{0}, Cents{300'000}};
+            for (const std::int64_t annuel : {m.seul.value(), m.couple.value(), m.seul.value() * 113'333 / 100'000,
+                                              m.couple.value() * 91'111 / 100'000}) {
+                for (std::int64_t ecart = -1; ecart <= 2; ++ecart) {
+                    pensions.emplace_back(annuel / 12 + ecart);
+                }
+            }
+            for (const Date naissance : naissances) {
+                for (const Cents p : pensions) {
+                    for (const Cents activite : {Cents{0}, Cents{1'500'000}}) {
+                        lot.add({.calcul = calcul, .naissance = naissance, .pensions = p, .activite = activite});
+                        for (const Date partenaire : naissances) {
+                            lot.add({.calcul = calcul,
+                                     .naissance = naissance,
+                                     .partenaire = partenaire,
+                                     .pensions = p,
+                                     .activite = activite});
+                        }
+                    }
+                }
+            }
+        }
+        // Lignes refusées, qui auraient été écartées sur leurs pensions ou leur âge.
+        lot.add({.calcul = date(2026, 7, 2), .pensions = Cents{900'000}});
+        lot.add({.pensions = Cents{900'000}, .activite = Cents{-1}});
+        lot.add({.naissance = date(1990, 1, 1), .autres = Cents{-1}});
+        lot.add({.calcul = date(2013, 1, 1), .naissance = date(1990, 1, 1)});
+        Lot lot_natif = lot;
+        const BatchResult attendu = lot.run(catala);
+        const BatchResult obtenu = lot_natif.run(natif);
+        REQUIRE_FALSE(attendu.has_value());
+        CHECK(attendu.error().size() == 4);
+        REQUIRE_FALSE(obtenu.has_value());
+        CHECK(obtenu.error() == attendu.error());
+        std::size_t servis = 0;
+        for (std::size_t i = 0; i + 4 < lot.person.size(); ++i) {
+            if (lot.allocation[i] != lot_natif.allocation[i] ||
+                lot.allocation_partenaire[i] != lot_natif.allocation_partenaire[i]) {
+                CAPTURE(i, lot.calcul[i], lot.naissance[i], lot.pensions[i].value());
+                CHECK(lot_natif.allocation[i] == lot.allocation[i]);
+                CHECK(lot_natif.allocation_partenaire[i] == lot.allocation_partenaire[i]);
+            }
+            servis += lot.allocation[i] + lot.allocation_partenaire[i] > Cents{0} ? 1U : 0U;
+        }
+        CHECK((servis > 0) == (reforme != supprimee));
     }
 }
 

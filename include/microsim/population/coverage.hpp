@@ -163,4 +163,25 @@ using ReversionCoverage = std::array<std::uint64_t, kReversionCaseCount>;
 
 [[nodiscard]] ReversionCoverage reversion_coverage(const Population& pop);
 
+/// Situations d'ASPA (J3, tâche 10), comptées en fin de simulation.
+enum class AspaCase : std::uint8_t {
+    Seul = 0,               // allocataires vivants, sans partenaire
+    CoupleUnAllocataire = 1,
+    CoupleDeuxAllocataires = 2,
+    AvecReversion = 3,      // allocataires vivants, veufs ou divorcés, qui ont une réversion
+    SansPension = 4,        // allocataires, vivants ou non, sans aucune pension
+    SansCarriere = 5,       // … ni aucun jour d'emploi : aucun dans la population synthétique,
+                            // où chacun a au moins un emploi (EAD-035)
+    Close = 6,              // périodes closes du vivant de l'allocataire
+    Reprise = 7,            // personnes dont l'allocation a repris après une interruption
+    ServieAuDeces = 8,      // périodes en cours au décès
+};
+inline constexpr std::size_t kAspaCaseCount = 9;
+
+[[nodiscard]] std::string_view aspa_case_name(AspaCase c) noexcept;
+
+using AspaCoverage = std::array<std::uint64_t, kAspaCaseCount>;
+
+[[nodiscard]] AspaCoverage aspa_coverage(const Population& pop);
+
 }  // namespace microsim

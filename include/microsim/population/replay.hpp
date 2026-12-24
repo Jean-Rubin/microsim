@@ -9,7 +9,10 @@
 //      épisode Retirement, revalorisation au 1er janvier suivant. C'est le même
 //      code que l'étape e de la simulation : « droits = acquisition(épisodes) »
 //      n'a qu'une définition ;
-//   2. le module de départ choisi par DepartureParams::module (make_departure,
+//   2. le module AllocationsAspa (legislation/module_aspa.hpp ; J3, tâche 10), exécuté une
+//      fois, pour l'année T0 - 1 : allocataires de T0. Leur période commence au 1er
+//      janvier de T0, quelle que soit l'ancienneté réelle de l'allocation ;
+//   3. le module de départ choisi par DepartureParams::module (make_departure,
 //      engine/departure.hpp), exécuté comme à la fin de T0 − 1, planifie les
 //      départs de l'année T0. C'est le même choix que dans la simulation.
 //      `seed` et `replication` sont ceux de la simulation : un module qui tire au

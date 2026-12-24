@@ -3,6 +3,7 @@
 #include "microsim/calendar.hpp"
 #include "microsim/engine/departure.hpp"
 #include "microsim/engine/view.hpp"
+#include "microsim/legislation/module_aspa.hpp"
 #include "microsim/legislation/module_rg.hpp"
 
 #include <algorithm>
@@ -55,8 +56,10 @@ std::expected<Population, ReplayError> rejouer_droits(PopulationBeforeReplay&& b
         }
     }
 
-    make_departure(departure, reference)
-        .run(pop, YearContext{.year = t0 - std::chrono::years{1}, .seed = seed, .replication = replication});
+    // Derniers modules de l'année t0 - 1 : allocataires de T0, puis départs de T0.
+    const YearContext derniere{.year = t0 - std::chrono::years{1}, .seed = seed, .replication = replication};
+    legislation::AllocationsAspa{reference}.run(View<legislation::AllocationsAspa::access>{pop}, derniere);
+    make_departure(departure, reference).run(pop, derniere);
     if (auto f = failures_since(pop, 0); !f.empty()) {
         return std::unexpected(error_of(std::move(f)));
     }

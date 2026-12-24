@@ -420,16 +420,20 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 
 - **Référence** : CSS, art. L. 815-1 à L. 815-13, L. 816-2, R. 815-1, R. 815-22 à R. 815-29, R. 815-33, R. 815-42, D. 815-1 et D. 815-2 ([sources-J3.md](sources-J3.md), § 4).
 - **Traitement** : simplification documentée.
-- **Description** : la règle est écrite (`legislation/commun/aspa.catala_fr`), mais la simulation ne l'appelle pas encore (J3, tâche 10).
+- **Description** :
   - **patrimoine** : le droit ajoute aux ressources 3 % de la valeur des biens, hors résidence principale. Le modèle n'a pas de patrimoine ;
   - **résidence** : la condition de résidence stable en France, au moins neuf mois par an, est supposée remplie par tous ;
   - **ouverture avant 65 ans** : le droit l'admet dès l'âge légal pour les inaptes au travail et assimilés. Le modèle ne connaît pas l'inaptitude : 65 ans pour tous ;
+  - **réexamen** (J3, tâche 10) : au 1er janvier seulement. Le droit ouvre l'allocation le mois qui suit la demande, et la révise dès que les ressources, le plafond ou la situation familiale changent. Ici, les 65 ans, un départ en retraite, un veuvage, une mise en couple ou la hausse du barème du 1er juillet 2022 attendent le 1er janvier suivant. Une réversion ouverte au 1er janvier après un décès de décembre n'est comptée qu'un an plus tard ;
   - **demande** : supposée faite dès l'ouverture du droit, par chaque membre du couple qui a l'âge requis. En réalité, le non-recours est important ;
-  - **période des ressources** : le droit compare au plafond les ressources des trois derniers mois, puis celles des douze derniers. Le modèle compte douze mois : la pension mensuelle de la date de calcul × 12, et les autres revenus sur un an ;
+  - **période des ressources** : le droit compare au plafond les ressources des trois derniers mois, puis celles des douze derniers. Le modèle compte douze mois : la pension mensuelle de la date de calcul × 12, et les salaires de l'année civile écoulée. L'année qui suit un départ en retraite, l'ancien salaire compte donc encore en plus de la pension ;
+  - **chômage** : l'indemnité de chômage n'est pas comptée, comme pour la réversion ; le modèle n'en calcule pas le montant ;
+  - **stock de 2020** : les allocataires du 1/1/2020 sont recalculés avec la règle de cette date ; leur ancienneté n'est pas connue ;
+  - **personnes sans carrière** : la règle les couvre, mais la population synthétique n'en a pas, car le générateur donne au moins un emploi à chacun ;
   - **ressources exclues** (prestations familiales, aide au logement, etc.) : absentes du modèle ;
   - **succession** : la récupération sur l'actif net du défunt n'est pas calculée ;
   - **arrondi** : le montant mensuel est tronqué au centime, une seule fois, après le partage entre deux allocataires.
 - **Justification** : le modèle ne connaît ni patrimoine, ni inaptitude, ni comportement de demande ; son bilan des revenus est annuel.
-- **Biais attendu** : allocataires et masse de l'ASPA **surestimés**, surtout par l'absence de non-recours et de patrimoine. Allocation sous-estimée pour les inaptes de moins de 65 ans. Après une baisse récente de revenus, droit ouvert trop tard.
-- **Tests** : `legislation/commun/tests/test_aspa.catala_fr` (dix cas types) ; `tests/legislation/test_aspa.cpp` (mêmes cas dans les deux backends, leviers, erreurs, balayage du plafond, barème projeté).
-- **Depuis** : J3, tâche 9.
+- **Biais attendu** : allocataires et masse de l'ASPA **surestimés**, surtout par l'absence de non-recours et de patrimoine. Allocation sous-estimée pour les inaptes de moins de 65 ans. Après une baisse récente de revenus, droit ouvert trop tard ; ouverture à 65 ans et révisions retardées de six mois en moyenne, dans les deux sens. Un chômeur indemnisé peut recevoir l'ASPA à tort. Sans personnes sans carrière, une partie des allocataires réels manque.
+- **Tests** : `legislation/commun/tests/test_aspa.catala_fr` (dix cas types) ; `tests/legislation/test_aspa.cpp` (mêmes cas dans les deux backends, leviers, erreurs, balayage du plafond, barème projeté, tri natif) ; `tests/legislation/test_aspa_simulation.cpp` (foyers examinés, allocation qui cesse et reprend, veuvage, décès, échec, réforme, audit) ; `tests/engine/test_simulate_full.cpp` (situations présentes sur 10⁴ personnes).
+- **Depuis** : J3, tâche 9 ; appelée par la simulation depuis la tâche 10.

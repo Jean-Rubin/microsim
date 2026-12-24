@@ -403,6 +403,11 @@ struct ReformeAgircArrco {
     friend bool operator==(const ReformeAgircArrco&, const ReformeAgircArrco&) = default;
 };
 
+/// Âge à partir duquel le modèle examine le droit à l'ASPA d'un foyer. Une borne du modèle,
+/// pas une règle de droit : l'âge légal (65 ans) est dans la législation, et le levier `age`
+/// d'une réforme ne peut pas descendre sous cette borne (scenario/load.cpp).
+inline constexpr std::chrono::years kAgeExamenAspa{60};
+
 /// Leviers de réforme de l'ASPA (J3, tâche 9). Ils agissent ensemble à partir d'une date
 /// d'effet, sur toutes les allocations, même déjà servies ; sans date, sur toutes les dates.
 struct ReformeAspa {

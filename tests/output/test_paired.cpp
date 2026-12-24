@@ -80,9 +80,21 @@ struct Branch {
     }
 };
 
-/// Extraits par personne, PlannedRetirement mis à part.
-std::vector<PersonRecord> records_without_plan(const Population& pop) {
+/// Extraits par personne, ASPA mise à part : `ReformScope` ne suit pas encore les liens
+/// qu'elle crée (la pension d'un partenaire, et sa réversion, changent l'allocation de
+/// personnes ni concernées ni liées). C'est l'objet de la tâche 11 de J3, qui remet les
+/// allocations dans cette comparaison.
+std::vector<PersonRecord> records_hors_aspa(const Population& pop) {
     auto r = person_records(pop);
+    for (PersonRecord& x : r) {
+        x.allocations.clear();
+    }
+    return r;
+}
+
+/// Mêmes extraits, PlannedRetirement mis à part aussi.
+std::vector<PersonRecord> records_without_plan(const Population& pop) {
+    auto r = records_hors_aspa(pop);
     for (PersonRecord& x : r) {
         std::get<5>(x.person) = std::nullopt;
     }
@@ -174,8 +186,8 @@ void check_pair(std::uint32_t households, Year last) {
     const auto paired = pair_individuals(ref.pop, reform.pop, ref.cumul, reform.cumul,
                                          deciles, spec);
     REQUIRE(paired.has_value());
-    const auto ra = person_records(ref.pop);
-    const auto rb = person_records(reform.pop);
+    const auto ra = records_hors_aspa(ref.pop);
+    const auto rb = records_hors_aspa(reform.pop);
     const auto ra_states = records_without_plan(ref.pop);
     const auto rb_states = records_without_plan(reform.pop);
 
@@ -346,8 +358,8 @@ void check_reversion_pair(std::uint32_t households, Year last) {
     const PairingSpec spec{2020y, last, reform_scope(reversion_sans_plafond()), ref_ctx.indices};
     const auto paired = pair_individuals(ref.pop, reform.pop, ref.cumul, reform.cumul, {}, spec);
     REQUIRE(paired.has_value());
-    const auto ra = person_records(ref.pop);
-    const auto rb = person_records(reform.pop);
+    const auto ra = records_hors_aspa(ref.pop);
+    const auto rb = records_hors_aspa(reform.pop);
     std::size_t concerned = 0;
     std::size_t changed = 0;
     std::size_t gained = 0;

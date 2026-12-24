@@ -117,6 +117,7 @@ enum class LegislationCall : std::uint8_t {
     ServiceAgircArrco = 8,
     MinimumRg = 9,
     ReversionAgircArrco = 10,
+    Aspa = 11,
 };
 
 /// Issue de l'alignement d'une cellule (engine/alignment.hpp).

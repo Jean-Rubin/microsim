@@ -30,6 +30,7 @@ struct PersonRecord {
     std::vector<std::tuple<PersonId, EtatDroitReversion, std::optional<Date>, std::optional<Date>, NombreEnfants,
                            Trimestres, Cents, Cents, Cents, Cents, Cents>>
         droits_reversion;
+    std::vector<std::tuple<Date, std::optional<Date>, Cents>> allocations;
     std::vector<std::tuple<Year, LegislationCall, legislation::LegislationError>> legislation_log;
 
     friend bool operator==(const PersonRecord&, const PersonRecord&) = default;
@@ -77,6 +78,11 @@ inline std::vector<PersonRecord> person_records(const Population& pop) {
             pop.get<dv::DateDefinitive>()[r], pop.get<dv::EnfantsEus>()[r], pop.get<dv::DureeAssurance>()[r],
             pop.get<dv::BaseAmount>()[r], pop.get<dv::SurcoteAmount>()[r], pop.get<dv::BaseAmountTauxPlein>()[r],
             pop.get<dv::MontantReduit>()[r], pop.get<dv::ServiAnnee>()[r]);
+    }
+    for (const AllocationId r : pop.table<Allocations>().row_ids()) {
+        namespace al = microsim::allocations;
+        out[pop.get<al::Person>()[r].value()].allocations.emplace_back(pop.get<al::Start>()[r], pop.get<al::End>()[r],
+                                                                       pop.get<al::MonthlyAmount>()[r]);
     }
     for (const LegislationLogId l : pop.table<LegislationLog>().row_ids()) {
         out[pop.get<legislation_log::Person>()[l].value()].legislation_log.emplace_back(

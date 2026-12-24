@@ -264,12 +264,26 @@ La tâche 2 ne dépend de rien. Après la tâche 1, les branches 3-4 (moteur) et
     - **Non-régression** : aucune sortie ne change, la règle n'est pas encore appelée.
     - **Vérification** : dev 290/290, tsan 252/252, release 292/292, Catala 82/82 dans les deux modes ; clang 19 : 272 tests rapides. CI verte (`74e7b97`), six jobs.
 
-- [ ] **10. ASPA dans la simulation**
+- [x] **10. ASPA dans la simulation**
   - Nouvelle étape entre `Stage::Legislation` et `Stage::Retirement`, avec un seul module ; table `Allocations`. Le module lit les pensions et n'y écrit rien.
   - Réexamen chaque 1er janvier : registre, comme EAD-029. Le couple se lit dans `Unions`, jamais dans les ménages. Les personnes sans aucune pension sont comprises.
   - Exécuté aussi au rejeu, pour les allocataires de 2020.
   - Sorties : ASPA à part dans les agrégats, jamais ajoutée aux pensions.
   - *Fin* : simulation 2020-2070 à 10⁵ personnes sans échec ; invariants et audit ; couverture (couples à deux allocataires, veuves, personnes sans carrière, allocation qui cesse puis reprend).
+  - *Notes* :
+    - **Module** `AllocationsAspa` (`legislation/module_aspa.hpp`), étape `Stage::Allocations`. Table `Allocations` : une ligne par personne et par période de service. Une allocation qui cesse garde sa ligne, close ; une reprise en ouvre une autre.
+    - **Rejeu** : le module est exécuté une fois, pour les allocataires du 1/1/2020. Leur ancienneté n'est pas reconstituée.
+    - **Leviers** : clés `legislation.reforme_aspa.*` (coefficients sur les deux montants, âge, date d'effet).
+    - **Simulation 2020-2070 à 10⁵ personnes** : sans échec. Allocataires : 822 en 2020 (3,3 % des 65 ans et plus, 157 € par mois en moyenne), 748 en 2030 (4,0 %, 430 €), 223 en 2070 (1,3 %, 894 €), en euros courants. Population synthétique : ces parts ne sont pas des résultats.
+    - **Couverture** (10⁴ personnes) : huit situations sur neuf présentes, dont 28 reprises. **Aucune personne sans carrière** : le générateur donne au moins un emploi à chacun. Ce cas n'est testé que sur des populations construites à la main.
+    - **Tests** : `tests/legislation/test_aspa_simulation.cpp` ; natif comparé à Catala dans `test_aspa.cpp`. L'audit recalcule les allocations en cours.
+    - **Coût à 10⁵ personnes** (natif, 1 thread, deux mesures alternées) : **14,4 et 14,5 s**, contre 13,8 et 13,9 s sans l'ASPA. Avec Catala pour tous les foyers, 16,3 s : le garde-fou de 15 s était dépassé. Le natif écarte donc lui-même les foyers sans droit évident (âge, plafond) et confie les autres à Catala. Marge restante : environ 0,5 s, à surveiller à la tâche 12.
+    - **Défauts volontaires** : pension du partenaire oubliée dans les ressources, plafond d'une personne seule appliqué à un couple par le tri natif ; détectés. Le premier ne l'était pas d'abord par les tests rapides : cas ajouté.
+    - **Laissé à la tâche 11 : la garantie de `compare`.** L'allocation d'une personne ni concernée ni liée peut changer, par la pension de son partenaire. Le test « non-concernés identiques » échouait donc ; il **met l'ASPA à part** (`records_hors_aspa` dans `tests/output/test_paired.cpp`), et `divergence_kind` l'ignore. À remettre dans la comparaison avec le lien du second degré. `compare` refuse encore `legislation.reforme_aspa.*`.
+    - **Audit de la réversion Agirc-Arrco** : fausser une pension y ajoute désormais un écart d'ASPA. Le test le vérifie une fois, puis le met à part.
+    - **Écarts** : EAD-035 complétée (réexamen annuel, salaires de l'année écoulée, chômage indemnisé, stock de 2020).
+    - **Non-régression** : seules s'ajoutent les colonnes `aspa_in_service` et `aspa_monthly_sum` et la table `allocations.csv`. Pensions, droits, départs et trajectoires identiques, aussi à 10⁵ personnes.
+    - **Vérification** : dev 300/300, tsan 262/262, release 302/302, Catala 82/82 dans les deux modes ; clang 19 : contrôle de syntaxe seulement, sans erreur sur les fichiers modifiés vérifiables. CI à lancer, après autorisation de pousser.
 
 - [ ] **11. Contrefactuel sur le minimum contributif**
   - `scenarios/mico_releve.toml` : montant majoré relevé de 100 € par mois (euros de 2020), pour les pensions prenant effet à compter du 1/1/2028.

@@ -491,4 +491,73 @@ ReversionCoverage reversion_coverage(const Population& pop) {
     return out;
 }
 
+std::string_view aspa_case_name(AspaCase c) noexcept {
+    switch (c) {
+        case AspaCase::Seul: return "Seul";
+        case AspaCase::CoupleUnAllocataire: return "CoupleUnAllocataire";
+        case AspaCase::CoupleDeuxAllocataires: return "CoupleDeuxAllocataires";
+        case AspaCase::AvecReversion: return "AvecReversion";
+        case AspaCase::SansPension: return "SansPension";
+        case AspaCase::SansCarriere: return "SansCarriere";
+        case AspaCase::Close: return "Close";
+        case AspaCase::Reprise: return "Reprise";
+        case AspaCase::ServieAuDeces: return "ServieAuDeces";
+    }
+    return {};
+}
+
+AspaCoverage aspa_coverage(const Population& pop) {
+    AspaCoverage out{};
+    const auto add = [&](AspaCase c, bool yes) { out[static_cast<std::size_t>(c)] += yes ? 1U : 0U; };
+    const std::size_t n = pop.size<Persons>();
+    const auto death = pop.get<persons::DeathDate>();
+    std::vector<unsigned char> pensionne(n, 0);
+    std::vector<unsigned char> reversion(n, 0);
+    for (const PensionId r : pop.table<Pensions>().row_ids()) {
+        const PersonId p = pop.get<pensions::Person>()[r];
+        pensionne[p.value()] = 1;
+        if (pop.get<pensions::Kind>()[r] == PensionKind::Reversion) {
+            reversion[p.value()] = 1;
+        }
+    }
+    std::vector<unsigned char> employe(n, 0);
+    for (const EpisodeId e : pop.table<Episodes>().row_ids()) {
+        if (is_employment(pop.get<episodes::State>()[e])) {
+            employe[pop.get<episodes::Person>()[e].value()] = 1;
+        }
+    }
+    const auto lignes = group_by<allocations::Person>(pop.table<Allocations>(), n);
+    std::vector<unsigned char> allocataire(n, 0);  // vivant, période en cours
+    for (const PersonId p : pop.table<Persons>().row_ids()) {
+        std::size_t en_cours = 0;
+        for (const AllocationId r : lignes[p]) {
+            const bool close = pop.get<allocations::End>()[r].has_value();
+            add(AspaCase::Close, close);
+            add(AspaCase::ServieAuDeces, !close && death[p]);
+            en_cours += close ? 0U : 1U;
+        }
+        allocataire[p.value()] = en_cours > 0 && !death[p] ? 1 : 0;
+        const bool servi = !lignes[p].empty();
+        add(AspaCase::Reprise, lignes[p].size() >= 2);
+        add(AspaCase::SansPension, servi && pensionne[p.value()] == 0);
+        add(AspaCase::SansCarriere, servi && pensionne[p.value()] == 0 && employe[p.value()] == 0);
+        add(AspaCase::AvecReversion, allocataire[p.value()] != 0 && reversion[p.value()] != 0);
+    }
+    std::vector<unsigned char> en_couple(n, 0);
+    for (const UnionId u : pop.table<Unions>().row_ids()) {
+        if (pop.get<unions::End>()[u]) {
+            continue;
+        }
+        const std::size_t a = pop.get<unions::PartnerA>()[u].value();
+        const std::size_t b = pop.get<unions::PartnerB>()[u].value();
+        en_couple[a] = en_couple[b] = 1;
+        add(AspaCase::CoupleUnAllocataire, allocataire[a] != allocataire[b]);
+        add(AspaCase::CoupleDeuxAllocataires, allocataire[a] != 0 && allocataire[b] != 0);
+    }
+    for (std::size_t i = 0; i < n; ++i) {
+        add(AspaCase::Seul, allocataire[i] != 0 && en_couple[i] == 0);
+    }
+    return out;
+}
+
 }  // namespace microsim

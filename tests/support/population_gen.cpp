@@ -409,6 +409,12 @@ DroitsReversionId add_droits_reversion(Population& pop, PersonId p, PersonId def
         Field<droits_reversion::MontantReduit>{Cents{0}}, Field<droits_reversion::ServiAnnee>{Cents{0}});
 }
 
+AllocationId add_allocation(Population& pop, PersonId p, Date start, Cents monthly_amount, std::optional<Date> end) {
+    return pop.table<Allocations>().append(Field<allocations::Person>{p}, Field<allocations::Start>{start},
+                                           Field<allocations::End>{end},
+                                           Field<allocations::MonthlyAmount>{end ? Cents{0} : monthly_amount});
+}
+
 AlignmentLogId add_alignment_log(Population& pop, Year year, DemographicEvent event, Sex sex, int age_min,
                                  int age_max, Count target, double theta) {
     return pop.table<AlignmentLog>().append(

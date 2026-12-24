@@ -13,6 +13,7 @@
 #include "microsim/engine/departure.hpp"
 #include "microsim/engine/view.hpp"
 #include "microsim/legislation/audit.hpp"
+#include "microsim/legislation/module_aspa.hpp"
 #include "microsim/legislation/module_rg.hpp"
 #include "microsim/population/coverage.hpp"
 #include "microsim/population/replay.hpp"
@@ -82,9 +83,10 @@ TEST_CASE("simulation complète 2020-2070, 10⁴ individus : aucune violation, a
     const Births births{params, bounds};
     const HouseholdDynamics households{params, bounds};
     const legislation::LegislationRg legislation{ctx};
+    const legislation::AllocationsAspa allocations{ctx};
     const TauxPlein taux_plein{params.departure, ctx};
 
-    std::array<double, 10> t{};  // a, b2, e, f, validate, validate_droits, audit, b1, b1 bis, b3
+    std::array<double, 11> t{};  // a, b2, e, f, validate, validate_droits, audit, b1, b1 bis, b3, e bis
     for (Year y = 2020y; y <= 2070y; y += years{1}) {
         const YearContext yc{y, kSeed};
         const std::size_t log_before = pop.size<LegislationLog>();
@@ -100,6 +102,8 @@ TEST_CASE("simulation complète 2020-2070, 10⁴ individus : aucune violation, a
         households.run(View<HouseholdDynamics::access>{pop}, yc);
         auto c2 = Clock::now();
         legislation.run(View<legislation::LegislationRg::access>{pop}, yc);
+        const auto c3_rg = Clock::now();
+        allocations.run(View<legislation::AllocationsAspa::access>{pop}, yc);
         auto c3 = Clock::now();
         taux_plein.run(View<TauxPlein::access>{pop}, yc);
         auto c4 = Clock::now();
@@ -120,7 +124,8 @@ TEST_CASE("simulation complète 2020-2070, 10⁴ individus : aucune violation, a
         t[8] += secs(c1_matching - c1_unions);
         t[1] += secs(c1_births - c1_matching);
         t[9] += secs(c2 - c1_births);
-        t[2] += secs(c3 - c2);
+        t[2] += secs(c3_rg - c2);
+        t[10] += secs(c3 - c3_rg);
         t[3] += secs(c4 - c3);
         t[4] += secs(c5 - c4);
         t[5] += secs(c6 - c5);
@@ -174,7 +179,7 @@ TEST_CASE("simulation complète 2020-2070, 10⁴ individus : aucune violation, a
     std::ostringstream report;
     report << "threads " << omp_get_max_threads() << " ; personnes " << persons_t0 << " (T0) → " << n
            << " (2071), droits " << pop.size<DroitsRg>() << ", pensions " << pop.size<Pensions>() << "\n"
-           << "rejeu " << replay_s << " s ; a " << t[0] << " s, b1 " << t[7] << " s, b1 bis " << t[8] << " s, b2 " << t[1] << " s, b3 " << t[9] << " s, e " << t[2] << " s, f " << t[3]
+           << "rejeu " << replay_s << " s ; a " << t[0] << " s, b1 " << t[7] << " s, b1 bis " << t[8] << " s, b2 " << t[1] << " s, b3 " << t[9] << " s, e " << t[2] << " s, e bis " << t[10] << " s, f " << t[3]
            << " s ; validate " << t[4] << " s, validate_droits " << t[5] << " s, audit annuel " << t[6]
            << " s ; audit complet " << full_s << " s\n"
            << "départs 2020-2070 : " << departures << ", dont avec décote (projection démentie) " << with_decote
@@ -193,6 +198,19 @@ TEST_CASE("simulation complète 2020-2070, 10⁴ individus : aucune violation, a
         if (slow_test_size(10) == 10) {
             INFO(reversion_case_name(cas));
             CHECK(rv[c] > 0);
+        }
+    }
+    // Situations d'ASPA.
+    const AspaCoverage aspa = aspa_coverage(pop);
+    report << "\nASPA :";
+    for (std::size_t c = 0; c < kAspaCaseCount; ++c) {
+        const auto cas = static_cast<AspaCase>(c);
+        report << " " << aspa_case_name(cas) << " " << aspa[c];
+        // Le générateur donne au moins un emploi à chacun : les personnes sans carrière
+        // sont testées sur des populations construites (test_aspa_simulation.cpp).
+        if (slow_test_size(10) == 10 && cas != AspaCase::SansCarriere) {
+            INFO(aspa_case_name(cas));
+            CHECK(aspa[c] > 0);
         }
     }
     WARN(report.str());

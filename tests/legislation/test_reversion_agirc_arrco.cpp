@@ -567,8 +567,12 @@ TEST_CASE("réversion Agirc-Arrco : audit et invariants", "[fast][legislation][r
     pop = rejouer(std::move(pop));
     const PensionId servie = ligne(pop, veuve, mari).value();
     const PensionId eteinte = ligne(pop, remariee, mari2).value();
+    // L'audit recalcule l'ASPA sur les pensions stockées : une pension faussée y ajoute un
+    // écart d'ASPA, vérifié une fois ci-dessous et mis à part ensuite.
     const auto audit = [&](AuditScope scope = AuditScope{}) {
-        return audit_legislation(pop, reference_legislation(), scope);
+        auto ecarts = audit_legislation(pop, reference_legislation(), scope);
+        std::erase_if(ecarts, [](const AuditFinding& f) { return f.kind == AuditKind::AllocationMismatch; });
+        return ecarts;
     };
     using Ecarts = std::vector<AuditFinding>;
     const Ecarts ecart{{AuditKind::ReversionAgircArrcoMismatch, veuve, 2012y}};
@@ -577,6 +581,8 @@ TEST_CASE("réversion Agirc-Arrco : audit et invariants", "[fast][legislation][r
     SECTION("montant en cours") {
         pop.get_mut<pensions::MonthlyAmount>()[servie] += Cents{1};
         CHECK(audit() == ecart);
+        CHECK(audit_legislation(pop, reference_legislation()) ==
+              Ecarts{ecart.front(), {AuditKind::AllocationMismatch, veuve, 2020y}});
         CHECK(audit(AuditScope::only(2012y)) == ecart);
         CHECK(audit(AuditScope::only(2013y)).empty());
     }

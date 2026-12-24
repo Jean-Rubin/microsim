@@ -18,6 +18,10 @@
 //   - chaque droit à réversion et chaque pension de réversion = cycle rejoué année par
 //     année depuis le décès de l'assuré (reversion_rg.hpp), sur des droits propres
 //     eux-mêmes recalculés ; aucune ligne en trop ni en moins ;
+//   - chaque allocation en cours au 1er janvier de la date d'observation (J3, tâche 10) =
+//     ASPA recalculée pour chaque personne sur les pensions stockées (elles-mêmes auditées),
+//     l'union en cours et les salaires de l'année écoulée ; aucune en trop ni en moins. Les
+//     périodes closes ne sont vérifiées que par l'audit de l'année où elles ont été servies ;
 //   - aucune de ces liquidations ne renvoie « droit non ouvert » : c'est le
 //     contrôle de l'âge minimal légal par génération, que validate ne peut pas
 //     faire sans la législation.
@@ -60,6 +64,7 @@ enum class AuditKind : std::uint8_t {
     ReversionMismatch,   ///< droit ou pension de réversion différent du recalcul, en trop ou absent (J2, tâche 9)
     PensionAgircArrcoMismatch,  ///< pension Agirc-Arrco différente du recalcul, en trop ou absente (J3, tâche 6)
     ReversionAgircArrcoMismatch,  ///< réversion Agirc-Arrco différente du recalcul, en trop ou absente (J3, tâche 8)
+    AllocationMismatch,  ///< ASPA différente du recalcul, en trop ou absente (J3, tâche 10)
     LiquidationRefusee,  ///< droit non ouvert à la date d'effet d'une pension
     Echec,               ///< le backend a échoué sur le recalcul
 };
@@ -67,7 +72,8 @@ enum class AuditKind : std::uint8_t {
 struct AuditFinding {
     AuditKind kind;
     PersonId person;
-    Year year;  ///< année de la ligne de droits, de la date d'effet de la pension, ou du décès de l'assuré
+    Year year;  ///< année de la ligne de droits, de la date d'effet de la pension, ou du décès de l'assuré ;
+              ///< pour une allocation, année du 1er janvier où elle est due
 
     friend bool operator==(const AuditFinding&, const AuditFinding&) = default;
 };

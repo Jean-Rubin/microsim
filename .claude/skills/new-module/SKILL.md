@@ -5,7 +5,7 @@ description: Ajouter un module de simulation (comportemental, démographique, al
 
 # Ajouter un module de simulation
 
-1. **Situer le module** dans la boucle annuelle de SPEC.md § 2, c'est-à-dire choisir son étape : `Stage::Transitions` (a), `Unions` (b1), `Matching` (b1 bis), `DatedEvents` (b2), `Households` (b3), `Alignment` (c), `AnnualSummary` (d), `Legislation` (e) ou `Retirement` (f).
+1. **Situer le module** dans la boucle annuelle de SPEC.md § 2, c'est-à-dire choisir son étape : `Stage::Transitions` (a), `Unions` (b1), `Matching` (b1 bis), `DatedEvents` (b2), `Households` (b3), `Alignment` (c), `AnnualSummary` (d), `Legislation` (e), `Allocations` (e bis) ou `Retirement` (f).
 2. **Déclarer ses accès** dans le module, qui est une struct sans état mutable :
 
    ```cpp

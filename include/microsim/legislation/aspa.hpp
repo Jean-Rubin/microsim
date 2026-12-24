@@ -1,0 +1,61 @@
+#pragma once
+
+// ASPA d'un ensemble de foyers, à une date commune (J3, tâche 10). Le module (étape
+// Allocations) et l'audit remplissent ce lot, chacun par sa propre traversée.
+//
+// Traitement des ressources (EAD-035) : pensions mensuelles de la date de calcul, et
+// revenus d'activité de l'année civile écoulée, pour le foyer entier.
+
+#include "microsim/engine/bilan.hpp"
+#include "microsim/legislation/lots_rg.hpp"
+#include "microsim/types.hpp"
+
+#include <cstddef>
+#include <optional>
+#include <span>
+#include <vector>
+
+namespace microsim::legislation {
+
+struct FoyerAspa {
+    PersonId person;
+    Date naissance;
+    std::optional<Date> naissance_partenaire;  ///< absente : personne seule
+    Cents pensions;                            ///< mensuelles, du foyer
+    Cents revenus_activite;                    ///< de l'année écoulée, du foyer
+};
+
+/// La personne a l'âge à partir duquel son foyer est examiné à la date `calcul`.
+[[nodiscard]] constexpr bool age_examen_aspa(Date naissance, Date calcul) noexcept {
+    return add_years(naissance, kAgeExamenAspa) <= calcul;
+}
+
+/// Salaires d'une personne pendant l'année civile `annee`, en euros courants.
+[[nodiscard]] Cents revenus_activite_aspa(const ContexteRg& ctx, const EpisodeColumns& ep,
+                                          std::span<const EpisodeId> eps, Year annee);
+
+class LotAspa {
+public:
+    explicit LotAspa(Date calcul) noexcept : calcul_{calcul} {}
+
+    void ajouter(const FoyerAspa& f);
+    [[nodiscard]] BatchResult executer(const ContexteRg& ctx);
+
+    [[nodiscard]] std::size_t size() const noexcept { return person_.size(); }
+    [[nodiscard]] PersonId person(std::size_t i) const noexcept { return person_[i]; }
+    /// Montants mensuels, nuls sans droit.
+    [[nodiscard]] Cents allocation(std::size_t i) const noexcept { return allocation_[i]; }
+    [[nodiscard]] Cents allocation_partenaire(std::size_t i) const noexcept { return partenaire_[i]; }
+
+private:
+    Date calcul_;
+    std::vector<PersonId> person_;
+    std::vector<Date> naissance_;
+    std::vector<std::optional<Date>> naissance_partenaire_;
+    std::vector<Cents> pensions_;
+    std::vector<Cents> revenus_;
+    std::vector<Cents> allocation_;
+    std::vector<Cents> partenaire_;
+};
+
+}  // namespace microsim::legislation

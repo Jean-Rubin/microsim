@@ -136,6 +136,17 @@ backend = "catala"
 # points retranchés chaque année à l'évolution de la valeur de service, cent-millièmes — entier (cent-millièmes) (facultatif)
 # sous_indexation =
 
+# variables contexte de l'ASPA ; absente : droit en vigueur
+[legislation.reforme_aspa]
+# date d'effet de tous les leviers ci-dessous, un 1er janvier, après T0 (obligatoire avec l'un d'eux) — date (AAAA-MM-JJ) (facultatif)
+# effet_a_partir_du =
+# multiplie le montant et le plafond d'une personne seule, cent-millièmes (inchangés = 100000) — entier (cent-millièmes) (facultatif)
+# coefficient_montant_seul =
+# multiplie le montant et le plafond d'un couple, cent-millièmes (inchangés = 100000) — entier (cent-millièmes) (facultatif)
+# coefficient_montant_couple =
+# âge d'ouverture, en mois (65 ans = 780 ; au moins 720) — entier (mois) (facultatif)
+# age =
+
 # alignement démographique
 [alignment]
 # origine des cibles — chaîne parmi {"none", "fictive", "file"}
@@ -156,7 +167,7 @@ audit = "none"
 
 # sorties
 [output]
-# tables du panel individuel (vide : pas de panel) — tableau de chaîne parmi {"persons", "unions", "filiations", "episodes", "droits_rg", "droits_agirc_arrco", "pensions", "droits_reversion"}
+# tables du panel individuel (vide : pas de panel) — tableau de chaîne parmi {"persons", "unions", "filiations", "episodes", "droits_rg", "droits_agirc_arrco", "pensions", "droits_reversion", "allocations"}
 panel = []
 # compression Parquet — chaîne parmi {"zstd", "none"}
 compression = "zstd"

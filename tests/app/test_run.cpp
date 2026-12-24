@@ -35,7 +35,7 @@ std::string small_scenario() {
            "hypotheses_macro = \"" MICROSIM_PARAMS_DIR "/hypotheses_macro.csv\"\n"
            "[alignment]\nsource = \"fictive\"\n"
            "[output]\npanel = [\"persons\", \"unions\", \"filiations\", \"episodes\", \"droits_rg\", "
-           "\"droits_agirc_arrco\", \"pensions\"]\n";
+           "\"droits_agirc_arrco\", \"pensions\", \"allocations\"]\n";
 }
 
 app::RunResult run_ok(const fs::path& scenario, const fs::path& out, int threads, std::vector<std::string> sets = {}) {
@@ -95,7 +95,7 @@ TEST_CASE("run : deux exécutions, 1 et 4 threads, donnent les mêmes octets", "
 
     const std::vector<std::string> files = output_paths(a.manifest);
     REQUIRE(files == output_paths(b.manifest));
-    CHECK(files.size() == 1 + 2 * 7 + 4 + 1);  // canonique, panel × réplications, 4 tables, pensions annuelles
+    CHECK(files.size() == 1 + 2 * 8 + 4 + 1);  // canonique, panel × réplications, 4 tables, pensions annuelles
     for (const std::string& f : files) {
         INFO(f);
         CHECK(read_bytes(a.run_dir / f) == read_bytes(b.run_dir / f));
@@ -109,7 +109,7 @@ TEST_CASE("run : deux exécutions, 1 et 4 threads, donnent les mêmes octets", "
     auto agg = output::read_parquet(a.run_dir / "aggregates.parquet");
     REQUIRE(agg.has_value());
     const auto& t = agg->table;
-    REQUIRE(t.columns.size() == 25);
+    REQUIRE(t.columns.size() == 27);
     CHECK(t.columns[0].name == "scenario");
     CHECK(std::get<output::DictData>(t.columns[0].values).dictionary == std::vector<std::string>{"petit"});
     const auto& rep = std::get<output::Int32Data>(t.columns[1].values).v;

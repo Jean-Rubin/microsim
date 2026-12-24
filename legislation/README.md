@@ -137,6 +137,8 @@ L'adaptateur C++ (`src/legislation/`) est le seul code qui inclut les en-têtes 
 
 `ServicePoints` (montant mensuel d'une pension en points, `agirc_arrco/aa_liquidation.catala_fr`) a aussi un double natif, `src/legislation/native_agirc_arrco.cpp` : une ligne par pension et par année, pour un calcul de trois produits. Mêmes règles ; test différentiel dans `tests/legislation/test_agirc_arrco.cpp`. La valeur du point, réforme comprise, reste calculée par Catala, une fois par lot.
 
+`Allocation` (ASPA, `commun/aspa.catala_fr`) n'a pas de double complet : `src/legislation/native_aspa.cpp` reprend seulement les deux conditions qui rendent l'allocation nulle à coup sûr (aucun membre n'a l'âge requis, ou les pensions atteignent le plafond) et confie les autres foyers à Catala. Test différentiel dans `tests/legislation/test_aspa.cpp`.
+
 ## Règles
 
 Voir `.claude/rules/legislation.md` et le skill `cas-type`.

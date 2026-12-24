@@ -3,7 +3,7 @@
 // Backend natif de la législation (SPEC.md § 7.3, décision de la tâche 12) :
 // la liquidation du régime général (LiquidationRg) réécrite en C++ avec des
 // entiers, et le montant annuel des pensions Agirc-Arrco (ServicePoints ; J3, tâche 6) ;
-// toutes les autres familles sont déléguées au backend Catala.
+// l'ASPA n'écarte que les foyers sans droit (J3, tâche 10) ; toutes les autres familles sont déléguées au backend Catala.
 //
 // Catala reste la source du droit : legislation/regime_general/
 // rg_liquidation.catala_fr et rg_parametres.catala_fr. Ce code les suit règle
@@ -54,8 +54,9 @@ public:
                                                     const ReversionAgircArrcoOut& out) const {
         return catala_.reversion_agirc_arrco(in, out);
     }
-    /// Déléguée à Catala : une ligne par foyer.
-    [[nodiscard]] BatchResult aspa(const AspaIn& in, const AspaOut& out) const { return catala_.aspa(in, out); }
+    /// Native pour les seuls foyers sans droit évident, dont l'allocation est nulle
+    /// (src/legislation/native_aspa.cpp) ; tous les autres sont confiés à Catala.
+    [[nodiscard]] BatchResult aspa(const AspaIn& in, const AspaOut& out) const;
     /// Déléguée au backend Catala.
     [[nodiscard]] BatchResult enfants_rg(const EnfantsRgIn& in, const EnfantsRgOut& out) const {
         return catala_.enfants_rg(in, out);

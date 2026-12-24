@@ -21,6 +21,8 @@
 // retirer après coup les épisodes postérieurs à un départ découvert à l'étape e).
 // J3, tâche 3 : l'étape f est un emplacement à variantes (DepartureSlot), choisi par
 // departure.module du scénario.
+// J3, tâche 10 : AllocationsAspa (e bis) lit les pensions que LegislationRg vient d'écrire.
+// Aucun module ne lit la table Allocations.
 
 #include "microsim/engine/births.hpp"
 #include "microsim/engine/departure.hpp"
@@ -30,6 +32,7 @@
 #include "microsim/engine/schedule.hpp"
 #include "microsim/engine/transitions.hpp"
 #include "microsim/legislation/lots_rg.hpp"
+#include "microsim/legislation/module_aspa.hpp"
 #include "microsim/legislation/module_rg.hpp"
 #include "microsim/population/population.hpp"
 #include "microsim/population/schema.hpp"
@@ -69,7 +72,8 @@ using AnnualSchedule =
     Schedule<InitialColumns, Step<Stage::Transitions, Transitions>, Step<Stage::Unions, MarcheMatrimonial>,
              Step<Stage::Matching, PartnerMatching>,
              Step<Stage::DatedEvents, Births>, Step<Stage::Households, HouseholdDynamics>,
-             Step<Stage::Legislation, legislation::LegislationRg>, Step<Stage::Retirement, DepartureSlot>>;
+             Step<Stage::Legislation, legislation::LegislationRg>,
+             Step<Stage::Allocations, legislation::AllocationsAspa>, Step<Stage::Retirement, DepartureSlot>>;
 
 /// Exécuteur du registre de production.
 using AnnualScheduler = Scheduler<AnnualSchedule>;
@@ -83,7 +87,8 @@ using AnnualScheduler = Scheduler<AnnualSchedule>;
     return AnnualScheduler{Transitions{params}, MarcheMatrimonial{params},
                            PartnerMatching{params, bounds}, Births{params, bounds},
                            HouseholdDynamics{params, bounds},
-                           legislation::LegislationRg{legislation}, make_departure(params.departure, legislation)};
+                           legislation::LegislationRg{legislation}, legislation::AllocationsAspa{legislation},
+                           make_departure(params.departure, legislation)};
 }
 
 }  // namespace microsim

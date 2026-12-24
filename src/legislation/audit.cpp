@@ -3,6 +3,7 @@
 #include "microsim/calendar.hpp"
 #include "microsim/engine/bilan.hpp"
 #include "microsim/legislation/agirc_arrco.hpp"
+#include "microsim/legislation/aspa.hpp"
 #include "microsim/legislation/droits_propres.hpp"
 #include "microsim/legislation/reversion_agirc_arrco.hpp"
 #include "microsim/legislation/reversion_rg.hpp"
@@ -473,6 +474,74 @@ void audit_reversions_agirc_arrco(const Population& pop, const ContexteRg& ctx, 
     }
 }
 
+/// Allocations en cours à la date d'observation. Chaque personne est recalculée pour
+/// elle-même, comme premier membre de son foyer ; un couple l'est donc deux fois.
+void audit_allocations(const Population& pop, const ContexteRg& ctx, const EpisodeColumns& ep,
+                       const GroupIndex<PersonId, EpisodeId>& ep_groups, std::vector<AuditFinding>& out) {
+    const std::size_t n = pop.size<Persons>();
+    const Date calcul = pop.as_of();
+    const Year annee = pop.first_unsimulated_year();
+    const auto birth = pop.get<persons::BirthDate>();
+    const auto death = pop.get<persons::DeathDate>();
+    const auto amount = pop.get<pensions::MonthlyAmount>();
+    const auto pensions_de = group_by<pensions::Person>(pop.table<Pensions>(), n);
+    const auto unions_de = group_by<unions::PartnerA, unions::PartnerB>(pop.table<Unions>(), n);
+    const auto partenaire = [&](PersonId p) {
+        for (const UnionId u : unions_de[p]) {
+            const std::optional<Date> fin = pop.get<unions::End>()[u];
+            if (pop.get<unions::Start>()[u] < calcul && (!fin || *fin > calcul)) {
+                const PersonId a = pop.get<unions::PartnerA>()[u];
+                return std::optional<PersonId>{a == p ? pop.get<unions::PartnerB>()[u] : a};
+            }
+        }
+        return std::optional<PersonId>{};
+    };
+    LotAspa lot{calcul};
+    for (const PersonId p : pop.table<Persons>().row_ids()) {
+        if (!vivant_le(death[p], calcul)) {
+            continue;
+        }
+        FoyerAspa f{.person = p, .naissance = birth[p], .naissance_partenaire = {}, .pensions = Cents{0},
+                    .revenus_activite = Cents{0}};
+        const auto compter = [&](PersonId q) {
+            for (const PensionId r : pensions_de[q]) {
+                f.pensions += amount[r];
+            }
+            f.revenus_activite += revenus_activite_aspa(ctx, ep, ep_groups[q], annee - std::chrono::years{1});
+        };
+        compter(p);
+        if (const std::optional<PersonId> q = partenaire(p)) {
+            f.naissance_partenaire = birth[*q];
+            compter(*q);
+        }
+        if (age_examen_aspa(birth[p], calcul)) {
+            lot.ajouter(f);
+        }
+    }
+    std::vector<unsigned char> failed(n, 0);
+    record(lot.executer(ctx), lot, annee, failed, out);
+    std::vector<Cents> attendu(n, Cents{0});
+    for (std::size_t i = 0; i < lot.size(); ++i) {
+        attendu[lot.person(i).value()] = lot.allocation(i);
+    }
+    const auto& al = pop.table<Allocations>();
+    const auto lignes = group_by<allocations::Person>(al, n);
+    for (const PersonId p : pop.table<Persons>().row_ids()) {
+        if (!vivant_le(death[p], calcul) || failed[p.value()] != 0) {
+            continue;
+        }
+        Cents servi{0};
+        for (const AllocationId r : lignes[p]) {
+            if (!al.get<allocations::End>()[r]) {
+                servi += al.get<allocations::MonthlyAmount>()[r];
+            }
+        }
+        if (servi != attendu[p.value()]) {
+            out.push_back({AuditKind::AllocationMismatch, p, annee});
+        }
+    }
+}
+
 }  // namespace
 
 std::vector<AuditFinding> audit_legislation(const Population& pop, const ContexteRg& ctx, AuditScope scope) {
@@ -627,6 +696,11 @@ std::vector<AuditFinding> audit_legislation(const Population& pop, const Context
     // 3. Réversion.
     audit_reversions(pop, ctx, scope, ep, ep_groups, droits, out);
     audit_reversions_agirc_arrco(pop, ctx, scope, droits, out);
+
+    // 4. ASPA : seule la dernière année a encore sa situation dans les tables.
+    if (!scope.year || *scope.year == as_of_year - std::chrono::years{1}) {
+        audit_allocations(pop, ctx, ep, ep_groups, out);
+    }
 
     std::ranges::sort(out, [](const AuditFinding& a, const AuditFinding& b) {
         if (a.person != b.person) {

@@ -120,7 +120,7 @@ template <class S, class Modules>
 
 /// Où commence la divergence d'une personne entre les deux scénarios.
 enum class DivergenceKind : std::uint8_t {
-    None,                  ///< trajectoires identiques (épisodes, droits, pensions, décès)
+    None,                  ///< trajectoires identiques (épisodes, droits, pensions, décès), ASPA mise à part
     AtReferenceDeparture,  ///< première différence le jour où la référence part en retraite
     LegislationOnly,       ///< épisodes identiques, droits, pensions ou réversions servies différents
     Other,                 ///< ailleurs : la référence n'est pas dans un état absorbant
@@ -170,6 +170,10 @@ struct PairedPerson {
 /// dépend que des dates de mariage et de décès des autres). Une réforme de la réversion
 /// ne lie donc personne. Si une règle se met à lire la réversion d'autrui, il faut fermer
 /// la relation de proche en proche.
+///
+/// L'ASPA est hors de ce champ jusqu'à la tâche 11 de J3 : elle dépend de toutes les
+/// pensions du partenaire, réversions comprises. L'allocation d'une personne ni concernée
+/// ni liée peut donc différer, sans que les écarts appariés le montrent.
 struct ReformScope {
     std::optional<Date> born_from;       ///< absente : personne à ce titre
     std::optional<Date> reversion_from;  ///< absente : personne à ce titre
