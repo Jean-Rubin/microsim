@@ -8,7 +8,8 @@
 //     réforme absents ou quelconques ;
 //   - repli sur Catala quand un calcul dépasse 128 bits ;
 //   - simulation complète 2020-2070 avec chacun des deux backends : populations
-//     identiques au bit près (droit en vigueur et réforme de la tâche 11).
+//     identiques au bit près (droit en vigueur, réforme de la tâche 11, réforme de
+//     l'acquisition Agirc-Arrco).
 //
 // Les cas types du régime général passent aussi par les deux backends
 // (test_regime_general.cpp).
@@ -453,6 +454,19 @@ TEST_CASE("backend natif : simulation complète identique au bit près", "[slow]
     SECTION("réforme « âge d'ouverture + 1 an » (tâche 11)") {
         const TestLegislation catala{aod_plus_1an()};
         const NativeTestLegislation natif{aod_plus_1an()};
+        const Population c = simule(initial, catala);
+        const Population n = simule(initial, natif);
+        INFO(first_difference(c, n));
+        CHECK(first_difference(c, n).empty());
+    }
+    SECTION("réforme de l'acquisition Agirc-Arrco : taux et valeur d'achat") {
+        ReformeAgircArrco r;
+        r.effet_a_partir_du = date(2028, 1, 1);
+        r.taux_tranche_1 = Taux{7'000};
+        r.taux_tranche_2 = Taux{18'000};
+        r.coefficient_valeur_achat = Taux{110'000};
+        const TestLegislation catala{{}, test_hypotheses(), r};
+        const NativeTestLegislation natif{{}, test_hypotheses(), r};
         const Population c = simule(initial, catala);
         const Population n = simule(initial, natif);
         INFO(first_difference(c, n));

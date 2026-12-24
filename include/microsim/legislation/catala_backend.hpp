@@ -33,6 +33,10 @@ public:
     [[nodiscard]] BatchResult acquisition_agirc_arrco(Year annee, const AcquisitionAgircArrcoIn& in,
                                                       const AcquisitionAgircArrcoOut& out) const;
 
+    /// Valeur d'achat du point de l'année `annee`, levier de réforme compris ; calculée une
+    /// fois par lot d'acquisition. Valeur absente des barèmes : MissingBareme.
+    [[nodiscard]] std::expected<ValeurPoint, LegislationError> valeur_achat_appliquee(Year annee) const;
+
     /// Coefficient d'anticipation et points de majoration à la date d'effet de chaque ligne
     /// (ANI, art. 84, 85, 93 et 94), avec la valeur du point et le plafond en vigueur ce
     /// jour-là, sans levier de réforme. Valeur absente des barèmes : MissingBareme pour cette personne.

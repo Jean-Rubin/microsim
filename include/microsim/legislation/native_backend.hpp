@@ -2,14 +2,17 @@
 
 // Backend natif de la législation (SPEC.md § 7.3, décision de la tâche 12) :
 // la liquidation du régime général (LiquidationRg) réécrite en C++ avec des
-// entiers, et le montant annuel des pensions Agirc-Arrco (ServicePoints ; J3, tâche 6) ;
-// l'ASPA n'écarte que les foyers sans droit (J3, tâche 10) ; toutes les autres familles sont déléguées au backend Catala.
+// entiers, ainsi que l'acquisition des points Agirc-Arrco (AcquisitionPoints ; J4, tâche 1)
+// et le montant annuel de ces pensions (ServicePoints ; J3, tâche 6) ; l'ASPA n'écarte que
+// les foyers sans droit (J3, tâche 10) ; toutes les autres familles sont déléguées au
+// backend Catala.
 //
-// Catala reste la source du droit : legislation/regime_general/
-// rg_liquidation.catala_fr et rg_parametres.catala_fr. Ce code les suit règle
-// par règle, et doit donner exactement les mêmes sorties et les mêmes échecs
-// (test différentiel tests/legislation/test_native_backend.cpp). Toute
-// modification du droit se fait d'abord en Catala, avec ses cas types.
+// Catala reste la source du droit : legislation/regime_general/ (rg_liquidation.catala_fr,
+// rg_parametres.catala_fr) et legislation/agirc_arrco/ (aa_acquisition.catala_fr,
+// aa_liquidation.catala_fr). Ce code les suit règle par règle, et doit donner exactement
+// les mêmes sorties et les mêmes échecs (tests différentiels
+// tests/legislation/test_native_backend.cpp et test_agirc_arrco.cpp). Toute modification du
+// droit se fait d'abord en Catala, avec ses cas types.
 
 #include "microsim/legislation/backend.hpp"
 #include "microsim/legislation/baremes_rg.hpp"
@@ -29,11 +32,11 @@ public:
         return catala_.acquisition_rg(annee, in, out);
     }
 
-    /// Déléguée au backend Catala.
+    /// Native (src/legislation/native_agirc_arrco.cpp) ; mêmes résultats et mêmes erreurs
+    /// que Catala, à qui la valeur d'achat du point est demandée une fois par lot. Un lot dont
+    /// une ligne sort du domaine de la règle lui est confié en entier.
     [[nodiscard]] BatchResult acquisition_agirc_arrco(Year annee, const AcquisitionAgircArrcoIn& in,
-                                                      const AcquisitionAgircArrcoOut& out) const {
-        return catala_.acquisition_agirc_arrco(annee, in, out);
-    }
+                                                      const AcquisitionAgircArrcoOut& out) const;
 
     /// Déléguée au backend Catala.
     [[nodiscard]] BatchResult liquidation_agirc_arrco(const LiquidationAgircArrcoIn& in,

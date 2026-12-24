@@ -24,9 +24,10 @@
 #              réversion et les trimestres pour enfants (docs/mesures-catala-J2.md)
 #   j3         clôture du J3 : les mêmes simulations, avec l'Agirc-Arrco, le minimum et
 #              l'ASPA, puis HasardCale à part et un profil perf (docs/mesures-catala-J3.md)
+#   j4         clôture du J4 : les mêmes mesures que j3 (docs/mesures-catala-J4.md)
 #
-# Données brutes : docs/mesures-catala-J1/, ou MICROSIM_BENCH_OUT (les étapes j2 et j3
-# écrivent toujours dans docs/mesures-catala-J2/ et -J3/). Conditions à respecter (WSL2) :
+# Données brutes : docs/mesures-catala-J1/, ou MICROSIM_BENCH_OUT (les étapes j2, j3 et j4
+# écrivent toujours dans docs/mesures-catala-J2/, -J3/ et -J4/). Conditions à respecter (WSL2) :
 # secteur branché, mode Windows « Performances optimales », autres applications
 # fermées ; consigner le mode dans MICROSIM_POWER_MODE (relevé par l'étape env).
 set -euo pipefail
@@ -247,10 +248,11 @@ simulations_de_cloture() {
 # Clôture du J2 : familles ajoutées, enfants et réversion.
 step_j2() { simulations_de_cloture docs/mesures-catala-J2; }
 
-# Clôture du J3 : familles ajoutées, Agirc-Arrco, minimum et ASPA. HasardCale à part :
-# le garde-fou porte sur TauxPlein, le module de la référence.
-step_j3() {
-  simulations_de_cloture docs/mesures-catala-J3
+# Clôture depuis le J3 : HasardCale à part (le garde-fou porte sur TauxPlein, le module de
+# la référence), puis un profil perf.
+#   cloture_complete <dossier de sortie>
+cloture_complete() {
+  simulations_de_cloture "$1"
   local d
   d=$(mktemp -d)
   printf 'extends = "%s"\nname = "hasard_cale"\n\n[departure]\nmodule = "hasard_cale"\n' \
@@ -263,6 +265,12 @@ step_j3() {
   cmake --build --preset profile --target microsim_sim_profile
   step_perf native
 }
+
+# Clôture du J3 : familles ajoutées, Agirc-Arrco, minimum et ASPA.
+step_j3() { cloture_complete docs/mesures-catala-J3; }
+
+# Clôture du J4 : familles ajoutées, fonction publique et RAFP.
+step_j4() { cloture_complete docs/mesures-catala-J4; }
 
 steps=("$@")
 if [ ${#steps[@]} -eq 0 ]; then

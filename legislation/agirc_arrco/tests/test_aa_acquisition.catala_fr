@@ -281,19 +281,29 @@ champ d'application TestArrondi:
 ## Cas 7 : leviers de réforme
 
 Réforme fictive : taux de la tranche 1 porté à 7 %, valeur d'achat majorée de 10 %.
-Salaire du cas 1, 30 000 €.
+Salaire du cas 1, 30 000 €. La valeur d'achat se calcule d'abord, une fois pour
+toute l'année (`ValeurAchatAppliquee`).
 
-- valeur d'achat = 20,1877 × 1,1 = 22,20647 → 22,2065 € ;
+- valeur d'achat = 20,1877 × 1,1 = 22,20647 → 22,2065 € ; sans levier, 20,1877 € ;
 - points = 30 000 × 7 % / 22,2065 = 2 100 / 22,2065 = 94,5669… → 94,57.
 
 ```catala-metadata
 #[test]
 déclaration champ d'application TestLeviers:
+  résultat sans_levier contenu Aa_acquisition.ValeurAchatAppliquee
+  résultat relevee contenu Aa_acquisition.ValeurAchatAppliquee
   résultat a contenu Aa_acquisition.AcquisitionPoints
 ```
 
 ```catala
 champ d'application TestLeviers:
+  définition sans_levier égal à résultat de Aa_acquisition.ValeurAchatAppliquee avec {
+    -- valeur_achat: 20,1877
+  }
+  définition relevee égal à résultat de Aa_acquisition.ValeurAchatAppliquee avec {
+    -- valeur_achat: 20,1877
+    -- coefficient_valeur_achat: 1,1
+  }
   définition a égal à résultat de Aa_acquisition.AcquisitionPoints avec {
     -- salaire_annuel: 30 000 €
     -- jours_emploi: 365
@@ -301,9 +311,10 @@ champ d'application TestLeviers:
     -- jours_chomage_indemnise: 0
     -- jours_de_l_annee: 365
     -- plafond_annuel: 48 060 €
-    -- valeur_achat: 20,1877
+    -- valeur_achat: relevee.valeur
     -- taux_tranche_1: 7 %
-    -- coefficient_valeur_achat: 1,1
   }
+  assertion (sans_levier.valeur = 20,1877)
+  assertion (relevee.valeur = 22,2065)
   assertion (a.points_tranche_1 = 94,57)
 ```

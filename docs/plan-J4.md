@@ -84,11 +84,29 @@ Les tâches 1 et 2 sont indépendantes. 7, 8 et 9 modifient `module_rg.cpp` : l'
 
 ## Tâches
 
-- [ ] **1. Marge de performance**
+- [x] **1. Marge de performance**
   - Acquisition Agirc-Arrco (2,24 s, dont 66 % dans GMP) : la valeur d'achat multipliée par le levier de réforme est arrondie à chaque ligne alors qu'elle ne dépend que de l'année. La calculer une fois par lot (`legislation/agirc_arrco/aa_acquisition.catala_fr`, `points_row` dans `src/legislation/catala_agirc_arrco.cpp`).
   - Si la simulation reste au-dessus de 13 s : double natif de cette acquisition, avec test différentiel exact sur le modèle de `tests/legislation/test_native_backend.cpp`.
   - Ajouter l'étape `j4` à `scripts/bench-catala.sh`.
   - *Fin* : simulation ≤ 13 s sur un thread, golden identique à l'octet près.
+  - *Notes* :
+    - **Résultat : 11,99 s** (11,94 à 12,06), contre 14,08 s avant la tâche, soit 3 s sous le garde-fou. Natif, 1 thread, `TauxPlein`, 28 200 foyers (100 289 personnes à T0), 2020-2070, 5 répétitions, même protocole que [mesures-catala-J3.md](mesures-catala-J3.md) :
+
+      | | avant | levier 1 : valeur d'achat par lot | levier 2 : double natif |
+      | :- | -: | -: | -: |
+      | simulation, médiane | 14,08 s | 13,73 s | **11,99 s** |
+      | dont acquisition Agirc-Arrco | 2,25 s | 1,79 s | 0,01 s |
+      | part de la législation (p₁) | 49,3 % | 47,4 % | 39,3 % |
+      | rejeu des droits à T0 | 5,83 s | 5,21 s | 2,89 s |
+
+      À part, après la tâche : 11,1 s à 6 threads, 14,5 s pour `HasardCale`, 49,9 s avec Catala seul (une répétition).
+    - **Levier 1** : nouveau champ d'application `ValeurAchatAppliquee`, sur le modèle de `ValeurServiceAppliquee`. `AcquisitionPoints` reçoit la valeur, levier de réforme compris ; `coefficient_valeur_achat` n'est plus un de ses `contexte`. Insuffisant seul : le double natif prévu par le plan a donc été écrit.
+    - **Levier 2** : `NativeBackend::acquisition_agirc_arrco` (`native_agirc_arrco.cpp`), en entiers de 64 bits. La valeur d'achat reste demandée à Catala, une fois par lot. Un lot dont une ligne sort du domaine (montant négatif, un jour de trop, taux négatif ou de plus de 1 000 %) va à Catala en entier.
+    - **Sorties identiques** : golden inchangé ; à 10⁵ personnes, les 28 fichiers Parquet (référence, et réforme des taux et de la valeur d'achat en 2028) sont identiques octet pour octet avant et après, en natif et avec Catala.
+    - **Tests** : différentiel sur entrées et leviers aléatoires (`test_agirc_arrco.cpp`), exact aussi à 20 000 tirages ; simulation complète sous une réforme de l'acquisition (`test_native_backend.cpp`) ; cas d'arrondi et d'échec passés dans les deux backends.
+    - **Défauts volontaires**, tous détectés : dans le natif, égalité arrondie vers le bas, limite du chômage à 5 plafonds, levier actif avant sa date, année bissextile ignorée, jour de trop accepté, taux de 17,001 % ; dans l'adaptateur Catala, levier de la valeur d'achat actif avant sa date, ou oublié. Le premier et le cinquième échappaient d'abord au tirage aléatoire (seuls les cas types les voyaient) : tirage renforcé.
+    - **Étape `j4`** de `scripts/bench-catala.sh` : mêmes mesures que `j3`, essayée à 10³ personnes. La campagne reste à faire à la tâche 12.
+    - **Vérification** : dev 307/307, tsan 266/266, release 309/309, Catala 82/82 dans les deux modes ; clang 19 (`release`) : compilation, et tests de l'Agirc-Arrco et du backend natif. CI : non lancée.
 
 - [ ] **2. Textes et barèmes** (`sources-J4.md`, sur le modèle de [sources-J3.md](sources-J3.md))
   - Lire dans LEGI : CPCMR L. 5, L. 12, L. 12 bis, L. 12 ter, L. 13 à L. 18, L. 25 bis, L. 38 et suivants ; décret CNRACL n° 2003-1306 ; RAFP, décret n° 2004-569 ; CSS R. 173-15, R. 173-4-3, L. 173-2, R. 353-1, D. 173-1 et suivants ; décrets n° 2026-344 et 2026-345.

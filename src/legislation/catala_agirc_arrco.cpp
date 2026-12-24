@@ -22,11 +22,32 @@ namespace {
 using detail::to_catala;
 using detail::whole_batch_failure;
 
+/// Une seule ligne : la valeur d'achat d'une année, levier de réforme compris.
+struct ValeurAchatBatch {
+    ValeurPoint publiee;
+    std::optional<Taux> coefficient;  ///< vide avant sa date d'effet
+    ValeurPoint* out;
+};
+
+std::optional<LegislationError> valeur_achat_row(const void* context, std::size_t) {
+    const auto& b = *static_cast<const ValeurAchatBatch*>(context);
+    AaAcquisition__ValeurAchatAppliquee_in in{};
+    in.AaAcquisition__valeur_achat_in = to_catala(b.publiee);
+    in.AaAcquisition__coefficient_valeur_achat_in = detail::contexte(b.coefficient);
+    const AaAcquisition__ValeurAchatAppliquee* r = AaAcquisition__valeur_achat_appliquee(&in);
+    const auto v = detail::to_valeur_point(r->AaAcquisition__valeur);
+    if (!v) {
+        return LegislationError::NonRepresentable;
+    }
+    *b.out = *v;
+    return std::nullopt;
+}
+
 struct PointsBatch {
     const AcquisitionAgircArrcoIn* in;
     const AcquisitionAgircArrcoOut* out;
     Cents plafond_annuel;
-    ValeurPoint valeur_achat;
+    ValeurPoint valeur_achat;  ///< levier de réforme compris
     Jours jours_de_l_annee;
     ReformeAgircArrco leviers;  ///< vides avant leur date d'effet
 };
@@ -44,7 +65,6 @@ std::optional<LegislationError> points_row(const void* context, std::size_t i) {
     in.AaAcquisition__valeur_achat_in = to_catala(b.valeur_achat);
     in.AaAcquisition__taux_tranche_1_in = detail::contexte(b.leviers.taux_tranche_1);
     in.AaAcquisition__taux_tranche_2_in = detail::contexte(b.leviers.taux_tranche_2);
-    in.AaAcquisition__coefficient_valeur_achat_in = detail::contexte(b.leviers.coefficient_valeur_achat);
     in.AaAcquisition__plafonds_tranche_2_in = CATALA_NONE;
     in.AaAcquisition__plafonds_reference_chomage_in = CATALA_NONE;
     const AaAcquisition__AcquisitionPoints* r = AaAcquisition__acquisition_points(&in);
@@ -185,13 +205,30 @@ BatchResult CatalaBackend::acquisition_agirc_arrco(Year annee, const Acquisition
         return whole_batch_failure(LegislationError::SizeMismatch, in.person);
     }
     const ValeursAnnuellesRg* valeurs = baremes_.valeurs(annee);
-    const std::optional<ValeurPoint> achat = valeur_point_en_vigueur(baremes_.agirc_arrco_valeur_achat, un_janvier(annee));
-    if (valeurs == nullptr || !achat) {
+    if (valeurs == nullptr) {
         return whole_batch_failure(LegislationError::MissingBareme, in.person);
+    }
+    const auto achat = valeur_achat_appliquee(annee);
+    if (!achat) {
+        return whole_batch_failure(achat.error(), in.person);
     }
     const PointsBatch batch{&in, &out, valeurs->plafond_annuel, *achat, Jours{annee.is_leap() ? 366 : 365},
                             leviers_de(reforme_aa_, annee)};
     return detail::to_batch_result(detail::run_rows(n, &points_row, &batch, detail::kRowsPerFreeLight), in.person);
+}
+
+std::expected<ValeurPoint, LegislationError> CatalaBackend::valeur_achat_appliquee(Year annee) const {
+    const auto publiee = valeur_point_en_vigueur(baremes_.agirc_arrco_valeur_achat, un_janvier(annee));
+    if (!publiee) {
+        return std::unexpected(LegislationError::MissingBareme);
+    }
+    ValeurPoint valeur{0};
+    const ValeurAchatBatch batch{*publiee, leviers_de(reforme_aa_, annee).coefficient_valeur_achat, &valeur};
+    const auto echecs = detail::run_rows(1, &valeur_achat_row, &batch);
+    if (!echecs.empty()) {
+        return std::unexpected(echecs.front().error);
+    }
+    return valeur;
 }
 
 BatchResult CatalaBackend::liquidation_agirc_arrco(const LiquidationAgircArrcoIn& in,
