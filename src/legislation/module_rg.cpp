@@ -3,6 +3,7 @@
 #include "microsim/calendar.hpp"
 #include "microsim/engine/bilan.hpp"
 #include "microsim/legislation/agirc_arrco.hpp"
+#include "microsim/legislation/droits_propres.hpp"
 #include "microsim/legislation/reversion_rg.hpp"
 #include "microsim/table/group_index.hpp"
 
@@ -199,7 +200,67 @@ void reversion(V v, const ContexteRg& ctx, Year t, const EpisodeColumns& ep,
                                Field<pensions::Start>{*d.date_effet}, Field<pensions::MonthlyAmount>{d.pension},
                                Field<pensions::AmountAtStart>{d.pension_a_l_effet},
                                Field<pensions::BaseAmount>{d.montant}, Field<pensions::SurcoteAmount>{Cents{0}},
-                               Field<pensions::BaseAmountTauxPlein>{d.montant});
+                               Field<pensions::BaseAmountTauxPlein>{d.montant},
+                               Field<pensions::Points>{CentiPoints{0}}, Field<pensions::Coefficient>{Taux{0}},
+                               Field<pensions::PointsMajoration>{CentiPoints{0}});
+        }
+    }
+}
+
+/// Pensions de droit propre d'un départ : régime général, puis Agirc-Arrco.
+void ajouter_pensions(V v, const PensionsLiquidees& x) {
+    v.append<Pensions>(Field<pensions::Person>{x.person}, Field<pensions::Regime>{Regime::Rg},
+                       Field<pensions::Kind>{PensionKind::DroitPropre}, Field<pensions::Origin>{x.person},
+                       Field<pensions::Start>{x.effet}, Field<pensions::MonthlyAmount>{x.rg.total},
+                       Field<pensions::AmountAtStart>{x.rg.total}, Field<pensions::BaseAmount>{x.rg.base},
+                       Field<pensions::SurcoteAmount>{x.rg.surcote},
+                       Field<pensions::BaseAmountTauxPlein>{x.rg.base_taux_plein},
+                       Field<pensions::Points>{CentiPoints{0}}, Field<pensions::Coefficient>{Taux{0}},
+                       Field<pensions::PointsMajoration>{CentiPoints{0}});
+    if (x.agirc_arrco) {
+        const PensionAgircArrco& p = x.agirc_arrco->pension;
+        const MontantsAgircArrco& m = x.agirc_arrco->montants;
+        v.append<Pensions>(Field<pensions::Person>{x.person}, Field<pensions::Regime>{Regime::AgircArrco},
+                           Field<pensions::Kind>{PensionKind::DroitPropre}, Field<pensions::Origin>{x.person},
+                           Field<pensions::Start>{x.effet}, Field<pensions::MonthlyAmount>{m.total},
+                           Field<pensions::AmountAtStart>{m.total}, Field<pensions::BaseAmount>{m.base},
+                           Field<pensions::SurcoteAmount>{Cents{0}},
+                           Field<pensions::BaseAmountTauxPlein>{m.base_taux_plein},
+                           Field<pensions::Points>{p.points}, Field<pensions::Coefficient>{p.coefficient},
+                           Field<pensions::PointsMajoration>{p.majoration});
+    }
+}
+
+/// Montants Agirc-Arrco de l'année t + 1, pour les pensions en cours au 1er janvier.
+void service_agirc_arrco(V v, const ContexteRg& ctx, Year t) {
+    const Year suivante = t + std::chrono::years{1};
+    const Date jan1 = first_day_of(suivante);
+    const auto death = v.read<persons::DeathDate>();
+    const auto person = v.read<pensions::Person>();
+    const auto regime = v.read<pensions::Regime>();
+    const auto start = v.read<pensions::Start>();
+    const auto points = v.read<pensions::Points>();
+    const auto coefficient = v.read<pensions::Coefficient>();
+    const auto majoration = v.read<pensions::PointsMajoration>();
+    std::vector<PensionId> rows;
+    LotServiceAgircArrco lot;
+    for (const PensionId r : v.rows<Pensions>()) {
+        if (regime[r] == Regime::AgircArrco && start[r] < jan1 && vivant_le(death[person[r]], jan1)) {
+            rows.push_back(r);
+            lot.ajouter(person[r], PensionAgircArrco{points[r], coefficient[r], majoration[r]});
+        }
+    }
+    std::vector<unsigned char> failed(death.size(), 0);
+    record(v, t, LegislationCall::ServiceAgircArrco, lot.executer(ctx, suivante), lot, failed);
+    auto amount = v.write<pensions::MonthlyAmount>();
+    auto base = v.write<pensions::BaseAmount>();
+    auto base_taux_plein = v.write<pensions::BaseAmountTauxPlein>();
+    for (std::size_t i = 0; i < rows.size(); ++i) {
+        if (failed[lot.person(i).value()] == 0) {
+            const MontantsAgircArrco m = lot.montants(i);
+            amount[rows[i]] = m.total;
+            base[rows[i]] = m.base;
+            base_taux_plein[rows[i]] = m.base_taux_plein;
         }
     }
 }
@@ -280,42 +341,34 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
     const FamillesRg familles{FamillesColumns{v.read<persons::Sex>(), birth, death, v.read<filiations::Parent>(),
                                                v.read<filiations::Child>(), v.read<filiations::Upbringing>()}};
     if (!departs.empty()) {
-        const DroitsRgColumns dr{v.read<droits_rg::Year>(), v.read<droits_rg::SalairePorteAuCompte>(),
-                                 v.read<droits_rg::TrimestresCotises>(), v.read<droits_rg::TrimestresAssimiles>()};
         // Acquisition de t en échec : carrière incomplète, pas de liquidation.
-        std::erase_if(departs, [&](PersonId p) { return failed[p.value()] != 0; });
-        LotEnfantsRg enfants;
+        std::erase_if(departs, [&](PersonId p) { return failed[p.value()] != 0 || points_failed[p.value()] != 0; });
+        std::vector<DepartEnRetraite> dates;
+        std::vector<unsigned char> partent(n, 0);
+        dates.reserve(departs.size());
         for (const PersonId p : departs) {
-            enfants.ajouter(familles, p, ep.start[ep_groups[p].back()]);
+            dates.push_back({p, ep.start[ep_groups[p].back()]});
+            partent[p.value()] = 1;
         }
-        record(v, t, LegislationCall::Liquidation, enfants.executer(ctx), enfants, failed);
-        LotLiquidationRg liq;
-        for (std::size_t i = 0; i < departs.size(); ++i) {
-            const PersonId p = departs[i];
-            if (failed[p.value()] != 0) {
-                continue;
-            }
-            liq.ouvrir(p, birth[p], ep.start[ep_groups[p].back()], enfants.total(i));
-            liq.carriere(dr, dr_groups[p]);
-            liq.fermer();
+        const auto points_de = GroupIndex<PersonId, DroitsAgircArrcoId>::from_keys(
+            v.read<droits_agirc_arrco::Person>(), std::move(partent));
+        const FaitsDroitsPropres faits{
+            .birth = birth,
+            .dr = DroitsRgColumns{v.read<droits_rg::Year>(), v.read<droits_rg::SalairePorteAuCompte>(),
+                                  v.read<droits_rg::TrimestresCotises>(), v.read<droits_rg::TrimestresAssimiles>()},
+            .droits_de = dr_groups,
+            .aa = DroitsAgircArrcoColumns{v.read<droits_agirc_arrco::PointsTranche1>(),
+                                          v.read<droits_agirc_arrco::PointsTranche2>()},
+            .points_de = points_de,
+            .familles = familles};
+        const ResultatLiquidations r = liquider_droits_propres(ctx, faits, dates);
+        for (const EchecLiquidation& e : r.echecs) {
+            log_failure(v, t, e.echec.person, e.appel, e.echec.error);
         }
-        record(v, t, LegislationCall::Liquidation, liq.executer(ctx), liq, failed);
-        for (std::size_t i = 0; i < liq.size(); ++i) {
-            const PersonId p = liq.person(i);
-            if (failed[p.value()] != 0) {
-                continue;
+        for (const PensionsLiquidees& x : r.pensions) {
+            if (x.valide) {
+                ajouter_pensions(v, x);
             }
-            if (liq.statut(i) == StatutLiquidation::DroitNonOuvert) {
-                log_failure(v, t, p, LegislationCall::Liquidation, LegislationError::DroitNonOuvert);
-                continue;
-            }
-            const MontantsPensionRg m = liq.montants(i);
-            v.append<Pensions>(Field<pensions::Person>{p}, Field<pensions::Regime>{Regime::Rg},
-                               Field<pensions::Kind>{PensionKind::DroitPropre}, Field<pensions::Origin>{p},
-                               Field<pensions::Start>{liq.effet(i)},
-                               Field<pensions::MonthlyAmount>{m.total}, Field<pensions::AmountAtStart>{m.total},
-                               Field<pensions::BaseAmount>{m.base}, Field<pensions::SurcoteAmount>{m.surcote},
-                               Field<pensions::BaseAmountTauxPlein>{m.base_taux_plein});
         }
     }
 
@@ -353,6 +406,7 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
             base_taux_plein[rows[i]] = m.base_taux_plein;
         }
     }
+    service_agirc_arrco(v, ctx, t);
 }
 
 }  // namespace microsim::legislation

@@ -33,6 +33,8 @@ enum Measure : std::size_t {
     TrimestresCotises,
     TrimestresAssimiles,
     SalairePorteAuCompte,
+    AaPensionsInService,
+    AaPensionMonthlySum,
     kMeasureCount
 };
 constexpr std::array<std::string_view, kMeasureCount> kMeasureNames{
@@ -50,6 +52,9 @@ constexpr std::array<std::string_view, kMeasureCount> kMeasureNames{
     "trimestres_cotises",    // somme des trimestres cotisés de l'année
     "trimestres_assimiles",  // somme des trimestres assimilés de l'année
     "salaire_porte_au_compte",  // somme des salaires portés au compte, centimes courants
+    // Agirc-Arrco : un départ ne compte qu'une fois, dans "departures" (régime général).
+    "aa_pensions_in_service",  // droit propre en service au 1er janvier suivant (titulaire vivant)
+    "aa_pension_monthly_sum",  // somme de leurs montants mensuels au 1er janvier suivant, centimes courants
 };
 
 constexpr std::size_t kDiplomas = 3;
@@ -147,7 +152,7 @@ void YearlyTables::add_year(const Population& pop, Year y) {
     for (std::size_t r = 0; r < pop.size<Pensions>(); ++r) {
         const PensionId id{static_cast<PensionId::rep>(r)};
         const PersonId p = pension_person[id];
-        // Les mesures des agrégats sont celles du régime général.
+        // Mesures séparées par régime ; celles sans préfixe sont du régime général.
         const bool rg = pension_regime[id] == Regime::Rg;
         const bool reversion = pension_kind[id] == PensionKind::Reversion;
         auto& c = m[cell_of(p)];
@@ -156,7 +161,8 @@ void YearlyTables::add_year(const Population& pop, Year y) {
         }
         if (alive_end[p.value()] != 0) {
             if (!rg) {
-                // Rien à compter ici : la pension n'entre que dans pensions_annual.
+                ++c[AaPensionsInService];
+                c[AaPensionMonthlySum] += amount[id].value();
             } else if (reversion) {
                 c[ReversionsInService] += amount[id] > Cents{0} ? 1 : 0;  // nulle : suspendue
                 c[ReversionMonthlySum] += amount[id].value();
@@ -275,6 +281,9 @@ template <> inline constexpr std::string_view column_name<pensions::AmountAtStar
 template <> inline constexpr std::string_view column_name<pensions::BaseAmount> = "base_amount";
 template <> inline constexpr std::string_view column_name<pensions::SurcoteAmount> = "surcote_amount";
 template <> inline constexpr std::string_view column_name<pensions::BaseAmountTauxPlein> = "base_amount_taux_plein";
+template <> inline constexpr std::string_view column_name<pensions::Points> = "points";
+template <> inline constexpr std::string_view column_name<pensions::Coefficient> = "coefficient";
+template <> inline constexpr std::string_view column_name<pensions::PointsMajoration> = "points_majoration";
 template <> inline constexpr std::string_view column_name<droits_reversion::Person> = "person_id";
 template <> inline constexpr std::string_view column_name<droits_reversion::Origin> = "origin_id";
 template <> inline constexpr std::string_view column_name<droits_reversion::Etat> = "etat";
@@ -342,7 +351,7 @@ ColumnData convert_column(const Population& pop) {
             d.v.push_back(x.value());
         }
         out.values = std::move(d);
-    } else if constexpr (std::is_same_v<V, Trimestres> || std::is_same_v<V, NombreEnfants>) {
+    } else if constexpr (std::is_same_v<V, Trimestres> || std::is_same_v<V, NombreEnfants> || std::is_same_v<V, Taux>) {
         Int32Data d;
         for (const V x : view) {
             d.v.push_back(x.value());

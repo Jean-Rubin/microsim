@@ -130,6 +130,8 @@ L'adaptateur C++ (`src/legislation/`) est le seul code qui inclut les en-têtes 
 
 `LiquidationRg` (avec `DecoteRg`, `SamRg` et les barèmes de `ParametresGeneration`) est aussi écrite en C++ : `src/legislation/native_liquidation.cpp`, backend `native` du scénario (décision de la tâche 12, SPEC.md § 7.3). **Le Catala reste la source du droit.** Toute modification de ces champs ou de leurs barèmes, et tout nouveau levier `contexte`, se fait d'abord en Catala avec ses cas types, puis est reportée dans le natif. Le test différentiel `tests/legislation/test_native_backend.cpp` (entrées et leviers aléatoires, simulation complète) doit rester vert : un écart est un défaut du natif.
 
+`ServicePoints` (montant mensuel d'une pension en points, `agirc_arrco/aa_liquidation.catala_fr`) a aussi un double natif, `src/legislation/native_agirc_arrco.cpp` : une ligne par pension et par année, pour un calcul de trois produits. Mêmes règles ; test différentiel dans `tests/legislation/test_agirc_arrco.cpp`. La valeur du point, réforme comprise, reste calculée par Catala, une fois par lot.
+
 ## Règles
 
 Voir `.claude/rules/legislation.md` et le skill `cas-type`.

@@ -774,6 +774,17 @@ Mutation pension_base_taux_plein_below_base(Population pop) {
     return {std::move(pop), pn};
 }
 
+/// Points, coefficient ou majoration sur une pension du régime général.
+Mutation pension_points_inconsistent(Population pop) {
+    const PensionId pn = choose(rows_of<Pensions>(pop));
+    switch (draw(0, 2)) {
+        case 0: pop.get_mut<pensions::Points>()[pn] += CentiPoints{draw(1, 100'000)}; break;
+        case 1: pop.get_mut<pensions::Coefficient>()[pn] += Taux{100'000}; break;
+        default: pop.get_mut<pensions::PointsMajoration>()[pn] = CentiPoints{-draw(1, 100'000)}; break;
+    }
+    return {std::move(pop), pn};
+}
+
 /// Copie d'une pension : même (personne, régime, type, origine) ; la copie est signalée.
 Mutation pension_duplicate(Population pop) {
     const PensionId pn = choose(pensions_of_kind(pop, coin() ? PensionKind::DroitPropre : PensionKind::Reversion));
@@ -1048,6 +1059,7 @@ Mutation mutate(InvariantId id, Population pop) {
         case InvariantId::PensionAmountAtStartNegative: return pension_amount_at_start_negative(std::move(pop));
         case InvariantId::PensionComponentNegative: return pension_component_negative(std::move(pop));
         case InvariantId::PensionBaseTauxPleinBelowBase: return pension_base_taux_plein_below_base(std::move(pop));
+        case InvariantId::PensionPointsInconsistent: return pension_points_inconsistent(std::move(pop));
         case InvariantId::PensionDuplicate: return pension_duplicate(std::move(pop));
         case InvariantId::PensionOriginMismatch: return pension_origin_mismatch(std::move(pop), g);
         case InvariantId::DroitsReversionDuplicate: return droits_reversion_duplicate(std::move(pop));
@@ -1083,6 +1095,8 @@ Mutation mutate(InvariantId id, Population pop) {
         case InvariantId::DroitsReversionWithoutMarriage:
         case InvariantId::DroitsAgircArrcoMissingYear:
         case InvariantId::DroitsAgircArrcoOutsideHistory:
+        case InvariantId::PensionAgircArrcoMissing:
+        case InvariantId::PensionAgircArrcoWithoutDroits:
             RC_FAIL("invariant de cohérence des droits : pas de mutateur");
     }
     std::abort();

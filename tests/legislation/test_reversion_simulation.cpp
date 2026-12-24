@@ -217,7 +217,8 @@ TEST_CASE("réversion simulée : veuvage avant 55 ans", "[fast][legislation][rev
     CHECK_FALSE(pop.get<droits_reversion::DateEffet>()[*attente].has_value());
     CHECK(pop.get<droits_reversion::BaseAmount>()[*attente] == pop.get<droits_reversion::BaseAmount>()[*r]);
     CHECK(pop.get<droits_reversion::ServiAnnee>()[*attente] == Cents{0});
-    CHECK(pop.size<Pensions>() == 3);  // deux droits propres et une réversion
+    // Deux droits propres dans chacun des deux régimes, et une réversion du régime général.
+    CHECK(pop.size<Pensions>() == 5);
 }
 
 TEST_CASE("réversion simulée : plusieurs ex-conjoints et report de part", "[fast][legislation][reversion]") {

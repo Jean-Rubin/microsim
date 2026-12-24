@@ -171,7 +171,8 @@ std::optional<Date> first_legislation_difference(const Population& ra, std::span
                           pop.get<pensions::Origin>()[r],
                           pop.get<pensions::AmountAtStart>()[r], pop.get<pensions::MonthlyAmount>()[r],
                           pop.get<pensions::BaseAmount>()[r], pop.get<pensions::SurcoteAmount>()[r],
-                          pop.get<pensions::BaseAmountTauxPlein>()[r]};
+                          pop.get<pensions::BaseAmountTauxPlein>()[r], pop.get<pensions::Points>()[r],
+                          pop.get<pensions::Coefficient>()[r], pop.get<pensions::PointsMajoration>()[r]};
     };
     const std::size_t np = std::min(pa.size(), pb.size());
     for (std::size_t k = 0; k < np; ++k) {
@@ -390,7 +391,7 @@ void PensionCumul::after_year(const Population& pop, Year y) {
 
 // --- Champ de la réforme --------------------------------------------------------------
 
-ReformScope reform_scope(const legislation::ReformeRg& reform) {
+ReformScope reform_scope(const legislation::ReformeRg& reform, const legislation::ReformeAgircArrco& agirc_arrco) {
     ReformScope scope;
     // Leviers de la pension propre : ce qui reste une fois ceux de la réversion retirés.
     legislation::ReformeRg propre = reform;
@@ -411,6 +412,10 @@ ReformScope reform_scope(const legislation::ReformeRg& reform) {
         propre.decalage_aod_effet_a_partir_du.reset();
         scope.born_from = propre == legislation::ReformeRg{} ? reform.decalage_aod_nes_a_partir_du.value_or(kToujours)
                                                              : kToujours;
+    }
+    // Points acquis et valeur du point : toutes les générations, pensions en cours comprises.
+    if (agirc_arrco != legislation::ReformeAgircArrco{}) {
+        scope.born_from = kToujours;
     }
     return scope;
 }

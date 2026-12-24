@@ -876,7 +876,7 @@ TEST_CASE("Barèmes construits à partir des hypothèses macro (EAD-015)", "[fas
     macro::HypothesesMacro h{Year{2020},
                              {macro::Palier{Year{2021}, Taux{2'000}, Taux{1'000}},
                               macro::Palier{Year{2023}, Taux{1'000}, Taux{1'000}}}};
-    const macro::IndicesMacro idx{h, Year{2017}, Year{2024}};
+    const macro::IndicesMacro idx{h, Year{2017}, Year{2026}};
     CHECK(idx.prix(Year{2019}) == 1.0);
     CHECK(idx.prix(Year{2020}) == 1.0);
     // Indices calculés à la main : I_p(2022) = 1,02² = 1,0404 ; I_p(2023) = 1,0404 × 1,01.

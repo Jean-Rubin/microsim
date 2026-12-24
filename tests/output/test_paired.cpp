@@ -550,6 +550,11 @@ TEST_CASE("écarts appariés : champ d'une réforme", "[fast][paired]") {
     r.taux_reversion = Taux{60'000};
     r.reversion_effet_a_partir_du = kEffect;
     CHECK(scope(r) == std::pair{std::optional{toujours}, std::optional{kEffect}});
+    // Agirc-Arrco : la valeur du point touche aussi les pensions en cours.
+    legislation::ReformeAgircArrco aa;
+    aa.effet_a_partir_du = kEffect;
+    aa.sous_indexation = Taux{500};
+    CHECK(reform_scope(ReformeRg{}, aa).born_from == toujours);
 }
 
 TEST_CASE("écarts appariés : fin du plafond de la réversion, seuls les bénéficiaires visés changent",

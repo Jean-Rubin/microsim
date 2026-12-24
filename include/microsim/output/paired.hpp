@@ -177,8 +177,9 @@ struct ReformScope {
 
 /// Champ d'une réforme : `born_from` est la condition de génération du décalage de l'âge
 /// d'ouverture si c'est le seul levier hors réversion, et tout le monde (1800) si un
-/// autre levier est présent.
-[[nodiscard]] ReformScope reform_scope(const legislation::ReformeRg& reform);
+/// autre levier est présent, ou un levier de l'Agirc-Arrco.
+[[nodiscard]] ReformScope reform_scope(const legislation::ReformeRg& reform,
+                                       const legislation::ReformeAgircArrco& agirc_arrco = {});
 
 struct PairingSpec {
     Year t0;

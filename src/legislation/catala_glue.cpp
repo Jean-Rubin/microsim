@@ -209,4 +209,12 @@ std::optional<CentiPoints> to_centipoints(CATALA_DEC v) {
     return i ? std::optional<CentiPoints>{CentiPoints{*i}} : std::nullopt;
 }
 
+std::optional<ValeurPoint> to_valeur_point(CATALA_DEC v) {
+    const auto i = multiple_exact(v, 10'000UL);
+    if (!i || *i < std::numeric_limits<ValeurPoint::rep>::min() || *i > std::numeric_limits<ValeurPoint::rep>::max()) {
+        return std::nullopt;
+    }
+    return ValeurPoint{static_cast<ValeurPoint::rep>(*i)};
+}
+
 }  // namespace microsim::legislation::detail

@@ -266,6 +266,22 @@ constexpr void describe(V& v, ReformeRg& p) {
     v.field("sous_indexation", p.sous_indexation, "points retranchés au coefficient de revalorisation, cent-millièmes");
 }
 
+template <class V>
+constexpr void describe(V& v, ReformeAgircArrco& p) {
+    v.field("effet_a_partir_du", p.effet_a_partir_du,
+            "date d'effet de tous les leviers ci-dessous, un 1er janvier, après T0 (obligatoire avec l'un d'eux)");
+    v.field("taux_tranche_1", p.taux_tranche_1,
+            "taux de calcul des points jusqu'au plafond de la sécurité sociale, cent-millièmes (6,20 % = 6200)");
+    v.field("taux_tranche_2", p.taux_tranche_2,
+            "taux de calcul des points de un à huit plafonds, cent-millièmes (17 % = 17000)");
+    v.field("coefficient_valeur_achat", p.coefficient_valeur_achat,
+            "multiplie la valeur d'achat du point, cent-millièmes (inchangée = 100000)");
+    v.field("coefficient_valeur_service", p.coefficient_valeur_service,
+            "multiplie la valeur de service du point, pensions en cours comprises, cent-millièmes (inchangée = 100000)");
+    v.field("sous_indexation", p.sous_indexation,
+            "points retranchés chaque année à l'évolution de la valeur de service, cent-millièmes");
+}
+
 }  // namespace microsim::legislation
 
 namespace microsim::scenario {
@@ -284,6 +300,8 @@ constexpr void describe(V& v, LegislationSection& s) {
     v.field("baremes", s.baremes, "dossier des barèmes publiés (legislation/baremes), obligatoire");
     v.field("hypotheses_macro", s.hypotheses_macro, "hypothèses macroéconomiques (CSV), obligatoire");
     v.field("reforme_rg", s.reforme_rg, "variables contexte du régime général ; absente : droit en vigueur");
+    v.field("reforme_agirc_arrco", s.reforme_agirc_arrco,
+            "variables contexte de l'Agirc-Arrco ; absente : droit en vigueur");
 }
 template <class V>
 constexpr void describe(V& v, AlignmentSection& s) {

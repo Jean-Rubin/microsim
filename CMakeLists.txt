@@ -47,6 +47,7 @@ add_library(microsim_core STATIC
   src/legislation/adaptation_rg.cpp
   src/legislation/lots_rg.cpp
   src/legislation/agirc_arrco.cpp
+  src/legislation/droits_propres.cpp
   src/legislation/reversion_rg.cpp
   src/legislation/module_rg.cpp
   src/legislation/audit.cpp
@@ -69,6 +70,7 @@ add_library(microsim_legislation STATIC
   src/legislation/baremes_rg.cpp
   src/legislation/catala_backend.cpp
   src/legislation/catala_agirc_arrco.cpp
+  src/legislation/native_agirc_arrco.cpp
   src/legislation/catala_decote.cpp
   src/legislation/catala_reversion.cpp
   src/legislation/catala_sam.cpp

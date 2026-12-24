@@ -153,6 +153,14 @@ enum class InvariantId : std::uint16_t {
     // Cohérence avec les épisodes : validate_droits seulement.
     DroitsAgircArrcoMissingYear = 124,     // année passée qui donne des points, sans ligne
     DroitsAgircArrcoOutsideHistory = 125,  // ligne d'une année qui n'en donne pas
+
+    // Pensions Agirc-Arrco (J3, tâche 6).
+    // Points sur une pension du régime général ; pension Agirc-Arrco sans points, avec une
+    // surcote, une majoration négative ou un coefficient hors de ]0, 1].
+    PensionPointsInconsistent = 130,
+    // Cohérence avec les droits : validate_droits seulement.
+    PensionAgircArrcoMissing = 131,  // pension RG d'une personne qui a des points, sans pension AA à la même date
+    PensionAgircArrcoWithoutDroits = 132,  // sans pension RG à la même date, ou points différents des droits
 };
 
 /// Liste exhaustive des invariants, dans l'ordre des valeurs.
@@ -235,6 +243,9 @@ inline constexpr std::array kAllInvariants{
     InvariantId::DroitsAgircArrcoBeforeReplay,
     InvariantId::DroitsAgircArrcoMissingYear,
     InvariantId::DroitsAgircArrcoOutsideHistory,
+    InvariantId::PensionPointsInconsistent,
+    InvariantId::PensionAgircArrcoMissing,
+    InvariantId::PensionAgircArrcoWithoutDroits,
 };
 
 /// Invariants propres à une population avant le rejeu des droits : contrôlés
@@ -261,6 +272,8 @@ inline constexpr std::array kDroitsCoherenceInvariants{
     InvariantId::DroitsReversionWithoutMarriage,
     InvariantId::DroitsAgircArrcoMissingYear,
     InvariantId::DroitsAgircArrcoOutsideHistory,
+    InvariantId::PensionAgircArrcoMissing,
+    InvariantId::PensionAgircArrcoWithoutDroits,
 };
 
 /// Nom stable de l'invariant (messages, journaux).

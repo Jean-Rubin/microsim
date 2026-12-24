@@ -179,13 +179,24 @@ La tâche 2 ne dépend de rien. Après la tâche 1, les branches 3-4 (moteur) et
     - **Non-régression** : un fichier de plus (`droits_agirc_arrco.csv`, 5 600 lignes) et la nouvelle table dans la liste du panel de `scenario-defaut.toml`. Tout le reste est identique.
     - **Vérification** : dev 251/251, tsan 214/214, release 253/253, Catala 51/51 dans les deux modes. Nouveaux tests rejoués avec Clang 19 et TSan.
 
-- [ ] **6. Pension Agirc-Arrco : liquidation et service**
+- [x] **6. Pension Agirc-Arrco : liquidation et service**
   - Même date d'effet que le régime général. Coefficient d'anticipation tiré de la décote ; majoration pour enfants plafonnée.
   - Points et coefficient sont conservés avec la pension : le montant est recalculé chaque année (points × valeur du point), pas revalorisé de proche en proche. La valeur change le 1er novembre ; le modèle l'applique au 1er janvier suivant : registre.
   - Le coefficient de solidarité de 2019-2023 n'est pas repris : registre (EAD-001).
   - Leviers `contexte` : taux, valeur et prix d'achat du point, sous-indexation, date d'effet.
   - Sorties : agrégats séparés par régime ; `departures` ne compte chaque départ qu'une fois.
   - *Fin* : cas types (taux plein, décote, trois enfants, plafond de la majoration) ; audit étendu ; pensions du régime général inchangées dans la référence.
+  - *Notes* :
+    - **Règle** (`legislation/agirc_arrco/aa_liquidation.catala_fr`) : coefficient d'anticipation lu avec le nombre de trimestres de décote, majoration pour enfants plafonnée **en points**, valeur du point, montant mensuel. Le plafond et la valeur évoluent ensemble (ANI, art. 94) : convertie en points à la liquidation, la majoration n'a plus besoin de plafond ensuite.
+    - **Table** : trois colonnes de `Pensions` (points, coefficient, points de majoration), nulles au régime général. Une ligne Agirc-Arrco suit celle du régime général quand la personne a des points. Invariants 130 à 132.
+    - **`liquider_droits_propres`** (`legislation/droits_propres.hpp`) : un seul enchaînement des liquidations, partagé par le module, l'audit et le recalcul de la réversion. Le minimum contributif s'y ajoute à la tâche 7.
+    - **Double natif de `ServicePoints`** (`src/legislation/native_agirc_arrco.cpp`) : 1,4 million de lignes par simulation, pour trois produits par ligne ; en Catala, le garde-fou de 15 s n'aurait pas tenu. Test différentiel exact, repli sur Catala hors du domaine.
+    - **Leviers** : section `[legislation.reforme_agirc_arrco]`, avec une seule date d'effet, un 1er janvier. `compare` l'accepte ; tout le monde est alors « concerné », car la valeur du point change aussi les pensions en cours. Écarts détaillés par régime : tâche 11.
+    - **Projection** : les indices macro doivent couvrir 2026, dont part la valeur de service ; erreur explicite sinon.
+    - **Coût à 10⁵ personnes** (natif, 1 thread, deux mesures) : **14,4 et 14,6 s**, dont 0,04 s pour la liquidation et 0,01 s pour le service. Garde-fou : 15 s.
+    - **Écarts** : EAD-032 ajouté ; EAD-001 et 015 complétés.
+    - **Non-régression** : lignes du régime général identiques (pensions, pensions annuelles, agrégats), aux identifiants de lignes près ; pensions Agirc-Arrco, trois colonnes et deux agrégats de plus ; nouvelle section dans `scenario-defaut.toml`. Rien d'autre ne change.
+    - **Vérification** : dev 260/260, tsan 222/222, release 262/262, Catala 58/58 dans les deux modes. Dépôt non poussé : CI à lancer.
 
 - [ ] **7. Minimum contributif et ressources de la réversion**
   - Famille `minimum_rg` à part, appelée aux seuls départs réels. `LiquidationRg`, son double natif et les essais de départ ne changent pas ; `TauxPlein` ne lit aucun montant.

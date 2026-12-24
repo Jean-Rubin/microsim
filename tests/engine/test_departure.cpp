@@ -120,8 +120,9 @@ TEST_CASE("départ : taux plein atteint par la durée en cours d'année", "[fast
     // Puis le départ effectif, liquidé sans décote.
     const EngineParams params = quiet_params();
     simulate_2020(pop, params);
-    REQUIRE(pop.size<Pensions>() == 1);
+    REQUIRE(pop.size<Pensions>() == 2);  // régime général et Agirc-Arrco, à la même date
     CHECK(pop.get<pensions::Start>()[PensionId{0}] == ymd(2020, 7, 1));
+    CHECK(pop.get<pensions::Start>()[PensionId{1}] == ymd(2020, 7, 1));
 }
 
 TEST_CASE("départ : pas le jour où commence la situation en cours", "[fast][engine]") {
@@ -171,8 +172,9 @@ TEST_CASE("départ : décès le jour du départ, ou le lendemain", "[fast][engin
         CHECK(pop.get<episodes::State>()[last_episode] == EpisodeState::Retirement);
         CHECK(pop.get<episodes::Start>()[last_episode] == ymd(2020, 6, 1));
         CHECK(pop.get<episodes::End>()[last_episode] == ymd(2020, 6, 2));
-        REQUIRE(pop.size<Pensions>() == 1);
+        REQUIRE(pop.size<Pensions>() == 2);  // régime général et Agirc-Arrco
         CHECK(pop.get<pensions::Start>()[PensionId{0}] == ymd(2020, 6, 1));
+        CHECK(pop.get<pensions::Start>()[PensionId{1}] == ymd(2020, 6, 1));
         // Décédé avant le 1/1/2021 : pas de revalorisation (montant figé).
     }
 }

@@ -1,0 +1,271 @@
+# Cas types : liquidation et service de la pension Agirc-Arrco
+
+> Usage de Aa_liquidation
+
+Barèmes au 1er novembre 2026 (`legislation/baremes/`) :
+
+- valeur de service du point : 1,4587 € (`agirc_arrco_valeur_service.csv`) ;
+- plafond annuel de la majoration pour enfants : 2 400,55 €
+  (`agirc_arrco_plafond_majoration.csv`), soit 2 400,55 / 1,4587 = 1 645,677… points,
+  arrondis à 1 645,68.
+
+## Cas 1 : taux plein, sans enfant
+
+4 000 points, aucun trimestre de décote.
+
+- coefficient : 1 ; majoration : 0 ;
+- pension annuelle = 4 000 × 1,4587 = 5 834,80 € ;
+- par mois : 5 834,80 / 12 = 486,2333… → 486,23 €.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestTauxPlein:
+  résultat liquidation contenu Aa_liquidation.LiquidationPoints
+  résultat service contenu Aa_liquidation.ServicePoints
+```
+
+```catala
+champ d'application TestTauxPlein:
+  définition liquidation égal à résultat de Aa_liquidation.LiquidationPoints avec {
+    -- date_naissance: |1962-05-10|
+    -- points: 4000,0
+    -- trimestres_decote: 0
+    -- nombre_enfants: 2
+    -- valeur_service: 1,4587
+    -- plafond_majoration: 2 400,55 €
+  }
+  définition service égal à résultat de Aa_liquidation.ServicePoints avec {
+    -- points: 4000,0
+    -- coefficient_anticipation: liquidation.coefficient_anticipation
+    -- points_majoration: liquidation.points_majoration
+    -- valeur_service: 1,4587
+  }
+  assertion (liquidation.coefficient_anticipation = 1,0)
+  assertion (liquidation.points_majoration = 0,0)
+  assertion (service.pension_mensuelle = 486,23 €)
+  assertion (service.pension_sans_majoration = 486,23 €)
+  assertion (service.pension_sans_majoration_ni_minoration = 486,23 €)
+```
+
+## Cas 2 : départ avec une décote de 8 trimestres
+
+4 000 points, 8 trimestres de décote au régime général.
+
+- coefficient : 1 − 8 × 0,01 = 0,92 ;
+- pension annuelle = 4 000 × 0,92 × 1,4587 = 3 680 × 1,4587 = 5 368,016 € ;
+- par mois : 447,3346… → 447,33 € ; sans la minoration : 486,23 € (cas 1).
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestDecote:
+  résultat liquidation contenu Aa_liquidation.LiquidationPoints
+  résultat service contenu Aa_liquidation.ServicePoints
+```
+
+```catala
+champ d'application TestDecote:
+  définition liquidation égal à résultat de Aa_liquidation.LiquidationPoints avec {
+    -- date_naissance: |1962-05-10|
+    -- points: 4000,0
+    -- trimestres_decote: 8
+    -- nombre_enfants: 0
+    -- valeur_service: 1,4587
+    -- plafond_majoration: 2 400,55 €
+  }
+  définition service égal à résultat de Aa_liquidation.ServicePoints avec {
+    -- points: 4000,0
+    -- coefficient_anticipation: liquidation.coefficient_anticipation
+    -- points_majoration: liquidation.points_majoration
+    -- valeur_service: 1,4587
+  }
+  assertion (liquidation.coefficient_anticipation = 0,92)
+  assertion (service.pension_mensuelle = 447,33 €)
+  assertion (service.pension_sans_majoration = 447,33 €)
+  assertion (service.pension_sans_majoration_ni_minoration = 486,23 €)
+```
+
+## Cas 3 : bornes de la table des coefficients
+
+Repères de `docs/sources-J3.md`, § 2 :
+
+- 12 trimestres : 1 − 0,12 = 0,88 ;
+- 13 trimestres : 0,88 − 0,0125 = 0,8675 ;
+- 20 trimestres : 0,88 − 8 × 0,0125 = 0,78 ;
+- 21 trimestres : 0,78 − 0,0175 = 0,7625 ;
+- 40 trimestres : 0,78 − 20 × 0,0175 = 0,43.
+
+```catala-metadata
+déclaration champ d'application CoefficientPour:
+  entrée trimestres contenu entier
+  résultat liquidation contenu Aa_liquidation.LiquidationPoints
+
+#[test]
+déclaration champ d'application TestTableCoefficients:
+  résultat a_12 contenu CoefficientPour
+  résultat a_13 contenu CoefficientPour
+  résultat a_20 contenu CoefficientPour
+  résultat a_21 contenu CoefficientPour
+  résultat a_40 contenu CoefficientPour
+```
+
+```catala
+champ d'application CoefficientPour:
+  définition liquidation égal à résultat de Aa_liquidation.LiquidationPoints avec {
+    -- date_naissance: |1962-05-10|
+    -- points: 1000,0
+    -- trimestres_decote: trimestres
+    -- nombre_enfants: 0
+    -- valeur_service: 1,4587
+    -- plafond_majoration: 2 400,55 €
+  }
+
+champ d'application TestTableCoefficients:
+  définition a_12 égal à résultat de CoefficientPour avec { -- trimestres: 12 }
+  définition a_13 égal à résultat de CoefficientPour avec { -- trimestres: 13 }
+  définition a_20 égal à résultat de CoefficientPour avec { -- trimestres: 20 }
+  définition a_21 égal à résultat de CoefficientPour avec { -- trimestres: 21 }
+  définition a_40 égal à résultat de CoefficientPour avec { -- trimestres: 40 }
+  assertion (a_12.liquidation.coefficient_anticipation = 0,88)
+  assertion (a_13.liquidation.coefficient_anticipation = 0,8675)
+  assertion (a_20.liquidation.coefficient_anticipation = 0,78)
+  assertion (a_21.liquidation.coefficient_anticipation = 0,7625)
+  assertion (a_40.liquidation.coefficient_anticipation = 0,43)
+```
+
+## Cas 4 : trois enfants et une décote
+
+4 000 points, 8 trimestres de décote, trois enfants.
+
+- majoration = 10 % × 4 000 = 400 points, et non 10 % × 3 680 : elle ignore la
+  minoration ; plafond de 1 645,68 points non atteint ;
+- pension annuelle = (3 680 + 400) × 1,4587 = 5 951,496 € ;
+- par mois : 495,958 → 495,96 € ; sans la majoration : 447,33 € (cas 2).
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestTroisEnfants:
+  résultat liquidation contenu Aa_liquidation.LiquidationPoints
+  résultat service contenu Aa_liquidation.ServicePoints
+```
+
+```catala
+champ d'application TestTroisEnfants:
+  définition liquidation égal à résultat de Aa_liquidation.LiquidationPoints avec {
+    -- date_naissance: |1962-05-10|
+    -- points: 4000,0
+    -- trimestres_decote: 8
+    -- nombre_enfants: 3
+    -- valeur_service: 1,4587
+    -- plafond_majoration: 2 400,55 €
+  }
+  définition service égal à résultat de Aa_liquidation.ServicePoints avec {
+    -- points: 4000,0
+    -- coefficient_anticipation: liquidation.coefficient_anticipation
+    -- points_majoration: liquidation.points_majoration
+    -- valeur_service: 1,4587
+  }
+  assertion (liquidation.points_majoration = 400,0)
+  assertion (service.pension_mensuelle = 495,96 €)
+  assertion (service.pension_sans_majoration = 447,33 €)
+```
+
+## Cas 5 : plafond de la majoration pour enfants
+
+20 000 points au taux plein, trois enfants.
+
+- 10 % × 20 000 = 2 000 points, au-delà du plafond de 1 645,68 points ;
+- pension annuelle = (20 000 + 1 645,68) × 1,4587 = 31 574,5534… € ;
+- par mois : 2 631,2127… → 2 631,21 €.
+
+Même carrière pour un participant né le 1er août 1951, sans plafond : 2 000 points
+de majoration. Né le 2 août 1951, il a le plafond.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestPlafondMajoration:
+  résultat liquidation contenu Aa_liquidation.LiquidationPoints
+  résultat service contenu Aa_liquidation.ServicePoints
+  résultat ancienne contenu Aa_liquidation.LiquidationPoints
+  résultat premiere_plafonnee contenu Aa_liquidation.LiquidationPoints
+```
+
+```catala
+champ d'application TestPlafondMajoration:
+  définition liquidation égal à résultat de Aa_liquidation.LiquidationPoints avec {
+    -- date_naissance: |1962-05-10|
+    -- points: 20000,0
+    -- trimestres_decote: 0
+    -- nombre_enfants: 3
+    -- valeur_service: 1,4587
+    -- plafond_majoration: 2 400,55 €
+  }
+  définition service égal à résultat de Aa_liquidation.ServicePoints avec {
+    -- points: 20000,0
+    -- coefficient_anticipation: liquidation.coefficient_anticipation
+    -- points_majoration: liquidation.points_majoration
+    -- valeur_service: 1,4587
+  }
+  définition ancienne égal à résultat de Aa_liquidation.LiquidationPoints avec {
+    -- date_naissance: |1951-08-01|
+    -- points: 20000,0
+    -- trimestres_decote: 0
+    -- nombre_enfants: 3
+    -- valeur_service: 1,4587
+    -- plafond_majoration: 2 400,55 €
+  }
+  définition premiere_plafonnee égal à résultat de Aa_liquidation.LiquidationPoints avec {
+    -- date_naissance: |1951-08-02|
+    -- points: 20000,0
+    -- trimestres_decote: 0
+    -- nombre_enfants: 3
+    -- valeur_service: 1,4587
+    -- plafond_majoration: 2 400,55 €
+  }
+  assertion (liquidation.points_majoration = 1645,68)
+  assertion (service.pension_mensuelle = 2 631,21 €)
+  assertion (ancienne.points_majoration = 2000,0)
+  assertion (premiere_plafonnee.points_majoration = 1645,68)
+```
+
+## Cas 6 : leviers sur la valeur du point
+
+Sans levier, valeur de l'année : 1,4587 €.
+
+Coefficient de 0,95 : 1,4587 × 0,95 = 1,385765 → 1,3858 €.
+
+Sous-indexation d'un point pendant deux ans, valeur de départ 1,40 €, qui serait
+passée à 1,428 € (+ 2 %) puis à 1,45656 € (+ 2 %) :
+
+- évolutions appliquées : 1,02 − 0,01 = 1,01, deux fois ;
+- 1,40 × 1,01 × 1,01 = 1,42814 → 1,4281 €.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestLeviersValeur:
+  résultat sans_levier contenu Aa_liquidation.ValeurServiceAppliquee
+  résultat coefficient contenu Aa_liquidation.ValeurServiceAppliquee
+  résultat sous_indexee contenu Aa_liquidation.ValeurServiceAppliquee
+```
+
+```catala
+champ d'application TestLeviersValeur:
+  définition sans_levier égal à résultat de Aa_liquidation.ValeurServiceAppliquee avec {
+    -- valeur_depart: 1,4587
+    -- evolutions: []
+  }
+  définition coefficient égal à résultat de Aa_liquidation.ValeurServiceAppliquee avec {
+    -- valeur_depart: 1,4587
+    -- evolutions: []
+    -- coefficient_valeur_service: 0,95
+  }
+  définition sous_indexee égal à résultat de Aa_liquidation.ValeurServiceAppliquee avec {
+    -- valeur_depart: 1,40
+    -- evolutions: [
+         Aa_liquidation.EvolutionValeur { -- avant: 1,40 -- apres: 1,428 };
+         Aa_liquidation.EvolutionValeur { -- avant: 1,428 -- apres: 1,45656 }]
+    -- sous_indexation: 0,01
+  }
+  assertion (sans_levier.valeur = 1,4587)
+  assertion (coefficient.valeur = 1,3858)
+  assertion (sous_indexee.valeur = 1,4281)
+```

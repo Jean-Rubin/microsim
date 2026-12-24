@@ -50,9 +50,10 @@ template <class Backend>
 class BasicTestLegislation {
 public:
     explicit BasicTestLegislation(legislation::ReformeRg reforme = {},
-                                  const macro::HypothesesMacro& hypotheses = test_hypotheses())
+                                  const macro::HypothesesMacro& hypotheses = test_hypotheses(),
+                                  legislation::ReformeAgircArrco reforme_aa = {})
         : indices_{hypotheses, Year{1900}, Year{2100}},
-          backend_{baremes(indices_), std::move(reforme)},
+          backend_{baremes(indices_), std::move(reforme), reforme_aa},
           ctx_{legislation::LegislationBackendRef{backend_}, &indices_} {}
     BasicTestLegislation(const BasicTestLegislation&) = delete;
     BasicTestLegislation& operator=(const BasicTestLegislation&) = delete;

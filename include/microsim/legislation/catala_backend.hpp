@@ -14,8 +14,8 @@ namespace microsim::legislation {
 
 class CatalaBackend {
 public:
-    explicit CatalaBackend(BaremesRg baremes, ReformeRg reforme = {}) noexcept
-        : baremes_{std::move(baremes)}, reforme_{std::move(reforme)} {}
+    explicit CatalaBackend(BaremesRg baremes, ReformeRg reforme = {}, ReformeAgircArrco reforme_aa = {}) noexcept
+        : baremes_{std::move(baremes)}, reforme_{std::move(reforme)}, reforme_aa_{reforme_aa} {}
 
     /// Acquisition de l'année `annee` (R. 351-9, R. 351-12, R. 351-29 CSS) avec le
     /// PASS et le SMIC horaire au 1er janvier de cette année. Année absente des
@@ -28,6 +28,18 @@ public:
     /// des barèmes : toutes les lignes échouent avec MissingBareme.
     [[nodiscard]] BatchResult acquisition_agirc_arrco(Year annee, const AcquisitionAgircArrcoIn& in,
                                                       const AcquisitionAgircArrcoOut& out) const;
+
+    /// Coefficient d'anticipation et points de majoration à la date d'effet de chaque ligne
+    /// (ANI, art. 84, 85, 93 et 94), avec la valeur du point et le plafond en vigueur ce
+    /// jour-là, sans levier de réforme. Valeur absente des barèmes : MissingBareme pour cette personne.
+    [[nodiscard]] BatchResult liquidation_agirc_arrco(const LiquidationAgircArrcoIn& in,
+                                                      const LiquidationAgircArrcoOut& out) const;
+    /// Montants servis pendant l'année `annee` (ANI, art. 92), à la valeur
+    /// valeur_service_appliquee(annee). Valeur absente : toutes les lignes échouent.
+    [[nodiscard]] BatchResult service_agirc_arrco(Year annee, const ServiceAgircArrcoIn& in,
+                                                  const ServiceAgircArrcoOut& out) const;
+    /// Valeur de service du point servie pendant l'année `annee`, leviers compris.
+    [[nodiscard]] std::expected<ValeurPoint, LegislationError> valeur_service_appliquee(Year annee) const;
 
     /// Trimestres pour enfants, une ligne par (parent, enfant) (L. 351-4 CSS).
     [[nodiscard]] BatchResult enfants_rg(const EnfantsRgIn& in, const EnfantsRgOut& out) const;
@@ -48,10 +60,12 @@ public:
 
     [[nodiscard]] const BaremesRg& baremes() const noexcept { return baremes_; }
     [[nodiscard]] const ReformeRg& reforme() const noexcept { return reforme_; }
+    [[nodiscard]] const ReformeAgircArrco& reforme_agirc_arrco() const noexcept { return reforme_aa_; }
 
 private:
     BaremesRg baremes_;
     ReformeRg reforme_;
+    ReformeAgircArrco reforme_aa_;
 };
 
 static_assert(LegislationBackend<CatalaBackend>);

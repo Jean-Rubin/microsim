@@ -12,6 +12,9 @@
 //     chaque 1er janvier postérieur, jusqu'à la date d'observation, tant que le titulaire est vivant
 //     (legislation::vivant_le). Même recalcul pour les montants conservés pour la
 //     réversion : pension de base, surcote, pension de base au taux plein ;
+//   - chaque pension Agirc-Arrco de droit propre (J3, tâche 6) = liquidation des points de la
+//     personne à la même date, puis montant à la valeur du point de la dernière année servie ;
+//     aucune en trop ni en moins ;
 //   - chaque droit à réversion et chaque pension de réversion = cycle rejoué année par
 //     année depuis le décès de l'assuré (reversion_rg.hpp), sur des droits propres
 //     eux-mêmes recalculés ; aucune ligne en trop ni en moins ;
@@ -55,6 +58,7 @@ enum class AuditKind : std::uint8_t {
     PensionAtStartMismatch,  ///< montant à la date d'effet différent de la liquidation recalculée (tâche 11)
     PensionComponentsMismatch,  ///< montants pour la réversion différents du recalcul (J2, tâche 7)
     ReversionMismatch,   ///< droit ou pension de réversion différent du recalcul, en trop ou absent (J2, tâche 9)
+    PensionAgircArrcoMismatch,  ///< pension Agirc-Arrco différente du recalcul, en trop ou absente (J3, tâche 6)
     LiquidationRefusee,  ///< droit non ouvert à la date d'effet d'une pension
     Echec,               ///< le backend a échoué sur le recalcul
 };

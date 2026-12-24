@@ -67,7 +67,8 @@ set(_module_sources
   "${_c_dir}/regime_general/Rg_enfants.c"
   "${_c_dir}/regime_general/Rg_reversion.c"
   "${_c_dir}/regime_general/Rg_service.c"
-  "${_c_dir}/agirc_arrco/Aa_acquisition.c")
+  "${_c_dir}/agirc_arrco/Aa_acquisition.c"
+  "${_c_dir}/agirc_arrco/Aa_liquidation.c")
 
 file(GLOB_RECURSE _catala_inputs CONFIGURE_DEPENDS
   "${_leg_dir}/*.catala_fr")

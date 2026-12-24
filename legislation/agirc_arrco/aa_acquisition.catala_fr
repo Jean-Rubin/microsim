@@ -38,6 +38,9 @@ déclaration champ d'application AcquisitionPoints:
   contexte taux_tranche_2 contenu décimal
   contexte plafonds_tranche_2 contenu entier
   contexte plafonds_reference_chomage contenu entier
+  # Levier de réforme : coefficient appliqué à la valeur d'achat.
+  contexte coefficient_valeur_achat contenu décimal
+  interne valeur_achat_appliquee contenu décimal
   interne plafond_emploi contenu argent
   interne plafond_chomage contenu argent
   interne reference_retenue contenu argent
@@ -56,6 +59,7 @@ champ d'application AcquisitionPoints:
   assertion jours_emploi + jours_chomage_indemnise <= jours_de_l_annee
   assertion plafond_annuel > 0 €
   assertion valeur_achat > 0,0
+  assertion valeur_achat_appliquee > 0,0
 ```
 
 ## Plafond de la période
@@ -130,6 +134,9 @@ sans donner de points : ils n'apparaissent pas ici.
 Articles 51 et 53 : points = assiette × taux de calcul / valeur d'achat de
 l'année.
 
+La valeur d'achat publiée est en dix-millièmes d'euro ; celle d'une réforme l'est
+aussi (levier `coefficient_valeur_achat`, 1 par défaut).
+
 **Arrondi** : au centième de point le plus proche, pour l'année ; un millième
 égal à 5 s'arrondit au centième supérieur (fiche réglementaire « Alimentation
 des comptes de points »). Un seul arrondi par tranche : le quotient est exact.
@@ -139,10 +146,14 @@ champ d'application AcquisitionPoints:
   définition taux_tranche_1 égal à 6,20 %
   définition taux_tranche_2 égal à 17 %
 
+  définition coefficient_valeur_achat égal à 1,0
+  définition valeur_achat_appliquee égal à
+    Décimal.arrondi_à_la_décimale de (valeur_achat * coefficient_valeur_achat), 4
+
   définition points_tranche_1 égal à
     Décimal.arrondi_à_la_décimale de
-      ((assiette_tranche_1 / 1 €) * taux_tranche_1 / valeur_achat), 2
+      ((assiette_tranche_1 / 1 €) * taux_tranche_1 / valeur_achat_appliquee), 2
   définition points_tranche_2 égal à
     Décimal.arrondi_à_la_décimale de
-      ((assiette_tranche_2 / 1 €) * taux_tranche_2 / valeur_achat), 2
+      ((assiette_tranche_2 / 1 €) * taux_tranche_2 / valeur_achat_appliquee), 2
 ```

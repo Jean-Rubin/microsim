@@ -81,6 +81,7 @@ TEST_CASE("descripteurs : chaque membre de chaque structure est décrit", "[fast
     };
     STATIC_CHECK(scenario::detail::aggregate_field_count<Two>() == 2);
     STATIC_CHECK(scenario::detail::aggregate_field_count<legislation::ReformeRg>() == 30);  // tout en std::optional
+    STATIC_CHECK(scenario::detail::aggregate_field_count<legislation::ReformeAgircArrco>() == 6);
     STATIC_CHECK(fully_described<Scenario>());
     STATIC_CHECK(fully_described<EngineParams>());
     STATIC_CHECK(fully_described<SyntheticParams>());
@@ -352,6 +353,36 @@ TEST_CASE("réforme de la réversion : leviers et date d'effet (J2, tâche 8)", 
                     kPrefixe + "plafond_ressources_reversion"));
     CHECK(has_error(resolve_err(f, {kPrefixe + "plafond_ressources_reversion=\"non\"", kEffetKey + "=2028-01-01"}),
                     ScenarioErrorKind::InvalidValue, kPrefixe + "plafond_ressources_reversion"));
+}
+
+TEST_CASE("réforme de l'Agirc-Arrco : leviers et date d'effet (J3, tâche 6)", "[fast][scenario]") {
+    const TempDir dir;
+    const auto f = dir.write("s.toml", "name = \"x\"\n" + required_keys());
+    const std::string kPrefixe = "legislation.reforme_agirc_arrco.";
+    const std::string kEffetKey = kPrefixe + "effet_a_partir_du";
+
+    const auto ok = resolve_ok(f, {kPrefixe + "coefficient_valeur_service=95000", kEffetKey + "=2028-01-01"});
+    const legislation::ReformeAgircArrco& r = ok.scenario.legislation.reforme_agirc_arrco;
+    CHECK(r.coefficient_valeur_service == Taux{95'000});
+    CHECK(r.effet_a_partir_du == Date{std::chrono::year{2028} / std::chrono::January / 1});
+    CHECK_FALSE(r.active(Year{2027}));
+    CHECK(r.active(Year{2028}));
+
+    for (const char* levier : {"taux_tranche_1=7000", "taux_tranche_2=18000", "coefficient_valeur_achat=110000",
+                               "coefficient_valeur_service=95000", "sous_indexation=500"}) {
+        CAPTURE(levier);
+        CHECK(has_error(resolve_err(f, {kPrefixe + levier}), ScenarioErrorKind::MissingKey, kEffetKey));
+        static_cast<void>(resolve_ok(f, {kPrefixe + levier, kEffetKey + "=2021-01-01"}));  // REQUIRE interne
+    }
+    const std::string kSousIndexation = kPrefixe + "sous_indexation=500";
+    CHECK(has_error(resolve_err(f, {kSousIndexation, kEffetKey + "=2028-11-01"}), ScenarioErrorKind::InvalidValue,
+                    kEffetKey));
+    CHECK(has_error(resolve_err(f, {kSousIndexation, kEffetKey + "=2020-01-01"}), ScenarioErrorKind::InvalidValue,
+                    kEffetKey));
+    CHECK(has_error(resolve_err(f, {kEffetKey + "=2028-01-01"}), ScenarioErrorKind::MissingKey,
+                    kPrefixe + "coefficient_valeur_service"));
+    CHECK(has_error(resolve_err(f, {kPrefixe + "coefficient_valeur_achat=0", kEffetKey + "=2028-01-01"}),
+                    ScenarioErrorKind::InvalidValue, kPrefixe + "coefficient_valeur_achat"));
 }
 
 TEST_CASE("scénario : module de départ HasardCale et ses paramètres", "[fast][scenario]") {

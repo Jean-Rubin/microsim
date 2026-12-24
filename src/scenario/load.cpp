@@ -44,7 +44,7 @@ static_assert(fully_described<MortalityParams>() && fully_described<LabourParams
 static_assert(fully_described<FertilityParams>() && fully_described<DepartureParams>());
 static_assert(fully_described<HasardCaleParams>());
 static_assert(fully_described<ThetaBounds>() && fully_described<EngineParams>());
-static_assert(fully_described<legislation::ReformeRg>());
+static_assert(fully_described<legislation::ReformeRg>() && fully_described<legislation::ReformeAgircArrco>());
 static_assert(fully_described<RunSection>());
 static_assert(fully_described<LegislationSection>() && fully_described<AlignmentSection>());
 static_assert(fully_described<ChecksSection>() && fully_described<OutputSection>());
@@ -860,6 +860,28 @@ void check_scenario(const Scenario& s, ScenarioErrors& errors) {
     }
     check_effet(kEffetReversion, rf.reversion_effet_a_partir_du,
                 "le rejeu ouvre les réversions de T0 avec le droit en vigueur");
+    // Réforme de l'Agirc-Arrco (J3, tâche 6) : même règle, une date pour tous ses leviers.
+    const legislation::ReformeAgircArrco& aa = s.legislation.reforme_agirc_arrco;
+    constexpr std::string_view kEffetAgircArrco = "legislation.reforme_agirc_arrco.effet_a_partir_du";
+    legislation::ReformeAgircArrco sans_date = aa;
+    sans_date.effet_a_partir_du.reset();
+    const bool leviers_aa = sans_date != legislation::ReformeAgircArrco{};
+    if (leviers_aa && !aa.effet_a_partir_du) {
+        err(ScenarioErrorKind::MissingKey, std::string{kEffetAgircArrco},
+            "date d'effet de la réforme de l'Agirc-Arrco (obligatoire avec un de ses leviers)");
+    }
+    if (!leviers_aa && aa.effet_a_partir_du) {
+        err(ScenarioErrorKind::MissingKey, "legislation.reforme_agirc_arrco.coefficient_valeur_service",
+            "au moins un levier de l'Agirc-Arrco (la date d'effet est donnée seule)");
+    }
+    check_effet(kEffetAgircArrco, aa.effet_a_partir_du, "le rejeu liquide les pensions de T0 avec le droit en vigueur");
+    for (const auto& [cle, valeur] : {std::pair{"coefficient_valeur_achat", aa.coefficient_valeur_achat},
+                                      std::pair{"coefficient_valeur_service", aa.coefficient_valeur_service}}) {
+        if (valeur && *valeur <= Taux{0}) {
+            err(ScenarioErrorKind::InvalidValue, join_key("legislation.reforme_agirc_arrco", cle), "plus de 0",
+                std::to_string(valeur->value()));
+        }
+    }
     if (s.output.row_group_rows == 0) {
         err(ScenarioErrorKind::InvalidValue, "output.row_group_rows", "au moins 1", "0");
     }

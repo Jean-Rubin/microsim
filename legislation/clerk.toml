@@ -15,5 +15,5 @@ backends = [ "c" ]
 
 [[target]]
 name = "agirc_arrco"
-modules = [ "Aa_acquisition" ]
+modules = [ "Aa_acquisition", "Aa_liquidation" ]
 backends = [ "c" ]

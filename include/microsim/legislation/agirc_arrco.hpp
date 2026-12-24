@@ -1,7 +1,8 @@
 #pragma once
 
-// Agirc-Arrco (J3, tâche 5) : couche d'adaptation et lot de l'acquisition des points,
-// partagés par le module LegislationRg (étape e), le rejeu à T0 et l'audit.
+// Agirc-Arrco (J3, tâches 5 et 6) : couche d'adaptation et lots de l'acquisition des
+// points, de la liquidation et du service, partagés par le module LegislationRg
+// (étape e), le rejeu à T0 et l'audit.
 //
 // Du constat du moteur (bilan annuel, chômage indemnisé) aux entrées de
 // AcquisitionPoints (legislation/agirc_arrco/aa_acquisition.catala_fr) :
@@ -78,6 +79,86 @@ private:
     std::vector<Jours> jours_chomage_;
     std::vector<CentiPoints> tranche_1_;
     std::vector<CentiPoints> tranche_2_;
+};
+
+// --- Liquidation et service (J3, tâche 6) -------------------------------------------
+
+/// Colonnes de DroitsAgircArrco lues pour totaliser des points.
+struct DroitsAgircArrcoColumns {
+    ColumnView<const CentiPoints, DroitsAgircArrcoId> tranche_1;
+    ColumnView<const CentiPoints, DroitsAgircArrcoId> tranche_2;
+};
+
+/// Total des points des lignes `rows` (celles d'une personne).
+[[nodiscard]] CentiPoints points_acquis(const DroitsAgircArrcoColumns& cols,
+                                        std::span<const DroitsAgircArrcoId> rows) noexcept;
+
+/// Pension conservée en points (colonnes Points, Coefficient et PointsMajoration de Pensions).
+struct PensionAgircArrco {
+    CentiPoints points;
+    Taux coefficient;
+    CentiPoints majoration;
+
+    friend bool operator==(const PensionAgircArrco&, const PensionAgircArrco&) = default;
+};
+
+/// Montants mensuels d'une année (colonnes MonthlyAmount, BaseAmount et BaseAmountTauxPlein).
+struct MontantsAgircArrco {
+    Cents total;
+    Cents base;             ///< sans la majoration pour enfants
+    Cents base_taux_plein;  ///< ni la minoration
+
+    friend bool operator==(const MontantsAgircArrco&, const MontantsAgircArrco&) = default;
+};
+
+/// Même usage que LotLiquidationRg : clear, ajouter, executer.
+class LotLiquidationAgircArrco {
+public:
+    void clear() noexcept;
+    /// `decote` et `enfants_eus` : ceux de la liquidation du régime général, à la même
+    /// date d'effet.
+    void ajouter(PersonId p, Date naissance, Date effet, CentiPoints points, Trimestres decote,
+                 NombreEnfants enfants_eus);
+    [[nodiscard]] BatchResult executer(const ContexteRg& ctx);
+
+    [[nodiscard]] std::size_t size() const noexcept { return person_.size(); }
+    [[nodiscard]] PersonId person(std::size_t i) const noexcept { return person_[i]; }
+    [[nodiscard]] PensionAgircArrco pension(std::size_t i) const noexcept {
+        return {points_[i], coefficient_[i], majoration_[i]};
+    }
+
+private:
+    std::vector<PersonId> person_;
+    std::vector<Date> naissance_;
+    std::vector<Date> effet_;
+    std::vector<CentiPoints> points_;
+    std::vector<Trimestres> decote_;
+    std::vector<NombreEnfants> enfants_;
+    std::vector<Taux> coefficient_;
+    std::vector<CentiPoints> majoration_;
+};
+
+/// Montants d'une année, une ligne par pension.
+class LotServiceAgircArrco {
+public:
+    void clear() noexcept;
+    void ajouter(PersonId p, const PensionAgircArrco& pension);
+    [[nodiscard]] BatchResult executer(const ContexteRg& ctx, Year annee);
+
+    [[nodiscard]] std::size_t size() const noexcept { return person_.size(); }
+    [[nodiscard]] PersonId person(std::size_t i) const noexcept { return person_[i]; }
+    [[nodiscard]] MontantsAgircArrco montants(std::size_t i) const noexcept {
+        return {total_[i], base_[i], base_taux_plein_[i]};
+    }
+
+private:
+    std::vector<PersonId> person_;
+    std::vector<CentiPoints> points_;
+    std::vector<Taux> coefficient_;
+    std::vector<CentiPoints> majoration_;
+    std::vector<Cents> total_;
+    std::vector<Cents> base_;
+    std::vector<Cents> base_taux_plein_;
 };
 
 }  // namespace microsim::legislation

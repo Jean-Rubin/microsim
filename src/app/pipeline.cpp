@@ -6,6 +6,7 @@
 #include "microsim/population/replay.hpp"
 #include "microsim/population/synthetic.hpp"
 
+#include <algorithm>
 #include <fstream>
 #include <sstream>
 
@@ -15,7 +16,8 @@ namespace fs = std::filesystem;
 using scenario::Scenario;
 
 std::expected<void, std::string> Legislation::build(const legislation::BaremesRg& publies,
-                                                    legislation::ReformeRg reforme, scenario::BackendKind kind) {
+                                                    legislation::ReformeRg reforme, legislation::ReformeAgircArrco reforme_aa,
+                                                    scenario::BackendKind kind) {
     auto b = legislation::baremes_depuis_hypotheses(publies, indices_, indices_.premiere() + std::chrono::years{1},
                                                     indices_.derniere());
     if (!b) {
@@ -23,11 +25,11 @@ std::expected<void, std::string> Legislation::build(const legislation::BaremesRg
     }
     switch (kind) {
         case scenario::BackendKind::Catala:
-            catala_ = std::make_unique<legislation::CatalaBackend>(std::move(*b), std::move(reforme));
+            catala_ = std::make_unique<legislation::CatalaBackend>(std::move(*b), std::move(reforme), reforme_aa);
             ctx_ = std::make_unique<legislation::ContexteRg>(legislation::LegislationBackendRef{*catala_}, &indices_);
             break;
         case scenario::BackendKind::Native:
-            native_ = std::make_unique<legislation::NativeBackend>(std::move(*b), std::move(reforme));
+            native_ = std::make_unique<legislation::NativeBackend>(std::move(*b), std::move(reforme), reforme_aa);
             ctx_ = std::make_unique<legislation::ContexteRg>(legislation::LegislationBackendRef{*native_}, &indices_);
             break;
     }
@@ -98,16 +100,18 @@ std::expected<Prepared, std::string> prepare(const Scenario& s) {
                                publies.error().message);
     }
     // Indices de T0 − 120 (première année d'épisode des plus âgés) à la dernière
-    // année simulée + 1 (départs planifiés l'année suivante).
+    // année simulée + 1 (départs planifiés l'année suivante), et au moins jusqu'à la
+    // dernière valeur publiée dont partent les barèmes projetés.
     const Year first = s.synthetic.t0 - std::chrono::years{120};
-    const Year last = s.run.last_year + std::chrono::years{1};
+    const Year last = std::max(s.run.last_year + std::chrono::years{1}, legislation::kDerniereReferenceBaremes);
     Prepared p;
     p.reference = std::make_unique<Legislation>(*h, first, last);
     p.simulated = std::make_unique<Legislation>(*h, first, last);
-    if (auto r = p.reference->build(*publies, {}, s.legislation.backend); !r) {
+    if (auto r = p.reference->build(*publies, {}, {}, s.legislation.backend); !r) {
         return std::unexpected(r.error());
     }
-    if (auto r = p.simulated->build(*publies, s.legislation.reforme_rg, s.legislation.backend); !r) {
+    if (auto r = p.simulated->build(*publies, s.legislation.reforme_rg, s.legislation.reforme_agirc_arrco,
+                                      s.legislation.backend); !r) {
         return std::unexpected(r.error());
     }
     p.engine = scenario::engine_params(s);

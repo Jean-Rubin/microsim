@@ -48,7 +48,8 @@ std::map<std::string, std::string> canonical_lines(const std::string& canonical)
 }
 
 bool may_differ(const std::string& key) {
-    return key == "name" || key.starts_with("legislation.reforme_rg.");
+    return key == "name" || key.starts_with("legislation.reforme_rg.") ||
+           key.starts_with("legislation.reforme_agirc_arrco.");
 }
 
 }  // namespace
@@ -94,7 +95,7 @@ RunResult compare(const CompareRequest& request, std::ostream& out, std::ostream
     const Scenario& s_reform = resolved_reform->scenario;
     if (const auto keys = forbidden_differences(resolved_ref->canonical, resolved_reform->canonical); !keys.empty()) {
         err << "Scénario : la référence et la réforme ne doivent différer que par name et "
-               "legislation.reforme_rg.* ; clés qui diffèrent :\n";
+               "legislation.reforme_rg.* ou legislation.reforme_agirc_arrco.* ; clés qui diffèrent :\n";
         for (const auto& k : keys) {
             err << "  " << k << '\n';
         }
@@ -177,7 +178,7 @@ RunResult compare(const CompareRequest& request, std::ostream& out, std::ostream
     const Prepared& p_reform = *prepared_reform;
     const std::vector<std::string> dictionary{s_ref.name, s_reform.name};
     const output::PairingSpec spec{s_ref.synthetic.t0, s_ref.run.last_year,
-                                   output::reform_scope(s_reform.legislation.reforme_rg), &p_ref.simulated->indices()};
+                                   output::reform_scope(s_reform.legislation.reforme_rg, s_reform.legislation.reforme_agirc_arrco), &p_ref.simulated->indices()};
 
     for (std::uint32_t r = 0; r < s_ref.run.replications; ++r) {
         const rng::Replication rep{r};

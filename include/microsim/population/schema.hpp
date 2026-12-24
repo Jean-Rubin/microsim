@@ -141,6 +141,14 @@ struct BaseAmountTauxPlein : Column<Pensions, Cents> {};  // BaseAmount sans dé
 // Pour une réversion : BaseAmount = BaseAmountTauxPlein = montant après ressources et
 // maximum, sans aucune majoration ; SurcoteAmount = 0. Le montant est recalculé par la
 // législation, pas revalorisé : les montants revalorisés sont dans DroitsReversion.
+//
+// Pension Agirc-Arrco (J3, tâche 6) : conservée en points, elle est nulle dans ces trois
+// colonnes pour le régime général. Les montants sont recalculés chaque année avec la
+// valeur du point, sans revalorisation de proche en proche : BaseAmount est sans la
+// majoration pour enfants, BaseAmountTauxPlein aussi sans la minoration, SurcoteAmount nul.
+struct Points : Column<Pensions, CentiPoints>, WriteOnce {};
+struct Coefficient : Column<Pensions, Taux>, WriteOnce {};  // d'anticipation ; 1 sans minoration
+struct PointsMajoration : Column<Pensions, CentiPoints>, WriteOnce {};  // pour enfants, après plafond
 }  // namespace pensions
 
 // Droits à réversion (J2, tâche 9) : une ligne par (bénéficiaire, défunt) dès le décès
@@ -228,7 +236,8 @@ using DroitsAgircArrcoTable =
           droits_agirc_arrco::PointsTranche1, droits_agirc_arrco::PointsTranche2>;
 using PensionsTable = Table<Pensions, pensions::Person, pensions::Regime, pensions::Kind, pensions::Origin,
                             pensions::Start, pensions::MonthlyAmount, pensions::AmountAtStart,
-                            pensions::BaseAmount, pensions::SurcoteAmount, pensions::BaseAmountTauxPlein>;
+                            pensions::BaseAmount, pensions::SurcoteAmount, pensions::BaseAmountTauxPlein,
+                            pensions::Points, pensions::Coefficient, pensions::PointsMajoration>;
 using DroitsReversionTable =
     Table<DroitsReversion, droits_reversion::Person, droits_reversion::Origin, droits_reversion::Etat,
           droits_reversion::DateEffet, droits_reversion::DateDefinitive, droits_reversion::EnfantsEus,

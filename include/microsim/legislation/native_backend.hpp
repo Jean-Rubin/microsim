@@ -2,7 +2,8 @@
 
 // Backend natif de la législation (SPEC.md § 7.3, décision de la tâche 12) :
 // la liquidation du régime général (LiquidationRg) réécrite en C++ avec des
-// entiers ; toutes les autres familles, Agirc-Arrco comprise, sont déléguées au backend Catala.
+// entiers, et le montant annuel des pensions Agirc-Arrco (ServicePoints ; J3, tâche 6) ;
+// toutes les autres familles sont déléguées au backend Catala.
 //
 // Catala reste la source du droit : legislation/regime_general/
 // rg_liquidation.catala_fr et rg_parametres.catala_fr. Ce code les suit règle
@@ -18,8 +19,8 @@ namespace microsim::legislation {
 
 class NativeBackend {
 public:
-    explicit NativeBackend(BaremesRg baremes, ReformeRg reforme = {}) noexcept
-        : catala_{std::move(baremes), std::move(reforme)} {}
+    explicit NativeBackend(BaremesRg baremes, ReformeRg reforme = {}, ReformeAgircArrco reforme_aa = {}) noexcept
+        : catala_{std::move(baremes), std::move(reforme), reforme_aa} {}
 
     /// Déléguée au backend Catala.
     [[nodiscard]] BatchResult acquisition_rg(Year annee, const AcquisitionRgIn& in,
@@ -33,6 +34,16 @@ public:
         return catala_.acquisition_agirc_arrco(annee, in, out);
     }
 
+    /// Déléguée au backend Catala.
+    [[nodiscard]] BatchResult liquidation_agirc_arrco(const LiquidationAgircArrcoIn& in,
+                                                      const LiquidationAgircArrcoOut& out) const {
+        return catala_.liquidation_agirc_arrco(in, out);
+    }
+    /// Native (src/legislation/native_agirc_arrco.cpp) ; mêmes résultats et mêmes erreurs
+    /// que Catala, à qui la valeur du point est demandée une fois par lot. Un lot dont une
+    /// ligne sort du domaine de la règle lui est confié en entier.
+    [[nodiscard]] BatchResult service_agirc_arrco(Year annee, const ServiceAgircArrcoIn& in,
+                                                  const ServiceAgircArrcoOut& out) const;
     /// Déléguée au backend Catala.
     [[nodiscard]] BatchResult enfants_rg(const EnfantsRgIn& in, const EnfantsRgOut& out) const {
         return catala_.enfants_rg(in, out);
@@ -57,6 +68,7 @@ public:
 
     [[nodiscard]] const BaremesRg& baremes() const noexcept { return catala_.baremes(); }
     [[nodiscard]] const ReformeRg& reforme() const noexcept { return catala_.reforme(); }
+    [[nodiscard]] const ReformeAgircArrco& reforme_agirc_arrco() const noexcept { return catala_.reforme_agirc_arrco(); }
 
 private:
     CatalaBackend catala_;

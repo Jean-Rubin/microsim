@@ -1,0 +1,205 @@
+# Agirc-Arrco : liquidation et service de la pension
+
+> Module Aa_liquidation
+
+Ce module calcule une pension de retraite complémentaire à partir du total des
+points acquis (module `Aa_acquisition`), puis son montant pour une année donnée
+(tâche 6 de `docs/plan-J3.md`).
+
+« ANI » désigne l'accord national interprofessionnel du 17 novembre 2017. Les
+versions d'articles lues sont dans `docs/sources-J3.md`, § 2.
+
+La valeur de service du point et le plafond de la majoration pour enfants sont des
+**données** (fichiers `legislation/baremes/agirc_arrco_valeur_service.csv` et
+`agirc_arrco_plafond_majoration.csv`). Les coefficients et les taux, inchangés
+depuis 2019, sont ici.
+
+La pension est conservée en **points** : total acquis, coefficient d'anticipation,
+points de majoration. Son montant se recalcule chaque année avec la valeur du
+point ; il n'est jamais revalorisé à partir du montant de l'année précédente.
+
+Champ simplifié (registre `docs/ecarts-au-droit.md`, EAD-032) : ni versement
+unique, ni versement annuel des petites pensions ; pas de majoration pour enfant à
+charge ; majoration de 10 % sur tous les points, y compris d'avant 2012.
+
+```catala-metadata
+déclaration champ d'application LiquidationPoints:
+  entrée date_naissance contenu date
+  entrée points contenu décimal
+  # Nombre de trimestres de décote retenu par le régime général pour la même date
+  # d'effet ; 0 au taux plein.
+  entrée trimestres_decote contenu entier
+  # Enfants eus ou élevés à la date d'effet.
+  entrée nombre_enfants contenu entier
+  # En vigueur à la date d'effet, en euros par an. Toutes deux sans levier de
+  # réforme : le plafond est ici converti en points, et suit donc la valeur du point.
+  entrée valeur_service contenu décimal
+  entrée plafond_majoration contenu argent
+  contexte taux_majoration_enfants contenu décimal
+  contexte nombre_enfants_majoration contenu entier
+  interne points_majoration_avant_plafond contenu décimal
+  interne plafond_en_points contenu décimal
+  résultat coefficient_anticipation contenu décimal
+  résultat points_majoration contenu décimal
+
+déclaration structure EvolutionValeur:
+  donnée avant contenu décimal
+  donnée apres contenu décimal
+
+déclaration champ d'application ValeurServiceAppliquee:
+  # Valeur en vigueur avant l'effet des leviers de réforme, puis évolution de chaque
+  # année depuis cet effet. Sans levier : la valeur de l'année, et aucune évolution.
+  entrée valeur_depart contenu décimal
+  entrée evolutions contenu liste de EvolutionValeur
+  contexte coefficient_valeur_service contenu décimal
+  contexte sous_indexation contenu décimal
+  résultat valeur contenu décimal
+
+déclaration champ d'application ServicePoints:
+  entrée points contenu décimal
+  entrée coefficient_anticipation contenu décimal
+  entrée points_majoration contenu décimal
+  entrée valeur_service contenu décimal
+  résultat pension_mensuelle contenu argent
+  résultat pension_sans_majoration contenu argent
+  résultat pension_sans_majoration_ni_minoration contenu argent
+```
+
+```catala
+champ d'application LiquidationPoints:
+  assertion points >= 0,0
+  assertion trimestres_decote >= 0
+  assertion nombre_enfants >= 0
+  assertion valeur_service > 0,0
+  assertion plafond_majoration > 0 €
+
+champ d'application ValeurServiceAppliquee:
+  assertion valeur_depart > 0,0
+  assertion valeur > 0,0
+
+champ d'application ServicePoints:
+  assertion points >= 0,0
+  assertion points_majoration >= 0,0
+  assertion coefficient_anticipation > 0,0
+  assertion coefficient_anticipation <= 1,0
+  assertion valeur_service > 0,0
+```
+
+## Coefficient d'anticipation
+
+Article 84 de l'ANI, § 1 et 3 : aucune minoration à l'âge du 1° de l'article
+L. 351-8 CSS (67 ans), ni avant cet âge si la pension du régime général est
+liquidée au taux plein.
+
+Article 85, § 3 : si la pension de base est liquidée sans le taux plein, le
+coefficient dépend du nombre de trimestres manquants pour ce taux, de 1 à 20 :
+
+- de 1 à 12 trimestres, 1 % par trimestre (0,88 à 12) ;
+- de 13 à 20 trimestres, 1,25 % par trimestre au-delà de 12 (0,78 à 20).
+
+Article 84, § 2 : le coefficient peut aussi se lire selon le nombre de trimestres
+qui manquent pour atteindre 67 ans ; au-delà de 20, il baisse de 1,75 % par
+trimestre, jusqu'à 0,43 pour 40 trimestres. **Le plus favorable des deux** est
+retenu (article 85, § 3).
+
+Jusqu'à 20 trimestres, les deux tables sont les mêmes. Le régime général retient
+lui aussi le plus petit des deux nombres (article R. 351-27 CSS), limité à 20 : le
+coefficient se lit donc avec son nombre de trimestres de décote. La partie de la
+table au-delà de 20 trimestres ne sert que si une réforme lève cette limite.
+
+Le coefficient est **définitif** : il s'applique tant que la pension est servie. Les
+coefficients de solidarité et majorants de 2019 ne sont pas repris (EAD-001).
+
+```catala
+champ d'application LiquidationPoints:
+  assertion trimestres_decote <= 40
+
+  définition coefficient_anticipation égal à
+    si trimestres_decote <= 12
+    alors 1,0 - 0,01 * (décimal de trimestres_decote)
+    sinon si trimestres_decote <= 20
+    alors 0,88 - 0,0125 * (décimal de (trimestres_decote - 12))
+    sinon 0,78 - 0,0175 * (décimal de (trimestres_decote - 20))
+```
+
+## Majoration pour enfants nés ou élevés
+
+Articles 93 et 94 de l'ANI : 10 % des droits à partir de trois enfants, appréciés à
+la date d'effet. Elle se calcule sur les droits **avant** minoration (circulaire
+2020-02-DRJ, fiche 4, § II.2.1).
+
+Elle est limitée au plafond annuel en vigueur à la date d'effet, qui évolue comme
+la valeur de service du point (article 94). Une fois converti en points, ce plafond
+ne change donc plus : la majoration est elle aussi conservée en points. Les
+participants nés avant le 2 août 1951 n'ont pas de plafond.
+
+**Arrondi** : au centième de point le plus proche.
+
+```catala
+champ d'application LiquidationPoints:
+  définition taux_majoration_enfants égal à 10 %
+  définition nombre_enfants_majoration égal à 3
+
+  définition points_majoration_avant_plafond égal à
+    si nombre_enfants >= nombre_enfants_majoration
+    alors points * taux_majoration_enfants
+    sinon 0,0
+
+  définition plafond_en_points égal à (plafond_majoration / 1 €) / valeur_service
+
+  définition points_majoration égal à
+    Décimal.arrondi_à_la_décimale de
+      (si date_naissance < |1951-08-02|
+       alors points_majoration_avant_plafond
+       sinon (Décimal.min de points_majoration_avant_plafond, plafond_en_points)), 2
+```
+
+## Valeur de service appliquée
+
+Article 92 de l'ANI : la pension suit la valeur de service du point. Cette valeur
+change le 1er novembre ; le modèle, annuel, l'applique le 1er janvier suivant
+(EAD-032).
+
+Deux leviers de réforme (SPEC.md § 7.5) agissent à partir d'une date d'effet, un
+1er janvier, sur les pensions nouvelles et en cours :
+
+- un coefficient, appliqué une fois au niveau de la valeur ;
+- une sous-indexation, en points **retranchés à l'évolution de chaque année**,
+  comme pour les pensions du régime général (`Rg_service`). Elle se cumule d'année
+  en année.
+
+**Arrondi** : au dix-millième d'euro, comme les valeurs publiées, une seule fois.
+
+```catala
+champ d'application ValeurServiceAppliquee:
+  définition coefficient_valeur_service égal à 1,0
+  définition sous_indexation égal à 0,0
+
+  définition valeur égal à
+    Décimal.arrondi_à_la_décimale de
+      (coefficient_valeur_service
+       * (combine tout e parmi evolutions dans
+            acc initialement valeur_depart
+          avec acc * (e.apres / e.avant - sous_indexation))), 4
+```
+
+## Montant de la pension
+
+Article 92 de l'ANI : pension annuelle = points × valeur de service du point. La
+minoration porte sur les points acquis, pas sur la majoration pour enfants.
+
+La pension sans majoration sert aux ressources de la réversion du régime général,
+qui excluent les majorations pour enfants (article R. 353-1 CSS).
+
+**Arrondi** : chaque montant mensuel, douzième du montant annuel, est arrondi une
+fois, au centime le plus proche.
+
+```catala
+champ d'application ServicePoints:
+  définition pension_mensuelle égal à
+    1 € * ((points * coefficient_anticipation + points_majoration) * valeur_service / 12,0)
+  définition pension_sans_majoration égal à
+    1 € * (points * coefficient_anticipation * valeur_service / 12,0)
+  définition pension_sans_majoration_ni_minoration égal à
+    1 € * (points * valeur_service / 12,0)
+```

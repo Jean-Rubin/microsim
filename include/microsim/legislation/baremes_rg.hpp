@@ -3,7 +3,8 @@
 // Séries annuelles du régime général et de l'Agirc-Arrco, données et non droit (plan tâche 8, § 3) :
 // PASS, SMIC horaire au 1er janvier, coefficients de revalorisation des salaires,
 // minimum de la réversion et plafond de sa majoration (J2, tâche 8), valeur d'achat du
-// point (J3, tâche 5).
+// point (J3, tâche 5), valeur de service et plafond de la majoration pour enfants
+// (J3, tâche 6).
 // Chargées depuis legislation/baremes/*.csv, chaque ligne citant sa source.
 // Une valeur absente n'est jamais extrapolée : l'adaptateur renvoie MissingBareme.
 
@@ -75,6 +76,8 @@ struct BaremesRg {
     std::vector<MontantDateRg> reversion_minimum;  ///< annuel, défunt de 60 trimestres ou plus (D. 353-1)
     std::vector<MontantDateRg> reversion_plafond_majoration;  ///< trimestriel, majoration de 11,1 % (D. 353-4)
     std::vector<ValeurPointDatee> agirc_arrco_valeur_achat;  ///< prix d'un point (ANI du 17/11/2017, art. 28)
+    std::vector<ValeurPointDatee> agirc_arrco_valeur_service;  ///< pension annuelle d'un point (ANI, art. 92)
+    std::vector<MontantDateRg> agirc_arrco_plafond_majoration;  ///< annuel, majoration pour enfants (ANI, art. 94)
 
     [[nodiscard]] const ValeursAnnuellesRg* valeurs(Year annee) const noexcept;
     [[nodiscard]] const TableCoefficientsRg* table(Date date_effet) const noexcept;
@@ -90,6 +93,9 @@ struct BaremeLoadError {
     std::string message;
 };
 
+/// Année de la valeur publiée la plus récente dont part une projection.
+inline constexpr Year kDerniereReferenceBaremes{2026};
+
 /// Barèmes de simulation construits à partir des hypothèses macro (EAD-015),
 /// pour les années [premiere, derniere] :
 ///   - PASS(y) et SMIC(y) = valeurs publiées de l'année de base × I_w(y), au centime ;
@@ -104,15 +110,22 @@ struct BaremeLoadError {
 ///     pensions, tronquée au centime (docs/sources-J2.md, § 5) ;
 ///   - valeur d'achat du point Agirc-Arrco au 1er janvier t : valeur publiée de l'année
 ///     de base × I_w(t − 1), au dix-millième ; à partir de 2038, sa croissance est celle
-///     du salaire moyen moins 0,86 point (convention du COR, docs/sources-J3.md, § 6).
+///     du salaire moyen moins 0,86 point (convention du COR, docs/sources-J3.md, § 6) ;
+///   - valeur de service du point : la dernière valeur publiée, au 1er novembre 2026,
+///     suit les prix avant cette date et la convention du COR ensuite (salaire moyen
+///     moins 1,16 point, 0,86 à partir de 2038). La valeur du 1er novembre t − 1
+///     s'applique au 1er janvier t (EAD-032). Le plafond de la majoration pour enfants
+///     garde son rapport à cette valeur (ANI, art. 94).
 /// Jusqu'à l'année de base, tout est en euros de l'année de base constants.
-/// Les indices doivent couvrir [premiere − 1, derniere]. Erreur si l'année de base
+/// Les indices doivent couvrir [premiere − 1, derniere] et aller au moins jusqu'à
+/// kDerniereReferenceBaremes, dont part la valeur de service. Erreur si l'année de base
 /// est absente des valeurs publiées (PASS et SMIC, séries de la réversion, point).
 [[nodiscard]] std::expected<BaremesRg, BaremeLoadError> baremes_depuis_hypotheses(
     const BaremesRg& publies, const macro::IndicesMacro& indices, Year premiere, Year derniere);
 
 /// Charge pass_smic.csv, coefficients_salaires.csv, reversion_minimum.csv,
-/// reversion_plafond_majoration.csv et agirc_arrco_valeur_achat.csv depuis `dossier`.
+/// reversion_plafond_majoration.csv et agirc_arrco_{valeur_achat,valeur_service,
+/// plafond_majoration}.csv depuis `dossier`.
 [[nodiscard]] std::expected<BaremesRg, BaremeLoadError> charger_baremes_rg(const std::filesystem::path& dossier);
 
 }  // namespace microsim::legislation

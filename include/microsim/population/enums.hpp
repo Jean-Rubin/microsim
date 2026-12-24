@@ -113,6 +113,8 @@ enum class LegislationCall : std::uint8_t {
     Planification = 4,  // liquidations d'essai du module de départ
     Reversion = 5,      // droits du défunt, ouverture, réexamen et revalorisation de la réversion
     AcquisitionAgircArrco = 6,
+    LiquidationAgircArrco = 7,
+    ServiceAgircArrco = 8,
 };
 
 /// Issue de l'alignement d'une cellule (engine/alignment.hpp).

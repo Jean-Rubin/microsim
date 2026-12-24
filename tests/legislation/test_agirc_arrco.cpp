@@ -1,34 +1,40 @@
-// Agirc-Arrco (J3, tâche 5) : acquisition des points.
+// Agirc-Arrco : acquisition des points (J3, tâche 5), liquidation et service (tâche 6).
 //
-// Les cas types sont ceux de legislation/agirc_arrco/tests/test_aa_acquisition.catala_fr
-// (calculs détaillés à la main dans ce fichier) : on vérifie ici que l'adaptateur donne
-// les mêmes points que Clerk, avec les barèmes chargés depuis legislation/baremes/. Le
-// backend natif délègue cette famille à Catala : mêmes valeurs attendues.
+// Les cas types sont ceux de legislation/agirc_arrco/tests/ (calculs détaillés à la main
+// dans ces fichiers) : on vérifie ici que l'adaptateur donne les mêmes résultats que
+// Clerk, avec les barèmes chargés depuis legislation/baremes/. Le backend natif délègue
+// l'acquisition et la liquidation à Catala, et calcule lui-même les montants.
 
 #include "support/engine_support.hpp"
 #include "support/population_gen.hpp"
 #include "support/temp_dir.hpp"
 
+#include "microsim/engine/annual_schedule.hpp"
 #include "microsim/engine/bilan.hpp"
+#include "microsim/engine/simulate.hpp"
 #include "microsim/legislation/agirc_arrco.hpp"
 #include "microsim/legislation/audit.hpp"
 #include "microsim/legislation/baremes_rg.hpp"
 #include "microsim/legislation/catala_backend.hpp"
 #include "microsim/legislation/native_backend.hpp"
 #include "microsim/population/replay.hpp"
+#include "microsim/population/synthetic.hpp"
 #include "microsim/population/validate.hpp"
 
 #include <catch2/catch_template_test_macros.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <omp.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <optional>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -188,7 +194,7 @@ TEST_CASE("Agirc-Arrco : valeur d'achat du point, publiée et projetée", "[fast
         // I_w(2021) = 1,02 × 1,01 = 1,0302. Euros de 2020 constants jusqu'en 2021, puis
         // 17,3982 × 1,0302 = 17,92362… → 17,9236 €.
         const macro::HypothesesMacro h{Year{2020}, {macro::Palier{Year{2021}, Taux{2'000}, Taux{1'000}}}};
-        const macro::IndicesMacro idx{h, Year{2017}, Year{2024}};
+        const macro::IndicesMacro idx{h, Year{2017}, Year{2026}};
         const auto b = baremes_depuis_hypotheses(baremes(), idx, Year{2018}, Year{2024});
         REQUIRE(b.has_value());
         CHECK(valeur(*b, 2018) == ValeurPoint{173'982});
@@ -209,6 +215,52 @@ TEST_CASE("Agirc-Arrco : valeur d'achat du point, publiée et projetée", "[fast
         const auto b = baremes_depuis_hypotheses(baremes(), idx, Year{2018}, Year{2030});
         REQUIRE(b.has_value());
         CHECK(valeur(*b, 2026) == ValeurPoint{207'617});
+    }
+}
+
+TEST_CASE("Agirc-Arrco : projection de la valeur de service et du plafond de la majoration", "[fast][legislation]") {
+    const auto valeur = [](const BaremesRg& b, int annee) {
+        return valeur_point_en_vigueur(b.agirc_arrco_valeur_service, date(annee, 1, 1));
+    };
+    const auto plafond = [](const BaremesRg& b, int annee) {
+        return montant_en_vigueur(b.agirc_arrco_plafond_majoration, date(annee, 1, 1));
+    };
+    SECTION("jusqu'en 2026 : prix de l'année précédente") {
+        // 1,4587 / 1,02⁶ = 1,295283… en euros de 2020 ; I_p(2025) / I_p(2026) = 1 / 1,02 :
+        // 1,430098… Plafond : 2 400,55 / 1,02⁶ = 2 131,6197… €.
+        const macro::HypothesesMacro h{Year{2020}, {macro::Palier{Year{2021}, Taux{2'000}, Taux{1'000}}}};
+        const macro::IndicesMacro idx{h, Year{2017}, Year{2027}};
+        const auto b = baremes_depuis_hypotheses(baremes(), idx, Year{2018}, Year{2027});
+        REQUIRE(b.has_value());
+        CHECK(valeur(*b, 2018) == ValeurPoint{12'953});
+        CHECK(valeur(*b, 2021) == ValeurPoint{12'953});
+        CHECK(valeur(*b, 2026) == ValeurPoint{14'301});
+        CHECK(valeur(*b, 2027) == ValeurPoint{14'587});  // valeur publiée du 1er novembre 2026
+        CHECK(plafond(*b, 2020) == Cents{213'162});
+        CHECK(plafond(*b, 2027) == Cents{240'055});
+    }
+    SECTION("ensuite : salaire moyen moins 1,16 point, 0,86 à partir de 2038") {
+        // Croissance nulle : 1,4587 × 0,9884 = 1,441779… ; × 0,9884² = 1,425054… ;
+        // × 0,9884¹¹ = 1,282998… au 1er novembre 2037 ; puis × 0,9914 = 1,271964…
+        // Plafond : 2 400,55 × 0,9884 = 2 372,7036 €.
+        const macro::IndicesMacro idx{macro::croissance_nulle(), Year{2017}, Year{2040}};
+        for (const int premiere : {2018, 2032}) {  // la première année ne change rien
+            INFO("première année " << premiere);
+            const auto b = baremes_depuis_hypotheses(baremes(), idx, Year{premiere}, Year{2040});
+            REQUIRE(b.has_value());
+            CHECK(valeur(*b, 2038) == ValeurPoint{12'830});
+            CHECK(valeur(*b, 2039) == ValeurPoint{12'720});
+            if (premiere == 2018) {
+                CHECK(valeur(*b, 2027) == ValeurPoint{14'587});
+                CHECK(valeur(*b, 2028) == ValeurPoint{14'418});
+                CHECK(valeur(*b, 2029) == ValeurPoint{14'251});
+                CHECK(plafond(*b, 2028) == Cents{237'270});
+            }
+        }
+    }
+    SECTION("indices qui s'arrêtent avant 2026 : erreur, pas d'extrapolation") {
+        const macro::IndicesMacro idx{macro::croissance_nulle(), Year{2017}, Year{2025}};
+        CHECK_FALSE(baremes_depuis_hypotheses(baremes(), idx, Year{2018}, Year{2025}).has_value());
     }
 }
 
@@ -275,9 +327,211 @@ TEST_CASE("Agirc-Arrco : rejeu d'une carrière construite à la main", "[fast][l
     // Plafond réduit : 41 136 × 243 / 365 = 27 386,43 €. 24 300 × 6,20 % / 17,3982 = 86,595…
     CHECK(points_de(*r, q) == std::vector<LignePoints>{{Year{2018}, CentiPoints{13'007}, zero},
                                                        {Year{2019}, CentiPoints{8'660}, zero}});
+    // Pension de q : 130,07 + 86,60 = 216,67 points. À 64 ans et demi, il manque 10
+    // trimestres pour 67 ans (sa durée est bien plus courte) : coefficient 0,90. Valeur du
+    // point en euros de 2020 : 1,4587 / 1,015⁶ = 1,33404… → 1,3340 €.
+    //   216,67 × 0,90 × 1,3340 / 12 = 21,6778… → 21,68 € ; sans minoration, 24,0864… → 24,09 €.
+    REQUIRE(r->size<Pensions>() == 2);
+    const PensionId rg{0};
+    const PensionId aa{1};
+    CHECK(r->get<pensions::Regime>()[rg] == Regime::Rg);
+    CHECK(r->get<pensions::Points>()[rg] == CentiPoints{0});
+    CHECK(r->get<pensions::Regime>()[aa] == Regime::AgircArrco);
+    CHECK(r->get<pensions::Person>()[aa] == q);
+    CHECK(r->get<pensions::Kind>()[aa] == PensionKind::DroitPropre);
+    CHECK(r->get<pensions::Start>()[aa] == date(2019, 9, 1));
+    CHECK(r->get<pensions::Points>()[aa] == CentiPoints{21'667});
+    CHECK(r->get<pensions::Coefficient>()[aa] == Taux{90'000});
+    CHECK(r->get<pensions::PointsMajoration>()[aa] == CentiPoints{0});
+    CHECK(r->get<pensions::AmountAtStart>()[aa] == Cents{2'168});
+    CHECK(r->get<pensions::MonthlyAmount>()[aa] == Cents{2'168});
+    CHECK(r->get<pensions::BaseAmount>()[aa] == Cents{2'168});
+    CHECK(r->get<pensions::BaseAmountTauxPlein>()[aa] == Cents{2'409});
     CHECK(validate(*r).empty());
     CHECK(validate_droits(*r).empty());
     CHECK(audit_legislation(*r, ctx).empty());
+}
+
+TEMPLATE_TEST_CASE("Agirc-Arrco : cas types de la liquidation et du service", "[fast][legislation]", CatalaBackend,
+                   NativeBackend) {
+    // Barèmes publiés du 1er novembre 2026 : point à 1,4587 €, plafond de 2 400,55 €.
+    const TestType backend{baremes()};
+    std::vector<PersonId> person;
+    std::vector<Date> naissance;
+    std::vector<CentiPoints> points;
+    std::vector<Trimestres> decote;
+    std::vector<NombreEnfants> enfants;
+    const auto add = [&](std::int64_t p, std::int32_t d, std::int32_t e, Date ne = date(1962, 5, 10)) {
+        person.push_back(PersonId{static_cast<std::uint32_t>(person.size() + 100)});
+        naissance.push_back(ne);
+        points.emplace_back(p);
+        decote.emplace_back(d);
+        enfants.emplace_back(e);
+    };
+    add(400'000, 0, 2);                             // 0 : cas 1, taux plein
+    add(400'000, 8, 0);                             // 1 : cas 2, décote
+    add(400'000, 8, 3);                             // 2 : cas 4, trois enfants et décote
+    add(2'000'000, 0, 3);                           // 3 : cas 5, plafond de la majoration
+    add(2'000'000, 0, 3, date(1951, 8, 1));         // 4 : né avant le 2 août 1951, sans plafond
+    add(100'000, 13, 0);                            // 5 : cas 3, deuxième pente de la table
+    add(100'000, 20, 0);                            // 6 : décote maximale
+    const std::size_t n = person.size();
+    const std::vector<Date> effet(n, date(2026, 12, 1));
+    std::vector<Taux> coefficient(n);
+    std::vector<CentiPoints> majoration(n);
+    REQUIRE(backend
+                .liquidation_agirc_arrco(LiquidationAgircArrcoIn{person, naissance, effet, points, decote, enfants},
+                                         LiquidationAgircArrcoOut{coefficient, majoration})
+                .has_value());
+    CHECK(coefficient == std::vector<Taux>{Taux{100'000}, Taux{92'000}, Taux{92'000}, Taux{100'000}, Taux{100'000},
+                                           Taux{86'750}, Taux{78'000}});
+    CHECK(majoration == std::vector<CentiPoints>{CentiPoints{0}, CentiPoints{0}, CentiPoints{40'000},
+                                                 CentiPoints{164'568}, CentiPoints{200'000}, CentiPoints{0},
+                                                 CentiPoints{0}});
+
+    std::vector<Cents> total(n);
+    std::vector<Cents> base(n);
+    std::vector<Cents> pleine(n);
+    const ServiceAgircArrcoIn in{person, points, coefficient, majoration};
+    // La valeur du 1er novembre 2026 s'applique au 1er janvier 2027.
+    REQUIRE(backend.service_agirc_arrco(Year{2027}, in, ServiceAgircArrcoOut{total, base, pleine}).has_value());
+    CHECK(total[0] == Cents{48'623});
+    CHECK(total[1] == Cents{44'733});
+    CHECK(total[2] == Cents{49'596});
+    CHECK(total[3] == Cents{263'121});
+    CHECK(base[2] == Cents{44'733});
+    CHECK(pleine[2] == Cents{48'623});
+    // En 2026, valeur du 1er novembre 2025 : 4 000 × 1,4386 / 12 = 479,533… €.
+    REQUIRE(backend.service_agirc_arrco(Year{2026}, in, ServiceAgircArrcoOut{total, base, pleine}).has_value());
+    CHECK(total[0] == Cents{47'953});
+
+    // Avant 2019, ni valeur du point ni plafond : MissingBareme.
+    const auto avant = backend.service_agirc_arrco(Year{2018}, in, ServiceAgircArrcoOut{total, base, pleine});
+    REQUIRE_FALSE(avant.has_value());
+    CHECK(avant.error().size() == n);
+    CHECK(avant.error().front() == LegislationFailure{PersonId{100}, LegislationError::MissingBareme});
+}
+
+TEMPLATE_TEST_CASE("Agirc-Arrco : leviers de réforme", "[fast][legislation]", CatalaBackend, NativeBackend) {
+    // 1 200 points au taux plein : la pension mensuelle vaut cent fois la valeur du point.
+    const auto mensuelle = [](const TestType& backend, int annee) {
+        const std::vector<PersonId> person{PersonId{1}};
+        const std::vector<CentiPoints> points{CentiPoints{120'000}};
+        const std::vector<Taux> coefficient{Taux{100'000}};
+        const std::vector<CentiPoints> majoration{CentiPoints{0}};
+        std::vector<Cents> total(1);
+        std::vector<Cents> base(1);
+        std::vector<Cents> pleine(1);
+        REQUIRE(backend
+                    .service_agirc_arrco(Year{annee}, ServiceAgircArrcoIn{person, points, coefficient, majoration},
+                                         ServiceAgircArrcoOut{total, base, pleine})
+                    .has_value());
+        return total[0];
+    };
+    ReformeAgircArrco r;
+    r.effet_a_partir_du = date(2027, 1, 1);
+    SECTION("coefficient de 0,95 sur la valeur de service, à partir de sa date d'effet") {
+        // 1,4587 × 0,95 = 1,385765 → 1,3858 €.
+        r.coefficient_valeur_service = Taux{95'000};
+        const TestType backend{baremes(), {}, r};
+        CHECK(mensuelle(backend, 2026) == Cents{14'386});
+        CHECK(mensuelle(backend, 2027) == Cents{13'858});
+        CHECK(mensuelle(backend, 2028) == Cents{13'858});
+    }
+    SECTION("sous-indexation d'un point par an, cumulée") {
+        // 2027 : 1,4386 × (1,4587 / 1,4386 − 0,01) = 1,4587 − 0,014386 = 1,444314 → 1,4443 €.
+        // 2028, valeur publiée inchangée : 1,444314 × 0,99 = 1,42987… → 1,4299 €.
+        r.sous_indexation = Taux{1'000};
+        const TestType backend{baremes(), {}, r};
+        CHECK(mensuelle(backend, 2026) == Cents{14'386});
+        CHECK(mensuelle(backend, 2027) == Cents{14'443});
+        CHECK(mensuelle(backend, 2028) == Cents{14'299});
+    }
+    SECTION("taux et valeur d'achat (cas 7 de l'acquisition)") {
+        r.effet_a_partir_du = date(2026, 1, 1);
+        r.taux_tranche_1 = Taux{7'000};
+        r.coefficient_valeur_achat = Taux{110'000};
+        const TestType backend{baremes(), {}, r};
+        Lot reforme;
+        reforme.add(Cents{3'000'000}, Jours{365});
+        REQUIRE(reforme.run(backend, Year{2026}).has_value());
+        CHECK(reforme.t1.front() == CentiPoints{9'457});
+        // Année précédente : comme sans réforme.
+        Lot avant;
+        avant.add(Cents{3'000'000}, Jours{365});
+        REQUIRE(avant.run(backend, Year{2025}).has_value());
+        Lot droit;
+        droit.add(Cents{3'000'000}, Jours{365});
+        REQUIRE(droit.run(TestType{baremes()}, Year{2025}).has_value());
+        CHECK(avant.t1 == droit.t1);
+    }
+    SECTION("sans date d'effet, aucun levier n'agit") {
+        r.effet_a_partir_du.reset();
+        r.coefficient_valeur_service = Taux{95'000};
+        CHECK(mensuelle(TestType{baremes(), {}, r}, 2027) == Cents{14'587});
+    }
+}
+
+TEST_CASE("Agirc-Arrco : montants natifs = Catala, entrées aléatoires", "[fast][legislation]") {
+    // Générateur congruentiel : seules des entrées variées et reproductibles comptent ici.
+    std::uint64_t etat = 20'201;
+    const auto tirage = [&etat](std::int64_t borne) {
+        etat = etat * 6'364'136'223'846'793'005ULL + 1'442'695'040'888'963'407ULL;
+        return static_cast<std::int64_t>((etat >> 33U) % static_cast<std::uint64_t>(borne));
+    };
+    constexpr std::size_t n = 5'000;
+    std::vector<PersonId> person;
+    std::vector<CentiPoints> points;
+    std::vector<Taux> coefficient;
+    std::vector<CentiPoints> majoration;
+    for (std::size_t i = 0; i < n; ++i) {
+        person.push_back(PersonId{static_cast<std::uint32_t>(i)});
+        points.emplace_back(tirage(5'000'000));
+        coefficient.emplace_back(static_cast<std::int32_t>(100'000 - 250 * tirage(89)));
+        majoration.emplace_back(tirage(4) == 0 ? tirage(200'000) : 0);
+    }
+    ReformeAgircArrco r;
+    r.effet_a_partir_du = date(2025, 1, 1);
+    r.coefficient_valeur_service = Taux{98'765};
+    r.sous_indexation = Taux{430};
+    BaremesRg b = baremes();
+    // Point à 1,20 € en 2030 : 0,05 point donne un demi-centime exact par mois (→ 1 centime).
+    b.agirc_arrco_valeur_service.push_back({date(2030, 1, 1), ValeurPoint{12'000}});
+    points[0] = CentiPoints{5};
+    coefficient[0] = Taux{100'000};
+    majoration[0] = CentiPoints{0};
+    const auto executer = [&](const auto& backend, Year annee) {
+        std::vector<Cents> total(n);
+        std::vector<Cents> base(n);
+        std::vector<Cents> pleine(n);
+        const BatchResult res =
+            backend.service_agirc_arrco(annee, ServiceAgircArrcoIn{person, points, coefficient, majoration},
+                                        ServiceAgircArrcoOut{total, base, pleine});
+        return std::tuple{res, total, base, pleine};
+    };
+    for (const ReformeAgircArrco& reforme : {ReformeAgircArrco{}, r}) {
+        const CatalaBackend catala{b, {}, reforme};
+        const NativeBackend natif{b, {}, reforme};
+        for (const int annee : {2019, 2024, 2026, 2027, 2030}) {
+            INFO("année " << annee);
+            CHECK(executer(natif, Year{annee}) == executer(catala, Year{annee}));
+        }
+    }
+    CHECK(std::get<1>(executer(NativeBackend{b}, Year{2030}))[0] == Cents{1});
+
+    // Une ligne hors du domaine : mêmes échecs, et les autres lignes calculées.
+    coefficient[17] = Taux{0};
+    majoration[42] = CentiPoints{-1};
+    const CatalaBackend catala{b};
+    const NativeBackend natif{b};
+    const auto x = executer(natif, Year{2026});
+    const auto y = executer(catala, Year{2026});
+    REQUIRE_FALSE(std::get<0>(x).has_value());
+    CHECK(std::get<0>(x).error() ==
+          std::vector<LegislationFailure>{{PersonId{17}, LegislationError::AssertionFailed},
+                                          {PersonId{42}, LegislationError::AssertionFailed}});
+    CHECK(std::get<0>(x) == std::get<0>(y));
+    CHECK(std::get<1>(x)[43] == std::get<1>(y)[43]);
 }
 
 TEST_CASE("Agirc-Arrco : lot par tranches, identique avec 1 et 4 threads", "[fast][legislation][omp]") {
@@ -317,4 +571,56 @@ TEST_CASE("Agirc-Arrco : lot par tranches, identique avec 1 et 4 threads", "[fas
     const BatchResult r = lot.executer(ctx);
     REQUIRE_FALSE(r.has_value());
     CHECK(r.error() == std::vector<LegislationFailure>{{PersonId{7}, LegislationError::MissingBareme}});
+}
+
+TEST_CASE("Agirc-Arrco : valeur du point réformée dans la simulation, pensions du régime général inchangées",
+          "[fast][legislation][omp]") {
+    // Coefficient de 0,90 au 1er janvier 2023. Les pensions en cours changent toutes à cette
+    // date, et l'audit recalcule les mêmes montants ; rien ne change au régime général.
+    ReformeAgircArrco reforme;
+    reforme.effet_a_partir_du = date(2023, 1, 1);
+    reforme.coefficient_valeur_service = Taux{90'000};
+    const TestLegislation droit;
+    const TestLegislation reformee{{}, test_hypotheses(), reforme};
+    const rng::Seed graine{20201};
+    SyntheticParams sp;
+    sp.households = 60;
+    auto generee = generate_synthetic_population(graine, sp);
+    REQUIRE(generee.has_value());
+    auto initiale =
+        rejouer_droits(std::move(*generee), droit.context(), DepartureParams{}, graine, rng::Replication{0});
+    REQUIRE(initiale.has_value());
+    const auto simuler = [&](const ContexteRg& ctx, Year derniere) {
+        Population pop = *initiale;
+        const EngineParams params;
+        REQUIRE(simulate(pop, make_annual_scheduler(params, ctx),
+                         SimulationOptions{.seed = graine, .last_year = derniere, .validate = ValidateEachYear::No})
+                    .has_value());
+        CHECK(audit_legislation(pop, ctx).empty());
+        CHECK(validate_droits(pop).empty());
+        return pop;
+    };
+    // Fin 2021 : montants du 1er janvier 2022, avant la réforme.
+    const Population avant_d = simuler(droit.context(), Year{2021});
+    const Population avant_r = simuler(reformee.context(), Year{2021});
+    CHECK(std::ranges::equal(avant_d.get<pensions::MonthlyAmount>(), avant_r.get<pensions::MonthlyAmount>()));
+
+    const Population d = simuler(droit.context(), Year{2024});
+    const Population r = simuler(reformee.context(), Year{2024});
+    REQUIRE(d.size<Pensions>() == r.size<Pensions>());
+    std::size_t complementaires = 0;
+    for (const PensionId id : d.table<Pensions>().row_ids()) {
+        const std::int64_t x = d.get<pensions::MonthlyAmount>()[id].value();
+        const std::int64_t y = r.get<pensions::MonthlyAmount>()[id].value();
+        const auto deces = d.get<persons::DeathDate>()[d.get<pensions::Person>()[id]];
+        const bool servie = !deces || *deces >= date(2025, 1, 1);
+        if (d.get<pensions::Regime>()[id] != Regime::AgircArrco || (deces && *deces < date(2023, 1, 1))) {
+            CHECK(x == y);
+        } else if (servie) {
+            ++complementaires;
+            // Valeur du point arrondie au dix-millième, montant au centime.
+            CHECK(std::abs(10 * y - 9 * x) <= 10 + x / 1'000);
+        }
+    }
+    CHECK(complementaires > 5);
 }

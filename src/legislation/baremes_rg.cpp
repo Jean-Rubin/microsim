@@ -170,6 +170,9 @@ std::expected<std::vector<MontantDateRg>, BaremeLoadError> charger_montants_date
 /// diminuée de ce nombre de points.
 constexpr Year kDebutConventionPoint{2038};
 constexpr double kSousIndexationPoint = 0.0086;
+/// Valeur de service : même convention à partir de 2038 ; de 2027 à 2037, un autre écart
+/// au salaire moyen.
+constexpr double kSousIndexationServiceAvant2038 = 0.0116;
 
 }  // namespace
 
@@ -226,8 +229,23 @@ std::expected<BaremesRg, BaremeLoadError> charger_baremes_rg(const std::filesyst
     if (!valeur_achat) {
         return std::unexpected(valeur_achat.error());
     }
-    return BaremesRg{std::move(*annuel), std::move(*coefficients), {}, std::move(*minimum),
-                     std::move(*plafond_majoration), std::move(*valeur_achat)};
+    auto valeur_service =
+        charger_serie_datee<ValeurPointDatee, ValeurPoint>(dossier / "agirc_arrco_valeur_service.csv");
+    if (!valeur_service) {
+        return std::unexpected(valeur_service.error());
+    }
+    auto plafond_enfants = charger_montants_dates(dossier / "agirc_arrco_plafond_majoration.csv");
+    if (!plafond_enfants) {
+        return std::unexpected(plafond_enfants.error());
+    }
+    return BaremesRg{std::move(*annuel),
+                     std::move(*coefficients),
+                     {},
+                     std::move(*minimum),
+                     std::move(*plafond_majoration),
+                     std::move(*valeur_achat),
+                     std::move(*valeur_service),
+                     std::move(*plafond_enfants)};
 }
 
 std::optional<Coefficient> BaremesRg::revalorisation(Year annee) const noexcept {
@@ -260,6 +278,17 @@ std::expected<BaremesRg, BaremeLoadError> baremes_depuis_hypotheses(const Bareme
         valeur_point_en_vigueur(publies.agirc_arrco_valeur_achat, un_janvier(indices.annee_base()));
     if (!valeur_achat) {
         return erreur("année de base antérieure à la valeur d'achat du point (agirc_arrco_valeur_achat.csv)");
+    }
+    const Date fin_reference{std::chrono::sys_days{kDerniereReferenceBaremes / std::chrono::December / 31}};
+    const auto valeur_service = valeur_point_en_vigueur(publies.agirc_arrco_valeur_service, fin_reference);
+    const auto plafond_enfants = montant_en_vigueur(publies.agirc_arrco_plafond_majoration, fin_reference);
+    if (!valeur_service || !plafond_enfants) {
+        return erreur("valeur de service du point absente (agirc_arrco_valeur_service.csv, _plafond_majoration.csv)");
+    }
+    if (!indices.couvre(kDerniereReferenceBaremes)) {
+        return erreur("indices macro trop courts : ils doivent couvrir " +
+                      std::to_string(static_cast<int>(kDerniereReferenceBaremes)) +
+                      ", dernière valeur publiée du point");
     }
     if (premiere > derniere || !indices.couvre(premiere - years{1}) || !indices.couvre(derniere)) {
         return erreur("indices macro trop courts pour la plage demandée");
@@ -312,6 +341,29 @@ std::expected<BaremesRg, BaremeLoadError> baremes_depuis_hypotheses(const Bareme
         out.agirc_arrco_valeur_achat.push_back(ValeurPointDatee{
             un_janvier(t), ValeurPoint{static_cast<ValeurPoint::rep>(
                                std::llround(static_cast<double>(valeur_achat->value()) * evolution))}});
+    }
+    // Valeur de service. `niveau` : valeur au 1er novembre de y, rapportée à celle de
+    // l'année de référence ; elle s'applique au 1er janvier y + 1.
+    const auto niveau_apres = [&](Year y, double precedent) {
+        const double ecart = y >= kDebutConventionPoint ? kSousIndexationPoint : kSousIndexationServiceAvant2038;
+        return precedent * (indices.salaire(y) / indices.salaire(y - years{1}) - ecart);
+    };
+    double niveau = 1.0;
+    for (Year y = kDerniereReferenceBaremes + years{1}; y < premiere; y += years{1}) {
+        niveau = niveau_apres(y, niveau);
+    }
+    for (Year t = premiere; t <= derniere; t += years{1}) {
+        const Year y = t - years{1};
+        if (y <= kDerniereReferenceBaremes) {
+            niveau = indices.prix(y) / indices.prix(kDerniereReferenceBaremes);
+        } else if (t > premiere) {
+            niveau = niveau_apres(y, niveau);
+        }
+        const auto valeur =
+            static_cast<ValeurPoint::rep>(std::llround(static_cast<double>(valeur_service->value()) * niveau));
+        out.agirc_arrco_valeur_service.push_back(ValeurPointDatee{un_janvier(t), ValeurPoint{valeur}});
+        out.agirc_arrco_plafond_majoration.push_back(
+            MontantDateRg{un_janvier(t), macro::en_euros_courants(*plafond_enfants, niveau)});
     }
     return out;
 }

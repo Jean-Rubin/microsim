@@ -112,6 +112,9 @@ std::string_view invariant_name(InvariantId id) noexcept {
         case InvariantId::DroitsAgircArrcoBeforeReplay: return "DroitsAgircArrcoBeforeReplay";
         case InvariantId::DroitsAgircArrcoMissingYear: return "DroitsAgircArrcoMissingYear";
         case InvariantId::DroitsAgircArrcoOutsideHistory: return "DroitsAgircArrcoOutsideHistory";
+        case InvariantId::PensionPointsInconsistent: return "PensionPointsInconsistent";
+        case InvariantId::PensionAgircArrcoMissing: return "PensionAgircArrcoMissing";
+        case InvariantId::PensionAgircArrcoWithoutDroits: return "PensionAgircArrcoWithoutDroits";
     }
     return {};
 }
@@ -182,6 +185,9 @@ ViolationEntity entity_of(InvariantId id) noexcept {
         case InvariantId::PensionOriginRef:
         case InvariantId::PensionOriginMismatch:
         case InvariantId::ReversionWithoutDroit:
+        case InvariantId::PensionPointsInconsistent:
+        case InvariantId::PensionAgircArrcoMissing:
+        case InvariantId::PensionAgircArrcoWithoutDroits:
             return ViolationEntity::Pension;
         case InvariantId::DroitsReversionPersonRef:
         case InvariantId::DroitsReversionOriginRef:
@@ -736,6 +742,9 @@ private:
         const auto base = tbl.get<pensions::BaseAmount>();
         const auto surcote = tbl.get<pensions::SurcoteAmount>();
         const auto base_taux_plein = tbl.get<pensions::BaseAmountTauxPlein>();
+        const auto points = tbl.get<pensions::Points>();
+        const auto coefficient = tbl.get<pensions::Coefficient>();
+        const auto majoration = tbl.get<pensions::PointsMajoration>();
         const Mask& mask = masks_.pensions;
 
         for (const auto pn : tbl.row_ids()) {
@@ -769,6 +778,16 @@ private:
             }
             if (base_taux_plein[pn] < base[pn]) {
                 report(InvariantId::PensionBaseTauxPleinBelowBase, pn);
+            }
+            constexpr Taux kUn{100'000};
+            const bool coherents = regime[pn] == Regime::AgircArrco
+                                       ? points[pn] > CentiPoints{0} && majoration[pn] >= CentiPoints{0} &&
+                                             coefficient[pn] > Taux{0} && coefficient[pn] <= kUn &&
+                                             surcote[pn] == Cents{0}
+                                       : points[pn] == CentiPoints{0} && majoration[pn] == CentiPoints{0} &&
+                                             coefficient[pn] == Taux{0};
+            if (!coherents) {
+                report(InvariantId::PensionPointsInconsistent, pn);
             }
         }
 
@@ -1081,6 +1100,36 @@ std::vector<Violation> validate_droits(const Population& pop) {
         });
         if (!found) {
             out.push_back(Violation{InvariantId::PensionWithoutRetirement, r});
+        }
+    }
+
+    // 2 bis. Pension RG de droit propre et points acquis <=> pension Agirc-Arrco de droit
+    // propre, à la même date et avec le total de ces points.
+    const auto droit_propre_aa = [&](PensionId r) {
+        return pn_regime[r] == Regime::AgircArrco && pn_kind[r] == PensionKind::DroitPropre;
+    };
+    const auto points_de = [&](PersonId p) {
+        CentiPoints total{0};
+        for (const DroitsAgircArrcoId d : by_person_aa[p]) {
+            total += aa.get<droits_agirc_arrco::PointsTranche1>()[d] + aa.get<droits_agirc_arrco::PointsTranche2>()[d];
+        }
+        return total;
+    };
+    const auto pn_points = pn.get<pensions::Points>();
+    for (const PensionId r : pn.row_ids()) {
+        const PersonId p = pn_person[r];
+        if (!valid(p) || !(droit_propre_rg(r) || droit_propre_aa(r))) {
+            continue;
+        }
+        const bool aa_row = droit_propre_aa(r);
+        const bool paire = std::ranges::any_of(by_person_pn[p], [&](PensionId x) {
+            return (aa_row ? droit_propre_rg(x) : droit_propre_aa(x)) && pn_start[x] == pn_start[r];
+        });
+        if (aa_row && (!paire || pn_points[r] != points_de(p))) {
+            out.push_back(Violation{InvariantId::PensionAgircArrcoWithoutDroits, r});
+        }
+        if (!aa_row && !paire && points_de(p) > CentiPoints{0}) {
+            out.push_back(Violation{InvariantId::PensionAgircArrcoMissing, r});
         }
     }
 

@@ -79,6 +79,7 @@ struct LegislationSection {
     InputDir baremes;           ///< obligatoire : legislation/baremes
     InputFile hypotheses_macro; ///< obligatoire : params/hypotheses_macro.csv
     legislation::ReformeRg reforme_rg;
+    legislation::ReformeAgircArrco reforme_agirc_arrco;
 };
 
 struct AlignmentSection {

@@ -63,4 +63,87 @@ BatchResult LotAcquisitionAgircArrco::executer(const ContexteRg& ctx) {
     });
 }
 
+CentiPoints points_acquis(const DroitsAgircArrcoColumns& cols, std::span<const DroitsAgircArrcoId> rows) noexcept {
+    CentiPoints total{0};
+    for (const DroitsAgircArrcoId r : rows) {
+        total += cols.tranche_1[r] + cols.tranche_2[r];
+    }
+    return total;
+}
+
+void LotLiquidationAgircArrco::clear() noexcept {
+    person_.clear();
+    naissance_.clear();
+    effet_.clear();
+    points_.clear();
+    decote_.clear();
+    enfants_.clear();
+}
+
+void LotLiquidationAgircArrco::ajouter(PersonId p, Date naissance, Date effet, CentiPoints points, Trimestres decote,
+                                       NombreEnfants enfants_eus) {
+    person_.push_back(p);
+    naissance_.push_back(naissance);
+    effet_.push_back(effet);
+    points_.push_back(points);
+    decote_.push_back(decote);
+    enfants_.push_back(enfants_eus);
+}
+
+BatchResult LotLiquidationAgircArrco::executer(const ContexteRg& ctx) {
+    const std::size_t n = person_.size();
+    coefficient_.assign(n, Taux{0});
+    majoration_.assign(n, CentiPoints{0});
+    if (n == 0) {
+        return {};
+    }
+    const LiquidationAgircArrcoIn in{person_, naissance_, effet_, points_, decote_, enfants_};
+    const std::span<Taux> coefficient{coefficient_};
+    const std::span<CentiPoints> majoration{majoration_};
+    return par_tranches(n, kTrancheCatala, [&](std::size_t debut, std::size_t fin) {
+        const std::size_t m = fin - debut;
+        return ctx.backend.liquidation_agirc_arrco(
+            LiquidationAgircArrcoIn{in.person.subspan(debut, m), in.date_naissance.subspan(debut, m),
+                                    in.date_effet.subspan(debut, m), in.points.subspan(debut, m),
+                                    in.trimestres_decote.subspan(debut, m), in.nombre_enfants_eus.subspan(debut, m)},
+            LiquidationAgircArrcoOut{coefficient.subspan(debut, m), majoration.subspan(debut, m)});
+    });
+}
+
+void LotServiceAgircArrco::clear() noexcept {
+    person_.clear();
+    points_.clear();
+    coefficient_.clear();
+    majoration_.clear();
+}
+
+void LotServiceAgircArrco::ajouter(PersonId p, const PensionAgircArrco& pension) {
+    person_.push_back(p);
+    points_.push_back(pension.points);
+    coefficient_.push_back(pension.coefficient);
+    majoration_.push_back(pension.majoration);
+}
+
+BatchResult LotServiceAgircArrco::executer(const ContexteRg& ctx, Year annee) {
+    const std::size_t n = person_.size();
+    total_.assign(n, Cents{0});
+    base_.assign(n, Cents{0});
+    base_taux_plein_.assign(n, Cents{0});
+    if (n == 0) {
+        return {};
+    }
+    const ServiceAgircArrcoIn in{person_, points_, coefficient_, majoration_};
+    const std::span<Cents> total{total_};
+    const std::span<Cents> base{base_};
+    const std::span<Cents> base_taux_plein{base_taux_plein_};
+    return par_tranches(n, kTrancheCatala, [&](std::size_t debut, std::size_t fin) {
+        const std::size_t m = fin - debut;
+        return ctx.backend.service_agirc_arrco(
+            annee,
+            ServiceAgircArrcoIn{in.person.subspan(debut, m), in.points.subspan(debut, m),
+                                in.coefficient_anticipation.subspan(debut, m), in.points_majoration.subspan(debut, m)},
+            ServiceAgircArrcoOut{total.subspan(debut, m), base.subspan(debut, m), base_taux_plein.subspan(debut, m)});
+    });
+}
+
 }  // namespace microsim::legislation

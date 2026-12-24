@@ -141,13 +141,16 @@ TEST_CASE("enfants : départ avancé et pension de la mère, du père et du pèr
     REQUIRE(simulate(pop, scheduler,
                      SimulationOptions{.seed = rng::Seed{1}, .last_year = 2020y, .validate = ValidateEachYear::No})
                 .has_value());
-    REQUIRE(pop.size<Pensions>() == 4);
+    REQUIRE(pop.size<Pensions>() == 8);  // régime général et Agirc-Arrco pour chacun
     CHECK(audit_legislation(pop, ctx).empty());
 
     const auto droits = group_by<droits_rg::Person>(pop.table<DroitsRg>(), pop.size<Persons>());
     const DroitsRgColumns dr{pop.get<droits_rg::Year>(), pop.get<droits_rg::SalairePorteAuCompte>(),
                              pop.get<droits_rg::TrimestresCotises>(), pop.get<droits_rg::TrimestresAssimiles>()};
     for (const PensionId r : pop.table<Pensions>().row_ids()) {
+        if (pop.get<pensions::Regime>()[r] != Regime::Rg) {
+            continue;
+        }
         const PersonId p = pop.get<pensions::Person>()[r];
         const Date effet = pop.get<pensions::Start>()[r];
         CHECK(effet == (p == mere || p == veuf_2010 ? ymd(2020, 1, 1) : ymd(2020, 7, 1)));

@@ -7,7 +7,8 @@
 // Familles couvertes au J1 : acquisition et liquidation au régime général
 // (tâche 8), service des pensions en cours, réduit à la revalorisation (tâche 9).
 // Ajouts de J2 : trimestres pour enfants (tâche 6), réversion (tâche 8).
-// Ajout de J3 : points Agirc-Arrco (tâche 5).
+// Ajouts de J3 : points Agirc-Arrco (tâche 5), leur liquidation et leur service
+// (tâche 6).
 
 #include "microsim/population/enums.hpp"
 #include "microsim/types.hpp"
@@ -84,6 +85,37 @@ struct AcquisitionAgircArrcoIn {
 struct AcquisitionAgircArrcoOut {
     std::span<CentiPoints> points_tranche_1;  ///< jusqu'au plafond de la sécurité sociale
     std::span<CentiPoints> points_tranche_2;  ///< de un à huit plafonds
+};
+
+// --- Agirc-Arrco : liquidation et service --------------------------------------------
+
+/// Une ligne par pension de droit propre, à la date d'effet de la pension du régime
+/// général (J3, tâche 6). La pension est conservée en points : son montant se calcule
+/// chaque année (service_agirc_arrco), sans revalorisation de proche en proche.
+struct LiquidationAgircArrcoIn {
+    std::span<const PersonId> person;
+    std::span<const Date> date_naissance;
+    std::span<const Date> date_effet;
+    std::span<const CentiPoints> points;             ///< total acquis à la date d'effet
+    std::span<const Trimestres> trimestres_decote;   ///< sortie de liquidation_rg
+    std::span<const NombreEnfants> nombre_enfants_eus;
+};
+struct LiquidationAgircArrcoOut {
+    std::span<Taux> coefficient_anticipation;   ///< 1 au taux plein
+    std::span<CentiPoints> points_majoration;   ///< pour enfants, sans minoration, après plafond
+};
+
+struct ServiceAgircArrcoIn {
+    std::span<const PersonId> person;
+    std::span<const CentiPoints> points;
+    std::span<const Taux> coefficient_anticipation;
+    std::span<const CentiPoints> points_majoration;
+};
+/// Montants mensuels, à la valeur du point de l'année.
+struct ServiceAgircArrcoOut {
+    std::span<Cents> pension_mensuelle;
+    std::span<Cents> pension_sans_majoration;
+    std::span<Cents> pension_sans_majoration_ni_minoration;
 };
 
 // --- Régime général : trimestres pour enfants ------------------------------------
@@ -319,6 +351,27 @@ struct ReformeRg {
     friend bool operator==(const ReformeRg&, const ReformeRg&) = default;
 };
 
+/// Leviers de réforme de l'Agirc-Arrco (J3, tâche 6). Ils agissent ensemble à partir
+/// d'une date d'effet, un 1er janvier ; sans date, aucun n'agit.
+struct ReformeAgircArrco {
+    std::optional<Date> effet_a_partir_du;
+    // Points acquis à partir de cette date.
+    std::optional<Taux> taux_tranche_1;            ///< 6,20 % (ANI, art. 35)
+    std::optional<Taux> taux_tranche_2;            ///< 17 %
+    std::optional<Taux> coefficient_valeur_achat;  ///< multiplie la valeur d'achat (1)
+    // Montants servis à partir de cette date, pensions en cours comprises.
+    std::optional<Taux> coefficient_valeur_service;  ///< multiplie la valeur de service (1)
+    std::optional<Taux> sous_indexation;  ///< points retranchés chaque année à l'évolution de la valeur (0)
+
+    /// Les leviers agissent l'année `annee`.
+    [[nodiscard]] bool active(Year annee) const noexcept {
+        return effet_a_partir_du &&
+               Date{std::chrono::sys_days{annee / std::chrono::January / std::chrono::day{1}}} >= *effet_a_partir_du;
+    }
+
+    friend bool operator==(const ReformeAgircArrco&, const ReformeAgircArrco&) = default;
+};
+
 /// Backend de la législation. Chaque appel traite un lot ; une erreur sur une
 /// ligne n'interrompt ni le lot ni le processus.
 ///
@@ -326,17 +379,24 @@ struct ReformeRg {
 /// depuis les threads OpenMP), sur des tranches disjointes : un backend doit le
 /// supporter, quitte à les sérialiser (CatalaBackend, verrou du runtime).
 ///
+/// service_agirc_arrco(annee, …) donne les montants servis pendant l'année `annee`, pour
+/// les pensions en cours comme pour celles qui prennent effet cette année-là.
+///
 /// service_rg(annee, …) revalorise au 1er janvier de `annee` les pensions qui ont
 /// pris effet avant cette date ; les autres sont recopiées.
 template <class B>
 concept LegislationBackend =
     requires(const B& b, Year annee, const AcquisitionRgIn& acq_in, const AcquisitionRgOut& acq_out,
              const AcquisitionAgircArrcoIn& aa_in, const AcquisitionAgircArrcoOut& aa_out,
+             const LiquidationAgircArrcoIn& laa_in, const LiquidationAgircArrcoOut& laa_out,
+             const ServiceAgircArrcoIn& saa_in, const ServiceAgircArrcoOut& saa_out,
              const EnfantsRgIn& enf_in, const EnfantsRgOut& enf_out, const LiquidationRgIn& liq_in,
              const LiquidationRgOut& liq_out, const ReversionRgIn& rev_in, const ReversionRgOut& rev_out,
              const ServiceRgIn& srv_in, const ServiceRgOut& srv_out) {
         { b.acquisition_rg(annee, acq_in, acq_out) } -> std::same_as<BatchResult>;
         { b.acquisition_agirc_arrco(annee, aa_in, aa_out) } -> std::same_as<BatchResult>;
+        { b.liquidation_agirc_arrco(laa_in, laa_out) } -> std::same_as<BatchResult>;
+        { b.service_agirc_arrco(annee, saa_in, saa_out) } -> std::same_as<BatchResult>;
         { b.enfants_rg(enf_in, enf_out) } -> std::same_as<BatchResult>;
         { b.liquidation_rg(liq_in, liq_out) } -> std::same_as<BatchResult>;
         { b.reversion_rg(rev_in, rev_out) } -> std::same_as<BatchResult>;
@@ -360,6 +420,12 @@ public:
                              const AcquisitionAgircArrcoOut& out) {
               return static_cast<const B*>(b)->acquisition_agirc_arrco(a, in, out);
           }},
+          liquidation_aa_{[](const void* b, const LiquidationAgircArrcoIn& in, const LiquidationAgircArrcoOut& out) {
+              return static_cast<const B*>(b)->liquidation_agirc_arrco(in, out);
+          }},
+          service_aa_{[](const void* b, Year a, const ServiceAgircArrcoIn& in, const ServiceAgircArrcoOut& out) {
+              return static_cast<const B*>(b)->service_agirc_arrco(a, in, out);
+          }},
           enfants_{[](const void* b, const EnfantsRgIn& in, const EnfantsRgOut& out) {
               return static_cast<const B*>(b)->enfants_rg(in, out);
           }},
@@ -381,6 +447,14 @@ public:
                                                       const AcquisitionAgircArrcoOut& out) const {
         return acquisition_aa_(backend_, annee, in, out);
     }
+    [[nodiscard]] BatchResult liquidation_agirc_arrco(const LiquidationAgircArrcoIn& in,
+                                                      const LiquidationAgircArrcoOut& out) const {
+        return liquidation_aa_(backend_, in, out);
+    }
+    [[nodiscard]] BatchResult service_agirc_arrco(Year annee, const ServiceAgircArrcoIn& in,
+                                                  const ServiceAgircArrcoOut& out) const {
+        return service_aa_(backend_, annee, in, out);
+    }
     [[nodiscard]] BatchResult enfants_rg(const EnfantsRgIn& in, const EnfantsRgOut& out) const {
         return enfants_(backend_, in, out);
     }
@@ -398,6 +472,8 @@ private:
     const void* backend_;
     BatchResult (*acquisition_)(const void*, Year, const AcquisitionRgIn&, const AcquisitionRgOut&);
     BatchResult (*acquisition_aa_)(const void*, Year, const AcquisitionAgircArrcoIn&, const AcquisitionAgircArrcoOut&);
+    BatchResult (*liquidation_aa_)(const void*, const LiquidationAgircArrcoIn&, const LiquidationAgircArrcoOut&);
+    BatchResult (*service_aa_)(const void*, Year, const ServiceAgircArrcoIn&, const ServiceAgircArrcoOut&);
     BatchResult (*enfants_)(const void*, const EnfantsRgIn&, const EnfantsRgOut&);
     BatchResult (*liquidation_)(const void*, const LiquidationRgIn&, const LiquidationRgOut&);
     BatchResult (*reversion_)(const void*, const ReversionRgIn&, const ReversionRgOut&);

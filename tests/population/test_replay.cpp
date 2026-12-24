@@ -126,13 +126,56 @@ TEST_CASE("audit : un centime d'écart sur une ligne de droits est signalé", "[
     }
     SECTION("points Agirc-Arrco (J3, tâche 5)") {
         REQUIRE(pop.size<DroitsAgircArrco>() > 0);
-        const DroitsAgircArrcoId r{0};
+        // Une personne sans pension : pour les autres, les points faux donnent aussi une
+        // pension Agirc-Arrco fausse (section suivante).
+        std::vector<unsigned char> retraites(pop.size<Persons>(), 0);
+        for (const PersonId p : pop.get<pensions::Person>()) {
+            retraites[p.value()] = 1;
+        }
+        DroitsAgircArrcoId r = DroitsAgircArrcoId::invalid();
+        for (const DroitsAgircArrcoId id : pop.table<DroitsAgircArrco>().row_ids()) {
+            if (retraites[pop.get<droits_agirc_arrco::Person>()[id].value()] == 0) {
+                r = id;
+                break;
+            }
+        }
+        REQUIRE(r.is_valid());
         SECTION("tranche 1") { pop.get_mut<droits_agirc_arrco::PointsTranche1>()[r] += CentiPoints{1}; }
         SECTION("tranche 2") { pop.get_mut<droits_agirc_arrco::PointsTranche2>()[r] += CentiPoints{1}; }
         CHECK(legislation::audit_legislation(pop, ctx) ==
               std::vector<legislation::AuditFinding>{{legislation::AuditKind::DroitsAgircArrcoMismatch,
                                                       pop.get<droits_agirc_arrco::Person>()[r],
                                                       pop.get<droits_agirc_arrco::Year>()[r]}});
+    }
+    SECTION("pension Agirc-Arrco (J3, tâche 6)") {
+        PensionId r = PensionId::invalid();
+        for (const PensionId id : pop.table<Pensions>().row_ids()) {
+            if (pop.get<pensions::Regime>()[id] == Regime::AgircArrco) {
+                r = id;
+                break;
+            }
+        }
+        REQUIRE(r.is_valid());
+        const auto ecart = std::vector<legislation::AuditFinding>{{legislation::AuditKind::PensionAgircArrcoMismatch,
+                                                                   pop.get<pensions::Person>()[r],
+                                                                   year_of(pop.get<pensions::Start>()[r])}};
+        SECTION("montant en cours") { pop.get_mut<pensions::MonthlyAmount>()[r] += Cents{1}; }
+        SECTION("montant à la date d'effet") { pop.get_mut<pensions::AmountAtStart>()[r] += Cents{1}; }
+        SECTION("montant sans majoration") { pop.get_mut<pensions::BaseAmount>()[r] += Cents{1}; }
+        SECTION("points") { pop.get_mut<pensions::Points>()[r] += CentiPoints{1}; }
+        SECTION("coefficient") { pop.get_mut<pensions::Coefficient>()[r] = Taux{99'000}; }
+        SECTION("majoration") { pop.get_mut<pensions::PointsMajoration>()[r] += CentiPoints{1}; }
+        CHECK(legislation::audit_legislation(pop, ctx) == ecart);
+    }
+    SECTION("pension Agirc-Arrco en trop") {
+        const PersonId p{0};
+        for (const PersonId q : pop.get<pensions::Person>()) {
+            REQUIRE(q != p);
+        }
+        add_pension_agirc_arrco(pop, p, first_day_of(Year{2019}), CentiPoints{100}, Cents{100});
+        const auto findings = legislation::audit_legislation(pop, ctx);
+        CHECK(findings == std::vector<legislation::AuditFinding>{
+                              {legislation::AuditKind::PensionAgircArrcoMismatch, p, Year{2019}}});
     }
     SECTION("pension") {
         REQUIRE(pop.size<Pensions>() > 0);

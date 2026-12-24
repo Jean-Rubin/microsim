@@ -13,13 +13,16 @@
 //      l'année est liquidé à sa date de début, sur toutes les lignes DroitsRg de
 //      la personne (celle de t, ajoutée en 1, comprise) et les trimestres de ses
 //      enfants (DroitsEnfants, un appel par enfant) ; une ligne Pensions (RG,
-//      droit propre, Start = date de départ) ;
+//      droit propre, Start = date de départ). Puis, à la même date, la pension
+//      Agirc-Arrco de qui a des points : une autre ligne Pensions (droits_propres.hpp) ;
 //   3. réversion (reversion_rg.hpp) : droits nés des décès de t, ouvertures et réexamens
 //      de l'année, puis montants au 1er janvier t+1. Elle précède 4, parce que les
 //      ressources du bénéficiaire et la pension du défunt se lisent aux montants de t ;
 //   4. service au 1er janvier t+1 : revalorisation des pensions RG de droit propre
 //      entrées en jouissance avant cette date, dont le titulaire est vivant ce jour-là
-//      (legislation::vivant_le) ; le montant d'un décédé reste figé.
+//      (legislation::vivant_le) ; le montant d'un décédé reste figé. Les pensions
+//      Agirc-Arrco sont recalculées à la valeur du point de t+1, sans passer par le
+//      montant de t.
 //
 // Un seul module, parce que 2 relit les lignes que 1 vient d'ajouter, et 3 celles de 1
 // et 2 : deux modules de la même étape qui ajoutent à DroitsRg ou à Pensions seraient
@@ -48,7 +51,10 @@ struct LegislationRg {
                                 droits_rg::TrimestresAssimiles, pensions::Person, pensions::Regime,
                                 pensions::Kind, pensions::Origin, pensions::Start, unions::PartnerA,
                                 unions::PartnerB, unions::Start, unions::End, unions::MarriageDate,
-                                droits_reversion::Person, droits_reversion::Origin>,
+                                droits_reversion::Person, droits_reversion::Origin,
+                                droits_agirc_arrco::Person, droits_agirc_arrco::PointsTranche1,
+                                droits_agirc_arrco::PointsTranche2, pensions::Points, pensions::Coefficient,
+                                pensions::PointsMajoration>,
                           Writes<pensions::MonthlyAmount, pensions::BaseAmount, pensions::SurcoteAmount,
                                  pensions::BaseAmountTauxPlein, droits_reversion::Etat,
                                  droits_reversion::DateEffet, droits_reversion::DateDefinitive,

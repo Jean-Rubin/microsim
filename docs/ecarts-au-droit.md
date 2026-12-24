@@ -29,7 +29,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 
 - **Référence** : ensemble de la législation du champ.
 - **Traitement** : simplification documentée.
-- **Description** : pour rejouer les droits acquis avant 2020, le modèle applique à toutes les années passées la version simplifiée des règles en vigueur, au lieu de l'historique complet des barèmes et des règles. Agirc-Arrco (J3, tâche 5) : l'accord de 2017, en vigueur depuis 2019, s'applique à toutes les années, avec la valeur d'achat de 2020 ; les points Arrco et Agirc d'avant 2019 et leur conversion ne sont pas repris.
+- **Description** : pour rejouer les droits acquis avant 2020, le modèle applique à toutes les années passées la version simplifiée des règles en vigueur, au lieu de l'historique complet des barèmes et des règles. Agirc-Arrco (J3, tâche 5) : l'accord de 2017, en vigueur depuis 2019, s'applique à toutes les années, avec la valeur d'achat de 2020 ; les points Arrco et Agirc d'avant 2019 et leur conversion ne sont pas repris. Le coefficient de solidarité (minoration temporaire des pensions liquidées de 2019 à 2023) et les coefficients majorants ne sont pas repris non plus (J3, tâche 6) : ils sont supprimés pour les pensions prenant effet depuis le 1er décembre 2023, et pour les autres depuis le 1er avril 2024 (ANI, art. 98 et 100).
 - **Justification** : en phase 1, la population est purement synthétique et ne vise aucun réalisme statistique (SPEC.md § 4.3). L'historique législatif sera reconstitué au fil des jalons.
 - **Biais attendu** : sans objet tant que la population est synthétique ; à réévaluer avant J5.
 - **Tests** : invariant « droits = acquisition(épisodes) ».
@@ -180,7 +180,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   Avant 2020, tout est donc en euros de 2020 constants (coefficients égaux à 1) ; le droit prévoit les barèmes historiques de chaque année. Les valeurs publiées de 2021 à 2026 ne servent pas à la simulation : l'indice est la seule source.
   Hypothèses (`params/hypotheses_macro.csv`, une source par ligne) : inflation 2021-2024 calculée sur l'indice INSEE hors tabac (série 001763852), puis scénario de référence du COR (rapport annuel de juin 2026) : 0,9 % en 2025, 1,9 % en 2026, 1,6 % en 2027, 1,75 % à partir de 2028. Croissance réelle du salaire moyen : 0,7 % par an, valeur de long terme du COR (productivité horaire à compter de 2040), appliquée dès 2021 ; la trajectoire de convergence 2026-2039 n'est publiée qu'en graphique. Le salaire moyen suit la productivité horaire (partage de la valeur ajoutée et durée du travail stables, hypothèse du COR).
 - **Barèmes de la réversion** (J2, tâche 8) : même règle. Le minimum et le plafond de la majoration de 11,1 % (`reversion_minimum.csv`, `reversion_plafond_majoration.csv`) partent de leur valeur de 2020 et suivent les prix (I_p), tronqués au centime comme dans la série publiée. Les plafonds de ressources et le maximum se calculent sur le SMIC et le PASS du modèle, et suivent donc I_w.
-- **Barèmes de J3** (convention fixée au J3, tâche 2 ; appliquée par les tâches 5 à 9 ; déjà en place pour la valeur d'achat du point) : partir de 2020 effacerait les réformes postérieures. Chaque barème part donc de la valeur qui suit sa dernière réforme, ramenée en euros de 2020 par l'indice du modèle. Valeurs et écarts : [sources-J3.md](sources-J3.md), § 6.
+- **Barèmes de J3** (convention fixée au J3, tâche 2 ; appliquée par les tâches 5 à 9 ; en place pour les valeurs d'achat et de service du point et pour le plafond de la majoration) : partir de 2020 effacerait les réformes postérieures. Chaque barème part donc de la valeur qui suit sa dernière réforme, ramenée en euros de 2020 par l'indice du modèle. Valeurs et écarts : [sources-J3.md](sources-J3.md), § 6.
   - minimum contributif, simple et majoré, et plafond des pensions personnelles : valeur du 1/1/2024, divisée par I_w(2024) ; ils suivent ensuite I_w, car ils sont indexés sur le SMIC. La hausse du plafond en cours d'année attend le 1er janvier ;
   - ASPA : valeur du 1/1/2020, puis I_p de l'année précédente ;
   - valeur d'achat du point Agirc-Arrco : valeur du 1/1/2020, puis I_w de l'année précédente ;
@@ -373,3 +373,19 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Biais attendu** : points sous-estimés dans les entreprises à taux supérieur, après un arrêt de travail, et pour qui enchaîne dans l'année un emploi au-dessus du plafond et un autre au-dessous. Points de chômage surestimés par les délais d'attente ; effet du salaire de référence de sens indéterminé.
 - **Tests** : `legislation/agirc_arrco/tests/test_aa_acquisition.catala_fr` (six cas types) ; `tests/legislation/test_agirc_arrco.cpp` ; `tests/engine/test_bilan.cpp` (chômage selon le dernier emploi) ; invariants `DroitsAgircArrco*`.
 - **Depuis** : J3, tâche 5.
+
+### EAD-032 — Agirc-Arrco : liquidation et service de la pension
+
+- **Référence** : accord national interprofessionnel du 17/11/2017, art. 84, 85, 92 à 96, 103 et 107 ([sources-J3.md](sources-J3.md), § 2 et 3).
+- **Traitement** : simplification documentée.
+- **Description** :
+  - **date de la valeur du point** : elle change le 1er novembre, et le modèle l'applique au 1er janvier suivant. Une pension liquidée dans l'année est servie jusqu'au 31 décembre à la valeur en vigueur le 1er janvier ;
+  - **date d'effet** : la même que celle du régime général, demande supposée simultanée. Pas de liquidation partielle, ni de retraite progressive (EAD-007) ;
+  - **minoration** : le nombre de trimestres manquants est celui de la décote du régime général, pour l'âge comme pour la durée ;
+  - **majoration pour enfants nés ou élevés** : 10 % de tous les points. Le droit garde d'autres taux pour les points plus anciens : 5 % pour l'Arrco de 1999 à 2011, 8 à 24 % pour l'Agirc avant 2012, 10 à 30 % pour certains points Arrco d'avant 1999. La majoration de 5 % par enfant à charge, qui remplace l'autre quand elle est plus favorable, est absente ;
+  - **petits montants** : le versement unique (au plus 100 points) et le paiement annuel (de 100 à 200 points) sont remplacés par un paiement mensuel ;
+  - **arrondis** : points de majoration au centième, montants mensuels au centime le plus proche.
+- **Justification** : le moteur sert les pensions par année civile, avec un seul changement de montant au 1er janvier, comme au régime général. Les enfants à charge et les demandes ne sont pas suivis.
+- **Biais attendu** : quand la valeur du point augmente, pension sous-estimée pendant deux mois par an (de l'ordre de 0,2 % du montant annuel pour une hausse de 1,4 %). Avec trois enfants et des points d'avant 2012 : pension surestimée pour les non-cadres, sous-estimée pour les cadres. Pension sous-estimée tant que des enfants sont à charge. Petites pensions : le cumul sur la vie dépend de la durée de vie, alors que le versement unique n'en dépend pas ; sens indéterminé.
+- **Tests** : `legislation/agirc_arrco/tests/test_aa_liquidation.catala_fr` (six cas types) ; `tests/legislation/test_agirc_arrco.cpp` (mêmes cas dans les deux backends, leviers, projection, simulation) ; audit par recalcul (`tests/population/test_replay.cpp`) ; invariants `PensionPointsInconsistent` et `PensionAgircArrco*`.
+- **Depuis** : J3, tâche 6.

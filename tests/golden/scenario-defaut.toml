@@ -111,6 +111,21 @@ backend = "catala"
 # points retranchés au coefficient de revalorisation, cent-millièmes — entier (cent-millièmes) (facultatif)
 # sous_indexation =
 
+# variables contexte de l'Agirc-Arrco ; absente : droit en vigueur
+[legislation.reforme_agirc_arrco]
+# date d'effet de tous les leviers ci-dessous, un 1er janvier, après T0 (obligatoire avec l'un d'eux) — date (AAAA-MM-JJ) (facultatif)
+# effet_a_partir_du =
+# taux de calcul des points jusqu'au plafond de la sécurité sociale, cent-millièmes (6,20 % = 6200) — entier (cent-millièmes) (facultatif)
+# taux_tranche_1 =
+# taux de calcul des points de un à huit plafonds, cent-millièmes (17 % = 17000) — entier (cent-millièmes) (facultatif)
+# taux_tranche_2 =
+# multiplie la valeur d'achat du point, cent-millièmes (inchangée = 100000) — entier (cent-millièmes) (facultatif)
+# coefficient_valeur_achat =
+# multiplie la valeur de service du point, pensions en cours comprises, cent-millièmes (inchangée = 100000) — entier (cent-millièmes) (facultatif)
+# coefficient_valeur_service =
+# points retranchés chaque année à l'évolution de la valeur de service, cent-millièmes — entier (cent-millièmes) (facultatif)
+# sous_indexation =
+
 # alignement démographique
 [alignment]
 # origine des cibles — chaîne parmi {"none", "fictive", "file"}

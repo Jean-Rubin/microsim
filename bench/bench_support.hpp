@@ -102,13 +102,15 @@ private:
 struct BackendStats {
     FamilyStats acquisition;
     FamilyStats acquisition_aa;  ///< points Agirc-Arrco
+    FamilyStats liquidation_aa;
+    FamilyStats service_aa;
     FamilyStats enfants;
     FamilyStats liquidation;
     FamilyStats reversion;
     FamilyStats service;
 
     [[nodiscard]] double seconds() const noexcept {
-        return acquisition.seconds() + acquisition_aa.seconds() + enfants.seconds() + liquidation.seconds() + reversion.seconds() +
+        return acquisition.seconds() + acquisition_aa.seconds() + liquidation_aa.seconds() + service_aa.seconds() + enfants.seconds() + liquidation.seconds() + reversion.seconds() +
                service.seconds();
     }
 };
@@ -134,6 +136,20 @@ public:
         stats_.acquisition_aa.debut();
         auto r = backend_->acquisition_agirc_arrco(annee, in, out);
         stats_.acquisition_aa.fin(in.person.size());
+        return r;
+    }
+    [[nodiscard]] legislation::BatchResult liquidation_agirc_arrco(
+        const legislation::LiquidationAgircArrcoIn& in, const legislation::LiquidationAgircArrcoOut& out) const {
+        stats_.liquidation_aa.debut();
+        auto r = backend_->liquidation_agirc_arrco(in, out);
+        stats_.liquidation_aa.fin(in.person.size());
+        return r;
+    }
+    [[nodiscard]] legislation::BatchResult service_agirc_arrco(Year annee, const legislation::ServiceAgircArrcoIn& in,
+                                                               const legislation::ServiceAgircArrcoOut& out) const {
+        stats_.service_aa.debut();
+        auto r = backend_->service_agirc_arrco(annee, in, out);
+        stats_.service_aa.fin(in.person.size());
         return r;
     }
     [[nodiscard]] legislation::BatchResult enfants_rg(const legislation::EnfantsRgIn& in,
@@ -228,6 +244,16 @@ public:
         Year annee, const legislation::AcquisitionAgircArrcoIn& in,
         const legislation::AcquisitionAgircArrcoOut& out) const {
         return backend_->acquisition_agirc_arrco(annee, in, out);
+    }
+    /// Idem.
+    [[nodiscard]] legislation::BatchResult liquidation_agirc_arrco(
+        const legislation::LiquidationAgircArrcoIn& in, const legislation::LiquidationAgircArrcoOut& out) const {
+        return backend_->liquidation_agirc_arrco(in, out);
+    }
+    /// Idem.
+    [[nodiscard]] legislation::BatchResult service_agirc_arrco(Year annee, const legislation::ServiceAgircArrcoIn& in,
+                                                               const legislation::ServiceAgircArrcoOut& out) const {
+        return backend_->service_agirc_arrco(annee, in, out);
     }
     /// Déléguée sans enregistrement : aucun banc ne rejoue cette famille.
     [[nodiscard]] legislation::BatchResult enfants_rg(const legislation::EnfantsRgIn& in,

@@ -25,7 +25,8 @@ constexpr Date ymd(int y, unsigned m, unsigned d) {
 }
 
 /// Retraitée : née le 1/3/1955, emploi du 1/1/1975 au 1/3/2017, puis retraite.
-/// Droits de 1975 à 2017 (année partielle du départ comprise), pension au 1/3/2017.
+/// Droits de 1975 à 2017 (année partielle du départ comprise), 43 années de 100 points ;
+/// pensions des deux régimes au 1/3/2017.
 /// Salarié : né le 10/6/1980, études du 10/6/1998 au 1/1/2000 (une fin au 1er
 /// janvier ne crée pas d'année 2000), puis emploi en cours depuis le 1/6/2015
 /// après une inactivité. Droits de 1998 à 2019 ; aucune ligne pour 2020, année
@@ -34,7 +35,7 @@ struct Fixture {
     Population pop{Year{2020}};
     PersonId retiree, worker;
     EpisodeId retirement;
-    PensionId pension;
+    PensionId pension, pension_aa;
     std::vector<DroitsRgId> worker_rows;
     std::vector<DroitsAgircArrcoId> points_rows;
 
@@ -50,6 +51,7 @@ struct Fixture {
         }
         if (with_pension) {
             pension = add_pension(pop, retiree, pension_start, Cents{150'000});
+            pension_aa = add_pension_agirc_arrco(pop, retiree, pension_start, CentiPoints{43 * 10'000}, Cents{50'000});
         }
 
         worker = add_person(pop, add_household(pop), ymd(1980, 6, 10), std::nullopt, Sex::Male);
@@ -173,6 +175,30 @@ TEST_CASE("validate_droits : une pension RG de droit propre par épisode de retr
         Fixture f;
         f.worker_droits(1998, 2019);
         const PensionId extra = add_pension(f.pop, f.worker, ymd(2019, 1, 1), Cents{0});
-        CHECK(validate_droits(f.pop) == std::vector<Violation>{{InvariantId::PensionWithoutRetirement, extra}});
+        // Le salarié a des points : sa pension du régime général en appelle une autre.
+        CHECK(validate_droits(f.pop) == std::vector<Violation>{{InvariantId::PensionWithoutRetirement, extra},
+                                                               {InvariantId::PensionAgircArrcoMissing, extra}});
+    }
+}
+
+TEST_CASE("validate_droits : une pension Agirc-Arrco par pension RG d'une personne qui a des points",
+          "[fast][population]") {
+    Fixture f;
+    f.worker_droits(1998, 2019);
+    SECTION("à une autre date") {
+        f.pop.get_mut<pensions::Start>()[f.pension_aa] = ymd(2017, 4, 1);
+        CHECK(validate_droits(f.pop) ==
+              std::vector<Violation>{{InvariantId::PensionAgircArrcoMissing, f.pension},
+                                     {InvariantId::PensionAgircArrcoWithoutDroits, f.pension_aa}});
+    }
+    SECTION("un centième de point de plus que les droits") {
+        f.pop.get_mut<pensions::Points>()[f.pension_aa] += CentiPoints{1};
+        CHECK(validate_droits(f.pop) ==
+              std::vector<Violation>{{InvariantId::PensionAgircArrcoWithoutDroits, f.pension_aa}});
+    }
+    SECTION("sans pension du régime général") {
+        const PensionId extra =
+            add_pension_agirc_arrco(f.pop, f.worker, ymd(2019, 1, 1), CentiPoints{5 * 8'000}, Cents{0});
+        CHECK(validate_droits(f.pop) == std::vector<Violation>{{InvariantId::PensionAgircArrcoWithoutDroits, extra}});
     }
 }
