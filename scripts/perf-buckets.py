@@ -8,7 +8,7 @@ ligne vide.
 
 Catégories de la feuille, pour les échantillons « dans la législation »
 (un cadre detail::run_rows dans la pile) :
-  - catala_genere : fonctions des modules générés (Rg_*.o) ;
+  - catala_genere : fonctions des modules générés (Rg_*.o, Aa_*.o, Aspa.o) ;
   - catala_stdlib : bibliothèque standard Catala (List_*, Date_*, … .o) ;
   - catala_runtime : catala_runtime.o, dates_calc.o ;
   - gmp : libgmp ;
@@ -16,7 +16,8 @@ Catégories de la feuille, pour les échantillons « dans la législation »
   - adaptateur : objets de microsim_legislation (catala_glue, catala_backend…) ;
   - autre.
 Hors législation : préparation des lots (cadre Lot*Rg ou bilan dans la pile),
-puis le reste. L'appartenance d'un symbole à un objet vient de `nm` sur les
+puis le reste. La part de l'adaptateur est aussi donnée famille par famille (cadre
+CatalaBackend:: ou NativeBackend:: de la pile, tâche 12 du J3). L'appartenance d'un symbole à un objet vient de `nm` sur les
 bibliothèques statiques passées par --lib.
 """
 
@@ -25,6 +26,9 @@ import collections
 import re
 import subprocess
 import sys
+
+
+GENERATED = ("Rg_", "Aa_", "Aspa")
 
 
 def symbols_by_object(libs):
@@ -60,13 +64,13 @@ def leaf_category(sym, dso, owner):
                 break
     if obj is None:
         return "autre"
-    if obj.startswith("Rg_"):
+    if obj.startswith(GENERATED):
         return "catala_genere"
     if obj.startswith(("catala_runtime", "dates_calc")):
         return "catala_runtime"
     if re.match(r"^(List|Date|Decimal|Money|Integer|Period|Duration|MonthYear|Stdlib)_", obj):
         return "catala_stdlib"
-    if obj.startswith(("catala_glue", "catala_backend", "catala_decote", "baremes_rg")):
+    if obj.startswith(("catala_", "native_", "baremes_rg")):
         return "adaptateur"
     return "autre"
 
@@ -81,6 +85,7 @@ def main():
     in_leg = collections.Counter()
     out_leg = collections.Counter()
     leaf_rg = collections.Counter()
+    by_family = collections.defaultdict(collections.Counter)
     frames = []
 
     def flush():
@@ -93,9 +98,11 @@ def main():
             sym, dso = frames[0]
             cat = leaf_category(sym, dso, owner)
             in_leg[cat] += 1
+            family = next((m.group(1) for s in syms if (m := re.search(r"(?:Catala|Native)Backend::(\w+)", s))), "?")
+            by_family[family][cat] += 1
             # Fonction générée la plus proche de la feuille (où va le temps de Catala).
             for s, d in frames:
-                if owner.get(s, "").startswith("Rg_"):
+                if owner.get(s, "").startswith(GENERATED):
                     leaf_rg[s] += 1
                     break
         elif any(re.search(r"Lot(Acquisition|Liquidation|Service)Rg|bilan", s) for s in syms):
@@ -124,6 +131,11 @@ def main():
     print("fonctions générées les plus proches de la feuille (part de la législation) :")
     for s, n in leaf_rg.most_common(15):
         print(f"  {100 * n / max(leg, 1):5.1f} %  {s}")
+    print("par famille : part du total, puis de la famille passée dans l'adaptateur (avec « autre » : borne haute) :")
+    for family, c in sorted(by_family.items(), key=lambda x: -sum(x[1].values())):
+        n = sum(c.values())
+        print(f"  {family:26s} {n:8d}  {100 * n / max(total, 1):5.1f} %  {100 * c['adaptateur'] / n:5.1f} %"
+              f"  ({100 * (c['adaptateur'] + c['autre']) / n:.1f} %)")
 
 
 if __name__ == "__main__":

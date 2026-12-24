@@ -22,9 +22,11 @@
 #
 #   j2         clôture du J2 : simulation native (1 et 6 threads) et Catala, avec la
 #              réversion et les trimestres pour enfants (docs/mesures-catala-J2.md)
+#   j3         clôture du J3 : les mêmes simulations, avec l'Agirc-Arrco, le minimum et
+#              l'ASPA, puis HasardCale à part et un profil perf (docs/mesures-catala-J3.md)
 #
-# Données brutes : docs/mesures-catala-J1/, ou MICROSIM_BENCH_OUT (l'étape j2 écrit
-# toujours dans docs/mesures-catala-J2/). Conditions à respecter (WSL2) :
+# Données brutes : docs/mesures-catala-J1/, ou MICROSIM_BENCH_OUT (les étapes j2 et j3
+# écrivent toujours dans docs/mesures-catala-J2/ et -J3/). Conditions à respecter (WSL2) :
 # secteur branché, mode Windows « Performances optimales », autres applications
 # fermées ; consigner le mode dans MICROSIM_POWER_MODE (relevé par l'étape env).
 set -euo pipefail
@@ -128,12 +130,12 @@ step_sim() {
 }
 
 step_perf() {
-  local data
+  local backend=${1:-catala} data
   data=$(mktemp --suffix=.perf.data)
   # perf_event_paranoid = 2 sous WSL2 : événement et piles en espace utilisateur seulement.
   "$PERF" record -e cpu-clock:u -F 999 --call-graph fp --user-callchains -o "$data" -- \
     build/profile/bench/microsim_sim_profile --households "$SIM_HOUSEHOLDS" --threads 1 --repetitions 1 \
-    --json /dev/null
+    --backend "$backend" --json /dev/null
   "$PERF" script -i "$data" -F ip,sym,dso 2>/dev/null |
     python3 scripts/perf-buckets.py --lib build/profile/libmicrosim_catala_c.a \
       --lib build/profile/libmicrosim_legislation.a | tee "$OUT/perf.txt"
@@ -228,9 +230,10 @@ step_paralleles() {
     --repetitions 3 --json "$OUT/paralleles-sim-1e5-catala-controle.json"
 }
 
-# Clôture du J2 : part des familles ajoutées (enfants, réversion) dans la simulation.
-step_j2() {
-  OUT=docs/mesures-catala-J2
+# Clôture d'un jalon : part de chaque famille dans la simulation complète.
+#   simulations_de_cloture <dossier de sortie>
+simulations_de_cloture() {
+  OUT=$1
   mkdir -p "$OUT"
   step_env
   for t in 1 6; do
@@ -239,6 +242,26 @@ step_j2() {
   done
   build/release/bench/microsim_sim_profile --backend catala --households "$SIM_HOUSEHOLDS" --threads 1 \
     --repetitions 3 --json "$OUT/sim-1e5-catala-threads1.json"
+}
+
+# Clôture du J2 : familles ajoutées, enfants et réversion.
+step_j2() { simulations_de_cloture docs/mesures-catala-J2; }
+
+# Clôture du J3 : familles ajoutées, Agirc-Arrco, minimum et ASPA. HasardCale à part :
+# le garde-fou porte sur TauxPlein, le module de la référence.
+step_j3() {
+  simulations_de_cloture docs/mesures-catala-J3
+  local d
+  d=$(mktemp -d)
+  printf 'extends = "%s"\nname = "hasard_cale"\n\n[departure]\nmodule = "hasard_cale"\n' \
+    "$PWD/scenarios/reference.toml" > "$d/hasard_cale.toml"
+  build/release/bench/microsim_sim_profile --scenario "$d/hasard_cale.toml" --backend native \
+    --households "$SIM_HOUSEHOLDS" --threads 1 --repetitions 3 --json "$OUT/sim-1e5-hasard-cale-threads1.json"
+  rm -rf "$d"
+  # Critère D (part de l'adaptateur), famille par famille : preset profile, rejeu compris.
+  cmake --preset profile >/dev/null
+  cmake --build --preset profile --target microsim_sim_profile
+  step_perf native
 }
 
 steps=("$@")

@@ -363,6 +363,27 @@ La tâche 2 ne dépend de rien. Après la tâche 1, les branches 3-4 (moteur) et
   - Critères de J1 appliqués à chaque nouvelle famille ; résultats dans `docs/mesures-catala-J3.md`.
   - Relire le registre des écarts, SPEC.md et README.md.
   - *Fin* : CI verte sur le dernier commit ; bilan de clôture inscrit ici.
+  - *Notes* :
+    - **Mesures** : `docs/mesures-catala-J3.md`, par `scripts/bench-catala.sh j3` (étape ajoutée). Simulation native à 1 thread : **13,9 s** (13,9 à 14,1), sous le garde-fou de 15 s ; 13,1 s à 6 threads ; Catala : 49,7 s. `HasardCale`, à part : 16,4 s.
+    - **Pas de nouveau backend natif** : l'acquisition Agirc-Arrco fait 16 % de la simulation (G = 1,19 au mieux), le minimum et l'ASPA moins de 1 % chacun. **Les seuils se rapprochent** : p₁ = 49,6 % pour 50 %, G = 1,93 pour 2.
+    - **Levier suivant**, non fait puisque le garde-fou est tenu : un arrondi de la valeur d'achat du point est refait à chaque ligne, alors qu'il ne dépend que de l'année.
+    - **Profil `perf`** : `scripts/perf-buckets.py` ignorait les modules Catala de J3 ; il les compte et donne la part de l'adaptateur par famille (17 % au plus, pour un seuil de 1/3).
+    - **Relecture** : SPEC.md § 7.3, 8.3 et 9 (personnes liées), README.md, EAD-015 (une phrase contredisait les barèmes de J3).
+    - **Reste** : la CI, à lancer après autorisation de pousser.
+
+## Bilan de clôture (24 décembre 2026, sous réserve de la CI)
+
+Critère de SPEC.md § 13 :
+
+- **cas types** : Agirc-Arrco (acquisition 6, liquidation 6, réversion 12), minimum contributif (17), ASPA (10), verts en Catala (interprété et C) et en C++ ;
+- **registre des écarts** à jour : EAD-031 à EAD-035 ajoutées, EAD-003 levée, EAD-024 réduite ;
+- **contrefactuel apparié sur le minimum contributif** : tâche 11, gain net moyen de 567 € par personne, 4 % du gain repris par l'ASPA et les réversions, personnes ni concernées ni liées toutes identiques.
+
+Points laissés à la suite :
+
+- **J4** : marge de 0,9 s sous le garde-fou et seuils du backend natif presque atteints, à traiter avant d'ajouter un régime ;
+- **J5** : paramètres arbitraires (unions, `HasardCale`), non-recours à l'ASPA et patrimoine. Jusque-là, les chiffres du contrefactuel valident la chaîne, pas une réforme ;
+- **personnes sans carrière** : absentes de la population synthétique, donc une partie des allocataires de l'ASPA manque (EAD-035).
 
 ## Hors de J3
 

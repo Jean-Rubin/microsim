@@ -1,0 +1,37 @@
+échantillons : 20611
+dans la législation (run_rows dans la pile) : 10553 (51.2 %)
+  gmp                  5772   28.0 % du total   54.7 % de la législation
+  catala_runtime       3292   16.0 % du total   31.2 % de la législation
+  adaptateur            376    1.8 % du total    3.6 % de la législation
+  autre                 335    1.6 % du total    3.2 % de la législation
+  libc                  327    1.6 % du total    3.1 % de la législation
+  catala_genere         326    1.6 % du total    3.1 % de la législation
+  catala_stdlib         125    0.6 % du total    1.2 % de la législation
+reste                  7861   38.1 % du total
+preparation_lots       2197   10.7 % du total
+fonctions générées les plus proches de la feuille (part de la législation) :
+   43.5 %  AaAcquisition__acquisition_points
+   13.1 %  RgAcquisition__acquisition_annuelle
+   10.8 %  RgReversion__reversion_rg
+    7.7 %  RgService__revalorisation_rg
+    2.1 %  RgParametres__parametres_generation
+    1.6 %  RgMinimum__minimum_rg
+    1.5 %  RgReversion__mois_entiers
+    1.2 %  RgEnfants__droits_enfants
+    1.1 %  RgReversion__ressources_retenues
+    0.9 %  Aspa__allocation
+    0.7 %  RgReversion__premier_du_mois_suivant
+    0.5 %  AaLiquidation__liquidation_points
+    0.4 %  RgReversion__premier_du_mois_a_partir_de
+    0.2 %  AaReversion__reversion_points
+    0.1 %  AaReversion__mois_de_date_a_date
+par famille : part du total, puis de la famille passée dans l'adaptateur (avec « autre » : borne haute) :
+  acquisition_agirc_arrco        5152   25.0 %    1.6 %  (4.6 %)
+  reversion_rg                   1902    9.2 %    2.3 %  (4.8 %)
+  acquisition_rg                 1752    8.5 %    7.0 %  (11.3 %)
+  service_rg                     1110    5.4 %    6.8 %  (10.9 %)
+  enfants_rg                      208    1.0 %   17.3 %  (19.7 %)
+  minimum_rg                      188    0.9 %    2.7 %  (5.3 %)
+  aspa                            116    0.6 %    3.4 %  (4.3 %)
+  liquidation_agirc_arrco          75    0.4 %    2.7 %  (8.0 %)
+  reversion_agirc_arrco            50    0.2 %    4.0 %  (6.0 %)
