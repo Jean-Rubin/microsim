@@ -161,4 +161,16 @@ private:
     std::vector<Cents> base_taux_plein_;
 };
 
+/// Pension dont on veut les montants de l'année `annee`.
+struct PensionDatee {
+    PersonId person;
+    Year annee;
+    PensionAgircArrco pension;
+};
+
+/// Montants de pensions d'années diverses, dans leur ordre : un lot par année. Après un
+/// échec, les montants des personnes en échec sont indéterminés.
+[[nodiscard]] BatchResult montants_agirc_arrco(const ContexteRg& ctx, std::span<const PensionDatee> pensions,
+                                               std::vector<MontantsAgircArrco>& montants);
+
 }  // namespace microsim::legislation

@@ -403,6 +403,28 @@ struct ReformeAgircArrco {
     friend bool operator==(const ReformeAgircArrco&, const ReformeAgircArrco&) = default;
 };
 
+/// Réversion Agirc-Arrco (J3, tâche 8) : une ligne par (bénéficiaire, défunt). Une date
+/// d'effet trop précoce, ou un remariage antérieur, est une erreur DroitNonOuvert.
+struct ReversionAgircArrcoIn {
+    std::span<const PersonId> person;  ///< bénéficiaire
+    std::span<const Date> date_naissance;
+    std::span<const Date> date_deces;
+    std::span<const Date> date_effet;
+    // Droits du défunt. Coefficient d'anticipation : 1 s'il est mort sans pension.
+    std::span<const CentiPoints> points;
+    std::span<const Taux> coefficient_anticipation;
+    std::span<const CentiPoints> points_majoration;
+    std::span<const Trimestres> duree_assurance;
+    /// Ayants droit : vivants et non remariés à la première réversion liquidée.
+    MariagesRg mariages;
+    std::span<const std::optional<Date>> date_remariage;  ///< du bénéficiaire
+};
+struct ReversionAgircArrcoOut {
+    std::span<CentiPoints> points;             ///< reversés, sans majoration
+    std::span<CentiPoints> points_majoration;
+    std::span<std::optional<Date>> date_extinction;  ///< premier jour non dû, après un remariage
+};
+
 /// Backend de la législation. Chaque appel traite un lot ; une erreur sur une
 /// ligne n'interrompt ni le lot ni le processus.
 ///
@@ -421,7 +443,9 @@ concept LegislationBackend =
              const AcquisitionAgircArrcoIn& aa_in, const AcquisitionAgircArrcoOut& aa_out,
              const LiquidationAgircArrcoIn& laa_in, const LiquidationAgircArrcoOut& laa_out,
              const ServiceAgircArrcoIn& saa_in, const ServiceAgircArrcoOut& saa_out,
-             const MinimumRgIn& min_in, const MinimumRgOut& min_out, const EnfantsRgIn& enf_in, const EnfantsRgOut& enf_out, const LiquidationRgIn& liq_in,
+             const MinimumRgIn& min_in, const MinimumRgOut& min_out, const EnfantsRgIn& enf_in,
+             const EnfantsRgOut& enf_out, const ReversionAgircArrcoIn& raa_in,
+             const ReversionAgircArrcoOut& raa_out, const LiquidationRgIn& liq_in,
              const LiquidationRgOut& liq_out, const ReversionRgIn& rev_in, const ReversionRgOut& rev_out,
              const ServiceRgIn& srv_in, const ServiceRgOut& srv_out) {
         { b.acquisition_rg(annee, acq_in, acq_out) } -> std::same_as<BatchResult>;
@@ -429,6 +453,7 @@ concept LegislationBackend =
         { b.liquidation_agirc_arrco(laa_in, laa_out) } -> std::same_as<BatchResult>;
         { b.service_agirc_arrco(annee, saa_in, saa_out) } -> std::same_as<BatchResult>;
         { b.minimum_rg(min_in, min_out) } -> std::same_as<BatchResult>;
+        { b.reversion_agirc_arrco(raa_in, raa_out) } -> std::same_as<BatchResult>;
         { b.enfants_rg(enf_in, enf_out) } -> std::same_as<BatchResult>;
         { b.liquidation_rg(liq_in, liq_out) } -> std::same_as<BatchResult>;
         { b.reversion_rg(rev_in, rev_out) } -> std::same_as<BatchResult>;
@@ -460,6 +485,9 @@ public:
           }},
           minimum_{[](const void* b, const MinimumRgIn& in, const MinimumRgOut& out) {
               return static_cast<const B*>(b)->minimum_rg(in, out);
+          }},
+          reversion_aa_{[](const void* b, const ReversionAgircArrcoIn& in, const ReversionAgircArrcoOut& out) {
+              return static_cast<const B*>(b)->reversion_agirc_arrco(in, out);
           }},
           enfants_{[](const void* b, const EnfantsRgIn& in, const EnfantsRgOut& out) {
               return static_cast<const B*>(b)->enfants_rg(in, out);
@@ -493,6 +521,10 @@ public:
     [[nodiscard]] BatchResult minimum_rg(const MinimumRgIn& in, const MinimumRgOut& out) const {
         return minimum_(backend_, in, out);
     }
+    [[nodiscard]] BatchResult reversion_agirc_arrco(const ReversionAgircArrcoIn& in,
+                                                    const ReversionAgircArrcoOut& out) const {
+        return reversion_aa_(backend_, in, out);
+    }
     [[nodiscard]] BatchResult enfants_rg(const EnfantsRgIn& in, const EnfantsRgOut& out) const {
         return enfants_(backend_, in, out);
     }
@@ -513,6 +545,7 @@ private:
     BatchResult (*liquidation_aa_)(const void*, const LiquidationAgircArrcoIn&, const LiquidationAgircArrcoOut&);
     BatchResult (*service_aa_)(const void*, Year, const ServiceAgircArrcoIn&, const ServiceAgircArrcoOut&);
     BatchResult (*minimum_)(const void*, const MinimumRgIn&, const MinimumRgOut&);
+    BatchResult (*reversion_aa_)(const void*, const ReversionAgircArrcoIn&, const ReversionAgircArrcoOut&);
     BatchResult (*enfants_)(const void*, const EnfantsRgIn&, const EnfantsRgOut&);
     BatchResult (*liquidation_)(const void*, const LiquidationRgIn&, const LiquidationRgOut&);
     BatchResult (*reversion_)(const void*, const ReversionRgIn&, const ReversionRgOut&);

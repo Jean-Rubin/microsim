@@ -786,6 +786,13 @@ Mutation pension_minimum_inconsistent(Population pop) {
     return {std::move(pop), pn};
 }
 
+/// Date de fin sur une pension du régime général, encore servie ou non.
+Mutation pension_end_inconsistent(Population pop) {
+    const PensionId pn = choose(rows_of<Pensions>(pop));
+    pop.get_mut<pensions::End>()[pn] = plus_days(pop.get<pensions::Start>()[pn], draw(-30, 30));
+    return {std::move(pop), pn};
+}
+
 /// Points, coefficient ou majoration sur une pension du régime général.
 Mutation pension_points_inconsistent(Population pop) {
     const PensionId pn = choose(rows_of<Pensions>(pop));
@@ -1072,6 +1079,7 @@ Mutation mutate(InvariantId id, Population pop) {
         case InvariantId::PensionComponentNegative: return pension_component_negative(std::move(pop));
         case InvariantId::PensionBaseTauxPleinBelowBase: return pension_base_taux_plein_below_base(std::move(pop));
         case InvariantId::PensionMinimumInconsistent: return pension_minimum_inconsistent(std::move(pop));
+        case InvariantId::PensionEndInconsistent: return pension_end_inconsistent(std::move(pop));
         case InvariantId::PensionPointsInconsistent: return pension_points_inconsistent(std::move(pop));
         case InvariantId::PensionDuplicate: return pension_duplicate(std::move(pop));
         case InvariantId::PensionOriginMismatch: return pension_origin_mismatch(std::move(pop), g);
@@ -1110,6 +1118,7 @@ Mutation mutate(InvariantId id, Population pop) {
         case InvariantId::DroitsAgircArrcoOutsideHistory:
         case InvariantId::PensionAgircArrcoMissing:
         case InvariantId::PensionAgircArrcoWithoutDroits:
+        case InvariantId::ReversionAgircArrcoWithoutMarriage:
             RC_FAIL("invariant de cohérence des droits : pas de mutateur");
     }
     std::abort();

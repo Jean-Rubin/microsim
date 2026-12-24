@@ -48,6 +48,11 @@ public:
     [[nodiscard]] BatchResult minimum_rg(const MinimumRgIn& in, const MinimumRgOut& out) const {
         return catala_.minimum_rg(in, out);
     }
+    /// Déléguée à Catala : une ligne par ouverture.
+    [[nodiscard]] BatchResult reversion_agirc_arrco(const ReversionAgircArrcoIn& in,
+                                                    const ReversionAgircArrcoOut& out) const {
+        return catala_.reversion_agirc_arrco(in, out);
+    }
     /// Déléguée au backend Catala.
     [[nodiscard]] BatchResult enfants_rg(const EnfantsRgIn& in, const EnfantsRgOut& out) const {
         return catala_.enfants_rg(in, out);

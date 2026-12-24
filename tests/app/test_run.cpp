@@ -109,7 +109,7 @@ TEST_CASE("run : deux exécutions, 1 et 4 threads, donnent les mêmes octets", "
     auto agg = output::read_parquet(a.run_dir / "aggregates.parquet");
     REQUIRE(agg.has_value());
     const auto& t = agg->table;
-    REQUIRE(t.columns.size() == 22);
+    REQUIRE(t.columns.size() == 25);
     CHECK(t.columns[0].name == "scenario");
     CHECK(std::get<output::DictData>(t.columns[0].values).dictionary == std::vector<std::string>{"petit"});
     const auto& rep = std::get<output::Int32Data>(t.columns[1].values).v;

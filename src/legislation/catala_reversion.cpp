@@ -159,12 +159,6 @@ std::optional<LegislationError> reversion_row(const void* context, std::size_t i
     return std::nullopt;
 }
 
-bool mariages_valides(const MariagesRg& m, std::size_t n) {
-    const std::size_t lignes = m.debut.size();
-    return m.fin.size() == lignes && m.ayant_droit.size() == lignes && m.offsets.size() == n + 1 &&
-           m.offsets.front() == 0 && m.offsets.back() == lignes && std::ranges::is_sorted(m.offsets);
-}
-
 bool reversion_valide(const ReversionRgIn& in, const ReversionRgOut& out) {
     const std::size_t n = in.person.size();
     const auto entrees = {
@@ -181,7 +175,7 @@ bool reversion_valide(const ReversionRgIn& in, const ReversionRgOut& out) {
                           out.majoration_reversion.size(), out.pension_mensuelle.size(), out.date_definitive.size()};
     const auto longueur_n = [n](std::size_t taille) { return taille == n; };
     return std::ranges::all_of(entrees, longueur_n) && std::ranges::all_of(sorties, longueur_n) &&
-           mariages_valides(in.mariages, n);
+           detail::mariages_valides(in.mariages, n);
 }
 
 }  // namespace

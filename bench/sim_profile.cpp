@@ -150,7 +150,7 @@ YearCounts count_year(const Population& pop, Year t) {
 }
 
 /// Familles d'appels législatifs, dans l'ordre du champ "families" de la sortie.
-constexpr std::size_t kFamilles = 9;
+constexpr std::size_t kFamilles = 10;
 
 struct Repetition {
     double generate = 0, replay = 0, simulate = 0, counting = 0;
@@ -165,7 +165,7 @@ struct Repetition {
 void store(const BackendStats& s, std::size_t k, Repetition& r) {
     const std::array<const FamilyStats*, kFamilles> f{&s.acquisition, &s.liquidation,  &s.service,
                                               &s.enfants,     &s.reversion, &s.acquisition_aa,
-                                              &s.liquidation_aa, &s.service_aa, &s.minimum};
+                                              &s.liquidation_aa, &s.service_aa, &s.minimum, &s.reversion_aa};
     for (std::size_t j = 0; j < kFamilles; ++j) {
         r.leg_seconds[k][j] = f[j]->seconds();
         r.leg_batches[k][j] = f[j]->batches.load();
@@ -251,7 +251,7 @@ std::string to_json(const Options& o, const std::vector<Repetition>& reps) {
        << (o.native ? "native" : "catala") << "\",\n  \"households\": " << o.households
        << ",\n  \"last_year\": " << o.last_year << ",\n  \"threads\": " << o.threads
        << ",\n  \"callers\": [\"rejeu\", \"etape_e\", \"etape_f\"],\n  \"families\": [\"acquisition\", "
-          "\"liquidation\", \"service\", \"enfants\", \"reversion\", \"acquisition_aa\", \"liquidation_aa\", \"service_aa\", \"minimum\"],\n  \"repetitions\": [\n";
+          "\"liquidation\", \"service\", \"enfants\", \"reversion\", \"acquisition_aa\", \"liquidation_aa\", \"service_aa\", \"minimum\", \"reversion_aa\"],\n  \"repetitions\": [\n";
     for (std::size_t k = 0; k < reps.size(); ++k) {
         const Repetition& r = reps[k];
         os << "    {\"generate_s\": " << r.generate << ", \"replay_s\": " << r.replay << ", \"simulate_s\": "

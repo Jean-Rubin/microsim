@@ -1,0 +1,235 @@
+# Agirc-Arrco : pension de réversion
+
+> Module Aa_reversion
+
+Ce module calcule les points de la pension de réversion que le conjoint ou
+l'ex-conjoint d'un participant décédé reçoit de l'Agirc-Arrco (tâche 8 de
+`docs/plan-J3.md`).
+
+« ANI » désigne l'accord national interprofessionnel du 17 novembre 2017. Les
+versions d'articles lues sont dans `docs/sources-J3.md`, § 2. « Fiche » désigne la
+fiche « Réversion des conjoints » du régime.
+
+Une exécution porte sur **un bénéficiaire et un défunt**. Trois différences avec le
+régime général (`Rg_reversion`) : aucune condition de ressources ; le remariage
+éteint le droit ; les parts sont fixées une fois pour toutes, à la première
+réversion liquidée au titre du défunt.
+
+Le résultat est en **points**, servis par `Aa_liquidation.ServicePoints` avec un
+coefficient de 1 : le montant suit la valeur du point, sans nouvel examen.
+
+Champ simplifié (registre `docs/ecarts-au-droit.md`, EAD-034) : ni ouverture avant
+55 ans (enfants à charge, invalidité), ni majoration pour enfant à charge ; règles
+actuelles pour tous les décès.
+
+```catala-metadata
+# Mariage du défunt avec un ayant droit : une personne vivante et non remariée à la
+# date d'effet de la première réversion liquidée au titre du défunt.
+déclaration structure Mariage:
+  donnée debut contenu date
+  # Divorce, ou décès du participant.
+  donnée fin contenu date
+  donnée est_celui_du_beneficiaire contenu booléen
+
+déclaration champ d'application ReversionPoints:
+  # Défunt.
+  entrée date_deces contenu date
+  # Total acquis, avant toute minoration.
+  entrée points_defunt contenu décimal
+  # Coefficient d'anticipation de sa pension ; 1 s'il est mort sans pension.
+  entrée coefficient_anticipation_defunt contenu décimal
+  # Majoration pour ses enfants nés ou élevés, après plafond.
+  entrée points_majoration_defunt contenu décimal
+  # En trimestres, majorations pour enfants comprises.
+  entrée duree_assurance_defunt contenu entier
+  entrée mariages contenu liste de Mariage
+
+  # Bénéficiaire.
+  entrée date_naissance contenu date
+  entrée date_effet contenu date
+  # Premier mariage avec une autre personne après son dernier mariage avec le défunt.
+  entrée date_remariage contenu optionnel de date
+
+  contexte taux_reversion contenu décimal
+  contexte age_reversion contenu durée
+  contexte duree_assurance_maximale contenu entier
+
+  interne mois_suivant_le_deces contenu date
+  interne mois_de_mariage contenu entier
+  interne mois_de_tous_les_mariages contenu entier
+  interne mois_d_assurance contenu entier
+  interne conjoint_survivant contenu booléen
+  interne part contenu décimal
+
+  # La date d'effet respecte le décès, l'âge et l'absence de remariage.
+  résultat date_effet_recevable contenu booléen
+  # Première date d'effet possible, remariage mis à part.
+  résultat date_effet_au_plus_tot contenu date
+  résultat points contenu décimal
+  résultat points_majoration contenu décimal
+  # Premier jour où la réversion n'est plus due, en cas de remariage.
+  résultat date_extinction contenu optionnel de date
+```
+
+## Ouverture du droit
+
+Article 109 de l'ANI : le conjoint survivant **non remarié** a droit à une pension de
+réversion à partir de 55 ans, sans condition de ressources. Articles 112 et 113 : les
+ex-conjoints divorcés non remariés ont le même droit, aux mêmes conditions.
+
+Article 116 : elle prend effet le premier jour du mois qui suit le décès, si la
+demande est faite dans les douze mois. Le modèle suppose la demande immédiate, au
+décès comme aux 55 ans (EAD-034). Comme au régime général, une personne née le
+premier d'un mois peut l'obtenir à cette date même.
+
+```catala-metadata
+# Premier jour du mois qui suit celui de d.
+déclaration premier_du_mois_suivant contenu date
+  dépend de d contenu date
+  égal à
+    (Date.depuis_année_mois_jour de (Date.accès_année de d), (Date.accès_mois de d), 1)
+      + 1 mois
+
+# Premier jour d'un mois postérieur ou égal à d.
+déclaration premier_du_mois_a_partir_de contenu date
+  dépend de d contenu date
+  égal à
+    si (Date.accès_jour de d) = 1 alors d
+    sinon (premier_du_mois_suivant de d)
+```
+
+```catala
+champ d'application ReversionPoints:
+  date arrondi inférieur
+
+  assertion (Date.accès_jour de date_effet) = 1
+  assertion points_defunt >= 0,0
+  assertion points_majoration_defunt >= 0,0
+  assertion coefficient_anticipation_defunt > 0,0
+  assertion coefficient_anticipation_defunt <= 1,0
+  assertion duree_assurance_defunt >= 0
+
+  définition age_reversion égal à 55 an
+
+  définition mois_suivant_le_deces égal à premier_du_mois_suivant de date_deces
+
+  définition date_effet_au_plus_tot égal à
+    soit age_atteint égal à
+      premier_du_mois_a_partir_de de (date_naissance + age_reversion) dans
+    si age_atteint > mois_suivant_le_deces alors age_atteint sinon mois_suivant_le_deces
+
+  définition date_effet_recevable égal à
+    date_effet >= date_effet_au_plus_tot
+      et (selon date_remariage sous forme
+          -- Présent contenu d: d >= date_effet
+          -- Absent: vrai)
+```
+
+## Extinction en cas de remariage
+
+Article 111 de l'ANI : le remariage supprime la réversion, à titre **définitif**, à
+partir du premier jour du mois qui suit. La fin du nouveau mariage ne la rétablit
+pas. Une simple vie en couple est sans effet. Se remarier avec le défunt n'est pas un
+remariage, si aucun autre mariage n'a eu lieu entre les deux (article 109).
+
+```catala
+champ d'application ReversionPoints:
+  définition date_extinction égal à
+    selon date_remariage sous forme
+    -- Présent contenu d: Présent contenu (premier_du_mois_suivant de d)
+    -- Absent: Absent
+```
+
+## Partage entre les ayants droit
+
+Articles 112 et 113 de l'ANI :
+
+- **conjoint survivant**, seul ou avec des ex-conjoints : partage au prorata de la
+  durée de chaque mariage. Seul, il reçoit donc tout ;
+- **un ou plusieurs ex-conjoints, sans conjoint survivant** : chacun reçoit le
+  rapport entre la durée de son mariage et la durée d'assurance du défunt. Si la somme
+  des mariages atteint cette durée d'assurance, le partage se fait au prorata des
+  mariages : au plus, toute la réversion est servie.
+
+Les ayants droit sont ceux qui vivent et ne sont pas remariés à la date d'effet de la
+première réversion liquidée, qu'ils aient ou non 55 ans. Leurs parts sont alors
+fixées : la fin d'une réversion, par décès ou par remariage, n'augmente pas les
+autres.
+
+Fiche, « Durée du mariage » : de date à date, arrondie au nombre inférieur de mois,
+avec un minimum d'un mois. Plusieurs mariages avec le défunt s'ajoutent.
+
+La durée d'assurance est limitée à 172 trimestres. L'ANI (article 112) prévoit une
+montée progressive jusqu'à ce plafond, que le modèle ne suit pas (EAD-034).
+
+```catala-metadata
+déclaration mois_de_date_a_date contenu entier
+  dépend de debut contenu date, fin contenu date
+  égal à
+    Entier.max de
+      (((Date.accès_année de fin) - (Date.accès_année de debut)) * 12
+        + (Date.accès_mois de fin) - (Date.accès_mois de debut)
+        - (si (Date.accès_jour de fin) < (Date.accès_jour de debut) alors 1 sinon 0)),
+      1
+```
+
+```catala
+champ d'application ReversionPoints:
+  # Sans mariage retenu avec le défunt, il n'y a pas de droit : erreur de l'appelant.
+  assertion nombre de (liste de m parmi mariages tel que m.est_celui_du_beneficiaire) >= 1
+
+  définition duree_assurance_maximale égal à 172
+
+  définition mois_de_mariage égal à
+    Entier.somme de
+      (transforme chaque m parmi
+         (liste de m parmi mariages tel que m.est_celui_du_beneficiaire)
+       en (mois_de_date_a_date de m.debut, m.fin))
+
+  définition mois_de_tous_les_mariages égal à
+    Entier.somme de
+      (transforme chaque m parmi mariages en (mois_de_date_a_date de m.debut, m.fin))
+
+  définition mois_d_assurance égal à
+    3 * (Entier.min de duree_assurance_defunt, duree_assurance_maximale)
+
+  # Un mariage dure jusqu'au décès : celui du conjoint survivant.
+  définition conjoint_survivant égal à
+    existe m parmi mariages tel que m.fin >= date_deces
+
+  définition part égal à
+    si conjoint_survivant ou mois_de_tous_les_mariages >= mois_d_assurance
+    alors (décimal de mois_de_mariage) / (décimal de mois_de_tous_les_mariages)
+    sinon (décimal de mois_de_mariage) / (décimal de mois_d_assurance)
+```
+
+## Points de la réversion
+
+Article 109 de l'ANI : 60 % des droits du défunt, **sans** sa minoration pour
+anticipation ; mais jamais plus de points qu'il n'en avait après minoration. Avec un
+départ autorisé par le régime général, le coefficient est d'au moins 0,78 : cette
+limite ne joue pas.
+
+Même article : la majoration pour enfants du défunt est réversible à **100 %**, que
+ces enfants soient ou non ceux du bénéficiaire. Elle a été plafonnée à la liquidation ;
+ce plafond, exprimé en points, ne change plus (`Aa_liquidation`).
+
+Le partage porte sur « l'ensemble des droits du participant décédé » (fiche) :
+majoration comprise.
+
+**Arrondi** : chaque total au centième de point le plus proche, une seule fois, après
+partage.
+
+```catala
+champ d'application ReversionPoints:
+  définition taux_reversion égal à 60 %
+
+  définition points égal à
+    Décimal.arrondi_à_la_décimale de
+      (points_defunt
+         * (Décimal.min de taux_reversion, coefficient_anticipation_defunt)
+         * part), 2
+
+  définition points_majoration égal à
+    Décimal.arrondi_à_la_décimale de (points_majoration_defunt * part), 2
+```

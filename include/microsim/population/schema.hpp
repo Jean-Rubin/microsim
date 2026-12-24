@@ -153,6 +153,10 @@ struct MinimumAmount : Column<Pensions, Cents> {};
 struct Points : Column<Pensions, CentiPoints>, WriteOnce {};
 struct Coefficient : Column<Pensions, Taux>, WriteOnce {};  // d'anticipation ; 1 sans minoration
 struct PointsMajoration : Column<Pensions, CentiPoints>, WriteOnce {};  // pour enfants, après plafond
+// Premier jour où une réversion Agirc-Arrco n'est plus due, après un remariage (J3, tâche
+// 8). Définitif : la ligne reste, avec ses points et des montants nuls. Absente partout
+// ailleurs, y compris quand la pension finit par le décès du titulaire.
+struct End : Column<Pensions, std::optional<Date>> {};
 }  // namespace pensions
 
 // Droits à réversion (J2, tâche 9) : une ligne par (bénéficiaire, défunt) dès le décès
@@ -241,7 +245,7 @@ using DroitsAgircArrcoTable =
 using PensionsTable = Table<Pensions, pensions::Person, pensions::Regime, pensions::Kind, pensions::Origin,
                             pensions::Start, pensions::MonthlyAmount, pensions::AmountAtStart,
                             pensions::BaseAmount, pensions::SurcoteAmount, pensions::BaseAmountTauxPlein, pensions::MinimumAmount,
-                            pensions::Points, pensions::Coefficient, pensions::PointsMajoration>;
+                            pensions::Points, pensions::Coefficient, pensions::PointsMajoration, pensions::End>;
 using DroitsReversionTable =
     Table<DroitsReversion, droits_reversion::Person, droits_reversion::Origin, droits_reversion::Etat,
           droits_reversion::DateEffet, droits_reversion::DateDefinitive, droits_reversion::EnfantsEus,

@@ -164,6 +164,12 @@ enum class InvariantId : std::uint16_t {
     /// Complément du minimum contributif négatif, supérieur au montant servi, ou ailleurs
     /// que sur un droit propre du régime général.
     PensionMinimumInconsistent = 133,
+    // Réversion Agirc-Arrco (J3, tâche 8).
+    // Date de fin ailleurs que sur une réversion Agirc-Arrco, avant l'effet, après as_of ou
+    // après le décès du titulaire ; montant non nul malgré elle.
+    PensionEndInconsistent = 134,
+    // Sans mariage avec le défunt : validate_droits seulement.
+    ReversionAgircArrcoWithoutMarriage = 135,
 };
 
 /// Liste exhaustive des invariants, dans l'ordre des valeurs.
@@ -248,6 +254,8 @@ inline constexpr std::array kAllInvariants{
     InvariantId::DroitsAgircArrcoOutsideHistory,
     InvariantId::PensionPointsInconsistent,
     InvariantId::PensionMinimumInconsistent,
+    InvariantId::PensionEndInconsistent,
+    InvariantId::ReversionAgircArrcoWithoutMarriage,
     InvariantId::PensionAgircArrcoMissing,
     InvariantId::PensionAgircArrcoWithoutDroits,
 };
@@ -278,6 +286,7 @@ inline constexpr std::array kDroitsCoherenceInvariants{
     InvariantId::DroitsAgircArrcoOutsideHistory,
     InvariantId::PensionAgircArrcoMissing,
     InvariantId::PensionAgircArrcoWithoutDroits,
+    InvariantId::ReversionAgircArrcoWithoutMarriage,
 };
 
 /// Nom stable de l'invariant (messages, journaux).

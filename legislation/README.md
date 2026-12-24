@@ -31,6 +31,7 @@ legislation/
     tests/                     cas types Clerk
   agirc_arrco/          retraite complémentaire du privé (J3)
     aa_acquisition.catala_fr   bilan annuel : assiettes et points des deux tranches
+    aa_reversion.catala_fr     réversion : ouverture, part, points reversés, fin par remariage
     aa_liquidation.catala_fr   anticipation, majoration pour enfants, valeur du point, montant mensuel
     tests/                     cas types Clerk
   fonction_publique/    (J4)

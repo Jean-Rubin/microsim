@@ -6,6 +6,7 @@
 
 #include "microsim/legislation/backend.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <expected>
 #include <span>
@@ -28,6 +29,12 @@ namespace microsim::legislation::detail {
         }
     }
     return true;
+}
+
+[[nodiscard]] inline bool mariages_valides(const MariagesRg& m, std::size_t n) {
+    const std::size_t lignes = m.debut.size();
+    return m.fin.size() == lignes && m.ayant_droit.size() == lignes && m.offsets.size() == n + 1 &&
+           m.offsets.front() == 0 && m.offsets.back() == lignes && std::ranges::is_sorted(m.offsets);
 }
 
 [[nodiscard]] inline bool liquidation_valide(const LiquidationRgIn& in, const LiquidationRgOut& out) {

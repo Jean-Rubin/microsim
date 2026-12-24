@@ -135,7 +135,7 @@ Principes transverses [D] :
 | `Ménages` | composition courante ; départ des enfants, cohabitation |
 | `Épisodes` | personne, début, fin, état, attributs (salaire, régime, catégorie FP, …) |
 | `Droits` | état des droits, **une table par régime** (`DroitsRg` en J1 et J2, `DroitsAgircArrco` en J3), une ligne par personne et par année : durées, points, salaires portés au compte, … |
-| `Pensions` | pensions en cours de service, par régime et par type (droit propre, réversion) ; montant mensuel courant, revalorisé chaque 1er janvier. Une pension en points (Agirc-Arrco) garde ses points et son coefficient, et son montant est recalculé chaque année |
+| `Pensions` | pensions en cours de service, par régime et par type (droit propre, réversion) ; montant mensuel courant, revalorisé chaque 1er janvier. Une pension en points (Agirc-Arrco) garde ses points et son coefficient, et son montant est recalculé chaque année ; une réversion éteinte par un remariage garde sa ligne, avec une date de fin et des montants nuls |
 
 Les personnes portent aussi la date de départ planifiée pour l'année à venir (`PlannedRetirement`, écrite par le module de départ, lue l'année suivante). Le journal `LegislationLog` (année, personne, appel, erreur) recueille les échecs du backend ; il n'est pas un état du monde et la simulation s'arrête sur toute ligne nouvelle.
 
@@ -273,7 +273,7 @@ Le droit est vu comme une **fonction de transition annuelle**, en trois familles
 - **Liquidation** : droits + date de départ + situation familiale → pension par régime (taux, décote / surcote, proratisation, minima, majorations).
 - **Service** : pension à t−1 + date → pension revalorisée ; ASPA (J3). Revalorisation au 1er janvier par un coefficient donné (indice des prix des hypothèses macroéconomiques), sous-indexation en levier de réforme.
 
-La **réversion** (J2) est une quatrième famille (`reversion_rg`) : pensions du défunt, mariages et ressources du ménage → part, montant après ressources, majorations. Elle se recalcule à chaque réexamen, jusqu'à la date où elle devient définitive (`legislation/reversion_rg.hpp`). C'est le seul droit qui dépend d'autres personnes : une réforme de l'âge change la réversion d'un conjoint non concerné (§ 9).
+La **réversion** (J2) est une quatrième famille (`reversion_rg`) : pensions du défunt, mariages et ressources du ménage → part, montant après ressources, majorations. Elle se recalcule à chaque réexamen, jusqu'à la date où elle devient définitive (`legislation/reversion_rg.hpp`). Les réversions sont les seuls droits qui dépendent d'autres personnes : une réforme de l'âge change la réversion d'un conjoint non concerné (§ 9). La réversion **Agirc-Arrco** (J3, `reversion_agirc_arrco`) est plus simple : sans condition de ressources, elle est calculée une seule fois, en points, puis servie comme une pension propre jusqu'au décès ou au remariage.
 
 La dépendance aux dates (quelle règle s'applique à quelle génération et à quelle date) reste dans la législation, pas dans le moteur.
 

@@ -360,7 +360,7 @@ PensionId add_pension(Population& pop, PersonId p, Date start, Cents monthly_amo
                                         Field<pensions::SurcoteAmount>{Cents{0}},
                                         Field<pensions::BaseAmountTauxPlein>{monthly_amount}, Field<pensions::MinimumAmount>{Cents{0}},
         Field<pensions::Points>{CentiPoints{0}}, Field<pensions::Coefficient>{Taux{0}},
-        Field<pensions::PointsMajoration>{CentiPoints{0}});
+        Field<pensions::PointsMajoration>{CentiPoints{0}}, Field<pensions::End>{std::nullopt});
 }
 
 PensionId add_reversion(Population& pop, PersonId p, PersonId defunt, Date start, Cents monthly_amount) {
@@ -371,7 +371,7 @@ PensionId add_reversion(Population& pop, PersonId p, PersonId defunt, Date start
         Field<pensions::BaseAmount>{monthly_amount}, Field<pensions::SurcoteAmount>{Cents{0}},
         Field<pensions::BaseAmountTauxPlein>{monthly_amount}, Field<pensions::MinimumAmount>{Cents{0}},
         Field<pensions::Points>{CentiPoints{0}}, Field<pensions::Coefficient>{Taux{0}},
-        Field<pensions::PointsMajoration>{CentiPoints{0}});
+        Field<pensions::PointsMajoration>{CentiPoints{0}}, Field<pensions::End>{std::nullopt});
 }
 
 PensionId add_pension_agirc_arrco(Population& pop, PersonId p, Date start, CentiPoints points, Cents monthly_amount) {
@@ -381,7 +381,20 @@ PensionId add_pension_agirc_arrco(Population& pop, PersonId p, Date start, Centi
         Field<pensions::MonthlyAmount>{monthly_amount}, Field<pensions::AmountAtStart>{monthly_amount},
         Field<pensions::BaseAmount>{monthly_amount}, Field<pensions::SurcoteAmount>{Cents{0}},
         Field<pensions::BaseAmountTauxPlein>{monthly_amount}, Field<pensions::MinimumAmount>{Cents{0}}, Field<pensions::Points>{points},
-        Field<pensions::Coefficient>{Taux{100'000}}, Field<pensions::PointsMajoration>{CentiPoints{0}});
+        Field<pensions::Coefficient>{Taux{100'000}}, Field<pensions::PointsMajoration>{CentiPoints{0}}, Field<pensions::End>{std::nullopt});
+}
+
+PensionId add_reversion_agirc_arrco(Population& pop, PersonId p, PersonId defunt, Date start, CentiPoints points,
+                                    Cents monthly_amount, std::optional<Date> end) {
+    const Cents servi = end ? Cents{0} : monthly_amount;
+    return pop.table<Pensions>().append(
+        Field<pensions::Person>{p}, Field<pensions::Regime>{Regime::AgircArrco},
+        Field<pensions::Kind>{PensionKind::Reversion}, Field<pensions::Origin>{defunt}, Field<pensions::Start>{start},
+        Field<pensions::MonthlyAmount>{servi}, Field<pensions::AmountAtStart>{monthly_amount},
+        Field<pensions::BaseAmount>{servi}, Field<pensions::SurcoteAmount>{Cents{0}},
+        Field<pensions::BaseAmountTauxPlein>{servi}, Field<pensions::MinimumAmount>{Cents{0}},
+        Field<pensions::Points>{points}, Field<pensions::Coefficient>{Taux{100'000}},
+        Field<pensions::PointsMajoration>{CentiPoints{0}}, Field<pensions::End>{end});
 }
 
 DroitsReversionId add_droits_reversion(Population& pop, PersonId p, PersonId defunt, std::optional<Date> effet) {

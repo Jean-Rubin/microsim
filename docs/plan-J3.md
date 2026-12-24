@@ -224,12 +224,27 @@ La tâche 2 ne dépend de rien. Après la tâche 1, les branches 3-4 (moteur) et
     - **Non-régression** : au régime général, une pension de droit propre ne change que de son complément ; réversions en baisse, retardées ou fermées. Une personne a des réversions plus fortes : ouvertes en 2026 au lieu de 2021, après la baisse de ses ressources. Agirc-Arrco, départs et droits : identiques.
     - **Vérification** : dev 270/270, tsan 232/232, release 272/272, Catala 60/60 dans les deux modes. Dépôt non poussé : CI à lancer.
 
-- [ ] **8. Réversion Agirc-Arrco**
+- [x] **8. Réversion Agirc-Arrco**
   - Règle : 60 % des droits du défunt, à partir de 55 ans, sans condition de ressources, partage entre conjoint et ex-conjoints ; perte définitive en cas de **remariage**, pas de simple vie en couple.
   - Réutilise les faits datés de `legislation/reversion_rg.hpp` (`FaitsReversion`, mariages au format CSR), sans le cycle des réexamens.
   - Le remariage est un événement de la simulation (`MarcheMatrimonial`) : une pension servie peut donc s'éteindre. À représenter sans supprimer de ligne.
   - Hors champ, au registre : ouverture avant 55 ans (enfants à charge, invalidité).
   - *Fin* : cas types (54 et 55 ans, deux ex-conjoints, remariage avant et après l'ouverture, défunt sans pension, défunt avec minoration) ; audit par recalcul complet ; la réversion du régime général n'en dépend pas.
+  - *Notes* :
+    - **Règle** (`legislation/agirc_arrco/aa_reversion.catala_fr`) : 12 cas types. Résultat en points, servis ensuite comme une pension propre, avec un coefficient de 1. Elle refuse une date d'effet trop précoce, et un remariage antérieur à l'effet.
+    - **Parts** : fixées à la première réversion liquidée pour le défunt, entre les conjoints vivants et non remariés à cette date, même s'ils n'ont pas 55 ans. Aucun report ensuite. Un ex-conjoint seul n'a qu'une fraction : mois de mariage / durée d'assurance du défunt.
+    - **Ni table nouvelle, ni droit en attente** (`legislation/reversion_agirc_arrco.hpp`) : ouvertures et extinctions se déduisent chaque année des unions et des dates. Module et audit partagent ce calcul ; l'audit le refait sur toute l'histoire en une fois.
+    - **Remariage** : la colonne `pensions::End` reçoit le premier jour du mois suivant, et les montants passent à zéro. La ligne reste, avec ses points. Un nouveau divorce ne rétablit rien. Épouser de nouveau le défunt n'est pas un remariage ; après un autre mariage, seul le dernier mariage avec lui compte. `End` reste vide quand la pension finit par un décès.
+    - **Indépendance** : multiplier par cent les points d'une réversion Agirc-Arrco laisse le régime général inchangé cinq ans plus tard (testé). Les deux réversions ne se lisent pas.
+    - **Invariants** 134 (date de fin) et 135 (réversion sans mariage, dans `validate_droits`).
+    - **Agrégats** : `aa_reversions_opened`, `aa_reversions_in_service`, `aa_reversion_monthly_sum`. Les colonnes `aa_pension*` restent limitées au droit propre.
+    - **Effet mesuré** (8 000 foyers, 2020-2070) : 5 715 réversions, dont 307 éteintes par un remariage ; 1 137 en service au 1/1/2071, pour 495 € par mois en moyenne et 12 % de la masse des pensions propres Agirc-Arrco. Population synthétique : ces parts ne sont pas des prévisions.
+    - **Défauts volontaires** : extinction d'une pension servie oubliée, pension éteinte encore servie, ex-conjoint remarié compté dans le partage ; tous trois détectés.
+    - **Défaut trouvé par les grands tests** : une vue sur `pensions` lue avant un ajout de ligne, puis relue après. La table peut alors changer de place en mémoire. Les extinctions sont désormais écrites avant tout ajout ; un test rapide reproduit le cas sous ASan.
+    - **Coût à 10⁵ personnes** (natif, 1 thread, le même jour) : **14,6 à 15,1 s** en trois mesures, contre 14,7 et 14,9 s pour le binaire de la tâche 7. Le surcoût se perd dans le bruit de mesure, mais **le garde-fou de 15 s n'a plus de marge** : appliquer le premier levier de la tâche 12 avant la tâche 10.
+    - **Écart** : EAD-034 ajoutée.
+    - **Non-régression** : seulement des ajouts (lignes de réversion Agirc-Arrco, colonne `end`, trois agrégats). Toutes les autres valeurs sont identiques, dans la référence comme à 8 000 foyers.
+    - **Vérification** : dev 282/282, tsan 244/244, release 284/284, Catala 72/72 dans les deux modes. Dépôt non poussé : CI à lancer.
 
 - [ ] **9. ASPA en Catala**
   - Module `legislation/commun/aspa.catala_fr` : 65 ans ; plafond pour une personne seule ou un couple, marié ou non ; allocation égale à la différence entre le plafond et les ressources ; partage entre deux allocataires ; abattement sur les revenus d'activité.

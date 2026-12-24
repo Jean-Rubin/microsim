@@ -2,7 +2,6 @@
 
 #include "microsim/calendar.hpp"
 
-#include <algorithm>
 #include <cstddef>
 
 namespace microsim::legislation {
@@ -44,29 +43,21 @@ private:
     std::vector<std::uint32_t> rang_;
 };
 
-/// Montants à la date d'effet : ceux de l'année du départ. Un lot par année.
+/// Montants à la date d'effet : ceux de l'année du départ.
 void montants_a_l_effet(const ContexteRg& ctx, ResultatLiquidations& r, Suivi& suivi) {
     std::vector<std::size_t> rangs;
+    std::vector<PensionDatee> pensions;
     for (std::size_t i = 0; i < r.pensions.size(); ++i) {
-        if (r.pensions[i].valide && r.pensions[i].agirc_arrco) {
+        const PensionsLiquidees& x = r.pensions[i];
+        if (x.valide && x.agirc_arrco) {
             rangs.push_back(i);
+            pensions.push_back({x.person, year_of(x.effet), x.agirc_arrco->pension});
         }
     }
-    const auto annee = [&](std::size_t i) { return year_of(r.pensions[i].effet); };
-    std::ranges::stable_sort(rangs, {}, annee);
-    LotServiceAgircArrco lot;
-    for (std::size_t debut = 0; debut < rangs.size();) {
-        const Year y = annee(rangs[debut]);
-        std::size_t fin = debut;
-        lot.clear();
-        for (; fin < rangs.size() && annee(rangs[fin]) == y; ++fin) {
-            lot.ajouter(r.pensions[rangs[fin]].person, r.pensions[rangs[fin]].agirc_arrco->pension);
-        }
-        suivi.echecs(LegislationCall::ServiceAgircArrco, lot.executer(ctx, y));
-        for (std::size_t k = debut; k < fin; ++k) {
-            r.pensions[rangs[k]].agirc_arrco->montants = lot.montants(k - debut);
-        }
-        debut = fin;
+    std::vector<MontantsAgircArrco> montants;
+    suivi.echecs(LegislationCall::ServiceAgircArrco, montants_agirc_arrco(ctx, pensions, montants));
+    for (std::size_t k = 0; k < rangs.size(); ++k) {
+        r.pensions[rangs[k]].agirc_arrco->montants = montants[k];
     }
 }
 

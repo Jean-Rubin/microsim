@@ -35,6 +35,9 @@ enum Measure : std::size_t {
     SalairePorteAuCompte,
     AaPensionsInService,
     AaPensionMonthlySum,
+    AaReversionsOpened,
+    AaReversionsInService,
+    AaReversionMonthlySum,
     kMeasureCount
 };
 constexpr std::array<std::string_view, kMeasureCount> kMeasureNames{
@@ -55,6 +58,9 @@ constexpr std::array<std::string_view, kMeasureCount> kMeasureNames{
     // Agirc-Arrco : un départ ne compte qu'une fois, dans "departures" (régime général).
     "aa_pensions_in_service",  // droit propre en service au 1er janvier suivant (titulaire vivant)
     "aa_pension_monthly_sum",  // somme de leurs montants mensuels au 1er janvier suivant, centimes courants
+    "aa_reversions_opened",      // réversions prenant effet dans l'année
+    "aa_reversions_in_service",  // réversions servies au 1er janvier suivant (titulaire vivant, non éteintes)
+    "aa_reversion_monthly_sum",  // somme de leurs montants mensuels au 1er janvier suivant, centimes courants
 };
 
 constexpr std::size_t kDiplomas = 3;
@@ -149,6 +155,7 @@ void YearlyTables::add_year(const Population& pop, Year y) {
     const auto pension_kind = pop.get<pensions::Kind>();
     const auto pension_start = pop.get<pensions::Start>();
     const auto amount = pop.get<pensions::MonthlyAmount>();
+    const auto pension_end = pop.get<pensions::End>();
     for (std::size_t r = 0; r < pop.size<Pensions>(); ++r) {
         const PensionId id{static_cast<PensionId::rep>(r)};
         const PersonId p = pension_person[id];
@@ -159,8 +166,14 @@ void YearlyTables::add_year(const Population& pop, Year y) {
         if (rg && pension_start[id] >= start && pension_start[id] < end) {
             ++c[reversion ? ReversionsOpened : Departures];
         }
+        if (!rg && reversion && pension_start[id] >= start && pension_start[id] < end) {
+            ++c[AaReversionsOpened];
+        }
         if (alive_end[p.value()] != 0) {
-            if (!rg) {
+            if (!rg && reversion) {
+                c[AaReversionsInService] += pension_end[id] ? 0 : 1;
+                c[AaReversionMonthlySum] += amount[id].value();
+            } else if (!rg) {
                 ++c[AaPensionsInService];
                 c[AaPensionMonthlySum] += amount[id].value();
             } else if (reversion) {
@@ -285,6 +298,7 @@ template <> inline constexpr std::string_view column_name<pensions::MinimumAmoun
 template <> inline constexpr std::string_view column_name<pensions::Points> = "points";
 template <> inline constexpr std::string_view column_name<pensions::Coefficient> = "coefficient";
 template <> inline constexpr std::string_view column_name<pensions::PointsMajoration> = "points_majoration";
+template <> inline constexpr std::string_view column_name<pensions::End> = "end";
 template <> inline constexpr std::string_view column_name<droits_reversion::Person> = "person_id";
 template <> inline constexpr std::string_view column_name<droits_reversion::Origin> = "origin_id";
 template <> inline constexpr std::string_view column_name<droits_reversion::Etat> = "etat";

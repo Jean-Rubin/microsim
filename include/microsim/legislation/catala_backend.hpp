@@ -40,6 +40,9 @@ public:
                                                   const ServiceAgircArrcoOut& out) const;
     /// Minimum contributif (catala_minimum.cpp).
     [[nodiscard]] BatchResult minimum_rg(const MinimumRgIn& in, const MinimumRgOut& out) const;
+    /// Points de la réversion Agirc-Arrco (catala_reversion_agirc_arrco.cpp).
+    [[nodiscard]] BatchResult reversion_agirc_arrco(const ReversionAgircArrcoIn& in,
+                                                    const ReversionAgircArrcoOut& out) const;
     /// Valeur de service du point servie pendant l'année `annee`, leviers compris.
     [[nodiscard]] std::expected<ValeurPoint, LegislationError> valeur_service_appliquee(Year annee) const;
 

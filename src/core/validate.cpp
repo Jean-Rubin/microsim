@@ -113,6 +113,8 @@ std::string_view invariant_name(InvariantId id) noexcept {
         case InvariantId::DroitsAgircArrcoMissingYear: return "DroitsAgircArrcoMissingYear";
         case InvariantId::DroitsAgircArrcoOutsideHistory: return "DroitsAgircArrcoOutsideHistory";
         case InvariantId::PensionMinimumInconsistent: return "PensionMinimumInconsistent";
+        case InvariantId::PensionEndInconsistent: return "PensionEndInconsistent";
+        case InvariantId::ReversionAgircArrcoWithoutMarriage: return "ReversionAgircArrcoWithoutMarriage";
         case InvariantId::PensionPointsInconsistent: return "PensionPointsInconsistent";
         case InvariantId::PensionAgircArrcoMissing: return "PensionAgircArrcoMissing";
         case InvariantId::PensionAgircArrcoWithoutDroits: return "PensionAgircArrcoWithoutDroits";
@@ -187,6 +189,8 @@ ViolationEntity entity_of(InvariantId id) noexcept {
         case InvariantId::PensionOriginMismatch:
         case InvariantId::ReversionWithoutDroit:
         case InvariantId::PensionMinimumInconsistent:
+        case InvariantId::PensionEndInconsistent:
+        case InvariantId::ReversionAgircArrcoWithoutMarriage:
         case InvariantId::PensionPointsInconsistent:
         case InvariantId::PensionAgircArrcoMissing:
         case InvariantId::PensionAgircArrcoWithoutDroits:
@@ -748,6 +752,7 @@ private:
         const auto points = tbl.get<pensions::Points>();
         const auto coefficient = tbl.get<pensions::Coefficient>();
         const auto majoration = tbl.get<pensions::PointsMajoration>();
+        const auto fin = tbl.get<pensions::End>();
         const Mask& mask = masks_.pensions;
 
         for (const auto pn : tbl.row_ids()) {
@@ -797,6 +802,12 @@ private:
             if (minimum[pn] < Cents{0} || (!avec_minimum && minimum[pn] != Cents{0}) ||
                 (minimum[pn] > Cents{0} && minimum[pn] > amount[pn])) {
                 report(InvariantId::PensionMinimumInconsistent, pn);
+            }
+            if (const std::optional<Date> f = fin[pn];
+                f && (regime[pn] != Regime::AgircArrco || !reversion || *f <= s || *f > as_of_ ||
+                      (death_[p] && *f > *death_[p]) || amount[pn] != Cents{0} || base[pn] != Cents{0} ||
+                      base_taux_plein[pn] != Cents{0})) {
+                report(InvariantId::PensionEndInconsistent, pn);
             }
         }
 
@@ -1162,6 +1173,18 @@ std::vector<Violation> validate_droits(const Population& pop) {
             out.push_back(Violation{InvariantId::ReversionWithoutDroit, r});
         }
     }
+    const auto maries = [&](PersonId p, PersonId defunt) {
+        return std::ranges::any_of(by_person_un[p], [&](UnionId u) {
+            return un.get<unions::MarriageDate>()[u] &&
+                   (un.get<unions::PartnerA>()[u] == defunt || un.get<unions::PartnerB>()[u] == defunt);
+        });
+    };
+    for (const PensionId r : pn.row_ids()) {
+        if (pn_regime[r] == Regime::AgircArrco && pn_kind[r] == PensionKind::Reversion && valid(pn_person[r]) &&
+            !maries(pn_person[r], pn_origin[r])) {
+            out.push_back(Violation{InvariantId::ReversionAgircArrcoWithoutMarriage, r});
+        }
+    }
     for (const DroitsReversionId d : rv.row_ids()) {
         const PersonId p = rv_person[d];
         if (!valid(p)) {
@@ -1172,10 +1195,7 @@ std::vector<Violation> validate_droits(const Population& pop) {
             })) {
             out.push_back(Violation{InvariantId::DroitsReversionWithoutPension, d});
         }
-        if (std::ranges::none_of(by_person_un[p], [&](UnionId u) {
-                return un.get<unions::MarriageDate>()[u] &&
-                       (un.get<unions::PartnerA>()[u] == rv_origin[d] || un.get<unions::PartnerB>()[u] == rv_origin[d]);
-            })) {
+        if (!maries(p, rv_origin[d])) {
             out.push_back(Violation{InvariantId::DroitsReversionWithoutMarriage, d});
         }
     }

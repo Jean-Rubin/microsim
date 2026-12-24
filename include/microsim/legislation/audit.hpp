@@ -59,6 +59,7 @@ enum class AuditKind : std::uint8_t {
     PensionComponentsMismatch,  ///< montants pour la réversion différents du recalcul (J2, tâche 7)
     ReversionMismatch,   ///< droit ou pension de réversion différent du recalcul, en trop ou absent (J2, tâche 9)
     PensionAgircArrcoMismatch,  ///< pension Agirc-Arrco différente du recalcul, en trop ou absente (J3, tâche 6)
+    ReversionAgircArrcoMismatch,  ///< réversion Agirc-Arrco différente du recalcul, en trop ou absente (J3, tâche 8)
     LiquidationRefusee,  ///< droit non ouvert à la date d'effet d'une pension
     Echec,               ///< le backend a échoué sur le recalcul
 };

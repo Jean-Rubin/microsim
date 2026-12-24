@@ -25,7 +25,7 @@ struct PersonRecord {
     std::vector<std::tuple<Year, Cents, Trimestres, Trimestres>> droits;
     std::vector<std::tuple<Year, CentiPoints, CentiPoints>> points;
     std::vector<std::tuple<Regime, PensionKind, PersonId, Date, Cents, Cents, Cents, Cents, Cents, Cents, CentiPoints,
-                           Taux, CentiPoints>>
+                           Taux, CentiPoints, std::optional<Date>>>
         pensions;
     std::vector<std::tuple<PersonId, EtatDroitReversion, std::optional<Date>, std::optional<Date>, NombreEnfants,
                            Trimestres, Cents, Cents, Cents, Cents, Cents>>
@@ -67,7 +67,8 @@ inline std::vector<PersonRecord> person_records(const Population& pop) {
             pop.get<pensions::AmountAtStart>()[r], pop.get<pensions::MonthlyAmount>()[r], pop.get<pensions::BaseAmount>()[r],
             pop.get<pensions::SurcoteAmount>()[r], pop.get<pensions::BaseAmountTauxPlein>()[r],
             pop.get<pensions::MinimumAmount>()[r],
-            pop.get<pensions::Points>()[r], pop.get<pensions::Coefficient>()[r], pop.get<pensions::PointsMajoration>()[r]);
+            pop.get<pensions::Points>()[r], pop.get<pensions::Coefficient>()[r], pop.get<pensions::PointsMajoration>()[r],
+            pop.get<pensions::End>()[r]);
     }
     for (const DroitsReversionId r : pop.table<DroitsReversion>().row_ids()) {
         namespace dv = microsim::droits_reversion;

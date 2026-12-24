@@ -1,0 +1,424 @@
+# Cas types : pension de réversion Agirc-Arrco
+
+> Usage de Aa_liquidation
+
+> Usage de Aa_reversion
+
+Sauf mention contraire, le défunt est mort le 20 novembre 2026 au taux plein, avec
+4 000 points, 400 points de majoration pour trois enfants et 160 trimestres
+d'assurance. Le bénéficiaire est né le 10 mai 1960.
+
+- 60 % de 4 000 = 2 400 points, avant partage ;
+- valeur de service du point au 1er novembre 2026 : 1,4587 €
+  (`agirc_arrco_valeur_service.csv`).
+
+```catala-metadata
+# Entrées communes ; chaque cas ne donne que ce qui change.
+déclaration champ d'application Cas:
+  contexte date_deces contenu date
+  contexte coefficient contenu décimal
+  contexte duree_assurance contenu entier
+  entrée mariages contenu liste de Aa_reversion.Mariage
+  contexte date_naissance contenu date
+  contexte date_effet contenu date
+  contexte date_remariage contenu optionnel de date
+  résultat reversion contenu Aa_reversion.ReversionPoints
+```
+
+```catala
+champ d'application Cas:
+  définition date_deces égal à |2026-11-20|
+  définition coefficient égal à 1,0
+  définition duree_assurance égal à 160
+  définition date_naissance égal à |1960-05-10|
+  définition date_effet égal à |2026-12-01|
+  définition date_remariage égal à Absent
+  définition reversion égal à résultat de Aa_reversion.ReversionPoints avec {
+    -- date_deces: date_deces
+    -- points_defunt: 4000,0
+    -- coefficient_anticipation_defunt: coefficient
+    -- points_majoration_defunt: 400,0
+    -- duree_assurance_defunt: duree_assurance
+    -- mariages: mariages
+    -- date_naissance: date_naissance
+    -- date_effet: date_effet
+    -- date_remariage: date_remariage
+  }
+```
+
+## Cas 1 : conjoint survivant seul
+
+Mariage du 1er juin 1985 au décès ; il est seul : part entière.
+
+- points : 2 400 ; majoration réversible à 100 % : 400 ;
+- pension annuelle = (2 400 + 400) × 1,4587 = 4 084,36 €, soit 340,3633… → 340,36 € par
+  mois ; sans la majoration : 3 500,88 / 12 = 291,74 €.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestConjointSeul:
+  résultat conjoint contenu Cas
+  résultat service contenu Aa_liquidation.ServicePoints
+```
+
+```catala
+champ d'application TestConjointSeul:
+  définition conjoint égal à résultat de Cas avec {
+    -- mariages: [Aa_reversion.Mariage { -- debut: |1985-06-01| -- fin: |2026-11-20| -- est_celui_du_beneficiaire: vrai }]
+  }
+  définition service égal à résultat de Aa_liquidation.ServicePoints avec {
+    -- points: conjoint.reversion.points
+    -- coefficient_anticipation: 1,0
+    -- points_majoration: conjoint.reversion.points_majoration
+    -- valeur_service: 1,4587
+  }
+  assertion conjoint.reversion.date_effet_recevable
+  assertion (conjoint.reversion.date_effet_au_plus_tot = |2026-12-01|)
+  assertion (conjoint.reversion.points = 2400,0)
+  assertion (conjoint.reversion.points_majoration = 400,0)
+  assertion (conjoint.reversion.date_extinction = Absent)
+  assertion (service.pension_mensuelle = 340,36 €)
+  assertion (service.pension_sans_majoration = 291,74 €)
+```
+
+## Cas 2 : 54 ans, puis 55 ans
+
+Né le 15 mars 1972, le bénéficiaire a 54 ans au décès : pas de droit au 1er décembre
+2026. Il a 55 ans le 15 mars 2027 : la réversion prend effet le 1er avril 2027.
+
+Né le 1er avril 1972, il a 55 ans le 1er avril 2027 : effet ce jour-là.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestAge:
+  résultat a_54_ans contenu Cas
+  résultat a_55_ans contenu Cas
+  résultat ne_le_premier contenu Cas
+```
+
+```catala
+champ d'application TestAge:
+  définition a_54_ans égal à résultat de Cas avec {
+    -- mariages: [Aa_reversion.Mariage { -- debut: |1985-06-01| -- fin: |2026-11-20| -- est_celui_du_beneficiaire: vrai }]
+    -- date_naissance: |1972-03-15|
+  }
+  définition a_55_ans égal à résultat de Cas avec {
+    -- mariages: [Aa_reversion.Mariage { -- debut: |1985-06-01| -- fin: |2026-11-20| -- est_celui_du_beneficiaire: vrai }]
+    -- date_naissance: |1972-03-15|
+    -- date_effet: |2027-04-01|
+  }
+  définition ne_le_premier égal à résultat de Cas avec {
+    -- mariages: [Aa_reversion.Mariage { -- debut: |1985-06-01| -- fin: |2026-11-20| -- est_celui_du_beneficiaire: vrai }]
+    -- date_naissance: |1972-04-01|
+    -- date_effet: |2027-04-01|
+  }
+  assertion (non a_54_ans.reversion.date_effet_recevable)
+  assertion (a_54_ans.reversion.date_effet_au_plus_tot = |2027-04-01|)
+  assertion (a_55_ans.reversion.date_effet_recevable)
+  assertion (a_55_ans.reversion.points = 2400,0)
+  assertion (a_55_ans.reversion.points_majoration = 400,0)
+  assertion (ne_le_premier.reversion.date_effet_recevable)
+  assertion (ne_le_premier.reversion.date_effet_au_plus_tot = |2027-04-01|)
+```
+
+## Cas 3 : ex-conjoint seul
+
+Mariage du 3 juin 1959 au 25 avril 1970 : 10 ans, 10 mois et 22 jours, soit 130 mois
+(exemple de la fiche). Durée d'assurance : 160 × 3 = 480 mois. La part est réduite,
+bien qu'il soit seul :
+
+- points : 2 400 × 130 / 480 = 650 ;
+- majoration : 400 × 130 / 480 = 108,333… → 108,33.
+
+Second exemple de la fiche : du 1er janvier au 31 décembre 2000, 11 mois, soit
+2 400 × 11 / 480 = 55 points.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestExConjointSeul:
+  résultat divorce contenu Cas
+  résultat onze_mois contenu Cas
+```
+
+```catala
+champ d'application TestExConjointSeul:
+  définition divorce égal à résultat de Cas avec {
+    -- mariages: [Aa_reversion.Mariage { -- debut: |1959-06-03| -- fin: |1970-04-25| -- est_celui_du_beneficiaire: vrai }]
+    -- date_naissance: |1938-02-10|
+  }
+  définition onze_mois égal à résultat de Cas avec {
+    -- mariages: [Aa_reversion.Mariage { -- debut: |2000-01-01| -- fin: |2000-12-31| -- est_celui_du_beneficiaire: vrai }]
+  }
+  assertion (divorce.reversion.date_effet_recevable)
+  assertion (divorce.reversion.points = 650,0)
+  assertion (divorce.reversion.points_majoration = 108,33)
+  assertion (onze_mois.reversion.points = 55,0)
+```
+
+## Cas 4 : durée d'assurance plafonnée
+
+Ex-conjoint seul, marié du 15 juin 1980 au 15 juin 2010 : 360 mois. Le défunt a
+180 trimestres, limités à 172, soit 516 mois : 2 400 × 360 / 516 = 1 674,4186… →
+1 674,42 points (et non 2 400 × 360 / 540 = 1 600).
+
+Avec 100 trimestres (300 mois), le mariage dépasse la durée d'assurance : le rapport
+est limité à 1, soit 2 400 points.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestDureePlafonnee:
+  résultat longue contenu Cas
+  résultat courte contenu Cas
+```
+
+```catala
+champ d'application TestDureePlafonnee:
+  définition longue égal à résultat de Cas avec {
+    -- mariages: [Aa_reversion.Mariage { -- debut: |1980-06-15| -- fin: |2010-06-15| -- est_celui_du_beneficiaire: vrai }]
+    -- duree_assurance: 180
+  }
+  définition courte égal à résultat de Cas avec {
+    -- mariages: [Aa_reversion.Mariage { -- debut: |1980-06-15| -- fin: |2010-06-15| -- est_celui_du_beneficiaire: vrai }]
+    -- duree_assurance: 100
+  }
+  assertion (longue.reversion.points = 1674,42)
+  assertion (courte.reversion.points = 2400,0)
+```
+
+## Cas 5 : deux ex-conjoints, sans conjoint survivant
+
+Mariages de 120 mois (1er mai 1980 au 1er mai 1990) et de 180 mois (1er janvier 1995
+au 1er janvier 2010) : 300 mois.
+
+- 160 trimestres, soit 480 mois : la somme est inférieure. Parts de 120 / 480 et
+  180 / 480 : 600 et 900 points. Le reste n'est servi à personne ;
+- 80 trimestres, soit 240 mois : la somme est supérieure. Parts de 120 / 300 et
+  180 / 300 : 960 et 1 440 points, soit toute la réversion.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestDeuxExConjoints:
+  résultat premier contenu Cas
+  résultat second contenu Cas
+  résultat premier_prorata contenu Cas
+  résultat second_prorata contenu Cas
+```
+
+```catala
+champ d'application TestDeuxExConjoints:
+  définition premier égal à résultat de Cas avec {
+    -- mariages: [Aa_reversion.Mariage { -- debut: |1980-05-01| -- fin: |1990-05-01| -- est_celui_du_beneficiaire: vrai } ;
+                 Aa_reversion.Mariage { -- debut: |1995-01-01| -- fin: |2010-01-01| -- est_celui_du_beneficiaire: faux }]
+  }
+  définition second égal à résultat de Cas avec {
+    -- mariages: [Aa_reversion.Mariage { -- debut: |1980-05-01| -- fin: |1990-05-01| -- est_celui_du_beneficiaire: faux } ;
+                 Aa_reversion.Mariage { -- debut: |1995-01-01| -- fin: |2010-01-01| -- est_celui_du_beneficiaire: vrai }]
+  }
+  définition premier_prorata égal à résultat de Cas avec {
+    -- mariages: [Aa_reversion.Mariage { -- debut: |1980-05-01| -- fin: |1990-05-01| -- est_celui_du_beneficiaire: vrai } ;
+                 Aa_reversion.Mariage { -- debut: |1995-01-01| -- fin: |2010-01-01| -- est_celui_du_beneficiaire: faux }]
+    -- duree_assurance: 80
+  }
+  définition second_prorata égal à résultat de Cas avec {
+    -- mariages: [Aa_reversion.Mariage { -- debut: |1980-05-01| -- fin: |1990-05-01| -- est_celui_du_beneficiaire: faux } ;
+                 Aa_reversion.Mariage { -- debut: |1995-01-01| -- fin: |2010-01-01| -- est_celui_du_beneficiaire: vrai }]
+    -- duree_assurance: 80
+  }
+  assertion (premier.reversion.points = 600,0)
+  assertion (second.reversion.points = 900,0)
+  assertion (premier_prorata.reversion.points = 960,0)
+  assertion (second_prorata.reversion.points = 1440,0)
+```
+
+## Cas 6 : conjoint survivant et ex-conjoint
+
+Ex-conjoint : du 1er mai 1980 au 1er mai 1995, 180 mois. Conjoint survivant : du
+10 septembre 2000 au 20 novembre 2026, 26 ans, 2 mois et 10 jours, soit 314 mois.
+Total : 494 mois ; la durée d'assurance ne compte pas.
+
+- conjoint : 2 400 × 314 / 494 = 1 525,5060… → 1 525,51 points ;
+- ex-conjoint : 2 400 × 180 / 494 = 874,4939… → 874,49 points.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestConjointEtExConjoint:
+  résultat conjoint contenu Cas
+  résultat divorce contenu Cas
+```
+
+```catala
+champ d'application TestConjointEtExConjoint:
+  définition conjoint égal à résultat de Cas avec {
+    -- mariages: [Aa_reversion.Mariage { -- debut: |1980-05-01| -- fin: |1995-05-01| -- est_celui_du_beneficiaire: faux } ;
+                 Aa_reversion.Mariage { -- debut: |2000-09-10| -- fin: |2026-11-20| -- est_celui_du_beneficiaire: vrai }]
+  }
+  définition divorce égal à résultat de Cas avec {
+    -- mariages: [Aa_reversion.Mariage { -- debut: |1980-05-01| -- fin: |1995-05-01| -- est_celui_du_beneficiaire: vrai } ;
+                 Aa_reversion.Mariage { -- debut: |2000-09-10| -- fin: |2026-11-20| -- est_celui_du_beneficiaire: faux }]
+  }
+  assertion (conjoint.reversion.points = 1525,51)
+  assertion (divorce.reversion.points = 874,49)
+```
+
+## Cas 7 : remariage avant l'ouverture
+
+Remariage le 30 novembre 2026, la veille de la date d'effet : le droit n'est pas
+ouvert.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestRemariageAvant:
+  résultat remarie contenu Cas
+```
+
+```catala
+champ d'application TestRemariageAvant:
+  définition remarie égal à résultat de Cas avec {
+    -- mariages: [Aa_reversion.Mariage { -- debut: |1985-06-01| -- fin: |2026-11-20| -- est_celui_du_beneficiaire: vrai }]
+    -- date_remariage: Présent contenu |2026-11-30|
+  }
+  assertion (non remarie.reversion.date_effet_recevable)
+```
+
+## Cas 8 : remariage après l'ouverture
+
+Remariage le 14 juillet 2028 : la réversion, ouverte pour 2 400 points, s'éteint le
+1er août 2028. Remariage le jour même de la date d'effet : elle est servie un mois.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestRemariageApres:
+  résultat remarie contenu Cas
+  résultat le_jour_meme contenu Cas
+```
+
+```catala
+champ d'application TestRemariageApres:
+  définition remarie égal à résultat de Cas avec {
+    -- mariages: [Aa_reversion.Mariage { -- debut: |1985-06-01| -- fin: |2026-11-20| -- est_celui_du_beneficiaire: vrai }]
+    -- date_remariage: Présent contenu |2028-07-14|
+  }
+  définition le_jour_meme égal à résultat de Cas avec {
+    -- mariages: [Aa_reversion.Mariage { -- debut: |1985-06-01| -- fin: |2026-11-20| -- est_celui_du_beneficiaire: vrai }]
+    -- date_remariage: Présent contenu |2026-12-01|
+  }
+  assertion (remarie.reversion.date_effet_recevable)
+  assertion (remarie.reversion.points = 2400,0)
+  assertion (remarie.reversion.points_majoration = 400,0)
+  assertion (remarie.reversion.date_extinction = Présent contenu |2028-08-01|)
+  assertion (le_jour_meme.reversion.date_effet_recevable)
+  assertion (le_jour_meme.reversion.date_extinction = Présent contenu |2027-01-01|)
+```
+
+## Cas 9 : défunt avec minoration
+
+- Coefficient de 0,92 (8 trimestres de décote) : la réversion se calcule sans la
+  minoration, 60 % de 4 000 = 2 400 points ;
+- coefficient de 0,43 (départ 40 trimestres avant 67 ans, hors du champ du modèle) :
+  le défunt n'avait plus que 4 000 × 0,43 = 1 720 points. La réversion s'y limite.
+
+La majoration pour enfants, calculée sans minoration, ne change pas : 400 points.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestDefuntAvecMinoration:
+  résultat huit_trimestres contenu Cas
+  résultat quarante_trimestres contenu Cas
+```
+
+```catala
+champ d'application TestDefuntAvecMinoration:
+  définition huit_trimestres égal à résultat de Cas avec {
+    -- mariages: [Aa_reversion.Mariage { -- debut: |1985-06-01| -- fin: |2026-11-20| -- est_celui_du_beneficiaire: vrai }]
+    -- coefficient: 0,92
+  }
+  définition quarante_trimestres égal à résultat de Cas avec {
+    -- mariages: [Aa_reversion.Mariage { -- debut: |1985-06-01| -- fin: |2026-11-20| -- est_celui_du_beneficiaire: vrai }]
+    -- coefficient: 0,43
+  }
+  assertion (huit_trimestres.reversion.date_effet_recevable)
+  assertion (huit_trimestres.reversion.points = 2400,0)
+  assertion (huit_trimestres.reversion.points_majoration = 400,0)
+  assertion (quarante_trimestres.reversion.date_effet_recevable)
+  assertion (quarante_trimestres.reversion.points = 1720,0)
+  assertion (quarante_trimestres.reversion.points_majoration = 400,0)
+```
+
+## Cas 10 : deux mariages avec le défunt
+
+Mariés du 10 janvier 1980 au 10 janvier 1985 (60 mois), puis du 5 mars 1990 au décès
+(36 ans, 8 mois et 15 jours, soit 440 mois) : 500 mois. Un autre ex-conjoint, du
+1er février 1986 au 1er août 1989 : 42 mois.
+
+- 2 400 × 500 / 542 = 2 214,0221… → 2 214,02 points.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestDeuxMariagesAvecLeDefunt:
+  résultat remarie_avec_le_defunt contenu Cas
+```
+
+```catala
+champ d'application TestDeuxMariagesAvecLeDefunt:
+  définition remarie_avec_le_defunt égal à résultat de Cas avec {
+    -- mariages: [Aa_reversion.Mariage { -- debut: |1980-01-10| -- fin: |1985-01-10| -- est_celui_du_beneficiaire: vrai } ;
+                 Aa_reversion.Mariage { -- debut: |1986-02-01| -- fin: |1989-08-01| -- est_celui_du_beneficiaire: faux } ;
+                 Aa_reversion.Mariage { -- debut: |1990-03-05| -- fin: |2026-11-20| -- est_celui_du_beneficiaire: vrai }]
+  }
+  assertion (remarie_avec_le_defunt.reversion.points = 2214,02)
+```
+
+## Cas 11 : mariage de moins d'un mois
+
+Mariage le 1er novembre 2026, dix-neuf jours avant le décès : un mois au minimum. Un
+ex-conjoint a été marié 180 mois : 2 400 × 1 / 181 = 13,2596… → 13,26 points.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestMariageCourt:
+  résultat conjoint contenu Cas
+```
+
+```catala
+champ d'application TestMariageCourt:
+  définition conjoint égal à résultat de Cas avec {
+    -- mariages: [Aa_reversion.Mariage { -- debut: |1980-05-01| -- fin: |1995-05-01| -- est_celui_du_beneficiaire: faux } ;
+                 Aa_reversion.Mariage { -- debut: |2026-11-01| -- fin: |2026-11-20| -- est_celui_du_beneficiaire: vrai }]
+  }
+  assertion (conjoint.reversion.points = 13,26)
+```
+
+## Cas 12 : leviers de réforme
+
+Réforme fictive : taux de 50 %, âge de 60 ans, durée d'assurance limitée à
+150 trimestres (450 mois). Ex-conjoint seul, marié 180 mois, né le 10 mai 1970 :
+
+- effet au plus tôt : 60 ans le 10 mai 2030, soit le 1er juin 2030 ;
+- 4 000 × 50 % × 180 / 450 = 800 points.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestLeviers:
+  résultat reversion contenu Aa_reversion.ReversionPoints
+```
+
+```catala
+champ d'application TestLeviers:
+  définition reversion égal à résultat de Aa_reversion.ReversionPoints avec {
+    -- date_deces: |2026-11-20|
+    -- points_defunt: 4000,0
+    -- coefficient_anticipation_defunt: 1,0
+    -- points_majoration_defunt: 0,0
+    -- duree_assurance_defunt: 160
+    -- mariages: [Aa_reversion.Mariage { -- debut: |1980-05-01| -- fin: |1995-05-01| -- est_celui_du_beneficiaire: vrai }]
+    -- date_naissance: |1970-05-10|
+    -- date_effet: |2030-06-01|
+    -- date_remariage: Absent
+    -- taux_reversion: 50 %
+    -- age_reversion: 60 an
+    -- duree_assurance_maximale: 150
+  }
+  assertion reversion.date_effet_recevable
+  assertion (reversion.date_effet_au_plus_tot = |2030-06-01|)
+  assertion (reversion.points = 800,0)
+```

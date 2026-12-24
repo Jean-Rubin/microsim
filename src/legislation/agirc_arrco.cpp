@@ -4,6 +4,10 @@
 
 #include "tranches.hpp"
 
+#include <algorithm>
+#include <numeric>
+#include <utility>
+#include <cstddef>
 #include <span>
 
 namespace microsim::legislation {
@@ -144,6 +148,35 @@ BatchResult LotServiceAgircArrco::executer(const ContexteRg& ctx, Year annee) {
                                 in.coefficient_anticipation.subspan(debut, m), in.points_majoration.subspan(debut, m)},
             ServiceAgircArrcoOut{total.subspan(debut, m), base.subspan(debut, m), base_taux_plein.subspan(debut, m)});
     });
+}
+
+BatchResult montants_agirc_arrco(const ContexteRg& ctx, std::span<const PensionDatee> pensions,
+                                 std::vector<MontantsAgircArrco>& montants) {
+    montants.assign(pensions.size(), MontantsAgircArrco{});
+    std::vector<std::size_t> rangs(pensions.size());
+    std::iota(rangs.begin(), rangs.end(), std::size_t{0});
+    std::ranges::stable_sort(rangs, {}, [&](std::size_t i) { return pensions[i].annee; });
+    std::vector<LegislationFailure> echecs;
+    LotServiceAgircArrco lot;
+    for (std::size_t debut = 0; debut < rangs.size();) {
+        const Year annee = pensions[rangs[debut]].annee;
+        std::size_t fin = debut;
+        lot.clear();
+        for (; fin < rangs.size() && pensions[rangs[fin]].annee == annee; ++fin) {
+            lot.ajouter(pensions[rangs[fin]].person, pensions[rangs[fin]].pension);
+        }
+        if (const BatchResult r = lot.executer(ctx, annee); !r) {
+            echecs.insert(echecs.end(), r.error().begin(), r.error().end());
+        }
+        for (std::size_t k = debut; k < fin; ++k) {
+            montants[rangs[k]] = lot.montants(k - debut);
+        }
+        debut = fin;
+    }
+    if (!echecs.empty()) {
+        return std::unexpected(std::move(echecs));
+    }
+    return {};
 }
 
 }  // namespace microsim::legislation

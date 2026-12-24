@@ -4,11 +4,13 @@
 #include "microsim/engine/bilan.hpp"
 #include "microsim/legislation/agirc_arrco.hpp"
 #include "microsim/legislation/droits_propres.hpp"
+#include "microsim/legislation/reversion_agirc_arrco.hpp"
 #include "microsim/legislation/reversion_rg.hpp"
 #include "microsim/table/group_index.hpp"
 
 #include <cstddef>
 #include <optional>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -76,7 +78,7 @@ std::vector<unsigned char> carrieres_de_la_reversion(V v, Year t) {
 /// réécrits. Un échec est journalisé et laisse les tables inchangées.
 void reversion(V v, const ContexteRg& ctx, Year t, const EpisodeColumns& ep,
                const GroupIndex<PersonId, EpisodeId>& ep_groups, const GroupIndex<PersonId, DroitsRgId>& dr_groups,
-               const FamillesRg& familles) {
+               const FamillesRg& familles, const UnionsColumns& unions, const GroupIndex<PersonId, UnionId>& unions_de) {
     const auto birth = v.read<persons::BirthDate>();
     const auto death = v.read<persons::DeathDate>();
     const std::size_t n = birth.size();
@@ -106,13 +108,10 @@ void reversion(V v, const ContexteRg& ctx, Year t, const EpisodeColumns& ep,
             }
         }
     }
-    const auto unions_de = GroupIndex<PersonId, UnionId>::from_keys(v.read<unions::PartnerA>(),
-                                                                    v.read<unions::PartnerB>(), n);
     const FaitsReversion faits{
         .birth = birth,
         .death = death,
-        .unions = UnionsColumns{v.read<unions::PartnerA>(), v.read<unions::PartnerB>(), v.read<unions::Start>(),
-                                v.read<unions::End>(), v.read<unions::MarriageDate>()},
+        .unions = unions,
         .unions_de = unions_de,
         .ep = ep,
         .episodes_de = ep_groups,
@@ -211,7 +210,7 @@ void reversion(V v, const ContexteRg& ctx, Year t, const EpisodeColumns& ep,
                                Field<pensions::BaseAmountTauxPlein>{d.montant},
                                Field<pensions::MinimumAmount>{Cents{0}},
                                Field<pensions::Points>{CentiPoints{0}}, Field<pensions::Coefficient>{Taux{0}},
-                               Field<pensions::PointsMajoration>{CentiPoints{0}});
+                               Field<pensions::PointsMajoration>{CentiPoints{0}}, Field<pensions::End>{std::nullopt});
         }
     }
 }
@@ -227,7 +226,7 @@ void ajouter_pensions(V v, const PensionsLiquidees& x) {
                        Field<pensions::BaseAmountTauxPlein>{x.rg.base_taux_plein},
                        Field<pensions::MinimumAmount>{x.rg.minimum},
                        Field<pensions::Points>{CentiPoints{0}}, Field<pensions::Coefficient>{Taux{0}},
-                       Field<pensions::PointsMajoration>{CentiPoints{0}});
+                       Field<pensions::PointsMajoration>{CentiPoints{0}}, Field<pensions::End>{std::nullopt});
     if (x.agirc_arrco) {
         const PensionAgircArrco& p = x.agirc_arrco->pension;
         const MontantsAgircArrco& m = x.agirc_arrco->montants;
@@ -239,7 +238,76 @@ void ajouter_pensions(V v, const PensionsLiquidees& x) {
                            Field<pensions::BaseAmountTauxPlein>{m.base_taux_plein},
                            Field<pensions::MinimumAmount>{Cents{0}},
                            Field<pensions::Points>{p.points}, Field<pensions::Coefficient>{p.coefficient},
-                           Field<pensions::PointsMajoration>{p.majoration});
+                           Field<pensions::PointsMajoration>{p.majoration}, Field<pensions::End>{std::nullopt});
+    }
+}
+
+/// Réversions Agirc-Arrco de l'année t : une ligne par ouverture, et la fin de celles dont
+/// le bénéficiaire se remarie. Un échec est journalisé et laisse les tables inchangées.
+void reversion_agirc_arrco(V v, const ContexteRg& ctx, Year t, const FaitsMariages& faits,
+                           const FaitsDroitsPropres& droits, std::span<const DatesReversionAgircArrco> dates) {
+    if (dates.empty()) {
+        return;
+    }
+    const auto person = v.read<pensions::Person>();
+    const auto regime = v.read<pensions::Regime>();
+    const auto kind = v.read<pensions::Kind>();
+    PensionsPropresAgircArrco propres{faits.birth.size()};
+    std::vector<PensionId> servies;
+    for (const PensionId r : v.rows<Pensions>()) {
+        if (regime[r] != Regime::AgircArrco) {
+            continue;
+        }
+        if (kind[r] == PensionKind::DroitPropre) {
+            propres.ajouter(person[r],
+                            {v.read<pensions::Start>()[r],
+                             PensionAgircArrco{v.read<pensions::Points>()[r], v.read<pensions::Coefficient>()[r],
+                                               v.read<pensions::PointsMajoration>()[r]}});
+        } else {
+            servies.push_back(r);
+        }
+    }
+    const ResultatReversionsAgircArrco r = liquider_reversions_agirc_arrco(ctx, faits, droits, propres, dates);
+    for (const LegislationFailure& f : r.echecs) {
+        log_failure(v, t, f.person, LegislationCall::ReversionAgircArrco, f.error);
+    }
+    // Extinctions des pensions déjà servies, avant tout ajout : ajouter une ligne peut
+    // déplacer les colonnes, donc invalider les vues prises plus haut.
+    {
+        const auto origin = v.read<pensions::Origin>();
+        auto fin = v.write<pensions::End>();
+        auto amount = v.write<pensions::MonthlyAmount>();
+        auto base = v.write<pensions::BaseAmount>();
+        auto base_taux_plein = v.write<pensions::BaseAmountTauxPlein>();
+        for (const ReversionAgircArrco& x : r.reversions) {
+            if (!x.extinction || year_of(x.dates.effet) == t) {
+                continue;
+            }
+            for (const PensionId q : servies) {
+                if (person[q] == x.dates.beneficiaire && origin[q] == x.dates.defunt) {
+                    fin[q] = x.extinction;
+                    amount[q] = Cents{0};
+                    base[q] = Cents{0};
+                    base_taux_plein[q] = Cents{0};
+                }
+            }
+        }
+    }
+    // Ouvertures de t, éteintes aussitôt après un remariage dans l'année.
+    for (const ReversionAgircArrco& x : r.reversions) {
+        if (year_of(x.dates.effet) != t) {
+            continue;
+        }
+        const MontantsAgircArrco m = x.extinction ? MontantsAgircArrco{} : x.a_l_effet;
+        v.append<Pensions>(
+            Field<pensions::Person>{x.dates.beneficiaire}, Field<pensions::Regime>{Regime::AgircArrco},
+            Field<pensions::Kind>{PensionKind::Reversion}, Field<pensions::Origin>{x.dates.defunt},
+            Field<pensions::Start>{x.dates.effet}, Field<pensions::MonthlyAmount>{m.total},
+            Field<pensions::AmountAtStart>{x.a_l_effet.total}, Field<pensions::BaseAmount>{m.base},
+            Field<pensions::SurcoteAmount>{Cents{0}}, Field<pensions::BaseAmountTauxPlein>{m.base_taux_plein},
+            Field<pensions::MinimumAmount>{Cents{0}}, Field<pensions::Points>{x.pension.points},
+            Field<pensions::Coefficient>{x.pension.coefficient}, Field<pensions::PointsMajoration>{x.pension.majoration},
+            Field<pensions::End>{x.extinction});
     }
 }
 
@@ -254,10 +322,11 @@ void service_agirc_arrco(V v, const ContexteRg& ctx, Year t) {
     const auto points = v.read<pensions::Points>();
     const auto coefficient = v.read<pensions::Coefficient>();
     const auto majoration = v.read<pensions::PointsMajoration>();
+    const auto fin = v.read<pensions::End>();
     std::vector<PensionId> rows;
     LotServiceAgircArrco lot;
     for (const PensionId r : v.rows<Pensions>()) {
-        if (regime[r] == Regime::AgircArrco && start[r] < jan1 && vivant_le(death[person[r]], jan1)) {
+        if (regime[r] == Regime::AgircArrco && !fin[r] && start[r] < jan1 && vivant_le(death[person[r]], jan1)) {
             rows.push_back(r);
             lot.ajouter(person[r], PensionAgircArrco{points[r], coefficient[r], majoration[r]});
         }
@@ -344,35 +413,46 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
     }
 
     // 2. Liquidation des départs de t, sur toutes les lignes de droits (après l'ajout).
+    // Carrières lues : celles des départs, et des défunts dont une réversion s'ouvre.
+    const UnionsColumns unions{v.read<unions::PartnerA>(), v.read<unions::PartnerB>(), v.read<unions::Start>(),
+                               v.read<unions::End>(), v.read<unions::MarriageDate>()};
+    const auto unions_de = GroupIndex<PersonId, UnionId>::from_keys(unions.a, unions.b, n);
+    const FaitsMariages mariages{.birth = birth, .death = death, .unions = unions, .unions_de = unions_de};
+    const std::vector<DatesReversionAgircArrco> reversions_aa =
+        dater_reversions_agirc_arrco(mariages, annee.debut, annee.fin);
     std::vector<unsigned char> carrieres = carrieres_de_la_reversion(v, t);
+    std::vector<unsigned char> avec_points(n, 0);
     for (const PersonId p : departs) {
         carrieres[p.value()] = 1;
+        avec_points[p.value()] = 1;
+    }
+    for (const DatesReversionAgircArrco& d : reversions_aa) {
+        carrieres[d.defunt.value()] = 1;
+        avec_points[d.defunt.value()] = 1;
     }
     const auto dr_groups =
         GroupIndex<PersonId, DroitsRgId>::from_keys(v.read<droits_rg::Person>(), std::move(carrieres));
     const FamillesRg familles{FamillesColumns{v.read<persons::Sex>(), birth, death, v.read<filiations::Parent>(),
                                                v.read<filiations::Child>(), v.read<filiations::Upbringing>()}};
+    const auto points_de = GroupIndex<PersonId, DroitsAgircArrcoId>::from_keys(v.read<droits_agirc_arrco::Person>(),
+                                                                               std::move(avec_points));
+    const FaitsDroitsPropres faits{
+        .birth = birth,
+        .dr = DroitsRgColumns{v.read<droits_rg::Year>(), v.read<droits_rg::SalairePorteAuCompte>(),
+                              v.read<droits_rg::TrimestresCotises>(), v.read<droits_rg::TrimestresAssimiles>()},
+        .droits_de = dr_groups,
+        .aa = DroitsAgircArrcoColumns{v.read<droits_agirc_arrco::PointsTranche1>(),
+                                      v.read<droits_agirc_arrco::PointsTranche2>()},
+        .points_de = points_de,
+        .familles = familles};
     if (!departs.empty()) {
         // Acquisition de t en échec : carrière incomplète, pas de liquidation.
         std::erase_if(departs, [&](PersonId p) { return failed[p.value()] != 0 || points_failed[p.value()] != 0; });
         std::vector<DepartEnRetraite> dates;
-        std::vector<unsigned char> partent(n, 0);
         dates.reserve(departs.size());
         for (const PersonId p : departs) {
             dates.push_back({p, ep.start[ep_groups[p].back()]});
-            partent[p.value()] = 1;
         }
-        const auto points_de = GroupIndex<PersonId, DroitsAgircArrcoId>::from_keys(
-            v.read<droits_agirc_arrco::Person>(), std::move(partent));
-        const FaitsDroitsPropres faits{
-            .birth = birth,
-            .dr = DroitsRgColumns{v.read<droits_rg::Year>(), v.read<droits_rg::SalairePorteAuCompte>(),
-                                  v.read<droits_rg::TrimestresCotises>(), v.read<droits_rg::TrimestresAssimiles>()},
-            .droits_de = dr_groups,
-            .aa = DroitsAgircArrcoColumns{v.read<droits_agirc_arrco::PointsTranche1>(),
-                                          v.read<droits_agirc_arrco::PointsTranche2>()},
-            .points_de = points_de,
-            .familles = familles};
         const ResultatLiquidations r = liquider_droits_propres(ctx, faits, dates);
         for (const EchecLiquidation& e : r.echecs) {
             log_failure(v, t, e.echec.person, e.appel, e.echec.error);
@@ -384,8 +464,9 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
         }
     }
 
-    // 3. Réversion.
-    reversion(v, ctx, t, ep, ep_groups, dr_groups, familles);
+    // 3. Réversion : régime général, puis Agirc-Arrco. Aucune ne lit l'autre.
+    reversion(v, ctx, t, ep, ep_groups, dr_groups, familles, unions, unions_de);
+    reversion_agirc_arrco(v, ctx, t, mariages, faits, reversions_aa);
 
     // 4. Service au 1er janvier t+1.
     const auto pn_person = v.read<pensions::Person>();

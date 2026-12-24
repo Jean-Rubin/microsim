@@ -18,7 +18,9 @@
 //      contributif, ajouté à la pension du régime général (droits_propres.hpp) ;
 //   3. réversion (reversion_rg.hpp) : droits nés des décès de t, ouvertures et réexamens
 //      de l'année, puis montants au 1er janvier t+1. Elle précède 4, parce que les
-//      ressources du bénéficiaire et la pension du défunt se lisent aux montants de t ;
+//      ressources du bénéficiaire et la pension du défunt se lisent aux montants de t.
+//      Puis la réversion Agirc-Arrco (reversion_agirc_arrco.hpp) : ouvertures de t, et
+//      extinctions par remariage. Aucune des deux ne lit l'autre ;
 //   4. service au 1er janvier t+1 : revalorisation des pensions RG de droit propre
 //      entrées en jouissance avant cette date, dont le titulaire est vivant ce jour-là
 //      (legislation::vivant_le) ; le montant d'un décédé reste figé. Les pensions
@@ -57,7 +59,7 @@ struct LegislationRg {
                                 droits_agirc_arrco::PointsTranche2, pensions::Points, pensions::Coefficient,
                                 pensions::PointsMajoration>,
                           Writes<pensions::MonthlyAmount, pensions::BaseAmount, pensions::SurcoteAmount,
-                                 pensions::BaseAmountTauxPlein, pensions::MinimumAmount, droits_reversion::Etat,
+                                 pensions::BaseAmountTauxPlein, pensions::MinimumAmount, pensions::End, droits_reversion::Etat,
                                  droits_reversion::DateEffet, droits_reversion::DateDefinitive,
                                  droits_reversion::EnfantsEus, droits_reversion::DureeAssurance,
                                  droits_reversion::BaseAmount, droits_reversion::SurcoteAmount,

@@ -108,7 +108,8 @@ std::optional<DroitsReversionId> droit(const Population& pop, PersonId p, Person
 
 PensionId pension(const Population& pop, PersonId p, PersonId origine) {
     for (const PensionId r : pop.table<Pensions>().row_ids()) {
-        if (pop.get<pensions::Person>()[r] == p && pop.get<pensions::Origin>()[r] == origine) {
+        if (pop.get<pensions::Regime>()[r] == Regime::Rg && pop.get<pensions::Person>()[r] == p &&
+            pop.get<pensions::Origin>()[r] == origine) {
             return r;
         }
     }
@@ -218,8 +219,8 @@ TEST_CASE("réversion simulée : veuvage avant 55 ans", "[fast][legislation][rev
     CHECK_FALSE(pop.get<droits_reversion::DateEffet>()[*attente].has_value());
     CHECK(pop.get<droits_reversion::BaseAmount>()[*attente] == pop.get<droits_reversion::BaseAmount>()[*r]);
     CHECK(pop.get<droits_reversion::ServiAnnee>()[*attente] == Cents{0});
-    // Deux droits propres dans chacun des deux régimes, et une réversion du régime général.
-    CHECK(pop.size<Pensions>() == 5);
+    // Dans chacun des deux régimes : deux droits propres et une réversion, celle de la veuve.
+    CHECK(pop.size<Pensions>() == 6);
 }
 
 TEST_CASE("réversion simulée : plusieurs ex-conjoints et report de part", "[fast][legislation][reversion]") {
@@ -335,9 +336,11 @@ TEST_CASE("réversion simulée : pension complémentaire et minimum contributif 
             if (pop.get<pensions::Person>()[r] != p) {
                 continue;
             }
+            const bool rg = pop.get<pensions::Regime>()[r] == Regime::Rg;
             if (pop.get<pensions::Kind>()[r] == PensionKind::Reversion) {
-                m.reversion = pop.get<pensions::BaseAmount>()[r];
-            } else if (pop.get<pensions::Regime>()[r] == Regime::Rg) {
+                // La réversion Agirc-Arrco n'est pas une ressource.
+                m.reversion = rg ? pop.get<pensions::BaseAmount>()[r] : m.reversion;
+            } else if (rg) {
                 m.base = assiette(pop, r);
                 m.minimum = pop.get<pensions::MinimumAmount>()[r];
             } else {

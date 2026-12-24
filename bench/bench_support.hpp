@@ -105,14 +105,16 @@ struct BackendStats {
     FamilyStats liquidation_aa;
     FamilyStats service_aa;
     FamilyStats minimum;
+    FamilyStats reversion_aa;
     FamilyStats enfants;
     FamilyStats liquidation;
     FamilyStats reversion;
     FamilyStats service;
 
     [[nodiscard]] double seconds() const noexcept {
-        return acquisition.seconds() + acquisition_aa.seconds() + liquidation_aa.seconds() + service_aa.seconds() + minimum.seconds() + enfants.seconds() + liquidation.seconds() + reversion.seconds() +
-               service.seconds();
+        return acquisition.seconds() + acquisition_aa.seconds() + liquidation_aa.seconds() + service_aa.seconds() +
+               minimum.seconds() + reversion_aa.seconds() + enfants.seconds() + liquidation.seconds() +
+               reversion.seconds() + service.seconds();
     }
 };
 
@@ -151,6 +153,13 @@ public:
         stats_.minimum.debut();
         auto r = backend_->minimum_rg(in, out);
         stats_.minimum.fin(in.person.size());
+        return r;
+    }
+    [[nodiscard]] legislation::BatchResult reversion_agirc_arrco(
+        const legislation::ReversionAgircArrcoIn& in, const legislation::ReversionAgircArrcoOut& out) const {
+        stats_.reversion_aa.debut();
+        auto r = backend_->reversion_agirc_arrco(in, out);
+        stats_.reversion_aa.fin(in.person.size());
         return r;
     }
     [[nodiscard]] legislation::BatchResult service_agirc_arrco(Year annee, const legislation::ServiceAgircArrcoIn& in,
@@ -262,6 +271,11 @@ public:
     [[nodiscard]] legislation::BatchResult minimum_rg(const legislation::MinimumRgIn& in,
                                                       const legislation::MinimumRgOut& out) const {
         return backend_->minimum_rg(in, out);
+    }
+    /// Idem.
+    [[nodiscard]] legislation::BatchResult reversion_agirc_arrco(
+        const legislation::ReversionAgircArrcoIn& in, const legislation::ReversionAgircArrcoOut& out) const {
+        return backend_->reversion_agirc_arrco(in, out);
     }
     [[nodiscard]] legislation::BatchResult service_agirc_arrco(Year annee, const legislation::ServiceAgircArrcoIn& in,
                                                                const legislation::ServiceAgircArrcoOut& out) const {

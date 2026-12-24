@@ -4,6 +4,7 @@
 #include "microsim/engine/bilan.hpp"
 #include "microsim/legislation/agirc_arrco.hpp"
 #include "microsim/legislation/droits_propres.hpp"
+#include "microsim/legislation/reversion_agirc_arrco.hpp"
 #include "microsim/legislation/reversion_rg.hpp"
 #include "microsim/table/group_index.hpp"
 
@@ -371,6 +372,107 @@ void audit_reversions(const Population& pop, const ContexteRg& ctx, AuditScope s
     }
 }
 
+/// Réversions Agirc-Arrco, recalculées depuis les faits et comparées à toutes les lignes.
+/// Avec une portée d'un an : celles qui ont pris effet cette année-là.
+void audit_reversions_agirc_arrco(const Population& pop, const ContexteRg& ctx, AuditScope scope,
+                                  const FaitsDroitsPropres& droits, std::vector<AuditFinding>& out) {
+    const std::size_t n = pop.size<Persons>();
+    const Year as_of_year = pop.first_unsimulated_year();
+    const auto death = pop.get<persons::DeathDate>();
+    const UnionsColumns unions{pop.get<unions::PartnerA>(), pop.get<unions::PartnerB>(), pop.get<unions::Start>(),
+                               pop.get<unions::End>(), pop.get<unions::MarriageDate>()};
+    const auto unions_de = group_by<unions::PartnerA, unions::PartnerB>(pop.table<Unions>(), n);
+    const FaitsMariages faits{
+        .birth = pop.get<persons::BirthDate>(), .death = death, .unions = unions, .unions_de = unions_de};
+    std::vector<DatesReversionAgircArrco> dates =
+        dater_reversions_agirc_arrco(faits, Date::min(), first_day_of(as_of_year));
+    if (scope.year) {
+        std::erase_if(dates, [&](const DatesReversionAgircArrco& d) { return year_of(d.effet) != *scope.year; });
+    }
+
+    // Pensions des défunts, recalculées elles aussi.
+    std::vector<unsigned char> defunts(n, 0);
+    for (const DatesReversionAgircArrco& d : dates) {
+        defunts[d.defunt.value()] = 1;
+    }
+    const auto& pn = pop.table<Pensions>();
+    const auto person = pn.get<pensions::Person>();
+    const auto regime = pn.get<pensions::Regime>();
+    const auto kind = pn.get<pensions::Kind>();
+    const auto start = pn.get<pensions::Start>();
+    std::vector<DepartEnRetraite> departs;
+    for (const PensionId r : pn.row_ids()) {
+        if (regime[r] == Regime::Rg && kind[r] == PensionKind::DroitPropre && defunts[person[r].value()] != 0) {
+            departs.push_back({person[r], start[r]});
+        }
+    }
+    const ResultatLiquidations liquidations = liquider_droits_propres(ctx, droits, departs);
+    PensionsPropresAgircArrco propres{n};
+    for (const PensionsLiquidees& x : liquidations.pensions) {
+        if (x.agirc_arrco) {
+            propres.ajouter(x.person, {x.effet, x.agirc_arrco->pension});
+        }
+    }
+    const ResultatReversionsAgircArrco r = liquider_reversions_agirc_arrco(ctx, faits, droits, propres, dates);
+    for (const EchecLiquidation& e : liquidations.echecs) {
+        out.push_back({AuditKind::Echec, e.echec.person, as_of_year});
+    }
+    for (const LegislationFailure& f : r.echecs) {
+        out.push_back({AuditKind::Echec, f.person, as_of_year});
+    }
+    if (!liquidations.echecs.empty() || !r.echecs.empty()) {
+        return;
+    }
+
+    // Montants en cours : ceux de la dernière année où le bénéficiaire vivait au 1er janvier.
+    std::vector<PensionDatee> datees;
+    for (const ReversionAgircArrco& x : r.reversions) {
+        const std::optional<Date> d = death[x.dates.beneficiaire];
+        const Year derniere = d ? std::min(as_of_year, year_of(*d)) : as_of_year;
+        datees.push_back({x.dates.beneficiaire, std::max(derniere, year_of(x.dates.effet)), x.pension});
+    }
+    std::vector<MontantsAgircArrco> montants;
+    if (const BatchResult b = montants_agirc_arrco(ctx, datees, montants); !b) {
+        for (const LegislationFailure& f : b.error()) {
+            out.push_back({AuditKind::Echec, f.person, as_of_year});
+        }
+        return;
+    }
+
+    using Cle = std::pair<PersonId, PersonId>;  // (défunt, bénéficiaire) : l'ordre des réversions
+    const auto cle = [](const ReversionAgircArrco& x) { return Cle{x.dates.defunt, x.dates.beneficiaire}; };
+    std::vector<unsigned char> vues(r.reversions.size(), 0);
+    for (const PensionId q : pn.row_ids()) {
+        if (regime[q] != Regime::AgircArrco || kind[q] != PensionKind::Reversion ||
+            (scope.year && year_of(start[q]) != *scope.year)) {
+            continue;
+        }
+        const Cle k{pn.get<pensions::Origin>()[q], person[q]};
+        const auto it = std::ranges::lower_bound(r.reversions, k, {}, cle);
+        const bool attendue = it != r.reversions.end() && cle(*it) == k;
+        const auto i = static_cast<std::size_t>(it - r.reversions.begin());
+        const PensionAgircArrco lue{pn.get<pensions::Points>()[q], pn.get<pensions::Coefficient>()[q],
+                                    pn.get<pensions::PointsMajoration>()[q]};
+        const MontantsAgircArrco lus{pn.get<pensions::MonthlyAmount>()[q], pn.get<pensions::BaseAmount>()[q],
+                                     pn.get<pensions::BaseAmountTauxPlein>()[q]};
+        if (!attendue || vues[i] != 0 || start[q] != it->dates.effet || lue != it->pension ||
+            pn.get<pensions::AmountAtStart>()[q] != it->a_l_effet.total ||
+            pn.get<pensions::End>()[q] != it->extinction ||
+            lus != (it->extinction ? MontantsAgircArrco{} : montants[i])) {
+            out.push_back({AuditKind::ReversionAgircArrcoMismatch, person[q], year_of(start[q])});
+        }
+        if (attendue) {
+            vues[i] = 1;
+        }
+    }
+    for (std::size_t i = 0; i < vues.size(); ++i) {
+        if (vues[i] == 0) {
+            const DatesReversionAgircArrco& d = r.reversions[i].dates;
+            out.push_back({AuditKind::ReversionAgircArrcoMismatch, d.beneficiaire, year_of(d.effet)});
+        }
+    }
+}
+
 }  // namespace
 
 std::vector<AuditFinding> audit_legislation(const Population& pop, const ContexteRg& ctx, AuditScope scope) {
@@ -524,6 +626,7 @@ std::vector<AuditFinding> audit_legislation(const Population& pop, const Context
 
     // 3. Réversion.
     audit_reversions(pop, ctx, scope, ep, ep_groups, droits, out);
+    audit_reversions_agirc_arrco(pop, ctx, scope, droits, out);
 
     std::ranges::sort(out, [](const AuditFinding& a, const AuditFinding& b) {
         if (a.person != b.person) {

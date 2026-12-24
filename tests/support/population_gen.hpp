@@ -113,6 +113,9 @@ PensionId add_pension(Population& pop, PersonId p, Date start, Cents monthly_amo
 PensionId add_pension_agirc_arrco(Population& pop, PersonId p, Date start, CentiPoints points, Cents monthly_amount);
 /// Pension de réversion, sans ligne DroitsReversion.
 PensionId add_reversion(Population& pop, PersonId p, PersonId defunt, Date start, Cents monthly_amount);
+/// Réversion Agirc-Arrco, sans majoration ; éteinte à `end`, si la date est donnée.
+PensionId add_reversion_agirc_arrco(Population& pop, PersonId p, PersonId defunt, Date start, CentiPoints points,
+                                    Cents monthly_amount, std::optional<Date> end = std::nullopt);
 /// Droit à réversion : révisable s'il a une date d'effet, en attente sinon.
 DroitsAgircArrcoId add_droits_agirc_arrco(Population& pop, PersonId p, Year year, CentiPoints tranche_1,
                                           CentiPoints tranche_2 = CentiPoints{0});

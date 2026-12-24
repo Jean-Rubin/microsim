@@ -395,3 +395,23 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Biais attendu** : complément un peu sous-estimé après une hausse du plafond en cours d'année, et pour les parents au foyer ou les aidants proches de 120 trimestres ; surestimé pour les pensions prises avant septembre 2023.
 - **Tests** : `legislation/regime_general/tests/test_rg_minimum.catala_fr` (17 cas) ; `tests/legislation/test_minimum_rg.cpp` ; audit par recalcul ; invariant `PensionMinimumInconsistent`.
 - **Depuis** : J3, tâche 7.
+
+### EAD-034 — Agirc-Arrco : réversion
+
+- **Référence** : accord national interprofessionnel du 17/11/2017, articles sur les droits des conjoints et ex-conjoints survivants ([sources-J3.md](sources-J3.md), § 2).
+- **Traitement** : simplification documentée.
+- **Description** :
+  - **ouverture avant 55 ans** : le droit l'admet avec deux enfants à charge au décès, ou en cas d'invalidité. Le modèle ne suit ni les enfants à charge ni l'invalidité : 55 ans pour tous. La majoration pour enfant à charge est absente aussi ;
+  - **demande** : supposée immédiate, donc un effet au premier jour du mois qui suit le décès ou les 55 ans ;
+  - **anciennes règles** : les règles actuelles s'appliquent à tous les décès (EAD-001). Le droit garde d'autres âges et d'autres parts pour les décès d'avant 2019, les divorces d'avant le 1/7/1980 et les remariages d'avant le 13/1/1998 ;
+  - **part d'un ex-conjoint seul** : rapportée à la durée d'assurance du défunt, limitée à 172 trimestres, sans la montée progressive (170, puis 171) des premières années ;
+  - **durée d'assurance** : celle du régime général, trimestres pour enfants compris ;
+  - **première réversion** : elle fixe les parts pour toujours, comme dans le droit. Les ayants droit retenus sont les conjoints vivants et non remariés à cette date, même s'ils n'ont pas encore 55 ans ;
+  - **défunt sans pension** : ses enfants et le plafond de sa majoration sont appréciés à la date de la première réversion ;
+  - **majoration pour enfants** : reversée en entier, au prorata de la part, à partir des points de majoration du défunt déjà plafonnés ;
+  - **petits montants** : servis chaque mois, au lieu d'un versement unique (EAD-032) ; ils restent réversibles ;
+  - **majoration de 11,1 % du régime général** : son plafond ignore les réversions complémentaires (EAD-024).
+- **Justification** : la population ne connaît ni les enfants à charge, ni l'invalidité, ni les demandes ; le moteur ne garde pas l'historique des règles.
+- **Biais attendu** : réversions ouvertes trop tard pour les veuves et veufs de moins de 55 ans avec enfants, et trop tôt pour ceux qui tardent à demander ; masse surestimée par l'absence de non-recours. Effet des anciennes règles sur le stock de 2020 : sens indéterminé.
+- **Tests** : `legislation/agirc_arrco/tests/test_aa_reversion.catala_fr` (12 cas types) ; `tests/legislation/test_reversion_agirc_arrco.cpp` (mêmes cas, simulation, audit, invariants `PensionEndInconsistent` et `ReversionAgircArrcoWithoutMarriage`).
+- **Depuis** : J3, tâche 8.
