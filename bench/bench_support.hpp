@@ -106,6 +106,7 @@ struct BackendStats {
     FamilyStats service_aa;
     FamilyStats minimum;
     FamilyStats reversion_aa;
+    FamilyStats aspa;
     FamilyStats enfants;
     FamilyStats liquidation;
     FamilyStats reversion;
@@ -113,7 +114,7 @@ struct BackendStats {
 
     [[nodiscard]] double seconds() const noexcept {
         return acquisition.seconds() + acquisition_aa.seconds() + liquidation_aa.seconds() + service_aa.seconds() +
-               minimum.seconds() + reversion_aa.seconds() + enfants.seconds() + liquidation.seconds() +
+               minimum.seconds() + reversion_aa.seconds() + aspa.seconds() + enfants.seconds() + liquidation.seconds() +
                reversion.seconds() + service.seconds();
     }
 };
@@ -160,6 +161,12 @@ public:
         stats_.reversion_aa.debut();
         auto r = backend_->reversion_agirc_arrco(in, out);
         stats_.reversion_aa.fin(in.person.size());
+        return r;
+    }
+    [[nodiscard]] legislation::BatchResult aspa(const legislation::AspaIn& in, const legislation::AspaOut& out) const {
+        stats_.aspa.debut();
+        auto r = backend_->aspa(in, out);
+        stats_.aspa.fin(in.person.size());
         return r;
     }
     [[nodiscard]] legislation::BatchResult service_agirc_arrco(Year annee, const legislation::ServiceAgircArrcoIn& in,
@@ -276,6 +283,10 @@ public:
     [[nodiscard]] legislation::BatchResult reversion_agirc_arrco(
         const legislation::ReversionAgircArrcoIn& in, const legislation::ReversionAgircArrcoOut& out) const {
         return backend_->reversion_agirc_arrco(in, out);
+    }
+    /// Idem.
+    [[nodiscard]] legislation::BatchResult aspa(const legislation::AspaIn& in, const legislation::AspaOut& out) const {
+        return backend_->aspa(in, out);
     }
     [[nodiscard]] legislation::BatchResult service_agirc_arrco(Year annee, const legislation::ServiceAgircArrcoIn& in,
                                                                const legislation::ServiceAgircArrcoOut& out) const {

@@ -1,8 +1,8 @@
 #pragma once
 
 // Backend Catala de la législation (SPEC.md § 7.3) : le régime général simplifié
-// de legislation/regime_general/ et l'Agirc-Arrco de legislation/agirc_arrco/,
-// compilés en C. Rien de propre à Catala dans cet
+// de legislation/regime_general/, l'Agirc-Arrco de legislation/agirc_arrco/ et l'ASPA de
+// legislation/commun/, compilés en C. Rien de propre à Catala dans cet
 // en-tête : les conversions vivent dans src/legislation/.
 
 #include "microsim/legislation/backend.hpp"
@@ -14,8 +14,12 @@ namespace microsim::legislation {
 
 class CatalaBackend {
 public:
-    explicit CatalaBackend(BaremesRg baremes, ReformeRg reforme = {}, ReformeAgircArrco reforme_aa = {}) noexcept
-        : baremes_{std::move(baremes)}, reforme_{std::move(reforme)}, reforme_aa_{reforme_aa} {}
+    explicit CatalaBackend(BaremesRg baremes, ReformeRg reforme = {}, ReformeAgircArrco reforme_aa = {},
+                           ReformeAspa reforme_aspa = {}) noexcept
+        : baremes_{std::move(baremes)},
+          reforme_{std::move(reforme)},
+          reforme_aa_{reforme_aa},
+          reforme_aspa_{reforme_aspa} {}
 
     /// Acquisition de l'année `annee` (R. 351-9, R. 351-12, R. 351-29 CSS) avec le
     /// PASS et le SMIC horaire au 1er janvier de cette année. Année absente des
@@ -43,6 +47,9 @@ public:
     /// Points de la réversion Agirc-Arrco (catala_reversion_agirc_arrco.cpp).
     [[nodiscard]] BatchResult reversion_agirc_arrco(const ReversionAgircArrcoIn& in,
                                                     const ReversionAgircArrcoOut& out) const;
+    /// ASPA d'un foyer, avec les montants en vigueur à la date de calcul et le SMIC du
+    /// 1er janvier de son année (catala_aspa.cpp). Barème absent : MissingBareme pour ce foyer.
+    [[nodiscard]] BatchResult aspa(const AspaIn& in, const AspaOut& out) const;
     /// Valeur de service du point servie pendant l'année `annee`, leviers compris.
     [[nodiscard]] std::expected<ValeurPoint, LegislationError> valeur_service_appliquee(Year annee) const;
 
@@ -66,11 +73,13 @@ public:
     [[nodiscard]] const BaremesRg& baremes() const noexcept { return baremes_; }
     [[nodiscard]] const ReformeRg& reforme() const noexcept { return reforme_; }
     [[nodiscard]] const ReformeAgircArrco& reforme_agirc_arrco() const noexcept { return reforme_aa_; }
+    [[nodiscard]] const ReformeAspa& reforme_aspa() const noexcept { return reforme_aspa_; }
 
 private:
     BaremesRg baremes_;
     ReformeRg reforme_;
     ReformeAgircArrco reforme_aa_;
+    ReformeAspa reforme_aspa_;
 };
 
 static_assert(LegislationBackend<CatalaBackend>);

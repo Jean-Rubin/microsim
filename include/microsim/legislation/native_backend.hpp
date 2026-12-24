@@ -19,8 +19,9 @@ namespace microsim::legislation {
 
 class NativeBackend {
 public:
-    explicit NativeBackend(BaremesRg baremes, ReformeRg reforme = {}, ReformeAgircArrco reforme_aa = {}) noexcept
-        : catala_{std::move(baremes), std::move(reforme), reforme_aa} {}
+    explicit NativeBackend(BaremesRg baremes, ReformeRg reforme = {}, ReformeAgircArrco reforme_aa = {},
+                           ReformeAspa reforme_aspa = {}) noexcept
+        : catala_{std::move(baremes), std::move(reforme), reforme_aa, reforme_aspa} {}
 
     /// Déléguée au backend Catala.
     [[nodiscard]] BatchResult acquisition_rg(Year annee, const AcquisitionRgIn& in,
@@ -53,6 +54,8 @@ public:
                                                     const ReversionAgircArrcoOut& out) const {
         return catala_.reversion_agirc_arrco(in, out);
     }
+    /// Déléguée à Catala : une ligne par foyer.
+    [[nodiscard]] BatchResult aspa(const AspaIn& in, const AspaOut& out) const { return catala_.aspa(in, out); }
     /// Déléguée au backend Catala.
     [[nodiscard]] BatchResult enfants_rg(const EnfantsRgIn& in, const EnfantsRgOut& out) const {
         return catala_.enfants_rg(in, out);

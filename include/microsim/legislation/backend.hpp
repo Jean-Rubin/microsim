@@ -403,6 +403,17 @@ struct ReformeAgircArrco {
     friend bool operator==(const ReformeAgircArrco&, const ReformeAgircArrco&) = default;
 };
 
+/// Leviers de réforme de l'ASPA (J3, tâche 9). Ils agissent ensemble à partir d'une date
+/// d'effet, sur toutes les allocations, même déjà servies ; sans date, sur toutes les dates.
+struct ReformeAspa {
+    std::optional<Date> effet_a_partir_du;
+    std::optional<Taux> coefficient_montant_seul;    ///< multiplie le montant et le plafond (1)
+    std::optional<Taux> coefficient_montant_couple;  ///< idem, pour un couple (1)
+    std::optional<std::chrono::months> age;          ///< 65 ans (R. 815-1)
+
+    friend bool operator==(const ReformeAspa&, const ReformeAspa&) = default;
+};
+
 /// Réversion Agirc-Arrco (J3, tâche 8) : une ligne par (bénéficiaire, défunt). Une date
 /// d'effet trop précoce, ou un remariage antérieur, est une erreur DroitNonOuvert.
 struct ReversionAgircArrcoIn {
@@ -425,6 +436,27 @@ struct ReversionAgircArrcoOut {
     std::span<std::optional<Date>> date_extinction;  ///< premier jour non dû, après un remariage
 };
 
+// --- ASPA (Aspa ; J3, tâche 9) ---------------------------------------------------
+//
+// Allocation de solidarité aux personnes âgées (L. 815-1 et suivants CSS). Une ligne par
+// foyer : une personne seule ou un couple, marié ou non. Les ressources sont celles du
+// foyer entier. L'ordre des deux membres est indifférent.
+
+struct AspaIn {
+    std::span<const PersonId> person;  ///< un membre du foyer
+    std::span<const Date> date_calcul;  ///< un 1er du mois
+    std::span<const Date> date_naissance;
+    std::span<const std::optional<Date>> date_naissance_partenaire;  ///< absente : personne seule
+    std::span<const Cents> pensions;           ///< mensuelles, réversions et majorations comprises
+    std::span<const Cents> revenus_activite;   ///< de douze mois, avant abattement
+    std::span<const Cents> autres_ressources;  ///< de douze mois, sans abattement
+};
+
+struct AspaOut {
+    std::span<Cents> allocation;             ///< mensuelle, de `person` ; nulle sans droit
+    std::span<Cents> allocation_partenaire;  ///< mensuelle ; nulle sans partenaire ou sans droit
+};
+
 /// Backend de la législation. Chaque appel traite un lot ; une erreur sur une
 /// ligne n'interrompt ni le lot ni le processus.
 ///
@@ -445,7 +477,8 @@ concept LegislationBackend =
              const ServiceAgircArrcoIn& saa_in, const ServiceAgircArrcoOut& saa_out,
              const MinimumRgIn& min_in, const MinimumRgOut& min_out, const EnfantsRgIn& enf_in,
              const EnfantsRgOut& enf_out, const ReversionAgircArrcoIn& raa_in,
-             const ReversionAgircArrcoOut& raa_out, const LiquidationRgIn& liq_in,
+             const ReversionAgircArrcoOut& raa_out, const AspaIn& aspa_in, const AspaOut& aspa_out,
+             const LiquidationRgIn& liq_in,
              const LiquidationRgOut& liq_out, const ReversionRgIn& rev_in, const ReversionRgOut& rev_out,
              const ServiceRgIn& srv_in, const ServiceRgOut& srv_out) {
         { b.acquisition_rg(annee, acq_in, acq_out) } -> std::same_as<BatchResult>;
@@ -454,6 +487,7 @@ concept LegislationBackend =
         { b.service_agirc_arrco(annee, saa_in, saa_out) } -> std::same_as<BatchResult>;
         { b.minimum_rg(min_in, min_out) } -> std::same_as<BatchResult>;
         { b.reversion_agirc_arrco(raa_in, raa_out) } -> std::same_as<BatchResult>;
+        { b.aspa(aspa_in, aspa_out) } -> std::same_as<BatchResult>;
         { b.enfants_rg(enf_in, enf_out) } -> std::same_as<BatchResult>;
         { b.liquidation_rg(liq_in, liq_out) } -> std::same_as<BatchResult>;
         { b.reversion_rg(rev_in, rev_out) } -> std::same_as<BatchResult>;
@@ -488,6 +522,9 @@ public:
           }},
           reversion_aa_{[](const void* b, const ReversionAgircArrcoIn& in, const ReversionAgircArrcoOut& out) {
               return static_cast<const B*>(b)->reversion_agirc_arrco(in, out);
+          }},
+          aspa_{[](const void* b, const AspaIn& in, const AspaOut& out) {
+              return static_cast<const B*>(b)->aspa(in, out);
           }},
           enfants_{[](const void* b, const EnfantsRgIn& in, const EnfantsRgOut& out) {
               return static_cast<const B*>(b)->enfants_rg(in, out);
@@ -525,6 +562,7 @@ public:
                                                     const ReversionAgircArrcoOut& out) const {
         return reversion_aa_(backend_, in, out);
     }
+    [[nodiscard]] BatchResult aspa(const AspaIn& in, const AspaOut& out) const { return aspa_(backend_, in, out); }
     [[nodiscard]] BatchResult enfants_rg(const EnfantsRgIn& in, const EnfantsRgOut& out) const {
         return enfants_(backend_, in, out);
     }
@@ -546,6 +584,7 @@ private:
     BatchResult (*service_aa_)(const void*, Year, const ServiceAgircArrcoIn&, const ServiceAgircArrcoOut&);
     BatchResult (*minimum_)(const void*, const MinimumRgIn&, const MinimumRgOut&);
     BatchResult (*reversion_aa_)(const void*, const ReversionAgircArrcoIn&, const ReversionAgircArrcoOut&);
+    BatchResult (*aspa_)(const void*, const AspaIn&, const AspaOut&);
     BatchResult (*enfants_)(const void*, const EnfantsRgIn&, const EnfantsRgOut&);
     BatchResult (*liquidation_)(const void*, const LiquidationRgIn&, const LiquidationRgOut&);
     BatchResult (*reversion_)(const void*, const ReversionRgIn&, const ReversionRgOut&);

@@ -271,9 +271,11 @@ Le droit est vu comme une **fonction de transition annuelle**, en trois familles
 
 - **Acquisition** : droits à t−1 + bilan de l'année t → droits à t (durées, salaires portés au compte, points, services FP).
 - **Liquidation** : droits + date de départ + situation familiale → pension par régime (taux, décote / surcote, proratisation, minima, majorations).
-- **Service** : pension à t−1 + date → pension revalorisée ; ASPA (J3). Revalorisation au 1er janvier par un coefficient donné (indice des prix des hypothèses macroéconomiques), sous-indexation en levier de réforme.
+- **Service** : pension à t−1 + date → pension revalorisée. Revalorisation au 1er janvier par un coefficient donné (indice des prix des hypothèses macroéconomiques), sous-indexation en levier de réforme.
 
-La **réversion** (J2) est une quatrième famille (`reversion_rg`) : pensions du défunt, mariages et ressources du ménage → part, montant après ressources, majorations. Elle se recalcule à chaque réexamen, jusqu'à la date où elle devient définitive (`legislation/reversion_rg.hpp`). Les réversions sont les seuls droits qui dépendent d'autres personnes : une réforme de l'âge change la réversion d'un conjoint non concerné (§ 9). La réversion **Agirc-Arrco** (J3, `reversion_agirc_arrco`) est plus simple : sans condition de ressources, elle est calculée une seule fois, en points, puis servie comme une pension propre jusqu'au décès ou au remariage.
+La **réversion** (J2) est une quatrième famille (`reversion_rg`) : pensions du défunt, mariages et ressources du ménage → part, montant après ressources, majorations. Elle se recalcule à chaque réexamen, jusqu'à la date où elle devient définitive (`legislation/reversion_rg.hpp`). Avec l'ASPA, les réversions sont les seuls droits qui dépendent d'autres personnes : une réforme de l'âge change la réversion d'un conjoint non concerné (§ 9). La réversion **Agirc-Arrco** (J3, `reversion_agirc_arrco`) est plus simple : sans condition de ressources, elle est calculée une seule fois, en points, puis servie comme une pension propre jusqu'au décès ou au remariage.
+
+L'**ASPA** (J3, `aspa`) se calcule en dernier, une ligne par **foyer** : âges des deux membres, toutes les pensions, revenus d'activité après abattement → allocation de chacun. Aucune autre règle ne la lit.
 
 La dépendance aux dates (quelle règle s'applique à quelle génération et à quelle date) reste dans la législation, pas dans le moteur.
 

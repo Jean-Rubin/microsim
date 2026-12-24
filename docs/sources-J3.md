@@ -205,7 +205,9 @@ Aucun code ne les charge encore : c'est le travail des tâches 5 à 9.
 - **Troncature au centime** : 40 enchaînements sur 40 du minimum contributif et de l'ASPA se retrouvent en multipliant la valeur précédente par le coefficient, puis en tronquant. Sont mis à part les relèvements fixés par décret (ASPA d'octobre 2014 et de 2018 à 2020, minimum de septembre 2023 : 300 et 1 200 € par an).
 - **Deux valeurs calculées** : le plafond de la majoration pour enfants au 1/11/2019 et au 1/11/2021 n'a pas été trouvé publié. Il est calculé avec la valeur de service, et marqué « calculé » dans le fichier. Le même calcul redonne à un centime près les cinq valeurs publiées ensuite.
 
-**Pas de fichier pour ce qui se calcule** : l'abattement de l'ASPA (0,9 ou 1,5 × SMIC horaire × 1 820 / 12, tronqué au centime ; 1 640,73 et 2 734,55 € en 2026 ; vérifié sur les 12 années publiées, 2015-2026).
+**Pas de fichier pour ce qui se calcule** : l'abattement de l'ASPA (0,9 ou 1,5 × SMIC horaire × 1 820 / 12, tronqué au centime ; 1 640,73 et 2 734,55 € en 2026 ; vérifié sur les 12 années publiées, 2015-2026). Sur douze mois, la circulaire CNAV n° 2015-59 donne 5 247,06 et 8 745,10 € pour 2015 : 3,6 et 6 SMIC mensuels, sans arrondi par trimestre (ajout de la tâche 9).
+
+**Montant mensuel de l'ASPA** (ajout de la tâche 9) : le douzième du montant annuel, **tronqué** au centime. En 2026, 12 523,14 / 12 = 1 043,595 est publié à 1 043,59 €, et 19 442,21 / 12 = 1 620,184 à 1 620,18 €.
 
 ### Convention du COR pour le point
 

@@ -1,0 +1,227 @@
+# Allocation de solidarité aux personnes âgées (ASPA)
+
+> Module Aspa
+
+Ce module calcule l'ASPA, le minimum vieillesse (articles L. 815-1 à L. 815-13 du code
+de la sécurité sociale, CSS). Les versions d'articles lues sont dans
+`docs/sources-J3.md`, § 4.
+
+Une exécution porte sur **un foyer**, à une date de calcul : une personne seule, ou un
+couple, marié ou non. Elle donne l'allocation de chacun des deux membres. L'ordre dans
+lequel ils sont transmis ne change pas le résultat.
+
+L'ASPA lit toutes les pensions, et aucune pension ne la lit : elle se calcule en
+dernier (`docs/sources-J3.md`, § 5).
+
+Les montants sont des **données** (`legislation/baremes/aspa.csv`), en vigueur à la date
+de calcul.
+
+Champ simplifié (registre `docs/ecarts-au-droit.md`, EAD-035) : ni patrimoine, ni
+condition de résidence, ni ouverture avant 65 ans pour inaptitude, ni récupération sur
+la succession ; demande supposée immédiate.
+
+```catala-metadata
+# Valeurs du droit en vigueur, hors du champ d'une réforme.
+déclaration age_en_vigueur contenu durée égal à 65 an
+# Abattement trimestriel sur les revenus d'activité, en SMIC mensuels.
+déclaration abattement_seul_en_vigueur contenu décimal égal à 0,9
+déclaration abattement_couple_en_vigueur contenu décimal égal à 1,5
+# Durée légale annuelle du travail, qui convertit le SMIC horaire en SMIC mensuel.
+déclaration heures_annuelles contenu entier égal à 1820
+
+déclaration champ d'application Allocation:
+  entrée date_calcul contenu date
+  entrée date_naissance contenu date
+  # Conjoint, concubin ou partenaire de PACS ; absent pour une personne seule.
+  entrée date_naissance_partenaire contenu optionnel de date
+
+  # Ressources du foyer, les deux membres ensemble.
+  # Pensions du mois de la date de calcul : personnelles et de réversion, de base et
+  # complémentaires, avec leurs majorations.
+  entrée pensions_mensuelles contenu argent
+  # Revenus d'activité, puis autres ressources, sur douze mois.
+  entrée revenus_activite contenu argent
+  entrée autres_ressources contenu argent
+
+  # Barèmes : montants annuels à la date de calcul ; SMIC au 1er janvier de son année.
+  entrée montant_seul contenu argent
+  entrée montant_couple contenu argent
+  entrée smic_horaire_1er_janvier contenu argent
+
+  # Leviers de réforme paramétrique (SPEC.md § 7.5). Par défaut, le droit en vigueur.
+  # Ils agissent à compter de `reforme_effet_a_partir_du`, sur toutes les allocations,
+  # même déjà servies. Un coefficient multiplie le montant et le plafond, qui sont égaux.
+  contexte coefficient_montant_seul contenu décimal
+  contexte coefficient_montant_couple contenu décimal
+  contexte age_aspa contenu durée
+  contexte abattement_seul contenu décimal
+  contexte abattement_couple contenu décimal
+  contexte reforme_effet_a_partir_du contenu date
+
+  interne reforme_applicable contenu booléen
+  interne seul_applique contenu décimal
+  interne couple_applique contenu décimal
+  interne age_applique contenu durée
+  interne en_couple contenu booléen
+  interne a_l_age_requis contenu booléen
+    dépend de naissance contenu date
+  interne partenaire_a_l_age_requis contenu booléen
+  interne allocataires contenu entier
+  interne abattement contenu décimal
+  interne ressources contenu décimal
+  interne plafond contenu décimal
+  interne part_annuelle contenu décimal
+  interne part_mensuelle contenu argent
+
+  # Montants mensuels ; nuls sans droit.
+  résultat allocation contenu argent
+  résultat allocation_partenaire contenu argent
+  # Ressources annuelles retenues, après abattement, au centime le plus proche.
+  résultat ressources_retenues contenu argent
+```
+
+```catala
+champ d'application Allocation:
+  date arrondi inférieur
+
+  assertion (Date.accès_jour de date_calcul) = 1
+  assertion pensions_mensuelles >= 0 €
+  assertion revenus_activite >= 0 €
+  assertion autres_ressources >= 0 €
+  assertion montant_seul > 0 €
+  assertion montant_couple >= montant_seul
+  assertion smic_horaire_1er_janvier > 0 €
+```
+
+## Champ d'une réforme
+
+L'allocation est révisée quand les ressources ou les montants changent (articles
+L. 815-11 et L. 816-2 CSS) : une réforme vaut donc aussi pour les allocations déjà
+servies, à la différence de celles qui visent les pensions.
+
+```catala
+champ d'application Allocation:
+  définition coefficient_montant_seul égal à 1,0
+  définition coefficient_montant_couple égal à 1,0
+  définition age_aspa égal à age_en_vigueur
+  définition abattement_seul égal à abattement_seul_en_vigueur
+  définition abattement_couple égal à abattement_couple_en_vigueur
+  définition reforme_effet_a_partir_du égal à |1800-01-01|
+
+  définition reforme_applicable égal à date_calcul >= reforme_effet_a_partir_du
+  définition seul_applique égal à
+    (montant_seul / 1 €)
+    * (si reforme_applicable alors coefficient_montant_seul sinon 1,0)
+  définition couple_applique égal à
+    (montant_couple / 1 €)
+    * (si reforme_applicable alors coefficient_montant_couple sinon 1,0)
+  définition age_applique égal à
+    si reforme_applicable alors age_aspa sinon age_en_vigueur
+```
+
+## Âge et nombre d'allocataires
+
+Article L. 815-1 CSS (LEGIARTI000054477905) et article R. 815-1
+(LEGIARTI000047633276) : l'allocation est ouverte à 65 ans.
+
+Article R. 815-33 CSS (LEGIARTI000047633269) : elle prend effet au plus tôt le premier
+jour du mois qui suit les 65 ans. Comme pour les pensions, une personne née le premier
+d'un mois peut l'obtenir à cette date même.
+
+Dans un couple, chaque membre qui a l'âge requis est supposé demander l'allocation
+(EAD-035).
+
+```catala
+champ d'application Allocation:
+  définition en_couple égal à
+    selon date_naissance_partenaire sous forme
+    -- Présent contenu d: vrai
+    -- Absent: faux
+
+  définition a_l_age_requis de naissance égal à
+    naissance + age_applique <= date_calcul
+
+  définition partenaire_a_l_age_requis égal à
+    selon date_naissance_partenaire sous forme
+    -- Présent contenu d: (a_l_age_requis de d)
+    -- Absent: faux
+
+  définition allocataires égal à
+    (si (a_l_age_requis de date_naissance) alors 1 sinon 0)
+    + (si partenaire_a_l_age_requis alors 1 sinon 0)
+```
+
+## Ressources du foyer
+
+Article R. 815-22 CSS (LEGIARTI000047770487) : toutes les ressources du foyer comptent,
+dont les pensions de tous les régimes, **réversions comprises**.
+
+Article R. 815-29 CSS (LEGIARTI000029968931) : les revenus d'activité font l'objet d'un
+abattement forfaitaire, par trimestre, de 0,9 fois le SMIC mensuel pour une personne
+seule, et de 1,5 fois pour un couple. Il porte sur les revenus du foyer, même si un seul
+membre est allocataire. Le SMIC est celui du 1er janvier.
+
+Sur douze mois : 3,6 et 6 SMIC mensuels. La circulaire CNAV n° 2015-59 donne 5 247,06 €
+et 8 745,10 € pour 2015, sans arrondi intermédiaire. L'abattement ne dépasse pas les
+revenus d'activité.
+
+Le texte compare les ressources des trois derniers mois, puis des douze derniers. Le
+modèle ne retient que l'année (EAD-035).
+
+```catala
+champ d'application Allocation:
+  définition abattement égal à
+    4,0
+    * (si en_couple
+       alors (si reforme_applicable alors abattement_couple sinon abattement_couple_en_vigueur)
+       sinon (si reforme_applicable alors abattement_seul sinon abattement_seul_en_vigueur))
+    * (smic_horaire_1er_janvier / 1 €)
+    * (heures_annuelles / 12)
+
+  définition ressources égal à
+    12,0 * (pensions_mensuelles / 1 €)
+    + (Décimal.max de 0,0, (revenus_activite / 1 € - abattement))
+    + autres_ressources / 1 €
+
+  définition ressources_retenues égal à 1 € * ressources
+```
+
+## Montant
+
+Article L. 815-9 CSS (LEGIARTI000006744880) : l'allocation n'est due que si le total de
+l'allocation et des ressources du foyer ne dépasse pas un plafond, différent pour une
+personne seule et pour un couple. En cas de dépassement, l'allocation est réduite d'autant.
+
+Article L. 815-4 CSS (LEGIARTI000006744840) et article D. 815-1
+(LEGIARTI000036760292) : le montant maximal est celui d'une personne seule, ou, si les
+**deux** membres du couple sont allocataires, celui d'un couple. Article D. 815-2
+(LEGIARTI000029619577) : les plafonds sont égaux à ces montants.
+
+Trois cas, donc :
+
+- personne seule : le plafond moins les ressources ;
+- couple, **un seul** allocataire : le plafond du couple moins les ressources, mais au
+  plus le montant d'une personne seule ;
+- couple, deux allocataires : le plafond du couple moins les ressources, versé par
+  moitié à chacun (articles L. 815-4 et R. 815-28, LEGIARTI000006753729).
+
+**Arrondi** : le montant mensuel est tronqué au centime, une seule fois. En 2026,
+12 523,14 / 12 = 1 043,595 est publié à 1 043,59 €.
+
+```catala
+champ d'application Allocation:
+  définition plafond égal à si en_couple alors couple_applique sinon seul_applique
+
+  définition part_annuelle égal à
+    soit difference égal à (Décimal.max de 0,0, (plafond - ressources)) dans
+    si allocataires = 2 alors difference / 2,0
+    sinon (Décimal.min de seul_applique, difference)
+
+  définition part_mensuelle égal à
+    1 € * ((décimal de (entier de (part_annuelle / 12,0 * 100,0))) / 100,0)
+
+  définition allocation égal à
+    si (a_l_age_requis de date_naissance) alors part_mensuelle sinon 0 €
+  définition allocation_partenaire égal à
+    si partenaire_a_l_age_requis alors part_mensuelle sinon 0 €
+```

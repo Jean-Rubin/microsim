@@ -73,6 +73,7 @@ add_library(microsim_legislation STATIC
   src/legislation/catala_agirc_arrco.cpp
   src/legislation/native_agirc_arrco.cpp
   src/legislation/catala_minimum.cpp
+  src/legislation/catala_aspa.cpp
   src/legislation/catala_reversion_agirc_arrco.cpp
   src/legislation/catala_decote.cpp
   src/legislation/catala_reversion.cpp

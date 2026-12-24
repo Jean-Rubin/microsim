@@ -4,7 +4,8 @@
 // PASS, SMIC horaire au 1er janvier, coefficients de revalorisation des salaires,
 // minimum de la réversion et plafond de sa majoration (J2, tâche 8), valeur d'achat du
 // point (J3, tâche 5), valeur de service et plafond de la majoration pour enfants
-// (J3, tâche 6), minimum contributif et son plafond (J3, tâche 7).
+// (J3, tâche 6), minimum contributif et son plafond (J3, tâche 7), ASPA
+// (J3, tâche 9).
 // Chargées depuis legislation/baremes/*.csv, chaque ligne citant sa source.
 // Une valeur absente n'est jamais extrapolée : l'adaptateur renvoie MissingBareme.
 
@@ -70,6 +71,19 @@ struct MinimumContributifDate {
 [[nodiscard]] std::optional<MinimumContributifDate> minimum_en_vigueur(std::span<const MinimumContributifDate> serie,
                                                                        Date d) noexcept;
 
+/// Montants annuels maximaux de l'ASPA, égaux à ses plafonds de ressources (L. 815-4 et
+/// L. 815-9 CSS), en vigueur à compter de `effet`, jusqu'à la ligne suivante.
+struct AspaDatee {
+    Date effet;
+    Cents seul;
+    Cents couple;  ///< pour les deux allocataires ensemble
+
+    friend bool operator==(const AspaDatee&, const AspaDatee&) = default;
+};
+
+/// Montants en vigueur à la date `d` ; absents avant la première ligne.
+[[nodiscard]] std::optional<AspaDatee> aspa_en_vigueur(std::span<const AspaDatee> serie, Date d) noexcept;
+
 /// Valeur d'un point en vigueur à compter de `effet`, jusqu'à la ligne suivante.
 struct ValeurPointDatee {
     Date effet;
@@ -94,6 +108,7 @@ struct BaremesRg {
     std::vector<MontantDateRg> agirc_arrco_plafond_majoration;  ///< annuel, majoration pour enfants (ANI, art. 94)
     std::vector<MinimumContributifDate> minimum_contributif;  ///< annuel (L. 351-10)
     std::vector<MontantDateRg> minimum_contributif_plafond;   ///< mensuel (L. 173-2, D. 173-21-4)
+    std::vector<AspaDatee> aspa;                              ///< annuel (D. 815-1, D. 815-2)
 
     [[nodiscard]] const ValeursAnnuellesRg* valeurs(Year annee) const noexcept;
     [[nodiscard]] const TableCoefficientsRg* table(Date date_effet) const noexcept;
@@ -139,6 +154,8 @@ inline constexpr Year kDerniereReferenceBaremes{2026};
 ///   - minimum contributif, simple et majoré, et plafond des pensions : valeurs
 ///     publiées au 1er janvier 2024, après le relèvement de 2023, × I_w(t) / I_w(2024),
 ///     au centime. Le plafond change chaque 1er janvier, comme le SMIC du modèle.
+///   - ASPA, seul et couple : valeurs publiées au 1er janvier de l'année de base, dernier
+///     relèvement exceptionnel, × I_p(t − 1), au centime (L. 816-2).
 /// Jusqu'à l'année de base, tout est en euros de l'année de base constants.
 /// Les indices doivent couvrir [premiere − 1, derniere] et aller au moins jusqu'à
 /// kDerniereReferenceBaremes, dont part la valeur de service. Erreur si l'année de base
@@ -147,7 +164,7 @@ inline constexpr Year kDerniereReferenceBaremes{2026};
     const BaremesRg& publies, const macro::IndicesMacro& indices, Year premiere, Year derniere);
 
 /// Charge pass_smic.csv, coefficients_salaires.csv, reversion_minimum.csv,
-/// reversion_plafond_majoration.csv, minimum_contributif{,_plafond}.csv et agirc_arrco_{valeur_achat,valeur_service,
+/// reversion_plafond_majoration.csv, minimum_contributif{,_plafond}.csv, aspa.csv et agirc_arrco_{valeur_achat,valeur_service,
 /// plafond_majoration}.csv depuis `dossier`.
 [[nodiscard]] std::expected<BaremesRg, BaremeLoadError> charger_baremes_rg(const std::filesystem::path& dossier);
 

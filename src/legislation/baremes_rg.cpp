@@ -165,9 +165,10 @@ std::expected<std::vector<MontantDateRg>, BaremeLoadError> charger_montants_date
     return charger_serie_datee<MontantDateRg, Cents>(fichier);
 }
 
-/// minimum_contributif.csv : date_effet;simple;majoré;source.
-std::expected<std::vector<MinimumContributifDate>, BaremeLoadError> charger_minimum_contributif(
-    const std::filesystem::path& fichier) {
+/// Série datée de deux montants, le second au moins égal au premier :
+/// minimum_contributif.csv (simple, majoré) et aspa.csv (seul, couple).
+template <class Ligne>
+std::expected<std::vector<Ligne>, BaremeLoadError> charger_deux_montants(const std::filesystem::path& fichier) {
     const auto texte = lire(fichier);
     if (!texte) {
         return std::unexpected(texte.error());
@@ -176,18 +177,18 @@ std::expected<std::vector<MinimumContributifDate>, BaremeLoadError> charger_mini
     if (!ls) {
         return std::unexpected(ls.error());
     }
-    std::vector<MinimumContributifDate> out;
+    std::vector<Ligne> out;
     for (const csv::Ligne& l : *ls) {
         const auto effet = parse_date(l.champs[0]);
-        const auto simple = parse_int<std::int64_t>(l.champs[1]);
-        const auto majore = parse_int<std::int64_t>(l.champs[2]);
-        if (!effet || !simple || !majore || *simple <= 0 || *majore < *simple || l.champs[3].empty()) {
+        const auto premier = parse_int<std::int64_t>(l.champs[1]);
+        const auto second = parse_int<std::int64_t>(l.champs[2]);
+        if (!effet || !premier || !second || *premier <= 0 || *second < *premier || l.champs[3].empty()) {
             return std::unexpected(BaremeLoadError{fichier, l.numero, "valeur invalide"});
         }
         if (!out.empty() && *effet <= out.back().effet) {
             return std::unexpected(BaremeLoadError{fichier, l.numero, "dates d'effet non croissantes"});
         }
-        out.push_back(MinimumContributifDate{*effet, Cents{*simple}, Cents{*majore}});
+        out.push_back(Ligne{*effet, Cents{*premier}, Cents{*second}});
     }
     if (out.empty()) {
         return std::unexpected(BaremeLoadError{fichier, 0, "aucune ligne"});
@@ -215,6 +216,11 @@ std::optional<MinimumContributifDate> minimum_en_vigueur(std::span<const Minimum
                                                          Date d) noexcept {
     const auto it = std::ranges::upper_bound(serie, d, {}, &MinimumContributifDate::effet);
     return it == serie.begin() ? std::nullopt : std::optional<MinimumContributifDate>{*std::prev(it)};
+}
+
+std::optional<AspaDatee> aspa_en_vigueur(std::span<const AspaDatee> serie, Date d) noexcept {
+    const auto it = std::ranges::upper_bound(serie, d, {}, &AspaDatee::effet);
+    return it == serie.begin() ? std::nullopt : std::optional<AspaDatee>{*std::prev(it)};
 }
 
 std::optional<ValeurPoint> valeur_point_en_vigueur(std::span<const ValeurPointDatee> serie, Date d) noexcept {
@@ -274,13 +280,17 @@ std::expected<BaremesRg, BaremeLoadError> charger_baremes_rg(const std::filesyst
     if (!plafond_enfants) {
         return std::unexpected(plafond_enfants.error());
     }
-    auto minimum_contributif = charger_minimum_contributif(dossier / "minimum_contributif.csv");
+    auto minimum_contributif = charger_deux_montants<MinimumContributifDate>(dossier / "minimum_contributif.csv");
     if (!minimum_contributif) {
         return std::unexpected(minimum_contributif.error());
     }
     auto plafond_minimum = charger_montants_dates(dossier / "minimum_contributif_plafond.csv");
     if (!plafond_minimum) {
         return std::unexpected(plafond_minimum.error());
+    }
+    auto aspa = charger_deux_montants<AspaDatee>(dossier / "aspa.csv");
+    if (!aspa) {
+        return std::unexpected(aspa.error());
     }
     return BaremesRg{std::move(*annuel),
                      std::move(*coefficients),
@@ -291,7 +301,8 @@ std::expected<BaremesRg, BaremeLoadError> charger_baremes_rg(const std::filesyst
                      std::move(*valeur_service),
                      std::move(*plafond_enfants),
                      std::move(*minimum_contributif),
-                     std::move(*plafond_minimum)};
+                     std::move(*plafond_minimum),
+                     std::move(*aspa)};
 }
 
 std::optional<Coefficient> BaremesRg::revalorisation(Year annee) const noexcept {
@@ -338,6 +349,10 @@ std::expected<BaremesRg, BaremeLoadError> baremes_depuis_hypotheses(const Bareme
         return erreur("minimum contributif de 2024 absent (minimum_contributif.csv, minimum_contributif_plafond.csv)");
     }
     static_assert(kReferenceMinimumContributif < kDerniereReferenceBaremes);
+    const auto aspa = aspa_en_vigueur(publies.aspa, un_janvier(indices.annee_base()));
+    if (!aspa) {
+        return erreur("année de base antérieure à la série de l'ASPA (aspa.csv)");
+    }
     if (!indices.couvre(kDerniereReferenceBaremes)) {
         return erreur("indices macro trop courts : ils doivent couvrir " +
                       std::to_string(static_cast<int>(kDerniereReferenceBaremes)) +
@@ -392,6 +407,12 @@ std::expected<BaremesRg, BaremeLoadError> baremes_depuis_hypotheses(const Bareme
                                    macro::en_euros_courants(minimum_contributif->majore, evolution_minimum)});
         out.minimum_contributif_plafond.push_back(
             MontantDateRg{un_janvier(t), macro::en_euros_courants(*plafond_minimum, evolution_minimum)});
+    }
+    // ASPA : elle suit les prix de l'année précédente, depuis l'année de base.
+    for (Year t = premiere; t <= derniere; t += years{1}) {
+        const double prix = indices.prix(t - years{1});
+        out.aspa.push_back(AspaDatee{un_janvier(t), macro::en_euros_courants(aspa->seul, prix),
+                                     macro::en_euros_courants(aspa->couple, prix)});
     }
     // Valeur d'achat du point : elle suit le salaire moyen de l'année précédente. Les
     // évolutions se composent sans arrondi ; seule la valeur de chaque année est arrondie.

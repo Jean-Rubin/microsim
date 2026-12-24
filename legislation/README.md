@@ -16,7 +16,7 @@ legislation/
                                (valeur à la date, et non à l'année : revalorisations en cours d'année)
     minimum_contributif.csv    montants annuels, simple et majoré, idem
     minimum_contributif_plafond.csv  plafond mensuel des pensions personnelles, idem
-    aspa.csv                   montants annuels, seul et couple, idem (pas encore chargé)
+    aspa.csv                   montants annuels, seul et couple, idem
     agirc_arrco_valeur_achat.csv  valeur d'achat du point, par date d'effet, depuis 2019
     agirc_arrco_*.csv          autres séries : valeur de service du point, plafond de la majoration
                                pour enfants, depuis 2019
@@ -35,7 +35,9 @@ legislation/
     aa_liquidation.catala_fr   anticipation, majoration pour enfants, valeur du point, montant mensuel
     tests/                     cas types Clerk
   fonction_publique/    (J4)
-  commun/               (minima, dates)
+  commun/               minima sociaux (J3)
+    aspa.catala_fr             ASPA d'un foyer : âge, ressources, plafond, partage
+    tests/                     cas types Clerk
 ```
 
 Le droit (règles, barèmes par génération, leviers de réforme en `contexte`) vit en Catala. Les séries longues (PASS, SMIC, coefficients de revalorisation) sont des **données** dans `baremes/`, une source citée par ligne : elles changent chaque année, et le scénario doit pouvoir les remplacer sans recompiler. L'adaptateur (`src/legislation/catala_backend.cpp`) choisit la valeur de l'année et la passe au champ d'application ; une valeur absente donne l'erreur `MissingBareme`, jamais une extrapolation.

@@ -1,0 +1,221 @@
+// Allocation de solidarité aux personnes âgées (J3, tâche 9).
+//
+// Les cas types sont ceux de legislation/commun/tests/test_aspa.catala_fr (calculs
+// détaillés à la main dans ce fichier) : on vérifie ici que l'adaptateur donne les mêmes
+// montants que Clerk, avec les barèmes chargés depuis legislation/baremes/. Le backend
+// natif délègue cette famille à Catala.
+
+#include "support/engine_support.hpp"
+
+#include "microsim/legislation/baremes_rg.hpp"
+#include "microsim/legislation/catala_backend.hpp"
+#include "microsim/legislation/native_backend.hpp"
+
+#include <catch2/catch_template_test_macros.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+#include <chrono>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <optional>
+#include <utility>
+#include <vector>
+
+namespace {
+
+using namespace microsim;
+using namespace microsim::legislation;
+using namespace microsim::testing;
+
+constexpr Date date(int y, unsigned m, unsigned d) {
+    return std::chrono::sys_days{std::chrono::year{y} / std::chrono::month{m} / std::chrono::day{d}};
+}
+
+const BaremesRg& baremes() {
+    static const BaremesRg b = [] {
+        auto r = charger_baremes_rg(std::filesystem::path{MICROSIM_LEGISLATION_DIR} / "baremes");
+        REQUIRE(r.has_value());
+        return *std::move(r);
+    }();
+    return b;
+}
+
+/// Un foyer ; par défaut le cas 1 : une personne seule de 70 ans, sans ressources.
+struct Cas {
+    Date calcul = date(2026, 7, 1);
+    Date naissance = date(1956, 3, 15);
+    std::optional<Date> partenaire = std::nullopt;
+    Cents pensions{0};
+    Cents activite{0};
+    Cents autres{0};
+};
+
+struct Lot {
+    std::vector<PersonId> person;
+    std::vector<Date> calcul, naissance;
+    std::vector<std::optional<Date>> partenaire;
+    std::vector<Cents> pensions, activite, autres, allocation, allocation_partenaire;
+
+    void add(const Cas& c) {
+        person.push_back(PersonId{static_cast<std::uint32_t>(person.size() + 100)});
+        calcul.push_back(c.calcul);
+        naissance.push_back(c.naissance);
+        partenaire.push_back(c.partenaire);
+        pensions.push_back(c.pensions);
+        activite.push_back(c.activite);
+        autres.push_back(c.autres);
+        allocation.emplace_back(-1);
+        allocation_partenaire.emplace_back(-1);
+    }
+
+    template <class Backend>
+    BatchResult run(const Backend& backend) {
+        return backend.aspa(AspaIn{person, calcul, naissance, partenaire, pensions, activite, autres},
+                            AspaOut{allocation, allocation_partenaire});
+    }
+};
+
+using Paire = std::pair<Cents, Cents>;
+
+constexpr Paire paire(std::int64_t a, std::int64_t b = 0) { return {Cents{a}, Cents{b}}; }
+
+/// Allocations d'un seul foyer : de la personne, puis du partenaire.
+template <class Backend>
+Paire allocations(const Backend& backend, const Cas& c) {
+    Lot lot;
+    lot.add(c);
+    REQUIRE(lot.run(backend).has_value());
+    return {lot.allocation.front(), lot.allocation_partenaire.front()};
+}
+
+constexpr Date kDe60Ans = date(1966, 2, 10);
+constexpr Date kDe68Ans = date(1958, 5, 20);
+
+}  // namespace
+
+TEMPLATE_TEST_CASE("ASPA : cas types", "[fast][legislation]", CatalaBackend, NativeBackend) {
+    const TestType backend{baremes()};
+    const std::vector<std::pair<Cas, Paire>> cas{
+        {{}, paire(104'359)},                                                                // 1 : seul
+        {{.calcul = date(2026, 3, 1), .naissance = date(1961, 3, 15)}, paire(0)},            // 2 : 64 ans
+        {{.calcul = date(2026, 4, 1), .naissance = date(1961, 3, 15)}, paire(104'359)},      // 65 ans
+        {{.calcul = date(2026, 4, 1), .naissance = date(1961, 4, 1)}, paire(104'359)},
+        {{.calcul = date(2026, 4, 1), .naissance = date(1961, 4, 2)}, paire(0)},
+        {{.pensions = Cents{40'000 + 12'000 + 15'000 + 4'550}}, paire(32'809)},              // 3 : réversions
+        {{.pensions = Cents{52'000}}, paire(52'359)},
+        {{.pensions = Cents{104'360}}, paire(0)},                                            // 4 : nulle
+        {{.pensions = Cents{104'300}}, paire(59)},
+        {{.partenaire = kDe60Ans}, paire(104'359)},                                          // 5 : un allocataire
+        {{.partenaire = kDe60Ans, .pensions = Cents{90'000}}, paire(72'018)},
+        {{.naissance = kDe60Ans, .partenaire = date(1956, 3, 15), .pensions = Cents{90'000}}, paire(0, 72'018)},
+        {{.partenaire = kDe68Ans}, paire(81'009, 81'009)},                                   // 6 : deux allocataires
+        {{.partenaire = kDe68Ans, .pensions = Cents{100'000}}, paire(31'009, 31'009)},
+        {{.naissance = kDe60Ans, .partenaire = date(1970, 2, 10)}, paire(0)},                // 7 : aucun droit
+        {{.pensions = Cents{50'000}, .activite = Cents{1'000'000}}, paire(25'717)},          // 8 : activité
+        {{.pensions = Cents{50'000}, .activite = Cents{600'000}}, paire(54'359)},
+        {{.pensions = Cents{50'000}, .autres = Cents{600'000}}, paire(4'359)},
+        {{.partenaire = kDe60Ans, .activite = Cents{3'000'000}}, paire(3'170)},              // 9 : couple
+    };
+    Lot lot;
+    for (const auto& [c, attendu] : cas) {
+        lot.add(c);
+    }
+    REQUIRE(lot.run(backend).has_value());
+    for (std::size_t i = 0; i < cas.size(); ++i) {
+        CAPTURE(i);
+        CHECK(Paire{lot.allocation[i], lot.allocation_partenaire[i]} == cas[i].second);
+    }
+}
+
+TEMPLATE_TEST_CASE("ASPA : leviers de réforme", "[fast][legislation]", CatalaBackend, NativeBackend) {
+    // Cas 10. Montants relevés de 10 % (seul) et 5 % (couple), âge de 64 ans, au
+    // 1/1/2027 ; l'année suivante n'a pas de barème publié, d'où les montants de 2026.
+    BaremesRg b = baremes();
+    b.annuel.push_back({Year{2027}, b.annuel.back().plafond_annuel, b.annuel.back().smic_horaire_1er_janvier});
+    const TestType backend{b,
+                           {},
+                           {},
+                           ReformeAspa{.effet_a_partir_du = date(2027, 1, 1),
+                                       .coefficient_montant_seul = Taux{110'000},
+                                       .coefficient_montant_couple = Taux{105'000},
+                                       .age = std::chrono::months{64 * 12}}};
+    const Date avant = date(2026, 12, 1);
+    const Date apres = date(2027, 1, 1);
+    CHECK(allocations(backend, {.calcul = avant}) == paire(104'359));
+    CHECK(allocations(backend, {.calcul = apres}) == paire(114'795));  // allocation déjà servie comprise
+    CHECK(allocations(backend, {.calcul = apres, .partenaire = kDe68Ans}) == paire(85'059, 85'059));
+    // 64 ans en mars 2026.
+    CHECK(allocations(backend, {.calcul = avant, .naissance = date(1962, 3, 15)}) == paire(0));
+    CHECK(allocations(backend, {.calcul = apres, .naissance = date(1962, 3, 15)}) == paire(114'795));
+}
+
+TEMPLATE_TEST_CASE("ASPA : erreurs par ligne et de taille", "[fast][legislation]", CatalaBackend, NativeBackend) {
+    const TestType backend{baremes()};
+    Lot lot;
+    lot.add({.calcul = date(2013, 1, 1), .naissance = date(1940, 1, 1)});  // avant la première ligne d'aspa.csv
+    lot.add({.calcul = date(2026, 7, 2)});                                 // pas un 1er du mois
+    lot.add({});
+    lot.add({.pensions = Cents{-1}});
+    const BatchResult r = lot.run(backend);
+    REQUIRE_FALSE(r.has_value());
+    CHECK(r.error() == std::vector<LegislationFailure>{{PersonId{100}, LegislationError::MissingBareme},
+                                                       {PersonId{101}, LegislationError::AssertionFailed},
+                                                       {PersonId{103}, LegislationError::AssertionFailed}});
+    CHECK(lot.allocation[2] == Cents{104'359});
+    lot.autres.pop_back();
+    const BatchResult taille = lot.run(backend);
+    REQUIRE_FALSE(taille.has_value());
+    CHECK(taille.error() == std::vector<LegislationFailure>{{PersonId::invalid(), LegislationError::SizeMismatch}});
+}
+
+TEST_CASE("ASPA : ressources et allocation ne dépassent jamais le plafond du foyer", "[fast][legislation]") {
+    // Balayage : pensions de 0 à 1 800 € par mois, quatre foyers. L'allocation décroît avec
+    // les ressources, ne dépend pas de l'ordre des membres, et comble l'écart au plafond à
+    // un centime par allocataire et par mois près, sauf couple à un seul allocataire.
+    const CatalaBackend backend{baremes()};
+    const AspaDatee m = *aspa_en_vigueur(baremes().aspa, date(2026, 7, 1));
+    for (const std::optional<Date> partenaire : {std::optional<Date>{}, std::optional{kDe60Ans}, std::optional{kDe68Ans}}) {
+        const Cents plafond = partenaire ? m.couple : m.seul;
+        Cents precedente{1'000'000};
+        for (std::int64_t p = 0; p <= 180'000; p += 7'321) {
+            CAPTURE(p, partenaire.has_value());
+            const Paire a = allocations(backend, {.partenaire = partenaire, .pensions = Cents{p}});
+            const Cents total = a.first + a.second;
+            CHECK(total <= precedente);
+            CHECK(a.first * std::int64_t{12} <= m.seul);
+            CHECK(((total == Cents{0}) || (total + Cents{p}) * std::int64_t{12} <= plafond));
+            if (partenaire) {
+                const Paire inverse = allocations(
+                    backend, {.naissance = *partenaire, .partenaire = date(1956, 3, 15), .pensions = Cents{p}});
+                CHECK(inverse == Paire{a.second, a.first});
+            }
+            if (partenaire != std::optional{kDe60Ans} && Cents{p} * std::int64_t{12} < plafond) {
+                CHECK((total + Cents{p} + Cents{2}) * std::int64_t{12} > plafond);
+            }
+            precedente = total;
+        }
+    }
+}
+
+TEST_CASE("ASPA : barème publié et projeté", "[fast][legislation]") {
+    const auto publie = [&](Date d) { return aspa_en_vigueur(baremes().aspa, d); };
+    CHECK(publie(date(2026, 7, 1)) == AspaDatee{date(2026, 1, 1), Cents{1'252'314}, Cents{1'944'221}});
+    CHECK(publie(date(2022, 6, 30))->seul == Cents{1'100'144});
+    CHECK(publie(date(2022, 7, 1))->seul == Cents{1'144'149});  // hausse en cours d'année
+    CHECK_FALSE(publie(date(2013, 3, 31)).has_value());
+
+    // Hypothèses du COR : valeurs de 2020, puis les prix de l'année précédente.
+    const macro::IndicesMacro indices{cor_hypotheses(), Year{2009}, Year{2040}};
+    const auto b = baremes_depuis_hypotheses(baremes(), indices, Year{2010}, Year{2040});
+    REQUIRE(b.has_value());
+    const auto projete = [&](int annee) { return aspa_en_vigueur(b->aspa, date(annee, 7, 1)); };
+    for (const int annee : {2010, 2020, 2021}) {  // l'indice de 2020 vaut 1
+        INFO("année " << annee);
+        CHECK(projete(annee) == AspaDatee{date(annee, 1, 1), Cents{1'083'840}, Cents{1'682'664}});
+    }
+    CHECK(projete(2026)->seul == Cents{1'249'040});  // docs/sources-J3.md, § 6
+    CHECK(projete(2040)->couple == Cents{std::llround(1'682'664 * indices.prix(Year{2039}))});
+    CHECK_FALSE(projete(2009).has_value());
+}

@@ -246,11 +246,23 @@ La tâche 2 ne dépend de rien. Après la tâche 1, les branches 3-4 (moteur) et
     - **Non-régression** : seulement des ajouts (lignes de réversion Agirc-Arrco, colonne `end`, trois agrégats). Toutes les autres valeurs sont identiques, dans la référence comme à 8 000 foyers.
     - **Vérification** : dev 282/282, tsan 244/244, release 284/284, Catala 72/72 dans les deux modes. CI du 24/12/2026 (tâches 6 à 8 ensemble) : gcc 14 vert, clang 19 en échec de compilation sur un test de la tâche 6, corrigé ensuite ; à relancer.
 
-- [ ] **9. ASPA en Catala**
+- [x] **9. ASPA en Catala**
   - Module `legislation/commun/aspa.catala_fr` : 65 ans ; plafond pour une personne seule ou un couple, marié ou non ; allocation égale à la différence entre le plafond et les ressources ; partage entre deux allocataires ; abattement sur les revenus d'activité.
   - Au registre : patrimoine, condition de résidence, récupération sur succession, ouverture avant 65 ans pour inaptitude, demande supposée immédiate. Ce dernier biais est fort : le non-recours à l'ASPA est important.
   - Leviers `contexte` : montants, âge, date d'effet.
   - *Fin* : au moins 8 cas types, dont 64 et 65 ans, couple avec un seul membre de 65 ans, couple à deux allocataires, réversions des deux régimes dans les ressources, allocation nulle.
+  - *Notes* :
+    - **Règle** (`legislation/commun/aspa.catala_fr`) : dix cas types, 25 calculs à la main. Une ligne par **foyer**, avec deux résultats : l'allocation de chaque membre. L'ordre des deux membres est indifférent.
+    - **Un seul allocataire dans le couple** : au plus le montant d'une personne seule, même si l'écart au plafond du couple est plus grand.
+    - **Ressources du foyer** : pensions mensuelles × 12, revenus d'activité au-delà de l'abattement (3,6 ou 6 SMIC mensuels par an), autres ressources. Les revenus de remplacement n'ont pas d'abattement.
+    - **Arrondi** : montant mensuel **tronqué** au centime ; c'est ce qui redonne les montants publiés de 2026.
+    - **Barème** : `aspa.csv` chargé ; projection depuis 2020 sur les prix de l'année précédente. 12 490,40 € retrouvés pour 2026.
+    - **Leviers** : coefficients sur les deux montants, qui déplacent aussi les plafonds, et âge ; abattements en `contexte` Catala seulement. Avec une date d'effet, ils visent **toutes** les allocations, même déjà servies : l'ASPA est révisée en permanence. `ReformeAspa` est accepté par les backends ; les clés de scénario viendront avec la tâche 10, car un levier sans effet serait trompeur.
+    - **Pour la tâche 10** : l'appel est prêt dans les deux backends (`aspa`, délégué à Catala par le natif). Restent la table, le module, le journal des échecs et l'audit.
+    - **Défauts volontaires** : montant non limité pour un seul allocataire, abattement d'une personne seule appliqué à un couple ; tous deux détectés.
+    - **Écarts** : EAD-035 ajoutée ; EAD-015 complétée.
+    - **Non-régression** : aucune sortie ne change, la règle n'est pas encore appelée.
+    - **Vérification** : dev 290/290, tsan 252/252, release 292/292, Catala 82/82 dans les deux modes ; clang 19 : 272 tests rapides. CI à lancer.
 
 - [ ] **10. ASPA dans la simulation**
   - Nouvelle étape entre `Stage::Legislation` et `Stage::Retirement`, avec un seul module ; table `Allocations`. Le module lit les pensions et n'y écrit rien.

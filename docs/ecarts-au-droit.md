@@ -171,7 +171,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   Avant 2020, tout est donc en euros de 2020 constants (coefficients égaux à 1) ; le droit prévoit les barèmes historiques de chaque année. Les valeurs publiées de 2021 à 2026 ne servent pas à la simulation : l'indice est la seule source.
   Hypothèses (`params/hypotheses_macro.csv`, une source par ligne) : inflation 2021-2024 calculée sur l'indice INSEE hors tabac (série 001763852), puis scénario de référence du COR (rapport annuel de juin 2026) : 0,9 % en 2025, 1,9 % en 2026, 1,6 % en 2027, 1,75 % à partir de 2028. Croissance réelle du salaire moyen : 0,7 % par an, valeur de long terme du COR (productivité horaire à compter de 2040), appliquée dès 2021 ; la trajectoire de convergence 2026-2039 n'est publiée qu'en graphique. Le salaire moyen suit la productivité horaire (partage de la valeur ajoutée et durée du travail stables, hypothèse du COR).
 - **Barèmes de la réversion** (J2, tâche 8) : même règle. Le minimum et le plafond de la majoration de 11,1 % (`reversion_minimum.csv`, `reversion_plafond_majoration.csv`) partent de leur valeur de 2020 et suivent les prix (I_p), tronqués au centime comme dans la série publiée. Les plafonds de ressources et le maximum se calculent sur le SMIC et le PASS du modèle, et suivent donc I_w.
-- **Barèmes de J3** (convention fixée au J3, tâche 2 ; appliquée par les tâches 5 à 9 ; en place pour tous, sauf l'ASPA) : partir de 2020 effacerait les réformes postérieures. Chaque barème part donc de la valeur qui suit sa dernière réforme, ramenée en euros de 2020 par l'indice du modèle. Valeurs et écarts : [sources-J3.md](sources-J3.md), § 6.
+- **Barèmes de J3** (convention fixée au J3, tâche 2 ; appliquée par les tâches 5 à 9 ; en place pour tous) : partir de 2020 effacerait les réformes postérieures. Chaque barème part donc de la valeur qui suit sa dernière réforme, ramenée en euros de 2020 par l'indice du modèle. Valeurs et écarts : [sources-J3.md](sources-J3.md), § 6.
   - minimum contributif, simple et majoré, et plafond des pensions personnelles : valeur du 1/1/2024, divisée par I_w(2024) ; ils suivent ensuite I_w, car ils sont indexés sur le SMIC. La hausse du plafond en cours d'année attend le 1er janvier ;
   - ASPA : valeur du 1/1/2020, puis I_p de l'année précédente ;
   - valeur d'achat du point Agirc-Arrco : valeur du 1/1/2020, puis I_w de l'année précédente ;
@@ -415,3 +415,21 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Biais attendu** : réversions ouvertes trop tard pour les veuves et veufs de moins de 55 ans avec enfants, et trop tôt pour ceux qui tardent à demander ; masse surestimée par l'absence de non-recours. Effet des anciennes règles sur le stock de 2020 : sens indéterminé.
 - **Tests** : `legislation/agirc_arrco/tests/test_aa_reversion.catala_fr` (12 cas types) ; `tests/legislation/test_reversion_agirc_arrco.cpp` (mêmes cas, simulation, audit, invariants `PensionEndInconsistent` et `ReversionAgircArrcoWithoutMarriage`).
 - **Depuis** : J3, tâche 8.
+
+### EAD-035 — ASPA : ressources, ouverture, demande
+
+- **Référence** : CSS, art. L. 815-1 à L. 815-13, L. 816-2, R. 815-1, R. 815-22 à R. 815-29, R. 815-33, R. 815-42, D. 815-1 et D. 815-2 ([sources-J3.md](sources-J3.md), § 4).
+- **Traitement** : simplification documentée.
+- **Description** : la règle est écrite (`legislation/commun/aspa.catala_fr`), mais la simulation ne l'appelle pas encore (J3, tâche 10).
+  - **patrimoine** : le droit ajoute aux ressources 3 % de la valeur des biens, hors résidence principale. Le modèle n'a pas de patrimoine ;
+  - **résidence** : la condition de résidence stable en France, au moins neuf mois par an, est supposée remplie par tous ;
+  - **ouverture avant 65 ans** : le droit l'admet dès l'âge légal pour les inaptes au travail et assimilés. Le modèle ne connaît pas l'inaptitude : 65 ans pour tous ;
+  - **demande** : supposée faite dès l'ouverture du droit, par chaque membre du couple qui a l'âge requis. En réalité, le non-recours est important ;
+  - **période des ressources** : le droit compare au plafond les ressources des trois derniers mois, puis celles des douze derniers. Le modèle compte douze mois : la pension mensuelle de la date de calcul × 12, et les autres revenus sur un an ;
+  - **ressources exclues** (prestations familiales, aide au logement, etc.) : absentes du modèle ;
+  - **succession** : la récupération sur l'actif net du défunt n'est pas calculée ;
+  - **arrondi** : le montant mensuel est tronqué au centime, une seule fois, après le partage entre deux allocataires.
+- **Justification** : le modèle ne connaît ni patrimoine, ni inaptitude, ni comportement de demande ; son bilan des revenus est annuel.
+- **Biais attendu** : allocataires et masse de l'ASPA **surestimés**, surtout par l'absence de non-recours et de patrimoine. Allocation sous-estimée pour les inaptes de moins de 65 ans. Après une baisse récente de revenus, droit ouvert trop tard.
+- **Tests** : `legislation/commun/tests/test_aspa.catala_fr` (dix cas types) ; `tests/legislation/test_aspa.cpp` (mêmes cas dans les deux backends, leviers, erreurs, balayage du plafond, barème projeté).
+- **Depuis** : J3, tâche 9.

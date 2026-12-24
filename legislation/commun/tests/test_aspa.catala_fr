@@ -1,0 +1,447 @@
+# Cas types : allocation de solidarité aux personnes âgées (ASPA)
+
+> Usage de Aspa
+
+Barèmes de 2026, sauf mention contraire :
+
+- montants annuels, égaux aux plafonds : 12 523,14 € (seul) et 19 442,21 € (couple),
+  circulaire CNAV n° 2025-29 (`aspa.csv`) ;
+- SMIC horaire au 1er janvier 2026 : 12,02 € (`pass_smic.csv`), soit
+  12,02 × 1 820 / 12 = 1 823,033… € par mois ;
+- abattement annuel sur les revenus d'activité : 3,6 × 1 823,033… = 6 562,92 € (seul) et
+  6 × 1 823,033… = 10 938,20 € (couple).
+
+Sauf mention contraire, le calcul est fait au 1er juillet 2026, pour une personne seule
+de 70 ans, sans ressources. Chaque montant mensuel est tronqué au centime.
+
+```catala-metadata
+# Entrées communes ; chaque cas ne donne que ce qui change.
+déclaration champ d'application Cas:
+  contexte date_calcul contenu date
+  contexte naissance contenu date
+  contexte partenaire contenu optionnel de date
+  contexte pensions contenu argent
+  contexte activite contenu argent
+  contexte autres contenu argent
+  résultat aspa contenu Aspa.Allocation
+```
+
+```catala
+champ d'application Cas:
+  définition date_calcul égal à |2026-07-01|
+  définition naissance égal à |1956-03-15|
+  définition partenaire égal à Absent
+  définition pensions égal à 0 €
+  définition activite égal à 0 €
+  définition autres égal à 0 €
+  définition aspa égal à résultat de Aspa.Allocation avec {
+    -- date_calcul: date_calcul
+    -- date_naissance: naissance
+    -- date_naissance_partenaire: partenaire
+    -- pensions_mensuelles: pensions
+    -- revenus_activite: activite
+    -- autres_ressources: autres
+    -- montant_seul: 12 523,14 €
+    -- montant_couple: 19 442,21 €
+    -- smic_horaire_1er_janvier: 12,02 €
+  }
+```
+
+## Cas 1 : personne seule, sans ressources
+
+12 523,14 / 12 = 1 043,595, tronqué à **1 043,59 €** (montant publié pour 2026).
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestSeul:
+  résultat seul contenu Cas
+```
+
+```catala
+champ d'application TestSeul:
+  définition seul égal à résultat de Cas avec {
+    -- pensions: 0 €
+  }
+  assertion (seul.aspa.allocation = 1 043,59 €)
+  assertion (seul.aspa.allocation_partenaire = 0,00 €)
+  assertion (seul.aspa.ressources_retenues = 0,00 €)
+```
+
+## Cas 2 : 64 ans, puis 65 ans
+
+Né le 15 mars 1961, il a 65 ans le 15 mars 2026 : rien au 1er mars, l'allocation entière
+au 1er avril. Né le 1er avril 1961, il a 65 ans le 1er avril 2026 : droit ce jour-là.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestAge:
+  résultat a_64_ans contenu Cas
+  résultat a_65_ans contenu Cas
+  résultat ne_le_premier contenu Cas
+  résultat la_veille contenu Cas
+```
+
+```catala
+champ d'application TestAge:
+  définition a_64_ans égal à résultat de Cas avec {
+    -- date_calcul: |2026-03-01|
+    -- naissance: |1961-03-15|
+  }
+  définition a_65_ans égal à résultat de Cas avec {
+    -- date_calcul: |2026-04-01|
+    -- naissance: |1961-03-15|
+  }
+  définition ne_le_premier égal à résultat de Cas avec {
+    -- date_calcul: |2026-04-01|
+    -- naissance: |1961-04-01|
+  }
+  définition la_veille égal à résultat de Cas avec {
+    -- date_calcul: |2026-04-01|
+    -- naissance: |1961-04-02|
+  }
+  assertion (a_64_ans.aspa.allocation = 0,00 €)
+  assertion (a_64_ans.aspa.allocation_partenaire = 0,00 €)
+  assertion (a_65_ans.aspa.allocation = 1 043,59 €)
+  assertion (a_65_ans.aspa.allocation_partenaire = 0,00 €)
+  assertion (ne_le_premier.aspa.allocation = 1 043,59 €)
+  assertion (ne_le_premier.aspa.allocation_partenaire = 0,00 €)
+  assertion (la_veille.aspa.allocation = 0,00 €)
+  assertion (la_veille.aspa.allocation_partenaire = 0,00 €)
+```
+
+## Cas 3 : pensions et réversions des deux régimes
+
+Une veuve reçoit chaque mois 400 € du régime général, 120 € de l'Agirc-Arrco, et deux
+réversions de 150 € et 45,50 € : 715,50 € en tout, toutes comptées.
+
+- ressources : 715,50 × 12 = 8 586,00 € ;
+- allocation : (12 523,14 − 8 586,00) / 12 = 328,095 → **328,09 €**.
+
+Sans compter les réversions, elle aurait (12 523,14 − 6 240,00) / 12 = 523,595 → 523,59 €.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestReversions:
+  résultat veuve contenu Cas
+  résultat sans_reversion contenu Cas
+```
+
+```catala
+champ d'application TestReversions:
+  définition veuve égal à résultat de Cas avec {
+    -- pensions: 400,00 € + 120,00 € + 150,00 € + 45,50 €
+  }
+  définition sans_reversion égal à résultat de Cas avec {
+    -- pensions: 400,00 € + 120,00 €
+  }
+  assertion (veuve.aspa.allocation = 328,09 €)
+  assertion (veuve.aspa.allocation_partenaire = 0,00 €)
+  assertion (veuve.aspa.ressources_retenues = 8 586,00 €)
+  assertion (sans_reversion.aspa.allocation = 523,59 €)
+  assertion (sans_reversion.aspa.allocation_partenaire = 0,00 €)
+  assertion (sans_reversion.aspa.ressources_retenues = 6 240,00 €)
+```
+
+## Cas 4 : allocation nulle
+
+Pension de 1 043,60 € : 12 523,20 € par an, au-dessus du plafond. Avec 1 043,00 €, soit
+12 516,00 € par an, il reste 7,14 / 12 = 0,595 → 0,59 €.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestNulle:
+  résultat au_dessus contenu Cas
+  résultat juste_au_dessous contenu Cas
+```
+
+```catala
+champ d'application TestNulle:
+  définition au_dessus égal à résultat de Cas avec {
+    -- pensions: 1 043,60 €
+  }
+  définition juste_au_dessous égal à résultat de Cas avec {
+    -- pensions: 1 043,00 €
+  }
+  assertion (au_dessus.aspa.allocation = 0,00 €)
+  assertion (au_dessus.aspa.allocation_partenaire = 0,00 €)
+  assertion (juste_au_dessous.aspa.allocation = 0,59 €)
+  assertion (juste_au_dessous.aspa.allocation_partenaire = 0,00 €)
+```
+
+## Cas 5 : couple, un seul membre de 65 ans
+
+Le partenaire est né en 1966 : 60 ans.
+
+- sans ressources, la différence avec le plafond du couple est de 19 442,21 €. Avec un
+  seul allocataire, elle est limitée au montant d'une personne seule : **1 043,59 €** ;
+- avec 900 € de pensions par mois : 19 442,21 − 10 800,00 = 8 642,21 €, sous cette
+  limite ; 8 642,21 / 12 = 720,184… → **720,18 €** ;
+- l'ordre des deux membres est indifférent : le plus jeune en premier, l'allocation va à
+  l'autre.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestCoupleUnAllocataire:
+  résultat sans_ressources contenu Cas
+  résultat avec_pensions contenu Cas
+  résultat ordre_inverse contenu Cas
+```
+
+```catala
+champ d'application TestCoupleUnAllocataire:
+  définition sans_ressources égal à résultat de Cas avec {
+    -- partenaire: Présent contenu |1966-02-10|
+  }
+  définition avec_pensions égal à résultat de Cas avec {
+    -- partenaire: Présent contenu |1966-02-10|
+    -- pensions: 900,00 €
+  }
+  définition ordre_inverse égal à résultat de Cas avec {
+    -- naissance: |1966-02-10|
+    -- partenaire: Présent contenu |1956-03-15|
+    -- pensions: 900,00 €
+  }
+  assertion (sans_ressources.aspa.allocation = 1 043,59 €)
+  assertion (sans_ressources.aspa.allocation_partenaire = 0,00 €)
+  assertion (avec_pensions.aspa.allocation = 720,18 €)
+  assertion (avec_pensions.aspa.allocation_partenaire = 0,00 €)
+  assertion (ordre_inverse.aspa.allocation = 0,00 €)
+  assertion (ordre_inverse.aspa.allocation_partenaire = 720,18 €)
+```
+
+## Cas 6 : couple, deux allocataires
+
+Le partenaire a 68 ans.
+
+- sans ressources : 19 442,21 / 2 / 12 = 810,092… → **810,09 €** chacun ;
+- avec 1 000 € de pensions par mois pour le couple : (19 442,21 − 12 000,00) / 2 / 12
+  = 310,092… → **310,09 €** chacun.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestCoupleDeuxAllocataires:
+  résultat sans_ressources contenu Cas
+  résultat avec_pensions contenu Cas
+```
+
+```catala
+champ d'application TestCoupleDeuxAllocataires:
+  définition sans_ressources égal à résultat de Cas avec {
+    -- partenaire: Présent contenu |1958-05-20|
+  }
+  définition avec_pensions égal à résultat de Cas avec {
+    -- partenaire: Présent contenu |1958-05-20|
+    -- pensions: 1 000,00 €
+  }
+  assertion (sans_ressources.aspa.allocation = 810,09 €)
+  assertion (sans_ressources.aspa.allocation_partenaire = 810,09 €)
+  assertion (avec_pensions.aspa.allocation = 310,09 €)
+  assertion (avec_pensions.aspa.allocation_partenaire = 310,09 €)
+  assertion (avec_pensions.aspa.ressources_retenues = 12 000,00 €)
+```
+
+## Cas 7 : couple, aucun membre de 65 ans
+
+Nés en 1966 et 1970 : aucun droit, même sans ressources.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestCoupleSansDroit:
+  résultat jeunes contenu Cas
+```
+
+```catala
+champ d'application TestCoupleSansDroit:
+  définition jeunes égal à résultat de Cas avec {
+    -- naissance: |1966-02-10|
+    -- partenaire: Présent contenu |1970-02-10|
+  }
+  assertion (jeunes.aspa.allocation = 0,00 €)
+  assertion (jeunes.aspa.allocation_partenaire = 0,00 €)
+```
+
+## Cas 8 : revenus d'activité d'une personne seule
+
+Pension de 500 € par mois, soit 6 000 € par an.
+
+- salaire de 10 000 € : 10 000,00 − 6 562,92 = 3 437,08 € retenus ; ressources :
+  9 437,08 € ; (12 523,14 − 9 437,08) / 12 = 257,171… → **257,17 €** ;
+- salaire de 6 000 €, sous l'abattement : rien n'est retenu, et l'excédent d'abattement
+  ne réduit pas la pension ; (12 523,14 − 6 000,00) / 12 = 543,595 → **543,59 €** ;
+- 6 000 € d'une autre nature (allocations de chômage) : pas d'abattement ;
+  (12 523,14 − 12 000,00) / 12 = 43,595 → **43,59 €**.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestActivite:
+  résultat salaire contenu Cas
+  résultat sous_l_abattement contenu Cas
+  résultat chomage contenu Cas
+```
+
+```catala
+champ d'application TestActivite:
+  définition salaire égal à résultat de Cas avec {
+    -- pensions: 500,00 €
+    -- activite: 10 000,00 €
+  }
+  définition sous_l_abattement égal à résultat de Cas avec {
+    -- pensions: 500,00 €
+    -- activite: 6 000,00 €
+  }
+  définition chomage égal à résultat de Cas avec {
+    -- pensions: 500,00 €
+    -- autres: 6 000,00 €
+  }
+  assertion (salaire.aspa.allocation = 257,17 €)
+  assertion (salaire.aspa.allocation_partenaire = 0,00 €)
+  assertion (salaire.aspa.ressources_retenues = 9 437,08 €)
+  assertion (sous_l_abattement.aspa.allocation = 543,59 €)
+  assertion (sous_l_abattement.aspa.allocation_partenaire = 0,00 €)
+  assertion (sous_l_abattement.aspa.ressources_retenues = 6 000,00 €)
+  assertion (chomage.aspa.allocation = 43,59 €)
+  assertion (chomage.aspa.allocation_partenaire = 0,00 €)
+  assertion (chomage.aspa.ressources_retenues = 12 000,00 €)
+```
+
+## Cas 9 : revenus d'activité dans un couple
+
+Le partenaire de 60 ans gagne 30 000 € par an. L'abattement est celui d'un couple, même
+avec un seul allocataire : 30 000,00 − 10 938,20 = 19 061,80 € retenus ;
+(19 442,21 − 19 061,80) / 12 = 31,700… → **31,70 €**.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestActiviteCouple:
+  résultat partenaire_salarie contenu Cas
+```
+
+```catala
+champ d'application TestActiviteCouple:
+  définition partenaire_salarie égal à résultat de Cas avec {
+    -- partenaire: Présent contenu |1966-02-10|
+    -- activite: 30 000,00 €
+  }
+  assertion (partenaire_salarie.aspa.allocation = 31,70 €)
+  assertion (partenaire_salarie.aspa.allocation_partenaire = 0,00 €)
+  assertion (partenaire_salarie.aspa.ressources_retenues = 19 061,80 €)
+```
+
+## Cas 10 : leviers de réforme
+
+**Réformes fictives, pas du droit**, à compter du 1er janvier 2028. Les montants de 2026
+sont gardés pour simplifier le calcul.
+
+- montant d'une personne seule relevé de 10 % : 12 523,14 × 1,1 / 12 = 1 147,954… →
+  1 147,95 € ; la veille de la réforme, au 1er décembre 2027, toujours 1 043,59 € ;
+- montant du couple relevé de 5 %, deux allocataires : 19 442,21 × 1,05 / 24
+  = 850,596… → 850,59 € chacun ;
+- âge abaissé à 64 ans : né le 15 mars 1963, il a 64 ans en 2027 et 65 ans en mars 2028.
+  Rien au 1er décembre 2027 ; 1 043,59 € au 1er janvier 2028 ;
+- abattement supprimé, salaire de 10 000 € et aucune pension :
+  (12 523,14 − 10 000,00) / 12 = 210,261… → 210,26 €.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestLeviers:
+  résultat seul_avant contenu Aspa.Allocation
+  résultat seul_apres contenu Aspa.Allocation
+  résultat couple_apres contenu Aspa.Allocation
+  résultat age_avant contenu Aspa.Allocation
+  résultat age_apres contenu Aspa.Allocation
+  résultat sans_abattement contenu Aspa.Allocation
+```
+
+```catala
+champ d'application TestLeviers:
+  définition seul_avant égal à résultat de Aspa.Allocation avec {
+    -- date_calcul: |2027-12-01|
+    -- date_naissance: |1956-03-15|
+    -- date_naissance_partenaire: Absent
+    -- pensions_mensuelles: 0 €
+    -- revenus_activite: 0 €
+    -- autres_ressources: 0 €
+    -- montant_seul: 12 523,14 €
+    -- montant_couple: 19 442,21 €
+    -- smic_horaire_1er_janvier: 12,02 €
+    -- reforme_effet_a_partir_du: |2028-01-01|
+    -- coefficient_montant_seul: 1,1
+  }
+  définition seul_apres égal à résultat de Aspa.Allocation avec {
+    -- date_calcul: |2028-01-01|
+    -- date_naissance: |1956-03-15|
+    -- date_naissance_partenaire: Absent
+    -- pensions_mensuelles: 0 €
+    -- revenus_activite: 0 €
+    -- autres_ressources: 0 €
+    -- montant_seul: 12 523,14 €
+    -- montant_couple: 19 442,21 €
+    -- smic_horaire_1er_janvier: 12,02 €
+    -- reforme_effet_a_partir_du: |2028-01-01|
+    -- coefficient_montant_seul: 1,1
+  }
+  définition couple_apres égal à résultat de Aspa.Allocation avec {
+    -- date_calcul: |2028-01-01|
+    -- date_naissance: |1956-03-15|
+    -- date_naissance_partenaire: Présent contenu |1958-05-20|
+    -- pensions_mensuelles: 0 €
+    -- revenus_activite: 0 €
+    -- autres_ressources: 0 €
+    -- montant_seul: 12 523,14 €
+    -- montant_couple: 19 442,21 €
+    -- smic_horaire_1er_janvier: 12,02 €
+    -- reforme_effet_a_partir_du: |2028-01-01|
+    -- coefficient_montant_couple: 1,05
+  }
+  définition age_avant égal à résultat de Aspa.Allocation avec {
+    -- date_calcul: |2027-12-01|
+    -- date_naissance: |1963-03-15|
+    -- date_naissance_partenaire: Absent
+    -- pensions_mensuelles: 0 €
+    -- revenus_activite: 0 €
+    -- autres_ressources: 0 €
+    -- montant_seul: 12 523,14 €
+    -- montant_couple: 19 442,21 €
+    -- smic_horaire_1er_janvier: 12,02 €
+    -- reforme_effet_a_partir_du: |2028-01-01|
+    -- age_aspa: 64 an
+  }
+  définition age_apres égal à résultat de Aspa.Allocation avec {
+    -- date_calcul: |2028-01-01|
+    -- date_naissance: |1963-03-15|
+    -- date_naissance_partenaire: Absent
+    -- pensions_mensuelles: 0 €
+    -- revenus_activite: 0 €
+    -- autres_ressources: 0 €
+    -- montant_seul: 12 523,14 €
+    -- montant_couple: 19 442,21 €
+    -- smic_horaire_1er_janvier: 12,02 €
+    -- reforme_effet_a_partir_du: |2028-01-01|
+    -- age_aspa: 64 an
+  }
+  définition sans_abattement égal à résultat de Aspa.Allocation avec {
+    -- date_calcul: |2028-01-01|
+    -- date_naissance: |1956-03-15|
+    -- date_naissance_partenaire: Absent
+    -- pensions_mensuelles: 0 €
+    -- revenus_activite: 10 000,00 €
+    -- autres_ressources: 0 €
+    -- montant_seul: 12 523,14 €
+    -- montant_couple: 19 442,21 €
+    -- smic_horaire_1er_janvier: 12,02 €
+    -- reforme_effet_a_partir_du: |2028-01-01|
+    -- abattement_seul: 0,0
+  }
+  assertion (seul_avant.allocation = 1 043,59 €)
+  assertion (seul_avant.allocation_partenaire = 0,00 €)
+  assertion (seul_apres.allocation = 1 147,95 €)
+  assertion (seul_apres.allocation_partenaire = 0,00 €)
+  assertion (couple_apres.allocation = 850,59 €)
+  assertion (couple_apres.allocation_partenaire = 850,59 €)
+  assertion (age_avant.allocation = 0,00 €)
+  assertion (age_avant.allocation_partenaire = 0,00 €)
+  assertion (age_apres.allocation = 1 043,59 €)
+  assertion (age_apres.allocation_partenaire = 0,00 €)
+  assertion (sans_abattement.allocation = 210,26 €)
+  assertion (sans_abattement.allocation_partenaire = 0,00 €)
+```
