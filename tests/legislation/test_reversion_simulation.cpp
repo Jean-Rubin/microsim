@@ -337,14 +337,15 @@ TEST_CASE("réversion simulée : pension complémentaire et minimum contributif 
             if (pop.get<pensions::Person>()[r] != p) {
                 continue;
             }
-            const bool rg = pop.get<pensions::Regime>()[r] == Regime::Rg;
+            const Regime regime = pop.get<pensions::Regime>()[r];
+            const bool rg = regime == Regime::Rg;
             if (pop.get<pensions::Kind>()[r] == PensionKind::Reversion) {
                 // La réversion Agirc-Arrco n'est pas une ressource.
                 m.reversion = rg ? pop.get<pensions::BaseAmount>()[r] : m.reversion;
             } else if (rg) {
                 m.base = assiette(pop, r);
                 m.minimum = pop.get<pensions::MinimumAmount>()[r];
-            } else {
+            } else if (regime == Regime::AgircArrco) {
                 m.complementaire = pop.get<pensions::BaseAmount>()[r];
             }
         }

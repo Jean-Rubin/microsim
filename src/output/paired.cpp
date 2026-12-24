@@ -405,8 +405,17 @@ void PensionCumul::after_year(const Population& pop, Year y) {
         }
         const std::size_t r = id.value();
         const Cents monthly = r < snapshot_.size() ? snapshot_[r] : at_start[id];
-        std::vector<Cents>& cumul = regime[id] == Regime::Rg ? by_person_ : reversion ? aa_reversions_ : aa_pensions_;
-        cumul[person[id].value()] += macro::en_euros_constants(monthly * mois, prix);
+        std::vector<Cents>* cumul = nullptr;
+        switch (regime[id]) {
+            case Regime::Rg: cumul = &by_person_; break;  // droit propre : la réversion est écartée plus haut
+            case Regime::AgircArrco: cumul = reversion ? &aa_reversions_ : &aa_pensions_; break;
+            case Regime::Sre:
+            case Regime::Cnracl:
+            case Regime::Rafp: break;  // pas encore de cumul (tâche 10 de J4)
+        }
+        if (cumul != nullptr) {
+            (*cumul)[person[id].value()] += macro::en_euros_constants(monthly * mois, prix);
+        }
     }
     // Réversion : la mensualité change en cours d'année, la législation tient le compte.
     const auto beneficiaire = pop.get<droits_reversion::Person>();

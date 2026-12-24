@@ -116,6 +116,10 @@ PensionId add_reversion(Population& pop, PersonId p, PersonId defunt, Date start
 /// Réversion Agirc-Arrco, sans majoration ; éteinte à `end`, si la date est donnée.
 PensionId add_reversion_agirc_arrco(Population& pop, PersonId p, PersonId defunt, Date start, CentiPoints points,
                                     Cents monthly_amount, std::optional<Date> end = std::nullopt);
+/// Pension d'un régime public (Sre, Cnracl ou Rafp) : droit propre si `origin` est la
+/// personne elle-même, réversion sinon.
+PensionId add_pension_publique(Population& pop, PersonId p, Regime regime, PersonId origin, Date start,
+                               Cents monthly_amount);
 /// Droit à réversion : révisable s'il a une date d'effet, en attente sinon.
 DroitsAgircArrcoId add_droits_agirc_arrco(Population& pop, PersonId p, Year year, CentiPoints tranche_1,
                                           CentiPoints tranche_2 = CentiPoints{0});

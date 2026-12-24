@@ -98,13 +98,20 @@ void reversion(V v, const ContexteRg& ctx, Year t, const EpisodeColumns& ep,
             if (kind[r] != PensionKind::DroitPropre) {
                 continue;
             }
-            if (regime[r] == Regime::Rg) {
-                propres.ajouter(person[r], PensionPropreRg{.effet = start[r],
-                                                           .montants = {amount[r], base[r], surcote[r],
-                                                                        base_taux_plein[r], minimum[r]}});
-            } else if (regime[r] == Regime::AgircArrco) {
-                // Sa ligne suit celle du régime général, à la même date d'effet.
-                propres.ajouter_agirc_arrco(person[r], MontantsAgircArrco{amount[r], base[r], base_taux_plein[r]});
+            switch (regime[r]) {
+                case Regime::Rg:
+                    propres.ajouter(person[r], PensionPropreRg{.effet = start[r],
+                                                               .montants = {amount[r], base[r], surcote[r],
+                                                                            base_taux_plein[r], minimum[r]}});
+                    break;
+                case Regime::AgircArrco:
+                    // Sa ligne suit celle du régime général, à la même date d'effet.
+                    propres.ajouter_agirc_arrco(person[r], MontantsAgircArrco{amount[r], base[r], base_taux_plein[r]});
+                    break;
+                case Regime::Sre:
+                case Regime::Cnracl:
+                case Regime::Rafp:
+                    break;  // pas encore dans les ressources de la réversion (tâche 10 de J4)
             }
         }
     }

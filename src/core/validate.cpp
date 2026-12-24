@@ -751,6 +751,18 @@ private:
         }
     }
 
+    /// Âge du bénéficiaire en deçà duquel une réversion est une erreur, selon le régime.
+    std::chrono::years min_reversion_age(Regime r) const {
+        switch (r) {
+            case Regime::Rg:
+            case Regime::AgircArrco: return bounds_.min_reversion_age;
+            case Regime::Sre:
+            case Regime::Cnracl:
+            case Regime::Rafp: return std::chrono::years{0};  // aucune condition d'âge (L. 38 du CPCMR)
+        }
+        return bounds_.min_reversion_age;
+    }
+
     void check_pensions() {
         const auto& tbl = pop_.table<Pensions>();
         const auto person = tbl.get<pensions::Person>();
@@ -777,7 +789,7 @@ private:
             const PersonId p = person[pn];
             const Date s = start[pn];
             const bool reversion = kind[pn] == PensionKind::Reversion;
-            if (s < add_years(birth_[p], reversion ? bounds_.min_reversion_age : bounds_.min_liquidation_age)) {
+            if (s < add_years(birth_[p], reversion ? min_reversion_age(regime[pn]) : bounds_.min_liquidation_age)) {
                 report(InvariantId::PensionBeforeMinAge, pn);
             }
             const std::optional<Date> origin_death = death_[origin[pn]];
@@ -803,13 +815,23 @@ private:
                 report(InvariantId::PensionBaseTauxPleinBelowBase, pn);
             }
             constexpr Taux kUn{100'000};
-            const bool coherents = regime[pn] == Regime::AgircArrco
-                                       ? points[pn] > CentiPoints{0} && majoration[pn] >= CentiPoints{0} &&
-                                             coefficient[pn] > Taux{0} && coefficient[pn] <= kUn &&
-                                             surcote[pn] == Cents{0}
-                                       : points[pn] == CentiPoints{0} && majoration[pn] == CentiPoints{0} &&
-                                             coefficient[pn] == Taux{0};
-            if (!coherents) {
+            const auto coherents = [&] {
+                switch (regime[pn]) {
+                    case Regime::Rg:
+                    case Regime::Sre:
+                    case Regime::Cnracl:  // régimes en annuités
+                        return points[pn] == CentiPoints{0} && majoration[pn] == CentiPoints{0} &&
+                               coefficient[pn] == Taux{0};
+                    case Regime::AgircArrco:
+                        return points[pn] > CentiPoints{0} && majoration[pn] >= CentiPoints{0} &&
+                               coefficient[pn] > Taux{0} && coefficient[pn] <= kUn && surcote[pn] == Cents{0};
+                    case Regime::Rafp:  // le coefficient de majoration dépasse 1 après l'âge légal
+                        return points[pn] > CentiPoints{0} && majoration[pn] == CentiPoints{0} &&
+                               coefficient[pn] > Taux{0} && surcote[pn] == Cents{0};
+                }
+                return false;
+            };
+            if (!coherents()) {
                 report(InvariantId::PensionPointsInconsistent, pn);
             }
             const bool avec_minimum = regime[pn] == Regime::Rg && kind[pn] == PensionKind::DroitPropre;

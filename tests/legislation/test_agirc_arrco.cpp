@@ -769,7 +769,7 @@ TEST_CASE("Agirc-Arrco : valeur du point réformée dans la simulation, effets s
                 CHECK(dy > dx);
                 CHECK(y > x);
             }
-        } else if (servie) {
+        } else if (servie && d.get<pensions::Regime>()[id] == Regime::AgircArrco) {
             ++complementaires;
             // Valeur du point arrondie au dix-millième, montant au centime.
             CHECK(std::abs(10 * y - 9 * x) <= 10 + x / 1'000);

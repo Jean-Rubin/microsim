@@ -1,0 +1,223 @@
+// Filtres de régime (J4, tâche 3). Une pension de la fonction publique n'est ni du régime
+// général ni de l'Agirc-Arrco : ajoutée à la main à une population, elle ne doit entrer
+// dans aucune de leurs mesures. Un filtre écrit « pas le régime général, donc
+// l'Agirc-Arrco » fait échouer ces tests.
+
+#include "support/engine_support.hpp"
+#include "support/population_gen.hpp"
+
+#include "microsim/engine/annual_schedule.hpp"
+#include "microsim/engine/simulate.hpp"
+#include "microsim/output/paired.hpp"
+#include "microsim/output/tables.hpp"
+#include "microsim/population/replay.hpp"
+#include "microsim/population/validate.hpp"
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
+#include <iterator>
+#include <optional>
+#include <string>
+#include <utility>
+#include <variant>
+#include <vector>
+
+namespace {
+
+using namespace microsim;
+using namespace microsim::testing;
+using namespace microsim::output;
+using namespace std::chrono;
+
+constexpr Date ymd(int y, unsigned m, unsigned d) { return sys_days{year{y} / month{m} / day{d}}; }
+
+constexpr std::array kPublics{Regime::Sre, Regime::Cnracl, Regime::Rafp};
+
+/// Mari retraité en 2010, mort en mai 2021 ; veuve retraitée en 2021 qui reçoit les deux réversions
+/// du privé.
+struct Couple {
+    Population pop{2022y};
+    PersonId mari;
+    PersonId veuve;
+
+    Couple()
+        : mari{add_person(pop, add_household(pop), ymd(1945, 3, 10), ymd(2021, 5, 15), Sex::Male)},
+          veuve{add_person(pop, add_household(pop), ymd(1950, 3, 10))} {
+        add_pension(pop, mari, ymd(2010, 1, 1), Cents{100'000});
+        add_pension_agirc_arrco(pop, mari, ymd(2010, 1, 1), CentiPoints{30'000}, Cents{40'000});
+        add_pension(pop, veuve, ymd(2021, 3, 1), Cents{80'000});
+        add_pension_agirc_arrco(pop, veuve, ymd(2021, 3, 1), CentiPoints{20'000}, Cents{25'000});
+        add_reversion(pop, veuve, mari, ymd(2021, 6, 1), Cents{54'000});
+        add_reversion_agirc_arrco(pop, veuve, mari, ymd(2021, 6, 1), CentiPoints{18'000}, Cents{24'000});
+    }
+
+    void ajouter_publiques() {
+        std::int64_t montant = 1'000;  // montants tous différents
+        for (const Regime r : kPublics) {
+            add_pension_publique(pop, mari, r, mari, ymd(2010, 1, 1), Cents{++montant});
+            add_pension_publique(pop, veuve, r, veuve, ymd(2021, 3, 1), Cents{++montant});
+            add_pension_publique(pop, veuve, r, mari, ymd(2021, 6, 1), Cents{++montant});
+        }
+    }
+};
+
+std::vector<Cents> cumul_2021(const Population& pop, const macro::IndicesMacro& indices) {
+    PensionCumul c{indices};
+    c.after_year(pop, 2021y);
+    std::vector<Cents> out;
+    for (const auto part : {c.by_person(), c.reversions(), c.aa_pensions(), c.aa_reversions(), c.aspa()}) {
+        std::ranges::copy(part, std::back_inserter(out));
+    }
+    return out;
+}
+
+}  // namespace
+
+TEST_CASE("régimes : chacun a un nom et un code dans les sorties", "[fast][output]") {
+    Couple c;
+    c.ajouter_publiques();
+    const TableData t = panel_table(c.pop, scenario::PanelTable::Pensions, RunKeys{.scenario = "essai"});
+    const auto col = std::ranges::find(t.columns, std::string{"regime"}, &ColumnData::name);
+    REQUIRE(col != t.columns.end());
+    const auto& d = std::get<DictData>(col->values);
+    CHECK(d.dictionary == std::vector<std::string>{"rg", "agirc_arrco", "sre", "cnracl", "rafp"});
+    REQUIRE(d.codes.size() == c.pop.size<Pensions>());
+    for (const PensionId r : c.pop.table<Pensions>().row_ids()) {
+        const auto code = static_cast<std::size_t>(d.codes[r.value()]);
+        CHECK(kRegimes.at(code) == c.pop.get<pensions::Regime>()[r]);
+    }
+}
+
+TEST_CASE("régimes : une pension publique n'entre dans aucune mesure du privé", "[fast][output]") {
+    const Couple prive;
+    Couple mixte;
+    mixte.ajouter_publiques();
+    REQUIRE(mixte.pop.size<Pensions>() == prive.pop.size<Pensions>() + 9);
+
+    YearlyTables attendu{RunKeys{.scenario = "essai"}, true};
+    YearlyTables obtenu{RunKeys{.scenario = "essai"}, true};
+    attendu.add_year(prive.pop, 2021y);
+    obtenu.add_year(mixte.pop, 2021y);
+    // Colonne par colonne, pour nommer celle qui diffère.
+    const auto& a = attendu.aggregates().columns;
+    const auto& b = obtenu.aggregates().columns;
+    REQUIRE(a.size() == b.size());
+    for (std::size_t k = 0; k < a.size(); ++k) {
+        INFO(a[k].name);
+        CHECK(a[k] == b[k]);
+    }
+    const auto somme = [&](const char* nom) {
+        const auto col = std::ranges::find(b, std::string{nom}, &ColumnData::name);
+        REQUIRE(col != b.end());
+        std::int64_t s = 0;
+        for (const std::int64_t x : std::get<Int64Data>(col->values).v) {
+            s += x;
+        }
+        return s;
+    };
+    // Le mari est mort : seules les pensions de la veuve sont en service.
+    CHECK(somme("departures") == 1);
+    CHECK(somme("pension_monthly_sum") == 80'000);
+    CHECK(somme("reversion_monthly_sum") == 54'000);
+    CHECK(somme("aa_pensions_in_service") == 1);
+    CHECK(somme("aa_pension_monthly_sum") == 25'000);
+    CHECK(somme("aa_reversions_opened") == 1);
+    CHECK(somme("aa_reversion_monthly_sum") == 24'000);
+    // Table à la pension : tous les régimes, soit les quatre lignes privées de la veuve et six publiques.
+    CHECK(attendu.pensions_annual().rows() == 4);
+    CHECK(obtenu.pensions_annual().rows() == 10);
+
+    const macro::IndicesMacro indices{test_hypotheses(), Year{2019}, Year{2023}};
+    CHECK(cumul_2021(prive.pop, indices) == cumul_2021(mixte.pop, indices));
+}
+
+TEST_CASE("régimes : invariants d'une pension publique", "[fast][output][population]") {
+    Couple c;
+    c.ajouter_publiques();
+    REQUIRE(validate(c.pop).empty());
+
+    // Points et coefficient : ceux d'un régime en annuités sont nuls, ceux du RAFP positifs.
+    for (const PensionId r : c.pop.table<Pensions>().row_ids()) {
+        const Regime regime = c.pop.get<pensions::Regime>()[r];
+        if (std::ranges::find(kPublics, regime) == kPublics.end()) {
+            continue;
+        }
+        const std::vector<Violation> ecart{{InvariantId::PensionPointsInconsistent, r}};
+        const bool rafp = regime == Regime::Rafp;
+        Population points = c.pop;
+        points.get_mut<pensions::Points>()[r] = CentiPoints{rafp ? 0 : 1};
+        CHECK(validate(points) == ecart);
+        Population coefficient = c.pop;
+        coefficient.get_mut<pensions::Coefficient>()[r] = Taux{rafp ? 0 : 1};
+        CHECK(validate(coefficient) == ecart);
+        Population majoration = c.pop;
+        majoration.get_mut<pensions::PointsMajoration>()[r] = CentiPoints{1};
+        CHECK(validate(majoration) == ecart);
+        Population minimum = c.pop;  // minimum contributif : régime général seulement
+        minimum.get_mut<pensions::MinimumAmount>()[r] = Cents{1};
+        CHECK(validate(minimum) == std::vector<Violation>{{InvariantId::PensionMinimumInconsistent, r}});
+    }
+
+    // Réversion publique sans condition d'âge, contrairement à celle du privé.
+    const PersonId jeune = add_person(c.pop, add_household(c.pop), ymd(2010, 1, 1));
+    for (const Regime r : kPublics) {
+        add_pension_publique(c.pop, jeune, r, c.mari, ymd(2021, 6, 1), Cents{100});
+    }
+    CHECK(validate(c.pop).empty());
+    const PensionId rg = add_reversion(c.pop, jeune, c.mari, ymd(2021, 6, 1), Cents{100});
+    CHECK(validate(c.pop) == std::vector<Violation>{{InvariantId::PensionBeforeMinAge, rg}});
+}
+
+TEST_CASE("régimes : une pension publique ne change pas la réversion du privé", "[fast][output][legislation]") {
+    // Veuve retraitée le 1/12/2019 : sa réversion n'est définitive qu'au 1/3/2020, après un
+    // réexamen de ses ressources, où les pensions publiques n'entrent pas encore (tâche 10 de J4).
+    Population pop{2020y};
+    const PersonId mari = add_person(pop, add_household(pop), ymd(1945, 6, 15), ymd(2019, 11, 10), Sex::Male);
+    add_episode(pop, mari, ymd(1965, 7, 1), ymd(2008, 7, 1), EpisodeState::EmploymentPrivate, Cents{4'000'000});
+    add_episode(pop, mari, ymd(2008, 7, 1), ymd(2019, 11, 10), EpisodeState::Retirement, Cents{0});
+    const PersonId veuve = add_person(pop, add_household(pop), ymd(1957, 3, 20));
+    add_episode(pop, veuve, ymd(1975, 7, 1), ymd(2019, 12, 1), EpisodeState::EmploymentPrivate, Cents{1'500'000});
+    add_episode(pop, veuve, ymd(2019, 12, 1), std::nullopt, EpisodeState::Retirement, Cents{0});
+    add_union(pop, veuve, mari, ymd(1980, 6, 1), ymd(2019, 11, 10), UnionEndReason::Widowhood, ymd(1980, 6, 1));
+    auto rejouee = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, reference_legislation(), DepartureParams{},
+                                  rng::Seed{0}, rng::Replication{0});
+    REQUIRE(rejouee.has_value());
+
+    REQUIRE(rejouee->size<DroitsReversion>() == 1);
+    REQUIRE(rejouee->get<droits_reversion::Etat>()[DroitsReversionId{0}] == EtatDroitReversion::Revisable);
+
+    Population prive = *rejouee;
+    Population mixte = *std::move(rejouee);
+    const std::size_t privees = prive.size<Pensions>();
+    for (const Regime r : kPublics) {
+        add_pension_publique(mixte, mari, r, mari, ymd(2008, 7, 1), Cents{300'000});
+        add_pension_publique(mixte, veuve, r, veuve, ymd(2019, 12, 1), Cents{300'000});
+        add_pension_publique(mixte, veuve, r, mari, ymd(2019, 12, 1), Cents{300'000});
+    }
+    const EngineParams params = quiet_params();
+    const AnnualScheduler scheduler = make_annual_scheduler(params, reference_legislation());
+    const SimulationOptions options{.seed = rng::Seed{1}, .last_year = 2022y, .validate = ValidateEachYear::Yes};
+    REQUIRE(simulate(prive, scheduler, options).has_value());
+    REQUIRE(simulate(mixte, scheduler, options).has_value());
+    REQUIRE(prive.size<Pensions>() == privees);
+    REQUIRE(mixte.size<Pensions>() == privees + 9);
+    std::size_t reversions = 0;
+    for (const PensionId r : prive.table<Pensions>().row_ids()) {
+        CHECK(prive.get<pensions::MonthlyAmount>()[r] == mixte.get<pensions::MonthlyAmount>()[r]);
+        CHECK(prive.get<pensions::BaseAmount>()[r] == mixte.get<pensions::BaseAmount>()[r]);
+        CHECK(prive.get<pensions::End>()[r] == mixte.get<pensions::End>()[r]);
+        reversions += prive.get<pensions::Kind>()[r] == PensionKind::Reversion ? 1U : 0U;
+    }
+    CHECK(reversions == 2);
+    CHECK(std::ranges::equal(prive.get<droits_reversion::Etat>(), mixte.get<droits_reversion::Etat>()));
+    CHECK(std::ranges::equal(prive.get<droits_reversion::ServiAnnee>(), mixte.get<droits_reversion::ServiAnnee>()));
+    // Ni revalorisées ni closes par les modules du privé.
+    for (std::size_t k = privees; k < mixte.size<Pensions>(); ++k) {
+        CHECK(mixte.get<pensions::MonthlyAmount>()[PensionId{static_cast<PensionId::rep>(k)}] == Cents{300'000});
+    }
+}

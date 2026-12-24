@@ -3,6 +3,7 @@
 // États et modalités des tables de population (SPEC.md § 4).
 // Valeurs explicites et figées : elles apparaîtront dans les sorties Parquet.
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 
@@ -71,11 +72,16 @@ enum class Upbringing : std::uint8_t {
     Raised = 1,
 };
 
-/// Régimes de retraite. J4 ajoutera le SRE et la CNRACL.
+/// Régimes de retraite. Un filtre est un `switch` exhaustif, ou un test positif sur le
+/// régime voulu ; jamais « pas le régime général, donc l'Agirc-Arrco ».
 enum class Regime : std::uint8_t {
     Rg = 1,
     AgircArrco = 2,  // complémentaire des salariés du privé (J3)
+    Sre = 3,         // service des retraites de l'État (J4)
+    Cnracl = 4,      // fonctionnaires territoriaux et hospitaliers (J4)
+    Rafp = 5,        // retraite additionnelle de la fonction publique, en points (J4)
 };
+inline constexpr std::array kRegimes{Regime::Rg, Regime::AgircArrco, Regime::Sre, Regime::Cnracl, Regime::Rafp};
 
 /// Type de pension.
 enum class PensionKind : std::uint8_t {

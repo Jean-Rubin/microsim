@@ -148,7 +148,7 @@ struct MinimumAmount : Column<Pensions, Cents> {};
 // législation, pas revalorisé : les montants revalorisés sont dans DroitsReversion.
 //
 // Pension Agirc-Arrco (J3, tâche 6) : conservée en points, elle est nulle dans ces trois
-// colonnes pour le régime général. Les montants sont recalculés chaque année avec la
+// colonnes pour les régimes en annuités. Les montants sont recalculés chaque année avec la
 // valeur du point, sans revalorisation de proche en proche : BaseAmount est sans la
 // majoration pour enfants, BaseAmountTauxPlein aussi sans la minoration, SurcoteAmount nul.
 struct Points : Column<Pensions, CentiPoints>, WriteOnce {};

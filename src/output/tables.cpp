@@ -164,30 +164,42 @@ void YearlyTables::add_year(const Population& pop, Year y) {
     for (std::size_t r = 0; r < pop.size<Pensions>(); ++r) {
         const PensionId id{static_cast<PensionId::rep>(r)};
         const PersonId p = pension_person[id];
-        // Mesures séparées par régime ; celles sans préfixe sont du régime général.
-        const bool rg = pension_regime[id] == Regime::Rg;
         const bool reversion = pension_kind[id] == PensionKind::Reversion;
+        const bool ouverte = pension_start[id] >= start && pension_start[id] < end;
+        const bool vivant = alive_end[p.value()] != 0;
         auto& c = m[cell_of(p)];
-        if (rg && pension_start[id] >= start && pension_start[id] < end) {
-            ++c[reversion ? ReversionsOpened : Departures];
+        // Mesures séparées par régime ; celles sans préfixe sont du régime général.
+        switch (pension_regime[id]) {
+            case Regime::Rg:
+                if (ouverte) {
+                    ++c[reversion ? ReversionsOpened : Departures];
+                }
+                if (vivant && reversion) {
+                    c[ReversionsInService] += amount[id] > Cents{0} ? 1 : 0;  // nulle : suspendue
+                    c[ReversionMonthlySum] += amount[id].value();
+                } else if (vivant) {
+                    ++c[PensionsInService];
+                    c[PensionMonthlySum] += amount[id].value();
+                }
+                break;
+            case Regime::AgircArrco:
+                if (ouverte && reversion) {
+                    ++c[AaReversionsOpened];
+                }
+                if (vivant && reversion) {
+                    c[AaReversionsInService] += pension_end[id] ? 0 : 1;
+                    c[AaReversionMonthlySum] += amount[id].value();
+                } else if (vivant) {
+                    ++c[AaPensionsInService];
+                    c[AaPensionMonthlySum] += amount[id].value();
+                }
+                break;
+            case Regime::Sre:
+            case Regime::Cnracl:
+            case Regime::Rafp:
+                break;  // pas encore de mesure (tâche 10 de J4)
         }
-        if (!rg && reversion && pension_start[id] >= start && pension_start[id] < end) {
-            ++c[AaReversionsOpened];
-        }
-        if (alive_end[p.value()] != 0) {
-            if (!rg && reversion) {
-                c[AaReversionsInService] += pension_end[id] ? 0 : 1;
-                c[AaReversionMonthlySum] += amount[id].value();
-            } else if (!rg) {
-                ++c[AaPensionsInService];
-                c[AaPensionMonthlySum] += amount[id].value();
-            } else if (reversion) {
-                c[ReversionsInService] += amount[id] > Cents{0} ? 1 : 0;  // nulle : suspendue
-                c[ReversionMonthlySum] += amount[id].value();
-            } else {
-                ++c[PensionsInService];
-                c[PensionMonthlySum] += amount[id].value();
-            }
+        if (vivant) {
             if (with_pensions_annual_) {
                 push_keys(pensions_annual_, keys_);
                 i32(pensions_annual_.columns[2]).push_back(static_cast<std::int32_t>(static_cast<int>(y)));
