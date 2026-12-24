@@ -473,7 +473,9 @@ void check_minimum_pair(std::uint32_t households, Year last) {
         INFO("personne " << i << ", née le " << std::chrono::year_month_day{x.birth} << ", pensions "
                          << x.servi_ref.pension.value() << " / " << x.servi_reform.pension.value() << ", ASPA "
                          << x.servi_ref.aspa.value() << " / " << x.servi_reform.aspa.value());
-        CHECK(ra[i].person == rb[i].person);  // départ planifié compris
+        // Départ planifié compris. Double parenthèse : clang 19 refuse un std::tuple comme
+        // opérande de Catch2.
+        CHECK((ra[i].person == rb[i].person));
         CHECK(ra[i].episodes == rb[i].episodes);
         CHECK(ra[i].droits == rb[i].droits);
         CHECK(ra[i].points == rb[i].points);

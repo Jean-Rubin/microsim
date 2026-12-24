@@ -346,7 +346,7 @@ La tâche 2 ne dépend de rien. Après la tâche 1, les branches 3-4 (moteur) et
       Les autres générations ont un écart nul. L'horizon s'arrête en 2070 : à partir de 1980, l'écart ne porte que sur une partie de la retraite. Population synthétique : ce tableau valide la chaîne, il ne chiffre pas une réforme.
     - **Écarts au droit** : aucun nouveau.
     - **Non-régression** : seule la référence de `compare` change. Colonnes ajoutées ; `linked` passe de 0 à 1 pour 29 personnes sur 246, désormais liées par l'ASPA. Toutes les autres valeurs sont identiques.
-    - **Vérification** : dev 305/305, tsan 264/264, release 307/307, Catala 82/82 dans les deux modes ; clang 19 : contrôle de syntaxe des fichiers modifiés. Un premier passage a échoué en dev : le nouveau test exigeait qu'une réversion baisse, ce qui n'arrive pas sur les 10³ personnes de la taille réduite sous sanitizers. La condition n'est plus exigée qu'à la taille de référence, 10⁴. CI à lancer, après autorisation de pousser.
+    - **Vérification** : dev 305/305, tsan 264/264, release 307/307, Catala 82/82 dans les deux modes ; clang 19 : contrôle de syntaxe des fichiers modifiés. Un premier passage a échoué en dev : le nouveau test exigeait qu'une réversion baisse, ce qui n'arrive pas sur les 10³ personnes de la taille réduite sous sanitizers. La condition n'est plus exigée qu'à la taille de référence, 10⁴. CI de `b543135` : gcc 14 vert, clang 19 en échec de compilation sur un test de cette tâche (comparaison de `std::tuple` dans un `CHECK`, comme à la tâche 6). Corrigé ; les 104 fichiers C++ passent le contrôle de syntaxe de clang 19 avec les en-têtes de gcc 14, ceux de la CI. Le contrôle précédent utilisait ceux de gcc 13, qui acceptent cette écriture.
 
 - [ ] **12. Mesures et clôture**
   - Garde-fou : simulation 2020-2070 à 10⁵ personnes, natif, 1 thread, `TauxPlein`, en **15 s** au plus (10,7 s à la fin de J2). Il laisse la place de `ValeurOption` sous l'objectif de 30 s (SPEC.md § 8.3). `HasardCale` est mesuré à part.
@@ -369,7 +369,7 @@ La tâche 2 ne dépend de rien. Après la tâche 1, les branches 3-4 (moteur) et
     - **Levier suivant**, non fait puisque le garde-fou est tenu : un arrondi de la valeur d'achat du point est refait à chaque ligne, alors qu'il ne dépend que de l'année.
     - **Profil `perf`** : `scripts/perf-buckets.py` ignorait les modules Catala de J3 ; il les compte et donne la part de l'adaptateur par famille (17 % au plus, pour un seuil de 1/3).
     - **Relecture** : SPEC.md § 7.3, 8.3 et 9 (personnes liées), README.md, EAD-015 (une phrase contredisait les barèmes de J3).
-    - **Reste** : la CI, à lancer après autorisation de pousser.
+    - **Reste** : une CI verte ; clang 19 échouait sur `b543135` (tâche 11).
 
 ## Bilan de clôture (24 décembre 2026, sous réserve de la CI)
 
