@@ -48,6 +48,8 @@ struct Couple {
     Couple()
         : mari{add_person(pop, add_household(pop), ymd(1945, 3, 10), ymd(2021, 5, 15), Sex::Male)},
           veuve{add_person(pop, add_household(pop), ymd(1950, 3, 10))} {
+        add_episode(pop, mari, ymd(2010, 1, 1), ymd(2021, 5, 15), EpisodeState::Retirement, Cents{0});
+        add_episode(pop, veuve, ymd(2021, 3, 1), std::nullopt, EpisodeState::Retirement, Cents{0});
         add_pension(pop, mari, ymd(2010, 1, 1), Cents{100'000});
         add_pension_agirc_arrco(pop, mari, ymd(2010, 1, 1), CentiPoints{30'000}, Cents{40'000});
         add_pension(pop, veuve, ymd(2021, 3, 1), Cents{80'000});
@@ -122,6 +124,7 @@ TEST_CASE("régimes : une pension publique n'entre dans aucune mesure du privé"
     };
     // Le mari est mort : seules les pensions de la veuve sont en service.
     CHECK(somme("departures") == 1);
+    CHECK(somme("pensions_opened") == 1);
     CHECK(somme("pension_monthly_sum") == 80'000);
     CHECK(somme("reversion_monthly_sum") == 54'000);
     CHECK(somme("aa_pensions_in_service") == 1);
@@ -134,6 +137,32 @@ TEST_CASE("régimes : une pension publique n'entre dans aucune mesure du privé"
 
     const macro::IndicesMacro indices{test_hypotheses(), Year{2019}, Year{2023}};
     CHECK(cumul_2021(prive.pop, indices) == cumul_2021(mixte.pop, indices));
+}
+
+TEST_CASE("mesures : le départ et l'effet au régime général sont comptés chacun son année",
+          "[fast][output][effet_rg]") {
+    Population pop{2022y};
+    const PersonId p = add_person(pop, add_household(pop), ymd(1958, 3, 10));
+    add_episode(pop, p, ymd(2020, 5, 1), std::nullopt, EpisodeState::Retirement, Cents{0});
+    add_pension_publique(pop, p, Regime::Sre, p, ymd(2020, 5, 1), Cents{150'000});
+    add_pension(pop, p, ymd(2021, 4, 1), Cents{80'000});
+    const auto mesures = [&](Year y) {
+        YearlyTables t{RunKeys{.scenario = "essai"}, false};
+        t.add_year(pop, y);
+        const auto somme = [&](const char* nom) {
+            const auto& colonnes = t.aggregates().columns;
+            const auto col = std::ranges::find(colonnes, std::string{nom}, &ColumnData::name);
+            REQUIRE(col != colonnes.end());
+            std::int64_t s = 0;
+            for (const std::int64_t x : std::get<Int64Data>(col->values).v) {
+                s += x;
+            }
+            return s;
+        };
+        return std::pair{somme("departures"), somme("pensions_opened")};
+    };
+    CHECK((mesures(2020y) == std::pair<std::int64_t, std::int64_t>{1, 0}));
+    CHECK((mesures(2021y) == std::pair<std::int64_t, std::int64_t>{0, 1}));
 }
 
 TEST_CASE("régimes : invariants d'une pension publique", "[fast][output][population]") {

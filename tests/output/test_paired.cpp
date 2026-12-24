@@ -92,11 +92,12 @@ struct Branch {
     }
 };
 
-/// Extraits par personne, PlannedRetirement mis à part.
+/// Extraits par personne, dates planifiées (départ et effet) mises à part.
 std::vector<PersonRecord> records_without_plan(const Population& pop) {
     auto r = person_records(pop);
     for (PersonRecord& x : r) {
         std::get<5>(x.person) = std::nullopt;
+        std::get<6>(x.person) = std::nullopt;
     }
     return r;
 }
@@ -962,6 +963,71 @@ TEST_CASE("écarts appariés : populations non appariables et calendrier", "[fas
     CHECK(age_in_months(ymd(1965, 6, 15), ymd(2028, 7, 1)) == 756);
     CHECK(age_in_months(ymd(1965, 6, 15), ymd(2028, 6, 14)) == 755);
     CHECK(age_in_months(ymd(1965, 6, 15), ymd(2028, 6, 15)) == 756);
+}
+
+TEST_CASE("écarts appariés : effet au régime général distinct du départ", "[fast][paired][effet_rg]") {
+    // Née le 15/9/1965, partie le 1/11/2022 avec une pension publique posée à la main ; droits
+    // complets au régime général. Taux plein à l'âge d'ouverture : 63 ans dans la référence
+    // (LFSS 2026), un an de plus dans la réforme. Même départ, donc mêmes épisodes : seul l'effet
+    // au régime général est décalé.
+    const EngineParams params = quiet_params();
+    Population pop{2023y};
+    const PersonId p = add_person(pop, add_household(pop), ymd(1965, 9, 15), std::nullopt, Sex::Female);
+    add_episode(pop, p, ymd(1980, 1, 1), ymd(2022, 11, 1), EpisodeState::EmploymentFpActive, Cents{3'000'000});
+    add_episode(pop, p, ymd(2022, 11, 1), std::nullopt, EpisodeState::Retirement, Cents{0});
+    add_pension_publique(pop, p, Regime::Sre, p, ymd(2022, 11, 1), Cents{200'000});
+    auto replayed = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, reference_legislation(), params.departure,
+                                   rng::Seed{0}, rng::Replication{0});
+    REQUIRE(replayed.has_value());
+    const TestLegislation reform_law{aod_plus_12_months()};
+    const auto ecarts = [&](Year last_year) {
+        Branch ref{*replayed, reference_legislation()};
+        Branch reform{*replayed, reform_law.context()};
+        ref.run_until(params, reference_legislation(), last_year);
+        reform.run_until(params, reform_law.context(), last_year);
+        const PairingSpec spec{2023y, last_year, reform_scope(aod_plus_12_months()), reference_legislation().indices};
+        auto r = pair_individuals(ref.pop, reform.pop, ref.cumul, reform.cumul, {}, spec);
+        REQUIRE(r.has_value());
+        REQUIRE(r->size() == 1);
+        return r->front();
+    };
+    const PairedPerson x = ecarts(2031y);
+    CHECK(x.departure_ref == ymd(2022, 11, 1));
+    CHECK(x.departure_reform == ymd(2022, 11, 1));
+    CHECK(x.effet_rg_ref == ymd(2028, 10, 1));
+    CHECK(x.effet_rg_reform == ymd(2029, 10, 1));
+    CHECK(x.pension_liq_ref.has_value());
+    CHECK(x.pension_liq_reform.has_value());
+    CHECK(x.divergence_kind == DivergenceKind::LegislationOnly);
+    CHECK(x.divergence == ymd(2028, 10, 1));
+    CHECK(x.servi_ref.pension > x.servi_reform.pension);
+    CHECK(x.emploi_ref == x.emploi_reform);
+
+    // Horizon entre les deux effets : partie dans les deux scénarios, liquidée dans un seul.
+    // Les moyennes et les sommes de la pension ne portent que sur les pensions ouvertes.
+    const PairedPerson y = ecarts(2028y);
+    CHECK(y.effet_rg_ref == ymd(2028, 10, 1));
+    CHECK_FALSE(y.effet_rg_reform.has_value());
+    CHECK_FALSE(y.pension_liq_reform.has_value());
+    const std::vector<PairedPerson> deux{x, y};
+    const auto m = generation_means(deux);
+    const auto liq = static_cast<std::size_t>(Indicator::PensionLiq);
+    REQUIRE(m.front().reform.at(liq).has_value());
+    CHECK(*m.front().reform.at(liq) == static_cast<double>(x.pension_liq_reform->value()));
+    const TableData t = paired_aggregates_table(deux, PairedKeys{.reform = "aod", .reference = "ref"});
+    const auto somme = [&](const char* nom) {
+        const auto col = std::ranges::find(t.columns, std::string{nom}, &ColumnData::name);
+        REQUIRE(col != t.columns.end());
+        REQUIRE(t.rows() == 1);
+        return std::get<Int64Data>(col->values).v.front();
+    };
+    CHECK(somme("departed_both") == 2);
+    CHECK(somme("with_pension_rg_ref") == 2);
+    CHECK(somme("with_pension_rg_reforme") == 1);
+    CHECK(somme("with_pension_rg_both") == 1);
+    CHECK(somme("sum_pension_liq_ref") == 2 * x.pension_liq_ref->value());
+    CHECK(somme("sum_pension_liq_reforme") == x.pension_liq_reform->value());
+    CHECK(somme("sum_delta_pension_liq") == x.pension_liq_reform->value() - x.pension_liq_ref->value());
 }
 
 TEST_CASE("Monte Carlo : statistiques calculées à la main", "[fast][paired]") {

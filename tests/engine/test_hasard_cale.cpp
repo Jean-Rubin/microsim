@@ -71,6 +71,8 @@ std::vector<std::optional<Date>> plan(const Population& pop, const DeparturePara
                                 YearContext{.year = annee - years{1}, .seed = seed, .replication = rep});
     REQUIRE(copy.size<LegislationLog>() == pop.size<LegislationLog>());
     const auto planned = copy.get<persons::PlannedRetirement>();
+    // Sans pension publique, l'effet au régime général est le jour du départ, décote comprise.
+    CHECK(std::ranges::equal(planned, copy.get<persons::PlannedEffetRg>()));
     return {planned.begin(), planned.end()};
 }
 

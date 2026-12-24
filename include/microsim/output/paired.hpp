@@ -172,7 +172,9 @@ struct PairedPerson {
 
     std::optional<Date> departure_ref;  ///< premier épisode Retirement
     std::optional<Date> departure_reform;
-    std::optional<Cents> pension_liq_ref;  ///< montant à la date d'effet, euros constants
+    std::optional<Date> effet_rg_ref;  ///< effet de la pension propre du régime général, au départ ou après
+    std::optional<Date> effet_rg_reform;
+    std::optional<Cents> pension_liq_ref;  ///< montant à cette date, euros constants ; absent sans elle
     std::optional<Cents> pension_liq_reform;
     Servi servi_ref;
     Servi servi_reform;
@@ -280,7 +282,7 @@ enum class Indicator : std::uint8_t {
     PensionCumul,        ///< régime général, droit propre, cumul par tête, centimes d'euros constants
     JoursEmploi,         ///< jours d'emploi par tête
     AgeDepartureMonths,  ///< âge au départ en mois, parmi les partants du scénario
-    PensionLiq,          ///< pension à la liquidation, centimes constants, parmi les partants
+    PensionLiq,          ///< pension RG à la liquidation, centimes constants, parmi ceux qui en ont une
     ReversionCumul,      ///< régime général ; comme PensionCumul, de même que les suivants
     AaPensionCumul,      ///< Agirc-Arrco, droit propre
     AaReversionCumul,
@@ -292,7 +294,8 @@ inline constexpr std::size_t kIndicatorCount = 9;
 [[nodiscard]] std::string_view indicator_name(Indicator i) noexcept;
 
 /// Moyennes d'une génération, ou d'un sexe dans une génération, dans une réplication. Indicateurs conditionnels
-/// (âge au départ, pension à la liquidation) absents si le scénario n'a aucun partant.
+/// absents si le scénario n'a aucun partant (âge au départ), ou aucune pension du régime
+/// général (pension à la liquidation).
 struct GenerationMeans {
     Year generation;
     std::optional<Sex> sex;  ///< absent : les deux sexes ensemble

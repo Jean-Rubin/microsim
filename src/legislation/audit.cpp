@@ -139,7 +139,7 @@ void audit_pensions_agirc_arrco(const Population& pop, const ContexteRg& ctx, Au
             continue;
         }
         if (r.is_valid() != x.agirc_arrco.has_value()) {
-            signaler(x.person, x.effet);
+            signaler(x.person, x.effet_rg);
             continue;
         }
         if (!r.is_valid()) {
@@ -147,13 +147,13 @@ void audit_pensions_agirc_arrco(const Population& pop, const ContexteRg& ctx, Au
         }
         const PensionAgircArrco lue{pn.get<pensions::Points>()[r], pn.get<pensions::Coefficient>()[r],
                                     pn.get<pensions::PointsMajoration>()[r]};
-        if (lue != x.agirc_arrco->pension || pn.get<pensions::Start>()[r] != x.effet ||
+        if (lue != x.agirc_arrco->pension || pn.get<pensions::Start>()[r] != x.effet_rg ||
             pn.get<pensions::AmountAtStart>()[r] != x.agirc_arrco->montants.total) {
-            signaler(x.person, x.effet);
+            signaler(x.person, x.effet_rg);
         }
         const auto& d = death[x.person];
         const Year derniere = d ? std::min(as_of_year, year_of(*d)) : as_of_year;
-        par_annee[std::max(derniere, year_of(x.effet))].emplace_back(r, x.agirc_arrco->pension);
+        par_annee[std::max(derniere, year_of(x.effet_rg))].emplace_back(r, x.agirc_arrco->pension);
     }
     // Pension sans liquidation correspondante au régime général.
     for (const PensionId r : ligne_de) {
@@ -451,7 +451,7 @@ void audit_reversions_agirc_arrco(const Population& pop, const ContexteRg& ctx, 
     PensionsPropresAgircArrco propres{n};
     for (const PensionsLiquidees& x : liquidations.pensions) {
         if (x.agirc_arrco) {
-            propres.ajouter(x.person, {x.effet, x.agirc_arrco->pension});
+            propres.ajouter(x.person, {x.effet_rg, x.agirc_arrco->pension});
         }
     }
     const ResultatReversionsAgircArrco r = liquider_reversions_agirc_arrco(ctx, faits, droits, propres, dates);
@@ -582,6 +582,59 @@ void audit_allocations(const Population& pop, const ContexteRg& ctx, const Episo
     }
 }
 
+/// Pensions que l'audit ne sait pas encore recalculer : il les signale, plutôt que de les
+/// passer sous silence (tâches 6 et 8 de J4).
+bool est_non_verifiee(Regime r) noexcept {
+    switch (r) {
+        case Regime::Rg:
+        case Regime::AgircArrco: return false;
+        case Regime::Sre:
+        case Regime::Cnracl:
+        case Regime::Rafp: return true;
+    }
+    std::unreachable();
+}
+
+/// Retraités vivants sans pension du régime général, alors qu'ils y avaient le taux plein le
+/// 1er janvier de la dernière année passée. À cette date, le module de départ connaissait
+/// déjà tout ce que lit cette liquidation : l'effet aurait dû avoir lieu dans l'année.
+void audit_effets_oublies(const Population& pop, const ContexteRg& ctx, const EpisodeColumns& ep,
+                          const GroupIndex<PersonId, EpisodeId>& ep_groups, const FaitsDroitsPropres& droits,
+                          std::span<const std::optional<Date>> effet_rg, std::vector<AuditFinding>& out) {
+    const auto death = pop.get<persons::DeathDate>();
+    const Year annee = pop.first_unsimulated_year() - std::chrono::years{1};
+    const Date jan1 = first_day_of(annee);
+    std::vector<PersonId> en_attente;
+    for (const PersonId p : pop.table<Persons>().row_ids()) {
+        const std::optional<Date> depart = date_de_depart(ep, ep_groups[p]);
+        if (!death[p] && depart && *depart < jan1 && !effet_rg[p.value()]) {
+            en_attente.push_back(p);
+        }
+    }
+    LotEnfantsRg enfants;
+    for (const PersonId p : en_attente) {
+        enfants.ajouter(droits.familles, p, jan1);
+    }
+    std::vector<unsigned char> failed(pop.size<Persons>(), 0);
+    record(enfants.executer(ctx), enfants, annee, failed, out);
+    LotLiquidationRg liq;
+    for (std::size_t i = 0; i < en_attente.size(); ++i) {
+        const PersonId p = en_attente[i];
+        if (failed[p.value()] == 0) {
+            liq.ouvrir(p, droits.birth[p], jan1, enfants.total(i));
+            liq.carriere(droits.dr, droits.droits_de[p]);
+            liq.fermer();
+        }
+    }
+    record(liq.executer(ctx), liq, annee, failed, out);
+    for (std::size_t k = 0; k < liq.size(); ++k) {
+        if (failed[liq.person(k).value()] == 0 && liq.statut(k) == StatutLiquidation::Liquidee &&
+            liq.trimestres_decote(k) == Trimestres{0}) {
+            out.push_back({AuditKind::EffetRgMismatch, liq.person(k), annee});
+        }
+    }
+}
+
 }  // namespace
 
 std::vector<AuditFinding> audit_legislation(const Population& pop, const ContexteRg& ctx, AuditScope scope) {
@@ -599,6 +652,15 @@ std::vector<AuditFinding> audit_legislation(const Population& pop, const Context
 
     const auto birth = pop.get<persons::BirthDate>();
     const auto death = pop.get<persons::DeathDate>();
+
+    // Clôture du compte au régime général : l'effet de la pension propre, sinon le décès.
+    std::vector<std::optional<Date>> effet_rg(n);
+    for (const PensionId r : pop.table<Pensions>().row_ids()) {
+        if (pop.get<pensions::Regime>()[r] == Regime::Rg &&
+            pop.get<pensions::Kind>()[r] == PensionKind::DroitPropre) {
+            effet_rg[pop.get<pensions::Person>()[r].value()] = pop.get<pensions::Start>()[r];
+        }
+    }
 
     // 1. Droits : un lot par année, rempli personne par personne.
     Year first = as_of_year;
@@ -618,7 +680,8 @@ std::vector<AuditFinding> audit_legislation(const Population& pop, const Context
                 continue;
             }
             const auto k = static_cast<std::size_t>(static_cast<int>(y) - static_cast<int>(first));
-            lots[k].ajouter(p, bilan(ep, ep_groups[p], fenetre_acquisition(y, cloture_du_compte(date_de_depart(ep, ep_groups[p]), death[p]))));
+            const Fenetre retenue = fenetre_acquisition(y, cloture_du_compte(effet_rg[p.value()], death[p]));
+            lots[k].ajouter(p, bilan(ep, ep_groups[p], retenue));
             rows_of_lot[k].push_back(r);
         }
     }
@@ -673,6 +736,9 @@ std::vector<AuditFinding> audit_legislation(const Population& pop, const Context
             pensions.push_back(r);
             departs.push_back({pn_person[r], pn_start[r]});
         }
+        if (in_scope(year_of(pn_start[r])) && est_non_verifiee(pn_regime[r])) {
+            out.push_back({AuditKind::PensionNonVerifiee, pn_person[r], year_of(pn_start[r])});
+        }
     }
     const ResultatLiquidations liquidations = liquider_droits_propres(ctx, droits, departs);
     for (const EchecLiquidation& e : liquidations.echecs) {
@@ -681,7 +747,7 @@ std::vector<AuditFinding> audit_legislation(const Population& pop, const Context
         for (const PensionsLiquidees& x : liquidations.pensions) {
             if (x.person == p || !p.is_valid()) {
                 out.push_back({refus ? AuditKind::LiquidationRefusee : AuditKind::Echec, x.person,
-                               refus ? year_of(x.effet) : as_of_year});
+                               refus ? year_of(x.effet_rg) : as_of_year});
             }
         }
     }
@@ -691,8 +757,18 @@ std::vector<AuditFinding> audit_legislation(const Population& pop, const Context
         amount[i] = x.rg;
         failed[x.person.value()] = x.valide ? 0 : 1;
         if (x.valide && x.rg.total != pn_amount_at_start[pensions[i]]) {
-            out.push_back({AuditKind::PensionAtStartMismatch, x.person, year_of(x.effet)});
+            out.push_back({AuditKind::PensionAtStartMismatch, x.person, year_of(x.effet_rg)});
         }
+        // Un effet différé attend le taux plein. L'année du départ, il a été planifié sur une
+        // carrière en partie projetée, que les faits ont pu démentir ; ensuite, non.
+        const std::optional<Date> depart = date_de_depart(ep, ep_groups[x.person]);
+        if (x.valide && depart && year_of(*depart) < year_of(x.effet_rg) && x.rg.base != x.rg.base_taux_plein) {
+            out.push_back({AuditKind::EffetRgMismatch, x.person, year_of(x.effet_rg)});
+        }
+    }
+    // Effets oubliés : seule la dernière année est vérifiée, les autres l'ont été en leur temps.
+    if (!scope.year || *scope.year == as_of_year - std::chrono::years{1}) {
+        audit_effets_oublies(pop, ctx, ep, ep_groups, droits, effet_rg, out);
     }
     audit_pensions_agirc_arrco(pop, ctx, scope, liquidations.pensions, out);
     Year earliest = as_of_year;

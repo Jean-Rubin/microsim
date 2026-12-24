@@ -14,7 +14,9 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <chrono>
+#include <optional>
 
 namespace microsim::testing {
 
@@ -49,8 +51,10 @@ public:
     }
 
     /// Départ de p au 1er du mois m (0 à 11) de `annee`, droits arrêtés au 31
-    /// décembre précédent et situation en cours prolongée.
-    [[nodiscard]] IssueNaive essayer(const legislation::ContexteRg& ctx, PersonId p, Year annee, int m) const {
+    /// décembre précédent et situation en cours prolongée. Avec `depart` : personne déjà
+    /// partie, ou qui part ce jour-là ; rien n'est acquis ensuite.
+    [[nodiscard]] IssueNaive essayer(const legislation::ContexteRg& ctx, PersonId p, Year annee, int m,
+                                     std::optional<Date> depart = std::nullopt) const {
         const Date debut = first_day_of(annee);
         const Date d = first_of_month_plus(debut, std::chrono::months{m});
         const EpisodeColumns ep{pop_->get<episodes::Start>(), pop_->get<episodes::End>(),
@@ -61,7 +65,10 @@ public:
         legislation::LotAcquisitionRg acq;
         acq.commencer(ctx, annee);
         // Compte arrêté au 1er janvier, avril, juillet ou octobre.
-        const Date arret = first_of_month_plus(debut, std::chrono::months{m / 3 * 3});
+        Date arret = first_of_month_plus(debut, std::chrono::months{m / 3 * 3});
+        if (depart && *depart < arret) {
+            arret = std::max(debut, *depart);
+        }
         const BilanAnnuel b = bilan(ep, ep_groups_[p], Fenetre{debut, arret});
         if (arret > debut && b.actif()) {
             acq.ajouter(p, b);

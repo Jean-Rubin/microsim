@@ -682,13 +682,13 @@ std::expected<std::vector<PairedPerson>, std::string> pair_individuals(
     };
     const Fenetre horizon{t0_start, first_day_of(spec.last_year + years{1})};
 
-    const auto liquidation = [&](const Population& pop, std::span<const PensionId> rows) -> std::optional<Cents> {
-        const std::optional<PensionId> r = rg_pension(pop, rows);
-        if (!r) {
-            return std::nullopt;
+    const auto liquidation = [&](const Population& pop, std::span<const PensionId> rows, std::optional<Date>& effet,
+                                 std::optional<Cents>& montant) {
+        if (const std::optional<PensionId> r = rg_pension(pop, rows)) {
+            effet = pop.get<pensions::Start>()[*r];
+            montant = macro::en_euros_constants(pop.get<pensions::AmountAtStart>()[*r],
+                                                spec.indices->prix(year_of(*effet)));
         }
-        const Date s = pop.get<pensions::Start>()[*r];
-        return macro::en_euros_constants(pop.get<pensions::AmountAtStart>()[*r], spec.indices->prix(year_of(s)));
     };
 
     std::vector<PairedPerson> out;
@@ -707,8 +707,8 @@ std::expected<std::vector<PairedPerson>, std::string> pair_individuals(
         x.link = vises.link[i];
         x.departure_ref = first_retirement(ca, ep_a[p]);
         x.departure_reform = first_retirement(cb, ep_b[p]);
-        x.pension_liq_ref = liquidation(ref, pn_a[p]);
-        x.pension_liq_reform = liquidation(reform, pn_b[p]);
+        liquidation(ref, pn_a[p], x.effet_rg_ref, x.pension_liq_ref);
+        liquidation(reform, pn_b[p], x.effet_rg_reform, x.pension_liq_reform);
         x.servi_ref = servi(cumul_ref, i);
         x.servi_reform = servi(cumul_reform, i);
         x.emploi_ref = employment_days(bilan(ca, ep_a[p], horizon));
@@ -795,6 +795,8 @@ TableData paired_individuals_table(std::span<const PairedPerson> paired, const P
         DepRef,
         DepReform,
         DeltaDep,
+        EffetRef,
+        EffetReform,
         LiqRef,
         LiqReform,
         DeltaLiq,
@@ -831,6 +833,8 @@ TableData paired_individuals_table(std::span<const PairedPerson> paired, const P
     t.columns.push_back(nullable(date_col("departure_ref")));
     t.columns.push_back(nullable(date_col("departure_reforme")));
     t.columns.push_back(nullable(int32_col("delta_departure_months")));
+    t.columns.push_back(nullable(date_col("effet_rg_ref")));
+    t.columns.push_back(nullable(date_col("effet_rg_reforme")));
     t.columns.push_back(nullable(int64_col("pension_liq_ref")));
     t.columns.push_back(nullable(int64_col("pension_liq_reforme")));
     t.columns.push_back(nullable(int64_col("delta_pension_liq")));
@@ -865,6 +869,8 @@ TableData paired_individuals_table(std::span<const PairedPerson> paired, const P
             delta_dep = months_between(*x.departure_ref, *x.departure_reform);
         }
         push_opt(c[DeltaDep], i32(c[DeltaDep]), delta_dep, [](std::int32_t v) { return v; });
+        push_opt(c[EffetRef], d32(c[EffetRef]), x.effet_rg_ref, as_date);
+        push_opt(c[EffetReform], d32(c[EffetReform]), x.effet_rg_reform, as_date);
         push_opt(c[LiqRef], i64(c[LiqRef]), x.pension_liq_ref, as_cents);
         push_opt(c[LiqReform], i64(c[LiqReform]), x.pension_liq_reform, as_cents);
         std::optional<Cents> delta_liq;
@@ -907,6 +913,9 @@ enum AggMeasure : std::size_t {
     AgeDepartureRef,
     AgeDepartureReform,
     DeltaDepartureMonths,
+    WithPensionRgRef,
+    WithPensionRgReform,
+    WithPensionRgBoth,
     PensionLiqRef,
     PensionLiqReform,
     DeltaPensionLiq,
@@ -941,9 +950,12 @@ constexpr std::array<std::string_view, kAggCount> kAggNames{
     "sum_age_departure_months_ref",     // âge au départ, mois révolus, parmi departed_ref
     "sum_age_departure_months_reforme", // parmi departed_reforme
     "sum_delta_departure_months",       // écart de date de départ, parmi departed_both
-    "sum_pension_liq_ref",              // pension à la liquidation, centimes constants, parmi departed_ref
-    "sum_pension_liq_reforme",          // parmi departed_reforme
-    "sum_delta_pension_liq",            // parmi departed_both
+    "with_pension_rg_ref",              // pension propre du régime général ouverte : au départ, ou plus tard
+    "with_pension_rg_reforme",
+    "with_pension_rg_both",             // dans les deux scénarios
+    "sum_pension_liq_ref",              // pension à la liquidation, centimes constants, parmi with_pension_rg_ref
+    "sum_pension_liq_reforme",          // parmi with_pension_rg_reforme
+    "sum_delta_pension_liq",            // parmi with_pension_rg_both
     "sum_pension_cumul_ref",            // droit propre cumulé sur l'horizon, centimes constants
     "sum_pension_cumul_reforme",
     "with_reversion_ref",               // personnes à qui une réversion a été servie sur l'horizon
@@ -1020,18 +1032,27 @@ TableData paired_aggregates_table(std::span<const PairedPerson> paired, const Pa
         if (x.departure_ref) {
             ++m[DepartedRef];
             m[AgeDepartureRef] += age_in_months(x.birth, *x.departure_ref);
-            m[PensionLiqRef] += x.pension_liq_ref.value_or(Cents{0}).value();
         }
         if (x.departure_reform) {
             ++m[DepartedReform];
             m[AgeDepartureReform] += age_in_months(x.birth, *x.departure_reform);
-            m[PensionLiqReform] += x.pension_liq_reform.value_or(Cents{0}).value();
         }
         if (x.departure_ref && x.departure_reform) {
             ++m[DepartedBoth];
             m[DeltaDepartureMonths] += months_between(*x.departure_ref, *x.departure_reform);
-            m[DeltaPensionLiq] +=
-                (x.pension_liq_reform.value_or(Cents{0}) - x.pension_liq_ref.value_or(Cents{0})).value();
+        }
+        // À part : une personne partie peut attendre encore sa pension du régime général.
+        if (x.pension_liq_ref) {
+            ++m[WithPensionRgRef];
+            m[PensionLiqRef] += x.pension_liq_ref->value();
+        }
+        if (x.pension_liq_reform) {
+            ++m[WithPensionRgReform];
+            m[PensionLiqReform] += x.pension_liq_reform->value();
+        }
+        if (x.pension_liq_ref && x.pension_liq_reform) {
+            ++m[WithPensionRgBoth];
+            m[DeltaPensionLiq] += (*x.pension_liq_reform - *x.pension_liq_ref).value();
         }
     }
     for (std::size_t g = 0; g < generations; ++g) {
@@ -1076,12 +1097,17 @@ std::vector<GenerationMeans> generation_means(std::span<const PairedPerson> pair
     struct Sums {
         std::int64_t persons = 0;
         std::array<std::int64_t, 2> departed{};
+        std::array<std::int64_t, 2> liquidated{};
         std::array<Valeurs, 2> sum{};
     };
     const auto rang = [](Indicator i) { return static_cast<std::size_t>(i); };
-    // Indicateurs calculés parmi les partants du scénario ; les autres, sur tous.
-    const auto parmi_partants = [&](std::size_t k) {
-        return k == rang(Indicator::AgeDepartureMonths) || k == rang(Indicator::PensionLiq);
+    // Âge au départ : parmi les partants du scénario ; pension à la liquidation : parmi ceux
+    // dont la pension du régime général est ouverte ; les autres indicateurs, sur tous.
+    const auto effectif_de = [&](const Sums& g, std::size_t s, std::size_t k) {
+        if (k == rang(Indicator::AgeDepartureMonths)) {
+            return g.departed[s];
+        }
+        return k == rang(Indicator::PensionLiq) ? g.liquidated[s] : g.persons;
     };
     const auto valeurs = [&](const PairedPerson& x, const Servi& servi, Jours emploi, std::optional<Date> depart,
                              std::optional<Cents> liquidation) {
@@ -1095,8 +1121,8 @@ std::vector<GenerationMeans> generation_means(std::span<const PairedPerson> pair
         v[rang(Indicator::JoursEmploi)] = emploi.value();
         if (depart) {
             v[rang(Indicator::AgeDepartureMonths)] = age_in_months(x.birth, *depart);
-            v[rang(Indicator::PensionLiq)] = liquidation.value_or(Cents{0}).value();
         }
+        v[rang(Indicator::PensionLiq)] = liquidation.value_or(Cents{0}).value();
         return v;
     };
     // Rang 0 : les deux sexes ; puis code(sexe) + 1.
@@ -1106,11 +1132,13 @@ std::vector<GenerationMeans> generation_means(std::span<const PairedPerson> pair
             valeurs(x, x.servi_ref, x.emploi_ref, x.departure_ref, x.pension_liq_ref),
             valeurs(x, x.servi_reform, x.emploi_reform, x.departure_reform, x.pension_liq_reform)};
         const std::array<bool, 2> parti{x.departure_ref.has_value(), x.departure_reform.has_value()};
+        const std::array<bool, 2> liquide{x.pension_liq_ref.has_value(), x.pension_liq_reform.has_value()};
         for (const std::size_t groupe : {std::size_t{0}, static_cast<std::size_t>(code(x.sex)) + 1}) {
             Sums& g = by_generation[{x.generation, groupe}];
             ++g.persons;
             for (std::size_t s = 0; s < 2; ++s) {
                 g.departed[s] += parti[s] ? 1 : 0;
+                g.liquidated[s] += liquide[s] ? 1 : 0;
                 for (std::size_t k = 0; k < kIndicatorCount; ++k) {
                     g.sum[s][k] += v[s][k];
                 }
@@ -1128,7 +1156,7 @@ std::vector<GenerationMeans> generation_means(std::span<const PairedPerson> pair
         for (std::size_t s = 0; s < 2; ++s) {
             auto& dst = s == 0 ? m.ref : m.reform;
             for (std::size_t k = 0; k < kIndicatorCount; ++k) {
-                const std::int64_t effectif = parmi_partants(k) ? g.departed[s] : g.persons;
+                const std::int64_t effectif = effectif_de(g, s, k);
                 if (effectif > 0) {
                     dst[k] = static_cast<double>(g.sum[s][k]) / static_cast<double>(effectif);
                 }

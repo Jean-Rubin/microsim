@@ -9,6 +9,7 @@
 #include "microsim/population/validate.hpp"
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <chrono>
 #include <optional>
@@ -202,19 +203,51 @@ TEST_CASE("validate_droits : années de services publics", "[fast][population][f
     }
 }
 
-TEST_CASE("validate_droits : une pension RG de droit propre par épisode de retraite", "[fast][population]") {
+TEST_CASE("validate_droits : au moins une pension de base au départ, aucune avant", "[fast][population]") {
+    const Date depart = ymd(2017, 3, 1);
     SECTION("pas de pension") {
         Fixture f{false};
         f.worker_droits(1998, 2019);
         CHECK(validate_droits(f.pop) ==
               std::vector<Violation>{{InvariantId::RetirementWithoutPension, f.retirement}});
     }
-    SECTION("pension à une autre date que le début de la retraite") {
+    SECTION("pension du régime général après le départ, sans autre pension") {
         Fixture f{true, ymd(2017, 4, 1)};
         f.worker_droits(1998, 2019);
         CHECK(validate_droits(f.pop) ==
+              std::vector<Violation>{{InvariantId::RetirementWithoutPension, f.retirement}});
+    }
+    SECTION("pensions avant le départ") {
+        Fixture f{true, ymd(2017, 2, 1)};
+        f.worker_droits(1998, 2019);
+        CHECK(validate_droits(f.pop) ==
               std::vector<Violation>{{InvariantId::RetirementWithoutPension, f.retirement},
-                                     {InvariantId::PensionWithoutRetirement, f.pension}});
+                                     {InvariantId::PensionWithoutRetirement, f.pension},
+                                     {InvariantId::PensionWithoutRetirement, f.pension_aa}});
+    }
+    SECTION("pension publique au départ, régime général plus tard ou pas encore") {
+        const Regime regime = GENERATE(Regime::Sre, Regime::Cnracl);
+        const bool rg = GENERATE(true, false);
+        Fixture f{rg, ymd(2019, 6, 1)};
+        f.worker_droits(1998, 2019);
+        add_pension_publique(f.pop, f.retiree, regime, f.retiree, depart, Cents{120'000});
+        CHECK(validate(f.pop).empty());
+        CHECK(validate_droits(f.pop).empty());
+    }
+    SECTION("au départ, ni une réversion publique ni la RAFP ne suffisent") {
+        Fixture f{true, ymd(2019, 6, 1)};
+        f.worker_droits(1998, 2019);
+        add_pension_publique(f.pop, f.retiree, Regime::Rafp, f.retiree, depart, Cents{10'000});
+        add_pension_publique(f.pop, f.retiree, Regime::Sre, f.worker, depart, Cents{120'000});
+        CHECK(validate_droits(f.pop) ==
+              std::vector<Violation>{{InvariantId::RetirementWithoutPension, f.retirement}});
+    }
+    SECTION("pension publique avant le départ") {
+        Fixture f;
+        f.worker_droits(1998, 2019);
+        const PensionId sre =
+            add_pension_publique(f.pop, f.retiree, Regime::Sre, f.retiree, ymd(2017, 2, 1), Cents{120'000});
+        CHECK(validate_droits(f.pop) == std::vector<Violation>{{InvariantId::PensionWithoutRetirement, sre}});
     }
     SECTION("pension sans épisode de retraite") {
         Fixture f;
@@ -244,6 +277,8 @@ TEST_CASE("validate_droits : une pension Agirc-Arrco par pension RG d'une person
     SECTION("sans pension du régime général") {
         const PensionId extra =
             add_pension_agirc_arrco(f.pop, f.worker, ymd(2019, 1, 1), CentiPoints{5 * 8'000}, Cents{0});
-        CHECK(validate_droits(f.pop) == std::vector<Violation>{{InvariantId::PensionAgircArrcoWithoutDroits, extra}});
+        CHECK(validate_droits(f.pop) ==
+              std::vector<Violation>{{InvariantId::PensionWithoutRetirement, extra},
+                                     {InvariantId::PensionAgircArrcoWithoutDroits, extra}});
     }
 }

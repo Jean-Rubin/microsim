@@ -46,6 +46,7 @@ std::string_view invariant_name(InvariantId id) noexcept {
         case InvariantId::PlannedRetirementInvalid: return "PlannedRetirementInvalid";
         case InvariantId::SearchSinceInvalid: return "SearchSinceInvalid";
         case InvariantId::MinorAwayFromParents: return "MinorAwayFromParents";
+        case InvariantId::PlannedEffetRgInvalid: return "PlannedEffetRgInvalid";
         case InvariantId::UnionSplitHousehold: return "UnionSplitHousehold";
         case InvariantId::AgeOutOfRange: return "AgeOutOfRange";
         case InvariantId::DeathDateOutOfRange: return "DeathDateOutOfRange";
@@ -143,6 +144,7 @@ ViolationEntity entity_of(InvariantId id) noexcept {
         case InvariantId::PlannedRetirementInvalid:
         case InvariantId::SearchSinceInvalid:
         case InvariantId::MinorAwayFromParents:
+        case InvariantId::PlannedEffetRgInvalid:
         case InvariantId::DroitsRgMissingYear:
         case InvariantId::DroitsAgircArrcoMissingYear:
         case InvariantId::DroitsFpMissingYear:
@@ -423,24 +425,43 @@ private:
     // --- Phase B ----------------------------------------------------------
 
     void check_persons() {
-        // Personnes déjà retraitées (un épisode Retirement), pour les départs planifiés.
-        std::vector<unsigned char> retired(pop_.size<Persons>(), 0);
+        // Départ (premier épisode Retirement) et pension propre du régime général, pour les
+        // départs et les effets planifiés.
+        std::vector<std::optional<Date>> departure(pop_.size<Persons>());
+        std::vector<unsigned char> pension_rg(pop_.size<Persons>(), 0);
         {
             const auto person = pop_.get<episodes::Person>();
             const auto state = pop_.get<episodes::State>();
             for (const auto ep : pop_.table<Episodes>().row_ids()) {
                 if (ok(masks_.episodes, ep) && state[ep] == EpisodeState::Retirement) {
-                    retired[person[ep].value()] = 1;
+                    std::optional<Date>& d = departure[person[ep].value()];
+                    d = std::min(d.value_or(pop_.get<episodes::Start>()[ep]), pop_.get<episodes::Start>()[ep]);
+                }
+            }
+            for (const auto r : pop_.table<Pensions>().row_ids()) {
+                if (ok(masks_.pensions, r) && pop_.get<pensions::Regime>()[r] == Regime::Rg &&
+                    pop_.get<pensions::Kind>()[r] == PensionKind::DroitPropre) {
+                    pension_rg[pop_.get<pensions::Person>()[r].value()] = 1;
                 }
             }
         }
         const auto planned = pop_.get<persons::PlannedRetirement>();
+        const auto effet = pop_.get<persons::PlannedEffetRg>();
         const Date next = add_years(as_of_, std::chrono::years{1});
         for (const auto p : pop_.table<Persons>().row_ids()) {
-            if (const std::optional<Date> d = planned[p]) {
-                if (*d < as_of_ || *d >= next || std::chrono::year_month_day{*d}.day() != std::chrono::day{1} ||
-                    death_[p] || retired[p.value()] != 0 || *d < add_years(birth_[p], bounds_.min_liquidation_age)) {
-                    report(InvariantId::PlannedRetirementInvalid, p);
+            // Commun aux deux dates : 1er d'un mois de l'année qui vient, à un âge plausible.
+            const auto plausible = [&](Date d) {
+                return d >= as_of_ && d < next && std::chrono::year_month_day{d}.day() == std::chrono::day{1} &&
+                       !death_[p] && d >= add_years(birth_[p], bounds_.min_liquidation_age);
+            };
+            const std::optional<Date>& parti = departure[p.value()];
+            if (planned[p] && (!plausible(*planned[p]) || parti)) {
+                report(InvariantId::PlannedRetirementInvalid, p);
+            }
+            if (const std::optional<Date> d = effet[p]) {
+                const std::optional<Date> depart = parti ? parti : planned[p];
+                if (!plausible(*d) || !depart || *depart > *d || pension_rg[p.value()] != 0) {
+                    report(InvariantId::PlannedEffetRgInvalid, p);
                 }
             }
         }
@@ -1235,7 +1256,8 @@ std::vector<Violation> validate_droits(const Population& pop) {
         compare_years(p, expected_fp, got_fp, InvariantId::DroitsFpMissingYear, InvariantId::DroitsFpOutsideHistory);
     }
 
-    // 2. Épisode Retirement <=> pension RG de droit propre, à la même date.
+    // 2. Au moins une pension de base de droit propre le jour du départ, et aucune pension
+    // propre avant lui. Celle du régime général peut le suivre (J4, tâche 4).
     const auto& pn = pop.table<Pensions>();
     const auto pn_person = pn.get<pensions::Person>();
     const auto pn_regime = pn.get<pensions::Regime>();
@@ -1253,18 +1275,18 @@ std::vector<Violation> validate_droits(const Population& pop) {
             continue;
         }
         const bool found = std::ranges::any_of(by_person_pn[ep_person[ep]], [&](PensionId r) {
-            return droit_propre_rg(r) && pn_start[r] == ep_start[ep];
+            return pn_kind[r] == PensionKind::DroitPropre && is_base(pn_regime[r]) && pn_start[r] == ep_start[ep];
         });
         if (!found) {
             out.push_back(Violation{InvariantId::RetirementWithoutPension, ep});
         }
     }
     for (const PensionId r : pn.row_ids()) {
-        if (!droit_propre_rg(r) || !valid(pn_person[r])) {
+        if (pn_kind[r] != PensionKind::DroitPropre || !valid(pn_person[r])) {
             continue;
         }
         const bool found = std::ranges::any_of(by_person_ep[pn_person[r]], [&](EpisodeId ep) {
-            return ep_state[ep] == EpisodeState::Retirement && ep_start[ep] == pn_start[r];
+            return ep_state[ep] == EpisodeState::Retirement && ep_start[ep] <= pn_start[r];
         });
         if (!found) {
             out.push_back(Violation{InvariantId::PensionWithoutRetirement, r});

@@ -154,6 +154,7 @@ TEST_CASE("départ : décès le jour du départ, ou le lendemain", "[fast][engin
     const auto run = [](Date birth) {
         Population pop = replay({{birth, ymd(1975, 1, 1), Cents{3'000'000}}});
         pop.get_mut<persons::PlannedRetirement>()[PersonId{0}] = ymd(2020, 6, 1);
+        pop.get_mut<persons::PlannedEffetRg>()[PersonId{0}] = ymd(2020, 6, 1);
         const EngineParams params = quiet_with_omega(years{65});
         simulate_2020(pop, params);
         return pop;
@@ -256,6 +257,7 @@ TEST_CASE("départ : le module égale un balayage complet des 12 mois", "[fast][
                 expected && naif.enfants(ctx, p, *expected).nombre > NombreEnfants{0} ? 1U : 0U;
             INFO("année " << static_cast<int>(annee) << ", personne " << p.value());
             CHECK(pop.get<persons::PlannedRetirement>()[p] == expected);
+            CHECK(pop.get<persons::PlannedEffetRg>()[p] == expected);  // aucune pension publique
         }
         INFO("année " << static_cast<int>(annee) << (ctx_ptr == &reference ? ", référence" : ", réforme"));
         CHECK(candidates > 0);

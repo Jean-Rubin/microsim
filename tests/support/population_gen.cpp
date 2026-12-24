@@ -311,6 +311,7 @@ PersonId add_person(Population& pop, HouseholdId hh, Date birth, std::optional<D
                                        Field<persons::BirthDate>{birth}, Field<persons::DeathDate>{death},
                                        Field<persons::Household>{hh},
                                        Field<persons::PlannedRetirement>{std::nullopt},
+                                       Field<persons::PlannedEffetRg>{std::nullopt},
                                        Field<persons::SearchSince>{std::nullopt},
                                        Field<persons::Versant>{std::nullopt});
 }

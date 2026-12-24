@@ -223,12 +223,12 @@ void reversion(V v, const ContexteRg& ctx, Year t, const EpisodeColumns& ep,
     }
 }
 
-/// Pensions de droit propre d'un départ : régime général, puis Agirc-Arrco. La réversion
+/// Pensions de droit propre à effet_rg : régime général, puis Agirc-Arrco. La réversion
 /// compte sur cet ordre des lignes.
 void ajouter_pensions(V v, const PensionsLiquidees& x) {
     v.append<Pensions>(Field<pensions::Person>{x.person}, Field<pensions::Regime>{Regime::Rg},
                        Field<pensions::Kind>{PensionKind::DroitPropre}, Field<pensions::Origin>{x.person},
-                       Field<pensions::Start>{x.effet}, Field<pensions::MonthlyAmount>{x.rg.total},
+                       Field<pensions::Start>{x.effet_rg}, Field<pensions::MonthlyAmount>{x.rg.total},
                        Field<pensions::AmountAtStart>{x.rg.total}, Field<pensions::BaseAmount>{x.rg.base},
                        Field<pensions::SurcoteAmount>{x.rg.surcote},
                        Field<pensions::BaseAmountTauxPlein>{x.rg.base_taux_plein},
@@ -240,7 +240,7 @@ void ajouter_pensions(V v, const PensionsLiquidees& x) {
         const MontantsAgircArrco& m = x.agirc_arrco->montants;
         v.append<Pensions>(Field<pensions::Person>{x.person}, Field<pensions::Regime>{Regime::AgircArrco},
                            Field<pensions::Kind>{PensionKind::DroitPropre}, Field<pensions::Origin>{x.person},
-                           Field<pensions::Start>{x.effet}, Field<pensions::MonthlyAmount>{m.total},
+                           Field<pensions::Start>{x.effet_rg}, Field<pensions::MonthlyAmount>{m.total},
                            Field<pensions::AmountAtStart>{m.total}, Field<pensions::BaseAmount>{m.base},
                            Field<pensions::SurcoteAmount>{Cents{0}},
                            Field<pensions::BaseAmountTauxPlein>{m.base_taux_plein},
@@ -369,7 +369,14 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
                             v.read<episodes::Wage>()};
     const auto birth = v.read<persons::BirthDate>();
     const auto death = v.read<persons::DeathDate>();
-    std::vector<PersonId> departs;
+    // Pensions qui prennent effet dans l'année : date planifiée à la fin de t - 1. Le départ
+    // a lieu ce jour-là ou l'a précédé ; un décès, survenu depuis, empêche l'effet.
+    const auto planned = v.read<persons::PlannedEffetRg>();
+    const auto effet_rg = [&](PersonId p, const std::optional<Date>& depart) -> std::optional<Date> {
+        const std::optional<Date> d = planned[p];
+        return d && year_of(*d) == t && depart && *depart <= *d && (!death[p] || *death[p] > *d) ? d : std::nullopt;
+    };
+    std::vector<DepartEnRetraite> departs;
     LotAcquisitionRg acq;
     acq.commencer(ctx, t);
     LotAcquisitionAgircArrco points;
@@ -382,12 +389,12 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
         if (eps.empty() || ep.start[eps.front()] >= annee.fin) {
             continue;
         }
-        const std::optional<Date> depart = date_de_depart(ep, eps);
+        const std::optional<Date> effet = effet_rg(p, date_de_depart(ep, eps));
         // La ligne existe dès qu'un jour de l'année est hors retraite (validate_droits),
         // même si l'arrêt du compte n'en retient aucun.
         const BilanAnnuel b = bilan(ep, eps, annee);
         if (b.actif()) {
-            acq.ajouter(p, bilan(ep, eps, fenetre_acquisition(t, cloture_du_compte(depart, death[p]))));
+            acq.ajouter(p, bilan(ep, eps, fenetre_acquisition(t, cloture_du_compte(effet, death[p]))));
         }
         // Le dernier emploi peut être antérieur à l'année : toute la carrière est passée.
         const ChomageIndemnise chomage = b.jours_en(EpisodeState::UnemploymentCompensated) > Jours{0}
@@ -400,8 +407,8 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
             const std::optional<VersantFp> connu = versant[p];
             services.ajouter(p, connu ? *connu : tirer_versant(yctx.seed, yctx.replication, p, ctx.parts_fp), b);
         }
-        if (depart && year_of(*depart) == t) {
-            departs.push_back(p);
+        if (effet) {
+            departs.push_back({.person = p, .effet_rg = *effet});
         }
     }
     record(v, t, LegislationCall::Acquisition, acq.executer(ctx), acq, failed);
@@ -441,7 +448,7 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
         }
     }
 
-    // 2. Liquidation des départs de t, sur toutes les lignes de droits (après l'ajout).
+    // 2. Liquidation des pensions prenant effet en t, sur toutes les lignes de droits (après l'ajout).
     // Carrières lues : celles des départs, et des défunts dont une réversion s'ouvre.
     const UnionsColumns unions{v.read<unions::PartnerA>(), v.read<unions::PartnerB>(), v.read<unions::Start>(),
                                v.read<unions::End>(), v.read<unions::MarriageDate>()};
@@ -451,9 +458,9 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
         dater_reversions_agirc_arrco(mariages, annee.debut, annee.fin);
     std::vector<unsigned char> carrieres = carrieres_de_la_reversion(v, t);
     std::vector<unsigned char> avec_points(n, 0);
-    for (const PersonId p : departs) {
-        carrieres[p.value()] = 1;
-        avec_points[p.value()] = 1;
+    for (const DepartEnRetraite& d : departs) {
+        carrieres[d.person.value()] = 1;
+        avec_points[d.person.value()] = 1;
     }
     for (const DatesReversionAgircArrco& d : reversions_aa) {
         carrieres[d.defunt.value()] = 1;
@@ -476,13 +483,10 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
         .familles = familles};
     if (!departs.empty()) {
         // Acquisition de t en échec : carrière incomplète, pas de liquidation.
-        std::erase_if(departs, [&](PersonId p) { return failed[p.value()] != 0 || points_failed[p.value()] != 0; });
-        std::vector<DepartEnRetraite> dates;
-        dates.reserve(departs.size());
-        for (const PersonId p : departs) {
-            dates.push_back({p, ep.start[ep_groups[p].back()]});
-        }
-        const ResultatLiquidations r = liquider_droits_propres(ctx, faits, dates);
+        std::erase_if(departs, [&](const DepartEnRetraite& d) {
+            return failed[d.person.value()] != 0 || points_failed[d.person.value()] != 0;
+        });
+        const ResultatLiquidations r = liquider_droits_propres(ctx, faits, departs);
         for (const EchecLiquidation& e : r.echecs) {
             log_failure(v, t, e.echec.person, e.appel, e.echec.error);
         }

@@ -76,7 +76,7 @@ L'étape b compte quatre étapes du registre : la vie des unions (b1, `MarcheMat
 
 L'étape d n'a pas de module non plus : le bilan annuel est une fonction pure des épisodes d'une personne sur une fenêtre (`engine/bilan.hpp`), appelée avec trois fenêtres (année civile, année jusqu'au départ, projection jusqu'à une date candidate). La couche d'adaptation légale le traduit en entrées du backend au moment de l'appel, à l'étape e ou f.
 
-Le départ de l'année t est décidé à l'étape f de t−1, avec les droits au 31 décembre t−1 et une projection des trimestres de t, puis programmé : `Transitions` le lit l'année suivante (colonne `PlannedRetirement`, lecture décalée déclarée) et le traite comme un événement daté, en concurrence avec le décès et les transitions. Les tables ne faisant que croître, on ne pourrait pas retirer après coup les épisodes postérieurs à un départ découvert à l'étape e.
+Le départ de l'année t est décidé à l'étape f de t−1, avec les droits au 31 décembre t−1 et une projection des trimestres de t, puis programmé : `Transitions` le lit l'année suivante (colonne `PlannedRetirement`, lecture décalée déclarée) et le traite comme un événement daté, en concurrence avec le décès et les transitions. Les tables ne faisant que croître, on ne pourrait pas retirer après coup les épisodes postérieurs à un départ découvert à l'étape e. La date d'effet au régime général et à l'Agirc-Arrco est planifiée à la même étape (colonne `PlannedEffetRg`), et lue à l'étape e de t : c'est le jour du départ, ou plus tard pour qui part avec une pension publique (§ 5.3).
 
 Principes transverses [D] :
 
@@ -139,7 +139,7 @@ Principes transverses [D] :
 | `Pensions` | pensions en cours de service, par régime et par type (droit propre, réversion) ; montant mensuel courant, revalorisé chaque 1er janvier. Une pension en points (Agirc-Arrco) garde ses points et son coefficient, et son montant est recalculé chaque année ; une réversion éteinte par un remariage garde sa ligne, avec une date de fin et des montants nuls |
 | `Allocations` | ASPA (J3), une ligne par personne et par période de service : début, fin, montant mensuel courant. Réexaminée chaque 1er janvier ; à part des pensions |
 
-Les personnes portent aussi la date de départ planifiée pour l'année à venir (`PlannedRetirement`, écrite par le module de départ, lue l'année suivante). Le journal `LegislationLog` (année, personne, appel, erreur) recueille les échecs du backend ; il n'est pas un état du monde et la simulation s'arrête sur toute ligne nouvelle.
+Les personnes portent aussi la date de départ et la date d'effet au régime général planifiées pour l'année à venir (`PlannedRetirement` et `PlannedEffetRg`, écrites par le module de départ, lues l'année suivante). Le journal `LegislationLog` (année, personne, appel, erreur) recueille les échecs du backend ; il n'est pas un état du monde et la simulation s'arrête sur toute ligne nouvelle.
 
 **[P]** Identifiants stables égaux aux indices :
 
@@ -232,6 +232,8 @@ Interface commune : à partir de l'état légal d'un individu, le module renvoie
 | `ValeurOption` | Arbitrage à la Stock-Wise | J5 |
 
 **[D, J3, tâche 4]** `HasardCale` : chaque 1er du mois où le droit est ouvert, avec ou sans décote, on part avec la probabilité 1 − exp(−λ). λ est nul avant l'ouverture des droits et infini à un âge maximal (70 ans). Une horloge exponentielle par personne et par année de départ (flux `Depart`, § 9) : un risque plus faible chaque mois ne fait jamais partir plus tôt. Paramètres arbitraires jusqu'au calage de J5. Une réforme change aussi l'écart au taux plein à date égale : avec un âge d'ouverture relevé, la surcote commence plus tard, et certaines personnes partent plus tôt parce que le risque est plus élevé au taux plein qu'en surcote. C'est un effet du comportement choisi, à garder en tête lors du calage.
+
+**[D, J4, tâche 4]** Une date d'effet par régime. Le départ ferme la carrière et ouvre au moins une pension de base ; la retraite reste un état absorbant. Quand cette pension est publique, celles du régime général et de l'Agirc-Arrco prennent effet plus tard, le premier 1er du mois où le régime général donne le taux plein (67 ans au plus tard) : même règle pour tous les modules, sans tirage. Tant que l'effet n'a pas eu lieu, la personne est réexaminée chaque année. Un décès dans l'intervalle laisse ses droits en attente pour la réversion. Sans pension publique, les deux dates sont confondues (EAD-039).
 
 Point d'attention : `ValeurOption` doit calculer la pension pour de nombreuses dates de départ possibles. Le nombre d'appels au backend législatif est multiplié d'autant (§ 7.4).
 

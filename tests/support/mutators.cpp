@@ -51,6 +51,7 @@ struct Graft {
     UnionId trio_first;          // X et Y séparés…
     UnionId trio_second;         // … puis X et Z en cours
     PersonId lone_parent, lone_child;
+    PersonId pensioner;      // retraitée avec une pension du régime général
     PersonId lone_retiree;       // retraité vivant, un seul épisode (retraite en cours), sans autre lien
     PersonId lone_worker;        // personne vivante, un seul épisode (emploi en cours), sans autre lien
 };
@@ -80,6 +81,7 @@ Graft graft(Population& pop) {
         add_droits_agirc_arrco(pop, mother, y - years{k}, CentiPoints{9'000}, CentiPoints{100});
     }
     add_pension(pop, mother, ago(5), Cents{150'000});
+    g.pensioner = mother;
 
     // Personne isolée, 30 ans.
     g.lone = add_person(pop, add_household(pop), ago(30));
@@ -1050,6 +1052,46 @@ Mutation planned_retirement_invalid(Population pop, const Graft& g) {
     return {std::move(pop), p};
 }
 
+/// Effet au régime général planifié à tort, chaque cas par une seule condition :
+///   - sans départ : parent isolé de 70 ans, à une date possible ;
+///   - avant le départ planifié de ce même parent ;
+///   - hors du 1er du mois ou hors de l'année : retraité isolé, sans pension ;
+///   - pension déjà servie ;
+///   - retraité décédé, sans pension.
+Mutation planned_effet_rg_invalid(Population pop, const Graft& g) {
+    const Date a = pop.as_of();
+    const auto first_of_month = [a](int k) { return first_of_month_plus(a, std::chrono::months{k}); };
+    const auto month = [&](int lo, int hi) { return first_of_month(static_cast<int>(draw(lo, hi))); };
+    PersonId p;
+    Date d;
+    switch (draw(0, 4)) {
+        case 0:
+            p = g.lone_parent;
+            d = month(0, 11);
+            break;
+        case 1:
+            p = g.lone_parent;
+            d = month(0, 5);
+            pop.get_mut<persons::PlannedRetirement>()[p] = month(6, 11);
+            break;
+        case 2:
+            p = g.lone_retiree;
+            d = coin() ? plus_days(month(0, 11), draw(1, 27)) : (coin() ? month(-12, -1) : month(12, 24));
+            break;
+        case 3:
+            p = g.pensioner;
+            d = month(0, 11);
+            break;
+        default:
+            p = add_person(pop, add_household(pop), add_years(a, years{-70}), add_years(a, years{-1}));
+            add_episode(pop, p, add_years(a, years{-5}), add_years(a, years{-1}), EpisodeState::Retirement, Cents{0});
+            d = month(0, 11);
+            break;
+    }
+    pop.get_mut<persons::PlannedEffetRg>()[p] = d;
+    return {std::move(pop), p};
+}
+
 // --- Recherche d'un partenaire ----------------------------------------------------
 
 /// Recherche invalide, sur une personne ajoutée ou sans autre lien que ses unions :
@@ -1156,6 +1198,7 @@ Mutation mutate(InvariantId id, Population pop) {
         case InvariantId::DroitsReversionOriginRef:
             return break_reference<droits_reversion::Origin>(std::move(pop));
         case InvariantId::PlannedRetirementInvalid: return planned_retirement_invalid(std::move(pop), g);
+        case InvariantId::PlannedEffetRgInvalid: return planned_effet_rg_invalid(std::move(pop), g);
         case InvariantId::SearchSinceInvalid: return search_since_invalid(std::move(pop), g);
         case InvariantId::UnionSplitHousehold: return union_split_household(std::move(pop), g);
         case InvariantId::MinorAwayFromParents: return minor_away_from_parents(std::move(pop), g);

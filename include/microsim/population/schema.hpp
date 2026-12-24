@@ -61,6 +61,11 @@ struct Household : Column<Persons, HouseholdId> {};
 // suivante (ReadsLagged) : 1er d'un mois de cette année, ou absent. Rempli à T0
 // par le rejeu des droits (population/replay.hpp).
 struct PlannedRetirement : Column<Persons, std::optional<Date>> {};
+// Date d'effet au régime général et à l'Agirc-Arrco, programmée par le même module pour la
+// même année, et appliquée par LegislationRg (étape e) l'année suivante (ReadsLagged) : 1er
+// d'un mois de cette année, au départ ou après, ou absente. Elle peut suivre le départ de
+// plusieurs années : absente tant que l'effet n'est pas dans l'année qui vient (J4, tâche 4).
+struct PlannedEffetRg : Column<Persons, std::optional<Date>> {};
 // Date d'entrée en recherche d'un partenaire ; absente : ne cherche pas. Écrite
 // par PartnerMatching seul (engine/matching.hpp) : posée par un risque, effacée à
 // la formation d'une union ou au décès. Personne ne cherche à T0.
@@ -263,7 +268,7 @@ struct Remaining : Column<MatchingLog, Count>, WriteOnce {};  // toujours en rec
 
 using PersonsTable = Table<Persons, persons::Sex, persons::Diploma, persons::BirthDate,
                            persons::DeathDate, persons::Household, persons::PlannedRetirement,
-                           persons::SearchSince, persons::Versant>;
+                           persons::PlannedEffetRg, persons::SearchSince, persons::Versant>;
 using HouseholdsTable = Table<Households>;
 using UnionsTable = Table<Unions, unions::PartnerA, unions::PartnerB, unions::Start, unions::End,
                           unions::EndReason, unions::MarriageDate>;

@@ -6,7 +6,7 @@
 // validate et validate_droits disent quelles lignes doivent exister, sans
 // backend ; l'audit dit si leurs VALEURS sont justes, avec le backend :
 //   - chaque ligne DroitsRg = acquisition(bilan(épisodes, année civile, ou jusqu'à
-//     l'arrêt du compte l'année du départ ou du décès)) ;
+//     l'arrêt du compte l'année de l'effet de la pension RG ou du décès)) ;
 //   - chaque ligne DroitsFp = acquisition(bilan(épisodes, année civile)), avec le versant
 //     inscrit pour la personne : le tirage du versant lui-même n'est pas refait ;
 //   - chaque pension RG de droit propre = liquidation à sa date d'effet, sur les
@@ -14,6 +14,10 @@
 //     chaque 1er janvier postérieur, jusqu'à la date d'observation, tant que le titulaire est vivant
 //     (legislation::vivant_le). Même recalcul pour les montants conservés pour la
 //     réversion : pension de base, surcote, pension de base au taux plein ;
+//   - une pension RG qui prend effet après l'année du départ l'a fait au taux plein, et
+//     aucun retraité vivant n'attend la sienne alors qu'il avait déjà le taux plein le 1er
+//     janvier de la dernière année passée (J4, tâche 4 ; engine/departure.hpp) ;
+//   - une pension d'un régime public n'est pas encore recalculée : elle est signalée ;
 //   - chaque pension Agirc-Arrco de droit propre (J3, tâche 6) = liquidation des points de la
 //     personne à la même date, puis montant à la valeur du point de la dernière année servie ;
 //     aucune en trop ni en moins ;
@@ -68,6 +72,10 @@ enum class AuditKind : std::uint8_t {
     PensionAgircArrcoMismatch,  ///< pension Agirc-Arrco différente du recalcul, en trop ou absente (J3, tâche 6)
     ReversionAgircArrcoMismatch,  ///< réversion Agirc-Arrco différente du recalcul, en trop ou absente (J3, tâche 8)
     AllocationMismatch,  ///< ASPA différente du recalcul, en trop ou absente (J3, tâche 10)
+    /// Pension RG différée avec une décote, ou absente alors qu'elle aurait dû prendre effet
+    /// (J4, tâche 4).
+    EffetRgMismatch,
+    PensionNonVerifiee,  ///< pension d'un régime que l'audit ne recalcule pas encore (J4, tâche 4)
     LiquidationRefusee,  ///< droit non ouvert à la date d'effet d'une pension
     Echec,               ///< le backend a échoué sur le recalcul
 };

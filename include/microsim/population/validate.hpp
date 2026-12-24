@@ -66,6 +66,10 @@ enum class InvariantId : std::uint16_t {
     SearchSinceInvalid = 23,
     // Mineur vivant qui a un parent vivant, mais ne vit avec aucun d'eux (J2, tâche 5).
     MinorAwayFromParents = 24,
+    // Effet au régime général planifié hors du 1er d'un mois, hors de [as_of, as_of + 1 an), d'une
+    // personne décédée, sans départ (épisode Retirement, ou PlannedRetirement) à cette date ou
+    // avant, qui a déjà sa pension, ou avant min_liquidation_age (J4, tâche 4).
+    PlannedEffetRgInvalid = 25,
 
     // Unions.
     UnionSamePerson = 30,
@@ -134,8 +138,11 @@ enum class InvariantId : std::uint16_t {
     // Cohérence des droits avec les épisodes (tâche 9) : validate_droits seulement.
     DroitsRgMissingYear = 100,       // année passée avec un jour hors retraite, sans ligne de droits
     DroitsRgOutsideHistory = 101,    // ligne de droits d'une année sans aucun jour hors retraite
-    RetirementWithoutPension = 102,  // épisode Retirement sans pension RG de droit propre à la même date
-    PensionWithoutRetirement = 103,  // pension RG de droit propre sans épisode Retirement à la même date
+    // Épisode Retirement sans aucune pension de base (RG, SRE, CNRACL) de droit propre à la
+    // même date (J4, tâche 4 ; avant : sans pension RG).
+    RetirementWithoutPension = 102,
+    // Pension de droit propre, tous régimes, sans épisode Retirement ouvert à cette date ou avant.
+    PensionWithoutRetirement = 103,
     // Cohérence de la réversion (J2, tâche 9) : validate_droits seulement.
     ReversionWithoutDroit = 104,         // réversion sans ligne DroitsReversion ouverte à la même date
     DroitsReversionWithoutPension = 105,   // droit ouvert sans pension de réversion à la même date
@@ -217,6 +224,7 @@ inline constexpr std::array kAllInvariants{
     InvariantId::PlannedRetirementInvalid,
     InvariantId::SearchSinceInvalid,
     InvariantId::MinorAwayFromParents,
+    InvariantId::PlannedEffetRgInvalid,
     InvariantId::UnionSamePerson,
     InvariantId::UnionEmpty,
     InvariantId::UnionAfterAsOf,
@@ -390,8 +398,11 @@ struct ValidationBounds {
 ///     d'emploi privé, ou de chômage indemnisé dont le dernier emploi est privé ;
 ///   - une ligne DroitsFp par année civile passée qui contient au moins un jour d'emploi
 ///     public ;
-///   - une pension RG de droit propre par épisode Retirement, de même date, et
-///     réciproquement ;
+///   - au moins une pension de base de droit propre le jour de chaque départ (épisode
+///     Retirement), et aucune pension propre avant. Une pension du régime général peut suivre
+///     le départ, ou ne pas exister encore : elle attend le taux plein ;
+///   - une pension Agirc-Arrco de droit propre à la date de celle du régime général, pour qui a
+///     des points, et réciproquement ;
 ///   - une réversion par droit à réversion ouvert (DroitsReversion), de même date, et
 ///     réciproquement ; un mariage entre le bénéficiaire et le défunt par droit.
 /// Ne s'applique qu'à une population rejouée. Triées, sans doublon.

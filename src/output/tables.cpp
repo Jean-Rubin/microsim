@@ -24,6 +24,7 @@ enum Measure : std::size_t {
     Deaths,
     AliveEnd,
     Departures,
+    PensionsOpened,
     PensionsInService,
     PensionMonthlySum,
     ReversionsOpened,
@@ -47,7 +48,8 @@ constexpr std::array<std::string_view, kMeasureCount> kMeasureNames{
     "births",                // nés dans l'année
     "deaths",                // décédés dans l'année
     "alive_end",             // vivants au 1er janvier suivant
-    "departures",            // pensions de droit propre liquidées avec effet dans l'année
+    "departures",            // départs en retraite de l'année (épisode Retirement)
+    "pensions_opened",       // pensions de droit propre prenant effet dans l'année : le jour du départ, ou plus tard
     "pensions_in_service",   // droit propre en service au 1er janvier suivant (titulaire vivant)
     "pension_monthly_sum",   // somme de leurs montants mensuels au 1er janvier suivant, centimes courants
     "reversions_opened",     // réversions prenant effet dans l'année
@@ -57,7 +59,7 @@ constexpr std::array<std::string_view, kMeasureCount> kMeasureNames{
     "trimestres_cotises",    // somme des trimestres cotisés de l'année
     "trimestres_assimiles",  // somme des trimestres assimilés de l'année
     "salaire_porte_au_compte",  // somme des salaires portés au compte, centimes courants
-    // Agirc-Arrco : un départ ne compte qu'une fois, dans "departures" (régime général).
+    // Agirc-Arrco : sa pension prend effet avec celle du régime général, comptée dans "pensions_opened".
     "aa_pensions_in_service",  // droit propre en service au 1er janvier suivant (titulaire vivant)
     "aa_pension_monthly_sum",  // somme de leurs montants mensuels au 1er janvier suivant, centimes courants
     "aa_reversions_opened",      // réversions prenant effet dans l'année
@@ -155,6 +157,15 @@ void YearlyTables::add_year(const Population& pop, Year y) {
         }
     }
 
+    const auto ep_person = pop.get<episodes::Person>();
+    const auto ep_start = pop.get<episodes::Start>();
+    const auto ep_state = pop.get<episodes::State>();
+    for (const EpisodeId e : pop.table<Episodes>().row_ids()) {
+        if (ep_state[e] == EpisodeState::Retirement && ep_start[e] >= start && ep_start[e] < end) {
+            ++m[cell_of(ep_person[e])][Departures];
+        }
+    }
+
     const auto pension_person = pop.get<pensions::Person>();
     const auto pension_regime = pop.get<pensions::Regime>();
     const auto pension_kind = pop.get<pensions::Kind>();
@@ -172,7 +183,7 @@ void YearlyTables::add_year(const Population& pop, Year y) {
         switch (pension_regime[id]) {
             case Regime::Rg:
                 if (ouverte) {
-                    ++c[reversion ? ReversionsOpened : Departures];
+                    ++c[reversion ? ReversionsOpened : PensionsOpened];
                 }
                 if (vivant && reversion) {
                     c[ReversionsInService] += amount[id] > Cents{0} ? 1 : 0;  // nulle : suspendue
@@ -288,6 +299,7 @@ template <> inline constexpr std::string_view column_name<persons::BirthDate> = 
 template <> inline constexpr std::string_view column_name<persons::DeathDate> = "death_date";
 template <> inline constexpr std::string_view column_name<persons::Household> = "household_id";
 template <> inline constexpr std::string_view column_name<persons::PlannedRetirement> = "planned_retirement";
+template <> inline constexpr std::string_view column_name<persons::PlannedEffetRg> = "planned_effet_rg";
 template <> inline constexpr std::string_view column_name<persons::SearchSince> = "search_since";
 template <> inline constexpr std::string_view column_name<persons::Versant> = "versant";
 template <> inline constexpr std::string_view column_name<unions::PartnerA> = "partner_a";

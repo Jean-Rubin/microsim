@@ -6,6 +6,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <utility>
 
 namespace microsim {
 
@@ -89,6 +90,21 @@ enum class Regime : std::uint8_t {
     Rafp = 5,        // retraite additionnelle de la fonction publique, en points (J4)
 };
 inline constexpr std::array kRegimes{Regime::Rg, Regime::AgircArrco, Regime::Sre, Regime::Cnracl, Regime::Rafp};
+
+/// Régimes de base de la fonction publique : leur pension prend effet au départ.
+[[nodiscard]] constexpr bool is_public_base(Regime r) noexcept {
+    switch (r) {
+        case Regime::Sre:
+        case Regime::Cnracl: return true;
+        case Regime::Rg:
+        case Regime::AgircArrco:
+        case Regime::Rafp: return false;
+    }
+    std::unreachable();
+}
+
+/// Régimes de base : une pension de l'un d'eux prend effet le jour du départ.
+[[nodiscard]] constexpr bool is_base(Regime r) noexcept { return r == Regime::Rg || is_public_base(r); }
 
 /// Type de pension.
 enum class PensionKind : std::uint8_t {

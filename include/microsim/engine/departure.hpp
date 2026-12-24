@@ -1,11 +1,17 @@
 #pragma once
 
 // Modules de départ (étape f, SPEC.md § 2 et § 5.3) : ils planifient les départs en
-// retraite de l'année t+1 à la fin de l'année t. Le scénario en choisit un
+// retraite et les dates d'effet au régime général de l'année t+1, à la fin de l'année t. Le scénario en choisit un
 // (departure.module) : TauxPlein ou HasardCale. Candidats, essais de liquidation,
-// journal des échecs et colonne écrite sont communs (src/engine/departure.cpp).
+// journal des échecs et colonnes écrites sont communs (src/engine/departure.cpp).
 //
-// === TauxPlein ===
+// Deux dates (J4, tâche 4). Le départ (persons::PlannedRetirement) ferme la carrière : la
+// retraite est un état absorbant. L'effet au régime général (persons::PlannedEffetRg), qui
+// vaut aussi pour l'Agirc-Arrco, peut le suivre de plusieurs années, quand une pension
+// publique s'ouvre au départ. Le module fixe d'abord les départs de t+1, puis les effets de
+// t+1. Sans pension publique, les deux dates sont confondues.
+//
+// === TauxPlein : le départ ===
 //
 // Règle de comportement (pas de droit) : chacun part au taux plein, dès que
 // possible. Pour chaque personne vivante, non retraitée, ayant un historique
@@ -15,7 +21,8 @@
 // sans décote (trimestres_decote == 0, c'est-à-dire taux plein par la durée ou
 // par l'âge d'annulation). Tout le droit reste dans la législation : âge
 // d'ouverture par génération, 1er du mois suivant, né un 1er, 29 février, âge
-// d'annulation, durée requise ; le module ne fait que proposer des dates.
+// d'annulation, durée requise ; le module ne fait que proposer des dates. Seul le régime
+// général est essayé : l'essai public vient avec la tâche 6 de J4.
 //
 // Durée à la date candidate d : lignes DroitsRg jusqu'au 31 décembre t, plus
 // l'acquisition du bilan de t+1 jusqu'à l'arrêt du compte, premier jour du trimestre
@@ -36,33 +43,39 @@
 //      convient est retenu, décembre sinon. Il doit suivre le début de la situation
 //      en cours : un épisode ouvert le 1er janvier t+1 (transition tirée le 31
 //      décembre t) serait sinon fermé le jour même, donc vide. Départ en février.
-// Seule propriété utilisée (P) : qui n'a pas le taux plein au 1er décembre ne
-// l'a à aucune date antérieure de la même année. Elle tient parce que, à mesure
-// que la date candidate avance dans l'année, la durée projetée ne diminue pas
-// (l'arrêt du compte avance par trimestre civil, la fenêtre du bilan s'allonge ; un enfant né, ou un parent mort, avant une date
-// l'est aussi avant les suivantes, donc les trimestres pour enfants ne diminuent
-// pas non plus), l'âge et la durée requise ne changent que dans
-// le sens favorable (bascule du 1er septembre 2026, LFSS 2026), et les leviers de
-// réforme (ReformeRg) sont constants dans chaque année civile : le décalage de
-// l'âge d'ouverture ne dépend que de la génération et d'une date d'effet, qui est
-// un 1er janvier (contrôlé par check_scenario, tâche 11). Le passage du salaire
-// annuel moyen à 24 ou 23 ans, au 1er septembre 2026 (R. 173-3-2), change le montant,
-// jamais la durée ni la décote : il est sans effet sur P. Aucune monotonie n'est
-// supposée entre janvier et novembre. tests/engine/test_departure.cpp compare le
-// module à un balayage complet des 12 mois, en 2020, 2026 et 2027, puis sous la
-// réforme de la tâche 11 en 2027 et 2028. Sans (1), les candidats
-// encore loin de l'âge d'ouverture (55 à 61 ans) coûteraient 12 essais par an.
+// Sans (1), les candidats encore loin de l'âge d'ouverture (55 à 61 ans) coûteraient 12
+// essais par an.
 //
-// Le résultat va dans persons::PlannedRetirement (nullopt pour tous les autres),
-// que Transitions lit l'année suivante (ReadsLagged) : le départ est un
-// événement daté, en concurrence avec le décès et les transitions (censure à d).
-// La date de l'année t+1 est donc fixée avec les droits au 31 décembre t ; la
-// population initiale la reçoit du rejeu (population/replay.hpp).
+// Seule propriété utilisée, régime par régime :
+//   (P) qui n'a pas le taux plein du régime au 1er décembre ne l'a à aucune date
+//       antérieure de la même année, avant comme après son départ.
+// Au régime général, elle tient parce que, à mesure que la date d avance dans l'année :
+//   - la durée projetée ne diminue pas. Avant le départ, l'arrêt du compte avance par
+//     trimestre civil et la fenêtre du bilan s'allonge ; après, la fenêtre s'arrête au
+//     départ et la durée est constante. Un enfant né, ou un parent mort, avant une date
+//     l'est aussi avant les suivantes : les trimestres pour enfants ne diminuent pas ;
+//   - l'âge avance, et la durée requise ne change que dans le sens favorable (bascule du
+//     1er septembre 2026, LFSS 2026) ;
+//   - les leviers de réforme (ReformeRg) sont constants dans chaque année civile : le
+//     décalage de l'âge d'ouverture ne dépend que de la génération et d'une date d'effet,
+//     qui est un 1er janvier (contrôlé par check_scenario, J1, tâche 11).
+// Le passage du salaire annuel moyen à 24 ou 23 ans, au 1er septembre 2026 (R. 173-3-2),
+// change le montant, jamais la durée ni la décote : il est sans effet sur P. Aucune
+// monotonie n'est supposée entre janvier et novembre. tests/engine/test_departure.cpp
+// compare le module à un balayage complet des 12 mois, en 2020, 2026 et 2027, puis sous la
+// réforme de l'âge en 2027 et 2028 ; tests/engine/test_effet_rg.cpp fait de même pour les
+// personnes déjà parties. P reste à vérifier pour l'essai public (tâche 6).
+//
+// Le départ va dans persons::PlannedRetirement (nullopt pour tous les autres), que
+// Transitions lit l'année suivante (ReadsLagged) : c'est un événement daté, en concurrence
+// avec le décès et les transitions (censure à d). La date de l'année t+1 est donc fixée avec
+// les droits au 31 décembre t ; la population initiale la reçoit du rejeu
+// (population/replay.hpp).
 //
 // Les échecs du backend vont dans LegislationLog (appel Planification) ; la
 // personne n'est pas planifiée.
 //
-// === HasardCale (J3, tâche 4) ===
+// === HasardCale (J3, tâche 4) : le départ ===
 //
 // Règle de comportement : chaque 1er du mois où le droit est ouvert, avec ou sans
 // décote, la personne part avec la probabilité 1 − exp(−λ). Le risque λ dépend de son
@@ -75,14 +88,38 @@
 // les douze mois (hazard::PeriodClock) : départ au premier mois où le risque cumulé
 // l'atteint. L'année suivante a sa propre horloge, ce qui est exact (absence de
 // mémoire). Une réforme qui abaisse le risque de chaque mois ne fait donc jamais
-// partir plus tôt.
+// partir plus tôt. Cela vaut pour le départ, pas pour l'effet au régime général : partir
+// plus tard allonge la carrière, et peut avancer la date du taux plein.
 //
 // Recherche : essai au 1er décembre pour tous les candidats, puis mois par mois pour
-// ceux qui y ont le droit ouvert. Seule propriété utilisée (O) : qui n'a pas le droit
-// ouvert au 1er décembre ne l'a à aucune date antérieure de l'année. Elle tient pour
-// les mêmes raisons que l'âge dans P ; P elle-même ne sert pas, puisque les mois avec
-// décote comptent. Le nombre d'essais est plus grand que pour TauxPlein : une personne
-// qui a ses droits et ne part pas est essayée chaque mois.
+// ceux qui y ont le droit ouvert. Seule propriété utilisée, là encore par régime :
+//   (O) qui n'a pas le droit ouvert au 1er décembre ne l'a à aucune date antérieure de
+//       l'année.
+// Elle tient pour les mêmes raisons que l'âge dans P ; P elle-même ne sert pas pour le
+// départ, puisque les mois avec décote comptent. Le nombre d'essais est plus grand que pour
+// TauxPlein : une personne qui a ses droits et ne part pas est essayée chaque mois.
+//
+// === L'effet au régime général, commun aux deux modules ===
+//
+// Personnes examinées : parties avant la fin de t+1 (épisode Retirement, ou départ planifié
+// en (1)), vivantes, sans pension propre du régime général.
+//   - Départ en t+1 sans pension propre d'un régime public de base : effet le jour du départ,
+//     sans essai. La décote que HasardCale a acceptée est donc conservée.
+//   - Sinon : premier 1er du mois de t+1, au départ ou après, où la liquidation au régime
+//     général est possible et sans décote. Même recherche que TauxPlein (P) ; la projection
+//     de t+1 s'arrête au départ. Rien si l'année n'en a pas : la personne est réexaminée l'année
+//     suivante. Aucun tirage, même avec HasardCale.
+// Propriétés, vérifiées par tests/engine/test_effet_rg.cpp :
+//   - l'effet n'est jamais antérieur au départ, et il est unique : une fois la pension
+//     liquidée, la personne n'est plus examinée ;
+//   - par P appliquée à chaque année, c'est le premier mois au taux plein depuis le départ.
+//     L'âge d'annulation de la décote (67 ans) le borne : une dizaine d'années au plus après
+//     un départ à 57 ans ;
+//   - il ne change ni un épisode, ni un départ : les nombres aléatoires communs ne sont pas
+//     touchés. LegislationRg est seule à le lire ;
+//   - une date au-delà de l'horizon n'est jamais planifiée : la personne finit la simulation
+//     partie, sans pension du régime général. De même si elle meurt avant : ses droits restent
+//     en attente pour la réversion (reversion_rg.hpp).
 
 #include "microsim/engine/schedule.hpp"
 #include "microsim/engine/transition_params.hpp"
@@ -97,8 +134,9 @@ using DepartureAccess =
     Access<Reads<persons::Sex, persons::BirthDate, persons::DeathDate, filiations::Parent, filiations::Child,
                  filiations::Upbringing, episodes::Person, episodes::Start, episodes::End, episodes::State,
                  episodes::Wage, droits_rg::Person, droits_rg::Year, droits_rg::SalairePorteAuCompte,
-                 droits_rg::TrimestresCotises, droits_rg::TrimestresAssimiles>,
-           Writes<persons::PlannedRetirement>, Appends<LegislationLog>>;
+                 droits_rg::TrimestresCotises, droits_rg::TrimestresAssimiles, pensions::Person, pensions::Regime,
+                 pensions::Kind>,
+           Writes<persons::PlannedRetirement, persons::PlannedEffetRg>, Appends<LegislationLog>>;
 
 struct TauxPlein {
     using access = DepartureAccess;
@@ -107,7 +145,7 @@ struct TauxPlein {
     TauxPlein(const DepartureParams& params, const legislation::ContexteRg& ctx) noexcept
         : params_{&params}, ctx_{&ctx} {}
 
-    /// Planifie les départs de l'année ctx.year + 1.
+    /// Planifie les départs et les effets de l'année ctx.year + 1.
     void run(View<access> v, const YearContext& ctx) const noexcept;
 
 private:
@@ -122,14 +160,19 @@ struct HasardCale {
     HasardCale(const DepartureParams& params, const legislation::ContexteRg& ctx) noexcept
         : params_{&params}, ctx_{&ctx} {}
 
-    /// Planifie les départs de l'année ctx.year + 1. Tire dans la clé (ctx.seed,
-    /// Depart, ctx.year + 1, ctx.replication).
+    /// Planifie les départs et les effets de l'année ctx.year + 1. Tire dans la clé
+    /// (ctx.seed, Depart, ctx.year + 1, ctx.replication).
     void run(View<access> v, const YearContext& ctx) const noexcept;
 
 private:
     const DepartureParams* params_;
     const legislation::ContexteRg* ctx_;
 };
+
+/// Dates d'effet au régime général de l'année yctx.year + 1, seules : réécrit toute la colonne
+/// PlannedEffetRg d'après les épisodes Retirement et PlannedRetirement, qu'elle ne change pas.
+/// Le rejeu s'en sert pour les années passées, dont les départs sont déjà des épisodes.
+void planifier_effets_rg(View<DepartureAccess> v, const YearContext& yctx, const legislation::ContexteRg& ctx) noexcept;
 
 /// Emplacement du départ dans le registre (étape f) : une variante par valeur de
 /// DepartureModule.

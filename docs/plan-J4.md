@@ -146,13 +146,40 @@ Les tâches 1 et 2 sont indépendantes. 7, 8 et 9 modifient `module_rg.cpp` : l'
     - **Pour la tâche 6** : le décompte final des services (R. 26) part de la somme des jours, pas de celle des trimestres annuels ; ces jours sont calendaires, donc 27 années pleines font 9 861 ou 9 862 jours, et non 27 × 360 : la conversion est à choisir.
     - **Vérification** : 17 défauts volontaires sur le commit 2 (règle Catala, primes, indice, jours, versant, rejeu, audit, invariants, appariement, sorties), tous détectés. dev 327/327, tsan 285/285, release 329/329, Catala 85/85 dans les deux modes ; clang 19 (`release`) : compilation, golden et tests rapides de la population, des écarts appariés et de la fonction publique. CI : non lancée.
 
-- [ ] **4. Une date d'effet par régime dans le moteur**
+- [x] **4. Une date d'effet par régime dans le moteur**
   - Le module de départ planifie la date de départ et la date d'effet RG/Agirc-Arrco (colonnes à côté de `persons::PlannedRetirement`, lues avec retard). `LegislationRg` liquide un régime l'année de son effet, et non plus l'année de l'épisode Retirement.
   - Invariants refondus : toute pension propre prend effet au départ ou après ; au moins une pension au départ, dès qu'un droit existe ; Agirc-Arrco à la date du RG.
   - Décès entre le départ et l'effet : les droits du défunt restent « en attente » pour la réversion (`DroitsPersonnels::EnAttente`, `src/legislation/reversion_rg.cpp`).
   - Un actif parti sans décote peut attendre 67 ans au RG : pour les générations nées avant 1971, sa durée publique est plus courte que celle du RG, de 1 à 4 trimestres (cas P2). L'écart entre les deux dates va jusqu'à 10 ans.
   - Rejeu, audit et `compare` suivent la même date. Tant qu'aucune pension publique n'existe, les dates coïncident.
   - *Fin* : golden inchangé ; tests sur populations construites à la main, dates distinctes comprises (rejeu, décès intermédiaire, audit) ; propriétés de `TauxPlein` et `HasardCale` réécrites dans `departure.hpp`.
+  - *Notes* :
+    - **Colonne** `persons::PlannedEffetRg` : effet au RG et à l'Agirc-Arrco pour l'année qui vient, au plus un an à l'avance, comme `PlannedRetirement`. Une personne partie sans pension RG est réexaminée chaque année ; une date au-delà de l'horizon n'est donc jamais planifiée.
+    - **Règle**, commune aux deux modules et sans tirage : sans pension publique de base, effet au départ, décote comprise ; avec elle, premier mois au taux plein du RG, au départ ou après. La projection s'arrête au départ. Écart inscrit : EAD-039 (demande supposée).
+    - **Propriétés** (`departure.hpp`) : (P) et (O) sont énoncées par régime et tiennent aussi après le départ, où la durée est constante. « Un risque plus faible ne fait jamais partir plus tôt » vaut pour le départ, **pas** pour l'effet RG : partir plus tard peut avancer le taux plein. Vérifié par un balayage des 12 mois sur quatre années, réforme de l'âge comprise.
+    - **Endroits qui supposaient départ = effet RG**, corrigés :
+      - module de départ, avec l'arrêt de la projection ;
+      - `LegislationRg` : liquidation et arrêt du compte, clos par l'effet et non plus par le départ ;
+      - `liquider_droits_propres` : `effet_rg`, dont suivent l'Agirc-Arrco et le minimum contributif ;
+      - rejeu : effets planifiés pour chaque année passée ;
+      - audit : clôture du compte ;
+      - `validate` et `validate_droits` ;
+      - agrégat `departures`, qui comptait des pensions RG ;
+      - écarts appariés : sommes et moyennes de `pension_liq`, divisées par les partants ;
+      - trajectoires, mutateurs, panel.
+    - **Déjà justes**, vérifiés sans changement : revalorisation et service (date de chaque pension) ; réversions RG et Agirc-Arrco (un défunt parti sans pension RG est traité comme un assuré mort sans pension ; une bénéficiaire dans ce cas garde une réversion révisable) ; ASPA (pensions en service) ; cumuls ; `ReformScope` ; déciles de carrière.
+    - **Invariants** : `PlannedEffetRgInvalid` (25) ; `RetirementWithoutPension` : aucune pension de base (RG, SRE, CNRACL) le jour du départ ; `PensionWithoutRetirement` : pension propre, tous régimes, avant le départ.
+    - **Audit** : `EffetRgMismatch` (pension différée avec décote, ou absente alors que le taux plein était acquis le 1er janvier de la dernière année passée) ; `PensionNonVerifiee` signale toute pension publique, que l'audit ne recalcule pas encore.
+    - **Sorties** : golden, colonnes ajoutées seulement (`planned_effet_rg`, `pensions_opened`, `effet_rg_*`, `with_pension_rg_*`). À 10⁵ personnes, référence et `aod_plus_1an` : 13 fichiers Parquet sur 17 identiques octet pour octet ; dans les 4 autres, toutes les colonnes préexistantes sont identiques, et chaque nouvelle colonne égale sa jumelle du départ.
+    - **Coût** : simulation 12,03 s (11,93 à 12,11), contre 11,88 s (11,77 à 11,98) pour le binaire de la tâche 3, mesurés en alternance, 5 répétitions, même protocole que la tâche 1 ; rejeu 3,07 s contre 2,88 s. Pic mémoire de `compare` à 10⁵ personnes, panel complet, 4 threads : 2,0 Gio, inchangé.
+    - **Tests** : les pensions publiques sont posées à la main (`add_pension_publique`), au jour du départ : `tests/engine/test_effet_rg.cpp`, `test_reversion_simulation.cpp`, `test_paired.cpp`, `test_regimes.cpp`, `test_validate_droits.cpp`.
+    - **Pour la tâche 6** :
+      - la planification reconnaît une pension publique à sa ligne dans `Pensions`. Or celle d'un départ de t+1 n'existe pas encore à la fin de t : il faut lui passer le résultat de l'essai public, dans la simulation comme dans le rejeu ;
+      - P et O sont à vérifier pour l'essai public ;
+      - remplacer `PensionNonVerifiee` par le recalcul des pensions publiques ;
+      - une personne sans aucun trimestre au RG ne doit pas attendre de pension RG.
+    - **Pour les tâches 9 et 10** : `situation()` (`reversion_rg.cpp`) tient pour « demandés » les droits d'une personne qui n'a rien au RG ; à revoir pour un pur fonctionnaire. Entre le départ et l'effet, l'ASPA peut être servie à qui n'a pas demandé sa pension RG (EAD-039).
+    - **Vérification** : 31 défauts volontaires, tous détectés ; l'un (réversion publique prise pour une pension propre) a demandé un test de plus. dev 339/339, tsan 294/294 (trois des nouveaux tests ouvrent une région OpenMP, écartés de ce preset avec GCC), release 341/341, Catala 85/85 dans les deux modes ; clang 19 (`release`) : compilation, golden et tests rapides du moteur, de la population, de la réversion et des écarts appariés. CI : non lancée.
 
 - [ ] **5. Durée tous régimes au RG**
   - `LigneCarriere` et `LiquidationRg` reçoivent les trimestres des autres régimes, avec un plafond de 4 par an tous régimes. Le taux lit la durée tous régimes, la proratisation la seule durée RG.

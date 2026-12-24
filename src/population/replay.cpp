@@ -50,6 +50,10 @@ std::expected<Population, ReplayError> rejouer_droits(PopulationBeforeReplay&& b
     const legislation::LegislationRg legislation{reference};
     for (Year y = first; y < t0; y += std::chrono::years{1}) {
         const std::size_t log_before = pop.size<LegislationLog>();
+        // Les effets de y, planifiés comme à la fin de y - 1 ; les départs sont déjà des épisodes.
+        planifier_effets_rg(
+            View<DepartureAccess>{pop},
+            YearContext{.year = y - std::chrono::years{1}, .seed = seed, .replication = replication}, reference);
         legislation.run(View<legislation::LegislationRg::access>{pop},
                         YearContext{.year = y, .seed = seed, .replication = replication});
         if (auto f = failures_since(pop, log_before); !f.empty()) {
@@ -57,7 +61,7 @@ std::expected<Population, ReplayError> rejouer_droits(PopulationBeforeReplay&& b
         }
     }
 
-    // Derniers modules de l'année t0 - 1 : allocataires de T0, puis départs de T0.
+    // Derniers modules de l'année t0 - 1 : allocataires de T0, puis départs et effets de T0.
     const YearContext derniere{.year = t0 - std::chrono::years{1}, .seed = seed, .replication = replication};
     legislation::AllocationsAspa{reference}.run(View<legislation::AllocationsAspa::access>{pop}, derniere);
     make_departure(departure, reference).run(pop, derniere);

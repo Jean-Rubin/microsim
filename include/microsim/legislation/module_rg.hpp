@@ -5,18 +5,19 @@
 //   1. acquisition de t : une ligne DroitsRg par personne qui a passé au moins un
 //      jour hors retraite dans l'année (validate_droits), calculée sur son bilan
 //      de l'année civile (engine/bilan.hpp) converti par la couche d'adaptation.
-//      L'année du départ, le compte est arrêté au trimestre civil
+//      L'année de l'effet de la pension, le compte est arrêté au trimestre civil
 //      (fenetre_acquisition), comme l'année du décès d'une personne sans pension.
 //      Puis les points Agirc-Arrco de t : une ligne DroitsAgircArrco par personne qui a
 //      eu un emploi privé, ou un chômage indemnisé après un tel emploi (agirc_arrco.hpp).
 //      Puis les services publics de t : une ligne DroitsFp par personne qui a eu un emploi
 //      public ; la première fixe son versant (fonction_publique.hpp). Rien ne les liquide
 //      encore : l'emploi public compte au régime général jusqu'à la tâche 6 de J4 ;
-//   2. liquidation des départs de t : chaque épisode Retirement qui commence dans
-//      l'année est liquidé à sa date de début, sur toutes les lignes DroitsRg de
-//      la personne (celle de t, ajoutée en 1, comprise) et les trimestres de ses
+//   2. liquidation des pensions qui prennent effet en t, à la date planifiée à la fin de
+//      t − 1 (persons::PlannedEffetRg, engine/departure.hpp) : le jour du départ, ou plus
+//      tard. Un décès survenu entre-temps l'empêche. Elle porte sur toutes les lignes
+//      DroitsRg de la personne (celle de t, ajoutée en 1, comprise) et les trimestres de ses
 //      enfants (DroitsEnfants, un appel par enfant) ; une ligne Pensions (RG,
-//      droit propre, Start = date de départ). Puis, à la même date, la pension
+//      droit propre, Start = date d'effet). Puis, à la même date, la pension
 //      Agirc-Arrco de qui a des points : une autre ligne Pensions ; enfin le minimum
 //      contributif, ajouté à la pension du régime général (droits_propres.hpp) ;
 //   3. réversion (reversion_rg.hpp) : droits nés des décès de t, ouvertures et réexamens
@@ -34,7 +35,7 @@
 // et 2 : deux modules de la même étape qui ajoutent à DroitsRg ou à Pensions seraient
 // refusés (AppendConflict), et aucun de ces appels ne peut précéder les autres.
 //
-// Les échecs (backend, ou départ effectif sans droit ouvert) ne s'arrêtent pas
+// Les échecs (backend, ou effet planifié sans droit ouvert) ne s'arrêtent pas
 // au module, dont run est noexcept : une ligne de LegislationLog par (appel,
 // personne). La personne en échec n'a ni ligne de droits ni pension pour cet
 // appel ; simulate() s'arrête sur toute ligne nouvelle du journal.
@@ -61,6 +62,7 @@ struct LegislationRg {
                                 droits_agirc_arrco::Person, droits_agirc_arrco::PointsTranche1,
                                 droits_agirc_arrco::PointsTranche2, pensions::Points, pensions::Coefficient,
                                 pensions::PointsMajoration>,
+                          ReadsLagged<persons::PlannedEffetRg>,
                           Writes<persons::Versant, pensions::MonthlyAmount, pensions::BaseAmount,
                                  pensions::SurcoteAmount,
                                  pensions::BaseAmountTauxPlein, pensions::MinimumAmount, pensions::End, droits_reversion::Etat,

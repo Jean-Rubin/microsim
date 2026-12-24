@@ -20,6 +20,7 @@
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <optional>
@@ -85,8 +86,17 @@ void loger_les_couples(Population& pop) {
     }
 }
 
-/// Population rejouée, valide, et conforme à l'audit.
-Population rejouer(Population pop, const legislation::ContexteRg& ctx = reference_legislation()) {
+/// Aucun écart d'audit, à part `publiques` pensions publiques posées à la main, que l'audit
+/// ne recalcule pas encore.
+bool seulement_non_verifiees(const std::vector<legislation::AuditFinding>& ecarts, std::size_t publiques) {
+    return ecarts.size() == publiques && std::ranges::all_of(ecarts, [](const legislation::AuditFinding& f) {
+               return f.kind == legislation::AuditKind::PensionNonVerifiee;
+           });
+}
+
+/// Population rejouée, valide, et conforme à l'audit, `publiques` pensions publiques à part.
+Population rejouer(Population pop, const legislation::ContexteRg& ctx = reference_legislation(),
+                   std::size_t publiques = 0) {
     loger_les_couples(pop);
     auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, ctx, DepartureParams{},
                             rng::Seed{0}, rng::Replication{0});
@@ -94,7 +104,8 @@ Population rejouer(Population pop, const legislation::ContexteRg& ctx = referenc
     const auto violations = validate(*r);
     INFO(describe(violations));
     REQUIRE(violations.empty());
-    REQUIRE(legislation::audit_legislation(*r, ctx).empty());
+    REQUIRE(validate_droits(*r).empty());
+    REQUIRE(seulement_non_verifiees(legislation::audit_legislation(*r, ctx), publiques));
     return std::move(*r);
 }
 
@@ -295,6 +306,119 @@ TEST_CASE("réversion simulée : assuré mort sans pension", "[fast][legislation
     CHECK(pop.get<droits_reversion::DureeAssurance>()[*r].value() == 126);
     CHECK(pop.get<droits_reversion::BaseAmount>()[*r] > Cents{0});
     CHECK_FALSE(droit(pop, veuve2, sans_carriere).has_value());
+}
+
+TEST_CASE("réversion simulée : décès entre le départ et l'effet au régime général",
+          "[fast][legislation][reversion][effet_rg]") {
+    // Deux jumeaux nés le 15/6/1958 : emploi privé dès le 1/10/1978, public du 1/1/1990 au
+    // 1/8/2015, morts le 10/5/2019. L'un part en retraite avec une pension publique, posée à la
+    // main, et attend 67 ans au régime général ; l'autre devient inactif, sans pension. Leurs
+    // droits au régime général et à l'Agirc-Arrco sont les mêmes, donc aussi ceux des veuves.
+    Population pop{2020y};
+    const Date depart = ymd(2015, 8, 1);
+    const Date deces = ymd(2019, 5, 10);
+    const auto assure = [&](bool retraite) {
+        const PersonId p = add_person(pop, add_household(pop), ymd(1958, 6, 15), deces, Sex::Male);
+        add_episode(pop, p, ymd(1978, 10, 1), ymd(1990, 1, 1), EpisodeState::EmploymentPrivate, kSalaire);
+        add_episode(pop, p, ymd(1990, 1, 1), depart, EpisodeState::EmploymentFpActive, kSalaire);
+        add_episode(pop, p, depart, deces, retraite ? EpisodeState::Retirement : EpisodeState::Inactivity, Cents{0});
+        return p;
+    };
+    const PersonId parti = assure(true);
+    const PersonId inactif = assure(false);
+    const auto veuve_de = [&](PersonId mari, Date naissance) {
+        const PersonId p = personne(pop, {.naissance = naissance});
+        add_union(pop, p, mari, ymd(1990, 6, 1), deces, UnionEndReason::Widowhood, ymd(1990, 6, 1));
+        return p;
+    };
+    // Une veuve de 64 ans, dont la réversion s'ouvre aussitôt ; pour une veuve de 48 ans, elle
+    // attend les 55 ans : un défunt chacune, pour ne pas partager la réversion.
+    const Date agee = ymd(1955, 3, 20);
+    const Date jeune = ymd(1970, 7, 20);
+    const PersonId veuve_a = veuve_de(parti, agee);
+    const PersonId veuve_b = veuve_de(inactif, agee);
+    const PersonId parti_2 = assure(true);
+    const PersonId inactif_2 = assure(false);
+    const PersonId jeune_a = veuve_de(parti_2, jeune);
+    const PersonId jeune_b = veuve_de(inactif_2, jeune);
+    for (const PersonId p : {parti, parti_2}) {
+        add_pension_publique(pop, p, Regime::Cnracl, p, depart, Cents{150'000});
+    }
+    pop = rejouer(std::move(pop), reference_legislation(), 2);
+
+    // Mort avant l'effet : aucune pension propre au régime général ni à l'Agirc-Arrco.
+    for (const PensionId r : pop.table<Pensions>().row_ids()) {
+        CHECK((pop.get<pensions::Kind>()[r] == PensionKind::Reversion ||
+               pop.get<pensions::Regime>()[r] == Regime::Cnracl));
+    }
+    const auto memes_droits = [&](PersonId x, PersonId mari_x, PersonId y, PersonId mari_y) {
+        const auto a = droit(pop, x, mari_x);
+        const auto b = droit(pop, y, mari_y);
+        REQUIRE(a.has_value());
+        REQUIRE(b.has_value());
+        CHECK(pop.get<droits_reversion::Etat>()[*a] == pop.get<droits_reversion::Etat>()[*b]);
+        CHECK(pop.get<droits_reversion::DateEffet>()[*a] == pop.get<droits_reversion::DateEffet>()[*b]);
+        CHECK(pop.get<droits_reversion::DureeAssurance>()[*a] == pop.get<droits_reversion::DureeAssurance>()[*b]);
+        CHECK(pop.get<droits_reversion::BaseAmount>()[*a] == pop.get<droits_reversion::BaseAmount>()[*b]);
+        CHECK(pop.get<droits_reversion::SurcoteAmount>()[*a] == pop.get<droits_reversion::SurcoteAmount>()[*b]);
+        CHECK(pop.get<droits_reversion::MontantReduit>()[*a] == pop.get<droits_reversion::MontantReduit>()[*b]);
+        CHECK(pop.get<droits_reversion::BaseAmount>()[*a] > Cents{0});
+        return *a;
+    };
+    const DroitsReversionId ouvert = memes_droits(veuve_a, parti, veuve_b, inactif);
+    CHECK(pop.get<droits_reversion::DateEffet>()[ouvert] == ymd(2019, 6, 1));
+    const DroitsReversionId attente = memes_droits(jeune_a, parti_2, jeune_b, inactif_2);
+    CHECK(pop.get<droits_reversion::Etat>()[attente] == EtatDroitReversion::EnAttente);
+    CHECK(proches(pop.get<pensions::BaseAmount>()[pension(pop, veuve_a, parti)], taux_54(assiette(pop, ouvert))));
+
+    // Agirc-Arrco : 60 % des points acquis, sans minoration.
+    const auto complementaire = [&](PersonId veuve) {
+        PensionId out = PensionId::invalid();
+        for (const PensionId r : pop.table<Pensions>().row_ids()) {
+            if (pop.get<pensions::Regime>()[r] == Regime::AgircArrco && pop.get<pensions::Person>()[r] == veuve) {
+                out = r;
+            }
+        }
+        REQUIRE(out.is_valid());
+        return out;
+    };
+    const PensionId aa_a = complementaire(veuve_a);
+    const PensionId aa_b = complementaire(veuve_b);
+    CHECK(pop.get<pensions::Points>()[aa_a] > CentiPoints{0});
+    CHECK(pop.get<pensions::Points>()[aa_a] == pop.get<pensions::Points>()[aa_b]);
+    CHECK(pop.get<pensions::Coefficient>()[aa_a] == Taux{100'000});
+    CHECK(pop.get<pensions::MonthlyAmount>()[aa_a] == pop.get<pensions::MonthlyAmount>()[aa_b]);
+}
+
+TEST_CASE("réversion simulée : bénéficiaire partie, sans pension du régime général encore",
+          "[fast][legislation][reversion][effet_rg]") {
+    // Née le 15/6/1956, partie le 1/8/2013 avec une pension publique ; 67 ans, donc effet au
+    // régime général, le 1/7/2023. Le mari meurt le 10/5/2019. Tant que toutes ses pensions
+    // n'ont pas pris effet, sa réversion reste révisable (R. 353-1-1).
+    Population pop{2020y};
+    const PersonId mari = retraite_decede(pop, ymd(2019, 5, 10));
+    const PersonId veuve = add_person(pop, add_household(pop), ymd(1956, 6, 15));
+    const Date depart = ymd(2013, 8, 1);
+    add_episode(pop, veuve, ymd(1980, 1, 1), depart, EpisodeState::EmploymentFpActive, Cents{1'000'000});
+    add_episode(pop, veuve, depart, std::nullopt, EpisodeState::Retirement, Cents{0});
+    veuvage(pop, veuve, mari, ymd(1980, 6, 1));
+    add_pension_publique(pop, veuve, Regime::Sre, veuve, depart, Cents{60'000});
+    pop = rejouer(std::move(pop), reference_legislation(), 1);
+    const auto r = droit(pop, veuve, mari);
+    REQUIRE(r.has_value());
+    CHECK(pop.get<droits_reversion::DateEffet>()[*r] == ymd(2019, 6, 1));
+    CHECK(pop.get<droits_reversion::Etat>()[*r] == EtatDroitReversion::Revisable);
+
+    const EngineParams params = quiet_params();
+    const AnnualScheduler scheduler = make_annual_scheduler(params, reference_legislation());
+    REQUIRE(simulate(pop, scheduler, SimulationOptions{.seed = rng::Seed{1}, .last_year = 2022y}).has_value());
+    CHECK(pop.get<droits_reversion::Etat>()[*r] == EtatDroitReversion::Revisable);
+    CHECK_FALSE(pop.get<droits_reversion::DateDefinitive>()[*r].has_value());
+    REQUIRE(simulate(pop, scheduler, SimulationOptions{.seed = rng::Seed{1}, .last_year = 2023y}).has_value());
+    CHECK(pop.get<pensions::Start>()[pension(pop, veuve, veuve)] == ymd(2023, 7, 1));
+    CHECK(pop.get<droits_reversion::DateDefinitive>()[*r] == ymd(2023, 10, 1));
+    CHECK(pop.get<droits_reversion::Etat>()[*r] != EtatDroitReversion::Revisable);
+    CHECK(seulement_non_verifiees(legislation::audit_legislation(pop, reference_legislation()), 1));
 }
 
 TEST_CASE("réversion simulée : pension complémentaire et minimum contributif dans les ressources",

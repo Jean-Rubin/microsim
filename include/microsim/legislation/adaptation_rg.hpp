@@ -63,11 +63,12 @@ struct EntreeAcquisitionRg {
                : std::nullopt;
 }
 
-/// Fait qui clôt le compte d'une personne : son départ en retraite ou, à défaut, son
-/// décès (la réversion se calcule alors sur ce compte).
-[[nodiscard]] constexpr std::optional<Date> cloture_du_compte(const std::optional<Date>& depart,
+/// Fait qui clôt le compte d'une personne au régime général : l'effet de sa pension ou, à
+/// défaut, son décès (la réversion se calcule alors sur ce compte). Le départ seul ne le
+/// clôt pas : si l'effet le suit, l'année du départ compte jusqu'au dernier jour travaillé.
+[[nodiscard]] constexpr std::optional<Date> cloture_du_compte(const std::optional<Date>& effet_rg,
                                                               const std::optional<Date>& deces) noexcept {
-    return depart ? depart : deces;
+    return effet_rg ? effet_rg : deces;
 }
 
 /// Période de l'année portée au compte : l'année civile, ou [1er janvier, arrêt du

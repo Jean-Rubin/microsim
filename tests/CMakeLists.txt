@@ -40,6 +40,7 @@ add_executable(microsim_tests
   engine/test_alignment.cpp
   engine/test_bilan.cpp
   engine/test_departure.cpp
+  engine/test_effet_rg.cpp
   engine/test_hasard_cale.cpp
   engine/test_simulate_full.cpp
   output/test_paired.cpp

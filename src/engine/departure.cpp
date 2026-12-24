@@ -7,9 +7,11 @@
 #include "microsim/rng/philox.hpp"
 #include "microsim/table/group_index.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <optional>
 #include <span>
 #include <utility>
 #include <vector>
@@ -31,14 +33,94 @@ struct Issue {
     [[nodiscard]] bool taux_plein() const noexcept { return ouvert && decote == Trimestres{0}; }
 };
 
-/// Candidats au départ de l'année t + 1, et liquidations d'essai de ceux qui restent
-/// en lice : tout ce que les modules de départ ont en commun. Vide la colonne des
-/// départs planifiés à la construction.
+/// Départ et pensions de base, par personne : ce que la planification sait à la fin de t.
+struct Situations {
+    std::vector<std::optional<Date>> depart;  ///< absent : ni parti, ni départ planifié
+    std::vector<unsigned char> historique;    ///< au moins un épisode
+    std::vector<unsigned char> rg;            ///< pension propre du régime général ouverte
+    std::vector<unsigned char> publique;      ///< pension propre d'un régime public de base ouverte
+};
+
+Situations situations(V v) {
+    const std::size_t n = v.read<persons::BirthDate>().size();
+    Situations s{std::vector<std::optional<Date>>(n), std::vector<unsigned char>(n, 0),
+                 std::vector<unsigned char>(n, 0), std::vector<unsigned char>(n, 0)};
+    const auto ep_person = v.read<episodes::Person>();
+    const auto ep_start = v.read<episodes::Start>();
+    const auto ep_state = v.read<episodes::State>();
+    for (const EpisodeId e : v.rows<Episodes>()) {
+        s.historique[ep_person[e].value()] = 1;
+        if (ep_state[e] == EpisodeState::Retirement) {  // absorbant : toujours le dernier
+            s.depart[ep_person[e].value()] = ep_start[e];
+        }
+    }
+    const auto pn_person = v.read<pensions::Person>();
+    const auto pn_regime = v.read<pensions::Regime>();
+    const auto pn_kind = v.read<pensions::Kind>();
+    for (const PensionId r : v.rows<Pensions>()) {
+        if (pn_kind[r] == PensionKind::DroitPropre) {
+            if (pn_regime[r] == Regime::Rg) {
+                s.rg[pn_person[r].value()] = 1;
+            } else if (is_public_base(pn_regime[r])) {
+                s.publique[pn_person[r].value()] = 1;
+            }
+        }
+    }
+    return s;
+}
+
+/// Ajoute les départs planifiés, qui n'ont pas encore d'épisode.
+void ajouter_departs_planifies(V v, Situations& s) {
+    const auto planned = v.read<persons::PlannedRetirement>();
+    for (const PersonId p : v.rows<Persons>()) {
+        if (planned[p]) {
+            s.depart[p.value()] = planned[p];
+        }
+    }
+}
+
+/// Candidats au départ de l'année : vivants, non retraités, avec un historique, et assez
+/// âgés avant la fin de l'année.
+std::vector<PersonId> candidats(V v, const Situations& s, const DepartureParams& params, Year annee) {
+    const auto birth = v.read<persons::BirthDate>();
+    const auto death = v.read<persons::DeathDate>();
+    const Date fin = first_day_of(annee + std::chrono::years{1});
+    std::vector<PersonId> out;
+    for (const PersonId p : v.rows<Persons>()) {
+        const std::size_t i = p.value();
+        if (!death[p] && s.historique[i] != 0 && !s.depart[i] && add_years(birth[p], params.age_examen) < fin) {
+            out.push_back(p);
+        }
+    }
+    return out;
+}
+
+/// Personnes parties avant la fin de l'année, sans pension du régime général, et vivantes
+/// au départ comme au 1er janvier. Le rejeu connaît les décès à venir : LegislationRg
+/// écarte un effet que le décès précède.
+std::vector<PersonId> sans_pension_rg(V v, const Situations& s, Year annee) {
+    const auto death = v.read<persons::DeathDate>();
+    const Date debut = first_day_of(annee);
+    const Date fin = first_day_of(annee + std::chrono::years{1});
+    std::vector<PersonId> out;
+    for (const PersonId p : v.rows<Persons>()) {
+        const std::optional<Date>& depart = s.depart[p.value()];
+        if (depart && *depart < fin && s.rg[p.value()] == 0 && (!death[p] || *death[p] > std::max(debut, *depart))) {
+            out.push_back(p);
+        }
+    }
+    return out;
+}
+
+/// Liquidations d'essai au régime général, dans l'année t + 1, des personnes qui restent
+/// en lice : tout ce que les modules de départ et la planification des effets ont en commun.
 class Essais {
 public:
-    Essais(V v, const DepartureParams& params, const ContexteRg& ctx, Year t)
+    /// `personnes` : toutes celles qui seront essayées. `s` doit survivre aux essais.
+    Essais(V v, const ContexteRg& ctx, const Situations& s, Year t, const std::vector<PersonId>& personnes)
         : v_{v},
           ctx_{&ctx},
+          situations_{&s},
           t_{t},
           annee_{t + std::chrono::years{1}},
           debut_{first_day_of(annee_)},
@@ -46,20 +128,17 @@ public:
           birth_{v.read<persons::BirthDate>()},
           ep_{v.read<episodes::Start>(), v.read<episodes::End>(), v.read<episodes::State>(), v.read<episodes::Wage>()},
           ep_groups_{GroupIndex<PersonId, EpisodeId>::from_keys(v.read<episodes::Person>(), n_)},
-          restants_{candidats(params)},
           dr_{v.read<droits_rg::Year>(), v.read<droits_rg::SalairePorteAuCompte>(),
               v.read<droits_rg::TrimestresCotises>(), v.read<droits_rg::TrimestresAssimiles>()},
-          dr_groups_{GroupIndex<PersonId, DroitsRgId>::from_keys(v.read<droits_rg::Person>(), masque(restants_, n_))},
+          dr_groups_{GroupIndex<PersonId, DroitsRgId>::from_keys(v.read<droits_rg::Person>(), masque(personnes, n_))},
           familles_{FamillesColumns{v.read<persons::Sex>(), birth_, v.read<persons::DeathDate>(),
                                     v.read<filiations::Parent>(), v.read<filiations::Child>(),
                                     v.read<filiations::Upbringing>()}},
           echec_(n_, 0),
-          issue_(n_) {
-        auto planned = v.write<persons::PlannedRetirement>();
-        for (const PersonId p : v.rows<Persons>()) {
-            planned[p] = std::nullopt;
-        }
-    }
+          issue_(n_) {}
+
+    /// Met en lice `ps`, à la place des personnes qui restaient.
+    void mettre_en_lice(std::vector<PersonId> ps) { restants_ = std::move(ps); }
 
     /// Premier jour du mois m (0 à 11) de l'année planifiée.
     [[nodiscard]] Date mois(int m) const noexcept { return first_of_month_plus(debut_, std::chrono::months{m}); }
@@ -86,11 +165,16 @@ public:
         acq_.commencer(*ctx_, annee_);
         projected_.assign(restants_.size(), kNone);
         // Compte arrêté au trimestre civil de d : rien de t+1 pour un effet de
-        // janvier à mars.
-        const Fenetre retenue{debut_, arret_du_compte(d)};
-        if (retenue.fin > debut_) {
+        // janvier à mars. Rien non plus après le départ, quand il précède l'effet : un départ
+        // planifié n'a pas encore d'épisode, et la situation en cours se prolongerait.
+        const Date arret = arret_du_compte(d);
+        if (arret > debut_) {
             for (std::size_t i = 0; i < restants_.size(); ++i) {
                 const PersonId p = restants_[i];
+                const Fenetre retenue{debut_, std::min(arret, situations_->depart[p.value()].value_or(arret))};
+                if (retenue.fin <= debut_) {
+                    continue;
+                }
                 const BilanAnnuel b = bilan(ep_, episodes_depuis(ep_, ep_groups_[p], debut_), retenue);
                 if (b.actif()) {
                     projected_[i] = acq_.size();
@@ -131,21 +215,6 @@ public:
 private:
     static constexpr std::size_t kNone = std::numeric_limits<std::size_t>::max();
 
-    /// Vivants, non retraités, avec un historique, et assez âgés dans l'année planifiée.
-    [[nodiscard]] std::vector<PersonId> candidats(const DepartureParams& params) const {
-        const auto death = v_.read<persons::DeathDate>();
-        const Date fin = first_day_of(annee_ + std::chrono::years{1});
-        std::vector<PersonId> out;
-        for (const PersonId p : v_.rows<Persons>()) {
-            const auto eps = ep_groups_[p];
-            if (!death[p] && !eps.empty() && ep_.state[eps.back()] != EpisodeState::Retirement &&
-                add_years(birth_[p], params.age_examen) < fin) {
-                out.push_back(p);
-            }
-        }
-        return out;
-    }
-
     [[nodiscard]] static std::vector<unsigned char> masque(const std::vector<PersonId>& ps, std::size_t n) {
         std::vector<unsigned char> m(n, 0);
         for (const PersonId p : ps) {
@@ -176,6 +245,7 @@ private:
 
     V v_;
     const ContexteRg* ctx_;
+    const Situations* situations_;
     Year t_;
     Year annee_;
     Date debut_;
@@ -195,10 +265,99 @@ private:
     LotLiquidationRg liq_;
 };
 
+/// Planification d'une année : les départs, que choisit chaque module, puis les dates d'effet
+/// au régime général. Vide les deux colonnes écrites.
+class Planification {
+public:
+    Planification(V v, const DepartureParams& params, const ContexteRg& ctx, Year t)
+        : v_{v}, annee_{t + std::chrono::years{1}}, situations_{situations(v)} {
+        auto planned = v.write<persons::PlannedRetirement>();
+        for (const PersonId p : v.rows<Persons>()) {
+            planned[p] = std::nullopt;
+        }
+        std::vector<PersonId> ps = candidats(v, situations_, params, annee_);
+        std::vector<PersonId> tous = sans_pension_rg(v, situations_, annee_);
+        tous.insert(tous.end(), ps.begin(), ps.end());
+        essais_.emplace(v, ctx, situations_, t, tous);
+        essais_->mettre_en_lice(std::move(ps));
+    }
+    Planification(const Planification&) = delete;  // essais_ désigne situations_
+    Planification& operator=(const Planification&) = delete;
+
+    /// Candidats au départ.
+    [[nodiscard]] Essais& essais() noexcept { return *essais_; }
+
+    /// Une fois tous les départs planifiés. Après cet appel, essais() n'a plus de sens.
+    void planifier_effets() {
+        ajouter_departs_planifies(v_, situations_);
+        dater_effets(v_, situations_, annee_, [this]() -> Essais& { return *essais_; });
+    }
+
+    /// Dates d'effet de l'année `annee` ; `essais` n'est appelée que s'il en faut.
+    template <class FournirEssais>
+    static void dater_effets(V v, const Situations& s, Year annee, FournirEssais&& fournir) {
+        auto effet = v.write<persons::PlannedEffetRg>();
+        for (const PersonId p : v.rows<Persons>()) {
+            effet[p] = std::nullopt;
+        }
+        // Sans pension publique au départ, celle du régime général prend effet ce jour-là :
+        // le module de départ l'a voulu ainsi, décote comprise.
+        std::vector<PersonId> en_attente = sans_pension_rg(v, s, annee);
+        std::erase_if(en_attente, [&](PersonId p) {
+            const Date depart = *s.depart[p.value()];
+            if (depart < first_day_of(annee) || s.publique[p.value()] != 0) {
+                return false;
+            }
+            effet[p] = depart;
+            return true;
+        });
+        if (en_attente.empty()) {
+            return;
+        }
+        // Les autres attendent le taux plein : même recherche que TauxPlein (propriété P).
+        Essais& essais = fournir();
+        essais.mettre_en_lice(std::move(en_attente));
+        const Date december = essais.mois(11);
+        essais.essayer(december);
+        essais.retirer_si([&](PersonId p) { return !essais.issue(p).taux_plein(); });
+        for (int m = 0; m < 11 && !essais.restants().empty(); ++m) {
+            const Date d = essais.mois(m);
+            essais.essayer(d);
+            essais.retirer_si([&](PersonId p) {
+                if (!essais.issue(p).taux_plein() || d < *s.depart[p.value()]) {
+                    return false;
+                }
+                effet[p] = d;
+                return true;
+            });
+        }
+        for (const PersonId p : essais.restants()) {
+            effet[p] = december;
+        }
+    }
+
+private:
+    V v_;
+    Year annee_;
+    Situations situations_;
+    std::optional<Essais> essais_;
+};
+
 }  // namespace
 
+void planifier_effets_rg(View<DepartureAccess> v, const YearContext& yctx, const ContexteRg& ctx) noexcept {
+    Situations s = situations(v);
+    ajouter_departs_planifies(v, s);
+    const Year annee = yctx.year + std::chrono::years{1};
+    std::optional<Essais> essais;
+    Planification::dater_effets(v, s, annee, [&]() -> Essais& {
+        return essais.emplace(v, ctx, s, yctx.year, sans_pension_rg(v, s, annee));
+    });
+}
+
 void TauxPlein::run(View<access> v, const YearContext& yctx) const noexcept {
-    Essais essais{v, *params_, *ctx_, yctx.year};
+    Planification planification{v, *params_, *ctx_, yctx.year};
+    Essais& essais = planification.essais();
     auto planned = v.write<persons::PlannedRetirement>();
 
     // 1. Décembre : qui n'y a pas le taux plein ne part pas cette année (propriété P).
@@ -221,10 +380,12 @@ void TauxPlein::run(View<access> v, const YearContext& yctx) const noexcept {
     for (const PersonId p : essais.restants()) {
         planned[p] = december;
     }
+    planification.planifier_effets();
 }
 
 void HasardCale::run(View<access> v, const YearContext& yctx) const noexcept {
-    Essais essais{v, *params_, *ctx_, yctx.year};
+    Planification planification{v, *params_, *ctx_, yctx.year};
+    Essais& essais = planification.essais();
     auto planned = v.write<persons::PlannedRetirement>();
     const auto birth = v.read<persons::BirthDate>();
 
@@ -265,6 +426,7 @@ void HasardCale::run(View<access> v, const YearContext& yctx) const noexcept {
         essais.retirer_si([&](PersonId p) { return sonne(p, d, essais.issue(p)); });
     }
     essais.retirer_si([&](PersonId p) { return sonne(p, essais.mois(11), decembre[p.value()]); });
+    planification.planifier_effets();
 }
 
 DepartureSlot make_departure(const DepartureParams& params, const ContexteRg& ctx) noexcept {

@@ -43,7 +43,7 @@ private:
     std::vector<std::uint32_t> rang_;
 };
 
-/// Montants à la date d'effet : ceux de l'année du départ.
+/// Montants à la date d'effet : ceux de l'année de cet effet.
 void montants_a_l_effet(const ContexteRg& ctx, ResultatLiquidations& r, Suivi& suivi) {
     std::vector<std::size_t> rangs;
     std::vector<PensionDatee> pensions;
@@ -51,7 +51,7 @@ void montants_a_l_effet(const ContexteRg& ctx, ResultatLiquidations& r, Suivi& s
         const PensionsLiquidees& x = r.pensions[i];
         if (x.valide && x.agirc_arrco) {
             rangs.push_back(i);
-            pensions.push_back({x.person, year_of(x.effet), x.agirc_arrco->pension});
+            pensions.push_back({x.person, year_of(x.effet_rg), x.agirc_arrco->pension});
         }
     }
     std::vector<MontantsAgircArrco> montants;
@@ -71,14 +71,14 @@ ResultatLiquidations liquider_droits_propres(const ContexteRg& ctx, const FaitsD
     }
     r.pensions.reserve(departs.size());
     for (const DepartEnRetraite& d : departs) {
-        r.pensions.push_back(PensionsLiquidees{.person = d.person, .effet = d.effet, .agirc_arrco = std::nullopt});
+        r.pensions.push_back(PensionsLiquidees{.person = d.person, .effet_rg = d.effet_rg, .agirc_arrco = std::nullopt});
     }
     Suivi suivi{r, faits.birth.size()};
 
     // 1. Régime général : trimestres des enfants, puis liquidation.
     LotEnfantsRg enfants;
     for (const DepartEnRetraite& d : departs) {
-        enfants.ajouter(faits.familles, d.person, d.effet);
+        enfants.ajouter(faits.familles, d.person, d.effet_rg);
     }
     suivi.echecs(LegislationCall::Liquidation, enfants.executer(ctx));
     LotLiquidationRg liq;
@@ -88,7 +88,7 @@ ResultatLiquidations liquider_droits_propres(const ContexteRg& ctx, const FaitsD
             continue;
         }
         const PersonId p = departs[i].person;
-        liq.ouvrir(p, faits.birth[p], departs[i].effet, enfants.total(i));
+        liq.ouvrir(p, faits.birth[p], departs[i].effet_rg, enfants.total(i));
         liq.carriere(faits.dr, faits.droits_de[p]);
         liq.fermer();
         rangs.push_back(i);
@@ -109,7 +109,7 @@ ResultatLiquidations liquider_droits_propres(const ContexteRg& ctx, const FaitsD
         x.rg = liq.montants(k);
         const CentiPoints points = points_acquis(faits.aa, faits.points_de[x.person]);
         if (points > CentiPoints{0}) {
-            aa.ajouter(x.person, faits.birth[x.person], x.effet, points, liq.trimestres_decote(k),
+            aa.ajouter(x.person, faits.birth[x.person], x.effet_rg, points, liq.trimestres_decote(k),
                        enfants.total(rangs[k]).eus);
         }
     }
@@ -131,7 +131,7 @@ ResultatLiquidations liquider_droits_propres(const ContexteRg& ctx, const FaitsD
             cotises += faits.dr.trimestres_cotises[d];
         }
         minimum.ajouter(x.person,
-                        FaitsMinimumRg{.effet = x.effet,
+                        FaitsMinimumRg{.effet = x.effet_rg,
                                        .pension_base = x.rg.base,
                                        .pension_complementaire = x.agirc_arrco ? x.agirc_arrco->montants.total : Cents{0},
                                        .decote = liq.trimestres_decote(k),
