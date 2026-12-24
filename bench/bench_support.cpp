@@ -34,11 +34,19 @@ BaremesRg bench_baremes(const macro::IndicesMacro& indices) {
     return std::move(*b);
 }
 
+PartsFp bench_parts_fp() {
+    const auto parts = charger_parts_fp(std::filesystem::path{MICROSIM_PARAMS_DIR} / "fonction_publique.csv");
+    if (!parts) {
+        die("parts de la fonction publique : " + parts.error().message);
+    }
+    return *parts;
+}
+
 BenchLegislation::BenchLegislation(ReformeRg reforme)
     : indices_{cor_hypotheses(), Year{1900}, Year{2100}},
       backend_{std::make_unique<CatalaBackend>(bench_baremes(indices_), std::move(reforme))},
       native_{std::make_unique<NativeBackend>(backend_->baremes(), backend_->reforme())},
-      ctx_{LegislationBackendRef{*backend_}, &indices_} {}
+      ctx_{LegislationBackendRef{*backend_}, &indices_, bench_parts_fp()} {}
 
 std::uint32_t env_uint(const char* name, std::uint32_t fallback) {
     const char* v = std::getenv(name);  // NOLINT(concurrency-mt-unsafe) : lu au démarrage, en série

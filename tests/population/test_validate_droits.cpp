@@ -148,12 +148,57 @@ TEST_CASE("validate_droits : années qui donnent des points Agirc-Arrco", "[fast
         for (int y = 2010; y <= 2019; ++y) {
             add_droits_rg(pop, p, Year{y}, Cents{0}, Trimestres{0});
         }
+        add_droits_fp(pop, p, Year{2014}, Cents{1'500'000}, Jours{0}, Jours{365});
         add_droits_agirc_arrco(pop, p, Year{2011}, CentiPoints{7'000});
         CHECK(validate_droits(pop) == std::vector<Violation>{{InvariantId::DroitsAgircArrcoMissingYear, p}});
         add_droits_agirc_arrco(pop, p, Year{2013}, CentiPoints{7'000});
         CHECK(validate_droits(pop).empty());
         const DroitsAgircArrcoId extra = add_droits_agirc_arrco(pop, p, Year{2015}, CentiPoints{0});
         CHECK(validate_droits(pop) == std::vector<Violation>{{InvariantId::DroitsAgircArrcoOutsideHistory, extra}});
+    }
+}
+
+TEST_CASE("validate_droits : années de services publics", "[fast][population][fonction_publique]") {
+    // Emploi privé jusqu'au 31 mars 2012, public sédentaire jusqu'à fin 2014, public actif
+    // jusqu'au 1er janvier 2017, puis privé : services de 2012 à 2016.
+    Population pop{Year{2020}};
+    const PersonId p = add_person(pop, add_household(pop), ymd(1980, 6, 10));
+    add_episode(pop, p, ymd(2011, 1, 1), ymd(2012, 4, 1), EpisodeState::EmploymentPrivate, Cents{2'000'000});
+    add_episode(pop, p, ymd(2012, 4, 1), ymd(2015, 1, 1), EpisodeState::EmploymentFpSedentaire, Cents{2'000'000});
+    add_episode(pop, p, ymd(2015, 1, 1), ymd(2017, 1, 1), EpisodeState::EmploymentFpActive, Cents{2'000'000});
+    add_episode(pop, p, ymd(2017, 1, 1), std::nullopt, EpisodeState::EmploymentPrivate, Cents{2'000'000});
+    for (int y = 2011; y <= 2019; ++y) {
+        add_droits_rg(pop, p, Year{y}, Cents{0}, Trimestres{0});
+        if (y <= 2012 || y >= 2017) {
+            add_droits_agirc_arrco(pop, p, Year{y}, CentiPoints{7'000});
+        }
+    }
+    const auto services = [&](int from, int to) {
+        DroitsFpId derniere{};
+        for (int y = from; y <= to; ++y) {
+            derniere = add_droits_fp(pop, p, Year{y}, Cents{1'500'000}, Jours{y == 2012 ? 275 : 365}, Jours{0});
+        }
+        return derniere;
+    };
+    SECTION("conforme") {
+        services(2012, 2016);
+        CHECK(validate(pop).empty());
+        CHECK(validate_droits(pop).empty());
+    }
+    SECTION("aucune ligne") {
+        CHECK(validate_droits(pop) == std::vector<Violation>{{InvariantId::DroitsFpMissingYear, p}});
+    }
+    SECTION("première année, incomplète, manquante") {
+        services(2013, 2016);
+        CHECK(validate_droits(pop) == std::vector<Violation>{{InvariantId::DroitsFpMissingYear, p}});
+    }
+    SECTION("dernière année, en catégorie active, manquante") {
+        services(2012, 2015);
+        CHECK(validate_droits(pop) == std::vector<Violation>{{InvariantId::DroitsFpMissingYear, p}});
+    }
+    SECTION("ligne d'une année d'emploi privé") {
+        const DroitsFpId extra = services(2012, 2017);
+        CHECK(validate_droits(pop) == std::vector<Violation>{{InvariantId::DroitsFpOutsideHistory, extra}});
     }
 }
 

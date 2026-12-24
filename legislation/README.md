@@ -39,7 +39,9 @@ legislation/
     aa_reversion.catala_fr     réversion : ouverture, part, points reversés, fin par remariage
     aa_liquidation.catala_fr   anticipation, majoration pour enfants, valeur du point, montant mensuel
     tests/                     cas types Clerk
-  fonction_publique/    (J4) ; parts des versants et des primes : params/fonction_publique.csv
+  fonction_publique/    régimes de l'État et de la CNRACL (J4) ; parts des versants et des primes : params/fonction_publique.csv
+    fp_acquisition.catala_fr   services d'une année : jours et trimestres
+    tests/                     cas types Clerk
   commun/               minima sociaux (J3)
     aspa.catala_fr             ASPA d'un foyer : âge, ressources, plafond, partage
     tests/                     cas types Clerk

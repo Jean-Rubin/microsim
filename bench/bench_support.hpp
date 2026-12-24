@@ -12,6 +12,7 @@
 // Aucun de ces outils n'est lié au binaire microsim.
 
 #include "microsim/legislation/backend.hpp"
+#include "microsim/legislation/baremes_fp.hpp"
 #include "microsim/legislation/baremes_rg.hpp"
 #include "microsim/legislation/catala_backend.hpp"
 #include "microsim/legislation/native_backend.hpp"
@@ -36,6 +37,9 @@ namespace microsim::bench {
 
 /// Barèmes publiés (legislation/baremes) prolongés de 1901 à 2100.
 [[nodiscard]] legislation::BaremesRg bench_baremes(const macro::IndicesMacro& indices);
+
+/// Versants et primes (params/fonction_publique.csv).
+[[nodiscard]] legislation::PartsFp bench_parts_fp();
 
 /// Législation complète pour les bancs. Non copiable : le contexte pointe sur
 /// ses membres. Arrête le processus si un fichier manque (outil de mesure).
@@ -102,6 +106,7 @@ private:
 struct BackendStats {
     FamilyStats acquisition;
     FamilyStats acquisition_aa;  ///< points Agirc-Arrco
+    FamilyStats acquisition_fp;  ///< services de la fonction publique
     FamilyStats liquidation_aa;
     FamilyStats service_aa;
     FamilyStats minimum;
@@ -113,7 +118,8 @@ struct BackendStats {
     FamilyStats service;
 
     [[nodiscard]] double seconds() const noexcept {
-        return acquisition.seconds() + acquisition_aa.seconds() + liquidation_aa.seconds() + service_aa.seconds() +
+        return acquisition.seconds() + acquisition_aa.seconds() + acquisition_fp.seconds() +
+               liquidation_aa.seconds() + service_aa.seconds() +
                minimum.seconds() + reversion_aa.seconds() + aspa.seconds() + enfants.seconds() + liquidation.seconds() +
                reversion.seconds() + service.seconds();
     }
@@ -140,6 +146,13 @@ public:
         stats_.acquisition_aa.debut();
         auto r = backend_->acquisition_agirc_arrco(annee, in, out);
         stats_.acquisition_aa.fin(in.person.size());
+        return r;
+    }
+    [[nodiscard]] legislation::BatchResult acquisition_fp(Year annee, const legislation::AcquisitionFpIn& in,
+                                                          const legislation::AcquisitionFpOut& out) const {
+        stats_.acquisition_fp.debut();
+        auto r = backend_->acquisition_fp(annee, in, out);
+        stats_.acquisition_fp.fin(in.person.size());
         return r;
     }
     [[nodiscard]] legislation::BatchResult liquidation_agirc_arrco(
@@ -268,6 +281,11 @@ public:
         Year annee, const legislation::AcquisitionAgircArrcoIn& in,
         const legislation::AcquisitionAgircArrcoOut& out) const {
         return backend_->acquisition_agirc_arrco(annee, in, out);
+    }
+    /// Idem.
+    [[nodiscard]] legislation::BatchResult acquisition_fp(Year annee, const legislation::AcquisitionFpIn& in,
+                                                          const legislation::AcquisitionFpOut& out) const {
+        return backend_->acquisition_fp(annee, in, out);
     }
     /// Idem.
     [[nodiscard]] legislation::BatchResult liquidation_agirc_arrco(

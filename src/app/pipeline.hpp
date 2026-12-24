@@ -8,6 +8,7 @@
 #include "microsim/app/manifest.hpp"
 #include "microsim/engine/simulate.hpp"
 #include "microsim/legislation/backend.hpp"
+#include "microsim/legislation/baremes_fp.hpp"
 #include "microsim/legislation/baremes_rg.hpp"
 #include "microsim/legislation/catala_backend.hpp"
 #include "microsim/legislation/native_backend.hpp"
@@ -36,7 +37,9 @@ public:
 
     /// Barèmes de [first + 1, last] (les indices doivent couvrir l'année précédente).
     std::expected<void, std::string> build(const legislation::BaremesRg& publies, legislation::ReformeRg reforme,
-                                           legislation::ReformeAgircArrco reforme_aa, legislation::ReformeAspa reforme_aspa, scenario::BackendKind kind);
+                                           legislation::ReformeAgircArrco reforme_aa,
+                                           legislation::ReformeAspa reforme_aspa,
+                                           const legislation::PartsFp& parts_fp, scenario::BackendKind kind);
 
     [[nodiscard]] const legislation::ContexteRg& context() const noexcept { return *ctx_; }
     [[nodiscard]] const macro::IndicesMacro& indices() const noexcept { return indices_; }

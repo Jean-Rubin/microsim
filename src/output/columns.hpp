@@ -111,6 +111,17 @@ struct Names<Regime> {
     }
 };
 template <>
+struct Names<VersantFp> {
+    static constexpr std::array values{VersantFp::Etat, VersantFp::TerritorialHospitalier};
+    static constexpr std::string_view name(VersantFp v) {
+        switch (v) {
+            case VersantFp::Etat: return "etat";
+            case VersantFp::TerritorialHospitalier: return "territorial_hospitalier";
+        }
+        return "?";
+    }
+};
+template <>
 struct Names<PensionKind> {
     static constexpr std::array values{PensionKind::DroitPropre, PensionKind::Reversion};
     static constexpr std::string_view name(PensionKind v) {

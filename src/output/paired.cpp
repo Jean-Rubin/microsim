@@ -214,6 +214,35 @@ std::optional<Date> first_points_difference(const Population& ra, std::span<cons
     return std::nullopt;
 }
 
+/// Premier écart des services publics d'une personne, versant compris : 1er janvier de
+/// l'année.
+std::optional<Date> first_services_difference(const Population& ra, std::span<const DroitsFpId> a,
+                                              const Population& rb, std::span<const DroitsFpId> b) {
+    using namespace droits_fp;
+    const auto row = [](const Population& pop, DroitsFpId r) {
+        return std::tuple{pop.get<droits_fp::Year>()[r],
+                          pop.get<persons::Versant>()[pop.get<droits_fp::Person>()[r]],
+                          pop.get<Traitement>()[r],
+                          pop.get<JoursSedentaires>()[r],
+                          pop.get<JoursActifs>()[r],
+                          pop.get<droits_fp::Trimestres>()[r]};
+    };
+    for (std::size_t k = 0; k < std::min(a.size(), b.size()); ++k) {
+        const auto x = row(ra, a[k]);
+        const auto y = row(rb, b[k]);
+        if (x != y) {
+            return first_day_of(std::min(std::get<0>(x), std::get<0>(y)));
+        }
+    }
+    if (a.size() > b.size()) {
+        return first_day_of(ra.get<droits_fp::Year>()[a[b.size()]]);
+    }
+    if (b.size() > a.size()) {
+        return first_day_of(rb.get<droits_fp::Year>()[b[a.size()]]);
+    }
+    return std::nullopt;
+}
+
 /// Premier écart des allocations d'une personne : début de la période.
 std::optional<Date> first_allocation_difference(const Population& ra, std::span<const AllocationId> a,
                                                 const Population& rb, std::span<const AllocationId> b) {
@@ -631,6 +660,8 @@ std::expected<std::vector<PairedPerson>, std::string> pair_individuals(
     const auto dr_b = group_by<droits_rg::Person>(reform.table<DroitsRg>(), n);
     const auto aa_a = group_by<droits_agirc_arrco::Person>(ref.table<DroitsAgircArrco>(), n);
     const auto aa_b = group_by<droits_agirc_arrco::Person>(reform.table<DroitsAgircArrco>(), n);
+    const auto fp_a = group_by<droits_fp::Person>(ref.table<DroitsFp>(), n);
+    const auto fp_b = group_by<droits_fp::Person>(reform.table<DroitsFp>(), n);
     const auto pn_a = group_by<pensions::Person>(ref.table<Pensions>(), n);
     const auto pn_b = group_by<pensions::Person>(reform.table<Pensions>(), n);
     const auto rv_a = group_by<droits_reversion::Person>(ref.table<DroitsReversion>(), n);
@@ -694,8 +725,9 @@ std::expected<std::vector<PairedPerson>, std::string> pair_individuals(
         } else if (const auto l =
                        min_date(min_date(first_legislation_difference(ref, dr_a[p], pn_a[p], reform, dr_b[p], pn_b[p]),
                                          first_points_difference(ref, aa_a[p], reform, aa_b[p])),
-                                min_date(first_reversion_difference(ref, rv_a[p], reform, rv_b[p]),
-                                         first_allocation_difference(ref, al_a[p], reform, al_b[p])))) {
+                                min_date(first_services_difference(ref, fp_a[p], reform, fp_b[p]),
+                                         min_date(first_reversion_difference(ref, rv_a[p], reform, rv_b[p]),
+                                                  first_allocation_difference(ref, al_a[p], reform, al_b[p]))))) {
             x.divergence = l;
             x.divergence_kind = DivergenceKind::LegislationOnly;
         } else if (x.servi_ref != x.servi_reform) {

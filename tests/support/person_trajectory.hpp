@@ -19,11 +19,13 @@
 namespace microsim::testing {
 
 struct PersonRecord {
-    std::tuple<Sex, Diploma, Date, std::optional<Date>, HouseholdId, std::optional<Date>, std::optional<Date>>
+    std::tuple<Sex, Diploma, Date, std::optional<Date>, HouseholdId, std::optional<Date>, std::optional<Date>,
+               std::optional<VersantFp>>
         person;
     std::vector<std::tuple<Date, std::optional<Date>, EpisodeState, Cents>> episodes;
     std::vector<std::tuple<Year, Cents, Trimestres, Trimestres>> droits;
     std::vector<std::tuple<Year, CentiPoints, CentiPoints>> points;
+    std::vector<std::tuple<Year, Cents, Jours, Jours, Trimestres>> services_fp;
     std::vector<std::tuple<Regime, PensionKind, PersonId, Date, Cents, Cents, Cents, Cents, Cents, Cents, CentiPoints,
                            Taux, CentiPoints, std::optional<Date>>>
         pensions;
@@ -44,7 +46,7 @@ inline std::vector<PersonRecord> person_records(const Population& pop) {
         out[p.value()].person = {pop.get<persons::Sex>()[p],       pop.get<persons::Diploma>()[p],
                                  pop.get<persons::BirthDate>()[p], pop.get<persons::DeathDate>()[p],
                                  pop.get<persons::Household>()[p], pop.get<persons::PlannedRetirement>()[p],
-                                 pop.get<persons::SearchSince>()[p]};
+                                 pop.get<persons::SearchSince>()[p], pop.get<persons::Versant>()[p]};
     }
     for (const EpisodeId e : pop.table<Episodes>().row_ids()) {
         out[pop.get<episodes::Person>()[e].value()].episodes.emplace_back(
@@ -60,6 +62,12 @@ inline std::vector<PersonRecord> person_records(const Population& pop) {
         namespace aa = microsim::droits_agirc_arrco;
         out[pop.get<aa::Person>()[d].value()].points.emplace_back(
             pop.get<aa::Year>()[d], pop.get<aa::PointsTranche1>()[d], pop.get<aa::PointsTranche2>()[d]);
+    }
+    for (const DroitsFpId d : pop.table<DroitsFp>().row_ids()) {
+        namespace fp = microsim::droits_fp;
+        out[pop.get<fp::Person>()[d].value()].services_fp.emplace_back(
+            pop.get<fp::Year>()[d], pop.get<fp::Traitement>()[d], pop.get<fp::JoursSedentaires>()[d],
+            pop.get<fp::JoursActifs>()[d], pop.get<fp::Trimestres>()[d]);
     }
     for (const PensionId r : pop.table<Pensions>().row_ids()) {
         out[pop.get<pensions::Person>()[r].value()].pensions.emplace_back(

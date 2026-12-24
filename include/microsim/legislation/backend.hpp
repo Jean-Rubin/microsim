@@ -8,7 +8,7 @@
 // (tâche 8), service des pensions en cours, réduit à la revalorisation (tâche 9).
 // Ajouts de J2 : trimestres pour enfants (tâche 6), réversion (tâche 8).
 // Ajouts de J3 : points Agirc-Arrco (tâche 5), leur liquidation et leur service
-// (tâche 6).
+// (tâche 6). Ajout de J4 : services de la fonction publique (tâche 3).
 
 #include "microsim/population/enums.hpp"
 #include "microsim/types.hpp"
@@ -85,6 +85,19 @@ struct AcquisitionAgircArrcoIn {
 struct AcquisitionAgircArrcoOut {
     std::span<CentiPoints> points_tranche_1;  ///< jusqu'au plafond de la sécurité sociale
     std::span<CentiPoints> points_tranche_2;  ///< de un à huit plafonds
+};
+
+// --- Fonction publique : services d'une année -------------------------------------------
+
+/// Une année civile (J4, tâche 3). Même règle au SRE et à la CNRACL ; elle ne dépend que
+/// des jours : l'appelant peut regrouper les personnes qui en ont le même nombre.
+struct AcquisitionFpIn {
+    std::span<const PersonId> person;
+    std::span<const Jours> jours_services;  ///< emploi public, toutes catégories
+};
+
+struct AcquisitionFpOut {
+    std::span<Trimestres> trimestres;  ///< durée d'assurance de l'année, 0 à 4
 };
 
 // --- Agirc-Arrco : liquidation et service --------------------------------------------
@@ -478,6 +491,7 @@ template <class B>
 concept LegislationBackend =
     requires(const B& b, Year annee, const AcquisitionRgIn& acq_in, const AcquisitionRgOut& acq_out,
              const AcquisitionAgircArrcoIn& aa_in, const AcquisitionAgircArrcoOut& aa_out,
+             const AcquisitionFpIn& fp_in, const AcquisitionFpOut& fp_out,
              const LiquidationAgircArrcoIn& laa_in, const LiquidationAgircArrcoOut& laa_out,
              const ServiceAgircArrcoIn& saa_in, const ServiceAgircArrcoOut& saa_out,
              const MinimumRgIn& min_in, const MinimumRgOut& min_out, const EnfantsRgIn& enf_in,
@@ -488,6 +502,7 @@ concept LegislationBackend =
              const ServiceRgIn& srv_in, const ServiceRgOut& srv_out) {
         { b.acquisition_rg(annee, acq_in, acq_out) } -> std::same_as<BatchResult>;
         { b.acquisition_agirc_arrco(annee, aa_in, aa_out) } -> std::same_as<BatchResult>;
+        { b.acquisition_fp(annee, fp_in, fp_out) } -> std::same_as<BatchResult>;
         { b.liquidation_agirc_arrco(laa_in, laa_out) } -> std::same_as<BatchResult>;
         { b.service_agirc_arrco(annee, saa_in, saa_out) } -> std::same_as<BatchResult>;
         { b.minimum_rg(min_in, min_out) } -> std::same_as<BatchResult>;
@@ -515,6 +530,9 @@ public:
           acquisition_aa_{[](const void* b, Year a, const AcquisitionAgircArrcoIn& in,
                              const AcquisitionAgircArrcoOut& out) {
               return static_cast<const B*>(b)->acquisition_agirc_arrco(a, in, out);
+          }},
+          acquisition_fp_{[](const void* b, Year a, const AcquisitionFpIn& in, const AcquisitionFpOut& out) {
+              return static_cast<const B*>(b)->acquisition_fp(a, in, out);
           }},
           liquidation_aa_{[](const void* b, const LiquidationAgircArrcoIn& in, const LiquidationAgircArrcoOut& out) {
               return static_cast<const B*>(b)->liquidation_agirc_arrco(in, out);
@@ -552,6 +570,9 @@ public:
                                                       const AcquisitionAgircArrcoOut& out) const {
         return acquisition_aa_(backend_, annee, in, out);
     }
+    [[nodiscard]] BatchResult acquisition_fp(Year annee, const AcquisitionFpIn& in, const AcquisitionFpOut& out) const {
+        return acquisition_fp_(backend_, annee, in, out);
+    }
     [[nodiscard]] BatchResult liquidation_agirc_arrco(const LiquidationAgircArrcoIn& in,
                                                       const LiquidationAgircArrcoOut& out) const {
         return liquidation_aa_(backend_, in, out);
@@ -585,6 +606,7 @@ private:
     const void* backend_;
     BatchResult (*acquisition_)(const void*, Year, const AcquisitionRgIn&, const AcquisitionRgOut&);
     BatchResult (*acquisition_aa_)(const void*, Year, const AcquisitionAgircArrcoIn&, const AcquisitionAgircArrcoOut&);
+    BatchResult (*acquisition_fp_)(const void*, Year, const AcquisitionFpIn&, const AcquisitionFpOut&);
     BatchResult (*liquidation_aa_)(const void*, const LiquidationAgircArrcoIn&, const LiquidationAgircArrcoOut&);
     BatchResult (*service_aa_)(const void*, Year, const ServiceAgircArrcoIn&, const ServiceAgircArrcoOut&);
     BatchResult (*minimum_)(const void*, const MinimumRgIn&, const MinimumRgOut&);

@@ -1,0 +1,103 @@
+#pragma once
+
+// Fonction publique (J4, tâche 3) : couche d'adaptation et lot de l'acquisition des
+// services d'une année, partagés par le module LegislationRg (étape e), le rejeu à T0 et
+// l'audit.
+//
+// Du constat du moteur (bilan annuel) à une ligne DroitsFp :
+//   - le versant, État (SRE) ou territorial et hospitalier (CNRACL), est tiré une fois par
+//     personne et ne change plus (EAD-036) ;
+//   - le traitement est le salaire public de l'année, en euros courants (EAD-015), moins
+//     la part moyenne des primes du versant (EAD-037) ;
+//   - les jours sont ceux de l'emploi public, par catégorie : tous à temps plein, sans
+//     congé ni service validé (EAD-038). Ce sont des jours calendaires, 365 ou 366 par
+//     année pleine ;
+//   - les trimestres de l'année viennent de la règle TrimestresDeServices
+//     (legislation/fonction_publique/fp_acquisition.catala_fr).
+//
+// L'année du départ compte jusqu'à la veille de la date d'effet, et celle du décès jusqu'au
+// décès, comme pour les points Agirc-Arrco : le bilan de l'année civile suffit.
+//
+// Ces droits sont enregistrés, et pas encore liquidés : jusqu'à la tâche 6 de J4, l'emploi
+// public compte aussi au régime général (EAD-016), qui sert seul une pension.
+
+#include "microsim/engine/bilan.hpp"
+#include "microsim/legislation/baremes_fp.hpp"
+#include "microsim/legislation/lots_rg.hpp"
+#include "microsim/population/enums.hpp"
+#include "microsim/rng/philox.hpp"
+#include "microsim/types.hpp"
+
+#include <cstddef>
+#include <cstdint>
+#include <vector>
+
+namespace microsim::legislation {
+
+/// Une ligne DroitsFp existe pour l'année si elle contient au moins un jour d'emploi public
+/// (validate_droits). `b` : bilan de l'année civile.
+[[nodiscard]] bool acquiert_fonction_publique(const BilanAnnuel& b) noexcept;
+
+/// Versant d'une personne : fonction pure de la graine, de la réplication et de la personne,
+/// tirée sur son propre flux (StreamId::VersantFp). Il ne dépend ni de l'année du premier
+/// emploi public, ni du scénario.
+[[nodiscard]] VersantFp tirer_versant(rng::Seed seed, rng::Replication replication, PersonId p,
+                                      const PartsFp& parts) noexcept;
+
+/// Part des primes dans le salaire brut du versant.
+[[nodiscard]] Taux part_des_primes(const PartsFp& parts, VersantFp versant) noexcept;
+
+/// Traitement compris dans un salaire brut : salaire × (1 − part des primes), arrondi au
+/// centime le plus proche. `salaire` ≥ 0, `primes` dans [0, 1].
+[[nodiscard]] constexpr Cents traitement_du_salaire(Cents salaire, Taux primes) noexcept {
+    constexpr std::int64_t kUn = 100'000;
+    return Cents{(salaire.value() * (kUn - primes.value()) + kUn / 2) / kUn};
+}
+
+/// Services d'une année (colonnes de DroitsFp).
+struct ServicesFp {
+    Cents traitement;  ///< perçu dans l'année, euros courants
+    Jours sedentaires;
+    Jours actifs;
+    Trimestres trimestres;
+
+    friend bool operator==(const ServicesFp&, const ServicesFp&) = default;
+};
+
+/// Même usage que LotAcquisitionRg : commencer, ajouter, executer. Le backend n'est appelé
+/// qu'une fois par nombre de jours distinct, au plus 366 par année.
+class LotAcquisitionFp {
+public:
+    void commencer(const ContexteRg& ctx, Year annee);
+    /// `b` : bilan de l'année civile, avec au moins un jour d'emploi public.
+    void ajouter(PersonId p, VersantFp versant, const BilanAnnuel& b);
+    [[nodiscard]] BatchResult executer(const ContexteRg& ctx);
+
+    [[nodiscard]] std::size_t size() const noexcept { return person_.size(); }
+    [[nodiscard]] Year annee() const noexcept { return annee_; }
+    [[nodiscard]] PersonId person(std::size_t i) const noexcept { return person_[i]; }
+    [[nodiscard]] VersantFp versant(std::size_t i) const noexcept { return versant_[i]; }
+    [[nodiscard]] ServicesFp services(std::size_t i) const noexcept {
+        return {traitement_[i], sedentaires_[i], actifs_[i], trimestres_[ligne_[i]]};
+    }
+
+private:
+    static constexpr std::uint32_t kAucune = 0xFFFF'FFFF;
+
+    Year annee_{};
+    double indice_salaire_ = 1.0;
+    bool couvert_ = true;
+    PartsFp parts_{};
+    std::vector<PersonId> person_;
+    std::vector<VersantFp> versant_;
+    std::vector<Cents> traitement_;
+    std::vector<Jours> sedentaires_;
+    std::vector<Jours> actifs_;
+    std::vector<std::uint32_t> ligne_;  ///< rang de son nombre de jours dans les colonnes suivantes
+    std::vector<std::uint32_t> ligne_des_jours_;  ///< kAucune : nombre de jours pas encore vu
+    std::vector<PersonId> premier_;  ///< première personne qui a ce nombre de jours
+    std::vector<Jours> jours_;
+    std::vector<Trimestres> trimestres_;
+};
+
+}  // namespace microsim::legislation

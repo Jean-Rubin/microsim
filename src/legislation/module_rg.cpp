@@ -4,6 +4,7 @@
 #include "microsim/engine/bilan.hpp"
 #include "microsim/legislation/agirc_arrco.hpp"
 #include "microsim/legislation/droits_propres.hpp"
+#include "microsim/legislation/fonction_publique.hpp"
 #include "microsim/legislation/reversion_agirc_arrco.hpp"
 #include "microsim/legislation/reversion_rg.hpp"
 #include "microsim/table/group_index.hpp"
@@ -373,6 +374,9 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
     acq.commencer(ctx, t);
     LotAcquisitionAgircArrco points;
     points.commencer(ctx, t);
+    LotAcquisitionFp services;
+    services.commencer(ctx, t);
+    auto versant = v.write<persons::Versant>();
     for (const PersonId p : v.rows<Persons>()) {
         const auto eps = episodes_depuis(ep, ep_groups[p], annee.debut);
         if (eps.empty() || ep.start[eps.front()] >= annee.fin) {
@@ -391,6 +395,10 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
                                              : ChomageIndemnise{};
         if (acquiert_agirc_arrco(b, chomage)) {
             points.ajouter(p, b, chomage);
+        }
+        if (acquiert_fonction_publique(b)) {
+            const std::optional<VersantFp> connu = versant[p];
+            services.ajouter(p, connu ? *connu : tirer_versant(yctx.seed, yctx.replication, p, ctx.parts_fp), b);
         }
         if (depart && year_of(*depart) == t) {
             departs.push_back(p);
@@ -416,6 +424,20 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
             v.append<DroitsAgircArrco>(Field<droits_agirc_arrco::Person>{p}, Field<droits_agirc_arrco::Year>{t},
                                        Field<droits_agirc_arrco::PointsTranche1>{a.tranche_1},
                                        Field<droits_agirc_arrco::PointsTranche2>{a.tranche_2});
+        }
+    }
+
+    std::vector<unsigned char> services_failed(n, 0);
+    record(v, t, LegislationCall::AcquisitionFp, services.executer(ctx), services, services_failed);
+    for (std::size_t i = 0; i < services.size(); ++i) {
+        const PersonId p = services.person(i);
+        if (services_failed[p.value()] == 0) {
+            const ServicesFp a = services.services(i);
+            versant[p] = services.versant(i);
+            v.append<DroitsFp>(Field<droits_fp::Person>{p}, Field<droits_fp::Year>{t},
+                               Field<droits_fp::Traitement>{a.traitement},
+                               Field<droits_fp::JoursSedentaires>{a.sedentaires},
+                               Field<droits_fp::JoursActifs>{a.actifs}, Field<droits_fp::Trimestres>{a.trimestres});
         }
     }
 

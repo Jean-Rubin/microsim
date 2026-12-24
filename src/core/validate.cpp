@@ -122,6 +122,14 @@ std::string_view invariant_name(InvariantId id) noexcept {
         case InvariantId::AllocationInconsistent: return "AllocationInconsistent";
         case InvariantId::AllocationOverlap: return "AllocationOverlap";
         case InvariantId::AllocationBeforeReplay: return "AllocationBeforeReplay";
+        case InvariantId::DroitsFpPersonRef: return "DroitsFpPersonRef";
+        case InvariantId::DroitsFpYearOutOfRange: return "DroitsFpYearOutOfRange";
+        case InvariantId::DroitsFpYearOrder: return "DroitsFpYearOrder";
+        case InvariantId::DroitsFpInconsistent: return "DroitsFpInconsistent";
+        case InvariantId::VersantMismatch: return "VersantMismatch";
+        case InvariantId::DroitsFpBeforeReplay: return "DroitsFpBeforeReplay";
+        case InvariantId::DroitsFpMissingYear: return "DroitsFpMissingYear";
+        case InvariantId::DroitsFpOutsideHistory: return "DroitsFpOutsideHistory";
     }
     return {};
 }
@@ -137,6 +145,8 @@ ViolationEntity entity_of(InvariantId id) noexcept {
         case InvariantId::MinorAwayFromParents:
         case InvariantId::DroitsRgMissingYear:
         case InvariantId::DroitsAgircArrcoMissingYear:
+        case InvariantId::DroitsFpMissingYear:
+        case InvariantId::VersantMismatch:
             return ViolationEntity::Person;
         case InvariantId::UnionPartnerARef:
         case InvariantId::UnionPartnerBRef:
@@ -220,6 +230,13 @@ ViolationEntity entity_of(InvariantId id) noexcept {
         case InvariantId::AllocationOverlap:
         case InvariantId::AllocationBeforeReplay:
             return ViolationEntity::Allocation;
+        case InvariantId::DroitsFpPersonRef:
+        case InvariantId::DroitsFpYearOutOfRange:
+        case InvariantId::DroitsFpYearOrder:
+        case InvariantId::DroitsFpInconsistent:
+        case InvariantId::DroitsFpBeforeReplay:
+        case InvariantId::DroitsFpOutsideHistory:
+            return ViolationEntity::DroitsFp;
         case InvariantId::AlignmentLogOverlap:
         case InvariantId::AlignmentLogInconsistent:
             return ViolationEntity::AlignmentLog;
@@ -247,6 +264,7 @@ static_assert(std::is_same_v<std::variant_alternative_t<8, EntityRef>, MatchingL
 static_assert(std::is_same_v<std::variant_alternative_t<9, EntityRef>, DroitsReversionId>);
 static_assert(std::is_same_v<std::variant_alternative_t<10, EntityRef>, DroitsAgircArrcoId>);
 static_assert(std::is_same_v<std::variant_alternative_t<11, EntityRef>, AllocationId>);
+static_assert(std::is_same_v<std::variant_alternative_t<12, EntityRef>, DroitsFpId>);
 
 // --- Références : liste des contrôles et garde-fou de complétude ------------
 
@@ -273,6 +291,7 @@ using RefChecks = TypeList<RefCheck<persons::Household, InvariantId::PersonHouse
                            RefCheck<droits_reversion::Person, InvariantId::DroitsReversionPersonRef>,
                            RefCheck<droits_reversion::Origin, InvariantId::DroitsReversionOriginRef>,
                            RefCheck<droits_agirc_arrco::Person, InvariantId::DroitsAgircArrcoPersonRef>,
+                           RefCheck<droits_fp::Person, InvariantId::DroitsFpPersonRef>,
                            RefCheck<allocations::Person, InvariantId::AllocationPersonRef>,
                            RefCheck<legislation_log::Person, InvariantId::LegislationLogPersonRef>>;
 
@@ -312,8 +331,8 @@ static_assert(AllRefColumns<AllTables>::count == list_size_v<RefChecks>,
 using Mask = std::vector<unsigned char>;  // 1 : la ligne passe à la phase B
 
 struct Masks {
-    Mask persons, unions, filiations, episodes, droits_rg, droits_agirc_arrco, pensions, droits_reversion, allocations,
-        legislation_log;
+    Mask persons, unions, filiations, episodes, droits_rg, droits_agirc_arrco, droits_fp, pensions, droits_reversion,
+        allocations, legislation_log;
 
     Mask& of(Persons) noexcept { return persons; }
     Mask& of(Unions) noexcept { return unions; }
@@ -321,6 +340,7 @@ struct Masks {
     Mask& of(Episodes) noexcept { return episodes; }
     Mask& of(DroitsRg) noexcept { return droits_rg; }
     Mask& of(DroitsAgircArrco) noexcept { return droits_agirc_arrco; }
+    Mask& of(DroitsFp) noexcept { return droits_fp; }
     Mask& of(Pensions) noexcept { return pensions; }
     Mask& of(DroitsReversion) noexcept { return droits_reversion; }
     Mask& of(Allocations) noexcept { return allocations; }
@@ -346,6 +366,7 @@ public:
         masks_.episodes.assign(pop.size<Episodes>(), 1);
         masks_.droits_rg.assign(pop.size<DroitsRg>(), 1);
         masks_.droits_agirc_arrco.assign(pop.size<DroitsAgircArrco>(), 1);
+        masks_.droits_fp.assign(pop.size<DroitsFp>(), 1);
         masks_.pensions.assign(pop.size<Pensions>(), 1);
         masks_.droits_reversion.assign(pop.size<DroitsReversion>(), 1);
         masks_.allocations.assign(pop.size<Allocations>(), 1);
@@ -360,6 +381,7 @@ public:
         check_episodes();
         check_droits_rg();
         check_droits_agirc_arrco();
+        check_droits_fp();
         check_pensions();
         check_droits_reversion();
         check_allocations();
@@ -718,6 +740,43 @@ private:
         for (const auto d : tbl.row_ids()) {
             if (ok(mask, d) && (tranche_1[d] < CentiPoints{0} || tranche_2[d] < CentiPoints{0})) {
                 report(InvariantId::PointsNegative, d);
+            }
+        }
+    }
+
+    void check_droits_fp() {
+        const auto& tbl = pop_.table<DroitsFp>();
+        const auto person = tbl.get<droits_fp::Person>();
+        const auto year = tbl.get<droits_fp::Year>();
+        const auto traitement = tbl.get<droits_fp::Traitement>();
+        const auto sedentaires = tbl.get<droits_fp::JoursSedentaires>();
+        const auto actifs = tbl.get<droits_fp::JoursActifs>();
+        const auto trimestres = tbl.get<droits_fp::Trimestres>();
+        const Mask& mask = masks_.droits_fp;
+        check_years_of_rights<droits_fp::Person, droits_fp::Year>(
+            tbl, mask, InvariantId::DroitsFpYearOutOfRange, InvariantId::DroitsFpYearOrder);
+        std::vector<unsigned char> en_a(pop_.size<Persons>(), 0);
+        for (const auto d : tbl.row_ids()) {
+            if (!ok(mask, d)) {
+                continue;
+            }
+            en_a[person[d].value()] = 1;
+            const Jours jours = sedentaires[d] + actifs[d];
+            const Jours annee{year[d].is_leap() ? 366 : 365};
+            if (traitement[d] < Cents{0} || sedentaires[d] < Jours{0} || actifs[d] < Jours{0} || jours < Jours{1} ||
+                jours > annee || trimestres[d] < Trimestres{0} || trimestres[d] > Trimestres{4}) {
+                report(InvariantId::DroitsFpInconsistent, d);
+            }
+        }
+        // Une référence cassée cache la ligne d'une personne : le versant n'est alors pas
+        // jugeable. La population est déjà signalée invalide.
+        if (std::ranges::any_of(mask, [](auto m) { return m == 0; })) {
+            return;
+        }
+        const auto versant = pop_.get<persons::Versant>();
+        for (const auto p : pop_.table<Persons>().row_ids()) {
+            if (versant[p].has_value() != (en_a[p.value()] != 0)) {
+                report(InvariantId::VersantMismatch, p);
             }
         }
     }
@@ -1128,13 +1187,19 @@ std::vector<Violation> validate_droits(const Population& pop) {
     const auto& aa = pop.table<DroitsAgircArrco>();
     const auto aa_year = aa.get<droits_agirc_arrco::Year>();
     const auto by_person_aa = group_by<droits_agirc_arrco::Person>(aa, n);
+    const auto& fp = pop.table<DroitsFp>();
+    const auto fp_year = fp.get<droits_fp::Year>();
+    const auto by_person_fp = group_by<droits_fp::Person>(fp, n);
     std::vector<Year> expected;
     std::vector<Year> expected_aa;
+    std::vector<Year> expected_fp;
     std::vector<std::pair<Year, DroitsRgId>> got;
     std::vector<std::pair<Year, DroitsAgircArrcoId>> got_aa;
+    std::vector<std::pair<Year, DroitsFpId>> got_fp;
     for (const PersonId p : pop.table<Persons>().row_ids()) {
         expected.clear();
         expected_aa.clear();
+        expected_fp.clear();
         bool last_job_private = false;
         for (const EpisodeId ep : by_person_ep[p]) {
             const EpisodeState state = ep_state[ep];
@@ -1143,6 +1208,9 @@ std::vector<Violation> validate_droits(const Population& pop) {
             }
             if (is_employment(state)) {
                 last_job_private = state == EpisodeState::EmploymentPrivate;
+            }
+            if (state == EpisodeState::EmploymentFpSedentaire || state == EpisodeState::EmploymentFpActive) {
+                add_years_of(ep, expected_fp);
             }
             if (last_job_private &&
                 (state == EpisodeState::EmploymentPrivate || state == EpisodeState::UnemploymentCompensated)) {
@@ -1157,9 +1225,14 @@ std::vector<Violation> validate_droits(const Population& pop) {
         for (const DroitsAgircArrcoId d : by_person_aa[p]) {
             got_aa.emplace_back(aa_year[d], d);
         }
+        got_fp.clear();
+        for (const DroitsFpId d : by_person_fp[p]) {
+            got_fp.emplace_back(fp_year[d], d);
+        }
         compare_years(p, expected, got, InvariantId::DroitsRgMissingYear, InvariantId::DroitsRgOutsideHistory);
         compare_years(p, expected_aa, got_aa, InvariantId::DroitsAgircArrcoMissingYear,
                       InvariantId::DroitsAgircArrcoOutsideHistory);
+        compare_years(p, expected_fp, got_fp, InvariantId::DroitsFpMissingYear, InvariantId::DroitsFpOutsideHistory);
     }
 
     // 2. Épisode Retirement <=> pension RG de droit propre, à la même date.
@@ -1289,6 +1362,9 @@ std::vector<Violation> validate(const PopulationBeforeReplay& before, const Vali
     }
     for (const auto d : pop.table<DroitsAgircArrco>().row_ids()) {
         out.push_back(Violation{InvariantId::DroitsAgircArrcoBeforeReplay, d});
+    }
+    for (const auto d : pop.table<DroitsFp>().row_ids()) {
+        out.push_back(Violation{InvariantId::DroitsFpBeforeReplay, d});
     }
     for (const auto pn : pop.table<Pensions>().row_ids()) {
         out.push_back(Violation{InvariantId::PensionBeforeReplay, pn});

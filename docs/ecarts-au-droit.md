@@ -179,7 +179,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   - à partir de 2027, convention du COR (rapport annuel de juin 2026, p. 62) : valeur de service = salaire moyen − 1,16 point jusqu'en 2037 ; à partir de 2038, valeurs de service et d'achat = salaire moyen − 0,86 point ;
   - plafond de la majoration Agirc-Arrco pour enfants : 1 645,68 fois la valeur de service.
   Avant 2020, ces barèmes sont constants, comme les autres. Le relèvement du minimum contributif de 2023 vaut donc aussi pour les pensions liquidées avant cette date.
-- **Barèmes de J4** (convention fixée au J4, tâche 2 ; à appliquer par les tâches 6 à 9 ; aucun n'est encore lu par la simulation). Valeurs et écarts : [sources-J4.md](sources-J4.md), § 7.
+- **Barèmes de J4** (convention fixée au J4, tâche 2 ; à appliquer par les tâches 6 à 9 ; seules les parts des versants et des primes sont lues par la simulation, depuis la tâche 3). Valeurs et écarts : [sources-J4.md](sources-J4.md), § 7.
   - minimum garanti, valeurs d'acquisition et de service du point RAFP : valeur du 1/1/2026, divisée par I_p(2025) ; ils suivent ensuite I_p de l'année précédente ;
   - âges, durées et coefficients de la RAFP : dernières valeurs publiées, constantes ;
   - parts des versants et des primes : celles de 2024, constantes ;
@@ -194,6 +194,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Référence** : code des pensions civiles et militaires de retraite ; CSS, art. L. 173-1 et suivants (coordination).
 - **Traitement** : simplification documentée.
 - **Description** : la couche d'adaptation additionne les salaires de l'emploi privé et de la fonction publique (sédentaire et active) dans le salaire annuel du régime général. En droit, les fonctionnaires relèvent du régime de la fonction publique (traitement indiciaire, six derniers mois, catégorie active).
+  Depuis la tâche 3 de J4, les services publics sont aussi enregistrés à part (table `DroitsFp`), mais rien ne les liquide avant la tâche 6 : jusque-là, l'emploi public ne donne qu'une pension du régime général.
 - **Justification** : le régime de la fonction publique est prévu au J4. D'ici là, cohérent avec EAD-012 (durée tous régimes égale à la durée au régime général). L'emploi public ne donne en revanche aucun point Agirc-Arrco (J3, tâche 5), ni le chômage qui le suit.
 - **Biais attendu** : pensions des fonctionnaires calculées sur le SAM des 25 meilleures années au lieu du dernier traitement ; âges de départ des catégories actives surestimés. Les agents contractuels, que le modèle ne distingue pas, relèvent de l'Ircantec, absent du modèle.
 - **Tests** : `tests/engine/test_bilan.cpp`, « plusieurs épisodes dans l'année » (adaptation).
@@ -442,3 +443,39 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Biais attendu** : allocataires et masse de l'ASPA **surestimés**, surtout par l'absence de non-recours et de patrimoine. Allocation sous-estimée pour les inaptes de moins de 65 ans. Après une baisse récente de revenus, droit ouvert trop tard ; ouverture à 65 ans et révisions retardées de six mois en moyenne, dans les deux sens. Un chômeur indemnisé peut recevoir l'ASPA à tort. Sans personnes sans carrière, une partie des allocataires réels manque.
 - **Tests** : `legislation/commun/tests/test_aspa.catala_fr` (dix cas types) ; `tests/legislation/test_aspa.cpp` (mêmes cas dans les deux backends, leviers, erreurs, balayage du plafond, barème projeté, tri natif) ; `tests/legislation/test_aspa_simulation.cpp` (foyers examinés, allocation qui cesse et reprend, veuvage, décès, échec, réforme, audit) ; `tests/engine/test_simulate_full.cpp` (situations présentes sur 10⁴ personnes).
 - **Depuis** : J3, tâche 9 ; appelée par la simulation depuis la tâche 10.
+
+### EAD-036 — Fonction publique : versant imputé, sans mobilité
+
+- **Référence** : CPCMR, art. L. 2 (non lu) ; décret n° 2003-1306 du 26 décembre 2003 (CNRACL), champ d'application (non lu).
+- **Traitement** : imputation stochastique.
+- **Description** : le modèle connaît l'emploi public et sa catégorie (sédentaire, active), pas l'employeur. Chaque personne reçoit, avec sa première année de services, un versant : l'État (SRE), ou la territoriale et l'hospitalière réunies (CNRACL). Tirage unique, sur un flux de nombres aléatoires dédié (`StreamId::VersantFp`), fonction de la graine, de la réplication et de la personne seulement : il est le même dans la référence et dans une réforme. Le versant ne change plus ensuite. En droit, chaque emploi relève de son régime, et un agent peut en changer. La probabilité est la même pour tous : ni le sexe, ni le diplôme, ni la génération, ni la catégorie active n'y entrent.
+- **Justification** : les deux régimes ont les mêmes règles de pension ; leur différence ne passe, dans le modèle, que par la part des primes (EAD-037).
+- **Source** : effectifs de fonctionnaires civils au 31/12/2024, INSEE et DGAFP (`params/fonction_publique.csv` ; [sources-J4.md](sources-J4.md), § 7) : 40,1 % à l'État, 59,9 % à la territoriale et à l'hospitalière.
+- **Biais attendu** : la part des versants dans les générations anciennes est celle de 2024. Aucune dépense par régime ne peut être lue par catégorie ou par diplôme. Effet sur la pension d'une personne : faible, les deux parts de primes différant de deux points.
+- **Tests** : `tests/legislation/test_fonction_publique.cpp`, « tirage du versant » (fréquence, réplications), « le versant suit la graine et la réplication, et ne change plus », « versants communs à deux scénarios » ; invariant `VersantMismatch`.
+- **Depuis** : J4, tâche 3.
+
+### EAD-037 — Fonction publique : part des primes déterministe
+
+- **Référence** : CPCMR, art. L. 15 (traitement soumis à retenue) ; décret CNRACL, art. 17 ([sources-J4.md](sources-J4.md), § 2).
+- **Traitement** : simplification documentée.
+- **Description** : le salaire du modèle est un brut total. Le traitement, seule base de la pension, en est une part fixe : 73,6 % à l'État, 75,5 % à la CNRACL (moyenne de la territoriale et de l'hospitalière, pondérée par les effectifs). La même part vaut pour toutes les personnes, tous les âges et toutes les années. En réalité, la part des primes varie selon le corps, le grade et l'ancienneté. La nouvelle bonification indiciaire (NBI) est comptée dans les primes, alors qu'elle ouvre droit à pension.
+- **Justification** : la source ne donne que des moyennes par versant. Un tirage individuel demanderait une distribution, non lue.
+- **Biais attendu** : traitement sous-estimé des bénéficiaires de la NBI ; dispersion des taux de remplacement sous-estimée. Parts de 2024 appliquées au passé, où les primes pesaient sans doute moins : traitements anciens sous-estimés (sens supposé, non mesuré).
+- **Tests** : `tests/legislation/test_fonction_publique.cpp`, « traitement compris dans le salaire » et « rejeu de carrières construites à la main » ; `tests/legislation/test_baremes_fp.cpp` (parts chargées).
+- **Depuis** : J4, tâche 3.
+
+### EAD-038 — Fonction publique : services à temps plein, en jours calendaires
+
+- **Référence** : CPCMR, art. L. 5, L. 9, L. 11, R. 26 et R. 26 bis ; décret CNRACL, art. 8, 11, 13, 16 et 20 ([sources-J4.md](sources-J4.md), § 2).
+- **Traitement** : simplification documentée.
+- **Description** : tout jour d'un épisode d'emploi public est un jour de services effectifs à temps plein.
+  - **temps partiel** : absent. En droit, il compte en entier dans la durée d'assurance et au prorata dans les services liquidés ;
+  - **congés et interruptions** : les périodes sans services admises par la loi (congé parental, par exemple) sont absentes ; une maladie ou un chômage est un épisode à part, sans service ;
+  - **services validés, services militaires et années d'études rachetées** : absents ;
+  - **contractuels** : non distingués, ils comptent comme fonctionnaires (EAD-016) ;
+  - **décompte** : jours calendaires de l'année civile, 365 ou 366, convertis à raison de 90 jours par trimestre, un reste de 45 jours comptant pour un trimestre. Les services de l'année du départ s'arrêtent à la veille de la date d'effet.
+- **Justification** : le moteur ne connaît ni quotité de travail, ni motif d'interruption, ni statut.
+- **Biais attendu** : services liquidés surestimés pour les agents à temps partiel, surtout des femmes ; sous-estimés pour ceux qui ont des services validés ou des congés assimilés. Une maladie sort un fonctionnaire de ses services, alors qu'il reste en position d'activité : durée publique sous-estimée.
+- **Tests** : `legislation/fonction_publique/tests/test_fp_acquisition.catala_fr` (trois cas types) ; `tests/legislation/test_fonction_publique.cpp` (mêmes cas dans les deux backends, lot, rejeu à la main) ; invariants `DroitsFp*` et audit (`tests/population/test_validate_droits.cpp`, `test_replay.cpp`).
+- **Depuis** : J4, tâche 3.

@@ -121,6 +121,14 @@ Graft graft(Population& pop) {
     g.lone_worker = add_person(pop, add_household(pop), ago(40), std::nullopt, Sex::Female);
     add_episode(pop, g.lone_worker, ago(20), std::nullopt, EpisodeState::EmploymentPrivate, Cents{2'500'000});
 
+    // Fonctionnaire isolée, 50 ans, sédentaire puis active, trois années de services.
+    const PersonId agent = add_person(pop, add_household(pop), ago(50));
+    add_episode(pop, agent, ago(3), ago(2), EpisodeState::EmploymentFpSedentaire, Cents{2'800'000});
+    add_episode(pop, agent, ago(2), std::nullopt, EpisodeState::EmploymentFpActive, Cents{2'900'000});
+    add_droits_fp(pop, agent, y - years{3}, Cents{2'200'000}, Jours{365});
+    add_droits_fp(pop, agent, y - years{2}, Cents{2'300'000}, Jours{0}, Jours{365});
+    add_droits_fp(pop, agent, y - years{1}, Cents{2'300'000}, Jours{100}, Jours{265});
+
     // Retraitée décédée il y a 2 ans, pensionnée depuis ses 65 ans.
     const PersonId retiree = add_person(pop, add_household(pop), ago(80), ago(2));
     add_pension(pop, retiree, ago(15), Cents{120'000});
@@ -176,6 +184,7 @@ std::vector<PersonId> unlinked_persons(const Population& pop, bool alive_only) {
     for (const PersonId p : pop.get<episodes::Person>()) mark(p);
     for (const PersonId p : pop.get<droits_rg::Person>()) mark(p);
     for (const PersonId p : pop.get<droits_agirc_arrco::Person>()) mark(p);
+    for (const PersonId p : pop.get<droits_fp::Person>()) mark(p);
     for (const PersonId p : pop.get<pensions::Person>()) mark(p);
     for (const PersonId p : pop.get<pensions::Origin>()) mark(p);
     for (const PersonId p : pop.get<droits_reversion::Person>()) mark(p);
@@ -617,7 +626,7 @@ Mutation alive_without_open_episode(Population pop) {
     return {std::move(pop), p};
 }
 
-// --- Droits annuels (DroitsRg, DroitsAgircArrco) -----------------------------------
+// --- Droits annuels (DroitsRg, DroitsAgircArrco, DroitsFp) -----------------------------------
 
 /// Première et dernière année de droits de chaque personne (ordre des lignes).
 template <class Tag, class PersonCol>
@@ -678,6 +687,66 @@ Mutation points_negative(Population pop) {
         pop.get_mut<droits_agirc_arrco::PointsTranche2>()[d] = negatif;
     }
     return {std::move(pop), d};
+}
+
+Mutation droits_fp_year_order(Population pop) {
+    const DroitsFpId d = choose(first_and_last_droits<DroitsFp, droits_fp::Person>(pop).second);
+    const DroitsFpId copy = add_droits_fp(pop, pop.get<droits_fp::Person>()[d], pop.get<droits_fp::Year>()[d],
+                                          pop.get<droits_fp::Traitement>()[d],
+                                          pop.get<droits_fp::JoursSedentaires>()[d],
+                                          pop.get<droits_fp::JoursActifs>()[d], pop.get<droits_fp::Trimestres>()[d]);
+    return {std::move(pop), copy};
+}
+
+/// Une borne de la ligne franchie : montant, jours de chaque catégorie, total des jours ou
+/// trimestres.
+Mutation droits_fp_inconsistent(Population pop) {
+    const DroitsFpId d = choose(rows_of<DroitsFp>(pop));
+    auto traitement = pop.get_mut<droits_fp::Traitement>();
+    auto sedentaires = pop.get_mut<droits_fp::JoursSedentaires>();
+    auto actifs = pop.get_mut<droits_fp::JoursActifs>();
+    auto trimestres = pop.get_mut<droits_fp::Trimestres>();
+    switch (draw(0, 6)) {
+        case 0: traitement[d] = Cents{-draw(1, 100'000)}; break;
+        case 1:  // total inchangé : un seul nombre négatif
+            actifs[d] = sedentaires[d] + actifs[d] + Jours{1};
+            sedentaires[d] = Jours{-1};
+            break;
+        case 2:
+            sedentaires[d] = sedentaires[d] + actifs[d] + Jours{1};
+            actifs[d] = Jours{-1};
+            break;
+        case 3:
+            sedentaires[d] = Jours{0};
+            actifs[d] = Jours{0};
+            break;
+        case 4: {  // un jour de plus que l'année n'en a
+            const int annee = pop.get<droits_fp::Year>()[d].is_leap() ? 366 : 365;
+            sedentaires[d] = Jours{annee + 1} - actifs[d];
+            break;
+        }
+        case 5: trimestres[d] = Trimestres{-1}; break;
+        default: trimestres[d] = Trimestres{5}; break;
+    }
+    return {std::move(pop), d};
+}
+
+/// Versant sans service, ou services sans versant.
+Mutation versant_mismatch(Population pop) {
+    auto versant = pop.get_mut<persons::Versant>();
+    std::vector<PersonId> avec;
+    std::vector<PersonId> sans;
+    for (const PersonId p : pop.table<Persons>().row_ids()) {
+        (versant[p] ? avec : sans).push_back(p);
+    }
+    if (coin()) {
+        const PersonId p = choose(avec);
+        versant[p] = std::nullopt;
+        return {std::move(pop), p};
+    }
+    const PersonId p = choose(sans);
+    versant[p] = coin() ? VersantFp::Etat : VersantFp::TerritorialHospitalier;
+    return {std::move(pop), p};
 }
 
 Mutation trimestres_out_of_range(Population pop) {
@@ -1142,6 +1211,12 @@ Mutation mutate(InvariantId id, Population pop) {
                 std::move(pop));
         case InvariantId::DroitsAgircArrcoYearOrder: return droits_agirc_arrco_year_order(std::move(pop));
         case InvariantId::PointsNegative: return points_negative(std::move(pop));
+        case InvariantId::DroitsFpPersonRef: return break_reference<droits_fp::Person>(std::move(pop));
+        case InvariantId::DroitsFpYearOutOfRange:
+            return droits_year_out_of_range<DroitsFp, droits_fp::Person, droits_fp::Year>(std::move(pop));
+        case InvariantId::DroitsFpYearOrder: return droits_fp_year_order(std::move(pop));
+        case InvariantId::DroitsFpInconsistent: return droits_fp_inconsistent(std::move(pop));
+        case InvariantId::VersantMismatch: return versant_mismatch(std::move(pop));
         case InvariantId::AllocationPersonRef: return break_reference<allocations::Person>(std::move(pop));
         case InvariantId::AllocationInconsistent: return allocation_inconsistent(std::move(pop));
         case InvariantId::AllocationOverlap: return allocation_overlap(std::move(pop));
@@ -1156,6 +1231,7 @@ Mutation mutate(InvariantId id, Population pop) {
         case InvariantId::DroitsReversionBeforeReplay:
         case InvariantId::DroitsAgircArrcoBeforeReplay:
         case InvariantId::AllocationBeforeReplay:
+        case InvariantId::DroitsFpBeforeReplay:
             RC_FAIL("invariant d'avant rejeu : pas de mutateur sur Population");
         // Cohérence épisodes ↔ droits : contrôlée par validate_droits, testée
         // directement dans tests/population/test_validate_droits.cpp (la greffe et
@@ -1169,6 +1245,8 @@ Mutation mutate(InvariantId id, Population pop) {
         case InvariantId::DroitsReversionWithoutMarriage:
         case InvariantId::DroitsAgircArrcoMissingYear:
         case InvariantId::DroitsAgircArrcoOutsideHistory:
+        case InvariantId::DroitsFpMissingYear:
+        case InvariantId::DroitsFpOutsideHistory:
         case InvariantId::PensionAgircArrcoMissing:
         case InvariantId::PensionAgircArrcoWithoutDroits:
         case InvariantId::ReversionAgircArrcoWithoutMarriage:

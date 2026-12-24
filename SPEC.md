@@ -130,12 +130,12 @@ Principes transverses [D] :
 
 | Table | Contenu principal |
 | :- | :- |
-| `Personnes` | sexe, date de naissance, diplôme, date de décès, ménage courant, date d'entrée en recherche d'un partenaire (`SearchSince`, absente sinon) ; l'état courant est déduit du dernier épisode, jamais stocké |
+| `Personnes` | sexe, date de naissance, diplôme, date de décès, ménage courant, date d'entrée en recherche d'un partenaire (`SearchSince`, absente sinon), versant de la fonction publique (J4, absent sans emploi public) ; l'état courant est déduit du dernier épisode, jamais stocké |
 | `Unions` | deux personnes, dates de début et de fin, motif de fin (séparation, veuvage), date de mariage (absente : union non mariée) |
 | `Filiations` | parent ↔ enfant, enfant élevé ou non (pour les majorations et les durées) |
 | `Ménages` | composition courante ; départ des enfants, cohabitation |
 | `Épisodes` | personne, début, fin, état, attributs (salaire, régime, catégorie FP, …) |
-| `Droits` | état des droits, **une table par régime** (`DroitsRg` en J1 et J2, `DroitsAgircArrco` en J3), une ligne par personne et par année : durées, points, salaires portés au compte, … |
+| `Droits` | état des droits, **une table par régime** (`DroitsRg` en J1 et J2, `DroitsAgircArrco` en J3, `DroitsFp` en J4), une ligne par personne et par année : durées, points, salaires portés au compte, … |
 | `Pensions` | pensions en cours de service, par régime et par type (droit propre, réversion) ; montant mensuel courant, revalorisé chaque 1er janvier. Une pension en points (Agirc-Arrco) garde ses points et son coefficient, et son montant est recalculé chaque année ; une réversion éteinte par un remariage garde sa ligne, avec une date de fin et des montants nuls |
 | `Allocations` | ASPA (J3), une ligne par personne et par période de service : début, fin, montant mensuel courant. Réexaminée chaque 1er janvier ; à part des pensions |
 

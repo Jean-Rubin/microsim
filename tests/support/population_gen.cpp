@@ -311,7 +311,8 @@ PersonId add_person(Population& pop, HouseholdId hh, Date birth, std::optional<D
                                        Field<persons::BirthDate>{birth}, Field<persons::DeathDate>{death},
                                        Field<persons::Household>{hh},
                                        Field<persons::PlannedRetirement>{std::nullopt},
-                                       Field<persons::SearchSince>{std::nullopt});
+                                       Field<persons::SearchSince>{std::nullopt},
+                                       Field<persons::Versant>{std::nullopt});
 }
 
 UnionId add_union(Population& pop, PersonId a, PersonId b, Date start, std::optional<Date> end,
@@ -410,6 +411,17 @@ PensionId add_pension_publique(Population& pop, PersonId p, Regime regime, Perso
         Field<pensions::Points>{CentiPoints{en_points ? 100'000 : 0}},
         Field<pensions::Coefficient>{Taux{en_points ? 100'000 : 0}},
         Field<pensions::PointsMajoration>{CentiPoints{0}}, Field<pensions::End>{std::nullopt});
+}
+
+DroitsFpId add_droits_fp(Population& pop, PersonId p, Year year, Cents traitement, Jours sedentaires, Jours actifs,
+                         Trimestres trimestres, VersantFp versant) {
+    std::optional<VersantFp>& v = pop.get_mut<persons::Versant>()[p];
+    v = v.value_or(versant);
+    return pop.table<DroitsFp>().append(Field<droits_fp::Person>{p}, Field<droits_fp::Year>{year},
+                                        Field<droits_fp::Traitement>{traitement},
+                                        Field<droits_fp::JoursSedentaires>{sedentaires},
+                                        Field<droits_fp::JoursActifs>{actifs},
+                                        Field<droits_fp::Trimestres>{trimestres});
 }
 
 DroitsReversionId add_droits_reversion(Population& pop, PersonId p, PersonId defunt, std::optional<Date> effet) {

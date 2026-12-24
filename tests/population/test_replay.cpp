@@ -83,6 +83,7 @@ TEST_CASE("rejeu : droits, pensions et départs de T0 conformes, audit complet s
     CHECK(c.planned > 0);
     CHECK(pop.size<DroitsRg>() > 0);
     CHECK(pop.size<DroitsAgircArrco>() > 0);
+    CHECK(pop.size<DroitsFp>() > 0);
     check_replayed(pop, ctx);
 }
 
@@ -146,6 +147,54 @@ TEST_CASE("audit : un centime d'écart sur une ligne de droits est signalé", "[
               std::vector<legislation::AuditFinding>{{legislation::AuditKind::DroitsAgircArrcoMismatch,
                                                       pop.get<droits_agirc_arrco::Person>()[r],
                                                       pop.get<droits_agirc_arrco::Year>()[r]}});
+    }
+    SECTION("services publics (J4, tâche 3)") {
+        REQUIRE(pop.size<DroitsFp>() > 0);
+        const DroitsFpId r{0};
+        const PersonId p = pop.get<droits_fp::Person>()[r];
+        const auto ecart = legislation::AuditFinding{legislation::AuditKind::DroitsFpMismatch, p,
+                                                     pop.get<droits_fp::Year>()[r]};
+        SECTION("traitement") {
+            pop.get_mut<droits_fp::Traitement>()[r] += Cents{1};
+            CHECK(legislation::audit_legislation(pop, ctx) == std::vector{ecart});
+        }
+        SECTION("jours sédentaires") {
+            pop.get_mut<droits_fp::JoursSedentaires>()[r] += Jours{1};
+            CHECK(legislation::audit_legislation(pop, ctx) == std::vector{ecart});
+        }
+        SECTION("jours actifs") {
+            pop.get_mut<droits_fp::JoursActifs>()[r] += Jours{1};
+            CHECK(legislation::audit_legislation(pop, ctx) == std::vector{ecart});
+        }
+        SECTION("trimestres") {
+            pop.get_mut<droits_fp::Trimestres>()[r] += Trimestres{1};
+            CHECK(legislation::audit_legislation(pop, ctx) == std::vector{ecart});
+        }
+        SECTION("autre versant, ou versant absent : toutes les années de la personne") {
+            // Les deux versants n'ont pas la même part de primes : le traitement change.
+            auto versant = pop.get_mut<persons::Versant>();
+            REQUIRE(versant[p]);
+            SECTION("autre") {
+                versant[p] = *versant[p] == VersantFp::Etat ? VersantFp::TerritorialHospitalier : VersantFp::Etat;
+            }
+            SECTION("absent") { versant[p] = std::nullopt; }
+            std::size_t lignes = 0;
+            for (const PersonId q : pop.get<droits_fp::Person>()) {
+                lignes += q == p ? 1U : 0U;
+            }
+            const auto findings = legislation::audit_legislation(pop, ctx);
+            CHECK(findings.size() == lignes);
+            CHECK(std::ranges::all_of(findings, [&](const legislation::AuditFinding& f) {
+                return f.kind == legislation::AuditKind::DroitsFpMismatch && f.person == p;
+            }));
+        }
+        SECTION("la portée d'une année ne voit que ses lignes") {
+            pop.get_mut<droits_fp::Traitement>()[r] += Cents{1};
+            CHECK(legislation::audit_legislation(pop, ctx, legislation::AuditScope::only(ecart.year)) ==
+                  std::vector{ecart});
+            const auto avant = legislation::AuditScope::only(ecart.year - years{1});
+            CHECK(legislation::audit_legislation(pop, ctx, avant).empty());
+        }
     }
     SECTION("pension Agirc-Arrco (J3, tâche 6)") {
         PensionId r = PensionId::invalid();

@@ -1,6 +1,6 @@
 # Configuration Clerk du projet (voir legislation/README.md).
 [project]
-include_dirs = [ "essais", "essais/tests", "regime_general", "regime_general/tests", "agirc_arrco", "agirc_arrco/tests", "commun", "commun/tests" ]
+include_dirs = [ "essais", "essais/tests", "regime_general", "regime_general/tests", "agirc_arrco", "agirc_arrco/tests", "fonction_publique", "fonction_publique/tests", "commun", "commun/tests" ]
 
 # Cibles compilées en C et liées au moteur C++ (cmake/catala.cmake).
 [[target]]
@@ -16,6 +16,11 @@ backends = [ "c" ]
 [[target]]
 name = "agirc_arrco"
 modules = [ "Aa_acquisition", "Aa_liquidation", "Aa_reversion" ]
+backends = [ "c" ]
+
+[[target]]
+name = "fonction_publique"
+modules = [ "Fp_acquisition" ]
 backends = [ "c" ]
 
 [[target]]

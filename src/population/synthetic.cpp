@@ -649,7 +649,8 @@ Population assemble(const std::vector<Batch>& batches, const SyntheticParams& pa
                                             Field<persons::BirthDate>{b.birth[i]},
                                             Field<persons::DeathDate>{b.death[i]}, Field<persons::Household>{hh},
                                             Field<persons::PlannedRetirement>{std::nullopt},
-                                            Field<persons::SearchSince>{std::nullopt});
+                                            Field<persons::SearchSince>{std::nullopt},
+                                            Field<persons::Versant>{std::nullopt});
             }
             next_secondary += b.unit_secondary[j];
         }

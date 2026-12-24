@@ -85,7 +85,7 @@ using NP = std::pair<PanelTable, std::string_view>;
 MICROSIM_ENUM_NAMES(PanelTable, NP{PanelTable::Persons, "persons"}, NP{PanelTable::Unions, "unions"},
                     NP{PanelTable::Filiations, "filiations"}, NP{PanelTable::Episodes, "episodes"},
                     NP{PanelTable::DroitsRg, "droits_rg"}, NP{PanelTable::DroitsAgircArrco, "droits_agirc_arrco"},
-                    NP{PanelTable::Pensions, "pensions"},
+                    NP{PanelTable::DroitsFp, "droits_fp"}, NP{PanelTable::Pensions, "pensions"},
                     NP{PanelTable::DroitsReversion, "droits_reversion"}, NP{PanelTable::Allocations, "allocations"})
 using NR = std::pair<legislation::PlafondRessources, std::string_view>;
 MICROSIM_ENUM_NAMES(legislation::PlafondRessources, NR{legislation::PlafondRessources::Applique, "applique"},
@@ -806,6 +806,10 @@ void check_scenario(const Scenario& s, ScenarioErrors& errors) {
     }
     if (s.legislation.hypotheses_macro.path.empty()) {
         err(ScenarioErrorKind::MissingKey, "legislation.hypotheses_macro", "chemin du fichier des hypothèses");
+    }
+    if (s.legislation.fonction_publique.path.empty()) {
+        err(ScenarioErrorKind::MissingKey, "legislation.fonction_publique",
+            "chemin du fichier des parts de la fonction publique");
     }
     if (s.alignment.source == AlignmentSource::File && s.alignment.file.path.empty()) {
         err(ScenarioErrorKind::MissingKey, "alignment.file", "fichier des cibles (source = \"file\")");

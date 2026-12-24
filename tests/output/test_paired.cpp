@@ -843,6 +843,35 @@ TEST_CASE("écarts appariés : un départ décalé de 12 mois, construit à la m
     REQUIRE(points.has_value());
     CHECK(points->front().divergence == ymd(2028, 1, 1));
     CHECK(points->front().divergence_kind == DivergenceKind::LegislationOnly);
+
+    // Services publics seuls différents : même convention. Un versant différent vaut pour
+    // toutes les années, donc dès la première.
+    Population fp_ref = ref.pop;
+    add_droits_fp(fp_ref, p, 2026y, Cents{2'000'000}, Jours{365});
+    const DroitsFpId ligne = add_droits_fp(fp_ref, p, 2027y, Cents{2'000'000}, Jours{365});
+    const auto divergence = [&](const auto& modifier) {
+        Population fp_reform = fp_ref;
+        modifier(fp_reform);
+        const auto r = pair_individuals(fp_ref, fp_reform, ref.cumul, ref.cumul,
+                                        career_deciles(fp_ref, 2020y, 2030y), spec);
+        REQUIRE(r.has_value());
+        CHECK(r->front().divergence_kind ==
+              (r->front().divergence ? DivergenceKind::LegislationOnly : DivergenceKind::None));
+        return r->front().divergence;
+    };
+    CHECK_FALSE(divergence([](Population&) {}).has_value());
+    CHECK(divergence([&](Population& m) { m.get_mut<droits_fp::Traitement>()[ligne] += Cents{1}; }) ==
+          ymd(2027, 1, 1));
+    CHECK(divergence([&](Population& m) { m.get_mut<droits_fp::JoursSedentaires>()[ligne] -= Jours{1}; }) ==
+          ymd(2027, 1, 1));
+    CHECK(divergence([&](Population& m) { m.get_mut<droits_fp::JoursActifs>()[ligne] += Jours{1}; }) ==
+          ymd(2027, 1, 1));
+    CHECK(divergence([&](Population& m) { m.get_mut<droits_fp::Trimestres>()[ligne] -= Trimestres{1}; }) ==
+          ymd(2027, 1, 1));
+    CHECK(divergence([&](Population& m) { add_droits_fp(m, p, 2028y, Cents{1}, Jours{1}); }) == ymd(2028, 1, 1));
+    CHECK(divergence([&](Population& m) {
+              m.get_mut<persons::Versant>()[p] = VersantFp::TerritorialHospitalier;
+          }) == ymd(2026, 1, 1));
 }
 
 TEST_CASE("écarts appariés : cumul des pensions, mois servis et euros constants", "[fast][paired]") {

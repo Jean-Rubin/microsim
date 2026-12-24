@@ -5,6 +5,7 @@
 #include "microsim/legislation/agirc_arrco.hpp"
 #include "microsim/legislation/aspa.hpp"
 #include "microsim/legislation/droits_propres.hpp"
+#include "microsim/legislation/fonction_publique.hpp"
 #include "microsim/legislation/reversion_agirc_arrco.hpp"
 #include "microsim/legislation/reversion_rg.hpp"
 #include "microsim/table/group_index.hpp"
@@ -68,6 +69,45 @@ void audit_points(const Population& pop, const ContexteRg& ctx, AuditScope scope
             const PointsAgircArrco lus{aa.get<PointsTranche1>()[rows[i]], aa.get<PointsTranche2>()[rows[i]]};
             if (failed[lot.person(i).value()] == 0 && lot.points(i) != lus) {
                 out.push_back({AuditKind::DroitsAgircArrcoMismatch, lot.person(i), y});
+            }
+        }
+    }
+}
+
+/// Services publics : chaque ligne recalculée sur les épisodes et le versant de la personne,
+/// un lot par année.
+void audit_services_fp(const Population& pop, const ContexteRg& ctx, AuditScope scope, const EpisodeColumns& ep,
+                       const GroupIndex<PersonId, EpisodeId>& ep_groups, std::vector<AuditFinding>& out) {
+    const auto& fp = pop.table<DroitsFp>();
+    const auto person = fp.get<droits_fp::Person>();
+    const auto year = fp.get<droits_fp::Year>();
+    const auto versant = pop.get<persons::Versant>();
+    std::map<Year, std::vector<DroitsFpId>> par_annee;
+    for (const DroitsFpId r : fp.row_ids()) {
+        if (scope.year && *scope.year != year[r]) {
+            continue;
+        }
+        if (versant[person[r]]) {
+            par_annee[year[r]].push_back(r);
+        } else {
+            out.push_back({AuditKind::DroitsFpMismatch, person[r], year[r]});
+        }
+    }
+    LotAcquisitionFp lot;
+    for (const auto& [y, rows] : par_annee) {
+        lot.commencer(ctx, y);
+        for (const DroitsFpId r : rows) {
+            lot.ajouter(person[r], *versant[person[r]], bilan(ep, ep_groups[person[r]], annee_civile(y)));
+        }
+        std::vector<unsigned char> failed(pop.size<Persons>(), 0);
+        record(lot.executer(ctx), lot, y, failed, out);
+        for (std::size_t i = 0; i < rows.size(); ++i) {
+            const ServicesFp lus{fp.get<droits_fp::Traitement>()[rows[i]],
+                                 fp.get<droits_fp::JoursSedentaires>()[rows[i]],
+                                 fp.get<droits_fp::JoursActifs>()[rows[i]],
+                                 fp.get<droits_fp::Trimestres>()[rows[i]]};
+            if (failed[lot.person(i).value()] == 0 && lot.services(i) != lus) {
+                out.push_back({AuditKind::DroitsFpMismatch, lot.person(i), y});
             }
         }
     }
@@ -601,6 +641,7 @@ std::vector<AuditFinding> audit_legislation(const Population& pop, const Context
     }
 
     audit_points(pop, ctx, scope, ep, ep_groups, out);
+    audit_services_fp(pop, ctx, scope, ep, ep_groups, out);
 
     // 2. Pensions : liquidation à la date d'effet, puis revalorisations.
     const auto pn_person = pop.get<pensions::Person>();

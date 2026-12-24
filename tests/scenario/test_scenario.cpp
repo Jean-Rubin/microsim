@@ -28,7 +28,7 @@ using microsim::testing::TempDir;
 /// Clés obligatoires, avec les chemins absolus des données du dépôt.
 std::string required_keys() {
     return "[legislation]\nbaremes = \"" MICROSIM_LEGISLATION_DIR "/baremes\"\nhypotheses_macro = \"" MICROSIM_PARAMS_DIR
-           "/hypotheses_macro.csv\"\n";
+           "/hypotheses_macro.csv\"\nfonction_publique = \"" MICROSIM_PARAMS_DIR "/fonction_publique.csv\"\n";
 }
 
 ResolvedScenario resolve_ok(const std::filesystem::path& file, std::vector<std::string> sets = {}) {
@@ -163,7 +163,7 @@ TEST_CASE("erreurs : clé inconnue, type, longueur, avec fichier et chemin", "[f
     const ScenarioError sed = find("run.sed");
     CHECK(sed.kind == ScenarioErrorKind::UnknownKey);
     CHECK(sed.source == base.string());
-    CHECK(sed.line == 6);
+    CHECK(sed.line == 7);
     CHECK(sed.expected.find("seed") != std::string::npos);  // les clés valides sont proposées
 
     const ScenarioError bb = find("engine.mortality.gompertz_bb");
@@ -185,7 +185,7 @@ TEST_CASE("erreurs : clé inconnue, type, longueur, avec fichier et chemin", "[f
 
     // Le message lisible contient fichier, ligne, clé et type attendu.
     const std::string msg = describe(sed);
-    CHECK(msg.find(base.string() + ":6:1") != std::string::npos);
+    CHECK(msg.find(base.string() + ":7:1") != std::string::npos);
     CHECK(msg.find("run.sed") != std::string::npos);
 }
 
@@ -230,6 +230,7 @@ TEST_CASE("contrôles du scénario résolu", "[fast][scenario]") {
     const ScenarioErrors e = resolve_err(f, {"run.replications=0", "name=\"Avec espace\""});
     CHECK(has_error(e, ScenarioErrorKind::MissingKey, "legislation.baremes"));
     CHECK(has_error(e, ScenarioErrorKind::MissingKey, "legislation.hypotheses_macro"));
+    CHECK(has_error(e, ScenarioErrorKind::MissingKey, "legislation.fonction_publique"));
     CHECK(has_error(e, ScenarioErrorKind::InvalidValue, "run.replications"));
     CHECK(has_error(e, ScenarioErrorKind::InvalidValue, "name"));
     const auto ok = dir.write("ok.toml", "name = \"x\"\n" + required_keys());
@@ -250,7 +251,8 @@ TEST_CASE("hash : indépendant de la mise en forme, sensible au contenu des entr
     // chemin différents ; même contenu.
     const auto b = dir.write("b.toml", "# commentaire\nname = 'x'\n[synthetic]\nunions.p_first = 7.5e-1\n\n"
                                        "[run]\nhouseholds = 12 # même valeur\nseed = 0x7\n"
-                                       "[legislation]\nhypotheses_macro = \"" MICROSIM_PARAMS_DIR
+                                       "[legislation]\nfonction_publique = \"" MICROSIM_PARAMS_DIR
+                                       "/fonction_publique.csv\"\nhypotheses_macro = \"" MICROSIM_PARAMS_DIR
                                        "/../params/hypotheses_macro.csv\"\nbaremes = \"" MICROSIM_LEGISLATION_DIR
                                        "/baremes\"\n");
     const ResolvedScenario ra = resolve_ok(a);
@@ -269,6 +271,9 @@ TEST_CASE("hash : indépendant de la mise en forme, sensible au contenu des entr
     dir.write("h.csv", read_bytes(MICROSIM_PARAMS_DIR "/hypotheses_macro.csv") + "# une ligne de plus\n");
     const auto changed = resolve_ok(a, {"legislation.hypotheses_macro=\"" + (dir.path() / "h.csv").string() + "\""});
     CHECK(changed.sha256 != ra.sha256);
+    dir.write("f.csv", read_bytes(MICROSIM_PARAMS_DIR "/fonction_publique.csv") + "# une ligne de plus\n");
+    const auto parts = resolve_ok(a, {"legislation.fonction_publique=\"" + (dir.path() / "f.csv").string() + "\""});
+    CHECK(parts.sha256 != ra.sha256);
 }
 
 TEST_CASE("surcouche : --set équivaut à une surcouche équivalente (même hash)", "[fast][scenario]") {
@@ -458,7 +463,8 @@ TEST_CASE("schéma : le scénario par défaut commenté est figé et se relit", 
     const auto minimal = dir.write("min.toml", required_keys());
     const std::vector<std::string> sets{
         "name=\"x\"", "legislation.baremes=\"" MICROSIM_LEGISLATION_DIR "/baremes\"",
-        "legislation.hypotheses_macro=\"" MICROSIM_PARAMS_DIR "/hypotheses_macro.csv\""};
+        "legislation.hypotheses_macro=\"" MICROSIM_PARAMS_DIR "/hypotheses_macro.csv\"",
+        "legislation.fonction_publique=\"" MICROSIM_PARAMS_DIR "/fonction_publique.csv\""};
     CHECK(resolve_ok(full, sets).sha256 == resolve_ok(minimal, {"name=\"x\""}).sha256);
 }
 

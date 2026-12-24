@@ -33,6 +33,7 @@ std::string small_reference() {
            "[run]\nseed = 4242\nhouseholds = 20\nreplications = 2\nlast_year = 2022\n"
            "[legislation]\nbaremes = \"" MICROSIM_LEGISLATION_DIR "/baremes\"\n"
            "hypotheses_macro = \"" MICROSIM_PARAMS_DIR "/hypotheses_macro.csv\"\n"
+           "fonction_publique = \"" MICROSIM_PARAMS_DIR "/fonction_publique.csv\"\n"
            "[alignment]\nsource = \"fictive\"\n"
            "[output]\npanel = [\"persons\", \"episodes\"]\n";
 }

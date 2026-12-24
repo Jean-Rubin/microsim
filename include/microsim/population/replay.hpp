@@ -15,8 +15,8 @@
 //   3. le module de départ choisi par DepartureParams::module (make_departure,
 //      engine/departure.hpp), exécuté comme à la fin de T0 − 1, planifie les
 //      départs de l'année T0. C'est le même choix que dans la simulation.
-//      `seed` et `replication` sont ceux de la simulation : un module qui tire au
-//      sort (HasardCale) les utilise. Sans valeur par défaut, pour qu'un oubli ne
+//      `seed` et `replication` sont ceux de la simulation : les modules qui tirent au
+//      sort (HasardCale, et LegislationRg pour le versant) les utilisent. Sans valeur par défaut, pour qu'un oubli ne
 //      donne pas les mêmes départs de T0 à toutes les réplications.
 //
 // Le passé est rejoué avec la législation de RÉFÉRENCE, jamais avec une réforme :

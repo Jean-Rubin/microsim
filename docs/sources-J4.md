@@ -241,7 +241,7 @@ Ce que les textes changent au plan est reporté dans les tâches 5 à 9, avec la
 | `point_indice.csv` | traitement annuel de l'indice 100 | 2004-2026 |
 | `params/fonction_publique.csv` | effectifs, salaire et traitement moyens par versant | 2024 |
 
-Les barèmes légaux rejoignent ceux des jalons précédents dans `legislation/baremes/`. Les parts, hypothèses d'imputation, vont dans `params/`, comme les hypothèses macroéconomiques. Chargement : `charger_baremes_fp` et `charger_parts_fp` (`baremes_fp.hpp`). Aucun module ne les lit encore.
+Les barèmes légaux rejoignent ceux des jalons précédents dans `legislation/baremes/`. Les parts, hypothèses d'imputation, vont dans `params/`, comme les hypothèses macroéconomiques. Chargement : `charger_baremes_fp` et `charger_parts_fp` (`baremes_fp.hpp`). Les parts sont lues par la simulation depuis la tâche 3 ; aucun module ne lit encore les barèmes légaux.
 
 **Ce qui n'est pas publié ou pas établi** :
 

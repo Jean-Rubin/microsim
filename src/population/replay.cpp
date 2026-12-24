@@ -50,7 +50,8 @@ std::expected<Population, ReplayError> rejouer_droits(PopulationBeforeReplay&& b
     const legislation::LegislationRg legislation{reference};
     for (Year y = first; y < t0; y += std::chrono::years{1}) {
         const std::size_t log_before = pop.size<LegislationLog>();
-        legislation.run(View<legislation::LegislationRg::access>{pop}, YearContext{y, rng::Seed{0}});
+        legislation.run(View<legislation::LegislationRg::access>{pop},
+                        YearContext{.year = y, .seed = seed, .replication = replication});
         if (auto f = failures_since(pop, log_before); !f.empty()) {
             return std::unexpected(error_of(std::move(f)));
         }

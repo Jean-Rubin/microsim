@@ -38,6 +38,11 @@ public:
     [[nodiscard]] BatchResult acquisition_agirc_arrco(Year annee, const AcquisitionAgircArrcoIn& in,
                                                       const AcquisitionAgircArrcoOut& out) const;
 
+    /// Déléguée au backend Catala : au plus une ligne par nombre de jours distinct.
+    [[nodiscard]] BatchResult acquisition_fp(Year annee, const AcquisitionFpIn& in, const AcquisitionFpOut& out) const {
+        return catala_.acquisition_fp(annee, in, out);
+    }
+
     /// Déléguée au backend Catala.
     [[nodiscard]] BatchResult liquidation_agirc_arrco(const LiquidationAgircArrcoIn& in,
                                                       const LiquidationAgircArrcoOut& out) const {

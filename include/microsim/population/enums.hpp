@@ -72,6 +72,13 @@ enum class Upbringing : std::uint8_t {
     Raised = 1,
 };
 
+/// Versant de la fonction publique d'un fonctionnaire civil, donc régime qui l'affilie
+/// (EAD-036). La territoriale et l'hospitalière ont le même régime et les mêmes règles.
+enum class VersantFp : std::uint8_t {
+    Etat = 1,                  // SRE
+    TerritorialHospitalier = 2,  // CNRACL
+};
+
 /// Régimes de retraite. Un filtre est un `switch` exhaustif, ou un test positif sur le
 /// régime voulu ; jamais « pas le régime général, donc l'Agirc-Arrco ».
 enum class Regime : std::uint8_t {
@@ -124,6 +131,7 @@ enum class LegislationCall : std::uint8_t {
     MinimumRg = 9,
     ReversionAgircArrco = 10,
     Aspa = 11,
+    AcquisitionFp = 12,  // services de la fonction publique (J4)
 };
 
 /// Issue de l'alignement d'une cellule (engine/alignment.hpp).

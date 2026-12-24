@@ -1,9 +1,9 @@
 #pragma once
 
 // Backend Catala de la législation (SPEC.md § 7.3) : le régime général simplifié
-// de legislation/regime_general/, l'Agirc-Arrco de legislation/agirc_arrco/ et l'ASPA de
-// legislation/commun/, compilés en C. Rien de propre à Catala dans cet
-// en-tête : les conversions vivent dans src/legislation/.
+// de legislation/regime_general/, l'Agirc-Arrco de legislation/agirc_arrco/, la fonction
+// publique de legislation/fonction_publique/ et l'ASPA de legislation/commun/, compilés en C.
+// Rien de propre à Catala dans cet en-tête : les conversions vivent dans src/legislation/.
 
 #include "microsim/legislation/backend.hpp"
 #include "microsim/legislation/baremes_rg.hpp"
@@ -32,6 +32,10 @@ public:
     /// des barèmes : toutes les lignes échouent avec MissingBareme.
     [[nodiscard]] BatchResult acquisition_agirc_arrco(Year annee, const AcquisitionAgircArrcoIn& in,
                                                       const AcquisitionAgircArrcoOut& out) const;
+
+    /// Trimestres de services de l'année dans la fonction publique (R. 26 et R. 26 bis du
+    /// CPCMR ; catala_fonction_publique.cpp). Aucun barème.
+    [[nodiscard]] BatchResult acquisition_fp(Year annee, const AcquisitionFpIn& in, const AcquisitionFpOut& out) const;
 
     /// Valeur d'achat du point de l'année `annee`, levier de réforme compris ; calculée une
     /// fois par lot d'acquisition. Valeur absente des barèmes : MissingBareme.

@@ -129,11 +129,22 @@ Les tâches 1 et 2 sont indépendantes. 7, 8 et 9 modifient `module_rg.cpp` : l'
     - **Cas types** : P1 à P11, [sources-J4.md](sources-J4.md), § 9, vérifiés par un script indépendant.
     - **Vérification** : 17 défauts volontaires (lecture, arrondi, parts, une valeur changée dans chaque CSV), tous détectés ; deux échappaient d'abord aux tests, renforcés depuis. Golden identique ; dev 314/314, tsan 273/273, release 316/316, Catala 82/82 dans les deux modes ; clang 19 (`release`) : compilation et tests rapides de la législation. CI : non lancée.
 
-- [ ] **3. Filtres de régime, versant et services publics**
+- [x] **3. Filtres de régime, versant et services publics**
   - *Commit 1, sans effet* : `Regime` étendu ; chaque filtre devient un `switch` exhaustif ou un test positif. Golden inchangé.
   - *Commit 2* : versant par personne (tirage identique entre référence et réforme) ; part des primes ; table `DroitsFp`, une ligne par personne et par année (traitement, jours sédentaires, jours actifs, trimestres).
   - Les droits publics sont enregistrés mais pas encore liquidés. L'emploi public reste compté au RG jusqu'à la tâche 6 : aucun état intermédiaire ne perd de droits.
   - *Fin* : invariants et rejeu à T0 couvrent `DroitsFp` ; les pensions du golden ne changent pas ; un filtre faux volontaire est détecté.
+  - *Notes* :
+    - **Commit 1** (`4a1f35f`) : deux filtres comptaient une pension publique dans l'Agirc-Arrco, dans les agrégats annuels et dans le cumul des écarts appariés. Tous les usages de `Regime` sont relus ; les pensions publiques sont ignorées explicitement jusqu'à la tâche 10, sauf dans l'ASPA, qui compte déjà toutes les pensions. `tests/output/test_regimes.cpp` en ajoute à la main ; les anciens filtres, remis un à un, le font échouer.
+    - **Versant** (`persons::Versant`) : absent tant que la personne n'a pas d'emploi public, tiré par `LegislationRg` avec la première ligne `DroitsFp`, jamais réécrit. Flux `VersantFp` = 10, d'année fixe : le tirage ne dépend que de la graine, de la réplication et de la personne. Le rejeu reçoit donc la vraie graine, et non plus zéro.
+    - **Table `DroitsFp`** : traitement en euros courants, **perçu dans l'année** et non annualisé ; jours calendaires (365 ou 366) ; trimestres par `Fp_acquisition` (Catala seul : un appel par nombre de jours distinct, 0,01 s en tout). Le plafond de 4 trimestres n'est jamais atteint avec 366 jours au plus.
+    - **Scénario** : nouvelle clé obligatoire `legislation.fonction_publique` (parts des versants et des primes), fournie par `scenarios/base.toml`. L'empreinte des scénarios change, à résultats égaux.
+    - **Sorties** : golden, colonne `versant` dans `persons.csv` et nouveau `droits_fp.csv` ; toutes les colonnes préexistantes sont identiques, pensions comprises. Même contrôle à 10⁵ personnes sur toutes les tables, pour la référence et `aod_plus_1an`.
+    - **Coût** : simulation 11,88 s (11,75 à 12,08), contre 11,57 s juste avant la tâche, même protocole que la tâche 1 ; rejeu 2,86 s contre 2,80 s ; pic mémoire de la mesure : 449 Mio.
+    - **Écarts** : EAD-036 (versant), EAD-037 (primes), EAD-038 (services).
+    - **Pour la tâche 4** : `validate_droits` exige encore « épisode Retirement ⇔ pension RG », et l'audit ne vérifie aucune ligne de pension publique.
+    - **Pour la tâche 6** : le décompte final des services (R. 26) part de la somme des jours, pas de celle des trimestres annuels ; ces jours sont calendaires, donc 27 années pleines font 9 861 ou 9 862 jours, et non 27 × 360 : la conversion est à choisir.
+    - **Vérification** : 17 défauts volontaires sur le commit 2 (règle Catala, primes, indice, jours, versant, rejeu, audit, invariants, appariement, sorties), tous détectés. dev 327/327, tsan 285/285, release 329/329, Catala 85/85 dans les deux modes ; clang 19 (`release`) : compilation, golden et tests rapides de la population, des écarts appariés et de la fonction publique. CI : non lancée.
 
 - [ ] **4. Une date d'effet par régime dans le moteur**
   - Le module de départ planifie la date de départ et la date d'effet RG/Agirc-Arrco (colonnes à côté de `persons::PlannedRetirement`, lues avec retard). `LegislationRg` liquide un régime l'année de son effet, et non plus l'année de l'épisode Retirement.

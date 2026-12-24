@@ -53,6 +53,7 @@ enum class InvariantId : std::uint16_t {
     DroitsReversionOriginRef = 12,
     DroitsAgircArrcoPersonRef = 13,
     AllocationPersonRef = 14,
+    DroitsFpPersonRef = 15,
 
     // Personnes.
     AgeOutOfRange = 20,        // naissance > as_of, ou âge à min(décès, as_of) > max_age
@@ -179,6 +180,19 @@ enum class InvariantId : std::uint16_t {
     AllocationInconsistent = 140,
     AllocationOverlap = 141,       // deux périodes d'une personne qui se chevauchent (la plus tardive)
     AllocationBeforeReplay = 142,  // allocation avant le rejeu (PopulationBeforeReplay seulement)
+
+    // Services dans la fonction publique (J4, tâche 3).
+    DroitsFpYearOutOfRange = 150,  // année < naissance, >= année d'as_of, ou > année du décès
+    DroitsFpYearOrder = 151,       // années d'une personne non strictement croissantes
+    // Traitement ou jours négatifs, aucun jour, plus de jours que l'année n'en a, ou
+    // trimestres hors de [0, 4].
+    DroitsFpInconsistent = 152,
+    // Personne : versant présent sans ligne DroitsFp, ou l'inverse.
+    VersantMismatch = 153,
+    DroitsFpBeforeReplay = 154,  // services avant le rejeu (PopulationBeforeReplay seulement)
+    // Cohérence avec les épisodes : validate_droits seulement.
+    DroitsFpMissingYear = 155,     // année passée avec un jour d'emploi public, sans ligne
+    DroitsFpOutsideHistory = 156,  // ligne d'une année qui n'en contient pas
 };
 
 /// Liste exhaustive des invariants, dans l'ordre des valeurs.
@@ -197,6 +211,7 @@ inline constexpr std::array kAllInvariants{
     InvariantId::DroitsReversionOriginRef,
     InvariantId::DroitsAgircArrcoPersonRef,
     InvariantId::AllocationPersonRef,
+    InvariantId::DroitsFpPersonRef,
     InvariantId::AgeOutOfRange,
     InvariantId::DeathDateOutOfRange,
     InvariantId::PlannedRetirementInvalid,
@@ -271,6 +286,13 @@ inline constexpr std::array kAllInvariants{
     InvariantId::AllocationInconsistent,
     InvariantId::AllocationOverlap,
     InvariantId::AllocationBeforeReplay,
+    InvariantId::DroitsFpYearOutOfRange,
+    InvariantId::DroitsFpYearOrder,
+    InvariantId::DroitsFpInconsistent,
+    InvariantId::VersantMismatch,
+    InvariantId::DroitsFpBeforeReplay,
+    InvariantId::DroitsFpMissingYear,
+    InvariantId::DroitsFpOutsideHistory,
 };
 
 /// Invariants propres à une population avant le rejeu des droits : contrôlés
@@ -281,6 +303,7 @@ inline constexpr std::array kBeforeReplayInvariants{
     InvariantId::DroitsReversionBeforeReplay,
     InvariantId::DroitsAgircArrcoBeforeReplay,
     InvariantId::AllocationBeforeReplay,
+    InvariantId::DroitsFpBeforeReplay,
 };
 
 /// Cohérence des droits et des pensions avec les épisodes (tâche 9) : contrôlés
@@ -301,6 +324,8 @@ inline constexpr std::array kDroitsCoherenceInvariants{
     InvariantId::PensionAgircArrcoMissing,
     InvariantId::PensionAgircArrcoWithoutDroits,
     InvariantId::ReversionAgircArrcoWithoutMarriage,
+    InvariantId::DroitsFpMissingYear,
+    InvariantId::DroitsFpOutsideHistory,
 };
 
 /// Nom stable de l'invariant (messages, journaux).
@@ -309,7 +334,7 @@ inline constexpr std::array kDroitsCoherenceInvariants{
 /// Entité fautive. L'ordre des alternatives suit ViolationEntity.
 using EntityRef =
     std::variant<PersonId, UnionId, FiliationId, EpisodeId, DroitsRgId, PensionId, AlignmentLogId, LegislationLogId,
-                 MatchingLogId, DroitsReversionId, DroitsAgircArrcoId, AllocationId>;
+                 MatchingLogId, DroitsReversionId, DroitsAgircArrcoId, AllocationId, DroitsFpId>;
 
 enum class ViolationEntity : std::uint8_t {
     Person = 0,
@@ -324,6 +349,7 @@ enum class ViolationEntity : std::uint8_t {
     DroitsReversion = 9,
     DroitsAgircArrco = 10,
     Allocation = 11,
+    DroitsFp = 12,
 };
 
 /// Type d'entité signalée pour un invariant donné.
@@ -362,6 +388,8 @@ struct ValidationBounds {
 ///     moins un jour d'épisode hors retraite, et aucune autre ;
 ///   - une ligne DroitsAgircArrco par année civile passée qui contient au moins un jour
 ///     d'emploi privé, ou de chômage indemnisé dont le dernier emploi est privé ;
+///   - une ligne DroitsFp par année civile passée qui contient au moins un jour d'emploi
+///     public ;
 ///   - une pension RG de droit propre par épisode Retirement, de même date, et
 ///     réciproquement ;
 ///   - une réversion par droit à réversion ouvert (DroitsReversion), de même date, et

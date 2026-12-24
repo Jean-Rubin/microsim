@@ -123,6 +123,11 @@ PensionId add_pension_publique(Population& pop, PersonId p, Regime regime, Perso
 /// Droit à réversion : révisable s'il a une date d'effet, en attente sinon.
 DroitsAgircArrcoId add_droits_agirc_arrco(Population& pop, PersonId p, Year year, CentiPoints tranche_1,
                                           CentiPoints tranche_2 = CentiPoints{0});
+/// Année de services publics. Inscrit aussi le versant de la personne, si elle n'en a pas :
+/// l'un ne va pas sans l'autre (VersantMismatch).
+DroitsFpId add_droits_fp(Population& pop, PersonId p, Year year, Cents traitement, Jours sedentaires,
+                         Jours actifs = Jours{0}, Trimestres trimestres = Trimestres{4},
+                         VersantFp versant = VersantFp::Etat);
 DroitsReversionId add_droits_reversion(Population& pop, PersonId p, PersonId defunt,
                                        std::optional<Date> effet = std::nullopt);
 /// ASPA : en cours, ou close (montant nul) si `end` est donnée.

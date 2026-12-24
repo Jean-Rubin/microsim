@@ -321,6 +321,7 @@ constexpr void describe(V& v, LegislationSection& s) {
             "backend législatif : catala (référence) ou native (liquidation native, mêmes résultats)");
     v.field("baremes", s.baremes, "dossier des barèmes publiés (legislation/baremes), obligatoire");
     v.field("hypotheses_macro", s.hypotheses_macro, "hypothèses macroéconomiques (CSV), obligatoire");
+    v.field("fonction_publique", s.fonction_publique, "parts des versants et des primes (CSV), obligatoire");
     v.field("reforme_rg", s.reforme_rg, "variables contexte du régime général ; absente : droit en vigueur");
     v.field("reforme_agirc_arrco", s.reforme_agirc_arrco,
             "variables contexte de l'Agirc-Arrco ; absente : droit en vigueur");

@@ -1,0 +1,101 @@
+# Cas types : trimestres de services d'une année
+
+> Usage de Fp_acquisition
+
+Règle (R. 26 et R. 26 bis du CPCMR ; 16, II et 20, I du décret CNRACL) : 90
+jours par trimestre, un trimestre de plus si le reste atteint 45 jours, quatre
+au plus par année civile.
+
+## Cas 1 : année pleine
+
+365 jours : 4 × 90 = 360, reste 5 jours, négligé → **4 trimestres**. 366 jours
+d'une année bissextile : reste 6 → **4**.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestAnneePleine:
+  résultat a contenu Fp_acquisition.TrimestresDeServices
+  résultat bissextile contenu Fp_acquisition.TrimestresDeServices
+```
+
+```catala
+champ d'application TestAnneePleine:
+  définition a égal à résultat de Fp_acquisition.TrimestresDeServices avec {
+    -- jours_services: 365
+    -- jours_de_l_annee: 365
+  }
+  définition bissextile égal à
+    résultat de Fp_acquisition.TrimestresDeServices avec {
+      -- jours_services: 366
+      -- jours_de_l_annee: 366
+    }
+  assertion (a.trimestres = 4)
+  assertion (bissextile.trimestres = 4)
+```
+
+## Cas 2 : recrutement en cours d'année
+
+Fonctionnaire du 1er septembre au 31 décembre 1994 (cas P1 de
+`docs/sources-J4.md`) : 30 + 31 + 30 + 31 = 122 jours. 122 = 90 + 32, reste
+inférieur à 45 → **1 trimestre**. Services jusqu'au 31 août 2026 : 243 jours =
+2 × 90 + 63 → **3 trimestres**. Les deux années en font 4, comme une seule.
+
+Du 1er juillet au 31 décembre 1989 (cas P3) : 184 jours = 2 × 90 + 4 →
+**2 trimestres**.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestAnneeIncomplete:
+  résultat recrutement contenu Fp_acquisition.TrimestresDeServices
+  résultat cessation contenu Fp_acquisition.TrimestresDeServices
+  résultat semestre contenu Fp_acquisition.TrimestresDeServices
+```
+
+```catala
+champ d'application TestAnneeIncomplete:
+  définition recrutement égal à
+    résultat de Fp_acquisition.TrimestresDeServices avec {
+      -- jours_services: 122
+      -- jours_de_l_annee: 365
+    }
+  définition cessation égal à
+    résultat de Fp_acquisition.TrimestresDeServices avec {
+      -- jours_services: 243
+      -- jours_de_l_annee: 365
+    }
+  définition semestre égal à
+    résultat de Fp_acquisition.TrimestresDeServices avec {
+      -- jours_services: 184
+      -- jours_de_l_annee: 365
+    }
+  assertion (recrutement.trimestres = 1)
+  assertion (cessation.trimestres = 3)
+  assertion (semestre.trimestres = 2)
+```
+
+## Cas 3 : seuil de quarante-cinq jours
+
+- 44 jours : reste 44 → **0 trimestre** ;
+- 45 jours : reste 45 → **1** ;
+- 134 jours = 90 + 44 → **1** ;
+- 135 jours = 90 + 45 → **2** ;
+- 314 jours = 3 × 90 + 44 → **3** ;
+- 315 jours = 3 × 90 + 45 → **4** ;
+- aucun jour → **0**.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestSeuil:
+  résultat trimestres contenu liste de entier
+```
+
+```catala
+champ d'application TestSeuil:
+  définition trimestres égal à
+    transforme chaque j parmi [ 44; 45; 134; 135; 314; 315; 0 ] en
+      (résultat de Fp_acquisition.TrimestresDeServices avec {
+         -- jours_services: j
+         -- jours_de_l_annee: 365
+       }).trimestres
+  assertion (trimestres = [ 0; 1; 1; 2; 3; 4; 0 ])
+```

@@ -42,6 +42,12 @@ inline macro::HypothesesMacro cor_hypotheses() {
     return std::move(*h);
 }
 
+/// Versants et primes des tests : parts rondes, stables quand params/fonction_publique.csv
+/// change. 40 % au SRE ; primes de 25 % au SRE et de 20 % à la CNRACL.
+inline legislation::PartsFp test_parts_fp() {
+    return legislation::PartsFp{.sre = Taux{40'000}, .primes_sre = Taux{25'000}, .primes_cnracl = Taux{20'000}};
+}
+
 /// Législation des tests : barèmes publiés de legislation/baremes, prolongés de
 /// 1901 à 2100 par des hypothèses macro (test_hypotheses() par défaut, stables
 /// quand le fichier du COR change), backend Catala par défaut.
@@ -55,7 +61,7 @@ public:
                                   legislation::ReformeAspa reforme_aspa = {})
         : indices_{hypotheses, Year{1900}, Year{2100}},
           backend_{baremes(indices_), std::move(reforme), reforme_aa, reforme_aspa},
-          ctx_{legislation::LegislationBackendRef{backend_}, &indices_} {}
+          ctx_{legislation::LegislationBackendRef{backend_}, &indices_, test_parts_fp()} {}
     BasicTestLegislation(const BasicTestLegislation&) = delete;
     BasicTestLegislation& operator=(const BasicTestLegislation&) = delete;
 

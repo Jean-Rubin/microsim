@@ -47,6 +47,8 @@ backend = "catala"
 # baremes =
 # hypothèses macroéconomiques (CSV), obligatoire — chemin de fichier (chaîne)
 # hypotheses_macro =
+# parts des versants et des primes (CSV), obligatoire — chemin de fichier (chaîne)
+# fonction_publique =
 
 # variables contexte du régime général ; absente : droit en vigueur
 [legislation.reforme_rg]
@@ -167,7 +169,7 @@ audit = "none"
 
 # sorties
 [output]
-# tables du panel individuel (vide : pas de panel) — tableau de chaîne parmi {"persons", "unions", "filiations", "episodes", "droits_rg", "droits_agirc_arrco", "pensions", "droits_reversion", "allocations"}
+# tables du panel individuel (vide : pas de panel) — tableau de chaîne parmi {"persons", "unions", "filiations", "episodes", "droits_rg", "droits_agirc_arrco", "droits_fp", "pensions", "droits_reversion", "allocations"}
 panel = []
 # compression Parquet — chaîne parmi {"zstd", "none"}
 compression = "zstd"

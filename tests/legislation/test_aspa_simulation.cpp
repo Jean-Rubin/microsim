@@ -240,7 +240,7 @@ TEST_CASE("ASPA simulée : un échec du backend est journalisé et ne change rie
     REQUIRE(baremes.has_value());
     baremes->aspa.clear();
     const legislation::NativeBackend sans_bareme{std::move(*baremes)};
-    const legislation::ContexteRg ctx{legislation::LegislationBackendRef{sans_bareme}, &indices};
+    const legislation::ContexteRg ctx{legislation::LegislationBackendRef{sans_bareme}, &indices, test_parts_fp()};
     annee(pop, ctx);
 
     CHECK(periodes(pop, seule) == std::vector<Periode>{{ymd(2021, 1, 1), std::nullopt, kSeul}});

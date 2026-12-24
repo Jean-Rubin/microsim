@@ -18,6 +18,7 @@
 #include "microsim/engine/bilan.hpp"
 #include "microsim/legislation/adaptation_rg.hpp"
 #include "microsim/legislation/backend.hpp"
+#include "microsim/legislation/baremes_fp.hpp"
 #include "microsim/macro/hypotheses.hpp"
 #include "microsim/population/schema.hpp"
 #include "microsim/table/table.hpp"
@@ -31,13 +32,15 @@
 
 namespace microsim::legislation {
 
-/// Ce qu'il faut pour calculer des droits du régime général : le backend, et les
+/// Ce qu'il faut pour calculer des droits, tous régimes : le backend, et les
 /// indices macro qui convertissent les salaires du bilan en euros courants. Les
 /// deux doivent survivre au contexte et être cohérents (barèmes construits avec
-/// ces indices : baremes_depuis_hypotheses).
+/// ces indices : baremes_depuis_hypotheses). Et les parts qui imputent un versant et des
+/// primes aux emplois publics (fonction_publique.hpp).
 struct ContexteRg {
     LegislationBackendRef backend;
     const macro::IndicesMacro* indices;
+    PartsFp parts_fp;
 };
 
 /// Colonnes de DroitsRg lues pour reconstituer une carrière.

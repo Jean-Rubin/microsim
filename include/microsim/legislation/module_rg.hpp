@@ -1,14 +1,17 @@
 #pragma once
 
-// Module LegislationRg (étape e, SPEC.md § 2 et § 7) : les appels au régime général et
-// à l'Agirc-Arrco de l'année t, dans cet ordre :
+// Module LegislationRg (étape e, SPEC.md § 2 et § 7) : les appels au régime général, à
+// l'Agirc-Arrco et à la fonction publique de l'année t, dans cet ordre :
 //   1. acquisition de t : une ligne DroitsRg par personne qui a passé au moins un
 //      jour hors retraite dans l'année (validate_droits), calculée sur son bilan
 //      de l'année civile (engine/bilan.hpp) converti par la couche d'adaptation.
 //      L'année du départ, le compte est arrêté au trimestre civil
 //      (fenetre_acquisition), comme l'année du décès d'une personne sans pension.
 //      Puis les points Agirc-Arrco de t : une ligne DroitsAgircArrco par personne qui a
-//      eu un emploi privé, ou un chômage indemnisé après un tel emploi (agirc_arrco.hpp) ;
+//      eu un emploi privé, ou un chômage indemnisé après un tel emploi (agirc_arrco.hpp).
+//      Puis les services publics de t : une ligne DroitsFp par personne qui a eu un emploi
+//      public ; la première fixe son versant (fonction_publique.hpp). Rien ne les liquide
+//      encore : l'emploi public compte au régime général jusqu'à la tâche 6 de J4 ;
 //   2. liquidation des départs de t : chaque épisode Retirement qui commence dans
 //      l'année est liquidé à sa date de début, sur toutes les lignes DroitsRg de
 //      la personne (celle de t, ajoutée en 1, comprise) et les trimestres de ses
@@ -58,14 +61,15 @@ struct LegislationRg {
                                 droits_agirc_arrco::Person, droits_agirc_arrco::PointsTranche1,
                                 droits_agirc_arrco::PointsTranche2, pensions::Points, pensions::Coefficient,
                                 pensions::PointsMajoration>,
-                          Writes<pensions::MonthlyAmount, pensions::BaseAmount, pensions::SurcoteAmount,
+                          Writes<persons::Versant, pensions::MonthlyAmount, pensions::BaseAmount,
+                                 pensions::SurcoteAmount,
                                  pensions::BaseAmountTauxPlein, pensions::MinimumAmount, pensions::End, droits_reversion::Etat,
                                  droits_reversion::DateEffet, droits_reversion::DateDefinitive,
                                  droits_reversion::EnfantsEus, droits_reversion::DureeAssurance,
                                  droits_reversion::BaseAmount, droits_reversion::SurcoteAmount,
                                  droits_reversion::BaseAmountTauxPlein, droits_reversion::MontantReduit,
                                  droits_reversion::ServiAnnee>,
-                          Appends<DroitsRg, DroitsAgircArrco, Pensions, DroitsReversion, LegislationLog>>;
+                          Appends<DroitsRg, DroitsAgircArrco, DroitsFp, Pensions, DroitsReversion, LegislationLog>>;
 
     /// Le contexte (backend et indices) doit survivre au module.
     explicit LegislationRg(const ContexteRg& ctx) noexcept : ctx_{&ctx} {}

@@ -37,6 +37,7 @@ struct Filiations { using row_id = FiliationId; };
 struct Episodes { using row_id = EpisodeId; };
 struct DroitsRg { using row_id = DroitsRgId; };
 struct DroitsAgircArrco { using row_id = DroitsAgircArrcoId; };
+struct DroitsFp { using row_id = DroitsFpId; };
 struct Pensions { using row_id = PensionId; };
 struct DroitsReversion { using row_id = DroitsReversionId; };
 struct Allocations { using row_id = AllocationId; };
@@ -64,6 +65,10 @@ struct PlannedRetirement : Column<Persons, std::optional<Date>> {};
 // par PartnerMatching seul (engine/matching.hpp) : posée par un risque, effacée à
 // la formation d'une union ou au décès. Personne ne cherche à T0.
 struct SearchSince : Column<Persons, std::optional<Date>> {};
+// Versant de la fonction publique ; absent tant que la personne n'a jamais eu d'emploi
+// public. Écrit par LegislationRg seul, avec la première ligne DroitsFp, et jamais réécrit
+// (J4, tâche 3 ; EAD-036).
+struct Versant : Column<Persons, std::optional<VersantFp>> {};
 }  // namespace persons
 
 // Households : aucune colonne en J1. Un ménage est une identité ; sa composition
@@ -120,6 +125,22 @@ struct Year : Column<DroitsAgircArrco, microsim::Year>, WriteOnce {};
 struct PointsTranche1 : Column<DroitsAgircArrco, CentiPoints>, WriteOnce {};
 struct PointsTranche2 : Column<DroitsAgircArrco, CentiPoints>, WriteOnce {};
 }  // namespace droits_agirc_arrco
+
+// Services dans la fonction publique : une ligne par (personne, année) qui contient au
+// moins un jour d'emploi public (J4, tâche 3). L'année du départ compte jusqu'à la date
+// d'effet, comme pour l'Agirc-Arrco. Le versant est celui de la personne.
+namespace droits_fp {
+struct Person : Column<DroitsFp, PersonId>, WriteOnce {};
+struct Year : Column<DroitsFp, microsim::Year>, WriteOnce {};
+// Traitement perçu pendant les jours de services de l'année, sans les primes (EAD-037), en
+// euros courants : pas un montant annuel si l'année est incomplète.
+struct Traitement : Column<DroitsFp, Cents>, WriteOnce {};
+// Jours calendaires de services, par catégorie de l'emploi (EAD-038).
+struct JoursSedentaires : Column<DroitsFp, Jours>, WriteOnce {};
+struct JoursActifs : Column<DroitsFp, Jours>, WriteOnce {};
+// Durée d'assurance de l'année, 0 à 4 (R. 26 et R. 26 bis du CPCMR).
+struct Trimestres : Column<DroitsFp, microsim::Trimestres>, WriteOnce {};
+}  // namespace droits_fp
 
 // Pensions : une ligne par (personne, régime, type, assuré d'origine).
 namespace pensions {
@@ -242,7 +263,7 @@ struct Remaining : Column<MatchingLog, Count>, WriteOnce {};  // toujours en rec
 
 using PersonsTable = Table<Persons, persons::Sex, persons::Diploma, persons::BirthDate,
                            persons::DeathDate, persons::Household, persons::PlannedRetirement,
-                           persons::SearchSince>;
+                           persons::SearchSince, persons::Versant>;
 using HouseholdsTable = Table<Households>;
 using UnionsTable = Table<Unions, unions::PartnerA, unions::PartnerB, unions::Start, unions::End,
                           unions::EndReason, unions::MarriageDate>;
@@ -255,6 +276,8 @@ using DroitsRgTable = Table<DroitsRg, droits_rg::Person, droits_rg::Year,
 using DroitsAgircArrcoTable =
     Table<DroitsAgircArrco, droits_agirc_arrco::Person, droits_agirc_arrco::Year,
           droits_agirc_arrco::PointsTranche1, droits_agirc_arrco::PointsTranche2>;
+using DroitsFpTable = Table<DroitsFp, droits_fp::Person, droits_fp::Year, droits_fp::Traitement,
+                            droits_fp::JoursSedentaires, droits_fp::JoursActifs, droits_fp::Trimestres>;
 using PensionsTable = Table<Pensions, pensions::Person, pensions::Regime, pensions::Kind, pensions::Origin,
                             pensions::Start, pensions::MonthlyAmount, pensions::AmountAtStart,
                             pensions::BaseAmount, pensions::SurcoteAmount, pensions::BaseAmountTauxPlein, pensions::MinimumAmount,
@@ -282,13 +305,14 @@ using MatchingLogTable =
 
 /// Tables d'état de la population (SPEC.md § 4.1), dans un ordre figé.
 using StateTables = TypeList<PersonsTable, HouseholdsTable, UnionsTable, FiliationsTable,
-                             EpisodesTable, DroitsRgTable, DroitsAgircArrcoTable, PensionsTable,
+                             EpisodesTable, DroitsRgTable, DroitsAgircArrcoTable, DroitsFpTable, PensionsTable,
                              DroitsReversionTable, AllocationsTable>;
 
 /// Toutes les tables de la population : l'état, puis les journaux de diagnostic.
 using AllTables = TypeList<PersonsTable, HouseholdsTable, UnionsTable, FiliationsTable,
-                           EpisodesTable, DroitsRgTable, DroitsAgircArrcoTable, PensionsTable, DroitsReversionTable,
-                           AllocationsTable, AlignmentLogTable, LegislationLogTable, MatchingLogTable>;
+                           EpisodesTable, DroitsRgTable, DroitsAgircArrcoTable, DroitsFpTable, PensionsTable,
+                           DroitsReversionTable, AllocationsTable, AlignmentLogTable, LegislationLogTable,
+                           MatchingLogTable>;
 
 namespace detail {
 

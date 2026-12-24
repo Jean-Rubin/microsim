@@ -3,7 +3,8 @@
 // Barèmes de la fonction publique (SRE, CNRACL, RAFP) : données et non droit, comme baremes_rg.hpp.
 // Chargés depuis legislation/baremes/*.csv, et params/fonction_publique.csv pour les parts des
 // versants. Règles, sources et projection : docs/sources-J4.md, § 2 à 4 et 7.
-// Aucun module ne s'en sert encore : les tâches 3 à 8 de J4 les branchent.
+// Les parts des versants et des primes servent à l'acquisition (fonction_publique.hpp, J4,
+// tâche 3). Aucun module ne lit encore les barèmes légaux : les tâches 4 à 8 les branchent.
 
 #include "microsim/legislation/baremes_rg.hpp"
 #include "microsim/types.hpp"

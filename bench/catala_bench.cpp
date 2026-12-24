@@ -160,7 +160,7 @@ Data build_data() {
     const std::uint32_t households = env_uint("MICROSIM_BENCH_HOUSEHOLDS", 2'820);
     const std::size_t limit = 400'000;
     const RecordingBackend recorder{reference().backend(), limit};
-    const ContexteRg ctx{LegislationBackendRef{recorder}, &reference().indices()};
+    const ContexteRg ctx{LegislationBackendRef{recorder}, &reference().indices(), reference().context().parts_fp};
 
     SyntheticParams sp;
     sp.households = households;
