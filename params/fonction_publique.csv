@@ -1,0 +1,12 @@
+# Fonctionnaires civils, par versant de la fonction publique : effectifs, salaire et traitement.
+# Sert à imputer le versant d'une personne et la part de primes de son salaire (docs/sources-J4.md § 7).
+# FPE relève du SRE ; FPT et FPH de la CNRACL. Militaires et contractuels exclus.
+# Salaire et traitement : moyennes mensuelles brutes en équivalent temps plein, 2024, en centimes. Les primes
+# (salaire moins traitement) comprennent l'indemnité de résidence, le supplément familial et la NBI,
+# seule à ouvrir droit à pension dans cet ensemble.
+# Effectifs au 31/12/2024. FPE : 1 815,7 milliers de fonctionnaires et militaires, moins 312,9 milliers de militaires.
+# Projection : parts constantes sur toute la simulation (EAD-015).
+# Colonnes : versant;effectif;salaire_brut_mensuel_cents;traitement_brut_mensuel_cents;source
+fpe;1502800;402500;296200;INSEE, tableau 2493501 et DGAFP, Chiffres clés 2026 (effectifs) — DGAFP, Rapport annuel 2026, p. 115, figure 10 (salaires)
+fpt;1417600;292600;219400;INSEE, tableau 2493501 (effectifs) — DGAFP, Rapport annuel 2026, p. 115, figure 10 (salaires)
+fph;827000;331400;253200;INSEE, tableau 2493501 (effectifs) — DGAFP, Rapport annuel 2026, p. 115, figure 10 (salaires)

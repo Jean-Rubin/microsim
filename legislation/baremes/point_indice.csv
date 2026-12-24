@@ -1,0 +1,20 @@
+# Traitement brut annuel afférent à l'indice majoré 100 (décret n° 85-1148, art. 3) : la valeur du
+# point d'indice en est le centième. En centimes, par date d'effet du texte : une ligne vaut jusqu'à la suivante.
+# Contrôle : 227 points au 01/01/2004 donnent la valeur initiale du minimum garanti (L. 17 CPCMR).
+# La simulation ne s'en sert pas : le traitement du modèle suit le salaire moyen. docs/sources-J4.md § 7.
+# Colonnes : date_effet;traitement_annuel_indice_100_cents;source
+2004-01-01;527558;décret n° 85-1148, art. 3, LEGIARTI000006454455
+2005-02-01;530196;décret n° 85-1148, art. 3, LEGIARTI000006454456
+2005-07-01;532847;décret n° 85-1148, art. 3, LEGIARTI000006454457
+2005-11-01;537110;décret n° 85-1148, art. 3, LEGIARTI000006454458
+2006-07-01;539795;décret n° 85-1148, art. 3, LEGIARTI000006454459
+2007-02-01;544113;décret n° 85-1148, art. 3, LEGIARTI000018201350
+2008-03-01;546834;décret n° 85-1148, art. 3, LEGIARTI000018197142
+2008-10-01;548475;décret n° 85-1148, art. 3, LEGIARTI000019566124
+2009-07-01;551217;décret n° 85-1148, art. 3, LEGIARTI000020817884
+2009-10-01;552871;décret n° 85-1148, art. 3, LEGIARTI000021091947
+2010-07-01;555635;décret n° 85-1148, art. 3, LEGIARTI000022450760
+2016-07-01;558969;décret n° 85-1148, art. 3, LEGIARTI000032586948
+2017-02-01;562323;décret n° 85-1148, art. 3, LEGIARTI000032586958
+2022-07-01;582004;décret n° 85-1148, art. 3, LEGIARTI000046027409
+2023-07-01;590734;décret n° 85-1148, art. 3, LEGIARTI000047751772

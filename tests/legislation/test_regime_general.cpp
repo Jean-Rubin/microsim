@@ -6,6 +6,7 @@
 // legislation/baremes/. Les cas types de la liquidation passent aussi par le
 // backend natif (décision de la tâche 12) : mêmes valeurs attendues.
 
+#include "microsim/legislation/baremes_fp.hpp"
 #include "microsim/legislation/baremes_rg.hpp"
 #include "microsim/legislation/catala_backend.hpp"
 #include "microsim/legislation/lots_rg.hpp"
@@ -693,6 +694,42 @@ TEMPLATE_TEST_CASE("Régime général : réforme fictive AOD + 12 mois (cas 9 et
         CHECK(lot.aod[debut_1965] == date(2028, 10, 1));
         CHECK(lot.statut[effet_avant] == StatutLiquidation::Liquidee);
         CHECK(lot.aod[effet_avant] == date(2027, 10, 1));
+    }
+}
+
+TEST_CASE("Barèmes FP : les sédentaires ont le barème du régime général", "[fast][legislation]") {
+    // L. 13 et L. 24 CPCMR renvoient à L. 161-17-2 et L. 161-17-3 CSS : fp_ages_durees.csv et
+    // rg_parametres.catala_fr transcrivent le même texte, et doivent donner le même résultat.
+    const auto fp = charger_baremes_fp(std::filesystem::path{MICROSIM_LEGISLATION_DIR} / "baremes");
+    REQUIRE(fp.has_value());
+    const CatalaBackend backend{baremes_croissance_nulle()};
+    LotLiquidation lot;
+    std::vector<ParametresFp> attendus;
+    for (const Date effet : {date(2026, 8, 1), date(2026, 9, 1), date(2032, 1, 1)}) {
+        // Le premier et le dernier jour de chaque trimestre de naissance, de 1958 à 1970.
+        for (int k = 0; k < 13 * 4; ++k) {
+            const Date debut = date(1958 + k / 4, 1 + 3 * static_cast<unsigned>(k % 4), 1);
+            for (const Date naissance : {debut, debut - std::chrono::days{1}, debut + std::chrono::days{61}}) {
+                const auto p = parametres_fp(fp->parametres, CategorieFp::Sedentaire, naissance, effet);
+                if (naissance < date(1958, 1, 1)) {
+                    CHECK_FALSE(p.has_value());
+                    continue;
+                }
+                REQUIRE(p.has_value());
+                attendus.push_back(*p);
+                lot.add(naissance, effet, {{1990, 2020, k20000, 4}});
+            }
+        }
+    }
+    REQUIRE(lot.run(backend).has_value());
+    for (std::size_t i = 0; i < attendus.size(); ++i) {
+        const std::chrono::year_month_day n{lot.naissance[i]};
+        CAPTURE(i);
+        const std::chrono::year_month_day aod{lot.aod[i]};
+        CHECK((aod.year() / aod.month() - n.year() / n.month()) == attendus[i].age_ouverture);
+        CHECK(lot.requise[i] == attendus[i].duree_requise);
+        CHECK(attendus[i].age_annulation_decote == months{67 * 12});
+        CHECK(attendus[i].age_surcote == attendus[i].age_ouverture);
     }
 }
 

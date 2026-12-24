@@ -31,7 +31,7 @@ J4 change presque toutes les sorties. Dans la population de la référence figé
 - **Régimes** : `Regime::Sre`, `Regime::Cnracl` et `Regime::Rafp`. SRE et CNRACL partagent les mêmes règles. Le versant est imputé une fois par personne, par un flux Philox dédié (valeur 10), sans mobilité entre versants.
 - **Catégorie active** : portée par les épisodes existants (`EmploymentFpActive`). Droit ouvert à 17 ans de services actifs. Les super-actifs sont hors champ.
 - **Traitement et primes** : le salaire du modèle est un brut total. Une part de primes paramétrée, déterministe, donne le traitement indiciaire et l'assiette de la RAFP.
-- **Moins de 2 ans de services** : rétablissement au RG, comme aujourd'hui. L'Ircantec reste hors champ.
+- **Moins de 2 ans de services** : rétablissement au RG, sur le **traitement seul** et non sur le salaire total comme aujourd'hui (corrigé par la tâche 2 : D. 173-16 CSS). L'Ircantec reste hors champ.
 - **Backend** : Catala seul pour les nouvelles familles ; natif selon les critères de J1. Un double natif existant change dans le même commit que sa source Catala.
 
 ## Retours de J3 et suite donnée
@@ -65,7 +65,7 @@ J4 change presque toutes les sorties. Dans la population de la référence figé
 6. réversions publique et RAFP, puis RG (ressources), puis Agirc-Arrco ;
 7. service au 1er janvier suivant ; ASPA dans sa propre étape.
 
-La tâche 2 confirme cet ordre dans les textes, en particulier les points 5 et 6.
+La tâche 2 a confirmé cet ordre dans les textes, points 5 et 6 compris ([sources-J4.md](sources-J4.md), § 6).
 
 ## Dépendances
 
@@ -108,7 +108,7 @@ Les tâches 1 et 2 sont indépendantes. 7, 8 et 9 modifient `module_rg.cpp` : l'
     - **Étape `j4`** de `scripts/bench-catala.sh` : mêmes mesures que `j3`, essayée à 10³ personnes. La campagne reste à faire à la tâche 12.
     - **Vérification** : dev 307/307, tsan 266/266, release 309/309, Catala 82/82 dans les deux modes ; clang 19 (`release`) : compilation, et tests de l'Agirc-Arrco et du backend natif. CI : non lancée.
 
-- [ ] **2. Textes et barèmes** (`sources-J4.md`, sur le modèle de [sources-J3.md](sources-J3.md))
+- [x] **2. Textes et barèmes** ([sources-J4.md](sources-J4.md), sur le modèle de [sources-J3.md](sources-J3.md))
   - Lire dans LEGI : CPCMR L. 5, L. 12, L. 12 bis, L. 12 ter, L. 13 à L. 18, L. 25 bis, L. 38 et suivants ; décret CNRACL n° 2003-1306 ; RAFP, décret n° 2004-569 ; CSS R. 173-15, R. 173-4-3, L. 173-2, R. 353-1, D. 173-1 et suivants ; décrets n° 2026-344 et 2026-345.
   - Barèmes sourcés en CSV : âge d'ouverture et durée des sédentaires et des actifs (avant et après la suspension de la LFSS 2026), minimum garanti, points RAFP depuis 2005, coefficients d'âge et de conversion en capital, point d'indice, parts de primes et parts des versants. Pour chacun, la règle de projection (EAD-015).
   - **Points à trancher par écrit** :
@@ -121,6 +121,13 @@ Les tâches 1 et 2 sont indépendantes. 7, 8 et 9 modifient `module_rg.cpp` : l'
     - **article 72 du PLF 2027** : ouverture anticipée de la RAFP au 1/7/2027, avec décote et sur option. Vérifier s'il est promulgué. Par défaut, le modèle garde la RAFP à l'âge légal et inscrit l'option au registre.
   - Écrire à la main les cas types polypensionnés du jalon, avant tout code.
   - *Fin* : chaque règle des tâches 3 à 11 est rattachée à un article marqué « lu » ou « non lu » ; CSV chargés et testés ; aucun point à trancher restant.
+  - *Notes* :
+    - **Points tranchés** (motifs : [sources-J4.md](sources-J4.md), § 6) : un seul trimestre s'ajoute au trimestre de bonification ; le régime public attribue les trimestres pour enfant dès 2 ans de services, et le RG ceux que le régime public ne peut pas donner ; SAM sur 25 années, non proratisées ; toutes les pensions publiques et RAFP comptent dans les ressources, sauf la majoration pour enfants de la pension propre (réversion RG) et les capitaux RAFP ; surcote d'un actif à l'âge d'ouverture + 5 ans ; conversion RAFP à 27,11 à 62 ans ; article 72 non promulgué au 24/12/2026, RAFP à l'âge légal. Ordre des calculs confirmé.
+    - **Écarts avec les décisions du plan**, reportés dans les tâches concernées : rétablissement sur le traitement seul ; enfants du régime public sans effet sur le nombre d'années du SAM ; durée requise d'un actif inférieure à celle du RG pour la même personne ; assiette RAFP toujours au plafond avec des parts de primes moyennes ; réversion RAFP le plus souvent en capital ; écrêtement du minimum garanti sans décret d'application, donc non appliqué.
+    - **Barèmes** : droit dans `legislation/baremes/` (convention existante), parts des versants et des primes dans `params/fonction_publique.csv`. Chargés par `baremes_fp.hpp`, sur le lecteur de `baremes_rg.cpp` (déplacé dans `src/legislation/baremes_csv.hpp`). Aucun module ne les lit : sorties inchangées. La projection est fixée par écrit (EAD-015) ; chaque tâche code celle du barème qu'elle branche.
+    - **Non établi** : arrondi des points RAFP ; minimum garanti de 2004 à 2013 (absent), et de 2013 à 2025 (calculé) ; conversion RAFP d'un conjoint de 85 ans (absente du document de l'ERAFP) ; durée des actifs nés avant 1961 ; position de la CNAV sur les enfants et la réversion RAFP (site en maintenance).
+    - **Cas types** : P1 à P11, [sources-J4.md](sources-J4.md), § 9, vérifiés par un script indépendant.
+    - **Vérification** : 17 défauts volontaires (lecture, arrondi, parts, une valeur changée dans chaque CSV), tous détectés ; deux échappaient d'abord aux tests, renforcés depuis. Golden identique ; dev 314/314, tsan 273/273, release 316/316, Catala 82/82 dans les deux modes ; clang 19 (`release`) : compilation et tests rapides de la législation. CI : non lancée.
 
 - [ ] **3. Filtres de régime, versant et services publics**
   - *Commit 1, sans effet* : `Regime` étendu ; chaque filtre devient un `switch` exhaustif ou un test positif. Golden inchangé.
@@ -132,17 +139,20 @@ Les tâches 1 et 2 sont indépendantes. 7, 8 et 9 modifient `module_rg.cpp` : l'
   - Le module de départ planifie la date de départ et la date d'effet RG/Agirc-Arrco (colonnes à côté de `persons::PlannedRetirement`, lues avec retard). `LegislationRg` liquide un régime l'année de son effet, et non plus l'année de l'épisode Retirement.
   - Invariants refondus : toute pension propre prend effet au départ ou après ; au moins une pension au départ, dès qu'un droit existe ; Agirc-Arrco à la date du RG.
   - Décès entre le départ et l'effet : les droits du défunt restent « en attente » pour la réversion (`DroitsPersonnels::EnAttente`, `src/legislation/reversion_rg.cpp`).
+  - Un actif parti sans décote peut attendre 67 ans au RG : pour les générations nées avant 1971, sa durée publique est plus courte que celle du RG, de 1 à 4 trimestres (cas P2). L'écart entre les deux dates va jusqu'à 10 ans.
   - Rejeu, audit et `compare` suivent la même date. Tant qu'aucune pension publique n'existe, les dates coïncident.
   - *Fin* : golden inchangé ; tests sur populations construites à la main, dates distinctes comprises (rejeu, décès intermédiaire, audit) ; propriétés de `TauxPlein` et `HasardCale` réécrites dans `departure.hpp`.
 
 - [ ] **5. Durée tous régimes au RG**
   - `LigneCarriere` et `LiquidationRg` reçoivent les trimestres des autres régimes, avec un plafond de 4 par an tous régimes. Le taux lit la durée tous régimes, la proratisation la seule durée RG.
   - Fonction unique « carrière effective » (rétablissement si moins de 2 ans de services, attribution des trimestres enfants), partagée par le départ, le module, l'audit et la réversion.
+  - Précisions de la tâche 2 : le rétablissement reporte le traitement, pas le salaire total. Les enfants attribués au régime public ne réduisent pas le nombre d'années du SAM ; ceux que le RG attribue le réduisent. Le RG garde ses trimestres pour un enfant que le régime public ne peut pas prendre.
   - Catala (`rg_liquidation.catala_fr`) et natif (`native_liquidation.cpp`) dans le même commit. La simulation passe encore zéro trimestre d'autres régimes.
   - *Fin* : cas types RG d'un polypensionné calculés à la main ; différentiel exact, aussi à 20 000 tirages ; golden inchangé.
 
 - [ ] **6. Pension publique** (`legislation/fonction_publique/`)
-  - Catala : 75 % du traitement des six derniers mois × services et bonifications / durée requise, 80 % au plus avec les bonifications ; décote et surcote ; bonifications et majoration pour enfants ; sédentaires et actifs. Traitement d'un agent parti avant la retraite revalorisé.
+  - Catala : 75 % du traitement des six derniers mois × services et bonifications / durée requise, 80 % au plus avec les bonifications ; décote et surcote ; bonifications et majoration pour enfants ; sédentaires et actifs. Traitement d'un agent parti avant la retraite revalorisé sur les prix.
+  - Précisions de la tâche 2 : durée des actifs par génération, distincte de celle des sédentaires (`fp_ages_durees.csv`) ; surcote d'un actif à partir de l'âge d'ouverture + 5 ans ; majoration de 10 % pour trois enfants, plus 5 % par enfant suivant, pension majorée plafonnée au traitement ; actifs nés avant 1961 au barème de 1961 (EAD-011 à compléter).
   - `src/legislation/catala_fonction_publique.cpp`, `cmake/catala.cmake`, `clerk.toml` ; insertion dans `liquider_droits_propres`.
   - **Bascule** : l'emploi public quitte le compte RG, le départ lit le droit public, la durée tous régimes devient réelle. EAD-012 levé, EAD-016 réduit.
   - Mesurer combien d'anciens actifs passés au privé partent dès l'ouverture du droit public ; inscrire ce comportement au registre.
@@ -152,21 +162,24 @@ Les tâches 1 et 2 sont indépendantes. 7, 8 et 9 modifient `module_rg.cpp` : l'
   - Points : (primes plafonnées à 20 % du traitement) × 10 % / valeur d'acquisition, depuis 2005, arrondis selon le texte.
   - Liquidation à l'âge légal de droit commun ou au départ s'il est plus tardif : troisième date d'effet, coefficient selon l'âge.
   - Rente à partir de 5 125 points, capital en dessous. Le capital est un versement unique, dans sa propre colonne, jamais additionné aux pensions mensuelles.
+  - Précisions de la tâche 2 : aucun texte ne fixe l'arrondi des points ; majoration à l'âge révolu, conversion interpolée au mois. Avec une part de primes unique par versant (24 à 26 % du salaire), l'assiette est toujours au plafond de 20 % : à inscrire au registre, avec le capital versé en deux fois.
   - *Fin* : cas types rente, capital et actif parti avant l'âge légal ; part des nouveaux retraités publics en rente, par année d'effet, publiée comme contrôle de la montée en charge.
 
 - [ ] **8. Minimum garanti et minimum contributif tous régimes**
   - Minimum garanti (L. 17 CPCMR) : taux plein ou âge d'annulation, barème selon la durée de services, montant dans sa propre colonne.
-  - Minimum contributif : plafond comptant pension publique et RAFP ; durée tous régimes au dénominateur (EAD-033 à revoir).
+  - Minimum contributif : plafond comptant pension publique et RAFP ; durée tous régimes au dénominateur quand elle dépasse la durée requise, seuil de 120 trimestres cotisés tous régimes (EAD-033 à revoir).
+  - Précisions de la tâche 2 : l'écrêtement du minimum garanti (L. 17) n'a pas de décret d'application, il n'est pas appliqué ; barème lu au trimestre ; services effectifs seulement, sans les bonifications.
   - *Fin* : cas types sous et au-dessus de 15 ans de services ; cas d'un polypensionné écrêté par sa pension publique.
 
 - [ ] **9. Réversion publique et RAFP**
   - 50 % de la pension du défunt, sans condition d'âge ni de ressources ; condition de mariage ; partage au prorata des durées de mariage ; la part d'un ayant droit décédé ne revient pas aux autres.
   - Suspension en cas de remariage ou de concubinage, rétablissement à la fin de l'union : nouvel état dans `DroitsReversion`, invariants et rejeu compris.
-  - RAFP : 50 % de la rente, rien après un capital, et selon les textes pour un décès avant liquidation.
+  - RAFP : 50 % de la rente, rien après un capital. Décès avant l'âge légal : liquidation fictive à l'âge légal.
+  - Précisions de la tâche 2 : la réversion RAFP est un capital quand la part du conjoint est sous 5 125 points (table des conjoints), cas le plus fréquent ; la réversion publique comprend la moitié de la majoration pour enfants et ne dépasse pas 50 % du traitement ; mariages comptés en mois révolus ; ex-conjoint remarié au décès sans part ; pas de décote si le décès précède la liquidation. Le complément au niveau de l'ASPA (L. 38) est couvert par l'étape ASPA : écart à inscrire.
   - *Fin* : cas types conjoint unique, deux ex-conjoints, suspension puis rétablissement ; décès avant l'effet des pensions RG.
 
 - [ ] **10. Ressources et sorties**
-  - Ressources de la réversion RG et de l'ASPA étendues aux pensions publiques, à la RAFP et à leurs réversions, selon la décision de la tâche 2.
+  - Ressources de la réversion RG et de l'ASPA étendues aux pensions publiques, à la RAFP et à leurs réversions, selon la décision de la tâche 2 : tout compte, sauf la majoration pour enfants de la pension publique propre (réversion RG) et les capitaux RAFP.
   - Agrégats, panel et [scenarios.md](scenarios.md) par régime ; indicateur de pension totale par personne, et part des polypensionnés.
   - *Fin* : la somme des régimes égale le total dans tous les tableaux ; cas types ASPA et réversion RG d'un polypensionné.
 

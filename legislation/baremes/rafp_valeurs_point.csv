@@ -1,0 +1,30 @@
+# Retraite additionnelle de la fonction publique (RAFP) : valeurs du point, fixées par le conseil
+# d'administration de l'ERAFP (décret n° 2004-569, art. 5 et 8).
+# Points de l'année = cotisations / valeur d'acquisition ; rente annuelle = points × valeur de service × majoration d'âge.
+# Valeurs en cent-millièmes d'euro (145960 = 1,4596 €) : une ligne vaut jusqu'à la suivante.
+# En 2016, la valeur de service a changé le 1er avril ; les autres années, tout change le 1er janvier.
+# Règle et projection : docs/sources-J4.md § 3 et 7.
+# Colonnes : date_effet;valeur_acquisition_cent_milliemes;valeur_service_cent_milliemes;source
+2005-01-01;100000;4000;ERAFP, Évolution des valeurs du point (2005-2026), consulté le 24/12/2026
+2006-01-01;101700;4080;ERAFP, Évolution des valeurs du point (2005-2026), consulté le 24/12/2026
+2007-01-01;103022;4153;ERAFP, Évolution des valeurs du point (2005-2026), consulté le 24/12/2026
+2008-01-01;103537;4219;ERAFP, Évolution des valeurs du point (2005-2026), consulté le 24/12/2026
+2009-01-01;104572;4261;ERAFP, Évolution des valeurs du point (2005-2026), consulté le 24/12/2026
+2010-01-01;105095;4283;ERAFP, Évolution des valeurs du point (2005-2026), consulté le 24/12/2026
+2011-01-01;105620;4304;ERAFP, Évolution des valeurs du point (2005-2026), consulté le 24/12/2026
+2012-01-01;107420;4378;ERAFP, Évolution des valeurs du point (2005-2026), consulté le 24/12/2026
+2013-01-01;108500;4421;ERAFP, Évolution des valeurs du point (2005-2026), consulté le 24/12/2026
+2014-01-01;109585;4465;ERAFP, Évolution des valeurs du point (2005-2026), consulté le 24/12/2026
+2015-01-01;114520;4465;ERAFP, Évolution des valeurs du point (2005-2026), consulté le 24/12/2026
+2016-01-01;119670;4465;ERAFP, Évolution des valeurs du point (2005-2026), consulté le 24/12/2026
+2016-04-01;119670;4474;ERAFP, Évolution des valeurs du point (2005-2026), consulté le 24/12/2026
+2017-01-01;120030;4487;ERAFP, Évolution des valeurs du point (2005-2026), consulté le 24/12/2026
+2018-01-01;121230;4532;ERAFP, Évolution des valeurs du point (2005-2026), consulté le 24/12/2026
+2019-01-01;123170;4605;ERAFP, Évolution des valeurs du point (2005-2026), consulté le 24/12/2026
+2020-01-01;124520;4656;ERAFP, Évolution des valeurs du point (2005-2026), consulté le 24/12/2026
+2021-01-01;125020;4675;ERAFP, Évolution des valeurs du point (2005-2026), consulté le 24/12/2026
+2022-01-01;127400;4764;ERAFP, Évolution des valeurs du point (2005-2026), consulté le 24/12/2026
+2023-01-01;134660;5036;ERAFP, Évolution des valeurs du point (2005-2026), consulté le 24/12/2026
+2024-01-01;141120;5378;ERAFP, Évolution des valeurs du point (2005-2026), consulté le 24/12/2026
+2025-01-01;143940;5593;ERAFP, Évolution des valeurs du point (2005-2026), consulté le 24/12/2026
+2026-01-01;145960;5671;ERAFP, Évolution des valeurs du point (2005-2026), consulté le 24/12/2026

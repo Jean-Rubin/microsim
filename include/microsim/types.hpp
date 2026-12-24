@@ -93,6 +93,10 @@ using CentiPoints = Quantity<struct CentiPointsTag, std::int64_t>;
 /// 17,3982 € = 173 982. Le régime la fixe à quatre décimales, plus fines que Cents.
 using ValeurPoint = Quantity<struct ValeurPointTag, std::int32_t>;
 
+/// Valeur d'un point de la RAFP (d'acquisition ou de service), en cent-millièmes d'euro :
+/// 0,05671 € = 5 671. L'ERAFP la fixe à cinq décimales au plus.
+using ValeurPointRafp = Quantity<struct ValeurPointRafpTag, std::int32_t>;
+
 /// Effectif : nombre de personnes ou d'événements (cibles et diagnostics d'alignement).
 using Count = Quantity<struct CountTag, std::int64_t>;
 

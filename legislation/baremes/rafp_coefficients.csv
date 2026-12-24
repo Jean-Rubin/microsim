@@ -1,0 +1,115 @@
+# RAFP : barèmes selon l'âge, à la date d'effet de la prestation (décret n° 2004-569, art. 8 et 9 ; arrêté du 26/11/2004, art. 6).
+# majoration : coefficient appliqué à la valeur de service, par âge révolu (62 : 62 ans et moins ; 75 : 75 ans et plus).
+# capital : conversion de la rente annuelle du titulaire en capital, sous 5 125 points.
+# capital_conjoint : même chose pour une réversion (31 : 31 ans et moins). L'âge de 85 ans manque dans le document
+# de l'ERAFP (saut de 84 à 86 ans au changement de page) : il reste absent ici.
+# Pour les deux tables de capital, l'ERAFP interpole au mois entre deux âges, puis arrondit au centième.
+# Coefficients en millièmes (27110 = 27,11). Règle : docs/sources-J4.md § 3, 7 et 8.
+# Colonnes : table;age;coefficient_milliemes;source
+majoration;62;1000;ERAFP, Valeurs des coefficients de majoration, consulté le 24/12/2026
+majoration;63;1040;ERAFP, Valeurs des coefficients de majoration, consulté le 24/12/2026
+majoration;64;1080;ERAFP, Valeurs des coefficients de majoration, consulté le 24/12/2026
+majoration;65;1120;ERAFP, Valeurs des coefficients de majoration, consulté le 24/12/2026
+majoration;66;1170;ERAFP, Valeurs des coefficients de majoration, consulté le 24/12/2026
+majoration;67;1220;ERAFP, Valeurs des coefficients de majoration, consulté le 24/12/2026
+majoration;68;1280;ERAFP, Valeurs des coefficients de majoration, consulté le 24/12/2026
+majoration;69;1330;ERAFP, Valeurs des coefficients de majoration, consulté le 24/12/2026
+majoration;70;1400;ERAFP, Valeurs des coefficients de majoration, consulté le 24/12/2026
+majoration;71;1470;ERAFP, Valeurs des coefficients de majoration, consulté le 24/12/2026
+majoration;72;1540;ERAFP, Valeurs des coefficients de majoration, consulté le 24/12/2026
+majoration;73;1620;ERAFP, Valeurs des coefficients de majoration, consulté le 24/12/2026
+majoration;74;1710;ERAFP, Valeurs des coefficients de majoration, consulté le 24/12/2026
+majoration;75;1800;ERAFP, Valeurs des coefficients de majoration, consulté le 24/12/2026
+capital;62;27110;ERAFP, Valeurs des coefficients de conversion en capital, au 01/01/2022
+capital;63;26340;ERAFP, Valeurs des coefficients de conversion en capital, au 01/01/2022
+capital;64;25570;ERAFP, Valeurs des coefficients de conversion en capital, au 01/01/2022
+capital;65;24790;ERAFP, Valeurs des coefficients de conversion en capital, au 01/01/2022
+capital;66;24020;ERAFP, Valeurs des coefficients de conversion en capital, au 01/01/2022
+capital;67;23250;ERAFP, Valeurs des coefficients de conversion en capital, au 01/01/2022
+capital;68;22470;ERAFP, Valeurs des coefficients de conversion en capital, au 01/01/2022
+capital;69;21700;ERAFP, Valeurs des coefficients de conversion en capital, au 01/01/2022
+capital;70;20920;ERAFP, Valeurs des coefficients de conversion en capital, au 01/01/2022
+capital;71;20150;ERAFP, Valeurs des coefficients de conversion en capital, au 01/01/2022
+capital;72;19370;ERAFP, Valeurs des coefficients de conversion en capital, au 01/01/2022
+capital;73;18610;ERAFP, Valeurs des coefficients de conversion en capital, au 01/01/2022
+capital;74;17840;ERAFP, Valeurs des coefficients de conversion en capital, au 01/01/2022
+capital;75;17070;ERAFP, Valeurs des coefficients de conversion en capital, au 01/01/2022
+capital_conjoint;31;46710;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;32;46090;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;33;45470;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;34;44840;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;35;44200;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;36;43550;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;37;42900;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;38;42240;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;39;41570;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;40;40900;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;41;40220;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;42;39530;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;43;38840;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;44;38150;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;45;37450;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;46;36740;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;47;36030;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;48;35310;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;49;34590;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;50;33870;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;51;33140;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;52;32410;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;53;31680;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;54;30940;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;55;30200;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;56;29470;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;57;28730;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;58;27990;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;59;27260;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;60;26510;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;61;25760;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;62;25000;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;63;24240;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;64;23480;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;65;22720;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;66;21960;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;67;21210;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;68;20450;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;69;19700;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;70;18940;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;71;18190;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;72;17450;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;73;16710;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;74;15980;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;75;15250;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;76;14510;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;77;13790;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;78;13070;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;79;12350;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;80;11640;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;81;10940;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;82;10250;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;83;9600;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;84;8960;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;86;7780;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;87;7230;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;88;6710;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;89;6220;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;90;5750;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;91;5330;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;92;4930;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;93;4580;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;94;4250;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;95;3950;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;96;3670;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;97;3420;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;98;3180;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;99;2970;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;100;2770;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;101;2580;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;102;2410;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;103;2250;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;104;2100;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;105;1970;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;106;1840;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;107;1720;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;108;1600;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;109;1510;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022
+capital_conjoint;110;1420;ERAFP, Coefficients de conversion en capital pour les conjoints, au 01/01/2022

@@ -1,60 +1,18 @@
 #include "microsim/legislation/baremes_rg.hpp"
 
-#include "../core/semicolon_csv.hpp"
+#include "baremes_csv.hpp"
 
 #include <algorithm>
-#include <charconv>
 #include <cmath>
 #include <cstdint>
-#include <fstream>
 #include <iterator>
 #include <span>
 #include <string>
-#include <string_view>
-#include <system_error>
 
 namespace microsim::legislation {
 namespace {
 
-using std::chrono::day;
-using std::chrono::month;
-using std::chrono::year_month_day;
-
-using csv::parse_int;
-
-std::optional<Date> parse_date(std::string_view s) {
-    if (s.size() != 10 || s[4] != '-' || s[7] != '-') {
-        return std::nullopt;
-    }
-    const auto y = parse_int<int>(s.substr(0, 4));
-    const auto m = parse_int<unsigned>(s.substr(5, 2));
-    const auto d = parse_int<unsigned>(s.substr(8, 2));
-    if (!y || !m || !d) {
-        return std::nullopt;
-    }
-    const year_month_day ymd{std::chrono::year{*y}, month{*m}, day{*d}};
-    if (!ymd.ok()) {
-        return std::nullopt;
-    }
-    return std::chrono::sys_days{ymd};
-}
-
-std::expected<std::string, BaremeLoadError> lire(const std::filesystem::path& fichier) {
-    auto t = csv::lire(fichier);
-    if (!t) {
-        return std::unexpected(BaremeLoadError{fichier, t.error().ligne, std::move(t.error().message)});
-    }
-    return std::move(*t);
-}
-
-std::expected<std::vector<csv::Ligne>, BaremeLoadError> lignes(const std::filesystem::path& fichier,
-                                                               std::string_view texte, std::size_t nb_champs) {
-    auto ls = csv::lignes(texte, {nb_champs});
-    if (!ls) {
-        return std::unexpected(BaremeLoadError{fichier, ls.error().ligne, std::move(ls.error().message)});
-    }
-    return std::move(*ls);
-}
+using namespace baremes_csv;
 
 std::expected<std::vector<ValeursAnnuellesRg>, BaremeLoadError> charger_annuel(
     const std::filesystem::path& fichier) {
@@ -124,35 +82,6 @@ std::expected<std::vector<TableCoefficientsRg>, BaremeLoadError> charger_coeffic
                 BaremeLoadError{fichier, l.numero, "années de salaire non consécutives dans la période"});
         }
         t.coefficients.push_back(Coefficient{*coef});
-    }
-    if (out.empty()) {
-        return std::unexpected(BaremeLoadError{fichier, 0, "aucune ligne"});
-    }
-    return out;
-}
-
-/// Série datée au jour : date_effet;valeur;source. Chaque ligne donne une `Ligne{date, valeur}`.
-template <class Ligne, class Valeur>
-std::expected<std::vector<Ligne>, BaremeLoadError> charger_serie_datee(const std::filesystem::path& fichier) {
-    const auto texte = lire(fichier);
-    if (!texte) {
-        return std::unexpected(texte.error());
-    }
-    const auto ls = lignes(fichier, *texte, 3);
-    if (!ls) {
-        return std::unexpected(ls.error());
-    }
-    std::vector<Ligne> out;
-    for (const csv::Ligne& l : *ls) {
-        const auto effet = parse_date(l.champs[0]);
-        const auto valeur = parse_int<typename Valeur::rep>(l.champs[1]);
-        if (!effet || !valeur || *valeur <= 0 || l.champs[2].empty()) {
-            return std::unexpected(BaremeLoadError{fichier, l.numero, "valeur invalide"});
-        }
-        if (!out.empty() && *effet <= out.back().effet) {
-            return std::unexpected(BaremeLoadError{fichier, l.numero, "dates d'effet non croissantes"});
-        }
-        out.push_back(Ligne{*effet, Valeur{*valeur}});
     }
     if (out.empty()) {
         return std::unexpected(BaremeLoadError{fichier, 0, "aucune ligne"});

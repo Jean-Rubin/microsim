@@ -71,6 +71,7 @@ add_library(microsim_legislation STATIC
   src/legislation/catala_glue.cpp
   src/legislation/essai_c.cpp
   src/legislation/baremes_rg.cpp
+  src/legislation/baremes_fp.cpp
   src/legislation/catala_backend.cpp
   src/legislation/catala_agirc_arrco.cpp
   src/legislation/native_agirc_arrco.cpp

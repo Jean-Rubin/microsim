@@ -20,6 +20,11 @@ legislation/
     agirc_arrco_valeur_achat.csv  valeur d'achat du point, par date d'effet, depuis 2019
     agirc_arrco_*.csv          autres séries : valeur de service du point, plafond de la majoration
                                pour enfants, depuis 2019
+    fp_ages_durees.csv         âges et durée requise des fonctionnaires, par catégorie, rédaction et génération (J4)
+    minimum_garanti.csv        montant annuel pour 40 ans de services, depuis 2013
+    rafp_valeurs_point.csv     valeurs d'acquisition et de service du point RAFP, depuis 2005
+    rafp_coefficients.csv      majoration selon l'âge, conversion en capital (titulaire, conjoint)
+    point_indice.csv           traitement annuel de l'indice majoré 100, depuis 2004
   regime_general/       régime général simplifié (tâche 8)
     rg_parametres.catala_fr    AOD, durée requise, âge d'annulation par génération et date d'effet
     rg_acquisition.catala_fr   bilan annuel : trimestres cotisés et assimilés, salaire porté au compte
@@ -34,7 +39,7 @@ legislation/
     aa_reversion.catala_fr     réversion : ouverture, part, points reversés, fin par remariage
     aa_liquidation.catala_fr   anticipation, majoration pour enfants, valeur du point, montant mensuel
     tests/                     cas types Clerk
-  fonction_publique/    (J4)
+  fonction_publique/    (J4) ; parts des versants et des primes : params/fonction_publique.csv
   commun/               minima sociaux (J3)
     aspa.catala_fr             ASPA d'un foyer : âge, ressources, plafond, partage
     tests/                     cas types Clerk

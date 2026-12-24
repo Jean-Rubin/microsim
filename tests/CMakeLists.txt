@@ -14,6 +14,7 @@ add_executable(microsim_tests
   support/mutators.cpp
   legislation/test_essai_c.cpp
   legislation/test_regime_general.cpp
+  legislation/test_baremes_fp.cpp
   legislation/test_reversion.cpp
   legislation/test_aspa.cpp
   legislation/test_aspa_simulation.cpp
