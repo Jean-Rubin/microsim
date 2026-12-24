@@ -214,6 +214,29 @@ std::optional<Date> first_points_difference(const Population& ra, std::span<cons
     return std::nullopt;
 }
 
+/// Premier écart des allocations d'une personne : début de la période.
+std::optional<Date> first_allocation_difference(const Population& ra, std::span<const AllocationId> a,
+                                                const Population& rb, std::span<const AllocationId> b) {
+    const auto row = [](const Population& pop, AllocationId r) {
+        return std::tuple{pop.get<allocations::Start>()[r], pop.get<allocations::End>()[r],
+                          pop.get<allocations::MonthlyAmount>()[r]};
+    };
+    for (std::size_t k = 0; k < std::min(a.size(), b.size()); ++k) {
+        const auto x = row(ra, a[k]);
+        const auto y = row(rb, b[k]);
+        if (x != y) {
+            return std::min(std::get<0>(x), std::get<0>(y));
+        }
+    }
+    if (a.size() > b.size()) {
+        return ra.get<allocations::Start>()[a[b.size()]];
+    }
+    if (b.size() > a.size()) {
+        return rb.get<allocations::Start>()[b[a.size()]];
+    }
+    return std::nullopt;
+}
+
 /// Pension de droit propre du régime général (une au plus par personne).
 std::optional<PensionId> rg_pension(const Population& pop, std::span<const PensionId> rows) {
     for (const PensionId r : rows) {
@@ -337,48 +360,53 @@ std::vector<std::optional<Decile>> career_deciles(const Population& pop, Year t0
 void PensionCumul::before_year(const Population& pop) {
     const auto amount = pop.get<pensions::MonthlyAmount>();
     snapshot_.assign(amount.begin(), amount.end());
+    const auto aspa = pop.get<allocations::MonthlyAmount>();
+    snapshot_aspa_.assign(aspa.begin(), aspa.end());
 }
 
 void PensionCumul::after_year(const Population& pop, Year y) {
     const std::size_t n = pop.size<Persons>();
-    by_person_.resize(n, Cents{0});
-    reversions_.resize(n, Cents{0});
+    for (std::vector<Cents>* c : {&by_person_, &reversions_, &aa_pensions_, &aa_reversions_, &aspa_}) {
+        c->resize(n, Cents{0});
+    }
+    const auto death = pop.get<persons::DeathDate>();
+    const Date jan1 = first_day_of(y);
+    const double prix = indices_->prix(y);
+    // Mois m de y servis : 1er de m >= date d'effet, < décès et < fin (deux 1ers du mois).
+    const auto mois_servis = [&](PersonId p, Date effet, std::optional<Date> fin) -> std::int64_t {
+        if (!vivant_au(death[p], jan1)) {
+            return 0;
+        }
+        const Date debut = std::max(effet, jan1);
+        Date borne = first_day_of(y + years{1});
+        if (death[p]) {
+            borne = std::min(borne, first_of_month_on_or_after(*death[p]));
+        }
+        if (fin) {
+            borne = std::min(borne, *fin);
+        }
+        return debut < borne ? months_between(debut, borne) : 0;
+    };
+
     const auto person = pop.get<pensions::Person>();
     const auto regime = pop.get<pensions::Regime>();
     const auto kind = pop.get<pensions::Kind>();
     const auto start = pop.get<pensions::Start>();
+    const auto end = pop.get<pensions::End>();
     const auto at_start = pop.get<pensions::AmountAtStart>();
-    const auto death = pop.get<persons::DeathDate>();
-    const Date jan1 = first_day_of(y);
-    const double prix = indices_->prix(y);
-    for (std::size_t r = 0; r < pop.size<Pensions>(); ++r) {
-        const PensionId id{static_cast<PensionId::rep>(r)};
-        const PersonId p = person[id];
-        const Date s = start[id];
-        if (year_of(s) > y || regime[id] != Regime::Rg || kind[id] == PensionKind::Reversion) {
+    for (const PensionId id : pop.table<Pensions>().row_ids()) {
+        const bool reversion = kind[id] == PensionKind::Reversion;
+        if (regime[id] == Regime::Rg && reversion) {
+            continue;  // comptée plus bas
+        }
+        const std::int64_t mois = mois_servis(person[id], start[id], end[id]);
+        if (mois == 0) {
             continue;
         }
-        // Mois m de y servis : 1er de m >= date d'effet (un 1er du mois) et < décès.
-        unsigned first = 1;
-        if (s >= jan1) {
-            first = static_cast<unsigned>(std::chrono::year_month_day{s}.month());
-        }
-        unsigned last = 12;
-        if (const std::optional<Date> d = death[p]) {
-            if (!vivant_au(d, jan1)) {
-                continue;
-            }
-            const std::chrono::year_month_day ymd{*d};
-            if (ymd.year() == y) {
-                last = static_cast<unsigned>(ymd.month()) - (ymd.day() == std::chrono::day{1} ? 1U : 0U);
-            }
-        }
-        if (last < first) {
-            continue;
-        }
+        const std::size_t r = id.value();
         const Cents monthly = r < snapshot_.size() ? snapshot_[r] : at_start[id];
-        const auto months = static_cast<std::int64_t>(last - first + 1);
-        by_person_[p.value()] += macro::en_euros_constants(monthly * months, prix);
+        std::vector<Cents>& cumul = regime[id] == Regime::Rg ? by_person_ : reversion ? aa_reversions_ : aa_pensions_;
+        cumul[person[id].value()] += macro::en_euros_constants(monthly * mois, prix);
     }
     // Réversion : la mensualité change en cours d'année, la législation tient le compte.
     const auto beneficiaire = pop.get<droits_reversion::Person>();
@@ -389,13 +417,26 @@ void PensionCumul::after_year(const Population& pop, Year y) {
             reversions_[p.value()] += macro::en_euros_constants(servi[r], prix);
         }
     }
+    // ASPA : rien ne change entre deux 1ers janvier. Les lignes ajoutées pendant y ne
+    // commencent qu'au 1er janvier y+1, les lignes closes ont un montant nul.
+    const auto allocataire = pop.get<allocations::Person>();
+    for (std::size_t r = 0; r < snapshot_aspa_.size(); ++r) {
+        const PersonId p = allocataire[AllocationId{static_cast<AllocationId::rep>(r)}];
+        aspa_[p.value()] += macro::en_euros_constants(snapshot_aspa_[r] * mois_servis(p, jan1, std::nullopt), prix);
+    }
 }
 
 // --- Champ de la réforme --------------------------------------------------------------
 
-ReformScope reform_scope(const legislation::ReformeRg& reform, const legislation::ReformeAgircArrco& agirc_arrco) {
+ReformScope reform_scope(const legislation::ReformeRg& reform, const legislation::ReformeAgircArrco& agirc_arrco,
+                         const legislation::ReformeAspa& aspa) {
     ReformScope scope;
-    // Leviers de la pension propre : ce qui reste une fois ceux de la réversion retirés.
+    // Date avant laquelle rien ne change : la plus ancienne des dates d'effet.
+    const auto effet = [&](std::optional<Date> d) {
+        scope.effect_from = std::min(scope.effect_from.value_or(Date::max()), d.value_or(kToujours));
+    };
+    // Leviers de la pension propre : ce qui reste une fois ôtés ceux de la réversion, puis
+    // ceux du minimum contributif.
     legislation::ReformeRg propre = reform;
     propre.reversion_effet_a_partir_du.reset();
     propre.plafond_ressources_reversion.reset();
@@ -407,17 +448,34 @@ ReformScope reform_scope(const legislation::ReformeRg& reform, const legislation
     propre.taux_majoration_reversion.reset();
     if (propre != reform) {
         scope.reversion_from = reform.reversion_effet_a_partir_du.value_or(kToujours);
+        effet(scope.reversion_from);
+    }
+    const legislation::ReformeRg avec_minimum = propre;
+    propre.minimum_effet_a_partir_du.reset();
+    propre.coefficient_minimum_simple.reset();
+    propre.coefficient_minimum_majore.reset();
+    propre.seuil_minimum_majore.reset();
+    propre.coefficient_plafond_minimum.reset();
+    if (propre != avec_minimum) {
+        scope.pension_from = reform.minimum_effet_a_partir_du.value_or(kToujours);
+        effet(scope.pension_from);
     }
     if (propre != legislation::ReformeRg{}) {
         propre.decalage_age_ouverture_droits.reset();
         propre.decalage_aod_nes_a_partir_du.reset();
         propre.decalage_aod_effet_a_partir_du.reset();
-        scope.born_from = propre == legislation::ReformeRg{} ? reform.decalage_aod_nes_a_partir_du.value_or(kToujours)
-                                                             : kToujours;
+        const bool age_seul = propre == legislation::ReformeRg{};
+        scope.born_from = age_seul ? reform.decalage_aod_nes_a_partir_du.value_or(kToujours) : kToujours;
+        effet(age_seul ? reform.decalage_aod_effet_a_partir_du : std::nullopt);
     }
     // Points acquis et valeur du point : toutes les générations, pensions en cours comprises.
     if (agirc_arrco != legislation::ReformeAgircArrco{}) {
         scope.born_from = kToujours;
+        effet(agirc_arrco.effet_a_partir_du);
+    }
+    if (aspa != legislation::ReformeAspa{}) {
+        scope.aspa_from = aspa.effet_a_partir_du.value_or(kToujours);
+        effet(scope.aspa_from);
     }
     return scope;
 }
@@ -427,38 +485,111 @@ namespace {
 /// Personnes visées et liées (ReformScope), indexées par PersonId.
 struct Champ {
     std::vector<unsigned char> concerned;
-    std::vector<unsigned char> linked;
+    std::vector<Link> link;
 };
+
+/// Premier 1er janvier à compter de `d`.
+Date premier_janvier(Date d) {
+    const Date jan1 = first_day_of(year_of(d));
+    return jan1 == d ? d : first_day_of(year_of(d) + years{1});
+}
 
 Champ champ(const Population& ref, const ReformScope& scope) {
     const std::size_t n = ref.size<Persons>();
-    Champ c{std::vector<unsigned char>(n, 0), std::vector<unsigned char>(n, 0)};
+    Champ c{std::vector<unsigned char>(n, 0), std::vector<Link>(n, Link::None)};
     const auto birth = ref.get<persons::BirthDate>();
     const auto death = ref.get<persons::DeathDate>();
-    const auto vise = [&](PersonId p) { return scope.born_from && birth[p] >= *scope.born_from; };
+
+    // Visés par la pension propre : âge ou montant (`born_from`), minimum (`pension_from`).
+    const auto ne_apres = [&](PersonId p) { return scope.born_from && birth[p] >= *scope.born_from; };
+    std::vector<unsigned char> propre(n, 0);
     for (std::size_t i = 0; i < n; ++i) {
-        c.concerned[i] = vise(person_at(i)) ? 1 : 0;
+        const PersonId p = person_at(i);
+        propre[i] = ne_apres(p) || (scope.pension_from && legislation::vivant_le(death[p], *scope.pension_from)) ? 1 : 0;
     }
+    if (scope.pension_from) {
+        for (const PensionId r : ref.table<Pensions>().row_ids()) {
+            const PersonId p = ref.get<pensions::Person>()[r];
+            if (ref.get<pensions::Regime>()[r] == Regime::Rg &&
+                ref.get<pensions::Kind>()[r] == PensionKind::DroitPropre &&
+                ref.get<pensions::Start>()[r] < *scope.pension_from && !ne_apres(p)) {
+                propre[p.value()] = 0;
+            }
+        }
+    }
+    c.concerned = propre;
+
+    // Premier jour où les pensions de chacun, réversions comprises, peuvent changer. Une
+    // réversion n'existe pas avant le mois qui suit le décès : le défunt n'en dépend pas.
+    const Date effet_reforme = scope.effect_from.value_or(kToujours);
+    std::vector<Date> change_depuis(n, Date::max());
+    for (std::size_t i = 0; i < n; ++i) {
+        if (propre[i] != 0) {
+            change_depuis[i] = effet_reforme;
+        }
+    }
+
+    // L'ASPA est calculée chaque 1er janvier, de T0 à la fin de la dernière année simulée.
+    const Date dernier_examen = first_day_of(ref.first_unsimulated_year());
+    const auto premier_examen = [&](PersonId p, Date depuis) {
+        return premier_janvier(std::max(depuis, add_years(birth[p], legislation::kAgeExamenAspa)));
+    };
+
+    const auto a = ref.get<unions::PartnerA>();
+    const auto b = ref.get<unions::PartnerB>();
+    const auto start = ref.get<unions::Start>();
+    const auto end = ref.get<unions::End>();
+    const auto unions_de = group_by<unions::PartnerA, unions::PartnerB>(ref.table<Unions>(), n);
     const auto& droits = ref.table<DroitsReversion>();
     const auto person = droits.get<droits_reversion::Person>();
     const auto origin = droits.get<droits_reversion::Origin>();
     const auto effet = droits.get<droits_reversion::DateEffet>();
-    const auto a = ref.get<unions::PartnerA>();
-    const auto b = ref.get<unions::PartnerB>();
-    const auto end = ref.get<unions::End>();
-    const auto unions_de = group_by<unions::PartnerA, unions::PartnerB>(ref.table<Unions>(), n);
     for (const DroitsReversionId r : droits.row_ids()) {
         const PersonId p = person[r];
+        const Date premier_effet = first_of_month_plus(*death[origin[r]], std::chrono::months{1});
+        const auto reversion_change = [&] {
+            change_depuis[p.value()] = std::min(change_depuis[p.value()], std::max(effet_reforme, premier_effet));
+        };
         if (scope.reversion_from && (effet[r] ? *effet[r] >= *scope.reversion_from
                                               : legislation::vivant_le(death[p], *scope.reversion_from))) {
             c.concerned[p.value()] = 1;
+            reversion_change();
         }
-        const Date premier_effet = first_of_month_plus(*death[origin[r]], std::chrono::months{1});
         const bool partenaire = std::ranges::any_of(unions_de[p], [&](UnionId u) {
-            return vise(a[u] == p ? b[u] : a[u]) && (!end[u] || *end[u] > premier_effet);
+            const PersonId q = a[u] == p ? b[u] : a[u];
+            return propre[q.value()] != 0 && (!end[u] || *end[u] > premier_effet);
         });
-        if (vise(origin[r]) || partenaire) {
-            c.linked[p.value()] = 1;
+        if (ne_apres(origin[r]) || partenaire) {
+            c.link[p.value()] = Link::Reversion;
+            reversion_change();
+        }
+    }
+
+    // ASPA : les pensions d'une personne changent si elle est concernée ou liée par la
+    // réversion ; l'allocation de son partenaire en dépend. Rien ne dépend de celle-ci.
+    const auto lier = [&](UnionId u, PersonId p, PersonId q) {
+        if (c.link[p.value()] != Link::None || change_depuis[q.value()] == Date::max()) {
+            return;
+        }
+        // Une union commencée le jour du calcul n'est pas encore connue (module_aspa.cpp).
+        const Date jour = std::max(premier_examen(p, change_depuis[q.value()]),
+                                   premier_janvier(start[u] + std::chrono::days{1}));
+        if (jour <= dernier_examen && (!end[u] || *end[u] > jour)) {
+            c.link[p.value()] = Link::Aspa;
+        }
+    };
+    for (const UnionId u : ref.table<Unions>().row_ids()) {
+        lier(u, a[u], b[u]);
+        lier(u, b[u], a[u]);
+    }
+
+    // En dernier : une réforme de l'ASPA ne change aucune pension, donc ne lie personne.
+    if (scope.aspa_from) {
+        for (std::size_t i = 0; i < n; ++i) {
+            const Date jour = premier_examen(person_at(i), *scope.aspa_from);
+            if (jour <= dernier_examen && legislation::vivant_le(death[person_at(i)], jour)) {
+                c.concerned[i] = 1;
+            }
         }
     }
     return c;
@@ -495,11 +626,20 @@ std::expected<std::vector<PairedPerson>, std::string> pair_individuals(
     const auto pn_b = group_by<pensions::Person>(reform.table<Pensions>(), n);
     const auto rv_a = group_by<droits_reversion::Person>(ref.table<DroitsReversion>(), n);
     const auto rv_b = group_by<droits_reversion::Person>(reform.table<DroitsReversion>(), n);
+    const auto al_a = group_by<allocations::Person>(ref.table<Allocations>(), n);
+    const auto al_b = group_by<allocations::Person>(reform.table<Allocations>(), n);
     const EpisodeColumns ca = episode_columns(ref);
     const EpisodeColumns cb = episode_columns(reform);
     const Date t0_start = first_day_of(spec.t0);
     const Champ vises = champ(ref, spec.scope);
-    const auto cumul = [](std::span<const Cents> c, std::size_t i) { return i < c.size() ? c[i] : Cents{0}; };
+    const auto servi = [](const PensionCumul& c, std::size_t i) {
+        const auto de = [i](std::span<const Cents> v) { return i < v.size() ? v[i] : Cents{0}; };
+        return Servi{.pension = de(c.by_person()),
+                     .reversion = de(c.reversions()),
+                     .aa_pension = de(c.aa_pensions()),
+                     .aa_reversion = de(c.aa_reversions()),
+                     .aspa = de(c.aspa())};
+    };
     const Fenetre horizon{t0_start, first_day_of(spec.last_year + years{1})};
 
     const auto liquidation = [&](const Population& pop, std::span<const PensionId> rows) -> std::optional<Cents> {
@@ -524,15 +664,13 @@ std::expected<std::vector<PairedPerson>, std::string> pair_individuals(
         x.sex = sex[p];
         x.decile = i < deciles.size() ? deciles[i] : std::nullopt;
         x.concerned = vises.concerned[i] != 0;
-        x.linked = vises.linked[i] != 0;
+        x.link = vises.link[i];
         x.departure_ref = first_retirement(ca, ep_a[p]);
         x.departure_reform = first_retirement(cb, ep_b[p]);
         x.pension_liq_ref = liquidation(ref, pn_a[p]);
         x.pension_liq_reform = liquidation(reform, pn_b[p]);
-        x.pension_cumul_ref = cumul(cumul_ref.by_person(), i);
-        x.pension_cumul_reform = cumul(cumul_reform.by_person(), i);
-        x.reversion_cumul_ref = cumul(cumul_ref.reversions(), i);
-        x.reversion_cumul_reform = cumul(cumul_reform.reversions(), i);
+        x.servi_ref = servi(cumul_ref, i);
+        x.servi_reform = servi(cumul_reform, i);
         x.emploi_ref = employment_days(bilan(ca, ep_a[p], horizon));
         x.emploi_reform = employment_days(bilan(cb, ep_b[p], horizon));
 
@@ -547,14 +685,23 @@ std::expected<std::vector<PairedPerson>, std::string> pair_individuals(
         } else if (const auto l =
                        min_date(min_date(first_legislation_difference(ref, dr_a[p], pn_a[p], reform, dr_b[p], pn_b[p]),
                                          first_points_difference(ref, aa_a[p], reform, aa_b[p])),
-                                first_reversion_difference(ref, rv_a[p], reform, rv_b[p]))) {
+                                min_date(first_reversion_difference(ref, rv_a[p], reform, rv_b[p]),
+                                         first_allocation_difference(ref, al_a[p], reform, al_b[p])))) {
             x.divergence = l;
             x.divergence_kind = DivergenceKind::LegislationOnly;
-        } else if (x.reversion_cumul_ref != x.reversion_cumul_reform) {
-            // Mêmes lignes à la fin, mais pas les mêmes montants servis : une réversion
-            // réduite un temps dans un seul scénario. Date : celle du premier droit servi.
-            for (const DroitsReversionId r : rv_a[p]) {
-                x.divergence = min_date(x.divergence, ref.get<droits_reversion::DateEffet>()[r]);
+        } else if (x.servi_ref != x.servi_reform) {
+            // Mêmes lignes à la fin, mais pas les mêmes montants servis : une réversion ou
+            // une allocation réduite un temps dans un seul scénario. Date : celle du premier
+            // droit servi.
+            if (x.servi_ref.reversion != x.servi_reform.reversion) {
+                for (const DroitsReversionId r : rv_a[p]) {
+                    x.divergence = min_date(x.divergence, ref.get<droits_reversion::DateEffet>()[r]);
+                }
+            }
+            if (x.servi_ref.aspa != x.servi_reform.aspa) {
+                for (const AllocationId r : al_a[p]) {
+                    x.divergence = min_date(x.divergence, ref.get<allocations::Start>()[r]);
+                }
             }
             x.divergence_kind = DivergenceKind::LegislationOnly;
         }
@@ -616,6 +763,18 @@ TableData paired_individuals_table(std::span<const PairedPerson> paired, const P
         ReversionRef,
         ReversionReform,
         DeltaReversion,
+        AaPensionRef,
+        AaPensionReform,
+        DeltaAaPension,
+        AaReversionRef,
+        AaReversionReform,
+        DeltaAaReversion,
+        AspaRef,
+        AspaReform,
+        DeltaAspa,
+        TotalRef,
+        TotalReform,
+        DeltaTotal,
         EmploiRef,
         EmploiReform,
         DeltaEmploi,
@@ -634,12 +793,12 @@ TableData paired_individuals_table(std::span<const PairedPerson> paired, const P
     t.columns.push_back(nullable(int64_col("pension_liq_ref")));
     t.columns.push_back(nullable(int64_col("pension_liq_reforme")));
     t.columns.push_back(nullable(int64_col("delta_pension_liq")));
-    t.columns.push_back(int64_col("pension_cumul_ref"));
-    t.columns.push_back(int64_col("pension_cumul_reforme"));
-    t.columns.push_back(int64_col("delta_pension_cumul"));
-    t.columns.push_back(int64_col("reversion_cumul_ref"));
-    t.columns.push_back(int64_col("reversion_cumul_reforme"));
-    t.columns.push_back(int64_col("delta_reversion_cumul"));
+    for (const std::string cumul :
+         {"pension_cumul", "reversion_cumul", "aa_pension_cumul", "aa_reversion_cumul", "aspa_cumul", "total_cumul"}) {
+        t.columns.push_back(int64_col(cumul + "_ref"));
+        t.columns.push_back(int64_col(cumul + "_reforme"));
+        t.columns.push_back(int64_col("delta_" + cumul));
+    }
     t.columns.push_back(int32_col("jours_emploi_ref"));
     t.columns.push_back(int32_col("jours_emploi_reforme"));
     t.columns.push_back(int32_col("delta_jours_emploi"));
@@ -657,7 +816,7 @@ TableData paired_individuals_table(std::span<const PairedPerson> paired, const P
         push_opt(c[DecileC], i32(c[DecileC]), x.decile,
                  [](Decile d) { return static_cast<std::int32_t>(static_cast<std::uint8_t>(d)); });
         i32(c[Concerned]).push_back(x.concerned ? 1 : 0);
-        i32(c[Linked]).push_back(x.linked ? 1 : 0);
+        i32(c[Linked]).push_back(x.linked() ? 1 : 0);
         push_opt(c[DepRef], d32(c[DepRef]), x.departure_ref, as_date);
         push_opt(c[DepReform], d32(c[DepReform]), x.departure_reform, as_date);
         std::optional<std::int32_t> delta_dep;
@@ -672,12 +831,19 @@ TableData paired_individuals_table(std::span<const PairedPerson> paired, const P
             delta_liq = *x.pension_liq_reform - *x.pension_liq_ref;
         }
         push_opt(c[DeltaLiq], i64(c[DeltaLiq]), delta_liq, as_cents);
-        i64(c[CumulRef]).push_back(x.pension_cumul_ref.value());
-        i64(c[CumulReform]).push_back(x.pension_cumul_reform.value());
-        i64(c[DeltaCumul]).push_back((x.pension_cumul_reform - x.pension_cumul_ref).value());
-        i64(c[ReversionRef]).push_back(x.reversion_cumul_ref.value());
-        i64(c[ReversionReform]).push_back(x.reversion_cumul_reform.value());
-        i64(c[DeltaReversion]).push_back((x.reversion_cumul_reform - x.reversion_cumul_ref).value());
+        const auto push_cumul = [&](Col ref, Col reform, Col delta, Cents v_ref, Cents v_reform) {
+            i64(c[ref]).push_back(v_ref.value());
+            i64(c[reform]).push_back(v_reform.value());
+            i64(c[delta]).push_back((v_reform - v_ref).value());
+        };
+        const Servi& s_ref = x.servi_ref;
+        const Servi& s_reform = x.servi_reform;
+        push_cumul(CumulRef, CumulReform, DeltaCumul, s_ref.pension, s_reform.pension);
+        push_cumul(ReversionRef, ReversionReform, DeltaReversion, s_ref.reversion, s_reform.reversion);
+        push_cumul(AaPensionRef, AaPensionReform, DeltaAaPension, s_ref.aa_pension, s_reform.aa_pension);
+        push_cumul(AaReversionRef, AaReversionReform, DeltaAaReversion, s_ref.aa_reversion, s_reform.aa_reversion);
+        push_cumul(AspaRef, AspaReform, DeltaAspa, s_ref.aspa, s_reform.aspa);
+        push_cumul(TotalRef, TotalReform, DeltaTotal, s_ref.total(), s_reform.total());
         i32(c[EmploiRef]).push_back(x.emploi_ref.value());
         i32(c[EmploiReform]).push_back(x.emploi_reform.value());
         i32(c[DeltaEmploi]).push_back((x.emploi_reform - x.emploi_ref).value());
@@ -709,6 +875,16 @@ enum AggMeasure : std::size_t {
     WithReversionReform,
     ReversionCumulRef,
     ReversionCumulReform,
+    AaPensionCumulRef,
+    AaPensionCumulReform,
+    AaReversionCumulRef,
+    AaReversionCumulReform,
+    WithAspaRef,
+    WithAspaReform,
+    AspaCumulRef,
+    AspaCumulReform,
+    TotalCumulRef,
+    TotalCumulReform,
     JoursEmploiRef,
     JoursEmploiReform,
     kAggCount
@@ -733,6 +909,16 @@ constexpr std::array<std::string_view, kAggCount> kAggNames{
     "with_reversion_reforme",
     "sum_reversion_cumul_ref",          // réversions cumulées sur l'horizon, centimes constants
     "sum_reversion_cumul_reforme",
+    "sum_aa_pension_cumul_ref",         // Agirc-Arrco, droit propre
+    "sum_aa_pension_cumul_reforme",
+    "sum_aa_reversion_cumul_ref",       // Agirc-Arrco, réversion
+    "sum_aa_reversion_cumul_reforme",
+    "with_aspa_ref",                    // personnes à qui l'ASPA a été servie sur l'horizon
+    "with_aspa_reforme",
+    "sum_aspa_cumul_ref",
+    "sum_aspa_cumul_reforme",
+    "sum_total_cumul_ref",              // toutes pensions et ASPA
+    "sum_total_cumul_reforme",
     "sum_jours_emploi_ref",             // jours d'emploi sur l'horizon
     "sum_jours_emploi_reforme",
 };
@@ -770,14 +956,24 @@ TableData paired_aggregates_table(std::span<const PairedPerson> paired, const Pa
         auto& m = cells[(g * sexes + s) * kDecileCells + d];
         ++m[Persons_];
         m[ConcernedCount] += x.concerned ? 1 : 0;
-        m[LinkedCount] += x.linked && !x.concerned ? 1 : 0;
+        m[LinkedCount] += x.linked() && !x.concerned ? 1 : 0;
         m[Diverged] += x.divergence_kind != DivergenceKind::None ? 1 : 0;
-        m[PensionCumulRef] += x.pension_cumul_ref.value();
-        m[PensionCumulReform] += x.pension_cumul_reform.value();
-        m[WithReversionRef] += x.reversion_cumul_ref > Cents{0} ? 1 : 0;
-        m[WithReversionReform] += x.reversion_cumul_reform > Cents{0} ? 1 : 0;
-        m[ReversionCumulRef] += x.reversion_cumul_ref.value();
-        m[ReversionCumulReform] += x.reversion_cumul_reform.value();
+        m[PensionCumulRef] += x.servi_ref.pension.value();
+        m[PensionCumulReform] += x.servi_reform.pension.value();
+        m[WithReversionRef] += x.servi_ref.reversion > Cents{0} ? 1 : 0;
+        m[WithReversionReform] += x.servi_reform.reversion > Cents{0} ? 1 : 0;
+        m[ReversionCumulRef] += x.servi_ref.reversion.value();
+        m[ReversionCumulReform] += x.servi_reform.reversion.value();
+        m[AaPensionCumulRef] += x.servi_ref.aa_pension.value();
+        m[AaPensionCumulReform] += x.servi_reform.aa_pension.value();
+        m[AaReversionCumulRef] += x.servi_ref.aa_reversion.value();
+        m[AaReversionCumulReform] += x.servi_reform.aa_reversion.value();
+        m[WithAspaRef] += x.servi_ref.aspa > Cents{0} ? 1 : 0;
+        m[WithAspaReform] += x.servi_reform.aspa > Cents{0} ? 1 : 0;
+        m[AspaCumulRef] += x.servi_ref.aspa.value();
+        m[AspaCumulReform] += x.servi_reform.aspa.value();
+        m[TotalCumulRef] += x.servi_ref.total().value();
+        m[TotalCumulReform] += x.servi_reform.total().value();
         m[JoursEmploiRef] += x.emploi_ref.value();
         m[JoursEmploiReform] += x.emploi_reform.value();
         if (x.departure_ref) {
@@ -825,45 +1021,61 @@ std::string_view indicator_name(Indicator i) noexcept {
         case Indicator::AgeDepartureMonths: return "age_departure_months";
         case Indicator::PensionLiq: return "pension_liq";
         case Indicator::ReversionCumul: return "reversion_cumul";
+        case Indicator::AaPensionCumul: return "aa_pension_cumul";
+        case Indicator::AaReversionCumul: return "aa_reversion_cumul";
+        case Indicator::AspaCumul: return "aspa_cumul";
+        case Indicator::TotalCumul: return "total_cumul";
     }
     return "?";
 }
 
 std::vector<GenerationMeans> generation_means(std::span<const PairedPerson> paired) {
     // Sommes exactes par (génération, sexe ou ensemble), divisées une fois à la fin.
+    using Valeurs = std::array<std::int64_t, kIndicatorCount>;
     struct Sums {
         std::int64_t persons = 0;
         std::array<std::int64_t, 2> departed{};
-        std::array<std::array<std::int64_t, kIndicatorCount>, 2> sum{};
+        std::array<Valeurs, 2> sum{};
+    };
+    const auto rang = [](Indicator i) { return static_cast<std::size_t>(i); };
+    // Indicateurs calculés parmi les partants du scénario ; les autres, sur tous.
+    const auto parmi_partants = [&](std::size_t k) {
+        return k == rang(Indicator::AgeDepartureMonths) || k == rang(Indicator::PensionLiq);
+    };
+    const auto valeurs = [&](const PairedPerson& x, const Servi& servi, Jours emploi, std::optional<Date> depart,
+                             std::optional<Cents> liquidation) {
+        Valeurs v{};
+        v[rang(Indicator::PensionCumul)] = servi.pension.value();
+        v[rang(Indicator::ReversionCumul)] = servi.reversion.value();
+        v[rang(Indicator::AaPensionCumul)] = servi.aa_pension.value();
+        v[rang(Indicator::AaReversionCumul)] = servi.aa_reversion.value();
+        v[rang(Indicator::AspaCumul)] = servi.aspa.value();
+        v[rang(Indicator::TotalCumul)] = servi.total().value();
+        v[rang(Indicator::JoursEmploi)] = emploi.value();
+        if (depart) {
+            v[rang(Indicator::AgeDepartureMonths)] = age_in_months(x.birth, *depart);
+            v[rang(Indicator::PensionLiq)] = liquidation.value_or(Cents{0}).value();
+        }
+        return v;
     };
     // Rang 0 : les deux sexes ; puis code(sexe) + 1.
     std::map<std::pair<Year, std::size_t>, Sums> by_generation;
     for (const PairedPerson& x : paired) {
-        const std::array<std::optional<Date>, 2> departure{x.departure_ref, x.departure_reform};
-        const std::array<std::optional<Cents>, 2> liq{x.pension_liq_ref, x.pension_liq_reform};
-        const std::array<Cents, 2> cumul{x.pension_cumul_ref, x.pension_cumul_reform};
-        const std::array<Cents, 2> reversion{x.reversion_cumul_ref, x.reversion_cumul_reform};
-        const std::array<Jours, 2> emploi{x.emploi_ref, x.emploi_reform};
-        for (const std::size_t rang : {std::size_t{0}, static_cast<std::size_t>(code(x.sex)) + 1}) {
-            Sums& g = by_generation[{x.generation, rang}];
+        const std::array<Valeurs, 2> v{
+            valeurs(x, x.servi_ref, x.emploi_ref, x.departure_ref, x.pension_liq_ref),
+            valeurs(x, x.servi_reform, x.emploi_reform, x.departure_reform, x.pension_liq_reform)};
+        const std::array<bool, 2> parti{x.departure_ref.has_value(), x.departure_reform.has_value()};
+        for (const std::size_t groupe : {std::size_t{0}, static_cast<std::size_t>(code(x.sex)) + 1}) {
+            Sums& g = by_generation[{x.generation, groupe}];
             ++g.persons;
             for (std::size_t s = 0; s < 2; ++s) {
-                g.sum[s][0] += cumul[s].value();
-                g.sum[s][1] += emploi[s].value();
-                g.sum[s][4] += reversion[s].value();
-                if (departure[s]) {
-                    ++g.departed[s];
-                    g.sum[s][2] += age_in_months(x.birth, *departure[s]);
-                    g.sum[s][3] += liq[s].value_or(Cents{0}).value();
+                g.departed[s] += parti[s] ? 1 : 0;
+                for (std::size_t k = 0; k < kIndicatorCount; ++k) {
+                    g.sum[s][k] += v[s][k];
                 }
             }
         }
     }
-    static_assert(static_cast<std::size_t>(Indicator::PensionCumul) == 0 &&
-                  static_cast<std::size_t>(Indicator::JoursEmploi) == 1 &&
-                  static_cast<std::size_t>(Indicator::AgeDepartureMonths) == 2 &&
-                  static_cast<std::size_t>(Indicator::PensionLiq) == 3 &&
-                  static_cast<std::size_t>(Indicator::ReversionCumul) == 4);
     std::vector<GenerationMeans> out;
     out.reserve(by_generation.size());
     for (const auto& [cle, g] : by_generation) {
@@ -874,14 +1086,11 @@ std::vector<GenerationMeans> generation_means(std::span<const PairedPerson> pair
         }
         for (std::size_t s = 0; s < 2; ++s) {
             auto& dst = s == 0 ? m.ref : m.reform;
-            const auto persons = static_cast<double>(g.persons);
-            dst[0] = static_cast<double>(g.sum[s][0]) / persons;
-            dst[1] = static_cast<double>(g.sum[s][1]) / persons;
-            dst[4] = static_cast<double>(g.sum[s][4]) / persons;
-            if (g.departed[s] > 0) {
-                const auto departed = static_cast<double>(g.departed[s]);
-                dst[2] = static_cast<double>(g.sum[s][2]) / departed;
-                dst[3] = static_cast<double>(g.sum[s][3]) / departed;
+            for (std::size_t k = 0; k < kIndicatorCount; ++k) {
+                const std::int64_t effectif = parmi_partants(k) ? g.departed[s] : g.persons;
+                if (effectif > 0) {
+                    dst[k] = static_cast<double>(g.sum[s][k]) / static_cast<double>(effectif);
+                }
             }
         }
         out.push_back(m);

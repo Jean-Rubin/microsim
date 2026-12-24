@@ -285,7 +285,7 @@ La tâche 2 ne dépend de rien. Après la tâche 1, les branches 3-4 (moteur) et
     - **Non-régression** : seules s'ajoutent les colonnes `aspa_in_service` et `aspa_monthly_sum` et la table `allocations.csv`. Pensions, droits, départs et trajectoires identiques, aussi à 10⁵ personnes.
     - **Vérification** : dev 300/300, tsan 262/262, release 302/302, Catala 82/82 dans les deux modes ; clang 19 : contrôle de syntaxe seulement, sans erreur sur les fichiers modifiés vérifiables. CI à lancer, après autorisation de pousser.
 
-- [ ] **11. Contrefactuel sur le minimum contributif**
+- [x] **11. Contrefactuel sur le minimum contributif**
   - `scenarios/mico_releve.toml` : montant majoré relevé de 100 € par mois (euros de 2020), pour les pensions prenant effet à compter du 1/1/2028.
   - `ReformScope` :
     - *concerné* : pension propre du régime général prenant effet à compter de cette date, ou pas encore liquidée ;
@@ -296,6 +296,57 @@ La tâche 2 ne dépend de rien. Après la tâche 1, les branches 3-4 (moteur) et
     - cas type du second degré ; défaut volontaire (réversion du partenaire oubliée dans le lien) détecté ;
     - tableau des écarts par génération et par sexe (R = 16).
   - Commande : `./build/release/microsim compare scenarios/reference.toml scenarios/mico_releve.toml --set run.replications=16`.
+  - *Notes* :
+    - **Levier** : le relèvement est un coefficient sur le montant majoré (113,405 %). Les 100 € suivent donc les salaires, comme le montant lui-même.
+    - **Personnes liées** (`ReformScope`, `Link`) : on distingue les liées par une réversion et les liées par la seule ASPA.
+      - Le lien est **daté** : une réversion ne peut changer qu'après le décès de l'assuré, une allocation qu'au 1er janvier suivant. Sans dates, la réforme du plafond de la réversion liait 980 personnes, dont aucune ne changeait ; avec elles, 152.
+      - Un défunt ne transmet pas une réforme du minimum : la base de la réversion ne compte pas le minimum (L. 353-1).
+    - **`compare`** remet l'ASPA dans la comparaison et accepte `legislation.reforme_aspa.*`.
+    - **Écarts séparés** : cumuls de l'Agirc-Arrco (pension et réversion), de l'ASPA et du total, par personne, dans les agrégats et par génération.
+    - **Garantie, sur 10⁴ personnes, 2020-2070** : `other` = 0, et toutes les personnes ni concernées ni liées sont identiques au bit près.
+
+      | Réforme | concernées | liées par une réversion (dont changées) | liées par l'ASPA seule (dont changées) | ni l'un ni l'autre |
+      | :- | -: | -: | -: | -: |
+      | âge + 1 an | 9 686 | 61 (12) | 89 (1) | 3 609 |
+      | fin du plafond de la réversion | 1 362 | 0 | 152 (0) | 11 931 |
+      | minimum relevé | 9 850 | 16 (1) | 122 (0) | 3 457 |
+
+    - **Cas types** : ASPA au second degré (l'assuré concerné, sa veuve, le nouveau partenaire de celle-ci) ; gain sur le minimum repris par l'ASPA du couple.
+    - **Défauts volontaires** : réversion du partenaire oubliée dans le lien, partenaire concerné oublié pour l'ASPA ; tous deux détectés. Le premier ne l'est **que par le cas type** : la situation est trop rare sur 10⁴ personnes.
+    - **Résultat, R = 16** (217 247 personnes, 3 min 52 s à 12 threads, Catala) : 73,8 % de concernées ; 0,95 % de liées sans être concernées (2 066, dont 4 changent) ; les 54 955 autres sont identiques.
+
+      | Écart moyen par personne, 2020-2070, euros constants | montant |
+      | :- | -: |
+      | pension du régime général | +590,7 € |
+      | pension et réversion Agirc-Arrco | 0 |
+      | réversion du régime général | −5,7 € |
+      | ASPA | −18,3 € |
+      | **gain net** | **+566,6 €** |
+
+      La baisse de l'ASPA et des réversions reprend 4 % du gain. 4,67 % des personnes gagnent, 0,14 % perdent. À la liquidation, le gain médian est de 91 € par mois.
+    - **Par génération et par sexe** (€ par personne, ± erreur type du gain net) :
+
+      | Générations | Sexe | concernées | gagnantes | pension RG | réversion RG | ASPA | gain net |
+      | :- | :- | -: | -: | -: | -: | -: | -: |
+      | 1950-1959 | F | 0 % | 0 % | 0 | −1 | 0 | −1 ± 1 |
+      | | H | 0 % | 0 % | 0 | −1 | 0 | −1 ± 0 |
+      | 1960-1969 | F | 67,1 % | 6,5 % | +980 | −12 | −73 | +896 ± 50 |
+      | | H | 66,3 % | 6,6 % | +835 | −22 | −54 | +759 ± 42 |
+      | 1970-1979 | F | 99,8 % | 12,6 % | +2 200 | −28 | −71 | +2 102 ± 75 |
+      | | H | 98,7 % | 12,0 % | +1 751 | −19 | −68 | +1 664 ± 62 |
+      | 1980-1989 | F | 99,9 % | 14,9 % | +2 380 | −18 | −38 | +2 324 ± 47 |
+      | | H | 99,9 % | 15,2 % | +2 177 | −22 | −54 | +2 101 ± 106 |
+      | 1990-1999 | F | 100 % | 15,9 % | +1 695 | −9 | −25 | +1 661 ± 43 |
+      | | H | 99,9 % | 15,3 % | +1 496 | −2 | −32 | +1 462 ± 42 |
+      | 2000-2009 | F | 100 % | 9,8 % | +361 | 0 | −8 | +352 ± 23 |
+      | | H | 100 % | 9,6 % | +339 | 0 | −9 | +330 ± 20 |
+      | Toutes | F | 73,6 % | 4,7 % | +639 | −6 | −19 | +614 ± 10 |
+      | | H | 73,9 % | 4,6 % | +543 | −6 | −18 | +520 ± 10 |
+
+      Les autres générations ont un écart nul. L'horizon s'arrête en 2070 : à partir de 1980, l'écart ne porte que sur une partie de la retraite. Population synthétique : ce tableau valide la chaîne, il ne chiffre pas une réforme.
+    - **Écarts au droit** : aucun nouveau.
+    - **Non-régression** : seule la référence de `compare` change. Colonnes ajoutées ; `linked` passe de 0 à 1 pour 29 personnes sur 246, désormais liées par l'ASPA. Toutes les autres valeurs sont identiques.
+    - **Vérification** : dev 305/305, tsan 264/264, release 307/307, Catala 82/82 dans les deux modes ; clang 19 : contrôle de syntaxe des fichiers modifiés. Un premier passage a échoué en dev : le nouveau test exigeait qu'une réversion baisse, ce qui n'arrive pas sur les 10³ personnes de la taille réduite sous sanitizers. La condition n'est plus exigée qu'à la taille de référence, 10⁴. CI à lancer, après autorisation de pousser.
 
 - [ ] **12. Mesures et clôture**
   - Garde-fou : simulation 2020-2070 à 10⁵ personnes, natif, 1 thread, `TauxPlein`, en **15 s** au plus (10,7 s à la fin de J2). Il laisse la place de `ValeurOption` sous l'objectif de 30 s (SPEC.md § 8.3). `HasardCale` est mesuré à part.

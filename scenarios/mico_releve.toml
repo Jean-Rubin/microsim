@@ -1,0 +1,18 @@
+# Contrefactuel sur le minimum contributif (tâche 11, plan J3) : montant majoré + 100 € par mois.
+# Réforme fictive, à comparer avec la référence :
+#   microsim compare scenarios/reference.toml scenarios/mico_releve.toml
+#
+# Définition : le montant majoré du minimum contributif (L. 351-10 CSS, au moins 120
+# trimestres cotisés) est relevé de 100 € par mois en euros de 2020, pour les pensions
+# prenant effet à compter du 1er janvier 2028. Dans le modèle, ce montant vaut 745,99 € par
+# mois en 2020 et suit ensuite les salaires : (745,99 + 100) / 745,99 = 1,13405. Le levier
+# est un coefficient, donc les 100 € suivent aussi les salaires.
+# Le montant simple, le seuil de 120 trimestres et le plafond des pensions
+# personnelles sont inchangés : le plafond écrête donc une partie du gain. La base de la
+# réversion ne compte pas le minimum (L. 353-1) ; les ressources des ménages, si.
+extends = "reference.toml"
+name = "mico_releve"
+
+[legislation.reforme_rg]
+coefficient_minimum_majore = 113405         # millièmes de pour cent : 113,405 %
+minimum_effet_a_partir_du = 2028-01-01

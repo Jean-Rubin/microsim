@@ -24,8 +24,13 @@
 //     est postérieur ou égal à la date d'effet et antérieur au décès, le montant
 //     mensuel en vigueur pendant l'année (revalorisé au 1er janvier) ; arrondi
 //     après conversion, une fois par (pension, année) ;
-//   - réversion cumulée, à part : mensualités de l'année, que la législation compte dans
-//     droits_reversion::ServiAnnee, converties et arrondies de même ;
+//   - réversion du régime général cumulée, à part : mensualités de l'année, que la
+//     législation compte dans droits_reversion::ServiAnnee, converties et arrondies de même ;
+//   - Agirc-Arrco, droit propre et réversion, à part aussi : comme la pension cumulée, et
+//     jusqu'à l'extinction d'une réversion par un remariage ;
+//   - ASPA cumulée : montant fixé au 1er janvier, dû pour chaque mois de l'année jusqu'au
+//     décès ;
+//   - total : somme des cinq. Son écart est le gain net de la réforme ;
 //   - jours d'emploi : jours en emploi salarié (privé ou public) du bilan, sur
 //     [1/1/T0, 1/1/(dernière année + 1)).
 
@@ -71,7 +76,7 @@ struct CareerWindow {
 [[nodiscard]] std::vector<std::optional<Decile>> career_deciles(const Population& pop, Year t0, Year last_year,
                                                                 CareerWindow window = {});
 
-/// Pensions servies depuis T0, cumulées par personne, en euros constants.
+/// Pensions et allocations servies depuis T0, cumulées par personne, en euros constants.
 /// Appeler before_year(pop) avant de simuler l'année y, after_year(pop, y) après.
 class PensionCumul {
 public:
@@ -83,16 +88,24 @@ public:
     /// antérieures à y, montant à la date d'effet pour celles prises en y.
     void after_year(const Population& pop, Year y);
 
-    /// Droit propre, cumul par personne (indexé par PersonId ; une personne absente vaut 0).
+    /// Droit propre du régime général, cumul par personne (indexé par PersonId ; une
+    /// personne absente vaut 0). Les suivants sont indexés de même.
     [[nodiscard]] std::span<const Cents> by_person() const noexcept { return by_person_; }
-    /// Réversion, de même.
+    /// Réversion du régime général.
     [[nodiscard]] std::span<const Cents> reversions() const noexcept { return reversions_; }
+    [[nodiscard]] std::span<const Cents> aa_pensions() const noexcept { return aa_pensions_; }
+    [[nodiscard]] std::span<const Cents> aa_reversions() const noexcept { return aa_reversions_; }
+    [[nodiscard]] std::span<const Cents> aspa() const noexcept { return aspa_; }
 
 private:
     const macro::IndicesMacro* indices_;
-    std::vector<Cents> snapshot_;
+    std::vector<Cents> snapshot_;       ///< Pensions
+    std::vector<Cents> snapshot_aspa_;  ///< Allocations
     std::vector<Cents> by_person_;
     std::vector<Cents> reversions_;
+    std::vector<Cents> aa_pensions_;
+    std::vector<Cents> aa_reversions_;
+    std::vector<Cents> aspa_;
 };
 
 /// Simule les années de pop.first_unsimulated_year() à options.last_year, une à
@@ -120,12 +133,33 @@ template <class S, class Modules>
 
 /// Où commence la divergence d'une personne entre les deux scénarios.
 enum class DivergenceKind : std::uint8_t {
-    None,                  ///< trajectoires identiques (épisodes, droits, pensions, décès), ASPA mise à part
+    None,                  ///< trajectoires identiques (épisodes, droits, pensions, ASPA, décès)
     AtReferenceDeparture,  ///< première différence le jour où la référence part en retraite
-    LegislationOnly,       ///< épisodes identiques, droits, pensions ou réversions servies différents
+    LegislationOnly,       ///< épisodes identiques ; droits, pensions, réversions ou ASPA différents
     Other,                 ///< ailleurs : la référence n'est pas dans un état absorbant
 };
 inline constexpr std::size_t kDivergenceKindCount = 4;
+
+/// Ce par quoi une personne dépend d'une personne visée (ReformScope).
+enum class Link : std::uint8_t {
+    None,
+    Aspa,       ///< par l'ASPA seulement : tout le reste est identique
+    Reversion,  ///< par la réversion, et peut-être aussi par l'ASPA
+};
+
+/// Montants servis sur l'horizon, en euros constants.
+struct Servi {
+    Cents pension{0};       ///< régime général, droit propre
+    Cents reversion{0};     ///< régime général
+    Cents aa_pension{0};    ///< Agirc-Arrco, droit propre
+    Cents aa_reversion{0};
+    Cents aspa{0};
+
+    [[nodiscard]] constexpr Cents total() const noexcept {
+        return pension + reversion + aa_pension + aa_reversion + aspa;
+    }
+    friend bool operator==(const Servi&, const Servi&) = default;
+};
 
 struct PairedPerson {
     PersonId person;
@@ -134,56 +168,67 @@ struct PairedPerson {
     Sex sex;
     std::optional<Decile> decile;
     bool concerned = false;  ///< visé par la réforme (ReformScope)
-    bool linked = false;     ///< sa réversion dépend de la pension d'une personne visée (ReformScope)
+    Link link = Link::None;  ///< une personne concernée peut aussi être liée
 
     std::optional<Date> departure_ref;  ///< premier épisode Retirement
     std::optional<Date> departure_reform;
     std::optional<Cents> pension_liq_ref;  ///< montant à la date d'effet, euros constants
     std::optional<Cents> pension_liq_reform;
-    Cents pension_cumul_ref{0};  ///< droit propre
-    Cents pension_cumul_reform{0};
-    Cents reversion_cumul_ref{0};
-    Cents reversion_cumul_reform{0};
+    Servi servi_ref;
+    Servi servi_reform;
     Jours emploi_ref{0};
     Jours emploi_reform{0};
 
     std::optional<Date> divergence;
     DivergenceKind divergence_kind = DivergenceKind::None;
+
+    [[nodiscard]] bool linked() const noexcept { return link != Link::None; }
 };
 
 /// Qui la réforme vise. Tout se lit dans la référence et ne dépend pas de la réforme.
 ///
-/// Concerné : né à compter de `born_from` (réforme de la pension propre), ou titulaire
-/// d'un droit à réversion qui n'est pas ouvert avant `reversion_from` (réforme de la
-/// réversion) : droit ouvert à compter de cette date, ou jamais, si la personne y vit
-/// encore (le jour de son décès compris, comme legislation::vivant_le).
+/// **Concerné**, à un titre au moins :
+///   - né à compter de `born_from` (pension propre, âge ou montant) ;
+///   - pension propre du régime général prenant effet à compter de `pension_from`, ou pas
+///     encore liquidée à cette date si la personne y vit encore (minimum contributif) ;
+///   - titulaire d'un droit à réversion qui n'est pas ouvert avant `reversion_from` : ouvert
+///     à compter de cette date, ou jamais, si la personne y vit encore ;
+///   - en âge d'être examiné pour l'ASPA à un 1er janvier, à compter de `aspa_from`.
+/// « Vit encore » : le jour du décès compris, comme legislation::vivant_le.
 ///
-/// Lié : une réforme de la pension propre atteint aussi d'autres personnes, par la
-/// réversion. Son calcul (legislation/reversion_rg.cpp) lit la pension propre de trois
-/// personnes : le bénéficiaire, l'assuré décédé, et le partenaire à la date du calcul,
-/// marié ou non. Est donc liée une personne qui a un droit à réversion si l'assuré est né
-/// à compter de `born_from`, ou si un partenaire l'est, dans une union qui n'est pas
-/// close au premier jour du mois suivant le décès.
+/// **Lié par la réversion** : la réversion du régime général (legislation/reversion_rg.cpp)
+/// lit la pension propre de trois personnes : le bénéficiaire, l'assuré décédé, et le
+/// partenaire à la date du calcul, marié ou non. La réversion Agirc-Arrco lit celle du
+/// défunt. Est donc liée une personne qui a un droit à réversion si l'assuré est né à compter
+/// de `born_from`, ou si un partenaire est concerné par sa pension propre, dans une union
+/// qui n'est pas close au premier jour du mois suivant le décès. L'assuré ne lie pas par
+/// `pension_from` : la réversion se calcule sur sa pension avant minimum contributif.
 ///
-/// Le lien s'arrête là : aucune règle ne lit la réversion d'une autre personne (celles du
-/// partenaire ne comptent pas dans les ressources, EAD-028 ; la part d'un ayant droit ne
-/// dépend que des dates de mariage et de décès des autres). Une réforme de la réversion
-/// ne lie donc personne. Si une règle se met à lire la réversion d'autrui, il faut fermer
-/// la relation de proche en proche.
+/// **Lié par l'ASPA** : l'allocation (legislation/module_aspa.hpp) lit toutes les pensions du
+/// partenaire, réversions comprises. Est liée une personne qui, un 1er janvier à compter de
+/// `effect_from`, est en âge d'être examinée et vit en couple avec une personne dont les
+/// pensions ont pu changer : concernée, ou liée par la réversion, celle-ci ne comptant qu'à
+/// partir du mois qui suit le décès de l'assuré. C'est un lien du **second degré** : A reçoit l'ASPA, B, son
+/// partenaire, une réversion, et la réforme vise le défunt.
 ///
-/// L'ASPA est hors de ce champ jusqu'à la tâche 11 de J3 : elle dépend de toutes les
-/// pensions du partenaire, réversions comprises. L'allocation d'une personne ni concernée
-/// ni liée peut donc différer, sans que les écarts appariés le montrent.
+/// Le lien s'arrête là : aucune règle ne lit l'ASPA, ni la réversion d'une autre personne
+/// pour calculer une réversion (EAD-028). Si une règle se met à le faire, il faut fermer la
+/// relation de proche en proche.
 struct ReformScope {
-    std::optional<Date> born_from;       ///< absente : personne à ce titre
-    std::optional<Date> reversion_from;  ///< absente : personne à ce titre
+    std::optional<Date> born_from;       ///< absente : personne à ce titre, comme les trois suivantes
+    std::optional<Date> pension_from;
+    std::optional<Date> reversion_from;
+    std::optional<Date> aspa_from;
+    std::optional<Date> effect_from;  ///< rien ne change avant cette date ; absente : inconnue
 };
 
-/// Champ d'une réforme : `born_from` est la condition de génération du décalage de l'âge
-/// d'ouverture si c'est le seul levier hors réversion, et tout le monde (1800) si un
-/// autre levier est présent, ou un levier de l'Agirc-Arrco.
+/// Champ d'une réforme. `born_from` est la condition de génération du décalage de l'âge
+/// d'ouverture si c'est le seul levier de la pension propre avec ceux du minimum
+/// contributif, et tout le monde (1800) si un autre est présent, ou un levier de
+/// l'Agirc-Arrco.
 [[nodiscard]] ReformScope reform_scope(const legislation::ReformeRg& reform,
-                                       const legislation::ReformeAgircArrco& agirc_arrco = {});
+                                       const legislation::ReformeAgircArrco& agirc_arrco = {},
+                                       const legislation::ReformeAspa& aspa = {});
 
 struct PairingSpec {
     Year t0;
@@ -232,13 +277,17 @@ struct PairedKeys {
 // double : jamais des montants du modèle.
 
 enum class Indicator : std::uint8_t {
-    PensionCumul,        ///< pensions de droit propre cumulées par tête, centimes d'euros constants
+    PensionCumul,        ///< régime général, droit propre, cumul par tête, centimes d'euros constants
     JoursEmploi,         ///< jours d'emploi par tête
     AgeDepartureMonths,  ///< âge au départ en mois, parmi les partants du scénario
     PensionLiq,          ///< pension à la liquidation, centimes constants, parmi les partants
-    ReversionCumul,      ///< réversions cumulées par tête, centimes d'euros constants
+    ReversionCumul,      ///< régime général ; comme PensionCumul, de même que les suivants
+    AaPensionCumul,      ///< Agirc-Arrco, droit propre
+    AaReversionCumul,
+    AspaCumul,
+    TotalCumul,          ///< somme des cinq cumuls : son écart est le gain net
 };
-inline constexpr std::size_t kIndicatorCount = 5;
+inline constexpr std::size_t kIndicatorCount = 9;
 
 [[nodiscard]] std::string_view indicator_name(Indicator i) noexcept;
 

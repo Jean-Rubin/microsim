@@ -1,10 +1,12 @@
 // Écarts appariés référence / réforme (tâche 11, output/paired.hpp).
 //
-// Deux réformes. Premier contrefactuel (scenarios/aod_plus_1an.toml) : âge
+// Trois réformes. Premier contrefactuel (scenarios/aod_plus_1an.toml) : âge
 // d'ouverture + 12 mois pour les assurés nés à compter du 1er janvier 1965, sur
 // les pensions prenant effet à compter du 1er janvier 2028. Second
 // (scenarios/reversion_sans_plafond.toml, tâche 10 de J2) : fin du plafond de
-// ressources des réversions prenant effet à compter de cette date. Les deux scénarios
+// ressources des réversions prenant effet à compter de cette date. Troisième
+// (scenarios/mico_releve.toml, tâche 11 de J3) : minimum contributif majoré relevé de 100 €
+// par mois, pour les pensions prenant effet à compter de cette date. Les deux scénarios
 // partent de la même population rejouée (copie), comme dans `microsim compare`.
 
 #include "support/engine_support.hpp"
@@ -23,12 +25,15 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <chrono>
 #include <format>
 #include <map>
 #include <optional>
 #include <span>
+#include <string>
+#include <string_view>
 #include <vector>
 
 namespace {
@@ -62,6 +67,13 @@ legislation::ReformeRg reversion_sans_plafond() {
     return r;
 }
 
+legislation::ReformeRg minimum_releve() {
+    legislation::ReformeRg r;
+    r.coefficient_minimum_majore = Taux{113'405};
+    r.minimum_effet_a_partir_du = kEffect;
+    return r;
+}
+
 /// Une branche simulée : population et cumul des pensions.
 struct Branch {
     Population pop;
@@ -80,33 +92,76 @@ struct Branch {
     }
 };
 
-/// Extraits par personne, ASPA mise à part : `ReformScope` ne suit pas encore les liens
-/// qu'elle crée (la pension d'un partenaire, et sa réversion, changent l'allocation de
-/// personnes ni concernées ni liées). C'est l'objet de la tâche 11 de J3, qui remet les
-/// allocations dans cette comparaison.
-std::vector<PersonRecord> records_hors_aspa(const Population& pop) {
-    auto r = person_records(pop);
-    for (PersonRecord& x : r) {
-        x.allocations.clear();
-    }
-    return r;
-}
-
-/// Mêmes extraits, PlannedRetirement mis à part aussi.
+/// Extraits par personne, PlannedRetirement mis à part.
 std::vector<PersonRecord> records_without_plan(const Population& pop) {
-    auto r = records_hors_aspa(pop);
+    auto r = person_records(pop);
     for (PersonRecord& x : r) {
         std::get<5>(x.person) = std::nullopt;
     }
     return r;
 }
 
-/// Extrait sans la réversion : la trajectoire, les droits et la pension propres.
-PersonRecord without_reversion(PersonRecord r) {
+/// Extrait sans l'ASPA : seule partie qu'une personne liée par l'ASPA peut voir changer.
+PersonRecord without_aspa(PersonRecord r) {
+    r.allocations.clear();
+    return r;
+}
+
+/// Sans la réversion ni l'ASPA : la trajectoire, les droits et la pension propres.
+PersonRecord own_record(PersonRecord r) {
+    r.allocations.clear();
     r.droits_reversion.clear();
     std::erase_if(r.pensions, [](const auto& x) { return std::get<1>(x) == PensionKind::Reversion; });
     return r;
 }
+
+/// Personne ni concernée ni liée : tout est identique, au bit près. Liée : seul ce que le
+/// lien explique peut changer. Renvoie vrai si rien ne change.
+bool check_unconcerned(const PairedPerson& x, const PersonRecord& a, const PersonRecord& b) {
+    const bool same = a == b && x.servi_ref == x.servi_reform;
+    CHECK(x.divergence_kind == (same ? DivergenceKind::None : DivergenceKind::LegislationOnly));
+    CHECK(x.departure_ref == x.departure_reform);
+    CHECK(x.pension_liq_ref == x.pension_liq_reform);
+    CHECK(x.servi_ref.pension == x.servi_reform.pension);
+    CHECK(x.servi_ref.aa_pension == x.servi_reform.aa_pension);
+    CHECK(x.emploi_ref == x.emploi_reform);
+    switch (x.link) {
+        case Link::None: CHECK(same); break;
+        case Link::Aspa:
+            CHECK(without_aspa(a) == without_aspa(b));
+            CHECK(x.servi_ref.reversion == x.servi_reform.reversion);
+            CHECK(x.servi_ref.aa_reversion == x.servi_reform.aa_reversion);
+            break;
+        case Link::Reversion: CHECK(own_record(a) == own_record(b)); break;
+    }
+    return same;
+}
+
+/// Effectifs d'une réforme : le lien doit rester étroit pour que le contrôle garde son
+/// pouvoir, et mordre pour qu'il ne soit pas vide.
+struct ScopeCounts {
+    std::size_t concerned = 0;
+    std::size_t neither = 0;
+    std::array<std::size_t, 3> linked{};          ///< par Link, sans être concernées
+    std::array<std::size_t, 3> linked_changed{};  ///< dont l'extrait ou les montants changent
+
+    void add(const PairedPerson& x, bool same) {
+        const auto k = static_cast<std::size_t>(x.link);
+        if (x.concerned) {
+            ++concerned;
+        } else if (x.link == Link::None) {
+            ++neither;
+        } else {
+            ++linked[k];
+            linked_changed[k] += same ? 0U : 1U;
+        }
+    }
+    [[nodiscard]] std::string describe(std::string_view reform) const {
+        return std::format("{} : {} concernées ; liées sans l'être, {} par la réversion ({} changent), {} par l'ASPA "
+                           "seulement ({} changent) ; ni l'un ni l'autre {}",
+                           reform, concerned, linked[2], linked_changed[2], linked[1], linked_changed[1], neither);
+    }
+};
 
 /// Contrôles communs aux tests rapide et lent (points 7.1 à 7.3 et 7.5 du plan).
 void check_pair(std::uint32_t households, Year last) {
@@ -186,13 +241,12 @@ void check_pair(std::uint32_t households, Year last) {
     const auto paired = pair_individuals(ref.pop, reform.pop, ref.cumul, reform.cumul,
                                          deciles, spec);
     REQUIRE(paired.has_value());
-    const auto ra = records_hors_aspa(ref.pop);
-    const auto rb = records_hors_aspa(reform.pop);
+    const auto ra = person_records(ref.pop);
+    const auto rb = person_records(reform.pop);
     const auto ra_states = records_without_plan(ref.pop);
     const auto rb_states = records_without_plan(reform.pop);
 
-    std::size_t unconcerned = 0;
-    std::size_t linked = 0;
+    ScopeCounts scope;
     std::size_t reversion_only = 0;
     std::size_t at_departure = 0;
     std::size_t concerned_identical = 0;
@@ -212,31 +266,17 @@ void check_pair(std::uint32_t households, Year last) {
             ++decile_counts[static_cast<int>(x.generation)][static_cast<std::uint8_t>(*x.decile)];
         }
         // 7.1 : générations non concernées, trajectoires identiques bit à bit
-        // (épisodes, droits, pensions, journal, départ planifié). Depuis la tâche 9 de
-        // J2, la pension d'un conjoint concerné entre dans la réversion : pour une
-        // personne qui lui est liée, l'identité exclut la réversion, et elle seule.
-        if (!x.concerned && x.linked) {
-            ++linked;
-            CHECK(without_reversion(ra[i]) == without_reversion(rb[i]));
-            CHECK(x.departure_ref == x.departure_reform);
-            CHECK(x.pension_liq_ref == x.pension_liq_reform);
-            CHECK(x.pension_cumul_ref == x.pension_cumul_reform);
-            const bool same = ra[i] == rb[i] && x.reversion_cumul_ref == x.reversion_cumul_reform;
-            CHECK(x.divergence_kind == (same ? DivergenceKind::None : DivergenceKind::LegislationOnly));
-            if (!same) {
-                ++legislation_only;
-                ++reversion_only;
-            }
-            continue;
-        }
+        // (épisodes, droits, pensions, journal, départ planifié). La pension d'un
+        // conjoint concerné entre dans la réversion, et celle-ci dans l'ASPA : pour une
+        // personne liée, l'identité exclut ce que le lien explique, et cela seul.
         if (!x.concerned) {
-            ++unconcerned;
-            CHECK(ra[i] == rb[i]);
-            CHECK(x.divergence_kind == DivergenceKind::None);
-            CHECK(x.pension_cumul_ref == x.pension_cumul_reform);
-            CHECK(x.reversion_cumul_ref == x.reversion_cumul_reform);
+            const bool same = check_unconcerned(x, ra[i], rb[i]);
+            scope.add(x, same);
+            legislation_only += same ? 0U : 1U;
+            reversion_only += same ? 0U : 1U;
             continue;
         }
+        scope.add(x, false);
         // 7.3 : une personne concernée diverge le jour de son départ de référence,
         // à partir de la date d'effet. Soit elle part plus tard (ou pas dans
         // l'horizon), soit elle part le même jour parce que la durée, et non
@@ -247,7 +287,7 @@ void check_pair(std::uint32_t households, Year last) {
             ++legislation_only;
             CHECK(x.departure_reform == x.departure_ref);
             CHECK(x.divergence.has_value());
-            if (without_reversion(ra_states[i]) == without_reversion(rb_states[i])) {
+            if (own_record(ra_states[i]) == own_record(rb_states[i])) {
                 ++reversion_only;
                 CHECK(x.pension_liq_ref == x.pension_liq_reform);
                 continue;
@@ -255,10 +295,11 @@ void check_pair(std::uint32_t households, Year last) {
             REQUIRE(x.departure_ref.has_value());
             CHECK(*x.departure_ref >= kEffect);
             REQUIRE(x.divergence.has_value());
-            if (ra_states[i].droits_reversion == rb_states[i].droits_reversion) {
+            if (ra_states[i].droits_reversion == rb_states[i].droits_reversion &&
+                ra_states[i].allocations == rb_states[i].allocations) {
                 CHECK(x.divergence == x.departure_ref);
             } else {
-                CHECK(*x.divergence <= *x.departure_ref);  // la réversion a pu s'ouvrir avant
+                CHECK(*x.divergence <= *x.departure_ref);  // réversion ou allocation ouverte avant
             }
             CHECK(ra_states[i].episodes == rb_states[i].episodes);
             CHECK(ra_states[i].droits == rb_states[i].droits);
@@ -271,7 +312,7 @@ void check_pair(std::uint32_t households, Year last) {
             // Pas de divergence dans l'horizon ; le départ planifié pour l'année
             // qui suit la dernière simulée peut différer (décision, pas un état).
             ++concerned_identical;
-            CHECK(x.reversion_cumul_ref == x.reversion_cumul_reform);
+            CHECK(x.servi_ref == x.servi_reform);
             CHECK(ra_states[i] == rb_states[i]);
             continue;
         }
@@ -303,7 +344,7 @@ void check_pair(std::uint32_t households, Year last) {
         CHECK(before(ra[i]) == before(rb[i]));
     }
     // Un test vide ne prouve rien : il faut des deux.
-    CHECK(unconcerned > 0);
+    CHECK(scope.neither > 0);
     CHECK(at_departure > 0);
     const auto counts = count_divergences(*paired);
     CHECK(counts[static_cast<std::size_t>(DivergenceKind::Other)] == 0);
@@ -319,9 +360,9 @@ void check_pair(std::uint32_t households, Year last) {
           static_cast<std::int64_t>(legislation_only));
     if (last >= 2060y) {
         CHECK(reversion_only > 0);  // la réforme atteint bien des conjoints
-        CHECK(linked < unconcerned / 2);  // le lien reste étroit : le contrôle 7.1 garde son pouvoir
-        WARN("âge + 1 an : " << paired->size() << " personnes, " << paired->size() - unconcerned - linked
-                              << " concernées, " << linked << " liées sans l'être, " << unconcerned << " ni l'un ni l'autre");
+        // Le lien reste étroit : le contrôle 7.1 garde son pouvoir.
+        CHECK(scope.linked[1] + scope.linked[2] < scope.neither / 2);
+        WARN(scope.describe("âge + 1 an"));
     }
     static_cast<void>(concerned_identical);
 }
@@ -358,41 +399,114 @@ void check_reversion_pair(std::uint32_t households, Year last) {
     const PairingSpec spec{2020y, last, reform_scope(reversion_sans_plafond()), ref_ctx.indices};
     const auto paired = pair_individuals(ref.pop, reform.pop, ref.cumul, reform.cumul, {}, spec);
     REQUIRE(paired.has_value());
-    const auto ra = records_hors_aspa(ref.pop);
-    const auto rb = records_hors_aspa(reform.pop);
-    std::size_t concerned = 0;
-    std::size_t changed = 0;
+    const auto ra = person_records(ref.pop);
+    const auto rb = person_records(reform.pop);
+    ScopeCounts scope;
     std::size_t gained = 0;
     for (const PairedPerson& x : *paired) {
         const std::size_t i = x.person.value();
         INFO("personne " << i << ", née le " << std::chrono::year_month_day{x.birth} << ", réversions "
-                         << x.reversion_cumul_ref.value() << " / " << x.reversion_cumul_reform.value());
-        CHECK_FALSE(x.linked);  // personne n'est atteint par la réversion d'autrui
+                         << x.servi_ref.reversion.value() << " / " << x.servi_reform.reversion.value());
+        // La réversion d'autrui n'atteint personne, sauf par l'ASPA d'un couple.
+        CHECK(x.link != Link::Reversion);
         // Trajectoire, droits et pension propres : identiques pour tous, au bit près.
-        CHECK(without_reversion(ra[i]) == without_reversion(rb[i]));
-        CHECK(x.pension_cumul_ref == x.pension_cumul_reform);
+        CHECK(own_record(ra[i]) == own_record(rb[i]));
+        CHECK(x.servi_ref.pension == x.servi_reform.pension);
+        CHECK(x.servi_ref.aa_pension == x.servi_reform.aa_pension);
+        CHECK(x.servi_ref.aa_reversion == x.servi_reform.aa_reversion);
         CHECK(x.emploi_ref == x.emploi_reform);
         // Les lignes finales ne disent pas tout : une réversion réduite un temps dans un
         // seul scénario se voit au cumul.
-        const bool same = ra[i] == rb[i] && x.reversion_cumul_ref == x.reversion_cumul_reform;
+        const bool same = ra[i] == rb[i] && x.servi_ref == x.servi_reform;
         CHECK(x.divergence_kind == (same ? DivergenceKind::None : DivergenceKind::LegislationOnly));
+        scope.add(x, same);
         if (!x.concerned) {
-            CHECK(same);
-            CHECK(x.reversion_cumul_ref == x.reversion_cumul_reform);
+            check_unconcerned(x, ra[i], rb[i]);
             continue;
         }
-        ++concerned;
-        changed += same ? 0U : 1U;
         // La fin du plafond ne fait perdre personne.
-        CHECK(x.reversion_cumul_reform >= x.reversion_cumul_ref);
-        gained += x.reversion_cumul_reform > x.reversion_cumul_ref ? 1U : 0U;
+        CHECK(x.servi_reform.reversion >= x.servi_ref.reversion);
+        gained += x.servi_reform.reversion > x.servi_ref.reversion ? 1U : 0U;
     }
-    CHECK(concerned > 0);
+    CHECK(scope.concerned > 0);
     CHECK(gained > 0);
-    CHECK(paired->size() > concerned);
+    CHECK(scope.neither > 0);
     if (last >= 2060y) {
-        WARN("fin du plafond : " << paired->size() << " personnes, " << concerned << " concernées, " << changed
-                                 << " changent, " << gained << " gagnent, 0 liée");
+        CHECK(scope.linked[1] < scope.neither / 2);
+        WARN(scope.describe("fin du plafond") << " ; " << gained << " gagnent");
+    }
+}
+
+/// Taille de référence des simulations appariées : environ 10⁴ personnes à T0.
+constexpr std::uint32_t kReferenceHouseholds = 2820;
+
+/// Minimum contributif relevé : aucune trajectoire ne change (TauxPlein ne lit pas de
+/// montant). La pension propre augmente chez des personnes concernées ; les réversions et
+/// l'ASPA, qui la comptent dans leurs ressources, baissent ou restent égales.
+void check_minimum_pair(std::uint32_t households, Year last) {
+    const TestLegislation reform_law{minimum_releve()};
+    const legislation::ContexteRg& ref_ctx = reference_legislation();
+    const legislation::ContexteRg& reform_ctx = reform_law.context();
+    EngineParams params;
+    params.alignment = fictive_alignment(params, 2020y, last);
+    const Population initial = replayed_population(kSeed, households, params);
+    Branch ref{initial, ref_ctx};
+    Branch reform{initial, reform_ctx};
+    ref.run_until(params, ref_ctx, 2027y);
+    reform.run_until(params, reform_ctx, 2027y);
+    CHECK(first_difference(ref.pop, reform.pop).empty());
+    ref.run_until(params, ref_ctx, last);
+    reform.run_until(params, reform_ctx, last);
+    CHECK(legislation::audit_legislation(ref.pop, ref_ctx).empty());
+    CHECK(legislation::audit_legislation(reform.pop, reform_ctx).empty());
+
+    const PairingSpec spec{2020y, last, reform_scope(minimum_releve()), ref_ctx.indices};
+    const auto paired = pair_individuals(ref.pop, reform.pop, ref.cumul, reform.cumul, {}, spec);
+    REQUIRE(paired.has_value());
+    const auto ra = person_records(ref.pop);
+    const auto rb = person_records(reform.pop);
+    ScopeCounts scope;
+    std::size_t gained = 0;
+    Servi delta;
+    for (const PairedPerson& x : *paired) {
+        const std::size_t i = x.person.value();
+        INFO("personne " << i << ", née le " << std::chrono::year_month_day{x.birth} << ", pensions "
+                         << x.servi_ref.pension.value() << " / " << x.servi_reform.pension.value() << ", ASPA "
+                         << x.servi_ref.aspa.value() << " / " << x.servi_reform.aspa.value());
+        CHECK(ra[i].person == rb[i].person);  // départ planifié compris
+        CHECK(ra[i].episodes == rb[i].episodes);
+        CHECK(ra[i].droits == rb[i].droits);
+        CHECK(ra[i].points == rb[i].points);
+        CHECK(x.servi_ref.aa_pension == x.servi_reform.aa_pension);
+        CHECK(x.servi_ref.aa_reversion == x.servi_reform.aa_reversion);
+        CHECK(x.servi_reform.pension >= x.servi_ref.pension);
+        CHECK(x.servi_reform.reversion <= x.servi_ref.reversion);
+        const bool same = ra[i] == rb[i] && x.servi_ref == x.servi_reform;
+        CHECK(x.divergence_kind == (same ? DivergenceKind::None : DivergenceKind::LegislationOnly));
+        scope.add(x, same);
+        if (!x.concerned) {
+            check_unconcerned(x, ra[i], rb[i]);
+        }
+        gained += x.servi_reform.pension > x.servi_ref.pension ? 1U : 0U;
+        delta.pension += x.servi_reform.pension - x.servi_ref.pension;
+        delta.reversion += x.servi_reform.reversion - x.servi_ref.reversion;
+        delta.aspa += x.servi_reform.aspa - x.servi_ref.aspa;
+    }
+    CHECK(scope.concerned > 0);
+    CHECK(scope.neither > 0);
+    CHECK(gained > 0);
+    CHECK(delta.pension > Cents{0});
+    if (last >= 2060y) {
+        // Une réversion réduite par un minimum relevé est rare : aucune sur 10³ personnes
+        // (taille du test sous sanitizers). Présence exigée à la taille de référence.
+        if (households >= kReferenceHouseholds) {
+            CHECK(delta.reversion < Cents{0});
+        }
+        CHECK(delta.aspa < Cents{0});
+        CHECK(scope.linked[1] + scope.linked[2] < scope.neither / 2);
+        WARN(scope.describe("minimum relevé") << " ; " << gained << " gagnent ; écarts cumulés (centimes) : pension "
+                                             << delta.pension.value() << ", réversion " << delta.reversion.value()
+                                             << ", ASPA " << delta.aspa.value());
     }
 }
 
@@ -522,7 +636,7 @@ TEST_CASE("écarts appariés avec HasardCale : non-concernés identiques, dépar
         std::size_t at_departure = 0;
         for (const PairedPerson& x : *paired) {
             INFO("personne " << x.person.value());
-            if (!x.concerned && !x.linked) {
+            if (!x.concerned && !x.linked()) {
                 CHECK(x.divergence_kind == DivergenceKind::None);
             }
             at_departure += x.divergence_kind == DivergenceKind::AtReferenceDeparture ? 1U : 0U;
@@ -567,6 +681,25 @@ TEST_CASE("écarts appariés : champ d'une réforme", "[fast][paired]") {
     aa.effet_a_partir_du = kEffect;
     aa.sous_indexation = Taux{500};
     CHECK(reform_scope(ReformeRg{}, aa).born_from == toujours);
+    CHECK(reform_scope(ReformeRg{}, aa).effect_from == kEffect);
+
+    // Minimum contributif seul, puis avec l'âge : deux champs distincts.
+    CHECK(reform_scope(minimum_releve()).pension_from == kEffect);
+    CHECK(reform_scope(minimum_releve()).effect_from == kEffect);
+    CHECK(scope(minimum_releve()) == std::pair{std::optional<Date>{}, std::optional<Date>{}});
+    r = aod_plus_12_months();
+    r.coefficient_plafond_minimum = Taux{120'000};
+    r.minimum_effet_a_partir_du = ymd(2026, 1, 1);
+    CHECK(reform_scope(r).born_from == kConcernedFrom);
+    CHECK(reform_scope(r).pension_from == ymd(2026, 1, 1));
+    CHECK(reform_scope(r).effect_from == ymd(2026, 1, 1));  // la plus ancienne
+    // ASPA : ni pension, ni réversion.
+    legislation::ReformeAspa aspa;
+    aspa.effet_a_partir_du = kEffect;
+    aspa.coefficient_montant_seul = Taux{110'000};
+    const ReformScope a = reform_scope(ReformeRg{}, {}, aspa);
+    CHECK(a.aspa_from == kEffect);
+    CHECK((!a.born_from && !a.pension_from && !a.reversion_from));
 }
 
 TEST_CASE("écarts appariés : fin du plafond de la réversion, seuls les bénéficiaires visés changent",
@@ -577,6 +710,75 @@ TEST_CASE("écarts appariés : fin du plafond de la réversion, seuls les béné
 
 TEST_CASE("écarts appariés : fin du plafond de la réversion sur 10⁴ personnes, 2020-2070", "[slow][paired][omp]") {
     check_reversion_pair(slow_test_size(2820), 2070y);
+}
+
+TEST_CASE("écarts appariés : minimum contributif relevé, aucune trajectoire ne change", "[fast][paired][omp]") {
+    check_minimum_pair(40, 2032y);
+}
+
+TEST_CASE("écarts appariés : minimum contributif relevé sur 10⁴ personnes, 2020-2070", "[slow][paired][omp]") {
+    check_minimum_pair(slow_test_size(kReferenceHouseholds), 2070y);
+}
+
+TEST_CASE("écarts appariés : le gain sur le minimum est repris par l'ASPA du couple", "[fast][paired]") {
+    // Un couple de deux allocataires. Lui, né en 1950, n'a aucune pension. Elle, née le
+    // 10 juin 1962, a cotisé 35 ans à bas salaire : 140 trimestres, donc le montant majoré,
+    // au prorata. Taux plein à 67 ans : départ au 1er juillet 2029.
+    // Sous la réforme, sa pension augmente de d par mois. L'ASPA du couple est l'écart entre
+    // le plafond et les ressources : au 1er janvier 2030, elle baisse d'autant. Le gain net
+    // du couple est donc de 6 d, de juillet à décembre 2029, puis de zéro, aux arrondis près.
+    const EngineParams params = quiet_params();
+    Population pop{2020y};
+    const HouseholdId menage = add_household(pop);
+    const PersonId lui = add_person(pop, menage, ymd(1950, 3, 1), std::nullopt, Sex::Male);
+    const PersonId elle = add_person(pop, menage, ymd(1962, 6, 10), std::nullopt, Sex::Female);
+    add_union(pop, lui, elle, ymd(1985, 1, 1), std::nullopt, UnionEndReason::Ongoing);
+    add_episode(pop, elle, ymd(1982, 1, 1), ymd(2017, 1, 1), EpisodeState::EmploymentPrivate, Cents{1'000'000});
+    add_episode(pop, elle, ymd(2017, 1, 1), std::nullopt, EpisodeState::Inactivity, Cents{0});
+    auto replayed = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, reference_legislation(), params.departure,
+                                   rng::Seed{0}, rng::Replication{0});
+    REQUIRE(replayed.has_value());
+    const TestLegislation reform_law{minimum_releve()};
+    Branch ref{*replayed, reference_legislation()};
+    Branch reform{*replayed, reform_law.context()};
+    const auto ecarts = [&](Year last_year) {
+        ref.run_until(params, reference_legislation(), last_year);
+        reform.run_until(params, reform_law.context(), last_year);
+        const PairingSpec spec{2020y, last_year, reform_scope(minimum_releve()), reference_legislation().indices};
+        auto r = pair_individuals(ref.pop, reform.pop, ref.cumul, reform.cumul, {}, spec);
+        REQUIRE(r.has_value());
+        REQUIRE(r->size() == 2);
+        return std::move(*r);
+    };
+    const auto net = [](const PairedPerson& x) { return x.servi_reform.total() - x.servi_ref.total(); };
+
+    const auto en_2029 = ecarts(2029y);
+    const PairedPerson& elle_2029 = en_2029[elle.value()];
+    CHECK(elle_2029.departure_ref == ymd(2029, 7, 1));
+    CHECK(elle_2029.departure_reform == ymd(2029, 7, 1));
+    REQUIRE(elle_2029.pension_liq_ref.has_value());
+    const Cents d = *elle_2029.pension_liq_reform - *elle_2029.pension_liq_ref;
+    // Montant majoré : 10 513,61 € par an au 1/1/2024, soit 876,13 € par mois, projeté sur les
+    // salaires (1,015 × 1,007 = 1,022105 par an dans les tests). En 2029, en euros de 2020 :
+    // 876,134 × 1,022105⁵ / 1,015⁹ = 854,77 €. Relevé de 13,405 %, au prorata de 140
+    // trimestres sur 169 (génération 1962) : 854,77 × 0,13405 × 140 / 169 = 94,92 €.
+    CHECK(std::abs((d - Cents{9'492}).value()) <= 1);
+    CHECK(std::abs((net(elle_2029) - d * std::int64_t{6}).value()) <= 6);
+    CHECK(net(en_2029[lui.value()]) == Cents{0});  // l'ASPA de 2029 est fixée au 1er janvier
+
+    const auto en_2032 = ecarts(2032y);
+    const PairedPerson& x = en_2032[elle.value()];
+    const PairedPerson& y = en_2032[lui.value()];
+    CHECK((x.concerned && x.divergence_kind == DivergenceKind::LegislationOnly));
+    CHECK((!y.concerned && y.link == Link::Aspa && y.divergence_kind == DivergenceKind::LegislationOnly));
+    CHECK(x.servi_ref.aspa > Cents{0});
+    CHECK(y.servi_ref.aspa > Cents{0});
+    CHECK(x.servi_reform.aspa < x.servi_ref.aspa);
+    CHECK(y.servi_reform.aspa < y.servi_ref.aspa);
+    // Trois ans de plus : le couple ne gagne plus rien. Arrondis : au plus 2 centimes par
+    // mois et par allocation, sur 36 mois.
+    const Cents couple_2029 = net(elle_2029) + net(en_2029[lui.value()]);
+    CHECK(std::abs((net(x) + net(y) - couple_2029).value()) <= 144);
 }
 
 TEST_CASE("écarts appariés : un départ décalé de 12 mois, construit à la main", "[fast][paired]") {
@@ -626,8 +828,8 @@ TEST_CASE("écarts appariés : un départ décalé de 12 mois, construit à la m
     CHECK(*x.pension_liq_ref ==
           macro::en_euros_constants(at_start_ref, reference_legislation().indices->prix(2028y)));
     // Un an de pension de moins sur l'horizon : le cumul de la réforme est plus faible.
-    CHECK(x.pension_cumul_reform < x.pension_cumul_ref);
-    CHECK(x.pension_cumul_ref > Cents{0});
+    CHECK(x.servi_reform.pension < x.servi_ref.pension);
+    CHECK(x.servi_ref.pension > Cents{0});
 
     // Points Agirc-Arrco seuls différents : écart daté du 1er janvier de leur année.
     Population autre = ref.pop;
@@ -676,6 +878,43 @@ TEST_CASE("écarts appariés : cumul des pensions, mois servis et euros constant
     CHECK(cumul.by_person()[a.value()] == Cents{985'222 + 490'184});
 }
 
+TEST_CASE("écarts appariés : cumul de l'Agirc-Arrco et de l'ASPA", "[fast][paired]") {
+    const macro::IndicesMacro indices{test_hypotheses(), Year{2019}, Year{2023}};  // I_p(2022) = 1,030225
+    Population pop{2022y};
+    const PersonId a = add_person(pop, add_household(pop), ymd(1950, 3, 10), ymd(2022, 10, 20), Sex::Female);
+    const PersonId b = add_person(pop, add_household(pop), ymd(1950, 3, 10), std::nullopt, Sex::Male);
+    // a : pension Agirc-Arrco de 200 €, et ASPA de 300 € par mois.
+    add_pension_agirc_arrco(pop, a, ymd(2015, 1, 1), CentiPoints{10'000}, Cents{20'000});
+    add_allocation(pop, a, ymd(2020, 1, 1), Cents{30'000});
+    // b : réversion Agirc-Arrco de 100 € par mois, éteinte au 1er juillet 2022.
+    const PensionId reversion =
+        add_pension_agirc_arrco(pop, b, ymd(2016, 1, 1), CentiPoints{5'000}, Cents{10'000});
+    pop.get_mut<pensions::Kind>()[reversion] = PensionKind::Reversion;
+
+    PensionCumul cumul{indices};
+    cumul.before_year(pop);
+    pop.get_mut<pensions::End>()[reversion] = ymd(2022, 7, 1);
+    pop.get_mut<pensions::MonthlyAmount>()[reversion] = Cents{0};
+    // Ouverte pendant le réexamen de fin d'année : due à partir de 2023 seulement.
+    add_allocation(pop, b, ymd(2023, 1, 1), Cents{40'000});
+    cumul.after_year(pop, 2022y);
+    // a, décédée le 20 octobre : janvier à octobre, 10 mois. 200 000 / 1,030225 = 194 132,35
+    // et 300 000 / 1,030225 = 291 198,52.
+    CHECK(cumul.aa_pensions()[a.value()] == Cents{194'132});
+    CHECK(cumul.aspa()[a.value()] == Cents{291'199});
+    // b : janvier à juin, 6 mois. 60 000 / 1,030225 = 58 239,70.
+    CHECK(cumul.aa_reversions()[b.value()] == Cents{58'240});
+    CHECK(cumul.aa_pensions()[b.value()] == Cents{0});
+    CHECK(cumul.aspa()[b.value()] == Cents{0});
+    CHECK(cumul.by_person()[a.value()] == Cents{0});  // rien au régime général
+    CHECK(cumul.reversions()[b.value()] == Cents{0});
+
+    const PairingSpec spec{2022y, 2022y, {}, &indices};
+    const auto paired = pair_individuals(pop, pop, cumul, cumul, {}, spec);
+    REQUIRE(paired.has_value());
+    CHECK(paired->front().servi_ref.total() == Cents{194'132 + 291'199});
+}
+
 TEST_CASE("écarts appariés : populations non appariables et calendrier", "[fast][paired]") {
     Population a{2020y};
     Population b{2020y};
@@ -714,8 +953,8 @@ TEST_CASE("Monte Carlo : statistiques calculées à la main", "[fast][paired]") 
     a.generation = 1965y;
     a.sex = Sex::Male;
     a.birth = ymd(1965, 6, 15);
-    a.pension_cumul_ref = Cents{1'000};
-    a.pension_cumul_reform = Cents{400};
+    a.servi_ref.pension = Cents{1'000};
+    a.servi_reform.pension = Cents{400};
     a.emploi_ref = Jours{10};
     a.emploi_reform = Jours{375};
     a.departure_ref = ymd(2028, 7, 1);  // 756 mois
@@ -723,10 +962,10 @@ TEST_CASE("Monte Carlo : statistiques calculées à la main", "[fast][paired]") 
     PairedPerson b = a;
     b.departure_ref = std::nullopt;
     b.pension_liq_ref = std::nullopt;
-    b.pension_cumul_ref = Cents{0};
+    b.servi_ref.pension = Cents{0};
     b.sex = Sex::Female;
-    b.reversion_cumul_ref = Cents{600};
-    b.reversion_cumul_reform = Cents{700};
+    b.servi_ref.reversion = Cents{600};
+    b.servi_reform.reversion = Cents{700};
     PairedPerson c{};
     c.generation = 1950y;
     c.sex = Sex::Male;
@@ -755,10 +994,11 @@ TEST_CASE("Monte Carlo : statistiques calculées à la main", "[fast][paired]") 
     CHECK_FALSE(m[0].ref[2].has_value());
 
     // Table : une ligne par (génération, sexe ou ensemble, indicateur) défini dans les deux
-    // scénarios : trois indicateurs inconditionnels, aucun partant dans la réforme.
+    // scénarios : sept indicateurs inconditionnels, aucun partant dans la réforme.
     const std::vector<std::vector<GenerationMeans>> reps{m, m};
     const TableData t = paired_by_generation_table(reps, "aod", "ref");
-    CHECK(t.rows() == 5 * 3);
+    CHECK(t.rows() == 5 * 7);
+    CHECK(m[2].ref[static_cast<std::size_t>(Indicator::TotalCumul)] == 800.0);  // 500 + 300
 }
 
 TEST_CASE("Monte Carlo : gain des nombres aléatoires communs (R = 16)", "[slow][full_size][paired][omp]") {
@@ -774,8 +1014,9 @@ TEST_CASE("Monte Carlo : gain des nombres aléatoires communs (R = 16)", "[slow]
     // Seuils (graine fixe, donc test déterministe ; mesures de plan-J1, tâche 11) :
     //
     // 1. Générations non concernées (1950-1964) : départs et pensions liquidées
-    //    identiques, donc D = 0 exactement dans chaque réplication. Pas la réversion
-    //    cumulée, que change un conjoint concerné : elle suit la règle 2.
+    //    identiques, donc D = 0 exactement dans chaque réplication. Pas les
+    //    réversions ni l'ASPA, que change un conjoint concerné, ni le total, qui les
+    //    contient : ils suivent la règle 2.
     // 2. Générations concernées (1965-1975) : Var_indep / Var_crn ≥ 4, soit un
     //    écart-type de D au moins divisé par 2 par l'appariement. Mesuré : 10,2 au
     //    plus bas (âge au départ, 1973), 10⁴ au plus haut (pension à la liquidation).
@@ -801,7 +1042,10 @@ TEST_CASE("Monte Carlo : gain des nombres aléatoires communs (R = 16)", "[slow]
             REQUIRE(st.sd_crn.has_value());
             const double var_crn = *st.sd_crn * *st.sd_crn;
             const double var_indep = *st.sd_indep * *st.sd_indep;
-            if (gi < 1965 && ind != Indicator::ReversionCumul) {
+            const bool propre = ind == Indicator::PensionCumul || ind == Indicator::JoursEmploi ||
+                                ind == Indicator::AgeDepartureMonths || ind == Indicator::PensionLiq ||
+                                ind == Indicator::AaPensionCumul;
+            if (gi < 1965 && propre) {
                 CHECK(st.mean_delta == 0.0);
                 CHECK(var_crn == 0.0);
             } else {

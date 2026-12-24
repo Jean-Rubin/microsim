@@ -623,7 +623,7 @@ TEST_CASE("réversion simulée : aucun droit avant le rejeu", "[fast][legislatio
     CHECK(validate(PopulationBeforeReplay{std::move(pop)}) == std::vector<Violation>{{InvariantId::DroitsReversionBeforeReplay, r}});
 }
 
-TEST_CASE("réversion simulée : une réforme de l'âge s'arrête au premier degré du lien",
+TEST_CASE("réversion simulée : une réforme de l'âge s'arrête au premier degré du lien, l'ASPA au second",
           "[fast][legislation][reversion][paired]") {
     // Âge d'ouverture + 1 an pour les générations 1965 et suivantes. Histoire écrite
     // jusqu'en 2036 et rejouée sous les deux droits, mêmes dates de départ : la réforme
@@ -716,6 +716,21 @@ TEST_CASE("réversion simulée : une réforme de l'âge s'arrête au premier deg
                                            .emploi = EpisodeState::EmploymentFpSedentaire});
     veuvage(pop, remariee, defunt6, ymd(1990, 1, 1));
     add_union(pop, remariee, nouveau, ymd(2033, 2, 1), std::nullopt, UnionEndReason::Ongoing);
+    // 7. Second degré par l'ASPA : l'allocataire, sans pension, vit avec la veuve d'un
+    //    assuré visé. La réversion de sa compagne dépend de l'assuré, et son allocation, de
+    //    cette réversion. Aucun des deux n'est visé.
+    const PersonId assure7 = vise(ymd(2033, 5, 10), Sex::Male);
+    const PersonId veuve7 = sans_carriere(1964);
+    const PersonId allocataire = sans_carriere(1958);
+    veuvage(pop, veuve7, assure7, ymd(1995, 1, 1));
+    add_union(pop, allocataire, veuve7, ymd(2034, 3, 1), std::nullopt, UnionEndReason::Ongoing);
+    // 8. Le même lien, mais l'union est close avant la date d'effet de la réforme.
+    const PersonId ancien_compagnon = sans_carriere(1950);
+    add_union(pop, ancien_compagnon, divorcee, ymd(2005, 3, 1), ymd(2005, 11, 1), UnionEndReason::Separation);
+    // 9. Compagnon d'une titulaire de réversion, trop jeune pour que son ASPA soit examinée
+    //    (55 ans au dernier calcul) : voir plus bas, réforme de la réversion.
+    const PersonId jeune = sans_carriere(1980);
+    add_union(pop, jeune, veuve, ymd(2034, 3, 1), std::nullopt, UnionEndReason::Ongoing);
 
     const BasicTestLegislation<legislation::CatalaBackend> loi{reforme};
     const Population ref = rejouer(pop);
@@ -730,30 +745,68 @@ TEST_CASE("réversion simulée : une réforme de l'âge s'arrête au premier deg
         const auto it = std::ranges::find(*ecarts, p, &output::PairedPerson::person);
         REQUIRE(it != ecarts->end());
         CHECK_FALSE(it->concerned);
-        return it->linked;
+        return it->link;
     };
+    using enum output::Link;
     const auto touche = [&](PersonId p) { return a[p.value()] != b[p.value()]; };
 
     CHECK(touche(partenaire));  // la réforme change bien les pensions visées
-    CHECK((lien(divorcee) && touche(divorcee)));
+    CHECK((lien(divorcee) == Reversion && touche(divorcee)));
     const auto servie = [&](const Population& q) { return q.get<pensions::MonthlyAmount>()[pension(q, divorcee, assure)]; };
     CHECK(servie(ref) > servie(ref_reforme));  // sa réversion est servie, et change
     CHECK(servie(ref_reforme) > Cents{0});
-    CHECK((lien(veuve) && touche(veuve)));
-    CHECK((lien(remise) && touche(remise)));
-    CHECK_FALSE(lien(compagnon));
+    CHECK((lien(veuve) == Reversion && touche(veuve)));
+    CHECK((lien(remise) == Reversion && touche(remise)));
+    // La réversion de sa compagne change : son ASPA pourrait en dépendre, pas sa réversion.
+    // Ses ressources sont trop élevées pour une allocation : rien ne change pour lui.
+    CHECK(lien(compagnon) == Aspa);
     CHECK_FALSE(touche(compagnon));
     const Cents reduite = ref.get<pensions::BaseAmount>()[pension(ref, compagnon, epouse)];
     CHECK(reduite > Cents{0});  // sensible aux ressources : ni nulle, ni entière
     CHECK(reduite < taux_54(assiette(ref, *droit(ref, compagnon, epouse))));
-    CHECK_FALSE(lien(separee));
+    CHECK(lien(separee) == None);
     CHECK_FALSE(touche(separee));
-    CHECK_FALSE(lien(premiere));
+    CHECK(lien(premiere) == None);
     CHECK_FALSE(touche(premiere));
-    CHECK((lien(remariee) && touche(remariee)));
+    CHECK((lien(remariee) == Reversion && touche(remariee)));
     const Cents reduite6 = ref.get<pensions::BaseAmount>()[pension(ref, remariee, defunt6)];
     CHECK(reduite6 > Cents{0});  // réduite par la pension du nouveau partenaire
     CHECK(reduite6 < taux_54(assiette(ref, *droit(ref, remariee, defunt6))));
+
+    CHECK((lien(veuve7) == Reversion && touche(veuve7)));
+    CHECK((lien(allocataire) == Aspa && touche(allocataire)));
+    PersonRecord sans_aspa = a[allocataire.value()];
+    REQUIRE(sans_aspa.allocations.size() == 1);
+    REQUIRE(b[allocataire.value()].allocations.size() == 1);
+    // Plafond du couple moins la réversion : plus elle est faible, plus l'allocation est forte.
+    CHECK(std::get<2>(b[allocataire.value()].allocations[0]) > std::get<2>(sans_aspa.allocations[0]));
+    sans_aspa.allocations = b[allocataire.value()].allocations;
+    CHECK(sans_aspa == b[allocataire.value()]);  // rien d'autre ne change
+    const auto ecart = std::ranges::find(*ecarts, allocataire, &output::PairedPerson::person);
+    CHECK(ecart->divergence_kind == output::DivergenceKind::LegislationOnly);
+    CHECK(ecart->divergence == ymd(2036, 1, 1));  // seul calcul du rejeu
+    CHECK(lien(ancien_compagnon) == None);
+    CHECK_FALSE(touche(ancien_compagnon));
+
+    // Même population, champ d'une réforme de la réversion : les titulaires sont concernés,
+    // et lient leur partenaire par l'ASPA, s'il est en âge d'être examiné.
+    legislation::ReformeRg plafond;
+    plafond.plafond_ressources_reversion = legislation::PlafondRessources::Supprime;
+    plafond.reversion_effet_a_partir_du = ymd(2028, 1, 1);
+    const output::PairingSpec spec_plafond{2020y, 2036y, output::reform_scope(plafond), reference_legislation().indices};
+    const auto champ = output::pair_individuals(ref, ref, cumul, cumul, {}, spec_plafond);
+    REQUIRE(champ.has_value());
+    const auto place = [&](PersonId p) {
+        const auto it = std::ranges::find(*champ, p, &output::PairedPerson::person);
+        REQUIRE(it != champ->end());
+        return std::pair{it->concerned, it->link};
+    };
+    CHECK(place(veuve7) == std::pair{true, None});
+    CHECK(place(allocataire) == std::pair{false, Aspa});
+    CHECK(place(veuve) == std::pair{true, None});
+    CHECK(place(jeune) == std::pair{false, None});
+    // Le défunt vivait encore en couple après 2028 : sa veuve n'avait pas de réversion.
+    CHECK(place(assure7) == std::pair{false, None});
 }
 
 TEST_CASE("réversion simulée : champ de la fin du plafond, au jour près", "[fast][legislation][reversion][paired]") {
@@ -793,7 +846,7 @@ TEST_CASE("réversion simulée : champ de la fin du plafond, au jour près", "[f
         const auto it = std::ranges::find(*ecarts, p, &output::PairedPerson::person);
         REQUIRE(it != ecarts->end());
         INFO("personne " << p.value());
-        CHECK_FALSE(it->linked);
+        CHECK_FALSE(it->linked());
         CHECK(it->concerned == attendu);
         CHECK((a[p.value()] != b[p.value()]) == attendu);
     };

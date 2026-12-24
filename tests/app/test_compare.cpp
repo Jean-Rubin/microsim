@@ -147,8 +147,11 @@ TEST_CASE("compare : 1 et 4 threads donnent les mêmes octets ; manifeste et tab
           meta.end());
 
     // Incertitude Monte Carlo : générations non concernées (nées avant 1958),
-    // trajectoires et droits propres identiques (la réversion peut dépendre d'un conjoint), donc écart nul dans chaque réplication : sd_crn = 0
-    // et rapport des variances absent.
+    // trajectoires et droits propres identiques, donc écart nul dans chaque réplication :
+    // sd_crn = 0 et rapport des variances absent. Réversions et ASPA peuvent dépendre d'un
+    // conjoint, et le total les contient.
+    const std::vector<std::string> propres{"pension_cumul",        "jours_emploi", "age_departure_months",
+                                           "pension_liq", "aa_pension_cumul"};
     auto bygen = output::read_parquet(a.run_dir / "paired/by_generation.parquet");
     REQUIRE(bygen.has_value());
     const auto& bt = bygen->table;
@@ -167,7 +170,8 @@ TEST_CASE("compare : 1 et 4 threads donnent les mêmes octets ; manifeste et tab
     std::size_t unconcerned = 0;
     for (std::size_t i = 0; i < bt.rows(); ++i) {
         CHECK(reps[i] <= 2);
-        if (generation[i] < 1958 && reps[i] == 2 && indicator.dictionary.at(static_cast<std::size_t>(indicator.codes[i])) != "reversion_cumul") {
+        const std::string& nom = indicator.dictionary.at(static_cast<std::size_t>(indicator.codes[i]));
+        if (generation[i] < 1958 && reps[i] == 2 && std::ranges::contains(propres, nom)) {
             ++unconcerned;
             CHECK(delta[i] == 0.0);
             CHECK(sd_crn[i] == 0.0);
@@ -184,9 +188,10 @@ TEST_CASE("compare : 1 et 4 threads donnent les mêmes octets ; manifeste et tab
     CHECK(std::ranges::count(scenario.codes, 0) == std::ranges::count(scenario.codes, 1));
 }
 
-TEST_CASE("compare : scénario « fin du plafond de la réversion » livré, écarts sur la seule réversion", "[slow][app][paired][omp]") {
-    // Le fichier du dépôt, sur une petite population : personne n'est lié, la pension
-    // propre ne bouge pour personne, et la réversion ne change que chez les concernés.
+TEST_CASE("compare : scénario « fin du plafond de la réversion » livré, écarts sur la réversion et l'ASPA", "[slow][app][paired][omp]") {
+    // Le fichier du dépôt, sur une petite population : la pension propre ne bouge pour
+    // personne, la réversion ne change que chez les concernés, et l'ASPA que chez eux et
+    // chez les personnes liées.
     const TempDir dir;
     const fs::path scenarios = fs::path{MICROSIM_TESTS_DIR}.parent_path() / "scenarios";
     std::ostringstream o;
@@ -212,10 +217,17 @@ TEST_CASE("compare : scénario « fin du plafond de la réversion » livré, éc
     const auto& linked = std::get<output::Int32Data>(column("linked").values).v;
     const auto& pension = std::get<output::Int64Data>(column("delta_pension_cumul").values).v;
     const auto& reversion = std::get<output::Int64Data>(column("delta_reversion_cumul").values).v;
+    const auto& aa_pension = std::get<output::Int64Data>(column("delta_aa_pension_cumul").values).v;
+    const auto& aa_reversion = std::get<output::Int64Data>(column("delta_aa_reversion_cumul").values).v;
+    const auto& aspa = std::get<output::Int64Data>(column("delta_aspa_cumul").values).v;
+    const auto& total = std::get<output::Int64Data>(column("delta_total_cumul").values).v;
     std::size_t gained = 0;
     for (std::size_t i = 0; i < t.rows(); ++i) {
-        CHECK(linked[i] == 0);
+        CHECK((concerned[i] == 1 || linked[i] == 1 || aspa[i] == 0));
         CHECK(pension[i] == 0);
+        CHECK(aa_pension[i] == 0);
+        CHECK(aa_reversion[i] == 0);
+        CHECK(total[i] == reversion[i] + aspa[i]);
         CHECK(reversion[i] >= 0);
         CHECK((concerned[i] == 1 || reversion[i] == 0));
         gained += reversion[i] > 0 ? 1U : 0U;
@@ -229,6 +241,22 @@ TEST_CASE("compare : scénario « fin du plafond de la réversion » livré, éc
     REQUIRE(sex != bygen->table.columns.end());
     CHECK(std::ranges::count(sex->valid, 0) > 0);
     CHECK(std::ranges::count(sex->valid, 1) > 0);
+}
+
+TEST_CASE("compare : scénario « minimum contributif relevé » livré, départs inchangés", "[slow][app][paired][omp]") {
+    const TempDir dir;
+    const fs::path scenarios = fs::path{MICROSIM_TESTS_DIR}.parent_path() / "scenarios";
+    std::ostringstream o;
+    std::ostringstream e;
+    const app::RunResult r = app::compare(
+        app::CompareRequest{scenarios / "reference.toml", scenarios / "mico_releve.toml",
+                            {"run.households=100", "run.last_year=2045"}, dir.path() / "runs", 4},
+        o, e);
+    INFO(e.str());
+    REQUIRE(r.code == app::ExitCode::Ok);
+    CHECK(integer(r.manifest, "paired[0].diagnostics.other") == 0);
+    CHECK(integer(r.manifest, "paired[0].diagnostics.at_reference_departure") == 0);
+    CHECK(integer(r.manifest, "paired[0].diagnostics.legislation_only") > 0);
 }
 
 TEST_CASE("compare : codes de retour", "[fast][app]") {
@@ -249,6 +277,8 @@ TEST_CASE("compare : codes de retour", "[fast][app]") {
               std::vector<std::string>{"a", "b"});
         CHECK(app::forbidden_differences("legislation.reforme_rg.x = 1\n", "legislation.reforme_rgx = 1\n") ==
               std::vector<std::string>{"legislation.reforme_rgx"});
+        CHECK(app::forbidden_differences("legislation.reforme_aspa.x = 1\n", "legislation.reforme_agirc_arrco.y = 1\n")
+                  .empty());
     }
     SECTION("même nom") {
         const auto reform = dir.write("aod.toml", small_reform());

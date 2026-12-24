@@ -15,7 +15,7 @@ microsim schema                                          # scénario par défaut
 | :-: | :- |
 | 0 | succès |
 | 1 | usage : arguments de la ligne de commande |
-| 2 | scénario : tout ce qui est détecté **avant** de simuler (syntaxe, clé inconnue, type, valeur, fichier d'entrée illisible ou invalide, cibles d'alignement incohérentes ; pour `compare`, deux scénarios qui diffèrent hors `name` et `legislation.reforme_rg.*`, ou de même nom). Rien n'est écrit. |
+| 2 | scénario : tout ce qui est détecté **avant** de simuler (syntaxe, clé inconnue, type, valeur, fichier d'entrée illisible ou invalide, cibles d'alignement incohérentes ; pour `compare`, deux scénarios qui diffèrent hors `name` et les clés de réforme, ou de même nom). Rien n'est écrit. |
 | 3 | simulation : échec du générateur, du rejeu des droits, d'un contrôle annuel (invariants, `checks.alignment = "fail"`, audit) ou du backend législatif |
 | 4 | écriture : dossier de sortie, fichier Parquet, manifeste |
 
@@ -86,7 +86,7 @@ Chaque table commence par `scenario` (dictionnaire) et `replication`. Les énum�
 
 `compare` simule une référence et une réforme **sur la même population**, avec les mêmes nombres aléatoires (SPEC.md § 9), et calcule les écarts **personne par personne**.
 
-- **Contrôle avant de simuler.** Les `--set` s'appliquent aux deux scénarios ; pour n'en modifier qu'un, on écrit une surcouche. Les deux formes canoniques résolues ne doivent différer que par `name` et les clés `legislation.reforme_rg.*` et `legislation.reforme_agirc_arrco.*` : même graine, même taille, mêmes réplications, mêmes barèmes et hypothèses, donc même population et même rejeu. Sinon : code 2, avec la liste des clés qui diffèrent. Les deux noms doivent différer.
+- **Contrôle avant de simuler.** Les `--set` s'appliquent aux deux scénarios ; pour n'en modifier qu'un, on écrit une surcouche. Les deux formes canoniques résolues ne doivent différer que par `name` et les clés `legislation.reforme_rg.*`, `legislation.reforme_agirc_arrco.*` et `legislation.reforme_aspa.*` : même graine, même taille, mêmes réplications, mêmes barèmes et hypothèses, donc même population et même rejeu. Sinon : code 2, avec la liste des clés qui diffèrent. Les deux noms doivent différer.
 - **Exécution, par réplication** : génération et rejeu des droits (droit en vigueur) **une seule fois** ; copie de la population ; simulation de la référence, puis de la réforme ; appariement sur les deux populations finales (les tables ne font que croître : toute l'histoire y est). L'appariement est donc garanti par construction.
 - **Dossier** : `<DIR>/<référence>-vs-<réforme>-<hash court>/`, où le hash court est le début du SHA-256 de la concaténation des deux hash (référence d'abord). C'est aussi la métadonnée `microsim.scenario_sha256` des fichiers Parquet.
 
@@ -104,9 +104,12 @@ Chaque table commence par `scenario` (dictionnaire) et `replication`. Les énum�
 - **Génération** (année de naissance) et **sexe**.
 - **Décile de salaire de carrière** dans la génération (1 à 10 ; nul : non classé). Salaire de carrière : somme des salaires du bilan, en euros de l'année de base, sur [16 ans, min(55 ans, décès, fin d'horizon)), divisée par le nombre d'années civiles qui y comptent au moins un jour d'emploi ; tri par (salaire, identifiant), décile = ⌊10 · rang / n⌋ + 1. Non classé : aucune année d'emploi dans la fenêtre. Les générations nées après `last_year` − 55 ont une fenêtre tronquée par l'horizon.
 - Le décile est calculé **une fois, sur la référence**, et appliqué aux deux scénarios : personne ne change de groupe, les écarts ne mêlent pas d'effet de composition. La fenêtre close à 55 ans le rend de plus invariant pour une réforme de l'âge de départ (testé).
-- **Concerné** (`concerned`) : visé par la réforme. Pour un relèvement de l'âge d'ouverture : né à compter de `decalage_aod_nes_a_partir_du`, ou tout le monde si cette date est absente ou si un autre levier de la pension propre est actif. Pour les leviers de la réversion : titulaire, dans la référence, d'un droit à réversion ouvert à compter de `reversion_effet_a_partir_du`, ou pas encore ouvert à cette date. Pour un levier de l'Agirc-Arrco : tout le monde, car la valeur du point change aussi les pensions en cours.
-- **Lié** (`linked`) : a un droit à réversion dont le calcul lit la pension propre d'une personne née à compter de `decalage_aod_nes_a_partir_du`, qui est soit l'assuré décédé, soit un partenaire dont l'union n'est pas close au premier jour du mois suivant le décès. Le lien ne se propage pas plus loin : aucune règle ne lit la réversion d'une autre personne. Une réforme de la réversion ne lie donc personne. Une personne peut être concernée et liée.
-- **Garantie testée** : une personne ni concernée ni liée est strictement identique dans les deux scénarios, ASPA mise à part (`tests/output/test_paired.cpp`).
+- **Concerné** (`concerned`) : visé par la réforme. Pour un relèvement de l'âge d'ouverture : né à compter de `decalage_aod_nes_a_partir_du`, ou tout le monde si cette date est absente ou si un autre levier de la pension propre est actif. Pour les leviers de la réversion : titulaire, dans la référence, d'un droit à réversion ouvert à compter de `reversion_effet_a_partir_du`, ou pas encore ouvert à cette date. Pour les leviers du minimum contributif : pension propre du régime général prenant effet à compter de `minimum_effet_a_partir_du`, ou pas encore liquidée à cette date (personne vivante). Pour un levier de l'ASPA : en âge d'être examiné (60 ans) un 1er janvier, à compter de la date d'effet. Pour un levier de l'Agirc-Arrco : tout le monde, car la valeur du point change aussi les pensions en cours.
+- **Lié** (`linked`), à l'un des deux titres :
+  - **par la réversion** : a un droit à réversion dont le calcul lit la pension propre d'une personne concernée. C'est soit l'assuré décédé (sauf pour le minimum contributif : la réversion se calcule sur la pension avant minimum), soit un partenaire dont l'union n'est pas close au premier jour du mois suivant le décès ;
+  - **par l'ASPA** : un 1er janvier après la date d'effet, a au moins 60 ans et vit en couple avec une personne dont les pensions ont pu changer, qu'elle soit concernée ou liée par la réversion. C'est un lien du second degré : l'allocation dépend de la réversion du partenaire, qui dépend elle-même d'un défunt.
+  - Le lien s'arrête là : rien ne lit l'ASPA, et aucune réversion ne lit celle d'une autre personne. Une personne peut être concernée et liée. `compare` affiche les deux effectifs, hors personnes concernées.
+- **Garantie testée** : une personne ni concernée ni liée est strictement identique dans les deux scénarios, ASPA comprise ; pour une personne liée par l'ASPA seulement, seule l'allocation peut changer (`tests/output/test_paired.cpp`).
 
 ### `paired/individuals`
 
@@ -116,33 +119,35 @@ Chaque table commence par `scenario` (dictionnaire) et `replication`. Les énum�
 | `person_id`, `generation`, `sex`, `decile`, `concerned`, `linked` | identité et sous-population |
 | `departure_ref`, `departure_reforme`, `delta_departure_months` | date du premier épisode de retraite ; écart en mois (nul si l'un manque) |
 | `pension_liq_ref`, `pension_liq_reforme`, `delta_pension_liq` | pension mensuelle à la date d'effet (`pensions.amount_at_start`), en centimes d'euros constants |
-| `pension_cumul_ref`, `pension_cumul_reforme`, `delta_pension_cumul` | pensions de droit propre servies sur l'horizon, en centimes d'euros constants |
-| `reversion_cumul_ref`, `reversion_cumul_reforme`, `delta_reversion_cumul` | réversions servies sur l'horizon, en centimes d'euros constants |
+| `pension_cumul_ref`, `pension_cumul_reforme`, `delta_pension_cumul` | pensions de droit propre du régime général servies sur l'horizon, minimum contributif compris, en centimes d'euros constants |
+| `reversion_cumul_…` (trois colonnes, comme ci-dessus) | réversions du régime général |
+| `aa_pension_cumul_…` | pensions Agirc-Arrco de droit propre |
+| `aa_reversion_cumul_…` | réversions Agirc-Arrco |
+| `aspa_cumul_…` | ASPA |
+| `total_cumul_…` | somme des cinq ; `delta_total_cumul` est le **gain net** de la personne, baisse des réversions et de l'ASPA déduite |
 | `jours_emploi_ref`, `jours_emploi_reforme`, `delta_jours_emploi` | jours d'emploi salarié du bilan sur [1/1/T0, 1/1/(`last_year` + 1)) ; « années travaillées » = jours / 365,25 à la lecture |
 | `divergence_date`, `divergence_kind` | début de la divergence et sa catégorie (ci-dessous) |
-
-**ASPA** : `compare` ne suit pas encore ses écarts (J3, tâche 11). L'allocation d'une personne ni concernée ni liée peut changer, quand la pension de son partenaire change ; `divergence_kind` l'ignore. Elle se lit dans les agrégats et le panel des deux scénarios. Une réforme de l'ASPA (`legislation.reforme_aspa.*`) s'emploie avec `run`, et `compare` la refuse.
-
-Les écarts de pension portent sur le régime général ; ceux de l'Agirc-Arrco se lisent pour l'instant dans les agrégats et le panel des deux scénarios (écarts détaillés : J3, tâche 11).
 
 Conventions d'indicateur (pas du droit) :
 
 - **Euros constants** : montant divisé par l'indice des prix de l'année (base 2020), arrondi au centime.
 - **Réversion cumulée** : les mensualités changent en cours d'année, leur somme est tenue par la législation (`droits_reversion.servi_annee`) ; conversion et arrondi une fois par (droit, année).
 - **Pension cumulée** (droit propre) : pour chaque mois m d'une année simulée, si le 1er de m est postérieur ou égal à la date d'effet et antérieur au décès, le montant mensuel en vigueur pendant l'année (montant à la date d'effet l'année de la liquidation) ; conversion et arrondi une fois par (pension, année).
+- **Agirc-Arrco cumulée** : même règle ; une réversion éteinte par un remariage compte jusqu'à sa date de fin.
+- **ASPA cumulée** : le montant est fixé au 1er janvier pour toute l'année ; il est dû chaque mois jusqu'au décès.
 
 `divergence_kind` :
 
 | Modalité | Sens |
 | :- | :- |
-| `none` | trajectoires identiques : épisodes, droits, pensions, décès |
+| `none` | trajectoires identiques : épisodes, droits, pensions, ASPA, décès |
 | `at_reference_departure` | première différence le jour où la référence part en retraite (état absorbant) |
-| `legislation_only` | épisodes identiques, droits ou pensions différents (exemples : même date de départ, un trimestre de surcote de moins ; réversion plus élevée ; réversion d'un conjoint survivant, même né avant la première génération concernée). Pour une réversion, la date est celle de son effet, ou du décès de l'assuré si elle n'est pas ouverte |
+| `legislation_only` | épisodes identiques, droits, pensions ou ASPA différents (exemples : même date de départ, un trimestre de surcote de moins ; réversion plus élevée ; réversion d'un conjoint survivant, même né avant la première génération concernée). Pour l'ASPA, la date est le début de la période d'allocation. Pour une réversion, la date est celle de son effet, ou du décès de l'assuré si elle n'est pas ouverte |
 | `other` | ailleurs : la référence n'est pas dans un état absorbant. Avec `departure.module = "hasard_cale"`, une réforme de l'âge en produit : une personne dont la surcote commence plus tard peut partir plus tôt (SPEC.md § 5.3). Effets réels de la réforme compris : cet effectif ne mesure pas l'efficacité des nombres aléatoires communs (SPEC.md § 9) |
 
 ### `paired/aggregates`
 
-Par (réplication, génération, sexe, décile) : effectifs (`persons`, `concerned`, `linked` (liés sans être concernés), `diverged`, `departed_ref`, `departed_reforme`, `departed_both`, `with_reversion_ref`, `with_reversion_reforme`) et **sommes exactes** en `int64` (âges au départ en mois, écarts de date, pensions à la liquidation et cumulées, réversions cumulées, jours d'emploi), jamais de moyennes : une moyenne se recalcule exactement à toute agrégation.
+Par (réplication, génération, sexe, décile) : effectifs (`persons`, `concerned`, `linked` (liés sans être concernés), `diverged`, `departed_ref`, `departed_reforme`, `departed_both`, `with_reversion_ref`, `with_reversion_reforme`, `with_aspa_ref`, `with_aspa_reforme`) et **sommes exactes** en `int64` (âges au départ en mois, écarts de date, pensions à la liquidation et cumulées, réversions, Agirc-Arrco, ASPA et total cumulés, jours d'emploi), jamais de moyennes : une moyenne se recalcule exactement à toute agrégation.
 
 ### `paired/by_generation` : incertitude Monte Carlo
 
@@ -150,8 +155,8 @@ Pour une génération g, les deux sexes ensemble (`sex` nul) ou un seul, un indi
 
 | Indicateur | Moyenne |
 | :- | :- |
-| `pension_cumul` | pensions de droit propre cumulées par tête (centimes constants) |
-| `reversion_cumul` | réversions cumulées par tête (centimes constants) |
+| `pension_cumul` | pensions de droit propre du régime général, cumulées par tête (centimes constants) |
+| `reversion_cumul`, `aa_pension_cumul`, `aa_reversion_cumul`, `aspa_cumul`, `total_cumul` | autres cumuls par tête, définis comme dans `paired/individuals` |
 | `jours_emploi` | jours d'emploi par tête |
 | `age_departure_months` | âge au départ, en mois, parmi les partants du scénario |
 | `pension_liq` | pension à la liquidation, parmi les partants du scénario (centimes constants) |
