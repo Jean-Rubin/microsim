@@ -514,7 +514,8 @@ TEST_CASE("Agirc-Arrco : montants natifs = Catala, entrées aléatoires", "[fast
         const NativeBackend natif{b, {}, reforme};
         for (const int annee : {2019, 2024, 2026, 2027, 2030}) {
             INFO("année " << annee);
-            CHECK(executer(natif, Year{annee}) == executer(catala, Year{annee}));
+            // Double parenthèse : clang 19 refuse un std::tuple comme opérande de Catch2.
+            CHECK((executer(natif, Year{annee}) == executer(catala, Year{annee})));
         }
     }
     CHECK(std::get<1>(executer(NativeBackend{b}, Year{2030}))[0] == Cents{1});

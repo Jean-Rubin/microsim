@@ -196,7 +196,7 @@ La tâche 2 ne dépend de rien. Après la tâche 1, les branches 3-4 (moteur) et
     - **Coût à 10⁵ personnes** (natif, 1 thread, deux mesures) : **14,4 et 14,6 s**, dont 0,04 s pour la liquidation et 0,01 s pour le service. Garde-fou : 15 s.
     - **Écarts** : EAD-032 ajouté ; EAD-001 et 015 complétés.
     - **Non-régression** : lignes du régime général identiques (pensions, pensions annuelles, agrégats), aux identifiants de lignes près ; pensions Agirc-Arrco, trois colonnes et deux agrégats de plus ; nouvelle section dans `scenario-defaut.toml`. Rien d'autre ne change.
-    - **Vérification** : dev 260/260, tsan 222/222, release 262/262, Catala 58/58 dans les deux modes. Dépôt non poussé : CI à lancer.
+    - **Vérification** : dev 260/260, tsan 222/222, release 262/262, Catala 58/58 dans les deux modes. CI du 24/12/2026 (tâches 6 à 8 ensemble) : gcc 14 vert, clang 19 en échec de compilation sur un test de la tâche 6, corrigé ensuite ; à relancer.
 
 - [x] **7. Minimum contributif et ressources de la réversion**
   - Famille `minimum_rg` à part, appelée aux seuls départs réels. `LiquidationRg`, son double natif et les essais de départ ne changent pas ; `TauxPlein` ne lit aucun montant.
@@ -222,7 +222,7 @@ La tâche 2 ne dépend de rien. Après la tâche 1, les branches 3-4 (moteur) et
     - **Coût à 10⁵ personnes** (natif, 1 thread, deux mesures) : **14,3 et 14,5 s**, contre 14,2 s à la tâche 6 dans les mêmes conditions ; 0,11 s pour le minimum. Garde-fou : 15 s.
     - **Écarts** : EAD-003 levée ; EAD-033 ajoutée ; EAD-024 réduite, EAD-015 complétée.
     - **Non-régression** : au régime général, une pension de droit propre ne change que de son complément ; réversions en baisse, retardées ou fermées. Une personne a des réversions plus fortes : ouvertes en 2026 au lieu de 2021, après la baisse de ses ressources. Agirc-Arrco, départs et droits : identiques.
-    - **Vérification** : dev 270/270, tsan 232/232, release 272/272, Catala 60/60 dans les deux modes. Dépôt non poussé : CI à lancer.
+    - **Vérification** : dev 270/270, tsan 232/232, release 272/272, Catala 60/60 dans les deux modes. CI du 24/12/2026 (tâches 6 à 8 ensemble) : gcc 14 vert, clang 19 en échec de compilation sur un test de la tâche 6, corrigé ensuite ; à relancer.
 
 - [x] **8. Réversion Agirc-Arrco**
   - Règle : 60 % des droits du défunt, à partir de 55 ans, sans condition de ressources, partage entre conjoint et ex-conjoints ; perte définitive en cas de **remariage**, pas de simple vie en couple.
@@ -244,7 +244,7 @@ La tâche 2 ne dépend de rien. Après la tâche 1, les branches 3-4 (moteur) et
     - **Coût à 10⁵ personnes** (natif, 1 thread, le même jour) : **14,6 à 15,1 s** en trois mesures, contre 14,7 et 14,9 s pour le binaire de la tâche 7. Le surcoût se perd dans le bruit de mesure, mais **le garde-fou de 15 s n'a plus de marge** : appliquer le premier levier de la tâche 12 avant la tâche 10.
     - **Écart** : EAD-034 ajoutée.
     - **Non-régression** : seulement des ajouts (lignes de réversion Agirc-Arrco, colonne `end`, trois agrégats). Toutes les autres valeurs sont identiques, dans la référence comme à 8 000 foyers.
-    - **Vérification** : dev 282/282, tsan 244/244, release 284/284, Catala 72/72 dans les deux modes. Dépôt non poussé : CI à lancer.
+    - **Vérification** : dev 282/282, tsan 244/244, release 284/284, Catala 72/72 dans les deux modes. CI du 24/12/2026 (tâches 6 à 8 ensemble) : gcc 14 vert, clang 19 en échec de compilation sur un test de la tâche 6, corrigé ensuite ; à relancer.
 
 - [ ] **9. ASPA en Catala**
   - Module `legislation/commun/aspa.catala_fr` : 65 ans ; plafond pour une personne seule ou un couple, marié ou non ; allocation égale à la différence entre le plafond et les ressources ; partage entre deux allocataires ; abattement sur les revenus d'activité.
