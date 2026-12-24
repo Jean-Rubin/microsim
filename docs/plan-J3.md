@@ -1,5 +1,7 @@
 # Plan du jalon J3 : Agirc-Arrco et minima
 
+**Jalon clos le 24 décembre 2026** (bilan en fin de fichier). Suite : J4, fonction publique (SPEC.md § 13), plan à écrire.
+
 Référence : SPEC.md § 13. Une tâche correspond à une session Claude Code : `/clear` entre deux tâches. Jalon précédent : [plan-J2.md](plan-J2.md), clos.
 
 Une tâche n'est close que si quatre conditions sont réunies :
@@ -283,7 +285,7 @@ La tâche 2 ne dépend de rien. Après la tâche 1, les branches 3-4 (moteur) et
     - **Audit de la réversion Agirc-Arrco** : fausser une pension y ajoute désormais un écart d'ASPA. Le test le vérifie une fois, puis le met à part.
     - **Écarts** : EAD-035 complétée (réexamen annuel, salaires de l'année écoulée, chômage indemnisé, stock de 2020).
     - **Non-régression** : seules s'ajoutent les colonnes `aspa_in_service` et `aspa_monthly_sum` et la table `allocations.csv`. Pensions, droits, départs et trajectoires identiques, aussi à 10⁵ personnes.
-    - **Vérification** : dev 300/300, tsan 262/262, release 302/302, Catala 82/82 dans les deux modes ; clang 19 : contrôle de syntaxe seulement, sans erreur sur les fichiers modifiés vérifiables. CI à lancer, après autorisation de pousser.
+    - **Vérification** : dev 300/300, tsan 262/262, release 302/302, Catala 82/82 dans les deux modes ; clang 19 : contrôle de syntaxe seulement, sans erreur sur les fichiers modifiés vérifiables. CI verte avec les tâches 11 et 12 (`12a7fb1`).
 
 - [x] **11. Contrefactuel sur le minimum contributif**
   - `scenarios/mico_releve.toml` : montant majoré relevé de 100 € par mois (euros de 2020), pour les pensions prenant effet à compter du 1/1/2028.
@@ -346,9 +348,9 @@ La tâche 2 ne dépend de rien. Après la tâche 1, les branches 3-4 (moteur) et
       Les autres générations ont un écart nul. L'horizon s'arrête en 2070 : à partir de 1980, l'écart ne porte que sur une partie de la retraite. Population synthétique : ce tableau valide la chaîne, il ne chiffre pas une réforme.
     - **Écarts au droit** : aucun nouveau.
     - **Non-régression** : seule la référence de `compare` change. Colonnes ajoutées ; `linked` passe de 0 à 1 pour 29 personnes sur 246, désormais liées par l'ASPA. Toutes les autres valeurs sont identiques.
-    - **Vérification** : dev 305/305, tsan 264/264, release 307/307, Catala 82/82 dans les deux modes ; clang 19 : contrôle de syntaxe des fichiers modifiés. Un premier passage a échoué en dev : le nouveau test exigeait qu'une réversion baisse, ce qui n'arrive pas sur les 10³ personnes de la taille réduite sous sanitizers. La condition n'est plus exigée qu'à la taille de référence, 10⁴. CI de `b543135` : gcc 14 vert, clang 19 en échec de compilation sur un test de cette tâche (comparaison de `std::tuple` dans un `CHECK`, comme à la tâche 6). Corrigé ; les 104 fichiers C++ passent le contrôle de syntaxe de clang 19 avec les en-têtes de gcc 14, ceux de la CI. Le contrôle précédent utilisait ceux de gcc 13, qui acceptent cette écriture.
+    - **Vérification** : dev 305/305, tsan 264/264, release 307/307, Catala 82/82 dans les deux modes ; clang 19 : contrôle de syntaxe des fichiers modifiés. Un premier passage a échoué en dev : le nouveau test exigeait qu'une réversion baisse, ce qui n'arrive pas sur les 10³ personnes de la taille réduite sous sanitizers. La condition n'est plus exigée qu'à la taille de référence, 10⁴. CI de `b543135` : gcc 14 vert, clang 19 en échec de compilation sur un test de cette tâche (comparaison de `std::tuple` dans un `CHECK`, comme à la tâche 6). Corrigé ; les 104 fichiers C++ passent le contrôle de syntaxe de clang 19 avec les en-têtes de gcc 14, ceux de la CI. Le contrôle précédent utilisait ceux de gcc 13, qui acceptent cette écriture. CI verte sur `12a7fb1`.
 
-- [ ] **12. Mesures et clôture**
+- [x] **12. Mesures et clôture**
   - Garde-fou : simulation 2020-2070 à 10⁵ personnes, natif, 1 thread, `TauxPlein`, en **15 s** au plus (10,7 s à la fin de J2). Il laisse la place de `ValeurOption` sous l'objectif de 30 s (SPEC.md § 8.3). `HasardCale` est mesuré à part.
   - Premier levier si besoin : ne pas réexaminer une réversion dont aucune entrée n'a changé, à sorties identiques.
     - *Fait, avant la tâche 10* : **gain faible, 0,3 à 0,4 s** (simulation à 13,9 s, contre 14,1 à 14,5 s le même jour, trois mesures alternées ; réversion de 2,0 à 1,8 s ; 298 787 lignes ramenées à 270 858).
@@ -359,7 +361,7 @@ La tâche 2 ne dépend de rien. Après la tâche 1, les branches 3-4 (moteur) et
     - **Écarté** : ne pas refaire chaque année les demandes trop tôt. Environ 0,1 s à gagner, contre une colonne de plus dans `DroitsReversion`.
     - **Reste** : la marge sous 15 s est d'environ 1 s pour la tâche 10. La famille la plus coûteuse est désormais l'acquisition des points Agirc-Arrco (2,3 s, 1,3 million de lignes, 1,75 µs par ligne contre 0,29 µs pour l'acquisition du régime général) : prochain levier à étudier.
     - **Défauts volontaires** : réduction jamais refaite, majoration non refaite pour une réversion définitive ; tous deux détectés.
-    - **Vérification** : dev 292/292, tsan 254/254, release 294/294, Catala 82/82 dans les deux modes ; fichiers modifiés compilés aussi avec clang 19. CI à lancer.
+    - **Vérification** : dev 292/292, tsan 254/254, release 294/294, Catala 82/82 dans les deux modes ; fichiers modifiés compilés aussi avec clang 19. CI verte avec les tâches 10 à 12 (`12a7fb1`).
   - Critères de J1 appliqués à chaque nouvelle famille ; résultats dans `docs/mesures-catala-J3.md`.
   - Relire le registre des écarts, SPEC.md et README.md.
   - *Fin* : CI verte sur le dernier commit ; bilan de clôture inscrit ici.
@@ -369,15 +371,17 @@ La tâche 2 ne dépend de rien. Après la tâche 1, les branches 3-4 (moteur) et
     - **Levier suivant**, non fait puisque le garde-fou est tenu : un arrondi de la valeur d'achat du point est refait à chaque ligne, alors qu'il ne dépend que de l'année.
     - **Profil `perf`** : `scripts/perf-buckets.py` ignorait les modules Catala de J3 ; il les compte et donne la part de l'adaptateur par famille (17 % au plus, pour un seuil de 1/3).
     - **Relecture** : SPEC.md § 7.3, 8.3 et 9 (personnes liées), README.md, EAD-015 (une phrase contredisait les barèmes de J3).
-    - **Reste** : une CI verte ; clang 19 échouait sur `b543135` (tâche 11).
+    - **CI** : verte sur `12a7fb1`, six jobs ; clang 19 échouait sur `b543135` (tâche 11).
 
-## Bilan de clôture (24 décembre 2026, sous réserve de la CI)
+## Clôture du jalon (24 décembre 2026)
 
-Critère de SPEC.md § 13 :
+**J3 est clos.** Critère de SPEC.md § 13 :
 
 - **cas types** : Agirc-Arrco (acquisition 6, liquidation 6, réversion 12), minimum contributif (17), ASPA (10), verts en Catala (interprété et C) et en C++ ;
 - **registre des écarts** à jour : EAD-031 à EAD-035 ajoutées, EAD-003 levée, EAD-024 réduite ;
 - **contrefactuel apparié sur le minimum contributif** : tâche 11, gain net moyen de 567 € par personne, 4 % du gain repris par l'ASPA et les réversions, personnes ni concernées ni liées toutes identiques.
+
+CI verte sur `12a7fb1` (run 51617903326) : GCC 14 et Clang 19 × dev, tsan et release. Le commit de clôture ne change que de la documentation.
 
 Points laissés à la suite :
 
