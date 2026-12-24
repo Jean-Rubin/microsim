@@ -44,6 +44,10 @@ public:
     /// ligne sort du domaine de la règle lui est confié en entier.
     [[nodiscard]] BatchResult service_agirc_arrco(Year annee, const ServiceAgircArrcoIn& in,
                                                   const ServiceAgircArrcoOut& out) const;
+    /// Déléguée à Catala : une ligne par départ.
+    [[nodiscard]] BatchResult minimum_rg(const MinimumRgIn& in, const MinimumRgOut& out) const {
+        return catala_.minimum_rg(in, out);
+    }
     /// Déléguée au backend Catala.
     [[nodiscard]] BatchResult enfants_rg(const EnfantsRgIn& in, const EnfantsRgOut& out) const {
         return catala_.enfants_rg(in, out);

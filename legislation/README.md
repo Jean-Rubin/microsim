@@ -14,22 +14,24 @@ legislation/
     reversion_minimum.csv      minimum annuel de la réversion, par date d'effet, 2013-2026
     reversion_plafond_majoration.csv  plafond trimestriel de la majoration de 11,1 %, idem
                                (valeur à la date, et non à l'année : revalorisations en cours d'année)
-    minimum_contributif.csv    montants annuels, simple et majoré, idem (pas encore chargé)
-    minimum_contributif_plafond.csv  plafond mensuel des pensions personnelles, idem (pas encore chargé)
+    minimum_contributif.csv    montants annuels, simple et majoré, idem
+    minimum_contributif_plafond.csv  plafond mensuel des pensions personnelles, idem
     aspa.csv                   montants annuels, seul et couple, idem (pas encore chargé)
     agirc_arrco_valeur_achat.csv  valeur d'achat du point, par date d'effet, depuis 2019
     agirc_arrco_*.csv          autres séries : valeur de service du point, plafond de la majoration
-                               pour enfants, depuis 2019 (pas encore chargées)
+                               pour enfants, depuis 2019
   regime_general/       régime général simplifié (tâche 8)
     rg_parametres.catala_fr    AOD, durée requise, âge d'annulation par génération et date d'effet
     rg_acquisition.catala_fr   bilan annuel : trimestres cotisés et assimilés, salaire porté au compte
     rg_enfants.catala_fr       trimestres de maternité et d'éducation, par parent et par enfant
     rg_liquidation.catala_fr   SAM, taux, décote, surcote, proratisation, montant
+    rg_minimum.catala_fr       minimum contributif : complément, plafond des pensions personnelles
     rg_reversion.catala_fr     réversion : ouverture, ressources, montant, majorations, dernière révision
     rg_service.catala_fr       revalorisation annuelle des pensions servies
     tests/                     cas types Clerk
   agirc_arrco/          retraite complémentaire du privé (J3)
     aa_acquisition.catala_fr   bilan annuel : assiettes et points des deux tranches
+    aa_liquidation.catala_fr   anticipation, majoration pour enfants, valeur du point, montant mensuel
     tests/                     cas types Clerk
   fonction_publique/    (J4)
   commun/               (minima, dates)

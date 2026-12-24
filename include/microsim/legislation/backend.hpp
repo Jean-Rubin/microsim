@@ -118,6 +118,29 @@ struct ServiceAgircArrcoOut {
     std::span<Cents> pension_sans_majoration_ni_minoration;
 };
 
+// --- Minimum contributif (Rg_minimum ; J3, tâche 7) ---------------------------
+//
+// Complément de la pension du régime général, à sa date d'effet (L. 351-10 CSS). Une
+// ligne par départ, après les pensions des deux régimes : la complémentaire compte dans
+// le plafond. Le complément est nul avec une décote, ou au-dessus du minimum.
+
+struct MinimumRgIn {
+    std::span<const PersonId> person;
+    std::span<const Date> date_effet;
+    std::span<const Cents> pension_base;             ///< mensuelle, sans surcote ni majoration
+    std::span<const Cents> pension_complementaire;   ///< mensuelle, majorations comprises
+    std::span<const Trimestres> trimestres_decote;
+    std::span<const Trimestres> duree_assurance;
+    std::span<const Trimestres> duree_requise;
+    std::span<const Trimestres> trimestres_cotises;  ///< de toute la carrière
+    std::span<const NombreEnfants> nombre_enfants_eus;
+};
+
+struct MinimumRgOut {
+    std::span<Cents> complement;        ///< mensuel, sans majoration pour enfants
+    std::span<Cents> complement_servi;  ///< avec elle : ce qui s'ajoute à la pension
+};
+
 // --- Régime général : trimestres pour enfants ------------------------------------
 
 /// Place d'un parent auprès d'un enfant, pour l'attribution des trimestres
@@ -345,6 +368,14 @@ struct ReformeRg {
     std::optional<Taux> abattement_activite_reversion;                ///< 30 % (R. 353-1)
     std::optional<Taux> taux_majoration_reversion;                    ///< 11,1 % (D. 353-4)
 
+    // Minimum contributif. Ces leviers ne visent que les pensions prenant effet à
+    // compter de `minimum_effet_a_partir_du` (absente : toutes).
+    std::optional<Date> minimum_effet_a_partir_du;
+    std::optional<Taux> coefficient_minimum_simple;   ///< multiplie le montant simple (1)
+    std::optional<Taux> coefficient_minimum_majore;   ///< multiplie le montant majoré (1)
+    std::optional<Trimestres> seuil_minimum_majore;   ///< 120 trimestres cotisés (D. 351-2-2)
+    std::optional<Taux> coefficient_plafond_minimum;  ///< multiplie le plafond des pensions (1)
+
     // Service.
     std::optional<Taux> sous_indexation;  ///< points retranchés au coefficient de revalorisation (0)
 
@@ -390,13 +421,14 @@ concept LegislationBackend =
              const AcquisitionAgircArrcoIn& aa_in, const AcquisitionAgircArrcoOut& aa_out,
              const LiquidationAgircArrcoIn& laa_in, const LiquidationAgircArrcoOut& laa_out,
              const ServiceAgircArrcoIn& saa_in, const ServiceAgircArrcoOut& saa_out,
-             const EnfantsRgIn& enf_in, const EnfantsRgOut& enf_out, const LiquidationRgIn& liq_in,
+             const MinimumRgIn& min_in, const MinimumRgOut& min_out, const EnfantsRgIn& enf_in, const EnfantsRgOut& enf_out, const LiquidationRgIn& liq_in,
              const LiquidationRgOut& liq_out, const ReversionRgIn& rev_in, const ReversionRgOut& rev_out,
              const ServiceRgIn& srv_in, const ServiceRgOut& srv_out) {
         { b.acquisition_rg(annee, acq_in, acq_out) } -> std::same_as<BatchResult>;
         { b.acquisition_agirc_arrco(annee, aa_in, aa_out) } -> std::same_as<BatchResult>;
         { b.liquidation_agirc_arrco(laa_in, laa_out) } -> std::same_as<BatchResult>;
         { b.service_agirc_arrco(annee, saa_in, saa_out) } -> std::same_as<BatchResult>;
+        { b.minimum_rg(min_in, min_out) } -> std::same_as<BatchResult>;
         { b.enfants_rg(enf_in, enf_out) } -> std::same_as<BatchResult>;
         { b.liquidation_rg(liq_in, liq_out) } -> std::same_as<BatchResult>;
         { b.reversion_rg(rev_in, rev_out) } -> std::same_as<BatchResult>;
@@ -425,6 +457,9 @@ public:
           }},
           service_aa_{[](const void* b, Year a, const ServiceAgircArrcoIn& in, const ServiceAgircArrcoOut& out) {
               return static_cast<const B*>(b)->service_agirc_arrco(a, in, out);
+          }},
+          minimum_{[](const void* b, const MinimumRgIn& in, const MinimumRgOut& out) {
+              return static_cast<const B*>(b)->minimum_rg(in, out);
           }},
           enfants_{[](const void* b, const EnfantsRgIn& in, const EnfantsRgOut& out) {
               return static_cast<const B*>(b)->enfants_rg(in, out);
@@ -455,6 +490,9 @@ public:
                                                   const ServiceAgircArrcoOut& out) const {
         return service_aa_(backend_, annee, in, out);
     }
+    [[nodiscard]] BatchResult minimum_rg(const MinimumRgIn& in, const MinimumRgOut& out) const {
+        return minimum_(backend_, in, out);
+    }
     [[nodiscard]] BatchResult enfants_rg(const EnfantsRgIn& in, const EnfantsRgOut& out) const {
         return enfants_(backend_, in, out);
     }
@@ -474,6 +512,7 @@ private:
     BatchResult (*acquisition_aa_)(const void*, Year, const AcquisitionAgircArrcoIn&, const AcquisitionAgircArrcoOut&);
     BatchResult (*liquidation_aa_)(const void*, const LiquidationAgircArrcoIn&, const LiquidationAgircArrcoOut&);
     BatchResult (*service_aa_)(const void*, Year, const ServiceAgircArrcoIn&, const ServiceAgircArrcoOut&);
+    BatchResult (*minimum_)(const void*, const MinimumRgIn&, const MinimumRgOut&);
     BatchResult (*enfants_)(const void*, const EnfantsRgIn&, const EnfantsRgOut&);
     BatchResult (*liquidation_)(const void*, const LiquidationRgIn&, const LiquidationRgOut&);
     BatchResult (*reversion_)(const void*, const ReversionRgIn&, const ReversionRgOut&);

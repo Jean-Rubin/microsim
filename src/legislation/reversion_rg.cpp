@@ -369,7 +369,8 @@ private:
             l.derniere_pension = propre->effet;
         }
         if (propre != nullptr) {
-            l.pensions_trimestre = propre->montants.total * mois_servis(*propre, x, months{3});
+            l.pensions_trimestre =
+                (propre->montants.total + propre->agirc_arrco.total) * mois_servis(*propre, x, months{3});
         }
         return l;
     }
@@ -404,14 +405,16 @@ private:
         return total;
     }
 
-    /// Pension personnelle retenue dans les ressources : sans la majoration de 10 %.
+    /// Pensions personnelles retenues dans les ressources, de base et complémentaire : sans
+    /// la majoration de 10 %, mais avec le complément du minimum contributif.
     [[nodiscard]] Cents pension_retenue(PersonId p, Date x, months m) const noexcept {
         const PensionPropreRg* pension = propres_.de(p);
         if (pension == nullptr) {
             return Cents{0};
         }
         const MontantsPensionRg& q = pension->montants;
-        return std::min(q.total, q.base + q.surcote) * mois_servis(*pension, x, m);
+        return (std::min(q.total, q.base + q.surcote + q.minimum) + pension->agirc_arrco.base) *
+               mois_servis(*pension, x, m);
     }
 
     /// Ressources de p, et de son ménage, dans les `m` mois qui précèdent x (R. 353-1).

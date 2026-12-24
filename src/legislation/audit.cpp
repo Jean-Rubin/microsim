@@ -160,6 +160,7 @@ public:
         ResultatLiquidations liquidations = liquider_droits_propres(ctx, faits, departs);
         for (const PensionsLiquidees& x : liquidations.pensions) {
             montants_.push_back(x.rg);
+            complementaires_.push_back(x.agirc_arrco.value_or(PensionAgircArrcoLiquidee{}));
         }
         return std::move(liquidations.echecs);
     }
@@ -176,7 +177,9 @@ public:
         PensionsPropresRg propres{pop_.size<Persons>()};
         for (std::size_t i = 0; i < rows_.size(); ++i) {
             if (year_of(start(rows_[i])) <= t) {
-                propres.ajouter(person(rows_[i]), PensionPropreRg{start(rows_[i]), montants_[i]});
+                propres.ajouter(person(rows_[i]), PensionPropreRg{.effet = start(rows_[i]),
+                                                                  .montants = montants_[i],
+                                                                  .agirc_arrco = complementaires_[i].montants});
             }
         }
         return propres;
@@ -186,19 +189,33 @@ public:
     [[nodiscard]] BatchResult revaloriser(const ContexteRg& ctx, Year t) {
         const Date jan1 = first_day_of(t);
         LotServiceRg srv;
+        LotServiceAgircArrco aa;
         std::vector<std::size_t> idx;
+        std::vector<std::size_t> idx_aa;
         for (std::size_t i = 0; i < rows_.size(); ++i) {
             const PersonId p = person(rows_[i]);
             if (start(rows_[i]) < jan1 && vivant_le(pop_.get<persons::DeathDate>()[p], jan1)) {
                 srv.ajouter(p, montants_[i], start(rows_[i]));
                 idx.push_back(i);
+                if (complementaires_[i].pension.points > CentiPoints{0}) {
+                    aa.ajouter(p, complementaires_[i].pension);
+                    idx_aa.push_back(i);
+                }
             }
         }
-        BatchResult e = srv.executer(ctx, t);
+        if (BatchResult e = srv.executer(ctx, t); !e) {
+            return e;
+        }
+        if (BatchResult e = aa.executer(ctx, t); !e) {
+            return e;
+        }
         for (std::size_t k = 0; k < idx.size(); ++k) {
             montants_[idx[k]] = srv.montants(k);
         }
-        return e;
+        for (std::size_t k = 0; k < idx_aa.size(); ++k) {
+            complementaires_[idx_aa[k]].montants = aa.montants(k);
+        }
+        return {};
     }
 
 private:
@@ -208,6 +225,7 @@ private:
     const Population& pop_;
     std::vector<PensionId> rows_;
     std::vector<MontantsPensionRg> montants_;
+    std::vector<PensionAgircArrcoLiquidee> complementaires_;  ///< sans point : pas de pension
 };
 
 /// Rejoue les droits à réversion depuis le premier décès et les compare aux tables.
@@ -422,6 +440,7 @@ std::vector<AuditFinding> audit_legislation(const Population& pop, const Context
     const auto pn_base = pop.get<pensions::BaseAmount>();
     const auto pn_surcote = pop.get<pensions::SurcoteAmount>();
     const auto pn_base_taux_plein = pop.get<pensions::BaseAmountTauxPlein>();
+    const auto pn_minimum = pop.get<pensions::MinimumAmount>();
     const auto pn_amount_at_start = pop.get<pensions::AmountAtStart>();
     std::vector<PensionId> pensions;
     std::vector<unsigned char> failed(n, 0);
@@ -497,7 +516,8 @@ std::vector<AuditFinding> audit_legislation(const Population& pop, const Context
         if (m.total != pn_amount[r]) {
             out.push_back({AuditKind::PensionMismatch, p, year_of(pn_start[r])});
         }
-        if (m.base != pn_base[r] || m.surcote != pn_surcote[r] || m.base_taux_plein != pn_base_taux_plein[r]) {
+        if (m.base != pn_base[r] || m.surcote != pn_surcote[r] || m.base_taux_plein != pn_base_taux_plein[r] ||
+            m.minimum != pn_minimum[r]) {
             out.push_back({AuditKind::PensionComponentsMismatch, p, year_of(pn_start[r])});
         }
     }

@@ -108,6 +108,16 @@ backend = "catala"
 # abattement_activite_reversion =
 # réversion : majoration à l'âge du taux plein automatique, cent-millièmes (11,1 % = 11100) — entier (cent-millièmes) (facultatif)
 # taux_majoration_reversion =
+# leviers du minimum contributif : pensions prenant effet à compter de cette date, un 1er janvier, après T0 (obligatoire avec l'un d'eux) — date (AAAA-MM-JJ) (facultatif)
+# minimum_effet_a_partir_du =
+# minimum contributif : multiplie le montant simple, cent-millièmes (inchangé = 100000) — entier (cent-millièmes) (facultatif)
+# coefficient_minimum_simple =
+# minimum contributif : multiplie le montant majoré, cent-millièmes (inchangé = 100000) — entier (cent-millièmes) (facultatif)
+# coefficient_minimum_majore =
+# minimum contributif : trimestres cotisés ouvrant le montant majoré (D. 351-2-2 : 120) — entier (trimestres) (facultatif)
+# seuil_minimum_majore =
+# minimum contributif : multiplie le plafond des pensions personnelles, cent-millièmes (inchangé = 100000) — entier (cent-millièmes) (facultatif)
+# coefficient_plafond_minimum =
 # points retranchés au coefficient de revalorisation, cent-millièmes — entier (cent-millièmes) (facultatif)
 # sous_indexation =
 

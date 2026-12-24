@@ -860,6 +860,19 @@ void check_scenario(const Scenario& s, ScenarioErrors& errors) {
     }
     check_effet(kEffetReversion, rf.reversion_effet_a_partir_du,
                 "le rejeu ouvre les réversions de T0 avec le droit en vigueur");
+    // Réforme du minimum contributif (J3, tâche 7) : même règle.
+    constexpr std::string_view kEffetMinimum = "legislation.reforme_rg.minimum_effet_a_partir_du";
+    const bool leviers_minimum = rf.coefficient_minimum_simple || rf.coefficient_minimum_majore ||
+                                 rf.seuil_minimum_majore || rf.coefficient_plafond_minimum;
+    if (leviers_minimum && !rf.minimum_effet_a_partir_du) {
+        err(ScenarioErrorKind::MissingKey, std::string{kEffetMinimum},
+            "date d'effet de la réforme du minimum contributif (obligatoire avec un de ses leviers)");
+    }
+    if (!leviers_minimum && rf.minimum_effet_a_partir_du) {
+        err(ScenarioErrorKind::MissingKey, "legislation.reforme_rg.coefficient_minimum_majore",
+            "au moins un levier du minimum contributif (la date d'effet est donnée seule)");
+    }
+    check_effet(kEffetMinimum, rf.minimum_effet_a_partir_du, "le rejeu liquide les pensions de T0 avec le droit en vigueur");
     // Réforme de l'Agirc-Arrco (J3, tâche 6) : même règle, une date pour tous ses leviers.
     const legislation::ReformeAgircArrco& aa = s.legislation.reforme_agirc_arrco;
     constexpr std::string_view kEffetAgircArrco = "legislation.reforme_agirc_arrco.effet_a_partir_du";

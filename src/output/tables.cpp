@@ -281,6 +281,7 @@ template <> inline constexpr std::string_view column_name<pensions::AmountAtStar
 template <> inline constexpr std::string_view column_name<pensions::BaseAmount> = "base_amount";
 template <> inline constexpr std::string_view column_name<pensions::SurcoteAmount> = "surcote_amount";
 template <> inline constexpr std::string_view column_name<pensions::BaseAmountTauxPlein> = "base_amount_taux_plein";
+template <> inline constexpr std::string_view column_name<pensions::MinimumAmount> = "minimum_amount";
 template <> inline constexpr std::string_view column_name<pensions::Points> = "points";
 template <> inline constexpr std::string_view column_name<pensions::Coefficient> = "coefficient";
 template <> inline constexpr std::string_view column_name<pensions::PointsMajoration> = "points_majoration";

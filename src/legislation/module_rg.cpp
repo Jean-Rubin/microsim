@@ -91,10 +91,18 @@ void reversion(V v, const ContexteRg& ctx, Year t, const EpisodeColumns& ep,
         const auto base = v.read<pensions::BaseAmount>();
         const auto surcote = v.read<pensions::SurcoteAmount>();
         const auto base_taux_plein = v.read<pensions::BaseAmountTauxPlein>();
+        const auto minimum = v.read<pensions::MinimumAmount>();
         for (const PensionId r : v.rows<Pensions>()) {
-            if (regime[r] == Regime::Rg && kind[r] == PensionKind::DroitPropre) {
-                propres.ajouter(person[r], PensionPropreRg{start[r], MontantsPensionRg{amount[r], base[r], surcote[r],
-                                                                                       base_taux_plein[r]}});
+            if (kind[r] != PensionKind::DroitPropre) {
+                continue;
+            }
+            if (regime[r] == Regime::Rg) {
+                propres.ajouter(person[r], PensionPropreRg{.effet = start[r],
+                                                           .montants = {amount[r], base[r], surcote[r],
+                                                                        base_taux_plein[r], minimum[r]}});
+            } else if (regime[r] == Regime::AgircArrco) {
+                // Sa ligne suit celle du régime général, à la même date d'effet.
+                propres.ajouter_agirc_arrco(person[r], MontantsAgircArrco{amount[r], base[r], base_taux_plein[r]});
             }
         }
     }
@@ -201,13 +209,15 @@ void reversion(V v, const ContexteRg& ctx, Year t, const EpisodeColumns& ep,
                                Field<pensions::AmountAtStart>{d.pension_a_l_effet},
                                Field<pensions::BaseAmount>{d.montant}, Field<pensions::SurcoteAmount>{Cents{0}},
                                Field<pensions::BaseAmountTauxPlein>{d.montant},
+                               Field<pensions::MinimumAmount>{Cents{0}},
                                Field<pensions::Points>{CentiPoints{0}}, Field<pensions::Coefficient>{Taux{0}},
                                Field<pensions::PointsMajoration>{CentiPoints{0}});
         }
     }
 }
 
-/// Pensions de droit propre d'un départ : régime général, puis Agirc-Arrco.
+/// Pensions de droit propre d'un départ : régime général, puis Agirc-Arrco. La réversion
+/// compte sur cet ordre des lignes.
 void ajouter_pensions(V v, const PensionsLiquidees& x) {
     v.append<Pensions>(Field<pensions::Person>{x.person}, Field<pensions::Regime>{Regime::Rg},
                        Field<pensions::Kind>{PensionKind::DroitPropre}, Field<pensions::Origin>{x.person},
@@ -215,6 +225,7 @@ void ajouter_pensions(V v, const PensionsLiquidees& x) {
                        Field<pensions::AmountAtStart>{x.rg.total}, Field<pensions::BaseAmount>{x.rg.base},
                        Field<pensions::SurcoteAmount>{x.rg.surcote},
                        Field<pensions::BaseAmountTauxPlein>{x.rg.base_taux_plein},
+                       Field<pensions::MinimumAmount>{x.rg.minimum},
                        Field<pensions::Points>{CentiPoints{0}}, Field<pensions::Coefficient>{Taux{0}},
                        Field<pensions::PointsMajoration>{CentiPoints{0}});
     if (x.agirc_arrco) {
@@ -226,6 +237,7 @@ void ajouter_pensions(V v, const PensionsLiquidees& x) {
                            Field<pensions::AmountAtStart>{m.total}, Field<pensions::BaseAmount>{m.base},
                            Field<pensions::SurcoteAmount>{Cents{0}},
                            Field<pensions::BaseAmountTauxPlein>{m.base_taux_plein},
+                           Field<pensions::MinimumAmount>{Cents{0}},
                            Field<pensions::Points>{p.points}, Field<pensions::Coefficient>{p.coefficient},
                            Field<pensions::PointsMajoration>{p.majoration});
     }
@@ -384,6 +396,7 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
     auto base = v.write<pensions::BaseAmount>();
     auto surcote = v.write<pensions::SurcoteAmount>();
     auto base_taux_plein = v.write<pensions::BaseAmountTauxPlein>();
+    auto minimum = v.write<pensions::MinimumAmount>();
     std::vector<PensionId> rows;
     LotServiceRg srv;
     for (const PensionId r : v.rows<Pensions>()) {
@@ -391,7 +404,7 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
         if (pn_regime[r] == Regime::Rg && pn_kind[r] == PensionKind::DroitPropre && pn_start[r] < annee.fin &&
             vivant_le(death[p], annee.fin)) {
             rows.push_back(r);
-            srv.ajouter(p, MontantsPensionRg{amount[r], base[r], surcote[r], base_taux_plein[r]}, pn_start[r]);
+            srv.ajouter(p, MontantsPensionRg{amount[r], base[r], surcote[r], base_taux_plein[r], minimum[r]}, pn_start[r]);
         }
     }
     const Year suivante = t + std::chrono::years{1};
@@ -404,6 +417,7 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
             base[rows[i]] = m.base;
             surcote[rows[i]] = m.surcote;
             base_taux_plein[rows[i]] = m.base_taux_plein;
+            minimum[rows[i]] = m.minimum;
         }
     }
     service_agirc_arrco(v, ctx, t);

@@ -171,7 +171,8 @@ std::optional<Date> first_legislation_difference(const Population& ra, std::span
                           pop.get<pensions::Origin>()[r],
                           pop.get<pensions::AmountAtStart>()[r], pop.get<pensions::MonthlyAmount>()[r],
                           pop.get<pensions::BaseAmount>()[r], pop.get<pensions::SurcoteAmount>()[r],
-                          pop.get<pensions::BaseAmountTauxPlein>()[r], pop.get<pensions::Points>()[r],
+                          pop.get<pensions::BaseAmountTauxPlein>()[r], pop.get<pensions::MinimumAmount>()[r],
+                          pop.get<pensions::Points>()[r],
                           pop.get<pensions::Coefficient>()[r], pop.get<pensions::PointsMajoration>()[r]};
     };
     const std::size_t np = std::min(pa.size(), pb.size());

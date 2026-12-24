@@ -198,7 +198,7 @@ La tâche 2 ne dépend de rien. Après la tâche 1, les branches 3-4 (moteur) et
     - **Non-régression** : lignes du régime général identiques (pensions, pensions annuelles, agrégats), aux identifiants de lignes près ; pensions Agirc-Arrco, trois colonnes et deux agrégats de plus ; nouvelle section dans `scenario-defaut.toml`. Rien d'autre ne change.
     - **Vérification** : dev 260/260, tsan 222/222, release 262/262, Catala 58/58 dans les deux modes. Dépôt non poussé : CI à lancer.
 
-- [ ] **7. Minimum contributif et ressources de la réversion**
+- [x] **7. Minimum contributif et ressources de la réversion**
   - Famille `minimum_rg` à part, appelée aux seuls départs réels. `LiquidationRg`, son double natif et les essais de départ ne changent pas ; `TauxPlein` ne lit aucun montant.
   - Règle : taux plein requis ; montant simple, ou majoré à partir de 120 trimestres cotisés ; prorata de la durée ; complément réduit quand le total des pensions personnelles dépasse le plafond.
   - Nouvelle colonne `pensions::MinimumAmount` (le complément), revalorisée avec les autres montants. La base de la réversion reste **avant** minimum : `BaseAmount` ne change pas.
@@ -209,6 +209,20 @@ La tâche 2 ne dépend de rien. Après la tâche 1, les branches 3-4 (moteur) et
     - pension identique au centime quand il n'y a pas de complément ;
     - cas type de réversion réduite par une pension Agirc-Arrco, et un autre par un minimum contributif ;
     - EAD-003 levée ; EAD-024 réduite au patrimoine, à la période retenue et à la répartition ; effet sur le nombre de réversions noté ici.
+  - *Notes* :
+    - **Règle** (`legislation/regime_general/rg_minimum.catala_fr`) : 17 cas types. Deux résultats : le complément, et ce qui s'ajoute à la pension servie (× 1,1 avec trois enfants). `LiquidationRg` et son double natif ne changent pas.
+    - **Enchaînement** : troisième étape de `liquider_droits_propres`, donc module, audit et réversion ensemble. Les trimestres cotisés sont sommés sur la carrière.
+    - **Colonne `pensions::MinimumAmount`** : complément sans majoration, revalorisé ; compris dans `MonthlyAmount` et `AmountAtStart`, absent de `BaseAmount`. Invariant 133.
+    - **Barèmes** : projetés depuis 2024 par une seule multiplication ; 7 489,73, 8 951,87 et 1 164,37 € retrouvés pour 2020.
+    - **Leviers** : des **coefficients** sur les deux montants et sur le plafond, plutôt que des euros : ils suivent la projection sans conversion. Pour la tâche 11, + 100 € par mois en euros de 2020 sur le montant majoré (745,99 €) s'écrit `coefficient_minimum_majore = 113405`. Le plafond n'est pas relevé d'office : une partie du gain sera écrêtée.
+    - **Ressources de la réversion** : complément et pension Agirc-Arrco comptés pour le bénéficiaire et pour son partenaire, sans majoration pour enfants. La pension Agirc-Arrco compte aussi, avec ses majorations, dans le plafond de la majoration de 11,1 %.
+    - **Effet mesuré** (8 000 foyers, 2020-2070, mêmes tirages) : réversions ouvertes **− 17,5 %** (5 497 → 4 534, reconstitution de T0 comprise) ; en service au 1/1/2071 − 14,4 % ; montant mensuel − 25,6 %. Le minimum concerne 6 % des départs simulés (790 sur 13 291), pour 167 € par mois en moyenne ; masse des pensions du régime général + 0,4 %. Population synthétique : ces parts ne sont pas des prévisions.
+    - **Une complémentaire plus basse augmente le minimum et les réversions** : la réforme du point de la tâche 6 a donc maintenant des effets sur le régime général (testé). À reprendre dans le champ de la tâche 11.
+    - **Défauts volontaires** : complément oublié dans les ressources, complément non revalorisé ; tous deux détectés.
+    - **Coût à 10⁵ personnes** (natif, 1 thread, deux mesures) : **14,3 et 14,5 s**, contre 14,2 s à la tâche 6 dans les mêmes conditions ; 0,11 s pour le minimum. Garde-fou : 15 s.
+    - **Écarts** : EAD-003 levée ; EAD-033 ajoutée ; EAD-024 réduite, EAD-015 complétée.
+    - **Non-régression** : au régime général, une pension de droit propre ne change que de son complément ; réversions en baisse, retardées ou fermées. Une personne a des réversions plus fortes : ouvertes en 2026 au lieu de 2021, après la baisse de ses ressources. Agirc-Arrco, départs et droits : identiques.
+    - **Vérification** : dev 270/270, tsan 232/232, release 272/272, Catala 60/60 dans les deux modes. Dépôt non poussé : CI à lancer.
 
 - [ ] **8. Réversion Agirc-Arrco**
   - Règle : 60 % des droits du défunt, à partir de 55 ans, sans condition de ressources, partage entre conjoint et ex-conjoints ; perte définitive en cas de **remariage**, pas de simple vie en couple.

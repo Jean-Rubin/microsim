@@ -161,6 +161,9 @@ enum class InvariantId : std::uint16_t {
     // Cohérence avec les droits : validate_droits seulement.
     PensionAgircArrcoMissing = 131,  // pension RG d'une personne qui a des points, sans pension AA à la même date
     PensionAgircArrcoWithoutDroits = 132,  // sans pension RG à la même date, ou points différents des droits
+    /// Complément du minimum contributif négatif, supérieur au montant servi, ou ailleurs
+    /// que sur un droit propre du régime général.
+    PensionMinimumInconsistent = 133,
 };
 
 /// Liste exhaustive des invariants, dans l'ordre des valeurs.
@@ -244,6 +247,7 @@ inline constexpr std::array kAllInvariants{
     InvariantId::DroitsAgircArrcoMissingYear,
     InvariantId::DroitsAgircArrcoOutsideHistory,
     InvariantId::PensionPointsInconsistent,
+    InvariantId::PensionMinimumInconsistent,
     InvariantId::PensionAgircArrcoMissing,
     InvariantId::PensionAgircArrcoWithoutDroits,
 };

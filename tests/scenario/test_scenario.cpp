@@ -80,7 +80,7 @@ TEST_CASE("descripteurs : chaque membre de chaque structure est décrit", "[fast
         double b = 0;
     };
     STATIC_CHECK(scenario::detail::aggregate_field_count<Two>() == 2);
-    STATIC_CHECK(scenario::detail::aggregate_field_count<legislation::ReformeRg>() == 30);  // tout en std::optional
+    STATIC_CHECK(scenario::detail::aggregate_field_count<legislation::ReformeRg>() == 35);  // tout en std::optional
     STATIC_CHECK(scenario::detail::aggregate_field_count<legislation::ReformeAgircArrco>() == 6);
     STATIC_CHECK(fully_described<Scenario>());
     STATIC_CHECK(fully_described<EngineParams>());
@@ -353,6 +353,27 @@ TEST_CASE("réforme de la réversion : leviers et date d'effet (J2, tâche 8)", 
                     kPrefixe + "plafond_ressources_reversion"));
     CHECK(has_error(resolve_err(f, {kPrefixe + "plafond_ressources_reversion=\"non\"", kEffetKey + "=2028-01-01"}),
                     ScenarioErrorKind::InvalidValue, kPrefixe + "plafond_ressources_reversion"));
+}
+
+TEST_CASE("réforme du minimum contributif : leviers et date d'effet (J3, tâche 7)", "[fast][scenario]") {
+    const TempDir dir;
+    const auto f = dir.write("s.toml", "name = \"x\"\n" + required_keys());
+    const std::string kPrefixe = "legislation.reforme_rg.";
+    const std::string kEffetKey = kPrefixe + "minimum_effet_a_partir_du";
+    const std::string kMajore = kPrefixe + "coefficient_minimum_majore=113405";
+
+    const auto ok = resolve_ok(f, {kMajore, kEffetKey + "=2028-01-01"});
+    CHECK(ok.scenario.legislation.reforme_rg.coefficient_minimum_majore == Taux{113'405});
+    for (const char* levier : {"coefficient_minimum_simple=110000", "coefficient_minimum_majore=110000",
+                               "seuil_minimum_majore=100", "coefficient_plafond_minimum=110000"}) {
+        CAPTURE(levier);
+        CHECK(has_error(resolve_err(f, {kPrefixe + levier}), ScenarioErrorKind::MissingKey, kEffetKey));
+        static_cast<void>(resolve_ok(f, {kPrefixe + levier, kEffetKey + "=2021-01-01"}));  // REQUIRE interne
+    }
+    CHECK(has_error(resolve_err(f, {kMajore, kEffetKey + "=2028-07-01"}), ScenarioErrorKind::InvalidValue, kEffetKey));
+    CHECK(has_error(resolve_err(f, {kMajore, kEffetKey + "=2020-01-01"}), ScenarioErrorKind::InvalidValue, kEffetKey));
+    CHECK(has_error(resolve_err(f, {kEffetKey + "=2028-01-01"}), ScenarioErrorKind::MissingKey,
+                    kPrefixe + "coefficient_minimum_majore"));
 }
 
 TEST_CASE("réforme de l'Agirc-Arrco : leviers et date d'effet (J3, tâche 6)", "[fast][scenario]") {

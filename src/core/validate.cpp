@@ -112,6 +112,7 @@ std::string_view invariant_name(InvariantId id) noexcept {
         case InvariantId::DroitsAgircArrcoBeforeReplay: return "DroitsAgircArrcoBeforeReplay";
         case InvariantId::DroitsAgircArrcoMissingYear: return "DroitsAgircArrcoMissingYear";
         case InvariantId::DroitsAgircArrcoOutsideHistory: return "DroitsAgircArrcoOutsideHistory";
+        case InvariantId::PensionMinimumInconsistent: return "PensionMinimumInconsistent";
         case InvariantId::PensionPointsInconsistent: return "PensionPointsInconsistent";
         case InvariantId::PensionAgircArrcoMissing: return "PensionAgircArrcoMissing";
         case InvariantId::PensionAgircArrcoWithoutDroits: return "PensionAgircArrcoWithoutDroits";
@@ -185,6 +186,7 @@ ViolationEntity entity_of(InvariantId id) noexcept {
         case InvariantId::PensionOriginRef:
         case InvariantId::PensionOriginMismatch:
         case InvariantId::ReversionWithoutDroit:
+        case InvariantId::PensionMinimumInconsistent:
         case InvariantId::PensionPointsInconsistent:
         case InvariantId::PensionAgircArrcoMissing:
         case InvariantId::PensionAgircArrcoWithoutDroits:
@@ -742,6 +744,7 @@ private:
         const auto base = tbl.get<pensions::BaseAmount>();
         const auto surcote = tbl.get<pensions::SurcoteAmount>();
         const auto base_taux_plein = tbl.get<pensions::BaseAmountTauxPlein>();
+        const auto minimum = tbl.get<pensions::MinimumAmount>();
         const auto points = tbl.get<pensions::Points>();
         const auto coefficient = tbl.get<pensions::Coefficient>();
         const auto majoration = tbl.get<pensions::PointsMajoration>();
@@ -788,6 +791,12 @@ private:
                                              coefficient[pn] == Taux{0};
             if (!coherents) {
                 report(InvariantId::PensionPointsInconsistent, pn);
+            }
+            const bool avec_minimum = regime[pn] == Regime::Rg && kind[pn] == PensionKind::DroitPropre;
+            // Un montant servi négatif est déjà signalé plus haut.
+            if (minimum[pn] < Cents{0} || (!avec_minimum && minimum[pn] != Cents{0}) ||
+                (minimum[pn] > Cents{0} && minimum[pn] > amount[pn])) {
+                report(InvariantId::PensionMinimumInconsistent, pn);
             }
         }
 

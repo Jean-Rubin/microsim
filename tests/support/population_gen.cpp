@@ -358,7 +358,7 @@ PensionId add_pension(Population& pop, PersonId p, Date start, Cents monthly_amo
                                         Field<pensions::AmountAtStart>{monthly_amount},
                                         Field<pensions::BaseAmount>{monthly_amount},
                                         Field<pensions::SurcoteAmount>{Cents{0}},
-                                        Field<pensions::BaseAmountTauxPlein>{monthly_amount},
+                                        Field<pensions::BaseAmountTauxPlein>{monthly_amount}, Field<pensions::MinimumAmount>{Cents{0}},
         Field<pensions::Points>{CentiPoints{0}}, Field<pensions::Coefficient>{Taux{0}},
         Field<pensions::PointsMajoration>{CentiPoints{0}});
 }
@@ -369,7 +369,7 @@ PensionId add_reversion(Population& pop, PersonId p, PersonId defunt, Date start
         Field<pensions::Kind>{PensionKind::Reversion}, Field<pensions::Origin>{defunt}, Field<pensions::Start>{start},
         Field<pensions::MonthlyAmount>{monthly_amount}, Field<pensions::AmountAtStart>{monthly_amount},
         Field<pensions::BaseAmount>{monthly_amount}, Field<pensions::SurcoteAmount>{Cents{0}},
-        Field<pensions::BaseAmountTauxPlein>{monthly_amount},
+        Field<pensions::BaseAmountTauxPlein>{monthly_amount}, Field<pensions::MinimumAmount>{Cents{0}},
         Field<pensions::Points>{CentiPoints{0}}, Field<pensions::Coefficient>{Taux{0}},
         Field<pensions::PointsMajoration>{CentiPoints{0}});
 }
@@ -380,7 +380,7 @@ PensionId add_pension_agirc_arrco(Population& pop, PersonId p, Date start, Centi
         Field<pensions::Kind>{PensionKind::DroitPropre}, Field<pensions::Origin>{p}, Field<pensions::Start>{start},
         Field<pensions::MonthlyAmount>{monthly_amount}, Field<pensions::AmountAtStart>{monthly_amount},
         Field<pensions::BaseAmount>{monthly_amount}, Field<pensions::SurcoteAmount>{Cents{0}},
-        Field<pensions::BaseAmountTauxPlein>{monthly_amount}, Field<pensions::Points>{points},
+        Field<pensions::BaseAmountTauxPlein>{monthly_amount}, Field<pensions::MinimumAmount>{Cents{0}}, Field<pensions::Points>{points},
         Field<pensions::Coefficient>{Taux{100'000}}, Field<pensions::PointsMajoration>{CentiPoints{0}});
 }
 

@@ -194,6 +194,7 @@ TEST_CASE("audit : un centime d'écart sur une ligne de droits est signalé", "[
                                                                    year_of(pop.get<pensions::Start>()[r])}};
         SECTION("pension de base") { pop.get_mut<pensions::BaseAmount>()[r] += Cents{1}; }
         SECTION("surcote") { pop.get_mut<pensions::SurcoteAmount>()[r] += Cents{1}; }
+        SECTION("complément du minimum contributif") { pop.get_mut<pensions::MinimumAmount>()[r] += Cents{1}; }
         SECTION("pension de base au taux plein") { pop.get_mut<pensions::BaseAmountTauxPlein>()[r] += Cents{1}; }
         CHECK(legislation::audit_legislation(pop, ctx) == ecart);
     }

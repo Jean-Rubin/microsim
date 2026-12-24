@@ -263,6 +263,17 @@ constexpr void describe(V& v, ReformeRg& p) {
             "réversion : abattement sur les revenus d'activité dès 55 ans, cent-millièmes (30 % = 30000)");
     v.field("taux_majoration_reversion", p.taux_majoration_reversion,
             "réversion : majoration à l'âge du taux plein automatique, cent-millièmes (11,1 % = 11100)");
+    v.field("minimum_effet_a_partir_du", p.minimum_effet_a_partir_du,
+            "leviers du minimum contributif : pensions prenant effet à compter de cette date, un 1er janvier, "
+            "après T0 (obligatoire avec l'un d'eux)");
+    v.field("coefficient_minimum_simple", p.coefficient_minimum_simple,
+            "minimum contributif : multiplie le montant simple, cent-millièmes (inchangé = 100000)");
+    v.field("coefficient_minimum_majore", p.coefficient_minimum_majore,
+            "minimum contributif : multiplie le montant majoré, cent-millièmes (inchangé = 100000)");
+    v.field("seuil_minimum_majore", p.seuil_minimum_majore,
+            "minimum contributif : trimestres cotisés ouvrant le montant majoré (D. 351-2-2 : 120)");
+    v.field("coefficient_plafond_minimum", p.coefficient_plafond_minimum,
+            "minimum contributif : multiplie le plafond des pensions personnelles, cent-millièmes (inchangé = 100000)");
     v.field("sous_indexation", p.sous_indexation, "points retranchés au coefficient de revalorisation, cent-millièmes");
 }
 

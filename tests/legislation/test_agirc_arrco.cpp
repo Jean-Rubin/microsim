@@ -573,10 +573,12 @@ TEST_CASE("Agirc-Arrco : lot par tranches, identique avec 1 et 4 threads", "[fas
     CHECK(r.error() == std::vector<LegislationFailure>{{PersonId{7}, LegislationError::MissingBareme}});
 }
 
-TEST_CASE("Agirc-Arrco : valeur du point réformée dans la simulation, pensions du régime général inchangées",
+TEST_CASE("Agirc-Arrco : valeur du point réformée dans la simulation, effets sur le régime général",
           "[fast][legislation][omp]") {
     // Coefficient de 0,90 au 1er janvier 2023. Les pensions en cours changent toutes à cette
-    // date, et l'audit recalcule les mêmes montants ; rien ne change au régime général.
+    // date, et l'audit recalcule les mêmes montants. Au régime général, une complémentaire
+    // plus basse ne peut qu'augmenter le minimum contributif des départs suivants (plafond
+    // des pensions personnelles) et les réversions (ressources).
     ReformeAgircArrco reforme;
     reforme.effet_a_partir_du = date(2023, 1, 1);
     reforme.coefficient_valeur_service = Taux{90'000};
@@ -614,8 +616,19 @@ TEST_CASE("Agirc-Arrco : valeur du point réformée dans la simulation, pensions
         const std::int64_t y = r.get<pensions::MonthlyAmount>()[id].value();
         const auto deces = d.get<persons::DeathDate>()[d.get<pensions::Person>()[id]];
         const bool servie = !deces || *deces >= date(2025, 1, 1);
-        if (d.get<pensions::Regime>()[id] != Regime::AgircArrco || (deces && *deces < date(2023, 1, 1))) {
+        if (deces && *deces < date(2023, 1, 1)) {
             CHECK(x == y);
+        } else if (d.get<pensions::Regime>()[id] == Regime::Rg) {
+            const Cents dx = d.get<pensions::MinimumAmount>()[id];
+            const Cents dy = r.get<pensions::MinimumAmount>()[id];
+            if (d.get<pensions::Kind>()[id] == PensionKind::Reversion) {
+                CHECK(y >= x);
+            } else if (d.get<pensions::Start>()[id] < date(2023, 1, 1) || dx == dy) {
+                CHECK(x == y);
+            } else {
+                CHECK(dy > dx);
+                CHECK(y > x);
+            }
         } else if (servie) {
             ++complementaires;
             // Valeur du point arrondie au dix-millième, montant au centime.

@@ -24,6 +24,7 @@
 
 #include "microsim/engine/bilan.hpp"
 #include "microsim/legislation/adaptation_rg.hpp"
+#include "microsim/legislation/agirc_arrco.hpp"
 #include "microsim/legislation/backend.hpp"
 #include "microsim/legislation/lots_rg.hpp"
 #include "microsim/population/enums.hpp"
@@ -31,6 +32,7 @@
 #include "microsim/table/group_index.hpp"
 #include "microsim/types.hpp"
 
+#include <cassert>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -70,6 +72,7 @@ struct DossierReversion {
 struct PensionPropreRg {
     Date effet;
     MontantsPensionRg montants;
+    MontantsAgircArrco agirc_arrco{};  ///< même date d'effet ; nuls sans pension complémentaire
 };
 
 /// Pensions de droit propre par personne (une au plus).
@@ -80,6 +83,11 @@ public:
     void ajouter(PersonId p, const PensionPropreRg& pension) {
         rang_[p.value()] = static_cast<std::uint32_t>(pensions_.size());
         pensions_.push_back(pension);
+    }
+    /// Pension complémentaire d'une personne dont la pension du régime général est déjà ajoutée.
+    void ajouter_agirc_arrco(PersonId p, const MontantsAgircArrco& montants) {
+        assert(rang_[p.value()] != kAucune);
+        pensions_[rang_[p.value()]].agirc_arrco = montants;
     }
     /// nullptr si la personne n'a pas de pension.
     [[nodiscard]] const PensionPropreRg* de(PersonId p) const noexcept {

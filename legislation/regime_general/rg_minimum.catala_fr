@@ -1,0 +1,202 @@
+# Régime général : minimum contributif
+
+> Module Rg_minimum
+
+Ce module calcule le complément qui porte une pension de droit propre à un montant
+minimum (article L. 351-10 du code de la sécurité sociale, CSS). Les versions lues
+et l'ordre du calcul sont dans `docs/sources-J3.md`, § 3.
+
+Il est appelé une fois par départ réel, après `Rg_liquidation` et
+`Aa_liquidation` : les pensions complémentaires comptent dans son plafond. La
+pension calculée par `Rg_liquidation` ne change pas ; le complément s'y ajoute.
+
+Les montants et le plafond sont des **données** (`minimum_contributif.csv`,
+`minimum_contributif_plafond.csv` dans `legislation/baremes/`), en vigueur à la date
+d'effet de la pension.
+
+Champ simplifié (registre `docs/ecarts-au-droit.md`, EAD-033) : durée tous régimes
+égale à celle du régime général, trimestres de parent au foyer et d'aidant absents,
+aucune révision après la liquidation.
+
+```catala-metadata
+# Valeur du droit en vigueur, hors du champ d'une réforme (article D. 351-2-2 CSS).
+déclaration seuil_en_vigueur contenu entier égal à 120
+
+déclaration champ d'application MinimumRg:
+  entrée date_effet contenu date
+  # Montant mensuel de `LiquidationRg`, sans surcote ni majoration pour enfants.
+  entrée pension_base contenu argent
+  # Retraites complémentaires personnelles du mois de la date d'effet, majorations
+  # pour enfants comprises.
+  entrée pension_complementaire contenu argent
+  entrée trimestres_decote contenu entier
+  entrée duree_assurance contenu entier
+  entrée duree_requise contenu entier
+  entrée trimestres_cotises contenu entier
+  entrée nombre_enfants_eus contenu entier
+
+  # Barèmes en vigueur à la date d'effet : montants annuels, plafond mensuel.
+  entrée montant_simple contenu argent
+  entrée montant_majore contenu argent
+  entrée plafond_mensuel contenu argent
+
+  # Leviers de réforme paramétrique (SPEC.md § 7.5). Par défaut, le droit en vigueur.
+  # Les quatre premiers ne visent que les pensions prenant effet à compter de
+  # `reforme_effet_a_partir_du`.
+  contexte coefficient_montant_simple contenu décimal
+  contexte coefficient_montant_majore contenu décimal
+  contexte coefficient_plafond contenu décimal
+  contexte seuil_trimestres_cotises contenu entier
+  contexte reforme_effet_a_partir_du contenu date
+  # Leviers partagés avec `LiquidationRg`.
+  contexte nombre_enfants_majoration_pension contenu entier
+  contexte taux_majoration_enfants contenu décimal
+
+  interne reforme_applicable contenu booléen
+  interne simple_applique contenu décimal
+  interne majore_applique contenu décimal
+  interne plafond_applique contenu décimal
+  interne seuil_applique contenu entier
+  interne coefficient_enfants contenu décimal
+  # Rapport d'une durée à la durée maximale, au plus 1.
+  interne au_prorata contenu décimal
+    dépend de trimestres contenu entier
+  interne pension contenu décimal
+  interne minimum_mensuel contenu décimal
+  interne complement_avant_plafond contenu décimal
+  interne depassement contenu décimal
+  interne complement_exact contenu décimal
+
+  # Complément mensuel, puis le même avec la majoration pour enfants.
+  résultat complement contenu argent
+  résultat complement_servi contenu argent
+```
+
+```catala
+champ d'application MinimumRg:
+  assertion pension_base >= 0 €
+  assertion pension_complementaire >= 0 €
+  assertion trimestres_decote >= 0
+  assertion duree_assurance >= 0
+  assertion duree_requise > 0
+  assertion trimestres_cotises >= 0
+  assertion trimestres_cotises <= duree_assurance
+  assertion nombre_enfants_eus >= 0
+  assertion montant_simple > 0 €
+  assertion montant_majore >= montant_simple
+  assertion plafond_mensuel > 0 €
+```
+
+## Champ d'une réforme
+
+Une réforme des montants, du seuil ou du plafond vaut pour les pensions prenant
+effet à compter de sa date. Le complément d'une pension déjà liquidée ne change pas.
+
+```catala
+champ d'application MinimumRg:
+  définition coefficient_montant_simple égal à 1,0
+  définition coefficient_montant_majore égal à 1,0
+  définition coefficient_plafond égal à 1,0
+  définition seuil_trimestres_cotises égal à seuil_en_vigueur
+  définition reforme_effet_a_partir_du égal à |1800-01-01|
+
+  définition reforme_applicable égal à date_effet >= reforme_effet_a_partir_du
+  définition simple_applique égal à
+    (montant_simple / 12 €)
+    * (si reforme_applicable alors coefficient_montant_simple sinon 1,0)
+  définition majore_applique égal à
+    (montant_majore / 12 €)
+    * (si reforme_applicable alors coefficient_montant_majore sinon 1,0)
+  définition plafond_applique égal à
+    (plafond_mensuel / 1 €)
+    * (si reforme_applicable alors coefficient_plafond sinon 1,0)
+  définition seuil_applique égal à
+    si reforme_applicable alors seuil_trimestres_cotises sinon seuil_en_vigueur
+```
+
+## Montant minimum
+
+Article L. 351-10 CSS (LEGIARTI000048697787) : la pension liquidée **au taux plein**
+est portée à un montant minimum, le cas échéant, « tenant compte de la durée
+d'assurance ». Une pension avec décote n'y a pas droit. Au taux plein, le nombre de
+trimestres de décote est nul, que ce taux vienne de la durée ou de l'âge.
+
+Article D. 351-2-1 CSS (LEGIARTI000047961314) : le montant simple est réduit comme la
+durée d'assurance sur la durée maximale. S'y ajoute un supplément au titre des
+périodes cotisées, différence entre le montant majoré et le montant simple, réduit
+comme la **durée cotisée** sur la durée maximale.
+
+Article D. 351-2-2 CSS (LEGIARTI000054589231) : le supplément demande au moins **120
+trimestres cotisés**, au plus quatre par an.
+
+Ni l'une ni l'autre durée ne dépasse ici la durée maximale. Le texte remplace la
+durée maximale par la durée tous régimes quand celle-ci est plus longue : cette règle
+partage le minimum entre plusieurs régimes, et le modèle n'en a qu'un (EAD-033).
+
+```catala
+champ d'application MinimumRg:
+  définition au_prorata de trimestres égal à
+    (Décimal.min de (décimal de trimestres), (décimal de duree_requise))
+    / (décimal de duree_requise)
+
+  définition minimum_mensuel égal à
+    simple_applique * (au_prorata de duree_assurance)
+    + (si trimestres_cotises >= seuil_applique
+       alors (majore_applique - simple_applique) * (au_prorata de trimestres_cotises)
+       sinon 0,0)
+
+  définition pension égal à pension_base / 1 €
+
+  définition complement_avant_plafond égal à
+    si trimestres_decote > 0 alors 0,0
+    sinon Décimal.max de 0,0, (minimum_mensuel - pension)
+```
+
+## Plafond des retraites personnelles
+
+Article L. 173-2 CSS (LEGIARTI000036391874) : le total des pensions personnelles, de
+base et complémentaires, est limité à un plafond mensuel. Le complément est réduit
+du dépassement. Une réversion n'est pas une pension personnelle.
+
+Article R. 173-7 CSS (LEGIARTI000023719554) : les pensions comptent avec leurs
+majorations pour enfants, mais **sans la surcote**.
+
+Avec trois enfants, un euro de complément pèse 1,10 € dans le total : le dépassement
+est divisé par 1,1 (exemple de la circulaire CNAV n° 2022-26, § 3.1).
+
+```catala
+champ d'application MinimumRg:
+  définition nombre_enfants_majoration_pension égal à 3
+  définition taux_majoration_enfants égal à 10 %
+
+  définition coefficient_enfants égal à
+    si nombre_enfants_eus >= nombre_enfants_majoration_pension
+    alors 1,0 + taux_majoration_enfants
+    sinon 1,0
+
+  définition depassement égal à
+    Décimal.max de 0,0,
+      ((pension + complement_avant_plafond) * coefficient_enfants
+       + pension_complementaire / 1 €
+       - plafond_applique)
+
+  définition complement_exact égal à
+    Décimal.max de 0,0, (complement_avant_plafond - depassement / coefficient_enfants)
+```
+
+## Montants servis
+
+La surcote se calcule sur la pension avant minimum, puis s'ajoute (article D. 351-2-1,
+dernier alinéa). La majoration de 10 % porte sur le tout (circulaires CNAV
+n° 2018-04, § 3.5, et n° 2022-26, § 3.1). La pension servie est donc la pension
+calculée par `Rg_liquidation`, plus `complement_servi`.
+
+Le complément est ensuite revalorisé comme la pension (`Rg_service`).
+
+**Arrondi** : chaque montant est arrondi une fois, au centime le plus proche.
+
+```catala
+champ d'application MinimumRg:
+  définition complement égal à 1 € * complement_exact
+  définition complement_servi égal à 1 € * (complement_exact * coefficient_enfants)
+```

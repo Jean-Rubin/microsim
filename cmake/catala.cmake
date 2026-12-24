@@ -65,6 +65,7 @@ set(_module_sources
   "${_c_dir}/regime_general/Rg_acquisition.c"
   "${_c_dir}/regime_general/Rg_liquidation.c"
   "${_c_dir}/regime_general/Rg_enfants.c"
+  "${_c_dir}/regime_general/Rg_minimum.c"
   "${_c_dir}/regime_general/Rg_reversion.c"
   "${_c_dir}/regime_general/Rg_service.c"
   "${_c_dir}/agirc_arrco/Aa_acquisition.c"

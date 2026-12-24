@@ -1,0 +1,397 @@
+# Cas types : minimum contributif du régime général
+
+> Usage de Rg_minimum
+
+Montants au 1er janvier 2026 (circulaire CNAV n° 2025-33) : simple 9 075,50 € par an,
+majoré 10 847,22 € ; plafond mensuel de 1 410,89 €. Durée maximale de 172 trimestres
+(génération 1965 et suivantes). Par mois :
+
+- montant simple : 9 075,50 / 12 = 756,291 666… € ;
+- montant majoré : 10 847,22 / 12 = 903,935 € ;
+- supplément : (10 847,22 − 9 075,50) / 12 = 147,643 333… €.
+
+## Cas 1 : carrière complète cotisée
+
+172 trimestres cotisés, pension de 700,00 €. Minimum = 903,935 €.
+Complément = 903,935 − 700 = 203,935 → **203,94 €**.
+
+## Cas 2 : 119 trimestres cotisés
+
+172 trimestres, dont 119 cotisés : pas de supplément. Pension de 500,00 €.
+756,291 666… − 500 = 256,291 666… → **256,29 €**.
+
+## Cas 3 : 120 trimestres cotisés
+
+Même carrière, un trimestre cotisé de plus : le supplément s'ouvre d'un coup.
+Supplément = 147,643 333… × 120 / 172 = 103,006 976… ; minimum = 859,298 643… €.
+Complément = 359,298 643… → **359,30 €**.
+
+## Cas 4 : départ à 67 ans, carrière courte
+
+Taux plein par l'âge, 86 trimestres dont 80 cotisés, pension de 300,00 €.
+Minimum = 756,291 666… × 86 / 172 = 378,145 833… → complément de **78,15 €**.
+
+Avec 130 trimestres dont 125 cotisés et une pension de 600,00 € :
+756,291 666… × 130 / 172 = 571,615 794… ; 147,643 333… × 125 / 172 = 107,298 934… ;
+minimum = 678,914 728… → complément de **78,91 €**.
+
+## Cas 5 : départ avec une décote
+
+Un trimestre de décote suffit : pas de taux plein, complément **nul**.
+
+## Cas 6 : pension supérieure au minimum
+
+Pension de 950,00 € > 903,935 € : complément **nul**.
+
+## Cas 7 : trois enfants
+
+Cas 1 avec trois enfants. Le complément ne change pas (203,94 €) ; servi avec la
+majoration de 10 % : 203,935 × 1,1 = 224,328 5 → **224,33 €**.
+
+## Cas 8 : plafond dépassé par la complémentaire
+
+Cas 1 avec 600,00 € de retraite complémentaire. Total : 700 + 203,935 + 600 =
+1 503,935 €, soit 93,045 € au-dessus de 1 410,89 €. Complément = 203,935 − 93,045 =
+**110,89 €** ; total servi : 1 410,89 €, le plafond.
+
+Avec 900,00 € de complémentaire, le dépassement (393,045 €) efface le complément : **0 €**.
+
+## Cas 9 : plafond et trois enfants
+
+Cas 8 avec trois enfants. Total : 903,935 × 1,1 + 600 = 1 594,328 5 € ; dépassement :
+183,438 5 €, soit 183,438 5 / 1,1 = 166,762 272… de complément. Reste
+203,935 − 166,762 272… = 37,172 727… → **37,17 €** ; servi : 40,89 €.
+Contrôle : 700 × 1,1 + 40,89 + 600 = 1 410,89 €.
+
+## Cas 10 : durée supérieure à la durée maximale
+
+180 trimestres, dont 175 cotisés : rapports limités à 1, même résultat que le cas 1.
+
+## Cas 11 : leviers de réforme
+
+Pour les pensions prenant effet à compter du 1er janvier 2026 :
+
+- montant majoré × 1,134 05, cas 1 : 903,935 × 1,134 05 = 1 025,107 486… ;
+  complément = 325,107 486… → **325,11 €** ;
+- montant simple × 1,1, cas 2 : 831,920 833… − 500 → **331,92 €** ;
+- seuil de 100 trimestres, cas 2 : 756,291 666… + 147,643 333… × 119 / 172 =
+  858,440 251… → **358,44 €** ;
+- plafond × 1,1, soit 1 551,979 €, cas 8 : plus de dépassement → **203,94 €**.
+
+Une pension qui prend effet un mois plus tôt garde le droit en vigueur : **203,94 €**
+dans le cas 1, avec le montant majoré relevé.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestMinimum:
+  résultat complete contenu Rg_minimum.MinimumRg
+  résultat cotises_119 contenu Rg_minimum.MinimumRg
+  résultat cotises_120 contenu Rg_minimum.MinimumRg
+  résultat carriere_courte contenu Rg_minimum.MinimumRg
+  résultat carriere_courte_majoree contenu Rg_minimum.MinimumRg
+  résultat avec_decote contenu Rg_minimum.MinimumRg
+  résultat au_dessus contenu Rg_minimum.MinimumRg
+  résultat trois_enfants contenu Rg_minimum.MinimumRg
+  résultat plafond contenu Rg_minimum.MinimumRg
+  résultat plafond_efface contenu Rg_minimum.MinimumRg
+  résultat plafond_trois_enfants contenu Rg_minimum.MinimumRg
+  résultat duree_longue contenu Rg_minimum.MinimumRg
+```
+
+```catala
+champ d'application TestMinimum:
+  définition complete égal à résultat de Rg_minimum.MinimumRg avec {
+    -- date_effet: |2026-01-01|
+    -- pension_base: 700 €
+    -- pension_complementaire: 0 €
+    -- trimestres_decote: 0
+    -- duree_assurance: 172
+    -- duree_requise: 172
+    -- trimestres_cotises: 172
+    -- nombre_enfants_eus: 2
+    -- montant_simple: 9 075,50 €
+    -- montant_majore: 10 847,22 €
+    -- plafond_mensuel: 1 410,89 €
+  }
+  assertion (complete.complement = 203,94 €)
+  assertion (complete.complement_servi = 203,94 €)
+
+  définition cotises_119 égal à résultat de Rg_minimum.MinimumRg avec {
+    -- date_effet: |2026-01-01|
+    -- pension_base: 500 €
+    -- pension_complementaire: 0 €
+    -- trimestres_decote: 0
+    -- duree_assurance: 172
+    -- duree_requise: 172
+    -- trimestres_cotises: 119
+    -- nombre_enfants_eus: 2
+    -- montant_simple: 9 075,50 €
+    -- montant_majore: 10 847,22 €
+    -- plafond_mensuel: 1 410,89 €
+  }
+  assertion (cotises_119.complement = 256,29 €)
+  assertion (cotises_119.complement_servi = 256,29 €)
+
+  définition cotises_120 égal à résultat de Rg_minimum.MinimumRg avec {
+    -- date_effet: |2026-01-01|
+    -- pension_base: 500 €
+    -- pension_complementaire: 0 €
+    -- trimestres_decote: 0
+    -- duree_assurance: 172
+    -- duree_requise: 172
+    -- trimestres_cotises: 120
+    -- nombre_enfants_eus: 2
+    -- montant_simple: 9 075,50 €
+    -- montant_majore: 10 847,22 €
+    -- plafond_mensuel: 1 410,89 €
+  }
+  assertion (cotises_120.complement = 359,30 €)
+  assertion (cotises_120.complement_servi = 359,30 €)
+
+  définition carriere_courte égal à résultat de Rg_minimum.MinimumRg avec {
+    -- date_effet: |2026-01-01|
+    -- pension_base: 300 €
+    -- pension_complementaire: 0 €
+    -- trimestres_decote: 0
+    -- duree_assurance: 86
+    -- duree_requise: 172
+    -- trimestres_cotises: 80
+    -- nombre_enfants_eus: 2
+    -- montant_simple: 9 075,50 €
+    -- montant_majore: 10 847,22 €
+    -- plafond_mensuel: 1 410,89 €
+  }
+  assertion (carriere_courte.complement = 78,15 €)
+  assertion (carriere_courte.complement_servi = 78,15 €)
+
+  définition carriere_courte_majoree égal à résultat de Rg_minimum.MinimumRg avec {
+    -- date_effet: |2026-01-01|
+    -- pension_base: 600 €
+    -- pension_complementaire: 0 €
+    -- trimestres_decote: 0
+    -- duree_assurance: 130
+    -- duree_requise: 172
+    -- trimestres_cotises: 125
+    -- nombre_enfants_eus: 2
+    -- montant_simple: 9 075,50 €
+    -- montant_majore: 10 847,22 €
+    -- plafond_mensuel: 1 410,89 €
+  }
+  assertion (carriere_courte_majoree.complement = 78,91 €)
+  assertion (carriere_courte_majoree.complement_servi = 78,91 €)
+
+  définition avec_decote égal à résultat de Rg_minimum.MinimumRg avec {
+    -- date_effet: |2026-01-01|
+    -- pension_base: 600 €
+    -- pension_complementaire: 0 €
+    -- trimestres_decote: 1
+    -- duree_assurance: 171
+    -- duree_requise: 172
+    -- trimestres_cotises: 171
+    -- nombre_enfants_eus: 2
+    -- montant_simple: 9 075,50 €
+    -- montant_majore: 10 847,22 €
+    -- plafond_mensuel: 1 410,89 €
+  }
+  assertion (avec_decote.complement = 0 €)
+  assertion (avec_decote.complement_servi = 0 €)
+
+  définition au_dessus égal à résultat de Rg_minimum.MinimumRg avec {
+    -- date_effet: |2026-01-01|
+    -- pension_base: 950 €
+    -- pension_complementaire: 0 €
+    -- trimestres_decote: 0
+    -- duree_assurance: 172
+    -- duree_requise: 172
+    -- trimestres_cotises: 172
+    -- nombre_enfants_eus: 2
+    -- montant_simple: 9 075,50 €
+    -- montant_majore: 10 847,22 €
+    -- plafond_mensuel: 1 410,89 €
+  }
+  assertion (au_dessus.complement = 0 €)
+  assertion (au_dessus.complement_servi = 0 €)
+
+  définition trois_enfants égal à résultat de Rg_minimum.MinimumRg avec {
+    -- date_effet: |2026-01-01|
+    -- pension_base: 700 €
+    -- pension_complementaire: 0 €
+    -- trimestres_decote: 0
+    -- duree_assurance: 172
+    -- duree_requise: 172
+    -- trimestres_cotises: 172
+    -- nombre_enfants_eus: 3
+    -- montant_simple: 9 075,50 €
+    -- montant_majore: 10 847,22 €
+    -- plafond_mensuel: 1 410,89 €
+  }
+  assertion (trois_enfants.complement = 203,94 €)
+  assertion (trois_enfants.complement_servi = 224,33 €)
+
+  définition plafond égal à résultat de Rg_minimum.MinimumRg avec {
+    -- date_effet: |2026-01-01|
+    -- pension_base: 700 €
+    -- pension_complementaire: 600 €
+    -- trimestres_decote: 0
+    -- duree_assurance: 172
+    -- duree_requise: 172
+    -- trimestres_cotises: 172
+    -- nombre_enfants_eus: 2
+    -- montant_simple: 9 075,50 €
+    -- montant_majore: 10 847,22 €
+    -- plafond_mensuel: 1 410,89 €
+  }
+  assertion (plafond.complement = 110,89 €)
+  assertion (plafond.complement_servi = 110,89 €)
+
+  définition plafond_efface égal à résultat de Rg_minimum.MinimumRg avec {
+    -- date_effet: |2026-01-01|
+    -- pension_base: 700 €
+    -- pension_complementaire: 900 €
+    -- trimestres_decote: 0
+    -- duree_assurance: 172
+    -- duree_requise: 172
+    -- trimestres_cotises: 172
+    -- nombre_enfants_eus: 2
+    -- montant_simple: 9 075,50 €
+    -- montant_majore: 10 847,22 €
+    -- plafond_mensuel: 1 410,89 €
+  }
+  assertion (plafond_efface.complement = 0 €)
+  assertion (plafond_efface.complement_servi = 0 €)
+
+  définition plafond_trois_enfants égal à résultat de Rg_minimum.MinimumRg avec {
+    -- date_effet: |2026-01-01|
+    -- pension_base: 700 €
+    -- pension_complementaire: 600 €
+    -- trimestres_decote: 0
+    -- duree_assurance: 172
+    -- duree_requise: 172
+    -- trimestres_cotises: 172
+    -- nombre_enfants_eus: 3
+    -- montant_simple: 9 075,50 €
+    -- montant_majore: 10 847,22 €
+    -- plafond_mensuel: 1 410,89 €
+  }
+  assertion (plafond_trois_enfants.complement = 37,17 €)
+  assertion (plafond_trois_enfants.complement_servi = 40,89 €)
+
+  définition duree_longue égal à résultat de Rg_minimum.MinimumRg avec {
+    -- date_effet: |2026-01-01|
+    -- pension_base: 700 €
+    -- pension_complementaire: 0 €
+    -- trimestres_decote: 0
+    -- duree_assurance: 180
+    -- duree_requise: 172
+    -- trimestres_cotises: 175
+    -- nombre_enfants_eus: 2
+    -- montant_simple: 9 075,50 €
+    -- montant_majore: 10 847,22 €
+    -- plafond_mensuel: 1 410,89 €
+  }
+  assertion (duree_longue.complement = 203,94 €)
+  assertion (duree_longue.complement_servi = 203,94 €)
+```
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestLeviersMinimum:
+  résultat majore_releve contenu Rg_minimum.MinimumRg
+  résultat simple_releve contenu Rg_minimum.MinimumRg
+  résultat seuil_abaisse contenu Rg_minimum.MinimumRg
+  résultat plafond_releve contenu Rg_minimum.MinimumRg
+  résultat avant_reforme contenu Rg_minimum.MinimumRg
+```
+
+```catala
+champ d'application TestLeviersMinimum:
+  définition majore_releve égal à résultat de Rg_minimum.MinimumRg avec {
+    -- date_effet: |2026-01-01|
+    -- pension_base: 700 €
+    -- pension_complementaire: 0 €
+    -- trimestres_decote: 0
+    -- duree_assurance: 172
+    -- duree_requise: 172
+    -- trimestres_cotises: 172
+    -- nombre_enfants_eus: 2
+    -- montant_simple: 9 075,50 €
+    -- montant_majore: 10 847,22 €
+    -- plafond_mensuel: 1 410,89 €
+    -- reforme_effet_a_partir_du: |2026-01-01|
+    -- coefficient_montant_majore: 1,13405
+  }
+  assertion (majore_releve.complement = 325,11 €)
+  assertion (majore_releve.complement_servi = 325,11 €)
+
+  définition simple_releve égal à résultat de Rg_minimum.MinimumRg avec {
+    -- date_effet: |2026-01-01|
+    -- pension_base: 500 €
+    -- pension_complementaire: 0 €
+    -- trimestres_decote: 0
+    -- duree_assurance: 172
+    -- duree_requise: 172
+    -- trimestres_cotises: 119
+    -- nombre_enfants_eus: 2
+    -- montant_simple: 9 075,50 €
+    -- montant_majore: 10 847,22 €
+    -- plafond_mensuel: 1 410,89 €
+    -- reforme_effet_a_partir_du: |2026-01-01|
+    -- coefficient_montant_simple: 1,1
+  }
+  assertion (simple_releve.complement = 331,92 €)
+  assertion (simple_releve.complement_servi = 331,92 €)
+
+  définition seuil_abaisse égal à résultat de Rg_minimum.MinimumRg avec {
+    -- date_effet: |2026-01-01|
+    -- pension_base: 500 €
+    -- pension_complementaire: 0 €
+    -- trimestres_decote: 0
+    -- duree_assurance: 172
+    -- duree_requise: 172
+    -- trimestres_cotises: 119
+    -- nombre_enfants_eus: 2
+    -- montant_simple: 9 075,50 €
+    -- montant_majore: 10 847,22 €
+    -- plafond_mensuel: 1 410,89 €
+    -- reforme_effet_a_partir_du: |2026-01-01|
+    -- seuil_trimestres_cotises: 100
+  }
+  assertion (seuil_abaisse.complement = 358,44 €)
+  assertion (seuil_abaisse.complement_servi = 358,44 €)
+
+  définition plafond_releve égal à résultat de Rg_minimum.MinimumRg avec {
+    -- date_effet: |2026-01-01|
+    -- pension_base: 700 €
+    -- pension_complementaire: 600 €
+    -- trimestres_decote: 0
+    -- duree_assurance: 172
+    -- duree_requise: 172
+    -- trimestres_cotises: 172
+    -- nombre_enfants_eus: 2
+    -- montant_simple: 9 075,50 €
+    -- montant_majore: 10 847,22 €
+    -- plafond_mensuel: 1 410,89 €
+    -- reforme_effet_a_partir_du: |2026-01-01|
+    -- coefficient_plafond: 1,1
+  }
+  assertion (plafond_releve.complement = 203,94 €)
+  assertion (plafond_releve.complement_servi = 203,94 €)
+
+  définition avant_reforme égal à résultat de Rg_minimum.MinimumRg avec {
+    -- date_effet: |2025-12-01|
+    -- pension_base: 700 €
+    -- pension_complementaire: 0 €
+    -- trimestres_decote: 0
+    -- duree_assurance: 172
+    -- duree_requise: 172
+    -- trimestres_cotises: 172
+    -- nombre_enfants_eus: 2
+    -- montant_simple: 9 075,50 €
+    -- montant_majore: 10 847,22 €
+    -- plafond_mensuel: 1 410,89 €
+    -- reforme_effet_a_partir_du: |2026-01-01|
+    -- coefficient_montant_majore: 1,13405
+  }
+  assertion (avant_reforme.complement = 203,94 €)
+  assertion (avant_reforme.complement_servi = 203,94 €)
+```

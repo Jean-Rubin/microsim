@@ -138,6 +138,10 @@ struct AmountAtStart : Column<Pensions, Cents>, WriteOnce {};
 struct BaseAmount : Column<Pensions, Cents> {};     // avant maximum, sans surcote ni majoration de 10 %
 struct SurcoteAmount : Column<Pensions, Cents> {};  // part de surcote
 struct BaseAmountTauxPlein : Column<Pensions, Cents> {};  // BaseAmount sans décote (R. 353-6 CSS)
+// Complément du minimum contributif (J3, tâche 7), sans la majoration de 10 % : compris
+// dans MonthlyAmount, jamais dans BaseAmount, que lit la réversion (elle se calcule
+// avant minimum). Nul pour une réversion et pour l'Agirc-Arrco.
+struct MinimumAmount : Column<Pensions, Cents> {};
 // Pour une réversion : BaseAmount = BaseAmountTauxPlein = montant après ressources et
 // maximum, sans aucune majoration ; SurcoteAmount = 0. Le montant est recalculé par la
 // législation, pas revalorisé : les montants revalorisés sont dans DroitsReversion.
@@ -236,7 +240,7 @@ using DroitsAgircArrcoTable =
           droits_agirc_arrco::PointsTranche1, droits_agirc_arrco::PointsTranche2>;
 using PensionsTable = Table<Pensions, pensions::Person, pensions::Regime, pensions::Kind, pensions::Origin,
                             pensions::Start, pensions::MonthlyAmount, pensions::AmountAtStart,
-                            pensions::BaseAmount, pensions::SurcoteAmount, pensions::BaseAmountTauxPlein,
+                            pensions::BaseAmount, pensions::SurcoteAmount, pensions::BaseAmountTauxPlein, pensions::MinimumAmount,
                             pensions::Points, pensions::Coefficient, pensions::PointsMajoration>;
 using DroitsReversionTable =
     Table<DroitsReversion, droits_reversion::Person, droits_reversion::Origin, droits_reversion::Etat,

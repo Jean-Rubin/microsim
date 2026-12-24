@@ -104,13 +104,14 @@ struct BackendStats {
     FamilyStats acquisition_aa;  ///< points Agirc-Arrco
     FamilyStats liquidation_aa;
     FamilyStats service_aa;
+    FamilyStats minimum;
     FamilyStats enfants;
     FamilyStats liquidation;
     FamilyStats reversion;
     FamilyStats service;
 
     [[nodiscard]] double seconds() const noexcept {
-        return acquisition.seconds() + acquisition_aa.seconds() + liquidation_aa.seconds() + service_aa.seconds() + enfants.seconds() + liquidation.seconds() + reversion.seconds() +
+        return acquisition.seconds() + acquisition_aa.seconds() + liquidation_aa.seconds() + service_aa.seconds() + minimum.seconds() + enfants.seconds() + liquidation.seconds() + reversion.seconds() +
                service.seconds();
     }
 };
@@ -143,6 +144,13 @@ public:
         stats_.liquidation_aa.debut();
         auto r = backend_->liquidation_agirc_arrco(in, out);
         stats_.liquidation_aa.fin(in.person.size());
+        return r;
+    }
+    [[nodiscard]] legislation::BatchResult minimum_rg(const legislation::MinimumRgIn& in,
+                                                      const legislation::MinimumRgOut& out) const {
+        stats_.minimum.debut();
+        auto r = backend_->minimum_rg(in, out);
+        stats_.minimum.fin(in.person.size());
         return r;
     }
     [[nodiscard]] legislation::BatchResult service_agirc_arrco(Year annee, const legislation::ServiceAgircArrcoIn& in,
@@ -251,6 +259,10 @@ public:
         return backend_->liquidation_agirc_arrco(in, out);
     }
     /// Idem.
+    [[nodiscard]] legislation::BatchResult minimum_rg(const legislation::MinimumRgIn& in,
+                                                      const legislation::MinimumRgOut& out) const {
+        return backend_->minimum_rg(in, out);
+    }
     [[nodiscard]] legislation::BatchResult service_agirc_arrco(Year annee, const legislation::ServiceAgircArrcoIn& in,
                                                                const legislation::ServiceAgircArrcoOut& out) const {
         return backend_->service_agirc_arrco(annee, in, out);

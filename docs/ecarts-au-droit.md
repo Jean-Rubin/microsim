@@ -22,6 +22,7 @@ Toute différence entre le modèle et la législation est inscrite ici (SPEC.md 
 Un écart levé est retiré. Son numéro n'est pas réutilisé :
 
 - **EAD-017** (trimestres de l'année de la date d'effet), levée à la tâche 7 de J2 : le compte est arrêté au trimestre civil qui précède la date d'effet, comme le prévoit R. 351-1.
+- **EAD-003** (minimum contributif absent), levée à la tâche 7 de J3 : le complément est calculé à la liquidation (`Rg_minimum`). Ce qui reste simplifié est dans EAD-033.
 
 ## Entrées
 
@@ -44,16 +45,6 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Biais attendu** : la durée des périodes de chômage indemnisé, donc des trimestres assimilés (tâche 9), est dispersée autour d'une moyenne arbitraire en phase 1. Sens du biais indéterminé avant calage (J5).
 - **Tests** : `tests/engine/test_transitions.cpp`, « risque par morceaux, survie simulée = survie analytique aux coupures » (seuil d'ancienneté).
 - **Depuis** : J1, tâche 6.
-
-### EAD-003 — Minimum contributif
-
-- **Référence** : CSS, art. L. 351-10.
-- **Traitement** : simplification documentée.
-- **Description** : la pension liquidée au taux plein n'est pas portée au minimum contributif ; elle est servie à son montant calculé.
-- **Justification** : hors du périmètre de la tâche 8 ; prévu au jalon J3, avec la condition de ressources tous régimes.
-- **Biais attendu** : pensions des petites carrières au taux plein sous-estimées.
-- **Tests** : aucun (dispositif absent).
-- **Depuis** : J1, tâche 8.
 
 ### EAD-004 — Droits pour enfants non repris
 
@@ -180,7 +171,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   Avant 2020, tout est donc en euros de 2020 constants (coefficients égaux à 1) ; le droit prévoit les barèmes historiques de chaque année. Les valeurs publiées de 2021 à 2026 ne servent pas à la simulation : l'indice est la seule source.
   Hypothèses (`params/hypotheses_macro.csv`, une source par ligne) : inflation 2021-2024 calculée sur l'indice INSEE hors tabac (série 001763852), puis scénario de référence du COR (rapport annuel de juin 2026) : 0,9 % en 2025, 1,9 % en 2026, 1,6 % en 2027, 1,75 % à partir de 2028. Croissance réelle du salaire moyen : 0,7 % par an, valeur de long terme du COR (productivité horaire à compter de 2040), appliquée dès 2021 ; la trajectoire de convergence 2026-2039 n'est publiée qu'en graphique. Le salaire moyen suit la productivité horaire (partage de la valeur ajoutée et durée du travail stables, hypothèse du COR).
 - **Barèmes de la réversion** (J2, tâche 8) : même règle. Le minimum et le plafond de la majoration de 11,1 % (`reversion_minimum.csv`, `reversion_plafond_majoration.csv`) partent de leur valeur de 2020 et suivent les prix (I_p), tronqués au centime comme dans la série publiée. Les plafonds de ressources et le maximum se calculent sur le SMIC et le PASS du modèle, et suivent donc I_w.
-- **Barèmes de J3** (convention fixée au J3, tâche 2 ; appliquée par les tâches 5 à 9 ; en place pour les valeurs d'achat et de service du point et pour le plafond de la majoration) : partir de 2020 effacerait les réformes postérieures. Chaque barème part donc de la valeur qui suit sa dernière réforme, ramenée en euros de 2020 par l'indice du modèle. Valeurs et écarts : [sources-J3.md](sources-J3.md), § 6.
+- **Barèmes de J3** (convention fixée au J3, tâche 2 ; appliquée par les tâches 5 à 9 ; en place pour tous, sauf l'ASPA) : partir de 2020 effacerait les réformes postérieures. Chaque barème part donc de la valeur qui suit sa dernière réforme, ramenée en euros de 2020 par l'indice du modèle. Valeurs et écarts : [sources-J3.md](sources-J3.md), § 6.
   - minimum contributif, simple et majoré, et plafond des pensions personnelles : valeur du 1/1/2024, divisée par I_w(2024) ; ils suivent ensuite I_w, car ils sont indexés sur le SMIC. La hausse du plafond en cours d'année attend le 1er janvier ;
   - ASPA : valeur du 1/1/2020, puis I_p de l'année précédente ;
   - valeur d'achat du point Agirc-Arrco : valeur du 1/1/2020, puis I_w de l'année précédente ;
@@ -276,13 +267,13 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Référence** : CSS, art. L. 353-1, R. 353-1 (LEGIARTI000038790257) et D. 353-1-1 ; circulaire CNAV n° 2005-17, § 14 et 31.
 - **Traitement** : simplification documentée.
 - **Description** :
-  - les ressources ne comprennent ni pension complémentaire personnelle (Agirc-Arrco, prévue au J3) ni revenu du patrimoine. Le droit compte ces pensions et les revenus des biens, sauf ceux de la communauté avec le défunt (circulaire n° 2005-17, § 141 et 142) ;
+  - les ressources ne comprennent pas les revenus du patrimoine. Le droit compte les revenus des biens, sauf ceux de la communauté avec le défunt (circulaire n° 2005-17, § 141 et 142) ;
   - la réversion est réduite selon les ressources moyennes de la période qui a ouvert le droit, trois ou douze mois. Aucun texte lu ne dit laquelle retenir quand les trois mois dépassent le plafond et pas les douze ;
   - quand un bénéficiaire a plusieurs réversions du régime général, le dépassement est réparti entre elles selon leur montant avant réduction. Les textes lus ne fixent cette règle que pour la majoration de 11,1 % (circulaire n° 2010-15, § 3211).
-- **Justification** : la population n'a encore ni droits complémentaires ni patrimoine. La répartition garde un total égal à celui du droit.
-- **Biais attendu** : ressources sous-estimées, donc trop de réversions ouvertes et des réductions trop faibles, surtout pour les anciens cadres. Le coût d'une suppression du plafond est sous-estimé d'autant.
-- **Tests** : `test_rg_reversion.catala_fr` (cas 3 à 5 et 13) ; `tests/legislation/test_reversion.cpp`.
-- **Depuis** : J2, tâche 8.
+- **Justification** : la population n'a pas de patrimoine. La répartition garde un total égal à celui du droit.
+- **Biais attendu** : ressources sous-estimées pour qui a du patrimoine, donc trop de réversions ouvertes et des réductions trop faibles. Le coût d'une suppression du plafond est sous-estimé d'autant.
+- **Tests** : `test_rg_reversion.catala_fr` (cas 3 à 5 et 13) ; `tests/legislation/test_reversion.cpp` ; `tests/legislation/test_reversion_simulation.cpp` (réversion réduite par une complémentaire, puis par un minimum contributif).
+- **Depuis** : J2, tâche 8 ; réduit à la tâche 7 de J3 (pension Agirc-Arrco et minimum contributif comptés dans les ressources).
 
 ### EAD-025 — Réversion : enfant à charge, assuré disparu, veuve ou veuf invalide
 
@@ -389,3 +380,18 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Biais attendu** : quand la valeur du point augmente, pension sous-estimée pendant deux mois par an (de l'ordre de 0,2 % du montant annuel pour une hausse de 1,4 %). Avec trois enfants et des points d'avant 2012 : pension surestimée pour les non-cadres, sous-estimée pour les cadres. Pension sous-estimée tant que des enfants sont à charge. Petites pensions : le cumul sur la vie dépend de la durée de vie, alors que le versement unique n'en dépend pas ; sens indéterminé.
 - **Tests** : `legislation/agirc_arrco/tests/test_aa_liquidation.catala_fr` (six cas types) ; `tests/legislation/test_agirc_arrco.cpp` (mêmes cas dans les deux backends, leviers, projection, simulation) ; audit par recalcul (`tests/population/test_replay.cpp`) ; invariants `PensionPointsInconsistent` et `PensionAgircArrco*`.
 - **Depuis** : J3, tâche 6.
+
+### EAD-033 — Minimum contributif : durées, révision, date du plafond
+
+- **Référence** : CSS, art. L. 351-10, L. 351-10-1, L. 173-2, D. 351-2-1, D. 351-2-2, D. 173-21-4 et R. 173-8 ([sources-J3.md](sources-J3.md), § 3).
+- **Traitement** : simplification documentée.
+- **Description** :
+  - **durée au-delà de la durée maximale** : le droit la met au dénominateur, pour partager le minimum entre plusieurs régimes. Le modèle n'a qu'un régime de base (EAD-012) : il limite la durée d'assurance et la durée cotisée à la durée maximale. Pour la durée cotisée d'un assuré d'un seul régime, les textes lus ne règlent pas ce cas ;
+  - **périodes cotisées** : l'emploi public compte comme au régime général (EAD-016) ; les trimestres de parent au foyer et d'aidant sont absents ;
+  - **révision** : le complément est fixé à la liquidation, puis revalorisé avec la pension. Il n'est pas revu si une autre pension personnelle change ; ici les deux pensions prennent effet le même jour ;
+  - **plafond** : celui du 1er janvier de l'année, alors que le droit le relève aussi en cours d'année avec le SMIC (EAD-015) ;
+  - **montants d'avant 2023** : le relèvement de septembre 2023 s'applique à toutes les pensions, même anciennes (EAD-001 et EAD-015). Le minimum est servi d'office : toutes les pensions sont supposées demandées.
+- **Justification** : la population n'a qu'un régime de base et ne connaît ni parents au foyer ni aidants. Le moteur change les barèmes une fois par an.
+- **Biais attendu** : complément un peu sous-estimé après une hausse du plafond en cours d'année, et pour les parents au foyer ou les aidants proches de 120 trimestres ; surestimé pour les pensions prises avant septembre 2023.
+- **Tests** : `legislation/regime_general/tests/test_rg_minimum.catala_fr` (17 cas) ; `tests/legislation/test_minimum_rg.cpp` ; audit par recalcul ; invariant `PensionMinimumInconsistent`.
+- **Depuis** : J3, tâche 7.

@@ -165,6 +165,36 @@ std::expected<std::vector<MontantDateRg>, BaremeLoadError> charger_montants_date
     return charger_serie_datee<MontantDateRg, Cents>(fichier);
 }
 
+/// minimum_contributif.csv : date_effet;simple;majoré;source.
+std::expected<std::vector<MinimumContributifDate>, BaremeLoadError> charger_minimum_contributif(
+    const std::filesystem::path& fichier) {
+    const auto texte = lire(fichier);
+    if (!texte) {
+        return std::unexpected(texte.error());
+    }
+    const auto ls = lignes(fichier, *texte, 4);
+    if (!ls) {
+        return std::unexpected(ls.error());
+    }
+    std::vector<MinimumContributifDate> out;
+    for (const csv::Ligne& l : *ls) {
+        const auto effet = parse_date(l.champs[0]);
+        const auto simple = parse_int<std::int64_t>(l.champs[1]);
+        const auto majore = parse_int<std::int64_t>(l.champs[2]);
+        if (!effet || !simple || !majore || *simple <= 0 || *majore < *simple || l.champs[3].empty()) {
+            return std::unexpected(BaremeLoadError{fichier, l.numero, "valeur invalide"});
+        }
+        if (!out.empty() && *effet <= out.back().effet) {
+            return std::unexpected(BaremeLoadError{fichier, l.numero, "dates d'effet non croissantes"});
+        }
+        out.push_back(MinimumContributifDate{*effet, Cents{*simple}, Cents{*majore}});
+    }
+    if (out.empty()) {
+        return std::unexpected(BaremeLoadError{fichier, 0, "aucune ligne"});
+    }
+    return out;
+}
+
 /// Convention du COR pour la valeur d'achat du point (rapport de juin 2026, p. 62 ;
 /// docs/sources-J3.md, § 6) : à partir de cette année, croissance du salaire moyen
 /// diminuée de ce nombre de points.
@@ -179,6 +209,12 @@ constexpr double kSousIndexationServiceAvant2038 = 0.0116;
 std::optional<Cents> montant_en_vigueur(std::span<const MontantDateRg> serie, Date d) noexcept {
     const auto it = std::ranges::upper_bound(serie, d, {}, &MontantDateRg::effet);
     return it == serie.begin() ? std::nullopt : std::optional<Cents>{std::prev(it)->montant};
+}
+
+std::optional<MinimumContributifDate> minimum_en_vigueur(std::span<const MinimumContributifDate> serie,
+                                                         Date d) noexcept {
+    const auto it = std::ranges::upper_bound(serie, d, {}, &MinimumContributifDate::effet);
+    return it == serie.begin() ? std::nullopt : std::optional<MinimumContributifDate>{*std::prev(it)};
 }
 
 std::optional<ValeurPoint> valeur_point_en_vigueur(std::span<const ValeurPointDatee> serie, Date d) noexcept {
@@ -238,6 +274,14 @@ std::expected<BaremesRg, BaremeLoadError> charger_baremes_rg(const std::filesyst
     if (!plafond_enfants) {
         return std::unexpected(plafond_enfants.error());
     }
+    auto minimum_contributif = charger_minimum_contributif(dossier / "minimum_contributif.csv");
+    if (!minimum_contributif) {
+        return std::unexpected(minimum_contributif.error());
+    }
+    auto plafond_minimum = charger_montants_dates(dossier / "minimum_contributif_plafond.csv");
+    if (!plafond_minimum) {
+        return std::unexpected(plafond_minimum.error());
+    }
     return BaremesRg{std::move(*annuel),
                      std::move(*coefficients),
                      {},
@@ -245,7 +289,9 @@ std::expected<BaremesRg, BaremeLoadError> charger_baremes_rg(const std::filesyst
                      std::move(*plafond_majoration),
                      std::move(*valeur_achat),
                      std::move(*valeur_service),
-                     std::move(*plafond_enfants)};
+                     std::move(*plafond_enfants),
+                     std::move(*minimum_contributif),
+                     std::move(*plafond_minimum)};
 }
 
 std::optional<Coefficient> BaremesRg::revalorisation(Year annee) const noexcept {
@@ -285,6 +331,13 @@ std::expected<BaremesRg, BaremeLoadError> baremes_depuis_hypotheses(const Bareme
     if (!valeur_service || !plafond_enfants) {
         return erreur("valeur de service du point absente (agirc_arrco_valeur_service.csv, _plafond_majoration.csv)");
     }
+    const Date reference_minimum = un_janvier(kReferenceMinimumContributif);
+    const auto minimum_contributif = minimum_en_vigueur(publies.minimum_contributif, reference_minimum);
+    const auto plafond_minimum = montant_en_vigueur(publies.minimum_contributif_plafond, reference_minimum);
+    if (!minimum_contributif || !plafond_minimum) {
+        return erreur("minimum contributif de 2024 absent (minimum_contributif.csv, minimum_contributif_plafond.csv)");
+    }
+    static_assert(kReferenceMinimumContributif < kDerniereReferenceBaremes);
     if (!indices.couvre(kDerniereReferenceBaremes)) {
         return erreur("indices macro trop courts : ils doivent couvrir " +
                       std::to_string(static_cast<int>(kDerniereReferenceBaremes)) +
@@ -330,6 +383,16 @@ std::expected<BaremesRg, BaremeLoadError> baremes_depuis_hypotheses(const Bareme
     };
     out.reversion_minimum = projeter(*minimum);
     out.reversion_plafond_majoration = projeter(*plafond_majoration);
+    // Minimum contributif et son plafond : ils suivent le salaire moyen, comme le SMIC du
+    // modèle. Une seule multiplication depuis 2024 : pas d'arrondis enchaînés.
+    for (Year t = premiere; t <= derniere; t += years{1}) {
+        const double evolution_minimum = indices.salaire(t) / indices.salaire(kReferenceMinimumContributif);
+        out.minimum_contributif.push_back(
+            MinimumContributifDate{un_janvier(t), macro::en_euros_courants(minimum_contributif->simple, evolution_minimum),
+                                   macro::en_euros_courants(minimum_contributif->majore, evolution_minimum)});
+        out.minimum_contributif_plafond.push_back(
+            MontantDateRg{un_janvier(t), macro::en_euros_courants(*plafond_minimum, evolution_minimum)});
+    }
     // Valeur d'achat du point : elle suit le salaire moyen de l'année précédente. Les
     // évolutions se composent sans arrondi ; seule la valeur de chaque année est arrondie.
     double evolution = indices.salaire(premiere - years{1});

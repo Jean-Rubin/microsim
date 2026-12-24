@@ -230,6 +230,51 @@ BatchResult LotLiquidationRg::executer(const ContexteRg& ctx) {
     });
 }
 
+// --- Minimum contributif ---------------------------------------------------------
+
+void LotMinimumRg::clear() noexcept {
+    person_.clear();
+    effet_.clear();
+    base_.clear();
+    complementaire_.clear();
+    decote_.clear();
+    duree_assurance_.clear();
+    duree_requise_.clear();
+    cotises_.clear();
+    enfants_eus_.clear();
+}
+
+void LotMinimumRg::ajouter(PersonId p, const FaitsMinimumRg& f) {
+    person_.push_back(p);
+    effet_.push_back(f.effet);
+    base_.push_back(f.pension_base);
+    complementaire_.push_back(f.pension_complementaire);
+    decote_.push_back(f.decote);
+    duree_assurance_.push_back(f.duree_assurance);
+    duree_requise_.push_back(f.duree_requise);
+    cotises_.push_back(f.cotises);
+    enfants_eus_.push_back(f.enfants_eus);
+}
+
+BatchResult LotMinimumRg::executer(const ContexteRg& ctx) {
+    complement_.assign(person_.size(), Cents{0});
+    servi_.assign(person_.size(), Cents{0});
+    if (person_.empty()) {
+        return {};
+    }
+    const MinimumRgIn in{person_, effet_, base_, complementaire_, decote_, duree_assurance_, duree_requise_,
+                         cotises_, enfants_eus_};
+    return par_tranches(person_.size(), kTrancheCatala, [&](std::size_t debut, std::size_t fin) {
+        const std::size_t m = fin - debut;
+        const auto t = [&](auto colonne) { return colonne.subspan(debut, m); };
+        return ctx.backend.minimum_rg(
+            MinimumRgIn{t(in.person), t(in.date_effet), t(in.pension_base), t(in.pension_complementaire),
+                        t(in.trimestres_decote), t(in.duree_assurance), t(in.duree_requise),
+                        t(in.trimestres_cotises), t(in.nombre_enfants_eus)},
+            MinimumRgOut{t(std::span<Cents>{complement_}), t(std::span<Cents>{servi_})});
+    });
+}
+
 // --- Service -------------------------------------------------------------------
 
 void LotServiceRg::clear() noexcept {
@@ -253,6 +298,7 @@ void LotServiceRg::ajouter(PersonId p, const MontantsPensionRg& m, Date effet) {
     l.base = m.base == m.total ? l.total : ligne(p, m.base, effet);
     l.surcote = m.surcote == Cents{0} ? kNulle : ligne(p, m.surcote, effet);
     l.base_taux_plein = m.base_taux_plein == m.base ? l.base : ligne(p, m.base_taux_plein, effet);
+    l.minimum = m.minimum == Cents{0} ? kNulle : ligne(p, m.minimum, effet);
     person_.push_back(p);
     lignes_.push_back(l);
 }

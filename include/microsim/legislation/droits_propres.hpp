@@ -1,7 +1,7 @@
 #pragma once
 
 // Liquidation des pensions de droit propre à la date d'effet : régime général, puis
-// Agirc-Arrco (docs/plan-J3.md, « Ordre des calculs »). Une seule définition de
+// Agirc-Arrco, puis minimum contributif (docs/plan-J3.md, « Ordre des calculs »). Une seule définition de
 // l'enchaînement, partagée par le module LegislationRg (départs de l'année), l'audit et
 // le recalcul de la réversion.
 //
@@ -44,7 +44,7 @@ struct PensionsLiquidees {
     PersonId person;
     Date effet;
     bool valide = true;  ///< faux si un appel a échoué ou si le droit n'est pas ouvert
-    MontantsPensionRg rg{};
+    MontantsPensionRg rg{};  ///< minimum contributif compris
     std::optional<PensionAgircArrcoLiquidee> agirc_arrco;  ///< absente sans aucun point
 };
 

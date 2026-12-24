@@ -38,6 +38,8 @@ public:
     /// valeur_service_appliquee(annee). Valeur absente : toutes les lignes échouent.
     [[nodiscard]] BatchResult service_agirc_arrco(Year annee, const ServiceAgircArrcoIn& in,
                                                   const ServiceAgircArrcoOut& out) const;
+    /// Minimum contributif (catala_minimum.cpp).
+    [[nodiscard]] BatchResult minimum_rg(const MinimumRgIn& in, const MinimumRgOut& out) const;
     /// Valeur de service du point servie pendant l'année `annee`, leviers compris.
     [[nodiscard]] std::expected<ValeurPoint, LegislationError> valeur_service_appliquee(Year annee) const;
 

@@ -164,7 +164,8 @@ TEST_CASE("enfants : départ avancé et pension de la mère, du père et du pèr
         liq.fermer();
         REQUIRE(liq.executer(ctx).has_value());
         INFO("personne " << p.value());
-        CHECK(pop.get<pensions::AmountAtStart>()[r] == liq.pension_mensuelle(0));
+        // Le minimum contributif s'ajoute à la pension liquidée (au 1/1/2021, coefficient de 1).
+        CHECK(pop.get<pensions::AmountAtStart>()[r] == liq.pension_mensuelle(0) + pop.get<pensions::MinimumAmount>()[r]);
         CHECK(liq.trimestres_decote(0) == Trimestres{0});
     }
 

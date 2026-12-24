@@ -21,6 +21,7 @@ add_executable(microsim_tests
   legislation/test_enfants_rg.cpp
   legislation/test_lots_rg.cpp
   legislation/test_agirc_arrco.cpp
+  legislation/test_minimum_rg.cpp
   # Borne native de la tâche 12 : règle réécrite en int64, comparée à Catala.
   ${PROJECT_SOURCE_DIR}/bench/native_rules.cpp
   engine/test_registry.cpp

@@ -14,7 +14,8 @@
 //      la personne (celle de t, ajoutée en 1, comprise) et les trimestres de ses
 //      enfants (DroitsEnfants, un appel par enfant) ; une ligne Pensions (RG,
 //      droit propre, Start = date de départ). Puis, à la même date, la pension
-//      Agirc-Arrco de qui a des points : une autre ligne Pensions (droits_propres.hpp) ;
+//      Agirc-Arrco de qui a des points : une autre ligne Pensions ; enfin le minimum
+//      contributif, ajouté à la pension du régime général (droits_propres.hpp) ;
 //   3. réversion (reversion_rg.hpp) : droits nés des décès de t, ouvertures et réexamens
 //      de l'année, puis montants au 1er janvier t+1. Elle précède 4, parce que les
 //      ressources du bénéficiaire et la pension du défunt se lisent aux montants de t ;
@@ -56,7 +57,7 @@ struct LegislationRg {
                                 droits_agirc_arrco::PointsTranche2, pensions::Points, pensions::Coefficient,
                                 pensions::PointsMajoration>,
                           Writes<pensions::MonthlyAmount, pensions::BaseAmount, pensions::SurcoteAmount,
-                                 pensions::BaseAmountTauxPlein, droits_reversion::Etat,
+                                 pensions::BaseAmountTauxPlein, pensions::MinimumAmount, droits_reversion::Etat,
                                  droits_reversion::DateEffet, droits_reversion::DateDefinitive,
                                  droits_reversion::EnfantsEus, droits_reversion::DureeAssurance,
                                  droits_reversion::BaseAmount, droits_reversion::SurcoteAmount,

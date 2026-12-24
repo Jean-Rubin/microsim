@@ -127,6 +127,34 @@ ResultatLiquidations liquider_droits_propres(const ContexteRg& ctx, const FaitsD
         suivi.de(aa.person(k)).agirc_arrco = PensionAgircArrcoLiquidee{aa.pension(k), {}};
     }
     montants_a_l_effet(ctx, r, suivi);
+
+    // 3. Minimum contributif : la pension Agirc-Arrco compte dans son plafond.
+    LotMinimumRg minimum;
+    for (std::size_t k = 0; k < liq.size(); ++k) {
+        const PensionsLiquidees& x = r.pensions[rangs[k]];
+        if (!x.valide) {
+            continue;
+        }
+        Trimestres cotises{0};
+        for (const DroitsRgId d : faits.droits_de[x.person]) {
+            cotises += faits.dr.trimestres_cotises[d];
+        }
+        minimum.ajouter(x.person,
+                        FaitsMinimumRg{.effet = x.effet,
+                                       .pension_base = x.rg.base,
+                                       .pension_complementaire = x.agirc_arrco ? x.agirc_arrco->montants.total : Cents{0},
+                                       .decote = liq.trimestres_decote(k),
+                                       .duree_assurance = liq.duree_assurance(k),
+                                       .duree_requise = liq.duree_requise(k),
+                                       .cotises = cotises,
+                                       .enfants_eus = enfants.total(rangs[k]).eus});
+    }
+    suivi.echecs(LegislationCall::MinimumRg, minimum.executer(ctx));
+    for (std::size_t k = 0; k < minimum.size(); ++k) {
+        MontantsPensionRg& m = suivi.de(minimum.person(k)).rg;
+        m.minimum = minimum.complement(k);
+        m.total += minimum.complement_servi(k);
+    }
     return r;
 }
 

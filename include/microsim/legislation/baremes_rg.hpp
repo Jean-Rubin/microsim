@@ -4,7 +4,7 @@
 // PASS, SMIC horaire au 1er janvier, coefficients de revalorisation des salaires,
 // minimum de la réversion et plafond de sa majoration (J2, tâche 8), valeur d'achat du
 // point (J3, tâche 5), valeur de service et plafond de la majoration pour enfants
-// (J3, tâche 6).
+// (J3, tâche 6), minimum contributif et son plafond (J3, tâche 7).
 // Chargées depuis legislation/baremes/*.csv, chaque ligne citant sa source.
 // Une valeur absente n'est jamais extrapolée : l'adaptateur renvoie MissingBareme.
 
@@ -56,6 +56,20 @@ struct MontantDateRg {
 /// strictement croissantes.
 [[nodiscard]] std::optional<Cents> montant_en_vigueur(std::span<const MontantDateRg> serie, Date d) noexcept;
 
+/// Montants annuels du minimum contributif, pour la durée maximale (D. 351-2-1 CSS),
+/// en vigueur à compter de `effet`, jusqu'à la ligne suivante.
+struct MinimumContributifDate {
+    Date effet;
+    Cents simple;
+    Cents majore;  ///< à partir de 120 trimestres cotisés
+
+    friend bool operator==(const MinimumContributifDate&, const MinimumContributifDate&) = default;
+};
+
+/// Montants en vigueur à la date `d` ; absents avant la première ligne.
+[[nodiscard]] std::optional<MinimumContributifDate> minimum_en_vigueur(std::span<const MinimumContributifDate> serie,
+                                                                       Date d) noexcept;
+
 /// Valeur d'un point en vigueur à compter de `effet`, jusqu'à la ligne suivante.
 struct ValeurPointDatee {
     Date effet;
@@ -78,6 +92,8 @@ struct BaremesRg {
     std::vector<ValeurPointDatee> agirc_arrco_valeur_achat;  ///< prix d'un point (ANI du 17/11/2017, art. 28)
     std::vector<ValeurPointDatee> agirc_arrco_valeur_service;  ///< pension annuelle d'un point (ANI, art. 92)
     std::vector<MontantDateRg> agirc_arrco_plafond_majoration;  ///< annuel, majoration pour enfants (ANI, art. 94)
+    std::vector<MinimumContributifDate> minimum_contributif;  ///< annuel (L. 351-10)
+    std::vector<MontantDateRg> minimum_contributif_plafond;   ///< mensuel (L. 173-2, D. 173-21-4)
 
     [[nodiscard]] const ValeursAnnuellesRg* valeurs(Year annee) const noexcept;
     [[nodiscard]] const TableCoefficientsRg* table(Date date_effet) const noexcept;
@@ -92,6 +108,10 @@ struct BaremeLoadError {
     std::size_t ligne = 0;  ///< 1-indexée, 0 si l'erreur concerne le fichier entier
     std::string message;
 };
+
+/// Année des valeurs publiées du minimum contributif dont part sa projection : la
+/// première qui suit sa dernière réforme (docs/sources-J3.md, § 6).
+inline constexpr Year kReferenceMinimumContributif{2024};
 
 /// Année de la valeur publiée la plus récente dont part une projection.
 inline constexpr Year kDerniereReferenceBaremes{2026};
@@ -116,6 +136,9 @@ inline constexpr Year kDerniereReferenceBaremes{2026};
 ///     moins 1,16 point, 0,86 à partir de 2038). La valeur du 1er novembre t − 1
 ///     s'applique au 1er janvier t (EAD-032). Le plafond de la majoration pour enfants
 ///     garde son rapport à cette valeur (ANI, art. 94).
+///   - minimum contributif, simple et majoré, et plafond des pensions : valeurs
+///     publiées au 1er janvier 2024, après le relèvement de 2023, × I_w(t) / I_w(2024),
+///     au centime. Le plafond change chaque 1er janvier, comme le SMIC du modèle.
 /// Jusqu'à l'année de base, tout est en euros de l'année de base constants.
 /// Les indices doivent couvrir [premiere − 1, derniere] et aller au moins jusqu'à
 /// kDerniereReferenceBaremes, dont part la valeur de service. Erreur si l'année de base
@@ -124,7 +147,7 @@ inline constexpr Year kDerniereReferenceBaremes{2026};
     const BaremesRg& publies, const macro::IndicesMacro& indices, Year premiere, Year derniere);
 
 /// Charge pass_smic.csv, coefficients_salaires.csv, reversion_minimum.csv,
-/// reversion_plafond_majoration.csv et agirc_arrco_{valeur_achat,valeur_service,
+/// reversion_plafond_majoration.csv, minimum_contributif{,_plafond}.csv et agirc_arrco_{valeur_achat,valeur_service,
 /// plafond_majoration}.csv depuis `dossier`.
 [[nodiscard]] std::expected<BaremesRg, BaremeLoadError> charger_baremes_rg(const std::filesystem::path& dossier);
 

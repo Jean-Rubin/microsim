@@ -774,6 +774,18 @@ Mutation pension_base_taux_plein_below_base(Population pop) {
     return {std::move(pop), pn};
 }
 
+/// Complément du minimum contributif négatif, supérieur à la pension, ou sur une réversion.
+Mutation pension_minimum_inconsistent(Population pop) {
+    if (coin()) {
+        const PensionId pn = choose(rows_of<Pensions>(pop));
+        pop.get_mut<pensions::MinimumAmount>()[pn] = Cents{-draw(1, 100'000)};
+        return {std::move(pop), pn};
+    }
+    const PensionId pn = choose(rows_of<Pensions>(pop));
+    pop.get_mut<pensions::MinimumAmount>()[pn] = pop.get<pensions::MonthlyAmount>()[pn] + Cents{draw(1, 100'000)};
+    return {std::move(pop), pn};
+}
+
 /// Points, coefficient ou majoration sur une pension du régime général.
 Mutation pension_points_inconsistent(Population pop) {
     const PensionId pn = choose(rows_of<Pensions>(pop));
@@ -1059,6 +1071,7 @@ Mutation mutate(InvariantId id, Population pop) {
         case InvariantId::PensionAmountAtStartNegative: return pension_amount_at_start_negative(std::move(pop));
         case InvariantId::PensionComponentNegative: return pension_component_negative(std::move(pop));
         case InvariantId::PensionBaseTauxPleinBelowBase: return pension_base_taux_plein_below_base(std::move(pop));
+        case InvariantId::PensionMinimumInconsistent: return pension_minimum_inconsistent(std::move(pop));
         case InvariantId::PensionPointsInconsistent: return pension_points_inconsistent(std::move(pop));
         case InvariantId::PensionDuplicate: return pension_duplicate(std::move(pop));
         case InvariantId::PensionOriginMismatch: return pension_origin_mismatch(std::move(pop), g);

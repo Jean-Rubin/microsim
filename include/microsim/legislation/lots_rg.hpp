@@ -124,15 +124,18 @@ private:
 
 // --- Liquidation ---------------------------------------------------------------
 
-/// Montants mensuels d'une pension : ce qui est servi, et les trois montants
-/// conservés pour la réversion (LiquidationRgOut). Tous suivent la même
-/// revalorisation (colonnes MonthlyAmount, BaseAmount, SurcoteAmount et
-/// BaseAmountTauxPlein de Pensions).
+/// Montants mensuels d'une pension : ce qui est servi, les trois montants conservés
+/// pour la réversion (LiquidationRgOut) et le complément du minimum contributif. Tous
+/// suivent la même revalorisation (colonnes MonthlyAmount, BaseAmount, SurcoteAmount,
+/// BaseAmountTauxPlein et MinimumAmount de Pensions).
 struct MontantsPensionRg {
     Cents total;
     Cents base;
     Cents surcote;
     Cents base_taux_plein;
+    /// Complément du minimum contributif, sans majoration pour enfants ; compris dans
+    /// `total` (avec elle), absent de `base`. LiquidationRg n'en donne pas.
+    Cents minimum{0};
 
     friend bool operator==(const MontantsPensionRg&, const MontantsPensionRg&) = default;
 };
@@ -162,7 +165,7 @@ public:
     [[nodiscard]] Trimestres trimestres_surcote(std::size_t i) const noexcept { return surcote_[i]; }
     [[nodiscard]] Cents pension_mensuelle(std::size_t i) const noexcept { return pension_[i]; }
     [[nodiscard]] MontantsPensionRg montants(std::size_t i) const noexcept {
-        return {pension_[i], base_[i], montant_surcote_[i], base_taux_plein_[i]};
+        return {pension_[i], base_[i], montant_surcote_[i], base_taux_plein_[i], Cents{0}};
     }
 
 private:
@@ -194,6 +197,47 @@ private:
     std::vector<Cents> base_taux_plein_;
 };
 
+// --- Minimum contributif (J3, tâche 7) --------------------------------------------
+
+/// Faits d'un départ lus par le minimum contributif, après la liquidation.
+struct FaitsMinimumRg {
+    Date effet;
+    Cents pension_base;            ///< régime général, sans surcote ni majoration
+    Cents pension_complementaire;  ///< Agirc-Arrco, majorations comprises
+    Trimestres decote;
+    Trimestres duree_assurance;
+    Trimestres duree_requise;
+    Trimestres cotises;
+    NombreEnfants enfants_eus;
+};
+
+/// Complément du minimum contributif, une ligne par départ.
+class LotMinimumRg {
+public:
+    void clear() noexcept;
+    void ajouter(PersonId p, const FaitsMinimumRg& f);
+    [[nodiscard]] BatchResult executer(const ContexteRg& ctx);
+
+    [[nodiscard]] std::size_t size() const noexcept { return person_.size(); }
+    [[nodiscard]] PersonId person(std::size_t i) const noexcept { return person_[i]; }
+    [[nodiscard]] Cents complement(std::size_t i) const noexcept { return complement_[i]; }
+    /// Avec la majoration pour enfants : ce qui s'ajoute à la pension servie.
+    [[nodiscard]] Cents complement_servi(std::size_t i) const noexcept { return servi_[i]; }
+
+private:
+    std::vector<PersonId> person_;
+    std::vector<Date> effet_;
+    std::vector<Cents> base_;
+    std::vector<Cents> complementaire_;
+    std::vector<Trimestres> decote_;
+    std::vector<Trimestres> duree_assurance_;
+    std::vector<Trimestres> duree_requise_;
+    std::vector<Trimestres> cotises_;
+    std::vector<NombreEnfants> enfants_eus_;
+    std::vector<Cents> complement_;
+    std::vector<Cents> servi_;
+};
+
 // --- Service -------------------------------------------------------------------
 
 /// Une ligne du backend par montant distinct d'une pension : deux montants égaux, de
@@ -211,7 +255,7 @@ public:
     [[nodiscard]] MontantsPensionRg montants(std::size_t i) const noexcept {
         const Lignes& l = lignes_[i];
         return {apres_[l.total], apres_[l.base], l.surcote == kNulle ? Cents{0} : apres_[l.surcote],
-                apres_[l.base_taux_plein]};
+                apres_[l.base_taux_plein], l.minimum == kNulle ? Cents{0} : apres_[l.minimum]};
     }
 
 private:
@@ -221,6 +265,7 @@ private:
         std::uint32_t base;
         std::uint32_t surcote;  ///< kNulle : pas de surcote
         std::uint32_t base_taux_plein;
+        std::uint32_t minimum;  ///< kNulle : pas de complément
     };
     static constexpr std::uint32_t kNulle = 0xFFFF'FFFF;
     std::uint32_t ligne(PersonId p, Cents montant, Date effet);
