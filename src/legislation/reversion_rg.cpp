@@ -280,6 +280,10 @@ private:
 
     [[nodiscard]] PersonId beneficiaire(const Groupe& g) const noexcept { return d_[ordre_[g.debut]].beneficiaire; }
 
+    [[nodiscard]] static bool definitif(const DossierReversion& d) noexcept {
+        return d.etat == EtatDroitReversion::DefinitiveEntiere || d.etat == EtatDroitReversion::DefinitiveReduite;
+    }
+
     [[nodiscard]] static bool ouvert(const DossierReversion& d) noexcept {
         return d.etat != EtatDroitReversion::EnAttente && d.etat != EtatDroitReversion::Eteinte;
     }
@@ -336,8 +340,6 @@ private:
             if (!demande && !ouvert(d)) {
                 continue;
             }
-            const bool definitif = d.etat == EtatDroitReversion::DefinitiveEntiere ||
-                                   d.etat == EtatDroitReversion::DefinitiveReduite;
             if (!commun) {
                 commun = situation(p, x);
             }
@@ -347,7 +349,7 @@ private:
             l.etat = d.etat == EtatDroitReversion::DefinitiveEntiere   ? EtatReversion::DefinitiveEntiere
                      : d.etat == EtatDroitReversion::DefinitiveReduite ? EtatReversion::DefinitiveReduite
                                                                        : EtatReversion::Revisable;
-            if (!definitif) {
+            if (!definitif(d)) {
                 l.trimestre = ressources(p, x, months{3});
                 l.annee = demande ? ressources(p, x, months{12}) : Ressources{};
             }
@@ -494,7 +496,8 @@ private:
         }
         // Plusieurs réversions du même bénéficiaire : chacune dépend des autres. Le
         // premier calcul donne les montants avant ressources, le deuxième la réduction,
-        // le troisième la majoration de 11,1 %.
+        // le troisième la majoration de 11,1 %. Une ligne dont les entrées n'ont pas changé
+        // depuis le calcul précédent n'est pas recalculée.
         std::vector<std::size_t> multiples;
         for (std::size_t i = 0; i < lignes_.size();) {
             const std::size_t j = fin_du_beneficiaire(i);
@@ -507,6 +510,7 @@ private:
         }
         for (int passe = 0; passe < 2 && !multiples.empty(); ++passe) {
             std::vector<Ligne> lignes;
+            std::vector<std::size_t> rang;
             for (const std::size_t k : multiples) {
                 Ligne& l = lignes_[k];
                 Cents avant{0};
@@ -520,19 +524,30 @@ private:
                     }
                 }
                 if (passe == 0) {
+                    // Comme les ressources, les autres réversions ne servent qu'à la réduction :
+                    // une réversion définitive n'y est plus soumise.
+                    if (avant == l.autres_reversions || definitif(d_[l.dossier])) {
+                        continue;
+                    }
                     l.autres_reversions = avant;
                 } else {
-                    l.majorables_trimestre = sans_majoration * std::int64_t{3};
-                    l.reversions_trimestre = avec_majoration * std::int64_t{3};
+                    const Cents majorables = sans_majoration * std::int64_t{3};
+                    const Cents reversions = avec_majoration * std::int64_t{3};
+                    if (majorables == l.majorables_trimestre && reversions == l.reversions_trimestre) {
+                        continue;
+                    }
+                    l.majorables_trimestre = majorables;
+                    l.reversions_trimestre = reversions;
                 }
                 lignes.push_back(l);
+                rang.push_back(k);
             }
             std::vector<Sortie> r;
             if (!calculer(lignes, r)) {
                 return false;
             }
-            for (std::size_t i = 0; i < multiples.size(); ++i) {
-                s[multiples[i]] = r[i];
+            for (std::size_t i = 0; i < rang.size(); ++i) {
+                s[rang[i]] = r[i];
             }
         }
         for (std::size_t i = 0; i < lignes_.size(); ++i) {

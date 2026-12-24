@@ -17,6 +17,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -442,6 +443,117 @@ TEST_CASE("réversion simulée : ressources du bénéficiaire et de son ménage"
     CHECK(attendu > Cents{0});
     CHECK(attendu < taux_54(assiette(pop, pension(pop, mari4, mari4))));
     CHECK(proches(obtenu, attendu, 2));
+}
+
+namespace {
+
+/// Veuve deux fois, le 10/3/2015 puis le 10/5/2017 : deux réversions du même bénéficiaire.
+/// Le second mari gagnait la moitié du premier.
+struct VeuveDeuxFois {
+    PersonId veuve;
+    PersonId premier;
+    PersonId second;
+};
+
+VeuveDeuxFois veuve_deux_fois(Population& pop, const Vie& vie, Cents salaire_du_premier) {
+    const auto mari = [&](Date deces, Cents salaire) {
+        return personne(pop, {.naissance = ymd(1945, 6, 15),
+                              .deces = deces,
+                              .emploi_du = ymd(1965, 7, 1),
+                              .emploi_au = ymd(2008, 7, 1),
+                              .retraite = true,
+                              .salaire = salaire,
+                              .sexe = Sex::Male});
+    };
+    VeuveDeuxFois v{.veuve = PersonId::invalid(),
+                    .premier = mari(ymd(2015, 3, 10), salaire_du_premier),
+                    .second = mari(ymd(2017, 5, 10), Cents{salaire_du_premier.value() / 2})};
+    v.veuve = personne(pop, vie);
+    veuvage(pop, v.veuve, v.premier, ymd(1985, 6, 1));
+    veuvage(pop, v.veuve, v.second, ymd(2015, 6, 1));
+    return v;
+}
+
+/// Backend Catala qui compte les lignes de réversion calculées.
+struct CompteurDeReversions : legislation::CatalaBackend {
+    using CatalaBackend::CatalaBackend;
+    inline static std::atomic<std::size_t> lignes{0};
+
+    [[nodiscard]] legislation::BatchResult reversion_rg(const legislation::ReversionRgIn& in,
+                                                        const legislation::ReversionRgOut& out) const {
+        lignes += in.person.size();
+        return CatalaBackend::reversion_rg(in, out);
+    }
+};
+
+}  // namespace
+
+TEST_CASE("réversion simulée : deux réversions réduites ensemble", "[fast][legislation][reversion]") {
+    // Salariée de 60 ans, sans pension : ses réversions restent révisables. Au 1/1/2020,
+    // ses salaires d'octobre à décembre (92 jours sur 365), réduits de 30 %, et ses deux
+    // réversions dépassent le plafond trimestriel d'une personne seule, 520 × 10,15 =
+    // 5 278 €. Après réduction, le total égale le plafond (L. 353-1), et chaque réversion
+    // est réduite dans la même proportion (EAD-024).
+    Population pop{2020y};
+    const auto [veuve, premier, second] = veuve_deux_fois(
+        pop, {.naissance = ymd(1959, 1, 10), .emploi_du = ymd(1985, 1, 1)}, Cents{3'000'000});
+    pop = rejouer(std::move(pop));
+
+    const auto r1 = droit(pop, veuve, premier);
+    const auto r2 = droit(pop, veuve, second);
+    REQUIRE(r1.has_value());
+    REQUIRE(r2.has_value());
+    CHECK(pop.get<droits_reversion::Etat>()[*r1] == EtatDroitReversion::Revisable);
+    CHECK(pop.get<droits_reversion::Etat>()[*r2] == EtatDroitReversion::Revisable);
+    std::optional<Cents> salaire_2019;
+    for (const DroitsRgId r : pop.table<DroitsRg>().row_ids()) {
+        if (pop.get<droits_rg::Person>()[r] == veuve && pop.get<droits_rg::Year>()[r] == 2019y) {
+            salaire_2019 = pop.get<droits_rg::SalairePorteAuCompte>()[r];
+        }
+    }
+    REQUIRE(salaire_2019.has_value());
+    const Cents attendu{(527'800 - salaire_2019->value() * 92 / 365 * 7 / 10) / 3};
+    const Cents m1 = pop.get<pensions::BaseAmount>()[pension(pop, veuve, premier)];
+    const Cents m2 = pop.get<pensions::BaseAmount>()[pension(pop, veuve, second)];
+    const Cents entiere1 = taux_54(assiette(pop, *r1));
+    const Cents entiere2 = taux_54(assiette(pop, *r2));
+    INFO("attendu " << attendu.value() << ", obtenu " << m1.value() << " + " << m2.value() << ", entières "
+                    << entiere1.value() << " et " << entiere2.value());
+    CHECK(attendu < entiere1 + entiere2);
+    CHECK(proches(m1 + m2, attendu, 2));
+    CHECK(proches(m1, Cents{attendu.value() * entiere1.value() / (entiere1 + entiere2).value()}, 2));
+}
+
+TEST_CASE("réversion simulée : majoration de deux réversions définitives, sans calcul inutile",
+          "[fast][legislation][reversion]") {
+    // 68 ans et sans droit propre au 1/1/2020 : réversions entières et définitives. Avec la
+    // majoration de 11,1 %, leur total dépasserait 2 613,81 € par trimestre (barème de 2020) ;
+    // la majoration comble donc l'écart, sans plus (L. 353-6).
+    Population pop{2020y};
+    const auto [veuve, premier, second] =
+        veuve_deux_fois(pop, {.naissance = ymd(1952, 1, 10)}, Cents{2'300'000});
+    pop = rejouer(std::move(pop));
+
+    const PensionId p1 = pension(pop, veuve, premier);
+    const PensionId p2 = pension(pop, veuve, second);
+    const Cents base = pop.get<pensions::BaseAmount>()[p1] + pop.get<pensions::BaseAmount>()[p2];
+    const Cents total = pop.get<pensions::MonthlyAmount>()[p1] + pop.get<pensions::MonthlyAmount>()[p2];
+    INFO("sans majoration " << base.value() << ", avec " << total.value());
+    CHECK(pop.get<droits_reversion::Etat>()[*droit(pop, veuve, premier)] == EtatDroitReversion::DefinitiveEntiere);
+    CHECK(pop.get<droits_reversion::Etat>()[*droit(pop, veuve, second)] == EtatDroitReversion::DefinitiveEntiere);
+    CHECK(base * std::int64_t{3} < Cents{261'381});
+    CHECK(base * std::int64_t{1111} > Cents{261'381'000 / 3});
+    CHECK(proches(total * std::int64_t{3}, Cents{261'381}, 6));
+
+    // Une année de plus : chaque réversion est calculée une fois pour elle-même, puis une
+    // fois pour la majoration. Le calcul de la réduction n'a pas lieu : elles sont définitives.
+    const BasicTestLegislation<CompteurDeReversions> loi{};
+    const EngineParams params = quiet_params();
+    const AnnualScheduler scheduler = make_annual_scheduler(params, loi.context());
+    CompteurDeReversions::lignes = 0;
+    REQUIRE(simulate(pop, scheduler, SimulationOptions{.seed = rng::Seed{1}, .last_year = 2020y}).has_value());
+    CHECK(CompteurDeReversions::lignes == 4);
+    CHECK(legislation::audit_legislation(pop, reference_legislation()).empty());
 }
 
 TEST_CASE("réversion simulée : l'audit et les invariants détectent une ligne altérée", "[fast][legislation][reversion]") {

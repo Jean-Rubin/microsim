@@ -196,7 +196,7 @@ La tâche 2 ne dépend de rien. Après la tâche 1, les branches 3-4 (moteur) et
     - **Coût à 10⁵ personnes** (natif, 1 thread, deux mesures) : **14,4 et 14,6 s**, dont 0,04 s pour la liquidation et 0,01 s pour le service. Garde-fou : 15 s.
     - **Écarts** : EAD-032 ajouté ; EAD-001 et 015 complétés.
     - **Non-régression** : lignes du régime général identiques (pensions, pensions annuelles, agrégats), aux identifiants de lignes près ; pensions Agirc-Arrco, trois colonnes et deux agrégats de plus ; nouvelle section dans `scenario-defaut.toml`. Rien d'autre ne change.
-    - **Vérification** : dev 260/260, tsan 222/222, release 262/262, Catala 58/58 dans les deux modes. CI du 24/12/2026 (tâches 6 à 8 ensemble) : gcc 14 vert, clang 19 en échec de compilation sur un test de la tâche 6, corrigé ensuite ; à relancer.
+    - **Vérification** : dev 260/260, tsan 222/222, release 262/262, Catala 58/58 dans les deux modes. CI du 24/12/2026 (tâches 6 à 8 ensemble) : gcc 14 vert, clang 19 en échec de compilation sur un test de la tâche 6. Corrigé (`5c88237`) : CI verte sur `74e7b97`.
 
 - [x] **7. Minimum contributif et ressources de la réversion**
   - Famille `minimum_rg` à part, appelée aux seuls départs réels. `LiquidationRg`, son double natif et les essais de départ ne changent pas ; `TauxPlein` ne lit aucun montant.
@@ -222,7 +222,7 @@ La tâche 2 ne dépend de rien. Après la tâche 1, les branches 3-4 (moteur) et
     - **Coût à 10⁵ personnes** (natif, 1 thread, deux mesures) : **14,3 et 14,5 s**, contre 14,2 s à la tâche 6 dans les mêmes conditions ; 0,11 s pour le minimum. Garde-fou : 15 s.
     - **Écarts** : EAD-003 levée ; EAD-033 ajoutée ; EAD-024 réduite, EAD-015 complétée.
     - **Non-régression** : au régime général, une pension de droit propre ne change que de son complément ; réversions en baisse, retardées ou fermées. Une personne a des réversions plus fortes : ouvertes en 2026 au lieu de 2021, après la baisse de ses ressources. Agirc-Arrco, départs et droits : identiques.
-    - **Vérification** : dev 270/270, tsan 232/232, release 272/272, Catala 60/60 dans les deux modes. CI du 24/12/2026 (tâches 6 à 8 ensemble) : gcc 14 vert, clang 19 en échec de compilation sur un test de la tâche 6, corrigé ensuite ; à relancer.
+    - **Vérification** : dev 270/270, tsan 232/232, release 272/272, Catala 60/60 dans les deux modes. CI du 24/12/2026 (tâches 6 à 8 ensemble) : gcc 14 vert, clang 19 en échec de compilation sur un test de la tâche 6. Corrigé (`5c88237`) : CI verte sur `74e7b97`.
 
 - [x] **8. Réversion Agirc-Arrco**
   - Règle : 60 % des droits du défunt, à partir de 55 ans, sans condition de ressources, partage entre conjoint et ex-conjoints ; perte définitive en cas de **remariage**, pas de simple vie en couple.
@@ -244,7 +244,7 @@ La tâche 2 ne dépend de rien. Après la tâche 1, les branches 3-4 (moteur) et
     - **Coût à 10⁵ personnes** (natif, 1 thread, le même jour) : **14,6 à 15,1 s** en trois mesures, contre 14,7 et 14,9 s pour le binaire de la tâche 7. Le surcoût se perd dans le bruit de mesure, mais **le garde-fou de 15 s n'a plus de marge** : appliquer le premier levier de la tâche 12 avant la tâche 10.
     - **Écart** : EAD-034 ajoutée.
     - **Non-régression** : seulement des ajouts (lignes de réversion Agirc-Arrco, colonne `end`, trois agrégats). Toutes les autres valeurs sont identiques, dans la référence comme à 8 000 foyers.
-    - **Vérification** : dev 282/282, tsan 244/244, release 284/284, Catala 72/72 dans les deux modes. CI du 24/12/2026 (tâches 6 à 8 ensemble) : gcc 14 vert, clang 19 en échec de compilation sur un test de la tâche 6, corrigé ensuite ; à relancer.
+    - **Vérification** : dev 282/282, tsan 244/244, release 284/284, Catala 72/72 dans les deux modes. CI du 24/12/2026 (tâches 6 à 8 ensemble) : gcc 14 vert, clang 19 en échec de compilation sur un test de la tâche 6. Corrigé (`5c88237`) : CI verte sur `74e7b97`.
 
 - [x] **9. ASPA en Catala**
   - Module `legislation/commun/aspa.catala_fr` : 65 ans ; plafond pour une personne seule ou un couple, marié ou non ; allocation égale à la différence entre le plafond et les ressources ; partage entre deux allocataires ; abattement sur les revenus d'activité.
@@ -262,7 +262,7 @@ La tâche 2 ne dépend de rien. Après la tâche 1, les branches 3-4 (moteur) et
     - **Défauts volontaires** : montant non limité pour un seul allocataire, abattement d'une personne seule appliqué à un couple ; tous deux détectés.
     - **Écarts** : EAD-035 ajoutée ; EAD-015 complétée.
     - **Non-régression** : aucune sortie ne change, la règle n'est pas encore appelée.
-    - **Vérification** : dev 290/290, tsan 252/252, release 292/292, Catala 82/82 dans les deux modes ; clang 19 : 272 tests rapides. CI à lancer.
+    - **Vérification** : dev 290/290, tsan 252/252, release 292/292, Catala 82/82 dans les deux modes ; clang 19 : 272 tests rapides. CI verte (`74e7b97`), six jobs.
 
 - [ ] **10. ASPA dans la simulation**
   - Nouvelle étape entre `Stage::Legislation` et `Stage::Retirement`, avec un seul module ; table `Allocations`. Le module lit les pensions et n'y écrit rien.
@@ -286,6 +286,15 @@ La tâche 2 ne dépend de rien. Après la tâche 1, les branches 3-4 (moteur) et
 - [ ] **12. Mesures et clôture**
   - Garde-fou : simulation 2020-2070 à 10⁵ personnes, natif, 1 thread, `TauxPlein`, en **15 s** au plus (10,7 s à la fin de J2). Il laisse la place de `ValeurOption` sous l'objectif de 30 s (SPEC.md § 8.3). `HasardCale` est mesuré à part.
   - Premier levier si besoin : ne pas réexaminer une réversion dont aucune entrée n'a changé, à sorties identiques.
+    - *Fait, avant la tâche 10* : **gain faible, 0,3 à 0,4 s** (simulation à 13,9 s, contre 14,1 à 14,5 s le même jour, trois mesures alternées ; réversion de 2,0 à 1,8 s ; 298 787 lignes ramenées à 270 858).
+    - **L'idée de départ ne tient pas** : au 1er janvier, la pension du défunt est revalorisée et les barèmes changent. Aucune réversion servie ne garde donc les mêmes entrées d'une année à l'autre.
+    - **Ce qui est sauté** : pour un bénéficiaire de plusieurs réversions, chaque date demandait trois calculs. Une ligne n'est plus recalculée si ses entrées n'ont pas changé depuis le calcul précédent, ni pour la réduction si elle est définitive (la règle n'y lit pas les autres réversions).
+    - **Sorties identiques** : tous les fichiers Parquet, octet pour octet, à 10⁵ personnes, pour la référence et les deux réformes de J1 et J2.
+    - **Où sont les lignes** (334 000 avec le rejeu, avant ce levier) : 150 000 revalorisations de réversions définitives, 62 500 demandes refusées pour ressources, 51 000 recalculs pour réversions multiples (30 000 sautés), 13 000 demandes faites trop tôt.
+    - **Écarté** : ne pas refaire chaque année les demandes trop tôt. Environ 0,1 s à gagner, contre une colonne de plus dans `DroitsReversion`.
+    - **Reste** : la marge sous 15 s est d'environ 1 s pour la tâche 10. La famille la plus coûteuse est désormais l'acquisition des points Agirc-Arrco (2,3 s, 1,3 million de lignes, 1,75 µs par ligne contre 0,29 µs pour l'acquisition du régime général) : prochain levier à étudier.
+    - **Défauts volontaires** : réduction jamais refaite, majoration non refaite pour une réversion définitive ; tous deux détectés.
+    - **Vérification** : dev 292/292, tsan 254/254, release 294/294, Catala 82/82 dans les deux modes ; fichiers modifiés compilés aussi avec clang 19. CI à lancer.
   - Critères de J1 appliqués à chaque nouvelle famille ; résultats dans `docs/mesures-catala-J3.md`.
   - Relire le registre des écarts, SPEC.md et README.md.
   - *Fin* : CI verte sur le dernier commit ; bilan de clôture inscrit ici.
