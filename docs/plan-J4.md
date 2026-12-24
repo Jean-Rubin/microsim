@@ -1,0 +1,194 @@
+# Plan du jalon J4 : fonction publique et polypensionnés
+
+Référence : SPEC.md § 13. Une tâche correspond à une session Claude Code : `/clear` entre deux tâches. Jalon précédent : [plan-J3.md](plan-J3.md), clos.
+
+Une tâche n'est close que si quatre conditions sont réunies :
+
+1. son critère de fin est vérifié, et la preuve (commande lancée + sortie) figure dans le résumé ;
+2. `scripts/check-full.sh` passe, puis la CI ;
+3. si elle change les sorties, la référence de non-régression est régénérée et le message de commit explique l'écart ;
+4. ce fichier est mis à jour : case cochée, et notes si un choix a été fait en cours de route.
+
+**Critère de fin du jalon** : cas types polypensionnés (public + privé, sédentaire et actif) en Catala et en C++ ; EAD-012 levé et EAD-016 réduit aux contractuels ; contrefactuel apparié sur le traitement de référence ; garde-fou de 15 s tenu.
+
+## Contexte
+
+J3 est clos (`b6ca8b2`). Son bilan laisse à J4 (SPEC.md § 13) le SRE, la CNRACL, les catégories actives et les polypensionnés, avec deux avertissements :
+
+- **Performance** : 13,91 s de simulation pour un garde-fou de 15 s, et un backend natif au bord de ses seuils (p₁ = 49,6 % pour 50 %, G = 1,93 pour 2). À traiter avant d'ajouter un régime.
+- **Écarts au droit** : l'emploi public est validé au régime général (EAD-016) et la durée tous régimes se réduit à la durée RG (EAD-012). Les deux faussent le taux plein.
+
+J4 change presque toutes les sorties. Dans la population de la référence figée (255 personnes), 27 % des jours d'emploi sont publics, et 25 des 35 départs depuis 2020 sont ceux de polypensionnés (au moins 2 ans de services publics, plus du privé). L'échantillon est petit et synthétique.
+
+**Résultat attendu** : chaque personne reçoit les pensions des régimes où elle a cotisé, chacune à sa date ; des cas types polypensionnés calculés à la main le prouvent ; un contrefactuel apparié sur le traitement de référence clôt le jalon.
+
+## Décisions prises avant de commencer
+
+- **Une date d'effet par régime.** Départ à l'ouverture du droit public ; RG et Agirc-Arrco prennent effet plus tard, au taux plein. La retraite reste un état absorbant.
+- **RAFP incluse**, car sa montée en charge a lieu pendant la projection.
+- **Contrefactuel** : pension publique calculée sur la moyenne des 25 meilleures années au lieu des six derniers mois. Dates de départ inchangées.
+- **Lecture de « ouverture du droit public »** : sous `TauxPlein`, c'est la première date où la pension publique est due **sans décote**, comme pour le RG aujourd'hui. Un actif à durée incomplète attend donc au plus son âge d'annulation (62 ans). Sous `HasardCale`, le départ peut avoir lieu avec décote dès l'âge d'ouverture.
+- **Régimes** : `Regime::Sre`, `Regime::Cnracl` et `Regime::Rafp`. SRE et CNRACL partagent les mêmes règles. Le versant est imputé une fois par personne, par un flux Philox dédié (valeur 10), sans mobilité entre versants.
+- **Catégorie active** : portée par les épisodes existants (`EmploymentFpActive`). Droit ouvert à 17 ans de services actifs. Les super-actifs sont hors champ.
+- **Traitement et primes** : le salaire du modèle est un brut total. Une part de primes paramétrée, déterministe, donne le traitement indiciaire et l'assiette de la RAFP.
+- **Moins de 2 ans de services** : rétablissement au RG, comme aujourd'hui. L'Ircantec reste hors champ.
+- **Backend** : Catala seul pour les nouvelles familles ; natif selon les critères de J1. Un double natif existant change dans le même commit que sa source Catala.
+
+## Retours de J3 et suite donnée
+
+| Retour | Suite |
+| :- | :- |
+| 0,9 s de marge sous le garde-fou | tâche 1, puis mesure à chaque tâche |
+| Seuils du backend natif presque atteints | critères réappliqués à la tâche 12 |
+| EAD-012, durée tous régimes | tâches 5 (règle) et 6 (bascule), à lever |
+| EAD-016, emploi public au RG | tâches 3 (services) et 6 (bascule), à réduire |
+| EAD-033, durée du minimum contributif | tâche 8 |
+| EAD-024, EAD-028, EAD-035, ressources | tâches 9 et 10 |
+| Paramètres arbitraires, non-recours, patrimoine | J5 |
+| Cumul, retraite progressive, carrières longues | J4 bis |
+
+## Ce que J3 impose
+
+- **Des filtres traitent « pas RG » comme « Agirc-Arrco »** et seront faux sans erreur dès la première pension publique : `src/output/tables.cpp:168`, `src/output/paired.cpp:408`, et des cas voisins dans `module_rg.cpp`, `validate.cpp`, `audit.cpp`, `coverage.cpp`. À corriger avant toute nouvelle pension (tâche 3).
+- **L'invariant « épisode Retirement ⇔ pension RG à la même date »** (`src/core/validate.cpp`, vers 1145-1180) devient faux (tâche 4).
+- **`liquider_droits_propres`** (`src/legislation/droits_propres.cpp`) enchaîne RG, Agirc-Arrco et minimum avec un seul `effet`. Module, audit et réversion la partagent : elle reste le point unique, avec une date par régime.
+- **`Essais::essayer`** (`src/engine/departure.cpp`) n'essaie que le RG. Les propriétés démontrées pour `TauxPlein` et `HasardCale` sont à redémontrer.
+- **`End` n'est plus définitif** : la réversion publique se rétablit quand la nouvelle union cesse.
+
+## Ordre des calculs dans l'année
+
+1. acquisition : RG, Agirc-Arrco, services publics, points RAFP ;
+2. pension publique, puis minimum garanti ;
+3. RG, avec la durée tous régimes ;
+4. Agirc-Arrco, puis RAFP ;
+5. minimum contributif : son plafond lit toutes les pensions propres ;
+6. réversions publique et RAFP, puis RG (ressources), puis Agirc-Arrco ;
+7. service au 1er janvier suivant ; ASPA dans sa propre étape.
+
+La tâche 2 confirme cet ordre dans les textes, en particulier les points 5 et 6.
+
+## Dépendances
+
+```
+1 (performance) ─┐
+                 ├─> 3 (filtres, services) ─> 4 (dates) ─> 5 (durée) ─> 6 (pension) ─┐
+2 (textes) ──────┘                                                                   │
+        ┌────────────────────────────────────────────────────────────────────────────┘
+        ├─> 7 (RAFP) ─> 8 (minima) ─┐
+        └─> 9 (réversion publique) ─┴─> 10 (ressources, sorties) ─> 11 (contrefactuel) ─> 12
+```
+
+Les tâches 1 et 2 sont indépendantes. 7, 8 et 9 modifient `module_rg.cpp` : l'une après l'autre.
+
+**Liste de contrôle d'une nouvelle table ou colonne** (tâches 3, 4, 6 à 9) : schéma ; `validate` et son mutateur ; rejeu ; audit ; `tests/support/person_trajectory.hpp` ; panel et [scenarios.md](scenarios.md) ; référence figée, ou colonne écartée nommément dans `tests/support/golden.cpp`.
+
+## Tâches
+
+- [ ] **1. Marge de performance**
+  - Acquisition Agirc-Arrco (2,24 s, dont 66 % dans GMP) : la valeur d'achat multipliée par le levier de réforme est arrondie à chaque ligne alors qu'elle ne dépend que de l'année. La calculer une fois par lot (`legislation/agirc_arrco/aa_acquisition.catala_fr`, `points_row` dans `src/legislation/catala_agirc_arrco.cpp`).
+  - Si la simulation reste au-dessus de 13 s : double natif de cette acquisition, avec test différentiel exact sur le modèle de `tests/legislation/test_native_backend.cpp`.
+  - Ajouter l'étape `j4` à `scripts/bench-catala.sh`.
+  - *Fin* : simulation ≤ 13 s sur un thread, golden identique à l'octet près.
+
+- [ ] **2. Textes et barèmes** (`sources-J4.md`, sur le modèle de [sources-J3.md](sources-J3.md))
+  - Lire dans LEGI : CPCMR L. 5, L. 12, L. 12 bis, L. 12 ter, L. 13 à L. 18, L. 25 bis, L. 38 et suivants ; décret CNRACL n° 2003-1306 ; RAFP, décret n° 2004-569 ; CSS R. 173-15, R. 173-4-3, L. 173-2, R. 353-1, D. 173-1 et suivants ; décrets n° 2026-344 et 2026-345.
+  - Barèmes sourcés en CSV : âge d'ouverture et durée des sédentaires et des actifs (avant et après la suspension de la LFSS 2026), minimum garanti, points RAFP depuis 2005, coefficients d'âge et de conversion en capital, point d'indice, parts de primes et parts des versants. Pour chacun, la règle de projection (EAD-015).
+  - **Points à trancher par écrit** :
+    - enfants nés dès 2004 : combien de trimestres de majoration s'ajoutent au trimestre de bonification ;
+    - régime qui attribue les trimestres pour enfant ;
+    - SAM d'un polypensionné public + RG : 25 ans non proratisés, à confirmer ;
+    - réversion publique et RAFP dans les ressources de la réversion RG et de l'ASPA ;
+    - âge de la surcote d'un actif ;
+    - barèmes RAFP : Service-Public et la presse divergent (conversion à 62 ans : 27,11 ou 24,62) ; retenir la délibération de l'ERAFP ;
+    - **article 72 du PLF 2027** : ouverture anticipée de la RAFP au 1/7/2027, avec décote et sur option. Vérifier s'il est promulgué. Par défaut, le modèle garde la RAFP à l'âge légal et inscrit l'option au registre.
+  - Écrire à la main les cas types polypensionnés du jalon, avant tout code.
+  - *Fin* : chaque règle des tâches 3 à 11 est rattachée à un article marqué « lu » ou « non lu » ; CSV chargés et testés ; aucun point à trancher restant.
+
+- [ ] **3. Filtres de régime, versant et services publics**
+  - *Commit 1, sans effet* : `Regime` étendu ; chaque filtre devient un `switch` exhaustif ou un test positif. Golden inchangé.
+  - *Commit 2* : versant par personne (tirage identique entre référence et réforme) ; part des primes ; table `DroitsFp`, une ligne par personne et par année (traitement, jours sédentaires, jours actifs, trimestres).
+  - Les droits publics sont enregistrés mais pas encore liquidés. L'emploi public reste compté au RG jusqu'à la tâche 6 : aucun état intermédiaire ne perd de droits.
+  - *Fin* : invariants et rejeu à T0 couvrent `DroitsFp` ; les pensions du golden ne changent pas ; un filtre faux volontaire est détecté.
+
+- [ ] **4. Une date d'effet par régime dans le moteur**
+  - Le module de départ planifie la date de départ et la date d'effet RG/Agirc-Arrco (colonnes à côté de `persons::PlannedRetirement`, lues avec retard). `LegislationRg` liquide un régime l'année de son effet, et non plus l'année de l'épisode Retirement.
+  - Invariants refondus : toute pension propre prend effet au départ ou après ; au moins une pension au départ, dès qu'un droit existe ; Agirc-Arrco à la date du RG.
+  - Décès entre le départ et l'effet : les droits du défunt restent « en attente » pour la réversion (`DroitsPersonnels::EnAttente`, `src/legislation/reversion_rg.cpp`).
+  - Rejeu, audit et `compare` suivent la même date. Tant qu'aucune pension publique n'existe, les dates coïncident.
+  - *Fin* : golden inchangé ; tests sur populations construites à la main, dates distinctes comprises (rejeu, décès intermédiaire, audit) ; propriétés de `TauxPlein` et `HasardCale` réécrites dans `departure.hpp`.
+
+- [ ] **5. Durée tous régimes au RG**
+  - `LigneCarriere` et `LiquidationRg` reçoivent les trimestres des autres régimes, avec un plafond de 4 par an tous régimes. Le taux lit la durée tous régimes, la proratisation la seule durée RG.
+  - Fonction unique « carrière effective » (rétablissement si moins de 2 ans de services, attribution des trimestres enfants), partagée par le départ, le module, l'audit et la réversion.
+  - Catala (`rg_liquidation.catala_fr`) et natif (`native_liquidation.cpp`) dans le même commit. La simulation passe encore zéro trimestre d'autres régimes.
+  - *Fin* : cas types RG d'un polypensionné calculés à la main ; différentiel exact, aussi à 20 000 tirages ; golden inchangé.
+
+- [ ] **6. Pension publique** (`legislation/fonction_publique/`)
+  - Catala : 75 % du traitement des six derniers mois × services et bonifications / durée requise, 80 % au plus avec les bonifications ; décote et surcote ; bonifications et majoration pour enfants ; sédentaires et actifs. Traitement d'un agent parti avant la retraite revalorisé.
+  - `src/legislation/catala_fonction_publique.cpp`, `cmake/catala.cmake`, `clerk.toml` ; insertion dans `liquider_droits_propres`.
+  - **Bascule** : l'emploi public quitte le compte RG, le départ lit le droit public, la durée tous régimes devient réelle. EAD-012 levé, EAD-016 réduit.
+  - Mesurer combien d'anciens actifs passés au privé partent dès l'ouverture du droit public ; inscrire ce comportement au registre.
+  - *Fin* : cas types sédentaire, actif, polypensionnés et moins de 2 ans, en Catala et en C++ ; golden régénéré, écart décomposé dans le commit (dates, RG, public) ; simulation < 15 s.
+
+- [ ] **7. RAFP**
+  - Points : (primes plafonnées à 20 % du traitement) × 10 % / valeur d'acquisition, depuis 2005, arrondis selon le texte.
+  - Liquidation à l'âge légal de droit commun ou au départ s'il est plus tardif : troisième date d'effet, coefficient selon l'âge.
+  - Rente à partir de 5 125 points, capital en dessous. Le capital est un versement unique, dans sa propre colonne, jamais additionné aux pensions mensuelles.
+  - *Fin* : cas types rente, capital et actif parti avant l'âge légal ; part des nouveaux retraités publics en rente, par année d'effet, publiée comme contrôle de la montée en charge.
+
+- [ ] **8. Minimum garanti et minimum contributif tous régimes**
+  - Minimum garanti (L. 17 CPCMR) : taux plein ou âge d'annulation, barème selon la durée de services, montant dans sa propre colonne.
+  - Minimum contributif : plafond comptant pension publique et RAFP ; durée tous régimes au dénominateur (EAD-033 à revoir).
+  - *Fin* : cas types sous et au-dessus de 15 ans de services ; cas d'un polypensionné écrêté par sa pension publique.
+
+- [ ] **9. Réversion publique et RAFP**
+  - 50 % de la pension du défunt, sans condition d'âge ni de ressources ; condition de mariage ; partage au prorata des durées de mariage ; la part d'un ayant droit décédé ne revient pas aux autres.
+  - Suspension en cas de remariage ou de concubinage, rétablissement à la fin de l'union : nouvel état dans `DroitsReversion`, invariants et rejeu compris.
+  - RAFP : 50 % de la rente, rien après un capital, et selon les textes pour un décès avant liquidation.
+  - *Fin* : cas types conjoint unique, deux ex-conjoints, suspension puis rétablissement ; décès avant l'effet des pensions RG.
+
+- [ ] **10. Ressources et sorties**
+  - Ressources de la réversion RG et de l'ASPA étendues aux pensions publiques, à la RAFP et à leurs réversions, selon la décision de la tâche 2.
+  - Agrégats, panel et [scenarios.md](scenarios.md) par régime ; indicateur de pension totale par personne, et part des polypensionnés.
+  - *Fin* : la somme des régimes égale le total dans tous les tableaux ; cas types ASPA et réversion RG d'un polypensionné.
+
+- [ ] **11. Contrefactuel : traitement de référence**
+  - Levier `contexte` en Catala : moyenne des 25 meilleures années de traitement revalorisées, pour les pensions publiques prenant effet à compter du 1/1/2028. Scénario `scenarios/fp_traitement_reference.toml`, sur le modèle de `mico_releve.toml`.
+  - `ReformScope` (`include/microsim/output/paired.hpp`) : concernés = pensions publiques à partir de 2028 ; liés par minimum contributif, réversion et ASPA.
+  - *Fin* : R = 16 réplications ; dates de départ identiques ; écart nul hors concernés et liés ; gagnants et perdants par génération et par sexe, polypensionnés à part, minimum garanti isolé.
+
+- [ ] **12. Mesures et clôture**
+  - Campagne `scripts/bench-catala.sh j4`, `mesures-catala-J4.md`, critères de J1 réappliqués. S'ils sont franchis : natif pour la famille la plus coûteuse, avec différentiel exact.
+  - Registre relu en entier, SPEC.md, CLAUDE.md et `legislation/README.md` à jour, bilan et suites pour J4 bis et J5.
+  - *Fin* : critère du jalon vérifié point par point, `scripts/check-full.sh` et CI verts.
+
+## Au registre des écarts (à partir de EAD-036)
+
+Versant imputé sans mobilité ; part des primes déterministe ; super-actifs, militaires, invalidité et orphelins absents ; contractuels et Ircantec ; NBI et rachats d'études ; option de RAFP anticipée ; anciens actifs partis dès le droit public. Chaque écart s'inscrit dans le commit qui le crée.
+
+## Hors de J4
+
+- **J4 bis** : cumul, retraite progressive, carrières longues.
+- **J5** : calage des parts d'actifs, de versants et de primes ; non-recours ; patrimoine. Le COR ne compte pas la RAFP dans ses projections : elle sera à retirer avant toute comparaison.
+
+## Risques
+
+| Risque | Parade |
+| :- | :- |
+| Dépassement des 15 s | tâche 1 d'abord ; temps `release` relevé à la fin de chaque tâche ; natif anticipé si la marge passe sous 0,5 s |
+| Écart de golden illisible à la bascule | tâches 3 à 5 sans effet sur les pensions ; un seul commit de bascule (tâche 6) |
+| Catala et natif divergents | même commit, différentiel exact |
+| Droit de 2026 instable (suspension, PLF 2027) | dates de lecture dans `sources-J4.md`, barèmes en CSV |
+| Échec de compilation en CI avec clang 19 | pas de comparaison de `std::tuple` dans un `CHECK` |
+
+## Vérification
+
+À chaque tâche :
+
+1. `cmake --build --preset dev && ctest --preset dev -L fast` ;
+2. `./build/dev/tests/microsim_tests "[golden]"`, avec `scripts/regen-golden.sh` seulement si la tâche change les sorties ;
+3. tests Clerk (`legislation/README.md`) et cas types C++ (skill `cas-type`) ;
+4. un défaut volontaire par règle nouvelle, pour prouver que le test le détecte ;
+5. `scripts/check-full.sh`, puis la CI.
+
+De bout en bout à la tâche 11 : simulation de référence et de réforme, audit par recalcul sans écart, `compare` sur 16 réplications, puis lecture d'une trajectoire de polypensionné actif : départ public, RAFP, RG et Agirc-Arrco à leurs dates, réversion au décès.

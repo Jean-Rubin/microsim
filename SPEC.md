@@ -30,7 +30,7 @@ Hors objectif : projections financières à caractère officiel, pilotage automa
 | Bloc | Contenu |
 | :- | :- |
 | Salariés du privé | Régime général (CNAV) + Agirc-Arrco |
-| Fonction publique | SRE (État) et CNRACL (territoriale, hospitalière), dont catégories actives |
+| Fonction publique | SRE (État) et CNRACL (territoriale, hospitalière), dont catégories actives ; RAFP (retraite additionnelle) |
 | Droits dérivés et minima | Réversion (tous régimes du champ), minimum contributif, minimum garanti FP, ASPA |
 
 Conséquence : les **polypensionnés privé/public** entrent dans le champ.
@@ -437,7 +437,7 @@ Une tâche n'est terminée que si les vérifications applicables passent :
 | **J1 — squelette de bout en bout** [D] | Population purement synthétique à T0 = 2020 (invariants seulement, droits rejoués, § 4.3) ; mortalité et naissances alignées ; épisodes emploi/chômage en temps continu ; salaire simple ; bilan annuel ; **régime général simplifié en Catala compilé en C** (durée, salaire annuel moyen, taux, décote / surcote) ; départ `TauxPlein` ; un contrefactuel (âge légal + 1 an) ; CLI + Parquet ; nombres aléatoires communs ; **mesures du § 7.4** | Contrefactuel apparié reproductible ; rapport de mesures du backend |
 | J2 — ménages et réversion | Mariages, séparations, appariement annuel, ménages ; droits liés aux enfants au RG (trimestres, SAM sur 24 ou 23 ans, surcote parentale, majoration de 10 %) ; réversion RG. Détail : `docs/plan-J2.md` | Cas types réversion ; contrefactuel apparié sur la réversion |
 | J3 — Agirc-Arrco et minima | Points, pension et réversion Agirc-Arrco ; minimum contributif ; ASPA ; module `HasardCale` ; tirages indexés par (risque, k-ième occurrence). Détail : `docs/plan-J3.md` | Cas types ; registre des écarts à jour ; contrefactuel apparié sur le minimum contributif |
-| J4 — fonction publique | SRE, CNRACL, catégories actives (imputation), polypensionnés privé/public | Cas types polypensionnés |
+| J4 — fonction publique | SRE, CNRACL, catégories actives (imputation), RAFP, minimum garanti, réversion ; durée tous régimes et une date d'effet par régime ; polypensionnés privé/public. Détail : `docs/plan-J4.md` | Cas types polypensionnés ; contrefactuel apparié sur le traitement de référence |
 | J4 bis — transitions emploi-retraite | Cumul emploi-retraite, retraite progressive **[D]** ; carrières longues **[P]** | À définir avec le plan du jalon |
 | J5 — calibration | Calage de la population initiale et entiérisation par duplication (§ 4.3, phase 2) ; chaîne ABC ; projections sur tirages a posteriori ; module `ValeurOption` | Moments cibles reproduits ; bandes d'incertitude |
 | J6 — interface web | Exploration des sorties | Tableau de bord sur un jeu de scénarios |
