@@ -243,9 +243,13 @@ TEST_CASE("régimes : invariants d'une pension publique", "[fast][output][popula
         Population majoration = c.pop;
         majoration.get_mut<pensions::PointsMajoration>()[r] = CentiPoints{1};
         CHECK(validate(majoration) == ecart);
-        Population minimum = c.pop;  // minimum contributif : régime général seulement
+        // Minimum garanti : droit propre des deux régimes en annuités, dans la limite du montant.
+        const std::vector<Violation> ecart_minimum{{InvariantId::PensionMinimumInconsistent, r}};
+        Population minimum = c.pop;
         minimum.get_mut<pensions::MinimumAmount>()[r] = Cents{1};
-        CHECK(validate(minimum) == std::vector<Violation>{{InvariantId::PensionMinimumInconsistent, r}});
+        CHECK(validate(minimum) == (rafp || !propre ? ecart_minimum : std::vector<Violation>{}));
+        minimum.get_mut<pensions::MinimumAmount>()[r] = minimum.get<pensions::MonthlyAmount>()[r] + Cents{1};
+        CHECK(validate(minimum) == ecart_minimum);
     }
 
     // Réversion publique sans condition d'âge, contrairement à celle du privé.

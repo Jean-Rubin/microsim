@@ -174,8 +174,8 @@ enum class InvariantId : std::uint16_t {
     // Cohérence avec les droits : validate_droits seulement.
     PensionAgircArrcoMissing = 131,  // pension RG d'une personne qui a des points, sans pension AA à la même date
     PensionAgircArrcoWithoutDroits = 132,  // sans pension RG à la même date, ou points différents des droits
-    /// Complément du minimum contributif négatif, supérieur au montant servi, ou ailleurs
-    /// que sur un droit propre du régime général.
+    /// Complément du minimum contributif ou garanti négatif, supérieur au montant servi, ou
+    /// ailleurs que sur un droit propre du régime général ou de la fonction publique.
     PensionMinimumInconsistent = 133,
     // Réversion Agirc-Arrco (J3, tâche 8).
     // Date de fin ailleurs que sur une réversion Agirc-Arrco, avant l'effet, après as_of ou

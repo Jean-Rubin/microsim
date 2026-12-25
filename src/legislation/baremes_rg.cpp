@@ -231,6 +231,10 @@ std::expected<BaremesRg, BaremeLoadError> charger_baremes_rg(const std::filesyst
     if (!rafp) {
         return std::unexpected(rafp.error());
     }
+    auto minimum_garanti = charger_montants_dates(dossier / "minimum_garanti.csv");
+    if (!minimum_garanti) {
+        return std::unexpected(minimum_garanti.error());
+    }
     return BaremesRg{std::move(*annuel),
                      std::move(*coefficients),
                      {},
@@ -243,7 +247,8 @@ std::expected<BaremesRg, BaremeLoadError> charger_baremes_rg(const std::filesyst
                      std::move(*plafond_minimum),
                      std::move(*aspa),
                      std::move(*fonction_publique),
-                     std::move(*rafp)};
+                     std::move(*rafp),
+                     std::move(*minimum_garanti)};
 }
 
 std::optional<Coefficient> BaremesRg::revalorisation(Year annee) const noexcept {
@@ -303,6 +308,13 @@ std::expected<BaremesRg, BaremeLoadError> baremes_depuis_hypotheses(const Bareme
         valeurs_rafp_en_vigueur(publies.rafp.valeurs, un_janvier(kDerniereReferenceBaremes));
     if (!rafp) {
         return erreur("valeurs du point de la RAFP absentes (rafp_valeurs_point.csv)");
+    }
+    // La ligne de 2026 même, et non la dernière en vigueur : c'est la seule lue, les
+    // précédentes sont calculées.
+    const auto minimum_garanti = std::ranges::find(
+        publies.minimum_garanti, un_janvier(kDerniereReferenceBaremes), &MontantDateRg::effet);
+    if (minimum_garanti == publies.minimum_garanti.end()) {
+        return erreur("minimum garanti de 2026 absent (minimum_garanti.csv)");
     }
     if (premiere > derniere || !indices.couvre(premiere - years{1}) || !indices.couvre(derniere)) {
         return erreur("indices macro trop courts pour la plage demandée");
@@ -374,6 +386,9 @@ std::expected<BaremesRg, BaremeLoadError> baremes_depuis_hypotheses(const Bareme
                 static_cast<ValeurPointRafp::rep>(std::llround(static_cast<double>(v.value()) * prix))};
         };
         out.rafp.valeurs.push_back(ValeursRafpDatees{un_janvier(t), valeur(rafp->acquisition), valeur(rafp->service)});
+        // Minimum garanti : mêmes prix, même année de départ.
+        out.minimum_garanti.push_back(
+            MontantDateRg{un_janvier(t), macro::en_euros_courants(minimum_garanti->montant, prix)});
     }
     // Valeur d'achat du point : elle suit le salaire moyen de l'année précédente. Les
     // évolutions se composent sans arrondi ; seule la valeur de chaque année est arrondie.

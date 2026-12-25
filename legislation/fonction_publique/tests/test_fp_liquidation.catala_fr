@@ -17,6 +17,11 @@ surcote.
 | en 1968 | 63 ans 9 mois ; 172 ; 67 ans ; 63 ans 9 mois | 57 ans 9 mois ; 170 ; 62 ans ; 62 ans 9 mois |
 | depuis 1974 | 64 ans ; 172 ; 67 ans ; 64 ans | 59 ans ; 172 ; 62 ans ; 64 ans |
 
+Minimum garanti pour quarante ans de services (`legislation/baremes/minimum_garanti.csv`) :
+**16 396,19 €** par an depuis le 1er janvier 2026. Les cas qui prennent effet plus tard le
+gardent : ils ne testent pas sa revalorisation. Il n'a d'effet que dans les cas 7 et 8 :
+les autres ont une décote, ou une pension supérieure.
+
 Les fonctions suivantes écrivent les barèmes et les carrières. Un trimestre de services
 est celui de `Fp_acquisition` : 90 jours, un reste de 45 jours comptant pour un.
 
@@ -117,6 +122,7 @@ champ d'application TestSedentaire:
       -- jours_services_derniere_annee: 243
       -- jours_de_la_derniere_annee: 365
       -- coefficient_revalorisation: 1,0
+      -- minimum_garanti_quarante_ans: 16 396,19 €
     }
   assertion (p1.droit_ouvert)
   assertion (p1.date_ouverture_droits = |2026-08-20|)
@@ -147,6 +153,7 @@ champ d'application TestSedentaire:
       -- jours_services_derniere_annee: 365
       -- jours_de_la_derniere_annee: 365
       -- coefficient_revalorisation: 1,0
+      -- minimum_garanti_quarante_ans: 16 396,19 €
     }
   assertion (non trop_tot.droit_ouvert)
   assertion (trop_tot.date_ouverture_droits = |2026-09-02|)
@@ -219,6 +226,7 @@ champ d'application Active1968:
       -- jours_services_derniere_annee: 365
       -- jours_de_la_derniere_annee: 365
       -- coefficient_revalorisation: 1,0
+      -- minimum_garanti_quarante_ans: 16 396,19 €
     }
 
 champ d'application TestActive:
@@ -314,6 +322,7 @@ champ d'application TestEnfants:
       -- jours_services_derniere_annee: 365
       -- jours_de_la_derniere_annee: 365
       -- coefficient_revalorisation: 1,0
+      -- minimum_garanti_quarante_ans: 16 396,19 €
     }
   assertion (p11.date_ouverture_droits = |2026-12-10|)
   assertion (p11.trimestres_liquidables = 113)
@@ -370,6 +379,7 @@ champ d'application Agent2028:
       -- jours_services_derniere_annee: 365
       -- jours_de_la_derniere_annee: 365
       -- coefficient_revalorisation: 1,0
+      -- minimum_garanti_quarante_ans: 16 396,19 €
     }
 
 champ d'application TestSurcote:
@@ -459,6 +469,7 @@ champ d'application Agent1965:
       -- jours_services_derniere_annee: 366
       -- jours_de_la_derniere_annee: 366
       -- coefficient_revalorisation: 1,0
+      -- minimum_garanti_quarante_ans: 16 396,19 €
     }
 
 champ d'application TestSurcoteParentale:
@@ -502,6 +513,7 @@ champ d'application TestSurcoteParentale:
       -- jours_services_derniere_annee: 365
       -- jours_de_la_derniere_annee: 365
       -- coefficient_revalorisation: 1,0
+      -- minimum_garanti_quarante_ans: 16 396,19 €
     }
   assertion (active.date_ouverture_droits = |2033-01-15|)
   assertion (active.duree_assurance = 174)
@@ -564,6 +576,7 @@ champ d'application Agent170:
       -- jours_services_derniere_annee: 365
       -- jours_de_la_derniere_annee: 365
       -- coefficient_revalorisation: 1,0
+      -- minimum_garanti_quarante_ans: 16 396,19 €
     }
 
 champ d'application TestPlafonds:
@@ -612,19 +625,21 @@ champ d'application TestPlafonds:
          -- jours_services_derniere_annee: 365
          -- jours_de_la_derniere_annee: 365
          -- coefficient_revalorisation: 1,0
+         -- minimum_garanti_quarante_ans: 16 396,19 €
        }).trimestres_decote
   assertion (decotes = [ 20; 20 ])
 ```
 
 ## Cas 7 : majoration pour enfants, traitement revalorisé
 
-L'agent P6 : né le 20 novembre 1963, 20 ans de services, 7 305 jours, 80 trimestres,
-92 trimestres au régime général, traitement de 22 800 €. 22 800 × 75 % × 80 / 170 =
-8 047,06 € par an, soit **670,59 €** par mois, sans enfant ou avec deux.
+La carrière de l'agent P6 : né le 20 novembre 1963, 20 ans de services, 7 305 jours,
+80 trimestres, 92 trimestres au régime général. Traitement de 34 200 €, celui de P8, pour
+rester au-dessus du minimum garanti de 80 trimestres, 956,44 € (cas 8). 34 200 × 75 % ×
+80 / 170 = 12 070,59 € par an, soit **1 005,88 €** par mois, sans enfant ou avec deux.
 
-- Trois enfants élevés, 10 % : 8 851,76 €, soit **737,65 €**.
-- Cinq enfants, 10 % + 2 × 5 % = 20 % : 9 656,47 €, soit **804,71 €**.
-- Les montants pour la réversion n'ont pas la majoration : base **670,59 €**.
+- Trois enfants élevés, 10 % : 13 277,65 €, soit **1 106,47 €**.
+- Cinq enfants, 10 % + 2 × 5 % = 20 % : 14 484,71 €, soit **1 207,06 €**.
+- Les montants pour la réversion n'ont pas la majoration : base **1 005,88 €**.
 
 **Plafond au traitement.** 160 trimestres et 24 de bonification (cas 6), traitement de
 36 000 € : 80 %, 28 800 €. Huit enfants : 10 % + 5 × 5 % = 35 % ; 38 880 € dépassent
@@ -632,8 +647,8 @@ L'agent P6 : né le 20 novembre 1963, 20 ans de services, 7 305 jours, 80 trimes
 pension réduite d'autant : 28 800 × 36 000 / 38 880 = 26 666,67 €, soit **2 222,22 €**.
 Sans décote ni réduction : **2 400,00 €**.
 
-**Traitement revalorisé** (L. 25). Un ancien agent, 22 800 € à la cessation des services,
-coefficient de 1,05 jusqu'à la mise en paiement : 670,588 × 1,05 = **704,12 €**.
+**Traitement revalorisé** (L. 25). Un ancien agent, 34 200 € à la cessation des services,
+coefficient de 1,05 jusqu'à la mise en paiement : 1 005,882 × 1,05 = **1 056,18 €**.
 
 ```catala-metadata
 #[test]
@@ -671,6 +686,7 @@ champ d'application AgentP6:
       -- jours_services_derniere_annee: 365
       -- jours_de_la_derniere_annee: 365
       -- coefficient_revalorisation: coefficient
+      -- minimum_garanti_quarante_ans: 16 396,19 €
     }
 
 champ d'application TestMajorationEnfants:
@@ -680,19 +696,19 @@ champ d'application TestMajorationEnfants:
        -- enfants: n
        -- jours: 7305
        -- bonification: 0
-       -- traitement: 22 800 €
+       -- traitement: 34 200 €
        -- coefficient: 1,0
      }).pension.pension_mensuelle
-  assertion (montants = [ 670,59 €; 670,59 €; 737,65 €; 804,71 € ])
+  assertion (montants = [ 1 005,88 €; 1 005,88 €; 1 106,47 €; 1 207,06 € ])
 
   définition base égal à (résultat de AgentP6 avec {
        -- enfants: 5
        -- jours: 7305
        -- bonification: 0
-       -- traitement: 22 800 €
+       -- traitement: 34 200 €
        -- coefficient: 1,0
      }).pension.pension_base
-  assertion (base = 670,59 €)
+  assertion (base = 1 005,88 €)
 
   définition plafonnee égal à (résultat de AgentP6 avec {
       -- enfants: 8
@@ -710,8 +726,296 @@ champ d'application TestMajorationEnfants:
        -- enfants: 0
        -- jours: 7305
        -- bonification: 0
-       -- traitement: 22 800 €
+       -- traitement: 34 200 €
        -- coefficient: 1,05
      }).pension.pension_mensuelle
-  assertion (ancien_agent = 704,12 €)
+  assertion (ancien_agent = 1 056,18 €)
+```
+
+## Cas 8 : minimum garanti (P6 et P7)
+
+Montant pour quarante ans : 16 396,19 € par an, 1 366,35 € par mois. Durée requise : 170.
+Effet le 1er septembre 2026, à 62 ans 9 mois, sauf mention contraire. La carrière au
+régime général complète la durée d'assurance à 172 trimestres : pas de décote.
+
+**P6**, traitement de 22 800 €, 80 trimestres de services. Pension : 22 800 × 75 % × 80 /
+170 = 8 047,06 €, soit 670,59 €. Minimum : 57,5 % + 5 × 2,5 % = 70 %, soit 11 477,33 € et
+956,44 €. La pension est portée à **956,44 €**, dont un complément de **285,85 €**. La
+base et la base sans décote restent à **670,59 €**.
+
+**P7**, 3 653 jours, 40 trimestres, moins de quinze ans. Minimum : 16 396,19 × 40 / 170 =
+3 857,93 €, soit **321,49 €**.
+
+- Traitement de 21 600 € : 21 600 × 75 % × 40 / 170 = 3 811,76 €, soit 317,65 €, portés
+  à **321,49 €** ; complément de **3,84 €**.
+- Traitement de 22 800 € : 4 023,53 €, soit **335,29 €**, sans complément.
+
+**Barème.** Traitement de 12 000 €, dont la pension reste sous le minimum (705,88 € à
+160 trimestres).
+
+| Trimestres | Jours | Part du montant plein | Pension |
+| -: | -: | -: | -: |
+| 59 | 5 387 | 59 / 170 = 34,706 % | 474,20 € |
+| 60 | 5 479 | 57,5 % | 785,65 € |
+| 61 | 5 570 | 57,5 % + 0,625 % = 58,125 % | 794,19 € |
+| 119 | 10 866 | 57,5 % + 59 × 0,625 % = 94,375 % | 1 289,49 € |
+| 120 | 10 958 | 95 % | 1 298,03 € |
+| 121 | 11 049 | 95,125 % | 1 299,74 € |
+| 159 | 14 519 | 95 % + 39 × 0,125 % = 99,875 % | 1 364,64 € |
+| 160 | 14 610 | 100 % | 1 366,35 € |
+| 172 | 15 706 | 100 % | 1 366,35 € |
+
+**Services effectifs.** 56 trimestres (5 114 jours) et 4 de bonification : 60 trimestres
+liquidables, mais moins de quinze ans de services. 16 396,19 × 56 / 170 = 5 401,10 €, soit
+**450,09 €**, et non 785,65 €.
+
+**Condition.** P6 dont la première année, 1983, n'a qu'un trimestre : durée de 169. Un
+trimestre de décote : 670,588 × 0,9875 = **662,21 €**,
+sans complément. Le même, qui part le 1er décembre 2030, après ses 67 ans du 20 novembre :
+l'âge d'annulation suffit, **956,44 €**. Avec deux trimestres en 1983, 170 exactement :
+**956,44 €** dès septembre 2026.
+
+**Surcote.** P6 qui part le 1er septembre 2027, ses services laissés à 80 trimestres pour
+isoler la règle. Durée de 177 trimestres (92, puis 21 × 4 de
+2006 à 2026, et 1 en 2027), excédent de 7. Trimestres civils entiers depuis le 20 août 2026 :
+le quatrième de 2026, puis deux en 2027, dont un seul cotisé : **2**. 670,588 × 2,5 % =
+**16,76 €** de surcote. Le minimum se compare à la pension majorée : le total reste de
+**956,44 €**, le complément est de 956,44 − 670,59 − 16,76 = **269,09 €**. Avec un traitement de 32 000 €, la
+pension de 941,18 € est sous le minimum, mais 941,176 × 1,025 = **964,71 €** le dépasse : pas
+de complément.
+
+**Majoration pour enfants.** P6 avec trois enfants : 956,444 × 1,10 = **1 052,09 €**. Le
+complément ne change pas, **285,85 €**.
+
+**Limite de l'article L. 18.** 160 trimestres de services et trois enfants.
+
+- Traitement de 12 000 €, inférieur au minimum : la majoration ne s'ajoute pas,
+  **1 366,35 €**. La réduction est de 1 / 1,1 : base 705,882 / 1,1 = **641,71 €**, minimum
+  1 366,349 / 1,1 = 1 242,14 €, complément **600,43 €**.
+- Traitement de 17 000 €, entre le minimum et le minimum majoré (18 035,81 €) : la pension
+  majorée est ramenée au traitement, **1 416,67 €**. Réduction de 17 000 / 18 035,81 =
+  0,942569 : base 1 000 × 0,942569 = **942,57 €**, minimum 1 287,88 €, complément
+  **345,31 €**.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestMinimumGaranti:
+  résultat p6 contenu Fp_liquidation.LiquidationFp
+  résultat p7 contenu liste de argent
+  résultat p7_complements contenu liste de argent
+  résultat bareme_minimum contenu liste de argent
+  résultat bonification contenu argent
+  résultat taux_plein_ou_age contenu liste de argent
+  résultat surcote contenu Fp_liquidation.LiquidationFp
+  résultat surcote_suffisante contenu Fp_liquidation.LiquidationFp
+  résultat trois_enfants contenu Fp_liquidation.LiquidationFp
+  résultat sous_le_minimum contenu Fp_liquidation.LiquidationFp
+  résultat entre_deux contenu Fp_liquidation.LiquidationFp
+
+déclaration champ d'application AgentMinimum:
+  entrée effet contenu date
+  entrée jours contenu entier
+  entrée bonification contenu entier
+  entrée enfants contenu entier
+  entrée traitement contenu argent
+  entrée carriere contenu liste de Fp_liquidation.AnneeAssurance
+  résultat pension contenu Fp_liquidation.LiquidationFp
+
+déclaration duree_172 contenu liste de Fp_liquidation.AnneeAssurance
+  égal à (annees de 1983, 2005, 0, 4) ++ (annees de 2006, 2025, 4, 0)
+
+# Durée de 168 + n trimestres : n en 1983.
+déclaration carriere_depuis contenu liste de Fp_liquidation.AnneeAssurance
+  dépend de n contenu entier
+  égal à
+    (annees de 1983, 1983, 0, n) ++ (annees de 1984, 2005, 0, 4)
+      ++ (annees de 2006, 2025, 4, 0)
+
+déclaration duree_177 contenu liste de Fp_liquidation.AnneeAssurance
+  égal à
+    (annees de 1983, 2005, 0, 4) ++ (annees de 2006, 2026, 4, 0)
+      ++ (annees de 2027, 2027, 1, 0)
+```
+
+```catala
+champ d'application AgentMinimum:
+  définition pension égal à
+    résultat de Fp_liquidation.LiquidationFp avec {
+      -- date_naissance: |1963-11-20|
+      -- date_effet: effet
+      -- parametres_sedentaire: sedentaire_1963
+      -- parametres_actif: actif_1963
+      -- jours_services: jours
+      -- jours_services_actifs: 0
+      -- carriere: carriere
+      -- trimestres_bonification: bonification
+      -- trimestres_majoration: 0
+      -- trimestres_enfants_autres_regimes: 0
+      -- nombre_enfants_eleves: enfants
+      -- traitement_derniere_annee: traitement
+      -- jours_services_derniere_annee: 365
+      -- jours_de_la_derniere_annee: 365
+      -- coefficient_revalorisation: 1,0
+      -- minimum_garanti_quarante_ans: 16 396,19 €
+    }
+
+champ d'application TestMinimumGaranti:
+  définition p6 égal à
+    (résultat de AgentMinimum avec {
+       -- effet: |2026-09-01|
+       -- jours: 7305
+       -- bonification: 0
+       -- enfants: 0
+       -- traitement: 22 800 €
+       -- carriere: duree_172
+     }).pension
+  assertion (p6.trimestres_liquidables = 80)
+  assertion (p6.pension_mensuelle = 956,44 €)
+  assertion (p6.complement_minimum_garanti = 285,85 €)
+  assertion (p6.pension_base = 670,59 €)
+  assertion (p6.montant_surcote = 0 €)
+  assertion (p6.pension_base_sans_decote = 670,59 €)
+
+  définition p7 égal à
+    transforme chaque t parmi [ 21 600 €; 22 800 € ] en
+      (résultat de AgentMinimum avec {
+         -- effet: |2026-09-01|
+         -- jours: 3653
+         -- bonification: 0
+         -- enfants: 0
+         -- traitement: t
+         -- carriere: duree_172
+       }).pension.pension_mensuelle
+  assertion (p7 = [ 321,49 €; 335,29 € ])
+  définition p7_complements égal à
+    transforme chaque t parmi [ 21 600 €; 22 800 € ] en
+      (résultat de AgentMinimum avec {
+         -- effet: |2026-09-01|
+         -- jours: 3653
+         -- bonification: 0
+         -- enfants: 0
+         -- traitement: t
+         -- carriere: duree_172
+       }).pension.complement_minimum_garanti
+  assertion (p7_complements = [ 3,84 €; 0 € ])
+
+  définition bareme_minimum égal à
+    transforme chaque j parmi
+      [ 5387; 5479; 5570; 10866; 10958; 11049; 14519; 14610; 15706 ]
+    en
+      (résultat de AgentMinimum avec {
+         -- effet: |2026-09-01|
+         -- jours: j
+         -- bonification: 0
+         -- enfants: 0
+         -- traitement: 12 000 €
+         -- carriere: duree_172
+       }).pension.pension_mensuelle
+  assertion (bareme_minimum = [ 474,20 €; 785,65 €; 794,19 €; 1 289,49 €; 1 298,03 €;
+    1 299,74 €; 1 364,64 €; 1 366,35 €; 1 366,35 € ])
+
+  définition bonification égal à
+    (résultat de AgentMinimum avec {
+       -- effet: |2026-09-01|
+       -- jours: 5114
+       -- bonification: 4
+       -- enfants: 0
+       -- traitement: 12 000 €
+       -- carriere: duree_172
+     }).pension.pension_mensuelle
+  assertion (bonification = 450,09 €)
+
+  définition taux_plein_ou_age égal à
+    [ (résultat de AgentMinimum avec {
+         -- effet: |2026-09-01|
+         -- jours: 7305
+         -- bonification: 0
+         -- enfants: 0
+         -- traitement: 22 800 €
+         -- carriere: carriere_depuis de 1
+       }).pension.pension_mensuelle;
+      (résultat de AgentMinimum avec {
+         -- effet: |2030-12-01|
+         -- jours: 7305
+         -- bonification: 0
+         -- enfants: 0
+         -- traitement: 22 800 €
+         -- carriere: carriere_depuis de 1
+       }).pension.pension_mensuelle;
+      (résultat de AgentMinimum avec {
+         -- effet: |2026-09-01|
+         -- jours: 7305
+         -- bonification: 0
+         -- enfants: 0
+         -- traitement: 22 800 €
+         -- carriere: carriere_depuis de 2
+       }).pension.pension_mensuelle ]
+  assertion (taux_plein_ou_age = [ 662,21 €; 956,44 €; 956,44 € ])
+
+  définition surcote égal à
+    (résultat de AgentMinimum avec {
+       -- effet: |2027-09-01|
+       -- jours: 7305
+       -- bonification: 0
+       -- enfants: 0
+       -- traitement: 22 800 €
+       -- carriere: duree_177
+     }).pension
+  assertion (surcote.duree_assurance = 177)
+  assertion (surcote.trimestres_surcote = 2)
+  assertion (surcote.pension_base = 670,59 €)
+  assertion (surcote.montant_surcote = 16,76 €)
+  assertion (surcote.complement_minimum_garanti = 269,09 €)
+  assertion (surcote.pension_mensuelle = 956,44 €)
+
+  définition surcote_suffisante égal à
+    (résultat de AgentMinimum avec {
+       -- effet: |2027-09-01|
+       -- jours: 7305
+       -- bonification: 0
+       -- enfants: 0
+       -- traitement: 32 000 €
+       -- carriere: duree_177
+     }).pension
+  assertion (surcote_suffisante.pension_base = 941,18 €)
+  assertion (surcote_suffisante.complement_minimum_garanti = 0 €)
+  assertion (surcote_suffisante.pension_mensuelle = 964,71 €)
+
+  définition trois_enfants égal à
+    (résultat de AgentMinimum avec {
+       -- effet: |2026-09-01|
+       -- jours: 7305
+       -- bonification: 0
+       -- enfants: 3
+       -- traitement: 22 800 €
+       -- carriere: duree_172
+     }).pension
+  assertion (trois_enfants.pension_mensuelle = 1 052,09 €)
+  assertion (trois_enfants.complement_minimum_garanti = 285,85 €)
+
+  définition sous_le_minimum égal à
+    (résultat de AgentMinimum avec {
+       -- effet: |2026-09-01|
+       -- jours: 14610
+       -- bonification: 0
+       -- enfants: 3
+       -- traitement: 12 000 €
+       -- carriere: duree_172
+     }).pension
+  assertion (sous_le_minimum.pension_mensuelle = 1 366,35 €)
+  assertion (sous_le_minimum.pension_base = 641,71 €)
+  assertion (sous_le_minimum.complement_minimum_garanti = 600,43 €)
+
+  définition entre_deux égal à
+    (résultat de AgentMinimum avec {
+       -- effet: |2026-09-01|
+       -- jours: 14610
+       -- bonification: 0
+       -- enfants: 3
+       -- traitement: 17 000 €
+       -- carriere: duree_172
+     }).pension
+  assertion (entre_deux.pension_mensuelle = 1 416,67 €)
+  assertion (entre_deux.pension_base = 942,57 €)
+  assertion (entre_deux.complement_minimum_garanti = 345,31 €)
 ```

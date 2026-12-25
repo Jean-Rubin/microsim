@@ -253,12 +253,15 @@ TEST_CASE("minimum contributif : de la carrière à la pension", "[fast][legisla
     CHECK(servi[pm] + servi[am] < plafond);
     CHECK(complement[am] == Cents{0});
     // Une carrière publique ne donne ni pension du régime général, donc ni ce minimum, ni
-    // points ; le minimum garanti viendra à la tâche 8.
+    // points. Il ouvre le minimum garanti : 174 trimestres de services, le montant plein,
+    // 16 396,19 € en 2026, soit 15 219,93 € jusqu'en 2020 : 1 268,33 € par mois.
     CHECK_FALSE(ligne(publique, Regime::Rg).has_value());
     CHECK_FALSE(ligne(publique, Regime::AgircArrco).has_value());
     const std::optional<PensionId> sre = ligne(publique, Regime::Sre);
     const PensionId pp = sre ? *sre : *ligne(publique, Regime::Cnracl);
-    CHECK(complement[pp] == Cents{0});
+    CHECK(servi[pp] == Cents{126'833});
+    CHECK(complement[pp] > Cents{0});
+    CHECK(base[pp] + surcote[pp] + complement[pp] == servi[pp]);
 
     // Au-dessus du minimum : pension calculée, au centime.
     const PensionId pa = *ligne(aisee, Regime::Rg);

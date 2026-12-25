@@ -17,6 +17,7 @@ struct BaremesLiquidationFp {
     ParametresFp actif;
     int jours_de_la_derniere_annee;
     Coefficient revalorisation;  ///< du traitement, de la cessation à la date d'effet
+    Cents minimum_garanti;       ///< annuel, quarante ans de services, à la date d'effet (L. 17)
 };
 
 /// Dernière année de services : celle de la veille de la cessation.
@@ -52,12 +53,13 @@ struct BaremesLiquidationFp {
     const auto actif =
         parametres_fp(baremes.fonction_publique, CategorieFp::Active, in.date_naissance[i], in.date_effet[i]);
     const auto revalorisation = revalorisation_du_traitement(baremes, in.date_cessation[i], in.date_effet[i]);
-    if (!sedentaire || !actif || !revalorisation) {
+    const auto minimum = montant_en_vigueur(baremes.minimum_garanti, in.date_effet[i]);
+    if (!sedentaire || !actif || !revalorisation || !minimum) {
         return std::nullopt;
     }
     return BaremesLiquidationFp{*sedentaire, *actif,
                                 derniere_annee_de_services(in.date_cessation[i]).is_leap() ? 366 : 365,
-                                *revalorisation};
+                                *revalorisation, *minimum};
 }
 
 }  // namespace microsim::legislation::detail

@@ -7,8 +7,8 @@ de l'État (SRE) comme à la CNRACL, à une date d'effet donnée (tâche 6 de
 `docs/plan-J4.md`). Il s'applique à qui a droit à une pension publique
 (`Fp_coordination.DroitAPension`) :
 
-  pension = traitement × pourcentage de liquidation × (1 − décote ou + surcote)
-  × (1 + majoration pour enfants)
+  pension = max(traitement × pourcentage de liquidation × (1 − décote ou + surcote),
+  minimum garanti) × (1 + majoration pour enfants)
 
 « CPCMR » désigne le code des pensions civiles et militaires de retraite ; « CSS »,
 le code de la sécurité sociale ; « décret CNRACL », le décret n° 2003-1306 du
@@ -20,9 +20,9 @@ catégorie (`legislation/baremes/fp_ages_durees.csv`). Le coefficient de revalor
 du traitement aussi. Le droit qui les applique est ici.
 
 Hors champ, au registre `docs/ecarts-au-droit.md` : carrière longue (EAD-005),
-invalidité, handicap et limite d'âge (EAD-006), super-actifs et militaires. Le minimum
-garanti est calculé à part (tâche 8). Simplifications de cette règle : EAD-010 pour la
-surcote, EAD-011 pour les générations anciennes, EAD-041 à EAD-043.
+invalidité, handicap et limite d'âge (EAD-006), super-actifs et militaires.
+Simplifications de cette règle : EAD-010 pour la surcote, EAD-011 pour les générations
+anciennes, EAD-041 à EAD-043, EAD-050 pour le minimum garanti.
 
 ```catala-metadata
 # Barème d'une génération, pour une catégorie d'emploi.
@@ -66,6 +66,9 @@ déclaration champ d'application LiquidationFp:
   entrée jours_de_la_derniere_annee contenu entier
   # De la cessation des services à la date d'effet ; 1 si l'une suit l'autre.
   entrée coefficient_revalorisation contenu décimal
+  # Minimum garanti annuel d'une pension qui rémunère quarante années de services
+  # effectifs (L. 17, a), à la date d'effet.
+  entrée minimum_garanti_quarante_ans contenu argent
 
   # Leviers de réforme paramétrique (SPEC.md § 7.5). Valeurs par défaut : le droit en
   # vigueur.
@@ -85,6 +88,12 @@ déclaration champ d'application LiquidationFp:
   contexte nombre_enfants_majoration_pension contenu entier
   contexte taux_majoration_enfants contenu décimal
   contexte taux_majoration_enfant_suivant contenu décimal
+  contexte annees_minimum_garanti_premier_palier contenu entier
+  contexte annees_minimum_garanti_second_palier contenu entier
+  contexte annees_minimum_garanti_entier contenu entier
+  contexte taux_minimum_garanti_premier_palier contenu décimal
+  contexte taux_minimum_garanti_par_annee_premier_palier contenu décimal
+  contexte taux_minimum_garanti_par_annee_second_palier contenu décimal
 
   interne est_actif contenu booléen
   interne parametres contenu ParametresAgent
@@ -104,6 +113,11 @@ déclaration champ d'application LiquidationFp:
   interne pension_annuelle contenu décimal
   interne surcote_annuelle contenu décimal
   interne majoration_enfants contenu décimal
+  interne ouvre_minimum_garanti contenu booléen
+  interne proportion_minimum_garanti contenu décimal
+  interne minimum_garanti_annuel contenu décimal
+  interne porte_au_minimum contenu booléen
+  interne pension_portee_au_minimum contenu décimal
   interne reduction_au_traitement contenu décimal
 
   résultat droit_ouvert contenu booléen
@@ -119,6 +133,8 @@ déclaration champ d'application LiquidationFp:
   # Montants mensuels conservés pour la réversion (« Montants pour la réversion »).
   résultat pension_base contenu argent
   résultat montant_surcote contenu argent
+  # Complément qui porte la pension au minimum garanti, sans majoration pour enfants.
+  résultat complement_minimum_garanti contenu argent
   résultat pension_base_sans_decote contenu argent
 ```
 
@@ -442,12 +458,91 @@ champ d'application LiquidationFp:
     sinon 0 %
 ```
 
+## Minimum garanti
+
+Article L. 17 du CPCMR (LEGIARTI000048697797, en vigueur depuis le 28 décembre 2023 ;
+décret CNRACL, article 22, LEGIARTI000050941662) : « Si le nombre de trimestres de durée
+d'assurance, telle que définie à l'article L. 14, est égal au nombre de trimestres
+nécessaire pour obtenir le pourcentage maximum de la pension mentionné à l'article L. 13
+ou si l'intéressé a atteint l'âge ou la durée de services auxquels s'annule le coefficient
+de minoration […], le montant de la pension ne peut être inférieur :
+
+a) Lorsque la pension rémunère au moins quarante années de services effectifs, à un
+montant correspondant à la valeur de l'indice majoré 227 au 1er janvier 2004 ;
+
+b) Lorsque la pension rémunère quinze années, à 57,5 % du montant défini à l'alinéa
+précédent, ce taux étant augmenté de 2,5 points par année supplémentaire de services
+effectifs de quinze à trente ans et de 0,5 point par année de services effectifs de trente
+à quarante ans […] ;
+
+d) Lorsque la pension liquidée pour tout autre motif que celui visé au c [l'invalidité]
+rémunère moins de quinze années de services effectifs, à un montant égal, par année de
+services effectifs, au montant visé au a rapporté à la durée des services et bonifications
+nécessaire pour obtenir le pourcentage maximum ».
+
+La condition est écrite telle quelle, et non comme l'absence de décote : une durée
+suffisante, tous régimes, ou l'âge d'annulation.
+
+Les **services effectifs** sont comptés sans les bonifications ni les majorations pour
+enfants. Ils se lisent en trimestres, sur le décompte final de l'article R. 26 : 2,5 points
+par an font 0,625 point par trimestre, et 0,5 point, 0,125. Sous quinze ans, chaque
+trimestre vaut le montant plein divisé par la durée requise, comme dans une pension au
+pourcentage maximum. Le barème saute donc à quinze ans : 59/170, soit 34,7 %, puis 57,5 %.
+
+La pension comparée est celle qui résulte de la décote ou de la surcote : décret CNRACL,
+article 22, « le montant de la pension, minoré ou majoré en application de l'article 20,
+ne peut être inférieur ». La majoration pour enfants s'ajoute ensuite à la pension portée
+au minimum.
+
+**Non appliqués** (EAD-050) : l'écrêtement selon le total des pensions, dont le décret
+n'est pas paru, l'obligation d'avoir demandé ses autres pensions, les bénéfices de
+campagne et le régime des agents qui avaient atteint leur âge avant 2011.
+
+```catala
+champ d'application LiquidationFp:
+  assertion minimum_garanti_quarante_ans >= 0 €
+
+  définition annees_minimum_garanti_premier_palier égal à 15
+  définition annees_minimum_garanti_second_palier égal à 30
+  définition annees_minimum_garanti_entier égal à 40
+  définition taux_minimum_garanti_premier_palier égal à 57,5 %
+  définition taux_minimum_garanti_par_annee_premier_palier égal à 2,5 %
+  définition taux_minimum_garanti_par_annee_second_palier égal à 0,5 %
+
+  définition ouvre_minimum_garanti égal à
+    duree_assurance >= duree_requise ou date_effet >= date_annulation_decote
+
+  définition proportion_minimum_garanti égal à
+    soit premier égal à annees_minimum_garanti_premier_palier * 4 dans
+    soit second égal à annees_minimum_garanti_second_palier * 4 dans
+    soit entier_a égal à annees_minimum_garanti_entier * 4 dans
+    si trimestres_services < premier
+    alors (décimal de trimestres_services) / (décimal de duree_requise)
+    sinon si trimestres_services >= entier_a alors 1,0
+    sinon
+      taux_minimum_garanti_premier_palier
+        + taux_minimum_garanti_par_annee_premier_palier
+            * (décimal de
+                 ((Entier.min de trimestres_services, second) - premier)) / 4,0
+        + taux_minimum_garanti_par_annee_second_palier
+            * (décimal de (Entier.positif de (trimestres_services - second))) / 4,0
+
+  définition minimum_garanti_annuel égal à
+    si ouvre_minimum_garanti
+    alors (minimum_garanti_quarante_ans / 1 €) * proportion_minimum_garanti
+    sinon 0,0
+```
+
 ## Montant
 
 Article L. 15, I : pourcentage de liquidation × traitement. La décote et la surcote
-s'appliquent à ce produit (L. 14), puis la majoration pour enfants (L. 18). Une pension
-ne porte pas les deux premières à la fois : l'une demande une durée insuffisante, l'autre
-une durée excédentaire.
+s'appliquent à ce produit (L. 14), puis le minimum garanti (L. 17), puis la majoration pour
+enfants (L. 18). Une pension ne porte pas les deux premières à la fois : l'une demande une
+durée insuffisante, l'autre une durée excédentaire.
+
+La limite de l'article L. 18 porte sur la majoration : elle ne ramène pas la pension sous
+le minimum que garantit l'article L. 17. Quand ce minimum dépasse le traitement, c'est
+donc lui qui borne la pension majorée (EAD-050).
 
 **Arrondi** : un seul, au centime le plus proche, sur le montant mensuel. Aucun texte lu
 ne le fixe (EAD-013).
@@ -465,17 +560,26 @@ champ d'application LiquidationFp:
     pension_annuelle_sans_decote
       * coefficient_majoration_par_trimestre * (décimal de trimestres_surcote)
 
+  définition porte_au_minimum égal à
+    ouvre_minimum_garanti
+      et minimum_garanti_annuel > pension_annuelle + surcote_annuelle
+
+  définition pension_portee_au_minimum égal à
+    si porte_au_minimum alors minimum_garanti_annuel
+    sinon pension_annuelle + surcote_annuelle
+
   définition reduction_au_traitement égal à
     soit majoree égal à
-      (pension_annuelle + surcote_annuelle) * (1,0 + majoration_enfants) dans
-    si majoration_enfants > 0,0 et majoree > traitement_reference
-    alors traitement_reference / majoree
+      pension_portee_au_minimum * (1,0 + majoration_enfants) dans
+    soit limite égal à
+      Décimal.max de traitement_reference, minimum_garanti_annuel dans
+    si majoration_enfants > 0,0 et majoree > limite alors limite / majoree
     sinon 1,0
 
   définition pension_mensuelle égal à
     si droit_ouvert
     alors
-      1 € * ((pension_annuelle + surcote_annuelle) * (1,0 + majoration_enfants)
+      1 € * (pension_portee_au_minimum * (1,0 + majoration_enfants)
                * reduction_au_traitement / 12,0)
     sinon 0 €
 ```
@@ -496,6 +600,11 @@ donc la pension, comme au régime général :
 Les deux premiers sont réduits à due proportion si la pension majorée atteint le
 traitement. Chacun est arrondi une fois, au centime le plus proche.
 
+Le **complément** du minimum garanti est gardé à part, comme le minimum contributif du
+régime général : il ne change pas les montants précédents. C'est ce qui manque à leur
+somme pour atteindre la pension avant majoration, elle aussi arrondie au centime. Le
+service de la pension les additionne donc sans écart.
+
 ```catala
 champ d'application LiquidationFp:
   définition pension_base égal à
@@ -506,6 +615,14 @@ champ d'application LiquidationFp:
   définition montant_surcote égal à
     si droit_ouvert
     alors 1 € * (surcote_annuelle * reduction_au_traitement / 12,0)
+    sinon 0 €
+
+  définition complement_minimum_garanti égal à
+    si droit_ouvert et porte_au_minimum
+    alors
+      Argent.positif de
+        (1 € * (minimum_garanti_annuel * reduction_au_traitement / 12,0)
+           - pension_base - montant_surcote)
     sinon 0 €
 
   définition pension_base_sans_decote égal à

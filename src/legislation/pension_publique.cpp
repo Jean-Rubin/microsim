@@ -70,7 +70,7 @@ BatchResult LotLiquidationFp::executer(const ContexteRg& ctx) {
     for (std::vector<Trimestres>* c : {&duree_requise_, &liquidables_, &duree_assurance_, &decote_, &surcote_}) {
         c->assign(n, Trimestres{0});
     }
-    for (std::vector<Cents>* c : {&pension_, &base_, &montant_surcote_, &base_sans_decote_}) {
+    for (std::vector<Cents>* c : {&pension_, &base_, &montant_surcote_, &base_sans_decote_, &minimum_garanti_}) {
         c->assign(n, Cents{0});
     }
     if (n == 0) {
@@ -93,7 +93,7 @@ BatchResult LotLiquidationFp::executer(const ContexteRg& ctx) {
                                         premiere, lignes)},
             LiquidationFpOut{out(statut_), out(ouverture_), out(duree_requise_), out(liquidables_),
                              out(duree_assurance_), out(decote_), out(surcote_), out(pension_), out(base_),
-                             out(montant_surcote_), out(base_sans_decote_)});
+                             out(montant_surcote_), out(base_sans_decote_), out(minimum_garanti_)});
     });
 }
 

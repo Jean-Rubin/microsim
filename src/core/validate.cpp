@@ -933,7 +933,9 @@ private:
                 (rafp && !reversion && capital[pn] == Cents{0} && amount_at_start[pn] == Cents{0})) {
                 report(InvariantId::PensionCapitalInconsistent, pn);
             }
-            const bool avec_minimum = regime[pn] == Regime::Rg && kind[pn] == PensionKind::DroitPropre;
+            const bool avec_minimum = kind[pn] == PensionKind::DroitPropre &&
+                                      (regime[pn] == Regime::Rg || regime[pn] == Regime::Sre ||
+                                       regime[pn] == Regime::Cnracl);
             // Un montant servi négatif est déjà signalé plus haut.
             if (minimum[pn] < Cents{0} || (!avec_minimum && minimum[pn] != Cents{0}) ||
                 (minimum[pn] > Cents{0} && minimum[pn] > amount[pn])) {

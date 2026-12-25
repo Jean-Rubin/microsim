@@ -172,8 +172,9 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   - à partir de 2027, convention du COR (rapport annuel de juin 2026, p. 62) : valeur de service = salaire moyen − 1,16 point jusqu'en 2037 ; à partir de 2038, valeurs de service et d'achat = salaire moyen − 0,86 point ;
   - plafond de la majoration Agirc-Arrco pour enfants : 1 645,68 fois la valeur de service.
   Avant 2020, ces barèmes sont constants, comme les autres. Le relèvement du minimum contributif de 2023 vaut donc aussi pour les pensions liquidées avant cette date.
-- **Barèmes de J4** (convention fixée au J4, tâche 2 ; les parts des versants et des primes sont lues par la simulation depuis la tâche 3, les âges et durées depuis la tâche 6, la RAFP depuis la tâche 7 ; le reste attend la tâche 8). Valeurs et écarts : [sources-J4.md](sources-J4.md), § 7.
+- **Barèmes de J4** (convention fixée au J4, tâche 2 ; les parts des versants et des primes sont lues par la simulation depuis la tâche 3, les âges et durées depuis la tâche 6, la RAFP depuis la tâche 7, le minimum garanti depuis la tâche 8). Valeurs et écarts : [sources-J4.md](sources-J4.md), § 7.
   - minimum garanti, valeurs d'acquisition et de service du point RAFP : valeur du 1/1/2026, divisée par I_p(2025) ; ils suivent ensuite I_p de l'année précédente ;
+  - minimum garanti : 14 227,60 € par an en euros de 2020, constants avant 2020. Seule la valeur de 2026 est lue dans une source. Celles du fichier de 2013 à 2025 sont calculées et ne servent pas à la simulation ; celles de 2004 à 2013 manquent, et une liquidation à ces dates avec les barèmes publiés est refusée (`MissingBareme`) ;
   - âges, durées et coefficients de la RAFP : dernières valeurs publiées, constantes. En euros de 2020, le point RAFP coûte 1,26655 € et rapporte 0,04921 € par an, de 2005 à 2020 compris : les points acquis avant 2020 n'ont pas l'historique réel des valeurs (1,00 € et 0,040 € en 2005) ;
   - parts des versants et des primes : celles de 2024, constantes ;
   - point d'indice : non projeté, le traitement du modèle suit le salaire moyen.
@@ -453,7 +454,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Traitement** : simplification documentée.
 - **Description** : le salaire du modèle est un brut total. Le traitement, seule base de la pension, en est une part fixe : 73,6 % à l'État, 75,5 % à la CNRACL (moyenne de la territoriale et de l'hospitalière, pondérée par les effectifs). La même part vaut pour toutes les personnes, tous les âges et toutes les années. En réalité, la part des primes varie selon le corps, le grade et l'ancienneté. La nouvelle bonification indiciaire (NBI) est comptée dans les primes, alors qu'elle ouvre droit à pension.
 - **Justification** : la source ne donne que des moyennes par versant. Un tirage individuel demanderait une distribution, non lue.
-- **Biais attendu** : traitement sous-estimé des bénéficiaires de la NBI ; dispersion des taux de remplacement sous-estimée. Parts de 2024 appliquées au passé, où les primes pesaient sans doute moins : traitements anciens sous-estimés (sens supposé, non mesuré).
+- **Biais attendu** : traitement sous-estimé des bénéficiaires de la NBI ; dispersion des taux de remplacement sous-estimée. Parts de 2024 appliquées au passé, où les primes pesaient sans doute moins : traitements anciens sous-estimés (sens supposé, non mesuré). Des traitements trop bas portent aussi trop de pensions au minimum garanti (EAD-050).
 - **Tests** : `tests/legislation/test_fonction_publique.cpp`, « traitement compris dans le salaire » et « rejeu de carrières construites à la main » ; `tests/legislation/test_baremes_fp.cpp` (parts chargées).
 - **Depuis** : J4, tâche 3.
 
@@ -605,3 +606,20 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Biais attendu** : montants sous-estimés et prestations avancées, si une partie des agents diffère sa demande. L'arrondi de la majoration joue sur 0,5 % du montant au plus.
 - **Tests** : `test_fp_rafp.catala_fr` (cas P2 et P5) ; `tests/legislation/test_rafp.cpp`, « date d'effet », « rejeu » et « simulation ».
 - **Depuis** : J4, tâche 7.
+
+### EAD-050 — Fonction publique : minimum garanti sans écrêtement
+
+- **Référence** : CPCMR, art. L. 17 (LEGIARTI000048697797) et L. 18 ; décret CNRACL, art. 22 (LEGIARTI000050941662) ([sources-J4.md](sources-J4.md), § 4).
+- **Traitement** : simplification documentée.
+- **Description** :
+  - **écrêtement** : la loi réduit le minimum garanti quand le total des pensions personnelles dépasse un montant fixé par décret, et ne le donne qu'à l'agent qui a demandé toutes ses pensions. Ce décret n'est pas paru : le modèle n'applique ni l'un, ni l'autre, comme les régimes ;
+  - **services effectifs** : le nombre de trimestres du décompte final (EAD-041), sans aucune bonification. Le droit y ajoute les bénéfices de campagne, absents du modèle ;
+  - **lecture au trimestre** : le texte donne des points par année. Le modèle les divise par quatre, ce que confirme la table publiée par le service des retraites de l'État ;
+  - **anciennes règles** : les agents qui avaient atteint leur âge avant 2011 n'ont pas à remplir la condition de durée ou d'âge (CNRACL, art. 22, II). Le modèle l'applique à tous (EAD-001) ;
+  - **invalidité** : barème particulier du c, hors champ (EAD-006) ;
+  - **majoration pour enfants** : L. 18 limite la pension majorée au traitement, L. 17 garantit un minimum, et aucun texte lu ne règle leur conflit. Quand le minimum dépasse le traitement, le modèle sert le minimum, sans majoration. Quand la limite réduit une pension avec surcote jusqu'à ce minimum, la colonne du complément reste nulle ;
+  - **valeurs** : voir EAD-015.
+- **Justification** : l'écrêtement n'a pas de montant à appliquer. Les autres cas sont rares ou hors du champ.
+- **Biais attendu** : minimum servi trop souvent. La population synthétique tire les salaires sans lien avec l'emploi public, et la part fixe des primes (EAD-037) place le traitement d'un salaire au SMIC sous le montant plein du minimum. Dans le scénario de référence (100 000 personnes, départ au taux plein), 38 % des pensions publiques sont portées au minimum, pour une hausse moyenne de 45 %. Proportion sans valeur descriptive avant le calage (J5).
+- **Tests** : `test_fp_liquidation.catala_fr` (cas 8) ; `tests/legislation/test_liquidation_fp.cpp`, « minimum garanti » ; `tests/legislation/test_native_liquidation_fp.cpp`, « pensions proches du minimum » ; `tests/legislation/test_pension_publique.cpp` ; invariant `PensionMinimumInconsistent`.
+- **Depuis** : J4, tâche 8.

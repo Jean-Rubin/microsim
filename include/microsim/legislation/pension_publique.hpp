@@ -37,9 +37,9 @@ public:
     [[nodiscard]] Trimestres trimestres_decote(std::size_t i) const noexcept { return decote_[i]; }
     [[nodiscard]] Trimestres trimestres_surcote(std::size_t i) const noexcept { return surcote_[i]; }
     /// Mêmes montants que pour le régime général : `base_taux_plein` est la pension de base sans
-    /// décote. Pas de minimum garanti (tâche 8).
+    /// décote ; `minimum`, le complément au minimum garanti (L. 17 CPCMR), compris dans `pension`.
     [[nodiscard]] MontantsPensionRg montants(std::size_t i) const noexcept {
-        return {pension_[i], base_[i], montant_surcote_[i], base_sans_decote_[i], Cents{0}};
+        return {pension_[i], base_[i], montant_surcote_[i], base_sans_decote_[i], minimum_garanti_[i]};
     }
 
 private:
@@ -70,6 +70,7 @@ private:
     std::vector<Cents> base_;
     std::vector<Cents> montant_surcote_;
     std::vector<Cents> base_sans_decote_;
+    std::vector<Cents> minimum_garanti_;
 };
 
 }  // namespace microsim::legislation

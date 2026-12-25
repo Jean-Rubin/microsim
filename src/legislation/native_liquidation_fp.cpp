@@ -11,10 +11,12 @@
 // millièmes, d la durée requise et b le pourcentage de liquidation × 100 × d :
 //   traitement annuel         = T × J × c / (1 000 × j)
 //   pension sans décote       = traitement annuel × b / (100 × d)
+// Le minimum garanti annuel est M × r, r étant une fraction de dénominateur 1e5 ou d.
 //
 // Une ligne hors du domaine ordinaire (entrées négatives ou démesurées, durée requise nulle,
 // effet hors du 1er du mois, barème manquant) est confiée à Catala, qui la calcule en
-// précision arbitraire ou en rend l'échec.
+// précision arbitraire ou en rend l'échec. De même une pension que le minimum garanti et la
+// limite au traitement concernent tous deux, quand le minimum est inférieur au traitement.
 
 #include "microsim/legislation/native_backend.hpp"
 
@@ -50,6 +52,13 @@ constexpr std::int64_t kTrimestresParAnnee = 4;
 constexpr std::int64_t kEnfantsMajoration = 3;
 constexpr std::int64_t kMajorationEnfants = 10'000;
 constexpr std::int64_t kMajorationEnfantSuivant = 5'000;
+// Minimum garanti : seuils de 15, 30 et 40 ans, en trimestres ; taux par trimestre.
+constexpr std::int64_t kMinimumPremierPalier = 15 * 4;
+constexpr std::int64_t kMinimumSecondPalier = 30 * 4;
+constexpr std::int64_t kMinimumEntier = 40 * 4;
+constexpr std::int64_t kMinimumTauxPremierPalier = 57'500;
+constexpr std::int64_t kMinimumParTrimestrePremierPalier = 2'500 / 4;
+constexpr std::int64_t kMinimumParTrimestreSecondPalier = 500 / 4;
 
 constexpr i128 k1e5 = 100'000;
 
@@ -68,9 +77,30 @@ Leviers leviers(const ReformeRg& r) {
 }
 
 /// Domaine où aucun calcul de cette unité ne dépasse 128 bits : les plus grands facteurs sont
-/// 1e13 centimes × 366 × 1e5 × 8e4 × 1,4e6 × 6e5, soit 2,5e37.
+/// 1e13 centimes × 366 × 1e5 × 8e4 × 1,4e6 × 6e5, soit 2,5e37, et, pour la comparaison au
+/// minimum garanti, 1e13 × 366 × 1e5 × 8e4 × 1,4e6 × 1,2e6, soit 4,9e37.
 constexpr std::int64_t kTrimestresMax = 1'000;
 constexpr bool petit(std::int64_t v, std::int64_t max) { return v >= 0 && v <= max; }
+
+/// Minimum garanti mensuel, en centimes : num / den.
+struct MinimumMensuel {
+    i128 num;
+    i128 den;
+};
+
+/// L. 17 : `services` trimestres de services effectifs, sans les bonifications.
+constexpr MinimumMensuel minimum_garanti(std::int64_t annuel, std::int64_t services, std::int64_t requise) {
+    if (services < kMinimumPremierPalier) {
+        return {i128{annuel} * services, i128{12} * requise};
+    }
+    const std::int64_t taux =
+        services >= kMinimumEntier
+            ? std::int64_t{100'000}
+            : kMinimumTauxPremierPalier +
+                  kMinimumParTrimestrePremierPalier * (std::min(services, kMinimumSecondPalier) - kMinimumPremierPalier) +
+                  kMinimumParTrimestreSecondPalier * std::max<std::int64_t>(0, services - kMinimumSecondPalier);
+    return {i128{annuel} * taux, 12 * k1e5};
+}
 
 /// LiquidationFp sur la ligne i ; faux si la ligne revient à Catala.
 bool liquider(const LiquidationFpIn& in, std::size_t i, const BaremesRg& baremes, const Leviers& lv,
@@ -91,7 +121,7 @@ bool liquider(const LiquidationFpIn& in, std::size_t i, const BaremesRg& baremes
     if (!petit(bonification, kTrimestresMax) || !petit(majoration, kTrimestresMax) ||
         !petit(enfants_rg, kTrimestresMax) || !petit(eleves, 100) || !petit(traitement, 10'000'000'000'000) ||
         jours_derniere < 1 || jours_derniere > b->jours_de_la_derniere_annee || !petit(jours, 80'000) ||
-        !petit(b->revalorisation.value(), 100'000)) {
+        !petit(b->revalorisation.value(), 100'000) || !petit(b->minimum_garanti.value(), 1'000'000'000)) {
         return false;
     }
 
@@ -157,6 +187,7 @@ bool liquider(const LiquidationFpIn& in, std::size_t i, const BaremesRg& baremes
     i128 base = 0;
     i128 montant_surcote = 0;
     i128 sans_decote = 0;
+    i128 complement = 0;
     if (ouvert) {
         const std::int64_t pourcentage =
             std::min(kPourcentageMaximumAvecBonifications * requise,
@@ -175,9 +206,29 @@ bool liquider(const LiquidationFpIn& in, std::size_t i, const BaremesRg& baremes
             k1e5 + (eleves >= kEnfantsMajoration
                         ? kMajorationEnfants + kMajorationEnfantSuivant * (eleves - kEnfantsMajoration)
                         : 0);
-        // Pension majorée au-dessus du traitement : les trois parties sont réduites d'autant.
+        // Minimum garanti : taux plein par la durée, ou âge d'annulation de la décote. Il porte
+        // la pension minorée ou majorée, avant la majoration pour enfants.
+        const bool ouvre_minimum = duree >= requise || effet >= annulation;
+        const MinimumMensuel mg = minimum_garanti(b->minimum_garanti.value(), services, requise);
+        const bool porte = ouvre_minimum && mg.num * den * k1e5 > num * somme * mg.den;
+        const bool au_dessus_du_traitement = ouvre_minimum && mg.num * dt >= t * mg.den;
         const i128 produit = pourcentage * somme * majoree;
-        if (majoree > k1e5 && produit > 100 * requise * k1e5 * k1e5) {
+        if (porte && majoree > k1e5 && au_dessus_du_traitement) {
+            // Le minimum borne la pension majorée : la majoration réduit les trois parties.
+            pension = detail::arrondi(mg.num, mg.den);
+            base = detail::arrondi(num * minoree, den * majoree);
+            montant_surcote = detail::arrondi(num * part_surcote, den * majoree);
+            complement = detail::arrondi(mg.num * k1e5, mg.den * majoree) - base - montant_surcote;
+        } else if (majoree > k1e5 && ((porte && mg.num * majoree * dt > t * mg.den * k1e5) ||
+                                      (!porte && au_dessus_du_traitement))) {
+            return false;  // limite et minimum garanti à la fois : fractions hors de 128 bits
+        } else if (porte) {
+            pension = detail::arrondi(mg.num * majoree, mg.den * k1e5);
+            base = detail::arrondi(num * minoree, den * k1e5);
+            montant_surcote = detail::arrondi(num * part_surcote, den * k1e5);
+            complement = detail::arrondi(mg.num, mg.den) - base - montant_surcote;
+        } else if (majoree > k1e5 && produit > 100 * requise * k1e5 * k1e5) {
+            // Pension majorée au-dessus du traitement : les trois parties sont réduites d'autant.
             pension = detail::arrondi(t, dt);
             base = detail::arrondi(t * minoree * k1e5, dt * somme * majoree);
             montant_surcote = detail::arrondi(t * part_surcote * k1e5, dt * somme * majoree);
@@ -198,6 +249,7 @@ bool liquider(const LiquidationFpIn& in, std::size_t i, const BaremesRg& baremes
     out.pension_base[i] = Cents{static_cast<Cents::rep>(base)};
     out.montant_surcote[i] = Cents{static_cast<Cents::rep>(montant_surcote)};
     out.pension_base_sans_decote[i] = Cents{static_cast<Cents::rep>(sans_decote)};
+    out.complement_minimum_garanti[i] = Cents{static_cast<Cents::rep>(std::max<i128>(complement, 0))};
     return true;
 }
 
@@ -245,7 +297,8 @@ BatchResult NativeBackend::liquidation_fp(const LiquidationFpIn& in, const Liqui
                                       out.pension_mensuelle.subspan(i, 1),
                                       out.pension_base.subspan(i, 1),
                                       out.montant_surcote.subspan(i, 1),
-                                      out.pension_base_sans_decote.subspan(i, 1)};
+                                      out.pension_base_sans_decote.subspan(i, 1),
+                                      out.complement_minimum_garanti.subspan(i, 1)};
         if (const BatchResult r = catala_.liquidation_fp(un, un_out); !r) {
             failures.insert(failures.end(), r.error().begin(), r.error().end());
         }

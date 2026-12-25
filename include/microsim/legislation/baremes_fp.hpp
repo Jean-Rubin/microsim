@@ -4,8 +4,8 @@
 // Chargés depuis legislation/baremes/*.csv, et params/fonction_publique.csv pour les parts des
 // versants. Règles, sources et projection : docs/sources-J4.md, § 2 à 4 et 7.
 // Les parts des versants et des primes servent à l'acquisition (fonction_publique.hpp, J4,
-// tâche 3) ; les âges et durées, à la liquidation (tâche 6), et la RAFP (tâche 7), à ses points :
-// les deux se lisent dans BaremesRg. Les autres barèmes ne servent pas encore : tâche 8.
+// tâche 3) ; les âges, les durées et le minimum garanti, à la liquidation (tâches 6 et 8), et la
+// RAFP (tâche 7), à ses points : ils se lisent dans BaremesRg.
 
 #include "microsim/legislation/baremes_rg.hpp"
 #include "microsim/types.hpp"
@@ -22,7 +22,7 @@ namespace microsim::legislation {
 
 struct BaremesFp {
     std::vector<LigneParametresFp> parametres;  ///< par catégorie, rédaction, puis génération croissantes
-    std::vector<MontantDateRg> minimum_garanti;  ///< annuel, pour 40 ans de services (L. 17 CPCMR)
+    std::vector<MontantDateRg> minimum_garanti;  ///< annuel, pour 40 ans de services ; aussi dans BaremesRg
     std::vector<MontantDateRg> point_indice;     ///< traitement annuel de l'indice majoré 100
     BaremesRafp rafp;
 };

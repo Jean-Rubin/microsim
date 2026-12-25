@@ -33,7 +33,8 @@ using namespace std::chrono;
 Date date(int y, unsigned m, unsigned d) { return sys_days{year{y} / month{m} / day{d}}; }
 
 /// Barèmes publiés, et des coefficients de revalorisation pour les effets de 1990 à 2089, une
-/// année sur sept exceptée (MissingBareme).
+/// année sur sept exceptée (MissingBareme). Minimum garanti : une valeur par année, à partir de
+/// 2008 (absent avant), autour de la valeur publiée.
 const BaremesRg& baremes() {
     static const BaremesRg b = [] {
         auto r = charger_baremes_rg(std::filesystem::path{MICROSIM_LEGISLATION_DIR} / "baremes");
@@ -48,6 +49,10 @@ const BaremesRg& baremes() {
                 coef.emplace_back(500 + (y * 7919 + k * 104'729) % 20'000);
             }
             r->coefficients.push_back(TableCoefficientsRg{date(y, 1, 1), date(y, 12, 31), Year{1930}, coef});
+        }
+        r->minimum_garanti.clear();
+        for (int y = 2008; y <= 2089; ++y) {
+            r->minimum_garanti.push_back(MontantDateRg{date(y, 1, 1), Cents{1'000'000 + (y * 104'729) % 1'200'000}});
         }
         return *std::move(r);
     }();
@@ -76,16 +81,16 @@ struct Lot {
 struct Sorties {
     explicit Sorties(std::size_t n)
         : statut(n), ouverture(n), requise(n), liquidables(n), duree(n), decote(n), surcote(n), pension(n), base(n),
-          montant_surcote(n), sans_decote(n) {}
+          montant_surcote(n), sans_decote(n), minimum(n) {}
     std::vector<StatutLiquidation> statut;
     std::vector<Date> ouverture;
     std::vector<Trimestres> requise, liquidables, duree, decote, surcote;
-    std::vector<Cents> pension, base, montant_surcote, sans_decote;
+    std::vector<Cents> pension, base, montant_surcote, sans_decote, minimum;
     std::vector<LegislationFailure> echecs;
 
     [[nodiscard]] LiquidationFpOut out() {
         return {statut, ouverture, requise, liquidables, duree, decote, surcote, pension, base, montant_surcote,
-                sans_decote};
+                sans_decote, minimum};
     }
     /// Une ligne, telle qu'on l'affiche.
     [[nodiscard]] std::string ligne(std::size_t i) const {
@@ -93,7 +98,8 @@ struct Sorties {
         os << static_cast<int>(statut[i]) << ' ' << ouverture[i] << ' ' << requise[i].value() << ' '
            << liquidables[i].value() << ' ' << duree[i].value() << ' ' << decote[i].value() << ' '
            << surcote[i].value() << ' ' << pension[i].value() << ' ' << base[i].value() << ' '
-           << montant_surcote[i].value() << ' ' << sans_decote[i].value();
+           << montant_surcote[i].value() << ' ' << sans_decote[i].value() << ' '
+           << minimum[i].value();
         return os.str();
     }
 };
@@ -153,11 +159,17 @@ ReformeRg leviers_quelconques() {
     return r;
 }
 
-Lot lot_quelconque() {
+enum class Tirage : bool {
+    Quelconque,
+    ProcheDuMinimum,  ///< traitement modeste, durée souvent suffisante, services de 0 à 49 ans
+};
+
+Lot lot_quelconque(Tirage tirage = Tirage::Quelconque) {
+    const bool minimum = tirage == Tirage::ProcheDuMinimum;
     Lot lot;
     const auto n = *rc::gen::inRange<std::size_t>(1, 9);
     for (std::size_t i = 0; i < n; ++i) {
-        const Date naissance = date_quelconque(1948, 1985);
+        const Date naissance = date_quelconque(minimum ? 1955 : 1948, 1985);
         const int an = static_cast<int>(year_month_day{naissance}.year());
         const bool actif = *rc::gen::inRange(0, 2) == 0;
         const int age = actif ? *rc::gen::inRange(55, 66) : *rc::gen::inRange(60, 72);
@@ -176,7 +188,7 @@ Lot lot_quelconque() {
         lot.naissance.push_back(naissance);
         lot.effet.push_back(effet);
         lot.cessation.push_back(cessation);
-        const int debut = std::min(fin, an + *rc::gen::inRange(16, 45));
+        const int debut = std::min(fin, minimum ? fin - *rc::gen::element(0, 15, 30, 40) - *rc::gen::inRange(0, 10) : an + *rc::gen::inRange(16, 45));
         const auto jours = static_cast<std::int32_t>((fin - debut) * 365) + jours_annee;
         lot.jours.push_back(Jours{jours});
         lot.actifs.push_back(Jours{actif ? *rc::gen::element(jours, 6'208, 6'209, 6'210) : *rc::gen::element(0, 6'208)});
@@ -185,8 +197,12 @@ Lot lot_quelconque() {
         lot.majoration.push_back(Trimestres{parent ? *rc::gen::inRange<std::int32_t>(0, 9) : 0});
         lot.enfants_rg.push_back(Trimestres{parent ? *rc::gen::inRange<std::int32_t>(0, 17) : 0});
         lot.eleves.push_back(NombreEnfants{*rc::gen::inRange<std::int32_t>(0, 10)});
-        lot.traitement.push_back(Cents{*rc::gen::inRange<std::int64_t>(0, 12'000'000)});
-        lot.derniere.push_back(Jours{*rc::gen::inRange<std::int32_t>(1, jours_annee + 1)});
+        lot.traitement.push_back(Cents{*rc::gen::inRange<std::int64_t>(0, minimum ? 2'000'000 : 12'000'000)});
+        // Près du minimum, ce traitement est celui d'une année pleine.
+        lot.derniere.push_back(Jours{minimum ? jours_annee : *rc::gen::inRange<std::int32_t>(1, jours_annee + 1)});
+        if (minimum) {
+            lot.traitement.back() = Cents{lot.traitement.back().value() * jours_annee / 365};
+        }
 
         // Une ligne sur dix hors du domaine ordinaire.
         if (*rc::gen::inRange(0, 10) == 0) {
@@ -201,14 +217,14 @@ Lot lot_quelconque() {
             }
         }
 
-        const int entree = an + *rc::gen::inRange(16, 30);
-        const bool complete = *rc::gen::inRange(0, 3) != 0;  // surcote, sinon rare
+        const int entree = an + (minimum ? *rc::gen::element(18, 20, 40, 40) : *rc::gen::inRange(16, 30));
+        const bool complete = minimum || *rc::gen::inRange(0, 3) != 0;  // surcote, sinon rare
         for (int a = std::min(entree, debut); a <= static_cast<int>(year_month_day{effet}.year()); ++a) {
             lot.annee.push_back(Year{a});
             lot.salaire.push_back(Cents{0});
             const bool publique = a >= debut && a <= fin;
             lot.services.push_back(Trimestres{!publique ? 0 : complete ? 4 : *rc::gen::inRange(0, 5)});
-            lot.cotises.push_back(Trimestres{publique && complete ? 0 : *rc::gen::inRange(0, 5)});
+            lot.cotises.push_back(Trimestres{publique && complete ? 0 : minimum ? 4 : *rc::gen::inRange(0, 5)});
             lot.assimiles.push_back(Trimestres{*rc::gen::inRange(0, 4) == 0 ? *rc::gen::inRange(0, 5) : 0});
         }
         lot.offsets.push_back(static_cast<std::uint32_t>(lot.annee.size()));
@@ -258,4 +274,55 @@ TEST_CASE("backend natif : pension publique = Catala, entrées et leviers aléat
     CHECK(decotes > 0);
     CHECK(surcotes > 0);
     CHECK(reduits > 0);
+}
+
+TEST_CASE("backend natif : minimum garanti = Catala, pensions proches du minimum",
+          "[fast][legislation][fonction_publique]") {
+    // Pensions portées au minimum garanti : par durée des services, avec surcote, par l'âge
+    // d'annulation seul.
+    std::size_t portes_moins_15 = 0;
+    std::size_t portes_15_30 = 0;
+    std::size_t portes_30_40 = 0;
+    std::size_t portes_40 = 0;
+    std::size_t portes_surcote = 0;
+    std::size_t portes_age = 0;
+    std::size_t portes_et_reduits = 0;
+    const bool ok = rc::check("NativeBackend::liquidation_fp = CatalaBackend::liquidation_fp, minimum garanti", [&] {
+        const ReformeRg reforme = leviers_quelconques();
+        const Lot lot = lot_quelconque(Tirage::ProcheDuMinimum);
+        const Sorties c = liquide(CatalaBackend{baremes(), reforme}, lot);
+        const std::string diff = compare(lot, c, liquide(NativeBackend{baremes(), reforme}, lot));
+        if (!diff.empty()) {
+            RC_FAIL(diff);
+        }
+        for (std::size_t i = 0; i < lot.person.size(); ++i) {
+            if (std::ranges::contains(c.echecs, lot.person[i], &LegislationFailure::person)) {
+                continue;
+            }
+            if (c.minimum[i] > Cents{0}) {
+                const Trimestres s = c.liquidables[i] - lot.bonification[i];
+                portes_moins_15 += s < Trimestres{60} ? 1U : 0U;
+                portes_15_30 += s >= Trimestres{60} && s < Trimestres{120} ? 1U : 0U;
+                portes_30_40 += s >= Trimestres{120} && s < Trimestres{160} ? 1U : 0U;
+                portes_40 += s >= Trimestres{160} ? 1U : 0U;
+                portes_surcote += c.montant_surcote[i] > Cents{0} ? 1U : 0U;
+                portes_age += c.duree[i] < c.requise[i] ? 1U : 0U;
+                portes_et_reduits += c.base[i] < c.sans_decote[i] ? 1U : 0U;
+                if (c.decote[i] > Trimestres{0}) {
+                    RC_FAIL("minimum garanti avec une décote : " + c.ligne(i));
+                }
+            }
+        }
+    });
+    CHECK(ok);
+    INFO("minimum garanti : " << portes_moins_15 << " sous 15 ans, " << portes_15_30 << ", " << portes_30_40 << ", "
+                              << portes_40 << " à 40 ans ; " << portes_surcote << " avec surcote, " << portes_age
+                              << " par l'âge, " << portes_et_reduits << " réduites au traitement");
+    CHECK(portes_moins_15 > 0);
+    CHECK(portes_15_30 > 0);
+    CHECK(portes_30_40 > 0);
+    CHECK(portes_40 > 0);
+    CHECK(portes_surcote > 0);
+    CHECK(portes_age > 0);
+    CHECK(portes_et_reduits > 0);
 }

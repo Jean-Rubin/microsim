@@ -168,9 +168,9 @@ struct AmountAtStart : Column<Pensions, Cents>, WriteOnce {};
 struct BaseAmount : Column<Pensions, Cents> {};     // avant maximum, sans surcote ni majoration de 10 %
 struct SurcoteAmount : Column<Pensions, Cents> {};  // part de surcote
 struct BaseAmountTauxPlein : Column<Pensions, Cents> {};  // BaseAmount sans décote (R. 353-6 CSS)
-// Complément du minimum contributif (J3, tâche 7), sans la majoration de 10 % : compris
-// dans MonthlyAmount, jamais dans BaseAmount, que lit la réversion (elle se calcule
-// avant minimum). Nul pour une réversion et pour l'Agirc-Arrco.
+// Complément du minimum contributif (J3, tâche 7) ou, pour une pension publique, du minimum
+// garanti (J4, tâche 8), sans la majoration pour enfants : compris dans MonthlyAmount, jamais
+// dans BaseAmount, que lit la réversion. Nul pour une réversion, l'Agirc-Arrco et la RAFP.
 struct MinimumAmount : Column<Pensions, Cents> {};
 // Pour une réversion : BaseAmount = BaseAmountTauxPlein = montant après ressources et
 // maximum, sans aucune majoration ; SurcoteAmount = 0. Le montant est recalculé par la

@@ -61,7 +61,8 @@ namespace microsim::legislation::detail {
            out.duree_requise.size() == n && out.trimestres_liquidables.size() == n &&
            out.duree_assurance.size() == n && out.trimestres_decote.size() == n &&
            out.trimestres_surcote.size() == n && out.pension_mensuelle.size() == n && out.pension_base.size() == n &&
-           out.montant_surcote.size() == n && out.pension_base_sans_decote.size() == n;
+           out.montant_surcote.size() == n && out.pension_base_sans_decote.size() == n &&
+           out.complement_minimum_garanti.size() == n;
 }
 
 /// Échec de tout le lot : SizeMismatch une seule fois (personne invalide), une

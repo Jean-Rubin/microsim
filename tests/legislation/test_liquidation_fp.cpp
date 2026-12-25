@@ -83,6 +83,7 @@ struct Pension {
     std::int64_t base;
     std::int64_t montant_surcote;
     std::int64_t sans_decote;
+    std::int64_t minimum = 0;  ///< complément au minimum garanti
 
     friend bool operator==(const Pension&, const Pension&) = default;
 };
@@ -128,6 +129,7 @@ public:
         base_.resize(n);
         montant_surcote_.resize(n);
         sans_decote_.resize(n);
+        minimum_.resize(n);
     }
 
     [[nodiscard]] LiquidationFpIn in() const {
@@ -137,12 +139,12 @@ public:
     }
     [[nodiscard]] LiquidationFpOut out() {
         return {statut_, ouverture_, requise_, liquidables_, duree_, decote_,
-                surcote_, montant_, base_, montant_surcote_, sans_decote_};
+                surcote_, montant_, base_, montant_surcote_, sans_decote_, minimum_};
     }
     [[nodiscard]] Pension pension(std::size_t i) const {
         return {statut_[i], ouverture_[i], requise_[i].value(), liquidables_[i].value(), duree_[i].value(),
                 decote_[i].value(), surcote_[i].value(), montant_[i].value(), base_[i].value(),
-                montant_surcote_[i].value(), sans_decote_[i].value()};
+                montant_surcote_[i].value(), sans_decote_[i].value(), minimum_[i].value()};
     }
 
 private:
@@ -160,7 +162,7 @@ private:
     std::vector<StatutLiquidation> statut_;
     std::vector<Date> ouverture_;
     std::vector<Trimestres> requise_, liquidables_, duree_, decote_, surcote_;
-    std::vector<Cents> montant_, base_, montant_surcote_, sans_decote_;
+    std::vector<Cents> montant_, base_, montant_surcote_, sans_decote_, minimum_;
 };
 
 template <class Backend>
@@ -331,19 +333,97 @@ TEMPLATE_TEST_CASE("Pension publique : décompte final, plafonds et enfants", "[
     CHECK(r[0].decote == 20);
     // Cas 7 : 0, 2, 3 et 5 enfants élevés ; pension majorée ramenée au traitement.
     const auto p6 = [](int eleves) {
-        Agent a = agent_170(7'305, 0, 2'280'000, eleves);
+        Agent a = agent_170(7'305, 0, 3'420'000, eleves);
         a.carriere = {{1983, 2005, 0, 4}, {2006, 2025, 4}};
         return a;
     };
     r = liquider<TestType>({p6(0), p6(2), p6(3), p6(5), agent_170(14'610, 24, 3'600'000, 8)});
-    CHECK(r[0].montant == 67'059);
-    CHECK(r[1].montant == 67'059);
-    CHECK(r[2].montant == 73'765);
-    CHECK(r[3].montant == 80'471);
-    CHECK(r[3].base == 67'059);
+    CHECK(r[0].montant == 100'588);
+    CHECK(r[1].montant == 100'588);
+    CHECK(r[2].montant == 110'647);
+    CHECK(r[3].montant == 120'706);
+    CHECK(r[3].base == 100'588);
     CHECK(r[4].montant == 300'000);
     CHECK(r[4].base == 222'222);
     CHECK(r[4].sans_decote == 240'000);
+}
+
+TEMPLATE_TEST_CASE("Pension publique : minimum garanti", "[fast][legislation]", CatalaBackend, NativeBackend) {
+    // Cas 8. Barème de 2026 : 16 396,19 € par an pour quarante ans de services. `en_1983` :
+    // trimestres de la première année, pour une durée d'assurance de 168 + en_1983.
+    const auto agent = [](int jours, std::int64_t traitement, int eleves = 0, int en_1983 = 4) {
+        Agent a = agent_170(jours, 0, traitement, eleves);
+        a.carriere = {{1983, 1983, 0, en_1983}, {1984, 2005, 0, 4}, {2006, 2025, 4}};
+        return a;
+    };
+    const Date ouverture = date(2026, 8, 20);
+    // P6 : 80 trimestres de services, 70 % ; P7 : 40 trimestres, 40/170.
+    auto r = liquider<TestType>({agent(7'305, 2'280'000), agent(3'653, 2'160'000), agent(3'653, 2'280'000)});
+    CHECK(r[0] == Pension{kLiquidee, ouverture, 170, 80, 172, 0, 0, 95'644, 67'059, 0, 67'059, 28'585});
+    CHECK(r[1] == Pension{kLiquidee, ouverture, 170, 40, 172, 0, 0, 32'149, 31'765, 0, 31'765, 384});
+    CHECK(r[2] == Pension{kLiquidee, ouverture, 170, 40, 172, 0, 0, 33'529, 33'529, 0, 33'529, 0});
+
+    // Barème : le saut de quinze ans, puis les deux pentes, puis le plafond de quarante ans.
+    std::vector<Agent> services;
+    for (const int jours : {5'387, 5'479, 5'570, 10'866, 10'958, 11'049, 14'519, 14'610, 15'706}) {
+        services.push_back(agent(jours, 1'200'000));
+    }
+    r = liquider<TestType>(services);
+    const std::vector<std::int64_t> attendus{47'420, 78'565, 79'419, 128'949, 129'803, 129'974, 136'464,
+                                             136'635, 136'635};
+    for (std::size_t i = 0; i < attendus.size(); ++i) {
+        INFO(r[i].liquidables << " trimestres");
+        CHECK(r[i].montant == attendus[i]);
+    }
+
+    // Services effectifs : 56 trimestres et 4 de bonification restent sous quinze ans.
+    Agent mere = agent(5'114, 1'200'000);
+    mere.bonification = 4;
+    // Condition : 169 trimestres donnent une décote, donc pas de minimum, sauf après 67 ans
+    // (le 20/11/2030) ; 170 suffisent.
+    Agent age = agent(7'305, 2'280'000, 0, 1);
+    age.effet = date(2030, 12, 1);
+    age.cessation = age.effet;
+    Agent decote = agent(7'305, 2'280'000, 0, 1);
+    decote.effet = date(2026, 9, 1);
+    r = liquider<TestType>({mere, decote, age, agent(7'305, 2'280'000, 0, 2)});
+    CHECK(r[0].liquidables == 60);
+    CHECK(r[0].montant == 45'009);
+    CHECK(r[1] == Pension{kLiquidee, ouverture, 170, 80, 169, 1, 0, 66'221, 66'221, 0, 67'059, 0});
+    CHECK(r[2] == Pension{kLiquidee, ouverture, 170, 80, 169, 0, 0, 95'644, 67'059, 0, 67'059, 28'585});
+    CHECK(r[3].montant == 95'644);
+
+    // Surcote : deux trimestres, compris dans la pension que l'on compare au minimum.
+    Agent surcote = agent(7'305, 2'280'000);
+    surcote.effet = date(2027, 9, 1);
+    surcote.carriere = {{1983, 2005, 0, 4}, {2006, 2026, 4}, {2027, 2027, 1}};
+    // À 32 000 €, elle suffit à dépasser le minimum.
+    Agent surcote_suffisante = surcote;
+    surcote_suffisante.traitement = Cents{3'200'000};
+    // Trois enfants : la majoration s'ajoute au minimum. Limite de l'article L. 18 : le minimum
+    // s'il dépasse le traitement, le traitement s'il est entre le minimum et sa majoration.
+    r = liquider<TestType>(
+        {surcote, surcote_suffisante, agent(7'305, 2'280'000, 3), agent(14'610, 1'200'000, 3), agent(14'610, 1'700'000, 3)});
+    CHECK(r[0] == Pension{kLiquidee, ouverture, 170, 80, 177, 0, 2, 95'644, 67'059, 1'676, 67'059, 26'909});
+    CHECK(r[1] == Pension{kLiquidee, ouverture, 170, 80, 177, 0, 2, 96'471, 94'118, 2'353, 94'118, 0});
+    CHECK(r[2].montant == 105'209);
+    CHECK(r[2].minimum == 28'585);
+    CHECK(r[3] == Pension{kLiquidee, ouverture, 170, 160, 172, 0, 0, 136'635, 64'171, 0, 70'588, 60'043});
+    CHECK(r[4] == Pension{kLiquidee, ouverture, 170, 160, 172, 0, 0, 141'667, 94'257, 0, 100'000, 34'531});
+}
+
+TEMPLATE_TEST_CASE("Pension publique : minimum garanti non établi avant 2013", "[fast][legislation]", CatalaBackend,
+                   NativeBackend) {
+    // Les coefficients de 2004 à 2013 ne sont pas sourcés : pas de valeur, donc une erreur.
+    Agent avant;
+    avant.naissance = date(1950, 1, 15);
+    avant.effet = date(2013, 3, 1);
+    Agent apres = avant;
+    apres.effet = date(2013, 4, 1);
+    Lot lot{{avant, apres}};
+    const BatchResult r = TestType{baremes()}.liquidation_fp(lot.in(), lot.out());
+    REQUIRE_FALSE(r.has_value());
+    CHECK(r.error() == std::vector<LegislationFailure>{{PersonId{0}, LegislationError::MissingBareme}});
 }
 
 TEMPLATE_TEST_CASE("Pension publique : barème de la génération et de la date d'effet", "[fast][legislation]",
@@ -377,7 +457,7 @@ TEMPLATE_TEST_CASE("Pension publique : barème de la génération et de la date 
 
 TEMPLATE_TEST_CASE("Pension publique : traitement revalorisé après une radiation anticipée", "[fast][legislation]",
                    CatalaBackend, NativeBackend) {
-    // Agent P6 du cas 7, traitement annuel de 22 800 € ; table 2027 : 1,05.
+    // Agent du cas 7, traitement annuel de 34 200 € ; table 2027 : 1,05.
     const auto p6 = [](Date cessation, Date effet, std::int64_t traitement, int jours_derniere_annee) {
         Agent a = agent_170(7'305, 0, traitement);
         a.carriere = {{1983, 2005, 0, 4}, {2006, 2025, 4}};
@@ -387,25 +467,25 @@ TEMPLATE_TEST_CASE("Pension publique : traitement revalorisé après une radiati
         return a;
     };
     const auto r = liquider<TestType>({
-        // Cessation le 31/12/2025, effet le 1/1/2027 : 670,588 × 1,05 = 704,12 €.
-        p6(date(2026, 1, 1), date(2027, 1, 1), 2'280'000, 365),
+        // Cessation le 31/12/2025, effet le 1/1/2027 : 1 005,882 × 1,05 = 1 056,18 €.
+        p6(date(2026, 1, 1), date(2027, 1, 1), 3'420'000, 365),
         // Cessation le 31/12/2026, effet le lendemain : la pension suit les services.
-        p6(date(2027, 1, 1), date(2027, 1, 1), 2'280'000, 365),
+        p6(date(2027, 1, 1), date(2027, 1, 1), 3'420'000, 365),
         // Cessation le 15/12/2026, effet au premier jour du mois suivant : pas davantage.
-        // 348 jours de services en 2026 : 22 800 × 348 / 365 = 21 738,08 €.
-        p6(date(2026, 12, 15), date(2027, 1, 1), 2'173'808, 348),
+        // 348 jours de services en 2026 : 34 200 × 348 / 365 = 32 607,12 €.
+        p6(date(2026, 12, 15), date(2027, 1, 1), 3'260'712, 348),
         // Cessation le 30/11/2026, effet un mois plus tard : revalorisé au 1er janvier.
-        // 334 jours : 22 800 × 334 / 365 = 20 863,56 €.
-        p6(date(2026, 12, 1), date(2027, 1, 1), 2'086'356, 334),
+        // 334 jours : 34 200 × 334 / 365 = 31 295,34 €.
+        p6(date(2026, 12, 1), date(2027, 1, 1), 3'129'534, 334),
         // Cessation et effet la même année : aucun 1er janvier entre les deux. 90 jours :
-        // 22 800 × 90 / 365 = 5 621,92 €.
-        p6(date(2026, 4, 1), date(2026, 9, 1), 562'192, 90),
+        // 34 200 × 90 / 365 = 8 432,88 €.
+        p6(date(2026, 4, 1), date(2026, 9, 1), 843'288, 90),
     });
-    CHECK(r[0].montant == 70'412);
-    CHECK(r[1].montant == 67'059);
-    CHECK(r[2].montant == 67'059);
-    CHECK(r[3].montant == 70'412);
-    CHECK(r[4].montant == 67'059);
+    CHECK(r[0].montant == 105'618);
+    CHECK(r[1].montant == 100'588);
+    CHECK(r[2].montant == 100'588);
+    CHECK(r[3].montant == 105'618);
+    CHECK(r[4].montant == 100'588);
 }
 
 TEMPLATE_TEST_CASE("Pension publique : réforme de l'âge légal et de la durée requise", "[fast][legislation]",
@@ -495,4 +575,25 @@ TEST_CASE("Barèmes projetés : la fonction publique garde le droit en vigueur",
             }
         }
     }
+}
+
+TEST_CASE("Barèmes projetés : le minimum garanti suit les prix depuis 2026", "[fast][legislation]") {
+    const auto h = macro::charger_hypotheses(std::filesystem::path{MICROSIM_PARAMS_DIR} / "hypotheses_macro.csv");
+    REQUIRE(h.has_value());
+    const macro::IndicesMacro indices{*h, Year{1949}, Year{2070}};
+    const auto projetes = baremes_depuis_hypotheses(baremes(), indices, Year{1950}, Year{2070});
+    REQUIRE(projetes.has_value());
+    const auto minimum = [&](int y) { return montant_en_vigueur(projetes->minimum_garanti, date(y, 1, 1)); };
+    // 16 396,19 € en 2026, la valeur publiée ; 16 396,19 / 1,15242 = 14 227,60 € en euros de
+    // 2020, constants jusque-là (EAD-015) : les années sans valeur établie n'en ont pas besoin.
+    CHECK(minimum(2026) == Cents{1'639'619});
+    CHECK(minimum(2020) == Cents{1'422'760});
+    CHECK(minimum(1950) == Cents{1'422'760});
+    CHECK(minimum(2050) == macro::en_euros_courants(Cents{1'639'619},
+                                                    indices.prix(Year{2049}) / indices.prix(Year{2025})));
+    // Valeurs calculées de 2013 à 2025 : la projection n'en part pas. Sans celle de 2026, erreur.
+    BaremesRg sans_2026 = baremes();
+    sans_2026.minimum_garanti.pop_back();
+    CHECK(sans_2026.minimum_garanti.back().effet == date(2025, 1, 1));
+    CHECK_FALSE(baremes_depuis_hypotheses(sans_2026, indices, Year{1950}, Year{2070}).has_value());
 }

@@ -21,7 +21,7 @@ legislation/
     agirc_arrco_*.csv          autres séries : valeur de service du point, plafond de la majoration
                                pour enfants, depuis 2019
     fp_ages_durees.csv         âges et durée requise des fonctionnaires, par catégorie, rédaction et génération (J4)
-    minimum_garanti.csv        montant annuel pour 40 ans de services, depuis 2013
+    minimum_garanti.csv        montant annuel pour 40 ans de services, depuis 2013 ; seule la valeur de 2026 est lue
     rafp_valeurs_point.csv     valeurs d'acquisition et de service du point RAFP, depuis 2005
     rafp_coefficients.csv      majoration selon l'âge, conversion en capital (titulaire, conjoint)
     point_indice.csv           traitement annuel de l'indice majoré 100, depuis 2004
@@ -42,7 +42,7 @@ legislation/
   fonction_publique/    régimes de l'État et de la CNRACL (J4) ; parts des versants et des primes : params/fonction_publique.csv
     fp_acquisition.catala_fr   services d'une année : jours et trimestres
     fp_coordination.catala_fr  droit à pension publique, rétablissement au régime général, régime de chaque enfant
-    fp_liquidation.catala_fr   trimestres liquidables, décote, surcote, majoration pour enfants, montant
+    fp_liquidation.catala_fr   trimestres liquidables, décote, surcote, minimum garanti, majoration pour enfants, montant
     tests/                     cas types Clerk
   commun/               minima sociaux (J3)
     aspa.catala_fr             ASPA d'un foyer : âge, ressources, plafond, partage

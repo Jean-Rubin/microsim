@@ -328,6 +328,9 @@ struct LiquidationFpOut {
     std::span<Cents> pension_base;              ///< sans surcote ni majoration pour enfants
     std::span<Cents> montant_surcote;
     std::span<Cents> pension_base_sans_decote;  ///< L. 14, I : assuré mort sans pension
+    /// Complément au minimum garanti (L. 17), sans majoration pour enfants. `pension_mensuelle`
+    /// le comprend, les trois montants précédents non.
+    std::span<Cents> complement_minimum_garanti;
 };
 
 // --- Retraite additionnelle de la fonction publique (RAFP) ------------------------------

@@ -116,11 +116,19 @@ PersonRecord own_record(PersonRecord r) {
     return r;
 }
 
-/// Pension publique propre : date d'effet et montant à cette date.
-std::optional<std::pair<Date, Cents>> pension_publique(const PersonRecord& r) {
+/// Pension publique propre à sa date d'effet : montant, part de la surcote, complément
+/// jusqu'au minimum garanti.
+struct PensionPublique {
+    Date effet;
+    Cents montant;
+    Cents surcote;
+    Cents complement;
+};
+
+std::optional<PensionPublique> pension_publique(const PersonRecord& r) {
     for (const auto& x : r.pensions) {
         if (is_public_base(std::get<0>(x)) && std::get<1>(x) == PensionKind::DroitPropre) {
-            return std::pair{std::get<3>(x), std::get<4>(x)};
+            return PensionPublique{std::get<3>(x), std::get<4>(x), std::get<7>(x), std::get<9>(x)};
         }
     }
     return std::nullopt;
@@ -165,17 +173,20 @@ std::optional<Date> check_rafp(const PersonRecord& a, const PersonRecord& b, Yea
 }
 
 /// Réforme de l'âge, personne partie le même jour dans les deux scénarios avec une pension
-/// publique. Au départ, seule la surcote publique peut baisser. Ensuite, la pension du régime
+/// publique. Au départ, seule la surcote publique peut baisser ; le minimum garanti peut
+/// compenser cette baisse, en partie ou en entier, par un complément plus élevé. Ensuite, la pension du régime
 /// général a son propre effet : même jour et au plus le même montant, ou plus tard, peut-être
 /// au-delà du décès ou de l'horizon. La RAFP a le sien (`rafp` : date de référence d'une
 /// prestation changée, check_rafp). Renvoie vrai si l'effet du régime général suit le départ.
-bool check_polypensioned(const PairedPerson& x, const std::pair<Date, Cents>& publique, const std::optional<Date>& rafp,
+bool check_polypensioned(const PairedPerson& x, const PensionPublique& publique, const std::optional<Date>& rafp,
                          const PersonRecord& a, const PersonRecord& b) {
     const auto reforme = pension_publique(b);
     REQUIRE(reforme.has_value());
-    CHECK(publique.first == *x.departure_ref);
-    CHECK(reforme->first == publique.first);
-    CHECK(reforme->second <= publique.second);
+    CHECK(publique.effet == *x.departure_ref);
+    CHECK(reforme->effet == publique.effet);
+    CHECK(reforme->montant <= publique.montant);
+    CHECK(reforme->surcote <= publique.surcote);
+    CHECK(reforme->complement >= publique.complement);
     bool rg_change = false;
     if (x.effet_rg_reform != x.effet_rg_ref) {
         REQUIRE(x.effet_rg_ref.has_value());  // jamais avancé
@@ -185,10 +196,12 @@ bool check_polypensioned(const PairedPerson& x, const std::pair<Date, Cents>& pu
         CHECK(x.pension_liq_reform <= x.pension_liq_ref);
         rg_change = x.pension_liq_reform < x.pension_liq_ref;
     }
-    const bool publique_change = reforme->second < publique.second;
+    // Le total peut rester le même, et seule sa ventilation changer : surcote plus faible,
+    // complément plus élevé.
+    const bool publique_change = reforme->montant < publique.montant || reforme->surcote < publique.surcote;
     CHECK((rg_change || publique_change || rafp));
     // La divergence est l'effet de la première pension changée.
-    const Date attendue = std::min({publique_change ? publique.first : Date::max(),
+    const Date attendue = std::min({publique_change ? publique.effet : Date::max(),
                                     rg_change ? x.effet_rg_ref.value() : Date::max(), rafp.value_or(Date::max())});
     CHECK(attendue >= kEffect);
     if (a.droits_reversion == b.droits_reversion && a.allocations == b.allocations) {

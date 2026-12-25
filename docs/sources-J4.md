@@ -248,11 +248,11 @@ Ce que les textes changent au plan est reporté dans les tâches 5 à 9, avec la
 | `point_indice.csv` | traitement annuel de l'indice 100 | 2004-2026 |
 | `params/fonction_publique.csv` | effectifs, salaire et traitement moyens par versant | 2024 |
 
-Les barèmes légaux rejoignent ceux des jalons précédents dans `legislation/baremes/`. Les parts, hypothèses d'imputation, vont dans `params/`, comme les hypothèses macroéconomiques. Chargement : `charger_baremes_fp` et `charger_parts_fp` (`baremes_fp.hpp`). Les parts sont lues par la simulation depuis la tâche 3 ; aucun module ne lit encore les barèmes légaux.
+Les barèmes légaux rejoignent ceux des jalons précédents dans `legislation/baremes/`. Les parts, hypothèses d'imputation, vont dans `params/`, comme les hypothèses macroéconomiques. Chargement : `charger_baremes_fp` et `charger_parts_fp` (`baremes_fp.hpp`). Les parts sont lues par la simulation depuis la tâche 3 ; les barèmes légaux le sont par les tâches 6 à 8, à travers `BaremesRg`.
 
 **Ce qui n'est pas publié ou pas établi** :
 
-- **Minimum garanti** : seule la valeur de 2026 est lue. Celles de 2013 à 2025 sont **calculées** en remontant les revalorisations de `reversion_minimum.csv`, et marquées comme telles. Deux contrôles à un centime près par mois : 1 354,16 € en 2025 (DREES, vu seulement dans un résultat de recherche) et 1 248,33 € au 1/7/2022 (COR). De 2004 à 2013 : absent, coefficients non sourcés.
+- **Minimum garanti** : seule la valeur de 2026 est lue. Celles de 2013 à 2025 sont **calculées** en remontant les revalorisations de `reversion_minimum.csv`, et marquées comme telles. Deux contrôles à un centime près par mois : 1 354,16 € en 2025 (DREES, vu seulement dans un résultat de recherche) et 1 248,33 € au 1/7/2022 (COR). De 2004 à 2013 : absent, coefficients non sourcés. Une liquidation à ces dates avec les barèmes publiés est une erreur (`MissingBareme`) ; la simulation n'en a pas besoin, sa série part de 2026.
 - **Conversion pour un conjoint de 85 ans** : absente du document de l'ERAFP, qui passe de 84 à 86 ans. Le fichier garde le trou ; l'interpolation de l'ERAFP entre 84 et 86 ans donne 8,37.
 - **Durée des actifs nés avant 1961** : 166 trimestres pour 1960 selon la règle de renvoi, dans un décret non lu. Absents du fichier ; ils reçoivent la ligne de 1961 (convention d'EAD-011, à inscrire par la tâche 6).
 

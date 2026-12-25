@@ -178,6 +178,9 @@ struct BaremesRg {
     /// croissantes (J4, tâche 6). Droit en vigueur, constant en projection.
     std::vector<LigneParametresFp> fonction_publique;
     BaremesRafp rafp;
+    /// Minimum garanti de la fonction publique, annuel, pour quarante ans de services (L. 17
+    /// CPCMR). Rien avant le 1er avril 2013 : une liquidation antérieure manque de barème.
+    std::vector<MontantDateRg> minimum_garanti;
 
     [[nodiscard]] const ValeursAnnuellesRg* valeurs(Year annee) const noexcept;
     [[nodiscard]] const TableCoefficientsRg* table(Date date_effet) const noexcept;
@@ -229,19 +232,22 @@ inline constexpr Year kDerniereReferenceBaremes{2026};
 ///     (docs/sources-J4.md, § 7) ;
 ///   - RAFP, valeurs d'acquisition et de service au 1er janvier t : dernière valeur publiée,
 ///     celle de 2026, × I_p(t − 1) / I_p(2025), au cent-millième (docs/sources-J4.md, § 7).
-///     Les coefficients de majoration et de conversion, publiés, sont inchangés.
+///     Les coefficients de majoration et de conversion, publiés, sont inchangés ;
+///   - minimum garanti de la fonction publique au 1er janvier t : valeur publiée au 1er janvier
+///     2026, seule lue, × I_p(t − 1) / I_p(2025), au centime (L. 17 et L. 16 CPCMR). Les valeurs
+///     de 2013 à 2025, calculées, ne servent pas ; celles d'avant 2013 manquent (EAD-015).
 /// Jusqu'à l'année de base, tout est en euros de l'année de base constants.
 /// Les indices doivent couvrir [premiere − 1, derniere] et aller au moins jusqu'à
-/// kDerniereReferenceBaremes, dont partent la valeur de service et celles
-/// de la RAFP. Erreur si l'année de base
+/// kDerniereReferenceBaremes, dont partent la valeur de service, celles
+/// de la RAFP et le minimum garanti. Erreur si l'année de base
 /// est absente des valeurs publiées (PASS et SMIC, séries de la réversion, point).
 [[nodiscard]] std::expected<BaremesRg, BaremeLoadError> baremes_depuis_hypotheses(
     const BaremesRg& publies, const macro::IndicesMacro& indices, Year premiere, Year derniere);
 
 /// Charge pass_smic.csv, coefficients_salaires.csv, reversion_minimum.csv,
 /// reversion_plafond_majoration.csv, minimum_contributif{,_plafond}.csv, aspa.csv,
-/// agirc_arrco_{valeur_achat,valeur_service,plafond_majoration}.csv, fp_ages_durees.csv et
-/// rafp_{valeurs_point,coefficients}.csv depuis `dossier`.
+/// agirc_arrco_{valeur_achat,valeur_service,plafond_majoration}.csv, fp_ages_durees.csv,
+/// rafp_{valeurs_point,coefficients}.csv et minimum_garanti.csv depuis `dossier`.
 [[nodiscard]] std::expected<BaremesRg, BaremeLoadError> charger_baremes_rg(const std::filesystem::path& dossier);
 
 }  // namespace microsim::legislation

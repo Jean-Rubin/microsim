@@ -80,6 +80,7 @@ std::optional<LegislationError> liquidation_fp_row(const void* context, std::siz
     in.FpLiquidation__jours_services_derniere_annee_in = to_catala(b.in->jours_derniere_annee[i]);
     in.FpLiquidation__jours_de_la_derniere_annee_in = to_catala_int(baremes->jours_de_la_derniere_annee);
     in.FpLiquidation__coefficient_revalorisation_in = to_catala(baremes->revalorisation);
+    in.FpLiquidation__minimum_garanti_quarante_ans_in = to_catala(baremes->minimum_garanti);
     // Seuls l'âge légal et la durée requise sont communs au régime général (ReformeRg). Les
     // autres variables `contexte` sont propres au code des pensions : aucun levier ne les vise.
     const ReformeRg& r = *b.reforme;
@@ -99,6 +100,12 @@ std::optional<LegislationError> liquidation_fp_row(const void* context, std::siz
     in.FpLiquidation__nombre_enfants_majoration_pension_in = CATALA_NONE;
     in.FpLiquidation__taux_majoration_enfants_in = CATALA_NONE;
     in.FpLiquidation__taux_majoration_enfant_suivant_in = CATALA_NONE;
+    in.FpLiquidation__annees_minimum_garanti_premier_palier_in = CATALA_NONE;
+    in.FpLiquidation__annees_minimum_garanti_second_palier_in = CATALA_NONE;
+    in.FpLiquidation__annees_minimum_garanti_entier_in = CATALA_NONE;
+    in.FpLiquidation__taux_minimum_garanti_premier_palier_in = CATALA_NONE;
+    in.FpLiquidation__taux_minimum_garanti_par_annee_premier_palier_in = CATALA_NONE;
+    in.FpLiquidation__taux_minimum_garanti_par_annee_second_palier_in = CATALA_NONE;
 
     const FpLiquidation__LiquidationFp& res = *FpLiquidation__liquidation_fp(&in);
     const auto duree_requise = detail::to_trimestres(res.FpLiquidation__duree_requise);
@@ -110,8 +117,9 @@ std::optional<LegislationError> liquidation_fp_row(const void* context, std::siz
     const auto base = detail::to_cents(res.FpLiquidation__pension_base);
     const auto montant_surcote = detail::to_cents(res.FpLiquidation__montant_surcote);
     const auto sans_decote = detail::to_cents(res.FpLiquidation__pension_base_sans_decote);
+    const auto complement = detail::to_cents(res.FpLiquidation__complement_minimum_garanti);
     if (!duree_requise || !liquidables || !duree_assurance || !decote || !surcote || !pension || !base ||
-        !montant_surcote || !sans_decote) {
+        !montant_surcote || !sans_decote || !complement) {
         return LegislationError::Overflow;
     }
     const LiquidationFpOut& o = *b.out;
@@ -127,6 +135,7 @@ std::optional<LegislationError> liquidation_fp_row(const void* context, std::siz
     o.pension_base[i] = *base;
     o.montant_surcote[i] = *montant_surcote;
     o.pension_base_sans_decote[i] = *sans_decote;
+    o.complement_minimum_garanti[i] = *complement;
     return std::nullopt;
 }
 

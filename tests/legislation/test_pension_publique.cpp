@@ -130,7 +130,9 @@ TEST_CASE("pension publique : polypensionné sédentaire, toutes les pensions le
     // 1/1/1990 au 30/6/2019 : 10 773 jours, soit 29,49 années de 365,25 jours, 118 trimestres
     // liquidables. Durée : 174, plus que les 167 requis dans les deux régimes (première ligne des
     // barèmes, EAD-011) : ni décote, ni trimestre civil de surcote.
-    //   Publique : 18 000 × 75 % × 118 / 167 / 12 = 794,910 €.
+    //   Publique : 18 000 × 75 % × 118 / 167 / 12 = 794,910 €, portés au minimum garanti. Prix de
+    //   test : 16 396,19 € en 2026 font 16 396,19 / 1,015^5 = 15 219,93 € jusqu'en 2020 ; 118
+    //   trimestres de services : 57,5 % + 58 × 0,625 % = 93,75 %, soit 1 189,057 €, 394,147 € de plus.
     //   Régime général : 20 000 × 50 % × 56 / 167 / 12 = 279,441 €.
     Population pop{2020y};
     carriere(pop, ymd(1957, 6, 15), {kPrive1976, {ymd(1990, 1, 1), kDepart, EpisodeState::EmploymentFpSedentaire}});
@@ -144,7 +146,8 @@ TEST_CASE("pension publique : polypensionné sédentaire, toutes les pensions le
         CHECK(r.get<pensions::Start>()[k] == kDepart);
     }
     CHECK(vaut(r.get<pensions::BaseAmount>()[sre], 794.910));
-    CHECK(vaut(r.get<pensions::MonthlyAmount>()[sre], 794.910));
+    CHECK(vaut(r.get<pensions::MonthlyAmount>()[sre], 1'189.057));
+    CHECK(vaut(r.get<pensions::MinimumAmount>()[sre], 394.147));
     CHECK(r.get<pensions::BaseAmountTauxPlein>()[sre] == r.get<pensions::BaseAmount>()[sre]);
     CHECK(r.get<pensions::SurcoteAmount>()[sre] == Cents{0});
     CHECK(vaut(r.get<pensions::BaseAmount>()[rg], 279.441));
@@ -271,6 +274,7 @@ TEST_CASE("pension publique : partie du public, traitement revalorisé sur les p
     // trimestres, finis le 31/12/2009, puis privé. 173 trimestres au départ, sur 170 requis.
     // Prix de test : stables jusqu'en 2020, puis + 1,5 % par an ; 1,015^5 = 1,07728, soit 1,077.
     //   18 000 × 1,077 × 75 % × 80 / 170 / 12 = 570,176 €.
+    //   Minimum garanti de 2026 : 70 % de 16 396,19 €, soit 956,444 €.
     Population pop{2020y};
     const PersonId p = add_person(pop, add_household(pop), ymd(1963, 6, 15));
     add_episode(pop, p, ymd(1983, 1, 1), ymd(1990, 1, 1), EpisodeState::EmploymentPrivate, kPrive);
@@ -281,7 +285,11 @@ TEST_CASE("pension publique : partie du public, traitement revalorisé sur les p
     controler(r);
     const PensionId sre = pension(r, p, Regime::Sre).value();
     CHECK(r.get<pensions::Start>()[sre] == ymd(2026, 4, 1));
-    CHECK(vaut(r.get<pensions::AmountAtStart>()[sre], 570.176));
+    CHECK(vaut(r.get<pensions::AmountAtStart>()[sre], 956.444));
+    // Revalorisée au 1er janvier 2027, + 1,5 % : la base sans le minimum, et le total.
+    CHECK(vaut(r.get<pensions::BaseAmount>()[sre], 570.176 * 1.015));
+    CHECK(vaut(r.get<pensions::MinimumAmount>()[sre], 386.268 * 1.015));
+    CHECK(vaut(r.get<pensions::MonthlyAmount>()[sre], 956.444 * 1.015));
 }
 
 TEST_CASE("pension publique : la catégorie active attend les dix-sept ans révolus au 31 décembre",
