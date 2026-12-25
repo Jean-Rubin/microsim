@@ -485,8 +485,8 @@ TEST_CASE("scénario : module de départ HasardCale et ses paramètres", "[fast]
 }
 
 TEST_CASE("schéma : le scénario par défaut commenté est figé et se relit", "[fast][scenario]") {
-    // Référence : tests/golden/scenario-defaut.toml (microsim schema). À ne
-    // régénérer que sur décision explicite, expliquée dans le message de commit.
+    // Référence : tests/golden/scenario-defaut.toml (microsim schema), réécrite par
+    // scripts/regen-golden.sh : seulement sur décision explicite, expliquée dans le commit.
     const std::string golden = read_bytes(MICROSIM_TESTS_DIR "/golden/scenario-defaut.toml");
     CHECK(schema_text() == golden);
 

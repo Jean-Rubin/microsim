@@ -5,10 +5,30 @@
 
 #include "support/golden.hpp"
 
+#include "microsim/scenario/load.hpp"
+
 #include <cstddef>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <string>
+
+namespace {
+
+bool ecrire(const std::string& name, const std::string& text) {
+    const std::filesystem::path path = microsim::testing::golden_dir() / name;
+    std::ofstream os{path, std::ios::binary};
+    os << text;
+    os.close();
+    if (!os) {
+        std::cerr << "écriture impossible : " << path.string() << '\n';
+        return false;
+    }
+    std::cout << name << " : " << text.size() << " octets\n";
+    return true;
+}
+
+}  // namespace
 
 int main() {
     using namespace microsim;
@@ -42,15 +62,13 @@ int main() {
         fs::create_directories(golden_dir() / dir);
     }
     for (const GoldenFile& f : *catala) {
-        const fs::path path = golden_dir() / f.name;
-        std::ofstream os{path, std::ios::binary};
-        os << f.text;
-        os.close();
-        if (!os) {
-            std::cerr << "écriture impossible : " << path.string() << '\n';
+        if (!ecrire(f.name, f.text)) {
             return 1;
         }
-        std::cout << f.name << " : " << f.text.size() << " octets\n";
+    }
+    // Schéma des scénarios (microsim schema), comparé par tests/scenario/test_scenario.cpp.
+    if (!ecrire("scenario-defaut.toml", scenario::schema_text())) {
+        return 1;
     }
     return 0;
 }
