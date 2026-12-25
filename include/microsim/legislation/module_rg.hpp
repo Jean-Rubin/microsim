@@ -36,8 +36,8 @@
 //      de l'année, puis montants au 1er janvier t+1. Elle précède 4, parce que les
 //      ressources du bénéficiaire et la pension du défunt se lisent aux montants de t.
 //      Puis la réversion Agirc-Arrco (reversion_agirc_arrco.hpp) : ouvertures de t, et
-//      extinctions par remariage. Aucune des trois ne lit les autres : les pensions publiques
-//      n'entrent pas encore dans les ressources du régime général (tâche 10 de J4) ;
+//      extinctions par remariage. Celle du régime général lit les réversions publiques et de la
+//      RAFP, qui entrent dans ses ressources ; les deux autres ne lisent aucune réversion ;
 //   4. service au 1er janvier t+1 : revalorisation des pensions RG de droit propre
 //      entrées en jouissance avant cette date, dont le titulaire est vivant ce jour-là
 //      (legislation::vivant_le) ; le montant d'un décédé reste figé. Les pensions

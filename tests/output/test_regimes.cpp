@@ -1,6 +1,6 @@
 // Filtres de régime (J4, tâche 3). Une pension de la fonction publique n'est ni du régime
 // général ni de l'Agirc-Arrco : ajoutée à la main à une population, elle ne doit entrer
-// dans aucune de leurs mesures. Un filtre écrit « pas le régime général, donc
+// dans aucune de leurs mesures ; la somme des régimes égale le total. Un filtre écrit « pas le régime général, donc
 // l'Agirc-Arrco » fait échouer ces tests.
 
 #include "support/engine_support.hpp"
@@ -77,14 +77,13 @@ void annuler_montants(Population& pop, PensionId r) {
     pop.get_mut<pensions::BaseAmountTauxPlein>()[r] = Cents{0};
 }
 
-std::vector<Cents> cumul_2021(const Population& pop, const macro::IndicesMacro& indices) {
-    PensionCumul c{indices};
-    c.after_year(pop, 2021y);
-    std::vector<Cents> out;
-    for (const auto part : {c.by_person(), c.reversions(), c.aa_pensions(), c.aa_reversions(), c.aspa()}) {
-        std::ranges::copy(part, std::back_inserter(out));
-    }
-    return out;
+/// Somme d'une colonne d'entiers sur toutes les lignes.
+std::int64_t somme(const TableData& t, const std::string& nom) {
+    INFO(nom);
+    const auto col = std::ranges::find(t.columns, nom, &ColumnData::name);
+    REQUIRE(col != t.columns.end());
+    const auto& v = std::get<Int64Data>(col->values).v;
+    return std::accumulate(v.begin(), v.end(), std::int64_t{0});
 }
 
 }  // namespace
@@ -120,40 +119,108 @@ TEST_CASE("régimes : une pension publique n'entre dans aucune mesure du privé"
     REQUIRE(a.size() == b.size());
     for (std::size_t k = 0; k < a.size(); ++k) {
         INFO(a[k].name);
-        if (a[k].name.starts_with("rafp_")) {
-            continue;  // seules mesures d'un régime public
-        }
-        CHECK(a[k] == b[k]);
+        const bool publique = std::ranges::any_of(
+            std::array{"sre_", "cnracl_", "rafp_", "total_", "polypensionnes"},
+            [&](const char* debut) { return a[k].name.starts_with(debut); });
+        CHECK((a[k] == b[k]) == (!publique || a[k].name.contains("capita")));  // aucun capital ici
     }
-    const auto somme = [&](const char* nom) {
-        const auto col = std::ranges::find(b, std::string{nom}, &ColumnData::name);
-        REQUIRE(col != b.end());
-        std::int64_t s = 0;
-        for (const std::int64_t x : std::get<Int64Data>(col->values).v) {
-            s += x;
-        }
-        return s;
-    };
+    const TableData& prives = attendu.aggregates();
+    const TableData& tous = obtenu.aggregates();
     // Le mari est mort : seules les pensions de la veuve sont en service.
-    CHECK(somme("departures") == 1);
-    CHECK(somme("pensions_opened") == 1);
-    CHECK(somme("pension_monthly_sum") == 80'000);
-    CHECK(somme("reversion_monthly_sum") == 54'000);
-    CHECK(somme("aa_pensions_in_service") == 1);
-    CHECK(somme("aa_pension_monthly_sum") == 25'000);
-    CHECK(somme("aa_reversions_opened") == 1);
-    CHECK(somme("aa_reversion_monthly_sum") == 24'000);
-    CHECK(somme("rafp_rentes_opened") == 1);
-    CHECK(somme("rafp_capitaux_opened") == 0);
-    CHECK(somme("rafp_rentes_in_service") == 1);
-    CHECK(somme("rafp_rente_monthly_sum") == 1'008);
-    CHECK(somme("rafp_capital_sum") == 0);
+    CHECK(somme(tous, "departures") == 1);
+    CHECK(somme(tous, "pensions_opened") == 1);
+    CHECK(somme(tous, "pension_monthly_sum") == 80'000);
+    CHECK(somme(tous, "reversion_monthly_sum") == 54'000);
+    CHECK(somme(tous, "aa_pensions_in_service") == 1);
+    CHECK(somme(tous, "aa_pension_monthly_sum") == 25'000);
+    CHECK(somme(tous, "aa_reversions_opened") == 1);
+    CHECK(somme(tous, "aa_reversion_monthly_sum") == 24'000);
+    for (const std::string regime : {"sre", "cnracl"}) {
+        const bool sre = regime == "sre";
+        CHECK(somme(tous, regime + "_pensions_opened") == 1);
+        CHECK(somme(tous, regime + "_pensions_in_service") == 1);
+        CHECK(somme(tous, regime + "_pension_monthly_sum") == (sre ? 1'002 : 1'005));
+        CHECK(somme(tous, regime + "_reversions_opened") == 1);
+        CHECK(somme(tous, regime + "_reversions_in_service") == 1);
+        CHECK(somme(tous, regime + "_reversion_monthly_sum") == (sre ? 1'003 : 1'006));
+    }
+    CHECK(somme(tous, "rafp_rentes_opened") == 1);
+    CHECK(somme(tous, "rafp_capitaux_opened") == 0);
+    CHECK(somme(tous, "rafp_rentes_in_service") == 1);
+    CHECK(somme(tous, "rafp_rente_monthly_sum") == 1'008);
+    CHECK(somme(tous, "rafp_capital_sum") == 0);
+    CHECK(somme(tous, "rafp_reversion_rentes_opened") == 1);
+    CHECK(somme(tous, "rafp_reversion_rentes_in_service") == 1);
+    CHECK(somme(tous, "rafp_reversion_rente_monthly_sum") == 1'009);
+    // Totaux : 80 000 + 25 000 + 1 002 + 1 005 + 1 008, et 54 000 + 24 000 + 1 003 + 1 006 + 1 009.
+    CHECK(somme(prives, "total_pension_monthly_sum") == 105'000);
+    CHECK(somme(tous, "total_pension_monthly_sum") == 108'015);
+    CHECK(somme(prives, "total_reversion_monthly_sum") == 78'000);
+    CHECK(somme(tous, "total_reversion_monthly_sum") == 81'018);
+    CHECK(somme(tous, "retraites") == 1);
+    CHECK(somme(prives, "polypensionnes") == 0);
+    CHECK(somme(tous, "polypensionnes") == 1);
     // Table à la pension : tous les régimes, soit les quatre lignes privées de la veuve et six publiques.
     CHECK(attendu.pensions_annual().rows() == 4);
     CHECK(obtenu.pensions_annual().rows() == 10);
 
     const macro::IndicesMacro indices{test_hypotheses(), Year{2019}, Year{2023}};
-    CHECK(cumul_2021(prive.pop, indices) == cumul_2021(mixte.pop, indices));
+    PensionCumul cumul_prive{indices};
+    PensionCumul cumul_mixte{indices};
+    cumul_prive.after_year(prive.pop, 2021y);
+    cumul_mixte.after_year(mixte.pop, 2021y);
+    for (const PersonId p : {mixte.mari, mixte.veuve}) {
+        const Servi x = cumul_prive.de(p);
+        const Servi y = cumul_mixte.de(p);
+        CHECK(y.pension == x.pension);
+        CHECK(y.reversion == x.reversion);
+        CHECK(y.aa_pension == x.aa_pension);
+        CHECK(y.aa_reversion == x.aa_reversion);
+        CHECK(y.aspa == x.aspa);
+        CHECK(y.total() > x.total());
+    }
+}
+
+TEST_CASE("mesures : polypensionnés et réversion publique suspendue", "[fast][output]") {
+    // Polypensionné : une pension propre du régime général et une d'un régime de base de la
+    // fonction publique. Ni une complémentaire ni une réversion n'y suffisent.
+    Population pop{2022y};
+    const PersonId defunt = add_person(pop, add_household(pop), ymd(1945, 3, 10), ymd(2021, 5, 15), Sex::Male);
+    std::vector<PersonId> p;
+    for (int k = 0; k < 6; ++k) {
+        p.push_back(add_person(pop, add_household(pop), ymd(1950, 3, 10)));
+    }
+    const Date d = ymd(2021, 6, 1);
+    add_pension(pop, p[0], d, Cents{100});  // les deux
+    add_pension_publique(pop, p[0], Regime::Cnracl, p[0], d, Cents{100});
+    add_pension(pop, p[1], d, Cents{100});  // privé seulement
+    add_pension_agirc_arrco(pop, p[1], d, CentiPoints{100}, Cents{100});
+    add_pension(pop, p[2], d, Cents{100});  // moins de deux ans de services : la RAFP reste
+    add_pension_publique(pop, p[2], Regime::Rafp, p[2], d, Cents{100});
+    add_pension(pop, p[3], d, Cents{100});  // une réversion publique n'est pas un droit propre
+    const PensionId reversion = add_pension_publique(pop, p[3], Regime::Sre, defunt, d, Cents{100});
+    add_pension_publique(pop, p[4], Regime::Sre, p[4], d, Cents{100});  // fonctionnaire, sans le privé
+    add_reversion(pop, p[5], defunt, d, Cents{100});  // aucune pension propre
+    const auto mesurer = [&] {
+        YearlyTables t{RunKeys{.scenario = "essai"}, false};
+        t.add_year(pop, 2021y);
+        return t.aggregates();
+    };
+    TableData t = mesurer();
+    CHECK(somme(t, "retraites") == 5);
+    CHECK(somme(t, "polypensionnes") == 1);
+    CHECK(somme(t, "total_pension_monthly_sum") == 800);
+    CHECK(somme(t, "total_reversion_monthly_sum") == 200);
+    CHECK(somme(t, "sre_reversions_in_service") == 1);
+
+    // Suspendue par une vie en couple : ouverte dans l'année, mais plus en service.
+    annuler_montants(pop, reversion);
+    t = mesurer();
+    CHECK(somme(t, "sre_reversions_opened") == 1);
+    CHECK(somme(t, "sre_reversions_in_service") == 0);
+    CHECK(somme(t, "sre_reversion_monthly_sum") == 0);
+    CHECK(somme(t, "total_reversion_monthly_sum") == 100);
+    CHECK(somme(t, "retraites") == 5);
 }
 
 TEST_CASE("mesures : un capital RAFP n'est ni une pension en service ni un montant mensuel", "[fast][output][rafp]") {
@@ -162,26 +229,33 @@ TEST_CASE("mesures : un capital RAFP n'est ni une pension en service ni un monta
     const PensionId mari = add_pension_publique(c.pop, c.mari, Regime::Rafp, c.mari, ymd(2021, 2, 1), Cents{0});
     c.pop.get_mut<pensions::Capital>()[veuve] = Cents{500'000};
     c.pop.get_mut<pensions::Capital>()[mari] = Cents{30'000};
+    const PensionId reversion = add_pension_publique(c.pop, c.veuve, Regime::Rafp, c.mari, ymd(2021, 6, 1), Cents{0});
+    c.pop.get_mut<pensions::Capital>()[reversion] = Cents{7'000};
     REQUIRE(validate(c.pop).empty());
-    const auto somme = [&](Year y, const char* nom) {
+    const auto mesure = [&](Year y, const char* nom) {
         YearlyTables t{RunKeys{.scenario = "essai"}, true};
         t.add_year(c.pop, y);
         CHECK(t.pensions_annual().rows() == (y == 2020y ? 2 : 4));  // celles du privé seulement
-        const auto& colonnes = t.aggregates().columns;
-        const auto col = std::ranges::find(colonnes, std::string{nom}, &ColumnData::name);
-        REQUIRE(col != colonnes.end());
-        const auto& v = std::get<Int64Data>(col->values).v;
-        return std::accumulate(v.begin(), v.end(), std::int64_t{0});
+        return somme(t.aggregates(), nom);
     };
     // Le capital d'un titulaire mort dans l'année a été versé.
-    CHECK(somme(2021y, "rafp_capitaux_opened") == 2);
-    CHECK(somme(2021y, "rafp_capital_sum") == 530'000);
-    CHECK(somme(2021y, "rafp_rentes_opened") == 0);
-    CHECK(somme(2021y, "rafp_rentes_in_service") == 0);
-    CHECK(somme(2021y, "rafp_rente_monthly_sum") == 0);
+    CHECK(mesure(2021y, "rafp_capitaux_opened") == 2);
+    CHECK(mesure(2021y, "rafp_capital_sum") == 530'000);
+    CHECK(mesure(2021y, "rafp_rentes_opened") == 0);
+    CHECK(mesure(2021y, "rafp_rentes_in_service") == 0);
+    CHECK(mesure(2021y, "rafp_rente_monthly_sum") == 0);
+    // Celui de la réversion est compté à part, et de même.
+    CHECK(mesure(2021y, "rafp_reversion_capitaux_opened") == 1);
+    CHECK(mesure(2021y, "rafp_reversion_capital_sum") == 7'000);
+    CHECK(mesure(2021y, "rafp_reversion_rentes_opened") == 0);
+    CHECK(mesure(2021y, "rafp_reversion_rentes_in_service") == 0);
+    // Aucun dans les totaux : ceux du privé.
+    CHECK(mesure(2021y, "total_pension_monthly_sum") == 105'000);
+    CHECK(mesure(2021y, "total_reversion_monthly_sum") == 78'000);
+    CHECK(mesure(2021y, "retraites") == 1);
     // Une seule fois.
-    CHECK(somme(2022y, "rafp_capitaux_opened") == 0);
-    CHECK(somme(2022y, "rafp_capital_sum") == 0);
+    CHECK(mesure(2022y, "rafp_capitaux_opened") == 0);
+    CHECK(mesure(2022y, "rafp_capital_sum") == 0);
 }
 
 TEST_CASE("mesures : le départ et l'effet au régime général sont comptés chacun son année",
@@ -194,17 +268,7 @@ TEST_CASE("mesures : le départ et l'effet au régime général sont comptés ch
     const auto mesures = [&](Year y) {
         YearlyTables t{RunKeys{.scenario = "essai"}, false};
         t.add_year(pop, y);
-        const auto somme = [&](const char* nom) {
-            const auto& colonnes = t.aggregates().columns;
-            const auto col = std::ranges::find(colonnes, std::string{nom}, &ColumnData::name);
-            REQUIRE(col != colonnes.end());
-            std::int64_t s = 0;
-            for (const std::int64_t x : std::get<Int64Data>(col->values).v) {
-                s += x;
-            }
-            return s;
-        };
-        return std::pair{somme("departures"), somme("pensions_opened")};
+        return std::pair{somme(t.aggregates(), "departures"), somme(t.aggregates(), "pensions_opened")};
     };
     CHECK((mesures(2020y) == std::pair<std::int64_t, std::int64_t>{1, 0}));
     CHECK((mesures(2021y) == std::pair<std::int64_t, std::int64_t>{0, 1}));

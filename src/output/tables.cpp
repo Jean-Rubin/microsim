@@ -39,11 +39,32 @@ enum Measure : std::size_t {
     AaReversionsOpened,
     AaReversionsInService,
     AaReversionMonthlySum,
+    SrePensionsOpened,
+    SrePensionsInService,
+    SrePensionMonthlySum,
+    SreReversionsOpened,
+    SreReversionsInService,
+    SreReversionMonthlySum,
+    CnraclPensionsOpened,
+    CnraclPensionsInService,
+    CnraclPensionMonthlySum,
+    CnraclReversionsOpened,
+    CnraclReversionsInService,
+    CnraclReversionMonthlySum,
     RafpRentesOpened,
     RafpCapitauxOpened,
     RafpRentesInService,
     RafpRenteMonthlySum,
     RafpCapitalSum,
+    RafpReversionRentesOpened,
+    RafpReversionCapitauxOpened,
+    RafpReversionRentesInService,
+    RafpReversionRenteMonthlySum,
+    RafpReversionCapitalSum,
+    Retraites,
+    Polypensionnes,
+    TotalPensionMonthlySum,
+    TotalReversionMonthlySum,
     AspaInService,
     AspaMonthlySum,
     kMeasureCount
@@ -70,6 +91,19 @@ constexpr std::array<std::string_view, kMeasureCount> kMeasureNames{
     "aa_reversions_opened",      // réversions prenant effet dans l'année
     "aa_reversions_in_service",  // réversions servies au 1er janvier suivant (titulaire vivant, non éteintes)
     "aa_reversion_monthly_sum",  // somme de leurs montants mensuels au 1er janvier suivant, centimes courants
+    // Régimes de base de la fonction publique, mêmes mesures que le régime général.
+    "sre_pensions_opened",
+    "sre_pensions_in_service",
+    "sre_pension_monthly_sum",
+    "sre_reversions_opened",
+    "sre_reversions_in_service",  // montant non nul : une réversion suspendue par une vie en couple ne compte pas
+    "sre_reversion_monthly_sum",
+    "cnracl_pensions_opened",
+    "cnracl_pensions_in_service",
+    "cnracl_pension_monthly_sum",
+    "cnracl_reversions_opened",
+    "cnracl_reversions_in_service",
+    "cnracl_reversion_monthly_sum",
     // Retraite additionnelle de la fonction publique, droit propre. La part des nouveaux
     // retraités en rente, par année d'effet, est rentes / (rentes + capitaux).
     "rafp_rentes_opened",     // rentes prenant effet dans l'année
@@ -77,12 +111,51 @@ constexpr std::array<std::string_view, kMeasureCount> kMeasureNames{
     "rafp_rentes_in_service",  // rentes en service au 1er janvier suivant (titulaire vivant)
     "rafp_rente_monthly_sum",  // somme de leurs montants mensuels au 1er janvier suivant, centimes courants
     "rafp_capital_sum",  // somme des capitaux versés dans l'année : un versement unique, dans aucune somme mensuelle
+    // Réversion de la RAFP.
+    "rafp_reversion_rentes_opened",
+    "rafp_reversion_capitaux_opened",
+    "rafp_reversion_rentes_in_service",  // montant non nul
+    "rafp_reversion_rente_monthly_sum",
+    "rafp_reversion_capital_sum",
+    // Tous régimes, au 1er janvier suivant. La pension totale moyenne est
+    // total_pension_monthly_sum / retraites ; la part des polypensionnés, polypensionnes / retraites.
+    "retraites",       // personnes qui ont au moins une pension de droit propre en service
+    "polypensionnes",  // celles qui en ont une du régime général et une de base de la fonction publique
+    "total_pension_monthly_sum",    // droit propre : somme des cinq régimes, capitaux exclus
+    "total_reversion_monthly_sum",  // réversion : de même
     // ASPA : à part, jamais comprise dans une somme de pensions.
     "aspa_in_service",   // allocataires au 1er janvier suivant (vivants)
     "aspa_monthly_sum",  // somme de leurs montants mensuels au 1er janvier suivant, centimes courants
 };
 
 constexpr std::size_t kDiplomas = 3;
+
+/// Mesures d'un régime de base, droit propre ou réversion.
+struct MesuresPension {
+    Measure ouvertes;
+    Measure en_service;
+    Measure somme;
+};
+constexpr MesuresPension mesures_base(Regime r, bool reversion) {
+    if (r == Regime::Sre) {
+        return reversion ? MesuresPension{SreReversionsOpened, SreReversionsInService, SreReversionMonthlySum}
+                         : MesuresPension{SrePensionsOpened, SrePensionsInService, SrePensionMonthlySum};
+    }
+    if (r == Regime::Cnracl) {
+        return reversion
+                   ? MesuresPension{CnraclReversionsOpened, CnraclReversionsInService, CnraclReversionMonthlySum}
+                   : MesuresPension{CnraclPensionsOpened, CnraclPensionsInService, CnraclPensionMonthlySum};
+    }
+    return reversion ? MesuresPension{ReversionsOpened, ReversionsInService, ReversionMonthlySum}
+                     : MesuresPension{PensionsOpened, PensionsInService, PensionMonthlySum};
+}
+
+/// Pensions propres en service d'une personne.
+enum PensionsPropres : std::uint8_t {
+    Une = 1,           ///< dans un régime au moins
+    DuRegimeGeneral = 2,
+    DeLaFonctionPublique = 4,  ///< de base : SRE ou CNRACL
+};
 
 }  // namespace
 
@@ -110,6 +183,8 @@ YearlyTables::YearlyTables(RunKeys keys, bool pensions_annual)
         pensions_annual_.columns.push_back(int32_col("year"));
         pensions_annual_.columns.push_back(int64_col("pension_id"));
         pensions_annual_.columns.push_back(int64_col("person_id"));
+        pensions_annual_.columns.push_back(dict_col<Regime>("regime"));
+        pensions_annual_.columns.push_back(dict_col<PensionKind>("kind"));
         pensions_annual_.columns.push_back(int64_col("monthly_amount"));
     }
 }
@@ -185,6 +260,7 @@ void YearlyTables::add_year(const Population& pop, Year y) {
     const auto amount = pop.get<pensions::MonthlyAmount>();
     const auto pension_end = pop.get<pensions::End>();
     const auto capital = pop.get<pensions::Capital>();
+    std::vector<std::uint8_t> propres(n, 0);  // PensionsPropres
     for (std::size_t r = 0; r < pop.size<Pensions>(); ++r) {
         const PensionId id{static_cast<PensionId::rep>(r)};
         const PersonId p = pension_person[id];
@@ -192,20 +268,31 @@ void YearlyTables::add_year(const Population& pop, Year y) {
         const bool ouverte = pension_start[id] >= start && pension_start[id] < end;
         const bool vivant = alive_end[p.value()] != 0;
         auto& c = m[cell_of(p)];
+        const bool rente = capital[id] == Cents{0};  // un capital n'est pas une pension en service
+        // Totaux : toute pension en service, sans regarder son régime.
+        if (vivant && rente) {
+            c[reversion ? TotalReversionMonthlySum : TotalPensionMonthlySum] += amount[id].value();
+            if (!reversion) {
+                const Regime regime = pension_regime[id];
+                propres[p.value()] |= static_cast<std::uint8_t>(Une | (regime == Regime::Rg ? DuRegimeGeneral : 0) |
+                                                                (is_public_base(regime) ? DeLaFonctionPublique : 0));
+            }
+        }
         // Mesures séparées par régime ; celles sans préfixe sont du régime général.
         switch (pension_regime[id]) {
             case Regime::Rg:
+            case Regime::Sre:
+            case Regime::Cnracl: {
+                const MesuresPension mesures = mesures_base(pension_regime[id], reversion);
                 if (ouverte) {
-                    ++c[reversion ? ReversionsOpened : PensionsOpened];
+                    ++c[mesures.ouvertes];
                 }
-                if (vivant && reversion) {
-                    c[ReversionsInService] += amount[id] > Cents{0} ? 1 : 0;  // nulle : suspendue
-                    c[ReversionMonthlySum] += amount[id].value();
-                } else if (vivant) {
-                    ++c[PensionsInService];
-                    c[PensionMonthlySum] += amount[id].value();
+                if (vivant) {
+                    c[mesures.en_service] += !reversion || amount[id] > Cents{0} ? 1 : 0;  // nulle : suspendue
+                    c[mesures.somme] += amount[id].value();
                 }
                 break;
+            }
             case Regime::AgircArrco:
                 if (ouverte && reversion) {
                     ++c[AaReversionsOpened];
@@ -219,30 +306,36 @@ void YearlyTables::add_year(const Population& pop, Year y) {
                 }
                 break;
             case Regime::Rafp:
-                if (reversion) {
-                    break;  // pas encore de mesure (tâche 10 de J4)
+                if (ouverte && rente) {
+                    ++c[reversion ? RafpReversionRentesOpened : RafpRentesOpened];
+                } else if (ouverte) {
+                    ++c[reversion ? RafpReversionCapitauxOpened : RafpCapitauxOpened];
+                    c[reversion ? RafpReversionCapitalSum : RafpCapitalSum] += capital[id].value();
                 }
-                if (ouverte) {
-                    ++c[capital[id] > Cents{0} ? RafpCapitauxOpened : RafpRentesOpened];
-                    c[RafpCapitalSum] += capital[id].value();
-                }
-                if (vivant && capital[id] == Cents{0}) {
+                if (vivant && reversion) {
+                    c[RafpReversionRentesInService] += amount[id] > Cents{0} ? 1 : 0;
+                    c[RafpReversionRenteMonthlySum] += amount[id].value();
+                } else if (vivant && rente) {
                     ++c[RafpRentesInService];
                     c[RafpRenteMonthlySum] += amount[id].value();
                 }
                 break;
-            case Regime::Sre:
-            case Regime::Cnracl:
-                break;  // pas encore de mesure (tâche 10 de J4)
         }
-        if (vivant && capital[id] == Cents{0}) {  // un capital n'est pas une pension en service
-            if (with_pensions_annual_) {
-                push_keys(pensions_annual_, keys_);
-                i32(pensions_annual_.columns[2]).push_back(static_cast<std::int32_t>(static_cast<int>(y)));
-                i64(pensions_annual_.columns[3]).push_back(static_cast<std::int64_t>(r));
-                i64(pensions_annual_.columns[4]).push_back(static_cast<std::int64_t>(p.value()));
-                i64(pensions_annual_.columns[5]).push_back(amount[id].value());
-            }
+        if (with_pensions_annual_ && vivant && rente) {
+            push_keys(pensions_annual_, keys_);
+            i32(pensions_annual_.columns[2]).push_back(static_cast<std::int32_t>(static_cast<int>(y)));
+            i64(pensions_annual_.columns[3]).push_back(static_cast<std::int64_t>(r));
+            i64(pensions_annual_.columns[4]).push_back(static_cast<std::int64_t>(p.value()));
+            codes(pensions_annual_.columns[5]).push_back(code(pension_regime[id]));
+            codes(pensions_annual_.columns[6]).push_back(code(pension_kind[id]));
+            i64(pensions_annual_.columns[7]).push_back(amount[id].value());
+        }
+    }
+    for (std::size_t i = 0; i < n; ++i) {
+        if (propres[i] != 0) {
+            auto& c = m[cell_of(PersonId{static_cast<PersonId::rep>(i)})];
+            ++c[Retraites];
+            c[Polypensionnes] += (propres[i] & DuRegimeGeneral) != 0 && (propres[i] & DeLaFonctionPublique) != 0 ? 1 : 0;
         }
     }
 

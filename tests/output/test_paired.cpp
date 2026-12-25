@@ -209,8 +209,8 @@ bool check_polypensioned(const PairedPerson& x, const PensionPublique& publique,
         CHECK(x.effet_rg_reform.value_or(Date::max()) > *x.effet_rg_ref);
         rg_change = true;
     } else {
-        CHECK(x.pension_liq_reform <= x.pension_liq_ref);
-        rg_change = x.pension_liq_reform < x.pension_liq_ref;
+        CHECK(x.liq_reform.rg <= x.liq_ref.rg);
+        rg_change = x.liq_reform.rg < x.liq_ref.rg;
     }
     // Le total peut rester le même, et seule sa ventilation changer : surcote plus faible,
     // complément plus élevé.
@@ -246,7 +246,7 @@ bool check_unconcerned(const PairedPerson& x, const PersonRecord& a, const Perso
     const bool same = a == b && x.servi_ref == x.servi_reform;
     CHECK(x.divergence_kind == (same ? DivergenceKind::None : DivergenceKind::LegislationOnly));
     CHECK(x.departure_ref == x.departure_reform);
-    CHECK(x.pension_liq_ref == x.pension_liq_reform);
+    CHECK(x.liq_ref.rg == x.liq_reform.rg);
     CHECK(x.servi_ref.pension == x.servi_reform.pension);
     CHECK(x.servi_ref.aa_pension == x.servi_reform.aa_pension);
     CHECK(x.emploi_ref == x.emploi_reform);
@@ -384,8 +384,8 @@ void check_pair(std::uint32_t households, Year last) {
         INFO("personne " << i << ", née le " << std::chrono::year_month_day{x.birth} << ", départs "
                           << (x.departure_ref ? std::format("{}", *x.departure_ref) : "-") << " / "
                           << (x.departure_reform ? std::format("{}", *x.departure_reform) : "-") << ", pensions "
-                          << x.pension_liq_ref.value_or(Cents{-1}).value() << " / "
-                          << x.pension_liq_reform.value_or(Cents{-1}).value() << ", divergence "
+                          << x.liq_ref.rg.value_or(Cents{-1}).value() << " / "
+                          << x.liq_reform.rg.value_or(Cents{-1}).value() << ", divergence "
                           << divergence_kind_name(x.divergence_kind) << " "
                           << (x.divergence ? std::format("{}", *x.divergence) : "-"));
         CHECK(x.concerned == (x.birth >= kConcernedFrom));
@@ -418,7 +418,7 @@ void check_pair(std::uint32_t households, Year last) {
             CHECK(x.divergence.has_value());
             if (own_record(ra_states[i]) == own_record(rb_states[i])) {
                 ++reversion_only;
-                CHECK(x.pension_liq_ref == x.pension_liq_reform);
+                CHECK(x.liq_ref.rg == x.liq_reform.rg);
                 continue;
             }
             REQUIRE(x.departure_ref.has_value());
@@ -439,9 +439,9 @@ void check_pair(std::uint32_t households, Year last) {
             } else {
                 CHECK(*x.divergence <= *x.departure_ref);  // réversion ou allocation ouverte avant
             }
-            REQUIRE(x.pension_liq_ref.has_value());
-            REQUIRE(x.pension_liq_reform.has_value());
-            CHECK(*x.pension_liq_reform < *x.pension_liq_ref);
+            REQUIRE(x.liq_ref.rg.has_value());
+            REQUIRE(x.liq_reform.rg.has_value());
+            CHECK(*x.liq_reform.rg < *x.liq_ref.rg);
             continue;
         }
         if (x.divergence_kind == DivergenceKind::None) {
@@ -900,8 +900,8 @@ TEST_CASE("écarts appariés : le gain sur le minimum est repris par l'ASPA du c
     const PairedPerson& elle_2029 = en_2029[elle.value()];
     CHECK(elle_2029.departure_ref == ymd(2029, 7, 1));
     CHECK(elle_2029.departure_reform == ymd(2029, 7, 1));
-    REQUIRE(elle_2029.pension_liq_ref.has_value());
-    const Cents d = *elle_2029.pension_liq_reform - *elle_2029.pension_liq_ref;
+    REQUIRE(elle_2029.liq_ref.rg.has_value());
+    const Cents d = *elle_2029.liq_reform.rg - *elle_2029.liq_ref.rg;
     // Montant majoré : 10 513,61 € par an au 1/1/2024, soit 876,13 € par mois, projeté sur les
     // salaires (1,015 × 1,007 = 1,022105 par an dans les tests). En 2029, en euros de 2020 :
     // 876,134 × 1,022105⁵ / 1,015⁹ = 854,77 €. Relevé de 13,405 %, au prorata de 140
@@ -966,10 +966,10 @@ TEST_CASE("écarts appariés : un départ décalé de 12 mois, construit à la m
     // Un an d'emploi de plus : du 1er juillet 2028 au 1er juillet 2029, 365 jours.
     CHECK((x.emploi_reform - x.emploi_ref) == Jours{365});
     // Montant à la liquidation : celui de la table des pensions, en euros constants.
-    REQUIRE(x.pension_liq_ref.has_value());
-    REQUIRE(x.pension_liq_reform.has_value());
+    REQUIRE(x.liq_ref.rg.has_value());
+    REQUIRE(x.liq_reform.rg.has_value());
     const Cents at_start_ref = ref.pop.get<pensions::AmountAtStart>()[PensionId{0}];
-    CHECK(*x.pension_liq_ref ==
+    CHECK(*x.liq_ref.rg ==
           macro::en_euros_constants(at_start_ref, reference_legislation().indices->prix(2028y)));
     // Un an de pension de moins sur l'horizon : le cumul de la réforme est plus faible.
     CHECK(x.servi_reform.pension < x.servi_ref.pension);
@@ -1061,8 +1061,8 @@ TEST_CASE("écarts appariés : cumul des pensions, mois servis et euros constant
     add_pension(pop, b, ymd(2021, 3, 1), Cents{100'000});
     cumul.after_year(pop, 2021y);
     // Mars à décembre, 10 mois : 1 000 000 / 1,015 = 985 221,67 → 985 222 centimes.
-    CHECK(cumul.by_person()[a.value()] == Cents{985'222});
-    CHECK(cumul.by_person()[b.value()] == Cents{985'222});
+    CHECK(cumul.de(a).pension == Cents{985'222});
+    CHECK(cumul.de(b).pension == Cents{985'222});
 
     // Revalorisation au 1er janvier 2022 : 1 010 €.
     pop.get_mut<pensions::MonthlyAmount>()[PensionId{0}] = Cents{101'000};
@@ -1070,19 +1070,20 @@ TEST_CASE("écarts appariés : cumul des pensions, mois servis et euros constant
     cumul.before_year(pop);
     cumul.after_year(pop, 2022y);
     // a, décédé le 15 mai : janvier à mai, 5 mois ; 505 000 / 1,030225 = 490 184,18.
-    CHECK(cumul.by_person()[a.value()] == Cents{985'222 + 490'184});
+    CHECK(cumul.de(a).pension == Cents{985'222 + 490'184});
     // b, décédée le 1er mai (borne exclusive de la vie) : janvier à avril, 4 mois ;
     // 404 000 / 1,030225 = 392 147,35.
-    CHECK(cumul.by_person()[b.value()] == Cents{985'222 + 392'147});
+    CHECK(cumul.de(b).pension == Cents{985'222 + 392'147});
 
     // 2023 : décédés, plus rien.
     cumul.before_year(pop);
     cumul.after_year(pop, 2023y);
-    CHECK(cumul.by_person()[a.value()] == Cents{985'222 + 490'184});
+    CHECK(cumul.de(a).pension == Cents{985'222 + 490'184});
 }
 
 TEST_CASE("écarts appariés : cumul de l'Agirc-Arrco et de l'ASPA", "[fast][paired]") {
-    const macro::IndicesMacro indices{test_hypotheses(), Year{2019}, Year{2023}};  // I_p(2022) = 1,030225
+    // I_p(2022) = 1,030225 ; depuis 2015, date de la pension à la liquidation.
+    const macro::IndicesMacro indices{test_hypotheses(), Year{2015}, Year{2023}};
     Population pop{2022y};
     const PersonId a = add_person(pop, add_household(pop), ymd(1950, 3, 10), ymd(2022, 10, 20), Sex::Female);
     const PersonId b = add_person(pop, add_household(pop), ymd(1950, 3, 10), std::nullopt, Sex::Male);
@@ -1103,19 +1104,92 @@ TEST_CASE("écarts appariés : cumul de l'Agirc-Arrco et de l'ASPA", "[fast][pai
     cumul.after_year(pop, 2022y);
     // a, décédée le 20 octobre : janvier à octobre, 10 mois. 200 000 / 1,030225 = 194 132,35
     // et 300 000 / 1,030225 = 291 198,52.
-    CHECK(cumul.aa_pensions()[a.value()] == Cents{194'132});
-    CHECK(cumul.aspa()[a.value()] == Cents{291'199});
+    CHECK(cumul.de(a).aa_pension == Cents{194'132});
+    CHECK(cumul.de(a).aspa == Cents{291'199});
     // b : janvier à juin, 6 mois. 60 000 / 1,030225 = 58 239,70.
-    CHECK(cumul.aa_reversions()[b.value()] == Cents{58'240});
-    CHECK(cumul.aa_pensions()[b.value()] == Cents{0});
-    CHECK(cumul.aspa()[b.value()] == Cents{0});
-    CHECK(cumul.by_person()[a.value()] == Cents{0});  // rien au régime général
-    CHECK(cumul.reversions()[b.value()] == Cents{0});
+    CHECK(cumul.de(b).aa_reversion == Cents{58'240});
+    CHECK(cumul.de(b).aa_pension == Cents{0});
+    CHECK(cumul.de(b).aspa == Cents{0});
+    CHECK(cumul.de(a).pension == Cents{0});  // rien au régime général
+    CHECK(cumul.de(b).reversion == Cents{0});
 
     const PairingSpec spec{2022y, 2022y, {}, &indices};
     const auto paired = pair_individuals(pop, pop, cumul, cumul, {}, spec);
     REQUIRE(paired.has_value());
     CHECK(paired->front().servi_ref.total() == Cents{194'132 + 291'199});
+    CHECK((paired->front().liq_ref == Liquidation{.rg = {}, .aa = Cents{20'000}, .sre = {}, .cnracl = {}, .rafp = {}}));
+}
+
+TEST_CASE("écarts appariés : cumul de la fonction publique et de la RAFP", "[fast][paired][rafp]") {
+    const macro::IndicesMacro indices{test_hypotheses(), Year{2019}, Year{2023}};  // I_p(2022) = 1,030225
+    Population pop{2022y};
+    const PersonId a = add_person(pop, add_household(pop), ymd(1960, 3, 10), std::nullopt, Sex::Female);
+    const PersonId b = add_person(pop, add_household(pop), ymd(1960, 3, 10), ymd(2022, 5, 15), Sex::Male);
+    const PersonId defunt = add_person(pop, add_household(pop), ymd(1955, 3, 10), ymd(2021, 5, 15), Sex::Male);
+    PensionCumul cumul{indices};
+    cumul.before_year(pop);
+    // a : pension du SRE de 1 500 € et capital de la RAFP de 5 000 €, au 1er avril 2022.
+    add_pension_publique(pop, a, Regime::Sre, a, ymd(2022, 4, 1), Cents{150'000});
+    const PensionId capital = add_pension_publique(pop, a, Regime::Rafp, a, ymd(2022, 4, 1), Cents{0});
+    pop.get_mut<pensions::Capital>()[capital] = Cents{500'000};
+    // b, mort le 15 mai : pension de la CNRACL de 300 € et rente de 20 €, au 1er février 2022.
+    add_pension_publique(pop, b, Regime::Cnracl, b, ymd(2022, 2, 1), Cents{30'000});
+    add_pension_publique(pop, b, Regime::Rafp, b, ymd(2022, 2, 1), Cents{2'000});
+    // a, encore : réversions du même défunt, dont une suspendue après trois mensualités. Leur compte
+    // est celui de la législation ; le montant de la ligne Pensions n'y change rien.
+    for (const auto& [regime, servi] : {std::pair{Regime::Sre, Cents{90'000}}, std::pair{Regime::Cnracl, Cents{120'000}},
+                                        std::pair{Regime::Rafp, Cents{8'000}}}) {
+        add_pension_publique(pop, a, regime, defunt, ymd(2022, 1, 1), Cents{77'777});
+        const DroitsReversionId d = add_droits_reversion(pop, a, defunt, ymd(2022, 1, 1), regime);
+        pop.get_mut<droits_reversion::ServiAnnee>()[d] = servi;
+    }
+    cumul.after_year(pop, 2022y);
+
+    // a : 9 mois, 1 350 000 / 1,030225 = 1 310 393,36 ; capital, 500 000 / 1,030225 = 485 330,87 ;
+    // réversions, 90 000 → 87 359,56, 120 000 → 116 479,41 et 8 000 → 7 765,29.
+    const Servi attendu_a{.sre_pension = Cents{1'310'393},
+                          .sre_reversion = Cents{87'360},
+                          .cnracl_reversion = Cents{116'479},
+                          .rafp_reversion = Cents{7'765},
+                          .rafp_capital = Cents{485'331}};
+    CHECK(cumul.de(a) == attendu_a);
+    // Le capital n'est pas dans le total : 1 310 393 + 87 360 + 116 479 + 7 765 = 1 521 997.
+    CHECK(cumul.de(a).total() == Cents{1'521'997});
+    // b : février à mai, 4 mois. 120 000 → 116 479,41 et 8 000 → 7 765,29.
+    CHECK((cumul.de(b) == Servi{.cnracl_pension = Cents{116'479}, .rafp_pension = Cents{7'765}}));
+    CHECK(cumul.de(defunt) == Servi{});
+
+    // Pensions à la liquidation : le capital n'en est pas une.
+    const PairingSpec spec{2022y, 2022y, {}, &indices};
+    const auto paired = pair_individuals(pop, pop, cumul, cumul, {}, spec);
+    REQUIRE(paired.has_value());
+    REQUIRE(paired->size() == 2);  // le défunt est mort avant T0
+    const Liquidation& la = paired->at(0).liq_ref;
+    CHECK((la == Liquidation{.rg = {}, .aa = {}, .sre = Cents{145'599}, .cnracl = {}, .rafp = {}}));  // 145 599,26
+    CHECK(la.total() == Cents{145'599});
+    const Liquidation& lb = paired->at(1).liq_ref;  // 29 119,85 et 1 941,32
+    CHECK((lb == Liquidation{.rg = {}, .aa = {}, .sre = {}, .cnracl = Cents{29'120}, .rafp = Cents{1'941}}));
+    CHECK(lb.total() == Cents{31'061});
+    CHECK_FALSE(Liquidation{}.total().has_value());
+
+    // Le capital n'est versé qu'une fois.
+    cumul.before_year(pop);
+    cumul.after_year(pop, 2023y);
+    CHECK(cumul.de(a).rafp_capital == Cents{485'331});
+
+    // Mêmes lignes, mais une réversion publique servie moins longtemps : la divergence est
+    // celle de cette réversion.
+    PensionCumul autre{indices};
+    autre.after_year(pop, 2022y);
+    const PensionCumul reference = autre;
+    pop.get_mut<droits_reversion::ServiAnnee>()[DroitsReversionId{1}] = Cents{40'000};
+    PensionCumul reduit{indices};
+    reduit.after_year(pop, 2022y);
+    const auto ecart = pair_individuals(pop, pop, reference, reduit, {}, spec);
+    REQUIRE(ecart.has_value());
+    CHECK(ecart->at(0).divergence == ymd(2022, 1, 1));
+    CHECK(ecart->at(0).divergence_kind == DivergenceKind::LegislationOnly);
+    CHECK(ecart->at(1).divergence_kind == DivergenceKind::None);
 }
 
 TEST_CASE("écarts appariés : populations non appariables et calendrier", "[fast][paired]") {
@@ -1167,8 +1241,8 @@ TEST_CASE("écarts appariés : effet au régime général distinct du départ", 
     CHECK(x.departure_reform == ymd(2022, 11, 1));
     CHECK(x.effet_rg_ref == ymd(2028, 10, 1));
     CHECK(x.effet_rg_reform == ymd(2029, 10, 1));
-    CHECK(x.pension_liq_ref.has_value());
-    CHECK(x.pension_liq_reform.has_value());
+    CHECK(x.liq_ref.rg.has_value());
+    CHECK(x.liq_reform.rg.has_value());
     CHECK(x.divergence_kind == DivergenceKind::LegislationOnly);
     CHECK(x.divergence == ymd(2028, 10, 1));
     CHECK(x.servi_ref.pension > x.servi_reform.pension);
@@ -1179,12 +1253,12 @@ TEST_CASE("écarts appariés : effet au régime général distinct du départ", 
     const PairedPerson y = ecarts(2028y);
     CHECK(y.effet_rg_ref == ymd(2028, 10, 1));
     CHECK_FALSE(y.effet_rg_reform.has_value());
-    CHECK_FALSE(y.pension_liq_reform.has_value());
+    CHECK_FALSE(y.liq_reform.rg.has_value());
     const std::vector<PairedPerson> deux{x, y};
     const auto m = generation_means(deux);
     const auto liq = static_cast<std::size_t>(Indicator::PensionLiq);
     REQUIRE(m.front().reform.at(liq).has_value());
-    CHECK(*m.front().reform.at(liq) == static_cast<double>(x.pension_liq_reform->value()));
+    CHECK(*m.front().reform.at(liq) == static_cast<double>(x.liq_reform.rg->value()));
     const TableData t = paired_aggregates_table(deux, PairedKeys{.reform = "aod", .reference = "ref"});
     const auto somme = [&](const char* nom) {
         const auto col = std::ranges::find(t.columns, std::string{nom}, &ColumnData::name);
@@ -1196,9 +1270,9 @@ TEST_CASE("écarts appariés : effet au régime général distinct du départ", 
     CHECK(somme("with_pension_rg_ref") == 2);
     CHECK(somme("with_pension_rg_reforme") == 1);
     CHECK(somme("with_pension_rg_both") == 1);
-    CHECK(somme("sum_pension_liq_ref") == 2 * x.pension_liq_ref->value());
-    CHECK(somme("sum_pension_liq_reforme") == x.pension_liq_reform->value());
-    CHECK(somme("sum_delta_pension_liq") == x.pension_liq_reform->value() - x.pension_liq_ref->value());
+    CHECK(somme("sum_pension_liq_ref") == 2 * x.liq_ref.rg->value());
+    CHECK(somme("sum_pension_liq_reforme") == x.liq_reform.rg->value());
+    CHECK(somme("sum_delta_pension_liq") == x.liq_reform.rg->value() - x.liq_ref.rg->value());
 }
 
 TEST_CASE("Monte Carlo : statistiques calculées à la main", "[fast][paired]") {
@@ -1226,10 +1300,10 @@ TEST_CASE("Monte Carlo : statistiques calculées à la main", "[fast][paired]") 
     a.emploi_ref = Jours{10};
     a.emploi_reform = Jours{375};
     a.departure_ref = ymd(2028, 7, 1);  // 756 mois
-    a.pension_liq_ref = Cents{100'000};
+    a.liq_ref.rg = Cents{100'000};
     PairedPerson b = a;
     b.departure_ref = std::nullopt;
-    b.pension_liq_ref = std::nullopt;
+    b.liq_ref.rg = std::nullopt;
     b.servi_ref.pension = Cents{0};
     b.sex = Sex::Female;
     b.servi_ref.reversion = Cents{600};
@@ -1262,10 +1336,11 @@ TEST_CASE("Monte Carlo : statistiques calculées à la main", "[fast][paired]") 
     CHECK_FALSE(m[0].ref[2].has_value());
 
     // Table : une ligne par (génération, sexe ou ensemble, indicateur) défini dans les deux
-    // scénarios : sept indicateurs inconditionnels, aucun partant dans la réforme.
+    // scénarios : quatorze indicateurs inconditionnels (treize cumuls et l'emploi), aucun partant
+    // ni pension dans la réforme.
     const std::vector<std::vector<GenerationMeans>> reps{m, m};
     const TableData t = paired_by_generation_table(reps, "aod", "ref");
-    CHECK(t.rows() == 5 * 7);
+    CHECK(t.rows() == 5 * 14);
     CHECK(m[2].ref[static_cast<std::size_t>(Indicator::TotalCumul)] == 800.0);  // 500 + 300
 }
 
@@ -1296,12 +1371,20 @@ TEST_CASE("Monte Carlo : gain des nombres aléatoires communs (R = 16)", "[slow]
     //    leurs logarithmes (écart-type ≈ √(4/15) ≈ 0,52 par cellule, ~26 cellules
     //    indépendantes au moins : une par génération) doit rester à 3 écarts-types
     //    de 0 : |moyenne| ≤ 0,3. Mesuré : rapports de 0,39 à 2,27.
+    //
+    // Hors des règles 2 et 3 : les rentes de réversion de la RAFP. La plupart de ces réversions
+    // sont des capitaux ; il reste 0,3 rente par génération et par réplication à cette taille
+    // (222 à 10⁵ personnes pour ces 26 générations, prises avant 2046). La variance y dépend d'une
+    // ou deux personnes, loin des moyennes à peu près normales que suppose la loi F.
     double log_sum = 0.0;
     int cells = 0;
     for (int gi = 1950; gi <= 1975; ++gi) {
         const Year g{gi};
         for (std::size_t k = 0; k < kIndicatorCount; ++k) {
             const auto ind = static_cast<Indicator>(k);
+            if (ind == Indicator::RafpReversionCumul) {
+                continue;
+            }
             INFO(std::format("génération {}, {}", gi, indicator_name(ind)));
             const auto ref = series(crn, g, ind, false);
             const auto reform = series(crn, g, ind, true);
@@ -1312,7 +1395,9 @@ TEST_CASE("Monte Carlo : gain des nombres aléatoires communs (R = 16)", "[slow]
             const double var_indep = *st.sd_indep * *st.sd_indep;
             const bool propre = ind == Indicator::PensionCumul || ind == Indicator::JoursEmploi ||
                                 ind == Indicator::AgeDepartureMonths || ind == Indicator::PensionLiq ||
-                                ind == Indicator::AaPensionCumul;
+                                ind == Indicator::AaPensionCumul || ind == Indicator::SrePensionCumul ||
+                                ind == Indicator::CnraclPensionCumul || ind == Indicator::RafpPensionCumul ||
+                                ind == Indicator::TotalPensionLiq;
             if (gi < 1965 && propre) {
                 CHECK(st.mean_delta == 0.0);
                 CHECK(var_crn == 0.0);
