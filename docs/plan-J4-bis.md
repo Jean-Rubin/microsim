@@ -35,7 +35,7 @@ Validées avec le plan, le 25/12/2026.
 | Contrefactuel | anciennes règles de cumul maintenues après 2027 | réforme réelle, et critère net : aucune date ni aucun épisode ne doit changer |
 | Garde-fou de temps | 20 s au lieu de 15 s | décision du plan J5 qui vaut aussi ici ; 12,79 s à la fin de J4 |
 | Emploi après le départ | épisodes ordinaires, après un épisode `Retirement`, et colonne `persons::DateDepart` | le bilan et les salaires marchent sans code nouveau ; seule la lecture « dernier épisode = retraite » devient fausse |
-| Nature de cet emploi | secteur privé seulement | pas de droits publics nouveaux, ni de plafond L. 85 CPCMR |
+| Nature de cet emploi | secteur privé seulement | pas de droits publics nouveaux. **Corrigé à la tâche 1** : le plafond de L. 85 CPCMR s'applique quand même aux pensions publiques civiles d'avant 2027, quel que soit l'employeur (L. 84, al. 2) |
 | Droits après le départ | aucun, sauf en cumul intégral, dans une table à part `DroitsCumul` | L. 161-22-1 ; la première pension, le SAM et l'audit ne les lisent jamais |
 | Réduction | table `ReductionsCumul`, une ligne par personne et par année ; `MonthlyAmount` reste le montant **dû** | la pension n'est pas réécrite ; servi = dû − réduction |
 | Année de la réduction | celle du revenu | le droit la récupère sur les 12 mois suivants, au plus un tiers par mois : écart à inscrire |
@@ -48,10 +48,11 @@ Validées avec le plan, le 25/12/2026.
 
 **Carrières longues** : L. 351-1-1, D. 351-1-1 à -3 CSS ; L. 25 bis, D. 16-1 à -3 CPCMR.
 
-- Durée **cotisée** tous régimes au moins égale à la durée requise. Âge abaissé à 58, 60, 62 ou 63 ans pour un début avant 16, 18, 20 ou 21 ans.
+- Durée **cotisée** tous régimes au moins égale à la durée requise ; taux plein d'office. Âge abaissé à 58, 60, 62 ou 63 ans pour un début avant 16, 18, 20 ou 21 ans.
 - Début d'activité : 5 trimestres à la fin de l'année du 16e, 18e, 20e ou 21e anniversaire, 4 pour une naissance au dernier trimestre.
 - Table transitoire « avant 20 ans » par génération (1961 à 1970), différente avant et après le 1/9/2026.
 - Réputés cotisés : 4 trimestres de chômage indemnisé au plus ; 2 trimestres pour enfants dès le 1/9/2026.
+- Ajout de la tâche 1 : effets avant le 1/9/2023, durée requise de la rédaction de 2014 (168 trimestres pour 1961-1963), plus 8 pour un départ avant 60 ans ; clause de sauvegarde pour les nés du 1/9/1961 au 31/12/1963 (décret n° 2023-436, art. 8).
 
 **Cumul, première pension dès le 1/1/2027** : L. 161-22 et suivants, D. 161-2-5 à -21 CSS ; L. 84 CPCMR.
 
@@ -62,17 +63,17 @@ Validées avec le plan, le 25/12/2026.
 | dès 67 ans | aucune | seconde pension, sans plafond |
 
 - La réduction porte sur les pensions propres : base d'abord, complémentaires ensuite, par montant décroissant.
-- Après l'âge légal, la pension est **suspendue** si toutes les pensions propres ne sont pas demandées.
+- Après l'âge légal, la pension **de base** est **suspendue** si toutes les pensions propres ne sont pas demandées.
 
-**Cumul, première pension avant 2027** : cumul intégral à 67 ans, ou dès l'âge légal avec la durée requise, si tout est liquidé. Sinon, revenu et pensions sont plafonnés à 160 % du SMIC ou au dernier salaire. Seconde pension depuis le 1/9/2023, limitée à 5 % du PASS si elle prend effet avant 2027.
+**Cumul, première pension avant 2027** : cumul intégral à 67 ans, ou dès l'âge légal avec la durée requise, si tout est liquidé. Sinon, revenu et pensions sont plafonnés à 160 % du SMIC ou au dernier salaire. Précisions de la tâche 1 : chaque pension du régime général est réduite de tout le dépassement ; l'Agirc-Arrco est suspendue en entier ; la pension publique suit L. 85 CPCMR. Seconde pension depuis le 1/9/2023, limitée à 5 % du PASS si elle prend effet avant 2027.
 
 **Retraite progressive** : L. 161-22-1-5 et suivants CSS, L. 89 bis CPCMR.
 
 - 60 ans, 150 trimestres, quotité de 40 à 80 %.
 - Fraction servie = 100 % − quotité, la même dans tous les régimes de base. Décote plafonnée à 25 %.
-- La pension définitive suit les règles ordinaires et n'est jamais inférieure à la pension entière provisoire revalorisée.
+- La pension définitive suit les règles ordinaires et n'est jamais inférieure à la pension entière provisoire revalorisée. Tâche 1 : ce plancher n'est écrit que pour le régime général.
 
-**Pas encore lu** (tâche 1) : règles Agirc-Arrco et RAFP des deux dispositifs ; versions des carrières longues de 2020 à 2023 ; décisions 2026-918 DC (LFSS 2027) et 2026-919 DC (PLF 2027), attendues.
+**Lu à la tâche 1** : règles Agirc-Arrco et RAFP des deux dispositifs ; versions des carrières longues de 2012 à 2026. Le détail et les articles sont dans [sources-J4bis.md](sources-J4bis.md), qui prime sur ce résumé. **Non lu** : décisions 2026-918 DC (LFSS 2027) et 2026-919 DC (PLF 2027), non publiées au 25/12/2026 ; circulaires de la CNAV et de l'Agirc-Arrco, sites indisponibles.
 
 ## Ce que J4 impose
 
@@ -90,7 +91,7 @@ Validées avec le plan, le 25/12/2026.
 4. réductions de l'année, une fois toutes les pensions propres connues ;
 5. réversions, puis service au 1er janvier ; ASPA dans son étape.
 
-La tâche 1 confirme la place du point 4 par rapport aux ressources de la réversion.
+Ordre confirmé par la tâche 1 : les ressources de la réversion et de l'ASPA comptent la pension **avant** réduction, mais pas une pension suspendue. Le point 4 fixe les suspensions, donc il précède le point 5 ([sources-J4bis.md](sources-J4bis.md), § 6).
 
 ## Dépendances
 
@@ -113,22 +114,28 @@ Le numéro donne l'ordre d'exécution : les tâches 2 à 9 touchent toutes `modu
   - Ce fichier ; SPEC.md § 1.3, § 8.3 (20 s) et § 13, CLAUDE.md, README.md.
   - `claude/plan-j5` modifie aussi SPEC.md. Le garde-fou de 20 s y est repris mot pour mot. Conflit attendu au § 13, où les lignes J4 bis et J5 se suivent : garder la ligne J4 bis d'ici et la ligne J5 de l'autre branche.
 
-- [ ] **1. Textes, barèmes et cas types** (`docs/sources-J4bis.md`, sur le modèle de [sources-J4.md](sources-J4.md))
+- [x] **1. Textes, barèmes et cas types** (`docs/sources-J4bis.md`, sur le modèle de [sources-J4.md](sources-J4.md))
   - Relire les textes listés plus haut, puis ceux qui manquent.
   - CSV : âges de carrière longue par génération et par date d'effet ; seuil de cumul ; paramètres de la retraite progressive. Règles de projection (EAD-015).
   - À trancher par écrit : durée requise des carrières longues parties de 2020 à août 2023 ; points Agirc-Arrco en cumul intégral ; RAFP pendant une retraite progressive ; pension comptée dans les ressources de réversion et d'ASPA, avant ou après réduction ; droits de cumul d'un assuré décédé avant sa seconde pension ; réversion de celle-ci.
   - Écrire les cas types à la main avant tout code (liste en fin de plan).
   - *Fin* : chaque règle rattachée à un article « lu » ou « non lu » ; CSV chargés et testés ; golden identique.
+  - **Compte rendu** (25/12/2026) :
+    - **Livré** : [sources-J4bis.md](sources-J4bis.md) (règles, points tranchés au § 6, projection au § 7, cas types au § 9) ; quatre fichiers dans `params/`, chargés par `charger_baremes_transitions`, pas encore lus par la simulation.
+    - **Différences avec le plan** : corrigées plus haut, liste au § 8 du même document. Les principales : L. 85 en emploi privé, clause de sauvegarde de 2023, plancher propre au régime général, plafond de 5 % jamais atteint.
+    - **Lectures non confirmées**, faute de circulaire : pas de second prorata des revenus (§ 6 k), pension comptée avant réduction dans les ressources (g), anciennes règles pour une retraite progressive d'avant 2027 (o), points Agirc-Arrco dès 67 ans après 2027 (d).
+    - **Vérification** : 31 défauts volontaires (barèmes, chargement, projection), tous détectés, dont un après l'ajout d'un test. Golden identique. dev 469/469, tsan 416/416, release 471/471, Catala 122/122 dans les deux modes ; clang 19 (`release`) : 448 tests rapides. Temps de simulation non relevé, le moteur n'a pas changé. CI : non lancée.
 
 - [ ] **2. Carrières longues : la règle, sans effet**
   - Nouveau `legislation/regime_general/rg_carriere_longue.catala_fr` : tranche de début d'activité, durée cotisée retenue, âge abaissé.
+  - Ajout de la tâche 1 : brancher `duree_requise_avant_2023`. `rg_parametres.catala_fr` et `fp_ages_durees.csv` appliquent les durées de 2023 aux effets antérieurs, ce qui devient faux dès qu'un assuré né après août 1961 part avant septembre 2023. Taux plein d'office. Mesurer l'effet sur les droits des assurés décédés avant cette date : si le golden change, faire la correction dans la tâche 3.
   - `LiquidationRg` et `LiquidationFp` reçoivent la durée cotisée et la tranche ; doubles natifs dans le même commit.
   - Colonne `persons::DebutActivite` (avant 16, 18, 20, 21 ans, ou aucune), fixée une fois à la fin de l'année du 21e anniversaire, à partir des trimestres de `DroitsRg` et `DroitsFp`. Rejeu et audit la recalculent.
   - *Fin* : cas types ; natif = Catala sur 20 000 tirages ; les pensions du golden ne changent pas.
 
 - [ ] **3. Carrières longues : le départ**
   - `LotOuverture` lit `DebutActivite`, donc seuls les assurés éligibles sont essayés avant l'âge légal.
-  - Redémontrer P et O. La durée cotisée ne diminue pas avec la date, et la bascule du 1/9/2026 doit être favorable à chaque génération : à vérifier ligne à ligne.
+  - Redémontrer P et O. La durée cotisée ne diminue pas avec la date, et la bascule du 1/9/2026 doit être favorable à chaque génération : à vérifier ligne à ligne. Fait à la tâche 1 pour le barème de 2026. Au 1/9/2023, la durée requise augmente : sans la clause de sauvegarde, P est fausse (cas C11).
   - Même commit ou suivant : report de la pension publique anticipée des anciens agents actifs en emploi privé (EAD-044).
   - *Fin* : balayage naïf des 12 mois (`tests/support/essai_naif.hpp`) identique en 2020, 2023, 2026 et 2027 ; part des départs pour carrière longue relevée et comparée aux 25 % de la DREES, sans calage. Documenter le pic de 2020 : la population initiale n'a aucun départ avant 62 ans.
 
@@ -145,24 +152,24 @@ Le numéro donne l'ordre d'exécution : les tâches 2 à 9 touchent toutes `modu
   - *Fin* : avec un risque nul, sorties identiques à la tâche 4 ; avec les valeurs par défaut, premières pensions, départs et carrières d'avant le départ identiques ; test de loi (`ks.hpp`) sur les deux risques.
 
 - [ ] **6. Réduction de la pension**
-  - `legislation/commun/cumul.catala_fr` : anciennes et nouvelles règles, changement de tranche d'âge en cours d'année, suspension, ordre d'imputation entre pensions.
+  - `legislation/commun/cumul.catala_fr` : anciennes et nouvelles règles, changement de tranche d'âge en cours d'année, suspension, ordre d'imputation entre pensions. Anciennes règles : L. 161-22 pour le régime général, L. 85 CPCMR pour la pension publique, article 89 de l'accord Agirc-Arrco.
   - Table `ReductionsCumul` : personne, année, règle, revenu, réduction des pensions de base, réduction des complémentaires.
   - Leviers `contexte` : date d'application des nouvelles règles, seuil, taux. Section de scénario `legislation.reforme_cumul`.
   - *Fin* : cas types de chaque ligne du tableau et des anciennes règles ; réduction ≤ pensions propres de la période ; audit par recalcul ; effectif suspendu faute d'avoir demandé sa pension du régime général mesuré (EAD-039).
 
 - [ ] **7. Seconde pension**
   - Acquisition en cumul intégral dans `DroitsCumul` : salaire porté au compte, trimestres cotisés, points.
-  - Liquidation à la fin du premier emploi qui a donné des droits : taux plein, périodes cotisées seules, ni majoration ni minimum. Plafond de 5 % du PASS si l'effet précède 2027. Plus aucun droit ensuite.
+  - Liquidation à la fin du premier emploi qui a donné des droits : taux plein, périodes cotisées seules, ni majoration ni minimum. Plafond de 5 % du PASS si l'effet précède 2027 : il ne peut pas être atteint au régime général (tâche 1), un test unitaire suffit. Points Agirc-Arrco sur la tranche 1 seulement. Plus aucun droit ensuite.
   - *Fin* : cas types avant et après 2027 ; première pension inchangée au centime ; réversion conforme à la décision de la tâche 1.
 
 - [ ] **8. Retraite progressive : la règle, sans effet**
-  - Conditions, fraction, décote plafonnée, plancher de la pension définitive. Réutiliser `liquider_droits_propres` (`droits_propres.cpp`), avec un indicateur « provisoire » : elle reste le point unique.
+  - Conditions, fraction, décote plafonnée, plancher de la pension définitive (régime général seulement). Réutiliser `liquider_droits_propres` (`droits_propres.cpp`), avec un indicateur « provisoire » : elle reste le point unique.
   - *Fin* : cas types monopensionné et polypensionné ; différentiel exact si un natif change ; golden identique.
 
 - [ ] **9. Retraite progressive : choix, service, départ définitif**
   - Propension tirée une fois par personne (flux dédié `Progressive = 12`), comme le versant. Effet au premier mois où les conditions sont réunies, si la personne est en emploi et n'a pas de départ prévu. Colonne `persons::PlannedProgressive`, écrite à l'étape f.
   - À l'effet, l'épisode d'emploi est fermé et rouvert avec la quotité et le salaire réduit ; les droits continuent de s'acquérir.
-  - Fin de l'emploi : fraction supprimée, sans nouvelle demande possible. Départ : lignes `Progressive` closes, pensions définitives avec plancher. Décès : réversion comme pour un actif.
+  - Fin de l'emploi : fraction supprimée, sans nouvelle demande possible. Le droit la suspend seulement : écart à inscrire. Départ : lignes `Progressive` closes, pensions définitives avec plancher. Décès : réversion comme pour un actif.
   - *Fin* : avec une propension nulle, sorties identiques à la tâche 7 ; sinon, les personnes hors du dispositif sont inchangées, à leurs liens près ; une trajectoire complète relue à la main.
 
 - [ ] **10. Ressources et sorties**
@@ -186,12 +193,12 @@ Le numéro donne l'ordre d'exécution : les tâches 2 à 9 touchent toutes `modu
 | Carrière longue | début à 17 ans, départ à 60 ans ; un trimestre cotisé manquant ; né en décembre, 4 trimestres ; génération 1965 avant et après le 1/9/2026 ; fonctionnaire et polypensionné |
 | Cumul dès 2027 | avant l'âge légal ; entre l'âge légal et 67 ans, sous et au-dessus du seuil ; 67 ans en cours d'année ; réduction qui dépasse la pension de base ; suspension |
 | Cumul avant 2027 | intégral ; plafonné par 160 % du SMIC ; plafonné par le dernier salaire |
-| Seconde pension | effet en 2026 plafonné ; effet en 2028 non plafonné |
+| Seconde pension | effet en 2026 plafonné (cas fictif, voir § 6 j des sources) ; effet en 2028 non plafonné |
 | Retraite progressive | 60 ans, quotité de 60 % ; décote plafonnée à 25 % ; pension définitive au plancher ; polypensionné public et privé |
 
 ## Au registre des écarts (à partir de EAD-055)
 
-Comportements exogènes ; réduction rattachée à l'année du revenu ; emploi de retraité dans le privé seulement ; même employeur et rupture du lien ignorés ; revenus de remplacement absents après le départ ; date de demande de la seconde pension ; pas de retraite progressive avant 2026 ; accord de l'employeur et changement de quotité ignorés ; report de la pension anticipée des anciens actifs. EAD-005, 007, 024, 032, 038, 039 et 044 sont à réviser. Chaque écart s'inscrit dans le commit qui le crée.
+Comportements exogènes ; lectures de la tâche 1 (tableau du § 10 de [sources-J4bis.md](sources-J4bis.md)) ; réduction rattachée à l'année du revenu ; emploi de retraité dans le privé seulement ; même employeur et rupture du lien ignorés ; revenus de remplacement absents après le départ ; date de demande de la seconde pension ; pas de retraite progressive avant 2026 ; accord de l'employeur et changement de quotité ignorés ; report de la pension anticipée des anciens actifs. EAD-005, 007, 024, 032, 038, 039 et 044 sont à réviser. Chaque écart s'inscrit dans le commit qui le crée.
 
 ## Hors de J4 bis
 
