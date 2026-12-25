@@ -262,9 +262,11 @@ TEST_CASE("régimes : invariants d'une pension publique", "[fast][output][popula
     CHECK(validate(c.pop) == std::vector<Violation>{{InvariantId::PensionBeforeMinAge, rg}});
 }
 
-TEST_CASE("régimes : une pension publique ne change pas la réversion du privé", "[fast][output][legislation]") {
+TEST_CASE("régimes : du privé, une pension publique ne change que la réversion du régime général",
+          "[fast][output][legislation]") {
     // Veuve retraitée le 1/12/2019 : sa réversion n'est définitive qu'au 1/3/2020, après un
-    // réexamen de ses ressources, où les pensions publiques n'entrent pas encore (tâche 10 de J4).
+    // réexamen de ses ressources. Les pensions publiques de 3 000 € y dépassent le plafond : la
+    // réversion du régime général s'éteint. L'Agirc-Arrco n'a pas de condition de ressources.
     Population pop{2020y};
     const PersonId mari = add_person(pop, add_household(pop), ymd(1945, 6, 15), ymd(2019, 11, 10), Sex::Male);
     add_episode(pop, mari, ymd(1965, 7, 1), ymd(2008, 7, 1), EpisodeState::EmploymentPrivate, Cents{4'000'000});
@@ -298,18 +300,31 @@ TEST_CASE("régimes : une pension publique ne change pas la réversion du privé
     REQUIRE(prive.size<Pensions>() == privees);
     REQUIRE(mixte.size<Pensions>() == privees + 9);
     std::size_t reversions = 0;
+    std::size_t reversions_rg = 0;
     for (const PensionId r : prive.table<Pensions>().row_ids()) {
+        if (prive.get<pensions::Kind>()[r] == PensionKind::Reversion && prive.get<pensions::Regime>()[r] == Regime::Rg) {
+            ++reversions_rg;
+            CHECK(prive.get<pensions::MonthlyAmount>()[r] > Cents{0});
+            CHECK(mixte.get<pensions::MonthlyAmount>()[r] == Cents{0});
+            CHECK(prive.get<pensions::AmountAtStart>()[r] == mixte.get<pensions::AmountAtStart>()[r]);
+            continue;
+        }
         CHECK(prive.get<pensions::MonthlyAmount>()[r] == mixte.get<pensions::MonthlyAmount>()[r]);
         CHECK(prive.get<pensions::BaseAmount>()[r] == mixte.get<pensions::BaseAmount>()[r]);
         CHECK(prive.get<pensions::End>()[r] == mixte.get<pensions::End>()[r]);
         reversions += prive.get<pensions::Kind>()[r] == PensionKind::Reversion ? 1U : 0U;
     }
-    CHECK(reversions == 2);
-    CHECK(std::ranges::equal(prive.get<droits_reversion::Etat>(), mixte.get<droits_reversion::Etat>()));
-    CHECK(std::ranges::equal(prive.get<droits_reversion::ServiAnnee>(), mixte.get<droits_reversion::ServiAnnee>()));
+    CHECK(reversions == 1);
+    CHECK(reversions_rg == 1);
+    const DroitsReversionId droit{0};
+    CHECK(prive.get<droits_reversion::Etat>()[droit] == EtatDroitReversion::DefinitiveReduite);
+    CHECK(mixte.get<droits_reversion::Etat>()[droit] == EtatDroitReversion::Eteinte);
+    CHECK(prive.get<droits_reversion::DateEffet>()[droit] == mixte.get<droits_reversion::DateEffet>()[droit]);
+    CHECK(prive.get<droits_reversion::ServiAnnee>()[droit] > Cents{0});
+    CHECK(mixte.get<droits_reversion::ServiAnnee>()[droit] == Cents{0});
     // Les pensions de base de la veuve sont revalorisées, + 1,5 % en 2021 et en 2022 ; sa rente
-    // RAFP est recalculée : 1 000 points × 0,05423 € / 12 = 4,52 € en 2023. Pas encore de réversion
-    // publique (tâche 9).
+    // RAFP est recalculée : 1 000 points × 0,05423 € / 12 = 4,52 € en 2023. Les
+    // réversions publiques, sans ligne DroitsReversion, ne bougent pas.
     for (std::size_t k = privees; k < mixte.size<Pensions>(); ++k) {
         const PensionId r{static_cast<PensionId::rep>(k)};
         const bool servie = mixte.get<pensions::Kind>()[r] == PensionKind::DroitPropre &&

@@ -59,6 +59,9 @@ struct DossierReversionPublique {
     Cents a_l_effet{0};
     std::optional<Date> suspendue_le;
     Cents servi_annee{0};  ///< mensualités de l'année ; un capital n'y compte pas
+    // Dernière année calculée, pour les ressources de la réversion du régime général : dans aucune table.
+    Cents mensualite{0};             ///< base + majoration, au niveau de cette année
+    std::uint16_t mois_servis = 0;  ///< RenteReversion::mois_servis
 
     [[nodiscard]] bool ouvert() const noexcept {
         return etat == EtatDroitReversion::DefinitiveEntiere || etat == EtatDroitReversion::Suspendue;
@@ -138,5 +141,8 @@ void marquer_defunts_publics(const FaitsMariages& mariages, Year t, std::span<un
 [[nodiscard]] std::vector<EchecLiquidation> avancer_reversions_publiques(
     const ContexteRg& ctx, const FaitsReversionPublique& faits, Year t,
     std::vector<DossierReversionPublique>& dossiers);
+
+/// Rentes de l'année t, que avancer_reversions_publiques vient de calculer.
+[[nodiscard]] RentesReversion rentes_de_reversion(Year t, std::span<const DossierReversionPublique> dossiers);
 
 }  // namespace microsim::legislation

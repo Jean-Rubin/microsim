@@ -872,3 +872,66 @@ champ d'application TestReformes:
   assertion (taux_60.pension_mensuelle = 600 €)
   assertion (taux_60.maximum_annuel = 14 418 €)
 ```
+
+## Cas 15 : survivant polypensionné, pensions publiques et RAFP
+
+Cas P10 de `docs/sources-J4.md` (§ 9). La veuve, née le 10 mars 1960, a 66 ans et vit
+seule. Pension du défunt : 800 € par mois.
+
+- Pensions personnelles : régime général 700 €, fonction publique 600 € et 60 € de
+  majoration pour enfants, RAFP 40 €. Réversion publique 500 €, réversion de la RAFP 30 €.
+- Ressources : 700 + 600 + 40 + 500 + 30 = 1 870 €, sans la majoration de la pension
+  propre, soit 5 610 € par trimestre.
+- Réversion avant ressources : 54 % × 800 = 432 €.
+- Dépassement : 1 870 + 432 − 2 083,4667 = 218,5333 €. Réversion servie :
+  432 − 218,5333 = 213,4667, arrondi à **213,47 €**.
+
+Contre-épreuves : avec les 60 € de majoration, 153,47 € ; sans la réversion publique
+(suspendue, par exemple), 1 370 + 432 = 1 802 €, sous le plafond : 432 €.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestPolypensionne:
+  résultat r contenu Rg_reversion.ReversionRg
+  résultat avec_majoration contenu argent
+  résultat sans_reversion_publique contenu argent
+```
+
+```catala
+champ d'application TestPolypensionne:
+  définition r égal à
+    (résultat de Calcul avec {
+       -- s: situation_de_base mais en remplaçant {
+         -- naissance: |1960-03-10|
+         -- base: 800 €
+         -- base_taux_plein: 800 €
+         -- trimestre: autres de ((700 € + 600 € + 40 € + 500 € + 30 €) * 3,0)
+         -- annee: autres de ((700 € + 600 € + 40 € + 500 € + 30 €) * 12,0)
+       }
+     }).r
+  définition avec_majoration égal à
+    ((résultat de Calcul avec {
+       -- s: situation_de_base mais en remplaçant {
+         -- naissance: |1960-03-10|
+         -- base: 800 €
+         -- base_taux_plein: 800 €
+         -- trimestre: autres de ((700 € + 660 € + 40 € + 500 € + 30 €) * 3,0)
+         -- annee: autres de ((700 € + 660 € + 40 € + 500 € + 30 €) * 12,0)
+       }
+     }).r).pension_mensuelle
+  définition sans_reversion_publique égal à
+    ((résultat de Calcul avec {
+       -- s: situation_de_base mais en remplaçant {
+         -- naissance: |1960-03-10|
+         -- base: 800 €
+         -- base_taux_plein: 800 €
+         -- trimestre: autres de ((700 € + 600 € + 40 € + 30 €) * 3,0)
+         -- annee: autres de ((700 € + 600 € + 40 € + 30 €) * 12,0)
+       }
+     }).r).pension_mensuelle
+  assertion r.ressources_admises et r.reduite
+  assertion (r.montant_avant_ressources = 432 €)
+  assertion (r.pension_mensuelle = 213,47 €)
+  assertion (avec_majoration = 153,47 €)
+  assertion (sans_reversion_publique = 432 €)
+```

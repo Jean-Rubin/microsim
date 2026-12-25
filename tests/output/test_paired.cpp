@@ -1020,6 +1020,32 @@ TEST_CASE("écarts appariés : un départ décalé de 12 mois, construit à la m
           }) == ymd(2026, 1, 1));
 }
 
+TEST_CASE("écarts appariés : divergence à la première pension changée, quel que soit son rang", "[fast][paired]") {
+    // La réforme recule d'un an une prestation de 2022, inscrite avant une réversion ouverte plus
+    // tôt dans l'année. La réversion est la même : la divergence date de la prestation.
+    Population ref{2023y};
+    const PersonId p = add_person(ref, add_household(ref), ymd(1958, 3, 10));
+    const PersonId mari = add_person(ref, add_household(ref), ymd(1955, 3, 10), ymd(2021, 12, 10), Sex::Male);
+    add_pension_publique(ref, p, Regime::Sre, p, ymd(2020, 5, 1), Cents{90'000});
+    Population reform = ref;
+    add_pension_publique(ref, p, Regime::Rafp, p, ymd(2022, 2, 1), Cents{3'000});
+    for (Population* pop : {&ref, &reform}) {
+        add_pension_publique(*pop, p, Regime::Sre, mari, ymd(2022, 1, 1), Cents{40'000});
+    }
+    add_pension_publique(reform, p, Regime::Rafp, p, ymd(2023, 2, 1), Cents{3'100});
+    const macro::IndicesMacro indices{test_hypotheses(), Year{2019}, Year{2023}};
+    const PensionCumul cumul{indices};
+    const PairingSpec spec{2020y, 2022y, {}, &indices};
+    const auto paired = pair_individuals(ref, reform, cumul, cumul, {}, spec);
+    REQUIRE(paired.has_value());
+    CHECK(paired->front().divergence == ymd(2022, 2, 1));
+    CHECK(paired->front().divergence_kind == DivergenceKind::LegislationOnly);
+    // Dans l'autre sens, la réforme avance la prestation : même date.
+    const auto inverse = pair_individuals(reform, ref, cumul, cumul, {}, spec);
+    REQUIRE(inverse.has_value());
+    CHECK(inverse->front().divergence == ymd(2022, 2, 1));
+}
+
 TEST_CASE("écarts appariés : cumul des pensions, mois servis et euros constants", "[fast][paired]") {
     // Indices des tests : inflation 1,5 % à partir de 2021, I_p(2021) = 1,015 et
     // I_p(2022) = 1,030225.

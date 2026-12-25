@@ -177,17 +177,20 @@ std::optional<Date> first_legislation_difference(const Population& ra, std::span
                           pop.get<pensions::Coefficient>()[r], pop.get<pensions::PointsMajoration>()[r],
                           pop.get<pensions::Capital>()[r], pop.get<pensions::End>()[r]};
     };
-    const std::size_t np = std::min(pa.size(), pb.size());
-    for (std::size_t k = 0; k < np; ++k) {
-        const auto x = pension(ra, pa[k]);
-        const auto y = pension(rb, pb[k]);
-        if (x != y) {
-            return min_date(d, std::min(std::get<0>(x), std::get<0>(y)));
+    // Date de la première pension qui n'est pas, identique, dans l'autre scénario. Comparer rang par
+    // rang donnerait une date trop ancienne : une pension reculée d'un an change le rang de celles
+    // qui s'ouvrent entre-temps.
+    const auto absentes = [&](const Population& rx, std::span<const PensionId> x, const Population& ry,
+                              std::span<const PensionId> y) {
+        for (const PensionId r : x) {
+            const auto ligne = pension(rx, r);
+            if (std::ranges::none_of(y, [&](PensionId q) { return pension(ry, q) == ligne; })) {
+                d = min_date(d, std::get<0>(ligne));
+            }
         }
-    }
-    if (pa.size() != pb.size()) {
-        return min_date(d, pa.size() > np ? ra.get<pensions::Start>()[pa[np]] : rb.get<pensions::Start>()[pb[np]]);
-    }
+    };
+    absentes(ra, pa, rb, pb);
+    absentes(rb, pb, ra, pa);
     return d;
 }
 

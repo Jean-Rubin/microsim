@@ -9,7 +9,9 @@
 #include <algorithm>
 #include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <numeric>
+#include <utility>
 
 namespace microsim::legislation {
 
@@ -191,18 +193,30 @@ private:
     std::vector<std::optional<Date>> definitive_;
 };
 
-/// Personnes assurées au régime général à la fin de t : au moins un trimestre, ou des
-/// services publics qui y sont rétablis, faute de deux ans.
+/// Droits propres acquis à la fin de t.
+///   - assurée au régime général : au moins un trimestre, ou des services publics qui y sont
+///     rétablis, faute de deux ans ;
+///   - fonction publique : deux ans de services, sans pension publique encore ;
+///   - RAFP : des points.
 class Assures {
 public:
-    /// `person` : celles qui seront demandées à de().
-    Assures(const FaitsReversion& f, Year t, std::vector<PersonId> person) : f_{f}, t_{t} {
-        const auto public_seul = [&](PersonId p) {
-            return !trimestre_rg(p) && std::ranges::any_of(f.publics.lignes_de[p], [&](DroitsFpId r) {
+    enum class Question : std::uint8_t {
+        RegimeGeneral,  ///< de() seulement
+        TousRegimes,
+    };
+
+    /// `person` : celles qui seront demandées.
+    Assures(const FaitsReversion& f, const PensionsPropresRg& propres, Year t, Question question,
+            std::vector<PersonId> person)
+        : f_{f}, t_{t} {
+        // Une pension publique suppose deux ans de services : rien à demander.
+        const auto a_demander = [&](PersonId p) {
+            return propres.publique(p) == nullptr && (question == Question::TousRegimes || !trimestre_rg(p)) &&
+                   std::ranges::any_of(f.publics.lignes_de[p], [&](DroitsFpId r) {
                        return f.publics.fp.annee[r] <= t && f.publics.fp.trimestres[r] > Trimestres{0};
                    });
         };
-        std::erase_if(person, [&](PersonId p) { return !public_seul(p); });
+        std::erase_if(person, [&](PersonId p) { return !a_demander(p); });
         std::ranges::sort(person);
         person.erase(std::ranges::unique(person).begin(), person.end());
         agents_ = std::move(person);
@@ -212,13 +226,24 @@ public:
         return droits_publics(ctx, f_.publics, agents_, dates, droit_);
     }
     [[nodiscard]] bool de(PersonId p) const noexcept {
-        const auto it = std::ranges::lower_bound(agents_, p);
-        return it != agents_.end() && *it == p
-                   ? droit_[static_cast<std::size_t>(it - agents_.begin())] == DroitPensionFp::NonOuvert
-                   : trimestre_rg(p);
+        return trimestre_rg(p) || droit_public(p) == DroitPensionFp::NonOuvert;
+    }
+    /// Question::TousRegimes : a droit à une pension publique, qui n'a pas encore pris effet.
+    [[nodiscard]] bool publique(PersonId p) const noexcept { return droit_public(p) == DroitPensionFp::Ouvert; }
+    [[nodiscard]] bool rafp(PersonId p) const noexcept {
+        return std::ranges::any_of(f_.publics.lignes_de[p], [&](DroitsFpId r) {
+            return f_.publics.fp.annee[r] <= t_ && f_.points_rafp[r] > CentiPoints{0};
+        });
     }
 
 private:
+    /// Absent : sans service public, ou déjà pensionnée.
+    [[nodiscard]] std::optional<DroitPensionFp> droit_public(PersonId p) const noexcept {
+        const auto it = std::ranges::lower_bound(agents_, p);
+        return it != agents_.end() && *it == p
+                   ? std::optional{droit_[static_cast<std::size_t>(it - agents_.begin())]}
+                   : std::nullopt;
+    }
     [[nodiscard]] bool trimestre_rg(PersonId p) const noexcept {
         return std::ranges::any_of(f_.droits_de[p], [&](DroitsRgId r) {
             return f_.dr.annee[r] <= t_ && f_.dr.trimestres_cotises[r] + f_.dr.trimestres_assimiles[r] > Trimestres{0};
@@ -227,24 +252,25 @@ private:
 
     const FaitsReversion& f_;
     Year t_;
-    std::vector<PersonId> agents_;  ///< services publics sans trimestre au régime général, triés
+    std::vector<PersonId> agents_;  ///< services publics dont le sort est à demander, triés
     std::vector<DroitPensionFp> droit_;
 };
 
 class Annee {
 public:
-    Annee(const ContexteRg& ctx, const FaitsReversion& faits, const PensionsPropresRg& propres, Year t,
-          std::span<DossierReversion> dossiers)
+    Annee(const ContexteRg& ctx, const FaitsReversion& faits, const PensionsPropresRg& propres,
+          const RentesReversion& publiques, Year t, std::span<DossierReversion> dossiers)
         : ctx_{ctx},
           f_{faits},
           propres_{propres},
+          publiques_{publiques},
           t_{t},
           debut_{first_day_of(t)},
           fin_{first_day_of(t + std::chrono::years{1})},
           d_{dossiers},
           depuis_(dossiers.size(), debut_),
           essai_(dossiers.size()),
-          assures_{faits, t, personnes_beneficiaires(dossiers)} {
+          assures_{faits, propres, t, Assures::Question::TousRegimes, personnes_beneficiaires(dossiers)} {
         // Dossiers des bénéficiaires vivants, regroupés par bénéficiaire.
         for (std::size_t k = 0; k < d_.size(); ++k) {
             if (vivant_le(f_.death[d_[k].beneficiaire], debut_)) {
@@ -344,7 +370,6 @@ private:
                 best = x;
             }
         };
-        const PensionPropreRg* propre = propres_.de(p);
         for (std::size_t i = g.debut; i < g.fin; ++i) {
             const std::size_t k = ordre_[i];
             const DossierReversion& d = d_[k];
@@ -356,12 +381,36 @@ private:
                 continue;
             }
             if (d.etat == EtatDroitReversion::Revisable) {
-                proposer(propre != nullptr ? std::optional<Date>{propre->effet} : std::nullopt);
+                pour_chaque_effet_propre(p, proposer);
+                for (const RenteReversion& r : publiques_.de(p)) {
+                    proposer(r.effet);
+                }
                 proposer(d.date_definitive);
             }
             pour_autres_ayants_droit(d, [&](Date mort) { proposer(mois_suivant(mort)); });
         }
         return best;
+    }
+
+    /// Date d'effet de chaque pension personnelle de p.
+    template <class F>
+    void pour_chaque_effet_propre(PersonId p, const F& f) const {
+        if (const PensionPropreRg* rg = propres_.de(p)) {
+            f(rg->effet);  // et celui de l'Agirc-Arrco
+        }
+        if (const PensionPropreFp* publique = propres_.publique(p)) {
+            f(publique->effet);
+        }
+        if (const PrestationPropreRafp* rafp = propres_.rafp(p)) {
+            f(rafp->effet);
+        }
+    }
+
+    /// p a-t-il un droit propre dont la pension n'a pas pris effet à la date x ?
+    [[nodiscard]] bool droit_propre_en_attente(PersonId p, Date x) const noexcept {
+        const auto attend = [x](const auto* pension, bool droit) { return pension != nullptr ? pension->effet > x : droit; };
+        return attend(propres_.de(p), assures_.de(p)) || attend(propres_.publique(p), assures_.publique(p)) ||
+               attend(propres_.rafp(p), assures_.rafp(p));
     }
 
     /// Décès des autres ayants droit du défunt.
@@ -409,16 +458,24 @@ private:
         l.date_calcul = x;
         l.date_mariages = x;
         l.situation = conjoint(p, x).is_valid() ? SituationFamiliale::EnMenage : SituationFamiliale::Seul;
-        const PensionPropreRg* propre = propres_.de(p);
-        if (!assures_.de(p)) {
+        if (!droit_propre_en_attente(p, x)) {
             l.droits_personnels = DroitsPersonnels::Demandes;
-        } else if (propre != nullptr && propre->effet <= x) {
-            l.droits_personnels = DroitsPersonnels::Demandes;
-            l.derniere_pension = propre->effet;
+            pour_chaque_effet_propre(p, [&](Date effet) {
+                l.derniere_pension = std::max(l.derniere_pension.value_or(effet), effet);
+            });
         }
-        if (propre != nullptr) {
-            l.pensions_trimestre =
-                (propre->montants.total + propre->agirc_arrco.total) * mois_servis(*propre, x, months{3});
+        // Pensions de L. 353-6, majorations pour enfants comprises. Les réversions du régime
+        // général s'y ajoutent plus loin ; celles de l'Agirc-Arrco y manquent (EAD-024).
+        l.pensions_trimestre = publiques_.mensualite(p, x) * std::int64_t{3};
+        if (const PensionPropreRg* rg = propres_.de(p)) {
+            l.pensions_trimestre +=
+                (rg->montants.total + rg->agirc_arrco.total) * mois_servis(rg->effet, x, months{3});
+        }
+        if (const PensionPropreFp* publique = propres_.publique(p)) {
+            l.pensions_trimestre += publique->montants.total * mois_servis(publique->effet, x, months{3});
+        }
+        if (const PrestationPropreRafp* rafp = propres_.rafp(p)) {
+            l.pensions_trimestre += rafp->rente * mois_servis(rafp->effet, x, months{3});
         }
         return l;
     }
@@ -434,9 +491,9 @@ private:
         return PersonId::invalid();
     }
 
-    /// Mensualités d'une pension dans les `m` mois qui précèdent x.
-    [[nodiscard]] static std::int64_t mois_servis(const PensionPropreRg& pension, Date x, months m) noexcept {
-        return nombre_de_mois(std::max(pension.effet, first_of_month_plus(x, -m)), x);
+    /// Mensualités, dans les `m` mois qui précèdent x, d'une pension servie depuis `effet`.
+    [[nodiscard]] static std::int64_t mois_servis(Date effet, Date x, months m) noexcept {
+        return nombre_de_mois(std::max(effet, first_of_month_plus(x, -m)), x);
     }
 
     /// Salaires de [f.debut, f.fin), en euros courants de chaque année.
@@ -453,16 +510,25 @@ private:
         return total;
     }
 
-    /// Pensions personnelles retenues dans les ressources, de base et complémentaire : sans
-    /// la majoration de 10 %, mais avec le complément du minimum contributif.
+    /// Pension de base sans sa majoration pour enfants, avec le complément du minimum, contributif
+    /// ou garanti.
+    [[nodiscard]] static Cents sans_majoration(const MontantsPensionRg& q) noexcept {
+        return std::min(q.total, q.base + q.surcote + q.minimum);
+    }
+
+    /// Pensions personnelles retenues dans les ressources, tous régimes.
     [[nodiscard]] Cents pension_retenue(PersonId p, Date x, months m) const noexcept {
-        const PensionPropreRg* pension = propres_.de(p);
-        if (pension == nullptr) {
-            return Cents{0};
+        Cents total{0};
+        if (const PensionPropreRg* rg = propres_.de(p)) {
+            total += (sans_majoration(rg->montants) + rg->agirc_arrco.base) * mois_servis(rg->effet, x, m);
         }
-        const MontantsPensionRg& q = pension->montants;
-        return (std::min(q.total, q.base + q.surcote + q.minimum) + pension->agirc_arrco.base) *
-               mois_servis(*pension, x, m);
+        if (const PensionPropreFp* publique = propres_.publique(p)) {
+            total += sans_majoration(publique->montants) * mois_servis(publique->effet, x, m);
+        }
+        if (const PrestationPropreRafp* rafp = propres_.rafp(p)) {
+            total += rafp->rente * mois_servis(rafp->effet, x, m);
+        }
+        return total;
     }
 
     /// Ressources de p, et de son ménage, dans les `m` mois qui précèdent x (R. 353-1).
@@ -471,7 +537,10 @@ private:
         const Date abattement = std::clamp(debut_abattement_activite(f_.birth[p]), fenetre.debut, fenetre.fin);
         Ressources r;
         r.activite_abattable = salaires(p, Fenetre{abattement, fenetre.fin});
-        r.autres = salaires(p, Fenetre{fenetre.debut, abattement}) + pension_retenue(p, x, m);
+        // Réversions des autres régimes : la mensualité due en x vaut pour toute la période. Le
+        // plus souvent, elles s'ouvrent le même jour que celle du régime général (EAD-024).
+        r.autres = salaires(p, Fenetre{fenetre.debut, abattement}) + pension_retenue(p, x, m) +
+                   publiques_.mensualite(p, x) * std::int64_t{m.count()};
         if (const PersonId c = conjoint(p, x); c.is_valid()) {
             r.autres += salaires(c, fenetre) + pension_retenue(c, x, m);
         }
@@ -746,6 +815,7 @@ private:
     const ContexteRg& ctx_;
     const FaitsReversion& f_;
     const PensionsPropresRg& propres_;
+    const RentesReversion& publiques_;
     Year t_;
     Date debut_;
     Date fin_;
@@ -761,6 +831,25 @@ private:
 
 }  // namespace
 
+RentesReversion::RentesReversion(Year t, std::vector<RenteReversion> rentes) : t_{t}, rentes_{std::move(rentes)} {
+    std::ranges::stable_sort(rentes_, {}, &RenteReversion::beneficiaire);
+}
+
+std::span<const RenteReversion> RentesReversion::de(PersonId p) const noexcept {
+    return std::ranges::equal_range(rentes_, p, {}, &RenteReversion::beneficiaire);
+}
+
+Cents RentesReversion::mensualite(PersonId p, Date x) const noexcept {
+    const auto mois = static_cast<unsigned>(nombre_de_mois(first_day_of(t_), x));
+    Cents total{0};
+    for (const RenteReversion& r : de(p)) {
+        if (((static_cast<unsigned>(r.mois_servis) >> mois) & 1U) != 0) {
+            total += r.mensualite;
+        }
+    }
+    return total;
+}
+
 EchecsReversion ouvrir_dossiers(const ContexteRg& ctx, const FaitsReversion& faits, const PensionsPropresRg& propres,
                                 Year t, std::span<const unsigned char> retenus,
                                 std::vector<DossierReversion>& dossiers) {
@@ -773,7 +862,7 @@ EchecsReversion ouvrir_dossiers(const ContexteRg& ctx, const FaitsReversion& fai
             defunts.push_back(q);
         }
     }
-    Assures assures{faits, t, defunts};
+    Assures assures{faits, propres, t, Assures::Question::RegimeGeneral, defunts};
     if (const BatchResult r = assures.executer(ctx); !r) {
         return r.error();
     }
@@ -834,8 +923,8 @@ EchecsReversion ouvrir_dossiers(const ContexteRg& ctx, const FaitsReversion& fai
 }
 
 EchecsReversion avancer_dossiers(const ContexteRg& ctx, const FaitsReversion& faits, const PensionsPropresRg& propres,
-                                 Year t, std::span<DossierReversion> dossiers) {
-    return Annee{ctx, faits, propres, t, dossiers}.run();
+                                 const RentesReversion& publiques, Year t, std::span<DossierReversion> dossiers) {
+    return Annee{ctx, faits, propres, publiques, t, dossiers}.run();
 }
 
 }  // namespace microsim::legislation

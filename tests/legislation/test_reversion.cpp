@@ -331,6 +331,24 @@ TEMPLATE_TEST_CASE("Réversion : ouverture et ressources, cas 1 à 5", "[fast][l
     }
 }
 
+TEMPLATE_TEST_CASE("Réversion : survivant polypensionné, cas 15", "[fast][legislation]", CatalaBackend, NativeBackend) {
+    const TestType backend{baremes()};
+    const auto servie = [&](std::int64_t mensuel) {
+        return calculer(backend, Situation{}.avec([&](Situation& x) {
+            x.naissance = date(1960, 3, 10);
+            x.base = x.base_taux_plein = Cents{80'000};
+            x.trimestre.autres = Cents{mensuel} * std::int64_t{3};
+            x.annee.autres = Cents{mensuel} * std::int64_t{12};
+        }));
+    };
+    const Resultat r = servie(70'000 + 60'000 + 4'000 + 50'000 + 3'000);
+    CHECK(r.statut == StatutReversion::Reduite);
+    CHECK(r.avant == Cents{43'200});
+    CHECK(r.pension == Cents{21'347});
+    CHECK(servie(70'000 + 66'000 + 4'000 + 50'000 + 3'000).pension == Cents{15'347});
+    CHECK(servie(70'000 + 60'000 + 4'000 + 3'000).pension == Cents{43'200});
+}
+
 TEMPLATE_TEST_CASE("Réversion : montant, cas 6 à 9 et 13", "[fast][legislation]", CatalaBackend, NativeBackend) {
     const TestType backend{baremes()};
     const Situation base;

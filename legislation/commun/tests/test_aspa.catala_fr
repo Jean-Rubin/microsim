@@ -445,3 +445,33 @@ champ d'application TestLeviers:
   assertion (sans_abattement.allocation = 210,26 €)
   assertion (sans_abattement.allocation_partenaire = 0,00 €)
 ```
+
+## Cas 11 : polypensionnée, pensions publiques et RAFP
+
+Cas P10 de `docs/sources-J4.md` (§ 9), une veuve de 66 ans. Pensions personnelles :
+régime général 150 €, fonction publique 200 € et 20 € de majoration pour enfants, RAFP
+10 €. Réversions : fonction publique 180 €, régime général 334,93 € (le minimum). Tout
+compte, majoration comprise :
+
+- 150 + 220 + 10 + 180 + 334,93 = 894,93 € par mois, soit 10 739,16 € par an ;
+- allocation : (12 523,14 − 10 739,16) / 12 = 148,665 → **148,66 €**.
+
+Un capital de la RAFP ou une réversion suspendue ne s'y ajoutent pas : l'appelant ne
+transmet que des mensualités dues.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestPolypensionnee:
+  résultat veuve contenu Cas
+```
+
+```catala
+champ d'application TestPolypensionnee:
+  définition veuve égal à résultat de Cas avec {
+    -- naissance: |1960-03-10|
+    -- pensions: 150,00 € + 200,00 € + 20,00 € + 10,00 € + 180,00 € + 334,93 €
+  }
+  assertion (veuve.aspa.ressources_retenues = 10 739,16 €)
+  assertion (veuve.aspa.allocation = 148,66 €)
+  assertion (veuve.aspa.allocation_partenaire = 0,00 €)
+```

@@ -6,8 +6,10 @@
 #include "microsim/legislation/rafp.hpp"
 
 #include <algorithm>
+#include <bit>
 #include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <tuple>
 
 namespace microsim::legislation {
@@ -159,9 +161,17 @@ public:
         }
         for (const Beneficiaire& b : beneficiaires_) {
             const bool suspendues = h_.en_couple(b.person, fin_);  // un décès met fin aux unions
+            const std::optional<std::size_t> retenue = suspendues ? std::nullopt : publique_a_servir(b);
             for (std::size_t i = b.debut; i < b.fin; ++i) {
-                DossierReversionPublique& x = d_[ordre_[i]];
-                x.servi_annee = (x.base + x.majoration) * mois_servis_[ordre_[i]];
+                const std::size_t k = ordre_[i];
+                DossierReversionPublique& x = d_[k];
+                x.mensualite = x.base + x.majoration;
+                x.servi_annee = x.mensualite * static_cast<std::int64_t>(std::popcount(x.mois_servis));
+                // Le 1er janvier suivant, reprise comprise, même si elle n'est écrite qu'au cycle
+                // suivant.
+                if (rente(x) && !suspendues && (rafp(x) || retenue == k)) {
+                    x.mois_servis |= std::uint16_t{1U << 12U};
+                }
                 if (suspendues) {
                     suspendre(x, fin_);
                 }
@@ -320,10 +330,10 @@ private:
     // --- Calendrier de l'année --------------------------------------------------------
 
     void ordonner() {
-        mois_servis_.assign(d_.size(), 0);
         for (std::size_t k = 0; k < d_.size(); ++k) {
             if (h_.vivant(d_[k].beneficiaire, debut_)) {
                 d_[k].servi_annee = Cents{0};
+                d_[k].mois_servis = 0;
                 ordre_.push_back(k);
                 if (d_[k].etat == EtatDroitReversion::EnAttente) {
                     attente_.push_back(k);
@@ -403,11 +413,11 @@ private:
         }
     }
 
-    void suspendre_ou_reprendre(const Beneficiaire& b, Date d) {
-        const bool couple = h_.en_couple(b.person, d);
-        // Réversion publique à servir : celle qui l'est déjà, sinon la dernière ouverte.
+    /// Réversion publique à servir à qui ne vit pas en couple : celle qui l'est déjà, sinon la
+    /// dernière ouverte.
+    [[nodiscard]] std::optional<std::size_t> publique_a_servir(const Beneficiaire& b) const noexcept {
         std::optional<std::size_t> retenue;
-        for (std::size_t i = b.debut; i < b.fin && !couple; ++i) {
+        for (std::size_t i = b.debut; i < b.fin; ++i) {
             const DossierReversionPublique& x = d_[ordre_[i]];
             if (rafp(x) || !x.ouvert()) {
                 continue;
@@ -417,6 +427,13 @@ private:
                 retenue = ordre_[i];
             }
         }
+        return retenue;
+    }
+
+    void suspendre_ou_reprendre(const Beneficiaire& b, Date d) {
+        const bool couple = h_.en_couple(b.person, d);
+        const std::optional<std::size_t> retenue = couple ? std::nullopt : publique_a_servir(b);
+        const unsigned mois = static_cast<unsigned>(std::chrono::year_month_day{d}.month()) - 1U;
         for (std::size_t i = b.debut; i < b.fin; ++i) {
             const std::size_t k = ordre_[i];
             DossierReversionPublique& x = d_[k];
@@ -428,7 +445,7 @@ private:
             } else if (rafp(x) || retenue == k) {
                 x.etat = EtatDroitReversion::DefinitiveEntiere;
                 x.suspendue_le.reset();
-                ++mois_servis_[k];
+                x.mois_servis |= static_cast<std::uint16_t>(1U << mois);
             }
         }
     }
@@ -707,7 +724,6 @@ private:
     std::vector<std::size_t> attente_;  ///< par défunt et régime
     std::vector<Beneficiaire> beneficiaires_;
     std::vector<std::size_t> beneficiaire_de_;  ///< rang dans beneficiaires_, par dossier
-    std::vector<int> mois_servis_;
     std::vector<Ouverture> ouvertures_;
     std::vector<EchecLiquidation> echecs_;
 };
@@ -735,6 +751,16 @@ void marquer_defunts_publics(const FaitsMariages& mariages, Year t, std::span<un
 std::vector<EchecLiquidation> avancer_reversions_publiques(const ContexteRg& ctx, const FaitsReversionPublique& faits,
                                                            Year t, std::vector<DossierReversionPublique>& dossiers) {
     return Annee{ctx, faits, t, dossiers}.run();
+}
+
+RentesReversion rentes_de_reversion(Year t, std::span<const DossierReversionPublique> dossiers) {
+    std::vector<RenteReversion> rentes;
+    for (const DossierReversionPublique& d : dossiers) {
+        if (d.date_effet && d.mensualite > Cents{0}) {
+            rentes.push_back({d.beneficiaire, *d.date_effet, d.mensualite, d.mois_servis});
+        }
+    }
+    return {t, std::move(rentes)};
 }
 
 }  // namespace microsim::legislation

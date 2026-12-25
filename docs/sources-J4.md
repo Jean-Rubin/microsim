@@ -216,6 +216,16 @@ La réversion n'est une rente que si la part du conjoint équivaut à 5 125 poin
 | Réversion RAFP en rente | oui : l'exclusion de R. 353-1, 2° vise les complémentaires du RG, des agricoles, des libéraux et des indépendants | oui | lu ; lecture littérale, **non confirmée par une caisse** |
 | Capital RAFP, propre ou de réversion | non : pas un revenu périodique | non ; patrimoine (J5) | lecture retenue |
 
+Quand les compter dans la réversion RG (tâche 10) :
+
+| Règle | Article | État |
+| :- | :- | :- |
+| Pensions propres : mensualités dues des 3 mois civils qui précèdent la date d'effet, à défaut des 12 mois ; « montant théorique des arrérages dus », et non versés | R. 353-1 `000038790257` ; R. 815-29 `000029968931`, al. 2 | lu |
+| Pension modifiée : le nouveau montant compte dès le premier jour du terme suivant, quelle que soit la date de paiement | R. 815-42 `000006753836`, al. 2 | lu |
+| Dernière révision : 3 mois après l'entrée en jouissance de « l'ensemble des avantages personnels de retraite de base et complémentaire » | R. 353-1-1 `000053335692` | lu |
+| Réversion publique ouverte **le même jour** que celle du RG : comptée pour toute la période | aucun texte lu ne le dit ; extension de R. 815-42 | **lecture retenue, non confirmée** (EAD-024). Circulaire CNAV 2005-17 : non relue sur ce point, site de la caisse en maintenance le 25/12/2026 |
+| Plafond de la majoration de 11,1 % : pensions propres **et réversions**, de base et complémentaires | R. 353-12 `000020791843` | lu ; les réversions Agirc-Arrco manquent au modèle (EAD-024) |
+
 ## 6. Points à trancher : décisions
 
 **(a) Enfants nés dès 2004.** Un seul trimestre s'ajoute au trimestre de bonification. L. 12 bis fixe la majoration à deux trimestres, « dont l'un est pris en compte au titre de la bonification ». Total : 1 trimestre dans le montant, 2 dans la durée d'assurance. Avant le 1/9/2026 : 0 et 2.

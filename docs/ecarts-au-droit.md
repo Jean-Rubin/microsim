@@ -263,16 +263,19 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 
 ### EAD-024 — Réversion : ressources incomplètes
 
-- **Référence** : CSS, art. L. 353-1, R. 353-1 (LEGIARTI000038790257) et D. 353-1-1 ; circulaire CNAV n° 2005-17, § 14 et 31.
+- **Référence** : CSS, art. L. 353-1, L. 353-6, R. 353-1 (LEGIARTI000038790257), R. 353-1-1 (LEGIARTI000053335692), R. 353-12 (LEGIARTI000020791843), R. 815-29 (LEGIARTI000029968931), R. 815-42 (LEGIARTI000006753836) et D. 353-1-1 ; circulaire CNAV n° 2005-17, § 14 et 31.
 - **Traitement** : simplification documentée.
 - **Description** :
   - les ressources ne comprennent pas les revenus du patrimoine. Le droit compte les revenus des biens, sauf ceux de la communauté avec le défunt (circulaire n° 2005-17, § 141 et 142) ;
   - la réversion est réduite selon les ressources moyennes de la période qui a ouvert le droit, trois ou douze mois. Aucun texte lu ne dit laquelle retenir quand les trois mois dépassent le plafond et pas les douze ;
-  - quand un bénéficiaire a plusieurs réversions du régime général, le dépassement est réparti entre elles selon leur montant avant réduction. Les textes lus ne fixent cette règle que pour la majoration de 11,1 % (circulaire n° 2010-15, § 3211).
-- **Justification** : la population n'a pas de patrimoine. La répartition garde un total égal à celui du droit.
-- **Biais attendu** : ressources sous-estimées pour qui a du patrimoine, donc trop de réversions ouvertes et des réductions trop faibles. Le coût d'une suppression du plafond est sous-estimé d'autant.
-- **Tests** : `test_rg_reversion.catala_fr` (cas 3 à 5 et 13) ; `tests/legislation/test_reversion.cpp` ; `tests/legislation/test_reversion_simulation.cpp` (réversion réduite par une complémentaire, puis par un minimum contributif).
-- **Depuis** : J2, tâche 8 ; réduit à la tâche 7 de J3 (pension Agirc-Arrco et minimum contributif comptés dans les ressources).
+  - quand un bénéficiaire a plusieurs réversions du régime général, le dépassement est réparti entre elles selon leur montant avant réduction. Les textes lus ne fixent cette règle que pour la majoration de 11,1 % (circulaire n° 2010-15, § 3211) ;
+  - **réversions de la fonction publique et de la RAFP** (J4, tâche 10) : la mensualité due à la date du calcul compte pour toute la période, trois ou douze mois ; une réversion suspendue ce jour-là compte pour zéro. R. 353-1 vise les ressources des trois mois **précédents**. Or ces réversions s'ouvrent le plus souvent le même jour que celle du régime général. À la lettre, elles ne compteraient donc pas à l'ouverture ; et pour une veuve déjà retraitée, dont la réversion est définitive dès ce jour, elles ne compteraient jamais. L'article R. 815-42 fait compter le nouveau montant d'une rente dès le premier jour du terme suivant ; le modèle étend cette lecture. **Non confirmé par une caisse** ;
+  - **réversion de la RAFP** : comptée quand c'est une rente. L'exclusion de R. 353-1, 2° ne vise que les réversions complémentaires du régime général, des agricoles, des libéraux et des indépendants : lecture littérale, non confirmée non plus. Un capital de la RAFP, propre ou de réversion, ne compte pas ;
+  - **majoration de 11,1 %** : R. 353-12 compte dans son plafond toutes les pensions, réversions complémentaires comprises. Celles de l'Agirc-Arrco y manquent ; celles de la fonction publique et de la RAFP y sont.
+- **Justification** : la population n'a pas de patrimoine. La répartition garde un total égal à celui du droit. La lecture retenue pour les réversions publiques est celle qui leur donne un effet.
+- **Biais attendu** : ressources sous-estimées pour qui a du patrimoine, donc trop de réversions ouvertes et des réductions trop faibles. Le coût d'une suppression du plafond est sous-estimé d'autant. Réversions du régime général sous-estimées pour les conjoints d'agents publics si les caisses s'en tiennent aux trois mois précédents : trois quarts des couples de réversions publique et du régime général du même défunt s'ouvrent le même jour (5 148 sur 6 817 à 10⁵ personnes, `TauxPlein`). Majoration de 11,1 % un peu trop forte pour qui a une réversion Agirc-Arrco.
+- **Tests** : `test_rg_reversion.catala_fr` (cas 3 à 5, 13 et 15) ; `tests/legislation/test_reversion.cpp` ; `tests/legislation/test_reversion_simulation.cpp` (réversion réduite par une complémentaire, puis par un minimum contributif) ; `tests/legislation/test_ressources_reversion.cpp` (cas P10, chaque ressource publique, suspension, partenaire, dates).
+- **Depuis** : J2, tâche 8 ; réduit à la tâche 7 de J3 (pension Agirc-Arrco et minimum contributif comptés dans les ressources), puis à la tâche 10 de J4 (pension publique, minimum garanti, RAFP, réversions publiques).
 
 ### EAD-025 — Réversion : enfant à charge, assuré disparu, veuve ou veuf invalide
 
@@ -300,7 +303,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Traitement** : simplification documentée.
 - **Description** :
   - défunt déjà pensionné, mort avant l'âge du taux plein automatique : sa pension est reprise à 50 %, comme l'écrit l'article R. 353-6. La CNAV part de la pension servie, décote comprise ;
-  - la majoration de 10 % du survivant n'entre pas dans ses ressources, comme le veut la lettre ministérielle. L'article L. 351-12, alinéa 3, l'y inclut ;
+  - la majoration de 10 % du survivant n'entre pas dans ses ressources, comme le veut la lettre ministérielle. L'article L. 351-12, alinéa 3, l'y inclut. Il en va de même de la majoration pour enfants de sa pension publique (circulaire CNAV n° 2006-6, § 13) et de celles de son partenaire ; la majoration d'une **réversion** publique, elle, compte (J4, tâche 10) ;
   - le plancher de la majoration de 10 % est un dixième du minimum **du bénéficiaire**, soixantièmes et partage compris. Une réversion ramenée à zéro par les ressources n'ouvre pas de majoration. Aucun texte lu ne tranche ces deux points.
 - **Justification** : l'article prime la circulaire dans le premier cas ; dans le deuxième, l'instruction est explicite et favorable à l'assuré ; dans le troisième, un plancher entier pourrait dépasser la part elle-même quand le mariage a été court.
 - **Biais attendu** : réversions un peu surestimées quand le défunt était parti avec une décote. Rien d'autre si le défunt était parti à taux plein. Négligeable avec `TauxPlein` (15 départs avec décote sur 4 539, de 2020 à 2070) ; courant avec `HasardCale` (J3, tâche 4), où 28 % des départs ont une décote avec les paramètres arbitraires de la phase 1.
@@ -313,21 +316,22 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Traitement** : simplification documentée.
 - **Description** :
   - au rejeu, aucune réversion ne s'ouvre avant le 1er janvier 2014 (`kPremiereReversion`). Un droit né plus tôt s'ouvre ce jour-là, avec les règles en vigueur et la pension du défunt revalorisée jusque-là. Les règles d'avant le 1er juillet 2004 (deux ans de mariage, cumul limité) ne sont pas reconstituées. Les réversions de la fonction publique et de la RAFP ont le même plancher : les ayants droit et la vie en couple sont alors appréciés au 1er janvier 2014, et non au décès ;
-  - les pensions comptées dans les ressources des 3 ou 12 mois précédents le sont au montant de l'année du calcul, y compris pour les mois de l'année précédente ;
-  - la majoration de 10 % est retirée des ressources par min(pension servie, pension de base + surcote). Quand le maximum de la pension s'applique, une part de la majoration peut y rester ;
-  - les réversions que perçoit le partenaire du bénéficiaire ne comptent pas dans les ressources du ménage ;
+  - les pensions comptées dans les ressources des 3 ou 12 mois précédents le sont au montant de l'année du calcul, y compris pour les mois de l'année précédente. Au réexamen du 1er janvier, « l'année du calcul » est celle qui se termine : ni les pensions, ni les réversions publiques n'ont encore leur revalorisation de ce jour ;
+  - la majoration de 10 % est retirée des ressources par min(pension servie, pension de base + surcote + complément du minimum), dans tous les régimes de base. Quand le maximum de la pension s'applique, une part de la majoration peut y rester ;
+  - les réversions que perçoit le partenaire du bénéficiaire ne comptent pas dans les ressources du ménage. Celles de la fonction publique et de la RAFP sont de toute façon suspendues par la vie en couple (EAD-053) ;
   - une union qui commence le jour même du calcul ne compte pas encore.
 - **Justification** : les barèmes lus ne remontent pas plus haut, et la population de phase 1 est synthétique (EAD-001). Le reste évite de garder l'historique mensuel des pensions, et de faire dépendre l'une de l'autre les réversions de deux partenaires.
 - **Biais attendu** : date d'effet fausse, et ressources examinées trop tard, pour les veuvages antérieurs à 2014. Ressources surestimées d'un quart à une revalorisation annuelle sur la fenêtre, donc réversions un peu sous-estimées. Ressources sous-estimées quand le partenaire est lui-même veuf.
-- **Tests** : `tests/legislation/test_reversion_simulation.cpp` ; audit par recalcul complet.
-- **Depuis** : J2, tâche 9.
+- **Tests** : `tests/legislation/test_reversion_simulation.cpp` ; `tests/legislation/test_ressources_reversion.cpp` (niveau des montants au 1er janvier) ; audit par recalcul complet.
+- **Depuis** : J2, tâche 9 ; revu à la tâche 10 de J4.
 
 ### EAD-029 — Réversion : dates de réexamen, nouvelle demande, extinction
 
 - **Référence** : CSS, art. R. 353-1-1 (révision, date définitive) et R. 353-7 (date d'effet) ; circulaire CNAV n° 2005-17, § 32 (§ 321 : rétablissement ; § 322 : après la dernière révision, aucun événement ne modifie plus le montant) ; circulaire n° 105/90, § 22.
 - **Traitement** : simplification documentée. En droit, la révision prend effet le premier jour du mois qui suit la variation des ressources, appréciées sur trois mois.
 - **Description** :
-  - une réversion révisable est réexaminée chaque 1er janvier, à la date d'effet de la pension personnelle du bénéficiaire, à la date définitive, et le mois qui suit le décès d'un autre ayant droit. Un changement de salaire ou de ménage en cours d'année attend le 1er janvier ;
+  - une réversion révisable est réexaminée chaque 1er janvier, à la date d'effet de chaque pension personnelle du bénéficiaire (régime général, fonction publique, RAFP), à l'ouverture de ses réversions de la fonction publique et de la RAFP, à la date définitive, et le mois qui suit le décès d'un autre ayant droit. Un changement de salaire ou de ménage en cours d'année attend le 1er janvier ; de même la suspension ou la reprise d'une réversion publique ;
+  - la date définitive suit la **dernière** pension personnelle, tous régimes (R. 353-1-1). Une prestation de la RAFP versée en capital compte pour cette date, sans être une ressource. Tant qu'un droit à pension publique ou des points de la RAFP attendent leur prestation, la réversion reste révisable ;
   - après un rejet pour ressources, une nouvelle demande est déposée chaque 1er janvier, sans limite de durée ;
   - une réversion suspendue garde sa ligne avec un montant nul. Elle est rétablie d'elle-même au réexamen suivant si les ressources le permettent, alors que le droit demande une requête ;
   - une réversion suspendue à la date définitive est éteinte pour toujours (`Eteinte`) ;
@@ -335,8 +339,8 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   - la majoration de 11,1 % est recalculée aux mêmes dates : elle peut commencer jusqu'à un an après les 67 ans.
 - **Justification** : le pas annuel du modèle. La nouvelle demande évite qu'un rejet pendant l'activité prive du droit à la retraite, ce qu'aucun texte ne prévoit.
 - **Biais attendu** : retard de six mois en moyenne sur les variations de ressources, dans les deux sens. Trop de réversions rétablies ou redemandées. Majoration de 11,1 % versée six mois trop tard en moyenne.
-- **Tests** : `tests/legislation/test_reversion_simulation.cpp` (rejets puis ouverture, report de part) ; `tests/engine/test_simulate_full.cpp` (situations présentes sur 10⁴ personnes).
-- **Depuis** : J2, tâche 9.
+- **Tests** : `tests/legislation/test_reversion_simulation.cpp` (rejets puis ouverture, report de part) ; `tests/engine/test_simulate_full.cpp` (situations présentes sur 10⁴ personnes) ; `tests/legislation/test_ressources_reversion.cpp` (révisions et date définitive d'un polypensionné).
+- **Depuis** : J2, tâche 9 ; étendu à la tâche 10 de J4.
 
 ### EAD-030 — Enfants élevés après une séparation ou un décès
 
@@ -422,10 +426,11 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Référence** : CSS, art. L. 815-1 à L. 815-13, L. 816-2, R. 815-1, R. 815-22 à R. 815-29, R. 815-33, R. 815-42, D. 815-1 et D. 815-2 ([sources-J3.md](sources-J3.md), § 4).
 - **Traitement** : simplification documentée.
 - **Description** :
-  - **patrimoine** : le droit ajoute aux ressources 3 % de la valeur des biens, hors résidence principale. Le modèle n'a pas de patrimoine ;
+  - **pensions** (J4, tâche 10) : toutes les mensualités dues au 1er janvier comptent, tous régimes, réversions et majorations comprises. Une réversion suspendue ou éteinte compte pour zéro, un capital de la RAFP n'est pas une ressource ;
+  - **patrimoine** : le droit ajoute aux ressources 3 % de la valeur des biens, hors résidence principale. Le modèle n'a pas de patrimoine. Un capital de la RAFP placé en ferait partie ;
   - **résidence** : la condition de résidence stable en France, au moins neuf mois par an, est supposée remplie par tous ;
   - **ouverture avant 65 ans** : le droit l'admet dès l'âge légal pour les inaptes au travail et assimilés. Le modèle ne connaît pas l'inaptitude : 65 ans pour tous ;
-  - **réexamen** (J3, tâche 10) : au 1er janvier seulement. Le droit ouvre l'allocation le mois qui suit la demande, et la révise dès que les ressources, le plafond ou la situation familiale changent. Ici, les 65 ans, un départ en retraite, un veuvage, une mise en couple ou la hausse du barème du 1er juillet 2022 attendent le 1er janvier suivant. Une réversion ouverte au 1er janvier après un décès de décembre n'est comptée qu'un an plus tard ;
+  - **réexamen** (J3, tâche 10) : au 1er janvier seulement. Le droit ouvre l'allocation le mois qui suit la demande, et la révise dès que les ressources, le plafond ou la situation familiale changent. Ici, les 65 ans, un départ en retraite, un veuvage, une mise en couple ou la hausse du barème du 1er juillet 2022 attendent le 1er janvier suivant. Une réversion ouverte au 1er janvier après un décès de décembre n'est comptée qu'un an plus tard, comme une réversion publique qui reprend ce jour-là (EAD-053) ;
   - **demande** : supposée faite dès l'ouverture du droit, par chaque membre du couple qui a l'âge requis. En réalité, le non-recours est important ;
   - **période des ressources** : le droit compare au plafond les ressources des trois derniers mois, puis celles des douze derniers. Le modèle compte douze mois : la pension mensuelle de la date de calcul × 12, et les salaires de l'année civile écoulée. L'année qui suit un départ en retraite, l'ancien salaire compte donc encore en plus de la pension ;
   - **chômage** : l'indemnité de chômage n'est pas comptée, comme pour la réversion ; le modèle n'en calcule pas le montant ;
@@ -436,8 +441,8 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   - **arrondi** : le montant mensuel est tronqué au centime, une seule fois, après le partage entre deux allocataires.
 - **Justification** : le modèle ne connaît ni patrimoine, ni inaptitude, ni comportement de demande ; son bilan des revenus est annuel.
 - **Biais attendu** : allocataires et masse de l'ASPA **surestimés**, surtout par l'absence de non-recours et de patrimoine. Allocation sous-estimée pour les inaptes de moins de 65 ans. Après une baisse récente de revenus, droit ouvert trop tard ; ouverture à 65 ans et révisions retardées de six mois en moyenne, dans les deux sens. Un chômeur indemnisé peut recevoir l'ASPA à tort. Sans personnes sans carrière, une partie des allocataires réels manque.
-- **Tests** : `legislation/commun/tests/test_aspa.catala_fr` (dix cas types) ; `tests/legislation/test_aspa.cpp` (mêmes cas dans les deux backends, leviers, erreurs, balayage du plafond, barème projeté, tri natif) ; `tests/legislation/test_aspa_simulation.cpp` (foyers examinés, allocation qui cesse et reprend, veuvage, décès, échec, réforme, audit) ; `tests/engine/test_simulate_full.cpp` (situations présentes sur 10⁴ personnes).
-- **Depuis** : J3, tâche 9 ; appelée par la simulation depuis la tâche 10.
+- **Tests** : `legislation/commun/tests/test_aspa.catala_fr` (onze cas types) ; `tests/legislation/test_aspa.cpp` (mêmes cas dans les deux backends, leviers, erreurs, balayage du plafond, barème projeté, tri natif) ; `tests/legislation/test_aspa_simulation.cpp` (foyers examinés, allocation qui cesse et reprend, veuvage, décès, échec, réforme, audit) ; `tests/engine/test_simulate_full.cpp` (situations présentes sur 10⁴ personnes) ; `tests/legislation/test_ressources_reversion.cpp` (veuve polypensionnée, réversion suspendue et capitaux écartés).
+- **Depuis** : J3, tâche 9 ; appelée par la simulation depuis la tâche 10 ; ressources vérifiées à la tâche 10 de J4.
 
 ### EAD-036 — Fonction publique : versant imputé, sans mobilité
 
@@ -487,7 +492,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   - **horizon** : une pension dont l'effet dépasse la dernière année simulée n'apparaît dans aucune sortie ;
   - **décès entre les deux dates** : aucune pension propre au régime général. Les réversions se calculent sur les droits acquis au décès, comme pour un assuré mort sans pension (EAD-028, EAD-034).
 - **Justification** : un polypensionné parti tôt (catégorie active) n'a pas intérêt, en général, à une décote définitive au régime général. Le modèle n'a pas de comportement de demande, et `HasardCale` ne porte que sur le départ.
-- **Biais attendu** : pensions du régime général des polypensionnés un peu surestimées, et servies trop tard, pour ceux qui les demandent en réalité avant le taux plein. ASPA surestimée entre 65 et 67 ans, pour peu de personnes. Depuis la tâche 6 de J4, un dixième des polypensionnés attend ainsi sa pension du régime général (3 133 sur 29 818 départs simulés avec `TauxPlein`, 4,5 ans en moyenne, 10 au plus).
+- **Biais attendu** : pensions du régime général des polypensionnés un peu surestimées, et servies trop tard, pour ceux qui les demandent en réalité avant le taux plein. ASPA surestimée entre 65 et 67 ans, et pas pour peu de personnes : à 10⁵ personnes, de 2021 à 2070, 10 % des années d'allocation (2 203 sur 22 786, 1 184 personnes) tombent entre le départ et l'effet au régime général avec `TauxPlein`, 21 % avec `HasardCale` (mesure de la tâche 10 de J4). Depuis la tâche 6 de J4, un dixième des polypensionnés attend ainsi sa pension du régime général (3 133 sur 29 818 départs simulés avec `TauxPlein`, 4,5 ans en moyenne, 10 au plus).
 - **Tests** : `tests/engine/test_effet_rg.cpp` (rejeu, horizon, projection, décès, balayage des douze mois, audit) ; `tests/legislation/test_reversion_simulation.cpp` (décès entre le départ et l'effet, bénéficiaire en attente) ; `tests/output/test_paired.cpp` et `test_regimes.cpp` (sorties) ; invariants `PlannedEffetRgInvalid`, `RetirementWithoutPension` et `PensionWithoutRetirement`.
 - **Depuis** : J4, tâche 4 ; avec effet depuis la tâche 6.
 

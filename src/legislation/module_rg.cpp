@@ -92,7 +92,7 @@ DroitsFpColumns colonnes_fp(V v) {
 void reversion(V v, const ContexteRg& ctx, Year t, const EpisodeColumns& ep,
                const GroupIndex<PersonId, EpisodeId>& ep_groups,
                const FaitsDroitsPropres& droits, const UnionsColumns& unions,
-               const GroupIndex<PersonId, UnionId>& unions_de) {
+               const GroupIndex<PersonId, UnionId>& unions_de, const RentesReversion& publiques) {
     const auto birth = v.read<persons::BirthDate>();
     const auto death = v.read<persons::DeathDate>();
     const std::size_t n = birth.size();
@@ -124,8 +124,10 @@ void reversion(V v, const ContexteRg& ctx, Year t, const EpisodeColumns& ep,
                     break;
                 case Regime::Sre:
                 case Regime::Cnracl:
-                case Regime::Rafp:
-                    break;  // pas encore dans les ressources de la réversion (tâche 10 de J4)
+                    propres.ajouter_publique(
+                        person[r], {start[r], {amount[r], base[r], surcote[r], base_taux_plein[r], minimum[r]}});
+                    break;
+                case Regime::Rafp: propres.ajouter_rafp(person[r], {start[r], amount[r]}); break;
             }
         }
     }
@@ -139,7 +141,8 @@ void reversion(V v, const ContexteRg& ctx, Year t, const EpisodeColumns& ep,
         .dr = droits.dr,
         .droits_de = droits.droits_de,
         .familles = droits.familles,
-        .publics = droits.publics};
+        .publics = droits.publics,
+        .points_rafp = v.read<droits_fp::PointsRafp>()};
 
     // Dossiers des bénéficiaires vivants au 1er janvier t, avec la ligne de leur pension.
     std::vector<DossierReversion> dossiers;
@@ -184,7 +187,7 @@ void reversion(V v, const ContexteRg& ctx, Year t, const EpisodeColumns& ep,
 
     EchecsReversion echecs = ouvrir_dossiers(ctx, faits, propres, t, {}, dossiers);
     if (echecs.empty()) {
-        echecs = avancer_dossiers(ctx, faits, propres, t, dossiers);
+        echecs = avancer_dossiers(ctx, faits, propres, publiques, t, dossiers);
     }
     if (!echecs.empty()) {
         for (const LegislationFailure& f : echecs) {
@@ -242,9 +245,10 @@ void reversion(V v, const ContexteRg& ctx, Year t, const EpisodeColumns& ep,
 
 /// Réversions de la fonction publique et de la RAFP de l'année t (3) : dossiers lus dans
 /// DroitsReversion et Pensions, avancés d'un an, puis réécrits. Un échec est journalisé et
-/// laisse les tables inchangées.
-void reversion_publique(V v, const ContexteRg& ctx, Year t, const FaitsMariages& mariages,
-                        const FaitsDroitsPropres& droits) {
+/// laisse les tables inchangées. Rend les rentes de t, ressources de la réversion du régime
+/// général ; aucune après un échec, qui arrête l'exécution.
+RentesReversion reversion_publique(V v, const ContexteRg& ctx, Year t, const FaitsMariages& mariages,
+                                   const FaitsDroitsPropres& droits) {
     const Date jan1 = first_day_of(t);
     PensionsDefunts defunts{mariages.birth.size()};
     std::vector<PensionId> reversions;
@@ -322,7 +326,7 @@ void reversion_publique(V v, const ContexteRg& ctx, Year t, const FaitsMariages&
         for (const EchecLiquidation& e : echecs) {
             log_failure(v, t, e.echec.person, e.appel, e.echec.error);
         }
-        return;
+        return {};
     }
 
     for (std::size_t k = 0; k < dossiers.size(); ++k) {
@@ -369,6 +373,7 @@ void reversion_publique(V v, const ContexteRg& ctx, Year t, const FaitsMariages&
                                Field<pensions::Capital>{d.capital}, Field<pensions::End>{d.suspendue_le});
         }
     }
+    return rentes_de_reversion(t, dossiers);
 }
 
 /// Pension de droit propre d'un régime de base, à sa date d'effet.
@@ -839,10 +844,10 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
 
     ajouter_rafp(v, t, rafp);
 
-    // 3. Réversion : fonction publique et RAFP, régime général, puis Agirc-Arrco. Aucune ne lit
-    // les autres.
-    reversion_publique(v, ctx, t, mariages, faits);
-    reversion(v, ctx, t, ep, ep_groups, faits, unions, unions_de);
+    // 3. Réversion : fonction publique et RAFP, sans condition de ressources ; régime général, dont
+    // les ressources comptent les précédentes ; puis Agirc-Arrco, qui ne lit aucune des deux.
+    const RentesReversion publiques = reversion_publique(v, ctx, t, mariages, faits);
+    reversion(v, ctx, t, ep, ep_groups, faits, unions, unions_de, publiques);
     reversion_agirc_arrco(v, ctx, t, mariages, faits, reversions_aa);
 
     // 4. Service au 1er janvier t+1. Les pensions publiques suivent le même coefficient que

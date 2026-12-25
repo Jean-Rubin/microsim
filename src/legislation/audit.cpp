@@ -380,16 +380,22 @@ void pensions_deja_servies(const Population& pop, const ContexteRg& ctx, const F
     }
 }
 
-/// Pensions de droit propre de quelques personnes, recalculées puis revalorisées année
-/// par année.
+/// Pensions de droit propre de quelques personnes, tous régimes, recalculées puis revalorisées
+/// année par année.
 class DroitsPropresRecalcules {
 public:
     DroitsPropresRecalcules(const Population& pop, std::span<const unsigned char> personnes) : pop_{pop} {
         for (const PensionId r : pop.table<Pensions>().row_ids()) {
-            if (pop.get<pensions::Regime>()[r] == Regime::Rg &&
-                pop.get<pensions::Kind>()[r] == PensionKind::DroitPropre &&
-                personnes[pop.get<pensions::Person>()[r].value()] != 0) {
-                rows_.push_back(r);
+            if (pop.get<pensions::Kind>()[r] != PensionKind::DroitPropre ||
+                personnes[pop.get<pensions::Person>()[r].value()] == 0) {
+                continue;
+            }
+            switch (pop.get<pensions::Regime>()[r]) {
+                case Regime::Rg: rows_.push_back(r); break;
+                case Regime::Sre:
+                case Regime::Cnracl: publiques_.push_back(r); break;
+                case Regime::Rafp: rafp_.push_back(r); break;
+                case Regime::AgircArrco: break;  // liquidée avec celle du régime général
             }
         }
     }
@@ -406,6 +412,17 @@ public:
             montants_.push_back(x.rg);
             complementaires_.push_back(x.agirc_arrco.value_or(PensionAgircArrcoLiquidee{}));
         }
+        // Pensions publiques, à la date de leurs lignes, que l'audit contrôle à part ; de même pour
+        // les points et la majoration de la RAFP.
+        departs.clear();
+        for (const PensionId r : publiques_) {
+            departs.push_back({.person = person(r), .effet_public = start(r), .effet_rg = std::nullopt});
+        }
+        const ResultatLiquidations publiques = liquider_droits_propres(ctx, faits, departs);
+        for (const PensionsLiquidees& x : publiques.pensions) {
+            montants_publics_.push_back(x.publique ? x.publique->montants : MontantsPensionRg{});
+        }
+        liquidations.echecs.insert(liquidations.echecs.end(), publiques.echecs.begin(), publiques.echecs.end());
         return std::move(liquidations.echecs);
     }
 
@@ -413,7 +430,31 @@ public:
         for (const PensionId r : rows_) {
             defaut = std::min(defaut, year_of(start(r)));
         }
+        for (const PensionId r : publiques_) {
+            defaut = std::min(defaut, year_of(start(r)));
+        }
         return defaut;
+    }
+
+    /// Rentes de la RAFP de l'année t : points et majoration de chaque ligne, valeur du point de t.
+    [[nodiscard]] BatchResult valoriser_rafp(const ContexteRg& ctx, Year t) {
+        LotServiceRafp lot;
+        std::vector<std::size_t> idx;
+        for (std::size_t i = 0; i < rafp_.size(); ++i) {
+            const PensionId r = rafp_[i];
+            if (year_of(start(r)) <= t && pop_.get<pensions::Capital>()[r] == Cents{0}) {
+                lot.ajouter(person(r), pop_.get<pensions::Points>()[r], pop_.get<pensions::Coefficient>()[r]);
+                idx.push_back(i);
+            }
+        }
+        rentes_.assign(rafp_.size(), Cents{0});
+        if (BatchResult e = lot.executer(ctx, t); !e) {
+            return e;
+        }
+        for (std::size_t k = 0; k < idx.size(); ++k) {
+            rentes_[idx[k]] = lot.rente(k);
+        }
+        return {};
     }
 
     /// Pensions prises jusqu'à la fin de t, aux montants de t.
@@ -424,6 +465,16 @@ public:
                 propres.ajouter(person(rows_[i]), PensionPropreRg{.effet = start(rows_[i]),
                                                                   .montants = montants_[i],
                                                                   .agirc_arrco = complementaires_[i].montants});
+            }
+        }
+        for (std::size_t i = 0; i < publiques_.size(); ++i) {
+            if (year_of(start(publiques_[i])) <= t) {
+                propres.ajouter_publique(person(publiques_[i]), {start(publiques_[i]), montants_publics_[i]});
+            }
+        }
+        for (std::size_t i = 0; i < rafp_.size(); ++i) {
+            if (year_of(start(rafp_[i])) <= t) {
+                propres.ajouter_rafp(person(rafp_[i]), {start(rafp_[i]), rentes_[i]});
             }
         }
         return propres;
@@ -447,6 +498,14 @@ public:
                 }
             }
         }
+        const std::size_t rg = idx.size();
+        for (std::size_t i = 0; i < publiques_.size(); ++i) {
+            const PersonId p = person(publiques_[i]);
+            if (start(publiques_[i]) < jan1 && vivant_le(pop_.get<persons::DeathDate>()[p], jan1)) {
+                srv.ajouter(p, montants_publics_[i], start(publiques_[i]));
+                idx.push_back(i);
+            }
+        }
         if (BatchResult e = srv.executer(ctx, t); !e) {
             return e;
         }
@@ -454,7 +513,7 @@ public:
             return e;
         }
         for (std::size_t k = 0; k < idx.size(); ++k) {
-            montants_[idx[k]] = srv.montants(k);
+            (k < rg ? montants_ : montants_publics_)[idx[k]] = srv.montants(k);
         }
         for (std::size_t k = 0; k < idx_aa.size(); ++k) {
             complementaires_[idx_aa[k]].montants = aa.montants(k);
@@ -467,16 +526,23 @@ private:
     [[nodiscard]] Date start(PensionId r) const { return pop_.get<pensions::Start>()[r]; }
 
     const Population& pop_;
-    std::vector<PensionId> rows_;
+    std::vector<PensionId> rows_;  ///< régime général
     std::vector<MontantsPensionRg> montants_;
     std::vector<PensionAgircArrcoLiquidee> complementaires_;  ///< sans point : pas de pension
+    std::vector<PensionId> publiques_;
+    std::vector<MontantsPensionRg> montants_publics_;
+    std::vector<PensionId> rafp_;
+    std::vector<Cents> rentes_;  ///< nulles pour un capital
 };
 
+/// Rentes de réversion de chaque année, tous bénéficiaires.
+using RentesParAnnee = std::map<Year, RentesReversion>;
+
 /// Rejoue les droits à réversion du régime général depuis le premier décès et les compare aux
-/// tables.
+/// tables. `publiques` : celles que audit_reversions_publiques a rejouées.
 void audit_reversions(const Population& pop, const ContexteRg& ctx, AuditScope scope, const EpisodeColumns& ep,
                       const GroupIndex<PersonId, EpisodeId>& ep_groups, const FaitsDroitsPropres& droits,
-                      std::vector<AuditFinding>& out) {
+                      const RentesParAnnee& publiques, std::vector<AuditFinding>& out) {
     using std::chrono::years;
     const std::size_t n = pop.size<Persons>();
     const Year fin = pop.first_unsimulated_year();
@@ -521,7 +587,8 @@ void audit_reversions(const Population& pop, const ContexteRg& ctx, AuditScope s
                                .dr = droits.dr,
                                .droits_de = droits.droits_de,
                                .familles = droits.familles,
-                               .publics = droits.publics};
+                               .publics = droits.publics,
+                               .points_rafp = pop.get<droits_fp::PointsRafp>()};
     const auto echec = [&](const std::vector<LegislationFailure>& failures, Year t) {
         for (const LegislationFailure& f : failures) {
             out.push_back({AuditKind::Echec, f.person, t});
@@ -537,10 +604,15 @@ void audit_reversions(const Population& pop, const ContexteRg& ctx, AuditScope s
     std::vector<DossierReversion> dossiers;
     for (Year t = std::min(premiere, propres.premiere_annee(fin)); t < fin; t += years{1}) {
         if (t >= premiere) {
+            if (const BatchResult r = propres.valoriser_rafp(ctx, t); !r) {
+                return echec(r.error(), t);
+            }
+            const auto rentes = publiques.find(t);  // absente avant la première
             const PensionsPropresRg de_t = propres.de(t);
             EchecsReversion e = ouvrir_dossiers(ctx, faits, de_t, t, retenus, dossiers);
             if (e.empty()) {
-                e = avancer_dossiers(ctx, faits, de_t, t, dossiers);
+                e = avancer_dossiers(ctx, faits, de_t, rentes != publiques.end() ? rentes->second : RentesReversion{},
+                                     t, dossiers);
             }
             if (!e.empty()) {
                 return echec(e, t);
@@ -620,9 +692,9 @@ void audit_reversions(const Population& pop, const ContexteRg& ctx, AuditScope s
 /// Réversions de la fonction publique et de la RAFP : cycle rejoué depuis la première, puis
 /// comparé à toutes les lignes, quelle que soit la portée (un bénéficiaire peut dépendre des
 /// ayants droit d'un autre défunt, donc de proche en proche de toute la population). Les pensions
-/// des défunts sont lues dans leurs lignes, auditées à part.
-void audit_reversions_publiques(const Population& pop, const ContexteRg& ctx, const FaitsDroitsPropres& droits,
-                                std::vector<AuditFinding>& out) {
+/// des défunts sont lues dans leurs lignes, auditées à part. Rend les rentes de chaque année.
+RentesParAnnee audit_reversions_publiques(const Population& pop, const ContexteRg& ctx,
+                                          const FaitsDroitsPropres& droits, std::vector<AuditFinding>& out) {
     using std::chrono::years;
     const std::size_t n = pop.size<Persons>();
     const Year fin = pop.first_unsimulated_year();
@@ -675,13 +747,15 @@ void audit_reversions_publiques(const Population& pop, const ContexteRg& ctx, co
     }
     const FaitsReversionPublique faits{mariages, droits, pop.get<droits_fp::PointsRafp>(), defunts};
     std::vector<DossierReversionPublique> dossiers;
+    RentesParAnnee rentes;
     for (Year t = premiere; t < fin; t += years{1}) {
         if (const std::vector<EchecLiquidation> e = avancer_reversions_publiques(ctx, faits, t, dossiers); !e.empty()) {
             for (const EchecLiquidation& x : e) {
                 out.push_back({AuditKind::Echec, x.echec.person, t});
             }
-            return;
+            return rentes;
         }
+        rentes.emplace(t, rentes_de_reversion(t, dossiers));
     }
 
     // Comparaison des deux ensembles de lignes, par (bénéficiaire, défunt, régime).
@@ -747,6 +821,7 @@ void audit_reversions_publiques(const Population& pop, const ContexteRg& ctx, co
             signaler(c);
         }
     }
+    return rentes;
 }
 
 /// Réversions Agirc-Arrco, recalculées depuis les faits et comparées à toutes les lignes.
@@ -1228,8 +1303,8 @@ std::vector<AuditFinding> audit_legislation(const Population& pop, const Context
     }
 
     // 3. Réversion.
-    audit_reversions_publiques(pop, ctx, droits, out);
-    audit_reversions(pop, ctx, scope, ep, ep_groups, droits, out);
+    const RentesParAnnee publiques = audit_reversions_publiques(pop, ctx, droits, out);
+    audit_reversions(pop, ctx, scope, ep, ep_groups, droits, publiques, out);
     audit_reversions_agirc_arrco(pop, ctx, scope, droits, out);
 
     // 4. ASPA : seule la dernière année a encore sa situation dans les tables.
