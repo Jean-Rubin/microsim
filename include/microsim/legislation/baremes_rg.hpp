@@ -5,14 +5,16 @@
 // minimum de la réversion et plafond de sa majoration (J2, tâche 8), valeur d'achat du
 // point (J3, tâche 5), valeur de service et plafond de la majoration pour enfants
 // (J3, tâche 6), minimum contributif et son plafond (J3, tâche 7), ASPA
-// (J3, tâche 9).
+// (J3, tâche 9), âges et durée requise des fonctionnaires (J4, tâche 6), RAFP (J4, tâche 7).
 // Chargées depuis legislation/baremes/*.csv, chaque ligne citant sa source.
 // Une valeur absente n'est jamais extrapolée : l'adaptateur renvoie MissingBareme.
 
 #include "microsim/macro/hypotheses.hpp"
 #include "microsim/types.hpp"
 
+#include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <expected>
 #include <filesystem>
 #include <optional>
@@ -97,6 +99,72 @@ struct ValeurPointDatee {
 [[nodiscard]] std::optional<ValeurPoint> valeur_point_en_vigueur(std::span<const ValeurPointDatee> serie,
                                                                  Date d) noexcept;
 
+/// Catégorie de l'emploi public. Les super-actifs et les militaires sont hors champ.
+enum class CategorieFp : std::uint8_t { Sedentaire, Active };
+
+/// Paramètres d'une génération. L'âge de surcote est celui à partir duquel un trimestre peut
+/// ouvrir droit à la majoration (L. 14, III CPCMR) ; pour un actif, c'est l'âge d'ouverture
+/// augmenté de cinq ans (décret n° 2023-435, art. 13, II, D).
+struct ParametresFp {
+    std::chrono::months age_ouverture;
+    Trimestres duree_requise;
+    std::chrono::months age_annulation_decote;
+    std::chrono::months age_surcote;
+
+    friend bool operator==(const ParametresFp&, const ParametresFp&) = default;
+};
+
+/// Paramètres des pensions prenant effet à compter de `effet_debut`, pour les agents nés à
+/// partir de `ne_a_partir_du`, jusqu'à la ligne suivante de la même catégorie.
+struct LigneParametresFp {
+    CategorieFp categorie;
+    Date effet_debut;
+    Date ne_a_partir_du;
+    ParametresFp parametres;
+};
+
+/// Paramètres d'un agent. Avant la première rédaction du barème, la première s'applique : les
+/// générations qui pouvaient alors partir y gardent leur barème antérieur. Une génération
+/// antérieure à la première ligne de la catégorie reçoit cette ligne (EAD-011). Absents si la
+/// catégorie n'a aucune ligne.
+[[nodiscard]] std::optional<ParametresFp> parametres_fp(std::span<const LigneParametresFp> lignes,
+                                                        CategorieFp categorie, Date naissance, Date effet) noexcept;
+
+/// Valeurs du point de la RAFP en vigueur à compter de `effet`, jusqu'à la ligne suivante.
+struct ValeursRafpDatees {
+    Date effet;
+    ValeurPointRafp acquisition;  ///< prix d'un point (décret n° 2004-569, art. 5)
+    ValeurPointRafp service;      ///< rente annuelle d'un point (art. 8)
+
+    friend bool operator==(const ValeursRafpDatees&, const ValeursRafpDatees&) = default;
+};
+
+/// Coefficient publié pour un âge entier.
+struct CoefficientAge {
+    std::chrono::years age;
+    Coefficient coefficient;
+};
+
+/// Barèmes de la retraite additionnelle de la fonction publique (J4, tâche 7).
+struct BaremesRafp {
+    std::vector<ValeursRafpDatees> valeurs;        ///< dates d'effet strictement croissantes
+    std::vector<CoefficientAge> majoration;        ///< de la rente, par âge
+    std::vector<CoefficientAge> capital;           ///< conversion de la rente du titulaire
+    std::vector<CoefficientAge> capital_conjoint;  ///< conversion d'une réversion
+};
+
+/// Valeurs en vigueur à la date `d` ; absentes avant la première ligne.
+[[nodiscard]] std::optional<ValeursRafpDatees> valeurs_rafp_en_vigueur(std::span<const ValeursRafpDatees> serie,
+                                                                       Date d) noexcept;
+
+/// Coefficient d'une des trois tables à l'âge `age`, en mois révolus : interpolé entre les deux
+/// âges publiés qui l'encadrent, puis arrondi au centième le plus proche, comme l'ERAFP. Le
+/// premier et le dernier âge publiés valent aussi au-dessous et au-dessus. `table` non vide.
+[[nodiscard]] Coefficient coefficient_rafp(std::span<const CoefficientAge> table, std::chrono::months age) noexcept;
+
+/// Mois révolus de la naissance à `d`, l'âge que ces tables attendent.
+[[nodiscard]] std::chrono::months age_en_mois(Date naissance, Date d) noexcept;
+
 struct BaremesRg {
     std::vector<ValeursAnnuellesRg> annuel;      ///< années strictement croissantes
     std::vector<TableCoefficientsRg> coefficients;  ///< périodes d'effet disjointes
@@ -109,6 +177,13 @@ struct BaremesRg {
     std::vector<MinimumContributifDate> minimum_contributif;  ///< annuel (L. 351-10)
     std::vector<MontantDateRg> minimum_contributif_plafond;   ///< mensuel (L. 173-2, D. 173-21-4)
     std::vector<AspaDatee> aspa;                              ///< annuel (D. 815-1, D. 815-2)
+    /// Fonction publique : âges et durée requise, par catégorie, rédaction, puis génération
+    /// croissantes (J4, tâche 6). Droit en vigueur, constant en projection.
+    std::vector<LigneParametresFp> fonction_publique;
+    BaremesRafp rafp;
+    /// Minimum garanti de la fonction publique, annuel, pour quarante ans de services (L. 17
+    /// CPCMR). Rien avant le 1er avril 2013 : une liquidation antérieure manque de barème.
+    std::vector<MontantDateRg> minimum_garanti;
 
     [[nodiscard]] const ValeursAnnuellesRg* valeurs(Year annee) const noexcept;
     [[nodiscard]] const TableCoefficientsRg* table(Date date_effet) const noexcept;
@@ -156,16 +231,26 @@ inline constexpr Year kDerniereReferenceBaremes{2026};
 ///     au centime. Le plafond change chaque 1er janvier, comme le SMIC du modèle.
 ///   - ASPA, seul et couple : valeurs publiées au 1er janvier de l'année de base, dernier
 ///     relèvement exceptionnel, × I_p(t − 1), au centime (L. 816-2).
+///   - fonction publique, âges et durée requise : barème publié, inchangé
+///     (docs/sources-J4.md, § 7) ;
+///   - RAFP, valeurs d'acquisition et de service au 1er janvier t : dernière valeur publiée,
+///     celle de 2026, × I_p(t − 1) / I_p(2025), au cent-millième (docs/sources-J4.md, § 7).
+///     Les coefficients de majoration et de conversion, publiés, sont inchangés ;
+///   - minimum garanti de la fonction publique au 1er janvier t : valeur publiée au 1er janvier
+///     2026, seule lue, × I_p(t − 1) / I_p(2025), au centime (L. 17 et L. 16 CPCMR). Les valeurs
+///     de 2013 à 2025, calculées, ne servent pas ; celles d'avant 2013 manquent (EAD-015).
 /// Jusqu'à l'année de base, tout est en euros de l'année de base constants.
 /// Les indices doivent couvrir [premiere − 1, derniere] et aller au moins jusqu'à
-/// kDerniereReferenceBaremes, dont part la valeur de service. Erreur si l'année de base
+/// kDerniereReferenceBaremes, dont partent la valeur de service, celles
+/// de la RAFP et le minimum garanti. Erreur si l'année de base
 /// est absente des valeurs publiées (PASS et SMIC, séries de la réversion, point).
 [[nodiscard]] std::expected<BaremesRg, BaremeLoadError> baremes_depuis_hypotheses(
     const BaremesRg& publies, const macro::IndicesMacro& indices, Year premiere, Year derniere);
 
 /// Charge pass_smic.csv, coefficients_salaires.csv, reversion_minimum.csv,
-/// reversion_plafond_majoration.csv, minimum_contributif{,_plafond}.csv, aspa.csv et agirc_arrco_{valeur_achat,valeur_service,
-/// plafond_majoration}.csv depuis `dossier`.
+/// reversion_plafond_majoration.csv, minimum_contributif{,_plafond}.csv, aspa.csv,
+/// agirc_arrco_{valeur_achat,valeur_service,plafond_majoration}.csv, fp_ages_durees.csv,
+/// rafp_{valeurs_point,coefficients}.csv et minimum_garanti.csv depuis `dossier`.
 [[nodiscard]] std::expected<BaremesRg, BaremeLoadError> charger_baremes_rg(const std::filesystem::path& dossier);
 
 }  // namespace microsim::legislation

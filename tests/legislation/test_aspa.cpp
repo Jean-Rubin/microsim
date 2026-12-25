@@ -117,6 +117,8 @@ TEMPLATE_TEST_CASE("ASPA : cas types", "[fast][legislation]", CatalaBackend, Nat
         {{.pensions = Cents{50'000}, .activite = Cents{600'000}}, paire(54'359)},
         {{.pensions = Cents{50'000}, .autres = Cents{600'000}}, paire(4'359)},
         {{.partenaire = kDe60Ans, .activite = Cents{3'000'000}}, paire(3'170)},              // 9 : couple
+        {{.naissance = date(1960, 3, 10), .pensions = Cents{15'000 + 22'000 + 1'000 + 18'000 + 33'493}},
+         paire(14'866)},                                                                     // 11 : polypensionnée
     };
     Lot lot;
     for (const auto& [c, attendu] : cas) {

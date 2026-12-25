@@ -98,11 +98,25 @@ struct Names<Upbringing> {
 };
 template <>
 struct Names<Regime> {
-    static constexpr std::array values{Regime::Rg, Regime::AgircArrco};
+    static constexpr auto values = kRegimes;
     static constexpr std::string_view name(Regime v) {
         switch (v) {
             case Regime::Rg: return "rg";
             case Regime::AgircArrco: return "agirc_arrco";
+            case Regime::Sre: return "sre";
+            case Regime::Cnracl: return "cnracl";
+            case Regime::Rafp: return "rafp";
+        }
+        return "?";
+    }
+};
+template <>
+struct Names<VersantFp> {
+    static constexpr std::array values{VersantFp::Etat, VersantFp::TerritorialHospitalier};
+    static constexpr std::string_view name(VersantFp v) {
+        switch (v) {
+            case VersantFp::Etat: return "etat";
+            case VersantFp::TerritorialHospitalier: return "territorial_hospitalier";
         }
         return "?";
     }
@@ -122,7 +136,7 @@ template <>
 struct Names<EtatDroitReversion> {
     static constexpr std::array values{EtatDroitReversion::EnAttente, EtatDroitReversion::Revisable,
                                        EtatDroitReversion::DefinitiveEntiere, EtatDroitReversion::DefinitiveReduite,
-                                       EtatDroitReversion::Eteinte};
+                                       EtatDroitReversion::Eteinte, EtatDroitReversion::Suspendue};
     static constexpr std::string_view name(EtatDroitReversion v) {
         switch (v) {
             case EtatDroitReversion::EnAttente: return "en_attente";
@@ -130,6 +144,7 @@ struct Names<EtatDroitReversion> {
             case EtatDroitReversion::DefinitiveEntiere: return "definitive_entiere";
             case EtatDroitReversion::DefinitiveReduite: return "definitive_reduite";
             case EtatDroitReversion::Eteinte: return "eteinte";
+            case EtatDroitReversion::Suspendue: return "suspendue";
         }
         return "?";
     }

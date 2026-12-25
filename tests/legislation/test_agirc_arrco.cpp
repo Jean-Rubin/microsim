@@ -2,8 +2,9 @@
 //
 // Les cas types sont ceux de legislation/agirc_arrco/tests/ (calculs détaillés à la main
 // dans ces fichiers) : on vérifie ici que l'adaptateur donne les mêmes résultats que
-// Clerk, avec les barèmes chargés depuis legislation/baremes/. Le backend natif délègue
-// l'acquisition et la liquidation à Catala, et calcule lui-même les montants.
+// Clerk, avec les barèmes chargés depuis legislation/baremes/. Le backend natif délègue la
+// liquidation à Catala, et calcule lui-même les points acquis (J4, tâche 1) et les montants :
+// deux tests différentiels sur entrées aléatoires exigent des résultats identiques.
 
 #include "support/engine_support.hpp"
 #include "support/population_gen.hpp"
@@ -24,6 +25,7 @@
 #include <catch2/catch_template_test_macros.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <omp.h>
+#include <rapidcheck.h>
 
 #include <algorithm>
 #include <chrono>
@@ -33,6 +35,8 @@
 #include <filesystem>
 #include <fstream>
 #include <optional>
+#include <sstream>
+#include <string>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -124,12 +128,13 @@ TEMPLATE_TEST_CASE("Agirc-Arrco : cas types de l'acquisition", "[fast][legislati
                                              CentiPoints{26'243}, CentiPoints{24'283}, CentiPoints{0}});
 }
 
-TEST_CASE("Agirc-Arrco : arrondi des points et échecs", "[fast][legislation]") {
+TEMPLATE_TEST_CASE("Agirc-Arrco : arrondi des points et échecs", "[fast][legislation]", CatalaBackend,
+                   NativeBackend) {
     BaremesRg b = baremes();
     SECTION("millième égal à 5 : centième supérieur (cas 6)") {
         // Valeur d'achat fictive de 40 € : 100 € × 6,20 % / 40 = 0,155 → 0,16 ; 99 € : 0,15345 → 0,15.
         b.agirc_arrco_valeur_achat = {{date(2026, 1, 1), ValeurPoint{400'000}}};
-        const CatalaBackend backend{b};
+        const TestType backend{b};
         Lot lot;
         lot.add(Cents{10'000}, Jours{365});
         lot.add(Cents{9'900}, Jours{365});
@@ -137,7 +142,7 @@ TEST_CASE("Agirc-Arrco : arrondi des points et échecs", "[fast][legislation]") 
         CHECK(lot.t1 == std::vector<CentiPoints>{CentiPoints{16}, CentiPoints{15}});
     }
     SECTION("année sans valeur d'achat : MissingBareme pour chaque ligne") {
-        const CatalaBackend backend{b};
+        const TestType backend{b};
         Lot lot;
         lot.add(Cents{3'000'000}, Jours{365});
         lot.add(Cents{3'000'000}, Jours{365});
@@ -147,7 +152,7 @@ TEST_CASE("Agirc-Arrco : arrondi des points et échecs", "[fast][legislation]") 
                                                            {PersonId{101}, LegislationError::MissingBareme}});
     }
     SECTION("plus de jours que l'année : la ligne fautive seule échoue") {
-        const CatalaBackend backend{b};
+        const TestType backend{b};
         Lot lot;
         lot.add(Cents{3'000'000}, Jours{300}, Cents{500'000}, Jours{66});  // 366 jours en 2026
         lot.add(Cents{3'000'000}, Jours{365});
@@ -161,7 +166,7 @@ TEST_CASE("Agirc-Arrco : arrondi des points et échecs", "[fast][legislation]") 
         CHECK(bissextile.run(backend, Year{2024}).has_value());
     }
     SECTION("colonnes de longueurs différentes : SizeMismatch") {
-        const CatalaBackend backend{b};
+        const TestType backend{b};
         Lot lot;
         lot.add(Cents{3'000'000}, Jours{365});
         lot.jours_chomage.clear();
@@ -472,6 +477,140 @@ TEMPLATE_TEST_CASE("Agirc-Arrco : leviers de réforme", "[fast][legislation]", C
     }
 }
 
+namespace {
+
+/// Barèmes de 2019 à 2050, sauf le plafond de 2021 et toute valeur d'achat avant 2020
+/// (MissingBareme) : plafonds de 5 000 à 95 000 €, mais nul en 2030 (assertion) et de
+/// 10 milliards d'euros en 2031 (hors du domaine natif). Valeurs d'achat de 5 à 40 €, une
+/// année sur trois multiple de 5 € (salaire_a_mi_chemin).
+const BaremesRg& baremes_acquisition_varies() {
+    static const BaremesRg b = [] {
+        BaremesRg r;
+        for (int y = 2019; y <= 2050; ++y) {
+            const std::int64_t plafond = y == 2030   ? 0
+                                         : y == 2031 ? 1'000'000'000'000
+                                                     : 500'000 + (std::int64_t{y} * 7'919'333) % 9'000'000;
+            if (y != 2021) {
+                r.annuel.push_back(ValeursAnnuellesRg{Year{y}, Cents{plafond}, Cents{1'000}});
+            }
+            if (y >= 2020) {
+                const std::int32_t v = y % 3 == 0 ? 50'000 * (1 + y % 8) : 50'000 + (y * 104'729) % 350'000;
+                r.agirc_arrco_valeur_achat.push_back({date(y, 1, 1), ValeurPoint{v}});
+            }
+        }
+        return r;
+    }();
+    return b;
+}
+
+/// Leviers absents une fois sur deux ; valeurs extrêmes rares : valeur d'achat réduite à
+/// zéro (assertion), taux négatif ou supérieur à 1 000 % (hors du domaine natif).
+ReformeAgircArrco leviers_acquisition() {
+    const auto parfois = [](const rc::Gen<std::int32_t>& g) {
+        return *rc::gen::inRange(0, 2) == 0 ? std::optional<Taux>{Taux{*g}} : std::nullopt;
+    };
+    const auto taux = rc::gen::weightedOneOf<std::int32_t>(
+        {{18, rc::gen::inRange<std::int32_t>(0, 40'001)}, {1, rc::gen::inRange<std::int32_t>(-5'000, 0)},
+         {1, rc::gen::inRange<std::int32_t>(1'000'000, 5'000'000)}});
+    ReformeAgircArrco r;
+    if (*rc::gen::inRange(0, 4) != 0) {
+        r.effet_a_partir_du = date(*rc::gen::inRange(2018, 2051), 1, 1);
+    }
+    r.taux_tranche_1 = parfois(taux);
+    r.taux_tranche_2 = parfois(taux);
+    r.coefficient_valeur_achat = parfois(rc::gen::weightedOneOf<std::int32_t>(
+        {{18, rc::gen::inRange<std::int32_t>(50'000, 200'001)}, {1, rc::gen::inRange<std::int32_t>(0, 2)}}));
+    return r;
+}
+
+/// Salaires autour des seuils de la règle (plafond réduit aux jours, 4 et 8 plafonds, à
+/// un centime près) ou quelconques.
+Cents salaire_quelconque(std::int64_t plafond, std::int64_t jours, std::int64_t jours_annee) {
+    if (*rc::gen::inRange(0, 3) == 0) {
+        const std::int64_t k = *rc::gen::element<std::int64_t>(1, 4, 8);
+        const std::int64_t seuil = k * ((2 * plafond * jours + jours_annee) / (2 * jours_annee));
+        return Cents{std::max<std::int64_t>(0, seuil + *rc::gen::inRange<std::int64_t>(-1, 2))};
+    }
+    return Cents{*rc::gen::inRange<std::int64_t>(0, 80'000'000)};
+}
+
+/// Salaire sous le plafond dont les points de tranche 1 tombent juste entre deux centièmes,
+/// au taux de 6,20 % et pour une valeur d'achat de 5 m € : points en centièmes =
+/// centimes × 6 200 / (500 000 m), un demi-entier pour 1 250 m × un nombre impair.
+Cents salaire_a_mi_chemin(std::int64_t m) { return Cents{1'250 * m * (2 * *rc::gen::inRange<std::int64_t>(0, 20) + 1)}; }
+
+/// Vide si les deux backends donnent les mêmes échecs et les mêmes points.
+std::string compare_points(Lot lot, const CatalaBackend& catala, const NativeBackend& natif, Year annee) {
+    Lot autre = lot;
+    const BatchResult c = lot.run(catala, annee);
+    const BatchResult n = autre.run(natif, annee);
+    std::ostringstream os;
+    if (c != n) {
+        os << "échecs différents : Catala " << (c ? 0 : c.error().size()) << ", natif "
+           << (n ? 0 : n.error().size()) << '\n';
+    }
+    // Une ligne en échec garde sa valeur initiale (−1) dans les deux backends.
+    for (std::size_t i = 0; i < lot.person.size(); ++i) {
+        if (lot.t1[i] != autre.t1[i] || lot.t2[i] != autre.t2[i]) {
+            os << "année " << static_cast<int>(annee) << ", ligne " << i << " (" << lot.salaire[i].value() << ", "
+               << lot.jours_emploi[i].value() << " j ; " << lot.reference[i].value() << ", "
+               << lot.jours_chomage[i].value() << " j) : Catala " << lot.t1[i].value() << " + " << lot.t2[i].value()
+               << " ; natif " << autre.t1[i].value() << " + " << autre.t2[i].value() << '\n';
+        }
+    }
+    return os.str();
+}
+
+}  // namespace
+
+TEST_CASE("Agirc-Arrco : points natifs = Catala, entrées et leviers aléatoires", "[fast][legislation]") {
+    const BaremesRg& b = baremes_acquisition_varies();
+    const bool ok = rc::check("NativeBackend::acquisition_agirc_arrco = CatalaBackend", [&b] {
+        const ReformeAgircArrco reforme = leviers_acquisition();
+        const Year annee{*rc::gen::inRange(2018, 2051)};
+        const std::int64_t jours_annee = annee.is_leap() ? 366 : 365;
+        const ValeursAnnuellesRg* v = b.valeurs(annee);
+        const std::int64_t plafond = v != nullptr ? v->plafond_annuel.value() : 4'000'000;
+        Lot lot;
+        const auto n = *rc::gen::inRange<std::size_t>(0, 13);
+        const std::int64_t achat =
+            valeur_point_en_vigueur(b.agirc_arrco_valeur_achat, date(static_cast<int>(annee), 1, 1))
+                .value_or(ValeurPoint{0})
+                .value();
+        for (std::size_t i = 0; i < n; ++i) {
+            if (achat > 0 && achat % 50'000 == 0 && *rc::gen::inRange(0, 3) == 0) {
+                lot.add(salaire_a_mi_chemin(achat / 50'000), Jours{static_cast<std::int32_t>(jours_annee)});
+                continue;
+            }
+            // Année pleine une fois sur trois ; le chômage prend une part du reste.
+            const auto emploi = *rc::gen::inRange(0, 3) == 0 ? jours_annee
+                                                             : *rc::gen::inRange<std::int64_t>(0, jours_annee + 1);
+            const auto chomage = *rc::gen::inRange<std::int64_t>(0, jours_annee - emploi + 1);
+            lot.add(salaire_quelconque(plafond, emploi, jours_annee), Jours{static_cast<std::int32_t>(emploi)},
+                    salaire_quelconque(plafond, chomage, jours_annee), Jours{static_cast<std::int32_t>(chomage)});
+        }
+        // Un lot sur trois a une ligne hors du domaine : montant ou jours négatifs, et le plus
+        // souvent un jour de trop.
+        if (n > 0 && *rc::gen::inRange(0, 3) == 0) {
+            const auto i = *rc::gen::inRange<std::size_t>(0, n);
+            switch (*rc::gen::inRange(0, 8)) {
+                case 0: lot.salaire[i] = Cents{-1}; break;
+                case 1: lot.reference[i] = Cents{-1}; break;
+                case 2: lot.jours_emploi[i] = Jours{-1}; break;
+                case 3: lot.jours_chomage[i] = Jours{-1}; break;
+                default:
+                    lot.jours_chomage[i] = Jours{static_cast<std::int32_t>(jours_annee) + 1 - lot.jours_emploi[i].value()};
+            }
+        }
+        const std::string diff =
+            compare_points(lot, CatalaBackend{b, {}, reforme}, NativeBackend{b, {}, reforme}, annee);
+        if (!diff.empty()) {
+            RC_FAIL(diff);
+        }
+    });
+    CHECK(ok);
+}
+
 TEST_CASE("Agirc-Arrco : montants natifs = Catala, entrées aléatoires", "[fast][legislation]") {
     // Générateur congruentiel : seules des entrées variées et reproductibles comptent ici.
     std::uint64_t etat = 20'201;
@@ -630,7 +769,7 @@ TEST_CASE("Agirc-Arrco : valeur du point réformée dans la simulation, effets s
                 CHECK(dy > dx);
                 CHECK(y > x);
             }
-        } else if (servie) {
+        } else if (servie && d.get<pensions::Regime>()[id] == Regime::AgircArrco) {
             ++complementaires;
             // Valeur du point arrondie au dix-millième, montant au centime.
             CHECK(std::abs(10 * y - 9 * x) <= 10 + x / 1'000);

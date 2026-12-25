@@ -18,6 +18,7 @@
 #include "microsim/engine/bilan.hpp"
 #include "microsim/legislation/adaptation_rg.hpp"
 #include "microsim/legislation/backend.hpp"
+#include "microsim/legislation/baremes_fp.hpp"
 #include "microsim/macro/hypotheses.hpp"
 #include "microsim/population/schema.hpp"
 #include "microsim/table/table.hpp"
@@ -31,13 +32,15 @@
 
 namespace microsim::legislation {
 
-/// Ce qu'il faut pour calculer des droits du régime général : le backend, et les
+/// Ce qu'il faut pour calculer des droits, tous régimes : le backend, et les
 /// indices macro qui convertissent les salaires du bilan en euros courants. Les
 /// deux doivent survivre au contexte et être cohérents (barèmes construits avec
-/// ces indices : baremes_depuis_hypotheses).
+/// ces indices : baremes_depuis_hypotheses). Et les parts qui imputent un versant et des
+/// primes aux emplois publics (fonction_publique.hpp).
 struct ContexteRg {
     LegislationBackendRef backend;
     const macro::IndicesMacro* indices;
+    PartsFp parts_fp;
 };
 
 /// Colonnes de DroitsRg lues pour reconstituer une carrière.
@@ -89,6 +92,9 @@ struct MajorationsEnfantsRg {
     Trimestres trimestres;
     NombreEnfants nombre;
     NombreEnfants eus;
+    /// Bonifications et majorations de la fonction publique, à la place du régime général
+    /// (R. 173-15 CSS, carriere_effective.hpp). LotEnfantsRg n'en donne pas.
+    Trimestres autres_regimes{0};
 
     friend bool operator==(const MajorationsEnfantsRg&, const MajorationsEnfantsRg&) = default;
 };
@@ -107,6 +113,20 @@ public:
     [[nodiscard]] std::size_t size() const noexcept { return person_.size(); }
     [[nodiscard]] PersonId person(std::size_t i) const noexcept { return person_[i]; }
     [[nodiscard]] const MajorationsEnfantsRg& total(std::size_t i) const noexcept { return total_[i]; }
+
+    /// Enfants de la personne i, dans l'ordre des filiations.
+    struct Enfant {
+        Date naissance;
+        QualiteParent qualite;
+        Trimestres trimestres;
+        NombreEnfants eus;
+        Upbringing upbringing;
+    };
+    [[nodiscard]] std::size_t nombre_enfants(std::size_t i) const noexcept { return offsets_[i + 1] - offsets_[i]; }
+    [[nodiscard]] Enfant enfant(std::size_t i, std::size_t j) const noexcept {
+        const std::size_t k = offsets_[i] + j;
+        return {naissance_[k], qualite_[k], trimestres_[k], eus_[k], upbringing_[k]};
+    }
 
 private:
     std::vector<PersonId> person_;
@@ -133,11 +153,47 @@ struct MontantsPensionRg {
     Cents base;
     Cents surcote;
     Cents base_taux_plein;
-    /// Complément du minimum contributif, sans majoration pour enfants ; compris dans
-    /// `total` (avec elle), absent de `base`. LiquidationRg n'en donne pas.
+    /// Complément du minimum contributif, ou du minimum garanti pour une pension publique,
+    /// sans majoration pour enfants ; compris dans `total` (avec elle), absent de `base`.
+    /// LiquidationRg n'en donne pas.
     Cents minimum{0};
 
     friend bool operator==(const MontantsPensionRg&, const MontantsPensionRg&) = default;
+};
+
+/// Lignes de carrière d'un lot, mises bout à bout. Une seule vérification de place par ligne :
+/// les colonnes gardent leur taille d'un remplissage à l'autre, et `n_` dit ce qui est rempli.
+class LignesCarriere {
+public:
+    void clear() noexcept { n_ = 0; }
+    void ajouter(Year annee, Cents spc, Trimestres cotises, Trimestres assimiles, Trimestres autres_regimes) {
+        if (n_ == annee_.size()) [[unlikely]] {
+            agrandir();
+        }
+        annee_[n_] = annee;
+        spc_[n_] = spc;
+        cotises_[n_] = cotises;
+        assimiles_[n_] = assimiles;
+        autres_regimes_[n_] = autres_regimes;
+        ++n_;
+    }
+    [[nodiscard]] std::size_t size() const noexcept { return n_; }
+    /// Lignes `premiere` à `premiere + lignes - 1`, avec les offsets donnés.
+    [[nodiscard]] CarriereRg vue(std::span<const std::uint32_t> offsets, std::size_t premiere,
+                                 std::size_t lignes) const {
+        const auto t = [&](const auto& c) { return std::span{c}.subspan(premiere, lignes); };
+        return {offsets, t(annee_), t(spc_), t(cotises_), t(assimiles_), t(autres_regimes_)};
+    }
+
+private:
+    void agrandir();
+
+    std::size_t n_ = 0;
+    std::vector<Year> annee_;
+    std::vector<Cents> spc_;
+    std::vector<Trimestres> cotises_;
+    std::vector<Trimestres> assimiles_;
+    std::vector<Trimestres> autres_regimes_;
 };
 
 class LotLiquidationRg {
@@ -148,7 +204,11 @@ public:
     /// pension, liquidé pour la réversion (LiquidationRgIn::date_deces).
     void ouvrir(PersonId p, Date naissance, Date effet, const MajorationsEnfantsRg& enfants,
                 const std::optional<Date>& deces = std::nullopt);
-    void ligne(Year annee, Cents spc, Trimestres cotises, Trimestres assimiles);
+    /// `autres_regimes` : trimestres cotisés l'année `annee` dans la fonction publique.
+    void ligne(Year annee, Cents spc, Trimestres cotises, Trimestres assimiles,
+               Trimestres autres_regimes = Trimestres{0}) {
+        lignes_.ajouter(annee, spc, cotises, assimiles, autres_regimes);
+    }
     /// Ajoute les lignes DroitsRg `rows` (celles d'une personne, dans l'ordre des années).
     void carriere(const DroitsRgColumns& cols, std::span<const DroitsRgId> rows);
     void fermer();
@@ -160,7 +220,14 @@ public:
     [[nodiscard]] Date effet(std::size_t i) const noexcept { return effet_[i]; }
     [[nodiscard]] StatutLiquidation statut(std::size_t i) const noexcept { return statut_[i]; }
     [[nodiscard]] Trimestres trimestres_decote(std::size_t i) const noexcept { return decote_[i]; }
+    /// Durée au régime général : proratisation, minimum contributif, réversion.
     [[nodiscard]] Trimestres duree_assurance(std::size_t i) const noexcept { return duree_assurance_[i]; }
+    /// Durée dans tous les régimes de base : décote, surcote et minimum contributif.
+    [[nodiscard]] Trimestres duree_tous_regimes(std::size_t i) const noexcept { return duree_tous_regimes_[i]; }
+    /// Trimestres cotisés dans tous les régimes de base : seuil du minimum contributif majoré.
+    [[nodiscard]] Trimestres trimestres_cotises_tous_regimes(std::size_t i) const noexcept {
+        return cotises_tous_regimes_[i];
+    }
     [[nodiscard]] Trimestres duree_requise(std::size_t i) const noexcept { return duree_requise_[i]; }
     [[nodiscard]] Trimestres trimestres_surcote(std::size_t i) const noexcept { return surcote_[i]; }
     [[nodiscard]] Cents pension_mensuelle(std::size_t i) const noexcept { return pension_[i]; }
@@ -175,18 +242,18 @@ private:
     std::vector<Trimestres> trimestres_enfants_;
     std::vector<NombreEnfants> nombre_enfants_;
     std::vector<NombreEnfants> enfants_eus_;
+    std::vector<Trimestres> enfants_autres_regimes_;
     std::vector<std::optional<Date>> deces_;
     std::vector<std::uint32_t> offsets_{0};
     std::vector<std::uint32_t> offsets_tranches_;  ///< offsets de chaque tranche, ramenés à 0
-    std::vector<Year> annee_;
-    std::vector<Cents> spc_;
-    std::vector<Trimestres> cotises_;
-    std::vector<Trimestres> assimiles_;
+    LignesCarriere lignes_;
 
     std::vector<StatutLiquidation> statut_;
     std::vector<Date> ouverture_;
     std::vector<Trimestres> duree_requise_;
     std::vector<Trimestres> duree_assurance_;
+    std::vector<Trimestres> duree_tous_regimes_;
+    std::vector<Trimestres> cotises_tous_regimes_;
     std::vector<Cents> sam_;
     std::vector<Trimestres> decote_;
     std::vector<Trimestres> surcote_;
@@ -197,17 +264,22 @@ private:
     std::vector<Cents> base_taux_plein_;
 };
 
-// --- Minimum contributif (J3, tâche 7) --------------------------------------------
+// --- Minimum contributif (J3, tâche 7 ; J4, tâche 8) --------------------------------
 
-/// Faits d'un départ lus par le minimum contributif, après la liquidation.
+/// Faits lus par le minimum contributif, après la liquidation du régime général. Les autres
+/// pensions sont celles du mois de `effet`.
 struct FaitsMinimumRg {
     Date effet;
     Cents pension_base;            ///< régime général, sans surcote ni majoration
     Cents pension_complementaire;  ///< Agirc-Arrco, majorations comprises
+    MontantsPensionRg publique{};  ///< nulle sans pension publique
+    Cents rente_rafp{0};
     Trimestres decote;
-    Trimestres duree_assurance;
+    Trimestres duree_assurance;  ///< au régime général
+    Trimestres duree_tous_regimes;
     Trimestres duree_requise;
-    Trimestres cotises;
+    Trimestres cotises;  ///< au régime général
+    Trimestres cotises_tous_regimes;
     NombreEnfants enfants_eus;
 };
 
@@ -229,10 +301,17 @@ private:
     std::vector<Date> effet_;
     std::vector<Cents> base_;
     std::vector<Cents> complementaire_;
+    std::vector<Cents> publique_;
+    std::vector<Cents> publique_base_;
+    std::vector<Cents> publique_surcote_;
+    std::vector<Cents> publique_minimum_;
+    std::vector<Cents> rente_rafp_;
     std::vector<Trimestres> decote_;
     std::vector<Trimestres> duree_assurance_;
+    std::vector<Trimestres> duree_tous_regimes_;
     std::vector<Trimestres> duree_requise_;
     std::vector<Trimestres> cotises_;
+    std::vector<Trimestres> cotises_tous_regimes_;
     std::vector<NombreEnfants> enfants_eus_;
     std::vector<Cents> complement_;
     std::vector<Cents> servi_;

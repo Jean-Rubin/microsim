@@ -6,6 +6,7 @@
 // legislation/baremes/. Les cas types de la liquidation passent aussi par le
 // backend natif (décision de la tâche 12) : mêmes valeurs attendues.
 
+#include "microsim/legislation/baremes_fp.hpp"
 #include "microsim/legislation/baremes_rg.hpp"
 #include "microsim/legislation/catala_backend.hpp"
 #include "microsim/legislation/lots_rg.hpp"
@@ -77,6 +78,8 @@ struct Tranche {
     int fin;
     Cents salaire;
     std::int32_t trimestres;
+    std::int32_t assimiles = 0;
+    std::int32_t autres = 0;  ///< par an, dans les autres régimes de base
 };
 
 struct LotLiquidation {
@@ -86,17 +89,21 @@ struct LotLiquidation {
     std::vector<Trimestres> trimestres_enfants;
     std::vector<NombreEnfants> nombre_enfants;
     std::vector<NombreEnfants> enfants_eus;
+    std::vector<Trimestres> enfants_autres_regimes;
     std::vector<std::optional<Date>> deces;
     std::vector<std::uint32_t> offsets{0};
     std::vector<Year> annee;
     std::vector<Cents> salaire;
     std::vector<Trimestres> cotises;
     std::vector<Trimestres> assimiles;
+    std::vector<Trimestres> autres;
 
     std::vector<StatutLiquidation> statut;
     std::vector<Date> aod;
     std::vector<Trimestres> requise;
     std::vector<Trimestres> duree;
+    std::vector<Trimestres> duree_tous_regimes;
+    std::vector<Trimestres> cotises_tous_regimes;
     std::vector<Cents> sam;
     std::vector<Trimestres> decote;
     std::vector<Trimestres> surcote;
@@ -109,20 +116,22 @@ struct LotLiquidation {
     /// Ajoute une personne ; renvoie son rang dans le lot.
     std::size_t add(Date n, Date e, const std::vector<Tranche>& carriere, Trimestres enfants = Trimestres{0},
                     NombreEnfants nombre = NombreEnfants{0}, NombreEnfants eus = NombreEnfants{0},
-                    std::optional<Date> mort = std::nullopt) {
+                    std::optional<Date> mort = std::nullopt, Trimestres publics = Trimestres{0}) {
         person.push_back(PersonId{static_cast<std::uint32_t>(person.size() + 100)});
         naissance.push_back(n);
         effet.push_back(e);
         trimestres_enfants.push_back(enfants);
         nombre_enfants.push_back(nombre);
         enfants_eus.push_back(eus);
+        enfants_autres_regimes.push_back(publics);
         deces.push_back(mort);
         for (const Tranche& t : carriere) {
             for (int y = t.debut; y <= t.fin; ++y) {
                 annee.emplace_back(y);
                 salaire.push_back(t.salaire);
                 cotises.emplace_back(t.trimestres);
-                assimiles.emplace_back(0);
+                assimiles.emplace_back(t.assimiles);
+                autres.emplace_back(t.autres);
             }
         }
         offsets.push_back(static_cast<std::uint32_t>(annee.size()));
@@ -130,6 +139,8 @@ struct LotLiquidation {
         aod.emplace_back();
         requise.emplace_back(-1);
         duree.emplace_back(-1);
+        duree_tous_regimes.emplace_back(-1);
+        cotises_tous_regimes.emplace_back(-1);
         sam.emplace_back(-1);
         decote.emplace_back(-1);
         surcote.emplace_back(-1);
@@ -142,12 +153,13 @@ struct LotLiquidation {
     }
 
     [[nodiscard]] LiquidationRgIn in() const {
-        return LiquidationRgIn{person, naissance, effet, trimestres_enfants, nombre_enfants, enfants_eus, deces,
-                               CarriereRg{offsets, annee, salaire, cotises, assimiles}};
+        return LiquidationRgIn{person, naissance, effet, trimestres_enfants, nombre_enfants, enfants_eus,
+                               enfants_autres_regimes, deces,
+                               CarriereRg{offsets, annee, salaire, cotises, assimiles, autres}};
     }
     [[nodiscard]] LiquidationRgOut out() {
-        return LiquidationRgOut{statut, aod, requise, duree, sam, decote, surcote, taux, pension,
-                                base, montant_surcote, base_taux_plein};
+        return LiquidationRgOut{statut, aod, requise, duree, duree_tous_regimes, cotises_tous_regimes, sam,
+                                decote, surcote, taux, pension, base, montant_surcote, base_taux_plein};
     }
     template <class B>
     BatchResult run(const B& backend) {
@@ -448,6 +460,114 @@ TEMPLATE_TEST_CASE("Régime général : surcote parentale (cas 15)", "[fast][leg
     verifie(juin, date(2028, 7, 1), 2, mere, {date(2028, 6, 15), Trimestres{0}, Cents{83'333}}, seuil_64);
 }
 
+TEMPLATE_TEST_CASE("Régime général : durée tous régimes d'un polypensionné (cas 19 à 24)", "[fast][legislation]",
+                   CatalaBackend, NativeBackend) {
+    // Calculs dans test_rg_liquidation.catala_fr. Coefficients égaux à 1.
+    constexpr Cents k30000{3'000'000};
+    constexpr Cents kPlafond{4'806'000};
+    const BaremesRg b = baremes_fictifs({{2026, kPlafond}, {2027, kPlafond}, {2028, kPlafond}, {2032, kPlafond},
+                                         {2036, kPlafond}});
+    const TestType backend{b};
+    // Années de services publics, `trimestres` par an.
+    const auto services = [](int debut, int fin, std::int32_t trimestres) {
+        return Tranche{debut, fin, Cents{0}, 0, 0, trimestres};
+    };
+    const MajorationsEnfantsRg aucun{};
+    struct Attendu {
+        Trimestres duree;
+        Trimestres tous_regimes;
+        Trimestres decote;
+        Trimestres surcote;
+        Cents sam;
+        Cents pension;
+    };
+    const auto verifie = [&](Date naissance, Date effet, const std::vector<Tranche>& carriere,
+                             const MajorationsEnfantsRg& e, const Attendu& a) {
+        LotLiquidation lot;
+        lot.add(naissance, effet, carriere, e.trimestres, e.nombre, e.eus, std::nullopt, e.autres_regimes);
+        REQUIRE(lot.run(backend).has_value());
+        CHECK(lot.duree[0] == a.duree);
+        CHECK(lot.duree_tous_regimes[0] == a.tous_regimes);
+        CHECK(lot.decote[0] == a.decote);
+        CHECK(lot.surcote[0] == a.surcote);
+        CHECK(lot.sam[0] == a.sam);
+        CHECK(lot.pension[0] == a.pension);
+    };
+    const auto trimestres = [](std::int32_t n) { return Trimestres{n}; };
+
+    SECTION("cas 19 : P1, taux tous régimes et prorata au régime général") {
+        const Date ne = date(1963, 11, 20);
+        const Date effet = date(2026, 9, 1);
+        verifie(ne, effet,
+                {{1983, 1993, k30000, 4}, services(1994, 1994, 1), services(1995, 2025, 4), services(2026, 2026, 3)},
+                aucun, {trimestres(44), trimestres(172), trimestres(0), trimestres(0), k30000, Cents{32'353}});
+        verifie(ne, effet, {{1983, 1993, k30000, 4}}, aucun,
+                {trimestres(44), trimestres(44), trimestres(17), trimestres(0), k30000, Cents{25'478}});
+    }
+    SECTION("cas 20 : P2, décote sur la durée tous régimes") {
+        const Date nee = date(1968, 12, 15);
+        const std::vector<Tranche> c{{1987, 1990, k30000, 4}, services(1991, 1991, 1), services(1992, 2029, 4),
+                                     services(2030, 2030, 1)};
+        verifie(nee, date(2032, 10, 1), c, aucun,
+                {trimestres(16), trimestres(170), trimestres(2), trimestres(0), k30000, Cents{11'337}});
+        verifie(nee, date(2036, 1, 1), c, aucun,
+                {trimestres(16), trimestres(170), trimestres(0), trimestres(0), k30000, Cents{11'628}});
+    }
+    SECTION("cas 21 : quatre trimestres par an, tous régimes") {
+        const std::vector<Tranche> c{{2016, 2016, k20000, 3, 0, 3},
+                                     {2017, 2017, k20000, 2, 2, 4},
+                                     {2018, 2018, k20000, 0, 0, 4},
+                                     {2019, 2019, k20000, 1, 0, 1},
+                                     {2020, 2020, k20000, 4, 0, 0}};
+        const MajorationsEnfantsRg e{Trimestres{8}, NombreEnfants{1}, NombreEnfants{3}, Trimestres{6}};
+        const auto durees = [&](const ReformeRg& r) {
+            const TestType reforme{b, r};
+            LotLiquidation lot;
+            lot.add(date(1963, 11, 20), date(2026, 9, 1), c, e.trimestres, e.nombre, e.eus, std::nullopt,
+                    e.autres_regimes);
+            REQUIRE(lot.run(reforme).has_value());
+            return std::vector{lot.duree[0], lot.duree_tous_regimes[0], lot.cotises_tous_regimes[0]};
+        };
+        CHECK(durees({}) == std::vector{Trimestres{20}, Trimestres{32}, Trimestres{18}});
+        ReformeRg trois;
+        trois.trimestres_max_par_annee = Trimestres{3};
+        CHECK(durees(trois) == std::vector{Trimestres{20}, Trimestres{30}, Trimestres{15}});
+    }
+    SECTION("cas 22 : surcote, trimestres cotisés après l'âge dans la fonction publique") {
+        const Date ne = date(1961, 1, 10);
+        const Date effet = date(2027, 1, 1);
+        verifie(ne, effet, {{1981, 2000, k30000, 4}, services(2001, 2026, 4)}, aucun,
+                {trimestres(80), trimestres(184), trimestres(0), trimestres(15), k30000, Cents{70'685}});
+        verifie(ne, effet, {{1981, 2000, k30000, 4}, services(2003, 2026, 4)}, aucun,
+                {trimestres(80), trimestres(176), trimestres(0), trimestres(8), k30000, Cents{65'476}});
+    }
+    SECTION("cas 23 : enfants au régime public, surcote parentale et salaire annuel moyen") {
+        const MajorationsEnfantsRg un_public{Trimestres{0}, NombreEnfants{0}, NombreEnfants{1}, Trimestres{4}};
+        verifie(date(1965, 4, 10), date(2028, 7, 1),
+                {{1986, 1995, k30000, 4}, services(1996, 2027, 4), services(2028, 2028, 2)}, un_public,
+                {trimestres(40), trimestres(174), trimestres(0), trimestres(3), k30000, Cents{30'336}});
+        const auto sam = [&](const MajorationsEnfantsRg& e) {
+            LotLiquidation lot;
+            lot.add(date(1963, 11, 20), date(2026, 9, 1),
+                    {{1980, 2002, k30000, 4}, {2003, 2005, Cents{500'000}, 4}}, e.trimestres, e.nombre, e.eus,
+                    std::nullopt, e.autres_regimes);
+            REQUIRE(lot.run(backend).has_value());
+            return lot.sam[0];
+        };
+        CHECK(sam({Trimestres{0}, NombreEnfants{0}, NombreEnfants{2}, Trimestres{8}}) == Cents{2'800'000});
+        CHECK(sam({Trimestres{16}, NombreEnfants{2}, NombreEnfants{2}, Trimestres{0}}) == k30000);
+        CHECK(sam({Trimestres{8}, NombreEnfants{1}, NombreEnfants{2}, Trimestres{4}}) == Cents{2'895'833});
+    }
+    SECTION("cas 24 : P3 et P11, à partir de la carrière effective") {
+        verifie(date(1959, 9, 15), date(2026, 10, 1),
+                {{1988, 1988, Cents{2'280'000}, 4}, {1989, 1989, Cents{1'140'000}, 2}, {1990, 2012, k30000, 4}}, aucun,
+                {trimestres(98), trimestres(98), trimestres(0), trimestres(0), Cents{2'896'800}, Cents{70'830}});
+        verifie(date(1964, 3, 15), date(2027, 1, 1), {{1990, 1999, k30000, 4}, services(2000, 2026, 4)},
+                {Trimestres{0}, NombreEnfants{0}, NombreEnfants{2}, Trimestres{6}},
+                {trimestres(40), trimestres(154), trimestres(16), trimestres(0), k30000, Cents{23'529}});
+    }
+}
+
 TEMPLATE_TEST_CASE("Régime général : majoration de 10 % et montants pour la réversion (cas 16 et 17)",
                    "[fast][legislation]", CatalaBackend, NativeBackend) {
     // Exemples de la circulaire CNAV n° 2022-26, § 3.2 et 3.4 ; calculs dans
@@ -693,6 +813,39 @@ TEMPLATE_TEST_CASE("Régime général : réforme fictive AOD + 12 mois (cas 9 et
         CHECK(lot.aod[debut_1965] == date(2028, 10, 1));
         CHECK(lot.statut[effet_avant] == StatutLiquidation::Liquidee);
         CHECK(lot.aod[effet_avant] == date(2027, 10, 1));
+    }
+}
+
+TEST_CASE("Barèmes FP : les sédentaires ont le barème du régime général", "[fast][legislation]") {
+    // L. 13 et L. 24 CPCMR renvoient à L. 161-17-2 et L. 161-17-3 CSS : fp_ages_durees.csv et
+    // rg_parametres.catala_fr transcrivent le même texte, et doivent donner le même résultat.
+    const auto fp = charger_baremes_fp(std::filesystem::path{MICROSIM_LEGISLATION_DIR} / "baremes");
+    REQUIRE(fp.has_value());
+    const CatalaBackend backend{baremes_croissance_nulle()};
+    LotLiquidation lot;
+    std::vector<ParametresFp> attendus;
+    for (const Date effet : {date(2026, 8, 1), date(2026, 9, 1), date(2032, 1, 1)}) {
+        // Le premier et le dernier jour de chaque trimestre de naissance, de 1958 à 1970. Né
+        // le 31 décembre 1957 : barème de 1958 des deux côtés (EAD-011).
+        for (int k = 0; k < 13 * 4; ++k) {
+            const Date debut = date(1958 + k / 4, 1 + 3 * static_cast<unsigned>(k % 4), 1);
+            for (const Date naissance : {debut, debut - std::chrono::days{1}, debut + std::chrono::days{61}}) {
+                const auto p = parametres_fp(fp->parametres, CategorieFp::Sedentaire, naissance, effet);
+                REQUIRE(p.has_value());
+                attendus.push_back(*p);
+                lot.add(naissance, effet, {{1990, 2020, k20000, 4}});
+            }
+        }
+    }
+    REQUIRE(lot.run(backend).has_value());
+    for (std::size_t i = 0; i < attendus.size(); ++i) {
+        const std::chrono::year_month_day n{lot.naissance[i]};
+        CAPTURE(i);
+        const std::chrono::year_month_day aod{lot.aod[i]};
+        CHECK((aod.year() / aod.month() - n.year() / n.month()) == attendus[i].age_ouverture);
+        CHECK(lot.requise[i] == attendus[i].duree_requise);
+        CHECK(attendus[i].age_annulation_decote == months{67 * 12});
+        CHECK(attendus[i].age_surcote == attendus[i].age_ouverture);
     }
 }
 

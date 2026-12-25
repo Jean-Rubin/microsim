@@ -13,12 +13,6 @@ namespace detail {
 
 // --- Acquisition --------------------------------------------------------------------
 
-namespace {
-const catala_option* contexte_annees(const std::optional<std::chrono::years>& y) {
-    return y ? some_contexte(to_catala_int(y->count())) : CATALA_NONE;
-}
-}  // namespace
-
 void acquisition_entree(const AcquisitionBatch& b, std::size_t i, RgAcquisition__AcquisitionAnnuelle_in& in) {
     in.RgAcquisition__salaire_annuel_in = to_catala(b.in->salaire_annuel[i]);
     in.RgAcquisition__jours_chomage_indemnise_in = to_catala(b.in->jours_chomage_indemnise[i]);
@@ -83,6 +77,7 @@ std::optional<LegislationError> carriere_entree(const CarriereRg& c, std::size_t
             to_catala(c.annee[k] < annee_effet ? *coefficient(*table, c.annee[k]) : Coefficient{1000});
         ligne->RgLiquidation__trimestres_cotises = to_catala(c.trimestres_cotises[k]);
         ligne->RgLiquidation__trimestres_assimiles = to_catala(c.trimestres_assimiles[k]);
+        ligne->RgLiquidation__trimestres_autres_regimes = to_catala(c.trimestres_autres_regimes[k]);
         elements[k - first] = ligne;
     }
     carriere->elements = elements;
@@ -110,6 +105,7 @@ std::optional<LegislationError> liquidation_entree(const LiquidationBatch& b, st
     in.RgLiquidation__trimestres_enfants_in = to_catala(b.in->trimestres_enfants[i]);
     in.RgLiquidation__nombre_enfants_majoration_in = to_catala(b.in->nombre_enfants_majoration[i]);
     in.RgLiquidation__nombre_enfants_eus_in = to_catala(b.in->nombre_enfants_eus[i]);
+    in.RgLiquidation__majorations_enfants_autres_regimes_in = to_catala(b.in->majorations_enfants_autres_regimes[i]);
     const std::optional<Date>& deces = b.in->date_deces[i];
     in.RgLiquidation__date_deces_in = deces ? catala_some(to_catala(*deces)) : CATALA_NONE;
     in.RgLiquidation__plafond_annuel_in = to_catala(valeurs->plafond_annuel);
@@ -130,6 +126,7 @@ std::optional<LegislationError> liquidation_entree(const LiquidationBatch& b, st
     in.RgLiquidation__reduction_annees_sam_un_enfant_in = contexte_annees(r.reduction_annees_sam_un_enfant);
     in.RgLiquidation__reduction_annees_sam_plusieurs_enfants_in =
         contexte_annees(r.reduction_annees_sam_plusieurs_enfants);
+    in.RgLiquidation__trimestres_max_par_annee_in = contexte(r.trimestres_max_par_annee);
     return std::nullopt;
 }
 
@@ -137,6 +134,8 @@ std::optional<LegislationError> liquidation_sortie(const LiquidationBatch& b, st
                                                    const RgLiquidation__LiquidationRg& res) {
     const auto duree_requise = to_trimestres(res.RgLiquidation__duree_requise);
     const auto duree_assurance = to_trimestres(res.RgLiquidation__duree_assurance);
+    const auto duree_tous_regimes = to_trimestres(res.RgLiquidation__duree_tous_regimes);
+    const auto cotises_tous_regimes = to_trimestres(res.RgLiquidation__trimestres_cotises_tous_regimes);
     const auto sam = to_cents(res.RgLiquidation__sam);
     const auto decote = to_trimestres(res.RgLiquidation__trimestres_decote);
     const auto surcote = to_trimestres(res.RgLiquidation__trimestres_surcote);
@@ -144,8 +143,8 @@ std::optional<LegislationError> liquidation_sortie(const LiquidationBatch& b, st
     const auto base = to_cents(res.RgLiquidation__pension_base);
     const auto montant_surcote = to_cents(res.RgLiquidation__montant_surcote);
     const auto base_taux_plein = to_cents(res.RgLiquidation__pension_base_taux_plein);
-    if (!duree_requise || !duree_assurance || !sam || !decote || !surcote || !pension || !base || !montant_surcote ||
-        !base_taux_plein) {
+    if (!duree_requise || !duree_assurance || !duree_tous_regimes || !cotises_tous_regimes || !sam || !decote || !surcote ||
+        !pension || !base || !montant_surcote || !base_taux_plein) {
         return LegislationError::Overflow;
     }
     const auto taux = to_taux(res.RgLiquidation__taux);
@@ -159,6 +158,8 @@ std::optional<LegislationError> liquidation_sortie(const LiquidationBatch& b, st
     o.date_ouverture_droits[i] = to_date(res.RgLiquidation__date_ouverture_droits);
     o.duree_requise[i] = *duree_requise;
     o.duree_assurance[i] = *duree_assurance;
+    o.duree_tous_regimes[i] = *duree_tous_regimes;
+    o.trimestres_cotises_tous_regimes[i] = *cotises_tous_regimes;
     o.sam[i] = *sam;
     o.trimestres_decote[i] = *decote;
     o.trimestres_surcote[i] = *surcote;

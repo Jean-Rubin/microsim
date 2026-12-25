@@ -47,6 +47,8 @@ backend = "catala"
 # baremes =
 # hypothèses macroéconomiques (CSV), obligatoire — chemin de fichier (chaîne)
 # hypotheses_macro =
+# parts des versants et des primes (CSV), obligatoire — chemin de fichier (chaîne)
+# fonction_publique =
 
 # variables contexte du régime général ; absente : droit en vigueur
 [legislation.reforme_rg]
@@ -147,6 +149,13 @@ backend = "catala"
 # âge d'ouverture, en mois (65 ans = 780 ; au moins 720) — entier (mois) (facultatif)
 # age =
 
+# variables contexte propres à la pension publique ; absente : droit en vigueur
+[legislation.reforme_fp]
+# date d'effet du levier ci-dessous : pensions publiques prenant effet à compter de cette date, un 1er janvier, après T0 (obligatoire avec lui) — date (AAAA-MM-JJ) (facultatif)
+# effet_a_partir_du =
+# traitement de référence : moyenne de ce nombre de meilleures années, au lieu du dernier traitement (1 à 100) — entier (années) (facultatif)
+# annees_traitement_reference =
+
 # alignement démographique
 [alignment]
 # origine des cibles — chaîne parmi {"none", "fictive", "file"}
@@ -167,7 +176,7 @@ audit = "none"
 
 # sorties
 [output]
-# tables du panel individuel (vide : pas de panel) — tableau de chaîne parmi {"persons", "unions", "filiations", "episodes", "droits_rg", "droits_agirc_arrco", "pensions", "droits_reversion", "allocations"}
+# tables du panel individuel (vide : pas de panel) — tableau de chaîne parmi {"persons", "unions", "filiations", "episodes", "droits_rg", "droits_agirc_arrco", "droits_fp", "pensions", "droits_reversion", "allocations"}
 panel = []
 # compression Parquet — chaîne parmi {"zstd", "none"}
 compression = "zstd"

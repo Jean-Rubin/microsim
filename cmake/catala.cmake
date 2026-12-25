@@ -71,6 +71,11 @@ set(_module_sources
   "${_c_dir}/agirc_arrco/Aa_acquisition.c"
   "${_c_dir}/agirc_arrco/Aa_liquidation.c"
   "${_c_dir}/agirc_arrco/Aa_reversion.c"
+  "${_c_dir}/fonction_publique/Fp_acquisition.c"
+  "${_c_dir}/fonction_publique/Fp_coordination.c"
+  "${_c_dir}/fonction_publique/Fp_liquidation.c"
+  "${_c_dir}/fonction_publique/Fp_rafp.c"
+  "${_c_dir}/fonction_publique/Fp_reversion.c"
   "${_c_dir}/commun/Aspa.c")
 
 file(GLOB_RECURSE _catala_inputs CONFIGURE_DEPENDS
@@ -147,7 +152,7 @@ set_target_properties(microsim_catala_c PROPERTIES
   POSITION_INDEPENDENT_CODE ON)
 target_include_directories(microsim_catala_c SYSTEM PUBLIC
   "${_c_dir}/libcatala" "${_c_dir}/essais" "${_c_dir}/regime_general" "${_c_dir}/agirc_arrco"
-  "${_c_dir}/commun")
+  "${_c_dir}/fonction_publique" "${_c_dir}/commun")
 # Défaut du runtime Catala 1.3.2 : catala_malloc calcule `ptr + sz` alors que
 # ptr vaut NULL (premier appel sur un tas vide), avant de tester la place
 # restante. Formellement indéfini, sans effet en pratique ; UBSan de Clang

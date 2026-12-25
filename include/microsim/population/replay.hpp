@@ -3,20 +3,22 @@
 // Rejeu des droits à T0 (tâche 9) : de la population générée sans droits
 // (PopulationBeforeReplay) à une population simulable.
 //
-//   1. le module LegislationRg (legislation/module_rg.hpp) est exécuté pour
-//      chaque année passée, de la première année d'épisode à T0 − 1 : acquisition
-//      de l'année, liquidation des départs de l'année à la date de début de leur
-//      épisode Retirement, revalorisation au 1er janvier suivant. C'est le même
-//      code que l'étape e de la simulation : « droits = acquisition(épisodes) »
-//      n'a qu'une définition ;
+//   1. pour chaque année passée, de la première année d'épisode à T0 − 1 :
+//      planifier_effets_rg (engine/departure.hpp) date les effets au régime général, d'après
+//      les épisodes Retirement du générateur (le jour du départ, ou plus tard pour qui a une
+//      pension publique), puis le module LegislationRg (legislation/module_rg.hpp) est
+//      exécuté : acquisition de l'année, liquidation des effets de l'année, revalorisation
+//      au 1er janvier suivant. C'est le même code que les étapes f et e de la simulation :
+//      « droits = acquisition(épisodes) » n'a qu'une définition. Une personne partie avant T0
+//      dont l'effet est postérieur arrive à T0 sans pension du régime général ;
 //   2. le module AllocationsAspa (legislation/module_aspa.hpp ; J3, tâche 10), exécuté une
 //      fois, pour l'année T0 - 1 : allocataires de T0. Leur période commence au 1er
 //      janvier de T0, quelle que soit l'ancienneté réelle de l'allocation ;
 //   3. le module de départ choisi par DepartureParams::module (make_departure,
 //      engine/departure.hpp), exécuté comme à la fin de T0 − 1, planifie les
-//      départs de l'année T0. C'est le même choix que dans la simulation.
-//      `seed` et `replication` sont ceux de la simulation : un module qui tire au
-//      sort (HasardCale) les utilise. Sans valeur par défaut, pour qu'un oubli ne
+//      départs et les effets de l'année T0. C'est le même choix que dans la simulation.
+//      `seed` et `replication` sont ceux de la simulation : les modules qui tirent au
+//      sort (HasardCale, et LegislationRg pour le versant) les utilisent. Sans valeur par défaut, pour qu'un oubli ne
 //      donne pas les mêmes départs de T0 à toutes les réplications.
 //
 // Le passé est rejoué avec la législation de RÉFÉRENCE, jamais avec une réforme :

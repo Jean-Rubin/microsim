@@ -116,11 +116,22 @@ PensionId add_reversion(Population& pop, PersonId p, PersonId defunt, Date start
 /// Réversion Agirc-Arrco, sans majoration ; éteinte à `end`, si la date est donnée.
 PensionId add_reversion_agirc_arrco(Population& pop, PersonId p, PersonId defunt, Date start, CentiPoints points,
                                     Cents monthly_amount, std::optional<Date> end = std::nullopt);
+/// Pension d'un régime public (Sre, Cnracl ou Rafp) : droit propre si `origin` est la
+/// personne elle-même, réversion sinon. Pour la RAFP : une rente de 1 000 points.
+PensionId add_pension_publique(Population& pop, PersonId p, Regime regime, PersonId origin, Date start,
+                               Cents monthly_amount);
 /// Droit à réversion : révisable s'il a une date d'effet, en attente sinon.
 DroitsAgircArrcoId add_droits_agirc_arrco(Population& pop, PersonId p, Year year, CentiPoints tranche_1,
                                           CentiPoints tranche_2 = CentiPoints{0});
+/// Année de services publics. Inscrit aussi le versant de la personne, si elle n'en a pas :
+/// l'un ne va pas sans l'autre (VersantMismatch).
+DroitsFpId add_droits_fp(Population& pop, PersonId p, Year year, Cents traitement, Jours sedentaires,
+                         Jours actifs = Jours{0}, Trimestres trimestres = Trimestres{4},
+                         VersantFp versant = VersantFp::Etat, CentiPoints points_rafp = CentiPoints{0});
+/// Droit ouvert à la date `effet`, sinon en attente. Hors du régime général : 1 000 € par mois,
+/// sans rien à réviser.
 DroitsReversionId add_droits_reversion(Population& pop, PersonId p, PersonId defunt,
-                                       std::optional<Date> effet = std::nullopt);
+                                       std::optional<Date> effet = std::nullopt, Regime regime = Regime::Rg);
 /// ASPA : en cours, ou close (montant nul) si `end` est donnée.
 AllocationId add_allocation(Population& pop, PersonId p, Date start, Cents monthly_amount,
                             std::optional<Date> end = std::nullopt);

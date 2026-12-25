@@ -87,12 +87,21 @@ TEST_CASE("Bilan : plusieurs épisodes dans l'année, épisode ouvert découpé"
     CHECK(b.jours_en(EpisodeState::EmploymentFpSedentaire) == Jours{122});
     CHECK(b.actif());
 
-    // Couche d'adaptation : privé + FP (EAD-016), euros de base × I_w.
+    // Couche d'adaptation : au régime général, l'emploi privé seul, euros de base × I_w.
     const auto e = legislation::entree_acquisition_rg(b, 1.0);
-    CHECK(e.salaire_annuel == Cents{591'781 + 1'002'740});
+    CHECK(e.salaire_annuel == Cents{591'781});
     CHECK(e.jours_chomage_indemnise == Jours{153});
-    // I_w = 1,1 : 15 945,21 × 1,1 = 17 539,731 → 17 539,73 €.
-    CHECK(legislation::entree_acquisition_rg(b, 1.1).salaire_annuel == Cents{1'753'973});
+    // I_w = 1,1 : 5 917,81 × 1,1 = 6 509,591 → 6 509,59 €.
+    CHECK(legislation::entree_acquisition_rg(b, 1.1).salaire_annuel == Cents{650'959});
+    // Revenus d'activité (ressources) : privé et public, 15 945,21 × 1,1 = 17 539,731 → 17 539,73 €.
+    CHECK(legislation::revenus_d_activite(b, 1.1) == Cents{1'753'973});
+    // De même pour la catégorie active : ni au régime général, ni oubliée dans les ressources.
+    const PersonId active = add_person(pop, add_household(pop), date(1980, 5, 10));
+    const EpisodeId service =
+        add_episode(pop, active, date(2015, 1, 1), std::nullopt, EpisodeState::EmploymentFpActive, Cents{3'000'000});
+    const BilanAnnuel a = bilan(columns(pop), std::span{&service, 1}, annee_civile(Year{2021}));
+    CHECK(legislation::entree_acquisition_rg(a, 1.0).salaire_annuel == Cents{0});
+    CHECK(legislation::revenus_d_activite(a, 1.0) == Cents{3'000'000});
 
     // Projection : fenêtre [1er janvier 2022, 1er mars 2022), l'épisode ouvert
     // court jusqu'à la fin de la fenêtre : 59 jours, 30 000 × 59 / 365 = 4 849,315… → 4 849,32 €.

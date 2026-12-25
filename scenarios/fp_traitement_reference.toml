@@ -1,0 +1,19 @@
+# Contrefactuel sur le traitement de référence (tâche 11, plan J4) : moyenne des 25 meilleures
+# années au lieu du dernier traitement. Réforme fictive, à comparer avec la référence :
+#   microsim compare scenarios/reference.toml scenarios/fp_traitement_reference.toml
+#
+# Définition : la pension du SRE et de la CNRACL (L. 15 CPCMR) se calcule sur la moyenne des 25
+# meilleures années de traitement, pour les pensions prenant effet à compter du 1er janvier
+# 2028. Chaque année civile de services donne le traitement perçu, sans les primes, ramené à une
+# année pleine et revalorisé sur les prix, comme un salaire au régime général. Une carrière
+# publique de moins de 25 années retient toutes les siennes. Choix détaillés :
+# legislation/fonction_publique/fp_liquidation.catala_fr, « Réforme : moyenne des meilleures
+# années ».
+# Inchangés : âges, durées, décote, surcote, minimum garanti, RAFP. Les dates de départ aussi :
+# le module TauxPlein ne lit aucun montant.
+extends = "reference.toml"
+name = "fp_traitement_reference"
+
+[legislation.reforme_fp]
+annees_traitement_reference = 25
+effet_a_partir_du = 2028-01-01

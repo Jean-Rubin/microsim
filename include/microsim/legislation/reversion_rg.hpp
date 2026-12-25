@@ -13,19 +13,37 @@
 //   2. avancer_dossiers, au fil des mois de t :
 //      - demande au premier jour possible (mois suivant le décès, 55 ans), et une
 //        nouvelle demande chaque 1er janvier tant que le droit n'est pas ouvert ;
-//      - réexamen à la date d'effet de la pension personnelle du bénéficiaire, à la
-//        date définitive, et le mois qui suit le décès d'un autre ayant droit ;
+//      - réexamen à la date d'effet de chaque pension personnelle du bénéficiaire et de ses
+//        réversions de la fonction publique et de la RAFP, à la date définitive, et le mois qui
+//        suit le décès d'un autre ayant droit ;
 //   3. avancer_dossiers, au 1er janvier t+1 : revalorisation des montants du défunt (ou
 //      du montant réduit à titre définitif), puis réexamen de toutes les réversions
 //      ouvertes, avec les ressources des trois derniers mois de t.
 //
 // Quand un bénéficiaire a plusieurs réversions, elles se calculent ensemble à chaque
 // date. Règles que les textes lus ne fixent pas : EAD-028 et EAD-029.
+//
+// Services publics (J4, tâche 6) : la carrière d'un défunt est sa carrière effective
+// (carriere_effective.hpp). Qui n'a que des services publics est assuré au régime général
+// si ces services y sont rétablis, faute de deux ans ; sinon, il n'y laisse aucun droit. La
+// réversion publique est à part (reversion_publique.hpp).
+//
+// Ressources (R. 353-1 CSS ; J4, tâche 10), sur les 3 ou 12 mois qui précèdent la date x :
+//   - pensions personnelles du bénéficiaire et de son partenaire, régime général, Agirc-Arrco,
+//     fonction publique et rente RAFP : mensualités dues sur la période. La majoration pour
+//     enfants des pensions de base du bénéficiaire en est exclue ; celles de sa complémentaire
+//     et de son partenaire comptent (circulaire CNAV n° 2006-6, § 13). Un capital RAFP n'est pas
+//     une ressource ;
+//   - réversions du bénéficiaire, fonction publique et rente RAFP : la mensualité due à la date
+//     x, pour toute la période (RentesReversion) ; zéro si elle est suspendue ce jour-là.
+// La réversion cesse d'être révisable trois mois après la dernière pension personnelle, tous
+// régimes : le régime général, la fonction publique et la RAFP, rente ou capital.
 
 #include "microsim/engine/bilan.hpp"
 #include "microsim/legislation/adaptation_rg.hpp"
 #include "microsim/legislation/agirc_arrco.hpp"
 #include "microsim/legislation/backend.hpp"
+#include "microsim/legislation/carriere_effective.hpp"
 #include "microsim/legislation/lots_rg.hpp"
 #include "microsim/population/enums.hpp"
 #include "microsim/population/schema.hpp"
@@ -75,10 +93,24 @@ struct PensionPropreRg {
     MontantsAgircArrco agirc_arrco{};  ///< même date d'effet ; nuls sans pension complémentaire
 };
 
-/// Pensions de droit propre par personne (une au plus).
+/// Pension de droit propre d'un régime public de base, aux montants de l'année en cours.
+struct PensionPropreFp {
+    Date effet;
+    MontantsPensionRg montants;
+};
+
+/// Prestation de la RAFP, au niveau de l'année en cours. Un capital a une rente nulle : il ne
+/// compte dans aucune ressource, mais son titulaire a bien demandé ce droit.
+struct PrestationPropreRafp {
+    Date effet;
+    Cents rente;
+};
+
+/// Pensions de droit propre par personne (une au plus dans chaque régime).
 class PensionsPropresRg {
 public:
-    explicit PensionsPropresRg(std::size_t personnes) : rang_(personnes, kAucune) {}
+    explicit PensionsPropresRg(std::size_t personnes)
+        : rang_(personnes, kAucune), publique_(personnes, kAucune), rafp_(personnes, kAucune) {}
 
     void ajouter(PersonId p, const PensionPropreRg& pension) {
         rang_[p.value()] = static_cast<std::uint32_t>(pensions_.size());
@@ -89,16 +121,60 @@ public:
         assert(rang_[p.value()] != kAucune);
         pensions_[rang_[p.value()]].agirc_arrco = montants;
     }
-    /// nullptr si la personne n'a pas de pension.
+    void ajouter_publique(PersonId p, const PensionPropreFp& pension) {
+        publique_[p.value()] = static_cast<std::uint32_t>(publiques_.size());
+        publiques_.push_back(pension);
+    }
+    void ajouter_rafp(PersonId p, const PrestationPropreRafp& prestation) {
+        rafp_[p.value()] = static_cast<std::uint32_t>(rafps_.size());
+        rafps_.push_back(prestation);
+    }
+    /// Régime général : nullptr si la personne n'a pas de pension, comme les deux suivantes.
     [[nodiscard]] const PensionPropreRg* de(PersonId p) const noexcept {
         const std::uint32_t r = rang_[p.value()];
         return r == kAucune ? nullptr : &pensions_[r];
+    }
+    [[nodiscard]] const PensionPropreFp* publique(PersonId p) const noexcept {
+        const std::uint32_t r = publique_[p.value()];
+        return r == kAucune ? nullptr : &publiques_[r];
+    }
+    [[nodiscard]] const PrestationPropreRafp* rafp(PersonId p) const noexcept {
+        const std::uint32_t r = rafp_[p.value()];
+        return r == kAucune ? nullptr : &rafps_[r];
     }
 
 private:
     static constexpr std::uint32_t kAucune = 0xFFFF'FFFF;
     std::vector<std::uint32_t> rang_;
+    std::vector<std::uint32_t> publique_;
+    std::vector<std::uint32_t> rafp_;
     std::vector<PensionPropreRg> pensions_;
+    std::vector<PensionPropreFp> publiques_;
+    std::vector<PrestationPropreRafp> rafps_;
+};
+
+/// Réversion de la fonction publique ou rente de réversion de la RAFP, vue de l'année t.
+struct RenteReversion {
+    PersonId beneficiaire;
+    Date effet;
+    Cents mensualite;  ///< majoration pour enfants comprise, au niveau de t, suspendue ou non
+    /// Bit m : servie le 1er du mois m + 1 de t ; bit 12 : le 1er janvier suivant.
+    std::uint16_t mois_servis;
+};
+
+/// Celles d'une année t, par bénéficiaire (rentes_de_reversion, reversion_publique.hpp).
+class RentesReversion {
+public:
+    RentesReversion() = default;
+    RentesReversion(Year t, std::vector<RenteReversion> rentes);
+
+    [[nodiscard]] std::span<const RenteReversion> de(PersonId p) const noexcept;
+    /// Mensualités dues à p le jour x, un 1er du mois de t ou le 1er janvier suivant.
+    [[nodiscard]] Cents mensualite(PersonId p, Date x) const noexcept;
+
+private:
+    Year t_{};
+    std::vector<RenteReversion> rentes_;
 };
 
 /// Unions vues d'une personne.
@@ -123,13 +199,15 @@ struct FaitsReversion {
     /// Carrières ; seules lues : celles des bénéficiaires et des défunts, dossiers à ouvrir compris.
     const GroupIndex<PersonId, DroitsRgId>& droits_de;
     const FamillesRg& familles;
+    ServicesPublics publics;  ///< mêmes personnes que `droits_de`
+    ColumnView<const CentiPoints, DroitsFpId> points_rafp;
 };
 
 using EchecsReversion = std::vector<LegislationFailure>;
 
 /// Ajoute à `dossiers` ceux que font naître les décès de t : un par personne qui a été
 /// mariée au défunt et qui vit encore le premier jour du mois suivant, si le défunt
-/// était assuré (une pension, ou au moins un trimestre). `retenus` limite les
+/// était assuré (une pension, au moins un trimestre, ou des services à rétablir). `retenus` limite les
 /// bénéficiaires (indexé par personne) ; vide : tous.
 /// `propres` : droits propres pris jusqu'à la fin de t, aux montants de t.
 [[nodiscard]] EchecsReversion ouvrir_dossiers(const ContexteRg& ctx, const FaitsReversion& faits,
@@ -139,9 +217,10 @@ using EchecsReversion = std::vector<LegislationFailure>;
 
 /// Avance d'une année, t, les dossiers dont le bénéficiaire vit au 1er janvier t ; les
 /// autres ne changent pas. En sortie, les montants sont ceux du 1er janvier t+1. Après un
-/// échec, les dossiers sont dans un état indéterminé.
+/// échec, les dossiers sont dans un état indéterminé. `publiques` : réversions des autres
+/// régimes en t, à calculer avant.
 [[nodiscard]] EchecsReversion avancer_dossiers(const ContexteRg& ctx, const FaitsReversion& faits,
-                                               const PensionsPropresRg& propres, Year t,
+                                               const PensionsPropresRg& propres, const RentesReversion& publiques, Year t,
                                                std::span<DossierReversion> dossiers);
 
 }  // namespace microsim::legislation

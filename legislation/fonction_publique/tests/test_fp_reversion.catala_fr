@@ -1,0 +1,421 @@
+# Cas types : réversion de la fonction publique et de la RAFP
+
+> Usage de Fp_reversion
+
+Cas P9 de `docs/sources-J4.md`, § 9, calculé avant le code, et ses limites. Le défunt est
+l'agent des cas P1 et P4 : pension de 1 581,18 € par mois, 12 572,30 points RAFP,
+majoration de 1,03, décédé le 12 novembre 2026. Effet de la réversion : 1er décembre 2026.
+Valeur de service du point RAFP en 2026 : 0,05671 €.
+
+## Cas 1 : conjoint unique
+
+- 1 581,18 × 50 % = **790,59 €**.
+- Trois enfants, majoration de 158,12 € : la moitié, **79,06 €**, s'ajoute si le conjoint
+  les a élevés ; sinon 0.
+- Limite de la CNRACL : 50 % × 2 800 = 1 400 €, au-dessus de 869,65 €. Sans effet.
+- Traitement de 1 700 €, pension de 1 500 € (portée au minimum garanti, ou avec surcote) et
+  majoration de 300 € : 750 + 150 = 900 €, limite de 850 €. Réduction de 850 / 900 :
+  **708,33 €** et **141,67 €**. À l'État, aucune limite : 750 € et 150 €. Si le conjoint
+  n'a pas élevé les enfants : 750 €, sous la limite, sans réduction.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestConjointUnique:
+  interne mariage contenu liste de Fp_reversion.Mariage
+  résultat sans_enfant contenu Fp_reversion.ReversionFp
+  résultat trois_enfants contenu Fp_reversion.ReversionFp
+  résultat non_eleves contenu Fp_reversion.ReversionFp
+  résultat limitee contenu Fp_reversion.ReversionFp
+  résultat etat contenu Fp_reversion.ReversionFp
+  résultat limitee_non_eleves contenu Fp_reversion.ReversionFp
+```
+
+```catala
+champ d'application TestConjointUnique:
+  définition mariage égal à
+    [ Fp_reversion.Mariage {
+        -- debut: |2000-07-05|
+        -- fin: |2026-11-12|
+        -- est_celui_du_beneficiaire: vrai
+      } ]
+
+  définition sans_enfant égal à résultat de Fp_reversion.ReversionFp avec {
+    -- pension_defunt: 1 581,18 €
+    -- majoration_defunt: 0 €
+    -- traitement: Présent contenu 2 800 €
+    -- a_eleve_les_enfants: faux
+    -- mariages: mariage
+  }
+  assertion (sans_enfant.pension = 790,59 €)
+  assertion (sans_enfant.majoration = 0 €)
+
+  définition trois_enfants égal à résultat de Fp_reversion.ReversionFp avec {
+    -- pension_defunt: 1 581,18 €
+    -- majoration_defunt: 158,12 €
+    -- traitement: Présent contenu 2 800 €
+    -- a_eleve_les_enfants: vrai
+    -- mariages: mariage
+  }
+  assertion (trois_enfants.pension = 790,59 €)
+  assertion (trois_enfants.majoration = 79,06 €)
+
+  définition non_eleves égal à résultat de Fp_reversion.ReversionFp avec {
+    -- pension_defunt: 1 581,18 €
+    -- majoration_defunt: 158,12 €
+    -- traitement: Présent contenu 2 800 €
+    -- a_eleve_les_enfants: faux
+    -- mariages: mariage
+  }
+  assertion (non_eleves.pension = 790,59 €)
+  assertion (non_eleves.majoration = 0 €)
+
+  définition limitee égal à résultat de Fp_reversion.ReversionFp avec {
+    -- pension_defunt: 1 500 €
+    -- majoration_defunt: 300 €
+    -- traitement: Présent contenu 1 700 €
+    -- a_eleve_les_enfants: vrai
+    -- mariages: mariage
+  }
+  assertion (limitee.pension = 708,33 €)
+  assertion (limitee.majoration = 141,67 €)
+
+  définition etat égal à résultat de Fp_reversion.ReversionFp avec {
+    -- pension_defunt: 1 500 €
+    -- majoration_defunt: 300 €
+    -- traitement: Absent
+    -- a_eleve_les_enfants: vrai
+    -- mariages: mariage
+  }
+  assertion (etat.pension = 750 €)
+  assertion (etat.majoration = 150 €)
+
+  définition limitee_non_eleves égal à résultat de Fp_reversion.ReversionFp avec {
+    -- pension_defunt: 1 500 €
+    -- majoration_defunt: 300 €
+    -- traitement: Présent contenu 1 700 €
+    -- a_eleve_les_enfants: faux
+    -- mariages: mariage
+  }
+  assertion (limitee_non_eleves.pension = 750 €)
+  assertion (limitee_non_eleves.majoration = 0 €)
+```
+
+## Cas 2 : deux ex-conjoints
+
+Mariages du 10 juin 1985 au 20 avril 1997, puis du 5 juillet 2000 au décès.
+
+- Du 10/6/1985 au 10/4/1997, 11 ans et 10 mois : **142 mois**, 143 le 10/5 seulement. Du
+  5/7/2000 au 5/11/2026, 26 ans et 4 mois : **316 mois**. Total : 458.
+- 790,59 × 142 / 458 = 245,12 € ; 790,59 × 316 / 458 = 545,47 €.
+- Un divorce le 10 avril 1997, au même quantième que le mariage : 142 mois encore.
+- La majoration pour enfants se partage aussi : 79,06 × 142 / 458 = **24,51 €**.
+
+**Exemple du service des retraites de l'État** (`retraitesdeletat.gouv.fr`, « La veuve, le
+veuf et les ex-conjoints », lu le 25/12/2026) : mariages du 12/1/1994 au 15/10/2002
+(105 mois) et du 25/5/2017 au 30/8/2024 (87 mois), pension annuelle de 12 600 € ; parts de
+3 445,31 et 2 854,69 € par an.
+
+**Mariages de moins d'un mois** : dix jours et vingt jours, zéro mois chacun ; partage égal,
+395,295 € arrondis à 395,30 €.
+
+**Deux mariages avec le même défunt** : ils s'ajoutent. Seul ayant droit, il reçoit tout.
+
+```catala-metadata
+déclaration mariage contenu Fp_reversion.Mariage
+  dépend de debut contenu date, fin contenu date, sien contenu booléen
+  égal à
+    Fp_reversion.Mariage {
+      -- debut: debut
+      -- fin: fin
+      -- est_celui_du_beneficiaire: sien
+    }
+
+#[test]
+déclaration champ d'application TestPartage:
+  résultat premier contenu argent
+  résultat second contenu argent
+  résultat meme_quantieme contenu argent
+  résultat avec_enfants contenu Fp_reversion.ReversionFp
+  résultat etat_b contenu argent
+  résultat etat_c contenu argent
+  résultat courts contenu argent
+  résultat remaries contenu argent
+
+déclaration champ d'application Part:
+  entrée pension_defunt contenu argent
+  entrée mariages contenu liste de Fp_reversion.Mariage
+  résultat pension contenu argent
+```
+
+```catala
+champ d'application Part:
+  définition pension égal à
+    (résultat de Fp_reversion.ReversionFp avec {
+       -- pension_defunt: pension_defunt
+       -- majoration_defunt: 0 €
+       -- traitement: Absent
+       -- a_eleve_les_enfants: faux
+       -- mariages: mariages
+     }).pension
+
+champ d'application TestPartage:
+  définition premier égal à
+    (résultat de Part avec {
+       -- pension_defunt: 1 581,18 €
+       -- mariages:
+         [ (mariage de |1985-06-10|, |1997-04-20|, vrai);
+           (mariage de |2000-07-05|, |2026-11-12|, faux) ]
+     }).pension
+  définition second égal à
+    (résultat de Part avec {
+       -- pension_defunt: 1 581,18 €
+       -- mariages:
+         [ (mariage de |1985-06-10|, |1997-04-20|, faux);
+           (mariage de |2000-07-05|, |2026-11-12|, vrai) ]
+     }).pension
+  assertion (premier = 245,12 €)
+  assertion (second = 545,47 €)
+
+  définition meme_quantieme égal à
+    (résultat de Part avec {
+       -- pension_defunt: 1 581,18 €
+       -- mariages:
+         [ (mariage de |1985-06-10|, |1997-04-10|, vrai);
+           (mariage de |2000-07-05|, |2026-11-12|, faux) ]
+     }).pension
+  assertion (meme_quantieme = 245,12 €)
+
+  définition avec_enfants égal à résultat de Fp_reversion.ReversionFp avec {
+    -- pension_defunt: 1 581,18 €
+    -- majoration_defunt: 158,12 €
+    -- traitement: Absent
+    -- a_eleve_les_enfants: vrai
+    -- mariages:
+      [ (mariage de |1985-06-10|, |1997-04-20|, vrai);
+        (mariage de |2000-07-05|, |2026-11-12|, faux) ]
+  }
+  assertion (avec_enfants.pension = 245,12 €)
+  assertion (avec_enfants.majoration = 24,51 €)
+
+  définition etat_b égal à
+    (résultat de Part avec {
+       -- pension_defunt: 12 600 €
+       -- mariages:
+         [ (mariage de |1994-01-12|, |2002-10-15|, vrai);
+           (mariage de |2017-05-25|, |2024-08-30|, faux) ]
+     }).pension
+  définition etat_c égal à
+    (résultat de Part avec {
+       -- pension_defunt: 12 600 €
+       -- mariages:
+         [ (mariage de |1994-01-12|, |2002-10-15|, faux);
+           (mariage de |2017-05-25|, |2024-08-30|, vrai) ]
+     }).pension
+  assertion (etat_b = 3 445,31 €)
+  assertion (etat_c = 2 854,69 €)
+
+  définition courts égal à
+    (résultat de Part avec {
+       -- pension_defunt: 1 581,18 €
+       -- mariages:
+         [ (mariage de |2010-03-01|, |2010-03-11|, vrai);
+           (mariage de |2026-10-23|, |2026-11-12|, faux) ]
+     }).pension
+  assertion (courts = 395,30 €)
+
+  définition remaries égal à
+    (résultat de Part avec {
+       -- pension_defunt: 1 581,18 €
+       -- mariages:
+         [ (mariage de |1985-06-10|, |1997-04-20|, vrai);
+           (mariage de |2000-07-05|, |2026-11-12|, vrai) ]
+     }).pension
+  assertion (remaries = 790,59 €)
+```
+
+## Cas 3 : condition de mariage
+
+Une seule des quatre suffit : 730 jours de services depuis le mariage, la mort en activité,
+un enfant, quatre ans de mariage. Aucune : pas de droit.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestConditionMariage:
+  résultat cas contenu liste de booléen
+
+déclaration champ d'application Condition:
+  entrée fin contenu date
+  entrée jours contenu entier
+  entrée enfant contenu booléen
+  entrée activite contenu booléen
+  résultat remplie contenu booléen
+```
+
+```catala
+champ d'application Condition:
+  définition remplie égal à
+    (résultat de Fp_reversion.ConditionMariage avec {
+       -- date_mariage: |2022-05-14|
+       -- date_fin: fin
+       -- jours_services_depuis_le_mariage: jours
+       -- enfant_issu_du_mariage: enfant
+       -- mort_en_activite: activite
+     }).remplie
+
+champ d'application TestConditionMariage:
+  définition cas égal à
+    [ (résultat de Condition avec {
+         -- fin: |2025-01-10| -- jours: 729 -- enfant: faux -- activite: faux }).remplie;
+      (résultat de Condition avec {
+         -- fin: |2025-01-10| -- jours: 730 -- enfant: faux -- activite: faux }).remplie;
+      (résultat de Condition avec {
+         -- fin: |2025-01-10| -- jours: 0 -- enfant: vrai -- activite: faux }).remplie;
+      (résultat de Condition avec {
+         -- fin: |2025-01-10| -- jours: 0 -- enfant: faux -- activite: vrai }).remplie;
+      (résultat de Condition avec {
+         -- fin: |2026-05-13| -- jours: 0 -- enfant: faux -- activite: faux }).remplie;
+      (résultat de Condition avec {
+         -- fin: |2026-05-14| -- jours: 0 -- enfant: faux -- activite: faux }).remplie ]
+  assertion (cas = [faux; vrai; vrai; vrai; faux; vrai])
+```
+
+## Cas 4 : réversion de la RAFP, rente ou capital
+
+- **Conjoint unique** : 12 572,30 × 50 % = 6 286,15 points ; × 0,05671 × 1,03 = 367,18 € par
+  an, au-dessus du seuil de 5 125 × 0,05671 = 290,64 €. Rente de **30,60 €** par mois.
+- **Deux ex-conjoints** : 6 286,15 × 142 / 458 = 1 948,98 points, 113,84 € par an ;
+  6 286,15 × 316 / 458 = 4 337,17 points, 253,34 € par an. Deux capitaux. Conjoints de 62 et
+  58 ans, conversion de 25,00 et 27,99 : **2 846,06 €** et **7 090,98 €**.
+- **Seuil** : 10 250 points sans majoration en donnent 5 125 : rente, 290,64 / 12 =
+  **24,22 €**. Avec 10 249,98 points : 5 124,99, capital à 27,99 : **8 134,96 €**. Le seuil
+  porte sur le montant : 9 800 points majorés de 1,08 en donnent 4 900, mais 4 900 × 0,05671
+  × 1,08 = 300,11 € par an, au-dessus de 290,64 € : rente de **25,01 €**.
+- **Décès à 55 ans, avant liquidation**, 6 000 points, majoration de l'âge légal, 64 ans
+  (cas 5), 1,08 : 3 000 points, 3 000 × 0,05671 × 1,08 = 183,74 € par an, capital de
+  183,7404 × 27,99 = **5 142,89 €**.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestReversionRafp:
+  interne unique contenu liste de Fp_reversion.Mariage
+  résultat rente contenu Fp_reversion.ReversionRafp
+  résultat premier contenu Fp_reversion.ReversionRafp
+  résultat second contenu Fp_reversion.ReversionRafp
+  résultat au_seuil contenu Fp_reversion.ReversionRafp
+  résultat seuil_en_montant contenu Fp_reversion.ReversionRafp
+  résultat sous_le_seuil contenu Fp_reversion.ReversionRafp
+  résultat fictive contenu Fp_reversion.ReversionRafp
+
+déclaration champ d'application Rafp:
+  entrée points contenu décimal
+  entrée majoration contenu décimal
+  entrée conversion contenu décimal
+  entrée mariages contenu liste de Fp_reversion.Mariage
+  résultat r contenu Fp_reversion.ReversionRafp
+```
+
+```catala
+champ d'application Rafp:
+  définition r égal à résultat de Fp_reversion.ReversionRafp avec {
+    -- points_defunt: points
+    -- majoration_age: majoration
+    -- valeur_service: 0,05671
+    -- coefficient_conversion: conversion
+    -- mariages: mariages
+  }
+
+champ d'application TestReversionRafp:
+  définition unique égal à [ (mariage de |2000-07-05|, |2026-11-12|, vrai) ]
+
+  définition rente égal à
+    (résultat de Rafp avec {
+       -- points: 12572,3 -- majoration: 1,03 -- conversion: 27,99 -- mariages: unique }).r
+  assertion (rente.points = 6286,15)
+  assertion (rente.en_rente)
+  assertion (rente.rente_mensuelle = 30,60 €)
+  assertion (rente.capital = 0 €)
+
+  définition premier égal à
+    (résultat de Rafp avec {
+       -- points: 12572,3 -- majoration: 1,03 -- conversion: 25,0
+       -- mariages:
+         [ (mariage de |1985-06-10|, |1997-04-20|, vrai);
+           (mariage de |2000-07-05|, |2026-11-12|, faux) ] }).r
+  assertion (premier.points = 1948,98)
+  assertion (non premier.en_rente)
+  assertion (premier.rente_mensuelle = 0 €)
+  assertion (premier.capital = 2 846,06 €)
+
+  définition second égal à
+    (résultat de Rafp avec {
+       -- points: 12572,3 -- majoration: 1,03 -- conversion: 27,99
+       -- mariages:
+         [ (mariage de |1985-06-10|, |1997-04-20|, faux);
+           (mariage de |2000-07-05|, |2026-11-12|, vrai) ] }).r
+  assertion (second.points = 4337,17)
+  assertion (second.capital = 7 090,98 €)
+
+  définition au_seuil égal à
+    (résultat de Rafp avec {
+       -- points: 10250,0 -- majoration: 1,0 -- conversion: 27,99 -- mariages: unique }).r
+  assertion (au_seuil.rente_mensuelle = 24,22 €)
+  assertion (au_seuil.capital = 0 €)
+
+  définition seuil_en_montant égal à
+    (résultat de Rafp avec {
+       -- points: 9800,0 -- majoration: 1,08 -- conversion: 27,99 -- mariages: unique }).r
+  assertion (seuil_en_montant.rente_mensuelle = 25,01 €)
+
+  définition sous_le_seuil égal à
+    (résultat de Rafp avec {
+       -- points: 10249,98 -- majoration: 1,0 -- conversion: 27,99 -- mariages: unique }).r
+  assertion (sous_le_seuil.rente_mensuelle = 0 €)
+  assertion (sous_le_seuil.capital = 8 134,96 €)
+
+  définition fictive égal à
+    (résultat de Rafp avec {
+       -- points: 6000,0 -- majoration: 1,08 -- conversion: 27,99 -- mariages: unique }).r
+  assertion (fictive.points = 3000,0)
+  assertion (fictive.capital = 5 142,89 €)
+```
+
+## Cas 5 : âge de la liquidation fictive
+
+- Né le 10 mai 1971, mort à 55 ans : l'âge légal, 64 ans, **le 10 mai 2035**.
+- Né le 20 novembre 1963, mort le 12 novembre 2028, à 64 ans, après l'âge légal de 62 ans et
+  9 mois : le jour du **décès**.
+- Réforme, âge légal relevé d'un an pour tous : le 10 mai 2036.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestLiquidationFictive:
+  résultat avant_l_age contenu date
+  résultat apres_l_age contenu date
+  résultat reforme contenu date
+```
+
+```catala
+champ d'application TestLiquidationFictive:
+  définition avant_l_age égal à
+    (résultat de Fp_reversion.LiquidationFictiveRafp avec {
+       -- date_naissance: |1971-05-10|
+       -- date_deces: |2026-11-12|
+       -- date_effet: |2026-12-01|
+     }).date_liquidation
+  assertion (avant_l_age = |2035-05-10|)
+  définition apres_l_age égal à
+    (résultat de Fp_reversion.LiquidationFictiveRafp avec {
+       -- date_naissance: |1963-11-20|
+       -- date_deces: |2028-11-12|
+       -- date_effet: |2028-12-01|
+     }).date_liquidation
+  assertion (apres_l_age = |2028-11-12|)
+  définition reforme égal à
+    (résultat de Fp_reversion.LiquidationFictiveRafp avec {
+       -- date_naissance: |1971-05-10|
+       -- date_deces: |2026-11-12|
+       -- date_effet: |2026-12-01|
+       -- decalage_age_ouverture_droits: 12 mois
+     }).date_liquidation
+  assertion (reforme = |2036-05-10|)
+```

@@ -1,4 +1,4 @@
-// Minimum contributif du régime général (J3, tâche 7).
+// Minimum contributif du régime général (J3, tâche 7 ; J4, tâche 8 : tous régimes).
 //
 // Les cas types sont ceux de legislation/regime_general/tests/test_rg_minimum.catala_fr
 // (calculs détaillés à la main dans ce fichier) : on vérifie ici que l'adaptateur donne
@@ -56,17 +56,45 @@ struct Cas {
     std::int32_t cotises = 172;
     std::int32_t enfants = 2;
     Date effet = date(2026, 1, 1);
+    std::int32_t requise = 172;
+    std::int32_t autres_regimes = 0;  ///< trimestres cotisés ailleurs, ajoutés aux deux durées
+    MontantsPensionRg publique{};
+    Cents rente{0};
 };
+
+/// Polypensionné des cas 12 à 17 : 92 trimestres au régime général, 80 dans la fonction
+/// publique.
+Cas polypensionne(MontantsPensionRg publique = {}, std::int32_t autres_regimes = 80) {
+    return {.pension = Cents{33'824},
+            .duree = 92,
+            .cotises = 92,
+            .effet = date(2026, 9, 1),
+            .requise = 170,
+            .autres_regimes = autres_regimes,
+            .publique = publique};
+}
+
+/// Pension publique : montant servi, base, surcote, minimum garanti.
+MontantsPensionRg publique(std::int64_t servie, std::int64_t base, std::int64_t surcote = 0, std::int64_t minimum = 0) {
+    return {Cents{servie}, Cents{base}, Cents{surcote}, Cents{base}, Cents{minimum}};
+}
 
 struct Lot {
     std::vector<PersonId> person;
     std::vector<Date> effet;
     std::vector<Cents> base;
     std::vector<Cents> complementaire;
+    std::vector<Cents> publique_servie;
+    std::vector<Cents> publique_base;
+    std::vector<Cents> publique_surcote;
+    std::vector<Cents> publique_minimum;
+    std::vector<Cents> rente;
     std::vector<Trimestres> decote;
     std::vector<Trimestres> duree;
+    std::vector<Trimestres> duree_tous_regimes;
     std::vector<Trimestres> requise;
     std::vector<Trimestres> cotises;
+    std::vector<Trimestres> cotises_tous_regimes;
     std::vector<NombreEnfants> enfants;
     std::vector<Cents> complement;
     std::vector<Cents> servi;
@@ -76,10 +104,17 @@ struct Lot {
         effet.push_back(c.effet);
         base.push_back(c.pension);
         complementaire.push_back(c.complementaire);
+        publique_servie.push_back(c.publique.total);
+        publique_base.push_back(c.publique.base);
+        publique_surcote.push_back(c.publique.surcote);
+        publique_minimum.push_back(c.publique.minimum);
+        rente.push_back(c.rente);
         decote.emplace_back(c.decote);
         duree.emplace_back(c.duree);
-        requise.emplace_back(172);
+        duree_tous_regimes.emplace_back(c.duree + c.autres_regimes);
+        requise.emplace_back(c.requise);
         cotises.emplace_back(c.cotises);
+        cotises_tous_regimes.emplace_back(c.cotises + c.autres_regimes);
         enfants.emplace_back(c.enfants);
         complement.emplace_back(-1);
         servi.emplace_back(-1);
@@ -88,7 +123,9 @@ struct Lot {
     template <class Backend>
     BatchResult run(const Backend& backend) {
         return backend.minimum_rg(
-            MinimumRgIn{person, effet, base, complementaire, decote, duree, requise, cotises, enfants},
+            MinimumRgIn{person, effet, base, complementaire, publique_servie, publique_base, publique_surcote,
+                        publique_minimum, rente, decote, duree, duree_tous_regimes, requise, cotises,
+                        cotises_tous_regimes, enfants},
             MinimumRgOut{complement, servi});
     }
 };
@@ -126,6 +163,68 @@ TEMPLATE_TEST_CASE("minimum contributif : cas types", "[fast][legislation]", Cat
     CHECK(lot.servi == std::vector<Cents>{Cents{20'394}, Cents{25'629}, Cents{35'930}, Cents{7'815}, Cents{7'891},
                                           Cents{0}, Cents{0}, Cents{22'433}, Cents{11'089}, Cents{0}, Cents{4'089},
                                           Cents{20'394}});
+}
+
+TEMPLATE_TEST_CASE("minimum contributif : cas types d'un polypensionné", "[fast][legislation]", CatalaBackend,
+                   NativeBackend) {
+    // Cas 12 à 17 : calculs dans test_rg_minimum.catala_fr, P8 dans docs/sources-J4.md, § 9.
+    const TestType backend{baremes()};
+    const MontantsPensionRg p8 = publique(100'588, 100'588);
+    const MontantsPensionRg minimum_garanti = publique(95'644, 67'059, 1'676, 26'909);
+    std::vector<std::pair<Cas, Cents>> cas{
+        {polypensionne(p8), Cents{10'077}},                                      // 12 : écrêté par la pension publique
+        {polypensionne(), Cents{14'526}},                                        // sans elle
+        {polypensionne(publique(96'138, 96'138)), Cents{14'526}},                // juste sous le plafond
+        {polypensionne({}, 78), Cents{15'095}},                                  // 13 : 170 tous régimes, puis 160
+        {polypensionne({}, 68), Cents{15'095}},
+        {polypensionne({}, 27), Cents{7'105}},  // 14, sur 170 : 119 cotisés ; 756,291 6 × 92 / 170 − 338,24
+        {polypensionne({}, 28), Cents{15'095}},                                  // 120
+        {polypensionne(publique(105'617, 100'588, 5'029)), Cents{10'077}},       // 15 : surcote publique
+        {polypensionne(minimum_garanti), Cents{14'526}},                         // 16 : minimum garanti
+    };
+    cas.emplace_back(polypensionne(p8), Cents{8'877});  // 12 : avec une rente RAFP
+    cas.back().first.rente = Cents{1'200};
+    cas.emplace_back(polypensionne(minimum_garanti), Cents{13'021});
+    cas.back().first.complementaire = Cents{2'000};
+    cas.emplace_back(polypensionne({}, 20), Cents{49'795});  // 13 : le régime général suffit
+    cas.back().first.duree = 170;
+    cas.back().first.autres_regimes = 28;
+    Lot lot;
+    LotMinimumRg faits;
+    for (const auto& [c, attendu] : cas) {
+        lot.add(c);
+        faits.ajouter(lot.person.back(), FaitsMinimumRg{.effet = c.effet,
+                                                        .pension_base = c.pension,
+                                                        .pension_complementaire = c.complementaire,
+                                                        .publique = c.publique,
+                                                        .rente_rafp = c.rente,
+                                                        .decote = Trimestres{c.decote},
+                                                        .duree_assurance = Trimestres{c.duree},
+                                                        .duree_tous_regimes = lot.duree_tous_regimes.back(),
+                                                        .duree_requise = Trimestres{c.requise},
+                                                        .cotises = Trimestres{c.cotises},
+                                                        .cotises_tous_regimes = lot.cotises_tous_regimes.back(),
+                                                        .enfants_eus = NombreEnfants{c.enfants}});
+    }
+    REQUIRE(lot.run(backend).has_value());
+    const ContexteRg ctx{LegislationBackendRef{backend}, reference_legislation().indices, test_parts_fp()};
+    REQUIRE(faits.executer(ctx).has_value());
+    for (std::size_t i = 0; i < cas.size(); ++i) {
+        INFO("cas de rang " << i);
+        CHECK(lot.complement[i] == cas[i].second);
+        CHECK(faits.complement(i) == cas[i].second);
+        CHECK(faits.complement_servi(i) == cas[i].second);
+    }
+    // Trois enfants : la majoration de la pension publique compte, sa surcote non.
+    Cas enfants = polypensionne(publique(116'179, 100'588, 5'029));
+    enfants.enfants = 3;
+    CHECK(complement(backend, enfants) == Cents{0});
+    enfants.publique = publique(69'300, 60'000, 3'000);
+    CHECK(complement(backend, enfants) == Cents{14'526});
+    ReformeRg r;
+    r.seuil_minimum_majore = Trimestres{100};
+    r.minimum_effet_a_partir_du = date(2026, 1, 1);
+    CHECK(complement(TestType{baremes(), r}, polypensionne({}, 27)) == Cents{15'095});
 }
 
 TEMPLATE_TEST_CASE("minimum contributif : leviers de réforme", "[fast][legislation]", CatalaBackend, NativeBackend) {
@@ -200,6 +299,162 @@ TEST_CASE("minimum contributif : revalorisé avec la pension", "[fast][legislati
     CHECK(lot.montants(1) == MontantsPensionRg{Cents{71'050}, Cents{71'050}, Cents{0}, Cents{71'050}, Cents{0}});
 }
 
+namespace {
+
+/// Emploi privé, puis public, jusqu'au départ.
+struct Parcours {
+    Date naissance;
+    int debut;           ///< 1er janvier, emploi privé
+    int recrutement;     ///< 1er janvier, emploi public
+    Date depart;
+    EpisodeState emploi_public;
+    Cents salaire_prive;
+    Cents salaire_public;
+    int chomage = 0;  ///< années de chômage indemnisé entre les deux
+};
+
+PersonId ajouter(Population& pop, const Parcours& c) {
+    const PersonId p = add_person(pop, add_household(pop), c.naissance);
+    const Date recrutement = date(c.recrutement, 1, 1);
+    const Date fin_du_prive = date(c.recrutement - c.chomage, 1, 1);
+    add_episode(pop, p, date(c.debut, 1, 1), fin_du_prive, EpisodeState::EmploymentPrivate, c.salaire_prive);
+    if (c.chomage > 0) {
+        add_episode(pop, p, fin_du_prive, recrutement, EpisodeState::UnemploymentCompensated, Cents{0});
+    }
+    add_episode(pop, p, recrutement, c.depart, c.emploi_public, c.salaire_public);
+    add_episode(pop, p, c.depart, std::nullopt, EpisodeState::Retirement, Cents{0});
+    return p;
+}
+
+/// Ligne de droit propre d'une personne. Regime::Sre : la pension publique, quel que soit le
+/// versant.
+PensionId ligne_de(const Population& pop, PersonId p, Regime regime) {
+    PensionId out = PensionId::invalid();
+    for (const PensionId k : pop.table<Pensions>().row_ids()) {
+        const Regime r = pop.get<pensions::Regime>()[k];
+        if (pop.get<pensions::Person>()[k] == p && pop.get<pensions::Kind>()[k] == PensionKind::DroitPropre &&
+            (r == regime || (is_public_base(r) && is_public_base(regime)))) {
+            CHECK_FALSE(out.is_valid());
+            out = k;
+        }
+    }
+    REQUIRE(out.is_valid());
+    return out;
+}
+
+}  // namespace
+
+TEMPLATE_TEST_CASE("minimum contributif : pensions du même jour, durées tous régimes et plafond",
+                   "[fast][legislation][fonction_publique]", TestLegislation, NativeTestLegislation) {
+    // Départs le 1/7/2019, services sédentaires : toutes les pensions prennent effet ce jour-là,
+    // RAFP comprise. Barèmes des hypothèses de test, constants avant 2020.
+    const TestType legislation;
+    const ContexteRg& ctx = legislation.context();
+    const BaremesRg b = *baremes_depuis_hypotheses(baremes(), *ctx.indices, Year{1910}, Year{2030});
+    const Date depart = date(2019, 7, 1);
+    const MinimumContributifDate m = *minimum_en_vigueur(b.minimum_contributif, depart);
+    const Cents plafond = *montant_en_vigueur(b.minimum_contributif_plafond, depart);
+    constexpr EpisodeState kFp = EpisodeState::EmploymentFpSedentaire;
+    constexpr Cents k7000{700'000};
+    Population pop{Year{2020}};
+    // Né le 10/1/1957, 167 trimestres requis (EAD-011). 24 ans dans le privé, 96 trimestres, puis 19 ans et
+    // demi de services, 78 trimestres : 174 tous régimes.
+    const PersonId ecrete = ajouter(pop, {date(1957, 1, 10), 1976, 2000, depart, kFp, k7000, Cents{1'500'000}});
+    // Le même, mieux payé : même minimum garanti, mais sa RAFP est une rente.
+    const PersonId rente = ajouter(pop, {date(1957, 1, 10), 1976, 2000, depart, kFp, k7000, Cents{3'450'000}});
+    // Le même, recruté en 2012 : 144 et 30 trimestres, loin du plafond.
+    const PersonId sous_plafond = ajouter(pop, {date(1957, 1, 10), 1976, 2012, depart, kFp, k7000, Cents{1'500'000}});
+    // Né le 10/1/1952, taux plein par l'âge, 167 trimestres requis. 40 trimestres dans le privé,
+    // 24 de chômage, 74 de services : 138 tous régimes, dont 114 cotisés.
+    const PersonId cotises_114 = ajouter(pop, {date(1952, 1, 10), 1985, 2001, depart, kFp, k7000, Cents{1'500'000}, 6});
+    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, ctx, DepartureParams{}, rng::Seed{0},
+                            rng::Replication{0});
+    REQUIRE(r.has_value());
+    CHECK(audit_legislation(*r, ctx).empty());
+
+    const auto euros = [](Cents c) { return static_cast<double>(c.value()); };
+    const auto base = [&](PersonId p) { return euros(r->get<pensions::BaseAmount>()[ligne_de(*r, p, Regime::Rg)]); };
+    const auto complement = [&](PersonId p) {
+        const PensionId rg = ligne_de(*r, p, Regime::Rg);
+        CHECK(r->get<pensions::Start>()[rg] == depart);
+        CHECK(r->get<pensions::BaseAmountTauxPlein>()[rg] == r->get<pensions::BaseAmount>()[rg]);
+        return euros(r->get<pensions::MinimumAmount>()[rg]);
+    };
+    const auto effet = [&](PersonId p, Regime regime) {
+        return euros(r->get<pensions::AmountAtStart>()[ligne_de(*r, p, regime)]);
+    };
+    // Pensions personnelles, sans complément ni surcote.
+    const auto total = [&](PersonId p) {
+        return base(p) + effet(p, Regime::Sre) + effet(p, Regime::AgircArrco) + effet(p, Regime::Rafp);
+    };
+    for (const PersonId p : {ecrete, rente}) {
+        // La pension publique est portée au minimum garanti.
+        CHECK(r->get<pensions::MinimumAmount>()[ligne_de(*r, p, Regime::Sre)] > Cents{0});
+        CHECK(complement(p) > 100.0);
+        CHECK(complement(p) < euros(m.majore) / 12.0 * 96.0 / 174.0 - base(p) - 100.0);
+        CHECK(std::abs(total(p) + complement(p) - euros(plafond)) <= 1.0);
+    }
+    CHECK(r->get<pensions::Capital>()[ligne_de(*r, ecrete, Regime::Rafp)] > Cents{0});  // hors du total
+    CHECK(effet(rente, Regime::Rafp) > 1'000.0);
+    CHECK(complement(rente) < complement(ecrete) - 1'000.0);
+
+    // Sous le plafond : 174 au dénominateur, non 167 ; montant simple sous 120 cotisés.
+    CHECK(std::abs(complement(sous_plafond) + base(sous_plafond) - euros(m.majore) / 12.0 * 144.0 / 174.0) <= 1.0);
+    CHECK(total(sous_plafond) + complement(sous_plafond) < euros(plafond));
+    CHECK(std::abs(complement(cotises_114) + base(cotises_114) - euros(m.simple) / 12.0 * 64.0 / 167.0) <= 1.0);
+    CHECK(total(cotises_114) + complement(cotises_114) < euros(plafond));
+}
+
+TEMPLATE_TEST_CASE("minimum contributif : pension publique servie depuis dix ans",
+                   "[fast][legislation][fonction_publique][effet_rg]", TestLegislation,
+                   NativeTestLegislation) {
+    // Né le 15/3/1962, agent actif parti le 1/4/2019, à 57 ans. Privé de 1980 à 1989, puis
+    // 29 ans et 3 mois de services : 157 trimestres pour 169 requis. La pension du régime
+    // général attend 67 ans, le 1/4/2029. La RAFP, une rente, a pris effet le 1/10/2024.
+    const TestType legislation;
+    const ContexteRg& ctx = legislation.context();
+    const BaremesRg b = *baremes_depuis_hypotheses(baremes(), *ctx.indices, Year{1910}, Year{2035});
+    const Date effet = date(2029, 4, 1);
+    const MinimumContributifDate m = *minimum_en_vigueur(b.minimum_contributif, effet);
+    const Cents plafond = *montant_en_vigueur(b.minimum_contributif_plafond, effet);
+    Population pop{Year{2020}};
+    const PersonId p = ajouter(pop, {date(1962, 3, 15), 1980, 1990, date(2019, 4, 1), EpisodeState::EmploymentFpActive,
+                                     Cents{700'000}, Cents{3'750'000}});
+    auto rejouee = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, ctx, DepartureParams{}, rng::Seed{0},
+                                  rng::Replication{0});
+    REQUIRE(rejouee.has_value());
+    Population& r = *rejouee;
+    const EngineParams params = quiet_params();  // doit survivre au scheduler
+    const auto simuler = [&](int derniere) {
+        const AnnualScheduler scheduler = make_annual_scheduler(params, ctx);
+        const auto s = simulate(r, scheduler, SimulationOptions{.seed = rng::Seed{1}, .last_year = Year{derniere}});
+        REQUIRE(s.has_value());
+    };
+    simuler(2028);
+    // Pensions servies en 2029, donc le mois de l'effet au régime général.
+    const auto servie = [&](Regime regime) { return r.get<pensions::MonthlyAmount>()[ligne_de(r, p, regime)]; };
+    const Cents publique = servie(Regime::Sre);
+    const Cents rafp = servie(Regime::Rafp);
+    CHECK(rafp > Cents{1'000});
+    CHECK(publique > r.get<pensions::AmountAtStart>()[ligne_de(r, p, Regime::Sre)] + Cents{10'000});
+    simuler(2030);
+    CHECK(audit_legislation(r, ctx).empty());
+
+    const PensionId rg = ligne_de(r, p, Regime::Rg);
+    const PensionId aa = ligne_de(r, p, Regime::AgircArrco);
+    REQUIRE(r.get<pensions::Start>()[rg] == effet);
+    // Montants à l'effet : la ligne a été revalorisée deux fois depuis.
+    const double hausse = ctx.indices->prix(Year{2030}) / ctx.indices->prix(Year{2028});
+    const double base = static_cast<double>(r.get<pensions::BaseAmount>()[rg].value()) / hausse;
+    const double complement = static_cast<double>(r.get<pensions::MinimumAmount>()[rg].value()) / hausse;
+    const double theorique = static_cast<double>(m.majore.value()) / 12.0 * 40.0 / 169.0 - base;
+    INFO("base " << base << ", complément " << complement << ", théorique " << theorique);
+    CHECK(complement > 100.0);
+    CHECK(complement < theorique - 100.0);
+    const Cents autres = r.get<pensions::AmountAtStart>()[aa] + publique + rafp;
+    CHECK(std::abs(base + complement + static_cast<double>((autres - plafond).value())) < 3.0);
+}
+
 TEST_CASE("minimum contributif : de la carrière à la pension", "[fast][legislation]") {
     // Quatre départs au 1er juillet 2019, à 62 ans, avec ou sans la durée requise. Barèmes
     // des hypothèses de test, constants avant 2020.
@@ -241,7 +496,7 @@ TEST_CASE("minimum contributif : de la carrière à la pension", "[fast][legisla
 
     // Carrière complète et cotisée : portée au montant majoré, avant la surcote, qui se
     // calcule sur la pension et s'ajoute. La complémentaire laisse le total
-    // sous le plafond, et l'emploi public, sans points, donne le même complément.
+    // sous le plafond.
     const PensionId pm = *ligne(modeste, Regime::Rg);
     const Cents cible{std::llround(static_cast<double>(m.majore.value()) / 12.0)};
     CHECK(base[pm] < cible);
@@ -252,9 +507,16 @@ TEST_CASE("minimum contributif : de la carrière à la pension", "[fast][legisla
     const PensionId am = *ligne(modeste, Regime::AgircArrco);
     CHECK(servi[pm] + servi[am] < plafond);
     CHECK(complement[am] == Cents{0});
-    const PensionId pp = *ligne(publique, Regime::Rg);
+    // Une carrière publique ne donne ni pension du régime général, donc ni ce minimum, ni
+    // points. Il ouvre le minimum garanti : 174 trimestres de services, le montant plein,
+    // 16 396,19 € en 2026, soit 15 219,93 € jusqu'en 2020 : 1 268,33 € par mois.
+    CHECK_FALSE(ligne(publique, Regime::Rg).has_value());
     CHECK_FALSE(ligne(publique, Regime::AgircArrco).has_value());
-    CHECK(complement[pp] == complement[pm]);
+    const std::optional<PensionId> sre = ligne(publique, Regime::Sre);
+    const PensionId pp = sre ? *sre : *ligne(publique, Regime::Cnracl);
+    CHECK(servi[pp] == Cents{126'833});
+    CHECK(complement[pp] > Cents{0});
+    CHECK(base[pp] + surcote[pp] + complement[pp] == servi[pp]);
 
     // Au-dessus du minimum : pension calculée, au centime.
     const PensionId pa = *ligne(aisee, Regime::Rg);

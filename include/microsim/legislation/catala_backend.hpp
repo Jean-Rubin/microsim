@@ -1,9 +1,9 @@
 #pragma once
 
 // Backend Catala de la législation (SPEC.md § 7.3) : le régime général simplifié
-// de legislation/regime_general/, l'Agirc-Arrco de legislation/agirc_arrco/ et l'ASPA de
-// legislation/commun/, compilés en C. Rien de propre à Catala dans cet
-// en-tête : les conversions vivent dans src/legislation/.
+// de legislation/regime_general/, l'Agirc-Arrco de legislation/agirc_arrco/, la fonction
+// publique de legislation/fonction_publique/ et l'ASPA de legislation/commun/, compilés en C.
+// Rien de propre à Catala dans cet en-tête : les conversions vivent dans src/legislation/.
 
 #include "microsim/legislation/backend.hpp"
 #include "microsim/legislation/baremes_rg.hpp"
@@ -15,11 +15,12 @@ namespace microsim::legislation {
 class CatalaBackend {
 public:
     explicit CatalaBackend(BaremesRg baremes, ReformeRg reforme = {}, ReformeAgircArrco reforme_aa = {},
-                           ReformeAspa reforme_aspa = {}) noexcept
+                           ReformeAspa reforme_aspa = {}, ReformeFp reforme_fp = {}) noexcept
         : baremes_{std::move(baremes)},
           reforme_{std::move(reforme)},
           reforme_aa_{reforme_aa},
-          reforme_aspa_{reforme_aspa} {}
+          reforme_aspa_{reforme_aspa},
+          reforme_fp_{reforme_fp} {}
 
     /// Acquisition de l'année `annee` (R. 351-9, R. 351-12, R. 351-29 CSS) avec le
     /// PASS et le SMIC horaire au 1er janvier de cette année. Année absente des
@@ -32,6 +33,39 @@ public:
     /// des barèmes : toutes les lignes échouent avec MissingBareme.
     [[nodiscard]] BatchResult acquisition_agirc_arrco(Year annee, const AcquisitionAgircArrcoIn& in,
                                                       const AcquisitionAgircArrcoOut& out) const;
+
+    /// Trimestres de services de l'année dans la fonction publique (R. 26 et R. 26 bis du
+    /// CPCMR ; catala_fonction_publique.cpp). Aucun barème.
+    [[nodiscard]] BatchResult acquisition_fp(Year annee, const AcquisitionFpIn& in, const AcquisitionFpOut& out) const;
+    /// Coordination de la fonction publique et du régime général (catala_coordination.cpp).
+    /// Le rétablissement lit le plafond de l'année de chaque ligne ; absent : MissingBareme.
+    [[nodiscard]] BatchResult droit_pension_fp(const DroitPensionFpIn& in, const DroitPensionFpOut& out) const;
+    [[nodiscard]] BatchResult retablissement_rg(const RetablissementRgIn& in, const RetablissementRgOut& out) const;
+    [[nodiscard]] BatchResult enfants_fp(const EnfantsFpIn& in, const EnfantsFpOut& out) const;
+    /// Pension publique à la date d'effet de chaque ligne, avec le barème de sa génération
+    /// (catala_liquidation_fp.cpp). Si la pension ne suit pas la cessation des services, le
+    /// traitement est revalorisé avec la table de coefficients de la date d'effet ; année ou
+    /// table absente : MissingBareme pour cette personne.
+    [[nodiscard]] BatchResult liquidation_fp(const LiquidationFpIn& in, const LiquidationFpOut& out) const;
+
+    /// RAFP (catala_rafp.cpp). Les points et les rentes d'une année sont au barème de son 1er
+    /// janvier ; valeur absente : toutes les lignes échouent avec MissingBareme. La liquidation
+    /// lit les valeurs et les coefficients de la date d'effet de chaque ligne.
+    [[nodiscard]] BatchResult acquisition_rafp(Year annee, const AcquisitionRafpIn& in,
+                                               const AcquisitionRafpOut& out) const;
+    [[nodiscard]] BatchResult liquidation_rafp(const LiquidationRafpIn& in, const LiquidationRafpOut& out) const;
+    [[nodiscard]] BatchResult service_rafp(Year annee, const ServiceRafpIn& in, const ServiceRafpOut& out) const;
+
+    /// Réversion de la fonction publique et de la RAFP (catala_reversion_fp.cpp). Seule la RAFP
+    /// lit des barèmes, à la date d'effet de chaque ligne ; valeur absente : MissingBareme.
+    [[nodiscard]] BatchResult condition_mariage_fp(const ConditionMariageFpIn& in,
+                                                   const ConditionMariageFpOut& out) const;
+    [[nodiscard]] BatchResult reversion_fp(const ReversionFpIn& in, const ReversionFpOut& out) const;
+    [[nodiscard]] BatchResult reversion_rafp(const ReversionRafpIn& in, const ReversionRafpOut& out) const;
+
+    /// Valeur d'achat du point de l'année `annee`, levier de réforme compris ; calculée une
+    /// fois par lot d'acquisition. Valeur absente des barèmes : MissingBareme.
+    [[nodiscard]] std::expected<ValeurPoint, LegislationError> valeur_achat_appliquee(Year annee) const;
 
     /// Coefficient d'anticipation et points de majoration à la date d'effet de chaque ligne
     /// (ANI, art. 84, 85, 93 et 94), avec la valeur du point et le plafond en vigueur ce
@@ -74,12 +108,14 @@ public:
     [[nodiscard]] const ReformeRg& reforme() const noexcept { return reforme_; }
     [[nodiscard]] const ReformeAgircArrco& reforme_agirc_arrco() const noexcept { return reforme_aa_; }
     [[nodiscard]] const ReformeAspa& reforme_aspa() const noexcept { return reforme_aspa_; }
+    [[nodiscard]] const ReformeFp& reforme_fp() const noexcept { return reforme_fp_; }
 
 private:
     BaremesRg baremes_;
     ReformeRg reforme_;
     ReformeAgircArrco reforme_aa_;
     ReformeAspa reforme_aspa_;
+    ReformeFp reforme_fp_;
 };
 
 static_assert(LegislationBackend<CatalaBackend>);

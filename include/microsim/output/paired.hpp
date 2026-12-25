@@ -24,13 +24,18 @@
 //     est postérieur ou égal à la date d'effet et antérieur au décès, le montant
 //     mensuel en vigueur pendant l'année (revalorisé au 1er janvier) ; arrondi
 //     après conversion, une fois par (pension, année) ;
-//   - réversion du régime général cumulée, à part : mensualités de l'année, que la
-//     législation compte dans droits_reversion::ServiAnnee, converties et arrondies de même ;
-//   - Agirc-Arrco, droit propre et réversion, à part aussi : comme la pension cumulée, et
-//     jusqu'à l'extinction d'une réversion par un remariage ;
+//   - un cumul par régime (général, Agirc-Arrco, SRE, CNRACL, RAFP), droit propre et
+//     réversion séparés ;
+//   - réversion cumulée du régime général, de la fonction publique et de la RAFP : mensualités
+//     de l'année, que la législation compte dans droits_reversion::ServiAnnee, converties et
+//     arrondies de même ; celle de l'Agirc-Arrco, comme la pension cumulée, jusqu'à son
+//     extinction par un remariage ;
 //   - ASPA cumulée : montant fixé au 1er janvier, dû pour chaque mois de l'année jusqu'au
 //     décès ;
-//   - total : somme des cinq. Son écart est le gain net de la réforme ;
+//   - total : somme des cumuls des cinq régimes et de l'ASPA. Son écart est le gain net de la
+//     réforme ;
+//   - capitaux de la RAFP (droit propre et réversion) : à part, dans aucun total. Un versement
+//     unique n'est pas une pension ;
 //   - jours d'emploi : jours en emploi salarié (privé ou public) du bilan, sur
 //     [1/1/T0, 1/1/(dernière année + 1)).
 
@@ -76,6 +81,42 @@ struct CareerWindow {
 [[nodiscard]] std::vector<std::optional<Decile>> career_deciles(const Population& pop, Year t0, Year last_year,
                                                                 CareerWindow window = {});
 
+/// Montants servis sur l'horizon, en euros constants.
+struct Servi {
+    Cents pension{0};           ///< régime général, droit propre
+    Cents reversion{0};         ///< régime général
+    Cents aa_pension{0};        ///< Agirc-Arrco, droit propre
+    Cents aa_reversion{0};
+    Cents sre_pension{0};       ///< fonction publique de l'État, droit propre
+    Cents sre_reversion{0};
+    Cents cnracl_pension{0};    ///< fonctions publiques territoriale et hospitalière, droit propre
+    Cents cnracl_reversion{0};
+    Cents rafp_pension{0};      ///< rentes de la RAFP, droit propre
+    Cents rafp_reversion{0};    ///< rentes de la RAFP
+    Cents aspa{0};
+    Cents rafp_capital{0};      ///< capitaux de la RAFP, droit propre et réversion : hors du total
+
+    /// Toutes les pensions, et l'ASPA.
+    [[nodiscard]] constexpr Cents total() const noexcept {
+        return pension + reversion + aa_pension + aa_reversion + sre_pension + sre_reversion + cnracl_pension +
+               cnracl_reversion + rafp_pension + rafp_reversion + aspa;
+    }
+    friend bool operator==(const Servi&, const Servi&) = default;
+};
+
+/// Champ de Servi où va une pension : un par régime et par type.
+[[nodiscard]] constexpr Cents Servi::* cumul_de(Regime regime, PensionKind kind) noexcept {
+    const bool propre = kind == PensionKind::DroitPropre;
+    switch (regime) {
+        case Regime::Rg: return propre ? &Servi::pension : &Servi::reversion;
+        case Regime::AgircArrco: return propre ? &Servi::aa_pension : &Servi::aa_reversion;
+        case Regime::Sre: return propre ? &Servi::sre_pension : &Servi::sre_reversion;
+        case Regime::Cnracl: return propre ? &Servi::cnracl_pension : &Servi::cnracl_reversion;
+        case Regime::Rafp: return propre ? &Servi::rafp_pension : &Servi::rafp_reversion;
+    }
+    return nullptr;
+}
+
 /// Pensions et allocations servies depuis T0, cumulées par personne, en euros constants.
 /// Appeler before_year(pop) avant de simuler l'année y, after_year(pop, y) après.
 class PensionCumul {
@@ -85,27 +126,20 @@ public:
     /// Instantané des montants en vigueur pendant l'année qui commence.
     void before_year(const Population& pop);
     /// Ajoute les mois servis en y : montant de l'instantané pour les pensions
-    /// antérieures à y, montant à la date d'effet pour celles prises en y.
+    /// antérieures à y, montant à la date d'effet pour celles prises en y. Un capital
+    /// de la RAFP compte une fois, l'année de son effet.
     void after_year(const Population& pop, Year y);
 
-    /// Droit propre du régime général, cumul par personne (indexé par PersonId ; une
-    /// personne absente vaut 0). Les suivants sont indexés de même.
-    [[nodiscard]] std::span<const Cents> by_person() const noexcept { return by_person_; }
-    /// Réversion du régime général.
-    [[nodiscard]] std::span<const Cents> reversions() const noexcept { return reversions_; }
-    [[nodiscard]] std::span<const Cents> aa_pensions() const noexcept { return aa_pensions_; }
-    [[nodiscard]] std::span<const Cents> aa_reversions() const noexcept { return aa_reversions_; }
-    [[nodiscard]] std::span<const Cents> aspa() const noexcept { return aspa_; }
+    /// Cumul d'une personne ; nul si elle est absente.
+    [[nodiscard]] Servi de(PersonId p) const noexcept {
+        return p.value() < servi_.size() ? servi_[p.value()] : Servi{};
+    }
 
 private:
     const macro::IndicesMacro* indices_;
     std::vector<Cents> snapshot_;       ///< Pensions
     std::vector<Cents> snapshot_aspa_;  ///< Allocations
-    std::vector<Cents> by_person_;
-    std::vector<Cents> reversions_;
-    std::vector<Cents> aa_pensions_;
-    std::vector<Cents> aa_reversions_;
-    std::vector<Cents> aspa_;
+    std::vector<Servi> servi_;          ///< indexé par PersonId
 };
 
 /// Simule les années de pop.first_unsimulated_year() à options.last_year, une à
@@ -147,18 +181,26 @@ enum class Link : std::uint8_t {
     Reversion,  ///< par la réversion, et peut-être aussi par l'ASPA
 };
 
-/// Montants servis sur l'horizon, en euros constants.
-struct Servi {
-    Cents pension{0};       ///< régime général, droit propre
-    Cents reversion{0};     ///< régime général
-    Cents aa_pension{0};    ///< Agirc-Arrco, droit propre
-    Cents aa_reversion{0};
-    Cents aspa{0};
+/// Pensions mensuelles de droit propre à leur date d'effet, en euros constants ; absente :
+/// pension non ouverte. Une prestation de la RAFP versée en capital n'en est pas une.
+struct Liquidation {
+    std::optional<Cents> rg;
+    std::optional<Cents> aa;
+    std::optional<Cents> sre;
+    std::optional<Cents> cnracl;
+    std::optional<Cents> rafp;
 
-    [[nodiscard]] constexpr Cents total() const noexcept {
-        return pension + reversion + aa_pension + aa_reversion + aspa;
+    /// Somme des pensions ouvertes, chacune à sa date ; absente s'il n'y en a aucune.
+    [[nodiscard]] constexpr std::optional<Cents> total() const noexcept {
+        std::optional<Cents> t;
+        for (const std::optional<Cents>& x : {rg, aa, sre, cnracl, rafp}) {
+            if (x) {
+                t = t.value_or(Cents{0}) + *x;
+            }
+        }
+        return t;
     }
-    friend bool operator==(const Servi&, const Servi&) = default;
+    friend bool operator==(const Liquidation&, const Liquidation&) = default;
 };
 
 struct PairedPerson {
@@ -172,8 +214,10 @@ struct PairedPerson {
 
     std::optional<Date> departure_ref;  ///< premier épisode Retirement
     std::optional<Date> departure_reform;
-    std::optional<Cents> pension_liq_ref;  ///< montant à la date d'effet, euros constants
-    std::optional<Cents> pension_liq_reform;
+    std::optional<Date> effet_rg_ref;  ///< effet de la pension propre du régime général, au départ ou après
+    std::optional<Date> effet_rg_reform;
+    Liquidation liq_ref;
+    Liquidation liq_reform;
     Servi servi_ref;
     Servi servi_reform;
     Jours emploi_ref{0};
@@ -193,16 +237,27 @@ struct PairedPerson {
 ///     encore liquidée à cette date si la personne y vit encore (minimum contributif) ;
 ///   - titulaire d'un droit à réversion qui n'est pas ouvert avant `reversion_from` : ouvert
 ///     à compter de cette date, ou jamais, si la personne y vit encore ;
+///   - titulaire d'une pension propre de la fonction publique (SRE, CNRACL) prenant effet à
+///     compter de `publique_from`. Aucune date de départ ne lisant un montant, la référence dit
+///     exactement qui en a une. Son minimum contributif, qui lit la pension publique dans son
+///     plafond, est celui de la même personne : il ne lie personne d'autre ;
 ///   - en âge d'être examiné pour l'ASPA à un 1er janvier, à compter de `aspa_from`.
 /// « Vit encore » : le jour du décès compris, comme legislation::vivant_le.
 ///
 /// **Lié par la réversion** : la réversion du régime général (legislation/reversion_rg.cpp)
-/// lit la pension propre de trois personnes : le bénéficiaire, l'assuré décédé, et le
-/// partenaire à la date du calcul, marié ou non. La réversion Agirc-Arrco lit celle du
-/// défunt. Est donc liée une personne qui a un droit à réversion si l'assuré est né à compter
-/// de `born_from`, ou si un partenaire est concerné par sa pension propre, dans une union
-/// qui n'est pas close au premier jour du mois suivant le décès. L'assuré ne lie pas par
-/// `pension_from` : la réversion se calcule sur sa pension avant minimum contributif.
+/// lit les pensions propres, tous régimes, de trois personnes : le bénéficiaire, l'assuré
+/// décédé, et le partenaire à la date du calcul, marié ou non. Elle lit aussi les réversions de la
+/// fonction publique et de la RAFP du bénéficiaire, qui ne lisent, comme celle de l'Agirc-Arrco,
+/// que les droits de leur défunt. Est donc liée une personne qui a un droit à réversion si
+/// l'assuré est né à compter de `born_from`, ou si un partenaire est concerné par sa pension
+/// propre, dans une union qui n'est pas close au premier jour du mois suivant le décès ; et tout
+/// ancien époux d'un défunt né à compter de `born_from`, car la réforme peut créer un droit au
+/// titre de la RAFP, et changer ainsi les ressources d'une réversion due à un autre défunt.
+/// De même pour l'ancien époux d'un défunt visé par `publique_from`, dont la réversion publique
+/// est la moitié : pension propre à compter de cette date, ou mort sans pension publique, avec
+/// des services, et une réversion due à compter de cette date (L. 38 CPCMR).
+/// L'assuré ne lie pas par `pension_from` : la réversion se calcule sur sa pension avant minimum
+/// contributif.
 ///
 /// **Lié par l'ASPA** : l'allocation (legislation/module_aspa.hpp) lit toutes les pensions du
 /// partenaire, réversions comprises. Est liée une personne qui, un 1er janvier à compter de
@@ -215,10 +270,11 @@ struct PairedPerson {
 /// pour calculer une réversion (EAD-028). Si une règle se met à le faire, il faut fermer la
 /// relation de proche en proche.
 struct ReformScope {
-    std::optional<Date> born_from;       ///< absente : personne à ce titre, comme les trois suivantes
+    std::optional<Date> born_from;       ///< absente : personne à ce titre, comme les quatre suivantes
     std::optional<Date> pension_from;
     std::optional<Date> reversion_from;
     std::optional<Date> aspa_from;
+    std::optional<Date> publique_from;
     std::optional<Date> effect_from;  ///< rien ne change avant cette date ; absente : inconnue
 };
 
@@ -228,12 +284,14 @@ struct ReformScope {
 /// l'Agirc-Arrco.
 [[nodiscard]] ReformScope reform_scope(const legislation::ReformeRg& reform,
                                        const legislation::ReformeAgircArrco& agirc_arrco = {},
-                                       const legislation::ReformeAspa& aspa = {});
+                                       const legislation::ReformeAspa& aspa = {},
+                                       const legislation::ReformeFp& publique = {});
 
 struct PairingSpec {
     Year t0;
     Year last_year;
     ReformScope scope;
+    /// Depuis l'année d'effet de la plus ancienne pension propre (Liquidation).
     const macro::IndicesMacro* indices = nullptr;
 };
 
@@ -280,19 +338,28 @@ enum class Indicator : std::uint8_t {
     PensionCumul,        ///< régime général, droit propre, cumul par tête, centimes d'euros constants
     JoursEmploi,         ///< jours d'emploi par tête
     AgeDepartureMonths,  ///< âge au départ en mois, parmi les partants du scénario
-    PensionLiq,          ///< pension à la liquidation, centimes constants, parmi les partants
+    PensionLiq,          ///< pension RG à la liquidation, centimes constants, parmi ceux qui en ont une
     ReversionCumul,      ///< régime général ; comme PensionCumul, de même que les suivants
     AaPensionCumul,      ///< Agirc-Arrco, droit propre
     AaReversionCumul,
+    SrePensionCumul,     ///< fonction publique de l'État, droit propre
+    SreReversionCumul,
+    CnraclPensionCumul,  ///< fonctions publiques territoriale et hospitalière, droit propre
+    CnraclReversionCumul,
+    RafpPensionCumul,    ///< rentes de la RAFP, droit propre
+    RafpReversionCumul,
     AspaCumul,
-    TotalCumul,          ///< somme des cinq cumuls : son écart est le gain net
+    TotalCumul,          ///< somme des cumuls des cinq régimes et de l'ASPA : son écart est le gain net
+    RafpCapitalCumul,    ///< à part, hors du total
+    TotalPensionLiq,     ///< pensions propres de tous régimes à leur effet, parmi ceux qui en ont une
 };
-inline constexpr std::size_t kIndicatorCount = 9;
+inline constexpr std::size_t kIndicatorCount = 17;
 
 [[nodiscard]] std::string_view indicator_name(Indicator i) noexcept;
 
 /// Moyennes d'une génération, ou d'un sexe dans une génération, dans une réplication. Indicateurs conditionnels
-/// (âge au départ, pension à la liquidation) absents si le scénario n'a aucun partant.
+/// absents si le scénario n'a aucun partant (âge au départ), aucune pension du régime général
+/// (pension_liq) ou aucune pension propre (total_pension_liq).
 struct GenerationMeans {
     Year generation;
     std::optional<Sex> sex;  ///< absent : les deux sexes ensemble

@@ -151,6 +151,7 @@ struct Carrieres {
     std::vector<Cents> salaire;
     std::vector<Trimestres> cotises;
     std::vector<Trimestres> assimiles;
+    std::vector<Trimestres> autres;
 
     void personne(Date e) {
         person.push_back(PersonId{static_cast<PersonId::rep>(person.size())});
@@ -162,10 +163,11 @@ struct Carrieres {
         salaire.emplace_back(cents);
         cotises.emplace_back(cot);
         assimiles.emplace_back(assim);
+        autres.emplace_back(0);
         ++offsets.back();
     }
     [[nodiscard]] CarriereRg view() const {
-        return CarriereRg{offsets, annee, salaire, cotises, assimiles};
+        return CarriereRg{offsets, annee, salaire, cotises, assimiles, autres};
     }
 };
 

@@ -19,16 +19,18 @@
 namespace microsim::testing {
 
 struct PersonRecord {
-    std::tuple<Sex, Diploma, Date, std::optional<Date>, HouseholdId, std::optional<Date>, std::optional<Date>>
+    std::tuple<Sex, Diploma, Date, std::optional<Date>, HouseholdId, std::optional<Date>, std::optional<Date>,
+               std::optional<Date>, std::optional<VersantFp>>
         person;
     std::vector<std::tuple<Date, std::optional<Date>, EpisodeState, Cents>> episodes;
     std::vector<std::tuple<Year, Cents, Trimestres, Trimestres>> droits;
     std::vector<std::tuple<Year, CentiPoints, CentiPoints>> points;
+    std::vector<std::tuple<Year, Cents, Jours, Jours, Trimestres, CentiPoints>> services_fp;
     std::vector<std::tuple<Regime, PensionKind, PersonId, Date, Cents, Cents, Cents, Cents, Cents, Cents, CentiPoints,
-                           Taux, CentiPoints, std::optional<Date>>>
+                           Taux, CentiPoints, Cents, std::optional<Date>>>
         pensions;
-    std::vector<std::tuple<PersonId, EtatDroitReversion, std::optional<Date>, std::optional<Date>, NombreEnfants,
-                           Trimestres, Cents, Cents, Cents, Cents, Cents>>
+    std::vector<std::tuple<PersonId, Regime, EtatDroitReversion, std::optional<Date>, std::optional<Date>,
+                           NombreEnfants, Trimestres, Cents, Cents, Cents, Cents, Cents, Cents>>
         droits_reversion;
     std::vector<std::tuple<Date, std::optional<Date>, Cents>> allocations;
     std::vector<std::tuple<Year, LegislationCall, legislation::LegislationError>> legislation_log;
@@ -44,7 +46,8 @@ inline std::vector<PersonRecord> person_records(const Population& pop) {
         out[p.value()].person = {pop.get<persons::Sex>()[p],       pop.get<persons::Diploma>()[p],
                                  pop.get<persons::BirthDate>()[p], pop.get<persons::DeathDate>()[p],
                                  pop.get<persons::Household>()[p], pop.get<persons::PlannedRetirement>()[p],
-                                 pop.get<persons::SearchSince>()[p]};
+                                 pop.get<persons::PlannedEffetRg>()[p], pop.get<persons::SearchSince>()[p],
+                                 pop.get<persons::Versant>()[p]};
     }
     for (const EpisodeId e : pop.table<Episodes>().row_ids()) {
         out[pop.get<episodes::Person>()[e].value()].episodes.emplace_back(
@@ -61,6 +64,13 @@ inline std::vector<PersonRecord> person_records(const Population& pop) {
         out[pop.get<aa::Person>()[d].value()].points.emplace_back(
             pop.get<aa::Year>()[d], pop.get<aa::PointsTranche1>()[d], pop.get<aa::PointsTranche2>()[d]);
     }
+    for (const DroitsFpId d : pop.table<DroitsFp>().row_ids()) {
+        namespace fp = microsim::droits_fp;
+        out[pop.get<fp::Person>()[d].value()].services_fp.emplace_back(
+            pop.get<fp::Year>()[d], pop.get<fp::Traitement>()[d], pop.get<fp::JoursSedentaires>()[d],
+            pop.get<fp::JoursActifs>()[d], pop.get<fp::Trimestres>()[d],
+            pop.get<fp::PointsRafp>()[d]);
+    }
     for (const PensionId r : pop.table<Pensions>().row_ids()) {
         out[pop.get<pensions::Person>()[r].value()].pensions.emplace_back(
             pop.get<pensions::Regime>()[r], pop.get<pensions::Kind>()[r], pop.get<pensions::Origin>()[r],
@@ -69,15 +79,15 @@ inline std::vector<PersonRecord> person_records(const Population& pop) {
             pop.get<pensions::SurcoteAmount>()[r], pop.get<pensions::BaseAmountTauxPlein>()[r],
             pop.get<pensions::MinimumAmount>()[r],
             pop.get<pensions::Points>()[r], pop.get<pensions::Coefficient>()[r], pop.get<pensions::PointsMajoration>()[r],
-            pop.get<pensions::End>()[r]);
+            pop.get<pensions::Capital>()[r], pop.get<pensions::End>()[r]);
     }
     for (const DroitsReversionId r : pop.table<DroitsReversion>().row_ids()) {
         namespace dv = microsim::droits_reversion;
         out[pop.get<dv::Person>()[r].value()].droits_reversion.emplace_back(
-            pop.get<dv::Origin>()[r], pop.get<dv::Etat>()[r], pop.get<dv::DateEffet>()[r],
+            pop.get<dv::Origin>()[r], pop.get<dv::Regime>()[r], pop.get<dv::Etat>()[r], pop.get<dv::DateEffet>()[r],
             pop.get<dv::DateDefinitive>()[r], pop.get<dv::EnfantsEus>()[r], pop.get<dv::DureeAssurance>()[r],
             pop.get<dv::BaseAmount>()[r], pop.get<dv::SurcoteAmount>()[r], pop.get<dv::BaseAmountTauxPlein>()[r],
-            pop.get<dv::MontantReduit>()[r], pop.get<dv::ServiAnnee>()[r]);
+            pop.get<dv::MontantReduit>()[r], pop.get<dv::ServiAnnee>()[r], pop.get<dv::MajorationAmount>()[r]);
     }
     for (const AllocationId r : pop.table<Allocations>().row_ids()) {
         namespace al = microsim::allocations;

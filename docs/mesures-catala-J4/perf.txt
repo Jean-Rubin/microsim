@@ -1,0 +1,45 @@
+échantillons : 17109
+dans la législation (run_rows dans la pile) : 4298 (25.1 %)
+  gmp                  1783   10.4 % du total   41.5 % de la législation
+  catala_runtime       1727   10.1 % du total   40.2 % de la législation
+  adaptateur            267    1.6 % du total    6.2 % de la législation
+  catala_genere         205    1.2 % du total    4.8 % de la législation
+  autre                 134    0.8 % du total    3.1 % de la législation
+  libc                  133    0.8 % du total    3.1 % de la législation
+  catala_stdlib          49    0.3 % du total    1.1 % de la législation
+reste                  9166   53.6 % du total
+preparation_lots       3645   21.3 % du total
+fonctions générées les plus proches de la feuille (part de la législation) :
+   28.1 %  RgAcquisition__acquisition_annuelle
+   24.7 %  RgReversion__reversion_rg
+    5.4 %  RgParametres__parametres_generation
+    4.7 %  RgMinimum__minimum_rg
+    3.6 %  RgReversion__mois_entiers
+    2.7 %  RgEnfants__droits_enfants
+    2.4 %  FpCoordination__attribution_enfant
+    2.3 %  Aspa__allocation
+    2.0 %  RgReversion__ressources_retenues
+    1.9 %  RgReversion__premier_du_mois_suivant
+    1.1 %  RgReversion__premier_du_mois_a_partir_de
+    0.9 %  AaLiquidation__liquidation_points
+    0.7 %  AaReversion__reversion_points
+    0.6 %  FpCoordination__droit_a_pension
+    0.4 %  FpRafp__liquidation_rafp
+par famille : part du total, puis de la famille passée dans l'adaptateur (avec « autre » : borne haute) :
+  reversion_rg                   1788   10.5 %    3.0 %  (6.2 %)
+  acquisition_rg                 1533    9.0 %    7.5 %  (10.9 %)
+  minimum_rg                      233    1.4 %    3.9 %  (7.7 %)
+  enfants_rg                      190    1.1 %   16.3 %  (17.4 %)
+  enfants_fp                      164    1.0 %   21.3 %  (23.8 %)
+  aspa                            109    0.6 %    4.6 %  (5.5 %)
+  liquidation_rafp                 59    0.3 %    1.7 %  (1.7 %)
+  reversion_agirc_arrco            55    0.3 %    5.5 %  (9.1 %)
+  liquidation_agirc_arrco          52    0.3 %    5.8 %  (9.6 %)
+  droit_pension_fp                 42    0.2 %    9.5 %  (9.5 %)
+  reversion_fp                     17    0.1 %    0.0 %  (11.8 %)
+  reversion_rafp                   15    0.1 %   20.0 %  (20.0 %)
+  liquidation_fp                   13    0.1 %    0.0 %  (15.4 %)
+  retablissement_rg                13    0.1 %   23.1 %  (30.8 %)
+  acquisition_fp                   12    0.1 %    0.0 %  (0.0 %)
+  condition_mariage_fp              2    0.0 %   50.0 %  (50.0 %)
+  valeur_achat_appliquee            1    0.0 %    0.0 %  (0.0 %)

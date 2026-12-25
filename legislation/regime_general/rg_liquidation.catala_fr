@@ -25,8 +25,8 @@ d'effet est aussi une donnée. Le droit qui les applique est ici.
 
 Hors champ, chacun inscrit au registre `docs/ecarts-au-droit.md` : retraite anticipée pour carrière longue (EAD-005),
 handicap, inaptitude et invalidité (EAD-006), cumul emploi-retraite et retraite
-progressive (EAD-007). La durée tous régimes est confondue avec la durée au
-régime général (EAD-012) ; le maximum de la pension n'est comparé qu'à la
+progressive (EAD-007). Des autres régimes de base, seule la fonction publique est
+suivie (EAD-040) ; le maximum de la pension n'est comparé qu'à la
 liquidation (EAD-014) ; la majoration pour trois enfants ne compte ni les enfants
 du conjoint (EAD-022), ni ceux nés après la date d'effet (EAD-023).
 
@@ -37,6 +37,9 @@ déclaration structure LigneCarriere:
   donnée coefficient_revalorisation contenu décimal
   donnée trimestres_cotises contenu entier
   donnée trimestres_assimiles contenu entier
+  # Trimestres d'assurance cotisés de l'année dans les autres régimes de base,
+  # avant la limite de quatre par an tous régimes.
+  donnée trimestres_autres_regimes contenu entier
 
 déclaration structure SalaireRevalorise:
   donnée annee contenu entier
@@ -50,6 +53,9 @@ déclaration champ d'application LiquidationRg:
   # majoration, et nombre d'enfants au titre desquels il en a au moins un.
   entrée trimestres_enfants contenu entier
   entrée nombre_enfants_majoration contenu entier
+  # Bonifications et majorations de durée accordées au titre des enfants par les
+  # autres régimes de base. Elles ne sont rattachées à aucune année.
+  entrée majorations_enfants_autres_regimes contenu entier
   # Enfants eus par l'assuré, qu'il les ait élevés ou non.
   entrée nombre_enfants_eus contenu entier
   # Assuré mort sans avoir demandé sa pension : elle est calculée pour la réversion
@@ -76,7 +82,10 @@ déclaration champ d'application LiquidationRg:
   contexte nombre_annees_sam contenu entier
   contexte reduction_annees_sam_un_enfant contenu entier
   contexte reduction_annees_sam_plusieurs_enfants contenu entier
+  contexte trimestres_max_par_annee contenu entier
 
+  # Ce que les autres régimes de base ajoutent à la durée au régime général.
+  interne duree_autres_regimes contenu entier
   interne nombre_annees_sam_retenu contenu entier
   interne taux_plein_d_office contenu booléen
   interne parametres contenu Rg_parametres.ParametresGeneration
@@ -101,7 +110,12 @@ déclaration champ d'application LiquidationRg:
   résultat droit_ouvert contenu booléen
   résultat date_ouverture_droits contenu date
   résultat duree_requise contenu entier
+  # Durée au régime général, celle de la proratisation.
   résultat duree_assurance contenu entier
+  # Durée dans tous les régimes de base, celle du taux et de la surcote.
+  résultat duree_tous_regimes contenu entier
+  # Trimestres cotisés dans tous les régimes de base : seuil du minimum contributif.
+  résultat trimestres_cotises_tous_regimes contenu entier
   résultat sam contenu argent
   résultat trimestres_decote contenu entier
   résultat trimestres_surcote contenu entier
@@ -120,6 +134,7 @@ déclaration champ d'application LiquidationRg:
 déclaration champ d'application DecoteRg:
   entrée date_effet contenu date
   entrée date_annulation_decote contenu date
+  # Tous régimes de base.
   entrée duree_assurance contenu entier
   entrée duree_requise contenu entier
   entrée taux_plein contenu décimal
@@ -263,7 +278,39 @@ proratisation et pour l'excédent de durée qui ouvre droit à surcote. Elles ne
 sont pas des trimestres cotisés : elles ne donnent elles-mêmes aucune surcote, et
 n'ajoutent aucune année au salaire annuel moyen. La limite de quatre trimestres
 par année civile ne leur est pas applicable : elles ne sont rattachées à aucune
-année.
+année (R. 351-5 CSS, LEGIARTI000006749346, qui réserve le 2° de R. 351-3).
+
+### Durée dans tous les régimes de base
+
+Article R. 173-4 CSS (LEGIARTI000053335453, en vigueur depuis le 1er janvier 2026),
+premier alinéa : les avantages dus par le régime général à l'assuré affilié aussi à
+un autre régime « sont déterminés à l'exception du taux applicable au salaire annuel
+de base pour la détermination duquel il est fait application des dispositions de
+l'article R. 351-27, sur la base des seules périodes d'assurance valables au regard
+dudit régime ». Deux durées sont donc rendues :
+
+- `duree_assurance`, au régime général seul : la proratisation (L. 351-1, troisième
+  alinéa), et, hors de ce champ, le minimum contributif et la réversion ;
+- `duree_tous_regimes` : la décote (R. 351-27) et le seuil de la surcote ; hors de ce
+  champ, le dénominateur du minimum contributif.
+
+Article R. 351-3 CSS (LEGIARTI000053389999) : la durée d'assurance de R. 351-27
+réunit les périodes de tous les régimes de base et leurs majorations de durée.
+Article R. 351-5 CSS (LEGIARTI000006749346) : l'application de R. 351-3 ne peut
+donner plus de quatre trimestres d'assurance par année civile, majorations de durée
+non comprises. Chaque année, les trimestres des autres régimes ne comptent donc que
+dans la limite de ce qui manque au régime général pour en avoir quatre. Les
+bonifications et majorations pour enfants des autres régimes s'ajoutent hors limite,
+comme celles du régime général.
+
+### Trimestres cotisés dans tous les régimes de base
+
+Article D. 351-2-2 CSS (LEGIARTI000054589231) : le montant majoré du minimum contributif
+demande 120 trimestres cotisés, « tant dans le régime général que dans un ou plusieurs
+autres régimes obligatoires » (L. 351-10), au plus quatre par année civile.
+`trimestres_cotises_tous_regimes` en fait le compte pour `Rg_minimum` : chaque année, les
+trimestres des autres régimes complètent les seuls trimestres **cotisés** du régime
+général. Les trimestres assimilés et les majorations pour enfants n'en font pas partie.
 
 ```catala
 champ d'application LiquidationRg:
@@ -272,6 +319,26 @@ champ d'application LiquidationRg:
       (transforme chaque l parmi carriere en
          l.trimestres_cotises + l.trimestres_assimiles)
     + trimestres_enfants
+
+  définition trimestres_max_par_annee égal à 4
+
+  définition duree_autres_regimes égal à
+    Entier.somme de
+        (transforme chaque l parmi carriere en
+           Entier.min de l.trimestres_autres_regimes,
+             (Entier.positif de
+                (trimestres_max_par_annee
+                   - (l.trimestres_cotises + l.trimestres_assimiles))))
+    + majorations_enfants_autres_regimes
+
+  définition duree_tous_regimes égal à duree_assurance + duree_autres_regimes
+
+  définition trimestres_cotises_tous_regimes égal à
+    Entier.somme de
+      (transforme chaque l parmi carriere en
+         l.trimestres_cotises
+         + (Entier.min de l.trimestres_autres_regimes,
+              (Entier.positif de (trimestres_max_par_annee - l.trimestres_cotises))))
 ```
 
 ## Taux : taux plein et décote
@@ -316,7 +383,7 @@ champ d'application LiquidationRg:
   définition decote égal à résultat de DecoteRg avec {
     -- date_effet: date_effet
     -- date_annulation_decote: date_annulation_decote
-    -- duree_assurance: duree_assurance
+    -- duree_assurance: duree_tous_regimes
     -- duree_requise: duree_requise
     -- taux_plein: taux_plein
     -- coefficient_minoration_par_trimestre: coefficient_minoration_par_trimestre
@@ -389,6 +456,11 @@ enfants reste à 25 ans. Le nombre d'enfants à retenir est donc
 `nombre_enfants_majoration`, résultat de `Rg_enfants`, et non le nombre
 d'enfants de l'assuré. Les leviers de réforme s'expriment en années retranchées
 (1 et 2), pour qu'une réforme des 25 ans déplace aussi les deux autres durées.
+
+Un enfant au titre duquel un régime spécial donne la bonification ou la majoration
+de durée ne compte pas : le régime général n'en donne alors aucune (R. 173-15), et
+R. 173-3-2 écarte expressément les bénéficiaires des bonifications du 1° (code des
+pensions, L. 12 b), du 11° et du 12° (CNRACL, article 15) de R. 351-2-1.
 
 « Permettant la validation d'au moins un trimestre » est lu comme : année
 ayant validé au moins un trimestre cotisé (R. 351-9). Les salaires
@@ -506,13 +578,27 @@ l'âge à partir duquel la surcote court (exclu) et la date d'effet, dans la lim
 trimestres cotisés de l'année ; le total est borné par l'excédent de durée
 d'assurance sur la durée requise.
 
+**Tous régimes** : L. 351-1-2 (LEGIARTI000025014540) majore la pension pour « la
+durée d'assurance ayant donné lieu à cotisations à la charge de l'assuré », au-delà
+d'une limite que son second alinéa apprécie « tous régimes confondus ». Les
+majorations pour enfants comptent pour cette limite, « quel que soit le régime de
+retraite de base » qui les donne. L'excédent se lit donc sur `duree_tous_regimes`.
+Les trimestres cotisés après l'âge comptent aussi quel que soit le régime : la
+circulaire CNAV n° 2004-37 du 15 juillet 2004 retient les périodes d'activité dans
+un ou plusieurs autres régimes « dans la limite de 4 trimestres par an ». Cette
+circulaire n'a pu être lue que par extraits (`docs/sources-J4.md`, § 5). Un
+trimestre civil ne comptant qu'une fois, la limite de quatre est tenue par le nombre
+de trimestres civils de l'année.
+
 **Surcote parentale** : article L. 351-1-2-1 CSS (LEGIARTI000051289776, en
 vigueur). Cet âge est abaissé d'un an si l'âge d'ouverture des droits est d'au
 moins 63 ans et si l'assuré a au moins un trimestre de majoration de durée
 d'assurance au titre de ses enfants (`nombre_enfants_majoration` ≥ 1). Le taux est
 celui de la surcote (D. 351-1-4) : quatre trimestres dans l'année donnent 5 % au
 plus. La pension, elle, ne peut toujours pas prendre effet avant l'âge
-d'ouverture.
+d'ouverture. Les bonifications et majorations de la fonction publique au même titre
+ouvrent aussi ce droit (L. 351-1-2-1, second alinéa ; R. 351-2-1, 1° et 12°,
+LEGIARTI000054589948) : `majorations_enfants_autres_regimes` ≥ 1 suffit.
 
 La condition porte sur l'âge, pas sur la génération. Dans le droit en vigueur, les
 premiers concernés sont les assurés nés à compter du 1er avril 1965, pour les
@@ -542,7 +628,7 @@ champ d'application LiquidationRg:
 
   définition surcote_parentale égal à
     age_ouverture_droits >= age_ouverture_surcote_parentale
-      et nombre_enfants_majoration >= 1
+      et (nombre_enfants_majoration >= 1 ou majorations_enfants_autres_regimes >= 1)
 
   définition date_debut_surcote égal à
     si surcote_parentale
@@ -557,14 +643,14 @@ champ d'application LiquidationRg:
   définition trimestres_surcote_potentiels égal à
     Entier.somme de
       (transforme chaque l parmi carriere en
-         Entier.min de l.trimestres_cotises,
+         Entier.min de (l.trimestres_cotises + l.trimestres_autres_regimes),
            (trimestres_civils_apres_ouverture de
               l.annee, date_debut_surcote, date_fin_surcote))
 
   définition trimestres_surcote égal à
     si droit_ouvert
     alors Entier.min de trimestres_surcote_potentiels,
-           (Entier.positif de (duree_assurance - duree_requise))
+           (Entier.positif de (duree_tous_regimes - duree_requise))
     sinon 0
 ```
 

@@ -3,8 +3,10 @@
 // États et modalités des tables de population (SPEC.md § 4).
 // Valeurs explicites et figées : elles apparaîtront dans les sorties Parquet.
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
+#include <utility>
 
 namespace microsim {
 
@@ -71,11 +73,38 @@ enum class Upbringing : std::uint8_t {
     Raised = 1,
 };
 
-/// Régimes de retraite. J4 ajoutera le SRE et la CNRACL.
+/// Versant de la fonction publique d'un fonctionnaire civil, donc régime qui l'affilie
+/// (EAD-036). La territoriale et l'hospitalière ont le même régime et les mêmes règles.
+enum class VersantFp : std::uint8_t {
+    Etat = 1,                  // SRE
+    TerritorialHospitalier = 2,  // CNRACL
+};
+
+/// Régimes de retraite. Un filtre est un `switch` exhaustif, ou un test positif sur le
+/// régime voulu ; jamais « pas le régime général, donc l'Agirc-Arrco ».
 enum class Regime : std::uint8_t {
     Rg = 1,
     AgircArrco = 2,  // complémentaire des salariés du privé (J3)
+    Sre = 3,         // service des retraites de l'État (J4)
+    Cnracl = 4,      // fonctionnaires territoriaux et hospitaliers (J4)
+    Rafp = 5,        // retraite additionnelle de la fonction publique, en points (J4)
 };
+inline constexpr std::array kRegimes{Regime::Rg, Regime::AgircArrco, Regime::Sre, Regime::Cnracl, Regime::Rafp};
+
+/// Régimes de base de la fonction publique : leur pension prend effet au départ.
+[[nodiscard]] constexpr bool is_public_base(Regime r) noexcept {
+    switch (r) {
+        case Regime::Sre:
+        case Regime::Cnracl: return true;
+        case Regime::Rg:
+        case Regime::AgircArrco:
+        case Regime::Rafp: return false;
+    }
+    std::unreachable();
+}
+
+/// Régimes de base : une pension de l'un d'eux prend effet le jour du départ.
+[[nodiscard]] constexpr bool is_base(Regime r) noexcept { return r == Regime::Rg || is_public_base(r); }
 
 /// Type de pension.
 enum class PensionKind : std::uint8_t {
@@ -91,6 +120,9 @@ enum class EtatDroitReversion : std::uint8_t {
     DefinitiveEntiere = 3,
     DefinitiveReduite = 4,   // MontantReduit est revalorisé
     Eteinte = 5,             // suspendue à la date définitive : plus rien n'est dû (EAD-029)
+    // Fonction publique et RAFP (J4, tâche 9) : ni âge ni ressources, donc jamais révisable. Un
+    // droit ouvert est DefinitiveEntiere ; il est Suspendue pendant une nouvelle vie en couple.
+    Suspendue = 6,
 };
 
 /// Vivier d'une personne en recherche d'un partenaire (engine/matching.hpp).
@@ -118,6 +150,12 @@ enum class LegislationCall : std::uint8_t {
     MinimumRg = 9,
     ReversionAgircArrco = 10,
     Aspa = 11,
+    AcquisitionFp = 12,  // services et points RAFP de la fonction publique (J4)
+    LiquidationFp = 13,  // pension de la fonction publique, droit et montant (J4, tâche 6)
+    LiquidationRafp = 14,  // date d'effet et prestation de la RAFP (J4, tâche 7)
+    ServiceRafp = 15,
+    ReversionFp = 16,    // réversion publique : condition de mariage, droits du défunt, part (J4, tâche 9)
+    ReversionRafp = 17,
 };
 
 /// Issue de l'alignement d'une cellule (engine/alignment.hpp).

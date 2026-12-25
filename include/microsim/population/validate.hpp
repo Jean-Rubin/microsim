@@ -53,6 +53,7 @@ enum class InvariantId : std::uint16_t {
     DroitsReversionOriginRef = 12,
     DroitsAgircArrcoPersonRef = 13,
     AllocationPersonRef = 14,
+    DroitsFpPersonRef = 15,
 
     // Personnes.
     AgeOutOfRange = 20,        // naissance > as_of, ou âge à min(décès, as_of) > max_age
@@ -65,6 +66,10 @@ enum class InvariantId : std::uint16_t {
     SearchSinceInvalid = 23,
     // Mineur vivant qui a un parent vivant, mais ne vit avec aucun d'eux (J2, tâche 5).
     MinorAwayFromParents = 24,
+    // Effet au régime général planifié hors du 1er d'un mois, hors de [as_of, as_of + 1 an), d'une
+    // personne décédée, sans départ (épisode Retirement, ou PlannedRetirement) à cette date ou
+    // avant, qui a déjà sa pension, ou avant min_liquidation_age (J4, tâche 4).
+    PlannedEffetRgInvalid = 25,
 
     // Unions.
     UnionSamePerson = 30,
@@ -133,18 +138,30 @@ enum class InvariantId : std::uint16_t {
     // Cohérence des droits avec les épisodes (tâche 9) : validate_droits seulement.
     DroitsRgMissingYear = 100,       // année passée avec un jour hors retraite, sans ligne de droits
     DroitsRgOutsideHistory = 101,    // ligne de droits d'une année sans aucun jour hors retraite
-    RetirementWithoutPension = 102,  // épisode Retirement sans pension RG de droit propre à la même date
-    PensionWithoutRetirement = 103,  // pension RG de droit propre sans épisode Retirement à la même date
+    // Épisode Retirement sans aucune pension de base (RG, SRE, CNRACL) de droit propre à la
+    // même date (J4, tâche 4 ; avant : sans pension RG).
+    RetirementWithoutPension = 102,
+    // Pension de droit propre, tous régimes, sans épisode Retirement ouvert à cette date ou avant.
+    PensionWithoutRetirement = 103,
     // Cohérence de la réversion (J2, tâche 9) : validate_droits seulement.
     ReversionWithoutDroit = 104,         // réversion sans ligne DroitsReversion ouverte à la même date
     DroitsReversionWithoutPension = 105,   // droit ouvert sans pension de réversion à la même date
     DroitsReversionWithoutMarriage = 106,  // droit sans mariage entre le bénéficiaire et le défunt
+    // Ligne DroitsRg non nulle d'une année sans emploi privé ni chômage indemnisé : l'emploi
+    // public ne compte que dans DroitsFp (J4, tâche 6).
+    DroitsRgWithoutPrivateActivity = 107,
 
     // Droits à réversion (J2, tâche 9).
-    DroitsReversionDuplicate = 110,     // même (bénéficiaire, défunt) deux fois (la seconde ligne)
+    DroitsReversionDuplicate = 110,     // même (bénéficiaire, défunt, régime) deux fois (la seconde ligne)
     DroitsReversionOriginAlive = 111,   // assuré d'origine vivant, ou bénéficiaire lui-même
-    DroitsReversionInconsistent = 112,  // état contraire aux dates ou aux montants, montant négatif
+    DroitsReversionInconsistent = 112,  // état contraire au régime, aux dates ou aux montants, montant négatif
     DroitsReversionBeforeReplay = 113,  // droit avant le rejeu (PopulationBeforeReplay seulement)
+    // Réversion de la fonction publique et de la RAFP (J4, tâche 9) : validate_droits seulement.
+    // Droit dans le régime de l'autre versant que celui du défunt, ou ligne Pensions qui ne suit
+    // pas son état : suspendue sans date de fin, servie avec une, ou montants différents.
+    ReversionPubliqueMismatch = 114,
+    // Rente servie à qui vit en couple, ou seconde réversion publique servie (L. 46, L. 88 CPCMR).
+    ReversionPubliqueNonSuspendue = 115,
 
     // Points Agirc-Arrco (J3, tâche 5).
     DroitsAgircArrcoYearOutOfRange = 120,  // année < naissance, >= année d'as_of, ou > année du décès
@@ -156,21 +173,25 @@ enum class InvariantId : std::uint16_t {
     DroitsAgircArrcoOutsideHistory = 125,  // ligne d'une année qui n'en donne pas
 
     // Pensions Agirc-Arrco (J3, tâche 6).
-    // Points sur une pension du régime général ; pension Agirc-Arrco sans points, avec une
-    // surcote, une majoration négative ou un coefficient hors de ]0, 1].
+    // Points sur une pension d'un régime en annuités ; pension Agirc-Arrco sans points, avec une
+    // surcote, une majoration négative ou un coefficient hors de ]0, 1] ; RAFP sans points,
+    // avec une surcote ou une majoration, ou dont le coefficient est inférieur à 1.
     PensionPointsInconsistent = 130,
     // Cohérence avec les droits : validate_droits seulement.
     PensionAgircArrcoMissing = 131,  // pension RG d'une personne qui a des points, sans pension AA à la même date
     PensionAgircArrcoWithoutDroits = 132,  // sans pension RG à la même date, ou points différents des droits
-    /// Complément du minimum contributif négatif, supérieur au montant servi, ou ailleurs
-    /// que sur un droit propre du régime général.
+    /// Complément du minimum contributif ou garanti négatif, supérieur au montant servi, ou
+    /// ailleurs que sur un droit propre du régime général ou de la fonction publique.
     PensionMinimumInconsistent = 133,
     // Réversion Agirc-Arrco (J3, tâche 8).
-    // Date de fin ailleurs que sur une réversion Agirc-Arrco, avant l'effet, après as_of ou
+    // Date de fin ailleurs que sur une réversion Agirc-Arrco, publique ou RAFP (en rente), avant l'effet, après as_of ou
     // après le décès du titulaire ; montant non nul malgré elle.
     PensionEndInconsistent = 134,
     // Sans mariage avec le défunt : validate_droits seulement.
     ReversionAgircArrcoWithoutMarriage = 135,
+    // Capital de la RAFP (J4, tâche 7) négatif, dans un autre régime, ou avec un montant
+    // mensuel non nul ; ligne de la RAFP sans rente ni capital.
+    PensionCapitalInconsistent = 136,
 
     // ASPA (J3, tâche 10).
     // Début ou fin hors d'un 1er janvier ou après as_of ; début avant min_allocation_age ou
@@ -179,6 +200,26 @@ enum class InvariantId : std::uint16_t {
     AllocationInconsistent = 140,
     AllocationOverlap = 141,       // deux périodes d'une personne qui se chevauchent (la plus tardive)
     AllocationBeforeReplay = 142,  // allocation avant le rejeu (PopulationBeforeReplay seulement)
+
+    // Services dans la fonction publique (J4, tâche 3).
+    DroitsFpYearOutOfRange = 150,  // année < naissance, >= année d'as_of, ou > année du décès
+    DroitsFpYearOrder = 151,       // années d'une personne non strictement croissantes
+    // Traitement ou jours négatifs, aucun jour, plus de jours que l'année n'en a, trimestres
+    // hors de [0, 4], points de la RAFP négatifs, ou non nuls avant 2005.
+    DroitsFpInconsistent = 152,
+    // Personne : versant présent sans ligne DroitsFp, ou l'inverse.
+    VersantMismatch = 153,
+    DroitsFpBeforeReplay = 154,  // services avant le rejeu (PopulationBeforeReplay seulement)
+    // Cohérence avec les épisodes : validate_droits seulement.
+    DroitsFpMissingYear = 155,     // année passée avec un jour d'emploi public, sans ligne
+    DroitsFpOutsideHistory = 156,  // ligne d'une année qui n'en contient pas
+    // Pension propre du SRE ou de la CNRACL d'une personne sans ligne DroitsFp ou de l'autre
+    // versant, ou après son départ (J4, tâche 6).
+    PensionPubliqueMismatch = 157,
+    // Droit propre de la RAFP dont les points ne sont pas le total de ceux de DroitsFp (J4,
+    // tâche 7). validate_droits seulement ; une prestation absente relève de l'audit, qui
+    // connaît l'âge légal.
+    PensionRafpMismatch = 158,
 };
 
 /// Liste exhaustive des invariants, dans l'ordre des valeurs.
@@ -197,11 +238,13 @@ inline constexpr std::array kAllInvariants{
     InvariantId::DroitsReversionOriginRef,
     InvariantId::DroitsAgircArrcoPersonRef,
     InvariantId::AllocationPersonRef,
+    InvariantId::DroitsFpPersonRef,
     InvariantId::AgeOutOfRange,
     InvariantId::DeathDateOutOfRange,
     InvariantId::PlannedRetirementInvalid,
     InvariantId::SearchSinceInvalid,
     InvariantId::MinorAwayFromParents,
+    InvariantId::PlannedEffetRgInvalid,
     InvariantId::UnionSamePerson,
     InvariantId::UnionEmpty,
     InvariantId::UnionAfterAsOf,
@@ -252,10 +295,13 @@ inline constexpr std::array kAllInvariants{
     InvariantId::ReversionWithoutDroit,
     InvariantId::DroitsReversionWithoutPension,
     InvariantId::DroitsReversionWithoutMarriage,
+    InvariantId::DroitsRgWithoutPrivateActivity,
     InvariantId::DroitsReversionDuplicate,
     InvariantId::DroitsReversionOriginAlive,
     InvariantId::DroitsReversionInconsistent,
     InvariantId::DroitsReversionBeforeReplay,
+    InvariantId::ReversionPubliqueMismatch,
+    InvariantId::ReversionPubliqueNonSuspendue,
     InvariantId::DroitsAgircArrcoYearOutOfRange,
     InvariantId::DroitsAgircArrcoYearOrder,
     InvariantId::PointsNegative,
@@ -266,11 +312,21 @@ inline constexpr std::array kAllInvariants{
     InvariantId::PensionMinimumInconsistent,
     InvariantId::PensionEndInconsistent,
     InvariantId::ReversionAgircArrcoWithoutMarriage,
+    InvariantId::PensionCapitalInconsistent,
     InvariantId::PensionAgircArrcoMissing,
     InvariantId::PensionAgircArrcoWithoutDroits,
     InvariantId::AllocationInconsistent,
     InvariantId::AllocationOverlap,
     InvariantId::AllocationBeforeReplay,
+    InvariantId::DroitsFpYearOutOfRange,
+    InvariantId::DroitsFpYearOrder,
+    InvariantId::DroitsFpInconsistent,
+    InvariantId::VersantMismatch,
+    InvariantId::DroitsFpBeforeReplay,
+    InvariantId::DroitsFpMissingYear,
+    InvariantId::DroitsFpOutsideHistory,
+    InvariantId::PensionPubliqueMismatch,
+    InvariantId::PensionRafpMismatch,
 };
 
 /// Invariants propres à une population avant le rejeu des droits : contrôlés
@@ -281,6 +337,7 @@ inline constexpr std::array kBeforeReplayInvariants{
     InvariantId::DroitsReversionBeforeReplay,
     InvariantId::DroitsAgircArrcoBeforeReplay,
     InvariantId::AllocationBeforeReplay,
+    InvariantId::DroitsFpBeforeReplay,
 };
 
 /// Cohérence des droits et des pensions avec les épisodes (tâche 9) : contrôlés
@@ -296,11 +353,18 @@ inline constexpr std::array kDroitsCoherenceInvariants{
     InvariantId::ReversionWithoutDroit,
     InvariantId::DroitsReversionWithoutPension,
     InvariantId::DroitsReversionWithoutMarriage,
+    InvariantId::DroitsRgWithoutPrivateActivity,
     InvariantId::DroitsAgircArrcoMissingYear,
     InvariantId::DroitsAgircArrcoOutsideHistory,
     InvariantId::PensionAgircArrcoMissing,
     InvariantId::PensionAgircArrcoWithoutDroits,
     InvariantId::ReversionAgircArrcoWithoutMarriage,
+    InvariantId::DroitsFpMissingYear,
+    InvariantId::DroitsFpOutsideHistory,
+    InvariantId::PensionPubliqueMismatch,
+    InvariantId::PensionRafpMismatch,
+    InvariantId::ReversionPubliqueMismatch,
+    InvariantId::ReversionPubliqueNonSuspendue,
 };
 
 /// Nom stable de l'invariant (messages, journaux).
@@ -309,7 +373,7 @@ inline constexpr std::array kDroitsCoherenceInvariants{
 /// Entité fautive. L'ordre des alternatives suit ViolationEntity.
 using EntityRef =
     std::variant<PersonId, UnionId, FiliationId, EpisodeId, DroitsRgId, PensionId, AlignmentLogId, LegislationLogId,
-                 MatchingLogId, DroitsReversionId, DroitsAgircArrcoId, AllocationId>;
+                 MatchingLogId, DroitsReversionId, DroitsAgircArrcoId, AllocationId, DroitsFpId>;
 
 enum class ViolationEntity : std::uint8_t {
     Person = 0,
@@ -324,6 +388,7 @@ enum class ViolationEntity : std::uint8_t {
     DroitsReversion = 9,
     DroitsAgircArrco = 10,
     Allocation = 11,
+    DroitsFp = 12,
 };
 
 /// Type d'entité signalée pour un invariant donné.
@@ -362,10 +427,17 @@ struct ValidationBounds {
 ///     moins un jour d'épisode hors retraite, et aucune autre ;
 ///   - une ligne DroitsAgircArrco par année civile passée qui contient au moins un jour
 ///     d'emploi privé, ou de chômage indemnisé dont le dernier emploi est privé ;
-///   - une pension RG de droit propre par épisode Retirement, de même date, et
-///     réciproquement ;
-///   - une réversion par droit à réversion ouvert (DroitsReversion), de même date, et
-///     réciproquement ; un mariage entre le bénéficiaire et le défunt par droit.
+///   - une ligne DroitsFp par année civile passée qui contient au moins un jour d'emploi
+///     public ;
+///   - au moins une pension de base de droit propre le jour de chaque départ (épisode
+///     Retirement), et aucune pension propre avant. Une pension du régime général peut suivre
+///     le départ, ou ne pas exister encore : elle attend le taux plein ;
+///   - une pension Agirc-Arrco de droit propre à la date de celle du régime général, pour qui a
+///     des points, et réciproquement ;
+///   - une réversion par droit à réversion ouvert (DroitsReversion), de même régime et de même
+///     date, et réciproquement ; un mariage entre le bénéficiaire et le défunt par droit ;
+///   - fonction publique et RAFP : une ligne suspendue quand le droit l'est, et aucune rente
+///     servie à qui vit en couple.
 /// Ne s'applique qu'à une population rejouée. Triées, sans doublon.
 [[nodiscard]] std::vector<Violation> validate_droits(const Population& pop);
 

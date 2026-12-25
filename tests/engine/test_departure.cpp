@@ -154,6 +154,7 @@ TEST_CASE("départ : décès le jour du départ, ou le lendemain", "[fast][engin
     const auto run = [](Date birth) {
         Population pop = replay({{birth, ymd(1975, 1, 1), Cents{3'000'000}}});
         pop.get_mut<persons::PlannedRetirement>()[PersonId{0}] = ymd(2020, 6, 1);
+        pop.get_mut<persons::PlannedEffetRg>()[PersonId{0}] = ymd(2020, 6, 1);
         const EngineParams params = quiet_with_omega(years{65});
         simulate_2020(pop, params);
         return pop;
@@ -207,7 +208,7 @@ TEST_CASE("départ : âge d'examen sous l'âge d'ouverture de toutes les génér
     }
 }
 
-TEST_CASE("départ : le module égale un balayage complet des 12 mois", "[fast][engine]") {
+TEST_CASE("départ : le module égale un balayage complet des 12 mois", "[fast][engine][omp]") {
     // Propriété P de departure.hpp : seul décembre est essayé pour tous. On
     // compare à la recherche naïve (12 essais par candidat), planifiant 2020,
     // 2026 (bascule du 1/9/2026) et 2027, sur une population générée rejouée.
@@ -220,9 +221,15 @@ TEST_CASE("départ : le module égale un balayage complet des 12 mois", "[fast][
     aod.decalage_aod_effet_a_partir_du = ymd(2028, 1, 1);
     const TestLegislation reforme{aod};
     const legislation::ContexteRg& reference = reference_legislation();
-    const Population initial = replayed_population(kSeed, 60);
+    //
+    // Beaucoup de carrières publiques, dont celles qui atteignent deux ans de services dans
+    // l'année : leur essai change de régime d'un mois à l'autre, et P ne vaut pas pour elles.
+    const Population initial = population_avec_agents(kSeed, 60);
     const DepartureParams dp;
     const EssaiNaif naif{initial};
+    std::size_t publics = 0;    // départs avec une pension publique
+    std::size_t traversees = 0; // deux ans de services atteints dans l'année
+    std::size_t perdus = 0;     // parmi eux, départ avant décembre, où le taux plein est perdu
 
     const std::vector<std::pair<const legislation::ContexteRg*, Year>> runs{
         {&reference, 2020y}, {&reference, 2026y}, {&reference, 2027y}, {&reforme.context(), 2027y},
@@ -248,20 +255,33 @@ TEST_CASE("départ : le module égale un balayage complet des 12 mois", "[fast][
                     const IssueNaive issue = naif.essayer(ctx, p, annee, m);
                     if (issue.ouvert && issue.decote == Trimestres{0} && naif.situation_commencee(p, d)) {
                         expected = d;
+                        publics += issue.publique ? 1U : 0U;
                     }
                 }
+                const IssueNaive decembre = naif.essayer(ctx, p, annee, 11);
+                const bool traverse = decembre.publique && !naif.essayer(ctx, p, annee, 0).publique;
+                traversees += traverse ? 1U : 0U;
+                perdus += traverse && expected && (!decembre.ouvert || decembre.decote > Trimestres{0}) ? 1U : 0U;
             }
             departures += expected ? 1U : 0U;
             avec_enfants +=
                 expected && naif.enfants(ctx, p, *expected).nombre > NombreEnfants{0} ? 1U : 0U;
             INFO("année " << static_cast<int>(annee) << ", personne " << p.value());
             CHECK(pop.get<persons::PlannedRetirement>()[p] == expected);
+            // Avec une pension publique : voir test_effet_rg.cpp.
+            if (expected && naif.services(p, annee, *expected) < Jours{730}) {
+                CHECK(pop.get<persons::PlannedEffetRg>()[p] == expected);
+            }
         }
         INFO("année " << static_cast<int>(annee) << (ctx_ptr == &reference ? ", référence" : ", réforme"));
         CHECK(candidates > 0);
         CHECK(departures > 0);
         CHECK(avec_enfants > 0);
     }
+    INFO(publics << " départs publics, " << traversees << " franchissements, " << perdus << " taux pleins perdus");
+    CHECK(publics > 0);
+    CHECK(traversees > 0);
+    CHECK(perdus > 0);
 }
 
 TEST_CASE("départ : nombres aléatoires communs sous « âge d'ouverture + 1 an »", "[fast][engine]") {

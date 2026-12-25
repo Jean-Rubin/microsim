@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Réécrit les sorties de référence de la non-régression (tests/golden/).
+# Réécrit les sorties de référence de la non-régression (tests/golden/) : tables de
+# run-reference et de compare-aod_plus_1an, et schéma des scénarios (scenario-defaut.toml).
 #
 # À ne lancer que si la tâche en cours change volontairement les sorties : relire
 # l'écart, puis l'expliquer dans le message de commit (.claude/rules/tests.md).

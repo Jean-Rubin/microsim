@@ -21,6 +21,13 @@ le salaire de référence du chômage est le salaire du dernier emploi ; ni
 incapacité de travail, ni activité partielle.
 
 ```catala-metadata
+déclaration champ d'application ValeurAchatAppliquee:
+  # Valeur d'achat du point en vigueur, en euros : quatre décimales, donc pas un `argent`.
+  entrée valeur_achat contenu décimal
+  # Levier de réforme : coefficient appliqué à la valeur d'achat.
+  contexte coefficient_valeur_achat contenu décimal
+  résultat valeur contenu décimal
+
 déclaration champ d'application AcquisitionPoints:
   # Emploi salarié du secteur privé.
   entrée salaire_annuel contenu argent
@@ -32,15 +39,12 @@ déclaration champ d'application AcquisitionPoints:
   entrée jours_chomage_indemnise contenu entier
   entrée jours_de_l_annee contenu entier
   entrée plafond_annuel contenu argent
-  # Valeur d'achat du point, en euros : quatre décimales, donc pas un `argent`.
+  # Valeur d'achat du point, levier de réforme compris (`ValeurAchatAppliquee`).
   entrée valeur_achat contenu décimal
   contexte taux_tranche_1 contenu décimal
   contexte taux_tranche_2 contenu décimal
   contexte plafonds_tranche_2 contenu entier
   contexte plafonds_reference_chomage contenu entier
-  # Levier de réforme : coefficient appliqué à la valeur d'achat.
-  contexte coefficient_valeur_achat contenu décimal
-  interne valeur_achat_appliquee contenu décimal
   interne plafond_emploi contenu argent
   interne plafond_chomage contenu argent
   interne reference_retenue contenu argent
@@ -51,6 +55,10 @@ déclaration champ d'application AcquisitionPoints:
 ```
 
 ```catala
+champ d'application ValeurAchatAppliquee:
+  assertion valeur_achat > 0,0
+  assertion valeur > 0,0
+
 champ d'application AcquisitionPoints:
   assertion salaire_annuel >= 0 €
   assertion salaire_reference_chomage >= 0 €
@@ -59,7 +67,6 @@ champ d'application AcquisitionPoints:
   assertion jours_emploi + jours_chomage_indemnise <= jours_de_l_annee
   assertion plafond_annuel > 0 €
   assertion valeur_achat > 0,0
-  assertion valeur_achat_appliquee > 0,0
 ```
 
 ## Plafond de la période
@@ -124,6 +131,22 @@ champ d'application AcquisitionPoints:
     - assiette_tranche_1
 ```
 
+## Valeur d'achat du point
+
+La valeur d'achat publiée (article 28 de l'ANI) est en dix-millièmes d'euro ;
+celle d'une réforme l'est aussi (levier `coefficient_valeur_achat`, 1 par défaut).
+Elle ne dépend que de l'année : elle est calculée une fois par lot, dans son
+propre champ d'application, et non pour chaque salarié.
+
+**Arrondi** : au dix-millième d'euro le plus proche.
+
+```catala
+champ d'application ValeurAchatAppliquee:
+  définition coefficient_valeur_achat égal à 1,0
+  définition valeur égal à
+    Décimal.arrondi_à_la_décimale de (valeur_achat * coefficient_valeur_achat), 4
+```
+
 ## Points
 
 Article 35 de l'ANI : le taux de calcul des points est de 6,20 % sur la
@@ -134,9 +157,6 @@ sans donner de points : ils n'apparaissent pas ici.
 Articles 51 et 53 : points = assiette × taux de calcul / valeur d'achat de
 l'année.
 
-La valeur d'achat publiée est en dix-millièmes d'euro ; celle d'une réforme l'est
-aussi (levier `coefficient_valeur_achat`, 1 par défaut).
-
 **Arrondi** : au centième de point le plus proche, pour l'année ; un millième
 égal à 5 s'arrondit au centième supérieur (fiche réglementaire « Alimentation
 des comptes de points »). Un seul arrondi par tranche : le quotient est exact.
@@ -146,14 +166,10 @@ champ d'application AcquisitionPoints:
   définition taux_tranche_1 égal à 6,20 %
   définition taux_tranche_2 égal à 17 %
 
-  définition coefficient_valeur_achat égal à 1,0
-  définition valeur_achat_appliquee égal à
-    Décimal.arrondi_à_la_décimale de (valeur_achat * coefficient_valeur_achat), 4
-
   définition points_tranche_1 égal à
     Décimal.arrondi_à_la_décimale de
-      ((assiette_tranche_1 / 1 €) * taux_tranche_1 / valeur_achat_appliquee), 2
+      ((assiette_tranche_1 / 1 €) * taux_tranche_1 / valeur_achat), 2
   définition points_tranche_2 égal à
     Décimal.arrondi_à_la_décimale de
-      ((assiette_tranche_2 / 1 €) * taux_tranche_2 / valeur_achat_appliquee), 2
+      ((assiette_tranche_2 / 1 €) * taux_tranche_2 / valeur_achat), 2
 ```

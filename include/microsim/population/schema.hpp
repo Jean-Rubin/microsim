@@ -37,6 +37,7 @@ struct Filiations { using row_id = FiliationId; };
 struct Episodes { using row_id = EpisodeId; };
 struct DroitsRg { using row_id = DroitsRgId; };
 struct DroitsAgircArrco { using row_id = DroitsAgircArrcoId; };
+struct DroitsFp { using row_id = DroitsFpId; };
 struct Pensions { using row_id = PensionId; };
 struct DroitsReversion { using row_id = DroitsReversionId; };
 struct Allocations { using row_id = AllocationId; };
@@ -60,10 +61,19 @@ struct Household : Column<Persons, HouseholdId> {};
 // suivante (ReadsLagged) : 1er d'un mois de cette année, ou absent. Rempli à T0
 // par le rejeu des droits (population/replay.hpp).
 struct PlannedRetirement : Column<Persons, std::optional<Date>> {};
+// Date d'effet au régime général et à l'Agirc-Arrco, programmée par le même module pour la
+// même année, et appliquée par LegislationRg (étape e) l'année suivante (ReadsLagged) : 1er
+// d'un mois de cette année, au départ ou après, ou absente. Elle peut suivre le départ de
+// plusieurs années : absente tant que l'effet n'est pas dans l'année qui vient (J4, tâche 4).
+struct PlannedEffetRg : Column<Persons, std::optional<Date>> {};
 // Date d'entrée en recherche d'un partenaire ; absente : ne cherche pas. Écrite
 // par PartnerMatching seul (engine/matching.hpp) : posée par un risque, effacée à
 // la formation d'une union ou au décès. Personne ne cherche à T0.
 struct SearchSince : Column<Persons, std::optional<Date>> {};
+// Versant de la fonction publique ; absent tant que la personne n'a jamais eu d'emploi
+// public. Écrit par LegislationRg seul, avec la première ligne DroitsFp, et jamais réécrit
+// (J4, tâche 3 ; EAD-036).
+struct Versant : Column<Persons, std::optional<VersantFp>> {};
 }  // namespace persons
 
 // Households : aucune colonne en J1. Un ménage est une identité ; sa composition
@@ -121,6 +131,25 @@ struct PointsTranche1 : Column<DroitsAgircArrco, CentiPoints>, WriteOnce {};
 struct PointsTranche2 : Column<DroitsAgircArrco, CentiPoints>, WriteOnce {};
 }  // namespace droits_agirc_arrco
 
+// Services dans la fonction publique : une ligne par (personne, année) qui contient au
+// moins un jour d'emploi public (J4, tâche 3). L'année du départ compte jusqu'à la date
+// d'effet, comme pour l'Agirc-Arrco. Le versant est celui de la personne.
+namespace droits_fp {
+struct Person : Column<DroitsFp, PersonId>, WriteOnce {};
+struct Year : Column<DroitsFp, microsim::Year>, WriteOnce {};
+// Traitement perçu pendant les jours de services de l'année, sans les primes (EAD-037), en
+// euros courants : pas un montant annuel si l'année est incomplète.
+struct Traitement : Column<DroitsFp, Cents>, WriteOnce {};
+// Jours calendaires de services, par catégorie de l'emploi (EAD-038).
+struct JoursSedentaires : Column<DroitsFp, Jours>, WriteOnce {};
+struct JoursActifs : Column<DroitsFp, Jours>, WriteOnce {};
+// Durée d'assurance de l'année, 0 à 4 (R. 26 et R. 26 bis du CPCMR).
+struct Trimestres : Column<DroitsFp, microsim::Trimestres>, WriteOnce {};
+// Points de la retraite additionnelle (RAFP) acquis dans l'année, à compter de 2005 (tâche 7).
+// Ils restent ici après la liquidation, comme après un décès sans liquidation.
+struct PointsRafp : Column<DroitsFp, CentiPoints>, WriteOnce {};
+}  // namespace droits_fp
+
 // Pensions : une ligne par (personne, régime, type, assuré d'origine).
 namespace pensions {
 struct Person : Column<Pensions, PersonId>, WriteOnce {};
@@ -139,35 +168,54 @@ struct AmountAtStart : Column<Pensions, Cents>, WriteOnce {};
 struct BaseAmount : Column<Pensions, Cents> {};     // avant maximum, sans surcote ni majoration de 10 %
 struct SurcoteAmount : Column<Pensions, Cents> {};  // part de surcote
 struct BaseAmountTauxPlein : Column<Pensions, Cents> {};  // BaseAmount sans décote (R. 353-6 CSS)
-// Complément du minimum contributif (J3, tâche 7), sans la majoration de 10 % : compris
-// dans MonthlyAmount, jamais dans BaseAmount, que lit la réversion (elle se calcule
-// avant minimum). Nul pour une réversion et pour l'Agirc-Arrco.
+// Complément du minimum contributif (J3, tâche 7) ou, pour une pension publique, du minimum
+// garanti (J4, tâche 8), sans la majoration pour enfants : compris dans MonthlyAmount, jamais
+// dans BaseAmount. La réversion du régime général ne lit que BaseAmount ; la réversion publique
+// compte aussi ce complément. Nul pour une réversion, l'Agirc-Arrco et la RAFP.
 struct MinimumAmount : Column<Pensions, Cents> {};
 // Pour une réversion : BaseAmount = BaseAmountTauxPlein = montant après ressources et
-// maximum, sans aucune majoration ; SurcoteAmount = 0. Le montant est recalculé par la
-// législation, pas revalorisé : les montants revalorisés sont dans DroitsReversion.
+// maximum, sans aucune majoration ; SurcoteAmount = 0. Au régime général, le montant est
+// recalculé par la législation, pas revalorisé : les montants revalorisés sont dans
+// DroitsReversion. Réversion publique : MonthlyAmount = BaseAmount + sa part de majoration.
 //
 // Pension Agirc-Arrco (J3, tâche 6) : conservée en points, elle est nulle dans ces trois
-// colonnes pour le régime général. Les montants sont recalculés chaque année avec la
+// colonnes pour les régimes en annuités. Les montants sont recalculés chaque année avec la
 // valeur du point, sans revalorisation de proche en proche : BaseAmount est sans la
 // majoration pour enfants, BaseAmountTauxPlein aussi sans la minoration, SurcoteAmount nul.
+//
+// Prestation de la RAFP (J4, tâche 7) : en points elle aussi. Une rente garde ses points et son
+// coefficient de majoration, et son montant est recalculé chaque année : MonthlyAmount =
+// BaseAmount = BaseAmountTauxPlein. Une réversion garde de même les points reversés, et la
+// majoration de la rente du défunt. Un capital a ses points, son coefficient et Capital ; tous
+// ses montants mensuels sont nuls.
 struct Points : Column<Pensions, CentiPoints>, WriteOnce {};
-struct Coefficient : Column<Pensions, Taux>, WriteOnce {};  // d'anticipation ; 1 sans minoration
+struct Coefficient : Column<Pensions, Taux>, WriteOnce {};  // d'anticipation (Agirc-Arrco), ou de majoration (RAFP) ; 1 sans effet de l'âge
 struct PointsMajoration : Column<Pensions, CentiPoints>, WriteOnce {};  // pour enfants, après plafond
-// Premier jour où une réversion Agirc-Arrco n'est plus due, après un remariage (J3, tâche
-// 8). Définitif : la ligne reste, avec ses points et des montants nuls. Absente partout
-// ailleurs, y compris quand la pension finit par le décès du titulaire.
+// Capital de la RAFP, versé une fois, à la date d'effet, au lieu d'une rente trop faible. Nul
+// partout ailleurs. Il ne s'ajoute jamais à un montant mensuel ni à une somme de pensions, et
+// sa ligne n'est pas une pension en service.
+struct Capital : Column<Pensions, Cents>, WriteOnce {};
+// Premier jour où une réversion n'est plus servie ; ses montants mensuels sont alors nuls, et
+// sa ligne reste. Absente partout ailleurs, y compris quand la pension finit par le décès du
+// titulaire.
+//   - Agirc-Arrco, après un remariage (J3, tâche 8) : définitif.
+//   - SRE, CNRACL et RAFP, pendant une nouvelle vie en couple (J4, tâche 9) : la date
+//     disparaît quand la réversion reprend (EtatDroitReversion::Suspendue).
 struct End : Column<Pensions, std::optional<Date>> {};
 }  // namespace pensions
 
-// Droits à réversion (J2, tâche 9) : une ligne par (bénéficiaire, défunt) dès le décès
-// d'un assuré qui a été marié au bénéficiaire. La ligne existe avant l'ouverture du
+// Droits à réversion (J2, tâche 9) : une ligne par (bénéficiaire, défunt, régime) dès le décès
+// d'un assuré qui a été marié au bénéficiaire. Régime général : EnAttente à DefinitiveReduite,
+// ou Eteinte. Régimes publics et RAFP (J4, tâche 9 ; legislation/reversion_publique.hpp) :
+// EnAttente, DefinitiveEntiere, Suspendue ou Eteinte. L'Agirc-Arrco n'a pas de ligne : tout s'y
+// déduit de faits datés. La ligne existe avant l'ouverture du
 // droit (EnAttente) et garde ce qu'il faut pour le calculer chaque année. La pension
-// servie est la ligne Pensions de même (Person, Origin), créée à l'ouverture. La part
+// servie est la ligne Pensions de même (Person, Origin, Regime), créée à l'ouverture. La part
 // du bénéficiaire ne s'y trouve pas : elle se déduit des mariages (Unions).
 namespace droits_reversion {
 struct Person : Column<DroitsReversion, PersonId>, WriteOnce {};  // bénéficiaire
 struct Origin : Column<DroitsReversion, PersonId>, WriteOnce {};  // défunt
+struct Regime : Column<DroitsReversion, microsim::Regime>, WriteOnce {};  // jamais AgircArrco
 struct Etat : Column<DroitsReversion, EtatDroitReversion> {};
 struct DateEffet : Column<DroitsReversion, std::optional<Date>> {};  // absente : pas ouvert
 // Date à partir de laquelle la réversion n'est plus révisable, si elle est connue.
@@ -184,6 +232,11 @@ struct MontantReduit : Column<DroitsReversion, Cents> {};
 // Réversion servie pendant la dernière année simulée : somme des mensualités, qui
 // changent en cours d'année (ouverture, dernière révision, report d'une part).
 struct ServiAnnee : Column<DroitsReversion, Cents> {};
+// Régimes publics (J4, tâche 9) : BaseAmount est la réversion mensuelle du bénéficiaire
+// lui-même, et cette colonne la part de majoration pour enfants qui s'y ajoute. Revalorisées
+// chaque 1er janvier, elles restent là pendant une suspension, alors que la ligne Pensions est
+// à zéro. RAFP : BaseAmount est la rente. Toutes les autres colonnes de montant sont nulles.
+struct MajorationAmount : Column<DroitsReversion, Cents> {};  // nulle au régime général et à la RAFP
 }  // namespace droits_reversion
 
 // Journal de l'alignement démographique (tâche 7, engine/alignment.hpp) : une
@@ -242,7 +295,7 @@ struct Remaining : Column<MatchingLog, Count>, WriteOnce {};  // toujours en rec
 
 using PersonsTable = Table<Persons, persons::Sex, persons::Diploma, persons::BirthDate,
                            persons::DeathDate, persons::Household, persons::PlannedRetirement,
-                           persons::SearchSince>;
+                           persons::PlannedEffetRg, persons::SearchSince, persons::Versant>;
 using HouseholdsTable = Table<Households>;
 using UnionsTable = Table<Unions, unions::PartnerA, unions::PartnerB, unions::Start, unions::End,
                           unions::EndReason, unions::MarriageDate>;
@@ -255,15 +308,21 @@ using DroitsRgTable = Table<DroitsRg, droits_rg::Person, droits_rg::Year,
 using DroitsAgircArrcoTable =
     Table<DroitsAgircArrco, droits_agirc_arrco::Person, droits_agirc_arrco::Year,
           droits_agirc_arrco::PointsTranche1, droits_agirc_arrco::PointsTranche2>;
+using DroitsFpTable = Table<DroitsFp, droits_fp::Person, droits_fp::Year, droits_fp::Traitement,
+                            droits_fp::JoursSedentaires, droits_fp::JoursActifs, droits_fp::Trimestres,
+                            droits_fp::PointsRafp>;
 using PensionsTable = Table<Pensions, pensions::Person, pensions::Regime, pensions::Kind, pensions::Origin,
                             pensions::Start, pensions::MonthlyAmount, pensions::AmountAtStart,
                             pensions::BaseAmount, pensions::SurcoteAmount, pensions::BaseAmountTauxPlein, pensions::MinimumAmount,
-                            pensions::Points, pensions::Coefficient, pensions::PointsMajoration, pensions::End>;
+                            pensions::Points, pensions::Coefficient, pensions::PointsMajoration, pensions::Capital,
+                            pensions::End>;
 using DroitsReversionTable =
-    Table<DroitsReversion, droits_reversion::Person, droits_reversion::Origin, droits_reversion::Etat,
+    Table<DroitsReversion, droits_reversion::Person, droits_reversion::Origin, droits_reversion::Regime,
+          droits_reversion::Etat,
           droits_reversion::DateEffet, droits_reversion::DateDefinitive, droits_reversion::EnfantsEus,
           droits_reversion::DureeAssurance, droits_reversion::BaseAmount, droits_reversion::SurcoteAmount,
-          droits_reversion::BaseAmountTauxPlein, droits_reversion::MontantReduit, droits_reversion::ServiAnnee>;
+          droits_reversion::BaseAmountTauxPlein, droits_reversion::MontantReduit, droits_reversion::ServiAnnee,
+          droits_reversion::MajorationAmount>;
 
 using AllocationsTable = Table<Allocations, allocations::Person, allocations::Start, allocations::End,
                                allocations::MonthlyAmount>;
@@ -282,13 +341,14 @@ using MatchingLogTable =
 
 /// Tables d'état de la population (SPEC.md § 4.1), dans un ordre figé.
 using StateTables = TypeList<PersonsTable, HouseholdsTable, UnionsTable, FiliationsTable,
-                             EpisodesTable, DroitsRgTable, DroitsAgircArrcoTable, PensionsTable,
+                             EpisodesTable, DroitsRgTable, DroitsAgircArrcoTable, DroitsFpTable, PensionsTable,
                              DroitsReversionTable, AllocationsTable>;
 
 /// Toutes les tables de la population : l'état, puis les journaux de diagnostic.
 using AllTables = TypeList<PersonsTable, HouseholdsTable, UnionsTable, FiliationsTable,
-                           EpisodesTable, DroitsRgTable, DroitsAgircArrcoTable, PensionsTable, DroitsReversionTable,
-                           AllocationsTable, AlignmentLogTable, LegislationLogTable, MatchingLogTable>;
+                           EpisodesTable, DroitsRgTable, DroitsAgircArrcoTable, DroitsFpTable, PensionsTable,
+                           DroitsReversionTable, AllocationsTable, AlignmentLogTable, LegislationLogTable,
+                           MatchingLogTable>;
 
 namespace detail {
 

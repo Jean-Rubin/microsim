@@ -461,7 +461,11 @@ ReversionCoverage reversion_coverage(const Population& pop) {
     const auto effet = droits.get<droits_reversion::DateEffet>();
     const auto par_beneficiaire = group_by<droits_reversion::Person>(droits, n);
     const auto par_defunt = group_by<droits_reversion::Origin>(droits, n);
+    const auto rg = [&](DroitsReversionId r) { return droits.get<droits_reversion::Regime>()[r] == Regime::Rg; };
     for (const DroitsReversionId r : droits.row_ids()) {
+        if (!rg(r)) {
+            continue;
+        }
         const PersonId p = person[r];
         const Date deces = *death[origin[r]];
         const bool ouvert = effet[r].has_value();
@@ -471,7 +475,7 @@ ReversionCoverage reversion_coverage(const Population& pop) {
         add(ReversionCase::OpenedAfterWaiting55, jeune && ouvert);
         add(ReversionCase::ReportDePart, ouvert && std::ranges::any_of(par_defunt[origin[r]], [&](DroitsReversionId s) {
                 const std::optional<Date> autre = death[person[s]];
-                return s != r && autre && *autre > *effet[r] && (!death[p] || *death[p] > *autre);
+                return s != r && rg(s) && autre && *autre > *effet[r] && (!death[p] || *death[p] > *autre);
             }));
         add(ReversionCase::DefuntSansPension, ouvert && pensionne[origin[r].value()] == 0);
         // Première date possible : le mois qui suit le décès et les 55 ans. Les droits
@@ -484,9 +488,9 @@ ReversionCoverage reversion_coverage(const Population& pop) {
         add(ReversionCase::SurvivantEnMenage, ouvert && !death[p] && en_couple[p.value()] != 0);
     }
     for (const PersonId p : pop.table<Persons>().row_ids()) {
-        add(ReversionCase::SeveralAyantsDroit, par_defunt[p].size() >= 2);
+        add(ReversionCase::SeveralAyantsDroit, std::ranges::count_if(par_defunt[p], rg) >= 2);
         add(ReversionCase::SeveralReversions,
-            std::ranges::count_if(par_beneficiaire[p], [&](DroitsReversionId r) { return effet[r].has_value(); }) >= 2);
+            std::ranges::count_if(par_beneficiaire[p], [&](DroitsReversionId r) { return rg(r) && effet[r].has_value(); }) >= 2);
     }
     return out;
 }

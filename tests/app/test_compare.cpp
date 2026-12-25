@@ -12,9 +12,15 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <map>
 #include <optional>
+#include <set>
 #include <sstream>
 #include <string>
+#include <tuple>
 #include <vector>
 
 namespace {
@@ -30,9 +36,10 @@ namespace fs = std::filesystem;
 /// divergent.
 std::string small_reference() {
     return "name = \"ref\"\n"
-           "[run]\nseed = 4242\nhouseholds = 20\nreplications = 2\nlast_year = 2022\n"
+           "[run]\nseed = 4242\nhouseholds = 100\nreplications = 2\nlast_year = 2022\n"
            "[legislation]\nbaremes = \"" MICROSIM_LEGISLATION_DIR "/baremes\"\n"
            "hypotheses_macro = \"" MICROSIM_PARAMS_DIR "/hypotheses_macro.csv\"\n"
+           "fonction_publique = \"" MICROSIM_PARAMS_DIR "/fonction_publique.csv\"\n"
            "[alignment]\nsource = \"fictive\"\n"
            "[output]\npanel = [\"persons\", \"episodes\"]\n";
 }
@@ -82,6 +89,49 @@ int cli(std::vector<std::string> args, std::string* err_text = nullptr) {
     }
     return code;
 }
+
+/// Table Parquet d'une exécution, lue par nom de colonne.
+class Lue {
+public:
+    explicit Lue(const fs::path& chemin) : chemin_{chemin.string()} {
+        INFO(chemin_);
+        auto r = output::read_parquet(chemin);
+        REQUIRE(r.has_value());
+        t_ = std::move(r->table);
+        REQUIRE(t_.rows() > 0);
+    }
+
+    [[nodiscard]] std::size_t lignes() const { return t_.rows(); }
+    [[nodiscard]] const output::ColumnData& colonne(const std::string& nom) const {
+        INFO(chemin_ << ", " << nom);
+        const auto c = std::ranges::find(t_.columns, nom, &output::ColumnData::name);
+        REQUIRE(c != t_.columns.end());
+        return *c;
+    }
+    [[nodiscard]] std::optional<std::int64_t> entier(const std::string& nom, std::size_t i) const {
+        const output::ColumnData& c = colonne(nom);
+        if (!c.valid.empty() && c.valid[i] == 0) {
+            return std::nullopt;
+        }
+        if (const auto* v = std::get_if<output::Int32Data>(&c.values)) {
+            return v->v[i];
+        }
+        return std::get<output::Int64Data>(c.values).v[i];
+    }
+    [[nodiscard]] double reel(const std::string& nom, std::size_t i) const {
+        return std::get<output::Float64Data>(colonne(nom).values).v[i];
+    }
+    /// Modalité ; vide si la valeur est absente.
+    [[nodiscard]] std::string texte(const std::string& nom, std::size_t i) const {
+        const output::ColumnData& c = colonne(nom);
+        const auto& d = std::get<output::DictData>(c.values);
+        return !c.valid.empty() && c.valid[i] == 0 ? "" : d.dictionary.at(static_cast<std::size_t>(d.codes[i]));
+    }
+
+private:
+    std::string chemin_;
+    output::TableData t_;
+};
 
 std::int64_t integer(const toml::table& m, std::string_view path) {
     const auto v = m.at_path(path).value<std::int64_t>();
@@ -151,7 +201,8 @@ TEST_CASE("compare : 1 et 4 threads donnent les mêmes octets ; manifeste et tab
     // sd_crn = 0 et rapport des variances absent. Réversions et ASPA peuvent dépendre d'un
     // conjoint, et le total les contient.
     const std::vector<std::string> propres{"pension_cumul",        "jours_emploi", "age_departure_months",
-                                           "pension_liq", "aa_pension_cumul"};
+                                           "pension_liq", "aa_pension_cumul", "sre_pension_cumul",
+                                           "cnracl_pension_cumul", "rafp_pension_cumul", "total_pension_liq"};
     auto bygen = output::read_parquet(a.run_dir / "paired/by_generation.parquet");
     REQUIRE(bygen.has_value());
     const auto& bt = bygen->table;
@@ -186,6 +237,180 @@ TEST_CASE("compare : 1 et 4 threads donnent les mêmes octets ; manifeste et tab
     const auto& scenario = std::get<output::DictData>(agg->table.columns[0].values);
     CHECK(scenario.dictionary == std::vector<std::string>{"ref", "aod"});
     CHECK(std::ranges::count(scenario.codes, 0) == std::ranges::count(scenario.codes, 1));
+}
+
+TEST_CASE("compare : la somme des régimes égale le total dans tous les tableaux", "[fast][app][paired]") {
+    const TempDir dir;
+    const auto ref = dir.write("ref.toml", small_reference());
+    const auto reform = dir.write("aod.toml", small_reform());
+    // Un seul thread : aucune équipe OpenMP, le test tourne aussi sous TSan avec GCC.
+    std::ostringstream o;
+    std::ostringstream e;
+    const app::RunResult r = app::compare(
+        app::CompareRequest{ref, reform,
+                            {"run.last_year=2030", "legislation.backend=\"native\"", "output.panel=[\"pensions\"]"},
+                            dir.path() / "runs", 1},
+        o, e);
+    INFO(e.str());
+    REQUIRE(r.code == app::ExitCode::Ok);
+    // Écrits ici en toutes lettres : un régime oublié dans le modèle ne l'est pas dans le test.
+    const std::array<std::string, 5> regimes{"rg", "agirc_arrco", "sre", "cnracl", "rafp"};
+    const std::array<std::string, 5> prefixes{"", "aa_", "sre_", "cnracl_", "rafp_"};
+
+    // aggregates : par ligne, puis contre pensions_annual, pension par pension.
+    const Lue agg{r.run_dir / "aggregates.parquet"};
+    using Annee = std::tuple<std::string, std::int64_t, std::int64_t>;  // scénario, réplication, année
+    std::map<std::pair<Annee, std::string>, std::int64_t> par_annee;    // colonne → somme
+    std::map<std::string, std::int64_t> servis;
+    for (std::size_t i = 0; i < agg.lignes(); ++i) {
+        const Annee a{agg.texte("scenario", i), *agg.entier("replication", i), *agg.entier("year", i)};
+        for (const std::string type : {"pension", "reversion"}) {
+            std::int64_t somme = 0;
+            for (std::size_t k = 0; k < prefixes.size(); ++k) {
+                std::string colonne = prefixes[k] + type;
+                if (regimes[k] == "rafp") {
+                    colonne = type == "pension" ? "rafp_rente" : "rafp_reversion_rente";
+                }
+                colonne += "_monthly_sum";
+                const std::int64_t v = *agg.entier(colonne, i);
+                somme += v;
+                servis[colonne] += v;
+                par_annee[{a, regimes[k] + "/" + type}] += v;
+            }
+            CHECK(*agg.entier("total_" + type + "_monthly_sum", i) == somme);
+        }
+        par_annee[{a, "retraites"}] += *agg.entier("retraites", i);
+        par_annee[{a, "polypensionnes"}] += *agg.entier("polypensionnes", i);
+    }
+    // Chaque régime a servi quelque chose, sauf peut-être une réversion publique, rare ici.
+    for (const std::string colonne : {"pension_monthly_sum", "aa_pension_monthly_sum", "sre_pension_monthly_sum",
+                                      "cnracl_pension_monthly_sum", "rafp_rente_monthly_sum", "reversion_monthly_sum",
+                                      "aa_reversion_monthly_sum"}) {
+        INFO(colonne);
+        CHECK(servis[colonne] > 0);
+    }
+    CHECK(servis["sre_reversion_monthly_sum"] + servis["cnracl_reversion_monthly_sum"] > 0);
+
+    const Lue annuel{r.run_dir / "panel/pensions_annual.parquet"};
+    std::map<std::pair<Annee, std::string>, std::int64_t> attendu;
+    std::map<std::pair<Annee, std::int64_t>, std::set<std::string>> propres;  // régimes de chaque personne
+    for (std::size_t i = 0; i < annuel.lignes(); ++i) {
+        const Annee a{annuel.texte("scenario", i), *annuel.entier("replication", i), *annuel.entier("year", i)};
+        const bool propre = annuel.texte("kind", i) == "droit_propre";
+        attendu[{a, annuel.texte("regime", i) + (propre ? "/pension" : "/reversion")}] +=
+            *annuel.entier("monthly_amount", i);
+        if (propre) {
+            propres[{a, *annuel.entier("person_id", i)}].insert(annuel.texte("regime", i));
+        }
+    }
+    for (const auto& [cle, de] : propres) {
+        ++attendu[{cle.first, "retraites"}];
+        const bool publique = de.contains("sre") || de.contains("cnracl");
+        attendu[{cle.first, "polypensionnes"}] += de.contains("rg") && publique ? 1 : 0;
+    }
+    std::erase_if(attendu, [](const auto& x) { return x.second == 0; });
+    std::erase_if(par_annee, [](const auto& x) { return x.second == 0; });
+    CHECK((attendu == par_annee));
+
+    // paired/individuals, puis paired/aggregates : mêmes sommes, et l'un est la somme de l'autre.
+    const Lue ind{r.run_dir / "paired/individuals.parquet"};
+    const Lue cellules{r.run_dir / "paired/aggregates.parquet"};
+    std::map<std::string, std::int64_t> par_personne;
+    std::map<std::pair<std::int64_t, std::int64_t>, std::map<std::string, std::int64_t>> par_generation;
+    for (std::size_t i = 0; i < ind.lignes(); ++i) {
+        INFO("ligne " << i);
+        for (const std::string scenario : {"_ref", "_reforme"}) {
+            std::int64_t cumul = *ind.entier("aspa_cumul" + scenario, i);
+            std::optional<std::int64_t> liquidation;
+            for (const std::string& p : prefixes) {
+                cumul += *ind.entier(p + "pension_cumul" + scenario, i) + *ind.entier(p + "reversion_cumul" + scenario, i);
+                if (const auto l = ind.entier(p + "pension_liq" + scenario, i)) {
+                    liquidation = liquidation.value_or(0) + *l;
+                }
+            }
+            CHECK(*ind.entier("total_cumul" + scenario, i) == cumul);
+            CHECK(ind.entier("total_pension_liq" + scenario, i) == liquidation);
+        }
+        CHECK(*ind.entier("delta_total_cumul", i) ==
+              *ind.entier("total_cumul_reforme", i) - *ind.entier("total_cumul_ref", i));
+        auto& generation = par_generation[{*ind.entier("replication", i), *ind.entier("generation", i)}];
+        ++generation["persons"];
+        for (const std::string scenario : {"_ref", "_reforme"}) {
+            for (const std::string& p : prefixes) {
+                for (const char* type : {"pension_cumul", "reversion_cumul", "pension_liq"}) {
+                    par_personne[p + type + scenario] += ind.entier(p + type + scenario, i).value_or(0);
+                }
+            }
+            for (const char* nom : {"aspa_cumul", "total_cumul", "total_pension_liq", "rafp_capital_cumul"}) {
+                par_personne[nom + scenario] += ind.entier(nom + scenario, i).value_or(0);
+            }
+            generation["total_cumul" + scenario] += *ind.entier("total_cumul" + scenario, i);
+            generation["with_pension" + scenario] += ind.entier("total_pension_liq" + scenario, i) ? 1 : 0;
+            generation["total_pension_liq" + scenario] += ind.entier("total_pension_liq" + scenario, i).value_or(0);
+        }
+    }
+    CHECK(par_personne["rafp_capital_cumul_ref"] > 0);  // et dans aucun total
+    std::map<std::string, std::int64_t> par_cellule;
+    for (std::size_t i = 0; i < cellules.lignes(); ++i) {
+        for (const std::string scenario : {"_ref", "_reforme"}) {
+            std::int64_t cumul = *cellules.entier("sum_aspa_cumul" + scenario, i);
+            std::int64_t liquidation = 0;
+            for (const std::string& p : prefixes) {
+                cumul += *cellules.entier("sum_" + p + "pension_cumul" + scenario, i) +
+                         *cellules.entier("sum_" + p + "reversion_cumul" + scenario, i);
+                liquidation += *cellules.entier("sum_" + p + "pension_liq" + scenario, i);
+            }
+            CHECK(*cellules.entier("sum_total_cumul" + scenario, i) == cumul);
+            CHECK(*cellules.entier("sum_total_pension_liq" + scenario, i) == liquidation);
+        }
+        for (const auto& [nom, somme] : par_personne) {
+            par_cellule[nom] += *cellules.entier("sum_" + nom, i);
+        }
+    }
+    CHECK(par_cellule == par_personne);
+
+    // paired/by_generation : moyennes par tête, donc additives elles aussi, à l'arrondi des
+    // flottants près. La pension à la liquidation, conditionnelle, ne l'est pas : on la refait.
+    const Lue gen{r.run_dir / "paired/by_generation.parquet"};
+    std::map<std::pair<std::int64_t, std::string>, std::map<std::string, std::array<double, 3>>> moyennes;
+    for (std::size_t i = 0; i < gen.lignes(); ++i) {
+        moyennes[{*gen.entier("generation", i), gen.texte("sex", i)}][gen.texte("indicator", i)] = {
+            gen.reel("mean_ref", i), gen.reel("mean_reforme", i), gen.reel("mean_delta", i)};
+    }
+    const auto proche = [](double x, double y) { return std::abs(x - y) <= 1e-9 * std::max(1.0, std::abs(y)); };
+    std::size_t liquidations = 0;
+    for (auto& [cle, m] : moyennes) {
+        INFO("génération " << cle.first << ", " << (cle.second.empty() ? "ensemble" : cle.second));
+        for (std::size_t s = 0; s < 3; ++s) {
+            double somme = m.at("aspa_cumul")[s];
+            double ampleur = std::abs(somme);
+            for (const std::string& p : prefixes) {
+                for (const char* type : {"pension_cumul", "reversion_cumul"}) {
+                    somme += m.at(p + type)[s];
+                    ampleur += std::abs(m.at(p + type)[s]);
+                }
+            }
+            CHECK(std::abs(m.at("total_cumul")[s] - somme) <= 1e-9 * std::max(1.0, ampleur));
+        }
+        const auto rep = [&](std::int64_t k) { return par_generation.find({k, cle.first}); };
+        if (!cle.second.empty() || rep(0) == par_generation.end() || rep(1) == par_generation.end()) {
+            continue;
+        }
+        auto& r0 = rep(0)->second;
+        auto& r1 = rep(1)->second;
+        const auto moyenne = [&](const std::string& nom, const std::string& effectif) {
+            return (static_cast<double>(r0[nom]) / static_cast<double>(r0[effectif]) +
+                    static_cast<double>(r1[nom]) / static_cast<double>(r1[effectif])) / 2.0;
+        };
+        CHECK(proche(m.at("total_cumul")[0], moyenne("total_cumul_ref", "persons")));
+        if (r0["with_pension_ref"] > 0 && r1["with_pension_ref"] > 0 && r0["with_pension_reforme"] > 0 &&
+            r1["with_pension_reforme"] > 0) {
+            ++liquidations;
+            CHECK(proche(m.at("total_pension_liq")[0], moyenne("total_pension_liq_ref", "with_pension_ref")));
+            CHECK(proche(m.at("total_pension_liq")[1], moyenne("total_pension_liq_reforme", "with_pension_reforme")));
+        }
+    }
+    CHECK(liquidations > 0);
 }
 
 TEST_CASE("compare : scénario « fin du plafond de la réversion » livré, écarts sur la réversion et l'ASPA", "[slow][app][paired][omp]") {
@@ -259,6 +484,52 @@ TEST_CASE("compare : scénario « minimum contributif relevé » livré, départ
     CHECK(integer(r.manifest, "paired[0].diagnostics.legislation_only") > 0);
 }
 
+TEST_CASE("compare : scénario « traitement de référence » livré, départs inchangés", "[fast][app][paired][omp][fp]") {
+    // Les deux backends donnent les mêmes diagnostics. Aucune personne visée par la réforme
+    // n'est absente du champ : hors concernés et liés, tous les écarts sont nuls.
+    const TempDir dir;
+    const fs::path scenarios = fs::path{MICROSIM_TESTS_DIR}.parent_path() / "scenarios";
+    for (const std::string backend : {"catala", "native"}) {
+        CAPTURE(backend);
+        std::ostringstream o;
+        std::ostringstream e;
+        const app::RunResult r = app::compare(
+            app::CompareRequest{scenarios / "reference.toml", scenarios / "fp_traitement_reference.toml",
+                                {"run.households=60", "run.last_year=2032", "legislation.backend=\"" + backend + "\""},
+                                dir.path() / backend, 4},
+            o, e);
+        INFO(e.str());
+        REQUIRE(r.code == app::ExitCode::Ok);
+        CHECK(integer(r.manifest, "paired[0].diagnostics.other") == 0);
+        CHECK(integer(r.manifest, "paired[0].diagnostics.at_reference_departure") == 0);
+        CHECK(integer(r.manifest, "paired[0].diagnostics.legislation_only") > 0);
+
+        const auto ind = output::read_parquet(r.run_dir / "paired/individuals.parquet");
+        REQUIRE(ind.has_value());
+        const auto column = [&](std::string_view name) -> const output::ColumnData& {
+            const auto it = std::ranges::find_if(ind->table.columns, [&](const auto& c) { return c.name == name; });
+            REQUIRE(it != ind->table.columns.end());
+            return *it;
+        };
+        const auto& concerned = std::get<output::Int32Data>(column("concerned").values).v;
+        const auto& linked = std::get<output::Int32Data>(column("linked").values).v;
+        const auto& sre = std::get<output::Int64Data>(column("delta_sre_pension_cumul").values).v;
+        const auto& cnracl = std::get<output::Int64Data>(column("delta_cnracl_pension_cumul").values).v;
+        const auto& total = std::get<output::Int64Data>(column("delta_total_cumul").values).v;
+        std::size_t vises = 0;
+        std::size_t changes = 0;
+        for (std::size_t i = 0; i < ind->table.rows(); ++i) {
+            CHECK((concerned[i] == 1 || (sre[i] == 0 && cnracl[i] == 0)));
+            CHECK((concerned[i] == 1 || linked[i] == 1 || total[i] == 0));
+            vises += concerned[i] == 1 ? 1U : 0U;
+            changes += sre[i] != 0 || cnracl[i] != 0 ? 1U : 0U;
+        }
+        CHECK(vises > 0);
+        CHECK(vises < ind->table.rows());
+        CHECK(changes > 0);
+    }
+}
+
 TEST_CASE("compare : codes de retour", "[fast][app]") {
     const TempDir dir;
     const auto ref = dir.write("ref.toml", small_reference());
@@ -279,6 +550,7 @@ TEST_CASE("compare : codes de retour", "[fast][app]") {
               std::vector<std::string>{"legislation.reforme_rgx"});
         CHECK(app::forbidden_differences("legislation.reforme_aspa.x = 1\n", "legislation.reforme_agirc_arrco.y = 1\n")
                   .empty());
+        CHECK(app::forbidden_differences("", "legislation.reforme_fp.annees_traitement_reference = 25\n").empty());
     }
     SECTION("même nom") {
         const auto reform = dir.write("aod.toml", small_reform());

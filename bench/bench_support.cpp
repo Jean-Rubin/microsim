@@ -34,11 +34,22 @@ BaremesRg bench_baremes(const macro::IndicesMacro& indices) {
     return std::move(*b);
 }
 
-BenchLegislation::BenchLegislation(ReformeRg reforme)
+PartsFp bench_parts_fp() {
+    const auto parts = charger_parts_fp(std::filesystem::path{MICROSIM_PARAMS_DIR} / "fonction_publique.csv");
+    if (!parts) {
+        die("parts de la fonction publique : " + parts.error().message);
+    }
+    return *parts;
+}
+
+BenchLegislation::BenchLegislation(ReformeRg reforme, ReformeAgircArrco reforme_aa, ReformeAspa reforme_aspa,
+                                   ReformeFp reforme_fp)
     : indices_{cor_hypotheses(), Year{1900}, Year{2100}},
-      backend_{std::make_unique<CatalaBackend>(bench_baremes(indices_), std::move(reforme))},
-      native_{std::make_unique<NativeBackend>(backend_->baremes(), backend_->reforme())},
-      ctx_{LegislationBackendRef{*backend_}, &indices_} {}
+      backend_{std::make_unique<CatalaBackend>(bench_baremes(indices_), std::move(reforme), reforme_aa, reforme_aspa,
+                                               reforme_fp)},
+      native_{std::make_unique<NativeBackend>(backend_->baremes(), backend_->reforme(), reforme_aa, reforme_aspa,
+                                              reforme_fp)},
+      ctx_{LegislationBackendRef{*backend_}, &indices_, bench_parts_fp()} {}
 
 std::uint32_t env_uint(const char* name, std::uint32_t fallback) {
     const char* v = std::getenv(name);  // NOLINT(concurrency-mt-unsafe) : lu au démarrage, en série
@@ -57,19 +68,22 @@ void LiquidationRows::push(const LiquidationRows& from, std::size_t i) {
     trimestres_enfants.push_back(from.trimestres_enfants[i]);
     nombre_enfants.push_back(from.nombre_enfants[i]);
     enfants_eus.push_back(from.enfants_eus[i]);
+    enfants_autres_regimes.push_back(from.enfants_autres_regimes[i]);
     deces.push_back(from.deces[i]);
     for (std::size_t k = from.offsets[i]; k < from.offsets[i + 1]; ++k) {
         annee.push_back(from.annee[k]);
         spc.push_back(from.spc[k]);
         cotises.push_back(from.cotises[k]);
         assimiles.push_back(from.assimiles[k]);
+        autres_regimes.push_back(from.autres_regimes[k]);
     }
     offsets.push_back(static_cast<std::uint32_t>(annee.size()));
 }
 
 LiquidationRgIn LiquidationRows::view() const noexcept {
-    return LiquidationRgIn{person, naissance, effet, trimestres_enfants, nombre_enfants, enfants_eus, deces,
-                           CarriereRg{offsets, annee, spc, cotises, assimiles}};
+    return LiquidationRgIn{person, naissance, effet, trimestres_enfants, nombre_enfants, enfants_eus,
+                           enfants_autres_regimes, deces,
+                           CarriereRg{offsets, annee, spc, cotises, assimiles, autres_regimes}};
 }
 
 BatchResult RecordingBackend::acquisition_rg(Year annee, const AcquisitionRgIn& in,
@@ -92,12 +106,14 @@ BatchResult RecordingBackend::liquidation_rg(const LiquidationRgIn& in, const Li
         liq_.trimestres_enfants.push_back(in.trimestres_enfants[i]);
         liq_.nombre_enfants.push_back(in.nombre_enfants_majoration[i]);
         liq_.enfants_eus.push_back(in.nombre_enfants_eus[i]);
+        liq_.enfants_autres_regimes.push_back(in.majorations_enfants_autres_regimes[i]);
         liq_.deces.push_back(in.date_deces[i]);
         for (std::size_t k = c.offsets[i]; k < c.offsets[i + 1]; ++k) {
             liq_.annee.push_back(c.annee[k]);
             liq_.spc.push_back(c.salaire_porte_au_compte[k]);
             liq_.cotises.push_back(c.trimestres_cotises[k]);
             liq_.assimiles.push_back(c.trimestres_assimiles[k]);
+            liq_.autres_regimes.push_back(c.trimestres_autres_regimes[k]);
         }
         liq_.offsets.push_back(static_cast<std::uint32_t>(liq_.annee.size()));
     }

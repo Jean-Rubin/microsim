@@ -12,6 +12,7 @@ last_year = 2070
 backend = "catala"
 baremes = "../legislation/baremes"
 hypotheses_macro = "../params/hypotheses_macro.csv"   # scénario de référence du COR (RA 2026)
+fonction_publique = "../params/fonction_publique.csv"  # versants et primes (DGAFP, 2024)
 
 [alignment]
 source = "fictive"  # cibles fictives de phase 1 (fictive_alignment, tâche 7)

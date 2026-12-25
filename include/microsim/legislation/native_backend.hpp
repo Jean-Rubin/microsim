@@ -1,15 +1,21 @@
 #pragma once
 
 // Backend natif de la législation (SPEC.md § 7.3, décision de la tâche 12) :
-// la liquidation du régime général (LiquidationRg) réécrite en C++ avec des
-// entiers, et le montant annuel des pensions Agirc-Arrco (ServicePoints ; J3, tâche 6) ;
-// l'ASPA n'écarte que les foyers sans droit (J3, tâche 10) ; toutes les autres familles sont déléguées au backend Catala.
+// la liquidation du régime général (LiquidationRg) et celle de la pension publique
+// (LiquidationFp ; J4, tâche 6) réécrites en C++ avec des entiers, ainsi que l'acquisition
+// des points Agirc-Arrco (AcquisitionPoints ; J4, tâche 1) et le montant annuel de ces
+// pensions (ServicePoints ; J3, tâche 6), et la revalorisation des pensions de base
+// (RevalorisationRg ; J4, tâche 7), et les points et les rentes de la RAFP (AcquisitionRafp,
+// ServiceRafp ; J4, tâche 7) ; l'ASPA n'écarte que les foyers sans droit (J3,
+// tâche 10) ; toutes les autres familles sont déléguées au backend Catala.
 //
-// Catala reste la source du droit : legislation/regime_general/
-// rg_liquidation.catala_fr et rg_parametres.catala_fr. Ce code les suit règle
-// par règle, et doit donner exactement les mêmes sorties et les mêmes échecs
-// (test différentiel tests/legislation/test_native_backend.cpp). Toute
-// modification du droit se fait d'abord en Catala, avec ses cas types.
+// Catala reste la source du droit : legislation/regime_general/ (rg_liquidation.catala_fr,
+// rg_parametres.catala_fr, rg_service.catala_fr), legislation/fonction_publique/ (fp_liquidation.catala_fr, fp_rafp.catala_fr) et
+// legislation/agirc_arrco/ (aa_acquisition.catala_fr, aa_liquidation.catala_fr). Ce code les
+// suit règle par règle, et doit donner exactement les mêmes sorties et les mêmes échecs (tests
+// différentiels tests/legislation/test_native_backend.cpp, test_native_liquidation_fp.cpp,
+// test_rafp.cpp et test_agirc_arrco.cpp). Toute modification du droit se fait d'abord en Catala, avec ses cas
+// types.
 
 #include "microsim/legislation/backend.hpp"
 #include "microsim/legislation/baremes_rg.hpp"
@@ -20,8 +26,8 @@ namespace microsim::legislation {
 class NativeBackend {
 public:
     explicit NativeBackend(BaremesRg baremes, ReformeRg reforme = {}, ReformeAgircArrco reforme_aa = {},
-                           ReformeAspa reforme_aspa = {}) noexcept
-        : catala_{std::move(baremes), std::move(reforme), reforme_aa, reforme_aspa} {}
+                           ReformeAspa reforme_aspa = {}, ReformeFp reforme_fp = {}) noexcept
+        : catala_{std::move(baremes), std::move(reforme), reforme_aa, reforme_aspa, reforme_fp} {}
 
     /// Déléguée au backend Catala.
     [[nodiscard]] BatchResult acquisition_rg(Year annee, const AcquisitionRgIn& in,
@@ -29,10 +35,49 @@ public:
         return catala_.acquisition_rg(annee, in, out);
     }
 
-    /// Déléguée au backend Catala.
+    /// Native (src/legislation/native_agirc_arrco.cpp) ; mêmes résultats et mêmes erreurs
+    /// que Catala, à qui la valeur d'achat du point est demandée une fois par lot. Un lot dont
+    /// une ligne sort du domaine de la règle lui est confié en entier.
     [[nodiscard]] BatchResult acquisition_agirc_arrco(Year annee, const AcquisitionAgircArrcoIn& in,
-                                                      const AcquisitionAgircArrcoOut& out) const {
-        return catala_.acquisition_agirc_arrco(annee, in, out);
+                                                      const AcquisitionAgircArrcoOut& out) const;
+
+    /// Déléguée au backend Catala : au plus une ligne par nombre de jours distinct.
+    [[nodiscard]] BatchResult acquisition_fp(Year annee, const AcquisitionFpIn& in, const AcquisitionFpOut& out) const {
+        return catala_.acquisition_fp(annee, in, out);
+    }
+    /// Déléguées au backend Catala.
+    [[nodiscard]] BatchResult droit_pension_fp(const DroitPensionFpIn& in, const DroitPensionFpOut& out) const {
+        return catala_.droit_pension_fp(in, out);
+    }
+    [[nodiscard]] BatchResult retablissement_rg(const RetablissementRgIn& in, const RetablissementRgOut& out) const {
+        return catala_.retablissement_rg(in, out);
+    }
+    [[nodiscard]] BatchResult enfants_fp(const EnfantsFpIn& in, const EnfantsFpOut& out) const {
+        return catala_.enfants_fp(in, out);
+    }
+    /// Native (src/legislation/native_liquidation_fp.cpp) ; mêmes résultats et mêmes erreurs que
+    /// Catala, à qui une ligne hors du domaine ordinaire est confiée.
+    [[nodiscard]] BatchResult liquidation_fp(const LiquidationFpIn& in, const LiquidationFpOut& out) const;
+
+    /// Points et rentes de la RAFP : natifs (src/legislation/native_rafp.cpp) ; un lot dont une
+    /// ligne sort du domaine de la règle est confié en entier à Catala.
+    [[nodiscard]] BatchResult acquisition_rafp(Year annee, const AcquisitionRafpIn& in,
+                                               const AcquisitionRafpOut& out) const;
+    [[nodiscard]] BatchResult service_rafp(Year annee, const ServiceRafpIn& in, const ServiceRafpOut& out) const;
+    /// Déléguée au backend Catala : une ligne par prestation.
+    [[nodiscard]] BatchResult liquidation_rafp(const LiquidationRafpIn& in, const LiquidationRafpOut& out) const {
+        return catala_.liquidation_rafp(in, out);
+    }
+    /// Déléguées au backend Catala : une ligne par décès ou par ouverture.
+    [[nodiscard]] BatchResult condition_mariage_fp(const ConditionMariageFpIn& in,
+                                                   const ConditionMariageFpOut& out) const {
+        return catala_.condition_mariage_fp(in, out);
+    }
+    [[nodiscard]] BatchResult reversion_fp(const ReversionFpIn& in, const ReversionFpOut& out) const {
+        return catala_.reversion_fp(in, out);
+    }
+    [[nodiscard]] BatchResult reversion_rafp(const ReversionRafpIn& in, const ReversionRafpOut& out) const {
+        return catala_.reversion_rafp(in, out);
     }
 
     /// Déléguée au backend Catala.
@@ -74,14 +119,14 @@ public:
         return catala_.reversion_rg(in, out);
     }
 
-    /// Déléguée au backend Catala.
-    [[nodiscard]] BatchResult service_rg(Year annee, const ServiceRgIn& in, const ServiceRgOut& out) const {
-        return catala_.service_rg(annee, in, out);
-    }
+    /// Native (src/legislation/native_service.cpp) ; mêmes résultats et mêmes erreurs que
+    /// Catala, à qui un lot dont une ligne sort du domaine de la règle est confié en entier.
+    [[nodiscard]] BatchResult service_rg(Year annee, const ServiceRgIn& in, const ServiceRgOut& out) const;
 
     [[nodiscard]] const BaremesRg& baremes() const noexcept { return catala_.baremes(); }
     [[nodiscard]] const ReformeRg& reforme() const noexcept { return catala_.reforme(); }
     [[nodiscard]] const ReformeAgircArrco& reforme_agirc_arrco() const noexcept { return catala_.reforme_agirc_arrco(); }
+    [[nodiscard]] const ReformeFp& reforme_fp() const noexcept { return catala_.reforme_fp(); }
 
 private:
     CatalaBackend catala_;

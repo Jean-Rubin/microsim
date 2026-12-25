@@ -119,6 +119,34 @@ Une même étiquette peut porter **plusieurs morceaux** de définition, chacun s
     conséquence égal à 62 an + 9 mois
 ```
 
+## Assertions qui échouent dans le C généré **[vérifié]**
+
+Quand une assertion échoue, le C généré écrit sur la sortie d'erreur les variables qu'elle lit, avant de rendre la main à l'appelant. Dans le runtime 1.3.2, cet affichage a un défaut, déjà relevé en J1 ([mesures-catala-J1.md](mesures-catala-J1.md), § 4) :
+
+- **Cause** : `catala_malloc` avance dans son bloc de la taille demandée, sans l'arrondir. Afficher un nombre réserve une chaîne de taille quelconque : l'adresse suivante n'est plus alignée. Afficher ensuite une variable `interne` construit la description de son type (`catala_type_tuple`, ligne 994 de `catala_runtime.c`) à cette adresse.
+- **Effet** : aucun sur x86-64 sans sanitizer, l'erreur est rendue normalement. C'est pourtant un comportement indéfini en C, et UBSan arrête le programme (preset `dev`).
+- **Condition** : une assertion qui lit au moins deux variables, dont une `interne` affichée après un nombre. Deux `entrée` ne suffisent pas.
+
+Exemple minimal, avec `petit` = 2 et `grand` = 1 :
+
+```catala
+champ d'application Deux:
+  définition ecart égal à grand - petit      # interne
+  définition double égal à 2 * ecart         # interne
+  assertion double >= 0 et ecart >= 0        # UBSan : store to misaligned address
+  définition total égal à petit + grand
+```
+
+**Parade** : une seule variable par assertion. La condition va dans un booléen `interne`, que l'assertion lit seul :
+
+```catala
+champ d'application Une:
+  définition valide égal à petit <= grand
+  assertion valide
+```
+
+La valeur de `petit` et de `grand` n'est alors plus affichée. Une règle nouvelle suit cette forme (`annees_de_services_valides`, dans `fp_liquidation.catala_fr`) ou coupe la condition en plusieurs assertions. Dix assertions plus anciennes, sur 99, lisent deux variables ou plus : ce sont toutes des `entrée`, elles ne déclenchent pas le défaut. Le runtime n'est pas corrigé ici : le modèle ne lit pas ces messages, et l'adaptateur vide le tas après chaque échec.
+
 ## Listes, fonctions et bibliothèque standard **[vérifié]**
 
 - Filtre : `liste de l parmi carriere tel que l.trimestres_cotises >= 1`.

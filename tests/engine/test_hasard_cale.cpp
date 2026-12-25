@@ -71,6 +71,15 @@ std::vector<std::optional<Date>> plan(const Population& pop, const DeparturePara
                                 YearContext{.year = annee - years{1}, .seed = seed, .replication = rep});
     REQUIRE(copy.size<LegislationLog>() == pop.size<LegislationLog>());
     const auto planned = copy.get<persons::PlannedRetirement>();
+    // Sans service public, l'effet au régime général est le jour du départ, décote comprise.
+    for (const PersonId p : copy.table<Persons>().row_ids()) {
+        const std::optional<Date> effet = copy.get<persons::PlannedEffetRg>()[p];
+        if (copy.get<persons::Versant>()[p]) {  // peut attendre, ou être déjà partie et attendre encore
+            CHECK((!effet || !planned[p] || effet >= planned[p]));
+        } else {
+            CHECK(effet == planned[p]);
+        }
+    }
     return {planned.begin(), planned.end()};
 }
 
@@ -236,7 +245,7 @@ TEST_CASE("HasardCale : départ certain à l'âge maximal, dès que la situation
     CHECK(std::ranges::none_of(aucun, [](const auto& d) { return d.has_value(); }));
 }
 
-TEST_CASE("HasardCale : le module égale un balayage complet des 12 mois", "[fast][engine]") {
+TEST_CASE("HasardCale : le module égale un balayage complet des 12 mois", "[fast][engine][omp]") {
     // Propriété O de departure.hpp : seul décembre est essayé pour tous. Référence :
     // 12 essais par candidat, risques sommés dans l'ordre des mois, même uniforme lu
     // directement dans le flux Depart de l'année du départ. 2026 : bascule du
@@ -247,13 +256,15 @@ TEST_CASE("HasardCale : le module égale un balayage complet des 12 mois", "[fas
     aod.decalage_aod_effet_a_partir_du = ymd(2028, 1, 1);
     const TestLegislation reforme{aod};
     const legislation::ContexteRg& reference = reference_legislation();
-    const Population initial = replayed_population(kSeed, 60);
+    const Population initial = population_avec_agents(kSeed, 60);
     const EssaiNaif naif{initial};
     const DepartureParams dp = hasard_params();
     const auto birth = initial.get<persons::BirthDate>();
     std::size_t avec_decote = 0;
     std::size_t avec_surcote = 0;
     std::size_t restes = 0;  // droit ouvert en décembre, pas de départ
+    std::size_t publics = 0;
+    std::size_t traversees = 0;  // deux ans de services atteints entre janvier et décembre
 
     const std::vector<std::pair<const legislation::ContexteRg*, Year>> runs{
         {&reference, 2020y}, {&reference, 2026y}, {&reforme.context(), 2028y}};
@@ -281,6 +292,8 @@ TEST_CASE("HasardCale : le module égale un balayage complet des 12 mois", "[fas
                 avec_decote += expected && issue.decote > Trimestres{0} ? 1U : 0U;
                 avec_surcote += expected && issue.surcote > Trimestres{0} ? 1U : 0U;
                 restes += !expected && issue.ouvert ? 1U : 0U;
+                publics += expected && issue.publique ? 1U : 0U;
+                traversees += issue.publique && !naif.essayer(*ctx, p, annee, 0).publique ? 1U : 0U;
             }
             INFO("année " << static_cast<int>(annee) << ", personne " << p.value());
             CHECK(module[p.value()] == expected);
@@ -290,6 +303,8 @@ TEST_CASE("HasardCale : le module égale un balayage complet des 12 mois", "[fas
     CHECK(avec_decote > 0);
     CHECK(avec_surcote > 0);
     CHECK(restes > 0);
+    CHECK(publics > 0);
+    CHECK(traversees > 0);
 }
 
 TEST_CASE("HasardCale : un risque plus faible chaque mois ne fait jamais partir plus tôt", "[fast][engine]") {

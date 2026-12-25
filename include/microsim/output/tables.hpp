@@ -13,8 +13,8 @@
 //   matching        journal MatchingLog : appariés et restants de l'année (J2, tâche 4) ;
 //   panel/<table>   tables de l'état du monde en fin de simulation, en option ;
 //   pensions_annual montant de chaque pension en service au 1er janvier suivant,
-//                   par année (seule colonne d'état qui change sans ajout), si le
-//                   panel contient les pensions.
+//                   par année (seule colonne d'état qui change sans ajout), avec
+//                   son régime et son type, si le panel contient les pensions.
 //
 // Lignes produites dans un ordre canonique (tableaux indexés, aucune table de
 // hachage) : le contenu ne dépend que de la population.

@@ -49,6 +49,7 @@ enum class PanelTable : std::uint8_t {
     Episodes,
     DroitsRg,
     DroitsAgircArrco,
+    DroitsFp,
     Pensions,
     DroitsReversion,
     Allocations,
@@ -79,9 +80,11 @@ struct LegislationSection {
     BackendKind backend = BackendKind::Catala;
     InputDir baremes;           ///< obligatoire : legislation/baremes
     InputFile hypotheses_macro; ///< obligatoire : params/hypotheses_macro.csv
+    InputFile fonction_publique; ///< obligatoire : params/fonction_publique.csv
     legislation::ReformeRg reforme_rg;
     legislation::ReformeAgircArrco reforme_agirc_arrco;
     legislation::ReformeAspa reforme_aspa;
+    legislation::ReformeFp reforme_fp;
 };
 
 struct AlignmentSection {

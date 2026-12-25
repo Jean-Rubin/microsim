@@ -14,14 +14,24 @@ add_executable(microsim_tests
   support/mutators.cpp
   legislation/test_essai_c.cpp
   legislation/test_regime_general.cpp
+  legislation/test_baremes_fp.cpp
+  legislation/test_fonction_publique.cpp
+  legislation/test_liquidation_fp.cpp
+  legislation/test_pension_publique.cpp
+  legislation/test_rafp.cpp
   legislation/test_reversion.cpp
   legislation/test_aspa.cpp
   legislation/test_aspa_simulation.cpp
   legislation/test_reversion_agirc_arrco.cpp
+  legislation/test_ressources_reversion.cpp
+  legislation/test_reversion_publique.cpp
   legislation/test_reversion_simulation.cpp
   legislation/test_native_bound.cpp
   legislation/test_native_backend.cpp
+  legislation/test_native_liquidation_fp.cpp
+  legislation/test_ouverture.cpp
   legislation/test_enfants_rg.cpp
+  legislation/test_carriere_effective.cpp
   legislation/test_lots_rg.cpp
   legislation/test_agirc_arrco.cpp
   legislation/test_minimum_rg.cpp
@@ -38,9 +48,11 @@ add_executable(microsim_tests
   engine/test_alignment.cpp
   engine/test_bilan.cpp
   engine/test_departure.cpp
+  engine/test_effet_rg.cpp
   engine/test_hasard_cale.cpp
   engine/test_simulate_full.cpp
   output/test_paired.cpp
+  output/test_regimes.cpp
   scenario/test_scenario.cpp
   app/test_run.cpp
   app/test_compare.cpp

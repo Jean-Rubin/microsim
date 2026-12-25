@@ -8,7 +8,9 @@
 // (tâche 8), service des pensions en cours, réduit à la revalorisation (tâche 9).
 // Ajouts de J2 : trimestres pour enfants (tâche 6), réversion (tâche 8).
 // Ajouts de J3 : points Agirc-Arrco (tâche 5), leur liquidation et leur service
-// (tâche 6).
+// (tâche 6). Ajouts de J4 : services de la fonction publique (tâche 3), leur coordination
+// avec le régime général (tâche 5), leur liquidation (tâche 6), retraite additionnelle
+// (RAFP : points, prestation, rentes en cours ; tâche 7).
 
 #include "microsim/population/enums.hpp"
 #include "microsim/types.hpp"
@@ -87,6 +89,71 @@ struct AcquisitionAgircArrcoOut {
     std::span<CentiPoints> points_tranche_2;  ///< de un à huit plafonds
 };
 
+// --- Fonction publique : services d'une année -------------------------------------------
+
+/// Une année civile (J4, tâche 3). Même règle au SRE et à la CNRACL ; elle ne dépend que
+/// des jours : l'appelant peut regrouper les personnes qui en ont le même nombre.
+struct AcquisitionFpIn {
+    std::span<const PersonId> person;
+    std::span<const Jours> jours_services;  ///< emploi public, toutes catégories
+};
+
+struct AcquisitionFpOut {
+    std::span<Trimestres> trimestres;  ///< durée d'assurance de l'année, 0 à 4
+};
+
+// --- Fonction publique : coordination avec le régime général -------------------------
+
+/// Droit à une pension publique (L. 4 et R. 4-1 du CPCMR), selon la durée des services.
+enum class DroitPensionFp : std::uint8_t { NonOuvert, Ouvert };
+
+struct DroitPensionFpIn {
+    std::span<const PersonId> person;
+    std::span<const Jours> jours_services;  ///< toute la carrière, jours calendaires
+};
+
+struct DroitPensionFpOut {
+    std::span<DroitPensionFp> droit;
+};
+
+/// Une ligne par année civile de services d'une personne sans droit à pension publique :
+/// ses services reviennent au régime général (D. 173-16 CSS), sur le seul traitement.
+struct RetablissementRgIn {
+    std::span<const PersonId> person;
+    std::span<const Year> annee;
+    /// Compte de l'année au régime général, avant rétablissement.
+    std::span<const Cents> salaire_porte_au_compte;
+    std::span<const Trimestres> trimestres_cotises;
+    std::span<const Trimestres> trimestres_assimiles;
+    std::span<const Cents> traitement;  ///< de l'année, sans les primes, euros courants
+    std::span<const Trimestres> trimestres_services;
+};
+
+struct RetablissementRgOut {
+    std::span<Cents> salaire_porte_au_compte;
+    std::span<Trimestres> trimestres_cotises;
+    std::span<Trimestres> trimestres_assimiles;
+};
+
+enum class QualiteParent : std::uint8_t;
+
+/// Une ligne par enfant d'une personne qui a droit à une pension publique : ce que chaque
+/// régime accorde (R. 173-15 CSS ; L. 12 b et b ter, L. 12 bis du CPCMR).
+struct EnfantsFpIn {
+    std::span<const PersonId> person;            ///< le parent
+    std::span<const Date> date_effet_publique;   ///< de sa pension publique
+    std::span<const Date> naissance_enfant;
+    std::span<const QualiteParent> qualite;
+    std::span<const Date> recrutement;           ///< premier jour de services publics
+    std::span<const Trimestres> trimestres_rg;   ///< selon les règles du régime général (EnfantsRgOut)
+};
+
+struct EnfantsFpOut {
+    std::span<Trimestres> bonification;   ///< compte dans la liquidation et dans la durée
+    std::span<Trimestres> majoration;     ///< durée d'assurance seulement, bonification déduite
+    std::span<Trimestres> trimestres_rg;  ///< ce que le régime général garde
+};
+
 // --- Agirc-Arrco : liquidation et service --------------------------------------------
 
 /// Une ligne par pension de droit propre, à la date d'effet de la pension du régime
@@ -118,21 +185,31 @@ struct ServiceAgircArrcoOut {
     std::span<Cents> pension_sans_majoration_ni_minoration;
 };
 
-// --- Minimum contributif (Rg_minimum ; J3, tâche 7) ---------------------------
+// --- Minimum contributif (Rg_minimum ; J3, tâche 7 ; J4, tâche 8) --------------
 //
 // Complément de la pension du régime général, à sa date d'effet (L. 351-10 CSS). Une
-// ligne par départ, après les pensions des deux régimes : la complémentaire compte dans
-// le plafond. Le complément est nul avec une décote, ou au-dessus du minimum.
+// ligne par pension du régime général, après toutes les autres pensions personnelles :
+// complémentaire, fonction publique et rente additionnelle comptent dans le plafond, pour
+// leur montant du mois de cette date. Le complément est nul avec une décote, ou au-dessus du
+// minimum.
 
 struct MinimumRgIn {
     std::span<const PersonId> person;
     std::span<const Date> date_effet;
     std::span<const Cents> pension_base;             ///< mensuelle, sans surcote ni majoration
     std::span<const Cents> pension_complementaire;   ///< mensuelle, majorations comprises
+    /// Pension publique : montant servi, puis ses trois parts sans majoration (nuls sans elle).
+    std::span<const Cents> pension_publique;
+    std::span<const Cents> pension_publique_base;
+    std::span<const Cents> surcote_publique;
+    std::span<const Cents> complement_minimum_garanti;
+    std::span<const Cents> rente_additionnelle;      ///< RAFP, mensuelle ; un capital ne compte pas
     std::span<const Trimestres> trimestres_decote;
-    std::span<const Trimestres> duree_assurance;
+    std::span<const Trimestres> duree_assurance;     ///< au régime général
+    std::span<const Trimestres> duree_tous_regimes;
     std::span<const Trimestres> duree_requise;
-    std::span<const Trimestres> trimestres_cotises;  ///< de toute la carrière
+    std::span<const Trimestres> trimestres_cotises;  ///< au régime général, de toute la carrière
+    std::span<const Trimestres> trimestres_cotises_tous_regimes;
     std::span<const NombreEnfants> nombre_enfants_eus;
 };
 
@@ -178,6 +255,9 @@ struct CarriereRg {
     std::span<const Cents> salaire_porte_au_compte;  ///< nominal, écrêté au PASS de l'année
     std::span<const Trimestres> trimestres_cotises;
     std::span<const Trimestres> trimestres_assimiles;
+    /// Trimestres cotisés de l'année dans les autres régimes de base, avant la limite de
+    /// quatre par an tous régimes, que la liquidation applique (R. 351-5 CSS).
+    std::span<const Trimestres> trimestres_autres_regimes;
 };
 
 struct LiquidationRgIn {
@@ -188,6 +268,9 @@ struct LiquidationRgIn {
     /// Enfants au titre desquels la personne a au moins un trimestre de majoration.
     std::span<const NombreEnfants> nombre_enfants_majoration;
     std::span<const NombreEnfants> nombre_enfants_eus;  ///< élevés ou non (majoration de 10 %)
+    /// Bonifications et majorations de durée que les autres régimes de base accordent au
+    /// titre des enfants, à la place du régime général ; hors de la limite annuelle.
+    std::span<const Trimestres> majorations_enfants_autres_regimes;
     /// Assuré mort sans pension, liquidé pour la réversion de son conjoint : droit
     /// ouvert et taux plein d'office (R. 353-6), surcote arrêtée au décès. La
     /// carrière s'arrête à arret_du_compte(décès). Absente pour un départ.
@@ -203,7 +286,9 @@ struct LiquidationRgOut {
     std::span<StatutLiquidation> statut;
     std::span<Date> date_ouverture_droits;
     std::span<Trimestres> duree_requise;
-    std::span<Trimestres> duree_assurance;
+    std::span<Trimestres> duree_assurance;     ///< au régime général : celle de la proratisation
+    std::span<Trimestres> duree_tous_regimes;  ///< celle du taux et de la surcote
+    std::span<Trimestres> trimestres_cotises_tous_regimes;  ///< seuil du minimum contributif majoré
     std::span<Cents> sam;
     std::span<Trimestres> trimestres_decote;
     std::span<Trimestres> trimestres_surcote;
@@ -213,6 +298,108 @@ struct LiquidationRgOut {
     std::span<Cents> pension_base;             ///< avant maximum, sans surcote ni majoration de 10 %
     std::span<Cents> montant_surcote;          ///< calculé sur la pension ramenée au maximum
     std::span<Cents> pension_base_taux_plein;  ///< pension_base sans décote (R. 353-6)
+};
+
+// --- Fonction publique : liquidation -------------------------------------------------
+
+/// Années civiles de services publics d'un lot de personnes, par année croissante : la
+/// personne i occupe les lignes [offsets[i], offsets[i + 1]). Toute personne en a une au moins.
+struct TraitementsFp {
+    std::span<const std::uint32_t> offsets;
+    std::span<const Year> annee;
+    std::span<const Cents> traitement;  ///< perçu dans l'année, sans les primes, nominal
+    std::span<const Jours> jours;       ///< de services dans l'année
+};
+
+/// Une ligne par personne qui a droit à une pension publique (droit_pension_fp), à une date
+/// d'effet (J4, tâche 6). Même règle au SRE et à la CNRACL. Une date d'effet antérieure à
+/// l'ouverture du droit donne DroitNonOuvert, comme au régime général.
+struct LiquidationFpIn {
+    std::span<const PersonId> person;
+    std::span<const Date> date_naissance;
+    std::span<const Date> date_effet;      ///< 1er jour d'un mois
+    /// Présente : fonctionnaire mort sans pension, liquidé pour la réversion. Le droit est ouvert
+    /// d'office, sans décote (L. 38 et L. 14, I CPCMR).
+    std::span<const std::optional<Date>> date_deces;
+    std::span<const Date> date_cessation;  ///< premier jour sans service, au plus tard la date d'effet
+    std::span<const Jours> jours_services;         ///< toute la carrière, jours calendaires
+    std::span<const Jours> jours_services_actifs;  ///< dont la catégorie active
+    // Au titre des enfants : sorties de enfants_fp, et enfants élevés nés avant l'effet.
+    std::span<const Trimestres> trimestres_bonification;
+    std::span<const Trimestres> trimestres_majoration;
+    std::span<const Trimestres> trimestres_enfants_rg;
+    std::span<const NombreEnfants> nombre_enfants_eleves;
+    /// Dernière année civile de services, celle de la veille de la cessation : traitement
+    /// perçu, sans les primes, et jours de services.
+    std::span<const Cents> traitement_derniere_annee;
+    std::span<const Jours> jours_derniere_annee;
+    /// Durée d'assurance par année : le régime général, et les services publics dans
+    /// `trimestres_autres_regimes`. Les salaires ne sont pas lus.
+    CarriereRg carriere;
+    /// Lus par la seule réforme du traitement de référence (ReformeFp).
+    TraitementsFp traitements;
+};
+
+struct LiquidationFpOut {
+    std::span<StatutLiquidation> statut;
+    std::span<Date> date_ouverture_droits;
+    std::span<Trimestres> duree_requise;
+    std::span<Trimestres> trimestres_liquidables;  ///< services et bonifications
+    std::span<Trimestres> duree_assurance;         ///< tous régimes : décote et surcote
+    std::span<Trimestres> trimestres_decote;
+    std::span<Trimestres> trimestres_surcote;
+    std::span<Cents> pension_mensuelle;  ///< 0 si le droit n'est pas ouvert, comme les suivants
+    // Montants mensuels conservés pour la réversion.
+    std::span<Cents> pension_base;              ///< sans surcote ni majoration pour enfants
+    std::span<Cents> montant_surcote;
+    std::span<Cents> pension_base_sans_decote;
+    /// Complément au minimum garanti (L. 17), sans majoration pour enfants. `pension_mensuelle`
+    /// le comprend, les trois montants précédents non.
+    std::span<Cents> complement_minimum_garanti;
+    std::span<Cents> traitement_mensuel;  ///< retenu pour la pension, revalorisé
+};
+
+// --- Retraite additionnelle de la fonction publique (RAFP) ------------------------------
+
+/// Points d'une année civile à compter de 2005, une ligne par personne (J4, tâche 7). La
+/// cotisation porte sur les primes, dans la limite d'une fraction du traitement.
+struct AcquisitionRafpIn {
+    std::span<const PersonId> person;
+    std::span<const Cents> traitement;  ///< de l'année, sans les primes, nominal
+    std::span<const Cents> primes;      ///< de l'année
+};
+
+struct AcquisitionRafpOut {
+    std::span<CentiPoints> points;
+};
+
+/// Une ligne par personne qui a des points, à une date d'effet. Une date antérieure à
+/// l'ouverture du droit donne DroitNonOuvert, comme au régime général.
+struct LiquidationRafpIn {
+    std::span<const PersonId> person;
+    std::span<const Date> date_naissance;
+    std::span<const Date> date_admission;  ///< admission à la retraite : effet de la première pension de base
+    std::span<const Date> date_effet;      ///< 1er jour d'un mois
+    std::span<const CentiPoints> points;   ///< toute la carrière
+};
+
+struct LiquidationRafpOut {
+    std::span<StatutLiquidation> statut;
+    std::span<Date> date_ouverture_droits;  ///< âge légal de droit commun, ou admission si elle est plus tardive
+    std::span<Taux> majoration;             ///< selon l'âge à la date d'effet ; 1 au plus bas
+    std::span<Cents> rente_mensuelle;       ///< 0 si la prestation est un capital, ou sans droit ouvert
+    std::span<Cents> capital;               ///< versé une fois ; 0 si la prestation est une rente
+};
+
+/// Rentes servies une année donnée.
+struct ServiceRafpIn {
+    std::span<const PersonId> person;
+    std::span<const CentiPoints> points;
+    std::span<const Taux> majoration;
+};
+
+struct ServiceRafpOut {
+    std::span<Cents> rente_mensuelle;
 };
 
 // --- Régime général : réversion ------------------------------------------------
@@ -229,6 +416,62 @@ struct MariagesRg {
     std::span<const Date> debut;
     std::span<const Date> fin;  ///< divorce, ou décès de l'assuré
     std::span<const AyantDroit> ayant_droit;
+};
+
+// --- Fonction publique : réversion (J4, tâche 9) ---------------------------------------
+//
+// Une ligne par (bénéficiaire, défunt). Ni âge, ni ressources. L'appelant écarte qui vit en
+// couple, et fixe les ayants droit.
+
+/// Situation du fonctionnaire à son décès (L. 39, b CPCMR).
+enum class PositionAuDeces : std::uint8_t { Radie, EnActivite };
+
+/// Condition de mariage de la réversion publique (L. 39), une ligne par mariage.
+struct ConditionMariageFpIn {
+    std::span<const PersonId> person;  ///< le conjoint ou l'ex-conjoint
+    std::span<const Date> debut;
+    std::span<const Date> fin;  ///< divorce, ou décès du fonctionnaire
+    std::span<const Jours> jours_services;  ///< du mariage à la cessation de l'activité
+    std::span<const NombreEnfants> enfants_communs;
+    std::span<const PositionAuDeces> position;
+};
+struct ConditionMariageFpOut {
+    std::span<DroitPensionFp> droit;
+};
+
+/// Pension de réversion du SRE ou de la CNRACL (L. 38, L. 43) : montants mensuels.
+struct ReversionFpIn {
+    std::span<const PersonId> person;
+    std::span<const Cents> pension_defunt;     ///< sans majoration, minimum garanti compris
+    std::span<const Cents> majoration_defunt;  ///< pour enfants
+    std::span<const std::optional<Cents>> traitement;  ///< absent : sans limite (SRE)
+    std::span<const Upbringing> enfants;  ///< de la majoration : élevés ou non par le bénéficiaire
+    MariagesRg mariages;
+};
+struct ReversionFpOut {
+    std::span<Cents> pension;
+    std::span<Cents> majoration;
+};
+
+/// Réversion de la RAFP (décret n° 2004-569, art. 10 ; arrêté du 26/11/2004, art. 4 et 6).
+/// `majoration` : celle de la rente du défunt ; absente s'il est mort sans prestation, qui est
+/// alors liquidée à son âge au décès, ou à l'âge légal s'il ne l'avait pas atteint.
+struct ReversionRafpIn {
+    std::span<const PersonId> person;
+    std::span<const Date> naissance;  ///< du bénéficiaire : barème de conversion en capital
+    std::span<const Date> date_effet;
+    std::span<const Date> naissance_defunt;
+    std::span<const Date> deces;
+    std::span<const CentiPoints> points;  ///< du défunt, > 0
+    std::span<const std::optional<Taux>> majoration;
+    MariagesRg mariages;
+};
+/// `rente_mensuelle` ou `capital` est nul.
+struct ReversionRafpOut {
+    std::span<CentiPoints> points;  ///< reversés
+    std::span<Taux> majoration;
+    std::span<Cents> rente_mensuelle;
+    std::span<Cents> capital;
 };
 
 /// Ressources retenues sur une période (R. 353-1 CSS), hors réversions de base et hors
@@ -325,7 +568,9 @@ struct ServiceRgOut {
 enum class PlafondRessources : std::uint8_t { Applique, Supprime };
 
 /// Leviers de réforme paramétrique du régime général (SPEC.md § 7.5). Absent, un
-/// levier laisse la valeur du droit en vigueur ; présent, il la remplace.
+/// levier laisse la valeur du droit en vigueur ; présent, il la remplace. Les décalages de
+/// l'âge d'ouverture et de la durée requise modifient L. 161-17-2 et L. 161-17-3 CSS,
+/// auxquels renvoie le code des pensions : ils valent aussi pour les fonctionnaires.
 struct ReformeRg {
     // Acquisition.
     std::optional<std::chrono::hours> heures_smic_par_trimestre;  ///< 150 h (R. 351-9)
@@ -403,6 +648,24 @@ struct ReformeAgircArrco {
     friend bool operator==(const ReformeAgircArrco&, const ReformeAgircArrco&) = default;
 };
 
+/// Leviers propres à la pension publique (J4, tâche 11). Ceux de l'âge légal et de la durée
+/// requise, communs aux régimes de base, sont dans ReformeRg.
+struct ReformeFp {
+    /// Pensions prenant effet à compter de cette date ; sans date, toutes.
+    std::optional<Date> effet_a_partir_du;
+    /// Le traitement de référence devient la moyenne de ces meilleures années, au lieu du
+    /// dernier traitement (L. 15 CPCMR).
+    std::optional<std::chrono::years> annees_traitement_reference;
+
+    /// La réforme du traitement de référence vise une pension prenant effet à la date `effet`.
+    [[nodiscard]] bool traitement_moyen(Date effet) const noexcept {
+        return annees_traitement_reference.value_or(std::chrono::years{0}) >= std::chrono::years{1} &&
+               (!effet_a_partir_du || effet >= *effet_a_partir_du);
+    }
+
+    friend bool operator==(const ReformeFp&, const ReformeFp&) = default;
+};
+
 /// Âge à partir duquel le modèle examine le droit à l'ASPA d'un foyer. Une borne du modèle,
 /// pas une règle de droit : l'âge légal (65 ans) est dans la législation, et le levier `age`
 /// d'une réforme ne peut pas descendre sous cette borne (scenario/load.cpp).
@@ -472,22 +735,45 @@ struct AspaOut {
 /// service_agirc_arrco(annee, …) donne les montants servis pendant l'année `annee`, pour
 /// les pensions en cours comme pour celles qui prennent effet cette année-là.
 ///
+/// service_rafp(annee, …) donne les rentes servies pendant l'année `annee`, à la valeur du
+/// point de son 1er janvier.
+///
 /// service_rg(annee, …) revalorise au 1er janvier de `annee` les pensions qui ont
 /// pris effet avant cette date ; les autres sont recopiées.
 template <class B>
 concept LegislationBackend =
     requires(const B& b, Year annee, const AcquisitionRgIn& acq_in, const AcquisitionRgOut& acq_out,
              const AcquisitionAgircArrcoIn& aa_in, const AcquisitionAgircArrcoOut& aa_out,
+             const AcquisitionFpIn& fp_in, const AcquisitionFpOut& fp_out,
+             const DroitPensionFpIn& dfp_in, const DroitPensionFpOut& dfp_out,
+             const RetablissementRgIn& ret_in, const RetablissementRgOut& ret_out,
+             const EnfantsFpIn& efp_in, const EnfantsFpOut& efp_out,
              const LiquidationAgircArrcoIn& laa_in, const LiquidationAgircArrcoOut& laa_out,
              const ServiceAgircArrcoIn& saa_in, const ServiceAgircArrcoOut& saa_out,
              const MinimumRgIn& min_in, const MinimumRgOut& min_out, const EnfantsRgIn& enf_in,
              const EnfantsRgOut& enf_out, const ReversionAgircArrcoIn& raa_in,
              const ReversionAgircArrcoOut& raa_out, const AspaIn& aspa_in, const AspaOut& aspa_out,
-             const LiquidationRgIn& liq_in,
-             const LiquidationRgOut& liq_out, const ReversionRgIn& rev_in, const ReversionRgOut& rev_out,
+             const LiquidationFpIn& lfp_in, const LiquidationFpOut& lfp_out, const LiquidationRgIn& liq_in,
+             const LiquidationRgOut& liq_out, const AcquisitionRafpIn& arafp_in, const AcquisitionRafpOut& arafp_out,
+             const LiquidationRafpIn& lrafp_in, const LiquidationRafpOut& lrafp_out,
+             const ServiceRafpIn& srafp_in, const ServiceRafpOut& srafp_out,
+             const ConditionMariageFpIn& cm_in, const ConditionMariageFpOut& cm_out,
+             const ReversionFpIn& rfp_in, const ReversionFpOut& rfp_out,
+             const ReversionRafpIn& rrafp_in, const ReversionRafpOut& rrafp_out, const ReversionRgIn& rev_in, const ReversionRgOut& rev_out,
              const ServiceRgIn& srv_in, const ServiceRgOut& srv_out) {
         { b.acquisition_rg(annee, acq_in, acq_out) } -> std::same_as<BatchResult>;
         { b.acquisition_agirc_arrco(annee, aa_in, aa_out) } -> std::same_as<BatchResult>;
+        { b.acquisition_fp(annee, fp_in, fp_out) } -> std::same_as<BatchResult>;
+        { b.droit_pension_fp(dfp_in, dfp_out) } -> std::same_as<BatchResult>;
+        { b.retablissement_rg(ret_in, ret_out) } -> std::same_as<BatchResult>;
+        { b.enfants_fp(efp_in, efp_out) } -> std::same_as<BatchResult>;
+        { b.liquidation_fp(lfp_in, lfp_out) } -> std::same_as<BatchResult>;
+        { b.acquisition_rafp(annee, arafp_in, arafp_out) } -> std::same_as<BatchResult>;
+        { b.liquidation_rafp(lrafp_in, lrafp_out) } -> std::same_as<BatchResult>;
+        { b.service_rafp(annee, srafp_in, srafp_out) } -> std::same_as<BatchResult>;
+        { b.condition_mariage_fp(cm_in, cm_out) } -> std::same_as<BatchResult>;
+        { b.reversion_fp(rfp_in, rfp_out) } -> std::same_as<BatchResult>;
+        { b.reversion_rafp(rrafp_in, rrafp_out) } -> std::same_as<BatchResult>;
         { b.liquidation_agirc_arrco(laa_in, laa_out) } -> std::same_as<BatchResult>;
         { b.service_agirc_arrco(annee, saa_in, saa_out) } -> std::same_as<BatchResult>;
         { b.minimum_rg(min_in, min_out) } -> std::same_as<BatchResult>;
@@ -515,6 +801,39 @@ public:
           acquisition_aa_{[](const void* b, Year a, const AcquisitionAgircArrcoIn& in,
                              const AcquisitionAgircArrcoOut& out) {
               return static_cast<const B*>(b)->acquisition_agirc_arrco(a, in, out);
+          }},
+          acquisition_fp_{[](const void* b, Year a, const AcquisitionFpIn& in, const AcquisitionFpOut& out) {
+              return static_cast<const B*>(b)->acquisition_fp(a, in, out);
+          }},
+          droit_fp_{[](const void* b, const DroitPensionFpIn& in, const DroitPensionFpOut& out) {
+              return static_cast<const B*>(b)->droit_pension_fp(in, out);
+          }},
+          retablissement_{[](const void* b, const RetablissementRgIn& in, const RetablissementRgOut& out) {
+              return static_cast<const B*>(b)->retablissement_rg(in, out);
+          }},
+          enfants_fp_{[](const void* b, const EnfantsFpIn& in, const EnfantsFpOut& out) {
+              return static_cast<const B*>(b)->enfants_fp(in, out);
+          }},
+          liquidation_fp_{[](const void* b, const LiquidationFpIn& in, const LiquidationFpOut& out) {
+              return static_cast<const B*>(b)->liquidation_fp(in, out);
+          }},
+          acquisition_rafp_{[](const void* b, Year a, const AcquisitionRafpIn& in, const AcquisitionRafpOut& out) {
+              return static_cast<const B*>(b)->acquisition_rafp(a, in, out);
+          }},
+          liquidation_rafp_{[](const void* b, const LiquidationRafpIn& in, const LiquidationRafpOut& out) {
+              return static_cast<const B*>(b)->liquidation_rafp(in, out);
+          }},
+          service_rafp_{[](const void* b, Year a, const ServiceRafpIn& in, const ServiceRafpOut& out) {
+              return static_cast<const B*>(b)->service_rafp(a, in, out);
+          }},
+          condition_mariage_fp_{[](const void* b, const ConditionMariageFpIn& in, const ConditionMariageFpOut& out) {
+              return static_cast<const B*>(b)->condition_mariage_fp(in, out);
+          }},
+          reversion_fp_{[](const void* b, const ReversionFpIn& in, const ReversionFpOut& out) {
+              return static_cast<const B*>(b)->reversion_fp(in, out);
+          }},
+          reversion_rafp_{[](const void* b, const ReversionRafpIn& in, const ReversionRafpOut& out) {
+              return static_cast<const B*>(b)->reversion_rafp(in, out);
           }},
           liquidation_aa_{[](const void* b, const LiquidationAgircArrcoIn& in, const LiquidationAgircArrcoOut& out) {
               return static_cast<const B*>(b)->liquidation_agirc_arrco(in, out);
@@ -552,6 +871,41 @@ public:
                                                       const AcquisitionAgircArrcoOut& out) const {
         return acquisition_aa_(backend_, annee, in, out);
     }
+    [[nodiscard]] BatchResult acquisition_fp(Year annee, const AcquisitionFpIn& in, const AcquisitionFpOut& out) const {
+        return acquisition_fp_(backend_, annee, in, out);
+    }
+    [[nodiscard]] BatchResult droit_pension_fp(const DroitPensionFpIn& in, const DroitPensionFpOut& out) const {
+        return droit_fp_(backend_, in, out);
+    }
+    [[nodiscard]] BatchResult retablissement_rg(const RetablissementRgIn& in, const RetablissementRgOut& out) const {
+        return retablissement_(backend_, in, out);
+    }
+    [[nodiscard]] BatchResult enfants_fp(const EnfantsFpIn& in, const EnfantsFpOut& out) const {
+        return enfants_fp_(backend_, in, out);
+    }
+    [[nodiscard]] BatchResult liquidation_fp(const LiquidationFpIn& in, const LiquidationFpOut& out) const {
+        return liquidation_fp_(backend_, in, out);
+    }
+    [[nodiscard]] BatchResult acquisition_rafp(Year annee, const AcquisitionRafpIn& in,
+                                               const AcquisitionRafpOut& out) const {
+        return acquisition_rafp_(backend_, annee, in, out);
+    }
+    [[nodiscard]] BatchResult liquidation_rafp(const LiquidationRafpIn& in, const LiquidationRafpOut& out) const {
+        return liquidation_rafp_(backend_, in, out);
+    }
+    [[nodiscard]] BatchResult service_rafp(Year annee, const ServiceRafpIn& in, const ServiceRafpOut& out) const {
+        return service_rafp_(backend_, annee, in, out);
+    }
+    [[nodiscard]] BatchResult condition_mariage_fp(const ConditionMariageFpIn& in,
+                                                   const ConditionMariageFpOut& out) const {
+        return condition_mariage_fp_(backend_, in, out);
+    }
+    [[nodiscard]] BatchResult reversion_fp(const ReversionFpIn& in, const ReversionFpOut& out) const {
+        return reversion_fp_(backend_, in, out);
+    }
+    [[nodiscard]] BatchResult reversion_rafp(const ReversionRafpIn& in, const ReversionRafpOut& out) const {
+        return reversion_rafp_(backend_, in, out);
+    }
     [[nodiscard]] BatchResult liquidation_agirc_arrco(const LiquidationAgircArrcoIn& in,
                                                       const LiquidationAgircArrcoOut& out) const {
         return liquidation_aa_(backend_, in, out);
@@ -585,6 +939,17 @@ private:
     const void* backend_;
     BatchResult (*acquisition_)(const void*, Year, const AcquisitionRgIn&, const AcquisitionRgOut&);
     BatchResult (*acquisition_aa_)(const void*, Year, const AcquisitionAgircArrcoIn&, const AcquisitionAgircArrcoOut&);
+    BatchResult (*acquisition_fp_)(const void*, Year, const AcquisitionFpIn&, const AcquisitionFpOut&);
+    BatchResult (*droit_fp_)(const void*, const DroitPensionFpIn&, const DroitPensionFpOut&);
+    BatchResult (*retablissement_)(const void*, const RetablissementRgIn&, const RetablissementRgOut&);
+    BatchResult (*enfants_fp_)(const void*, const EnfantsFpIn&, const EnfantsFpOut&);
+    BatchResult (*liquidation_fp_)(const void*, const LiquidationFpIn&, const LiquidationFpOut&);
+    BatchResult (*acquisition_rafp_)(const void*, Year, const AcquisitionRafpIn&, const AcquisitionRafpOut&);
+    BatchResult (*liquidation_rafp_)(const void*, const LiquidationRafpIn&, const LiquidationRafpOut&);
+    BatchResult (*service_rafp_)(const void*, Year, const ServiceRafpIn&, const ServiceRafpOut&);
+    BatchResult (*condition_mariage_fp_)(const void*, const ConditionMariageFpIn&, const ConditionMariageFpOut&);
+    BatchResult (*reversion_fp_)(const void*, const ReversionFpIn&, const ReversionFpOut&);
+    BatchResult (*reversion_rafp_)(const void*, const ReversionRafpIn&, const ReversionRafpOut&);
     BatchResult (*liquidation_aa_)(const void*, const LiquidationAgircArrcoIn&, const LiquidationAgircArrcoOut&);
     BatchResult (*service_aa_)(const void*, Year, const ServiceAgircArrcoIn&, const ServiceAgircArrcoOut&);
     BatchResult (*minimum_)(const void*, const MinimumRgIn&, const MinimumRgOut&);

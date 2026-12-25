@@ -135,7 +135,7 @@ struct CoverageReport {
 /// Tableau lisible, une ligne par cas : nom et compte.
 [[nodiscard]] std::string format(const CoverageReport& report);
 
-// --- Réversion (J2, tâche 9) ----------------------------------------------------------
+// --- Réversion du régime général (J2, tâche 9) ----------------------------------------
 //
 // Rapport à part : ces situations n'existent qu'après le rejeu et, pour plusieurs,
 // après quelques années simulées. Le générateur ne donne à T0 ni assuré décédé marié

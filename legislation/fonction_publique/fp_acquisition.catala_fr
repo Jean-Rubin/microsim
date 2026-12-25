@@ -1,0 +1,72 @@
+# Fonction publique : services d'une année
+
+> Module Fp_acquisition
+
+Ce module convertit les jours de services effectifs d'un fonctionnaire dans une
+année civile en trimestres de durée d'assurance. La règle est la même au
+service des retraites de l'État (SRE) et à la CNRACL. Il est appelé pour une
+année et un nombre de jours (tâche 3 de `docs/plan-J4.md`).
+
+« CPCMR » désigne le code des pensions civiles et militaires de retraite ;
+« décret CNRACL », le décret n° 2003-1306 du 26 décembre 2003. Les versions
+d'articles lues sont dans `docs/sources-J4.md`, § 2.
+
+Champ simplifié (registre `docs/ecarts-au-droit.md`, EAD-038) : tout jour
+d'emploi public est un jour de services à temps plein ; ni temps partiel, ni
+congé, ni services validés ou rachetés.
+
+```catala-metadata
+déclaration champ d'application TrimestresDeServices:
+  # Services effectifs de l'année civile, toutes catégories confondues.
+  entrée jours_services contenu entier
+  entrée jours_de_l_annee contenu entier
+  interne jours_par_trimestre contenu entier
+  interne trimestres_entiers contenu entier
+  interne reste contenu entier
+  résultat trimestres contenu entier
+```
+
+```catala
+champ d'application TrimestresDeServices:
+  assertion jours_services >= 0
+  assertion jours_services <= jours_de_l_annee
+  assertion trimestres >= 0
+```
+
+## Des jours aux trimestres
+
+Articles R. 26 du CPCMR (LEGIARTI000006362924) et 16, II du décret CNRACL :
+dans le décompte final des trimestres, une fraction de trimestre égale ou
+supérieure à quarante-cinq jours compte pour un trimestre ; une fraction plus
+courte est négligée. Un trimestre de services dure quatre-vingt-dix jours.
+
+L'année est ici décomptée seule, pour la durée d'assurance. Le décompte des
+services liquidables, sur toute la carrière, relève de la liquidation (tâche 6
+du J4) : il part des jours, et non de la somme de ces trimestres.
+
+```catala
+champ d'application TrimestresDeServices:
+  définition jours_par_trimestre égal à 90
+  définition trimestres_entiers égal à
+    entier de (jours_services / jours_par_trimestre)
+  définition reste égal à
+    jours_services - trimestres_entiers * jours_par_trimestre
+```
+
+## Quatre trimestres par an
+
+Articles R. 26 bis du CPCMR (LEGIARTI000054978144) et 20, I du décret CNRACL :
+la durée d'assurance d'une année civile ne dépasse pas quatre trimestres, hors
+bonifications et majorations. Une année pleine de 365 jours en compte donc
+quatre : ses cinq jours au-delà de 360 sont négligés.
+
+Avec 366 jours au plus, la conversion ci-dessus n'en donne jamais davantage : le
+plafond est écrit pour la règle, il ne change aucun résultat.
+
+```catala
+champ d'application TrimestresDeServices:
+  définition trimestres égal à
+    Entier.min de
+      (trimestres_entiers + (si reste >= 45 alors 1 sinon 0)),
+      4
+```

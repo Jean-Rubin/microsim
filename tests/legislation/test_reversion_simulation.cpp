@@ -20,6 +20,7 @@
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <optional>
@@ -44,14 +45,13 @@ struct Vie {
     bool retraite = false;
     Cents salaire = kSalaire;
     Sex sexe = Sex::Female;
-    /// Un emploi public valide au régime général, mais ne donne aucun point Agirc-Arrco.
-    EpisodeState emploi = EpisodeState::EmploymentPrivate;
 };
 
 PersonId personne(Population& pop, const Vie& v) {
     const PersonId p = add_person(pop, add_household(pop), v.naissance, v.deces, v.sexe);
     if (v.emploi_du) {
-        add_episode(pop, p, *v.emploi_du, v.emploi_au ? v.emploi_au : v.deces, v.emploi, v.salaire);
+        add_episode(pop, p, *v.emploi_du, v.emploi_au ? v.emploi_au : v.deces, EpisodeState::EmploymentPrivate,
+                    v.salaire);
     }
     if (v.emploi_au) {
         add_episode(pop, p, *v.emploi_au, v.deces, v.retraite ? EpisodeState::Retirement : EpisodeState::Inactivity,
@@ -94,13 +94,15 @@ Population rejouer(Population pop, const legislation::ContexteRg& ctx = referenc
     const auto violations = validate(*r);
     INFO(describe(violations));
     REQUIRE(violations.empty());
+    REQUIRE(validate_droits(*r).empty());
     REQUIRE(legislation::audit_legislation(*r, ctx).empty());
     return std::move(*r);
 }
 
 std::optional<DroitsReversionId> droit(const Population& pop, PersonId p, PersonId defunt) {
     for (const DroitsReversionId r : pop.table<DroitsReversion>().row_ids()) {
-        if (pop.get<droits_reversion::Person>()[r] == p && pop.get<droits_reversion::Origin>()[r] == defunt) {
+        if (pop.get<droits_reversion::Regime>()[r] == Regime::Rg && pop.get<droits_reversion::Person>()[r] == p &&
+            pop.get<droits_reversion::Origin>()[r] == defunt) {
             return r;
         }
     }
@@ -297,13 +299,133 @@ TEST_CASE("réversion simulée : assuré mort sans pension", "[fast][legislation
     CHECK_FALSE(droit(pop, veuve2, sans_carriere).has_value());
 }
 
+TEST_CASE("réversion simulée : décès entre le départ et l'effet au régime général",
+          "[fast][legislation][reversion][effet_rg]") {
+    // Deux jumeaux nés le 15/6/1958 : emploi privé dès le 1/10/1978, public du 1/1/1990 au
+    // 1/8/2015, morts le 10/5/2019. L'un part en retraite avec une pension publique, et
+    // attend 67 ans au régime général ; l'autre devient inactif, sans pension. Leurs
+    // droits au régime général et à l'Agirc-Arrco sont les mêmes, donc aussi ceux des veuves.
+    Population pop{2020y};
+    const Date depart = ymd(2015, 8, 1);
+    const Date deces = ymd(2019, 5, 10);
+    const auto assure = [&](bool retraite) {
+        const PersonId p = add_person(pop, add_household(pop), ymd(1958, 6, 15), deces, Sex::Male);
+        // Assez pour que la réversion dépasse son minimum.
+        add_episode(pop, p, ymd(1978, 10, 1), ymd(1990, 1, 1), EpisodeState::EmploymentPrivate, Cents{4'000'000});
+        add_episode(pop, p, ymd(1990, 1, 1), depart, EpisodeState::EmploymentFpActive, kSalaire);
+        add_episode(pop, p, depart, deces, retraite ? EpisodeState::Retirement : EpisodeState::Inactivity, Cents{0});
+        return p;
+    };
+    const PersonId parti = assure(true);
+    const PersonId inactif = assure(false);
+    const auto veuve_de = [&](PersonId mari, Date naissance) {
+        const PersonId p = personne(pop, {.naissance = naissance});
+        add_union(pop, p, mari, ymd(1990, 6, 1), deces, UnionEndReason::Widowhood, ymd(1990, 6, 1));
+        return p;
+    };
+    // Une veuve de 64 ans, dont la réversion s'ouvre aussitôt ; pour une veuve de 48 ans, elle
+    // attend les 55 ans : un défunt chacune, pour ne pas partager la réversion.
+    const Date agee = ymd(1955, 3, 20);
+    const Date jeune = ymd(1970, 7, 20);
+    const PersonId veuve_a = veuve_de(parti, agee);
+    const PersonId veuve_b = veuve_de(inactif, agee);
+    const PersonId parti_2 = assure(true);
+    const PersonId inactif_2 = assure(false);
+    const PersonId jeune_a = veuve_de(parti_2, jeune);
+    const PersonId jeune_b = veuve_de(inactif_2, jeune);
+    pop = rejouer(std::move(pop));
+
+    // Mort avant l'effet : aucune pension propre au régime général ni à l'Agirc-Arrco.
+    // La pension publique s'éteint au décès, et sa réversion n'attend pas celle du régime
+    // général : les quatre veuves l'ont aussitôt, quel que soit leur âge.
+    std::size_t publiques = 0;
+    std::size_t reversions_publiques = 0;
+    for (const PensionId r : pop.table<Pensions>().row_ids()) {
+        const bool publique = is_public_base(pop.get<pensions::Regime>()[r]);
+        const bool reversion = pop.get<pensions::Kind>()[r] == PensionKind::Reversion;
+        CHECK((reversion || publique));
+        publiques += publique && !reversion ? 1U : 0U;
+        reversions_publiques += publique && reversion ? 1U : 0U;
+    }
+    CHECK(publiques == 2);
+    CHECK(reversions_publiques == 4);
+    const auto memes_droits = [&](PersonId x, PersonId mari_x, PersonId y, PersonId mari_y) {
+        const auto a = droit(pop, x, mari_x);
+        const auto b = droit(pop, y, mari_y);
+        REQUIRE(a.has_value());
+        REQUIRE(b.has_value());
+        CHECK(pop.get<droits_reversion::Etat>()[*a] == pop.get<droits_reversion::Etat>()[*b]);
+        CHECK(pop.get<droits_reversion::DateEffet>()[*a] == pop.get<droits_reversion::DateEffet>()[*b]);
+        CHECK(pop.get<droits_reversion::DureeAssurance>()[*a] == pop.get<droits_reversion::DureeAssurance>()[*b]);
+        CHECK(pop.get<droits_reversion::BaseAmount>()[*a] == pop.get<droits_reversion::BaseAmount>()[*b]);
+        CHECK(pop.get<droits_reversion::SurcoteAmount>()[*a] == pop.get<droits_reversion::SurcoteAmount>()[*b]);
+        CHECK(pop.get<droits_reversion::MontantReduit>()[*a] == pop.get<droits_reversion::MontantReduit>()[*b]);
+        CHECK(pop.get<droits_reversion::BaseAmount>()[*a] > Cents{0});
+        return *a;
+    };
+    const DroitsReversionId ouvert = memes_droits(veuve_a, parti, veuve_b, inactif);
+    CHECK(pop.get<droits_reversion::DateEffet>()[ouvert] == ymd(2019, 6, 1));
+    const DroitsReversionId attente = memes_droits(jeune_a, parti_2, jeune_b, inactif_2);
+    CHECK(pop.get<droits_reversion::Etat>()[attente] == EtatDroitReversion::EnAttente);
+    CHECK(proches(pop.get<pensions::BaseAmount>()[pension(pop, veuve_a, parti)], taux_54(assiette(pop, ouvert))));
+
+    // Agirc-Arrco : 60 % des points acquis, sans minoration.
+    const auto complementaire = [&](PersonId veuve) {
+        PensionId out = PensionId::invalid();
+        for (const PensionId r : pop.table<Pensions>().row_ids()) {
+            if (pop.get<pensions::Regime>()[r] == Regime::AgircArrco && pop.get<pensions::Person>()[r] == veuve) {
+                out = r;
+            }
+        }
+        REQUIRE(out.is_valid());
+        return out;
+    };
+    const PensionId aa_a = complementaire(veuve_a);
+    const PensionId aa_b = complementaire(veuve_b);
+    CHECK(pop.get<pensions::Points>()[aa_a] > CentiPoints{0});
+    CHECK(pop.get<pensions::Points>()[aa_a] == pop.get<pensions::Points>()[aa_b]);
+    CHECK(pop.get<pensions::Coefficient>()[aa_a] == Taux{100'000});
+    CHECK(pop.get<pensions::MonthlyAmount>()[aa_a] == pop.get<pensions::MonthlyAmount>()[aa_b]);
+}
+
+TEST_CASE("réversion simulée : bénéficiaire partie, sans pension du régime général encore",
+          "[fast][legislation][reversion][effet_rg]") {
+    // Née le 15/6/1956, partie le 1/8/2013 avec une pension publique ; 67 ans, donc effet au
+    // régime général, le 1/7/2023. Le mari meurt le 10/5/2019. Tant que toutes ses pensions
+    // n'ont pas pris effet, sa réversion reste révisable (R. 353-1-1).
+    Population pop{2020y};
+    const PersonId mari = retraite_decede(pop, ymd(2019, 5, 10));
+    const PersonId veuve = add_person(pop, add_household(pop), ymd(1956, 6, 15));
+    const Date depart = ymd(2013, 8, 1);
+    add_episode(pop, veuve, ymd(1980, 1, 1), ymd(1990, 1, 1), EpisodeState::EmploymentPrivate, Cents{1'000'000});
+    add_episode(pop, veuve, ymd(1990, 1, 1), depart, EpisodeState::EmploymentFpActive, Cents{1'000'000});
+    add_episode(pop, veuve, depart, std::nullopt, EpisodeState::Retirement, Cents{0});
+    veuvage(pop, veuve, mari, ymd(1980, 6, 1));
+    pop = rejouer(std::move(pop));
+    const auto r = droit(pop, veuve, mari);
+    REQUIRE(r.has_value());
+    CHECK(pop.get<droits_reversion::DateEffet>()[*r] == ymd(2019, 6, 1));
+    CHECK(pop.get<droits_reversion::Etat>()[*r] == EtatDroitReversion::Revisable);
+
+    const EngineParams params = quiet_params();
+    const AnnualScheduler scheduler = make_annual_scheduler(params, reference_legislation());
+    REQUIRE(simulate(pop, scheduler, SimulationOptions{.seed = rng::Seed{1}, .last_year = 2022y}).has_value());
+    CHECK(pop.get<droits_reversion::Etat>()[*r] == EtatDroitReversion::Revisable);
+    CHECK_FALSE(pop.get<droits_reversion::DateDefinitive>()[*r].has_value());
+    REQUIRE(simulate(pop, scheduler, SimulationOptions{.seed = rng::Seed{1}, .last_year = 2023y}).has_value());
+    CHECK(pop.get<pensions::Start>()[pension(pop, veuve, veuve)] == ymd(2023, 7, 1));
+    CHECK(pop.get<droits_reversion::DateDefinitive>()[*r] == ymd(2023, 10, 1));
+    CHECK(pop.get<droits_reversion::Etat>()[*r] != EtatDroitReversion::Revisable);
+    CHECK(legislation::audit_legislation(pop, reference_legislation()).empty());
+}
+
 TEST_CASE("réversion simulée : pension complémentaire et minimum contributif dans les ressources",
           "[fast][legislation][reversion]") {
     // Plafond d'une personne seule en 2020 : 2 080 × 10,15 € = 21 112 €, soit 1 759,33 €
     // par mois. Chaque veuve, retraitée depuis le 1/7/2017, perd son mari le 10/5/2019.
     const Cents plafond{175'933};
     Population pop{2020y};
-    const auto veuve = [&](Cents salaire, Cents salaire_du_mari, bool public_) {
+    const auto veuve = [&](Cents salaire, Cents salaire_du_mari) {
         const PersonId mari = personne(pop, {.naissance = ymd(1945, 6, 15),
                                              .deces = ymd(2019, 5, 10),
                                              .emploi_du = ymd(1965, 7, 1),
@@ -312,19 +434,17 @@ TEST_CASE("réversion simulée : pension complémentaire et minimum contributif 
                                              .salaire = salaire_du_mari,
                                              .sexe = Sex::Male});
         const PersonId p = add_person(pop, add_household(pop), ymd(1955, 3, 20));
-        add_episode(pop, p, ymd(1974, 1, 1), ymd(2017, 7, 1),
-                    public_ ? EpisodeState::EmploymentFpSedentaire : EpisodeState::EmploymentPrivate, salaire);
+        add_episode(pop, p, ymd(1974, 1, 1), ymd(2017, 7, 1), EpisodeState::EmploymentPrivate, salaire);
         add_episode(pop, p, ymd(2017, 7, 1), std::nullopt, EpisodeState::Retirement, Cents{0});
         veuvage(pop, p, mari, ymd(1980, 6, 1));
         return std::pair{p, mari};
     };
     // 1. Salaire de 26 000 € : pension de 1 083 €, au-dessus du minimum. Réversion entière :
     //    0,54 × 833 = 450 €. Sans complémentaire, le total reste sous le plafond.
-    const auto publique = veuve(Cents{2'600'000}, kSalaire, true);
-    const auto privee = veuve(Cents{2'600'000}, kSalaire, false);
+    const auto privee = veuve(Cents{2'600'000}, kSalaire);
     // 2. Salaire de 12 000 € : 500 €, portés à 803 € par le minimum. Le mari gagnait 40 000 € :
     //    réversion entière de 0,54 × 1 667 = 900 €.
-    const auto modeste = veuve(Cents{1'200'000}, Cents{4'000'000}, false);
+    const auto modeste = veuve(Cents{1'200'000}, Cents{4'000'000});
     pop = rejouer(std::move(pop));
 
     struct Montants {
@@ -337,30 +457,25 @@ TEST_CASE("réversion simulée : pension complémentaire et minimum contributif 
             if (pop.get<pensions::Person>()[r] != p) {
                 continue;
             }
-            const bool rg = pop.get<pensions::Regime>()[r] == Regime::Rg;
+            const Regime regime = pop.get<pensions::Regime>()[r];
+            const bool rg = regime == Regime::Rg;
             if (pop.get<pensions::Kind>()[r] == PensionKind::Reversion) {
                 // La réversion Agirc-Arrco n'est pas une ressource.
                 m.reversion = rg ? pop.get<pensions::BaseAmount>()[r] : m.reversion;
             } else if (rg) {
                 m.base = assiette(pop, r);
                 m.minimum = pop.get<pensions::MinimumAmount>()[r];
-            } else {
+            } else if (regime == Regime::AgircArrco) {
                 m.complementaire = pop.get<pensions::BaseAmount>()[r];
             }
         }
         m.entiere = taux_54(assiette(pop, pension(pop, mari, mari)));
         return m;
     };
-    const Montants a = montants(publique);
-    CHECK(a.complementaire == Cents{0});
-    CHECK(a.minimum == Cents{0});
-    CHECK(a.base + a.entiere < plafond);
-    CHECK(proches(a.reversion, a.entiere));
-
-    // Même pension du régime général et même défunt : la complémentaire réduit la réversion.
+    // La complémentaire réduit la réversion : sans elle, le total resterait sous le plafond.
     const Montants b = montants(privee);
-    CHECK(b.base == a.base);
     CHECK(b.minimum == Cents{0});
+    CHECK(b.base + b.entiere < plafond);
     CHECK(b.complementaire > Cents{0});
     CHECK(b.base + b.complementaire + b.entiere > plafond);
     CHECK(proches(b.reversion, plafond - b.base - b.complementaire, 2));
@@ -627,8 +742,8 @@ TEST_CASE("réversion simulée : une réforme de l'âge s'arrête au premier deg
           "[fast][legislation][reversion][paired]") {
     // Âge d'ouverture + 1 an pour les générations 1965 et suivantes. Histoire écrite
     // jusqu'en 2036 et rejouée sous les deux droits, mêmes dates de départ : la réforme
-    // ne change que des montants (un an de surcote de moins). Emplois publics : sans
-    // complémentaire, les ressources des ménages restent près du plafond.
+    // ne change que des montants (un an de surcote de moins). Salaires choisis pour que
+    // les ressources des ménages restent près du plafond.
     legislation::ReformeRg reforme;
     reforme.decalage_age_ouverture_droits = months{12};
     reforme.decalage_aod_nes_a_partir_du = ymd(1965, 1, 1);
@@ -642,9 +757,8 @@ TEST_CASE("réversion simulée : une réforme de l'âge s'arrête au premier deg
                               .emploi_du = ymd(1985, 1, 1),
                               .emploi_au = ymd(2031, 1, 1),
                               .retraite = true,
-                              .salaire = Cents{4'000'000},
-                              .sexe = sexe,
-                              .emploi = EpisodeState::EmploymentFpSedentaire});
+                              .salaire = Cents{2'600'000},
+                              .sexe = sexe});
     };
     // Né en 1953 : non visé.
     const auto ancien = [&](Date deces, Sex sexe = Sex::Male, Date retraite = ymd(2018, 1, 1)) {
@@ -653,9 +767,8 @@ TEST_CASE("réversion simulée : une réforme de l'âge s'arrête au premier deg
                               .emploi_du = ymd(1973, 1, 1),
                               .emploi_au = retraite,
                               .retraite = true,
-                              .salaire = Cents{4'000'000},
-                              .sexe = sexe,
-                              .emploi = EpisodeState::EmploymentFpSedentaire});
+                              .salaire = Cents{2'600'000},
+                              .sexe = sexe});
     };
     const auto sans_carriere = [&](int annee) { return personne(pop, {.naissance = ymd(annee, 8, 10)}); };
 
@@ -674,9 +787,8 @@ TEST_CASE("réversion simulée : une réforme de l'âge s'arrête au premier deg
                                               .emploi_du = ymd(1980, 1, 1),
                                               .emploi_au = ymd(2031, 1, 1),
                                               .retraite = true,
-                                              .salaire = Cents{4'500'000},
-                                              .sexe = Sex::Male,
-                                              .emploi = EpisodeState::EmploymentFpSedentaire});
+                                              .salaire = Cents{2'950'000},
+                                              .sexe = Sex::Male});
     add_union(pop, compagnon, epouse, ymd(1985, 1, 1), ymd(2004, 1, 1), UnionEndReason::Separation, ymd(1985, 1, 1));
     add_union(pop, divorcee, compagnon, ymd(2006, 1, 1), std::nullopt, UnionEndReason::Ongoing);
     // 3. Ressources du ménage : l'ex-épouse d'un assuré non visé vit avec une personne
@@ -687,8 +799,7 @@ TEST_CASE("réversion simulée : une réforme de l'âge s'arrête au premier deg
                                            .emploi_du = ymd(1980, 1, 1),
                                            .emploi_au = ymd(2026, 1, 1),
                                            .retraite = true,
-                                           .salaire = Cents{1'200'000},
-                                           .emploi = EpisodeState::EmploymentFpSedentaire});
+                                           .salaire = Cents{800'000}});
     add_union(pop, remise, defunt, ymd(1985, 1, 1), ymd(2015, 1, 1), UnionEndReason::Separation, ymd(1985, 1, 1));
     add_union(pop, remise, partenaire, ymd(2016, 1, 1), std::nullopt, UnionEndReason::Ongoing);
     // 4. La même, séparée de la personne visée avant le décès : ni liée, ni touchée.
@@ -712,8 +823,7 @@ TEST_CASE("réversion simulée : une réforme de l'âge s'arrête au premier deg
                                              .emploi_du = ymd(1984, 1, 1),
                                              .emploi_au = ymd(2035, 1, 1),
                                              .retraite = true,
-                                             .salaire = Cents{1'200'000},
-                                           .emploi = EpisodeState::EmploymentFpSedentaire});
+                                             .salaire = Cents{800'000}});
     veuvage(pop, remariee, defunt6, ymd(1990, 1, 1));
     add_union(pop, remariee, nouveau, ymd(2033, 2, 1), std::nullopt, UnionEndReason::Ongoing);
     // 7. Second degré par l'ASPA : l'allocataire, sans pension, vit avec la veuve d'un

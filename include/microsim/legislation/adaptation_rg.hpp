@@ -5,7 +5,8 @@
 // Catala ; tout ce qui s'écarte du droit est inscrit au registre :
 //   - EAD-015 : le bilan est en euros de l'année de base, converti en euros
 //     courants de l'année par l'indice du salaire moyen ;
-//   - EAD-016 : l'emploi public valide au régime général jusqu'à J4 ;
+//   - EAD-016 : un agent public contractuel compte comme fonctionnaire, donc hors du régime
+//     général ;
 //   - EAD-008 : seul le chômage indemnisé donne des trimestres assimilés.
 //   - EAD-021 : attribution des trimestres pour enfants. Ici, une seule
 //     imputation : la mère qui a accouché est la première femme inscrite parmi les
@@ -27,14 +28,20 @@
 namespace microsim::legislation {
 
 struct EntreeAcquisitionRg {
-    Cents salaire_annuel;           ///< euros courants de l'année
+    Cents salaire_annuel;           ///< emploi privé seul, euros courants de l'année
     Jours jours_chomage_indemnise;
 
     friend bool operator==(const EntreeAcquisitionRg&, const EntreeAcquisitionRg&) = default;
 };
 
-/// Entrées d'acquisition d'un bilan ; `indice_salaire` = I_w de l'année du bilan.
+/// Entrées d'acquisition d'un bilan ; `indice_salaire` = I_w de l'année du bilan. L'emploi
+/// public n'y entre pas : il donne des services (fonction_publique.hpp), que
+/// carriere_effective.hpp rétablit au besoin.
 [[nodiscard]] EntreeAcquisitionRg entree_acquisition_rg(const BilanAnnuel& b, double indice_salaire) noexcept;
+
+/// Revenus d'activité d'un bilan, tous employeurs, primes comprises, en euros courants :
+/// ressources de la réversion et de l'ASPA.
+[[nodiscard]] Cents revenus_d_activite(const BilanAnnuel& b, double indice_salaire) noexcept;
 
 // --- Arrêt du compte (J2, tâche 7) ---------------------------------------------------
 
@@ -63,11 +70,12 @@ struct EntreeAcquisitionRg {
                : std::nullopt;
 }
 
-/// Fait qui clôt le compte d'une personne : son départ en retraite ou, à défaut, son
-/// décès (la réversion se calcule alors sur ce compte).
-[[nodiscard]] constexpr std::optional<Date> cloture_du_compte(const std::optional<Date>& depart,
+/// Fait qui clôt le compte d'une personne au régime général : l'effet de sa pension ou, à
+/// défaut, son décès (la réversion se calcule alors sur ce compte). Le départ seul ne le
+/// clôt pas : si l'effet le suit, l'année du départ compte jusqu'au dernier jour travaillé.
+[[nodiscard]] constexpr std::optional<Date> cloture_du_compte(const std::optional<Date>& effet_rg,
                                                               const std::optional<Date>& deces) noexcept {
-    return depart ? depart : deces;
+    return effet_rg ? effet_rg : deces;
 }
 
 /// Période de l'année portée au compte : l'année civile, ou [1er janvier, arrêt du
@@ -107,6 +115,7 @@ public:
 
     [[nodiscard]] std::span<const FiliationId> enfants(PersonId parent) const noexcept { return par_parent_[parent]; }
     [[nodiscard]] EntreeEnfantRg entree(FiliationId f) const noexcept;
+    [[nodiscard]] const FamillesColumns& colonnes() const noexcept { return cols_; }
 
 private:
     FamillesColumns cols_;

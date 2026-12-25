@@ -28,7 +28,7 @@ using microsim::testing::TempDir;
 /// Clés obligatoires, avec les chemins absolus des données du dépôt.
 std::string required_keys() {
     return "[legislation]\nbaremes = \"" MICROSIM_LEGISLATION_DIR "/baremes\"\nhypotheses_macro = \"" MICROSIM_PARAMS_DIR
-           "/hypotheses_macro.csv\"\n";
+           "/hypotheses_macro.csv\"\nfonction_publique = \"" MICROSIM_PARAMS_DIR "/fonction_publique.csv\"\n";
 }
 
 ResolvedScenario resolve_ok(const std::filesystem::path& file, std::vector<std::string> sets = {}) {
@@ -83,6 +83,7 @@ TEST_CASE("descripteurs : chaque membre de chaque structure est décrit", "[fast
     STATIC_CHECK(scenario::detail::aggregate_field_count<legislation::ReformeRg>() == 35);  // tout en std::optional
     STATIC_CHECK(scenario::detail::aggregate_field_count<legislation::ReformeAgircArrco>() == 6);
     STATIC_CHECK(scenario::detail::aggregate_field_count<legislation::ReformeAspa>() == 4);
+    STATIC_CHECK(scenario::detail::aggregate_field_count<legislation::ReformeFp>() == 2);
     STATIC_CHECK(fully_described<Scenario>());
     STATIC_CHECK(fully_described<EngineParams>());
     STATIC_CHECK(fully_described<SyntheticParams>());
@@ -163,7 +164,7 @@ TEST_CASE("erreurs : clé inconnue, type, longueur, avec fichier et chemin", "[f
     const ScenarioError sed = find("run.sed");
     CHECK(sed.kind == ScenarioErrorKind::UnknownKey);
     CHECK(sed.source == base.string());
-    CHECK(sed.line == 6);
+    CHECK(sed.line == 7);
     CHECK(sed.expected.find("seed") != std::string::npos);  // les clés valides sont proposées
 
     const ScenarioError bb = find("engine.mortality.gompertz_bb");
@@ -185,7 +186,7 @@ TEST_CASE("erreurs : clé inconnue, type, longueur, avec fichier et chemin", "[f
 
     // Le message lisible contient fichier, ligne, clé et type attendu.
     const std::string msg = describe(sed);
-    CHECK(msg.find(base.string() + ":6:1") != std::string::npos);
+    CHECK(msg.find(base.string() + ":7:1") != std::string::npos);
     CHECK(msg.find("run.sed") != std::string::npos);
 }
 
@@ -230,6 +231,7 @@ TEST_CASE("contrôles du scénario résolu", "[fast][scenario]") {
     const ScenarioErrors e = resolve_err(f, {"run.replications=0", "name=\"Avec espace\""});
     CHECK(has_error(e, ScenarioErrorKind::MissingKey, "legislation.baremes"));
     CHECK(has_error(e, ScenarioErrorKind::MissingKey, "legislation.hypotheses_macro"));
+    CHECK(has_error(e, ScenarioErrorKind::MissingKey, "legislation.fonction_publique"));
     CHECK(has_error(e, ScenarioErrorKind::InvalidValue, "run.replications"));
     CHECK(has_error(e, ScenarioErrorKind::InvalidValue, "name"));
     const auto ok = dir.write("ok.toml", "name = \"x\"\n" + required_keys());
@@ -250,7 +252,8 @@ TEST_CASE("hash : indépendant de la mise en forme, sensible au contenu des entr
     // chemin différents ; même contenu.
     const auto b = dir.write("b.toml", "# commentaire\nname = 'x'\n[synthetic]\nunions.p_first = 7.5e-1\n\n"
                                        "[run]\nhouseholds = 12 # même valeur\nseed = 0x7\n"
-                                       "[legislation]\nhypotheses_macro = \"" MICROSIM_PARAMS_DIR
+                                       "[legislation]\nfonction_publique = \"" MICROSIM_PARAMS_DIR
+                                       "/fonction_publique.csv\"\nhypotheses_macro = \"" MICROSIM_PARAMS_DIR
                                        "/../params/hypotheses_macro.csv\"\nbaremes = \"" MICROSIM_LEGISLATION_DIR
                                        "/baremes\"\n");
     const ResolvedScenario ra = resolve_ok(a);
@@ -269,6 +272,9 @@ TEST_CASE("hash : indépendant de la mise en forme, sensible au contenu des entr
     dir.write("h.csv", read_bytes(MICROSIM_PARAMS_DIR "/hypotheses_macro.csv") + "# une ligne de plus\n");
     const auto changed = resolve_ok(a, {"legislation.hypotheses_macro=\"" + (dir.path() / "h.csv").string() + "\""});
     CHECK(changed.sha256 != ra.sha256);
+    dir.write("f.csv", read_bytes(MICROSIM_PARAMS_DIR "/fonction_publique.csv") + "# une ligne de plus\n");
+    const auto parts = resolve_ok(a, {"legislation.fonction_publique=\"" + (dir.path() / "f.csv").string() + "\""});
+    CHECK(parts.sha256 != ra.sha256);
 }
 
 TEST_CASE("surcouche : --set équivaut à une surcouche équivalente (même hash)", "[fast][scenario]") {
@@ -407,6 +413,38 @@ TEST_CASE("réforme de l'Agirc-Arrco : leviers et date d'effet (J3, tâche 6)", 
                     ScenarioErrorKind::InvalidValue, kPrefixe + "coefficient_valeur_achat"));
 }
 
+TEST_CASE("réforme de la pension publique : levier et date d'effet (J4, tâche 11)", "[fast][scenario]") {
+    const TempDir dir;
+    const auto f = dir.write("s.toml", "name = \"x\"\n" + required_keys());
+    const std::string kPrefixe = "legislation.reforme_fp.";
+    const std::string kEffetKey = kPrefixe + "effet_a_partir_du";
+    const std::string kAnneesKey = kPrefixe + "annees_traitement_reference";
+    const std::string kEn2028 = kEffetKey + "=2028-01-01";
+
+    CHECK(resolve_ok(f).scenario.legislation.reforme_fp == legislation::ReformeFp{});
+    const auto ok = resolve_ok(f, {kAnneesKey + "=25", kEn2028});
+    const legislation::ReformeFp& r = ok.scenario.legislation.reforme_fp;
+    CHECK(r.annees_traitement_reference == std::chrono::years{25});
+    CHECK(r.effet_a_partir_du == Date{std::chrono::year{2028} / std::chrono::January / 1});
+
+    // L'un ne va pas sans l'autre.
+    CHECK(has_error(resolve_err(f, {kAnneesKey + "=25"}), ScenarioErrorKind::MissingKey, kEffetKey));
+    CHECK(has_error(resolve_err(f, {kEn2028}), ScenarioErrorKind::MissingKey, kAnneesKey));
+    // Un 1er janvier, après T0.
+    for (const char* date : {"2028-07-01", "2020-01-01"}) {
+        CAPTURE(date);
+        CHECK(has_error(resolve_err(f, {kAnneesKey + "=25", kEffetKey + "=" + date}), ScenarioErrorKind::InvalidValue,
+                        kEffetKey));
+    }
+    static_cast<void>(resolve_ok(f, {kAnneesKey + "=1", kEffetKey + "=2021-01-01"}));  // REQUIRE interne
+    static_cast<void>(resolve_ok(f, {kAnneesKey + "=100", kEn2028}));
+    for (const char* annees : {"0", "-1", "101"}) {
+        CAPTURE(annees);
+        CHECK(has_error(resolve_err(f, {kAnneesKey + "=" + annees, kEn2028}), ScenarioErrorKind::InvalidValue,
+                        kAnneesKey));
+    }
+}
+
 TEST_CASE("réforme de l'ASPA : leviers et date d'effet (J3, tâche 10)", "[fast][scenario]") {
     const TempDir dir;
     const auto f = dir.write("s.toml", "name = \"x\"\n" + required_keys());
@@ -447,8 +485,8 @@ TEST_CASE("scénario : module de départ HasardCale et ses paramètres", "[fast]
 }
 
 TEST_CASE("schéma : le scénario par défaut commenté est figé et se relit", "[fast][scenario]") {
-    // Référence : tests/golden/scenario-defaut.toml (microsim schema). À ne
-    // régénérer que sur décision explicite, expliquée dans le message de commit.
+    // Référence : tests/golden/scenario-defaut.toml (microsim schema), réécrite par
+    // scripts/regen-golden.sh : seulement sur décision explicite, expliquée dans le commit.
     const std::string golden = read_bytes(MICROSIM_TESTS_DIR "/golden/scenario-defaut.toml");
     CHECK(schema_text() == golden);
 
@@ -458,7 +496,8 @@ TEST_CASE("schéma : le scénario par défaut commenté est figé et se relit", 
     const auto minimal = dir.write("min.toml", required_keys());
     const std::vector<std::string> sets{
         "name=\"x\"", "legislation.baremes=\"" MICROSIM_LEGISLATION_DIR "/baremes\"",
-        "legislation.hypotheses_macro=\"" MICROSIM_PARAMS_DIR "/hypotheses_macro.csv\""};
+        "legislation.hypotheses_macro=\"" MICROSIM_PARAMS_DIR "/hypotheses_macro.csv\"",
+        "legislation.fonction_publique=\"" MICROSIM_PARAMS_DIR "/fonction_publique.csv\""};
     CHECK(resolve_ok(full, sets).sha256 == resolve_ok(minimal, {"name=\"x\""}).sha256);
 }
 

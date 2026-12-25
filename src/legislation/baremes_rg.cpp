@@ -1,60 +1,20 @@
 #include "microsim/legislation/baremes_rg.hpp"
 
-#include "../core/semicolon_csv.hpp"
+#include "microsim/legislation/baremes_fp.hpp"
+
+#include "baremes_csv.hpp"
 
 #include <algorithm>
-#include <charconv>
 #include <cmath>
 #include <cstdint>
-#include <fstream>
 #include <iterator>
 #include <span>
 #include <string>
-#include <string_view>
-#include <system_error>
 
 namespace microsim::legislation {
 namespace {
 
-using std::chrono::day;
-using std::chrono::month;
-using std::chrono::year_month_day;
-
-using csv::parse_int;
-
-std::optional<Date> parse_date(std::string_view s) {
-    if (s.size() != 10 || s[4] != '-' || s[7] != '-') {
-        return std::nullopt;
-    }
-    const auto y = parse_int<int>(s.substr(0, 4));
-    const auto m = parse_int<unsigned>(s.substr(5, 2));
-    const auto d = parse_int<unsigned>(s.substr(8, 2));
-    if (!y || !m || !d) {
-        return std::nullopt;
-    }
-    const year_month_day ymd{std::chrono::year{*y}, month{*m}, day{*d}};
-    if (!ymd.ok()) {
-        return std::nullopt;
-    }
-    return std::chrono::sys_days{ymd};
-}
-
-std::expected<std::string, BaremeLoadError> lire(const std::filesystem::path& fichier) {
-    auto t = csv::lire(fichier);
-    if (!t) {
-        return std::unexpected(BaremeLoadError{fichier, t.error().ligne, std::move(t.error().message)});
-    }
-    return std::move(*t);
-}
-
-std::expected<std::vector<csv::Ligne>, BaremeLoadError> lignes(const std::filesystem::path& fichier,
-                                                               std::string_view texte, std::size_t nb_champs) {
-    auto ls = csv::lignes(texte, {nb_champs});
-    if (!ls) {
-        return std::unexpected(BaremeLoadError{fichier, ls.error().ligne, std::move(ls.error().message)});
-    }
-    return std::move(*ls);
-}
+using namespace baremes_csv;
 
 std::expected<std::vector<ValeursAnnuellesRg>, BaremeLoadError> charger_annuel(
     const std::filesystem::path& fichier) {
@@ -124,35 +84,6 @@ std::expected<std::vector<TableCoefficientsRg>, BaremeLoadError> charger_coeffic
                 BaremeLoadError{fichier, l.numero, "années de salaire non consécutives dans la période"});
         }
         t.coefficients.push_back(Coefficient{*coef});
-    }
-    if (out.empty()) {
-        return std::unexpected(BaremeLoadError{fichier, 0, "aucune ligne"});
-    }
-    return out;
-}
-
-/// Série datée au jour : date_effet;valeur;source. Chaque ligne donne une `Ligne{date, valeur}`.
-template <class Ligne, class Valeur>
-std::expected<std::vector<Ligne>, BaremeLoadError> charger_serie_datee(const std::filesystem::path& fichier) {
-    const auto texte = lire(fichier);
-    if (!texte) {
-        return std::unexpected(texte.error());
-    }
-    const auto ls = lignes(fichier, *texte, 3);
-    if (!ls) {
-        return std::unexpected(ls.error());
-    }
-    std::vector<Ligne> out;
-    for (const csv::Ligne& l : *ls) {
-        const auto effet = parse_date(l.champs[0]);
-        const auto valeur = parse_int<typename Valeur::rep>(l.champs[1]);
-        if (!effet || !valeur || *valeur <= 0 || l.champs[2].empty()) {
-            return std::unexpected(BaremeLoadError{fichier, l.numero, "valeur invalide"});
-        }
-        if (!out.empty() && *effet <= out.back().effet) {
-            return std::unexpected(BaremeLoadError{fichier, l.numero, "dates d'effet non croissantes"});
-        }
-        out.push_back(Ligne{*effet, Valeur{*valeur}});
     }
     if (out.empty()) {
         return std::unexpected(BaremeLoadError{fichier, 0, "aucune ligne"});
@@ -292,6 +223,18 @@ std::expected<BaremesRg, BaremeLoadError> charger_baremes_rg(const std::filesyst
     if (!aspa) {
         return std::unexpected(aspa.error());
     }
+    auto fonction_publique = charger_parametres_fp(dossier / "fp_ages_durees.csv");
+    if (!fonction_publique) {
+        return std::unexpected(fonction_publique.error());
+    }
+    auto rafp = charger_baremes_rafp(dossier);
+    if (!rafp) {
+        return std::unexpected(rafp.error());
+    }
+    auto minimum_garanti = charger_montants_dates(dossier / "minimum_garanti.csv");
+    if (!minimum_garanti) {
+        return std::unexpected(minimum_garanti.error());
+    }
     return BaremesRg{std::move(*annuel),
                      std::move(*coefficients),
                      {},
@@ -302,7 +245,10 @@ std::expected<BaremesRg, BaremeLoadError> charger_baremes_rg(const std::filesyst
                      std::move(*plafond_enfants),
                      std::move(*minimum_contributif),
                      std::move(*plafond_minimum),
-                     std::move(*aspa)};
+                     std::move(*aspa),
+                     std::move(*fonction_publique),
+                     std::move(*rafp),
+                     std::move(*minimum_garanti)};
 }
 
 std::optional<Coefficient> BaremesRg::revalorisation(Year annee) const noexcept {
@@ -357,6 +303,18 @@ std::expected<BaremesRg, BaremeLoadError> baremes_depuis_hypotheses(const Bareme
         return erreur("indices macro trop courts : ils doivent couvrir " +
                       std::to_string(static_cast<int>(kDerniereReferenceBaremes)) +
                       ", dernière valeur publiée du point");
+    }
+    const auto rafp =
+        valeurs_rafp_en_vigueur(publies.rafp.valeurs, un_janvier(kDerniereReferenceBaremes));
+    if (!rafp) {
+        return erreur("valeurs du point de la RAFP absentes (rafp_valeurs_point.csv)");
+    }
+    // La ligne de 2026 même, et non la dernière en vigueur : c'est la seule lue, les
+    // précédentes sont calculées.
+    const auto minimum_garanti = std::ranges::find(
+        publies.minimum_garanti, un_janvier(kDerniereReferenceBaremes), &MontantDateRg::effet);
+    if (minimum_garanti == publies.minimum_garanti.end()) {
+        return erreur("minimum garanti de 2026 absent (minimum_garanti.csv)");
     }
     if (premiere > derniere || !indices.couvre(premiere - years{1}) || !indices.couvre(derniere)) {
         return erreur("indices macro trop courts pour la plage demandée");
@@ -413,6 +371,24 @@ std::expected<BaremesRg, BaremeLoadError> baremes_depuis_hypotheses(const Bareme
         const double prix = indices.prix(t - years{1});
         out.aspa.push_back(AspaDatee{un_janvier(t), macro::en_euros_courants(aspa->seul, prix),
                                      macro::en_euros_courants(aspa->couple, prix)});
+    }
+    // Fonction publique : le droit en vigueur ne change plus après la dernière génération.
+    out.fonction_publique = publies.fonction_publique;
+    // RAFP : ses deux valeurs suivent les prix de l'année précédente, depuis 2026. Les
+    // coefficients d'âge, qui dépendent des tables de mortalité du régime, sont constants.
+    out.rafp.majoration = publies.rafp.majoration;
+    out.rafp.capital = publies.rafp.capital;
+    out.rafp.capital_conjoint = publies.rafp.capital_conjoint;
+    for (Year t = premiere; t <= derniere; t += years{1}) {
+        const double prix = indices.prix(t - years{1}) / indices.prix(kDerniereReferenceBaremes - years{1});
+        const auto valeur = [prix](ValeurPointRafp v) {
+            return ValeurPointRafp{
+                static_cast<ValeurPointRafp::rep>(std::llround(static_cast<double>(v.value()) * prix))};
+        };
+        out.rafp.valeurs.push_back(ValeursRafpDatees{un_janvier(t), valeur(rafp->acquisition), valeur(rafp->service)});
+        // Minimum garanti : mêmes prix, même année de départ.
+        out.minimum_garanti.push_back(
+            MontantDateRg{un_janvier(t), macro::en_euros_courants(minimum_garanti->montant, prix)});
     }
     // Valeur d'achat du point : elle suit le salaire moyen de l'année précédente. Les
     // évolutions se composent sans arrondi ; seule la valeur de chaque année est arrondie.

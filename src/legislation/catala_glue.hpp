@@ -90,6 +90,10 @@ extern const catala_code_position kAdapterPosition;
 [[nodiscard]] inline CATALA_DEC to_catala(Coefficient c) { return catala_new_frac(static_cast<long>(c.value()), 1'000UL); }
 /// Valeur d'un point, en dix-millièmes d'euro → nombre décimal d'euros, exact.
 [[nodiscard]] inline CATALA_DEC to_catala(ValeurPoint v) { return catala_new_frac(static_cast<long>(v.value()), 10'000UL); }
+/// Valeur d'un point de la RAFP, en cent-millièmes d'euro → nombre décimal d'euros, exact.
+[[nodiscard]] inline CATALA_DEC to_catala(ValeurPointRafp v) {
+    return catala_new_frac(static_cast<long>(v.value()), 100'000UL);
+}
 /// Centièmes de point → décimal exact.
 [[nodiscard]] inline CATALA_DEC to_catala(CentiPoints p) { return catala_new_frac(static_cast<long>(p.value()), 100UL); }
 [[nodiscard]] inline CATALA_DURATION to_catala(std::chrono::months m) {
@@ -107,6 +111,11 @@ extern const catala_code_position kAdapterPosition;
 template <class T>
 [[nodiscard]] const catala_option* contexte(const std::optional<T>& v) {
     return v ? some_contexte(to_catala(*v)) : CATALA_NONE;
+}
+
+/// Nombre d'années, dans une variable Catala entière.
+[[nodiscard]] inline const catala_option* contexte_annees(const std::optional<std::chrono::years>& y) {
+    return y ? some_contexte(to_catala_int(y->count())) : CATALA_NONE;
 }
 
 // --- Conversions depuis Catala ------------------------------------------------------

@@ -111,6 +111,9 @@ TEST_CASE("ASPA simulée : foyers de T0", "[fast][legislation][aspa]") {
     // Partenaire salarié : 20 000 € par an, réduits par l'abattement.
     const auto [a4, b4] = couple(pop, ymd(1950, 3, 15), ymd(1965, 5, 2), false);
     add_episode(pop, b4, ymd(2018, 1, 1), std::nullopt, EpisodeState::EmploymentPrivate, Cents{2'000'000});
+    // De même s'il est fonctionnaire : le traitement et les primes comptent.
+    const auto [a6, b6] = couple(pop, ymd(1950, 3, 15), ymd(1965, 5, 2), false);
+    add_episode(pop, b6, ymd(2018, 1, 1), std::nullopt, EpisodeState::EmploymentFpSedentaire, Cents{2'000'000});
     // Partenaire trop bien payé.
     const auto [a5, b5] = couple(pop, ymd(1950, 3, 15), ymd(1965, 5, 2), false);
     add_episode(pop, b5, ymd(2018, 1, 1), std::nullopt, EpisodeState::EmploymentPrivate, Cents{6'000'000});
@@ -138,6 +141,8 @@ TEST_CASE("ASPA simulée : foyers de T0", "[fast][legislation][aspa]") {
     REQUIRE(attendu < kSeul);
     CHECK(periodes(pop, a4) == depuis_t0(attendu));
     CHECK(periodes(pop, b4).empty());
+    CHECK(periodes(pop, a6) == depuis_t0(attendu));
+    CHECK(periodes(pop, b6).empty());
     CHECK(periodes(pop, a5).empty());
     CHECK(periodes(pop, morte).empty());
 
@@ -151,8 +156,8 @@ TEST_CASE("ASPA simulée : foyers de T0", "[fast][legislation][aspa]") {
         const auto& v = std::get<output::Int64Data>(it->values).v;
         return std::accumulate(v.begin(), v.end(), std::int64_t{0});
     };
-    CHECK(somme("aspa_in_service") == 9);
-    CHECK(somme("aspa_monthly_sum") == (kSeul * std::int64_t{6} + kCouple * std::int64_t{2} + attendu).value());
+    CHECK(somme("aspa_in_service") == 10);
+    CHECK(somme("aspa_monthly_sum") == (kSeul * std::int64_t{6} + kCouple * std::int64_t{2} + attendu * std::int64_t{2}).value());
     CHECK(somme("pensions_in_service") == 0);
     CHECK(somme("pension_monthly_sum") == 0);
     CHECK(somme("reversion_monthly_sum") == 0);
@@ -240,7 +245,7 @@ TEST_CASE("ASPA simulée : un échec du backend est journalisé et ne change rie
     REQUIRE(baremes.has_value());
     baremes->aspa.clear();
     const legislation::NativeBackend sans_bareme{std::move(*baremes)};
-    const legislation::ContexteRg ctx{legislation::LegislationBackendRef{sans_bareme}, &indices};
+    const legislation::ContexteRg ctx{legislation::LegislationBackendRef{sans_bareme}, &indices, test_parts_fp()};
     annee(pop, ctx);
 
     CHECK(periodes(pop, seule) == std::vector<Periode>{{ymd(2021, 1, 1), std::nullopt, kSeul}});

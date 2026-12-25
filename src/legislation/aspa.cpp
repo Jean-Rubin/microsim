@@ -9,7 +9,7 @@ Cents revenus_activite_aspa(const ContexteRg& ctx, const EpisodeColumns& ep, std
                             Year annee) {
     const Fenetre f = annee_civile(annee);
     const double indice = ctx.indices->couvre(annee) ? ctx.indices->salaire(annee) : 1.0;
-    return entree_acquisition_rg(bilan(ep, episodes_depuis(ep, eps, f.debut), f), indice).salaire_annuel;
+    return revenus_d_activite(bilan(ep, episodes_depuis(ep, eps, f.debut), f), indice);
 }
 
 void LotAspa::ajouter(const FoyerAspa& f) {

@@ -1,6 +1,8 @@
 #include "microsim/legislation/droits_propres.hpp"
 
 #include "microsim/calendar.hpp"
+#include "microsim/legislation/fonction_publique.hpp"
+#include "microsim/legislation/pension_publique.hpp"
 
 #include <cstddef>
 
@@ -43,7 +45,51 @@ private:
     std::vector<std::uint32_t> rang_;
 };
 
-/// Montants à la date d'effet : ceux de l'année du départ.
+/// Pensions publiques demandées, à leur date d'effet. La durée tous régimes compte les
+/// lignes DroitsRg de la personne, année du départ comprise.
+void liquider_pensions_publiques(const ContexteRg& ctx, const FaitsDroitsPropres& faits, ResultatLiquidations& r,
+                                 Suivi& suivi) {
+    LotCarrieresRg carrieres{faits.familles, faits.dr};
+    for (const PensionsLiquidees& x : r.pensions) {
+        if (x.effet_public) {
+            carrieres.ouvrir(x.person, *x.effet_public, faits.droits_de[x.person]);
+            faits.publics.verser(x.person, *x.effet_public, carrieres);
+        }
+    }
+    if (carrieres.size() == 0) {
+        return;
+    }
+    suivi.echecs(LegislationCall::LiquidationFp, carrieres.executer(ctx));
+    LotLiquidationFp liq;
+    for (std::size_t i = 0; i < carrieres.size(); ++i) {
+        const PensionsLiquidees& x = suivi.de(carrieres.person(i));
+        if (!x.valide) {
+            continue;
+        }
+        if (carrieres.sort_des_services(i) != SortDesServices::PensionPublique) {
+            suivi.echec(LegislationCall::LiquidationFp, {x.person, LegislationError::DroitNonOuvert});
+            continue;
+        }
+        liq.ajouter(carrieres, i, faits.birth[x.person], *x.effet_public,
+                    faits.publics.cessation(x.person, *x.effet_public));
+    }
+    suivi.echecs(LegislationCall::LiquidationFp, liq.executer(ctx));
+    for (std::size_t i = 0; i < liq.size(); ++i) {
+        PensionsLiquidees& x = suivi.de(liq.person(i));
+        if (!x.valide) {
+            continue;
+        }
+        if (liq.statut(i) == StatutLiquidation::DroitNonOuvert) {
+            suivi.echec(LegislationCall::LiquidationFp, {x.person, LegislationError::DroitNonOuvert});
+            continue;
+        }
+        // Une personne qui a des services a un versant (VersantMismatch, sinon).
+        const VersantFp versant = faits.publics.versant[x.person].value_or(VersantFp::TerritorialHospitalier);
+        x.publique = PensionPubliqueLiquidee{regime_du_versant(versant), liq.montants(i)};
+    }
+}
+
+/// Montants à la date d'effet : ceux de l'année de cet effet.
 void montants_a_l_effet(const ContexteRg& ctx, ResultatLiquidations& r, Suivi& suivi) {
     std::vector<std::size_t> rangs;
     std::vector<PensionDatee> pensions;
@@ -51,7 +97,7 @@ void montants_a_l_effet(const ContexteRg& ctx, ResultatLiquidations& r, Suivi& s
         const PensionsLiquidees& x = r.pensions[i];
         if (x.valide && x.agirc_arrco) {
             rangs.push_back(i);
-            pensions.push_back({x.person, year_of(x.effet), x.agirc_arrco->pension});
+            pensions.push_back({x.person, year_of(*x.effet_rg), x.agirc_arrco->pension});
         }
     }
     std::vector<MontantsAgircArrco> montants;
@@ -71,31 +117,46 @@ ResultatLiquidations liquider_droits_propres(const ContexteRg& ctx, const FaitsD
     }
     r.pensions.reserve(departs.size());
     for (const DepartEnRetraite& d : departs) {
-        r.pensions.push_back(PensionsLiquidees{.person = d.person, .effet = d.effet, .agirc_arrco = std::nullopt});
+        r.pensions.push_back(PensionsLiquidees{.person = d.person,
+                                               .effet_public = d.effet_public,
+                                               .effet_rg = d.effet_rg,
+                                               .publique = std::nullopt,
+                                               .agirc_arrco = std::nullopt});
     }
     Suivi suivi{r, faits.birth.size()};
 
-    // 1. Régime général : trimestres des enfants, puis liquidation.
-    LotEnfantsRg enfants;
-    for (const DepartEnRetraite& d : departs) {
-        enfants.ajouter(faits.familles, d.person, d.effet);
-    }
-    suivi.echecs(LegislationCall::Liquidation, enfants.executer(ctx));
-    LotLiquidationRg liq;
-    std::vector<std::size_t> rangs;  // rang du départ de chaque ligne du lot
+    // 1. Pension publique, le jour du départ.
+    liquider_pensions_publiques(ctx, faits, r, suivi);
+
+    // 2. Régime général : carrière effective, puis liquidation.
+    LotCarrieresRg carrieres{faits.familles, faits.dr};
+    std::vector<std::size_t> demandes;  // rang du départ de chaque personne du lot de carrières
     for (std::size_t i = 0; i < departs.size(); ++i) {
-        if (!r.pensions[i].valide) {
+        if (const std::optional<Date> effet = departs[i].effet_rg; effet && r.pensions[i].valide) {
+            const PersonId p = departs[i].person;
+            carrieres.ouvrir(p, *effet, faits.droits_de[p]);
+            faits.publics.verser(p, *effet, carrieres);
+            demandes.push_back(i);
+        }
+    }
+    suivi.echecs(LegislationCall::Liquidation, carrieres.executer(ctx));
+    LotLiquidationRg liq;
+    std::vector<std::size_t> rangs;     // rang du départ de chaque ligne du lot
+    std::vector<std::size_t> carriere;  // rang de sa carrière
+    for (std::size_t j = 0; j < demandes.size(); ++j) {
+        const PensionsLiquidees& x = r.pensions[demandes[j]];
+        if (!x.valide) {
             continue;
         }
-        const PersonId p = departs[i].person;
-        liq.ouvrir(p, faits.birth[p], departs[i].effet, enfants.total(i));
-        liq.carriere(faits.dr, faits.droits_de[p]);
+        liq.ouvrir(x.person, faits.birth[x.person], *x.effet_rg, carrieres.enfants(j));
+        carrieres.verser(j, liq);
         liq.fermer();
-        rangs.push_back(i);
+        rangs.push_back(demandes[j]);
+        carriere.push_back(j);
     }
     suivi.echecs(LegislationCall::Liquidation, liq.executer(ctx));
 
-    // 2. Agirc-Arrco : même date d'effet, trimestres de décote du régime général.
+    // 3. Agirc-Arrco : même date d'effet, trimestres de décote du régime général.
     LotLiquidationAgircArrco aa;
     for (std::size_t k = 0; k < liq.size(); ++k) {
         PensionsLiquidees& x = r.pensions[rangs[k]];
@@ -109,8 +170,8 @@ ResultatLiquidations liquider_droits_propres(const ContexteRg& ctx, const FaitsD
         x.rg = liq.montants(k);
         const CentiPoints points = points_acquis(faits.aa, faits.points_de[x.person]);
         if (points > CentiPoints{0}) {
-            aa.ajouter(x.person, faits.birth[x.person], x.effet, points, liq.trimestres_decote(k),
-                       enfants.total(rangs[k]).eus);
+            aa.ajouter(x.person, faits.birth[x.person], *x.effet_rg, points, liq.trimestres_decote(k),
+                       carrieres.enfants(carriere[k]).eus);
         }
     }
     suivi.echecs(LegislationCall::LiquidationAgircArrco, aa.executer(ctx));
@@ -119,26 +180,29 @@ ResultatLiquidations liquider_droits_propres(const ContexteRg& ctx, const FaitsD
     }
     montants_a_l_effet(ctx, r, suivi);
 
-    // 3. Minimum contributif : la pension Agirc-Arrco compte dans son plafond.
+    // 4. Minimum contributif : toutes les autres pensions comptent dans son plafond.
     LotMinimumRg minimum;
     for (std::size_t k = 0; k < liq.size(); ++k) {
         const PensionsLiquidees& x = r.pensions[rangs[k]];
         if (!x.valide) {
             continue;
         }
-        Trimestres cotises{0};
-        for (const DroitsRgId d : faits.droits_de[x.person]) {
-            cotises += faits.dr.trimestres_cotises[d];
-        }
+        const DepartEnRetraite& d = departs[rangs[k]];
+        const MontantsPensionRg publique =
+            d.publique_servie.value_or(x.publique ? x.publique->montants : MontantsPensionRg{});
         minimum.ajouter(x.person,
-                        FaitsMinimumRg{.effet = x.effet,
+                        FaitsMinimumRg{.effet = *x.effet_rg,
                                        .pension_base = x.rg.base,
                                        .pension_complementaire = x.agirc_arrco ? x.agirc_arrco->montants.total : Cents{0},
+                                       .publique = publique,
+                                       .rente_rafp = d.rente_rafp,
                                        .decote = liq.trimestres_decote(k),
                                        .duree_assurance = liq.duree_assurance(k),
+                                       .duree_tous_regimes = liq.duree_tous_regimes(k),
                                        .duree_requise = liq.duree_requise(k),
-                                       .cotises = cotises,
-                                       .enfants_eus = enfants.total(rangs[k]).eus});
+                                       .cotises = carrieres.cotises_rg(carriere[k]),
+                                       .cotises_tous_regimes = liq.trimestres_cotises_tous_regimes(k),
+                                       .enfants_eus = carrieres.enfants(carriere[k]).eus});
     }
     suivi.echecs(LegislationCall::MinimumRg, minimum.executer(ctx));
     for (std::size_t k = 0; k < minimum.size(); ++k) {

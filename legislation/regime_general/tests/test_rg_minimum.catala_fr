@@ -10,6 +10,10 @@ majoré 10 847,22 € ; plafond mensuel de 1 410,89 €. Durée maximale de 172 
 - montant majoré : 10 847,22 / 12 = 903,935 € ;
 - supplément : (10 847,22 − 9 075,50) / 12 = 147,643 333… €.
 
+Les cas 1 à 11 sont ceux d'assurés du seul régime général : aucune pension publique, durées
+et trimestres cotisés tous régimes égaux à ceux du régime général. Les polypensionnés sont
+aux cas 12 à 17.
+
 ## Cas 1 : carrière complète cotisée
 
 172 trimestres cotisés, pension de 700,00 €. Minimum = 903,935 €.
@@ -81,6 +85,66 @@ Pour les pensions prenant effet à compter du 1er janvier 2026 :
 Une pension qui prend effet un mois plus tôt garde le droit en vigueur : **203,94 €**
 dans le cas 1, avec le montant majoré relevé.
 
+## Cas 12 : polypensionné écrêté par sa pension publique (P8)
+
+Calculs de `docs/sources-J4.md`, § 9. Effet le 1er septembre 2026 ; plafond de 1 444,89 €
+depuis le 1er juin 2026. Durée requise de 170 trimestres. 92 trimestres cotisés au régime
+général, 80 dans la fonction publique : durée tous régimes de 172. Pension du régime général
+de 338,24 €, pension publique de 1 005,88 €, sans surcote ni minimum garanti.
+
+- Seuil : 172 trimestres cotisés tous régimes ≥ 120, montant majoré, bien que le régime
+  général seul n'en compte que 92.
+- Dénominateur : 172, durée tous régimes, plus longue que 170. 10 847,22 × 92 / 172 =
+  5 802,00 €, soit 483,500 1… € par mois. Complément de 145,260 1… €.
+- Total : 1 005,88 + 483,500 1… = 1 489,380 1… €, soit 44,490 1… € au-dessus du plafond.
+  Complément réduit à **100,77 €**.
+
+Avec une rente RAFP de 12 €, le dépassement est de 56,490 1… € : **88,77 €**.
+
+Sans pension publique dans le total : **145,26 €**. C'est aussi ce que donne une pension
+publique de 961,38 €, qui fait un total de 1 444,880 1… €, juste sous le plafond.
+
+## Cas 13 : durée tous régimes et dénominateur
+
+Mêmes données, sans pension publique dans le total.
+
+- Durée tous régimes de 170, égale à la durée requise : elle ne la dépasse pas.
+  10 847,22 × 92 / 170 / 12 = 489,188 0… € ; complément de **150,95 €**.
+- Durée tous régimes de 160 : le dénominateur reste 170, **150,95 €**.
+- Durée au régime général de 170, dont 92 cotisés, et tous régimes de 190 : la durée du
+  régime général suffit, le montant simple est entier. 756,291 666… + 147,643 333… × 92 / 170
+  = 836,192 764… ; complément de **497,95 €**.
+
+## Cas 14 : seuil de 120 trimestres cotisés, tous régimes
+
+Mêmes données, sans pension publique dans le total. 119 trimestres cotisés tous régimes :
+montant simple, 756,291 666… × 92 / 172 = 404,528 1… € ; complément de **66,29 €**. Avec 120 :
+montant majoré, **145,26 €**.
+
+## Cas 15 : surcote de la pension publique
+
+Données du cas 12, avec une pension publique de 1 005,88 € et 50,29 € de surcote, servie
+1 056,17 €. La surcote ne compte pas : **100,77 €**. Avec la majoration de 10 % pour trois
+enfants, la pension servie est de 1 161,79 € ; elle compte pour 1 161,79 × 1 005,88 /
+1 056,17 = 1 106,471 1… €. Total : 483,500 1… × 1,1 + 1 106,471 1… = 1 638,320 9… € ;
+dépassement de 193,430 9… €, soit 175,846 3… € de complément. Il n'en reste rien : **0 €**.
+
+Avec trois enfants et une pension publique plus basse, 600,00 € et 30,00 € de surcote, servie
+693,00 €, elle compte pour 660,00 €. Total : 531,850 1… + 660,00 = 1 191,85 € : sous le
+plafond, complément de 145,26 €, servi **159,79 €**.
+
+## Cas 16 : pension publique portée au minimum garanti
+
+Pension publique de 670,59 €, 16,76 € de surcote et 269,09 € de minimum garanti, servie
+956,44 €. Elle compte en entier, puisque le minimum l'aurait portée à 956,44 € sans surcote.
+Total : 956,44 + 483,500 1… = 1 439,940 1… €, sous le plafond : **145,26 €**. Avec 20 € de
+retraite complémentaire, le dépassement est de 15,050 1… € : **130,21 €**. Si la surcote était
+retirée, le total resterait sous le plafond.
+
+## Cas 17 : levier du seuil, tous régimes
+
+Cas 14 avec 119 trimestres cotisés tous régimes et un seuil abaissé à 100 : **145,26 €**.
+
 ```catala-metadata
 #[test]
 déclaration champ d'application TestMinimum:
@@ -104,10 +168,17 @@ champ d'application TestMinimum:
     -- date_effet: |2026-01-01|
     -- pension_base: 700 €
     -- pension_complementaire: 0 €
+    -- pension_publique: 0 €
+    -- pension_publique_base: 0 €
+    -- surcote_publique: 0 €
+    -- complement_minimum_garanti: 0 €
+    -- rente_additionnelle: 0 €
     -- trimestres_decote: 0
     -- duree_assurance: 172
+    -- duree_tous_regimes: 172
     -- duree_requise: 172
     -- trimestres_cotises: 172
+    -- trimestres_cotises_tous_regimes: 172
     -- nombre_enfants_eus: 2
     -- montant_simple: 9 075,50 €
     -- montant_majore: 10 847,22 €
@@ -120,10 +191,17 @@ champ d'application TestMinimum:
     -- date_effet: |2026-01-01|
     -- pension_base: 500 €
     -- pension_complementaire: 0 €
+    -- pension_publique: 0 €
+    -- pension_publique_base: 0 €
+    -- surcote_publique: 0 €
+    -- complement_minimum_garanti: 0 €
+    -- rente_additionnelle: 0 €
     -- trimestres_decote: 0
     -- duree_assurance: 172
+    -- duree_tous_regimes: 172
     -- duree_requise: 172
     -- trimestres_cotises: 119
+    -- trimestres_cotises_tous_regimes: 119
     -- nombre_enfants_eus: 2
     -- montant_simple: 9 075,50 €
     -- montant_majore: 10 847,22 €
@@ -136,10 +214,17 @@ champ d'application TestMinimum:
     -- date_effet: |2026-01-01|
     -- pension_base: 500 €
     -- pension_complementaire: 0 €
+    -- pension_publique: 0 €
+    -- pension_publique_base: 0 €
+    -- surcote_publique: 0 €
+    -- complement_minimum_garanti: 0 €
+    -- rente_additionnelle: 0 €
     -- trimestres_decote: 0
     -- duree_assurance: 172
+    -- duree_tous_regimes: 172
     -- duree_requise: 172
     -- trimestres_cotises: 120
+    -- trimestres_cotises_tous_regimes: 120
     -- nombre_enfants_eus: 2
     -- montant_simple: 9 075,50 €
     -- montant_majore: 10 847,22 €
@@ -152,10 +237,17 @@ champ d'application TestMinimum:
     -- date_effet: |2026-01-01|
     -- pension_base: 300 €
     -- pension_complementaire: 0 €
+    -- pension_publique: 0 €
+    -- pension_publique_base: 0 €
+    -- surcote_publique: 0 €
+    -- complement_minimum_garanti: 0 €
+    -- rente_additionnelle: 0 €
     -- trimestres_decote: 0
     -- duree_assurance: 86
+    -- duree_tous_regimes: 86
     -- duree_requise: 172
     -- trimestres_cotises: 80
+    -- trimestres_cotises_tous_regimes: 80
     -- nombre_enfants_eus: 2
     -- montant_simple: 9 075,50 €
     -- montant_majore: 10 847,22 €
@@ -168,10 +260,17 @@ champ d'application TestMinimum:
     -- date_effet: |2026-01-01|
     -- pension_base: 600 €
     -- pension_complementaire: 0 €
+    -- pension_publique: 0 €
+    -- pension_publique_base: 0 €
+    -- surcote_publique: 0 €
+    -- complement_minimum_garanti: 0 €
+    -- rente_additionnelle: 0 €
     -- trimestres_decote: 0
     -- duree_assurance: 130
+    -- duree_tous_regimes: 130
     -- duree_requise: 172
     -- trimestres_cotises: 125
+    -- trimestres_cotises_tous_regimes: 125
     -- nombre_enfants_eus: 2
     -- montant_simple: 9 075,50 €
     -- montant_majore: 10 847,22 €
@@ -184,10 +283,17 @@ champ d'application TestMinimum:
     -- date_effet: |2026-01-01|
     -- pension_base: 600 €
     -- pension_complementaire: 0 €
+    -- pension_publique: 0 €
+    -- pension_publique_base: 0 €
+    -- surcote_publique: 0 €
+    -- complement_minimum_garanti: 0 €
+    -- rente_additionnelle: 0 €
     -- trimestres_decote: 1
     -- duree_assurance: 171
+    -- duree_tous_regimes: 171
     -- duree_requise: 172
     -- trimestres_cotises: 171
+    -- trimestres_cotises_tous_regimes: 171
     -- nombre_enfants_eus: 2
     -- montant_simple: 9 075,50 €
     -- montant_majore: 10 847,22 €
@@ -200,10 +306,17 @@ champ d'application TestMinimum:
     -- date_effet: |2026-01-01|
     -- pension_base: 950 €
     -- pension_complementaire: 0 €
+    -- pension_publique: 0 €
+    -- pension_publique_base: 0 €
+    -- surcote_publique: 0 €
+    -- complement_minimum_garanti: 0 €
+    -- rente_additionnelle: 0 €
     -- trimestres_decote: 0
     -- duree_assurance: 172
+    -- duree_tous_regimes: 172
     -- duree_requise: 172
     -- trimestres_cotises: 172
+    -- trimestres_cotises_tous_regimes: 172
     -- nombre_enfants_eus: 2
     -- montant_simple: 9 075,50 €
     -- montant_majore: 10 847,22 €
@@ -216,10 +329,17 @@ champ d'application TestMinimum:
     -- date_effet: |2026-01-01|
     -- pension_base: 700 €
     -- pension_complementaire: 0 €
+    -- pension_publique: 0 €
+    -- pension_publique_base: 0 €
+    -- surcote_publique: 0 €
+    -- complement_minimum_garanti: 0 €
+    -- rente_additionnelle: 0 €
     -- trimestres_decote: 0
     -- duree_assurance: 172
+    -- duree_tous_regimes: 172
     -- duree_requise: 172
     -- trimestres_cotises: 172
+    -- trimestres_cotises_tous_regimes: 172
     -- nombre_enfants_eus: 3
     -- montant_simple: 9 075,50 €
     -- montant_majore: 10 847,22 €
@@ -232,10 +352,17 @@ champ d'application TestMinimum:
     -- date_effet: |2026-01-01|
     -- pension_base: 700 €
     -- pension_complementaire: 600 €
+    -- pension_publique: 0 €
+    -- pension_publique_base: 0 €
+    -- surcote_publique: 0 €
+    -- complement_minimum_garanti: 0 €
+    -- rente_additionnelle: 0 €
     -- trimestres_decote: 0
     -- duree_assurance: 172
+    -- duree_tous_regimes: 172
     -- duree_requise: 172
     -- trimestres_cotises: 172
+    -- trimestres_cotises_tous_regimes: 172
     -- nombre_enfants_eus: 2
     -- montant_simple: 9 075,50 €
     -- montant_majore: 10 847,22 €
@@ -248,10 +375,17 @@ champ d'application TestMinimum:
     -- date_effet: |2026-01-01|
     -- pension_base: 700 €
     -- pension_complementaire: 900 €
+    -- pension_publique: 0 €
+    -- pension_publique_base: 0 €
+    -- surcote_publique: 0 €
+    -- complement_minimum_garanti: 0 €
+    -- rente_additionnelle: 0 €
     -- trimestres_decote: 0
     -- duree_assurance: 172
+    -- duree_tous_regimes: 172
     -- duree_requise: 172
     -- trimestres_cotises: 172
+    -- trimestres_cotises_tous_regimes: 172
     -- nombre_enfants_eus: 2
     -- montant_simple: 9 075,50 €
     -- montant_majore: 10 847,22 €
@@ -264,10 +398,17 @@ champ d'application TestMinimum:
     -- date_effet: |2026-01-01|
     -- pension_base: 700 €
     -- pension_complementaire: 600 €
+    -- pension_publique: 0 €
+    -- pension_publique_base: 0 €
+    -- surcote_publique: 0 €
+    -- complement_minimum_garanti: 0 €
+    -- rente_additionnelle: 0 €
     -- trimestres_decote: 0
     -- duree_assurance: 172
+    -- duree_tous_regimes: 172
     -- duree_requise: 172
     -- trimestres_cotises: 172
+    -- trimestres_cotises_tous_regimes: 172
     -- nombre_enfants_eus: 3
     -- montant_simple: 9 075,50 €
     -- montant_majore: 10 847,22 €
@@ -280,10 +421,17 @@ champ d'application TestMinimum:
     -- date_effet: |2026-01-01|
     -- pension_base: 700 €
     -- pension_complementaire: 0 €
+    -- pension_publique: 0 €
+    -- pension_publique_base: 0 €
+    -- surcote_publique: 0 €
+    -- complement_minimum_garanti: 0 €
+    -- rente_additionnelle: 0 €
     -- trimestres_decote: 0
     -- duree_assurance: 180
+    -- duree_tous_regimes: 180
     -- duree_requise: 172
     -- trimestres_cotises: 175
+    -- trimestres_cotises_tous_regimes: 175
     -- nombre_enfants_eus: 2
     -- montant_simple: 9 075,50 €
     -- montant_majore: 10 847,22 €
@@ -309,10 +457,17 @@ champ d'application TestLeviersMinimum:
     -- date_effet: |2026-01-01|
     -- pension_base: 700 €
     -- pension_complementaire: 0 €
+    -- pension_publique: 0 €
+    -- pension_publique_base: 0 €
+    -- surcote_publique: 0 €
+    -- complement_minimum_garanti: 0 €
+    -- rente_additionnelle: 0 €
     -- trimestres_decote: 0
     -- duree_assurance: 172
+    -- duree_tous_regimes: 172
     -- duree_requise: 172
     -- trimestres_cotises: 172
+    -- trimestres_cotises_tous_regimes: 172
     -- nombre_enfants_eus: 2
     -- montant_simple: 9 075,50 €
     -- montant_majore: 10 847,22 €
@@ -327,10 +482,17 @@ champ d'application TestLeviersMinimum:
     -- date_effet: |2026-01-01|
     -- pension_base: 500 €
     -- pension_complementaire: 0 €
+    -- pension_publique: 0 €
+    -- pension_publique_base: 0 €
+    -- surcote_publique: 0 €
+    -- complement_minimum_garanti: 0 €
+    -- rente_additionnelle: 0 €
     -- trimestres_decote: 0
     -- duree_assurance: 172
+    -- duree_tous_regimes: 172
     -- duree_requise: 172
     -- trimestres_cotises: 119
+    -- trimestres_cotises_tous_regimes: 119
     -- nombre_enfants_eus: 2
     -- montant_simple: 9 075,50 €
     -- montant_majore: 10 847,22 €
@@ -345,10 +507,17 @@ champ d'application TestLeviersMinimum:
     -- date_effet: |2026-01-01|
     -- pension_base: 500 €
     -- pension_complementaire: 0 €
+    -- pension_publique: 0 €
+    -- pension_publique_base: 0 €
+    -- surcote_publique: 0 €
+    -- complement_minimum_garanti: 0 €
+    -- rente_additionnelle: 0 €
     -- trimestres_decote: 0
     -- duree_assurance: 172
+    -- duree_tous_regimes: 172
     -- duree_requise: 172
     -- trimestres_cotises: 119
+    -- trimestres_cotises_tous_regimes: 119
     -- nombre_enfants_eus: 2
     -- montant_simple: 9 075,50 €
     -- montant_majore: 10 847,22 €
@@ -363,10 +532,17 @@ champ d'application TestLeviersMinimum:
     -- date_effet: |2026-01-01|
     -- pension_base: 700 €
     -- pension_complementaire: 600 €
+    -- pension_publique: 0 €
+    -- pension_publique_base: 0 €
+    -- surcote_publique: 0 €
+    -- complement_minimum_garanti: 0 €
+    -- rente_additionnelle: 0 €
     -- trimestres_decote: 0
     -- duree_assurance: 172
+    -- duree_tous_regimes: 172
     -- duree_requise: 172
     -- trimestres_cotises: 172
+    -- trimestres_cotises_tous_regimes: 172
     -- nombre_enfants_eus: 2
     -- montant_simple: 9 075,50 €
     -- montant_majore: 10 847,22 €
@@ -381,10 +557,17 @@ champ d'application TestLeviersMinimum:
     -- date_effet: |2025-12-01|
     -- pension_base: 700 €
     -- pension_complementaire: 0 €
+    -- pension_publique: 0 €
+    -- pension_publique_base: 0 €
+    -- surcote_publique: 0 €
+    -- complement_minimum_garanti: 0 €
+    -- rente_additionnelle: 0 €
     -- trimestres_decote: 0
     -- duree_assurance: 172
+    -- duree_tous_regimes: 172
     -- duree_requise: 172
     -- trimestres_cotises: 172
+    -- trimestres_cotises_tous_regimes: 172
     -- nombre_enfants_eus: 2
     -- montant_simple: 9 075,50 €
     -- montant_majore: 10 847,22 €
@@ -394,4 +577,300 @@ champ d'application TestLeviersMinimum:
   }
   assertion (avant_reforme.complement = 203,94 €)
   assertion (avant_reforme.complement_servi = 203,94 €)
+```
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestPolypensionne:
+  résultat p8 contenu Rg_minimum.MinimumRg
+  résultat p8_avec_rente contenu Rg_minimum.MinimumRg
+  résultat p8_sans_pension contenu Rg_minimum.MinimumRg
+  résultat sous_le_plafond contenu Rg_minimum.MinimumRg
+  résultat tous_regimes_170 contenu Rg_minimum.MinimumRg
+  résultat tous_regimes_160 contenu Rg_minimum.MinimumRg
+  résultat duree_rg_suffisante contenu Rg_minimum.MinimumRg
+  résultat seuil_119 contenu Rg_minimum.MinimumRg
+  résultat seuil_120 contenu Rg_minimum.MinimumRg
+  résultat surcote contenu Rg_minimum.MinimumRg
+  résultat surcote_et_enfants contenu Rg_minimum.MinimumRg
+  résultat enfants_sous_le_plafond contenu Rg_minimum.MinimumRg
+  résultat minimum_garanti contenu Rg_minimum.MinimumRg
+  résultat minimum_garanti_ecrete contenu Rg_minimum.MinimumRg
+  résultat levier_du_seuil contenu Rg_minimum.MinimumRg
+
+# Agent des cas 12 à 16 : 92 trimestres cotisés au régime général, pension de 338,24 €.
+déclaration champ d'application Polypensionne:
+  entrée pension_publique contenu argent
+  entrée pension_publique_base contenu argent
+  entrée surcote_publique contenu argent
+  entrée complement_minimum_garanti contenu argent
+  entrée rente_additionnelle contenu argent
+  entrée pension_complementaire contenu argent
+  entrée duree_assurance contenu entier
+  entrée duree_tous_regimes contenu entier
+  entrée trimestres_cotises_tous_regimes contenu entier
+  entrée nombre_enfants_eus contenu entier
+  résultat mico contenu Rg_minimum.MinimumRg
+```
+
+```catala
+champ d'application Polypensionne:
+  définition mico égal à résultat de Rg_minimum.MinimumRg avec {
+    -- date_effet: |2026-09-01|
+    -- pension_base: 338,24 €
+    -- pension_complementaire: pension_complementaire
+    -- pension_publique: pension_publique
+    -- pension_publique_base: pension_publique_base
+    -- surcote_publique: surcote_publique
+    -- complement_minimum_garanti: complement_minimum_garanti
+    -- rente_additionnelle: rente_additionnelle
+    -- trimestres_decote: 0
+    -- duree_assurance: duree_assurance
+    -- duree_tous_regimes: duree_tous_regimes
+    -- duree_requise: 170
+    -- trimestres_cotises: 92
+    -- trimestres_cotises_tous_regimes: trimestres_cotises_tous_regimes
+    -- nombre_enfants_eus: nombre_enfants_eus
+    -- montant_simple: 9 075,50 €
+    -- montant_majore: 10 847,22 €
+    -- plafond_mensuel: 1 444,89 €
+  }
+
+champ d'application TestPolypensionne:
+  définition p8 égal à
+    (résultat de Polypensionne avec {
+       -- pension_publique: 1 005,88 €
+       -- pension_publique_base: 1 005,88 €
+       -- surcote_publique: 0 €
+       -- complement_minimum_garanti: 0 €
+       -- rente_additionnelle: 0 €
+       -- pension_complementaire: 0 €
+       -- duree_assurance: 92
+       -- duree_tous_regimes: 172
+       -- trimestres_cotises_tous_regimes: 172
+       -- nombre_enfants_eus: 2
+     }).mico
+  assertion (p8.complement = 100,77 €)
+  assertion (p8.complement_servi = 100,77 €)
+
+  définition p8_avec_rente égal à
+    (résultat de Polypensionne avec {
+       -- pension_publique: 1 005,88 €
+       -- pension_publique_base: 1 005,88 €
+       -- surcote_publique: 0 €
+       -- complement_minimum_garanti: 0 €
+       -- rente_additionnelle: 12 €
+       -- pension_complementaire: 0 €
+       -- duree_assurance: 92
+       -- duree_tous_regimes: 172
+       -- trimestres_cotises_tous_regimes: 172
+       -- nombre_enfants_eus: 2
+     }).mico
+  assertion (p8_avec_rente.complement = 88,77 €)
+
+  définition p8_sans_pension égal à
+    (résultat de Polypensionne avec {
+       -- pension_publique: 0 €
+       -- pension_publique_base: 0 €
+       -- surcote_publique: 0 €
+       -- complement_minimum_garanti: 0 €
+       -- rente_additionnelle: 0 €
+       -- pension_complementaire: 0 €
+       -- duree_assurance: 92
+       -- duree_tous_regimes: 172
+       -- trimestres_cotises_tous_regimes: 172
+       -- nombre_enfants_eus: 2
+     }).mico
+  assertion (p8_sans_pension.complement = 145,26 €)
+
+  définition sous_le_plafond égal à
+    (résultat de Polypensionne avec {
+       -- pension_publique: 961,38 €
+       -- pension_publique_base: 961,38 €
+       -- surcote_publique: 0 €
+       -- complement_minimum_garanti: 0 €
+       -- rente_additionnelle: 0 €
+       -- pension_complementaire: 0 €
+       -- duree_assurance: 92
+       -- duree_tous_regimes: 172
+       -- trimestres_cotises_tous_regimes: 172
+       -- nombre_enfants_eus: 2
+     }).mico
+  assertion (sous_le_plafond.complement = 145,26 €)
+
+  définition tous_regimes_170 égal à
+    (résultat de Polypensionne avec {
+       -- pension_publique: 0 €
+       -- pension_publique_base: 0 €
+       -- surcote_publique: 0 €
+       -- complement_minimum_garanti: 0 €
+       -- rente_additionnelle: 0 €
+       -- pension_complementaire: 0 €
+       -- duree_assurance: 92
+       -- duree_tous_regimes: 170
+       -- trimestres_cotises_tous_regimes: 170
+       -- nombre_enfants_eus: 2
+     }).mico
+  assertion (tous_regimes_170.complement = 150,95 €)
+
+  définition tous_regimes_160 égal à
+    (résultat de Polypensionne avec {
+       -- pension_publique: 0 €
+       -- pension_publique_base: 0 €
+       -- surcote_publique: 0 €
+       -- complement_minimum_garanti: 0 €
+       -- rente_additionnelle: 0 €
+       -- pension_complementaire: 0 €
+       -- duree_assurance: 92
+       -- duree_tous_regimes: 160
+       -- trimestres_cotises_tous_regimes: 160
+       -- nombre_enfants_eus: 2
+     }).mico
+  assertion (tous_regimes_160.complement = 150,95 €)
+
+  définition duree_rg_suffisante égal à
+    (résultat de Polypensionne avec {
+       -- pension_publique: 0 €
+       -- pension_publique_base: 0 €
+       -- surcote_publique: 0 €
+       -- complement_minimum_garanti: 0 €
+       -- rente_additionnelle: 0 €
+       -- pension_complementaire: 0 €
+       -- duree_assurance: 170
+       -- duree_tous_regimes: 190
+       -- trimestres_cotises_tous_regimes: 170
+       -- nombre_enfants_eus: 2
+     }).mico
+  assertion (duree_rg_suffisante.complement = 497,95 €)
+
+  définition seuil_119 égal à
+    (résultat de Polypensionne avec {
+       -- pension_publique: 0 €
+       -- pension_publique_base: 0 €
+       -- surcote_publique: 0 €
+       -- complement_minimum_garanti: 0 €
+       -- rente_additionnelle: 0 €
+       -- pension_complementaire: 0 €
+       -- duree_assurance: 92
+       -- duree_tous_regimes: 172
+       -- trimestres_cotises_tous_regimes: 119
+       -- nombre_enfants_eus: 2
+     }).mico
+  assertion (seuil_119.complement = 66,29 €)
+
+  définition seuil_120 égal à
+    (résultat de Polypensionne avec {
+       -- pension_publique: 0 €
+       -- pension_publique_base: 0 €
+       -- surcote_publique: 0 €
+       -- complement_minimum_garanti: 0 €
+       -- rente_additionnelle: 0 €
+       -- pension_complementaire: 0 €
+       -- duree_assurance: 92
+       -- duree_tous_regimes: 172
+       -- trimestres_cotises_tous_regimes: 120
+       -- nombre_enfants_eus: 2
+     }).mico
+  assertion (seuil_120.complement = 145,26 €)
+
+  définition surcote égal à
+    (résultat de Polypensionne avec {
+       -- pension_publique: 1 056,17 €
+       -- pension_publique_base: 1 005,88 €
+       -- surcote_publique: 50,29 €
+       -- complement_minimum_garanti: 0 €
+       -- rente_additionnelle: 0 €
+       -- pension_complementaire: 0 €
+       -- duree_assurance: 92
+       -- duree_tous_regimes: 172
+       -- trimestres_cotises_tous_regimes: 172
+       -- nombre_enfants_eus: 2
+     }).mico
+  assertion (surcote.complement = 100,77 €)
+
+  définition surcote_et_enfants égal à
+    (résultat de Polypensionne avec {
+       -- pension_publique: 1 161,79 €
+       -- pension_publique_base: 1 005,88 €
+       -- surcote_publique: 50,29 €
+       -- complement_minimum_garanti: 0 €
+       -- rente_additionnelle: 0 €
+       -- pension_complementaire: 0 €
+       -- duree_assurance: 92
+       -- duree_tous_regimes: 172
+       -- trimestres_cotises_tous_regimes: 172
+       -- nombre_enfants_eus: 3
+     }).mico
+  assertion (surcote_et_enfants.complement = 0 €)
+  assertion (surcote_et_enfants.complement_servi = 0 €)
+
+  définition enfants_sous_le_plafond égal à
+    (résultat de Polypensionne avec {
+       -- pension_publique: 693 €
+       -- pension_publique_base: 600 €
+       -- surcote_publique: 30 €
+       -- complement_minimum_garanti: 0 €
+       -- rente_additionnelle: 0 €
+       -- pension_complementaire: 0 €
+       -- duree_assurance: 92
+       -- duree_tous_regimes: 172
+       -- trimestres_cotises_tous_regimes: 172
+       -- nombre_enfants_eus: 3
+     }).mico
+  assertion (enfants_sous_le_plafond.complement = 145,26 €)
+  assertion (enfants_sous_le_plafond.complement_servi = 159,79 €)
+
+  définition minimum_garanti égal à
+    (résultat de Polypensionne avec {
+       -- pension_publique: 956,44 €
+       -- pension_publique_base: 670,59 €
+       -- surcote_publique: 16,76 €
+       -- complement_minimum_garanti: 269,09 €
+       -- rente_additionnelle: 0 €
+       -- pension_complementaire: 0 €
+       -- duree_assurance: 92
+       -- duree_tous_regimes: 172
+       -- trimestres_cotises_tous_regimes: 172
+       -- nombre_enfants_eus: 2
+     }).mico
+  assertion (minimum_garanti.complement = 145,26 €)
+
+  définition minimum_garanti_ecrete égal à
+    (résultat de Polypensionne avec {
+       -- pension_publique: 956,44 €
+       -- pension_publique_base: 670,59 €
+       -- surcote_publique: 16,76 €
+       -- complement_minimum_garanti: 269,09 €
+       -- rente_additionnelle: 0 €
+       -- pension_complementaire: 20 €
+       -- duree_assurance: 92
+       -- duree_tous_regimes: 172
+       -- trimestres_cotises_tous_regimes: 172
+       -- nombre_enfants_eus: 2
+     }).mico
+  assertion (minimum_garanti_ecrete.complement = 130,21 €)
+
+  définition levier_du_seuil égal à résultat de Rg_minimum.MinimumRg avec {
+    -- date_effet: |2026-09-01|
+    -- pension_base: 338,24 €
+    -- pension_complementaire: 0 €
+    -- pension_publique: 0 €
+    -- pension_publique_base: 0 €
+    -- surcote_publique: 0 €
+    -- complement_minimum_garanti: 0 €
+    -- rente_additionnelle: 0 €
+    -- trimestres_decote: 0
+    -- duree_assurance: 92
+    -- duree_tous_regimes: 172
+    -- duree_requise: 170
+    -- trimestres_cotises: 92
+    -- trimestres_cotises_tous_regimes: 119
+    -- nombre_enfants_eus: 2
+    -- montant_simple: 9 075,50 €
+    -- montant_majore: 10 847,22 €
+    -- plafond_mensuel: 1 444,89 €
+    -- reforme_effet_a_partir_du: |2026-01-01|
+    -- seuil_trimestres_cotises: 100
+  }
+  assertion (levier_du_seuil.complement = 145,26 €)
 ```

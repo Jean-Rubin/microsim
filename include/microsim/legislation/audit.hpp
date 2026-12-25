@@ -6,16 +6,31 @@
 // validate et validate_droits disent quelles lignes doivent exister, sans
 // backend ; l'audit dit si leurs VALEURS sont justes, avec le backend :
 //   - chaque ligne DroitsRg = acquisition(bilan(épisodes, année civile, ou jusqu'à
-//     l'arrêt du compte l'année du départ ou du décès)) ;
+//     l'arrêt du compte l'année de l'effet de la pension RG ou du décès)) ;
+//   - chaque ligne DroitsFp = acquisition(bilan(épisodes, année civile)), avec le versant
+//     inscrit pour la personne : le tirage du versant lui-même n'est pas refait ;
 //   - chaque pension RG de droit propre = liquidation à sa date d'effet, sur les
 //     lignes DroitsRg de la personne et les trimestres de ses enfants, puis revalorisation à
 //     chaque 1er janvier postérieur, jusqu'à la date d'observation, tant que le titulaire est vivant
 //     (legislation::vivant_le). Même recalcul pour les montants conservés pour la
 //     réversion : pension de base, surcote, pension de base au taux plein ;
+//   - une pension RG qui prend effet après l'année du départ l'a fait au taux plein, et
+//     aucun retraité vivant n'attend la sienne alors qu'il avait déjà le taux plein le 1er
+//     janvier de la dernière année passée (J4, tâche 4 ; engine/departure.hpp) ;
+//   - chaque pension publique de droit propre (J4, tâche 6) = liquidation au jour du départ, sur
+//     les services et la carrière tous régimes, dans le régime du versant inscrit pour la
+//     personne ; mêmes revalorisations et mêmes montants conservés que pour le régime général.
+//     Aucune en moins : tout départ dont les services ouvrent le droit en a une ;
 //   - chaque pension Agirc-Arrco de droit propre (J3, tâche 6) = liquidation des points de la
 //     personne à la même date, puis montant à la valeur du point de la dernière année servie ;
 //     aucune en trop ni en moins ;
-//   - chaque droit à réversion et chaque pension de réversion = cycle rejoué année par
+//   - chaque prestation de la RAFP (J4, tâche 7) : date d'effet retrouvée année par année depuis
+//     les départs, liquidation des points de DroitsFp, puis rente à la valeur du point de la
+//     dernière année servie ; aucune en trop ni en moins ;
+//   - chaque réversion publique ou de la RAFP (J4, tâche 9) = cycle rejoué année par année
+//     (reversion_publique.hpp) : ouvertures, partages, suspensions et reprises ; aucune ligne en
+//     trop ni en moins. Les pensions des défunts sont celles des tables, contrôlées à part ;
+//   - chaque droit à réversion du régime général et sa pension = cycle rejoué année par
 //     année depuis le décès de l'assuré (reversion_rg.hpp), sur des droits propres
 //     eux-mêmes recalculés ; aucune ligne en trop ni en moins ;
 //   - chaque allocation en cours au 1er janvier de la date d'observation (J3, tâche 10) =
@@ -32,9 +47,10 @@
 //
 // Portée :
 //   - Full : tout l'historique ;
-//   - Year(t) : les lignes DroitsRg et DroitsAgircArrco de l'année t et les pensions entrées en
+//   - Year(t) : les lignes DroitsRg, DroitsAgircArrco et DroitsFp de l'année t et les pensions entrées en
 //     jouissance en t ; pour la réversion, tout l'historique des personnes qui ont
-//     perdu un conjoint ou un ex-conjoint en t. Après chaque année simulée, cela suffit pour les droits :
+//     perdu un conjoint ou un ex-conjoint en t ; pour la réversion publique et celle de la
+//     RAFP, toutes les lignes. Après chaque année simulée, cela suffit pour les droits :
 //     DroitsRg n'est qu'ajoutée (colonnes WriteOnce) et les épisodes passés ne
 //     changent plus (Start, State, Wage WriteOnce ou jamais réécrits ; seule la
 //     fin de l'épisode ouvert bouge, et la fenêtre de l'année la découpe). La
@@ -58,13 +74,23 @@ namespace microsim::legislation {
 enum class AuditKind : std::uint8_t {
     DroitsRgMismatch,    ///< ligne DroitsRg différente du recalcul
     DroitsAgircArrcoMismatch,  ///< points d'une année différents du recalcul (J3, tâche 5)
-    PensionMismatch,     ///< montant différent du recalcul
+    DroitsFpMismatch,    ///< services publics d'une année différents du recalcul (J4, tâche 3)
+    PensionMismatch,     ///< montant différent du recalcul, régime général ou public
     PensionAtStartMismatch,  ///< montant à la date d'effet différent de la liquidation recalculée (tâche 11)
     PensionComponentsMismatch,  ///< montants pour la réversion différents du recalcul (J2, tâche 7)
     ReversionMismatch,   ///< droit ou pension de réversion différent du recalcul, en trop ou absent (J2, tâche 9)
     PensionAgircArrcoMismatch,  ///< pension Agirc-Arrco différente du recalcul, en trop ou absente (J3, tâche 6)
     ReversionAgircArrcoMismatch,  ///< réversion Agirc-Arrco différente du recalcul, en trop ou absente (J3, tâche 8)
     AllocationMismatch,  ///< ASPA différente du recalcul, en trop ou absente (J3, tâche 10)
+    /// Pension RG différée avec une décote, ou absente alors qu'elle aurait dû prendre effet
+    /// (J4, tâche 4).
+    EffetRgMismatch,
+    /// Pension publique absente au départ d'une personne qui y a droit, à une autre date, dans
+    /// un autre régime que celui de son versant (J4, tâche 6).
+    PensionPubliqueMismatch,
+    PensionRafpMismatch,  ///< rente ou capital RAFP différent du recalcul, en trop ou absent (J4, tâche 7)
+    ReversionPubliqueMismatch,  ///< réversion publique différente du recalcul, en trop ou absente (J4, tâche 9)
+    ReversionRafpMismatch,      ///< réversion de la RAFP différente du recalcul, en trop ou absente (J4, tâche 9)
     LiquidationRefusee,  ///< droit non ouvert à la date d'effet d'une pension
     Echec,               ///< le backend a échoué sur le recalcul
 };

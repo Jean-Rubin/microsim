@@ -1,0 +1,270 @@
+// Barèmes de la fonction publique (J4, tâche 2) : chargement, erreurs de format, lecture à une
+// date et à un âge. Valeurs attendues : docs/sources-J4.md, § 2 à 4 et 7. L'égalité du barème
+// des sédentaires et de celui du régime général est vérifiée dans test_regime_general.cpp.
+
+#include "microsim/legislation/baremes_fp.hpp"
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <array>
+#include <chrono>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <string>
+#include <system_error>
+
+namespace {
+
+using namespace microsim;
+using namespace microsim::legislation;
+using std::chrono::months;
+using std::chrono::years;
+
+constexpr Date date(int y, unsigned m, unsigned d) {
+    return std::chrono::sys_days{std::chrono::year{y} / std::chrono::month{m} / std::chrono::day{d}};
+}
+
+const std::filesystem::path kBaremes = std::filesystem::path{MICROSIM_LEGISLATION_DIR} / "baremes";
+const std::filesystem::path kParts = std::filesystem::path{MICROSIM_PARAMS_DIR} / "fonction_publique.csv";
+
+const BaremesFp& baremes() {
+    static const BaremesFp b = [] {
+        auto r = charger_baremes_fp(kBaremes);
+        if (!r) {
+            FAIL("barèmes : " << r.error().fichier << ":" << r.error().ligne << " " << r.error().message);
+        }
+        return *std::move(r);
+    }();
+    return b;
+}
+
+ParametresFp active(Date naissance, Date effet) {
+    const auto p = parametres_fp(baremes().parametres, CategorieFp::Active, naissance, effet);
+    REQUIRE(p.has_value());
+    return *p;
+}
+
+constexpr ParametresFp parametres(months ouverture, int duree, months annulation, months surcote) {
+    return ParametresFp{ouverture, Trimestres{duree}, annulation, surcote};
+}
+
+constexpr months ans(int a, int m = 0) {
+    return months{12 * a + m};
+}
+
+/// Copie des barèmes où un fichier est remplacé, le temps d'un chargement qui doit échouer.
+class DossierModifie {
+public:
+    DossierModifie() : dossier_{std::filesystem::temp_directory_path() / "microsim_test_baremes_fp"} {
+        std::filesystem::remove_all(dossier_);
+        std::filesystem::create_directories(dossier_);
+        for (const char* f : {"fp_ages_durees.csv", "minimum_garanti.csv", "point_indice.csv",
+                              "rafp_valeurs_point.csv", "rafp_coefficients.csv"}) {
+            std::filesystem::copy_file(kBaremes / f, dossier_ / f);
+        }
+    }
+    DossierModifie(const DossierModifie&) = delete;
+    DossierModifie& operator=(const DossierModifie&) = delete;
+    ~DossierModifie() {
+        std::error_code ec;
+        std::filesystem::remove_all(dossier_, ec);
+    }
+
+    BaremeLoadError erreur(const char* fichier, const std::string& texte) const {
+        std::ofstream{dossier_ / fichier} << texte;
+        const auto r = charger_baremes_fp(dossier_);
+        std::filesystem::copy_file(kBaremes / fichier, dossier_ / fichier,
+                                   std::filesystem::copy_options::overwrite_existing);
+        REQUIRE_FALSE(r.has_value());
+        CHECK(r.error().fichier.filename() == fichier);
+        return r.error();
+    }
+
+private:
+    std::filesystem::path dossier_;
+};
+
+}  // namespace
+
+TEST_CASE("Barèmes FP : âges et durée d'un actif, avant et après la suspension", "[fast][legislation]") {
+    const Date avant = date(2026, 8, 1);
+    const Date apres = date(2026, 9, 1);
+
+    // Effet à partir du 01/09/2026 : loi 2023-270, art. 10, XXIV, B et F ; décret 2023-435, art. 13, II, D.
+    CHECK(active(date(1966, 8, 31), apres) == parametres(ans(57), 168, ans(62), ans(62)));
+    CHECK(active(date(1966, 9, 1), apres) == parametres(ans(57, 3), 169, ans(62), ans(62, 3)));
+    CHECK(active(date(1967, 12, 31), apres) == parametres(ans(57, 6), 169, ans(62), ans(62, 6)));
+    CHECK(active(date(1968, 1, 1), apres) == parametres(ans(57, 9), 170, ans(62), ans(62, 9)));
+    CHECK(active(date(1970, 3, 31), apres) == parametres(ans(57, 9), 170, ans(62), ans(62, 9)));
+    CHECK(active(date(1970, 4, 1), apres) == parametres(ans(58), 171, ans(62), ans(63)));
+    CHECK(active(date(1971, 6, 1), apres) == parametres(ans(58, 3), 172, ans(62), ans(63, 3)));
+    CHECK(active(date(1972, 6, 1), apres) == parametres(ans(58, 6), 172, ans(62), ans(63, 6)));
+    CHECK(active(date(1973, 12, 31), apres) == parametres(ans(58, 9), 172, ans(62), ans(63, 9)));
+    CHECK(active(date(2000, 1, 1), apres) == parametres(ans(59), 172, ans(62), ans(64)));
+
+    // Rédaction de 2023 : trois mois de plus par génération, sans interruption.
+    CHECK(active(date(1969, 6, 1), avant) == parametres(ans(58), 171, ans(62), ans(63)));
+    CHECK(active(date(1969, 6, 1), apres) == parametres(ans(57, 9), 170, ans(62), ans(62, 9)));
+    CHECK(active(date(1969, 6, 1), date(2020, 1, 1)) == active(date(1969, 6, 1), avant));
+    CHECK(active(date(1973, 1, 1), avant) == parametres(ans(59), 171, ans(62), ans(64)));
+
+    // Générations d'avant 09/1966 : même barème dans les deux rédactions, et avant 2023.
+    // Annulation de la décote : limite d'âge moins 2 puis 1 trimestre (loi 2003-775, art. 66, III).
+    for (const Date effet : {date(2020, 1, 1), avant, apres}) {
+        CHECK(active(date(1961, 1, 1), effet) == parametres(ans(57), 167, ans(61, 6), ans(62)));
+        CHECK(active(date(1962, 1, 1), effet) == parametres(ans(57), 167, ans(61, 9), ans(62)));
+        CHECK(active(date(1963, 1, 1), effet) == parametres(ans(57), 167, ans(62), ans(62)));
+        CHECK(active(date(1964, 1, 1), effet) == parametres(ans(57), 168, ans(62), ans(62)));
+    }
+
+    // Une génération antérieure à la première ligne reçoit cette ligne (EAD-011).
+    CHECK(active(date(1960, 12, 31), apres) == active(date(1961, 1, 1), apres));
+    CHECK(parametres_fp(baremes().parametres, CategorieFp::Sedentaire, date(1957, 12, 31), apres) ==
+          parametres_fp(baremes().parametres, CategorieFp::Sedentaire, date(1958, 1, 1), apres));
+    // Sans aucune ligne, rien n'est inventé.
+    CHECK_FALSE(parametres_fp({}, CategorieFp::Active, date(1961, 1, 1), apres).has_value());
+}
+
+TEST_CASE("Barèmes FP : minimum garanti et point d'indice", "[fast][legislation]") {
+    const auto& b = baremes();
+    CHECK(montant_en_vigueur(b.minimum_garanti, date(2026, 9, 1)) == Cents{1'639'619});
+    CHECK_FALSE(montant_en_vigueur(b.minimum_garanti, date(2013, 3, 31)).has_value());
+    // Contrôle des valeurs calculées par deux montants mensuels publiés, à un centime près :
+    // 1 354,16 € en 2025 (DREES), 1 248,33 € au 01/07/2022 (COR).
+    const auto ecart_mensuel = [&](Date d, std::int64_t publie) {
+        const auto annuel = montant_en_vigueur(b.minimum_garanti, d);
+        REQUIRE(annuel.has_value());
+        return annuel->value() - 12 * publie;
+    };
+    CHECK(ecart_mensuel(date(2025, 6, 1), 135'416) >= 0);
+    CHECK(ecart_mensuel(date(2025, 6, 1), 135'416) < 12);
+    CHECK(ecart_mensuel(date(2022, 7, 1), 124'833) >= 0);
+    CHECK(ecart_mensuel(date(2022, 7, 1), 124'833) <= 14);
+
+    CHECK(montant_en_vigueur(b.point_indice, date(2004, 1, 1)) == Cents{527'558});
+    CHECK(montant_en_vigueur(b.point_indice, date(2022, 6, 30)) == Cents{562'323});
+    CHECK(montant_en_vigueur(b.point_indice, date(2022, 7, 1)) == Cents{582'004});
+    CHECK(montant_en_vigueur(b.point_indice, date(2026, 12, 24)) == Cents{590'734});
+}
+
+TEST_CASE("Barèmes FP : valeurs du point de la RAFP", "[fast][legislation]") {
+    const auto& v = baremes().rafp.valeurs;
+    const auto valeurs = [&](Date d) { return valeurs_rafp_en_vigueur(v, d); };
+    CHECK(valeurs(date(2005, 1, 1)) ==
+          ValeursRafpDatees{date(2005, 1, 1), ValeurPointRafp{100'000}, ValeurPointRafp{4'000}});
+    CHECK(valeurs(date(2007, 12, 31)) ==
+          ValeursRafpDatees{date(2007, 1, 1), ValeurPointRafp{103'022}, ValeurPointRafp{4'153}});
+    CHECK(valeurs(date(2016, 3, 31)) ==
+          ValeursRafpDatees{date(2016, 1, 1), ValeurPointRafp{119'670}, ValeurPointRafp{4'465}});
+    CHECK(valeurs(date(2016, 4, 1)) ==
+          ValeursRafpDatees{date(2016, 4, 1), ValeurPointRafp{119'670}, ValeurPointRafp{4'474}});
+    CHECK(valeurs(date(2026, 12, 1)) ==
+          ValeursRafpDatees{date(2026, 1, 1), ValeurPointRafp{145'960}, ValeurPointRafp{5'671}});
+    CHECK_FALSE(valeurs(date(2004, 12, 31)).has_value());
+    REQUIRE(v.size() == 23);  // 22 années, et le 01/04/2016
+
+    // Chaque valeur, contrôlée par la variation que l'ERAFP publie à côté, en dixièmes de point.
+    // Ordre des lignes : 2006 à 2016, 01/04/2016, 2017 à 2026.
+    constexpr std::array<int, 22> kAcquisition{17, 13, 5, 10, 5,  5,  17, 10, 10, 45, 45,
+                                               0,  3,  10, 16, 11, 4, 19, 57, 48, 20, 14};
+    constexpr std::array<int, 22> kService{20, 18, 16, 10, 5,  5,  17, 10, 10, 0,  0,
+                                           2,  3,  10, 16, 11, 4,  19, 57, 68, 40, 14};
+    const auto variation = [](ValeurPointRafp avant, ValeurPointRafp apres) {
+        return 1000.0 * static_cast<double>((apres - avant).value()) / static_cast<double>(avant.value());
+    };
+    for (std::size_t i = 0; i < kService.size(); ++i) {
+        CAPTURE(i);
+        CHECK(std::abs(variation(v[i].acquisition, v[i + 1].acquisition) - kAcquisition[i]) <= 0.51);
+        CHECK(std::abs(variation(v[i].service, v[i + 1].service) - kService[i]) <= 0.51);
+    }
+}
+
+TEST_CASE("Barèmes FP : coefficients de la RAFP selon l'âge", "[fast][legislation]") {
+    const auto& b = baremes();
+    SECTION("majoration : interpolée au mois, bornée à 62 et 75 ans") {
+        CHECK(coefficient_rafp(b.rafp.majoration, ans(60)) == Coefficient{1'000});
+        CHECK(coefficient_rafp(b.rafp.majoration, ans(62, 9)) == Coefficient{1'030});  // exemple de l'ERAFP
+        CHECK(coefficient_rafp(b.rafp.majoration, ans(63)) == Coefficient{1'040});
+        // Arrondi au plus proche : 1 + 0,04 / 12 = 1,0033 ; 1,22 + 0,06 × 5 / 12 = 1,245.
+        CHECK(coefficient_rafp(b.rafp.majoration, ans(62, 1)) == Coefficient{1'000});
+        CHECK(coefficient_rafp(b.rafp.majoration, ans(67, 5)) == Coefficient{1'250});
+        CHECK(coefficient_rafp(b.rafp.majoration, ans(80)) == Coefficient{1'800});
+    }
+    SECTION("capital : exemples de l'ERAFP, interpolés au mois") {
+        CHECK(coefficient_rafp(b.rafp.capital, ans(62)) == Coefficient{27'110});
+        CHECK(coefficient_rafp(b.rafp.capital, ans(62, 9)) == Coefficient{26'530});
+        CHECK(coefficient_rafp(b.rafp.capital, ans(64)) == Coefficient{25'570});
+        // Arrondi au plus proche : 27,11 − 0,77 / 12 = 27,0458 ; (26,34 + 25,57) / 2 = 25,955.
+        CHECK(coefficient_rafp(b.rafp.capital, ans(62, 1)) == Coefficient{27'050});
+        CHECK(coefficient_rafp(b.rafp.capital, ans(63, 6)) == Coefficient{25'960});
+        CHECK(coefficient_rafp(b.rafp.capital, ans(76, 3)) == Coefficient{17'070});
+        CHECK(coefficient_rafp(b.rafp.capital_conjoint, ans(41, 1)) == Coefficient{40'160});
+        CHECK(coefficient_rafp(b.rafp.capital_conjoint, ans(25)) == Coefficient{46'710});
+        CHECK(coefficient_rafp(b.rafp.capital_conjoint, ans(112)) == Coefficient{1'420});
+    }
+    SECTION("tables régulières : une faute de frappe d'un dixième se verrait") {
+        for (const auto* table : {&b.rafp.majoration, &b.rafp.capital, &b.rafp.capital_conjoint}) {
+            for (std::size_t i = 1; i + 1 < table->size(); ++i) {
+                const CoefficientAge &avant = (*table)[i - 1], &ici = (*table)[i], &apres = (*table)[i + 1];
+                if (apres.age - avant.age == years{2}) {
+                    CAPTURE(ici.age.count());
+                    CHECK(std::abs(2 * ici.coefficient.value() - avant.coefficient.value() -
+                                   apres.coefficient.value()) <= 50);
+                }
+            }
+        }
+    }
+    SECTION("85 ans, non publié : interpolé entre 84 et 86 ans") {
+        CHECK(b.rafp.capital_conjoint.size() == 79);  // 31 à 110 ans, sauf 85
+        CHECK(coefficient_rafp(b.rafp.capital_conjoint, ans(84)) == Coefficient{8'960});
+        CHECK(coefficient_rafp(b.rafp.capital_conjoint, ans(85)) == Coefficient{8'370});
+        CHECK(coefficient_rafp(b.rafp.capital_conjoint, ans(86)) == Coefficient{7'780});
+    }
+}
+
+TEST_CASE("Barèmes FP : parts des versants et des primes", "[fast][legislation]") {
+    const auto parts = charger_parts_fp(kParts);
+    REQUIRE(parts.has_value());
+    // 1 502,8 / 3 747,4 ; 1 063 / 4 025 ; (1 417,6 × 732 + 827 × 782) / (1 417,6 × 2 926 + 827 × 3 314).
+    CHECK(*parts == PartsFp{Taux{40'102}, Taux{26'410}, Taux{24'452}});
+
+    const auto fichier = std::filesystem::temp_directory_path() / "microsim_test_parts_fp.csv";
+    const auto erreur = [&](const char* texte) {
+        std::ofstream{fichier} << texte;
+        const auto r = charger_parts_fp(fichier);
+        REQUIRE_FALSE(r.has_value());
+        return r.error();
+    };
+    CHECK(erreur("fpe;10;200;100;s\nfpt;10;200;100;s\n").message == "versant absent");
+    CHECK(erreur("fpe;10;200;100;s\nfpe;10;200;100;s\n").message == "versant déjà lu");
+    CHECK(erreur("fpe;10;100;200;s\n").ligne == 1);  // traitement supérieur au salaire
+    CHECK(erreur("sre;10;200;100;s\n").message == "valeur invalide");
+    std::filesystem::remove(fichier);
+}
+
+TEST_CASE("Barèmes FP : erreurs de format, avec le fichier et la ligne", "[fast][legislation]") {
+    const DossierModifie d;
+    SECTION("âges et durées") {
+        const char* f = "fp_ages_durees.csv";
+        CHECK(d.erreur(f, "active;2023-09-01;1961-01-01;684;167;738;744;\n").message == "source absente");
+        CHECK(d.erreur(f, "mixte;2023-09-01;1961-01-01;684;167;738;744;s\n").message == "valeur invalide");
+        CHECK(d.erreur(f, "active;2023-09-01;1961-01-01;684;167;600;744;s\n").message ==
+              "âge d'annulation ou de surcote inférieur à l'âge d'ouverture");
+        CHECK(d.erreur(f, "active;2023-09-01;1962-01-01;684;167;738;744;s\n"
+                          "active;2023-09-01;1961-01-01;684;167;738;744;s\n").ligne == 2);
+        CHECK(d.erreur(f, "# vide\n").message == "aucune ligne");
+    }
+    SECTION("RAFP") {
+        CHECK(d.erreur("rafp_valeurs_point.csv", "2005-01-01;4000;100000;s\n").message == "valeur invalide");
+        CHECK(d.erreur("rafp_valeurs_point.csv", "2005-01-01;100000;4000;s\n2005-01-01;100000;4000;s\n").ligne == 2);
+        CHECK(d.erreur("rafp_coefficients.csv", "majoration;63;1040;s\nmajoration;62;1000;s\n").ligne == 2);
+        CHECK(d.erreur("rafp_coefficients.csv", "majoration;62;1000;s\n").message == "table absente");
+    }
+    SECTION("montants datés") {
+        CHECK(d.erreur("minimum_garanti.csv", "2026-01-01;-5;s\n").ligne == 1);
+        CHECK(d.erreur("point_indice.csv", "2026-13-01;5;s\n").ligne == 1);
+    }
+}

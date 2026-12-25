@@ -1,8 +1,7 @@
 #pragma once
 
 // Population : les tables d'état (SPEC.md § 4.1, DroitsReversion depuis J2, DroitsAgircArrco et
-// Allocations depuis J3), les
-// journaux de diagnostic et la date d'observation.
+// Allocations depuis J3, DroitsFp depuis J4), les journaux de diagnostic et la date d'observation.
 //
 // La date d'observation est le 1er janvier de la première année non encore
 // simulée : T0 = 2020 donne le 1er janvier 2020, et après la simulation de

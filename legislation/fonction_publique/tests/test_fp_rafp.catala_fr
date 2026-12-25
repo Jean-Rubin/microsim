@@ -1,0 +1,402 @@
+# Cas types : retraite additionnelle de la fonction publique (RAFP)
+
+> Usage de Fp_rafp
+
+Barèmes de l'ERAFP (`legislation/baremes/`) :
+
+- valeurs du point en 2026 : acquisition 1,4596 €, service 0,05671 € ;
+- majoration : 1,00 à 62 ans, 1,04 à 63 ans, 1,08 à 64 ans ;
+- conversion en capital : 27,11 à 62 ans, 26,34 à 63 ans, 25,57 à 64 ans.
+
+Les deux coefficients sont interpolés au mois, puis arrondis au centième.
+
+Cas P2, P4 et P5 de `docs/sources-J4.md`, § 9, calculés avant le code.
+
+## Cas 1 : assiette au plafond de 20 % (P4)
+
+Traitement 33 600 €, primes 10 000 €. Plafond : 20 % × 33 600 = 6 720 €, inférieur aux primes.
+Cotisation : 10 % × 6 720 = 672 €.
+
+- 2005 : 672 / 1,00000 = 672,00 points ;
+- 2006 : 672 / 1,01700 = 660,7669… → 660,77 ;
+- 2015 : 672 / 1,14520 = 586,7970… → 586,80 ;
+- 2025 : 672 / 1,43940 = 466,8611… → 466,86.
+
+En 2026, huit mois : traitement 22 400 €, primes 6 666,67 € ; plafond 4 480 € ; cotisation
+448 € ; 448 / 1,4596 = 306,9333… → 306,93.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestPointsAuPlafond:
+  résultat de_2005 contenu Fp_rafp.AcquisitionRafp
+  résultat de_2006 contenu Fp_rafp.AcquisitionRafp
+  résultat de_2015 contenu Fp_rafp.AcquisitionRafp
+  résultat de_2025 contenu Fp_rafp.AcquisitionRafp
+  résultat de_2026 contenu Fp_rafp.AcquisitionRafp
+```
+
+```catala
+champ d'application TestPointsAuPlafond:
+  définition de_2005 égal à résultat de Fp_rafp.AcquisitionRafp avec {
+    -- annee: 2005
+    -- traitement: 33 600 €
+    -- primes: 10 000 €
+    -- valeur_acquisition: 1,0
+  }
+  définition de_2006 égal à résultat de Fp_rafp.AcquisitionRafp avec {
+    -- annee: 2006
+    -- traitement: 33 600 €
+    -- primes: 10 000 €
+    -- valeur_acquisition: 1,017
+  }
+  définition de_2015 égal à résultat de Fp_rafp.AcquisitionRafp avec {
+    -- annee: 2015
+    -- traitement: 33 600 €
+    -- primes: 10 000 €
+    -- valeur_acquisition: 1,1452
+  }
+  définition de_2025 égal à résultat de Fp_rafp.AcquisitionRafp avec {
+    -- annee: 2025
+    -- traitement: 33 600 €
+    -- primes: 10 000 €
+    -- valeur_acquisition: 1,4394
+  }
+  définition de_2026 égal à résultat de Fp_rafp.AcquisitionRafp avec {
+    -- annee: 2026
+    -- traitement: 22 400 €
+    -- primes: 6 666,67 €
+    -- valeur_acquisition: 1,4596
+  }
+  assertion (de_2005.assiette = 6 720 €)
+  assertion (de_2005.cotisation = 672 €)
+  assertion (de_2005.points = 672,0)
+  assertion (de_2006.points = 660,77)
+  assertion (de_2015.points = 586,80)
+  assertion (de_2025.points = 466,86)
+  assertion (de_2026.assiette = 4 480 €)
+  assertion (de_2026.points = 306,93)
+```
+
+## Cas 2 : primes sous le plafond
+
+Traitement 33 600 €, primes 3 000 € en 2026 : l'assiette est le montant des primes. Cotisation
+300 € ; 300 / 1,4596 = 205,5357… → 205,54 points. Sans prime, aucun point.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestPointsSousLePlafond:
+  résultat avec_primes contenu Fp_rafp.AcquisitionRafp
+  résultat sans_prime contenu Fp_rafp.AcquisitionRafp
+```
+
+```catala
+champ d'application TestPointsSousLePlafond:
+  définition avec_primes égal à résultat de Fp_rafp.AcquisitionRafp avec {
+    -- annee: 2026
+    -- traitement: 33 600 €
+    -- primes: 3 000 €
+    -- valeur_acquisition: 1,4596
+  }
+  définition sans_prime égal à résultat de Fp_rafp.AcquisitionRafp avec {
+    -- annee: 2026
+    -- traitement: 33 600 €
+    -- primes: 0 €
+    -- valeur_acquisition: 1,4596
+  }
+  assertion (avec_primes.assiette = 3 000 €)
+  assertion (avec_primes.points = 205,54)
+  assertion (sans_prime.points = 0,0)
+```
+
+## Cas 3 : rente (P4)
+
+Né le 20/11/1963, parti le 1/9/2026, avec 12 572,30 points. Âge légal : 62 ans et 9 mois, le
+20/8/2026. Âge à la date d'effet : 62 ans et 9 mois ; majoration
+1,00 + 0,04 × 9/12 = 1,03.
+
+12 572,30 ≥ 5 125 : rente. 12 572,30 × 0,05671 × 1,03 = 734,364… € par an ; / 12 = 61,1970… →
+61,20 €.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestRente:
+  résultat liquidation contenu Fp_rafp.LiquidationRafp
+```
+
+```catala
+champ d'application TestRente:
+  définition liquidation égal à résultat de Fp_rafp.LiquidationRafp avec {
+    -- date_naissance: |1963-11-20|
+    -- date_effet: |2026-09-01|
+    -- date_admission: |2026-09-01|
+    -- points: 12572,30
+    -- valeur_service: 0,05671
+    -- majoration_age: 1,03
+    -- coefficient_conversion: 26,53
+  }
+  assertion (liquidation.date_ouverture_droits = |2026-09-01|)
+  assertion liquidation.droit_ouvert
+  assertion liquidation.en_rente
+  assertion (liquidation.rente_mensuelle = 61,20 €)
+  assertion (liquidation.capital = 0 €)
+```
+
+## Cas 4 : rente d'un an de plus (exemple de Service-Public)
+
+15 000 points à 63 ans : 15 000 × 0,05671 × 1,04 = 884,676 € par an ; 73,723 → 73,72 € par
+mois.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestServiceMajore:
+  résultat service contenu Fp_rafp.ServiceRafp
+```
+
+```catala
+champ d'application TestServiceMajore:
+  définition service égal à résultat de Fp_rafp.ServiceRafp avec {
+    -- points: 15000,0
+    -- majoration_age: 1,04
+    -- valeur_service: 0,05671
+  }
+  assertion (service.rente_annuelle = 884,676)
+  assertion (service.rente_mensuelle = 73,72 €)
+```
+
+## Cas 5 : capital (P5)
+
+- 4 000 points, à 62 ans et 9 mois (né le 20/11/1963, effet le 1/9/2026) : conversion
+  27,11 + (26,34 − 27,11) × 9/12 = 26,5325 → 26,53. Capital : 4 000 × 0,05671 × 1,03 × 26,53 =
+  6 198,607… → 6 198,61 €.
+- 4 853 points au même âge en 2025 (exemple de l'ERAFP, rapport annuel 2025, p. 33 ; né le
+  1/9/1962, effet le 1/6/2025) : 4 853 × 0,05593 × 1,03 × 26,53 = 7 417,023… → 7 417,02 €.
+- 4 448 points à 64 ans (exemple de l'ERAFP ; né le 1/9/1962, effet le 1/9/2026) :
+  4 448 × 0,05671 × 1,08 × 25,57 = 6 965,926… → 6 965,93 €.
+- 4 400 points à 63 ans (exemple de Service-Public ; né le 1/9/1963) :
+  4 400 × 0,05671 × 1,04 × 26,34 = 6 835,360… → 6 835,36 €.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestCapital:
+  résultat a_62_ans_9_mois contenu Fp_rafp.LiquidationRafp
+  résultat publie_a_62_ans_9_mois contenu Fp_rafp.LiquidationRafp
+  résultat a_64_ans contenu Fp_rafp.LiquidationRafp
+  résultat a_63_ans contenu Fp_rafp.LiquidationRafp
+```
+
+```catala
+champ d'application TestCapital:
+  définition a_62_ans_9_mois égal à résultat de Fp_rafp.LiquidationRafp avec {
+    -- date_naissance: |1963-11-20|
+    -- date_effet: |2026-09-01|
+    -- date_admission: |2026-09-01|
+    -- points: 4000,0
+    -- valeur_service: 0,05671
+    -- majoration_age: 1,03
+    -- coefficient_conversion: 26,53
+  }
+  définition publie_a_62_ans_9_mois égal à résultat de Fp_rafp.LiquidationRafp avec {
+    -- date_naissance: |1962-09-01|
+    -- date_effet: |2025-06-01|
+    -- date_admission: |2025-06-01|
+    -- points: 4853,0
+    -- valeur_service: 0,05593
+    -- majoration_age: 1,03
+    -- coefficient_conversion: 26,53
+  }
+  définition a_64_ans égal à résultat de Fp_rafp.LiquidationRafp avec {
+    -- date_naissance: |1962-09-01|
+    -- date_effet: |2026-09-01|
+    -- date_admission: |2026-09-01|
+    -- points: 4448,0
+    -- valeur_service: 0,05671
+    -- majoration_age: 1,08
+    -- coefficient_conversion: 25,57
+  }
+  définition a_63_ans égal à résultat de Fp_rafp.LiquidationRafp avec {
+    -- date_naissance: |1963-09-01|
+    -- date_effet: |2026-09-01|
+    -- date_admission: |2026-09-01|
+    -- points: 4400,0
+    -- valeur_service: 0,05671
+    -- majoration_age: 1,04
+    -- coefficient_conversion: 26,34
+  }
+  assertion (non a_62_ans_9_mois.en_rente)
+  assertion (a_62_ans_9_mois.rente_mensuelle = 0 €)
+  assertion (a_62_ans_9_mois.capital = 6 198,61 €)
+  assertion (publie_a_62_ans_9_mois.capital = 7 417,02 €)
+  assertion (a_64_ans.capital = 6 965,93 €)
+  assertion (a_63_ans.capital = 6 835,36 €)
+```
+
+## Cas 6 : de part et d'autre de 5 125 points
+
+À 62 ans, majoration 1,00, conversion 27,11 :
+
+- 5 124,99 points : capital, 5 124,99 × 0,05671 × 27,11 = 7 879,201… → 7 879,20 € ;
+- 5 125 points : rente, 5 125 × 0,05671 / 12 = 24,2198… → 24,22 € par mois.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestSeuil:
+  résultat dessous contenu Fp_rafp.LiquidationRafp
+  résultat au_seuil contenu Fp_rafp.LiquidationRafp
+```
+
+```catala
+champ d'application TestSeuil:
+  définition dessous égal à résultat de Fp_rafp.LiquidationRafp avec {
+    -- date_naissance: |1960-01-01|
+    -- date_effet: |2022-01-01|
+    -- date_admission: |2022-01-01|
+    -- points: 5124,99
+    -- valeur_service: 0,05671
+    -- majoration_age: 1,0
+    -- coefficient_conversion: 27,11
+  }
+  définition au_seuil égal à résultat de Fp_rafp.LiquidationRafp avec {
+    -- date_naissance: |1960-01-01|
+    -- date_effet: |2022-01-01|
+    -- date_admission: |2022-01-01|
+    -- points: 5125,0
+    -- valeur_service: 0,05671
+    -- majoration_age: 1,0
+    -- coefficient_conversion: 27,11
+  }
+  assertion (non dessous.en_rente)
+  assertion (dessous.capital = 7 879,20 €)
+  assertion au_seuil.en_rente
+  assertion (au_seuil.rente_mensuelle = 24,22 €)
+  assertion (au_seuil.capital = 0 €)
+```
+
+## Cas 7 : active partie avant l'âge légal (P2)
+
+Née le 15/12/1968, partie à 57 ans et 9 mois avec sa pension publique, le 1/10/2026. Âge légal :
+63 ans et 9 mois, le 15/9/2032.
+
+- effet demandé le 1/9/2032 : droit non ouvert, ni rente avec 8 000 points, ni capital avec
+  4 000 ;
+- effet le 1/10/2032 : ouvert, à 63 ans et 9 mois, majoration 1,07. 8 000 points :
+  8 000 × 0,05671 × 1,07 / 12 = 40,4531… → 40,45 € par mois.
+
+Partie plus tard que l'âge légal, le 1/4/2033, elle attend son départ : un effet le 1/10/2032
+lui est refusé.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestActivePartieTot:
+  résultat trop_tot contenu Fp_rafp.LiquidationRafp
+  résultat trop_tot_capital contenu Fp_rafp.LiquidationRafp
+  résultat a_l_age_legal contenu Fp_rafp.LiquidationRafp
+  résultat avant_le_depart contenu Fp_rafp.LiquidationRafp
+```
+
+```catala
+champ d'application TestActivePartieTot:
+  définition trop_tot égal à résultat de Fp_rafp.LiquidationRafp avec {
+    -- date_naissance: |1968-12-15|
+    -- date_effet: |2032-09-01|
+    -- date_admission: |2026-10-01|
+    -- points: 8000,0
+    -- valeur_service: 0,05671
+    -- majoration_age: 1,07
+    -- coefficient_conversion: 25,83
+  }
+  définition trop_tot_capital égal à résultat de Fp_rafp.LiquidationRafp avec {
+    -- date_naissance: |1968-12-15|
+    -- date_effet: |2032-09-01|
+    -- date_admission: |2026-10-01|
+    -- points: 4000,0
+    -- valeur_service: 0,05671
+    -- majoration_age: 1,07
+    -- coefficient_conversion: 25,83
+  }
+  définition a_l_age_legal égal à résultat de Fp_rafp.LiquidationRafp avec {
+    -- date_naissance: |1968-12-15|
+    -- date_effet: |2032-10-01|
+    -- date_admission: |2026-10-01|
+    -- points: 8000,0
+    -- valeur_service: 0,05671
+    -- majoration_age: 1,07
+    -- coefficient_conversion: 25,76
+  }
+  définition avant_le_depart égal à résultat de Fp_rafp.LiquidationRafp avec {
+    -- date_naissance: |1968-12-15|
+    -- date_effet: |2032-10-01|
+    -- date_admission: |2033-04-01|
+    -- points: 8000,0
+    -- valeur_service: 0,05671
+    -- majoration_age: 1,07
+    -- coefficient_conversion: 25,76
+  }
+  assertion (non trop_tot.droit_ouvert)
+  assertion (trop_tot.date_ouverture_droits = |2032-09-15|)
+  assertion (trop_tot.rente_mensuelle = 0 €)
+  assertion (trop_tot.capital = 0 €)
+  assertion (trop_tot_capital.rente_mensuelle = 0 €)
+  assertion (trop_tot_capital.capital = 0 €)
+  assertion a_l_age_legal.droit_ouvert
+  assertion (a_l_age_legal.rente_mensuelle = 40,45 €)
+  assertion (non avant_le_depart.droit_ouvert)
+  assertion (avant_le_depart.date_ouverture_droits = |2033-04-01|)
+```
+
+## Cas 8 : âge légal relevé par une réforme
+
+La même personne, avec un an de plus pour les générations nées à compter de 1965 et les
+pensions prenant effet à compter de 2028 : ouverture le 15/9/2033. Une génération antérieure,
+ou un effet antérieur à 2028, n'est pas visé.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestReformeAge:
+  résultat visee contenu Fp_rafp.LiquidationRafp
+  résultat hors_generation contenu Fp_rafp.LiquidationRafp
+  résultat hors_date contenu Fp_rafp.LiquidationRafp
+```
+
+```catala
+champ d'application TestReformeAge:
+  définition visee égal à résultat de Fp_rafp.LiquidationRafp avec {
+    -- date_naissance: |1968-12-15|
+    -- date_effet: |2032-10-01|
+    -- date_admission: |2026-10-01|
+    -- points: 8000,0
+    -- valeur_service: 0,05671
+    -- majoration_age: 1,07
+    -- coefficient_conversion: 25,76
+    -- decalage_age_ouverture_droits: 12 mois
+    -- decalage_aod_nes_a_partir_du: |1965-01-01|
+    -- decalage_aod_effet_a_partir_du: |2028-01-01|
+  }
+  définition hors_generation égal à résultat de Fp_rafp.LiquidationRafp avec {
+    -- date_naissance: |1968-12-15|
+    -- date_effet: |2032-10-01|
+    -- date_admission: |2026-10-01|
+    -- points: 8000,0
+    -- valeur_service: 0,05671
+    -- majoration_age: 1,07
+    -- coefficient_conversion: 25,76
+    -- decalage_age_ouverture_droits: 12 mois
+    -- decalage_aod_nes_a_partir_du: |1969-01-01|
+    -- decalage_aod_effet_a_partir_du: |2028-01-01|
+  }
+  définition hors_date égal à résultat de Fp_rafp.LiquidationRafp avec {
+    -- date_naissance: |1968-12-15|
+    -- date_effet: |2032-10-01|
+    -- date_admission: |2026-10-01|
+    -- points: 8000,0
+    -- valeur_service: 0,05671
+    -- majoration_age: 1,07
+    -- coefficient_conversion: 25,76
+    -- decalage_age_ouverture_droits: 12 mois
+    -- decalage_aod_nes_a_partir_du: |1965-01-01|
+    -- decalage_aod_effet_a_partir_du: |2033-01-01|
+  }
+  assertion (visee.date_ouverture_droits = |2033-09-15|)
+  assertion (non visee.droit_ouvert)
+  assertion (hors_generation.date_ouverture_droits = |2032-09-15|)
+  assertion (hors_date.date_ouverture_droits = |2032-09-15|)
+```

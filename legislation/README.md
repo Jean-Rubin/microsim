@@ -2,7 +2,7 @@
 
 Ce dossier contient la législation du modèle, écrite en Catala, en syntaxe française et en programmation littéraire.
 
-Organisation prévue (SPEC.md § 7.1), un sous-dossier par régime :
+Organisation (SPEC.md § 7.1), un sous-dossier par régime :
 
 ```
 legislation/
@@ -20,21 +20,32 @@ legislation/
     agirc_arrco_valeur_achat.csv  valeur d'achat du point, par date d'effet, depuis 2019
     agirc_arrco_*.csv          autres séries : valeur de service du point, plafond de la majoration
                                pour enfants, depuis 2019
+    fp_ages_durees.csv         âges et durée requise des fonctionnaires, par catégorie, rédaction et génération (J4)
+    minimum_garanti.csv        montant annuel pour 40 ans de services, depuis 2013 ; seule la valeur de 2026 est lue
+    rafp_valeurs_point.csv     valeurs d'acquisition et de service du point RAFP, depuis 2005
+    rafp_coefficients.csv      majoration selon l'âge, conversion en capital (titulaire, conjoint)
+    point_indice.csv           traitement annuel de l'indice majoré 100, depuis 2004
   regime_general/       régime général simplifié (tâche 8)
     rg_parametres.catala_fr    AOD, durée requise, âge d'annulation par génération et date d'effet
     rg_acquisition.catala_fr   bilan annuel : trimestres cotisés et assimilés, salaire porté au compte
     rg_enfants.catala_fr       trimestres de maternité et d'éducation, par parent et par enfant
     rg_liquidation.catala_fr   SAM, taux, décote, surcote, proratisation, montant
-    rg_minimum.catala_fr       minimum contributif : complément, plafond des pensions personnelles
+    rg_minimum.catala_fr       minimum contributif : complément, durées tous régimes, plafond des pensions personnelles (publique et RAFP comprises)
     rg_reversion.catala_fr     réversion : ouverture, ressources, montant, majorations, dernière révision
     rg_service.catala_fr       revalorisation annuelle des pensions servies
     tests/                     cas types Clerk
   agirc_arrco/          retraite complémentaire du privé (J3)
-    aa_acquisition.catala_fr   bilan annuel : assiettes et points des deux tranches
+    aa_acquisition.catala_fr   valeur d'achat du point ; bilan annuel : assiettes et points des deux tranches
     aa_reversion.catala_fr     réversion : ouverture, part, points reversés, fin par remariage
     aa_liquidation.catala_fr   anticipation, majoration pour enfants, valeur du point, montant mensuel
     tests/                     cas types Clerk
-  fonction_publique/    (J4)
+  fonction_publique/    régimes de l'État et de la CNRACL (J4) ; parts des versants et des primes : params/fonction_publique.csv
+    fp_acquisition.catala_fr   services d'une année : jours et trimestres
+    fp_coordination.catala_fr  droit à pension publique, rétablissement au régime général, régime de chaque enfant
+    fp_liquidation.catala_fr   trimestres liquidables, décote, surcote, minimum garanti, majoration pour enfants, montant
+    fp_rafp.catala_fr          retraite additionnelle : points d'une année, date d'ouverture, rente ou capital, service
+    fp_reversion.catala_fr     réversion publique et de la RAFP : condition de mariage, partage, limite, rente ou capital
+    tests/                     cas types Clerk
   commun/               minima sociaux (J3)
     aspa.catala_fr             ASPA d'un foyer : âge, ressources, plafond, partage
     tests/                     cas types Clerk
@@ -131,11 +142,22 @@ L'adaptateur C++ (`src/legislation/`) est le seul code qui inclut les en-têtes 
 - Seuls les `contexte` du champ **appelé** sont exposés en C : un levier de réforme se déclare au niveau du champ appelé par l'adaptateur, puis se transmet au sous-champ.
 - Pas de citation Markdown `>` dans le texte littéraire : réservé aux directives `> Module` et `> Usage de`.
 
-## Backend natif de la liquidation
+## Backend natif
 
 `LiquidationRg` (avec `DecoteRg`, `SamRg` et les barèmes de `ParametresGeneration`) est aussi écrite en C++ : `src/legislation/native_liquidation.cpp`, backend `native` du scénario (décision de la tâche 12, SPEC.md § 7.3). **Le Catala reste la source du droit.** Toute modification de ces champs ou de leurs barèmes, et tout nouveau levier `contexte`, se fait d'abord en Catala avec ses cas types, puis est reportée dans le natif. Le test différentiel `tests/legislation/test_native_backend.cpp` (entrées et leviers aléatoires, simulation complète) doit rester vert : un écart est un défaut du natif.
 
-`ServicePoints` (montant mensuel d'une pension en points, `agirc_arrco/aa_liquidation.catala_fr`) a aussi un double natif, `src/legislation/native_agirc_arrco.cpp` : une ligne par pension et par année, pour un calcul de trois produits. Mêmes règles ; test différentiel dans `tests/legislation/test_agirc_arrco.cpp`. La valeur du point, réforme comprise, reste calculée par Catala, une fois par lot.
+`LiquidationFp` (pension du SRE et de la CNRACL, `fonction_publique/fp_liquidation.catala_fr`) a aussi un double natif, `src/legislation/native_liquidation_fp.cpp` : une ligne par personne et par date de départ essayée. Mêmes règles ; test différentiel dans `tests/legislation/test_native_liquidation_fp.cpp`. La coordination entre régimes (`Fp_coordination`) et la réversion (`Fp_reversion`, une ligne par ouverture) restent en Catala seulement.
+
+`AcquisitionRafp` et `ServiceRafp` (points d'une année et montant annuel des rentes de la retraite additionnelle, `fonction_publique/fp_rafp.catala_fr`) ont le leur, `src/legislation/native_rafp.cpp` : une ligne par personne et par année, pour quelques produits. Le plafond de l'assiette et le taux de cotisation y sont recopiés. `LiquidationRafp`, une ligne par prestation, reste en Catala. Test différentiel dans `tests/legislation/test_rafp.cpp`.
+
+`RevalorisationRg` (revalorisation annuelle, `regime_general/rg_service.catala_fr`) a le sien, `src/legislation/native_service.cpp` : un produit et un arrondi par pension en cours. Test différentiel dans `test_native_backend.cpp`.
+
+Deux champs de l'Agirc-Arrco ont aussi un double natif, `src/legislation/native_agirc_arrco.cpp`. Mêmes règles ; tests différentiels dans `tests/legislation/test_agirc_arrco.cpp` :
+
+- `AcquisitionPoints` (points acquis dans l'année, `agirc_arrco/aa_acquisition.catala_fr`) : une ligne par personne et par année, pour quelques produits. Ses constantes (taux, nombres de plafonds) sont recopiées dans le natif ;
+- `ServicePoints` (montant mensuel d'une pension en points, `agirc_arrco/aa_liquidation.catala_fr`) : une ligne par pension et par année, pour un calcul de trois produits.
+
+Les valeurs du point, réforme comprise (`ValeurAchatAppliquee` et `ValeurServiceAppliquee`), restent calculées par Catala, une fois par lot.
 
 `Allocation` (ASPA, `commun/aspa.catala_fr`) n'a pas de double complet : `src/legislation/native_aspa.cpp` reprend seulement les deux conditions qui rendent l'allocation nulle à coup sûr (aucun membre n'a l'âge requis, ou les pensions atteignent le plafond) et confie les autres foyers à Catala. Test différentiel dans `tests/legislation/test_aspa.cpp`.
 

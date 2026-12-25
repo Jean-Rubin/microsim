@@ -1,0 +1,21 @@
+# Minimum garanti de la fonction publique (L. 17 CPCMR ; décret n° 2003-1306, art. 22) : montant annuel
+# entier, pour 40 ans de services effectifs. Valeur de l'indice majoré 227 au 01/01/2004 (227 × 52,7558 € =
+# 11 975,57 €), revalorisée comme les pensions (L. 16 CPCMR, L. 161-23-1 CSS).
+# Seule la valeur de 2026 est lue dans un document publié. Les autres sont calculées : valeur de 2026 × rapport
+# des valeurs de reversion_minimum.csv, qui suit les mêmes coefficients (à 0,50 € près). Contrôles : 1 354,16 €
+# par mois en 2025 (DREES) et 1 248,33 € au 01/07/2022 (COR). De 2004 à 2013 : non établi, donc absent.
+# Montants en centimes, par date d'effet : une ligne vaut jusqu'à la suivante.
+# Règle, projection et contrôles : docs/sources-J4.md § 4 et 7.
+# Colonnes : date_effet;montant_annuel_cents;source
+2013-04-01;1388295;calculé : valeur de 2026 et coefficients de reversion_minimum.csv
+2015-10-01;1389682;calculé : valeur de 2026 et coefficients de reversion_minimum.csv
+2017-10-01;1400799;calculé : valeur de 2026 et coefficients de reversion_minimum.csv
+2019-01-01;1405001;calculé : valeur de 2026 et coefficients de reversion_minimum.csv
+2020-01-01;1419051;calculé : valeur de 2026 et coefficients de reversion_minimum.csv
+2021-01-01;1424725;calculé : valeur de 2026 et coefficients de reversion_minimum.csv
+2022-01-01;1440395;calculé : valeur de 2026 et coefficients de reversion_minimum.csv
+2022-07-01;1498010;calculé : valeur de 2026 et coefficients de reversion_minimum.csv
+2023-01-01;1509992;calculé : valeur de 2026 et coefficients de reversion_minimum.csv
+2024-01-01;1590020;calculé : valeur de 2026 et coefficients de reversion_minimum.csv
+2025-01-01;1624998;calculé : valeur de 2026 et coefficients de reversion_minimum.csv
+2026-01-01;1639619;retraitesdeletat.gouv.fr, minimum garanti 2026, consulté le 24/12/2026 — DREES, Les retraités et les retraites, éd. 2026

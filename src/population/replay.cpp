@@ -27,7 +27,8 @@ std::vector<ReplayFailure> failures_since(const Population& pop, std::size_t fro
 
 ReplayError error_of(std::vector<ReplayFailure> failures) {
     const bool too_early = std::ranges::all_of(failures, [](const ReplayFailure& f) {
-        return f.call == LegislationCall::Liquidation && f.error == legislation::LegislationError::DroitNonOuvert;
+        return (f.call == LegislationCall::Liquidation || f.call == LegislationCall::LiquidationFp) &&
+               f.error == legislation::LegislationError::DroitNonOuvert;
     });
     return ReplayError{too_early ? ReplayErrorKind::RetraiteAvantOuverture : ReplayErrorKind::Legislation,
                        std::move(failures)};
@@ -50,13 +51,18 @@ std::expected<Population, ReplayError> rejouer_droits(PopulationBeforeReplay&& b
     const legislation::LegislationRg legislation{reference};
     for (Year y = first; y < t0; y += std::chrono::years{1}) {
         const std::size_t log_before = pop.size<LegislationLog>();
-        legislation.run(View<legislation::LegislationRg::access>{pop}, YearContext{y, rng::Seed{0}});
+        // Les effets de y, planifiés comme à la fin de y - 1 ; les départs sont déjà des épisodes.
+        planifier_effets_rg(
+            View<DepartureAccess>{pop},
+            YearContext{.year = y - std::chrono::years{1}, .seed = seed, .replication = replication}, reference);
+        legislation.run(View<legislation::LegislationRg::access>{pop},
+                        YearContext{.year = y, .seed = seed, .replication = replication});
         if (auto f = failures_since(pop, log_before); !f.empty()) {
             return std::unexpected(error_of(std::move(f)));
         }
     }
 
-    // Derniers modules de l'année t0 - 1 : allocataires de T0, puis départs de T0.
+    // Derniers modules de l'année t0 - 1 : allocataires de T0, puis départs et effets de T0.
     const YearContext derniere{.year = t0 - std::chrono::years{1}, .seed = seed, .replication = replication};
     legislation::AllocationsAspa{reference}.run(View<legislation::AllocationsAspa::access>{pop}, derniere);
     make_departure(departure, reference).run(pop, derniere);

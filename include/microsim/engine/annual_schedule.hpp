@@ -19,6 +19,8 @@
 // de départ de l'année est fixée avec les droits au 31 décembre précédent, puis
 // programmée, parce que les tables ne font que croître (on ne pourrait pas
 // retirer après coup les épisodes postérieurs à un départ découvert à l'étape e).
+// J4, tâche 4 : il écrit aussi la date d'effet au régime général (PlannedEffetRg), que
+// LegislationRg lit à l'étape e de t+1 ; elle peut suivre le départ de plusieurs années.
 // J3, tâche 3 : l'étape f est un emplacement à variantes (DepartureSlot), choisi par
 // departure.module du scénario.
 // J3, tâche 10 : AllocationsAspa (e bis) lit les pensions que LegislationRg vient d'écrire.
@@ -63,7 +65,7 @@ using AllColumns = typename detail::initial_of_tables<TableList>::type;
 /// Colonnes fournies par la population initiale : celles des tables d'état.
 /// Le générateur synthétique (population/synthetic.hpp) remplit Persons,
 /// Households, Unions, Filiations et Episodes ; le rejeu des droits (tâche 9)
-/// remplit DroitsRg, Pensions et persons::PlannedRetirement. Les journaux
+/// remplit DroitsRg, Pensions, persons::PlannedRetirement et persons::PlannedEffetRg. Les journaux
 /// (AlignmentLog, LegislationLog, MatchingLog) sont vides à T0 et ne sont qu'ajoutés : ils
 /// n'en font pas partie.
 using InitialColumns = AllColumns<StateTables>;

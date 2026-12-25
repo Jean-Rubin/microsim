@@ -150,7 +150,7 @@ YearCounts count_year(const Population& pop, Year t) {
 }
 
 /// Familles d'appels législatifs, dans l'ordre du champ "families" de la sortie.
-constexpr std::size_t kFamilles = 11;
+constexpr std::size_t kFamilles = 16;
 
 struct Repetition {
     double generate = 0, replay = 0, simulate = 0, counting = 0;
@@ -165,7 +165,9 @@ struct Repetition {
 void store(const BackendStats& s, std::size_t k, Repetition& r) {
     const std::array<const FamilyStats*, kFamilles> f{&s.acquisition, &s.liquidation,  &s.service,
                                               &s.enfants,     &s.reversion, &s.acquisition_aa,
-                                              &s.liquidation_aa, &s.service_aa, &s.minimum, &s.reversion_aa, &s.aspa};
+                                              &s.liquidation_aa, &s.service_aa, &s.minimum, &s.reversion_aa, &s.aspa,
+                                              &s.acquisition_fp, &s.coordination_fp, &s.liquidation_fp,
+                                              &s.rafp, &s.reversion_fp};
     for (std::size_t j = 0; j < kFamilles; ++j) {
         r.leg_seconds[k][j] = f[j]->seconds();
         r.leg_batches[k][j] = f[j]->batches.load();
@@ -173,16 +175,20 @@ void store(const BackendStats& s, std::size_t k, Repetition& r) {
     }
 }
 
+/// `en_vigueur` : droit du rejeu, sans les réformes du scénario ; `backend` : celui de la simulation.
 template <class Backend>
 Repetition run_once(const scenario::Scenario& s, const app::pipeline::Prepared& p, const Options& o,
-                    const BenchLegislation& leg, const Backend& backend) {
+                    const BenchLegislation& leg, const Backend& en_vigueur, const Backend& backend) {
     Repetition r;
-    const TimedBackend replay_backend{backend};
+    const TimedBackend replay_backend{en_vigueur};
     const TimedBackend e_backend{backend};
     const TimedBackend f_backend{backend};
-    const legislation::ContexteRg replay_ctx{legislation::LegislationBackendRef{replay_backend}, &leg.indices()};
-    const legislation::ContexteRg e_ctx{legislation::LegislationBackendRef{e_backend}, &leg.indices()};
-    const legislation::ContexteRg f_ctx{legislation::LegislationBackendRef{f_backend}, &leg.indices()};
+    const legislation::ContexteRg replay_ctx{legislation::LegislationBackendRef{replay_backend}, &leg.indices(),
+                                              leg.context().parts_fp};
+    const legislation::ContexteRg e_ctx{legislation::LegislationBackendRef{e_backend}, &leg.indices(),
+                                              leg.context().parts_fp};
+    const legislation::ContexteRg f_ctx{legislation::LegislationBackendRef{f_backend}, &leg.indices(),
+                                              leg.context().parts_fp};
 
     auto t0 = Clock::now();
     SyntheticParams sp = s.synthetic;
@@ -252,7 +258,7 @@ std::string to_json(const Options& o, const std::vector<Repetition>& reps) {
        << (o.native ? "native" : "catala") << "\",\n  \"households\": " << o.households
        << ",\n  \"last_year\": " << o.last_year << ",\n  \"threads\": " << o.threads
        << ",\n  \"callers\": [\"rejeu\", \"etape_e\", \"etape_f\"],\n  \"families\": [\"acquisition\", "
-          "\"liquidation\", \"service\", \"enfants\", \"reversion\", \"acquisition_aa\", \"liquidation_aa\", \"service_aa\", \"minimum\", \"reversion_aa\", \"aspa\"],\n  \"repetitions\": [\n";
+          "\"liquidation\", \"service\", \"enfants\", \"reversion\", \"acquisition_aa\", \"liquidation_aa\", \"service_aa\", \"minimum\", \"reversion_aa\", \"aspa\", \"acquisition_fp\", \"coordination_fp\", \"liquidation_fp\", \"rafp\", \"reversion_fp\"],\n  \"repetitions\": [\n";
     for (std::size_t k = 0; k < reps.size(); ++k) {
         const Repetition& r = reps[k];
         os << "    {\"generate_s\": " << r.generate << ", \"replay_s\": " << r.replay << ", \"simulate_s\": "
@@ -298,9 +304,11 @@ int main(int argc, char** argv) {
 
     std::vector<Repetition> reps;
     for (int k = 0; k < o.repetitions; ++k) {
-        const BenchLegislation leg;
-        reps.push_back(o.native ? run_once(s, *prepared, o, leg, leg.native())
-                                : run_once(s, *prepared, o, leg, leg.backend()));
+        const BenchLegislation reference;
+        const BenchLegislation leg{s.legislation.reforme_rg, s.legislation.reforme_agirc_arrco,
+                                   s.legislation.reforme_aspa, s.legislation.reforme_fp};
+        reps.push_back(o.native ? run_once(s, *prepared, o, leg, reference.native(), leg.native())
+                                : run_once(s, *prepared, o, leg, reference.backend(), leg.backend()));
         const Repetition& r = reps.back();
         double leg_sim = 0, leg_replay = 0;
         for (std::size_t j = 0; j < kFamilles; ++j) {

@@ -1,0 +1,194 @@
+# Fonction publique : coordination avec le régime général
+
+> Module Fp_coordination
+
+Ce module dit à quel régime reviennent les services publics et les enfants d'une
+personne qui a relevé de la fonction publique (tâche 5 de `docs/plan-J4.md`) :
+
+- `DroitAPension` : a-t-elle droit à une pension publique ?
+- `RetablissementAnnee` : sinon, ce que chaque année de services ajoute à son compte
+  au régime général ;
+- `AttributionEnfant` : si elle y a droit, quel régime lui accorde les trimestres
+  d'un enfant.
+
+La liquidation au régime général (`Rg_liquidation`) reçoit le résultat. Les règles
+sont les mêmes au service des retraites de l'État (SRE) et à la CNRACL.
+
+« CPCMR » désigne le code des pensions civiles et militaires de retraite ; « CSS »,
+le code de la sécurité sociale ; « décret CNRACL », le décret n° 2003-1306 du
+26 décembre 2003. Textes lus dans la base LEGI (`docs/sources-J4.md`, § 2, 5 et 6).
+
+Simplifications, au registre `docs/ecarts-au-droit.md` : EAD-040.
+
+```catala-metadata
+déclaration champ d'application DroitAPension:
+  # Services effectifs de toute la carrière, en jours calendaires.
+  entrée jours_services contenu entier
+  contexte jours_services_minimum contenu entier
+  résultat droit_ouvert contenu booléen
+
+# Une année civile de services publics d'une personne sans droit à pension publique.
+déclaration champ d'application RetablissementAnnee:
+  # Compte de l'année au régime général, avant rétablissement.
+  entrée salaire_porte_au_compte contenu argent
+  entrée trimestres_cotises contenu entier
+  entrée trimestres_assimiles contenu entier
+  # Services publics de l'année : traitement perçu, sans les primes, et durée
+  # d'assurance (`Fp_acquisition`).
+  entrée traitement contenu argent
+  entrée trimestres_services contenu entier
+  # Plafond annuel de la sécurité sociale de l'année.
+  entrée plafond_annuel contenu argent
+  contexte trimestres_max_par_annee contenu entier
+  résultat salaire_retabli contenu argent
+  résultat trimestres_cotises_retablis contenu entier
+  résultat trimestres_assimiles_retablis contenu entier
+
+# Un enfant d'une personne qui a droit à une pension publique.
+déclaration champ d'application AttributionEnfant:
+  # Date d'effet de la pension publique. Celle du régime général peut être postérieure.
+  entrée date_effet_publique contenu date
+  entrée date_naissance_enfant contenu date
+  # Le parent est la mère, celle qui a accouché.
+  entrée est_la_mere contenu booléen
+  # Premier jour de services publics.
+  entrée date_recrutement contenu date
+  # Trimestres que le régime général accorderait pour cet enfant (`Rg_enfants`).
+  entrée trimestres_selon_regime_general contenu entier
+
+  contexte bonification_enfant_ne_avant_2004 contenu entier
+  contexte bonification_enfant_ne_des_2004 contenu entier
+  contexte duree_enfant_ne_des_2004 contenu entier
+
+  interne ne_avant_l_effet contenu booléen
+
+  # Bonification : elle compte dans la liquidation et dans la durée d'assurance.
+  résultat bonification contenu entier
+  # Majoration : elle ne compte que dans la durée d'assurance, bonification déduite.
+  résultat majoration contenu entier
+  résultat trimestres_regime_general contenu entier
+```
+
+## Droit à une pension publique
+
+Article L. 4 du CPCMR (LEGIARTI000023096809) : « Le droit à la pension est acquis :
+1° Aux fonctionnaires après une durée fixée par décret en Conseil d'Etat ». Article
+R. 4-1 (LEGIARTI000023388607, radiations des cadres à compter du 1er janvier 2011) :
+cette durée « est fixée à deux années de services civils et militaires effectifs ».
+
+Le modèle compte les services en jours calendaires. Deux années de date à date font
+730 jours, ou 731 si elles contiennent un 29 février. Le seuil est fixé à 730 : il
+n'écarte jamais qui a deux années pleines, et n'admet à tort qu'une personne à qui
+il manque un seul jour. Les bonifications ne sont pas des services effectifs.
+
+Le 2° de L. 4, sans condition de durée en cas d'invalidité, est hors champ (EAD-006).
+
+```catala
+champ d'application DroitAPension:
+  assertion jours_services >= 0
+  définition jours_services_minimum égal à 730
+  définition droit_ouvert égal à jours_services >= jours_services_minimum
+```
+
+## Rétablissement au régime général
+
+Article L. 65 du CPCMR (LEGIARTI000006362815), repris par l'article 64 du décret
+CNRACL (LEGIARTI000006400936) : le fonctionnaire qui quitte le service « sans pouvoir
+obtenir une pension » est « rétabli, en ce qui concerne l'assurance vieillesse, dans
+la situation qu'il aurait eue s'il avait été affilié au régime général des assurances
+sociales ».
+
+Article D. 173-16 CSS (LEGIARTI000025766876) : la période de services « entre en
+compte, quel qu'ait été le montant de sa rémunération, pour la détermination de ses
+droits ». Les trimestres sont donc ceux des services, sans la condition de salaire de
+R. 351-9. Le versement « est calculé sur la base des derniers émoluments soumis à
+retenues pour pensions […], compte tenu du ou des plafonds prévus pour le calcul des
+cotisations de sécurité sociale au cours de la période » : seul le **traitement** est
+porté au compte, et non les primes, et le salaire de l'année ne dépasse pas le
+plafond de cette année. Le traitement retenu est celui de chaque année, et non le
+dernier (EAD-040).
+
+Les trimestres de services sont cotisés. Ils passent avant les trimestres assimilés,
+dans la limite de quatre par année civile (R. 351-5 CSS), comme les trimestres cotisés
+du régime général (R. 351-12, `Rg_acquisition`).
+
+```catala
+champ d'application RetablissementAnnee:
+  définition trimestres_max_par_annee égal à 4
+
+  définition salaire_retabli égal à
+    si salaire_porte_au_compte + traitement < plafond_annuel
+    alors salaire_porte_au_compte + traitement
+    sinon plafond_annuel
+
+  définition trimestres_cotises_retablis égal à
+    Entier.min de (trimestres_cotises + trimestres_services), trimestres_max_par_annee
+
+  définition trimestres_assimiles_retablis égal à
+    Entier.min de trimestres_assimiles,
+      (Entier.positif de (trimestres_max_par_annee - trimestres_cotises_retablis))
+```
+
+## Trimestres pour un enfant
+
+Article R. 173-15, troisième alinéa, CSS (LEGIARTI000034595998) : entre le régime
+général et un régime spécial qui prévoit une majoration pour enfant, « cette
+majoration est accordée en priorité par le régime spécial si celui-ci est susceptible
+d'accorder en vertu de ses propres règles une pension à l'intéressé ». La règle ne
+s'applique donc qu'à qui a droit à une pension publique : sinon, tous les enfants
+relèvent du régime général.
+
+C'est une priorité, et non une exclusivité. Quand le régime public n'accorde rien
+pour un enfant, le régime général applique ses propres règles. Cette lecture n'est pas
+confirmée par la CNAV (`docs/sources-J4.md`, § 6, b).
+
+Quatrième alinéa : si la pension publique « [a] été liquidé[e] avant la naissance »,
+le régime général reprend la main. Un enfant né à la date d'effet de la pension
+publique, ou après, ne donne donc rien au régime public.
+
+**Enfant né avant le 1er janvier 2004** — article L. 12, b, du CPCMR
+(LEGIARTI000053280361), article 15, I, 2° du décret CNRACL : bonification d'un an, à
+condition d'avoir interrompu son activité au moins deux mois (R. 13,
+LEGIARTI000051969102), par exemple pour un congé de maternité. Peu importe que l'enfant
+soit né avant le recrutement (réponses ministérielles citées dans les sources). Le
+modèle ne connaît pas les interruptions : la condition est réputée remplie par la mère,
+et jamais par le père (EAD-040).
+
+**Enfant né depuis le 1er janvier 2004** — réservé aux femmes « ayant accouché
+postérieurement à leur recrutement » : deux trimestres de durée d'assurance (L. 12 bis,
+LEGIARTI000053280367 ; article 21, I, du décret CNRACL, LEGIARTI000054590043). Pour les
+pensions prenant effet **à compter du 1er septembre 2026**, l'un des deux « est pris
+en compte au titre de la bonification » d'un trimestre de L. 12, b ter : il compte
+aussi dans la liquidation. Le total reste de deux trimestres.
+
+```catala
+champ d'application AttributionEnfant:
+  définition bonification_enfant_ne_avant_2004 égal à 4
+  définition bonification_enfant_ne_des_2004 égal à 1
+  définition duree_enfant_ne_des_2004 égal à 2
+
+  définition ne_avant_l_effet égal à date_naissance_enfant < date_effet_publique
+
+  étiquette aucune_bonification définition bonification égal à 0
+  exception aucune_bonification définition bonification
+    sous condition est_la_mere et ne_avant_l_effet
+      et date_naissance_enfant < |2004-01-01|
+    conséquence égal à bonification_enfant_ne_avant_2004
+  exception aucune_bonification définition bonification
+    sous condition est_la_mere et ne_avant_l_effet
+      et date_naissance_enfant >= |2004-01-01|
+      et date_naissance_enfant > date_recrutement
+      et date_effet_publique >= |2026-09-01|
+    conséquence égal à bonification_enfant_ne_des_2004
+
+  étiquette aucune_majoration définition majoration égal à 0
+  exception aucune_majoration définition majoration
+    sous condition est_la_mere et ne_avant_l_effet
+      et date_naissance_enfant >= |2004-01-01|
+      et date_naissance_enfant > date_recrutement
+    conséquence égal à duree_enfant_ne_des_2004 - bonification
+
+  définition trimestres_regime_general égal à
+    si bonification + majoration >= 1 alors 0
+    sinon trimestres_selon_regime_general
+```

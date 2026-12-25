@@ -8,7 +8,8 @@
 //     réforme absents ou quelconques ;
 //   - repli sur Catala quand un calcul dépasse 128 bits ;
 //   - simulation complète 2020-2070 avec chacun des deux backends : populations
-//     identiques au bit près (droit en vigueur et réforme de la tâche 11).
+//     identiques au bit près (droit en vigueur, réforme de la tâche 11, réforme de
+//     l'acquisition Agirc-Arrco).
 //
 // Les cas types du régime général passent aussi par les deux backends
 // (test_regime_general.cpp).
@@ -51,46 +52,55 @@ struct Lot {
     std::vector<Trimestres> trimestres_enfants;
     std::vector<NombreEnfants> nombre_enfants;
     std::vector<NombreEnfants> enfants_eus;
+    std::vector<Trimestres> enfants_autres_regimes;
     std::vector<std::optional<Date>> deces;
     std::vector<std::uint32_t> offsets{0};
     std::vector<Year> annee;
     std::vector<Cents> salaire;
     std::vector<Trimestres> cotises;
     std::vector<Trimestres> assimiles;
+    std::vector<Trimestres> autres;
 
     void personne(Date n, Date e, Trimestres enfants = Trimestres{0}, NombreEnfants nombre = NombreEnfants{0},
-                  NombreEnfants eus = NombreEnfants{0}, std::optional<Date> mort = std::nullopt) {
+                  NombreEnfants eus = NombreEnfants{0}, std::optional<Date> mort = std::nullopt,
+                  Trimestres publics = Trimestres{0}) {
         person.push_back(PersonId{static_cast<PersonId::rep>(person.size())});
         naissance.push_back(n);
         effet.push_back(e);
         trimestres_enfants.push_back(enfants);
         nombre_enfants.push_back(nombre);
         enfants_eus.push_back(eus);
+        enfants_autres_regimes.push_back(publics);
         deces.push_back(mort);
         offsets.push_back(offsets.back());
     }
-    void ligne(int a, std::int64_t cents, std::int32_t cot, std::int32_t assim) {
+    void ligne(int a, std::int64_t cents, std::int32_t cot, std::int32_t assim, std::int32_t autre = 0) {
         annee.emplace_back(a);
         salaire.emplace_back(cents);
         cotises.emplace_back(cot);
         assimiles.emplace_back(assim);
+        autres.emplace_back(autre);
         ++offsets.back();
     }
     [[nodiscard]] LiquidationRgIn in() const {
-        return LiquidationRgIn{person, naissance, effet, trimestres_enfants, nombre_enfants, enfants_eus, deces,
-                               CarriereRg{offsets, annee, salaire, cotises, assimiles}};
+        return LiquidationRgIn{person, naissance, effet, trimestres_enfants, nombre_enfants, enfants_eus,
+                               enfants_autres_regimes, deces,
+                               CarriereRg{offsets, annee, salaire, cotises, assimiles, autres}};
     }
 };
 
 struct Sorties {
     explicit Sorties(std::size_t n)
-        : statut(n), ouverture(n), requise(n, Trimestres{-1}), duree(n, Trimestres{-1}), sam(n, Cents{-1}),
+        : statut(n), ouverture(n), requise(n, Trimestres{-1}), duree(n, Trimestres{-1}),
+          tous_regimes(n, Trimestres{-1}), cotises_tous_regimes(n, Trimestres{-1}), sam(n, Cents{-1}),
           decote(n, Trimestres{-1}), surcote(n, Trimestres{-1}), taux(n, Taux{-1}), pension(n, Cents{-1}),
           base(n, Cents{-1}), montant_surcote(n, Cents{-1}), base_taux_plein(n, Cents{-1}) {}
     std::vector<StatutLiquidation> statut;
     std::vector<Date> ouverture;
     std::vector<Trimestres> requise;
     std::vector<Trimestres> duree;
+    std::vector<Trimestres> tous_regimes;
+    std::vector<Trimestres> cotises_tous_regimes;
     std::vector<Cents> sam;
     std::vector<Trimestres> decote;
     std::vector<Trimestres> surcote;
@@ -102,8 +112,8 @@ struct Sorties {
     BatchResult status;
 
     [[nodiscard]] LiquidationRgOut out() {
-        return LiquidationRgOut{statut, ouverture, requise, duree, sam, decote, surcote, taux, pension,
-                                base, montant_surcote, base_taux_plein};
+        return LiquidationRgOut{statut, ouverture, requise, duree, tous_regimes, cotises_tous_regimes, sam,
+                                decote, surcote, taux, pension, base, montant_surcote, base_taux_plein};
     }
 };
 
@@ -140,26 +150,29 @@ std::string compare(const Lot& lot, const Sorties& c, const Sorties& n) {
             continue;
         }
         if (c.statut[i] != n.statut[i] || c.ouverture[i] != n.ouverture[i] || c.requise[i] != n.requise[i] ||
-            c.duree[i] != n.duree[i] || c.sam[i] != n.sam[i] || c.decote[i] != n.decote[i] ||
+            c.duree[i] != n.duree[i] || c.tous_regimes[i] != n.tous_regimes[i] ||
+            c.cotises_tous_regimes[i] != n.cotises_tous_regimes[i] || c.sam[i] != n.sam[i] || c.decote[i] != n.decote[i] ||
             c.surcote[i] != n.surcote[i] || c.taux[i] != n.taux[i] || c.pension[i] != n.pension[i] ||
             c.base[i] != n.base[i] || c.montant_surcote[i] != n.montant_surcote[i] ||
             c.base_taux_plein[i] != n.base_taux_plein[i]) {
             os << "ligne " << i << " (né " << lot.naissance[i] << ", effet " << lot.effet[i] << ", enfants " << lot.nombre_enfants[i].value() << " / "
                << lot.trimestres_enfants[i].value() << " / " << lot.enfants_eus[i].value()
+               << " / " << lot.enfants_autres_regimes[i].value()
                << (lot.deces[i] ? ", mort sans pension" : "") << ") : Catala "
                << static_cast<int>(c.statut[i]) << " " << c.ouverture[i] << " " << c.requise[i].value() << " "
-               << c.duree[i].value() << " " << c.sam[i].value() << " " << c.decote[i].value() << " "
+               << c.duree[i].value() << " " << c.tous_regimes[i].value() << " " << c.cotises_tous_regimes[i].value() << " " << c.sam[i].value() << " " << c.decote[i].value() << " "
                << c.surcote[i].value() << " " << c.taux[i].value() << " " << c.pension[i].value() << " "
                << c.base[i].value() << " " << c.montant_surcote[i].value() << " " << c.base_taux_plein[i].value()
                << " ; natif "
                << static_cast<int>(n.statut[i]) << " " << n.ouverture[i] << " " << n.requise[i].value() << " "
-               << n.duree[i].value() << " " << n.sam[i].value() << " " << n.decote[i].value() << " "
+               << n.duree[i].value() << " " << n.tous_regimes[i].value() << " " << n.cotises_tous_regimes[i].value() << " " << n.sam[i].value() << " " << n.decote[i].value() << " "
                << n.surcote[i].value() << " " << n.taux[i].value() << " " << n.pension[i].value() << " "
                << n.base[i].value() << " " << n.montant_surcote[i].value() << " " << n.base_taux_plein[i].value()
                << "\n  carrière :";
             for (std::uint32_t k = lot.offsets[i]; k < lot.offsets[i + 1]; ++k) {
                 os << " (" << static_cast<int>(lot.annee[k]) << ", " << lot.salaire[k].value() << ", "
-                   << lot.cotises[k].value() << ", " << lot.assimiles[k].value() << ")";
+                   << lot.cotises[k].value() << ", " << lot.assimiles[k].value() << ", "
+                   << lot.autres[k].value() << ")";
             }
             os << '\n';
         }
@@ -228,16 +241,26 @@ ReformeRg leviers_quelconques() {
     r.anticipation_surcote_parentale = parfois<months>(rc::gen::inRange(-6, 37));
     r.nombre_enfants_majoration_pension = parfois<NombreEnfants>(rc::gen::inRange<std::int32_t>(0, 6));
     r.taux_majoration_enfants = parfois<Taux>(rc::gen::inRange<std::int32_t>(0, 50'001));
+    r.trimestres_max_par_annee = parfois<Trimestres>(rc::gen::inRange<std::int32_t>(0, 7));
     r.nombre_annees_sam = parfois<years>(rc::gen::inRange(-2, 41));
     r.reduction_annees_sam_un_enfant = parfois<years>(rc::gen::inRange(-3, 30));
     r.reduction_annees_sam_plusieurs_enfants = parfois<years>(rc::gen::inRange(-3, 30));
     return r;
 }
 
+/// Bonifications et majorations publiques : aucune une fois sur deux.
+Trimestres enfants_publics() {
+    return Trimestres{*rc::gen::inRange(0, 2) == 0 ? 0 : *rc::gen::inRange<std::int32_t>(1, 25)};
+}
+
+/// Trimestres d'autres régimes : la moitié des personnes n'en a aucun. Le compte d'une année
+/// peut alors dépasser quatre trimestres, tous régimes.
 Lot lot_quelconque() {
     Lot lot;
     const auto n = *rc::gen::inRange<std::size_t>(1, 9);
     for (std::size_t i = 0; i < n; ++i) {
+        const bool polypensionnee = *rc::gen::inRange(0, 2) == 0;
+        const auto autres = [&] { return polypensionnee ? *rc::gen::inRange<std::int32_t>(0, 5) : 0; };
         // Une personne sur quatre dans la zone de la surcote parentale : née de 1964 à
         // 1966 (âge d'ouverture de 62 ans et 9 mois à 63 ans et 6 mois, dont 63 ans
         // juste), carrière complète, effet de 62 à 66 ans. Rare dans le tirage général.
@@ -252,10 +275,16 @@ Lot lot_quelconque() {
                                              : std::nullopt;
             lot.personne(ne, e, Trimestres{*rc::gen::inRange<std::int32_t>(0, 25)},
                          NombreEnfants{*rc::gen::inRange<std::int32_t>(0, 3)},
-                         NombreEnfants{*rc::gen::inRange<std::int32_t>(0, 6)}, mort);
+                         NombreEnfants{*rc::gen::inRange<std::int32_t>(0, 6)}, mort, enfants_publics());
             const int fin = static_cast<int>(year_month_day{e}.year());
             for (int a = an + *rc::gen::inRange(18, 24); a <= fin; ++a) {
-                lot.ligne(a, *rc::gen::inRange<std::int64_t>(1'000'000, 5'000'000), *rc::gen::inRange(3, 5), 0);
+                // Une année sur deux d'une polypensionnée est entièrement publique.
+                if (polypensionnee && *rc::gen::inRange(0, 2) == 0) {
+                    lot.ligne(a, 0, 0, 0, *rc::gen::inRange<std::int32_t>(1, 5));
+                    continue;
+                }
+                lot.ligne(a, *rc::gen::inRange<std::int64_t>(1'000'000, 5'000'000), *rc::gen::inRange(3, 5), 0,
+                          autres());
             }
             continue;
         }
@@ -280,7 +309,7 @@ Lot lot_quelconque() {
             *rc::gen::inRange(0, 4) == 0
                 ? std::optional<Date>{effet_retenu - days{*rc::gen::inRange(-365, 30 * 365)}}
                 : std::nullopt;
-        lot.personne(naissance, effet_retenu, enfants, nombre, eus, mort);
+        lot.personne(naissance, effet_retenu, enfants, nombre, eus, mort, enfants_publics());
         // Carrière de 0 à 50 lignes, de 16 ans à l'année suivant l'effet ; quelques
         // années très anciennes (avant 1948, ou absentes de la table).
         const int debut = static_cast<int>(yn.year()) + *rc::gen::inRange(16, 31);
@@ -291,7 +320,7 @@ Lot lot_quelconque() {
                                                          : *rc::gen::inRange(std::min(debut, fin), fin + 1);
             const std::int64_t cents =
                 *rc::gen::inRange(0, 4) == 0 ? 0 : *rc::gen::inRange<std::int64_t>(0, 10'000'001);
-            lot.ligne(a, cents, *rc::gen::inRange(0, 5), *rc::gen::inRange(0, 5));
+            lot.ligne(a, cents, *rc::gen::inRange(0, 5), *rc::gen::inRange(0, 5), autres());
         }
     }
     return lot;
@@ -325,7 +354,7 @@ TEST_CASE("backend natif : échecs dans l'ordre de Catala", "[fast][legislation]
     lot.personne(date(1960, 3, 10), date(2024, 5, 2));  // barème manquant ET jour : MissingBareme d'abord
     lot.ligne(1925, 100, 4, 0);
     lot.personne(date(1970, 3, 10), date(2034, 5, 1));  // durée requise nulle : DivisionByZero
-    lot.personne(date(1970, 3, 10), date(2034, 5, 2));  // durée nulle ET jour : AssertionFailed d'abord
+    lot.personne(date(1970, 3, 10), date(2034, 5, 2));  // durée nulle ET jour : DivisionByZero d'abord
     const CatalaBackend catala{baremes_varies(), r};
     const NativeBackend natif{baremes_varies(), r};
     const Sorties c = liquide(catala, lot);
@@ -335,7 +364,7 @@ TEST_CASE("backend natif : échecs dans l'ordre de Catala", "[fast][legislation]
                                                               {PersonId{2}, LegislationError::AssertionFailed},
                                                               {PersonId{3}, LegislationError::MissingBareme},
                                                               {PersonId{4}, LegislationError::DivisionByZero},
-                                                              {PersonId{5}, LegislationError::AssertionFailed}});
+                                                              {PersonId{5}, LegislationError::DivisionByZero}});
     CHECK(compare(lot, c, n).empty());
 
     SECTION("lot mal formé : SizeMismatch une seule fois") {
@@ -391,6 +420,51 @@ TEMPLATE_TEST_CASE("âge d'ouverture abaissé : multiple négatif de 12 mois (da
     CHECK(s2.duree[2] == Trimestres{148});
     CHECK(s2.requise[2] == Trimestres{137});
     CHECK(s2.surcote[2] == Trimestres{3});
+}
+
+TEST_CASE("backend natif : revalorisation des pensions = Catala", "[fast][legislation]") {
+    // Coefficients de 0,85 à 1,15 et sous-indexation quelconque, coefficient appliqué négatif
+    // compris ; montants choisis pour tomber une fois sur trois sur une égalité d'arrondi.
+    const bool ok = rc::check("NativeBackend::service_rg = CatalaBackend::service_rg", [] {
+        BaremesRg b;
+        const Coefficient coefficient{*rc::gen::weightedOneOf<std::int32_t>(
+            {{6, rc::gen::inRange<std::int32_t>(850, 1'151)}, {1, rc::gen::inRange<std::int32_t>(-1, 2)}})};
+        b.revalorisation_pensions = {RevalorisationPensionsRg{2030y, coefficient}};
+        ReformeRg r;
+        r.sous_indexation = parfois<Taux>(rc::gen::inRange<std::int32_t>(-5'000, 150'001));
+        std::vector<PersonId> person;
+        std::vector<Cents> avant;
+        std::vector<Date> effet;
+        const auto n = *rc::gen::inRange<std::size_t>(0, 20);
+        for (std::size_t i = 0; i < n; ++i) {
+            person.emplace_back(static_cast<std::uint32_t>(i));
+            const std::int64_t m = *rc::gen::inRange<std::int64_t>(0, 1'000'000);
+            avant.emplace_back(*rc::gen::inRange(0, 3) == 0 ? m / 500 * 500 : m);
+            effet.push_back(date_quelconque(2028, 2031));
+        }
+        if (n > 0 && *rc::gen::inRange(0, 8) == 0) {
+            avant.back() = *rc::gen::element(Cents{-1}, Cents{4'000'000'000'000'000'000}, Cents{20'000'000'000'000});
+        }
+        if (n > 1) {  // la veille, et le jour de la revalorisation
+            effet[0] = date(2029, 12, 31);
+            effet[1] = date(2030, 1, 1);
+        }
+        const auto service = [&](const auto& backend, Year annee) {
+            std::vector<Cents> apres(n, Cents{-7});
+            const BatchResult res = backend.service_rg(annee, ServiceRgIn{person, avant, effet}, ServiceRgOut{apres});
+            for (const LegislationFailure& f : res ? std::vector<LegislationFailure>{} : res.error()) {
+                if (f.person.is_valid()) {
+                    apres[f.person.value()] = Cents{-9};  // sortie indéterminée
+                }
+            }
+            return std::pair{res, apres};
+        };
+        const CatalaBackend catala{b, r};
+        const NativeBackend natif{b, r};
+        RC_ASSERT(service(catala, 2030y) == service(natif, 2030y));
+        RC_ASSERT(service(catala, 2031y) == service(natif, 2031y));  // barème absent
+    });
+    CHECK(ok);
 }
 
 TEST_CASE("backend natif : repli sur Catala au-delà de 128 bits", "[fast][legislation]") {
@@ -453,6 +527,28 @@ TEST_CASE("backend natif : simulation complète identique au bit près", "[slow]
     SECTION("réforme « âge d'ouverture + 1 an » (tâche 11)") {
         const TestLegislation catala{aod_plus_1an()};
         const NativeTestLegislation natif{aod_plus_1an()};
+        const Population c = simule(initial, catala);
+        const Population n = simule(initial, natif);
+        INFO(first_difference(c, n));
+        CHECK(first_difference(c, n).empty());
+    }
+    SECTION("réforme du traitement de référence : moyenne des 25 meilleures années (J4, tâche 11)") {
+        const ReformeFp r{.effet_a_partir_du = date(2028, 1, 1), .annees_traitement_reference = years{25}};
+        const TestLegislation catala{{}, test_hypotheses(), {}, {}, r};
+        const NativeTestLegislation natif{{}, test_hypotheses(), {}, {}, r};
+        const Population c = simule(initial, catala);
+        const Population n = simule(initial, natif);
+        INFO(first_difference(c, n));
+        CHECK(first_difference(c, n).empty());
+    }
+    SECTION("réforme de l'acquisition Agirc-Arrco : taux et valeur d'achat") {
+        ReformeAgircArrco r;
+        r.effet_a_partir_du = date(2028, 1, 1);
+        r.taux_tranche_1 = Taux{7'000};
+        r.taux_tranche_2 = Taux{18'000};
+        r.coefficient_valeur_achat = Taux{110'000};
+        const TestLegislation catala{{}, test_hypotheses(), r};
+        const NativeTestLegislation natif{{}, test_hypotheses(), r};
         const Population c = simule(initial, catala);
         const Population n = simule(initial, natif);
         INFO(first_difference(c, n));

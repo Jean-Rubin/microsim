@@ -20,7 +20,7 @@ namespace microsim::legislation::detail {
     const std::size_t lignes = c.annee.size();
     if (c.offsets.size() != n + 1 || c.offsets.front() != 0 || c.offsets.back() != lignes ||
         c.salaire_porte_au_compte.size() != lignes || c.trimestres_cotises.size() != lignes ||
-        c.trimestres_assimiles.size() != lignes) {
+        c.trimestres_assimiles.size() != lignes || c.trimestres_autres_regimes.size() != lignes) {
         return false;
     }
     for (std::size_t i = 0; i < n; ++i) {
@@ -29,6 +29,12 @@ namespace microsim::legislation::detail {
         }
     }
     return true;
+}
+
+[[nodiscard]] inline bool traitements_valides(const TraitementsFp& t, std::size_t n) {
+    const std::size_t lignes = t.annee.size();
+    return t.traitement.size() == lignes && t.jours.size() == lignes && t.offsets.size() == n + 1 &&
+           t.offsets.front() == 0 && t.offsets.back() == lignes && std::ranges::is_sorted(t.offsets);
 }
 
 [[nodiscard]] inline bool mariages_valides(const MariagesRg& m, std::size_t n) {
@@ -41,11 +47,31 @@ namespace microsim::legislation::detail {
     const std::size_t n = in.person.size();
     return in.date_naissance.size() == n && in.date_effet.size() == n && in.trimestres_enfants.size() == n &&
            in.nombre_enfants_majoration.size() == n && in.nombre_enfants_eus.size() == n &&
-           in.date_deces.size() == n && carriere_valide(in.carriere, n) &&
+           in.majorations_enfants_autres_regimes.size() == n && in.date_deces.size() == n &&
+           carriere_valide(in.carriere, n) &&
            out.statut.size() == n && out.date_ouverture_droits.size() == n && out.duree_requise.size() == n &&
-           out.duree_assurance.size() == n && out.sam.size() == n && out.trimestres_decote.size() == n &&
+           out.duree_assurance.size() == n && out.duree_tous_regimes.size() == n &&
+           out.trimestres_cotises_tous_regimes.size() == n && out.sam.size() == n &&
+           out.trimestres_decote.size() == n &&
            out.trimestres_surcote.size() == n && out.taux.size() == n && out.pension_mensuelle.size() == n &&
            out.pension_base.size() == n && out.montant_surcote.size() == n && out.pension_base_taux_plein.size() == n;
+}
+
+[[nodiscard]] inline bool liquidation_fp_valide(const LiquidationFpIn& in, const LiquidationFpOut& out) {
+    const std::size_t n = in.person.size();
+    return in.date_naissance.size() == n && in.date_effet.size() == n && in.date_deces.size() == n &&
+           in.date_cessation.size() == n &&
+           in.jours_services.size() == n && in.jours_services_actifs.size() == n &&
+           in.trimestres_bonification.size() == n && in.trimestres_majoration.size() == n &&
+           in.trimestres_enfants_rg.size() == n && in.nombre_enfants_eleves.size() == n &&
+           in.traitement_derniere_annee.size() == n && in.jours_derniere_annee.size() == n &&
+           carriere_valide(in.carriere, n) && traitements_valides(in.traitements, n) && out.statut.size() == n &&
+           out.date_ouverture_droits.size() == n &&
+           out.duree_requise.size() == n && out.trimestres_liquidables.size() == n &&
+           out.duree_assurance.size() == n && out.trimestres_decote.size() == n &&
+           out.trimestres_surcote.size() == n && out.pension_mensuelle.size() == n && out.pension_base.size() == n &&
+           out.montant_surcote.size() == n && out.pension_base_sans_decote.size() == n &&
+           out.complement_minimum_garanti.size() == n && out.traitement_mensuel.size() == n;
 }
 
 /// Échec de tout le lot : SizeMismatch une seule fois (personne invalide), une

@@ -1,6 +1,6 @@
 # Plan du jalon J3 : Agirc-Arrco et minima
 
-**Jalon clos le 24 décembre 2026** (bilan en fin de fichier). Suite : J4, fonction publique (SPEC.md § 13), plan à écrire.
+**Jalon clos le 24 décembre 2026** (bilan en fin de fichier). Suite : [plan-J4.md](plan-J4.md).
 
 Référence : SPEC.md § 13. Une tâche correspond à une session Claude Code : `/clear` entre deux tâches. Jalon précédent : [plan-J2.md](plan-J2.md), clos.
 
