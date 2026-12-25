@@ -33,6 +33,7 @@
 #include <expected>
 #include <optional>
 #include <span>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -96,9 +97,9 @@ Population rejouer(Population pop) {
     return std::move(*r);
 }
 
-void simuler(Population& pop, Year last_year) {
+void simuler(Population& pop, Year last_year, const legislation::ContexteRg& ctx = etat()) {
     const EngineParams params = quiet_params();
-    const AnnualScheduler scheduler = make_annual_scheduler(params, etat());
+    const AnnualScheduler scheduler = make_annual_scheduler(params, ctx);
     const auto r = simulate(pop, scheduler, SimulationOptions{.seed = kSeed, .last_year = last_year});
     INFO((r ? std::string{"ok"} : describe(r.error().violations)));
     REQUIRE(r.has_value());
@@ -301,6 +302,100 @@ TEST_CASE("pension publique : partie du public, traitement revalorisé sur les p
     CHECK(vaut(r.get<pensions::BaseAmount>()[sre], 570.176 * 1.015));
     CHECK(vaut(r.get<pensions::MinimumAmount>()[sre], 386.268 * 1.015));
     CHECK(vaut(r.get<pensions::MonthlyAmount>()[sre], 956.444 * 1.015));
+}
+
+TEST_CASE("pension publique : traitement moyen des meilleures années, carrière simulée",
+          "[fast][legislation][fonction_publique]") {
+    // Née le 15/6/1966, 63 ans et 3 mois le 15/9/2029 : toutes ses pensions au 1er octobre. Privé de
+    // 1984 à 1989, puis 22 ans et demi de services, 90 trimestres, jusqu'au 30/6/2012, puis privé :
+    // 172 trimestres requis, atteints. Traitement : 36 000 €, 45 000 € de 2005 à 2010, 36 000 € en 2011
+    // et 2012 ; 2012 compte pour une année pleine. Prix de test : 1,015^8, soit 1,126.
+    //   droit : 36 000 × 1,126 × 75 % × 90 / 172 / 12 = 1 325,67 €
+    //   10 meilleures années : 6 × 45 000 et 4 × 36 000, soit 41 400 ; 1 524,52 €
+    //   25 meilleures années : les 23, 17 × 36 000 et 6 × 45 000, soit 38 347,83 ; 1 412,13 €
+    // Le minimum garanti est plus bas dans les trois cas. Une réforme en vigueur l'année suivante
+    // ne change rien.
+    struct Cas {
+        int annees;
+        Date effet;
+        double attendu;
+    };
+    const Cas cas = GENERATE(Cas{0, ymd(2028, 1, 1), 1325.67}, Cas{10, ymd(2028, 1, 1), 1524.52},
+                             Cas{25, ymd(2028, 1, 1), 1412.13}, Cas{25, ymd(2030, 1, 1), 1325.67});
+    CAPTURE(cas.annees, cas.effet);
+    legislation::ReformeFp reforme;
+    if (cas.annees > 0) {
+        reforme = {.effet_a_partir_du = cas.effet, .annees_traitement_reference = years{cas.annees}};
+    }
+    const TestLegislation loi{legislation::ReformeRg{}, test_hypotheses(), legislation::ReformeAgircArrco{},
+                              legislation::ReformeAspa{}, reforme};
+    legislation::ContexteRg ctx = loi.context();
+    ctx.parts_fp.sre = Taux{100'000};
+
+    Population pop{2020y};
+    // Une autre carrière publique, avant et après : les années de chacun lui restent propres.
+    const auto voisin = [&] {
+        const PersonId q = add_person(pop, add_household(pop), ymd(1966, 6, 15));
+        add_episode(pop, q, ymd(1990, 1, 1), std::nullopt, EpisodeState::EmploymentFpSedentaire, Cents{9'000'000});
+    };
+    voisin();
+    const PersonId p = add_person(pop, add_household(pop), ymd(1966, 6, 15));
+    add_episode(pop, p, ymd(1984, 1, 1), ymd(1990, 1, 1), EpisodeState::EmploymentPrivate, kPrive);
+    add_episode(pop, p, ymd(1990, 1, 1), ymd(2005, 1, 1), EpisodeState::EmploymentFpSedentaire, Cents{4'800'000});
+    add_episode(pop, p, ymd(2005, 1, 1), ymd(2011, 1, 1), EpisodeState::EmploymentFpSedentaire, Cents{6'000'000});
+    add_episode(pop, p, ymd(2011, 1, 1), ymd(2012, 7, 1), EpisodeState::EmploymentFpSedentaire, Cents{4'800'000});
+    add_episode(pop, p, ymd(2012, 7, 1), std::nullopt, EpisodeState::EmploymentPrivate, kPrive);
+    voisin();
+    Population r = rejouer(std::move(pop));
+    simuler(r, 2029y, ctx);
+    CHECK(legislation::audit_legislation(r, ctx).empty());
+    const PensionId sre = pension(r, p, Regime::Sre).value();
+    CHECK(r.get<pensions::Start>()[sre] == ymd(2029, 10, 1));
+    CHECK(pension(r, p, Regime::Rg).has_value());
+    CHECK(vaut(r.get<pensions::AmountAtStart>()[sre], cas.attendu));
+    CHECK(r.get<pensions::MinimumAmount>()[sre] == Cents{0});
+}
+
+TEST_CASE("pension publique : traitement moyen, un lot de plusieurs tranches", "[fast][legislation][fonction_publique][omp]") {
+    // Un lot est calculé par tranches de 16 384 lignes : les années de services de la seconde ne
+    // sont pas celles de la première. Trois carrières se suivent en boucle, donc décalées d'une
+    // tranche à l'autre : toutes les lignes d'une carrière doivent avoir la même pension.
+    const NativeTestLegislation loi{
+        legislation::ReformeRg{}, test_hypotheses(), legislation::ReformeAgircArrco{}, legislation::ReformeAspa{},
+        legislation::ReformeFp{.effet_a_partir_du = ymd(2028, 1, 1), .annees_traitement_reference = years{25}}};
+    Population pop{2020y};
+    for (int i = 0; i < 3; ++i) {
+        add_person(pop, add_household(pop), ymd(1966, 6, 15));
+    }
+    const legislation::FamillesRg liens = familles(pop);
+    const legislation::DroitsRgColumns dr{
+        pop.get<droits_rg::Year>(), pop.get<droits_rg::SalairePorteAuCompte>(), pop.get<droits_rg::TrimestresCotises>(),
+        pop.get<droits_rg::TrimestresAssimiles>()};
+    const Date effet = ymd(2030, 1, 1);
+    legislation::LotCarrieresRg carrieres{liens, dr};
+    for (const auto& [i, debut, traitement] : {std::tuple{0U, 1986, 4'000'000}, std::tuple{1U, 1999, 7'000'000},
+                                               std::tuple{2U, 1992, 5'000'000}}) {
+        carrieres.ouvrir(PersonId{i}, effet, {});
+        for (int y = debut; y < 2030; ++y) {
+            carrieres.services(ymd(debut, 1, 1), effet, year{y},
+                               {Cents{traitement + 10'000 * (y - debut)}, Jours{365}, Jours{0}, Trimestres{4}});
+        }
+    }
+    REQUIRE(carrieres.executer(loi.context()).has_value());
+    legislation::LotLiquidationFp lot;
+    constexpr std::size_t kLignes = 40'001;
+    for (std::size_t k = 0; k < kLignes; ++k) {
+        lot.ajouter(carrieres, k % 3, ymd(1966, 6, 15), effet, effet);
+    }
+    REQUIRE(lot.executer(loi.context()).has_value());
+    CHECK(lot.montants(0).total != lot.montants(1).total);
+    CHECK(lot.montants(1).total != lot.montants(2).total);
+    CHECK(lot.montants(0).total != lot.montants(2).total);
+    std::size_t faux = 0;
+    for (std::size_t k = 0; k < kLignes; ++k) {
+        faux += lot.montants(k).total != lot.montants(k % 3).total ? 1U : 0U;
+    }
+    CHECK(faux == 0);
 }
 
 TEST_CASE("pension publique : la catégorie active attend les dix-sept ans révolus au 31 décembre",

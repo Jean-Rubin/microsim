@@ -2,6 +2,8 @@
 
 #include "tranches.hpp"
 
+#include "microsim/calendar.hpp"
+
 #include <cassert>
 #include <span>
 
@@ -23,6 +25,10 @@ void LotLiquidationFp::clear() noexcept {
     jours_derniere_annee_.clear();
     offsets_.assign(1, 0);
     lignes_.clear();
+    offsets_services_.assign(1, 0);
+    annee_services_.clear();
+    traitement_services_.clear();
+    jours_services_.clear();
 }
 
 void LotLiquidationFp::ajouter(const LotCarrieresRg& carrieres, std::size_t i, Date naissance, Date effet,
@@ -47,6 +53,12 @@ void LotLiquidationFp::ajouter(const LotCarrieresRg& carrieres, std::size_t i, D
             lignes_.ajouter(annee, spc, cotises, assimiles, publics);
         });
     offsets_.push_back(static_cast<std::uint32_t>(lignes_.size()));
+    carrieres.pour_chaque_annee_de_services(i, [&](Year annee, Cents traitement, Jours jours) {
+        annee_services_.push_back(annee);
+        traitement_services_.push_back(traitement);
+        jours_services_.push_back(jours);
+    });
+    offsets_services_.push_back(static_cast<std::uint32_t>(annee_services_.size()));
 }
 
 void LotLiquidationFp::ajouter_sans_carriere(PersonId p, Date naissance, Date effet, Jours actifs) {
@@ -64,6 +76,10 @@ void LotLiquidationFp::ajouter_sans_carriere(PersonId p, Date naissance, Date ef
     traitement_.push_back(Cents{0});
     jours_derniere_annee_.push_back(Jours{1});
     offsets_.push_back(static_cast<std::uint32_t>(lignes_.size()));
+    annee_services_.push_back(year_of(effet));
+    traitement_services_.push_back(Cents{0});
+    jours_services_.push_back(Jours{1});
+    offsets_services_.push_back(static_cast<std::uint32_t>(annee_services_.size()));
 }
 
 BatchResult LotLiquidationFp::executer(const ContexteRg& ctx) {
@@ -82,19 +98,26 @@ BatchResult LotLiquidationFp::executer(const ContexteRg& ctx) {
     }
     constexpr std::size_t kTaille = kTrancheCatala;
     offsets_par_tranche(offsets_, kTaille, offsets_tranches_);
+    offsets_par_tranche(offsets_services_, kTaille, offsets_services_tranches_);
     return par_tranches(n, kTaille, [&](std::size_t debut, std::size_t fin) {
         const std::size_t m = fin - debut;
         const auto in = [&](const auto& v) { return std::span{v}.subspan(debut, m); };
         const auto out = [&](auto& v) { return std::span{v}.subspan(debut, m); };
         const std::size_t premiere = offsets_[debut];
         const std::size_t lignes = offsets_[fin] - premiere;
+        const auto offsets = [&](const std::vector<std::uint32_t>& o) {
+            return std::span<const std::uint32_t>{o}.subspan(debut + debut / kTaille, m + 1);
+        };
+        const auto services = [&](const auto& v) {
+            return std::span{v}.subspan(offsets_services_[debut], offsets_services_[fin] - offsets_services_[debut]);
+        };
         return ctx.backend.liquidation_fp(
             LiquidationFpIn{in(person_), in(naissance_), in(effet_), in(deces_), in(cessation_), in(services_),
                             in(actifs_), in(bonification_), in(majoration_), in(enfants_rg_), in(eleves_), in(traitement_),
                             in(jours_derniere_annee_),
-                            lignes_.vue(std::span<const std::uint32_t>{offsets_tranches_}.subspan(
-                                            debut + debut / kTaille, m + 1),
-                                        premiere, lignes)},
+                            lignes_.vue(offsets(offsets_tranches_), premiere, lignes),
+                            TraitementsFp{offsets(offsets_services_tranches_), services(annee_services_),
+                                          services(traitement_services_), services(jours_services_)}},
             LiquidationFpOut{out(statut_), out(ouverture_), out(duree_requise_), out(liquidables_),
                              out(duree_assurance_), out(decote_), out(surcote_), out(pension_), out(base_),
                              out(montant_surcote_), out(base_sans_decote_), out(minimum_garanti_),

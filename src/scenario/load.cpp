@@ -45,7 +45,7 @@ static_assert(fully_described<FertilityParams>() && fully_described<DeparturePar
 static_assert(fully_described<HasardCaleParams>());
 static_assert(fully_described<ThetaBounds>() && fully_described<EngineParams>());
 static_assert(fully_described<legislation::ReformeRg>() && fully_described<legislation::ReformeAgircArrco>() &&
-              fully_described<legislation::ReformeAspa>());
+              fully_described<legislation::ReformeAspa>() && fully_described<legislation::ReformeFp>());
 static_assert(fully_described<RunSection>());
 static_assert(fully_described<LegislationSection>() && fully_described<AlignmentSection>());
 static_assert(fully_described<ChecksSection>() && fully_described<OutputSection>());
@@ -917,6 +917,22 @@ void check_scenario(const Scenario& s, ScenarioErrors& errors) {
     if (as.age && *as.age < legislation::kAgeExamenAspa) {
         err(ScenarioErrorKind::InvalidValue, "legislation.reforme_aspa.age", "au moins 720 mois (60 ans)",
             std::to_string(as.age->count()));
+    }
+    // Réforme de la pension publique (J4, tâche 11) : même règle.
+    const legislation::ReformeFp& fp = s.legislation.reforme_fp;
+    constexpr std::string_view kEffetFp = "legislation.reforme_fp.effet_a_partir_du";
+    constexpr std::string_view kAnneesFp = "legislation.reforme_fp.annees_traitement_reference";
+    if (fp.annees_traitement_reference && !fp.effet_a_partir_du) {
+        err(ScenarioErrorKind::MissingKey, std::string{kEffetFp},
+            "date d'effet de la réforme de la pension publique (obligatoire avec un de ses leviers)");
+    }
+    if (!fp.annees_traitement_reference && fp.effet_a_partir_du) {
+        err(ScenarioErrorKind::MissingKey, std::string{kAnneesFp},
+            "au moins un levier de la pension publique (la date d'effet est donnée seule)");
+    }
+    check_effet(kEffetFp, fp.effet_a_partir_du, "le rejeu liquide les pensions de T0 avec le droit en vigueur");
+    if (const auto n = fp.annees_traitement_reference; n && (n->count() < 1 || n->count() > 100)) {
+        err(ScenarioErrorKind::InvalidValue, std::string{kAnneesFp}, "de 1 à 100 années", std::to_string(n->count()));
     }
     if (s.output.row_group_rows == 0) {
         err(ScenarioErrorKind::InvalidValue, "output.row_group_rows", "au moins 1", "0");

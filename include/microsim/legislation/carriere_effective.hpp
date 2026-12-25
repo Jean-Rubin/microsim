@@ -120,6 +120,14 @@ public:
     void pour_chaque_ligne(std::size_t i, F&& f) const {
         pour_chaque_annee(i, [&](const Annee& a) { f(a.annee, a.spc, a.cotises, a.assimiles, a.autres); });
     }
+    /// Années de services publics de la personne i, par année croissante : f(année, traitement,
+    /// jours).
+    template <class F>
+    void pour_chaque_annee_de_services(std::size_t i, F&& f) const {
+        for (std::size_t k = premiere_fp_[i]; k < fin_fp(i); ++k) {
+            f(annee_fp_[k], traitement_[k], jours_[k]);
+        }
+    }
     /// Ajoute à `liq` les années de la personne i, entre LotLiquidationRg::ouvrir et fermer.
     void verser(std::size_t i, LotLiquidationRg& liq) const {
         pour_chaque_annee(i, [&](const Annee& a) { liq.ligne(a.annee, a.spc, a.cotises, a.assimiles, a.autres); });

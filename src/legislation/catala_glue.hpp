@@ -113,6 +113,11 @@ template <class T>
     return v ? some_contexte(to_catala(*v)) : CATALA_NONE;
 }
 
+/// Nombre d'années, dans une variable Catala entière.
+[[nodiscard]] inline const catala_option* contexte_annees(const std::optional<std::chrono::years>& y) {
+    return y ? some_contexte(to_catala_int(y->count())) : CATALA_NONE;
+}
+
 // --- Conversions depuis Catala ------------------------------------------------------
 
 [[nodiscard]] std::optional<std::int64_t> to_int64(CATALA_INT v);

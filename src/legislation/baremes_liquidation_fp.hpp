@@ -8,6 +8,7 @@
 
 #include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 
 namespace microsim::legislation::detail {
@@ -44,6 +45,19 @@ struct BaremesLiquidationFp {
     const TableCoefficientsRg* table = baremes.table(effet);
     return table == nullptr ? std::nullopt : coefficient(*table, annee);
 }
+
+/// Réforme du traitement de référence : coefficient des salaires de l'année `annee` au régime
+/// général, à la date d'effet ; 1 pour l'année de cette date. `table` : celle de la date
+/// d'effet, nulle si elle manque. Absent : barème manquant.
+[[nodiscard]] inline std::optional<Coefficient> revalorisation_d_une_annee(const TableCoefficientsRg* table,
+                                                                           Year annee, Year annee_effet) noexcept {
+    if (annee == annee_effet) {
+        return Coefficient{1000};
+    }
+    return table == nullptr ? std::nullopt : coefficient(*table, annee);
+}
+
+[[nodiscard]] inline std::int64_t jours_de_l_annee(Year annee) noexcept { return annee.is_leap() ? 366 : 365; }
 
 [[nodiscard]] inline std::optional<BaremesLiquidationFp> baremes_liquidation_fp(const BaremesRg& baremes,
                                                                                 const LiquidationFpIn& in,

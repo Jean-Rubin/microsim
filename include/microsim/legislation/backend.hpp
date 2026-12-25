@@ -302,6 +302,15 @@ struct LiquidationRgOut {
 
 // --- Fonction publique : liquidation -------------------------------------------------
 
+/// Années civiles de services publics d'un lot de personnes, par année croissante : la
+/// personne i occupe les lignes [offsets[i], offsets[i + 1]). Toute personne en a une au moins.
+struct TraitementsFp {
+    std::span<const std::uint32_t> offsets;
+    std::span<const Year> annee;
+    std::span<const Cents> traitement;  ///< perçu dans l'année, sans les primes, nominal
+    std::span<const Jours> jours;       ///< de services dans l'année
+};
+
 /// Une ligne par personne qui a droit à une pension publique (droit_pension_fp), à une date
 /// d'effet (J4, tâche 6). Même règle au SRE et à la CNRACL. Une date d'effet antérieure à
 /// l'ouverture du droit donne DroitNonOuvert, comme au régime général.
@@ -327,6 +336,8 @@ struct LiquidationFpIn {
     /// Durée d'assurance par année : le régime général, et les services publics dans
     /// `trimestres_autres_regimes`. Les salaires ne sont pas lus.
     CarriereRg carriere;
+    /// Lus par la seule réforme du traitement de référence (ReformeFp).
+    TraitementsFp traitements;
 };
 
 struct LiquidationFpOut {
@@ -635,6 +646,24 @@ struct ReformeAgircArrco {
     }
 
     friend bool operator==(const ReformeAgircArrco&, const ReformeAgircArrco&) = default;
+};
+
+/// Leviers propres à la pension publique (J4, tâche 11). Ceux de l'âge légal et de la durée
+/// requise, communs aux régimes de base, sont dans ReformeRg.
+struct ReformeFp {
+    /// Pensions prenant effet à compter de cette date ; sans date, toutes.
+    std::optional<Date> effet_a_partir_du;
+    /// Le traitement de référence devient la moyenne de ces meilleures années, au lieu du
+    /// dernier traitement (L. 15 CPCMR).
+    std::optional<std::chrono::years> annees_traitement_reference;
+
+    /// La réforme du traitement de référence vise une pension prenant effet à la date `effet`.
+    [[nodiscard]] bool traitement_moyen(Date effet) const noexcept {
+        return annees_traitement_reference.value_or(std::chrono::years{0}) >= std::chrono::years{1} &&
+               (!effet_a_partir_du || effet >= *effet_a_partir_du);
+    }
+
+    friend bool operator==(const ReformeFp&, const ReformeFp&) = default;
 };
 
 /// Âge à partir duquel le modèle examine le droit à l'ASPA d'un foyer. Une borne du modèle,

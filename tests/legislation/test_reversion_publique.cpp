@@ -960,6 +960,64 @@ TEST_CASE("réversion publique simulée : limite de la CNRACL",
                   part(moitie_du_traitement, 1'061'364, 1'000'000), 4));
 }
 
+TEST_CASE("réversion publique simulée : traitement moyen de 25 ans, mort sans pension et limite de la CNRACL",
+          "[fast][legislation][fonction_publique][reversion]") {
+    // Réforme en vigueur dès 2010 pour ce test : le rejeu l'applique, en euros constants.
+    const TestLegislation loi{legislation::ReformeRg{}, test_hypotheses(), legislation::ReformeAgircArrco{},
+                              legislation::ReformeAspa{},
+                              legislation::ReformeFp{.effet_a_partir_du = ymd(2010, 1, 1),
+                                                     .annees_traitement_reference = years{25}}};
+    const auto reforme = [&](Taux sre) {
+        ContexteRg c = loi.context();
+        c.parts_fp.sre = sre;
+        return c;
+    };
+    // Agent en poste sans interruption, dont le salaire change le 1er janvier `hausse`.
+    const auto veuve_de = [](Population& pop, Date naissance, Date recrutement, Date hausse, Cents avant, Cents apres,
+                             std::optional<Date> depart, Date deces) {
+        const PersonId p = add_person(pop, add_household(pop), naissance, deces, Sex::Male);
+        add_episode(pop, p, recrutement, hausse, kSedentaire, avant);
+        add_episode(pop, p, hausse, depart.value_or(deces), kSedentaire, apres);
+        if (depart) {
+            add_episode(pop, p, *depart, deces, EpisodeState::Retirement, Cents{0});
+        }
+        const PersonId veuve = conjoint(pop);
+        veuvage(pop, veuve, p, ymd(2003, 6, 1));
+        return std::pair{veuve, p};
+    };
+    SECTION("mort en activité, sans pension") {
+        // En poste du 1/1/1980 au 10/5/2019 : 157 trimestres sur 167. Traitement de 18 000 €,
+        // puis de 27 000 € à partir de 2000 : 20 années, dont 2019 ramenée à une année pleine.
+        //   droit : 27 000 × 75 % × 157 / 167 / 12 = 1 586,45 ; la moitié, 793,23 €
+        //   réforme : (20 × 27 000 + 5 × 18 000) / 25 = 25 200 ; 1 480,69 ; la moitié, 740,34 €
+        for (const bool reformee : {false, true}) {
+            CAPTURE(reformee);
+            Population pop{2020y};
+            const auto [veuve, mari] = veuve_de(pop, ymd(1960, 6, 15), ymd(1980, 1, 1), ymd(2000, 1, 1), k24000,
+                                                Cents{3'600'000}, std::nullopt, ymd(2019, 5, 10));
+            pop = rejouer(std::move(pop), reformee ? reforme(Taux{100'000}) : etat());
+            CHECK_FALSE(ligne(pop, mari, mari, Regime::Sre).has_value());
+            CHECK(proches(reversion(pop, veuve, mari).a_l_effet, Cents{reformee ? 74'034 : 79'323}));
+        }
+    }
+    SECTION("limite de la CNRACL") {
+        // Pension portée au minimum garanti, au-dessus du traitement : la réversion est la moitié
+        // du traitement de référence. 20 % de primes : 9 600 € de traitement, puis 12 800 € de
+        // 1996 à 2015, 20 années.
+        //   droit : 12 800 / 24 = 533,33 €
+        //   réforme : (20 × 12 800 + 5 × 9 600) / 25 = 12 160 ; 506,67 €
+        for (const bool reformee : {false, true}) {
+            CAPTURE(reformee);
+            Population pop{2020y};
+            const auto [veuve, mari] = veuve_de(pop, ymd(1950, 6, 15), ymd(1970, 7, 1), ymd(1996, 1, 1),
+                                                Cents{1'200'000}, Cents{1'600'000}, ymd(2015, 7, 1), ymd(2019, 5, 10));
+            pop = rejouer(std::move(pop), reformee ? reforme(Taux{0}) : etat(Regime::Cnracl));
+            CHECK(pension_de(pop, mari, Regime::Cnracl) > Cents{110'000});
+            CHECK(proches(reversion(pop, veuve, mari, Regime::Cnracl).a_l_effet, Cents{reformee ? 50'667 : 53'333}, 2));
+        }
+    }
+}
+
 TEST_CASE("réversion publique simulée : l'audit et les invariants détectent une ligne altérée",
           "[fast][legislation][fonction_publique][reversion][audit]") {
     Population pop{2020y};

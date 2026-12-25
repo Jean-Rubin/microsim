@@ -64,6 +64,12 @@ private:
     std::vector<std::uint32_t> offsets_{0};
     std::vector<std::uint32_t> offsets_tranches_;
     LignesCarriere lignes_;
+    // Années de services : TraitementsFp.
+    std::vector<std::uint32_t> offsets_services_{0};
+    std::vector<std::uint32_t> offsets_services_tranches_;
+    std::vector<Year> annee_services_;
+    std::vector<Cents> traitement_services_;
+    std::vector<Jours> jours_services_;
 
     std::vector<StatutLiquidation> statut_;
     std::vector<Date> ouverture_;

@@ -58,9 +58,9 @@ public:
     explicit BasicTestLegislation(legislation::ReformeRg reforme = {},
                                   const macro::HypothesesMacro& hypotheses = test_hypotheses(),
                                   legislation::ReformeAgircArrco reforme_aa = {},
-                                  legislation::ReformeAspa reforme_aspa = {})
+                                  legislation::ReformeAspa reforme_aspa = {}, legislation::ReformeFp reforme_fp = {})
         : indices_{hypotheses, Year{1900}, Year{2100}},
-          backend_{baremes(indices_), std::move(reforme), reforme_aa, reforme_aspa},
+          backend_{baremes(indices_), std::move(reforme), reforme_aa, reforme_aspa, reforme_fp},
           ctx_{legislation::LegislationBackendRef{backend_}, &indices_, test_parts_fp()} {}
     BasicTestLegislation(const BasicTestLegislation&) = delete;
     BasicTestLegislation& operator=(const BasicTestLegislation&) = delete;

@@ -13,12 +13,6 @@ namespace detail {
 
 // --- Acquisition --------------------------------------------------------------------
 
-namespace {
-const catala_option* contexte_annees(const std::optional<std::chrono::years>& y) {
-    return y ? some_contexte(to_catala_int(y->count())) : CATALA_NONE;
-}
-}  // namespace
-
 void acquisition_entree(const AcquisitionBatch& b, std::size_t i, RgAcquisition__AcquisitionAnnuelle_in& in) {
     in.RgAcquisition__salaire_annuel_in = to_catala(b.in->salaire_annuel[i]);
     in.RgAcquisition__jours_chomage_indemnise_in = to_catala(b.in->jours_chomage_indemnise[i]);

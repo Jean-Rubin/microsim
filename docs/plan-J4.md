@@ -351,10 +351,71 @@ Les tâches 1 et 2 sont indépendantes. 7, 8 et 9 modifient `module_rg.cpp` : l'
     - **Pour la tâche 12** : relire la circulaire CNAV sur les réversions publiques ouvertes le même jour ; majoration de 11,1 % sans les réversions Agirc-Arrco dans son plafond (EAD-024).
     - **Vérification** : 42 défauts volontaires en C++ (23 sur les ressources et la divergence, 19 sur les sorties), tous détectés, dont un après l'ajout d'une vérification. dev 451/451, tsan 403/403, release 453/453, Catala 121/121 dans les deux modes ; clang 19 (`dev`) : tests rapides. CI : non lancée.
 
-- [ ] **11. Contrefactuel : traitement de référence**
+- [x] **11. Contrefactuel : traitement de référence**
   - Levier `contexte` en Catala : moyenne des 25 meilleures années de traitement revalorisées, pour les pensions publiques prenant effet à compter du 1/1/2028. Scénario `scenarios/fp_traitement_reference.toml`, sur le modèle de `mico_releve.toml`.
   - `ReformScope` (`include/microsim/output/paired.hpp`) : concernés = pensions publiques à partir de 2028 ; liés par minimum contributif, réversion et ASPA.
   - *Fin* : R = 16 réplications ; dates de départ identiques ; écart nul hors concernés et liés ; gagnants et perdants par génération et par sexe, polypensionnés à part, minimum garanti isolé.
+  - Notes de réalisation :
+    - **Portée** : la population est synthétique. Ces résultats valident la chaîne, ils ne chiffrent pas la réforme.
+    - **Définition** (aucun texte ne la donne) : traitement de chaque année civile de services, sans primes, **ramené à une année pleine**, revalorisé sur les prix avec les coefficients des salaires du régime général, arrondi au centime ; moyenne des 25 plus élevés. Avec moins de 25 années : moyenne de toutes, sans année à zéro. La durée incomplète compte déjà dans le pourcentage de liquidation.
+    - **Portée du levier** : il remplace le traitement de L. 15 partout où la règle le lit, donc aussi la pension du **défunt mort sans pension** (date d'effet : celle de la réversion), la limite de la pension majorée pour enfants (L. 18) et celle de la réversion CNRACL. Inchangés : âges, durées, décote, surcote, minimum garanti, RAFP.
+    - **Clés** : `legislation.reforme_fp.annees_traitement_reference` et `effet_a_partir_du`, obligatoires ensemble.
+    - **`ReformScope`** : `publique_from`. *Concerné* : pension publique propre à compter de 2028 dans la référence. Son minimum contributif est celui de la même personne : il compte chez le concerné et ne lie personne. *Liés* : ex-époux d'un défunt concerné, ou mort sans pension avec une réversion due à compter de 2028 ; bénéficiaire d'une réversion RG dont le partenaire est concerné ; ASPA au second degré, datée de l'effet de la pension.
+    - **Dates de départ** : aucun module de départ ne lit de montant (statut, décote et surcote seulement). Preuve : populations identiques au bit près jusqu'à fin 2027, départs planifiés pour 2028 compris, puis épisodes, droits, départs, effets de toutes les pensions (hors réversion RG) et rentes RAFP identiques pour chaque personne, avec `TauxPlein` et avec `HasardCale`.
+    - **Critère de fin** : `./build/release/microsim compare scenarios/reference.toml scenarios/fp_traitement_reference.toml --set run.replications=16 --set checks.audit='"yearly"'`, 2 820 foyers comme en J3, Catala, 4 threads : 5 min 06 s, pic 1,7 Gio, 130 Mo sur disque.
+      - Audit par recalcul sans écart dans les deux scénarios et les 16 réplications ; `other` = 0 ; aucune date de départ ni d'effet RG changée.
+      - 217 247 personnes : 46 589 concernées (21,4 %) ; 12 530 liées sans l'être, dont 2 607 changent ; **les 158 128 autres ont un écart strictement nul**.
+    - **Écarts cumulés 2020-2070** (€ de 2020 par personne, ± erreur type sur 16 réplications ; « réversions » : publiques et RG) :
+
+      | Générations | Sexe | concernées | gagnantes | perdantes | pension publique | réversions publiques | réversion RG | gain net |
+      | :- | :- | -: | -: | -: | -: | -: | -: | -: |
+      | 1950-1959 | F | 0 % | 0,5 % | 0,4 % | 0 | +44 | +1 | +45 ± 19 |
+      | | H | 0 % | 0,2 % | 0,3 % | 0 | +2 | +2 | +3 ± 11 |
+      | 1960-1969 | F | 39,5 % | 7,8 % | 17,0 % | −1 376 | −44 | +98 | −1 320 ± 206 |
+      | | H | 38,3 % | 6,5 % | 14,6 % | −1 244 | −27 | +71 | −1 197 ± 187 |
+      | 1970-1979 | F | 61,7 % | 11,7 % | 31,1 % | −3 242 | −83 | +57 | −3 246 ± 378 |
+      | | H | 55,6 % | 9,7 % | 24,4 % | −2 122 | −94 | +98 | −2 119 ± 225 |
+      | 1980-1989 | F | 66,3 % | 11,7 % | 38,7 % | −5 309 | −420 | +357 | −5 334 ± 353 |
+      | | H | 58,7 % | 9,6 % | 31,3 % | −3 621 | −247 | +112 | −3 746 ± 298 |
+      | 1990-1999 | F | 71,6 % | 12,1 % | 43,7 % | −4 106 | −339 | +155 | −4 256 ± 241 |
+      | | H | 63,9 % | 10,4 % | 36,8 % | −2 897 | −113 | +88 | −2 899 ± 135 |
+      | 2000-2009 | F | 45,2 % | 7,9 % | 27,5 % | −919 | −23 | +28 | −907 ± 89 |
+      | | H | 39,6 % | 5,7 % | 22,4 % | −738 | −24 | +5 | −752 ± 97 |
+      | **Ensemble** | | 21,4 % | 3,7 % | 11,3 % | −1 045 ± 40 | −56 ± 8 | +44 ± 4 | **−1 051 ± 42** |
+
+      La baisse des ressources relève la réversion RG et, pour 701 concernés, change le minimum contributif : +5 € ± 1 en moyenne. L'ASPA : +1 €. Générations postérieures à 1990 : retraite tronquée par l'horizon.
+    - **Polypensionnés** (concernés ayant une pension RG, 95 % d'entre eux) : 15,0 % gagnent, 49,1 % perdent, gain net −4 845 € ± 182 (femmes −5 455 ± 187, hommes −4 160 ± 239) :
+
+      | Générations | F | H |
+      | :- | -: | -: |
+      | 1960-1969 | −3 856 ± 502 | −3 164 ± 472 |
+      | 1970-1979 | −5 693 ± 518 | −3 753 ± 364 |
+      | 1980-1989 | −7 781 ± 481 | −5 840 ± 478 |
+      | 1990-1999 | −5 447 ± 288 | −4 535 ± 248 |
+      | 2000-2009 | −1 787 ± 193 | −1 704 ± 241 |
+
+      Concernés sans pension RG (2 133) : 26 % gagnent, 53 % perdent, −5 021 € ± 1 125.
+    - **Minimum garanti isolé** (pension mensuelle à l'effet, concernés) : 13,5 % gagnent, 46,7 % perdent, 39,8 % ne changent pas ; −33,3 € ± 1,1 par mois en moyenne. Hors minimum garanti, 68,4 % perdraient. Il efface **31,8 % ± 0,3** de ces pertes, en réduit 9,6 %, et amortit **23,5 % ± 0,3** de leur montant (112 € par mois avant, 85 € après). Il annule aussi 45 % des gains. Il porte 40 % des pensions dans la référence, 43 % sous la réforme : cette part élevée vient de la population fictive.
+    - **Biais** : sans avancement dans les carrières du modèle, les pertes sont sans doute sous-estimées (EAD-042).
+    - **Deux effets inattendus, vérifiés** : la réforme abaisse aussi la limite L. 18, donc parfois le complément du minimum garanti d'une famille nombreuse. Une pension avec surcote qui passe au minimum garanti peut baisser et réduire le minimum contributif (9 cas sur 701) : le plafond ne déduit la surcote que hors minimum garanti (tâche 8).
+    - **De bout en bout, une trajectoire lue** (réplication 0, personne 8561, née le 30/12/1977, CNRACL, catégorie active, services du 2/4/2006 au 10/6/2025, 77 trimestres liquidables sur 172, puis salariée du privé) :
+
+      | Date | Événement | Référence | Réforme |
+      | :- | :- | -: | -: |
+      | 1/1/2040, 62 ans | départ et pension CNRACL ; elle pouvait partir à 59 ans, `TauxPlein` attend l'annulation de la décote des actifs | 1 854,41 € | 1 186,72 €, dont 8,17 € de minimum garanti |
+      | 1/1/2042, 64 ans | RAFP à l'âge légal : 8 564,15 points, coefficient 1,08, rente | 57,69 € | 57,69 € |
+      | 1/1/2045, 67 ans | régime général au taux plein, et Agirc-Arrco | 1 054,82 € et 1 094,33 € | identiques |
+      | 28/4/2058 | décès, marié depuis 2004 ; réversions au 1/5/2058 : CNRACL | 1 278,31 € | 818,05 € |
+      | | réversion RAFP, moitié des points, en capital | 5 889,64 € | 5 889,64 € |
+      | | réversion RG, sous condition de ressources | 439,18 € | 718,28 € (entière) |
+      | | réversion Agirc-Arrco, 60 % des points | 807,34 € | 807,34 € |
+
+      Pension publique refaite à la main : dernier traitement 66 277,05 € × 75 % × 77 / 172 / 12 = 1 854,41 € ; moyenne de ses 20 années 42 121,69 €, soit 1 178,55 € plus le minimum garanti. En attendant sa pension RG, elle reçoit l'ASPA en 2044, dès 2043 sous la réforme (EAD-039).
+    - **Sorties de la référence** : golden inchangé, sauf la section `legislation.reforme_fp` ajoutée au schéma (`scenario-defaut.toml`) ; à 10⁵ personnes, tables Parquet identiques à l'octet à celles du binaire d'avant la tâche, même hash de scénario.
+    - **Coût** : simulation 12,37 s (12,32 à 12,59), contre 12,32 s (12,29 à 12,35) avant la tâche, en alternance, 5 répétitions, même protocole que la tâche 1 ; rejeu 3,93 s contre 3,92 s. **Marge : 2,6 s.**
+    - **Runtime Catala** : une assertion en échec qui lit au moins deux variables écrit à une adresse non alignée en les imprimant (`catala_runtime.c`, 1.3.2) ; UBSan arrête le programme. L'assertion de la réforme n'en lit donc qu'une. D'autres assertions plus anciennes en lisent plusieurs : à signaler en amont.
+    - **Pour la tâche 12** : à la campagne `j4`, ajouter la pension publique sous réforme ; le tableau des années n'est converti en Catala que si le levier agit.
+    - **Vérification** : 40 défauts volontaires (7 en Catala, 33 en C++), tous détectés, dont 4 après l'ajout d'une vérification (lot de plusieurs tranches, date du lien ASPA, transmission du levier par `compare`). Différentiel natif = Catala exact sur 20 000 tirages, levier compris, et sur la simulation complète. dev 462/462, tsan 409/409, release 464/464, Catala 122/122 dans les deux modes ; clang 19 (`dev` et `release`) : 439 tests rapides. CI : non lancée.
 
 - [ ] **12. Mesures et clôture**
   - Campagne `scripts/bench-catala.sh j4`, `mesures-catala-J4.md`, critères de J1 réappliqués. S'ils sont franchis : natif pour la famille la plus coûteuse, avec différentiel exact.

@@ -3,7 +3,7 @@
 //
 // Entrées aléatoires, avec les barèmes publiés : naissances et effets quelconques, catégories
 // des deux côtés du seuil de 17 ans, carrières de un ou plusieurs régimes, enfants, leviers de
-// réforme. Une ligne sur dix sort du domaine ordinaire (valeurs négatives ou démesurées, effet
+// réforme, traitement de référence compris (ReformeFp). Une ligne sur dix sort du domaine ordinaire (valeurs négatives ou démesurées, effet
 // hors du 1er du mois) et passe par le repli. Les cas types passent aussi par les deux backends
 // (test_liquidation_fp.cpp), et la simulation complète (test_native_backend.cpp).
 
@@ -72,10 +72,15 @@ struct Lot {
     std::vector<Year> annee;
     std::vector<Cents> salaire;
     std::vector<Trimestres> cotises, assimiles, services;
+    std::vector<std::uint32_t> offsets_services{0};
+    std::vector<Year> annee_services;
+    std::vector<Cents> traitement_services;
+    std::vector<Jours> jours_services;
 
     [[nodiscard]] LiquidationFpIn in() const {
         return {person, naissance, effet, deces, cessation, jours, actifs, bonification, majoration, enfants_rg, eleves,
-                traitement, derniere, CarriereRg{offsets, annee, salaire, cotises, assimiles, services}};
+                traitement, derniere, CarriereRg{offsets, annee, salaire, cotises, assimiles, services},
+                TraitementsFp{offsets_services, annee_services, traitement_services, jours_services}};
     }
 };
 
@@ -160,6 +165,16 @@ ReformeRg leviers_quelconques() {
     return r;
 }
 
+/// Réforme du traitement de référence, présente trois fois sur quatre.
+ReformeFp leviers_fp_quelconques() {
+    ReformeFp r;
+    if (*rc::gen::inRange(0, 4) != 0) {
+        r.annees_traitement_reference = std::chrono::years{*rc::gen::element(0, 1, 3, 10, 25, 25, 25, 60)};
+    }
+    r.effet_a_partir_du = parfois<Date>(rc::gen::map(rc::gen::inRange(2010, 2050), [](int y) { return date(y, 1, 1); }));
+    return r;
+}
+
 enum class Tirage : bool {
     Quelconque,
     ProcheDuMinimum,  ///< traitement modeste, durée souvent suffisante, services de 0 à 49 ans
@@ -234,6 +249,34 @@ Lot lot_quelconque(Tirage tirage = Tirage::Quelconque) {
             lot.assimiles.push_back(Trimestres{*rc::gen::inRange(0, 4) == 0 ? *rc::gen::inRange(0, 5) : 0});
         }
         lot.offsets.push_back(static_cast<std::uint32_t>(lot.annee.size()));
+
+        // Traitement de chaque année de services : autour du dernier, souvent égal ; année
+        // incomplète une fois sur quatre. Une ligne sur vingt a une année hors du domaine.
+        const std::int64_t dernier = std::clamp<std::int64_t>(lot.traitement.back().value(), 0, 100'000'000);
+        for (int a = debut; a <= fin; ++a) {
+            const std::int32_t annee_pleine = a == fin ? jours_annee : Year{a}.is_leap() ? 366 : 365;
+            const std::int32_t j = *rc::gen::inRange(0, 4) == 0 ? *rc::gen::inRange(1, annee_pleine + 1) : annee_pleine;
+            const std::int64_t taux = *rc::gen::element<std::int64_t>(100, 100, *rc::gen::inRange(20, 200));
+            lot.annee_services.push_back(Year{a});
+            lot.traitement_services.push_back(Cents{dernier * taux / 100 * j / annee_pleine});
+            lot.jours_services.push_back(Jours{j});
+        }
+        if (*rc::gen::inRange(0, 20) == 0) {
+            switch (*rc::gen::inRange(0, 3)) {
+                case 0: lot.jours_services.back() = Jours{*rc::gen::element(0, -3, 367)}; break;
+                case 1:
+                    lot.traitement_services.back() = Cents{*rc::gen::element<std::int64_t>(-1'000, 90'000'000'000'000)};
+                    break;
+                default: {
+                    // Aucune année de services : refusée par la réforme, ignorée sans elle.
+                    const std::size_t n_avant = lot.offsets_services.back();
+                    lot.annee_services.resize(n_avant, Year{0});
+                    lot.traitement_services.resize(n_avant);
+                    lot.jours_services.resize(n_avant);
+                }
+            }
+        }
+        lot.offsets_services.push_back(static_cast<std::uint32_t>(lot.annee_services.size()));
     }
     return lot;
 }
@@ -250,11 +293,15 @@ TEST_CASE("backend natif : pension publique = Catala, entrées et leviers aléat
     std::size_t surcotes = 0;
     std::size_t reduits = 0;  // pension majorée ramenée au traitement
     std::size_t morts = 0;    // dont l'âge, vivants, n'aurait pas ouvert le droit
+    std::size_t moyennes = 0;        // traitement moyen, sur toutes les années de services
+    std::size_t moyennes_25 = 0;     // ou sur une partie d'entre elles
+    std::size_t moyennes_reduites = 0;  // et pension majorée ramenée à cette moyenne
     const bool ok = rc::check("NativeBackend::liquidation_fp = CatalaBackend::liquidation_fp", [&] {
         const ReformeRg reforme = leviers_quelconques();
+        const ReformeFp reforme_fp = leviers_fp_quelconques();
         const Lot lot = lot_quelconque();
-        const Sorties c = liquide(CatalaBackend{baremes(), reforme}, lot);
-        const Sorties n = liquide(NativeBackend{baremes(), reforme}, lot);
+        const Sorties c = liquide(CatalaBackend{baremes(), reforme, {}, {}, reforme_fp}, lot);
+        const Sorties n = liquide(NativeBackend{baremes(), reforme, {}, {}, reforme_fp}, lot);
         const std::string diff = compare(lot, c, n);
         if (!diff.empty()) {
             RC_FAIL(diff);
@@ -270,12 +317,20 @@ TEST_CASE("backend natif : pension publique = Catala, entrées et leviers aléat
             fermes += ouvert ? 0U : 1U;
             decotes += ouvert && c.decote[i] > Trimestres{0} ? 1U : 0U;
             surcotes += c.surcote[i] > Trimestres{0} ? 1U : 0U;
-            reduits += ouvert && c.decote[i] == Trimestres{0} && c.base[i] < c.sans_decote[i] ? 1U : 0U;
+            const bool reduit = ouvert && c.decote[i] == Trimestres{0} && c.base[i] < c.sans_decote[i];
+            reduits += reduit ? 1U : 0U;
+            if (ouvert && reforme_fp.traitement_moyen(lot.effet[i])) {
+                const auto annees = static_cast<int>(lot.offsets_services[i + 1] - lot.offsets_services[i]);
+                (annees > reforme_fp.annees_traitement_reference->count() ? moyennes_25 : moyennes) += 1U;
+                moyennes_reduites += reduit ? 1U : 0U;
+            }
         }
     });
     CHECK(ok);
     INFO(ouverts << " ouverts, " << fermes << " fermés, " << echecs << " échecs, " << decotes << " décotes, "
-                 << surcotes << " surcotes, " << reduits << " réduites au traitement");
+                 << surcotes << " surcotes, " << reduits << " réduites au traitement ; traitement moyen : " << moyennes
+                 << " sur toutes les années, " << moyennes_25 << " sur les meilleures, " << moyennes_reduites
+                 << " réduites");
     CHECK(ouverts > 0);
     CHECK(fermes > 0);
     CHECK(echecs > 0);
@@ -283,6 +338,9 @@ TEST_CASE("backend natif : pension publique = Catala, entrées et leviers aléat
     CHECK(surcotes > 0);
     CHECK(reduits > 0);
     CHECK(morts > 0);
+    CHECK(moyennes > 0);
+    CHECK(moyennes_25 > 0);
+    CHECK(moyennes_reduites > 0);
 }
 
 TEST_CASE("backend natif : minimum garanti = Catala, pensions proches du minimum",
@@ -298,9 +356,10 @@ TEST_CASE("backend natif : minimum garanti = Catala, pensions proches du minimum
     std::size_t portes_et_reduits = 0;
     const bool ok = rc::check("NativeBackend::liquidation_fp = CatalaBackend::liquidation_fp, minimum garanti", [&] {
         const ReformeRg reforme = leviers_quelconques();
+        const ReformeFp reforme_fp = leviers_fp_quelconques();
         const Lot lot = lot_quelconque(Tirage::ProcheDuMinimum);
-        const Sorties c = liquide(CatalaBackend{baremes(), reforme}, lot);
-        const std::string diff = compare(lot, c, liquide(NativeBackend{baremes(), reforme}, lot));
+        const Sorties c = liquide(CatalaBackend{baremes(), reforme, {}, {}, reforme_fp}, lot);
+        const std::string diff = compare(lot, c, liquide(NativeBackend{baremes(), reforme, {}, {}, reforme_fp}, lot));
         if (!diff.empty()) {
             RC_FAIL(diff);
         }

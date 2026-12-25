@@ -484,6 +484,52 @@ TEST_CASE("compare : scénario « minimum contributif relevé » livré, départ
     CHECK(integer(r.manifest, "paired[0].diagnostics.legislation_only") > 0);
 }
 
+TEST_CASE("compare : scénario « traitement de référence » livré, départs inchangés", "[fast][app][paired][omp][fp]") {
+    // Les deux backends donnent les mêmes diagnostics. Aucune personne visée par la réforme
+    // n'est absente du champ : hors concernés et liés, tous les écarts sont nuls.
+    const TempDir dir;
+    const fs::path scenarios = fs::path{MICROSIM_TESTS_DIR}.parent_path() / "scenarios";
+    for (const std::string backend : {"catala", "native"}) {
+        CAPTURE(backend);
+        std::ostringstream o;
+        std::ostringstream e;
+        const app::RunResult r = app::compare(
+            app::CompareRequest{scenarios / "reference.toml", scenarios / "fp_traitement_reference.toml",
+                                {"run.households=60", "run.last_year=2032", "legislation.backend=\"" + backend + "\""},
+                                dir.path() / backend, 4},
+            o, e);
+        INFO(e.str());
+        REQUIRE(r.code == app::ExitCode::Ok);
+        CHECK(integer(r.manifest, "paired[0].diagnostics.other") == 0);
+        CHECK(integer(r.manifest, "paired[0].diagnostics.at_reference_departure") == 0);
+        CHECK(integer(r.manifest, "paired[0].diagnostics.legislation_only") > 0);
+
+        const auto ind = output::read_parquet(r.run_dir / "paired/individuals.parquet");
+        REQUIRE(ind.has_value());
+        const auto column = [&](std::string_view name) -> const output::ColumnData& {
+            const auto it = std::ranges::find_if(ind->table.columns, [&](const auto& c) { return c.name == name; });
+            REQUIRE(it != ind->table.columns.end());
+            return *it;
+        };
+        const auto& concerned = std::get<output::Int32Data>(column("concerned").values).v;
+        const auto& linked = std::get<output::Int32Data>(column("linked").values).v;
+        const auto& sre = std::get<output::Int64Data>(column("delta_sre_pension_cumul").values).v;
+        const auto& cnracl = std::get<output::Int64Data>(column("delta_cnracl_pension_cumul").values).v;
+        const auto& total = std::get<output::Int64Data>(column("delta_total_cumul").values).v;
+        std::size_t vises = 0;
+        std::size_t changes = 0;
+        for (std::size_t i = 0; i < ind->table.rows(); ++i) {
+            CHECK((concerned[i] == 1 || (sre[i] == 0 && cnracl[i] == 0)));
+            CHECK((concerned[i] == 1 || linked[i] == 1 || total[i] == 0));
+            vises += concerned[i] == 1 ? 1U : 0U;
+            changes += sre[i] != 0 || cnracl[i] != 0 ? 1U : 0U;
+        }
+        CHECK(vises > 0);
+        CHECK(vises < ind->table.rows());
+        CHECK(changes > 0);
+    }
+}
+
 TEST_CASE("compare : codes de retour", "[fast][app]") {
     const TempDir dir;
     const auto ref = dir.write("ref.toml", small_reference());
@@ -504,6 +550,7 @@ TEST_CASE("compare : codes de retour", "[fast][app]") {
               std::vector<std::string>{"legislation.reforme_rgx"});
         CHECK(app::forbidden_differences("legislation.reforme_aspa.x = 1\n", "legislation.reforme_agirc_arrco.y = 1\n")
                   .empty());
+        CHECK(app::forbidden_differences("", "legislation.reforme_fp.annees_traitement_reference = 25\n").empty());
     }
     SECTION("même nom") {
         const auto reform = dir.write("aod.toml", small_reform());

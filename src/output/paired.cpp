@@ -513,7 +513,7 @@ void PensionCumul::after_year(const Population& pop, Year y) {
 // --- Champ de la réforme --------------------------------------------------------------
 
 ReformScope reform_scope(const legislation::ReformeRg& reform, const legislation::ReformeAgircArrco& agirc_arrco,
-                         const legislation::ReformeAspa& aspa) {
+                         const legislation::ReformeAspa& aspa, const legislation::ReformeFp& publique) {
     ReformScope scope;
     // Date avant laquelle rien ne change : la plus ancienne des dates d'effet.
     const auto effet = [&](std::optional<Date> d) {
@@ -561,6 +561,10 @@ ReformScope reform_scope(const legislation::ReformeRg& reform, const legislation
         scope.aspa_from = aspa.effet_a_partir_du.value_or(kToujours);
         effet(scope.aspa_from);
     }
+    if (publique != legislation::ReformeFp{}) {
+        scope.publique_from = publique.effet_a_partir_du.value_or(kToujours);
+        effet(scope.publique_from);
+    }
     return scope;
 }
 
@@ -584,7 +588,8 @@ Champ champ(const Population& ref, const ReformScope& scope) {
     const auto birth = ref.get<persons::BirthDate>();
     const auto death = ref.get<persons::DeathDate>();
 
-    // Visés par la pension propre : âge ou montant (`born_from`), minimum (`pension_from`).
+    // Visés par la pension propre : âge ou montant (`born_from`), minimum (`pension_from`), puis,
+    // plus bas, pension publique (`publique_from`).
     const auto ne_apres = [&](PersonId p) { return scope.born_from && birth[p] >= *scope.born_from; };
     std::vector<unsigned char> propre(n, 0);
     for (std::size_t i = 0; i < n; ++i) {
@@ -601,8 +606,6 @@ Champ champ(const Population& ref, const ReformScope& scope) {
             }
         }
     }
-    c.concerned = propre;
-
     // Premier jour où les pensions de chacun, réversions comprises, peuvent changer. Une
     // réversion n'existe pas avant le mois qui suit le décès : le défunt n'en dépend pas.
     const Date effet_reforme = scope.effect_from.value_or(kToujours);
@@ -612,6 +615,30 @@ Champ champ(const Population& ref, const ReformScope& scope) {
             change_depuis[i] = effet_reforme;
         }
     }
+
+    // Visés par la pension publique, à partir de son effet. `transmet` : défunts dont la
+    // réversion publique change aussi, pension propre ou mort sans pension.
+    std::vector<unsigned char> transmet(n, 0);
+    if (scope.publique_from) {
+        for (const PersonId p : ref.get<droits_fp::Person>()) {
+            transmet[p.value()] = death[p] && first_of_month_plus(*death[p], std::chrono::months{1}) >= *scope.publique_from;
+        }
+        for (const PensionId r : ref.table<Pensions>().row_ids()) {
+            if (!is_public_base(ref.get<pensions::Regime>()[r]) ||
+                ref.get<pensions::Kind>()[r] != PensionKind::DroitPropre) {
+                continue;
+            }
+            const std::size_t i = ref.get<pensions::Person>()[r].value();
+            const Date debut = ref.get<pensions::Start>()[r];
+            const bool visee = debut >= *scope.publique_from;
+            transmet[i] = visee;
+            if (visee) {
+                propre[i] = 1;
+                change_depuis[i] = std::min(change_depuis[i], std::max(effet_reforme, debut));
+            }
+        }
+    }
+    c.concerned = propre;
 
     // L'ASPA est calculée chaque 1er janvier, de T0 à la fin de la dernière année simulée.
     const Date dernier_examen = first_day_of(ref.first_unsimulated_year());
@@ -660,7 +687,7 @@ Champ champ(const Population& ref, const ReformScope& scope) {
             continue;
         }
         for (const auto& [p, q] : {std::pair{a[u], b[u]}, std::pair{b[u], a[u]}}) {
-            if (!death[q] || !ne_apres(q)) {
+            if (!death[q] || (!ne_apres(q) && transmet[q.value()] == 0)) {
                 continue;
             }
             const Date premier_effet = first_of_month_plus(*death[q], std::chrono::months{1});

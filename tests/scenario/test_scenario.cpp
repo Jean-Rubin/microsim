@@ -83,6 +83,7 @@ TEST_CASE("descripteurs : chaque membre de chaque structure est décrit", "[fast
     STATIC_CHECK(scenario::detail::aggregate_field_count<legislation::ReformeRg>() == 35);  // tout en std::optional
     STATIC_CHECK(scenario::detail::aggregate_field_count<legislation::ReformeAgircArrco>() == 6);
     STATIC_CHECK(scenario::detail::aggregate_field_count<legislation::ReformeAspa>() == 4);
+    STATIC_CHECK(scenario::detail::aggregate_field_count<legislation::ReformeFp>() == 2);
     STATIC_CHECK(fully_described<Scenario>());
     STATIC_CHECK(fully_described<EngineParams>());
     STATIC_CHECK(fully_described<SyntheticParams>());
@@ -410,6 +411,38 @@ TEST_CASE("réforme de l'Agirc-Arrco : leviers et date d'effet (J3, tâche 6)", 
                     kPrefixe + "coefficient_valeur_service"));
     CHECK(has_error(resolve_err(f, {kPrefixe + "coefficient_valeur_achat=0", kEffetKey + "=2028-01-01"}),
                     ScenarioErrorKind::InvalidValue, kPrefixe + "coefficient_valeur_achat"));
+}
+
+TEST_CASE("réforme de la pension publique : levier et date d'effet (J4, tâche 11)", "[fast][scenario]") {
+    const TempDir dir;
+    const auto f = dir.write("s.toml", "name = \"x\"\n" + required_keys());
+    const std::string kPrefixe = "legislation.reforme_fp.";
+    const std::string kEffetKey = kPrefixe + "effet_a_partir_du";
+    const std::string kAnneesKey = kPrefixe + "annees_traitement_reference";
+    const std::string kEn2028 = kEffetKey + "=2028-01-01";
+
+    CHECK(resolve_ok(f).scenario.legislation.reforme_fp == legislation::ReformeFp{});
+    const auto ok = resolve_ok(f, {kAnneesKey + "=25", kEn2028});
+    const legislation::ReformeFp& r = ok.scenario.legislation.reforme_fp;
+    CHECK(r.annees_traitement_reference == std::chrono::years{25});
+    CHECK(r.effet_a_partir_du == Date{std::chrono::year{2028} / std::chrono::January / 1});
+
+    // L'un ne va pas sans l'autre.
+    CHECK(has_error(resolve_err(f, {kAnneesKey + "=25"}), ScenarioErrorKind::MissingKey, kEffetKey));
+    CHECK(has_error(resolve_err(f, {kEn2028}), ScenarioErrorKind::MissingKey, kAnneesKey));
+    // Un 1er janvier, après T0.
+    for (const char* date : {"2028-07-01", "2020-01-01"}) {
+        CAPTURE(date);
+        CHECK(has_error(resolve_err(f, {kAnneesKey + "=25", kEffetKey + "=" + date}), ScenarioErrorKind::InvalidValue,
+                        kEffetKey));
+    }
+    static_cast<void>(resolve_ok(f, {kAnneesKey + "=1", kEffetKey + "=2021-01-01"}));  // REQUIRE interne
+    static_cast<void>(resolve_ok(f, {kAnneesKey + "=100", kEn2028}));
+    for (const char* annees : {"0", "-1", "101"}) {
+        CAPTURE(annees);
+        CHECK(has_error(resolve_err(f, {kAnneesKey + "=" + annees, kEn2028}), ScenarioErrorKind::InvalidValue,
+                        kAnneesKey));
+    }
 }
 
 TEST_CASE("réforme de l'ASPA : leviers et date d'effet (J3, tâche 10)", "[fast][scenario]") {

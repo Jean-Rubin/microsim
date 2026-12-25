@@ -38,7 +38,7 @@ public:
     /// Barèmes de [first + 1, last] (les indices doivent couvrir l'année précédente).
     std::expected<void, std::string> build(const legislation::BaremesRg& publies, legislation::ReformeRg reforme,
                                            legislation::ReformeAgircArrco reforme_aa,
-                                           legislation::ReformeAspa reforme_aspa,
+                                           legislation::ReformeAspa reforme_aspa, legislation::ReformeFp reforme_fp,
                                            const legislation::PartsFp& parts_fp, scenario::BackendKind kind);
 
     [[nodiscard]] const legislation::ContexteRg& context() const noexcept { return *ctx_; }

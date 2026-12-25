@@ -15,11 +15,12 @@ namespace microsim::legislation {
 class CatalaBackend {
 public:
     explicit CatalaBackend(BaremesRg baremes, ReformeRg reforme = {}, ReformeAgircArrco reforme_aa = {},
-                           ReformeAspa reforme_aspa = {}) noexcept
+                           ReformeAspa reforme_aspa = {}, ReformeFp reforme_fp = {}) noexcept
         : baremes_{std::move(baremes)},
           reforme_{std::move(reforme)},
           reforme_aa_{reforme_aa},
-          reforme_aspa_{reforme_aspa} {}
+          reforme_aspa_{reforme_aspa},
+          reforme_fp_{reforme_fp} {}
 
     /// Acquisition de l'année `annee` (R. 351-9, R. 351-12, R. 351-29 CSS) avec le
     /// PASS et le SMIC horaire au 1er janvier de cette année. Année absente des
@@ -107,12 +108,14 @@ public:
     [[nodiscard]] const ReformeRg& reforme() const noexcept { return reforme_; }
     [[nodiscard]] const ReformeAgircArrco& reforme_agirc_arrco() const noexcept { return reforme_aa_; }
     [[nodiscard]] const ReformeAspa& reforme_aspa() const noexcept { return reforme_aspa_; }
+    [[nodiscard]] const ReformeFp& reforme_fp() const noexcept { return reforme_fp_; }
 
 private:
     BaremesRg baremes_;
     ReformeRg reforme_;
     ReformeAgircArrco reforme_aa_;
     ReformeAspa reforme_aspa_;
+    ReformeFp reforme_fp_;
 };
 
 static_assert(LegislationBackend<CatalaBackend>);

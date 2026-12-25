@@ -31,6 +31,12 @@ namespace microsim::legislation::detail {
     return true;
 }
 
+[[nodiscard]] inline bool traitements_valides(const TraitementsFp& t, std::size_t n) {
+    const std::size_t lignes = t.annee.size();
+    return t.traitement.size() == lignes && t.jours.size() == lignes && t.offsets.size() == n + 1 &&
+           t.offsets.front() == 0 && t.offsets.back() == lignes && std::ranges::is_sorted(t.offsets);
+}
+
 [[nodiscard]] inline bool mariages_valides(const MariagesRg& m, std::size_t n) {
     const std::size_t lignes = m.debut.size();
     return m.fin.size() == lignes && m.ayant_droit.size() == lignes && m.offsets.size() == n + 1 &&
@@ -59,7 +65,8 @@ namespace microsim::legislation::detail {
            in.trimestres_bonification.size() == n && in.trimestres_majoration.size() == n &&
            in.trimestres_enfants_rg.size() == n && in.nombre_enfants_eleves.size() == n &&
            in.traitement_derniere_annee.size() == n && in.jours_derniere_annee.size() == n &&
-           carriere_valide(in.carriere, n) && out.statut.size() == n && out.date_ouverture_droits.size() == n &&
+           carriere_valide(in.carriere, n) && traitements_valides(in.traitements, n) && out.statut.size() == n &&
+           out.date_ouverture_droits.size() == n &&
            out.duree_requise.size() == n && out.trimestres_liquidables.size() == n &&
            out.duree_assurance.size() == n && out.trimestres_decote.size() == n &&
            out.trimestres_surcote.size() == n && out.pension_mensuelle.size() == n && out.pension_base.size() == n &&

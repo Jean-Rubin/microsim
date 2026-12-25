@@ -41,6 +41,16 @@ déclaration structure AnneeAssurance:
   donnée trimestres_cotises_autres_regimes contenu entier
   donnée trimestres_assimiles_autres_regimes contenu entier
 
+# Une année civile de services, lue par la seule réforme du traitement de référence.
+déclaration structure AnneeTraitement:
+  # Traitement perçu pendant l'année, sans les primes, pour `jours_services` jours.
+  donnée traitement contenu argent
+  donnée jours_services contenu entier
+  donnée jours_de_l_annee contenu entier
+  # Celui que le régime général applique aux salaires de l'année, à la date d'effet ; 1 pour
+  # l'année de la date d'effet.
+  donnée coefficient_revalorisation contenu décimal
+
 déclaration champ d'application LiquidationFp:
   entrée date_naissance contenu date
   entrée date_effet contenu date
@@ -68,6 +78,8 @@ déclaration champ d'application LiquidationFp:
   entrée jours_de_la_derniere_annee contenu entier
   # De la cessation des services à la date d'effet ; 1 si l'une suit l'autre.
   entrée coefficient_revalorisation contenu décimal
+  # Toutes les années de services, si `traitement_moyen` ; non lue sinon.
+  entrée traitements contenu liste de AnneeTraitement
   # Minimum garanti annuel d'une pension qui rémunère quarante années de services
   # effectifs (L. 17, a), à la date d'effet.
   entrée minimum_garanti_quarante_ans contenu argent
@@ -78,6 +90,9 @@ déclaration champ d'application LiquidationFp:
   contexte decalage_aod_nes_a_partir_du contenu date
   contexte decalage_aod_effet_a_partir_du contenu date
   contexte decalage_duree_requise contenu entier
+  # Traitement de référence : nombre d'années de la moyenne ; 0, le droit en vigueur.
+  contexte nombre_annees_traitement_reference contenu entier
+  contexte traitement_moyen_effet_a_partir_du contenu date
   contexte jours_services_actifs_minimum contenu entier
   contexte pourcentage_maximum contenu décimal
   contexte pourcentage_maximum_avec_bonifications contenu décimal
@@ -111,6 +126,10 @@ déclaration champ d'application LiquidationFp:
   interne trimestres_services contenu entier
   interne pourcentage_services contenu décimal
   interne pourcentage_liquidation contenu décimal
+  interne traitement_moyen contenu booléen
+  interne annees_de_services_valides contenu booléen
+  interne traitements_revalorises contenu liste de argent
+  interne meilleurs_traitements contenu liste de argent
   interne traitement_reference contenu décimal
   interne pension_annuelle_sans_decote contenu décimal
   interne pension_annuelle contenu décimal
@@ -295,11 +314,88 @@ champ d'application LiquidationFp:
   assertion jours_services_derniere_annee >= 1
     et jours_services_derniere_annee <= jours_de_la_derniere_annee
 
-  définition traitement_reference égal à
+  étiquette dernier_traitement définition traitement_reference égal à
     (traitement_derniere_annee / 1 €)
       * (jours_de_la_derniere_annee / jours_services_derniere_annee)
       * coefficient_revalorisation
   définition traitement_mensuel égal à 1 € * (traitement_reference / 12,0)
+```
+
+### Réforme : moyenne des meilleures années
+
+Réforme **fictive**, contrefactuel du jalon J4 (`scenarios/fp_traitement_reference.toml`) :
+pour les pensions prenant effet à compter d'une date, le traitement de référence n'est
+plus celui de la fin de carrière, mais la moyenne des N meilleures années de traitement,
+sur le modèle du salaire annuel moyen du régime général (R. 351-29 CSS ;
+`Rg_liquidation`, `SamRg`). Aucun texte ne la définit : les choix sont les suivants.
+
+- **Traitement d'une année** : le traitement perçu, sans les primes, **ramené à une année
+  pleine** au prorata des jours, comme celui de la dernière année ci-dessus. L'article L. 15
+  vise un niveau, le traitement attaché à l'indice, et non une somme perçue. La durée des
+  services compte déjà dans le pourcentage de liquidation : la compter aussi dans la moyenne
+  pénaliserait deux fois une année incomplète.
+- **Revalorisation** : avec le coefficient que le régime général applique aux salaires de la
+  même année, à la même date d'effet (L. 161-23-1 CSS), donc sur les prix. L'année de la date
+  d'effet n'est pas revalorisée. La règle vaut pour toutes les années, la dernière comprise :
+  pour une pension due le 1er janvier, elle porte le coefficient de l'année précédente, que
+  l'article L. 25 n'applique pas au dernier traitement.
+- **Arrondi** : chaque traitement annuel ainsi revalorisé est arrondi au centime.
+- **Années retenues** : les N plus élevées, parmi toutes les années civiles de services
+  publics, sans autre régime. Chacune compte pour un, même incomplète ; l'année de la date
+  d'effet aussi, à la différence du régime général. **Moins de N années** : la moyenne porte
+  sur toutes, sans année à zéro.
+- **Champ** : une pension liquidée à compter de la date, y compris celle d'un fonctionnaire
+  mort sans pension, dont la date d'effet est celle de la réversion : l'article L. 38 renvoie
+  à la pension qu'il « aurait pu obtenir ».
+- **Portée** : le nouveau traitement de référence remplace celui de l'article L. 15 partout
+  où la règle le lit : la pension, la limite de la pension majorée pour enfants (L. 18), et
+  la limite de la réversion à la CNRACL (`Fp_reversion`).
+
+Rien d'autre ne change : durées, décote, surcote et minimum garanti. La date d'ouverture du
+droit et le nombre de trimestres de décote ne lisent aucun montant.
+
+```catala
+champ d'application LiquidationFp:
+  définition nombre_annees_traitement_reference égal à 0
+  définition traitement_moyen_effet_a_partir_du égal à |1800-01-01|
+
+  définition traitement_moyen égal à
+    nombre_annees_traitement_reference >= 1
+      et date_effet >= traitement_moyen_effet_a_partir_du
+
+  # Une seule variable dans l'assertion : en cas d'échec, le runtime C de Catala 1.3.2 imprime
+  # celles qu'elle lit, et à partir de deux il écrit à une adresse non alignée (arrêt sous UBSan).
+  définition annees_de_services_valides égal à
+    si traitement_moyen
+    alors
+      nombre de traitements >= 1
+        et (pour tout a parmi traitements on a
+              a.jours_services >= 1 et a.jours_services <= a.jours_de_l_annee)
+    sinon vrai
+  assertion annees_de_services_valides
+
+  définition traitements_revalorises égal à
+    transforme chaque a parmi traitements en
+      a.traitement
+        * ((a.jours_de_l_annee / a.jours_services) * a.coefficient_revalorisation)
+
+  définition meilleurs_traitements égal à
+    soit tries égal à
+      trie tout t parmi traitements_revalorises par ordre décroissant de t
+    dans
+    soit n égal à
+      Entier.min de nombre_annees_traitement_reference, (nombre de tries)
+    dans
+    transforme chaque i parmi (Liste.séquence de 1, (n + 1)) en
+      (selon (Liste.nième_élément de tries, i) sous forme
+       -- Présent contenu t: t
+       -- Absent: impossible)
+
+  exception dernier_traitement définition traitement_reference
+    sous condition traitement_moyen
+    conséquence égal à
+      ((Argent.somme de meilleurs_traitements) / 1 €)
+        / (décimal de (nombre de meilleurs_traitements))
 ```
 
 ## Durée d'assurance

@@ -532,6 +532,15 @@ TEST_CASE("backend natif : simulation complète identique au bit près", "[slow]
         INFO(first_difference(c, n));
         CHECK(first_difference(c, n).empty());
     }
+    SECTION("réforme du traitement de référence : moyenne des 25 meilleures années (J4, tâche 11)") {
+        const ReformeFp r{.effet_a_partir_du = date(2028, 1, 1), .annees_traitement_reference = years{25}};
+        const TestLegislation catala{{}, test_hypotheses(), {}, {}, r};
+        const NativeTestLegislation natif{{}, test_hypotheses(), {}, {}, r};
+        const Population c = simule(initial, catala);
+        const Population n = simule(initial, natif);
+        INFO(first_difference(c, n));
+        CHECK(first_difference(c, n).empty());
+    }
     SECTION("réforme de l'acquisition Agirc-Arrco : taux et valeur d'achat") {
         ReformeAgircArrco r;
         r.effet_a_partir_du = date(2028, 1, 1);

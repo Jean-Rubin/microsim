@@ -84,6 +84,7 @@ struct LegislationSection {
     legislation::ReformeRg reforme_rg;
     legislation::ReformeAgircArrco reforme_agirc_arrco;
     legislation::ReformeAspa reforme_aspa;
+    legislation::ReformeFp reforme_fp;
 };
 
 struct AlignmentSection {

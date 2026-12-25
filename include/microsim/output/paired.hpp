@@ -237,6 +237,10 @@ struct PairedPerson {
 ///     encore liquidée à cette date si la personne y vit encore (minimum contributif) ;
 ///   - titulaire d'un droit à réversion qui n'est pas ouvert avant `reversion_from` : ouvert
 ///     à compter de cette date, ou jamais, si la personne y vit encore ;
+///   - titulaire d'une pension propre de la fonction publique (SRE, CNRACL) prenant effet à
+///     compter de `publique_from`. Aucune date de départ ne lisant un montant, la référence dit
+///     exactement qui en a une. Son minimum contributif, qui lit la pension publique dans son
+///     plafond, est celui de la même personne : il ne lie personne d'autre ;
 ///   - en âge d'être examiné pour l'ASPA à un 1er janvier, à compter de `aspa_from`.
 /// « Vit encore » : le jour du décès compris, comme legislation::vivant_le.
 ///
@@ -249,6 +253,9 @@ struct PairedPerson {
 /// propre, dans une union qui n'est pas close au premier jour du mois suivant le décès ; et tout
 /// ancien époux d'un défunt né à compter de `born_from`, car la réforme peut créer un droit au
 /// titre de la RAFP, et changer ainsi les ressources d'une réversion due à un autre défunt.
+/// De même pour l'ancien époux d'un défunt visé par `publique_from`, dont la réversion publique
+/// est la moitié : pension propre à compter de cette date, ou mort sans pension publique, avec
+/// des services, et une réversion due à compter de cette date (L. 38 CPCMR).
 /// L'assuré ne lie pas par `pension_from` : la réversion se calcule sur sa pension avant minimum
 /// contributif.
 ///
@@ -263,10 +270,11 @@ struct PairedPerson {
 /// pour calculer une réversion (EAD-028). Si une règle se met à le faire, il faut fermer la
 /// relation de proche en proche.
 struct ReformScope {
-    std::optional<Date> born_from;       ///< absente : personne à ce titre, comme les trois suivantes
+    std::optional<Date> born_from;       ///< absente : personne à ce titre, comme les quatre suivantes
     std::optional<Date> pension_from;
     std::optional<Date> reversion_from;
     std::optional<Date> aspa_from;
+    std::optional<Date> publique_from;
     std::optional<Date> effect_from;  ///< rien ne change avant cette date ; absente : inconnue
 };
 
@@ -276,7 +284,8 @@ struct ReformScope {
 /// l'Agirc-Arrco.
 [[nodiscard]] ReformScope reform_scope(const legislation::ReformeRg& reform,
                                        const legislation::ReformeAgircArrco& agirc_arrco = {},
-                                       const legislation::ReformeAspa& aspa = {});
+                                       const legislation::ReformeAspa& aspa = {},
+                                       const legislation::ReformeFp& publique = {});
 
 struct PairingSpec {
     Year t0;

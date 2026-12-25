@@ -17,7 +17,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <initializer_list>
 #include <optional>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -32,7 +34,17 @@ constexpr Date date(int y, unsigned m, unsigned d) {
 
 const std::filesystem::path kBaremes = std::filesystem::path{MICROSIM_LEGISLATION_DIR} / "baremes";
 
-/// Barèmes publiés, plus une table de coefficients de 1,05 pour les effets de 2027.
+/// Coefficients des salaires de `premiere` à la dernière année, pour les effets de `de` à `a`.
+TableCoefficientsRg coefficients(Date de, Date a, int premiere, std::initializer_list<std::pair<int, int>> tranches) {
+    std::vector<Coefficient> c;
+    for (const auto& [annees, valeur] : tranches) {
+        c.insert(c.end(), static_cast<std::size_t>(annees), Coefficient{valeur});
+    }
+    return {de, a, Year{premiere}, c};
+}
+
+/// Barèmes publiés, plus une table de coefficients de 1,05 pour les effets de 2027, et deux
+/// pour ceux de 2028 (cas 10, traitement moyen).
 const BaremesRg& baremes() {
     static const BaremesRg b = [] {
         auto r = charger_baremes_rg(kBaremes);
@@ -41,6 +53,10 @@ const BaremesRg& baremes() {
         }
         r->coefficients.push_back(TableCoefficientsRg{date(2027, 1, 1), date(2027, 12, 31), Year{2020},
                                                       std::vector<Coefficient>(7, Coefficient{1050})});
+        r->coefficients.push_back(coefficients(date(2028, 1, 1), date(2028, 6, 30), 1988,
+                                               {{10, 1000}, {5, 1200}, {5, 1300}, {10, 1250}, {10, 1050}}));
+        r->coefficients.push_back(coefficients(date(2028, 7, 1), date(2028, 12, 31), 2008,
+                                               {{16, 1000}, {1, 1100}, {1, 1080}, {1, 1050}, {1, 1020}}));
         return *std::move(r);
     }();
     return b;
@@ -53,6 +69,14 @@ struct Periode {
     int services;
     int cotises_rg = 0;
     int assimiles_rg = 0;
+};
+
+/// Même traitement chaque année de `debut` à `fin`. Aucun jour : année pleine.
+struct Traitements {
+    int debut;
+    int fin;
+    std::int64_t montant;
+    int jours = 0;
 };
 
 /// Un agent ; par défaut, celui du cas P1, sans traitement partiel.
@@ -70,6 +94,7 @@ struct Agent {
     Cents traitement{2'236'932};  ///< 243 jours à 33 600 € par an
     int jours_derniere_annee = 243;
     std::vector<Periode> carriere{{1983, 1993, 0, 4}, {1994, 1994, 1}, {1995, 2025, 4}, {2026, 2026, 3}};
+    std::vector<Traitements> traitements = {};  ///< vide : celui de la dernière année seulement
 };
 
 struct Pension {
@@ -118,6 +143,21 @@ public:
                 }
             }
             offsets_.push_back(static_cast<std::uint32_t>(annee_.size()));
+            const auto service = [&](Year y, Cents montant, Jours jours) {
+                annee_services_.push_back(y);
+                traitement_services_.push_back(montant);
+                jours_services_.push_back(jours);
+            };
+            for (const Traitements& t : a.traitements) {
+                for (int y = t.debut; y <= t.fin; ++y) {
+                    service(Year{y}, Cents{t.montant}, Jours{t.jours != 0 ? t.jours : Year{y}.is_leap() ? 366 : 365});
+                }
+            }
+            if (a.traitements.empty()) {
+                const std::chrono::year_month_day veille{cessation_.back() - std::chrono::days{1}};
+                service(veille.year(), a.traitement, Jours{a.jours_derniere_annee});
+            }
+            offsets_services_.push_back(static_cast<std::uint32_t>(annee_services_.size()));
         }
         const std::size_t n = agents.size();
         statut_.resize(n);
@@ -138,7 +178,8 @@ public:
     [[nodiscard]] LiquidationFpIn in() const {
         return {person_, naissance_, effet_, deces_, cessation_, jours_, actifs_, bonification_, majoration_, enfants_rg_,
                 eleves_, traitement_, derniere_,
-                CarriereRg{offsets_, annee_, salaire_, cotises_, assimiles_, services_}};
+                CarriereRg{offsets_, annee_, salaire_, cotises_, assimiles_, services_},
+                TraitementsFp{offsets_services_, annee_services_, traitement_services_, jours_services_}};
     }
     [[nodiscard]] LiquidationFpOut out() {
         return {statut_, ouverture_, requise_, liquidables_, duree_, decote_,
@@ -165,6 +206,10 @@ private:
     std::vector<Year> annee_;
     std::vector<Cents> salaire_;
     std::vector<Trimestres> cotises_, assimiles_, services_;
+    std::vector<std::uint32_t> offsets_services_{0};
+    std::vector<Year> annee_services_;
+    std::vector<Cents> traitement_services_;
+    std::vector<Jours> jours_services_;
     std::vector<StatutLiquidation> statut_;
     std::vector<Date> ouverture_;
     std::vector<Trimestres> requise_, liquidables_, duree_, decote_, surcote_;
@@ -172,8 +217,9 @@ private:
 };
 
 template <class Backend>
-std::vector<Pension> liquider(const std::vector<Agent>& agents, const ReformeRg& reforme = {}) {
-    const Backend backend{baremes(), reforme};
+std::vector<Pension> liquider(const std::vector<Agent>& agents, const ReformeRg& reforme = {},
+                              const ReformeFp& reforme_fp = {}) {
+    const Backend backend{baremes(), reforme, {}, {}, reforme_fp};
     Lot lot{agents};
     const BatchResult r = backend.liquidation_fp(lot.in(), lot.out());
     REQUIRE(r.has_value());
@@ -565,6 +611,119 @@ TEMPLATE_TEST_CASE("Pension publique : fonctionnaire mort sans pension", "[fast]
     CHECK(lot.pension(2).minimum == 0);
     CHECK(lot.pension(3).montant == 95'644);
     CHECK(lot.pension(3).minimum == 52'039);
+}
+
+TEMPLATE_TEST_CASE("Pension publique : réforme, moyenne des 25 meilleures années", "[fast][legislation]",
+                   CatalaBackend, NativeBackend) {
+    // Cas 10 de test_fp_liquidation.catala_fr : calculs à la main et contre-épreuves. Chaque
+    // carrière compte 170 trimestres, sauf la dernière.
+    const ReformeFp moyenne{.effet_a_partir_du = date(2028, 1, 1), .annees_traitement_reference = std::chrono::years{25}};
+    // a. Vingt années de services : toutes comptent.
+    Agent a{.effet = date(2028, 1, 1),
+            .cessation = {},
+            .jours = 7'305,
+            .traitement = Cents{3'600'000},
+            .jours_derniere_annee = 365,
+            .carriere = {{1985, 1985, 0, 2}, {1986, 2007, 0, 4}, {2008, 2027, 4}},
+            .traitements = {{2008, 2017, 2'400'000}, {2018, 2027, 3'600'000}}};
+    // b. Trente années : les cinq moins bonnes, 2003 à 2007, ne comptent pas.
+    Agent b = a;
+    b.jours = 10'957;
+    b.carriere = {{1985, 1985, 0, 2}, {1986, 1997, 0, 4}, {1998, 2027, 4}};
+    b.traitements = {{1998, 2002, 2'500'000}, {2003, 2007, 2'000'000}, {2008, 2017, 3'200'000}, {2018, 2027, 3'600'000}};
+    // c. Deux années incomplètes, dont celle de la date d'effet, ramenées à l'année pleine.
+    Agent c = a;
+    c.effet = date(2028, 9, 1);
+    c.jours = 1'523;
+    c.traitement = Cents{2'440'000};
+    c.jours_derniere_annee = 244;
+    c.carriere = {{1985, 1985, 0, 1}, {1986, 2023, 0, 4}, {2024, 2024, 2}, {2025, 2027, 4}, {2028, 2028, 3}};
+    c.traitements = {{2024, 2024, 1'840'000, 184}, {2025, 2027, 3'000'000}, {2028, 2028, 2'440'000, 244}};
+    // d. Un mois avant la date d'effet de la réforme.
+    Agent d = a;
+    d.effet = date(2027, 12, 1);
+    d.jours = 7'274;
+    d.traitement = Cents{3'294'247};
+    d.jours_derniere_annee = 334;
+    // e. Le minimum garanti de vingt ans amortit la perte.
+    Agent e = a;
+    e.traitement = Cents{3'360'000};
+    e.traitements = {{2008, 2017, 2'000'000}, {2018, 2027, 3'360'000}};
+    // f. Pension majorée pour huit enfants, limitée à la moyenne : 33 120 € par an.
+    Agent f = a;
+    f.jours = 14'610;
+    f.bonification = 16;
+    f.eleves = 8;
+    f.carriere = {{1988, 2027, 4}};
+    f.traitements = {{1988, 1997, 3'000'000}, {1998, 2002, 2'500'000}, {2003, 2007, 2'307'692},
+                     {2008, 2017, 2'400'000}, {2018, 2027, 3'600'000}};
+    const std::vector<Agent> agents{a, b, c, d, e, f};
+    const Date ouverture = date(2026, 8, 20);
+    const auto droit = liquider<TestType>(agents);
+    CHECK(droit[0].montant == 105'882);
+    CHECK(droit[1].montant == 158'824);
+    CHECK(droit[2].montant == 22'875);
+    CHECK(droit[3].montant == 105'882);
+    CHECK(droit[4].montant == 98'824);
+    CHECK(droit[5].montant == 300'000);
+    const auto r = liquider<TestType>(agents, {}, moyenne);
+    CHECK(r[0] == Pension{kLiquidee, ouverture, 170, 80, 170, 0, 0, 99'706, 99'706, 0, 99'706});
+    CHECK(r[1] == Pension{kLiquidee, ouverture, 170, 120, 170, 0, 0, 163'765, 163'765, 0, 163'765});
+    CHECK(r[2] == Pension{kLiquidee, ouverture, 170, 17, 170, 0, 0, 21'420, 21'420, 0, 21'420});
+    CHECK(r[3] == droit[3]);
+    CHECK(r[4] == Pension{kLiquidee, ouverture, 170, 80, 170, 0, 0, 95'644, 88'647, 0, 88'647, 6'997});
+    CHECK(r[5].montant == 276'000);
+    CHECK(r[5].surcote == 5);
+
+    // Date d'effet comprise ; sans date, la réforme vise tout le monde.
+    ReformeFp lendemain = moyenne;
+    lendemain.effet_a_partir_du = date(2028, 1, 2);
+    CHECK(liquider<TestType>({a}, {}, lendemain)[0] == droit[0]);
+    ReformeFp sans_date = moyenne;
+    sans_date.effet_a_partir_du.reset();
+    CHECK(liquider<TestType>({a}, {}, sans_date)[0] == r[0]);
+    // Une seule année : la meilleure, 37 800 €. 37 800 × 75 % × 80 / 170 / 12 = 1 111,76 €.
+    ReformeFp une_annee = moyenne;
+    une_annee.annees_traitement_reference = std::chrono::years{1};
+    CHECK(liquider<TestType>({a}, {}, une_annee)[0].montant == 111'176);
+
+    // g. Mort sans pension, liquidé pour la réversion le 1er décembre 2028, après avoir quitté
+    // ses fonctions fin 2027 : moyenne de 30 000 € et de 34 200 €, dix années de chaque.
+    //   32 100 × 75 % × 80 / 172 / 12 = 933,14 €. Traitement, limite de la réversion : 2 675 €.
+    const Agent g{.naissance = date(1970, 11, 20),
+                  .effet = date(2028, 12, 1),
+                  .cessation = date(2028, 1, 1),
+                  .deces = date(2028, 11, 12),
+                  .jours = 7'305,
+                  .traitement = Cents{3'352'941},
+                  .jours_derniere_annee = 365,
+                  .carriere = {{1996, 2005, 0, 4}, {2008, 2027, 4}},
+                  .traitements = {{2008, 2017, 3'000'000}, {2018, 2023, 3'420'000}, {2024, 2024, 3'109'091},
+                                  {2025, 2025, 3'166'667}, {2026, 2026, 3'257'143}, {2027, 2027, 3'352'941}}};
+    CHECK(liquider<TestType>({g})[0].montant == 99'419);
+    Lot lot{{g}};
+    REQUIRE(TestType(baremes(), {}, {}, {}, moyenne).liquidation_fp(lot.in(), lot.out()).has_value());
+    CHECK(lot.pension(0).montant == 93'314);
+    CHECK(lot.traitement_mensuel(0) == Cents{267'500});
+
+    // Une année de services sans coefficient : la réforme échoue, le droit en vigueur l'ignore.
+    Agent sans_coefficient = a;
+    sans_coefficient.traitements = {{1980, 1980, 1'000'000}, {2008, 2017, 2'400'000}, {2018, 2027, 3'600'000}};
+    CHECK(liquider<TestType>({sans_coefficient})[0] == droit[0]);
+    Agent trop_de_jours = a;
+    trop_de_jours.traitements.front().jours = 367;
+    Lot fautifs{{sans_coefficient, trop_de_jours, a}};
+    const TestType backend(baremes(), {}, {}, {}, moyenne);
+    const BatchResult echecs = backend.liquidation_fp(fautifs.in(), fautifs.out());
+    REQUIRE_FALSE(echecs.has_value());
+    CHECK(echecs.error() == std::vector<LegislationFailure>{{PersonId{0}, LegislationError::MissingBareme},
+                                                            {PersonId{1}, LegislationError::AssertionFailed}});
+    CHECK(fautifs.pension(2) == r[0]);
+    LiquidationFpIn in = fautifs.in();
+    in.traitements.jours = in.traitements.jours.first(2);
+    const BatchResult taille = backend.liquidation_fp(in, fautifs.out());
+    REQUIRE_FALSE(taille.has_value());
+    CHECK(taille.error() == std::vector<LegislationFailure>{{PersonId::invalid(), LegislationError::SizeMismatch}});
 }
 
 TEMPLATE_TEST_CASE("Pension publique : erreurs", "[fast][legislation]", CatalaBackend, NativeBackend) {

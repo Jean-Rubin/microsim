@@ -26,6 +26,7 @@ struct LiquidationFpBatch {
     const LiquidationFpOut* out;
     const BaremesRg* baremes;
     const ReformeRg* reforme;
+    const ReformeFp* reforme_fp;
 };
 
 // Fonctions appelées sous catala_do : aucun objet non trivialement destructible. Les valeurs
@@ -58,6 +59,35 @@ const catala_array* carriere(const CarriereRg& c, std::size_t i) {
     return out;
 }
 
+const catala_array* tableau(std::size_t n) {
+    auto* out = static_cast<catala_array*>(catala_malloc(sizeof(catala_array)));
+    out->size = n;
+    out->elements = static_cast<const void**>(catala_malloc(n * sizeof(void*)));
+    return out;
+}
+
+/// Années de services de la ligne i, à la date `effet` ; nul si un coefficient manque.
+const catala_array* traitements(const TraitementsFp& t, std::size_t i, const BaremesRg& baremes, Date effet) {
+    const std::size_t first = t.offsets[i];
+    const catala_array* out = tableau(t.offsets[i + 1] - first);
+    const TableCoefficientsRg* table = baremes.table(effet);
+    const Year annee_effet = std::chrono::year_month_day{effet}.year();
+    for (std::size_t k = 0; k < out->size; ++k) {
+        const Year annee = t.annee[first + k];
+        const auto revalorisation = detail::revalorisation_d_une_annee(table, annee, annee_effet);
+        if (!revalorisation) {
+            return nullptr;
+        }
+        auto* a = static_cast<FpLiquidation__AnneeTraitement*>(catala_malloc(sizeof(FpLiquidation__AnneeTraitement)));
+        a->FpLiquidation__traitement = to_catala(t.traitement[first + k]);
+        a->FpLiquidation__jours_services = to_catala(t.jours[first + k]);
+        a->FpLiquidation__jours_de_l_annee = to_catala_int(static_cast<int>(detail::jours_de_l_annee(annee)));
+        a->FpLiquidation__coefficient_revalorisation = to_catala(*revalorisation);
+        out->elements[k] = a;
+    }
+    return out;
+}
+
 std::optional<LegislationError> liquidation_fp_row(const void* context, std::size_t i) {
     const auto& b = *static_cast<const LiquidationFpBatch*>(context);
     const auto baremes = detail::baremes_liquidation_fp(*b.baremes, *b.in, i);
@@ -83,8 +113,21 @@ std::optional<LegislationError> liquidation_fp_row(const void* context, std::siz
     in.FpLiquidation__jours_de_la_derniere_annee_in = to_catala_int(baremes->jours_de_la_derniere_annee);
     in.FpLiquidation__coefficient_revalorisation_in = to_catala(baremes->revalorisation);
     in.FpLiquidation__minimum_garanti_quarante_ans_in = to_catala(baremes->minimum_garanti);
-    // Seuls l'âge légal et la durée requise sont communs au régime général (ReformeRg). Les
-    // autres variables `contexte` sont propres au code des pensions : aucun levier ne les vise.
+    // Traitement de référence (ReformeFp). La règle ne lit les années de services que si la
+    // réforme s'applique : elles ne sont converties qu'alors, et un coefficient absent ne fait
+    // pas échouer le droit en vigueur.
+    const Date effet = b.in->date_effet[i];
+    const ReformeFp& fp = *b.reforme_fp;
+    const catala_array* annees =
+        fp.traitement_moyen(effet) ? traitements(b.in->traitements, i, *b.baremes, effet) : tableau(0);
+    if (annees == nullptr) {
+        return LegislationError::MissingBareme;
+    }
+    in.FpLiquidation__traitements_in = annees;
+    in.FpLiquidation__nombre_annees_traitement_reference_in = detail::contexte_annees(fp.annees_traitement_reference);
+    in.FpLiquidation__traitement_moyen_effet_a_partir_du_in = detail::contexte(fp.effet_a_partir_du);
+    // L'âge légal et la durée requise sont communs au régime général (ReformeRg). Aucun levier
+    // ne vise les autres variables `contexte`.
     const ReformeRg& r = *b.reforme;
     in.FpLiquidation__decalage_age_ouverture_droits_in = detail::contexte(r.decalage_age_ouverture_droits);
     in.FpLiquidation__decalage_aod_nes_a_partir_du_in = detail::contexte(r.decalage_aod_nes_a_partir_du);
@@ -149,7 +192,7 @@ BatchResult CatalaBackend::liquidation_fp(const LiquidationFpIn& in, const Liqui
     if (!detail::liquidation_fp_valide(in, out)) {
         return detail::whole_batch_failure(LegislationError::SizeMismatch, in.person);
     }
-    const LiquidationFpBatch batch{&in, &out, &baremes_, &reforme_};
+    const LiquidationFpBatch batch{&in, &out, &baremes_, &reforme_, &reforme_fp_};
     return detail::to_batch_result(detail::run_rows(in.person.size(), &liquidation_fp_row, &batch), in.person);
 }
 

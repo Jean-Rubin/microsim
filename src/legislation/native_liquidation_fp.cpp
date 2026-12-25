@@ -11,6 +11,8 @@
 // millièmes, d la durée requise et b le pourcentage de liquidation × 100 × d :
 //   traitement annuel         = T × J × c / (1 000 × j)
 //   pension sans décote       = traitement annuel × b / (100 × d)
+// Réforme du traitement de référence : chaque année de services donne un montant T × J × c /
+// (1 000 × j) arrondi au centime ; le traitement annuel est la somme des n plus élevés, sur n.
 // Le minimum garanti annuel est M × r, r étant une fraction de dénominateur 1e5 ou d.
 //
 // Une ligne hors du domaine ordinaire (entrées négatives ou démesurées, durée requise nulle,
@@ -30,6 +32,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <functional>
 #include <optional>
 #include <vector>
 
@@ -76,10 +79,19 @@ Leviers leviers(const ReformeRg& r) {
             r.decalage_duree_requise.value_or(Trimestres{0}).value()};
 }
 
+/// Traitement de référence annuel, en centimes : num / den.
+struct Traitement {
+    i128 num;
+    i128 den;
+};
+
 /// Domaine où aucun calcul de cette unité ne dépasse 128 bits : les plus grands facteurs sont
 /// 1e13 centimes × 366 × 1e5 × 8e4 × 1,4e6 × 6e5, soit 2,5e37, et, pour la comparaison au
-/// minimum garanti, 1e13 × 366 × 1e5 × 8e4 × 1,4e6 × 1,2e6, soit 4,9e37.
+/// minimum garanti, 1e13 × 366 × 1e5 × 8e4 × 1,4e6 × 1,2e6, soit 4,9e37. Une moyenne d'au plus
+/// 200 années de 1e13 × 366 × 100 centimes reste sous le premier facteur.
 constexpr std::int64_t kTrimestresMax = 1'000;
+constexpr std::int64_t kTraitementMax = 10'000'000'000'000;
+constexpr std::size_t kAnneesMax = 200;
 constexpr bool petit(std::int64_t v, std::int64_t max) { return v >= 0 && v <= max; }
 
 /// Minimum garanti mensuel, en centimes : num / den.
@@ -102,9 +114,41 @@ constexpr MinimumMensuel minimum_garanti(std::int64_t annuel, std::int64_t servi
     return {i128{annuel} * taux, 12 * k1e5};
 }
 
+/// Moyenne des `n` traitements annuels revalorisés les plus élevés, ou de tous s'il y en a
+/// moins ; absente si la ligne revient à Catala. `montants` : espace de travail.
+std::optional<Traitement> traitement_moyen(const TraitementsFp& t, std::size_t i, const BaremesRg& baremes, Date effet,
+                                           std::chrono::years n, std::vector<i128>& montants) {
+    const std::size_t first = t.offsets[i];
+    const std::size_t len = t.offsets[i + 1] - first;
+    if (len == 0 || len > kAnneesMax) {
+        return std::nullopt;
+    }
+    const TableCoefficientsRg* table = baremes.table(effet);
+    const Year annee_effet = std::chrono::year_month_day{effet}.year();
+    montants.clear();
+    for (std::size_t k = first; k < first + len; ++k) {
+        const std::int64_t jours_annee = detail::jours_de_l_annee(t.annee[k]);
+        const auto c = detail::revalorisation_d_une_annee(table, t.annee[k], annee_effet);
+        const std::int64_t jours = t.jours[k].value();
+        if (!c || !petit(c->value(), 100'000) || jours < 1 || jours > jours_annee ||
+            !petit(t.traitement[k].value(), kTraitementMax)) {
+            return std::nullopt;
+        }
+        montants.push_back(
+            detail::arrondi(i128{t.traitement[k].value()} * jours_annee * c->value(), i128{1'000} * jours));
+    }
+    const std::size_t retenus = std::min(len, static_cast<std::size_t>(n.count()));
+    std::ranges::nth_element(montants, montants.begin() + static_cast<std::ptrdiff_t>(retenus - 1), std::greater{});
+    i128 somme = 0;
+    for (std::size_t k = 0; k < retenus; ++k) {
+        somme += montants[k];
+    }
+    return Traitement{somme, i128{retenus}};
+}
+
 /// LiquidationFp sur la ligne i ; faux si la ligne revient à Catala.
 bool liquider(const LiquidationFpIn& in, std::size_t i, const BaremesRg& baremes, const Leviers& lv,
-              const LiquidationFpOut& out) {
+              const ReformeFp& reforme_fp, std::vector<i128>& travail, const LiquidationFpOut& out) {
     const Date naissance = in.date_naissance[i];
     const Date effet = in.date_effet[i];
     const auto b = detail::baremes_liquidation_fp(baremes, in, i);
@@ -119,7 +163,7 @@ bool liquider(const LiquidationFpIn& in, std::size_t i, const BaremesRg& baremes
     const std::int64_t jours_derniere = in.jours_derniere_annee[i].value();
     const std::int64_t jours = in.jours_services[i].value();
     if (!petit(bonification, kTrimestresMax) || !petit(majoration, kTrimestresMax) ||
-        !petit(enfants_rg, kTrimestresMax) || !petit(eleves, 100) || !petit(traitement, 10'000'000'000'000) ||
+        !petit(enfants_rg, kTrimestresMax) || !petit(eleves, 100) || !petit(traitement, kTraitementMax) ||
         jours_derniere < 1 || jours_derniere > b->jours_de_la_derniere_annee || !petit(jours, 80'000) ||
         !petit(b->revalorisation.value(), 100'000) || !petit(b->minimum_garanti.value(), 1'000'000'000)) {
         return false;
@@ -190,9 +234,18 @@ bool liquider(const LiquidationFpIn& in, std::size_t i, const BaremesRg& baremes
     i128 montant_surcote = 0;
     i128 sans_decote = 0;
     i128 complement = 0;
-    // Traitement mensuel, en centimes : t / dt.
-    const i128 t = i128{traitement} * b->jours_de_la_derniere_annee * b->revalorisation.value();
-    const i128 dt = i128{12 * 1'000} * jours_derniere;
+    // Traitement de référence, puis traitement mensuel, en centimes : t / dt.
+    std::optional<Traitement> reference =
+        Traitement{i128{traitement} * b->jours_de_la_derniere_annee * b->revalorisation.value(),
+                   i128{1'000} * jours_derniere};
+    if (reforme_fp.traitement_moyen(effet)) {
+        reference = traitement_moyen(in.traitements, i, baremes, effet, *reforme_fp.annees_traitement_reference, travail);
+        if (!reference) {
+            return false;
+        }
+    }
+    const i128 t = reference->num;
+    const i128 dt = 12 * reference->den;
     if (ouvert) {
         const std::int64_t pourcentage =
             std::min(kPourcentageMaximumAvecBonifications * requise,
@@ -264,15 +317,20 @@ BatchResult NativeBackend::liquidation_fp(const LiquidationFpIn& in, const Liqui
     }
     const Leviers lv = leviers(reforme());
     std::vector<LegislationFailure> failures;
+    std::vector<i128> travail;
     for (std::size_t i = 0; i < in.person.size(); ++i) {
-        if (liquider(in, i, baremes(), lv, out)) {
+        if (liquider(in, i, baremes(), lv, reforme_fp(), travail, out)) {
             continue;
         }
-        // Lot d'une ligne, carrière ramenée à ses propres lignes.
+        // Lot d'une ligne, carrière et années de services ramenées à leurs propres lignes.
         const CarriereRg& c = in.carriere;
         const std::size_t first = c.offsets[i];
         const std::size_t len = c.offsets[i + 1] - first;
         const std::array<std::uint32_t, 2> offsets{0, static_cast<std::uint32_t>(len)};
+        const TraitementsFp& t = in.traitements;
+        const std::size_t premier = t.offsets[i];
+        const std::size_t annees = t.offsets[i + 1] - premier;
+        const std::array<std::uint32_t, 2> offsets_services{0, static_cast<std::uint32_t>(annees)};
         const LiquidationFpIn un{in.person.subspan(i, 1),
                                  in.date_naissance.subspan(i, 1),
                                  in.date_effet.subspan(i, 1),
@@ -290,7 +348,9 @@ BatchResult NativeBackend::liquidation_fp(const LiquidationFpIn& in, const Liqui
                                             c.salaire_porte_au_compte.subspan(first, len),
                                             c.trimestres_cotises.subspan(first, len),
                                             c.trimestres_assimiles.subspan(first, len),
-                                            c.trimestres_autres_regimes.subspan(first, len)}};
+                                            c.trimestres_autres_regimes.subspan(first, len)},
+                                 TraitementsFp{offsets_services, t.annee.subspan(premier, annees),
+                                               t.traitement.subspan(premier, annees), t.jours.subspan(premier, annees)}};
         const LiquidationFpOut un_out{out.statut.subspan(i, 1),
                                       out.date_ouverture_droits.subspan(i, 1),
                                       out.duree_requise.subspan(i, 1),

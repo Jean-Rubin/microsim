@@ -123,6 +123,7 @@ champ d'application TestSedentaire:
       -- jours_services_derniere_annee: 243
       -- jours_de_la_derniere_annee: 365
       -- coefficient_revalorisation: 1,0
+      -- traitements: []
       -- minimum_garanti_quarante_ans: 16 396,19 €
     }
   assertion (p1.droit_ouvert)
@@ -155,6 +156,7 @@ champ d'application TestSedentaire:
       -- jours_services_derniere_annee: 365
       -- jours_de_la_derniere_annee: 365
       -- coefficient_revalorisation: 1,0
+      -- traitements: []
       -- minimum_garanti_quarante_ans: 16 396,19 €
     }
   assertion (non trop_tot.droit_ouvert)
@@ -229,6 +231,7 @@ champ d'application Active1968:
       -- jours_services_derniere_annee: 365
       -- jours_de_la_derniere_annee: 365
       -- coefficient_revalorisation: 1,0
+      -- traitements: []
       -- minimum_garanti_quarante_ans: 16 396,19 €
     }
 
@@ -326,6 +329,7 @@ champ d'application TestEnfants:
       -- jours_services_derniere_annee: 365
       -- jours_de_la_derniere_annee: 365
       -- coefficient_revalorisation: 1,0
+      -- traitements: []
       -- minimum_garanti_quarante_ans: 16 396,19 €
     }
   assertion (p11.date_ouverture_droits = |2026-12-10|)
@@ -384,6 +388,7 @@ champ d'application Agent2028:
       -- jours_services_derniere_annee: 365
       -- jours_de_la_derniere_annee: 365
       -- coefficient_revalorisation: 1,0
+      -- traitements: []
       -- minimum_garanti_quarante_ans: 16 396,19 €
     }
 
@@ -475,6 +480,7 @@ champ d'application Agent1965:
       -- jours_services_derniere_annee: 366
       -- jours_de_la_derniere_annee: 366
       -- coefficient_revalorisation: 1,0
+      -- traitements: []
       -- minimum_garanti_quarante_ans: 16 396,19 €
     }
 
@@ -520,6 +526,7 @@ champ d'application TestSurcoteParentale:
       -- jours_services_derniere_annee: 365
       -- jours_de_la_derniere_annee: 365
       -- coefficient_revalorisation: 1,0
+      -- traitements: []
       -- minimum_garanti_quarante_ans: 16 396,19 €
     }
   assertion (active.date_ouverture_droits = |2033-01-15|)
@@ -584,6 +591,7 @@ champ d'application Agent170:
       -- jours_services_derniere_annee: 365
       -- jours_de_la_derniere_annee: 365
       -- coefficient_revalorisation: 1,0
+      -- traitements: []
       -- minimum_garanti_quarante_ans: 16 396,19 €
     }
 
@@ -634,6 +642,7 @@ champ d'application TestPlafonds:
          -- jours_services_derniere_annee: 365
          -- jours_de_la_derniere_annee: 365
          -- coefficient_revalorisation: 1,0
+         -- traitements: []
          -- minimum_garanti_quarante_ans: 16 396,19 €
        }).trimestres_decote
   assertion (decotes = [ 20; 20 ])
@@ -696,6 +705,7 @@ champ d'application AgentP6:
       -- jours_services_derniere_annee: 365
       -- jours_de_la_derniere_annee: 365
       -- coefficient_revalorisation: coefficient
+      -- traitements: []
       -- minimum_garanti_quarante_ans: 16 396,19 €
     }
 
@@ -867,6 +877,7 @@ champ d'application AgentMinimum:
       -- jours_services_derniere_annee: 365
       -- jours_de_la_derniere_annee: 365
       -- coefficient_revalorisation: 1,0
+      -- traitements: []
       -- minimum_garanti_quarante_ans: 16 396,19 €
     }
 
@@ -1059,6 +1070,8 @@ déclaration champ d'application AgentMort:
   entrée deces contenu optionnel de date
   entrée traitement contenu argent
   entrée debut_prive contenu entier
+  contexte traitements contenu liste de Fp_liquidation.AnneeTraitement
+  contexte annees_moyenne contenu entier
   interne sedentaire_1970 contenu Fp_liquidation.ParametresAgent
   interne actif_1970 contenu Fp_liquidation.ParametresAgent
   résultat pension contenu Fp_liquidation.LiquidationFp
@@ -1066,6 +1079,10 @@ déclaration champ d'application AgentMort:
 
 ```catala
 champ d'application AgentMort:
+  # Droit en vigueur, sauf au cas 10.
+  définition traitements égal à []
+  définition annees_moyenne égal à 0
+
   définition sedentaire_1970 égal à
     Fp_liquidation.ParametresAgent {
       -- age_ouverture_droits: 64 an
@@ -1098,7 +1115,10 @@ champ d'application AgentMort:
       -- jours_services_derniere_annee: 365
       -- jours_de_la_derniere_annee: 365
       -- coefficient_revalorisation: 1,0
+      -- traitements: traitements
       -- minimum_garanti_quarante_ans: 16 396,19 €
+      -- nombre_annees_traitement_reference: annees_moyenne
+      -- traitement_moyen_effet_a_partir_du: |2026-12-01|
     }
 
 champ d'application TestMortSansPension:
@@ -1146,4 +1166,395 @@ champ d'application TestMortSansPension:
   assertion (duree_atteinte.pension_base = 436,05 €)
   assertion (duree_atteinte.complement_minimum_garanti = 520,39 €)
   assertion (duree_atteinte.pension_mensuelle = 956,44 €)
+```
+
+## Cas 10 : réforme, moyenne des 25 meilleures années
+
+Réforme fictive de `Fp_liquidation`, « Réforme : moyenne des meilleures années » : N = 25,
+pensions prenant effet à compter du 1er janvier 2028. Agent sédentaire né le 20 novembre
+1963 : ouverture le 20 août 2026, 170 trimestres. Chaque carrière compte exactement
+170 trimestres tous régimes : ni décote, ni surcote, sauf mention contraire. Coefficients
+de revalorisation choisis ronds. Un pourcentage de 75 % × n / 170 s'applique au traitement.
+
+**a. Moins de 25 années.** Régime général de 1985 (2 trimestres) à 2007, 90 trimestres, puis
+20 ans de services de 2008 à 2027 : 7 305 jours, 80 trimestres. Effet le 1er janvier 2028.
+
+- 2008 à 2017 : 24 000 € × 1,25 = 30 000 €. 2018 à 2027 : 36 000 € × 1,05 = 37 800 €.
+- Moyenne des 20 années : (10 × 30 000 + 10 × 37 800) / 20 = 33 900 €, soit **2 825 €** par mois.
+- 33 900 × 75 % × 80 / 170 / 12 = **997,06 €**.
+- Droit en vigueur : 36 000 × 75 % × 80 / 170 / 12 = **1 058,82 €**.
+- Contre-épreuve : cinq années à zéro donneraient 27 120 €, soit 797,65 €, avant minimum.
+
+**b. Plus de 25 années.** Régime général de 1985 (2 trimestres) à 1997, 50 trimestres, puis
+30 ans de services de 1998 à 2027 : 10 957 jours, 120 trimestres. Le traitement de fin de
+carrière n'est pas le plus élevé.
+
+- 1998 à 2002 : 25 000 × 1,20 = 30 000 €. 2003 à 2007 : 20 000 × 1,30 = 26 000 €. 2008 à
+  2017 : 32 000 × 1,25 = 40 000 €. 2018 à 2027 : 36 000 × 1,05 = 37 800 €.
+- Les 25 meilleures laissent de côté 2003 à 2007 :
+  (5 × 30 000 + 10 × 40 000 + 10 × 37 800) / 25 = 928 000 / 25 = 37 120 €.
+- 37 120 × 75 % × 120 / 170 / 12 = **1 637,65 €**, au lieu de 36 000 × 75 % × 120 / 170 / 12 =
+  **1 588,24 €** : l'agent gagne.
+- Contre-épreuves : les 25 dernières années, 36 320 €, soit 1 602,35 € ; les 30, 35 266,67 €,
+  soit 1 555,88 €.
+
+**c. Années incomplètes.** Régime général de 1985 (1 trimestre) à 2023, 153 trimestres.
+Services du 1er juillet 2024 au 31 août 2028, 1 523 jours, 17 trimestres. Effet le
+1er septembre 2028.
+
+- 2024 : 18 400 € en 184 jours sur 366, soit 36 600 € par an ; × 1,10 = 40 260 €. 2025 :
+  30 000 × 1,08 = 32 400 €. 2026 : 30 000 × 1,05 = 31 500 €. 2027 : 30 000 × 1,02 = 30 600 €.
+  2028 : 24 400 € en 244 jours sur 366, soit 36 600 €, sans revalorisation.
+- Moyenne : 171 360 / 5 = 34 272 €. Pension : 34 272 × 7,5 % / 12 = **214,20 €**. Droit en
+  vigueur : 36 600 × 7,5 % / 12 = **228,75 €**.
+- Contre-épreuve : sans ramener les années incomplètes à l'année pleine, 27 828 €, soit 173,93 €.
+
+**d. Date d'effet.** L'agent du a : à compter du 1er janvier 2028, ce jour compris. La même
+réforme au 2 janvier 2028 ne le touche pas : 1 058,82 €. Parti un mois plus tôt, le
+1er décembre 2027, avec 7 274 jours, 80 trimestres, et 32 942,47 € perçus en 334 jours,
+il garde aussi le droit en vigueur : **1 058,82 €**.
+
+**e. Minimum garanti.** L'agent du a, avec 20 000 € jusqu'en 2017, puis 33 600 € :
+(20 000 × 1,25 + 33 600 × 1,05) / 2 = 30 140 €, soit 886,47 €. Le minimum de vingt ans,
+70 % × 16 396,19 / 12 = **956,44 €**, prend le relais : complément de **69,97 €**. Droit en
+vigueur : **988,24 €**. La perte est de 31,80 € au lieu de 101,77 €.
+
+**f. Limite de la majoration pour enfants.** 40 ans de services de 1988 à 2027, 14 610 jours,
+160 trimestres ; 16 de bonification ; huit enfants élevés, 35 %. Durée de 176 trimestres, et
+cinq trimestres civils après l'âge : surcote de 5 trimestres.
+
+- 24 000 × 1,25 = 30 000 € jusqu'en 2017, puis 36 000 × 1,05 = 37 800 €. Vingt-cinq
+  meilleures : (10 × 37 800 + 15 × 30 000) / 25 = 33 120 €, soit 2 760 € par mois.
+- Pourcentage : 75 % × 176 / 170 = 77,65 % ; × 1,0625 × 1,35 = 111,4 %. La limite est la
+  moyenne, et non le dernier traitement de 3 000 € : **2 760 €**.
+
+**g. Mort sans pension.** L'agent du cas 9, mort le 12 novembre 2026, réforme à compter du
+1er décembre 2026, jour de l'effet de la réversion. 2006 à 2015 : 24 000 × 1,25 = 30 000 €.
+2016 à 2025 : 34 200 €. Moyenne : 32 100 €, soit **2 675 €** par mois, limite de la réversion
+à la CNRACL. Pension : 32 100 × 75 % × 80 / 172 / 12 = **933,14 €**, au lieu de 994,19 €.
+
+```catala-metadata
+# Années pleines de `debut` à `fin` incluses, au même traitement.
+déclaration traitements_pleins contenu liste de Fp_liquidation.AnneeTraitement
+  dépend de
+    debut contenu entier,
+    fin contenu entier,
+    montant contenu argent,
+    coefficient contenu décimal
+  égal à
+    transforme chaque a parmi (Liste.séquence de debut, (fin + 1)) en
+      Fp_liquidation.AnneeTraitement {
+        -- traitement: montant
+        -- jours_services: 365
+        -- jours_de_l_annee: 365
+        -- coefficient_revalorisation: coefficient
+      }
+
+déclaration champ d'application AgentReforme:
+  entrée effet contenu date
+  entrée jours contenu entier
+  entrée carriere contenu liste de Fp_liquidation.AnneeAssurance
+  entrée bonification contenu entier
+  entrée enfants contenu entier
+  entrée dernier contenu argent
+  entrée jours_derniere contenu entier
+  entrée jours_annee contenu entier
+  entrée traitements contenu liste de Fp_liquidation.AnneeTraitement
+  entrée annees_moyenne contenu entier
+  entrée a_partir_du contenu date
+  résultat pension contenu Fp_liquidation.LiquidationFp
+
+#[test]
+déclaration champ d'application TestTraitementMoyen:
+  interne moins_de_25 contenu liste de Fp_liquidation.AnneeAssurance
+  interne vingt_annees contenu liste de Fp_liquidation.AnneeTraitement
+  résultat a contenu Fp_liquidation.LiquidationFp
+  résultat a_droit contenu Fp_liquidation.LiquidationFp
+  résultat b contenu Fp_liquidation.LiquidationFp
+  résultat b_droit contenu Fp_liquidation.LiquidationFp
+  résultat c contenu Fp_liquidation.LiquidationFp
+  résultat c_droit contenu Fp_liquidation.LiquidationFp
+  résultat d_lendemain contenu Fp_liquidation.LiquidationFp
+  résultat d_un_mois_avant contenu Fp_liquidation.LiquidationFp
+  résultat e contenu Fp_liquidation.LiquidationFp
+  résultat e_droit contenu Fp_liquidation.LiquidationFp
+  résultat f contenu Fp_liquidation.LiquidationFp
+  résultat g contenu Fp_liquidation.LiquidationFp
+```
+
+```catala
+champ d'application AgentReforme:
+  définition pension égal à
+    résultat de Fp_liquidation.LiquidationFp avec {
+      -- date_naissance: |1963-11-20|
+      -- date_effet: effet
+      -- date_deces: Absent
+      -- parametres_sedentaire: sedentaire_1963
+      -- parametres_actif: actif_1963
+      -- jours_services: jours
+      -- jours_services_actifs: 0
+      -- carriere: carriere
+      -- trimestres_bonification: bonification
+      -- trimestres_majoration: 0
+      -- trimestres_enfants_autres_regimes: 0
+      -- nombre_enfants_eleves: enfants
+      -- traitement_derniere_annee: dernier
+      -- jours_services_derniere_annee: jours_derniere
+      -- jours_de_la_derniere_annee: jours_annee
+      -- coefficient_revalorisation: 1,0
+      -- traitements: traitements
+      -- minimum_garanti_quarante_ans: 16 396,19 €
+      -- nombre_annees_traitement_reference: annees_moyenne
+      -- traitement_moyen_effet_a_partir_du: a_partir_du
+    }
+
+champ d'application TestTraitementMoyen:
+  définition moins_de_25 égal à
+    (annees de 1985, 1985, 0, 2) ++ (annees de 1986, 2007, 0, 4)
+      ++ (annees de 2008, 2027, 4, 0)
+  définition vingt_annees égal à
+    (traitements_pleins de 2008, 2017, 24 000 €, 1,25)
+      ++ (traitements_pleins de 2018, 2027, 36 000 €, 1,05)
+
+  définition a égal à
+    (résultat de AgentReforme avec {
+       -- effet: |2028-01-01|
+       -- jours: 7305
+       -- carriere: moins_de_25
+       -- bonification: 0
+       -- enfants: 0
+       -- dernier: 36 000 €
+       -- jours_derniere: 365
+       -- jours_annee: 365
+       -- traitements: vingt_annees
+       -- annees_moyenne: 25
+       -- a_partir_du: |2028-01-01|
+     }).pension
+  assertion (a.trimestres_liquidables = 80)
+  assertion (a.duree_assurance = 170)
+  assertion (a.traitement_mensuel = 2 825 €)
+  assertion (a.pension_mensuelle = 997,06 €)
+  assertion (a.pension_base = 997,06 €)
+  assertion (a.pension_base_sans_decote = 997,06 €)
+  assertion (a.complement_minimum_garanti = 0 €)
+
+  définition a_droit égal à
+    (résultat de AgentReforme avec {
+       -- effet: |2028-01-01|
+       -- jours: 7305
+       -- carriere: moins_de_25
+       -- bonification: 0
+       -- enfants: 0
+       -- dernier: 36 000 €
+       -- jours_derniere: 365
+       -- jours_annee: 365
+       -- traitements: vingt_annees
+       -- annees_moyenne: 0
+       -- a_partir_du: |2028-01-01|
+     }).pension
+  assertion (a_droit.traitement_mensuel = 3 000 €)
+  assertion (a_droit.pension_mensuelle = 1 058,82 €)
+
+  définition b égal à
+    (résultat de AgentReforme avec {
+       -- effet: |2028-01-01|
+       -- jours: 10957
+       -- carriere:
+           (annees de 1985, 1985, 0, 2) ++ (annees de 1986, 1997, 0, 4)
+             ++ (annees de 1998, 2027, 4, 0)
+       -- bonification: 0
+       -- enfants: 0
+       -- dernier: 36 000 €
+       -- jours_derniere: 365
+       -- jours_annee: 365
+       -- traitements:
+           (traitements_pleins de 1998, 2002, 25 000 €, 1,20)
+             ++ (traitements_pleins de 2003, 2007, 20 000 €, 1,30)
+             ++ (traitements_pleins de 2008, 2017, 32 000 €, 1,25)
+             ++ (traitements_pleins de 2018, 2027, 36 000 €, 1,05)
+       -- annees_moyenne: 25
+       -- a_partir_du: |2028-01-01|
+     }).pension
+  assertion (b.trimestres_liquidables = 120)
+  assertion (b.duree_assurance = 170)
+  assertion (b.pension_mensuelle = 1 637,65 €)
+
+  définition b_droit égal à
+    (résultat de AgentReforme avec {
+       -- effet: |2028-01-01|
+       -- jours: 10957
+       -- carriere:
+           (annees de 1985, 1985, 0, 2) ++ (annees de 1986, 1997, 0, 4)
+             ++ (annees de 1998, 2027, 4, 0)
+       -- bonification: 0
+       -- enfants: 0
+       -- dernier: 36 000 €
+       -- jours_derniere: 365
+       -- jours_annee: 365
+       -- traitements: []
+       -- annees_moyenne: 0
+       -- a_partir_du: |2028-01-01|
+     }).pension
+  assertion (b_droit.pension_mensuelle = 1 588,24 €)
+
+  définition c égal à
+    (résultat de AgentReforme avec {
+       -- effet: |2028-09-01|
+       -- jours: 1523
+       -- carriere:
+           (annees de 1985, 1985, 0, 1) ++ (annees de 1986, 2023, 0, 4)
+             ++ (annees de 2024, 2024, 2, 0) ++ (annees de 2025, 2027, 4, 0)
+             ++ (annees de 2028, 2028, 3, 0)
+       -- bonification: 0
+       -- enfants: 0
+       -- dernier: 24 400 €
+       -- jours_derniere: 244
+       -- jours_annee: 366
+       -- traitements:
+           [Fp_liquidation.AnneeTraitement {
+              -- traitement: 18 400 €
+              -- jours_services: 184
+              -- jours_de_l_annee: 366
+              -- coefficient_revalorisation: 1,10
+            }]
+             ++ (traitements_pleins de 2025, 2025, 30 000 €, 1,08)
+             ++ (traitements_pleins de 2026, 2026, 30 000 €, 1,05)
+             ++ (traitements_pleins de 2027, 2027, 30 000 €, 1,02)
+             ++ [Fp_liquidation.AnneeTraitement {
+                   -- traitement: 24 400 €
+                   -- jours_services: 244
+                   -- jours_de_l_annee: 366
+                   -- coefficient_revalorisation: 1,0
+                 }]
+       -- annees_moyenne: 25
+       -- a_partir_du: |2028-01-01|
+     }).pension
+  assertion (c.trimestres_liquidables = 17)
+  assertion (c.duree_assurance = 170)
+  assertion (c.traitement_mensuel = 2 856 €)
+  assertion (c.pension_mensuelle = 214,20 €)
+
+  définition c_droit égal à
+    (résultat de AgentReforme avec {
+       -- effet: |2028-09-01|
+       -- jours: 1523
+       -- carriere:
+           (annees de 1985, 1985, 0, 1) ++ (annees de 1986, 2023, 0, 4)
+             ++ (annees de 2024, 2024, 2, 0) ++ (annees de 2025, 2027, 4, 0)
+             ++ (annees de 2028, 2028, 3, 0)
+       -- bonification: 0
+       -- enfants: 0
+       -- dernier: 24 400 €
+       -- jours_derniere: 244
+       -- jours_annee: 366
+       -- traitements: []
+       -- annees_moyenne: 0
+       -- a_partir_du: |2028-01-01|
+     }).pension
+  assertion (c_droit.pension_mensuelle = 228,75 €)
+
+  définition d_lendemain égal à
+    (résultat de AgentReforme avec {
+       -- effet: |2028-01-01|
+       -- jours: 7305
+       -- carriere: moins_de_25
+       -- bonification: 0
+       -- enfants: 0
+       -- dernier: 36 000 €
+       -- jours_derniere: 365
+       -- jours_annee: 365
+       -- traitements: vingt_annees
+       -- annees_moyenne: 25
+       -- a_partir_du: |2028-01-02|
+     }).pension
+  assertion (d_lendemain.pension_mensuelle = 1 058,82 €)
+
+  définition d_un_mois_avant égal à
+    (résultat de AgentReforme avec {
+       -- effet: |2027-12-01|
+       -- jours: 7274
+       -- carriere: moins_de_25
+       -- bonification: 0
+       -- enfants: 0
+       -- dernier: 32 942,47 €
+       -- jours_derniere: 334
+       -- jours_annee: 365
+       -- traitements: vingt_annees
+       -- annees_moyenne: 25
+       -- a_partir_du: |2028-01-01|
+     }).pension
+  assertion (d_un_mois_avant.trimestres_liquidables = 80)
+  assertion (d_un_mois_avant.pension_mensuelle = 1 058,82 €)
+
+  définition e égal à
+    (résultat de AgentReforme avec {
+       -- effet: |2028-01-01|
+       -- jours: 7305
+       -- carriere: moins_de_25
+       -- bonification: 0
+       -- enfants: 0
+       -- dernier: 33 600 €
+       -- jours_derniere: 365
+       -- jours_annee: 365
+       -- traitements:
+           (traitements_pleins de 2008, 2017, 20 000 €, 1,25)
+             ++ (traitements_pleins de 2018, 2027, 33 600 €, 1,05)
+       -- annees_moyenne: 25
+       -- a_partir_du: |2028-01-01|
+     }).pension
+  assertion (e.pension_base = 886,47 €)
+  assertion (e.complement_minimum_garanti = 69,97 €)
+  assertion (e.pension_mensuelle = 956,44 €)
+
+  définition e_droit égal à
+    (résultat de AgentReforme avec {
+       -- effet: |2028-01-01|
+       -- jours: 7305
+       -- carriere: moins_de_25
+       -- bonification: 0
+       -- enfants: 0
+       -- dernier: 33 600 €
+       -- jours_derniere: 365
+       -- jours_annee: 365
+       -- traitements: []
+       -- annees_moyenne: 0
+       -- a_partir_du: |2028-01-01|
+     }).pension
+  assertion (e_droit.complement_minimum_garanti = 0 €)
+  assertion (e_droit.pension_mensuelle = 988,24 €)
+
+  définition f égal à
+    (résultat de AgentReforme avec {
+       -- effet: |2028-01-01|
+       -- jours: 14610
+       -- carriere: annees de 1988, 2027, 4, 0
+       -- bonification: 16
+       -- enfants: 8
+       -- dernier: 36 000 €
+       -- jours_derniere: 365
+       -- jours_annee: 365
+       -- traitements:
+           (traitements_pleins de 1988, 2017, 24 000 €, 1,25)
+             ++ (traitements_pleins de 2018, 2027, 36 000 €, 1,05)
+       -- annees_moyenne: 25
+       -- a_partir_du: |2028-01-01|
+     }).pension
+  assertion (f.trimestres_surcote = 5)
+  assertion (f.traitement_mensuel = 2 760 €)
+  assertion (f.pension_mensuelle = 2 760 €)
+
+  définition g égal à
+    (résultat de AgentMort avec {
+       -- deces: Présent contenu |2026-11-12|
+       -- traitement: 34 200 €
+       -- debut_prive: 1996
+       -- traitements:
+           (traitements_pleins de 2006, 2015, 24 000 €, 1,25)
+             ++ (traitements_pleins de 2016, 2025, 34 200 €, 1,0)
+       -- annees_moyenne: 25
+     }).pension
+  assertion (g.droit_ouvert)
+  assertion (g.trimestres_decote = 0)
+  assertion (g.traitement_mensuel = 2 675 €)
+  assertion (g.pension_mensuelle = 933,14 €)
 ```

@@ -304,6 +304,16 @@ constexpr void describe(V& v, ReformeAspa& p) {
     v.field("age", p.age, "âge d'ouverture, en mois (65 ans = 780 ; au moins 720)");
 }
 
+template <class V>
+constexpr void describe(V& v, ReformeFp& p) {
+    v.field("effet_a_partir_du", p.effet_a_partir_du,
+            "date d'effet du levier ci-dessous : pensions publiques prenant effet à compter de cette date, un 1er "
+            "janvier, après T0 (obligatoire avec lui)");
+    v.field("annees_traitement_reference", p.annees_traitement_reference,
+            "traitement de référence : moyenne de ce nombre de meilleures années, au lieu du dernier traitement "
+            "(1 à 100)");
+}
+
 }  // namespace microsim::legislation
 
 namespace microsim::scenario {
@@ -326,6 +336,8 @@ constexpr void describe(V& v, LegislationSection& s) {
     v.field("reforme_agirc_arrco", s.reforme_agirc_arrco,
             "variables contexte de l'Agirc-Arrco ; absente : droit en vigueur");
     v.field("reforme_aspa", s.reforme_aspa, "variables contexte de l'ASPA ; absente : droit en vigueur");
+    v.field("reforme_fp", s.reforme_fp,
+            "variables contexte propres à la pension publique ; absente : droit en vigueur");
 }
 template <class V>
 constexpr void describe(V& v, AlignmentSection& s) {

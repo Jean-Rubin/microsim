@@ -532,7 +532,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Traitement** : simplification documentée.
 - **Description** : le droit retient le traitement de l'indice détenu depuis six mois au moins à la cessation des services. Le modèle retient le traitement perçu dans la dernière année civile de services, ramené à une année pleine au prorata des jours. Un changement de salaire au cours de cette année, ou un réemploi de quelques semaines, entre donc dans la pension. Après une cessation anticipée, le traitement est revalorisé avec les coefficients des salaires du régime général : même indexation sur les prix, même date.
 - **Justification** : le modèle n'a ni indice, ni grade ; un salaire du modèle suit l'évolution du salaire moyen, sans avancement en fin de carrière. La part des primes est dans EAD-037.
-- **Biais attendu** : faible pour une fin de carrière stable ; de signe indéterminé après une reprise d'emploi récente.
+- **Biais attendu** : faible pour une fin de carrière stable ; de signe indéterminé après une reprise d'emploi récente. Pour le contrefactuel `scenarios/fp_traitement_reference.toml` (moyenne des 25 meilleures années), il est sans doute fort : sans avancement dans les carrières du modèle, le dernier traitement dépasse trop peu la moyenne, et les pertes sont sous-estimées.
 - **Tests** : `test_fp_liquidation.catala_fr` (cas 1 et 7) ; `tests/legislation/test_liquidation_fp.cpp`, « traitement revalorisé après une radiation anticipée ».
 - **Depuis** : J4, tâche 6.
 
