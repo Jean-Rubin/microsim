@@ -29,6 +29,7 @@ Le jalon a 16 tâches en quatre lots, avec une **clôture intermédiaire (J5-A)*
 | Q6, langage de la chaîne ABC | Python | environnement épinglé, avec numpy et pyarrow |
 | Migrations (SPEC.md § 5.1) | module d'immigration nette | tâche 10 |
 | Passé d'avant 2020 | séries réelles **et** règles historiques | lot A |
+| Garde-fou de temps | **20 s** au lieu de 15 s (`TauxPlein`, 10⁵ personnes, 2020-2070, backend natif, 1 thread) | vaut aussi pour J4 bis. 7 s de marge sur les 12,8 s de la fin de J4 : pas d'optimisation tant qu'il est tenu. L'objectif de 30 s, `ValeurOption` comprise, ne change pas |
 
 ## Retours de J4 et suite donnée
 
@@ -65,10 +66,10 @@ Les tâches 1 et 13 ne dépendent pas du code de J4 bis : elles peuvent commence
 ## Lot A : le passé
 
 - [ ] **1. Sources, cibles et protocole** (`docs/sources-J5.md`, sur le modèle de [sources-J4.md](sources-J4.md))
-  - **Règles historiques** : pour chaque période, article marqué « lu » ou « non lu ». Pistes : base LEGI, circulaires CNAV, barèmes de l'IPP (licence ouverte annoncée, à vérifier).
+  - **Règles historiques** : pour chaque période, article marqué « lu » ou « non lu ». Pistes : base LEGI, circulaires CNAV, barèmes de l'IPP (licence ouverte annoncée, à vérifier). Accès : voir [Documents](#documents).
   - **Cibles** :
     - Insee, projections de population de juin 2026 : hypothèses de mortalité jusqu'en 2125, scénario central, et scénario à solde migratoire nul ;
-    - DREES : enquête annuelle auprès des caisses (EACR), échantillon interrégimes (EIR), panorama 2026 ;
+    - DREES : enquête annuelle auprès des caisses (EACR), échantillons interrégimes de retraités (EIR) et de cotisants (EIC, droits validés en cours de carrière), panorama 2026, dont les durées moyennes cotisées et validées par sexe et génération ;
     - COR, rapport de juin 2026, sans la RAFP ; DGAFP ; enquête Emploi.
   - **Protocole figé avant tout calage** : liste des moments, tolérance de chacun, et partage entre moments de calage et moments de **validation**, jamais montrés à l'ABC. Proposition : caler sur 2020-2023, valider sur 2024-2025, où la réforme de 2023 monte en charge.
   - À trancher par écrit : départ anticipé des fonctionnaires parents de trois enfants ; traitement de la surmortalité de 2020-2022.
@@ -143,7 +144,7 @@ Les tâches 1 et 13 ne dépendent pas du code de J4 bis : elles peuvent commence
   - *Fin* : loi a posteriori exacte retrouvée sur un modèle jouet ; sur des données simulées par microsim, vrais paramètres couverts au taux nominal ; reprise après interruption ; coût d'un tirage mesuré, budget de calcul fixé à partir de cette mesure.
 - [ ] **14. Calibration**
   - Douze paramètres au plus : `HasardCale`, `ValeurOption`, sorties d'emploi des seniors. Tout le reste vient directement des sources. Une calibration par module de départ.
-  - Lois a priori de `ValeurOption` tirées de la littérature. Le chapitre de Mahieu et Blanchet (NBER, c10702) a refusé le téléchargement automatique le 25/12/2026 : l'utilisateur devra peut-être le fournir.
+  - Lois a priori de `ValeurOption` tirées de la littérature. Point de départ : le calibrage du modèle de Stock et Wise publié par Bachelet, Beffy et Blanchet (*Économie et Statistique* n° 441-442, 2011). Préférence pour l'inactivité à 60 ans de médiane 1,5 (hommes) et 1,8 (femmes), en hausse de 1 % par an ; dépréciation du futur de médiane 20 % ; substituabilité de 0,5. Ce sont des valeurs **calibrées, pas estimées** : les lois a priori restent larges. Les estimations de Mahieu et Blanchet les compléteraient ([Documents](#documents)).
   - *Fin* : moments de calage dans leur tolérance ; moments de validation publiés, échecs compris ; tirages a posteriori versionnés, avec les empreintes du code et des cibles.
 - [ ] **15. Projections avec incertitude**
   - K tirages a posteriori × R réplications, avec `run` et `compare`, dont les `--set` s'appliquent déjà aux deux scénarios.
@@ -153,6 +154,23 @@ Les tâches 1 et 13 ne dépendent pas du code de J4 bis : elles peuvent commence
   - Étape `j5` de `scripts/bench-catala.sh`, `docs/mesures-catala-J5.md`, critères de J1 réappliqués.
   - Registre relu en entier ; SPEC.md, CLAUDE.md, [scenarios.md](scenarios.md) et `legislation/README.md` à jour ; bilan et suites pour J6.
   - *Fin* : critère du jalon vérifié point par point, `scripts/check-full.sh` et CI verts.
+
+## Documents
+
+Accès vérifié le 25/12/2026. « Accessible » veut dire que l'adresse répond, pas que le contenu a été lu : la lecture est l'objet de la tâche 1.
+
+| Source | Usage | Accès |
+| :- | :- | :- |
+| Insee, [hypothèses de mortalité](https://www.insee.fr/fr/statistiques/fichier/8990899/hyp_mortalite.xlsx) et [autres scénarios](https://www.insee.fr/fr/statistiques/8990858) | tâches 8 et 10 | accessible |
+| DREES, [données ouvertes](https://data.drees.solidarites-sante.gouv.fr/) (EACR, EIR, EIC, minimum vieillesse) et [panorama 2026](https://www.vie-publique.fr/files/rapport/pdf/305111.pdf) | tâches 7, 9, 12 et 14 | accessible |
+| COR (rapport de juin 2026), base LEGI, DGAFP | tâches 1, 4 et 15 | accessible |
+| [*Économie et Statistique* n° 441-442](https://www.insee.fr/fr/statistiques/fichier/1377519/ES441G.pdf) ; [COR, 25/01/2012, document n° 4](https://www.cor-retraites.fr/sites/default/files/2019-06/doc-1624.pdf) | tâches 11 et 14 | accessible |
+| Circulaires et barèmes de la CNAV | tâche 3 ; carrières longues (J4 bis) | site en maintenance (503) : réessayer |
+| Agirc-Arrco : taux, salaires de référence et valeurs du point avant 2019 | tâche 5 | `reglementation.agirc-arrco.fr` répond, mais ses barèmes ne commencent qu'en 2019 ; `www.agirc-arrco.fr` ne répond pas : à fournir par l'utilisateur, sauf si les barèmes de l'IPP suffisent |
+| Barèmes de l'IPP | tâches 2 à 5 | la page répond, tableaux non trouvés par téléchargement automatique : à fournir par l'utilisateur (classeurs « retraites ») |
+| Mahieu et Blanchet, « Estimating Models of Retirement Behavior on French Data » (NBER, c10702) | tâche 14, utile sans être bloquant | refusé (403) : à fournir par l'utilisateur |
+
+**Fournir un document** : le déposer dans `~/microsim-documents/`, hors du dépôt, qui est public. Garder le fichier d'origine (PDF, xlsx ou csv, pas de capture d'écran), et indiquer l'adresse et la date de téléchargement. Seules les valeurs reprises et leur référence entrent dans le dépôt, jamais le document.
 
 ## Au registre des écarts
 
@@ -167,13 +185,13 @@ Patrimoine, santé et invalidité, émigration individuelle, contractuels et Irc
 | Risque | Parade |
 | :- | :- |
 | Lot A trop long (textes anciens, trois régimes) | clôture J5-A ; un cas type par période, le reste au registre |
-| Cible introuvable ou mal définie | tranché à la tâche 1. Les pages d'accueil de la DREES consultées le 25/12/2026 n'indiquent pas de tableau des durées validées par génération : à chercher dans le panorama 2026 |
+| Cible introuvable ou mal définie | tranché à la tâche 1. Les durées validées par génération existent (panorama 2026, source EIR 2020), mais seul le graphique a été trouvé : ses données restent à localiser |
 | Surajustement | moments de validation figés d'avance ; douze paramètres au plus |
 | Poids de calage extrêmes | générateur amélioré d'abord (tâche 7) ; rapports de poids bornés |
 | Écart de golden illisible | tâches 2 à 6 : un commit par cause ; calage désactivé par défaut |
 | Catala et natif divergents | même commit, différentiel exact |
 | Temps et mémoire (7,6 Go de RAM) | ABC à 10⁴ personnes et horizon court ; une session par tâche, `-j4` |
-| Garde-fou de 15 s (`TauxPlein`), que J4 bis entamera déjà | temps relevé à chaque tâche ; la prochaine économie est dans le moteur ([mesures-catala-J4.md](mesures-catala-J4.md), § 4) |
+| Garde-fou de 20 s (`TauxPlein`), que J4 bis entamera déjà | temps relevé à chaque tâche, sans optimiser tant qu'il est tenu ; la prochaine économie est dans le moteur ([mesures-catala-J4.md](mesures-catala-J4.md), § 4) |
 
 ## Vérification
 
