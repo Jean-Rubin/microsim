@@ -417,11 +417,10 @@ Les tâches 1 et 2 sont indépendantes. 7, 8 et 9 modifient `module_rg.cpp` : l'
     - **Pour la tâche 12** : à la campagne `j4`, ajouter la pension publique sous réforme ; le tableau des années n'est converti en Catala que si le levier agit.
     - **Vérification** : 40 défauts volontaires (7 en Catala, 33 en C++), tous détectés, dont 4 après l'ajout d'une vérification (lot de plusieurs tranches, date du lien ASPA, transmission du levier par `compare`). Différentiel natif = Catala exact sur 20 000 tirages, levier compris, et sur la simulation complète. dev 462/462, tsan 409/409, release 464/464, Catala 122/122 dans les deux modes ; clang 19 (`dev` et `release`) : 439 tests rapides. CI : non lancée.
 
-- [ ] **12. Mesures et clôture**
+- [x] **12. Mesures et clôture**
   - Campagne `scripts/bench-catala.sh j4`, `mesures-catala-J4.md`, critères de J1 réappliqués. S'ils sont franchis : natif pour la famille la plus coûteuse, avec différentiel exact.
   - Registre relu en entier, SPEC.md, CLAUDE.md et `legislation/README.md` à jour, bilan et suites pour J4 bis et J5.
   - *Fin* : critère du jalon vérifié point par point, `scripts/check-full.sh` et CI verts.
-  - **Case non cochée** : tout est fait et vérifié sauf la CI, **non lancée** (branche non poussée).
   - *Notes* :
     - **Mesures** ([mesures-catala-J4.md](mesures-catala-J4.md)) : simulation native à 1 thread **12,79 s** (12,61 à 12,83), marge de 2,2 s ; 11,75 s à 6 threads ; 44,1 s avec Catala seul. À part : `HasardCale` 15,96 s, réforme du traitement de référence 12,76 s.
     - **Pas de nouveau backend natif** : p₁ = 30,8 % (49,6 % en J3, seuil 50 %), G = 1,43 (seuil 2), adaptateur 6,2 % du temps Catala, 21 % au plus par famille (seuil 1/3). Aucune famille encore en Catala ne ferait gagner plus de 15 %.
@@ -439,11 +438,11 @@ Les tâches 1 et 2 sont indépendantes. 7, 8 et 9 modifient `module_rg.cpp` : l'
     - **Défauts volontaires** : 4 sur la règle corrigée, tous détectés puis retirés.
     - **Vérification** : `scripts/check-full.sh` sur l'arbre commité, 27 min 46 s : dev 462/462, tsan 409/409, release 464/464, Catala 122/122 dans les deux modes. clang 19 : dev 462/462, release 464/464.
     - **Tests `[omp]` sous TSan** : le preset `tsan` de GCC les écarte. Avec clang 19, libomp et Archer, la suite entière passe, 462/462 dont les 55 `[omp]`, sans aucun avertissement de TSan (4 min 40 s, 4 threads).
-    - **CI** : non lancée.
+    - **CI** : verte sur `35b5e0f` (run 51844320502, [PR n° 3](https://github.com/Jean-Rubin/microsim/pull/3)) : GCC 14 et Clang 19 × dev, tsan et release. Elle vaut pour les tâches 1 à 12, dont les notes disent « non lancée » : la branche n'a été poussée qu'à la fin.
 
 ## Clôture du jalon (25 décembre 2026)
 
-**J4 est terminé, à une condition près : une CI verte**, qui n'a pas été lancée. La case de la tâche 12 se coche à ce moment-là.
+**J4 est clos.** CI verte sur `35b5e0f` (run 51844320502, [PR n° 3](https://github.com/Jean-Rubin/microsim/pull/3)) : GCC 14 et Clang 19 × dev, tsan et release. Le commit qui coche la tâche 12 ne change que de la documentation.
 
 Critère de fin, point par point, sur l'arbre de clôture :
 
