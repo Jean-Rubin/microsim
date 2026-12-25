@@ -1,0 +1,18 @@
+# Cumul d'un emploi et d'une retraite : seuils, plafonds et dates. Règles : docs/sources-J4bis.md § 3, 4 et 7.
+# Les nouvelles règles valent pour les assurés dont la première pension de base prend effet à compter de
+# nouvelles_regles_debut ; les autres gardent les anciennes à vie.
+# Projection (EAD-015) : seuil_annuel est la valeur de 2027 ; il suit ensuite le plafond de la sécurité sociale,
+# donc le salaire moyen du modèle. Taux, heures et dates : constants.
+# Unités : centimes ; taux en cent-millièmes (100000 = 100 %) ; heures ; date (AAAA-MM-JJ).
+# Colonnes : parametre;valeur;unite;source
+nouvelles_regles_debut;2027-01-01;date;loi n° 2025-1403, art. 102, XI, LEGIARTI000054468711 — décret n° 2026-1017, art. 6
+seuil_annuel;700000;centimes;D. 161-2-8 CSS, LEGIARTI000055052831 : 7 000 € en 2027, par année civile
+part_avant_age_legal;100000;taux;L. 161-22, III, A, 1° CSS, LEGIARTI000053279730 : revenus entiers, sans seuil
+part_apres_age_legal;50000;taux;L. 161-22, III, A, 2° CSS, LEGIARTI000053279730 : moitié du dépassement du seuil
+plafond_smic;160000;taux;D. 161-2-9 CSS, LEGIARTI000047961722 (anciennes règles) : 160 % du SMIC mensuel
+plafond_smic_heures;1820;heures;D. 161-2-9 CSS, LEGIARTI000047961722 : heures par année civile, SMIC horaire du 1er janvier
+part_revenu_csg;98250;taux;L. 136-2, I CSS, LEGIARTI000042683568 : réduction de 1,75 % — D. 161-2-7, LEGIARTI000047961745 et D. 161-2-10, LEGIARTI000047961712 (anciennes règles)
+droits_nouveaux_debut;2023-01-01;date;ANI Agirc-Arrco du 17/11/2017, art. 91, KALIARTI000049290254 — Assurance retraite, page « Cumuler emploi et retraite » (exposé)
+seconde_pension_debut;2023-09-01;date;loi n° 2023-270, art. 26, XII — décret n° 2023-753, art. 6, 1° (NOTA de D. 161-2-22-1 CSS, LEGIARTI000047958952)
+seconde_pension_plafond;5000;taux;D. 161-2-22-1 CSS, LEGIARTI000047958952 : 5 % du plafond annuel de la sécurité sociale
+seconde_pension_plafond_abrogation;2027-01-01;date;décret n° 2026-1017, art. 6 : abrogé pour les pensions prenant effet à compter de cette date

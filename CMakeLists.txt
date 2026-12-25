@@ -78,6 +78,7 @@ add_library(microsim_legislation STATIC
   src/legislation/essai_c.cpp
   src/legislation/baremes_rg.cpp
   src/legislation/baremes_fp.cpp
+  src/legislation/baremes_transitions.cpp
   src/legislation/catala_backend.cpp
   src/legislation/catala_agirc_arrco.cpp
   src/legislation/catala_fonction_publique.cpp
