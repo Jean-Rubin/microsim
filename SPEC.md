@@ -196,7 +196,8 @@ Invariants minimaux [P] :
   1. On met les poids de calage à l'échelle de la taille de population voulue (§ 8.3).
   2. Chaque unité est dupliquée selon la partie entière de son poids.
   3. **[P]** La partie fractionnaire est traitée par arrondi aléatoire, ce qui préserve l'espérance.
-- L'unité dupliquée est le **ménage entier**, pour ne pas casser les liens familiaux.
+- **[D, plan de J5]** L'unité dupliquée est le **foyer d'origine** du générateur, pour ne pas casser les liens familiaux. Le ménage ne suffit pas : les ex-conjoints et les enfants partis vivent dans d'autres ménages.
+- **[D, plan de J5]** Le passé est rejoué avec les séries (prix, salaires, plafond, SMIC) et les règles de chaque époque, au lieu des règles actuelles en euros de 2020 (EAD-001, EAD-011, EAD-015). Le calage vient après ce rejeu : il peut porter sur les durées et les pensions.
 - **Chaque copie reçoit son propre identifiant.** Comme les tirages aléatoires sont indexés par identifiant (§ 9), les copies partagent leur passé mais leurs trajectoires futures divergent.
 - La population calée doit continuer à respecter tous les invariants de la phase 1.
 
@@ -216,6 +217,7 @@ Invariants minimaux [P] :
   - θ est borné à [θmin, θmax] (0,1 et 10 par défaut). Une cellule impossible (aucune exposition, cible hors de portée) est plafonnée et signalée ; le mode strict de `simulate` en fait une erreur ;
   - diagnostic : table `AlignmentLog` (année, événement, sexe, bande, exposés, cible, réalisé, θ, statut). Un θ qui s'éloigne de 1 révèle un risque de base mal calibré ;
   - marges multiples (raking) : prévues dans l'API, pas implémentées en J1.
+- **[D, plan de J5]** Solde migratoire : non simulé jusqu'à J4. J5 ajoute un module d'immigration nette (entrées annuelles par âge et sexe) ; l'émigration individuelle reste absente.
 - Unions, séparations, remises en couple : risques tirés de la littérature, puis appariement (§ 3.2).
 
 ### 5.2 Marché du travail
@@ -241,6 +243,8 @@ Interface commune : à partir de l'état légal d'un individu, le module renvoie
 **[D, J4, tâche 6]** Dès deux ans de services publics, le départ se décide sur le droit public seul : âge d'ouverture et taux de la pension publique. En dessous, les services sont rétablis au régime général, et c'est lui qui décide (EAD-044). L'ancien agent actif en emploi privé attend l'âge légal (J4 bis, tâche 3).
 
 Point d'attention : `ValeurOption` doit calculer la pension pour de nombreuses dates de départ possibles. Le nombre d'appels au backend législatif est multiplié d'autant (§ 7.4).
+
+**[D, plan de J5]** `ValeurOption` lit des montants, contrairement aux deux autres modules : une réforme de montant changera des dates de départ, et le champ des personnes concernées (§ 9) devra en tenir compte. Une réforme n'est connue des personnes qu'à partir d'une date d'annonce, donnée par le scénario.
 
 ---
 
@@ -350,7 +354,7 @@ Si le runtime n'est pas sûr en parallèle, on parallélise **par processus** (r
 
 - Paramètres, barèmes, cibles d'alignement et scénarios sont des **fichiers de données** validés contre un **schéma**.
 - **[D, tâche 10]** Une seule source de vérité, dans l'autre sens : les structures C++ portent types et défauts, un descripteur par structure donne clés et documentation, et le schéma en est dérivé (`microsim schema`). Un membre non décrit est une erreur de compilation ; un fichier incompatible (clé inconnue, type, valeur) est rejeté au chargement. Détails : `docs/scenarios.md`.
-- La chaîne ABC est **séparée** du moteur. Elle lance le moteur, lit ses sorties et produit des tirages a posteriori versionnés. **[Q]** Langage de cette chaîne (R ou Python).
+- La chaîne ABC est **séparée** du moteur. Elle lance le moteur, lit ses sorties et produit des tirages a posteriori versionnés. **[D, plan de J5]** Elle est écrite en Python.
 - Les projections finales tournent sur un **ensemble de tirages a posteriori**. Les bandes d'incertitude combinent incertitude des paramètres et variance Monte Carlo, et la part de chacune est rapportée séparément.
 
 ### 8.3 Taille de population [D : paramétrable]
@@ -459,7 +463,7 @@ Une tâche n'est terminée que si les vérifications applicables passent :
 | J3 — Agirc-Arrco et minima | Points, pension et réversion Agirc-Arrco ; minimum contributif ; ASPA ; module `HasardCale` ; tirages indexés par (risque, k-ième occurrence). Détail : `docs/plan-J3.md` | Cas types ; registre des écarts à jour ; contrefactuel apparié sur le minimum contributif |
 | J4 — fonction publique | SRE, CNRACL, catégories actives (imputation), RAFP, minimum garanti, réversion ; durée tous régimes et une date d'effet par régime ; polypensionnés privé/public. Détail : `docs/plan-J4.md` | Cas types polypensionnés ; contrefactuel apparié sur le traitement de référence |
 | J4 bis — transitions emploi-retraite [D] (clos) | Carrières longues ; cumul emploi-retraite (règles d'avant et d'après 2027, réduction, seconde pension) ; retraite progressive. Détail : `docs/plan-J4-bis.md` | Cas types des trois dispositifs ; contrefactuel apparié sur les règles de cumul d'avant 2027 ; garde-fou de 20 s |
-| J5 — calibration | Calage de la population initiale et entiérisation par duplication (§ 4.3, phase 2) ; chaîne ABC ; projections sur tirages a posteriori ; module `ValeurOption` | Moments cibles reproduits ; bandes d'incertitude |
+| J5 — calibration | Passé reconstitué (séries et règles historiques) ; calage de la population initiale et entiérisation par duplication (§ 4.3, phase 2) ; immigration nette ; module `ValeurOption` ; chaîne ABC ; projections sur tirages a posteriori. Détail : `docs/plan-J5.md` | Moments cibles reproduits ; bandes d'incertitude |
 | J6 — interface web | Exploration des sorties | Tableau de bord sur un jeu de scénarios |
 
 Décision après J1 (tâche 12) : backend natif pour `LiquidationRg` seulement, validé par test différentiel exact contre Catala, qui reste la source du droit (§ 7.3).
@@ -475,6 +479,6 @@ Décision après J1 (tâche 12) : backend natif pour `LiquidationRg` seulement, 
 | ~~Q3~~ | ~~Année T0~~ → 2020, population purement synthétique jusqu'à J5 | tranchée |
 | ~~Q4~~ | ~~Fenêtre d'appariement matrimonial~~ → annuelle (§ 3.2) | tranchée |
 | ~~Q5~~ | ~~Cumul emploi-retraite, retraite progressive~~ → jalon dédié après J4 (J4 bis, § 13) | tranchée |
-| Q6 | Langage de la chaîne ABC (R ou Python) | J5 |
+| ~~Q6~~ | ~~Langage de la chaîne ABC~~ → Python (§ 8.2) | tranchée |
 | ~~Q7~~ | ~~Politique de tolérance du test différentiel~~ → exactitude : mêmes sorties et mêmes échecs (§ 7.3) | tranchée |
 | Q8 | Technologie de l'interface web | J6 |
