@@ -1,5 +1,6 @@
 #include "microsim/legislation/fonction_publique.hpp"
 
+#include "microsim/legislation/rafp.hpp"
 #include "microsim/macro/hypotheses.hpp"
 #include "microsim/rng/streams.hpp"
 
@@ -41,6 +42,7 @@ void LotAcquisitionFp::commencer(const ContexteRg& ctx, Year annee) {
     person_.clear();
     versant_.clear();
     traitement_.clear();
+    primes_.clear();
     sedentaires_.clear();
     actifs_.clear();
     ligne_.clear();
@@ -54,8 +56,10 @@ void LotAcquisitionFp::ajouter(PersonId p, VersantFp versant, const BilanAnnuel&
     const Jours jours = jours_publics(b);
     person_.push_back(p);
     versant_.push_back(versant);
-    traitement_.push_back(traitement_du_salaire(macro::en_euros_courants(salaire, indice_salaire_),
-                                                part_des_primes(parts_, versant)));
+    const Cents courant = macro::en_euros_courants(salaire, indice_salaire_);
+    const Cents traitement = traitement_du_salaire(courant, part_des_primes(parts_, versant));
+    traitement_.push_back(traitement);
+    primes_.push_back(courant - traitement);
     sedentaires_.push_back(b.jours_en(EpisodeState::EmploymentFpSedentaire));
     actifs_.push_back(b.jours_en(EpisodeState::EmploymentFpActive));
     std::uint32_t& ligne = ligne_des_jours_[static_cast<std::size_t>(jours.value())];
@@ -69,32 +73,41 @@ void LotAcquisitionFp::ajouter(PersonId p, VersantFp versant, const BilanAnnuel&
 
 BatchResult LotAcquisitionFp::executer(const ContexteRg& ctx) {
     trimestres_.assign(jours_.size(), Trimestres{0});
+    points_.assign(person_.size(), CentiPoints{0});
     if (person_.empty()) {
         return {};
     }
     if (!couvert_) {
         return echec_du_lot(person_, LegislationError::MissingBareme);
     }
+    std::vector<LegislationFailure> echecs;
+    if (annee_ >= kPremiereAnneeRafp) {
+        if (BatchResult r = ctx.backend.acquisition_rafp(annee_, AcquisitionRafpIn{person_, traitement_, primes_},
+                                                         AcquisitionRafpOut{points_});
+            !r) {
+            echecs = std::move(r.error());
+        }
+    }
     const BatchResult r =
         ctx.backend.acquisition_fp(annee_, AcquisitionFpIn{premier_, jours_}, AcquisitionFpOut{trimestres_});
-    if (r) {
-        return {};
-    }
-    // Une ligne en échec vaut pour toutes les personnes qui ont ce nombre de jours.
-    std::vector<std::optional<LegislationError>> erreur(jours_.size());
-    for (const LegislationFailure& f : r.error()) {
-        if (!f.person.is_valid()) {
-            return r;
+    if (!r) {
+        // Une ligne en échec vaut pour toutes les personnes qui ont ce nombre de jours.
+        std::vector<std::optional<LegislationError>> erreur(jours_.size());
+        for (const LegislationFailure& f : r.error()) {
+            if (!f.person.is_valid()) {
+                return r;
+            }
+            erreur[static_cast<std::size_t>(std::ranges::find(premier_, f.person) - premier_.begin())] = f.error;
         }
-        erreur[static_cast<std::size_t>(std::ranges::find(premier_, f.person) - premier_.begin())] = f.error;
-    }
-    std::vector<LegislationFailure> echecs;
-    for (std::size_t i = 0; i < person_.size(); ++i) {
-        if (const auto& e = erreur[ligne_[i]]) {
-            echecs.push_back({person_[i], *e});
+        for (std::size_t i = 0; i < person_.size(); ++i) {
+            const auto& e = erreur[ligne_[i]];
+            // Une personne n'a qu'un échec, même si ses points ont échoué aussi.
+            if (e && !std::ranges::contains(echecs, person_[i], &LegislationFailure::person)) {
+                echecs.push_back({person_[i], *e});
+            }
         }
     }
-    return std::unexpected(std::move(echecs));
+    return echecs.empty() ? BatchResult{} : std::unexpected(std::move(echecs));
 }
 
 }  // namespace microsim::legislation

@@ -13,12 +13,15 @@
 //     congé ni service validé (EAD-038). Ce sont des jours calendaires, 365 ou 366 par
 //     année pleine ;
 //   - les trimestres de l'année viennent de la règle TrimestresDeServices
-//     (legislation/fonction_publique/fp_acquisition.catala_fr).
+//     (legislation/fonction_publique/fp_acquisition.catala_fr) ;
+//   - les points de la RAFP, à compter de 2005, viennent des primes : le salaire moins le
+//     traitement (fp_rafp.catala_fr ; J4, tâche 7). La part des primes, une moyenne, dépasse
+//     le plafond de l'assiette : tous cotisent au plafond (EAD-046).
 //
 // L'année du départ compte jusqu'à la veille de la date d'effet, et celle du décès jusqu'au
 // décès, comme pour les points Agirc-Arrco : le bilan de l'année civile suffit.
 //
-// La pension qu'ils ouvrent est dans pension_publique.hpp ; leur retour au régime général, en
+// La pension qu'ils ouvrent est dans pension_publique.hpp, la RAFP dans rafp.hpp ; leur retour au régime général, en
 // dessous de deux ans, dans carriere_effective.hpp.
 
 #include "microsim/engine/bilan.hpp"
@@ -68,12 +71,14 @@ struct ServicesFp {
     Jours sedentaires;
     Jours actifs;
     Trimestres trimestres;
+    CentiPoints points_rafp{0};
 
     friend bool operator==(const ServicesFp&, const ServicesFp&) = default;
 };
 
 /// Même usage que LotAcquisitionRg : commencer, ajouter, executer. Le backend n'est appelé
-/// qu'une fois par nombre de jours distinct, au plus 366 par année.
+/// qu'une fois par nombre de jours distinct, au plus 366 par année, pour les trimestres ; les
+/// points de la RAFP ont une ligne par personne.
 class LotAcquisitionFp {
 public:
     void commencer(const ContexteRg& ctx, Year annee);
@@ -86,7 +91,7 @@ public:
     [[nodiscard]] PersonId person(std::size_t i) const noexcept { return person_[i]; }
     [[nodiscard]] VersantFp versant(std::size_t i) const noexcept { return versant_[i]; }
     [[nodiscard]] ServicesFp services(std::size_t i) const noexcept {
-        return {traitement_[i], sedentaires_[i], actifs_[i], trimestres_[ligne_[i]]};
+        return {traitement_[i], sedentaires_[i], actifs_[i], trimestres_[ligne_[i]], points_[i]};
     }
 
 private:
@@ -99,6 +104,8 @@ private:
     std::vector<PersonId> person_;
     std::vector<VersantFp> versant_;
     std::vector<Cents> traitement_;
+    std::vector<Cents> primes_;
+    std::vector<CentiPoints> points_;
     std::vector<Jours> sedentaires_;
     std::vector<Jours> actifs_;
     std::vector<std::uint32_t> ligne_;  ///< rang de son nombre de jours dans les colonnes suivantes

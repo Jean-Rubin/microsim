@@ -147,8 +147,10 @@ enum class LegislationCall : std::uint8_t {
     MinimumRg = 9,
     ReversionAgircArrco = 10,
     Aspa = 11,
-    AcquisitionFp = 12,  // services de la fonction publique (J4)
+    AcquisitionFp = 12,  // services et points RAFP de la fonction publique (J4)
     LiquidationFp = 13,  // pension de la fonction publique, droit et montant (J4, tâche 6)
+    LiquidationRafp = 14,  // date d'effet et prestation de la RAFP (J4, tâche 7)
+    ServiceRafp = 15,
 };
 
 /// Issue de l'alignement d'une cellule (engine/alignment.hpp).

@@ -146,6 +146,8 @@ L'adaptateur C++ (`src/legislation/`) est le seul code qui inclut les en-têtes 
 
 `LiquidationFp` (pension du SRE et de la CNRACL, `fonction_publique/fp_liquidation.catala_fr`) a aussi un double natif, `src/legislation/native_liquidation_fp.cpp` : une ligne par personne et par date de départ essayée. Mêmes règles ; test différentiel dans `tests/legislation/test_native_liquidation_fp.cpp`. La coordination entre régimes (`Fp_coordination`) reste en Catala seulement.
 
+`AcquisitionRafp` et `ServiceRafp` (points d'une année et montant annuel des rentes de la retraite additionnelle, `fonction_publique/fp_rafp.catala_fr`) ont le leur, `src/legislation/native_rafp.cpp` : une ligne par personne et par année, pour quelques produits. Le plafond de l'assiette et le taux de cotisation y sont recopiés. `LiquidationRafp`, une ligne par prestation, reste en Catala. Test différentiel dans `tests/legislation/test_rafp.cpp`.
+
 `RevalorisationRg` (revalorisation annuelle, `regime_general/rg_service.catala_fr`) a le sien, `src/legislation/native_service.cpp` : un produit et un arrondi par pension en cours. Test différentiel dans `test_native_backend.cpp`.
 
 Deux champs de l'Agirc-Arrco ont aussi un double natif, `src/legislation/native_agirc_arrco.cpp`. Mêmes règles ; tests différentiels dans `tests/legislation/test_agirc_arrco.cpp` :

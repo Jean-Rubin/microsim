@@ -25,9 +25,9 @@ struct PersonRecord {
     std::vector<std::tuple<Date, std::optional<Date>, EpisodeState, Cents>> episodes;
     std::vector<std::tuple<Year, Cents, Trimestres, Trimestres>> droits;
     std::vector<std::tuple<Year, CentiPoints, CentiPoints>> points;
-    std::vector<std::tuple<Year, Cents, Jours, Jours, Trimestres>> services_fp;
+    std::vector<std::tuple<Year, Cents, Jours, Jours, Trimestres, CentiPoints>> services_fp;
     std::vector<std::tuple<Regime, PensionKind, PersonId, Date, Cents, Cents, Cents, Cents, Cents, Cents, CentiPoints,
-                           Taux, CentiPoints, std::optional<Date>>>
+                           Taux, CentiPoints, Cents, std::optional<Date>>>
         pensions;
     std::vector<std::tuple<PersonId, EtatDroitReversion, std::optional<Date>, std::optional<Date>, NombreEnfants,
                            Trimestres, Cents, Cents, Cents, Cents, Cents>>
@@ -68,7 +68,8 @@ inline std::vector<PersonRecord> person_records(const Population& pop) {
         namespace fp = microsim::droits_fp;
         out[pop.get<fp::Person>()[d].value()].services_fp.emplace_back(
             pop.get<fp::Year>()[d], pop.get<fp::Traitement>()[d], pop.get<fp::JoursSedentaires>()[d],
-            pop.get<fp::JoursActifs>()[d], pop.get<fp::Trimestres>()[d]);
+            pop.get<fp::JoursActifs>()[d], pop.get<fp::Trimestres>()[d],
+            pop.get<fp::PointsRafp>()[d]);
     }
     for (const PensionId r : pop.table<Pensions>().row_ids()) {
         out[pop.get<pensions::Person>()[r].value()].pensions.emplace_back(
@@ -78,7 +79,7 @@ inline std::vector<PersonRecord> person_records(const Population& pop) {
             pop.get<pensions::SurcoteAmount>()[r], pop.get<pensions::BaseAmountTauxPlein>()[r],
             pop.get<pensions::MinimumAmount>()[r],
             pop.get<pensions::Points>()[r], pop.get<pensions::Coefficient>()[r], pop.get<pensions::PointsMajoration>()[r],
-            pop.get<pensions::End>()[r]);
+            pop.get<pensions::Capital>()[r], pop.get<pensions::End>()[r]);
     }
     for (const DroitsReversionId r : pop.table<DroitsReversion>().row_ids()) {
         namespace dv = microsim::droits_reversion;

@@ -133,6 +133,8 @@ std::string_view invariant_name(InvariantId id) noexcept {
         case InvariantId::DroitsFpMissingYear: return "DroitsFpMissingYear";
         case InvariantId::DroitsFpOutsideHistory: return "DroitsFpOutsideHistory";
         case InvariantId::PensionPubliqueMismatch: return "PensionPubliqueMismatch";
+        case InvariantId::PensionCapitalInconsistent: return "PensionCapitalInconsistent";
+        case InvariantId::PensionRafpMismatch: return "PensionRafpMismatch";
     }
     return {};
 }
@@ -212,6 +214,9 @@ ViolationEntity entity_of(InvariantId id) noexcept {
         case InvariantId::PensionPointsInconsistent:
         case InvariantId::PensionAgircArrcoMissing:
         case InvariantId::PensionAgircArrcoWithoutDroits:
+        case InvariantId::PensionPubliqueMismatch:
+        case InvariantId::PensionCapitalInconsistent:
+        case InvariantId::PensionRafpMismatch:
             return ViolationEntity::Pension;
         case InvariantId::DroitsReversionPersonRef:
         case InvariantId::DroitsReversionOriginRef:
@@ -241,7 +246,6 @@ ViolationEntity entity_of(InvariantId id) noexcept {
         case InvariantId::DroitsFpInconsistent:
         case InvariantId::DroitsFpBeforeReplay:
         case InvariantId::DroitsFpOutsideHistory:
-        case InvariantId::PensionPubliqueMismatch:
             return ViolationEntity::DroitsFp;
         case InvariantId::AlignmentLogOverlap:
         case InvariantId::AlignmentLogInconsistent:
@@ -777,6 +781,8 @@ private:
         const auto sedentaires = tbl.get<droits_fp::JoursSedentaires>();
         const auto actifs = tbl.get<droits_fp::JoursActifs>();
         const auto trimestres = tbl.get<droits_fp::Trimestres>();
+        const auto points = tbl.get<droits_fp::PointsRafp>();
+        constexpr Year kDebutRafp{2005};  // loi n° 2003-775, art. 76, VII
         const Mask& mask = masks_.droits_fp;
         check_years_of_rights<droits_fp::Person, droits_fp::Year>(
             tbl, mask, InvariantId::DroitsFpYearOutOfRange, InvariantId::DroitsFpYearOrder);
@@ -789,7 +795,8 @@ private:
             const Jours jours = sedentaires[d] + actifs[d];
             const Jours annee{year[d].is_leap() ? 366 : 365};
             if (traitement[d] < Cents{0} || sedentaires[d] < Jours{0} || actifs[d] < Jours{0} || jours < Jours{1} ||
-                jours > annee || trimestres[d] < Trimestres{0} || trimestres[d] > Trimestres{4}) {
+                jours > annee || trimestres[d] < Trimestres{0} || trimestres[d] > Trimestres{4} ||
+                points[d] < CentiPoints{0} || (year[d] < kDebutRafp && points[d] != CentiPoints{0})) {
                 report(InvariantId::DroitsFpInconsistent, d);
             }
         }
@@ -863,6 +870,7 @@ private:
         const auto points = tbl.get<pensions::Points>();
         const auto coefficient = tbl.get<pensions::Coefficient>();
         const auto majoration = tbl.get<pensions::PointsMajoration>();
+        const auto capital = tbl.get<pensions::Capital>();
         const auto fin = tbl.get<pensions::End>();
         const Mask& mask = masks_.pensions;
 
@@ -909,14 +917,21 @@ private:
                     case Regime::AgircArrco:
                         return points[pn] > CentiPoints{0} && majoration[pn] >= CentiPoints{0} &&
                                coefficient[pn] > Taux{0} && coefficient[pn] <= kUn && surcote[pn] == Cents{0};
-                    case Regime::Rafp:  // le coefficient de majoration dépasse 1 après l'âge légal
+                    case Regime::Rafp:  // majoration selon l'âge : 1 au plus bas, pour un droit propre
                         return points[pn] > CentiPoints{0} && majoration[pn] == CentiPoints{0} &&
-                               coefficient[pn] > Taux{0} && surcote[pn] == Cents{0};
+                               coefficient[pn] >= (reversion ? Taux{1} : kUn) && surcote[pn] == Cents{0};
                 }
                 return false;
             };
             if (!coherents()) {
                 report(InvariantId::PensionPointsInconsistent, pn);
+            }
+            const bool rafp = regime[pn] == Regime::Rafp;
+            const bool mensuel_nul = amount[pn] == Cents{0} && amount_at_start[pn] == Cents{0} &&
+                                     base[pn] == Cents{0} && base_taux_plein[pn] == Cents{0};
+            if (capital[pn] < Cents{0} || (capital[pn] != Cents{0} && (!rafp || !mensuel_nul)) ||
+                (rafp && !reversion && capital[pn] == Cents{0} && amount_at_start[pn] == Cents{0})) {
+                report(InvariantId::PensionCapitalInconsistent, pn);
             }
             const bool avec_minimum = regime[pn] == Regime::Rg && kind[pn] == PensionKind::DroitPropre;
             // Un montant servi négatif est déjà signalé plus haut.
@@ -1355,6 +1370,21 @@ std::vector<Violation> validate_droits(const Population& pop) {
         }
         if (!aa_row && !paire && points_de(p) > CentiPoints{0}) {
             out.push_back(Violation{InvariantId::PensionAgircArrcoMissing, r});
+        }
+    }
+
+    // 2 ter. Prestation RAFP de droit propre : tous les points des services, et eux seuls.
+    const auto fp_points = fp.get<droits_fp::PointsRafp>();
+    for (const PensionId r : pn.row_ids()) {
+        if (pn_regime[r] != Regime::Rafp || pn_kind[r] != PensionKind::DroitPropre || !valid(pn_person[r])) {
+            continue;
+        }
+        CentiPoints total{0};
+        for (const DroitsFpId d : by_person_fp[pn_person[r]]) {
+            total += fp_points[d];
+        }
+        if (pn_points[r] != total) {
+            out.push_back(Violation{InvariantId::PensionRafpMismatch, r});
         }
     }
 

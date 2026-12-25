@@ -54,7 +54,9 @@ struct Fixture {
         for (int y = 1975; y <= 2017; ++y) {
             if (agent && y >= 2013) {
                 add_droits_rg(pop, retiree, Year{y}, Cents{0}, Trimestres{0});
-                add_droits_fp(pop, retiree, Year{y}, Cents{2'250'000}, Jours{y == 2017 ? 59 : 365});
+                // 1 000 points de RAFP en cinq ans : ceux de add_pension_publique.
+                add_droits_fp(pop, retiree, Year{y}, Cents{2'250'000}, Jours{y == 2017 ? 59 : 365}, Jours{0},
+                              Trimestres{4}, VersantFp::Etat, CentiPoints{20'000});
                 continue;
             }
             add_droits_rg(pop, retiree, Year{y}, Cents{3'000'000}, Trimestres{4});
@@ -233,6 +235,22 @@ TEST_CASE("validate_droits : années de services publics", "[fast][population][f
     }
 }
 
+TEST_CASE("validate : aucun point de la RAFP avant 2005", "[fast][population]") {
+    Population pop{2020y};
+    const PersonId p = add_person(pop, add_household(pop), ymd(1970, 5, 1));
+    add_episode(pop, p, ymd(1995, 1, 1), std::nullopt, EpisodeState::EmploymentFpSedentaire, Cents{2'000'000});
+    pop.get_mut<persons::Versant>()[p] = VersantFp::Etat;
+    const DroitsFpId d2004 = add_droits_fp(pop, p, 2004y, Cents{1'500'000}, Jours{366}, Jours{0});
+    const DroitsFpId d2005 = add_droits_fp(pop, p, 2005y, Cents{1'500'000}, Jours{365}, Jours{0}, Trimestres{4},
+                                           VersantFp::Etat, CentiPoints{20'000});
+    CHECK(validate(pop).empty());
+    pop.get_mut<droits_fp::PointsRafp>()[d2004] = CentiPoints{1};
+    CHECK(validate(pop) == std::vector<Violation>{{InvariantId::DroitsFpInconsistent, d2004}});
+    pop.get_mut<droits_fp::PointsRafp>()[d2004] = CentiPoints{0};
+    pop.get_mut<droits_fp::PointsRafp>()[d2005] = CentiPoints{-1};
+    CHECK(validate(pop) == std::vector<Violation>{{InvariantId::DroitsFpInconsistent, d2005}});
+}
+
 TEST_CASE("validate_droits : au moins une pension de base au départ, aucune avant", "[fast][population]") {
     const Date depart = ymd(2017, 3, 1);
     SECTION("pas de pension") {
@@ -270,6 +288,21 @@ TEST_CASE("validate_droits : au moins une pension de base au départ, aucune ava
         add_pension_publique(f.pop, f.retiree, Regime::Sre, f.worker, depart, Cents{120'000});
         CHECK(validate_droits(f.pop) ==
               std::vector<Violation>{{InvariantId::RetirementWithoutPension, f.retirement}});
+    }
+    SECTION("points de la RAFP : ceux des services, ni plus ni moins") {
+        Fixture f{true, ymd(2019, 6, 1), true, true};
+        f.worker_droits(1998, 2019);
+        add_pension_publique(f.pop, f.retiree, Regime::Sre, f.retiree, depart, Cents{120'000});
+        const PensionId rafp =
+            add_pension_publique(f.pop, f.retiree, Regime::Rafp, f.retiree, ymd(2018, 1, 1), Cents{10'000});
+        CHECK(validate(f.pop).empty());
+        CHECK(validate_droits(f.pop).empty());
+        f.pop.get_mut<droits_fp::PointsRafp>()[DroitsFpId{0}] += CentiPoints{1};
+        CHECK(validate_droits(f.pop) == std::vector<Violation>{{InvariantId::PensionRafpMismatch, rafp}});
+        // Elle peut suivre le départ, jamais le précéder.
+        f.pop.get_mut<droits_fp::PointsRafp>()[DroitsFpId{0}] -= CentiPoints{1};
+        f.pop.get_mut<pensions::Start>()[rafp] = ymd(2017, 2, 1);
+        CHECK(validate_droits(f.pop) == std::vector<Violation>{{InvariantId::PensionWithoutRetirement, rafp}});
     }
     SECTION("pension publique avant le départ") {
         Fixture f{true, ymd(2017, 3, 1), true, true};

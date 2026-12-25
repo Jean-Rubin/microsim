@@ -167,8 +167,9 @@ enum class InvariantId : std::uint16_t {
     DroitsAgircArrcoOutsideHistory = 125,  // ligne d'une année qui n'en donne pas
 
     // Pensions Agirc-Arrco (J3, tâche 6).
-    // Points sur une pension du régime général ; pension Agirc-Arrco sans points, avec une
-    // surcote, une majoration négative ou un coefficient hors de ]0, 1].
+    // Points sur une pension d'un régime en annuités ; pension Agirc-Arrco sans points, avec une
+    // surcote, une majoration négative ou un coefficient hors de ]0, 1] ; RAFP sans points,
+    // avec une surcote ou une majoration, ou dont le coefficient est inférieur à 1 (droit propre).
     PensionPointsInconsistent = 130,
     // Cohérence avec les droits : validate_droits seulement.
     PensionAgircArrcoMissing = 131,  // pension RG d'une personne qui a des points, sans pension AA à la même date
@@ -182,6 +183,9 @@ enum class InvariantId : std::uint16_t {
     PensionEndInconsistent = 134,
     // Sans mariage avec le défunt : validate_droits seulement.
     ReversionAgircArrcoWithoutMarriage = 135,
+    // Capital de la RAFP (J4, tâche 7) négatif, dans un autre régime, ou avec un montant
+    // mensuel non nul ; droit propre de la RAFP sans rente ni capital.
+    PensionCapitalInconsistent = 136,
 
     // ASPA (J3, tâche 10).
     // Début ou fin hors d'un 1er janvier ou après as_of ; début avant min_allocation_age ou
@@ -194,8 +198,8 @@ enum class InvariantId : std::uint16_t {
     // Services dans la fonction publique (J4, tâche 3).
     DroitsFpYearOutOfRange = 150,  // année < naissance, >= année d'as_of, ou > année du décès
     DroitsFpYearOrder = 151,       // années d'une personne non strictement croissantes
-    // Traitement ou jours négatifs, aucun jour, plus de jours que l'année n'en a, ou
-    // trimestres hors de [0, 4].
+    // Traitement ou jours négatifs, aucun jour, plus de jours que l'année n'en a, trimestres
+    // hors de [0, 4], points de la RAFP négatifs, ou non nuls avant 2005.
     DroitsFpInconsistent = 152,
     // Personne : versant présent sans ligne DroitsFp, ou l'inverse.
     VersantMismatch = 153,
@@ -206,6 +210,10 @@ enum class InvariantId : std::uint16_t {
     // Pension propre du SRE ou de la CNRACL d'une personne sans ligne DroitsFp ou de l'autre
     // versant, ou après son départ (J4, tâche 6).
     PensionPubliqueMismatch = 157,
+    // Droit propre de la RAFP dont les points ne sont pas le total de ceux de DroitsFp (J4,
+    // tâche 7). validate_droits seulement ; une prestation absente relève de l'audit, qui
+    // connaît l'âge légal.
+    PensionRafpMismatch = 158,
 };
 
 /// Liste exhaustive des invariants, dans l'ordre des valeurs.
@@ -296,6 +304,7 @@ inline constexpr std::array kAllInvariants{
     InvariantId::PensionMinimumInconsistent,
     InvariantId::PensionEndInconsistent,
     InvariantId::ReversionAgircArrcoWithoutMarriage,
+    InvariantId::PensionCapitalInconsistent,
     InvariantId::PensionAgircArrcoMissing,
     InvariantId::PensionAgircArrcoWithoutDroits,
     InvariantId::AllocationInconsistent,
@@ -309,6 +318,7 @@ inline constexpr std::array kAllInvariants{
     InvariantId::DroitsFpMissingYear,
     InvariantId::DroitsFpOutsideHistory,
     InvariantId::PensionPubliqueMismatch,
+    InvariantId::PensionRafpMismatch,
 };
 
 /// Invariants propres à une population avant le rejeu des droits : contrôlés
@@ -344,6 +354,7 @@ inline constexpr std::array kDroitsCoherenceInvariants{
     InvariantId::DroitsFpMissingYear,
     InvariantId::DroitsFpOutsideHistory,
     InvariantId::PensionPubliqueMismatch,
+    InvariantId::PensionRafpMismatch,
 };
 
 /// Nom stable de l'invariant (messages, journaux).

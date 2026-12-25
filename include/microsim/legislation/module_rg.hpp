@@ -11,7 +11,7 @@
 //      Puis les points Agirc-Arrco de t : une ligne DroitsAgircArrco par personne qui a
 //      eu un emploi privé, ou un chômage indemnisé après un tel emploi (agirc_arrco.hpp).
 //      Puis les services publics de t : une ligne DroitsFp par personne qui a eu un emploi
-//      public ; la première fixe son versant (fonction_publique.hpp) ;
+//      public, avec ses points RAFP ; la première fixe son versant (fonction_publique.hpp) ;
 //   2. liquidation des pensions qui prennent effet en t (droits_propres.hpp) :
 //      - pension publique (SRE ou CNRACL selon le versant) de qui part en t avec un droit
 //        ouvert par ses services, le jour du départ. Le droit se vérifie sur les faits de t,
@@ -25,7 +25,10 @@
 //        (DroitsEnfants, un appel par enfant). Puis, à la même date, la pension Agirc-Arrco de
 //        qui a des points ; enfin le minimum contributif, ajouté à la pension du régime
 //        général.
-//      Une ligne Pensions par régime (droit propre, Start = date d'effet) ;
+//      Une ligne Pensions par régime (droit propre, Start = date d'effet).
+//      Enfin la RAFP (rafp.hpp), à sa propre date : l'âge légal de droit commun, ou le départ
+//      s'il est plus tardif. Rien ne la planifie : chaque année, le module la cherche pour qui
+//      est parti avec des points et ne l'a pas encore. Rente mensuelle, ou capital ;
 //   3. réversion (reversion_rg.hpp) : droits nés des décès de t, ouvertures et réexamens
 //      de l'année, puis montants au 1er janvier t+1. Elle précède 4, parce que les
 //      ressources du bénéficiaire et la pension du défunt se lisent aux montants de t.
@@ -34,8 +37,8 @@
 //   4. service au 1er janvier t+1 : revalorisation des pensions RG de droit propre
 //      entrées en jouissance avant cette date, dont le titulaire est vivant ce jour-là
 //      (legislation::vivant_le) ; le montant d'un décédé reste figé. Les pensions
-//      Agirc-Arrco sont recalculées à la valeur du point de t+1, sans passer par le
-//      montant de t.
+//      Agirc-Arrco et les rentes RAFP sont recalculées à la valeur du point de t+1, sans
+//      passer par le montant de t.
 //
 // Un seul module, parce que 2 relit les lignes que 1 vient d'ajouter, et 3 celles de 1
 // et 2 : deux modules de la même étape qui ajoutent à DroitsRg ou à Pensions seraient
@@ -68,8 +71,8 @@ struct LegislationRg {
                                 droits_agirc_arrco::Person, droits_agirc_arrco::PointsTranche1,
                                 droits_agirc_arrco::PointsTranche2, droits_fp::Person, droits_fp::Year,
                                 droits_fp::Traitement, droits_fp::JoursSedentaires, droits_fp::JoursActifs,
-                                droits_fp::Trimestres, pensions::Points, pensions::Coefficient,
-                                pensions::PointsMajoration>,
+                                droits_fp::Trimestres, droits_fp::PointsRafp, pensions::Points, pensions::Coefficient,
+                                pensions::PointsMajoration, pensions::Capital>,
                           ReadsLagged<persons::PlannedEffetRg>,
                           Writes<persons::Versant, pensions::MonthlyAmount, pensions::BaseAmount,
                                  pensions::SurcoteAmount,

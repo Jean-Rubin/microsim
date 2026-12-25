@@ -172,9 +172,9 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   - à partir de 2027, convention du COR (rapport annuel de juin 2026, p. 62) : valeur de service = salaire moyen − 1,16 point jusqu'en 2037 ; à partir de 2038, valeurs de service et d'achat = salaire moyen − 0,86 point ;
   - plafond de la majoration Agirc-Arrco pour enfants : 1 645,68 fois la valeur de service.
   Avant 2020, ces barèmes sont constants, comme les autres. Le relèvement du minimum contributif de 2023 vaut donc aussi pour les pensions liquidées avant cette date.
-- **Barèmes de J4** (convention fixée au J4, tâche 2 ; les parts des versants et des primes sont lues par la simulation depuis la tâche 3, les âges, durées et coefficients depuis la tâche 6 ; le reste attend les tâches 7 à 9). Valeurs et écarts : [sources-J4.md](sources-J4.md), § 7.
+- **Barèmes de J4** (convention fixée au J4, tâche 2 ; les parts des versants et des primes sont lues par la simulation depuis la tâche 3, les âges et durées depuis la tâche 6, la RAFP depuis la tâche 7 ; le reste attend la tâche 8). Valeurs et écarts : [sources-J4.md](sources-J4.md), § 7.
   - minimum garanti, valeurs d'acquisition et de service du point RAFP : valeur du 1/1/2026, divisée par I_p(2025) ; ils suivent ensuite I_p de l'année précédente ;
-  - âges, durées et coefficients de la RAFP : dernières valeurs publiées, constantes ;
+  - âges, durées et coefficients de la RAFP : dernières valeurs publiées, constantes. En euros de 2020, le point RAFP coûte 1,26655 € et rapporte 0,04921 € par an, de 2005 à 2020 compris : les points acquis avant 2020 n'ont pas l'historique réel des valeurs (1,00 € et 0,040 € en 2005) ;
   - parts des versants et des primes : celles de 2024, constantes ;
   - point d'indice : non projeté, le traitement du modèle suit le salaire moyen.
 - **Justification** : en phase 1, la population est synthétique (SPEC.md § 4.3) et le passé n'est pas calé ; un historique de barèmes sans historique de salaires n'apporterait rien. Le futur suit la convention des projections du COR : pensions indexées sur les prix, salaires sur les prix et la productivité.
@@ -550,3 +550,58 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Biais attendu** : départs trop précoces et années d'emploi privé perdues pour les anciens actifs, 2,3 % des départs avec `TauxPlein`. Pour les autres polypensionnés, sens indéterminé.
 - **Tests** : `tests/legislation/test_pension_publique.cpp`, « la catégorie active attend les dix-sept ans révolus au 31 décembre » et cas de départ ; `tests/engine/test_departure.cpp` ; `tests/engine/test_hasard_cale.cpp`.
 - **Depuis** : J4, tâche 6.
+
+### EAD-045 — RAFP : pas d'ouverture anticipée
+
+- **Référence** : décret n° 2004-569, art. 6 ; projet de loi de finances pour 2027, art. 72 ([sources-J4.md](sources-J4.md), § 6, g).
+- **Traitement** : règle non modélisée, non promulguée au 24/12/2026.
+- **Description** : la retraite additionnelle s'ouvre à l'âge légal de droit commun, au plus tôt. L'article 72 du projet de loi de finances pour 2027 permettrait à l'agent parti plus tôt de la demander dès son départ, sur option et avec une décote, à partir du 1/7/2027. Adopté le 18/12/2026, il est contesté devant le Conseil constitutionnel.
+- **Justification** : le modèle applique le droit promulgué. L'option demanderait aussi une hypothèse de comportement et un barème de décote, qui n'est pas publié.
+- **Biais attendu** : nul en droit constant. Si l'article est promulgué, prestations servies plus tard et plus élevées que la loi ne le permet, pour les seuls agents partis avant l'âge légal.
+- **Tests** : `test_fp_rafp.catala_fr` (cas P2) ; `tests/legislation/test_rafp.cpp`, « date d'effet ».
+- **Depuis** : J4, tâche 7.
+
+### EAD-046 — RAFP : assiette toujours au plafond
+
+- **Référence** : décret n° 2004-569, art. 2 et 3 ([sources-J4.md](sources-J4.md), § 3 et 7).
+- **Traitement** : conséquence d'une imputation (EAD-037).
+- **Description** : l'assiette est faite des primes, dans la limite de 20 % du traitement. La part des primes, unique par versant, représente 35,9 % du traitement à l'État et 32,4 % à la CNRACL : elle dépasse toujours la limite. Tous les agents cotisent donc sur 20 % de leur traitement. En réalité, une partie d'entre eux a sans doute moins de primes que la limite. Le plafond s'apprécie sur l'année civile, comme dans le droit.
+- **Justification** : la source ne donne que des moyennes par versant.
+- **Biais attendu** : à carrière égale, points et prestations surestimés. Ampleur non mesurée, faute de distribution des primes. Dans la simulation, un biais inverse domine : les carrières publiques fictives sont trop courtes (10 années de services en moyenne depuis 2005 pour les prestations de 2025). La part des rentes est donc sous-estimée : 31 % en 2025, contre 66,7 % observés. Calage au J5.
+- **Tests** : `test_fp_rafp.catala_fr` (cas P4, au plafond et en dessous) ; `tests/legislation/test_rafp.cpp` ; `tests/legislation/test_fonction_publique.cpp`, « lot d'acquisition ».
+- **Depuis** : J4, tâche 7.
+
+### EAD-047 — RAFP : arrondi des points
+
+- **Référence** : décret n° 2004-569, art. 5 ([sources-J4.md](sources-J4.md), § 3).
+- **Traitement** : point de droit non établi.
+- **Description** : aucun texte lu ne fixe l'arrondi des points. Le modèle arrondit ceux de chaque année au centième le plus proche, comme les points Agirc-Arrco. L'assiette et la cotisation sont arrondies au centime.
+- **Justification** : même unité que l'autre régime en points.
+- **Biais attendu** : au plus 0,005 point par an, soit moins d'un centime de rente par mois sur une carrière. Une personne à quelques centièmes du seuil de 5 125 points peut changer de forme de prestation.
+- **Tests** : `test_fp_rafp.catala_fr` (cas P4 et seuil).
+- **Depuis** : J4, tâche 7.
+
+### EAD-048 — RAFP : capital versé en une fois
+
+- **Référence** : décret n° 2004-569, art. 9 ; délibération n° 7 du 8/2/2024 ([sources-J4.md](sources-J4.md), § 3).
+- **Traitement** : simplification documentée.
+- **Description** : de 4 900 à 5 124 points, le droit verse le capital par fractions : quatre mois de rente à la date d'effet, le solde le cinquième mois, au plus tard le seizième. Le modèle verse tout à la date d'effet, dans `pensions::Capital`.
+- **Justification** : le total est le même ; seule change l'année d'une partie du versement.
+- **Biais attendu** : nul sur le total ; versement avancé de quelques mois, pour 2 % des prestations simulées.
+- **Tests** : `test_fp_rafp.catala_fr` (cas du seuil) ; `tests/legislation/test_rafp.cpp`.
+- **Depuis** : J4, tâche 7.
+
+### EAD-049 — RAFP : demandée dès l'ouverture du droit, liquidée une seule fois
+
+- **Référence** : décret n° 2004-569, art. 6 à 8 ; arrêté du 26/11/2004, art. 2 ([sources-J4.md](sources-J4.md), § 3).
+- **Traitement** : hypothèses de comportement et simplifications.
+- **Description** :
+  - **demande** : la prestation prend effet le premier 1er du mois où l'agent, déjà parti, a l'âge légal. En droit, elle suppose une demande, et attendre augmente la majoration (4 % à 63 ans, 22 % à 67 ans) ;
+  - **majoration** : interpolée au mois entre deux âges publiés, comme dans les exemples de l'ERAFP. L'arrondi au centième est supposé : il est établi pour la conversion en capital, pas pour la majoration ;
+  - **liquidation provisoire** : la valeur du point et les points de la dernière année sont tenus pour connus à la date d'effet. Le droit liquide d'abord provisoirement, puis régularise ;
+  - **agent rétabli au régime général** (moins de deux ans de services) : il garde ses points et les liquide avec la pension de ce régime (art. 6). Le modèle suppose que la caisse l'applique ;
+  - **décès avant la date d'effet** : aucune prestation ; les points restent dans `DroitsFp`, pour la réversion (tâche 9).
+- **Justification** : comme pour l'Agirc-Arrco, aucun arbitrage sur la date de demande. Un agent sédentaire parti à l'âge légal n'a rien à attendre.
+- **Biais attendu** : montants sous-estimés et prestations avancées, si une partie des agents diffère sa demande. L'arrondi de la majoration joue sur 0,5 % du montant au plus.
+- **Tests** : `test_fp_rafp.catala_fr` (cas P2 et P5) ; `tests/legislation/test_rafp.cpp`, « date d'effet », « rejeu » et « simulation ».
+- **Depuis** : J4, tâche 7.

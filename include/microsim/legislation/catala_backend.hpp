@@ -47,6 +47,14 @@ public:
     /// table absente : MissingBareme pour cette personne.
     [[nodiscard]] BatchResult liquidation_fp(const LiquidationFpIn& in, const LiquidationFpOut& out) const;
 
+    /// RAFP (catala_rafp.cpp). Les points et les rentes d'une année sont au barème de son 1er
+    /// janvier ; valeur absente : toutes les lignes échouent avec MissingBareme. La liquidation
+    /// lit les valeurs et les coefficients de la date d'effet de chaque ligne.
+    [[nodiscard]] BatchResult acquisition_rafp(Year annee, const AcquisitionRafpIn& in,
+                                               const AcquisitionRafpOut& out) const;
+    [[nodiscard]] BatchResult liquidation_rafp(const LiquidationRafpIn& in, const LiquidationRafpOut& out) const;
+    [[nodiscard]] BatchResult service_rafp(Year annee, const ServiceRafpIn& in, const ServiceRafpOut& out) const;
+
     /// Valeur d'achat du point de l'année `annee`, levier de réforme compris ; calculée une
     /// fois par lot d'acquisition. Valeur absente des barèmes : MissingBareme.
     [[nodiscard]] std::expected<ValeurPoint, LegislationError> valeur_achat_appliquee(Year annee) const;

@@ -117,7 +117,7 @@ PensionId add_reversion(Population& pop, PersonId p, PersonId defunt, Date start
 PensionId add_reversion_agirc_arrco(Population& pop, PersonId p, PersonId defunt, Date start, CentiPoints points,
                                     Cents monthly_amount, std::optional<Date> end = std::nullopt);
 /// Pension d'un régime public (Sre, Cnracl ou Rafp) : droit propre si `origin` est la
-/// personne elle-même, réversion sinon.
+/// personne elle-même, réversion sinon. Pour la RAFP : une rente de 1 000 points.
 PensionId add_pension_publique(Population& pop, PersonId p, Regime regime, PersonId origin, Date start,
                                Cents monthly_amount);
 /// Droit à réversion : révisable s'il a une date d'effet, en attente sinon.
@@ -127,7 +127,7 @@ DroitsAgircArrcoId add_droits_agirc_arrco(Population& pop, PersonId p, Year year
 /// l'un ne va pas sans l'autre (VersantMismatch).
 DroitsFpId add_droits_fp(Population& pop, PersonId p, Year year, Cents traitement, Jours sedentaires,
                          Jours actifs = Jours{0}, Trimestres trimestres = Trimestres{4},
-                         VersantFp versant = VersantFp::Etat);
+                         VersantFp versant = VersantFp::Etat, CentiPoints points_rafp = CentiPoints{0});
 DroitsReversionId add_droits_reversion(Population& pop, PersonId p, PersonId defunt,
                                        std::optional<Date> effet = std::nullopt);
 /// ASPA : en cours, ou close (montant nul) si `end` est donnée.

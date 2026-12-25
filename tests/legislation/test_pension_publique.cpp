@@ -125,7 +125,7 @@ const Date kDepart = ymd(2019, 7, 1);
 
 }  // namespace
 
-TEST_CASE("pension publique : polypensionné sédentaire, deux pensions le même jour", "[fast][legislation][fonction_publique]") {
+TEST_CASE("pension publique : polypensionné sédentaire, toutes les pensions le même jour", "[fast][legislation][fonction_publique]") {
     // Né le 15/6/1957, 62 ans au départ. Privé de 1976 à 1989 : 56 trimestres. Public du
     // 1/1/1990 au 30/6/2019 : 10 773 jours, soit 29,49 années de 365,25 jours, 118 trimestres
     // liquidables. Durée : 174, plus que les 167 requis dans les deux régimes (première ligne des
@@ -135,11 +135,12 @@ TEST_CASE("pension publique : polypensionné sédentaire, deux pensions le même
     Population pop{2020y};
     carriere(pop, ymd(1957, 6, 15), {kPrive1976, {ymd(1990, 1, 1), kDepart, EpisodeState::EmploymentFpSedentaire}});
     const Population r = rejouer(std::move(pop));
-    REQUIRE(r.size<Pensions>() == 3);
+    // Avec les deux complémentaires, Agirc-Arrco et RAFP.
+    REQUIRE(r.size<Pensions>() == 4);
     const PensionId sre = pension(r, kP, Regime::Sre).value();
     const PensionId rg = pension(r, kP, Regime::Rg).value();
     const PensionId aa = pension(r, kP, Regime::AgircArrco).value();
-    for (const PensionId k : {sre, rg, aa}) {
+    for (const PensionId k : {sre, rg, aa, pension(r, kP, Regime::Rafp).value()}) {
         CHECK(r.get<pensions::Start>()[k] == kDepart);
     }
     CHECK(vaut(r.get<pensions::BaseAmount>()[sre], 794.910));
@@ -178,7 +179,7 @@ TEST_CASE("pension publique : polypensionnée active, la seconde pension attend 
           8.0);
 }
 
-TEST_CASE("pension publique : moins de deux ans de services, une seule pension",
+TEST_CASE("pension publique : moins de deux ans de services, une seule pension de base",
           "[fast][legislation][fonction_publique]") {
     // Le polypensionné sédentaire, mais 546 jours de services seulement, en 2010 et 2011.
     // Services rétablis au régime général, sur leur traitement : 43,5 années à 20 000 € ou moins,
@@ -189,7 +190,10 @@ TEST_CASE("pension publique : moins de deux ans de services, une seule pension",
               {ymd(2010, 1, 1), ymd(2011, 7, 1), EpisodeState::EmploymentFpSedentaire},
               {ymd(2011, 7, 1), kDepart, EpisodeState::EmploymentPrivate}});
     const Population r = rejouer(std::move(pop));
-    REQUIRE(r.size<Pensions>() == 2);
+    // Une seule pension de base, l'Agirc-Arrco, et la RAFP : ses points ne sont pas rétablis.
+    REQUIRE(r.size<Pensions>() == 3);
+    CHECK(pension(r, kP, Regime::AgircArrco).has_value());
+    CHECK(r.get<pensions::Start>()[pension(r, kP, Regime::Rafp).value()] == kDepart);
     const PensionId rg = pension(r, kP, Regime::Rg).value();
     CHECK(vaut(r.get<pensions::BaseAmount>()[rg], 833.333));
     CHECK(r.get<pensions::Start>()[rg] == kDepart);
@@ -217,11 +221,13 @@ TEST_CASE("pension publique : un pur fonctionnaire n'attend rien du régime gén
     // Avec un enfant, les trimestres du régime général n'y changent rien.
     add_filiation(pop, kP, add_person(pop, add_household(pop), ymd(1985, 3, 1)));
     Population r = rejouer(std::move(pop));
-    CHECK(r.size<Pensions>() == 1);
+    // Sa pension et la RAFP.
+    CHECK(r.size<Pensions>() == 2);
+    CHECK(pension(r, kP, Regime::Rafp).has_value());
     CHECK(r.size<DroitsAgircArrco>() == 0);
     CHECK_FALSE(r.get<persons::PlannedEffetRg>()[kP].has_value());
     simuler(r, 2026y);  // 67 ans en 2024
-    CHECK(r.size<Pensions>() == 1);
+    CHECK(r.size<Pensions>() == 2);
     CHECK_FALSE(r.get<persons::PlannedEffetRg>()[kP].has_value());
     controler(r);
 }
@@ -240,7 +246,7 @@ TEST_CASE("pension publique : droit prévu, puis refermé avant le départ", "[f
     r.get_mut<persons::PlannedEffetRg>()[kP] = std::nullopt;
     simuler(r, 2020y);
     controler(r);
-    CHECK(r.size<Pensions>() == 2);
+    CHECK(r.size<Pensions>() == 3);  // régime général, Agirc-Arrco, RAFP
     CHECK(r.get<pensions::Start>()[pension(r, kP, Regime::Rg).value()] == ymd(2020, 3, 1));
 
     // L'inverse : l'effet planifié au départ ne vaut plus si la pension publique est ouverte.

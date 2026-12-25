@@ -39,6 +39,11 @@ enum Measure : std::size_t {
     AaReversionsOpened,
     AaReversionsInService,
     AaReversionMonthlySum,
+    RafpRentesOpened,
+    RafpCapitauxOpened,
+    RafpRentesInService,
+    RafpRenteMonthlySum,
+    RafpCapitalSum,
     AspaInService,
     AspaMonthlySum,
     kMeasureCount
@@ -65,6 +70,13 @@ constexpr std::array<std::string_view, kMeasureCount> kMeasureNames{
     "aa_reversions_opened",      // réversions prenant effet dans l'année
     "aa_reversions_in_service",  // réversions servies au 1er janvier suivant (titulaire vivant, non éteintes)
     "aa_reversion_monthly_sum",  // somme de leurs montants mensuels au 1er janvier suivant, centimes courants
+    // Retraite additionnelle de la fonction publique, droit propre. La part des nouveaux
+    // retraités en rente, par année d'effet, est rentes / (rentes + capitaux).
+    "rafp_rentes_opened",     // rentes prenant effet dans l'année
+    "rafp_capitaux_opened",   // capitaux versés dans l'année
+    "rafp_rentes_in_service",  // rentes en service au 1er janvier suivant (titulaire vivant)
+    "rafp_rente_monthly_sum",  // somme de leurs montants mensuels au 1er janvier suivant, centimes courants
+    "rafp_capital_sum",  // somme des capitaux versés dans l'année : un versement unique, dans aucune somme mensuelle
     // ASPA : à part, jamais comprise dans une somme de pensions.
     "aspa_in_service",   // allocataires au 1er janvier suivant (vivants)
     "aspa_monthly_sum",  // somme de leurs montants mensuels au 1er janvier suivant, centimes courants
@@ -172,6 +184,7 @@ void YearlyTables::add_year(const Population& pop, Year y) {
     const auto pension_start = pop.get<pensions::Start>();
     const auto amount = pop.get<pensions::MonthlyAmount>();
     const auto pension_end = pop.get<pensions::End>();
+    const auto capital = pop.get<pensions::Capital>();
     for (std::size_t r = 0; r < pop.size<Pensions>(); ++r) {
         const PensionId id{static_cast<PensionId::rep>(r)};
         const PersonId p = pension_person[id];
@@ -205,12 +218,24 @@ void YearlyTables::add_year(const Population& pop, Year y) {
                     c[AaPensionMonthlySum] += amount[id].value();
                 }
                 break;
+            case Regime::Rafp:
+                if (reversion) {
+                    break;  // pas encore servie (tâche 9 de J4)
+                }
+                if (ouverte) {
+                    ++c[capital[id] > Cents{0} ? RafpCapitauxOpened : RafpRentesOpened];
+                    c[RafpCapitalSum] += capital[id].value();
+                }
+                if (vivant && capital[id] == Cents{0}) {
+                    ++c[RafpRentesInService];
+                    c[RafpRenteMonthlySum] += amount[id].value();
+                }
+                break;
             case Regime::Sre:
             case Regime::Cnracl:
-            case Regime::Rafp:
                 break;  // pas encore de mesure (tâche 10 de J4)
         }
-        if (vivant) {
+        if (vivant && capital[id] == Cents{0}) {  // un capital n'est pas une pension en service
             if (with_pensions_annual_) {
                 push_keys(pensions_annual_, keys_);
                 i32(pensions_annual_.columns[2]).push_back(static_cast<std::int32_t>(static_cast<int>(y)));
@@ -331,6 +356,7 @@ template <> inline constexpr std::string_view column_name<droits_fp::Traitement>
 template <> inline constexpr std::string_view column_name<droits_fp::JoursSedentaires> = "jours_sedentaires";
 template <> inline constexpr std::string_view column_name<droits_fp::JoursActifs> = "jours_actifs";
 template <> inline constexpr std::string_view column_name<droits_fp::Trimestres> = "trimestres";
+template <> inline constexpr std::string_view column_name<droits_fp::PointsRafp> = "points_rafp";
 template <> inline constexpr std::string_view column_name<pensions::Person> = "person_id";
 template <> inline constexpr std::string_view column_name<pensions::Regime> = "regime";
 template <> inline constexpr std::string_view column_name<pensions::Kind> = "kind";
@@ -345,6 +371,7 @@ template <> inline constexpr std::string_view column_name<pensions::MinimumAmoun
 template <> inline constexpr std::string_view column_name<pensions::Points> = "points";
 template <> inline constexpr std::string_view column_name<pensions::Coefficient> = "coefficient";
 template <> inline constexpr std::string_view column_name<pensions::PointsMajoration> = "points_majoration";
+template <> inline constexpr std::string_view column_name<pensions::Capital> = "capital";
 template <> inline constexpr std::string_view column_name<pensions::End> = "end";
 template <> inline constexpr std::string_view column_name<droits_reversion::Person> = "person_id";
 template <> inline constexpr std::string_view column_name<droits_reversion::Origin> = "origin_id";

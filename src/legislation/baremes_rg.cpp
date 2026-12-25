@@ -227,6 +227,10 @@ std::expected<BaremesRg, BaremeLoadError> charger_baremes_rg(const std::filesyst
     if (!fonction_publique) {
         return std::unexpected(fonction_publique.error());
     }
+    auto rafp = charger_baremes_rafp(dossier);
+    if (!rafp) {
+        return std::unexpected(rafp.error());
+    }
     return BaremesRg{std::move(*annuel),
                      std::move(*coefficients),
                      {},
@@ -238,7 +242,8 @@ std::expected<BaremesRg, BaremeLoadError> charger_baremes_rg(const std::filesyst
                      std::move(*minimum_contributif),
                      std::move(*plafond_minimum),
                      std::move(*aspa),
-                     std::move(*fonction_publique)};
+                     std::move(*fonction_publique),
+                     std::move(*rafp)};
 }
 
 std::optional<Coefficient> BaremesRg::revalorisation(Year annee) const noexcept {
@@ -293,6 +298,11 @@ std::expected<BaremesRg, BaremeLoadError> baremes_depuis_hypotheses(const Bareme
         return erreur("indices macro trop courts : ils doivent couvrir " +
                       std::to_string(static_cast<int>(kDerniereReferenceBaremes)) +
                       ", dernière valeur publiée du point");
+    }
+    const auto rafp =
+        valeurs_rafp_en_vigueur(publies.rafp.valeurs, un_janvier(kDerniereReferenceBaremes));
+    if (!rafp) {
+        return erreur("valeurs du point de la RAFP absentes (rafp_valeurs_point.csv)");
     }
     if (premiere > derniere || !indices.couvre(premiere - years{1}) || !indices.couvre(derniere)) {
         return erreur("indices macro trop courts pour la plage demandée");
@@ -352,6 +362,19 @@ std::expected<BaremesRg, BaremeLoadError> baremes_depuis_hypotheses(const Bareme
     }
     // Fonction publique : le droit en vigueur ne change plus après la dernière génération.
     out.fonction_publique = publies.fonction_publique;
+    // RAFP : ses deux valeurs suivent les prix de l'année précédente, depuis 2026. Les
+    // coefficients d'âge, qui dépendent des tables de mortalité du régime, sont constants.
+    out.rafp.majoration = publies.rafp.majoration;
+    out.rafp.capital = publies.rafp.capital;
+    out.rafp.capital_conjoint = publies.rafp.capital_conjoint;
+    for (Year t = premiere; t <= derniere; t += years{1}) {
+        const double prix = indices.prix(t - years{1}) / indices.prix(kDerniereReferenceBaremes - years{1});
+        const auto valeur = [prix](ValeurPointRafp v) {
+            return ValeurPointRafp{
+                static_cast<ValeurPointRafp::rep>(std::llround(static_cast<double>(v.value()) * prix))};
+        };
+        out.rafp.valeurs.push_back(ValeursRafpDatees{un_janvier(t), valeur(rafp->acquisition), valeur(rafp->service)});
+    }
     // Valeur d'achat du point : elle suit le salaire moyen de l'année précédente. Les
     // évolutions se composent sans arrondi ; seule la valeur de chaque année est arrondie.
     double evolution = indices.salaire(premiere - years{1});

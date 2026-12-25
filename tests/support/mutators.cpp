@@ -708,7 +708,7 @@ Mutation droits_fp_inconsistent(Population pop) {
     auto sedentaires = pop.get_mut<droits_fp::JoursSedentaires>();
     auto actifs = pop.get_mut<droits_fp::JoursActifs>();
     auto trimestres = pop.get_mut<droits_fp::Trimestres>();
-    switch (draw(0, 6)) {
+    switch (draw(0, 7)) {
         case 0: traitement[d] = Cents{-draw(1, 100'000)}; break;
         case 1:  // total inchangé : un seul nombre négatif
             actifs[d] = sedentaires[d] + actifs[d] + Jours{1};
@@ -728,6 +728,10 @@ Mutation droits_fp_inconsistent(Population pop) {
             break;
         }
         case 5: trimestres[d] = Trimestres{-1}; break;
+        case 6:  // points négatifs, ou acquis avant 2005
+            pop.get_mut<droits_fp::PointsRafp>()[d] =
+                CentiPoints{pop.get<droits_fp::Year>()[d] < Year{2005} && coin() ? 1 : -draw(1, 100'000)};
+            break;
         default: trimestres[d] = Trimestres{5}; break;
     }
     return {std::move(pop), d};
@@ -859,6 +863,13 @@ Mutation pension_minimum_inconsistent(Population pop) {
     }
     const PensionId pn = choose(rows_of<Pensions>(pop));
     pop.get_mut<pensions::MinimumAmount>()[pn] = pop.get<pensions::MonthlyAmount>()[pn] + Cents{draw(1, 100'000)};
+    return {std::move(pop), pn};
+}
+
+/// Capital sur une pension du régime général, avec ou sans montant mensuel.
+Mutation pension_capital_inconsistent(Population pop) {
+    const PensionId pn = choose(rows_of<Pensions>(pop));
+    pop.get_mut<pensions::Capital>()[pn] = Cents{coin() ? draw(1, 100'000) : -draw(1, 100'000)};
     return {std::move(pop), pn};
 }
 
@@ -1240,6 +1251,7 @@ Mutation mutate(InvariantId id, Population pop) {
         case InvariantId::PensionComponentNegative: return pension_component_negative(std::move(pop));
         case InvariantId::PensionBaseTauxPleinBelowBase: return pension_base_taux_plein_below_base(std::move(pop));
         case InvariantId::PensionMinimumInconsistent: return pension_minimum_inconsistent(std::move(pop));
+        case InvariantId::PensionCapitalInconsistent: return pension_capital_inconsistent(std::move(pop));
         case InvariantId::PensionEndInconsistent: return pension_end_inconsistent(std::move(pop));
         case InvariantId::PensionPointsInconsistent: return pension_points_inconsistent(std::move(pop));
         case InvariantId::PensionDuplicate: return pension_duplicate(std::move(pop));
@@ -1292,6 +1304,7 @@ Mutation mutate(InvariantId id, Population pop) {
         case InvariantId::DroitsFpMissingYear:
         case InvariantId::DroitsFpOutsideHistory:
         case InvariantId::PensionPubliqueMismatch:
+        case InvariantId::PensionRafpMismatch:
         case InvariantId::PensionAgircArrcoMissing:
         case InvariantId::PensionAgircArrcoWithoutDroits:
         case InvariantId::ReversionAgircArrcoWithoutMarriage:

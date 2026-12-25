@@ -145,6 +145,9 @@ struct JoursSedentaires : Column<DroitsFp, Jours>, WriteOnce {};
 struct JoursActifs : Column<DroitsFp, Jours>, WriteOnce {};
 // Durée d'assurance de l'année, 0 à 4 (R. 26 et R. 26 bis du CPCMR).
 struct Trimestres : Column<DroitsFp, microsim::Trimestres>, WriteOnce {};
+// Points de la retraite additionnelle (RAFP) acquis dans l'année, à compter de 2005 (tâche 7).
+// Ils restent ici après la liquidation, comme après un décès sans liquidation.
+struct PointsRafp : Column<DroitsFp, CentiPoints>, WriteOnce {};
 }  // namespace droits_fp
 
 // Pensions : une ligne par (personne, régime, type, assuré d'origine).
@@ -177,9 +180,18 @@ struct MinimumAmount : Column<Pensions, Cents> {};
 // colonnes pour les régimes en annuités. Les montants sont recalculés chaque année avec la
 // valeur du point, sans revalorisation de proche en proche : BaseAmount est sans la
 // majoration pour enfants, BaseAmountTauxPlein aussi sans la minoration, SurcoteAmount nul.
+//
+// Prestation de la RAFP (J4, tâche 7) : en points elle aussi. Une rente garde ses points et son
+// coefficient de majoration, et son montant est recalculé chaque année : MonthlyAmount =
+// BaseAmount = BaseAmountTauxPlein. Un capital a ses points, son coefficient et Capital ; tous
+// ses montants mensuels sont nuls.
 struct Points : Column<Pensions, CentiPoints>, WriteOnce {};
-struct Coefficient : Column<Pensions, Taux>, WriteOnce {};  // d'anticipation ; 1 sans minoration
+struct Coefficient : Column<Pensions, Taux>, WriteOnce {};  // d'anticipation (Agirc-Arrco), ou de majoration (RAFP) ; 1 sans effet de l'âge
 struct PointsMajoration : Column<Pensions, CentiPoints>, WriteOnce {};  // pour enfants, après plafond
+// Capital de la RAFP, versé une fois, à la date d'effet, au lieu d'une rente trop faible. Nul
+// partout ailleurs. Il ne s'ajoute jamais à un montant mensuel ni à une somme de pensions, et
+// sa ligne n'est pas une pension en service.
+struct Capital : Column<Pensions, Cents>, WriteOnce {};
 // Premier jour où une réversion Agirc-Arrco n'est plus due, après un remariage (J3, tâche
 // 8). Définitif : la ligne reste, avec ses points et des montants nuls. Absente partout
 // ailleurs, y compris quand la pension finit par le décès du titulaire.
@@ -282,11 +294,13 @@ using DroitsAgircArrcoTable =
     Table<DroitsAgircArrco, droits_agirc_arrco::Person, droits_agirc_arrco::Year,
           droits_agirc_arrco::PointsTranche1, droits_agirc_arrco::PointsTranche2>;
 using DroitsFpTable = Table<DroitsFp, droits_fp::Person, droits_fp::Year, droits_fp::Traitement,
-                            droits_fp::JoursSedentaires, droits_fp::JoursActifs, droits_fp::Trimestres>;
+                            droits_fp::JoursSedentaires, droits_fp::JoursActifs, droits_fp::Trimestres,
+                            droits_fp::PointsRafp>;
 using PensionsTable = Table<Pensions, pensions::Person, pensions::Regime, pensions::Kind, pensions::Origin,
                             pensions::Start, pensions::MonthlyAmount, pensions::AmountAtStart,
                             pensions::BaseAmount, pensions::SurcoteAmount, pensions::BaseAmountTauxPlein, pensions::MinimumAmount,
-                            pensions::Points, pensions::Coefficient, pensions::PointsMajoration, pensions::End>;
+                            pensions::Points, pensions::Coefficient, pensions::PointsMajoration, pensions::Capital,
+                            pensions::End>;
 using DroitsReversionTable =
     Table<DroitsReversion, droits_reversion::Person, droits_reversion::Origin, droits_reversion::Etat,
           droits_reversion::DateEffet, droits_reversion::DateDefinitive, droits_reversion::EnfantsEus,

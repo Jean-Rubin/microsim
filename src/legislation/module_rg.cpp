@@ -5,6 +5,7 @@
 #include "microsim/legislation/agirc_arrco.hpp"
 #include "microsim/legislation/droits_propres.hpp"
 #include "microsim/legislation/fonction_publique.hpp"
+#include "microsim/legislation/rafp.hpp"
 #include "microsim/legislation/reversion_agirc_arrco.hpp"
 #include "microsim/legislation/reversion_rg.hpp"
 #include "microsim/table/group_index.hpp"
@@ -224,7 +225,8 @@ void reversion(V v, const ContexteRg& ctx, Year t, const EpisodeColumns& ep,
                                Field<pensions::BaseAmountTauxPlein>{d.montant},
                                Field<pensions::MinimumAmount>{Cents{0}},
                                Field<pensions::Points>{CentiPoints{0}}, Field<pensions::Coefficient>{Taux{0}},
-                               Field<pensions::PointsMajoration>{CentiPoints{0}}, Field<pensions::End>{std::nullopt});
+                               Field<pensions::PointsMajoration>{CentiPoints{0}},
+                               Field<pensions::Capital>{Cents{0}}, Field<pensions::End>{std::nullopt});
         }
     }
 }
@@ -239,7 +241,8 @@ void ajouter_pension_de_base(V v, PersonId p, Regime regime, Date effet, const M
                        Field<pensions::BaseAmountTauxPlein>{m.base_taux_plein},
                        Field<pensions::MinimumAmount>{m.minimum},
                        Field<pensions::Points>{CentiPoints{0}}, Field<pensions::Coefficient>{Taux{0}},
-                       Field<pensions::PointsMajoration>{CentiPoints{0}}, Field<pensions::End>{std::nullopt});
+                       Field<pensions::PointsMajoration>{CentiPoints{0}}, Field<pensions::Capital>{Cents{0}},
+                       Field<pensions::End>{std::nullopt});
 }
 
 /// Pensions de droit propre d'une personne : publique, régime général, puis Agirc-Arrco. La
@@ -262,7 +265,71 @@ void ajouter_pensions(V v, const PensionsLiquidees& x) {
                            Field<pensions::BaseAmountTauxPlein>{m.base_taux_plein},
                            Field<pensions::MinimumAmount>{Cents{0}},
                            Field<pensions::Points>{p.points}, Field<pensions::Coefficient>{p.coefficient},
-                           Field<pensions::PointsMajoration>{p.majoration}, Field<pensions::End>{std::nullopt});
+                           Field<pensions::PointsMajoration>{p.majoration}, Field<pensions::Capital>{Cents{0}},
+                           Field<pensions::End>{std::nullopt});
+    }
+}
+
+/// Prestations de la RAFP qui prennent effet en t, une ligne chacune : rente, ou capital sans
+/// aucun montant mensuel. Un échec est journalisé et n'ajoute rien.
+void ouvertures_rafp(V v, const ContexteRg& ctx, Year t, std::vector<AttenteRafp> attente) {
+    if (attente.empty()) {
+        return;
+    }
+    const auto birth = v.read<persons::BirthDate>();
+    const std::vector<CentiPoints> points =
+        totaliser_points_rafp(v.read<droits_fp::Person>(), v.read<droits_fp::PointsRafp>(), birth.size());
+    const OuverturesRafp r = ouvrir_rafp(ctx, birth, v.read<persons::DeathDate>(), std::move(attente), points, t);
+    for (const LegislationFailure& f : r.echecs) {
+        log_failure(v, t, f.person, LegislationCall::LiquidationRafp, f.error);
+    }
+    for (const OuvertureRafp& x : r.ouvertes) {
+        const PrestationRafp& m = x.prestation;
+        v.append<Pensions>(Field<pensions::Person>{x.person}, Field<pensions::Regime>{Regime::Rafp},
+                           Field<pensions::Kind>{PensionKind::DroitPropre}, Field<pensions::Origin>{x.person},
+                           Field<pensions::Start>{x.effet}, Field<pensions::MonthlyAmount>{m.rente},
+                           Field<pensions::AmountAtStart>{m.rente}, Field<pensions::BaseAmount>{m.rente},
+                           Field<pensions::SurcoteAmount>{Cents{0}}, Field<pensions::BaseAmountTauxPlein>{m.rente},
+                           Field<pensions::MinimumAmount>{Cents{0}}, Field<pensions::Points>{m.points},
+                           Field<pensions::Coefficient>{m.majoration},
+                           Field<pensions::PointsMajoration>{CentiPoints{0}}, Field<pensions::Capital>{m.capital},
+                           Field<pensions::End>{std::nullopt});
+    }
+}
+
+/// Rentes RAFP de l'année t + 1, pour celles en cours au 1er janvier. Un capital n'est servi
+/// qu'une fois : sa ligne ne change plus.
+void service_rafp(V v, const ContexteRg& ctx, Year t) {
+    const Year suivante = t + std::chrono::years{1};
+    const Date jan1 = first_day_of(suivante);
+    const auto death = v.read<persons::DeathDate>();
+    const auto person = v.read<pensions::Person>();
+    const auto regime = v.read<pensions::Regime>();
+    const auto start = v.read<pensions::Start>();
+    const auto kind = v.read<pensions::Kind>();
+    const auto capital = v.read<pensions::Capital>();
+    const auto points = v.read<pensions::Points>();
+    const auto majoration = v.read<pensions::Coefficient>();
+    std::vector<PensionId> rows;
+    LotServiceRafp lot;
+    for (const PensionId r : v.rows<Pensions>()) {
+        if (regime[r] == Regime::Rafp && kind[r] == PensionKind::DroitPropre && capital[r] == Cents{0} &&
+            start[r] < jan1 && vivant_le(death[person[r]], jan1)) {
+            rows.push_back(r);
+            lot.ajouter(person[r], points[r], majoration[r]);
+        }
+    }
+    std::vector<unsigned char> failed(death.size(), 0);
+    record(v, t, LegislationCall::ServiceRafp, lot.executer(ctx, suivante), lot, failed);
+    auto amount = v.write<pensions::MonthlyAmount>();
+    auto base = v.write<pensions::BaseAmount>();
+    auto base_taux_plein = v.write<pensions::BaseAmountTauxPlein>();
+    for (std::size_t i = 0; i < rows.size(); ++i) {
+        if (failed[lot.person(i).value()] == 0) {
+            amount[rows[i]] = lot.rente(i);
+            base[rows[i]] = lot.rente(i);
+            base_taux_plein[rows[i]] = lot.rente(i);
+        }
     }
 }
 
@@ -331,6 +398,7 @@ void reversion_agirc_arrco(V v, const ContexteRg& ctx, Year t, const FaitsMariag
             Field<pensions::SurcoteAmount>{Cents{0}}, Field<pensions::BaseAmountTauxPlein>{m.base_taux_plein},
             Field<pensions::MinimumAmount>{Cents{0}}, Field<pensions::Points>{x.pension.points},
             Field<pensions::Coefficient>{x.pension.coefficient}, Field<pensions::PointsMajoration>{x.pension.majoration},
+            Field<pensions::Capital>{Cents{0}},
             Field<pensions::End>{x.extinction});
     }
 }
@@ -437,6 +505,14 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
         return d && year_of(*d) == t && depart && *depart <= *d && (!death[p] || *death[p] > *d) ? d : std::nullopt;
     };
     std::vector<DepartEnRetraite> departs;
+    // Personnes parties qui ont eu un emploi public, et n'ont pas encore leur RAFP.
+    std::vector<AttenteRafp> attente_rafp;
+    std::vector<unsigned char> rafp_ouverte(n, 0);
+    for (const PensionId r : v.rows<Pensions>()) {
+        if (v.read<pensions::Regime>()[r] == Regime::Rafp && v.read<pensions::Kind>()[r] == PensionKind::DroitPropre) {
+            rafp_ouverte[v.read<pensions::Person>()[r].value()] = 1;
+        }
+    }
     LotAcquisitionRg acq;
     acq.commencer(ctx, t);
     LotAcquisitionAgircArrco points;
@@ -467,6 +543,10 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
         if (acquiert_fonction_publique(b)) {
             const std::optional<VersantFp> connu = versant[p];
             services.ajouter(p, connu ? *connu : tirer_versant(yctx.seed, yctx.replication, p, ctx.parts_fp), b);
+        }
+        if (depart && *depart < annee.fin && rafp_ouverte[p.value()] == 0 &&
+            (versant[p] || acquiert_fonction_publique(b))) {
+            attente_rafp.push_back({.person = p, .admission = *depart});
         }
         const std::optional<Date> effet_public = publique[p.value()] != 0 ? depart : std::nullopt;
         if (effet || effet_public) {
@@ -506,7 +586,8 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
             v.append<DroitsFp>(Field<droits_fp::Person>{p}, Field<droits_fp::Year>{t},
                                Field<droits_fp::Traitement>{a.traitement},
                                Field<droits_fp::JoursSedentaires>{a.sedentaires},
-                               Field<droits_fp::JoursActifs>{a.actifs}, Field<droits_fp::Trimestres>{a.trimestres});
+                               Field<droits_fp::JoursActifs>{a.actifs}, Field<droits_fp::Trimestres>{a.trimestres},
+                               Field<droits_fp::PointsRafp>{a.points_rafp});
         }
     }
 
@@ -566,6 +647,10 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
         }
     }
 
+    // RAFP : sa date d'effet dépend du départ et de l'âge, pas des pensions ci-dessus.
+    std::erase_if(attente_rafp, [&](const AttenteRafp& a) { return services_failed[a.person.value()] != 0; });
+    ouvertures_rafp(v, ctx, t, std::move(attente_rafp));
+
     // 3. Réversion : régime général, puis Agirc-Arrco. Aucune ne lit l'autre.
     reversion(v, ctx, t, ep, ep_groups, faits, unions, unions_de);
     reversion_agirc_arrco(v, ctx, t, mariages, faits, reversions_aa);
@@ -605,6 +690,7 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
         }
     }
     service_agirc_arrco(v, ctx, t);
+    service_rafp(v, ctx, t);
 }
 
 }  // namespace microsim::legislation

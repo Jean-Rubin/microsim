@@ -174,7 +174,7 @@ std::optional<Date> first_legislation_difference(const Population& ra, std::span
                           pop.get<pensions::BaseAmountTauxPlein>()[r], pop.get<pensions::MinimumAmount>()[r],
                           pop.get<pensions::Points>()[r],
                           pop.get<pensions::Coefficient>()[r], pop.get<pensions::PointsMajoration>()[r],
-                          pop.get<pensions::End>()[r]};
+                          pop.get<pensions::Capital>()[r], pop.get<pensions::End>()[r]};
     };
     const std::size_t np = std::min(pa.size(), pb.size());
     for (std::size_t k = 0; k < np; ++k) {
@@ -225,7 +225,8 @@ std::optional<Date> first_services_difference(const Population& ra, std::span<co
                           pop.get<Traitement>()[r],
                           pop.get<JoursSedentaires>()[r],
                           pop.get<JoursActifs>()[r],
-                          pop.get<droits_fp::Trimestres>()[r]};
+                          pop.get<droits_fp::Trimestres>()[r],
+                          pop.get<droits_fp::PointsRafp>()[r]};
     };
     for (std::size_t k = 0; k < std::min(a.size(), b.size()); ++k) {
         const auto x = row(ra, a[k]);

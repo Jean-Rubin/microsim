@@ -9,7 +9,8 @@
 // Ajouts de J2 : trimestres pour enfants (tâche 6), réversion (tâche 8).
 // Ajouts de J3 : points Agirc-Arrco (tâche 5), leur liquidation et leur service
 // (tâche 6). Ajouts de J4 : services de la fonction publique (tâche 3), leur coordination
-// avec le régime général (tâche 5), leur liquidation (tâche 6).
+// avec le régime général (tâche 5), leur liquidation (tâche 6), retraite additionnelle
+// (RAFP : points, prestation, rentes en cours ; tâche 7).
 
 #include "microsim/population/enums.hpp"
 #include "microsim/types.hpp"
@@ -329,6 +330,49 @@ struct LiquidationFpOut {
     std::span<Cents> pension_base_sans_decote;  ///< L. 14, I : assuré mort sans pension
 };
 
+// --- Retraite additionnelle de la fonction publique (RAFP) ------------------------------
+
+/// Points d'une année civile à compter de 2005, une ligne par personne (J4, tâche 7). La
+/// cotisation porte sur les primes, dans la limite d'une fraction du traitement.
+struct AcquisitionRafpIn {
+    std::span<const PersonId> person;
+    std::span<const Cents> traitement;  ///< de l'année, sans les primes, nominal
+    std::span<const Cents> primes;      ///< de l'année
+};
+
+struct AcquisitionRafpOut {
+    std::span<CentiPoints> points;
+};
+
+/// Une ligne par personne qui a des points, à une date d'effet. Une date antérieure à
+/// l'ouverture du droit donne DroitNonOuvert, comme au régime général.
+struct LiquidationRafpIn {
+    std::span<const PersonId> person;
+    std::span<const Date> date_naissance;
+    std::span<const Date> date_admission;  ///< admission à la retraite : effet de la première pension de base
+    std::span<const Date> date_effet;      ///< 1er jour d'un mois
+    std::span<const CentiPoints> points;   ///< toute la carrière
+};
+
+struct LiquidationRafpOut {
+    std::span<StatutLiquidation> statut;
+    std::span<Date> date_ouverture_droits;  ///< âge légal de droit commun, ou admission si elle est plus tardive
+    std::span<Taux> majoration;             ///< selon l'âge à la date d'effet ; 1 au plus bas
+    std::span<Cents> rente_mensuelle;       ///< 0 si la prestation est un capital, ou sans droit ouvert
+    std::span<Cents> capital;               ///< versé une fois ; 0 si la prestation est une rente
+};
+
+/// Rentes servies une année donnée.
+struct ServiceRafpIn {
+    std::span<const PersonId> person;
+    std::span<const CentiPoints> points;
+    std::span<const Taux> majoration;
+};
+
+struct ServiceRafpOut {
+    std::span<Cents> rente_mensuelle;
+};
+
 // --- Régime général : réversion ------------------------------------------------
 
 /// À qui se rapporte un mariage du défunt.
@@ -588,6 +632,9 @@ struct AspaOut {
 /// service_agirc_arrco(annee, …) donne les montants servis pendant l'année `annee`, pour
 /// les pensions en cours comme pour celles qui prennent effet cette année-là.
 ///
+/// service_rafp(annee, …) donne les rentes servies pendant l'année `annee`, à la valeur du
+/// point de son 1er janvier.
+///
 /// service_rg(annee, …) revalorise au 1er janvier de `annee` les pensions qui ont
 /// pris effet avant cette date ; les autres sont recopiées.
 template <class B>
@@ -604,7 +651,9 @@ concept LegislationBackend =
              const EnfantsRgOut& enf_out, const ReversionAgircArrcoIn& raa_in,
              const ReversionAgircArrcoOut& raa_out, const AspaIn& aspa_in, const AspaOut& aspa_out,
              const LiquidationFpIn& lfp_in, const LiquidationFpOut& lfp_out, const LiquidationRgIn& liq_in,
-             const LiquidationRgOut& liq_out, const ReversionRgIn& rev_in, const ReversionRgOut& rev_out,
+             const LiquidationRgOut& liq_out, const AcquisitionRafpIn& arafp_in, const AcquisitionRafpOut& arafp_out,
+             const LiquidationRafpIn& lrafp_in, const LiquidationRafpOut& lrafp_out,
+             const ServiceRafpIn& srafp_in, const ServiceRafpOut& srafp_out, const ReversionRgIn& rev_in, const ReversionRgOut& rev_out,
              const ServiceRgIn& srv_in, const ServiceRgOut& srv_out) {
         { b.acquisition_rg(annee, acq_in, acq_out) } -> std::same_as<BatchResult>;
         { b.acquisition_agirc_arrco(annee, aa_in, aa_out) } -> std::same_as<BatchResult>;
@@ -613,6 +662,9 @@ concept LegislationBackend =
         { b.retablissement_rg(ret_in, ret_out) } -> std::same_as<BatchResult>;
         { b.enfants_fp(efp_in, efp_out) } -> std::same_as<BatchResult>;
         { b.liquidation_fp(lfp_in, lfp_out) } -> std::same_as<BatchResult>;
+        { b.acquisition_rafp(annee, arafp_in, arafp_out) } -> std::same_as<BatchResult>;
+        { b.liquidation_rafp(lrafp_in, lrafp_out) } -> std::same_as<BatchResult>;
+        { b.service_rafp(annee, srafp_in, srafp_out) } -> std::same_as<BatchResult>;
         { b.liquidation_agirc_arrco(laa_in, laa_out) } -> std::same_as<BatchResult>;
         { b.service_agirc_arrco(annee, saa_in, saa_out) } -> std::same_as<BatchResult>;
         { b.minimum_rg(min_in, min_out) } -> std::same_as<BatchResult>;
@@ -655,6 +707,15 @@ public:
           }},
           liquidation_fp_{[](const void* b, const LiquidationFpIn& in, const LiquidationFpOut& out) {
               return static_cast<const B*>(b)->liquidation_fp(in, out);
+          }},
+          acquisition_rafp_{[](const void* b, Year a, const AcquisitionRafpIn& in, const AcquisitionRafpOut& out) {
+              return static_cast<const B*>(b)->acquisition_rafp(a, in, out);
+          }},
+          liquidation_rafp_{[](const void* b, const LiquidationRafpIn& in, const LiquidationRafpOut& out) {
+              return static_cast<const B*>(b)->liquidation_rafp(in, out);
+          }},
+          service_rafp_{[](const void* b, Year a, const ServiceRafpIn& in, const ServiceRafpOut& out) {
+              return static_cast<const B*>(b)->service_rafp(a, in, out);
           }},
           liquidation_aa_{[](const void* b, const LiquidationAgircArrcoIn& in, const LiquidationAgircArrcoOut& out) {
               return static_cast<const B*>(b)->liquidation_agirc_arrco(in, out);
@@ -707,6 +768,16 @@ public:
     [[nodiscard]] BatchResult liquidation_fp(const LiquidationFpIn& in, const LiquidationFpOut& out) const {
         return liquidation_fp_(backend_, in, out);
     }
+    [[nodiscard]] BatchResult acquisition_rafp(Year annee, const AcquisitionRafpIn& in,
+                                               const AcquisitionRafpOut& out) const {
+        return acquisition_rafp_(backend_, annee, in, out);
+    }
+    [[nodiscard]] BatchResult liquidation_rafp(const LiquidationRafpIn& in, const LiquidationRafpOut& out) const {
+        return liquidation_rafp_(backend_, in, out);
+    }
+    [[nodiscard]] BatchResult service_rafp(Year annee, const ServiceRafpIn& in, const ServiceRafpOut& out) const {
+        return service_rafp_(backend_, annee, in, out);
+    }
     [[nodiscard]] BatchResult liquidation_agirc_arrco(const LiquidationAgircArrcoIn& in,
                                                       const LiquidationAgircArrcoOut& out) const {
         return liquidation_aa_(backend_, in, out);
@@ -745,6 +816,9 @@ private:
     BatchResult (*retablissement_)(const void*, const RetablissementRgIn&, const RetablissementRgOut&);
     BatchResult (*enfants_fp_)(const void*, const EnfantsFpIn&, const EnfantsFpOut&);
     BatchResult (*liquidation_fp_)(const void*, const LiquidationFpIn&, const LiquidationFpOut&);
+    BatchResult (*acquisition_rafp_)(const void*, Year, const AcquisitionRafpIn&, const AcquisitionRafpOut&);
+    BatchResult (*liquidation_rafp_)(const void*, const LiquidationRafpIn&, const LiquidationRafpOut&);
+    BatchResult (*service_rafp_)(const void*, Year, const ServiceRafpIn&, const ServiceRafpOut&);
     BatchResult (*liquidation_aa_)(const void*, const LiquidationAgircArrcoIn&, const LiquidationAgircArrcoOut&);
     BatchResult (*service_aa_)(const void*, Year, const ServiceAgircArrcoIn&, const ServiceAgircArrcoOut&);
     BatchResult (*minimum_)(const void*, const MinimumRgIn&, const MinimumRgOut&);

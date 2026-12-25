@@ -23,6 +23,7 @@ Hors de LEGI :
 | :- | :- | :- |
 | ERAFP, valeurs du point | `https://media.rafp.fr/s3fs-public/2024-02/RAFP-Evolution-valeurs-point.pdf` | série 2005-2026 |
 | ERAFP, coefficients | même site : `file/valeurs_des_coefficients_de_majoration.pdf`, `2022-02/coefficient-conversion-capital-2022.pdf`, et la table des conjoints | majoration, conversion en capital |
+| ERAFP, rapport annuel 2025 | `https://media.rafp.fr/s3fs-public/2026-06/RAFP-RA2025-V6_0.pdf` | exemples de calcul (p. 33), liquidations de 2025 (p. 31) ; ajouté à la tâche 7 |
 | Service des retraites de l'État | `https://retraitesdeletat.gouv.fr` | montant et table du minimum garanti |
 | DGAFP | *Rapport annuel 2026* et *Chiffres clés 2026* | parts de primes et de versants |
 | Conseil constitutionnel, Assemblée, Sénat | dossier 2026-919 DC ; texte adopté n° 413 du 18/12/2026 | article 72 du PLF 2027 |
@@ -114,7 +115,9 @@ Aucun article lu ne fixe l'arrondi du montant. Le modèle calcule en rationnels 
 
 Un actif part donc sans sa RAFP : elle attend l'âge légal, 5 à 6 ans plus tard et plus encore pour certaines générations.
 
-**Âge en mois.** La conversion en capital est interpolée au mois, puis arrondie au centième (deux exemples de l'ERAFP : 26,53 à 62 ans 9 mois ; 40,16 à 41 ans 1 mois pour un conjoint). Rien n'est publié pour la majoration : le modèle prend l'âge révolu.
+**Âge en mois.** La conversion en capital est interpolée au mois, puis arrondie au centième (deux exemples de l'ERAFP : 26,53 à 62 ans 9 mois ; 40,16 à 41 ans 1 mois pour un conjoint). La majoration l'est aussi : le rapport annuel 2025 (p. 33) applique 1,03 à 62 ans et 9 mois, soit 1 + 0,04 × 9/12 (4 853 points × 0,05593 × 1,03 × 26,53 = 7 417,02 €). Son arrondi au centième est supposé, par analogie. *Corrigé à la tâche 7 : la tâche 2, qui n'avait pas ce rapport, retenait l'âge révolu.*
+
+**Liquidations de 2025** (rapport annuel 2025, p. 31) : 120 128 de droit direct, dont 80 116 en rente (66,7 %) et 40 012 en capital ; rente moyenne 536 € par an, capital moyen 4 365 €. Les rentes sont majoritaires depuis 2022. Capital fractionné : 929 bénéficiaires. Depuis le 1/4/2024, la première fraction vaut quatre mois de rente, et le solde est versé le cinquième mois.
 
 ## 4. Minimum garanti et minimum contributif
 
@@ -323,7 +326,7 @@ Née le 15/12/1968, sans enfant. Privé de 1987 à 1990 (4 ans, 16 trimestres, S
 - **RG** : âge légal 63 ans 9 mois, le 15/9/2032 ; durée requise **172**, et non 170. Partie en 2030 avec 154 + 16 = 170 trimestres, il lui en manque 2.
   - À l'âge légal, le 1/10/2032, avec 2 trimestres de décote : 30 000 × 48,75 % × 16/172 = 1 360,47 €, soit **113,37 €**.
   - Au taux plein, à 67 ans seulement (15/12/2035, effet le 1/1/2036) : 30 000 × 50 % × 16/172 = 1 395,35 €, soit **116,28 €**.
-- RAFP : le 1/10/2032, à 63 ans révolus, majoration 1,04.
+- RAFP : le 1/10/2032, à 63 ans et 9 mois, majoration 1,07.
 
 **À retenir pour les tâches 4 et 5** : la durée des actifs est inférieure à celle du RG pour la même personne. Partir du public sans décote ne donne donc pas le taux plein au RG, qui peut attendre 67 ans.
 
@@ -345,14 +348,14 @@ L'agent de P1, primes 10 000 € par an de 2005 à 2025, montants constants.
 
 - Assiette : min(10 000 ; 20 % × 33 600) = 6 720 € ; cotisation 672 €. En 2026, 8 mois : 448 €.
 - Points = cotisation / valeur d'acquisition, au centième : 672,00 (2005) ; 660,77 ; 652,29 ; 649,04 ; 642,62 ; 639,42 (2010) ; 636,24 ; 625,58 ; 619,35 ; 613,22 ; 586,80 (2015) ; 561,54 ; 559,86 ; 554,32 ; 545,59 ; 539,67 (2020) ; 537,51 ; 527,47 ; 499,03 ; 476,19 ; 466,86 (2025) ; 306,93. Total : **12 572,30 points** ≥ 5 125 : rente.
-- Effet le 1/9/2026, 62 ans révolus, majoration 1,00 : 12 572,30 × 0,05671 = 712,98 € par an, soit **59,41 €**.
+- Effet le 1/9/2026, à 62 ans et 9 mois, majoration 1,03 : 12 572,30 × 0,05671 × 1,03 = 734,36 € par an, soit **61,20 €**.
 
 Exemple de Service-Public : 15 000 points à 63 ans, 15 000 × 0,05671 × 1,04 = 884,68 € par an, soit 73,72 € par mois.
 
 ### P5 — RAFP en capital
 
-- 4 000 points, effet à 62 ans 9 mois : 27,11 + (26,34 − 27,11) × 9/12 = 26,5325, arrondi à 26,53. Capital : 4 000 × 0,05671 × 1,00 × 26,53 = **6 018,07 €**, versés une fois.
-- Exemples publiés : 4 448 points à 64 ans, 4 448 × 0,05671 × 1,08 × 25,57 = 6 965,93 € (ERAFP) ; 4 400 points à 63 ans, 4 400 × 0,05671 × 1,04 × 26,34 = 6 835,36 € (Service-Public).
+- 4 000 points, effet à 62 ans 9 mois : 27,11 + (26,34 − 27,11) × 9/12 = 26,5325, arrondi à 26,53. Majoration 1,03. Capital : 4 000 × 0,05671 × 1,03 × 26,53 = **6 198,61 €**, versés une fois.
+- Exemples publiés : 4 853 points à 62 ans 9 mois en 2025, 7 417,02 € (ERAFP, rapport annuel 2025) ; 4 448 points à 64 ans, 4 448 × 0,05671 × 1,08 × 25,57 = 6 965,93 € (ERAFP) ; 4 400 points à 63 ans, 4 400 × 0,05671 × 1,04 × 26,34 = 6 835,36 € (Service-Public).
 
 ### P6 — Minimum garanti, plus de 15 ans
 
@@ -390,7 +393,7 @@ Défunt : l'agent de P1, décédé le 12/11/2026. Effet le 1/12/2026.
 - **Conjoint unique** : 1 581,18 × 50 % = **790,59 €**. Si le défunt avait trois enfants, élevés par le conjoint : majoration 158,12 €, dont la moitié, 79,06 €, s'ajoute : 869,65 €. Limite : 50 % × 2 800 = 1 400 €, respectée.
 - **Deux ex-conjoints**, mariages du 10/6/1985 au 20/4/1997 et du 5/7/2000 au décès : 142 et 316 mois révolus, 458 au total. Parts : 790,59 × 142/458 = **245,12 €** et 790,59 × 316/458 = **545,47 €**. Si l'un meurt, l'autre garde sa part.
 - **Suspension puis rétablissement** : le second conjoint se remarie le 15/3/2028 et divorce le 20/9/2029. La pension est servie jusqu'en mars 2028, s'interrompt, et reprend : à la date du divorce selon le texte CNRACL, le 1/10/2029 dans le modèle. Son montant suit les revalorisations de l'intervalle : avec les coefficients du modèle, 1,019 au 1/1/2027, 1,016 en 2028 et 1,018 en 2029, il passe de 545,47 à 555,83, 564,72, puis **574,88 €** à la reprise. La part du premier ne bouge pas.
-- **RAFP, rente en cours** : 712,98 € par an, dont la moitié, 356,49 €, dépasse le seuil de 5 125 × 0,05671 = 290,64 € : rente de **29,71 €** par mois au conjoint unique. Pour les deux ex-conjoints : 110,53 et 245,96 € par an, sous le seuil : deux capitaux.
+- **RAFP, rente en cours** : 734,36 € par an, dont la moitié, 367,18 €, dépasse le seuil de 5 125 × 0,05671 = 290,64 € : rente de **30,60 €** par mois au conjoint unique. Pour les deux ex-conjoints : 113,84 et 253,34 € par an, sous le seuil : deux capitaux.
 - **RAFP, décès avant liquidation** : 6 000 points, décès à 55 ans, conjoint de 58 ans. Liquidation fictive à l'âge légal, majoration 1,00 : 6 000 × 0,05671 = 340,26 € ; moitié 170,13 € < 290,64 € : capital de 170,13 × 27,99 = **4 761,94 €**.
 - Défunt ayant reçu son capital : rien.
 
@@ -435,7 +438,7 @@ Privé de 1990 à 1999 (40 trimestres), fonctionnaire du 1/1/2000 au 31/12/2026,
 | 6 | décote, surcote, surcote parentale | § 2 et 6, lu | actifs nés avant 1961 au barème de 1961 (EAD-011) |
 | 6 | majoration pour enfants | § 2, lu | enfants du conjoint ; 9 ans d'éducation |
 | 6 | ancien agent : traitement revalorisé, règles à la mise en paiement | § 2, lu | — |
-| 7 | assiette, points, rente, capital | § 3, lu | arrondi des points ; assiette toujours au plafond ; capital fractionné ; option de l'article 72 |
+| 7 | assiette, points, rente, capital | § 3, lu | arrondi des points et de la majoration ; assiette toujours au plafond ; capital fractionné ; option de l'article 72 |
 | 7 | valeurs et coefficients | § 3 et 7, exposé | — |
 | 8 | minimum garanti | § 4, lu | écrêtement sans décret ; bénéfices de campagne |
 | 8 | minimum contributif, plafond, dénominateur | § 4, lu | EAD-033 à réduire |

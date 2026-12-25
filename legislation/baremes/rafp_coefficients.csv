@@ -1,9 +1,9 @@
 # RAFP : barèmes selon l'âge, à la date d'effet de la prestation (décret n° 2004-569, art. 8 et 9 ; arrêté du 26/11/2004, art. 6).
-# majoration : coefficient appliqué à la valeur de service, par âge révolu (62 : 62 ans et moins ; 75 : 75 ans et plus).
+# majoration : coefficient appliqué à la valeur de service, par âge (62 : 62 ans et moins ; 75 : 75 ans et plus).
 # capital : conversion de la rente annuelle du titulaire en capital, sous 5 125 points.
 # capital_conjoint : même chose pour une réversion (31 : 31 ans et moins). L'âge de 85 ans manque dans le document
 # de l'ERAFP (saut de 84 à 86 ans au changement de page) : il reste absent ici.
-# Pour les deux tables de capital, l'ERAFP interpole au mois entre deux âges, puis arrondit au centième.
+# L'ERAFP interpole au mois entre deux âges, puis arrondit au centième.
 # Coefficients en millièmes (27110 = 27,11). Règle : docs/sources-J4.md § 3, 7 et 8.
 # Colonnes : table;age;coefficient_milliemes;source
 majoration;62;1000;ERAFP, Valeurs des coefficients de majoration, consulté le 24/12/2026

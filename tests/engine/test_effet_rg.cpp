@@ -166,7 +166,9 @@ TEST_CASE("effet RG : parti avant T0, effet à 67 ans, dix ans après", "[fast][
     CHECK(pop.get<pensions::BaseAmount>()[rg] == pop.get<pensions::BaseAmountTauxPlein>()[rg]);
     CHECK(pop.get<pensions::Coefficient>()[aa] == Taux{100'000});
     CHECK_FALSE(effet_planifie(pop).has_value());
-    CHECK(pop.size<Pensions>() == 3);  // effet unique
+    // Effet unique : une pension par régime, dont la RAFP, ouverte à 62 ans et versée en capital.
+    CHECK(pop.size<Pensions>() == 4);
+    CHECK(pop.get<pensions::Start>()[pension(pop, Regime::Rafp)] == ymd(2020, 7, 1));
     // Revalorisée le 1er janvier qui suit l'effet, pas le départ : une seule fois.
     CHECK(pop.get<pensions::MonthlyAmount>()[rg] > pop.get<pensions::AmountAtStart>()[rg]);
     controler(pop);
@@ -185,7 +187,9 @@ TEST_CASE("effet RG : parti avant T0, effet avant T0 ou l'année de T0", "[fast]
     SECTION("l'année de T0 : planifié par le rejeu, comme les départs de T0") {
         // 67 ans le 15/6/2020.
         Population pop = rejouer(parti_en_2015(ymd(1953, 6, 15)));
-        CHECK(pop.size<Pensions>() == 1);
+        // La pension publique et la RAFP, toutes deux au départ : à 62 ans, l'âge légal est passé.
+        CHECK(pop.size<Pensions>() == 2);
+        CHECK(pop.get<pensions::Start>()[pension(pop, Regime::Rafp)] == ymd(2015, 8, 1));
         CHECK(effet_planifie(pop) == ymd(2020, 7, 1));
         controler(pop);
         simuler(pop, 2020y);

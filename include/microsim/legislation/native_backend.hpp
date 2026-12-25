@@ -5,15 +5,16 @@
 // (LiquidationFp ; J4, tâche 6) réécrites en C++ avec des entiers, ainsi que l'acquisition
 // des points Agirc-Arrco (AcquisitionPoints ; J4, tâche 1) et le montant annuel de ces
 // pensions (ServicePoints ; J3, tâche 6), et la revalorisation des pensions de base
-// (RevalorisationRg ; J4, tâche 7) ; l'ASPA n'écarte que les foyers sans droit (J3,
+// (RevalorisationRg ; J4, tâche 7), et les points et les rentes de la RAFP (AcquisitionRafp,
+// ServiceRafp ; J4, tâche 7) ; l'ASPA n'écarte que les foyers sans droit (J3,
 // tâche 10) ; toutes les autres familles sont déléguées au backend Catala.
 //
 // Catala reste la source du droit : legislation/regime_general/ (rg_liquidation.catala_fr,
-// rg_parametres.catala_fr, rg_service.catala_fr), legislation/fonction_publique/fp_liquidation.catala_fr et
+// rg_parametres.catala_fr, rg_service.catala_fr), legislation/fonction_publique/ (fp_liquidation.catala_fr, fp_rafp.catala_fr) et
 // legislation/agirc_arrco/ (aa_acquisition.catala_fr, aa_liquidation.catala_fr). Ce code les
 // suit règle par règle, et doit donner exactement les mêmes sorties et les mêmes échecs (tests
-// différentiels tests/legislation/test_native_backend.cpp, test_native_liquidation_fp.cpp et
-// test_agirc_arrco.cpp). Toute modification du droit se fait d'abord en Catala, avec ses cas
+// différentiels tests/legislation/test_native_backend.cpp, test_native_liquidation_fp.cpp,
+// test_rafp.cpp et test_agirc_arrco.cpp). Toute modification du droit se fait d'abord en Catala, avec ses cas
 // types.
 
 #include "microsim/legislation/backend.hpp"
@@ -57,6 +58,16 @@ public:
     /// Native (src/legislation/native_liquidation_fp.cpp) ; mêmes résultats et mêmes erreurs que
     /// Catala, à qui une ligne hors du domaine ordinaire est confiée.
     [[nodiscard]] BatchResult liquidation_fp(const LiquidationFpIn& in, const LiquidationFpOut& out) const;
+
+    /// Points et rentes de la RAFP : natifs (src/legislation/native_rafp.cpp) ; un lot dont une
+    /// ligne sort du domaine de la règle est confié en entier à Catala.
+    [[nodiscard]] BatchResult acquisition_rafp(Year annee, const AcquisitionRafpIn& in,
+                                               const AcquisitionRafpOut& out) const;
+    [[nodiscard]] BatchResult service_rafp(Year annee, const ServiceRafpIn& in, const ServiceRafpOut& out) const;
+    /// Déléguée au backend Catala : une ligne par prestation.
+    [[nodiscard]] BatchResult liquidation_rafp(const LiquidationRafpIn& in, const LiquidationRafpOut& out) const {
+        return catala_.liquidation_rafp(in, out);
+    }
 
     /// Déléguée au backend Catala.
     [[nodiscard]] BatchResult liquidation_agirc_arrco(const LiquidationAgircArrcoIn& in,

@@ -24,6 +24,9 @@
 //   - chaque pension Agirc-Arrco de droit propre (J3, tâche 6) = liquidation des points de la
 //     personne à la même date, puis montant à la valeur du point de la dernière année servie ;
 //     aucune en trop ni en moins ;
+//   - chaque prestation de la RAFP (J4, tâche 7) : date d'effet retrouvée année par année depuis
+//     les départs, liquidation des points de DroitsFp, puis rente à la valeur du point de la
+//     dernière année servie ; aucune en trop ni en moins ;
 //   - chaque droit à réversion et chaque pension de réversion = cycle rejoué année par
 //     année depuis le décès de l'assuré (reversion_rg.hpp), sur des droits propres
 //     eux-mêmes recalculés ; aucune ligne en trop ni en moins ;
@@ -79,8 +82,9 @@ enum class AuditKind : std::uint8_t {
     /// (J4, tâche 4).
     EffetRgMismatch,
     /// Pension publique absente au départ d'une personne qui y a droit, à une autre date, dans
-    /// un autre régime que celui de son versant, ou d'un régime que rien ne sert (J4, tâche 6).
+    /// un autre régime que celui de son versant (J4, tâche 6).
     PensionPubliqueMismatch,
+    PensionRafpMismatch,  ///< rente ou capital RAFP différent du recalcul, en trop ou absent (J4, tâche 7)
     LiquidationRefusee,  ///< droit non ouvert à la date d'effet d'une pension
     Echec,               ///< le backend a échoué sur le recalcul
 };

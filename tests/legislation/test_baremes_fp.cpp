@@ -151,7 +151,7 @@ TEST_CASE("Barèmes FP : minimum garanti et point d'indice", "[fast][legislation
 }
 
 TEST_CASE("Barèmes FP : valeurs du point de la RAFP", "[fast][legislation]") {
-    const auto& v = baremes().rafp_valeurs;
+    const auto& v = baremes().rafp.valeurs;
     const auto valeurs = [&](Date d) { return valeurs_rafp_en_vigueur(v, d); };
     CHECK(valeurs(date(2005, 1, 1)) ==
           ValeursRafpDatees{date(2005, 1, 1), ValeurPointRafp{100'000}, ValeurPointRafp{4'000}});
@@ -184,27 +184,29 @@ TEST_CASE("Barèmes FP : valeurs du point de la RAFP", "[fast][legislation]") {
 
 TEST_CASE("Barèmes FP : coefficients de la RAFP selon l'âge", "[fast][legislation]") {
     const auto& b = baremes();
-    SECTION("majoration : âge révolu, bornée à 62 et 75 ans") {
-        CHECK(majoration_rafp(b.rafp_majoration, ans(60)) == Coefficient{1'000});
-        CHECK(majoration_rafp(b.rafp_majoration, ans(62, 11)) == Coefficient{1'000});
-        CHECK(majoration_rafp(b.rafp_majoration, ans(63)) == Coefficient{1'040});
-        CHECK(majoration_rafp(b.rafp_majoration, ans(67, 5)) == Coefficient{1'220});
-        CHECK(majoration_rafp(b.rafp_majoration, ans(80)) == Coefficient{1'800});
+    SECTION("majoration : interpolée au mois, bornée à 62 et 75 ans") {
+        CHECK(coefficient_rafp(b.rafp.majoration, ans(60)) == Coefficient{1'000});
+        CHECK(coefficient_rafp(b.rafp.majoration, ans(62, 9)) == Coefficient{1'030});  // exemple de l'ERAFP
+        CHECK(coefficient_rafp(b.rafp.majoration, ans(63)) == Coefficient{1'040});
+        // Arrondi au plus proche : 1 + 0,04 / 12 = 1,0033 ; 1,22 + 0,06 × 5 / 12 = 1,245.
+        CHECK(coefficient_rafp(b.rafp.majoration, ans(62, 1)) == Coefficient{1'000});
+        CHECK(coefficient_rafp(b.rafp.majoration, ans(67, 5)) == Coefficient{1'250});
+        CHECK(coefficient_rafp(b.rafp.majoration, ans(80)) == Coefficient{1'800});
     }
     SECTION("capital : exemples de l'ERAFP, interpolés au mois") {
-        CHECK(conversion_rafp(b.rafp_capital, ans(62)) == Coefficient{27'110});
-        CHECK(conversion_rafp(b.rafp_capital, ans(62, 9)) == Coefficient{26'530});
-        CHECK(conversion_rafp(b.rafp_capital, ans(64)) == Coefficient{25'570});
+        CHECK(coefficient_rafp(b.rafp.capital, ans(62)) == Coefficient{27'110});
+        CHECK(coefficient_rafp(b.rafp.capital, ans(62, 9)) == Coefficient{26'530});
+        CHECK(coefficient_rafp(b.rafp.capital, ans(64)) == Coefficient{25'570});
         // Arrondi au plus proche : 27,11 − 0,77 / 12 = 27,0458 ; (26,34 + 25,57) / 2 = 25,955.
-        CHECK(conversion_rafp(b.rafp_capital, ans(62, 1)) == Coefficient{27'050});
-        CHECK(conversion_rafp(b.rafp_capital, ans(63, 6)) == Coefficient{25'960});
-        CHECK(conversion_rafp(b.rafp_capital, ans(76, 3)) == Coefficient{17'070});
-        CHECK(conversion_rafp(b.rafp_capital_conjoint, ans(41, 1)) == Coefficient{40'160});
-        CHECK(conversion_rafp(b.rafp_capital_conjoint, ans(25)) == Coefficient{46'710});
-        CHECK(conversion_rafp(b.rafp_capital_conjoint, ans(112)) == Coefficient{1'420});
+        CHECK(coefficient_rafp(b.rafp.capital, ans(62, 1)) == Coefficient{27'050});
+        CHECK(coefficient_rafp(b.rafp.capital, ans(63, 6)) == Coefficient{25'960});
+        CHECK(coefficient_rafp(b.rafp.capital, ans(76, 3)) == Coefficient{17'070});
+        CHECK(coefficient_rafp(b.rafp.capital_conjoint, ans(41, 1)) == Coefficient{40'160});
+        CHECK(coefficient_rafp(b.rafp.capital_conjoint, ans(25)) == Coefficient{46'710});
+        CHECK(coefficient_rafp(b.rafp.capital_conjoint, ans(112)) == Coefficient{1'420});
     }
     SECTION("tables régulières : une faute de frappe d'un dixième se verrait") {
-        for (const auto* table : {&b.rafp_majoration, &b.rafp_capital, &b.rafp_capital_conjoint}) {
+        for (const auto* table : {&b.rafp.majoration, &b.rafp.capital, &b.rafp.capital_conjoint}) {
             for (std::size_t i = 1; i + 1 < table->size(); ++i) {
                 const CoefficientAge &avant = (*table)[i - 1], &ici = (*table)[i], &apres = (*table)[i + 1];
                 if (apres.age - avant.age == years{2}) {
@@ -216,10 +218,10 @@ TEST_CASE("Barèmes FP : coefficients de la RAFP selon l'âge", "[fast][legislat
         }
     }
     SECTION("85 ans, non publié : interpolé entre 84 et 86 ans") {
-        CHECK(b.rafp_capital_conjoint.size() == 79);  // 31 à 110 ans, sauf 85
-        CHECK(conversion_rafp(b.rafp_capital_conjoint, ans(84)) == Coefficient{8'960});
-        CHECK(conversion_rafp(b.rafp_capital_conjoint, ans(85)) == Coefficient{8'370});
-        CHECK(conversion_rafp(b.rafp_capital_conjoint, ans(86)) == Coefficient{7'780});
+        CHECK(b.rafp.capital_conjoint.size() == 79);  // 31 à 110 ans, sauf 85
+        CHECK(coefficient_rafp(b.rafp.capital_conjoint, ans(84)) == Coefficient{8'960});
+        CHECK(coefficient_rafp(b.rafp.capital_conjoint, ans(85)) == Coefficient{8'370});
+        CHECK(coefficient_rafp(b.rafp.capital_conjoint, ans(86)) == Coefficient{7'780});
     }
 }
 

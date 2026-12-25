@@ -90,6 +90,10 @@ extern const catala_code_position kAdapterPosition;
 [[nodiscard]] inline CATALA_DEC to_catala(Coefficient c) { return catala_new_frac(static_cast<long>(c.value()), 1'000UL); }
 /// Valeur d'un point, en dix-millièmes d'euro → nombre décimal d'euros, exact.
 [[nodiscard]] inline CATALA_DEC to_catala(ValeurPoint v) { return catala_new_frac(static_cast<long>(v.value()), 10'000UL); }
+/// Valeur d'un point de la RAFP, en cent-millièmes d'euro → nombre décimal d'euros, exact.
+[[nodiscard]] inline CATALA_DEC to_catala(ValeurPointRafp v) {
+    return catala_new_frac(static_cast<long>(v.value()), 100'000UL);
+}
 /// Centièmes de point → décimal exact.
 [[nodiscard]] inline CATALA_DEC to_catala(CentiPoints p) { return catala_new_frac(static_cast<long>(p.value()), 100UL); }
 [[nodiscard]] inline CATALA_DURATION to_catala(std::chrono::months m) {

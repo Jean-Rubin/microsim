@@ -18,6 +18,7 @@ add_executable(microsim_tests
   legislation/test_fonction_publique.cpp
   legislation/test_liquidation_fp.cpp
   legislation/test_pension_publique.cpp
+  legislation/test_rafp.cpp
   legislation/test_reversion.cpp
   legislation/test_aspa.cpp
   legislation/test_aspa_simulation.cpp

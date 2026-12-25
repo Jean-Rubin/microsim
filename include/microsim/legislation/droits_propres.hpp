@@ -12,8 +12,9 @@
 // du régime général lit les services publics dans les deux cas : durée tous régimes, enfants,
 // ou rétablissement (carriere_effective.hpp).
 //
-// Pas encore de RAFP (tâche 7), de minimum garanti, ni de pension publique dans le plafond du
-// minimum contributif (tâche 8).
+// La RAFP n'est pas ici : elle a sa propre date et ne dépend d'aucune de ces pensions
+// (rafp.hpp). Pas encore de minimum garanti, ni de pension publique dans le plafond du minimum
+// contributif (tâche 8).
 //
 // Les liquidations d'essai du module de départ (étape f) n'y passent pas : elles ne
 // lisent que les pensions de base.

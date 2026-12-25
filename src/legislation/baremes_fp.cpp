@@ -69,12 +69,12 @@ std::expected<std::vector<ValeursRafpDatees>, BaremeLoadError> charger_valeurs_r
 }
 
 /// Les trois tables de rafp_coefficients.csv, dans `b`.
-std::expected<void, BaremeLoadError> charger_coefficients_rafp(const std::filesystem::path& fichier, BaremesFp& b) {
+std::expected<void, BaremeLoadError> charger_coefficients_rafp(const std::filesystem::path& fichier, BaremesRafp& b) {
     // table;age;coefficient_milliemes;source
     auto lu = parcourir(fichier, 4, [&b](const Champs& c) -> std::string {
-        std::vector<CoefficientAge>* table = c[0] == "majoration"         ? &b.rafp_majoration
-                                             : c[0] == "capital"          ? &b.rafp_capital
-                                             : c[0] == "capital_conjoint" ? &b.rafp_capital_conjoint
+        std::vector<CoefficientAge>* table = c[0] == "majoration"         ? &b.majoration
+                                             : c[0] == "capital"          ? &b.capital
+                                             : c[0] == "capital_conjoint" ? &b.capital_conjoint
                                                                           : nullptr;
         const auto age = parse_int<int>(c[1]);
         const auto coefficient = parse_int<Coefficient::rep>(c[2]);
@@ -87,7 +87,7 @@ std::expected<void, BaremeLoadError> charger_coefficients_rafp(const std::filesy
         table->push_back(CoefficientAge{years{*age}, Coefficient{*coefficient}});
         return {};
     });
-    if (lu && (b.rafp_majoration.empty() || b.rafp_capital.empty() || b.rafp_capital_conjoint.empty())) {
+    if (lu && (b.majoration.empty() || b.capital.empty() || b.capital_conjoint.empty())) {
         return std::unexpected(BaremeLoadError{fichier, 0, "table absente"});
     }
     return lu;
@@ -163,13 +163,7 @@ std::optional<ValeursRafpDatees> valeurs_rafp_en_vigueur(std::span<const Valeurs
     return it == serie.begin() ? std::nullopt : std::optional{*std::prev(it)};
 }
 
-Coefficient majoration_rafp(std::span<const CoefficientAge> table, months age) noexcept {
-    assert(!table.empty());
-    const auto it = std::ranges::upper_bound(table, age, {}, &CoefficientAge::age);
-    return it == table.begin() ? table.front().coefficient : std::prev(it)->coefficient;
-}
-
-Coefficient conversion_rafp(std::span<const CoefficientAge> table, months age) noexcept {
+Coefficient coefficient_rafp(std::span<const CoefficientAge> table, months age) noexcept {
     assert(!table.empty());
     const auto apres = std::ranges::upper_bound(table, age, {}, &CoefficientAge::age);
     if (apres == table.begin()) {
@@ -186,6 +180,19 @@ Coefficient conversion_rafp(std::span<const CoefficientAge> table, months age) n
     return Coefficient{static_cast<Coefficient::rep>((milliemes + 5 * intervalle) / (10 * intervalle) * 10)};
 }
 
+std::expected<BaremesRafp, BaremeLoadError> charger_baremes_rafp(const std::filesystem::path& dossier) {
+    BaremesRafp b;
+    auto valeurs = charger_valeurs_rafp(dossier / "rafp_valeurs_point.csv");
+    if (!valeurs) {
+        return std::unexpected(valeurs.error());
+    }
+    if (const auto lu = charger_coefficients_rafp(dossier / "rafp_coefficients.csv", b); !lu) {
+        return std::unexpected(lu.error());
+    }
+    b.valeurs = std::move(*valeurs);
+    return b;
+}
+
 std::expected<BaremesFp, BaremeLoadError> charger_baremes_fp(const std::filesystem::path& dossier) {
     BaremesFp b;
     auto parametres = charger_parametres_fp(dossier / "fp_ages_durees.csv");
@@ -200,17 +207,14 @@ std::expected<BaremesFp, BaremeLoadError> charger_baremes_fp(const std::filesyst
     if (!point) {
         return std::unexpected(point.error());
     }
-    auto valeurs = charger_valeurs_rafp(dossier / "rafp_valeurs_point.csv");
-    if (!valeurs) {
-        return std::unexpected(valeurs.error());
-    }
-    if (const auto lu = charger_coefficients_rafp(dossier / "rafp_coefficients.csv", b); !lu) {
-        return std::unexpected(lu.error());
+    auto rafp = charger_baremes_rafp(dossier);
+    if (!rafp) {
+        return std::unexpected(rafp.error());
     }
     b.parametres = std::move(*parametres);
     b.minimum_garanti = std::move(*minimum);
     b.point_indice = std::move(*point);
-    b.rafp_valeurs = std::move(*valeurs);
+    b.rafp = std::move(*rafp);
     return b;
 }
 

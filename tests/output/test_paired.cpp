@@ -126,12 +126,51 @@ std::optional<std::pair<Date, Cents>> pension_publique(const PersonRecord& r) {
     return std::nullopt;
 }
 
+/// Réforme de l'âge (12 mois de plus), RAFP d'une personne partie le même jour dans les deux
+/// scénarios. Elle suit l'âge légal : jamais avancée, reculée de 12 mois au plus, ou perdue si
+/// le décès ou la fin de l'horizon la précède. À la même date, la prestation est identique ;
+/// plus tard, les points sont les mêmes et la majoration ne baisse pas. Renvoie la date de
+/// référence si elle change.
+std::optional<Date> check_rafp(const PersonRecord& a, const PersonRecord& b, Year last) {
+    using std::chrono::months;
+    const auto rafp = [](const PersonRecord& r) {
+        const auto it = std::ranges::find(r.pensions, Regime::Rafp, [](const auto& x) { return std::get<0>(x); });
+        return it == r.pensions.end() ? std::nullopt : std::optional{*it};
+    };
+    const auto ref = rafp(a);
+    const auto reforme = rafp(b);
+    if (!ref) {
+        CHECK_FALSE(reforme.has_value());
+        return std::nullopt;
+    }
+    const Date due = std::get<3>(*ref);
+    const Date au_plus_tard =
+        std::chrono::sys_days{std::chrono::year_month_day{due} + months{12}};  // un 1er du mois
+    if (!reforme) {
+        const auto deces = std::get<3>(a.person);
+        CHECK(std::min(deces.value_or(Date::max()), ymd(static_cast<int>(last) + 1, 1, 1)) <= au_plus_tard);
+        CHECK(due >= kEffect);
+        return due;
+    }
+    if (std::get<3>(*reforme) == due) {
+        CHECK((*reforme == *ref));
+        return std::nullopt;
+    }
+    CHECK(due >= kEffect);
+    CHECK(std::get<3>(*reforme) > due);
+    CHECK(std::get<3>(*reforme) <= au_plus_tard);
+    CHECK(std::get<10>(*reforme) == std::get<10>(*ref));  // points
+    CHECK(std::get<11>(*reforme) >= std::get<11>(*ref));  // majoration
+    return due;
+}
+
 /// Réforme de l'âge, personne partie le même jour dans les deux scénarios avec une pension
 /// publique. Au départ, seule la surcote publique peut baisser. Ensuite, la pension du régime
 /// général a son propre effet : même jour et au plus le même montant, ou plus tard, peut-être
-/// au-delà du décès ou de l'horizon. Renvoie vrai si cet effet suit le départ.
-bool check_polypensioned(const PairedPerson& x, const std::pair<Date, Cents>& publique, const PersonRecord& a,
-                         const PersonRecord& b) {
+/// au-delà du décès ou de l'horizon. La RAFP a le sien (`rafp` : date de référence d'une
+/// prestation changée, check_rafp). Renvoie vrai si l'effet du régime général suit le départ.
+bool check_polypensioned(const PairedPerson& x, const std::pair<Date, Cents>& publique, const std::optional<Date>& rafp,
+                         const PersonRecord& a, const PersonRecord& b) {
     const auto reforme = pension_publique(b);
     REQUIRE(reforme.has_value());
     CHECK(publique.first == *x.departure_ref);
@@ -147,9 +186,10 @@ bool check_polypensioned(const PairedPerson& x, const std::pair<Date, Cents>& pu
         rg_change = x.pension_liq_reform < x.pension_liq_ref;
     }
     const bool publique_change = reforme->second < publique.second;
-    CHECK((rg_change || publique_change));
+    CHECK((rg_change || publique_change || rafp));
     // La divergence est l'effet de la première pension changée.
-    const Date attendue = publique_change ? publique.first : x.effet_rg_ref.value_or(Date::max());
+    const Date attendue = std::min({publique_change ? publique.first : Date::max(),
+                                    rg_change ? x.effet_rg_ref.value() : Date::max(), rafp.value_or(Date::max())});
     CHECK(attendue >= kEffect);
     if (a.droits_reversion == b.droits_reversion && a.allocations == b.allocations) {
         CHECK(*x.divergence == attendue);
@@ -306,6 +346,7 @@ void check_pair(std::uint32_t households, Year last) {
     std::size_t concerned_identical = 0;
     std::size_t legislation_only = 0;
     std::size_t publics_changes = 0;
+    std::size_t rafp_changes = 0;
     std::map<int, std::array<std::size_t, 11>> decile_counts;
     for (const PairedPerson& x : *paired) {
         const std::size_t i = x.person.value();
@@ -353,8 +394,10 @@ void check_pair(std::uint32_t households, Year last) {
             REQUIRE(x.divergence.has_value());
             CHECK(ra_states[i].episodes == rb_states[i].episodes);
             CHECK(ra_states[i].droits == rb_states[i].droits);
+            const std::optional<Date> rafp = check_rafp(ra_states[i], rb_states[i], last);
+            rafp_changes += rafp ? 1U : 0U;
             if (const auto publique = pension_publique(ra_states[i])) {
-                publics_changes += check_polypensioned(x, *publique, ra_states[i], rb_states[i]) ? 1U : 0U;
+                publics_changes += check_polypensioned(x, *publique, rafp, ra_states[i], rb_states[i]) ? 1U : 0U;
                 continue;
             }
             CHECK(!pension_publique(rb_states[i]));
@@ -423,6 +466,7 @@ void check_pair(std::uint32_t households, Year last) {
     if (last >= 2060y) {
         CHECK(reversion_only > 0);   // la réforme atteint bien des conjoints
         CHECK(publics_changes > 0);  // et des pensions du régime général qui suivent le départ
+        CHECK(rafp_changes > 0);     // ou la RAFP, à l'âge légal
         // Le lien reste étroit : le contrôle 7.1 garde son pouvoir.
         CHECK(scope.linked[1] + scope.linked[2] < scope.neither / 2);
         WARN(scope.describe("âge + 1 an"));
@@ -935,6 +979,10 @@ TEST_CASE("écarts appariés : un départ décalé de 12 mois, construit à la m
           ymd(2027, 1, 1));
     CHECK(divergence([&](Population& m) { m.get_mut<droits_fp::Trimestres>()[ligne] -= Trimestres{1}; }) ==
           ymd(2027, 1, 1));
+    CHECK(divergence([&](Population& m) { m.get_mut<droits_fp::PointsRafp>()[ligne] += CentiPoints{1}; }) ==
+          ymd(2027, 1, 1));
+    CHECK(divergence([&](Population& m) { m.get_mut<pensions::Capital>()[PensionId{0}] += Cents{1}; }) ==
+          fp_ref.get<pensions::Start>()[PensionId{0}]);
     CHECK(divergence([&](Population& m) { add_droits_fp(m, p, 2028y, Cents{1}, Jours{1}); }) == ymd(2028, 1, 1));
     CHECK(divergence([&](Population& m) {
               m.get_mut<persons::Versant>()[p] = VersantFp::TerritorialHospitalier;

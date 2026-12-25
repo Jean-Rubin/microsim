@@ -1,0 +1,219 @@
+# Retraite additionnelle de la fonction publique (RAFP)
+
+> Module Fp_rafp
+
+> Usage de Rg_parametres
+
+Ce module calcule les droits d'un fonctionnaire à la retraite additionnelle (tâche 7 de
+`docs/plan-J4.md`), régime par points obligatoire, commun aux trois versants :
+
+- les points d'une année (`AcquisitionRafp`) ;
+- la prestation à sa date d'effet, rente ou capital (`LiquidationRafp`) ;
+- la rente servie les années suivantes (`ServiceRafp`).
+
+« Décret » désigne le décret n° 2004-569 du 18 juin 2004, pris pour l'application de
+l'article 76 de la loi n° 2003-775 du 21 août 2003 (LEGIARTI000048691415) ; « CSS », le
+code de la sécurité sociale. Textes lus dans la base LEGI (`docs/sources-J4.md`, § 3).
+
+Les valeurs du point et les barèmes selon l'âge, fixés par le conseil d'administration du
+régime, sont des **données** (`legislation/baremes/rafp_valeurs_point.csv` et
+`rafp_coefficients.csv`). Le droit qui les applique est ici.
+
+La réversion (article 10) n'est pas ici : tâche 9 du J4. Simplifications au registre
+`docs/ecarts-au-droit.md` : EAD-045 à EAD-049.
+
+```catala-metadata
+déclaration champ d'application AcquisitionRafp:
+  entrée annee contenu entier
+  # Traitement brut perçu dans l'année, et primes perçues en plus de lui.
+  entrée traitement contenu argent
+  entrée primes contenu argent
+  # En euros : cinq décimales, donc pas un `argent`.
+  entrée valeur_acquisition contenu décimal
+  contexte plafond_assiette contenu décimal
+  contexte taux_cotisation contenu décimal
+  résultat assiette contenu argent
+  résultat cotisation contenu argent
+  résultat points contenu décimal
+
+déclaration champ d'application ServiceRafp:
+  entrée points contenu décimal
+  # Majoration selon l'âge atteint à la date d'effet : elle ne change plus ensuite.
+  entrée majoration_age contenu décimal
+  entrée valeur_service contenu décimal
+  résultat rente_annuelle contenu décimal
+  résultat rente_mensuelle contenu argent
+
+déclaration champ d'application LiquidationRafp:
+  entrée date_naissance contenu date
+  entrée date_effet contenu date
+  # Admission à la retraite : date d'effet de la première pension de base.
+  entrée date_admission contenu date
+  entrée points contenu décimal
+  entrée valeur_service contenu décimal
+  # Barèmes lus à l'âge atteint à la date d'effet.
+  entrée majoration_age contenu décimal
+  entrée coefficient_conversion contenu décimal
+
+  # Leviers de réforme paramétrique (SPEC.md § 7.5). Valeurs par défaut : le droit en
+  # vigueur.
+  contexte decalage_age_ouverture_droits contenu durée
+  contexte decalage_aod_nes_a_partir_du contenu date
+  contexte decalage_aod_effet_a_partir_du contenu date
+  contexte seuil_rente contenu décimal
+
+  interne parametres contenu Rg_parametres.ParametresGeneration
+  interne decalage_applique contenu durée
+  interne service contenu ServiceRafp
+  résultat date_ouverture_droits contenu date
+  résultat droit_ouvert contenu booléen
+  résultat en_rente contenu booléen
+  # L'une des deux est nulle ; les deux le sont si le droit n'est pas ouvert.
+  résultat rente_mensuelle contenu argent
+  résultat capital contenu argent
+```
+
+## Points de l'année
+
+Article 76, VII de la loi : « Le présent article entrera en vigueur le 1er janvier 2005. »
+Une année antérieure ne donne aucun point ; la demander est une erreur de l'appelant.
+
+Article 2 du décret (LEGIARTI000049424057) : l'assiette est faite des revenus d'activité, à
+l'exception de ceux qui entrent dans l'assiette de la pension. « Ces éléments sont pris en
+compte dans la limite de 20 % du traitement indiciaire brut total […] perçus au cours de
+l'année considérée. »
+
+Article 3 (LEGIARTI000006453301) : « Le taux global de cotisation est fixé à 10 % du montant
+de l'assiette. Il est réparti à parts égales entre l'employeur et le bénéficiaire. » Les
+deux parts donnent des points.
+
+Article 5 (LEGIARTI000006453303) : « Le nombre de points attribué chaque année à chaque
+bénéficiaire est égal au rapport entre les cotisations versées […] et la valeur
+d'acquisition du point applicable à l'année ».
+
+**Arrondis** : l'assiette et la cotisation au centime le plus proche. Aucun texte lu ne fixe
+celui des points ; ils sont arrondis au centième le plus proche, comme les points
+Agirc-Arrco (EAD-047).
+
+```catala
+champ d'application AcquisitionRafp:
+  assertion annee >= 2005
+  assertion traitement >= 0 €
+  assertion primes >= 0 €
+  assertion valeur_acquisition > 0,0
+
+  définition plafond_assiette égal à 20 %
+  définition taux_cotisation égal à 10 %
+
+  définition assiette égal à
+    Argent.min de primes, (traitement * plafond_assiette)
+  définition cotisation égal à assiette * taux_cotisation
+  définition points égal à
+    Décimal.arrondi_à_la_décimale de
+      ((cotisation / 1 €) / valeur_acquisition), 2
+```
+
+## Rente
+
+Article 8 du décret (LEGIARTI000037483754) : « Le montant de la rente annuelle est égal au
+produit du nombre de points acquis par la valeur de service du point, après application d'un
+barème actuariel modulant cette valeur en fonction de l'âge de liquidation de la retraite
+additionnelle. » La valeur de service change chaque année : la rente est donc recalculée
+chaque 1er janvier, à partir des points et non du montant précédent.
+
+**Arrondi** : la rente mensuelle, douzième de la rente annuelle, au centime le plus proche.
+
+```catala
+champ d'application ServiceRafp:
+  assertion points > 0,0
+  assertion majoration_age >= 1,0
+  assertion valeur_service > 0,0
+
+  définition rente_annuelle égal à points * valeur_service * majoration_age
+  définition rente_mensuelle égal à 1 € * (rente_annuelle / 12,0)
+```
+
+## Ouverture du droit
+
+Article 6 du décret (LEGIARTI000036070843) : « l'ouverture des droits est subordonnée à la
+condition qu'ils aient atteint l'âge mentionné à l'article L. 161-17-2 du code de la sécurité
+sociale et aient été admis à la retraite au titre du régime des pensions civiles et
+militaires de retraite ou du régime de la Caisse nationale de retraites des agents des
+collectivités locales ou au titre du régime général d'assurance vieillesse s'il s'agit de
+fonctionnaires affiliés rétroactivement à ce régime ».
+
+L'âge est celui du droit commun, même pour un agent de catégorie active parti plus tôt. Un
+agent de moins de deux ans de services, rétabli au régime général (`Fp_coordination`), garde
+ses points et les liquide avec la pension de ce régime.
+
+Article 7 (LEGIARTI000006453305) : la liquidation « est subordonnée à une demande
+expresse ». Article 2 de l'arrêté du 26 novembre 2004 (LEGIARTI000019412503) : la date de
+prise d'effet est « obligatoirement fixée au premier jour d'un mois civil ». L'appelant la
+demande dès l'ouverture du droit (EAD-049).
+
+**Réforme.** Un décalage de l'âge légal modifie L. 161-17-2 CSS : il vaut donc aussi ici,
+avec le même champ de générations et de dates d'effet qu'au régime général
+(`Rg_liquidation`).
+
+```catala
+champ d'application LiquidationRafp:
+  date arrondi inférieur
+
+  assertion (Date.accès_jour de date_effet) = 1
+
+  définition parametres égal à
+    résultat de Rg_parametres.ParametresGeneration avec {
+      -- date_naissance: date_naissance
+      -- date_effet: date_effet
+    }
+
+  définition decalage_age_ouverture_droits égal à 0 mois
+  définition decalage_aod_nes_a_partir_du égal à |1800-01-01|
+  définition decalage_aod_effet_a_partir_du égal à |1800-01-01|
+  définition decalage_applique égal à
+    si date_naissance >= decalage_aod_nes_a_partir_du
+       et date_effet >= decalage_aod_effet_a_partir_du
+    alors decalage_age_ouverture_droits
+    sinon 0 mois
+
+  définition date_ouverture_droits égal à
+    Date.max de
+      date_admission,
+      (date_naissance + (parametres.age_ouverture_droits + decalage_applique))
+  définition droit_ouvert égal à date_effet >= date_ouverture_droits
+```
+
+## Rente ou capital
+
+Article 9 du décret (LEGIARTI000037483756) : « La prestation est servie sous forme de capital
+lorsque le nombre de points acquis est inférieur à 5 125. Le montant du capital est déterminé
+sur la base du montant de la rente annuelle par application d'un barème actuariel établi par
+le conseil d'administration ». Le coefficient dépend de l'âge à la date d'effet.
+
+Le même article permet un versement par fractions, au-dessus d'un seuil que le conseil fixe :
+4 900 points (délibération n° 7 du 8 février 2024). Le modèle verse tout le capital à la date
+d'effet (EAD-048).
+
+**Arrondi** : le capital au centime le plus proche, une seule fois.
+
+```catala
+champ d'application LiquidationRafp:
+  assertion coefficient_conversion > 0,0
+
+  définition seuil_rente égal à 5125,0
+  définition en_rente égal à points >= seuil_rente
+
+  définition service égal à
+    résultat de ServiceRafp avec {
+      -- points: points
+      -- majoration_age: majoration_age
+      -- valeur_service: valeur_service
+    }
+
+  définition rente_mensuelle égal à
+    si droit_ouvert et en_rente alors service.rente_mensuelle sinon 0 €
+  définition capital égal à
+    si droit_ouvert et non en_rente
+    alors 1 € * (service.rente_annuelle * coefficient_conversion)
+    sinon 0 €
+```

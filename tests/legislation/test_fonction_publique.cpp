@@ -66,7 +66,7 @@ ContexteRg contexte(VersantFp versant) {
     return ctx;
 }
 
-using LigneFp = std::tuple<Year, Cents, Jours, Jours, Trimestres>;
+using LigneFp = std::tuple<Year, Cents, Jours, Jours, Trimestres, CentiPoints>;
 
 std::vector<LigneFp> services_de(const Population& pop, PersonId p) {
     return person_records(pop)[p.value()].services_fp;
@@ -181,6 +181,7 @@ TEST_CASE("fonction publique : lot d'acquisition", "[fast][legislation][fonction
     SECTION("euros courants, versants et nombres de jours mêlés") {
         // I_w(2021) = 1,015 × 1,007 = 1,022105 : 20 000 € → 20 442,10 €, × 0,75 = 15 331,575 →
         // 15 331,58 € au SRE, × 0,80 = 16 353,68 € à la CNRACL.
+        // Points de la RAFP, à 1,35489 € l'un : 2 % du traitement, les primes dépassant 20 %.
         lot.commencer(ctx, Year{2021});
         lot.ajouter(PersonId{4}, VersantFp::Etat, annee(365, 0, 2'000'000));
         lot.ajouter(PersonId{5}, VersantFp::TerritorialHospitalier, annee(0, 135, 2'000'000));
@@ -190,16 +191,27 @@ TEST_CASE("fonction publique : lot d'acquisition", "[fast][legislation][fonction
         REQUIRE(lot.size() == 4);
         CHECK(lot.person(2) == PersonId{6});
         CHECK(lot.versant(2) == VersantFp::TerritorialHospitalier);
-        CHECK(lot.services(0) == ServicesFp{Cents{1'533'158}, Jours{365}, Jours{0}, Trimestres{4}});
-        CHECK(lot.services(1) == ServicesFp{Cents{1'635'368}, Jours{0}, Jours{135}, Trimestres{2}});
-        CHECK(lot.services(2) == ServicesFp{Cents{1'635'368}, Jours{45}, Jours{90}, Trimestres{2}});
-        CHECK(lot.services(3) == ServicesFp{Cents{1'533'158}, Jours{0}, Jours{365}, Trimestres{4}});
+        CHECK(lot.services(0) == ServicesFp{Cents{1'533'158}, Jours{365}, Jours{0}, Trimestres{4}, CentiPoints{22'631}});
+        CHECK(lot.services(1) == ServicesFp{Cents{1'635'368}, Jours{0}, Jours{135}, Trimestres{2}, CentiPoints{24'140}});
+        CHECK(lot.services(2) == ServicesFp{Cents{1'635'368}, Jours{45}, Jours{90}, Trimestres{2}, CentiPoints{24'140}});
+        CHECK(lot.services(3) == ServicesFp{Cents{1'533'158}, Jours{0}, Jours{365}, Trimestres{4}, CentiPoints{22'631}});
         // Réemploi du lot : rien ne reste de l'année précédente.
         lot.commencer(ctx, Year{2020});
         lot.ajouter(PersonId{9}, VersantFp::Etat, annee(0, 44, 100'000));
         REQUIRE(lot.executer(ctx).has_value());
         REQUIRE(lot.size() == 1);
-        CHECK(lot.services(0) == ServicesFp{Cents{75'000}, Jours{0}, Jours{44}, Trimestres{0}});
+        CHECK(lot.services(0) == ServicesFp{Cents{75'000}, Jours{0}, Jours{44}, Trimestres{0}, CentiPoints{1'107}});
+    }
+    SECTION("RAFP : des primes sous le plafond sont l'assiette, pas le salaire") {
+        // 10 % de primes : traitement 18 000 €, primes 2 000 €, plafond 3 600 €. Cotisation 200 €,
+        // à 1,35489 € le point : 147,61 points.
+        ContexteRg peu = ctx;
+        peu.parts_fp.primes_sre = Taux{10'000};
+        lot.commencer(peu, Year{2020});
+        lot.ajouter(PersonId{4}, VersantFp::Etat, annee(366, 0, 2'000'000));
+        REQUIRE(lot.executer(peu).has_value());
+        CHECK(lot.services(0).traitement == Cents{1'800'000});
+        CHECK(lot.services(0).points_rafp == CentiPoints{14'761});
     }
     SECTION("un nombre de jours refusé vaut pour toutes les personnes qui l'ont") {
         lot.commencer(ctx, Year{2021});
@@ -257,20 +269,22 @@ TEST_CASE("fonction publique : rejeu de carrières construites à la main", "[fa
         // 2001 : 90 jours à 24 000 € = 5 917,81 € et 275 jours à 30 000 € = 22 602,74 €, soit
         // 28 520,55 €, × 0,75 = 21 390,4125 → 21 390,41 €.
         CHECK(services_de(r, p) ==
-              std::vector<LigneFp>{{Year{1998}, Cents{601'644}, Jours{122}, Jours{0}, Trimestres{1}},
-                                   {Year{1999}, Cents{1'800'000}, Jours{365}, Jours{0}, Trimestres{4}},
-                                   {Year{2000}, Cents{1'800'000}, Jours{366}, Jours{0}, Trimestres{4}},
-                                   {Year{2001}, Cents{2'139'041}, Jours{90}, Jours{275}, Trimestres{4}},
-                                   {Year{2002}, Cents{2'250'000}, Jours{0}, Jours{365}, Trimestres{4}},
-                                   {Year{2004}, Cents{1'800'000}, Jours{366}, Jours{0}, Trimestres{4}}});
+              std::vector<LigneFp>{{Year{1998}, Cents{601'644}, Jours{122}, Jours{0}, Trimestres{1}, CentiPoints{0}},
+                                   {Year{1999}, Cents{1'800'000}, Jours{365}, Jours{0}, Trimestres{4}, CentiPoints{0}},
+                                   {Year{2000}, Cents{1'800'000}, Jours{366}, Jours{0}, Trimestres{4}, CentiPoints{0}},
+                                   {Year{2001}, Cents{2'139'041}, Jours{90}, Jours{275}, Trimestres{4}, CentiPoints{0}},
+                                   {Year{2002}, Cents{2'250'000}, Jours{0}, Jours{365}, Trimestres{4}, CentiPoints{0}},
+                                   {Year{2004}, Cents{1'800'000}, Jours{366}, Jours{0}, Trimestres{4}, CentiPoints{0}}});
         // 36 500 × 243 / 365 = 24 300 € ; × 0,75 = 18 225 €. 243 = 2 × 90 + 63 : 3 trimestres.
+        // RAFP, dernière colonne : rien avant 2005 ; ensuite 2 % du traitement à 1,35489 € le
+        // point : 547,50 € → 404,09 points ; 364,50 € → 269,03 ; 109,50 € → 80,82.
         CHECK(services_de(r, q) ==
-              std::vector<LigneFp>{{Year{2018}, Cents{2'737'500}, Jours{365}, Jours{0}, Trimestres{4}},
-                                   {Year{2019}, Cents{1'822'500}, Jours{243}, Jours{0}, Trimestres{3}}});
+              std::vector<LigneFp>{{Year{2018}, Cents{2'737'500}, Jours{365}, Jours{0}, Trimestres{4}, CentiPoints{40'409}},
+                                   {Year{2019}, Cents{1'822'500}, Jours{243}, Jours{0}, Trimestres{3}, CentiPoints{26'903}}});
         // 73 jours : 7 300 € × 0,75 = 5 475 € ; reste 73 ≥ 45 : 1 trimestre.
         CHECK(services_de(r, m) ==
-              std::vector<LigneFp>{{Year{2017}, Cents{2'737'500}, Jours{0}, Jours{365}, Trimestres{4}},
-                                   {Year{2018}, Cents{547'500}, Jours{0}, Jours{73}, Trimestres{1}}});
+              std::vector<LigneFp>{{Year{2017}, Cents{2'737'500}, Jours{0}, Jours{365}, Trimestres{4}, CentiPoints{40'409}},
+                                   {Year{2018}, Cents{547'500}, Jours{0}, Jours{73}, Trimestres{1}, CentiPoints{8'082}}});
         CHECK(services_de(r, prive).empty());
         CHECK(r.get<persons::Versant>()[p] == VersantFp::Etat);
         CHECK_FALSE(r.get<persons::Versant>()[prive].has_value());
@@ -279,8 +293,9 @@ TEST_CASE("fonction publique : rejeu de carrières construites à la main", "[fa
         CHECK(audit_legislation(r, ctx).empty());
         CHECK(r.size<LegislationLog>() == 0);
         // q part avec 608 jours de services, moins de deux ans : ils sont rétablis au régime
-        // général, qui verse la seule pension.
-        REQUIRE(r.size<Pensions>() == 1);
+        // général, qui verse la seule pension de base. La RAFP s'y ajoute.
+        REQUIRE(r.size<Pensions>() == 2);
+        CHECK(r.get<pensions::Regime>()[PensionId{1}] == Regime::Rafp);
         CHECK(r.get<pensions::Regime>()[PensionId{0}] == Regime::Rg);
     }
     SECTION("territoriale et hospitalière : primes de 20 %") {

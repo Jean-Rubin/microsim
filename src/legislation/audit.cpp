@@ -7,12 +7,14 @@
 #include "microsim/legislation/carriere_effective.hpp"
 #include "microsim/legislation/droits_propres.hpp"
 #include "microsim/legislation/fonction_publique.hpp"
+#include "microsim/legislation/rafp.hpp"
 #include "microsim/legislation/reversion_agirc_arrco.hpp"
 #include "microsim/legislation/reversion_rg.hpp"
 #include "microsim/table/group_index.hpp"
 
 #include <algorithm>
 #include <cstddef>
+#include <iterator>
 #include <map>
 #include <optional>
 #include <span>
@@ -106,7 +108,8 @@ void audit_services_fp(const Population& pop, const ContexteRg& ctx, AuditScope 
             const ServicesFp lus{fp.get<droits_fp::Traitement>()[rows[i]],
                                  fp.get<droits_fp::JoursSedentaires>()[rows[i]],
                                  fp.get<droits_fp::JoursActifs>()[rows[i]],
-                                 fp.get<droits_fp::Trimestres>()[rows[i]]};
+                                 fp.get<droits_fp::Trimestres>()[rows[i]],
+                                 fp.get<droits_fp::PointsRafp>()[rows[i]]};
             if (failed[lot.person(i).value()] == 0 && lot.services(i) != lus) {
                 out.push_back({AuditKind::DroitsFpMismatch, lot.person(i), y});
             }
@@ -177,6 +180,109 @@ void audit_pensions_agirc_arrco(const Population& pop, const ContexteRg& ctx, Au
                                          pn.get<pensions::BaseAmountTauxPlein>()[r]};
             if (failed[lot.person(i).value()] == 0 && lot.montants(i) != lus) {
                 signaler(lot.person(i), pn.get<pensions::Start>()[r]);
+            }
+        }
+    }
+}
+
+/// Prestations de la RAFP, recalculées depuis les départs et les points, année par année. Avec
+/// une portée d'un an, qui a déjà la sienne avant cette année n'est pas repris.
+void audit_rafp(const Population& pop, const ContexteRg& ctx, AuditScope scope, const EpisodeColumns& ep,
+                const GroupIndex<PersonId, EpisodeId>& ep_groups, std::vector<AuditFinding>& out) {
+    using std::chrono::years;
+    const std::size_t n = pop.size<Persons>();
+    const Year fin = pop.first_unsimulated_year();
+    const auto birth = pop.get<persons::BirthDate>();
+    const auto death = pop.get<persons::DeathDate>();
+    const auto& pn = pop.table<Pensions>();
+    const auto start = pn.get<pensions::Start>();
+    const auto signaler = [&](PersonId p, Date effet) {
+        out.push_back({AuditKind::PensionRafpMismatch, p, year_of(effet)});
+    };
+    // Lignes de la portée, par personne ; une seconde ligne de la même personne est en trop.
+    std::vector<PensionId> ligne_de(n, PensionId::invalid());
+    std::vector<unsigned char> anterieure(n, 0);
+    for (const PensionId r : pn.row_ids()) {
+        const PersonId p = pn.get<pensions::Person>()[r];
+        if (pn.get<pensions::Regime>()[r] != Regime::Rafp || pn.get<pensions::Kind>()[r] != PensionKind::DroitPropre) {
+            continue;
+        }
+        if (scope.year && year_of(start[r]) != *scope.year) {
+            anterieure[p.value()] |= static_cast<unsigned char>(year_of(start[r]) < *scope.year);
+        } else if (ligne_de[p.value()].is_valid()) {
+            signaler(p, start[r]);
+        } else {
+            ligne_de[p.value()] = r;
+        }
+    }
+
+    const std::vector<CentiPoints> points =
+        totaliser_points_rafp(pop.get<droits_fp::Person>(), pop.get<droits_fp::PointsRafp>(), n);
+    std::vector<AttenteRafp> partis;
+    Year premiere = fin;
+    for (const PersonId p : pop.table<Persons>().row_ids()) {
+        const std::optional<Date> depart = date_de_depart(ep, ep_groups[p]);
+        if (depart && points[p.value()] != CentiPoints{0} && anterieure[p.value()] == 0) {
+            partis.push_back({.person = p, .admission = *depart});
+            premiere = std::min(premiere, year_of(*depart));
+        }
+    }
+    Year derniere = fin - years{1};
+    if (scope.year) {
+        premiere = *scope.year;
+        derniere = *scope.year;
+    }
+
+    std::map<Year, std::vector<std::pair<PensionId, PrestationRafp>>> rentes;  // par dernière année servie
+    std::vector<unsigned char> ouverte(n, 0);
+    for (Year t = premiere; t <= derniere; t += years{1}) {
+        std::vector<AttenteRafp> attente;
+        std::ranges::copy_if(partis, std::back_inserter(attente), [&](const AttenteRafp& a) {
+            return ouverte[a.person.value()] == 0 && year_of(a.admission) <= t;
+        });
+        const OuverturesRafp r = ouvrir_rafp(ctx, birth, death, std::move(attente), points, t);
+        for (const LegislationFailure& f : r.echecs) {
+            out.push_back({AuditKind::Echec, f.person, t});
+        }
+        for (const OuvertureRafp& x : r.ouvertes) {
+            ouverte[x.person.value()] = 1;
+            const PensionId q = std::exchange(ligne_de[x.person.value()], PensionId::invalid());
+            if (!q.is_valid()) {
+                signaler(x.person, x.effet);
+                continue;
+            }
+            const PrestationRafp lue{pn.get<pensions::Points>()[q], pn.get<pensions::Coefficient>()[q],
+                                     pn.get<pensions::AmountAtStart>()[q], pn.get<pensions::Capital>()[q]};
+            if (start[q] != x.effet || lue != x.prestation) {
+                signaler(x.person, x.effet);
+            }
+            if (x.prestation.capital == Cents{0}) {
+                const std::optional<Date>& d = death[x.person];
+                const Year servie = d ? std::min(fin, year_of(*d)) : fin;
+                rentes[std::max(servie, year_of(x.effet))].emplace_back(q, x.prestation);
+            }
+        }
+    }
+    // Lignes qu'aucune ouverture n'explique.
+    for (const PensionId r : ligne_de) {
+        if (r.is_valid()) {
+            signaler(pn.get<pensions::Person>()[r], start[r]);
+        }
+    }
+    LotServiceRafp lot;
+    for (const auto& [annee, lignes] : rentes) {
+        lot.clear();
+        for (const auto& [q, x] : lignes) {
+            lot.ajouter(pn.get<pensions::Person>()[q], x.points, x.majoration);
+        }
+        std::vector<unsigned char> failed(n, 0);
+        record(lot.executer(ctx, annee), lot, annee, failed, out);
+        for (std::size_t i = 0; i < lignes.size(); ++i) {
+            const PensionId q = lignes[i].first;
+            if (failed[lot.person(i).value()] == 0 && (pn.get<pensions::MonthlyAmount>()[q] != lot.rente(i) ||
+                                                       pn.get<pensions::BaseAmount>()[q] != lot.rente(i) ||
+                                                       pn.get<pensions::BaseAmountTauxPlein>()[q] != lot.rente(i))) {
+                signaler(lot.person(i), start[q]);
             }
         }
     }
@@ -800,10 +906,8 @@ std::vector<AuditFinding> audit_legislation(const Population& pop, const Context
                     out.push_back({AuditKind::PensionPubliqueMismatch, p, year_of(pn_start[r])});
                 }
                 break;
-            case Regime::Rafp:  // aucune n'est servie avant la tâche 7 de J4
-                out.push_back({AuditKind::PensionPubliqueMismatch, p, year_of(pn_start[r])});
-                break;
             case Regime::AgircArrco: break;  // audit_pensions_agirc_arrco
+            case Regime::Rafp: break;        // audit_rafp
         }
     }
     for (const PersonId p : pop.table<Persons>().row_ids()) {
@@ -853,6 +957,7 @@ std::vector<AuditFinding> audit_legislation(const Population& pop, const Context
         audit_effets_oublies(pop, ctx, ep, ep_groups, droits, effet_rg, out);
     }
     audit_pensions_agirc_arrco(pop, ctx, scope, liquidations.pensions, out);
+    audit_rafp(pop, ctx, scope, ep, ep_groups, out);
     Year earliest = as_of_year;
     for (const PensionId r : pensions) {
         earliest = std::min(earliest, year_of(pn_start[r]));

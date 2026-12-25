@@ -243,12 +243,42 @@ Les tâches 1 et 2 sont indépendantes. 7, 8 et 9 modifient `module_rg.cpp` : l'
     - **Pour la tâche 12** : la marge de temps restante est faible ; le rejeu a pris 1,3 s.
     - **Vérification** : 77 défauts volontaires (21 en Catala, 56 en C++), tous détectés ; quatorze ont demandé des tests de plus. dev 381/381, tsan 333/333, release 383/383, Catala 103/103 dans les deux modes ; clang 19 (`dev`) : 359 tests rapides. Deux balayages du départ ouvrent désormais une région OpenMP : TSan de GCC y voit de fausses courses, ils portent donc `[omp]` ; TSan de clang 19 avec Archer n'en trouve aucune. CI : non lancée.
 
-- [ ] **7. RAFP**
+- [x] **7. RAFP**
   - Points : (primes plafonnées à 20 % du traitement) × 10 % / valeur d'acquisition, depuis 2005, arrondis selon le texte.
   - Liquidation à l'âge légal de droit commun ou au départ s'il est plus tardif : troisième date d'effet, coefficient selon l'âge.
   - Rente à partir de 5 125 points, capital en dessous. Le capital est un versement unique, dans sa propre colonne, jamais additionné aux pensions mensuelles.
   - Précisions de la tâche 2 : aucun texte ne fixe l'arrondi des points ; majoration à l'âge révolu, conversion interpolée au mois. Avec une part de primes unique par versant (24 à 26 % du salaire), l'assiette est toujours au plafond de 20 % : à inscrire au registre, avec le capital versé en deux fois.
   - *Fin* : cas types rente, capital et actif parti avant l'âge légal ; part des nouveaux retraités publics en rente, par année d'effet, publiée comme contrôle de la montée en charge.
+  - *Notes* (deux commits : les gains de temps, sans effet sur les sorties, puis la RAFP) :
+    - **Gains de temps** : les essais de départ ne portent plus que sur qui a l'âge d'ouvrir un droit (`LotOuverture`) ; `ServiceRg` a un double natif. Simulation 14,05 → 11,50 s, rejeu 4,32 → 3,73 s, sorties identiques octet pour octet à 10⁵ personnes (`TauxPlein` et `HasardCale`).
+    - **Règle** : `Fp_rafp` (points, liquidation, service). `AcquisitionRafp` et `ServiceRafp`, une ligne par personne et par an, ont un double natif dès leur création (`native_rafp.cpp`, différentiel exact) ; la liquidation reste en Catala.
+    - **Troisième date d'effet** : premier 1er du mois où l'agent est parti et a l'âge légal de droit commun (`dater_rafp`). Elle se déduit chaque année du départ et de l'âge : pas de colonne de planification. Un décalage de l'âge légal s'y applique.
+    - **Colonnes** : `droits_fp::PointsRafp` et `pensions::Capital`. Un capital a des montants mensuels nuls : il n'entre ni dans les sommes de pensions, ni dans `pensions_annual`, ni dans l'ASPA. Mesures `rafp_*` dans `aggregates` ; indicateur = `rafp_rentes_opened` / (`rafp_rentes_opened` + `rafp_capitaux_opened`).
+    - **Correction de la tâche 2** : la majoration est interpolée au mois, comme la conversion en capital, et non lue à l'âge révolu. Preuve : un exemple du rapport annuel 2025 de l'ERAFP, 1,03 à 62 ans et 9 mois, retrouvé au centime (7 417,02 €). P2, P4, P5 et P9 recalculés dans [sources-J4.md](sources-J4.md).
+    - **Rétablissement** : un agent de moins de deux ans de services garde ses points et les liquide avec la pension du régime général (art. 6 du décret).
+    - **Décès avant l'effet** : rien n'est liquidé ; les points restent dans `DroitsFp` pour la tâche 9.
+    - **Invariants** : `PensionCapitalInconsistent` (136), `PensionRafpMismatch` (158 : points = total de `DroitsFp`), aucun point avant 2005, majoration ≥ 1 pour un droit propre. Les invariants posés en tâche 3 tenaient, sauf « coefficient > 0 », trop faible. L'audit recalcule date, points, forme et montants. Défaut de la tâche 6 corrigé : `PensionPubliqueMismatch` désignait une ligne de `DroitsFp` au lieu d'une pension.
+    - **Montée en charge** (référence, 10⁵ personnes, `TauxPlein`, rejeu compris) :
+
+      | Années d'effet | Prestations | En rente | Points, moyenne |
+      | :- | -: | -: | -: |
+      | 2005-2019 | 6 063 | 11,5 % | 2 498 |
+      | 2020-2025 | 2 388 | 26,5 % | 3 944 |
+      | 2026-2030 | 2 641 | 36,1 % | 4 801 |
+      | 2031-2040 | 6 576 | 41,6 % | 5 508 |
+      | 2041-2050 | 7 369 | 50,5 % | 6 680 |
+      | 2051-2060 | 6 948 | 55,2 % | 7 521 |
+      | 2061-2070 | 6 148 | 56,6 % | 7 805 |
+
+    - **Vraisemblance** : le sens est bon, le niveau est trop bas. En 2025, 31 % des prestations sont des rentes, contre 66,7 % observés (ERAFP, 80 116 sur 120 128). La règle n'est pas en cause : parmi les agents en emploi public sans interruption depuis 2005, 82 % ont une rente en 2025. L'écart vient des carrières publiques fictives, trop morcelées : 10 années de services en moyenne depuis 2005, sur 20 possibles. À caler au J5. Rente moyenne : 547 € par an, contre 536 € observés ; capital moyen : 3 525 €, contre 4 365 €.
+    - **Sorties à 10⁵ personnes** : hors des 38 133 lignes RAFP, la table des pensions (régime général, Agirc-Arrco, publiques, réversions) est identique sur toutes ses colonnes, sauf `id` ; droits, épisodes, unions et réversions aussi. Seule l'ASPA change : 270 allocataires, tous avec une rente RAFP dans le foyer. Même résultat avec `HasardCale` (38 163 lignes, 355 allocataires).
+    - **Coût** : simulation 12,10 s (12,07 à 12,14), contre 11,73 s (11,65 à 11,77) avant la RAFP, mesurés en alternance, 5 répétitions, même protocole que la tâche 1 ; rejeu 3,91 s contre 3,79 s. Binaire commité, trois répétitions seules : 12,17 à 12,24 s. `microsim run`, 4 threads : `TauxPlein` 18,4 s, pic 1 133 Mo ; `HasardCale` 21,2 s, pic 1 127 Mo. **Marge : 2,8 s.** Restent à prendre : réversion RG en Catala (1,7 s), index de `DroitsRg` par personne (environ 1,4 s, rejeu compris), double natif d'`AcquisitionRg` (0,85 s).
+    - **Écarts** : EAD-045 à EAD-049 ajoutés, EAD-015 complété.
+    - **Pour la tâche 8** : la RAFP est ouverte dès l'âge légal, donc jamais après la pension du régime général ; mais elle est liquidée **après** les droits propres dans l'étape e. Le plafond du minimum contributif, qui la compte, devra la lire dans `ouvrir_rafp`, ou inverser les deux.
+    - **Pour la tâche 9** : `service_rafp` ne revalorise que les droits propres ; `conversion` du conjoint déjà chargée (`capital_conjoint`, `coefficient_rafp`). Pour une liquidation fictive, la majoration se lit à l'âge légal en mois.
+    - **Pour la tâche 10** : `pension_liq`, cumuls appariés et gain net ignorent encore la RAFP.
+    - **Tests appariés étendus** (`test_paired.cpp`) : une réforme de l'âge peut ne changer que la RAFP d'une personne partie le même jour. Contrôle propre (`check_rafp`) : prestation jamais avancée, reculée de 12 mois au plus ou perdue par décès ou fin d'horizon, mêmes points, majoration au moins égale ; la date de divergence est celle de la première pension changée.
+    - **Vérification** : 52 défauts volontaires (17 en Catala, 35 en C++), tous détectés, dont cinq après l'ajout d'un test. dev 402/402, tsan 354/354, release 404/404, Catala 111/111 dans les deux modes ; clang 19 (`release`) : 382 tests rapides. CI : non lancée.
 
 - [ ] **8. Minimum garanti et minimum contributif tous régimes**
   - Minimum garanti (L. 17 CPCMR) : taux plein ou âge d'annulation, barème selon la durée de services, montant dans sa propre colonne.

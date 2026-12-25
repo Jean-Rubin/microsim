@@ -74,6 +74,7 @@ set(_module_sources
   "${_c_dir}/fonction_publique/Fp_acquisition.c"
   "${_c_dir}/fonction_publique/Fp_coordination.c"
     "${_c_dir}/fonction_publique/Fp_liquidation.c"
+  "${_c_dir}/fonction_publique/Fp_rafp.c"
   "${_c_dir}/commun/Aspa.c")
 
 file(GLOB_RECURSE _catala_inputs CONFIGURE_DEPENDS

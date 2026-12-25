@@ -21,6 +21,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
+#include <numeric>
 #include <optional>
 #include <string>
 #include <utility>
@@ -68,6 +69,14 @@ struct Couple {
     }
 };
 
+/// Met à zéro tous les montants mensuels d'une pension.
+void annuler_montants(Population& pop, PensionId r) {
+    pop.get_mut<pensions::MonthlyAmount>()[r] = Cents{0};
+    pop.get_mut<pensions::AmountAtStart>()[r] = Cents{0};
+    pop.get_mut<pensions::BaseAmount>()[r] = Cents{0};
+    pop.get_mut<pensions::BaseAmountTauxPlein>()[r] = Cents{0};
+}
+
 std::vector<Cents> cumul_2021(const Population& pop, const macro::IndicesMacro& indices) {
     PensionCumul c{indices};
     c.after_year(pop, 2021y);
@@ -111,6 +120,9 @@ TEST_CASE("régimes : une pension publique n'entre dans aucune mesure du privé"
     REQUIRE(a.size() == b.size());
     for (std::size_t k = 0; k < a.size(); ++k) {
         INFO(a[k].name);
+        if (a[k].name.starts_with("rafp_")) {
+            continue;  // seules mesures d'un régime public
+        }
         CHECK(a[k] == b[k]);
     }
     const auto somme = [&](const char* nom) {
@@ -131,12 +143,45 @@ TEST_CASE("régimes : une pension publique n'entre dans aucune mesure du privé"
     CHECK(somme("aa_pension_monthly_sum") == 25'000);
     CHECK(somme("aa_reversions_opened") == 1);
     CHECK(somme("aa_reversion_monthly_sum") == 24'000);
+    CHECK(somme("rafp_rentes_opened") == 1);
+    CHECK(somme("rafp_capitaux_opened") == 0);
+    CHECK(somme("rafp_rentes_in_service") == 1);
+    CHECK(somme("rafp_rente_monthly_sum") == 1'008);
+    CHECK(somme("rafp_capital_sum") == 0);
     // Table à la pension : tous les régimes, soit les quatre lignes privées de la veuve et six publiques.
     CHECK(attendu.pensions_annual().rows() == 4);
     CHECK(obtenu.pensions_annual().rows() == 10);
 
     const macro::IndicesMacro indices{test_hypotheses(), Year{2019}, Year{2023}};
     CHECK(cumul_2021(prive.pop, indices) == cumul_2021(mixte.pop, indices));
+}
+
+TEST_CASE("mesures : un capital RAFP n'est ni une pension en service ni un montant mensuel", "[fast][output][rafp]") {
+    Couple c;
+    const PensionId veuve = add_pension_publique(c.pop, c.veuve, Regime::Rafp, c.veuve, ymd(2021, 3, 1), Cents{0});
+    const PensionId mari = add_pension_publique(c.pop, c.mari, Regime::Rafp, c.mari, ymd(2021, 2, 1), Cents{0});
+    c.pop.get_mut<pensions::Capital>()[veuve] = Cents{500'000};
+    c.pop.get_mut<pensions::Capital>()[mari] = Cents{30'000};
+    REQUIRE(validate(c.pop).empty());
+    const auto somme = [&](Year y, const char* nom) {
+        YearlyTables t{RunKeys{.scenario = "essai"}, true};
+        t.add_year(c.pop, y);
+        CHECK(t.pensions_annual().rows() == (y == 2020y ? 2 : 4));  // celles du privé seulement
+        const auto& colonnes = t.aggregates().columns;
+        const auto col = std::ranges::find(colonnes, std::string{nom}, &ColumnData::name);
+        REQUIRE(col != colonnes.end());
+        const auto& v = std::get<Int64Data>(col->values).v;
+        return std::accumulate(v.begin(), v.end(), std::int64_t{0});
+    };
+    // Le capital d'un titulaire mort dans l'année a été versé.
+    CHECK(somme(2021y, "rafp_capitaux_opened") == 2);
+    CHECK(somme(2021y, "rafp_capital_sum") == 530'000);
+    CHECK(somme(2021y, "rafp_rentes_opened") == 0);
+    CHECK(somme(2021y, "rafp_rentes_in_service") == 0);
+    CHECK(somme(2021y, "rafp_rente_monthly_sum") == 0);
+    // Une seule fois.
+    CHECK(somme(2022y, "rafp_capitaux_opened") == 0);
+    CHECK(somme(2022y, "rafp_capital_sum") == 0);
 }
 
 TEST_CASE("mesures : le départ et l'effet au régime général sont comptés chacun son année",
@@ -178,12 +223,23 @@ TEST_CASE("régimes : invariants d'une pension publique", "[fast][output][popula
         }
         const std::vector<Violation> ecart{{InvariantId::PensionPointsInconsistent, r}};
         const bool rafp = regime == Regime::Rafp;
+        const bool propre = c.pop.get<pensions::Kind>()[r] == PensionKind::DroitPropre;
         Population points = c.pop;
         points.get_mut<pensions::Points>()[r] = CentiPoints{rafp ? 0 : 1};
         CHECK(validate(points) == ecart);
         Population coefficient = c.pop;
-        coefficient.get_mut<pensions::Coefficient>()[r] = Taux{rafp ? 0 : 1};
+        coefficient.get_mut<pensions::Coefficient>()[r] = Taux{rafp ? (propre ? 99'999 : 0) : 1};
         CHECK(validate(coefficient) == ecart);
+        const std::vector<Violation> ecart_capital{{InvariantId::PensionCapitalInconsistent, r}};
+        Population capital = c.pop;  // en plus d'un montant mensuel, ou dans un autre régime
+        capital.get_mut<pensions::Capital>()[r] = Cents{1};
+        CHECK(validate(capital) == ecart_capital);
+        annuler_montants(capital, r);
+        CHECK(validate(capital) == (rafp ? std::vector<Violation>{} : ecart_capital));
+        capital.get_mut<pensions::Capital>()[r] = Cents{-1};
+        CHECK(validate(capital) == ecart_capital);
+        capital.get_mut<pensions::Capital>()[r] = Cents{0};  // ni rente, ni capital
+        CHECK(validate(capital) == (rafp && propre ? ecart_capital : std::vector<Violation>{}));
         Population majoration = c.pop;
         majoration.get_mut<pensions::PointsMajoration>()[r] = CentiPoints{1};
         CHECK(validate(majoration) == ecart);
@@ -247,13 +303,15 @@ TEST_CASE("régimes : une pension publique ne change pas la réversion du privé
     CHECK(reversions == 2);
     CHECK(std::ranges::equal(prive.get<droits_reversion::Etat>(), mixte.get<droits_reversion::Etat>()));
     CHECK(std::ranges::equal(prive.get<droits_reversion::ServiAnnee>(), mixte.get<droits_reversion::ServiAnnee>()));
-    // Les pensions de base de la veuve sont revalorisées, + 1,5 % en 2021 et en 2022 ; pas encore
-    // la RAFP (tâche 7) ni les réversions publiques (tâche 9).
+    // Les pensions de base de la veuve sont revalorisées, + 1,5 % en 2021 et en 2022 ; sa rente
+    // RAFP est recalculée : 1 000 points × 0,05423 € / 12 = 4,52 € en 2023. Pas encore de réversion
+    // publique (tâche 9).
     for (std::size_t k = privees; k < mixte.size<Pensions>(); ++k) {
         const PensionId r{static_cast<PensionId::rep>(k)};
-        const bool servie = is_public_base(mixte.get<pensions::Regime>()[r]) &&
-                            mixte.get<pensions::Kind>()[r] == PensionKind::DroitPropre &&
+        const bool servie = mixte.get<pensions::Kind>()[r] == PensionKind::DroitPropre &&
                             mixte.get<pensions::Person>()[r] == veuve;
-        CHECK(mixte.get<pensions::MonthlyAmount>()[r] == Cents{servie ? 309'068 : 300'000});
+        const bool rafp = mixte.get<pensions::Regime>()[r] == Regime::Rafp;
+        INFO("pension " << r.value());
+        CHECK(mixte.get<pensions::MonthlyAmount>()[r] == Cents{!servie ? 300'000 : rafp ? 452 : 309'068});
     }
 }
