@@ -24,11 +24,12 @@
 //        ajoutée en 1, comprise), ses services publics et les trimestres de ses enfants
 //        (DroitsEnfants, un appel par enfant). Puis, à la même date, la pension Agirc-Arrco de
 //        qui a des points ; enfin le minimum contributif, ajouté à la pension du régime
-//        général.
+//        général. Son plafond compte aussi la pension publique et la rente RAFP du même mois.
 //      Une ligne Pensions par régime (droit propre, Start = date d'effet).
 //      Enfin la RAFP (rafp.hpp), à sa propre date : l'âge légal de droit commun, ou le départ
 //      s'il est plus tardif. Rien ne la planifie : chaque année, le module la cherche pour qui
-//      est parti avec des points et ne l'a pas encore. Rente mensuelle, ou capital ;
+//      est parti avec des points et ne l'a pas encore. Rente mensuelle, ou capital. Elle est
+//      calculée avant les pensions ci-dessus, et sa ligne ajoutée après elles ;
 //   3. réversion (reversion_rg.hpp) : droits nés des décès de t, ouvertures et réexamens
 //      de l'année, puis montants au 1er janvier t+1. Elle précède 4, parce que les
 //      ressources du bénéficiaire et la pension du défunt se lisent aux montants de t.

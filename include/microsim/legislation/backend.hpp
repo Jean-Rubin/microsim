@@ -185,21 +185,31 @@ struct ServiceAgircArrcoOut {
     std::span<Cents> pension_sans_majoration_ni_minoration;
 };
 
-// --- Minimum contributif (Rg_minimum ; J3, tâche 7) ---------------------------
+// --- Minimum contributif (Rg_minimum ; J3, tâche 7 ; J4, tâche 8) --------------
 //
 // Complément de la pension du régime général, à sa date d'effet (L. 351-10 CSS). Une
-// ligne par départ, après les pensions des deux régimes : la complémentaire compte dans
-// le plafond. Le complément est nul avec une décote, ou au-dessus du minimum.
+// ligne par pension du régime général, après toutes les autres pensions personnelles :
+// complémentaire, fonction publique et rente additionnelle comptent dans le plafond, pour
+// leur montant du mois de cette date. Le complément est nul avec une décote, ou au-dessus du
+// minimum.
 
 struct MinimumRgIn {
     std::span<const PersonId> person;
     std::span<const Date> date_effet;
     std::span<const Cents> pension_base;             ///< mensuelle, sans surcote ni majoration
     std::span<const Cents> pension_complementaire;   ///< mensuelle, majorations comprises
+    /// Pension publique : montant servi, puis ses trois parts sans majoration (nuls sans elle).
+    std::span<const Cents> pension_publique;
+    std::span<const Cents> pension_publique_base;
+    std::span<const Cents> surcote_publique;
+    std::span<const Cents> complement_minimum_garanti;
+    std::span<const Cents> rente_additionnelle;      ///< RAFP, mensuelle ; un capital ne compte pas
     std::span<const Trimestres> trimestres_decote;
-    std::span<const Trimestres> duree_assurance;
+    std::span<const Trimestres> duree_assurance;     ///< au régime général
+    std::span<const Trimestres> duree_tous_regimes;
     std::span<const Trimestres> duree_requise;
-    std::span<const Trimestres> trimestres_cotises;  ///< de toute la carrière
+    std::span<const Trimestres> trimestres_cotises;  ///< au régime général, de toute la carrière
+    std::span<const Trimestres> trimestres_cotises_tous_regimes;
     std::span<const NombreEnfants> nombre_enfants_eus;
 };
 
@@ -278,6 +288,7 @@ struct LiquidationRgOut {
     std::span<Trimestres> duree_requise;
     std::span<Trimestres> duree_assurance;     ///< au régime général : celle de la proratisation
     std::span<Trimestres> duree_tous_regimes;  ///< celle du taux et de la surcote
+    std::span<Trimestres> trimestres_cotises_tous_regimes;  ///< seuil du minimum contributif majoré
     std::span<Cents> sam;
     std::span<Trimestres> trimestres_decote;
     std::span<Trimestres> trimestres_surcote;

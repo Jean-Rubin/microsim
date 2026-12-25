@@ -441,7 +441,7 @@ Privé de 1990 à 1999 (40 trimestres), fonctionnaire du 1/1/2000 au 31/12/2026,
 | 7 | assiette, points, rente, capital | § 3, lu | arrondi des points et de la majoration ; assiette toujours au plafond ; capital fractionné ; option de l'article 72 |
 | 7 | valeurs et coefficients | § 3 et 7, exposé | — |
 | 8 | minimum garanti | § 4, lu | écrêtement sans décret ; bénéfices de campagne |
-| 8 | minimum contributif, plafond, dénominateur | § 4, lu | EAD-033 à réduire |
+| 8 | minimum contributif, plafond, dénominateur | § 4, lu | EAD-033 réduite |
 | 9 | réversion publique, partage, suspension | § 5, lu | complément de L. 38 non distingué de l'ASPA ; orphelins ; concubinage |
 | 9 | réversion RAFP | § 5, lu | conversion à 85 ans interpolée |
 | 10 | ressources | § 5 et 6, lu | réversion RAFP : lecture littérale ; EAD-024 et EAD-035 à réduire |

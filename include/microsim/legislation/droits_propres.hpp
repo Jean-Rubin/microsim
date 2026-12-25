@@ -2,8 +2,7 @@
 
 // Liquidation des pensions de droit propre à leur date d'effet : pension publique, régime
 // général, Agirc-Arrco, puis minimum contributif (docs/plan-J4.md, « Ordre des calculs »).
-// Une seule définition de
-// l'enchaînement, partagée par le module LegislationRg (effets de l'année), l'audit et
+// Une seule définition de l'enchaînement, partagée par le module LegislationRg (effets de l'année), l'audit et
 // le recalcul de la réversion.
 //
 // Une date par régime (J4, tâches 4 et 6) : `effet_public` est le jour du départ ;
@@ -13,8 +12,13 @@
 // ou rétablissement (carriere_effective.hpp).
 //
 // La RAFP n'est pas ici : elle a sa propre date et ne dépend d'aucune de ces pensions
-// (rafp.hpp). La pension publique comprend son minimum garanti ; elle n'est pas encore dans le
-// plafond du minimum contributif (tâche 8).
+// (rafp.hpp).
+//
+// Le plafond du minimum contributif compte toutes les pensions personnelles, pour leur montant
+// du mois de `effet_rg` (R. 173-7 CSS). La pension publique, minimum garanti compris, peut être
+// servie depuis des années : l'appelant donne alors son montant revalorisé
+// (`publique_servie`). Il donne aussi la rente RAFP. Aucune des deux ne prend effet après
+// `effet_rg` : aucune pension nouvelle ne peut donc faire réviser le minimum (EAD-033).
 //
 // Les liquidations d'essai du module de départ (étape f) n'y passent pas : elles ne
 // lisent que les pensions de base.
@@ -49,6 +53,10 @@ struct DepartEnRetraite {
     /// Pension publique : jour du départ d'une personne qui y a droit (droits_publics).
     std::optional<Date> effet_public;
     std::optional<Date> effet_rg;  ///< régime général et Agirc-Arrco
+    /// Avec `effet_rg` : pension publique servie ce mois-là, si elle a pris effet une année
+    /// antérieure. Sans elle, celle de `effet_public` compte pour son montant d'origine.
+    std::optional<MontantsPensionRg> publique_servie = std::nullopt;
+    Cents rente_rafp{0};  ///< avec `effet_rg` : rente mensuelle servie ce mois-là
 };
 
 struct PensionPubliqueLiquidee {

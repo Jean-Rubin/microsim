@@ -30,7 +30,7 @@ legislation/
     rg_acquisition.catala_fr   bilan annuel : trimestres cotisés et assimilés, salaire porté au compte
     rg_enfants.catala_fr       trimestres de maternité et d'éducation, par parent et par enfant
     rg_liquidation.catala_fr   SAM, taux, décote, surcote, proratisation, montant
-    rg_minimum.catala_fr       minimum contributif : complément, plafond des pensions personnelles
+    rg_minimum.catala_fr       minimum contributif : complément, durées tous régimes, plafond des pensions personnelles (publique et RAFP comprises)
     rg_reversion.catala_fr     réversion : ouverture, ressources, montant, majorations, dernière révision
     rg_service.catala_fr       revalorisation annuelle des pensions servies
     tests/                     cas types Clerk

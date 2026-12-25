@@ -1821,6 +1821,7 @@ champ d'application TestPolypensionne:
   assertion (p1.duree_requise = 170)
   assertion (p1.duree_assurance = 44)
   assertion (p1.duree_tous_regimes = 172)
+  assertion (p1.trimestres_cotises_tous_regimes = 172)
   assertion (p1.trimestres_decote = 0)
   assertion (p1.trimestres_surcote = 0)
   assertion (p1.taux = 50 %)
@@ -1839,6 +1840,7 @@ champ d'application TestPolypensionne:
     -- carriere: carriere_croissante de 1983, 1993, 30 000 €, 0 €
   }
   assertion (p1_sans_services.duree_tous_regimes = 44)
+  assertion (p1_sans_services.trimestres_cotises_tous_regimes = 44)
   assertion (p1_sans_services.trimestres_decote = 17)
   assertion (p1_sans_services.taux = 39,375 %)
   assertion (p1_sans_services.pension_mensuelle = 254,78 €)
@@ -1931,6 +1933,10 @@ cinq années, sous la forme cotisés + assimilés au régime général, puis aut
   limite : **32**.
 - Levier `trimestres_max_par_annee` à 3 : les autres régimes complètent jusqu'à trois
   et non quatre : 0 + 0 + 3 + 1 + 0 = 4 ; 20 + 4 + 6 = **30**.
+- Trimestres cotisés tous régimes : les 2 trimestres assimilés de 2017 ne comptent pas, et
+  les autres régimes les remplacent. (3 + 1) + (2 + 2) + (0 + 4) + (1 + 1) + (4 + 0) = **18**,
+  sans aucune majoration pour enfants. Avec le levier à 3 : (3 + 0) + (2 + 1) + (0 + 3) +
+  (1 + 1) + (4 + 0) = **15**.
 
 ```catala-metadata
 déclaration ligne_mixte
@@ -1980,6 +1986,7 @@ champ d'application TestQuatreTrimestresParAn:
   }
   assertion (droit_en_vigueur.duree_assurance = 20)
   assertion (droit_en_vigueur.duree_tous_regimes = 32)
+  assertion (droit_en_vigueur.trimestres_cotises_tous_regimes = 18)
 
   définition levier égal à résultat de Rg_liquidation.LiquidationRg avec {
     -- date_naissance: |1963-11-20|
@@ -1995,6 +2002,7 @@ champ d'application TestQuatreTrimestresParAn:
   }
   assertion (levier.duree_assurance = 20)
   assertion (levier.duree_tous_regimes = 30)
+  assertion (levier.trimestres_cotises_tous_regimes = 15)
 ```
 
 ## Cas 22 : surcote d'un polypensionné

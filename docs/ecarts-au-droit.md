@@ -380,19 +380,21 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Tests** : `legislation/agirc_arrco/tests/test_aa_liquidation.catala_fr` (six cas types) ; `tests/legislation/test_agirc_arrco.cpp` (mêmes cas dans les deux backends, leviers, projection, simulation) ; audit par recalcul (`tests/population/test_replay.cpp`) ; invariants `PensionPointsInconsistent` et `PensionAgircArrco*`.
 - **Depuis** : J3, tâche 6.
 
-### EAD-033 — Minimum contributif : durées, révision, date du plafond
+### EAD-033 — Minimum contributif : périodes cotisées, révision, plafond
 
-- **Référence** : CSS, art. L. 351-10, L. 351-10-1, L. 173-2, D. 351-2-1, D. 351-2-2, D. 173-21-4 et R. 173-8 ([sources-J3.md](sources-J3.md), § 3).
+- **Référence** : CSS, art. L. 351-10, L. 351-10-1, L. 173-2, D. 351-2-1, D. 351-2-2, D. 173-21-4, R. 173-7 et R. 173-8 ([sources-J3.md](sources-J3.md), § 3 ; [sources-J4.md](sources-J4.md), § 4).
 - **Traitement** : simplification documentée.
 - **Description** :
-  - **durée au-delà de la durée maximale** : le droit la met au dénominateur, pour partager le minimum entre plusieurs régimes. Le modèle ne fait pas encore ce partage (tâche 8 de J4) : il ne lit que la durée au régime général, et limite la durée d'assurance et la durée cotisée à la durée maximale. Pour la durée cotisée d'un assuré d'un seul régime, les textes lus ne règlent pas ce cas ;
-  - **périodes cotisées** : depuis la tâche 6 de J4, les services publics n'y comptent plus, alors que le droit apprécie les 120 trimestres sur tous les régimes de base ; à reprendre en tâche 8. Les trimestres de parent au foyer et d'aidant sont absents ;
-  - **révision** : le complément est fixé à la liquidation, puis revalorisé avec la pension. Il n'est pas revu si une autre pension personnelle change ; ici les deux pensions prennent effet le même jour ;
+  - **durées** : depuis la tâche 8 de J4, la durée tous régimes remplace la durée requise au dénominateur quand elle la dépasse et que la durée au régime général ne l'atteint pas. Les textes ne donnent le dénominateur que du montant simple : le modèle le garde pour le supplément des périodes cotisées, et limite la durée cotisée à ce dénominateur ;
+  - **périodes cotisées** : le seuil de 120 trimestres se lit dans tous les régimes de base. Tous les trimestres de services publics comptent comme cotisés. Les trimestres de parent au foyer et d'aidant sont absents ;
+  - **révision** : le complément est fixé à la date d'effet de la pension du régime général, puis revalorisé avec elle. Le droit le révise si une autre pension personnelle change (R. 173-8). Dans le modèle, aucune ne prend effet plus tard : la pension publique commence au départ, la RAFP à l'âge légal. Seules leurs revalorisations diffèrent ensuite, comme celle de l'Agirc-Arrco, et elles ne donnent lieu à aucune révision ;
+  - **pension publique dans le plafond** : elle compte sans sa surcote, au prorata de la base et de la surcote quand il y a une majoration pour enfants. Portée au minimum garanti, elle compte en entier. Quand la surcote seule la place au-dessus de ce minimum, elle compte pour sa base, qui peut être un peu plus basse que lui ;
+  - **RAFP** : la rente compte, le capital non. Aucun texte lu ne le dit en ces termes : la rente est la pension mensuelle d'un régime obligatoire, le capital n'en est pas une ;
   - **plafond** : celui du 1er janvier de l'année, alors que le droit le relève aussi en cours d'année avec le SMIC (EAD-015) ;
   - **montants d'avant 2023** : le relèvement de septembre 2023 s'applique à toutes les pensions, même anciennes (EAD-001 et EAD-015). Le minimum est servi d'office : toutes les pensions sont supposées demandées.
-- **Justification** : la population ne connaît ni parents au foyer ni aidants. Le minimum tous régimes est l'objet de la tâche 8 de J4. Le moteur change les barèmes une fois par an.
-- **Biais attendu** : complément un peu sous-estimé après une hausse du plafond en cours d'année, et pour les parents au foyer ou les aidants proches de 120 trimestres ; surestimé pour les pensions prises avant septembre 2023. Polypensionnés, jusqu'à la tâche 8 : minimum simple au lieu du minimum majoré pour qui a moins de 120 trimestres au seul régime général ; complément non réduit par la durée publique ; pension publique absente du plafond.
-- **Tests** : `legislation/regime_general/tests/test_rg_minimum.catala_fr` (17 cas) ; `tests/legislation/test_minimum_rg.cpp` ; audit par recalcul ; invariant `PensionMinimumInconsistent`.
+- **Justification** : la population ne connaît ni parents au foyer ni aidants. Le moteur change les barèmes une fois par an.
+- **Biais attendu** : complément un peu sous-estimé après une hausse du plafond en cours d'année, et pour les parents au foyer ou les aidants proches de 120 trimestres ; surestimé pour les pensions prises avant septembre 2023. Polypensionnés : le minimum garanti trop fréquent (EAD-050) remplit leur plafond, donc réduit leur complément.
+- **Tests** : `legislation/regime_general/tests/test_rg_minimum.catala_fr` (cas 1 à 17, dont un polypensionné écrêté par sa pension publique) ; `tests/legislation/test_minimum_rg.cpp`, dont deux carrières simulées ; audit par recalcul ; invariant `PensionMinimumInconsistent`.
 - **Depuis** : J3, tâche 7.
 
 ### EAD-034 — Agirc-Arrco : réversion

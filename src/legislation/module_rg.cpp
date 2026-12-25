@@ -10,6 +10,7 @@
 #include "microsim/legislation/reversion_rg.hpp"
 #include "microsim/table/group_index.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <optional>
 #include <span>
@@ -270,16 +271,20 @@ void ajouter_pensions(V v, const PensionsLiquidees& x) {
     }
 }
 
-/// Prestations de la RAFP qui prennent effet en t, une ligne chacune : rente, ou capital sans
-/// aucun montant mensuel. Un échec est journalisé et n'ajoute rien.
-void ouvertures_rafp(V v, const ContexteRg& ctx, Year t, std::vector<AttenteRafp> attente) {
+/// Prestations de la RAFP qui prennent effet en t.
+OuverturesRafp ouvertures_rafp(V v, const ContexteRg& ctx, Year t, std::vector<AttenteRafp> attente) {
     if (attente.empty()) {
-        return;
+        return {};
     }
     const auto birth = v.read<persons::BirthDate>();
     const std::vector<CentiPoints> points =
         totaliser_points_rafp(v.read<droits_fp::Person>(), v.read<droits_fp::PointsRafp>(), birth.size());
-    const OuverturesRafp r = ouvrir_rafp(ctx, birth, v.read<persons::DeathDate>(), std::move(attente), points, t);
+    return ouvrir_rafp(ctx, birth, v.read<persons::DeathDate>(), std::move(attente), points, t);
+}
+
+/// Une ligne Pensions chacune : rente, ou capital sans aucun montant mensuel. Un échec est
+/// journalisé et n'ajoute rien.
+void ajouter_rafp(V v, Year t, const OuverturesRafp& r) {
     for (const LegislationFailure& f : r.echecs) {
         log_failure(v, t, f.person, LegislationCall::LiquidationRafp, f.error);
     }
@@ -294,6 +299,38 @@ void ouvertures_rafp(V v, const ContexteRg& ctx, Year t, std::vector<AttenteRafp
                            Field<pensions::Coefficient>{m.majoration},
                            Field<pensions::PointsMajoration>{CentiPoints{0}}, Field<pensions::Capital>{m.capital},
                            Field<pensions::End>{std::nullopt});
+    }
+}
+
+/// Autres pensions des personnes dont celle du régime général prend effet en t, pour le plafond
+/// du minimum contributif. Les lignes de Pensions sont aux montants de t. La pension publique
+/// qui prend effet en t n'en a pas encore : la liquidation la calcule elle-même.
+void pensions_deja_servies(V v, std::span<const PensionId> publique_de, std::span<const PensionId> rafp_de,
+                           const OuverturesRafp& rafp, std::vector<DepartEnRetraite>& departs) {
+    const auto amount = v.read<pensions::MonthlyAmount>();
+    std::vector<std::pair<PersonId, Cents>> nouvelles;  // rentes RAFP de t, par personne
+    for (const OuvertureRafp& x : rafp.ouvertes) {
+        nouvelles.emplace_back(x.person, x.prestation.rente);
+    }
+    std::ranges::sort(nouvelles);
+    for (DepartEnRetraite& d : departs) {
+        if (!d.effet_rg) {
+            continue;
+        }
+        if (const PensionId r = publique_de[d.person.value()]; r.is_valid()) {
+            d.publique_servie = MontantsPensionRg{amount[r], v.read<pensions::BaseAmount>()[r],
+                                                  v.read<pensions::SurcoteAmount>()[r],
+                                                  v.read<pensions::BaseAmountTauxPlein>()[r],
+                                                  v.read<pensions::MinimumAmount>()[r]};
+        }
+        // Un capital a une rente nulle. La RAFP ne prend jamais effet après le régime général : tous
+        // deux attendent l'âge légal, et elle n'attend rien d'autre.
+        if (const PensionId r = rafp_de[d.person.value()]; r.is_valid()) {
+            d.rente_rafp = amount[r];
+        } else if (const auto it = std::ranges::lower_bound(nouvelles, d.person, {}, &std::pair<PersonId, Cents>::first);
+                   it != nouvelles.end() && it->first == d.person) {
+            d.rente_rafp = it->second;
+        }
     }
 }
 
@@ -507,10 +544,18 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
     std::vector<DepartEnRetraite> departs;
     // Personnes parties qui ont eu un emploi public, et n'ont pas encore leur RAFP.
     std::vector<AttenteRafp> attente_rafp;
-    std::vector<unsigned char> rafp_ouverte(n, 0);
+    // Pension publique et RAFP déjà servies : au plus une ligne de chacune par personne.
+    std::vector<PensionId> publique_de(n, PensionId::invalid());
+    std::vector<PensionId> rafp_de(n, PensionId::invalid());
     for (const PensionId r : v.rows<Pensions>()) {
-        if (v.read<pensions::Regime>()[r] == Regime::Rafp && v.read<pensions::Kind>()[r] == PensionKind::DroitPropre) {
-            rafp_ouverte[v.read<pensions::Person>()[r].value()] = 1;
+        const Regime regime = v.read<pensions::Regime>()[r];
+        if (v.read<pensions::Kind>()[r] != PensionKind::DroitPropre) {
+            continue;
+        }
+        if (regime == Regime::Rafp) {
+            rafp_de[v.read<pensions::Person>()[r].value()] = r;
+        } else if (is_public_base(regime)) {
+            publique_de[v.read<pensions::Person>()[r].value()] = r;
         }
     }
     LotAcquisitionRg acq;
@@ -544,7 +589,7 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
             const std::optional<VersantFp> connu = versant[p];
             services.ajouter(p, connu ? *connu : tirer_versant(yctx.seed, yctx.replication, p, ctx.parts_fp), b);
         }
-        if (depart && *depart < annee.fin && rafp_ouverte[p.value()] == 0 &&
+        if (depart && *depart < annee.fin && !rafp_de[p.value()].is_valid() &&
             (versant[p] || acquiert_fonction_publique(b))) {
             attente_rafp.push_back({.person = p, .admission = *depart});
         }
@@ -630,12 +675,17 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
                                    .ep = ep,
                                    .episodes_de = ep_groups,
                                    .versant = v.read<persons::Versant>()}};
+    // RAFP : sa date d'effet dépend du départ et de l'âge, pas des pensions ci-dessous. Elle est
+    // calculée avant elles, parce que sa rente compte dans le plafond du minimum contributif.
+    std::erase_if(attente_rafp, [&](const AttenteRafp& a) { return services_failed[a.person.value()] != 0; });
+    const OuverturesRafp rafp = ouvertures_rafp(v, ctx, t, std::move(attente_rafp));
     if (!departs.empty()) {
         // Acquisition de t en échec : carrière incomplète, pas de liquidation.
         std::erase_if(departs, [&](const DepartEnRetraite& d) {
             const std::size_t i = d.person.value();
             return failed[i] != 0 || points_failed[i] != 0 || services_failed[i] != 0;
         });
+        pensions_deja_servies(v, publique_de, rafp_de, rafp, departs);
         const ResultatLiquidations r = liquider_droits_propres(ctx, faits, departs);
         for (const EchecLiquidation& e : r.echecs) {
             log_failure(v, t, e.echec.person, e.appel, e.echec.error);
@@ -647,9 +697,7 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
         }
     }
 
-    // RAFP : sa date d'effet dépend du départ et de l'âge, pas des pensions ci-dessus.
-    std::erase_if(attente_rafp, [&](const AttenteRafp& a) { return services_failed[a.person.value()] != 0; });
-    ouvertures_rafp(v, ctx, t, std::move(attente_rafp));
+    ajouter_rafp(v, t, rafp);
 
     // 3. Réversion : régime général, puis Agirc-Arrco. Aucune ne lit l'autre.
     reversion(v, ctx, t, ep, ep_groups, faits, unions, unions_de);

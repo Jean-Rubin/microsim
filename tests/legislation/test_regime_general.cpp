@@ -103,6 +103,7 @@ struct LotLiquidation {
     std::vector<Trimestres> requise;
     std::vector<Trimestres> duree;
     std::vector<Trimestres> duree_tous_regimes;
+    std::vector<Trimestres> cotises_tous_regimes;
     std::vector<Cents> sam;
     std::vector<Trimestres> decote;
     std::vector<Trimestres> surcote;
@@ -139,6 +140,7 @@ struct LotLiquidation {
         requise.emplace_back(-1);
         duree.emplace_back(-1);
         duree_tous_regimes.emplace_back(-1);
+        cotises_tous_regimes.emplace_back(-1);
         sam.emplace_back(-1);
         decote.emplace_back(-1);
         surcote.emplace_back(-1);
@@ -156,8 +158,8 @@ struct LotLiquidation {
                                CarriereRg{offsets, annee, salaire, cotises, assimiles, autres}};
     }
     [[nodiscard]] LiquidationRgOut out() {
-        return LiquidationRgOut{statut, aod, requise, duree, duree_tous_regimes, sam, decote, surcote, taux,
-                                pension, base, montant_surcote, base_taux_plein};
+        return LiquidationRgOut{statut, aod, requise, duree, duree_tous_regimes, cotises_tous_regimes, sam,
+                                decote, surcote, taux, pension, base, montant_surcote, base_taux_plein};
     }
     template <class B>
     BatchResult run(const B& backend) {
@@ -524,12 +526,12 @@ TEMPLATE_TEST_CASE("Régime général : durée tous régimes d'un polypensionné
             lot.add(date(1963, 11, 20), date(2026, 9, 1), c, e.trimestres, e.nombre, e.eus, std::nullopt,
                     e.autres_regimes);
             REQUIRE(lot.run(reforme).has_value());
-            return std::pair{lot.duree[0], lot.duree_tous_regimes[0]};
+            return std::vector{lot.duree[0], lot.duree_tous_regimes[0], lot.cotises_tous_regimes[0]};
         };
-        CHECK((durees({}) == std::pair{Trimestres{20}, Trimestres{32}}));
+        CHECK(durees({}) == std::vector{Trimestres{20}, Trimestres{32}, Trimestres{18}});
         ReformeRg trois;
         trois.trimestres_max_par_annee = Trimestres{3};
-        CHECK((durees(trois) == std::pair{Trimestres{20}, Trimestres{30}}));
+        CHECK(durees(trois) == std::vector{Trimestres{20}, Trimestres{30}, Trimestres{15}});
     }
     SECTION("cas 22 : surcote, trimestres cotisés après l'âge dans la fonction publique") {
         const Date ne = date(1961, 1, 10);

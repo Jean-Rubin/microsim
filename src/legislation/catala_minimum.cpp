@@ -39,10 +39,17 @@ std::optional<LegislationError> minimum_row(const void* context, std::size_t i) 
     in.RgMinimum__date_effet_in = to_catala(b.in->date_effet[i]);
     in.RgMinimum__pension_base_in = to_catala(b.in->pension_base[i]);
     in.RgMinimum__pension_complementaire_in = to_catala(b.in->pension_complementaire[i]);
+    in.RgMinimum__pension_publique_in = to_catala(b.in->pension_publique[i]);
+    in.RgMinimum__pension_publique_base_in = to_catala(b.in->pension_publique_base[i]);
+    in.RgMinimum__surcote_publique_in = to_catala(b.in->surcote_publique[i]);
+    in.RgMinimum__complement_minimum_garanti_in = to_catala(b.in->complement_minimum_garanti[i]);
+    in.RgMinimum__rente_additionnelle_in = to_catala(b.in->rente_additionnelle[i]);
     in.RgMinimum__trimestres_decote_in = to_catala(b.in->trimestres_decote[i]);
     in.RgMinimum__duree_assurance_in = to_catala(b.in->duree_assurance[i]);
+    in.RgMinimum__duree_tous_regimes_in = to_catala(b.in->duree_tous_regimes[i]);
     in.RgMinimum__duree_requise_in = to_catala(b.in->duree_requise[i]);
     in.RgMinimum__trimestres_cotises_in = to_catala(b.in->trimestres_cotises[i]);
+    in.RgMinimum__trimestres_cotises_tous_regimes_in = to_catala(b.in->trimestres_cotises_tous_regimes[i]);
     in.RgMinimum__nombre_enfants_eus_in = to_catala(b.in->nombre_enfants_eus[i]);
     in.RgMinimum__montant_simple_in = to_catala(montants->simple);
     in.RgMinimum__montant_majore_in = to_catala(montants->majore);
@@ -71,8 +78,11 @@ std::optional<LegislationError> minimum_row(const void* context, std::size_t i) 
 BatchResult CatalaBackend::minimum_rg(const MinimumRgIn& in, const MinimumRgOut& out) const {
     const std::size_t n = in.person.size();
     if (in.date_effet.size() != n || in.pension_base.size() != n || in.pension_complementaire.size() != n ||
-        in.trimestres_decote.size() != n || in.duree_assurance.size() != n || in.duree_requise.size() != n ||
-        in.trimestres_cotises.size() != n || in.nombre_enfants_eus.size() != n || out.complement.size() != n ||
+        in.pension_publique.size() != n || in.pension_publique_base.size() != n || in.surcote_publique.size() != n ||
+        in.complement_minimum_garanti.size() != n || in.rente_additionnelle.size() != n ||
+        in.trimestres_decote.size() != n || in.duree_assurance.size() != n || in.duree_tous_regimes.size() != n ||
+        in.duree_requise.size() != n || in.trimestres_cotises.size() != n ||
+        in.trimestres_cotises_tous_regimes.size() != n || in.nombre_enfants_eus.size() != n || out.complement.size() != n ||
         out.complement_servi.size() != n) {
         return detail::whole_batch_failure(LegislationError::SizeMismatch, in.person);
     }

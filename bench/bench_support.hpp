@@ -429,14 +429,15 @@ private:
 /// Sorties d'une liquidation, une colonne par résultat.
 struct LiquidationOutputs {
     explicit LiquidationOutputs(std::size_t n)
-        : statut(n), ouverture(n), duree_requise(n), duree_assurance(n), duree_tous_regimes(n), sam(n), decote(n), surcote(n), taux(n),
-          pension(n), base(n), montant_surcote(n), base_taux_plein(n) {}
+        : statut(n), ouverture(n), duree_requise(n), duree_assurance(n), duree_tous_regimes(n),
+          cotises_tous_regimes(n), sam(n), decote(n), surcote(n), taux(n), pension(n), base(n), montant_surcote(n), base_taux_plein(n) {}
 
     std::vector<legislation::StatutLiquidation> statut;
     std::vector<Date> ouverture;
     std::vector<Trimestres> duree_requise;
     std::vector<Trimestres> duree_assurance;
     std::vector<Trimestres> duree_tous_regimes;
+    std::vector<Trimestres> cotises_tous_regimes;
     std::vector<Cents> sam;
     std::vector<Trimestres> decote;
     std::vector<Trimestres> surcote;
@@ -447,8 +448,8 @@ struct LiquidationOutputs {
     std::vector<Cents> base_taux_plein;
 
     [[nodiscard]] legislation::LiquidationRgOut view() noexcept {
-        return {statut, ouverture, duree_requise, duree_assurance, duree_tous_regimes, sam, decote, surcote, taux,
-                pension, base, montant_surcote, base_taux_plein};
+        return {statut, ouverture, duree_requise, duree_assurance, duree_tous_regimes, cotises_tous_regimes, sam,
+                decote, surcote, taux, pension, base, montant_surcote, base_taux_plein};
     }
 };
 

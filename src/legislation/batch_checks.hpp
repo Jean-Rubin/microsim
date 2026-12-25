@@ -44,7 +44,8 @@ namespace microsim::legislation::detail {
            in.majorations_enfants_autres_regimes.size() == n && in.date_deces.size() == n &&
            carriere_valide(in.carriere, n) &&
            out.statut.size() == n && out.date_ouverture_droits.size() == n && out.duree_requise.size() == n &&
-           out.duree_assurance.size() == n && out.duree_tous_regimes.size() == n && out.sam.size() == n &&
+           out.duree_assurance.size() == n && out.duree_tous_regimes.size() == n &&
+           out.trimestres_cotises_tous_regimes.size() == n && out.sam.size() == n &&
            out.trimestres_decote.size() == n &&
            out.trimestres_surcote.size() == n && out.taux.size() == n && out.pension_mensuelle.size() == n &&
            out.pension_base.size() == n && out.montant_surcote.size() == n && out.pension_base_taux_plein.size() == n;

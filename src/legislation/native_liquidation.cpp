@@ -158,6 +158,7 @@ struct Ligne {
     Trimestres duree_requise;
     Trimestres duree_assurance;
     Trimestres duree_tous_regimes;
+    Trimestres cotises_tous_regimes;
     Cents sam;
     Trimestres decote;
     Trimestres surcote;
@@ -237,16 +238,20 @@ Issue liquider(const LiquidationRgIn& in, std::size_t i, const BaremesRg& bareme
 
     // Durée au régime général (cotisés + assimilés + majorations pour enfants), durée
     // tous régimes (R. 351-3, R. 351-5 : les autres régimes complètent l'année jusqu'à
-    // quatre trimestres) et trimestres de surcote potentiels (cotisés, tous régimes).
+    // quatre trimestres), trimestres de surcote potentiels et trimestres cotisés, tous
+    // régimes (D. 351-2-2 : seuil du minimum contributif).
     std::int64_t duree_assurance = in.trimestres_enfants[i].value();
     std::int64_t duree_autres_regimes = in.majorations_enfants_autres_regimes[i].value();
     std::int64_t surcote_potentielle = 0;
+    std::int64_t cotises_tous_regimes = 0;
     for (std::size_t k = first; k < last; ++k) {
         const std::int64_t cotises = c.trimestres_cotises[k].value();
         const std::int64_t autres = c.trimestres_autres_regimes[k].value();
         const std::int64_t rg = cotises + c.trimestres_assimiles[k].value();
         duree_assurance += rg;
         duree_autres_regimes += std::min(autres, std::max<std::int64_t>(0, lv.trimestres_max_par_annee - rg));
+        cotises_tous_regimes +=
+            cotises + std::min(autres, std::max<std::int64_t>(0, lv.trimestres_max_par_annee - cotises));
         surcote_potentielle +=
             std::min(cotises + autres, detail::trimestres_civils_entiers(c.annee[k], debut_surcote, fin_surcote));
     }
@@ -368,7 +373,8 @@ Issue liquider(const LiquidationRgIn& in, std::size_t i, const BaremesRg& bareme
 
     // 4. Lecture des sorties, comme l'adaptateur Catala.
     if (!tient_dans<std::int32_t>(duree_requise) || !tient_dans<std::int32_t>(duree_assurance) ||
-        !tient_dans<std::int32_t>(duree_tous_regimes) || !tient_dans<std::int64_t>(sam) ||
+        !tient_dans<std::int32_t>(duree_tous_regimes) || !tient_dans<std::int32_t>(cotises_tous_regimes) ||
+        !tient_dans<std::int64_t>(sam) ||
         !tient_dans<std::int32_t>(decote) || !tient_dans<std::int32_t>(surcote) ||
         !tient_dans<std::int64_t>(pension) || !tient_dans<std::int64_t>(base) ||
         !tient_dans<std::int64_t>(montant_surcote) || !tient_dans<std::int64_t>(base_taux_plein)) {
@@ -384,6 +390,7 @@ Issue liquider(const LiquidationRgIn& in, std::size_t i, const BaremesRg& bareme
               Trimestres{static_cast<std::int32_t>(duree_requise)},
               Trimestres{static_cast<std::int32_t>(duree_assurance)},
               Trimestres{static_cast<std::int32_t>(duree_tous_regimes)},
+              Trimestres{static_cast<std::int32_t>(cotises_tous_regimes)},
               Cents{static_cast<std::int64_t>(sam)},
               Trimestres{static_cast<std::int32_t>(decote)},
               Trimestres{static_cast<std::int32_t>(surcote)},
@@ -415,6 +422,7 @@ BatchResult NativeBackend::liquidation_rg(const LiquidationRgIn& in, const Liqui
                 out.duree_requise[i] = l.duree_requise;
                 out.duree_assurance[i] = l.duree_assurance;
                 out.duree_tous_regimes[i] = l.duree_tous_regimes;
+                out.trimestres_cotises_tous_regimes[i] = l.cotises_tous_regimes;
                 out.sam[i] = l.sam;
                 out.trimestres_decote[i] = l.decote;
                 out.trimestres_surcote[i] = l.surcote;
@@ -447,7 +455,8 @@ BatchResult NativeBackend::liquidation_rg(const LiquidationRgIn& in, const Liqui
                 const LiquidationRgOut un_out{
                     out.statut.subspan(i, 1),             out.date_ouverture_droits.subspan(i, 1),
                     out.duree_requise.subspan(i, 1),      out.duree_assurance.subspan(i, 1),
-                    out.duree_tous_regimes.subspan(i, 1), out.sam.subspan(i, 1),
+                    out.duree_tous_regimes.subspan(i, 1), out.trimestres_cotises_tous_regimes.subspan(i, 1),
+                    out.sam.subspan(i, 1),
                     out.trimestres_decote.subspan(i, 1),  out.trimestres_surcote.subspan(i, 1),
                     out.taux.subspan(i, 1),               out.pension_mensuelle.subspan(i, 1),
                     out.pension_base.subspan(i, 1),

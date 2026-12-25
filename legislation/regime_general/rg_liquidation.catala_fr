@@ -114,6 +114,8 @@ déclaration champ d'application LiquidationRg:
   résultat duree_assurance contenu entier
   # Durée dans tous les régimes de base, celle du taux et de la surcote.
   résultat duree_tous_regimes contenu entier
+  # Trimestres cotisés dans tous les régimes de base : seuil du minimum contributif.
+  résultat trimestres_cotises_tous_regimes contenu entier
   résultat sam contenu argent
   résultat trimestres_decote contenu entier
   résultat trimestres_surcote contenu entier
@@ -289,7 +291,8 @@ dudit régime ». Deux durées sont donc rendues :
 
 - `duree_assurance`, au régime général seul : la proratisation (L. 351-1, troisième
   alinéa), et, hors de ce champ, le minimum contributif et la réversion ;
-- `duree_tous_regimes` : la décote (R. 351-27) et le seuil de la surcote.
+- `duree_tous_regimes` : la décote (R. 351-27) et le seuil de la surcote ; hors de ce
+  champ, le dénominateur du minimum contributif.
 
 Article R. 351-3 CSS (LEGIARTI000053389999) : la durée d'assurance de R. 351-27
 réunit les périodes de tous les régimes de base et leurs majorations de durée.
@@ -299,6 +302,15 @@ non comprises. Chaque année, les trimestres des autres régimes ne comptent don
 dans la limite de ce qui manque au régime général pour en avoir quatre. Les
 bonifications et majorations pour enfants des autres régimes s'ajoutent hors limite,
 comme celles du régime général.
+
+### Trimestres cotisés dans tous les régimes de base
+
+Article D. 351-2-2 CSS (LEGIARTI000054589231) : le montant majoré du minimum contributif
+demande 120 trimestres cotisés, « tant dans le régime général que dans un ou plusieurs
+autres régimes obligatoires » (L. 351-10), au plus quatre par année civile.
+`trimestres_cotises_tous_regimes` en fait le compte pour `Rg_minimum` : chaque année, les
+trimestres des autres régimes complètent les seuls trimestres **cotisés** du régime
+général. Les trimestres assimilés et les majorations pour enfants n'en font pas partie.
 
 ```catala
 champ d'application LiquidationRg:
@@ -320,6 +332,13 @@ champ d'application LiquidationRg:
     + majorations_enfants_autres_regimes
 
   définition duree_tous_regimes égal à duree_assurance + duree_autres_regimes
+
+  définition trimestres_cotises_tous_regimes égal à
+    Entier.somme de
+      (transforme chaque l parmi carriere en
+         l.trimestres_cotises
+         + (Entier.min de l.trimestres_autres_regimes,
+              (Entier.positif de (trimestres_max_par_annee - l.trimestres_cotises))))
 ```
 
 ## Taux : taux plein et décote

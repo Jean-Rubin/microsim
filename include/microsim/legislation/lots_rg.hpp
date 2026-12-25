@@ -153,8 +153,9 @@ struct MontantsPensionRg {
     Cents base;
     Cents surcote;
     Cents base_taux_plein;
-    /// Complément du minimum contributif, sans majoration pour enfants ; compris dans
-    /// `total` (avec elle), absent de `base`. LiquidationRg n'en donne pas.
+    /// Complément du minimum contributif, ou du minimum garanti pour une pension publique,
+    /// sans majoration pour enfants ; compris dans `total` (avec elle), absent de `base`.
+    /// LiquidationRg n'en donne pas.
     Cents minimum{0};
 
     friend bool operator==(const MontantsPensionRg&, const MontantsPensionRg&) = default;
@@ -221,8 +222,12 @@ public:
     [[nodiscard]] Trimestres trimestres_decote(std::size_t i) const noexcept { return decote_[i]; }
     /// Durée au régime général : proratisation, minimum contributif, réversion.
     [[nodiscard]] Trimestres duree_assurance(std::size_t i) const noexcept { return duree_assurance_[i]; }
-    /// Durée dans tous les régimes de base : décote et surcote.
+    /// Durée dans tous les régimes de base : décote, surcote et minimum contributif.
     [[nodiscard]] Trimestres duree_tous_regimes(std::size_t i) const noexcept { return duree_tous_regimes_[i]; }
+    /// Trimestres cotisés dans tous les régimes de base : seuil du minimum contributif majoré.
+    [[nodiscard]] Trimestres trimestres_cotises_tous_regimes(std::size_t i) const noexcept {
+        return cotises_tous_regimes_[i];
+    }
     [[nodiscard]] Trimestres duree_requise(std::size_t i) const noexcept { return duree_requise_[i]; }
     [[nodiscard]] Trimestres trimestres_surcote(std::size_t i) const noexcept { return surcote_[i]; }
     [[nodiscard]] Cents pension_mensuelle(std::size_t i) const noexcept { return pension_[i]; }
@@ -248,6 +253,7 @@ private:
     std::vector<Trimestres> duree_requise_;
     std::vector<Trimestres> duree_assurance_;
     std::vector<Trimestres> duree_tous_regimes_;
+    std::vector<Trimestres> cotises_tous_regimes_;
     std::vector<Cents> sam_;
     std::vector<Trimestres> decote_;
     std::vector<Trimestres> surcote_;
@@ -258,17 +264,22 @@ private:
     std::vector<Cents> base_taux_plein_;
 };
 
-// --- Minimum contributif (J3, tâche 7) --------------------------------------------
+// --- Minimum contributif (J3, tâche 7 ; J4, tâche 8) --------------------------------
 
-/// Faits d'un départ lus par le minimum contributif, après la liquidation.
+/// Faits lus par le minimum contributif, après la liquidation du régime général. Les autres
+/// pensions sont celles du mois de `effet`.
 struct FaitsMinimumRg {
     Date effet;
     Cents pension_base;            ///< régime général, sans surcote ni majoration
     Cents pension_complementaire;  ///< Agirc-Arrco, majorations comprises
+    MontantsPensionRg publique{};  ///< nulle sans pension publique
+    Cents rente_rafp{0};
     Trimestres decote;
-    Trimestres duree_assurance;
+    Trimestres duree_assurance;  ///< au régime général
+    Trimestres duree_tous_regimes;
     Trimestres duree_requise;
-    Trimestres cotises;
+    Trimestres cotises;  ///< au régime général
+    Trimestres cotises_tous_regimes;
     NombreEnfants enfants_eus;
 };
 
@@ -290,10 +301,17 @@ private:
     std::vector<Date> effet_;
     std::vector<Cents> base_;
     std::vector<Cents> complementaire_;
+    std::vector<Cents> publique_;
+    std::vector<Cents> publique_base_;
+    std::vector<Cents> publique_surcote_;
+    std::vector<Cents> publique_minimum_;
+    std::vector<Cents> rente_rafp_;
     std::vector<Trimestres> decote_;
     std::vector<Trimestres> duree_assurance_;
+    std::vector<Trimestres> duree_tous_regimes_;
     std::vector<Trimestres> duree_requise_;
     std::vector<Trimestres> cotises_;
+    std::vector<Trimestres> cotises_tous_regimes_;
     std::vector<NombreEnfants> enfants_eus_;
     std::vector<Cents> complement_;
     std::vector<Cents> servi_;

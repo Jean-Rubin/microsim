@@ -92,7 +92,7 @@ struct Lot {
 struct Sorties {
     explicit Sorties(std::size_t n)
         : statut(n), ouverture(n), requise(n, Trimestres{-1}), duree(n, Trimestres{-1}),
-          tous_regimes(n, Trimestres{-1}), sam(n, Cents{-1}),
+          tous_regimes(n, Trimestres{-1}), cotises_tous_regimes(n, Trimestres{-1}), sam(n, Cents{-1}),
           decote(n, Trimestres{-1}), surcote(n, Trimestres{-1}), taux(n, Taux{-1}), pension(n, Cents{-1}),
           base(n, Cents{-1}), montant_surcote(n, Cents{-1}), base_taux_plein(n, Cents{-1}) {}
     std::vector<StatutLiquidation> statut;
@@ -100,6 +100,7 @@ struct Sorties {
     std::vector<Trimestres> requise;
     std::vector<Trimestres> duree;
     std::vector<Trimestres> tous_regimes;
+    std::vector<Trimestres> cotises_tous_regimes;
     std::vector<Cents> sam;
     std::vector<Trimestres> decote;
     std::vector<Trimestres> surcote;
@@ -111,8 +112,8 @@ struct Sorties {
     BatchResult status;
 
     [[nodiscard]] LiquidationRgOut out() {
-        return LiquidationRgOut{statut, ouverture, requise, duree, tous_regimes, sam, decote, surcote, taux,
-                                pension, base, montant_surcote, base_taux_plein};
+        return LiquidationRgOut{statut, ouverture, requise, duree, tous_regimes, cotises_tous_regimes, sam,
+                                decote, surcote, taux, pension, base, montant_surcote, base_taux_plein};
     }
 };
 
@@ -149,7 +150,8 @@ std::string compare(const Lot& lot, const Sorties& c, const Sorties& n) {
             continue;
         }
         if (c.statut[i] != n.statut[i] || c.ouverture[i] != n.ouverture[i] || c.requise[i] != n.requise[i] ||
-            c.duree[i] != n.duree[i] || c.tous_regimes[i] != n.tous_regimes[i] || c.sam[i] != n.sam[i] || c.decote[i] != n.decote[i] ||
+            c.duree[i] != n.duree[i] || c.tous_regimes[i] != n.tous_regimes[i] ||
+            c.cotises_tous_regimes[i] != n.cotises_tous_regimes[i] || c.sam[i] != n.sam[i] || c.decote[i] != n.decote[i] ||
             c.surcote[i] != n.surcote[i] || c.taux[i] != n.taux[i] || c.pension[i] != n.pension[i] ||
             c.base[i] != n.base[i] || c.montant_surcote[i] != n.montant_surcote[i] ||
             c.base_taux_plein[i] != n.base_taux_plein[i]) {
@@ -158,12 +160,12 @@ std::string compare(const Lot& lot, const Sorties& c, const Sorties& n) {
                << " / " << lot.enfants_autres_regimes[i].value()
                << (lot.deces[i] ? ", mort sans pension" : "") << ") : Catala "
                << static_cast<int>(c.statut[i]) << " " << c.ouverture[i] << " " << c.requise[i].value() << " "
-               << c.duree[i].value() << " " << c.tous_regimes[i].value() << " " << c.sam[i].value() << " " << c.decote[i].value() << " "
+               << c.duree[i].value() << " " << c.tous_regimes[i].value() << " " << c.cotises_tous_regimes[i].value() << " " << c.sam[i].value() << " " << c.decote[i].value() << " "
                << c.surcote[i].value() << " " << c.taux[i].value() << " " << c.pension[i].value() << " "
                << c.base[i].value() << " " << c.montant_surcote[i].value() << " " << c.base_taux_plein[i].value()
                << " ; natif "
                << static_cast<int>(n.statut[i]) << " " << n.ouverture[i] << " " << n.requise[i].value() << " "
-               << n.duree[i].value() << " " << n.tous_regimes[i].value() << " " << n.sam[i].value() << " " << n.decote[i].value() << " "
+               << n.duree[i].value() << " " << n.tous_regimes[i].value() << " " << n.cotises_tous_regimes[i].value() << " " << n.sam[i].value() << " " << n.decote[i].value() << " "
                << n.surcote[i].value() << " " << n.taux[i].value() << " " << n.pension[i].value() << " "
                << n.base[i].value() << " " << n.montant_surcote[i].value() << " " << n.base_taux_plein[i].value()
                << "\n  carrière :";

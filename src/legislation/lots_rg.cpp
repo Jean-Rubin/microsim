@@ -173,6 +173,7 @@ BatchResult LotLiquidationRg::executer(const ContexteRg& ctx) {
     duree_requise_.assign(n, Trimestres{0});
     duree_assurance_.assign(n, Trimestres{0});
     duree_tous_regimes_.assign(n, Trimestres{0});
+    cotises_tous_regimes_.assign(n, Trimestres{0});
     sam_.assign(n, Cents{0});
     decote_.assign(n, Trimestres{0});
     surcote_.assign(n, Trimestres{0});
@@ -193,7 +194,7 @@ BatchResult LotLiquidationRg::executer(const ContexteRg& ctx) {
                              enfants_autres_regimes_, deces_,
                              lignes_.vue(offsets_, 0, lignes_.size())};
     const LiquidationRgOut out{statut_, ouverture_, duree_requise_, duree_assurance_, duree_tous_regimes_,
-                               sam_,    decote_,    surcote_,       taux_,            pension_,
+                               cotises_tous_regimes_, sam_, decote_, surcote_, taux_, pension_,
                                base_,   montant_surcote_, base_taux_plein_};
     const std::span<const std::uint32_t> offsets_tranches{offsets_tranches_};
     return par_tranches(n, taille, [&](std::size_t debut, std::size_t fin) {
@@ -211,6 +212,7 @@ BatchResult LotLiquidationRg::executer(const ContexteRg& ctx) {
                                       out.duree_requise.subspan(debut, m),
                                       out.duree_assurance.subspan(debut, m),
                                       out.duree_tous_regimes.subspan(debut, m),
+                                      out.trimestres_cotises_tous_regimes.subspan(debut, m),
                                       out.sam.subspan(debut, m),
                                       out.trimestres_decote.subspan(debut, m),
                                       out.trimestres_surcote.subspan(debut, m),
@@ -230,10 +232,17 @@ void LotMinimumRg::clear() noexcept {
     effet_.clear();
     base_.clear();
     complementaire_.clear();
+    publique_.clear();
+    publique_base_.clear();
+    publique_surcote_.clear();
+    publique_minimum_.clear();
+    rente_rafp_.clear();
     decote_.clear();
     duree_assurance_.clear();
+    duree_tous_regimes_.clear();
     duree_requise_.clear();
     cotises_.clear();
+    cotises_tous_regimes_.clear();
     enfants_eus_.clear();
 }
 
@@ -242,10 +251,17 @@ void LotMinimumRg::ajouter(PersonId p, const FaitsMinimumRg& f) {
     effet_.push_back(f.effet);
     base_.push_back(f.pension_base);
     complementaire_.push_back(f.pension_complementaire);
+    publique_.push_back(f.publique.total);
+    publique_base_.push_back(f.publique.base);
+    publique_surcote_.push_back(f.publique.surcote);
+    publique_minimum_.push_back(f.publique.minimum);
+    rente_rafp_.push_back(f.rente_rafp);
     decote_.push_back(f.decote);
     duree_assurance_.push_back(f.duree_assurance);
+    duree_tous_regimes_.push_back(f.duree_tous_regimes);
     duree_requise_.push_back(f.duree_requise);
     cotises_.push_back(f.cotises);
+    cotises_tous_regimes_.push_back(f.cotises_tous_regimes);
     enfants_eus_.push_back(f.enfants_eus);
 }
 
@@ -255,15 +271,18 @@ BatchResult LotMinimumRg::executer(const ContexteRg& ctx) {
     if (person_.empty()) {
         return {};
     }
-    const MinimumRgIn in{person_, effet_, base_, complementaire_, decote_, duree_assurance_, duree_requise_,
-                         cotises_, enfants_eus_};
+    const MinimumRgIn in{person_, effet_, base_, complementaire_, publique_, publique_base_, publique_surcote_,
+                         publique_minimum_, rente_rafp_, decote_, duree_assurance_, duree_tous_regimes_,
+                         duree_requise_, cotises_, cotises_tous_regimes_, enfants_eus_};
     return par_tranches(person_.size(), kTrancheCatala, [&](std::size_t debut, std::size_t fin) {
         const std::size_t m = fin - debut;
         const auto t = [&](auto colonne) { return colonne.subspan(debut, m); };
         return ctx.backend.minimum_rg(
             MinimumRgIn{t(in.person), t(in.date_effet), t(in.pension_base), t(in.pension_complementaire),
-                        t(in.trimestres_decote), t(in.duree_assurance), t(in.duree_requise),
-                        t(in.trimestres_cotises), t(in.nombre_enfants_eus)},
+                        t(in.pension_publique), t(in.pension_publique_base), t(in.surcote_publique),
+                        t(in.complement_minimum_garanti), t(in.rente_additionnelle), t(in.trimestres_decote),
+                        t(in.duree_assurance), t(in.duree_tous_regimes), t(in.duree_requise),
+                        t(in.trimestres_cotises), t(in.trimestres_cotises_tous_regimes), t(in.nombre_enfants_eus)},
             MinimumRgOut{t(std::span<Cents>{complement_}), t(std::span<Cents>{servi_})});
     });
 }
