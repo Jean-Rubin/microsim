@@ -1,0 +1,143 @@
+// Backend Catala, liquidation de la pension publique
+// (legislation/fonction_publique/fp_liquidation.catala_fr ; J4, tâche 6).
+
+#include "microsim/legislation/catala_backend.hpp"
+
+#include "baremes_liquidation_fp.hpp"
+#include "batch_checks.hpp"
+#include "catala_glue.hpp"
+
+extern "C" {
+#include <Fp_liquidation.h>
+}
+
+#include <cstddef>
+#include <optional>
+
+namespace microsim::legislation {
+
+namespace {
+
+using detail::to_catala;
+using detail::to_catala_int;
+
+struct LiquidationFpBatch {
+    const LiquidationFpIn* in;
+    const LiquidationFpOut* out;
+    const BaremesRg* baremes;
+    const ReformeRg* reforme;
+};
+
+// Fonctions appelées sous catala_do : aucun objet non trivialement destructible. Les valeurs
+// Catala vivent dans son tas, libéré après la ligne.
+
+const FpLiquidation__ParametresAgent* parametres(const ParametresFp& p) {
+    auto* out = static_cast<FpLiquidation__ParametresAgent*>(catala_malloc(sizeof(FpLiquidation__ParametresAgent)));
+    out->FpLiquidation__age_ouverture_droits = to_catala(p.age_ouverture);
+    out->FpLiquidation__duree_requise = to_catala(p.duree_requise);
+    out->FpLiquidation__age_annulation_decote = to_catala(p.age_annulation_decote);
+    out->FpLiquidation__age_surcote = to_catala(p.age_surcote);
+    return out;
+}
+
+const catala_array* carriere(const CarriereRg& c, std::size_t i) {
+    const std::size_t first = c.offsets[i];
+    const std::size_t n = c.offsets[i + 1] - first;
+    auto** elements = static_cast<const void**>(catala_malloc(n * sizeof(void*)));
+    for (std::size_t k = 0; k < n; ++k) {
+        auto* a = static_cast<FpLiquidation__AnneeAssurance*>(catala_malloc(sizeof(FpLiquidation__AnneeAssurance)));
+        a->FpLiquidation__annee = to_catala_int(static_cast<int>(c.annee[first + k]));
+        a->FpLiquidation__trimestres_services = to_catala(c.trimestres_autres_regimes[first + k]);
+        a->FpLiquidation__trimestres_cotises_autres_regimes = to_catala(c.trimestres_cotises[first + k]);
+        a->FpLiquidation__trimestres_assimiles_autres_regimes = to_catala(c.trimestres_assimiles[first + k]);
+        elements[k] = a;
+    }
+    auto* out = static_cast<catala_array*>(catala_malloc(sizeof(catala_array)));
+    out->size = n;
+    out->elements = elements;
+    return out;
+}
+
+std::optional<LegislationError> liquidation_fp_row(const void* context, std::size_t i) {
+    const auto& b = *static_cast<const LiquidationFpBatch*>(context);
+    const auto baremes = detail::baremes_liquidation_fp(*b.baremes, *b.in, i);
+    if (!baremes) {
+        return LegislationError::MissingBareme;
+    }
+    FpLiquidation__LiquidationFp_in in{};
+    in.FpLiquidation__date_naissance_in = to_catala(b.in->date_naissance[i]);
+    in.FpLiquidation__date_effet_in = to_catala(b.in->date_effet[i]);
+    in.FpLiquidation__parametres_sedentaire_in = parametres(baremes->sedentaire);
+    in.FpLiquidation__parametres_actif_in = parametres(baremes->actif);
+    in.FpLiquidation__jours_services_in = to_catala(b.in->jours_services[i]);
+    in.FpLiquidation__jours_services_actifs_in = to_catala(b.in->jours_services_actifs[i]);
+    in.FpLiquidation__carriere_in = carriere(b.in->carriere, i);
+    in.FpLiquidation__trimestres_bonification_in = to_catala(b.in->trimestres_bonification[i]);
+    in.FpLiquidation__trimestres_majoration_in = to_catala(b.in->trimestres_majoration[i]);
+    in.FpLiquidation__trimestres_enfants_autres_regimes_in = to_catala(b.in->trimestres_enfants_rg[i]);
+    in.FpLiquidation__nombre_enfants_eleves_in = to_catala(b.in->nombre_enfants_eleves[i]);
+    in.FpLiquidation__traitement_derniere_annee_in = to_catala(b.in->traitement_derniere_annee[i]);
+    in.FpLiquidation__jours_services_derniere_annee_in = to_catala(b.in->jours_derniere_annee[i]);
+    in.FpLiquidation__jours_de_la_derniere_annee_in = to_catala_int(baremes->jours_de_la_derniere_annee);
+    in.FpLiquidation__coefficient_revalorisation_in = to_catala(baremes->revalorisation);
+    // Seuls l'âge légal et la durée requise sont communs au régime général (ReformeRg). Les
+    // autres variables `contexte` sont propres au code des pensions : aucun levier ne les vise.
+    const ReformeRg& r = *b.reforme;
+    in.FpLiquidation__decalage_age_ouverture_droits_in = detail::contexte(r.decalage_age_ouverture_droits);
+    in.FpLiquidation__decalage_aod_nes_a_partir_du_in = detail::contexte(r.decalage_aod_nes_a_partir_du);
+    in.FpLiquidation__decalage_aod_effet_a_partir_du_in = detail::contexte(r.decalage_aod_effet_a_partir_du);
+    in.FpLiquidation__decalage_duree_requise_in = detail::contexte(r.decalage_duree_requise);
+    in.FpLiquidation__jours_services_actifs_minimum_in = CATALA_NONE;
+    in.FpLiquidation__pourcentage_maximum_in = CATALA_NONE;
+    in.FpLiquidation__pourcentage_maximum_avec_bonifications_in = CATALA_NONE;
+    in.FpLiquidation__coefficient_minoration_par_trimestre_in = CATALA_NONE;
+    in.FpLiquidation__trimestres_minoration_maximum_in = CATALA_NONE;
+    in.FpLiquidation__coefficient_majoration_par_trimestre_in = CATALA_NONE;
+    in.FpLiquidation__age_ouverture_surcote_parentale_in = CATALA_NONE;
+    in.FpLiquidation__anticipation_surcote_parentale_in = CATALA_NONE;
+    in.FpLiquidation__trimestres_max_par_annee_in = CATALA_NONE;
+    in.FpLiquidation__nombre_enfants_majoration_pension_in = CATALA_NONE;
+    in.FpLiquidation__taux_majoration_enfants_in = CATALA_NONE;
+    in.FpLiquidation__taux_majoration_enfant_suivant_in = CATALA_NONE;
+
+    const FpLiquidation__LiquidationFp& res = *FpLiquidation__liquidation_fp(&in);
+    const auto duree_requise = detail::to_trimestres(res.FpLiquidation__duree_requise);
+    const auto liquidables = detail::to_trimestres(res.FpLiquidation__trimestres_liquidables);
+    const auto duree_assurance = detail::to_trimestres(res.FpLiquidation__duree_assurance);
+    const auto decote = detail::to_trimestres(res.FpLiquidation__trimestres_decote);
+    const auto surcote = detail::to_trimestres(res.FpLiquidation__trimestres_surcote);
+    const auto pension = detail::to_cents(res.FpLiquidation__pension_mensuelle);
+    const auto base = detail::to_cents(res.FpLiquidation__pension_base);
+    const auto montant_surcote = detail::to_cents(res.FpLiquidation__montant_surcote);
+    const auto sans_decote = detail::to_cents(res.FpLiquidation__pension_base_sans_decote);
+    if (!duree_requise || !liquidables || !duree_assurance || !decote || !surcote || !pension || !base ||
+        !montant_surcote || !sans_decote) {
+        return LegislationError::Overflow;
+    }
+    const LiquidationFpOut& o = *b.out;
+    o.statut[i] =
+        *res.FpLiquidation__droit_ouvert != 0 ? StatutLiquidation::Liquidee : StatutLiquidation::DroitNonOuvert;
+    o.date_ouverture_droits[i] = detail::to_date(res.FpLiquidation__date_ouverture_droits);
+    o.duree_requise[i] = *duree_requise;
+    o.trimestres_liquidables[i] = *liquidables;
+    o.duree_assurance[i] = *duree_assurance;
+    o.trimestres_decote[i] = *decote;
+    o.trimestres_surcote[i] = *surcote;
+    o.pension_mensuelle[i] = *pension;
+    o.pension_base[i] = *base;
+    o.montant_surcote[i] = *montant_surcote;
+    o.pension_base_sans_decote[i] = *sans_decote;
+    return std::nullopt;
+}
+
+}  // namespace
+
+BatchResult CatalaBackend::liquidation_fp(const LiquidationFpIn& in, const LiquidationFpOut& out) const {
+    if (!detail::liquidation_fp_valide(in, out)) {
+        return detail::whole_batch_failure(LegislationError::SizeMismatch, in.person);
+    }
+    const LiquidationFpBatch batch{&in, &out, &baremes_, &reforme_};
+    return detail::to_batch_result(detail::run_rows(in.person.size(), &liquidation_fp_row, &batch), in.person);
+}
+
+}  // namespace microsim::legislation

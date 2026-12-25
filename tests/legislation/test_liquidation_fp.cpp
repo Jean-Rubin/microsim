@@ -1,0 +1,498 @@
+// Pension de la fonction publique (J4, tâche 6), par l'adaptateur C++.
+//
+//   - Cas types de legislation/fonction_publique/tests/test_fp_liquidation.catala_fr, avec les
+//     barèmes publiés : les calculs à la main sont dans ce fichier ;
+//   - ce que l'adaptateur ajoute à la règle : choix du barème de la génération, année du
+//     dernier traitement, coefficient de revalorisation, leviers de réforme, erreurs.
+
+#include "microsim/legislation/baremes_fp.hpp"
+#include "microsim/legislation/catala_backend.hpp"
+#include "microsim/legislation/native_backend.hpp"
+#include "microsim/macro/hypotheses.hpp"
+
+#include <catch2/catch_template_test_macros.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <optional>
+#include <vector>
+
+namespace {
+
+using namespace microsim;
+using namespace microsim::legislation;
+using std::chrono::months;
+
+constexpr Date date(int y, unsigned m, unsigned d) {
+    return std::chrono::sys_days{std::chrono::year{y} / std::chrono::month{m} / std::chrono::day{d}};
+}
+
+const std::filesystem::path kBaremes = std::filesystem::path{MICROSIM_LEGISLATION_DIR} / "baremes";
+
+/// Barèmes publiés, plus une table de coefficients de 1,05 pour les effets de 2027.
+const BaremesRg& baremes() {
+    static const BaremesRg b = [] {
+        auto r = charger_baremes_rg(kBaremes);
+        if (!r) {
+            FAIL("barèmes : " << r.error().fichier << ":" << r.error().ligne << " " << r.error().message);
+        }
+        r->coefficients.push_back(TableCoefficientsRg{date(2027, 1, 1), date(2027, 12, 31), Year{2020},
+                                                      std::vector<Coefficient>(7, Coefficient{1050})});
+        return *std::move(r);
+    }();
+    return b;
+}
+
+/// Trimestres validés chaque année de `debut` à `fin`.
+struct Periode {
+    int debut;
+    int fin;
+    int services;
+    int cotises_rg = 0;
+    int assimiles_rg = 0;
+};
+
+/// Un agent ; par défaut, celui du cas P1, sans traitement partiel.
+struct Agent {
+    Date naissance = date(1963, 11, 20);
+    Date effet = date(2026, 9, 1);
+    std::optional<Date> cessation;  ///< absente : la date d'effet
+    int jours = 11'688;
+    int jours_actifs = 0;
+    int bonification = 0;
+    int majoration = 0;
+    int enfants_rg = 0;
+    int eleves = 0;
+    Cents traitement{2'236'932};  ///< 243 jours à 33 600 € par an
+    int jours_derniere_annee = 243;
+    std::vector<Periode> carriere{{1983, 1993, 0, 4}, {1994, 1994, 1}, {1995, 2025, 4}, {2026, 2026, 3}};
+};
+
+struct Pension {
+    StatutLiquidation statut;
+    Date ouverture;
+    int requise;
+    int liquidables;
+    int duree;
+    int decote;
+    int surcote;
+    std::int64_t montant;
+    std::int64_t base;
+    std::int64_t montant_surcote;
+    std::int64_t sans_decote;
+
+    friend bool operator==(const Pension&, const Pension&) = default;
+};
+
+/// Colonnes d'un lot et de ses résultats.
+class Lot {
+public:
+    explicit Lot(const std::vector<Agent>& agents) {
+        offsets_.push_back(0);
+        for (const Agent& a : agents) {
+            person_.push_back(PersonId{static_cast<std::uint32_t>(person_.size())});
+            naissance_.push_back(a.naissance);
+            effet_.push_back(a.effet);
+            cessation_.push_back(a.cessation.value_or(a.effet));
+            jours_.push_back(Jours{a.jours});
+            actifs_.push_back(Jours{a.jours_actifs});
+            bonification_.push_back(Trimestres{a.bonification});
+            majoration_.push_back(Trimestres{a.majoration});
+            enfants_rg_.push_back(Trimestres{a.enfants_rg});
+            eleves_.push_back(NombreEnfants{a.eleves});
+            traitement_.push_back(a.traitement);
+            derniere_.push_back(Jours{a.jours_derniere_annee});
+            for (const Periode& p : a.carriere) {
+                for (int y = p.debut; y <= p.fin; ++y) {
+                    annee_.push_back(Year{y});
+                    salaire_.push_back(Cents{0});
+                    cotises_.push_back(Trimestres{p.cotises_rg});
+                    assimiles_.push_back(Trimestres{p.assimiles_rg});
+                    services_.push_back(Trimestres{p.services});
+                }
+            }
+            offsets_.push_back(static_cast<std::uint32_t>(annee_.size()));
+        }
+        const std::size_t n = agents.size();
+        statut_.resize(n);
+        ouverture_.resize(n);
+        requise_.resize(n);
+        liquidables_.resize(n);
+        duree_.resize(n);
+        decote_.resize(n);
+        surcote_.resize(n);
+        montant_.resize(n);
+        base_.resize(n);
+        montant_surcote_.resize(n);
+        sans_decote_.resize(n);
+    }
+
+    [[nodiscard]] LiquidationFpIn in() const {
+        return {person_, naissance_, effet_, cessation_, jours_, actifs_, bonification_, majoration_, enfants_rg_,
+                eleves_, traitement_, derniere_,
+                CarriereRg{offsets_, annee_, salaire_, cotises_, assimiles_, services_}};
+    }
+    [[nodiscard]] LiquidationFpOut out() {
+        return {statut_, ouverture_, requise_, liquidables_, duree_, decote_,
+                surcote_, montant_, base_, montant_surcote_, sans_decote_};
+    }
+    [[nodiscard]] Pension pension(std::size_t i) const {
+        return {statut_[i], ouverture_[i], requise_[i].value(), liquidables_[i].value(), duree_[i].value(),
+                decote_[i].value(), surcote_[i].value(), montant_[i].value(), base_[i].value(),
+                montant_surcote_[i].value(), sans_decote_[i].value()};
+    }
+
+private:
+    std::vector<PersonId> person_;
+    std::vector<Date> naissance_, effet_, cessation_;
+    std::vector<Jours> jours_, actifs_;
+    std::vector<Trimestres> bonification_, majoration_, enfants_rg_;
+    std::vector<NombreEnfants> eleves_;
+    std::vector<Cents> traitement_;
+    std::vector<Jours> derniere_;
+    std::vector<std::uint32_t> offsets_;
+    std::vector<Year> annee_;
+    std::vector<Cents> salaire_;
+    std::vector<Trimestres> cotises_, assimiles_, services_;
+    std::vector<StatutLiquidation> statut_;
+    std::vector<Date> ouverture_;
+    std::vector<Trimestres> requise_, liquidables_, duree_, decote_, surcote_;
+    std::vector<Cents> montant_, base_, montant_surcote_, sans_decote_;
+};
+
+template <class Backend>
+std::vector<Pension> liquider(const std::vector<Agent>& agents, const ReformeRg& reforme = {}) {
+    const Backend backend{baremes(), reforme};
+    Lot lot{agents};
+    const BatchResult r = backend.liquidation_fp(lot.in(), lot.out());
+    REQUIRE(r.has_value());
+    std::vector<Pension> out;
+    for (std::size_t i = 0; i < agents.size(); ++i) {
+        out.push_back(lot.pension(i));
+    }
+    return out;
+}
+
+constexpr StatutLiquidation kLiquidee = StatutLiquidation::Liquidee;
+constexpr StatutLiquidation kFerme = StatutLiquidation::DroitNonOuvert;
+
+/// L'active du cas P2, à la date d'effet demandée.
+Agent active_p2(Date effet, int jours, int derniere_annee, int trimestres_derniere, int jours_derniere_annee) {
+    return {.naissance = date(1968, 12, 15),
+            .effet = effet,
+            .cessation = {},
+            .jours = jours,
+            .jours_actifs = jours,
+            .traitement = Cents{(3'000'000 * jours_derniere_annee + 182) / 365},
+            .jours_derniere_annee = jours_derniere_annee,
+            .carriere = {{1987, 1990, 0, 4}, {1991, 1991, 1}, {1992, derniere_annee - 1, 4},
+                         {derniere_annee, derniere_annee, trimestres_derniere}}};
+}
+
+/// L'agent du cas 1 qui part le 1er janvier 2028, avec `rg` années au régime général.
+Agent agent_2028(int rg) {
+    return {.effet = date(2028, 1, 1),
+            .cessation = {},
+            .jours = 12'175,
+            .traitement = Cents{3'360'000},
+            .jours_derniere_annee = 365,
+            .carriere = {{1983, 1982 + rg, 0, 4}, {1994, 1994, 1}, {1995, 2027, 4}}};
+}
+
+/// Services pleins de 1983 à 2025, traitement annuel donné. Effet le 1er janvier 2027 et non le
+/// 1er septembre 2026, pour une dernière année pleine ; sans trimestre en 2026, ni surcote.
+Agent agent_170(int jours, int bonification, std::int64_t traitement, int eleves = 0) {
+    return {.effet = date(2027, 1, 1),
+            .cessation = {},
+            .jours = jours,
+            .bonification = bonification,
+            .eleves = eleves,
+            .traitement = Cents{traitement},
+            .jours_derniere_annee = 365,
+            .carriere = {{1983, 2025, 4}}};
+}
+
+}  // namespace
+
+TEMPLATE_TEST_CASE("Pension publique : P1, P2 et P11", "[fast][legislation]", CatalaBackend, NativeBackend) {
+    // Cas 1 : sédentaire. Le même, né le 2 décembre : ouverture au 2 septembre, un jour trop tard.
+    Agent ne_en_decembre;
+    ne_en_decembre.naissance = date(1963, 12, 2);
+    // Cas 2 : active, dès l'ouverture, puis sans décote. 6 208 jours actifs : sédentaire.
+    Agent seuil = active_p2(date(2026, 10, 1), 12'784, 2026, 3, 273);
+    seuil.jours_actifs = 6'208;
+    // Cas 3 : enfants nés en 1995 et 2008.
+    const Agent p11{.naissance = date(1964, 3, 10),
+                    .effet = date(2027, 1, 1),
+                    .cessation = {},
+                    .jours = 9'862,
+                    .bonification = 5,
+                    .majoration = 1,
+                    .eleves = 2,
+                    .traitement = Cents{3'000'000},
+                    .jours_derniere_annee = 365,
+                    .carriere = {{1990, 1999, 0, 4}, {2000, 2026, 4}}};
+    // 48 mois et 14 jours jusqu'à 62 ans : 17 trimestres.
+    Agent mois_entame = active_p2(date(2026, 12, 1), 12'845, 2026, 4, 334);
+    mois_entame.carriere.erase(mois_entame.carriere.begin());
+    const auto r = liquider<TestType>({Agent{}, ne_en_decembre, active_p2(date(2026, 10, 1), 12'784, 2026, 3, 273),
+                                       active_p2(date(2030, 4, 1), 14'062, 2030, 1, 90), seuil, p11, mois_entame});
+    CHECK(r[0] == Pension{kLiquidee, date(2026, 8, 20), 170, 128, 172, 0, 0, 158'118, 158'118, 0, 158'118});
+    CHECK(r[1].statut == kFerme);
+    CHECK(r[1].ouverture == date(2026, 9, 2));
+    CHECK(r[1].montant == 0);
+    CHECK(r[1].base == 0);
+    CHECK(r[1].sans_decote == 0);
+    CHECK(r[2] == Pension{kLiquidee, date(2026, 9, 15), 170, 140, 156, 14, 0, 127'390, 127'390, 0, 154'412});
+    CHECK(r[3] == Pension{kLiquidee, date(2026, 9, 15), 170, 154, 170, 0, 0, 169'853, 169'853, 0, 169'853});
+    CHECK(r[4].statut == kFerme);
+    CHECK(r[4].ouverture == date(2032, 9, 15));
+    CHECK(r[4].requise == 172);
+    CHECK(r[5] == Pension{kLiquidee, date(2026, 12, 10), 170, 113, 154, 16, 0, 99'706, 99'706, 0, 124'632});
+    CHECK(r[6].duree == 141);
+    CHECK(r[6].decote == 17);
+}
+
+TEMPLATE_TEST_CASE("Pension publique : surcote et surcote parentale", "[fast][legislation]", CatalaBackend,
+                   NativeBackend) {
+    // Cas 4 : cinq trimestres civils après 62 ans 9 mois ; bornés à trois par la durée. Un
+    // trimestre assimilé de plus dans une année pleine de services ne compte pas.
+    Agent bornee = agent_2028(10);
+    bornee.carriere.back() = {1995, 2026, 4};
+    bornee.carriere.push_back({2027, 2027, 4, 0, 1});
+    // Cas 5 : née en 1965, un enfant ; sans enfant ; enfant pris en charge par le régime général.
+    Agent mere{.naissance = date(1965, 5, 10),
+               .effet = date(2028, 6, 1),
+               .cessation = {},
+               .jours = 15'857,
+               .bonification = 4,
+               .eleves = 1,
+               .traitement = Cents{1'245'902},  // 152 jours sur 366 à 30 000 €
+               .jours_derniere_annee = 152,
+               .carriere = {{1985, 2027, 4}, {2028, 2028, 2}}};
+    Agent sans_enfant = mere;
+    sans_enfant.bonification = 0;
+    Agent enfant_rg = sans_enfant;
+    enfant_rg.enfants_rg = 4;
+    // Active née en 1974 : surcote parentale dès 63 ans, avant les 64 ans du droit commun.
+    const Agent active{.naissance = date(1974, 1, 15),
+                       .effet = date(2038, 1, 1),
+                       .cessation = {},
+                       .jours = 15'706,
+                       .jours_actifs = 15'706,
+                       .bonification = 1,
+                       .majoration = 1,
+                       .eleves = 1,
+                       .traitement = Cents{3'000'000},
+                       .jours_derniere_annee = 365,
+                       .carriere = {{1995, 2037, 4}}};
+    const auto r = liquider<TestType>({agent_2028(11), bornee, mere, sans_enfant, enfant_rg, active});
+    CHECK(r[0] == Pension{kLiquidee, date(2026, 8, 20), 170, 133, 177, 0, 5, 174'563, 164'294, 10'268, 164'294});
+    CHECK(r[1].duree == 173);
+    CHECK(r[1].surcote == 3);
+    CHECK(r[2].liquidables == 178);
+    CHECK(r[2].surcote == 3);
+    CHECK(r[2].montant == 199'082);
+    CHECK(r[3].surcote == 0);
+    CHECK(r[3].montant == 187'500);
+    CHECK(r[4].liquidables == 174);
+    CHECK(r[4].surcote == 3);
+    CHECK(r[5].ouverture == date(2033, 1, 15));
+    CHECK(r[5].duree == 174);
+    CHECK(r[5].surcote == 2);
+}
+
+TEMPLATE_TEST_CASE("Pension publique : décompte final, plafonds et enfants", "[fast][legislation]", CatalaBackend,
+                   NativeBackend) {
+    // Cas 6 : 45 jours calendaires de reste sont négligés, 46 comptent.
+    auto r = liquider<TestType>({agent_170(3'653, 0, 3'400'000), agent_170(3'698, 0, 3'400'000),
+                                 agent_170(3'699, 0, 3'400'000)});
+    CHECK(r[0].liquidables == 40);
+    CHECK(r[1].liquidables == 40);
+    CHECK(r[2].liquidables == 41);
+    // 75 % pour les services, 80 % avec les bonifications.
+    r = liquider<TestType>({agent_170(14'610, 16, 3'400'000), agent_170(14'610, 24, 3'400'000),
+                            agent_170(16'436, 0, 3'400'000), agent_170(16'436, 4, 3'400'000)});
+    CHECK(r[0].montant == 220'000);
+    CHECK(r[1].montant == 226'667);
+    CHECK(r[2].montant == 212'500);
+    CHECK(r[3].montant == 217'500);
+    // Vingt trimestres de décote au plus : 60 mois jusqu'à 62 ans.
+    r = liquider<TestType>({Agent{.effet = date(2020, 12, 1),
+                                  .cessation = {},
+                                  .jours = 7'305,
+                                  .jours_actifs = 7'305,
+                                  .traitement = Cents{3'400'000},
+                                  .jours_derniere_annee = 335,
+                                  .carriere = {{2000, 2019, 4}}}});
+    CHECK(r[0].decote == 20);
+    // Cas 7 : 0, 2, 3 et 5 enfants élevés ; pension majorée ramenée au traitement.
+    const auto p6 = [](int eleves) {
+        Agent a = agent_170(7'305, 0, 2'280'000, eleves);
+        a.carriere = {{1983, 2005, 0, 4}, {2006, 2025, 4}};
+        return a;
+    };
+    r = liquider<TestType>({p6(0), p6(2), p6(3), p6(5), agent_170(14'610, 24, 3'600'000, 8)});
+    CHECK(r[0].montant == 67'059);
+    CHECK(r[1].montant == 67'059);
+    CHECK(r[2].montant == 73'765);
+    CHECK(r[3].montant == 80'471);
+    CHECK(r[3].base == 67'059);
+    CHECK(r[4].montant == 300'000);
+    CHECK(r[4].base == 222'222);
+    CHECK(r[4].sans_decote == 240'000);
+}
+
+TEMPLATE_TEST_CASE("Pension publique : barème de la génération et de la date d'effet", "[fast][legislation]",
+                   CatalaBackend, NativeBackend) {
+    // Né le 20/11/1963 : 62 ans 9 mois et 170 trimestres dans les deux rédactions. Né le
+    // 10/5/1965 : 63 ans 3 mois et 172 avant le 1er septembre 2026, 63 ans et 171 après.
+    const auto ne_1965 = [](Date effet) {
+        Agent a;
+        a.naissance = date(1965, 5, 10);
+        a.effet = effet;
+        return a;
+    };
+    // Actifs d'avant 1961 et sédentaires d'avant 1958 : première ligne (EAD-011).
+    const auto ancien = [](Date naissance, int actifs) {
+        Agent a;
+        a.naissance = naissance;
+        a.jours_actifs = actifs;
+        return a;
+    };
+    const auto r = liquider<TestType>({ne_1965(date(2026, 8, 1)), ne_1965(date(2026, 9, 1)),
+                                       ancien(date(1955, 6, 15), 0), ancien(date(1959, 6, 15), 11'688)});
+    CHECK(r[0].ouverture == date(2028, 8, 10));
+    CHECK(r[0].requise == 172);
+    CHECK(r[1].ouverture == date(2028, 5, 10));
+    CHECK(r[1].requise == 171);
+    CHECK(r[2].ouverture == date(2017, 6, 15));
+    CHECK(r[2].requise == 167);
+    CHECK(r[3].ouverture == date(2016, 6, 15));
+    CHECK(r[3].requise == 167);
+}
+
+TEMPLATE_TEST_CASE("Pension publique : traitement revalorisé après une radiation anticipée", "[fast][legislation]",
+                   CatalaBackend, NativeBackend) {
+    // Agent P6 du cas 7, traitement annuel de 22 800 € ; table 2027 : 1,05.
+    const auto p6 = [](Date cessation, Date effet, std::int64_t traitement, int jours_derniere_annee) {
+        Agent a = agent_170(7'305, 0, traitement);
+        a.carriere = {{1983, 2005, 0, 4}, {2006, 2025, 4}};
+        a.cessation = cessation;
+        a.effet = effet;
+        a.jours_derniere_annee = jours_derniere_annee;
+        return a;
+    };
+    const auto r = liquider<TestType>({
+        // Cessation le 31/12/2025, effet le 1/1/2027 : 670,588 × 1,05 = 704,12 €.
+        p6(date(2026, 1, 1), date(2027, 1, 1), 2'280'000, 365),
+        // Cessation le 31/12/2026, effet le lendemain : la pension suit les services.
+        p6(date(2027, 1, 1), date(2027, 1, 1), 2'280'000, 365),
+        // Cessation le 15/12/2026, effet au premier jour du mois suivant : pas davantage.
+        // 348 jours de services en 2026 : 22 800 × 348 / 365 = 21 738,08 €.
+        p6(date(2026, 12, 15), date(2027, 1, 1), 2'173'808, 348),
+        // Cessation le 30/11/2026, effet un mois plus tard : revalorisé au 1er janvier.
+        // 334 jours : 22 800 × 334 / 365 = 20 863,56 €.
+        p6(date(2026, 12, 1), date(2027, 1, 1), 2'086'356, 334),
+        // Cessation et effet la même année : aucun 1er janvier entre les deux. 90 jours :
+        // 22 800 × 90 / 365 = 5 621,92 €.
+        p6(date(2026, 4, 1), date(2026, 9, 1), 562'192, 90),
+    });
+    CHECK(r[0].montant == 70'412);
+    CHECK(r[1].montant == 67'059);
+    CHECK(r[2].montant == 67'059);
+    CHECK(r[3].montant == 70'412);
+    CHECK(r[4].montant == 67'059);
+}
+
+TEMPLATE_TEST_CASE("Pension publique : réforme de l'âge légal et de la durée requise", "[fast][legislation]",
+                   CatalaBackend, NativeBackend) {
+    // L. 24 et L. 13 CPCMR renvoient à L. 161-17-2 et L. 161-17-3 CSS.
+    const std::vector<Agent> agents{agent_2028(11), active_p2(date(2026, 10, 1), 12'784, 2026, 3, 273)};
+    ReformeRg age;
+    age.decalage_age_ouverture_droits = months{6};
+    auto r = liquider<TestType>(agents, age);
+    // Ouverture au 20/2/2027 : trois trimestres civils entiers en 2027, au lieu de cinq.
+    CHECK(r[0].ouverture == date(2027, 2, 20));
+    CHECK(r[0].surcote == 3);
+    CHECK(r[1].statut == kFerme);
+    CHECK(r[1].ouverture == date(2027, 3, 15));
+    // Le champ de la réforme écarte l'agent de 1963, puis tous les effets antérieurs à 2028.
+    age.decalage_aod_nes_a_partir_du = date(1964, 1, 1);
+    r = liquider<TestType>(agents, age);
+    CHECK(r[0].ouverture == date(2026, 8, 20));
+    CHECK(r[0].surcote == 5);
+    CHECK(r[1].statut == kFerme);
+    age.decalage_aod_effet_a_partir_du = date(2028, 1, 1);
+    CHECK(liquider<TestType>(agents, age)[1].statut == kLiquidee);
+
+    ReformeRg duree;
+    duree.decalage_duree_requise = Trimestres{2};
+    r = liquider<TestType>(agents, duree);
+    CHECK(r[0].requise == 172);
+    CHECK(r[1].requise == 172);
+    // 16 trimestres manquants, 17 jusqu'à 62 ans ; 30 000 × 75 % × 140/172 × 0,80 / 12.
+    CHECK(r[1].decote == 16);
+    CHECK(r[1].montant == 122'093);
+
+    // Les leviers propres au régime général ne changent rien.
+    ReformeRg rg;
+    rg.age_annulation_decote = months{65 * 12};
+    rg.taux_surcote_par_trimestre = Taux{2'000};
+    rg.coefficient_minoration_par_trimestre = Taux{500};
+    rg.taux_majoration_enfants = Taux{20'000};
+    CHECK(liquider<TestType>(agents, rg) == liquider<TestType>(agents));
+}
+
+TEMPLATE_TEST_CASE("Pension publique : erreurs", "[fast][legislation]", CatalaBackend, NativeBackend) {
+    Agent milieu_de_mois;
+    milieu_de_mois.effet = date(2026, 9, 2);
+    // Effet de 2027 : la table commence aux salaires de 2020.
+    Agent sans_coefficient;
+    sans_coefficient.effet = date(2027, 1, 1);
+    sans_coefficient.cessation = date(2020, 1, 1);
+    Agent sans_table = sans_coefficient;
+    sans_table.effet = date(2035, 1, 1);
+    Agent sans_services;  // traitement d'une année pleine indéfini
+    sans_services.jours_derniere_annee = 0;
+    Agent trop_de_jours;
+    trop_de_jours.jours_derniere_annee = 366;
+    Lot lot{{Agent{}, milieu_de_mois, sans_coefficient, sans_table, sans_services, trop_de_jours, Agent{}}};
+    const TestType backend{baremes()};
+    const BatchResult r = backend.liquidation_fp(lot.in(), lot.out());
+    REQUIRE_FALSE(r.has_value());
+    CHECK(r.error() == std::vector<LegislationFailure>{{PersonId{1}, LegislationError::AssertionFailed},
+                                                       {PersonId{2}, LegislationError::MissingBareme},
+                                                       {PersonId{3}, LegislationError::MissingBareme},
+                                                       {PersonId{4}, LegislationError::DivisionByZero},
+                                                       {PersonId{5}, LegislationError::AssertionFailed}});
+    // Les autres lignes sont calculées.
+    CHECK(lot.pension(0).montant == 158'118);
+    CHECK(lot.pension(6).montant == 158'118);
+
+    // Une colonne trop courte fait échouer le lot entier.
+    LiquidationFpIn in = lot.in();
+    in.jours_services_actifs = in.jours_services_actifs.first(2);
+    const BatchResult taille = backend.liquidation_fp(in, lot.out());
+    REQUIRE_FALSE(taille.has_value());
+    CHECK(taille.error() ==
+          std::vector<LegislationFailure>{{PersonId::invalid(), LegislationError::SizeMismatch}});
+}
+
+TEST_CASE("Barèmes projetés : la fonction publique garde le droit en vigueur", "[fast][legislation]") {
+    const macro::HypothesesMacro h{Year{2020}, {macro::Palier{Year{2021}, Taux{2'000}, Taux{1'000}}}};
+    const macro::IndicesMacro indices{h, Year{2017}, Year{2041}};
+    const auto projetes = baremes_depuis_hypotheses(baremes(), indices, Year{2018}, Year{2040});
+    REQUIRE(projetes.has_value());
+    for (const Date naissance : {date(1950, 1, 1), date(1963, 11, 20), date(1968, 12, 15), date(1990, 1, 1)}) {
+        for (const Date effet : {date(2021, 1, 1), date(2025, 6, 1), date(2039, 1, 1)}) {
+            for (const CategorieFp c : {CategorieFp::Sedentaire, CategorieFp::Active}) {
+                CHECK(parametres_fp(projetes->fonction_publique, c, naissance, effet) ==
+                      parametres_fp(baremes().fonction_publique, c, naissance, effet));
+            }
+        }
+    }
+}

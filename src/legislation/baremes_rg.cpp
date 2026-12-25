@@ -1,5 +1,7 @@
 #include "microsim/legislation/baremes_rg.hpp"
 
+#include "microsim/legislation/baremes_fp.hpp"
+
 #include "baremes_csv.hpp"
 
 #include <algorithm>
@@ -221,6 +223,10 @@ std::expected<BaremesRg, BaremeLoadError> charger_baremes_rg(const std::filesyst
     if (!aspa) {
         return std::unexpected(aspa.error());
     }
+    auto fonction_publique = charger_parametres_fp(dossier / "fp_ages_durees.csv");
+    if (!fonction_publique) {
+        return std::unexpected(fonction_publique.error());
+    }
     return BaremesRg{std::move(*annuel),
                      std::move(*coefficients),
                      {},
@@ -231,7 +237,8 @@ std::expected<BaremesRg, BaremeLoadError> charger_baremes_rg(const std::filesyst
                      std::move(*plafond_enfants),
                      std::move(*minimum_contributif),
                      std::move(*plafond_minimum),
-                     std::move(*aspa)};
+                     std::move(*aspa),
+                     std::move(*fonction_publique)};
 }
 
 std::optional<Coefficient> BaremesRg::revalorisation(Year annee) const noexcept {
@@ -343,6 +350,8 @@ std::expected<BaremesRg, BaremeLoadError> baremes_depuis_hypotheses(const Bareme
         out.aspa.push_back(AspaDatee{un_janvier(t), macro::en_euros_courants(aspa->seul, prix),
                                      macro::en_euros_courants(aspa->couple, prix)});
     }
+    // Fonction publique : le droit en vigueur ne change plus après la dernière génération.
+    out.fonction_publique = publies.fonction_publique;
     // Valeur d'achat du point : elle suit le salaire moyen de l'année précédente. Les
     // évolutions se composent sans arrondi ; seule la valeur de chaque année est arrondie.
     double evolution = indices.salaire(premiere - years{1});

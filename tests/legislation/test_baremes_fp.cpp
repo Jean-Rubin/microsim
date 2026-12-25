@@ -120,9 +120,12 @@ TEST_CASE("Barèmes FP : âges et durée d'un actif, avant et après la suspensi
         CHECK(active(date(1964, 1, 1), effet) == parametres(ans(57), 168, ans(62), ans(62)));
     }
 
-    // Une génération sans ligne n'est pas extrapolée.
-    CHECK_FALSE(parametres_fp(baremes().parametres, CategorieFp::Active, date(1960, 12, 31), apres).has_value());
-    CHECK_FALSE(parametres_fp(baremes().parametres, CategorieFp::Sedentaire, date(1957, 12, 31), apres).has_value());
+    // Une génération antérieure à la première ligne reçoit cette ligne (EAD-011).
+    CHECK(active(date(1960, 12, 31), apres) == active(date(1961, 1, 1), apres));
+    CHECK(parametres_fp(baremes().parametres, CategorieFp::Sedentaire, date(1957, 12, 31), apres) ==
+          parametres_fp(baremes().parametres, CategorieFp::Sedentaire, date(1958, 1, 1), apres));
+    // Sans aucune ligne, rien n'est inventé.
+    CHECK_FALSE(parametres_fp({}, CategorieFp::Active, date(1961, 1, 1), apres).has_value());
 }
 
 TEST_CASE("Barèmes FP : minimum garanti et point d'indice", "[fast][legislation]") {

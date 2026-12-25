@@ -108,6 +108,7 @@ struct BackendStats {
     FamilyStats acquisition_aa;  ///< points Agirc-Arrco
     FamilyStats acquisition_fp;  ///< services de la fonction publique
     FamilyStats coordination_fp;  ///< droit, rétablissement et enfants, fonction publique et régime général
+    FamilyStats liquidation_fp;
     FamilyStats liquidation_aa;
     FamilyStats service_aa;
     FamilyStats minimum;
@@ -120,7 +121,7 @@ struct BackendStats {
 
     [[nodiscard]] double seconds() const noexcept {
         return acquisition.seconds() + acquisition_aa.seconds() + acquisition_fp.seconds() +
-               coordination_fp.seconds() + liquidation_aa.seconds() + service_aa.seconds() +
+               coordination_fp.seconds() + liquidation_fp.seconds() + liquidation_aa.seconds() + service_aa.seconds() +
                minimum.seconds() + reversion_aa.seconds() + aspa.seconds() + enfants.seconds() + liquidation.seconds() +
                reversion.seconds() + service.seconds();
     }
@@ -175,6 +176,13 @@ public:
         stats_.coordination_fp.debut();
         auto r = backend_->enfants_fp(in, out);
         stats_.coordination_fp.fin(in.person.size());
+        return r;
+    }
+    [[nodiscard]] legislation::BatchResult liquidation_fp(const legislation::LiquidationFpIn& in,
+                                                          const legislation::LiquidationFpOut& out) const {
+        stats_.liquidation_fp.debut();
+        auto r = backend_->liquidation_fp(in, out);
+        stats_.liquidation_fp.fin(in.person.size());
         return r;
     }
     [[nodiscard]] legislation::BatchResult liquidation_agirc_arrco(
@@ -325,6 +333,11 @@ public:
     [[nodiscard]] legislation::BatchResult enfants_fp(const legislation::EnfantsFpIn& in,
                                                       const legislation::EnfantsFpOut& out) const {
         return backend_->enfants_fp(in, out);
+    }
+    /// Idem.
+    [[nodiscard]] legislation::BatchResult liquidation_fp(const legislation::LiquidationFpIn& in,
+                                                          const legislation::LiquidationFpOut& out) const {
+        return backend_->liquidation_fp(in, out);
     }
     /// Idem.
     [[nodiscard]] legislation::BatchResult liquidation_agirc_arrco(

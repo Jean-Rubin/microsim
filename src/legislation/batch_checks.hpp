@@ -50,6 +50,20 @@ namespace microsim::legislation::detail {
            out.pension_base.size() == n && out.montant_surcote.size() == n && out.pension_base_taux_plein.size() == n;
 }
 
+[[nodiscard]] inline bool liquidation_fp_valide(const LiquidationFpIn& in, const LiquidationFpOut& out) {
+    const std::size_t n = in.person.size();
+    return in.date_naissance.size() == n && in.date_effet.size() == n && in.date_cessation.size() == n &&
+           in.jours_services.size() == n && in.jours_services_actifs.size() == n &&
+           in.trimestres_bonification.size() == n && in.trimestres_majoration.size() == n &&
+           in.trimestres_enfants_rg.size() == n && in.nombre_enfants_eleves.size() == n &&
+           in.traitement_derniere_annee.size() == n && in.jours_derniere_annee.size() == n &&
+           carriere_valide(in.carriere, n) && out.statut.size() == n && out.date_ouverture_droits.size() == n &&
+           out.duree_requise.size() == n && out.trimestres_liquidables.size() == n &&
+           out.duree_assurance.size() == n && out.trimestres_decote.size() == n &&
+           out.trimestres_surcote.size() == n && out.pension_mensuelle.size() == n && out.pension_base.size() == n &&
+           out.montant_surcote.size() == n && out.pension_base_sans_decote.size() == n;
+}
+
 /// Échec de tout le lot : SizeMismatch une seule fois (personne invalide), une
 /// autre erreur pour chaque personne.
 [[nodiscard]] inline BatchResult whole_batch_failure(LegislationError e, std::span<const PersonId> person) {

@@ -78,6 +78,7 @@ add_library(microsim_legislation STATIC
   src/legislation/catala_agirc_arrco.cpp
   src/legislation/catala_fonction_publique.cpp
   src/legislation/catala_coordination.cpp
+  src/legislation/catala_liquidation_fp.cpp
   src/legislation/native_agirc_arrco.cpp
   src/legislation/native_aspa.cpp
   src/legislation/catala_minimum.cpp

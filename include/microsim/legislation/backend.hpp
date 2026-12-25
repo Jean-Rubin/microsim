@@ -9,7 +9,7 @@
 // Ajouts de J2 : trimestres pour enfants (tâche 6), réversion (tâche 8).
 // Ajouts de J3 : points Agirc-Arrco (tâche 5), leur liquidation et leur service
 // (tâche 6). Ajouts de J4 : services de la fonction publique (tâche 3), leur coordination
-// avec le régime général (tâche 5).
+// avec le régime général (tâche 5), leur liquidation (tâche 6).
 
 #include "microsim/population/enums.hpp"
 #include "microsim/types.hpp"
@@ -288,6 +288,47 @@ struct LiquidationRgOut {
     std::span<Cents> pension_base_taux_plein;  ///< pension_base sans décote (R. 353-6)
 };
 
+// --- Fonction publique : liquidation -------------------------------------------------
+
+/// Une ligne par personne qui a droit à une pension publique (droit_pension_fp), à une date
+/// d'effet (J4, tâche 6). Même règle au SRE et à la CNRACL. Une date d'effet antérieure à
+/// l'ouverture du droit donne DroitNonOuvert, comme au régime général.
+struct LiquidationFpIn {
+    std::span<const PersonId> person;
+    std::span<const Date> date_naissance;
+    std::span<const Date> date_effet;      ///< 1er jour d'un mois
+    std::span<const Date> date_cessation;  ///< premier jour sans service, au plus tard la date d'effet
+    std::span<const Jours> jours_services;         ///< toute la carrière, jours calendaires
+    std::span<const Jours> jours_services_actifs;  ///< dont la catégorie active
+    // Au titre des enfants : sorties de enfants_fp, et enfants élevés nés avant l'effet.
+    std::span<const Trimestres> trimestres_bonification;
+    std::span<const Trimestres> trimestres_majoration;
+    std::span<const Trimestres> trimestres_enfants_rg;
+    std::span<const NombreEnfants> nombre_enfants_eleves;
+    /// Dernière année civile de services, celle de la veille de la cessation : traitement
+    /// perçu, sans les primes, et jours de services.
+    std::span<const Cents> traitement_derniere_annee;
+    std::span<const Jours> jours_derniere_annee;
+    /// Durée d'assurance par année : le régime général, et les services publics dans
+    /// `trimestres_autres_regimes`. Les salaires ne sont pas lus.
+    CarriereRg carriere;
+};
+
+struct LiquidationFpOut {
+    std::span<StatutLiquidation> statut;
+    std::span<Date> date_ouverture_droits;
+    std::span<Trimestres> duree_requise;
+    std::span<Trimestres> trimestres_liquidables;  ///< services et bonifications
+    std::span<Trimestres> duree_assurance;         ///< tous régimes : décote et surcote
+    std::span<Trimestres> trimestres_decote;
+    std::span<Trimestres> trimestres_surcote;
+    std::span<Cents> pension_mensuelle;  ///< 0 si le droit n'est pas ouvert, comme les suivants
+    // Montants mensuels conservés pour la réversion.
+    std::span<Cents> pension_base;              ///< sans surcote ni majoration pour enfants
+    std::span<Cents> montant_surcote;
+    std::span<Cents> pension_base_sans_decote;  ///< L. 14, I : assuré mort sans pension
+};
+
 // --- Régime général : réversion ------------------------------------------------
 
 /// À qui se rapporte un mariage du défunt.
@@ -398,7 +439,9 @@ struct ServiceRgOut {
 enum class PlafondRessources : std::uint8_t { Applique, Supprime };
 
 /// Leviers de réforme paramétrique du régime général (SPEC.md § 7.5). Absent, un
-/// levier laisse la valeur du droit en vigueur ; présent, il la remplace.
+/// levier laisse la valeur du droit en vigueur ; présent, il la remplace. Les décalages de
+/// l'âge d'ouverture et de la durée requise modifient L. 161-17-2 et L. 161-17-3 CSS,
+/// auxquels renvoie le code des pensions : ils valent aussi pour les fonctionnaires.
 struct ReformeRg {
     // Acquisition.
     std::optional<std::chrono::hours> heures_smic_par_trimestre;  ///< 150 h (R. 351-9)
@@ -560,7 +603,7 @@ concept LegislationBackend =
              const MinimumRgIn& min_in, const MinimumRgOut& min_out, const EnfantsRgIn& enf_in,
              const EnfantsRgOut& enf_out, const ReversionAgircArrcoIn& raa_in,
              const ReversionAgircArrcoOut& raa_out, const AspaIn& aspa_in, const AspaOut& aspa_out,
-             const LiquidationRgIn& liq_in,
+             const LiquidationFpIn& lfp_in, const LiquidationFpOut& lfp_out, const LiquidationRgIn& liq_in,
              const LiquidationRgOut& liq_out, const ReversionRgIn& rev_in, const ReversionRgOut& rev_out,
              const ServiceRgIn& srv_in, const ServiceRgOut& srv_out) {
         { b.acquisition_rg(annee, acq_in, acq_out) } -> std::same_as<BatchResult>;
@@ -569,6 +612,7 @@ concept LegislationBackend =
         { b.droit_pension_fp(dfp_in, dfp_out) } -> std::same_as<BatchResult>;
         { b.retablissement_rg(ret_in, ret_out) } -> std::same_as<BatchResult>;
         { b.enfants_fp(efp_in, efp_out) } -> std::same_as<BatchResult>;
+        { b.liquidation_fp(lfp_in, lfp_out) } -> std::same_as<BatchResult>;
         { b.liquidation_agirc_arrco(laa_in, laa_out) } -> std::same_as<BatchResult>;
         { b.service_agirc_arrco(annee, saa_in, saa_out) } -> std::same_as<BatchResult>;
         { b.minimum_rg(min_in, min_out) } -> std::same_as<BatchResult>;
@@ -608,6 +652,9 @@ public:
           }},
           enfants_fp_{[](const void* b, const EnfantsFpIn& in, const EnfantsFpOut& out) {
               return static_cast<const B*>(b)->enfants_fp(in, out);
+          }},
+          liquidation_fp_{[](const void* b, const LiquidationFpIn& in, const LiquidationFpOut& out) {
+              return static_cast<const B*>(b)->liquidation_fp(in, out);
           }},
           liquidation_aa_{[](const void* b, const LiquidationAgircArrcoIn& in, const LiquidationAgircArrcoOut& out) {
               return static_cast<const B*>(b)->liquidation_agirc_arrco(in, out);
@@ -657,6 +704,9 @@ public:
     [[nodiscard]] BatchResult enfants_fp(const EnfantsFpIn& in, const EnfantsFpOut& out) const {
         return enfants_fp_(backend_, in, out);
     }
+    [[nodiscard]] BatchResult liquidation_fp(const LiquidationFpIn& in, const LiquidationFpOut& out) const {
+        return liquidation_fp_(backend_, in, out);
+    }
     [[nodiscard]] BatchResult liquidation_agirc_arrco(const LiquidationAgircArrcoIn& in,
                                                       const LiquidationAgircArrcoOut& out) const {
         return liquidation_aa_(backend_, in, out);
@@ -694,6 +744,7 @@ private:
     BatchResult (*droit_fp_)(const void*, const DroitPensionFpIn&, const DroitPensionFpOut&);
     BatchResult (*retablissement_)(const void*, const RetablissementRgIn&, const RetablissementRgOut&);
     BatchResult (*enfants_fp_)(const void*, const EnfantsFpIn&, const EnfantsFpOut&);
+    BatchResult (*liquidation_fp_)(const void*, const LiquidationFpIn&, const LiquidationFpOut&);
     BatchResult (*liquidation_aa_)(const void*, const LiquidationAgircArrcoIn&, const LiquidationAgircArrcoOut&);
     BatchResult (*service_aa_)(const void*, Year, const ServiceAgircArrcoIn&, const ServiceAgircArrcoOut&);
     BatchResult (*minimum_)(const void*, const MinimumRgIn&, const MinimumRgOut&);

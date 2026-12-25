@@ -41,6 +41,11 @@ public:
     [[nodiscard]] BatchResult droit_pension_fp(const DroitPensionFpIn& in, const DroitPensionFpOut& out) const;
     [[nodiscard]] BatchResult retablissement_rg(const RetablissementRgIn& in, const RetablissementRgOut& out) const;
     [[nodiscard]] BatchResult enfants_fp(const EnfantsFpIn& in, const EnfantsFpOut& out) const;
+    /// Pension publique à la date d'effet de chaque ligne, avec le barème de sa génération
+    /// (catala_liquidation_fp.cpp). Si la pension ne suit pas la cessation des services, le
+    /// traitement est revalorisé avec la table de coefficients de la date d'effet ; année ou
+    /// table absente : MissingBareme pour cette personne.
+    [[nodiscard]] BatchResult liquidation_fp(const LiquidationFpIn& in, const LiquidationFpOut& out) const;
 
     /// Valeur d'achat du point de l'année `annee`, levier de réforme compris ; calculée une
     /// fois par lot d'acquisition. Valeur absente des barèmes : MissingBareme.

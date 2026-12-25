@@ -4,7 +4,8 @@
 // Chargés depuis legislation/baremes/*.csv, et params/fonction_publique.csv pour les parts des
 // versants. Règles, sources et projection : docs/sources-J4.md, § 2 à 4 et 7.
 // Les parts des versants et des primes servent à l'acquisition (fonction_publique.hpp, J4,
-// tâche 3). Aucun module ne lit encore les barèmes légaux : les tâches 4 à 8 les branchent.
+// tâche 3) ; les âges et durées, à la liquidation (tâche 6), qui les lit dans BaremesRg. Les
+// autres barèmes ne servent pas encore : tâches 7 et 8.
 
 #include "microsim/legislation/baremes_rg.hpp"
 #include "microsim/types.hpp"
@@ -18,30 +19,6 @@
 #include <vector>
 
 namespace microsim::legislation {
-
-/// Catégorie de l'emploi public. Les super-actifs et les militaires sont hors champ.
-enum class CategorieFp : std::uint8_t { Sedentaire, Active };
-
-/// Paramètres d'une génération. L'âge de surcote est celui à partir duquel un trimestre peut
-/// ouvrir droit à la majoration (L. 14, III CPCMR) ; pour un actif, c'est l'âge d'ouverture
-/// augmenté de cinq ans (décret n° 2023-435, art. 13, II, D).
-struct ParametresFp {
-    std::chrono::months age_ouverture;
-    Trimestres duree_requise;
-    std::chrono::months age_annulation_decote;
-    std::chrono::months age_surcote;
-
-    friend bool operator==(const ParametresFp&, const ParametresFp&) = default;
-};
-
-/// Paramètres des pensions prenant effet à compter de `effet_debut`, pour les agents nés à
-/// partir de `ne_a_partir_du`, jusqu'à la ligne suivante de la même catégorie.
-struct LigneParametresFp {
-    CategorieFp categorie;
-    Date effet_debut;
-    Date ne_a_partir_du;
-    ParametresFp parametres;
-};
 
 /// Valeurs du point de la RAFP en vigueur à compter de `effet`, jusqu'à la ligne suivante.
 struct ValeursRafpDatees {
@@ -68,12 +45,6 @@ struct BaremesFp {
     std::vector<CoefficientAge> rafp_capital_conjoint;  ///< conversion d'une réversion
 };
 
-/// Paramètres d'un agent. Avant la première rédaction du barème, la première s'applique : les
-/// générations qui pouvaient alors partir y gardent leur barème antérieur. Absent pour une
-/// génération antérieure à la première ligne de la catégorie.
-[[nodiscard]] std::optional<ParametresFp> parametres_fp(std::span<const LigneParametresFp> lignes,
-                                                        CategorieFp categorie, Date naissance, Date effet) noexcept;
-
 /// Valeurs en vigueur à la date `d` ; absentes avant la première ligne.
 [[nodiscard]] std::optional<ValeursRafpDatees> valeurs_rafp_en_vigueur(std::span<const ValeursRafpDatees> serie,
                                                                        Date d) noexcept;
@@ -86,6 +57,10 @@ struct BaremesFp {
 /// encadrent `age`, puis arrondi au centième le plus proche, comme l'ERAFP. Mêmes bornes que
 /// majoration_rafp. `table` non vide.
 [[nodiscard]] Coefficient conversion_rafp(std::span<const CoefficientAge> table, std::chrono::months age) noexcept;
+
+/// Charge les seuls âges et durées (fp_ages_durees.csv), que charger_baremes_rg lit aussi.
+[[nodiscard]] std::expected<std::vector<LigneParametresFp>, BaremeLoadError> charger_parametres_fp(
+    const std::filesystem::path& fichier);
 
 /// Charge fp_ages_durees.csv, minimum_garanti.csv, point_indice.csv, rafp_valeurs_point.csv et
 /// rafp_coefficients.csv depuis `dossier`.

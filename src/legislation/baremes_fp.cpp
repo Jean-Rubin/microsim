@@ -45,43 +45,6 @@ std::expected<void, BaremeLoadError> parcourir(const std::filesystem::path& fich
 
 using Champs = std::vector<std::string_view>;
 
-std::expected<std::vector<LigneParametresFp>, BaremeLoadError> charger_parametres(
-    const std::filesystem::path& fichier) {
-    std::vector<LigneParametresFp> out;
-    // categorie;effet_debut;ne_a_partir_du;age_ouverture;duree;age_annulation;age_surcote;source
-    const auto lu = parcourir(fichier, 8, [&out](const Champs& c) -> std::string {
-        const bool active = c[0] == "active";
-        const auto effet = parse_date(c[1]);
-        const auto naissance = parse_date(c[2]);
-        const auto ouverture = parse_int<int>(c[3]);
-        const auto duree = parse_int<Trimestres::rep>(c[4]);
-        const auto annulation = parse_int<int>(c[5]);
-        const auto surcote = parse_int<int>(c[6]);
-        if ((!active && c[0] != "sedentaire") || !effet || !naissance || !ouverture || !duree || !annulation ||
-            !surcote || *ouverture <= 0 || *duree <= 0) {
-            return "valeur invalide";
-        }
-        if (*annulation < *ouverture || *surcote < *ouverture) {
-            return "âge d'annulation ou de surcote inférieur à l'âge d'ouverture";
-        }
-        const LigneParametresFp ligne{
-            active ? CategorieFp::Active : CategorieFp::Sedentaire, *effet, *naissance,
-            ParametresFp{months{*ouverture}, Trimestres{*duree}, months{*annulation}, months{*surcote}}};
-        const auto cle = [](const LigneParametresFp& l) {
-            return std::tuple{l.categorie, l.effet_debut, l.ne_a_partir_du};
-        };
-        if (!out.empty() && cle(ligne) <= cle(out.back())) {
-            return "lignes non croissantes (catégorie, date d'effet, naissance)";
-        }
-        out.push_back(ligne);
-        return {};
-    });
-    if (!lu) {
-        return std::unexpected(lu.error());
-    }
-    return out;
-}
-
 std::expected<std::vector<ValeursRafpDatees>, BaremeLoadError> charger_valeurs_rafp(
     const std::filesystem::path& fichier) {
     std::vector<ValeursRafpDatees> out;
@@ -144,6 +107,43 @@ Taux rapport(std::int64_t a, std::int64_t b) noexcept {
 
 }  // namespace
 
+std::expected<std::vector<LigneParametresFp>, BaremeLoadError> charger_parametres_fp(
+    const std::filesystem::path& fichier) {
+    std::vector<LigneParametresFp> out;
+    // categorie;effet_debut;ne_a_partir_du;age_ouverture;duree;age_annulation;age_surcote;source
+    const auto lu = parcourir(fichier, 8, [&out](const Champs& c) -> std::string {
+        const bool active = c[0] == "active";
+        const auto effet = parse_date(c[1]);
+        const auto naissance = parse_date(c[2]);
+        const auto ouverture = parse_int<int>(c[3]);
+        const auto duree = parse_int<Trimestres::rep>(c[4]);
+        const auto annulation = parse_int<int>(c[5]);
+        const auto surcote = parse_int<int>(c[6]);
+        if ((!active && c[0] != "sedentaire") || !effet || !naissance || !ouverture || !duree || !annulation ||
+            !surcote || *ouverture <= 0 || *duree <= 0) {
+            return "valeur invalide";
+        }
+        if (*annulation < *ouverture || *surcote < *ouverture) {
+            return "âge d'annulation ou de surcote inférieur à l'âge d'ouverture";
+        }
+        const LigneParametresFp ligne{
+            active ? CategorieFp::Active : CategorieFp::Sedentaire, *effet, *naissance,
+            ParametresFp{months{*ouverture}, Trimestres{*duree}, months{*annulation}, months{*surcote}}};
+        const auto cle = [](const LigneParametresFp& l) {
+            return std::tuple{l.categorie, l.effet_debut, l.ne_a_partir_du};
+        };
+        if (!out.empty() && cle(ligne) <= cle(out.back())) {
+            return "lignes non croissantes (catégorie, date d'effet, naissance)";
+        }
+        out.push_back(ligne);
+        return {};
+    });
+    if (!lu) {
+        return std::unexpected(lu.error());
+    }
+    return out;
+}
+
 std::optional<ParametresFp> parametres_fp(std::span<const LigneParametresFp> lignes, CategorieFp categorie,
                                           Date naissance, Date effet) noexcept {
     const auto de_categorie = std::ranges::equal_range(lignes, categorie, {}, &LigneParametresFp::categorie);
@@ -155,7 +155,7 @@ std::optional<ParametresFp> parametres_fp(std::span<const LigneParametresFp> lig
         apres == de_categorie.begin() ? de_categorie.front().effet_debut : std::prev(apres)->effet_debut;
     const auto generations = std::ranges::equal_range(de_categorie, redaction, {}, &LigneParametresFp::effet_debut);
     const auto it = std::ranges::upper_bound(generations, naissance, {}, &LigneParametresFp::ne_a_partir_du);
-    return it == generations.begin() ? std::nullopt : std::optional{std::prev(it)->parametres};
+    return (it == generations.begin() ? it : std::prev(it))->parametres;
 }
 
 std::optional<ValeursRafpDatees> valeurs_rafp_en_vigueur(std::span<const ValeursRafpDatees> serie, Date d) noexcept {
@@ -188,7 +188,7 @@ Coefficient conversion_rafp(std::span<const CoefficientAge> table, months age) n
 
 std::expected<BaremesFp, BaremeLoadError> charger_baremes_fp(const std::filesystem::path& dossier) {
     BaremesFp b;
-    auto parametres = charger_parametres(dossier / "fp_ages_durees.csv");
+    auto parametres = charger_parametres_fp(dossier / "fp_ages_durees.csv");
     if (!parametres) {
         return std::unexpected(parametres.error());
     }

@@ -1,0 +1,514 @@
+# Fonction publique : liquidation de la pension de droit propre
+
+> Module Fp_liquidation
+
+Ce module calcule la pension mensuelle d'un fonctionnaire, au service des retraites
+de l'État (SRE) comme à la CNRACL, à une date d'effet donnée (tâche 6 de
+`docs/plan-J4.md`). Il s'applique à qui a droit à une pension publique
+(`Fp_coordination.DroitAPension`) :
+
+  pension = traitement × pourcentage de liquidation × (1 − décote ou + surcote)
+  × (1 + majoration pour enfants)
+
+« CPCMR » désigne le code des pensions civiles et militaires de retraite ; « CSS »,
+le code de la sécurité sociale ; « décret CNRACL », le décret n° 2003-1306 du
+26 décembre 2003. Textes lus dans la base LEGI (`docs/sources-J4.md`, § 2 et 6). Les
+deux régimes ont les mêmes règles.
+
+Les âges et la durée requise de la génération sont des **données**, une ligne par
+catégorie (`legislation/baremes/fp_ages_durees.csv`). Le coefficient de revalorisation
+du traitement aussi. Le droit qui les applique est ici.
+
+Hors champ, au registre `docs/ecarts-au-droit.md` : carrière longue (EAD-005),
+invalidité, handicap et limite d'âge (EAD-006), super-actifs et militaires. Le minimum
+garanti est calculé à part (tâche 8). Simplifications de cette règle : EAD-010 pour la
+surcote, EAD-011 pour les générations anciennes, EAD-041 à EAD-043.
+
+```catala-metadata
+# Barème d'une génération, pour une catégorie d'emploi.
+déclaration structure ParametresAgent:
+  donnée age_ouverture_droits contenu durée
+  donnée duree_requise contenu entier
+  donnée age_annulation_decote contenu durée
+  # Âge à partir duquel un trimestre peut ouvrir droit à la surcote.
+  donnée age_surcote contenu durée
+
+# Durée d'assurance d'une année civile, régime par régime, avant la limite de quatre
+# trimestres. Un trimestre y est validé, dans le régime public par `Fp_acquisition`.
+déclaration structure AnneeAssurance:
+  donnée annee contenu entier
+  donnée trimestres_services contenu entier
+  donnée trimestres_cotises_autres_regimes contenu entier
+  donnée trimestres_assimiles_autres_regimes contenu entier
+
+déclaration champ d'application LiquidationFp:
+  entrée date_naissance contenu date
+  entrée date_effet contenu date
+  entrée parametres_sedentaire contenu ParametresAgent
+  entrée parametres_actif contenu ParametresAgent
+
+  # Services effectifs, en jours calendaires.
+  entrée jours_services contenu entier
+  entrée jours_services_actifs contenu entier
+  entrée carriere contenu liste de AnneeAssurance
+
+  # Au titre des enfants : bonification et majoration du régime public
+  # (`Fp_coordination.AttributionEnfant`), trimestres gardés par le régime général.
+  entrée trimestres_bonification contenu entier
+  entrée trimestres_majoration contenu entier
+  entrée trimestres_enfants_autres_regimes contenu entier
+  entrée nombre_enfants_eleves contenu entier
+
+  # Traitement perçu, sans les primes, pendant la dernière année civile de services ;
+  # jours de services de cette année, et nombre de ses jours.
+  entrée traitement_derniere_annee contenu argent
+  entrée jours_services_derniere_annee contenu entier
+  entrée jours_de_la_derniere_annee contenu entier
+  # De la cessation des services à la date d'effet ; 1 si l'une suit l'autre.
+  entrée coefficient_revalorisation contenu décimal
+
+  # Leviers de réforme paramétrique (SPEC.md § 7.5). Valeurs par défaut : le droit en
+  # vigueur.
+  contexte decalage_age_ouverture_droits contenu durée
+  contexte decalage_aod_nes_a_partir_du contenu date
+  contexte decalage_aod_effet_a_partir_du contenu date
+  contexte decalage_duree_requise contenu entier
+  contexte jours_services_actifs_minimum contenu entier
+  contexte pourcentage_maximum contenu décimal
+  contexte pourcentage_maximum_avec_bonifications contenu décimal
+  contexte coefficient_minoration_par_trimestre contenu décimal
+  contexte trimestres_minoration_maximum contenu entier
+  contexte coefficient_majoration_par_trimestre contenu décimal
+  contexte age_ouverture_surcote_parentale contenu durée
+  contexte anticipation_surcote_parentale contenu durée
+  contexte trimestres_max_par_annee contenu entier
+  contexte nombre_enfants_majoration_pension contenu entier
+  contexte taux_majoration_enfants contenu décimal
+  contexte taux_majoration_enfant_suivant contenu décimal
+
+  interne est_actif contenu booléen
+  interne parametres contenu ParametresAgent
+  interne decalage_applique contenu durée
+  interne date_annulation_decote contenu date
+  interne age_legal contenu durée
+  interne surcote_parentale contenu booléen
+  interne date_debut_surcote contenu date
+  interne mois_jusqu_a_l_annulation contenu entier
+  interne trimestres_manquants_age contenu entier
+  interne trimestres_manquants_duree contenu entier
+  interne trimestres_services contenu entier
+  interne pourcentage_services contenu décimal
+  interne pourcentage_liquidation contenu décimal
+  interne traitement_reference contenu décimal
+  interne pension_annuelle_sans_decote contenu décimal
+  interne pension_annuelle contenu décimal
+  interne surcote_annuelle contenu décimal
+  interne majoration_enfants contenu décimal
+  interne reduction_au_traitement contenu décimal
+
+  résultat droit_ouvert contenu booléen
+  résultat date_ouverture_droits contenu date
+  résultat duree_requise contenu entier
+  # Services et bonifications : ils sont rémunérés.
+  résultat trimestres_liquidables contenu entier
+  # Tous régimes de base : décote et surcote.
+  résultat duree_assurance contenu entier
+  résultat trimestres_decote contenu entier
+  résultat trimestres_surcote contenu entier
+  résultat pension_mensuelle contenu argent
+  # Montants mensuels conservés pour la réversion (« Montants pour la réversion »).
+  résultat pension_base contenu argent
+  résultat montant_surcote contenu argent
+  résultat pension_base_sans_decote contenu argent
+```
+
+## Catégorie, âge d'ouverture et durée requise
+
+Article L. 24, I, 1° du CPCMR (LEGIARTI000047452804, pensions prenant effet à compter
+du 1er septembre 2023 ; décret CNRACL, article 25, LEGIARTI000050941689) : la
+liquidation intervient « lorsque le fonctionnaire a atteint l'âge mentionné à l'article
+L. 161-17-2 du code de la sécurité sociale ». Elle peut, « pour les fonctionnaires
+occupant ou ayant occupé un emploi classé en catégorie active, intervenir à compter d'un
+âge anticipé », cinq ans plus tôt, « à la condition que le fonctionnaire puisse se
+prévaloir, au total, d'au moins dix-sept ans de services accomplis indifféremment dans
+de tels emplois ».
+
+Dix-sept années de date à date contiennent quatre ou cinq 29 février, soit 6 209 ou
+6 210 jours. Le seuil est fixé à 6 209, comme les 730 jours des deux années de services
+(`Fp_coordination`, EAD-040) : il n'écarte jamais qui a dix-sept années pleines.
+
+Article L. 13, I (LEGIARTI000053280906, pensions prenant effet à compter du 1er septembre
+2026 ; décret CNRACL, article 16, LEGIARTI000054059126) : la durée requise « est celui
+[le nombre de trimestres] mentionné à l'article L. 161-17-3 du code de la sécurité
+sociale ». Les actifs ont, par dérogation, celle de l'article 10, XXIV de la loi
+n° 2023-270 (LEGIARTI000053280920) et de l'article 13 du décret n° 2023-435
+(LEGIARTI000054059137).
+
+**Réforme.** Un décalage de l'âge légal ou de la durée requise modifie L. 161-17-2 ou
+L. 161-17-3 CSS : il vaut donc aussi pour les fonctionnaires, l'âge anticipé des actifs
+étant l'âge légal diminué de cinq ans. Il se définit comme au régime général
+(`Rg_liquidation`), avec le même champ de générations et de dates d'effet. Comme au
+régime général aussi, il ne déplace pas l'âge d'annulation de la décote.
+
+La date d'effet est un premier du mois : la pension est due à compter du premier jour du
+mois qui suit la cessation de l'activité (L. 90, LEGIARTI000023034140).
+
+```catala
+champ d'application LiquidationFp:
+  date arrondi inférieur
+
+  assertion (Date.accès_jour de date_effet) = 1
+
+  définition jours_services_actifs_minimum égal à 6209
+  définition est_actif égal à jours_services_actifs >= jours_services_actifs_minimum
+  définition parametres égal à
+    si est_actif alors parametres_actif sinon parametres_sedentaire
+
+  définition decalage_age_ouverture_droits égal à 0 mois
+  définition decalage_aod_nes_a_partir_du égal à |1800-01-01|
+  définition decalage_aod_effet_a_partir_du égal à |1800-01-01|
+  définition decalage_duree_requise égal à 0
+
+  définition decalage_applique égal à
+    si date_naissance >= decalage_aod_nes_a_partir_du
+       et date_effet >= decalage_aod_effet_a_partir_du
+    alors decalage_age_ouverture_droits
+    sinon 0 mois
+
+  définition date_ouverture_droits égal à
+    date_naissance + (parametres.age_ouverture_droits + decalage_applique)
+  définition droit_ouvert égal à date_effet >= date_ouverture_droits
+
+  définition duree_requise égal à parametres.duree_requise + decalage_duree_requise
+  définition date_annulation_decote égal à
+    date_naissance + parametres.age_annulation_decote
+```
+
+## Trimestres liquidables
+
+Article L. 13, I : « La durée des services et bonifications admissibles en liquidation
+s'exprime en trimestres. » Article R. 26 (LEGIARTI000006362924, en vigueur depuis le
+1er janvier 2004 ; décret CNRACL, article 16, II) : « Dans le décompte final des
+trimestres liquidables, la fraction de trimestre égale ou supérieure à quarante-cinq
+jours est comptée pour un trimestre. La fraction de trimestre inférieure à quarante-cinq
+jours est négligée. »
+
+Le décompte est **final** : les services de toute la carrière s'additionnent, puis
+l'arrondi se fait une fois. Quarante-cinq jours sont la moitié d'un trimestre de
+quatre-vingt-dix jours, dans une année de trois cent soixante. Le modèle compte les
+services en jours calendaires. Il les convertit au rythme de quatre trimestres par année
+civile moyenne, 1 461 jours pour seize trimestres, et arrondit au trimestre le plus
+proche : un reste compte à partir de 46 jours calendaires, la moitié de 91,3. Des années
+entières donnent ainsi quatre trimestres chacune : 11 688 jours, 32 ans, en font 128.
+Diviser les jours calendaires par 90 en donnerait 130. Écart au droit : EAD-041.
+
+Une carrière commencée ou finie en cours d'année peut avoir un trimestre de plus ou de
+moins dans ce décompte que dans la durée d'assurance, qui s'apprécie par année civile.
+
+```catala
+champ d'application LiquidationFp:
+  assertion jours_services >= 0
+
+  définition trimestres_services égal à
+    entier de (arrondi de (jours_services * 16 / 1461))
+
+  définition trimestres_liquidables égal à
+    trimestres_services + trimestres_bonification
+```
+
+## Pourcentage de liquidation
+
+Article L. 13, I : le pourcentage maximum « est fixé à 75 % du traitement […] mentionné à
+l'article L. 15. Chaque trimestre est rémunéré en rapportant le pourcentage maximum […]
+au nombre de trimestres mentionné au premier alinéa ». Article L. 12, avant-dernier
+alinéa (LEGIARTI000053280361 ; décret CNRACL, article 15, III, LEGIARTI000054978195) :
+les bonifications peuvent porter ce maximum à 80 %. Les services seuls ne dépassent donc
+jamais 75 %, et les bonifications s'y ajoutent dans la limite de cinq points.
+
+```catala
+champ d'application LiquidationFp:
+  définition pourcentage_maximum égal à 75 %
+  définition pourcentage_maximum_avec_bonifications égal à 80 %
+
+  définition pourcentage_services égal à
+    Décimal.min de pourcentage_maximum,
+      (pourcentage_maximum * (décimal de trimestres_services)
+         / (décimal de duree_requise))
+
+  définition pourcentage_liquidation égal à
+    Décimal.min de pourcentage_maximum_avec_bonifications,
+      (pourcentage_services
+         + pourcentage_maximum * (décimal de trimestres_bonification)
+             / (décimal de duree_requise))
+```
+
+## Traitement de référence
+
+Article L. 15, I (LEGIARTI000006362708 ; décret CNRACL, article 17,
+LEGIARTI000049428958) : le pourcentage s'applique au « traitement ou [à] la solde soumis à
+retenue afférents à l'indice correspondant à l'emploi, grade, classe et échelon
+effectivement détenus depuis six mois au moins […] au moment de la cessation des services
+valables pour la retraite ». Les primes n'en font pas partie.
+
+Le modèle ne connaît que le traitement perçu dans l'année civile. Il retient celui de la
+dernière année de services, ramené à une année pleine (EAD-042).
+
+Article L. 25, dernier alinéa (LEGIARTI000047452796) : ce traitement est revalorisé
+« pendant la période comprise entre la radiation des cadres et la mise en paiement de la
+pension, conformément aux dispositions de l'article L. 16 », donc comme les pensions, sur
+les prix (L. 161-23-1 CSS). Le coefficient est une donnée.
+
+```catala
+champ d'application LiquidationFp:
+  assertion jours_services_derniere_annee >= 1
+    et jours_services_derniere_annee <= jours_de_la_derniere_annee
+
+  définition traitement_reference égal à
+    (traitement_derniere_annee / 1 €)
+      * (jours_de_la_derniere_annee / jours_services_derniere_annee)
+      * coefficient_revalorisation
+```
+
+## Durée d'assurance
+
+Article L. 14, I (LEGIARTI000048844775) : « La durée d'assurance totalise la durée des
+services et bonifications admissibles en liquidation prévue à l'article L. 13, augmentée,
+le cas échéant, de la durée d'assurance et des périodes reconnues équivalentes validées
+dans un ou plusieurs autres régimes de retraite de base obligatoires. » Décret CNRACL,
+article 20, I (LEGIARTI000054590030) : « une année civile ne peut compter plus de quatre
+trimestres, sous réserve des bonifications et majorations » ; l'article R. 26 bis du
+CPCMR (LEGIARTI000054978144) l'écrit pour l'État.
+
+La durée s'apprécie donc année par année, tous régimes, dans la limite de quatre
+trimestres. S'y ajoutent, hors limite, la bonification et la majoration de durée pour
+enfants, et les trimestres pour enfants du régime général. C'est la durée que le régime
+général retient aussi (`Rg_liquidation`, `duree_tous_regimes`).
+
+```catala
+champ d'application LiquidationFp:
+  définition trimestres_max_par_annee égal à 4
+
+  définition duree_assurance égal à
+    Entier.somme de
+      (transforme chaque a parmi carriere en
+         Entier.min de trimestres_max_par_annee,
+           (a.trimestres_services + a.trimestres_cotises_autres_regimes
+              + a.trimestres_assimiles_autres_regimes))
+    + trimestres_bonification + trimestres_majoration
+    + trimestres_enfants_autres_regimes
+```
+
+## Décote
+
+Article L. 14, I : si la durée d'assurance est inférieure à la durée requise, « un
+coefficient de minoration de 1,25 % par trimestre s'applique au montant de la pension
+[…] dans la limite de vingt trimestres ». Le nombre de trimestres est « le plus petit »
+de deux nombres : celui qui « sépare l'âge auquel la pension est liquidée de l'âge
+d'annulation de la décote » (L. 14 bis, LEGIARTI000053280913 ; décret CNRACL, article
+20-1, LEGIARTI000054059118), et celui « qui serait nécessaire […] pour atteindre » la
+durée requise. Il « est arrondi à l'entier supérieur ».
+
+Un mois entamé compte pour un mois, puis un trimestre entamé pour un trimestre, comme au
+régime général.
+
+```catala
+champ d'application LiquidationFp:
+  définition coefficient_minoration_par_trimestre égal à 1,25 %
+  définition trimestres_minoration_maximum égal à 20
+
+  définition trimestres_manquants_duree égal à
+    Entier.positif de (duree_requise - duree_assurance)
+
+  définition mois_jusqu_a_l_annulation égal à
+    si date_effet >= date_annulation_decote alors 0
+    sinon
+      ((Date.accès_année de date_annulation_decote)
+         - (Date.accès_année de date_effet)) * 12
+      + (Date.accès_mois de date_annulation_decote)
+      - (Date.accès_mois de date_effet)
+      + (si (Date.accès_jour de date_annulation_decote) > 1 alors 1 sinon 0)
+
+  définition trimestres_manquants_age égal à
+    entier de (Décimal.arrondi_par_excès de (mois_jusqu_a_l_annulation / 3))
+
+  définition trimestres_decote égal à
+    Entier.min de trimestres_minoration_maximum,
+      (Entier.min de trimestres_manquants_duree, trimestres_manquants_age)
+```
+
+## Surcote
+
+Article L. 14, III (décret CNRACL, article 20, IV) : le coefficient de majoration, « de
+1,25 % par trimestre supplémentaire », s'applique au « nombre de trimestres d'assurance
+effectués après le 1er janvier 2004, au-delà de l'âge mentionné à l'article
+L. 161-17-2 […] et en sus du nombre de trimestres nécessaires pour obtenir le pourcentage
+maximum. […] Sont pris en compte pour ce calcul les trimestres entiers cotisés. » Les
+bonifications et majorations pour enfants comptent dans la durée ; les trimestres
+cotisés dans un autre régime aussi, puisqu'il s'agit de trimestres d'assurance.
+
+Pour un actif, l'âge est l'âge anticipé augmenté de cinq ans (décret n° 2023-435,
+article 13, II, D ; `docs/sources-J4.md`, § 6, e).
+
+Le décompte est celui du régime général, avec la même approximation (EAD-010) : chaque
+année, les trimestres civils entiers compris entre l'âge et la date d'effet, dans la
+limite des trimestres cotisés de l'année ; le total est borné par l'excédent de la durée
+d'assurance sur la durée requise.
+
+**Surcote parentale**, L. 14, IV (décret CNRACL, article 20, V) : pour qui a « au moins un
+trimestre de majoration de durée d'assurance ou de bonification » au titre d'un enfant,
+la durée cotisée « l'année précédant l'âge mentionné à l'article L. 161-17-2 […], lorsque
+celui-ci est égal ou supérieur à soixante-trois ans » compte aussi. L'article R. 26 quater
+(LEGIARTI000047985147) y ajoute les majorations du régime général. L'année est celle qui
+précède l'âge **légal**, même pour un actif. Les deux surcotes ne se cumulent pas (V) :
+un trimestre civil ne compte qu'une fois, à partir du plus précoce des deux âges.
+
+```catala-metadata
+déclaration trimestres_civils_entiers
+  contenu entier
+  dépend de
+    annee contenu entier,
+    date_debut contenu date,
+    date_fin contenu date
+  égal à
+    nombre de
+      (liste de m parmi [1; 4; 7; 10]
+         tel que
+           soit debut égal à Date.depuis_année_mois_jour de annee, m, 1 dans
+           debut > date_debut et debut + 3 mois <= date_fin)
+```
+
+```catala
+champ d'application LiquidationFp:
+  définition coefficient_majoration_par_trimestre égal à 1,25 %
+  définition age_ouverture_surcote_parentale égal à 63 an
+  définition anticipation_surcote_parentale égal à 12 mois
+
+  définition age_legal égal à
+    parametres_sedentaire.age_ouverture_droits + decalage_applique
+
+  définition surcote_parentale égal à
+    age_legal >= age_ouverture_surcote_parentale
+      et trimestres_bonification + trimestres_majoration
+           + trimestres_enfants_autres_regimes >= 1
+
+  définition date_debut_surcote égal à
+    soit droit_commun égal à
+      date_naissance + (parametres.age_surcote + decalage_applique) dans
+    soit parentale égal à
+      date_naissance + (age_legal - anticipation_surcote_parentale) dans
+    si surcote_parentale et parentale < droit_commun alors parentale
+    sinon droit_commun
+
+  définition trimestres_surcote égal à
+    si droit_ouvert
+    alors
+      Entier.min de
+        (Entier.somme de
+           (transforme chaque a parmi carriere en
+              Entier.min de
+                (a.trimestres_services + a.trimestres_cotises_autres_regimes),
+                (trimestres_civils_entiers de
+                   a.annee, date_debut_surcote, date_effet))),
+        (Entier.positif de (duree_assurance - duree_requise))
+    sinon 0
+```
+
+## Majoration pour enfants
+
+Article L. 18 (LEGIARTI000047456782, en vigueur depuis le 1er septembre 2023 ; décret
+CNRACL, article 24, LEGIARTI000047985951) : « Une majoration de pension est accordée aux
+titulaires ayant élevé au moins trois enfants. » Son taux « est fixé à 10 % […] pour les
+trois premiers enfants et à 5 % par enfant au-delà du troisième, sans que le montant de la
+pension majorée puisse excéder le montant du traitement […] mentionné à l'article
+L. 15 ». En cas de dépassement, « les montants de la pension et de la majoration sont
+réduits à due proportion ».
+
+Les enfants doivent avoir été élevés neuf ans avant leur seizième anniversaire, et la
+majoration n'est due qu'à partir de cet âge. L'appelant compte les enfants élevés nés
+avant la date d'effet (EAD-043).
+
+```catala
+champ d'application LiquidationFp:
+  définition nombre_enfants_majoration_pension égal à 3
+  définition taux_majoration_enfants égal à 10 %
+  définition taux_majoration_enfant_suivant égal à 5 %
+
+  définition majoration_enfants égal à
+    si nombre_enfants_eleves >= nombre_enfants_majoration_pension
+    alors
+      taux_majoration_enfants
+        + taux_majoration_enfant_suivant
+            * (décimal de (nombre_enfants_eleves - nombre_enfants_majoration_pension))
+    sinon 0 %
+```
+
+## Montant
+
+Article L. 15, I : pourcentage de liquidation × traitement. La décote et la surcote
+s'appliquent à ce produit (L. 14), puis la majoration pour enfants (L. 18). Une pension
+ne porte pas les deux premières à la fois : l'une demande une durée insuffisante, l'autre
+une durée excédentaire.
+
+**Arrondi** : un seul, au centime le plus proche, sur le montant mensuel. Aucun texte lu
+ne le fixe (EAD-013).
+
+```catala
+champ d'application LiquidationFp:
+  définition pension_annuelle_sans_decote égal à
+    traitement_reference * pourcentage_liquidation
+
+  définition pension_annuelle égal à
+    pension_annuelle_sans_decote
+      * (1,0 - coefficient_minoration_par_trimestre * (décimal de trimestres_decote))
+
+  définition surcote_annuelle égal à
+    pension_annuelle_sans_decote
+      * coefficient_majoration_par_trimestre * (décimal de trimestres_surcote)
+
+  définition reduction_au_traitement égal à
+    soit majoree égal à
+      (pension_annuelle + surcote_annuelle) * (1,0 + majoration_enfants) dans
+    si majoration_enfants > 0,0 et majoree > traitement_reference
+    alors traitement_reference / majoree
+    sinon 1,0
+
+  définition pension_mensuelle égal à
+    si droit_ouvert
+    alors
+      1 € * ((pension_annuelle + surcote_annuelle) * (1,0 + majoration_enfants)
+               * reduction_au_traitement / 12,0)
+    sinon 0 €
+```
+
+## Montants pour la réversion
+
+L'article L. 38 du CPCMR (LEGIARTI000053549564) donne au conjoint survivant 50 % de la
+pension que le fonctionnaire avait obtenue, ou qu'il aurait obtenue au jour de son décès,
+et à part la moitié de la majoration pour enfants. Trois montants mensuels accompagnent
+donc la pension, comme au régime général :
+
+- `pension_base` : la pension avec sa décote, sans surcote ni majoration ;
+- `montant_surcote` ;
+- `pension_base_sans_decote` : L. 14, I, écarte la décote d'une réversion « lorsque la
+  liquidation de la pension dont le fonctionnaire aurait pu bénéficier intervient après
+  son décès ».
+
+Les deux premiers sont réduits à due proportion si la pension majorée atteint le
+traitement. Chacun est arrondi une fois, au centime le plus proche.
+
+```catala
+champ d'application LiquidationFp:
+  définition pension_base égal à
+    si droit_ouvert
+    alors 1 € * (pension_annuelle * reduction_au_traitement / 12,0)
+    sinon 0 €
+
+  définition montant_surcote égal à
+    si droit_ouvert
+    alors 1 € * (surcote_annuelle * reduction_au_traitement / 12,0)
+    sinon 0 €
+
+  définition pension_base_sans_decote égal à
+    si droit_ouvert alors 1 € * (pension_annuelle_sans_decote / 12,0)
+    sinon 0 €
+```

@@ -111,19 +111,21 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Référence** : CSS, art. L. 351-1-2, L. 351-1-2-1 (surcote parentale, LEGIARTI000051289776) et D. 351-1-4 ; circulaire CNAV n° 2018-04 (période de référence, quatre trimestres par année au plus).
 - **Traitement** : simplification documentée.
 - **Description** : pour chaque année, le modèle compte les trimestres civils entièrement compris entre l'âge à partir duquel la surcote court (exclu) et la date d'effet, dans la limite des trimestres cotisés de l'année ; le total est borné par l'excédent de la durée d'assurance sur la durée requise. En droit, seuls comptent les trimestres cotisés au-delà de la durée requise, dans la période de référence qui débute au premier jour du trimestre civil suivant l'âge d'ouverture si la durée est alors réunie, et la date réelle des périodes cotisées dans l'année compte. Les trimestres cotisés dans un autre régime de base comptent comme ceux du régime général, dans la limite de quatre par an ([sources-J4.md](sources-J4.md), § 5). La **surcote parentale** suit le même calcul : cet âge est l'âge d'ouverture, ou un an plus tôt pour qui a au moins un trimestre pour enfant et un âge d'ouverture d'au moins 63 ans.
+- **Fonction publique** (J4, tâche 6) : même décompte pour la surcote de L. 14, III et IV du CPCMR et de l'article 20, IV et V du décret CNRACL, qui comptent les « trimestres entiers cotisés » au-delà de l'âge et de la durée requise. L'âge d'un actif est l'âge anticipé augmenté de cinq ans.
 - **Justification** : le compte du modèle ne connaît que des totaux annuels.
 - **Biais attendu** : surcote surestimée quand la durée requise est atteinte après l'âge d'ouverture (le modèle ne recale pas le début de la période de référence), y compris pendant l'année de la surcote parentale ; sans biais pour une carrière continue qui a la durée à l'âge d'ouverture. Rare avec `TauxPlein`, où l'on part dès que la durée est atteinte ; plus fréquent avec `HasardCale` (J3, tâche 4), où l'on peut continuer après : un quart environ des départs ont alors une surcote. Le même module lit la surcote pour fixer le risque de partir : une surcote ouverte trop tôt change donc aussi la date de départ.
-- **Tests** : `test_rg_liquidation.catala_fr` (TestSurcote, TestSurcoteParentale) ; `tests/legislation/test_regime_general.cpp` (cas types 4 et 15).
+- **Tests** : `test_rg_liquidation.catala_fr` (TestSurcote, TestSurcoteParentale) ; `tests/legislation/test_regime_general.cpp` (cas types 4 et 15) ; `test_fp_liquidation.catala_fr` (cas 4 et 5) et `tests/legislation/test_liquidation_fp.cpp`.
 - **Depuis** : J1, tâche 8.
 
-### EAD-011 — Générations nées avant 1958
+### EAD-011 — Générations nées avant 1958, actifs nés avant 1961
 
 - **Référence** : CSS, art. L. 161-17-2 et L. 161-17-3.
 - **Traitement** : simplification documentée (complète EAD-001).
 - **Description** : les assurés nés avant le 1er janvier 1958 reçoivent le barème de la génération 1958 (âge d'ouverture 62 ans, 167 trimestres). Le droit prévoit pour eux des durées requises plus courtes et, pour les plus anciennes générations, un âge d'ouverture plus bas ; ces barèmes n'ont pas été relus pendant la tâche 8.
+  Dans la fonction publique (J4, tâche 6), les sédentaires nés avant 1958 reçoivent de même la ligne de 1958, et les actifs nés avant 1961 celle de 1961 (57 ans, 167 trimestres, annulation de la décote à 61 ans et demi). La durée de la génération 1960, 166 trimestres selon la règle de renvoi, est dans un décret non lu.
 - **Justification** : ces générations sont parties en retraite avant 2020, début de la simulation ; leurs droits ne servent qu'au rejeu (EAD-001).
 - **Biais attendu** : sans effet sur les liquidations simulées ; pensions rejouées de ces générations légèrement sous-estimées.
-- **Tests** : `test_rg_parametres.catala_fr` (TestBornesGenerations2023).
+- **Tests** : `test_rg_parametres.catala_fr` (TestBornesGenerations2023) ; `tests/legislation/test_baremes_fp.cpp`, `test_regime_general.cpp` (« les sédentaires ont le barème du régime général ») et `test_liquidation_fp.cpp`.
 - **Depuis** : J1, tâche 8.
 
 ### EAD-012 — Durée tous régimes égale à la durée au régime général, dans la simulation
@@ -142,6 +144,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Référence** : CSS, art. R. 351-29 (salaire annuel moyen) et L. 351-1 (montant) ; circulaires CNAV n° 2017-27 et n° 2026-18.
 - **Traitement** : simplification documentée.
 - **Description** : aucun article du code de la sécurité sociale consulté ne fixe l'arrondi du montant de la pension (recherche dans la base LEGI, J2, tâche 2). La CNAV arrondit à l'euro les revenus qui entrent dans le salaire annuel moyen (exposé « Revenu annuel moyen », qui cite L. 133-10) : le modèle ne le fait pas. Le modèle calcule en décimal exact jusqu'au montant mensuel, arrondi une seule fois au centime le plus proche (égalité loin de zéro). Le résultat `sam` est le salaire annuel moyen arrondi au centime, pour information. Les autres arrondis intermédiaires de la CNAV n'ont pas été vérifiés. Les montants gardés pour la réversion (pension de base, surcote, pension au taux plein) sont arrondis à part, à la liquidation puis à chaque revalorisation : leur somme s'écarte de la pension servie d'un centime au départ, de quelques centimes après des décennies.
+  La pension publique suit la même règle : aucun article lu du code des pensions ne fixe l'arrondi du montant.
 - **Justification** : un seul arrondi, le moins éloigné du calcul exact. L'arrondi des salaires à l'euro porte sur un salaire annuel : effet d'au plus 2 centimes par mois sur une pension à 50 %.
 - **Biais attendu** : quelques centimes par mois et par pension, de signe indéterminé.
 - **Réversion** (J2, tâche 8) : calcul exact jusqu'au montant après ressources et maximum, arrondi une fois ; les deux majorations se calculent sur ce montant arrondi, et le total est leur somme. Le plafond de ressources mensuel n'est pas arrondi : l'exemple de la circulaire n° 2005-17, § 31, le tronque et trouve 169,06 € au lieu de 169,07 €.
@@ -474,7 +477,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   - **congés et interruptions** : les périodes sans services admises par la loi (congé parental, par exemple) sont absentes ; une maladie ou un chômage est un épisode à part, sans service ;
   - **services validés, services militaires et années d'études rachetées** : absents ;
   - **contractuels** : non distingués, ils comptent comme fonctionnaires (EAD-016) ;
-  - **décompte** : jours calendaires de l'année civile, 365 ou 366, convertis à raison de 90 jours par trimestre, un reste de 45 jours comptant pour un trimestre. Les services de l'année du départ s'arrêtent à la veille de la date d'effet.
+  - **décompte** de la durée d'assurance : jours calendaires de l'année civile, 365 ou 366, convertis à raison de 90 jours par trimestre, un reste de 45 jours comptant pour un trimestre. Le décompte final des trimestres liquidables, sur toute la carrière, est dans EAD-041. Les services de l'année du départ s'arrêtent à la veille de la date d'effet.
 - **Justification** : le moteur ne connaît ni quotité de travail, ni motif d'interruption, ni statut.
 - **Biais attendu** : services liquidés surestimés pour les agents à temps partiel, surtout des femmes ; sous-estimés pour ceux qui ont des services validés ou des congés assimilés. Une maladie sort un fonctionnaire de ses services, alors qu'il reste en position d'activité : durée publique sous-estimée.
 - **Tests** : `legislation/fonction_publique/tests/test_fp_acquisition.catala_fr` (trois cas types) ; `tests/legislation/test_fonction_publique.cpp` (mêmes cas dans les deux backends, lot, rejeu à la main) ; invariants `DroitsFp*` et audit (`tests/population/test_validate_droits.cpp`, `test_replay.cpp`).
@@ -509,3 +512,36 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Biais attendu** : droits publics des mères un peu surestimés, ceux des pères sous-estimés. Rétablissement : effet négligeable. Sans effet tant que la simulation ne passe aucun service public à la liquidation (tâche 6 de J4).
 - **Tests** : `legislation/fonction_publique/tests/test_fp_coordination.catala_fr` ; `tests/legislation/test_carriere_effective.cpp`.
 - **Depuis** : J4, tâche 5.
+
+### EAD-041 — Pension publique : trimestres liquidables et services actifs, en jours calendaires
+
+- **Référence** : CPCMR, art. L. 13, L. 24, I, 1° et R. 26 ; décret CNRACL, art. 16, II et 25 ([sources-J4.md](sources-J4.md), § 2).
+- **Traitement** : simplification documentée.
+- **Description** :
+  - **décompte final** : le droit néglige une fraction de trimestre inférieure à 45 jours et compte les autres pour un trimestre, sans dire comment se convertissent les jours. Le modèle additionne les jours calendaires de toute la carrière, les convertit au rythme de 16 trimestres pour 1 461 jours et arrondit au plus proche. Le reste qui compte est donc de 46 jours calendaires, la moitié d'un trimestre moyen, et non de 45 jours sur 90. Diviser les jours calendaires par 90 donnerait deux trimestres de trop en 32 ans ;
+  - **dix-sept ans de services actifs** : 6 209 jours calendaires, soit dix-sept années qui contiennent quatre 29 février. Celles qui en contiennent cinq font 6 210 jours : le droit est ouvert à tort à qui il manque un seul jour ;
+  - **deux décomptes** : une carrière commencée ou finie en cours d'année peut avoir un trimestre de plus ou de moins dans les trimestres liquidables que dans la durée d'assurance, comptée par année civile (EAD-038).
+- **Justification** : des années entières de services donnent quatre trimestres chacune, et le résultat ne dépend pas de la place des années bissextiles.
+- **Biais attendu** : au plus un trimestre, dans les deux sens, soit 0,4 % d'une pension pleine.
+- **Tests** : `test_fp_liquidation.catala_fr` (cas 1, 2 et 6) ; `tests/legislation/test_liquidation_fp.cpp`.
+- **Depuis** : J4, tâche 6.
+
+### EAD-042 — Pension publique : traitement de la dernière année
+
+- **Référence** : CPCMR, art. L. 15 et L. 25 ; décret CNRACL, art. 17 ([sources-J4.md](sources-J4.md), § 2).
+- **Traitement** : simplification documentée.
+- **Description** : le droit retient le traitement de l'indice détenu depuis six mois au moins à la cessation des services. Le modèle retient le traitement perçu dans la dernière année civile de services, ramené à une année pleine au prorata des jours. Un changement de salaire au cours de cette année, ou un réemploi de quelques semaines, entre donc dans la pension. Après une cessation anticipée, le traitement est revalorisé avec les coefficients des salaires du régime général : même indexation sur les prix, même date.
+- **Justification** : le modèle n'a ni indice, ni grade ; un salaire du modèle suit l'évolution du salaire moyen, sans avancement en fin de carrière. La part des primes est dans EAD-037.
+- **Biais attendu** : faible pour une fin de carrière stable ; de signe indéterminé après une reprise d'emploi récente.
+- **Tests** : `test_fp_liquidation.catala_fr` (cas 1 et 7) ; `tests/legislation/test_liquidation_fp.cpp`, « traitement revalorisé après une radiation anticipée ».
+- **Depuis** : J4, tâche 6.
+
+### EAD-043 — Pension publique : majoration pour enfants
+
+- **Référence** : CPCMR, art. L. 18 ; décret CNRACL, art. 24 ([sources-J4.md](sources-J4.md), § 2).
+- **Traitement** : simplification documentée.
+- **Description** : le droit demande d'avoir élevé les enfants neuf ans avant leur seizième anniversaire, et ne verse la majoration qu'à partir de cet âge. Le modèle compte les enfants élevés par la personne (`filiations::Upbringing`) et nés avant la date d'effet, quel que soit leur âge, et verse la majoration dès cette date, sans la réviser ensuite. Les enfants du conjoint, que le droit retient aussi, ne comptent pas (comme EAD-022).
+- **Justification** : la population ne date pas l'éducation d'un enfant. La pension reste recalculable à partir de faits antérieurs à sa date d'effet (comme EAD-023).
+- **Biais attendu** : majoration versée trop tôt aux actifs partis avant les seize ans de leur troisième enfant ; sous-estimée pour les familles recomposées.
+- **Tests** : `test_fp_liquidation.catala_fr` (cas 7) ; `tests/legislation/test_liquidation_fp.cpp`.
+- **Depuis** : J4, tâche 6.

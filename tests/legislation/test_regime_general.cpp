@@ -823,15 +823,12 @@ TEST_CASE("Barèmes FP : les sédentaires ont le barème du régime général", 
     LotLiquidation lot;
     std::vector<ParametresFp> attendus;
     for (const Date effet : {date(2026, 8, 1), date(2026, 9, 1), date(2032, 1, 1)}) {
-        // Le premier et le dernier jour de chaque trimestre de naissance, de 1958 à 1970.
+        // Le premier et le dernier jour de chaque trimestre de naissance, de 1958 à 1970. Né
+        // le 31 décembre 1957 : barème de 1958 des deux côtés (EAD-011).
         for (int k = 0; k < 13 * 4; ++k) {
             const Date debut = date(1958 + k / 4, 1 + 3 * static_cast<unsigned>(k % 4), 1);
             for (const Date naissance : {debut, debut - std::chrono::days{1}, debut + std::chrono::days{61}}) {
                 const auto p = parametres_fp(fp->parametres, CategorieFp::Sedentaire, naissance, effet);
-                if (naissance < date(1958, 1, 1)) {
-                    CHECK_FALSE(p.has_value());
-                    continue;
-                }
                 REQUIRE(p.has_value());
                 attendus.push_back(*p);
                 lot.add(naissance, effet, {{1990, 2020, k20000, 4}});
