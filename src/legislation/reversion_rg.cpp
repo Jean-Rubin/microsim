@@ -3,6 +3,7 @@
 #include "tranches.hpp"
 
 #include "microsim/calendar.hpp"
+#include "microsim/legislation/carriere_effective.hpp"
 #include "microsim/macro/hypotheses.hpp"
 
 #include <algorithm>
@@ -443,7 +444,7 @@ private:
     /// l'avoir demandée, liquidée à la date d'effet de la réversion.
     [[nodiscard]] bool liquider_defunts() {
         LotEnfantsRg beneficiaires;
-        LotEnfantsRg enfants;
+        LotCarrieresRg carrieres{f_.familles, f_.dr};
         std::vector<std::size_t> demandes;
         std::vector<std::size_t> sans_pension;
         for (const Ligne& l : lignes_) {
@@ -455,10 +456,10 @@ private:
             beneficiaires.ajouter(f_.familles, d.beneficiaire, l.date_calcul);
             if (propres_.de(d.defunt) == nullptr) {
                 sans_pension.push_back(l.dossier);
-                enfants.ajouter(f_.familles, d.defunt, l.date_calcul);
+                carrieres.ouvrir(d.defunt, l.date_calcul, f_.droits_de[d.defunt]);
             }
         }
-        if (!noter(beneficiaires.executer(ctx_)) || !noter(enfants.executer(ctx_))) {
+        if (!noter(beneficiaires.executer(ctx_)) || !noter(carrieres.executer(ctx_))) {
             return false;
         }
         for (std::size_t i = 0; i < demandes.size(); ++i) {
@@ -467,8 +468,8 @@ private:
         LotLiquidationRg liq;
         for (std::size_t i = 0; i < sans_pension.size(); ++i) {
             const PersonId q = d_[sans_pension[i]].defunt;
-            liq.ouvrir(q, f_.birth[q], *essai_[sans_pension[i]], enfants.total(i), f_.death[q]);
-            liq.carriere(f_.dr, f_.droits_de[q]);
+            liq.ouvrir(q, f_.birth[q], *essai_[sans_pension[i]], carrieres.enfants(i), f_.death[q]);
+            carrieres.verser(i, liq);
             liq.fermer();
         }
         if (!noter(liq.executer(ctx_))) {
@@ -748,23 +749,23 @@ EchecsReversion ouvrir_dossiers(const ContexteRg& ctx, const FaitsReversion& fai
 
     // Durée d'assurance d'un défunt pensionné : celle de sa liquidation. Pour les autres,
     // elle est calculée à la date d'effet de la réversion.
-    LotEnfantsRg enfants;
+    LotCarrieresRg carrieres{faits.familles, faits.dr};
     std::vector<std::size_t> rang;
     for (std::size_t k = premier; k < dossiers.size(); ++k) {
         const PersonId q = dossiers[k].defunt;
         if (const PensionPropreRg* propre = propres.de(q)) {
             rang.push_back(k);
-            enfants.ajouter(faits.familles, q, propre->effet);
+            carrieres.ouvrir(q, propre->effet, faits.droits_de[q]);
         }
     }
-    if (const BatchResult r = enfants.executer(ctx); !r) {
+    if (const BatchResult r = carrieres.executer(ctx); !r) {
         return r.error();
     }
     LotLiquidationRg liq;
     for (std::size_t i = 0; i < rang.size(); ++i) {
         const PersonId q = dossiers[rang[i]].defunt;
-        liq.ouvrir(q, faits.birth[q], propres.de(q)->effet, enfants.total(i));
-        liq.carriere(faits.dr, faits.droits_de[q]);
+        liq.ouvrir(q, faits.birth[q], propres.de(q)->effet, carrieres.enfants(i));
+        carrieres.verser(i, liq);
         liq.fermer();
     }
     if (const BatchResult r = liq.executer(ctx); !r) {

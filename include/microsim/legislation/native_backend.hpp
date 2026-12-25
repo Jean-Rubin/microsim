@@ -42,6 +42,16 @@ public:
     [[nodiscard]] BatchResult acquisition_fp(Year annee, const AcquisitionFpIn& in, const AcquisitionFpOut& out) const {
         return catala_.acquisition_fp(annee, in, out);
     }
+    /// Déléguées au backend Catala.
+    [[nodiscard]] BatchResult droit_pension_fp(const DroitPensionFpIn& in, const DroitPensionFpOut& out) const {
+        return catala_.droit_pension_fp(in, out);
+    }
+    [[nodiscard]] BatchResult retablissement_rg(const RetablissementRgIn& in, const RetablissementRgOut& out) const {
+        return catala_.retablissement_rg(in, out);
+    }
+    [[nodiscard]] BatchResult enfants_fp(const EnfantsFpIn& in, const EnfantsFpOut& out) const {
+        return catala_.enfants_fp(in, out);
+    }
 
     /// Déléguée au backend Catala.
     [[nodiscard]] BatchResult liquidation_agirc_arrco(const LiquidationAgircArrcoIn& in,

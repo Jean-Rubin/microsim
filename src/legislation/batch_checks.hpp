@@ -20,7 +20,7 @@ namespace microsim::legislation::detail {
     const std::size_t lignes = c.annee.size();
     if (c.offsets.size() != n + 1 || c.offsets.front() != 0 || c.offsets.back() != lignes ||
         c.salaire_porte_au_compte.size() != lignes || c.trimestres_cotises.size() != lignes ||
-        c.trimestres_assimiles.size() != lignes) {
+        c.trimestres_assimiles.size() != lignes || c.trimestres_autres_regimes.size() != lignes) {
         return false;
     }
     for (std::size_t i = 0; i < n; ++i) {
@@ -41,9 +41,11 @@ namespace microsim::legislation::detail {
     const std::size_t n = in.person.size();
     return in.date_naissance.size() == n && in.date_effet.size() == n && in.trimestres_enfants.size() == n &&
            in.nombre_enfants_majoration.size() == n && in.nombre_enfants_eus.size() == n &&
-           in.date_deces.size() == n && carriere_valide(in.carriere, n) &&
+           in.majorations_enfants_autres_regimes.size() == n && in.date_deces.size() == n &&
+           carriere_valide(in.carriere, n) &&
            out.statut.size() == n && out.date_ouverture_droits.size() == n && out.duree_requise.size() == n &&
-           out.duree_assurance.size() == n && out.sam.size() == n && out.trimestres_decote.size() == n &&
+           out.duree_assurance.size() == n && out.duree_tous_regimes.size() == n && out.sam.size() == n &&
+           out.trimestres_decote.size() == n &&
            out.trimestres_surcote.size() == n && out.taux.size() == n && out.pension_mensuelle.size() == n &&
            out.pension_base.size() == n && out.montant_surcote.size() == n && out.pension_base_taux_plein.size() == n;
 }

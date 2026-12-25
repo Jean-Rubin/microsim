@@ -107,6 +107,7 @@ struct BackendStats {
     FamilyStats acquisition;
     FamilyStats acquisition_aa;  ///< points Agirc-Arrco
     FamilyStats acquisition_fp;  ///< services de la fonction publique
+    FamilyStats coordination_fp;  ///< droit, rétablissement et enfants, fonction publique et régime général
     FamilyStats liquidation_aa;
     FamilyStats service_aa;
     FamilyStats minimum;
@@ -119,7 +120,7 @@ struct BackendStats {
 
     [[nodiscard]] double seconds() const noexcept {
         return acquisition.seconds() + acquisition_aa.seconds() + acquisition_fp.seconds() +
-               liquidation_aa.seconds() + service_aa.seconds() +
+               coordination_fp.seconds() + liquidation_aa.seconds() + service_aa.seconds() +
                minimum.seconds() + reversion_aa.seconds() + aspa.seconds() + enfants.seconds() + liquidation.seconds() +
                reversion.seconds() + service.seconds();
     }
@@ -153,6 +154,27 @@ public:
         stats_.acquisition_fp.debut();
         auto r = backend_->acquisition_fp(annee, in, out);
         stats_.acquisition_fp.fin(in.person.size());
+        return r;
+    }
+    [[nodiscard]] legislation::BatchResult droit_pension_fp(const legislation::DroitPensionFpIn& in,
+                                                      const legislation::DroitPensionFpOut& out) const {
+        stats_.coordination_fp.debut();
+        auto r = backend_->droit_pension_fp(in, out);
+        stats_.coordination_fp.fin(in.person.size());
+        return r;
+    }
+    [[nodiscard]] legislation::BatchResult retablissement_rg(const legislation::RetablissementRgIn& in,
+                                                      const legislation::RetablissementRgOut& out) const {
+        stats_.coordination_fp.debut();
+        auto r = backend_->retablissement_rg(in, out);
+        stats_.coordination_fp.fin(in.person.size());
+        return r;
+    }
+    [[nodiscard]] legislation::BatchResult enfants_fp(const legislation::EnfantsFpIn& in,
+                                                      const legislation::EnfantsFpOut& out) const {
+        stats_.coordination_fp.debut();
+        auto r = backend_->enfants_fp(in, out);
+        stats_.coordination_fp.fin(in.person.size());
         return r;
     }
     [[nodiscard]] legislation::BatchResult liquidation_agirc_arrco(
@@ -243,12 +265,14 @@ struct LiquidationRows {
     std::vector<Trimestres> trimestres_enfants;
     std::vector<NombreEnfants> nombre_enfants;
     std::vector<NombreEnfants> enfants_eus;
+    std::vector<Trimestres> enfants_autres_regimes;
     std::vector<std::optional<Date>> deces;
     std::vector<std::uint32_t> offsets{0};
     std::vector<Year> annee;
     std::vector<Cents> spc;
     std::vector<Trimestres> cotises;
     std::vector<Trimestres> assimiles;
+    std::vector<Trimestres> autres_regimes;
 
     [[nodiscard]] std::size_t size() const noexcept { return person.size(); }
     [[nodiscard]] std::size_t longueur(std::size_t i) const noexcept { return offsets[i + 1] - offsets[i]; }
@@ -286,6 +310,21 @@ public:
     [[nodiscard]] legislation::BatchResult acquisition_fp(Year annee, const legislation::AcquisitionFpIn& in,
                                                           const legislation::AcquisitionFpOut& out) const {
         return backend_->acquisition_fp(annee, in, out);
+    }
+    /// Idem.
+    [[nodiscard]] legislation::BatchResult droit_pension_fp(const legislation::DroitPensionFpIn& in,
+                                                      const legislation::DroitPensionFpOut& out) const {
+        return backend_->droit_pension_fp(in, out);
+    }
+    /// Idem.
+    [[nodiscard]] legislation::BatchResult retablissement_rg(const legislation::RetablissementRgIn& in,
+                                                      const legislation::RetablissementRgOut& out) const {
+        return backend_->retablissement_rg(in, out);
+    }
+    /// Idem.
+    [[nodiscard]] legislation::BatchResult enfants_fp(const legislation::EnfantsFpIn& in,
+                                                      const legislation::EnfantsFpOut& out) const {
+        return backend_->enfants_fp(in, out);
     }
     /// Idem.
     [[nodiscard]] legislation::BatchResult liquidation_agirc_arrco(
@@ -340,13 +379,14 @@ private:
 /// Sorties d'une liquidation, une colonne par résultat.
 struct LiquidationOutputs {
     explicit LiquidationOutputs(std::size_t n)
-        : statut(n), ouverture(n), duree_requise(n), duree_assurance(n), sam(n), decote(n), surcote(n), taux(n),
+        : statut(n), ouverture(n), duree_requise(n), duree_assurance(n), duree_tous_regimes(n), sam(n), decote(n), surcote(n), taux(n),
           pension(n), base(n), montant_surcote(n), base_taux_plein(n) {}
 
     std::vector<legislation::StatutLiquidation> statut;
     std::vector<Date> ouverture;
     std::vector<Trimestres> duree_requise;
     std::vector<Trimestres> duree_assurance;
+    std::vector<Trimestres> duree_tous_regimes;
     std::vector<Cents> sam;
     std::vector<Trimestres> decote;
     std::vector<Trimestres> surcote;
@@ -357,8 +397,8 @@ struct LiquidationOutputs {
     std::vector<Cents> base_taux_plein;
 
     [[nodiscard]] legislation::LiquidationRgOut view() noexcept {
-        return {statut, ouverture, duree_requise, duree_assurance, sam, decote, surcote, taux, pension,
-                base, montant_surcote, base_taux_plein};
+        return {statut, ouverture, duree_requise, duree_assurance, duree_tous_regimes, sam, decote, surcote, taux,
+                pension, base, montant_surcote, base_taux_plein};
     }
 };
 

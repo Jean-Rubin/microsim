@@ -110,6 +110,7 @@ déclaration carriere_croissante
         -- coefficient_revalorisation: 1,0
         -- trimestres_cotises: 4
         -- trimestres_assimiles: 0
+        -- trimestres_autres_regimes: 0
       }
 
 ## Années `debut` à `fin` incluses, salaire `salaire`, `trimestres`
@@ -129,6 +130,7 @@ déclaration carriere_reguliere
         -- coefficient_revalorisation: coefficient_2026 de a
         -- trimestres_cotises: trimestres
         -- trimestres_assimiles: 0
+        -- trimestres_autres_regimes: 0
       }
 ```
 
@@ -174,6 +176,7 @@ champ d'application TestDureeExacte:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
+    -- majorations_enfants_autres_regimes: 0
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere:
@@ -186,6 +189,7 @@ champ d'application TestDureeExacte:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
+    -- majorations_enfants_autres_regimes: 0
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere:
@@ -241,6 +245,7 @@ champ d'application TestAnneeDeLaDateDEffet:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
+    -- majorations_enfants_autres_regimes: 0
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere:
@@ -252,6 +257,7 @@ champ d'application TestAnneeDeLaDateDEffet:
                  -- coefficient_revalorisation: 1,0
                  -- trimestres_cotises: 2
                  -- trimestres_assimiles: 0
+                 -- trimestres_autres_regimes: 0
                }]
   }
   assertion (l.droit_ouvert)
@@ -306,6 +312,7 @@ champ d'application TestDecoteMaximale:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
+    -- majorations_enfants_autres_regimes: 0
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere: carriere_reguliere de 1996, 2025, 20 000 €, 4
@@ -316,6 +323,7 @@ champ d'application TestDecoteMaximale:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
+    -- majorations_enfants_autres_regimes: 0
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere: carriere_reguliere de 1991, 2025, 20 000 €, 4
@@ -376,6 +384,7 @@ champ d'application TestPremierDuMois:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
+    -- majorations_enfants_autres_regimes: 0
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere:
@@ -388,6 +397,7 @@ champ d'application TestPremierDuMois:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
+    -- majorations_enfants_autres_regimes: 0
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere:
@@ -400,6 +410,7 @@ champ d'application TestPremierDuMois:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
+    -- majorations_enfants_autres_regimes: 0
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere:
@@ -412,6 +423,7 @@ champ d'application TestPremierDuMois:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
+    -- majorations_enfants_autres_regimes: 0
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere:
@@ -463,6 +475,7 @@ champ d'application TestSurcote:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
+    -- majorations_enfants_autres_regimes: 0
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere: carriere_reguliere de 1980, 2025, 20 000 €, 4
@@ -503,6 +516,7 @@ champ d'application TestCarriereCourte:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
+    -- majorations_enfants_autres_regimes: 0
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere:
@@ -540,6 +554,7 @@ champ d'application TestGeneration1964Liquidation:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
+    -- majorations_enfants_autres_regimes: 0
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere:
@@ -552,6 +567,7 @@ champ d'application TestGeneration1964Liquidation:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
+    -- majorations_enfants_autres_regimes: 0
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere:
@@ -632,6 +648,7 @@ champ d'application TestReformeAodPlus12Mois:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
+    -- majorations_enfants_autres_regimes: 0
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere: carriere_croissante de 1985, 2027, 10 000 €, 500 €
@@ -642,6 +659,7 @@ champ d'application TestReformeAodPlus12Mois:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
+    -- majorations_enfants_autres_regimes: 0
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere: carriere_croissante de 1985, 2027, 10 000 €, 500 €
@@ -655,6 +673,7 @@ champ d'application TestReformeAodPlus12Mois:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
+    -- majorations_enfants_autres_regimes: 0
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere: carriere_croissante de 1985, 2028, 10 000 €, 500 €
@@ -720,6 +739,7 @@ champ d'application TestReformeAodBornes:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
+    -- majorations_enfants_autres_regimes: 0
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere: carriere_croissante de 1985, 2026, 10 000 €, 500 €
@@ -733,6 +753,7 @@ champ d'application TestReformeAodBornes:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
+    -- majorations_enfants_autres_regimes: 0
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere: carriere_croissante de 1985, 2026, 10 000 €, 500 €
@@ -746,6 +767,7 @@ champ d'application TestReformeAodBornes:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
+    -- majorations_enfants_autres_regimes: 0
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere: carriere_croissante de 1985, 2026, 10 000 €, 500 €
@@ -869,27 +891,33 @@ déclaration carriere_sam contenu liste de Rg_liquidation.LigneCarriere
     Rg_liquidation.LigneCarriere {
       -- annee: 1947 -- salaire_porte_au_compte: 10 000 €
       -- coefficient_revalorisation: 2,0
-      -- trimestres_cotises: 4 -- trimestres_assimiles: 0 };
+      -- trimestres_cotises: 4 -- trimestres_assimiles: 0
+      -- trimestres_autres_regimes: 0 };
     Rg_liquidation.LigneCarriere {
       -- annee: 2020 -- salaire_porte_au_compte: 20 000 €
       -- coefficient_revalorisation: 1,1
-      -- trimestres_cotises: 4 -- trimestres_assimiles: 0 };
+      -- trimestres_cotises: 4 -- trimestres_assimiles: 0
+      -- trimestres_autres_regimes: 0 };
     Rg_liquidation.LigneCarriere {
       -- annee: 2021 -- salaire_porte_au_compte: 30 000 €
       -- coefficient_revalorisation: 1,0
-      -- trimestres_cotises: 0 -- trimestres_assimiles: 4 };
+      -- trimestres_cotises: 0 -- trimestres_assimiles: 4
+      -- trimestres_autres_regimes: 0 };
     Rg_liquidation.LigneCarriere {
       -- annee: 2022 -- salaire_porte_au_compte: 15 000,01 €
       -- coefficient_revalorisation: 1,05
-      -- trimestres_cotises: 4 -- trimestres_assimiles: 0 };
+      -- trimestres_cotises: 4 -- trimestres_assimiles: 0
+      -- trimestres_autres_regimes: 0 };
     Rg_liquidation.LigneCarriere {
       -- annee: 2023 -- salaire_porte_au_compte: 21 000 €
       -- coefficient_revalorisation: 1,001
-      -- trimestres_cotises: 4 -- trimestres_assimiles: 0 };
+      -- trimestres_cotises: 4 -- trimestres_assimiles: 0
+      -- trimestres_autres_regimes: 0 };
     Rg_liquidation.LigneCarriere {
       -- annee: 2026 -- salaire_porte_au_compte: 50 000 €
       -- coefficient_revalorisation: 1,0
-      -- trimestres_cotises: 4 -- trimestres_assimiles: 0 }
+      -- trimestres_cotises: 4 -- trimestres_assimiles: 0
+      -- trimestres_autres_regimes: 0 }
   ]
 
 #[test]
@@ -986,6 +1014,7 @@ champ d'application TestEnfants:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
+    -- majorations_enfants_autres_regimes: 0
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere: carriere_reguliere de 1990, 2025, 20 000 €, 4
@@ -996,6 +1025,7 @@ champ d'application TestEnfants:
     -- trimestres_enfants: 8
     -- nombre_enfants_majoration: 1
     -- nombre_enfants_eus: 0
+    -- majorations_enfants_autres_regimes: 0
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere: carriere_reguliere de 1990, 2025, 20 000 €, 4
@@ -1006,6 +1036,7 @@ champ d'application TestEnfants:
     -- trimestres_enfants: 16
     -- nombre_enfants_majoration: 2
     -- nombre_enfants_eus: 0
+    -- majorations_enfants_autres_regimes: 0
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere: carriere_reguliere de 1990, 2025, 20 000 €, 4
@@ -1016,6 +1047,7 @@ champ d'application TestEnfants:
     -- trimestres_enfants: 24
     -- nombre_enfants_majoration: 3
     -- nombre_enfants_eus: 0
+    -- majorations_enfants_autres_regimes: 0
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere: carriere_reguliere de 1990, 2025, 20 000 €, 4
@@ -1026,6 +1058,7 @@ champ d'application TestEnfants:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
+    -- majorations_enfants_autres_regimes: 0
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere: carriere_reguliere de 1990, 2025, 20 000 €, 4
@@ -1036,6 +1069,7 @@ champ d'application TestEnfants:
     -- trimestres_enfants: 8
     -- nombre_enfants_majoration: 1
     -- nombre_enfants_eus: 0
+    -- majorations_enfants_autres_regimes: 0
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere: carriere_reguliere de 1990, 2025, 20 000 €, 4
@@ -1046,6 +1080,7 @@ champ d'application TestEnfants:
     -- trimestres_enfants: 16
     -- nombre_enfants_majoration: 2
     -- nombre_enfants_eus: 0
+    -- majorations_enfants_autres_regimes: 0
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere: carriere_reguliere de 1990, 2025, 20 000 €, 4
@@ -1056,6 +1091,7 @@ champ d'application TestEnfants:
     -- trimestres_enfants: 24
     -- nombre_enfants_majoration: 3
     -- nombre_enfants_eus: 0
+    -- majorations_enfants_autres_regimes: 0
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere: carriere_reguliere de 1990, 2025, 20 000 €, 4
@@ -1160,6 +1196,7 @@ champ d'application TestEnfantsNonCotises:
     -- trimestres_enfants: 8
     -- nombre_enfants_majoration: 1
     -- nombre_enfants_eus: 0
+    -- majorations_enfants_autres_regimes: 0
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere: carriere_reguliere de 1984, 2025, 20 000 €, 4
@@ -1170,6 +1207,7 @@ champ d'application TestEnfantsNonCotises:
     -- trimestres_enfants: 8
     -- nombre_enfants_majoration: 1
     -- nombre_enfants_eus: 0
+    -- majorations_enfants_autres_regimes: 0
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere: carriere_reguliere de 1990, 2025, 20 000 €, 4
@@ -1181,6 +1219,7 @@ champ d'application TestEnfantsNonCotises:
     -- trimestres_enfants: 8
     -- nombre_enfants_majoration: 1
     -- nombre_enfants_eus: 0
+    -- majorations_enfants_autres_regimes: 0
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere: carriere_reguliere de 1990, 2025, 20 000 €, 4
@@ -1240,6 +1279,7 @@ déclaration carriere_cas_14
             -- coefficient_revalorisation: 1,0
             -- trimestres_cotises: 3
             -- trimestres_assimiles: 0
+            -- trimestres_autres_regimes: 0
           }]
 
 #[test]
@@ -1258,6 +1298,7 @@ champ d'application TestMaximum:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
+    -- majorations_enfants_autres_regimes: 0
     -- date_deces: Absent
     -- plafond_annuel: 39 228 €
     -- carriere: carriere_cas_14 de 40 800 €
@@ -1268,6 +1309,7 @@ champ d'application TestMaximum:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
+    -- majorations_enfants_autres_regimes: 0
     -- date_deces: Absent
     -- plafond_annuel: 39 228 €
     -- carriere: carriere_cas_14 de 39 228 €
@@ -1278,6 +1320,7 @@ champ d'application TestMaximum:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
+    -- majorations_enfants_autres_regimes: 0
     -- date_deces: Absent
     -- plafond_annuel: 39 228 €
     -- carriere: carriere_cas_14 de 39 000 €
@@ -1288,6 +1331,7 @@ champ d'application TestMaximum:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
+    -- majorations_enfants_autres_regimes: 0
     -- date_deces: Absent
     -- plafond_annuel: 39 228 €
     -- carriere: carriere_cas_14 de 40 800 €
@@ -1353,6 +1397,7 @@ déclaration carriere_cas_15
             -- coefficient_revalorisation: 1,0
             -- trimestres_cotises: trimestres_2028
             -- trimestres_assimiles: 0
+            -- trimestres_autres_regimes: 0
           }]
 ```
 
@@ -1375,6 +1420,7 @@ champ d'application TestSurcoteParentale:
     -- trimestres_enfants: 8
     -- nombre_enfants_majoration: 1
     -- nombre_enfants_eus: 1
+    -- majorations_enfants_autres_regimes: 0
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere: carriere_cas_15 de 2
@@ -1385,6 +1431,7 @@ champ d'application TestSurcoteParentale:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 3
+    -- majorations_enfants_autres_regimes: 0
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere: carriere_cas_15 de 2
@@ -1395,6 +1442,7 @@ champ d'application TestSurcoteParentale:
     -- trimestres_enfants: 8
     -- nombre_enfants_majoration: 1
     -- nombre_enfants_eus: 1
+    -- majorations_enfants_autres_regimes: 0
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere: carriere_cas_15 de 4
@@ -1405,6 +1453,7 @@ champ d'application TestSurcoteParentale:
     -- trimestres_enfants: 8
     -- nombre_enfants_majoration: 1
     -- nombre_enfants_eus: 1
+    -- majorations_enfants_autres_regimes: 0
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere: carriere_cas_15 de 2
@@ -1416,6 +1465,7 @@ champ d'application TestSurcoteParentale:
     -- trimestres_enfants: 8
     -- nombre_enfants_majoration: 1
     -- nombre_enfants_eus: 1
+    -- majorations_enfants_autres_regimes: 0
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere: carriere_cas_15 de 0
@@ -1426,6 +1476,7 @@ champ d'application TestSurcoteParentale:
     -- trimestres_enfants: 8
     -- nombre_enfants_majoration: 1
     -- nombre_enfants_eus: 1
+    -- majorations_enfants_autres_regimes: 0
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere: carriere_cas_15 de 4
@@ -1497,6 +1548,7 @@ champ d'application TestMajorationEnfants:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 3
+    -- majorations_enfants_autres_regimes: 0
     -- date_deces: Absent
     -- plafond_annuel: 39 732 €
     -- carriere: carriere_croissante de 1975, 2017, 14 400 €, 0 €
@@ -1507,6 +1559,7 @@ champ d'application TestMajorationEnfants:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 2
+    -- majorations_enfants_autres_regimes: 0
     -- date_deces: Absent
     -- plafond_annuel: 39 732 €
     -- carriere: carriere_croissante de 1975, 2017, 14 400 €, 0 €
@@ -1517,6 +1570,7 @@ champ d'application TestMajorationEnfants:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 2
+    -- majorations_enfants_autres_regimes: 0
     -- date_deces: Absent
     -- plafond_annuel: 39 732 €
     -- carriere: carriere_croissante de 1975, 2017, 14 400 €, 0 €
@@ -1528,6 +1582,7 @@ champ d'application TestMajorationEnfants:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 3
+    -- majorations_enfants_autres_regimes: 0
     -- date_deces: Absent
     -- plafond_annuel: 39 732 €
     -- carriere: carriere_croissante de 1975, 2017, 14 400 €, 0 €
@@ -1539,6 +1594,7 @@ champ d'application TestMajorationEnfants:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 3
+    -- majorations_enfants_autres_regimes: 0
     -- date_deces: Absent
     -- plafond_annuel: 39 732 €
     -- carriere: carriere_croissante de 1975, 2017, 40 800 €, 0 €
@@ -1587,6 +1643,7 @@ champ d'application TestMontantsReversion:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 3
+    -- majorations_enfants_autres_regimes: 0
     -- date_deces: Absent
     -- plafond_annuel: 39 228 €
     -- carriere: carriere_croissante de 1978, 2016, 14 400 €, 0 €
@@ -1597,6 +1654,7 @@ champ d'application TestMontantsReversion:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 3
+    -- majorations_enfants_autres_regimes: 0
     -- date_deces: Absent
     -- plafond_annuel: 39 228 €
     -- carriere: carriere_croissante de 1978, 2016, 14 400 €, 0 €
@@ -1651,6 +1709,7 @@ champ d'application TestMortSansPension:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
+    -- majorations_enfants_autres_regimes: 0
     -- date_deces: Présent contenu |2026-05-20|
     -- plafond_annuel: 48 060 €
     -- carriere: carriere_reguliere de 1996, 2025, 20 000 €, 4
@@ -1661,6 +1720,7 @@ champ d'application TestMortSansPension:
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
+    -- majorations_enfants_autres_regimes: 0
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
     -- carriere: carriere_reguliere de 1996, 2025, 20 000 €, 4
@@ -1671,6 +1731,7 @@ champ d'application TestMortSansPension:
     -- trimestres_enfants: 16
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
+    -- majorations_enfants_autres_regimes: 0
     -- date_deces: Présent contenu |2022-11-10|
     -- plafond_annuel: 48 060 €
     -- carriere: carriere_reguliere de 1980, 2022, 20 000 €, 4
@@ -1691,4 +1752,498 @@ champ d'application TestMortSansPension:
   assertion (en_surcote.pension_base = 1 477,90 €)
   assertion (en_surcote.montant_surcote = 166,26 €)
   assertion (en_surcote.pension_mensuelle = 1 644,16 €)
+```
+
+## Cas 19 : polypensionné, taux tous régimes et prorata au régime général
+
+Cas P1 de `docs/sources-J4.md`, § 9. **Né le 20 novembre 1963**, sans enfant ; salarié
+de 1983 à 1993, 30 000 € par an, coefficients fictifs égaux à 1 ; fonctionnaire du
+1er septembre 1994 au 31 août 2026. Effet au 1er septembre 2026.
+
+- Âge d'ouverture : 62 ans et 9 mois, le 20 août 2026. Durée requise : 170.
+- Durée au régime général : 11 × 4 = **44**.
+- Services publics (`Fp_acquisition`) : 1 trimestre en 1994, 4 par an de 1995 à 2025
+  (31 × 4 = 124), 3 en 2026, soit 128. Aucune année n'a les deux régimes.
+- Durée tous régimes : 44 + 128 = **172** ≥ 170, aucune décote ; surcote : aucun
+  trimestre civil entier depuis le 20 août 2026.
+- SAM : moyenne des 11 années = 30 000 €.
+- Pension : 30 000 × 50 % × 44 / 170 = 3 882,3529… € par an, soit 323,529… →
+  **323,53 €** par mois.
+
+Contre-épreuve sans les services publics : durée tous régimes 44 ; il manque
+126 trimestres. 67 ans le 20 novembre 2030 : du 1er septembre 2026, 50 mois et
+19 jours, soit 51 mois et 17 trimestres. Taux = 50 % × (1 − 17 × 1,25 %) = 39,375 % ;
+30 000 × 39,375 % × 44 / 170 = 3 057,3529… € par an, soit 254,779… → **254,78 €**.
+
+```catala-metadata
+## Années `debut` à `fin` incluses de services publics, `trimestres` par an, sans rien
+## au régime général.
+déclaration services_publics
+  contenu liste de Rg_liquidation.LigneCarriere
+  dépend de
+    debut contenu entier,
+    fin contenu entier,
+    trimestres contenu entier
+  égal à
+    transforme chaque a parmi (Liste.séquence de debut, (fin + 1)) en
+      Rg_liquidation.LigneCarriere {
+        -- annee: a
+        -- salaire_porte_au_compte: 0 €
+        -- coefficient_revalorisation: 1,0
+        -- trimestres_cotises: 0
+        -- trimestres_assimiles: 0
+        -- trimestres_autres_regimes: trimestres
+      }
+
+#[test]
+déclaration champ d'application TestPolypensionne:
+  résultat p1 contenu Rg_liquidation.LiquidationRg
+  résultat p1_sans_services contenu Rg_liquidation.LiquidationRg
+```
+
+```catala
+champ d'application TestPolypensionne:
+  définition p1 égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1963-11-20|
+    -- date_effet: |2026-09-01|
+    -- trimestres_enfants: 0
+    -- nombre_enfants_majoration: 0
+    -- nombre_enfants_eus: 0
+    -- majorations_enfants_autres_regimes: 0
+    -- date_deces: Absent
+    -- plafond_annuel: 48 060 €
+    -- carriere: (carriere_croissante de 1983, 1993, 30 000 €, 0 €)
+                   ++ (services_publics de 1994, 1994, 1)
+                   ++ (services_publics de 1995, 2025, 4)
+                   ++ (services_publics de 2026, 2026, 3)
+  }
+  assertion (p1.date_ouverture_droits = |2026-08-20|)
+  assertion (p1.duree_requise = 170)
+  assertion (p1.duree_assurance = 44)
+  assertion (p1.duree_tous_regimes = 172)
+  assertion (p1.trimestres_decote = 0)
+  assertion (p1.trimestres_surcote = 0)
+  assertion (p1.taux = 50 %)
+  assertion (p1.sam = 30 000 €)
+  assertion (p1.pension_mensuelle = 323,53 €)
+
+  définition p1_sans_services égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1963-11-20|
+    -- date_effet: |2026-09-01|
+    -- trimestres_enfants: 0
+    -- nombre_enfants_majoration: 0
+    -- nombre_enfants_eus: 0
+    -- majorations_enfants_autres_regimes: 0
+    -- date_deces: Absent
+    -- plafond_annuel: 48 060 €
+    -- carriere: carriere_croissante de 1983, 1993, 30 000 €, 0 €
+  }
+  assertion (p1_sans_services.duree_tous_regimes = 44)
+  assertion (p1_sans_services.trimestres_decote = 17)
+  assertion (p1_sans_services.taux = 39,375 %)
+  assertion (p1_sans_services.pension_mensuelle = 254,78 €)
+```
+
+## Cas 20 : polypensionnée, décote sur la durée tous régimes
+
+Cas P2 de `docs/sources-J4.md`, § 9. **Née le 15 décembre 1968**, sans enfant ;
+salariée de 1987 à 1990, 30 000 € par an, coefficients fictifs égaux à 1 ;
+fonctionnaire du 1er octobre 1991 au 31 mars 2030.
+
+- Âge d'ouverture : 63 ans et 9 mois, le 15 septembre 2032. Durée requise : 172.
+- Régime général : 4 × 4 = **16**. Services : 1 en 1991, 38 × 4 = 152 de 1992 à 2029,
+  1 en 2030, soit 154. Tous régimes : **170**.
+- Effet au 1er octobre 2032 : il manque 2 trimestres. 67 ans le 15 décembre 2035, dans
+  39 mois entamés, soit 13 trimestres. Décote : 2. Taux = 50 % × (1 − 2,5 %) =
+  48,75 % ; 30 000 × 48,75 % × 16 / 172 = 1 360,465… € par an, soit 113,372… →
+  **113,37 €**.
+- Effet au 1er janvier 2036, après 67 ans : taux plein ; 30 000 × 50 % × 16 / 172 =
+  1 395,348… € par an, soit 116,279… → **116,28 €**. La durée, 170, reste sous 172 :
+  pas de surcote.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestPolypensionneeDecote:
+  résultat a_l_ouverture contenu Rg_liquidation.LiquidationRg
+  résultat a_67_ans contenu Rg_liquidation.LiquidationRg
+
+déclaration carriere_cas_20 contenu liste de Rg_liquidation.LigneCarriere
+  égal à
+    (carriere_croissante de 1987, 1990, 30 000 €, 0 €)
+      ++ (services_publics de 1991, 1991, 1)
+      ++ (services_publics de 1992, 2029, 4)
+      ++ (services_publics de 2030, 2030, 1)
+```
+
+```catala
+champ d'application TestPolypensionneeDecote:
+  définition a_l_ouverture égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1968-12-15|
+    -- date_effet: |2032-10-01|
+    -- trimestres_enfants: 0
+    -- nombre_enfants_majoration: 0
+    -- nombre_enfants_eus: 0
+    -- majorations_enfants_autres_regimes: 0
+    -- date_deces: Absent
+    -- plafond_annuel: 48 060 €
+    -- carriere: carriere_cas_20
+  }
+  assertion (a_l_ouverture.date_ouverture_droits = |2032-09-15|)
+  assertion (a_l_ouverture.duree_requise = 172)
+  assertion (a_l_ouverture.duree_assurance = 16)
+  assertion (a_l_ouverture.duree_tous_regimes = 170)
+  assertion (a_l_ouverture.trimestres_decote = 2)
+  assertion (a_l_ouverture.taux = 48,75 %)
+  assertion (a_l_ouverture.pension_mensuelle = 113,37 €)
+
+  définition a_67_ans égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1968-12-15|
+    -- date_effet: |2036-01-01|
+    -- trimestres_enfants: 0
+    -- nombre_enfants_majoration: 0
+    -- nombre_enfants_eus: 0
+    -- majorations_enfants_autres_regimes: 0
+    -- date_deces: Absent
+    -- plafond_annuel: 48 060 €
+    -- carriere: carriere_cas_20
+  }
+  assertion (a_67_ans.trimestres_decote = 0)
+  assertion (a_67_ans.trimestres_surcote = 0)
+  assertion (a_67_ans.pension_mensuelle = 116,28 €)
+```
+
+## Cas 21 : quatre trimestres par an, tous régimes
+
+R. 351-5. Né le 20 novembre 1963, effet au 1er septembre 2026 (durée requise 170) ;
+cinq années, sous la forme cotisés + assimilés au régime général, puis autres régimes :
+
+| Année | RG | Autres régimes | Retenus des autres | Total |
+| :- | :- | :- | :- | :- |
+| 2016 | 3 + 0 | 3 | 1 | 4 |
+| 2017 | 2 + 2 | 4 | 0 | 4 |
+| 2018 | 0 | 4 | 4 | 4 |
+| 2019 | 1 + 0 | 1 | 1 | 2 |
+| 2020 | 4 + 0 | 0 | 0 | 4 |
+
+- Régime général : 3 + 4 + 0 + 1 + 4 = 12, et 8 trimestres pour un enfant : **20**.
+- Tous régimes : 4 + 4 + 4 + 2 + 4 = 18, plus les 8 du régime général, plus
+  6 trimestres de bonifications et majorations publiques pour d'autres enfants, hors
+  limite : **32**.
+- Levier `trimestres_max_par_annee` à 3 : les autres régimes complètent jusqu'à trois
+  et non quatre : 0 + 0 + 3 + 1 + 0 = 4 ; 20 + 4 + 6 = **30**.
+
+```catala-metadata
+déclaration ligne_mixte
+  contenu Rg_liquidation.LigneCarriere
+  dépend de
+    annee contenu entier,
+    cotises contenu entier,
+    assimiles contenu entier,
+    autres contenu entier
+  égal à
+    Rg_liquidation.LigneCarriere {
+      -- annee: annee
+      -- salaire_porte_au_compte: 20 000 €
+      -- coefficient_revalorisation: 1,0
+      -- trimestres_cotises: cotises
+      -- trimestres_assimiles: assimiles
+      -- trimestres_autres_regimes: autres
+    }
+
+déclaration carriere_cas_21 contenu liste de Rg_liquidation.LigneCarriere
+  égal à [
+    ligne_mixte de 2016, 3, 0, 3;
+    ligne_mixte de 2017, 2, 2, 4;
+    ligne_mixte de 2018, 0, 0, 4;
+    ligne_mixte de 2019, 1, 0, 1;
+    ligne_mixte de 2020, 4, 0, 0
+  ]
+
+#[test]
+déclaration champ d'application TestQuatreTrimestresParAn:
+  résultat droit_en_vigueur contenu Rg_liquidation.LiquidationRg
+  résultat levier contenu Rg_liquidation.LiquidationRg
+```
+
+```catala
+champ d'application TestQuatreTrimestresParAn:
+  définition droit_en_vigueur égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1963-11-20|
+    -- date_effet: |2026-09-01|
+    -- trimestres_enfants: 8
+    -- nombre_enfants_majoration: 1
+    -- nombre_enfants_eus: 3
+    -- majorations_enfants_autres_regimes: 6
+    -- date_deces: Absent
+    -- plafond_annuel: 48 060 €
+    -- carriere: carriere_cas_21
+  }
+  assertion (droit_en_vigueur.duree_assurance = 20)
+  assertion (droit_en_vigueur.duree_tous_regimes = 32)
+
+  définition levier égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1963-11-20|
+    -- date_effet: |2026-09-01|
+    -- trimestres_enfants: 8
+    -- nombre_enfants_majoration: 1
+    -- nombre_enfants_eus: 3
+    -- majorations_enfants_autres_regimes: 6
+    -- date_deces: Absent
+    -- plafond_annuel: 48 060 €
+    -- carriere: carriere_cas_21
+    -- trimestres_max_par_annee: 3
+  }
+  assertion (levier.duree_assurance = 20)
+  assertion (levier.duree_tous_regimes = 30)
+```
+
+## Cas 22 : surcote d'un polypensionné
+
+L. 351-1-2 : excédent tous régimes, trimestres cotisés dans n'importe quel régime de
+base. **Né le 10 janvier 1961**, 62 ans le 10 janvier 2023, durée requise 168 ; salarié
+de 1981 à 2000 (80 trimestres), 30 000 € par an, coefficients fictifs égaux à 1 ;
+fonctionnaire ensuite, jusqu'au 31 décembre 2026. Effet au 1er janvier 2027.
+
+Trimestres civils entiers après le 10 janvier 2023 : 3 en 2023, 4 par an de 2024 à
+2026, soit 15, tous cotisés dans la fonction publique.
+
+- Services de 2001 à 2026 : 26 × 4 = 104. Tous régimes : 184, excédent 16. Surcote :
+  min(15, 16) = **15**, soit 18,75 %. Pension : 30 000 × 50 % × 80 / 168 =
+  7 142,857… € par an ; × 1,1875 = 8 482,142… €, soit 706,845… → **706,85 €**.
+- Services de 2003 à 2026 : 96. Tous régimes : 176, excédent 8. Surcote : min(15, 8) =
+  **8**, soit 10 % : 7 857,142… €, soit 654,761… → **654,76 €**.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestSurcotePolypensionne:
+  résultat depuis_2001 contenu Rg_liquidation.LiquidationRg
+  résultat depuis_2003 contenu Rg_liquidation.LiquidationRg
+```
+
+```catala
+champ d'application TestSurcotePolypensionne:
+  définition depuis_2001 égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1961-01-10|
+    -- date_effet: |2027-01-01|
+    -- trimestres_enfants: 0
+    -- nombre_enfants_majoration: 0
+    -- nombre_enfants_eus: 0
+    -- majorations_enfants_autres_regimes: 0
+    -- date_deces: Absent
+    -- plafond_annuel: 48 060 €
+    -- carriere: (carriere_croissante de 1981, 2000, 30 000 €, 0 €)
+                   ++ (services_publics de 2001, 2026, 4)
+  }
+  assertion (depuis_2001.duree_requise = 168)
+  assertion (depuis_2001.duree_assurance = 80)
+  assertion (depuis_2001.duree_tous_regimes = 184)
+  assertion (depuis_2001.trimestres_surcote = 15)
+  assertion (depuis_2001.pension_mensuelle = 706,85 €)
+
+  définition depuis_2003 égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1961-01-10|
+    -- date_effet: |2027-01-01|
+    -- trimestres_enfants: 0
+    -- nombre_enfants_majoration: 0
+    -- nombre_enfants_eus: 0
+    -- majorations_enfants_autres_regimes: 0
+    -- date_deces: Absent
+    -- plafond_annuel: 48 060 €
+    -- carriere: (carriere_croissante de 1981, 2000, 30 000 €, 0 €)
+                   ++ (services_publics de 2003, 2026, 4)
+  }
+  assertion (depuis_2003.duree_tous_regimes = 176)
+  assertion (depuis_2003.trimestres_surcote = 8)
+  assertion (depuis_2003.pension_mensuelle = 654,76 €)
+```
+
+## Cas 23 : enfants pris en charge par la fonction publique
+
+**Surcote parentale** (L. 351-1-2-1, second alinéa ; R. 351-2-1, 1° et 12°). **Née le
+10 avril 1965** : 63 ans le 10 avril 2028, durée requise 171. Salariée de 1986 à 1995
+(40 trimestres), 30 000 € par an, coefficients fictifs égaux à 1 ; fonctionnaire du
+1er janvier 1996 au 30 juin 2028 (32 × 4 + 2 = 130). Effet au 1er juillet 2028. Un
+enfant né avant 2004 : bonification publique de 4 trimestres, rien au régime général.
+
+- Tous régimes : 40 + 130 + 4 = **174**, excédent 3.
+- La surcote court du 10 avril 2027 : juillet et octobre 2027, janvier et avril 2028,
+  soit 4 trimestres civils cotisés. Surcote : min(4, 3) = **3**.
+- Pension : 30 000 × 50 % × 40 / 171 = 3 508,771… € par an ; × 1,0375 = 3 640,350… €,
+  soit 303,362… → **303,36 €**. Sans la surcote parentale, elle courrait du 10 avril
+  2028 : aucun trimestre, 292,40 €.
+
+**Salaire annuel moyen** (R. 173-3-2) : l'enfant du régime public ne réduit pas les
+25 années. **Née le 20 novembre 1963**, effet au 1er septembre 2026 ; 23 années à
+30 000 € (1980 à 2002), puis 3 années à 5 000 € (2003 à 2005), coefficients fictifs
+égaux à 1.
+
+- Deux enfants pris par le régime public (bonification de 8 trimestres) : 25 années,
+  (23 × 30 000 + 2 × 5 000) / 25 = 700 000 / 25 = **28 000 €**.
+- Les mêmes au régime général (16 trimestres, 2 enfants) : 23 années, **30 000 €**.
+- Un de chaque (4 et 8 trimestres) : 24 années, (690 000 + 5 000) / 24 =
+  28 958,333… → **28 958,33 €**.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestEnfantsAuRegimePublic:
+  résultat surcote_parentale contenu Rg_liquidation.LiquidationRg
+  résultat deux_au_public contenu Rg_liquidation.LiquidationRg
+  résultat deux_au_general contenu Rg_liquidation.LiquidationRg
+  résultat un_de_chaque contenu Rg_liquidation.LiquidationRg
+
+déclaration carriere_cas_23 contenu liste de Rg_liquidation.LigneCarriere
+  égal à
+    (carriere_croissante de 1980, 2002, 30 000 €, 0 €)
+      ++ (carriere_croissante de 2003, 2005, 5 000 €, 0 €)
+```
+
+```catala
+champ d'application TestEnfantsAuRegimePublic:
+  définition surcote_parentale égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1965-04-10|
+    -- date_effet: |2028-07-01|
+    -- trimestres_enfants: 0
+    -- nombre_enfants_majoration: 0
+    -- nombre_enfants_eus: 1
+    -- majorations_enfants_autres_regimes: 4
+    -- date_deces: Absent
+    -- plafond_annuel: 48 060 €
+    -- carriere: (carriere_croissante de 1986, 1995, 30 000 €, 0 €)
+                   ++ (services_publics de 1996, 2027, 4)
+                   ++ (services_publics de 2028, 2028, 2)
+  }
+  assertion (surcote_parentale.date_ouverture_droits = |2028-04-10|)
+  assertion (surcote_parentale.duree_requise = 171)
+  assertion (surcote_parentale.duree_assurance = 40)
+  assertion (surcote_parentale.duree_tous_regimes = 174)
+  assertion (surcote_parentale.trimestres_surcote = 3)
+  assertion (surcote_parentale.pension_mensuelle = 303,36 €)
+
+  définition deux_au_public égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1963-11-20|
+    -- date_effet: |2026-09-01|
+    -- trimestres_enfants: 0
+    -- nombre_enfants_majoration: 0
+    -- nombre_enfants_eus: 2
+    -- majorations_enfants_autres_regimes: 8
+    -- date_deces: Absent
+    -- plafond_annuel: 48 060 €
+    -- carriere: carriere_cas_23
+  }
+  assertion (deux_au_public.sam = 28 000 €)
+
+  définition deux_au_general égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1963-11-20|
+    -- date_effet: |2026-09-01|
+    -- trimestres_enfants: 16
+    -- nombre_enfants_majoration: 2
+    -- nombre_enfants_eus: 2
+    -- majorations_enfants_autres_regimes: 0
+    -- date_deces: Absent
+    -- plafond_annuel: 48 060 €
+    -- carriere: carriere_cas_23
+  }
+  assertion (deux_au_general.sam = 30 000 €)
+
+  définition un_de_chaque égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1963-11-20|
+    -- date_effet: |2026-09-01|
+    -- trimestres_enfants: 8
+    -- nombre_enfants_majoration: 1
+    -- nombre_enfants_eus: 2
+    -- majorations_enfants_autres_regimes: 4
+    -- date_deces: Absent
+    -- plafond_annuel: 48 060 €
+    -- carriere: carriere_cas_23
+  }
+  assertion (un_de_chaque.sam = 28 958,33 €)
+```
+
+## Cas 24 : rétablissement et enfants, à partir de la carrière effective
+
+La carrière effective (`Fp_coordination`, `carriere_effective.hpp`) est calculée avant
+la liquidation ; ces deux cas partent de son résultat.
+
+**Moins de deux ans de services** (P3). **Né le 15 septembre 1959** ; fonctionnaire du
+1er janvier 1988 au 30 juin 1989, traitement de 22 800 € en 1988 et 11 400 € en 1989,
+reportés au régime général ; salarié de 1990 à 2012, 30 000 € par an ; coefficients
+fictifs égaux à 1. Effet au 1er octobre 2026, à 67 ans ; durée requise 167.
+
+- Durée : 4 + 2 + 23 × 4 = **98** ; taux plein par l'âge.
+- SAM : 25 années, (23 × 30 000 + 22 800 + 11 400) / 25 = **28 968 €**.
+- Pension : 28 968 × 50 % × 98 / 167 = 8 499,592… € par an, soit 708,299… →
+  **708,30 €**.
+
+**Enfants au régime public** (P11). Mère salariée de 1990 à 1999 (40 trimestres),
+fonctionnaire de 2000 à 2026 (108), bonifications et majorations de 6 trimestres pour
+ses deux enfants ; **née le 15 mars 1964** (date choisie ici, le cas P11 n'en donne
+pas). Effet au 1er janvier 2027 ; durée requise 170.
+
+- Tous régimes : 40 + 108 + 6 = **154**, il manque 16 trimestres. 67 ans le 15 mars
+  2031, dans 51 mois entamés, soit 17 trimestres. Décote : **16**, taux 40 %.
+- Pension : 30 000 × 40 % × 40 / 170 = 2 823,529… € par an, soit 235,294… →
+  **235,29 €**.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestCarriereEffective:
+  résultat p3 contenu Rg_liquidation.LiquidationRg
+  résultat p11 contenu Rg_liquidation.LiquidationRg
+
+déclaration annee_retablie
+  contenu Rg_liquidation.LigneCarriere
+  dépend de
+    annee contenu entier,
+    traitement contenu argent,
+    trimestres contenu entier
+  égal à
+    Rg_liquidation.LigneCarriere {
+      -- annee: annee
+      -- salaire_porte_au_compte: traitement
+      -- coefficient_revalorisation: 1,0
+      -- trimestres_cotises: trimestres
+      -- trimestres_assimiles: 0
+      -- trimestres_autres_regimes: 0
+    }
+```
+
+```catala
+champ d'application TestCarriereEffective:
+  définition p3 égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1959-09-15|
+    -- date_effet: |2026-10-01|
+    -- trimestres_enfants: 0
+    -- nombre_enfants_majoration: 0
+    -- nombre_enfants_eus: 0
+    -- majorations_enfants_autres_regimes: 0
+    -- date_deces: Absent
+    -- plafond_annuel: 48 060 €
+    -- carriere: [ annee_retablie de 1988, 22 800 €, 4;
+                   annee_retablie de 1989, 11 400 €, 2 ]
+                   ++ (carriere_croissante de 1990, 2012, 30 000 €, 0 €)
+  }
+  assertion (p3.duree_assurance = 98)
+  assertion (p3.duree_tous_regimes = 98)
+  assertion (p3.trimestres_decote = 0)
+  assertion (p3.sam = 28 968 €)
+  assertion (p3.pension_mensuelle = 708,30 €)
+
+  définition p11 égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1964-03-15|
+    -- date_effet: |2027-01-01|
+    -- trimestres_enfants: 0
+    -- nombre_enfants_majoration: 0
+    -- nombre_enfants_eus: 2
+    -- majorations_enfants_autres_regimes: 6
+    -- date_deces: Absent
+    -- plafond_annuel: 48 060 €
+    -- carriere: (carriere_croissante de 1990, 1999, 30 000 €, 0 €)
+                   ++ (services_publics de 2000, 2026, 4)
+  }
+  assertion (p11.duree_requise = 170)
+  assertion (p11.duree_assurance = 40)
+  assertion (p11.duree_tous_regimes = 154)
+  assertion (p11.trimestres_decote = 16)
+  assertion (p11.taux = 40 %)
+  assertion (p11.pension_mensuelle = 235,29 €)
 ```

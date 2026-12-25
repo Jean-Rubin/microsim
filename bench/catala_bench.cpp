@@ -222,7 +222,7 @@ Data build_data() {
         d.d_person.push_back(d.mix.person[i]);
         d.d_effet.push_back(d.mix.effet[i]);
         d.d_annulation.push_back(a.ok() ? Date{a} : Date{a.year() / a.month() / std::chrono::last});
-        d.d_duree.push_back(out.duree_assurance[i]);
+        d.d_duree.push_back(out.duree_tous_regimes[i]);
         d.d_requise.push_back(out.duree_requise[i]);
     }
 

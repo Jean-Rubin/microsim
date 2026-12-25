@@ -128,12 +128,14 @@ void LotLiquidationRg::clear() noexcept {
     trimestres_enfants_.clear();
     nombre_enfants_.clear();
     enfants_eus_.clear();
+    enfants_autres_regimes_.clear();
     deces_.clear();
     offsets_.assign(1, 0);
     annee_.clear();
     spc_.clear();
     cotises_.clear();
     assimiles_.clear();
+    autres_regimes_.clear();
 }
 
 void LotLiquidationRg::ouvrir(PersonId p, Date naissance, Date effet, const MajorationsEnfantsRg& enfants,
@@ -144,14 +146,17 @@ void LotLiquidationRg::ouvrir(PersonId p, Date naissance, Date effet, const Majo
     trimestres_enfants_.push_back(enfants.trimestres);
     nombre_enfants_.push_back(enfants.nombre);
     enfants_eus_.push_back(enfants.eus);
+    enfants_autres_regimes_.push_back(enfants.autres_regimes);
     deces_.push_back(deces);
 }
 
-void LotLiquidationRg::ligne(Year annee, Cents spc, Trimestres cotises, Trimestres assimiles) {
+void LotLiquidationRg::ligne(Year annee, Cents spc, Trimestres cotises, Trimestres assimiles,
+                             Trimestres autres_regimes) {
     annee_.push_back(annee);
     spc_.push_back(spc);
     cotises_.push_back(cotises);
     assimiles_.push_back(assimiles);
+    autres_regimes_.push_back(autres_regimes);
 }
 
 void LotLiquidationRg::carriere(const DroitsRgColumns& cols, std::span<const DroitsRgId> rows) {
@@ -171,6 +176,7 @@ BatchResult LotLiquidationRg::executer(const ContexteRg& ctx) {
     ouverture_.assign(n, Date{});
     duree_requise_.assign(n, Trimestres{0});
     duree_assurance_.assign(n, Trimestres{0});
+    duree_tous_regimes_.assign(n, Trimestres{0});
     sam_.assign(n, Cents{0});
     decote_.assign(n, Trimestres{0});
     surcote_.assign(n, Trimestres{0});
@@ -196,10 +202,11 @@ BatchResult LotLiquidationRg::executer(const ContexteRg& ctx) {
     }
 
     const LiquidationRgIn in{person_, naissance_, effet_, trimestres_enfants_, nombre_enfants_, enfants_eus_,
-                             deces_, CarriereRg{offsets_, annee_, spc_, cotises_, assimiles_}};
-    const LiquidationRgOut out{statut_, ouverture_, duree_requise_, duree_assurance_, sam_,
-                               decote_, surcote_,   taux_,          pension_,         base_,
-                               montant_surcote_, base_taux_plein_};
+                             enfants_autres_regimes_, deces_,
+                             CarriereRg{offsets_, annee_, spc_, cotises_, assimiles_, autres_regimes_}};
+    const LiquidationRgOut out{statut_, ouverture_, duree_requise_, duree_assurance_, duree_tous_regimes_,
+                               sam_,    decote_,    surcote_,       taux_,            pension_,
+                               base_,   montant_surcote_, base_taux_plein_};
     const std::span<const std::uint32_t> offsets_tranches{offsets_tranches_};
     return par_tranches(n, taille, [&](std::size_t debut, std::size_t fin) {
         const std::size_t m = fin - debut;
@@ -209,15 +216,18 @@ BatchResult LotLiquidationRg::executer(const ContexteRg& ctx) {
         const LiquidationRgIn tr_in{
             in.person.subspan(debut, m), in.date_naissance.subspan(debut, m), in.date_effet.subspan(debut, m),
             in.trimestres_enfants.subspan(debut, m), in.nombre_enfants_majoration.subspan(debut, m),
-            in.nombre_enfants_eus.subspan(debut, m), in.date_deces.subspan(debut, m),
+            in.nombre_enfants_eus.subspan(debut, m), in.majorations_enfants_autres_regimes.subspan(debut, m),
+            in.date_deces.subspan(debut, m),
             CarriereRg{offsets_tranches.subspan(debut + debut / taille, m + 1), c.annee.subspan(premiere, lignes),
                        c.salaire_porte_au_compte.subspan(premiere, lignes),
                        c.trimestres_cotises.subspan(premiere, lignes),
-                       c.trimestres_assimiles.subspan(premiere, lignes)}};
+                       c.trimestres_assimiles.subspan(premiere, lignes),
+                       c.trimestres_autres_regimes.subspan(premiere, lignes)}};
         const LiquidationRgOut tr_out{out.statut.subspan(debut, m),
                                       out.date_ouverture_droits.subspan(debut, m),
                                       out.duree_requise.subspan(debut, m),
                                       out.duree_assurance.subspan(debut, m),
+                                      out.duree_tous_regimes.subspan(debut, m),
                                       out.sam.subspan(debut, m),
                                       out.trimestres_decote.subspan(debut, m),
                                       out.trimestres_surcote.subspan(debut, m),

@@ -20,7 +20,7 @@ backends = [ "c" ]
 
 [[target]]
 name = "fonction_publique"
-modules = [ "Fp_acquisition" ]
+modules = [ "Fp_acquisition", "Fp_coordination" ]
 backends = [ "c" ]
 
 [[target]]

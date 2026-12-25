@@ -1,6 +1,7 @@
 #include "microsim/legislation/droits_propres.hpp"
 
 #include "microsim/calendar.hpp"
+#include "microsim/legislation/carriere_effective.hpp"
 
 #include <cstddef>
 
@@ -75,12 +76,12 @@ ResultatLiquidations liquider_droits_propres(const ContexteRg& ctx, const FaitsD
     }
     Suivi suivi{r, faits.birth.size()};
 
-    // 1. Régime général : trimestres des enfants, puis liquidation.
-    LotEnfantsRg enfants;
+    // 1. Régime général : carrière effective, puis liquidation.
+    LotCarrieresRg carrieres{faits.familles, faits.dr};
     for (const DepartEnRetraite& d : departs) {
-        enfants.ajouter(faits.familles, d.person, d.effet_rg);
+        carrieres.ouvrir(d.person, d.effet_rg, faits.droits_de[d.person]);
     }
-    suivi.echecs(LegislationCall::Liquidation, enfants.executer(ctx));
+    suivi.echecs(LegislationCall::Liquidation, carrieres.executer(ctx));
     LotLiquidationRg liq;
     std::vector<std::size_t> rangs;  // rang du départ de chaque ligne du lot
     for (std::size_t i = 0; i < departs.size(); ++i) {
@@ -88,8 +89,8 @@ ResultatLiquidations liquider_droits_propres(const ContexteRg& ctx, const FaitsD
             continue;
         }
         const PersonId p = departs[i].person;
-        liq.ouvrir(p, faits.birth[p], departs[i].effet_rg, enfants.total(i));
-        liq.carriere(faits.dr, faits.droits_de[p]);
+        liq.ouvrir(p, faits.birth[p], departs[i].effet_rg, carrieres.enfants(i));
+        carrieres.verser(i, liq);
         liq.fermer();
         rangs.push_back(i);
     }
@@ -110,7 +111,7 @@ ResultatLiquidations liquider_droits_propres(const ContexteRg& ctx, const FaitsD
         const CentiPoints points = points_acquis(faits.aa, faits.points_de[x.person]);
         if (points > CentiPoints{0}) {
             aa.ajouter(x.person, faits.birth[x.person], x.effet_rg, points, liq.trimestres_decote(k),
-                       enfants.total(rangs[k]).eus);
+                       carrieres.enfants(rangs[k]).eus);
         }
     }
     suivi.echecs(LegislationCall::LiquidationAgircArrco, aa.executer(ctx));
@@ -126,10 +127,6 @@ ResultatLiquidations liquider_droits_propres(const ContexteRg& ctx, const FaitsD
         if (!x.valide) {
             continue;
         }
-        Trimestres cotises{0};
-        for (const DroitsRgId d : faits.droits_de[x.person]) {
-            cotises += faits.dr.trimestres_cotises[d];
-        }
         minimum.ajouter(x.person,
                         FaitsMinimumRg{.effet = x.effet_rg,
                                        .pension_base = x.rg.base,
@@ -137,8 +134,8 @@ ResultatLiquidations liquider_droits_propres(const ContexteRg& ctx, const FaitsD
                                        .decote = liq.trimestres_decote(k),
                                        .duree_assurance = liq.duree_assurance(k),
                                        .duree_requise = liq.duree_requise(k),
-                                       .cotises = cotises,
-                                       .enfants_eus = enfants.total(rangs[k]).eus});
+                                       .cotises = carrieres.cotises_rg(rangs[k]),
+                                       .enfants_eus = carrieres.enfants(rangs[k]).eus});
     }
     suivi.echecs(LegislationCall::MinimumRg, minimum.executer(ctx));
     for (std::size_t k = 0; k < minimum.size(); ++k) {

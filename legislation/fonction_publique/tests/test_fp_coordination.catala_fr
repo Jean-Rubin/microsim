@@ -1,0 +1,294 @@
+# Cas types : coordination de la fonction publique et du régime général
+
+> Usage de Fp_coordination
+
+Les situations P3 et P11 sont celles de `docs/sources-J4.md`, § 9.
+
+## Cas 1 : deux années de services
+
+L. 4 et R. 4-1 du CPCMR : deux années de services effectifs, soit 730 jours
+calendaires.
+
+- 729 jours : il manque un jour → **pas de droit** ;
+- 730 jours (1er janvier 2021 au 31 décembre 2022, 365 + 365) → **droit** ;
+- 731 jours (2023 et 2024, 365 + 366) → **droit** ;
+- cas P3 : 1988 entière, bissextile, et le premier semestre de 1989, soit
+  366 + 181 = 547 jours → **pas de droit**.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestDroitAPension:
+  résultat droits contenu liste de booléen
+```
+
+```catala
+champ d'application TestDroitAPension:
+  définition droits égal à
+    transforme chaque j parmi [ 729; 730; 731; 547; 0 ] en
+      (résultat de Fp_coordination.DroitAPension avec {
+         -- jours_services: j
+       }).droit_ouvert
+  assertion (droits = [ faux; vrai; vrai; faux; faux ])
+```
+
+## Cas 2 : rétablissement d'une année
+
+Services seuls, premier semestre de 1989 du cas P3 : traitement de 11 400 €, 181 jours
+de services, soit 2 trimestres ; plafond fictif de 40 000 €. Le compte du régime
+général est vide : salaire
+**11 400 €**, **2** trimestres cotisés.
+
+Année mixte, plafond de 47 100 € (2025) : 20 000 € et 4 trimestres au régime général,
+traitement de 30 000 € et 3 trimestres de services. Salaire : 20 000 + 30 000 =
+50 000 €, ramené au plafond, **47 100 €**. Trimestres : 4 + 3 = 7, ramenés à **4**.
+
+Chômage puis services : 1 trimestre cotisé et 3 assimilés au régime général,
+2 trimestres de services. Cotisés : 1 + 2 = **3** ; assimilés : il ne reste que
+4 − 3 = **1** place.
+
+Somme égale au plafond : 17 100 + 30 000 = 47 100 € → **47 100 €**.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestRetablissement:
+  résultat semestre contenu Fp_coordination.RetablissementAnnee
+  résultat mixte contenu Fp_coordination.RetablissementAnnee
+  résultat chomage contenu Fp_coordination.RetablissementAnnee
+  résultat au_plafond contenu Fp_coordination.RetablissementAnnee
+```
+
+```catala
+champ d'application TestRetablissement:
+  définition semestre égal à
+    résultat de Fp_coordination.RetablissementAnnee avec {
+      -- salaire_porte_au_compte: 0 €
+      -- trimestres_cotises: 0
+      -- trimestres_assimiles: 0
+      -- traitement: 11 400 €
+      -- trimestres_services: 2
+      -- plafond_annuel: 40 000 €
+    }
+  assertion (semestre.salaire_retabli = 11 400 €)
+  assertion (semestre.trimestres_cotises_retablis = 2)
+  assertion (semestre.trimestres_assimiles_retablis = 0)
+
+  définition mixte égal à
+    résultat de Fp_coordination.RetablissementAnnee avec {
+      -- salaire_porte_au_compte: 20 000 €
+      -- trimestres_cotises: 4
+      -- trimestres_assimiles: 0
+      -- traitement: 30 000 €
+      -- trimestres_services: 3
+      -- plafond_annuel: 47 100 €
+    }
+  assertion (mixte.salaire_retabli = 47 100 €)
+  assertion (mixte.trimestres_cotises_retablis = 4)
+  assertion (mixte.trimestres_assimiles_retablis = 0)
+
+  définition chomage égal à
+    résultat de Fp_coordination.RetablissementAnnee avec {
+      -- salaire_porte_au_compte: 3 000 €
+      -- trimestres_cotises: 1
+      -- trimestres_assimiles: 3
+      -- traitement: 12 000 €
+      -- trimestres_services: 2
+      -- plafond_annuel: 47 100 €
+    }
+  assertion (chomage.salaire_retabli = 15 000 €)
+  assertion (chomage.trimestres_cotises_retablis = 3)
+  assertion (chomage.trimestres_assimiles_retablis = 1)
+
+  définition au_plafond égal à
+    résultat de Fp_coordination.RetablissementAnnee avec {
+      -- salaire_porte_au_compte: 17 100 €
+      -- trimestres_cotises: 0
+      -- trimestres_assimiles: 0
+      -- traitement: 30 000 €
+      -- trimestres_services: 4
+      -- plafond_annuel: 47 100 €
+    }
+  assertion (au_plafond.salaire_retabli = 47 100 €)
+```
+
+## Cas 3 : enfants d'une polypensionnée (P11)
+
+Mère recrutée le 1er janvier 2000, pension publique au 1er janvier 2027. Le régime
+général lui donnerait 8 trimestres par enfant (maternité 4, éducation 4).
+
+- Enfant né le 10 mai 1995, avant 2004 et avant le recrutement : bonification **4**,
+  majoration **0**, régime général **0**.
+- Enfant né le 10 mai 2008, après le recrutement : bonification **1**, majoration
+  2 − 1 = **1**, régime général **0**.
+
+Total public : bonification 5, majoration 1, soit 6 trimestres de durée d'assurance.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestEnfantsPolypensionnee:
+  résultat ne_en_1995 contenu Fp_coordination.AttributionEnfant
+  résultat ne_en_2008 contenu Fp_coordination.AttributionEnfant
+```
+
+```catala
+champ d'application TestEnfantsPolypensionnee:
+  définition ne_en_1995 égal à
+    résultat de Fp_coordination.AttributionEnfant avec {
+      -- date_effet_publique: |2027-01-01|
+      -- date_naissance_enfant: |1995-05-10|
+      -- est_la_mere: vrai
+      -- date_recrutement: |2000-01-01|
+      -- trimestres_selon_regime_general: 8
+    }
+  assertion (ne_en_1995.bonification = 4)
+  assertion (ne_en_1995.majoration = 0)
+  assertion (ne_en_1995.trimestres_regime_general = 0)
+
+  définition ne_en_2008 égal à
+    résultat de Fp_coordination.AttributionEnfant avec {
+      -- date_effet_publique: |2027-01-01|
+      -- date_naissance_enfant: |2008-05-10|
+      -- est_la_mere: vrai
+      -- date_recrutement: |2000-01-01|
+      -- trimestres_selon_regime_general: 8
+    }
+  assertion (ne_en_2008.bonification = 1)
+  assertion (ne_en_2008.majoration = 1)
+  assertion (ne_en_2008.trimestres_regime_general = 0)
+```
+
+## Cas 4 : seuils de date
+
+Mère recrutée le 1er janvier 2000.
+
+- Enfant du 31 décembre 2003 : règle d'avant 2004, bonification **4**.
+- Enfant du 1er janvier 2004 : bonification **1**, majoration **1**.
+- Même enfant, pension publique au 1er août 2026, avant l'entrée en vigueur de la
+  bonification de L. 12, b ter : bonification **0**, majoration **2**.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestSeuilsDates:
+  résultat veille_2004 contenu Fp_coordination.AttributionEnfant
+  résultat jour_2004 contenu Fp_coordination.AttributionEnfant
+  résultat avant_septembre_2026 contenu Fp_coordination.AttributionEnfant
+```
+
+```catala
+champ d'application TestSeuilsDates:
+  définition veille_2004 égal à
+    résultat de Fp_coordination.AttributionEnfant avec {
+      -- date_effet_publique: |2026-09-01|
+      -- date_naissance_enfant: |2003-12-31|
+      -- est_la_mere: vrai
+      -- date_recrutement: |2000-01-01|
+      -- trimestres_selon_regime_general: 8
+    }
+  assertion (veille_2004.bonification = 4)
+  assertion (veille_2004.majoration = 0)
+
+  définition jour_2004 égal à
+    résultat de Fp_coordination.AttributionEnfant avec {
+      -- date_effet_publique: |2026-09-01|
+      -- date_naissance_enfant: |2004-01-01|
+      -- est_la_mere: vrai
+      -- date_recrutement: |2000-01-01|
+      -- trimestres_selon_regime_general: 8
+    }
+  assertion (jour_2004.bonification = 1)
+  assertion (jour_2004.majoration = 1)
+
+  définition avant_septembre_2026 égal à
+    résultat de Fp_coordination.AttributionEnfant avec {
+      -- date_effet_publique: |2026-08-01|
+      -- date_naissance_enfant: |2004-01-01|
+      -- est_la_mere: vrai
+      -- date_recrutement: |2000-01-01|
+      -- trimestres_selon_regime_general: 8
+    }
+  assertion (avant_septembre_2026.bonification = 0)
+  assertion (avant_septembre_2026.majoration = 2)
+  assertion (avant_septembre_2026.trimestres_regime_general = 0)
+```
+
+## Cas 5 : enfants que le régime public ne prend pas
+
+Le régime général garde alors ses propres trimestres.
+
+- Enfant né le 10 mai 2006, mère recrutée le 1er septembre 2010 : né depuis 2004 et
+  avant le recrutement → **0** et **0** ; régime général **8**.
+- Même enfant né le jour du recrutement : l'accouchement n'est pas postérieur → rien
+  au public ; le lendemain → bonification **1**, majoration **1**.
+- Père fonctionnaire, enfant né en 1995 : rien au public ; régime général **4**, ce que
+  `Rg_enfants` donnerait par exemple au père survivant.
+- Mère partie à la retraite publique le 1er mars 2027, enfant né le 1er mars 2027 : né
+  après la liquidation → régime général **8**.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestEnfantsLaisses:
+  résultat avant_recrutement contenu Fp_coordination.AttributionEnfant
+  résultat jour_du_recrutement contenu Fp_coordination.AttributionEnfant
+  résultat lendemain_du_recrutement contenu Fp_coordination.AttributionEnfant
+  résultat pere contenu Fp_coordination.AttributionEnfant
+  résultat apres_l_effet contenu Fp_coordination.AttributionEnfant
+```
+
+```catala
+champ d'application TestEnfantsLaisses:
+  définition avant_recrutement égal à
+    résultat de Fp_coordination.AttributionEnfant avec {
+      -- date_effet_publique: |2045-01-01|
+      -- date_naissance_enfant: |2006-05-10|
+      -- est_la_mere: vrai
+      -- date_recrutement: |2010-09-01|
+      -- trimestres_selon_regime_general: 8
+    }
+  assertion (avant_recrutement.bonification = 0)
+  assertion (avant_recrutement.majoration = 0)
+  assertion (avant_recrutement.trimestres_regime_general = 8)
+
+  définition jour_du_recrutement égal à
+    résultat de Fp_coordination.AttributionEnfant avec {
+      -- date_effet_publique: |2045-01-01|
+      -- date_naissance_enfant: |2010-09-01|
+      -- est_la_mere: vrai
+      -- date_recrutement: |2010-09-01|
+      -- trimestres_selon_regime_general: 8
+    }
+  assertion (jour_du_recrutement.trimestres_regime_general = 8)
+
+  définition lendemain_du_recrutement égal à
+    résultat de Fp_coordination.AttributionEnfant avec {
+      -- date_effet_publique: |2045-01-01|
+      -- date_naissance_enfant: |2010-09-02|
+      -- est_la_mere: vrai
+      -- date_recrutement: |2010-09-01|
+      -- trimestres_selon_regime_general: 8
+    }
+  assertion (lendemain_du_recrutement.bonification = 1)
+  assertion (lendemain_du_recrutement.majoration = 1)
+  assertion (lendemain_du_recrutement.trimestres_regime_general = 0)
+
+  définition pere égal à
+    résultat de Fp_coordination.AttributionEnfant avec {
+      -- date_effet_publique: |2027-01-01|
+      -- date_naissance_enfant: |1995-05-10|
+      -- est_la_mere: faux
+      -- date_recrutement: |1990-01-01|
+      -- trimestres_selon_regime_general: 4
+    }
+  assertion (pere.bonification = 0)
+  assertion (pere.trimestres_regime_general = 4)
+
+  définition apres_l_effet égal à
+    résultat de Fp_coordination.AttributionEnfant avec {
+      -- date_effet_publique: |2027-03-01|
+      -- date_naissance_enfant: |2027-03-01|
+      -- est_la_mere: vrai
+      -- date_recrutement: |2000-01-01|
+      -- trimestres_selon_regime_general: 8
+    }
+  assertion (apres_l_effet.bonification = 0)
+  assertion (apres_l_effet.majoration = 0)
+  assertion (apres_l_effet.trimestres_regime_general = 8)
+```

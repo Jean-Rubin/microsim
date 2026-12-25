@@ -4,6 +4,7 @@
 #include "microsim/engine/bilan.hpp"
 #include "microsim/engine/draws.hpp"
 #include "microsim/engine/hazard.hpp"
+#include "microsim/legislation/carriere_effective.hpp"
 #include "microsim/rng/philox.hpp"
 #include "microsim/table/group_index.hpp"
 
@@ -135,7 +136,10 @@ public:
                                     v.read<filiations::Parent>(), v.read<filiations::Child>(),
                                     v.read<filiations::Upbringing>()}},
           echec_(n_, 0),
-          issue_(n_) {}
+          issue_(n_),
+          carrieres_{familles_, dr_} {}
+    Essais(const Essais&) = delete;  // carrieres_ désigne familles_
+    Essais& operator=(const Essais&) = delete;
 
     /// Met en lice `ps`, à la place des personnes qui restaient.
     void mettre_en_lice(std::vector<PersonId> ps) { restants_ = std::move(ps); }
@@ -183,11 +187,16 @@ public:
             }
             journaliser(acq_.executer(*ctx_), acq_);
         }
-        enfants_.clear();
-        for (const PersonId p : restants_) {
-            enfants_.ajouter(familles_, p, d);
+        carrieres_.clear();
+        for (std::size_t i = 0; i < restants_.size(); ++i) {
+            const PersonId p = restants_[i];
+            carrieres_.ouvrir(p, d, dr_groups_[p]);
+            if (const std::size_t k = projected_[i]; k != kNone) {
+                carrieres_.ligne_rg(annee_, acq_.salaire_porte_au_compte(k), acq_.trimestres_cotises(k),
+                                    acq_.trimestres_assimiles(k));
+            }
         }
-        journaliser(enfants_.executer(*ctx_), enfants_);
+        journaliser(carrieres_.executer(*ctx_), carrieres_);
         liq_.clear();
         for (std::size_t i = 0; i < restants_.size(); ++i) {
             const PersonId p = restants_[i];
@@ -195,12 +204,8 @@ public:
             if (echec_[p.value()] != 0) {
                 continue;
             }
-            liq_.ouvrir(p, birth_[p], d, enfants_.total(i));
-            liq_.carriere(dr_, dr_groups_[p]);
-            if (const std::size_t k = projected_[i]; k != kNone) {
-                liq_.ligne(annee_, acq_.salaire_porte_au_compte(k), acq_.trimestres_cotises(k),
-                           acq_.trimestres_assimiles(k));
-            }
+            liq_.ouvrir(p, birth_[p], d, carrieres_.enfants(i));
+            carrieres_.verser(i, liq_);
             liq_.fermer();
         }
         journaliser(liq_.executer(*ctx_), liq_);
@@ -261,7 +266,7 @@ private:
     std::vector<Issue> issue_;          // par personne, dernier essai
     std::vector<std::size_t> projected_;  // indice dans le lot d'acquisition, par restant
     LotAcquisitionRg acq_;
-    LotEnfantsRg enfants_;
+    LotCarrieresRg carrieres_;
     LotLiquidationRg liq_;
 };
 

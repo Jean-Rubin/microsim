@@ -1,0 +1,201 @@
+#pragma once
+
+// Carrière effective d'une personne au régime général (J4, tâche 5) : ce que lit
+// LiquidationRg quand la personne a aussi relevé de la fonction publique. Une seule
+// définition, partagée par les essais du module de départ, la liquidation des départs,
+// l'audit et les réversions (régime général et Agirc-Arrco).
+//
+// Règles (legislation/fonction_publique/fp_coordination.catala_fr), selon la durée totale
+// des services publics :
+//   - moins de deux ans : pas de pension publique. Chaque année de services est rétablie au
+//     régime général, sur le traitement seul, et tous les enfants y restent ;
+//   - deux ans ou plus : chaque année de services compte dans la durée tous régimes, pas dans
+//     celle du régime général. Les enfants que la fonction publique prend quittent le régime
+//     général : leurs trimestres comptent tous régimes, mais ne réduisent pas les années du
+//     salaire annuel moyen. Le régime général garde ses trimestres pour les autres enfants.
+//
+// Une personne sans service public garde ses lignes DroitsRg et les trimestres de
+// LotEnfantsRg, sans aucun appel de plus. Jusqu'à la tâche 6 de J4, tous les appelants sont
+// dans ce cas : l'emploi public compte encore au régime général (EAD-016).
+
+#include "microsim/engine/bilan.hpp"
+#include "microsim/legislation/adaptation_rg.hpp"
+#include "microsim/legislation/backend.hpp"
+#include "microsim/legislation/fonction_publique.hpp"
+#include "microsim/legislation/lots_rg.hpp"
+#include "microsim/types.hpp"
+
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <vector>
+
+namespace microsim::legislation {
+
+/// Colonnes de DroitsFp.
+struct DroitsFpColumns {
+    ColumnView<const Year, DroitsFpId> annee;
+    ColumnView<const Cents, DroitsFpId> traitement;
+    ColumnView<const Jours, DroitsFpId> sedentaires;
+    ColumnView<const Jours, DroitsFpId> actifs;
+    ColumnView<const Trimestres, DroitsFpId> trimestres;
+
+    [[nodiscard]] ServicesFp operator[](DroitsFpId r) const noexcept {
+        return {traitement[r], sedentaires[r], actifs[r], trimestres[r]};
+    }
+};
+
+/// Début des services publics : premier épisode d'emploi public. `eps` : épisodes d'une
+/// personne, dans l'ordre chronologique.
+[[nodiscard]] std::optional<Date> date_de_recrutement(const EpisodeColumns& cols,
+                                                      std::span<const EpisodeId> eps) noexcept;
+
+/// À quel régime reviennent les services publics d'une personne.
+enum class SortDesServices : std::uint8_t {
+    Aucun,          ///< pas de service public
+    Retablis,       ///< au régime général : moins de deux ans de services
+    PensionPublique,
+};
+
+/// Même usage que les autres lots : clear, puis pour chaque personne ouvrir et ce qui la
+/// concerne, puis executer. `familles`, et ce que désignent `dr` et les lignes passées à
+/// ouvrir, doivent survivre au lot.
+class LotCarrieresRg {
+public:
+    LotCarrieresRg(const FamillesRg& familles, const DroitsRgColumns& dr) noexcept : familles_{&familles}, dr_{dr} {}
+
+    void clear() noexcept;
+    /// Personne suivante, pour une pension du régime général à la date `effet`. `droits` : ses
+    /// lignes DroitsRg, par année croissante.
+    void ouvrir(PersonId p, Date effet, std::span<const DroitsRgId> droits);
+    /// Année du régime général qui n'est pas encore dans DroitsRg (essai de départ), après
+    /// toutes les autres.
+    void ligne_rg(Year annee, Cents spc, Trimestres cotises, Trimestres assimiles);
+    /// Services publics de la personne ouverte : ses lignes DroitsFp, par année croissante.
+    /// `effet` : date d'effet de sa pension publique, réelle ou supposée ; celle du régime
+    /// général peut être postérieure.
+    void services(Date recrutement, Date effet, const DroitsFpColumns& cols, std::span<const DroitsFpId> rows);
+    /// Une seule année, après celles déjà données.
+    void services(Date recrutement, Date effet, Year annee, const ServicesFp& s);
+
+    /// Au plus un échec par personne. Rien de ce qui suit n'a de sens pour une personne en échec.
+    [[nodiscard]] BatchResult executer(const ContexteRg& ctx);
+
+    [[nodiscard]] std::size_t size() const noexcept { return person_.size(); }
+    [[nodiscard]] PersonId person(std::size_t i) const noexcept { return person_[i]; }
+    [[nodiscard]] SortDesServices sort_des_services(std::size_t i) const noexcept { return sort_[i]; }
+    /// Enfants : trimestres et nombre au régime général, trimestres de la fonction publique.
+    [[nodiscard]] const MajorationsEnfantsRg& enfants(std::size_t i) const noexcept { return total_[i]; }
+
+    /// Ajoute à `liq` les années de la personne i, entre LotLiquidationRg::ouvrir et fermer.
+    void verser(std::size_t i, LotLiquidationRg& liq) const {
+        pour_chaque_annee(i, [&](const Annee& a) { liq.ligne(a.annee, a.spc, a.cotises, a.assimiles, a.autres); });
+    }
+    /// Durée d'assurance au régime général, enfants compris : LiquidationRgOut::duree_assurance.
+    [[nodiscard]] Trimestres duree_rg(std::size_t i) const {
+        Trimestres d = total_[i].trimestres;
+        pour_chaque_annee(i, [&](const Annee& a) { d += a.cotises + a.assimiles; });
+        return d;
+    }
+    /// Trimestres cotisés au régime général, années rétablies comprises.
+    [[nodiscard]] Trimestres cotises_rg(std::size_t i) const {
+        Trimestres d{0};
+        pour_chaque_annee(i, [&](const Annee& a) { d += a.cotises; });
+        return d;
+    }
+
+private:
+    /// Une année de carrière, telle que la liquidation la lit.
+    struct Annee {
+        Year annee;
+        Cents spc;
+        Trimestres cotises;
+        Trimestres assimiles;
+        Trimestres autres;
+    };
+
+    [[nodiscard]] std::size_t fin_rg(std::size_t i) const noexcept {
+        return i + 1 < person_.size() ? premiere_rg_[i + 1] : annee_rg_.size();
+    }
+    [[nodiscard]] std::size_t fin_fp(std::size_t i) const noexcept {
+        return i + 1 < person_.size() ? premiere_fp_[i + 1] : annee_fp_.size();
+    }
+
+    /// Années du compte au régime général de la personne i, avant tout rétablissement.
+    template <class F>
+    void pour_chaque_ligne_rg(std::size_t i, F&& f) const {
+        for (const DroitsRgId r : droits_[i]) {
+            f(Annee{dr_.annee[r], dr_.salaire_porte_au_compte[r], dr_.trimestres_cotises[r],
+                    dr_.trimestres_assimiles[r], Trimestres{0}});
+        }
+        for (std::size_t k = premiere_rg_[i]; k < fin_rg(i); ++k) {
+            f(Annee{annee_rg_[k], spc_rg_[k], cotises_rg_[k], assimiles_rg_[k], Trimestres{0}});
+        }
+    }
+
+    /// Ligne de services k, telle qu'elle entre dans la carrière ; `rg` : le compte de la
+    /// même année au régime général, vide s'il n'y en a pas.
+    [[nodiscard]] Annee annee_de_services(std::size_t i, std::size_t k, const Annee& rg) const noexcept {
+        if (sort_[i] == SortDesServices::Retablis) {
+            return {annee_fp_[k], spc_retabli_[k], cotises_retablis_[k], assimiles_retablis_[k], Trimestres{0}};
+        }
+        return {annee_fp_[k], rg.spc, rg.cotises, rg.assimiles, trimestres_fp_[k]};
+    }
+
+    /// Années de la carrière effective, par année croissante : fusion des deux régimes.
+    template <class F>
+    void pour_chaque_annee(std::size_t i, F&& f) const {
+        std::size_t k = premiere_fp_[i];
+        const std::size_t fin = fin_fp(i);
+        const auto services_seuls = [&] {
+            f(annee_de_services(i, k, Annee{annee_fp_[k], Cents{0}, Trimestres{0}, Trimestres{0}, Trimestres{0}}));
+            ++k;
+        };
+        pour_chaque_ligne_rg(i, [&](const Annee& rg) {
+            while (k < fin && annee_fp_[k] < rg.annee) {
+                services_seuls();
+            }
+            if (k < fin && annee_fp_[k] == rg.annee) {
+                f(annee_de_services(i, k, rg));
+                ++k;
+            } else {
+                f(rg);
+            }
+        });
+        while (k < fin) {
+            services_seuls();
+        }
+    }
+
+    const FamillesRg* familles_;
+    DroitsRgColumns dr_;
+    LotEnfantsRg enfants_;
+
+    // Une entrée par personne.
+    std::vector<PersonId> person_;
+    std::vector<std::span<const DroitsRgId>> droits_;
+    std::vector<std::size_t> premiere_rg_;  ///< première de ses lignes annee_rg_…
+    std::vector<std::size_t> premiere_fp_;  ///< première de ses lignes annee_fp_…
+    std::vector<Date> recrutement_;
+    std::vector<Date> effet_public_;
+    std::vector<SortDesServices> sort_;
+    std::vector<MajorationsEnfantsRg> total_;
+
+    // Années du régime général ajoutées par ligne_rg.
+    std::vector<Year> annee_rg_;
+    std::vector<Cents> spc_rg_;
+    std::vector<Trimestres> cotises_rg_;
+    std::vector<Trimestres> assimiles_rg_;
+
+    // Années de services publics, et leur rétablissement éventuel.
+    std::vector<Year> annee_fp_;
+    std::vector<Cents> traitement_;
+    std::vector<Jours> jours_;
+    std::vector<Trimestres> trimestres_fp_;
+    std::vector<Cents> spc_retabli_;
+    std::vector<Trimestres> cotises_retablis_;
+    std::vector<Trimestres> assimiles_retablis_;
+};
+
+}  // namespace microsim::legislation

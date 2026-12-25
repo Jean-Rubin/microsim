@@ -181,12 +181,37 @@ Les tâches 1 et 2 sont indépendantes. 7, 8 et 9 modifient `module_rg.cpp` : l'
     - **Pour les tâches 9 et 10** : `situation()` (`reversion_rg.cpp`) tient pour « demandés » les droits d'une personne qui n'a rien au RG ; à revoir pour un pur fonctionnaire. Entre le départ et l'effet, l'ASPA peut être servie à qui n'a pas demandé sa pension RG (EAD-039).
     - **Vérification** : 31 défauts volontaires, tous détectés ; l'un (réversion publique prise pour une pension propre) a demandé un test de plus. dev 339/339, tsan 294/294 (trois des nouveaux tests ouvrent une région OpenMP, écartés de ce preset avec GCC), release 341/341, Catala 85/85 dans les deux modes ; clang 19 (`release`) : compilation, golden et tests rapides du moteur, de la population, de la réversion et des écarts appariés. CI : non lancée.
 
-- [ ] **5. Durée tous régimes au RG**
+- [x] **5. Durée tous régimes au RG**
   - `LigneCarriere` et `LiquidationRg` reçoivent les trimestres des autres régimes, avec un plafond de 4 par an tous régimes. Le taux lit la durée tous régimes, la proratisation la seule durée RG.
   - Fonction unique « carrière effective » (rétablissement si moins de 2 ans de services, attribution des trimestres enfants), partagée par le départ, le module, l'audit et la réversion.
   - Précisions de la tâche 2 : le rétablissement reporte le traitement, pas le salaire total. Les enfants attribués au régime public ne réduisent pas le nombre d'années du SAM ; ceux que le RG attribue le réduisent. Le RG garde ses trimestres pour un enfant que le régime public ne peut pas prendre.
   - Catala (`rg_liquidation.catala_fr`) et natif (`native_liquidation.cpp`) dans le même commit. La simulation passe encore zéro trimestre d'autres régimes.
   - *Fin* : cas types RG d'un polypensionné calculés à la main ; différentiel exact, aussi à 20 000 tirages ; golden inchangé.
+  - *Notes* :
+    - **Liquidation RG** : chaque ligne de carrière reçoit `trimestres_autres_regimes`, chaque personne `majorations_enfants_autres_regimes`, et `duree_tous_regimes` s'ajoute aux résultats. Par année, les autres régimes complètent le RG jusqu'à 4 trimestres (levier `trimestres_max_par_annee`) ; les majorations pour enfants s'ajoutent hors limite.
+    - **Qui lit quoi** :
+      - durée tous régimes : décote, et excédent qui borne la surcote ;
+      - durée RG : proratisation, minimum contributif, réversion ;
+      - **surcote** : les trimestres cotisés dans un autre régime comptent (L. 351-1-2, lu ; circulaires CNAV 2004-37 et 2018-04, **lues par extraits seulement**) ;
+      - **surcote parentale** : un trimestre pour enfant accordé par le régime public l'ouvre aussi (L. 351-1-2-1 et R. 351-2-1, lus) ;
+      - **SAM** : réduit par les seuls enfants que le RG attribue ;
+      - **minimum contributif** : inchangé, laissé à la tâche 8.
+    - **Coordination**, nouveau module `Fp_coordination` : droit à pension publique, rétablissement d'une année, régime de chaque enfant. Pas de double natif : ces calculs ne concernent que les personnes qui ont des services publics.
+    - **Carrière effective** : `LotCarrieresRg` (`include/microsim/legislation/carriere_effective.hpp`), entre les droits et `LotLiquidationRg`. Le départ, `liquider_droits_propres`, l'audit et les deux réversions passent par elle. Sans service public, elle ne fait aucun appel de plus (testé).
+    - **Jours et trimestres** : cette tâche n'a besoin des jours que pour le seuil de 2 ans, fixé à 730 jours calendaires. La durée d'assurance lit les trimestres annuels de `DroitsFp`. La conversion de toute la carrière en trimestres liquidables (R. 26) reste à choisir en tâche 6.
+    - **Attente d'un test modifiée** : pour une ligne qui cumule deux erreurs (durée requise nulle **et** effet hors du 1er du mois), le code produit par Catala rend désormais `DivisionByZero` au lieu de `AssertionFailed`. La nouvelle variable change l'ordre d'évaluation. Le natif suit, et le test « échecs dans l'ordre de Catala » aussi. Chaque erreur prise seule est inchangée.
+    - **Sorties** : golden inchangé, non régénéré. À 10⁵ personnes, `compare` entre la référence et `aod_plus_1an`, panel complet : 19 fichiers sur 20 identiques octet pour octet à ceux de la tâche 4 ; le dernier est `manifest.json` (dates, commit, durée).
+    - **Coût** : simulation 12,52 s (12,46 à 12,56), contre 12,06 s (12,02 à 12,14) pour le binaire de la tâche 4, mesurés en alternance, 5 répétitions, même protocole que la tâche 1 ; rejeu 3,13 s contre 3,11 s. Pic mémoire de `compare` à 10⁵ personnes, 4 threads : 2,0 Gio, inchangé.
+    - **Cas types** : 19 à 24 du RG (P1, P2, P3, P11, plafond annuel, surcote, enfants au régime public) et 5 pour la coordination, en Catala et en C++.
+    - **Écarts** : EAD-040 (coordination) ; EAD-010 et EAD-012 mis à jour. EAD-012 n'est pas levé : la simulation passe encore zéro trimestre d'autres régimes.
+    - **Pour la tâche 6** :
+      - passer les services à `LotCarrieresRg::services` dans **tous** les appelants, avec le recrutement et l'effet **public** ; au départ, ajouter l'année projetée ;
+      - retirer en même temps l'emploi public du compte RG, sinon il compte deux fois ;
+      - `services` coûte au moins un appel Catala par personne et par essai de départ : mémoïser par personne si le temps dépasse le garde-fou ;
+      - revoir les propriétés P et O du départ : franchir 2 ans de services fait passer du rétablissement à la pension publique, et la durée RG baisse alors.
+    - **Pour la tâche 8** : `cotises_rg` ne compte que le RG et les années rétablies ; le seuil de 120 trimestres et le dénominateur tous régimes restent à écrire.
+    - **Pour la tâche 9** : la réversion d'un agent mort en activité avec moins de 2 ans de services passe par le même rétablissement.
+    - **Vérification** : 37 défauts volontaires (21 en Catala, 16 en C++). 35 détectés d'emblée ; un autre (plafond d'une mauvaise année) a demandé un test de plus ; le dernier (sortie anticipée retirée) ne change aucun résultat ni aucun appel. Différentiel exact à 20 000 tirages. dev 353/353, tsan 308/308, release 355/355, Catala 96/96 dans les deux modes ; clang 19 (`release`) : compilation, golden et tests rapides. CI : non lancée.
 
 - [ ] **6. Pension publique** (`legislation/fonction_publique/`)
   - Catala : 75 % du traitement des six derniers mois × services et bonifications / durée requise, 80 % au plus avec les bonifications ; décote et surcote ; bonifications et majoration pour enfants ; sédentaires et actifs. Traitement d'un agent parti avant la retraite revalorisé sur les prix.

@@ -24,6 +24,7 @@ add_executable(microsim_tests
   legislation/test_native_bound.cpp
   legislation/test_native_backend.cpp
   legislation/test_enfants_rg.cpp
+  legislation/test_carriere_effective.cpp
   legislation/test_lots_rg.cpp
   legislation/test_agirc_arrco.cpp
   legislation/test_minimum_rg.cpp

@@ -157,6 +157,10 @@ La pension publique entre donc dans le plafond avec son minimum garanti et sa ma
 | :- | :- | :- |
 | RG d'un polypensionné : **taux** sur la durée tous régimes, le reste sur les seules périodes RG | R. 173-4 CSS `000053335453` ; R. 351-27 `000054589995` | lu |
 | 4 trimestres au plus par an, tous régimes | R. 351-5 `000006749346` ; R. 351-3 `000053389999` | lu |
+| Surcote : trimestres cotisés au-delà de la durée requise, qui est tous régimes | L. 351-1-2 `000025014540` | lu |
+| Surcote : les périodes cotisées dans un autre régime français comptent, 4 trimestres par an au plus | circulaires CNAV 2004-37 (15/7/2004) et 2018-04, § 2.2.3 | **lu par extraits** (moteur de recherche) ; pages non lues |
+| Surcote parentale : au moins un trimestre pour enfant, au RG ou dans le régime public | L. 351-1-2-1 `000051289776` ; R. 351-2-1 `000054589948` | lu |
+| Droit à une pension publique : deux années de services effectifs | L. 4 `000023096809` ; R. 4-1 `000023388607` | lu |
 | SAM : 25 années, réparties entre RG, MSA et indépendants seulement | R. 173-3-2 `000054589934` ; L. 173-1-2 `000051289707` | lu |
 | SAM réduit à 24 ou 23 années pour un ou deux enfants : **pas au titre des bonifications publiques** (1° et 12° de R. 351-2-1) | R. 173-3-2, I ; R. 351-2-1 `000054589948` | lu |
 | Moins de 2 ans de services : droits rétablis au RG, toute la période comptée, sur les **émoluments soumis à retenue** (le traitement, sans les primes), dans la limite du plafond | D. 173-15 `000006735534` ; D. 173-16 `000025766876` ; CNRACL 64 `000006400936` ; L. 65 `000006362815` | lu |
@@ -446,6 +450,6 @@ Toutes les règles sont rattachées à un texte lu, sauf les barèmes et statist
 
 - Délibérations du conseil d'administration de l'ERAFP sur les valeurs de 2026 et les barèmes d'âge (Bulletin officiel administratif, accès refusé aux requêtes automatiques) : valeurs lues sur le site du régime.
 - Décret fixant la durée d'assurance de la génération 1957 (166 trimestres).
-- Exposés et circulaires de la CNAV sur la coordination avec les régimes spéciaux : site en maintenance. La circulaire 2006-6 a été lue dans une copie hébergée par un tiers.
+- Exposés et circulaires de la CNAV sur la coordination avec les régimes spéciaux, et sur la surcote d'un polypensionné (2004-37, 2018-04 ; seuls des extraits ont été lus, tâche 5) : site en maintenance. La circulaire 2006-6 a été lue dans une copie hébergée par un tiers.
 - Décision 2026-919 DC : pas rendue au 24/12/2026.
 - Instruction sur l'arrondi des points de RAFP : aucune trouvée.

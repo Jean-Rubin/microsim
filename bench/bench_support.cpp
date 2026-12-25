@@ -65,19 +65,22 @@ void LiquidationRows::push(const LiquidationRows& from, std::size_t i) {
     trimestres_enfants.push_back(from.trimestres_enfants[i]);
     nombre_enfants.push_back(from.nombre_enfants[i]);
     enfants_eus.push_back(from.enfants_eus[i]);
+    enfants_autres_regimes.push_back(from.enfants_autres_regimes[i]);
     deces.push_back(from.deces[i]);
     for (std::size_t k = from.offsets[i]; k < from.offsets[i + 1]; ++k) {
         annee.push_back(from.annee[k]);
         spc.push_back(from.spc[k]);
         cotises.push_back(from.cotises[k]);
         assimiles.push_back(from.assimiles[k]);
+        autres_regimes.push_back(from.autres_regimes[k]);
     }
     offsets.push_back(static_cast<std::uint32_t>(annee.size()));
 }
 
 LiquidationRgIn LiquidationRows::view() const noexcept {
-    return LiquidationRgIn{person, naissance, effet, trimestres_enfants, nombre_enfants, enfants_eus, deces,
-                           CarriereRg{offsets, annee, spc, cotises, assimiles}};
+    return LiquidationRgIn{person, naissance, effet, trimestres_enfants, nombre_enfants, enfants_eus,
+                           enfants_autres_regimes, deces,
+                           CarriereRg{offsets, annee, spc, cotises, assimiles, autres_regimes}};
 }
 
 BatchResult RecordingBackend::acquisition_rg(Year annee, const AcquisitionRgIn& in,
@@ -100,12 +103,14 @@ BatchResult RecordingBackend::liquidation_rg(const LiquidationRgIn& in, const Li
         liq_.trimestres_enfants.push_back(in.trimestres_enfants[i]);
         liq_.nombre_enfants.push_back(in.nombre_enfants_majoration[i]);
         liq_.enfants_eus.push_back(in.nombre_enfants_eus[i]);
+        liq_.enfants_autres_regimes.push_back(in.majorations_enfants_autres_regimes[i]);
         liq_.deces.push_back(in.date_deces[i]);
         for (std::size_t k = c.offsets[i]; k < c.offsets[i + 1]; ++k) {
             liq_.annee.push_back(c.annee[k]);
             liq_.spc.push_back(c.salaire_porte_au_compte[k]);
             liq_.cotises.push_back(c.trimestres_cotises[k]);
             liq_.assimiles.push_back(c.trimestres_assimiles[k]);
+            liq_.autres_regimes.push_back(c.trimestres_autres_regimes[k]);
         }
         liq_.offsets.push_back(static_cast<std::uint32_t>(liq_.annee.size()));
     }

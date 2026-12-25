@@ -92,6 +92,9 @@ struct MajorationsEnfantsRg {
     Trimestres trimestres;
     NombreEnfants nombre;
     NombreEnfants eus;
+    /// Bonifications et majorations de la fonction publique, à la place du régime général
+    /// (R. 173-15 CSS, carriere_effective.hpp). LotEnfantsRg n'en donne pas.
+    Trimestres autres_regimes{0};
 
     friend bool operator==(const MajorationsEnfantsRg&, const MajorationsEnfantsRg&) = default;
 };
@@ -110,6 +113,19 @@ public:
     [[nodiscard]] std::size_t size() const noexcept { return person_.size(); }
     [[nodiscard]] PersonId person(std::size_t i) const noexcept { return person_[i]; }
     [[nodiscard]] const MajorationsEnfantsRg& total(std::size_t i) const noexcept { return total_[i]; }
+
+    /// Enfants de la personne i, dans l'ordre des filiations.
+    struct Enfant {
+        Date naissance;
+        QualiteParent qualite;
+        Trimestres trimestres;
+        NombreEnfants eus;
+    };
+    [[nodiscard]] std::size_t nombre_enfants(std::size_t i) const noexcept { return offsets_[i + 1] - offsets_[i]; }
+    [[nodiscard]] Enfant enfant(std::size_t i, std::size_t j) const noexcept {
+        const std::size_t k = offsets_[i] + j;
+        return {naissance_[k], qualite_[k], trimestres_[k], eus_[k]};
+    }
 
 private:
     std::vector<PersonId> person_;
@@ -151,7 +167,9 @@ public:
     /// pension, liquidé pour la réversion (LiquidationRgIn::date_deces).
     void ouvrir(PersonId p, Date naissance, Date effet, const MajorationsEnfantsRg& enfants,
                 const std::optional<Date>& deces = std::nullopt);
-    void ligne(Year annee, Cents spc, Trimestres cotises, Trimestres assimiles);
+    /// `autres_regimes` : trimestres cotisés l'année `annee` dans la fonction publique.
+    void ligne(Year annee, Cents spc, Trimestres cotises, Trimestres assimiles,
+               Trimestres autres_regimes = Trimestres{0});
     /// Ajoute les lignes DroitsRg `rows` (celles d'une personne, dans l'ordre des années).
     void carriere(const DroitsRgColumns& cols, std::span<const DroitsRgId> rows);
     void fermer();
@@ -163,7 +181,10 @@ public:
     [[nodiscard]] Date effet(std::size_t i) const noexcept { return effet_[i]; }
     [[nodiscard]] StatutLiquidation statut(std::size_t i) const noexcept { return statut_[i]; }
     [[nodiscard]] Trimestres trimestres_decote(std::size_t i) const noexcept { return decote_[i]; }
+    /// Durée au régime général : proratisation, minimum contributif, réversion.
     [[nodiscard]] Trimestres duree_assurance(std::size_t i) const noexcept { return duree_assurance_[i]; }
+    /// Durée dans tous les régimes de base : décote et surcote.
+    [[nodiscard]] Trimestres duree_tous_regimes(std::size_t i) const noexcept { return duree_tous_regimes_[i]; }
     [[nodiscard]] Trimestres duree_requise(std::size_t i) const noexcept { return duree_requise_[i]; }
     [[nodiscard]] Trimestres trimestres_surcote(std::size_t i) const noexcept { return surcote_[i]; }
     [[nodiscard]] Cents pension_mensuelle(std::size_t i) const noexcept { return pension_[i]; }
@@ -178,6 +199,7 @@ private:
     std::vector<Trimestres> trimestres_enfants_;
     std::vector<NombreEnfants> nombre_enfants_;
     std::vector<NombreEnfants> enfants_eus_;
+    std::vector<Trimestres> enfants_autres_regimes_;
     std::vector<std::optional<Date>> deces_;
     std::vector<std::uint32_t> offsets_{0};
     std::vector<std::uint32_t> offsets_tranches_;  ///< offsets de chaque tranche, ramenés à 0
@@ -185,11 +207,13 @@ private:
     std::vector<Cents> spc_;
     std::vector<Trimestres> cotises_;
     std::vector<Trimestres> assimiles_;
+    std::vector<Trimestres> autres_regimes_;
 
     std::vector<StatutLiquidation> statut_;
     std::vector<Date> ouverture_;
     std::vector<Trimestres> duree_requise_;
     std::vector<Trimestres> duree_assurance_;
+    std::vector<Trimestres> duree_tous_regimes_;
     std::vector<Cents> sam_;
     std::vector<Trimestres> decote_;
     std::vector<Trimestres> surcote_;

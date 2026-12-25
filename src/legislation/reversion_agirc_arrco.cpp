@@ -1,6 +1,7 @@
 #include "microsim/legislation/reversion_agirc_arrco.hpp"
 
 #include "microsim/calendar.hpp"
+#include "microsim/legislation/carriere_effective.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -153,25 +154,21 @@ ResultatReversionsAgircArrco liquider_reversions_agirc_arrco(const ContexteRg& c
     // celle de la première réversion.
     std::vector<DroitsDefunt> defunts;
     std::vector<std::size_t> rang(dates.size());  // de chaque date dans `defunts`
-    LotEnfantsRg enfants;
+    LotCarrieresRg carrieres{droits.familles, droits.dr};
     for (std::size_t i = 0; i < dates.size(); ++i) {
         const PersonId q = dates[i].defunt;
         if (i == 0 || dates[i - 1].defunt != q) {
             const auto* propre = propres.de(q);
-            Trimestres duree{0};
-            for (const DroitsRgId d : droits.droits_de[q]) {
-                duree += droits.dr.trimestres_cotises[d] + droits.dr.trimestres_assimiles[d];
-            }
             defunts.push_back(
                 {propre != nullptr ? propre->pension
                                    : PensionAgircArrco{points_acquis(droits.aa, droits.points_de[q]), Taux{100'000},
                                                        CentiPoints{0}},
-                 duree});
-            enfants.ajouter(droits.familles, q, propre != nullptr ? propre->effet : dates[i].premiere);
+                 Trimestres{0}});
+            carrieres.ouvrir(q, propre != nullptr ? propre->effet : dates[i].premiere, droits.droits_de[q]);
         }
         rang[i] = defunts.size() - 1;
     }
-    if (!noter(enfants.executer(ctx))) {
+    if (!noter(carrieres.executer(ctx))) {
         return r;
     }
     LotLiquidationAgircArrco sans_pension;
@@ -182,10 +179,10 @@ ResultatReversionsAgircArrco liquider_reversions_agirc_arrco(const ContexteRg& c
             continue;
         }
         const PersonId q = dates[i].defunt;
-        defunts[k].duree += enfants.total(k).trimestres;
+        defunts[k].duree = carrieres.duree_rg(k);
         if (propres.de(q) == nullptr && defunts[k].pension.points > CentiPoints{0}) {
             sans_pension.ajouter(q, faits.birth[q], dates[i].premiere, defunts[k].pension.points, Trimestres{0},
-                                 enfants.total(k).eus);
+                                 carrieres.enfants(k).eus);
             rang_sans_pension.push_back(k);
         }
     }

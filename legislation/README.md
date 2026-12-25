@@ -41,6 +41,7 @@ legislation/
     tests/                     cas types Clerk
   fonction_publique/    régimes de l'État et de la CNRACL (J4) ; parts des versants et des primes : params/fonction_publique.csv
     fp_acquisition.catala_fr   services d'une année : jours et trimestres
+    fp_coordination.catala_fr  droit à pension publique, rétablissement au régime général, régime de chaque enfant
     tests/                     cas types Clerk
   commun/               minima sociaux (J3)
     aspa.catala_fr             ASPA d'un foyer : âge, ressources, plafond, partage

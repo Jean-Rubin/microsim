@@ -4,6 +4,7 @@
 #include "microsim/engine/bilan.hpp"
 #include "microsim/legislation/agirc_arrco.hpp"
 #include "microsim/legislation/aspa.hpp"
+#include "microsim/legislation/carriere_effective.hpp"
 #include "microsim/legislation/droits_propres.hpp"
 #include "microsim/legislation/fonction_publique.hpp"
 #include "microsim/legislation/reversion_agirc_arrco.hpp"
@@ -611,18 +612,18 @@ void audit_effets_oublies(const Population& pop, const ContexteRg& ctx, const Ep
             en_attente.push_back(p);
         }
     }
-    LotEnfantsRg enfants;
+    LotCarrieresRg carrieres{droits.familles, droits.dr};
     for (const PersonId p : en_attente) {
-        enfants.ajouter(droits.familles, p, jan1);
+        carrieres.ouvrir(p, jan1, droits.droits_de[p]);
     }
     std::vector<unsigned char> failed(pop.size<Persons>(), 0);
-    record(enfants.executer(ctx), enfants, annee, failed, out);
+    record(carrieres.executer(ctx), carrieres, annee, failed, out);
     LotLiquidationRg liq;
     for (std::size_t i = 0; i < en_attente.size(); ++i) {
         const PersonId p = en_attente[i];
         if (failed[p.value()] == 0) {
-            liq.ouvrir(p, droits.birth[p], jan1, enfants.total(i));
-            liq.carriere(droits.dr, droits.droits_de[p]);
+            liq.ouvrir(p, droits.birth[p], jan1, carrieres.enfants(i));
+            carrieres.verser(i, liq);
             liq.fermer();
         }
     }

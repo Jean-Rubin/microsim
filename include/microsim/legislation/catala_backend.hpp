@@ -36,6 +36,11 @@ public:
     /// Trimestres de services de l'année dans la fonction publique (R. 26 et R. 26 bis du
     /// CPCMR ; catala_fonction_publique.cpp). Aucun barème.
     [[nodiscard]] BatchResult acquisition_fp(Year annee, const AcquisitionFpIn& in, const AcquisitionFpOut& out) const;
+    /// Coordination de la fonction publique et du régime général (catala_coordination.cpp).
+    /// Le rétablissement lit le plafond de l'année de chaque ligne ; absent : MissingBareme.
+    [[nodiscard]] BatchResult droit_pension_fp(const DroitPensionFpIn& in, const DroitPensionFpOut& out) const;
+    [[nodiscard]] BatchResult retablissement_rg(const RetablissementRgIn& in, const RetablissementRgOut& out) const;
+    [[nodiscard]] BatchResult enfants_fp(const EnfantsFpIn& in, const EnfantsFpOut& out) const;
 
     /// Valeur d'achat du point de l'année `annee`, levier de réforme compris ; calculée une
     /// fois par lot d'acquisition. Valeur absente des barèmes : MissingBareme.

@@ -110,7 +110,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 
 - **Référence** : CSS, art. L. 351-1-2, L. 351-1-2-1 (surcote parentale, LEGIARTI000051289776) et D. 351-1-4 ; circulaire CNAV n° 2018-04 (période de référence, quatre trimestres par année au plus).
 - **Traitement** : simplification documentée.
-- **Description** : pour chaque année, le modèle compte les trimestres civils entièrement compris entre l'âge à partir duquel la surcote court (exclu) et la date d'effet, dans la limite des trimestres cotisés de l'année ; le total est borné par l'excédent de la durée d'assurance sur la durée requise. En droit, seuls comptent les trimestres cotisés au-delà de la durée requise, dans la période de référence qui débute au premier jour du trimestre civil suivant l'âge d'ouverture si la durée est alors réunie, et la date réelle des périodes cotisées dans l'année compte. La **surcote parentale** suit le même calcul : cet âge est l'âge d'ouverture, ou un an plus tôt pour qui a au moins un trimestre pour enfant et un âge d'ouverture d'au moins 63 ans.
+- **Description** : pour chaque année, le modèle compte les trimestres civils entièrement compris entre l'âge à partir duquel la surcote court (exclu) et la date d'effet, dans la limite des trimestres cotisés de l'année ; le total est borné par l'excédent de la durée d'assurance sur la durée requise. En droit, seuls comptent les trimestres cotisés au-delà de la durée requise, dans la période de référence qui débute au premier jour du trimestre civil suivant l'âge d'ouverture si la durée est alors réunie, et la date réelle des périodes cotisées dans l'année compte. Les trimestres cotisés dans un autre régime de base comptent comme ceux du régime général, dans la limite de quatre par an ([sources-J4.md](sources-J4.md), § 5). La **surcote parentale** suit le même calcul : cet âge est l'âge d'ouverture, ou un an plus tôt pour qui a au moins un trimestre pour enfant et un âge d'ouverture d'au moins 63 ans.
 - **Justification** : le compte du modèle ne connaît que des totaux annuels.
 - **Biais attendu** : surcote surestimée quand la durée requise est atteinte après l'âge d'ouverture (le modèle ne recale pas le début de la période de référence), y compris pendant l'année de la surcote parentale ; sans biais pour une carrière continue qui a la durée à l'âge d'ouverture. Rare avec `TauxPlein`, où l'on part dès que la durée est atteinte ; plus fréquent avec `HasardCale` (J3, tâche 4), où l'on peut continuer après : un quart environ des départs ont alors une surcote. Le même module lit la surcote pour fixer le risque de partir : une surcote ouverte trop tôt change donc aussi la date de départ.
 - **Tests** : `test_rg_liquidation.catala_fr` (TestSurcote, TestSurcoteParentale) ; `tests/legislation/test_regime_general.cpp` (cas types 4 et 15).
@@ -126,16 +126,16 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Tests** : `test_rg_parametres.catala_fr` (TestBornesGenerations2023).
 - **Depuis** : J1, tâche 8.
 
-### EAD-012 — Durée tous régimes égale à la durée au régime général
+### EAD-012 — Durée tous régimes égale à la durée au régime général, dans la simulation
 
 - **Référence** : CSS, art. L. 351-1 (le taux plein s'apprécie sur la durée d'assurance tous régimes de base) et R. 351-27.
-- **Traitement** : simplification documentée.
-- **Description** : la durée tous régimes, qui détermine la décote et la surcote, est la durée au régime général. La durée au régime général reste celle de la proratisation.
-- **Justification** : au J1, la population ne relève que du régime général (monopensionnés) ; les autres régimes arrivent au jalon J4.
-- **Biais attendu** : nul pour les monopensionnés du régime général ; décote surestimée pour les polypensionnés, qui n'existent pas encore.
-- **Réversion** (J2, tâche 8) : le minimum est réduit en soixantièmes selon cette même durée.
-- **Tests** : cas types de `test_rg_liquidation.catala_fr`.
-- **Depuis** : J1, tâche 8.
+- **Traitement** : simplification documentée, à lever par la tâche 6 de J4.
+- **Description** : la règle est écrite (J4, tâche 5) : `LiquidationRg` reçoit les trimestres des autres régimes, avec quatre trimestres au plus par an, et lit la durée tous régimes pour la décote et la surcote, la durée au régime général pour la proratisation. Mais la simulation passe encore zéro trimestre d'autres régimes : l'emploi public est validé au régime général (EAD-016), et les deux durées y sont égales.
+- **Justification** : les droits publics ne sont pas encore liquidés. Les lire seulement dans la durée compterait deux fois les mêmes services.
+- **Biais attendu** : nul pour les monopensionnés du régime général ; celui d'EAD-016 pour les autres.
+- **Réversion** (J2, tâche 8) : le minimum est réduit en soixantièmes selon la durée au régime général.
+- **Tests** : `test_rg_liquidation.catala_fr` (cas types 19 à 24) ; `tests/legislation/test_regime_general.cpp` (mêmes cas) ; `tests/legislation/test_native_backend.cpp` (différentiel, trimestres d'autres régimes compris).
+- **Depuis** : J1, tâche 8 ; règle écrite en J4, tâche 5.
 
 ### EAD-013 — Arrondis non fixés par les textes consultés
 
@@ -495,3 +495,17 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Biais attendu** : pensions du régime général des polypensionnés un peu surestimées, et servies trop tard, pour ceux qui les demandent en réalité avant le taux plein. ASPA surestimée entre 65 et 67 ans, pour peu de personnes. Sans effet tant que le modèle ne liquide pas de pension publique (tâche 6 de J4) : les deux dates sont alors confondues.
 - **Tests** : `tests/engine/test_effet_rg.cpp` (rejeu, horizon, projection, décès, balayage des douze mois, audit) ; `tests/legislation/test_reversion_simulation.cpp` (décès entre le départ et l'effet, bénéficiaire en attente) ; `tests/output/test_paired.cpp` et `test_regimes.cpp` (sorties) ; invariants `PlannedEffetRgInvalid`, `RetirementWithoutPension` et `PensionWithoutRetirement`.
 - **Depuis** : J4, tâche 4.
+
+### EAD-040 — Coordination du régime général et de la fonction publique
+
+- **Référence** : CPCMR, art. L. 4, R. 4-1, L. 12, L. 12 bis, R. 13 et L. 65 ; décret CNRACL, art. 15, 21 et 64 ; CSS, art. D. 173-15, D. 173-16 et R. 173-15 ([sources-J4.md](sources-J4.md), § 2, 5 et 6).
+- **Traitement** : simplifications documentées.
+- **Description** :
+  - **interruption d'activité** : pour un enfant né avant 2004, la bonification publique suppose au moins deux mois d'interruption ou de réduction d'activité. Le modèle la tient pour acquise à la mère, et ne l'accorde jamais au père. Entre deux mères, c'est la première inscrite (EAD-021) ;
+  - **deux ans de services** : 730 jours calendaires. Deux années qui contiennent un 29 février en font 731 : le droit est ouvert à tort à qui il manque un seul jour ;
+  - **rétablissement au régime général** : le traitement de chaque année est porté au compte de cette année. Le droit calcule les cotisations sur les derniers émoluments, pour toute la période. Les règles de l'Ircantec, qui reçoit la part complémentaire, sont absentes ;
+  - **enfant que le régime public ne prend pas** (père, enfant né dès 2004 avant le recrutement) : le régime général applique ses propres règles. C'est une lecture de R. 173-15, qui donne une priorité et non une exclusivité ; la CNAV ne l'a pas confirmée.
+- **Justification** : la population ne connaît pas les interruptions d'activité. Reporter le dernier traitement demanderait de le ramener au niveau de chaque année, pour moins de deux ans de carrière.
+- **Biais attendu** : droits publics des mères un peu surestimés, ceux des pères sous-estimés. Rétablissement : effet négligeable. Sans effet tant que la simulation ne passe aucun service public à la liquidation (tâche 6 de J4).
+- **Tests** : `legislation/fonction_publique/tests/test_fp_coordination.catala_fr` ; `tests/legislation/test_carriere_effective.cpp`.
+- **Depuis** : J4, tâche 5.
