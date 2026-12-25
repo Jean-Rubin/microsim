@@ -37,7 +37,7 @@ Conséquence : les **polypensionnés privé/public** entrent dans le champ.
 
 Hors champ en V1 : indépendants, régimes spéciaux.
 
-**[D]** Cumul emploi-retraite et retraite progressive : jalon dédié après la fonction publique (J4 bis, § 13). D'ici là, la retraite est un état absorbant (EAD-007).
+**[D]** Cumul emploi-retraite et retraite progressive : jalon dédié après la fonction publique, avec les carrières longues (J4 bis, § 13 ; `docs/plan-J4-bis.md`). D'ici là, la retraite est un état absorbant (EAD-007).
 
 ---
 
@@ -350,6 +350,7 @@ Si le runtime n'est pas sûr en parallèle, on parallélise **par processus** (r
 - Grande (10⁵–10⁶) pour les projections finales.
 - **[P]** Objectifs de performance à fixer après les mesures de J1, à titre indicatif : 10⁵ individus de 2025 à 2070 en moins de 30 s sur un portable.
 - **[D, tâche 12]** Objectif confirmé, `ValeurOption` comprise. Mesuré à J1 (portable, 1 thread) : 52,8 s pour 2020-2070 sans `ValeurOption`, dont 46,8 s de législation ; estimé avec la liquidation native : ≈ 7 s, et ≈ 7 s de plus pour `ValeurOption` (hypothèse centrale). Mesuré avec le backend natif : 8,2 s, et ≈ 5,6 s estimées pour `ValeurOption` centrale (§ 7.3, `docs/mesures-catala-J1.md` § 20). Après les appels par tranches : 7,74 s à 1 thread, 6,68 s à 6 threads. À la fin du J3 (réversion, Agirc-Arrco et minima compris) : 13,9 s à 1 thread, 13,1 s à 6 threads (`docs/mesures-catala-J3.md`). À la fin du J4 (fonction publique et RAFP comprises) : 12,8 s à 1 thread, 11,8 s à 6 threads (`docs/mesures-catala-J4.md`).
+- **[D, plan de J5]** Garde-fou de 20 s, au lieu de 15 s, pour la simulation sans `ValeurOption` (`TauxPlein`, 10⁵ personnes, 2020-2070, backend natif, 1 thread) : tant qu'il est tenu, on n'optimise pas. L'objectif de 30 s, `ValeurOption` comprise, est inchangé.
 
 ---
 
@@ -448,7 +449,7 @@ Une tâche n'est terminée que si les vérifications applicables passent :
 | J2 — ménages et réversion | Mariages, séparations, appariement annuel, ménages ; droits liés aux enfants au RG (trimestres, SAM sur 24 ou 23 ans, surcote parentale, majoration de 10 %) ; réversion RG. Détail : `docs/plan-J2.md` | Cas types réversion ; contrefactuel apparié sur la réversion |
 | J3 — Agirc-Arrco et minima | Points, pension et réversion Agirc-Arrco ; minimum contributif ; ASPA ; module `HasardCale` ; tirages indexés par (risque, k-ième occurrence). Détail : `docs/plan-J3.md` | Cas types ; registre des écarts à jour ; contrefactuel apparié sur le minimum contributif |
 | J4 — fonction publique | SRE, CNRACL, catégories actives (imputation), RAFP, minimum garanti, réversion ; durée tous régimes et une date d'effet par régime ; polypensionnés privé/public. Détail : `docs/plan-J4.md` | Cas types polypensionnés ; contrefactuel apparié sur le traitement de référence |
-| J4 bis — transitions emploi-retraite | Cumul emploi-retraite, retraite progressive **[D]** ; carrières longues **[P]** | À définir avec le plan du jalon |
+| J4 bis — transitions emploi-retraite [D] | Carrières longues ; cumul emploi-retraite (règles d'avant et d'après 2027, réduction, seconde pension) ; retraite progressive. Détail : `docs/plan-J4-bis.md` | Cas types des trois dispositifs ; contrefactuel apparié sur les règles de cumul d'avant 2027 ; garde-fou de 20 s |
 | J5 — calibration | Calage de la population initiale et entiérisation par duplication (§ 4.3, phase 2) ; chaîne ABC ; projections sur tirages a posteriori ; module `ValeurOption` | Moments cibles reproduits ; bandes d'incertitude |
 | J6 — interface web | Exploration des sorties | Tableau de bord sur un jeu de scénarios |
 
