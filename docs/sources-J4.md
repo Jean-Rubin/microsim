@@ -30,7 +30,7 @@ Hors de LEGI :
 | DGAFP | *Rapport annuel 2026* et *Chiffres clés 2026* | parts de primes et de versants |
 | Conseil constitutionnel, Assemblée, Sénat | dossier 2026-919 DC ; texte adopté n° 413 du 18/12/2026 | article 72 du PLF 2027 |
 
-Le site `legislation.lassuranceretraite.fr` (CNAV) était en maintenance : ses exposés n'ont pas pu être consultés. Les points qui en dépendent sont signalés.
+Le site `legislation.lassuranceretraite.fr` (CNAV) était en maintenance, encore le 25/12/2026 (réponse 503) : ses exposés n'ont pas pu être consultés. Les points qui en dépendent sont signalés. Deux circulaires ont été lues en entier à la tâche 12, dans les copies d'un éditeur (`documents.gereso.com`, fichiers `circulairecnav2005-17.pdf` et `circulairecnav2006-6.pdf`). Ces copies signalent des modifications jusqu'en 2010, et rien de plus récent.
 
 ## 2. Pension publique (SRE et CNRACL)
 
@@ -210,8 +210,9 @@ La réversion n'est une rente que si la part du conjoint équivaut à 5 125 poin
 
 | Ressource | Réversion RG (R. 353-1 `000038790257`) | ASPA (R. 815-22 `000047770487`) | État |
 | :- | :- | :- | :- |
-| Pension publique propre | oui, **sans** la majoration pour enfants (circulaire CNAV 2006-6, § 13) | oui, majoration comprise | lu ; exposé pour la circulaire |
-| Réversion publique | oui, majoration comprise | oui | lu |
+| Pension publique propre | oui, **sans** la majoration pour enfants (circulaire CNAV 2006-6, § 13) | oui, majoration comprise | lu |
+| Majoration pour enfants de la pension Agirc-Arrco propre, et de toute pension du partenaire | oui (circulaire CNAV 2006-6, § 13, tableau) | oui | lu ; corrigé à la tâche 12 |
+| Réversion publique | oui, majoration comprise (circulaire CNAV 2006-6, § 13 et 32) | oui | lu |
 | Rente RAFP propre | oui | oui | lu |
 | Réversion RAFP en rente | oui : l'exclusion de R. 353-1, 2° vise les complémentaires du RG, des agricoles, des libéraux et des indépendants | oui | lu ; lecture littérale, **non confirmée par une caisse** |
 | Capital RAFP, propre ou de réversion | non : pas un revenu périodique | non ; patrimoine (J5) | lecture retenue |
@@ -223,7 +224,8 @@ Quand les compter dans la réversion RG (tâche 10) :
 | Pensions propres : mensualités dues des 3 mois civils qui précèdent la date d'effet, à défaut des 12 mois ; « montant théorique des arrérages dus », et non versés | R. 353-1 `000038790257` ; R. 815-29 `000029968931`, al. 2 | lu |
 | Pension modifiée : le nouveau montant compte dès le premier jour du terme suivant, quelle que soit la date de paiement | R. 815-42 `000006753836`, al. 2 | lu |
 | Dernière révision : 3 mois après l'entrée en jouissance de « l'ensemble des avantages personnels de retraite de base et complémentaire » | R. 353-1-1 `000053335692` | lu |
-| Réversion publique ouverte **le même jour** que celle du RG : comptée pour toute la période | aucun texte lu ne le dit ; extension de R. 815-42 | **lecture retenue, non confirmée** (EAD-024). Circulaire CNAV 2005-17 : non relue sur ce point, site de la caisse en maintenance le 25/12/2026 |
+| Réversion publique ouverte **le même jour** que celle du RG : comptée pour toute la période | aucun texte lu ne le dit ; extension de R. 815-42 | **lecture retenue, non confirmée** (EAD-024). Les circulaires CNAV 2005-17 (§ 143, 146, 321 et 322) et 2006-6 (§ 12 et 32), lues à la tâche 12, ne traitent pas ce cas |
+| Minimum de la réversion RG : soixantièmes selon la seule durée du défunt au RG ; les trimestres de fonctionnaire sont ignorés | circulaire CNAV 2005-17, § 222 (100/140) et 2232 (40/60), exemples | lu, tâche 12 ; paragraphe complété par la circulaire 2008/42, non lue |
 | Plafond de la majoration de 11,1 % : pensions propres **et réversions**, de base et complémentaires | R. 353-12 `000020791843` | lu ; les réversions Agirc-Arrco manquent au modèle (EAD-024) |
 
 ## 6. Points à trancher : décisions
@@ -234,13 +236,13 @@ Quand les compter dans la réversion RG (tâche 10) :
 
 **(c) SAM d'un polypensionné public + RG.** Confirmé : 25 années, non proratisées. La répartition de R. 173-3-2 ne concerne que RG, MSA et indépendants. En plus, les enfants pris en charge par le régime public **ne réduisent pas** ce nombre à 24 ou 23.
 
-**(d) Ressources.** Tableau ci-dessus : tout compte, sauf la majoration pour enfants de la pension propre (réversion RG) et les capitaux RAFP. Réversions publique et RAFP sont elles-mêmes sans condition de ressources.
+**(d) Ressources.** Tableau ci-dessus : tout compte, sauf la majoration pour enfants des pensions de base du bénéficiaire (réversion RG) et les capitaux RAFP. Réversions publique et RAFP sont elles-mêmes sans condition de ressources.
 
 **(e) Âge de la surcote d'un actif.** L. 14, III retient l'âge légal, mais une dérogation le remplace pour toutes les générations nées à partir du 1/9/1966 : **âge d'ouverture de l'actif + 5 ans** (§ 2). Le décret 2023-435, art. 13, II, D donne les huit valeurs, de 62 ans 3 mois à 64 ans. La loi ne vise plus, à la lettre, que la première génération, depuis que la LFSS 2026 a renuméroté les alinéas : le modèle suit le décret pour les deux régimes. L'âge légal est de 0 à 15 mois plus tardif, selon la génération.
 
 **(f) Conversion RAFP à 62 ans : 27,11**, barème de l'ERAFP en vigueur depuis le 1/1/2022. 24,62 est la valeur du barème antérieur.
 
-**(g) Article 72 du PLF 2027.** Pas promulgué au 24/12/2026. Adopté définitivement le 18/12/2026 (texte n° 413), il est contesté devant le Conseil constitutionnel (affaire 2026-919 DC ; une saisine demande sa censure comme cavalier budgétaire). Il entrerait en vigueur le 1/7/2027. Le modèle garde la RAFP à l'âge légal. La tâche 7 inscrit l'option au registre ; à revoir après la décision.
+**(g) Article 72 du PLF 2027.** Pas promulgué au 25/12/2026 : l'affaire est encore en instance devant le Conseil constitutionnel. Adopté définitivement le 18/12/2026 (texte n° 413), il est contesté devant le Conseil constitutionnel (affaire 2026-919 DC ; une saisine demande sa censure comme cavalier budgétaire). Il entrerait en vigueur le 1/7/2027. Le modèle garde la RAFP à l'âge légal. La tâche 7 inscrit l'option au registre ; à revoir après la décision.
 
 **(h) Réversion publique et minimum garanti** (tâche 9). Les 50 % portent sur la pension **portée au minimum garanti**. L. 38 : « une pension de réversion égale à 50 % de la pension obtenue par le fonctionnaire ou qu'il aurait pu obtenir au jour de son décès ». Le minimum garanti fait partie de cette pension : L. 17 fixe un plancher au « montant de la pension », et l'article 22 du décret CNRACL au « montant de la pension, minoré ou majoré en application de l'article 20 ». Ce n'est pas une allocation distincte. Le service des retraites de l'État l'expose de même : « 50 % du montant de la pension que percevait ou aurait pu obtenir le fonctionnaire le jour de son décès ». Pour la CNRACL, la limite de 50 % du traitement vient ensuite : un minimum supérieur au traitement n'est pas reversé en entier.
 
@@ -472,7 +474,7 @@ Toutes les règles sont rattachées à un texte lu, sauf les barèmes et statist
 
 - Délibérations du conseil d'administration de l'ERAFP sur les valeurs de 2026 et les barèmes d'âge (Bulletin officiel administratif, accès refusé aux requêtes automatiques) : valeurs lues sur le site du régime.
 - Décret fixant la durée d'assurance de la génération 1957 (166 trimestres).
-- Exposés et circulaires de la CNAV sur la coordination avec les régimes spéciaux, et sur la surcote d'un polypensionné (2004-37, 2018-04 ; seuls des extraits ont été lus, tâche 5) : site en maintenance. La circulaire 2006-6 a été lue dans une copie hébergée par un tiers.
-- Décision 2026-919 DC : pas rendue au 24/12/2026.
+- Exposés et circulaires de la CNAV sur la coordination avec les régimes spéciaux, et sur la surcote d'un polypensionné (2004-37, 2018-04 ; seuls des extraits ont été lus, tâche 5) : site en maintenance.
+- Décision 2026-919 DC : pas rendue au 25/12/2026 (page des affaires en instance). La loi de financement de la sécurité sociale pour 2027 y est aussi (2026-918 DC) ; ses dispositions sur les retraites n'ont pas été lues.
 - Instruction sur l'arrondi des points de RAFP : aucune trouvée.
 - Jurisprudence sur le « concubinage notoire », et doctrine du service des retraites de l'État sur le choix entre deux réversions que L. 88 interdit de cumuler (tâche 9) : non cherchée, non lue.

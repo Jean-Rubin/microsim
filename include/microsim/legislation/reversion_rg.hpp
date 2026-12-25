@@ -30,8 +30,10 @@
 //
 // Ressources (R. 353-1 CSS ; J4, tâche 10), sur les 3 ou 12 mois qui précèdent la date x :
 //   - pensions personnelles du bénéficiaire et de son partenaire, régime général, Agirc-Arrco,
-//     fonction publique et rente RAFP : mensualités dues sur la période, sans la majoration pour
-//     enfants. Un capital RAFP n'est pas une ressource ;
+//     fonction publique et rente RAFP : mensualités dues sur la période. La majoration pour
+//     enfants des pensions de base du bénéficiaire en est exclue ; celles de sa complémentaire
+//     et de son partenaire comptent (circulaire CNAV n° 2006-6, § 13). Un capital RAFP n'est pas
+//     une ressource ;
 //   - réversions du bénéficiaire, fonction publique et rente RAFP : la mensualité due à la date
 //     x, pour toute la période (RentesReversion) ; zéro si elle est suspendue ce jour-là.
 // La réversion cesse d'être révisable trois mois après la dernière pension personnelle, tous

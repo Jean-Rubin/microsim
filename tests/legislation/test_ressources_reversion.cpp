@@ -93,6 +93,7 @@ struct Veuve {
     std::int64_t base_du_defunt = 80'000;
     Date naissance = ymd(1960, 3, 10);
     std::optional<Propre> rg = Propre{.montant = 70'000};
+    MontantsAgircArrco agirc_arrco{};  ///< avec la pension du régime général
     std::optional<Propre> publique = Propre{.montant = 60'000, .majoration = 6'000};
     std::optional<Propre> rafp = Propre{.montant = 4'000};  ///< capital si le montant est nul
     std::int64_t reversion_publique = 50'000;
@@ -146,6 +147,9 @@ DossierReversion droit_en_2026(const Veuve& v) {
         }
     };
     ajouter(veuve, v.rg, v.publique, v.rafp);
+    if (v.rg) {
+        propres.ajouter_agirc_arrco(veuve, v.agirc_arrco);
+    }
     if (v.en_couple) {
         ajouter(autre, Propre{.montant = 50'000}, Propre{.montant = 110'000, .majoration = 11'000},
                 Propre{.montant = 6'000});
@@ -234,11 +238,19 @@ TEMPLATE_TEST_CASE("ressources de la réversion : cas type P10", "[fast][legisla
         CHECK(d.pension_a_l_effet == Cents{43'200});
         CHECK(d.etat == DefinitiveEntiere);
     }
-    SECTION("pensions du partenaire, sans sa majoration") {
+    SECTION("majoration de la complémentaire : comptée") {
+        // Circulaire CNAV n° 2006-6, § 13 : la majoration n'est exclue que des pensions de base.
+        // Agirc-Arrco de 150 €, majorée de 15 €, RG de 550 € : 550 + 165 = 715 € au lieu de 700.
+        // 213,4667 - 15 = 198,4667 €.
+        CHECK(servie({.rg = Propre{.montant = 55'000, .majoration = 5'500},
+                      .agirc_arrco = {Cents{16'500}, Cents{15'000}, Cents{15'000}}}) == Cents{19'847});
+    }
+    SECTION("pensions du partenaire, majorations comprises") {
         // Ménage : 1,6 × 2 083,4667 = 3 333,5467 €. Elle : 700 + 600 + 40 = 1 340 € ; réversions
-        // suspendues. Lui : 500 + 1 100 + 60 = 1 660 €. Total 3 000 + 432 = 3 432 €, soit
-        // 98,4533 € de trop : 333,5467 €. Avec les 110 € de majoration, 223,55 €.
-        CHECK(servie({.suspendues = true, .en_couple = true}) == Cents{33'355});
+        // suspendues. Lui : 500 + 1 100 + 110 + 60 = 1 770 €, car seule la majoration de la veuve
+        // est exclue (circulaire n° 2006-6, § 13). Total 3 110 + 432 = 3 542 €, soit 208,4533 €
+        // de trop : 223,5467 €.
+        CHECK(servie({.suspendues = true, .en_couple = true}) == Cents{22'355});
     }
 }
 

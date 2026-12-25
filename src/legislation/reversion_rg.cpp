@@ -516,14 +516,19 @@ private:
         return std::min(q.total, q.base + q.surcote + q.minimum);
     }
 
-    /// Pensions personnelles retenues dans les ressources, tous régimes.
-    [[nodiscard]] Cents pension_retenue(PersonId p, Date x, months m) const noexcept {
+    /// Pensions personnelles retenues dans les ressources, tous régimes. La majoration pour enfants
+    /// des pensions de base n'est exclue que pour le bénéficiaire ; celle de l'Agirc-Arrco compte
+    /// toujours (circulaire CNAV n° 2006-6, § 13).
+    [[nodiscard]] Cents pension_retenue(PersonId p, Date x, months m, AyantDroit qui) const noexcept {
+        const auto de_base = [qui](const MontantsPensionRg& q) {
+            return qui == AyantDroit::Beneficiaire ? sans_majoration(q) : q.total;
+        };
         Cents total{0};
         if (const PensionPropreRg* rg = propres_.de(p)) {
-            total += (sans_majoration(rg->montants) + rg->agirc_arrco.base) * mois_servis(rg->effet, x, m);
+            total += (de_base(rg->montants) + rg->agirc_arrco.total) * mois_servis(rg->effet, x, m);
         }
         if (const PensionPropreFp* publique = propres_.publique(p)) {
-            total += sans_majoration(publique->montants) * mois_servis(publique->effet, x, m);
+            total += de_base(publique->montants) * mois_servis(publique->effet, x, m);
         }
         if (const PrestationPropreRafp* rafp = propres_.rafp(p)) {
             total += rafp->rente * mois_servis(rafp->effet, x, m);
@@ -539,10 +544,10 @@ private:
         r.activite_abattable = salaires(p, Fenetre{abattement, fenetre.fin});
         // Réversions des autres régimes : la mensualité due en x vaut pour toute la période. Le
         // plus souvent, elles s'ouvrent le même jour que celle du régime général (EAD-024).
-        r.autres = salaires(p, Fenetre{fenetre.debut, abattement}) + pension_retenue(p, x, m) +
+        r.autres = salaires(p, Fenetre{fenetre.debut, abattement}) + pension_retenue(p, x, m, AyantDroit::Beneficiaire) +
                    publiques_.mensualite(p, x) * std::int64_t{m.count()};
         if (const PersonId c = conjoint(p, x); c.is_valid()) {
-            r.autres += salaires(c, fenetre) + pension_retenue(c, x, m);
+            r.autres += salaires(c, fenetre) + pension_retenue(c, x, m, AyantDroit::Autre);
         }
         return r;
     }
