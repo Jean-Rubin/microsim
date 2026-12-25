@@ -200,10 +200,11 @@ struct PairedPerson {
 ///
 /// **Lié par la réversion** : la réversion du régime général (legislation/reversion_rg.cpp)
 /// lit la pension propre de trois personnes : le bénéficiaire, l'assuré décédé, et le
-/// partenaire à la date du calcul, marié ou non. La réversion Agirc-Arrco lit celle du
-/// défunt. Est donc liée une personne qui a un droit à réversion si l'assuré est né à compter
+/// partenaire à la date du calcul, marié ou non. La réversion Agirc-Arrco, celle de la fonction
+/// publique et celle de la RAFP ne lisent que les droits du défunt. Est donc liée une personne qui a un droit à réversion si l'assuré est né à compter
 /// de `born_from`, ou si un partenaire est concerné par sa pension propre, dans une union
-/// qui n'est pas close au premier jour du mois suivant le décès. L'assuré ne lie pas par
+/// qui n'est pas close au premier jour du mois suivant le décès ; et tout ancien époux d'un
+/// défunt né à compter de `born_from`, car la réforme peut créer un droit au titre de la RAFP. L'assuré ne lie pas par
 /// `pension_from` : la réversion se calcule sur sa pension avant minimum contributif.
 ///
 /// **Lié par l'ASPA** : l'allocation (legislation/module_aspa.hpp) lit toutes les pensions du

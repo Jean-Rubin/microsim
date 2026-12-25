@@ -109,6 +109,7 @@ champ d'application TestSedentaire:
     résultat de Fp_liquidation.LiquidationFp avec {
       -- date_naissance: |1963-11-20|
       -- date_effet: |2026-09-01|
+      -- date_deces: Absent
       -- parametres_sedentaire: sedentaire_1963
       -- parametres_actif: actif_1963
       -- jours_services: 11688
@@ -140,6 +141,7 @@ champ d'application TestSedentaire:
     résultat de Fp_liquidation.LiquidationFp avec {
       -- date_naissance: |1963-12-02|
       -- date_effet: |2026-09-01|
+      -- date_deces: Absent
       -- parametres_sedentaire: sedentaire_1963
       -- parametres_actif: actif_1963
       -- jours_services: 11688
@@ -213,6 +215,7 @@ champ d'application Active1968:
     résultat de Fp_liquidation.LiquidationFp avec {
       -- date_naissance: |1968-12-15|
       -- date_effet: effet
+      -- date_deces: Absent
       -- parametres_sedentaire: sedentaire_1968
       -- parametres_actif: actif_1968
       -- jours_services: jours
@@ -309,6 +312,7 @@ champ d'application TestEnfants:
     résultat de Fp_liquidation.LiquidationFp avec {
       -- date_naissance: |1964-03-10|
       -- date_effet: |2027-01-01|
+      -- date_deces: Absent
       -- parametres_sedentaire: sedentaire_1963
       -- parametres_actif: actif_1963
       -- jours_services: 9862
@@ -366,6 +370,7 @@ champ d'application Agent2028:
     résultat de Fp_liquidation.LiquidationFp avec {
       -- date_naissance: |1963-11-20|
       -- date_effet: |2028-01-01|
+      -- date_deces: Absent
       -- parametres_sedentaire: sedentaire_1963
       -- parametres_actif: actif_1963
       -- jours_services: 12175
@@ -456,6 +461,7 @@ champ d'application Agent1965:
     résultat de Fp_liquidation.LiquidationFp avec {
       -- date_naissance: |1965-05-10|
       -- date_effet: |2028-06-01|
+      -- date_deces: Absent
       -- parametres_sedentaire: sedentaire_1965
       -- parametres_actif: actif_1965
       -- jours_services: 15857
@@ -500,6 +506,7 @@ champ d'application TestSurcoteParentale:
     résultat de Fp_liquidation.LiquidationFp avec {
       -- date_naissance: |1974-01-15|
       -- date_effet: |2038-01-01|
+      -- date_deces: Absent
       -- parametres_sedentaire: sedentaire_1974
       -- parametres_actif: actif_1974
       -- jours_services: 15706
@@ -563,6 +570,7 @@ champ d'application Agent170:
     résultat de Fp_liquidation.LiquidationFp avec {
       -- date_naissance: |1963-11-20|
       -- date_effet: |2026-09-01|
+      -- date_deces: Absent
       -- parametres_sedentaire: sedentaire_1963
       -- parametres_actif: actif_1963
       -- jours_services: jours
@@ -612,6 +620,7 @@ champ d'application TestPlafonds:
       (résultat de Fp_liquidation.LiquidationFp avec {
          -- date_naissance: |1963-11-20|
          -- date_effet: |2020-12-01|
+         -- date_deces: Absent
          -- parametres_sedentaire: sedentaire_1963
          -- parametres_actif: bareme de 684 mois, 167, annulation, 744 mois
          -- jours_services: 7305
@@ -673,6 +682,7 @@ champ d'application AgentP6:
     résultat de Fp_liquidation.LiquidationFp avec {
       -- date_naissance: |1963-11-20|
       -- date_effet: |2026-09-01|
+      -- date_deces: Absent
       -- parametres_sedentaire: sedentaire_1963
       -- parametres_actif: actif_1963
       -- jours_services: jours
@@ -843,6 +853,7 @@ champ d'application AgentMinimum:
     résultat de Fp_liquidation.LiquidationFp avec {
       -- date_naissance: |1963-11-20|
       -- date_effet: effet
+      -- date_deces: Absent
       -- parametres_sedentaire: sedentaire_1963
       -- parametres_actif: actif_1963
       -- jours_services: jours
@@ -1018,4 +1029,121 @@ champ d'application TestMinimumGaranti:
   assertion (entre_deux.pension_mensuelle = 1 416,67 €)
   assertion (entre_deux.pension_base = 942,57 €)
   assertion (entre_deux.complement_minimum_garanti = 345,31 €)
+```
+
+## Cas 9 : fonctionnaire mort sans pension
+
+Agent sédentaire né le 20 novembre 1970, mort le 12 novembre 2026, à 55 ans. Pension
+calculée pour la réversion, au 1er décembre 2026 (L. 38 et L. 14, I). Génération 1970 :
+âge légal de 64 ans, 172 trimestres, annulation de la décote à 67 ans. Dix ans au régime
+général (1996-2005), puis 20 ans de services : 80 trimestres. Durée d'assurance : 120.
+
+- Traitement de 34 200 € : 34 200 × 75 % × 80 / 172 / 12 = **994,19 €**. Droit ouvert malgré
+  l'âge, sans décote. Vivant, il n'aurait aucun droit à cette date : 0 €.
+- Contre-épreuve : une décote de 20 trimestres donnerait 745,64 €.
+- Traitement mensuel : 34 200 / 12 = **2 850 €**.
+- Minimum garanti, traitement de 15 000 € : la pension est de 436,05 €. Ni la durée, ni
+  l'âge d'annulation ne sont atteints : pas de minimum (L. 17, EAD-051), **436,05 €**.
+- Même traitement, 52 trimestres de plus au régime général : 172, la durée est atteinte.
+  Minimum de vingt ans : 70 % × 16 396,19 / 12 = **956,44 €**, complément de 520,39 €.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestMortSansPension:
+  résultat mort contenu Fp_liquidation.LiquidationFp
+  résultat vivant contenu Fp_liquidation.LiquidationFp
+  résultat petit_traitement contenu Fp_liquidation.LiquidationFp
+  résultat duree_atteinte contenu Fp_liquidation.LiquidationFp
+
+déclaration champ d'application AgentMort:
+  entrée deces contenu optionnel de date
+  entrée traitement contenu argent
+  entrée debut_prive contenu entier
+  interne sedentaire_1970 contenu Fp_liquidation.ParametresAgent
+  interne actif_1970 contenu Fp_liquidation.ParametresAgent
+  résultat pension contenu Fp_liquidation.LiquidationFp
+```
+
+```catala
+champ d'application AgentMort:
+  définition sedentaire_1970 égal à
+    Fp_liquidation.ParametresAgent {
+      -- age_ouverture_droits: 64 an
+      -- duree_requise: 172
+      -- age_annulation_decote: 67 an
+      -- age_surcote: 64 an
+    }
+  définition actif_1970 égal à
+    Fp_liquidation.ParametresAgent {
+      -- age_ouverture_droits: 59 an
+      -- duree_requise: 172
+      -- age_annulation_decote: 62 an
+      -- age_surcote: 64 an
+    }
+  définition pension égal à
+    résultat de Fp_liquidation.LiquidationFp avec {
+      -- date_naissance: |1970-11-20|
+      -- date_effet: |2026-12-01|
+      -- date_deces: deces
+      -- parametres_sedentaire: sedentaire_1970
+      -- parametres_actif: actif_1970
+      -- jours_services: 7305
+      -- jours_services_actifs: 0
+      -- carriere: (annees de debut_prive, 2005, 0, 4) ++ (annees de 2006, 2025, 4, 0)
+      -- trimestres_bonification: 0
+      -- trimestres_majoration: 0
+      -- trimestres_enfants_autres_regimes: 0
+      -- nombre_enfants_eleves: 0
+      -- traitement_derniere_annee: traitement
+      -- jours_services_derniere_annee: 365
+      -- jours_de_la_derniere_annee: 365
+      -- coefficient_revalorisation: 1,0
+      -- minimum_garanti_quarante_ans: 16 396,19 €
+    }
+
+champ d'application TestMortSansPension:
+  définition mort égal à
+    (résultat de AgentMort avec {
+       -- deces: Présent contenu |2026-11-12|
+       -- traitement: 34 200 €
+       -- debut_prive: 1996
+     }).pension
+  assertion (mort.droit_ouvert)
+  assertion (mort.date_ouverture_droits = |2034-11-20|)
+  assertion (mort.duree_assurance = 120)
+  assertion (mort.trimestres_decote = 0)
+  assertion (mort.pension_base = 994,19 €)
+  assertion (mort.traitement_mensuel = 2 850 €)
+  assertion (mort.pension_mensuelle = 994,19 €)
+  assertion (mort.complement_minimum_garanti = 0 €)
+
+  définition vivant égal à
+    (résultat de AgentMort avec {
+       -- deces: Absent
+       -- traitement: 34 200 €
+       -- debut_prive: 1996
+     }).pension
+  assertion (non vivant.droit_ouvert)
+  assertion (vivant.trimestres_decote = 20)
+  assertion (vivant.pension_mensuelle = 0 €)
+
+  définition petit_traitement égal à
+    (résultat de AgentMort avec {
+       -- deces: Présent contenu |2026-11-12|
+       -- traitement: 15 000 €
+       -- debut_prive: 1996
+     }).pension
+  assertion (petit_traitement.pension_mensuelle = 436,05 €)
+  assertion (petit_traitement.complement_minimum_garanti = 0 €)
+
+  définition duree_atteinte égal à
+    (résultat de AgentMort avec {
+       -- deces: Présent contenu |2026-11-12|
+       -- traitement: 15 000 €
+       -- debut_prive: 1983
+     }).pension
+  assertion (duree_atteinte.duree_assurance = 172)
+  assertion (duree_atteinte.pension_base = 436,05 €)
+  assertion (duree_atteinte.complement_minimum_garanti = 520,39 €)
+  assertion (duree_atteinte.pension_mensuelle = 956,44 €)
 ```

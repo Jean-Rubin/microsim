@@ -30,11 +30,14 @@
 //      s'il est plus tardif. Rien ne la planifie : chaque année, le module la cherche pour qui
 //      est parti avec des points et ne l'a pas encore. Rente mensuelle, ou capital. Elle est
 //      calculée avant les pensions ci-dessus, et sa ligne ajoutée après elles ;
-//   3. réversion (reversion_rg.hpp) : droits nés des décès de t, ouvertures et réexamens
+//   3. réversion. D'abord la fonction publique et la RAFP (reversion_publique.hpp) : droits nés
+//      des décès, partage, suspensions et reprises de l'année, montants au 1er janvier t+1.
+//      Puis le régime général (reversion_rg.hpp) : droits nés des décès de t, ouvertures et réexamens
 //      de l'année, puis montants au 1er janvier t+1. Elle précède 4, parce que les
 //      ressources du bénéficiaire et la pension du défunt se lisent aux montants de t.
 //      Puis la réversion Agirc-Arrco (reversion_agirc_arrco.hpp) : ouvertures de t, et
-//      extinctions par remariage. Aucune des deux ne lit l'autre ;
+//      extinctions par remariage. Aucune des trois ne lit les autres : les pensions publiques
+//      n'entrent pas encore dans les ressources du régime général (tâche 10 de J4) ;
 //   4. service au 1er janvier t+1 : revalorisation des pensions RG de droit propre
 //      entrées en jouissance avant cette date, dont le titulaire est vivant ce jour-là
 //      (legislation::vivant_le) ; le montant d'un décédé reste figé. Les pensions
@@ -68,12 +71,12 @@ struct LegislationRg {
                                 droits_rg::TrimestresAssimiles, pensions::Person, pensions::Regime,
                                 pensions::Kind, pensions::Origin, pensions::Start, unions::PartnerA,
                                 unions::PartnerB, unions::Start, unions::End, unions::MarriageDate,
-                                droits_reversion::Person, droits_reversion::Origin,
+                                droits_reversion::Person, droits_reversion::Origin, droits_reversion::Regime,
                                 droits_agirc_arrco::Person, droits_agirc_arrco::PointsTranche1,
                                 droits_agirc_arrco::PointsTranche2, droits_fp::Person, droits_fp::Year,
                                 droits_fp::Traitement, droits_fp::JoursSedentaires, droits_fp::JoursActifs,
                                 droits_fp::Trimestres, droits_fp::PointsRafp, pensions::Points, pensions::Coefficient,
-                                pensions::PointsMajoration, pensions::Capital>,
+                                pensions::PointsMajoration, pensions::Capital, pensions::AmountAtStart>,
                           ReadsLagged<persons::PlannedEffetRg>,
                           Writes<persons::Versant, pensions::MonthlyAmount, pensions::BaseAmount,
                                  pensions::SurcoteAmount,
@@ -82,7 +85,7 @@ struct LegislationRg {
                                  droits_reversion::EnfantsEus, droits_reversion::DureeAssurance,
                                  droits_reversion::BaseAmount, droits_reversion::SurcoteAmount,
                                  droits_reversion::BaseAmountTauxPlein, droits_reversion::MontantReduit,
-                                 droits_reversion::ServiAnnee>,
+                                 droits_reversion::ServiAnnee, droits_reversion::MajorationAmount>,
                           Appends<DroitsRg, DroitsAgircArrco, DroitsFp, Pensions, DroitsReversion, LegislationLog>>;
 
     /// Le contexte (backend et indices) doit survivre au module.

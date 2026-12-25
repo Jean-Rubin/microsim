@@ -55,6 +55,13 @@ public:
     [[nodiscard]] BatchResult liquidation_rafp(const LiquidationRafpIn& in, const LiquidationRafpOut& out) const;
     [[nodiscard]] BatchResult service_rafp(Year annee, const ServiceRafpIn& in, const ServiceRafpOut& out) const;
 
+    /// Réversion de la fonction publique et de la RAFP (catala_reversion_fp.cpp). Seule la RAFP
+    /// lit des barèmes, à la date d'effet de chaque ligne ; valeur absente : MissingBareme.
+    [[nodiscard]] BatchResult condition_mariage_fp(const ConditionMariageFpIn& in,
+                                                   const ConditionMariageFpOut& out) const;
+    [[nodiscard]] BatchResult reversion_fp(const ReversionFpIn& in, const ReversionFpOut& out) const;
+    [[nodiscard]] BatchResult reversion_rafp(const ReversionRafpIn& in, const ReversionRafpOut& out) const;
+
     /// Valeur d'achat du point de l'année `annee`, levier de réforme compris ; calculée une
     /// fois par lot d'acquisition. Valeur absente des barèmes : MissingBareme.
     [[nodiscard]] std::expected<ValeurPoint, LegislationError> valeur_achat_appliquee(Year annee) const;

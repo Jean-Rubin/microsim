@@ -309,10 +309,10 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 
 ### EAD-028 — Réversion : droits antérieurs à 2014 et ressources reconstituées
 
-- **Référence** : CSS, art. L. 353-1 et R. 353-1 (LEGIARTI000038790257) ; circulaire CNAV n° 2005-17, § 14 et 31. Barèmes : `legislation/baremes/reversion_minimum.csv` et `reversion_plafond_majoration.csv`, qui commencent en avril 2013.
+- **Référence** : CSS, art. L. 353-1 et R. 353-1 (LEGIARTI000038790257) ; circulaire CNAV n° 2005-17, § 14 et 31 ; CPCMR, art. L. 90 et décret CNRACL, art. 59 pour les réversions publiques. Barèmes : `legislation/baremes/reversion_minimum.csv` et `reversion_plafond_majoration.csv`, qui commencent en avril 2013.
 - **Traitement** : simplification documentée.
 - **Description** :
-  - au rejeu, aucune réversion ne s'ouvre avant le 1er janvier 2014 (`kPremiereReversion`). Un droit né plus tôt s'ouvre ce jour-là, avec les règles en vigueur et la pension du défunt revalorisée jusque-là. Les règles d'avant le 1er juillet 2004 (deux ans de mariage, cumul limité) ne sont pas reconstituées ;
+  - au rejeu, aucune réversion ne s'ouvre avant le 1er janvier 2014 (`kPremiereReversion`). Un droit né plus tôt s'ouvre ce jour-là, avec les règles en vigueur et la pension du défunt revalorisée jusque-là. Les règles d'avant le 1er juillet 2004 (deux ans de mariage, cumul limité) ne sont pas reconstituées. Les réversions de la fonction publique et de la RAFP ont le même plancher : les ayants droit et la vie en couple sont alors appréciés au 1er janvier 2014, et non au décès ;
   - les pensions comptées dans les ressources des 3 ou 12 mois précédents le sont au montant de l'année du calcul, y compris pour les mois de l'année précédente ;
   - la majoration de 10 % est retirée des ressources par min(pension servie, pension de base + surcote). Quand le maximum de la pension s'applique, une part de la majoration peut y rester ;
   - les réversions que perçoit le partenaire du bénéficiaire ne comptent pas dans les ressources du ménage ;
@@ -603,7 +603,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   - **majoration** : interpolée au mois entre deux âges publiés, comme dans les exemples de l'ERAFP. L'arrondi au centième est supposé : il est établi pour la conversion en capital, pas pour la majoration ;
   - **liquidation provisoire** : la valeur du point et les points de la dernière année sont tenus pour connus à la date d'effet. Le droit liquide d'abord provisoirement, puis régularise ;
   - **agent rétabli au régime général** (moins de deux ans de services) : il garde ses points et les liquide avec la pension de ce régime (art. 6). Le modèle suppose que la caisse l'applique ;
-  - **décès avant la date d'effet** : aucune prestation ; les points restent dans `DroitsFp`, pour la réversion (tâche 9).
+  - **décès avant la date d'effet** : aucune prestation ; les points restent dans `DroitsFp`, pour la réversion, qui passe par une liquidation fictive (`Fp_reversion`).
 - **Justification** : comme pour l'Agirc-Arrco, aucun arbitrage sur la date de demande. Un agent sédentaire parti à l'âge légal n'a rien à attendre.
 - **Biais attendu** : montants sous-estimés et prestations avancées, si une partie des agents diffère sa demande. L'arrondi de la majoration joue sur 0,5 % du montant au plus.
 - **Tests** : `test_fp_rafp.catala_fr` (cas P2 et P5) ; `tests/legislation/test_rafp.cpp`, « date d'effet », « rejeu » et « simulation ».
@@ -625,3 +625,60 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Biais attendu** : minimum servi trop souvent. La population synthétique tire les salaires sans lien avec l'emploi public, et la part fixe des primes (EAD-037) place le traitement d'un salaire au SMIC sous le montant plein du minimum. Dans le scénario de référence (100 000 personnes, départ au taux plein), 38 % des pensions publiques sont portées au minimum, pour une hausse moyenne de 45 %. Proportion sans valeur descriptive avant le calage (J5).
 - **Tests** : `test_fp_liquidation.catala_fr` (cas 8) ; `tests/legislation/test_liquidation_fp.cpp`, « minimum garanti » ; `tests/legislation/test_native_liquidation_fp.cpp`, « pensions proches du minimum » ; `tests/legislation/test_pension_publique.cpp` ; invariant `PensionMinimumInconsistent`.
 - **Depuis** : J4, tâche 8.
+
+### EAD-051 — Réversion publique : fonctionnaire mort sans pension
+
+- **Référence** : CPCMR, art. L. 38 (LEGIARTI000053549564), L. 39 (LEGIARTI000006362768), L. 14, I et L. 17 ; décret CNRACL, art. 20, III, 40 et 41 ([sources-J4.md](sources-J4.md), § 5).
+- **Traitement** : simplification documentée.
+- **Description** : la réversion est la moitié de la pension que le défunt « aurait pu obtenir au jour de son décès ».
+  - **date** : cette pension est liquidée le premier jour du mois qui suit le décès, comme la réversion, sur les services et la durée d'assurance acquis au décès. Ni condition d'âge, ni décote ;
+  - **minimum garanti** : la condition de L. 17 est appliquée à la lettre. Le minimum n'est donné que si le défunt avait la durée requise ou l'âge d'annulation de la décote, bien que la décote soit écartée. Aucun texte lu ne traite ce cas ;
+  - **mort en activité** : elle relève du b de L. 39, qui demande seulement un mariage antérieur au décès. Le droit la traite par l'invalidité, dont le reste (rente, taux garanti) est hors champ (EAD-006) ;
+  - **moins de deux ans de services** : pas de pension possible, donc pas de réversion publique. Les services sont rétablis au régime général, dont la réversion les compte (EAD-040) ;
+  - **divorcé d'un agent encore en poste** : les services depuis le mariage sont comptés jusqu'à la fin de l'activité, même après le divorce, comme l'écrit L. 39 ;
+  - **enfant posthume** : né après la date d'effet, il ne remplit pas la condition de L. 39, que le droit lui reconnaîtrait.
+- **Justification** : lecture littérale, faute de doctrine lue.
+- **Biais attendu** : réversion sous-estimée pour les décès précoces, si les régimes portent la pension fictive au minimum garanti.
+- **Tests** : `test_fp_liquidation.catala_fr` (cas 9), `test_fp_reversion.catala_fr` (cas 3) ; `tests/legislation/test_liquidation_fp.cpp`, « fonctionnaire mort sans pension » ; `tests/legislation/test_reversion_publique.cpp`, « mort en activité », « moins de deux ans ».
+- **Depuis** : J4, tâche 9.
+
+### EAD-052 — Réversion publique et RAFP : orphelins non calculés
+
+- **Référence** : CPCMR, art. L. 40 (LEGIARTI000025076827), L. 43 et L. 88 ; décret CNRACL, art. 42 et 44 ; décret RAFP, art. 10 (LEGIARTI000036070850).
+- **Traitement** : simplification documentée.
+- **Description** : le droit donne à chaque orphelin de moins de 21 ans 10 % de la pension, et 10 % de la prestation RAFP. À la pension publique, les orphelins d'une union dont l'autre parent n'a pas droit à réversion comptent aussi pour un « lit » dans le partage (L. 43). Le modèle ne calcule aucune pension d'orphelin : les conjoints se partagent toute la réversion, et la limite de la CNRACL (50 % du traitement pour tous les ayants cause) ne tient compte que d'eux.
+- **Justification** : pensions temporaires, de personnes hors du champ du modèle.
+- **Biais attendu** : masse des pensions d'ayants cause un peu sous-estimée ; réversion des conjoints surestimée quand un autre lit n'est représenté que par des orphelins, ou quand la limite de la CNRACL joue avec des orphelins.
+- **Tests** : aucun, faute de calcul.
+- **Depuis** : J4, tâche 9.
+
+### EAD-053 — Réversion publique et RAFP : vie en couple et calendrier
+
+- **Référence** : CPCMR, art. L. 44 (LEGIARTI000006362774), L. 46 (LEGIARTI000025076807) et L. 90 ; décret CNRACL, art. 45, 47 (LEGIARTI000030188528) et 59 ; arrêté RAFP, art. 4 (LEGIARTI000019412507).
+- **Traitement** : simplification documentée.
+- **Description** :
+  - **unions** : le droit suspend la réversion pour un nouveau mariage ou un « concubinage notoire ». Toute union du modèle compte, mariée ou non, dès son premier mois ;
+  - **mois entiers** : la situation est lue le premier de chaque mois. Une union commencée dans le mois suspend le mois suivant ; une union rompue rétablit la pension le mois suivant, alors que le décret CNRACL la rétablit à la date du divorce. Une union qui commence et finit dans le même mois ne compte pas. Une union qui commence le jour même du calcul ne compte pas encore (comme EAD-028) ;
+  - **ayants droit** : le partage est figé à la date d'effet, le premier jour du mois qui suit le décès, et non au décès. Un ex-conjoint en couple ce jour-là, ou mort entre-temps, n'a pas de part. Il peut faire valoir son droit à la fin de son union, si aucun autre ne l'a (L. 44) ; plusieurs ex-conjoints dans ce cas : le premier qui cesse de vivre en couple prend tout ;
+  - **demande** : immédiate, à l'ouverture comme au rétablissement ;
+  - **1er janvier** : la suspension du 1er janvier est décidée à la fin de l'année précédente, l'ouverture et la reprise de ce jour au calcul de l'année suivante. Les tables écrites au 1er janvier peuvent donc montrer suspendue une réversion que le calcul suivant rétablit à cette même date ; aucune mensualité n'est perdue.
+- **Justification** : les unions sont datées, pas leur notoriété. Le mois est l'unité de service d'une pension.
+- **Biais attendu** : suspensions un peu trop fréquentes, donc masse des réversions sous-estimée : le concubinage n'est pas toujours déclaré ni connu du régime.
+- **Tests** : `tests/legislation/test_reversion_publique.cpp`, « suspension puis rétablissement », « rejouer ou simuler donne la même réversion », « une seule servie, et droit ouvert plus tard » ; invariant `ReversionPubliqueNonSuspendue`.
+- **Depuis** : J4, tâche 9.
+
+### EAD-054 — Réversion publique et RAFP : cumul, complément et montants
+
+- **Référence** : CPCMR, art. L. 38 et L. 88 (LEGIARTI000027432082) ; décret CNRACL, art. 40, IV à XI (LEGIARTI000029135000) ; arrêté RAFP, art. 6 (LEGIARTI000025127705).
+- **Traitement** : simplification documentée.
+- **Description** :
+  - **cumul interdit** : L. 88 interdit à un conjoint de cumuler les réversions publiques de plusieurs agents. Le modèle sert la dernière ouverte et garde les autres suspendues, sans choisir la plus forte. La RAFP n'est pas visée ;
+  - **complément au niveau de l'ASPA** (L. 38, dernier alinéa) : non distingué de l'ASPA elle-même, qui joue le même rôle dans l'étape ASPA. Pour une personne seule, le total est le même (cas P10) ; pour un couple, la réversion est suspendue ;
+  - **enfants** : la moitié de la majoration revient au conjoint qui a élevé avec le défunt au moins trois de leurs enfants communs. Le droit admet aussi les enfants du seul défunt que le conjoint a élevés, que la population ne relie pas à lui ;
+  - **traitement de la CNRACL** : la limite est celle du traitement retenu pour la pension du défunt, qui suit ensuite la revalorisation de cette pension jusqu'à l'ouverture de la réversion ;
+  - **partage** : égal entre les mariages si aucun n'atteint un mois ;
+  - **RAFP** : points reversés arrondis au centième (EAD-047), capital versé en une fois (EAD-048), barème des conjoints interpolé au mois comme celui des titulaires.
+- **Justification** : les textes ne règlent pas ces détails, ou demandent des faits absents de la population.
+- **Biais attendu** : réversion sous-estimée pour qui est veuf deux fois d'agents publics, quand la première était la plus forte ; majorations pour enfants de familles recomposées manquantes.
+- **Tests** : `test_fp_reversion.catala_fr` (cas 1, 2 et 4) ; `tests/legislation/test_reversion_publique.cpp`.
+- **Depuis** : J4, tâche 9.

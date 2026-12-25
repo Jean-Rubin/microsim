@@ -43,6 +43,8 @@ legislation/
     fp_acquisition.catala_fr   services d'une année : jours et trimestres
     fp_coordination.catala_fr  droit à pension publique, rétablissement au régime général, régime de chaque enfant
     fp_liquidation.catala_fr   trimestres liquidables, décote, surcote, minimum garanti, majoration pour enfants, montant
+    fp_rafp.catala_fr          retraite additionnelle : points d'une année, date d'ouverture, rente ou capital, service
+    fp_reversion.catala_fr     réversion publique et de la RAFP : condition de mariage, partage, limite, rente ou capital
     tests/                     cas types Clerk
   commun/               minima sociaux (J3)
     aspa.catala_fr             ASPA d'un foyer : âge, ressources, plafond, partage
@@ -144,7 +146,7 @@ L'adaptateur C++ (`src/legislation/`) est le seul code qui inclut les en-têtes 
 
 `LiquidationRg` (avec `DecoteRg`, `SamRg` et les barèmes de `ParametresGeneration`) est aussi écrite en C++ : `src/legislation/native_liquidation.cpp`, backend `native` du scénario (décision de la tâche 12, SPEC.md § 7.3). **Le Catala reste la source du droit.** Toute modification de ces champs ou de leurs barèmes, et tout nouveau levier `contexte`, se fait d'abord en Catala avec ses cas types, puis est reportée dans le natif. Le test différentiel `tests/legislation/test_native_backend.cpp` (entrées et leviers aléatoires, simulation complète) doit rester vert : un écart est un défaut du natif.
 
-`LiquidationFp` (pension du SRE et de la CNRACL, `fonction_publique/fp_liquidation.catala_fr`) a aussi un double natif, `src/legislation/native_liquidation_fp.cpp` : une ligne par personne et par date de départ essayée. Mêmes règles ; test différentiel dans `tests/legislation/test_native_liquidation_fp.cpp`. La coordination entre régimes (`Fp_coordination`) reste en Catala seulement.
+`LiquidationFp` (pension du SRE et de la CNRACL, `fonction_publique/fp_liquidation.catala_fr`) a aussi un double natif, `src/legislation/native_liquidation_fp.cpp` : une ligne par personne et par date de départ essayée. Mêmes règles ; test différentiel dans `tests/legislation/test_native_liquidation_fp.cpp`. La coordination entre régimes (`Fp_coordination`) et la réversion (`Fp_reversion`, une ligne par ouverture) restent en Catala seulement.
 
 `AcquisitionRafp` et `ServiceRafp` (points d'une année et montant annuel des rentes de la retraite additionnelle, `fonction_publique/fp_rafp.catala_fr`) ont le leur, `src/legislation/native_rafp.cpp` : une ligne par personne et par année, pour quelques produits. Le plafond de l'assiette et le taux de cotisation y sont recopiés. `LiquidationRafp`, une ligne par prestation, reste en Catala. Test différentiel dans `tests/legislation/test_rafp.cpp`.
 

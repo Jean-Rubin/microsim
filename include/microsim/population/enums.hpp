@@ -120,6 +120,9 @@ enum class EtatDroitReversion : std::uint8_t {
     DefinitiveEntiere = 3,
     DefinitiveReduite = 4,   // MontantReduit est revalorisé
     Eteinte = 5,             // suspendue à la date définitive : plus rien n'est dû (EAD-029)
+    // Fonction publique et RAFP (J4, tâche 9) : ni âge ni ressources, donc jamais révisable. Un
+    // droit ouvert est DefinitiveEntiere ; il est Suspendue pendant une nouvelle vie en couple.
+    Suspendue = 6,
 };
 
 /// Vivier d'une personne en recherche d'un partenaire (engine/matching.hpp).
@@ -151,6 +154,8 @@ enum class LegislationCall : std::uint8_t {
     LiquidationFp = 13,  // pension de la fonction publique, droit et montant (J4, tâche 6)
     LiquidationRafp = 14,  // date d'effet et prestation de la RAFP (J4, tâche 7)
     ServiceRafp = 15,
+    ReversionFp = 16,    // réversion publique : condition de mariage, droits du défunt, part (J4, tâche 9)
+    ReversionRafp = 17,
 };
 
 /// Issue de l'alignement d'une cellule (engine/alignment.hpp).

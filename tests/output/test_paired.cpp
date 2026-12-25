@@ -142,7 +142,9 @@ std::optional<PensionPublique> pension_publique(const PersonRecord& r) {
 std::optional<Date> check_rafp(const PersonRecord& a, const PersonRecord& b, Year last) {
     using std::chrono::months;
     const auto rafp = [](const PersonRecord& r) {
-        const auto it = std::ranges::find(r.pensions, Regime::Rafp, [](const auto& x) { return std::get<0>(x); });
+        const auto it = std::ranges::find_if(r.pensions, [](const auto& x) {
+            return std::get<0>(x) == Regime::Rafp && std::get<1>(x) == PensionKind::DroitPropre;
+        });
         return it == r.pensions.end() ? std::nullopt : std::optional{*it};
     };
     const auto ref = rafp(a);
@@ -170,6 +172,20 @@ std::optional<Date> check_rafp(const PersonRecord& a, const PersonRecord& b, Yea
     CHECK(std::get<10>(*reforme) == std::get<10>(*ref));  // points
     CHECK(std::get<11>(*reforme) >= std::get<11>(*ref));  // majoration
     return due;
+}
+
+/// Date d'effet de la première prestation de réversion qui diffère entre les deux scénarios,
+/// `Date::max()` si aucune. Une ligne présente d'un seul côté diffère de toute autre.
+Date premiere_reversion_changee(const PersonRecord& a, const PersonRecord& b) {
+    Date d = Date::max();
+    for (const auto& [r, s] : {std::pair{&a, &b}, std::pair{&b, &a}}) {
+        for (const auto& x : r->pensions) {
+            if (std::get<1>(x) == PensionKind::Reversion && std::ranges::find(s->pensions, x) == s->pensions.end()) {
+                d = std::min(d, std::get<3>(x));
+            }
+        }
+    }
+    return d;
 }
 
 /// Réforme de l'âge, personne partie le même jour dans les deux scénarios avec une pension
@@ -205,7 +221,9 @@ bool check_polypensioned(const PairedPerson& x, const PensionPublique& publique,
                                     rg_change ? x.effet_rg_ref.value() : Date::max(), rafp.value_or(Date::max())});
     CHECK(attendue >= kEffect);
     if (a.droits_reversion == b.droits_reversion && a.allocations == b.allocations) {
-        CHECK(*x.divergence == attendue);
+        // Droits égaux, mais prestation différente : capital de la RAFP d'un conjoint mort avant
+        // l'âge légal, liquidé fictivement à cet âge, que la réforme recule.
+        CHECK(*x.divergence == std::min(attendue, premiere_reversion_changee(a, b)));
     } else {
         CHECK(*x.divergence <= attendue);  // réversion ou allocation ouverte avant
     }
@@ -215,9 +233,9 @@ bool check_polypensioned(const PairedPerson& x, const PensionPublique& publique,
 /// Une réversion s'ouvre plus tard dans `b` que dans `a`, ou ne s'y ouvre pas.
 bool reversion_retardee(const PersonRecord& a, const PersonRecord& b) {
     return std::ranges::any_of(a.droits_reversion, [&](const auto& x) {
-        return std::get<2>(x) && std::ranges::any_of(b.droits_reversion, [&](const auto& y) {
-                   return std::get<0>(y) == std::get<0>(x) &&
-                          std::get<2>(y).value_or(Date::max()) > *std::get<2>(x);
+        return std::get<3>(x) && std::ranges::any_of(b.droits_reversion, [&](const auto& y) {
+                   return std::get<0>(y) == std::get<0>(x) && std::get<1>(y) == std::get<1>(x) &&
+                          std::get<3>(y).value_or(Date::max()) > *std::get<3>(x);
                });
     });
 }

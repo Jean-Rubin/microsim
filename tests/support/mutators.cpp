@@ -930,7 +930,7 @@ Mutation droits_reversion_origin_alive(Population pop, const Graft& g) {
 Mutation droits_reversion_inconsistent(Population pop) {
     const DroitsReversionId r = choose(rows_of<DroitsReversion>(pop));
     const bool open = pop.get<droits_reversion::DateEffet>()[r].has_value();
-    switch (draw(0, 5)) {
+    switch (draw(0, 9)) {
         case 0:
             pop.get_mut<droits_reversion::Etat>()[r] =
                 open ? EtatDroitReversion::EnAttente : EtatDroitReversion::Revisable;
@@ -939,6 +939,11 @@ Mutation droits_reversion_inconsistent(Population pop) {
         case 2: pop.get_mut<droits_reversion::MontantReduit>()[r] = Cents{draw(1, 100'000)}; break;
         case 3: pop.get_mut<droits_reversion::BaseAmountTauxPlein>()[r] = Cents{draw(0, 99'999)}; break;
         case 4: pop.get_mut<droits_reversion::ServiAnnee>()[r] = Cents{-draw(1, 100'000)}; break;
+        // Propres aux régimes publics, ou sans ligne du tout (Agirc-Arrco).
+        case 5: pop.get_mut<droits_reversion::Etat>()[r] = EtatDroitReversion::Suspendue; break;
+        case 6: pop.get_mut<droits_reversion::MajorationAmount>()[r] = Cents{draw(1, 100'000)}; break;
+        case 7: pop.get_mut<droits_reversion::Regime>()[r] = Regime::AgircArrco; break;
+        case 8: pop.get_mut<droits_reversion::Regime>()[r] = Regime::Cnracl; break;  // avec une durée du défunt
         default: pop.get_mut<droits_reversion::DureeAssurance>()[r] = Trimestres{-1}; break;
     }
     return {std::move(pop), r};
@@ -1305,6 +1310,8 @@ Mutation mutate(InvariantId id, Population pop) {
         case InvariantId::DroitsFpOutsideHistory:
         case InvariantId::PensionPubliqueMismatch:
         case InvariantId::PensionRafpMismatch:
+        case InvariantId::ReversionPubliqueMismatch:
+        case InvariantId::ReversionPubliqueNonSuspendue:
         case InvariantId::PensionAgircArrcoMissing:
         case InvariantId::PensionAgircArrcoWithoutDroits:
         case InvariantId::ReversionAgircArrcoWithoutMarriage:

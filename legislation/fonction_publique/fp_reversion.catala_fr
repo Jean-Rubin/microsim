@@ -1,0 +1,313 @@
+# Fonction publique : réversion
+
+> Module Fp_reversion
+
+> Usage de Rg_parametres
+
+Ce module calcule ce que le conjoint ou l'ex-conjoint d'un fonctionnaire décédé reçoit
+(tâche 9 de `docs/plan-J4.md`) :
+
+- la condition de mariage (`ConditionMariage`) ;
+- la pension de réversion du service des retraites de l'État (SRE) ou de la CNRACL
+  (`ReversionFp`) ;
+- la réversion de la retraite additionnelle, la RAFP (`ReversionRafp`) ;
+- le partage entre conjoint et ex-conjoints, commun aux deux (`part_du_beneficiaire`).
+
+Une exécution porte sur **un bénéficiaire et un défunt**. Il n'y a de condition ni d'âge ni
+de ressources. Les ayants droit et la suspension (remariage, vie en couple, autre
+réversion) se déduisent de faits datés, mois par mois : ils sont dans le moteur, qui les
+applique aux montants d'ici.
+
+« CPCMR » désigne le code des pensions civiles et militaires de retraite ; « décret
+CNRACL », le décret n° 2003-1306 du 26 décembre 2003 ; « décret RAFP » et « arrêté RAFP »,
+le décret n° 2004-569 du 18 juin 2004 et l'arrêté du 26 novembre 2004. Textes lus dans la
+base LEGI (`docs/sources-J4.md`, § 5). Écarts au droit : EAD-051 à EAD-054.
+
+```catala-metadata
+# Mariage du défunt avec un ayant droit, bénéficiaire compris.
+déclaration structure Mariage:
+  donnée debut contenu date
+  # Divorce, ou décès du fonctionnaire.
+  donnée fin contenu date
+  donnée est_celui_du_beneficiaire contenu booléen
+
+déclaration champ d'application ConditionMariage:
+  entrée date_mariage contenu date
+  entrée date_fin contenu date
+  # Services du défunt, en jours calendaires, du mariage à la cessation de l'activité.
+  entrée jours_services_depuis_le_mariage contenu entier
+  entrée enfant_issu_du_mariage contenu booléen
+  # Le défunt occupait un emploi public à son décès.
+  entrée mort_en_activite contenu booléen
+  contexte jours_services_minimum contenu entier
+  contexte duree_mariage_minimum contenu durée
+  résultat remplie contenu booléen
+
+déclaration champ d'application ReversionFp:
+  # Montants mensuels du défunt : pension sans majoration pour enfants, minimum garanti
+  # compris, et cette majoration.
+  entrée pension_defunt contenu argent
+  entrée majoration_defunt contenu argent
+  # Traitement mensuel retenu pour sa pension ; absent quand aucune limite ne s'applique.
+  entrée traitement contenu optionnel de argent
+  entrée a_eleve_les_enfants contenu booléen
+  entrée mariages contenu liste de Mariage
+  contexte taux_reversion contenu décimal
+  contexte taux_reversion_majoration contenu décimal
+  contexte taux_limite_traitement contenu décimal
+  interne pension_entiere contenu argent
+  interne majoration_entiere contenu argent
+  interne limite contenu décimal
+  interne part contenu décimal
+  # Part du bénéficiaire.
+  résultat pension contenu argent
+  résultat majoration contenu argent
+
+déclaration champ d'application LiquidationFictiveRafp:
+  entrée date_naissance contenu date
+  entrée date_deces contenu date
+  # De la réversion : elle fixe la rédaction du barème des âges.
+  entrée date_effet contenu date
+  contexte decalage_age_ouverture_droits contenu durée
+  contexte decalage_aod_nes_a_partir_du contenu date
+  contexte decalage_aod_effet_a_partir_du contenu date
+  interne parametres contenu Rg_parametres.ParametresGeneration
+  interne decalage_applique contenu durée
+  interne date_age_legal contenu date
+  # Jour où le barème de majoration lit l'âge du défunt.
+  résultat date_liquidation contenu date
+
+déclaration champ d'application ReversionRafp:
+  entrée points_defunt contenu décimal
+  # Majoration selon l'âge de la rente du défunt, réelle ou fictive.
+  entrée majoration_age contenu décimal
+  entrée valeur_service contenu décimal
+  # Barème des conjoints, à l'âge du bénéficiaire à la date d'effet.
+  entrée coefficient_conversion contenu décimal
+  entrée mariages contenu liste de Mariage
+  contexte taux_reversion contenu décimal
+  contexte seuil_rente contenu décimal
+  interne rente_annuelle contenu décimal
+  # Points reversés au bénéficiaire ; la majoration selon l'âge s'y applique encore.
+  résultat points contenu décimal
+  résultat en_rente contenu booléen
+  # L'une des deux est nulle.
+  résultat rente_mensuelle contenu argent
+  résultat capital contenu argent
+```
+
+## Condition de mariage
+
+Article L. 39 du CPCMR (LEGIARTI000006362768 ; décret CNRACL, article 41,
+LEGIARTI000006400910) : « Le droit à pension de réversion est subordonné à la condition :
+
+a) Si le fonctionnaire a obtenu ou pouvait obtenir une pension accordée dans le cas prévu à
+l'article L. 4 (1°) [deux ans de services], que depuis la date du mariage jusqu'à celle de
+la cessation de l'activité du fonctionnaire, celui-ci ait accompli deux années au moins de
+services valables pour la retraite […] ;
+
+b) Si le fonctionnaire a obtenu ou pouvait obtenir une pension accordée dans le cas prévu à
+l'article L. 4 (2°) [invalidité], que le mariage soit antérieur à l'événement qui a amené
+la mise à la retraite ou la mort du fonctionnaire. […]
+
+Nonobstant les conditions d'antériorité prévues ci-dessus, le droit à pension de réversion
+est reconnu : 1° Si un ou plusieurs enfants sont issus du mariage ; 2° Ou si le mariage,
+antérieur ou postérieur à la cessation de l'activité, a duré au moins quatre années. »
+
+Les deux années de services comptent 730 jours, comme pour le droit à pension
+(`Fp_coordination`, EAD-040). Un fonctionnaire **mort en activité** relève du b : son
+mariage est nécessairement antérieur à l'événement qui a causé sa mort (EAD-051).
+
+La retraite additionnelle n'a pas cette condition : l'article 10 du décret RAFP n'en pose
+aucune.
+
+```catala
+champ d'application ConditionMariage:
+  date arrondi inférieur
+
+  assertion date_mariage <= date_fin
+  assertion jours_services_depuis_le_mariage >= 0
+
+  définition jours_services_minimum égal à 730
+  définition duree_mariage_minimum égal à 4 an
+
+  définition remplie égal à
+    jours_services_depuis_le_mariage >= jours_services_minimum
+      ou mort_en_activite
+      ou enfant_issu_du_mariage
+      ou date_mariage + duree_mariage_minimum <= date_fin
+```
+
+## Partage entre les ayants droit
+
+Article L. 43, a du CPCMR (LEGIARTI000025076834 ; décret CNRACL, article 44,
+LEGIARTI000030188533) : « A la date du décès du fonctionnaire, les conjoints survivants ou
+divorcés ayant droit à pension » se partagent la pension « au prorata de la durée
+respective de chaque mariage ». Article R. 57 bis (LEGIARTI000030188506) : « la durée de
+chaque mariage, déterminée de date à date, est arrondie au nombre de mois inférieur ».
+Article 4 de l'arrêté RAFP (LEGIARTI000019412507) : même partage, « opéré définitivement ».
+
+Les parts ne changent plus ensuite : une pension acquise ne se révise pas (L. 55,
+LEGIARTI000026313029). Plusieurs mariages avec le même défunt s'ajoutent. Si aucun mariage
+n'atteint un mois, les textes ne disent rien : partage égal entre les mariages.
+
+Les parts des orphelins ne sont pas calculées (EAD-052).
+
+```catala-metadata
+déclaration mois_revolus contenu entier
+  dépend de debut contenu date, fin contenu date
+  égal à
+    ((Date.accès_année de fin) - (Date.accès_année de debut)) * 12
+      + (Date.accès_mois de fin) - (Date.accès_mois de debut)
+      - (si (Date.accès_jour de fin) < (Date.accès_jour de debut) alors 1 sinon 0)
+
+déclaration part_du_beneficiaire contenu décimal
+  dépend de mariages contenu liste de Mariage
+  égal à
+    soit siens égal à
+      (liste de m parmi mariages tel que m.est_celui_du_beneficiaire) dans
+    soit total égal à
+      Entier.somme de
+        (transforme chaque m parmi mariages en (mois_revolus de m.debut, m.fin)) dans
+    si total = 0
+    alors (décimal de (nombre de siens)) / (décimal de (nombre de mariages))
+    sinon
+      (décimal de
+         (Entier.somme de
+            (transforme chaque m parmi siens en (mois_revolus de m.debut, m.fin))))
+        / (décimal de total)
+```
+
+## Montant de la réversion publique
+
+Article L. 38 du CPCMR (LEGIARTI000053549564 ; décret CNRACL, article 40, I à III,
+LEGIARTI000029135000) : « Les conjoints d'un fonctionnaire civil ont droit à une pension de
+réversion égale à 50 % de la pension obtenue par le fonctionnaire ou qu'il aurait pu obtenir
+au jour de son décès. […] A la pension de réversion s'ajoutent, le cas échéant : […] 2° La
+moitié de la majoration prévue à l'article L. 18 […] si le bénéficiaire de la pension de
+réversion a élevé, dans les conditions prévues audit article L. 18, les enfants ouvrant
+droit à cette majoration. »
+
+**Minimum garanti.** « La pension obtenue » est la pension portée au minimum garanti :
+l'article L. 17 (LEGIARTI000048697797) et l'article 22 du décret CNRACL
+(LEGIARTI000050941662) fixent un plancher au « montant de la pension » elle-même, « minoré
+ou majoré », et non un complément distinct. Les 50 % portent donc sur ce montant
+(`docs/sources-J4.md`, § 6, h).
+
+**Limite au traitement**, à la CNRACL seulement (décret, article 40, IV) : « Le total de la
+pension de réversion augmenté de […] la moitié de la majoration pour enfants, servi à
+l'ensemble des ayants cause, ne peut excéder 50 % du traitement retenu […] pour le calcul
+de la pension de l'auteur du droit. » Au-delà, pension et majoration sont réduites à due
+proportion.
+
+**Arrondis** : la réversion entière au centime le plus proche, puis la part de chacun
+(EAD-013). L'exemple du service des retraites de l'État donne les mêmes parts.
+
+```catala
+champ d'application ReversionFp:
+  assertion pension_defunt >= 0 €
+  assertion majoration_defunt >= 0 €
+  assertion existe m parmi mariages tel que m.est_celui_du_beneficiaire
+
+  définition taux_reversion égal à 50 %
+  définition taux_reversion_majoration égal à 50 %
+  définition taux_limite_traitement égal à 50 %
+
+  définition limite égal à
+    soit total égal à
+      pension_defunt * taux_reversion
+        + (si a_eleve_les_enfants
+           alors majoration_defunt * taux_reversion_majoration
+           sinon 0 €) dans
+    selon traitement sous forme
+    -- Présent contenu t:
+      si total > t * taux_limite_traitement
+      alors (t * taux_limite_traitement) / total
+      sinon 1,0
+    -- Absent: 1,0
+
+  définition pension_entiere égal à pension_defunt * (taux_reversion * limite)
+  définition majoration_entiere égal à
+    si a_eleve_les_enfants
+    alors majoration_defunt * (taux_reversion_majoration * limite)
+    sinon 0 €
+
+  définition part égal à part_du_beneficiaire de mariages
+  définition pension égal à pension_entiere * part
+  définition majoration égal à majoration_entiere * part
+```
+
+## Réversion de la retraite additionnelle
+
+Article 10 du décret RAFP (LEGIARTI000036070850) : « Les conjoints survivants […] ont droit
+à une prestation de réversion égale à 50 % de la prestation obtenue par le bénéficiaire ou
+qu'il aurait pu obtenir au titre des droits acquis au jour de son décès. » Article 4 de
+l'arrêté RAFP : « Aucune prestation de réversion n'est due lorsque la prestation
+additionnelle de droit direct a été servie sous forme de capital. » L'appelant n'interroge
+donc pas ce module après un capital.
+
+Article 6 de l'arrêté (LEGIARTI000025127705) : la prestation que le titulaire aurait obtenue
+se liquide « à l'âge de son décès. En cas de décès de l'auteur du droit avant l'âge prévu
+par l'article L. 161-17-2 du code de la sécurité sociale, l'âge de liquidation retenu […]
+est celui mentionné à » cet article. Un décalage de l'âge légal (`Rg_liquidation`) vaut
+donc aussi ici.
+
+```catala
+champ d'application LiquidationFictiveRafp:
+  date arrondi inférieur
+
+  définition parametres égal à
+    résultat de Rg_parametres.ParametresGeneration avec {
+      -- date_naissance: date_naissance
+      -- date_effet: date_effet
+    }
+
+  définition decalage_age_ouverture_droits égal à 0 mois
+  définition decalage_aod_nes_a_partir_du égal à |1800-01-01|
+  définition decalage_aod_effet_a_partir_du égal à |1800-01-01|
+  définition decalage_applique égal à
+    si date_naissance >= decalage_aod_nes_a_partir_du
+       et date_effet >= decalage_aod_effet_a_partir_du
+    alors decalage_age_ouverture_droits
+    sinon 0 mois
+
+  définition date_age_legal égal à
+    date_naissance + (parametres.age_ouverture_droits + decalage_applique)
+  définition date_liquidation égal à Date.max de date_deces, date_age_legal
+```
+
+Même article : « La prestation additionnelle de réversion est servie sous forme de rente.
+Elle est toutefois versée sous forme de capital lorsque son montant, au jour de sa date de
+prise d'effet, est inférieur au seuil fixé à l'article 9 du décret », 5 125 points à la
+valeur de service. « Ce montant s'apprécie en valeur brute et par tête » : après partage.
+
+Le capital suit le barème des conjoints, à l'âge du bénéficiaire à la date d'effet.
+
+**Arrondis** : les points reversés au centième le plus proche, comme les points acquis
+(EAD-047) ; la rente mensuelle et le capital au centime le plus proche. La rente est
+ensuite servie par `Fp_rafp.ServiceRafp`, sur ces points et cette majoration : même formule
+ici, à la valeur de l'année d'effet.
+
+```catala
+champ d'application ReversionRafp:
+  assertion points_defunt > 0,0
+  assertion majoration_age >= 1,0
+  assertion valeur_service > 0,0
+  assertion coefficient_conversion > 0,0
+  assertion existe m parmi mariages tel que m.est_celui_du_beneficiaire
+
+  définition taux_reversion égal à 50 %
+  définition seuil_rente égal à 5125,0
+
+  définition points égal à
+    Décimal.arrondi_à_la_décimale de
+      (points_defunt * taux_reversion * (part_du_beneficiaire de mariages)), 2
+
+  définition rente_annuelle égal à points * valeur_service * majoration_age
+  définition en_rente égal à rente_annuelle >= seuil_rente * valeur_service
+
+  définition rente_mensuelle égal à
+    si en_rente alors 1 € * (rente_annuelle / 12,0) sinon 0 €
+  définition capital égal à
+    si en_rente alors 0 € sinon 1 € * (rente_annuelle * coefficient_conversion)
+```

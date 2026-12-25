@@ -101,7 +101,8 @@ Population rejouer(Population pop, const legislation::ContexteRg& ctx = referenc
 
 std::optional<DroitsReversionId> droit(const Population& pop, PersonId p, PersonId defunt) {
     for (const DroitsReversionId r : pop.table<DroitsReversion>().row_ids()) {
-        if (pop.get<droits_reversion::Person>()[r] == p && pop.get<droits_reversion::Origin>()[r] == defunt) {
+        if (pop.get<droits_reversion::Regime>()[r] == Regime::Rg && pop.get<droits_reversion::Person>()[r] == p &&
+            pop.get<droits_reversion::Origin>()[r] == defunt) {
             return r;
         }
     }
@@ -335,14 +336,19 @@ TEST_CASE("réversion simulée : décès entre le départ et l'effet au régime 
     pop = rejouer(std::move(pop));
 
     // Mort avant l'effet : aucune pension propre au régime général ni à l'Agirc-Arrco.
-    // La pension publique, qui s'éteint au décès, ne donne pas encore de réversion (tâche 9).
+    // La pension publique s'éteint au décès, et sa réversion n'attend pas celle du régime
+    // général : les quatre veuves l'ont aussitôt, quel que soit leur âge.
     std::size_t publiques = 0;
+    std::size_t reversions_publiques = 0;
     for (const PensionId r : pop.table<Pensions>().row_ids()) {
         const bool publique = is_public_base(pop.get<pensions::Regime>()[r]);
-        CHECK((pop.get<pensions::Kind>()[r] == PensionKind::Reversion) != publique);
-        publiques += publique ? 1U : 0U;
+        const bool reversion = pop.get<pensions::Kind>()[r] == PensionKind::Reversion;
+        CHECK((reversion || publique));
+        publiques += publique && !reversion ? 1U : 0U;
+        reversions_publiques += publique && reversion ? 1U : 0U;
     }
     CHECK(publiques == 2);
+    CHECK(reversions_publiques == 4);
     const auto memes_droits = [&](PersonId x, PersonId mari_x, PersonId y, PersonId mari_y) {
         const auto a = droit(pop, x, mari_x);
         const auto b = droit(pop, y, mari_y);

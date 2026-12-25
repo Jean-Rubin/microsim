@@ -180,6 +180,13 @@ Coefficient coefficient_rafp(std::span<const CoefficientAge> table, months age) 
     return Coefficient{static_cast<Coefficient::rep>((milliemes + 5 * intervalle) / (10 * intervalle) * 10)};
 }
 
+months age_en_mois(Date naissance, Date d) noexcept {
+    const std::chrono::year_month_day n{naissance};
+    const std::chrono::year_month_day e{d};
+    const months ecoules = e.year() / e.month() - n.year() / n.month();
+    return e.day() < n.day() ? ecoules - months{1} : ecoules;
+}
+
 std::expected<BaremesRafp, BaremeLoadError> charger_baremes_rafp(const std::filesystem::path& dossier) {
     BaremesRafp b;
     auto valeurs = charger_valeurs_rafp(dossier / "rafp_valeurs_point.csv");

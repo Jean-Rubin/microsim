@@ -68,6 +68,17 @@ public:
     [[nodiscard]] BatchResult liquidation_rafp(const LiquidationRafpIn& in, const LiquidationRafpOut& out) const {
         return catala_.liquidation_rafp(in, out);
     }
+    /// Déléguées au backend Catala : une ligne par décès ou par ouverture.
+    [[nodiscard]] BatchResult condition_mariage_fp(const ConditionMariageFpIn& in,
+                                                   const ConditionMariageFpOut& out) const {
+        return catala_.condition_mariage_fp(in, out);
+    }
+    [[nodiscard]] BatchResult reversion_fp(const ReversionFpIn& in, const ReversionFpOut& out) const {
+        return catala_.reversion_fp(in, out);
+    }
+    [[nodiscard]] BatchResult reversion_rafp(const ReversionRafpIn& in, const ReversionRafpOut& out) const {
+        return catala_.reversion_rafp(in, out);
+    }
 
     /// Déléguée au backend Catala.
     [[nodiscard]] BatchResult liquidation_agirc_arrco(const LiquidationAgircArrcoIn& in,

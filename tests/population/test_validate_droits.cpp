@@ -285,9 +285,9 @@ TEST_CASE("validate_droits : au moins une pension de base au départ, aucune ava
         Fixture f{true, ymd(2019, 6, 1), true, true};
         f.worker_droits(1998, 2019);
         add_pension_publique(f.pop, f.retiree, Regime::Rafp, f.retiree, depart, Cents{10'000});
-        add_pension_publique(f.pop, f.retiree, Regime::Sre, f.worker, depart, Cents{120'000});
-        CHECK(validate_droits(f.pop) ==
-              std::vector<Violation>{{InvariantId::RetirementWithoutPension, f.retirement}});
+        const PensionId rev = add_pension_publique(f.pop, f.retiree, Regime::Sre, f.worker, depart, Cents{120'000});
+        CHECK(validate_droits(f.pop) == std::vector<Violation>{{InvariantId::RetirementWithoutPension, f.retirement},
+                                                               {InvariantId::ReversionWithoutDroit, rev}});
     }
     SECTION("points de la RAFP : ceux des services, ni plus ni moins") {
         Fixture f{true, ymd(2019, 6, 1), true, true};

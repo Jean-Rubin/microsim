@@ -152,10 +152,16 @@ enum class InvariantId : std::uint16_t {
     DroitsRgWithoutPrivateActivity = 107,
 
     // Droits à réversion (J2, tâche 9).
-    DroitsReversionDuplicate = 110,     // même (bénéficiaire, défunt) deux fois (la seconde ligne)
+    DroitsReversionDuplicate = 110,     // même (bénéficiaire, défunt, régime) deux fois (la seconde ligne)
     DroitsReversionOriginAlive = 111,   // assuré d'origine vivant, ou bénéficiaire lui-même
-    DroitsReversionInconsistent = 112,  // état contraire aux dates ou aux montants, montant négatif
+    DroitsReversionInconsistent = 112,  // état contraire au régime, aux dates ou aux montants, montant négatif
     DroitsReversionBeforeReplay = 113,  // droit avant le rejeu (PopulationBeforeReplay seulement)
+    // Réversion de la fonction publique et de la RAFP (J4, tâche 9) : validate_droits seulement.
+    // Droit dans le régime de l'autre versant que celui du défunt, ou ligne Pensions qui ne suit
+    // pas son état : suspendue sans date de fin, servie avec une, ou montants différents.
+    ReversionPubliqueMismatch = 114,
+    // Rente servie à qui vit en couple, ou seconde réversion publique servie (L. 46, L. 88 CPCMR).
+    ReversionPubliqueNonSuspendue = 115,
 
     // Points Agirc-Arrco (J3, tâche 5).
     DroitsAgircArrcoYearOutOfRange = 120,  // année < naissance, >= année d'as_of, ou > année du décès
@@ -169,7 +175,7 @@ enum class InvariantId : std::uint16_t {
     // Pensions Agirc-Arrco (J3, tâche 6).
     // Points sur une pension d'un régime en annuités ; pension Agirc-Arrco sans points, avec une
     // surcote, une majoration négative ou un coefficient hors de ]0, 1] ; RAFP sans points,
-    // avec une surcote ou une majoration, ou dont le coefficient est inférieur à 1 (droit propre).
+    // avec une surcote ou une majoration, ou dont le coefficient est inférieur à 1.
     PensionPointsInconsistent = 130,
     // Cohérence avec les droits : validate_droits seulement.
     PensionAgircArrcoMissing = 131,  // pension RG d'une personne qui a des points, sans pension AA à la même date
@@ -178,13 +184,13 @@ enum class InvariantId : std::uint16_t {
     /// ailleurs que sur un droit propre du régime général ou de la fonction publique.
     PensionMinimumInconsistent = 133,
     // Réversion Agirc-Arrco (J3, tâche 8).
-    // Date de fin ailleurs que sur une réversion Agirc-Arrco, avant l'effet, après as_of ou
+    // Date de fin ailleurs que sur une réversion Agirc-Arrco, publique ou RAFP (en rente), avant l'effet, après as_of ou
     // après le décès du titulaire ; montant non nul malgré elle.
     PensionEndInconsistent = 134,
     // Sans mariage avec le défunt : validate_droits seulement.
     ReversionAgircArrcoWithoutMarriage = 135,
     // Capital de la RAFP (J4, tâche 7) négatif, dans un autre régime, ou avec un montant
-    // mensuel non nul ; droit propre de la RAFP sans rente ni capital.
+    // mensuel non nul ; ligne de la RAFP sans rente ni capital.
     PensionCapitalInconsistent = 136,
 
     // ASPA (J3, tâche 10).
@@ -294,6 +300,8 @@ inline constexpr std::array kAllInvariants{
     InvariantId::DroitsReversionOriginAlive,
     InvariantId::DroitsReversionInconsistent,
     InvariantId::DroitsReversionBeforeReplay,
+    InvariantId::ReversionPubliqueMismatch,
+    InvariantId::ReversionPubliqueNonSuspendue,
     InvariantId::DroitsAgircArrcoYearOutOfRange,
     InvariantId::DroitsAgircArrcoYearOrder,
     InvariantId::PointsNegative,
@@ -355,6 +363,8 @@ inline constexpr std::array kDroitsCoherenceInvariants{
     InvariantId::DroitsFpOutsideHistory,
     InvariantId::PensionPubliqueMismatch,
     InvariantId::PensionRafpMismatch,
+    InvariantId::ReversionPubliqueMismatch,
+    InvariantId::ReversionPubliqueNonSuspendue,
 };
 
 /// Nom stable de l'invariant (messages, journaux).
@@ -424,8 +434,10 @@ struct ValidationBounds {
 ///     le départ, ou ne pas exister encore : elle attend le taux plein ;
 ///   - une pension Agirc-Arrco de droit propre à la date de celle du régime général, pour qui a
 ///     des points, et réciproquement ;
-///   - une réversion par droit à réversion ouvert (DroitsReversion), de même date, et
-///     réciproquement ; un mariage entre le bénéficiaire et le défunt par droit.
+///   - une réversion par droit à réversion ouvert (DroitsReversion), de même régime et de même
+///     date, et réciproquement ; un mariage entre le bénéficiaire et le défunt par droit ;
+///   - fonction publique et RAFP : une ligne suspendue quand le droit l'est, et aucune rente
+///     servie à qui vit en couple.
 /// Ne s'applique qu'à une population rejouée. Triées, sans doublon.
 [[nodiscard]] std::vector<Violation> validate_droits(const Population& pop);
 

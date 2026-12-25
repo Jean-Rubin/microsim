@@ -115,6 +115,17 @@ std::optional<PensionId> pension(const Population& pop, PersonId p, Regime regim
     return std::nullopt;
 }
 
+/// Droits à réversion au régime général.
+std::vector<DroitsReversionId> reversions_rg(const Population& pop) {
+    std::vector<DroitsReversionId> out;
+    for (const DroitsReversionId r : pop.table<DroitsReversion>().row_ids()) {
+        if (pop.get<droits_reversion::Regime>()[r] == Regime::Rg) {
+            out.push_back(r);
+        }
+    }
+    return out;
+}
+
 /// Montant attendu, en euros, à un centime près (arrondis successifs).
 bool vaut(Cents montant, double euros) {
     return std::abs(montant.value() - std::llround(euros * 100.0)) <= 1;
@@ -557,7 +568,7 @@ TEST_CASE("pension publique : le défunt ne laisse au privé que les droits du r
     };
     SECTION("polypensionnée, retraitée") {
         // 40 000 € par an dans le privé : 558,882 €, dont 54 % font 301,796 €, plus que le
-        // minimum de réversion. La réversion publique viendra à la tâche 9.
+        // minimum de réversion. La réversion publique : tests/legislation/test_reversion_publique.cpp.
         Population pop{2020y};
         Periode prive = kPrive1976;
         prive.salaire = Cents{4'000'000};
@@ -572,9 +583,10 @@ TEST_CASE("pension publique : le défunt ne laisse au privé que les droits du r
         const Population r = rejouer(std::move(pop));
         const PensionId rev = pension(r, v, Regime::Rg, PensionKind::Reversion).value();
         CHECK(vaut(r.get<pensions::BaseAmount>()[rev], 301.796));
-        CHECK_FALSE(pension(r, v, Regime::Sre, PensionKind::Reversion).has_value());
-        REQUIRE(r.size<DroitsReversion>() == 1);
-        CHECK(r.get<droits_reversion::DureeAssurance>()[DroitsReversionId{0}] == Trimestres{56});
+        CHECK(pension(r, v, Regime::Sre, PensionKind::Reversion).has_value());
+        const std::vector<DroitsReversionId> droits = reversions_rg(r);
+        REQUIRE(droits.size() == 1);
+        CHECK(r.get<droits_reversion::DureeAssurance>()[droits.front()] == Trimestres{56});
     }
     SECTION("mortes avant la retraite : services rétablis, ou perdus pour le régime général") {
         // Privé de 1983 à 2004, puis un an et demi ou cinq ans de services, décès à 62 ans.
@@ -593,7 +605,7 @@ TEST_CASE("pension publique : le défunt ne laisse au privé que les droits du r
         }
         const Population r = rejouer(std::move(pop));
         const auto duree = [&](PersonId defunt) {
-            for (const DroitsReversionId k : r.table<DroitsReversion>().row_ids()) {
+            for (const DroitsReversionId k : reversions_rg(r)) {
                 if (r.get<droits_reversion::Origin>()[k] == defunt) {
                     return r.get<droits_reversion::DureeAssurance>()[k];
                 }
@@ -618,9 +630,10 @@ TEST_CASE("pension publique : le défunt ne laisse au privé que les droits du r
         const PersonId veuf = veuve_de(pop, courte, deces);
         veuve_de(pop, longue, deces);
         const Population r = rejouer(std::move(pop));
-        REQUIRE(r.size<DroitsReversion>() == 1);
-        CHECK(r.get<droits_reversion::Person>()[DroitsReversionId{0}] == veuf);
-        CHECK(r.get<droits_reversion::DureeAssurance>()[DroitsReversionId{0}] == Trimestres{6});
+        const std::vector<DroitsReversionId> droits = reversions_rg(r);
+        REQUIRE(droits.size() == 1);
+        CHECK(r.get<droits_reversion::Person>()[droits.front()] == veuf);
+        CHECK(r.get<droits_reversion::DureeAssurance>()[droits.front()] == Trimestres{6});
     }
     SECTION("ex-conjoint : la part Agirc-Arrco lit la durée rétablie") {
         // Mariés dix ans : 120 mois sur 3 × 94 mois d'assurance, dont six trimestres rétablis.

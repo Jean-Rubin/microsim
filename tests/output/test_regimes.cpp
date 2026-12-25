@@ -239,7 +239,7 @@ TEST_CASE("régimes : invariants d'une pension publique", "[fast][output][popula
         capital.get_mut<pensions::Capital>()[r] = Cents{-1};
         CHECK(validate(capital) == ecart_capital);
         capital.get_mut<pensions::Capital>()[r] = Cents{0};  // ni rente, ni capital
-        CHECK(validate(capital) == (rafp && propre ? ecart_capital : std::vector<Violation>{}));
+        CHECK(validate(capital) == (rafp ? ecart_capital : std::vector<Violation>{}));
         Population majoration = c.pop;
         majoration.get_mut<pensions::PointsMajoration>()[r] = CentiPoints{1};
         CHECK(validate(majoration) == ecart);

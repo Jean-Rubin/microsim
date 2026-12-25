@@ -125,10 +125,11 @@ std::optional<Date> first_reversion_difference(const Population& ra, std::span<c
                                                const Population& rb, std::span<const DroitsReversionId> b) {
     using namespace droits_reversion;
     const auto row = [](const Population& pop, DroitsReversionId r) {
-        return std::tuple{pop.get<Origin>()[r],         pop.get<Etat>()[r],          pop.get<DateEffet>()[r],
+        return std::tuple{pop.get<droits_reversion::Regime>()[r],
+                          pop.get<Origin>()[r],         pop.get<Etat>()[r],          pop.get<DateEffet>()[r],
                           pop.get<DateDefinitive>()[r], pop.get<EnfantsEus>()[r],    pop.get<DureeAssurance>()[r],
                           pop.get<BaseAmount>()[r],     pop.get<SurcoteAmount>()[r], pop.get<BaseAmountTauxPlein>()[r],
-                          pop.get<MontantReduit>()[r],  pop.get<ServiAnnee>()[r]};
+                          pop.get<MontantReduit>()[r],  pop.get<ServiAnnee>()[r],    pop.get<MajorationAmount>()[r]};
     };
     const auto date = [](const Population& pop, DroitsReversionId r) {
         const std::optional<Date> effet = pop.get<DateEffet>()[r];
@@ -447,12 +448,13 @@ void PensionCumul::after_year(const Population& pop, Year y) {
             (*cumul)[person[id].value()] += macro::en_euros_constants(monthly * mois, prix);
         }
     }
-    // Réversion : la mensualité change en cours d'année, la législation tient le compte.
+    // Réversion du régime général : la mensualité change en cours d'année, la législation tient le
+    // compte. Pas encore de cumul des réversions publiques (tâche 10 de J4).
     const auto beneficiaire = pop.get<droits_reversion::Person>();
     const auto servi = pop.get<droits_reversion::ServiAnnee>();
     for (const DroitsReversionId r : pop.table<DroitsReversion>().row_ids()) {
         const PersonId p = beneficiaire[r];
-        if (vivant_au(death[p], jan1)) {
+        if (pop.get<droits_reversion::Regime>()[r] == Regime::Rg && vivant_au(death[p], jan1)) {
             reversions_[p.value()] += macro::en_euros_constants(servi[r], prix);
         }
     }
@@ -584,6 +586,9 @@ Champ champ(const Population& ref, const ReformScope& scope) {
     const auto origin = droits.get<droits_reversion::Origin>();
     const auto effet = droits.get<droits_reversion::DateEffet>();
     for (const DroitsReversionId r : droits.row_ids()) {
+        if (droits.get<droits_reversion::Regime>()[r] != Regime::Rg) {
+            continue;  // publiques et RAFP : plus bas
+        }
         const PersonId p = person[r];
         const Date premier_effet = first_of_month_plus(*death[origin[r]], std::chrono::months{1});
         const auto reversion_change = [&] {
@@ -601,6 +606,25 @@ Champ champ(const Population& ref, const ReformScope& scope) {
         if (ne_apres(origin[r]) || partenaire) {
             c.link[p.value()] = Link::Reversion;
             reversion_change();
+        }
+    }
+
+    // Réversion publique et de la RAFP : une part des droits du défunt, sans rien lire d'autre. Le
+    // lien suit le mariage et non la ligne de DroitsReversion, que la réforme peut créer (rente
+    // de la RAFP au lieu d'un capital, services publics de plus).
+    for (const UnionId u : ref.table<Unions>().row_ids()) {
+        if (!ref.get<unions::MarriageDate>()[u]) {
+            continue;
+        }
+        for (const auto& [p, q] : {std::pair{a[u], b[u]}, std::pair{b[u], a[u]}}) {
+            if (!death[q] || !ne_apres(q)) {
+                continue;
+            }
+            const Date premier_effet = first_of_month_plus(*death[q], std::chrono::months{1});
+            if (legislation::vivant_le(death[p], premier_effet)) {
+                c.link[p.value()] = Link::Reversion;
+                change_depuis[p.value()] = std::min(change_depuis[p.value()], std::max(effet_reforme, premier_effet));
+            }
         }
     }
 
@@ -737,6 +761,9 @@ std::expected<std::vector<PairedPerson>, std::string> pair_individuals(
             // droit servi.
             if (x.servi_ref.reversion != x.servi_reform.reversion) {
                 for (const DroitsReversionId r : rv_a[p]) {
+                    if (ref.get<droits_reversion::Regime>()[r] != Regime::Rg) {
+                        continue;
+                    }
                     x.divergence = min_date(x.divergence, ref.get<droits_reversion::DateEffet>()[r]);
                 }
             }

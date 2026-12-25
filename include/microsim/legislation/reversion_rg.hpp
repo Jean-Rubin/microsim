@@ -25,8 +25,8 @@
 // Services publics (J4, tâche 6) : la carrière d'un défunt est sa carrière effective
 // (carriere_effective.hpp). Qui n'a que des services publics est assuré au régime général
 // si ces services y sont rétablis, faute de deux ans ; sinon, il n'y laisse aucun droit. La
-// réversion publique viendra avec la tâche 9, et les pensions publiques dans les ressources
-// avec la tâche 10 : d'ici là, elles n'y comptent pas.
+// réversion publique est à part (reversion_publique.hpp). Les pensions publiques, propres ou de
+// réversion, compteront dans les ressources avec la tâche 10 : d'ici là, elles n'y sont pas.
 
 #include "microsim/engine/bilan.hpp"
 #include "microsim/legislation/adaptation_rg.hpp"

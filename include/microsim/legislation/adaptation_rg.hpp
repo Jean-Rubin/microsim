@@ -115,6 +115,7 @@ public:
 
     [[nodiscard]] std::span<const FiliationId> enfants(PersonId parent) const noexcept { return par_parent_[parent]; }
     [[nodiscard]] EntreeEnfantRg entree(FiliationId f) const noexcept;
+    [[nodiscard]] const FamillesColumns& colonnes() const noexcept { return cols_; }
 
 private:
     FamillesColumns cols_;

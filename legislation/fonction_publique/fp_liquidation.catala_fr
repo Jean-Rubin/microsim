@@ -44,6 +44,8 @@ déclaration structure AnneeAssurance:
 déclaration champ d'application LiquidationFp:
   entrée date_naissance contenu date
   entrée date_effet contenu date
+  # Fonctionnaire mort sans pension, liquidé pour la réversion (`Fp_reversion`).
+  entrée date_deces contenu optionnel de date
   entrée parametres_sedentaire contenu ParametresAgent
   entrée parametres_actif contenu ParametresAgent
 
@@ -95,6 +97,7 @@ déclaration champ d'application LiquidationFp:
   contexte taux_minimum_garanti_par_annee_premier_palier contenu décimal
   contexte taux_minimum_garanti_par_annee_second_palier contenu décimal
 
+  interne liquidee_apres_le_deces contenu booléen
   interne est_actif contenu booléen
   interne parametres contenu ParametresAgent
   interne decalage_applique contenu durée
@@ -136,6 +139,8 @@ déclaration champ d'application LiquidationFp:
   # Complément qui porte la pension au minimum garanti, sans majoration pour enfants.
   résultat complement_minimum_garanti contenu argent
   résultat pension_base_sans_decote contenu argent
+  # Traitement retenu, par mois : limite de la réversion à la CNRACL (`Fp_reversion`).
+  résultat traitement_mensuel contenu argent
 ```
 
 ## Catégorie, âge d'ouverture et durée requise
@@ -169,11 +174,21 @@ régime général aussi, il ne déplace pas l'âge d'annulation de la décote.
 La date d'effet est un premier du mois : la pension est due à compter du premier jour du
 mois qui suit la cessation de l'activité (L. 90, LEGIARTI000023034140).
 
+**Fonctionnaire mort sans pension.** L'article L. 38 (LEGIARTI000053549564) donne au
+conjoint la moitié de la pension que le fonctionnaire « aurait pu obtenir au jour de son
+décès », sans condition d'âge du défunt. Sa `date_deces` ouvre donc le droit. La date
+d'effet est alors celle de la réversion : le premier jour du mois qui suit le décès.
+
 ```catala
 champ d'application LiquidationFp:
   date arrondi inférieur
 
   assertion (Date.accès_jour de date_effet) = 1
+
+  définition liquidee_apres_le_deces égal à
+    selon date_deces sous forme
+    -- Présent contenu d: vrai
+    -- Absent: faux
 
   définition jours_services_actifs_minimum égal à 6209
   définition est_actif égal à jours_services_actifs >= jours_services_actifs_minimum
@@ -193,7 +208,8 @@ champ d'application LiquidationFp:
 
   définition date_ouverture_droits égal à
     date_naissance + (parametres.age_ouverture_droits + decalage_applique)
-  définition droit_ouvert égal à date_effet >= date_ouverture_droits
+  définition droit_ouvert égal à
+    liquidee_apres_le_deces ou date_effet >= date_ouverture_droits
 
   définition duree_requise égal à parametres.duree_requise + decalage_duree_requise
   définition date_annulation_decote égal à
@@ -283,6 +299,7 @@ champ d'application LiquidationFp:
     (traitement_derniere_annee / 1 €)
       * (jours_de_la_derniere_annee / jours_services_derniere_annee)
       * coefficient_revalorisation
+  définition traitement_mensuel égal à 1 € * (traitement_reference / 12,0)
 ```
 
 ## Durée d'assurance
@@ -327,6 +344,11 @@ durée requise. Il « est arrondi à l'entier supérieur ».
 Un mois entamé compte pour un mois, puis un trimestre entamé pour un trimestre, comme au
 régime général.
 
+Même article, dernière phrase avant le calcul de la durée (décret CNRACL, article 20,
+III) : « Le coefficient de minoration n'est pas applicable aux pensions de réversion
+lorsque la liquidation de la pension dont le fonctionnaire aurait pu bénéficier intervient
+après son décès. »
+
 ```catala
 champ d'application LiquidationFp:
   définition coefficient_minoration_par_trimestre égal à 1,25 %
@@ -348,8 +370,10 @@ champ d'application LiquidationFp:
     entier de (Décimal.arrondi_par_excès de (mois_jusqu_a_l_annulation / 3))
 
   définition trimestres_decote égal à
-    Entier.min de trimestres_minoration_maximum,
-      (Entier.min de trimestres_manquants_duree, trimestres_manquants_age)
+    si liquidee_apres_le_deces alors 0
+    sinon
+      Entier.min de trimestres_minoration_maximum,
+        (Entier.min de trimestres_manquants_duree, trimestres_manquants_age)
 ```
 
 ## Surcote
@@ -481,7 +505,9 @@ services effectifs, au montant visé au a rapporté à la durée des services et
 nécessaire pour obtenir le pourcentage maximum ».
 
 La condition est écrite telle quelle, et non comme l'absence de décote : une durée
-suffisante, tous régimes, ou l'âge d'annulation.
+suffisante, tous régimes, ou l'âge d'annulation. Elle vaut aussi pour un fonctionnaire mort
+sans pension, dont la décote est écartée sans que l'âge ni la durée soient atteints
+(EAD-051).
 
 Les **services effectifs** sont comptés sans les bonifications ni les majorations pour
 enfants. Ils se lisent en trimestres, sur le décompte final de l'article R. 26 : 2,5 points
@@ -593,9 +619,9 @@ donc la pension, comme au régime général :
 
 - `pension_base` : la pension avec sa décote, sans surcote ni majoration ;
 - `montant_surcote` ;
-- `pension_base_sans_decote` : L. 14, I, écarte la décote d'une réversion « lorsque la
-  liquidation de la pension dont le fonctionnaire aurait pu bénéficier intervient après
-  son décès ».
+- `pension_base_sans_decote`, pour mesurer l'effet de la décote. Aucune réversion ne la
+  lit : la décote d'un pensionné se transmet, et un fonctionnaire mort sans pension n'en a
+  pas (L. 14, I, « Décote »).
 
 Les deux premiers sont réduits à due proportion si la pension majorée atteint le
 traitement. Chacun est arrondi une fois, au centime le plus proche.

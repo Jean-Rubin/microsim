@@ -53,7 +53,8 @@ namespace microsim::legislation::detail {
 
 [[nodiscard]] inline bool liquidation_fp_valide(const LiquidationFpIn& in, const LiquidationFpOut& out) {
     const std::size_t n = in.person.size();
-    return in.date_naissance.size() == n && in.date_effet.size() == n && in.date_cessation.size() == n &&
+    return in.date_naissance.size() == n && in.date_effet.size() == n && in.date_deces.size() == n &&
+           in.date_cessation.size() == n &&
            in.jours_services.size() == n && in.jours_services_actifs.size() == n &&
            in.trimestres_bonification.size() == n && in.trimestres_majoration.size() == n &&
            in.trimestres_enfants_rg.size() == n && in.nombre_enfants_eleves.size() == n &&
@@ -63,7 +64,7 @@ namespace microsim::legislation::detail {
            out.duree_assurance.size() == n && out.trimestres_decote.size() == n &&
            out.trimestres_surcote.size() == n && out.pension_mensuelle.size() == n && out.pension_base.size() == n &&
            out.montant_surcote.size() == n && out.pension_base_sans_decote.size() == n &&
-           out.complement_minimum_garanti.size() == n;
+           out.complement_minimum_garanti.size() == n && out.traitement_mensuel.size() == n;
 }
 
 /// Échec de tout le lot : SizeMismatch une seule fois (personne invalide), une

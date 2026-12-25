@@ -9,6 +9,7 @@
 #include "microsim/legislation/fonction_publique.hpp"
 #include "microsim/legislation/rafp.hpp"
 #include "microsim/legislation/reversion_agirc_arrco.hpp"
+#include "microsim/legislation/reversion_publique.hpp"
 #include "microsim/legislation/reversion_rg.hpp"
 #include "microsim/table/group_index.hpp"
 
@@ -471,7 +472,8 @@ private:
     std::vector<PensionAgircArrcoLiquidee> complementaires_;  ///< sans point : pas de pension
 };
 
-/// Rejoue les droits à réversion depuis le premier décès et les compare aux tables.
+/// Rejoue les droits à réversion du régime général depuis le premier décès et les compare aux
+/// tables.
 void audit_reversions(const Population& pop, const ContexteRg& ctx, AuditScope scope, const EpisodeColumns& ep,
                       const GroupIndex<PersonId, EpisodeId>& ep_groups, const FaitsDroitsPropres& droits,
                       std::vector<AuditFinding>& out) {
@@ -568,7 +570,7 @@ void audit_reversions(const Population& pop, const ContexteRg& ctx, AuditScope s
     for (const DroitsReversionId r : rv.row_ids()) {
         const PersonId p = rv.get<droits_reversion::Person>()[r];
         const PersonId q = rv.get<droits_reversion::Origin>()[r];
-        if (!controle(p)) {
+        if (rv.get<droits_reversion::Regime>()[r] != Regime::Rg || !controle(p)) {
             continue;
         }
         const DossierReversion* d = dossier(p, q);
@@ -611,6 +613,138 @@ void audit_reversions(const Population& pop, const ContexteRg& ctx, AuditScope s
     for (std::size_t k = 0; k < dossiers.size(); ++k) {
         if (vus[k] == 0 || (dossiers[k].date_effet && servis[k] == 0)) {
             signaler(dossiers[k].beneficiaire, dossiers[k].defunt);
+        }
+    }
+}
+
+/// Réversions de la fonction publique et de la RAFP : cycle rejoué depuis la première, puis
+/// comparé à toutes les lignes, quelle que soit la portée (un bénéficiaire peut dépendre des
+/// ayants droit d'un autre défunt, donc de proche en proche de toute la population). Les pensions
+/// des défunts sont lues dans leurs lignes, auditées à part.
+void audit_reversions_publiques(const Population& pop, const ContexteRg& ctx, const FaitsDroitsPropres& droits,
+                                std::vector<AuditFinding>& out) {
+    using std::chrono::years;
+    const std::size_t n = pop.size<Persons>();
+    const Year fin = pop.first_unsimulated_year();
+    const auto death = pop.get<persons::DeathDate>();
+    const auto unions_de = group_by<unions::PartnerA, unions::PartnerB>(pop.table<Unions>(), n);
+    const FaitsMariages mariages{
+        .birth = pop.get<persons::BirthDate>(),
+        .death = death,
+        .unions = UnionsColumns{pop.get<unions::PartnerA>(), pop.get<unions::PartnerB>(), pop.get<unions::Start>(),
+                                pop.get<unions::End>(), pop.get<unions::MarriageDate>()},
+        .unions_de = unions_de};
+
+    const auto& pn = pop.table<Pensions>();
+    const auto regime = pn.get<pensions::Regime>();
+    const auto person = pn.get<pensions::Person>();
+    PensionsDefunts defunts{n};
+    using Cle = std::tuple<PersonId, PersonId, Regime>;
+    std::vector<std::pair<Cle, PensionId>> servies;
+    for (const PensionId r : pn.row_ids()) {
+        if (regime[r] != Regime::Rafp && !is_public_base(regime[r])) {
+            continue;
+        }
+        if (pn.get<pensions::Kind>()[r] == PensionKind::Reversion) {
+            servies.emplace_back(Cle{person[r], pn.get<pensions::Origin>()[r], regime[r]}, r);
+        } else if (death[person[r]] && regime[r] == Regime::Rafp) {
+            defunts.ajouter(person[r], PensionsDefunts::Rafp{pn.get<pensions::Points>()[r],
+                                                             pn.get<pensions::Coefficient>()[r],
+                                                             pn.get<pensions::Capital>()[r]});
+        } else if (death[person[r]]) {
+            defunts.ajouter(person[r],
+                            PensionsDefunts::Publique{
+                                .regime = regime[r],
+                                .effet = pn.get<pensions::Start>()[r],
+                                .montants = {pn.get<pensions::MonthlyAmount>()[r], pn.get<pensions::BaseAmount>()[r],
+                                             pn.get<pensions::SurcoteAmount>()[r],
+                                             pn.get<pensions::BaseAmountTauxPlein>()[r],
+                                             pn.get<pensions::MinimumAmount>()[r]},
+                                .a_l_effet = pn.get<pensions::AmountAtStart>()[r]});
+        }
+    }
+    std::ranges::sort(servies);
+
+    Year premiere = fin;
+    for (const UnionId u : pop.table<Unions>().row_ids()) {
+        for (const PersonId q : {mariages.unions.a[u], mariages.unions.b[u]}) {
+            if (mariages.unions.marriage[u] && death[q]) {
+                premiere = std::min(premiere, year_of(effet_reversion_publique(*death[q])));
+            }
+        }
+    }
+    const FaitsReversionPublique faits{mariages, droits, pop.get<droits_fp::PointsRafp>(), defunts};
+    std::vector<DossierReversionPublique> dossiers;
+    for (Year t = premiere; t < fin; t += years{1}) {
+        if (const std::vector<EchecLiquidation> e = avancer_reversions_publiques(ctx, faits, t, dossiers); !e.empty()) {
+            for (const EchecLiquidation& x : e) {
+                out.push_back({AuditKind::Echec, x.echec.person, t});
+            }
+            return;
+        }
+    }
+
+    // Comparaison des deux ensembles de lignes, par (bénéficiaire, défunt, régime).
+    const auto cle = [](const DossierReversionPublique& d) { return Cle{d.beneficiaire, d.defunt, d.regime}; };
+    std::ranges::sort(dossiers, {}, cle);
+    std::vector<std::pair<Cle, DroitsReversionId>> lignes;
+    const auto& rv = pop.table<DroitsReversion>();
+    for (const DroitsReversionId r : rv.row_ids()) {
+        if (rv.get<droits_reversion::Regime>()[r] != Regime::Rg) {
+            lignes.emplace_back(Cle{rv.get<droits_reversion::Person>()[r], rv.get<droits_reversion::Origin>()[r],
+                                    rv.get<droits_reversion::Regime>()[r]},
+                                r);
+        }
+    }
+    std::ranges::sort(lignes);
+    const auto signaler = [&](const Cle& c) {
+        const std::optional<Date> deces = death[std::get<1>(c)];
+        out.push_back({std::get<2>(c) == Regime::Rafp ? AuditKind::ReversionRafpMismatch
+                                                      : AuditKind::ReversionPubliqueMismatch,
+                       std::get<0>(c), deces ? year_of(*deces) : fin});
+    };
+    /// Les lignes de cette clé dans `v` : une seule attendue.
+    const auto de = [](const auto& v, const Cle& c) {
+        return std::ranges::equal_range(v, c, {}, [](const auto& x) { return x.first; });
+    };
+    for (const auto& [c, r] : lignes) {
+        if (!std::ranges::binary_search(dossiers, c, {}, cle)) {
+            signaler(c);
+        }
+    }
+    for (const auto& [c, r] : servies) {
+        const auto it = std::ranges::lower_bound(dossiers, c, {}, cle);
+        if (it == dossiers.end() || cle(*it) != c || !it->ouvert()) {
+            signaler(c);
+        }
+    }
+    for (const DossierReversionPublique& d : dossiers) {
+        const Cle c = cle(d);
+        const auto droit = de(lignes, c);
+        const auto pension = de(servies, c);
+        if (droit.size() != 1 || pension.size() != (d.ouvert() ? 1U : 0U)) {
+            signaler(c);
+            continue;
+        }
+        const DroitsReversionId r = droit.front().second;
+        bool juste = rv.get<droits_reversion::Etat>()[r] == d.etat &&
+                     rv.get<droits_reversion::DateEffet>()[r] == d.date_effet &&
+                     rv.get<droits_reversion::DateDefinitive>()[r] == d.date_effet &&
+                     rv.get<droits_reversion::BaseAmount>()[r] == d.base &&
+                     rv.get<droits_reversion::MajorationAmount>()[r] == d.majoration &&
+                     rv.get<droits_reversion::ServiAnnee>()[r] == d.servi_annee;
+        if (d.ouvert()) {
+            const PensionId q = pension.front().second;
+            juste = juste && pn.get<pensions::Start>()[q] == *d.date_effet &&
+                    pn.get<pensions::MonthlyAmount>()[q] == d.pension_servie() &&
+                    pn.get<pensions::AmountAtStart>()[q] == d.a_l_effet &&
+                    pn.get<pensions::BaseAmount>()[q] == d.base_servie() &&
+                    pn.get<pensions::BaseAmountTauxPlein>()[q] == d.base_servie() &&
+                    pn.get<pensions::Points>()[q] == d.points && pn.get<pensions::Coefficient>()[q] == d.coefficient &&
+                    pn.get<pensions::Capital>()[q] == d.capital && pn.get<pensions::End>()[q] == d.suspendue_le;
+        }
+        if (!juste) {
+            signaler(c);
         }
     }
 }
@@ -1094,6 +1228,7 @@ std::vector<AuditFinding> audit_legislation(const Population& pop, const Context
     }
 
     // 3. Réversion.
+    audit_reversions_publiques(pop, ctx, droits, out);
     audit_reversions(pop, ctx, scope, ep, ep_groups, droits, out);
     audit_reversions_agirc_arrco(pop, ctx, scope, droits, out);
 

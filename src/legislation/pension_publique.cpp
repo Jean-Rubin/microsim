@@ -11,6 +11,7 @@ void LotLiquidationFp::clear() noexcept {
     person_.clear();
     naissance_.clear();
     effet_.clear();
+    deces_.clear();
     cessation_.clear();
     services_.clear();
     actifs_.clear();
@@ -25,12 +26,13 @@ void LotLiquidationFp::clear() noexcept {
 }
 
 void LotLiquidationFp::ajouter(const LotCarrieresRg& carrieres, std::size_t i, Date naissance, Date effet,
-                               Date cessation) {
+                               Date cessation, std::optional<Date> deces) {
     assert(carrieres.sort_des_services(i) == SortDesServices::PensionPublique);
     const LotCarrieresRg::FaitsPublics& f = carrieres.faits_publics(i);
     person_.push_back(carrieres.person(i));
     naissance_.push_back(naissance);
     effet_.push_back(effet);
+    deces_.push_back(deces);
     cessation_.push_back(cessation);
     services_.push_back(f.services);
     actifs_.push_back(f.actifs);
@@ -51,6 +53,7 @@ void LotLiquidationFp::ajouter_sans_carriere(PersonId p, Date naissance, Date ef
     person_.push_back(p);
     naissance_.push_back(naissance);
     effet_.push_back(effet);
+    deces_.push_back(std::nullopt);
     cessation_.push_back(effet);
     services_.push_back(actifs);
     actifs_.push_back(actifs);
@@ -70,7 +73,8 @@ BatchResult LotLiquidationFp::executer(const ContexteRg& ctx) {
     for (std::vector<Trimestres>* c : {&duree_requise_, &liquidables_, &duree_assurance_, &decote_, &surcote_}) {
         c->assign(n, Trimestres{0});
     }
-    for (std::vector<Cents>* c : {&pension_, &base_, &montant_surcote_, &base_sans_decote_, &minimum_garanti_}) {
+    for (std::vector<Cents>* c : {&pension_, &base_, &montant_surcote_, &base_sans_decote_, &minimum_garanti_,
+                                  &traitement_mensuel_}) {
         c->assign(n, Cents{0});
     }
     if (n == 0) {
@@ -85,15 +89,16 @@ BatchResult LotLiquidationFp::executer(const ContexteRg& ctx) {
         const std::size_t premiere = offsets_[debut];
         const std::size_t lignes = offsets_[fin] - premiere;
         return ctx.backend.liquidation_fp(
-            LiquidationFpIn{in(person_), in(naissance_), in(effet_), in(cessation_), in(services_), in(actifs_),
-                            in(bonification_), in(majoration_), in(enfants_rg_), in(eleves_), in(traitement_),
+            LiquidationFpIn{in(person_), in(naissance_), in(effet_), in(deces_), in(cessation_), in(services_),
+                            in(actifs_), in(bonification_), in(majoration_), in(enfants_rg_), in(eleves_), in(traitement_),
                             in(jours_derniere_annee_),
                             lignes_.vue(std::span<const std::uint32_t>{offsets_tranches_}.subspan(
                                             debut + debut / kTaille, m + 1),
                                         premiere, lignes)},
             LiquidationFpOut{out(statut_), out(ouverture_), out(duree_requise_), out(liquidables_),
                              out(duree_assurance_), out(decote_), out(surcote_), out(pension_), out(base_),
-                             out(montant_surcote_), out(base_sans_decote_), out(minimum_garanti_)});
+                             out(montant_surcote_), out(base_sans_decote_), out(minimum_garanti_),
+                             out(traitement_mensuel_)});
     });
 }
 

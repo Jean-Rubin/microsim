@@ -62,6 +62,7 @@ const BaremesRg& baremes() {
 struct Lot {
     std::vector<PersonId> person;
     std::vector<Date> naissance, effet, cessation;
+    std::vector<std::optional<Date>> deces;
     std::vector<Jours> jours, actifs;
     std::vector<Trimestres> bonification, majoration, enfants_rg;
     std::vector<NombreEnfants> eleves;
@@ -73,7 +74,7 @@ struct Lot {
     std::vector<Trimestres> cotises, assimiles, services;
 
     [[nodiscard]] LiquidationFpIn in() const {
-        return {person, naissance, effet, cessation, jours, actifs, bonification, majoration, enfants_rg, eleves,
+        return {person, naissance, effet, deces, cessation, jours, actifs, bonification, majoration, enfants_rg, eleves,
                 traitement, derniere, CarriereRg{offsets, annee, salaire, cotises, assimiles, services}};
     }
 };
@@ -81,16 +82,16 @@ struct Lot {
 struct Sorties {
     explicit Sorties(std::size_t n)
         : statut(n), ouverture(n), requise(n), liquidables(n), duree(n), decote(n), surcote(n), pension(n), base(n),
-          montant_surcote(n), sans_decote(n), minimum(n) {}
+          montant_surcote(n), sans_decote(n), minimum(n), traitement(n) {}
     std::vector<StatutLiquidation> statut;
     std::vector<Date> ouverture;
     std::vector<Trimestres> requise, liquidables, duree, decote, surcote;
-    std::vector<Cents> pension, base, montant_surcote, sans_decote, minimum;
+    std::vector<Cents> pension, base, montant_surcote, sans_decote, minimum, traitement;
     std::vector<LegislationFailure> echecs;
 
     [[nodiscard]] LiquidationFpOut out() {
         return {statut, ouverture, requise, liquidables, duree, decote, surcote, pension, base, montant_surcote,
-                sans_decote, minimum};
+                sans_decote, minimum, traitement};
     }
     /// Une ligne, telle qu'on l'affiche.
     [[nodiscard]] std::string ligne(std::size_t i) const {
@@ -99,7 +100,7 @@ struct Sorties {
            << liquidables[i].value() << ' ' << duree[i].value() << ' ' << decote[i].value() << ' '
            << surcote[i].value() << ' ' << pension[i].value() << ' ' << base[i].value() << ' '
            << montant_surcote[i].value() << ' ' << sans_decote[i].value() << ' '
-           << minimum[i].value();
+           << minimum[i].value() << ' ' << traitement[i].value();
         return os.str();
     }
 };
@@ -188,6 +189,11 @@ Lot lot_quelconque(Tirage tirage = Tirage::Quelconque) {
         lot.naissance.push_back(naissance);
         lot.effet.push_back(effet);
         lot.cessation.push_back(cessation);
+        // Un quart de morts sans pension : au plus tôt à la cessation, au plus tard la veille de
+        // l'effet, sinon hors du domaine.
+        lot.deces.push_back(*rc::gen::inRange(0, 4) == 0
+                                ? std::optional{effet - days{*rc::gen::inRange(0, 1 + std::max(1, avant))}}
+                                : std::nullopt);
         const int debut = std::min(fin, minimum ? fin - *rc::gen::element(0, 15, 30, 40) - *rc::gen::inRange(0, 10) : an + *rc::gen::inRange(16, 45));
         const auto jours = static_cast<std::int32_t>((fin - debut) * 365) + jours_annee;
         lot.jours.push_back(Jours{jours});
@@ -243,6 +249,7 @@ TEST_CASE("backend natif : pension publique = Catala, entrées et leviers aléat
     std::size_t decotes = 0;
     std::size_t surcotes = 0;
     std::size_t reduits = 0;  // pension majorée ramenée au traitement
+    std::size_t morts = 0;    // dont l'âge, vivants, n'aurait pas ouvert le droit
     const bool ok = rc::check("NativeBackend::liquidation_fp = CatalaBackend::liquidation_fp", [&] {
         const ReformeRg reforme = leviers_quelconques();
         const Lot lot = lot_quelconque();
@@ -259,6 +266,7 @@ TEST_CASE("backend natif : pension publique = Catala, entrées et leviers aléat
             }
             const bool ouvert = c.statut[i] == StatutLiquidation::Liquidee;
             ouverts += ouvert ? 1U : 0U;
+            morts += ouvert && lot.deces[i] && c.ouverture[i] > lot.effet[i] ? 1U : 0U;
             fermes += ouvert ? 0U : 1U;
             decotes += ouvert && c.decote[i] > Trimestres{0} ? 1U : 0U;
             surcotes += c.surcote[i] > Trimestres{0} ? 1U : 0U;
@@ -274,6 +282,7 @@ TEST_CASE("backend natif : pension publique = Catala, entrées et leviers aléat
     CHECK(decotes > 0);
     CHECK(surcotes > 0);
     CHECK(reduits > 0);
+    CHECK(morts > 0);
 }
 
 TEST_CASE("backend natif : minimum garanti = Catala, pensions proches du minimum",

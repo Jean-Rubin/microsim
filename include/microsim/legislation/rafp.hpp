@@ -12,7 +12,7 @@
 //
 // Cette date se déduit de faits déjà connus, le départ et l'âge : elle n'est ni planifiée, ni
 // tirée au sort. Un décès l'empêche ; les points restent alors dans DroitsFp, d'où la
-// réversion les lira (tâche 9).
+// réversion les lit (reversion_publique.hpp).
 //
 // La prestation est une ligne Pensions de droit propre, régime Rafp : soit une rente
 // mensuelle, soit un capital versé une fois (pensions::Capital), jamais les deux.

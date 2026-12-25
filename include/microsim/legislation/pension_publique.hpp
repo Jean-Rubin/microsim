@@ -15,6 +15,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 namespace microsim::legislation {
@@ -23,8 +24,10 @@ class LotLiquidationFp {
 public:
     void clear() noexcept;
     /// Personne i de `carrieres`, dont le sort est PensionPublique. `cessation` : premier jour
-    /// sans service (ServicesPublics::cessation).
-    void ajouter(const LotCarrieresRg& carrieres, std::size_t i, Date naissance, Date effet, Date cessation);
+    /// sans service (ServicesPublics::cessation). `deces` : mort sans pension, dont les droits se
+    /// liquident pour la réversion, à la date d'effet de celle-ci (reversion_publique.hpp).
+    void ajouter(const LotCarrieresRg& carrieres, std::size_t i, Date naissance, Date effet, Date cessation,
+                 std::optional<Date> deces = std::nullopt);
     /// Seul le statut compte (ouverture.hpp) : une année de services sans traitement, aucune
     /// année d'assurance.
     void ajouter_sans_carriere(PersonId p, Date naissance, Date effet, Jours actifs);
@@ -41,11 +44,14 @@ public:
     [[nodiscard]] MontantsPensionRg montants(std::size_t i) const noexcept {
         return {pension_[i], base_[i], montant_surcote_[i], base_sans_decote_[i], minimum_garanti_[i]};
     }
+    /// Traitement mensuel retenu, revalorisé jusqu'à la date d'effet.
+    [[nodiscard]] Cents traitement_mensuel(std::size_t i) const noexcept { return traitement_mensuel_[i]; }
 
 private:
     std::vector<PersonId> person_;
     std::vector<Date> naissance_;
     std::vector<Date> effet_;
+    std::vector<std::optional<Date>> deces_;
     std::vector<Date> cessation_;
     std::vector<Jours> services_;
     std::vector<Jours> actifs_;
@@ -71,6 +77,7 @@ private:
     std::vector<Cents> montant_surcote_;
     std::vector<Cents> base_sans_decote_;
     std::vector<Cents> minimum_garanti_;
+    std::vector<Cents> traitement_mensuel_;
 };
 
 }  // namespace microsim::legislation

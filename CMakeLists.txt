@@ -53,6 +53,7 @@ add_library(microsim_core STATIC
   src/legislation/pension_publique.cpp
   src/legislation/rafp.cpp
   src/legislation/reversion_agirc_arrco.cpp
+  src/legislation/reversion_publique.cpp
   src/legislation/droits_propres.cpp
   src/legislation/reversion_rg.cpp
   src/legislation/module_rg.cpp
@@ -83,6 +84,7 @@ add_library(microsim_legislation STATIC
   src/legislation/catala_coordination.cpp
   src/legislation/catala_liquidation_fp.cpp
   src/legislation/catala_rafp.cpp
+  src/legislation/catala_reversion_fp.cpp
   src/legislation/native_agirc_arrco.cpp
   src/legislation/native_aspa.cpp
   src/legislation/catala_minimum.cpp

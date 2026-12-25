@@ -27,7 +27,10 @@
 //   - chaque prestation de la RAFP (J4, tâche 7) : date d'effet retrouvée année par année depuis
 //     les départs, liquidation des points de DroitsFp, puis rente à la valeur du point de la
 //     dernière année servie ; aucune en trop ni en moins ;
-//   - chaque droit à réversion et chaque pension de réversion = cycle rejoué année par
+//   - chaque réversion publique ou de la RAFP (J4, tâche 9) = cycle rejoué année par année
+//     (reversion_publique.hpp) : ouvertures, partages, suspensions et reprises ; aucune ligne en
+//     trop ni en moins. Les pensions des défunts sont celles des tables, contrôlées à part ;
+//   - chaque droit à réversion du régime général et sa pension = cycle rejoué année par
 //     année depuis le décès de l'assuré (reversion_rg.hpp), sur des droits propres
 //     eux-mêmes recalculés ; aucune ligne en trop ni en moins ;
 //   - chaque allocation en cours au 1er janvier de la date d'observation (J3, tâche 10) =
@@ -46,7 +49,8 @@
 //   - Full : tout l'historique ;
 //   - Year(t) : les lignes DroitsRg, DroitsAgircArrco et DroitsFp de l'année t et les pensions entrées en
 //     jouissance en t ; pour la réversion, tout l'historique des personnes qui ont
-//     perdu un conjoint ou un ex-conjoint en t. Après chaque année simulée, cela suffit pour les droits :
+//     perdu un conjoint ou un ex-conjoint en t ; pour la réversion publique et celle de la
+//     RAFP, toutes les lignes. Après chaque année simulée, cela suffit pour les droits :
 //     DroitsRg n'est qu'ajoutée (colonnes WriteOnce) et les épisodes passés ne
 //     changent plus (Start, State, Wage WriteOnce ou jamais réécrits ; seule la
 //     fin de l'épisode ouvert bouge, et la fenêtre de l'année la découpe). La
@@ -85,6 +89,8 @@ enum class AuditKind : std::uint8_t {
     /// un autre régime que celui de son versant (J4, tâche 6).
     PensionPubliqueMismatch,
     PensionRafpMismatch,  ///< rente ou capital RAFP différent du recalcul, en trop ou absent (J4, tâche 7)
+    ReversionPubliqueMismatch,  ///< réversion publique différente du recalcul, en trop ou absente (J4, tâche 9)
+    ReversionRafpMismatch,      ///< réversion de la RAFP différente du recalcul, en trop ou absente (J4, tâche 9)
     LiquidationRefusee,  ///< droit non ouvert à la date d'effet d'une pension
     Echec,               ///< le backend a échoué sur le recalcul
 };

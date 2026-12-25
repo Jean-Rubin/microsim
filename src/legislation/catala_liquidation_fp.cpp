@@ -67,6 +67,8 @@ std::optional<LegislationError> liquidation_fp_row(const void* context, std::siz
     FpLiquidation__LiquidationFp_in in{};
     in.FpLiquidation__date_naissance_in = to_catala(b.in->date_naissance[i]);
     in.FpLiquidation__date_effet_in = to_catala(b.in->date_effet[i]);
+    const std::optional<Date>& deces = b.in->date_deces[i];
+    in.FpLiquidation__date_deces_in = deces ? catala_some(to_catala(*deces)) : CATALA_NONE;
     in.FpLiquidation__parametres_sedentaire_in = parametres(baremes->sedentaire);
     in.FpLiquidation__parametres_actif_in = parametres(baremes->actif);
     in.FpLiquidation__jours_services_in = to_catala(b.in->jours_services[i]);
@@ -118,8 +120,9 @@ std::optional<LegislationError> liquidation_fp_row(const void* context, std::siz
     const auto montant_surcote = detail::to_cents(res.FpLiquidation__montant_surcote);
     const auto sans_decote = detail::to_cents(res.FpLiquidation__pension_base_sans_decote);
     const auto complement = detail::to_cents(res.FpLiquidation__complement_minimum_garanti);
+    const auto traitement = detail::to_cents(res.FpLiquidation__traitement_mensuel);
     if (!duree_requise || !liquidables || !duree_assurance || !decote || !surcote || !pension || !base ||
-        !montant_surcote || !sans_decote || !complement) {
+        !montant_surcote || !sans_decote || !complement || !traitement) {
         return LegislationError::Overflow;
     }
     const LiquidationFpOut& o = *b.out;
@@ -136,6 +139,7 @@ std::optional<LegislationError> liquidation_fp_row(const void* context, std::siz
     o.montant_surcote[i] = *montant_surcote;
     o.pension_base_sans_decote[i] = *sans_decote;
     o.complement_minimum_garanti[i] = *complement;
+    o.traitement_mensuel[i] = *traitement;
     return std::nullopt;
 }
 

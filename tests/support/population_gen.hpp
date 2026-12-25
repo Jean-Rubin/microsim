@@ -128,8 +128,10 @@ DroitsAgircArrcoId add_droits_agirc_arrco(Population& pop, PersonId p, Year year
 DroitsFpId add_droits_fp(Population& pop, PersonId p, Year year, Cents traitement, Jours sedentaires,
                          Jours actifs = Jours{0}, Trimestres trimestres = Trimestres{4},
                          VersantFp versant = VersantFp::Etat, CentiPoints points_rafp = CentiPoints{0});
+/// Droit ouvert à la date `effet`, sinon en attente. Hors du régime général : 1 000 € par mois,
+/// sans rien à réviser.
 DroitsReversionId add_droits_reversion(Population& pop, PersonId p, PersonId defunt,
-                                       std::optional<Date> effet = std::nullopt);
+                                       std::optional<Date> effet = std::nullopt, Regime regime = Regime::Rg);
 /// ASPA : en cours, ou close (montant nul) si `end` est donnée.
 AllocationId add_allocation(Population& pop, PersonId p, Date start, Cents monthly_amount,
                             std::optional<Date> end = std::nullopt);

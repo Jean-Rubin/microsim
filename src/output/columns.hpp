@@ -136,7 +136,7 @@ template <>
 struct Names<EtatDroitReversion> {
     static constexpr std::array values{EtatDroitReversion::EnAttente, EtatDroitReversion::Revisable,
                                        EtatDroitReversion::DefinitiveEntiere, EtatDroitReversion::DefinitiveReduite,
-                                       EtatDroitReversion::Eteinte};
+                                       EtatDroitReversion::Eteinte, EtatDroitReversion::Suspendue};
     static constexpr std::string_view name(EtatDroitReversion v) {
         switch (v) {
             case EtatDroitReversion::EnAttente: return "en_attente";
@@ -144,6 +144,7 @@ struct Names<EtatDroitReversion> {
             case EtatDroitReversion::DefinitiveEntiere: return "definitive_entiere";
             case EtatDroitReversion::DefinitiveReduite: return "definitive_reduite";
             case EtatDroitReversion::Eteinte: return "eteinte";
+            case EtatDroitReversion::Suspendue: return "suspendue";
         }
         return "?";
     }

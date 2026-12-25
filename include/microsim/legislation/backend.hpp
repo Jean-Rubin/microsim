@@ -309,6 +309,9 @@ struct LiquidationFpIn {
     std::span<const PersonId> person;
     std::span<const Date> date_naissance;
     std::span<const Date> date_effet;      ///< 1er jour d'un mois
+    /// Présente : fonctionnaire mort sans pension, liquidé pour la réversion. Le droit est ouvert
+    /// d'office, sans décote (L. 38 et L. 14, I CPCMR).
+    std::span<const std::optional<Date>> date_deces;
     std::span<const Date> date_cessation;  ///< premier jour sans service, au plus tard la date d'effet
     std::span<const Jours> jours_services;         ///< toute la carrière, jours calendaires
     std::span<const Jours> jours_services_actifs;  ///< dont la catégorie active
@@ -338,10 +341,11 @@ struct LiquidationFpOut {
     // Montants mensuels conservés pour la réversion.
     std::span<Cents> pension_base;              ///< sans surcote ni majoration pour enfants
     std::span<Cents> montant_surcote;
-    std::span<Cents> pension_base_sans_decote;  ///< L. 14, I : assuré mort sans pension
+    std::span<Cents> pension_base_sans_decote;
     /// Complément au minimum garanti (L. 17), sans majoration pour enfants. `pension_mensuelle`
     /// le comprend, les trois montants précédents non.
     std::span<Cents> complement_minimum_garanti;
+    std::span<Cents> traitement_mensuel;  ///< retenu pour la pension, revalorisé
 };
 
 // --- Retraite additionnelle de la fonction publique (RAFP) ------------------------------
@@ -401,6 +405,62 @@ struct MariagesRg {
     std::span<const Date> debut;
     std::span<const Date> fin;  ///< divorce, ou décès de l'assuré
     std::span<const AyantDroit> ayant_droit;
+};
+
+// --- Fonction publique : réversion (J4, tâche 9) ---------------------------------------
+//
+// Une ligne par (bénéficiaire, défunt). Ni âge, ni ressources. L'appelant écarte qui vit en
+// couple, et fixe les ayants droit.
+
+/// Situation du fonctionnaire à son décès (L. 39, b CPCMR).
+enum class PositionAuDeces : std::uint8_t { Radie, EnActivite };
+
+/// Condition de mariage de la réversion publique (L. 39), une ligne par mariage.
+struct ConditionMariageFpIn {
+    std::span<const PersonId> person;  ///< le conjoint ou l'ex-conjoint
+    std::span<const Date> debut;
+    std::span<const Date> fin;  ///< divorce, ou décès du fonctionnaire
+    std::span<const Jours> jours_services;  ///< du mariage à la cessation de l'activité
+    std::span<const NombreEnfants> enfants_communs;
+    std::span<const PositionAuDeces> position;
+};
+struct ConditionMariageFpOut {
+    std::span<DroitPensionFp> droit;
+};
+
+/// Pension de réversion du SRE ou de la CNRACL (L. 38, L. 43) : montants mensuels.
+struct ReversionFpIn {
+    std::span<const PersonId> person;
+    std::span<const Cents> pension_defunt;     ///< sans majoration, minimum garanti compris
+    std::span<const Cents> majoration_defunt;  ///< pour enfants
+    std::span<const std::optional<Cents>> traitement;  ///< absent : sans limite (SRE)
+    std::span<const Upbringing> enfants;  ///< de la majoration : élevés ou non par le bénéficiaire
+    MariagesRg mariages;
+};
+struct ReversionFpOut {
+    std::span<Cents> pension;
+    std::span<Cents> majoration;
+};
+
+/// Réversion de la RAFP (décret n° 2004-569, art. 10 ; arrêté du 26/11/2004, art. 4 et 6).
+/// `majoration` : celle de la rente du défunt ; absente s'il est mort sans prestation, qui est
+/// alors liquidée à son âge au décès, ou à l'âge légal s'il ne l'avait pas atteint.
+struct ReversionRafpIn {
+    std::span<const PersonId> person;
+    std::span<const Date> naissance;  ///< du bénéficiaire : barème de conversion en capital
+    std::span<const Date> date_effet;
+    std::span<const Date> naissance_defunt;
+    std::span<const Date> deces;
+    std::span<const CentiPoints> points;  ///< du défunt, > 0
+    std::span<const std::optional<Taux>> majoration;
+    MariagesRg mariages;
+};
+/// `rente_mensuelle` ou `capital` est nul.
+struct ReversionRafpOut {
+    std::span<CentiPoints> points;  ///< reversés
+    std::span<Taux> majoration;
+    std::span<Cents> rente_mensuelle;
+    std::span<Cents> capital;
 };
 
 /// Ressources retenues sur une période (R. 353-1 CSS), hors réversions de base et hors
@@ -667,7 +727,10 @@ concept LegislationBackend =
              const LiquidationFpIn& lfp_in, const LiquidationFpOut& lfp_out, const LiquidationRgIn& liq_in,
              const LiquidationRgOut& liq_out, const AcquisitionRafpIn& arafp_in, const AcquisitionRafpOut& arafp_out,
              const LiquidationRafpIn& lrafp_in, const LiquidationRafpOut& lrafp_out,
-             const ServiceRafpIn& srafp_in, const ServiceRafpOut& srafp_out, const ReversionRgIn& rev_in, const ReversionRgOut& rev_out,
+             const ServiceRafpIn& srafp_in, const ServiceRafpOut& srafp_out,
+             const ConditionMariageFpIn& cm_in, const ConditionMariageFpOut& cm_out,
+             const ReversionFpIn& rfp_in, const ReversionFpOut& rfp_out,
+             const ReversionRafpIn& rrafp_in, const ReversionRafpOut& rrafp_out, const ReversionRgIn& rev_in, const ReversionRgOut& rev_out,
              const ServiceRgIn& srv_in, const ServiceRgOut& srv_out) {
         { b.acquisition_rg(annee, acq_in, acq_out) } -> std::same_as<BatchResult>;
         { b.acquisition_agirc_arrco(annee, aa_in, aa_out) } -> std::same_as<BatchResult>;
@@ -679,6 +742,9 @@ concept LegislationBackend =
         { b.acquisition_rafp(annee, arafp_in, arafp_out) } -> std::same_as<BatchResult>;
         { b.liquidation_rafp(lrafp_in, lrafp_out) } -> std::same_as<BatchResult>;
         { b.service_rafp(annee, srafp_in, srafp_out) } -> std::same_as<BatchResult>;
+        { b.condition_mariage_fp(cm_in, cm_out) } -> std::same_as<BatchResult>;
+        { b.reversion_fp(rfp_in, rfp_out) } -> std::same_as<BatchResult>;
+        { b.reversion_rafp(rrafp_in, rrafp_out) } -> std::same_as<BatchResult>;
         { b.liquidation_agirc_arrco(laa_in, laa_out) } -> std::same_as<BatchResult>;
         { b.service_agirc_arrco(annee, saa_in, saa_out) } -> std::same_as<BatchResult>;
         { b.minimum_rg(min_in, min_out) } -> std::same_as<BatchResult>;
@@ -730,6 +796,15 @@ public:
           }},
           service_rafp_{[](const void* b, Year a, const ServiceRafpIn& in, const ServiceRafpOut& out) {
               return static_cast<const B*>(b)->service_rafp(a, in, out);
+          }},
+          condition_mariage_fp_{[](const void* b, const ConditionMariageFpIn& in, const ConditionMariageFpOut& out) {
+              return static_cast<const B*>(b)->condition_mariage_fp(in, out);
+          }},
+          reversion_fp_{[](const void* b, const ReversionFpIn& in, const ReversionFpOut& out) {
+              return static_cast<const B*>(b)->reversion_fp(in, out);
+          }},
+          reversion_rafp_{[](const void* b, const ReversionRafpIn& in, const ReversionRafpOut& out) {
+              return static_cast<const B*>(b)->reversion_rafp(in, out);
           }},
           liquidation_aa_{[](const void* b, const LiquidationAgircArrcoIn& in, const LiquidationAgircArrcoOut& out) {
               return static_cast<const B*>(b)->liquidation_agirc_arrco(in, out);
@@ -792,6 +867,16 @@ public:
     [[nodiscard]] BatchResult service_rafp(Year annee, const ServiceRafpIn& in, const ServiceRafpOut& out) const {
         return service_rafp_(backend_, annee, in, out);
     }
+    [[nodiscard]] BatchResult condition_mariage_fp(const ConditionMariageFpIn& in,
+                                                   const ConditionMariageFpOut& out) const {
+        return condition_mariage_fp_(backend_, in, out);
+    }
+    [[nodiscard]] BatchResult reversion_fp(const ReversionFpIn& in, const ReversionFpOut& out) const {
+        return reversion_fp_(backend_, in, out);
+    }
+    [[nodiscard]] BatchResult reversion_rafp(const ReversionRafpIn& in, const ReversionRafpOut& out) const {
+        return reversion_rafp_(backend_, in, out);
+    }
     [[nodiscard]] BatchResult liquidation_agirc_arrco(const LiquidationAgircArrcoIn& in,
                                                       const LiquidationAgircArrcoOut& out) const {
         return liquidation_aa_(backend_, in, out);
@@ -833,6 +918,9 @@ private:
     BatchResult (*acquisition_rafp_)(const void*, Year, const AcquisitionRafpIn&, const AcquisitionRafpOut&);
     BatchResult (*liquidation_rafp_)(const void*, const LiquidationRafpIn&, const LiquidationRafpOut&);
     BatchResult (*service_rafp_)(const void*, Year, const ServiceRafpIn&, const ServiceRafpOut&);
+    BatchResult (*condition_mariage_fp_)(const void*, const ConditionMariageFpIn&, const ConditionMariageFpOut&);
+    BatchResult (*reversion_fp_)(const void*, const ReversionFpIn&, const ReversionFpOut&);
+    BatchResult (*reversion_rafp_)(const void*, const ReversionRafpIn&, const ReversionRafpOut&);
     BatchResult (*liquidation_aa_)(const void*, const LiquidationAgircArrcoIn&, const LiquidationAgircArrcoOut&);
     BatchResult (*service_aa_)(const void*, Year, const ServiceAgircArrcoIn&, const ServiceAgircArrcoOut&);
     BatchResult (*minimum_)(const void*, const MinimumRgIn&, const MinimumRgOut&);

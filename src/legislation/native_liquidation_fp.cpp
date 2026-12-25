@@ -137,7 +137,9 @@ bool liquider(const LiquidationFpIn& in, std::size_t i, const BaremesRg& baremes
             ? lv.decalage_aod_mois
             : 0;
     const Date ouverture = detail::ajoute_mois(naissance, p.age_ouverture.count() + decalage);
-    const bool ouvert = effet >= ouverture;
+    // Mort sans pension : droit ouvert d'office, sans décote (réversion).
+    const bool apres_deces = in.date_deces[i].has_value();
+    const bool ouvert = apres_deces || effet >= ouverture;
 
     // Trimestres liquidables : seize pour 1 461 jours, au plus proche (jamais d'égalité).
     const std::int64_t services = (2 * 16 * jours + 1'461) / (2 * 1'461);
@@ -160,7 +162,7 @@ bool liquider(const LiquidationFpIn& in, std::size_t i, const BaremesRg& baremes
     // Décote.
     std::int64_t decote = 0;
     const Date annulation = detail::ajoute_mois(naissance, p.age_annulation_decote.count());
-    if (duree < requise && effet < annulation) {
+    if (!apres_deces && duree < requise && effet < annulation) {
         decote = std::min({kDecoteMaximum, requise - duree, detail::trimestres_jusqu_a(effet, annulation)});
     }
 
@@ -188,14 +190,14 @@ bool liquider(const LiquidationFpIn& in, std::size_t i, const BaremesRg& baremes
     i128 montant_surcote = 0;
     i128 sans_decote = 0;
     i128 complement = 0;
+    // Traitement mensuel, en centimes : t / dt.
+    const i128 t = i128{traitement} * b->jours_de_la_derniere_annee * b->revalorisation.value();
+    const i128 dt = i128{12 * 1'000} * jours_derniere;
     if (ouvert) {
         const std::int64_t pourcentage =
             std::min(kPourcentageMaximumAvecBonifications * requise,
                      std::min(kPourcentageMaximum * requise, kPourcentageMaximum * services) +
                          kPourcentageMaximum * bonification);
-        // Traitement mensuel, en centimes : t / dt.
-        const i128 t = i128{traitement} * b->jours_de_la_derniere_annee * b->revalorisation.value();
-        const i128 dt = i128{12 * 1'000} * jours_derniere;
         const i128 num = t * pourcentage;
         const i128 den = dt * 100 * requise;
         sans_decote = detail::arrondi(num, den);
@@ -250,6 +252,7 @@ bool liquider(const LiquidationFpIn& in, std::size_t i, const BaremesRg& baremes
     out.montant_surcote[i] = Cents{static_cast<Cents::rep>(montant_surcote)};
     out.pension_base_sans_decote[i] = Cents{static_cast<Cents::rep>(sans_decote)};
     out.complement_minimum_garanti[i] = Cents{static_cast<Cents::rep>(std::max<i128>(complement, 0))};
+    out.traitement_mensuel[i] = Cents{static_cast<Cents::rep>(detail::arrondi(t, dt))};
     return true;
 }
 
@@ -273,6 +276,7 @@ BatchResult NativeBackend::liquidation_fp(const LiquidationFpIn& in, const Liqui
         const LiquidationFpIn un{in.person.subspan(i, 1),
                                  in.date_naissance.subspan(i, 1),
                                  in.date_effet.subspan(i, 1),
+                                 in.date_deces.subspan(i, 1),
                                  in.date_cessation.subspan(i, 1),
                                  in.jours_services.subspan(i, 1),
                                  in.jours_services_actifs.subspan(i, 1),
@@ -298,7 +302,8 @@ BatchResult NativeBackend::liquidation_fp(const LiquidationFpIn& in, const Liqui
                                       out.pension_base.subspan(i, 1),
                                       out.montant_surcote.subspan(i, 1),
                                       out.pension_base_sans_decote.subspan(i, 1),
-                                      out.complement_minimum_garanti.subspan(i, 1)};
+                                      out.complement_minimum_garanti.subspan(i, 1),
+                                      out.traitement_mensuel.subspan(i, 1)};
         if (const BatchResult r = catala_.liquidation_fp(un, un_out); !r) {
             failures.insert(failures.end(), r.error().begin(), r.error().end());
         }

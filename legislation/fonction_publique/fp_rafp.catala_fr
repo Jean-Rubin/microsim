@@ -19,7 +19,7 @@ Les valeurs du point et les barèmes selon l'âge, fixés par le conseil d'admin
 régime, sont des **données** (`legislation/baremes/rafp_valeurs_point.csv` et
 `rafp_coefficients.csv`). Le droit qui les applique est ici.
 
-La réversion (article 10) n'est pas ici : tâche 9 du J4. Simplifications au registre
+La réversion (article 10) est dans `Fp_reversion`. Simplifications au registre
 `docs/ecarts-au-droit.md` : EAD-045 à EAD-049.
 
 ```catala-metadata

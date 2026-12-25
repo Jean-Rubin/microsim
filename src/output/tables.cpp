@@ -220,7 +220,7 @@ void YearlyTables::add_year(const Population& pop, Year y) {
                 break;
             case Regime::Rafp:
                 if (reversion) {
-                    break;  // pas encore servie (tâche 9 de J4)
+                    break;  // pas encore de mesure (tâche 10 de J4)
                 }
                 if (ouverte) {
                     ++c[capital[id] > Cents{0} ? RafpCapitauxOpened : RafpRentesOpened];
@@ -375,6 +375,7 @@ template <> inline constexpr std::string_view column_name<pensions::Capital> = "
 template <> inline constexpr std::string_view column_name<pensions::End> = "end";
 template <> inline constexpr std::string_view column_name<droits_reversion::Person> = "person_id";
 template <> inline constexpr std::string_view column_name<droits_reversion::Origin> = "origin_id";
+template <> inline constexpr std::string_view column_name<droits_reversion::Regime> = "regime";
 template <> inline constexpr std::string_view column_name<droits_reversion::Etat> = "etat";
 template <> inline constexpr std::string_view column_name<droits_reversion::DateEffet> = "date_effet";
 template <> inline constexpr std::string_view column_name<droits_reversion::DateDefinitive> = "date_definitive";
@@ -385,6 +386,7 @@ template <> inline constexpr std::string_view column_name<droits_reversion::Surc
 template <> inline constexpr std::string_view column_name<droits_reversion::BaseAmountTauxPlein> = "base_amount_taux_plein";
 template <> inline constexpr std::string_view column_name<droits_reversion::MontantReduit> = "montant_reduit";
 template <> inline constexpr std::string_view column_name<droits_reversion::ServiAnnee> = "servi_annee";
+template <> inline constexpr std::string_view column_name<droits_reversion::MajorationAmount> = "majoration_amount";
 template <> inline constexpr std::string_view column_name<allocations::Person> = "person_id";
 template <> inline constexpr std::string_view column_name<allocations::Start> = "start";
 template <> inline constexpr std::string_view column_name<allocations::End> = "end";

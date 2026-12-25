@@ -24,7 +24,9 @@ Hors de LEGI :
 | ERAFP, valeurs du point | `https://media.rafp.fr/s3fs-public/2024-02/RAFP-Evolution-valeurs-point.pdf` | série 2005-2026 |
 | ERAFP, coefficients | même site : `file/valeurs_des_coefficients_de_majoration.pdf`, `2022-02/coefficient-conversion-capital-2022.pdf`, et la table des conjoints | majoration, conversion en capital |
 | ERAFP, rapport annuel 2025 | `https://media.rafp.fr/s3fs-public/2026-06/RAFP-RA2025-V6_0.pdf` | exemples de calcul (p. 33), liquidations de 2025 (p. 31) ; ajouté à la tâche 7 |
-| Service des retraites de l'État | `https://retraitesdeletat.gouv.fr` | montant et table du minimum garanti |
+| Service des retraites de l'État | `https://retraitesdeletat.gouv.fr` | montant et table du minimum garanti ; réversion et exemple de partage (page « La veuve, le veuf et les ex-conjoints », lue le 25/12/2026, tâche 9) |
+| Service-public.fr, fiche F21825 | `https://www.service-public.fr` | unions qui suspendent la réversion publique ; ajouté à la tâche 9 |
+| COR, séance d'octobre 2023, document n° 3 | `https://www.cor-retraites.fr` | réversion par régime : unions, cumul, RAFP sans durée de mariage ; ajouté à la tâche 9 |
 | DGAFP | *Rapport annuel 2026* et *Chiffres clés 2026* | parts de primes et de versants |
 | Conseil constitutionnel, Assemblée, Sénat | dossier 2026-919 DC ; texte adopté n° 413 du 18/12/2026 | article 72 du PLF 2027 |
 
@@ -179,22 +181,24 @@ La pension publique entre donc dans le plafond avec son minimum garanti et sa ma
 | Pas de décote quand la pension est liquidée après le décès | L. 14, I, dernière phrase sur la réversion | 20, III | lu |
 | Moitié de la majoration pour enfants, au conjoint qui les a élevés | L. 38, 2° | 40, III | lu |
 | Total ≤ 50 % du traitement | — | 40, IV | lu |
-| Condition : mariage 2 ans avant la cessation, ou un enfant commun, ou 4 ans de mariage | L. 39 `000006362768` | 41 `000006400910` | lu |
+| Condition : 2 ans de services depuis le mariage, ou un enfant commun, ou 4 ans de mariage ; mort en activité ou invalidité : mariage antérieur à l'événement | L. 39 `000006362768` | 41 `000006400910` | lu |
 | Partage selon la durée des mariages, en **mois arrondis à l'inférieur**, fixé à la date du décès | L. 43 `000025076834` ; R. 57 bis `000030188506` | 44 `000030188533` | lu |
 | Ex-conjoint remarié au jour du décès : pas de part ; peut faire valoir son droit plus tard, si personne d'autre ne l'a | L. 44 `000006362774` | 45 `000006400915` | lu |
 | Remariage ou concubinage : droit perdu ; **recouvré** à la fin de l'union, à la date du divorce ou du veuvage (CNRACL) | L. 46 `000025076807` | 47 `000030188528` | lu |
 | Pension acquise : pas de révision, donc pas de part qui revienne aux autres | L. 55 `000026313029` ; L. 43 | 44 | lu |
 | Effet : premier jour du mois qui suit le décès | L. 90 | 59 `000006400930` | lu |
-| Orphelins : 10 % jusqu'à 21 ans | L. 40 `000025076827` | 42 (non lu) | lu, hors modèle |
+| Un conjoint ne cumule pas plusieurs réversions du chef d'agents différents, État, collectivités et hôpitaux confondus ; en vigueur depuis le 19/5/2013 | L. 88 `000027432082` ; L. 86-1 `000053279653` | L. 88 | lu (tâche 9) |
+| Orphelins : 10 % jusqu'à 21 ans | L. 40 `000025076827` | 42 | lu, hors modèle |
 | Complément au niveau de l'ASPA pour qui en remplit l'âge et la résidence | L. 38, dernier alinéa | 40, V à XI | lu |
 
-Le dernier complément joue le rôle de l'ASPA pour un conjoint survivant : pour une personne seule, le total est le même (cas P10). Il n'est pas modélisé à part ; la tâche 9 l'inscrit au registre.
+Le dernier complément joue le rôle de l'ASPA pour un conjoint survivant : pour une personne seule, le total est le même (cas P10). Il n'est pas modélisé à part (EAD-054).
 
 ### Réversion de la RAFP
 
 | Règle | Article | État |
 | :- | :- | :- |
 | 50 % de la prestation, partagés selon la durée des mariages ; pas de condition d'âge ni de ressources | décret RAFP, 10 `000036070850` ; arrêté RAFP, 3 `000019412504` et 4 `000019412507` | lu |
+| Aucune condition de durée du mariage | décret RAFP, 10, qui n'en pose pas ; COR, octobre 2023 | lu |
 | Rien si le titulaire a reçu un capital | arrêté, 4 | lu |
 | Remariage ou concubinage : suspendue ; rétablie à la fin de l'union, sur demande | arrêté, 4 | lu |
 | Décès avant l'âge légal : liquidation fictive à l'âge légal ; après, à l'âge du décès | arrêté, 6 `000025127705` | lu |
@@ -227,6 +231,10 @@ La réversion n'est une rente que si la part du conjoint équivaut à 5 125 poin
 **(f) Conversion RAFP à 62 ans : 27,11**, barème de l'ERAFP en vigueur depuis le 1/1/2022. 24,62 est la valeur du barème antérieur.
 
 **(g) Article 72 du PLF 2027.** Pas promulgué au 24/12/2026. Adopté définitivement le 18/12/2026 (texte n° 413), il est contesté devant le Conseil constitutionnel (affaire 2026-919 DC ; une saisine demande sa censure comme cavalier budgétaire). Il entrerait en vigueur le 1/7/2027. Le modèle garde la RAFP à l'âge légal. La tâche 7 inscrit l'option au registre ; à revoir après la décision.
+
+**(h) Réversion publique et minimum garanti** (tâche 9). Les 50 % portent sur la pension **portée au minimum garanti**. L. 38 : « une pension de réversion égale à 50 % de la pension obtenue par le fonctionnaire ou qu'il aurait pu obtenir au jour de son décès ». Le minimum garanti fait partie de cette pension : L. 17 fixe un plancher au « montant de la pension », et l'article 22 du décret CNRACL au « montant de la pension, minoré ou majoré en application de l'article 20 ». Ce n'est pas une allocation distincte. Le service des retraites de l'État l'expose de même : « 50 % du montant de la pension que percevait ou aurait pu obtenir le fonctionnaire le jour de son décès ». Pour la CNRACL, la limite de 50 % du traitement vient ensuite : un minimum supérieur au traitement n'est pas reversé en entier.
+
+**(i) Unions qui suspendent la réversion publique et celle de la RAFP** (tâche 9). Mariage, PACS et concubinage : L. 46 et l'article 47 du décret CNRACL visent « un nouveau mariage » ou « l'état de concubinage notoire », l'article 4 de l'arrêté RAFP de même, et service-public.fr y range le PACS. Toute union du modèle compte donc (EAD-053). À l'Agirc-Arrco, seul un remariage éteint le droit.
 
 **Ordre des calculs.** Celui du plan est confirmé, points 5 et 6 compris :
 
@@ -394,7 +402,8 @@ Défunt : l'agent de P1, décédé le 12/11/2026. Effet le 1/12/2026.
 - **Deux ex-conjoints**, mariages du 10/6/1985 au 20/4/1997 et du 5/7/2000 au décès : 142 et 316 mois révolus, 458 au total. Parts : 790,59 × 142/458 = **245,12 €** et 790,59 × 316/458 = **545,47 €**. Si l'un meurt, l'autre garde sa part.
 - **Suspension puis rétablissement** : le second conjoint se remarie le 15/3/2028 et divorce le 20/9/2029. La pension est servie jusqu'en mars 2028, s'interrompt, et reprend : à la date du divorce selon le texte CNRACL, le 1/10/2029 dans le modèle. Son montant suit les revalorisations de l'intervalle : avec les coefficients du modèle, 1,019 au 1/1/2027, 1,016 en 2028 et 1,018 en 2029, il passe de 545,47 à 555,83, 564,72, puis **574,88 €** à la reprise. La part du premier ne bouge pas.
 - **RAFP, rente en cours** : 734,36 € par an, dont la moitié, 367,18 €, dépasse le seuil de 5 125 × 0,05671 = 290,64 € : rente de **30,60 €** par mois au conjoint unique. Pour les deux ex-conjoints : 113,84 et 253,34 € par an, sous le seuil : deux capitaux.
-- **RAFP, décès avant liquidation** : 6 000 points, décès à 55 ans, conjoint de 58 ans. Liquidation fictive à l'âge légal, majoration 1,00 : 6 000 × 0,05671 = 340,26 € ; moitié 170,13 € < 290,64 € : capital de 170,13 × 27,99 = **4 761,94 €**.
+- **RAFP, décès avant liquidation** : 6 000 points, décès à 55 ans, conjoint de 58 ans. Liquidation fictive à l'âge légal, 64 ans pour un défunt né en 1971, majoration 1,08 : 3 000 × 0,05671 × 1,08 = 183,74 € < 290,64 € : capital de 183,7404 × 27,99 = **5 142,89 €**. (Corrigé à la tâche 9 : la majoration de 1,00 est celle de 62 ans.)
+- Seuil apprécié sur le montant, majoration comprise : 4 900 points reversés à 1,08 font 300,11 € : une rente.
 - Défunt ayant reçu son capital : rien.
 
 ### P10 — Réversion RG et ASPA d'une veuve polypensionnée
@@ -456,3 +465,4 @@ Toutes les règles sont rattachées à un texte lu, sauf les barèmes et statist
 - Exposés et circulaires de la CNAV sur la coordination avec les régimes spéciaux, et sur la surcote d'un polypensionné (2004-37, 2018-04 ; seuls des extraits ont été lus, tâche 5) : site en maintenance. La circulaire 2006-6 a été lue dans une copie hébergée par un tiers.
 - Décision 2026-919 DC : pas rendue au 24/12/2026.
 - Instruction sur l'arrondi des points de RAFP : aucune trouvée.
+- Jurisprudence sur le « concubinage notoire », et doctrine du service des retraites de l'État sur le choix entre deux réversions que L. 88 interdit de cumuler (tâche 9) : non cherchée, non lue.

@@ -110,6 +110,7 @@ struct BackendStats {
     FamilyStats coordination_fp;  ///< droit, rétablissement et enfants, fonction publique et régime général
     FamilyStats liquidation_fp;
     FamilyStats rafp;  ///< points, prestations et rentes de la retraite additionnelle
+    FamilyStats reversion_fp;  ///< réversion publique et de la RAFP, condition de mariage comprise
     FamilyStats liquidation_aa;
     FamilyStats service_aa;
     FamilyStats minimum;
@@ -122,7 +123,7 @@ struct BackendStats {
 
     [[nodiscard]] double seconds() const noexcept {
         return acquisition.seconds() + acquisition_aa.seconds() + acquisition_fp.seconds() +
-               coordination_fp.seconds() + liquidation_fp.seconds() + rafp.seconds() + liquidation_aa.seconds() +
+               coordination_fp.seconds() + liquidation_fp.seconds() + rafp.seconds() + reversion_fp.seconds() + liquidation_aa.seconds() +
                service_aa.seconds() + minimum.seconds() + reversion_aa.seconds() + aspa.seconds() + enfants.seconds() + liquidation.seconds() +
                reversion.seconds() + service.seconds();
     }
@@ -205,6 +206,27 @@ public:
         stats_.rafp.debut();
         auto r = backend_->service_rafp(annee, in, out);
         stats_.rafp.fin(in.person.size());
+        return r;
+    }
+    [[nodiscard]] legislation::BatchResult condition_mariage_fp(const legislation::ConditionMariageFpIn& in,
+                                                                const legislation::ConditionMariageFpOut& out) const {
+        stats_.reversion_fp.debut();
+        auto r = backend_->condition_mariage_fp(in, out);
+        stats_.reversion_fp.fin(in.person.size());
+        return r;
+    }
+    [[nodiscard]] legislation::BatchResult reversion_fp(const legislation::ReversionFpIn& in,
+                                                        const legislation::ReversionFpOut& out) const {
+        stats_.reversion_fp.debut();
+        auto r = backend_->reversion_fp(in, out);
+        stats_.reversion_fp.fin(in.person.size());
+        return r;
+    }
+    [[nodiscard]] legislation::BatchResult reversion_rafp(const legislation::ReversionRafpIn& in,
+                                                          const legislation::ReversionRafpOut& out) const {
+        stats_.reversion_fp.debut();
+        auto r = backend_->reversion_rafp(in, out);
+        stats_.reversion_fp.fin(in.person.size());
         return r;
     }
     [[nodiscard]] legislation::BatchResult liquidation_agirc_arrco(
@@ -375,6 +397,21 @@ public:
     [[nodiscard]] legislation::BatchResult service_rafp(Year annee, const legislation::ServiceRafpIn& in,
                                                           const legislation::ServiceRafpOut& out) const {
         return backend_->service_rafp(annee, in, out);
+    }
+    /// Idem.
+    [[nodiscard]] legislation::BatchResult condition_mariage_fp(const legislation::ConditionMariageFpIn& in,
+                                                                const legislation::ConditionMariageFpOut& out) const {
+        return backend_->condition_mariage_fp(in, out);
+    }
+    /// Idem.
+    [[nodiscard]] legislation::BatchResult reversion_fp(const legislation::ReversionFpIn& in,
+                                                        const legislation::ReversionFpOut& out) const {
+        return backend_->reversion_fp(in, out);
+    }
+    /// Idem.
+    [[nodiscard]] legislation::BatchResult reversion_rafp(const legislation::ReversionRafpIn& in,
+                                                          const legislation::ReversionRafpOut& out) const {
+        return backend_->reversion_rafp(in, out);
     }
     /// Idem.
     [[nodiscard]] legislation::BatchResult liquidation_agirc_arrco(

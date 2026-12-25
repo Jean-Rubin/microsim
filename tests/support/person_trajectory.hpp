@@ -29,8 +29,8 @@ struct PersonRecord {
     std::vector<std::tuple<Regime, PensionKind, PersonId, Date, Cents, Cents, Cents, Cents, Cents, Cents, CentiPoints,
                            Taux, CentiPoints, Cents, std::optional<Date>>>
         pensions;
-    std::vector<std::tuple<PersonId, EtatDroitReversion, std::optional<Date>, std::optional<Date>, NombreEnfants,
-                           Trimestres, Cents, Cents, Cents, Cents, Cents>>
+    std::vector<std::tuple<PersonId, Regime, EtatDroitReversion, std::optional<Date>, std::optional<Date>,
+                           NombreEnfants, Trimestres, Cents, Cents, Cents, Cents, Cents, Cents>>
         droits_reversion;
     std::vector<std::tuple<Date, std::optional<Date>, Cents>> allocations;
     std::vector<std::tuple<Year, LegislationCall, legislation::LegislationError>> legislation_log;
@@ -84,10 +84,10 @@ inline std::vector<PersonRecord> person_records(const Population& pop) {
     for (const DroitsReversionId r : pop.table<DroitsReversion>().row_ids()) {
         namespace dv = microsim::droits_reversion;
         out[pop.get<dv::Person>()[r].value()].droits_reversion.emplace_back(
-            pop.get<dv::Origin>()[r], pop.get<dv::Etat>()[r], pop.get<dv::DateEffet>()[r],
+            pop.get<dv::Origin>()[r], pop.get<dv::Regime>()[r], pop.get<dv::Etat>()[r], pop.get<dv::DateEffet>()[r],
             pop.get<dv::DateDefinitive>()[r], pop.get<dv::EnfantsEus>()[r], pop.get<dv::DureeAssurance>()[r],
             pop.get<dv::BaseAmount>()[r], pop.get<dv::SurcoteAmount>()[r], pop.get<dv::BaseAmountTauxPlein>()[r],
-            pop.get<dv::MontantReduit>()[r], pop.get<dv::ServiAnnee>()[r]);
+            pop.get<dv::MontantReduit>()[r], pop.get<dv::ServiAnnee>()[r], pop.get<dv::MajorationAmount>()[r]);
     }
     for (const AllocationId r : pop.table<Allocations>().row_ids()) {
         namespace al = microsim::allocations;

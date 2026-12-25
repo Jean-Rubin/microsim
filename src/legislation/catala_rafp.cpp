@@ -23,14 +23,6 @@ using detail::to_catala_int;
 
 Date un_janvier(Year y) noexcept { return Date{std::chrono::sys_days{y / std::chrono::January / std::chrono::day{1}}}; }
 
-/// Mois révolus de la naissance à un 1er du mois.
-std::chrono::months age_au_premier_du_mois(Date naissance, Date d) noexcept {
-    const std::chrono::year_month_day n{naissance};
-    const std::chrono::year_month_day e{d};
-    const std::chrono::months ecoules = e.year() / e.month() - n.year() / n.month();
-    return n.day() > std::chrono::day{1} ? ecoules - std::chrono::months{1} : ecoules;
-}
-
 struct AcquisitionBatch {
     const AcquisitionRafpIn* in;
     const AcquisitionRafpOut* out;
@@ -71,7 +63,7 @@ std::optional<LegislationError> liquidation_row(const void* context, std::size_t
     if (!valeurs) {
         return LegislationError::MissingBareme;
     }
-    const std::chrono::months age = age_au_premier_du_mois(b.in->date_naissance[i], effet);
+    const std::chrono::months age = age_en_mois(b.in->date_naissance[i], effet);
     const Coefficient majoration = coefficient_rafp(b.baremes->majoration, age);
     FpRafp__LiquidationRafp_in in{};
     in.FpRafp__date_naissance_in = to_catala(b.in->date_naissance[i]);

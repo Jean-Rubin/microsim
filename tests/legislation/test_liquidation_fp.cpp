@@ -60,6 +60,7 @@ struct Agent {
     Date naissance = date(1963, 11, 20);
     Date effet = date(2026, 9, 1);
     std::optional<Date> cessation;  ///< absente : la date d'effet
+    std::optional<Date> deces = std::nullopt;  ///< mort sans pension
     int jours = 11'688;
     int jours_actifs = 0;
     int bonification = 0;
@@ -97,6 +98,7 @@ public:
             person_.push_back(PersonId{static_cast<std::uint32_t>(person_.size())});
             naissance_.push_back(a.naissance);
             effet_.push_back(a.effet);
+            deces_.push_back(a.deces);
             cessation_.push_back(a.cessation.value_or(a.effet));
             jours_.push_back(Jours{a.jours});
             actifs_.push_back(Jours{a.jours_actifs});
@@ -130,26 +132,30 @@ public:
         montant_surcote_.resize(n);
         sans_decote_.resize(n);
         minimum_.resize(n);
+        traitement_mensuel_.resize(n);
     }
 
     [[nodiscard]] LiquidationFpIn in() const {
-        return {person_, naissance_, effet_, cessation_, jours_, actifs_, bonification_, majoration_, enfants_rg_,
+        return {person_, naissance_, effet_, deces_, cessation_, jours_, actifs_, bonification_, majoration_, enfants_rg_,
                 eleves_, traitement_, derniere_,
                 CarriereRg{offsets_, annee_, salaire_, cotises_, assimiles_, services_}};
     }
     [[nodiscard]] LiquidationFpOut out() {
         return {statut_, ouverture_, requise_, liquidables_, duree_, decote_,
-                surcote_, montant_, base_, montant_surcote_, sans_decote_, minimum_};
+                surcote_, montant_, base_, montant_surcote_, sans_decote_, minimum_,
+                traitement_mensuel_};
     }
     [[nodiscard]] Pension pension(std::size_t i) const {
         return {statut_[i], ouverture_[i], requise_[i].value(), liquidables_[i].value(), duree_[i].value(),
                 decote_[i].value(), surcote_[i].value(), montant_[i].value(), base_[i].value(),
                 montant_surcote_[i].value(), sans_decote_[i].value(), minimum_[i].value()};
     }
+    [[nodiscard]] Cents traitement_mensuel(std::size_t i) const { return traitement_mensuel_[i]; }
 
 private:
     std::vector<PersonId> person_;
     std::vector<Date> naissance_, effet_, cessation_;
+    std::vector<std::optional<Date>> deces_;
     std::vector<Jours> jours_, actifs_;
     std::vector<Trimestres> bonification_, majoration_, enfants_rg_;
     std::vector<NombreEnfants> eleves_;
@@ -162,7 +168,7 @@ private:
     std::vector<StatutLiquidation> statut_;
     std::vector<Date> ouverture_;
     std::vector<Trimestres> requise_, liquidables_, duree_, decote_, surcote_;
-    std::vector<Cents> montant_, base_, montant_surcote_, sans_decote_, minimum_;
+    std::vector<Cents> montant_, base_, montant_surcote_, sans_decote_, minimum_, traitement_mensuel_;
 };
 
 template <class Backend>
@@ -525,6 +531,40 @@ TEMPLATE_TEST_CASE("Pension publique : réforme de l'âge légal et de la durée
     rg.coefficient_minoration_par_trimestre = Taux{500};
     rg.taux_majoration_enfants = Taux{20'000};
     CHECK(liquider<TestType>(agents, rg) == liquider<TestType>(agents));
+}
+
+TEMPLATE_TEST_CASE("Pension publique : fonctionnaire mort sans pension", "[fast][legislation]", CatalaBackend,
+                   NativeBackend) {
+    // Cas 9 de test_fp_liquidation.catala_fr. Né le 20/11/1970, mort le 12/11/2026 à 55 ans :
+    // dix ans au régime général, puis 80 trimestres de services, durée d'assurance de 120 sur
+    // 172. Pension calculée pour la réversion, au 1er décembre.
+    //   34 200 € × 75 % × 80 / 172 / 12 = 994,19 €, sans décote. Traitement : 2 850 €.
+    //   15 000 € : 436,05 €, sans minimum garanti ; durée atteinte : 70 % × 16 396,19 € / 12
+    //   = 956,44 €, complément de 520,39 €.
+    Agent mort{.naissance = date(1970, 11, 20),
+               .effet = date(2026, 12, 1),
+               .cessation = date(2026, 11, 12),
+               .deces = date(2026, 11, 12),
+               .jours = 7'305,
+               .traitement = Cents{34'200'00 * 315 / 365},
+               .jours_derniere_annee = 315,
+               .carriere = {{1996, 2005, 0, 4}, {2006, 2025, 4}}};
+    Agent vivant = mort;
+    vivant.deces.reset();
+    Agent petit = mort;
+    petit.traitement = Cents{15'000'00 * 315 / 365};
+    Agent complet = petit;
+    complet.carriere = {{1980, 1989, 0, 4}, {1993, 2005, 0, 4}, {2006, 2025, 4}};
+    Lot lot{{mort, vivant, petit, complet}};
+    REQUIRE(TestType{baremes()}.liquidation_fp(lot.in(), lot.out()).has_value());
+    CHECK(lot.pension(0) == Pension{kLiquidee, date(2034, 11, 20), 172, 80, 120, 0, 0, 99'419, 99'419, 0, 99'419});
+    CHECK(lot.traitement_mensuel(0) == Cents{285'000});
+    CHECK(lot.pension(1).statut == StatutLiquidation::DroitNonOuvert);
+    CHECK(lot.pension(1).montant == 0);
+    CHECK(lot.pension(2).montant == 43'605);
+    CHECK(lot.pension(2).minimum == 0);
+    CHECK(lot.pension(3).montant == 95'644);
+    CHECK(lot.pension(3).minimum == 52'039);
 }
 
 TEMPLATE_TEST_CASE("Pension publique : erreurs", "[fast][legislation]", CatalaBackend, NativeBackend) {

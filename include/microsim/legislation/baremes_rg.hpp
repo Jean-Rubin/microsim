@@ -162,6 +162,9 @@ struct BaremesRafp {
 /// premier et le dernier âge publiés valent aussi au-dessous et au-dessus. `table` non vide.
 [[nodiscard]] Coefficient coefficient_rafp(std::span<const CoefficientAge> table, std::chrono::months age) noexcept;
 
+/// Mois révolus de la naissance à `d`, l'âge que ces tables attendent.
+[[nodiscard]] std::chrono::months age_en_mois(Date naissance, Date d) noexcept;
+
 struct BaremesRg {
     std::vector<ValeursAnnuellesRg> annuel;      ///< années strictement croissantes
     std::vector<TableCoefficientsRg> coefficients;  ///< périodes d'effet disjointes
