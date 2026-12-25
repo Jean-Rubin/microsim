@@ -47,6 +47,22 @@ void LotLiquidationFp::ajouter(const LotCarrieresRg& carrieres, std::size_t i, D
     offsets_.push_back(static_cast<std::uint32_t>(lignes_.size()));
 }
 
+void LotLiquidationFp::ajouter_sans_carriere(PersonId p, Date naissance, Date effet, Jours actifs) {
+    person_.push_back(p);
+    naissance_.push_back(naissance);
+    effet_.push_back(effet);
+    cessation_.push_back(effet);
+    services_.push_back(actifs);
+    actifs_.push_back(actifs);
+    bonification_.push_back(Trimestres{0});
+    majoration_.push_back(Trimestres{0});
+    enfants_rg_.push_back(Trimestres{0});
+    eleves_.push_back(NombreEnfants{0});
+    traitement_.push_back(Cents{0});
+    jours_derniere_annee_.push_back(Jours{1});
+    offsets_.push_back(static_cast<std::uint32_t>(lignes_.size()));
+}
+
 BatchResult LotLiquidationFp::executer(const ContexteRg& ctx) {
     const std::size_t n = person_.size();
     statut_.assign(n, StatutLiquidation::DroitNonOuvert);

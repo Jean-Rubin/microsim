@@ -6,6 +6,7 @@
 #include "microsim/engine/hazard.hpp"
 #include "microsim/legislation/carriere_effective.hpp"
 #include "microsim/legislation/fonction_publique.hpp"
+#include "microsim/legislation/ouverture.hpp"
 #include "microsim/legislation/pension_publique.hpp"
 #include "microsim/rng/philox.hpp"
 #include "microsim/table/group_index.hpp"
@@ -205,19 +206,21 @@ public:
         return legislation::affilie_au_rg(dr_, dr_groups_[p]);
     }
 
-    /// Liquidation d'essai à la date d pour tous les restants ; issue() en sortie.
+    /// Liquidation d'essai à la date d pour tous les restants ; issue() en sortie. Seuls ceux qui
+    /// ont l'âge ont leur carrière préparée : pour les autres, le droit est fermé.
     void essayer(Date d, Essai essai) {
+        retenir_ceux_qui_ont_l_age(d, essai);
         acq_.commencer(*ctx_, annee_);
         services_projetes_.commencer(*ctx_, annee_);
-        projected_.assign(restants_.size(), kNone);
-        projected_fp_.assign(restants_.size(), kNone);
+        projected_.assign(essayes_.size(), kNone);
+        projected_fp_.assign(essayes_.size(), kNone);
         // Régime général : compte arrêté au trimestre civil de d, donc rien de t+1 pour un effet
         // de janvier à mars. Services publics : jusqu'à la veille de d. Rien après le départ,
         // quand il précède l'effet : un départ planifié n'a pas encore d'épisode, et la
         // situation en cours se prolongerait.
         const Date arret = arret_du_compte(d);
-        for (std::size_t i = 0; i < restants_.size(); ++i) {
-            const PersonId p = restants_[i];
+        for (std::size_t i = 0; i < essayes_.size(); ++i) {
+            const PersonId p = essayes_[i];
             const Date fin = std::min(d, situations_->depart[p.value()].value_or(d));
             if (fin <= debut_) {
                 continue;
@@ -241,8 +244,8 @@ public:
         journaliser(acq_.executer(*ctx_), acq_);
         journaliser(services_projetes_.executer(*ctx_), services_projetes_);
         carrieres_.clear();
-        for (std::size_t i = 0; i < restants_.size(); ++i) {
-            const PersonId p = restants_[i];
+        for (std::size_t i = 0; i < essayes_.size(); ++i) {
+            const PersonId p = essayes_[i];
             carrieres_.ouvrir(p, d, dr_groups_[p]);
             if (situations_->services[p.value()] != 0) {
                 const Date recrutement = *date_de_recrutement(ep_, ep_groups_[p]);
@@ -264,9 +267,8 @@ public:
         journaliser(carrieres_.executer(*ctx_), carrieres_);
         liq_.clear();
         liq_fp_.clear();
-        for (std::size_t i = 0; i < restants_.size(); ++i) {
-            const PersonId p = restants_[i];
-            issue_[p.value()] = Issue{};
+        for (std::size_t i = 0; i < essayes_.size(); ++i) {
+            const PersonId p = essayes_[i];
             if (echec_[p.value()] != 0) {
                 continue;
             }
@@ -300,6 +302,32 @@ public:
 
 private:
     static constexpr std::size_t kNone = std::numeric_limits<std::size_t>::max();
+
+    /// Restants dont l'âge d'ouverture est atteint à la date d, dans `essayes_` ; issue des
+    /// autres : droit fermé. Un départ regarde aussi l'âge anticipé, même pour qui n'a pas
+    /// encore assez de services : le droit est fermé dans les deux régimes ou la personne reste.
+    void retenir_ceux_qui_ont_l_age(Date d, Essai essai) {
+        ouverture_.clear();
+        for (const PersonId p : restants_) {
+            issue_[p.value()] = Issue{};
+            if (essai == Essai::Depart && situations_->services[p.value()] != 0) {
+                Jours actifs{0};
+                for (const DroitsFpId r : fp_groups_[p]) {
+                    actifs += services_.fp.actifs[r];
+                }
+                ouverture_.ajouter_agent(p, birth_[p], d, actifs);
+            } else {
+                ouverture_.ajouter(p, birth_[p], d);
+            }
+        }
+        journaliser(ouverture_.executer(*ctx_), ouverture_);
+        essayes_.clear();
+        for (std::size_t i = 0; i < restants_.size(); ++i) {
+            if (echec_[restants_[i].value()] == 0 && ouverture_.atteint(i)) {
+                essayes_.push_back(restants_[i]);
+            }
+        }
+    }
 
     [[nodiscard]] static std::vector<unsigned char> masque(const std::vector<PersonId>& ps, std::size_t n) {
         std::vector<unsigned char> m(n, 0);
@@ -342,6 +370,7 @@ private:
     EpisodeColumns ep_;
     GroupIndex<PersonId, EpisodeId> ep_groups_;
     std::vector<PersonId> restants_;
+    std::vector<PersonId> essayes_;  // restants qui ont l'âge, au dernier essai
     DroitsRgColumns dr_;
     GroupIndex<PersonId, DroitsRgId> dr_groups_;
     GroupIndex<PersonId, DroitsFpId> fp_groups_;
@@ -349,8 +378,9 @@ private:
     FamillesRg familles_;
     std::vector<unsigned char> echec_;  // par personne
     std::vector<Issue> issue_;          // par personne, dernier essai
-    std::vector<std::size_t> projected_;     // indice dans le lot d'acquisition, par restant
+    std::vector<std::size_t> projected_;     // indice dans le lot d'acquisition, par personne essayée
     std::vector<std::size_t> projected_fp_;  // de même pour les services publics
+    LotOuverture ouverture_;
     LotAcquisitionRg acq_;
     LotAcquisitionFp services_projetes_;
     LotCarrieresRg carrieres_;

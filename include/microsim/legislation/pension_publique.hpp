@@ -25,6 +25,9 @@ public:
     /// Personne i de `carrieres`, dont le sort est PensionPublique. `cessation` : premier jour
     /// sans service (ServicesPublics::cessation).
     void ajouter(const LotCarrieresRg& carrieres, std::size_t i, Date naissance, Date effet, Date cessation);
+    /// Seul le statut compte (ouverture.hpp) : une année de services sans traitement, aucune
+    /// année d'assurance.
+    void ajouter_sans_carriere(PersonId p, Date naissance, Date effet, Jours actifs);
 
     [[nodiscard]] BatchResult executer(const ContexteRg& ctx);
 

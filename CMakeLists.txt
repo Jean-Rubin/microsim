@@ -49,6 +49,7 @@ add_library(microsim_core STATIC
   src/legislation/agirc_arrco.cpp
   src/legislation/fonction_publique.cpp
   src/legislation/carriere_effective.cpp
+  src/legislation/ouverture.cpp
   src/legislation/pension_publique.cpp
   src/legislation/reversion_agirc_arrco.cpp
   src/legislation/droits_propres.cpp
@@ -89,7 +90,8 @@ add_library(microsim_legislation STATIC
   src/legislation/catala_reversion.cpp
   src/legislation/catala_sam.cpp
   src/legislation/native_liquidation.cpp
-  src/legislation/native_liquidation_fp.cpp)
+  src/legislation/native_liquidation_fp.cpp
+  src/legislation/native_service.cpp)
 target_link_libraries(microsim_legislation
   PUBLIC microsim_core
   PRIVATE microsim_catala_c microsim_warnings microsim_sanitizers)

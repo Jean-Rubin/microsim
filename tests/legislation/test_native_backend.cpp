@@ -420,6 +420,51 @@ TEMPLATE_TEST_CASE("âge d'ouverture abaissé : multiple négatif de 12 mois (da
     CHECK(s2.surcote[2] == Trimestres{3});
 }
 
+TEST_CASE("backend natif : revalorisation des pensions = Catala", "[fast][legislation]") {
+    // Coefficients de 0,85 à 1,15 et sous-indexation quelconque, coefficient appliqué négatif
+    // compris ; montants choisis pour tomber une fois sur trois sur une égalité d'arrondi.
+    const bool ok = rc::check("NativeBackend::service_rg = CatalaBackend::service_rg", [] {
+        BaremesRg b;
+        const Coefficient coefficient{*rc::gen::weightedOneOf<std::int32_t>(
+            {{6, rc::gen::inRange<std::int32_t>(850, 1'151)}, {1, rc::gen::inRange<std::int32_t>(-1, 2)}})};
+        b.revalorisation_pensions = {RevalorisationPensionsRg{2030y, coefficient}};
+        ReformeRg r;
+        r.sous_indexation = parfois<Taux>(rc::gen::inRange<std::int32_t>(-5'000, 150'001));
+        std::vector<PersonId> person;
+        std::vector<Cents> avant;
+        std::vector<Date> effet;
+        const auto n = *rc::gen::inRange<std::size_t>(0, 20);
+        for (std::size_t i = 0; i < n; ++i) {
+            person.emplace_back(static_cast<std::uint32_t>(i));
+            const std::int64_t m = *rc::gen::inRange<std::int64_t>(0, 1'000'000);
+            avant.emplace_back(*rc::gen::inRange(0, 3) == 0 ? m / 500 * 500 : m);
+            effet.push_back(date_quelconque(2028, 2031));
+        }
+        if (n > 0 && *rc::gen::inRange(0, 8) == 0) {
+            avant.back() = *rc::gen::element(Cents{-1}, Cents{4'000'000'000'000'000'000}, Cents{20'000'000'000'000});
+        }
+        if (n > 1) {  // la veille, et le jour de la revalorisation
+            effet[0] = date(2029, 12, 31);
+            effet[1] = date(2030, 1, 1);
+        }
+        const auto service = [&](const auto& backend, Year annee) {
+            std::vector<Cents> apres(n, Cents{-7});
+            const BatchResult res = backend.service_rg(annee, ServiceRgIn{person, avant, effet}, ServiceRgOut{apres});
+            for (const LegislationFailure& f : res ? std::vector<LegislationFailure>{} : res.error()) {
+                if (f.person.is_valid()) {
+                    apres[f.person.value()] = Cents{-9};  // sortie indéterminée
+                }
+            }
+            return std::pair{res, apres};
+        };
+        const CatalaBackend catala{b, r};
+        const NativeBackend natif{b, r};
+        RC_ASSERT(service(catala, 2030y) == service(natif, 2030y));
+        RC_ASSERT(service(catala, 2031y) == service(natif, 2031y));  // barème absent
+    });
+    CHECK(ok);
+}
+
 TEST_CASE("backend natif : repli sur Catala au-delà de 128 bits", "[fast][legislation]") {
     // Salaire porté au compte proche de la limite d'int64 : le salaire revalorisé
     // (centimes × coefficient) ne tient plus dans 64 bits ; Catala, en précision

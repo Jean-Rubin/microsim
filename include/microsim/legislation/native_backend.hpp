@@ -4,11 +4,12 @@
 // la liquidation du régime général (LiquidationRg) et celle de la pension publique
 // (LiquidationFp ; J4, tâche 6) réécrites en C++ avec des entiers, ainsi que l'acquisition
 // des points Agirc-Arrco (AcquisitionPoints ; J4, tâche 1) et le montant annuel de ces
-// pensions (ServicePoints ; J3, tâche 6) ; l'ASPA n'écarte que les foyers sans droit (J3,
+// pensions (ServicePoints ; J3, tâche 6), et la revalorisation des pensions de base
+// (RevalorisationRg ; J4, tâche 7) ; l'ASPA n'écarte que les foyers sans droit (J3,
 // tâche 10) ; toutes les autres familles sont déléguées au backend Catala.
 //
 // Catala reste la source du droit : legislation/regime_general/ (rg_liquidation.catala_fr,
-// rg_parametres.catala_fr), legislation/fonction_publique/fp_liquidation.catala_fr et
+// rg_parametres.catala_fr, rg_service.catala_fr), legislation/fonction_publique/fp_liquidation.catala_fr et
 // legislation/agirc_arrco/ (aa_acquisition.catala_fr, aa_liquidation.catala_fr). Ce code les
 // suit règle par règle, et doit donner exactement les mêmes sorties et les mêmes échecs (tests
 // différentiels tests/legislation/test_native_backend.cpp, test_native_liquidation_fp.cpp et
@@ -96,10 +97,9 @@ public:
         return catala_.reversion_rg(in, out);
     }
 
-    /// Déléguée au backend Catala.
-    [[nodiscard]] BatchResult service_rg(Year annee, const ServiceRgIn& in, const ServiceRgOut& out) const {
-        return catala_.service_rg(annee, in, out);
-    }
+    /// Native (src/legislation/native_service.cpp) ; mêmes résultats et mêmes erreurs que
+    /// Catala, à qui un lot dont une ligne sort du domaine de la règle est confié en entier.
+    [[nodiscard]] BatchResult service_rg(Year annee, const ServiceRgIn& in, const ServiceRgOut& out) const;
 
     [[nodiscard]] const BaremesRg& baremes() const noexcept { return catala_.baremes(); }
     [[nodiscard]] const ReformeRg& reforme() const noexcept { return catala_.reforme(); }

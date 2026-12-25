@@ -49,8 +49,9 @@
 // n'a pas ce besoin : s'il se referme, la pension du régime général, ouverte au même âge qu'un
 // droit sédentaire, prend effet au départ (module_rg.hpp).
 //
-// Recherche, trois lots par date essayée (acquisition projetée, enfants, puis
-// liquidation) :
+// Recherche. À chaque date essayée, l'âge d'ouverture est demandé d'abord, sans lire la carrière
+// (ouverture.hpp) : qui ne l'a pas, dans aucun régime, a le droit fermé, et la suite de l'essai
+// l'ignore. Les autres passent par trois lots (acquisition projetée, enfants, liquidation) :
 //   1. essai au 1er décembre t+1 pour tous les candidats ; ceux qui n'y ont pas
 //      le taux plein ne partent pas en t+1, sauf ceux qui atteignent dans l'année les deux ans
 //      de services publics (voir P) ;
