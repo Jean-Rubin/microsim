@@ -2,7 +2,7 @@
 
 Ce dossier contient la législation du modèle, écrite en Catala, en syntaxe française et en programmation littéraire.
 
-Organisation prévue (SPEC.md § 7.1), un sous-dossier par régime :
+Organisation (SPEC.md § 7.1), un sous-dossier par régime :
 
 ```
 legislation/
@@ -142,7 +142,7 @@ L'adaptateur C++ (`src/legislation/`) est le seul code qui inclut les en-têtes 
 - Seuls les `contexte` du champ **appelé** sont exposés en C : un levier de réforme se déclare au niveau du champ appelé par l'adaptateur, puis se transmet au sous-champ.
 - Pas de citation Markdown `>` dans le texte littéraire : réservé aux directives `> Module` et `> Usage de`.
 
-## Backend natif de la liquidation
+## Backend natif
 
 `LiquidationRg` (avec `DecoteRg`, `SamRg` et les barèmes de `ParametresGeneration`) est aussi écrite en C++ : `src/legislation/native_liquidation.cpp`, backend `native` du scénario (décision de la tâche 12, SPEC.md § 7.3). **Le Catala reste la source du droit.** Toute modification de ces champs ou de leurs barèmes, et tout nouveau levier `contexte`, se fait d'abord en Catala avec ses cas types, puis est reportée dans le natif. Le test différentiel `tests/legislation/test_native_backend.cpp` (entrées et leviers aléatoires, simulation complète) doit rester vert : un écart est un défaut du natif.
 

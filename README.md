@@ -13,9 +13,10 @@ Projet personnel, sous licence Apache-2.0. Aucune microdonnée confidentielle.
 
 - [Spécification](SPEC.md)
 - Plans des jalons clos : [J1](docs/plan-J1.md) (squelette de bout en bout), [J2](docs/plan-J2.md) (ménages, enfants, réversion), [J3](docs/plan-J3.md) (Agirc-Arrco et minima)
+- Jalon en cours de clôture : [J4](docs/plan-J4.md) (fonction publique et polypensionnés)
 - [Registre des écarts au droit](docs/ecarts-au-droit.md)
 - [Scénarios, sorties, manifeste](docs/scenarios.md)
-- Mesures du backend législatif : [J1](docs/mesures-catala-J1.md), [J2](docs/mesures-catala-J2.md), [J3](docs/mesures-catala-J3.md)
+- Mesures du backend législatif : [J1](docs/mesures-catala-J1.md), [J2](docs/mesures-catala-J2.md), [J3](docs/mesures-catala-J3.md), [J4](docs/mesures-catala-J4.md)
 
 ## Prérequis
 

@@ -1,6 +1,6 @@
 # Scénarios, exécutions et sorties
 
-Tâches 10 et 11 du plan J1. Référence : SPEC.md § 8.2, § 9 et § 10.
+Écrit aux tâches 10 et 11 du plan J1, tenu à jour depuis. Référence : SPEC.md § 8.2, § 9 et § 10.
 
 ## Commandes
 
@@ -199,7 +199,7 @@ Les tests (`tests/app/test_run.cpp`, `tests/app/test_compare.cpp`) vérifient le
 Portée de la garantie :
 
 - **même binaire** : résultats identiques au bit près, quel que soit le nombre de threads (SPEC.md § 9) ;
-- **backend législatif** (`legislation.backend`, `"catala"` par défaut ou `"native"`) : contenu décodé identique (niveau 1) ; les octets diffèrent par le hash du scénario, inscrit dans chaque fichier. Le backend natif calcule la liquidation en C++ (48 fois plus vite ; simulation de référence à 10⁵ personnes : 8,2 s au lieu de 53,4 s), exactement comme le Catala, qui reste la source du droit et garde l'acquisition et la revalorisation (SPEC.md § 7.3). Vérifié par `tests/app/test_run.cpp` et `tests/legislation/test_native_backend.cpp`. `compare` exige le même backend des deux côtés ;
+- **backend législatif** (`legislation.backend`, `"catala"` par défaut ou `"native"`) : contenu décodé identique (niveau 1) ; les octets diffèrent par le hash du scénario, inscrit dans chaque fichier. Le backend natif calcule en C++ les règles les plus appelées, dont les deux liquidations, exactement comme le Catala, qui reste la source du droit et garde les autres (liste : SPEC.md § 7.3 ; simulation de référence à 10⁵ personnes : 12,8 s au lieu de 44,1 s, [mesures-catala-J4.md](mesures-catala-J4.md)). Vérifié par `tests/app/test_run.cpp` et `tests/legislation/test_native_backend.cpp`. `compare` exige le même backend des deux côtés ;
 - **niveaux d'optimisation, GCC et Clang** : pas garanti par construction, mais les sources d'écart connues sont fermées. `-ffast-math`, `-Ofast` et apparentés sont interdits (refus à la configuration, `#error` dans `types.hpp`), la contraction en FMA est désactivée (`-ffp-contract=off`), x86-64 utilise SSE2 (pas de x87), pas de `-march=native`. Restent les fonctions de `libm` (`exp`, `log`, `pow` dans les hasards), dont le résultat peut différer d'une bibliothèque C à l'autre, et la bibliothèque standard (algorithmes et distributions ne sont pas utilisés pour l'aléa). Mesure de la tâche 10 : voir `docs/plan-J1.md`.
 
 ## Non-régression : `tests/golden/`

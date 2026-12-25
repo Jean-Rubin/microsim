@@ -8,14 +8,14 @@ ligne vide.
 
 Catégories de la feuille, pour les échantillons « dans la législation »
 (un cadre detail::run_rows dans la pile) :
-  - catala_genere : fonctions des modules générés (Rg_*.o, Aa_*.o, Aspa.o) ;
+  - catala_genere : fonctions des modules générés (Rg_*.o, Aa_*.o, Fp_*.o, Aspa.o) ;
   - catala_stdlib : bibliothèque standard Catala (List_*, Date_*, … .o) ;
   - catala_runtime : catala_runtime.o, dates_calc.o ;
   - gmp : libgmp ;
   - libc : libc (malloc, calloc, free, memset…), appelée par le runtime ;
   - adaptateur : objets de microsim_legislation (catala_glue, catala_backend…) ;
   - autre.
-Hors législation : préparation des lots (cadre Lot*Rg ou bilan dans la pile),
+Hors législation : préparation des lots (cadre Lot* ou bilan dans la pile),
 puis le reste. La part de l'adaptateur est aussi donnée famille par famille (cadre
 CatalaBackend:: ou NativeBackend:: de la pile, tâche 12 du J3). L'appartenance d'un symbole à un objet vient de `nm` sur les
 bibliothèques statiques passées par --lib.
@@ -28,7 +28,7 @@ import subprocess
 import sys
 
 
-GENERATED = ("Rg_", "Aa_", "Aspa")
+GENERATED = ("Rg_", "Aa_", "Fp_", "Aspa")
 
 
 def symbols_by_object(libs):
@@ -70,7 +70,7 @@ def leaf_category(sym, dso, owner):
         return "catala_runtime"
     if re.match(r"^(List|Date|Decimal|Money|Integer|Period|Duration|MonthYear|Stdlib)_", obj):
         return "catala_stdlib"
-    if obj.startswith(("catala_", "native_", "baremes_rg")):
+    if obj.startswith(("catala_", "native_", "baremes_rg", "baremes_fp")):
         return "adaptateur"
     return "autre"
 
@@ -105,7 +105,7 @@ def main():
                 if owner.get(s, "").startswith(GENERATED):
                     leaf_rg[s] += 1
                     break
-        elif any(re.search(r"Lot(Acquisition|Liquidation|Service)Rg|bilan", s) for s in syms):
+        elif any(re.search(r"\bLot[A-Z]\w*::|bilan", s) for s in syms):
             out_leg["preparation_lots"] += 1
         else:
             out_leg["reste"] += 1

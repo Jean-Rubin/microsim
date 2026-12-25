@@ -45,7 +45,8 @@ namespace microsim::bench {
 /// ses membres. Arrête le processus si un fichier manque (outil de mesure).
 class BenchLegislation {
 public:
-    explicit BenchLegislation(legislation::ReformeRg reforme = {});
+    explicit BenchLegislation(legislation::ReformeRg reforme = {}, legislation::ReformeAgircArrco reforme_aa = {},
+                              legislation::ReformeAspa reforme_aspa = {}, legislation::ReformeFp reforme_fp = {});
     BenchLegislation(const BenchLegislation&) = delete;
     BenchLegislation& operator=(const BenchLegislation&) = delete;
 

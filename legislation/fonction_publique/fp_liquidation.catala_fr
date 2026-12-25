@@ -364,7 +364,8 @@ champ d'application LiquidationFp:
       et date_effet >= traitement_moyen_effet_a_partir_du
 
   # Une seule variable dans l'assertion : en cas d'échec, le runtime C de Catala 1.3.2 imprime
-  # celles qu'elle lit, et à partir de deux il écrit à une adresse non alignée (arrêt sous UBSan).
+  # celles qu'elle lit, et à partir de deux il peut écrire à une adresse non alignée (arrêt sous
+  # UBSan ; docs/catala-aide-memoire.md).
   définition annees_de_services_valides égal à
     si traitement_moyen
     alors

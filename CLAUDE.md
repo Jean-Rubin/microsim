@@ -3,7 +3,7 @@
 Modèle de microsimulation dynamique des retraites, en C++23, avec une législation en Catala.
 
 - La spécification de référence est `SPEC.md`.
-- Le plan du jalon en cours est `docs/plan-J4.md` : une tâche par session. J1, J2 et J3 sont clos (`docs/plan-J1.md`, `docs/plan-J2.md`, `docs/plan-J3.md`).
+- J1, J2 et J3 sont clos (`docs/plan-J1.md`, `docs/plan-J2.md`, `docs/plan-J3.md`). J4 (`docs/plan-J4.md`) est terminé, à la CI près : sa clôture attend une CI verte. Jalon suivant : J4 bis, plan à écrire (une tâche par session).
 
 ## Commandes
 
@@ -14,7 +14,7 @@ Modèle de microsimulation dynamique des retraites, en C++23, avec une législat
 - Non-régression : `./build/dev/tests/microsim_tests "[golden]"` ; régénérer `tests/golden/` : `scripts/regen-golden.sh`, seulement si la tâche change les sorties (`.claude/rules/tests.md`)
 - Vérification complète (dev + tsan + release, tous les tests) : `scripts/check-full.sh`
 - Catala : voir `legislation/README.md`
-- Bancs du backend législatif (preset `release`) : `./build/release/bench/microsim_bench --benchmark_filter=<regex>` ; campagne complète et données brutes : `scripts/bench-catala.sh [étape]` (méthode et résultats : `docs/mesures-catala-J1.md`)
+- Bancs du backend législatif (preset `release`) : `./build/release/bench/microsim_bench --benchmark_filter=<regex>` ; campagne complète et données brutes : `scripts/bench-catala.sh [étape]` (méthode : `docs/mesures-catala-J1.md` ; derniers résultats : `docs/mesures-catala-J4.md`)
 
 Le hook `Stop` lance `scripts/check-fast.sh` (compilation + tests `[fast]`). Tu ne peux pas terminer tant qu'il échoue.
 
@@ -31,7 +31,7 @@ Le hook `Stop` lance `scripts/check-fast.sh` (compilation + tests `[fast]`). Tu 
   - Pas de `struct Individu` ni de vecteur d'objets.
   - Une table est un ensemble de colonnes de même longueur. Un module est une fonction sur des colonnes qui déclare ce qu'il lit et ce qu'il écrit (SPEC.md § 11).
 - **Aléa** :
-  - Uniquement via l'API Philox du projet, à créer à la tâche 2.
+  - Uniquement via l'API Philox du projet (`include/microsim/rng/`).
   - Jamais `rand`, `std::random_device`, `std::mt19937`, ni un générateur partagé entre threads.
 - **Écarts au droit** : toute simplification ou imputation par rapport à la législation est inscrite dans `docs/ecarts-au-droit.md`, dans le même commit.
 - **Dépendances** : uniquement via `cmake/deps.cmake`, version épinglée, et seulement quand la tâche en cours en a besoin.

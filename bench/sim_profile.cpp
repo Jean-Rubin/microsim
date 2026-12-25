@@ -175,11 +175,12 @@ void store(const BackendStats& s, std::size_t k, Repetition& r) {
     }
 }
 
+/// `en_vigueur` : droit du rejeu, sans les réformes du scénario ; `backend` : celui de la simulation.
 template <class Backend>
 Repetition run_once(const scenario::Scenario& s, const app::pipeline::Prepared& p, const Options& o,
-                    const BenchLegislation& leg, const Backend& backend) {
+                    const BenchLegislation& leg, const Backend& en_vigueur, const Backend& backend) {
     Repetition r;
-    const TimedBackend replay_backend{backend};
+    const TimedBackend replay_backend{en_vigueur};
     const TimedBackend e_backend{backend};
     const TimedBackend f_backend{backend};
     const legislation::ContexteRg replay_ctx{legislation::LegislationBackendRef{replay_backend}, &leg.indices(),
@@ -303,9 +304,11 @@ int main(int argc, char** argv) {
 
     std::vector<Repetition> reps;
     for (int k = 0; k < o.repetitions; ++k) {
-        const BenchLegislation leg;
-        reps.push_back(o.native ? run_once(s, *prepared, o, leg, leg.native())
-                                : run_once(s, *prepared, o, leg, leg.backend()));
+        const BenchLegislation reference;
+        const BenchLegislation leg{s.legislation.reforme_rg, s.legislation.reforme_agirc_arrco,
+                                   s.legislation.reforme_aspa, s.legislation.reforme_fp};
+        reps.push_back(o.native ? run_once(s, *prepared, o, leg, reference.native(), leg.native())
+                                : run_once(s, *prepared, o, leg, reference.backend(), leg.backend()));
         const Repetition& r = reps.back();
         double leg_sim = 0, leg_replay = 0;
         for (std::size_t j = 0; j < kFamilles; ++j) {

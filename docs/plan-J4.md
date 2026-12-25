@@ -413,7 +413,7 @@ Les tâches 1 et 2 sont indépendantes. 7, 8 et 9 modifient `module_rg.cpp` : l'
       Pension publique refaite à la main : dernier traitement 66 277,05 € × 75 % × 77 / 172 / 12 = 1 854,41 € ; moyenne de ses 20 années 42 121,69 €, soit 1 178,55 € plus le minimum garanti. En attendant sa pension RG, elle reçoit l'ASPA en 2044, dès 2043 sous la réforme (EAD-039).
     - **Sorties de la référence** : golden inchangé, sauf la section `legislation.reforme_fp` ajoutée au schéma (`scenario-defaut.toml`) ; à 10⁵ personnes, tables Parquet identiques à l'octet à celles du binaire d'avant la tâche, même hash de scénario.
     - **Coût** : simulation 12,37 s (12,32 à 12,59), contre 12,32 s (12,29 à 12,35) avant la tâche, en alternance, 5 répétitions, même protocole que la tâche 1 ; rejeu 3,93 s contre 3,92 s. **Marge : 2,6 s.**
-    - **Runtime Catala** : une assertion en échec qui lit au moins deux variables écrit à une adresse non alignée en les imprimant (`catala_runtime.c`, 1.3.2) ; UBSan arrête le programme. L'assertion de la réforme n'en lit donc qu'une. D'autres assertions plus anciennes en lisent plusieurs : à signaler en amont.
+    - **Runtime Catala** : une assertion en échec qui lit au moins deux variables écrit à une adresse non alignée en les imprimant (`catala_runtime.c`, 1.3.2) ; UBSan arrête le programme. L'assertion de la réforme n'en lit donc qu'une. D'autres assertions plus anciennes en lisent plusieurs. *Précisé à la tâche 12* : il faut qu'une des variables soit `interne`, donc ces assertions-là ne sont pas touchées ([catala-aide-memoire.md](catala-aide-memoire.md)).
     - **Pour la tâche 12** : à la campagne `j4`, ajouter la pension publique sous réforme ; le tableau des années n'est converti en Catala que si le levier agit.
     - **Vérification** : 40 défauts volontaires (7 en Catala, 33 en C++), tous détectés, dont 4 après l'ajout d'une vérification (lot de plusieurs tranches, date du lien ASPA, transmission du levier par `compare`). Différentiel natif = Catala exact sur 20 000 tirages, levier compris, et sur la simulation complète. dev 462/462, tsan 409/409, release 464/464, Catala 122/122 dans les deux modes ; clang 19 (`dev` et `release`) : 439 tests rapides. CI : non lancée.
 
@@ -421,6 +421,61 @@ Les tâches 1 et 2 sont indépendantes. 7, 8 et 9 modifient `module_rg.cpp` : l'
   - Campagne `scripts/bench-catala.sh j4`, `mesures-catala-J4.md`, critères de J1 réappliqués. S'ils sont franchis : natif pour la famille la plus coûteuse, avec différentiel exact.
   - Registre relu en entier, SPEC.md, CLAUDE.md et `legislation/README.md` à jour, bilan et suites pour J4 bis et J5.
   - *Fin* : critère du jalon vérifié point par point, `scripts/check-full.sh` et CI verts.
+  - **Case non cochée** : tout est fait et vérifié sauf la CI, **non lancée** (branche non poussée).
+  - *Notes* :
+    - **Mesures** ([mesures-catala-J4.md](mesures-catala-J4.md)) : simulation native à 1 thread **12,79 s** (12,61 à 12,83), marge de 2,2 s ; 11,75 s à 6 threads ; 44,1 s avec Catala seul. À part : `HasardCale` 15,96 s, réforme du traitement de référence 12,76 s.
+    - **Pas de nouveau backend natif** : p₁ = 30,8 % (49,6 % en J3, seuil 50 %), G = 1,43 (seuil 2), adaptateur 6,2 % du temps Catala, 21 % au plus par famille (seuil 1/3). Aucune famille encore en Catala ne ferait gagner plus de 15 %.
+    - **Programme de mesure corrigé** : il ignorait les réformes du scénario et mesurait donc toujours le droit en vigueur. Les campagnes de J1 à J3 mesuraient la référence : elles restent valables.
+    - **Règle corrigée** (`4c9e2b3`) : les majorations pour enfants comptent désormais dans les ressources de la réversion RG, sauf celles des pensions de base du bénéficiaire (circulaire CNAV 2006-6, § 13). À 10⁵ personnes : 2 051 droits à réversion RG changent sur 22 477, 100 disparaissent, masse −1,3 % en 2030 et −0,9 % en 2069. Golden régénéré.
+    - **Contrefactuel relancé après cette correction**, mêmes options qu'à la tâche 11 : 5 min 02 s, pic 1,35 Gio. Mêmes conclusions : 46 589 concernées, 12 530 liées dont 2 599 changent (2 607 avant), 158 128 autres toutes à écart nul ; gain net −1 051 € ± 43 ; polypensionnés −4 845 € ± 182. Les tableaux de la tâche 11 datent d'avant ; ils bougent de 1 € environ.
+    - **Relecture** : registre comparé au code pour chaque écart touché par J4. Corrigés : EAD-010, 019, 024, 027, 036, 045, 050 et 054 (chiffres d'avant la bascule, ou règle décrite trop largement). SPEC.md, README.md, CLAUDE.md, `scenarios.md` et `legislation/README.md` mis à jour.
+    - **Points signalés par les tâches précédentes** :
+      - circulaire CNAV 2005-17, lue : le minimum de la réversion RG se calcule sur la seule durée du défunt au régime général (§ 222), comme le modèle. La circulaire 2008/42 qui la complète n'a pas été lue ;
+      - majoration de 11,1 % : la correction demande d'inverser l'ordre entre réversion RG et réversion Agirc-Arrco. 18 réversions sur 9 635, moins de 0,01 % des montants : laissée au registre (EAD-024) ;
+      - décision du Conseil constitutionnel 2026-919 DC (loi de finances pour 2027) : pas rendue au 25/12/2026. Le site législatif de la CNAV était en maintenance ce jour-là ;
+      - `scripts/regen-golden.sh` réécrit aussi `scenario-defaut.toml` (`4f8a410`).
+    - **Runtime Catala** : cause, condition exacte, exemple minimal et parade dans [catala-aide-memoire.md](catala-aide-memoire.md). Aucune assertion du projet n'est touchée. Rien n'a été publié ni signalé à l'extérieur.
+    - **Mémoire** (`microsim run`, 10⁵ personnes, 4 threads) : pic de 1,16 Go, 19 s avec `TauxPlein`, 22 s avec `HasardCale`.
+    - **Défauts volontaires** : 4 sur la règle corrigée, tous détectés puis retirés.
+    - **Vérification** : `scripts/check-full.sh` sur l'arbre commité, 27 min 46 s : dev 462/462, tsan 409/409, release 464/464, Catala 122/122 dans les deux modes. clang 19 : dev 462/462, release 464/464.
+    - **Tests `[omp]` sous TSan** : le preset `tsan` de GCC les écarte. Avec clang 19, libomp et Archer, la suite entière passe, 462/462 dont les 55 `[omp]`, sans aucun avertissement de TSan (4 min 40 s, 4 threads).
+    - **CI** : non lancée.
+
+## Clôture du jalon (25 décembre 2026)
+
+**J4 est terminé, à une condition près : une CI verte**, qui n'a pas été lancée. La case de la tâche 12 se coche à ce moment-là.
+
+Critère de fin, point par point, sur l'arbre de clôture :
+
+| Point | Commande | Sortie |
+| :- | :- | :- |
+| Cas types polypensionnés en C++, avec Catala et avec le backend natif (P1 à P3, P9 à P11, sédentaire et actif) | `build/release/tests/microsim_tests` avec les filtres ci-dessous | 718 assertions, 28 tests, tous verts |
+| Les mêmes en Catala | `clerk test` sur `test_fp_coordination`, `test_fp_liquidation` et `test_rg_liquidation` ; puis tous les fichiers, dans les deux modes | 39/39 ; 122/122 deux fois |
+| EAD-012 levé | `grep -c "^### EAD-012" docs/ecarts-au-droit.md` | 0 ; l'écart figure parmi les levés (tâche 6) |
+| EAD-016 réduit aux contractuels | test « pension publique : chaque jour d'emploi compte dans un seul régime » | 54 591 assertions vertes ; titre du registre : « Agents publics contractuels comptés comme fonctionnaires » |
+| Contrefactuel sur le traitement de référence | `microsim compare` (options de la tâche 11), 16 réplications, audit annuel | code 0 ; aucune date de départ changée ; 158 128 personnes ni concernées ni liées, toutes à écart nul |
+| Garde-fou de 15 s | `microsim_sim_profile --backend native --households 28200 --threads 1 --repetitions 5` | 12,57 s (12,40 à 12,64) ; 12,79 s dans la campagne |
+
+Filtres C++ : « carrière effective : \* », « Pension publique : P1\* », « pension publique : polypensionn\* », « minimum contributif : cas types d'un polypensionné\* », « Régime général : durée tous régimes\* », « Réversion : survivant polypensionné\* », « réversion publique : cas type P9\* », « ressources de la réversion : cas\* », « ressources de l'ASPA : cas\* », « RAFP : cas types\* ».
+
+Ce que J4 apporte : chaque personne reçoit les pensions des régimes où elle a cotisé, chacune à sa date (fonction publique, régime général, Agirc-Arrco, RAFP), puis les réversions de chacun. La simulation est plus rapide qu'à la fin de J3 (12,8 s contre 13,9 s) avec un régime de plus.
+
+**Portée** : la population est synthétique et ses paramètres publics (versants, primes, catégories actives) ne sont pas calés. Les montants valident la chaîne, ils ne chiffrent aucune réforme.
+
+Points laissés à J4 bis :
+
+- **cumul emploi-retraite, retraite progressive, carrières longues** (EAD-005, EAD-007) : plusieurs dates par régime et davantage de liquidations par personne, à mesurer dès la première tâche ;
+- **réversion publique ouverte le même jour que celle du RG** : compte-t-elle dans les ressources ? La circulaire 2006-6 ne traite pas ce cas (EAD-024) ;
+- **majoration de 11,1 %** : calculer la réversion Agirc-Arrco avant celle du RG (EAD-024) ;
+- **textes à relire** : décision 2026-919 DC et article 72 du PLF 2027, LFSS 2027 (décision 2026-918 DC), circulaire CNAV 2008/42.
+
+Points laissés à J5 :
+
+- **calage** : versants, part des primes, catégories actives, unions, `HasardCale` (tous arbitraires) ;
+- **carrières publiques trop courtes et trop morcelées** dans la population synthétique : le minimum garanti porte 40 % des pensions publiques, ce qui amortit toute réforme de leur calcul ;
+- **non-recours, patrimoine, personnes sans carrière** (EAD-035) ;
+- **comparaison au COR** : retirer la RAFP, qu'il ne compte pas ;
+- **performance** : 69 % du temps est désormais dans le moteur, pas dans la législation. À remesurer avec `ValeurOption`.
 
 ## Au registre des écarts (à partir de EAD-036)
 
@@ -428,7 +483,7 @@ Versant imputé sans mobilité ; part des primes déterministe ; super-actifs, m
 
 ## Hors de J4
 
-- **J4 bis** : cumul, retraite progressive, carrières longues.
+- **J4 bis** : cumul, retraite progressive, carrières longues ; les questions de réversion listées dans la clôture.
 - **J5** : calage des parts d'actifs, de versants et de primes ; non-recours ; patrimoine. Le COR ne compte pas la RAFP dans ses projections : elle sera à retirer avant toute comparaison.
 
 ## Risques

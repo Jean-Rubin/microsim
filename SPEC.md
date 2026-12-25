@@ -261,9 +261,10 @@ Fichier versionné `docs/ecarts-au-droit.md`, avec une entrée par dispositif :
 | :- | :- |
 | Enfants élevés (majorations, durées) | Produit par le module ménages ; après une séparation ou un décès : EAD-030 |
 | Périodes assimilées (chômage, maladie) | Produites par les épisodes : règles d'assimilation dans le bilan annuel |
-| Catégories actives FP | Imputation stochastique à l'entrée dans un emploi FP, calée sur des parts publiées |
+| Catégories actives FP | État d'épisode, tiré avec les transitions du marché du travail (EAD-036) ; calage sur des parts publiées au J5 |
 | Carrières longues (début de carrière) | Produit par l'historique d'épisodes ; simplification à documenter si nécessaire |
-| AVPF, invalidité, bonifications FP | À instruire : simplification ou imputation |
+| AVPF, invalidité | À instruire : simplification ou imputation |
+| Bonifications FP | Enfants seulement (EAD-040) ; campagne et études rachetées absentes (EAD-038, EAD-050) |
 
 Les imputations utilisent le générateur aléatoire avec une **clé de module dédiée**. Elles sont donc identiques entre référence et réforme.
 
@@ -304,6 +305,7 @@ La dépendance aux dates (quelle règle s'applique à quelle génération et à 
   - **[D, J4, tâche 6]** `LiquidationFp` (pension du SRE et de la CNRACL) a un double natif : le départ l'essaie à chaque date possible, environ 574 000 lignes par simulation de référence. Avec Catala seul, la simulation prenait 23,4 s, au-delà du garde-fou de 15 s ; avec le natif, 14,2 s. Même politique de tolérance.
   - **[D, J4, tâche 7]** `RevalorisationRg` (revalorisation annuelle des pensions de base) a un double natif : 3,1 millions de lignes par simulation de référence, pour un seul produit chacune, 1,0 s en Catala et presque rien en natif. Même politique de tolérance.
   - **[D, J4, tâche 7]** `AcquisitionRafp` et `ServiceRafp` (points d'une année et rentes de la retraite additionnelle) ont un double natif dès leur création : une ligne par agent public et par rente en cours chaque année, pour quelques produits. La liquidation, une ligne par prestation, reste en Catala. Même politique de tolérance.
+  - **[D, J4, tâche 12]** Pas d'autre double natif : la coordination, le minimum contributif, les réversions de tous les régimes et la liquidation de la RAFP restent en Catala. Mêmes critères, `docs/mesures-catala-J4.md` : la législation fait 30,8 % du temps en natif, et un backend entièrement natif gagnerait au mieux un facteur 1,43.
   - **Politique de tolérance (Q7)** : exactitude. Le natif donne exactement les mêmes sorties et les mêmes échecs que Catala, sur des carrières aléatoires et sur une population rejouée complète, pour le droit en vigueur et pour chaque jeu de leviers `contexte`. Un écart est un défaut du natif, jamais une tolérance.
   - **Réexamen** : à J5 avec le vrai module `ValeurOption`, à chaque nouveau champ d'application coûteux (mêmes critères), ou si une version de Catala change nettement les coûts.
   - **Réalisé** (`docs/mesures-catala-J1.md` § 20) : `NativeBackend` (`src/legislation/native_liquidation.cpp`), `legislation.backend = "native"`. Le défaut reste `catala`. Liquidation 48 fois plus rapide ; simulation de référence 8,2 s au lieu de 53,4 s. Test différentiel exact : RapidCheck, ordre des échecs, simulation complète, `microsim run`. Il a révélé un défaut du runtime C de Catala (`dc_add_months`, mois négatifs multiples de 12), où l'interpréteur Catala donnait raison au natif. Le runtime est corrigé à la construction (`cmake/catala_dates_patch.cmake`). Un écart dont l'interpréteur Catala donne raison au natif est un défaut du runtime ; il se corrige aussi, il ne se tolère pas.
@@ -347,7 +349,7 @@ Si le runtime n'est pas sûr en parallèle, on parallélise **par processus** (r
 - Petite (10³–10⁴) pour l'ABC, qui demande des milliers de simulations.
 - Grande (10⁵–10⁶) pour les projections finales.
 - **[P]** Objectifs de performance à fixer après les mesures de J1, à titre indicatif : 10⁵ individus de 2025 à 2070 en moins de 30 s sur un portable.
-- **[D, tâche 12]** Objectif confirmé, `ValeurOption` comprise. Mesuré à J1 (portable, 1 thread) : 52,8 s pour 2020-2070 sans `ValeurOption`, dont 46,8 s de législation ; estimé avec la liquidation native : ≈ 7 s, et ≈ 7 s de plus pour `ValeurOption` (hypothèse centrale). Mesuré avec le backend natif : 8,2 s, et ≈ 5,6 s estimées pour `ValeurOption` centrale (§ 7.3, `docs/mesures-catala-J1.md` § 20). Après les appels par tranches : 7,74 s à 1 thread, 6,68 s à 6 threads. À la fin du J3 (réversion, Agirc-Arrco et minima compris) : 13,9 s à 1 thread, 13,1 s à 6 threads (`docs/mesures-catala-J3.md`).
+- **[D, tâche 12]** Objectif confirmé, `ValeurOption` comprise. Mesuré à J1 (portable, 1 thread) : 52,8 s pour 2020-2070 sans `ValeurOption`, dont 46,8 s de législation ; estimé avec la liquidation native : ≈ 7 s, et ≈ 7 s de plus pour `ValeurOption` (hypothèse centrale). Mesuré avec le backend natif : 8,2 s, et ≈ 5,6 s estimées pour `ValeurOption` centrale (§ 7.3, `docs/mesures-catala-J1.md` § 20). Après les appels par tranches : 7,74 s à 1 thread, 6,68 s à 6 threads. À la fin du J3 (réversion, Agirc-Arrco et minima compris) : 13,9 s à 1 thread, 13,1 s à 6 threads (`docs/mesures-catala-J3.md`). À la fin du J4 (fonction publique et RAFP comprises) : 12,8 s à 1 thread, 11,8 s à 6 threads (`docs/mesures-catala-J4.md`).
 
 ---
 
@@ -387,7 +389,7 @@ Si le runtime n'est pas sûr en parallèle, on parallélise **par processus** (r
   - codes de retour : 1 usage, 2 scénario, 3 simulation, 4 écriture ;
   - sorties identiques octet pour octet à réglages d'écriture Parquet épinglés (version d'Arrow, un thread, groupes de lignes, compression).
 - **[D, tâche 11]** Écarts appariés (`microsim compare`, `docs/scenarios.md`) dans `paired/` :
-  - `individuals` : une ligne par personne et par réplication ; date de départ, pension à la liquidation, montants cumulés par composante (régime général, Agirc-Arrco, réversions, ASPA) et au total (euros constants), jours d'emploi, dans les deux scénarios, avec l'écart, le début de la divergence et sa catégorie ;
+  - `individuals` : une ligne par personne et par réplication ; date de départ, pension à la liquidation, montants cumulés par régime et par composante (droit propre, réversion, ASPA) et au total (euros constants), jours d'emploi, dans les deux scénarios, avec l'écart, le début de la divergence et sa catégorie ;
   - `aggregates` : sommes exactes par (génération, sexe, décile de salaire de carrière), le décile étant calculé une fois sur la référence ;
   - `by_generation` : incertitude Monte Carlo par génération, écart-type de l'écart avec nombres aléatoires communs comparé à celui qu'il aurait avec des graines indépendantes.
 - **Interface web** (jalon J6) : exploration des sorties Parquet existantes, sans lancer de simulation lourde. **[Q]** Technologie : tableau de bord Quarto + DuckDB-WASM, ou autre.

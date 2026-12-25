@@ -42,10 +42,13 @@ PartsFp bench_parts_fp() {
     return *parts;
 }
 
-BenchLegislation::BenchLegislation(ReformeRg reforme)
+BenchLegislation::BenchLegislation(ReformeRg reforme, ReformeAgircArrco reforme_aa, ReformeAspa reforme_aspa,
+                                   ReformeFp reforme_fp)
     : indices_{cor_hypotheses(), Year{1900}, Year{2100}},
-      backend_{std::make_unique<CatalaBackend>(bench_baremes(indices_), std::move(reforme))},
-      native_{std::make_unique<NativeBackend>(backend_->baremes(), backend_->reforme())},
+      backend_{std::make_unique<CatalaBackend>(bench_baremes(indices_), std::move(reforme), reforme_aa, reforme_aspa,
+                                               reforme_fp)},
+      native_{std::make_unique<NativeBackend>(backend_->baremes(), backend_->reforme(), reforme_aa, reforme_aspa,
+                                              reforme_fp)},
       ctx_{LegislationBackendRef{*backend_}, &indices_, bench_parts_fp()} {}
 
 std::uint32_t env_uint(const char* name, std::uint32_t fallback) {
