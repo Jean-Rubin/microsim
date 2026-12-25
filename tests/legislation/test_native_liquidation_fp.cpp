@@ -1,0 +1,261 @@
+// Liquidation native de la pension publique (J4, tâche 6, SPEC.md § 7.3) : mêmes sorties et
+// mêmes échecs que Catala, au bit près (politique de tolérance Q7 : aucun écart).
+//
+// Entrées aléatoires, avec les barèmes publiés : naissances et effets quelconques, catégories
+// des deux côtés du seuil de 17 ans, carrières de un ou plusieurs régimes, enfants, leviers de
+// réforme. Une ligne sur dix sort du domaine ordinaire (valeurs négatives ou démesurées, effet
+// hors du 1er du mois) et passe par le repli. Les cas types passent aussi par les deux backends
+// (test_liquidation_fp.cpp), et la simulation complète (test_native_backend.cpp).
+
+#include "microsim/legislation/baremes_rg.hpp"
+#include "microsim/legislation/catala_backend.hpp"
+#include "microsim/legislation/native_backend.hpp"
+
+#include <catch2/catch_test_macros.hpp>
+#include <rapidcheck.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <optional>
+#include <sstream>
+#include <string>
+#include <vector>
+
+namespace {
+
+using namespace microsim;
+using namespace microsim::legislation;
+using namespace std::chrono;
+
+Date date(int y, unsigned m, unsigned d) { return sys_days{year{y} / month{m} / day{d}}; }
+
+/// Barèmes publiés, et des coefficients de revalorisation pour les effets de 1990 à 2089, une
+/// année sur sept exceptée (MissingBareme).
+const BaremesRg& baremes() {
+    static const BaremesRg b = [] {
+        auto r = charger_baremes_rg(std::filesystem::path{MICROSIM_LEGISLATION_DIR} / "baremes");
+        REQUIRE(r.has_value());
+        r->coefficients.clear();
+        for (int y = 1990; y <= 2089; ++y) {
+            if (y % 7 == 0) {
+                continue;
+            }
+            std::vector<Coefficient> coef;
+            for (int k = 0; k < y - 1930; ++k) {
+                coef.emplace_back(500 + (y * 7919 + k * 104'729) % 20'000);
+            }
+            r->coefficients.push_back(TableCoefficientsRg{date(y, 1, 1), date(y, 12, 31), Year{1930}, coef});
+        }
+        return *std::move(r);
+    }();
+    return b;
+}
+
+struct Lot {
+    std::vector<PersonId> person;
+    std::vector<Date> naissance, effet, cessation;
+    std::vector<Jours> jours, actifs;
+    std::vector<Trimestres> bonification, majoration, enfants_rg;
+    std::vector<NombreEnfants> eleves;
+    std::vector<Cents> traitement;
+    std::vector<Jours> derniere;
+    std::vector<std::uint32_t> offsets{0};
+    std::vector<Year> annee;
+    std::vector<Cents> salaire;
+    std::vector<Trimestres> cotises, assimiles, services;
+
+    [[nodiscard]] LiquidationFpIn in() const {
+        return {person, naissance, effet, cessation, jours, actifs, bonification, majoration, enfants_rg, eleves,
+                traitement, derniere, CarriereRg{offsets, annee, salaire, cotises, assimiles, services}};
+    }
+};
+
+struct Sorties {
+    explicit Sorties(std::size_t n)
+        : statut(n), ouverture(n), requise(n), liquidables(n), duree(n), decote(n), surcote(n), pension(n), base(n),
+          montant_surcote(n), sans_decote(n) {}
+    std::vector<StatutLiquidation> statut;
+    std::vector<Date> ouverture;
+    std::vector<Trimestres> requise, liquidables, duree, decote, surcote;
+    std::vector<Cents> pension, base, montant_surcote, sans_decote;
+    std::vector<LegislationFailure> echecs;
+
+    [[nodiscard]] LiquidationFpOut out() {
+        return {statut, ouverture, requise, liquidables, duree, decote, surcote, pension, base, montant_surcote,
+                sans_decote};
+    }
+    /// Une ligne, telle qu'on l'affiche.
+    [[nodiscard]] std::string ligne(std::size_t i) const {
+        std::ostringstream os;
+        os << static_cast<int>(statut[i]) << ' ' << ouverture[i] << ' ' << requise[i].value() << ' '
+           << liquidables[i].value() << ' ' << duree[i].value() << ' ' << decote[i].value() << ' '
+           << surcote[i].value() << ' ' << pension[i].value() << ' ' << base[i].value() << ' '
+           << montant_surcote[i].value() << ' ' << sans_decote[i].value();
+        return os.str();
+    }
+};
+
+template <class B>
+Sorties liquide(const B& backend, const Lot& lot) {
+    Sorties s{lot.person.size()};
+    if (const BatchResult r = backend.liquidation_fp(lot.in(), s.out()); !r) {
+        s.echecs = r.error();
+    }
+    return s;
+}
+
+/// Vide si les deux backends donnent les mêmes échecs et les mêmes sorties. Une ligne en échec
+/// n'a pas de sortie.
+std::string compare(const Lot& lot, const Sorties& c, const Sorties& n) {
+    std::ostringstream os;
+    if (c.echecs != n.echecs) {
+        os << "échecs différents : Catala " << c.echecs.size() << ", natif " << n.echecs.size() << '\n';
+        return os.str();
+    }
+    for (std::size_t i = 0; i < lot.person.size(); ++i) {
+        const bool echec = std::ranges::contains(c.echecs, lot.person[i], &LegislationFailure::person);
+        if (!echec && c.ligne(i) != n.ligne(i)) {
+            os << "ligne " << i << " (né " << lot.naissance[i] << ", effet " << lot.effet[i] << ") : Catala "
+               << c.ligne(i) << " ; natif " << n.ligne(i) << '\n';
+        }
+    }
+    return os.str();
+}
+
+template <class T, class G>
+std::optional<T> parfois(G&& gen) {
+    return *rc::gen::inRange(0, 3) == 0 ? std::optional<T>{T{*std::forward<G>(gen)}} : std::nullopt;
+}
+
+Date date_quelconque(int y_min, int y_max) {
+    const int y = *rc::gen::inRange(y_min, y_max + 1);
+    const auto m = static_cast<unsigned>(*rc::gen::inRange(1, 13));
+    const auto dernier = static_cast<unsigned>(year_month_day_last{year{y}, month_day_last{month{m}}}.day());
+    const unsigned d = *rc::gen::inRange(0, 4) == 0 ? dernier : static_cast<unsigned>(*rc::gen::inRange(1, 29));
+    return date(y, m, d);
+}
+
+ReformeRg leviers_quelconques() {
+    ReformeRg r;
+    r.decalage_age_ouverture_droits = parfois<months>(rc::gen::inRange(-36, 37));
+    if (*rc::gen::inRange(0, 3) == 0) {
+        r.decalage_aod_nes_a_partir_du = date_quelconque(1950, 1980);
+        r.decalage_aod_effet_a_partir_du = date_quelconque(2015, 2045);
+    }
+    // −172 : durée requise nulle ou négative pour presque toutes les générations.
+    r.decalage_duree_requise = parfois<Trimestres>(rc::gen::weightedOneOf<std::int32_t>(
+        {{9, rc::gen::inRange<std::int32_t>(-10, 11)}, {1, rc::gen::just(std::int32_t{-172})}}));
+    // Leviers du régime général seul : sans effet.
+    r.taux_surcote_par_trimestre = parfois<Taux>(rc::gen::inRange<std::int32_t>(0, 5'001));
+    return r;
+}
+
+Lot lot_quelconque() {
+    Lot lot;
+    const auto n = *rc::gen::inRange<std::size_t>(1, 9);
+    for (std::size_t i = 0; i < n; ++i) {
+        const Date naissance = date_quelconque(1948, 1985);
+        const int an = static_cast<int>(year_month_day{naissance}.year());
+        const bool actif = *rc::gen::inRange(0, 2) == 0;
+        const int age = actif ? *rc::gen::inRange(55, 66) : *rc::gen::inRange(60, 72);
+        Date effet = date(an + age, static_cast<unsigned>(*rc::gen::inRange(1, 13)), 1);
+        if (*rc::gen::inRange(0, 8) == 0) {
+            effet = date(2026, *rc::gen::element(8U, 9U), 1);
+        }
+        // Cessation à l'effet, dans le mois qui précède, ou des années avant.
+        const int avant = *rc::gen::element(0, 0, 1, 27, 400, 3'000);
+        const Date cessation = effet - days{avant == 0 ? 0 : *rc::gen::inRange(1, avant + 1)};
+        const year_month_day veille{cessation - days{1}};
+        const int fin = static_cast<int>(veille.year());
+        const auto jours_annee = static_cast<std::int32_t>((sys_days{veille} - date(fin, 1, 1)).count() + 1);
+
+        lot.person.push_back(PersonId{static_cast<PersonId::rep>(i)});
+        lot.naissance.push_back(naissance);
+        lot.effet.push_back(effet);
+        lot.cessation.push_back(cessation);
+        const int debut = std::min(fin, an + *rc::gen::inRange(16, 45));
+        const auto jours = static_cast<std::int32_t>((fin - debut) * 365) + jours_annee;
+        lot.jours.push_back(Jours{jours});
+        lot.actifs.push_back(Jours{actif ? *rc::gen::element(jours, 6'208, 6'209, 6'210) : *rc::gen::element(0, 6'208)});
+        const bool parent = *rc::gen::inRange(0, 2) == 0;
+        lot.bonification.push_back(Trimestres{parent ? *rc::gen::inRange<std::int32_t>(0, 25) : 0});
+        lot.majoration.push_back(Trimestres{parent ? *rc::gen::inRange<std::int32_t>(0, 9) : 0});
+        lot.enfants_rg.push_back(Trimestres{parent ? *rc::gen::inRange<std::int32_t>(0, 17) : 0});
+        lot.eleves.push_back(NombreEnfants{*rc::gen::inRange<std::int32_t>(0, 10)});
+        lot.traitement.push_back(Cents{*rc::gen::inRange<std::int64_t>(0, 12'000'000)});
+        lot.derniere.push_back(Jours{*rc::gen::inRange<std::int32_t>(1, jours_annee + 1)});
+
+        // Une ligne sur dix hors du domaine ordinaire.
+        if (*rc::gen::inRange(0, 10) == 0) {
+            switch (*rc::gen::inRange(0, 7)) {
+                case 0: lot.effet.back() += days{*rc::gen::inRange(1, 20)}; break;
+                case 1: lot.jours.back() = Jours{-*rc::gen::inRange<std::int32_t>(1, 1'000)}; break;
+                case 2: lot.derniere.back() = Jours{*rc::gen::element(0, -5, 367)}; break;
+                case 3: lot.traitement.back() = Cents{*rc::gen::element<std::int64_t>(-1'000, 90'000'000'000'000)}; break;
+                case 4: lot.bonification.back() = Trimestres{*rc::gen::element(-3, 1'500)}; break;
+                case 5: lot.eleves.back() = NombreEnfants{*rc::gen::element(-1, 250)}; break;
+                default: lot.majoration.back() = Trimestres{-*rc::gen::inRange<std::int32_t>(1, 10)}; break;
+            }
+        }
+
+        const int entree = an + *rc::gen::inRange(16, 30);
+        const bool complete = *rc::gen::inRange(0, 3) != 0;  // surcote, sinon rare
+        for (int a = std::min(entree, debut); a <= static_cast<int>(year_month_day{effet}.year()); ++a) {
+            lot.annee.push_back(Year{a});
+            lot.salaire.push_back(Cents{0});
+            const bool publique = a >= debut && a <= fin;
+            lot.services.push_back(Trimestres{!publique ? 0 : complete ? 4 : *rc::gen::inRange(0, 5)});
+            lot.cotises.push_back(Trimestres{publique && complete ? 0 : *rc::gen::inRange(0, 5)});
+            lot.assimiles.push_back(Trimestres{*rc::gen::inRange(0, 4) == 0 ? *rc::gen::inRange(0, 5) : 0});
+        }
+        lot.offsets.push_back(static_cast<std::uint32_t>(lot.annee.size()));
+    }
+    return lot;
+}
+
+}  // namespace
+
+TEST_CASE("backend natif : pension publique = Catala, entrées et leviers aléatoires",
+          "[fast][legislation][fonction_publique]") {
+    // Ce que le tirage a couvert : aucune branche de la règle ne reste à l'écart.
+    std::size_t ouverts = 0;
+    std::size_t fermes = 0;
+    std::size_t echecs = 0;
+    std::size_t decotes = 0;
+    std::size_t surcotes = 0;
+    std::size_t reduits = 0;  // pension majorée ramenée au traitement
+    const bool ok = rc::check("NativeBackend::liquidation_fp = CatalaBackend::liquidation_fp", [&] {
+        const ReformeRg reforme = leviers_quelconques();
+        const Lot lot = lot_quelconque();
+        const Sorties c = liquide(CatalaBackend{baremes(), reforme}, lot);
+        const Sorties n = liquide(NativeBackend{baremes(), reforme}, lot);
+        const std::string diff = compare(lot, c, n);
+        if (!diff.empty()) {
+            RC_FAIL(diff);
+        }
+        echecs += c.echecs.size();
+        for (std::size_t i = 0; i < lot.person.size(); ++i) {
+            if (std::ranges::contains(c.echecs, lot.person[i], &LegislationFailure::person)) {
+                continue;
+            }
+            const bool ouvert = c.statut[i] == StatutLiquidation::Liquidee;
+            ouverts += ouvert ? 1U : 0U;
+            fermes += ouvert ? 0U : 1U;
+            decotes += ouvert && c.decote[i] > Trimestres{0} ? 1U : 0U;
+            surcotes += c.surcote[i] > Trimestres{0} ? 1U : 0U;
+            reduits += ouvert && c.decote[i] == Trimestres{0} && c.base[i] < c.sans_decote[i] ? 1U : 0U;
+        }
+    });
+    CHECK(ok);
+    INFO(ouverts << " ouverts, " << fermes << " fermés, " << echecs << " échecs, " << decotes << " décotes, "
+                 << surcotes << " surcotes, " << reduits << " réduites au traitement");
+    CHECK(ouverts > 0);
+    CHECK(fermes > 0);
+    CHECK(echecs > 0);
+    CHECK(decotes > 0);
+    CHECK(surcotes > 0);
+    CHECK(reduits > 0);
+}

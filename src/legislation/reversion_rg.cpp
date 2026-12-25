@@ -191,12 +191,45 @@ private:
     std::vector<std::optional<Date>> definitive_;
 };
 
-/// Au moins un trimestre au régime général, à la fin de t.
-[[nodiscard]] bool assure(const FaitsReversion& f, PersonId p, Year t) noexcept {
-    return std::ranges::any_of(f.droits_de[p], [&](DroitsRgId r) {
-        return f.dr.annee[r] <= t && f.dr.trimestres_cotises[r] + f.dr.trimestres_assimiles[r] > Trimestres{0};
-    });
-}
+/// Personnes assurées au régime général à la fin de t : au moins un trimestre, ou des
+/// services publics qui y sont rétablis, faute de deux ans.
+class Assures {
+public:
+    /// `person` : celles qui seront demandées à de().
+    Assures(const FaitsReversion& f, Year t, std::vector<PersonId> person) : f_{f}, t_{t} {
+        const auto public_seul = [&](PersonId p) {
+            return !trimestre_rg(p) && std::ranges::any_of(f.publics.lignes_de[p], [&](DroitsFpId r) {
+                       return f.publics.fp.annee[r] <= t && f.publics.fp.trimestres[r] > Trimestres{0};
+                   });
+        };
+        std::erase_if(person, [&](PersonId p) { return !public_seul(p); });
+        std::ranges::sort(person);
+        person.erase(std::ranges::unique(person).begin(), person.end());
+        agents_ = std::move(person);
+    }
+    [[nodiscard]] BatchResult executer(const ContexteRg& ctx) {
+        const std::vector<Date> dates(agents_.size(), first_day_of(t_ + std::chrono::years{1}));
+        return droits_publics(ctx, f_.publics, agents_, dates, droit_);
+    }
+    [[nodiscard]] bool de(PersonId p) const noexcept {
+        const auto it = std::ranges::lower_bound(agents_, p);
+        return it != agents_.end() && *it == p
+                   ? droit_[static_cast<std::size_t>(it - agents_.begin())] == DroitPensionFp::NonOuvert
+                   : trimestre_rg(p);
+    }
+
+private:
+    [[nodiscard]] bool trimestre_rg(PersonId p) const noexcept {
+        return std::ranges::any_of(f_.droits_de[p], [&](DroitsRgId r) {
+            return f_.dr.annee[r] <= t_ && f_.dr.trimestres_cotises[r] + f_.dr.trimestres_assimiles[r] > Trimestres{0};
+        });
+    }
+
+    const FaitsReversion& f_;
+    Year t_;
+    std::vector<PersonId> agents_;  ///< services publics sans trimestre au régime général, triés
+    std::vector<DroitPensionFp> droit_;
+};
 
 class Annee {
 public:
@@ -210,7 +243,8 @@ public:
           fin_{first_day_of(t + std::chrono::years{1})},
           d_{dossiers},
           depuis_(dossiers.size(), debut_),
-          essai_(dossiers.size()) {
+          essai_(dossiers.size()),
+          assures_{faits, t, personnes_beneficiaires(dossiers)} {
         // Dossiers des bénéficiaires vivants, regroupés par bénéficiaire.
         for (std::size_t k = 0; k < d_.size(); ++k) {
             if (vivant_le(f_.death[d_[k].beneficiaire], debut_)) {
@@ -237,6 +271,9 @@ public:
     }
 
     [[nodiscard]] EchecsReversion run() {
+        if (!noter(assures_.executer(ctx_))) {
+            return std::move(echecs_);
+        }
         // 1. Au fil de l'année : à chaque tour, la prochaine date de chaque bénéficiaire.
         for (;;) {
             lignes_.clear();
@@ -278,6 +315,14 @@ private:
         std::size_t fin;
         Date examine;
     };
+
+    [[nodiscard]] static std::vector<PersonId> personnes_beneficiaires(std::span<const DossierReversion> dossiers) {
+        std::vector<PersonId> ps;
+        for (const DossierReversion& d : dossiers) {
+            ps.push_back(d.beneficiaire);
+        }
+        return ps;
+    }
 
     [[nodiscard]] PersonId beneficiaire(const Groupe& g) const noexcept { return d_[ordre_[g.debut]].beneficiaire; }
 
@@ -365,7 +410,7 @@ private:
         l.date_mariages = x;
         l.situation = conjoint(p, x).is_valid() ? SituationFamiliale::EnMenage : SituationFamiliale::Seul;
         const PensionPropreRg* propre = propres_.de(p);
-        if (!assure(f_, p, t_)) {
+        if (!assures_.de(p)) {
             l.droits_personnels = DroitsPersonnels::Demandes;
         } else if (propre != nullptr && propre->effet <= x) {
             l.droits_personnels = DroitsPersonnels::Demandes;
@@ -402,7 +447,7 @@ private:
             const Year y = year_of(a);
             const Date b = std::min(f.fin, first_day_of(y + std::chrono::years{1}));
             const double indice = ctx_.indices->couvre(y) ? ctx_.indices->salaire(y) : 1.0;
-            total += entree_acquisition_rg(bilan(f_.ep, eps, Fenetre{a, b}), indice).salaire_annuel;
+            total += revenus_d_activite(bilan(f_.ep, eps, Fenetre{a, b}), indice);
             a = b;
         }
         return total;
@@ -457,6 +502,7 @@ private:
             if (propres_.de(d.defunt) == nullptr) {
                 sans_pension.push_back(l.dossier);
                 carrieres.ouvrir(d.defunt, l.date_calcul, f_.droits_de[d.defunt]);
+                f_.publics.verser(d.defunt, l.date_calcul, carrieres);
             }
         }
         if (!noter(beneficiaires.executer(ctx_)) || !noter(carrieres.executer(ctx_))) {
@@ -708,6 +754,7 @@ private:
     std::vector<std::optional<Date>> essai_;    ///< prochaine demande dans l'année
     std::vector<std::size_t> ordre_;
     std::vector<Groupe> groupes_;
+    Assures assures_;
     std::vector<Ligne> lignes_;
     EchecsReversion echecs_;
 };
@@ -718,14 +765,22 @@ EchecsReversion ouvrir_dossiers(const ContexteRg& ctx, const FaitsReversion& fai
                                 Year t, std::span<const unsigned char> retenus,
                                 std::vector<DossierReversion>& dossiers) {
     const std::size_t premier = dossiers.size();
+    std::vector<PersonId> defunts;
     for (std::size_t i = 0; i < faits.death.size(); ++i) {
         const PersonId q{static_cast<PersonId::rep>(i)};
-        const std::optional<Date> deces = faits.death[q];
-        if (!deces || year_of(*deces) != t || faits.unions_de[q].empty()) {
-            continue;
+        if (const std::optional<Date>& deces = faits.death[q];
+            deces && year_of(*deces) == t && !faits.unions_de[q].empty()) {
+            defunts.push_back(q);
         }
+    }
+    Assures assures{faits, t, defunts};
+    if (const BatchResult r = assures.executer(ctx); !r) {
+        return r.error();
+    }
+    for (const PersonId q : defunts) {
+        const std::optional<Date> deces = faits.death[q];
         const PensionPropreRg* propre = propres.de(q);
-        if (propre == nullptr && !assure(faits, q, t)) {
+        if (propre == nullptr && !assures.de(q)) {
             continue;
         }
         const std::size_t debut = dossiers.size();
@@ -756,6 +811,7 @@ EchecsReversion ouvrir_dossiers(const ContexteRg& ctx, const FaitsReversion& fai
         if (const PensionPropreRg* propre = propres.de(q)) {
             rang.push_back(k);
             carrieres.ouvrir(q, propre->effet, faits.droits_de[q]);
+            faits.publics.verser(q, propre->effet, carrieres);
         }
     }
     if (const BatchResult r = carrieres.executer(ctx); !r) {

@@ -27,7 +27,8 @@ std::vector<ReplayFailure> failures_since(const Population& pop, std::size_t fro
 
 ReplayError error_of(std::vector<ReplayFailure> failures) {
     const bool too_early = std::ranges::all_of(failures, [](const ReplayFailure& f) {
-        return f.call == LegislationCall::Liquidation && f.error == legislation::LegislationError::DroitNonOuvert;
+        return (f.call == LegislationCall::Liquidation || f.call == LegislationCall::LiquidationFp) &&
+               f.error == legislation::LegislationError::DroitNonOuvert;
     });
     return ReplayError{too_early ? ReplayErrorKind::RetraiteAvantOuverture : ReplayErrorKind::Legislation,
                        std::move(failures)};

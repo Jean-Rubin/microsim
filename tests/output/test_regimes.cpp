@@ -221,6 +221,8 @@ TEST_CASE("régimes : une pension publique ne change pas la réversion du privé
     REQUIRE(rejouee->get<droits_reversion::Etat>()[DroitsReversionId{0}] == EtatDroitReversion::Revisable);
 
     Population prive = *rejouee;
+    // Pensions posées à la main, sans les services qui y donneraient droit : les invariants, qui
+    // les refuseraient (PensionPubliqueMismatch), ne sont pas vérifiés chaque année.
     Population mixte = *std::move(rejouee);
     const std::size_t privees = prive.size<Pensions>();
     for (const Regime r : kPublics) {
@@ -230,7 +232,7 @@ TEST_CASE("régimes : une pension publique ne change pas la réversion du privé
     }
     const EngineParams params = quiet_params();
     const AnnualScheduler scheduler = make_annual_scheduler(params, reference_legislation());
-    const SimulationOptions options{.seed = rng::Seed{1}, .last_year = 2022y, .validate = ValidateEachYear::Yes};
+    const SimulationOptions options{.seed = rng::Seed{1}, .last_year = 2022y, .validate = ValidateEachYear::No};
     REQUIRE(simulate(prive, scheduler, options).has_value());
     REQUIRE(simulate(mixte, scheduler, options).has_value());
     REQUIRE(prive.size<Pensions>() == privees);
@@ -245,8 +247,13 @@ TEST_CASE("régimes : une pension publique ne change pas la réversion du privé
     CHECK(reversions == 2);
     CHECK(std::ranges::equal(prive.get<droits_reversion::Etat>(), mixte.get<droits_reversion::Etat>()));
     CHECK(std::ranges::equal(prive.get<droits_reversion::ServiAnnee>(), mixte.get<droits_reversion::ServiAnnee>()));
-    // Ni revalorisées ni closes par les modules du privé.
+    // Les pensions de base de la veuve sont revalorisées, + 1,5 % en 2021 et en 2022 ; pas encore
+    // la RAFP (tâche 7) ni les réversions publiques (tâche 9).
     for (std::size_t k = privees; k < mixte.size<Pensions>(); ++k) {
-        CHECK(mixte.get<pensions::MonthlyAmount>()[PensionId{static_cast<PensionId::rep>(k)}] == Cents{300'000});
+        const PensionId r{static_cast<PensionId::rep>(k)};
+        const bool servie = is_public_base(mixte.get<pensions::Regime>()[r]) &&
+                            mixte.get<pensions::Kind>()[r] == PensionKind::DroitPropre &&
+                            mixte.get<pensions::Person>()[r] == veuve;
+        CHECK(mixte.get<pensions::MonthlyAmount>()[r] == Cents{servie ? 309'068 : 300'000});
     }
 }

@@ -116,6 +116,59 @@ PersonRecord own_record(PersonRecord r) {
     return r;
 }
 
+/// Pension publique propre : date d'effet et montant à cette date.
+std::optional<std::pair<Date, Cents>> pension_publique(const PersonRecord& r) {
+    for (const auto& x : r.pensions) {
+        if (is_public_base(std::get<0>(x)) && std::get<1>(x) == PensionKind::DroitPropre) {
+            return std::pair{std::get<3>(x), std::get<4>(x)};
+        }
+    }
+    return std::nullopt;
+}
+
+/// Réforme de l'âge, personne partie le même jour dans les deux scénarios avec une pension
+/// publique. Au départ, seule la surcote publique peut baisser. Ensuite, la pension du régime
+/// général a son propre effet : même jour et au plus le même montant, ou plus tard, peut-être
+/// au-delà du décès ou de l'horizon. Renvoie vrai si cet effet suit le départ.
+bool check_polypensioned(const PairedPerson& x, const std::pair<Date, Cents>& publique, const PersonRecord& a,
+                         const PersonRecord& b) {
+    const auto reforme = pension_publique(b);
+    REQUIRE(reforme.has_value());
+    CHECK(publique.first == *x.departure_ref);
+    CHECK(reforme->first == publique.first);
+    CHECK(reforme->second <= publique.second);
+    bool rg_change = false;
+    if (x.effet_rg_reform != x.effet_rg_ref) {
+        REQUIRE(x.effet_rg_ref.has_value());  // jamais avancé
+        CHECK(x.effet_rg_reform.value_or(Date::max()) > *x.effet_rg_ref);
+        rg_change = true;
+    } else {
+        CHECK(x.pension_liq_reform <= x.pension_liq_ref);
+        rg_change = x.pension_liq_reform < x.pension_liq_ref;
+    }
+    const bool publique_change = reforme->second < publique.second;
+    CHECK((rg_change || publique_change));
+    // La divergence est l'effet de la première pension changée.
+    const Date attendue = publique_change ? publique.first : x.effet_rg_ref.value_or(Date::max());
+    CHECK(attendue >= kEffect);
+    if (a.droits_reversion == b.droits_reversion && a.allocations == b.allocations) {
+        CHECK(*x.divergence == attendue);
+    } else {
+        CHECK(*x.divergence <= attendue);  // réversion ou allocation ouverte avant
+    }
+    return rg_change && x.effet_rg_ref > x.departure_ref;
+}
+
+/// Une réversion s'ouvre plus tard dans `b` que dans `a`, ou ne s'y ouvre pas.
+bool reversion_retardee(const PersonRecord& a, const PersonRecord& b) {
+    return std::ranges::any_of(a.droits_reversion, [&](const auto& x) {
+        return std::get<2>(x) && std::ranges::any_of(b.droits_reversion, [&](const auto& y) {
+                   return std::get<0>(y) == std::get<0>(x) &&
+                          std::get<2>(y).value_or(Date::max()) > *std::get<2>(x);
+               });
+    });
+}
+
 /// Personne ni concernée ni liée : tout est identique, au bit près. Liée : seul ce que le
 /// lien explique peut changer. Renvoie vrai si rien ne change.
 bool check_unconcerned(const PairedPerson& x, const PersonRecord& a, const PersonRecord& b) {
@@ -252,6 +305,7 @@ void check_pair(std::uint32_t households, Year last) {
     std::size_t at_departure = 0;
     std::size_t concerned_identical = 0;
     std::size_t legislation_only = 0;
+    std::size_t publics_changes = 0;
     std::map<int, std::array<std::size_t, 11>> decile_counts;
     for (const PairedPerson& x : *paired) {
         const std::size_t i = x.person.value();
@@ -282,7 +336,9 @@ void check_pair(std::uint32_t households, Year last) {
         // à partir de la date d'effet. Soit elle part plus tard (ou pas dans
         // l'horizon), soit elle part le même jour parce que la durée, et non
         // l'âge, la retenait : sa pension peut alors changer seule (surcote, qui
-        // ne compte que les trimestres postérieurs à l'âge d'ouverture).
+        // ne compte que les trimestres postérieurs à l'âge d'ouverture). Avec une pension
+        // publique, le départ peut ne pas bouger alors que l'effet au régime général recule :
+        // voir check_polypensioned.
         CHECK(x.divergence_kind != DivergenceKind::Other);
         if (x.divergence_kind == DivergenceKind::LegislationOnly) {
             ++legislation_only;
@@ -294,16 +350,21 @@ void check_pair(std::uint32_t households, Year last) {
                 continue;
             }
             REQUIRE(x.departure_ref.has_value());
-            CHECK(*x.departure_ref >= kEffect);
             REQUIRE(x.divergence.has_value());
+            CHECK(ra_states[i].episodes == rb_states[i].episodes);
+            CHECK(ra_states[i].droits == rb_states[i].droits);
+            if (const auto publique = pension_publique(ra_states[i])) {
+                publics_changes += check_polypensioned(x, *publique, ra_states[i], rb_states[i]) ? 1U : 0U;
+                continue;
+            }
+            CHECK(!pension_publique(rb_states[i]));
+            CHECK(*x.departure_ref >= kEffect);
             if (ra_states[i].droits_reversion == rb_states[i].droits_reversion &&
                 ra_states[i].allocations == rb_states[i].allocations) {
                 CHECK(x.divergence == x.departure_ref);
             } else {
                 CHECK(*x.divergence <= *x.departure_ref);  // réversion ou allocation ouverte avant
             }
-            CHECK(ra_states[i].episodes == rb_states[i].episodes);
-            CHECK(ra_states[i].droits == rb_states[i].droits);
             REQUIRE(x.pension_liq_ref.has_value());
             REQUIRE(x.pension_liq_reform.has_value());
             CHECK(*x.pension_liq_reform < *x.pension_liq_ref);
@@ -360,7 +421,8 @@ void check_pair(std::uint32_t households, Year last) {
     CHECK(counts[static_cast<std::size_t>(DivergenceKind::LegislationOnly)] ==
           static_cast<std::int64_t>(legislation_only));
     if (last >= 2060y) {
-        CHECK(reversion_only > 0);  // la réforme atteint bien des conjoints
+        CHECK(reversion_only > 0);   // la réforme atteint bien des conjoints
+        CHECK(publics_changes > 0);  // et des pensions du régime général qui suivent le départ
         // Le lien reste étroit : le contrôle 7.1 garde son pouvoir.
         CHECK(scope.linked[1] + scope.linked[2] < scope.neither / 2);
         WARN(scope.describe("âge + 1 an"));
@@ -443,7 +505,8 @@ constexpr std::uint32_t kReferenceHouseholds = 2820;
 
 /// Minimum contributif relevé : aucune trajectoire ne change (TauxPlein ne lit pas de
 /// montant). La pension propre augmente chez des personnes concernées ; les réversions et
-/// l'ASPA, qui la comptent dans leurs ressources, baissent ou restent égales.
+/// l'ASPA, qui la comptent dans leurs ressources, baissent ou restent égales, sauf une
+/// réversion dont l'ouverture recule.
 void check_minimum_pair(std::uint32_t households, Year last) {
     const TestLegislation reform_law{minimum_releve()};
     const legislation::ContexteRg& ref_ctx = reference_legislation();
@@ -483,7 +546,10 @@ void check_minimum_pair(std::uint32_t households, Year last) {
         CHECK(x.servi_ref.aa_pension == x.servi_reform.aa_pension);
         CHECK(x.servi_ref.aa_reversion == x.servi_reform.aa_reversion);
         CHECK(x.servi_reform.pension >= x.servi_ref.pension);
-        CHECK(x.servi_reform.reversion <= x.servi_ref.reversion);
+        // Un partenaire mieux servi peut retarder l'ouverture d'une réversion différentielle. Son
+        // montant, figé à cette date, est alors calculé sur d'autres ressources, et peut être
+        // plus élevé.
+        CHECK((x.servi_reform.reversion <= x.servi_ref.reversion || reversion_retardee(ra[i], rb[i])));
         const bool same = ra[i] == rb[i] && x.servi_ref == x.servi_reform;
         CHECK(x.divergence_kind == (same ? DivergenceKind::None : DivergenceKind::LegislationOnly));
         scope.add(x, same);
@@ -966,16 +1032,16 @@ TEST_CASE("écarts appariés : populations non appariables et calendrier", "[fas
 }
 
 TEST_CASE("écarts appariés : effet au régime général distinct du départ", "[fast][paired][effet_rg]") {
-    // Née le 15/9/1965, partie le 1/11/2022 avec une pension publique posée à la main ; droits
-    // complets au régime général. Taux plein à l'âge d'ouverture : 63 ans dans la référence
+    // Née le 15/9/1965, salariée jusqu'en 2000, puis agente de catégorie active, partie le
+    // 1/11/2022 avec une pension publique ; durée complète, tous régimes confondus. Taux plein à l'âge d'ouverture : 63 ans dans la référence
     // (LFSS 2026), un an de plus dans la réforme. Même départ, donc mêmes épisodes : seul l'effet
     // au régime général est décalé.
     const EngineParams params = quiet_params();
     Population pop{2023y};
     const PersonId p = add_person(pop, add_household(pop), ymd(1965, 9, 15), std::nullopt, Sex::Female);
-    add_episode(pop, p, ymd(1980, 1, 1), ymd(2022, 11, 1), EpisodeState::EmploymentFpActive, Cents{3'000'000});
+    add_episode(pop, p, ymd(1980, 1, 1), ymd(2000, 1, 1), EpisodeState::EmploymentPrivate, Cents{3'000'000});
+    add_episode(pop, p, ymd(2000, 1, 1), ymd(2022, 11, 1), EpisodeState::EmploymentFpActive, Cents{3'000'000});
     add_episode(pop, p, ymd(2022, 11, 1), std::nullopt, EpisodeState::Retirement, Cents{0});
-    add_pension_publique(pop, p, Regime::Sre, p, ymd(2022, 11, 1), Cents{200'000});
     auto replayed = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, reference_legislation(), params.departure,
                                    rng::Seed{0}, rng::Replication{0});
     REQUIRE(replayed.has_value());

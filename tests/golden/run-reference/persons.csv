@@ -142,7 +142,7 @@ id;sex;diploma;birth_date;death_date;household_id;planned_retirement;planned_eff
 140;female;secondary;1962-05-03;;118;;;;territorial_hospitalier
 141;female;higher;1930-04-13;2025-04-25;32;;;;etat
 142;male;higher;1937-12-16;2020-03-17;119;;;;
-143;female;none;1972-07-25;;120;2036-08-01;2036-08-01;;etat
+143;female;none;1972-07-25;;120;;;;etat
 144;male;none;1971-12-15;;121;;;2022-01-31;territorial_hospitalier
 145;female;higher;1973-04-08;;195;;;;
 146;male;secondary;1972-05-30;;123;;;;

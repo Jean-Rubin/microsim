@@ -35,7 +35,7 @@ PopulationBeforeReplay generate(rng::Seed seed, std::uint32_t households, double
 
 struct Counts {
     std::size_t retirees = 0;   // épisodes Retirement
-    std::size_t pensions = 0;
+    std::size_t pensions = 0;   // personnes avec une pension de base
     std::size_t planned = 0;
 };
 
@@ -44,13 +44,14 @@ Counts counts(const Population& pop) {
     for (const EpisodeState s : pop.get<episodes::State>()) {
         c.retirees += s == EpisodeState::Retirement ? 1U : 0U;
     }
-    // Droit propre au régime général : une pension par retraité (les réversions n'y sont pour rien).
+    // Personnes qui ont une pension de base de droit propre (les réversions n'y sont pour rien).
+    std::vector<unsigned char> pensionnes(pop.size<Persons>(), 0);
     for (const PensionId r : pop.table<Pensions>().row_ids()) {
-        c.pensions += pop.get<pensions::Regime>()[r] == Regime::Rg &&
-                              pop.get<pensions::Kind>()[r] == PensionKind::DroitPropre
-                          ? 1U
-                          : 0U;
+        if (is_base(pop.get<pensions::Regime>()[r]) && pop.get<pensions::Kind>()[r] == PensionKind::DroitPropre) {
+            pensionnes[pop.get<pensions::Person>()[r].value()] = 1;
+        }
     }
+    c.pensions = static_cast<std::size_t>(std::ranges::count(pensionnes, 1));
     for (const auto& d : pop.get<persons::PlannedRetirement>()) {
         c.planned += d ? 1U : 0U;
     }
@@ -150,7 +151,20 @@ TEST_CASE("audit : un centime d'écart sur une ligne de droits est signalé", "[
     }
     SECTION("services publics (J4, tâche 3)") {
         REQUIRE(pop.size<DroitsFp>() > 0);
-        const DroitsFpId r{0};
+        // Une personne qui n'est pas partie : pour les autres, des services faux donnent aussi une
+        // pension fausse.
+        std::vector<unsigned char> retraites(pop.size<Persons>(), 0);
+        for (const PersonId q : pop.get<pensions::Person>()) {
+            retraites[q.value()] = 1;
+        }
+        DroitsFpId r = DroitsFpId::invalid();
+        for (const DroitsFpId id : pop.table<DroitsFp>().row_ids()) {
+            if (retraites[pop.get<droits_fp::Person>()[id].value()] == 0) {
+                r = id;
+                break;
+            }
+        }
+        REQUIRE(r.is_valid());
         const PersonId p = pop.get<droits_fp::Person>()[r];
         const auto ecart = legislation::AuditFinding{legislation::AuditKind::DroitsFpMismatch, p,
                                                      pop.get<droits_fp::Year>()[r]};

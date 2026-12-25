@@ -2,7 +2,10 @@
 
 #include "tranches.hpp"
 
+#include "microsim/calendar.hpp"
+
 #include <algorithm>
+#include <cassert>
 #include <utility>
 
 namespace microsim::legislation {
@@ -64,16 +67,91 @@ struct Attributions {
     std::vector<Trimestres> trimestres_rg;
 };
 
+bool emploi_public(EpisodeState s) noexcept {
+    return s == EpisodeState::EmploymentFpSedentaire || s == EpisodeState::EmploymentFpActive;
+}
+
+BatchResult droit_selon_les_jours(const ContexteRg& ctx, std::span<const PersonId> person,
+                                  std::span<const Jours> jours, std::span<DroitPensionFp> droit) {
+    return par_tranches(person.size(), kTrancheCatala, [&](std::size_t debut, std::size_t fin) {
+        const auto t = [&](auto c) { return c.subspan(debut, fin - debut); };
+        return ctx.backend.droit_pension_fp({t(person), t(jours)}, {t(droit)});
+    });
+}
+
 }  // namespace
 
 std::optional<Date> date_de_recrutement(const EpisodeColumns& cols, std::span<const EpisodeId> eps) noexcept {
     for (const EpisodeId e : eps) {
-        const EpisodeState s = cols.state[e];
-        if (s == EpisodeState::EmploymentFpSedentaire || s == EpisodeState::EmploymentFpActive) {
+        if (emploi_public(cols.state[e])) {
             return cols.start[e];
         }
     }
     return std::nullopt;
+}
+
+bool affilie_au_rg(const DroitsRgColumns& cols, std::span<const DroitsRgId> rows) noexcept {
+    return std::ranges::any_of(rows, [&](DroitsRgId r) {
+        return cols.salaire_porte_au_compte[r] > Cents{0} ||
+               cols.trimestres_cotises[r] + cols.trimestres_assimiles[r] > Trimestres{0};
+    });
+}
+
+Date ServicesPublics::effet_public(PersonId p, Date effet) const noexcept {
+    const std::optional<Date> depart = date_de_depart(ep, episodes_de[p]);
+    return depart ? std::min(*depart, effet) : effet;
+}
+
+Date ServicesPublics::cessation(PersonId p, Date effet) const noexcept {
+    Date fin = effet;
+    for (const EpisodeId e : episodes_de[p]) {
+        if (emploi_public(ep.state[e]) && ep.start[e] < effet) {
+            fin = std::min(ep.end[e].value_or(effet), effet);
+        }
+    }
+    return fin;
+}
+
+Jours ServicesPublics::jours_avant(PersonId p, Date fin) const noexcept {
+    const Year annee = year_of(fin);
+    Jours total = jours_publics(bilan(ep, episodes_de[p], Fenetre{first_day_of(annee), fin}));
+    for (const DroitsFpId r : lignes_de[p]) {
+        if (fp.annee[r] < annee) {
+            total += fp.sedentaires[r] + fp.actifs[r];
+        }
+    }
+    return total;
+}
+
+void ServicesPublics::verser(PersonId p, Date effet, LotCarrieresRg& lot) const {
+    const std::span<const DroitsFpId> rows = lignes_de[p];
+    if (rows.empty()) {
+        return;
+    }
+    const std::optional<Date> recrutement = date_de_recrutement(ep, episodes_de[p]);
+    assert(recrutement);  // validate_droits : pas de ligne DroitsFp sans emploi public
+    lot.services(recrutement.value_or(effet), effet_public(p, effet), fp, rows);
+}
+
+BatchResult droits_publics(const ContexteRg& ctx, const ServicesPublics& services, std::span<const PersonId> person,
+                           std::span<const Date> dates, std::vector<DroitPensionFp>& droit) {
+    droit.assign(person.size(), DroitPensionFp::NonOuvert);
+    std::vector<std::size_t> rang;
+    std::vector<PersonId> agents;
+    std::vector<Jours> jours;
+    for (std::size_t i = 0; i < person.size(); ++i) {
+        if (const Jours j = services.jours_avant(person[i], dates[i]); j > Jours{0}) {
+            rang.push_back(i);
+            agents.push_back(person[i]);
+            jours.push_back(j);
+        }
+    }
+    std::vector<DroitPensionFp> d(agents.size(), DroitPensionFp::NonOuvert);
+    BatchResult r = droit_selon_les_jours(ctx, agents, jours, d);
+    for (std::size_t k = 0; k < rang.size(); ++k) {
+        droit[rang[k]] = d[k];
+    }
+    return r;
 }
 
 void LotCarrieresRg::clear() noexcept {
@@ -91,6 +169,7 @@ void LotCarrieresRg::clear() noexcept {
     annee_fp_.clear();
     traitement_.clear();
     jours_.clear();
+    actifs_.clear();
     trimestres_fp_.clear();
 }
 
@@ -113,8 +192,25 @@ void LotCarrieresRg::ligne_rg(Year annee, Cents spc, Trimestres cotises, Trimest
 
 void LotCarrieresRg::services(Date recrutement, Date effet, const DroitsFpColumns& cols,
                               std::span<const DroitsFpId> rows) {
+    if (rows.empty()) {
+        return;
+    }
+    recrutement_.back() = recrutement;
+    effet_public_.back() = effet;
+    std::size_t k = annee_fp_.size();
+    const std::size_t n = k + rows.size();
+    annee_fp_.resize(n);
+    traitement_.resize(n);
+    jours_.resize(n);
+    actifs_.resize(n);
+    trimestres_fp_.resize(n);
     for (const DroitsFpId r : rows) {
-        services(recrutement, effet, cols.annee[r], cols[r]);
+        annee_fp_[k] = cols.annee[r];
+        traitement_[k] = cols.traitement[r];
+        jours_[k] = cols.sedentaires[r] + cols.actifs[r];
+        actifs_[k] = cols.actifs[r];
+        trimestres_fp_[k] = cols.trimestres[r];
+        ++k;
     }
 }
 
@@ -124,6 +220,7 @@ void LotCarrieresRg::services(Date recrutement, Date effet, Year annee, const Se
     annee_fp_.push_back(annee);
     traitement_.push_back(s.traitement);
     jours_.push_back(s.sedentaires + s.actifs);
+    actifs_.push_back(s.actifs);
     trimestres_fp_.push_back(s.trimestres);
 }
 
@@ -138,6 +235,7 @@ BatchResult LotCarrieresRg::executer(const ContexteRg& ctx) {
     if (annee_fp_.empty()) {
         return r;
     }
+    publics_.assign(n, FaitsPublics{});
     Echecs echecs;
     echecs.noter(r);
 
@@ -149,23 +247,19 @@ BatchResult LotCarrieresRg::executer(const ContexteRg& ctx) {
         if (premiere_fp_[i] == fin_fp(i) || echecs.de(person_[i])) {
             continue;
         }
-        Jours total{0};
+        FaitsPublics& f = publics_[i];
         for (std::size_t k = premiere_fp_[i]; k < fin_fp(i); ++k) {
-            total += jours_[k];
+            f.services += jours_[k];
+            f.actifs += actifs_[k];
         }
+        f.traitement_derniere_annee = traitement_[fin_fp(i) - 1];
+        f.jours_derniere_annee = jours_[fin_fp(i) - 1];
         agents.push_back(i);
         person.push_back(person_[i]);
-        jours.push_back(total);
+        jours.push_back(f.services);
     }
     std::vector<DroitPensionFp> droit(agents.size(), DroitPensionFp::NonOuvert);
-    {
-        const DroitPensionFpIn in{person, jours};
-        const std::span<DroitPensionFp> out{droit};
-        echecs.noter(par_tranches(agents.size(), kTrancheCatala, [&](std::size_t debut, std::size_t fin) {
-            const auto t = [&](auto c) { return c.subspan(debut, fin - debut); };
-            return ctx.backend.droit_pension_fp({t(in.person), t(in.jours_services)}, {t(out)});
-        }));
-    }
+    echecs.noter(droit_selon_les_jours(ctx, person, jours, droit));
 
     // 2. Sans droit : ses années de services au régime général. Avec droit : le régime de
     //    chaque enfant.
@@ -199,6 +293,9 @@ BatchResult LotCarrieresRg::executer(const ContexteRg& ctx) {
             sort_[i] = SortDesServices::PensionPublique;
             for (std::size_t j = 0; j < enfants_.nombre_enfants(i); ++j) {
                 const LotEnfantsRg::Enfant e = enfants_.enfant(i, j);
+                if (e.upbringing == Upbringing::Raised && e.naissance < effet_public_[i]) {
+                    publics_[i].eleves += NombreEnfants{1};
+                }
                 att.parent.push_back(i);
                 att.person.push_back(p);
                 att.effet.push_back(effet_public_[i]);
@@ -261,6 +358,8 @@ BatchResult LotCarrieresRg::executer(const ContexteRg& ctx) {
             t.trimestres += au_rg[j];
             t.nombre += NombreEnfants{au_rg[j] > Trimestres{0} ? 1 : 0};
             t.autres_regimes += bonification[j] + majoration[j];
+            publics_[att.parent[j]].bonification += bonification[j];
+            publics_[att.parent[j]].majoration += majoration[j];
         }
     }
     return std::move(echecs).rendre();

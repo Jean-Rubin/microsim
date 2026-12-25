@@ -30,7 +30,7 @@ namespace fs = std::filesystem;
 /// divergent.
 std::string small_reference() {
     return "name = \"ref\"\n"
-           "[run]\nseed = 4242\nhouseholds = 20\nreplications = 2\nlast_year = 2022\n"
+           "[run]\nseed = 4242\nhouseholds = 100\nreplications = 2\nlast_year = 2022\n"
            "[legislation]\nbaremes = \"" MICROSIM_LEGISLATION_DIR "/baremes\"\n"
            "hypotheses_macro = \"" MICROSIM_PARAMS_DIR "/hypotheses_macro.csv\"\n"
            "fonction_publique = \"" MICROSIM_PARAMS_DIR "/fonction_publique.csv\"\n"

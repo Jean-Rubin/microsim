@@ -1,15 +1,22 @@
 #pragma once
 
 // Modules de départ (étape f, SPEC.md § 2 et § 5.3) : ils planifient les départs en
-// retraite et les dates d'effet au régime général de l'année t+1, à la fin de l'année t. Le scénario en choisit un
-// (departure.module) : TauxPlein ou HasardCale. Candidats, essais de liquidation,
-// journal des échecs et colonnes écrites sont communs (src/engine/departure.cpp).
+// retraite et les dates d'effet au régime général de l'année t+1, à la fin de l'année t.
+// Le scénario en choisit un (departure.module) : TauxPlein ou HasardCale. Candidats, essais
+// de liquidation, journal des échecs et colonnes écrites sont communs
+// (src/engine/departure.cpp).
 //
 // Deux dates (J4, tâche 4). Le départ (persons::PlannedRetirement) ferme la carrière : la
 // retraite est un état absorbant. L'effet au régime général (persons::PlannedEffetRg), qui
 // vaut aussi pour l'Agirc-Arrco, peut le suivre de plusieurs années, quand une pension
 // publique s'ouvre au départ. Le module fixe d'abord les départs de t+1, puis les effets de
 // t+1. Sans pension publique, les deux dates sont confondues.
+//
+// Quel régime décide du départ (J4, tâche 6) : à chaque date essayée, la pension publique pour
+// qui a assez de services à cette date (deux ans), même anciens et suivis d'un emploi privé ;
+// celle du régime général pour tous les autres, services rétablis compris
+// (carriere_effective.hpp). La pension du régime général d'un polypensionné n'entre donc pas
+// dans la décision (EAD-039).
 //
 // === TauxPlein : le départ ===
 //
@@ -20,9 +27,8 @@
 // telle que la liquidation à d est possible (StatutLiquidation::Liquidee) et
 // sans décote (trimestres_decote == 0, c'est-à-dire taux plein par la durée ou
 // par l'âge d'annulation). Tout le droit reste dans la législation : âge
-// d'ouverture par génération, 1er du mois suivant, né un 1er, 29 février, âge
-// d'annulation, durée requise ; le module ne fait que proposer des dates. Seul le régime
-// général est essayé : l'essai public vient avec la tâche 6 de J4.
+// d'ouverture par génération et par catégorie, 1er du mois suivant, né un 1er, 29 février,
+// âge d'annulation, durée requise ; le module ne fait que proposer des dates.
 //
 // Durée à la date candidate d : lignes DroitsRg jusqu'au 31 décembre t, plus
 // l'acquisition du bilan de t+1 jusqu'à l'arrêt du compte, premier jour du trimestre
@@ -35,12 +41,21 @@
 // trimestres pour enfants (DroitsEnfants) à la date d, sur les familles connues au
 // 31 décembre t.
 //
+// Services publics à la date d : lignes DroitsFp jusqu'au 31 décembre t, plus ceux de t+1
+// jusqu'à la veille de d, même pour l'essai du régime général. Une exception : les jours
+// projetés comptent comme sédentaires pour les 17 ans de catégorie active. Ce droit s'ouvre à
+// 57 ans, sans rien pour le remplacer si une transition d'ici au départ le referme ; il attend
+// donc le 1er janvier qui suit la dix-septième année. Le droit à pension lui-même (deux ans)
+// n'a pas ce besoin : s'il se referme, la pension du régime général, ouverte au même âge qu'un
+// droit sédentaire, prend effet au départ (module_rg.hpp).
+//
 // Recherche, trois lots par date essayée (acquisition projetée, enfants, puis
 // liquidation) :
 //   1. essai au 1er décembre t+1 pour tous les candidats ; ceux qui n'y ont pas
-//      le taux plein ne partent pas en t+1 ;
+//      le taux plein ne partent pas en t+1, sauf ceux qui atteignent dans l'année les deux ans
+//      de services publics (voir P) ;
 //   2. pour les autres, mois par mois de janvier à novembre ; le premier mois qui
-//      convient est retenu, décembre sinon. Il doit suivre le début de la situation
+//      convient est retenu, décembre sinon (s'il convient). Il doit suivre le début de la situation
 //      en cours : un épisode ouvert le 1er janvier t+1 (transition tirée le 31
 //      décembre t) serait sinon fermé le jour même, donc vide. Départ en février.
 // Sans (1), les candidats encore loin de l'âge d'ouverture (55 à 61 ans) coûteraient 12
@@ -60,11 +75,26 @@
 //     décalage de l'âge d'ouverture ne dépend que de la génération et d'une date d'effet,
 //     qui est un 1er janvier (contrôlé par check_scenario, J1, tâche 11).
 // Le passage du salaire annuel moyen à 24 ou 23 ans, au 1er septembre 2026 (R. 173-3-2),
-// change le montant, jamais la durée ni la décote : il est sans effet sur P. Aucune
-// monotonie n'est supposée entre janvier et novembre. tests/engine/test_departure.cpp
+// change le montant, jamais la durée ni la décote : il est sans effet sur P.
+//
+// Au régime public, pour les mêmes raisons, et parce que :
+//   - les services, projetés jusqu'à la veille de d, et la bonification pour enfants ne
+//     diminuent pas avec d ;
+//   - la catégorie, active ou sédentaire, est la même toute l'année : elle ne lit que les
+//     services acquis au 31 décembre t ;
+//   - la bascule du 1er septembre 2026 allonge d'un trimestre la durée requise des actifs nés à
+//     partir de 1971, mais aucun n'a alors l'âge d'ouverture (58 ans et 3 mois en 2029).
+// P est vraie dans chaque régime, pas d'un régime à l'autre. Qui atteint deux ans de services
+// dans l'année passe d'un essai au régime général, où ses services sont rétablis, à un essai
+// public, où ses enfants donnent moins de trimestres : le taux plein peut se perdre. Ces
+// personnes sont donc essayées tous les mois, quelle que soit l'issue de décembre. Après le
+// départ, le régime est fixé.
+//
+// Aucune monotonie n'est supposée entre janvier et novembre. tests/engine/test_departure.cpp
 // compare le module à un balayage complet des 12 mois, en 2020, 2026 et 2027, puis sous la
-// réforme de l'âge en 2027 et 2028 ; tests/engine/test_effet_rg.cpp fait de même pour les
-// personnes déjà parties. P reste à vérifier pour l'essai public (tâche 6).
+// réforme de l'âge en 2027 et 2028, personnes qui ont des services publics comprises, et ceux
+// qui atteignent deux ans dans l'année ; tests/engine/test_effet_rg.cpp fait de même pour les
+// personnes déjà parties.
 //
 // Le départ va dans persons::PlannedRetirement (nullopt pour tous les autres), que
 // Transitions lit l'année suivante (ReadsLagged) : c'est un événement daté, en concurrence
@@ -95,16 +125,23 @@
 // ceux qui y ont le droit ouvert. Seule propriété utilisée, là encore par régime :
 //   (O) qui n'a pas le droit ouvert au 1er décembre ne l'a à aucune date antérieure de
 //       l'année.
-// Elle tient pour les mêmes raisons que l'âge dans P ; P elle-même ne sert pas pour le
-// départ, puisque les mois avec décote comptent. Le nombre d'essais est plus grand que pour
-// TauxPlein : une personne qui a ses droits et ne part pas est essayée chaque mois.
+// Elle tient pour les mêmes raisons que l'âge dans P, dans les deux régimes ; P elle-même ne
+// sert pas pour le départ, puisque les mois avec décote comptent. Les deux ans de services
+// atteints dans l'année n'y changent rien, un droit sédentaire s'ouvrant au même âge que celui
+// du régime général ; ces personnes sont pourtant gardées, comme pour TauxPlein. Le nombre
+// d'essais est plus grand que pour TauxPlein : une personne qui a ses droits et ne part pas est
+// essayée chaque mois.
 //
 // === L'effet au régime général, commun aux deux modules ===
 //
 // Personnes examinées : parties avant la fin de t+1 (épisode Retirement, ou départ planifié
 // en (1)), vivantes, sans pension propre du régime général.
-//   - Départ en t+1 sans pension propre d'un régime public de base : effet le jour du départ,
-//     sans essai. La décote que HasardCale a acceptée est donc conservée.
+//   - Départ en t+1 sans droit à pension publique ce jour-là, d'après les services projetés :
+//     effet le jour du départ, sans essai. La décote que HasardCale a acceptée est donc
+//     conservée. Si les faits de t+1 démentent ce droit, dans un sens ou dans l'autre,
+//     LegislationRg suit les faits : sans pension publique, effet au départ (module_rg.hpp).
+//   - Aucune ligne DroitsRg non nulle : jamais d'effet. Un pur fonctionnaire n'a pas de pension
+//     du régime général, même avec des enfants que le régime public ne prend pas (EAD-039).
 //   - Sinon : premier 1er du mois de t+1, au départ ou après, où la liquidation au régime
 //     général est possible et sans décote. Même recherche que TauxPlein (P) ; la projection
 //     de t+1 s'arrête au départ. Rien si l'année n'en a pas : la personne est réexaminée l'année
@@ -133,7 +170,9 @@ namespace microsim {
 using DepartureAccess =
     Access<Reads<persons::Sex, persons::BirthDate, persons::DeathDate, filiations::Parent, filiations::Child,
                  filiations::Upbringing, episodes::Person, episodes::Start, episodes::End, episodes::State,
-                 episodes::Wage, droits_rg::Person, droits_rg::Year, droits_rg::SalairePorteAuCompte,
+                 episodes::Wage, persons::Versant, droits_fp::Person, droits_fp::Year, droits_fp::Traitement,
+                 droits_fp::JoursSedentaires, droits_fp::JoursActifs, droits_fp::Trimestres,
+                 droits_rg::Person, droits_rg::Year, droits_rg::SalairePorteAuCompte,
                  droits_rg::TrimestresCotises, droits_rg::TrimestresAssimiles, pensions::Person, pensions::Regime,
                  pensions::Kind>,
            Writes<persons::PlannedRetirement, persons::PlannedEffetRg>, Appends<LegislationLog>>;

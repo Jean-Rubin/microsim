@@ -102,6 +102,7 @@ std::string_view invariant_name(InvariantId id) noexcept {
         case InvariantId::ReversionWithoutDroit: return "ReversionWithoutDroit";
         case InvariantId::DroitsReversionWithoutPension: return "DroitsReversionWithoutPension";
         case InvariantId::DroitsReversionWithoutMarriage: return "DroitsReversionWithoutMarriage";
+        case InvariantId::DroitsRgWithoutPrivateActivity: return "DroitsRgWithoutPrivateActivity";
         case InvariantId::DroitsReversionDuplicate: return "DroitsReversionDuplicate";
         case InvariantId::DroitsReversionOriginAlive: return "DroitsReversionOriginAlive";
         case InvariantId::DroitsReversionInconsistent: return "DroitsReversionInconsistent";
@@ -131,6 +132,7 @@ std::string_view invariant_name(InvariantId id) noexcept {
         case InvariantId::DroitsFpBeforeReplay: return "DroitsFpBeforeReplay";
         case InvariantId::DroitsFpMissingYear: return "DroitsFpMissingYear";
         case InvariantId::DroitsFpOutsideHistory: return "DroitsFpOutsideHistory";
+        case InvariantId::PensionPubliqueMismatch: return "PensionPubliqueMismatch";
     }
     return {};
 }
@@ -215,6 +217,7 @@ ViolationEntity entity_of(InvariantId id) noexcept {
         case InvariantId::DroitsReversionOriginRef:
         case InvariantId::DroitsReversionWithoutPension:
         case InvariantId::DroitsReversionWithoutMarriage:
+        case InvariantId::DroitsRgWithoutPrivateActivity:
         case InvariantId::DroitsReversionDuplicate:
         case InvariantId::DroitsReversionOriginAlive:
         case InvariantId::DroitsReversionInconsistent:
@@ -238,6 +241,7 @@ ViolationEntity entity_of(InvariantId id) noexcept {
         case InvariantId::DroitsFpInconsistent:
         case InvariantId::DroitsFpBeforeReplay:
         case InvariantId::DroitsFpOutsideHistory:
+        case InvariantId::PensionPubliqueMismatch:
             return ViolationEntity::DroitsFp;
         case InvariantId::AlignmentLogOverlap:
         case InvariantId::AlignmentLogInconsistent:
@@ -1165,6 +1169,9 @@ std::vector<Violation> validate_droits(const Population& pop) {
 
     const auto& dr = pop.table<DroitsRg>();
     const auto dr_year = dr.get<droits_rg::Year>();
+    const auto dr_salaire = dr.get<droits_rg::SalairePorteAuCompte>();
+    const auto dr_cotises = dr.get<droits_rg::TrimestresCotises>();
+    const auto dr_assimiles = dr.get<droits_rg::TrimestresAssimiles>();
     const auto by_person_dr = group_by<droits_rg::Person>(dr, n);
 
     // 1. Lignes de droits = années passées avec au moins un jour qui en donne.
@@ -1214,6 +1221,7 @@ std::vector<Violation> validate_droits(const Population& pop) {
     std::vector<Year> expected;
     std::vector<Year> expected_aa;
     std::vector<Year> expected_fp;
+    std::vector<Year> private_years;  // emploi privé ou chômage indemnisé
     std::vector<std::pair<Year, DroitsRgId>> got;
     std::vector<std::pair<Year, DroitsAgircArrcoId>> got_aa;
     std::vector<std::pair<Year, DroitsFpId>> got_fp;
@@ -1221,6 +1229,7 @@ std::vector<Violation> validate_droits(const Population& pop) {
         expected.clear();
         expected_aa.clear();
         expected_fp.clear();
+        private_years.clear();
         bool last_job_private = false;
         for (const EpisodeId ep : by_person_ep[p]) {
             const EpisodeState state = ep_state[ep];
@@ -1232,6 +1241,9 @@ std::vector<Violation> validate_droits(const Population& pop) {
             }
             if (state == EpisodeState::EmploymentFpSedentaire || state == EpisodeState::EmploymentFpActive) {
                 add_years_of(ep, expected_fp);
+            }
+            if (state == EpisodeState::EmploymentPrivate || state == EpisodeState::UnemploymentCompensated) {
+                add_years_of(ep, private_years);
             }
             if (last_job_private &&
                 (state == EpisodeState::EmploymentPrivate || state == EpisodeState::UnemploymentCompensated)) {
@@ -1251,6 +1263,18 @@ std::vector<Violation> validate_droits(const Population& pop) {
             got_fp.emplace_back(fp_year[d], d);
         }
         compare_years(p, expected, got, InvariantId::DroitsRgMissingYear, InvariantId::DroitsRgOutsideHistory);
+        // `got` vient d'être trié.
+        std::ranges::sort(private_years);
+        std::size_t k = 0;
+        for (const auto& [y, d] : got) {
+            while (k < private_years.size() && private_years[k] < y) {
+                ++k;
+            }
+            const bool nulle = dr_salaire[d] == Cents{0} && dr_cotises[d] + dr_assimiles[d] == Trimestres{0};
+            if (!nulle && (k == private_years.size() || private_years[k] != y)) {
+                out.push_back(Violation{InvariantId::DroitsRgWithoutPrivateActivity, d});
+            }
+        }
         compare_years(p, expected_aa, got_aa, InvariantId::DroitsAgircArrcoMissingYear,
                       InvariantId::DroitsAgircArrcoOutsideHistory);
         compare_years(p, expected_fp, got_fp, InvariantId::DroitsFpMissingYear, InvariantId::DroitsFpOutsideHistory);
@@ -1290,6 +1314,17 @@ std::vector<Violation> validate_droits(const Population& pop) {
         });
         if (!found) {
             out.push_back(Violation{InvariantId::PensionWithoutRetirement, r});
+        }
+        if (is_public_base(pn_regime[r])) {
+            const PersonId p = pn_person[r];
+            const std::optional<VersantFp> versant = pop.get<persons::Versant>()[p];
+            const bool apres_depart = std::ranges::any_of(by_person_ep[p], [&](EpisodeId ep) {
+                return ep_state[ep] == EpisodeState::Retirement && ep_start[ep] < pn_start[r];
+            });
+            if (by_person_fp[p].empty() || apres_depart || !versant ||
+                (pn_regime[r] == Regime::Sre) != (*versant == VersantFp::Etat)) {
+                out.push_back(Violation{InvariantId::PensionPubliqueMismatch, r});
+            }
         }
     }
 

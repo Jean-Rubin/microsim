@@ -5,12 +5,14 @@
 namespace microsim::legislation {
 
 EntreeAcquisitionRg entree_acquisition_rg(const BilanAnnuel& b, double indice_salaire) noexcept {
-    // EAD-016 : salariés du privé et agents publics, sédentaires ou actifs,
-    // valident tous au régime général en J1.
-    const Cents base = b.salaire_de(Emploi::Prive) + b.salaire_de(Emploi::FpSedentaire) +
-                       b.salaire_de(Emploi::FpActive);
-    return EntreeAcquisitionRg{macro::en_euros_courants(base, indice_salaire),
+    return EntreeAcquisitionRg{macro::en_euros_courants(b.salaire_de(Emploi::Prive), indice_salaire),
                                b.jours_en(EpisodeState::UnemploymentCompensated)};
+}
+
+Cents revenus_d_activite(const BilanAnnuel& b, double indice_salaire) noexcept {
+    return macro::en_euros_courants(
+        b.salaire_de(Emploi::Prive) + b.salaire_de(Emploi::FpSedentaire) + b.salaire_de(Emploi::FpActive),
+        indice_salaire);
 }
 
 Fenetre fenetre_acquisition(Year annee, const std::optional<Date>& cloture) noexcept {

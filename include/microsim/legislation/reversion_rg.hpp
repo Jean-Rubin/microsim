@@ -21,11 +21,18 @@
 //
 // Quand un bénéficiaire a plusieurs réversions, elles se calculent ensemble à chaque
 // date. Règles que les textes lus ne fixent pas : EAD-028 et EAD-029.
+//
+// Services publics (J4, tâche 6) : la carrière d'un défunt est sa carrière effective
+// (carriere_effective.hpp). Qui n'a que des services publics est assuré au régime général
+// si ces services y sont rétablis, faute de deux ans ; sinon, il n'y laisse aucun droit. La
+// réversion publique viendra avec la tâche 9, et les pensions publiques dans les ressources
+// avec la tâche 10 : d'ici là, elles n'y comptent pas.
 
 #include "microsim/engine/bilan.hpp"
 #include "microsim/legislation/adaptation_rg.hpp"
 #include "microsim/legislation/agirc_arrco.hpp"
 #include "microsim/legislation/backend.hpp"
+#include "microsim/legislation/carriere_effective.hpp"
 #include "microsim/legislation/lots_rg.hpp"
 #include "microsim/population/enums.hpp"
 #include "microsim/population/schema.hpp"
@@ -123,13 +130,14 @@ struct FaitsReversion {
     /// Carrières ; seules lues : celles des bénéficiaires et des défunts, dossiers à ouvrir compris.
     const GroupIndex<PersonId, DroitsRgId>& droits_de;
     const FamillesRg& familles;
+    ServicesPublics publics;  ///< mêmes personnes que `droits_de`
 };
 
 using EchecsReversion = std::vector<LegislationFailure>;
 
 /// Ajoute à `dossiers` ceux que font naître les décès de t : un par personne qui a été
 /// mariée au défunt et qui vit encore le premier jour du mois suivant, si le défunt
-/// était assuré (une pension, ou au moins un trimestre). `retenus` limite les
+/// était assuré (une pension, au moins un trimestre, ou des services à rétablir). `retenus` limite les
 /// bénéficiaires (indexé par personne) ; vide : tous.
 /// `propres` : droits propres pris jusqu'à la fin de t, aux montants de t.
 [[nodiscard]] EchecsReversion ouvrir_dossiers(const ContexteRg& ctx, const FaitsReversion& faits,

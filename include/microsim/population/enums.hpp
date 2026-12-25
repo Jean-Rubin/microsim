@@ -148,6 +148,7 @@ enum class LegislationCall : std::uint8_t {
     ReversionAgircArrco = 10,
     Aspa = 11,
     AcquisitionFp = 12,  // services de la fonction publique (J4)
+    LiquidationFp = 13,  // pension de la fonction publique, droit et montant (J4, tâche 6)
 };
 
 /// Issue de l'alignement d'une cellule (engine/alignment.hpp).

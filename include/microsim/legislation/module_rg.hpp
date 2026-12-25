@@ -6,20 +6,26 @@
 //      jour hors retraite dans l'année (validate_droits), calculée sur son bilan
 //      de l'année civile (engine/bilan.hpp) converti par la couche d'adaptation.
 //      L'année de l'effet de la pension, le compte est arrêté au trimestre civil
-//      (fenetre_acquisition), comme l'année du décès d'une personne sans pension.
+//      (fenetre_acquisition), comme l'année du décès d'une personne sans pension. L'emploi
+//      public n'y compte pas : une année de fonctionnaire donne une ligne nulle.
 //      Puis les points Agirc-Arrco de t : une ligne DroitsAgircArrco par personne qui a
 //      eu un emploi privé, ou un chômage indemnisé après un tel emploi (agirc_arrco.hpp).
 //      Puis les services publics de t : une ligne DroitsFp par personne qui a eu un emploi
-//      public ; la première fixe son versant (fonction_publique.hpp). Rien ne les liquide
-//      encore : l'emploi public compte au régime général jusqu'à la tâche 6 de J4 ;
-//   2. liquidation des pensions qui prennent effet en t, à la date planifiée à la fin de
-//      t − 1 (persons::PlannedEffetRg, engine/departure.hpp) : le jour du départ, ou plus
-//      tard. Un décès survenu entre-temps l'empêche. Elle porte sur toutes les lignes
-//      DroitsRg de la personne (celle de t, ajoutée en 1, comprise) et les trimestres de ses
-//      enfants (DroitsEnfants, un appel par enfant) ; une ligne Pensions (RG,
-//      droit propre, Start = date d'effet). Puis, à la même date, la pension
-//      Agirc-Arrco de qui a des points : une autre ligne Pensions ; enfin le minimum
-//      contributif, ajouté à la pension du régime général (droits_propres.hpp) ;
+//      public ; la première fixe son versant (fonction_publique.hpp) ;
+//   2. liquidation des pensions qui prennent effet en t (droits_propres.hpp) :
+//      - pension publique (SRE ou CNRACL selon le versant) de qui part en t avec un droit
+//        ouvert par ses services, le jour du départ. Le droit se vérifie sur les faits de t,
+//        avant 1, puisqu'il décide de l'arrêt du compte au régime général ;
+//      - régime général, à la date planifiée à la fin de t − 1 (persons::PlannedEffetRg,
+//        engine/departure.hpp), le jour du départ ou plus tard. Un décès survenu entre-temps
+//        l'empêche. Qui part en t sans droit à pension publique la reçoit ce jour-là, même si
+//        le module de départ attendait ce droit : une transition de t a pu le lui faire
+//        perdre. Elle porte sur toutes les lignes DroitsRg de la personne (celle de t,
+//        ajoutée en 1, comprise), ses services publics et les trimestres de ses enfants
+//        (DroitsEnfants, un appel par enfant). Puis, à la même date, la pension Agirc-Arrco de
+//        qui a des points ; enfin le minimum contributif, ajouté à la pension du régime
+//        général.
+//      Une ligne Pensions par régime (droit propre, Start = date d'effet) ;
 //   3. réversion (reversion_rg.hpp) : droits nés des décès de t, ouvertures et réexamens
 //      de l'année, puis montants au 1er janvier t+1. Elle précède 4, parce que les
 //      ressources du bénéficiaire et la pension du défunt se lisent aux montants de t.
@@ -60,7 +66,9 @@ struct LegislationRg {
                                 unions::PartnerB, unions::Start, unions::End, unions::MarriageDate,
                                 droits_reversion::Person, droits_reversion::Origin,
                                 droits_agirc_arrco::Person, droits_agirc_arrco::PointsTranche1,
-                                droits_agirc_arrco::PointsTranche2, pensions::Points, pensions::Coefficient,
+                                droits_agirc_arrco::PointsTranche2, droits_fp::Person, droits_fp::Year,
+                                droits_fp::Traitement, droits_fp::JoursSedentaires, droits_fp::JoursActifs,
+                                droits_fp::Trimestres, pensions::Points, pensions::Coefficient,
                                 pensions::PointsMajoration>,
                           ReadsLagged<persons::PlannedEffetRg>,
                           Writes<persons::Versant, pensions::MonthlyAmount, pensions::BaseAmount,

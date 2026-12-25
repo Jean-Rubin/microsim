@@ -121,6 +121,15 @@ BatchResult LotEnfantsRg::executer(const ContexteRg& ctx) {
 
 // --- Liquidation ---------------------------------------------------------------
 
+void LignesCarriere::agrandir() {
+    const std::size_t taille = std::max<std::size_t>(1024, 2 * annee_.size());
+    annee_.resize(taille);
+    spc_.resize(taille);
+    cotises_.resize(taille);
+    assimiles_.resize(taille);
+    autres_regimes_.resize(taille);
+}
+
 void LotLiquidationRg::clear() noexcept {
     person_.clear();
     naissance_.clear();
@@ -131,11 +140,7 @@ void LotLiquidationRg::clear() noexcept {
     enfants_autres_regimes_.clear();
     deces_.clear();
     offsets_.assign(1, 0);
-    annee_.clear();
-    spc_.clear();
-    cotises_.clear();
-    assimiles_.clear();
-    autres_regimes_.clear();
+    lignes_.clear();
 }
 
 void LotLiquidationRg::ouvrir(PersonId p, Date naissance, Date effet, const MajorationsEnfantsRg& enfants,
@@ -150,15 +155,6 @@ void LotLiquidationRg::ouvrir(PersonId p, Date naissance, Date effet, const Majo
     deces_.push_back(deces);
 }
 
-void LotLiquidationRg::ligne(Year annee, Cents spc, Trimestres cotises, Trimestres assimiles,
-                             Trimestres autres_regimes) {
-    annee_.push_back(annee);
-    spc_.push_back(spc);
-    cotises_.push_back(cotises);
-    assimiles_.push_back(assimiles);
-    autres_regimes_.push_back(autres_regimes);
-}
-
 void LotLiquidationRg::carriere(const DroitsRgColumns& cols, std::span<const DroitsRgId> rows) {
     for (const DroitsRgId r : rows) {
         ligne(cols.annee[r], cols.salaire_porte_au_compte[r], cols.trimestres_cotises[r],
@@ -167,7 +163,7 @@ void LotLiquidationRg::carriere(const DroitsRgColumns& cols, std::span<const Dro
 }
 
 void LotLiquidationRg::fermer() {
-    offsets_.push_back(static_cast<std::uint32_t>(annee_.size()));
+    offsets_.push_back(static_cast<std::uint32_t>(lignes_.size()));
 }
 
 BatchResult LotLiquidationRg::executer(const ContexteRg& ctx) {
@@ -189,21 +185,13 @@ BatchResult LotLiquidationRg::executer(const ContexteRg& ctx) {
         return {};
     }
 
-    // Offsets de chaque tranche ramenés à 0 (CarriereRg), calculés avant la
-    // région parallèle : la tranche c, lignes [debut, fin), occupe
-    // offsets_tranches_[debut + c, fin + c].
+    // Calculés avant la région parallèle.
     const std::size_t taille = kTrancheLiquidation;
-    offsets_tranches_.clear();
-    for (std::size_t debut = 0; debut < n; debut += taille) {
-        const std::size_t fin = std::min(n, debut + taille);
-        for (std::size_t j = debut; j <= fin; ++j) {
-            offsets_tranches_.push_back(offsets_[j] - offsets_[debut]);
-        }
-    }
+    offsets_par_tranche(offsets_, taille, offsets_tranches_);
 
     const LiquidationRgIn in{person_, naissance_, effet_, trimestres_enfants_, nombre_enfants_, enfants_eus_,
                              enfants_autres_regimes_, deces_,
-                             CarriereRg{offsets_, annee_, spc_, cotises_, assimiles_, autres_regimes_}};
+                             lignes_.vue(offsets_, 0, lignes_.size())};
     const LiquidationRgOut out{statut_, ouverture_, duree_requise_, duree_assurance_, duree_tous_regimes_,
                                sam_,    decote_,    surcote_,       taux_,            pension_,
                                base_,   montant_surcote_, base_taux_plein_};
@@ -212,17 +200,12 @@ BatchResult LotLiquidationRg::executer(const ContexteRg& ctx) {
         const std::size_t m = fin - debut;
         const std::size_t premiere = in.carriere.offsets[debut];
         const std::size_t lignes = in.carriere.offsets[fin] - premiere;
-        const CarriereRg& c = in.carriere;
         const LiquidationRgIn tr_in{
             in.person.subspan(debut, m), in.date_naissance.subspan(debut, m), in.date_effet.subspan(debut, m),
             in.trimestres_enfants.subspan(debut, m), in.nombre_enfants_majoration.subspan(debut, m),
             in.nombre_enfants_eus.subspan(debut, m), in.majorations_enfants_autres_regimes.subspan(debut, m),
             in.date_deces.subspan(debut, m),
-            CarriereRg{offsets_tranches.subspan(debut + debut / taille, m + 1), c.annee.subspan(premiere, lignes),
-                       c.salaire_porte_au_compte.subspan(premiere, lignes),
-                       c.trimestres_cotises.subspan(premiere, lignes),
-                       c.trimestres_assimiles.subspan(premiere, lignes),
-                       c.trimestres_autres_regimes.subspan(premiere, lignes)}};
+            lignes_.vue(offsets_tranches.subspan(debut + debut / taille, m + 1), premiere, lignes)};
         const LiquidationRgOut tr_out{out.statut.subspan(debut, m),
                                       out.date_ouverture_droits.subspan(debut, m),
                                       out.duree_requise.subspan(debut, m),

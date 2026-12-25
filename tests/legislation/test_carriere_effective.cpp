@@ -449,6 +449,15 @@ TEMPLATE_TEST_CASE("carrière effective : enfants d'une polypensionnée (P11)", 
 
     const Resultat a = liquide(backend, d, apres_depart, naissance, date(2030, 1, 1), en_2000);
     CHECK(a.enfants == MajorationsEnfantsRg{Trimestres{8}, NombreEnfants{1}, NombreEnfants{2}, Trimestres{2}});
+
+    // Majoration publique : enfants nés avant l'effet public, pas ce jour-là (EAD-043).
+    for (const auto& [jour, eleves] : {std::pair{date(2028, 5, 10), 1}, std::pair{date(2028, 5, 11), 2}}) {
+        LotCarrieresRg carriere{d.familles, d.dr};
+        carriere.ouvrir(apres_depart, jour, d.rg_de(apres_depart));
+        carriere.services(date(2000, 1, 1), jour, d.fp, d.fp_de(apres_depart));
+        REQUIRE(carriere.executer(contexte(backend)).has_value());
+        CHECK(carriere.faits_publics(0).eleves == NombreEnfants{eleves});
+    }
 }
 
 TEST_CASE("carrière effective : début des services publics", "[fast][legislation]") {
@@ -474,7 +483,7 @@ TEST_CASE("carrière effective : sans service public, aucun appel de plus", "[fa
     const PersonId p = personne(pop, date(1964, 3, 15));
     prive(pop, p, 1990, 1991);
     enfant(pop, p, date(1995, 5, 10));
-    // Ses services existent, mais l'appelant ne les donne pas (jusqu'à la tâche 6).
+    // Ses services existent, mais l'appelant ne les donne pas.
     publique(pop, p, 1992, 2000, 365, 4);
     const Droits d{std::move(pop)};
     LotCarrieresRg carrieres{d.familles, d.dr};

@@ -278,7 +278,8 @@ TEST_CASE("fonction publique : rejeu de carrières construites à la main", "[fa
         CHECK(describe(validate_droits(r)) == describe({}));
         CHECK(audit_legislation(r, ctx).empty());
         CHECK(r.size<LegislationLog>() == 0);
-        // Enregistrés, pas liquidés : le départ de q ne donne qu'une pension du régime général.
+        // q part avec 608 jours de services, moins de deux ans : ils sont rétablis au régime
+        // général, qui verse la seule pension.
         REQUIRE(r.size<Pensions>() == 1);
         CHECK(r.get<pensions::Regime>()[PensionId{0}] == Regime::Rg);
     }
@@ -327,7 +328,7 @@ TEST_CASE("fonction publique : simulation auditée chaque année, versants commu
     reforme.decalage_age_ouverture_droits = std::chrono::months{12};
     reforme.decalage_aod_effet_a_partir_du = date(2021, 1, 1);
     const TestLegislation recul{reforme};
-    const Population initiale = replayed_population(kSeed, 150);
+    const Population initiale = replayed_population(kSeed, 400);
     REQUIRE(initiale.size<DroitsFp>() > 0);
     const EngineParams params{};
 

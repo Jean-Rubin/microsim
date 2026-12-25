@@ -15,6 +15,8 @@
 
 #include "microsim/table/table.hpp"
 
+#include <algorithm>
+#include <array>
 #include <cassert>
 #include <concepts>
 #include <cstddef>
@@ -106,25 +108,34 @@ public:
         const std::size_t n_keys = retenues.size();
         GroupIndex index;
         index.offsets_.assign(n_keys + 1, 0);
-        const auto garde = [&](KeyId k) {
-            return k.is_valid() && k.value() < n_keys && retenues[k.value()] != 0;
-        };
-        for (const KeyId k : keys) {
-            if (garde(k)) {
-                ++index.offsets_[k.value() + 1];
+        // Les lignes retenues sont d'abord relevées par petits blocs, sans branchement : les clés
+        // se suivent sans ordre, et une ligne sur quelques-unes est gardée. Une clé invalide ou
+        // hors bornes tombe sur la case de plus, qui n'est jamais retenue.
+        retenues.push_back(0);
+        const auto pour_chaque_ligne = [&](auto&& f) {
+            constexpr std::size_t kBloc = 1024;
+            std::array<RowId, kBloc> lignes;
+            for (std::size_t debut = 0; debut < keys.size(); debut += kBloc) {
+                const std::size_t fin = std::min(debut + kBloc, keys.size());
+                std::size_t m = 0;
+                for (std::size_t r = debut; r < fin; ++r) {
+                    const RowId row{static_cast<typename RowId::rep>(r)};
+                    lignes[m] = row;
+                    m += retenues[std::min<std::size_t>(keys[row].value(), n_keys)] != 0 ? 1U : 0U;
+                }
+                for (const RowId row : std::span{lignes}.first(m)) {
+                    f(row, keys[row].value());
+                }
             }
-        }
+        };
+        pour_chaque_ligne([&](RowId, std::size_t k) { ++index.offsets_[k + 1]; });
         for (std::size_t k = 0; k < n_keys; ++k) {
             index.offsets_[k + 1] += index.offsets_[k];
         }
         index.rows_.resize(index.offsets_[n_keys]);
         std::vector<std::size_t> cursor(index.offsets_.begin(), index.offsets_.end() - 1);
-        for (std::size_t r = 0; r < keys.size(); ++r) {
-            const RowId row{static_cast<typename RowId::rep>(r)};
-            if (const KeyId k = keys[row]; garde(k)) {
-                index.rows_[cursor[k.value()]++] = row;
-            }
-        }
+        pour_chaque_ligne([&](RowId row, std::size_t k) { index.rows_[cursor[k]++] = row; });
+        retenues.pop_back();
         index.retenues_ = std::move(retenues);
         return index;
     }

@@ -18,8 +18,8 @@
 // L'année du départ compte jusqu'à la veille de la date d'effet, et celle du décès jusqu'au
 // décès, comme pour les points Agirc-Arrco : le bilan de l'année civile suffit.
 //
-// Ces droits sont enregistrés, et pas encore liquidés : jusqu'à la tâche 6 de J4, l'emploi
-// public compte aussi au régime général (EAD-016), qui sert seul une pension.
+// La pension qu'ils ouvrent est dans pension_publique.hpp ; leur retour au régime général, en
+// dessous de deux ans, dans carriere_effective.hpp.
 
 #include "microsim/engine/bilan.hpp"
 #include "microsim/legislation/baremes_fp.hpp"
@@ -37,6 +37,14 @@ namespace microsim::legislation {
 /// Une ligne DroitsFp existe pour l'année si elle contient au moins un jour d'emploi public
 /// (validate_droits). `b` : bilan de l'année civile.
 [[nodiscard]] bool acquiert_fonction_publique(const BilanAnnuel& b) noexcept;
+
+/// Jours d'emploi public d'un bilan, sédentaires et actifs.
+[[nodiscard]] Jours jours_publics(const BilanAnnuel& b) noexcept;
+
+/// Régime qui sert la pension des fonctionnaires d'un versant.
+[[nodiscard]] constexpr Regime regime_du_versant(VersantFp versant) noexcept {
+    return versant == VersantFp::Etat ? Regime::Sre : Regime::Cnracl;
+}
 
 /// Versant d'une personne : fonction pure de la graine, de la réplication et de la personne,
 /// tirée sur son propre flux (StreamId::VersantFp). Il ne dépend ni de l'année du premier

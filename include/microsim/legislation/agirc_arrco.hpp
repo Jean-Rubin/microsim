@@ -6,8 +6,8 @@
 //
 // Du constat du moteur (bilan annuel, chômage indemnisé) aux entrées de
 // AcquisitionPoints (legislation/agirc_arrco/aa_acquisition.catala_fr) :
-//   - seul l'emploi privé donne des points ; l'emploi public n'en donne pas, bien
-//     qu'il valide encore au régime général (EAD-016) ;
+//   - seul l'emploi privé donne des points ; l'emploi public n'en donne pas, même
+//     quand ses services sont rétablis au régime général (EAD-016) ;
 //   - le salaire est transmis sans plafond : c'est la règle qui le répartit entre les
 //     tranches, d'après les jours d'emploi de l'année ;
 //   - le chômage indemnisé compte s'il suit un emploi privé, sur le salaire de cet

@@ -17,6 +17,7 @@ add_executable(microsim_tests
   legislation/test_baremes_fp.cpp
   legislation/test_fonction_publique.cpp
   legislation/test_liquidation_fp.cpp
+  legislation/test_pension_publique.cpp
   legislation/test_reversion.cpp
   legislation/test_aspa.cpp
   legislation/test_aspa_simulation.cpp
@@ -24,6 +25,7 @@ add_executable(microsim_tests
   legislation/test_reversion_simulation.cpp
   legislation/test_native_bound.cpp
   legislation/test_native_backend.cpp
+  legislation/test_native_liquidation_fp.cpp
   legislation/test_enfants_rg.cpp
   legislation/test_carriere_effective.cpp
   legislation/test_lots_rg.cpp

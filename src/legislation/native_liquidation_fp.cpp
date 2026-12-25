@@ -1,0 +1,259 @@
+// Liquidation native de la pension publique (J4, tâche 6 ; SPEC.md § 7.3).
+//
+// Réécriture, règle par règle, de legislation/fonction_publique/fp_liquidation.catala_fr. Les
+// articles cités, les écarts au droit et les cas types sont dans ce fichier : c'est la source
+// du droit. Ce code doit en donner exactement les sorties et les échecs
+// (tests/legislation/test_native_liquidation_fp.cpp).
+//
+// Arithmétique : Catala calcule en rationnels. Ici, chaque montant mensuel est un seul quotient
+// de deux entiers de 128 bits, arrondi une fois au centime. Avec T le traitement de la dernière
+// année en centimes, J ses jours, j ceux de services, c le coefficient de revalorisation en
+// millièmes, d la durée requise et b le pourcentage de liquidation × 100 × d :
+//   traitement annuel         = T × J × c / (1 000 × j)
+//   pension sans décote       = traitement annuel × b / (100 × d)
+//
+// Une ligne hors du domaine ordinaire (entrées négatives ou démesurées, durée requise nulle,
+// effet hors du 1er du mois, barème manquant) est confiée à Catala, qui la calcule en
+// précision arbitraire ou en rend l'échec.
+
+#include "microsim/legislation/native_backend.hpp"
+
+#include "arithmetique_native.hpp"
+#include "baremes_liquidation_fp.hpp"
+#include "batch_checks.hpp"
+
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
+#include <cstdlib>
+#include <optional>
+#include <vector>
+
+namespace microsim::legislation {
+namespace {
+
+using detail::i128;
+
+// Variables `contexte` de LiquidationFp qu'aucun levier ne vise : valeurs par défaut du code
+// Catala. Taux en 1e-5.
+constexpr Jours kJoursActifsMinimum{6'209};
+constexpr std::int64_t kPourcentageMaximum = 75;
+constexpr std::int64_t kPourcentageMaximumAvecBonifications = 80;
+constexpr std::int64_t kMinoration = 1'250;
+constexpr std::int64_t kDecoteMaximum = 20;
+constexpr std::int64_t kMajoration = 1'250;
+constexpr std::int64_t kAgeSurcoteParentaleMois = 63 * 12;
+constexpr std::int64_t kAnticipationSurcoteParentaleMois = 12;
+constexpr std::int64_t kTrimestresParAnnee = 4;
+constexpr std::int64_t kEnfantsMajoration = 3;
+constexpr std::int64_t kMajorationEnfants = 10'000;
+constexpr std::int64_t kMajorationEnfantSuivant = 5'000;
+
+constexpr i128 k1e5 = 100'000;
+
+struct Leviers {
+    std::int64_t decalage_aod_mois;
+    Date decalage_aod_nes_a_partir_du;
+    Date decalage_aod_effet_a_partir_du;
+    std::int64_t decalage_duree_requise;
+};
+
+Leviers leviers(const ReformeRg& r) {
+    return {r.decalage_age_ouverture_droits.value_or(std::chrono::months{0}).count(),
+            r.decalage_aod_nes_a_partir_du.value_or(detail::jour(1800, 1, 1)),
+            r.decalage_aod_effet_a_partir_du.value_or(detail::jour(1800, 1, 1)),
+            r.decalage_duree_requise.value_or(Trimestres{0}).value()};
+}
+
+/// Domaine où aucun calcul de cette unité ne dépasse 128 bits : les plus grands facteurs sont
+/// 1e13 centimes × 366 × 1e5 × 8e4 × 1,4e6 × 6e5, soit 2,5e37.
+constexpr std::int64_t kTrimestresMax = 1'000;
+constexpr bool petit(std::int64_t v, std::int64_t max) { return v >= 0 && v <= max; }
+
+/// LiquidationFp sur la ligne i ; faux si la ligne revient à Catala.
+bool liquider(const LiquidationFpIn& in, std::size_t i, const BaremesRg& baremes, const Leviers& lv,
+              const LiquidationFpOut& out) {
+    const Date naissance = in.date_naissance[i];
+    const Date effet = in.date_effet[i];
+    const auto b = detail::baremes_liquidation_fp(baremes, in, i);
+    if (!b || std::chrono::year_month_day{effet}.day() != std::chrono::day{1}) {
+        return false;
+    }
+    const std::int64_t bonification = in.trimestres_bonification[i].value();
+    const std::int64_t majoration = in.trimestres_majoration[i].value();
+    const std::int64_t enfants_rg = in.trimestres_enfants_rg[i].value();
+    const std::int64_t eleves = in.nombre_enfants_eleves[i].value();
+    const std::int64_t traitement = in.traitement_derniere_annee[i].value();
+    const std::int64_t jours_derniere = in.jours_derniere_annee[i].value();
+    const std::int64_t jours = in.jours_services[i].value();
+    if (!petit(bonification, kTrimestresMax) || !petit(majoration, kTrimestresMax) ||
+        !petit(enfants_rg, kTrimestresMax) || !petit(eleves, 100) || !petit(traitement, 10'000'000'000'000) ||
+        jours_derniere < 1 || jours_derniere > b->jours_de_la_derniere_annee || !petit(jours, 80'000) ||
+        !petit(b->revalorisation.value(), 100'000)) {
+        return false;
+    }
+
+    // Catégorie, âge d'ouverture et durée requise.
+    const bool actif = in.jours_services_actifs[i] >= kJoursActifsMinimum;
+    const ParametresFp& p = actif ? b->actif : b->sedentaire;
+    const std::int64_t requise = p.duree_requise.value() + lv.decalage_duree_requise;
+    if (requise < 1 || requise > kTrimestresMax || std::abs(lv.decalage_aod_mois) > 1'200) {
+        return false;
+    }
+    const std::int64_t decalage =
+        naissance >= lv.decalage_aod_nes_a_partir_du && effet >= lv.decalage_aod_effet_a_partir_du
+            ? lv.decalage_aod_mois
+            : 0;
+    const Date ouverture = detail::ajoute_mois(naissance, p.age_ouverture.count() + decalage);
+    const bool ouvert = effet >= ouverture;
+
+    // Trimestres liquidables : seize pour 1 461 jours, au plus proche (jamais d'égalité).
+    const std::int64_t services = (2 * 16 * jours + 1'461) / (2 * 1'461);
+
+    // Durée d'assurance, année par année, tous régimes.
+    const CarriereRg& c = in.carriere;
+    const std::size_t first = c.offsets[i];
+    const std::size_t last = c.offsets[i + 1];
+    std::int64_t duree = bonification + majoration + enfants_rg;
+    for (std::size_t k = first; k < last; ++k) {
+        const std::int64_t s = c.trimestres_autres_regimes[k].value();
+        const std::int64_t cotises = c.trimestres_cotises[k].value();
+        const std::int64_t assimiles = c.trimestres_assimiles[k].value();
+        if (!petit(s, kTrimestresMax) || !petit(cotises, kTrimestresMax) || !petit(assimiles, kTrimestresMax)) {
+            return false;
+        }
+        duree += std::min(kTrimestresParAnnee, s + cotises + assimiles);
+    }
+
+    // Décote.
+    std::int64_t decote = 0;
+    const Date annulation = detail::ajoute_mois(naissance, p.age_annulation_decote.count());
+    if (duree < requise && effet < annulation) {
+        decote = std::min({kDecoteMaximum, requise - duree, detail::trimestres_jusqu_a(effet, annulation)});
+    }
+
+    // Surcote, et surcote parentale.
+    std::int64_t surcote = 0;
+    if (ouvert && duree > requise) {
+        const std::int64_t age_legal = b->sedentaire.age_ouverture.count() + decalage;
+        Date debut = detail::ajoute_mois(naissance, p.age_surcote.count() + decalage);
+        if (age_legal >= kAgeSurcoteParentaleMois && bonification + majoration + enfants_rg >= 1) {
+            debut = std::min(debut, detail::ajoute_mois(naissance, age_legal - kAnticipationSurcoteParentaleMois));
+        }
+        const Year premiere = std::chrono::year_month_day{debut}.year();
+        for (std::size_t k = first; k < last; ++k) {
+            if (c.annee[k] >= premiere) {  // avant, aucun trimestre civil ne suit `debut`
+                surcote += std::min<std::int64_t>(c.trimestres_autres_regimes[k].value() + c.trimestres_cotises[k].value(),
+                                                  detail::trimestres_civils_entiers(c.annee[k], debut, effet));
+            }
+        }
+        surcote = std::min(surcote, duree - requise);
+    }
+
+    // Montants.
+    i128 pension = 0;
+    i128 base = 0;
+    i128 montant_surcote = 0;
+    i128 sans_decote = 0;
+    if (ouvert) {
+        const std::int64_t pourcentage =
+            std::min(kPourcentageMaximumAvecBonifications * requise,
+                     std::min(kPourcentageMaximum * requise, kPourcentageMaximum * services) +
+                         kPourcentageMaximum * bonification);
+        // Traitement mensuel, en centimes : t / dt.
+        const i128 t = i128{traitement} * b->jours_de_la_derniere_annee * b->revalorisation.value();
+        const i128 dt = i128{12 * 1'000} * jours_derniere;
+        const i128 num = t * pourcentage;
+        const i128 den = dt * 100 * requise;
+        sans_decote = detail::arrondi(num, den);
+        const i128 minoree = k1e5 - kMinoration * decote;
+        const i128 part_surcote = kMajoration * surcote;
+        const i128 somme = minoree + part_surcote;
+        const i128 majoree =
+            k1e5 + (eleves >= kEnfantsMajoration
+                        ? kMajorationEnfants + kMajorationEnfantSuivant * (eleves - kEnfantsMajoration)
+                        : 0);
+        // Pension majorée au-dessus du traitement : les trois parties sont réduites d'autant.
+        const i128 produit = pourcentage * somme * majoree;
+        if (majoree > k1e5 && produit > 100 * requise * k1e5 * k1e5) {
+            pension = detail::arrondi(t, dt);
+            base = detail::arrondi(t * minoree * k1e5, dt * somme * majoree);
+            montant_surcote = detail::arrondi(t * part_surcote * k1e5, dt * somme * majoree);
+        } else {
+            pension = detail::arrondi(num * somme * majoree, den * k1e5 * k1e5);
+            base = detail::arrondi(num * minoree, den * k1e5);
+            montant_surcote = detail::arrondi(num * part_surcote, den * k1e5);
+        }
+    }
+    out.statut[i] = ouvert ? StatutLiquidation::Liquidee : StatutLiquidation::DroitNonOuvert;
+    out.date_ouverture_droits[i] = ouverture;
+    out.duree_requise[i] = Trimestres{static_cast<Trimestres::rep>(requise)};
+    out.trimestres_liquidables[i] = Trimestres{static_cast<Trimestres::rep>(services + bonification)};
+    out.duree_assurance[i] = Trimestres{static_cast<Trimestres::rep>(duree)};
+    out.trimestres_decote[i] = Trimestres{static_cast<Trimestres::rep>(decote)};
+    out.trimestres_surcote[i] = Trimestres{static_cast<Trimestres::rep>(surcote)};
+    out.pension_mensuelle[i] = Cents{static_cast<Cents::rep>(pension)};
+    out.pension_base[i] = Cents{static_cast<Cents::rep>(base)};
+    out.montant_surcote[i] = Cents{static_cast<Cents::rep>(montant_surcote)};
+    out.pension_base_sans_decote[i] = Cents{static_cast<Cents::rep>(sans_decote)};
+    return true;
+}
+
+}  // namespace
+
+BatchResult NativeBackend::liquidation_fp(const LiquidationFpIn& in, const LiquidationFpOut& out) const {
+    if (!detail::liquidation_fp_valide(in, out)) {
+        return detail::whole_batch_failure(LegislationError::SizeMismatch, in.person);
+    }
+    const Leviers lv = leviers(reforme());
+    std::vector<LegislationFailure> failures;
+    for (std::size_t i = 0; i < in.person.size(); ++i) {
+        if (liquider(in, i, baremes(), lv, out)) {
+            continue;
+        }
+        // Lot d'une ligne, carrière ramenée à ses propres lignes.
+        const CarriereRg& c = in.carriere;
+        const std::size_t first = c.offsets[i];
+        const std::size_t len = c.offsets[i + 1] - first;
+        const std::array<std::uint32_t, 2> offsets{0, static_cast<std::uint32_t>(len)};
+        const LiquidationFpIn un{in.person.subspan(i, 1),
+                                 in.date_naissance.subspan(i, 1),
+                                 in.date_effet.subspan(i, 1),
+                                 in.date_cessation.subspan(i, 1),
+                                 in.jours_services.subspan(i, 1),
+                                 in.jours_services_actifs.subspan(i, 1),
+                                 in.trimestres_bonification.subspan(i, 1),
+                                 in.trimestres_majoration.subspan(i, 1),
+                                 in.trimestres_enfants_rg.subspan(i, 1),
+                                 in.nombre_enfants_eleves.subspan(i, 1),
+                                 in.traitement_derniere_annee.subspan(i, 1),
+                                 in.jours_derniere_annee.subspan(i, 1),
+                                 CarriereRg{offsets, c.annee.subspan(first, len),
+                                            c.salaire_porte_au_compte.subspan(first, len),
+                                            c.trimestres_cotises.subspan(first, len),
+                                            c.trimestres_assimiles.subspan(first, len),
+                                            c.trimestres_autres_regimes.subspan(first, len)}};
+        const LiquidationFpOut un_out{out.statut.subspan(i, 1),
+                                      out.date_ouverture_droits.subspan(i, 1),
+                                      out.duree_requise.subspan(i, 1),
+                                      out.trimestres_liquidables.subspan(i, 1),
+                                      out.duree_assurance.subspan(i, 1),
+                                      out.trimestres_decote.subspan(i, 1),
+                                      out.trimestres_surcote.subspan(i, 1),
+                                      out.pension_mensuelle.subspan(i, 1),
+                                      out.pension_base.subspan(i, 1),
+                                      out.montant_surcote.subspan(i, 1),
+                                      out.pension_base_sans_decote.subspan(i, 1)};
+        if (const BatchResult r = catala_.liquidation_fp(un, un_out); !r) {
+            failures.insert(failures.end(), r.error().begin(), r.error().end());
+        }
+    }
+    if (!failures.empty()) {
+        return std::unexpected(std::move(failures));
+    }
+    return {};
+}
+
+}  // namespace microsim::legislation

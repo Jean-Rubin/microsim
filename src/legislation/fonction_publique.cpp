@@ -12,13 +12,9 @@
 
 namespace microsim::legislation {
 
-namespace {
-
 Jours jours_publics(const BilanAnnuel& b) noexcept {
     return b.jours_en(EpisodeState::EmploymentFpSedentaire) + b.jours_en(EpisodeState::EmploymentFpActive);
 }
-
-}  // namespace
 
 bool acquiert_fonction_publique(const BilanAnnuel& b) noexcept { return jours_publics(b) > Jours{0}; }
 

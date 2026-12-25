@@ -213,13 +213,35 @@ Les tâches 1 et 2 sont indépendantes. 7, 8 et 9 modifient `module_rg.cpp` : l'
     - **Pour la tâche 9** : la réversion d'un agent mort en activité avec moins de 2 ans de services passe par le même rétablissement.
     - **Vérification** : 37 défauts volontaires (21 en Catala, 16 en C++). 35 détectés d'emblée ; un autre (plafond d'une mauvaise année) a demandé un test de plus ; le dernier (sortie anticipée retirée) ne change aucun résultat ni aucun appel. Différentiel exact à 20 000 tirages. dev 353/353, tsan 308/308, release 355/355, Catala 96/96 dans les deux modes ; clang 19 (`release`) : compilation, golden et tests rapides. CI : non lancée.
 
-- [ ] **6. Pension publique** (`legislation/fonction_publique/`)
+- [x] **6. Pension publique** (`legislation/fonction_publique/`)
   - Catala : 75 % du traitement des six derniers mois × services et bonifications / durée requise, 80 % au plus avec les bonifications ; décote et surcote ; bonifications et majoration pour enfants ; sédentaires et actifs. Traitement d'un agent parti avant la retraite revalorisé sur les prix.
   - Précisions de la tâche 2 : durée des actifs par génération, distincte de celle des sédentaires (`fp_ages_durees.csv`) ; surcote d'un actif à partir de l'âge d'ouverture + 5 ans ; majoration de 10 % pour trois enfants, plus 5 % par enfant suivant, pension majorée plafonnée au traitement ; actifs nés avant 1961 au barème de 1961 (EAD-011 à compléter).
   - `src/legislation/catala_fonction_publique.cpp`, `cmake/catala.cmake`, `clerk.toml` ; insertion dans `liquider_droits_propres`.
   - **Bascule** : l'emploi public quitte le compte RG, le départ lit le droit public, la durée tous régimes devient réelle. EAD-012 levé, EAD-016 réduit.
   - Mesurer combien d'anciens actifs passés au privé partent dès l'ouverture du droit public ; inscrire ce comportement au registre.
   - *Fin* : cas types sédentaire, actif, polypensionnés et moins de 2 ans, en Catala et en C++ ; golden régénéré, écart décomposé dans le commit (dates, RG, public) ; simulation < 15 s.
+  - *Notes* (deux commits : la règle, sans effet sur les sorties, puis la bascule) :
+    - **Règle** : `Fp_liquidation`, avec les barèmes de `fp_ages_durees.csv` choisis par l'adaptateur. Trimestres liquidables : somme des jours calendaires × 16 / 1 461, arrondie au plus proche (EAD-041). Une division par 90 donnerait deux trimestres de trop en 32 ans.
+    - **Où va l'emploi public** : `carriere_effective.*` décide du sort de la personne. Dès 730 jours de services, pension publique (`pension_publique.*`) ; en dessous, services rétablis au régime général. Le départ, la liquidation, l'audit, les deux réversions et le rejeu lisent ce même sort. `DroitsRg` ne contient plus que l'emploi privé et le chômage. Test de conservation : chaque jour d'emploi compte dans un seul régime.
+    - **Agirc-Arrco** : aucun point pour l'emploi public, ni pour les services rétablis (la part complémentaire relève de l'Ircantec, absente ; EAD-016).
+    - **Départ** : l'essai public décide dès deux ans de services à la date essayée, l'essai RG sinon (EAD-044). Le résultat est transmis au planificateur, en simulation comme au rejeu. Sans trimestre RG, pas d'attente. Si les faits démentent le droit public planifié, la pension RG prend effet au départ.
+    - **Propriétés P et O** : elles valent régime par régime, pas au passage de l'un à l'autre. Le franchissement des deux ans est donc essayé chaque mois. Les jours projetés comptent comme sédentaires pour les dix-sept ans d'actif : ce droit s'ouvre à 57 ans et, refermé par une transition, il n'aurait rien pour le remplacer. Le passage de 171 à 172 trimestres au 1/9/2026 ne touche que des actifs nés dès 1971, qui n'ont pas encore l'âge.
+    - **Audit** : `PensionPubliqueMismatch` recalcule chaque pension publique et remplace `PensionNonVerifiee`. Invariants : `DroitsRgWithoutPrivateActivity` (107), `PensionPubliqueMismatch` (157).
+    - **Double natif anticipé** : `native_liquidation_fp.cpp`, différentiel exact, aussi à 20 000 tirages. Avec Catala seul, la simulation prenait 23,4 s (environ 574 000 lignes d'essai).
+    - **Coût** : simulation 14,20 s (14,18 à 14,29), contre 12,32 s (12,27 à 12,33) pour le binaire de la tâche 5, mesurés en alternance, 5 répétitions, même protocole que la tâche 1 ; rejeu 4,39 s contre 3,10 s. **Marge : 0,8 s.** `microsim run` à 10⁵ personnes, 4 threads, exécution complète : `TauxPlein` 21,7 s, pic 1 096 Mo ; `HasardCale` 24,0 s, pic 1 080 Mo (tâche 5 : 17,6 et 20,6 s, 1 050 Mo). Non mesurés : `HasardCale` à 1 thread, pic de `compare`.
+    - **Sorties à 10⁵ personnes** (`TauxPlein`) : 29 098 personnes n'ont ni service public, ni lien avec quelqu'un qui en a ; **aucune différence** dans aucune table du panel (même résultat avec `HasardCale`, 29 118 personnes). Les conjoints ne diffèrent que par la réversion et l'ASPA. 10 958 dates de départ changent, toutes chez des personnes qui ont des services : 3 842 plus tôt, 6 635 plus tard, les autres apparues ou disparues sur l'horizon. À même date, les 38 644 polypensionnés passent de 2 197 € du seul RG à 1 094 € de pension publique et 1 248 € du RG.
+    - **Anciens actifs passés au privé** : 1 069 départs sur 45 821 (`TauxPlein`), à 61,5 ans au lieu de 64,9 (EAD-044).
+    - **Écarts** : EAD-012 levé, EAD-016 réduit aux contractuels, EAD-044 ajouté ; EAD-015, 033, 039 et 040 mis à jour.
+    - **Provisoire** :
+      - réversion publique absente : un pur fonctionnaire ne laisse rien à son conjoint (tâche 9) ;
+      - ressources de la réversion RG sans pensions publiques : 8 % de réversions RG en plus (tâche 10) ;
+      - minimum contributif calculé sur le seul RG, minimum garanti absent (tâche 8) ;
+      - `pension_liq`, cumuls appariés, gain net et agrégats sans préfixe : RG seul (tâche 10). L'ASPA compte déjà toutes les pensions.
+    - **Tests appariés modifiés** (`test_paired.cpp`) : les contrôles d'avant restent tels quels pour qui n'a pas de pension publique. Pour un polypensionné parti le même jour malgré un âge relevé, contrôles propres : pension publique au plus égale, effet RG jamais avancé. Avec un minimum relevé, une réversion ne peut augmenter que si son ouverture recule : le partenaire mieux servi la retarde, et son montant se fige sur d'autres ressources (cas lu à la main).
+    - **Pour la tâche 7** : la RAFP suit l'âge légal, pas l'effet RG, qui attend le taux plein ; il lui faut sa propre date.
+    - **Pour la tâche 8** : le minimum garanti s'insère dans `LotLiquidationFp`, dont `montants` rend un minimum nul ; tout ajout à `LiquidationFp` se fait aussi dans le natif.
+    - **Pour la tâche 12** : la marge de temps restante est faible ; le rejeu a pris 1,3 s.
+    - **Vérification** : 77 défauts volontaires (21 en Catala, 56 en C++), tous détectés ; quatorze ont demandé des tests de plus. dev 381/381, tsan 333/333, release 383/383, Catala 103/103 dans les deux modes ; clang 19 (`dev`) : 359 tests rapides. Deux balayages du départ ouvrent désormais une région OpenMP : TSan de GCC y voit de fausses courses, ils portent donc `[omp]` ; TSan de clang 19 avec Archer n'en trouve aucune. CI : non lancée.
 
 - [ ] **7. RAFP**
   - Points : (primes plafonnées à 20 % du traitement) × 10 % / valeur d'acquisition, depuis 2005, arrondis selon le texte.

@@ -164,7 +164,9 @@ ResultatReversionsAgircArrco liquider_reversions_agirc_arrco(const ContexteRg& c
                                    : PensionAgircArrco{points_acquis(droits.aa, droits.points_de[q]), Taux{100'000},
                                                        CentiPoints{0}},
                  Trimestres{0}});
-            carrieres.ouvrir(q, propre != nullptr ? propre->effet : dates[i].premiere, droits.droits_de[q]);
+            const Date effet = propre != nullptr ? propre->effet : dates[i].premiere;
+            carrieres.ouvrir(q, effet, droits.droits_de[q]);
+            droits.publics.verser(q, effet, carrieres);
         }
         rang[i] = defunts.size() - 1;
     }

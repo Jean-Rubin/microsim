@@ -1286,10 +1286,12 @@ Mutation mutate(InvariantId id, Population pop) {
         case InvariantId::ReversionWithoutDroit:
         case InvariantId::DroitsReversionWithoutPension:
         case InvariantId::DroitsReversionWithoutMarriage:
+        case InvariantId::DroitsRgWithoutPrivateActivity:
         case InvariantId::DroitsAgircArrcoMissingYear:
         case InvariantId::DroitsAgircArrcoOutsideHistory:
         case InvariantId::DroitsFpMissingYear:
         case InvariantId::DroitsFpOutsideHistory:
+        case InvariantId::PensionPubliqueMismatch:
         case InvariantId::PensionAgircArrcoMissing:
         case InvariantId::PensionAgircArrcoWithoutDroits:
         case InvariantId::ReversionAgircArrcoWithoutMarriage:

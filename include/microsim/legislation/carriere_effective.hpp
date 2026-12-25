@@ -3,7 +3,8 @@
 // Carrière effective d'une personne au régime général (J4, tâche 5) : ce que lit
 // LiquidationRg quand la personne a aussi relevé de la fonction publique. Une seule
 // définition, partagée par les essais du module de départ, la liquidation des départs,
-// l'audit et les réversions (régime général et Agirc-Arrco).
+// l'audit et les réversions (régime général et Agirc-Arrco). La pension publique se calcule
+// aussi à partir d'elle (pension_publique.hpp), à sa propre date d'effet.
 //
 // Règles (legislation/fonction_publique/fp_coordination.catala_fr), selon la durée totale
 // des services publics :
@@ -15,14 +16,21 @@
 //     salaire annuel moyen. Le régime général garde ses trimestres pour les autres enfants.
 //
 // Une personne sans service public garde ses lignes DroitsRg et les trimestres de
-// LotEnfantsRg, sans aucun appel de plus. Jusqu'à la tâche 6 de J4, tous les appelants sont
-// dans ce cas : l'emploi public compte encore au régime général (EAD-016).
+// LotEnfantsRg, sans aucun appel de plus. DroitsRg ne contient jamais l'emploi public
+// (adaptation_rg.hpp), qui n'est que dans DroitsFp : chaque jour compte dans un seul régime,
+// que ce fichier choisit. Tous les appelants passent donc les services de la même façon
+// (ServicesPublics::verser) ; en oublier un les perdrait.
+//
+// Services de l'année du départ : jusqu'à la veille du départ, alors que le compte du régime
+// général s'arrête au trimestre civil (EAD-040).
 
 #include "microsim/engine/bilan.hpp"
 #include "microsim/legislation/adaptation_rg.hpp"
 #include "microsim/legislation/backend.hpp"
 #include "microsim/legislation/fonction_publique.hpp"
 #include "microsim/legislation/lots_rg.hpp"
+#include "microsim/population/enums.hpp"
+#include "microsim/table/group_index.hpp"
 #include "microsim/types.hpp"
 
 #include <cstddef>
@@ -50,6 +58,10 @@ struct DroitsFpColumns {
 /// personne, dans l'ordre chronologique.
 [[nodiscard]] std::optional<Date> date_de_recrutement(const EpisodeColumns& cols,
                                                       std::span<const EpisodeId> eps) noexcept;
+
+/// Relève du régime général au 31 décembre de la dernière ligne : un salaire porté au compte,
+/// ou un trimestre. Ses enfants n'y suffisent pas, ni des services publics (SortDesServices).
+[[nodiscard]] bool affilie_au_rg(const DroitsRgColumns& cols, std::span<const DroitsRgId> rows) noexcept;
 
 /// À quel régime reviennent les services publics d'une personne.
 enum class SortDesServices : std::uint8_t {
@@ -79,6 +91,17 @@ public:
     /// Une seule année, après celles déjà données.
     void services(Date recrutement, Date effet, Year annee, const ServicesFp& s);
 
+    /// Ce que la pension publique retient d'une personne, en plus de sa carrière.
+    struct FaitsPublics {
+        Jours services;
+        Jours actifs;
+        Cents traitement_derniere_annee;
+        Jours jours_derniere_annee;
+        Trimestres bonification;
+        Trimestres majoration;
+        NombreEnfants eleves;  ///< nés avant l'effet public (EAD-043)
+    };
+
     /// Au plus un échec par personne. Rien de ce qui suit n'a de sens pour une personne en échec.
     [[nodiscard]] BatchResult executer(const ContexteRg& ctx);
 
@@ -88,6 +111,15 @@ public:
     /// Enfants : trimestres et nombre au régime général, trimestres de la fonction publique.
     [[nodiscard]] const MajorationsEnfantsRg& enfants(std::size_t i) const noexcept { return total_[i]; }
 
+    /// Seulement pour une personne dont le sort est PensionPublique.
+    [[nodiscard]] const FaitsPublics& faits_publics(std::size_t i) const noexcept { return publics_[i]; }
+
+    /// Années de la personne i, par année croissante : f(année, salaire porté au compte, trimestres
+    /// cotisés, assimilés, publics).
+    template <class F>
+    void pour_chaque_ligne(std::size_t i, F&& f) const {
+        pour_chaque_annee(i, [&](const Annee& a) { f(a.annee, a.spc, a.cotises, a.assimiles, a.autres); });
+    }
     /// Ajoute à `liq` les années de la personne i, entre LotLiquidationRg::ouvrir et fermer.
     void verser(std::size_t i, LotLiquidationRg& liq) const {
         pour_chaque_annee(i, [&](const Annee& a) { liq.ligne(a.annee, a.spc, a.cotises, a.assimiles, a.autres); });
@@ -181,6 +213,7 @@ private:
     std::vector<Date> effet_public_;
     std::vector<SortDesServices> sort_;
     std::vector<MajorationsEnfantsRg> total_;
+    std::vector<FaitsPublics> publics_;  ///< vide si le lot n'a aucun service public
 
     // Années du régime général ajoutées par ligne_rg.
     std::vector<Year> annee_rg_;
@@ -192,10 +225,41 @@ private:
     std::vector<Year> annee_fp_;
     std::vector<Cents> traitement_;
     std::vector<Jours> jours_;
+    std::vector<Jours> actifs_;
     std::vector<Trimestres> trimestres_fp_;
     std::vector<Cents> spc_retabli_;
     std::vector<Trimestres> cotises_retablis_;
     std::vector<Trimestres> assimiles_retablis_;
 };
+
+/// Services publics d'une population : les lignes DroitsFp, et les épisodes, qui en donnent
+/// les dates. Les index doivent survivre à la valeur, et donner les lignes de toutes les
+/// personnes interrogées.
+struct ServicesPublics {
+    DroitsFpColumns fp;
+    const GroupIndex<PersonId, DroitsFpId>& lignes_de;
+    EpisodeColumns ep;
+    const GroupIndex<PersonId, EpisodeId>& episodes_de;
+    ColumnView<const std::optional<VersantFp>, PersonId> versant;
+
+    /// Date d'effet de la pension publique, réelle ou supposée, vue d'une date `effet` : le
+    /// départ s'il a eu lieu, sinon `effet`.
+    [[nodiscard]] Date effet_public(PersonId p, Date effet) const noexcept;
+    /// Premier jour sans service avant `effet` : fin du dernier emploi public, ou `effet` si
+    /// cet emploi dure encore. La personne a au moins un emploi public avant `effet`.
+    [[nodiscard]] Date cessation(PersonId p, Date effet) const noexcept;
+    /// Jours de services avant `fin`, à la veille. L'année de `fin` est lue dans les épisodes :
+    /// sa ligne DroitsFp n'a pas besoin d'exister, et la situation en cours se prolonge.
+    [[nodiscard]] Jours jours_avant(PersonId p, Date fin) const noexcept;
+    /// Donne à `lot` tous les services de la personne ouverte, pour une pension du régime
+    /// général, ou publique, à la date `effet`.
+    void verser(PersonId p, Date effet, LotCarrieresRg& lot) const;
+};
+
+/// Droit à une pension publique de chaque personne `person[i]`, d'après ses services avant
+/// `dates[i]`. `droit` reçoit une valeur par personne. Aucun appel pour qui n'a pas de service.
+[[nodiscard]] BatchResult droits_publics(const ContexteRg& ctx, const ServicesPublics& services,
+                                         std::span<const PersonId> person, std::span<const Date> dates,
+                                         std::vector<DroitPensionFp>& droit);
 
 }  // namespace microsim::legislation

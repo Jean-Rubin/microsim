@@ -120,11 +120,12 @@ public:
         QualiteParent qualite;
         Trimestres trimestres;
         NombreEnfants eus;
+        Upbringing upbringing;
     };
     [[nodiscard]] std::size_t nombre_enfants(std::size_t i) const noexcept { return offsets_[i + 1] - offsets_[i]; }
     [[nodiscard]] Enfant enfant(std::size_t i, std::size_t j) const noexcept {
         const std::size_t k = offsets_[i] + j;
-        return {naissance_[k], qualite_[k], trimestres_[k], eus_[k]};
+        return {naissance_[k], qualite_[k], trimestres_[k], eus_[k], upbringing_[k]};
     }
 
 private:
@@ -159,6 +160,41 @@ struct MontantsPensionRg {
     friend bool operator==(const MontantsPensionRg&, const MontantsPensionRg&) = default;
 };
 
+/// Lignes de carrière d'un lot, mises bout à bout. Une seule vérification de place par ligne :
+/// les colonnes gardent leur taille d'un remplissage à l'autre, et `n_` dit ce qui est rempli.
+class LignesCarriere {
+public:
+    void clear() noexcept { n_ = 0; }
+    void ajouter(Year annee, Cents spc, Trimestres cotises, Trimestres assimiles, Trimestres autres_regimes) {
+        if (n_ == annee_.size()) [[unlikely]] {
+            agrandir();
+        }
+        annee_[n_] = annee;
+        spc_[n_] = spc;
+        cotises_[n_] = cotises;
+        assimiles_[n_] = assimiles;
+        autres_regimes_[n_] = autres_regimes;
+        ++n_;
+    }
+    [[nodiscard]] std::size_t size() const noexcept { return n_; }
+    /// Lignes `premiere` à `premiere + lignes - 1`, avec les offsets donnés.
+    [[nodiscard]] CarriereRg vue(std::span<const std::uint32_t> offsets, std::size_t premiere,
+                                 std::size_t lignes) const {
+        const auto t = [&](const auto& c) { return std::span{c}.subspan(premiere, lignes); };
+        return {offsets, t(annee_), t(spc_), t(cotises_), t(assimiles_), t(autres_regimes_)};
+    }
+
+private:
+    void agrandir();
+
+    std::size_t n_ = 0;
+    std::vector<Year> annee_;
+    std::vector<Cents> spc_;
+    std::vector<Trimestres> cotises_;
+    std::vector<Trimestres> assimiles_;
+    std::vector<Trimestres> autres_regimes_;
+};
+
 class LotLiquidationRg {
 public:
     void clear() noexcept;
@@ -169,7 +205,9 @@ public:
                 const std::optional<Date>& deces = std::nullopt);
     /// `autres_regimes` : trimestres cotisés l'année `annee` dans la fonction publique.
     void ligne(Year annee, Cents spc, Trimestres cotises, Trimestres assimiles,
-               Trimestres autres_regimes = Trimestres{0});
+               Trimestres autres_regimes = Trimestres{0}) {
+        lignes_.ajouter(annee, spc, cotises, assimiles, autres_regimes);
+    }
     /// Ajoute les lignes DroitsRg `rows` (celles d'une personne, dans l'ordre des années).
     void carriere(const DroitsRgColumns& cols, std::span<const DroitsRgId> rows);
     void fermer();
@@ -203,11 +241,7 @@ private:
     std::vector<std::optional<Date>> deces_;
     std::vector<std::uint32_t> offsets_{0};
     std::vector<std::uint32_t> offsets_tranches_;  ///< offsets de chaque tranche, ramenés à 0
-    std::vector<Year> annee_;
-    std::vector<Cents> spc_;
-    std::vector<Trimestres> cotises_;
-    std::vector<Trimestres> assimiles_;
-    std::vector<Trimestres> autres_regimes_;
+    LignesCarriere lignes_;
 
     std::vector<StatutLiquidation> statut_;
     std::vector<Date> ouverture_;

@@ -216,7 +216,7 @@ champ d'application TestChomageIndemnise:
 
 ## Cas 5 : emploi public, ou aucun emploi
 
-L'emploi public ne donne pas de points (EAD-016) : l'adaptateur ne transmet ni
+L'emploi public ne donne pas de points : l'adaptateur ne transmet ni
 son salaire, ni ses jours. Il reste une année sans salaire, donc sans points.
 
 ```catala-metadata

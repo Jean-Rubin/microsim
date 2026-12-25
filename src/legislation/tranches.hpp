@@ -58,6 +58,19 @@ BatchResult par_tranches(std::size_t n, std::size_t taille, const Appel& appel) 
     return std::unexpected(std::move(echecs));
 }
 
+/// Offsets de carrières (CarriereRg) de chaque tranche de `taille` lignes, ramenés à 0 : la
+/// tranche qui commence à la ligne `debut` occupe [debut + debut / taille, … + 1] dans `out`.
+inline void offsets_par_tranche(std::span<const std::uint32_t> offsets, std::size_t taille,
+                                std::vector<std::uint32_t>& out) {
+    const std::size_t n = offsets.size() - 1;
+    out.clear();
+    for (std::size_t debut = 0; debut < n; debut += taille) {
+        for (std::size_t j = debut; j <= std::min(n, debut + taille); ++j) {
+            out.push_back(offsets[j] - offsets[debut]);
+        }
+    }
+}
+
 /// Échec de toutes les lignes d'un lot, avec la même erreur.
 inline BatchResult echec_du_lot(std::span<const PersonId> persons, LegislationError e) {
     std::vector<LegislationFailure> failures;

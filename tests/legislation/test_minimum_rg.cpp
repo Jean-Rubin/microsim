@@ -241,7 +241,7 @@ TEST_CASE("minimum contributif : de la carrière à la pension", "[fast][legisla
 
     // Carrière complète et cotisée : portée au montant majoré, avant la surcote, qui se
     // calcule sur la pension et s'ajoute. La complémentaire laisse le total
-    // sous le plafond, et l'emploi public, sans points, donne le même complément.
+    // sous le plafond.
     const PensionId pm = *ligne(modeste, Regime::Rg);
     const Cents cible{std::llround(static_cast<double>(m.majore.value()) / 12.0)};
     CHECK(base[pm] < cible);
@@ -252,9 +252,13 @@ TEST_CASE("minimum contributif : de la carrière à la pension", "[fast][legisla
     const PensionId am = *ligne(modeste, Regime::AgircArrco);
     CHECK(servi[pm] + servi[am] < plafond);
     CHECK(complement[am] == Cents{0});
-    const PensionId pp = *ligne(publique, Regime::Rg);
+    // Une carrière publique ne donne ni pension du régime général, donc ni ce minimum, ni
+    // points ; le minimum garanti viendra à la tâche 8.
+    CHECK_FALSE(ligne(publique, Regime::Rg).has_value());
     CHECK_FALSE(ligne(publique, Regime::AgircArrco).has_value());
-    CHECK(complement[pp] == complement[pm]);
+    const std::optional<PensionId> sre = ligne(publique, Regime::Sre);
+    const PensionId pp = sre ? *sre : *ligne(publique, Regime::Cnracl);
+    CHECK(complement[pp] == Cents{0});
 
     // Au-dessus du minimum : pension calculée, au centime.
     const PensionId pa = *ligne(aisee, Regime::Rg);

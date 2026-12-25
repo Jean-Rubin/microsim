@@ -17,7 +17,10 @@
 //   - une pension RG qui prend effet après l'année du départ l'a fait au taux plein, et
 //     aucun retraité vivant n'attend la sienne alors qu'il avait déjà le taux plein le 1er
 //     janvier de la dernière année passée (J4, tâche 4 ; engine/departure.hpp) ;
-//   - une pension d'un régime public n'est pas encore recalculée : elle est signalée ;
+//   - chaque pension publique de droit propre (J4, tâche 6) = liquidation au jour du départ, sur
+//     les services et la carrière tous régimes, dans le régime du versant inscrit pour la
+//     personne ; mêmes revalorisations et mêmes montants conservés que pour le régime général.
+//     Aucune en moins : tout départ dont les services ouvrent le droit en a une ;
 //   - chaque pension Agirc-Arrco de droit propre (J3, tâche 6) = liquidation des points de la
 //     personne à la même date, puis montant à la valeur du point de la dernière année servie ;
 //     aucune en trop ni en moins ;
@@ -65,7 +68,7 @@ enum class AuditKind : std::uint8_t {
     DroitsRgMismatch,    ///< ligne DroitsRg différente du recalcul
     DroitsAgircArrcoMismatch,  ///< points d'une année différents du recalcul (J3, tâche 5)
     DroitsFpMismatch,    ///< services publics d'une année différents du recalcul (J4, tâche 3)
-    PensionMismatch,     ///< montant différent du recalcul
+    PensionMismatch,     ///< montant différent du recalcul, régime général ou public
     PensionAtStartMismatch,  ///< montant à la date d'effet différent de la liquidation recalculée (tâche 11)
     PensionComponentsMismatch,  ///< montants pour la réversion différents du recalcul (J2, tâche 7)
     ReversionMismatch,   ///< droit ou pension de réversion différent du recalcul, en trop ou absent (J2, tâche 9)
@@ -75,7 +78,9 @@ enum class AuditKind : std::uint8_t {
     /// Pension RG différée avec une décote, ou absente alors qu'elle aurait dû prendre effet
     /// (J4, tâche 4).
     EffetRgMismatch,
-    PensionNonVerifiee,  ///< pension d'un régime que l'audit ne recalcule pas encore (J4, tâche 4)
+    /// Pension publique absente au départ d'une personne qui y a droit, à une autre date, dans
+    /// un autre régime que celui de son versant, ou d'un régime que rien ne sert (J4, tâche 6).
+    PensionPubliqueMismatch,
     LiquidationRefusee,  ///< droit non ouvert à la date d'effet d'une pension
     Echec,               ///< le backend a échoué sur le recalcul
 };

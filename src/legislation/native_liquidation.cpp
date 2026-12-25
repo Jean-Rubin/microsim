@@ -16,6 +16,7 @@
 
 #include "microsim/legislation/native_backend.hpp"
 
+#include "arithmetique_native.hpp"
 #include "batch_checks.hpp"
 
 #include <algorithm>
@@ -30,34 +31,13 @@
 namespace microsim::legislation {
 namespace {
 
-__extension__ using i128 = __int128;  // extension de GCC et Clang (-Wpedantic)
-
+using detail::ajoute_mois;
+using detail::arrondi;
+using detail::i128;
+using detail::jour;
+using detail::tient_dans;
 using std::chrono::day;
-using std::chrono::month;
-using std::chrono::sys_days;
-using std::chrono::year;
 using std::chrono::year_month_day;
-
-constexpr Date jour(int y, unsigned m, unsigned d) { return sys_days{year{y} / month{m} / day{d}}; }
-
-/// Date + durée en mois, « date arrondi inférieur » : les mois s'ajoutent, puis un
-/// jour qui n'existe pas dans le mois d'arrivée devient le dernier jour du mois
-/// (runtime Catala, dates_calc.c, dc_add_dates).
-Date ajoute_mois(Date d, std::int64_t mois) {
-    const year_month_day ymd{d};
-    const std::int64_t total =
-        std::int64_t{static_cast<int>(ymd.year())} * 12 + std::int64_t{static_cast<unsigned>(ymd.month())} - 1 + mois;
-    std::int64_t a = total / 12;
-    std::int64_t m = total % 12;
-    if (m < 0) {
-        m += 12;
-        --a;
-    }
-    const year y{static_cast<int>(a)};
-    const month mo{static_cast<unsigned>(m + 1)};
-    const day dernier = std::chrono::year_month_day_last{y, std::chrono::month_day_last{mo}}.day();
-    return sys_days{y / mo / std::min(ymd.day(), dernier)};
-}
 
 // --- Rg_parametres : barèmes de la génération -------------------------------------
 
@@ -168,36 +148,6 @@ std::int64_t annees_sam(const Leviers& lv, Date effet, NombreEnfants enfants) {
 /// Produit en place ; vrai en cas de dépassement.
 [[nodiscard]] bool multiplie(i128& acc, i128 v) { return __builtin_mul_overflow(acc, v, &acc); }
 
-/// Quotient arrondi au plus proche, égalité loin de zéro (opérateur
-/// argent × décimal de Catala). den > 0, |num| loin de la limite.
-i128 arrondi(i128 num, i128 den) {
-    i128 q = num / den;
-    const i128 r = num % den;  // même signe que num
-    if (2 * (r < 0 ? -r : r) >= den) {
-        q += num < 0 ? -1 : 1;
-    }
-    return q;
-}
-
-template <class T>
-[[nodiscard]] bool tient_dans(i128 v) {
-    return v >= std::numeric_limits<T>::min() && v <= std::numeric_limits<T>::max();
-}
-
-/// Nombre de trimestres civils de `annee` entièrement compris entre la date où la
-/// surcote commence à courir (exclue) et celle où elle s'arrête (fonction
-/// trimestres_civils_apres_ouverture de Rg_liquidation, EAD-010).
-std::int64_t trimestres_civils_apres_ouverture(Year annee, Date debut_surcote, Date fin) {
-    std::int64_t n = 0;
-    for (const unsigned m : {1U, 4U, 7U, 10U}) {
-        const Date debut = sys_days{annee / month{m} / day{1}};
-        if (debut > debut_surcote && ajoute_mois(debut, 3) <= fin) {
-            ++n;
-        }
-    }
-    return n;
-}
-
 // --- Une ligne -----------------------------------------------------------------------
 
 enum class Issue : std::uint8_t { Calculee, Echec, ParCatala };
@@ -298,7 +248,7 @@ Issue liquider(const LiquidationRgIn& in, std::size_t i, const BaremesRg& bareme
         duree_assurance += rg;
         duree_autres_regimes += std::min(autres, std::max<std::int64_t>(0, lv.trimestres_max_par_annee - rg));
         surcote_potentielle +=
-            std::min(cotises + autres, trimestres_civils_apres_ouverture(c.annee[k], debut_surcote, fin_surcote));
+            std::min(cotises + autres, detail::trimestres_civils_entiers(c.annee[k], debut_surcote, fin_surcote));
     }
 
     const std::int64_t duree_tous_regimes = duree_assurance + duree_autres_regimes;
@@ -338,11 +288,7 @@ Issue liquider(const LiquidationRgIn& in, std::size_t i, const BaremesRg& bareme
     // arrondis par excès, le plus petit des deux manques.
     std::int64_t decote = 0;
     if (!taux_plein_d_office && duree_tous_regimes < duree_requise && effet < annulation) {
-        const year_month_day a{annulation};
-        const std::int64_t mois = (std::int64_t{static_cast<int>(a.year())} - static_cast<int>(ymd_effet.year())) * 12 +
-                                  std::int64_t{static_cast<unsigned>(a.month())} -
-                                  static_cast<unsigned>(ymd_effet.month()) + (a.day() > day{1} ? 1 : 0);
-        decote = std::min(duree_requise - duree_tous_regimes, (mois + 2) / 3);  // mois ≥ 1
+        decote = std::min(duree_requise - duree_tous_regimes, detail::trimestres_jusqu_a(effet, annulation));
     }
     // taux = taux plein × (1 − coefficient × décote), en 1e-10.
     i128 taux = lv.taux_plein;

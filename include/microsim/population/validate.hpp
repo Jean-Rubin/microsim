@@ -147,6 +147,9 @@ enum class InvariantId : std::uint16_t {
     ReversionWithoutDroit = 104,         // réversion sans ligne DroitsReversion ouverte à la même date
     DroitsReversionWithoutPension = 105,   // droit ouvert sans pension de réversion à la même date
     DroitsReversionWithoutMarriage = 106,  // droit sans mariage entre le bénéficiaire et le défunt
+    // Ligne DroitsRg non nulle d'une année sans emploi privé ni chômage indemnisé : l'emploi
+    // public ne compte que dans DroitsFp (J4, tâche 6).
+    DroitsRgWithoutPrivateActivity = 107,
 
     // Droits à réversion (J2, tâche 9).
     DroitsReversionDuplicate = 110,     // même (bénéficiaire, défunt) deux fois (la seconde ligne)
@@ -200,6 +203,9 @@ enum class InvariantId : std::uint16_t {
     // Cohérence avec les épisodes : validate_droits seulement.
     DroitsFpMissingYear = 155,     // année passée avec un jour d'emploi public, sans ligne
     DroitsFpOutsideHistory = 156,  // ligne d'une année qui n'en contient pas
+    // Pension propre du SRE ou de la CNRACL d'une personne sans ligne DroitsFp ou de l'autre
+    // versant, ou après son départ (J4, tâche 6).
+    PensionPubliqueMismatch = 157,
 };
 
 /// Liste exhaustive des invariants, dans l'ordre des valeurs.
@@ -275,6 +281,7 @@ inline constexpr std::array kAllInvariants{
     InvariantId::ReversionWithoutDroit,
     InvariantId::DroitsReversionWithoutPension,
     InvariantId::DroitsReversionWithoutMarriage,
+    InvariantId::DroitsRgWithoutPrivateActivity,
     InvariantId::DroitsReversionDuplicate,
     InvariantId::DroitsReversionOriginAlive,
     InvariantId::DroitsReversionInconsistent,
@@ -301,6 +308,7 @@ inline constexpr std::array kAllInvariants{
     InvariantId::DroitsFpBeforeReplay,
     InvariantId::DroitsFpMissingYear,
     InvariantId::DroitsFpOutsideHistory,
+    InvariantId::PensionPubliqueMismatch,
 };
 
 /// Invariants propres à une population avant le rejeu des droits : contrôlés
@@ -327,6 +335,7 @@ inline constexpr std::array kDroitsCoherenceInvariants{
     InvariantId::ReversionWithoutDroit,
     InvariantId::DroitsReversionWithoutPension,
     InvariantId::DroitsReversionWithoutMarriage,
+    InvariantId::DroitsRgWithoutPrivateActivity,
     InvariantId::DroitsAgircArrcoMissingYear,
     InvariantId::DroitsAgircArrcoOutsideHistory,
     InvariantId::PensionAgircArrcoMissing,
@@ -334,6 +343,7 @@ inline constexpr std::array kDroitsCoherenceInvariants{
     InvariantId::ReversionAgircArrcoWithoutMarriage,
     InvariantId::DroitsFpMissingYear,
     InvariantId::DroitsFpOutsideHistory,
+    InvariantId::PensionPubliqueMismatch,
 };
 
 /// Nom stable de l'invariant (messages, journaux).

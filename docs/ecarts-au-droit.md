@@ -23,6 +23,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 
 - **EAD-017** (trimestres de l'année de la date d'effet), levée à la tâche 7 de J2 : le compte est arrêté au trimestre civil qui précède la date d'effet, comme le prévoit R. 351-1.
 - **EAD-003** (minimum contributif absent), levée à la tâche 7 de J3 : le complément est calculé à la liquidation (`Rg_minimum`). Ce qui reste simplifié est dans EAD-033.
+- **EAD-012** (durée tous régimes égale à la durée au régime général), levée à la tâche 6 de J4 : la durée tous régimes compte les services publics. Ce qui reste simplifié entre les deux régimes est dans EAD-040.
 
 ## Entrées
 
@@ -128,17 +129,6 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Tests** : `test_rg_parametres.catala_fr` (TestBornesGenerations2023) ; `tests/legislation/test_baremes_fp.cpp`, `test_regime_general.cpp` (« les sédentaires ont le barème du régime général ») et `test_liquidation_fp.cpp`.
 - **Depuis** : J1, tâche 8.
 
-### EAD-012 — Durée tous régimes égale à la durée au régime général, dans la simulation
-
-- **Référence** : CSS, art. L. 351-1 (le taux plein s'apprécie sur la durée d'assurance tous régimes de base) et R. 351-27.
-- **Traitement** : simplification documentée, à lever par la tâche 6 de J4.
-- **Description** : la règle est écrite (J4, tâche 5) : `LiquidationRg` reçoit les trimestres des autres régimes, avec quatre trimestres au plus par an, et lit la durée tous régimes pour la décote et la surcote, la durée au régime général pour la proratisation. Mais la simulation passe encore zéro trimestre d'autres régimes : l'emploi public est validé au régime général (EAD-016), et les deux durées y sont égales.
-- **Justification** : les droits publics ne sont pas encore liquidés. Les lire seulement dans la durée compterait deux fois les mêmes services.
-- **Biais attendu** : nul pour les monopensionnés du régime général ; celui d'EAD-016 pour les autres.
-- **Réversion** (J2, tâche 8) : le minimum est réduit en soixantièmes selon la durée au régime général.
-- **Tests** : `test_rg_liquidation.catala_fr` (cas types 19 à 24) ; `tests/legislation/test_regime_general.cpp` (mêmes cas) ; `tests/legislation/test_native_backend.cpp` (différentiel, trimestres d'autres régimes compris).
-- **Depuis** : J1, tâche 8 ; règle écrite en J4, tâche 5.
-
 ### EAD-013 — Arrondis non fixés par les textes consultés
 
 - **Référence** : CSS, art. R. 351-29 (salaire annuel moyen) et L. 351-1 (montant) ; circulaires CNAV n° 2017-27 et n° 2026-18.
@@ -182,7 +172,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   - à partir de 2027, convention du COR (rapport annuel de juin 2026, p. 62) : valeur de service = salaire moyen − 1,16 point jusqu'en 2037 ; à partir de 2038, valeurs de service et d'achat = salaire moyen − 0,86 point ;
   - plafond de la majoration Agirc-Arrco pour enfants : 1 645,68 fois la valeur de service.
   Avant 2020, ces barèmes sont constants, comme les autres. Le relèvement du minimum contributif de 2023 vaut donc aussi pour les pensions liquidées avant cette date.
-- **Barèmes de J4** (convention fixée au J4, tâche 2 ; à appliquer par les tâches 6 à 9 ; seules les parts des versants et des primes sont lues par la simulation, depuis la tâche 3). Valeurs et écarts : [sources-J4.md](sources-J4.md), § 7.
+- **Barèmes de J4** (convention fixée au J4, tâche 2 ; les parts des versants et des primes sont lues par la simulation depuis la tâche 3, les âges, durées et coefficients depuis la tâche 6 ; le reste attend les tâches 7 à 9). Valeurs et écarts : [sources-J4.md](sources-J4.md), § 7.
   - minimum garanti, valeurs d'acquisition et de service du point RAFP : valeur du 1/1/2026, divisée par I_p(2025) ; ils suivent ensuite I_p de l'année précédente ;
   - âges, durées et coefficients de la RAFP : dernières valeurs publiées, constantes ;
   - parts des versants et des primes : celles de 2024, constantes ;
@@ -192,16 +182,15 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Tests** : `tests/legislation/test_regime_general.cpp`, « barèmes construits à partir des hypothèses » (valeurs à la main pour quelques années ; croissance nulle = euros constants) et « fichier du scénario de référence du COR » ; `tests/legislation/test_agirc_arrco.cpp`, « valeur d'achat du point, publiée et projetée » ; `tests/engine/test_bilan.cpp` (conversion par I_w) ; simulation 2020-2070 sous les hypothèses du COR (`tests/engine/test_simulate_full.cpp`).
 - **Depuis** : J1, tâche 9.
 
-### EAD-016 — Emploi public validé au régime général
+### EAD-016 — Agents publics contractuels comptés comme fonctionnaires
 
-- **Référence** : code des pensions civiles et militaires de retraite ; CSS, art. L. 173-1 et suivants (coordination).
+- **Référence** : CPCMR, art. L. 2 (non lu) ; CSS, art. L. 173-1 et suivants (coordination).
 - **Traitement** : simplification documentée.
-- **Description** : la couche d'adaptation additionne les salaires de l'emploi privé et de la fonction publique (sédentaire et active) dans le salaire annuel du régime général. En droit, les fonctionnaires relèvent du régime de la fonction publique (traitement indiciaire, six derniers mois, catégorie active).
-  Depuis la tâche 3 de J4, les services publics sont aussi enregistrés à part (table `DroitsFp`), mais rien ne les liquide avant la tâche 6 : jusque-là, l'emploi public ne donne qu'une pension du régime général.
-- **Justification** : le régime de la fonction publique est prévu au J4. D'ici là, cohérent avec EAD-012 (durée tous régimes égale à la durée au régime général). L'emploi public ne donne en revanche aucun point Agirc-Arrco (J3, tâche 5), ni le chômage qui le suit.
-- **Biais attendu** : pensions des fonctionnaires calculées sur le SAM des 25 meilleures années au lieu du dernier traitement ; âges de départ des catégories actives surestimés. Les agents contractuels, que le modèle ne distingue pas, relèvent de l'Ircantec, absent du modèle.
-- **Tests** : `tests/engine/test_bilan.cpp`, « plusieurs épisodes dans l'année » (adaptation).
-- **Depuis** : J1, tâche 9.
+- **Description** : le modèle ne distingue pas les agents contractuels des fonctionnaires. Tout emploi public donne donc des services au SRE ou à la CNRACL (EAD-036), et rien au régime général dès deux ans de services. En droit, un contractuel relève du régime général et, pour la part complémentaire, de l'Ircantec, absente du modèle. L'emploi public ne donne aucun point Agirc-Arrco, ni le chômage qui le suit ; les services rétablis au régime général (moins de deux ans) non plus.
+- **Justification** : la population ne connaît pas le statut de l'agent.
+- **Biais attendu** : trop de pensions publiques et trop peu de pensions du régime général. Pour les contractuels, pension calculée sur le dernier traitement au lieu du SAM, et catégorie active accordée à tort. Pension complémentaire nulle pour les services rétablis.
+- **Tests** : `tests/legislation/test_pension_publique.cpp`, « chaque jour d'emploi compte dans un seul régime » ; `tests/engine/test_bilan.cpp`, « plusieurs épisodes dans l'année » (adaptation).
+- **Depuis** : J1, tâche 9 ; réduit aux contractuels à la tâche 6 de J4.
 
 ### EAD-018 — Revalorisation des pensions : arrondi et plancher
 
@@ -395,13 +384,13 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Référence** : CSS, art. L. 351-10, L. 351-10-1, L. 173-2, D. 351-2-1, D. 351-2-2, D. 173-21-4 et R. 173-8 ([sources-J3.md](sources-J3.md), § 3).
 - **Traitement** : simplification documentée.
 - **Description** :
-  - **durée au-delà de la durée maximale** : le droit la met au dénominateur, pour partager le minimum entre plusieurs régimes. Le modèle n'a qu'un régime de base (EAD-012) : il limite la durée d'assurance et la durée cotisée à la durée maximale. Pour la durée cotisée d'un assuré d'un seul régime, les textes lus ne règlent pas ce cas ;
-  - **périodes cotisées** : l'emploi public compte comme au régime général (EAD-016) ; les trimestres de parent au foyer et d'aidant sont absents ;
+  - **durée au-delà de la durée maximale** : le droit la met au dénominateur, pour partager le minimum entre plusieurs régimes. Le modèle ne fait pas encore ce partage (tâche 8 de J4) : il ne lit que la durée au régime général, et limite la durée d'assurance et la durée cotisée à la durée maximale. Pour la durée cotisée d'un assuré d'un seul régime, les textes lus ne règlent pas ce cas ;
+  - **périodes cotisées** : depuis la tâche 6 de J4, les services publics n'y comptent plus, alors que le droit apprécie les 120 trimestres sur tous les régimes de base ; à reprendre en tâche 8. Les trimestres de parent au foyer et d'aidant sont absents ;
   - **révision** : le complément est fixé à la liquidation, puis revalorisé avec la pension. Il n'est pas revu si une autre pension personnelle change ; ici les deux pensions prennent effet le même jour ;
   - **plafond** : celui du 1er janvier de l'année, alors que le droit le relève aussi en cours d'année avec le SMIC (EAD-015) ;
   - **montants d'avant 2023** : le relèvement de septembre 2023 s'applique à toutes les pensions, même anciennes (EAD-001 et EAD-015). Le minimum est servi d'office : toutes les pensions sont supposées demandées.
-- **Justification** : la population n'a qu'un régime de base et ne connaît ni parents au foyer ni aidants. Le moteur change les barèmes une fois par an.
-- **Biais attendu** : complément un peu sous-estimé après une hausse du plafond en cours d'année, et pour les parents au foyer ou les aidants proches de 120 trimestres ; surestimé pour les pensions prises avant septembre 2023.
+- **Justification** : la population ne connaît ni parents au foyer ni aidants. Le minimum tous régimes est l'objet de la tâche 8 de J4. Le moteur change les barèmes une fois par an.
+- **Biais attendu** : complément un peu sous-estimé après une hausse du plafond en cours d'année, et pour les parents au foyer ou les aidants proches de 120 trimestres ; surestimé pour les pensions prises avant septembre 2023. Polypensionnés, jusqu'à la tâche 8 : minimum simple au lieu du minimum majoré pour qui a moins de 120 trimestres au seul régime général ; complément non réduit par la durée publique ; pension publique absente du plafond.
 - **Tests** : `legislation/regime_general/tests/test_rg_minimum.catala_fr` (17 cas) ; `tests/legislation/test_minimum_rg.cpp` ; audit par recalcul ; invariant `PensionMinimumInconsistent`.
 - **Depuis** : J3, tâche 7.
 
@@ -495,9 +484,9 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   - **horizon** : une pension dont l'effet dépasse la dernière année simulée n'apparaît dans aucune sortie ;
   - **décès entre les deux dates** : aucune pension propre au régime général. Les réversions se calculent sur les droits acquis au décès, comme pour un assuré mort sans pension (EAD-028, EAD-034).
 - **Justification** : un polypensionné parti tôt (catégorie active) n'a pas intérêt, en général, à une décote définitive au régime général. Le modèle n'a pas de comportement de demande, et `HasardCale` ne porte que sur le départ.
-- **Biais attendu** : pensions du régime général des polypensionnés un peu surestimées, et servies trop tard, pour ceux qui les demandent en réalité avant le taux plein. ASPA surestimée entre 65 et 67 ans, pour peu de personnes. Sans effet tant que le modèle ne liquide pas de pension publique (tâche 6 de J4) : les deux dates sont alors confondues.
+- **Biais attendu** : pensions du régime général des polypensionnés un peu surestimées, et servies trop tard, pour ceux qui les demandent en réalité avant le taux plein. ASPA surestimée entre 65 et 67 ans, pour peu de personnes. Depuis la tâche 6 de J4, un dixième des polypensionnés attend ainsi sa pension du régime général (3 133 sur 29 818 départs simulés avec `TauxPlein`, 4,5 ans en moyenne, 10 au plus).
 - **Tests** : `tests/engine/test_effet_rg.cpp` (rejeu, horizon, projection, décès, balayage des douze mois, audit) ; `tests/legislation/test_reversion_simulation.cpp` (décès entre le départ et l'effet, bénéficiaire en attente) ; `tests/output/test_paired.cpp` et `test_regimes.cpp` (sorties) ; invariants `PlannedEffetRgInvalid`, `RetirementWithoutPension` et `PensionWithoutRetirement`.
-- **Depuis** : J4, tâche 4.
+- **Depuis** : J4, tâche 4 ; avec effet depuis la tâche 6.
 
 ### EAD-040 — Coordination du régime général et de la fonction publique
 
@@ -507,11 +496,14 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   - **interruption d'activité** : pour un enfant né avant 2004, la bonification publique suppose au moins deux mois d'interruption ou de réduction d'activité. Le modèle la tient pour acquise à la mère, et ne l'accorde jamais au père. Entre deux mères, c'est la première inscrite (EAD-021) ;
   - **deux ans de services** : 730 jours calendaires. Deux années qui contiennent un 29 février en font 731 : le droit est ouvert à tort à qui il manque un seul jour ;
   - **rétablissement au régime général** : le traitement de chaque année est porté au compte de cette année. Le droit calcule les cotisations sur les derniers émoluments, pour toute la période. Les règles de l'Ircantec, qui reçoit la part complémentaire, sont absentes ;
-  - **enfant que le régime public ne prend pas** (père, enfant né dès 2004 avant le recrutement) : le régime général applique ses propres règles. C'est une lecture de R. 173-15, qui donne une priorité et non une exclusivité ; la CNAV ne l'a pas confirmée.
+  - **enfant que le régime public ne prend pas** (père, enfant né dès 2004 avant le recrutement) : le régime général applique ses propres règles. C'est une lecture de R. 173-15, qui donne une priorité et non une exclusivité ; la CNAV ne l'a pas confirmée ;
+  - **mère sans affiliation au régime général** : une personne qui n'a que des services publics ne reçoit aucune pension du régime général, même quand celui-ci aurait pu lui attribuer des trimestres pour enfant ;
+  - **fin du compte** : les services publics comptent jusqu'à la veille du départ, alors que le compte du régime général s'arrête au trimestre civil qui précède l'effet (R. 351-1 CSS). Chaque régime garde sa règle, donc un trimestre de l'année du départ peut compter au public et pas au privé ;
+  - **réversion du régime général** : le minimum est réduit en soixantièmes d'après la seule durée du défunt à ce régime. L'article D. 353-1 parle de trimestres d'assurance, sans préciser le régime.
 - **Justification** : la population ne connaît pas les interruptions d'activité. Reporter le dernier traitement demanderait de le ramener au niveau de chaque année, pour moins de deux ans de carrière.
-- **Biais attendu** : droits publics des mères un peu surestimés, ceux des pères sous-estimés. Rétablissement : effet négligeable. Sans effet tant que la simulation ne passe aucun service public à la liquidation (tâche 6 de J4).
-- **Tests** : `legislation/fonction_publique/tests/test_fp_coordination.catala_fr` ; `tests/legislation/test_carriere_effective.cpp`.
-- **Depuis** : J4, tâche 5.
+- **Biais attendu** : droits publics des mères un peu surestimés, ceux des pères sous-estimés. Rétablissement : effet négligeable. Réversions du régime général sous-estimées au minimum, si la durée tous régimes devait compter.
+- **Tests** : `legislation/fonction_publique/tests/test_fp_coordination.catala_fr` ; `tests/legislation/test_carriere_effective.cpp` ; `tests/legislation/test_pension_publique.cpp` (rétablissement, réversion d'un défunt polypensionné, conservation des jours).
+- **Depuis** : J4, tâche 5 ; avec effet depuis la tâche 6.
 
 ### EAD-041 — Pension publique : trimestres liquidables et services actifs, en jours calendaires
 
@@ -544,4 +536,17 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Justification** : la population ne date pas l'éducation d'un enfant. La pension reste recalculable à partir de faits antérieurs à sa date d'effet (comme EAD-023).
 - **Biais attendu** : majoration versée trop tôt aux actifs partis avant les seize ans de leur troisième enfant ; sous-estimée pour les familles recomposées.
 - **Tests** : `test_fp_liquidation.catala_fr` (cas 7) ; `tests/legislation/test_liquidation_fp.cpp`.
+- **Depuis** : J4, tâche 6.
+
+### EAD-044 — Départ d'un polypensionné : la pension publique décide
+
+- **Référence** : CPCMR, art. L. 4, L. 24 et L. 25 ; décret CNRACL, art. 25 ([sources-J4.md](sources-J4.md), § 2). Aucun texte n'oblige à demander une pension dès l'ouverture du droit.
+- **Traitement** : hypothèse de comportement.
+- **Description** : dès deux ans de services publics à la date essayée, les modules de départ lisent l'âge d'ouverture et le taux de la pension publique seule. Le régime général suit, à sa propre date (EAD-039). Conséquences :
+  - **ancien actif passé au privé** : avec dix-sept ans de services actifs, le droit s'ouvre avant l'âge légal, quel que soit l'emploi occupé ensuite. Le modèle le fait partir dès que le module le décide d'après ce droit. En droit, il peut toucher sa pension publique et garder son emploi privé ; le modèle ferme sa carrière, car la retraite y est absorbante (EAD-007) ;
+  - **projection de l'année du départ** : les jours de services projetés comptent comme sédentaires pour les dix-sept ans. Un actif qui les atteint en cours d'année part donc au plus tôt en janvier de l'année suivante.
+- **Justification** : une seule règle pour tous les modules, sans arbitrage entre régimes. Le cumul emploi-retraite est l'objet du J4 bis.
+- **Mesure** (10⁵ personnes, 2020-2070, droit en vigueur) : `TauxPlein`, 45 821 départs, dont 3 935 avec dix-sept ans de services actifs. Parmi eux, 1 069 partent d'un emploi privé, dont 1 068 avant l'âge d'ouverture du régime général : à 61,5 ans en moyenne, contre 64,9 ans quand l'emploi public était compté au régime général, et 120 avant 60 ans. `HasardCale` : 1 126 depuis un emploi privé, dont 1 075 avant l'âge du régime général, à 61,4 ans contre 65,0 ans, et 221 avant 60 ans. Population synthétique, non calée.
+- **Biais attendu** : départs trop précoces et années d'emploi privé perdues pour les anciens actifs, 2,3 % des départs avec `TauxPlein`. Pour les autres polypensionnés, sens indéterminé.
+- **Tests** : `tests/legislation/test_pension_publique.cpp`, « la catégorie active attend les dix-sept ans révolus au 31 décembre » et cas de départ ; `tests/engine/test_departure.cpp` ; `tests/engine/test_hasard_cale.cpp`.
 - **Depuis** : J4, tâche 6.

@@ -75,11 +75,17 @@ std::vector<unsigned char> carrieres_de_la_reversion(V v, Year t) {
     return lues;
 }
 
+DroitsFpColumns colonnes_fp(V v) {
+    return {v.read<droits_fp::Year>(), v.read<droits_fp::Traitement>(), v.read<droits_fp::JoursSedentaires>(),
+            v.read<droits_fp::JoursActifs>(), v.read<droits_fp::Trimestres>()};
+}
+
 /// Réversion de l'année t (3) : dossiers lus dans DroitsReversion, avancés d'un an, puis
 /// réécrits. Un échec est journalisé et laisse les tables inchangées.
 void reversion(V v, const ContexteRg& ctx, Year t, const EpisodeColumns& ep,
-               const GroupIndex<PersonId, EpisodeId>& ep_groups, const GroupIndex<PersonId, DroitsRgId>& dr_groups,
-               const FamillesRg& familles, const UnionsColumns& unions, const GroupIndex<PersonId, UnionId>& unions_de) {
+               const GroupIndex<PersonId, EpisodeId>& ep_groups,
+               const FaitsDroitsPropres& droits, const UnionsColumns& unions,
+               const GroupIndex<PersonId, UnionId>& unions_de) {
     const auto birth = v.read<persons::BirthDate>();
     const auto death = v.read<persons::DeathDate>();
     const std::size_t n = birth.size();
@@ -123,10 +129,10 @@ void reversion(V v, const ContexteRg& ctx, Year t, const EpisodeColumns& ep,
         .unions_de = unions_de,
         .ep = ep,
         .episodes_de = ep_groups,
-        .dr = DroitsRgColumns{v.read<droits_rg::Year>(), v.read<droits_rg::SalairePorteAuCompte>(),
-                              v.read<droits_rg::TrimestresCotises>(), v.read<droits_rg::TrimestresAssimiles>()},
-        .droits_de = dr_groups,
-        .familles = familles};
+        .dr = droits.dr,
+        .droits_de = droits.droits_de,
+        .familles = droits.familles,
+        .publics = droits.publics};
 
     // Dossiers des bénéficiaires vivants au 1er janvier t, avec la ligne de leur pension.
     std::vector<DossierReversion> dossiers;
@@ -223,24 +229,34 @@ void reversion(V v, const ContexteRg& ctx, Year t, const EpisodeColumns& ep,
     }
 }
 
-/// Pensions de droit propre à effet_rg : régime général, puis Agirc-Arrco. La réversion
-/// compte sur cet ordre des lignes.
-void ajouter_pensions(V v, const PensionsLiquidees& x) {
-    v.append<Pensions>(Field<pensions::Person>{x.person}, Field<pensions::Regime>{Regime::Rg},
-                       Field<pensions::Kind>{PensionKind::DroitPropre}, Field<pensions::Origin>{x.person},
-                       Field<pensions::Start>{x.effet_rg}, Field<pensions::MonthlyAmount>{x.rg.total},
-                       Field<pensions::AmountAtStart>{x.rg.total}, Field<pensions::BaseAmount>{x.rg.base},
-                       Field<pensions::SurcoteAmount>{x.rg.surcote},
-                       Field<pensions::BaseAmountTauxPlein>{x.rg.base_taux_plein},
-                       Field<pensions::MinimumAmount>{x.rg.minimum},
+/// Pension de droit propre d'un régime de base, à sa date d'effet.
+void ajouter_pension_de_base(V v, PersonId p, Regime regime, Date effet, const MontantsPensionRg& m) {
+    v.append<Pensions>(Field<pensions::Person>{p}, Field<pensions::Regime>{regime},
+                       Field<pensions::Kind>{PensionKind::DroitPropre}, Field<pensions::Origin>{p},
+                       Field<pensions::Start>{effet}, Field<pensions::MonthlyAmount>{m.total},
+                       Field<pensions::AmountAtStart>{m.total}, Field<pensions::BaseAmount>{m.base},
+                       Field<pensions::SurcoteAmount>{m.surcote},
+                       Field<pensions::BaseAmountTauxPlein>{m.base_taux_plein},
+                       Field<pensions::MinimumAmount>{m.minimum},
                        Field<pensions::Points>{CentiPoints{0}}, Field<pensions::Coefficient>{Taux{0}},
                        Field<pensions::PointsMajoration>{CentiPoints{0}}, Field<pensions::End>{std::nullopt});
+}
+
+/// Pensions de droit propre d'une personne : publique, régime général, puis Agirc-Arrco. La
+/// réversion compte sur l'ordre des deux dernières.
+void ajouter_pensions(V v, const PensionsLiquidees& x) {
+    if (x.publique) {
+        ajouter_pension_de_base(v, x.person, x.publique->regime, *x.effet_public, x.publique->montants);
+    }
+    if (x.effet_rg) {
+        ajouter_pension_de_base(v, x.person, Regime::Rg, *x.effet_rg, x.rg);
+    }
     if (x.agirc_arrco) {
         const PensionAgircArrco& p = x.agirc_arrco->pension;
         const MontantsAgircArrco& m = x.agirc_arrco->montants;
         v.append<Pensions>(Field<pensions::Person>{x.person}, Field<pensions::Regime>{Regime::AgircArrco},
                            Field<pensions::Kind>{PensionKind::DroitPropre}, Field<pensions::Origin>{x.person},
-                           Field<pensions::Start>{x.effet_rg}, Field<pensions::MonthlyAmount>{m.total},
+                           Field<pensions::Start>{*x.effet_rg}, Field<pensions::MonthlyAmount>{m.total},
                            Field<pensions::AmountAtStart>{m.total}, Field<pensions::BaseAmount>{m.base},
                            Field<pensions::SurcoteAmount>{Cents{0}},
                            Field<pensions::BaseAmountTauxPlein>{m.base_taux_plein},
@@ -354,6 +370,46 @@ void service_agirc_arrco(V v, const ContexteRg& ctx, Year t) {
     }
 }
 
+/// Personnes qui partent en t avec droit à une pension publique, d'après leurs services
+/// jusqu'à la veille du départ : ceux des années passées, et les épisodes de t. Un échec est
+/// journalisé et marque la personne.
+std::vector<unsigned char> pensions_publiques_de(V v, const ContexteRg& ctx, Year t, const EpisodeColumns& ep,
+                                                 const GroupIndex<PersonId, EpisodeId>& ep_groups,
+                                                 std::vector<unsigned char>& failed) {
+    std::vector<unsigned char> publique(failed.size(), 0);
+    std::vector<unsigned char> partants(failed.size(), 0);
+    std::vector<PersonId> person;
+    std::vector<Date> depart;
+    const auto ep_person = v.read<episodes::Person>();
+    for (const EpisodeId e : v.rows<Episodes>()) {
+        if (ep.state[e] == EpisodeState::Retirement && year_of(ep.start[e]) == t) {
+            person.push_back(ep_person[e]);
+            depart.push_back(ep.start[e]);
+            partants[ep_person[e].value()] = 1;
+        }
+    }
+    if (person.empty()) {
+        return publique;
+    }
+    const auto services_de = GroupIndex<PersonId, DroitsFpId>::from_keys(v.read<droits_fp::Person>(), std::move(partants));
+    const ServicesPublics services{.fp = colonnes_fp(v),
+                                   .lignes_de = services_de,
+                                   .ep = ep,
+                                   .episodes_de = ep_groups,
+                                   .versant = v.read<persons::Versant>()};
+    std::vector<DroitPensionFp> droit;
+    if (const BatchResult r = droits_publics(ctx, services, person, depart, droit); !r) {
+        for (const LegislationFailure& f : r.error()) {
+            failed[f.person.value()] = 1;
+            log_failure(v, t, f.person, LegislationCall::LiquidationFp, f.error);
+        }
+    }
+    for (std::size_t i = 0; i < person.size(); ++i) {
+        publique[person[i].value()] = droit[i] == DroitPensionFp::Ouvert ? 1 : 0;
+    }
+    return publique;
+}
+
 }  // namespace
 
 void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept {
@@ -369,11 +425,15 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
                             v.read<episodes::Wage>()};
     const auto birth = v.read<persons::BirthDate>();
     const auto death = v.read<persons::DeathDate>();
-    // Pensions qui prennent effet dans l'année : date planifiée à la fin de t - 1. Le départ
-    // a lieu ce jour-là ou l'a précédé ; un décès, survenu depuis, empêche l'effet.
+    // Pension publique au départ, d'après les faits de t.
+    const std::vector<unsigned char> publique = pensions_publiques_de(v, ctx, t, ep, ep_groups, failed);
+    // Effet au régime général dans l'année : le départ, sans pension publique ce jour-là ;
+    // sinon, la date planifiée à la fin de t - 1, au départ ou après. Un décès, survenu depuis,
+    // empêche l'effet.
     const auto planned = v.read<persons::PlannedEffetRg>();
     const auto effet_rg = [&](PersonId p, const std::optional<Date>& depart) -> std::optional<Date> {
-        const std::optional<Date> d = planned[p];
+        const bool sans_autre_pension = depart && year_of(*depart) == t && publique[p.value()] == 0;
+        const std::optional<Date> d = sans_autre_pension ? depart : planned[p];
         return d && year_of(*d) == t && depart && *depart <= *d && (!death[p] || *death[p] > *d) ? d : std::nullopt;
     };
     std::vector<DepartEnRetraite> departs;
@@ -389,7 +449,8 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
         if (eps.empty() || ep.start[eps.front()] >= annee.fin) {
             continue;
         }
-        const std::optional<Date> effet = effet_rg(p, date_de_depart(ep, eps));
+        const std::optional<Date> depart = date_de_depart(ep, eps);
+        const std::optional<Date> effet = effet_rg(p, depart);
         // La ligne existe dès qu'un jour de l'année est hors retraite (validate_droits),
         // même si l'arrêt du compte n'en retient aucun.
         const BilanAnnuel b = bilan(ep, eps, annee);
@@ -407,8 +468,9 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
             const std::optional<VersantFp> connu = versant[p];
             services.ajouter(p, connu ? *connu : tirer_versant(yctx.seed, yctx.replication, p, ctx.parts_fp), b);
         }
-        if (effet) {
-            departs.push_back({.person = p, .effet_rg = *effet});
+        const std::optional<Date> effet_public = publique[p.value()] != 0 ? depart : std::nullopt;
+        if (effet || effet_public) {
+            departs.push_back({.person = p, .effet_public = effet_public, .effet_rg = effet});
         }
     }
     record(v, t, LegislationCall::Acquisition, acq.executer(ctx), acq, failed);
@@ -466,6 +528,7 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
         carrieres[d.defunt.value()] = 1;
         avec_points[d.defunt.value()] = 1;
     }
+    const auto fp_groups = GroupIndex<PersonId, DroitsFpId>::from_keys(v.read<droits_fp::Person>(), carrieres);
     const auto dr_groups =
         GroupIndex<PersonId, DroitsRgId>::from_keys(v.read<droits_rg::Person>(), std::move(carrieres));
     const FamillesRg familles{FamillesColumns{v.read<persons::Sex>(), birth, death, v.read<filiations::Parent>(),
@@ -480,11 +543,17 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
         .aa = DroitsAgircArrcoColumns{v.read<droits_agirc_arrco::PointsTranche1>(),
                                       v.read<droits_agirc_arrco::PointsTranche2>()},
         .points_de = points_de,
-        .familles = familles};
+        .familles = familles,
+        .publics = ServicesPublics{.fp = colonnes_fp(v),
+                                   .lignes_de = fp_groups,
+                                   .ep = ep,
+                                   .episodes_de = ep_groups,
+                                   .versant = v.read<persons::Versant>()}};
     if (!departs.empty()) {
         // Acquisition de t en échec : carrière incomplète, pas de liquidation.
         std::erase_if(departs, [&](const DepartEnRetraite& d) {
-            return failed[d.person.value()] != 0 || points_failed[d.person.value()] != 0;
+            const std::size_t i = d.person.value();
+            return failed[i] != 0 || points_failed[i] != 0 || services_failed[i] != 0;
         });
         const ResultatLiquidations r = liquider_droits_propres(ctx, faits, departs);
         for (const EchecLiquidation& e : r.echecs) {
@@ -498,10 +567,11 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
     }
 
     // 3. Réversion : régime général, puis Agirc-Arrco. Aucune ne lit l'autre.
-    reversion(v, ctx, t, ep, ep_groups, dr_groups, familles, unions, unions_de);
+    reversion(v, ctx, t, ep, ep_groups, faits, unions, unions_de);
     reversion_agirc_arrco(v, ctx, t, mariages, faits, reversions_aa);
 
-    // 4. Service au 1er janvier t+1.
+    // 4. Service au 1er janvier t+1. Les pensions publiques suivent le même coefficient que
+    // celles du régime général : L. 16 CPCMR et décret CNRACL, art. 19, renvoient à L. 161-23-1 CSS.
     const auto pn_person = v.read<pensions::Person>();
     const auto pn_regime = v.read<pensions::Regime>();
     const auto pn_kind = v.read<pensions::Kind>();
@@ -515,7 +585,7 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
     LotServiceRg srv;
     for (const PensionId r : v.rows<Pensions>()) {
         const PersonId p = pn_person[r];
-        if (pn_regime[r] == Regime::Rg && pn_kind[r] == PensionKind::DroitPropre && pn_start[r] < annee.fin &&
+        if (is_base(pn_regime[r]) && pn_kind[r] == PensionKind::DroitPropre && pn_start[r] < annee.fin &&
             vivant_le(death[p], annee.fin)) {
             rows.push_back(r);
             srv.ajouter(p, MontantsPensionRg{amount[r], base[r], surcote[r], base_taux_plein[r], minimum[r]}, pn_start[r]);
