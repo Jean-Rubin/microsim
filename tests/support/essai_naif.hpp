@@ -31,7 +31,7 @@
 
 namespace microsim::testing {
 
-/// Population rejouée à T0 = 2020 où l'emploi public est fréquent.
+/// Population de T0 = 2020 où l'emploi public est fréquent, avant le rejeu.
 ///   - Population générée, où une personne sur deux voit ses emplois privés de rang pair, dans
 ///     sa carrière, devenir publics ; une fois sur trois en catégorie active.
 ///   - Femmes proches du taux plein, salariées depuis 41 à 45 ans, zéro à trois enfants, et
@@ -42,7 +42,7 @@ namespace microsim::testing {
 ///   - Carrières longues : anciens agents actifs revenus à l'emploi privé, 60 ans en 2020 ou en
 ///     2023 ; et salariés à qui les 158 trimestres d'avant 2020 et les 4 de l'année planifiée en
 ///     donnent 162, un ou deux de moins que la réforme de 2023 n'en demande avec un levier de −6.
-inline Population population_avec_agents(rng::Seed seed, std::uint32_t households) {
+inline Population agents_avant_rejeu(rng::Seed seed, std::uint32_t households) {
     using namespace std::chrono;
     SyntheticParams sp;
     sp.households = households;
@@ -99,8 +99,13 @@ inline Population population_avec_agents(rng::Seed seed, std::uint32_t household
         add_episode(pop, salarie, jour(1980, 10, 1), jour(1981, 1, 1), EpisodeState::EmploymentPrivate, Cents{1'240'000});
         add_episode(pop, salarie, jour(1981, 1, 1), std::nullopt, EpisodeState::EmploymentPrivate, Cents{2'000'000});
     }
-    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, reference_legislation(), DepartureParams{}, seed,
-                            rng::Replication{0});
+    return pop;
+}
+
+/// La même, rejouée.
+inline Population population_avec_agents(rng::Seed seed, std::uint32_t households) {
+    auto r = rejouer_droits(PopulationBeforeReplay{agents_avant_rejeu(seed, households)}, reference_legislation(),
+                            DepartureParams{}, seed, rng::Replication{0});
     REQUIRE(r.has_value());
     return std::move(*r);
 }
@@ -123,11 +128,11 @@ public:
           fp_groups_{group_by<droits_fp::Person>(pop.table<DroitsFp>(), pop.size<Persons>())},
           liens_{familles(pop)} {}
 
-    /// Vivant, non retraité, avec un historique, `age_examen` atteint dans l'année.
+    /// Vivant, jamais parti, avec un historique, `age_examen` atteint dans l'année.
     [[nodiscard]] bool candidat(PersonId p, Year annee, std::chrono::years age_examen) const {
         const auto eps = ep_groups_[p];
         return !pop_->get<persons::DeathDate>()[p] && !eps.empty() &&
-               pop_->get<episodes::State>()[eps.back()] != EpisodeState::Retirement &&
+               !pop_->get<persons::DateDepart>()[p] &&
                add_years(pop_->get<persons::BirthDate>()[p], age_examen) < first_day_of(annee + std::chrono::years{1});
     }
     [[nodiscard]] bool en_emploi_prive(PersonId p) const {

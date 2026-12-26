@@ -188,7 +188,8 @@ DossierReversion droit_en_2026(const Veuve& v) {
                     .lignes_de = lignes_de,
                     .ep = ep,
                     .episodes_de = episodes_de,
-                    .versant = pop.get<persons::Versant>()},
+                    .versant = pop.get<persons::Versant>(),
+                    .depart = pop.get<persons::DateDepart>()},
         .points_rafp = pop.get<droits_fp::PointsRafp>()};
 
     std::vector<DossierReversion> dossiers{{.beneficiaire = veuve,

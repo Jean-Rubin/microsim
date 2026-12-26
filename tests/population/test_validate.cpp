@@ -74,10 +74,28 @@ TEST_CASE("validate : renvoie toutes les violations, triées", "[fast][populatio
     REQUIRE(got == expected);
 }
 
+TEST_CASE("validate : l'âge et le 1er du mois ne valent que pour le départ", "[fast][population]") {
+    Population pop{2020y};
+    const PersonId p = add_person(pop, add_household(pop), sys_days{1955y / March / 10});
+    const auto carriere = [&](Date depart) {
+        Population q = pop;
+        const EpisodeId e = add_episode(q, p, depart, depart + days{9}, EpisodeState::Retirement, Cents{0});
+        add_episode(q, p, depart + days{9}, depart + days{400}, EpisodeState::EmploymentPrivate, Cents{100}, Quotite{1});
+        add_episode(q, p, depart + days{400}, std::nullopt, EpisodeState::Retirement, Cents{0});
+        return std::pair{validate(q), e};
+    };
+    CHECK(carriere(sys_days{2017y / April / 1}).first.empty());
+    // Une seule violation, sur le premier épisode.
+    const auto [tot, premier] = carriere(sys_days{1995y / April / 1});
+    CHECK(tot == std::vector<Violation>{{InvariantId::RetirementBeforeMinAge, premier}});
+    const auto [milieu, e] = carriere(sys_days{2017y / April / 2});
+    CHECK(milieu == std::vector<Violation>{{InvariantId::RetirementNotFirstOfMonth, e}});
+}
+
 TEST_CASE("validate : accepte toute population valide générée", "[fast][population]") {
     // Couverture du générateur : chaque structure apparaît sur la graine fixée.
     std::size_t with_unions = 0, with_widowhood = 0, with_filiations = 0, with_deaths = 0, with_open = 0,
-                with_droits = 0, with_pensions = 0;
+                with_droits = 0, with_pensions = 0, with_cumul = 0;
     const bool ok = rc::check("validate(build(plan)) est vide", [&] {
         const PopulationPlan plan = *gen_plan();
         const Population pop = build(plan);
@@ -102,6 +120,12 @@ TEST_CASE("validate : accepte toute population valide générée", "[fast][popul
         with_widowhood += widow ? 1U : 0U;
         with_deaths += dead ? 1U : 0U;
         with_open += open ? 1U : 0U;
+        bool cumul = false;
+        for (const EpisodeId e : pop.table<Episodes>().row_ids()) {
+            const std::optional<Date> depart = pop.get<persons::DateDepart>()[pop.get<episodes::Person>()[e]];
+            cumul = cumul || (depart && pop.get<episodes::Start>()[e] > *depart && is_employment(pop.get<episodes::State>()[e]));
+        }
+        with_cumul += cumul ? 1U : 0U;
     });
     REQUIRE(ok);
     CHECK(with_unions > 0);
@@ -111,6 +135,7 @@ TEST_CASE("validate : accepte toute population valide générée", "[fast][popul
     CHECK(with_open > 0);
     CHECK(with_droits > 0);
     CHECK(with_pensions > 0);
+    CHECK(with_cumul > 0);
 }
 
 namespace {

@@ -170,7 +170,7 @@ enum class DivergenceKind : std::uint8_t {
     None,                  ///< trajectoires identiques (épisodes, droits, pensions, ASPA, décès)
     AtReferenceDeparture,  ///< première différence le jour où la référence part en retraite
     LegislationOnly,       ///< épisodes identiques ; droits, pensions, réversions ou ASPA différents
-    Other,                 ///< ailleurs : la référence n'est pas dans un état absorbant
+    Other,                 ///< ailleurs, avant ou après ce jour
 };
 inline constexpr std::size_t kDivergenceKindCount = 4;
 

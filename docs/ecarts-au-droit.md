@@ -72,11 +72,11 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 
 - **Référence** : CSS, art. L. 161-22 (cumul), L. 351-15 (retraite progressive).
 - **Traitement** : simplification documentée.
-- **Description** : la liquidation est unique et définitive ; aucun droit n'est acquis après la liquidation, et la retraite progressive n'existe pas.
+- **Description** : la liquidation est unique et définitive ; aucun droit n'est acquis après le départ, et la retraite progressive n'existe pas. Depuis la tâche 4 de J4 bis, le modèle admet un emploi privé après le départ (`persons::DateDepart`), mais aucun module n'en crée. Un tel emploi ne donnerait ni trimestre, ni report au compte, ni point, ni service : c'est la règle hors cumul intégral (L. 161-22-1). Il ne réduirait pas non plus la pension. Avant l'effet au régime général d'un polypensionné, voir EAD-039.
 - **Justification** : hors du périmètre de la tâche 8 ; question Q5 de SPEC.md, tranchée avant J3 : jalon dédié après la fonction publique (J4 bis). La loi de financement pour 2026 (n° 2025-1403) refond le cumul pour les assurés dont la première pension de base prend effet à compter du 1er janvier 2027 ; textes à relire à ce jalon.
 - **Biais attendu** : sans effet sur la pension liquidée ; activité des retraités absente.
-- **Tests** : aucun (dispositif absent).
-- **Depuis** : J1, tâche 8.
+- **Tests** : `tests/engine/test_apres_depart.cpp` (emplois de retraités greffés sur la population de test : droits, pensions et réversions inchangés, invariants et audit). Le cumul lui-même est absent.
+- **Depuis** : J1, tâche 8 ; revu à la tâche 4 de J4 bis.
 
 ### EAD-008 — Périodes assimilées autres que le chômage indemnisé
 
@@ -483,7 +483,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Description** : le droit fixe la date d'effet d'une pension d'après la demande. Le modèle n'a pas de demandes ; il suppose :
   - **au départ** : la pension d'un régime public de base est demandée aussitôt, et prend effet ce jour-là ;
   - **régime général et Agirc-Arrco** : sans pension publique, effet au départ. Avec une pension publique, premier jour du mois où la personne a le taux plein au régime général, au départ ou après, par carrière longue s'il le faut (EAD-056), au plus tard à 67 ans. Personne ne choisit de liquider plus tôt avec une décote, ni plus tard. L'année du départ, la date est planifiée sur une carrière en partie projetée : si les faits la démentent, la liquidation applique la décote exacte ;
-  - **retraite absorbante** : entre le départ et cet effet, aucune reprise d'emploi, donc aucun droit nouveau, ni au régime général ni ailleurs ;
+  - **aucun droit après le départ** : un emploi repris entre le départ et cet effet ne compte ni au régime général ni ailleurs, et ne déplace pas l'effet (J4 bis, tâche 4). C'est la règle : la première pension de base arrête les droits dans tous les régimes (L. 161-22-1), sauf cumul intégral, que cette personne n'a pas tant qu'il lui reste une pension à demander. Aucun module ne crée encore de tels emplois ;
   - **ASPA** : entre les deux dates, une personne de 65 ans ou plus peut recevoir l'allocation sans avoir demandé sa pension du régime général. En droit, elle devrait la demander, avec sa décote ;
   - **horizon** : une pension dont l'effet dépasse la dernière année simulée n'apparaît dans aucune sortie ;
   - **décès entre les deux dates** : aucune pension propre au régime général. Les réversions se calculent sur les droits acquis au décès, comme pour un assuré mort sans pension (EAD-028, EAD-034).

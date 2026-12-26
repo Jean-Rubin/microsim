@@ -101,6 +101,30 @@ TEST_CASE("validate_droits : carrières conformes", "[fast][population]") {
     CHECK(validate_droits(f.pop).empty());
 }
 
+TEST_CASE("validate_droits : un emploi de retraité ne demande ni droits ni pension", "[fast][population]") {
+    // Départ le 1/3/2017, emploi du 10/3/2017 au 12/6/2018, puis de nouveau la retraite.
+    const bool with_pension = GENERATE(true, false);
+    Fixture f{with_pension};
+    f.worker_droits(1998, 2019);
+    f.pop.get_mut<episodes::End>()[f.retirement] = ymd(2017, 3, 10);
+    add_episode(f.pop, f.retiree, ymd(2017, 3, 10), ymd(2018, 6, 12), EpisodeState::EmploymentPrivate, Cents{1'000'000},
+                Quotite{50});
+    add_episode(f.pop, f.retiree, ymd(2018, 6, 12), std::nullopt, EpisodeState::Retirement, Cents{0});
+    CHECK(validate(f.pop).empty());
+    // Sans pension : une seule violation, celle du départ.
+    CHECK(validate_droits(f.pop) == (with_pension ? std::vector<Violation>{}
+                                                  : std::vector<Violation>{{InvariantId::RetirementWithoutPension, f.retirement}}));
+    if (with_pension) {
+        // Des droits de 2018, ou des points, n'auraient pas de source ; ni un salaire porté au
+        // compte de 2017 s'il n'était que celui de l'emploi de retraité.
+        const DroitsRgId extra = add_droits_rg(f.pop, f.retiree, 2018y, Cents{1'000'000}, Trimestres{4});
+        const DroitsAgircArrcoId points = add_droits_agirc_arrco(f.pop, f.retiree, 2018y, CentiPoints{0});
+        CHECK(validate_droits(f.pop) == std::vector<Violation>{{InvariantId::DroitsRgOutsideHistory, extra},
+                                                               {InvariantId::DroitsRgWithoutPrivateActivity, extra},
+                                                               {InvariantId::DroitsAgircArrcoOutsideHistory, points}});
+    }
+}
+
 TEST_CASE("validate_droits : année manquante ou hors de l'historique", "[fast][population]") {
     SECTION("année du milieu manquante") {
         Fixture f;

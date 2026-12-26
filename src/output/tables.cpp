@@ -74,7 +74,7 @@ constexpr std::array<std::string_view, kMeasureCount> kMeasureNames{
     "births",                // nés dans l'année
     "deaths",                // décédés dans l'année
     "alive_end",             // vivants au 1er janvier suivant
-    "departures",            // départs en retraite de l'année (épisode Retirement)
+    "departures",            // départs en retraite de l'année (persons::DateDepart)
     "pensions_opened",       // pensions de droit propre prenant effet dans l'année : le jour du départ, ou plus tard
     "pensions_in_service",   // droit propre en service au 1er janvier suivant (titulaire vivant)
     "pension_monthly_sum",   // somme de leurs montants mensuels au 1er janvier suivant, centimes courants
@@ -244,12 +244,10 @@ void YearlyTables::add_year(const Population& pop, Year y) {
         }
     }
 
-    const auto ep_person = pop.get<episodes::Person>();
-    const auto ep_start = pop.get<episodes::Start>();
-    const auto ep_state = pop.get<episodes::State>();
-    for (const EpisodeId e : pop.table<Episodes>().row_ids()) {
-        if (ep_state[e] == EpisodeState::Retirement && ep_start[e] >= start && ep_start[e] < end) {
-            ++m[cell_of(ep_person[e])][Departures];
+    const auto depart = pop.get<persons::DateDepart>();
+    for (const PersonId p : pop.table<Persons>().row_ids()) {
+        if (depart[p] && *depart[p] >= start && *depart[p] < end) {
+            ++m[cell_of(p)][Departures];
         }
     }
 
@@ -422,6 +420,7 @@ template <> inline constexpr std::string_view column_name<persons::SearchSince> 
 template <> inline constexpr std::string_view column_name<persons::Versant> = "versant";
 template <> inline constexpr std::string_view column_name<persons::DebutActivite> = "debut_activite";
 template <> inline constexpr std::string_view column_name<persons::DepartAnticipe> = "depart_anticipe";
+template <> inline constexpr std::string_view column_name<persons::DateDepart> = "date_depart";
 template <> inline constexpr std::string_view column_name<unions::PartnerA> = "partner_a";
 template <> inline constexpr std::string_view column_name<unions::PartnerB> = "partner_b";
 template <> inline constexpr std::string_view column_name<unions::Start> = "start";
@@ -436,6 +435,7 @@ template <> inline constexpr std::string_view column_name<episodes::Start> = "st
 template <> inline constexpr std::string_view column_name<episodes::End> = "end";
 template <> inline constexpr std::string_view column_name<episodes::State> = "state";
 template <> inline constexpr std::string_view column_name<episodes::Wage> = "wage";
+template <> inline constexpr std::string_view column_name<episodes::Quotite> = "quotite";
 template <> inline constexpr std::string_view column_name<droits_rg::Person> = "person_id";
 template <> inline constexpr std::string_view column_name<droits_rg::Year> = "year";
 template <> inline constexpr std::string_view column_name<droits_rg::SalairePorteAuCompte> = "salaire_porte_au_compte";
@@ -547,7 +547,7 @@ ColumnData convert_column(const Population& pop) {
         }
         out.values = std::move(d);
     } else if constexpr (std::is_same_v<V, Trimestres> || std::is_same_v<V, NombreEnfants> || std::is_same_v<V, Taux> ||
-                         std::is_same_v<V, Jours>) {
+                         std::is_same_v<V, Jours> || std::is_same_v<V, Quotite>) {
         Int32Data d;
         for (const V x : view) {
             d.v.push_back(x.value());

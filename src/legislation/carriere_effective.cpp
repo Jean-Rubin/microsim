@@ -98,8 +98,7 @@ bool affilie_au_rg(const DroitsRgColumns& cols, std::span<const DroitsRgId> rows
 }
 
 Date ServicesPublics::effet_public(PersonId p, Date effet) const noexcept {
-    const std::optional<Date> depart = date_de_depart(ep, episodes_de[p]);
-    return depart ? std::min(*depart, effet) : effet;
+    return std::min(depart[p].value_or(effet), effet);
 }
 
 Date ServicesPublics::cessation(PersonId p, Date effet) const noexcept {
@@ -114,7 +113,7 @@ Date ServicesPublics::cessation(PersonId p, Date effet) const noexcept {
 
 Jours ServicesPublics::jours_avant(PersonId p, Date fin) const noexcept {
     const Year annee = year_of(fin);
-    Jours total = jours_publics(bilan(ep, episodes_de[p], Fenetre{first_day_of(annee), fin}));
+    Jours total = jours_publics(bilan(ep, episodes_de[p], avant_le_depart({first_day_of(annee), fin}, depart[p])));
     for (const DroitsFpId r : lignes_de[p]) {
         if (fp.annee[r] < annee) {
             total += fp.sedentaires[r] + fp.actifs[r];

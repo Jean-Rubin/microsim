@@ -262,7 +262,10 @@ TEST_CASE("mesures : le départ et l'effet au régime général sont comptés ch
           "[fast][output][effet_rg]") {
     Population pop{2022y};
     const PersonId p = add_person(pop, add_household(pop), ymd(1958, 3, 10));
-    add_episode(pop, p, ymd(2020, 5, 1), std::nullopt, EpisodeState::Retirement, Cents{0});
+    // Un emploi de retraité, puis le retour en retraite, ne comptent pas pour un second départ.
+    add_episode(pop, p, ymd(2020, 5, 1), ymd(2020, 9, 15), EpisodeState::Retirement, Cents{0});
+    add_episode(pop, p, ymd(2020, 9, 15), ymd(2021, 3, 10), EpisodeState::EmploymentPrivate, Cents{100}, Quotite{50});
+    add_episode(pop, p, ymd(2021, 3, 10), std::nullopt, EpisodeState::Retirement, Cents{0});
     add_pension_publique(pop, p, Regime::Sre, p, ymd(2020, 5, 1), Cents{150'000});
     add_pension(pop, p, ymd(2021, 4, 1), Cents{80'000});
     const auto mesures = [&](Year y) {

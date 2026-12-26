@@ -139,6 +139,9 @@ std::string_view invariant_name(InvariantId id) noexcept {
         case InvariantId::PensionRafpMismatch: return "PensionRafpMismatch";
         case InvariantId::DebutActiviteInconsistent: return "DebutActiviteInconsistent";
         case InvariantId::DepartAnticipeInconsistent: return "DepartAnticipeInconsistent";
+        case InvariantId::DateDepartMismatch: return "DateDepartMismatch";
+        case InvariantId::EpisodeAfterDepart: return "EpisodeAfterDepart";
+        case InvariantId::QuotiteOutOfRange: return "QuotiteOutOfRange";
     }
     return {};
 }
@@ -159,6 +162,7 @@ ViolationEntity entity_of(InvariantId id) noexcept {
         case InvariantId::VersantMismatch:
         case InvariantId::DebutActiviteInconsistent:
         case InvariantId::DepartAnticipeInconsistent:
+        case InvariantId::DateDepartMismatch:
             return ViolationEntity::Person;
         case InvariantId::UnionPartnerARef:
         case InvariantId::UnionPartnerBRef:
@@ -191,6 +195,8 @@ ViolationEntity entity_of(InvariantId id) noexcept {
         case InvariantId::RetirementNotFirstOfMonth:
         case InvariantId::EpisodeGap:
         case InvariantId::RetirementWithoutPension:
+        case InvariantId::EpisodeAfterDepart:
+        case InvariantId::QuotiteOutOfRange:
             return ViolationEntity::Episode;
         case InvariantId::DroitsRgPersonRef:
         case InvariantId::DroitsRgYearOutOfRange:
@@ -393,6 +399,7 @@ public:
 
     std::vector<Violation> run() && {
         check_references(RefChecks{});
+        find_departures();
         check_persons();
         check_unions();
         check_filiations();
@@ -441,20 +448,24 @@ private:
 
     // --- Phase B ----------------------------------------------------------
 
+    /// Départ de chaque personne, d'après ses épisodes : le début du premier épisode Retirement.
+    void find_departures() {
+        departure_.assign(pop_.size<Persons>(), std::nullopt);
+        const auto person = pop_.get<episodes::Person>();
+        const auto start = pop_.get<episodes::Start>();
+        const auto state = pop_.get<episodes::State>();
+        for (const auto ep : pop_.table<Episodes>().row_ids()) {
+            if (ok(masks_.episodes, ep) && state[ep] == EpisodeState::Retirement) {
+                std::optional<Date>& d = departure_[person[ep].value()];
+                d = std::min(d.value_or(start[ep]), start[ep]);
+            }
+        }
+    }
+
     void check_persons() {
-        // Départ (premier épisode Retirement) et pension propre du régime général, pour les
-        // départs et les effets planifiés.
-        std::vector<std::optional<Date>> departure(pop_.size<Persons>());
+        // Pension propre du régime général, pour les effets planifiés.
         std::vector<unsigned char> pension_rg(pop_.size<Persons>(), 0);
         {
-            const auto person = pop_.get<episodes::Person>();
-            const auto state = pop_.get<episodes::State>();
-            for (const auto ep : pop_.table<Episodes>().row_ids()) {
-                if (ok(masks_.episodes, ep) && state[ep] == EpisodeState::Retirement) {
-                    std::optional<Date>& d = departure[person[ep].value()];
-                    d = std::min(d.value_or(pop_.get<episodes::Start>()[ep]), pop_.get<episodes::Start>()[ep]);
-                }
-            }
             for (const auto r : pop_.table<Pensions>().row_ids()) {
                 if (ok(masks_.pensions, r) && pop_.get<pensions::Regime>()[r] == Regime::Rg &&
                     pop_.get<pensions::Kind>()[r] == PensionKind::DroitPropre) {
@@ -466,6 +477,7 @@ private:
         const auto effet = pop_.get<persons::PlannedEffetRg>();
         const auto anticipe = pop_.get<persons::DepartAnticipe>();
         const auto debut = pop_.get<persons::DebutActivite>();
+        const auto depart = pop_.get<persons::DateDepart>();
         const Date next = add_years(as_of_, std::chrono::years{1});
         for (const auto p : pop_.table<Persons>().row_ids()) {
             // Commun aux deux dates : 1er d'un mois de l'année qui vient, à un âge plausible.
@@ -473,7 +485,10 @@ private:
                 return d >= as_of_ && d < next && std::chrono::year_month_day{d}.day() == std::chrono::day{1} &&
                        !death_[p] && d >= add_years(birth_[p], bounds_.min_liquidation_age);
             };
-            const std::optional<Date>& parti = departure[p.value()];
+            const std::optional<Date>& parti = departure_[p.value()];
+            if (depart[p] != parti) {
+                report(InvariantId::DateDepartMismatch, p);
+            }
             if (planned[p] && (!plausible(*planned[p]) || parti)) {
                 report(InvariantId::PlannedRetirementInvalid, p);
             }
@@ -481,8 +496,8 @@ private:
                 report(InvariantId::DepartAnticipeInconsistent, p);
             }
             if (const std::optional<Date> d = effet[p]) {
-                const std::optional<Date> depart = parti ? parti : planned[p];
-                if (!plausible(*d) || !depart || *depart > *d || pension_rg[p.value()] != 0) {
+                const std::optional<Date> partira = parti ? parti : planned[p];
+                if (!plausible(*d) || !partira || *partira > *d || pension_rg[p.value()] != 0) {
                     report(InvariantId::PlannedEffetRgInvalid, p);
                 }
             }
@@ -664,6 +679,7 @@ private:
         const auto end = tbl.get<episodes::End>();
         const auto state = tbl.get<episodes::State>();
         const auto wage = tbl.get<episodes::Wage>();
+        const auto quotite = tbl.get<episodes::Quotite>();
         const Mask& mask = masks_.episodes;
 
         for (const auto ep : tbl.row_ids()) {
@@ -691,7 +707,16 @@ private:
             if (!is_employment(state[ep]) && wage[ep] > Cents{0}) {
                 report(InvariantId::WageOutsideEmployment, ep);
             }
-            if (state[ep] == EpisodeState::Retirement) {
+            if (quotite[ep] <= Quotite{0} || quotite[ep] > kTempsPlein ||
+                (!is_employment(state[ep]) && quotite[ep] != kTempsPlein)) {
+                report(InvariantId::QuotiteOutOfRange, ep);
+            }
+            const std::optional<Date>& depart = departure_[p.value()];
+            if (depart && s >= *depart && state[ep] != EpisodeState::Retirement &&
+                state[ep] != EpisodeState::EmploymentPrivate) {
+                report(InvariantId::EpisodeAfterDepart, ep);
+            }
+            if (state[ep] == EpisodeState::Retirement && s == *depart) {
                 if (s < add_years(birth_[p], bounds_.min_liquidation_age)) {
                     report(InvariantId::RetirementBeforeMinAge, ep);
                 }
@@ -1238,6 +1263,7 @@ private:
     ColumnView<const Date, PersonId> birth_;
     ColumnView<const std::optional<Date>, PersonId> death_;
     Masks masks_;
+    std::vector<std::optional<Date>> departure_;  ///< par personne
     std::vector<Violation> out_;
 };
 
@@ -1262,6 +1288,7 @@ std::vector<Violation> validate_droits(const Population& pop) {
     const auto ep_end = eps.get<episodes::End>();
     const auto ep_state = eps.get<episodes::State>();
     const auto by_person_ep = group_by<episodes::Person>(eps, n);
+    const auto depart = pop.get<persons::DateDepart>();
 
     const auto& dr = pop.table<DroitsRg>();
     const auto dr_year = dr.get<droits_rg::Year>();
@@ -1294,11 +1321,11 @@ std::vector<Violation> validate_droits(const Population& pop) {
             out.push_back(Violation{missing_year, p});
         }
     };
-    // Années passées que l'épisode touche. Rien s'il est vide ou postérieur à la date
-    // d'observation : cela relève de validate.
+    // Années passées que l'épisode touche avant le départ : ce qui le suit ne donne aucun droit.
+    // Rien s'il est vide ou postérieur à la date d'observation : cela relève de validate.
     const auto add_years_of = [&](EpisodeId ep, std::vector<Year>& expected) {
         const Date s = ep_start[ep];
-        const Date e = std::min(ep_end[ep].value_or(as_of), as_of);
+        const Date e = std::min({ep_end[ep].value_or(as_of), as_of, depart[ep_person[ep]].value_or(as_of)});
         if (e <= s) {
             return;
         }
@@ -1392,7 +1419,8 @@ std::vector<Violation> validate_droits(const Population& pop) {
         return pn_regime[r] != Regime::AgircArrco && pn_kind[r] == PensionKind::Reversion;
     };
     for (const EpisodeId ep : eps.row_ids()) {
-        if (ep_state[ep] != EpisodeState::Retirement || !valid(ep_person[ep])) {
+        if (ep_state[ep] != EpisodeState::Retirement || !valid(ep_person[ep]) ||
+            depart[ep_person[ep]] != ep_start[ep]) {
             continue;
         }
         const bool found = std::ranges::any_of(by_person_pn[ep_person[ep]], [&](PensionId r) {

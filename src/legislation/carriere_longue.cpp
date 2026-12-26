@@ -41,8 +41,11 @@ BatchResult CarrieresLongues::compter_2023(const ContexteRg& ctx, std::span<cons
     annee_2023_.resize(naissance_.size());
     const Date debut = first_day_of(detail::kAnneeReforme2023);
     const auto episodes = [&](PersonId p) { return episodes_depuis(publics_->ep, publics_->episodes_de[p], debut); };
+    // Rien après le départ : celui que la demande donne, qui peut n'être que planifié, ou celui
+    // qui a eu lieu.
     const auto jusqu_a = [&](const DemandeCarriereLongue& d, Date fin) {
-        return bilan(publics_->ep, episodes(d.person), Fenetre{debut, std::max(debut, std::min(fin, d.depart.value_or(fin)))});
+        const Fenetre f = avant_le_depart({debut, publics_->effet_public(d.person, fin)}, d.depart);
+        return bilan(publics_->ep, episodes(d.person), {debut, std::max(debut, f.fin)});
     };
 
     // 1. Acquisition de 2023, dans chaque régime.

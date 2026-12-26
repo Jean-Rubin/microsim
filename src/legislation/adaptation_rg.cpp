@@ -15,12 +15,13 @@ Cents revenus_d_activite(const BilanAnnuel& b, double indice_salaire) noexcept {
         indice_salaire);
 }
 
-Fenetre fenetre_acquisition(Year annee, const std::optional<Date>& cloture) noexcept {
-    const Fenetre f = annee_civile(annee);
+Fenetre fenetre_acquisition(Year annee, const std::optional<Date>& cloture,
+                            const std::optional<Date>& depart) noexcept {
+    Fenetre f = annee_civile(annee);
     if (cloture && year_of(*cloture) == annee) {
-        return Fenetre{f.debut, arret_du_compte(*cloture)};
+        f.fin = arret_du_compte(*cloture);
     }
-    return f;
+    return avant_le_depart(f, depart);
 }
 
 EntreeEnfantRg FamillesRg::entree(FiliationId f) const noexcept {

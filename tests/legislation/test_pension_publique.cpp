@@ -585,9 +585,10 @@ TEST_CASE("pension publique : chaque jour d'emploi compte dans un seul régime",
         .lignes_de = lignes_fp,
         .ep = ep,
         .episodes_de = eps,
-        .versant = pop.get<persons::Versant>()};
+        .versant = pop.get<persons::Versant>(),
+        .depart = pop.get<persons::DateDepart>()};
     for (const PersonId p : pop.table<Persons>().row_ids()) {
-        if (eps[p].empty() || ep.state[eps[p].back()] != EpisodeState::Retirement || lignes_fp[p].empty()) {
+        if (!pop.get<persons::DateDepart>()[p] || lignes_fp[p].empty()) {
             continue;
         }
         INFO("retraitée " << p.value());
@@ -600,7 +601,7 @@ TEST_CASE("pension publique : chaque jour d'emploi compte dans un seul régime",
             compte_rg += pop.get<droits_rg::TrimestresCotises>()[r];
         }
         legislation::LotCarrieresRg carriere{liens, dr};
-        const Date effet = ep.start[eps[p].back()];
+        const Date effet = *pop.get<persons::DateDepart>()[p];
         // Vue de l'effet au régime général, plus tardif, la pension publique garde sa date.
         CHECK(publics.effet_public(p, effet + days{400}) == effet);
         CHECK(publics.effet_public(p, effet - days{30}) == effet - days{30});

@@ -54,7 +54,7 @@ struct FiliationPlan {
 struct EpisodePlan {
     std::uint32_t state = 0;
     std::uint32_t length = 0;
-    std::uint32_t gap = 0;  // inutilisé depuis la tâche 6 (carrières contiguës)
+    std::uint32_t quotite = 0;  // écart au temps plein, pour un emploi
     std::uint32_t wage = 0;
 };
 
@@ -104,8 +104,9 @@ UnionId add_union(Population& pop, PersonId a, PersonId b, Date start, std::opti
                   UnionEndReason reason, std::optional<Date> marriage = std::nullopt);
 FiliationId add_filiation(Population& pop, PersonId parent, PersonId child,
                           Upbringing upbringing = Upbringing::Raised);
+/// Un épisode Retirement fixe aussi la date de départ, si la personne n'en a pas encore.
 EpisodeId add_episode(Population& pop, PersonId p, Date start, std::optional<Date> end, EpisodeState state,
-                      Cents wage);
+                      Cents wage, Quotite quotite = kTempsPlein);
 DroitsRgId add_droits_rg(Population& pop, PersonId p, Year year, Cents salaire, Trimestres cotises,
                          Trimestres assimiles = Trimestres{0});
 PensionId add_pension(Population& pop, PersonId p, Date start, Cents monthly_amount);

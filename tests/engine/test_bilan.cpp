@@ -265,12 +265,10 @@ TEST_CASE("Arrêt du compte : trimestre civil qui précède la date d'effet (R. 
     const auto by_person = group_by<episodes::Person>(pop.table<Episodes>(), pop.size<Persons>());
     const auto eps = by_person[p];
     const auto cols = columns(pop);
-    const auto depart = date_de_depart(cols, eps);
-    REQUIRE(depart == date(2026, 6, 1));
+    const std::optional<Date> depart = date(2026, 6, 1);
     const auto salaire = [&](int annee) {
-        return bilan(cols, eps, fenetre_acquisition(Year{annee}, depart)).salaire_de(Emploi::Prive);
+        return bilan(cols, eps, fenetre_acquisition(Year{annee}, depart, depart)).salaire_de(Emploi::Prive);
     };
     CHECK(salaire(2025) == Cents{3'650'000});  // année civile entière
     CHECK(salaire(2026) == Cents{900'000});    // 90 jours, du 1/1 au 31/3 (et non 151)
-    CHECK_FALSE(date_de_depart(cols, eps.first(1)).has_value());
 }

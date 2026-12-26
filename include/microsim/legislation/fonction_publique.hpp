@@ -19,7 +19,7 @@
 //     le plafond de l'assiette : tous cotisent au plafond (EAD-046).
 //
 // L'année du départ compte jusqu'à la veille de la date d'effet, et celle du décès jusqu'au
-// décès, comme pour les points Agirc-Arrco : le bilan de l'année civile suffit.
+// décès, comme pour les points Agirc-Arrco : l'appelant borne le bilan au départ.
 //
 // La pension qu'ils ouvrent est dans pension_publique.hpp, la RAFP dans rafp.hpp ; leur retour au régime général, en
 // dessous de deux ans, dans carriere_effective.hpp.

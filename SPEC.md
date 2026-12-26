@@ -37,7 +37,7 @@ Conséquence : les **polypensionnés privé/public** entrent dans le champ.
 
 Hors champ en V1 : indépendants, régimes spéciaux.
 
-**[D]** Cumul emploi-retraite et retraite progressive : jalon dédié après la fonction publique, avec les carrières longues (J4 bis, § 13 ; `docs/plan-J4-bis.md`). D'ici là, la retraite est un état absorbant (EAD-007).
+**[D]** Cumul emploi-retraite et retraite progressive : jalon dédié après la fonction publique, avec les carrières longues (J4 bis, § 13 ; `docs/plan-J4-bis.md`). La retraite n'est plus un état absorbant (J4 bis, tâche 4) : un emploi privé peut suivre le départ, sans ouvrir de droit. Aucun module n'en crée encore (EAD-007).
 
 ---
 
@@ -130,11 +130,11 @@ Principes transverses [D] :
 
 | Table | Contenu principal |
 | :- | :- |
-| `Personnes` | sexe, date de naissance, diplôme, date de décès, ménage courant, date d'entrée en recherche d'un partenaire (`SearchSince`, absente sinon), versant de la fonction publique (J4, absent sans emploi public), début d'activité au sens des carrières longues (J4 bis, fixé l'année des 21 ans) ; l'état courant est déduit du dernier épisode, jamais stocké |
+| `Personnes` | sexe, date de naissance, diplôme, date de décès, ménage courant, date d'entrée en recherche d'un partenaire (`SearchSince`, absente sinon), versant de la fonction publique (J4, absent sans emploi public), début d'activité au sens des carrières longues (J4 bis, fixé l'année des 21 ans), date de départ en retraite (J4 bis : début du premier épisode de retraite, absente avant) ; l'état courant est déduit du dernier épisode, jamais stocké |
 | `Unions` | deux personnes, dates de début et de fin, motif de fin (séparation, veuvage), date de mariage (absente : union non mariée) |
 | `Filiations` | parent ↔ enfant, enfant élevé ou non (pour les majorations et les durées) |
 | `Ménages` | composition courante ; départ des enfants, cohabitation |
-| `Épisodes` | personne, début, fin, état, attributs (salaire, régime, catégorie FP, …) |
+| `Épisodes` | personne, début, fin, état, attributs (salaire, régime, catégorie FP, quotité de travail, …). Après le départ, seuls la retraite et l'emploi privé sont permis |
 | `Droits` | état des droits, **une table par régime** (`DroitsRg` en J1 et J2, `DroitsAgircArrco` en J3, `DroitsFp` en J4), une ligne par personne et par année : durées, points, salaires portés au compte, … |
 | `Pensions` | pensions en cours de service, par régime et par type (droit propre, réversion) ; montant mensuel courant, revalorisé chaque 1er janvier. Une pension en points (Agirc-Arrco) garde ses points et son coefficient, et son montant est recalculé chaque année ; une réversion éteinte par un remariage (Agirc-Arrco) ou suspendue par une vie en couple (fonction publique, RAFP) garde sa ligne, avec une date de fin et des montants nuls ; la suspension peut cesser, et la date de fin s'efface |
 | `Allocations` | ASPA (J3), une ligne par personne et par période de service : début, fin, montant mensuel courant. Réexaminée chaque 1er janvier ; à part des pensions |
@@ -233,7 +233,7 @@ Interface commune : à partir de l'état légal d'un individu, le module renvoie
 
 **[D, J3, tâche 4]** `HasardCale` : chaque 1er du mois où le droit est ouvert, avec ou sans décote, on part avec la probabilité 1 − exp(−λ). λ est nul avant l'ouverture des droits et infini à un âge maximal (70 ans). Une horloge exponentielle par personne et par année de départ (flux `Depart`, § 9) : un risque plus faible chaque mois ne fait jamais partir plus tôt. Paramètres arbitraires jusqu'au calage de J5. Une réforme change aussi l'écart au taux plein à date égale : avec un âge d'ouverture relevé, la surcote commence plus tard, et certaines personnes partent plus tôt parce que le risque est plus élevé au taux plein qu'en surcote. C'est un effet du comportement choisi, à garder en tête lors du calage.
 
-**[D, J4, tâche 4]** Une date d'effet par régime. Le départ ferme la carrière et ouvre au moins une pension de base ; la retraite reste un état absorbant. Quand cette pension est publique, celles du régime général et de l'Agirc-Arrco prennent effet plus tard, le premier 1er du mois où le régime général donne le taux plein (67 ans au plus tard) : même règle pour tous les modules, sans tirage. Tant que l'effet n'a pas eu lieu, la personne est réexaminée chaque année. Un décès dans l'intervalle laisse ses droits en attente pour la réversion. Sans pension publique, les deux dates sont confondues (EAD-039).
+**[D, J4, tâche 4]** Une date d'effet par régime. Le départ ferme la carrière et ouvre au moins une pension de base ; la date du départ (`persons::DateDepart`) ne change plus, et rien de ce qui la suit n'ouvre de droit (J4 bis, tâche 4). Quand cette pension est publique, celles du régime général et de l'Agirc-Arrco prennent effet plus tard, le premier 1er du mois où le régime général donne le taux plein (67 ans au plus tard) : même règle pour tous les modules, sans tirage. Tant que l'effet n'a pas eu lieu, la personne est réexaminée chaque année. Un décès dans l'intervalle laisse ses droits en attente pour la réversion. Sans pension publique, les deux dates sont confondues (EAD-039).
 
 **[D, J4, tâche 6]** Dès deux ans de services publics, le départ se décide sur le droit public seul : âge d'ouverture et taux de la pension publique. En dessous, les services sont rétablis au régime général, et c'est lui qui décide (EAD-044). L'ancien agent actif en emploi privé attend l'âge légal (J4 bis, tâche 3).
 

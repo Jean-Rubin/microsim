@@ -38,11 +38,9 @@ struct Episode {
 PersonId personne(Population& pop, Date naissance, const std::vector<Episode>& episodes) {
     const PersonId p = add_person(pop, add_household(pop), naissance);
     for (std::size_t i = 0; i < episodes.size(); ++i) {
-        const bool emploi = episodes[i].etat != EpisodeState::Inactivity &&
-                            episodes[i].etat != EpisodeState::UnemploymentCompensated;
         add_episode(pop, p, episodes[i].debut,
                     i + 1 < episodes.size() ? std::optional{episodes[i + 1].debut} : std::nullopt, episodes[i].etat,
-                    emploi ? Cents{1'800'000} : Cents{0});
+                    is_employment(episodes[i].etat) ? Cents{1'800'000} : Cents{0});
     }
     return p;
 }
@@ -78,7 +76,8 @@ public:
                             .ep = {pop.get<episodes::Start>(), pop.get<episodes::End>(), pop.get<episodes::State>(),
                                    pop.get<episodes::Wage>()},
                             .episodes_de = ep_de_,
-                            .versant = pop.get<persons::Versant>()}} {}
+                            .versant = pop.get<persons::Versant>(),
+                            .depart = pop.get<persons::DateDepart>()}} {}
     Faits(const Faits&) = delete;
     Faits& operator=(const Faits&) = delete;
 
@@ -110,6 +109,9 @@ TEST_CASE("Clause de sauvegarde : trimestres de 2023, compte d'un effet au 1er a
     const PersonId retabli = personne(pop, le(1962, 5, 5), {{debut, kPrive}, {le(2023, 3, 1), kPublic}});
     const PersonId arrive = personne(pop, le(1962, 5, 5),
                                      {{debut, kPrive}, {le(2022, 1, 1), EpisodeState::Inactivity}, {le(2023, 8, 1), kPublic}});
+    // Parti à 60 ans pour carrière longue, le 1er avril 2023, puis salarié de nouveau.
+    const PersonId cumulant = personne(pop, le(1962, 5, 5),
+                                       {{debut, kPrive}, {le(2023, 4, 1), EpisodeState::Retirement}, {le(2023, 4, 15), kPrive}});
     pop = rejouee(std::move(pop));
     const Faits f{pop};
     CarrieresLongues longues = f.faits.carrieres_longues();
@@ -132,6 +134,10 @@ TEST_CASE("Clause de sauvegarde : trimestres de 2023, compte d'un effet au 1er a
     // Parti le 1er avril : un trimestre civil, 4 438 €, soit deux trimestres de 1 690,50 €.
     CHECK(annee_2023(prive, effet, le(2023, 4, 1)) == t(2, 0));
     CHECK(annee_2023(prive, effet, le(2022, 12, 1)) == t(0, 0));
+    // De même pour un départ qui a eu lieu, que la demande ne rappelle pas : son emploi de
+    // retraité ne compte pas.
+    CHECK(annee_2023(cumulant, effet) == t(2, 0));
+    CHECK(annee_2023(cumulant, effet, le(2023, 4, 1)) == t(2, 0));
     // Hors de la clause : effet d'avant la réforme, génération, pas de début d'activité.
     CHECK(annee_2023(prive, le(2023, 8, 1)) == std::nullopt);
     CHECK(annee_2023(trop_vieux, effet) == std::nullopt);

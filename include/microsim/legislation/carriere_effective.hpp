@@ -249,6 +249,7 @@ struct ServicesPublics {
     EpisodeColumns ep;
     const GroupIndex<PersonId, EpisodeId>& episodes_de;
     ColumnView<const std::optional<VersantFp>, PersonId> versant;
+    ColumnView<const std::optional<Date>, PersonId> depart;  ///< persons::DateDepart
 
     /// Date d'effet de la pension publique, réelle ou supposée, vue d'une date `effet` : le
     /// départ s'il a eu lieu, sinon `effet`.
@@ -256,7 +257,7 @@ struct ServicesPublics {
     /// Premier jour sans service avant `effet` : fin du dernier emploi public, ou `effet` si
     /// cet emploi dure encore. La personne a au moins un emploi public avant `effet`.
     [[nodiscard]] Date cessation(PersonId p, Date effet) const noexcept;
-    /// Jours de services avant `fin`, à la veille. L'année de `fin` est lue dans les épisodes :
+    /// Jours de services avant `fin`, à la veille, et avant le départ. L'année de `fin` est lue dans les épisodes :
     /// sa ligne DroitsFp n'a pas besoin d'exister, et la situation en cours se prolonge.
     [[nodiscard]] Jours jours_avant(PersonId p, Date fin) const noexcept;
     /// Donne à `lot` tous les services de la personne ouverte, pour une pension du régime

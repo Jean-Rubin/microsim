@@ -16,8 +16,9 @@
 //
 // L'année du départ compte jusqu'à la veille de la date d'effet, et celle du décès
 // jusqu'au décès : l'arrêt du compte au trimestre civil (R. 351-1 CSS,
-// arret_du_compte) est une règle du seul régime général. Le bilan de l'année civile
-// suffit donc, puisqu'un épisode d'emploi s'arrête à ces dates.
+// arret_du_compte) est une règle du seul régime général. L'appelant borne
+// le bilan au départ (avant_le_depart, adaptation_rg.hpp) : un emploi de retraité ne donne
+// aucun point (J4 bis, tâche 4).
 
 #include "microsim/engine/bilan.hpp"
 #include "microsim/legislation/backend.hpp"

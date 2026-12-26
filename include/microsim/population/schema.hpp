@@ -84,6 +84,12 @@ struct DebutActivite : Column<Persons, std::optional<DebutAvant>> {};
 // suivante (ReadsLagged) : elle annule le départ si la situation change avant sa date, car le
 // droit pourrait se refermer (J4 bis, tâche 3 ; engine/departure.hpp).
 struct DepartAnticipe : Column<Persons, std::optional<microsim::DepartAnticipe>> {};
+// Départ en retraite : début du premier épisode Retirement ; absente, jamais partie. Écrite une
+// seule fois, avec cet épisode : par Transitions, ou par le générateur pour un départ d'avant
+// T0. C'est elle qui dit qu'une personne est partie, et non son dernier épisode : elle peut
+// reprendre un emploi privé, puis cesser de nouveau (J4 bis, tâche 4). Ce qui suit cette date ne
+// donne aucun droit.
+struct DateDepart : Column<Persons, std::optional<Date>> {};
 }  // namespace persons
 
 // Households : aucune colonne en J1. Un ménage est une identité ; sa composition
@@ -108,12 +114,16 @@ struct Upbringing : Column<Filiations, microsim::Upbringing> {};
 }  // namespace filiations
 
 // Épisodes : intervalles [Start, End) ; End absente = en cours à la date d'observation.
+// Après le départ (persons::DateDepart), seuls Retirement et EmploymentPrivate sont permis : un
+// emploi de retraité est un épisode ordinaire, et le retraité qui n'en a pas, ou plus, est en
+// Retirement.
 namespace episodes {
 struct Person : Column<Episodes, PersonId>, WriteOnce {};
 struct Start : Column<Episodes, Date>, WriteOnce {};
 struct End : Column<Episodes, std::optional<Date>> {};
 struct State : Column<Episodes, EpisodeState>, WriteOnce {};
-struct Wage : Column<Episodes, Cents> {};  // salaire annuel ; nul hors emploi
+struct Wage : Column<Episodes, Cents> {};  // salaire annuel, à la quotité de l'emploi ; nul hors emploi
+struct Quotite : Column<Episodes, microsim::Quotite>, WriteOnce {};  // temps plein hors emploi
 }  // namespace episodes
 
 // Droits au régime général : une ligne par (personne, année) portée au compte.
@@ -306,13 +316,13 @@ struct Remaining : Column<MatchingLog, Count>, WriteOnce {};  // toujours en rec
 using PersonsTable = Table<Persons, persons::Sex, persons::Diploma, persons::BirthDate,
                            persons::DeathDate, persons::Household, persons::PlannedRetirement,
                            persons::PlannedEffetRg, persons::SearchSince, persons::Versant,
-                           persons::DebutActivite, persons::DepartAnticipe>;
+                           persons::DebutActivite, persons::DepartAnticipe, persons::DateDepart>;
 using HouseholdsTable = Table<Households>;
 using UnionsTable = Table<Unions, unions::PartnerA, unions::PartnerB, unions::Start, unions::End,
                           unions::EndReason, unions::MarriageDate>;
 using FiliationsTable = Table<Filiations, filiations::Parent, filiations::Child, filiations::Upbringing>;
 using EpisodesTable = Table<Episodes, episodes::Person, episodes::Start, episodes::End,
-                            episodes::State, episodes::Wage>;
+                            episodes::State, episodes::Wage, episodes::Quotite>;
 using DroitsRgTable = Table<DroitsRg, droits_rg::Person, droits_rg::Year,
                             droits_rg::SalairePorteAuCompte, droits_rg::TrimestresCotises,
                             droits_rg::TrimestresAssimiles>;

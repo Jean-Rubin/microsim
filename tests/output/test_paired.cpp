@@ -515,10 +515,10 @@ void check_pair(std::uint32_t households, Year last) {
         // Épisodes identiques avant D, droits identiques avant l'année de D.
         const Date d = *x.divergence;
         const auto before = [&](const PersonRecord& r) {
-            std::vector<std::tuple<Date, EpisodeState, Cents>> e;
-            for (const auto& [s, end, state, wage] : r.episodes) {
+            std::vector<std::tuple<Date, EpisodeState, Cents, Quotite>> e;
+            for (const auto& [s, end, state, wage, quotite] : r.episodes) {
                 if (s < d) {
-                    e.emplace_back(s, state, wage);
+                    e.emplace_back(s, state, wage, quotite);
                 }
             }
             std::vector<std::tuple<Year, Cents, Trimestres, Trimestres>> dr;
@@ -1369,6 +1369,24 @@ TEST_CASE("écarts appariés : divergence à la première pension changée, quel
     const auto inverse = pair_individuals(reform, ref, cumul, cumul, {}, spec);
     REQUIRE(inverse.has_value());
     CHECK(inverse->front().divergence == ymd(2022, 2, 1));
+}
+
+TEST_CASE("écarts appariés : divergence sur la seule quotité d'un emploi de retraité", "[fast][paired]") {
+    Population pop{2023y};
+    const PersonId p = add_person(pop, add_household(pop), ymd(1955, 3, 10));
+    add_episode(pop, p, ymd(2017, 4, 1), ymd(2021, 2, 3), EpisodeState::Retirement, Cents{0});
+    Population reform = pop;
+    add_episode(pop, p, ymd(2021, 2, 3), std::nullopt, EpisodeState::EmploymentPrivate, Cents{100}, Quotite{50});
+    add_episode(reform, p, ymd(2021, 2, 3), std::nullopt, EpisodeState::EmploymentPrivate, Cents{100}, Quotite{60});
+    const macro::IndicesMacro indices{test_hypotheses(), Year{2019}, Year{2023}};
+    const PensionCumul cumul{indices};
+    const PairingSpec spec{2020y, 2022y, {}, &indices};
+    const auto paired = pair_individuals(pop, reform, cumul, cumul, {}, spec);
+    REQUIRE(paired.has_value());
+    CHECK(paired->front().divergence == ymd(2021, 2, 3));
+    CHECK(paired->front().divergence_kind == DivergenceKind::Other);
+    CHECK(paired->front().departure_ref == ymd(2017, 4, 1));
+    CHECK(pair_individuals(pop, pop, cumul, cumul, {}, spec)->front().divergence_kind == DivergenceKind::None);
 }
 
 TEST_CASE("écarts appariés : cumul des pensions, mois servis et euros constants", "[fast][paired]") {

@@ -82,6 +82,11 @@ using NombreEnfants = Quantity<struct NombreEnfantsTag, std::int32_t>;
 /// l'adaptateur le signale au lieu de l'arrondir.
 using Taux = Quantity<struct TauxTag, std::int32_t>;
 
+/// Quotité de travail d'un emploi, en centièmes d'un temps complet : arrondie à l'unité, comme
+/// l'article R. 161-19-6 CSS le fait pour la retraite progressive.
+using Quotite = Quantity<struct QuotiteTag, std::int32_t>;
+inline constexpr Quotite kTempsPlein{100};
+
 /// Coefficient multiplicatif en millièmes (trois décimales exactes), comme les
 /// coefficients de revalorisation des salaires publiés par la CNAV.
 using Coefficient = Quantity<struct CoefficientTag, std::int32_t>;

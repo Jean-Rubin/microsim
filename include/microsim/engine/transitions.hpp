@@ -22,14 +22,15 @@
 //      actifs se réduit à chaque tour. Chaque événement avance d'au moins un jour :
 //      au plus 366 tours. Salaire tiré à l'entrée en emploi (flux Salaires,
 //      rang = k-ième entrée en emploi de l'année).
-//      La retraite est absorbante ;
+//      Qui est parti (persons::DateDepart) n'est plus sur ce marché : rien ne change sa
+//      situation, en retraite ou dans un emploi de retraité, sauf le décès ;
 //   4. départ en retraite planifié (persons::PlannedRetirement, écrit l'année
 //      précédente par le module de départ, engine/departure.hpp) : événement daté
 //      déterministe, en concurrence avec les autres. L'horizon du marché du
 //      travail devient min(décès, d, 1er janvier t+1) et tout événement daté de d
 //      ou après est censuré ; si la personne est vivante le jour d (décès après
-//      d), l'épisode en cours est clos à d et un épisode Retirement [d, …)
-//      s'ouvre. Décès le jour d ou avant : pas de départ. Aucun tirage : les
+//      d), l'épisode en cours est clos à d, un épisode Retirement [d, …)
+//      s'ouvre, et d devient sa date de départ. Décès le jour d ou avant : pas de départ. Aucun tirage : les
 //      événements antérieurs à d ne changent pas (nombres aléatoires communs entre deux législations qui ne diffèrent que par d).
 //      Un départ anticipé (persons::DepartAnticipe) n'a lieu que si la situation projetée tient
 //      jusqu'à d : une transition antérieure l'annule, et la personne reste sur le marché du
@@ -61,7 +62,7 @@ struct Transitions {
     using access = Access<Reads<persons::Sex, persons::Diploma, persons::BirthDate, episodes::Person,
                                 episodes::Start, episodes::State>,
                           ReadsLagged<persons::PlannedRetirement, persons::DepartAnticipe>,
-                          Writes<persons::DeathDate, episodes::End>,
+                          Writes<persons::DeathDate, persons::DateDepart, episodes::End>,
                           Appends<Episodes, AlignmentLog>>;
 
     /// `params` doit survivre au module ; check_params(params) doit réussir.

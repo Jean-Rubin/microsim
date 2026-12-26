@@ -318,7 +318,6 @@ private:
 
     void episodes() {
         const auto start = pop_.get<episodes::Start>();
-        const auto end = pop_.get<episodes::End>();
         const auto state = pop_.get<episodes::State>();
 
         for (const EpisodeId e : pop_.table<Episodes>().row_ids()) {
@@ -333,6 +332,7 @@ private:
             std::size_t run = 0;
             std::size_t best = 0;
             std::optional<Year> run_year;
+            const std::optional<Date> depart = pop_.get<persons::DateDepart>()[p];
             bool first_employment_seen = false;
             bool employed_before = false;
             bool gap_after_employment = false;
@@ -351,15 +351,15 @@ private:
                             add(CoverageCase::CareerStartBefore20);
                         }
                     }
-                    interruption = interruption || gap_after_employment;
+                    // Un emploi de retraité ne prolonge pas la carrière.
+                    interruption = interruption || (gap_after_employment && (!depart || start[e] < *depart));
                     employed_before = true;
                 } else if (s != EpisodeState::Retirement && employed_before) {
                     gap_after_employment = true;
                 }
-                if (s == EpisodeState::Retirement &&
-                    start[e] == first_of_month_on_or_after(add_years(birth_[p], t_.min_retirement_age))) {
-                    add(CoverageCase::RetirementAtMinAge);
-                }
+            }
+            if (depart == first_of_month_on_or_after(add_years(birth_[p], t_.min_retirement_age))) {
+                add(CoverageCase::RetirementAtMinAge);
             }
             if (best >= 2) {
                 add(CoverageCase::SeveralEpisodesInYear);
@@ -370,8 +370,7 @@ private:
             if (interruption) {
                 add(CoverageCase::Interruption);
             }
-            const EpisodeId last = eps.back();
-            if (alive(p) && state[last] == EpisodeState::Retirement && !end[last]) {
+            if (alive(p) && depart) {
                 add(CoverageCase::RetiredAtT0);
             }
         }

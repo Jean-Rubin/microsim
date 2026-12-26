@@ -96,8 +96,10 @@ enum class InvariantId : std::uint16_t {
     EpisodeOrder = 55,           // ordre des lignes d'une personne différent de l'ordre des débuts
     EpisodeWageNegative = 56,
     WageOutsideEmployment = 57,  // salaire > 0 hors emploi
-    RetirementBeforeMinAge = 58,     // début d'un épisode Retirement < naissance + min_liquidation_age
-    RetirementNotFirstOfMonth = 59,  // début d'un épisode Retirement hors du 1er du mois (SPEC.md § 3.3)
+    // Départ, donc premier épisode Retirement : la fin d'un emploi de retraité en ouvre un autre,
+    // n'importe quel jour.
+    RetirementBeforeMinAge = 58,     // début < naissance + min_liquidation_age
+    RetirementNotFirstOfMonth = 59,  // début hors du 1er du mois (SPEC.md § 3.3)
 
     // Droits au régime général.
     DroitsRgYearOutOfRange = 60,  // année < naissance, >= année d'as_of, ou > année du décès
@@ -136,10 +138,10 @@ enum class InvariantId : std::uint16_t {
     MatchingLogInconsistent = 97,  // année >= année d'as_of, effectif négatif, ou entrées ≠ sorties + restants
 
     // Cohérence des droits avec les épisodes (tâche 9) : validate_droits seulement.
-    DroitsRgMissingYear = 100,       // année passée avec un jour hors retraite, sans ligne de droits
-    DroitsRgOutsideHistory = 101,    // ligne de droits d'une année sans aucun jour hors retraite
-    // Épisode Retirement sans aucune pension de base (RG, SRE, CNRACL) de droit propre à la
-    // même date (J4, tâche 4 ; avant : sans pension RG).
+    DroitsRgMissingYear = 100,       // année passée avec un jour d'avant le départ, sans ligne de droits
+    DroitsRgOutsideHistory = 101,    // ligne de droits d'une année sans aucun jour d'avant le départ
+    // Départ, porté par le premier épisode Retirement, sans aucune pension de base (RG, SRE,
+    // CNRACL) de droit propre à la même date (J4, tâche 4 ; avant : sans pension RG).
     RetirementWithoutPension = 102,
     // Pension de droit propre, tous régimes, sans épisode Retirement ouvert à cette date ou avant.
     PensionWithoutRetirement = 103,
@@ -229,6 +231,11 @@ enum class InvariantId : std::uint16_t {
     // Personne : départ pour carrière longue sans début d'activité, ou sans départ fait ni planifié
     // (J4 bis, tâche 3).
     DepartAnticipeInconsistent = 161,
+
+    // Retraite non absorbante (J4 bis, tâche 4).
+    DateDepartMismatch = 162,     // personne : départ autre que le début du premier épisode Retirement
+    EpisodeAfterDepart = 163,     // épisode après le départ, ni Retirement ni EmploymentPrivate
+    QuotiteOutOfRange = 164,      // épisode : quotité hors de ]0, 100 %], ou temps partiel hors emploi
 };
 
 /// Liste exhaustive des invariants, dans l'ordre des valeurs.
@@ -333,6 +340,9 @@ inline constexpr std::array kAllInvariants{
     InvariantId::VersantMismatch,
     InvariantId::DebutActiviteInconsistent,
     InvariantId::DepartAnticipeInconsistent,
+    InvariantId::DateDepartMismatch,
+    InvariantId::EpisodeAfterDepart,
+    InvariantId::QuotiteOutOfRange,
     InvariantId::DroitsFpBeforeReplay,
     InvariantId::DroitsFpMissingYear,
     InvariantId::DroitsFpOutsideHistory,

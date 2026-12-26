@@ -59,7 +59,7 @@ rc::Gen<PopulationPlan> gen_plan() {
                                                      gen::set(&FiliationPlan::raised, raw()));
     const auto episode = gen::build<EpisodePlan>(gen::set(&EpisodePlan::state, raw()),
                                                  gen::set(&EpisodePlan::length, raw()),
-                                                 gen::set(&EpisodePlan::gap, raw()),
+                                                 gen::set(&EpisodePlan::quotite, raw()),
                                                  gen::set(&EpisodePlan::wage, raw()));
     const auto droits = gen::build<DroitsPlan>(gen::set(&DroitsPlan::skip, raw()),
                                                gen::set(&DroitsPlan::salaire, raw()),
@@ -222,7 +222,7 @@ Population build(const PopulationPlan& plan, const ValidationBounds& bounds) {
         // Épisodes dans l'ordre chronologique, contigus (EpisodeGap). Le dernier
         // épisode d'une personne vivante reste en cours (AliveWithoutOpenEpisode) ;
         // celui d'une personne décédée s'arrête au décès, ou avant si la liste
-        // d'épisodes s'épuise. EpisodePlan::gap ne sert plus depuis la tâche 6.
+        // d'épisodes s'épuise. Après le départ : emplois privés et retours en retraite.
         Date cursor = plus_days(birth[p], pick(cp.first_offset, 8000));
         std::optional<EpisodeId> last;
         for (const EpisodePlan& ep : cp.episodes) {
@@ -231,8 +231,12 @@ Population build(const PopulationPlan& plan, const ValidationBounds& bounds) {
             }
             auto state = static_cast<EpisodeState>(1 + ep.state % 9);
             Date start = cursor;
-            // Retraite : au 1er du mois, après l'âge minimal ; à défaut, inactivité.
-            if (state == EpisodeState::Retirement) {
+            const bool parti = pop.get<persons::DateDepart>()[id].has_value();
+            if (parti) {
+                state = ep.state % 2 == 0 ? EpisodeState::EmploymentPrivate : EpisodeState::Retirement;
+            }
+            // Départ : au 1er du mois, après l'âge minimal ; à défaut, inactivité.
+            if (state == EpisodeState::Retirement && !parti) {
                 const Date r = first_of_month_on_or_after(
                     std::max(cursor, add_years(birth[p], bounds.min_liquidation_age)));
                 if (r < limit) {
@@ -245,12 +249,15 @@ Population build(const PopulationPlan& plan, const ValidationBounds& bounds) {
                 pop.get_mut<episodes::End>()[*last] = start;  // l'épisode précédent s'étend jusqu'à la retraite
             }
             const Cents wage = is_employment(state) ? Cents{ep.wage % 10'000'000} : Cents{0};
+            const Quotite quotite =
+                is_employment(state) ? kTempsPlein - Quotite{static_cast<std::int32_t>(ep.quotite % 100)} : kTempsPlein;
             const Date end = plus_days(start, 1 + pick(ep.length, 5000));
             if (end >= limit) {
-                last = add_episode(pop, id, start, death[p] ? std::optional<Date>{limit} : std::nullopt, state, wage);
+                last = add_episode(pop, id, start, death[p] ? std::optional<Date>{limit} : std::nullopt, state, wage,
+                                   quotite);
                 break;
             }
-            last = add_episode(pop, id, start, end, state, wage);
+            last = add_episode(pop, id, start, end, state, wage, quotite);
             cursor = end;
         }
         if (last && !death[p]) {
@@ -315,7 +322,8 @@ PersonId add_person(Population& pop, HouseholdId hh, Date birth, std::optional<D
                                        Field<persons::SearchSince>{std::nullopt},
                                        Field<persons::Versant>{std::nullopt},
                                        Field<persons::DebutActivite>{std::nullopt},
-                                       Field<persons::DepartAnticipe>{std::nullopt});
+                                       Field<persons::DepartAnticipe>{std::nullopt},
+                                       Field<persons::DateDepart>{std::nullopt});
 }
 
 UnionId add_union(Population& pop, PersonId a, PersonId b, Date start, std::optional<Date> end,
@@ -331,10 +339,14 @@ FiliationId add_filiation(Population& pop, PersonId parent, PersonId child, Upbr
 }
 
 EpisodeId add_episode(Population& pop, PersonId p, Date start, std::optional<Date> end, EpisodeState state,
-                      Cents wage) {
+                      Cents wage, Quotite quotite) {
+    if (std::optional<Date>& depart = pop.get_mut<persons::DateDepart>()[p];
+        state == EpisodeState::Retirement && !depart) {
+        depart = start;
+    }
     return pop.table<Episodes>().append(Field<episodes::Person>{p}, Field<episodes::Start>{start},
                                         Field<episodes::End>{end}, Field<episodes::State>{state},
-                                        Field<episodes::Wage>{wage});
+                                        Field<episodes::Wage>{wage}, Field<episodes::Quotite>{quotite});
 }
 
 DroitsRgId add_droits_rg(Population& pop, PersonId p, Year year, Cents salaire, Trimestres cotises,

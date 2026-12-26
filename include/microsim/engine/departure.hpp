@@ -6,8 +6,9 @@
 // de liquidation, journal des échecs et colonnes écrites sont communs
 // (src/engine/departure.cpp).
 //
-// Deux dates (J4, tâche 4). Le départ (persons::PlannedRetirement) ferme la carrière : la
-// retraite est un état absorbant. L'effet au régime général (persons::PlannedEffetRg), qui
+// Deux dates (J4, tâche 4). Le départ (persons::PlannedRetirement) ferme la carrière : un
+// emploi de retraité n'ouvre aucun droit, et une personne déjà partie (persons::DateDepart)
+// n'est plus candidate (J4 bis, tâche 4). L'effet au régime général (persons::PlannedEffetRg), qui
 // vaut aussi pour l'Agirc-Arrco, peut le suivre de plusieurs années, quand une pension
 // publique s'ouvre au départ. Le module fixe d'abord les départs de t+1, puis les effets de
 // t+1. Sans pension publique, les deux dates sont confondues.
@@ -225,7 +226,7 @@ namespace microsim {
 using DepartureAccess =
     Access<Reads<persons::Sex, persons::BirthDate, persons::DeathDate, filiations::Parent, filiations::Child,
                  filiations::Upbringing, episodes::Person, episodes::Start, episodes::End, episodes::State,
-                 episodes::Wage, persons::Versant, persons::DebutActivite, droits_fp::Person, droits_fp::Year, droits_fp::Traitement,
+                 episodes::Wage, persons::Versant, persons::DebutActivite, persons::DateDepart, droits_fp::Person, droits_fp::Year, droits_fp::Traitement,
                  droits_fp::JoursSedentaires, droits_fp::JoursActifs, droits_fp::Trimestres,
                  droits_rg::Person, droits_rg::Year, droits_rg::SalairePorteAuCompte,
                  droits_rg::TrimestresCotises, droits_rg::TrimestresAssimiles, pensions::Person, pensions::Regime,

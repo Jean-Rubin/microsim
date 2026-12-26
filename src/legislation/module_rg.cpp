@@ -632,12 +632,12 @@ std::vector<unsigned char> pensions_publiques_de(V v, const ContexteRg& ctx, Yea
     std::vector<unsigned char> partants(failed.size(), 0);
     std::vector<PersonId> person;
     std::vector<Date> depart;
-    const auto ep_person = v.read<episodes::Person>();
-    for (const EpisodeId e : v.rows<Episodes>()) {
-        if (ep.state[e] == EpisodeState::Retirement && year_of(ep.start[e]) == t) {
-            person.push_back(ep_person[e]);
-            depart.push_back(ep.start[e]);
-            partants[ep_person[e].value()] = 1;
+    const auto date_depart = v.read<persons::DateDepart>();
+    for (const PersonId p : v.rows<Persons>()) {
+        if (const std::optional<Date>& d = date_depart[p]; d && year_of(*d) == t) {
+            person.push_back(p);
+            depart.push_back(*d);
+            partants[p.value()] = 1;
         }
     }
     if (person.empty()) {
@@ -648,7 +648,8 @@ std::vector<unsigned char> pensions_publiques_de(V v, const ContexteRg& ctx, Yea
                                    .lignes_de = services_de,
                                    .ep = ep,
                                    .episodes_de = ep_groups,
-                                   .versant = v.read<persons::Versant>()};
+                                   .versant = v.read<persons::Versant>(),
+                                   .depart = date_depart};
     std::vector<DroitPensionFp> droit;
     if (const BatchResult r = droits_publics(ctx, services, person, depart, droit); !r) {
         for (const LegislationFailure& f : r.error()) {
@@ -712,22 +713,24 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
     LotAcquisitionFp services;
     services.commencer(ctx, t);
     auto versant = v.write<persons::Versant>();
+    const auto date_depart = v.read<persons::DateDepart>();
     for (const PersonId p : v.rows<Persons>()) {
         const auto eps = episodes_depuis(ep, ep_groups[p], annee.debut);
         if (eps.empty() || ep.start[eps.front()] >= annee.fin) {
             continue;
         }
-        const std::optional<Date> depart = date_de_depart(ep, eps);
+        const std::optional<Date>& depart = date_depart[p];
         const std::optional<Date> effet = effet_rg(p, depart);
-        // La ligne existe dès qu'un jour de l'année est hors retraite (validate_droits),
-        // même si l'arrêt du compte n'en retient aucun.
-        const BilanAnnuel b = bilan(ep, eps, annee);
+        // Rien de ce qui suit le départ ne donne de droit. La ligne existe dès qu'un jour de
+        // l'année le précède (validate_droits), même si l'arrêt du compte n'en retient aucun.
+        const Fenetre carriere = avant_le_depart(annee, depart);
+        const BilanAnnuel b = bilan(ep, eps, carriere);
         if (b.actif()) {
-            acq.ajouter(p, bilan(ep, eps, fenetre_acquisition(t, cloture_du_compte(effet, death[p]))));
+            acq.ajouter(p, bilan(ep, eps, fenetre_acquisition(t, cloture_du_compte(effet, death[p]), depart)));
         }
         // Le dernier emploi peut être antérieur à l'année : toute la carrière est passée.
         const ChomageIndemnise chomage = b.jours_en(EpisodeState::UnemploymentCompensated) > Jours{0}
-                                             ? chomage_apres_emploi(ep, ep_groups[p], Emploi::Prive, annee)
+                                             ? chomage_apres_emploi(ep, ep_groups[p], Emploi::Prive, carriere)
                                              : ChomageIndemnise{};
         if (acquiert_agirc_arrco(b, chomage)) {
             points.ajouter(p, b, chomage);
@@ -831,7 +834,8 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
                                    .lignes_de = fp_groups,
                                    .ep = ep,
                                    .episodes_de = ep_groups,
-                                   .versant = v.read<persons::Versant>()}};
+                                   .versant = v.read<persons::Versant>(),
+                                   .depart = date_depart}};
     // Début d'activité : tous les trimestres qui comptent sont acquis. Les morts en ont un aussi :
     // la colonne ne dépend que des droits.
     LotDebutActivite debuts;

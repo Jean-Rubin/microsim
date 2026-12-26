@@ -2,9 +2,10 @@
 
 // Module LegislationRg (étape e, SPEC.md § 2 et § 7) : les appels au régime général, à
 // l'Agirc-Arrco et à la fonction publique de l'année t, dans cet ordre :
-//   1. acquisition de t : une ligne DroitsRg par personne qui a passé au moins un
-//      jour hors retraite dans l'année (validate_droits), calculée sur son bilan
-//      de l'année civile (engine/bilan.hpp) converti par la couche d'adaptation.
+//   1. acquisition de t, dans les trois régimes sur les seuls jours d'avant le départ
+//      (persons::DateDepart) : un emploi de retraité ne donne aucun droit. Une ligne DroitsRg
+//      par personne qui a au moins un de ces jours dans l'année (validate_droits), calculée sur
+//      son bilan (engine/bilan.hpp) converti par la couche d'adaptation.
 //      L'année de l'effet de la pension, le compte est arrêté au trimestre civil
 //      (fenetre_acquisition), comme l'année du décès d'une personne sans pension. L'emploi
 //      public n'y compte pas : une année de fonctionnaire donne une ligne nulle.
@@ -64,7 +65,7 @@
 namespace microsim::legislation {
 
 struct LegislationRg {
-    using access = Access<Reads<persons::Sex, persons::BirthDate, persons::DeathDate, filiations::Parent,
+    using access = Access<Reads<persons::Sex, persons::BirthDate, persons::DeathDate, persons::DateDepart, filiations::Parent,
                                 filiations::Child, filiations::Upbringing, episodes::Person, episodes::Start,
                                 episodes::End, episodes::State, episodes::Wage, droits_rg::Person,
                                 droits_rg::Year, droits_rg::SalairePorteAuCompte, droits_rg::TrimestresCotises,

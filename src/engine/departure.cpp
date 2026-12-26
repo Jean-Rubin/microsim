@@ -51,17 +51,15 @@ struct Situations {
 
 Situations situations(V v) {
     const std::size_t n = v.read<persons::BirthDate>().size();
-    Situations s{std::vector<std::optional<Date>>(n), std::vector<unsigned char>(n, 0),
+    const auto depart = v.read<persons::DateDepart>();
+    Situations s{std::vector<std::optional<Date>>(depart.begin(), depart.end()), std::vector<unsigned char>(n, 0),
                  std::vector<unsigned char>(n, 0), std::vector<unsigned char>(n, 0)};
     const auto ep_person = v.read<episodes::Person>();
-    const auto ep_start = v.read<episodes::Start>();
     const auto ep_state = v.read<episodes::State>();
     for (const EpisodeId e : v.rows<Episodes>()) {
         s.historique[ep_person[e].value()] = 1;
-        if (ep_state[e] == EpisodeState::Retirement) {  // absorbant : toujours le dernier
-            s.depart[ep_person[e].value()] = ep_start[e];
-        } else if (ep_state[e] == EpisodeState::EmploymentFpSedentaire ||
-                   ep_state[e] == EpisodeState::EmploymentFpActive) {
+        if (ep_state[e] == EpisodeState::EmploymentFpSedentaire ||
+            ep_state[e] == EpisodeState::EmploymentFpActive) {
             s.services[ep_person[e].value()] = 1;
         }
     }
@@ -155,7 +153,8 @@ public:
                     .lignes_de = fp_groups_,
                     .ep = ep_,
                     .episodes_de = ep_groups_,
-                    .versant = v.read<persons::Versant>()},
+                    .versant = v.read<persons::Versant>(),
+                    .depart = v.read<persons::DateDepart>()},
           familles_{FamillesColumns{v.read<persons::Sex>(), birth_, v.read<persons::DeathDate>(),
                                     v.read<filiations::Parent>(), v.read<filiations::Child>(),
                                     v.read<filiations::Upbringing>()}},

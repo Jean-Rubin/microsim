@@ -92,10 +92,14 @@ std::optional<Date> min_date(std::optional<Date> a, std::optional<Date> b) {
     return std::min(*a, *b);
 }
 
-/// Premier jour où les épisodes diffèrent (état, salaire ou bornes), en
+/// Premier jour où les épisodes diffèrent (état, salaire, quotité ou bornes), en
 /// parcourant les deux carrières contiguës dans l'ordre chronologique.
-std::optional<Date> first_episode_difference(const EpisodeColumns& ca, std::span<const EpisodeId> a,
-                                             const EpisodeColumns& cb, std::span<const EpisodeId> b) {
+std::optional<Date> first_episode_difference(const Population& pa, std::span<const EpisodeId> a,
+                                             const Population& pb, std::span<const EpisodeId> b) {
+    const EpisodeColumns ca = episode_columns(pa);
+    const EpisodeColumns cb = episode_columns(pb);
+    const auto qa = pa.get<episodes::Quotite>();
+    const auto qb = pb.get<episodes::Quotite>();
     const std::size_t n = std::min(a.size(), b.size());
     for (std::size_t k = 0; k < n; ++k) {
         const EpisodeId x = a[k];
@@ -103,7 +107,7 @@ std::optional<Date> first_episode_difference(const EpisodeColumns& ca, std::span
         if (ca.start[x] != cb.start[y]) {
             return std::min(ca.start[x], cb.start[y]);
         }
-        if (ca.state[x] != cb.state[y] || ca.wage[x] != cb.wage[y]) {
+        if (ca.state[x] != cb.state[y] || ca.wage[x] != cb.wage[y] || qa[x] != qb[y]) {
             return ca.start[x];
         }
         if (ca.end[x] != cb.end[y]) {
@@ -809,7 +813,7 @@ std::expected<std::vector<PairedPerson>, std::string> pair_individuals(
         x.emploi_ref = employment_days(bilan(ca, ep_a[p], horizon));
         x.emploi_reform = employment_days(bilan(cb, ep_b[p], horizon));
 
-        std::optional<Date> d = first_episode_difference(ca, ep_a[p], cb, ep_b[p]);
+        std::optional<Date> d = first_episode_difference(ref, ep_a[p], reform, ep_b[p]);
         if (death_a[p] != death_b[p]) {
             d = min_date(d, min_date(death_a[p], death_b[p]));
         }

@@ -40,7 +40,7 @@ struct MortalityParams {
 };
 
 /// Une ligne par état d'origine, une colonne par état de destination (indices
-/// career_index, synthetic_params.hpp). La retraite est absorbante et hors matrice.
+/// career_index, synthetic_params.hpp). La retraite est hors matrice : on n'en revient pas par ce marché.
 using RateMatrix = std::array<TransitionRow, kCareerStateCount>;
 
 struct LabourParams {

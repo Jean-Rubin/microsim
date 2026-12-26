@@ -272,6 +272,7 @@ void Transitions::run(View<access> v, const YearContext& ctx) const noexcept {
     {
         const auto planned = v.read<persons::PlannedRetirement>();
         const auto anticipe = v.read<persons::DepartAnticipe>();
+        const auto depart = v.read<persons::DateDepart>();
         const auto ep_start = v.read<episodes::Start>();
         const auto ep_state = v.read<episodes::State>();
         const auto n = static_cast<std::int64_t>(n_alive);
@@ -296,7 +297,7 @@ void Transitions::run(View<access> v, const YearContext& ctx) const noexcept {
             if (const EpisodeId e = last[p.value()]; e.is_valid()) {
                 c.state = ep_state[e];
                 c.start = ep_start[e];
-                in_labour[i] = c.state != EpisodeState::Retirement ? 1 : 0;
+                in_labour[i] = depart[p] ? 0 : 1;
                 // Départ planifié : vivant le jour d (décès strictement après d).
                 if (const std::optional<Date> d = planned[p];
                     d && in_labour[i] != 0 && *d >= jan1 && *d < next_jan1 && *d < horizon) {
@@ -389,7 +390,7 @@ void Transitions::run(View<access> v, const YearContext& ctx) const noexcept {
             open[i] = v.append<Episodes>(Field<episodes::Person>{p}, Field<episodes::Start>{*entry[i]},
                                          Field<episodes::End>{std::nullopt},
                                          Field<episodes::State>{EpisodeState::Studies},
-                                         Field<episodes::Wage>{Cents{0}});
+                                         Field<episodes::Wage>{Cents{0}}, Field<episodes::Quotite>{kTempsPlein});
         }
     }
     for (const std::vector<Logged>& log : journal) {
@@ -399,7 +400,8 @@ void Transitions::run(View<access> v, const YearContext& ctx) const noexcept {
             open[l.i] = v.append<Episodes>(Field<episodes::Person>{alive[l.i]}, Field<episodes::Start>{l.event.date},
                                            Field<episodes::End>{std::nullopt},
                                            Field<episodes::State>{l.event.to},
-                                           Field<episodes::Wage>{l.event.wage});
+                                           Field<episodes::Wage>{l.event.wage},
+                                           Field<episodes::Quotite>{kTempsPlein});
         }
     }
 
@@ -411,7 +413,8 @@ void Transitions::run(View<access> v, const YearContext& ctx) const noexcept {
             open[i] = v.append<Episodes>(Field<episodes::Person>{alive[i]}, Field<episodes::Start>{*departure[i]},
                                          Field<episodes::End>{std::nullopt},
                                          Field<episodes::State>{EpisodeState::Retirement},
-                                         Field<episodes::Wage>{Cents{0}});
+                                         Field<episodes::Wage>{Cents{0}}, Field<episodes::Quotite>{kTempsPlein});
+            v.write<persons::DateDepart>()[alive[i]] = departure[i];
         }
     }
 

@@ -252,7 +252,7 @@ std::vector<EpisodeId> first_or_deceased_last_episodes(const Population& pop) {
 /// un identifiant hors bornes. La ligne sort de tous les autres contrôles (phase A
 /// de validate) ; les autres lignes ne dépendent pas d'elle : retirer un épisode ou
 /// une année de droits d'une suite ordonnée et sans chevauchement la laisse
-/// ordonnée et sans chevauchement.
+/// ordonnée et sans chevauchement. Retirer l'épisode du départ efface le départ.
 template <ColumnTag C>
 Mutation break_reference(Population pop) {
     using IdT = typename C::value_type;
@@ -263,8 +263,24 @@ Mutation break_reference(Population pop) {
         // trou (EpisodeGap) ; retirer l'épisode en cours d'une personne vivante qui
         // en a d'autres la laisserait sans épisode en cours (AliveWithoutOpenEpisode).
         candidates = first_or_deceased_last_episodes(pop);
+        // Un premier épisode Retirement suivi d'autres : ceux-ci se retrouveraient sans départ,
+        // ou avec un départ hors du 1er du mois.
+        std::erase_if(candidates, [&](EpisodeId e) {
+            const PersonId p = pop.get<episodes::Person>()[e];
+            return pop.get<persons::DateDepart>()[p] == pop.get<episodes::Start>()[e] &&
+                   std::ranges::any_of(pop.table<Episodes>().row_ids(), [&](EpisodeId f) {
+                       return pop.get<episodes::Person>()[f] == p &&
+                              pop.get<episodes::Start>()[f] > pop.get<episodes::Start>()[e];
+                   });
+        });
     }
     const auto r = choose(candidates);
+    if constexpr (std::same_as<C, episodes::Person>) {
+        std::optional<Date>& depart = pop.get_mut<persons::DateDepart>()[pop.get<episodes::Person>()[r]];
+        if (depart == pop.get<episodes::Start>()[r]) {
+            depart = std::nullopt;
+        }
+    }
     const std::size_t n = pop.size<table_for<IdT>>();
     const IdT bad = coin() ? IdT::invalid()
                            : IdT{static_cast<typename IdT::rep>(n + static_cast<std::size_t>(draw(0, 3)))};
@@ -519,6 +535,7 @@ Mutation episode_order(Population pop) {
     swap_col(episodes::End{});
     swap_col(episodes::State{});
     swap_col(episodes::Wage{});
+    swap_col(episodes::Quotite{});
     return {std::move(pop), j};
 }
 
@@ -582,6 +599,53 @@ Mutation retirement_not_first_of_month(Population pop) {
     }
     const EpisodeId e = choose(candidates);
     pop.get_mut<episodes::Start>()[e] = plus_days(start[e], k);
+    pop.get_mut<persons::DateDepart>()[pop.get<episodes::Person>()[e]] = pop.get<episodes::Start>()[e];
+    return {std::move(pop), e};
+}
+
+/// Date de départ fausse, ou d'une personne sans épisode Retirement, ou effacée.
+Mutation date_depart_mismatch(Population pop) {
+    const PersonId p = choose(rows_of<Persons>(pop));
+    std::optional<Date>& depart = pop.get_mut<persons::DateDepart>()[p];
+    if (depart && coin()) {
+        depart = std::nullopt;
+    } else {
+        depart = plus_days(depart.value_or(pop.as_of()), draw(1, 400) * (coin() ? 1 : -1));
+    }
+    return {std::move(pop), p};
+}
+
+/// Retraite en cours d'une personne vivante, fermée à une date de ]début, as_of] et suivie d'un
+/// épisode en cours ni privé, ni en retraite.
+Mutation episode_after_depart(Population pop) {
+    const auto start = pop.get<episodes::Start>();
+    std::vector<EpisodeId> candidates;
+    for (const EpisodeId e : pop.table<Episodes>().row_ids()) {
+        if (pop.get<episodes::State>()[e] == EpisodeState::Retirement && !pop.get<episodes::End>()[e] &&
+            start[e] < pop.as_of()) {
+            candidates.push_back(e);
+        }
+    }
+    const EpisodeId e = choose(candidates);
+    const Date d = plus_days(start[e], draw(1, (pop.as_of() - start[e]).count()));
+    pop.get_mut<episodes::End>()[e] = d;
+    std::vector<EpisodeState> interdits;
+    for (int s = 1; s <= static_cast<int>(kEpisodeStateCount); ++s) {
+        const auto etat = static_cast<EpisodeState>(s);
+        if (etat != EpisodeState::Retirement && etat != EpisodeState::EmploymentPrivate) {
+            interdits.push_back(etat);
+        }
+    }
+    const EpisodeId suite = add_episode(pop, pop.get<episodes::Person>()[e], d, std::nullopt, choose(interdits), Cents{0});
+    return {std::move(pop), suite};
+}
+
+/// Quotité nulle, négative ou au-delà du temps plein ; ou temps partiel hors emploi.
+Mutation quotite_out_of_range(Population pop) {
+    const EpisodeId e = choose(rows_of<Episodes>(pop));
+    const bool partiel = !is_employment(pop.get<episodes::State>()[e]) && coin();
+    const auto k = static_cast<std::int32_t>(partiel ? draw(1, 99) : (coin() ? draw(101, 200) : draw(-100, 0)));
+    pop.get_mut<episodes::Quotite>()[e] = Quotite{k};
     return {std::move(pop), e};
 }
 
@@ -788,16 +852,10 @@ Mutation debut_activite_inconsistent(Population pop) {
 /// Départ pour carrière longue d'une personne qui n'a pas de début d'activité, ou qui n'est ni
 /// partie, ni sur le point de partir.
 Mutation depart_anticipe_inconsistent(Population pop) {
-    std::vector<unsigned char> depart(pop.size<Persons>(), 0);
-    for (const EpisodeId e : pop.table<Episodes>().row_ids()) {
-        if (pop.get<episodes::State>()[e] == EpisodeState::Retirement) {
-            depart[pop.get<episodes::Person>()[e].value()] = 1;
-        }
-    }
     std::vector<PersonId> impossibles;
     for (const PersonId p : pop.table<Persons>().row_ids()) {
         if (!pop.get<persons::DebutActivite>()[p] ||
-            (depart[p.value()] == 0 && !pop.get<persons::PlannedRetirement>()[p])) {
+            (!pop.get<persons::DateDepart>()[p] && !pop.get<persons::PlannedRetirement>()[p])) {
             impossibles.push_back(p);
         }
     }
@@ -1330,6 +1388,9 @@ Mutation mutate(InvariantId id, Population pop) {
         case InvariantId::VersantMismatch: return versant_mismatch(std::move(pop));
         case InvariantId::DebutActiviteInconsistent: return debut_activite_inconsistent(std::move(pop));
         case InvariantId::DepartAnticipeInconsistent: return depart_anticipe_inconsistent(std::move(pop));
+        case InvariantId::DateDepartMismatch: return date_depart_mismatch(std::move(pop));
+        case InvariantId::EpisodeAfterDepart: return episode_after_depart(std::move(pop));
+        case InvariantId::QuotiteOutOfRange: return quotite_out_of_range(std::move(pop));
         case InvariantId::AllocationPersonRef: return break_reference<allocations::Person>(std::move(pop));
         case InvariantId::AllocationInconsistent: return allocation_inconsistent(std::move(pop));
         case InvariantId::AllocationOverlap: return allocation_overlap(std::move(pop));
