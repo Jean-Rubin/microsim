@@ -94,13 +94,34 @@ trimestres (15 000 / 1 803 = 8). Effet le 1er juillet 2026.
   1 302,3952 / 12 = 108,5329, **108,53 €** par mois.
 
 L'année 2026 compte dans le salaire de base (R. 351-29, III) : sans elle, on aurait
-31 250 € et 109,16 €.
+31 250 € et 109,16 €. Le même calcul sans aucun levier (`en_vigueur`) vérifie les valeurs par
+défaut. Une première pension de juillet 2022 (`premiere_plus_tot`) ne retire rien aux années
+suivantes.
 
 ```catala
 #[test] déclaration champ d'application S1:
   cas champ d'application Cas
+  premiere_plus_tot champ d'application Cas
+  interne en_vigueur contenu Rg_nouvelle_pension.NouvellePensionRg
 
 champ d'application S1:
+  définition premiere_plus_tot.premiere_pension égal à
+    Présent contenu (Rg_nouvelle_pension.PremierePension {
+      -- date_effet: |2022-07-01| -- trimestres_de_l_annee: 4
+    })
+  assertion premiere_plus_tot.calcul.trimestres = 14
+  définition en_vigueur égal à résultat de Rg_nouvelle_pension.NouvellePensionRg avec {
+    -- date_naissance: |1959-02-10|
+    -- date_effet: |2026-07-01|
+    -- date_deces: Absent
+    -- carriere: trois_annees ++ [annee de 2026, 15 000 €, 1,0, 4, 180, 48 060 €]
+    -- premiere_pension: Absent
+    -- plafond_annuel: 48 060 €
+    -- premier_effet_possible: |2023-09-01|
+    -- part_du_plafond: 5 %
+    -- plafond_abroge_a_partir_du: |2027-01-01|
+  }
+  assertion en_vigueur.pension_mensuelle = 108,53 €
   assertion cas.calcul.duree_requise = 167
   assertion cas.calcul.trimestres = 14
   assertion cas.calcul.salaire_annuel_moyen = 31 071,43 €

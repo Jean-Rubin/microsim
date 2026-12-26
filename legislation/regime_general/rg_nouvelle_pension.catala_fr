@@ -138,10 +138,8 @@ champ d'application NouvellePensionRg:
         soit deja_retenus égal à
           selon premiere_pension sous forme
           -- Présent contenu p:
-            (si Date.accès_année de p.date_effet = a.annee
-             alors Entier.min de p.trimestres_de_l_annee,
-                     (trimestres_civils_avant de a.annee, p.date_effet)
-             sinon 0)
+            # Nul les années suivantes : aucun de leurs trimestres ne précède cet effet.
+            Entier.min de p.trimestres_de_l_annee, (trimestres_civils_avant de a.annee, p.date_effet)
           -- Absent: 0
         dans
         a mais en remplaçant {
