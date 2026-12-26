@@ -339,6 +339,8 @@ déclaration champ d'application TestMonopensionne:
   résultat fractions contenu liste de argent
   résultat duree_149 contenu General
   résultat trop_tot contenu General
+  résultat le_jour_meme contenu General
+  résultat complete_trop_tot contenu General
   résultat avant_2025 contenu liste de booléen
 ```
 
@@ -431,6 +433,27 @@ champ d'application TestMonopensionne:
   assertion (non trop_tot.pension.droit_ouvert)
   assertion (trop_tot.pension.date_ouverture_droits = |2026-05-10|)
   assertion (trop_tot.servie = 0 €)
+
+  # Soixante ans le jour de l'effet : le droit est ouvert.
+  définition le_jour_meme égal à résultat de General avec {
+    -- naissance: |1966-06-01|
+    -- quotite: Présent contenu 0,6
+    -- carriere: carriere_r1
+  }
+  assertion (le_jour_meme.pension.droit_ouvert)
+  assertion (le_jour_meme.servie = 395,35 €)
+
+  # Pension complète demandée avant l'âge légal, le 10 août 2029 : refusée, et le plancher ne
+  # tient pas lieu de droit.
+  définition complete_trop_tot égal à résultat de General avec {
+    -- effet: |2029-08-01|
+    -- quotite: Absent
+    -- plancher: Présent contenu 988,37 €
+    -- carriere: carriere_r1
+  }
+  assertion (non complete_trop_tot.pension.droit_ouvert)
+  assertion (non complete_trop_tot.pension.plancher_applique)
+  assertion (complete_trop_tot.pension.pension_mensuelle = 0 €)
 
   définition avant_2025 égal à
     transforme chaque d parmi [ |2025-08-01|; |2025-09-01| ] en
@@ -650,6 +673,7 @@ déclaration champ d'application TestPolypensionne:
   résultat rg contenu General
   résultat fp contenu Agent
   résultat fp_trois_enfants contenu Agent
+  résultat fp_durees contenu liste de booléen
   résultat rg_complete contenu General
   résultat fp_complete contenu Agent
 ```
@@ -700,6 +724,19 @@ champ d'application TestPolypensionne:
   }
   assertion (fp_trois_enfants.pension.pension_mensuelle = 1 141,57 €)
   assertion (fp_trois_enfants.servie = 456,63 €)
+
+  # 49 puis 50 trimestres au régime général, 100 de services : 149, puis 150 en tout.
+  définition fp_durees égal à
+    transforme chaque t parmi [ 1; 2 ] en
+      (résultat de Agent avec {
+         -- quotite: Présent contenu 0,6
+         -- jours: 9131
+         -- carriere:
+           (annees_fp de 1988, 1988, 0, t) ++ (annees_fp de 1989, 2000, 0, 4)
+             ++ (annees_fp de 2001, 2001, 2, 0) ++ (annees_fp de 2002, 2025, 4, 0)
+             ++ (annees_fp de 2026, 2026, 2, 0)
+       }).pension.droit_ouvert
+  assertion (fp_durees = [ faux; vrai ])
 
   définition rg_complete égal à résultat de General avec {
     -- effet: |2029-09-01|

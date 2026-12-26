@@ -304,10 +304,13 @@ TEST_CASE("Barèmes des transitions : seuil de cumul projeté (EAD-015)", "[fast
     CHECK(montant_en_vigueur(*serie, date(2030, 1, 1)) == Cents{752'991});
     CHECK(montant_en_vigueur(*serie, date(2070, 1, 1)) == Cents{1'992'256});
     // Il suit le PASS du modèle, à un centime près par arrondi.
-    const auto rg = charger_baremes_rg(std::filesystem::path{MICROSIM_LEGISLATION_DIR} / "baremes");
+    auto rg = charger_baremes_rg(std::filesystem::path{MICROSIM_LEGISLATION_DIR} / "baremes");
     REQUIRE(rg.has_value());
+    rg->progressive = baremes().progressive;
     const auto projetes = baremes_depuis_hypotheses(*rg, indices, Year{2020}, Year{2070});
     REQUIRE(projetes.has_value());
+    REQUIRE(projetes->progressive.has_value());  // retraite progressive : des paramètres, sans projection
+    CHECK(projetes->progressive->duree_minimale == Trimestres{150});
     const double pass_2027 = static_cast<double>(projetes->valeurs(Year{2027})->plafond_annuel.value());
     for (const MontantDateRg& m : *serie) {
         const Year y = std::chrono::year_month_day{m.effet}.year();

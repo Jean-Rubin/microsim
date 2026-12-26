@@ -758,6 +758,12 @@ TEMPLATE_TEST_CASE("Retraite progressive : toutes les pensions d'une personne", 
         CHECK(echecs(demande(r4)) == kIncoherente);
         CHECK(echecs(avec(r4, [&](auto& x) { x.effet_public = effet; x.effet_rg = std::nullopt; })) == kIncoherente);
         CHECK(echecs(avec(r4, [&](auto& x) { x.effet_public = date(2026, 7, 1); })) == kIncoherente);
+        CHECK(echecs(avec(r1, [](auto& x) { x.effet_rg = std::nullopt; })) == kIncoherente);
+        // Un seul échec : une demande incohérente n'est pas liquidée, même là où elle serait refusée.
+        CHECK(echecs(avec(r4, [&](auto& x) {
+                  x.effet_public = date(2026, 7, 1);
+                  x.progressive = Quotite{39};
+              })) == kIncoherente);
         // Aucune pension personnelle déjà servie, aucune retraite progressive antérieure.
         CHECK(echecs(avec(r1, [](auto& x) { x.publique_servie = MontantsPensionRg{}; })) == kIncoherente);
         CHECK(echecs(avec(r1, [](auto& x) { x.rente_rafp = Cents{1}; })) == kIncoherente);
@@ -770,6 +776,76 @@ TEMPLATE_TEST_CASE("Retraite progressive : toutes les pensions d'une personne", 
         REQUIRE(r.echecs.size() == 2);
         CHECK(r.echecs[0].echec == LegislationFailure{r4, LegislationError::MissingBareme});
         CHECK(r.echecs[1].echec == LegislationFailure{r1, LegislationError::MissingBareme});
+    }
+}
+
+TEST_CASE("Retraite progressive : lots de plusieurs tranches", "[slow][legislation][progressive]") {
+    // La colonne facultative d'une tranche est la sienne, pas celle de la première : la dernière
+    // ligne, seule dans sa tranche, diffère de toutes les autres.
+    constexpr std::size_t kTranche = 16'384;  // tranches.hpp ; 64 pour le régime général
+    BaremesRg b = baremes();
+    b.progressive->duree_minimale = Trimestres{0};
+    const Droit<NativeBackend> droit{b};
+
+    SECTION("Régime général : quotité") {
+        Dossiers d;
+        std::vector<DepartEnRetraite> demandes;
+        for (int i = 0; i <= 64; ++i) {
+            const PersonId p = d.personne(date(1966, 5, 10));
+            d.compte(p, annees(2020, 2025, kSalaire));
+            demandes.push_back(demande(p));
+        }
+        demandes.back().progressive = Quotite{90};
+        const FaitsPopulation f{d.pop};
+        const ResultatLiquidations r = liquider_droits_propres(droit.ctx(), f.faits, demandes);
+        REQUIRE(r.echecs.size() == 1);
+        CHECK(r.echecs[0].appel == LegislationCall::Liquidation);
+        CHECK(r.echecs[0].echec == LegislationFailure{demandes.back().person, LegislationError::DroitNonOuvert});
+    }
+    SECTION("Régime général : plancher") {
+        Dossiers d;
+        std::vector<DepartEnRetraite> demandes;
+        for (int i = 0; i <= 64; ++i) {
+            const PersonId p = d.personne(date(1963, 5, 10));  // âge légal atteint
+            d.compte(p, annees(2020, 2025, kSalaire));
+            demandes.push_back({.person = p, .effet_public = std::nullopt, .effet_rg = date(2026, 6, 1)});
+        }
+        demandes.back().plancher_rg = euros(1'000);
+        const FaitsPopulation f{d.pop};
+        const ResultatLiquidations r = liquider_droits_propres(droit.ctx(), f.faits, demandes);
+        REQUIRE(r.echecs.empty());
+        CHECK(r.pensions.front().rg.total < euros(1'000));
+        CHECK(r.pensions.back().rg.total == euros(1'000));
+    }
+    SECTION("Fonction publique : quotité") {
+        Dossiers d;
+        std::vector<DepartEnRetraite> demandes;
+        for (std::size_t i = 0; i <= kTranche; ++i) {
+            const PersonId p = d.personne(date(1966, 5, 10), EpisodeState::EmploymentFpSedentaire, date(2023, 1, 1));
+            for (int y = 2023; y <= 2025; ++y) {
+                add_droits_fp(d.pop, p, Year{y}, euros(33'600), Jours{Year{y}.is_leap() ? 366 : 365}, Jours{0},
+                              Trimestres{4});
+            }
+            demandes.push_back(demande(p, true));
+        }
+        demandes.back().progressive = Quotite{90};
+        const FaitsPopulation f{d.pop};
+        const ResultatLiquidations r = liquider_droits_propres(droit.ctx(), f.faits, demandes);
+        REQUIRE(r.echecs.size() == 1);
+        CHECK(r.echecs[0].appel == LegislationCall::LiquidationFp);
+        CHECK(r.echecs[0].echec == LegislationFailure{demandes.back().person, LegislationError::DroitNonOuvert});
+    }
+    SECTION("Agirc-Arrco : nature de la liquidation") {
+        LotLiquidationAgircArrco lot;
+        for (std::size_t i = 0; i <= kTranche; ++i) {
+            lot.ajouter(PersonId{static_cast<std::uint32_t>(i)}, date(1966, 5, 10), date(2026, 6, 1),
+                        CentiPoints{500'000}, Trimestres{28}, NombreEnfants{0},
+                        i < kTranche ? NatureLiquidation::Definitive : NatureLiquidation::Provisoire);
+        }
+        REQUIRE(lot.executer(droit.ctx()).has_value());
+        CHECK(lot.pension(0).coefficient == Taux{64'000});
+        CHECK(lot.pension(kTranche - 1).coefficient == Taux{64'000});
+        CHECK(lot.pension(kTranche).coefficient == Taux{78'000});
     }
 }
 

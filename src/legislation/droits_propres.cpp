@@ -66,7 +66,7 @@ void liquider_pensions_publiques(const ContexteRg& ctx, const FaitsDroitsPropres
                                  ResultatLiquidations& r, Suivi& suivi) {
     LotCarrieresRg carrieres{faits.familles, faits.dr};
     for (const PensionsLiquidees& x : r.pensions) {
-        if (x.effet_public && x.valide) {
+        if (x.effet_public) {
             carrieres.ouvrir(x.person, *x.effet_public, faits.droits_de[x.person]);
             faits.publics.verser(x.person, *x.effet_public, carrieres);
         }
