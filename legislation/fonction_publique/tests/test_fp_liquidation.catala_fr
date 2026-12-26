@@ -1611,7 +1611,7 @@ d'âge et de durée cotisée, communs aux deux régimes, sont dans
   trimestres. 33 600 × 75 % × 129 / 172 / 12 = **1 575,00 €**.
 - Contre-épreuve : ses seuls services publics, 129 trimestres, ne suffisent pas.
 - La pension du régime général : 30 000 × 50 % × 44 / 172 / 12 = 319,77 €
-  (`test_carriere_longue.cpp`).
+  (`test_rg_carriere_longue.catala_fr`).
 
 **Cas 13 (C9).** Né le 10 mars 1962, services depuis le 1er octobre 1980, avant 20 ans, 60 ans
 le **10 mars 2022**. Au 1er juillet 2022 : 2 + 41 × 4 + 2 = **168** trimestres, durée requise de
@@ -1626,7 +1626,16 @@ d'un trimestre, 2 049,35 €. Le minimum garanti demande toujours la durée requ
 169 < 170, il n'est pas ouvert.
 
 **Actif.** Le fonctionnaire du cas 11, dont dix-sept ans en catégorie active, garde son âge
-d'ouverture de 57 ans : le **20 mars 2023**, plus tôt que l'âge abaissé.
+d'ouverture de 57 ans : le **20 mars 2023**, plus tôt que l'âge abaissé. Avec 171 trimestres, il
+a plus que les 168 de son barème, mais pas les 172 du droit commun : il ne part pas pour
+carrière longue.
+
+**Chômage et enfants.** Le même, sédentaire, au 1er janvier 2027 :
+
+- un trimestre de chômage indemnisé en 2000 au lieu d'un trimestre de services : 171 + 1 =
+  **172** ;
+- deux trimestres de services de moins en 2000, un trimestre de majoration et un au régime
+  général pour ses enfants : 170 + 2 = **172**. De même avec deux trimestres de bonification.
 
 ```catala-metadata
 #[test]
@@ -1634,6 +1643,10 @@ déclaration champ d'application TestCarriereLongue:
   résultat c7 contenu AgentCarriereLongue
   résultat c7_decembre contenu AgentCarriereLongue
   résultat c7_actif contenu AgentCarriereLongue
+  résultat c7_actif_171 contenu AgentCarriereLongue
+  résultat c7_chomage contenu AgentCarriereLongue
+  résultat c7_majoration contenu AgentCarriereLongue
+  résultat c7_bonification contenu AgentCarriereLongue
   résultat c8 contenu AgentCarriereLongue
   résultat c8_public_seul contenu AgentCarriereLongue
   résultat c9 contenu AgentCarriereLongue
@@ -1673,6 +1686,9 @@ déclaration champ d'application AgentCarriereLongue:
   entrée voies contenu liste de Rg_carriere_longue.VoieCarriereLongue
   contexte cotises_2023 contenu entier
   contexte duree_2014 contenu optionnel de entier
+  contexte bonification contenu entier
+  contexte majoration contenu entier
+  contexte enfants_au_rg contenu entier
   résultat debut contenu Rg_carriere_longue.DebutActivite
   résultat pension contenu Fp_liquidation.LiquidationFp
 ```
@@ -1680,6 +1696,9 @@ déclaration champ d'application AgentCarriereLongue:
 ```catala
 champ d'application AgentCarriereLongue:
   définition jours_actifs égal à 0
+  définition bonification égal à 0
+  définition majoration égal à 0
+  définition enfants_au_rg égal à 0
   définition cotises_2023 égal à 0
   définition duree_2014 égal à Absent
 
@@ -1704,9 +1723,9 @@ champ d'application AgentCarriereLongue:
     -- jours_services: jours
     -- jours_services_actifs: jours_actifs
     -- carriere: carriere
-    -- trimestres_bonification: 0
-    -- trimestres_majoration: 0
-    -- trimestres_enfants_autres_regimes: 0
+    -- trimestres_bonification: bonification
+    -- trimestres_majoration: majoration
+    -- trimestres_enfants_autres_regimes: enfants_au_rg
     -- nombre_enfants_eleves: 0
     -- traitement_derniere_annee: 33 600 €
     -- jours_services_derniere_annee: 365
@@ -1772,6 +1791,65 @@ champ d'application TestCarriereLongue:
   assertion c7_actif.pension.date_ouverture_droits = |2023-03-20|
   assertion c7_actif.pension.duree_requise = 168
   assertion c7_actif.pension.carriere_longue
+
+  définition c7_actif_171 égal à résultat de AgentCarriereLongue avec {
+    -- naissance: |1966-03-20|
+    -- effet: |2027-01-01|
+    -- bareme_sedentaire: bareme de 759 mois, 172, 804 mois, 759 mois
+    -- jours: 15616
+    -- jours_actifs: 6209
+    -- voies: voies_depuis_2023 de 729 mois
+    -- carriere: (annees de 1984, 1999, 4, 0) ++ (annees de 2000, 2000, 3, 0)
+                   ++ (annees de 2001, 2026, 4, 0)
+  }
+  assertion c7_actif_171.pension.duree_cotisee = 171
+  assertion non c7_actif_171.pension.carriere_longue
+
+  définition c7_chomage égal à résultat de AgentCarriereLongue avec {
+    -- naissance: |1966-03-20|
+    -- effet: |2027-01-01|
+    -- bareme_sedentaire: bareme de 759 mois, 172, 804 mois, 759 mois
+    -- jours: 15616
+    -- voies: voies_depuis_2023 de 729 mois
+    -- carriere:
+      (annees de 1984, 1999, 4, 0)
+        ++ [ Fp_liquidation.AnneeAssurance {
+               -- annee: 2000
+               -- trimestres_services: 3
+               -- trimestres_cotises_autres_regimes: 0
+               -- trimestres_assimiles_autres_regimes: 1
+             } ]
+        ++ (annees de 2001, 2026, 4, 0)
+  }
+  assertion c7_chomage.pension.duree_cotisee = 172
+  assertion c7_chomage.pension.droit_ouvert
+
+  définition c7_majoration égal à résultat de AgentCarriereLongue avec {
+    -- naissance: |1966-03-20|
+    -- effet: |2027-01-01|
+    -- bareme_sedentaire: bareme de 759 mois, 172, 804 mois, 759 mois
+    -- jours: 15526
+    -- voies: voies_depuis_2023 de 729 mois
+    -- carriere: (annees de 1984, 1999, 4, 0) ++ (annees de 2000, 2000, 2, 0)
+                   ++ (annees de 2001, 2026, 4, 0)
+    -- majoration: 1
+    -- enfants_au_rg: 1
+  }
+  assertion c7_majoration.pension.duree_cotisee = 172
+  assertion c7_majoration.pension.droit_ouvert
+
+  définition c7_bonification égal à résultat de AgentCarriereLongue avec {
+    -- naissance: |1966-03-20|
+    -- effet: |2027-01-01|
+    -- bareme_sedentaire: bareme de 759 mois, 172, 804 mois, 759 mois
+    -- jours: 15526
+    -- voies: voies_depuis_2023 de 729 mois
+    -- carriere: (annees de 1984, 1999, 4, 0) ++ (annees de 2000, 2000, 2, 0)
+                   ++ (annees de 2001, 2026, 4, 0)
+    -- bonification: 2
+  }
+  assertion c7_bonification.pension.duree_cotisee = 172
+  assertion c7_bonification.pension.droit_ouvert
 
   définition c8 égal à résultat de AgentCarriereLongue avec {
     -- naissance: |1966-03-20|

@@ -42,7 +42,7 @@ using Debut = std::optional<DebutAvant>;
 /// trimestres publics se comptent en jours (90 par trimestre, reste d'au moins 45).
 struct Cas {
     Population pop{Year{2020}};
-    PersonId deux_regimes, meme_annee, mort, vingt_ans, etudiant;
+    PersonId deux_regimes, meme_annee, mort, vingt_ans, inactif;
 
     Cas() {
         const Cents salaire{2'400'000};
@@ -63,8 +63,9 @@ struct Cas {
         // Né le 1/6/1999 : 8 trimestres à la fin de 2019, connu seulement à la fin de 2020.
         vingt_ans = personne(date(1999, 6, 1));
         add_episode(pop, vingt_ans, date(2018, 1, 1), std::nullopt, kPrive, salaire);
-        etudiant = personne(date(2001, 3, 1));
-        add_episode(pop, etudiant, date(2017, 3, 1), std::nullopt, EpisodeState::Studies, Cents{0});
+        // Né en 1975, jamais employé.
+        inactif = personne(date(1975, 3, 1));
+        add_episode(pop, inactif, date(1991, 3, 1), std::nullopt, EpisodeState::Inactivity, Cents{0});
     }
 
     [[nodiscard]] Population rejouee(const ContexteRg& ctx) && {
@@ -171,8 +172,8 @@ TEST_CASE("validate : début d'activité possible", "[fast][population][carriere
         CHECK(validate(pop).empty());
     }
     SECTION("aucun trimestre du tout") {
-        debut[cas.etudiant] = DebutAvant::Ans21;
-        CHECK(validate(pop) == faute(cas.etudiant));
+        debut[cas.inactif] = DebutAvant::Ans21;
+        CHECK(validate(pop) == faute(cas.inactif));
     }
 }
 

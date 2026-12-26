@@ -5,7 +5,7 @@
 > Usage de Rg_liquidation
 
 Les situations C1 à C6 et C9 à C11 sont celles de `docs/sources-J4bis.md`, § 9, calculées à
-la main avant tout code. C7 et la part publique de C8 sont dans `test_fp_liquidation.catala_fr`
+la main avant tout code, comme la part de C8 au régime général. C7 et sa part publique sont dans `test_fp_liquidation.catala_fr`
 (cas 11 et 12).
 
 Âges abaissés utilisés (`params/carriere_longue.csv`), par début d'activité :
@@ -503,6 +503,8 @@ fin de 1982, avant 20 ans. 60 ans le **10 mars 2022**. Durée requise de la réd
 - Au 1er avril 2022 : 2 + 41 × 4 + 1 = 167 : refus. Au 1er juillet 2022 : **168**, droit
   ouvert ; 30 000 × 50 % × 168 / 168 / 12 = **1 250,00 €**.
 - Contre-épreuve : avec la durée de 2023, 169, le droit serait fermé au 1er juillet 2022.
+- Le même, au **1er août 2023**, dernière date de l'ancienne rédaction : durée requise de
+  **168**. Au 1er septembre 2023 : **169**.
 
 **C10.** Né le 5 février 1961, emploi depuis le 1er juillet 1976 : 8 trimestres à la fin de
 1977, avant 16 ans. 58 ans le **5 février 2019**, contre 168 + 8 = **176** trimestres.
@@ -520,6 +522,8 @@ déclaration champ d'application TestAvantSeptembre2023:
   résultat c9_avril contenu Cas
   résultat c9_juillet contenu Cas
   résultat c9_duree_de_2023 contenu Cas
+  résultat c9_aout_2023 contenu Cas
+  résultat c9_septembre_2023 contenu Cas
   résultat c10 contenu Cas
   résultat c10_octobre contenu Cas
   résultat c10_un_an_de_moins contenu Cas
@@ -563,6 +567,25 @@ champ d'application TestAvantSeptembre2023:
   }
   assertion c9_duree_de_2023.pension.duree_requise = 169
   assertion non c9_duree_de_2023.pension.droit_ouvert
+
+  définition c9_aout_2023 égal à résultat de Cas avec {
+    -- naissance: |1962-03-10|
+    -- effet: |2023-08-01|
+    -- voies: voies_de_2012
+    -- duree_2014: Présent contenu 168
+    -- carriere: (annees de 1980, 1980, 2, 0, 0) ++ (annees de 1981, 2022, 4, 0, 0)
+                   ++ (annees de 2023, 2023, 2, 0, 0)
+  }
+  assertion c9_aout_2023.pension.duree_requise = 168
+  définition c9_septembre_2023 égal à résultat de Cas avec {
+    -- naissance: |1962-03-10|
+    -- effet: |2023-09-01|
+    -- voies: voies_depuis_2023 de 60 an
+    -- duree_2014: Présent contenu 168
+    -- carriere: (annees de 1980, 1980, 2, 0, 0) ++ (annees de 1981, 2022, 4, 0, 0)
+                   ++ (annees de 2023, 2023, 2, 0, 0)
+  }
+  assertion c9_septembre_2023.pension.duree_requise = 169
 
   définition c10 égal à résultat de Cas avec {
     -- naissance: |1961-02-05|
@@ -631,6 +654,8 @@ de 2023, avec 168 trimestres avant la réforme et un début avant 20 ans. Effet 
 2024.
 
 - Né le 31 décembre 1963 : 60 ans le **31 décembre 2023**. Né le 1er janvier 1964 : rien.
+- Né le 1er septembre 1961 : 60 ans le **1er septembre 2021**. Né la veille : rien ; la réforme
+  ne le touche pas.
 - Début avant 21 ans : aucune voie de l'ancienne règle, rien.
 - Six trimestres de chômage avant la réforme : 162 cotisés + 4 réputés = 166 : rien.
 - Deux trimestres pour enfants : ils ne comptaient pas avant la réforme. 167 : rien, même pour
@@ -642,6 +667,8 @@ déclaration champ d'application TestClauseDeSauvegarde:
   résultat c11 contenu Cas
   résultat un_de_moins contenu Cas
   résultat un_de_moins_avril contenu Cas
+  résultat premier_jour contenu Sauvegarde
+  résultat veille contenu Sauvegarde
   résultat dernier_jour contenu Sauvegarde
   résultat lendemain contenu Sauvegarde
   résultat debut_21 contenu Sauvegarde
@@ -743,6 +770,12 @@ champ d'application TestClauseDeSauvegarde:
   assertion un_de_moins_avril.pension.droit_ouvert
   assertion un_de_moins_avril.pension.date_ouverture_droits = |2024-01-20|
 
+  définition premier_jour égal à
+    résultat de Sauvegarde avec { -- naissance: |1961-09-01| }
+  assertion premier_jour.depart.date_ouverture = Présent contenu |2021-09-01|
+  définition veille égal à
+    résultat de Sauvegarde avec { -- naissance: |1961-08-31| }
+  assertion veille.depart.date_ouverture = Absent
   définition dernier_jour égal à
     résultat de Sauvegarde avec { -- naissance: |1963-12-31| }
   assertion dernier_jour.depart.date_ouverture = Présent contenu |2023-12-31|
@@ -783,6 +816,9 @@ Né le 15 mars 1966. À la fin de 1984, année des dix-huit ans :
   avant 18 ans.
 - Aucun emploi avant 1988 : aucun début d'activité.
 
+Né le 1er octobre 1964, 4 trimestres en 1982, année des dix-huit ans : ils suffisent dès cette
+date de naissance.
+
 ```catala-metadata
 #[test]
 déclaration champ d'application TestSurcoteEtDebut:
@@ -790,6 +826,7 @@ déclaration champ d'application TestSurcoteEtDebut:
   résultat assimiles contenu Rg_carriere_longue.DebutActivite
   résultat deux_regimes contenu Rg_carriere_longue.DebutActivite
   résultat aucun contenu Rg_carriere_longue.DebutActivite
+  résultat ne_en_octobre contenu Rg_carriere_longue.DebutActivite
 
 déclaration cotisee
   contenu Rg_carriere_longue.AnneeCotisee
@@ -833,4 +870,52 @@ champ d'application TestSurcoteEtDebut:
     -- carriere: [cotisee de 1988, 4, 0; cotisee de 1989, 4, 0]
   }
   assertion aucun.debut_avant = Absent
+
+  définition ne_en_octobre égal à résultat de Rg_carriere_longue.DebutActivite avec {
+    -- date_naissance: |1964-10-01|
+    -- carriere: [cotisee de 1982, 4, 0]
+  }
+  assertion ne_en_octobre.debut_avant = Présent contenu 18
+```
+
+## C8 : la part du régime général d'un polypensionné
+
+Né le 20 mars 1966. Emploi privé du 1er juillet 1983 au 31 décembre 1993, fonctionnaire
+depuis le 1er janvier 1994.
+
+- 8 trimestres à la fin de 1984 : avant 18 ans, 60 ans le **20 mars 2026**.
+- Au 1er avril 2026 : 44 au régime général et 32 × 4 + 1 = 129 au régime public : **173** ≥
+  172. Pension du régime général : 30 000 × 50 % × 44 / 172 / 12 = 319,767 → **319,77 €**.
+- Quatre trimestres dans chaque régime en 1993 : cette année compte pour 4, la durée reste de
+  **173**.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestPolypensionne:
+  résultat c8 contenu Cas
+  résultat annee_double contenu Cas
+```
+
+```catala
+champ d'application TestPolypensionne:
+  définition c8 égal à résultat de Cas avec {
+    -- naissance: |1966-03-20|
+    -- effet: |2026-04-01|
+    -- voies: voies_depuis_2023 de 61 an
+    -- carriere: (annees de 1983, 1993, 4, 0, 0) ++ (annees de 1994, 2025, 0, 0, 4)
+                   ++ (annees de 2026, 2026, 0, 0, 1)
+  }
+  assertion c8.pension.duree_cotisee = 173
+  assertion c8.pension.droit_ouvert
+  assertion c8.pension.date_ouverture_droits = |2026-03-20|
+  assertion c8.pension.pension_mensuelle = 319,77 €
+
+  définition annee_double égal à résultat de Cas avec {
+    -- naissance: |1966-03-20|
+    -- effet: |2026-04-01|
+    -- voies: voies_depuis_2023 de 61 an
+    -- carriere: (annees de 1983, 1992, 4, 0, 0) ++ (annees de 1993, 1993, 4, 0, 4)
+                   ++ (annees de 1994, 2025, 0, 0, 4) ++ (annees de 2026, 2026, 0, 0, 1)
+  }
+  assertion annee_double.pension.duree_cotisee = 173
 ```

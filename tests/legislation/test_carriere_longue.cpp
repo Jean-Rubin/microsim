@@ -406,6 +406,26 @@ TEMPLATE_TEST_CASE("Carrière longue : cas types du régime général", "[fast][
         CHECK(c11(1, date(2024, 4, 1), annees(2023, 2023) + annees(2024, 2024, 1)).ouvert());
         CHECK(c11(1, date(2024, 4, 1), annees(2023, 2023) + annees(2024, 2024, 1)).ouverture == date(2024, 1, 20));
     }
+    SECTION("bornes de la clause de sauvegarde") {
+        // 168 trimestres au 30 juin 2023 ; un de moins que la durée requise à l'effet.
+        const auto ne_en_1961 = [&](Date ne) {
+            return pension({.naissance = ne,
+                            .effet = date(2023, 9, 1),
+                            .carriere = annees(1980, 2000) + annees(2001, 2001, 2) + annees(2003, 2022) +
+                                        annees(2023, 2023, 2),
+                            .annee_2023 = kDeuxEn2023});
+        };
+        CHECK(ne_en_1961(date(1961, 9, 1)).ouvert());
+        CHECK(ne_en_1961(date(1961, 9, 1)).requise == Trimestres{169});
+        CHECK(ne_en_1961(date(1961, 9, 1)).duree == Trimestres{168});
+        const auto fin_1963 = [&](Date ne) {
+            return pension({.naissance = ne, .effet = date(2024, 2, 1),
+                            .carriere = annees(1981, 1981, 2) + annees(1982, 2023), .annee_2023 = kDeuxEn2023});
+        };
+        CHECK(fin_1963(date(1963, 12, 31)).ouvert());
+        CHECK(fin_1963(date(1963, 12, 31)).ouverture == date(2023, 12, 31));
+        CHECK_FALSE(fin_1963(date(1964, 1, 1)).ouvert());
+    }
     SECTION("surcote : à partir de l'âge légal") {
         const Pension p = pension({date(1966, 3, 15), date(2030, 1, 1), annees(1983, 1983, 3) + annees(1984, 2029)});
         CHECK(p.ouverture == date(2026, 3, 15));
