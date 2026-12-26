@@ -91,6 +91,8 @@ Validées avec le plan, le 25/12/2026.
 4. réductions de l'année, une fois toutes les pensions propres connues ;
 5. réversions, puis service au 1er janvier ; ASPA dans son étape.
 
+**Corrigé à la tâche 7** : les droits de cumul intégral et les secondes pensions suivent les réductions (point 4), et précèdent les réversions. C'est la règle de cumul qui date le cumul intégral. Une seconde pension n'est jamais réduite : elle n'existe qu'en cumul intégral.
+
 Ordre confirmé par la tâche 1 : les ressources de la réversion et de l'ASPA comptent la pension **avant** réduction, mais pas une pension suspendue. Le point 4 fixe les suspensions, donc il précède le point 5 ([sources-J4bis.md](sources-J4bis.md), § 6).
 
 ## Dépendances
@@ -277,10 +279,43 @@ Le numéro donne l'ordre d'exécution : les tâches 2 à 9 touchent toutes `modu
       - *tâche 11* : `may_differ` (`compare.cpp`) et `ReformScope`.
     - **Vérification** : `scripts/check-full.sh` vert : 546 tests en dev, 479 en tsan, 548 en release, 147 tests Clerk (interpréteur et C). Un premier passage avait échoué en dev sur le test lent des paires d'âge (voir « Appariement »). Clang 19 : 519 tests rapides en release et 519 en tsan, sans course. Temps `release` : 14,40 s (14,36 à 14,45), contre 14,34 s relevés à la tâche 5 ; garde-fou 20 s. CI non lancée.
 
-- [ ] **7. Seconde pension**
+- [x] **7. Seconde pension**
   - Acquisition en cumul intégral dans `DroitsCumul` : salaire porté au compte, trimestres cotisés, points.
   - Liquidation à la fin du premier emploi qui a donné des droits : taux plein, périodes cotisées seules, ni majoration ni minimum. Plafond de 5 % du PASS si l'effet précède 2027 : il ne peut pas être atteint au régime général (tâche 1), un test unitaire suffit. Points Agirc-Arrco sur la tranche 1 seulement. Plus aucun droit ensuite.
   - *Fin* : cas types avant et après 2027 ; première pension inchangée au centime ; réversion conforme à la décision de la tâche 1.
+  - **Compte rendu** (26/12/2026) :
+    - **Règle** : `NouvellePensionRg` (`rg_nouvelle_pension.catala_fr`), taux plein, nouveaux trimestres seuls, plafond de 5 % du PASS avant 2027. `RgReversion` reçoit l'indicateur `nouvelle_pension` : 54 %, sans minimum ni majoration. Agirc-Arrco : règle ordinaire des points, coefficient 1, tranche 1.
+    - **Droits** : `DroitsCumul`, une ligne par personne et par année, à partir du jour du cumul intégral, au plus tôt le 1/1/2023. Un emploi commencé plus tôt compte à partir de ce jour. Colonnes en plus du plan : `Debut`, qui désigne l'emploi pour toujours, et `Jours`, base du salaire mensuel moyen.
+    - **Un seul emploi** : le premier qui se poursuit après l'ouverture des droits ; des emplois contigus n'en font qu'un. À sa fin, les deux pensions sont demandées aussitôt, au plus tôt le 1/9/2023 (régime général) et le 1/1/2024 (Agirc-Arrco). Plus aucun droit ensuite.
+    - **Décès** en emploi ou avant l'effet : liquidation fictive au premier du mois suivant, sans ligne dans `Pensions` ; la réversion en part. Un seul examen des ressources pour les deux réversions : celle de la première pension peut donc baisser quand l'autre s'ajoute (décision i des sources).
+    - **Décision changée, ordre de l'année** : voir « Ordre des calculs dans l'année ».
+    - **Décision changée, salaire de base** : R. 351-29, III (salaire mensuel moyen des années validées), et non les 25 meilleures années. Les cas S1 et S3 des sources sont recalculés.
+    - **Décision changée, schéma** : `PensionKind::ReversionNouvelle = 5` et colonne `droits_reversion::Kind`. Sans eux, les deux réversions d'un même défunt auraient la même clé.
+    - **Filtres sur `PensionKind`** relus : première pension, minimum, durée manquante, réduction de l'année et polypensionnés ne lisent que `DroitPropre`. En attendant la tâche 10 : agrégats et `paired` comptent la seconde pension dans les montants, pas dans les effectifs ; l'ASPA la compte dans les ressources, la réversion du régime général non.
+    - **Date des nouvelles règles** (`reforme_cumul`) : elle change aussi le jour du cumul intégral, donc `DroitsCumul` et la seconde pension.
+    - **Preuve, première pension** : à 10⁵ personnes, avec les deux modules de départ, contre le binaire de la tâche 6. Personnes, épisodes, droits, réductions et pensions `DroitPropre` : aucune ligne différente, ni à la liquidation, ni dans le service de chaque année. Seules changent 633 réversions du régime général avec `TauxPlein` et 625 avec `HasardCale`, toutes chez un bénéficiaire qui a aussi la réversion d'une seconde pension, et l'ASPA de 69 et 127 personnes, dont le foyer reçoit chaque fois une seconde pension ou sa réversion.
+    - **Mesure**, 10⁵ personnes, 2020-2070, euros courants :
+
+      | | `TauxPlein` | `HasardCale` |
+      | :- | -: | -: |
+      | Retraités qui travaillent, dont acquièrent des droits | 13 318, 76 % | 13 500, 75 % |
+      | Secondes pensions du régime général | 8 524 | 8 530 |
+      | montant mensuel à l'effet, moyenne et médiane | 117 € et 70 € | 117 € et 70 € |
+      | Secondes pensions Agirc-Arrco | 9 096 | 9 095 |
+      | montant mensuel à l'effet, moyenne et médiane | 32 € et 18 € | 32 € et 18 € |
+      | Réversions de secondes pensions, régime général et Agirc-Arrco | 1 180 et 1 763 | 1 189 et 1 776 |
+      | Masse des secondes pensions, réversions non comprises | 177 M€ | 178 M€ |
+
+      En tout, 0,5 % de la masse des premières pensions.
+    - **Golden** régénéré : 6 secondes pensions de plus dans `run-reference`, 9 dans chaque scénario de `compare-aod_plus_1an` ; table `droits_cumul.csv` (15 lignes), colonne `kind` de `droits_reversion`, schéma des scénarios. Vérifié par programme : aux numéros de ligne près, aucune ligne existante ne change ; les agrégats ne changent que par les sommes de pension.
+    - **Défauts volontaires** : 69, tous retirés, dont 18 dans les règles Catala. 65 sont détectés, dont huit seulement après l'ajout de tests. **L'un d'eux a révélé une vraie erreur**, corrigée : les trimestres de la première pension ne se déduisaient que si la seconde prenait effet la même année. Deux portaient sur un code superflu, supprimé. Deux sont sans effet possible : redater le cumul intégral d'année en année, et ne pas distinguer les deux réversions Agirc-Arrco à leur extinction, toujours commune.
+    - **Écarts** : EAD-062 et EAD-063 ajoutés ; EAD-007 revu.
+    - **Hors tâche** : `entity_of(DroitsRgWithoutPrivateActivity)` corrigé dans un commit à part, avec un test. **Non corrigé** : l'année du départ, la première pension retient jusqu'à quatre trimestres, au lieu des seuls trimestres civils entiers (EAD-062) ; la correction changerait toutes les pensions.
+    - **Pour la suite** :
+      - *tâche 8* : `ajouter_pension_de_base` et `ajouter_pension_agirc_arrco` (`module_rg.cpp`) reçoivent le type de pension. `is_reversion` et `is_nouvelle` (`enums.hpp`) valent faux pour `Progressive` : relire leurs appels ;
+      - *tâche 10* : une seconde pension est une ressource de la réversion d'un survivant ; ses agrégats propres restent à créer ;
+      - *tâche 11* : `may_differ` doit admettre `DroitsCumul`, les secondes pensions et leurs réversions.
+    - **Vérification** : `scripts/check-full.sh` vert : 576 tests en dev, 508 en tsan, 578 en release, 153 tests Clerk (interpréteur et C). Un premier passage avait échoué en dev (33 tests) : l'index des carrières de l'année ne contenait pas un retraité dont l'emploi avait fini le 31 décembre précédent. En release, la lecture rendait un compte vide, sans erreur : corrigé, avec un test. Clang 19 : 548 tests rapides en release et 548 en tsan, sans course. Temps `release` : 15,03 s (14,94 à 15,18) ; le binaire de la tâche 6, remesuré juste avant, donne 14,70 s (14,40 s relevés alors) ; garde-fou 20 s. CI non lancée.
 
 - [ ] **8. Retraite progressive : la règle, sans effet**
   - Conditions, fraction, décote plafonnée, plancher de la pension définitive (régime général seulement). Réutiliser `liquider_droits_propres` (`droits_propres.cpp`), avec un indicateur « provisoire » : elle reste le point unique.
