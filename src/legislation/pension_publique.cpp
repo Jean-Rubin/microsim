@@ -93,6 +93,8 @@ BatchResult LotLiquidationFp::executer(const ContexteRg& ctx) {
                                   &traitement_mensuel_}) {
         c->assign(n, Cents{0});
     }
+    debut_activite_.assign(n, std::nullopt);
+    annee_2023_.assign(n, std::nullopt);
     if (n == 0) {
         return {};
     }
@@ -114,7 +116,7 @@ BatchResult LotLiquidationFp::executer(const ContexteRg& ctx) {
         return ctx.backend.liquidation_fp(
             LiquidationFpIn{in(person_), in(naissance_), in(effet_), in(deces_), in(cessation_), in(services_),
                             in(actifs_), in(bonification_), in(majoration_), in(enfants_rg_), in(eleves_), in(traitement_),
-                            in(jours_derniere_annee_),
+                            in(jours_derniere_annee_), CarriereLongueIn{in(debut_activite_), in(annee_2023_)},
                             lignes_.vue(offsets(offsets_tranches_), premiere, lignes),
                             TraitementsFp{offsets(offsets_services_tranches_), services(annee_services_),
                                           services(traitement_services_), services(jours_services_)}},

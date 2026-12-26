@@ -4,6 +4,8 @@
 
 > Usage de Rg_parametres
 
+> Usage de Rg_carriere_longue
+
 Ce module calcule la pension mensuelle de droit propre du régime général à une
 date d'effet donnée, à partir des lignes annuelles du compte de l'assuré
 (salaire porté au compte, trimestres cotisés et assimilés, produits par
@@ -23,9 +25,10 @@ la circulaire CNAV n° 2025-29 du 22 décembre 2025 pour les pensions prenant
 effet en 2026). Le plafond annuel de la sécurité sociale de l'année de la date
 d'effet est aussi une donnée. Le droit qui les applique est ici.
 
-Hors champ, chacun inscrit au registre `docs/ecarts-au-droit.md` : retraite anticipée pour carrière longue (EAD-005),
-handicap, inaptitude et invalidité (EAD-006), cumul emploi-retraite et retraite
-progressive (EAD-007). Des autres régimes de base, seule la fonction publique est
+Le départ avant l'âge légal pour carrière longue est la règle de `Rg_carriere_longue`.
+
+Hors champ, chacun inscrit au registre `docs/ecarts-au-droit.md` : handicap, inaptitude et
+invalidité (EAD-006), cumul emploi-retraite et retraite progressive (EAD-007). Des autres régimes de base, seule la fonction publique est
 suivie (EAD-040) ; le maximum de la pension n'est comparé qu'à la
 liquidation (EAD-014) ; la majoration pour trois enfants ne compte ni les enfants
 du conjoint (EAD-022), ni ceux nés après la date d'effet (EAD-023).
@@ -63,6 +66,7 @@ déclaration champ d'application LiquidationRg:
   entrée date_deces contenu optionnel de date
   # Plafond annuel de la sécurité sociale de l'année de la date d'effet.
   entrée plafond_annuel contenu argent
+  entrée dossier_carriere_longue contenu Rg_carriere_longue.DossierCarriereLongue
 
   # Leviers de réforme paramétrique (SPEC.md § 7.5). Valeurs par défaut :
   # le droit en vigueur.
@@ -87,6 +91,7 @@ déclaration champ d'application LiquidationRg:
   # Ce que les autres régimes de base ajoutent à la durée au régime général.
   interne duree_autres_regimes contenu entier
   interne nombre_annees_sam_retenu contenu entier
+  interne depart_anticipe contenu Rg_carriere_longue.DepartAnticipe
   interne taux_plein_d_office contenu booléen
   interne parametres contenu Rg_parametres.ParametresGeneration
   interne decalage_aod_applique contenu durée
@@ -95,7 +100,9 @@ déclaration champ d'application LiquidationRg:
   interne calcul_sam contenu SamRg
   interne sam_exact contenu décimal
   interne coefficient_proratisation contenu décimal
+  # Âge légal, sans carrière longue.
   interne age_ouverture_droits contenu durée
+  interne date_age_legal contenu date
   interne surcote_parentale contenu booléen
   interne date_debut_surcote contenu date
   interne date_fin_surcote contenu date
@@ -108,6 +115,9 @@ déclaration champ d'application LiquidationRg:
   interne montant_annuel_exact contenu décimal
 
   résultat droit_ouvert contenu booléen
+  # À la date d'effet, l'assuré remplit les conditions d'un départ pour carrière longue.
+  résultat carriere_longue contenu booléen
+  # Date de l'âge légal, ou de l'âge abaissé pour carrière longue s'il est atteint plus tôt.
   résultat date_ouverture_droits contenu date
   résultat duree_requise contenu entier
   # Durée au régime général, celle de la proratisation.
@@ -116,6 +126,8 @@ déclaration champ d'application LiquidationRg:
   résultat duree_tous_regimes contenu entier
   # Trimestres cotisés dans tous les régimes de base : seuil du minimum contributif.
   résultat trimestres_cotises_tous_regimes contenu entier
+  # Durée cotisée, au sens des carrières longues (`Rg_carriere_longue`).
+  résultat duree_cotisee contenu entier
   résultat sam contenu argent
   résultat trimestres_decote contenu entier
   résultat trimestres_surcote contenu entier
@@ -187,9 +199,43 @@ champ d'application LiquidationRg:
 
   définition age_ouverture_droits égal à
     parametres.age_ouverture_droits + decalage_aod_applique
-  définition date_ouverture_droits égal à date_naissance + age_ouverture_droits
-  définition duree_requise égal à parametres.duree_requise + decalage_duree_requise
+  définition date_age_legal égal à date_naissance + age_ouverture_droits
   définition date_annulation_decote égal à date_naissance + age_annulation_decote
+```
+
+### Durée requise avant le 1er septembre 2023
+
+`Rg_parametres` donne la durée de la génération dans les rédactions de 2023 et de 2026. Une
+pension prenant effet avant le 1er septembre 2023 relève de l'article L. 161-17-3 CSS dans sa
+rédaction de la loi n° 2014-40 (LEGIARTI000028494794) :
+
+    Pour les assurés des régimes auxquels s'applique l'article L. 161-17-2, la durée
+    d'assurance nécessaire pour bénéficier d'une pension de retraite au taux plein et la
+    durée des services et bonifications nécessaire pour obtenir le pourcentage maximum d'une
+    pension civile ou militaire de retraite sont fixées à :
+    1° 167 trimestres, pour les assurés nés entre le 1er janvier 1958 et le 31 décembre
+    1960 ;
+    2° 168 trimestres, pour les assurés nés entre le 1er janvier 1961 et le 31 décembre
+    1963 ; […]
+
+Les deux rédactions diffèrent pour les assurés nés à compter du 1er septembre 1961 : aucun
+n'avait l'âge légal avant le 1er septembre 2023, mais certains sont partis pour carrière
+longue, et la pension d'un assuré mort jeune se liquide aussi avant cette date. La durée de
+2014 est une donnée, `params/duree_requise_avant_2023.csv`. Absente, celle de 2023
+s'applique.
+
+```catala
+champ d'application LiquidationRg:
+  étiquette generation définition duree_requise égal à
+    parametres.duree_requise + decalage_duree_requise
+  exception generation définition duree_requise
+    sous condition date_effet < |2023-09-01|
+      et (dossier_carriere_longue.duree_requise_avant_2023 sous forme Présent)
+    conséquence égal à
+      (selon dossier_carriere_longue.duree_requise_avant_2023 sous forme
+       -- Présent contenu d: d
+       -- Absent: impossible)
+      + decalage_duree_requise
 ```
 
 ### Champ d'application du décalage de l'âge d'ouverture
@@ -234,9 +280,42 @@ La règle se ramène donc à : la date d'effet est un premier du mois,
 postérieure ou égale à la date où l'âge est atteint. Une date d'effet qui
 n'est pas un premier du mois est une erreur de l'appelant.
 
+**Carrière longue** : `Rg_carriere_longue` donne la date de l'âge abaissé, si l'assuré en
+remplit les conditions à la date d'effet. Le droit s'ouvre à la plus proche des deux dates :
+l'âge de 63 ans des débuts avant vingt et un ans peut être postérieur à l'âge légal.
+
 ```catala
 champ d'application LiquidationRg:
   assertion (Date.accès_jour de date_effet) = 1
+
+  définition depart_anticipe égal à
+    résultat de Rg_carriere_longue.DepartAnticipe avec {
+      -- date_naissance: date_naissance
+      -- date_effet: date_effet
+      -- carriere:
+        transforme chaque l parmi carriere en
+          Rg_carriere_longue.AnneeCotisee {
+            -- annee: l.annee
+            -- trimestres_cotises: l.trimestres_cotises + l.trimestres_autres_regimes
+            -- trimestres_assimiles: l.trimestres_assimiles
+          }
+      -- trimestres_enfants:
+        trimestres_enfants + majorations_enfants_autres_regimes
+      -- duree_requise: duree_requise
+      -- trimestres_max_par_annee: trimestres_max_par_annee
+      -- dossier: dossier_carriere_longue
+    }
+  définition duree_cotisee égal à depart_anticipe.duree_cotisee
+
+  définition carriere_longue égal à
+    selon depart_anticipe.date_ouverture sous forme
+    -- Présent contenu d: date_effet >= d
+    -- Absent: faux
+
+  définition date_ouverture_droits égal à
+    selon depart_anticipe.date_ouverture sous forme
+    -- Présent contenu d: (si d < date_age_legal alors d sinon date_age_legal)
+    -- Absent: date_age_legal
 
   définition droit_ouvert égal à
     date_effet >= date_ouverture_droits ou taux_plein_d_office
@@ -260,12 +339,18 @@ surcote ne compte aucun trimestre civil fini après le décès.
 L'inaptitude et l'invalidité d'un assuré vivant (EAD-006) donneraient aussi le taux plein
 d'office, mais pas l'ouverture du droit avant l'âge.
 
+**Carrière longue** : article L. 351-8, 4° ter CSS (LEGIARTI000051289852), les assurés dont
+l'âge « est abaissé dans des conditions prévues à l'article L. 351-1-1 » ont le taux plein
+« même s'ils ne justifient pas de la durée requise ». Le cas ne se présente qu'avec la clause
+de sauvegarde de 2023.
+
 ```catala
 champ d'application LiquidationRg:
   définition taux_plein_d_office égal à
-    selon date_deces sous forme
-    -- Présent contenu d: vrai
-    -- Absent: faux
+    carriere_longue
+      ou (selon date_deces sous forme
+          -- Présent contenu d: vrai
+          -- Absent: faux)
 ```
 
 ## Durée d'assurance
@@ -570,7 +655,8 @@ pension de 1,25 % par trimestre, « dans la limite de quatre trimestres par
 année ». La période de référence débute le premier jour du trimestre civil
 qui suit la date où l'assuré atteint l'âge d'ouverture des droits, s'il
 réunit alors la durée requise, ou sinon le premier jour du mois qui suit la
-date où il l'atteint.
+date où il l'atteint. Cet âge est l'âge **légal**, « l'âge prévu au premier alinéa de
+l'article L. 351-1 », même pour qui pouvait partir plus tôt pour carrière longue.
 
 **Écart au droit** (EAD-010) : le compte ne connaît que des totaux annuels.
 Pour chaque année, on compte les trimestres civils entièrement compris entre
@@ -633,7 +719,7 @@ champ d'application LiquidationRg:
   définition date_debut_surcote égal à
     si surcote_parentale
     alors date_naissance + (age_ouverture_droits - anticipation_surcote_parentale)
-    sinon date_ouverture_droits
+    sinon date_age_legal
 
   définition date_fin_surcote égal à
     selon date_deces sous forme

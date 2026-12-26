@@ -208,7 +208,7 @@ R. 351-27 `000054589995` ne limite pas le nombre de trimestres de décote. À 60
 | `cumul_emploi_retraite.csv` | dates, seuil, taux et plafonds des deux jeux de règles | 2023-2027 |
 | `retraite_progressive.csv` | âge, durée, quotités, limite de la décote | effets dès 9/2025 |
 
-Chargement : `charger_baremes_transitions` (`baremes_transitions.hpp`). La simulation ne les lit pas encore. Ces barèmes légaux sont dans `params/`, à la demande de l'utilisateur, alors que ceux des jalons précédents sont dans `legislation/baremes/`. N'y figurent pas les valeurs déjà connues ailleurs : 67 ans (`fp_ages_durees.csv`, `rg_parametres.catala_fr`), SMIC, PASS, minimum garanti ; ni le tiers et la moitié de L. 85, à écrire en Catala.
+Chargement : `charger_baremes_transitions` (`baremes_transitions.hpp`). Les deux premiers fichiers sont lus par les liquidations une fois attachés (`brancher_carrieres_longues`, tâche 2) ; la simulation ne les attache pas encore (tâche 3), et ne lit pas les deux autres. Ces barèmes légaux sont dans `params/`, à la demande de l'utilisateur, alors que ceux des jalons précédents sont dans `legislation/baremes/`. N'y figurent pas les valeurs déjà connues ailleurs : 67 ans (`fp_ages_durees.csv`, `rg_parametres.catala_fr`), SMIC, PASS, minimum garanti ; ni le tiers et la moitié de L. 85, à écrire en Catala.
 
 **Règle de projection** (EAD-015). I_w est l'indice du salaire moyen.
 
@@ -274,7 +274,7 @@ Trimestres : un salaire au SMIC à temps plein (169 heures par mois) valide 3 tr
 - Au 1/3/2026 : 4 + 41 × 4 = 168 < 172 : refus.
 - Au 1/9/2026 : 170 (T2) < **171**, nouvelle durée requise des naissances d'avril à décembre 1965 : refus. Au **1/10/2026** : 171, droit ouvert.
 - Avec la seule rédaction de 2023 : 172 au 1/1/2027.
-- Né le **10/12/1965**, emploi depuis le 1/7/1983 : 60 ans **8** mois le 10/8/2026, effet au **1/9/2026** (174 trimestres). Rédaction antérieure : 60 ans 9 mois le 10/9/2026, effet au 1/10/2026. Au 1/8/2026 : refus par l'âge.
+- Né le **10/12/1965**, emploi depuis le 1/9/1983 : 3 trimestres à la fin de 1983, un de moins qu'il n'en faut pour un début avant 18 ans ; avant 20 ans, donc. 60 ans **8** mois le 10/8/2026, effet au **1/9/2026** (3 + 42 × 4 + 2 = 173 trimestres). Rédaction antérieure : 60 ans 9 mois le 10/9/2026, effet au 1/10/2026. Au 1/8/2026 : refus par l'âge. *Corrigé à la tâche 2* : le cas partait du 1/7/1983. Avec 4 trimestres en 1983, cet assuré né au quatrième trimestre a commencé avant **18** ans, et part à 60 ans, au 1/1/2026.
 
 **C6 — Début avant 21 ans.** Né le 10/5/1970, emploi depuis le 1/7/1990 (20 ans) : 4 trimestres à la fin de 1990, année des 20 ans : pas avant 20 ans ; 8 à la fin de 1991 : avant 21 ans. 63 ans le 10/5/2033, 4 + 42 × 4 + 1 = 173 ≥ 172 : effet au **1/6/2033**, au lieu du 1/6/2034.
 
@@ -299,7 +299,7 @@ Trimestres : un salaire au SMIC à temps plein (169 heures par mois) valide 3 tr
 - Au 1/4/2022 : 2 + 41 × 4 + 1 = 167 < **168** : refus. Au **1/7/2022** : 168, droit ouvert. SAM 30 000 € : 30 000 × 50 % × 168/168 / 12 = **1 250,00 €**.
 - Contre-épreuve : avec 169, durée de la rédaction de 2023, effet au 1/10/2022.
 
-**C10 — Début avant 16 ans, huit trimestres de plus.** Né le 5/2/1961, emploi depuis le 1/7/1976 : 8 trimestres à la fin de 1977, année des 16 ans. Il faut 168 + 8 = 176 à 58 ans ; il en a 4 + 43 × 4 = **176** au **1/1/2020**, à 58 ans et 10 mois. Au 1/10/2019 : 4 + 42 × 4 + 3 = 175, refus. Avec un an de moins, il attendrait 60 ans, par la voie des 20 ans : effet au 1/3/2021.
+**C10 — Début avant 16 ans, huit trimestres de plus.** Né le 5/2/1961, emploi depuis le 1/7/1976 : 8 trimestres à la fin de 1977, année des 16 ans. Il faut 168 + 8 = 176 à 58 ans ; il en a 4 + 43 × 4 = **176** au **1/1/2020**, à 58 ans et 10 mois. Au 1/10/2019 : 4 + 42 × 4 + 3 = 175, refus. Avec un an de moins, il attendrait 60 ans, par la voie des 20 ans : effet au 1/3/2021. *Précision de la tâche 2* : à cette date, 172 + 4 = 176 trimestres rouvrent aussi la voie des 16 ans ; le test isole celle des 20 ans avec deux ans de moins (172 trimestres).
 
 **C11 — Clause de sauvegarde.** Né le 20/10/1963, emploi depuis le 1/10/1981 : 2 trimestres en 1981 (18 ans), 10 à la fin de 1983 : avant 20 ans seulement.
 
@@ -447,7 +447,7 @@ Plafond de 2026 : 12,02 × 1 820 / 12 × 1,6 = 2 916,85 €. Salaires comptés �
 
 | Tâche | Règle | Texte | Cas | Écart à inscrire par la tâche |
 | :- | :- | :- | :- | :- |
-| 2 | début, durée cotisée, âge, durée d'avant 2023, taux plein | § 2, lu | C1 à C11 | périodes réputées cotisées absentes (EAD-008) |
+| 2 | début, durée cotisée, âge, durée d'avant 2023, taux plein | § 2, lu | C1 à C11 | périodes réputées cotisées absentes (EAD-008) ; deux trimestres pour enfants, tous régimes (EAD-055) |
 | 3 | départ, sauvegarde, bascules | § 2 et 6 a-b, lu | C2, C5, C9, C11 | demande immédiate ; arrêt du compte au 30/6/2023 |
 | 6 | nouvelles règles | § 3, lu ; § 6 k-l, lecture | N1 à N7 | année de la réduction ; revenus de remplacement ; prorata de D. 161-2-19 |
 | 6 | anciennes règles, L. 85 | § 4, lu ; § 6 m-n | A1 à A5 | troisième limite de l'ANI ; six mois chez le même employeur |

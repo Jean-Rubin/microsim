@@ -90,6 +90,9 @@ public:
     /// Trimestres pour enfants, une ligne par (parent, enfant) (L. 351-4 CSS).
     [[nodiscard]] BatchResult enfants_rg(const EnfantsRgIn& in, const EnfantsRgOut& out) const;
 
+    /// Début d'activité, une ligne par personne (D. 351-1-3 CSS ; catala_carriere_longue.cpp).
+    [[nodiscard]] BatchResult debut_activite(const DebutActiviteIn& in, const DebutActiviteOut& out) const;
+
     /// Liquidation à la date d'effet de chaque ligne. Les salaires sont revalorisés
     /// avec la table de coefficients de la date d'effet ; une date d'effet sans
     /// table, ou une année de carrière antérieure à celle de la date d'effet et

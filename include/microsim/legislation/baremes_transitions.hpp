@@ -4,7 +4,9 @@
 // emploi-retraite, retraite progressive. Données et non droit, comme baremes_rg.hpp ; chargées
 // depuis params/{carriere_longue,duree_requise_avant_2023,cumul_emploi_retraite,
 // retraite_progressive}.csv. Règles, sources, projection et cas types : docs/sources-J4bis.md.
-// La simulation ne les lit pas encore : les tâches 2, 6, 7 et 8 de J4 bis les branchent.
+// Les carrières longues sont lues par les deux liquidations, une fois ces barèmes attachés à ceux
+// du régime général (brancher_carrieres_longues). La simulation ne le fait pas encore : c'est
+// l'objet de la tâche 3 de J4 bis. Les tâches 6, 7 et 8 branchent le reste.
 
 #include "microsim/legislation/baremes_rg.hpp"
 #include "microsim/macro/hypotheses.hpp"
@@ -19,48 +21,6 @@
 #include <vector>
 
 namespace microsim::legislation {
-
-/// Condition de début d'activité (D. 351-1-3 CSS, D. 16-3 CPCMR) : cinq trimestres à la fin de
-/// l'année du 16e, 18e, 20e ou 21e anniversaire, quatre pour une naissance d'octobre à décembre.
-/// Qui remplit une condition remplit aussi les suivantes.
-enum class DebutAvant : std::uint8_t { Ans16, Ans18, Ans20, Ans21 };
-
-/// Départ anticipé ouvert par un début d'activité.
-struct RegleCarriereLongue {
-    std::chrono::months age;         ///< âge abaissé
-    Trimestres trimestres_en_plus;  ///< à ajouter à la durée requise ; la durée cotisée doit atteindre le total
-
-    friend bool operator==(const RegleCarriereLongue&, const RegleCarriereLongue&) = default;
-};
-
-/// Règle des pensions prenant effet à compter de `effet_debut`, pour les assurés nés à partir de
-/// `ne_a_partir_du`, jusqu'à la ligne suivante de la même rédaction et du même début.
-struct LigneCarriereLongue {
-    Date effet_debut;
-    DebutAvant debut;
-    Date ne_a_partir_du;
-    RegleCarriereLongue regle;
-};
-
-/// Règle propre à un début d'activité ; absente si la rédaction en vigueur à `effet` ne prévoit
-/// rien pour ce début ou cette génération. L'âge peut dépasser l'âge légal de la génération
-/// (voie « 21 ans ») : l'appelant garde le plus petit des deux. Un assuré essaie toutes les
-/// conditions qu'il remplit, et pas seulement la plus stricte : avant le 01/09/2023, un début
-/// avant 16 ans demande huit trimestres de plus qu'un début avant 20 ans.
-[[nodiscard]] std::optional<RegleCarriereLongue> regle_carriere_longue(std::span<const LigneCarriereLongue> lignes,
-                                                                       DebutAvant debut, Date naissance,
-                                                                       Date effet) noexcept;
-
-/// Durée requise d'une pension prenant effet avant le 01/09/2023 (L. 161-17-3 CSS, rédaction de
-/// 2014), pour les assurés nés à partir de `ne_a_partir_du`, jusqu'à la ligne suivante.
-struct DureeRequise {
-    Date ne_a_partir_du;
-    Trimestres duree;
-};
-
-/// Durée de la génération ; absente avant la première ligne (EAD-011).
-[[nodiscard]] std::optional<Trimestres> duree_requise_avant_2023(std::span<const DureeRequise> lignes,
-                                                                 Date naissance) noexcept;
 
 /// Année de la valeur publiée du seuil de cumul (D. 161-2-8 CSS).
 inline constexpr Year kReferenceSeuilCumul{2027};
@@ -100,6 +60,11 @@ struct BaremesTransitions {
 /// Charge les quatre fichiers depuis `dossier` (params/).
 [[nodiscard]] std::expected<BaremesTransitions, BaremeLoadError> charger_baremes_transitions(
     const std::filesystem::path& dossier);
+
+/// Attache à `baremes` les âges de carrière longue et la durée requise d'avant le 01/09/2023 :
+/// les liquidations les lisent là. Sans cela, un assuré qui a un début d'activité échoue
+/// (MissingBareme), et la durée requise de 2023 s'applique à toutes les dates d'effet.
+void brancher_carrieres_longues(BaremesRg& baremes, const BaremesTransitions& transitions);
 
 /// Seuil annuel de cumul au 1er janvier de chaque année de [premiere, derniere], sans valeur avant
 /// kReferenceSeuilCumul : le seuil n'existait pas. Il suit le PASS du modèle, donc I_w (EAD-015) :

@@ -8,6 +8,7 @@
 // (test_liquidation_fp.cpp), et la simulation complète (test_native_backend.cpp).
 
 #include "microsim/legislation/baremes_rg.hpp"
+#include "microsim/legislation/baremes_transitions.hpp"
 #include "microsim/legislation/catala_backend.hpp"
 #include "microsim/legislation/native_backend.hpp"
 
@@ -54,6 +55,9 @@ const BaremesRg& baremes() {
         for (int y = 2008; y <= 2089; ++y) {
             r->minimum_garanti.push_back(MontantDateRg{date(y, 1, 1), Cents{1'000'000 + (y * 104'729) % 1'200'000}});
         }
+        const auto transitions = charger_baremes_transitions(std::filesystem::path{MICROSIM_PARAMS_DIR});
+        REQUIRE(transitions.has_value());
+        brancher_carrieres_longues(*r, *transitions);
         return *std::move(r);
     }();
     return b;
@@ -63,6 +67,8 @@ struct Lot {
     std::vector<PersonId> person;
     std::vector<Date> naissance, effet, cessation;
     std::vector<std::optional<Date>> deces;
+    std::vector<std::optional<DebutAvant>> debut_activite;
+    std::vector<std::optional<TrimestresAnnee>> annee_2023;
     std::vector<Jours> jours, actifs;
     std::vector<Trimestres> bonification, majoration, enfants_rg;
     std::vector<NombreEnfants> eleves;
@@ -79,7 +85,8 @@ struct Lot {
 
     [[nodiscard]] LiquidationFpIn in() const {
         return {person, naissance, effet, deces, cessation, jours, actifs, bonification, majoration, enfants_rg, eleves,
-                traitement, derniere, CarriereRg{offsets, annee, salaire, cotises, assimiles, services},
+                traitement, derniere, CarriereLongueIn{debut_activite, annee_2023},
+                CarriereRg{offsets, annee, salaire, cotises, assimiles, services},
                 TraitementsFp{offsets_services, annee_services, traitement_services, jours_services}};
     }
 };
@@ -209,6 +216,14 @@ Lot lot_quelconque(Tirage tirage = Tirage::Quelconque) {
         lot.deces.push_back(*rc::gen::inRange(0, 4) == 0
                                 ? std::optional{effet - days{*rc::gen::inRange(0, 1 + std::max(1, avant))}}
                                 : std::nullopt);
+        // Début d'activité et trimestres de 2023, sans lien avec la carrière (test_carriere_longue.cpp
+        // vise ces règles).
+        lot.debut_activite.push_back(*rc::gen::element<std::optional<DebutAvant>>(
+            std::nullopt, std::nullopt, DebutAvant::Ans16, DebutAvant::Ans18, DebutAvant::Ans20, DebutAvant::Ans21));
+        lot.annee_2023.push_back(*rc::gen::inRange(0, 2) == 0
+                                     ? std::optional{TrimestresAnnee{Trimestres{*rc::gen::inRange<std::int32_t>(0, 9)},
+                                                                     Trimestres{*rc::gen::inRange<std::int32_t>(0, 5)}}}
+                                     : std::nullopt);
         const int debut = std::min(fin, minimum ? fin - *rc::gen::element(0, 15, 30, 40) - *rc::gen::inRange(0, 10) : an + *rc::gen::inRange(16, 45));
         const auto jours = static_cast<std::int32_t>((fin - debut) * 365) + jours_annee;
         lot.jours.push_back(Jours{jours});

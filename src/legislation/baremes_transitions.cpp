@@ -181,24 +181,6 @@ std::expected<ParametresRetraiteProgressive, BaremeLoadError> charger_progressiv
 
 }  // namespace
 
-std::optional<RegleCarriereLongue> regle_carriere_longue(std::span<const LigneCarriereLongue> lignes,
-                                                         DebutAvant debut, Date naissance, Date effet) noexcept {
-    const auto apres = std::ranges::upper_bound(lignes, effet, {}, &LigneCarriereLongue::effet_debut);
-    if (apres == lignes.begin()) {
-        return std::nullopt;
-    }
-    const auto redaction =
-        std::ranges::equal_range(lignes, std::prev(apres)->effet_debut, {}, &LigneCarriereLongue::effet_debut);
-    const auto generations = std::ranges::equal_range(redaction, debut, {}, &LigneCarriereLongue::debut);
-    const auto it = std::ranges::upper_bound(generations, naissance, {}, &LigneCarriereLongue::ne_a_partir_du);
-    return it == generations.begin() ? std::nullopt : std::optional{std::prev(it)->regle};
-}
-
-std::optional<Trimestres> duree_requise_avant_2023(std::span<const DureeRequise> lignes, Date naissance) noexcept {
-    const auto it = std::ranges::upper_bound(lignes, naissance, {}, &DureeRequise::ne_a_partir_du);
-    return it == lignes.begin() ? std::nullopt : std::optional{std::prev(it)->duree};
-}
-
 std::expected<BaremesTransitions, BaremeLoadError> charger_baremes_transitions(const std::filesystem::path& dossier) {
     auto carriere_longue = charger_carriere_longue(dossier / "carriere_longue.csv");
     if (!carriere_longue) {
@@ -217,6 +199,11 @@ std::expected<BaremesTransitions, BaremeLoadError> charger_baremes_transitions(c
         return std::unexpected(progressive.error());
     }
     return BaremesTransitions{std::move(*carriere_longue), std::move(*durees), *cumul, *progressive};
+}
+
+void brancher_carrieres_longues(BaremesRg& baremes, const BaremesTransitions& transitions) {
+    baremes.carriere_longue = transitions.carriere_longue;
+    baremes.duree_avant_2023 = transitions.duree_avant_2023;
 }
 
 std::expected<std::vector<MontantDateRg>, BaremeLoadError> projeter_seuil_cumul(Cents seuil_annuel,

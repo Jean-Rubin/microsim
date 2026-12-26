@@ -18,6 +18,7 @@
 
 #include "arithmetique_native.hpp"
 #include "batch_checks.hpp"
+#include "regles_carriere_longue.hpp"
 
 #include <algorithm>
 #include <array>
@@ -192,7 +193,7 @@ Issue liquider(const LiquidationRgIn& in, std::size_t i, const BaremesRg& bareme
     //    coefficient de chaque année antérieure.
     const ValeursAnnuellesRg* valeurs = baremes.valeurs(annee_effet);
     const TableCoefficientsRg* table = baremes.table(effet);
-    if (valeurs == nullptr || table == nullptr) {
+    if (valeurs == nullptr || table == nullptr || detail::bareme_carriere_longue_absent(baremes, in.carriere_longue, i)) {
         erreur = LegislationError::MissingBareme;
         return Issue::Echec;
     }
@@ -202,8 +203,11 @@ Issue liquider(const LiquidationRgIn& in, std::size_t i, const BaremesRg& bareme
             return Issue::Echec;
         }
     }
-    // 2. Durée requise (L. 161-17-3), dénominateur de la proratisation.
-    const std::int64_t duree_requise = duree_requise_bareme(naissance, effet) + lv.decalage_duree_requise;
+    // 2. Durée requise (L. 161-17-3), dénominateur de la proratisation ; rédaction de 2014 pour
+    //    un effet antérieur au 1er septembre 2023.
+    const std::optional<Trimestres> duree_2014 = detail::duree_requise_de_2014(baremes, naissance, effet);
+    const std::int64_t duree_requise =
+        (duree_2014 ? duree_2014->value() : duree_requise_bareme(naissance, effet)) + lv.decalage_duree_requise;
     if (duree_requise == 0) {
         erreur = LegislationError::DivisionByZero;
         return Issue::Echec;
@@ -220,19 +224,26 @@ Issue liquider(const LiquidationRgIn& in, std::size_t i, const BaremesRg& bareme
         naissance >= lv.decalage_aod_nes_a_partir_du && effet >= lv.decalage_aod_effet_a_partir_du;
     const std::int64_t age_ouverture =
         age_ouverture_mois(naissance, effet) + (decalage_applique ? lv.decalage_aod_mois : 0);
-    const Date ouverture = ajoute_mois(naissance, age_ouverture);
-    // Surcote parentale (L. 351-1-2-1) : la surcote court un an plus tôt.
+    const Date date_age_legal = ajoute_mois(naissance, age_ouverture);
+    // Carrière longue (L. 351-1-1) : âge abaissé, s'il précède l'âge légal.
+    const std::optional<Date> anticipee = detail::depart_anticipe(
+        baremes, in.carriere_longue, c, i, naissance, effet,
+        std::int64_t{in.trimestres_enfants[i].value()} + in.majorations_enfants_autres_regimes[i].value(),
+        duree_requise, lv.trimestres_max_par_annee);
+    const bool carriere_longue = anticipee && effet >= *anticipee;
+    const Date ouverture = anticipee ? std::min(*anticipee, date_age_legal) : date_age_legal;
+    // La surcote court de l'âge légal ; surcote parentale (L. 351-1-2-1) : un an plus tôt.
     const bool surcote_parentale =
         age_ouverture >= lv.age_surcote_parentale_mois &&
         (in.nombre_enfants_majoration[i] >= NombreEnfants{1} ||
          in.majorations_enfants_autres_regimes[i] >= Trimestres{1});
     const Date debut_surcote =
-        surcote_parentale ? ajoute_mois(naissance, age_ouverture - lv.anticipation_surcote_mois) : ouverture;
+        surcote_parentale ? ajoute_mois(naissance, age_ouverture - lv.anticipation_surcote_mois) : date_age_legal;
     const Date annulation = ajoute_mois(naissance, lv.age_annulation_mois);
-    // Assuré mort sans pension (R. 353-6) : droit ouvert et taux plein d'office, surcote
-    // arrêtée au décès.
+    // Taux plein d'office : carrière longue (L. 351-8, 4° ter), ou assuré mort sans pension
+    // (R. 353-6), dont le droit est ouvert et la surcote arrêtée au décès.
     const std::optional<Date>& deces = in.date_deces[i];
-    const bool taux_plein_d_office = deces.has_value();
+    const bool taux_plein_d_office = deces.has_value() || carriere_longue;
     const bool droit_ouvert = effet >= ouverture || taux_plein_d_office;
     const Date fin_surcote = deces && *deces < effet ? *deces : effet;
 
@@ -447,6 +458,8 @@ BatchResult NativeBackend::liquidation_rg(const LiquidationRgIn& in, const Liqui
                                          in.nombre_enfants_eus.subspan(i, 1),
                                          in.majorations_enfants_autres_regimes.subspan(i, 1),
                                          in.date_deces.subspan(i, 1),
+                                         CarriereLongueIn{in.carriere_longue.debut_activite.subspan(i, 1),
+                                                          in.carriere_longue.annee_2023_avant_reforme.subspan(i, 1)},
                                          CarriereRg{offsets, c.annee.subspan(first, len),
                                                     c.salaire_porte_au_compte.subspan(first, len),
                                                     c.trimestres_cotises.subspan(first, len),

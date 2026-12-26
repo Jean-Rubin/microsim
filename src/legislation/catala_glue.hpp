@@ -121,6 +121,8 @@ template <class T>
 // --- Conversions depuis Catala ------------------------------------------------------
 
 [[nodiscard]] std::optional<std::int64_t> to_int64(CATALA_INT v);
+/// Entier facultatif ; absent aussi s'il ne tient pas sur 64 bits.
+[[nodiscard]] std::optional<std::int64_t> to_optional_int64(const CATALA_OPTION(CATALA_INT) v);
 [[nodiscard]] std::optional<Trimestres> to_trimestres(CATALA_INT v);
 [[nodiscard]] std::optional<Cents> to_cents(CATALA_MONEY v);
 [[nodiscard]] Date to_date(CATALA_DATE d);

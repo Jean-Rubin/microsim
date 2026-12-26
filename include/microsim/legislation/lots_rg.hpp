@@ -244,6 +244,10 @@ private:
     std::vector<NombreEnfants> enfants_eus_;
     std::vector<Trimestres> enfants_autres_regimes_;
     std::vector<std::optional<Date>> deces_;
+    // Carrières longues : aucun début d'activité n'est encore transmis, la règle est donc sans
+    // effet. La tâche 3 de J4 bis les remplit.
+    std::vector<std::optional<DebutAvant>> debut_activite_;
+    std::vector<std::optional<TrimestresAnnee>> annee_2023_;
     std::vector<std::uint32_t> offsets_{0};
     std::vector<std::uint32_t> offsets_tranches_;  ///< offsets de chaque tranche, ramenés à 0
     LignesCarriere lignes_;

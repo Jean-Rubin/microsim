@@ -29,6 +29,7 @@ legislation/
     rg_parametres.catala_fr    AOD, durée requise, âge d'annulation par génération et date d'effet
     rg_acquisition.catala_fr   bilan annuel : trimestres cotisés et assimilés, salaire porté au compte
     rg_enfants.catala_fr       trimestres de maternité et d'éducation, par parent et par enfant
+    rg_carriere_longue.catala_fr  début d'activité, durée cotisée, départ anticipé, pour les deux régimes (J4 bis) ; âges : params/carriere_longue.csv
     rg_liquidation.catala_fr   SAM, taux, décote, surcote, proratisation, montant
     rg_minimum.catala_fr       minimum contributif : complément, durées tous régimes, plafond des pensions personnelles (publique et RAFP comprises)
     rg_reversion.catala_fr     réversion : ouverture, ressources, montant, majorations, dernière révision

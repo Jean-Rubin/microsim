@@ -63,6 +63,7 @@ set(_module_sources
   "${_c_dir}/essais/Essai_c.c"
   "${_c_dir}/regime_general/Rg_parametres.c"
   "${_c_dir}/regime_general/Rg_acquisition.c"
+  "${_c_dir}/regime_general/Rg_carriere_longue.c"
   "${_c_dir}/regime_general/Rg_liquidation.c"
   "${_c_dir}/regime_general/Rg_enfants.c"
   "${_c_dir}/regime_general/Rg_minimum.c"

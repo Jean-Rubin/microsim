@@ -6,14 +6,15 @@
 // des points Agirc-Arrco (AcquisitionPoints ; J4, tâche 1) et le montant annuel de ces
 // pensions (ServicePoints ; J3, tâche 6), et la revalorisation des pensions de base
 // (RevalorisationRg ; J4, tâche 7), et les points et les rentes de la RAFP (AcquisitionRafp,
-// ServiceRafp ; J4, tâche 7) ; l'ASPA n'écarte que les foyers sans droit (J3,
+// ServiceRafp ; J4, tâche 7), et le début d'activité (DebutActivite ; J4 bis, tâche 2) ; l'ASPA n'écarte que les foyers sans droit (J3,
 // tâche 10) ; toutes les autres familles sont déléguées au backend Catala.
 //
-// Catala reste la source du droit : legislation/regime_general/ (rg_liquidation.catala_fr,
+// Catala reste la source du droit : legislation/regime_general/ (rg_liquidation.catala_fr, rg_carriere_longue.catala_fr,
 // rg_parametres.catala_fr, rg_service.catala_fr), legislation/fonction_publique/ (fp_liquidation.catala_fr, fp_rafp.catala_fr) et
 // legislation/agirc_arrco/ (aa_acquisition.catala_fr, aa_liquidation.catala_fr). Ce code les
 // suit règle par règle, et doit donner exactement les mêmes sorties et les mêmes échecs (tests
 // différentiels tests/legislation/test_native_backend.cpp, test_native_liquidation_fp.cpp,
+// test_carriere_longue.cpp,
 // test_rafp.cpp et test_agirc_arrco.cpp). Toute modification du droit se fait d'abord en Catala, avec ses cas
 // types.
 
@@ -106,6 +107,10 @@ public:
     [[nodiscard]] BatchResult enfants_rg(const EnfantsRgIn& in, const EnfantsRgOut& out) const {
         return catala_.enfants_rg(in, out);
     }
+
+    /// Native (src/legislation/native_carriere_longue.cpp) ; mêmes résultats que Catala. Le rejeu
+    /// de la population initiale l'appelle pour chaque personne.
+    [[nodiscard]] BatchResult debut_activite(const DebutActiviteIn& in, const DebutActiviteOut& out) const;
 
     /// Native ; mêmes résultats et mêmes erreurs que CatalaBackend::liquidation_rg.
     /// Une ligne dont un calcul intermédiaire dépasse 128 bits (leviers hors de

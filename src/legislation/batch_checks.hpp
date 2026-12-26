@@ -43,12 +43,21 @@ namespace microsim::legislation::detail {
            m.offsets.front() == 0 && m.offsets.back() == lignes && std::ranges::is_sorted(m.offsets);
 }
 
+[[nodiscard]] inline bool carriere_longue_valide(const CarriereLongueIn& c, std::size_t n) {
+    return c.debut_activite.size() == n && c.annee_2023_avant_reforme.size() == n;
+}
+
+[[nodiscard]] inline bool debut_activite_valide(const DebutActiviteIn& in, const DebutActiviteOut& out) {
+    const std::size_t n = in.person.size();
+    return in.date_naissance.size() == n && carriere_valide(in.carriere, n) && out.debut_activite.size() == n;
+}
+
 [[nodiscard]] inline bool liquidation_valide(const LiquidationRgIn& in, const LiquidationRgOut& out) {
     const std::size_t n = in.person.size();
     return in.date_naissance.size() == n && in.date_effet.size() == n && in.trimestres_enfants.size() == n &&
            in.nombre_enfants_majoration.size() == n && in.nombre_enfants_eus.size() == n &&
            in.majorations_enfants_autres_regimes.size() == n && in.date_deces.size() == n &&
-           carriere_valide(in.carriere, n) &&
+           carriere_longue_valide(in.carriere_longue, n) && carriere_valide(in.carriere, n) &&
            out.statut.size() == n && out.date_ouverture_droits.size() == n && out.duree_requise.size() == n &&
            out.duree_assurance.size() == n && out.duree_tous_regimes.size() == n &&
            out.trimestres_cotises_tous_regimes.size() == n && out.sam.size() == n &&
@@ -65,6 +74,7 @@ namespace microsim::legislation::detail {
            in.trimestres_bonification.size() == n && in.trimestres_majoration.size() == n &&
            in.trimestres_enfants_rg.size() == n && in.nombre_enfants_eleves.size() == n &&
            in.traitement_derniere_annee.size() == n && in.jours_derniere_annee.size() == n &&
+           carriere_longue_valide(in.carriere_longue, n) &&
            carriere_valide(in.carriere, n) && traitements_valides(in.traitements, n) && out.statut.size() == n &&
            out.date_ouverture_droits.size() == n &&
            out.duree_requise.size() == n && out.trimestres_liquidables.size() == n &&

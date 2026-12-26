@@ -80,6 +80,17 @@ enum class VersantFp : std::uint8_t {
     TerritorialHospitalier = 2,  // CNRACL
 };
 
+/// Début d'activité d'un assuré (D. 351-1-3 CSS, D. 16-3 CPCMR), le plus précoce de ceux qu'il
+/// remplit : cinq trimestres d'assurance à la fin de l'année du 16e, 18e, 20e ou 21e
+/// anniversaire, quatre pour une naissance d'octobre à décembre. Qui remplit une condition
+/// remplit aussi les suivantes. Valeur : l'âge, en années.
+enum class DebutAvant : std::uint8_t {
+    Ans16 = 16,
+    Ans18 = 18,
+    Ans20 = 20,
+    Ans21 = 21,
+};
+
 /// Régimes de retraite. Un filtre est un `switch` exhaustif, ou un test positif sur le
 /// régime voulu ; jamais « pas le régime général, donc l'Agirc-Arrco ».
 enum class Regime : std::uint8_t {

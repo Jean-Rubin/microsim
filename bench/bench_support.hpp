@@ -121,12 +121,13 @@ struct BackendStats {
     FamilyStats liquidation;
     FamilyStats reversion;
     FamilyStats service;
+    FamilyStats debut_activite;  ///< une ligne par personne, l'année de ses 21 ans
 
     [[nodiscard]] double seconds() const noexcept {
         return acquisition.seconds() + acquisition_aa.seconds() + acquisition_fp.seconds() +
                coordination_fp.seconds() + liquidation_fp.seconds() + rafp.seconds() + reversion_fp.seconds() + liquidation_aa.seconds() +
                service_aa.seconds() + minimum.seconds() + reversion_aa.seconds() + aspa.seconds() + enfants.seconds() + liquidation.seconds() +
-               reversion.seconds() + service.seconds();
+               reversion.seconds() + service.seconds() + debut_activite.seconds();
     }
 };
 
@@ -271,6 +272,13 @@ public:
         stats_.enfants.fin(in.person.size());
         return r;
     }
+    [[nodiscard]] legislation::BatchResult debut_activite(const legislation::DebutActiviteIn& in,
+                                                          const legislation::DebutActiviteOut& out) const {
+        stats_.debut_activite.debut();
+        auto r = backend_->debut_activite(in, out);
+        stats_.debut_activite.fin(in.person.size());
+        return r;
+    }
     [[nodiscard]] legislation::BatchResult liquidation_rg(const legislation::LiquidationRgIn& in,
                                                           const legislation::LiquidationRgOut& out) const {
         stats_.liquidation.debut();
@@ -320,6 +328,8 @@ struct LiquidationRows {
     std::vector<NombreEnfants> enfants_eus;
     std::vector<Trimestres> enfants_autres_regimes;
     std::vector<std::optional<Date>> deces;
+    std::vector<std::optional<DebutAvant>> debut_activite;
+    std::vector<std::optional<legislation::TrimestresAnnee>> annee_2023;
     std::vector<std::uint32_t> offsets{0};
     std::vector<Year> annee;
     std::vector<Cents> spc;
@@ -441,6 +451,10 @@ public:
     [[nodiscard]] legislation::BatchResult enfants_rg(const legislation::EnfantsRgIn& in,
                                                       const legislation::EnfantsRgOut& out) const {
         return backend_->enfants_rg(in, out);
+    }
+    [[nodiscard]] legislation::BatchResult debut_activite(const legislation::DebutActiviteIn& in,
+                                                          const legislation::DebutActiviteOut& out) const {
+        return backend_->debut_activite(in, out);
     }
     [[nodiscard]] legislation::BatchResult liquidation_rg(const legislation::LiquidationRgIn& in,
                                                           const legislation::LiquidationRgOut& out) const;

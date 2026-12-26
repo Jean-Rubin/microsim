@@ -5,7 +5,9 @@
 
 #include "baremes_liquidation_fp.hpp"
 #include "batch_checks.hpp"
+#include "catala_carriere_longue.hpp"
 #include "catala_glue.hpp"
+#include "regles_carriere_longue.hpp"
 
 extern "C" {
 #include <Fp_liquidation.h>
@@ -91,7 +93,7 @@ const catala_array* traitements(const TraitementsFp& t, std::size_t i, const Bar
 std::optional<LegislationError> liquidation_fp_row(const void* context, std::size_t i) {
     const auto& b = *static_cast<const LiquidationFpBatch*>(context);
     const auto baremes = detail::baremes_liquidation_fp(*b.baremes, *b.in, i);
-    if (!baremes) {
+    if (!baremes || detail::bareme_carriere_longue_absent(*b.baremes, b.in->carriere_longue, i)) {
         return LegislationError::MissingBareme;
     }
     FpLiquidation__LiquidationFp_in in{};
@@ -113,6 +115,8 @@ std::optional<LegislationError> liquidation_fp_row(const void* context, std::siz
     in.FpLiquidation__jours_de_la_derniere_annee_in = to_catala_int(baremes->jours_de_la_derniere_annee);
     in.FpLiquidation__coefficient_revalorisation_in = to_catala(baremes->revalorisation);
     in.FpLiquidation__minimum_garanti_quarante_ans_in = to_catala(baremes->minimum_garanti);
+    in.FpLiquidation__dossier_carriere_longue_in = detail::dossier_carriere_longue(
+        *b.baremes, b.in->carriere_longue, i, b.in->date_naissance[i], b.in->date_effet[i]);
     // Traitement de référence (ReformeFp). La règle ne lit les années de services que si la
     // réforme s'applique : elles ne sont converties qu'alors, et un coefficient absent ne fait
     // pas échouer le droit en vigueur.

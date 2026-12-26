@@ -59,13 +59,13 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 
 ### EAD-005 — Retraite anticipée pour carrière longue
 
-- **Référence** : CSS, art. L. 351-1-1.
+- **Référence** : CSS, art. L. 351-1-1 et D. 351-1-1 à D. 351-1-3 ; CPCMR, art. L. 25 bis et D. 16-1 à D. 16-3.
 - **Traitement** : simplification documentée.
-- **Description** : aucun départ n'est possible avant l'âge d'ouverture des droits de la génération.
-- **Justification** : hors du périmètre de la tâche 8 ; demande les trimestres cotisés par âge, que le compte annuel permettra de reconstituer. Proposée au jalon J4 bis (SPEC.md § 13).
-- **Biais attendu** : âges de départ surestimés pour les carrières commencées tôt.
-- **Tests** : aucun (dispositif absent).
-- **Depuis** : J1, tâche 8.
+- **Description** : la règle est écrite (`Rg_carriere_longue`), et les deux liquidations l'appliquent. La simulation ne leur donne encore ni début d'activité ni barèmes : aucun départ n'a lieu avant l'âge d'ouverture des droits de la génération, et la durée requise de la rédaction de 2023 s'applique aussi aux pensions d'avant septembre 2023. Dans une population, seuls les droits d'assurés décédés avant cette date en dépendent.
+- **Justification** : étape du jalon J4 bis. Le départ est l'objet de la tâche 3, qui lèvera cette entrée.
+- **Biais attendu** : âges de départ surestimés pour les carrières commencées tôt ; réversions des décès d'avant septembre 2023 un peu sous-estimées pour les générations nées dès septembre 1961.
+- **Tests** : `test_rg_carriere_longue.catala_fr`, `test_fp_liquidation.catala_fr` (cas 11 à 14) ; `tests/legislation/test_carriere_longue.cpp`.
+- **Depuis** : J1, tâche 8 ; règle écrite à la tâche 2 de J4 bis.
 
 ### EAD-006 — Handicap, inaptitude, invalidité
 
@@ -691,3 +691,13 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Biais attendu** : réversion sous-estimée pour qui est veuf deux fois d'agents publics, quand la première était la plus forte ; majorations pour enfants de familles recomposées manquantes.
 - **Tests** : `test_fp_reversion.catala_fr` (cas 1, 2 et 4) ; `tests/legislation/test_reversion_publique.cpp`.
 - **Depuis** : J4, tâche 9.
+
+### EAD-055 — Carrière longue : trimestres pour enfants, tous régimes
+
+- **Référence** : CSS, art. D. 351-1-2-1 (LEGIARTI000054589209) ; CPCMR, art. D. 16-2, I, 4° et II, 7°.
+- **Traitement** : simplification documentée.
+- **Description** : pour un effet dès le 1er septembre 2026, les trimestres pour enfants comptent dans la durée cotisée « dans la limite de deux trimestres ». L'article D. 16-2 fixe cette limite pour la bonification publique et, à part, pour les majorations des autres régimes. Le modèle en retient deux **en tout**.
+- **Justification** : lecture la plus stricte ; aucune circulaire n'a pu être lue (`docs/sources-J4bis.md`, § 11).
+- **Biais attendu** : départ de deux trimestres au plus trop tardif pour une polypensionnée à qui chacun des deux régimes accorde des trimestres pour enfants. Rare : la coordination donne chaque enfant à un seul régime (EAD-040).
+- **Tests** : `test_rg_carriere_longue.catala_fr` et `tests/legislation/test_carriere_longue.cpp` (cas C3).
+- **Depuis** : J4 bis, tâche 2.

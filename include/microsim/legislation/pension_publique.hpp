@@ -52,6 +52,10 @@ private:
     std::vector<Date> naissance_;
     std::vector<Date> effet_;
     std::vector<std::optional<Date>> deces_;
+    // Carrières longues : aucun début d'activité n'est encore transmis, la règle est donc sans
+    // effet. La tâche 3 de J4 bis les remplit.
+    std::vector<std::optional<DebutAvant>> debut_activite_;
+    std::vector<std::optional<TrimestresAnnee>> annee_2023_;
     std::vector<Date> cessation_;
     std::vector<Jours> services_;
     std::vector<Jours> actifs_;

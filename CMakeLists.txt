@@ -82,6 +82,7 @@ add_library(microsim_legislation STATIC
   src/legislation/catala_backend.cpp
   src/legislation/catala_agirc_arrco.cpp
   src/legislation/catala_fonction_publique.cpp
+  src/legislation/catala_carriere_longue.cpp
   src/legislation/catala_coordination.cpp
   src/legislation/catala_liquidation_fp.cpp
   src/legislation/catala_rafp.cpp
@@ -94,6 +95,7 @@ add_library(microsim_legislation STATIC
   src/legislation/catala_decote.cpp
   src/legislation/catala_reversion.cpp
   src/legislation/catala_sam.cpp
+  src/legislation/native_carriere_longue.cpp
   src/legislation/native_liquidation.cpp
   src/legislation/native_liquidation_fp.cpp
   src/legislation/native_rafp.cpp

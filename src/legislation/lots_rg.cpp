@@ -182,6 +182,8 @@ BatchResult LotLiquidationRg::executer(const ContexteRg& ctx) {
     base_.assign(n, Cents{0});
     montant_surcote_.assign(n, Cents{0});
     base_taux_plein_.assign(n, Cents{0});
+    debut_activite_.assign(n, std::nullopt);
+    annee_2023_.assign(n, std::nullopt);
     if (n == 0) {
         return {};
     }
@@ -191,7 +193,7 @@ BatchResult LotLiquidationRg::executer(const ContexteRg& ctx) {
     offsets_par_tranche(offsets_, taille, offsets_tranches_);
 
     const LiquidationRgIn in{person_, naissance_, effet_, trimestres_enfants_, nombre_enfants_, enfants_eus_,
-                             enfants_autres_regimes_, deces_,
+                             enfants_autres_regimes_, deces_, CarriereLongueIn{debut_activite_, annee_2023_},
                              lignes_.vue(offsets_, 0, lignes_.size())};
     const LiquidationRgOut out{statut_, ouverture_, duree_requise_, duree_assurance_, duree_tous_regimes_,
                                cotises_tous_regimes_, sam_, decote_, surcote_, taux_, pension_,
@@ -206,6 +208,8 @@ BatchResult LotLiquidationRg::executer(const ContexteRg& ctx) {
             in.trimestres_enfants.subspan(debut, m), in.nombre_enfants_majoration.subspan(debut, m),
             in.nombre_enfants_eus.subspan(debut, m), in.majorations_enfants_autres_regimes.subspan(debut, m),
             in.date_deces.subspan(debut, m),
+            CarriereLongueIn{in.carriere_longue.debut_activite.subspan(debut, m),
+                             in.carriere_longue.annee_2023_avant_reforme.subspan(debut, m)},
             lignes_.vue(offsets_tranches.subspan(debut + debut / taille, m + 1), premiere, lignes)};
         const LiquidationRgOut tr_out{out.statut.subspan(debut, m),
                                       out.date_ouverture_droits.subspan(debut, m),

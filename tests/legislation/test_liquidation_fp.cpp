@@ -124,6 +124,8 @@ public:
             naissance_.push_back(a.naissance);
             effet_.push_back(a.effet);
             deces_.push_back(a.deces);
+            debut_activite_.push_back(std::nullopt);
+            annee_2023_.push_back(std::nullopt);
             cessation_.push_back(a.cessation.value_or(a.effet));
             jours_.push_back(Jours{a.jours});
             actifs_.push_back(Jours{a.jours_actifs});
@@ -177,7 +179,7 @@ public:
 
     [[nodiscard]] LiquidationFpIn in() const {
         return {person_, naissance_, effet_, deces_, cessation_, jours_, actifs_, bonification_, majoration_, enfants_rg_,
-                eleves_, traitement_, derniere_,
+                eleves_, traitement_, derniere_, CarriereLongueIn{debut_activite_, annee_2023_},
                 CarriereRg{offsets_, annee_, salaire_, cotises_, assimiles_, services_},
                 TraitementsFp{offsets_services_, annee_services_, traitement_services_, jours_services_}};
     }
@@ -197,6 +199,8 @@ private:
     std::vector<PersonId> person_;
     std::vector<Date> naissance_, effet_, cessation_;
     std::vector<std::optional<Date>> deces_;
+    std::vector<std::optional<DebutAvant>> debut_activite_;
+    std::vector<std::optional<TrimestresAnnee>> annee_2023_;
     std::vector<Jours> jours_, actifs_;
     std::vector<Trimestres> bonification_, majoration_, enfants_rg_;
     std::vector<NombreEnfants> eleves_;

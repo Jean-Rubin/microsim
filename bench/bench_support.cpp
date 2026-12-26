@@ -70,6 +70,8 @@ void LiquidationRows::push(const LiquidationRows& from, std::size_t i) {
     enfants_eus.push_back(from.enfants_eus[i]);
     enfants_autres_regimes.push_back(from.enfants_autres_regimes[i]);
     deces.push_back(from.deces[i]);
+    debut_activite.push_back(from.debut_activite[i]);
+    annee_2023.push_back(from.annee_2023[i]);
     for (std::size_t k = from.offsets[i]; k < from.offsets[i + 1]; ++k) {
         annee.push_back(from.annee[k]);
         spc.push_back(from.spc[k]);
@@ -82,7 +84,7 @@ void LiquidationRows::push(const LiquidationRows& from, std::size_t i) {
 
 LiquidationRgIn LiquidationRows::view() const noexcept {
     return LiquidationRgIn{person, naissance, effet, trimestres_enfants, nombre_enfants, enfants_eus,
-                           enfants_autres_regimes, deces,
+                           enfants_autres_regimes, deces, CarriereLongueIn{debut_activite, annee_2023},
                            CarriereRg{offsets, annee, spc, cotises, assimiles, autres_regimes}};
 }
 
@@ -108,6 +110,8 @@ BatchResult RecordingBackend::liquidation_rg(const LiquidationRgIn& in, const Li
         liq_.enfants_eus.push_back(in.nombre_enfants_eus[i]);
         liq_.enfants_autres_regimes.push_back(in.majorations_enfants_autres_regimes[i]);
         liq_.deces.push_back(in.date_deces[i]);
+        liq_.debut_activite.push_back(in.carriere_longue.debut_activite[i]);
+        liq_.annee_2023.push_back(in.carriere_longue.annee_2023_avant_reforme[i]);
         for (std::size_t k = c.offsets[i]; k < c.offsets[i + 1]; ++k) {
             liq_.annee.push_back(c.annee[k]);
             liq_.spc.push_back(c.salaire_porte_au_compte[k]);

@@ -2,7 +2,9 @@
 
 #include "batch_checks.hpp"
 #include "catala_backend_rows.hpp"
+#include "catala_carriere_longue.hpp"
 #include "catala_glue.hpp"
+#include "regles_carriere_longue.hpp"
 
 namespace microsim::legislation {
 namespace detail {
@@ -90,7 +92,7 @@ std::optional<LegislationError> liquidation_entree(const LiquidationBatch& b, st
     // Plafond de l'année d'effet, pour le maximum de la pension.
     const ValeursAnnuellesRg* valeurs =
         b.baremes->valeurs(std::chrono::year_month_day{b.in->date_effet[i]}.year());
-    if (valeurs == nullptr) {
+    if (valeurs == nullptr || bareme_carriere_longue_absent(*b.baremes, b.in->carriere_longue, i)) {
         return LegislationError::MissingBareme;
     }
     const catala_array* carriere = nullptr;
@@ -109,6 +111,8 @@ std::optional<LegislationError> liquidation_entree(const LiquidationBatch& b, st
     const std::optional<Date>& deces = b.in->date_deces[i];
     in.RgLiquidation__date_deces_in = deces ? catala_some(to_catala(*deces)) : CATALA_NONE;
     in.RgLiquidation__plafond_annuel_in = to_catala(valeurs->plafond_annuel);
+    in.RgLiquidation__dossier_carriere_longue_in = dossier_carriere_longue(
+        *b.baremes, b.in->carriere_longue, i, b.in->date_naissance[i], b.in->date_effet[i]);
     in.RgLiquidation__decalage_age_ouverture_droits_in = contexte(r.decalage_age_ouverture_droits);
     in.RgLiquidation__decalage_aod_nes_a_partir_du_in = contexte(r.decalage_aod_nes_a_partir_du);
     in.RgLiquidation__decalage_aod_effet_a_partir_du_in = contexte(r.decalage_aod_effet_a_partir_du);

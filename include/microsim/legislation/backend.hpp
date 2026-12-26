@@ -260,6 +260,39 @@ struct CarriereRg {
     std::span<const Trimestres> trimestres_autres_regimes;
 };
 
+/// Trimestres d'une année civile dans tous les régimes de base réunis, avant la limite de
+/// quatre par an.
+struct TrimestresAnnee {
+    Trimestres cotises;
+    Trimestres assimiles;
+
+    friend bool operator==(const TrimestresAnnee&, const TrimestresAnnee&) = default;
+};
+
+/// Ce que les deux liquidations lisent pour un départ pour carrière longue (L. 351-1-1 CSS,
+/// L. 25 bis CPCMR ; rg_carriere_longue.catala_fr). Une ligne par personne.
+struct CarriereLongueIn {
+    /// persons::DebutActivite. Absent : aucun départ avant l'âge légal. Présent : les barèmes
+    /// doivent porter les âges de carrière longue, sinon MissingBareme.
+    std::span<const std::optional<DebutAvant>> debut_activite;
+    /// Trimestres de 2023, compte arrêté au 30 juin : clause de sauvegarde des assurés nés du
+    /// 1er septembre 1961 au 31 décembre 1963 (décret n° 2023-436, art. 8). Absents : aucun
+    /// trimestre de 2023 n'est compté pour elle.
+    std::span<const std::optional<TrimestresAnnee>> annee_2023_avant_reforme;
+};
+
+/// Début d'activité d'un lot de personnes. La carrière porte toutes leurs années jusqu'à la fin
+/// de celle du 21e anniversaire au moins ; les suivantes et les salaires sont sans effet.
+struct DebutActiviteIn {
+    std::span<const PersonId> person;
+    std::span<const Date> date_naissance;
+    CarriereRg carriere;
+};
+
+struct DebutActiviteOut {
+    std::span<std::optional<DebutAvant>> debut_activite;
+};
+
 struct LiquidationRgIn {
     std::span<const PersonId> person;
     std::span<const Date> date_naissance;
@@ -275,6 +308,7 @@ struct LiquidationRgIn {
     /// ouvert et taux plein d'office (R. 353-6), surcote arrêtée au décès. La
     /// carrière s'arrête à arret_du_compte(décès). Absente pour un départ.
     std::span<const std::optional<Date>> date_deces;
+    CarriereLongueIn carriere_longue;
     CarriereRg carriere;
 };
 
@@ -333,6 +367,7 @@ struct LiquidationFpIn {
     /// perçu, sans les primes, et jours de services.
     std::span<const Cents> traitement_derniere_annee;
     std::span<const Jours> jours_derniere_annee;
+    CarriereLongueIn carriere_longue;
     /// Durée d'assurance par année : le régime général, et les services publics dans
     /// `trimestres_autres_regimes`. Les salaires ne sont pas lus.
     CarriereRg carriere;
@@ -751,7 +786,7 @@ concept LegislationBackend =
              const LiquidationAgircArrcoIn& laa_in, const LiquidationAgircArrcoOut& laa_out,
              const ServiceAgircArrcoIn& saa_in, const ServiceAgircArrcoOut& saa_out,
              const MinimumRgIn& min_in, const MinimumRgOut& min_out, const EnfantsRgIn& enf_in,
-             const EnfantsRgOut& enf_out, const ReversionAgircArrcoIn& raa_in,
+             const EnfantsRgOut& enf_out, const DebutActiviteIn& deb_in, const DebutActiviteOut& deb_out, const ReversionAgircArrcoIn& raa_in,
              const ReversionAgircArrcoOut& raa_out, const AspaIn& aspa_in, const AspaOut& aspa_out,
              const LiquidationFpIn& lfp_in, const LiquidationFpOut& lfp_out, const LiquidationRgIn& liq_in,
              const LiquidationRgOut& liq_out, const AcquisitionRafpIn& arafp_in, const AcquisitionRafpOut& arafp_out,
@@ -780,6 +815,7 @@ concept LegislationBackend =
         { b.reversion_agirc_arrco(raa_in, raa_out) } -> std::same_as<BatchResult>;
         { b.aspa(aspa_in, aspa_out) } -> std::same_as<BatchResult>;
         { b.enfants_rg(enf_in, enf_out) } -> std::same_as<BatchResult>;
+        { b.debut_activite(deb_in, deb_out) } -> std::same_as<BatchResult>;
         { b.liquidation_rg(liq_in, liq_out) } -> std::same_as<BatchResult>;
         { b.reversion_rg(rev_in, rev_out) } -> std::same_as<BatchResult>;
         { b.service_rg(annee, srv_in, srv_out) } -> std::same_as<BatchResult>;
@@ -853,6 +889,9 @@ public:
           enfants_{[](const void* b, const EnfantsRgIn& in, const EnfantsRgOut& out) {
               return static_cast<const B*>(b)->enfants_rg(in, out);
           }},
+          debut_activite_{[](const void* b, const DebutActiviteIn& in, const DebutActiviteOut& out) {
+              return static_cast<const B*>(b)->debut_activite(in, out);
+          }},
           liquidation_{[](const void* b, const LiquidationRgIn& in, const LiquidationRgOut& out) {
               return static_cast<const B*>(b)->liquidation_rg(in, out);
           }},
@@ -925,6 +964,9 @@ public:
     [[nodiscard]] BatchResult enfants_rg(const EnfantsRgIn& in, const EnfantsRgOut& out) const {
         return enfants_(backend_, in, out);
     }
+    [[nodiscard]] BatchResult debut_activite(const DebutActiviteIn& in, const DebutActiviteOut& out) const {
+        return debut_activite_(backend_, in, out);
+    }
     [[nodiscard]] BatchResult liquidation_rg(const LiquidationRgIn& in, const LiquidationRgOut& out) const {
         return liquidation_(backend_, in, out);
     }
@@ -956,6 +998,7 @@ private:
     BatchResult (*reversion_aa_)(const void*, const ReversionAgircArrcoIn&, const ReversionAgircArrcoOut&);
     BatchResult (*aspa_)(const void*, const AspaIn&, const AspaOut&);
     BatchResult (*enfants_)(const void*, const EnfantsRgIn&, const EnfantsRgOut&);
+    BatchResult (*debut_activite_)(const void*, const DebutActiviteIn&, const DebutActiviteOut&);
     BatchResult (*liquidation_)(const void*, const LiquidationRgIn&, const LiquidationRgOut&);
     BatchResult (*reversion_)(const void*, const ReversionRgIn&, const ReversionRgOut&);
     BatchResult (*service_)(const void*, Year, const ServiceRgIn&, const ServiceRgOut&);

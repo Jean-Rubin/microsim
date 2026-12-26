@@ -150,6 +150,10 @@ std::optional<std::int64_t> to_int64(CATALA_INT v) {
     return static_cast<std::int64_t>(mpz_get_si(v));
 }
 
+std::optional<std::int64_t> to_optional_int64(const CATALA_OPTION(CATALA_INT) v) {
+    return v->code == catala_option_none ? std::nullopt : to_int64(static_cast<CATALA_INT>(v->payload));
+}
+
 std::optional<Trimestres> to_trimestres(CATALA_INT v) {
     const auto i = to_int64(v);
     if (!i || *i < std::numeric_limits<std::int32_t>::min() || *i > std::numeric_limits<std::int32_t>::max()) {

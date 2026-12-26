@@ -251,6 +251,24 @@ std::expected<BaremesRg, BaremeLoadError> charger_baremes_rg(const std::filesyst
                      std::move(*minimum_garanti)};
 }
 
+std::optional<RegleCarriereLongue> regle_carriere_longue(std::span<const LigneCarriereLongue> lignes,
+                                                         DebutAvant debut, Date naissance, Date effet) noexcept {
+    const auto apres = std::ranges::upper_bound(lignes, effet, {}, &LigneCarriereLongue::effet_debut);
+    if (apres == lignes.begin()) {
+        return std::nullopt;
+    }
+    const auto redaction =
+        std::ranges::equal_range(lignes, std::prev(apres)->effet_debut, {}, &LigneCarriereLongue::effet_debut);
+    const auto generations = std::ranges::equal_range(redaction, debut, {}, &LigneCarriereLongue::debut);
+    const auto it = std::ranges::upper_bound(generations, naissance, {}, &LigneCarriereLongue::ne_a_partir_du);
+    return it == generations.begin() ? std::nullopt : std::optional{std::prev(it)->regle};
+}
+
+std::optional<Trimestres> duree_requise_avant_2023(std::span<const DureeRequise> lignes, Date naissance) noexcept {
+    const auto it = std::ranges::upper_bound(lignes, naissance, {}, &DureeRequise::ne_a_partir_du);
+    return it == lignes.begin() ? std::nullopt : std::optional{std::prev(it)->duree};
+}
+
 std::optional<Coefficient> BaremesRg::revalorisation(Year annee) const noexcept {
     const auto it = std::ranges::lower_bound(revalorisation_pensions, annee, {}, &RevalorisationPensionsRg::annee);
     if (it == revalorisation_pensions.end() || it->annee != annee) {
@@ -325,6 +343,8 @@ std::expected<BaremesRg, BaremeLoadError> baremes_depuis_hypotheses(const Bareme
     };
 
     BaremesRg out;
+    out.carriere_longue = publies.carriere_longue;
+    out.duree_avant_2023 = publies.duree_avant_2023;
     for (Year y = premiere; y <= derniere; y += years{1}) {
         const double iw = indices.salaire(y);
         out.annuel.push_back(ValeursAnnuellesRg{y, macro::en_euros_courants(base->plafond_annuel, iw),
