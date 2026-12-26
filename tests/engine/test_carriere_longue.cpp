@@ -243,7 +243,7 @@ TEST_CASE("carrière longue : un levier ferme en septembre 2023 un droit ouvert 
 }
 
 TEST_CASE("carrière longue : tout changement de situation avant la date annule le départ",
-          "[fast][engine][carriere_longue]") {
+          "[fast][engine][carriere_longue][omp]") {
     // 400 copies d'un départ anticipé, et 400 d'un départ à l'âge légal, tous deux au 1er juillet
     // 2027. Risque de passer au chômage : 1/200 par jour, donc 60 % d'ici là ; d'en sortir : 1/50.
     // Le départ à l'âge légal a lieu quoi qu'il arrive ; le départ anticipé, seulement si rien n'a

@@ -931,7 +931,7 @@ StateGap state_gap(const Population& ref, const Population& reform, std::span<co
 
 }  // namespace
 
-TEST_CASE("écarts appariés : non-concernés identiques, divergence au départ de référence", "[fast][paired]") {
+TEST_CASE("écarts appariés : non-concernés identiques, divergence au départ de référence", "[fast][paired][omp]") {
     check_pair(80, 2030y);
 }
 

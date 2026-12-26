@@ -144,7 +144,7 @@ std::int64_t integer(const toml::table& m, std::string_view path) {
 
 }  // namespace
 
-TEST_CASE("compare : un levier sans date vaut dès les départs de T0", "[fast][app][carriere_longue]") {
+TEST_CASE("compare : un levier sans date vaut dès les départs de T0", "[fast][app][carriere_longue][omp]") {
     // Deux ans de durée requise de plus, sans date d'effet, ferment des départs pour carrière
     // longue de T0, que le rejeu a planifiés avec le droit en vigueur. Le scénario réformé les
     // replanifie avec sa loi avant de simuler. Sinon, leur liquidation serait refusée (droit non
@@ -168,7 +168,7 @@ TEST_CASE("compare : un levier sans date vaut dès les départs de T0", "[fast][
     CHECK(seul.code == app::ExitCode::Ok);
 }
 
-TEST_CASE("compare : 1 et 4 threads donnent les mêmes octets ; manifeste et tables appariées", "[fast][app]") {
+TEST_CASE("compare : 1 et 4 threads donnent les mêmes octets ; manifeste et tables appariées", "[fast][app][omp]") {
     const TempDir dir;
     const auto ref = dir.write("ref.toml", small_reference());
     const auto reform = dir.write("aod.toml", small_reform());
