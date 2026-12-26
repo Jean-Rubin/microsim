@@ -144,6 +144,10 @@ DroitsCumulId add_droits_cumul(Population& pop, PersonId p, Date debut, Cents sa
 /// Nouvelle pension du régime général, ou de l'Agirc-Arrco (avec des points).
 PensionId add_nouvelle_pension(Population& pop, PersonId p, Date start, Cents monthly_amount,
                                CentiPoints points = CentiPoints{0});
+/// Retraite progressive en cours : fraction, montant entier et plancher (régime général). Avec 100
+/// points à l'Agirc-Arrco.
+PensionId add_pension_progressive(Population& pop, PersonId p, Regime regime, Date start, Cents fraction, Cents entier,
+                                  Cents plancher = Cents{0});
 /// ASPA : en cours, ou close (montant nul) si `end` est donnée.
 AllocationId add_allocation(Population& pop, PersonId p, Date start, Cents monthly_amount,
                             std::optional<Date> end = std::nullopt);

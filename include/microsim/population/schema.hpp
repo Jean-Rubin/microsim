@@ -241,13 +241,23 @@ struct Capital : Column<Pensions, Cents>, WriteOnce {};
 // cumul intégral en dépend, bien après la liquidation (legislation/cumul.hpp). Pensions de base
 // de droit propre ; nul partout ailleurs.
 struct TrimestresManquants : Column<Pensions, Trimestres>, WriteOnce {};
-// Premier jour où une réversion n'est plus servie ; ses montants mensuels sont alors nuls, et
-// sa ligne reste. Absente partout ailleurs, y compris quand la pension finit par le décès du
-// titulaire.
+// Premier jour où une réversion ou une retraite progressive n'est plus servie ; ses montants
+// mensuels sont alors nuls, et sa ligne reste. Absente partout ailleurs, y compris quand la pension
+// finit par le décès du titulaire.
 //   - Agirc-Arrco, après un remariage (J3, tâche 8) : définitif.
 //   - SRE, CNRACL et RAFP, pendant une nouvelle vie en couple (J4, tâche 9) : la date
 //     disparaît quand la réversion reprend (EtatDroitReversion::Suspendue).
+//   - Retraite progressive, à la fin de l'emploi ou au départ (J4 bis, tâche 9) : définitif.
 struct End : Column<Pensions, std::optional<Date>> {};
+// Retraite progressive (J4 bis, tâche 9 ; legislation/progressive.hpp) ; nuls partout ailleurs.
+// MonthlyAmount = BaseAmount = BaseAmountTauxPlein est la fraction servie, tout compris ;
+// MontantEntier, la pension entière du même mois, sur laquelle elle se calcule après chaque
+// revalorisation. Nul une fois la fraction éteinte.
+struct MontantEntier : Column<Pensions, Cents> {};
+// Régime général : montant en dessous duquel la pension complète ne peut pas descendre, surcote
+// comprise, sans minimum ni majoration (D. 161-2-24-7 CSS). Revalorisé jusqu'à l'effet de celle-ci,
+// même quand la fraction n'est plus servie ; nul ensuite.
+struct Plancher : Column<Pensions, Cents> {};
 }  // namespace pensions
 
 // Droits à réversion (J2, tâche 9) : une ligne par (bénéficiaire, défunt, régime, type) dès le décès
@@ -401,7 +411,7 @@ using PensionsTable = Table<Pensions, pensions::Person, pensions::Regime, pensio
                             pensions::Start, pensions::MonthlyAmount, pensions::AmountAtStart,
                             pensions::BaseAmount, pensions::SurcoteAmount, pensions::BaseAmountTauxPlein, pensions::MinimumAmount,
                             pensions::Points, pensions::Coefficient, pensions::PointsMajoration, pensions::Capital,
-                            pensions::TrimestresManquants, pensions::End>;
+                            pensions::TrimestresManquants, pensions::End, pensions::MontantEntier, pensions::Plancher>;
 using DroitsReversionTable =
     Table<DroitsReversion, droits_reversion::Person, droits_reversion::Origin, droits_reversion::Regime,
           droits_reversion::Kind, droits_reversion::Etat,

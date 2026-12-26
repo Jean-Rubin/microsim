@@ -36,19 +36,16 @@ using namespace std::chrono;
 constexpr rng::Seed kSeed{20'208};
 constexpr Date ymd(int y, unsigned m, unsigned d) { return sys_days{year{y} / month{m} / day{d}}; }
 
-/// Fraction de retraite progressive d'un régime, montants tous égaux.
-PensionId ajouter_progressive(Population& pop, PersonId p, Regime regime, Date start, Cents montant) {
-    const PensionId r = regime == Regime::AgircArrco ? add_pension_agirc_arrco(pop, p, start, CentiPoints{10'000}, montant)
-                        : regime == Regime::Rg       ? add_pension(pop, p, start, montant)
-                                                     : add_pension_publique(pop, p, regime, p, start, montant);
-    pop.get_mut<pensions::Kind>()[r] = PensionKind::Progressive;
-    return r;
+/// Fraction de 40 % d'une pension provisoire.
+PensionId ajouter_progressive(Population& pop, PersonId p, Regime regime, Date start, Cents fraction) {
+    return add_pension_progressive(pop, p, regime, start, fraction, Cents{fraction.value() * 5 / 2});
 }
 
 void simuler(Population& pop, Year last_year) {
     const EngineParams params{};  // l'ordonnanceur en garde des références
     const AnnualScheduler scheduler = make_annual_scheduler(params, reference_legislation());
-    const auto r = simulate(pop, scheduler, SimulationOptions{.seed = kSeed, .last_year = last_year});
+    const auto r = simulate(pop, scheduler,
+                            SimulationOptions{.seed = kSeed, .last_year = last_year, .validate = ValidateEachYear::No});
     INFO((r ? std::string{"ok"} : describe(r.error().violations)));
     REQUIRE(r.has_value());
 }
@@ -114,7 +111,18 @@ TEST_CASE("Retraite progressive : jamais une première pension définitive", "[s
     REQUIRE(titulaires.size() > 100);
     REQUIRE(publics > 20);
     CHECK(describe(validate(avec)) == describe(std::vector<Violation>{}));
-    CHECK(describe(validate_droits(avec)) == describe(std::vector<Violation>{}));
+    // Aucun emploi à temps partiel ne justifie ces fractions : c'est tout ce que l'on peut leur
+    // reprocher, avant comme après la simulation.
+    const auto fractions_seules = [](const Population& pop) {
+        std::vector<Violation> attendues;
+        for (const PensionId r : pop.table<Pensions>().row_ids()) {
+            if (pop.get<pensions::Kind>()[r] == PensionKind::Progressive) {
+                attendues.push_back({InvariantId::PensionProgressiveMismatch, r});
+            }
+        }
+        return attendues;
+    };
+    CHECK(validate_droits(avec) == fractions_seules(avec));
 
     output::YearlyTables t_sans{output::RunKeys{.scenario = "essai"}, false};
     output::YearlyTables t_avec{output::RunKeys{.scenario = "essai"}, false};
@@ -134,7 +142,14 @@ TEST_CASE("Retraite progressive : jamais une première pension définitive", "[s
         differents += a[i] == b[i] ? 0U : 1U;
     }
     CHECK(differents == 0);
-    CHECK(legislation::audit_legislation(avec, reference_legislation()).empty());
+    CHECK(describe(validate(avec)) == describe(std::vector<Violation>{}));
+    CHECK(validate_droits(avec) == fractions_seules(avec));
+    CHECK(validate_droits(sans).empty());
+    const std::vector<legislation::AuditFinding> ecarts = legislation::audit_legislation(avec, reference_legislation());
+    CHECK(ecarts.size() == titulaires.size());
+    CHECK(std::ranges::all_of(ecarts, [](const legislation::AuditFinding& x) {
+        return x.kind == legislation::AuditKind::PensionProgressiveMismatch && x.year == Year{2019};
+    }));
 
     // Le test a de quoi échouer : titulaires partis, titulaires morts, dont des agents publics dont
     // naît une réversion publique.
@@ -162,7 +177,7 @@ TEST_CASE("Retraite progressive : jamais une première pension définitive", "[s
     CHECK(morts > 20);
     CHECK(reversions_publiques > 3);
 
-    // La revalorisation ne touche pas une fraction : elle n'a pas encore de règle (tâche 9).
+    // Le service ne touche pas une fraction qu'aucun emploi ne justifie.
     for (const PensionId r : avec.table<Pensions>().row_ids()) {
         if (avec.get<pensions::Kind>()[r] == PensionKind::Progressive) {
             REQUIRE(avec.get<pensions::MonthlyAmount>()[r] == avec.get<pensions::AmountAtStart>()[r]);

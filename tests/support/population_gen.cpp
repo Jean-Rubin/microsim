@@ -253,12 +253,16 @@ Population build(const PopulationPlan& plan, const ValidationBounds& bounds) {
             const Cents wage = is_employment(state) ? Cents{ep.wage % 10'000'000} : Cents{0};
             // Temps partiel : emploi d'un retraité, ou retraite progressive d'un actif, une fois.
             const Quotite partielle = kTempsPlein - Quotite{static_cast<std::int32_t>(ep.quotite % 100)};
-            const Date end = std::min(plus_days(start, 1 + pick(ep.length, 5000)), limit);
-            const std::optional<Date> fin = end < limit || death[p] ? std::optional{end} : std::nullopt;
             const Date progressive = first_of_month_on_or_after(
                 std::max({plus_days(start, 1), add_years(birth[p], bounds.min_liquidation_age),
                           first_day_of(kPremiereAnneeProgressive)}));
-            if (is_employment(state) && !parti && !deja_progressive && partielle != kTempsPlein && progressive < end) {
+            const bool possible = is_employment(state) && !parti && !deja_progressive && partielle != kTempsPlein;
+            // Un emploi sur deux va jusqu'à la retraite progressive : sans cela, presque aucune
+            // population tirée n'en contiendrait une (âge minimal et années 2026 et suivantes).
+            const bool prolonge = possible && progressive < limit && ep.quotite / 100 % 2 == 0;
+            const Date end = std::min(plus_days(prolonge ? progressive : start, 1 + pick(ep.length, 5000)), limit);
+            const std::optional<Date> fin = end < limit || death[p] ? std::optional{end} : std::nullopt;
+            if (possible && progressive < end) {
                 add_episode(pop, id, start, progressive, state, wage);
                 last = add_episode(pop, id, progressive, fin, state, salaire_a_la_quotite(wage, partielle), partielle);
                 deja_progressive = true;
@@ -389,7 +393,8 @@ PensionId add_pension(Population& pop, PersonId p, Date start, Cents monthly_amo
                                         Field<pensions::BaseAmountTauxPlein>{monthly_amount}, Field<pensions::MinimumAmount>{Cents{0}},
         Field<pensions::Points>{CentiPoints{0}}, Field<pensions::Coefficient>{Taux{0}},
         Field<pensions::PointsMajoration>{CentiPoints{0}}, Field<pensions::Capital>{Cents{0}},
-        Field<pensions::TrimestresManquants>{Trimestres{0}}, Field<pensions::End>{std::nullopt});
+        Field<pensions::TrimestresManquants>{Trimestres{0}}, Field<pensions::End>{std::nullopt},
+        Field<pensions::MontantEntier>{Cents{0}}, Field<pensions::Plancher>{Cents{0}});
 }
 
 PensionId add_reversion(Population& pop, PersonId p, PersonId defunt, Date start, Cents monthly_amount) {
@@ -401,7 +406,8 @@ PensionId add_reversion(Population& pop, PersonId p, PersonId defunt, Date start
         Field<pensions::BaseAmountTauxPlein>{monthly_amount}, Field<pensions::MinimumAmount>{Cents{0}},
         Field<pensions::Points>{CentiPoints{0}}, Field<pensions::Coefficient>{Taux{0}},
         Field<pensions::PointsMajoration>{CentiPoints{0}}, Field<pensions::Capital>{Cents{0}},
-        Field<pensions::TrimestresManquants>{Trimestres{0}}, Field<pensions::End>{std::nullopt});
+        Field<pensions::TrimestresManquants>{Trimestres{0}}, Field<pensions::End>{std::nullopt},
+        Field<pensions::MontantEntier>{Cents{0}}, Field<pensions::Plancher>{Cents{0}});
 }
 
 PensionId add_pension_agirc_arrco(Population& pop, PersonId p, Date start, CentiPoints points, Cents monthly_amount) {
@@ -413,7 +419,8 @@ PensionId add_pension_agirc_arrco(Population& pop, PersonId p, Date start, Centi
         Field<pensions::BaseAmountTauxPlein>{monthly_amount}, Field<pensions::MinimumAmount>{Cents{0}}, Field<pensions::Points>{points},
         Field<pensions::Coefficient>{Taux{100'000}}, Field<pensions::PointsMajoration>{CentiPoints{0}},
         Field<pensions::Capital>{Cents{0}},
-        Field<pensions::TrimestresManquants>{Trimestres{0}}, Field<pensions::End>{std::nullopt});
+        Field<pensions::TrimestresManquants>{Trimestres{0}}, Field<pensions::End>{std::nullopt},
+        Field<pensions::MontantEntier>{Cents{0}}, Field<pensions::Plancher>{Cents{0}});
 }
 
 PensionId add_reversion_agirc_arrco(Population& pop, PersonId p, PersonId defunt, Date start, CentiPoints points,
@@ -427,7 +434,8 @@ PensionId add_reversion_agirc_arrco(Population& pop, PersonId p, PersonId defunt
         Field<pensions::BaseAmountTauxPlein>{servi}, Field<pensions::MinimumAmount>{Cents{0}},
         Field<pensions::Points>{points}, Field<pensions::Coefficient>{Taux{100'000}},
         Field<pensions::PointsMajoration>{CentiPoints{0}}, Field<pensions::Capital>{Cents{0}},
-        Field<pensions::TrimestresManquants>{Trimestres{0}}, Field<pensions::End>{end});
+        Field<pensions::TrimestresManquants>{Trimestres{0}}, Field<pensions::End>{end},
+        Field<pensions::MontantEntier>{Cents{0}}, Field<pensions::Plancher>{Cents{0}});
 }
 
 PensionId add_pension_publique(Population& pop, PersonId p, Regime regime, PersonId origin, Date start,
@@ -443,7 +451,8 @@ PensionId add_pension_publique(Population& pop, PersonId p, Regime regime, Perso
         Field<pensions::Points>{CentiPoints{en_points ? 100'000 : 0}},
         Field<pensions::Coefficient>{Taux{en_points ? 100'000 : 0}},
         Field<pensions::PointsMajoration>{CentiPoints{0}}, Field<pensions::Capital>{Cents{0}},
-        Field<pensions::TrimestresManquants>{Trimestres{0}}, Field<pensions::End>{std::nullopt});
+        Field<pensions::TrimestresManquants>{Trimestres{0}}, Field<pensions::End>{std::nullopt},
+        Field<pensions::MontantEntier>{Cents{0}}, Field<pensions::Plancher>{Cents{0}});
 }
 
 DroitsFpId add_droits_fp(Population& pop, PersonId p, Year year, Cents traitement, Jours sedentaires, Jours actifs,
@@ -502,6 +511,17 @@ PensionId add_nouvelle_pension(Population& pop, PersonId p, Date start, Cents mo
     const PensionId r = points > CentiPoints{0} ? add_pension_agirc_arrco(pop, p, start, points, monthly_amount)
                                                 : add_pension(pop, p, start, monthly_amount);
     pop.get_mut<pensions::Kind>()[r] = PensionKind::NouvellePension;
+    return r;
+}
+
+PensionId add_pension_progressive(Population& pop, PersonId p, Regime regime, Date start, Cents fraction, Cents entier,
+                                  Cents plancher) {
+    const PensionId r = regime == Regime::AgircArrco ? add_pension_agirc_arrco(pop, p, start, CentiPoints{10'000}, fraction)
+                        : regime == Regime::Rg       ? add_pension(pop, p, start, fraction)
+                                                     : add_pension_publique(pop, p, regime, p, start, fraction);
+    pop.get_mut<pensions::Kind>()[r] = PensionKind::Progressive;
+    pop.get_mut<pensions::MontantEntier>()[r] = entier;
+    pop.get_mut<pensions::Plancher>()[r] = plancher;
     return r;
 }
 

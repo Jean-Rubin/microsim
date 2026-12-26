@@ -8,6 +8,7 @@
 #include "microsim/legislation/droits_propres.hpp"
 #include "microsim/legislation/fonction_publique.hpp"
 #include "microsim/legislation/nouvelle_pension.hpp"
+#include "microsim/legislation/progressive.hpp"
 #include "microsim/legislation/rafp.hpp"
 #include "microsim/legislation/reversion_agirc_arrco.hpp"
 #include "microsim/legislation/reversion_publique.hpp"
@@ -342,7 +343,8 @@ void reversion(V v, const ContexteRg& ctx, Year t, const EpisodeColumns& ep,
                                Field<pensions::Points>{CentiPoints{0}}, Field<pensions::Coefficient>{Taux{0}},
                                Field<pensions::PointsMajoration>{CentiPoints{0}},
                                Field<pensions::Capital>{Cents{0}}, Field<pensions::TrimestresManquants>{Trimestres{0}},
-                               Field<pensions::End>{std::nullopt});
+                               Field<pensions::End>{std::nullopt},
+        Field<pensions::MontantEntier>{Cents{0}}, Field<pensions::Plancher>{Cents{0}});
         }
     }
 }
@@ -477,7 +479,8 @@ RentesReversion reversion_publique(V v, const ContexteRg& ctx, Year t, const Fai
                                Field<pensions::Coefficient>{d.coefficient},
                                Field<pensions::PointsMajoration>{CentiPoints{0}},
                                Field<pensions::Capital>{d.capital}, Field<pensions::TrimestresManquants>{Trimestres{0}},
-                               Field<pensions::End>{d.suspendue_le});
+                               Field<pensions::End>{d.suspendue_le},
+        Field<pensions::MontantEntier>{Cents{0}}, Field<pensions::Plancher>{Cents{0}});
         }
     }
     return rentes_de_reversion(t, dossiers);
@@ -496,7 +499,8 @@ void ajouter_pension_de_base(V v, PersonId p, Regime regime, PensionKind kind, D
                        Field<pensions::Points>{CentiPoints{0}}, Field<pensions::Coefficient>{Taux{0}},
                        Field<pensions::PointsMajoration>{CentiPoints{0}}, Field<pensions::Capital>{Cents{0}},
                        Field<pensions::TrimestresManquants>{manquants},
-                       Field<pensions::End>{std::nullopt});
+                       Field<pensions::End>{std::nullopt},
+        Field<pensions::MontantEntier>{Cents{0}}, Field<pensions::Plancher>{Cents{0}});
 }
 
 /// De même à l'Agirc-Arrco.
@@ -510,13 +514,14 @@ void ajouter_pension_agirc_arrco(V v, PersonId p, PensionKind kind, Date effet, 
                        Field<pensions::MinimumAmount>{Cents{0}}, Field<pensions::Points>{x.points},
                        Field<pensions::Coefficient>{x.coefficient}, Field<pensions::PointsMajoration>{x.majoration},
                        Field<pensions::Capital>{Cents{0}}, Field<pensions::TrimestresManquants>{Trimestres{0}},
-                       Field<pensions::End>{std::nullopt});
+                       Field<pensions::End>{std::nullopt},
+        Field<pensions::MontantEntier>{Cents{0}}, Field<pensions::Plancher>{Cents{0}});
 }
 
 /// Pensions de droit propre d'une personne : publique, régime général, puis Agirc-Arrco. La
 /// réversion compte sur l'ordre des deux dernières.
 void ajouter_pensions(V v, const PensionsLiquidees& x) {
-    assert(!x.servies);  // définitives : une liquidation provisoire a d'autres lignes (tâche 9)
+    assert(!x.servies);  // définitives : voir ajouter_progressives
     if (x.publique) {
         ajouter_pension_de_base(v, x.person, x.publique->regime, PensionKind::DroitPropre, *x.effet_public,
                                 x.publique->montants, x.publique->manquants);
@@ -527,6 +532,56 @@ void ajouter_pensions(V v, const PensionsLiquidees& x) {
     if (x.agirc_arrco) {
         ajouter_pension_agirc_arrco(v, x.person, PensionKind::DroitPropre, *x.effet_rg, x.agirc_arrco->pension,
                                     x.agirc_arrco->montants);
+    }
+}
+
+/// Retraites progressives (2) : une ligne par régime, à la fraction servie, à côté du montant entier
+/// et, au régime général, du plancher de la pension complète.
+void ajouter_progressives(V v, const PensionsLiquidees& x) {
+    const auto ajouter = [&](Regime regime, Cents fraction, Cents entier, Cents plancher, const PensionAgircArrco& points) {
+        v.append<Pensions>(
+            Field<pensions::Person>{x.person}, Field<pensions::Regime>{regime},
+            Field<pensions::Kind>{PensionKind::Progressive}, Field<pensions::Origin>{x.person},
+            Field<pensions::Start>{x.effet_public ? *x.effet_public : *x.effet_rg},
+            Field<pensions::MonthlyAmount>{fraction}, Field<pensions::AmountAtStart>{fraction},
+            Field<pensions::BaseAmount>{fraction}, Field<pensions::SurcoteAmount>{Cents{0}},
+            Field<pensions::BaseAmountTauxPlein>{fraction}, Field<pensions::MinimumAmount>{Cents{0}},
+            Field<pensions::Points>{points.points}, Field<pensions::Coefficient>{points.coefficient},
+            Field<pensions::PointsMajoration>{points.majoration}, Field<pensions::Capital>{Cents{0}},
+            Field<pensions::TrimestresManquants>{Trimestres{0}}, Field<pensions::End>{std::nullopt},
+            Field<pensions::MontantEntier>{entier}, Field<pensions::Plancher>{plancher});
+    };
+    constexpr PensionAgircArrco kSansPoints{CentiPoints{0}, Taux{0}, CentiPoints{0}};
+    if (x.publique) {
+        ajouter(x.publique->regime, x.servies->publique, x.publique->montants.total, Cents{0}, kSansPoints);
+    }
+    if (x.effet_rg) {
+        ajouter(Regime::Rg, x.servies->rg, x.rg.total, x.rg_sans_majoration, kSansPoints);
+    }
+    if (x.agirc_arrco) {
+        ajouter(Regime::AgircArrco, x.servies->agirc_arrco, x.agirc_arrco->montants.total, Cents{0},
+                x.agirc_arrco->pension);
+    }
+}
+
+/// Fractions dont l'emploi a pris fin en t : plus rien n'est servi à partir de leur date de fin.
+/// `en_cours` : lignes qui n'en ont pas encore.
+void clore_progressives(V v, std::span<const PensionId> en_cours, const EpisodeColumns& ep,
+                        const GroupIndex<PersonId, EpisodeId>& ep_groups) {
+    const auto death = v.read<persons::DeathDate>();
+    const auto depart = v.read<persons::DateDepart>();
+    for (const PensionId r : en_cours) {
+        const PersonId p = v.read<pensions::Person>()[r];
+        const std::optional<PeriodeProgressive> x = periode_progressive(ep, p, ep_groups[p], depart[p]);
+        const std::optional<Date> fin = x ? fin_de_la_fraction(*x, death[p]) : std::nullopt;
+        if (!fin) {
+            continue;
+        }
+        v.write<pensions::End>()[r] = fin;
+        v.write<pensions::MonthlyAmount>()[r] = Cents{0};
+        v.write<pensions::BaseAmount>()[r] = Cents{0};
+        v.write<pensions::BaseAmountTauxPlein>()[r] = Cents{0};
+        v.write<pensions::MontantEntier>()[r] = Cents{0};
     }
 }
 
@@ -639,7 +694,8 @@ void ajouter_rafp(V v, Year t, const OuverturesRafp& r) {
                            Field<pensions::Coefficient>{m.majoration},
                            Field<pensions::PointsMajoration>{CentiPoints{0}}, Field<pensions::Capital>{m.capital},
                            Field<pensions::TrimestresManquants>{Trimestres{0}},
-                           Field<pensions::End>{std::nullopt});
+                           Field<pensions::End>{std::nullopt},
+        Field<pensions::MontantEntier>{Cents{0}}, Field<pensions::Plancher>{Cents{0}});
     }
 }
 
@@ -782,7 +838,8 @@ void reversion_agirc_arrco(V v, const ContexteRg& ctx, Year t, const FaitsMariag
             Field<pensions::Coefficient>{x.pension.coefficient}, Field<pensions::PointsMajoration>{x.pension.majoration},
             Field<pensions::Capital>{Cents{0}},
             Field<pensions::TrimestresManquants>{Trimestres{0}},
-            Field<pensions::End>{x.extinction});
+            Field<pensions::End>{x.extinction},
+        Field<pensions::MontantEntier>{Cents{0}}, Field<pensions::Plancher>{Cents{0}});
     }
 }
 
@@ -802,7 +859,7 @@ void service_agirc_arrco(V v, const ContexteRg& ctx, Year t) {
     std::vector<PensionId> rows;
     LotServiceAgircArrco lot;
     for (const PensionId r : v.rows<Pensions>()) {
-        // Une retraite progressive ne sert qu'une fraction : elle a son propre calcul (tâche 9).
+        // Une retraite progressive ne sert qu'une fraction : service_progressif.
         if (regime[r] == Regime::AgircArrco && is_definitive(kind[r]) && !fin[r] && start[r] < jan1 &&
             vivant_le(death[person[r]], jan1)) {
             rows.push_back(r);
@@ -820,6 +877,88 @@ void service_agirc_arrco(V v, const ContexteRg& ctx, Year t) {
             amount[rows[i]] = m.total;
             base[rows[i]] = m.base;
             base_taux_plein[rows[i]] = m.base_taux_plein;
+        }
+    }
+}
+
+/// Retraites progressives au 1er janvier t + 1 : les montants entiers et les planchers sont
+/// revalorisés, ou recalculés à la valeur du point, puis la fraction s'applique au montant entier.
+void service_progressif(V v, const ContexteRg& ctx, Year t, const EpisodeColumns& ep,
+                        const GroupIndex<PersonId, EpisodeId>& ep_groups) {
+    const Year suivante = t + std::chrono::years{1};
+    const Date jan1 = first_day_of(suivante);
+    const auto death = v.read<persons::DeathDate>();
+    const auto depart = v.read<persons::DateDepart>();
+    const auto person = v.read<pensions::Person>();
+    const auto regime = v.read<pensions::Regime>();
+    const auto kind = v.read<pensions::Kind>();
+    const auto start = v.read<pensions::Start>();
+    const auto fin = v.read<pensions::End>();
+    auto entier = v.write<pensions::MontantEntier>();
+    auto plancher = v.write<pensions::Plancher>();
+    std::vector<PensionId> servies;
+    std::vector<Quotite> quotites;
+    std::vector<PensionId> entiers;
+    std::vector<PensionId> planchers;
+    std::vector<PensionId> en_points;
+    LotServiceRg annuites;  // montants entiers, puis planchers
+    LotServiceAgircArrco points;
+    for (const PensionId r : v.rows<Pensions>()) {
+        const PersonId p = person[r];
+        if (kind[r] != PensionKind::Progressive || start[r] >= jan1 || !vivant_le(death[p], jan1)) {
+            continue;
+        }
+        if (plancher[r] > Cents{0}) {
+            planchers.push_back(r);
+        }
+        const std::optional<PeriodeProgressive> x =
+            fin[r] ? std::nullopt : periode_progressive(ep, p, ep_groups[p], depart[p]);
+        if (!x) {
+            continue;
+        }
+        servies.push_back(r);
+        quotites.push_back(x->quotite);
+        if (regime[r] == Regime::AgircArrco) {
+            en_points.push_back(r);
+            points.ajouter(p, PensionAgircArrco{v.read<pensions::Points>()[r], v.read<pensions::Coefficient>()[r],
+                                                v.read<pensions::PointsMajoration>()[r]});
+        } else {
+            entiers.push_back(r);
+            annuites.ajouter(p, montant_seul(entier[r]), start[r]);
+        }
+    }
+    for (const PensionId r : planchers) {
+        annuites.ajouter(person[r], montant_seul(plancher[r]), start[r]);
+    }
+    std::vector<unsigned char> failed(death.size(), 0);
+    record(v, t, LegislationCall::Service, annuites.executer(ctx, suivante), annuites, failed);
+    record(v, t, LegislationCall::ServiceAgircArrco, points.executer(ctx, suivante), points, failed);
+    const auto reussi = [&](PensionId r) { return failed[person[r].value()] == 0; };
+    for (std::size_t i = 0; i < entiers.size(); ++i) {
+        if (reussi(entiers[i])) {
+            entier[entiers[i]] = annuites.montants(i).total;
+        }
+    }
+    for (std::size_t i = 0; i < planchers.size(); ++i) {
+        if (reussi(planchers[i])) {
+            plancher[planchers[i]] = annuites.montants(entiers.size() + i).total;
+        }
+    }
+    for (std::size_t i = 0; i < en_points.size(); ++i) {
+        if (reussi(en_points[i])) {
+            entier[en_points[i]] = points.montants(i).total;
+        }
+    }
+    LotFractionProgressive fractions;
+    for (std::size_t i = 0; i < servies.size(); ++i) {
+        fractions.ajouter(person[servies[i]], entier[servies[i]], quotites[i]);
+    }
+    record(v, t, LegislationCall::Progressive, fractions.executer(ctx), fractions, failed);
+    for (std::size_t i = 0; i < servies.size(); ++i) {
+        if (reussi(servies[i])) {
+            v.write<pensions::MonthlyAmount>()[servies[i]] = fractions.servi(i);
+            v.write<pensions::BaseAmount>()[servies[i]] = fractions.servi(i);
+            v.write<pensions::BaseAmountTauxPlein>()[servies[i]] = fractions.servi(i);
         }
     }
 }
@@ -892,13 +1031,27 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
         return d && year_of(*d) == t && depart && *depart <= *d && (!death[p] || *death[p] > *d) ? d : std::nullopt;
     };
     std::vector<DepartEnRetraite> departs;
+    // Retraites progressives qui commencent en t.
+    std::vector<PeriodeProgressive> ouvertures;
     // Personnes parties qui ont eu un emploi public, et n'ont pas encore leur RAFP.
     std::vector<AttenteRafp> attente_rafp;
     // Pension publique et RAFP déjà servies : au plus une ligne de chacune par personne.
     std::vector<PensionId> publique_de(n, PensionId::invalid());
     std::vector<PensionId> rafp_de(n, PensionId::invalid());
+    // Retraites progressives : lignes sans date de fin, et celles du régime général, qui portent le
+    // plancher de la pension complète.
+    std::vector<PensionId> progressives;
+    std::vector<std::pair<PersonId, PensionId>> planchers;
     for (const PensionId r : v.rows<Pensions>()) {
         const Regime regime = v.read<pensions::Regime>()[r];
+        if (v.read<pensions::Kind>()[r] == PensionKind::Progressive) {
+            if (!v.read<pensions::End>()[r]) {
+                progressives.push_back(r);
+            }
+            if (regime == Regime::Rg) {
+                planchers.emplace_back(v.read<pensions::Person>()[r], r);
+            }
+        }
         if (v.read<pensions::Kind>()[r] != PensionKind::DroitPropre) {
             continue;
         }
@@ -944,6 +1097,9 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
         if (depart && *depart < annee.fin && !rafp_de[p.value()].is_valid() &&
             (versant[p] || acquiert_fonction_publique(b))) {
             attente_rafp.push_back({.person = p, .admission = *depart});
+        }
+        if (const std::optional<PeriodeProgressive> x = periode_progressive(ep, p, eps, depart); x && year_of(x->effet) == t) {
+            ouvertures.push_back(*x);
         }
         const std::optional<Date> effet_public = publique[p.value()] != 0 ? depart : std::nullopt;
         if (effet || effet_public) {
@@ -1004,6 +1160,10 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
     for (const DepartEnRetraite& d : departs) {
         carrieres[d.person.value()] = 1;
         avec_points[d.person.value()] = 1;
+    }
+    for (const PeriodeProgressive& x : ouvertures) {
+        carrieres[x.person.value()] = 1;
+        avec_points[x.person.value()] = 1;
     }
     for (const DatesReversionAgircArrco& d : reversions_aa) {
         carrieres[d.defunt.value()] = 1;
@@ -1076,12 +1236,44 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
     // calculée avant elles, parce que sa rente compte dans le plafond du minimum contributif.
     std::erase_if(attente_rafp, [&](const AttenteRafp& a) { return services_failed[a.person.value()] != 0; });
     const OuverturesRafp rafp = ouvertures_rafp(v, ctx, t, std::move(attente_rafp));
+    // Acquisition de t en échec : carrière incomplète, pas de liquidation.
+    const auto carriere_incomplete = [&](const auto& d) {
+        const std::size_t i = d.person.value();
+        return failed[i] != 0 || points_failed[i] != 0 || services_failed[i] != 0;
+    };
+    if (!ouvertures.empty()) {
+        std::erase_if(ouvertures, carriere_incomplete);
+        const ResultatLiquidations r =
+            liquider_progressives(ctx, faits, v.read<droits_agirc_arrco::Year>(), t, ouvertures);
+        for (const EchecLiquidation& e : r.echecs) {
+            log_failure(v, t, e.echec.person, e.appel, e.echec.error);
+        }
+        const auto premiere = static_cast<PensionId::rep>(v.rows<Pensions>().size());
+        for (const PensionsLiquidees& x : r.pensions) {
+            if (x.valide) {
+                ajouter_progressives(v, x);
+            }
+        }
+        for (PensionId::rep k = premiere; k < v.rows<Pensions>().size(); ++k) {
+            const PensionId ligne{k};
+            progressives.push_back(ligne);
+            if (v.read<pensions::Regime>()[ligne] == Regime::Rg) {
+                planchers.emplace_back(v.read<pensions::Person>()[ligne], ligne);
+            }
+        }
+    }
+    clore_progressives(v, progressives, ep, ep_groups);
     if (!departs.empty()) {
-        // Acquisition de t en échec : carrière incomplète, pas de liquidation.
-        std::erase_if(departs, [&](const DepartEnRetraite& d) {
-            const std::size_t i = d.person.value();
-            return failed[i] != 0 || points_failed[i] != 0 || services_failed[i] != 0;
-        });
+        std::erase_if(departs, carriere_incomplete);
+        // Pension complète après une retraite progressive : son plancher, qui ne sert plus ensuite.
+        std::ranges::sort(planchers);
+        for (DepartEnRetraite& d : departs) {
+            const auto it = std::ranges::lower_bound(planchers, d.person, {}, &std::pair<PersonId, PensionId>::first);
+            if (d.effet_rg && it != planchers.end() && it->first == d.person) {
+                Cents& plancher = v.write<pensions::Plancher>()[it->second];
+                d.plancher_rg = std::exchange(plancher, Cents{0});
+            }
+        }
         pensions_deja_servies(v, publique_de, rafp_de, rafp, departs);
         const ResultatLiquidations r = liquider_droits_propres(ctx, faits, departs);
         for (const EchecLiquidation& e : r.echecs) {
@@ -1128,8 +1320,8 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
     LotServiceRg srv;
     for (const PensionId r : v.rows<Pensions>()) {
         const PersonId p = pn_person[r];
-        // Les réversions suivent leurs propres règles : 5. Une retraite progressive aussi : c'est son
-        // montant entier qui est revalorisé, puis la fraction (tâche 9).
+        // Les réversions suivent leurs propres règles : 5. Une retraite progressive aussi :
+        // service_progressif.
         if (is_base(pn_regime[r]) && !is_reversion(pn_kind[r]) && is_definitive(pn_kind[r]) && pn_start[r] < annee.fin &&
             vivant_le(death[p], annee.fin)) {
             rows.push_back(r);
@@ -1151,6 +1343,7 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
     }
     service_agirc_arrco(v, ctx, t);
     service_rafp(v, ctx, t);
+    service_progressif(v, ctx, t, ep, ep_groups);
 }
 
 }  // namespace microsim::legislation

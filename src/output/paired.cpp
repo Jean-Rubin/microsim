@@ -180,7 +180,8 @@ std::optional<Date> first_legislation_difference(const Population& ra, std::span
                           pop.get<pensions::Points>()[r],
                           pop.get<pensions::Coefficient>()[r], pop.get<pensions::PointsMajoration>()[r],
                           pop.get<pensions::Capital>()[r], pop.get<pensions::TrimestresManquants>()[r],
-                          pop.get<pensions::End>()[r]};
+                          pop.get<pensions::End>()[r], pop.get<pensions::MontantEntier>()[r],
+                          pop.get<pensions::Plancher>()[r]};
     };
     // Date de la première pension qui n'est pas, identique, dans l'autre scénario. Comparer rang par
     // rang donnerait une date trop ancienne : une pension reculée d'un an change le rang de celles

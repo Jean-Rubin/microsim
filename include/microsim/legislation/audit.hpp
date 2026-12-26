@@ -43,6 +43,10 @@
 //   - chaque nouvelle pension, au régime général et à l'Agirc-Arrco = liquidation des lignes
 //     DroitsCumul à la fin de l'emploi, puis revalorisations ; aucune en trop ni en moins. Sa
 //     réversion est rejouée avec les autres ;
+//   - chaque retraite progressive (J4 bis, tâche 9) = liquidation provisoire à la date où l'emploi
+//     passe à temps partiel, sur les droits recalculés jusqu'à cette date, puis montant entier
+//     revalorisé et fraction de l'année ; date de fin ; aucune en trop ni en moins. Le plancher de la
+//     pension complète est recalculé de même, pour elle et pour la ligne qui l'attend ;
 //   - chaque allocation en cours au 1er janvier de la date d'observation (J3, tâche 10) =
 //     ASPA recalculée pour chaque personne sur les pensions stockées (elles-mêmes auditées),
 //     l'union en cours et les salaires de l'année écoulée ; aucune en trop ni en moins. Les
@@ -58,7 +62,7 @@
 // Portée :
 //   - Full : tout l'historique ;
 //   - Year(t) : les lignes DroitsRg, DroitsAgircArrco et DroitsFp de l'année t, les débuts
-//     d'activité de la génération qui a 21 ans en t et les pensions entrées en jouissance en t ; pour la réversion, tout l'historique des personnes qui ont
+//     d'activité de la génération qui a 21 ans en t et les pensions, progressives comprises, entrées en jouissance en t ; pour la réversion, tout l'historique des personnes qui ont
 //     perdu un conjoint ou un ex-conjoint en t ; pour la réversion publique et celle de la
 //     RAFP, toutes les lignes ; pour le cumul et ses droits, les lignes de t. Après chaque année simulée, cela suffit pour les droits :
 //     DroitsRg n'est qu'ajoutée (colonnes WriteOnce) et les épisodes passés ne
@@ -105,6 +109,7 @@ enum class AuditKind : std::uint8_t {
     ReductionCumulMismatch,     ///< réduction de cumul différente du recalcul, en trop ou absente (J4 bis, tâche 6)
     DroitsCumulMismatch,        ///< droits en cumul intégral différents du recalcul, en trop ou absents (J4 bis, tâche 7)
     NouvellePensionMismatch,    ///< nouvelle pension différente du recalcul, en trop ou absente (J4 bis, tâche 7)
+    PensionProgressiveMismatch,  ///< retraite progressive différente du recalcul, en trop ou absente (J4 bis, tâche 9)
     LiquidationRefusee,  ///< droit non ouvert à la date d'effet d'une pension
     Echec,               ///< le backend a échoué sur le recalcul
 };

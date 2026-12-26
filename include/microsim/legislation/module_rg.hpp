@@ -27,6 +27,10 @@
 //        qui a des points ; enfin le minimum contributif, ajouté à la pension du régime
 //        général. Son plafond compte aussi la pension publique et la rente RAFP du même mois.
 //      Une ligne Pensions par régime (droit propre, Start = date d'effet).
+//      Avant elles, les retraites progressives (J4 bis, tâche 9 ; progressive.hpp) : liquidations
+//      provisoires de celles qui commencent en t, une ligne de type Progressive par régime, à la
+//      fraction servie ; puis date de fin de celles dont l'emploi a cessé, au départ compris. La
+//      pension complète du régime général en reçoit le plancher ;
 //      Enfin la RAFP (rafp.hpp), à sa propre date : l'âge légal de droit commun, ou le départ
 //      s'il est plus tardif. Rien ne la planifie : chaque année, le module la cherche pour qui
 //      est parti avec des points et ne l'a pas encore. Rente mensuelle, ou capital. Elle est
@@ -54,7 +58,8 @@
 //      entrées en jouissance avant cette date, dont le titulaire est vivant ce jour-là
 //      (legislation::vivant_le) ; le montant d'un décédé reste figé. Les pensions
 //      Agirc-Arrco et les rentes RAFP sont recalculées à la valeur du point de t+1, sans
-//      passer par le montant de t.
+//      passer par le montant de t. Une retraite progressive : son montant entier, puis la
+//      fraction, et le plancher de la pension complète.
 //
 // Un seul module, parce que 2 relit les lignes que 1 vient d'ajouter, et 3 à 5 celles de 1
 // à 4 : deux modules de la même étape qui ajoutent à DroitsRg ou à Pensions seraient
@@ -87,7 +92,7 @@ struct LegislationRg {
                                 droits_reversion::Kind, droits_cumul::Person, droits_cumul::Year, droits_cumul::Debut,
                                 droits_cumul::SalairePorteAuCompte, droits_cumul::TrimestresCotises,
                                 droits_cumul::Jours, droits_cumul::Points,
-                                droits_agirc_arrco::Person, droits_agirc_arrco::PointsTranche1,
+                                droits_agirc_arrco::Person, droits_agirc_arrco::Year, droits_agirc_arrco::PointsTranche1,
                                 droits_agirc_arrco::PointsTranche2, droits_fp::Person, droits_fp::Year,
                                 droits_fp::Traitement, droits_fp::JoursSedentaires, droits_fp::JoursActifs,
                                 droits_fp::Trimestres, droits_fp::PointsRafp, droits_fp::TraitementTempsPlein,
@@ -97,7 +102,8 @@ struct LegislationRg {
                           ReadsLagged<persons::PlannedEffetRg>,
                           Writes<persons::Versant, persons::DebutActivite, pensions::MonthlyAmount, pensions::BaseAmount,
                                  pensions::SurcoteAmount,
-                                 pensions::BaseAmountTauxPlein, pensions::MinimumAmount, pensions::End, droits_reversion::Etat,
+                                 pensions::BaseAmountTauxPlein, pensions::MinimumAmount, pensions::End, pensions::MontantEntier,
+                                 pensions::Plancher, droits_reversion::Etat,
                                  droits_reversion::DateEffet, droits_reversion::DateDefinitive,
                                  droits_reversion::EnfantsEus, droits_reversion::DureeAssurance,
                                  droits_reversion::BaseAmount, droits_reversion::SurcoteAmount,

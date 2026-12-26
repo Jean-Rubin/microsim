@@ -139,6 +139,8 @@ std::string_view invariant_name(InvariantId id) noexcept {
         case InvariantId::PensionPubliqueMismatch: return "PensionPubliqueMismatch";
         case InvariantId::PensionCapitalInconsistent: return "PensionCapitalInconsistent";
         case InvariantId::PensionTrimestresManquantsInconsistent: return "PensionTrimestresManquantsInconsistent";
+        case InvariantId::PensionProgressiveInconsistent: return "PensionProgressiveInconsistent";
+        case InvariantId::PensionProgressiveMismatch: return "PensionProgressiveMismatch";
         case InvariantId::ReductionCumulPersonRef: return "ReductionCumulPersonRef";
         case InvariantId::ReductionCumulYearOutOfRange: return "ReductionCumulYearOutOfRange";
         case InvariantId::ReductionCumulDuplicate: return "ReductionCumulDuplicate";
@@ -161,6 +163,7 @@ std::string_view invariant_name(InvariantId id) noexcept {
         case InvariantId::EpisodeAfterDepart: return "EpisodeAfterDepart";
         case InvariantId::QuotiteOutOfRange: return "QuotiteOutOfRange";
         case InvariantId::EmploiProgressifInconsistent: return "EmploiProgressifInconsistent";
+        case InvariantId::EmploiProgressifSansPension: return "EmploiProgressifSansPension";
     }
     return {};
 }
@@ -218,6 +221,7 @@ ViolationEntity entity_of(InvariantId id) noexcept {
         case InvariantId::EpisodeAfterDepart:
         case InvariantId::QuotiteOutOfRange:
         case InvariantId::EmploiProgressifInconsistent:
+        case InvariantId::EmploiProgressifSansPension:
             return ViolationEntity::Episode;
         case InvariantId::DroitsRgPersonRef:
         case InvariantId::DroitsRgYearOutOfRange:
@@ -251,6 +255,8 @@ ViolationEntity entity_of(InvariantId id) noexcept {
         case InvariantId::PensionPubliqueMismatch:
         case InvariantId::PensionCapitalInconsistent:
         case InvariantId::PensionTrimestresManquantsInconsistent:
+        case InvariantId::PensionProgressiveInconsistent:
+        case InvariantId::PensionProgressiveMismatch:
         case InvariantId::PensionRafpMismatch:
             return ViolationEntity::Pension;
         case InvariantId::DroitsReversionPersonRef:
@@ -1049,6 +1055,8 @@ private:
         const auto capital = tbl.get<pensions::Capital>();
         const auto manquants = tbl.get<pensions::TrimestresManquants>();
         const auto fin = tbl.get<pensions::End>();
+        const auto entier = tbl.get<pensions::MontantEntier>();
+        const auto plancher = tbl.get<pensions::Plancher>();
         const Mask& mask = masks_.pensions;
 
         for (const auto pn : tbl.row_ids()) {
@@ -1120,11 +1128,20 @@ private:
             if (manquants[pn] < Trimestres{0} || (!avec_minimum && manquants[pn] != Trimestres{0})) {
                 report(InvariantId::PensionTrimestresManquantsInconsistent, pn);
             }
+            const bool progressive = kind[pn] == PensionKind::Progressive;
             if (const std::optional<Date> f = fin[pn];
-                f && (regime[pn] == Regime::Rg || !reversion || capital[pn] != Cents{0} || *f <= s || *f > as_of_ ||
+                f && (!(progressive || (reversion && regime[pn] != Regime::Rg)) || capital[pn] != Cents{0} || *f <= s || *f > as_of_ ||
                       (death_[p] && *f > *death_[p]) || amount[pn] != Cents{0} || base[pn] != Cents{0} ||
                       base_taux_plein[pn] != Cents{0})) {
                 report(InvariantId::PensionEndInconsistent, pn);
+            }
+            const bool fraction_ok = !rafp && surcote[pn] == Cents{0} && amount[pn] == base[pn] &&
+                                     base[pn] == base_taux_plein[pn] &&
+                                     (fin[pn] ? entier[pn] == Cents{0} : entier[pn] >= amount[pn]) &&
+                                     plancher[pn] >= Cents{0} &&
+                                     (regime[pn] == Regime::Rg || plancher[pn] == Cents{0});
+            if (progressive ? !fraction_ok : entier[pn] != Cents{0} || plancher[pn] != Cents{0}) {
+                report(InvariantId::PensionProgressiveInconsistent, pn);
             }
             // Nouvelle pension et sa réversion : le montant de base, sans rien autour.
             const bool complementaire = regime[pn] == Regime::AgircArrco;
@@ -1703,6 +1720,49 @@ std::vector<Violation> validate_droits(const Population& pop) {
         }
         if (pn_points[r] != total) {
             out.push_back(Violation{InvariantId::PensionRafpMismatch, r});
+        }
+    }
+
+    // 2 quater. Retraite progressive : l'emploi à temps partiel d'avant le départ donne ses dates à
+    // toutes les fractions. Une fraction s'éteint le premier jour du mois qui suit le dernier jour de
+    // cet emploi, sauf si la personne est morte avant.
+    const auto ep_quotite = eps.get<episodes::Quotite>();
+    const auto emploi_partiel = [&](PersonId p) -> std::optional<EpisodeId> {
+        for (const EpisodeId ep : by_person_ep[p]) {
+            if (is_employment(ep_state[ep]) && ep_quotite[ep] != kTempsPlein && (!depart[p] || ep_start[ep] < *depart[p])) {
+                return ep;
+            }
+        }
+        return std::nullopt;
+    };
+    const auto fin_attendue = [&](PersonId p, EpisodeId ep) -> std::optional<Date> {
+        if (!ep_end[ep]) {
+            return std::nullopt;
+        }
+        const Date fin = first_of_month_plus(*ep_end[ep] - std::chrono::days{1}, std::chrono::months{1});
+        const std::optional<Date> mort = pop.get<persons::DeathDate>()[p];
+        return mort && *mort < fin ? std::nullopt : std::optional{fin};
+    };
+    const auto pn_fin = pn.get<pensions::End>();
+    const auto pn_plancher = pn.get<pensions::Plancher>();
+    for (const PensionId r : pn.row_ids()) {
+        const PersonId p = pn_person[r];
+        if (pn_kind[r] != PensionKind::Progressive || !valid(p)) {
+            continue;
+        }
+        const std::optional<EpisodeId> ep = emploi_partiel(p);
+        const bool complete = std::ranges::any_of(by_person_pn[p], droit_propre_rg);
+        if (!ep || ep_start[*ep] != pn_start[r] || pn_fin[r] != fin_attendue(p, *ep) ||
+            (complete && pn_plancher[r] != Cents{0})) {
+            out.push_back(Violation{InvariantId::PensionProgressiveMismatch, r});
+        }
+    }
+    for (const PersonId p : pop.table<Persons>().row_ids()) {
+        const std::optional<EpisodeId> ep = emploi_partiel(p);
+        if (ep && ep_start[*ep] < as_of && std::ranges::none_of(by_person_pn[p], [&](PensionId r) {
+                return pn_kind[r] == PensionKind::Progressive && is_base(pn_regime[r]) && pn_start[r] == ep_start[*ep];
+            })) {
+            out.push_back(Violation{InvariantId::EmploiProgressifSansPension, *ep});
         }
     }
 
