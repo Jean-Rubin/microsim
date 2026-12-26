@@ -40,6 +40,8 @@ std::string small_reference() {
            "[legislation]\nbaremes = \"" MICROSIM_LEGISLATION_DIR "/baremes\"\n"
            "hypotheses_macro = \"" MICROSIM_PARAMS_DIR "/hypotheses_macro.csv\"\n"
            "fonction_publique = \"" MICROSIM_PARAMS_DIR "/fonction_publique.csv\"\n"
+           "carriere_longue = \"" MICROSIM_PARAMS_DIR "/carriere_longue.csv\"\n"
+           "duree_requise_avant_2023 = \"" MICROSIM_PARAMS_DIR "/duree_requise_avant_2023.csv\"\n"
            "[alignment]\nsource = \"fictive\"\n"
            "[output]\npanel = [\"persons\", \"episodes\"]\n";
 }

@@ -161,6 +161,15 @@ struct MontantsPensionRg {
     friend bool operator==(const MontantsPensionRg&, const MontantsPensionRg&) = default;
 };
 
+/// Ce qu'une liquidation lit d'une carrière longue (CarriereLongueIn, carriere_longue.hpp). Vide :
+/// aucun départ avant l'âge légal.
+struct FaitsCarriereLongue {
+    std::optional<DebutAvant> debut;
+    std::optional<TrimestresAnnee> annee_2023;  ///< avant la réforme de 2023
+
+    friend bool operator==(const FaitsCarriereLongue&, const FaitsCarriereLongue&) = default;
+};
+
 /// Lignes de carrière d'un lot, mises bout à bout. Une seule vérification de place par ligne :
 /// les colonnes gardent leur taille d'un remplissage à l'autre, et `n_` dit ce qui est rempli.
 class LignesCarriere {
@@ -203,7 +212,7 @@ public:
     /// année croissante (ligne, carriere), puis fermer(). `deces` : assuré mort sans
     /// pension, liquidé pour la réversion (LiquidationRgIn::date_deces).
     void ouvrir(PersonId p, Date naissance, Date effet, const MajorationsEnfantsRg& enfants,
-                const std::optional<Date>& deces = std::nullopt);
+                const FaitsCarriereLongue& carriere_longue = {}, const std::optional<Date>& deces = std::nullopt);
     /// `autres_regimes` : trimestres cotisés l'année `annee` dans la fonction publique.
     void ligne(Year annee, Cents spc, Trimestres cotises, Trimestres assimiles,
                Trimestres autres_regimes = Trimestres{0}) {
@@ -244,8 +253,6 @@ private:
     std::vector<NombreEnfants> enfants_eus_;
     std::vector<Trimestres> enfants_autres_regimes_;
     std::vector<std::optional<Date>> deces_;
-    // Carrières longues : aucun début d'activité n'est encore transmis, la règle est donc sans
-    // effet. La tâche 3 de J4 bis les remplit.
     std::vector<std::optional<DebutAvant>> debut_activite_;
     std::vector<std::optional<TrimestresAnnee>> annee_2023_;
     std::vector<std::uint32_t> offsets_{0};

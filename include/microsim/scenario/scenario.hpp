@@ -81,6 +81,8 @@ struct LegislationSection {
     InputDir baremes;           ///< obligatoire : legislation/baremes
     InputFile hypotheses_macro; ///< obligatoire : params/hypotheses_macro.csv
     InputFile fonction_publique; ///< obligatoire : params/fonction_publique.csv
+    InputFile carriere_longue;   ///< obligatoire : params/carriere_longue.csv
+    InputFile duree_requise_avant_2023;  ///< obligatoire : params/duree_requise_avant_2023.csv
     legislation::ReformeRg reforme_rg;
     legislation::ReformeAgircArrco reforme_agirc_arrco;
     legislation::ReformeAspa reforme_aspa;

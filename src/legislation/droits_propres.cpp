@@ -4,6 +4,7 @@
 #include "microsim/legislation/fonction_publique.hpp"
 #include "microsim/legislation/pension_publique.hpp"
 
+#include <algorithm>
 #include <cstddef>
 
 namespace microsim::legislation {
@@ -47,8 +48,8 @@ private:
 
 /// Pensions publiques demandées, à leur date d'effet. La durée tous régimes compte les
 /// lignes DroitsRg de la personne, année du départ comprise.
-void liquider_pensions_publiques(const ContexteRg& ctx, const FaitsDroitsPropres& faits, ResultatLiquidations& r,
-                                 Suivi& suivi) {
+void liquider_pensions_publiques(const ContexteRg& ctx, const FaitsDroitsPropres& faits,
+                                 const CarrieresLongues& longues, ResultatLiquidations& r, Suivi& suivi) {
     LotCarrieresRg carrieres{faits.familles, faits.dr};
     for (const PensionsLiquidees& x : r.pensions) {
         if (x.effet_public) {
@@ -71,7 +72,7 @@ void liquider_pensions_publiques(const ContexteRg& ctx, const FaitsDroitsPropres
             continue;
         }
         liq.ajouter(carrieres, i, faits.birth[x.person], *x.effet_public,
-                    faits.publics.cessation(x.person, *x.effet_public));
+                    faits.publics.cessation(x.person, *x.effet_public), longues[x.person]);
     }
     suivi.echecs(LegislationCall::LiquidationFp, liq.executer(ctx));
     for (std::size_t i = 0; i < liq.size(); ++i) {
@@ -125,8 +126,18 @@ ResultatLiquidations liquider_droits_propres(const ContexteRg& ctx, const FaitsD
     }
     Suivi suivi{r, faits.birth.size()};
 
+    CarrieresLongues longues = faits.carrieres_longues();
+    {
+        std::vector<DemandeCarriereLongue> demandes;
+        for (const DepartEnRetraite& d : departs) {
+            // Au moins une des deux dates ; la plus tardive décide de la clause de sauvegarde.
+            demandes.push_back({.person = d.person, .effet = std::max(d.effet_public, d.effet_rg).value_or(Date{})});
+        }
+        suivi.echecs(LegislationCall::Liquidation, longues.compter_2023(ctx, demandes));
+    }
+
     // 1. Pension publique, le jour du départ.
-    liquider_pensions_publiques(ctx, faits, r, suivi);
+    liquider_pensions_publiques(ctx, faits, longues, r, suivi);
 
     // 2. Régime général : carrière effective, puis liquidation.
     LotCarrieresRg carrieres{faits.familles, faits.dr};
@@ -148,7 +159,7 @@ ResultatLiquidations liquider_droits_propres(const ContexteRg& ctx, const FaitsD
         if (!x.valide) {
             continue;
         }
-        liq.ouvrir(x.person, faits.birth[x.person], *x.effet_rg, carrieres.enfants(j));
+        liq.ouvrir(x.person, faits.birth[x.person], *x.effet_rg, carrieres.enfants(j), longues[x.person]);
         carrieres.verser(j, liq);
         liq.fermer();
         rangs.push_back(demandes[j]);

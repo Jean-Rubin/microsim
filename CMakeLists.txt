@@ -50,6 +50,7 @@ add_library(microsim_core STATIC
   src/legislation/agirc_arrco.cpp
   src/legislation/fonction_publique.cpp
   src/legislation/carriere_effective.cpp
+  src/legislation/carriere_longue.cpp
   src/legislation/ouverture.cpp
   src/legislation/pension_publique.cpp
   src/legislation/rafp.cpp

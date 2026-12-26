@@ -27,6 +27,11 @@ inline constexpr std::array kDebutsActivite{DebutAvant::Ans16, DebutAvant::Ans18
 inline constexpr Date kReforme2023 = jour(2023, 9, 1);
 inline constexpr Year kAnneeReforme2023{2023};
 
+/// Clause de sauvegarde (décret n° 2023-436, art. 8) : générations et dates d'effet concernées.
+[[nodiscard]] constexpr bool clause_de_sauvegarde(Date naissance, Date effet) noexcept {
+    return effet >= kReforme2023 && naissance >= jour(1961, 9, 1) && naissance <= jour(1963, 12, 31);
+}
+
 /// Un début d'activité sans barème de carrière longue : MissingBareme.
 [[nodiscard]] inline bool bareme_carriere_longue_absent(const BaremesRg& baremes, const CarriereLongueIn& in,
                                                         std::size_t i) noexcept {
@@ -105,9 +110,7 @@ private:
         }
     };
     essaie(effet, a_l_effet.duree(trimestres_enfants, effet), duree_requise);
-    // Clause de sauvegarde (décret n° 2023-436, art. 8) : l'ancienne règle, à la veille de la
-    // réforme.
-    if (effet >= kReforme2023 && naissance >= jour(1961, 9, 1) && naissance <= jour(1963, 12, 31)) {
+    if (clause_de_sauvegarde(naissance, effet)) {  // l'ancienne règle, à la veille de la réforme
         const auto ancienne = duree_requise_avant_2023(baremes.duree_avant_2023, naissance);
         if (ancienne) {
             if (const std::optional<TrimestresAnnee>& a = in.annee_2023_avant_reforme[i]) {

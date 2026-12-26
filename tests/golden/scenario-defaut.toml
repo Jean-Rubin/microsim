@@ -49,6 +49,10 @@ backend = "catala"
 # hypotheses_macro =
 # parts des versants et des primes (CSV), obligatoire — chemin de fichier (chaîne)
 # fonction_publique =
+# âges de départ pour carrière longue (CSV), obligatoire — chemin de fichier (chaîne)
+# carriere_longue =
+# durée requise des pensions prenant effet avant le 1er septembre 2023 (CSV), obligatoire — chemin de fichier (chaîne)
+# duree_requise_avant_2023 =
 
 # variables contexte du régime général ; absente : droit en vigueur
 [legislation.reforme_rg]

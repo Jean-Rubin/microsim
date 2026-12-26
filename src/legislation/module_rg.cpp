@@ -817,6 +817,7 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
                                                                                std::move(avec_points));
     const FaitsDroitsPropres faits{
         .birth = birth,
+        .debut_activite = v.read<persons::DebutActivite>(),
         .dr = DroitsRgColumns{v.read<droits_rg::Year>(), v.read<droits_rg::SalairePorteAuCompte>(),
                               v.read<droits_rg::TrimestresCotises>(), v.read<droits_rg::TrimestresAssimiles>()},
         .droits_de = dr_groups,

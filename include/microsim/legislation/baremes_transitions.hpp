@@ -5,8 +5,7 @@
 // depuis params/{carriere_longue,duree_requise_avant_2023,cumul_emploi_retraite,
 // retraite_progressive}.csv. Règles, sources, projection et cas types : docs/sources-J4bis.md.
 // Les carrières longues sont lues par les deux liquidations, une fois ces barèmes attachés à ceux
-// du régime général (brancher_carrieres_longues). La simulation ne le fait pas encore : c'est
-// l'objet de la tâche 3 de J4 bis. Les tâches 6, 7 et 8 branchent le reste.
+// du régime général (brancher_carrieres_longues). Les tâches 6, 7 et 8 de J4 bis branchent le reste.
 
 #include "microsim/legislation/baremes_rg.hpp"
 #include "microsim/macro/hypotheses.hpp"
@@ -50,9 +49,12 @@ struct ParametresRetraiteProgressive {
     Taux minoration_maximale;  ///< du taux plein
 };
 
-struct BaremesTransitions {
+struct BaremesCarriereLongue {
     std::vector<LigneCarriereLongue> carriere_longue;  ///< par rédaction, début, puis naissance croissants
     std::vector<DureeRequise> duree_avant_2023;        ///< naissances strictement croissantes
+};
+
+struct BaremesTransitions : BaremesCarriereLongue {
     ParametresCumul cumul;
     ParametresRetraiteProgressive progressive;
 };
@@ -61,10 +63,14 @@ struct BaremesTransitions {
 [[nodiscard]] std::expected<BaremesTransitions, BaremeLoadError> charger_baremes_transitions(
     const std::filesystem::path& dossier);
 
+/// Charge les deux premiers, chacun à son emplacement.
+[[nodiscard]] std::expected<BaremesCarriereLongue, BaremeLoadError> charger_carrieres_longues(
+    const std::filesystem::path& ages, const std::filesystem::path& durees_avant_2023);
+
 /// Attache à `baremes` les âges de carrière longue et la durée requise d'avant le 01/09/2023 :
 /// les liquidations les lisent là. Sans cela, un assuré qui a un début d'activité échoue
 /// (MissingBareme), et la durée requise de 2023 s'applique à toutes les dates d'effet.
-void brancher_carrieres_longues(BaremesRg& baremes, const BaremesTransitions& transitions);
+void brancher_carrieres_longues(BaremesRg& baremes, const BaremesCarriereLongue& carrieres_longues);
 
 /// Seuil annuel de cumul au 1er janvier de chaque année de [premiere, derniere], sans valeur avant
 /// kReferenceSeuilCumul : le seuil n'existait pas. Il suit le PASS du modèle, donc I_w (EAD-015) :

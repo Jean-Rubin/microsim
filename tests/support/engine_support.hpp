@@ -6,6 +6,7 @@
 #include "microsim/engine/simulate.hpp"
 #include "microsim/engine/transition_params.hpp"
 #include "microsim/legislation/baremes_rg.hpp"
+#include "microsim/legislation/baremes_transitions.hpp"
 #include "microsim/legislation/catala_backend.hpp"
 #include "microsim/legislation/native_backend.hpp"
 #include "microsim/legislation/lots_rg.hpp"
@@ -48,8 +49,8 @@ inline legislation::PartsFp test_parts_fp() {
     return legislation::PartsFp{.sre = Taux{40'000}, .primes_sre = Taux{25'000}, .primes_cnracl = Taux{20'000}};
 }
 
-/// Législation des tests : barèmes publiés de legislation/baremes, prolongés de
-/// 1901 à 2100 par des hypothèses macro (test_hypotheses() par défaut, stables
+/// Législation des tests : barèmes publiés de legislation/baremes et des carrières longues
+/// (params/), prolongés de 1901 à 2100 par des hypothèses macro (test_hypotheses() par défaut, stables
 /// quand le fichier du COR change), backend Catala par défaut.
 /// Non copiable : le contexte pointe sur ses propres membres.
 template <class Backend>
@@ -71,6 +72,11 @@ private:
     static legislation::BaremesRg baremes(const macro::IndicesMacro& indices) {
         auto publies = legislation::charger_baremes_rg(std::filesystem::path{MICROSIM_LEGISLATION_DIR} / "baremes");
         REQUIRE(publies.has_value());
+        const std::filesystem::path params{MICROSIM_PARAMS_DIR};
+        const auto carrieres_longues = legislation::charger_carrieres_longues(
+            params / "carriere_longue.csv", params / "duree_requise_avant_2023.csv");
+        REQUIRE(carrieres_longues.has_value());
+        legislation::brancher_carrieres_longues(*publies, *carrieres_longues);
         auto b = legislation::baremes_depuis_hypotheses(*publies, indices, Year{1901}, Year{2100});
         REQUIRE(b.has_value());
         return std::move(*b);

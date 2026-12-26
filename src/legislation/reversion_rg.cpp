@@ -588,7 +588,7 @@ private:
         LotLiquidationRg liq;
         for (std::size_t i = 0; i < sans_pension.size(); ++i) {
             const PersonId q = d_[sans_pension[i]].defunt;
-            liq.ouvrir(q, f_.birth[q], *essai_[sans_pension[i]], carrieres.enfants(i), f_.death[q]);
+            liq.ouvrir(q, f_.birth[q], *essai_[sans_pension[i]], carrieres.enfants(i), {}, f_.death[q]);
             carrieres.verser(i, liq);
             liq.fermer();
         }

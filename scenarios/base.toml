@@ -13,6 +13,8 @@ backend = "catala"
 baremes = "../legislation/baremes"
 hypotheses_macro = "../params/hypotheses_macro.csv"   # scénario de référence du COR (RA 2026)
 fonction_publique = "../params/fonction_publique.csv"  # versants et primes (DGAFP, 2024)
+carriere_longue = "../params/carriere_longue.csv"      # âges de départ (D. 351-1-1 CSS)
+duree_requise_avant_2023 = "../params/duree_requise_avant_2023.csv"  # L. 161-17-3 CSS, rédaction de 2014
 
 [alignment]
 source = "fictive"  # cibles fictives de phase 1 (fictive_alignment, tâche 7)

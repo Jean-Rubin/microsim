@@ -27,7 +27,7 @@ public:
     /// sans service (ServicesPublics::cessation). `deces` : mort sans pension, dont les droits se
     /// liquident pour la réversion, à la date d'effet de celle-ci (reversion_publique.hpp).
     void ajouter(const LotCarrieresRg& carrieres, std::size_t i, Date naissance, Date effet, Date cessation,
-                 std::optional<Date> deces = std::nullopt);
+                 const FaitsCarriereLongue& carriere_longue = {}, std::optional<Date> deces = std::nullopt);
     /// Seul le statut compte (ouverture.hpp) : une année de services sans traitement, aucune
     /// année d'assurance.
     void ajouter_sans_carriere(PersonId p, Date naissance, Date effet, Jours actifs);
@@ -52,8 +52,6 @@ private:
     std::vector<Date> naissance_;
     std::vector<Date> effet_;
     std::vector<std::optional<Date>> deces_;
-    // Carrières longues : aucun début d'activité n'est encore transmis, la règle est donc sans
-    // effet. La tâche 3 de J4 bis les remplit.
     std::vector<std::optional<DebutAvant>> debut_activite_;
     std::vector<std::optional<TrimestresAnnee>> annee_2023_;
     std::vector<Date> cessation_;

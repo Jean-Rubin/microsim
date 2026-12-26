@@ -30,7 +30,7 @@ std::optional<DebutAvant> parse_debut(std::string_view s) {
     return it == kAges.end() ? std::nullopt : std::optional{it->second};
 }
 
-std::expected<std::vector<LigneCarriereLongue>, BaremeLoadError> charger_carriere_longue(
+std::expected<std::vector<LigneCarriereLongue>, BaremeLoadError> charger_ages(
     const std::filesystem::path& fichier) {
     std::vector<LigneCarriereLongue> out;
     // effet_debut;debut_avant_age;ne_a_partir_du;age_mois;trimestres_en_plus;source
@@ -181,14 +181,24 @@ std::expected<ParametresRetraiteProgressive, BaremeLoadError> charger_progressiv
 
 }  // namespace
 
-std::expected<BaremesTransitions, BaremeLoadError> charger_baremes_transitions(const std::filesystem::path& dossier) {
-    auto carriere_longue = charger_carriere_longue(dossier / "carriere_longue.csv");
-    if (!carriere_longue) {
-        return std::unexpected(carriere_longue.error());
+std::expected<BaremesCarriereLongue, BaremeLoadError> charger_carrieres_longues(
+    const std::filesystem::path& ages, const std::filesystem::path& durees_avant_2023) {
+    auto lignes = charger_ages(ages);
+    if (!lignes) {
+        return std::unexpected(lignes.error());
     }
-    auto durees = charger_durees(dossier / "duree_requise_avant_2023.csv");
+    auto durees = charger_durees(durees_avant_2023);
     if (!durees) {
         return std::unexpected(durees.error());
+    }
+    return BaremesCarriereLongue{std::move(*lignes), std::move(*durees)};
+}
+
+std::expected<BaremesTransitions, BaremeLoadError> charger_baremes_transitions(const std::filesystem::path& dossier) {
+    auto carrieres_longues =
+        charger_carrieres_longues(dossier / "carriere_longue.csv", dossier / "duree_requise_avant_2023.csv");
+    if (!carrieres_longues) {
+        return std::unexpected(carrieres_longues.error());
     }
     const auto cumul = charger_cumul(dossier / "cumul_emploi_retraite.csv");
     if (!cumul) {
@@ -198,12 +208,12 @@ std::expected<BaremesTransitions, BaremeLoadError> charger_baremes_transitions(c
     if (!progressive) {
         return std::unexpected(progressive.error());
     }
-    return BaremesTransitions{std::move(*carriere_longue), std::move(*durees), *cumul, *progressive};
+    return BaremesTransitions{std::move(*carrieres_longues), *cumul, *progressive};
 }
 
-void brancher_carrieres_longues(BaremesRg& baremes, const BaremesTransitions& transitions) {
-    baremes.carriere_longue = transitions.carriere_longue;
-    baremes.duree_avant_2023 = transitions.duree_avant_2023;
+void brancher_carrieres_longues(BaremesRg& baremes, const BaremesCarriereLongue& carrieres_longues) {
+    baremes.carriere_longue = carrieres_longues.carriere_longue;
+    baremes.duree_avant_2023 = carrieres_longues.duree_avant_2023;
 }
 
 std::expected<std::vector<MontantDateRg>, BaremeLoadError> projeter_seuil_cumul(Cents seuil_annuel,

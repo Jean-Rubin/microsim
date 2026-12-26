@@ -811,6 +811,14 @@ void check_scenario(const Scenario& s, ScenarioErrors& errors) {
         err(ScenarioErrorKind::MissingKey, "legislation.fonction_publique",
             "chemin du fichier des parts de la fonction publique");
     }
+    if (s.legislation.carriere_longue.path.empty()) {
+        err(ScenarioErrorKind::MissingKey, "legislation.carriere_longue",
+            "chemin du fichier des âges de carrière longue");
+    }
+    if (s.legislation.duree_requise_avant_2023.path.empty()) {
+        err(ScenarioErrorKind::MissingKey, "legislation.duree_requise_avant_2023",
+            "chemin du fichier des durées requises d'avant septembre 2023");
+    }
     if (s.alignment.source == AlignmentSource::File && s.alignment.file.path.empty()) {
         err(ScenarioErrorKind::MissingKey, "alignment.file", "fichier des cibles (source = \"file\")");
     }

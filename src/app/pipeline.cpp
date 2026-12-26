@@ -1,6 +1,7 @@
 #include "pipeline.hpp"
 
 #include "microsim/engine/alignment_targets.hpp"
+#include "microsim/legislation/baremes_transitions.hpp"
 #include "microsim/io/sha256.hpp"
 #include "microsim/output/parquet.hpp"
 #include "microsim/population/replay.hpp"
@@ -104,6 +105,14 @@ std::expected<Prepared, std::string> prepare(const Scenario& s) {
         return std::unexpected(publies.error().fichier.string() + ":" + std::to_string(publies.error().ligne) + " : " +
                                publies.error().message);
     }
+    const auto carrieres_longues = legislation::charger_carrieres_longues(
+        s.legislation.carriere_longue.path, s.legislation.duree_requise_avant_2023.path);
+    if (!carrieres_longues) {
+        return std::unexpected(carrieres_longues.error().fichier.string() + ":" +
+                               std::to_string(carrieres_longues.error().ligne) + " : " +
+                               carrieres_longues.error().message);
+    }
+    legislation::brancher_carrieres_longues(*publies, *carrieres_longues);
     const auto parts_fp = legislation::charger_parts_fp(s.legislation.fonction_publique.path);
     if (!parts_fp) {
         return std::unexpected(parts_fp.error().fichier.string() + ":" + std::to_string(parts_fp.error().ligne) +

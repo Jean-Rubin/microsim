@@ -14,6 +14,8 @@ void LotLiquidationFp::clear() noexcept {
     naissance_.clear();
     effet_.clear();
     deces_.clear();
+    debut_activite_.clear();
+    annee_2023_.clear();
     cessation_.clear();
     services_.clear();
     actifs_.clear();
@@ -32,13 +34,16 @@ void LotLiquidationFp::clear() noexcept {
 }
 
 void LotLiquidationFp::ajouter(const LotCarrieresRg& carrieres, std::size_t i, Date naissance, Date effet,
-                               Date cessation, std::optional<Date> deces) {
+                               Date cessation, const FaitsCarriereLongue& carriere_longue,
+                               std::optional<Date> deces) {
     assert(carrieres.sort_des_services(i) == SortDesServices::PensionPublique);
     const LotCarrieresRg::FaitsPublics& f = carrieres.faits_publics(i);
     person_.push_back(carrieres.person(i));
     naissance_.push_back(naissance);
     effet_.push_back(effet);
     deces_.push_back(deces);
+    debut_activite_.push_back(carriere_longue.debut);
+    annee_2023_.push_back(carriere_longue.annee_2023);
     cessation_.push_back(cessation);
     services_.push_back(f.services);
     actifs_.push_back(f.actifs);
@@ -66,6 +71,8 @@ void LotLiquidationFp::ajouter_sans_carriere(PersonId p, Date naissance, Date ef
     naissance_.push_back(naissance);
     effet_.push_back(effet);
     deces_.push_back(std::nullopt);
+    debut_activite_.push_back(std::nullopt);
+    annee_2023_.push_back(std::nullopt);
     cessation_.push_back(effet);
     services_.push_back(actifs);
     actifs_.push_back(actifs);
@@ -93,8 +100,6 @@ BatchResult LotLiquidationFp::executer(const ContexteRg& ctx) {
                                   &traitement_mensuel_}) {
         c->assign(n, Cents{0});
     }
-    debut_activite_.assign(n, std::nullopt);
-    annee_2023_.assign(n, std::nullopt);
     if (n == 0) {
         return {};
     }

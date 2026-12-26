@@ -1185,6 +1185,7 @@ std::vector<AuditFinding> audit_legislation(const Population& pop, const Context
     const auto fp_groups = group_by<droits_fp::Person>(pop.table<DroitsFp>(), n);
     const FaitsDroitsPropres droits{
         .birth = birth,
+        .debut_activite = pop.get<persons::DebutActivite>(),
         .dr = dr,
         .droits_de = dr_groups,
         .aa = DroitsAgircArrcoColumns{pop.get<droits_agirc_arrco::PointsTranche1>(),

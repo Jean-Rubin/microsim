@@ -139,12 +139,14 @@ void LotLiquidationRg::clear() noexcept {
     enfants_eus_.clear();
     enfants_autres_regimes_.clear();
     deces_.clear();
+    debut_activite_.clear();
+    annee_2023_.clear();
     offsets_.assign(1, 0);
     lignes_.clear();
 }
 
 void LotLiquidationRg::ouvrir(PersonId p, Date naissance, Date effet, const MajorationsEnfantsRg& enfants,
-                              const std::optional<Date>& deces) {
+                              const FaitsCarriereLongue& carriere_longue, const std::optional<Date>& deces) {
     person_.push_back(p);
     naissance_.push_back(naissance);
     effet_.push_back(effet);
@@ -153,6 +155,8 @@ void LotLiquidationRg::ouvrir(PersonId p, Date naissance, Date effet, const Majo
     enfants_eus_.push_back(enfants.eus);
     enfants_autres_regimes_.push_back(enfants.autres_regimes);
     deces_.push_back(deces);
+    debut_activite_.push_back(carriere_longue.debut);
+    annee_2023_.push_back(carriere_longue.annee_2023);
 }
 
 void LotLiquidationRg::carriere(const DroitsRgColumns& cols, std::span<const DroitsRgId> rows) {
@@ -182,8 +186,6 @@ BatchResult LotLiquidationRg::executer(const ContexteRg& ctx) {
     base_.assign(n, Cents{0});
     montant_surcote_.assign(n, Cents{0});
     base_taux_plein_.assign(n, Cents{0});
-    debut_activite_.assign(n, std::nullopt);
-    annee_2023_.assign(n, std::nullopt);
     if (n == 0) {
         return {};
     }

@@ -1,5 +1,7 @@
 #include "bench_support.hpp"
 
+#include "microsim/legislation/baremes_transitions.hpp"
+
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -27,6 +29,13 @@ BaremesRg bench_baremes(const macro::IndicesMacro& indices) {
     if (!publies) {
         die("barèmes : " + publies.error().message);
     }
+    const std::filesystem::path params{MICROSIM_PARAMS_DIR};
+    const auto carrieres_longues =
+        charger_carrieres_longues(params / "carriere_longue.csv", params / "duree_requise_avant_2023.csv");
+    if (!carrieres_longues) {
+        die("carrières longues : " + carrieres_longues.error().message);
+    }
+    brancher_carrieres_longues(*publies, *carrieres_longues);
     auto b = baremes_depuis_hypotheses(*publies, indices, Year{1901}, Year{2100});
     if (!b) {
         die("barèmes prolongés : " + b.error().message);

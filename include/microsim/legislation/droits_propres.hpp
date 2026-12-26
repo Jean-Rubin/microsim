@@ -25,6 +25,7 @@
 
 #include "microsim/legislation/agirc_arrco.hpp"
 #include "microsim/legislation/carriere_effective.hpp"
+#include "microsim/legislation/carriere_longue.hpp"
 #include "microsim/legislation/lots_rg.hpp"
 #include "microsim/population/enums.hpp"
 #include "microsim/table/group_index.hpp"
@@ -39,12 +40,18 @@ namespace microsim::legislation {
 /// Faits lus par la liquidation. Les vues et les index doivent survivre à l'appel.
 struct FaitsDroitsPropres {
     ColumnView<const Date, PersonId> birth;
+    ColumnView<const std::optional<DebutAvant>, PersonId> debut_activite;
     DroitsRgColumns dr;
     const GroupIndex<PersonId, DroitsRgId>& droits_de;
     DroitsAgircArrcoColumns aa;
     const GroupIndex<PersonId, DroitsAgircArrcoId>& points_de;
     const FamillesRg& familles;
     ServicesPublics publics;
+
+    /// Faits de carrière longue des mêmes personnes ; `*this` doit leur survivre.
+    [[nodiscard]] CarrieresLongues carrieres_longues() const noexcept {
+        return {birth, debut_activite, dr, droits_de, familles, publics};
+    }
 };
 
 /// Au moins une des deux dates.

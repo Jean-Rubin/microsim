@@ -61,10 +61,10 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 
 - **Référence** : CSS, art. L. 351-1-1 et D. 351-1-1 à D. 351-1-3 ; CPCMR, art. L. 25 bis et D. 16-1 à D. 16-3.
 - **Traitement** : simplification documentée.
-- **Description** : la règle est écrite (`Rg_carriere_longue`), et les deux liquidations l'appliquent. La simulation ne leur donne encore ni début d'activité ni barèmes : aucun départ n'a lieu avant l'âge d'ouverture des droits de la génération, et la durée requise de la rédaction de 2023 s'applique aussi aux pensions d'avant septembre 2023. Dans une population, seuls les droits d'assurés décédés avant cette date en dépendent.
-- **Justification** : étape du jalon J4 bis. Le départ est l'objet de la tâche 3, qui lèvera cette entrée.
-- **Biais attendu** : âges de départ surestimés pour les carrières commencées tôt ; réversions des décès d'avant septembre 2023 un peu sous-estimées pour les générations nées dès septembre 1961.
-- **Tests** : `test_rg_carriere_longue.catala_fr`, `test_fp_liquidation.catala_fr` (cas 11 à 14) ; `tests/legislation/test_carriere_longue.cpp`.
+- **Description** : la simulation donne à la liquidation des départs le début d'activité et les barèmes, durée requise de la rédaction de 2014 comprise. Le module de départ ne les lit pas encore : aucun départ n'a lieu avant l'âge d'ouverture des droits de la génération.
+- **Justification** : étape du jalon J4 bis, levée plus loin dans la tâche 3.
+- **Biais attendu** : âges de départ surestimés pour les carrières commencées tôt.
+- **Tests** : `test_rg_carriere_longue.catala_fr`, `test_fp_liquidation.catala_fr` (cas 11 à 14) ; `tests/legislation/test_carriere_longue.cpp`, `test_faits_carriere_longue.cpp`.
 - **Depuis** : J1, tâche 8 ; règle écrite à la tâche 2 de J4 bis.
 
 ### EAD-006 — Handicap, inaptitude, invalidité

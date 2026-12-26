@@ -562,7 +562,7 @@ private:
                 return false;
             }
             liq.ajouter(carrieres, j, f_.droits.birth[q], effet, f_.droits.publics.cessation(q, effet),
-                        f_.pensions.publique(q) == nullptr ? std::optional{h_.deces(q)} : std::nullopt);
+                        {}, f_.pensions.publique(q) == nullptr ? std::optional{h_.deces(q)} : std::nullopt);
         }
         if (!noter(LegislationCall::ReversionFp, liq.executer(ctx_))) {
             return false;
