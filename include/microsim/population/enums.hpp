@@ -91,6 +91,12 @@ enum class DebutAvant : std::uint8_t {
     Ans21 = 21,
 };
 
+/// Voie d'un départ avant l'âge légal qui dépend de la carrière. L'âge anticipé de la catégorie
+/// active, acquis une fois pour toutes, n'en est pas une.
+enum class DepartAnticipe : std::uint8_t {
+    CarriereLongue = 1,  // L. 351-1-1 CSS, L. 25 bis CPCMR
+};
+
 /// Régimes de retraite. Un filtre est un `switch` exhaustif, ou un test positif sur le
 /// régime voulu ; jamais « pas le régime général, donc l'Agirc-Arrco ».
 enum class Regime : std::uint8_t {

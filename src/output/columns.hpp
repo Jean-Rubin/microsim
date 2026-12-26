@@ -135,6 +135,16 @@ struct Names<DebutAvant> {
     }
 };
 template <>
+struct Names<DepartAnticipe> {
+    static constexpr std::array values{DepartAnticipe::CarriereLongue};
+    static constexpr std::string_view name(DepartAnticipe v) {
+        switch (v) {
+            case DepartAnticipe::CarriereLongue: return "carriere_longue";
+        }
+        return "?";
+    }
+};
+template <>
 struct Names<PensionKind> {
     static constexpr std::array values{PensionKind::DroitPropre, PensionKind::Reversion};
     static constexpr std::string_view name(PensionKind v) {

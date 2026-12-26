@@ -7,6 +7,7 @@
 
 #include "microsim/app/cli.hpp"
 #include "microsim/app/compare.hpp"
+#include "microsim/app/run.hpp"
 #include "microsim/output/parquet.hpp"
 
 #include <catch2/catch_test_macros.hpp>
@@ -30,13 +31,13 @@ using microsim::testing::read_bytes;
 using microsim::testing::TempDir;
 namespace fs = std::filesystem;
 
-/// Petite référence : 20 ménages (fichier sous la seconde en dev), 2020 à 2022.
+/// Petite référence : 200 ménages (fichier sous la seconde en dev), 2020 à 2022.
 /// La réforme (AOD + 12 mois pour les natifs de 1958 et après, à compter du
 /// 1/1/2021) touche les départs de 2021 et 2022 : la paire a des personnes qui
 /// divergent.
 std::string small_reference() {
     return "name = \"ref\"\n"
-           "[run]\nseed = 4242\nhouseholds = 100\nreplications = 2\nlast_year = 2022\n"
+           "[run]\nseed = 4242\nhouseholds = 200\nreplications = 2\nlast_year = 2022\n"
            "[legislation]\nbaremes = \"" MICROSIM_LEGISLATION_DIR "/baremes\"\n"
            "hypotheses_macro = \"" MICROSIM_PARAMS_DIR "/hypotheses_macro.csv\"\n"
            "fonction_publique = \"" MICROSIM_PARAMS_DIR "/fonction_publique.csv\"\n"
@@ -142,6 +143,30 @@ std::int64_t integer(const toml::table& m, std::string_view path) {
 }
 
 }  // namespace
+
+TEST_CASE("compare : un levier sans date vaut dès les départs de T0", "[fast][app][carriere_longue]") {
+    // Deux ans de durée requise de plus, sans date d'effet, ferment des départs pour carrière
+    // longue de T0, que le rejeu a planifiés avec le droit en vigueur. Le scénario réformé les
+    // replanifie avec sa loi avant de simuler. Sinon, leur liquidation serait refusée (droit non
+    // ouvert) et la simulation s'arrêterait.
+    // (Pas d'audit annuel ici : il recalcule avec la loi réformée des pensions que le rejeu a
+    // liquidées avec le droit en vigueur.)
+    const TempDir dir;
+    const auto ref = dir.write("ref.toml", small_reference());
+    const auto reform = dir.write("duree.toml",
+                                  "extends = \"ref.toml\"\nname = \"duree\"\n"
+                                  "[legislation.reforme_rg]\ndecalage_duree_requise = 8\n");
+    const app::RunResult r = compare_ok(ref, reform, dir.path() / "runs", 4);
+    // Des départs de T0 reculent : ils ne coïncident plus avec ceux de la référence.
+    CHECK(integer(r.manifest, "paired[0].diagnostics.at_reference_departure") > 0);
+
+    // Même loi, seule : `run` la replanifie aussi.
+    std::ostringstream o;
+    std::ostringstream e;
+    const app::RunResult seul = app::run(app::RunRequest{reform, {}, dir.path() / "runs", 4}, o, e);
+    INFO(e.str());
+    CHECK(seul.code == app::ExitCode::Ok);
+}
 
 TEST_CASE("compare : 1 et 4 threads donnent les mêmes octets ; manifeste et tables appariées", "[fast][app]") {
     const TempDir dir;

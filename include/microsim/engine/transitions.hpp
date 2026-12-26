@@ -31,6 +31,9 @@
 //      d), l'épisode en cours est clos à d et un épisode Retirement [d, …)
 //      s'ouvre. Décès le jour d ou avant : pas de départ. Aucun tirage : les
 //      événements antérieurs à d ne changent pas (nombres aléatoires communs entre deux législations qui ne diffèrent que par d).
+//      Un départ anticipé (persons::DepartAnticipe) n'a lieu que si la situation projetée tient
+//      jusqu'à d : une transition antérieure l'annule, et la personne reste sur le marché du
+//      travail. Le module de départ la réexamine à la fin de l'année.
 //
 // Les tours n'écrivent rien dans la population : les événements vont dans un
 // journal, appliqué en série à la fin (fermeture de l'épisode ouvert, ajout du
@@ -57,7 +60,7 @@ namespace microsim {
 struct Transitions {
     using access = Access<Reads<persons::Sex, persons::Diploma, persons::BirthDate, episodes::Person,
                                 episodes::Start, episodes::State>,
-                          ReadsLagged<persons::PlannedRetirement>,
+                          ReadsLagged<persons::PlannedRetirement, persons::DepartAnticipe>,
                           Writes<persons::DeathDate, episodes::End>,
                           Appends<Episodes, AlignmentLog>>;
 

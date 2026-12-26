@@ -652,7 +652,8 @@ Population assemble(const std::vector<Batch>& batches, const SyntheticParams& pa
                                             Field<persons::PlannedEffetRg>{std::nullopt},
                                             Field<persons::SearchSince>{std::nullopt},
                                             Field<persons::Versant>{std::nullopt},
-                                            Field<persons::DebutActivite>{std::nullopt});
+                                            Field<persons::DebutActivite>{std::nullopt},
+                                            Field<persons::DepartAnticipe>{std::nullopt});
             }
             next_secondary += b.unit_secondary[j];
         }

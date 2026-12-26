@@ -6,6 +6,11 @@
 // que de la génération, de la date d'effet, de la réforme et, au régime public, de la
 // catégorie.
 //
+// Carrières longues (J4 bis, tâche 3) : l'âge abaissé dépend aussi du début d'activité et de la
+// durée cotisée. Ce lot ne lit que le premier : il suppose quatre trimestres cotisés chaque année
+// depuis la naissance, soit 232 à 58 ans, plus qu'aucune durée requise. L'âge atteint ici est donc
+// nécessaire, pas suffisant ; la liquidation de la vraie carrière tranche.
+//
 // Usages : le module de départ, pour ne préparer la carrière que des personnes qui peuvent
 // liquider ; la RAFP, due à l'âge légal de droit commun (rafp.hpp).
 
@@ -27,6 +32,8 @@ public:
     /// Âge légal, ou âge anticipé si `actifs`, jours de services en catégorie active, y donne
     /// droit (L. 24, I, 1° CPCMR).
     void ajouter_agent(PersonId p, Date naissance, Date effet, Jours actifs);
+    /// Pour la dernière personne ajoutée : son début d'activité peut abaisser son âge.
+    void carriere_longue(Date naissance, Date effet, DebutAvant debut);
 
     /// Au plus un échec par régime et par personne.
     [[nodiscard]] BatchResult executer(const ContexteRg& ctx);
@@ -34,16 +41,27 @@ public:
     [[nodiscard]] std::size_t size() const noexcept { return rang_actif_.size(); }
     [[nodiscard]] PersonId person(std::size_t i) const noexcept { return legal_.person(i); }
     [[nodiscard]] bool atteint(std::size_t i) const noexcept {
-        return legal_.statut(i) == StatutLiquidation::Liquidee ||
-               (rang_actif_[i] != kAucun && anticipe_.statut(rang_actif_[i]) == StatutLiquidation::Liquidee);
+        return atteint_sans_carriere_longue(i) || carriere_longue_seule(i);
+    }
+    /// Seul un départ pour carrière longue est possible à cette date.
+    [[nodiscard]] bool carriere_longue_seule(std::size_t i) const noexcept {
+        return !atteint_sans_carriere_longue(i) && rang_longue_[i] != kAucun &&
+               longue_.statut(rang_longue_[i]) == StatutLiquidation::Liquidee;
     }
 
 private:
     static constexpr std::uint32_t kAucun = 0xFFFF'FFFF;
 
+    [[nodiscard]] bool atteint_sans_carriere_longue(std::size_t i) const noexcept {
+        return legal_.statut(i) == StatutLiquidation::Liquidee ||
+               (rang_actif_[i] != kAucun && anticipe_.statut(rang_actif_[i]) == StatutLiquidation::Liquidee);
+    }
+
     LotLiquidationRg legal_;
     LotLiquidationFp anticipe_;
     std::vector<std::uint32_t> rang_actif_;  ///< dans `anticipe_`
+    LotLiquidationRg longue_;
+    std::vector<std::uint32_t> rang_longue_;  ///< dans `longue_`
 };
 
 }  // namespace microsim::legislation

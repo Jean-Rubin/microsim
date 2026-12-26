@@ -138,6 +138,7 @@ std::string_view invariant_name(InvariantId id) noexcept {
         case InvariantId::PensionCapitalInconsistent: return "PensionCapitalInconsistent";
         case InvariantId::PensionRafpMismatch: return "PensionRafpMismatch";
         case InvariantId::DebutActiviteInconsistent: return "DebutActiviteInconsistent";
+        case InvariantId::DepartAnticipeInconsistent: return "DepartAnticipeInconsistent";
     }
     return {};
 }
@@ -157,6 +158,7 @@ ViolationEntity entity_of(InvariantId id) noexcept {
         case InvariantId::DroitsFpMissingYear:
         case InvariantId::VersantMismatch:
         case InvariantId::DebutActiviteInconsistent:
+        case InvariantId::DepartAnticipeInconsistent:
             return ViolationEntity::Person;
         case InvariantId::UnionPartnerARef:
         case InvariantId::UnionPartnerBRef:
@@ -462,6 +464,8 @@ private:
         }
         const auto planned = pop_.get<persons::PlannedRetirement>();
         const auto effet = pop_.get<persons::PlannedEffetRg>();
+        const auto anticipe = pop_.get<persons::DepartAnticipe>();
+        const auto debut = pop_.get<persons::DebutActivite>();
         const Date next = add_years(as_of_, std::chrono::years{1});
         for (const auto p : pop_.table<Persons>().row_ids()) {
             // Commun aux deux dates : 1er d'un mois de l'année qui vient, à un âge plausible.
@@ -472,6 +476,9 @@ private:
             const std::optional<Date>& parti = departure[p.value()];
             if (planned[p] && (!plausible(*planned[p]) || parti)) {
                 report(InvariantId::PlannedRetirementInvalid, p);
+            }
+            if (anticipe[p] && (!debut[p] || (!parti && !planned[p]))) {
+                report(InvariantId::DepartAnticipeInconsistent, p);
             }
             if (const std::optional<Date> d = effet[p]) {
                 const std::optional<Date> depart = parti ? parti : planned[p];

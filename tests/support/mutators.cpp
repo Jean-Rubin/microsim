@@ -785,6 +785,27 @@ Mutation debut_activite_inconsistent(Population pop) {
     return {std::move(pop), p};
 }
 
+/// Départ pour carrière longue d'une personne qui n'a pas de début d'activité, ou qui n'est ni
+/// partie, ni sur le point de partir.
+Mutation depart_anticipe_inconsistent(Population pop) {
+    std::vector<unsigned char> depart(pop.size<Persons>(), 0);
+    for (const EpisodeId e : pop.table<Episodes>().row_ids()) {
+        if (pop.get<episodes::State>()[e] == EpisodeState::Retirement) {
+            depart[pop.get<episodes::Person>()[e].value()] = 1;
+        }
+    }
+    std::vector<PersonId> impossibles;
+    for (const PersonId p : pop.table<Persons>().row_ids()) {
+        if (!pop.get<persons::DebutActivite>()[p] ||
+            (depart[p.value()] == 0 && !pop.get<persons::PlannedRetirement>()[p])) {
+            impossibles.push_back(p);
+        }
+    }
+    const PersonId p = choose(impossibles);
+    pop.get_mut<persons::DepartAnticipe>()[p] = DepartAnticipe::CarriereLongue;
+    return {std::move(pop), p};
+}
+
 Mutation trimestres_out_of_range(Population pop) {
     const DroitsRgId d = choose(rows_of<DroitsRg>(pop));
     const auto k = static_cast<std::int32_t>(draw(1, 4));
@@ -1308,6 +1329,7 @@ Mutation mutate(InvariantId id, Population pop) {
         case InvariantId::DroitsFpInconsistent: return droits_fp_inconsistent(std::move(pop));
         case InvariantId::VersantMismatch: return versant_mismatch(std::move(pop));
         case InvariantId::DebutActiviteInconsistent: return debut_activite_inconsistent(std::move(pop));
+        case InvariantId::DepartAnticipeInconsistent: return depart_anticipe_inconsistent(std::move(pop));
         case InvariantId::AllocationPersonRef: return break_reference<allocations::Person>(std::move(pop));
         case InvariantId::AllocationInconsistent: return allocation_inconsistent(std::move(pop));
         case InvariantId::AllocationOverlap: return allocation_overlap(std::move(pop));

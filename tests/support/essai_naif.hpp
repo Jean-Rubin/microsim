@@ -39,6 +39,9 @@ namespace microsim::testing {
 ///     services au fil de l'année planifiée. Une sur deux n'y est passée qu'en 2019, mais avait
 ///     déjà fait une année de services en 1985, où est né son premier enfant : il donne huit
 ///     trimestres au régime général, et quatre seulement avec une pension publique.
+///   - Carrières longues : anciens agents actifs revenus à l'emploi privé, 60 ans en 2020 ou en
+///     2023 ; et salariés à qui les 158 trimestres d'avant 2020 et les 4 de l'année planifiée en
+///     donnent 162, un ou deux de moins que la réforme de 2023 n'en demande avec un levier de −6.
 inline Population population_avec_agents(rng::Seed seed, std::uint32_t households) {
     using namespace std::chrono;
     SyntheticParams sp;
@@ -83,6 +86,19 @@ inline Population population_avec_agents(rng::Seed seed, std::uint32_t household
             add_filiation(pop, p, add_person(pop, add_household(pop), jour(1985 + 4 * e, 5, 10)));
         }
     }
+    for (int k = 0; k < 24; ++k) {
+        const auto jour = [](int y, int m, unsigned d) { return sys_days{year{y} / month{static_cast<unsigned>(m)} / day{d}}; };
+        const int naissance = k % 2 == 0 ? 1960 : 1963;
+        const PersonId ancien = add_person(pop, add_household(pop), jour(naissance, 1 + k % 11, 10));
+        add_episode(pop, ancien, jour(naissance == 1960 ? 1977 : 1979, 1, 1), jour(1985, 1, 1),
+                    EpisodeState::EmploymentPrivate, Cents{2'000'000});
+        add_episode(pop, ancien, jour(1985, 1, 1), jour(2005, 1, 1), EpisodeState::EmploymentFpActive, Cents{2'000'000});
+        add_episode(pop, ancien, jour(2005, 1, 1), std::nullopt, EpisodeState::EmploymentPrivate, Cents{2'000'000});
+        // Trois mois de 1980 à 12 400 € par an : deux trimestres.
+        const PersonId salarie = add_person(pop, add_household(pop), jour(1962 + k % 2, 1 + k % 7, 10));
+        add_episode(pop, salarie, jour(1980, 10, 1), jour(1981, 1, 1), EpisodeState::EmploymentPrivate, Cents{1'240'000});
+        add_episode(pop, salarie, jour(1981, 1, 1), std::nullopt, EpisodeState::EmploymentPrivate, Cents{2'000'000});
+    }
     auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, reference_legislation(), DepartureParams{}, seed,
                             rng::Replication{0});
     REQUIRE(r.has_value());
@@ -94,6 +110,7 @@ struct IssueNaive {
     Trimestres decote;
     Trimestres surcote;
     bool publique = false;  ///< essai du régime public
+    bool carriere_longue = false;  ///< ouvert par cette seule voie
 };
 
 /// Essais sur une population figée, qui doit survivre à l'objet.
@@ -113,6 +130,9 @@ public:
                pop_->get<episodes::State>()[eps.back()] != EpisodeState::Retirement &&
                add_years(pop_->get<persons::BirthDate>()[p], age_examen) < first_day_of(annee + std::chrono::years{1});
     }
+    [[nodiscard]] bool en_emploi_prive(PersonId p) const {
+        return pop_->get<episodes::State>()[ep_groups_[p].back()] == EpisodeState::EmploymentPrivate;
+    }
     [[nodiscard]] bool situation_commencee(PersonId p, Date d) const {
         return pop_->get<episodes::Start>()[ep_groups_[p].back()] < d;
     }
@@ -125,9 +145,9 @@ public:
     /// décembre précédent et situation en cours prolongée. Régime public pour qui a 730 jours
     /// de services avant cette date, régime général sinon. Avec `depart` : personne déjà
     /// partie, ou qui part ce jour-là ; rien n'est acquis ensuite, et l'essai est toujours celui
-    /// du régime général.
+    /// du régime général. `depart_anticipe` : ce départ se fait pour carrière longue.
     [[nodiscard]] IssueNaive essayer(const legislation::ContexteRg& ctx, PersonId p, Year annee, int m,
-                                     std::optional<Date> depart = std::nullopt) const {
+                                     std::optional<Date> depart = std::nullopt, bool depart_anticipe = false) const {
         const Date debut = first_day_of(annee);
         const Date d = first_of_month_plus(debut, std::chrono::months{m});
         const EpisodeColumns ep{pop_->get<episodes::Start>(), pop_->get<episodes::End>(),
@@ -164,28 +184,43 @@ public:
                        : IssueNaive{false, Trimestres{0}, Trimestres{0}, publique};
         };
         const Date naissance = pop_->get<persons::BirthDate>()[p];
-        if (droit_public && !depart) {
-            // En emploi privé, pas de demande avant l'âge légal : celui du régime général.
-            if (pop_->get<episodes::State>()[ep_groups_[p].back()] == EpisodeState::EmploymentPrivate) {
-                legislation::LotLiquidationRg age;
-                age.ouvrir(p, naissance, d, {});
-                age.fermer();
-                REQUIRE(age.executer(ctx).has_value());
-                if (age.statut(0) == legislation::StatutLiquidation::DroitNonOuvert) {
-                    return IssueNaive{false, Trimestres{0}, Trimestres{0}, true};
-                }
+        // Régime général, droit ouvert ou non : avec la carrière et le début d'activité, ou sans eux.
+        const auto regime_general = [&](const legislation::FaitsCarriereLongue& longue, bool avec_carriere) {
+            legislation::LotLiquidationRg liq;
+            liq.ouvrir(p, naissance, d, avec_carriere ? carriere.enfants(0) : legislation::MajorationsEnfantsRg{}, longue);
+            if (avec_carriere) {
+                carriere.verser(0, liq);
             }
-            legislation::LotLiquidationFp liq;
-            liq.ajouter(carriere, 0, naissance, d, cessation(p, d));
+            liq.fermer();
             REQUIRE(liq.executer(ctx).has_value());
-            return issue(liq, true);
+            return issue(liq, false);
+        };
+        const bool age_legal = regime_general({}, false).ouvert;
+        const legislation::FaitsCarriereLongue longue = carriere_longue(ctx, p, d, depart);
+        const auto par_carriere_longue = [&](IssueNaive i, bool sans) {
+            i.carriere_longue = i.ouvert && !sans;
+            return i;
+        };
+        if (droit_public && !depart) {
+            const auto regime_public = [&](const legislation::FaitsCarriereLongue& l) {
+                legislation::LotLiquidationFp liq;
+                liq.ajouter(carriere, 0, naissance, d, cessation(p, d), l);
+                REQUIRE(liq.executer(ctx).has_value());
+                return issue(liq, true);
+            };
+            // En emploi privé, pas de demande à l'âge de la catégorie active : l'âge légal, ou une
+            // carrière longue.
+            if (!age_legal && en_emploi_prive(p)) {
+                IssueNaive i = regime_general(longue, true);
+                i.publique = true;
+                return par_carriere_longue(i, false);
+            }
+            return par_carriere_longue(regime_public(longue), regime_public({}).ouvert);
         }
-        legislation::LotLiquidationRg liq;
-        liq.ouvrir(p, naissance, d, carriere.enfants(0));
-        carriere.verser(0, liq);
-        liq.fermer();
-        REQUIRE(liq.executer(ctx).has_value());
-        return issue(liq, false);
+        // Après le départ : une carrière longue l'année même du départ n'ouvre l'effet que si le
+        // départ s'est fait ainsi.
+        const bool admise = !depart || *depart < debut || depart_anticipe;
+        return par_carriere_longue(regime_general(admise ? longue : legislation::FaitsCarriereLongue{}, true), age_legal);
     }
 
     /// Jours de services publics avant `fin`, dans l'année `annee`, lignes de droits comprises.
@@ -196,6 +231,39 @@ public:
             jours += pop_->get<droits_fp::JoursSedentaires>()[r] + pop_->get<droits_fp::JoursActifs>()[r];
         }
         return jours;
+    }
+
+    /// Début d'activité, et trimestres de 2023 comme pour un effet au 1er août : clause de
+    /// sauvegarde des nés du 1/9/1961 au 31/12/1963, effet depuis le 1/9/2023.
+    [[nodiscard]] legislation::FaitsCarriereLongue carriere_longue(const legislation::ContexteRg& ctx, PersonId p,
+                                                                   Date d, std::optional<Date> depart) const {
+        using namespace std::chrono;
+        legislation::FaitsCarriereLongue f{pop_->get<persons::DebutActivite>()[p], std::nullopt};
+        const Date naissance = pop_->get<persons::BirthDate>()[p];
+        if (!f.debut || d < sys_days{2023y / 9 / 1} || naissance < sys_days{1961y / 9 / 1} ||
+            naissance > sys_days{1963y / 12 / 31}) {
+            return f;
+        }
+        const EpisodeColumns ep{pop_->get<episodes::Start>(), pop_->get<episodes::End>(),
+                                pop_->get<episodes::State>(), pop_->get<episodes::Wage>()};
+        const auto jusqu_a = [&](Date fin) {
+            const Date debut = sys_days{2023y / 1 / 1};
+            return bilan(ep, ep_groups_[p], Fenetre{debut, std::max(debut, std::min(fin, depart.value_or(fin)))});
+        };
+        legislation::LotAcquisitionRg acq;
+        acq.commencer(ctx, 2023y);
+        acq.ajouter(p, jusqu_a(sys_days{2023y / 7 / 1}));
+        REQUIRE(acq.executer(ctx).has_value());
+        f.annee_2023 = legislation::TrimestresAnnee{acq.trimestres_cotises(0), acq.trimestres_assimiles(0)};
+        if (const BilanAnnuel b = jusqu_a(sys_days{2023y / 8 / 1}); legislation::acquiert_fonction_publique(b)) {
+            legislation::LotAcquisitionFp lot;
+            lot.commencer(ctx, 2023y);
+            lot.ajouter(p, VersantFp::Etat, b);
+            REQUIRE(lot.executer(ctx).has_value());
+            // Rétablis au régime général ou non, les services s'ajoutent, dans la limite de quatre.
+            f.annee_2023->cotises += lot.services(0).trimestres;
+        }
+        return f;
     }
 
 private:

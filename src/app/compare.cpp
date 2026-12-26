@@ -204,6 +204,7 @@ RunResult compare(const CompareRequest& request, std::ostream& out, std::ostream
         const output::RunKeys keys_reform{s_reform.name, r, dictionary};
         Population pop_ref = *initial;
         Population pop_reform = std::move(*initial);
+        replanifier_t0(pop_reform, s_reform, p_reform, rep);
         output::PensionCumul cumul_ref{p_ref.simulated->indices()};
         output::PensionCumul cumul_reform{p_reform.simulated->indices()};
         output::YearlyTables yearly_ref{keys_ref, pensions_annual};

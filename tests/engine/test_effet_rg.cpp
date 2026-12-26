@@ -390,7 +390,7 @@ std::optional<Date> effet_naif(const Population& pop, const EssaiNaif& naif, con
     }
     for (int m = 0; m < 12; ++m) {
         const Date d = first_of_month_plus(first_day_of(annee), months{m});
-        const IssueNaive i = naif.essayer(ctx, p, annee, m, depart);
+        const IssueNaive i = naif.essayer(ctx, p, annee, m, depart, pop.get<persons::DepartAnticipe>()[p].has_value());
         if (d >= depart && i.ouvert && i.decote == Trimestres{0}) {
             return d;
         }
@@ -402,12 +402,15 @@ std::optional<Date> effet_naif(const Population& pop, const EssaiNaif& naif, con
 
 TEST_CASE("effet RG : la planification égale un balayage complet des 12 mois", "[fast][engine][effet_rg][omp]") {
     // Propriété P après le départ (departure.hpp) : seul décembre est essayé pour tous.
-    // Mêmes années et même réforme que pour le départ (test_departure.cpp).
+    // Mêmes années et mêmes réformes que pour le départ (test_departure.cpp).
     legislation::ReformeRg aod;
     aod.decalage_age_ouverture_droits = months{12};
     aod.decalage_aod_nes_a_partir_du = ymd(1965, 1, 1);
     aod.decalage_aod_effet_a_partir_du = ymd(2028, 1, 1);
     const TestLegislation reforme{aod};
+    legislation::ReformeRg duree;
+    duree.decalage_duree_requise = Trimestres{-6};
+    const TestLegislation duree_abaissee{duree};
     const legislation::ContexteRg& reference = reference_legislation();
     const Population initial = population_avec_agents(kSeed, 300);
 
@@ -416,8 +419,11 @@ TEST_CASE("effet RG : la planification égale un balayage complet des 12 mois", 
     std::size_t en_attente = 0;
     std::size_t agents_seuls = 0;
     std::size_t sans_droit = 0;
+    std::size_t longues = 0;   // effet ouvert par la seule carrière longue
+    std::size_t retenues = 0;  // de même, mais l'année d'un départ qui n'est pas anticipé : refusé
     const std::vector<std::pair<const legislation::ContexteRg*, Year>> runs{
-        {&reference, 2020y}, {&reference, 2026y}, {&reforme.context(), 2027y}, {&reforme.context(), 2028y}};
+        {&reference, 2020y}, {&reference, 2023y}, {&duree_abaissee.context(), 2023y}, {&reference, 2026y},
+        {&reference, 2027y}, {&reforme.context(), 2027y}, {&reforme.context(), 2028y}};
     for (const auto& [ctx, annee] : runs) {
         Dissociee x = dissocier(initial, annee);
         const auto planned = std::vector(x.pop.get<persons::PlannedRetirement>().begin(),
@@ -438,6 +444,16 @@ TEST_CASE("effet RG : la planification égale un balayage complet des 12 mois", 
             CHECK(effet == effet_naif(x.pop, naif, *ctx, p, annee, *depart, publique));
             agents_seuls += publique && !affilie_au_rg(x.pop, p) ? 1U : 0U;
             sans_droit += !publique && naif.services(p, annee, *depart) > Jours{0} ? 1U : 0U;
+            const bool anticipe = x.pop.get<persons::DepartAnticipe>()[p].has_value();
+            const auto par_carriere_longue = [&](Date d, bool admis) {
+                const int m = static_cast<int>(static_cast<unsigned>(year_month_day{d}.month())) - 1;
+                return naif.essayer(*ctx, p, annee, m, *depart, admis).carriere_longue;
+            };
+            longues += publique && effet && par_carriere_longue(*effet, anticipe) ? 1U : 0U;
+            retenues += publique && !effet && *depart >= first_day_of(annee) && !anticipe &&
+                                par_carriere_longue(first_of_month_plus(first_day_of(annee), months{11}), true)
+                            ? 1U
+                            : 0U;
             CHECK((!effet || *effet >= *depart));
             au_depart += effet == depart ? 1U : 0U;
             plus_tard += effet && *effet > *depart ? 1U : 0U;
@@ -445,7 +461,10 @@ TEST_CASE("effet RG : la planification égale un balayage complet des 12 mois", 
         }
     }
     INFO(au_depart << " au départ, " << plus_tard << " plus tard, " << en_attente << " en attente, "
-                   << agents_seuls << " sans affiliation, " << sans_droit << " à services rétablis");
+                   << agents_seuls << " sans affiliation, " << sans_droit << " à services rétablis, "
+                   << longues << " pour carrière longue, " << retenues << " retenues l'année du départ");
+    CHECK(longues > 0);
+    CHECK(retenues > 0);
     CHECK(au_depart > 0);
     CHECK(plus_tard > 0);
     CHECK(en_attente > 0);
@@ -530,10 +549,12 @@ TEST_CASE("effet RG : l'audit signale un effet oublié ou une pension différée
     }
     SECTION("oublié : le taux plein ne tient qu'aux services publics") {
         // Née le 15/6/1960, active. Privé : 54 trimestres. Public : 118. Avec 172 trimestres sur
-        // 167, taux plein à 62 ans ; avec 54, il faudrait attendre 67 ans.
+        // 167, taux plein à 62 ans ; avec 54, il faudrait attendre 67 ans. Trois années de chômage :
+        // 164 trimestres cotisés ou réputés tels, pas de carrière longue.
         Population initiale{2020y};
         const PersonId p = add_person(initiale, add_household(initiale), ymd(1960, 6, 15));
-        add_episode(initiale, p, ymd(1976, 7, 1), ymd(1990, 1, 1), EpisodeState::EmploymentPrivate, Cents{2'000'000});
+        add_episode(initiale, p, ymd(1976, 7, 1), ymd(1987, 1, 1), EpisodeState::EmploymentPrivate, Cents{2'000'000});
+        add_episode(initiale, p, ymd(1987, 1, 1), ymd(1990, 1, 1), EpisodeState::UnemploymentCompensated, Cents{0});
         add_episode(initiale, p, ymd(1990, 1, 1), ymd(2019, 7, 1), EpisodeState::EmploymentFpActive, Cents{2'400'000});
         add_episode(initiale, p, ymd(2019, 7, 1), std::nullopt, EpisodeState::Retirement, Cents{0});
         Population pop = rejouer(std::move(initiale));

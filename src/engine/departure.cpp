@@ -5,6 +5,7 @@
 #include "microsim/engine/draws.hpp"
 #include "microsim/engine/hazard.hpp"
 #include "microsim/legislation/carriere_effective.hpp"
+#include "microsim/legislation/carriere_longue.hpp"
 #include "microsim/legislation/fonction_publique.hpp"
 #include "microsim/legislation/ouverture.hpp"
 #include "microsim/legislation/pension_publique.hpp"
@@ -35,6 +36,7 @@ struct Issue {
     Trimestres decote;
     Trimestres surcote;
     bool publique = false;  ///< assez de services pour une pension publique
+    bool carriere_longue = false;  ///< seul l'âge abaissé des carrières longues est atteint
 
     [[nodiscard]] bool taux_plein() const noexcept { return ouvert && decote == Trimestres{0}; }
 };
@@ -140,6 +142,7 @@ public:
           debut_{first_day_of(annee_)},
           n_{v.read<persons::BirthDate>().size()},
           birth_{v.read<persons::BirthDate>()},
+          anticipe_{v.read<persons::DepartAnticipe>()},
           ep_{v.read<episodes::Start>(), v.read<episodes::End>(), v.read<episodes::State>(), v.read<episodes::Wage>()},
           ep_groups_{GroupIndex<PersonId, EpisodeId>::from_keys(v.read<episodes::Person>(), n_)},
           dr_{v.read<droits_rg::Year>(), v.read<droits_rg::SalairePorteAuCompte>(),
@@ -158,12 +161,22 @@ public:
                                     v.read<filiations::Upbringing>()}},
           echec_(n_, 0),
           issue_(n_),
+          longues_{birth_, v.read<persons::DebutActivite>(), dr_, dr_groups_, familles_, services_},
           carrieres_{familles_, dr_} {}
     Essais(const Essais&) = delete;  // carrieres_ désigne familles_, services_ les index
     Essais& operator=(const Essais&) = delete;
 
     /// Met en lice `ps`, à la place des personnes qui restaient.
-    void mettre_en_lice(std::vector<PersonId> ps) { restants_ = std::move(ps); }
+    void mettre_en_lice(std::vector<PersonId> ps) {
+        restants_ = std::move(ps);
+        // Trimestres de 2023 avant la réforme : les mêmes pour tous les essais de l'année.
+        std::vector<DemandeCarriereLongue> demandes;
+        demandes.reserve(restants_.size());
+        for (const PersonId p : restants_) {
+            demandes.push_back({.person = p, .effet = mois(11), .depart = situations_->depart[p.value()]});
+        }
+        journaliser(longues_.compter_2023(*ctx_, demandes), *this);
+    }
 
     /// Premier jour du mois m (0 à 11) de l'année planifiée.
     [[nodiscard]] Date mois(int m) const noexcept { return first_of_month_plus(debut_, std::chrono::months{m}); }
@@ -183,6 +196,15 @@ public:
     /// ouvre un épisode au 1er janvier : partir ce jour-là le laisserait vide.
     [[nodiscard]] bool situation_commencee(PersonId p, Date d) const noexcept {
         return ep_.start[ep_groups_[p].back()] < d;
+    }
+
+    /// La réforme du 1er septembre 2023 peut refermer le droit pour carrière longue de p dans
+    /// l'année planifiée, si un levier abaisse la durée requise : la clause de sauvegarde l'ignore.
+    /// Décembre n'écarte donc pas p.
+    [[nodiscard]] bool reforme_de_2023(PersonId p) const noexcept {
+        using namespace std::chrono_literals;
+        return annee_ == 2023y && longues_[p].debut && birth_[p] >= Date{std::chrono::sys_days{1961y / 9 / 1}} &&
+               birth_[p] <= Date{std::chrono::sys_days{1963y / 12 / 31}};
     }
 
     /// Droit à une pension publique des restants, avec leurs services avant la date que donne
@@ -272,12 +294,18 @@ public:
             if (echec_[p.value()] != 0) {
                 continue;
             }
+            const FaitsCarriereLongue longue = carriere_longue_admise(p, essai) ? longues_[p] : FaitsCarriereLongue{};
             if (essai == Essai::Depart && carrieres_.sort_des_services(i) == SortDesServices::PensionPublique) {
                 issue_[p.value()].publique = true;
-                liq_fp_.ajouter(carrieres_, i, birth_[p], d, services_.cessation(p, d));
-                continue;
+                // L'ancien agent actif en emploi privé peut partir pour carrière longue, pas à l'âge
+                // de sa catégorie : le régime général, qui l'ignore, répond pour lui. La condition
+                // de carrière longue est la même dans les deux régimes, et donne le taux plein.
+                if (!issue_[p.value()].carriere_longue || !en_emploi_prive(p)) {
+                    liq_fp_.ajouter(carrieres_, i, birth_[p], d, services_.cessation(p, d), longue);
+                    continue;
+                }
             }
-            liq_.ouvrir(p, birth_[p], d, carrieres_.enfants(i));
+            liq_.ouvrir(p, birth_[p], d, carrieres_.enfants(i), longue);
             carrieres_.verser(i, liq_);
             liq_.fermer();
         }
@@ -288,7 +316,9 @@ public:
                 const PersonId p = lot.person(i);
                 if (echec_[p.value()] == 0 && lot.statut(i) == StatutLiquidation::Liquidee) {
                     Issue& x = issue_[p.value()];
-                    x = Issue{true, lot.trimestres_decote(i), lot.trimestres_surcote(i), x.publique};
+                    x.ouvert = true;
+                    x.decote = lot.trimestres_decote(i);
+                    x.surcote = lot.trimestres_surcote(i);
                 }
             }
         };
@@ -302,6 +332,14 @@ public:
 
 private:
     static constexpr std::size_t kNone = std::numeric_limits<std::size_t>::max();
+
+    /// Un effet au régime général postérieur au départ ne s'ouvre pas pour carrière longue l'année
+    /// du départ, sauf si le départ lui-même se fait ainsi : la carrière de cette année-là est
+    /// projetée, et la transition qui fermerait le droit n'annulerait pas le départ (departure.hpp).
+    [[nodiscard]] bool carriere_longue_admise(PersonId p, Essai essai) const noexcept {
+        const std::optional<Date>& depart = situations_->depart[p.value()];
+        return essai == Essai::Depart || (depart && *depart < debut_) || anticipe_[p].has_value();
+    }
 
     /// Situation en cours : un emploi privé.
     [[nodiscard]] bool en_emploi_prive(PersonId p) const noexcept {
@@ -325,12 +363,16 @@ private:
             } else {
                 ouverture_.ajouter(p, birth_[p], d);
             }
+            if (const std::optional<DebutAvant> debut = longues_[p].debut; debut && carriere_longue_admise(p, essai)) {
+                ouverture_.carriere_longue(birth_[p], d, *debut);
+            }
         }
         journaliser(ouverture_.executer(*ctx_), ouverture_);
         essayes_.clear();
         for (std::size_t i = 0; i < restants_.size(); ++i) {
             if (echec_[restants_[i].value()] == 0 && ouverture_.atteint(i)) {
                 essayes_.push_back(restants_[i]);
+                issue_[restants_[i].value()].carriere_longue = ouverture_.carriere_longue_seule(i);
             }
         }
     }
@@ -373,6 +415,7 @@ private:
     Date debut_;
     std::size_t n_;
     ColumnView<const Date, PersonId> birth_;
+    ColumnView<const std::optional<DepartAnticipe>, PersonId> anticipe_;
     EpisodeColumns ep_;
     GroupIndex<PersonId, EpisodeId> ep_groups_;
     std::vector<PersonId> restants_;
@@ -389,6 +432,7 @@ private:
     LotOuverture ouverture_;
     LotAcquisitionRg acq_;
     LotAcquisitionFp services_projetes_;
+    CarrieresLongues longues_;
     LotCarrieresRg carrieres_;
     LotLiquidationRg liq_;
     LotLiquidationFp liq_fp_;
@@ -401,8 +445,12 @@ public:
     Planification(V v, const DepartureParams& params, const ContexteRg& ctx, const YearContext& yctx)
         : v_{v}, annee_{yctx.year + std::chrono::years{1}}, situations_{situations(v)} {
         auto planned = v.write<persons::PlannedRetirement>();
+        auto anticipe = v.write<persons::DepartAnticipe>();
         for (const PersonId p : v.rows<Persons>()) {
             planned[p] = std::nullopt;
+            if (!situations_.depart[p.value()]) {  // un départ annulé, ou devancé par le décès
+                anticipe[p] = std::nullopt;
+            }
         }
         std::vector<PersonId> ps = candidats(v, situations_, params, annee_);
         std::vector<PersonId> tous = sans_pension_rg(v, situations_, annee_);
@@ -415,6 +463,14 @@ public:
 
     /// Candidats au départ.
     [[nodiscard]] Essais& essais() noexcept { return *essais_; }
+
+    /// Départ de p à la date d, dont l'essai a donné `i`.
+    void planifier(PersonId p, Date d, const Issue& i) {
+        v_.write<persons::PlannedRetirement>()[p] = d;
+        if (i.carriere_longue) {
+            v_.write<persons::DepartAnticipe>()[p] = DepartAnticipe::CarriereLongue;
+        }
+    }
 
     /// Une fois tous les départs planifiés. Après cet appel, essais() n'a plus de sens.
     void planifier_effets() {
@@ -466,7 +522,17 @@ public:
         essais.mettre_en_lice(std::move(en_attente));
         const Date december = essais.mois(11);
         essais.essayer(december, Essai::RegimeGeneral);
-        essais.retirer_si([&](PersonId p) { return !essais.issue(p).taux_plein(); });
+        std::vector<PersonId> sans_decembre;
+        essais.retirer_si([&](PersonId p) {
+            if (essais.issue(p).taux_plein()) {
+                return false;
+            }
+            if (essais.reforme_de_2023(p)) {
+                sans_decembre.push_back(p);
+                return false;
+            }
+            return true;
+        });
         for (int m = 0; m < 11 && !essais.restants().empty(); ++m) {
             const Date d = essais.mois(m);
             essais.essayer(d, Essai::RegimeGeneral);
@@ -479,7 +545,9 @@ public:
             });
         }
         for (const PersonId p : essais.restants()) {
-            effet[p] = december;
+            if (std::ranges::find(sans_decembre, p) == sans_decembre.end()) {
+                effet[p] = december;
+            }
         }
     }
 
@@ -492,7 +560,8 @@ private:
 
 /// Essai de décembre d'un module de départ, qui écarte ceux que `convient` refuse (propriétés
 /// P et O). Restent aussi ceux qui atteignent dans l'année la durée de services d'une pension
-/// publique : avant, leur essai était celui d'un autre régime, et décembre n'en dit rien.
+/// publique : avant, leur essai était celui d'un autre régime, et décembre n'en dit rien ; et ceux
+/// que désigne Essais::reforme_de_2023.
 /// En sortie, l'issue de décembre de chaque restant, indexée par personne.
 template <class Convient>
 std::vector<Issue> essayer_decembre(Essais& essais, std::size_t personnes, Convient&& convient) {
@@ -503,7 +572,7 @@ std::vector<Issue> essayer_decembre(Essais& essais, std::size_t personnes, Convi
     for (const PersonId p : essais.restants()) {
         const Issue& i = essais.issue(p);
         decembre[p.value()] = i;
-        if (convient(i)) {
+        if (convient(i) || essais.reforme_de_2023(p)) {
             retenus.push_back(p);
         } else if (i.publique) {
             refuses.push_back(p);
@@ -536,7 +605,6 @@ void planifier_effets_rg(View<DepartureAccess> v, const YearContext& yctx, const
 void TauxPlein::run(View<access> v, const YearContext& yctx) const noexcept {
     Planification planification{v, *params_, *ctx_, yctx};
     Essais& essais = planification.essais();
-    auto planned = v.write<persons::PlannedRetirement>();
 
     // 1. Décembre : qui n'y a pas le taux plein ne part pas cette année (propriété P).
     const std::vector<Issue> decembre = essayer_decembre(essais, v.read<persons::BirthDate>().size(),
@@ -550,13 +618,13 @@ void TauxPlein::run(View<access> v, const YearContext& yctx) const noexcept {
             if (!essais.issue(p).taux_plein() || !essais.situation_commencee(p, d)) {
                 return false;
             }
-            planned[p] = d;
+            planification.planifier(p, d, essais.issue(p));
             return true;
         });
     }
     for (const PersonId p : essais.restants()) {
         if (decembre[p.value()].taux_plein()) {
-            planned[p] = essais.mois(11);
+            planification.planifier(p, essais.mois(11), decembre[p.value()]);
         }
     }
     planification.planifier_effets();
@@ -565,7 +633,6 @@ void TauxPlein::run(View<access> v, const YearContext& yctx) const noexcept {
 void HasardCale::run(View<access> v, const YearContext& yctx) const noexcept {
     Planification planification{v, *params_, *ctx_, yctx};
     Essais& essais = planification.essais();
-    auto planned = v.write<persons::PlannedRetirement>();
     const auto birth = v.read<persons::BirthDate>();
 
     // 1. Décembre : qui n'a pas le droit ouvert ne part pas cette année (propriété O).
@@ -592,7 +659,7 @@ void HasardCale::run(View<access> v, const YearContext& yctx) const noexcept {
         if (!horloges[horloge_de[p.value()]].advance(risque)) {
             return false;
         }
-        planned[p] = d;
+        planification.planifier(p, d, i);
         return true;
     };
     for (int m = 0; m < 11 && !essais.restants().empty(); ++m) {

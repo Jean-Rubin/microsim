@@ -24,6 +24,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **EAD-017** (trimestres de l'année de la date d'effet), levée à la tâche 7 de J2 : le compte est arrêté au trimestre civil qui précède la date d'effet, comme le prévoit R. 351-1.
 - **EAD-003** (minimum contributif absent), levée à la tâche 7 de J3 : le complément est calculé à la liquidation (`Rg_minimum`). Ce qui reste simplifié est dans EAD-033.
 - **EAD-012** (durée tous régimes égale à la durée au régime général), levée à la tâche 6 de J4 : la durée tous régimes compte les services publics. Ce qui reste simplifié entre les deux régimes est dans EAD-040.
+- **EAD-005** (retraite anticipée pour carrière longue absente), levée à la tâche 3 de J4 bis : les deux régimes appliquent la règle (`DepartAnticipe`), et les modules de départ la lisent. Ce qui reste simplifié est dans EAD-055 à EAD-057.
 
 ## Entrées
 
@@ -56,16 +57,6 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Biais attendu** : durée d'assurance un peu sous-estimée pour les parents d'un enfant handicapé et après un congé parental.
 - **Tests** : aucun (dispositifs absents).
 - **Depuis** : J1, tâche 8 ; réécrite aux tâches 6 et 7 de J2.
-
-### EAD-005 — Retraite anticipée pour carrière longue
-
-- **Référence** : CSS, art. L. 351-1-1 et D. 351-1-1 à D. 351-1-3 ; CPCMR, art. L. 25 bis et D. 16-1 à D. 16-3.
-- **Traitement** : simplification documentée.
-- **Description** : la simulation donne à la liquidation des départs le début d'activité et les barèmes, durée requise de la rédaction de 2014 comprise. Le module de départ ne les lit pas encore : aucun départ n'a lieu avant l'âge d'ouverture des droits de la génération.
-- **Justification** : étape du jalon J4 bis, levée plus loin dans la tâche 3.
-- **Biais attendu** : âges de départ surestimés pour les carrières commencées tôt.
-- **Tests** : `test_rg_carriere_longue.catala_fr`, `test_fp_liquidation.catala_fr` (cas 11 à 14) ; `tests/legislation/test_carriere_longue.cpp`, `test_faits_carriere_longue.cpp`.
-- **Depuis** : J1, tâche 8 ; règle écrite à la tâche 2 de J4 bis.
 
 ### EAD-006 — Handicap, inaptitude, invalidité
 
@@ -178,7 +169,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   - âges, durées et coefficients de la RAFP : dernières valeurs publiées, constantes. En euros de 2020, le point RAFP coûte 1,26655 € et rapporte 0,04921 € par an, de 2005 à 2020 compris : les points acquis avant 2020 n'ont pas l'historique réel des valeurs (1,00 € et 0,040 € en 2005) ;
   - parts des versants et des primes : celles de 2024, constantes ;
   - point d'indice : non projeté, le traitement du modèle suit le salaire moyen.
-- **Barèmes de J4 bis** (convention fixée au J4 bis, tâche 1 ; chargés, pas encore lus par la simulation). Valeurs et sources : [sources-J4bis.md](sources-J4bis.md), § 7.
+- **Barèmes de J4 bis** (convention fixée au J4 bis, tâche 1 ; la simulation lit ceux des carrières longues depuis la tâche 3, pas encore les deux autres). Valeurs et sources : [sources-J4bis.md](sources-J4bis.md), § 7.
   - seuil de revenu du cumul : 7 000 € en 2027, puis × I_w(t) / I_w(2027), sans arrondis enchaînés. Le droit le fait suivre le PASS, arrondi chaque année ;
   - âges de carrière longue, durées, quotités et taux : dernières valeurs publiées, constantes ;
   - plafonds exprimés en part du SMIC ou du PASS : calculés sur ceux du modèle.
@@ -396,13 +387,13 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Description** :
   - **durées** : depuis la tâche 8 de J4, la durée tous régimes remplace la durée requise au dénominateur quand elle la dépasse et que la durée au régime général ne l'atteint pas. Les textes ne donnent le dénominateur que du montant simple : le modèle le garde pour le supplément des périodes cotisées, et limite la durée cotisée à ce dénominateur ;
   - **périodes cotisées** : le seuil de 120 trimestres se lit dans tous les régimes de base. Tous les trimestres de services publics comptent comme cotisés. Les trimestres de parent au foyer et d'aidant sont absents ;
-  - **révision** : le complément est fixé à la date d'effet de la pension du régime général, puis revalorisé avec elle. Le droit le révise si une autre pension personnelle change (R. 173-8). Dans le modèle, aucune ne prend effet plus tard : la pension publique commence au départ, la RAFP à l'âge légal. Seules leurs revalorisations diffèrent ensuite, comme celle de l'Agirc-Arrco, et elles ne donnent lieu à aucune révision ;
+  - **révision** : le complément est fixé à la date d'effet de la pension du régime général, puis revalorisé avec elle. Le droit le révise si une autre pension personnelle change (R. 173-8). Dans le modèle, seule la RAFP peut prendre effet plus tard : elle attend l'âge légal, alors qu'une carrière longue ouvre le régime général avant (J4 bis, tâche 3). Sa rente ne compte pas dans le plafond et ne réduit pas le complément ensuite. La pension publique, elle, commence au départ. Pour le reste, seules leurs revalorisations diffèrent, comme celle de l'Agirc-Arrco, et elles ne donnent lieu à aucune révision ;
   - **pension publique dans le plafond** : elle compte sans sa surcote, au prorata de la base et de la surcote quand il y a une majoration pour enfants. Portée au minimum garanti, elle compte en entier. Quand la surcote seule la place au-dessus de ce minimum, elle compte pour sa base, qui peut être un peu plus basse que lui ;
   - **RAFP** : la rente compte, le capital non. Aucun texte lu ne le dit en ces termes : la rente est la pension mensuelle d'un régime obligatoire, le capital n'en est pas une ;
   - **plafond** : celui du 1er janvier de l'année, alors que le droit le relève aussi en cours d'année avec le SMIC (EAD-015) ;
   - **montants d'avant 2023** : le relèvement de septembre 2023 s'applique à toutes les pensions, même anciennes (EAD-001 et EAD-015). Le minimum est servi d'office : toutes les pensions sont supposées demandées.
 - **Justification** : la population ne connaît ni parents au foyer ni aidants. Le moteur change les barèmes une fois par an.
-- **Biais attendu** : complément un peu sous-estimé après une hausse du plafond en cours d'année, et pour les parents au foyer ou les aidants proches de 120 trimestres ; surestimé pour les pensions prises avant septembre 2023. Polypensionnés : le minimum garanti trop fréquent (EAD-050) remplit leur plafond, donc réduit leur complément.
+- **Biais attendu** : complément un peu sous-estimé après une hausse du plafond en cours d'année, et pour les parents au foyer ou les aidants proches de 120 trimestres ; surestimé pour les pensions prises avant septembre 2023, et, de la rente RAFP au plus, après un départ pour carrière longue. Polypensionnés : le minimum garanti trop fréquent (EAD-050) remplit leur plafond, donc réduit leur complément.
 - **Tests** : `legislation/regime_general/tests/test_rg_minimum.catala_fr` (cas 1 à 17, dont un polypensionné écrêté par sa pension publique) ; `tests/legislation/test_minimum_rg.cpp`, dont deux carrières simulées ; audit par recalcul ; invariant `PensionMinimumInconsistent`.
 - **Depuis** : J3, tâche 7.
 
@@ -491,7 +482,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Traitement** : hypothèse de comportement.
 - **Description** : le droit fixe la date d'effet d'une pension d'après la demande. Le modèle n'a pas de demandes ; il suppose :
   - **au départ** : la pension d'un régime public de base est demandée aussitôt, et prend effet ce jour-là ;
-  - **régime général et Agirc-Arrco** : sans pension publique, effet au départ. Avec une pension publique, premier jour du mois où la personne a le taux plein au régime général, au départ ou après, au plus tard à 67 ans. Personne ne choisit de liquider plus tôt avec une décote, ni plus tard. L'année du départ, la date est planifiée sur une carrière en partie projetée : si les faits la démentent, la liquidation applique la décote exacte ;
+  - **régime général et Agirc-Arrco** : sans pension publique, effet au départ. Avec une pension publique, premier jour du mois où la personne a le taux plein au régime général, au départ ou après, par carrière longue s'il le faut (EAD-056), au plus tard à 67 ans. Personne ne choisit de liquider plus tôt avec une décote, ni plus tard. L'année du départ, la date est planifiée sur une carrière en partie projetée : si les faits la démentent, la liquidation applique la décote exacte ;
   - **retraite absorbante** : entre le départ et cet effet, aucune reprise d'emploi, donc aucun droit nouveau, ni au régime général ni ailleurs ;
   - **ASPA** : entre les deux dates, une personne de 65 ans ou plus peut recevoir l'allocation sans avoir demandé sa pension du régime général. En droit, elle devrait la demander, avec sa décote ;
   - **horizon** : une pension dont l'effet dépasse la dernière année simulée n'apparaît dans aucune sortie ;
@@ -555,7 +546,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Référence** : CPCMR, art. L. 4, L. 24 et L. 25 ; décret CNRACL, art. 25 ([sources-J4.md](sources-J4.md), § 2). Aucun texte n'oblige à demander une pension dès l'ouverture du droit.
 - **Traitement** : hypothèse de comportement.
 - **Description** : dès deux ans de services publics à la date essayée, les modules de départ lisent l'âge d'ouverture et le taux de la pension publique seule. Le régime général suit, à sa propre date (EAD-039). Conséquences :
-  - **ancien actif passé au privé** (J4 bis, tâche 3) : avec dix-sept ans de services actifs, le droit public s'ouvre avant l'âge légal, quel que soit l'emploi occupé ensuite. Tant que la situation en cours, à la fin de l'année précédente, est un emploi privé, il ne demande rien avant l'âge légal de droit commun. En droit, il peut toucher sa pension publique et garder son emploi privé ; à partir de 2027, elle serait réduite de tout son salaire avant l'âge légal. Un départ déjà planifié n'est pas remis en cause par un emploi privé trouvé entre-temps ;
+  - **ancien actif passé au privé** (J4 bis, tâche 3) : avec dix-sept ans de services actifs, le droit public s'ouvre avant l'âge légal, quel que soit l'emploi occupé ensuite. Tant que la situation en cours, à la fin de l'année précédente, est un emploi privé, il ne demande rien avant l'âge légal de droit commun, sauf s'il peut partir pour carrière longue. En droit, il peut toucher sa pension publique et garder son emploi privé ; à partir de 2027, elle serait réduite de tout son salaire avant l'âge légal. Un départ déjà planifié n'est pas remis en cause par un emploi privé trouvé entre-temps ;
   - **projection de l'année du départ** : les jours de services projetés comptent comme sédentaires pour les dix-sept ans. Un actif qui les atteint en cours d'année part donc au plus tôt en janvier de l'année suivante.
 - **Justification** : une seule règle pour tous les modules, sans arbitrage entre régimes. Le report est une hypothèse de comportement du plan de J4 bis ; il ne porte pas sur les agents sans emploi, qui n'ont pas de salaire à perdre.
 - **Mesure** (10⁵ personnes, 2020-2070, droit en vigueur, avant l'ouverture des carrières longues) : avec `TauxPlein`, 3 928 départs sur 45 814 ont dix-sept ans de services actifs. Parmi eux, 907 partent d'un emploi privé, à 63,5 ans en moyenne, dont 52 avant l'âge légal (emploi privé pris l'année du départ). Avant ce report : 1 069, à 61,5 ans, dont 1 068 avant l'âge légal. `HasardCale` : 897, à 63,8 ans, dont 65 avant l'âge légal. Population synthétique, non calée.
@@ -702,3 +693,26 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Biais attendu** : départ de deux trimestres au plus trop tardif pour une polypensionnée à qui chacun des deux régimes accorde des trimestres pour enfants. Rare : la coordination donne chaque enfant à un seul régime (EAD-040).
 - **Tests** : `test_rg_carriere_longue.catala_fr` et `tests/legislation/test_carriere_longue.cpp` (cas C3).
 - **Depuis** : J4 bis, tâche 2.
+
+### EAD-056 — Départ pour carrière longue : date fixée un an d'avance
+
+- **Référence** : CSS, art. L. 351-1-1, D. 351-1-1 à D. 351-1-3 ; CPCMR, art. L. 25 bis et D. 16-1 à D. 16-3 ([sources-J4bis.md](sources-J4bis.md), § 2).
+- **Traitement** : simplification documentée.
+- **Description** : en droit, l'assuré demande sa pension quand il remplit les conditions. Le modèle fixe la date à la fin de l'année précédente, sur une carrière projetée. Il en découle deux règles, qu'aucun texte ne prévoit :
+  - **départ annulé** : tout changement de situation avant la date prévue (perte ou changement d'emploi, maladie) annule un départ que seule la carrière longue ouvre, même si la durée cotisée est déjà atteinte. La personne est réexaminée à la fin de l'année, et part au plus tôt en janvier. Un départ à l'âge légal, lui, n'est pas remis en cause ;
+  - **régime général d'un agent** : parti dans l'année avec une pension publique que la catégorie active ou l'âge légal a ouverte, il attend le 1er janvier suivant pour un effet au régime général par carrière longue.
+- **Justification** : la durée cotisée de l'année est une projection. Un départ maintenu après un changement de situation pourrait se voir refuser sa pension, alors que la retraite est définitive dans le modèle.
+- **Biais attendu** : départs un peu retardés. À 10⁵ personnes, de 2020 à 2070, 526 départs planifiés sont ainsi annulés avec `TauxPlein`, pour 9 689 départs pour carrière longue (5 %), et 555 avec `HasardCale`, pour 8 953. Régime général d'un agent déjà parti : 254 effets par carrière longue avec `TauxPlein`, dont 127 le 1er janvier qui suit le départ. Population synthétique, non calée.
+- **Tests** : `tests/engine/test_carriere_longue.cpp`, « tout changement de situation avant la date annule le départ » et « effet au régime général après un départ à l'âge de la catégorie active » ; `tests/engine/test_effet_rg.cpp`, balayage des douze mois.
+- **Depuis** : J4 bis, tâche 3.
+
+### EAD-057 — Aucun départ pour carrière longue avant 2020
+
+- **Référence** : CSS, art. L. 351-1-1, en vigueur depuis 2004.
+- **Traitement** : simplification documentée.
+- **Description** : le générateur de la population initiale ne connaît que l'âge légal : personne n'y part au régime général avant 62 ans. Les assurés qui auraient pu partir plus tôt sont encore en activité au 1er janvier 2020, et partent tous en 2020 avec `TauxPlein`.
+- **Justification** : population synthétique, sans réalisme visé (SPEC.md § 4.3). Une population tirée des données d'enquête aura ses propres départs.
+- **Biais attendu** : pic de départs en 2020. À 10⁵ personnes, avec `TauxPlein` : 1 653 départs, dont 474 pour carrière longue (296 en janvier), contre 534 à 621 par an de 2021 à 2024. Le pic existait déjà sans les carrières longues (1 353 départs), les assurés au taux plein étant eux aussi encore en activité à T0. `HasardCale` : 1 457 départs, dont 395 pour carrière longue. L'année 2020 est à écarter de toute lecture des flux.
+- **Part des départs pour carrière longue**, sans calage : 20,6 % des départs de 2020 à 2070 avec `TauxPlein` (20,3 % hors 2020, 21,5 % en 2024), 18,9 % avec `HasardCale`, à 61,8 ans en moyenne. L'âge moyen de départ passe de 65,30 à 64,90 ans (65,19 à 64,74 avec `HasardCale`). La DREES compte 25 % de départs pour carrière longue parmi les retraités nés en 1957, et environ un nouveau retraité du régime général sur cinq en 2024. Dans la population synthétique, 44 % des partants des générations 1958 à 1998 ont débuté avant 20 ans ; la durée cotisée en écarte la moitié. Personne n'y débute avant 16 ans : aucun départ à 58 ans.
+- **Tests** : aucun (mesure ci-dessus).
+- **Depuis** : J4 bis, tâche 3.

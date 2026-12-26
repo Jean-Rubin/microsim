@@ -1,6 +1,7 @@
 #include "pipeline.hpp"
 
 #include "microsim/engine/alignment_targets.hpp"
+#include "microsim/engine/departure.hpp"
 #include "microsim/legislation/baremes_transitions.hpp"
 #include "microsim/io/sha256.hpp"
 #include "microsim/output/parquet.hpp"
@@ -235,6 +236,16 @@ std::expected<Population, std::string> initial_population(const Scenario& s, con
                                                   : static_cast<int>(replayed.error().failures.front().year)));
     }
     return std::move(*replayed);
+}
+
+void replanifier_t0(Population& pop, const Scenario& s, const Prepared& p, rng::Replication rep) {
+    if (s.legislation.reforme_rg == legislation::ReformeRg{} && s.legislation.reforme_fp == legislation::ReformeFp{}) {
+        return;
+    }
+    make_departure(p.engine.departure, p.simulated->context())
+        .run(pop, YearContext{.year = pop.first_unsimulated_year() - std::chrono::years{1},
+                              .seed = rng::Seed{s.run.seed},
+                              .replication = rep});
 }
 
 }  // namespace microsim::app::pipeline

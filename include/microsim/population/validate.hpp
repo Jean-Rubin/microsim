@@ -226,6 +226,9 @@ enum class InvariantId : std::uint16_t {
     // aucun trimestre à la fin de l'année de l'âge qu'il désigne. Le nombre de trimestres et
     // l'absence à tort relèvent de l'audit, qui connaît la règle.
     DebutActiviteInconsistent = 160,
+    // Personne : départ pour carrière longue sans début d'activité, ou sans départ fait ni planifié
+    // (J4 bis, tâche 3).
+    DepartAnticipeInconsistent = 161,
 };
 
 /// Liste exhaustive des invariants, dans l'ordre des valeurs.
@@ -329,6 +332,7 @@ inline constexpr std::array kAllInvariants{
     InvariantId::DroitsFpInconsistent,
     InvariantId::VersantMismatch,
     InvariantId::DebutActiviteInconsistent,
+    InvariantId::DepartAnticipeInconsistent,
     InvariantId::DroitsFpBeforeReplay,
     InvariantId::DroitsFpMissingYear,
     InvariantId::DroitsFpOutsideHistory,

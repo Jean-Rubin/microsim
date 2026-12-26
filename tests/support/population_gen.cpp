@@ -314,7 +314,8 @@ PersonId add_person(Population& pop, HouseholdId hh, Date birth, std::optional<D
                                        Field<persons::PlannedEffetRg>{std::nullopt},
                                        Field<persons::SearchSince>{std::nullopt},
                                        Field<persons::Versant>{std::nullopt},
-                                       Field<persons::DebutActivite>{std::nullopt});
+                                       Field<persons::DebutActivite>{std::nullopt},
+                                       Field<persons::DepartAnticipe>{std::nullopt});
 }
 
 UnionId add_union(Population& pop, PersonId a, PersonId b, Date start, std::optional<Date> end,

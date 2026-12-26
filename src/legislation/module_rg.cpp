@@ -453,11 +453,12 @@ void ajouter_rafp(V v, Year t, const OuverturesRafp& r) {
 void pensions_deja_servies(V v, std::span<const PensionId> publique_de, std::span<const PensionId> rafp_de,
                            const OuverturesRafp& rafp, std::vector<DepartEnRetraite>& departs) {
     const auto amount = v.read<pensions::MonthlyAmount>();
-    std::vector<std::pair<PersonId, Cents>> nouvelles;  // rentes RAFP de t, par personne
+    std::vector<std::tuple<PersonId, Date, Cents>> nouvelles;  // rentes RAFP de t, une par personne
     for (const OuvertureRafp& x : rafp.ouvertes) {
-        nouvelles.emplace_back(x.person, x.prestation.rente);
+        nouvelles.emplace_back(x.person, x.effet, x.prestation.rente);
     }
     std::ranges::sort(nouvelles);
+    const auto personne = [](const auto& x) { return std::get<PersonId>(x); };
     for (DepartEnRetraite& d : departs) {
         if (!d.effet_rg) {
             continue;
@@ -468,13 +469,14 @@ void pensions_deja_servies(V v, std::span<const PensionId> publique_de, std::spa
                                                   v.read<pensions::BaseAmountTauxPlein>()[r],
                                                   v.read<pensions::MinimumAmount>()[r]};
         }
-        // Un capital a une rente nulle. La RAFP ne prend jamais effet après le régime général : tous
-        // deux attendent l'âge légal, et elle n'attend rien d'autre.
+        // Un capital a une rente nulle. La RAFP attend l'âge légal : après un départ pour carrière
+        // longue, elle prend effet plus tard que le régime général, peut-être la même année, et n'est
+        // pas comptée (EAD-033).
         if (const PensionId r = rafp_de[d.person.value()]; r.is_valid()) {
             d.rente_rafp = amount[r];
-        } else if (const auto it = std::ranges::lower_bound(nouvelles, d.person, {}, &std::pair<PersonId, Cents>::first);
-                   it != nouvelles.end() && it->first == d.person) {
-            d.rente_rafp = it->second;
+        } else if (const auto it = std::ranges::lower_bound(nouvelles, d.person, {}, personne);
+                   it != nouvelles.end() && personne(*it) == d.person && std::get<Date>(*it) <= *d.effet_rg) {
+            d.rente_rafp = std::get<Cents>(*it);
         }
     }
 }

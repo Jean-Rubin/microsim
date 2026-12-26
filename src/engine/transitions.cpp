@@ -268,8 +268,10 @@ void Transitions::run(View<access> v, const YearContext& ctx) const noexcept {
     std::vector<std::optional<Date>> entry(n_alive);
     std::vector<unsigned char> in_labour(n_alive, 0);
     std::vector<std::optional<Date>> departure(n_alive);
+    std::vector<unsigned char> fragile(n_alive, 0);  // départ que toute transition annule
     {
         const auto planned = v.read<persons::PlannedRetirement>();
+        const auto anticipe = v.read<persons::DepartAnticipe>();
         const auto ep_start = v.read<episodes::Start>();
         const auto ep_state = v.read<episodes::State>();
         const auto n = static_cast<std::int64_t>(n_alive);
@@ -299,6 +301,7 @@ void Transitions::run(View<access> v, const YearContext& ctx) const noexcept {
                 if (const std::optional<Date> d = planned[p];
                     d && in_labour[i] != 0 && *d >= jan1 && *d < next_jan1 && *d < horizon) {
                     departure[i] = *d;
+                    fragile[i] = anticipe[p] ? 1 : 0;
                     c.horizon = *d;
                 }
             } else {
@@ -360,6 +363,11 @@ void Transitions::run(View<access> v, const YearContext& ctx) const noexcept {
             }
             log.push_back(Logged{i, *ev});
             Career& c = career[i];
+            if (fragile[i] != 0) {
+                departure[i].reset();
+                fragile[i] = 0;
+                c.horizon = death[i].value_or(next_jan1);
+            }
             c.state = ev->to;
             c.start = ev->date;
             c.cursor = ev->date;

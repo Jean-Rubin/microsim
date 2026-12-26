@@ -108,4 +108,10 @@ private:
 [[nodiscard]] std::expected<Population, std::string> initial_population(const scenario::Scenario& s,
                                                                        const Prepared& p, rng::Replication rep);
 
+/// Replanifie les départs et les effets de T0 avec le droit simulé, s'il est réformé : le rejeu
+/// les a planifiés avec le droit en vigueur. Un levier sans date (durée requise, acquisition,
+/// trimestres pour enfants) vaut dès T0 et peut fermer un départ pour carrière longue, que la
+/// liquidation refuserait. Un levier daté d'après T0 ne change rien : mêmes lois, mêmes tirages.
+void replanifier_t0(Population& pop, const scenario::Scenario& s, const Prepared& p, rng::Replication rep);
+
 }  // namespace microsim::app::pipeline

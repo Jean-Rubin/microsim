@@ -308,7 +308,8 @@ TEST_CASE("pension publique : traitement moyen des meilleures années, carrière
           "[fast][legislation][fonction_publique]") {
     // Née le 15/6/1966, 63 ans et 3 mois le 15/9/2029 : toutes ses pensions au 1er octobre. Privé de
     // 1984 à 1989, puis 22 ans et demi de services, 90 trimestres, jusqu'au 30/6/2012, puis privé :
-    // 172 trimestres requis, atteints. Traitement : 36 000 €, 45 000 € de 2005 à 2010, 36 000 € en 2011
+    // 172 trimestres requis, atteints, mais 167 seulement cotisés ou réputés tels, avec cinq ans de
+    // chômage : pas de carrière longue. Traitement : 36 000 €, 45 000 € de 2005 à 2010, 36 000 € en 2011
     // et 2012 ; 2012 compte pour une année pleine. Prix de test : 1,015^8, soit 1,126.
     //   droit : 36 000 × 1,126 × 75 % × 90 / 172 / 12 = 1 325,67 €
     //   10 meilleures années : 6 × 45 000 et 4 × 36 000, soit 41 400 ; 1 524,52 €
@@ -344,7 +345,9 @@ TEST_CASE("pension publique : traitement moyen des meilleures années, carrière
     add_episode(pop, p, ymd(1990, 1, 1), ymd(2005, 1, 1), EpisodeState::EmploymentFpSedentaire, Cents{4'800'000});
     add_episode(pop, p, ymd(2005, 1, 1), ymd(2011, 1, 1), EpisodeState::EmploymentFpSedentaire, Cents{6'000'000});
     add_episode(pop, p, ymd(2011, 1, 1), ymd(2012, 7, 1), EpisodeState::EmploymentFpSedentaire, Cents{4'800'000});
-    add_episode(pop, p, ymd(2012, 7, 1), std::nullopt, EpisodeState::EmploymentPrivate, kPrive);
+    add_episode(pop, p, ymd(2012, 7, 1), ymd(2013, 1, 1), EpisodeState::EmploymentPrivate, kPrive);
+    add_episode(pop, p, ymd(2013, 1, 1), ymd(2018, 1, 1), EpisodeState::UnemploymentCompensated, Cents{0});
+    add_episode(pop, p, ymd(2018, 1, 1), std::nullopt, EpisodeState::EmploymentPrivate, kPrive);
     voisin();
     Population r = rejouer(std::move(pop));
     simuler(r, 2029y, ctx);

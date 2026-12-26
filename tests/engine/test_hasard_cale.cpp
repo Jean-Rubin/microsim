@@ -187,12 +187,13 @@ TEST_CASE("HasardCale : loi des départs sur l'année", "[fast][engine]") {
         {"décote, puis surcote", {ymd(1958, 1, 1), ymd(1978, 10, 1), Cents{930'000}, std::nullopt},
          {kD, kD, kD, kD, kD, kD, kS, kS, kS, kS, kS, kS}},
         // 62 ans le 15/3/2020 : droit ouvert le 1/4, carrière complète. Le trimestre
-        // d'avril à juin est cotisé après l'âge d'ouverture : surcote dès juillet.
+        // d'avril à juin est cotisé après l'âge d'ouverture : surcote dès juillet. Débuts en 1978,
+        // trop tard pour une carrière longue.
         {"droit fermé, taux plein, puis surcote",
-         {ymd(1958, 3, 15), ymd(1976, 1, 1), Cents{3'000'000}, std::nullopt},
+         {ymd(1958, 3, 15), ymd(1978, 1, 1), Cents{3'000'000}, std::nullopt},
          {0, 0, 0, kT, kT, kT, kS, kS, kS, kS, kS, kS}},
         // Inactif depuis le 1/7/2019, durée atteinte : ni décote ni surcote.
-        {"taux plein toute l'année", {ymd(1958, 1, 1), ymd(1976, 1, 1), Cents{3'000'000}, ymd(2019, 7, 1)},
+        {"taux plein toute l'année", {ymd(1958, 1, 1), ymd(1978, 1, 1), Cents{3'000'000}, ymd(2019, 7, 1)},
          {kT, kT, kT, kT, kT, kT, kT, kT, kT, kT, kT, kT}}};
 
     constexpr std::size_t kCopies = 40;
@@ -248,13 +249,17 @@ TEST_CASE("HasardCale : départ certain à l'âge maximal, dès que la situation
 TEST_CASE("HasardCale : le module égale un balayage complet des 12 mois", "[fast][engine][omp]") {
     // Propriété O de departure.hpp : seul décembre est essayé pour tous. Référence :
     // 12 essais par candidat, risques sommés dans l'ordre des mois, même uniforme lu
-    // directement dans le flux Depart de l'année du départ. 2026 : bascule du
-    // 1/9/2026. 2028 : réforme de l'âge d'ouverture, avec effet au 1/1/2028.
+    // directement dans le flux Depart de l'année du départ. 2023 : réforme du 1/9/2023, puis avec
+    // une durée requise abaissée, que la clause de sauvegarde ignore (test_departure.cpp). 2026 et
+    // 2027 : bascule du 1/9/2026. 2028 : réforme de l'âge d'ouverture, avec effet au 1/1/2028.
     legislation::ReformeRg aod;
     aod.decalage_age_ouverture_droits = months{12};
     aod.decalage_aod_nes_a_partir_du = ymd(1965, 1, 1);
     aod.decalage_aod_effet_a_partir_du = ymd(2028, 1, 1);
     const TestLegislation reforme{aod};
+    legislation::ReformeRg duree;
+    duree.decalage_duree_requise = Trimestres{-6};
+    const TestLegislation duree_abaissee{duree};
     const legislation::ContexteRg& reference = reference_legislation();
     const Population initial = population_avec_agents(kSeed, 60);
     const EssaiNaif naif{initial};
@@ -265,9 +270,11 @@ TEST_CASE("HasardCale : le module égale un balayage complet des 12 mois", "[fas
     std::size_t restes = 0;  // droit ouvert en décembre, pas de départ
     std::size_t publics = 0;
     std::size_t traversees = 0;  // deux ans de services atteints entre janvier et décembre
+    std::size_t longues = 0;     // départs pour carrière longue
 
     const std::vector<std::pair<const legislation::ContexteRg*, Year>> runs{
-        {&reference, 2020y}, {&reference, 2026y}, {&reforme.context(), 2028y}};
+        {&reference, 2020y}, {&reference, 2023y}, {&duree_abaissee.context(), 2023y},
+        {&reference, 2026y}, {&reference, 2027y}, {&reforme.context(), 2028y}};
     for (const auto& [ctx, annee] : runs) {
         const rng::Replication rep{7};
         const auto module = plan(initial, dp, *ctx, annee, kSeed, rep);
@@ -293,6 +300,7 @@ TEST_CASE("HasardCale : le module égale un balayage complet des 12 mois", "[fas
                 avec_surcote += expected && issue.surcote > Trimestres{0} ? 1U : 0U;
                 restes += !expected && issue.ouvert ? 1U : 0U;
                 publics += expected && issue.publique ? 1U : 0U;
+                longues += expected && issue.carriere_longue ? 1U : 0U;
                 traversees += issue.publique && !naif.essayer(*ctx, p, annee, 0).publique ? 1U : 0U;
             }
             INFO("année " << static_cast<int>(annee) << ", personne " << p.value());
@@ -304,6 +312,7 @@ TEST_CASE("HasardCale : le module égale un balayage complet des 12 mois", "[fas
     CHECK(avec_surcote > 0);
     CHECK(restes > 0);
     CHECK(publics > 0);
+    CHECK(longues > 0);
     CHECK(traversees > 0);
 }
 

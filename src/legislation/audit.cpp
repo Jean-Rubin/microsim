@@ -1077,11 +1077,17 @@ void audit_effets_oublies(const Population& pop, const ContexteRg& ctx, const Ep
     }
     std::vector<unsigned char> failed(pop.size<Persons>(), 0);
     record(carrieres.executer(ctx), carrieres, annee, failed, out);
+    CarrieresLongues longues = droits.carrieres_longues();
+    std::vector<DemandeCarriereLongue> demandes;
+    for (const PersonId p : en_attente) {
+        demandes.push_back({.person = p, .effet = jan1});
+    }
+    record(longues.compter_2023(ctx, demandes), carrieres, annee, failed, out);
     LotLiquidationRg liq;
     for (std::size_t i = 0; i < en_attente.size(); ++i) {
         const PersonId p = en_attente[i];
         if (failed[p.value()] == 0) {
-            liq.ouvrir(p, droits.birth[p], jan1, carrieres.enfants(i));
+            liq.ouvrir(p, droits.birth[p], jan1, carrieres.enfants(i), longues[p]);
             carrieres.verser(i, liq);
             liq.fermer();
         }

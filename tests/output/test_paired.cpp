@@ -105,13 +105,33 @@ struct Branch {
     }
 };
 
-/// Extraits par personne, dates planifiées (départ et effet) mises à part.
+/// Extraits par personne, départ planifié (dates et qualification) mis à part.
 std::vector<PersonRecord> records_without_plan(const Population& pop) {
     auto r = person_records(pop);
     for (PersonRecord& x : r) {
         std::get<5>(x.person) = std::nullopt;
         std::get<6>(x.person) = std::nullopt;
+        // Qualifie un départ : une décision tant qu'il n'est que planifié.
+        if (std::ranges::none_of(x.episodes, [](const auto& e) { return std::get<2>(e) == EpisodeState::Retirement; })) {
+            std::get<10>(x.person) = std::nullopt;
+        }
     }
+    return r;
+}
+
+/// Le relèvement de l'âge ne touche pas les âges abaissés d'une carrière longue : un départ
+/// anticipé l'est dans les deux scénarios. Il peut en revanche rendre anticipé un départ qui ne
+/// l'était pas, quand l'âge légal passe au-delà de sa date. Vrai si cette qualification est la
+/// même, ou acquise sous la réforme seulement.
+bool check_anticipe(const PersonRecord& ref, const PersonRecord& reforme) {
+    const auto a = std::get<10>(ref.person);
+    const auto b = std::get<10>(reforme.person);
+    return a == b || (!a && b == DepartAnticipe::CarriereLongue);
+}
+
+/// Extrait sans la qualification du départ.
+PersonRecord without_anticipe(PersonRecord r) {
+    std::get<10>(r.person) = std::nullopt;
     return r;
 }
 
@@ -122,7 +142,9 @@ PersonRecord without_aspa(PersonRecord r) {
 }
 
 /// Sans la réversion ni l'ASPA : la trajectoire, les droits et la pension propres.
+/// La qualification du départ n'en fait pas partie (check_anticipe).
 PersonRecord own_record(PersonRecord r) {
+    std::get<10>(r.person) = std::nullopt;
     r.allocations.clear();
     r.droits_reversion.clear();
     std::erase_if(r.pensions, [](const auto& x) { return std::get<1>(x) == PensionKind::Reversion; });
@@ -270,7 +292,10 @@ bool check_unconcerned(const PairedPerson& x, const PersonRecord& a, const Perso
             CHECK(x.servi_ref.reversion == x.servi_reform.reversion);
             CHECK(x.servi_ref.aa_reversion == x.servi_reform.aa_reversion);
             break;
-        case Link::Reversion: CHECK(own_record(a) == own_record(b)); break;
+        case Link::Reversion:
+            CHECK(own_record(a) == own_record(b));
+            CHECK(std::get<10>(a.person) == std::get<10>(b.person));
+            break;
     }
     return same;
 }
@@ -391,6 +416,8 @@ void check_pair(std::uint32_t households, Year last) {
     std::size_t legislation_only = 0;
     std::size_t publics_changes = 0;
     std::size_t rafp_changes = 0;
+    std::size_t rafp_seule = 0;  // carrière longue : le départ ne bouge pas, la RAFP recule
+    std::size_t anticipes = 0;   // carrières longues que la réforme laisse intactes
     std::map<int, std::array<std::size_t, 11>> decile_counts;
     for (const PairedPerson& x : *paired) {
         const std::size_t i = x.person.value();
@@ -429,6 +456,7 @@ void check_pair(std::uint32_t households, Year last) {
             ++legislation_only;
             CHECK(x.departure_reform == x.departure_ref);
             CHECK(x.divergence.has_value());
+            CHECK(check_anticipe(ra_states[i], rb_states[i]));
             if (own_record(ra_states[i]) == own_record(rb_states[i])) {
                 ++reversion_only;
                 CHECK(x.liq_ref.rg == x.liq_reform.rg);
@@ -445,16 +473,25 @@ void check_pair(std::uint32_t households, Year last) {
                 continue;
             }
             CHECK(!pension_publique(rb_states[i]));
-            CHECK(*x.departure_ref >= kEffect);
-            if (ra_states[i].droits_reversion == rb_states[i].droits_reversion &&
-                ra_states[i].allocations == rb_states[i].allocations) {
-                CHECK(x.divergence == x.departure_ref);
-            } else {
-                CHECK(*x.divergence <= *x.departure_ref);  // réversion ou allocation ouverte avant
-            }
             REQUIRE(x.liq_ref.rg.has_value());
             REQUIRE(x.liq_reform.rg.has_value());
-            CHECK(*x.liq_reform.rg < *x.liq_ref.rg);
+            CHECK(*x.liq_reform.rg <= *x.liq_ref.rg);
+            const bool rg_baisse = *x.liq_reform.rg < *x.liq_ref.rg;
+            // Pension du régime général identique : parti pour carrière longue avant l'âge
+            // légal, seule sa RAFP, servie à cet âge, recule.
+            CHECK((rg_baisse || rafp));
+            if (!rg_baisse) {
+                CHECK(std::get<10>(rb_states[i].person) == DepartAnticipe::CarriereLongue);
+                ++rafp_seule;
+            }
+            const Date attendue = std::min(rg_baisse ? *x.departure_ref : Date::max(), rafp.value_or(Date::max()));
+            CHECK(attendue >= kEffect);
+            if (ra_states[i].droits_reversion == rb_states[i].droits_reversion &&
+                ra_states[i].allocations == rb_states[i].allocations) {
+                CHECK(x.divergence == attendue);
+            } else {
+                CHECK(*x.divergence <= attendue);  // réversion ou allocation ouverte avant
+            }
             continue;
         }
         if (x.divergence_kind == DivergenceKind::None) {
@@ -462,7 +499,9 @@ void check_pair(std::uint32_t households, Year last) {
             // qui suit la dernière simulée peut différer (décision, pas un état).
             ++concerned_identical;
             CHECK(x.servi_ref == x.servi_reform);
-            CHECK(ra_states[i] == rb_states[i]);
+            CHECK(without_anticipe(ra_states[i]) == without_anticipe(rb_states[i]));
+            CHECK(check_anticipe(ra_states[i], rb_states[i]));
+            anticipes += std::get<10>(ra_states[i].person) ? 1U : 0U;
             continue;
         }
         ++at_departure;
@@ -511,6 +550,8 @@ void check_pair(std::uint32_t households, Year last) {
         CHECK(reversion_only > 0);   // la réforme atteint bien des conjoints
         CHECK(publics_changes > 0);  // et des pensions du régime général qui suivent le départ
         CHECK(rafp_changes > 0);     // ou la RAFP, à l'âge légal
+        CHECK(rafp_seule > 0);
+        CHECK(anticipes > 0);
         // Le lien reste étroit : le contrôle 7.1 garde son pouvoir.
         CHECK(scope.linked[1] + scope.linked[2] < scope.neither / 2);
         WARN(scope.describe("âge + 1 an"));
@@ -891,11 +932,13 @@ StateGap state_gap(const Population& ref, const Population& reform, std::span<co
 }  // namespace
 
 TEST_CASE("écarts appariés : non-concernés identiques, divergence au départ de référence", "[fast][paired]") {
-    check_pair(30, 2030y);
+    check_pair(80, 2030y);
 }
 
 TEST_CASE("écarts appariés : non-concernés identiques sur 10⁴ personnes, 2020-2070", "[slow][paired][omp]") {
-    check_pair(slow_test_size(2820), 2070y);
+    // Sous sanitizers, au moins 600 ménages : en dessous, aucune pension du régime général ne suit
+    // un départ public déplacé par la réforme.
+    check_pair(std::max(slow_test_size(2820), 600U), 2070y);
 }
 
 TEST_CASE("écarts appariés avec HasardCale : non-concernés identiques, départs avancés expliqués", "[fast][paired][omp]") {
@@ -1168,8 +1211,10 @@ TEST_CASE("écarts appariés : le gain sur le minimum est repris par l'ASPA du c
 }
 
 TEST_CASE("écarts appariés : un départ décalé de 12 mois, construit à la main", "[fast][paired]") {
-    // Né le 15 juin 1965 (concerné), en emploi privé continu depuis le
-    // 1er juillet 1985, aucun événement aléatoire (quiet_params) : taux plein par
+    // Née le 15 juin 1965 (concernée), en emploi privé depuis le 1er juillet
+    // 1985, cinq années de chômage (1988-1992) exceptées : validées, elles comptent pour
+    // la durée requise, mais quatre trimestres seulement pour la durée cotisée, ce qui
+    // ferme le départ pour carrière longue (test suivant). Aucun événement aléatoire (quiet_params) : taux plein par
     // la durée dès l'âge d'ouverture. Référence : 63 ans (génération 1965 née à
     // compter du 1er avril, LFSS 2026), départ au 1er juillet 2028. Réforme :
     // 64 ans, départ au 1er juillet 2029. Calcul de la pension : cas type 9 de
@@ -1178,7 +1223,9 @@ TEST_CASE("écarts appariés : un départ décalé de 12 mois, construit à la m
     const EngineParams params = quiet_params();
     Population pop{2020y};
     const PersonId p = add_person(pop, add_household(pop), ymd(1965, 6, 15), std::nullopt, Sex::Female);
-    add_episode(pop, p, ymd(1985, 7, 1), std::nullopt, EpisodeState::EmploymentPrivate, Cents{3'000'000});
+    add_episode(pop, p, ymd(1985, 7, 1), ymd(1988, 1, 1), EpisodeState::EmploymentPrivate, Cents{3'000'000});
+    add_episode(pop, p, ymd(1988, 1, 1), ymd(1993, 1, 1), EpisodeState::UnemploymentCompensated, Cents{0});
+    add_episode(pop, p, ymd(1993, 1, 1), std::nullopt, EpisodeState::EmploymentPrivate, Cents{3'000'000});
     auto replayed = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, reference_legislation(), params.departure,
                                    rng::Seed{0}, rng::Replication{0});
     REQUIRE(replayed.has_value());
@@ -1260,6 +1307,42 @@ TEST_CASE("écarts appariés : un départ décalé de 12 mois, construit à la m
     CHECK(divergence([&](Population& m) {
               m.get_mut<persons::Versant>()[p] = VersantFp::TerritorialHospitalier;
           }) == ymd(2026, 1, 1));
+}
+
+TEST_CASE("écarts appariés : l'âge abaissé d'une carrière longue ne suit pas l'âge légal", "[fast][paired][carriere_longue]") {
+    // Même personne que ci-dessus, sans chômage : 1965, début à 20 ans, donc 5 trimestres
+    // avant la fin de l'année civile de ses 21 ans. 174 trimestres cotisés au 1er juillet 2028
+    // (1985 : 4 ; 1986 à 2027 : 168 ; 2028 : 2), pour une durée requise de 171 : départ à 63 ans
+    // pour carrière longue (D351-1-1, début avant 21 ans). Référence : l'âge légal est aussi de
+    // 63 ans, le départ n'est pas anticipé. Réforme : l'âge légal passe à 64 ans, le départ
+    // reste à 63 ans, désormais pour carrière longue ; ni date ni pension ne changent.
+    const EngineParams params = quiet_params();
+    Population pop{2020y};
+    const PersonId p = add_person(pop, add_household(pop), ymd(1965, 6, 15), std::nullopt, Sex::Female);
+    add_episode(pop, p, ymd(1985, 7, 1), std::nullopt, EpisodeState::EmploymentPrivate, Cents{3'000'000});
+    auto replayed = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, reference_legislation(), params.departure,
+                                   rng::Seed{0}, rng::Replication{0});
+    REQUIRE(replayed.has_value());
+    const TestLegislation reform_law{aod_plus_12_months()};
+    Branch ref{*replayed, reference_legislation()};
+    Branch reform{*replayed, reform_law.context()};
+    ref.run_until(params, reference_legislation(), 2030y);
+    reform.run_until(params, reform_law.context(), 2030y);
+    CHECK(legislation::audit_legislation(ref.pop, reference_legislation()).empty());
+    CHECK(legislation::audit_legislation(reform.pop, reform_law.context()).empty());
+    CHECK_FALSE(ref.pop.get<persons::DepartAnticipe>()[p].has_value());
+    CHECK(reform.pop.get<persons::DepartAnticipe>()[p] == DepartAnticipe::CarriereLongue);
+    const PairingSpec spec{2020y, 2030y, reform_scope(aod_plus_12_months()), reference_legislation().indices};
+    const auto paired = pair_individuals(ref.pop, reform.pop, ref.cumul, reform.cumul,
+                                         career_deciles(ref.pop, 2020y, 2030y), spec);
+    REQUIRE(paired.has_value());
+    REQUIRE(paired->size() == 1);
+    const PairedPerson& x = paired->front();
+    CHECK(x.concerned);
+    CHECK(x.departure_ref == ymd(2028, 7, 1));
+    CHECK(x.departure_reform == ymd(2028, 7, 1));
+    CHECK(x.liq_ref.rg == x.liq_reform.rg);
+    CHECK(x.divergence_kind == DivergenceKind::None);
 }
 
 TEST_CASE("écarts appariés : divergence à la première pension changée, quel que soit son rang", "[fast][paired]") {
@@ -1453,14 +1536,17 @@ TEST_CASE("écarts appariés : populations non appariables et calendrier", "[fas
 }
 
 TEST_CASE("écarts appariés : effet au régime général distinct du départ", "[fast][paired][effet_rg]") {
-    // Née le 15/9/1965, salariée jusqu'en 2000, puis agente de catégorie active, partie le
+    // Née le 15/9/1965, salariée jusqu'en 2000 (trois ans de chômage : pas de carrière longue,
+    // dont l'âge abaissé ne suivrait pas la réforme), puis agente de catégorie active, partie le
     // 1/11/2022 avec une pension publique ; durée complète, tous régimes confondus. Taux plein à l'âge d'ouverture : 63 ans dans la référence
     // (LFSS 2026), un an de plus dans la réforme. Même départ, donc mêmes épisodes : seul l'effet
     // au régime général est décalé.
     const EngineParams params = quiet_params();
     Population pop{2023y};
     const PersonId p = add_person(pop, add_household(pop), ymd(1965, 9, 15), std::nullopt, Sex::Female);
-    add_episode(pop, p, ymd(1980, 1, 1), ymd(2000, 1, 1), EpisodeState::EmploymentPrivate, Cents{3'000'000});
+    add_episode(pop, p, ymd(1980, 1, 1), ymd(1990, 1, 1), EpisodeState::EmploymentPrivate, Cents{3'000'000});
+    add_episode(pop, p, ymd(1990, 1, 1), ymd(1993, 1, 1), EpisodeState::UnemploymentCompensated, Cents{0});
+    add_episode(pop, p, ymd(1993, 1, 1), ymd(2000, 1, 1), EpisodeState::EmploymentPrivate, Cents{3'000'000});
     add_episode(pop, p, ymd(2000, 1, 1), ymd(2022, 11, 1), EpisodeState::EmploymentFpActive, Cents{3'000'000});
     add_episode(pop, p, ymd(2022, 11, 1), std::nullopt, EpisodeState::Retirement, Cents{0});
     auto replayed = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, reference_legislation(), params.departure,

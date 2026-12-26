@@ -106,6 +106,7 @@ RunResult run(const RunRequest& request, std::ostream& out, std::ostream& err) {
             return finish(ExitCode::Simulation, "simulation_error", "Simulation : " + initial.error());
         }
         Population pop = std::move(*initial);
+        replanifier_t0(pop, s, p, rep);
         manifest.scenarios.front().persons_t0.push_back(pop.size<Persons>());
         out << "Réplication " << r << " : " << pop.size<Persons>() << " personnes à T0\n";
 

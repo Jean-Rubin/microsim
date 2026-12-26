@@ -51,6 +51,7 @@ add_executable(microsim_tests
   engine/test_simulate_threads.cpp
   engine/test_alignment.cpp
   engine/test_bilan.cpp
+  engine/test_carriere_longue.cpp
   engine/test_departure.cpp
   engine/test_effet_rg.cpp
   engine/test_hasard_cale.cpp

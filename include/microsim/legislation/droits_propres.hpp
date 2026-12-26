@@ -17,8 +17,9 @@
 // Le plafond du minimum contributif compte toutes les pensions personnelles, pour leur montant
 // du mois de `effet_rg` (R. 173-7 CSS). La pension publique, minimum garanti compris, peut être
 // servie depuis des années : l'appelant donne alors son montant revalorisé
-// (`publique_servie`). Il donne aussi la rente RAFP. Aucune des deux ne prend effet après
-// `effet_rg` : aucune pension nouvelle ne peut donc faire réviser le minimum (EAD-033).
+// (`publique_servie`). Il donne aussi la rente RAFP, si elle est déjà due à `effet_rg`. Après un
+// départ pour carrière longue, elle attend l'âge légal : elle devrait alors faire réviser le
+// minimum, ce que le modèle ne fait pas (EAD-033).
 //
 // Les liquidations d'essai du module de départ (étape f) n'y passent pas : elles ne
 // lisent que les pensions de base.
