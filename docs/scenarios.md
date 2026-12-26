@@ -137,7 +137,7 @@ Chaque table commence par `scenario` (dictionnaire) et `replication`. Les énum�
 | `aspa_cumul_…` | ASPA |
 | `total_cumul_…` | somme des dix cumuls de pension et de réversion et de l'ASPA ; `delta_total_cumul` est le **gain net** de la personne, baisse des réversions et de l'ASPA déduite |
 | `rafp_capital_cumul_…` | capitaux de la RAFP versés sur l'horizon, droit propre et réversion : **à part**, dans aucun total |
-| `jours_emploi_ref`, `jours_emploi_reforme`, `delta_jours_emploi` | jours d'emploi salarié du bilan sur [1/1/T0, 1/1/(`last_year` + 1)) ; « années travaillées » = jours / 365,25 à la lecture |
+| `jours_emploi_ref`, `jours_emploi_reforme`, `delta_jours_emploi` | jours d'emploi salarié du bilan, emplois de retraités compris, sur [1/1/T0, 1/1/(`last_year` + 1)) ; « années travaillées » = jours / 365,25 à la lecture |
 | `divergence_date`, `divergence_kind` | début de la divergence et sa catégorie (ci-dessous) |
 
 Conventions d'indicateur (pas du droit) :

@@ -730,7 +730,16 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   - **revenus de remplacement** : ni chômage ni maladie après le départ. La fin de l'emploi ramène en retraite ;
   - **population initiale** : aucun retraité n'y travaille.
 - **Justification** : aucune donnée individuelle pour estimer ces risques avant J5. Des risques propres aux retraités, dans leur propre flux aléatoire, laissent identique tout ce qui précède le départ.
-- **Source** : aucune ; les valeurs des risques et de la quotité sont arbitraires.
-- **Biais attendu** : salaires de retraités sans doute surestimés, la reprise se faisant souvent dans un emploi moins payé. Ils entrent dans les ressources de la réversion du régime général et de l'ASPA, donc les réduisent.
+- **Source** : aucune estimation ; toutes les valeurs sont arbitraires. Les risques sont réglés à la main pour approcher la part de cumulants que publie la DREES pour 2024 (*Les retraités et les retraites*, édition 2026 ; repères repris dans [plan-J4-bis.md](plan-J4-bis.md)). Le total et la part de chaque âge ne peuvent pas être atteints ensemble : trois quarts des retraités du modèle ont 70 ans ou plus. Le réglage est un compromis : de 2030 à 2070, chaque repère est manqué de 7 à 26 % (en valeur relative). À 10⁵ personnes, au 31 décembre, `TauxPlein` :
+
+  | Âge | DREES 2024 | Modèle, 2024 | Modèle, 2030-2070 |
+  | :- | -: | -: | -: |
+  | 60 à 64 ans | 10,1 % | 11,5 % | 10,8 % |
+  | 65 à 69 ans | 6,6 % | 8,4 % | 8,0 % |
+  | 70 ans ou plus | 1,6 % | 1,4 % | 2,0 % |
+  | 55 ans ou plus | 4,2 % | 3,6 % | 3,6 % |
+
+  Avec `HasardCale`, de 2030 à 2070 : 10,4 %, 8,1 %, 2,0 % et 3,6 %. Temps partiel : 70 % des emplois (DREES : 70,5 % des cumulants). Le modèle part de zéro en 2020 : ses premières années sous-estiment les cumulants.
+- **Biais attendu** : salaires de retraités sans doute surestimés, la reprise se faisant souvent dans un emploi moins payé. Ils entrent dans les ressources de la réversion du régime général et de l'ASPA, donc les réduisent : à 10⁵ personnes, de 2020 à 2070, 2,2 % de moins pour la masse des réversions du régime général et 0,9 % pour l'ASPA avec `TauxPlein` (2,4 % et 2,3 % avec `HasardCale`).
 - **Tests** : `tests/engine/test_cumul_emploi.cpp` (lois des deux risques, quotité, salaire, threads, absence d'effet sur les départs, les droits et les pensions propres).
 - **Depuis** : J4 bis, tâche 5.

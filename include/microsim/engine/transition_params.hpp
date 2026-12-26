@@ -199,6 +199,8 @@ struct QuotiteRange {
 
 /// Emploi après le départ (engine/transitions.hpp) : un retraité reprend un emploi privé, puis le
 /// quitte. Risques exogènes : ils ne dépendent ni de la pension, ni des règles de cumul (EAD-058).
+/// Valeurs arbitraires en phase 1, choisies pour approcher la part de cumulants par âge que publie
+/// la DREES (docs/plan-J4-bis.md) ; à caler en J5.
 struct CumulEmploiParams {
     static constexpr std::size_t kAgeCuts = 3;
     static constexpr std::size_t kAncienneteCuts = 2;
@@ -207,7 +209,7 @@ struct CumulEmploiParams {
     std::array<std::chrono::years, kAgeCuts> age_cuts{std::chrono::years{65}, std::chrono::years{70},
                                                       std::chrono::years{75}};
     /// Risque annuel de reprise d'un emploi, par tranche d'âge : [.., cut0), …, [cut2, ..).
-    std::array<double, kAgeCuts + 1> reprise_annual_rates{0.0, 0.0, 0.0, 0.0};
+    std::array<double, kAgeCuts + 1> reprise_annual_rates{0.060, 0.032, 0.024, 0.005};
     /// Coupures d'ancienneté du départ, strictement croissantes, et multiplicateur du risque de
     /// reprise par tranche.
     std::array<std::chrono::years, kAncienneteCuts> anciennete_cuts{std::chrono::years{1}, std::chrono::years{5}};
@@ -215,7 +217,7 @@ struct CumulEmploiParams {
     /// Multiplicateur du risque de reprise par diplôme (None, Secondary, Higher).
     std::array<double, 3> diploma_multiplier{0.8, 0.9, 1.4};
     /// Risque annuel de quitter cet emploi, par tranche d'âge.
-    std::array<double, kAgeCuts + 1> arret_annual_rates{0.0, 0.0, 0.0, 0.0};
+    std::array<double, kAgeCuts + 1> arret_annual_rates{0.35, 0.38, 0.42, 0.45};
     /// Probabilité que l'emploi soit à temps partiel, et sa quotité, uniforme en points entiers.
     double p_temps_partiel = 0.70;
     QuotiteRange quotite_partielle{Quotite{20}, Quotite{80}};

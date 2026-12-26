@@ -11,6 +11,7 @@
 #include "support/person_trajectory.hpp"
 #include "support/population_equal.hpp"
 #include "support/population_gen.hpp"
+#include "support/test_scale.hpp"
 
 #include "microsim/calendar.hpp"
 #include "microsim/engine/hazard.hpp"
@@ -21,10 +22,12 @@
 #include <omp.h>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <numeric>
 #include <optional>
 #include <string>
 #include <utility>
@@ -123,6 +126,29 @@ void verifier_loi(const Durees& d, RisqueCumule&& h) {
     CHECK(ks < ks_threshold(d.total));
 }
 
+/// Corrélation des rangs de deux séries de même longueur, ex æquo dans leur ordre d'apparition.
+double correlation_des_rangs(const std::vector<std::int64_t>& x, const std::vector<std::int64_t>& y) {
+    const auto rangs = [](const std::vector<std::int64_t>& v) {
+        std::vector<std::size_t> ordre(v.size());
+        std::iota(ordre.begin(), ordre.end(), std::size_t{0});
+        std::ranges::stable_sort(ordre, {}, [&](std::size_t i) { return v[i]; });
+        std::vector<double> r(v.size());
+        for (std::size_t k = 0; k < ordre.size(); ++k) {
+            r[ordre[k]] = static_cast<double>(k);
+        }
+        return r;
+    };
+    const std::vector<double> a = rangs(x);
+    const std::vector<double> b = rangs(y);
+    const double n = static_cast<double>(x.size());
+    const double m = (n - 1.0) / 2.0;
+    double cov = 0.0;
+    for (std::size_t k = 0; k < a.size(); ++k) {
+        cov += (a[k] - m) * (b[k] - m);
+    }
+    return cov / (n * (n * n - 1.0) / 12.0);
+}
+
 /// Risque cumulé jusqu'au jour n d'un risque constant par morceaux : (début du morceau, risque par jour).
 double cumul(const std::vector<std::pair<double, double>>& morceaux, double n) {
     double h = 0.0;
@@ -177,6 +203,9 @@ TEST_CASE("emploi après le départ : loi de l'arrêt, par âge", "[fast][engine
 TEST_CASE("emploi après le départ : reprises et arrêts successifs, sans mémoire", "[fast][engine][cumul_emploi]") {
     // Durées moyennes de 60 et 25 jours : plusieurs reprises dans la même année, donc plusieurs
     // rangs. Chaque épisode de rang 2 à 7 suit la loi de son état, quoi qu'il se soit passé avant.
+    // Une attente, l'emploi qui la suit et sa quotité sont indépendants, de même que deux attentes ou
+    // deux emplois successifs, souvent de la même année : corrélation des rangs à
+    // quatre écarts-types près, 4 / √n (échec ≈ 6·10⁻⁵ par paire).
     EngineParams params = risques_constants(1.0 / 60.0, 1.0 / 25.0);
     Population pop = retraites(kN, ymd(1958, 3, 1), ymd(2019, 12, 1));
     simuler(pop, params, 2022y);
@@ -185,6 +214,11 @@ TEST_CASE("emploi après le départ : reprises et arrêts successifs, sans mémo
     Durees retraite;
     Durees emploi;
     std::size_t annee_max = 0;
+    std::vector<std::int64_t> attentes;
+    std::vector<std::int64_t> emplois;
+    std::vector<std::int64_t> quotites;
+    std::array<std::vector<std::int64_t>, 2> premiers;  // emplois, puis attentes
+    std::array<std::vector<std::int64_t>, 2> seconds;
     for (const PersonId p : pop.table<Persons>().row_ids()) {
         const auto g = groups[p];
         std::size_t reprises_2020 = 0;
@@ -196,30 +230,98 @@ TEST_CASE("emploi après le départ : reprises et arrêts successifs, sans mémo
             if (k >= 2 && k <= 7) {
                 (k % 2 == 1 ? retraite : emploi).ajouter(debut, pop.get<episodes::End>()[g[k]]);
             }
+            const auto duree = [&](std::size_t j) {
+                return (*pop.get<episodes::End>()[g[j]] - pop.get<episodes::Start>()[g[j]]).count();
+            };
+            if (k >= 4 && k + 1 < g.size()) {
+                premiers[k % 2].push_back(duree(k - 2));
+                seconds[k % 2].push_back(duree(k));
+            }
+            if (k >= 4 && k % 2 == 0 && k + 1 < g.size()) {
+                attentes.push_back(duree(k - 1));
+                emplois.push_back(duree(k));
+                quotites.push_back(pop.get<episodes::Quotite>()[g[k]].value());
+            }
         }
         annee_max = std::max(annee_max, reprises_2020);
     }
     CHECK(annee_max >= 6);
     verifier_loi(retraite, [](double n) { return n / 60.0; });
     verifier_loi(emploi, [](double n) { return n / 25.0; });
+    REQUIRE(attentes.size() > 5'000);
+    const double seuil = 4.0 / std::sqrt(static_cast<double>(attentes.size()));
+    CHECK(std::abs(correlation_des_rangs(attentes, emplois)) < seuil);
+    CHECK(std::abs(correlation_des_rangs(attentes, quotites)) < seuil);
+    CHECK(std::abs(correlation_des_rangs(emplois, quotites)) < seuil);
+    for (std::size_t j = 0; j < 2; ++j) {
+        REQUIRE(premiers[j].size() > 5'000);
+        CHECK(std::abs(correlation_des_rangs(premiers[j], seconds[j])) <
+              4.0 / std::sqrt(static_cast<double>(premiers[j].size())));
+    }
 }
 
-TEST_CASE("emploi après le départ : le risque court dès le jour du départ", "[fast][engine][cumul_emploi][omp]") {
-    // 67 ans le 15/6/2020 : départ planifié au 1/7/2020 par le rejeu. Risque 1/100 par jour depuis
-    // ce jour-là, une seconde horloge au 1er janvier 2021.
-    Population avant{2020y};
-    for (std::size_t i = 0; i < kN; ++i) {
-        const PersonId p = add_person(avant, add_household(avant), ymd(1953, 6, 15), std::nullopt, Sex::Male);
-        add_episode(avant, p, ymd(2019, 1, 1), std::nullopt, kPrive, kSalaire);
+namespace {
+
+/// Salariés du privé, 67 ans le 15/6/2020 : le rejeu planifie leur départ au 1/7/2020.
+Population partants_de_2020(std::size_t n) {
+    Population pop{2020y};
+    for (std::size_t i = 0; i < n; ++i) {
+        const PersonId p = add_person(pop, add_household(pop), ymd(1953, 6, 15), std::nullopt, Sex::Male);
+        add_episode(pop, p, ymd(2019, 1, 1), std::nullopt, kPrive, kSalaire);
     }
-    auto rejouee = rejouer_droits(PopulationBeforeReplay{std::move(avant)}, reference_legislation(), DepartureParams{},
-                                  kSeed, rng::Replication{0});
-    REQUIRE(rejouee.has_value());
-    simuler(*rejouee, risques_constants(1.0 / 100.0, 0.0), 2022y);
-    const Durees d = durees_depuis(*rejouee, ymd(2020, 7, 1), ymd(2020, 7, 1));
+    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, reference_legislation(), DepartureParams{}, kSeed,
+                            rng::Replication{0});
+    REQUIRE(r.has_value());
+    return std::move(*r);
+}
+
+}  // namespace
+
+TEST_CASE("emploi après le départ : le risque court dès le jour du départ", "[fast][engine][cumul_emploi][omp]") {
+    // Risque 1/100 par jour depuis le 1/7/2020, une seconde horloge au 1er janvier 2021. Avant leur
+    // départ, tous changent souvent d'emploi : le salaire repris est celui du dernier.
+    Population pop = partants_de_2020(kN);
+    EngineParams params = risques_constants(1.0 / 100.0, 0.0);
+    constexpr std::size_t kPriveIndex = career_index(kPrive);
+    params.labour.annual_rates[kPriveIndex][kPriveIndex] = hazard::kDaysPerYear / 60.0;
+    simuler(pop, params, 2022y);
+    const Durees d = durees_depuis(pop, ymd(2020, 7, 1), ymd(2020, 7, 1));
     REQUIRE(d.total == kN);
     CHECK(std::ranges::min(d.finies) >= 1);
     verifier_loi(d, [](double n) { return n / 100.0; });
+
+    std::size_t embauches_de_l_annee = 0;
+    for (const PersonRecord& r : person_records(pop)) {
+        const std::size_t n = r.episodes.size();
+        if (std::get<2>(r.episodes.back()) != kPrive || n < 3) {
+            continue;
+        }
+        const auto& dernier = r.episodes[n - 3];
+        REQUIRE(std::get<2>(dernier) == kPrive);
+        embauches_de_l_annee += year_of(std::get<0>(dernier)) == 2020y ? 1U : 0U;
+        const std::int64_t q = std::get<4>(r.episodes.back()).value();
+        CHECK(std::get<3>(r.episodes.back()) == Cents{(std::get<3>(dernier).value() * q + 50) / 100});
+    }
+    CHECK(embauches_de_l_annee > kN / 2);
+}
+
+TEST_CASE("emploi après le départ : un changement par jour, du lendemain du départ à la veille du décès",
+          "[fast][engine][cumul_emploi]") {
+    // Risques de 40 par jour : P(aucun changement un jour) = e⁻⁴⁰. Décès certain à 68 ans, le 15/6/2021.
+    Population pop = partants_de_2020(4);
+    EngineParams params = risques_constants(40.0, 40.0);
+    params.mortality.omega = years{68};
+    simuler(pop, params, 2021y, true);
+    const Date depart = ymd(2020, 7, 1);
+    const Date deces = ymd(2021, 6, 15);
+    for (const PersonRecord& r : person_records(pop)) {
+        REQUIRE(std::get<3>(r.person) == deces);
+        REQUIRE(r.episodes.size() == 1 + static_cast<std::size_t>((deces - depart).count()));
+        for (std::size_t k = 1; k < r.episodes.size(); ++k) {
+            CHECK(std::get<0>(r.episodes[k]) == depart + days{static_cast<int>(k) - 1});
+            CHECK(std::get<2>(r.episodes[k]) == (k % 2 == 1 ? kRetraite : kPrive));
+        }
+    }
 }
 
 TEST_CASE("emploi après le départ : quotité tirée, salaire du dernier emploi avant le départ",
@@ -398,4 +500,21 @@ TEST_CASE("emploi après le départ : rien d'autre ne change que la réversion e
     CHECK(e.cumulants > 60);
     CHECK(e.deces_en_emploi > 5);
     CHECK(e.aides > 0);
+}
+
+TEST_CASE("emploi après le départ : valeurs par défaut, vingt-cinq ans de simulation",
+          "[slow][engine][cumul_emploi][omp]") {
+    EngineParams params;
+    params.departure.module = GENERATE(DepartureModule::TauxPlein, DepartureModule::HasardCale);
+    const Ecarts e = comparer_sans_emploi(params, slow_test_size(1'500), 2044y);
+    INFO("cumulants " << e.cumulants << ", effets tardifs " << e.effets_tardifs << ", décès en emploi "
+                      << e.deces_en_emploi << ", réversions et ASPA changées " << e.aides);
+    CHECK(e.cumulants > slow_test_size(300));
+    CHECK(e.effets_tardifs > 0);
+    CHECK(e.deces_en_emploi > 0);
+    // 8 et 16 personnes à la taille de référence, donc une ou deux attendues sous sanitizers,
+    // où le test précédent (risques forts) couvre ce cas.
+    if constexpr (!kSanitizedBuild) {
+        CHECK(e.aides > 0);
+    }
 }
