@@ -467,6 +467,7 @@ template <> inline constexpr std::string_view column_name<pensions::Points> = "p
 template <> inline constexpr std::string_view column_name<pensions::Coefficient> = "coefficient";
 template <> inline constexpr std::string_view column_name<pensions::PointsMajoration> = "points_majoration";
 template <> inline constexpr std::string_view column_name<pensions::Capital> = "capital";
+template <> inline constexpr std::string_view column_name<pensions::TrimestresManquants> = "trimestres_manquants";
 template <> inline constexpr std::string_view column_name<pensions::End> = "end";
 template <> inline constexpr std::string_view column_name<droits_reversion::Person> = "person_id";
 template <> inline constexpr std::string_view column_name<droits_reversion::Origin> = "origin_id";
@@ -486,6 +487,14 @@ template <> inline constexpr std::string_view column_name<allocations::Person> =
 template <> inline constexpr std::string_view column_name<allocations::Start> = "start";
 template <> inline constexpr std::string_view column_name<allocations::End> = "end";
 template <> inline constexpr std::string_view column_name<allocations::MonthlyAmount> = "monthly_amount";
+template <> inline constexpr std::string_view column_name<reductions_cumul::Person> = "person_id";
+template <> inline constexpr std::string_view column_name<reductions_cumul::Year> = "year";
+template <> inline constexpr std::string_view column_name<reductions_cumul::Regle> = "regle";
+template <> inline constexpr std::string_view column_name<reductions_cumul::Revenu> = "revenu";
+template <> inline constexpr std::string_view column_name<reductions_cumul::ReductionBase> = "reduction_base";
+template <> inline constexpr std::string_view column_name<reductions_cumul::ReductionComplementaire> = "reduction_complementaire";
+template <> inline constexpr std::string_view column_name<reductions_cumul::SuspensionBase> = "suspension_base";
+template <> inline constexpr std::string_view column_name<reductions_cumul::MoisSuspendus> = "mois_suspendus";
 template <> inline constexpr std::string_view column_name<alignment_log::Year> = "year";
 template <> inline constexpr std::string_view column_name<alignment_log::Event> = "event";
 template <> inline constexpr std::string_view column_name<alignment_log::Sex> = "sex";
@@ -559,6 +568,12 @@ ColumnData convert_column(const Population& pop) {
             d.v.push_back(static_cast<int>(x));
         }
         out.values = std::move(d);
+    } else if constexpr (std::is_same_v<V, MoisCivils>) {  // un bit par mois : janvier = 1, décembre = 2048
+        Int32Data d;
+        for (const V x : view) {
+            d.v.push_back(x.bits());
+        }
+        out.values = std::move(d);
     } else if constexpr (std::is_same_v<V, int>) {
         Int32Data d;
         d.v.assign(view.begin(), view.end());
@@ -626,6 +641,7 @@ std::string_view panel_table_name(scenario::PanelTable t) noexcept {
         case scenario::PanelTable::Pensions: return "pensions";
         case scenario::PanelTable::DroitsReversion: return "droits_reversion";
         case scenario::PanelTable::Allocations: return "allocations";
+        case scenario::PanelTable::ReductionsCumul: return "reductions_cumul";
     }
     return "?";
 }
@@ -642,6 +658,7 @@ TableData panel_table(const Population& pop, scenario::PanelTable t, const RunKe
         case scenario::PanelTable::Pensions: return dump_table<PensionsTable>(pop, keys);
         case scenario::PanelTable::DroitsReversion: return dump_table<DroitsReversionTable>(pop, keys);
         case scenario::PanelTable::Allocations: return dump_table<AllocationsTable>(pop, keys);
+        case scenario::PanelTable::ReductionsCumul: return dump_table<ReductionsCumulTable>(pop, keys);
     }
     return {};
 }

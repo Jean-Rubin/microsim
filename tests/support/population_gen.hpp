@@ -133,6 +133,10 @@ DroitsFpId add_droits_fp(Population& pop, PersonId p, Year year, Cents traitemen
 /// sans rien à réviser.
 DroitsReversionId add_droits_reversion(Population& pop, PersonId p, PersonId defunt,
                                        std::optional<Date> effet = std::nullopt, Regime regime = Regime::Rg);
+/// Cumul d'un emploi et d'une retraite, sans suspension.
+ReductionCumulId add_reduction_cumul(Population& pop, PersonId p, Year year, Cents revenu, Cents reduction_base,
+                                     Cents reduction_complementaire = Cents{0},
+                                     RegleCumul regle = RegleCumul::Nouvelles);
 /// ASPA : en cours, ou close (montant nul) si `end` est donnée.
 AllocationId add_allocation(Population& pop, PersonId p, Date start, Cents monthly_amount,
                             std::optional<Date> end = std::nullopt);

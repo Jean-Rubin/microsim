@@ -14,11 +14,6 @@ namespace microsim::legislation {
 
 namespace {
 
-[[nodiscard]] bool est_un_emploi(EpisodeState s) noexcept {
-    return s == EpisodeState::EmploymentPrivate || s == EpisodeState::EmploymentFpSedentaire ||
-           s == EpisodeState::EmploymentFpActive;
-}
-
 /// Épisodes commencés après le départ et encore ouverts au 1er janvier de l'année, ou après.
 [[nodiscard]] std::span<const EpisodeId> apres_le_depart(const EpisodeColumns& ep, std::span<const EpisodeId> eps,
                                                          Date depart, Year annee) noexcept {
@@ -35,7 +30,7 @@ bool travaille_apres_le_depart(const EpisodeColumns& ep, std::span<const Episode
                                Year annee) noexcept {
     const Date fin = annee_civile(annee).fin;
     return std::ranges::any_of(apres_le_depart(ep, eps, depart, annee),
-                               [&](EpisodeId e) { return est_un_emploi(ep.state[e]) && ep.start[e] < fin; });
+                               [&](EpisodeId e) { return is_employment(ep.state[e]) && ep.start[e] < fin; });
 }
 
 RevenusMensuels revenus_mensuels_du_retraite(const EpisodeColumns& ep, std::span<const EpisodeId> eps, Date depart,
@@ -52,6 +47,39 @@ RevenusMensuels revenus_mensuels_du_retraite(const EpisodeColumns& ep, std::span
         cumul = jusque_la;
     }
     return out;
+}
+
+RetraiteEnEmploi retraite_en_emploi(PersonId p, Date depart, std::optional<Date> deces,
+                                    const PensionsPropresRg& propres, const FaitsDroitsPropres& faits) {
+    RetraiteEnEmploi r{.person = p,
+                       .naissance = faits.birth[p],
+                       .deces = deces,
+                       .depart = depart,
+                       .pensions = {},
+                       .trimestres_manquants = Trimestres{0}};
+    const PensionPropreFp* publique = propres.publique(p);
+    const PensionPropreRg* rg = propres.de(p);
+    if (publique != nullptr) {
+        r.pensions[PensionPropre::Publique] = {EtatPension::Prise, publique->effet, publique->montants.total};
+        r.trimestres_manquants = publique->manquants;
+    }
+    if (rg != nullptr) {
+        r.pensions[PensionPropre::RegimeGeneral] = {EtatPension::Prise, rg->effet, rg->montants.total};
+        r.trimestres_manquants =
+            publique != nullptr ? std::min(publique->manquants, rg->manquants) : rg->manquants;
+        if (rg->agirc_arrco.total > Cents{0}) {
+            r.pensions[PensionPropre::AgircArrco] = {EtatPension::Prise, rg->effet, rg->agirc_arrco.total};
+        }
+    } else if (affilie_au_rg(faits.dr, faits.droits_de[p])) {
+        r.pensions[PensionPropre::RegimeGeneral].etat = EtatPension::NonDemandee;
+        if (points_acquis(faits.aa, faits.points_de[p]) > CentiPoints{0}) {
+            r.pensions[PensionPropre::AgircArrco].etat = EtatPension::NonDemandee;
+        }
+    }
+    if (const PrestationPropreRafp* rafp = propres.rafp(p); rafp != nullptr && rafp->rente > Cents{0}) {
+        r.pensions[PensionPropre::Rafp] = {EtatPension::Prise, rafp->effet, rafp->rente};
+    }
+    return r;
 }
 
 void LotCumul::commencer(const ContexteRg& ctx, Year annee) {
@@ -105,7 +133,7 @@ void LotCumul::ajouter(const RetraiteEnEmploi& r, const EpisodeColumns& ep,
         pensions_.valeurs[p].montant.push_back(x.montant);
     }
     for (const EpisodeId e : apres_le_depart(ep, eps, r.depart, annee_)) {
-        if (est_un_emploi(ep.state[e]) && ep.start[e] < fin) {
+        if (is_employment(ep.state[e]) && ep.start[e] < fin) {
             emploi_debut_.push_back(ep.start[e]);
             emploi_fin_.push_back(ep.end[e]);
         }
@@ -116,7 +144,7 @@ void LotCumul::ajouter(const RetraiteEnEmploi& r, const EpisodeColumns& ep,
     Cents dernier{0};
     Coefficient coefficient{1000};
     const auto avant = std::ranges::find_if(eps.rbegin(), eps.rend(), [&](EpisodeId e) {
-        return est_un_emploi(ep.state[e]) && ep.start[e] < r.depart;
+        return is_employment(ep.state[e]) && ep.start[e] < r.depart;
     });
     if (avant != eps.rend()) {
         const std::optional<Date>& terme = ep.end[*avant];

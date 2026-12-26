@@ -101,7 +101,7 @@ TEST_CASE("validate_droits : carrières conformes", "[fast][population]") {
     CHECK(validate_droits(f.pop).empty());
 }
 
-TEST_CASE("validate_droits : un emploi de retraité ne demande ni droits ni pension", "[fast][population]") {
+TEST_CASE("validate_droits : un emploi de retraité ne demande ni droits ni pension, mais une ligne de cumul", "[fast][population]") {
     // Départ le 1/3/2017, emploi du 10/3/2017 au 12/6/2018, puis de nouveau la retraite.
     const bool with_pension = GENERATE(true, false);
     Fixture f{with_pension};
@@ -110,11 +110,25 @@ TEST_CASE("validate_droits : un emploi de retraité ne demande ni droits ni pens
     add_episode(f.pop, f.retiree, ymd(2017, 3, 10), ymd(2018, 6, 12), EpisodeState::EmploymentPrivate, Cents{1'000'000},
                 Quotite{50});
     add_episode(f.pop, f.retiree, ymd(2018, 6, 12), std::nullopt, EpisodeState::Retirement, Cents{0});
+    // Une ligne par année touchée, à condition qu'une pension de base soit prise.
+    if (with_pension) {
+        const std::vector<Violation> manque{{InvariantId::ReductionCumulMissing, f.retiree}};
+        CHECK(validate_droits(f.pop) == manque);
+        add_reduction_cumul(f.pop, f.retiree, 2017y, Cents{800'000}, Cents{0});
+        CHECK(validate_droits(f.pop) == manque);
+        add_reduction_cumul(f.pop, f.retiree, 2018y, Cents{450'000}, Cents{0});
+    }
     CHECK(validate(f.pop).empty());
     // Sans pension : une seule violation, celle du départ.
     CHECK(validate_droits(f.pop) == (with_pension ? std::vector<Violation>{}
                                                   : std::vector<Violation>{{InvariantId::RetirementWithoutPension, f.retirement}}));
     if (with_pension) {
+        // Rien après la fin de l'emploi, ni avant.
+        Population de_trop = f.pop;
+        const ReductionCumulId apres = add_reduction_cumul(de_trop, f.retiree, 2019y, Cents{0}, Cents{0});
+        const ReductionCumulId d_un_actif = add_reduction_cumul(de_trop, f.worker, 2018y, Cents{0}, Cents{0});
+        CHECK(validate_droits(de_trop) == std::vector<Violation>{{InvariantId::ReductionCumulOutsideHistory, apres},
+                                                                 {InvariantId::ReductionCumulOutsideHistory, d_un_actif}});
         // Des droits de 2018, ou des points, n'auraient pas de source ; ni un salaire porté au
         // compte de 2017 s'il n'était que celui de l'emploi de retraité.
         const DroitsRgId extra = add_droits_rg(f.pop, f.retiree, 2018y, Cents{1'000'000}, Trimestres{4});

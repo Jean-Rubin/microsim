@@ -39,6 +39,7 @@ public:
     std::expected<void, std::string> build(const legislation::BaremesRg& publies, legislation::ReformeRg reforme,
                                            legislation::ReformeAgircArrco reforme_aa,
                                            legislation::ReformeAspa reforme_aspa, legislation::ReformeFp reforme_fp,
+                                           legislation::ReformeCumul reforme_cumul,
                                            const legislation::PartsFp& parts_fp, scenario::BackendKind kind);
 
     [[nodiscard]] const legislation::ContexteRg& context() const noexcept { return *ctx_; }

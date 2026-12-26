@@ -31,7 +31,8 @@ std::string required_keys() {
     return "[legislation]\nbaremes = \"" MICROSIM_LEGISLATION_DIR "/baremes\"\nhypotheses_macro = \"" MICROSIM_PARAMS_DIR
            "/hypotheses_macro.csv\"\nfonction_publique = \"" MICROSIM_PARAMS_DIR
            "/fonction_publique.csv\"\ncarriere_longue = \"" MICROSIM_PARAMS_DIR
-           "/carriere_longue.csv\"\nduree_requise_avant_2023 = \"" MICROSIM_PARAMS_DIR "/duree_requise_avant_2023.csv\"\n";
+           "/carriere_longue.csv\"\nduree_requise_avant_2023 = \"" MICROSIM_PARAMS_DIR
+           "/duree_requise_avant_2023.csv\"\ncumul_emploi_retraite = \"" MICROSIM_PARAMS_DIR "/cumul_emploi_retraite.csv\"\n";
 }
 
 ResolvedScenario resolve_ok(const std::filesystem::path& file, std::vector<std::string> sets = {}) {
@@ -167,7 +168,7 @@ TEST_CASE("erreurs : clé inconnue, type, longueur, avec fichier et chemin", "[f
     const ScenarioError sed = find("run.sed");
     CHECK(sed.kind == ScenarioErrorKind::UnknownKey);
     CHECK(sed.source == base.string());
-    CHECK(sed.line == 9);
+    CHECK(sed.line == 10);
     CHECK(sed.expected.find("seed") != std::string::npos);  // les clés valides sont proposées
 
     const ScenarioError bb = find("engine.mortality.gompertz_bb");
@@ -189,7 +190,7 @@ TEST_CASE("erreurs : clé inconnue, type, longueur, avec fichier et chemin", "[f
 
     // Le message lisible contient fichier, ligne, clé et type attendu.
     const std::string msg = describe(sed);
-    CHECK(msg.find(base.string() + ":9:1") != std::string::npos);
+    CHECK(msg.find(base.string() + ":10:1") != std::string::npos);
     CHECK(msg.find("run.sed") != std::string::npos);
 }
 
@@ -237,6 +238,7 @@ TEST_CASE("contrôles du scénario résolu", "[fast][scenario]") {
     CHECK(has_error(e, ScenarioErrorKind::MissingKey, "legislation.fonction_publique"));
     CHECK(has_error(e, ScenarioErrorKind::MissingKey, "legislation.carriere_longue"));
     CHECK(has_error(e, ScenarioErrorKind::MissingKey, "legislation.duree_requise_avant_2023"));
+    CHECK(has_error(e, ScenarioErrorKind::MissingKey, "legislation.cumul_emploi_retraite"));
     CHECK(has_error(e, ScenarioErrorKind::InvalidValue, "run.replications"));
     CHECK(has_error(e, ScenarioErrorKind::InvalidValue, "name"));
     const auto ok = dir.write("ok.toml", "name = \"x\"\n" + required_keys());
@@ -258,7 +260,8 @@ TEST_CASE("hash : indépendant de la mise en forme, sensible au contenu des entr
     const auto b = dir.write("b.toml", "# commentaire\nname = 'x'\n[synthetic]\nunions.p_first = 7.5e-1\n\n"
                                        "[run]\nhouseholds = 12 # même valeur\nseed = 0x7\n"
                                        "[legislation]\nfonction_publique = \"" MICROSIM_PARAMS_DIR
-                                       "/fonction_publique.csv\"\nduree_requise_avant_2023 = \"" MICROSIM_PARAMS_DIR
+                                       "/fonction_publique.csv\"\ncumul_emploi_retraite = \"" MICROSIM_PARAMS_DIR
+                                       "/cumul_emploi_retraite.csv\"\nduree_requise_avant_2023 = \"" MICROSIM_PARAMS_DIR
                                        "/duree_requise_avant_2023.csv\"\ncarriere_longue = \"" MICROSIM_PARAMS_DIR
                                        "/carriere_longue.csv\"\nhypotheses_macro = \"" MICROSIM_PARAMS_DIR
                                        "/../params/hypotheses_macro.csv\"\nbaremes = \"" MICROSIM_LEGISLATION_DIR
@@ -279,7 +282,7 @@ TEST_CASE("hash : indépendant de la mise en forme, sensible au contenu des entr
     dir.write("h.csv", read_bytes(MICROSIM_PARAMS_DIR "/hypotheses_macro.csv") + "# une ligne de plus\n");
     const auto changed = resolve_ok(a, {"legislation.hypotheses_macro=\"" + (dir.path() / "h.csv").string() + "\""});
     CHECK(changed.sha256 != ra.sha256);
-    for (const std::string cle : {"fonction_publique", "carriere_longue", "duree_requise_avant_2023"}) {
+    for (const std::string cle : {"fonction_publique", "carriere_longue", "duree_requise_avant_2023", "cumul_emploi_retraite"}) {
         dir.write("f.csv", read_bytes(MICROSIM_PARAMS_DIR "/" + cle + ".csv") + "# une ligne de plus\n");
         const auto modifie = resolve_ok(a, {"legislation." + cle + "=\"" + (dir.path() / "f.csv").string() + "\""});
         CHECK(modifie.sha256 != ra.sha256);
@@ -454,6 +457,46 @@ TEST_CASE("réforme de la pension publique : levier et date d'effet (J4, tâche 
     }
 }
 
+TEST_CASE("réforme du cumul d'un emploi et d'une retraite : leviers (J4 bis, tâche 6)", "[fast][scenario]") {
+    const TempDir dir;
+    const auto f = dir.write("s.toml", "name = \"x\"\n" + required_keys());
+    const std::string kPrefixe = "legislation.reforme_cumul.";
+    const auto en_vigueur = resolve_ok(f);
+    CHECK(en_vigueur.scenario.legislation.reforme_cumul == legislation::ReformeCumul{});
+
+    const auto ok = resolve_ok(f, {kPrefixe + "date_application=2030-01-01", kPrefixe + "coefficient_seuil=150000",
+                                   kPrefixe + "part_avant_age_legal=80000", kPrefixe + "part_apres_age_legal=25000"});
+    const legislation::ReformeCumul& r = ok.scenario.legislation.reforme_cumul;
+    CHECK(r.date_application == Date{std::chrono::year{2030} / std::chrono::January / 1});
+    CHECK(r.coefficient_seuil == Taux{150'000});
+    CHECK(r.part_avant_age_legal == Taux{80'000});
+    CHECK(r.part_apres_age_legal == Taux{25'000});
+
+    // Chaque levier vaut seul, et entre dans le hash. Écrire la valeur en vigueur change aussi le
+    // hash : une clé présente se distingue d'une clé absente.
+    for (const char* levier : {"date_application=2027-01-01", "coefficient_seuil=0", "part_avant_age_legal=0",
+                               "part_apres_age_legal=100000"}) {
+        CAPTURE(levier);
+        CHECK(resolve_ok(f, {kPrefixe + levier}).sha256 != en_vigueur.sha256);
+    }
+    for (const char* date : {"2026-01-01", "2028-07-01", "2028-01-02"}) {
+        CAPTURE(date);
+        CHECK(has_error(resolve_err(f, {kPrefixe + "date_application=" + date}), ScenarioErrorKind::InvalidValue,
+                        kPrefixe + "date_application"));
+    }
+    for (const auto& [cle, valeur] :
+         {std::pair{"coefficient_seuil", "-1"}, std::pair{"part_avant_age_legal", "100001"},
+          std::pair{"part_avant_age_legal", "-1"}, std::pair{"part_apres_age_legal", "100001"}}) {
+        CAPTURE(cle, valeur);
+        CHECK(has_error(resolve_err(f, {kPrefixe + cle + "=" + valeur}), ScenarioErrorKind::InvalidValue,
+                        kPrefixe + cle));
+    }
+    // Le rejeu suit le droit en vigueur : T0 ne peut pas dépasser l'entrée en vigueur.
+    const std::string kLevier = kPrefixe + "coefficient_seuil=150000";
+    static_cast<void>(resolve_ok(f, {kLevier, "synthetic.t0=2027"}));  // REQUIRE interne
+    CHECK(has_error(resolve_err(f, {kLevier, "synthetic.t0=2028"}), ScenarioErrorKind::InvalidValue, "synthetic.t0"));
+}
+
 TEST_CASE("réforme de l'ASPA : leviers et date d'effet (J3, tâche 10)", "[fast][scenario]") {
     const TempDir dir;
     const auto f = dir.write("s.toml", "name = \"x\"\n" + required_keys());
@@ -524,7 +567,8 @@ TEST_CASE("schéma : le scénario par défaut commenté est figé et se relit", 
         "legislation.hypotheses_macro=\"" MICROSIM_PARAMS_DIR "/hypotheses_macro.csv\"",
         "legislation.fonction_publique=\"" MICROSIM_PARAMS_DIR "/fonction_publique.csv\"",
         "legislation.carriere_longue=\"" MICROSIM_PARAMS_DIR "/carriere_longue.csv\"",
-        "legislation.duree_requise_avant_2023=\"" MICROSIM_PARAMS_DIR "/duree_requise_avant_2023.csv\""};
+        "legislation.duree_requise_avant_2023=\"" MICROSIM_PARAMS_DIR "/duree_requise_avant_2023.csv\"",
+        "legislation.cumul_emploi_retraite=\"" MICROSIM_PARAMS_DIR "/cumul_emploi_retraite.csv\""};
     CHECK(resolve_ok(full, sets).sha256 == resolve_ok(minimal, {"name=\"x\""}).sha256);
 }
 

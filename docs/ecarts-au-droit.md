@@ -72,11 +72,11 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 
 - **Référence** : CSS, art. L. 161-22 (cumul), L. 351-15 (retraite progressive).
 - **Traitement** : simplification documentée.
-- **Description** : la liquidation est unique et définitive ; aucun droit n'est acquis après le départ, et la retraite progressive n'existe pas. Depuis la tâche 4 de J4 bis, le modèle admet un emploi privé après le départ (`persons::DateDepart`), et depuis la tâche 5 `Transitions` en tire (EAD-058). Un tel emploi ne donne ni trimestre, ni report au compte, ni point, ni service : c'est la règle hors cumul intégral (L. 161-22-1). Il ne réduit pas non plus la pension, ce qui est faux avant l'âge légal comme au-delà des plafonds. Avant l'effet au régime général d'un polypensionné, voir EAD-039.
+- **Description** : la liquidation est unique et définitive ; aucun droit n'est acquis après le départ, et la retraite progressive n'existe pas. Depuis la tâche 4 de J4 bis, le modèle admet un emploi privé après le départ (`persons::DateDepart`), et depuis la tâche 5 `Transitions` en tire (EAD-058). Un tel emploi ne donne ni trimestre, ni report au compte, ni point, ni service : c'est la règle hors cumul intégral (L. 161-22-1), et un écart en cumul intégral, où l'emploi ouvre une seconde pension (tâche 7). Depuis la tâche 6, la pension est réduite ou suspendue selon le droit (EAD-059 à EAD-061) ; la table `ReductionsCumul` porte ce qui n'est pas versé, et `Pensions` garde le montant dû. Avant l'effet au régime général d'un polypensionné, voir EAD-039.
 - **Justification** : hors du périmètre de la tâche 8 ; question Q5 de SPEC.md, tranchée avant J3 : jalon dédié après la fonction publique (J4 bis). La loi de financement pour 2026 (n° 2025-1403) refond le cumul pour les assurés dont la première pension de base prend effet à compter du 1er janvier 2027 ; textes à relire à ce jalon.
-- **Biais attendu** : sans effet sur la pension liquidée ; pensions servies aux cumulants surestimées, seconde pension absente.
-- **Tests** : `tests/engine/test_apres_depart.cpp` (emplois de retraités greffés sur la population de test : droits, pensions et réversions inchangés, invariants et audit) ; `tests/engine/test_cumul_emploi.cpp` (emplois tirés par le modèle). Les règles du cumul sont absentes.
-- **Depuis** : J1, tâche 8 ; revu aux tâches 4 et 5 de J4 bis.
+- **Biais attendu** : sans effet sur la pension liquidée ; seconde pension absente. Les agrégats de pension restent des montants dus, donc surestiment le service, de 0,4 % à 10⁵ personnes de 2020 à 2070 (réductions et suspensions : 147 M€ avec `TauxPlein`, 153 M€ avec `HasardCale`, en euros courants).
+- **Tests** : `tests/engine/test_apres_depart.cpp` (emplois de retraités greffés sur la population de test : droits, pensions et réversions inchangés, invariants et audit) ; `tests/engine/test_cumul_emploi.cpp` (emplois tirés par le modèle) ; `tests/legislation/test_cumul_simulation.cpp` (réductions en simulation).
+- **Depuis** : J1, tâche 8 ; revu aux tâches 4, 5 et 6 de J4 bis.
 
 ### EAD-008 — Périodes assimilées autres que le chômage indemnisé
 
@@ -169,7 +169,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   - âges, durées et coefficients de la RAFP : dernières valeurs publiées, constantes. En euros de 2020, le point RAFP coûte 1,26655 € et rapporte 0,04921 € par an, de 2005 à 2020 compris : les points acquis avant 2020 n'ont pas l'historique réel des valeurs (1,00 € et 0,040 € en 2005) ;
   - parts des versants et des primes : celles de 2024, constantes ;
   - point d'indice : non projeté, le traitement du modèle suit le salaire moyen.
-- **Barèmes de J4 bis** (convention fixée au J4 bis, tâche 1 ; la simulation lit ceux des carrières longues depuis la tâche 3, pas encore les deux autres). Valeurs et sources : [sources-J4bis.md](sources-J4bis.md), § 7.
+- **Barèmes de J4 bis** (convention fixée au J4 bis, tâche 1 ; la simulation lit ceux des carrières longues depuis la tâche 3, ceux du cumul depuis la tâche 6, pas encore ceux de la retraite progressive). Valeurs et sources : [sources-J4bis.md](sources-J4bis.md), § 7.
   - seuil de revenu du cumul : 7 000 € en 2027, puis × I_w(t) / I_w(2027), sans arrondis enchaînés. Le droit le fait suivre le PASS, arrondi chaque année ;
   - âges de carrière longue, durées, quotités et taux : dernières valeurs publiées, constantes ;
   - plafonds exprimés en part du SMIC ou du PASS : calculés sur ceux du modèle.
@@ -484,13 +484,14 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   - **au départ** : la pension d'un régime public de base est demandée aussitôt, et prend effet ce jour-là ;
   - **régime général et Agirc-Arrco** : sans pension publique, effet au départ. Avec une pension publique, premier jour du mois où la personne a le taux plein au régime général, au départ ou après, par carrière longue s'il le faut (EAD-056), au plus tard à 67 ans. Personne ne choisit de liquider plus tôt avec une décote, ni plus tard. L'année du départ, la date est planifiée sur une carrière en partie projetée : si les faits la démentent, la liquidation applique la décote exacte ;
   - **aucun droit après le départ** : un emploi repris entre le départ et cet effet ne compte ni au régime général ni ailleurs, et ne déplace pas l'effet (J4 bis, tâche 4). C'est la règle : la première pension de base arrête les droits dans tous les régimes (L. 161-22-1), sauf cumul intégral, que cette personne n'a pas tant qu'il lui reste une pension à demander ;
+  - **cumul** : après l'âge légal, les nouvelles règles suspendent la pension de base d'un retraité qui travaille tant qu'il lui reste une pension à demander (L. 161-22, II, 3°). Le modèle le fait, y compris le mois où cette pension prend effet (D. 161-2-7) ; mais en droit, la personne la demanderait sans doute plutôt que de perdre sa pension publique (J4 bis, tâche 6) ;
   - **ASPA** : entre les deux dates, une personne de 65 ans ou plus peut recevoir l'allocation sans avoir demandé sa pension du régime général. En droit, elle devrait la demander, avec sa décote ;
   - **horizon** : une pension dont l'effet dépasse la dernière année simulée n'apparaît dans aucune sortie ;
   - **décès entre les deux dates** : aucune pension propre au régime général. Les réversions se calculent sur les droits acquis au décès, comme pour un assuré mort sans pension (EAD-028, EAD-034).
 - **Justification** : un polypensionné parti tôt (catégorie active) n'a pas intérêt, en général, à une décote définitive au régime général. Le modèle n'a pas de comportement de demande, et `HasardCale` ne porte que sur le départ.
-- **Biais attendu** : pensions du régime général des polypensionnés un peu surestimées, et servies trop tard, pour ceux qui les demandent en réalité avant le taux plein. ASPA surestimée entre 65 et 67 ans, et pas pour peu de personnes : à 10⁵ personnes, de 2021 à 2070, 10 % des années d'allocation (2 203 sur 22 786, 1 184 personnes) tombent entre le départ et l'effet au régime général avec `TauxPlein`, 21 % avec `HasardCale` (mesure de la tâche 10 de J4). Depuis la tâche 6 de J4, un dixième des polypensionnés attend ainsi sa pension du régime général (3 133 sur 29 818 départs simulés avec `TauxPlein`, 4,5 ans en moyenne, 10 au plus).
-- **Tests** : `tests/engine/test_effet_rg.cpp` (rejeu, horizon, projection, décès, balayage des douze mois, audit) ; `tests/legislation/test_reversion_simulation.cpp` (décès entre le départ et l'effet, bénéficiaire en attente) ; `tests/output/test_paired.cpp` et `test_regimes.cpp` (sorties) ; invariants `PlannedEffetRgInvalid`, `RetirementWithoutPension` et `PensionWithoutRetirement`.
-- **Depuis** : J4, tâche 4 ; avec effet depuis la tâche 6.
+- **Biais attendu** : pensions du régime général des polypensionnés un peu surestimées, et servies trop tard, pour ceux qui les demandent en réalité avant le taux plein. ASPA surestimée entre 65 et 67 ans, et pas pour peu de personnes : à 10⁵ personnes, de 2021 à 2070, 10 % des années d'allocation (2 203 sur 22 786, 1 184 personnes) tombent entre le départ et l'effet au régime général avec `TauxPlein`, 21 % avec `HasardCale` (mesure de la tâche 10 de J4). Depuis la tâche 6 de J4, un dixième des polypensionnés attend ainsi sa pension du régime général (3 133 sur 29 818 départs simulés avec `TauxPlein`, 4,5 ans en moyenne, 10 au plus). **Suspensions** (J4 bis, tâche 6 ; 10⁵ personnes, 2020-2070, départs dès 2027) : 471 anciens agents publics voient leur pension suspendue avec `TauxPlein`, soit 13 % de ceux qui attendent le régime général (3 557), pendant 19 mois en moyenne ; 1 258 sur 11 327 avec `HasardCale` (11 %, 15 mois). C'est 21,5 et 33,5 M€ de pensions non versées en euros courants, de 15 à 22 % de tout ce que le cumul retient : ces suspensions sont surestimées.
+- **Tests** : `tests/engine/test_effet_rg.cpp` (rejeu, horizon, projection, décès, balayage des douze mois, audit) ; `tests/legislation/test_reversion_simulation.cpp` (décès entre le départ et l'effet, bénéficiaire en attente) ; `tests/output/test_paired.cpp` et `test_regimes.cpp` (sorties) ; `tests/legislation/test_cumul_simulation.cpp` (pension publique suspendue pendant l'attente) ; invariants `PlannedEffetRgInvalid`, `RetirementWithoutPension` et `PensionWithoutRetirement`.
+- **Depuis** : J4, tâche 4 ; avec effet depuis la tâche 6 ; suspension depuis la tâche 6 de J4 bis.
 
 ### EAD-040 — Coordination du régime général et de la fonction publique
 
@@ -768,9 +769,10 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   - **employeur** : la population n'en a pas. La rupture du lien de travail et le délai de six mois chez le dernier employeur (L. 161-22, al. 2 ancien) sont ignorés ;
   - **mois** : le salaire d'un emploi est réparti selon les jours calendaires. Un revenu compte dans le mois où il est gagné ;
   - **suspension** : elle cesse le mois qui suit la fin de l'emploi. Une fin d'emploi le premier jour d'un mois vaut une fin la veille.
+  - **ressources** : jusqu'à la tâche 10 de J4 bis, celles de la réversion et de l'ASPA comptent une pension suspendue comme servie, alors qu'elle n'est pas due ([sources-J4bis.md](sources-J4bis.md), § 6 g).
 - **Justification** : le modèle est annuel, et ses retraités n'ont que des emplois privés (EAD-058).
 - **Biais attendu** : réductions servies un an trop tôt, sans étalement ; total sur la vie proche. Au-dessus de quatre plafonds, revenu comparé au plafond un peu sous-estimé, pour très peu de retraités.
-- **Tests** : `tests/legislation/test_cumul.cpp` ; `test_cumul.catala_fr`, décès et suspension.
+- **Tests** : `tests/legislation/test_cumul.cpp` ; `test_cumul.catala_fr`, décès et suspension ; `tests/legislation/test_cumul_simulation.cpp` (revenus mensuels, jamais plus que les pensions propres de l'année).
 - **Depuis** : J4 bis, tâche 6.
 
 ### EAD-061 — Cumul avant 2027 : plafonds et date du cumul intégral
@@ -782,8 +784,9 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   - **dernier salaire** : celui du dernier emploi d'avant le départ, public ou privé, ramené à un temps complet, au lieu de la moyenne des trois derniers mois ;
   - **toutes les pensions prises** : examiné à chaque mois d'après les dates d'effet. Le cumul intégral commence le jour où la dernière pension prend effet, sans attendre le mois suivant ;
   - **pension publique** : L. 85, par année civile. L'année où commence la pension ou le cumul intégral, revenus et pension ne comptent que pour les mois concernés, avec l'abattement entier. Aucun texte ne règle ce cas ;
-  - **RAFP** : ni comptée, ni réduite.
+  - **RAFP** : ni comptée, ni réduite ;
+  - **durée requise atteinte** : elle est constatée à l'effet de chaque pension de base (`pensions::TrimestresManquants`). Avec une pension publique et une du régime général, il suffit que l'une des deux durées requises soit atteinte ; celle des services actifs est plus courte.
 - **Justification** : l'accord ne dit pas comment revaloriser sa troisième limite, qui ne dépasse les deux autres qu'après une baisse de salaire en fin de carrière.
 - **Biais attendu** : suspension de l'Agirc-Arrco un peu surestimée après une telle baisse. L'effet s'éteint quand ces assurés atteignent tous 67 ans.
-- **Tests** : `test_cumul.catala_fr` et `tests/legislation/test_cumul.cpp`, cas A1 à A5.
+- **Tests** : `test_cumul.catala_fr` et `tests/legislation/test_cumul.cpp`, cas A1 à A5 ; `tests/legislation/test_cumul_simulation.cpp` (dernier salaire, trimestres manquants).
 - **Depuis** : J4 bis, tâche 6.

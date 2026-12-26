@@ -70,6 +70,7 @@ struct DepartEnRetraite {
 struct PensionPubliqueLiquidee {
     Regime regime;  ///< celui du versant de la personne
     MontantsPensionRg montants;
+    Trimestres manquants;  ///< pensions::TrimestresManquants
 };
 
 struct PensionAgircArrcoLiquidee {
@@ -86,6 +87,7 @@ struct PensionsLiquidees {
     bool valide = true;
     std::optional<PensionPubliqueLiquidee> publique;  ///< présente si `effet_public`
     MontantsPensionRg rg{};  ///< à `effet_rg`, minimum contributif compris
+    Trimestres rg_manquants{0};  ///< pensions::TrimestresManquants, à `effet_rg`
     std::optional<PensionAgircArrcoLiquidee> agirc_arrco;  ///< absente sans aucun point
 };
 

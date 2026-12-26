@@ -41,6 +41,7 @@ struct DroitsFp { using row_id = DroitsFpId; };
 struct Pensions { using row_id = PensionId; };
 struct DroitsReversion { using row_id = DroitsReversionId; };
 struct Allocations { using row_id = AllocationId; };
+struct ReductionsCumul { using row_id = ReductionCumulId; };
 struct AlignmentLog { using row_id = AlignmentLogId; };
 struct LegislationLog { using row_id = LegislationLogId; };
 struct MatchingLog { using row_id = MatchingLogId; };
@@ -215,6 +216,11 @@ struct PointsMajoration : Column<Pensions, CentiPoints>, WriteOnce {};  // pour 
 // partout ailleurs. Il ne s'ajoute jamais à un montant mensuel ni à une somme de pensions, et
 // sa ligne n'est pas une pension en service.
 struct Capital : Column<Pensions, Cents>, WriteOnce {};
+// Trimestres qui manquaient, à la date d'effet, à la durée d'assurance tous régimes de la
+// génération (J4 bis, tâche 6) : durée requise moins durée atteinte, jamais négatif. La date du
+// cumul intégral en dépend, bien après la liquidation (legislation/cumul.hpp). Pensions de base
+// de droit propre ; nul partout ailleurs.
+struct TrimestresManquants : Column<Pensions, Trimestres>, WriteOnce {};
 // Premier jour où une réversion n'est plus servie ; ses montants mensuels sont alors nuls, et
 // sa ligne reste. Absente partout ailleurs, y compris quand la pension finit par le décès du
 // titulaire.
@@ -287,6 +293,25 @@ struct End : Column<Allocations, std::optional<Date>> {};  // absente : en cours
 struct MonthlyAmount : Column<Allocations, Cents> {};      // courant ; nul une fois la période close
 }  // namespace allocations
 
+// Cumul d'un emploi et d'une retraite (J4 bis, tâche 6, legislation/cumul.hpp) : une ligne par
+// personne et par année où un emploi commencé après le départ touche l'année et où une pension de
+// base a pris effet avant sa fin, même si rien n'est retenu. Montants de l'année entière, en
+// euros courants. pensions::MonthlyAmount reste le montant dû : servi = dû − réduction −
+// suspension.
+namespace reductions_cumul {
+struct Person : Column<ReductionsCumul, PersonId>, WriteOnce {};
+struct Year : Column<ReductionsCumul, microsim::Year>, WriteOnce {};
+struct Regle : Column<ReductionsCumul, RegleCumul>, WriteOnce {};
+struct Revenu : Column<ReductionsCumul, Cents>, WriteOnce {};  // salaires de ces emplois
+struct ReductionBase : Column<ReductionsCumul, Cents>, WriteOnce {};  // régime général et fonction publique
+struct ReductionComplementaire : Column<ReductionsCumul, Cents>, WriteOnce {};  // Agirc-Arrco et RAFP
+// Pensions de base non servies pendant la reprise chez le dernier employeur, avant six mois
+// (nouvelles règles). La suspension n'est pas une réduction : les ressources de la réversion et
+// de l'ASPA la traitent à part (tâche 10), d'où sa colonne et les mois où elle s'applique.
+struct SuspensionBase : Column<ReductionsCumul, Cents>, WriteOnce {};
+struct MoisSuspendus : Column<ReductionsCumul, MoisCivils>, WriteOnce {};
+}  // namespace reductions_cumul
+
 // Journal des échecs législatifs (tâche 9) : une ligne par (année, personne,
 // appel) en échec. Diagnostic : toute ligne arrête la simulation
 // (engine/simulate.hpp). Aucun module ne le lit.
@@ -336,7 +361,7 @@ using PensionsTable = Table<Pensions, pensions::Person, pensions::Regime, pensio
                             pensions::Start, pensions::MonthlyAmount, pensions::AmountAtStart,
                             pensions::BaseAmount, pensions::SurcoteAmount, pensions::BaseAmountTauxPlein, pensions::MinimumAmount,
                             pensions::Points, pensions::Coefficient, pensions::PointsMajoration, pensions::Capital,
-                            pensions::End>;
+                            pensions::TrimestresManquants, pensions::End>;
 using DroitsReversionTable =
     Table<DroitsReversion, droits_reversion::Person, droits_reversion::Origin, droits_reversion::Regime,
           droits_reversion::Etat,
@@ -347,6 +372,11 @@ using DroitsReversionTable =
 
 using AllocationsTable = Table<Allocations, allocations::Person, allocations::Start, allocations::End,
                                allocations::MonthlyAmount>;
+
+using ReductionsCumulTable =
+    Table<ReductionsCumul, reductions_cumul::Person, reductions_cumul::Year, reductions_cumul::Regle,
+          reductions_cumul::Revenu, reductions_cumul::ReductionBase, reductions_cumul::ReductionComplementaire,
+          reductions_cumul::SuspensionBase, reductions_cumul::MoisSuspendus>;
 
 using AlignmentLogTable =
     Table<AlignmentLog, alignment_log::Year, alignment_log::Event, alignment_log::Sex, alignment_log::AgeMin,
@@ -363,13 +393,13 @@ using MatchingLogTable =
 /// Tables d'état de la population (SPEC.md § 4.1), dans un ordre figé.
 using StateTables = TypeList<PersonsTable, HouseholdsTable, UnionsTable, FiliationsTable,
                              EpisodesTable, DroitsRgTable, DroitsAgircArrcoTable, DroitsFpTable, PensionsTable,
-                             DroitsReversionTable, AllocationsTable>;
+                             DroitsReversionTable, AllocationsTable, ReductionsCumulTable>;
 
 /// Toutes les tables de la population : l'état, puis les journaux de diagnostic.
 using AllTables = TypeList<PersonsTable, HouseholdsTable, UnionsTable, FiliationsTable,
                            EpisodesTable, DroitsRgTable, DroitsAgircArrcoTable, DroitsFpTable, PensionsTable,
-                           DroitsReversionTable, AllocationsTable, AlignmentLogTable, LegislationLogTable,
-                           MatchingLogTable>;
+                           DroitsReversionTable, AllocationsTable, ReductionsCumulTable, AlignmentLogTable,
+                           LegislationLogTable, MatchingLogTable>;
 
 namespace detail {
 

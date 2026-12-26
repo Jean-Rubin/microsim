@@ -306,7 +306,7 @@ int main(int argc, char** argv) {
     for (int k = 0; k < o.repetitions; ++k) {
         const BenchLegislation reference;
         const BenchLegislation leg{s.legislation.reforme_rg, s.legislation.reforme_agirc_arrco,
-                                   s.legislation.reforme_aspa, s.legislation.reforme_fp};
+                                   s.legislation.reforme_aspa, s.legislation.reforme_fp, s.legislation.reforme_cumul};
         reps.push_back(o.native ? run_once(s, *prepared, o, leg, reference.native(), leg.native())
                                 : run_once(s, *prepared, o, leg, reference.backend(), leg.backend()));
         const Repetition& r = reps.back();

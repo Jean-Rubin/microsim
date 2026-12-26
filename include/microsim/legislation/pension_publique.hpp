@@ -39,6 +39,9 @@ public:
     [[nodiscard]] StatutLiquidation statut(std::size_t i) const noexcept { return statut_[i]; }
     [[nodiscard]] Trimestres trimestres_decote(std::size_t i) const noexcept { return decote_[i]; }
     [[nodiscard]] Trimestres trimestres_surcote(std::size_t i) const noexcept { return surcote_[i]; }
+    /// Tous régimes, à la date d'effet.
+    [[nodiscard]] Trimestres duree_assurance(std::size_t i) const noexcept { return duree_assurance_[i]; }
+    [[nodiscard]] Trimestres duree_requise(std::size_t i) const noexcept { return duree_requise_[i]; }
     /// Mêmes montants que pour le régime général : `base_taux_plein` est la pension de base sans
     /// décote ; `minimum`, le complément au minimum garanti (L. 17 CPCMR), compris dans `pension`.
     [[nodiscard]] MontantsPensionRg montants(std::size_t i) const noexcept {

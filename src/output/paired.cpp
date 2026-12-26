@@ -179,7 +179,8 @@ std::optional<Date> first_legislation_difference(const Population& ra, std::span
                           pop.get<pensions::BaseAmountTauxPlein>()[r], pop.get<pensions::MinimumAmount>()[r],
                           pop.get<pensions::Points>()[r],
                           pop.get<pensions::Coefficient>()[r], pop.get<pensions::PointsMajoration>()[r],
-                          pop.get<pensions::Capital>()[r], pop.get<pensions::End>()[r]};
+                          pop.get<pensions::Capital>()[r], pop.get<pensions::TrimestresManquants>()[r],
+                          pop.get<pensions::End>()[r]};
     };
     // Date de la première pension qui n'est pas, identique, dans l'autre scénario. Comparer rang par
     // rang donnerait une date trop ancienne : une pension reculée d'un an change le rang de celles
@@ -250,6 +251,37 @@ std::optional<Date> first_services_difference(const Population& ra, std::span<co
         return first_day_of(rb.get<droits_fp::Year>()[b[a.size()]]);
     }
     return std::nullopt;
+}
+
+/// Premier écart des réductions de cumul d'une personne : 1er janvier de l'année.
+std::optional<Date> first_reduction_difference(const Population& ra, std::span<const ReductionCumulId> a,
+                                               const Population& rb, std::span<const ReductionCumulId> b) {
+    using namespace reductions_cumul;
+    const auto row = [](const Population& pop, ReductionCumulId r) {
+        return std::tuple{pop.get<reductions_cumul::Year>()[r], pop.get<Regle>()[r], pop.get<Revenu>()[r],
+                          pop.get<ReductionBase>()[r], pop.get<ReductionComplementaire>()[r],
+                          pop.get<SuspensionBase>()[r], pop.get<MoisSuspendus>()[r]};
+    };
+    for (std::size_t k = 0; k < std::min(a.size(), b.size()); ++k) {
+        const auto x = row(ra, a[k]);
+        const auto y = row(rb, b[k]);
+        if (x != y) {
+            return first_day_of(std::min(std::get<0>(x), std::get<0>(y)));
+        }
+    }
+    if (a.size() > b.size()) {
+        return first_day_of(ra.get<reductions_cumul::Year>()[a[b.size()]]);
+    }
+    if (b.size() > a.size()) {
+        return first_day_of(rb.get<reductions_cumul::Year>()[b[a.size()]]);
+    }
+    return std::nullopt;
+}
+
+/// Premier écart, droits et réductions compris. La même année, celui des droits : une pension qui
+/// change déplace aussi la réduction de l'année, et sa date est plus précise que le 1er janvier.
+std::optional<Date> avec_les_reductions(std::optional<Date> droits, std::optional<Date> reductions) noexcept {
+    return droits && reductions && year_of(*droits) == year_of(*reductions) ? droits : min_date(droits, reductions);
 }
 
 /// Premier écart des allocations d'une personne : début de la période.
@@ -767,6 +799,8 @@ std::expected<std::vector<PairedPerson>, std::string> pair_individuals(
     const auto rv_b = group_by<droits_reversion::Person>(reform.table<DroitsReversion>(), n);
     const auto al_a = group_by<allocations::Person>(ref.table<Allocations>(), n);
     const auto al_b = group_by<allocations::Person>(reform.table<Allocations>(), n);
+    const auto rc_a = group_by<reductions_cumul::Person>(ref.table<ReductionsCumul>(), n);
+    const auto rc_b = group_by<reductions_cumul::Person>(reform.table<ReductionsCumul>(), n);
     const EpisodeColumns ca = episode_columns(ref);
     const EpisodeColumns cb = episode_columns(reform);
     const Date t0_start = first_day_of(spec.t0);
@@ -821,12 +855,13 @@ std::expected<std::vector<PairedPerson>, std::string> pair_individuals(
             x.divergence = d;
             x.divergence_kind = (death_a[p] == death_b[p] && x.departure_ref == d) ? DivergenceKind::AtReferenceDeparture
                                                                                    : DivergenceKind::Other;
-        } else if (const auto l =
+        } else if (const auto l = avec_les_reductions(
                        min_date(min_date(first_legislation_difference(ref, dr_a[p], pn_a[p], reform, dr_b[p], pn_b[p]),
                                          first_points_difference(ref, aa_a[p], reform, aa_b[p])),
                                 min_date(first_services_difference(ref, fp_a[p], reform, fp_b[p]),
                                          min_date(first_reversion_difference(ref, rv_a[p], reform, rv_b[p]),
-                                                  first_allocation_difference(ref, al_a[p], reform, al_b[p]))))) {
+                                                  first_allocation_difference(ref, al_a[p], reform, al_b[p])))),
+                       first_reduction_difference(ref, rc_a[p], reform, rc_b[p]))) {
             x.divergence = l;
             x.divergence_kind = DivergenceKind::LegislationOnly;
         } else if (x.servi_ref != x.servi_reform) {

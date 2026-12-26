@@ -59,9 +59,10 @@ public:
     explicit BasicTestLegislation(legislation::ReformeRg reforme = {},
                                   const macro::HypothesesMacro& hypotheses = test_hypotheses(),
                                   legislation::ReformeAgircArrco reforme_aa = {},
-                                  legislation::ReformeAspa reforme_aspa = {}, legislation::ReformeFp reforme_fp = {})
+                                  legislation::ReformeAspa reforme_aspa = {}, legislation::ReformeFp reforme_fp = {},
+                                  legislation::ReformeCumul reforme_cumul = {})
         : indices_{hypotheses, Year{1900}, Year{2100}},
-          backend_{baremes(indices_), std::move(reforme), reforme_aa, reforme_aspa, reforme_fp},
+          backend_{baremes(indices_), std::move(reforme), reforme_aa, reforme_aspa, reforme_fp, reforme_cumul},
           ctx_{legislation::LegislationBackendRef{backend_}, &indices_, test_parts_fp()} {}
     BasicTestLegislation(const BasicTestLegislation&) = delete;
     BasicTestLegislation& operator=(const BasicTestLegislation&) = delete;
@@ -77,6 +78,9 @@ private:
             params / "carriere_longue.csv", params / "duree_requise_avant_2023.csv");
         REQUIRE(carrieres_longues.has_value());
         legislation::brancher_carrieres_longues(*publies, *carrieres_longues);
+        const auto cumul = legislation::charger_cumul(params / "cumul_emploi_retraite.csv");
+        REQUIRE(cumul.has_value());
+        publies->cumul = *cumul;
         auto b = legislation::baremes_depuis_hypotheses(*publies, indices, Year{1901}, Year{2100});
         REQUIRE(b.has_value());
         return std::move(*b);

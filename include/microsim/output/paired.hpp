@@ -167,9 +167,9 @@ template <class S, class Modules>
 
 /// Où commence la divergence d'une personne entre les deux scénarios.
 enum class DivergenceKind : std::uint8_t {
-    None,                  ///< trajectoires identiques (épisodes, droits, pensions, ASPA, décès)
+    None,                  ///< trajectoires identiques (épisodes, droits, pensions, ASPA, réductions, décès)
     AtReferenceDeparture,  ///< première différence le jour où la référence part en retraite
-    LegislationOnly,       ///< épisodes identiques ; droits, pensions, réversions ou ASPA différents
+    LegislationOnly,       ///< épisodes identiques ; droits, pensions, réversions, ASPA ou réductions différents
     Other,                 ///< ailleurs, avant ou après ce jour
 };
 inline constexpr std::size_t kDivergenceKindCount = 4;

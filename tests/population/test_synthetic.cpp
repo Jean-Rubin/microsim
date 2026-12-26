@@ -229,6 +229,24 @@ TEST_CASE("validate avant rejeu : toute ligne de droits ou de pension est une vi
     REQUIRE(got == expected);
 }
 
+TEST_CASE("validate avant rejeu : une réduction de cumul est une violation", "[fast][population]") {
+    Population pop = generate(kSeed, small_params(50)).into_population_for_replay();
+    PersonId p{};
+    for (const PersonId q : pop.table<Persons>().row_ids()) {
+        const std::optional<Date> depart = pop.get<persons::DateDepart>()[q];
+        if (depart && !pop.get<persons::DeathDate>()[q] && year_of(*depart) < pop.first_unsimulated_year()) {
+            p = q;
+            break;
+        }
+    }
+    REQUIRE(p.is_valid());
+    const ReductionCumulId r =
+        add_reduction_cumul(pop, p, pop.first_unsimulated_year() - years{1}, Cents{100'000}, Cents{10'000});
+    REQUIRE(validate(pop).empty());
+    CHECK(validate(PopulationBeforeReplay{std::move(pop)}) ==
+          std::vector<Violation>{{InvariantId::ReductionCumulBeforeReplay, r}});
+}
+
 // --- Propriétés -----------------------------------------------------------------
 
 namespace {

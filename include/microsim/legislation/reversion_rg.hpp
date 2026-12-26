@@ -91,12 +91,14 @@ struct PensionPropreRg {
     Date effet;
     MontantsPensionRg montants;
     MontantsAgircArrco agirc_arrco{};  ///< même date d'effet ; nuls sans pension complémentaire
+    Trimestres manquants{0};           ///< pensions::TrimestresManquants
 };
 
 /// Pension de droit propre d'un régime public de base, aux montants de l'année en cours.
 struct PensionPropreFp {
     Date effet;
     MontantsPensionRg montants;
+    Trimestres manquants{0};  ///< pensions::TrimestresManquants
 };
 
 /// Prestation de la RAFP, au niveau de l'année en cours. Un capital a une rente nulle : il ne

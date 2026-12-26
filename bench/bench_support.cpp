@@ -36,6 +36,11 @@ BaremesRg bench_baremes(const macro::IndicesMacro& indices) {
         die("carrières longues : " + carrieres_longues.error().message);
     }
     brancher_carrieres_longues(*publies, *carrieres_longues);
+    const auto cumul = charger_cumul(params / "cumul_emploi_retraite.csv");
+    if (!cumul) {
+        die("cumul d'un emploi et d'une retraite : " + cumul.error().message);
+    }
+    publies->cumul = *cumul;
     auto b = baremes_depuis_hypotheses(*publies, indices, Year{1901}, Year{2100});
     if (!b) {
         die("barèmes prolongés : " + b.error().message);
@@ -52,12 +57,12 @@ PartsFp bench_parts_fp() {
 }
 
 BenchLegislation::BenchLegislation(ReformeRg reforme, ReformeAgircArrco reforme_aa, ReformeAspa reforme_aspa,
-                                   ReformeFp reforme_fp)
+                                   ReformeFp reforme_fp, ReformeCumul reforme_cumul)
     : indices_{cor_hypotheses(), Year{1900}, Year{2100}},
       backend_{std::make_unique<CatalaBackend>(bench_baremes(indices_), std::move(reforme), reforme_aa, reforme_aspa,
-                                               reforme_fp)},
+                                               reforme_fp, reforme_cumul)},
       native_{std::make_unique<NativeBackend>(backend_->baremes(), backend_->reforme(), reforme_aa, reforme_aspa,
-                                              reforme_fp)},
+                                              reforme_fp, reforme_cumul)},
       ctx_{LegislationBackendRef{*backend_}, &indices_, bench_parts_fp()} {}
 
 std::uint32_t env_uint(const char* name, std::uint32_t fallback) {

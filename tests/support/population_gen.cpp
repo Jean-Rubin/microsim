@@ -376,7 +376,8 @@ PensionId add_pension(Population& pop, PersonId p, Date start, Cents monthly_amo
                                         Field<pensions::SurcoteAmount>{Cents{0}},
                                         Field<pensions::BaseAmountTauxPlein>{monthly_amount}, Field<pensions::MinimumAmount>{Cents{0}},
         Field<pensions::Points>{CentiPoints{0}}, Field<pensions::Coefficient>{Taux{0}},
-        Field<pensions::PointsMajoration>{CentiPoints{0}}, Field<pensions::Capital>{Cents{0}}, Field<pensions::End>{std::nullopt});
+        Field<pensions::PointsMajoration>{CentiPoints{0}}, Field<pensions::Capital>{Cents{0}},
+        Field<pensions::TrimestresManquants>{Trimestres{0}}, Field<pensions::End>{std::nullopt});
 }
 
 PensionId add_reversion(Population& pop, PersonId p, PersonId defunt, Date start, Cents monthly_amount) {
@@ -387,7 +388,8 @@ PensionId add_reversion(Population& pop, PersonId p, PersonId defunt, Date start
         Field<pensions::BaseAmount>{monthly_amount}, Field<pensions::SurcoteAmount>{Cents{0}},
         Field<pensions::BaseAmountTauxPlein>{monthly_amount}, Field<pensions::MinimumAmount>{Cents{0}},
         Field<pensions::Points>{CentiPoints{0}}, Field<pensions::Coefficient>{Taux{0}},
-        Field<pensions::PointsMajoration>{CentiPoints{0}}, Field<pensions::Capital>{Cents{0}}, Field<pensions::End>{std::nullopt});
+        Field<pensions::PointsMajoration>{CentiPoints{0}}, Field<pensions::Capital>{Cents{0}},
+        Field<pensions::TrimestresManquants>{Trimestres{0}}, Field<pensions::End>{std::nullopt});
 }
 
 PensionId add_pension_agirc_arrco(Population& pop, PersonId p, Date start, CentiPoints points, Cents monthly_amount) {
@@ -398,7 +400,8 @@ PensionId add_pension_agirc_arrco(Population& pop, PersonId p, Date start, Centi
         Field<pensions::BaseAmount>{monthly_amount}, Field<pensions::SurcoteAmount>{Cents{0}},
         Field<pensions::BaseAmountTauxPlein>{monthly_amount}, Field<pensions::MinimumAmount>{Cents{0}}, Field<pensions::Points>{points},
         Field<pensions::Coefficient>{Taux{100'000}}, Field<pensions::PointsMajoration>{CentiPoints{0}},
-        Field<pensions::Capital>{Cents{0}}, Field<pensions::End>{std::nullopt});
+        Field<pensions::Capital>{Cents{0}},
+        Field<pensions::TrimestresManquants>{Trimestres{0}}, Field<pensions::End>{std::nullopt});
 }
 
 PensionId add_reversion_agirc_arrco(Population& pop, PersonId p, PersonId defunt, Date start, CentiPoints points,
@@ -411,7 +414,8 @@ PensionId add_reversion_agirc_arrco(Population& pop, PersonId p, PersonId defunt
         Field<pensions::BaseAmount>{servi}, Field<pensions::SurcoteAmount>{Cents{0}},
         Field<pensions::BaseAmountTauxPlein>{servi}, Field<pensions::MinimumAmount>{Cents{0}},
         Field<pensions::Points>{points}, Field<pensions::Coefficient>{Taux{100'000}},
-        Field<pensions::PointsMajoration>{CentiPoints{0}}, Field<pensions::Capital>{Cents{0}}, Field<pensions::End>{end});
+        Field<pensions::PointsMajoration>{CentiPoints{0}}, Field<pensions::Capital>{Cents{0}},
+        Field<pensions::TrimestresManquants>{Trimestres{0}}, Field<pensions::End>{end});
 }
 
 PensionId add_pension_publique(Population& pop, PersonId p, Regime regime, PersonId origin, Date start,
@@ -426,7 +430,8 @@ PensionId add_pension_publique(Population& pop, PersonId p, Regime regime, Perso
         Field<pensions::BaseAmountTauxPlein>{monthly_amount}, Field<pensions::MinimumAmount>{Cents{0}},
         Field<pensions::Points>{CentiPoints{en_points ? 100'000 : 0}},
         Field<pensions::Coefficient>{Taux{en_points ? 100'000 : 0}},
-        Field<pensions::PointsMajoration>{CentiPoints{0}}, Field<pensions::Capital>{Cents{0}}, Field<pensions::End>{std::nullopt});
+        Field<pensions::PointsMajoration>{CentiPoints{0}}, Field<pensions::Capital>{Cents{0}},
+        Field<pensions::TrimestresManquants>{Trimestres{0}}, Field<pensions::End>{std::nullopt});
 }
 
 DroitsFpId add_droits_fp(Population& pop, PersonId p, Year year, Cents traitement, Jours sedentaires, Jours actifs,
@@ -459,6 +464,15 @@ DroitsReversionId add_droits_reversion(Population& pop, PersonId p, PersonId def
         Field<droits_reversion::BaseAmountTauxPlein>{Cents{rg ? 100'000 : 0}},
         Field<droits_reversion::MontantReduit>{Cents{0}}, Field<droits_reversion::ServiAnnee>{Cents{0}},
         Field<droits_reversion::MajorationAmount>{Cents{0}});
+}
+
+ReductionCumulId add_reduction_cumul(Population& pop, PersonId p, Year year, Cents revenu, Cents reduction_base,
+                                     Cents reduction_complementaire, RegleCumul regle) {
+    return pop.table<ReductionsCumul>().append(
+        Field<reductions_cumul::Person>{p}, Field<reductions_cumul::Year>{year}, Field<reductions_cumul::Regle>{regle},
+        Field<reductions_cumul::Revenu>{revenu}, Field<reductions_cumul::ReductionBase>{reduction_base},
+        Field<reductions_cumul::ReductionComplementaire>{reduction_complementaire},
+        Field<reductions_cumul::SuspensionBase>{Cents{0}}, Field<reductions_cumul::MoisSuspendus>{MoisCivils{}});
 }
 
 AllocationId add_allocation(Population& pop, PersonId p, Date start, Cents monthly_amount, std::optional<Date> end) {

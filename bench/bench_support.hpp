@@ -46,7 +46,8 @@ namespace microsim::bench {
 class BenchLegislation {
 public:
     explicit BenchLegislation(legislation::ReformeRg reforme = {}, legislation::ReformeAgircArrco reforme_aa = {},
-                              legislation::ReformeAspa reforme_aspa = {}, legislation::ReformeFp reforme_fp = {});
+                              legislation::ReformeAspa reforme_aspa = {}, legislation::ReformeFp reforme_fp = {},
+                              legislation::ReformeCumul reforme_cumul = {});
     BenchLegislation(const BenchLegislation&) = delete;
     BenchLegislation& operator=(const BenchLegislation&) = delete;
 

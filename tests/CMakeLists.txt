@@ -35,6 +35,7 @@ add_executable(microsim_tests
   legislation/test_carriere_effective.cpp
   legislation/test_carriere_longue.cpp
   legislation/test_cumul.cpp
+  legislation/test_cumul_simulation.cpp
   legislation/test_faits_carriere_longue.cpp
   legislation/test_debut_activite.cpp
   legislation/test_lots_rg.cpp

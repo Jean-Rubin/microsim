@@ -145,6 +145,17 @@ struct Names<DepartAnticipe> {
     }
 };
 template <>
+struct Names<RegleCumul> {
+    static constexpr std::array values{RegleCumul::Anciennes, RegleCumul::Nouvelles};
+    static constexpr std::string_view name(RegleCumul v) {
+        switch (v) {
+            case RegleCumul::Anciennes: return "anciennes";
+            case RegleCumul::Nouvelles: return "nouvelles";
+        }
+        return "?";
+    }
+};
+template <>
 struct Names<PensionKind> {
     static constexpr std::array values{PensionKind::DroitPropre, PensionKind::Reversion};
     static constexpr std::string_view name(PensionKind v) {

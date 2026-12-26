@@ -11,6 +11,10 @@ namespace microsim::legislation {
 
 namespace {
 
+[[nodiscard]] constexpr Trimestres manquants(Trimestres requise, Trimestres atteinte) noexcept {
+    return std::max(requise - atteinte, Trimestres{0});
+}
+
 /// Pensions encore valides, retrouvées par personne.
 class Suivi {
 public:
@@ -86,7 +90,8 @@ void liquider_pensions_publiques(const ContexteRg& ctx, const FaitsDroitsPropres
         }
         // Une personne qui a des services a un versant (VersantMismatch, sinon).
         const VersantFp versant = faits.publics.versant[x.person].value_or(VersantFp::TerritorialHospitalier);
-        x.publique = PensionPubliqueLiquidee{regime_du_versant(versant), liq.montants(i)};
+        x.publique = PensionPubliqueLiquidee{regime_du_versant(versant), liq.montants(i),
+                                             manquants(liq.duree_requise(i), liq.duree_assurance(i))};
     }
 }
 
@@ -179,6 +184,7 @@ ResultatLiquidations liquider_droits_propres(const ContexteRg& ctx, const FaitsD
             continue;
         }
         x.rg = liq.montants(k);
+        x.rg_manquants = manquants(liq.duree_requise(k), liq.duree_tous_regimes(k));
         const CentiPoints points = points_acquis(faits.aa, faits.points_de[x.person]);
         if (points > CentiPoints{0}) {
             aa.ajouter(x.person, faits.birth[x.person], *x.effet_rg, points, liq.trimestres_decote(k),

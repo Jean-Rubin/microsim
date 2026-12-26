@@ -80,12 +80,14 @@ void simuler(Population& pop, const Scheduler<S, Population, Modules>& scheduler
     REQUIRE(r.has_value());
 }
 
-/// Ce que la personne ne doit qu'à sa propre carrière : tout, sauf ses épisodes, et sauf la
-/// réversion et l'ASPA, dont les ressources comptent le salaire d'un retraité.
+/// Ce que la personne ne doit qu'à sa propre carrière : tout, sauf ses épisodes, sauf la
+/// réversion et l'ASPA, dont les ressources comptent le salaire d'un retraité, et sauf la réduction
+/// de ses pensions, qui ne change pas leur montant dû.
 PersonRecord droits_propres(PersonRecord r) {
     r.episodes.clear();
     r.droits_reversion.clear();
     r.allocations.clear();
+    r.reductions_cumul.clear();
     std::erase_if(r.pensions, [](const auto& x) { return std::get<1>(x) == PensionKind::Reversion; });
     return r;
 }
@@ -336,7 +338,7 @@ TEST_CASE("après le départ : l'emploi de retraité d'un défunt ne change aucu
     const Population sans = rejouer(avant);
     const Population avec = rejouer(std::move(greffee));
     controler(avec);
-    // Tout est identique, épisodes à part : aucun vivant n'a d'emploi de retraité.
+    // Tout est identique, épisodes et réductions à part : aucun vivant n'a d'emploi de retraité.
     auto a = person_records(sans);
     auto b = person_records(avec);
     REQUIRE(a.size() == b.size());
@@ -345,6 +347,8 @@ TEST_CASE("après le départ : l'emploi de retraité d'un défunt ne change aucu
         INFO("personne " << i);
         a[i].episodes.clear();
         b[i].episodes.clear();
+        CHECK(a[i].reductions_cumul.empty());
+        b[i].reductions_cumul.clear();
         CHECK(a[i] == b[i]);
         reversions += a[i].droits_reversion.size();
     }
@@ -445,11 +449,17 @@ TEST_CASE("après le départ : l'audit suit un retraité qui travaille", "[fast]
         }
         return audit(pop);
     };
-    const std::vector<AuditFinding> attendu{{AuditKind::EffetRgMismatch, kP, 2020y}};
+    // Écourté après coup, l'emploi de 2020 ne donne plus le revenu de la ligne de cumul de l'année.
+    std::vector<AuditFinding> revenu;
+    if (suite.size() > 1) {
+        revenu.push_back({AuditKind::ReductionCumulMismatch, kP, 2020y});
+    }
+    std::vector<AuditFinding> attendu{{AuditKind::EffetRgMismatch, kP, 2020y}};
+    attendu.insert(attendu.end(), revenu.begin(), revenu.end());
     // 67 ans le 15/6/2019 : l'effet du 1/7/2019 a eu lieu au rejeu.
-    CHECK(simuler_2020(1952, std::nullopt).empty());
+    CHECK(simuler_2020(1952, std::nullopt) == revenu);
     // 67 ans le 15/6/2020, mais effet au 1er juillet 2020 oublié : au 1er janvier, rien n'était dû.
-    CHECK(simuler_2020(1953, std::nullopt).empty());
+    CHECK(simuler_2020(1953, std::nullopt) == revenu);
     // 62 ans en 2020, 151 trimestres sur 167 : un effet différé, avec décote.
     CHECK(simuler_2020(1958, ymd(2020, 8, 1)) == attendu);
 }

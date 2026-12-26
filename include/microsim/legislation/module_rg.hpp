@@ -31,22 +31,26 @@
 //      s'il est plus tardif. Rien ne la planifie : chaque année, le module la cherche pour qui
 //      est parti avec des points et ne l'a pas encore. Rente mensuelle, ou capital. Elle est
 //      calculée avant les pensions ci-dessus, et sa ligne ajoutée après elles ;
-//   3. réversion. D'abord la fonction publique et la RAFP (reversion_publique.hpp) : droits nés
+//   3. cumul d'un emploi et d'une retraite (cumul.hpp) : une ligne ReductionsCumul par retraité
+//      qui a travaillé en t après son départ et dont une pension de base a pris effet. Elle suit
+//      2, dont elle lit les pensions de t, et précède 4 : les ressources de la réversion et de
+//      l'ASPA dépendent des pensions réellement servies. Elle n'y entre pas encore (tâche 10) ;
+//   4. réversion. D'abord la fonction publique et la RAFP (reversion_publique.hpp) : droits nés
 //      des décès, partage, suspensions et reprises de l'année, montants au 1er janvier t+1.
 //      Puis le régime général (reversion_rg.hpp) : droits nés des décès de t, ouvertures et réexamens
-//      de l'année, puis montants au 1er janvier t+1. Elle précède 4, parce que les
+//      de l'année, puis montants au 1er janvier t+1. Elle précède 5, parce que les
 //      ressources du bénéficiaire et la pension du défunt se lisent aux montants de t.
 //      Puis la réversion Agirc-Arrco (reversion_agirc_arrco.hpp) : ouvertures de t, et
 //      extinctions par remariage. Celle du régime général lit les réversions publiques et de la
 //      RAFP, qui entrent dans ses ressources ; les deux autres ne lisent aucune réversion ;
-//   4. service au 1er janvier t+1 : revalorisation des pensions RG de droit propre
+//   5. service au 1er janvier t+1 : revalorisation des pensions RG de droit propre
 //      entrées en jouissance avant cette date, dont le titulaire est vivant ce jour-là
 //      (legislation::vivant_le) ; le montant d'un décédé reste figé. Les pensions
 //      Agirc-Arrco et les rentes RAFP sont recalculées à la valeur du point de t+1, sans
 //      passer par le montant de t.
 //
-// Un seul module, parce que 2 relit les lignes que 1 vient d'ajouter, et 3 celles de 1
-// et 2 : deux modules de la même étape qui ajoutent à DroitsRg ou à Pensions seraient
+// Un seul module, parce que 2 relit les lignes que 1 vient d'ajouter, et 3 et 4 celles de 1
+// à 3 : deux modules de la même étape qui ajoutent à DroitsRg ou à Pensions seraient
 // refusés (AppendConflict), et aucun de ces appels ne peut précéder les autres.
 //
 // Les échecs (backend, ou effet planifié sans droit ouvert) ne s'arrêtent pas
@@ -67,7 +71,7 @@ namespace microsim::legislation {
 struct LegislationRg {
     using access = Access<Reads<persons::Sex, persons::BirthDate, persons::DeathDate, persons::DateDepart, filiations::Parent,
                                 filiations::Child, filiations::Upbringing, episodes::Person, episodes::Start,
-                                episodes::End, episodes::State, episodes::Wage, droits_rg::Person,
+                                episodes::End, episodes::State, episodes::Wage, episodes::Quotite, droits_rg::Person,
                                 droits_rg::Year, droits_rg::SalairePorteAuCompte, droits_rg::TrimestresCotises,
                                 droits_rg::TrimestresAssimiles, pensions::Person, pensions::Regime,
                                 pensions::Kind, pensions::Origin, pensions::Start, unions::PartnerA,
@@ -77,7 +81,8 @@ struct LegislationRg {
                                 droits_agirc_arrco::PointsTranche2, droits_fp::Person, droits_fp::Year,
                                 droits_fp::Traitement, droits_fp::JoursSedentaires, droits_fp::JoursActifs,
                                 droits_fp::Trimestres, droits_fp::PointsRafp, pensions::Points, pensions::Coefficient,
-                                pensions::PointsMajoration, pensions::Capital, pensions::AmountAtStart>,
+                                pensions::PointsMajoration, pensions::Capital, pensions::AmountAtStart,
+                                pensions::TrimestresManquants>,
                           ReadsLagged<persons::PlannedEffetRg>,
                           Writes<persons::Versant, persons::DebutActivite, pensions::MonthlyAmount, pensions::BaseAmount,
                                  pensions::SurcoteAmount,
@@ -87,7 +92,8 @@ struct LegislationRg {
                                  droits_reversion::BaseAmount, droits_reversion::SurcoteAmount,
                                  droits_reversion::BaseAmountTauxPlein, droits_reversion::MontantReduit,
                                  droits_reversion::ServiAnnee, droits_reversion::MajorationAmount>,
-                          Appends<DroitsRg, DroitsAgircArrco, DroitsFp, Pensions, DroitsReversion, LegislationLog>>;
+                          Appends<DroitsRg, DroitsAgircArrco, DroitsFp, Pensions, ReductionsCumul, DroitsReversion,
+                                  LegislationLog>>;
 
     /// Le contexte (backend et indices) doit survivre au module.
     explicit LegislationRg(const ContexteRg& ctx) noexcept : ctx_{&ctx} {}

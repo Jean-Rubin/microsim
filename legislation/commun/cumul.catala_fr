@@ -124,8 +124,8 @@ déclaration champ d'application Cumul:
   entrée rafp contenu Pension
 
   # Anciennes règles.
-  # Durée requise moins durée d'assurance, à l'effet de la première pension de base ; zéro
-  # si la durée requise est atteinte.
+  # Durée requise moins durée d'assurance, à l'effet d'une pension de base ; zéro si la durée
+  # requise est atteinte. Avec deux pensions de base, la plus petite valeur (EAD-061).
   entrée trimestres_manquants contenu entier
   # Dernier salaire mensuel brut avant la retraite, ramené à un temps complet, et
   # coefficient qui le revalorise comme les pensions.

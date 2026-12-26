@@ -136,6 +136,14 @@ std::string_view invariant_name(InvariantId id) noexcept {
         case InvariantId::DroitsFpOutsideHistory: return "DroitsFpOutsideHistory";
         case InvariantId::PensionPubliqueMismatch: return "PensionPubliqueMismatch";
         case InvariantId::PensionCapitalInconsistent: return "PensionCapitalInconsistent";
+        case InvariantId::PensionTrimestresManquantsInconsistent: return "PensionTrimestresManquantsInconsistent";
+        case InvariantId::ReductionCumulPersonRef: return "ReductionCumulPersonRef";
+        case InvariantId::ReductionCumulYearOutOfRange: return "ReductionCumulYearOutOfRange";
+        case InvariantId::ReductionCumulDuplicate: return "ReductionCumulDuplicate";
+        case InvariantId::ReductionCumulInconsistent: return "ReductionCumulInconsistent";
+        case InvariantId::ReductionCumulBeforeReplay: return "ReductionCumulBeforeReplay";
+        case InvariantId::ReductionCumulMissing: return "ReductionCumulMissing";
+        case InvariantId::ReductionCumulOutsideHistory: return "ReductionCumulOutsideHistory";
         case InvariantId::PensionRafpMismatch: return "PensionRafpMismatch";
         case InvariantId::DebutActiviteInconsistent: return "DebutActiviteInconsistent";
         case InvariantId::DepartAnticipeInconsistent: return "DepartAnticipeInconsistent";
@@ -228,6 +236,7 @@ ViolationEntity entity_of(InvariantId id) noexcept {
         case InvariantId::PensionAgircArrcoWithoutDroits:
         case InvariantId::PensionPubliqueMismatch:
         case InvariantId::PensionCapitalInconsistent:
+        case InvariantId::PensionTrimestresManquantsInconsistent:
         case InvariantId::PensionRafpMismatch:
             return ViolationEntity::Pension;
         case InvariantId::DroitsReversionPersonRef:
@@ -254,6 +263,15 @@ ViolationEntity entity_of(InvariantId id) noexcept {
         case InvariantId::AllocationOverlap:
         case InvariantId::AllocationBeforeReplay:
             return ViolationEntity::Allocation;
+        case InvariantId::ReductionCumulPersonRef:
+        case InvariantId::ReductionCumulYearOutOfRange:
+        case InvariantId::ReductionCumulDuplicate:
+        case InvariantId::ReductionCumulInconsistent:
+        case InvariantId::ReductionCumulBeforeReplay:
+        case InvariantId::ReductionCumulOutsideHistory:
+            return ViolationEntity::ReductionCumul;
+        case InvariantId::ReductionCumulMissing:
+            return ViolationEntity::Person;
         case InvariantId::DroitsFpPersonRef:
         case InvariantId::DroitsFpYearOutOfRange:
         case InvariantId::DroitsFpYearOrder:
@@ -289,6 +307,7 @@ static_assert(std::is_same_v<std::variant_alternative_t<9, EntityRef>, DroitsRev
 static_assert(std::is_same_v<std::variant_alternative_t<10, EntityRef>, DroitsAgircArrcoId>);
 static_assert(std::is_same_v<std::variant_alternative_t<11, EntityRef>, AllocationId>);
 static_assert(std::is_same_v<std::variant_alternative_t<12, EntityRef>, DroitsFpId>);
+static_assert(std::is_same_v<std::variant_alternative_t<13, EntityRef>, ReductionCumulId>);
 
 // --- Références : liste des contrôles et garde-fou de complétude ------------
 
@@ -317,6 +336,7 @@ using RefChecks = TypeList<RefCheck<persons::Household, InvariantId::PersonHouse
                            RefCheck<droits_agirc_arrco::Person, InvariantId::DroitsAgircArrcoPersonRef>,
                            RefCheck<droits_fp::Person, InvariantId::DroitsFpPersonRef>,
                            RefCheck<allocations::Person, InvariantId::AllocationPersonRef>,
+                           RefCheck<reductions_cumul::Person, InvariantId::ReductionCumulPersonRef>,
                            RefCheck<legislation_log::Person, InvariantId::LegislationLogPersonRef>>;
 
 template <class C, class Checks>
@@ -356,7 +376,7 @@ using Mask = std::vector<unsigned char>;  // 1 : la ligne passe à la phase B
 
 struct Masks {
     Mask persons, unions, filiations, episodes, droits_rg, droits_agirc_arrco, droits_fp, pensions, droits_reversion,
-        allocations, legislation_log;
+        allocations, reductions_cumul, legislation_log;
 
     Mask& of(Persons) noexcept { return persons; }
     Mask& of(Unions) noexcept { return unions; }
@@ -368,6 +388,7 @@ struct Masks {
     Mask& of(Pensions) noexcept { return pensions; }
     Mask& of(DroitsReversion) noexcept { return droits_reversion; }
     Mask& of(Allocations) noexcept { return allocations; }
+    Mask& of(ReductionsCumul) noexcept { return reductions_cumul; }
     Mask& of(LegislationLog) noexcept { return legislation_log; }
 };
 
@@ -394,6 +415,7 @@ public:
         masks_.pensions.assign(pop.size<Pensions>(), 1);
         masks_.droits_reversion.assign(pop.size<DroitsReversion>(), 1);
         masks_.allocations.assign(pop.size<Allocations>(), 1);
+        masks_.reductions_cumul.assign(pop.size<ReductionsCumul>(), 1);
         masks_.legislation_log.assign(pop.size<LegislationLog>(), 1);
     }
 
@@ -411,6 +433,7 @@ public:
         check_pensions();
         check_droits_reversion();
         check_allocations();
+        check_reductions_cumul();
         check_alignment_log();
         check_legislation_log();
         check_matching_log();
@@ -946,6 +969,7 @@ private:
         const auto coefficient = tbl.get<pensions::Coefficient>();
         const auto majoration = tbl.get<pensions::PointsMajoration>();
         const auto capital = tbl.get<pensions::Capital>();
+        const auto manquants = tbl.get<pensions::TrimestresManquants>();
         const auto fin = tbl.get<pensions::End>();
         const Mask& mask = masks_.pensions;
 
@@ -1015,6 +1039,10 @@ private:
             if (minimum[pn] < Cents{0} || (!avec_minimum && minimum[pn] != Cents{0}) ||
                 (minimum[pn] > Cents{0} && minimum[pn] > amount[pn])) {
                 report(InvariantId::PensionMinimumInconsistent, pn);
+            }
+            const bool base_propre = !reversion && is_base(regime[pn]);
+            if (manquants[pn] < Trimestres{0} || (!base_propre && manquants[pn] != Trimestres{0})) {
+                report(InvariantId::PensionTrimestresManquantsInconsistent, pn);
             }
             if (const std::optional<Date> f = fin[pn];
                 f && (regime[pn] == Regime::Rg || !reversion || capital[pn] != Cents{0} || *f <= s || *f > as_of_ ||
@@ -1153,6 +1181,56 @@ private:
             if (group.size() > 1) {
                 std::ranges::stable_sort(group, {}, [&](AllocationId r) { return start[r]; });
                 report_overlaps(group, start, end, InvariantId::AllocationOverlap);
+            }
+        }
+    }
+
+    // --- Cumul d'un emploi et d'une retraite ------------------------------------
+
+    void check_reductions_cumul() {
+        const auto& tbl = pop_.table<ReductionsCumul>();
+        const auto person = tbl.get<reductions_cumul::Person>();
+        const auto annee = tbl.get<reductions_cumul::Year>();
+        const auto regle = tbl.get<reductions_cumul::Regle>();
+        const auto revenu = tbl.get<reductions_cumul::Revenu>();
+        const auto base = tbl.get<reductions_cumul::ReductionBase>();
+        const auto complementaire = tbl.get<reductions_cumul::ReductionComplementaire>();
+        const auto suspension = tbl.get<reductions_cumul::SuspensionBase>();
+        const auto mois = tbl.get<reductions_cumul::MoisSuspendus>();
+        const Mask& mask = masks_.reductions_cumul;
+        for (const auto r : tbl.row_ids()) {
+            if (!ok(mask, r)) {
+                continue;
+            }
+            const PersonId p = person[r];
+            const std::optional<Date>& depart = departure_[p.value()];
+            if (!depart || annee[r] < year_of(*depart) || annee[r] >= pop_.first_unsimulated_year() ||
+                (death_[p] && annee[r] > year_of(*death_[p]))) {
+                report(InvariantId::ReductionCumulYearOutOfRange, r);
+            }
+            const Cents reduction = base[r] + complementaire[r];
+            const bool positif = revenu[r] >= Cents{0} && base[r] >= Cents{0} && complementaire[r] >= Cents{0} &&
+                                 suspension[r] >= Cents{0};
+            const bool selon_la_regle =
+                regle[r] == RegleCumul::Anciennes
+                    ? suspension[r] == Cents{0} && mois[r].vide() && (reduction == Cents{0} || revenu[r] > Cents{0})
+                    : (suspension[r] == Cents{0} || !mois[r].vide()) && reduction <= revenu[r];
+            if (!positif || !selon_la_regle) {
+                report(InvariantId::ReductionCumulInconsistent, r);
+            }
+        }
+        const auto by_person = group_by<reductions_cumul::Person>(tbl, pop_.size<Persons>());
+        std::vector<std::pair<Year, ReductionCumulId>> group;
+        for (const auto p : pop_.table<Persons>().row_ids()) {
+            group.clear();
+            for (const ReductionCumulId r : by_person[p]) {
+                group.emplace_back(annee[r], r);
+            }
+            std::ranges::sort(group);
+            for (std::size_t k = 1; k < group.size(); ++k) {
+                if (group[k].first == group[k - 1].first) {
+                    report(InvariantId::ReductionCumulDuplicate, group[k].second);
+                }
             }
         }
     }
@@ -1597,6 +1675,43 @@ std::vector<Violation> validate_droits(const Population& pop) {
             }
         }
     }
+
+    // 4. Cumul : une ligne par année passée que touche un emploi commencé après le départ, si une
+    // pension de base de droit propre a pris effet avant la fin de l'année.
+    const auto rc_year = pop.get<reductions_cumul::Year>();
+    const auto by_person_rc = group_by<reductions_cumul::Person>(pop.table<ReductionsCumul>(), n);
+    std::vector<Year> cumulees;
+    for (const PersonId p : pop.table<Persons>().row_ids()) {
+        std::optional<Year> pension;
+        for (const PensionId r : by_person_pn[p]) {
+            if (pn_kind[r] == PensionKind::DroitPropre && is_base(pn_regime[r])) {
+                pension = std::min(pension.value_or(year_of(pn_start[r])), year_of(pn_start[r]));
+            }
+        }
+        cumulees.clear();
+        for (const EpisodeId ep : by_person_ep[p]) {
+            if (!is_employment(ep_state[ep]) || !pension || !depart[p] || ep_start[ep] < *depart[p]) {
+                continue;
+            }
+            // Un épisode ouvert touche chaque année simulée ; un épisode clos, jusqu'à la veille de sa fin.
+            const Date fin = std::min(ep_end[ep].value_or(as_of), as_of);
+            for (Year y = std::max(year_of(ep_start[ep]), *pension); first_day_of(y) < fin; y += std::chrono::years{1}) {
+                cumulees.push_back(y);
+            }
+        }
+        std::ranges::sort(cumulees);
+        cumulees.erase(std::ranges::unique(cumulees).begin(), cumulees.end());
+        for (const ReductionCumulId r : by_person_rc[p]) {
+            if (!std::ranges::binary_search(cumulees, rc_year[r])) {
+                out.push_back(Violation{InvariantId::ReductionCumulOutsideHistory, r});
+            }
+        }
+        for (const Year y : cumulees) {
+            if (std::ranges::none_of(by_person_rc[p], [&](ReductionCumulId r) { return rc_year[r] == y; })) {
+                out.push_back(Violation{InvariantId::ReductionCumulMissing, p});
+            }
+        }
+    }
     std::ranges::sort(out);
     out.erase(std::ranges::unique(out).begin(), out.end());
     return out;
@@ -1624,6 +1739,9 @@ std::vector<Violation> validate(const PopulationBeforeReplay& before, const Vali
     }
     for (const auto r : pop.table<Allocations>().row_ids()) {
         out.push_back(Violation{InvariantId::AllocationBeforeReplay, r});
+    }
+    for (const auto r : pop.table<ReductionsCumul>().row_ids()) {
+        out.push_back(Violation{InvariantId::ReductionCumulBeforeReplay, r});
     }
     std::ranges::sort(out);
     return out;

@@ -53,6 +53,7 @@ enum class PanelTable : std::uint8_t {
     Pensions,
     DroitsReversion,
     Allocations,
+    ReductionsCumul,
 };
 
 /// Fichier d'entrée. Écrit relatif au fichier de scénario qui le déclare (au
@@ -83,10 +84,12 @@ struct LegislationSection {
     InputFile fonction_publique; ///< obligatoire : params/fonction_publique.csv
     InputFile carriere_longue;   ///< obligatoire : params/carriere_longue.csv
     InputFile duree_requise_avant_2023;  ///< obligatoire : params/duree_requise_avant_2023.csv
+    InputFile cumul_emploi_retraite;     ///< obligatoire : params/cumul_emploi_retraite.csv
     legislation::ReformeRg reforme_rg;
     legislation::ReformeAgircArrco reforme_agirc_arrco;
     legislation::ReformeAspa reforme_aspa;
     legislation::ReformeFp reforme_fp;
+    legislation::ReformeCumul reforme_cumul;
 };
 
 struct AlignmentSection {

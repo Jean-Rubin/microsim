@@ -19,7 +19,9 @@
 
 #include "microsim/engine/bilan.hpp"
 #include "microsim/legislation/backend.hpp"
+#include "microsim/legislation/droits_propres.hpp"
 #include "microsim/legislation/lots_rg.hpp"
+#include "microsim/legislation/reversion_rg.hpp"
 #include "microsim/population/enums.hpp"
 #include "microsim/table/table.hpp"
 #include "microsim/types.hpp"
@@ -45,14 +47,18 @@ struct RetraiteEnEmploi {
     std::optional<Date> deces;
     Date depart;  ///< persons::DateDepart
     ParPension<PensionDuRetraite> pensions;
-    Trimestres trimestres_manquants;  ///< pensions::TrimestresManquants, voir manque_commun
+    /// pensions::TrimestresManquants ; le plus petit si la personne a deux pensions de base. Toutes
+    /// comptent tous les régimes, mais la durée requise des services actifs est plus courte
+    /// (EAD-061).
+    Trimestres trimestres_manquants;
 };
 
-/// Durée manquante retenue quand chaque pension de base a la sienne : la plus courte. Une durée
-/// atteinte à l'effet de l'une l'est pour l'assuré, puisque toutes comptent tous les régimes.
-[[nodiscard]] constexpr Trimestres manque_commun(const std::optional<Trimestres>& connu, Trimestres autre) noexcept {
-    return connu ? std::min(*connu, autre) : autre;
-}
+/// Situation d'un retraité l'année où `propres` donne ses pensions. Sans pension du régime
+/// général, il ne l'a pas demandée s'il en relève (affilie_au_rg) ; l'Agirc-Arrco suit la même
+/// date (droits_propres.hpp). Lit ses lignes de droits, à défaut de pension du régime général
+/// seulement.
+[[nodiscard]] RetraiteEnEmploi retraite_en_emploi(PersonId p, Date depart, std::optional<Date> deces,
+                                                  const PensionsPropresRg& propres, const FaitsDroitsPropres& faits);
 
 /// Un emploi commencé après le départ touche l'année. `eps` : épisodes de la personne, dans
 /// l'ordre chronologique.

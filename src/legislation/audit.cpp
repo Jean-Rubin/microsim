@@ -5,6 +5,7 @@
 #include "microsim/legislation/agirc_arrco.hpp"
 #include "microsim/legislation/aspa.hpp"
 #include "microsim/legislation/carriere_effective.hpp"
+#include "microsim/legislation/cumul.hpp"
 #include "microsim/legislation/debut_activite.hpp"
 #include "microsim/legislation/droits_propres.hpp"
 #include "microsim/legislation/fonction_publique.hpp"
@@ -439,6 +440,7 @@ public:
         ResultatLiquidations liquidations = liquider_droits_propres(ctx, faits, departs);
         for (const PensionsLiquidees& x : liquidations.pensions) {
             montants_.push_back(x.rg);
+            manquants_.push_back(x.rg_manquants);
             complementaires_.push_back(x.agirc_arrco.value_or(PensionAgircArrcoLiquidee{}));
         }
         // Pensions publiques, à la date de leurs lignes, que l'audit contrôle à part ; de même pour
@@ -450,6 +452,7 @@ public:
         const ResultatLiquidations publiques = liquider_droits_propres(ctx, faits, departs);
         for (const PensionsLiquidees& x : publiques.pensions) {
             montants_publics_.push_back(x.publique ? x.publique->montants : MontantsPensionRg{});
+            manquants_publics_.push_back(x.publique ? x.publique->manquants : Trimestres{0});
         }
         liquidations.echecs.insert(liquidations.echecs.end(), publiques.echecs.begin(), publiques.echecs.end());
         return std::move(liquidations.echecs);
@@ -493,12 +496,13 @@ public:
             if (year_of(start(rows_[i])) <= t) {
                 propres.ajouter(person(rows_[i]), PensionPropreRg{.effet = start(rows_[i]),
                                                                   .montants = montants_[i],
-                                                                  .agirc_arrco = complementaires_[i].montants});
+                                                                  .agirc_arrco = complementaires_[i].montants,
+                                                                  .manquants = manquants_[i]});
             }
         }
         for (std::size_t i = 0; i < publiques_.size(); ++i) {
             if (year_of(start(publiques_[i])) <= t) {
-                propres.ajouter_publique(person(publiques_[i]), {start(publiques_[i]), montants_publics_[i]});
+                propres.ajouter_publique(person(publiques_[i]), {start(publiques_[i]), montants_publics_[i], manquants_publics_[i]});
             }
         }
         for (std::size_t i = 0; i < rafp_.size(); ++i) {
@@ -557,9 +561,11 @@ private:
     const Population& pop_;
     std::vector<PensionId> rows_;  ///< régime général
     std::vector<MontantsPensionRg> montants_;
+    std::vector<Trimestres> manquants_;
     std::vector<PensionAgircArrcoLiquidee> complementaires_;  ///< sans point : pas de pension
     std::vector<PensionId> publiques_;
     std::vector<MontantsPensionRg> montants_publics_;
+    std::vector<Trimestres> manquants_publics_;
     std::vector<PensionId> rafp_;
     std::vector<Cents> rentes_;  ///< nulles pour un capital
 };
@@ -956,6 +962,102 @@ void audit_reversions_agirc_arrco(const Population& pop, const ContexteRg& ctx, 
     }
 }
 
+/// Réductions de cumul : pensions propres recalculées depuis leur liquidation, année par année,
+/// puis règle appliquée à chaque année où la personne a travaillé. `droits` porte tous les droits
+/// de la personne, arrêtés au départ : ceux de chaque année examinée.
+void audit_reductions_cumul(const Population& pop, const ContexteRg& ctx, AuditScope scope, const EpisodeColumns& ep,
+                            const GroupIndex<PersonId, EpisodeId>& ep_groups, const FaitsDroitsPropres& droits,
+                            std::vector<AuditFinding>& out) {
+    using std::chrono::years;
+    const std::size_t n = pop.size<Persons>();
+    const Year fin = pop.first_unsimulated_year();
+    const auto death = pop.get<persons::DeathDate>();
+    const auto depart = pop.get<persons::DateDepart>();
+    std::vector<std::pair<PersonId, Year>> attendues;  // années travaillées après le départ
+    std::vector<unsigned char> personnes(n, 0);
+    for (const PersonId p : pop.table<Persons>().row_ids()) {
+        if (!depart[p]) {
+            continue;
+        }
+        const Year debut = scope.year.value_or(year_of(*depart[p]));
+        const Year terme = scope.year ? *scope.year + years{1} : fin;
+        for (Year t = debut; t < terme; t += years{1}) {
+            if (travaille_apres_le_depart(ep, ep_groups[p], *depart[p], t)) {
+                attendues.emplace_back(p, t);
+                personnes[p.value()] = 1;
+            }
+        }
+    }
+    const auto& rc = pop.table<ReductionsCumul>();
+    std::map<std::pair<PersonId, Year>, ReductionCumulId> lignes;  // retirées une fois retrouvées
+    for (const ReductionCumulId r : rc.row_ids()) {
+        const Year t = rc.get<reductions_cumul::Year>()[r];
+        if ((!scope.year || *scope.year == t) &&
+            !lignes.emplace(std::pair{rc.get<reductions_cumul::Person>()[r], t}, r).second) {
+            out.push_back({AuditKind::ReductionCumulMismatch, rc.get<reductions_cumul::Person>()[r], t});
+        }
+    }
+    if (!attendues.empty()) {
+        std::ranges::sort(attendues, {}, [](const auto& x) { return std::pair{x.second, x.first}; });
+        const Year derniere = attendues.back().second;
+        DroitsPropresRecalcules propres{pop, personnes};
+        if (const std::vector<EchecLiquidation> e = propres.liquider(ctx, droits, out); !e.empty()) {
+            for (const EchecLiquidation& x : e) {
+                out.push_back({AuditKind::Echec, x.echec.person, fin});
+            }
+            return;
+        }
+        std::vector<unsigned char> failed(n, 0);
+        auto it = attendues.begin();
+        for (Year t = std::min(attendues.front().second, propres.premiere_annee(fin)); t <= derniere; t += years{1}) {
+            if (it != attendues.end() && it->second == t) {
+                if (const BatchResult r = propres.valoriser_rafp(ctx, t); !r) {
+                    out.push_back({AuditKind::Echec, r.error().front().person, t});
+                    return;
+                }
+                const PensionsPropresRg de_t = propres.de(t);
+                LotCumul lot;
+                lot.commencer(ctx, t);
+                for (; it != attendues.end() && it->second == t; ++it) {
+                    const PersonId p = it->first;
+                    lot.ajouter(retraite_en_emploi(p, *depart[p], death[p], de_t, droits), ep,
+                                pop.get<episodes::Quotite>(), ep_groups[p]);
+                }
+                record(lot.executer(ctx), lot, t, failed, out);
+                for (std::size_t i = 0; i < lot.size(); ++i) {
+                    const PersonId p = lot.person(i);
+                    const auto ligne = lignes.find({p, t});
+                    const ResultatCumul attendu = lot.resultat(i);
+                    if (ligne == lignes.end()) {
+                        out.push_back({AuditKind::ReductionCumulMismatch, p, t});
+                        continue;
+                    }
+                    const ReductionCumulId r = ligne->second;
+                    if (failed[p.value()] == 0 &&
+                        (rc.get<reductions_cumul::Regle>()[r] != attendu.regle ||
+                         rc.get<reductions_cumul::Revenu>()[r] != attendu.revenu ||
+                         rc.get<reductions_cumul::ReductionBase>()[r] != attendu.reduction_base() ||
+                         rc.get<reductions_cumul::ReductionComplementaire>()[r] != attendu.reduction_complementaire() ||
+                         rc.get<reductions_cumul::SuspensionBase>()[r] != attendu.suspension_base() ||
+                         rc.get<reductions_cumul::MoisSuspendus>()[r] != attendu.mois_suspendus)) {
+                        out.push_back({AuditKind::ReductionCumulMismatch, p, t});
+                    }
+                    lignes.erase(ligne);
+                }
+            }
+            if (t < derniere) {
+                if (const BatchResult r = propres.revaloriser(ctx, t + years{1}); !r) {
+                    out.push_back({AuditKind::Echec, r.error().front().person, t});
+                    return;
+                }
+            }
+        }
+    }
+    for (const auto& [cle, r] : lignes) {
+        out.push_back({AuditKind::ReductionCumulMismatch, cle.first, cle.second});
+    }
+}
+
 /// Allocations en cours à la date d'observation. Chaque personne est recalculée pour
 /// elle-même, comme premier membre de son foyer ; un couple l'est donc deux fois.
 void audit_allocations(const Population& pop, const ContexteRg& ctx, const EpisodeColumns& ep,
@@ -1285,7 +1387,8 @@ std::vector<AuditFinding> audit_legislation(const Population& pop, const Context
         const bool rg = pn_regime[r] == Regime::Rg;
         const Year effet = year_of(pn_start[r]);
         amount[i] = rg ? x.rg : x.publique->montants;
-        if (amount[i].total != pn_amount_at_start[r]) {
+        if (amount[i].total != pn_amount_at_start[r] ||
+            (rg ? x.rg_manquants : x.publique->manquants) != pop.get<pensions::TrimestresManquants>()[r]) {
             out.push_back({AuditKind::PensionAtStartMismatch, x.person, effet});
         }
         // Un effet différé attend le taux plein. L'année du départ, il a été planifié sur une
@@ -1344,6 +1447,8 @@ std::vector<AuditFinding> audit_legislation(const Population& pop, const Context
     const RentesParAnnee publiques = audit_reversions_publiques(pop, ctx, droits, out);
     audit_reversions(pop, ctx, scope, ep, ep_groups, droits, publiques, out);
     audit_reversions_agirc_arrco(pop, ctx, scope, droits, out);
+
+    audit_reductions_cumul(pop, ctx, scope, ep, ep_groups, droits, out);
 
     // 4. ASPA : seule la dernière année a encore sa situation dans les tables.
     if (!scope.year || *scope.year == as_of_year - std::chrono::years{1}) {

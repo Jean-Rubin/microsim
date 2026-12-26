@@ -333,6 +333,21 @@ constexpr void describe(V& v, ReformeFp& p) {
             "(1 à 100)");
 }
 
+template <class V>
+constexpr void describe(V& v, ReformeCumul& p) {
+    v.field("date_application", p.date_application,
+            "nouvelles règles : assurés dont la première pension de base prend effet à compter de cette date, un 1er "
+            "janvier, au plus tôt celui de 2027 (en vigueur : 2027-01-01 ; une date lointaine les écarte)");
+    v.field("coefficient_seuil", p.coefficient_seuil,
+            "nouvelles règles : multiplie le seuil annuel de revenus, cent-millièmes (inchangé = 100000)");
+    v.field("part_avant_age_legal", p.part_avant_age_legal,
+            "nouvelles règles, avant l'âge légal : part du revenu retenue sur les pensions, cent-millièmes (100 % = "
+            "100000)");
+    v.field("part_apres_age_legal", p.part_apres_age_legal,
+            "nouvelles règles, de l'âge légal au cumul intégral : part retenue du revenu au-delà du seuil, "
+            "cent-millièmes (50 % = 50000)");
+}
+
 }  // namespace microsim::legislation
 
 namespace microsim::scenario {
@@ -354,12 +369,16 @@ constexpr void describe(V& v, LegislationSection& s) {
     v.field("carriere_longue", s.carriere_longue, "âges de départ pour carrière longue (CSV), obligatoire");
     v.field("duree_requise_avant_2023", s.duree_requise_avant_2023,
             "durée requise des pensions prenant effet avant le 1er septembre 2023 (CSV), obligatoire");
+    v.field("cumul_emploi_retraite", s.cumul_emploi_retraite,
+            "seuils et dates du cumul d'un emploi et d'une retraite (CSV), obligatoire");
     v.field("reforme_rg", s.reforme_rg, "variables contexte du régime général ; absente : droit en vigueur");
     v.field("reforme_agirc_arrco", s.reforme_agirc_arrco,
             "variables contexte de l'Agirc-Arrco ; absente : droit en vigueur");
     v.field("reforme_aspa", s.reforme_aspa, "variables contexte de l'ASPA ; absente : droit en vigueur");
     v.field("reforme_fp", s.reforme_fp,
             "variables contexte propres à la pension publique ; absente : droit en vigueur");
+    v.field("reforme_cumul", s.reforme_cumul,
+            "variables contexte du cumul d'un emploi et d'une retraite ; absente : droit en vigueur");
 }
 template <class V>
 constexpr void describe(V& v, AlignmentSection& s) {
