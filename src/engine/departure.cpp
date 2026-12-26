@@ -13,6 +13,7 @@
 #include "microsim/table/group_index.hpp"
 
 #include <algorithm>
+#include <cassert>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -340,8 +341,11 @@ private:
         return essai == Essai::Depart || (depart && *depart < debut_) || anticipe_[p].has_value();
     }
 
-    /// Situation en cours : un emploi privé.
+    /// Situation en cours d'un candidat au départ : un emploi privé. Le dernier épisode suffit, parce
+    /// que seul Essai::Depart le demande, et que ses candidats ne sont pas partis : un retraité qui
+    /// travaille n'est essayé qu'au régime général, qui ne regarde pas sa situation.
     [[nodiscard]] bool en_emploi_prive(PersonId p) const noexcept {
+        assert(!situations_->depart[p.value()]);
         return ep_.state[ep_groups_[p].back()] == EpisodeState::EmploymentPrivate;
     }
 
