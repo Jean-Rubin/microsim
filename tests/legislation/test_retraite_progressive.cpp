@@ -779,7 +779,7 @@ TEMPLATE_TEST_CASE("Retraite progressive : toutes les pensions d'une personne", 
     }
 }
 
-TEST_CASE("Retraite progressive : lots de plusieurs tranches", "[slow][legislation][progressive]") {
+TEST_CASE("Retraite progressive : lots de plusieurs tranches", "[slow][legislation][progressive][omp]") {
     // La colonne facultative d'une tranche est la sienne, pas celle de la première : la dernière
     // ligne, seule dans sa tranche, diffère de toutes les autres.
     constexpr std::size_t kTranche = 16'384;  // tranches.hpp ; 64 pour le régime général
