@@ -19,6 +19,7 @@
 #include "arithmetique_native.hpp"
 #include "batch_checks.hpp"
 #include "regles_carriere_longue.hpp"
+#include "regles_generation.hpp"
 
 #include <algorithm>
 #include <array>
@@ -32,42 +33,17 @@
 namespace microsim::legislation {
 namespace {
 
+using detail::age_ouverture_mois;
 using detail::ajoute_mois;
 using detail::arrondi;
 using detail::i128;
 using detail::jour;
+using detail::kAgeAnnulationMois;
 using detail::tient_dans;
 using std::chrono::day;
 using std::chrono::year_month_day;
 
 // --- Rg_parametres : barèmes de la génération -------------------------------------
-
-constexpr std::int64_t k62Ans = 62 * 12;
-
-/// Âge d'ouverture des droits en mois (L. 161-17-2 CSS) : rédaction LFRSS 2023,
-/// et exceptions LFSS 2026 pour les pensions prenant effet à compter du
-/// 1er septembre 2026. EAD-011 : générations antérieures à 1958, barème de 1958.
-std::int64_t age_ouverture_mois(Date naissance, Date effet) {
-    if (effet >= jour(2026, 9, 1) && naissance >= jour(1961, 9, 1)) {
-        if (naissance < jour(1962, 1, 1)) return k62Ans + 3;
-        if (naissance < jour(1963, 1, 1)) return k62Ans + 6;
-        if (naissance < jour(1965, 4, 1)) return k62Ans + 9;
-        if (naissance < jour(1966, 1, 1)) return k62Ans + 12;
-        if (naissance < jour(1967, 1, 1)) return k62Ans + 15;
-        if (naissance < jour(1968, 1, 1)) return k62Ans + 18;
-        if (naissance < jour(1969, 1, 1)) return k62Ans + 21;
-        return k62Ans + 24;
-    }
-    if (naissance < jour(1961, 9, 1)) return k62Ans;
-    if (naissance < jour(1962, 1, 1)) return k62Ans + 3;
-    if (naissance < jour(1963, 1, 1)) return k62Ans + 6;
-    if (naissance < jour(1964, 1, 1)) return k62Ans + 9;
-    if (naissance < jour(1965, 1, 1)) return k62Ans + 12;
-    if (naissance < jour(1966, 1, 1)) return k62Ans + 15;
-    if (naissance < jour(1967, 1, 1)) return k62Ans + 18;
-    if (naissance < jour(1968, 1, 1)) return k62Ans + 21;
-    return k62Ans + 24;
-}
 
 /// Durée d'assurance requise (L. 161-17-3 CSS) : rédaction LFRSS 2023, et
 /// exceptions LFSS 2026 (effet à compter du 1er septembre 2026). EAD-011.
@@ -84,9 +60,6 @@ std::int64_t duree_requise_bareme(Date naissance, Date effet) {
     if (naissance < jour(1965, 1, 1)) return 171;
     return 172;
 }
-
-/// Âge d'annulation de la décote (L. 351-8, 1° CSS) : 67 ans.
-constexpr std::int64_t kAgeAnnulationMois = 67 * 12;
 
 // --- Leviers (variables `contexte` de LiquidationRg) ----------------------------------
 

@@ -208,7 +208,7 @@ R. 351-27 `000054589995` ne limite pas le nombre de trimestres de décote. À 60
 | `cumul_emploi_retraite.csv` | dates, seuil, taux et plafonds des deux jeux de règles | 2023-2027 |
 | `retraite_progressive.csv` | âge, durée, quotités, limite de la décote | effets dès 9/2025 |
 
-Chargement : `charger_baremes_transitions` (`baremes_transitions.hpp`). Les deux premiers fichiers sont lus par les liquidations une fois attachés (`brancher_carrieres_longues`, tâche 2), ce que fait la simulation depuis la tâche 3. Elle ne lit pas encore les deux autres. Ces barèmes légaux sont dans `params/`, à la demande de l'utilisateur, alors que ceux des jalons précédents sont dans `legislation/baremes/`. N'y figurent pas les valeurs déjà connues ailleurs : 67 ans (`fp_ages_durees.csv`, `rg_parametres.catala_fr`), SMIC, PASS, minimum garanti ; ni le tiers et la moitié de L. 85, à écrire en Catala.
+Chargement : `charger_baremes_transitions` (`baremes_transitions.hpp`). Les deux premiers fichiers sont lus par les liquidations une fois attachés (`brancher_carrieres_longues`, tâche 2), ce que fait la simulation depuis la tâche 3. Le troisième l'est par la règle du cumul (`BaremesRg::cumul`, tâche 6). Le dernier ne sert pas encore. Ces barèmes légaux sont dans `params/`, à la demande de l'utilisateur, alors que ceux des jalons précédents sont dans `legislation/baremes/`. N'y figurent pas les valeurs déjà connues ailleurs : 67 ans (`fp_ages_durees.csv`, `rg_parametres.catala_fr`), SMIC, PASS, minimum garanti ; ni le tiers et la moitié de L. 85, à écrire en Catala.
 
 **Règle de projection** (EAD-015). I_w est l'indice du salaire moyen.
 

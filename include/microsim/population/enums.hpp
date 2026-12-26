@@ -142,6 +142,13 @@ enum class EtatDroitReversion : std::uint8_t {
     Suspendue = 6,
 };
 
+/// Règles du cumul d'un emploi et d'une retraite, selon l'effet de la première pension de base
+/// (L. 161-22 CSS, avant et à compter du 1er janvier 2027 ; J4 bis, tâche 6).
+enum class RegleCumul : std::uint8_t {
+    Anciennes = 1,
+    Nouvelles = 2,
+};
+
 /// Vivier d'une personne en recherche d'un partenaire (engine/matching.hpp).
 enum class PartnerPool : std::uint8_t {
     OtherSex = 0,
@@ -174,6 +181,7 @@ enum class LegislationCall : std::uint8_t {
     ReversionFp = 16,    // réversion publique : condition de mariage, droits du défunt, part (J4, tâche 9)
     ReversionRafp = 17,
     DebutActivite = 18,  // début d'activité, pour les carrières longues (J4 bis, tâche 2)
+    Cumul = 19,          // réduction des pensions d'un retraité qui travaille (J4 bis, tâche 6)
 };
 
 /// Issue de l'alignement d'une cellule (engine/alignment.hpp).

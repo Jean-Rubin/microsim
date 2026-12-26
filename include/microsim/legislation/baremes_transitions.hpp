@@ -4,9 +4,11 @@
 // emploi-retraite, retraite progressive. Données et non droit, comme baremes_rg.hpp ; chargées
 // depuis params/{carriere_longue,duree_requise_avant_2023,cumul_emploi_retraite,
 // retraite_progressive}.csv. Règles, sources, projection et cas types : docs/sources-J4bis.md.
-// Les carrières longues sont lues par les deux liquidations, une fois ces barèmes attachés à ceux
-// du régime général (brancher_carrieres_longues). Les tâches 6, 7 et 8 de J4 bis branchent le reste.
+// Les carrières longues sont lues par les deux liquidations, le cumul par la réduction des pensions,
+// une fois ces barèmes attachés à ceux du régime général (brancher_carrieres_longues,
+// BaremesRg::cumul). La tâche 8 de J4 bis branche le reste.
 
+#include "microsim/legislation/baremes_cumul.hpp"
 #include "microsim/legislation/baremes_rg.hpp"
 #include "microsim/macro/hypotheses.hpp"
 #include "microsim/types.hpp"
@@ -20,25 +22,6 @@
 #include <vector>
 
 namespace microsim::legislation {
-
-/// Année de la valeur publiée du seuil de cumul (D. 161-2-8 CSS).
-inline constexpr Year kReferenceSeuilCumul{2027};
-
-struct ParametresCumul {
-    Date nouvelles_regles_debut;  ///< date d'effet de la première pension de base, à partir de laquelle elles valent
-    Cents seuil_annuel;           ///< en kReferenceSeuilCumul
-    Taux part_avant_age_legal;    ///< du revenu, sans seuil
-    Taux part_apres_age_legal;    ///< du revenu au-delà du seuil
-    // Anciennes règles.
-    Taux plafond_smic;                       ///< du SMIC mensuel, plancher du plafond de cumul
-    std::chrono::hours plafond_smic_heures;  ///< par an, pour convertir le SMIC horaire
-    Taux part_revenu_csg;                    ///< part du salaire brut comparée au plafond
-    // Seconde pension.
-    Date droits_nouveaux_debut;               ///< premiers emplois de cumul intégral qui ouvrent des droits
-    Date seconde_pension_debut;               ///< première date d'effet possible au régime de base
-    Taux seconde_pension_plafond;             ///< du PASS annuel, par pension de base
-    Date seconde_pension_plafond_abrogation;  ///< pas de plafond pour un effet à cette date ou après
-};
 
 struct ParametresRetraiteProgressive {
     std::chrono::months age_minimum;
@@ -66,6 +49,9 @@ struct BaremesTransitions : BaremesCarriereLongue {
 /// Charge les deux premiers, chacun à son emplacement.
 [[nodiscard]] std::expected<BaremesCarriereLongue, BaremeLoadError> charger_carrieres_longues(
     const std::filesystem::path& ages, const std::filesystem::path& durees_avant_2023);
+
+/// Charge le troisième, à son emplacement.
+[[nodiscard]] std::expected<ParametresCumul, BaremeLoadError> charger_cumul(const std::filesystem::path& fichier);
 
 /// Attache à `baremes` les âges de carrière longue et la durée requise d'avant le 01/09/2023 :
 /// les liquidations les lisent là. Sans cela, un assuré qui a un début d'activité échoue

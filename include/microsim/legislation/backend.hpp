@@ -15,8 +15,10 @@
 #include "microsim/population/enums.hpp"
 #include "microsim/types.hpp"
 
+#include <array>
 #include <chrono>
 #include <concepts>
+#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <optional>
@@ -717,6 +719,19 @@ struct ReformeAspa {
     friend bool operator==(const ReformeAspa&, const ReformeAspa&) = default;
 };
 
+/// Leviers de réforme du cumul d'un emploi et d'une retraite (J4 bis, tâche 6). Les trois
+/// derniers visent les nouvelles règles, donc les assurés dont la première pension de base prend
+/// effet à compter de `date_application`. Les âges suivent les leviers de ReformeRg.
+struct ReformeCumul {
+    /// Remplace le 1er janvier 2027. Une date lointaine laisse à tous les anciennes règles.
+    std::optional<Date> date_application;
+    std::optional<Taux> coefficient_seuil;     ///< multiplie le seuil annuel (1)
+    std::optional<Taux> part_avant_age_legal;  ///< du revenu (100 %)
+    std::optional<Taux> part_apres_age_legal;  ///< du revenu au-delà du seuil (50 %)
+
+    friend bool operator==(const ReformeCumul&, const ReformeCumul&) = default;
+};
+
 /// Réversion Agirc-Arrco (J3, tâche 8) : une ligne par (bénéficiaire, défunt). Une date
 /// d'effet trop précoce, ou un remariage antérieur, est une erreur DroitNonOuvert.
 struct ReversionAgircArrcoIn {
@@ -760,6 +775,76 @@ struct AspaOut {
     std::span<Cents> allocation_partenaire;  ///< mensuelle ; nulle sans partenaire ou sans droit
 };
 
+// --- Cumul d'un emploi et d'une retraite (Cumul ; J4 bis, tâche 6) ----------------------
+//
+// L. 161-22 CSS, L. 85 CPCMR et article 89 de l'accord Agirc-Arrco. Une ligne par personne et
+// par année civile. Tous les montants sont ceux de l'année, en euros courants.
+
+/// Pensions de droit propre d'une personne, au plus une de chaque.
+enum class PensionPropre : std::uint8_t { Publique, RegimeGeneral, AgircArrco, Rafp };
+inline constexpr std::size_t kPensionsPropres = 4;
+
+/// Une valeur par pension propre.
+template <class T>
+struct ParPension {
+    std::array<T, kPensionsPropres> valeurs{};
+
+    [[nodiscard]] constexpr T& operator[](PensionPropre p) noexcept { return valeurs[static_cast<std::size_t>(p)]; }
+    [[nodiscard]] constexpr const T& operator[](PensionPropre p) const noexcept {
+        return valeurs[static_cast<std::size_t>(p)];
+    }
+    friend bool operator==(const ParPension&, const ParPension&) = default;
+};
+
+enum class EtatPension : std::uint8_t {
+    SansDroit,
+    NonDemandee,  ///< droit ouvert ou à venir, pension pas encore prise
+    Prise,
+};
+
+struct PensionsCumul {
+    std::span<const EtatPension> etat;
+    std::span<const Date> effet;          ///< lue si Prise
+    std::span<const Cents> montant;       ///< mensuel, majorations comprises, avant réduction
+};
+
+/// Emplois commencés après la retraite, en CSR : ceux de la ligne i sont dans
+/// [offsets[i], offsets[i + 1]).
+struct EmploisCumul {
+    std::span<const std::uint32_t> offsets;
+    std::span<const Date> debut;
+    std::span<const std::optional<Date>> fin;  ///< premier jour non travaillé ; absente : en cours
+};
+
+/// Salaires bruts de ces emplois, de janvier à décembre.
+using RevenusMensuels = std::array<Cents, 12>;
+
+struct CumulIn {
+    std::span<const PersonId> person;
+    std::span<const Date> date_naissance;
+    std::span<const std::optional<Date>> date_deces;
+    ParPension<PensionsCumul> pensions;  ///< au moins une pension de base prise
+    EmploisCumul emplois;
+    std::span<const RevenusMensuels> revenus;
+    // Anciennes règles.
+    /// Durée requise moins durée d'assurance, à l'effet de la première pension de base ; 0 si
+    /// elle est atteinte.
+    std::span<const Trimestres> trimestres_manquants;
+    std::span<const Cents> dernier_salaire;  ///< mensuel brut avant la retraite, à temps complet
+    std::span<const Coefficient> coefficient_dernier_salaire;  ///< sa revalorisation jusqu'à l'année
+};
+
+struct CumulOut {
+    std::span<RegleCumul> regle;
+    /// À compter de cette date, plus rien n'est réduit ; absente tant qu'une pension reste à
+    /// demander, sous les anciennes règles.
+    std::span<std::optional<Date>> date_cumul_integral;
+    // Sommes de l'année qui ne sont pas versées.
+    ParPension<std::span<Cents>> reductions;
+    ParPension<std::span<Cents>> suspensions;     ///< nulles pour les complémentaires
+    std::span<MoisCivils> mois_suspendus;         ///< où une pension de base due n'est pas servie
+};
+
 /// Backend de la législation. Chaque appel traite un lot ; une erreur sur une
 /// ligne n'interrompt ni le lot ni le processus.
 ///
@@ -772,6 +857,8 @@ struct AspaOut {
 ///
 /// service_rafp(annee, …) donne les rentes servies pendant l'année `annee`, à la valeur du
 /// point de son 1er janvier.
+///
+/// cumul(annee, …) donne ce qui n'est pas versé pendant l'année `annee`.
 ///
 /// service_rg(annee, …) revalorise au 1er janvier de `annee` les pensions qui ont
 /// pris effet avant cette date ; les autres sont recopiées.
@@ -788,6 +875,7 @@ concept LegislationBackend =
              const MinimumRgIn& min_in, const MinimumRgOut& min_out, const EnfantsRgIn& enf_in,
              const EnfantsRgOut& enf_out, const DebutActiviteIn& deb_in, const DebutActiviteOut& deb_out, const ReversionAgircArrcoIn& raa_in,
              const ReversionAgircArrcoOut& raa_out, const AspaIn& aspa_in, const AspaOut& aspa_out,
+             const CumulIn& cum_in, const CumulOut& cum_out,
              const LiquidationFpIn& lfp_in, const LiquidationFpOut& lfp_out, const LiquidationRgIn& liq_in,
              const LiquidationRgOut& liq_out, const AcquisitionRafpIn& arafp_in, const AcquisitionRafpOut& arafp_out,
              const LiquidationRafpIn& lrafp_in, const LiquidationRafpOut& lrafp_out,
@@ -814,6 +902,7 @@ concept LegislationBackend =
         { b.minimum_rg(min_in, min_out) } -> std::same_as<BatchResult>;
         { b.reversion_agirc_arrco(raa_in, raa_out) } -> std::same_as<BatchResult>;
         { b.aspa(aspa_in, aspa_out) } -> std::same_as<BatchResult>;
+        { b.cumul(annee, cum_in, cum_out) } -> std::same_as<BatchResult>;
         { b.enfants_rg(enf_in, enf_out) } -> std::same_as<BatchResult>;
         { b.debut_activite(deb_in, deb_out) } -> std::same_as<BatchResult>;
         { b.liquidation_rg(liq_in, liq_out) } -> std::same_as<BatchResult>;
@@ -885,6 +974,9 @@ public:
           }},
           aspa_{[](const void* b, const AspaIn& in, const AspaOut& out) {
               return static_cast<const B*>(b)->aspa(in, out);
+          }},
+          cumul_{[](const void* b, Year a, const CumulIn& in, const CumulOut& out) {
+              return static_cast<const B*>(b)->cumul(a, in, out);
           }},
           enfants_{[](const void* b, const EnfantsRgIn& in, const EnfantsRgOut& out) {
               return static_cast<const B*>(b)->enfants_rg(in, out);
@@ -961,6 +1053,9 @@ public:
         return reversion_aa_(backend_, in, out);
     }
     [[nodiscard]] BatchResult aspa(const AspaIn& in, const AspaOut& out) const { return aspa_(backend_, in, out); }
+    [[nodiscard]] BatchResult cumul(Year annee, const CumulIn& in, const CumulOut& out) const {
+        return cumul_(backend_, annee, in, out);
+    }
     [[nodiscard]] BatchResult enfants_rg(const EnfantsRgIn& in, const EnfantsRgOut& out) const {
         return enfants_(backend_, in, out);
     }
@@ -997,6 +1092,7 @@ private:
     BatchResult (*minimum_)(const void*, const MinimumRgIn&, const MinimumRgOut&);
     BatchResult (*reversion_aa_)(const void*, const ReversionAgircArrcoIn&, const ReversionAgircArrcoOut&);
     BatchResult (*aspa_)(const void*, const AspaIn&, const AspaOut&);
+    BatchResult (*cumul_)(const void*, Year, const CumulIn&, const CumulOut&);
     BatchResult (*enfants_)(const void*, const EnfantsRgIn&, const EnfantsRgOut&);
     BatchResult (*debut_activite_)(const void*, const DebutActiviteIn&, const DebutActiviteOut&);
     BatchResult (*liquidation_)(const void*, const LiquidationRgIn&, const LiquidationRgOut&);

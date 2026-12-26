@@ -102,6 +102,27 @@ using ValeurPoint = Quantity<struct ValeurPointTag, std::int32_t>;
 /// 0,05671 € = 5 671. L'ERAFP la fixe à cinq décimales au plus.
 using ValeurPointRafp = Quantity<struct ValeurPointRafpTag, std::int32_t>;
 
+/// Mois d'une année civile. Vide par défaut.
+class MoisCivils {
+public:
+    constexpr MoisCivils() noexcept = default;
+
+    constexpr void ajouter(std::chrono::month m) noexcept {
+        bits_ = static_cast<std::uint16_t>(bits_ | (1U << (static_cast<unsigned>(m) - 1U)));
+    }
+    [[nodiscard]] constexpr bool contient(std::chrono::month m) const noexcept {
+        return (bits_ >> (static_cast<unsigned>(m) - 1U) & 1U) != 0;
+    }
+    [[nodiscard]] constexpr bool vide() const noexcept { return bits_ == 0; }
+    /// Bit m − 1 : le mois m.
+    [[nodiscard]] constexpr std::uint16_t bits() const noexcept { return bits_; }
+
+    friend constexpr auto operator<=>(MoisCivils, MoisCivils) noexcept = default;
+
+private:
+    std::uint16_t bits_ = 0;
+};
+
 /// Effectif : nombre de personnes ou d'événements (cibles et diagnostics d'alignement).
 using Count = Quantity<struct CountTag, std::int64_t>;
 
@@ -138,6 +159,7 @@ using DroitsFpId = Id<struct DroitsFpTag>;
 using PensionId = Id<struct PensionTag>;
 using DroitsReversionId = Id<struct DroitsReversionTag>;
 using AllocationId = Id<struct AllocationTag>;
+using ReductionCumulId = Id<struct ReductionCumulTag>;
 using AlignmentLogId = Id<struct AlignmentLogTag>;
 using LegislationLogId = Id<struct LegislationLogTag>;
 using MatchingLogId = Id<struct MatchingLogTag>;

@@ -1,0 +1,668 @@
+# Cumul d'un emploi et d'une retraite
+
+> Module Cumul
+> Usage de Rg_parametres
+
+Un retraité qui travaille garde ses pensions, mais elles peuvent être réduites, ou le
+service de sa pension de base suspendu. Ce module calcule, pour une personne et **une
+année civile**, ce qui n'est pas versé sur chacune de ses pensions de droit propre. Il
+suit deux jeux de règles, selon la date d'effet de la première pension **de base** :
+
+- à compter du 1er janvier 2027 : une réduction annuelle, qui dépend de l'âge, et la
+  suspension de la pension de base tant que toutes les pensions ne sont pas prises ;
+- avant : un plafond mensuel au régime général et à l'Agirc-Arrco, et une règle propre à
+  la pension publique. Ces assurés gardent ces règles à vie.
+
+« CSS » désigne le code de la sécurité sociale ; « CPCMR », le code des pensions civiles et
+militaires de retraite ; « ANI », l'accord national interprofessionnel du 17 novembre 2017.
+Textes, lectures retenues et cas types : `docs/sources-J4bis.md`, § 3, 4, 6 et 9.
+
+Les montants d'une pension sont ceux de l'année, majorations comprises, avant réduction :
+le montant dû ne change pas. Ni réversion ni ASPA n'entrent dans ce calcul (article
+D. 161-2-13 CSS, LEGIARTI000055052754 ; article D. 161-2-11 dans sa rédaction de 2023,
+LEGIARTI000047961704).
+
+Champ simplifié (registre `docs/ecarts-au-droit.md`, EAD-059 à EAD-061) : la réduction porte sur
+l'année des revenus ; pas de revenus de remplacement ; un seul type d'activité, salariée,
+chez un autre employeur que le dernier.
+
+```catala-metadata
+déclaration énumération Regles:
+  -- Anciennes
+  -- Nouvelles
+
+déclaration énumération EtatPension:
+  # Aucun droit dans ce régime.
+  -- SansDroit
+  # Droit ouvert ou à venir, pension pas encore prise.
+  -- NonDemandee
+  # Pension prise ; date d'effet.
+  -- Prise contenu date
+
+déclaration structure Pension:
+  donnée etat contenu EtatPension
+  donnée montant_mensuel contenu argent
+
+# Un montant pour chaque pension.
+déclaration structure ParRegime:
+  donnée publique contenu argent
+  donnée regime_general contenu argent
+  donnée agirc_arrco contenu argent
+  donnée rafp contenu argent
+
+déclaration structure MoisCivil:
+  donnée premier_jour contenu date
+  # Salaires bruts perçus dans le mois, des seuls emplois postérieurs à la retraite.
+  donnée revenu contenu argent
+
+# Emploi commencé après la retraite. `fin` : premier jour qui n'est plus travaillé.
+déclaration structure Emploi:
+  donnée debut contenu date
+  donnée fin contenu optionnel de date
+
+# Pension due au titre du mois qui commence ce jour : prise, et titulaire vivant.
+déclaration est_due contenu booléen
+  dépend de pension contenu Pension,
+            date_mois contenu date,
+            deces contenu optionnel de date
+  égal à
+    selon pension.etat sous forme
+    -- SansDroit: faux
+    -- NonDemandee: faux
+    -- Prise contenu effet:
+      effet <= date_mois
+        et (selon deces sous forme
+            -- Présent contenu d: date_mois <= d
+            -- Absent: vrai)
+
+# Premier jour du mois qui suit celui de `date_mois`.
+déclaration mois_suivant contenu date
+  dépend de date_mois contenu date
+  égal à (Date.premier_jour_du_mois de date_mois) + 1 mois
+
+# Répartit `montant` : pensions de base d'abord, puis complémentaires ; dans chaque groupe,
+# la plus forte est épuisée avant l'autre. `limites` : pensions de la période. À montants
+# égaux, la publique précède celle du régime général, et l'Agirc-Arrco la RAFP.
+déclaration impute contenu ParRegime
+  dépend de montant contenu argent,
+            limites contenu ParRegime,
+            publique_d_abord contenu booléen,
+            agirc_arrco_d_abord contenu booléen
+  égal à
+    soit reste égal à
+      Argent.positif de
+        (montant - (limites.publique + limites.regime_general)) dans
+    ParRegime {
+      -- publique:
+        Argent.min de limites.publique,
+          (si publique_d_abord alors montant
+           sinon Argent.positif de (montant - limites.regime_general))
+      -- regime_general:
+        Argent.min de limites.regime_general,
+          (si publique_d_abord alors Argent.positif de (montant - limites.publique)
+           sinon montant)
+      -- agirc_arrco:
+        Argent.min de limites.agirc_arrco,
+          (si agirc_arrco_d_abord alors reste
+           sinon Argent.positif de (reste - limites.rafp))
+      -- rafp:
+        Argent.min de limites.rafp,
+          (si agirc_arrco_d_abord alors Argent.positif de (reste - limites.agirc_arrco)
+           sinon reste)
+    }
+
+déclaration champ d'application Cumul:
+  entrée date_naissance contenu date
+  entrée date_deces contenu optionnel de date
+  # Les douze mois de l'année, de janvier à décembre.
+  entrée douze_mois contenu liste de MoisCivil
+  entrée emplois contenu liste de Emploi
+
+  entrée publique contenu Pension
+  entrée regime_general contenu Pension
+  entrée agirc_arrco contenu Pension
+  entrée rafp contenu Pension
+
+  # Anciennes règles.
+  # Durée requise moins durée d'assurance, à l'effet de la première pension de base ; zéro
+  # si la durée requise est atteinte.
+  entrée trimestres_manquants contenu entier
+  # Dernier salaire mensuel brut avant la retraite, ramené à un temps complet, et
+  # coefficient qui le revalorise comme les pensions.
+  entrée dernier_salaire contenu argent
+  entrée coefficient_dernier_salaire contenu décimal
+
+  # Barèmes de l'année (`params/cumul_emploi_retraite.csv`, SMIC et minimum garanti).
+  entrée nouvelles_regles_debut contenu date
+  # Absent avant 2027.
+  entrée seuil_annuel contenu optionnel de argent
+  entrée part_avant_age_legal_en_vigueur contenu décimal
+  entrée part_apres_age_legal_en_vigueur contenu décimal
+  entrée plafond_smic contenu décimal
+  entrée plafond_smic_heures contenu entier
+  entrée part_revenu_csg contenu décimal
+  entrée smic_horaire_1er_janvier contenu argent
+  entrée minimum_garanti_annuel contenu argent
+
+  # Leviers de réforme paramétrique (SPEC.md § 7.5). Par défaut, le droit en vigueur.
+  # Première pension de base à compter de laquelle valent les nouvelles règles.
+  contexte date_application contenu date
+  # Multiplie le seuil annuel des nouvelles règles.
+  contexte coefficient_seuil contenu décimal
+  contexte part_avant_age_legal contenu décimal
+  contexte part_apres_age_legal contenu décimal
+  # Leviers des âges, communs aux régimes de base (`Rg_liquidation`). Le champ du décalage
+  # se juge à la date d'effet de la première pension de base.
+  contexte decalage_age_ouverture_droits contenu durée
+  contexte decalage_aod_nes_a_partir_du contenu date
+  contexte decalage_aod_effet_a_partir_du contenu date
+  contexte age_annulation_decote contenu durée
+
+  interne effets_de_base contenu liste de date
+  interne effets contenu liste de date
+  interne a_une_pension_de_base contenu booléen
+  interne premiere_pension contenu date
+  interne derniere_entree contenu date
+  interne une_pension_a_demander contenu booléen
+  interne parametres contenu Rg_parametres.ParametresGeneration
+  interne decalage_applique contenu durée
+  interne debut_age_legal contenu date
+  interne debut_age_taux_plein contenu date
+
+  # Nouvelles règles.
+  interne service_suspendu contenu booléen
+    dépend de date_mois contenu date
+  interne base_suspendue contenu booléen
+    dépend de pension contenu Pension,
+              date_mois contenu date
+  interne servie contenu booléen
+    dépend de pension contenu Pension,
+              date_mois contenu date
+  interne servie_complementaire contenu booléen
+    dépend de pension contenu Pension,
+              date_mois contenu date
+  interne mois_de_perception contenu liste de MoisCivil
+  interne avant_age_legal contenu liste de MoisCivil
+  interne apres_age_legal contenu liste de MoisCivil
+  interne pensions_de_la_periode contenu ParRegime
+    dépend de periode contenu liste de MoisCivil
+  interne seuil_applique contenu argent
+  interne reductions_avant_age_legal contenu ParRegime
+  interne reductions_apres_age_legal contenu ParRegime
+
+  # Anciennes règles.
+  interne mois_plafonnes contenu liste de MoisCivil
+  interne plafond_mensuel contenu décimal
+  interne depassement contenu argent
+    dépend de m contenu MoisCivil
+  interne reduction_publique_ancienne contenu argent
+  interne reductions_anciennes contenu ParRegime
+
+  résultat regles contenu Regles
+  # Date à compter de laquelle plus rien n'est réduit. Absente tant qu'une pension reste à
+  # demander, sous les anciennes règles.
+  résultat date_cumul_integral contenu optionnel de date
+  # Montants de l'année, non versés sur chaque pension : réduits, puis suspendus.
+  résultat reductions contenu ParRegime
+  résultat suspensions contenu ParRegime
+  # Pour chacun des douze mois : une pension de base est due, et son service suspendu.
+  résultat mois_suspendus contenu liste de booléen
+```
+
+```catala
+champ d'application Cumul:
+  date arrondi inférieur
+
+  assertion (nombre de douze_mois) = 12
+  assertion trimestres_manquants >= 0
+  assertion dernier_salaire >= 0 €
+
+  définition effets_de_base égal à
+    (selon publique.etat sous forme
+     -- Prise contenu effet: [effet]
+     -- NonDemandee: []
+     -- SansDroit: [])
+    ++ (selon regime_general.etat sous forme
+        -- Prise contenu effet: [effet]
+        -- NonDemandee: []
+        -- SansDroit: [])
+
+  définition effets égal à
+    effets_de_base
+    ++ (selon agirc_arrco.etat sous forme
+        -- Prise contenu effet: [effet]
+        -- NonDemandee: []
+        -- SansDroit: [])
+
+  définition a_une_pension_de_base égal à (nombre de effets_de_base) >= 1
+  assertion a_une_pension_de_base
+```
+
+## Lequel des deux jeux de règles
+
+Loi n° 2025-1403, article 102, XI (LEGIARTI000054468711) : les nouvelles règles
+s'appliquent aux assurés dont la première pension **de base** prend effet à compter du
+1er janvier 2027. Une pension de base antérieure, de quelque régime que ce soit, garde les
+anciennes règles à vie.
+
+```catala
+champ d'application Cumul:
+  définition premiere_pension égal à
+    minimum de effets_de_base ou si liste vide alors nouvelles_regles_debut
+
+  définition date_application égal à nouvelles_regles_debut
+  définition regles égal à
+    si premiere_pension >= date_application alors Nouvelles sinon Anciennes
+```
+
+## Âges
+
+L'âge légal est celui de l'article L. 161-17-2 CSS, dans la rédaction en vigueur à la fin de
+l'année calculée : c'est celui que l'assuré atteint, ou a atteint. Un décalage de cet âge
+vaut ici comme à la liquidation.
+
+L'âge du cumul intégral est celui de l'annulation de la décote (L. 351-8, 1° : 67 ans).
+
+Les deux changements prennent effet **le premier jour du mois qui suit** celui où l'âge est
+atteint : article D. 161-2-11 CSS (LEGIARTI000055052784) pour les nouvelles règles,
+
+    Pour l'application du 1° du A du III de l'article L. 161-22, il n'est pas tenu compte
+    des revenus professionnels perçus par l'assuré à compter du premier jour du mois qui
+    suit celui au cours duquel il remplit les conditions prévues au 2° du A du III du même
+    article. [Même règle du 2° au 3°.]
+
+article D. 161-2-16-1 (LEGIARTI000047961669) pour les anciennes.
+
+```catala
+champ d'application Cumul:
+  définition parametres égal à
+    résultat de Rg_parametres.ParametresGeneration avec {
+      -- date_naissance: date_naissance
+      -- date_effet:
+        maximum de (transforme chaque m parmi douze_mois en m.premier_jour)
+          ou si liste vide alors premiere_pension
+    }
+
+  définition decalage_age_ouverture_droits égal à 0 mois
+  définition decalage_aod_nes_a_partir_du égal à |1800-01-01|
+  définition decalage_aod_effet_a_partir_du égal à |1800-01-01|
+  définition decalage_applique égal à
+    si date_naissance >= decalage_aod_nes_a_partir_du
+       et premiere_pension >= decalage_aod_effet_a_partir_du
+    alors decalage_age_ouverture_droits
+    sinon 0 mois
+  définition age_annulation_decote égal à parametres.age_annulation_decote
+
+  définition debut_age_taux_plein égal à
+    mois_suivant de (date_naissance + age_annulation_decote)
+  # Un décalage ne porte pas l'âge légal au-delà de celui du taux plein.
+  définition debut_age_legal égal à
+    Date.min de debut_age_taux_plein,
+      (mois_suivant de
+         (date_naissance + (parametres.age_ouverture_droits + decalage_applique)))
+```
+
+## Toutes les pensions prises
+
+Les deux jeux de règles demandent si l'assuré est entré en jouissance de **toutes** ses
+pensions de droit propre. La rente de la RAFP n'entre pas dans cet examen : elle s'ouvre à
+l'âge légal et le modèle la suppose demandée ce jour-là.
+
+L'article L. 161-22, II, 3°, alinéa 2 dispense d'une pension « dont l'âge d'ouverture des
+droits, le cas échéant sans minoration, est supérieur » à l'âge légal. Il vise les régimes
+dont l'âge d'ouverture lui-même est plus élevé : ni le régime général, ni l'Agirc-Arrco,
+même quand l'assuré y attend le taux plein (`docs/sources-J4bis.md`, § 9, cas N7).
+
+```catala
+champ d'application Cumul:
+  définition une_pension_a_demander égal à
+    (selon publique.etat sous forme
+     -- NonDemandee: vrai
+     -- SansDroit: faux
+     -- Prise contenu effet: faux)
+    ou (selon regime_general.etat sous forme
+        -- NonDemandee: vrai
+        -- SansDroit: faux
+        -- Prise contenu effet: faux)
+    ou (selon agirc_arrco.etat sous forme
+        -- NonDemandee: vrai
+        -- SansDroit: faux
+        -- Prise contenu effet: faux)
+
+  définition derniere_entree égal à
+    maximum de effets ou si liste vide alors premiere_pension
+```
+
+## Nouvelles règles : suspension de la pension de base
+
+Article L. 161-22, II CSS (LEGIARTI000053279730, en vigueur le 1er janvier 2027) :
+
+    Le service d'une pension de retraite personnelle liquidée au titre d'un régime
+    d'assurance vieillesse de base est suspendu lorsque l'assuré : […]
+    3° Après avoir atteint l'âge mentionné à l'article L. 161-17-2 du présent code, reprend
+    ou poursuit une activité sans être entré en jouissance de ses pensions de vieillesse
+    personnelles auprès de la totalité des régimes légaux […], de base et complémentaires
+
+Article D. 161-2-7 CSS (LEGIARTI000055052843) :
+
+    1° La suspension […] prend effet à compter du premier jour du mois qui suit celui au
+    cours duquel la reprise ou la poursuite d'activité professionnelle est intervenue ;
+    2° Le service de la pension est rétabli le premier jour du mois qui suit celui au cours
+    duquel l'activité professionnelle a cessé ou l'entrée en jouissance de la totalité des
+    pensions de vieillesse personnelles de l'assuré est intervenue.
+
+La pension demandée en dernier est servie dès sa date d'effet ; les autres, le mois suivant.
+Les pensions complémentaires restent servies. L'article L. 84 CPCMR (LEGIARTI000053279635)
+renvoie aux mêmes règles pour la pension publique.
+
+```catala
+champ d'application Cumul:
+  définition service_suspendu de date_mois égal à
+    regles sous forme Nouvelles
+      et (existe e parmi emplois tel que
+            (soit debut égal à
+               Date.max de (mois_suivant de e.debut), debut_age_legal dans
+             debut <= date_mois
+               et (selon e.fin sous forme
+                   -- Présent contenu fin: date_mois < fin
+                   -- Absent: vrai)
+               et (une_pension_a_demander
+                     ou (debut < derniere_entree et date_mois <= derniere_entree))))
+
+  définition base_suspendue de pension, date_mois égal à
+    (selon pension.etat sous forme
+     -- Prise contenu effet: une_pension_a_demander ou effet < derniere_entree
+     -- NonDemandee: faux
+     -- SansDroit: faux)
+    et (service_suspendu de date_mois)
+
+  définition mois_suspendus égal à
+    transforme chaque m parmi douze_mois en
+      ((est_due de publique, m.premier_jour, date_deces)
+         et (base_suspendue de publique, m.premier_jour))
+      ou ((est_due de regime_general, m.premier_jour, date_deces)
+            et (base_suspendue de regime_general, m.premier_jour))
+```
+
+## Nouvelles règles : réduction
+
+Article L. 161-22, III, A CSS (LEGIARTI000053279730) :
+
+    1° Lorsque l'âge de l'assuré est inférieur à l'âge mentionné à l'article L. 161-17-2, la
+    pension servie est réduite à due concurrence des revenus professionnels et de
+    remplacement ;
+    2° Lorsque l'âge de l'assuré est au moins égal à [cet âge] et inférieur à celui prévu au
+    1° de l'article L. 351-8 et que les revenus professionnels et de remplacement excèdent
+    un seuil fixé par décret, la pension servie est réduite à due concurrence de la moitié
+    du dépassement de ce seuil ;
+    3° Lorsque l'âge de l'assuré est au moins égal à l'âge mentionné au même 1°, la pension
+    peut être entièrement cumulée avec les revenus professionnels et de remplacement.
+
+Article D. 161-2-8 (LEGIARTI000055052831) : le seuil « s'apprécie sur une année civile ». Il
+n'est jamais proratisé.
+
+Article D. 161-2-10, I (LEGIARTI000055052805) : la réduction prend en compte les revenus
+« perçus au titre des mêmes périodes que les pensions », et
+
+    ne peut être supérieur[e] au montant total des pensions de vieillesse de droit propre
+    afférent à la période de perception des revenus.
+
+La période est donc faite des mois où l'assuré a un revenu et où une pension est servie. Une
+année où l'âge légal, ou 67 ans, est atteint se calcule en deux parties, chacune sur ses
+revenus et limitée à ses pensions ; la seconde garde le seuil entier (lecture,
+`docs/sources-J4bis.md`, § 6 l). Les revenus sont mensuels : le prorata de l'article
+D. 161-2-19, qui convertit un revenu annuel, ne s'applique pas (lecture, § 6 k ; EAD-059).
+
+Article D. 161-2-10, II : la réduction s'impute
+
+    par priorité sur les pensions […] versées par les régimes de retraite de base en
+    fonction de leurs montants mensuels bruts […], par ordre de montants de pension
+    décroissant. Le cas échéant, le reliquat est imputé sur les pensions […] complémentaires
+    […], par ordre de montants de pension décroissant.
+
+La rente de la RAFP est servie par un régime « rendu légalement obligatoire » : elle suit,
+avec les complémentaires (lecture, § 6 f).
+
+```catala
+champ d'application Cumul:
+  définition servie de pension, date_mois égal à
+    (est_due de pension, date_mois, date_deces) et non (base_suspendue de pension, date_mois)
+  définition servie_complementaire de pension, date_mois égal à
+    est_due de pension, date_mois, date_deces
+
+  définition mois_de_perception égal à
+    liste de m parmi douze_mois tel que
+      regles sous forme Nouvelles
+        et m.revenu > 0 €
+        et ((servie de publique, m.premier_jour)
+              ou (servie de regime_general, m.premier_jour)
+              ou (servie_complementaire de agirc_arrco, m.premier_jour)
+              ou (servie_complementaire de rafp, m.premier_jour))
+
+  définition avant_age_legal égal à
+    liste de m parmi mois_de_perception tel que m.premier_jour < debut_age_legal
+  définition apres_age_legal égal à
+    liste de m parmi mois_de_perception tel que
+      m.premier_jour >= debut_age_legal et m.premier_jour < debut_age_taux_plein
+
+  définition pensions_de_la_periode de periode égal à
+    ParRegime {
+      -- publique:
+        (publique.montant_mensuel
+           * (décimal de
+                (nombre de
+                   (liste de m parmi periode tel que servie de publique, m.premier_jour))))
+      -- regime_general:
+        (regime_general.montant_mensuel
+           * (décimal de
+                (nombre de
+                   (liste de m parmi periode tel que servie de regime_general, m.premier_jour))))
+      -- agirc_arrco:
+        (agirc_arrco.montant_mensuel
+           * (décimal de
+                (nombre de
+                   (liste de m parmi periode
+                      tel que servie_complementaire de agirc_arrco, m.premier_jour))))
+      -- rafp:
+        (rafp.montant_mensuel
+           * (décimal de
+                (nombre de
+                   (liste de m parmi periode
+                      tel que servie_complementaire de rafp, m.premier_jour))))
+    }
+
+  définition coefficient_seuil égal à 1,0
+  définition part_avant_age_legal égal à part_avant_age_legal_en_vigueur
+  définition part_apres_age_legal égal à part_apres_age_legal_en_vigueur
+  définition seuil_applique égal à
+    selon seuil_annuel sous forme
+    -- Présent contenu s: s * coefficient_seuil
+    -- Absent: (si regles sous forme Nouvelles alors impossible sinon 0 €)
+
+  définition reductions_avant_age_legal égal à
+    impute de
+      (part_avant_age_legal
+         * (Argent.somme de (transforme chaque m parmi avant_age_legal en m.revenu))),
+      (pensions_de_la_periode de avant_age_legal),
+      (publique.montant_mensuel >= regime_general.montant_mensuel),
+      (agirc_arrco.montant_mensuel >= rafp.montant_mensuel)
+
+  définition reductions_apres_age_legal égal à
+    impute de
+      (part_apres_age_legal
+         * (Argent.positif de
+              ((Argent.somme de (transforme chaque m parmi apres_age_legal en m.revenu))
+                 - seuil_applique))),
+      (pensions_de_la_periode de apres_age_legal),
+      (publique.montant_mensuel >= regime_general.montant_mensuel),
+      (agirc_arrco.montant_mensuel >= rafp.montant_mensuel)
+```
+
+## Anciennes règles : régime général et Agirc-Arrco
+
+Article L. 161-22, alinéas 2 et 3, dans sa rédaction de 2023 (LEGIARTI000047453712) : les
+revenus,
+
+    ajoutés aux pensions servies par ces mêmes régimes ainsi que par les régimes
+    complémentaires légalement obligatoires régis par le livre IX, sont inférieurs à 160 %
+    du salaire minimum de croissance ou au dernier salaire d'activité […]. Lorsque
+    l'addition […] est supérieure au plafond […], chacune des pensions servies par ces
+    régimes est réduite à due concurrence du dépassement.
+
+- Plafond : 160 % du SMIC mensuel, SMIC horaire du 1er janvier sur 1 820 heures par an
+  (D. 161-2-9, LEGIARTI000047961722), ou, s'il est plus élevé, le dernier salaire mensuel,
+  ramené à un temps complet et revalorisé comme les pensions (D. 161-2-7,
+  LEGIARTI000047961745 ; D. 161-2-8, LEGIARTI000047961731).
+- Salaires, avant et après la retraite : assiette de la CSG (D. 161-2-7 et D. 161-2-10,
+  LEGIARTI000047961712), soit 98,25 % du salaire brut.
+- Pensions : publique, du régime général et de l'Agirc-Arrco, brutes, sans la RAFP
+  (lecture, `docs/sources-J4bis.md`, § 6 f).
+- Chaque pension est réduite de **tout** le dépassement, et n'est pas servie s'il la dépasse
+  (D. 161-2-16, II, LEGIARTI000047961674), mois par mois (idem, III).
+
+Agirc-Arrco : article 89 de l'ANI (KALIARTI000036731937),
+
+    Si la somme susvisée excède ces trois limites, le versement de l'allocation de retraite
+    complémentaire est suspendu.
+
+Elle l'est en entier. La troisième limite, le salaire moyen des dix dernières années, est
+omise (EAD-061).
+
+**Cumul intégral** : alinéas 4 à 6 du même article L. 161-22, et article 90 de l'ANI
+(KALIARTI000036731938). Rien n'est réduit si toutes les pensions sont prises, à partir de 67
+ans, ou de l'âge légal si la durée requise est atteinte. L'âge joue le premier jour du mois
+qui suit ; une pension, dès sa date d'effet.
+
+```catala
+champ d'application Cumul:
+  définition date_cumul_integral égal à
+    selon regles sous forme
+    -- Nouvelles: Présent contenu debut_age_taux_plein
+    -- Anciennes:
+      si une_pension_a_demander alors Absent
+      sinon
+        Présent contenu
+          (Date.max de derniere_entree,
+             (si trimestres_manquants = 0 alors debut_age_legal
+              sinon debut_age_taux_plein))
+
+  définition mois_plafonnes égal à
+    liste de m parmi douze_mois tel que
+      regles sous forme Anciennes
+        et (selon date_cumul_integral sous forme
+            -- Présent contenu d: m.premier_jour < d
+            -- Absent: vrai)
+
+  définition plafond_mensuel égal à
+    Décimal.max de
+      (plafond_smic * (smic_horaire_1er_janvier / 1 €) * (plafond_smic_heures / 12)),
+      ((dernier_salaire / 1 €) * coefficient_dernier_salaire * part_revenu_csg)
+
+  # Nul un mois sans revenu : la règle ne s'applique qu'à un assuré qui travaille.
+  définition depassement de m égal à
+    si m.revenu <= 0 € alors 0 €
+    sinon
+      soit pensions égal à
+        (si est_due de publique, m.premier_jour, date_deces
+         alors publique.montant_mensuel sinon 0 €)
+        + (si est_due de regime_general, m.premier_jour, date_deces
+           alors regime_general.montant_mensuel sinon 0 €)
+        + (si est_due de agirc_arrco, m.premier_jour, date_deces
+           alors agirc_arrco.montant_mensuel sinon 0 €) dans
+      1 €
+        * (Décimal.max de 0,0,
+             (pensions / 1 € + m.revenu / 1 € * part_revenu_csg - plafond_mensuel))
+```
+
+## Anciennes règles : pension publique
+
+L'article L. 84 CPCMR, dans sa rédaction de 2023 (LEGIARTI000047453522), soumet à l'article
+L. 85 les revenus tirés « de tout autre employeur pour les fonctionnaires civils ». Article
+L. 85 (LEGIARTI000006362846) :
+
+    Le montant brut des revenus d'activité […] ne peut, par année civile, excéder le tiers
+    du montant brut de la pension pour l'année considérée. Lorsqu'un excédent est constaté,
+    il est déduit de la pension après application d'un abattement égal à la moitié du minimum
+    fixé au a de l'article L. 17.
+
+Les revenus sont bruts (R. 92, LEGIARTI000006363055). Le minimum est le minimum garanti pour
+quarante ans de services. L'année où commence la pension, ou le cumul intégral, on ne retient
+que les mois où la pension est due et plafonnée ; l'abattement reste entier. L'abattement est
+arrondi au centime : 8 198,10 € en 2026, la moitié de 16 396,19 €.
+
+```catala
+champ d'application Cumul:
+  définition reduction_publique_ancienne égal à
+    soit mois_dus égal à
+      liste de m parmi mois_plafonnes
+        tel que est_due de publique, m.premier_jour, date_deces dans
+    soit pension égal à
+      publique.montant_mensuel * (décimal de (nombre de mois_dus)) dans
+    soit revenus égal à
+      Argent.somme de (transforme chaque m parmi mois_dus en m.revenu) dans
+    soit abattement égal à minimum_garanti_annuel * 50 % dans
+    Argent.min de pension,
+      (1 €
+         * (Décimal.max de 0,0,
+              ((revenus - abattement) / 1 € - pension / 1 € / 3,0)))
+
+  définition reductions_anciennes égal à
+    ParRegime {
+      -- publique: reduction_publique_ancienne
+      -- regime_general:
+        (Argent.somme de
+           (transforme chaque m parmi
+              (liste de m parmi mois_plafonnes
+                 tel que est_due de regime_general, m.premier_jour, date_deces)
+            en
+              Argent.min de regime_general.montant_mensuel, (depassement de m)))
+      -- agirc_arrco:
+        (Argent.somme de
+           (transforme chaque m parmi
+              (liste de m parmi mois_plafonnes
+                 tel que est_due de agirc_arrco, m.premier_jour, date_deces)
+            en
+              si (depassement de m) > 0 € alors agirc_arrco.montant_mensuel sinon 0 €))
+      -- rafp: 0 €
+    }
+```
+
+## Résultats
+
+```catala
+champ d'application Cumul:
+  définition reductions égal à
+    selon regles sous forme
+    -- Anciennes: reductions_anciennes
+    -- Nouvelles:
+      ParRegime {
+        -- publique:
+          reductions_avant_age_legal.publique + reductions_apres_age_legal.publique
+        -- regime_general:
+          reductions_avant_age_legal.regime_general
+            + reductions_apres_age_legal.regime_general
+        -- agirc_arrco:
+          reductions_avant_age_legal.agirc_arrco + reductions_apres_age_legal.agirc_arrco
+        -- rafp: reductions_avant_age_legal.rafp + reductions_apres_age_legal.rafp
+      }
+
+  définition suspensions égal à
+    ParRegime {
+      -- publique:
+        (publique.montant_mensuel
+           * (décimal de
+                (nombre de
+                   (liste de m parmi douze_mois tel que
+                      (est_due de publique, m.premier_jour, date_deces)
+                        et (base_suspendue de publique, m.premier_jour)))))
+      -- regime_general:
+        (regime_general.montant_mensuel
+           * (décimal de
+                (nombre de
+                   (liste de m parmi douze_mois tel que
+                      (est_due de regime_general, m.premier_jour, date_deces)
+                        et (base_suspendue de regime_general, m.premier_jour)))))
+      -- agirc_arrco: 0 €
+      -- rafp: 0 €
+    }
+```

@@ -49,6 +49,7 @@ legislation/
     tests/                     cas types Clerk
   commun/               minima sociaux (J3)
     aspa.catala_fr             ASPA d'un foyer : âge, ressources, plafond, partage
+    cumul.catala_fr            cumul d'un emploi et d'une retraite : réduction et suspension d'une année
     tests/                     cas types Clerk
 ```
 
@@ -161,6 +162,8 @@ Deux champs de l'Agirc-Arrco ont aussi un double natif, `src/legislation/native_
 Les valeurs du point, réforme comprise (`ValeurAchatAppliquee` et `ValeurServiceAppliquee`), restent calculées par Catala, une fois par lot.
 
 `Allocation` (ASPA, `commun/aspa.catala_fr`) n'a pas de double complet : `src/legislation/native_aspa.cpp` reprend seulement les deux conditions qui rendent l'allocation nulle à coup sûr (aucun membre n'a l'âge requis, ou les pensions atteignent le plafond) et confie les autres foyers à Catala. Test différentiel dans `tests/legislation/test_aspa.cpp`.
+
+`Cumul` (`commun/cumul.catala_fr`) a un double complet, `src/legislation/native_cumul.cpp`. Une ligne que la règle refuse, ou aux montants démesurés, reste confiée à Catala. Différentiel exact sur 20 000 lignes tirées au hasard, leviers compris : `tests/legislation/test_cumul.cpp`. Ses paramètres sont dans `params/cumul_emploi_retraite.csv`.
 
 ## Règles
 

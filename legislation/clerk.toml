@@ -25,5 +25,5 @@ backends = [ "c" ]
 
 [[target]]
 name = "commun"
-modules = [ "Aspa" ]
+modules = [ "Aspa", "Cumul" ]
 backends = [ "c" ]

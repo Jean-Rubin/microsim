@@ -84,6 +84,22 @@ namespace microsim::legislation::detail {
            out.complement_minimum_garanti.size() == n && out.traitement_mensuel.size() == n;
 }
 
+[[nodiscard]] inline bool cumul_valide(const CumulIn& in, const CumulOut& out) {
+    const std::size_t n = in.person.size();
+    const std::size_t emplois = in.emplois.debut.size();
+    const auto de_taille_n = [n](const auto&... colonnes) { return ((colonnes.size() == n) && ...); };
+    for (std::size_t p = 0; p < kPensionsPropres; ++p) {
+        const PensionsCumul& x = in.pensions.valeurs[p];
+        if (!de_taille_n(x.etat, x.effet, x.montant, out.reductions.valeurs[p], out.suspensions.valeurs[p])) {
+            return false;
+        }
+    }
+    return de_taille_n(in.date_naissance, in.date_deces, in.revenus, in.trimestres_manquants, in.dernier_salaire,
+                       in.coefficient_dernier_salaire, out.regle, out.date_cumul_integral, out.mois_suspendus) &&
+           in.emplois.fin.size() == emplois && in.emplois.offsets.size() == n + 1 && in.emplois.offsets.front() == 0 &&
+           in.emplois.offsets.back() == emplois && std::ranges::is_sorted(in.emplois.offsets);
+}
+
 /// Échec de tout le lot : SizeMismatch une seule fois (personne invalide), une
 /// autre erreur pour chaque personne.
 [[nodiscard]] inline BatchResult whole_batch_failure(LegislationError e, std::span<const PersonId> person) {

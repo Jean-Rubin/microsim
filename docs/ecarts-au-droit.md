@@ -743,3 +743,47 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Biais attendu** : salaires de retraités sans doute surestimés, la reprise se faisant souvent dans un emploi moins payé. Ils entrent dans les ressources de la réversion du régime général et de l'ASPA, donc les réduisent : à 10⁵ personnes, de 2020 à 2070, 2,2 % de moins pour la masse des réversions du régime général et 0,9 % pour l'ASPA avec `TauxPlein` (2,4 % et 2,3 % avec `HasardCale`).
 - **Tests** : `tests/engine/test_cumul_emploi.cpp` (lois des deux risques, quotité, salaire, threads, absence d'effet sur les départs, les droits et les pensions propres).
 - **Depuis** : J4 bis, tâche 5.
+
+### EAD-059 — Cumul dès 2027 : lectures non confirmées
+
+- **Référence** : CSS, art. L. 161-22, III (LEGIARTI000053279730), D. 161-2-8 (LEGIARTI000055052831), D. 161-2-10 (LEGIARTI000055052805), D. 161-2-11 (LEGIARTI000055052784) et D. 161-2-19 ; [sources-J4bis.md](sources-J4bis.md), § 6 f, k et l.
+- **Traitement** : lecture d'un texte ambigu, retenue faute de circulaire ou d'exemple publié.
+- **Description** : pour les assurés dont la première pension de base prend effet à compter du 1er janvier 2027 :
+  - **année de revenus incomplète** : D. 161-2-19 multiplie les revenus « pris en compte » par le nombre de mois sur douze. À la lettre, un retraité de moins de l'âge légal qui gagne 6 000 € en six mois verrait sa pension réduite de **3 000 €** ; le modèle la réduit de **6 000 €** (cas N1), parce que la loi dit « à due concurrence » des revenus. Le prorata est lu comme la conversion d'un revenu annuel en revenu de la période, sans objet pour des salaires mensuels ;
+  - **seuil** : 7 000 € par année civile, jamais proratisé, même si l'emploi ou la pension ne couvre qu'une partie de l'année ;
+  - **deux tranches d'âge la même année** : deux calculs, chacun sur les revenus et les pensions de sa période, le second avec le seuil entier ;
+  - **rente de la RAFP** : elle est réduite avec les complémentaires, comme servie par un régime obligatoire. Elle n'est pas attendue pour juger que toutes les pensions sont prises.
+- **Justification** : la loi prime sur le décret (n° 2026-1017) ; aucune circulaire à la date du jalon.
+- **Biais attendu** : si la lecture littérale l'emportait, la réduction avant l'âge légal serait multipliée par le nombre de mois travaillés sur douze, donc divisée par deux pour six mois, et le dépassement du seuil calculé sur un revenu plus faible. Seules les années incomplètes changeraient.
+- **Tests** : `test_cumul.catala_fr` et `tests/legislation/test_cumul.cpp`, cas N1, N3, N4 et N5, qui écartent chacun l'autre lecture.
+- **Depuis** : J4 bis, tâche 6.
+
+### EAD-060 — Cumul : recouvrement immédiat, salaires seuls
+
+- **Référence** : CSS, art. L. 161-22, D. 161-2-7, D. 161-2-10, R. 161-18 à R. 161-19-1 ; [sources-J4bis.md](sources-J4bis.md), § 3 et 4.
+- **Traitement** : simplifications documentées.
+- **Description** :
+  - **recouvrement** : la réduction porte sur l'année des revenus. En droit, elle se retient sur les douze mois qui suivent le calcul, un tiers des arrérages au plus par mois, et le reliquat se reporte. Le décès n'efface donc rien ici, alors qu'il peut éteindre une créance ;
+  - **revenus** : salaires des emplois commencés après le départ. Ni revenus de remplacement, ni activité indépendante, ni activité exemptée (R. 161-18). La part du salaire soumise à la CSG vaut 98,25 % du brut, y compris au-dessus de quatre plafonds ;
+  - **employeur** : la population n'en a pas. La rupture du lien de travail et le délai de six mois chez le dernier employeur (L. 161-22, al. 2 ancien) sont ignorés ;
+  - **mois** : le salaire d'un emploi est réparti selon les jours calendaires. Un revenu compte dans le mois où il est gagné ;
+  - **suspension** : elle cesse le mois qui suit la fin de l'emploi. Une fin d'emploi le premier jour d'un mois vaut une fin la veille.
+- **Justification** : le modèle est annuel, et ses retraités n'ont que des emplois privés (EAD-058).
+- **Biais attendu** : réductions servies un an trop tôt, sans étalement ; total sur la vie proche. Au-dessus de quatre plafonds, revenu comparé au plafond un peu sous-estimé, pour très peu de retraités.
+- **Tests** : `tests/legislation/test_cumul.cpp` ; `test_cumul.catala_fr`, décès et suspension.
+- **Depuis** : J4 bis, tâche 6.
+
+### EAD-061 — Cumul avant 2027 : plafonds et date du cumul intégral
+
+- **Référence** : CSS, art. L. 161-22 (LEGIARTI000047453712), D. 161-2-7 à D. 161-2-16-1 ; CPCMR, art. L. 84 et L. 85 ; accord national interprofessionnel du 17 novembre 2017, art. 89 et 90 ; [sources-J4bis.md](sources-J4bis.md), § 4 et § 6 f, m et n.
+- **Traitement** : simplifications et lectures documentées.
+- **Description** : pour les assurés dont la première pension de base a pris effet avant 2027 :
+  - **Agirc-Arrco** : l'accord compare le total à trois limites et retient la plus haute. Le modèle en lit deux ; la troisième, le salaire moyen des dix dernières années, est omise ;
+  - **dernier salaire** : celui du dernier emploi d'avant le départ, public ou privé, ramené à un temps complet, au lieu de la moyenne des trois derniers mois ;
+  - **toutes les pensions prises** : examiné à chaque mois d'après les dates d'effet. Le cumul intégral commence le jour où la dernière pension prend effet, sans attendre le mois suivant ;
+  - **pension publique** : L. 85, par année civile. L'année où commence la pension ou le cumul intégral, revenus et pension ne comptent que pour les mois concernés, avec l'abattement entier. Aucun texte ne règle ce cas ;
+  - **RAFP** : ni comptée, ni réduite.
+- **Justification** : l'accord ne dit pas comment revaloriser sa troisième limite, qui ne dépasse les deux autres qu'après une baisse de salaire en fin de carrière.
+- **Biais attendu** : suspension de l'Agirc-Arrco un peu surestimée après une telle baisse. L'effet s'éteint quand ces assurés atteignent tous 67 ans.
+- **Tests** : `test_cumul.catala_fr` et `tests/legislation/test_cumul.cpp`, cas A1 à A5.
+- **Depuis** : J4 bis, tâche 6.

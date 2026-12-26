@@ -77,7 +77,8 @@ set(_module_sources
   "${_c_dir}/fonction_publique/Fp_liquidation.c"
   "${_c_dir}/fonction_publique/Fp_rafp.c"
   "${_c_dir}/fonction_publique/Fp_reversion.c"
-  "${_c_dir}/commun/Aspa.c")
+  "${_c_dir}/commun/Aspa.c"
+  "${_c_dir}/commun/Cumul.c")
 
 file(GLOB_RECURSE _catala_inputs CONFIGURE_DEPENDS
   "${_leg_dir}/*.catala_fr")

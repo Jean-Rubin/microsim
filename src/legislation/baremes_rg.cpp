@@ -1,6 +1,7 @@
 #include "microsim/legislation/baremes_rg.hpp"
 
 #include "microsim/legislation/baremes_fp.hpp"
+#include "microsim/legislation/baremes_transitions.hpp"
 
 #include "baremes_csv.hpp"
 
@@ -345,6 +346,14 @@ std::expected<BaremesRg, BaremeLoadError> baremes_depuis_hypotheses(const Bareme
     BaremesRg out;
     out.carriere_longue = publies.carriere_longue;
     out.duree_avant_2023 = publies.duree_avant_2023;
+    if (publies.cumul) {
+        auto seuil = projeter_seuil_cumul(publies.cumul->seuil_annuel, indices, premiere, derniere);
+        if (!seuil) {
+            return std::unexpected(std::move(seuil.error()));
+        }
+        out.cumul = publies.cumul;
+        out.cumul_seuil = std::move(*seuil);
+    }
     for (Year y = premiere; y <= derniere; y += years{1}) {
         const double iw = indices.salaire(y);
         out.annuel.push_back(ValeursAnnuellesRg{y, macro::en_euros_courants(base->plafond_annuel, iw),

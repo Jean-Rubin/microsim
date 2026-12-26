@@ -28,7 +28,7 @@ import subprocess
 import sys
 
 
-GENERATED = ("Rg_", "Aa_", "Fp_", "Aspa")
+GENERATED = ("Rg_", "Aa_", "Fp_", "Aspa", "Cumul")
 
 
 def symbols_by_object(libs):

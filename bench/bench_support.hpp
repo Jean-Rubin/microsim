@@ -117,6 +117,7 @@ struct BackendStats {
     FamilyStats minimum;
     FamilyStats reversion_aa;
     FamilyStats aspa;
+    FamilyStats cumul;  ///< emploi et retraite
     FamilyStats enfants;
     FamilyStats liquidation;
     FamilyStats reversion;
@@ -126,7 +127,7 @@ struct BackendStats {
     [[nodiscard]] double seconds() const noexcept {
         return acquisition.seconds() + acquisition_aa.seconds() + acquisition_fp.seconds() +
                coordination_fp.seconds() + liquidation_fp.seconds() + rafp.seconds() + reversion_fp.seconds() + liquidation_aa.seconds() +
-               service_aa.seconds() + minimum.seconds() + reversion_aa.seconds() + aspa.seconds() + enfants.seconds() + liquidation.seconds() +
+               service_aa.seconds() + minimum.seconds() + reversion_aa.seconds() + aspa.seconds() + cumul.seconds() + enfants.seconds() + liquidation.seconds() +
                reversion.seconds() + service.seconds() + debut_activite.seconds();
     }
 };
@@ -256,6 +257,13 @@ public:
         stats_.aspa.debut();
         auto r = backend_->aspa(in, out);
         stats_.aspa.fin(in.person.size());
+        return r;
+    }
+    [[nodiscard]] legislation::BatchResult cumul(Year annee, const legislation::CumulIn& in,
+                                                 const legislation::CumulOut& out) const {
+        stats_.cumul.debut();
+        auto r = backend_->cumul(annee, in, out);
+        stats_.cumul.fin(in.person.size());
         return r;
     }
     [[nodiscard]] legislation::BatchResult service_agirc_arrco(Year annee, const legislation::ServiceAgircArrcoIn& in,
@@ -442,6 +450,11 @@ public:
     /// Idem.
     [[nodiscard]] legislation::BatchResult aspa(const legislation::AspaIn& in, const legislation::AspaOut& out) const {
         return backend_->aspa(in, out);
+    }
+    /// Idem.
+    [[nodiscard]] legislation::BatchResult cumul(Year annee, const legislation::CumulIn& in,
+                                                 const legislation::CumulOut& out) const {
+        return backend_->cumul(annee, in, out);
     }
     [[nodiscard]] legislation::BatchResult service_agirc_arrco(Year annee, const legislation::ServiceAgircArrcoIn& in,
                                                                const legislation::ServiceAgircArrcoOut& out) const {

@@ -136,6 +136,24 @@ std::expected<void, BaremeLoadError> charger_parametres(const std::filesystem::p
     return {};
 }
 
+std::expected<ParametresRetraiteProgressive, BaremeLoadError> charger_progressive(
+    const std::filesystem::path& fichier) {
+    ParametresRetraiteProgressive p{};
+    std::array attendus{
+        Attendu{"age_minimum", &p.age_minimum},           Attendu{"age_minimum_debut", &p.age_minimum_debut},
+        Attendu{"duree_minimale", &p.duree_minimale},     Attendu{"quotite_minimale", &p.quotite_minimale},
+        Attendu{"quotite_maximale", &p.quotite_maximale}, Attendu{"minoration_maximale", &p.minoration_maximale}};
+    if (const auto lu = charger_parametres(fichier, attendus); !lu) {
+        return std::unexpected(lu.error());
+    }
+    if (p.quotite_minimale > p.quotite_maximale || p.quotite_maximale >= kUn || p.minoration_maximale >= kUn) {
+        return std::unexpected(BaremeLoadError{fichier, 0, "quotités ou minoration incohérentes"});
+    }
+    return p;
+}
+
+}  // namespace
+
 std::expected<ParametresCumul, BaremeLoadError> charger_cumul(const std::filesystem::path& fichier) {
     ParametresCumul p{};
     std::array attendus{Attendu{"nouvelles_regles_debut", &p.nouvelles_regles_debut},
@@ -162,24 +180,6 @@ std::expected<ParametresCumul, BaremeLoadError> charger_cumul(const std::filesys
     }
     return p;
 }
-
-std::expected<ParametresRetraiteProgressive, BaremeLoadError> charger_progressive(
-    const std::filesystem::path& fichier) {
-    ParametresRetraiteProgressive p{};
-    std::array attendus{
-        Attendu{"age_minimum", &p.age_minimum},           Attendu{"age_minimum_debut", &p.age_minimum_debut},
-        Attendu{"duree_minimale", &p.duree_minimale},     Attendu{"quotite_minimale", &p.quotite_minimale},
-        Attendu{"quotite_maximale", &p.quotite_maximale}, Attendu{"minoration_maximale", &p.minoration_maximale}};
-    if (const auto lu = charger_parametres(fichier, attendus); !lu) {
-        return std::unexpected(lu.error());
-    }
-    if (p.quotite_minimale > p.quotite_maximale || p.quotite_maximale >= kUn || p.minoration_maximale >= kUn) {
-        return std::unexpected(BaremeLoadError{fichier, 0, "quotités ou minoration incohérentes"});
-    }
-    return p;
-}
-
-}  // namespace
 
 std::expected<BaremesCarriereLongue, BaremeLoadError> charger_carrieres_longues(
     const std::filesystem::path& ages, const std::filesystem::path& durees_avant_2023) {
