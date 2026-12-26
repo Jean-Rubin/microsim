@@ -317,20 +317,54 @@ Le numéro donne l'ordre d'exécution : les tâches 2 à 9 touchent toutes `modu
       - *tâche 11* : `may_differ` doit admettre `DroitsCumul`, les secondes pensions et leurs réversions.
     - **Vérification** : `scripts/check-full.sh` vert : 576 tests en dev, 508 en tsan, 578 en release, 153 tests Clerk (interpréteur et C). Un premier passage avait échoué en dev (33 tests) : l'index des carrières de l'année ne contenait pas un retraité dont l'emploi avait fini le 31 décembre précédent. En release, la lecture rendait un compte vide, sans erreur : corrigé, avec un test. Clang 19 : 548 tests rapides en release et 548 en tsan, sans course. Temps `release` : 15,03 s (14,94 à 15,18) ; le binaire de la tâche 6, remesuré juste avant, donne 14,70 s (14,40 s relevés alors) ; garde-fou 20 s. CI non lancée.
 
-- [ ] **8. Retraite progressive : la règle, sans effet**
+- [x] **8. Retraite progressive : la règle, sans effet**
   - Conditions, fraction, décote plafonnée, plancher de la pension définitive (régime général seulement). Réutiliser `liquider_droits_propres` (`droits_propres.cpp`), avec un indicateur « provisoire » : elle reste le point unique.
   - *Fin* : cas types monopensionné et polypensionné ; différentiel exact si un natif change ; golden identique.
+  - **Compte rendu** (26/12/2026) :
+    - **Règle** : `OuvertureProgressive` et `FractionProgressive` (`rg_retraite_progressive.catala_fr`), communes à tous les régimes ; paramètres dans `BaremesRg::progressive`. Une liquidation provisoire rend les montants **entiers** ; la fraction se calcule à part.
+    - **Réponses des textes**, pour une pension provisoire :
+
+      | | Régime général | Fonction publique |
+      | :- | :- | :- |
+      | Décote | 25 % au plus (R. 161-19-9) | 20 trimestres au plus, règle ordinaire (L. 14) |
+      | Surcote | aucun texte ne l'écarte (L. 351-1-2) : due après l'âge légal, EAD-064 | règle ordinaire (D. 37-2, I) |
+      | Proratisation | durée à la date d'effet | services à la date d'effet |
+      | Minimum | contributif, « si les conditions en sont remplies » (L. 161-22-1-5) ; plafond comparé aux montants entiers, EAD-064 | garanti, règle ordinaire, donc sans décote (D. 37-2, I) |
+      | Majoration pour enfants | comprise (L. 161-22-1-5) | comprise (L. 18 et D. 37-2, I) |
+      | Pension complète | plancher (D. 161-2-24-7) | aucun plancher (L. 89 ter, D. 37-3) |
+
+      Agirc-Arrco : même fraction, coefficient ordinaire, 0,78 au moins (EAD-064). RAFP : rien.
+    - **Carrière longue et retraite progressive** ouvertes ensemble : aucun texte n'interdit ni n'impose l'une ou l'autre, l'assuré choisit. S'il demande la retraite progressive, ses seules conditions s'appliquent : une quotité de 81 % la fait refuser, même si le départ pour carrière longue est ouvert. Sa pension provisoire a alors le taux plein d'office, et la pension complète peut venir dès l'âge abaissé.
+    - **`liquider_droits_propres`** : `DepartEnRetraite::progressive` est la quotité, `plancher_rg` le plancher de la pension complète. En sortie, `servies` (fractions) et `rg_sans_majoration` (le plancher à garder). Une demande incohérente échoue (`InvalidInput`) : dates différentes, pension publique oubliée, pension déjà servie.
+    - **Filtres sur `PensionKind`** relus. Nouveau `is_definitive`, `switch` exhaustif, faux pour `Progressive` seule. Cinq lectures la prenaient pour une première pension, corrigées : effectifs des agrégats, revalorisation du régime de base, service Agirc-Arrco, pensions du défunt pour la réversion publique, audit de cette réversion. Test : lignes `Progressive` ajoutées à la main à 201 personnes, simulées de 2020 à 2040 ; rien ne change, sauf l'ASPA, dont elles sont une ressource.
+    - **Sources corrigées** : R4, 108 trimestres liquidables et non 107,8 (R. 26), donc 1 318,60 € au lieu de 1 316,16 € ; R3, trois trimestres de surcote parentale oubliés, sans effet sur le montant servi, qui est le plancher.
+    - **Différentiel exact** sur 20 000 tirages par régime. Régime général : 3 206 pensions provisoires ouvertes, dont 297 à la minoration limitée, 271 avec surcote et 428 majorées ; refus par la seule date 824, l'âge 1 939, la durée 1 026, la quotité 1 288 ; 888 refus malgré une pension complète ouverte ; 2 094 planchers appliqués, 560 sans effet ; 331 échecs identiques. Fonction publique : 3 234 ouvertes, dont 452 au minimum garanti ; 190 échecs identiques.
+    - **Défauts volontaires** : 91, tous retirés, 37 dans les règles Catala et 54 dans le C++. 90 sont détectés, dont neuf seulement après l'ajout de tests et un par des vérifications à la compilation. Le dernier portait sur une garde superflue, supprimée.
+    - **Sans effet** : golden identique. À 10⁵ personnes et avec les deux modules de départ, contre le binaire de la tâche 7, les 17 fichiers ont les mêmes lignes : 14 sont identiques à l'octet, et les trois qui ont une colonne `kind` diffèrent par son dictionnaire, qui a une valeur de plus.
+    - **Écarts** : EAD-064 ajouté ; EAD-007, EAD-015 et EAD-032 revus.
+    - **Vérification** : `scripts/check-full.sh` vert : 588 tests en dev, 518 en tsan, 590 en release, 160 tests Clerk (interpréteur et C). Deux premiers passages avaient échoué, chaque fois sur un test nouveau : un temporaire lu après sa destruction (ASan), puis l'étiquette `[omp]` oubliée (fausses courses de TSan avec GCC). Clang 19 : 557 tests rapides en release et 557 en tsan, plus les douze de la retraite progressive en tsan, sans course. Temps `release` : 14,86 s (14,81 à 15,07) ; binaire de la tâche 7, remesuré ensuite : 14,84 s ; garde-fou 20 s. CI non lancée.
 
 - [ ] **9. Retraite progressive : choix, service, départ définitif**
   - Propension tirée une fois par personne (flux dédié `Progressive = 12`), comme le versant. Effet au premier mois où les conditions sont réunies, si la personne est en emploi et n'a pas de départ prévu. Colonne `persons::PlannedProgressive`, écrite à l'étape f.
   - À l'effet, l'épisode d'emploi est fermé et rouvert avec la quotité et le salaire réduit ; les droits continuent de s'acquérir.
   - Fin de l'emploi : fraction supprimée, sans nouvelle demande possible. Le droit la suspend seulement : écart à inscrire. Départ : lignes `Progressive` closes, pensions définitives avec plancher. Décès : réversion comme pour un actif.
   - *Fin* : avec une propension nulle, sorties identiques à la tâche 7 ; sinon, les personnes hors du dispositif sont inchangées, à leurs liens près ; une trajectoire complète relue à la main.
+  - **À savoir** (tâche 8) :
+    - *entrées* : un `DepartEnRetraite` avec `progressive`, `effet_rg` toujours, et `effet_public` à la même date si la personne a droit à une pension publique. Un ancien agent qui a moins de deux ans de services n'y a pas droit : ses services sont rétablis au régime général. Aucune autre pension personnelle. Les scénarios n'attachent pas encore `retraite_progressive.csv` à `BaremesRg::progressive` : sans lui, `MissingBareme` ;
+    - *droits à la date d'effet* : l'emploi continue. Les lignes de l'année (`DroitsRg`, `DroitsAgircArrco`, `DroitsFp`) la couvrent donc en entier, alors que la liquidation provisoire s'arrête à l'effet. Il faut des lignes arrêtées à cette date, comme `arret_du_compte` le fait pour une cessation ;
+    - *plancher* : garder `rg_sans_majoration` et le revaloriser chaque année avec la pension, puis le passer en `plancher_rg`. Il n'a pas de colonne dans `Pensions` ; la fraction ne permet pas de le retrouver au centime ;
+    - *service* : revaloriser le montant **entier**, puis appliquer `LotFractionProgressive`. `MonthlyAmount` doit être la fraction. Les fonctions de service écartent aujourd'hui les lignes `Progressive`, et `ajouter_pensions` les refuse (`assert`) ;
+    - *salaire ramené au temps complet* : diviser par la quotité le traitement qui sert à la pension publique (L. 15), et le dernier salaire que lisent les règles du cumul. Le SAM et les points gardent le salaire perçu ;
+    - *services à temps partiel* : jours × quotité dans la liquidation (R. 26 : 1 188 jours à 60 % en font 713, cas R4), mais entiers dans la durée d'assurance, et dans les conditions de 2 ans et de 17 ans de services ;
+    - *pension complète* : liquidation ordinaire de tous les droits, Agirc-Arrco compris, sans coefficient gardé ; RAFP à ce moment seulement. Les anciennes règles du cumul restent celles de qui a commencé avant 2027 (sources, § 6 o) ;
+    - *invariants* : `validate` accepte une ligne `Progressive`, mais signale sa date de fin, son minimum et ses trimestres manquants. À définir : une seule période, jamais en même temps qu'un `DroitPropre`, mêmes dates dans tous les régimes ;
+    - *surcotisation* d'un salarié à temps partiel (L. 241-3-1) : pas de modèle, écart à inscrire.
 
 - [ ] **10. Ressources et sorties**
   - Ressources de la réversion du régime général (`reversion_rg.cpp`) et de l'ASPA (`module_aspa.cpp`) : salaire des retraités, réductions, nouvelles pensions, selon la tâche 1.
   - Reste de J4 (EAD-024) : calculer la réversion Agirc-Arrco avant celle du régime général, pour la majoration de 11,1 %. La réversion publique ouverte le même jour n'est traitée que si la circulaire est accessible.
   - Agrégats annuels : cumulants, réductions, retraites progressives, secondes pensions, départs pour carrière longue. Panel et `docs/scenarios.md`.
+  - **À savoir** (tâche 8) : une retraite progressive compte dans les masses des agrégats, pas dans les effectifs ; l'ASPA la compte déjà, à sa fraction ; la réversion du régime général l'ignore (`pensions_propres`).
   - *Fin* : chaque filtre sur `PensionKind` est un `switch` exhaustif ou un test positif ; servi = dû − réduction vérifié dans les agrégats.
 
 - [ ] **11. Contrefactuel apparié**
