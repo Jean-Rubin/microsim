@@ -785,7 +785,13 @@ Mutation droits_fp_inconsistent(Population pop) {
     auto sedentaires = pop.get_mut<droits_fp::JoursSedentaires>();
     auto actifs = pop.get_mut<droits_fp::JoursActifs>();
     auto trimestres = pop.get_mut<droits_fp::Trimestres>();
-    switch (draw(0, 7)) {
+    switch (draw(0, 11)) {
+        case 7: pop.get_mut<droits_fp::JoursLiquidables>()[d] = CentiJours{-draw(0, 100)}; break;
+        case 8: pop.get_mut<droits_fp::JoursLiquidables>()[d] += CentiJours{draw(1, 100)}; break;
+        case 9:  // à temps plein, un traitement au-dessus du perçu
+            pop.get_mut<droits_fp::TraitementTempsPlein>()[d] += Cents{draw(1, 100'000)};
+            break;
+        case 10: pop.get_mut<droits_fp::TraitementTempsPlein>()[d] = traitement[d] - Cents{draw(1, 100)}; break;
         case 0: traitement[d] = Cents{-draw(1, 100'000)}; break;
         case 1:  // total inchangé : un seul nombre négatif
             actifs[d] = sedentaires[d] + actifs[d] + Jours{1};

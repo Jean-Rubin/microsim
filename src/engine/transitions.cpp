@@ -2,6 +2,7 @@
 
 #include "microsim/calendar.hpp"
 #include "microsim/engine/alignment.hpp"
+#include "microsim/engine/bilan.hpp"
 #include "microsim/engine/draws.hpp"
 #include "microsim/engine/hazard.hpp"
 #include "microsim/engine/hazard_scales.hpp"
@@ -224,12 +225,6 @@ struct Retraite {
     const std::int32_t span = (q.max - q.min).value() + 1;
     const auto drawn = static_cast<std::int32_t>(u / params.p_temps_partiel * static_cast<double>(span));
     return q.min + Quotite{std::min(drawn, span - 1)};
-}
-
-/// Salaire annuel à la quotité `q` d'un emploi payé `temps_plein`, au centime le plus proche.
-[[nodiscard]] Cents salaire_a_la_quotite(Cents temps_plein, Quotite q) noexcept {
-    const std::int64_t base = kTempsPlein.value();
-    return Cents{(2 * temps_plein.value() * q.value() + base) / (2 * base)};
 }
 
 }  // namespace

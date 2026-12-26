@@ -443,7 +443,10 @@ DroitsFpId add_droits_fp(Population& pop, PersonId p, Year year, Cents traitemen
                                         Field<droits_fp::JoursSedentaires>{sedentaires},
                                         Field<droits_fp::JoursActifs>{actifs},
                                         Field<droits_fp::Trimestres>{trimestres},
-                                        Field<droits_fp::PointsRafp>{points_rafp});
+                                        Field<droits_fp::PointsRafp>{points_rafp},
+                                        Field<droits_fp::TraitementTempsPlein>{traitement},
+                                        Field<droits_fp::JoursLiquidables>{CentiJours{
+                                            std::int64_t{(sedentaires + actifs).value()} * 100}});
 }
 
 DroitsReversionId add_droits_reversion(Population& pop, PersonId p, PersonId defunt, std::optional<Date> effet,

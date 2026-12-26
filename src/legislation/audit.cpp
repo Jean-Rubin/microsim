@@ -117,7 +117,9 @@ void audit_services_fp(const Population& pop, const ContexteRg& ctx, AuditScope 
                                  fp.get<droits_fp::JoursSedentaires>()[rows[i]],
                                  fp.get<droits_fp::JoursActifs>()[rows[i]],
                                  fp.get<droits_fp::Trimestres>()[rows[i]],
-                                 fp.get<droits_fp::PointsRafp>()[rows[i]]};
+                                 fp.get<droits_fp::PointsRafp>()[rows[i]],
+                                 fp.get<droits_fp::TraitementTempsPlein>()[rows[i]],
+                                 fp.get<droits_fp::JoursLiquidables>()[rows[i]]};
             if (failed[lot.person(i).value()] == 0 && lot.services(i) != lus) {
                 out.push_back({AuditKind::DroitsFpMismatch, lot.person(i), y});
             }
@@ -1481,7 +1483,7 @@ std::vector<AuditFinding> audit_legislation(const Population& pop, const Context
 
     const auto ep_groups = group_by<episodes::Person>(pop.table<Episodes>(), n);
     const EpisodeColumns ep{pop.get<episodes::Start>(), pop.get<episodes::End>(), pop.get<episodes::State>(),
-                            pop.get<episodes::Wage>()};
+                            pop.get<episodes::Wage>(), pop.get<episodes::Quotite>()};
     const auto dr_groups = group_by<droits_rg::Person>(pop.table<DroitsRg>(), n);
     const DroitsRgColumns dr{pop.get<droits_rg::Year>(), pop.get<droits_rg::SalairePorteAuCompte>(),
                              pop.get<droits_rg::TrimestresCotises>(), pop.get<droits_rg::TrimestresAssimiles>()};
@@ -1571,7 +1573,8 @@ std::vector<AuditFinding> audit_legislation(const Population& pop, const Context
         .familles = familles,
         .publics = ServicesPublics{.fp = {pop.get<droits_fp::Year>(), pop.get<droits_fp::Traitement>(),
                                           pop.get<droits_fp::JoursSedentaires>(), pop.get<droits_fp::JoursActifs>(),
-                                          pop.get<droits_fp::Trimestres>()},
+                                          pop.get<droits_fp::Trimestres>(), pop.get<droits_fp::TraitementTempsPlein>(),
+                           pop.get<droits_fp::JoursLiquidables>()},
                                    .lignes_de = fp_groups,
                                    .ep = ep,
                                    .episodes_de = ep_groups,

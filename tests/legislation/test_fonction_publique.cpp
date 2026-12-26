@@ -68,8 +68,18 @@ ContexteRg contexte(VersantFp versant) {
 
 using LigneFp = std::tuple<Year, Cents, Jours, Jours, Trimestres, CentiPoints>;
 
+/// Lignes d'une carrière à temps plein : le traitement ramené au temps complet est le traitement
+/// perçu, et les jours pondérés, cent fois les jours.
 std::vector<LigneFp> services_de(const Population& pop, PersonId p) {
-    return person_records(pop)[p.value()].services_fp;
+    const PersonRecord r = person_records(pop)[p.value()];
+    std::vector<LigneFp> out;
+    for (const auto& [annee, traitement, sedentaires, actifs, trimestres, points, temps_plein, liquidables] :
+         r.services_fp) {
+        CHECK(temps_plein.value() == traitement.value());
+        CHECK(liquidables.value() == std::int64_t{(sedentaires + actifs).value()} * 100);
+        out.emplace_back(annee, traitement, sedentaires, actifs, trimestres, points);
+    }
+    return out;
 }
 
 Population rejouer(Population pop, const ContexteRg& ctx, rng::Seed seed = kSeed, rng::Replication rep = kRep) {
@@ -175,6 +185,8 @@ TEST_CASE("fonction publique : lot d'acquisition", "[fast][legislation][fonction
         b.jours[state_index(EpisodeState::EmploymentFpActive)] = Jours{actifs};
         b.salaire[static_cast<std::size_t>(Emploi::FpSedentaire)] = Cents{sedentaires > 0 ? salaire : 0};
         b.salaire[static_cast<std::size_t>(Emploi::FpActive)] = Cents{sedentaires > 0 ? 0 : salaire};
+        b.salaire_public_temps_plein = Cents{salaire};
+        b.jours_publics_ponderes = CentiJours{std::int64_t{sedentaires + actifs} * 100};
         return b;
     };
     LotAcquisitionFp lot;
@@ -191,16 +203,39 @@ TEST_CASE("fonction publique : lot d'acquisition", "[fast][legislation][fonction
         REQUIRE(lot.size() == 4);
         CHECK(lot.person(2) == PersonId{6});
         CHECK(lot.versant(2) == VersantFp::TerritorialHospitalier);
-        CHECK(lot.services(0) == ServicesFp{Cents{1'533'158}, Jours{365}, Jours{0}, Trimestres{4}, CentiPoints{22'631}});
-        CHECK(lot.services(1) == ServicesFp{Cents{1'635'368}, Jours{0}, Jours{135}, Trimestres{2}, CentiPoints{24'140}});
-        CHECK(lot.services(2) == ServicesFp{Cents{1'635'368}, Jours{45}, Jours{90}, Trimestres{2}, CentiPoints{24'140}});
-        CHECK(lot.services(3) == ServicesFp{Cents{1'533'158}, Jours{0}, Jours{365}, Trimestres{4}, CentiPoints{22'631}});
+        CHECK(lot.services(0) == ServicesFp{Cents{1'533'158}, Jours{365}, Jours{0}, Trimestres{4}, CentiPoints{22'631},
+                                             Cents{1'533'158}, CentiJours{36500}});
+        CHECK(lot.services(1) == ServicesFp{Cents{1'635'368}, Jours{0}, Jours{135}, Trimestres{2}, CentiPoints{24'140},
+                                             Cents{1'635'368}, CentiJours{13500}});
+        CHECK(lot.services(2) == ServicesFp{Cents{1'635'368}, Jours{45}, Jours{90}, Trimestres{2}, CentiPoints{24'140},
+                                             Cents{1'635'368}, CentiJours{13500}});
+        CHECK(lot.services(3) == ServicesFp{Cents{1'533'158}, Jours{0}, Jours{365}, Trimestres{4}, CentiPoints{22'631},
+                                             Cents{1'533'158}, CentiJours{36500}});
         // Réemploi du lot : rien ne reste de l'année précédente.
         lot.commencer(ctx, Year{2020});
         lot.ajouter(PersonId{9}, VersantFp::Etat, annee(0, 44, 100'000));
         REQUIRE(lot.executer(ctx).has_value());
         REQUIRE(lot.size() == 1);
-        CHECK(lot.services(0) == ServicesFp{Cents{75'000}, Jours{0}, Jours{44}, Trimestres{0}, CentiPoints{1'107}});
+        CHECK(lot.services(0) == ServicesFp{Cents{75'000}, Jours{0}, Jours{44}, Trimestres{0}, CentiPoints{1'107},
+                                             Cents{75'000}, CentiJours{4400}});
+    }
+    SECTION("temps partiel : traitement ramené au temps complet, jours pondérés") {
+        // L'année du bilan « à temps partiel » de test_bilan.cpp : 24 007,89 € perçus, 30 746,30 € à
+        // temps complet, 334 jours, 260,8 pondérés. I_w(2021) = 1,022105, primes de 25 %.
+        BilanAnnuel b = annee(334, 0, 2'400'789);
+        b.salaire_public_temps_plein = Cents{3'074'630};
+        b.jours_publics_ponderes = CentiJours{26'080};
+        lot.commencer(ctx, Year{2021});
+        lot.ajouter(PersonId{4}, VersantFp::Etat, b);
+        REQUIRE(lot.executer(ctx).has_value());
+        const ServicesFp s = lot.services(0);
+        // 24 538,58 × 0,75 = 18 403,935 → 18 403,94 € ; 31 425,95 × 0,75 = 23 569,46 €.
+        CHECK(s.traitement == Cents{1'840'394});
+        CHECK(s.traitement_temps_plein == Cents{2'356'946});
+        // Jours entiers et trimestres de l'année : 334 = 3 × 90 + 64, soit 4.
+        CHECK(s.sedentaires == Jours{334});
+        CHECK(s.trimestres == Trimestres{4});
+        CHECK(s.liquidables == CentiJours{26'080});
     }
     SECTION("RAFP : des primes sous le plafond sont l'assiette, pas le salaire") {
         // 10 % de primes : traitement 18 000 €, primes 2 000 €, plafond 3 600 €. Cotisation 200 €,

@@ -88,7 +88,8 @@ std::vector<unsigned char> carrieres_de_la_reversion(V v, Year t) {
 
 DroitsFpColumns colonnes_fp(V v) {
     return {v.read<droits_fp::Year>(), v.read<droits_fp::Traitement>(), v.read<droits_fp::JoursSedentaires>(),
-            v.read<droits_fp::JoursActifs>(), v.read<droits_fp::Trimestres>()};
+            v.read<droits_fp::JoursActifs>(), v.read<droits_fp::Trimestres>(), v.read<droits_fp::TraitementTempsPlein>(),
+                           v.read<droits_fp::JoursLiquidables>()};
 }
 
 /// Pensions de droit propre de chaque personne, aux montants de t : celles qui prennent effet en
@@ -877,7 +878,7 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
     // 1. Acquisition de t.
     const auto ep_groups = GroupIndex<PersonId, EpisodeId>::from_keys(v.read<episodes::Person>(), n);
     const EpisodeColumns ep{v.read<episodes::Start>(), v.read<episodes::End>(), v.read<episodes::State>(),
-                            v.read<episodes::Wage>()};
+                            v.read<episodes::Wage>(), v.read<episodes::Quotite>()};
     const auto birth = v.read<persons::BirthDate>();
     const auto death = v.read<persons::DeathDate>();
     // Pension publique au départ, d'après les faits de t.
@@ -984,7 +985,9 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
                                Field<droits_fp::Traitement>{a.traitement},
                                Field<droits_fp::JoursSedentaires>{a.sedentaires},
                                Field<droits_fp::JoursActifs>{a.actifs}, Field<droits_fp::Trimestres>{a.trimestres},
-                               Field<droits_fp::PointsRafp>{a.points_rafp});
+                               Field<droits_fp::PointsRafp>{a.points_rafp},
+                               Field<droits_fp::TraitementTempsPlein>{a.traitement_temps_plein},
+                               Field<droits_fp::JoursLiquidables>{a.liquidables});
         }
     }
 

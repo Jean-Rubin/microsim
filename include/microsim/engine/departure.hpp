@@ -226,8 +226,9 @@ namespace microsim {
 using DepartureAccess =
     Access<Reads<persons::Sex, persons::BirthDate, persons::DeathDate, filiations::Parent, filiations::Child,
                  filiations::Upbringing, episodes::Person, episodes::Start, episodes::End, episodes::State,
-                 episodes::Wage, persons::Versant, persons::DebutActivite, persons::DateDepart, droits_fp::Person, droits_fp::Year, droits_fp::Traitement,
+                 episodes::Wage, episodes::Quotite, persons::Versant, persons::DebutActivite, persons::DateDepart, droits_fp::Person, droits_fp::Year, droits_fp::Traitement,
                  droits_fp::JoursSedentaires, droits_fp::JoursActifs, droits_fp::Trimestres,
+                 droits_fp::TraitementTempsPlein, droits_fp::JoursLiquidables,
                  droits_rg::Person, droits_rg::Year, droits_rg::SalairePorteAuCompte,
                  droits_rg::TrimestresCotises, droits_rg::TrimestresAssimiles, pensions::Person, pensions::Regime,
                  pensions::Kind>,

@@ -50,7 +50,8 @@ déclaration structure AnneeAssurance:
 
 # Une année civile de services, lue par la seule réforme du traitement de référence.
 déclaration structure AnneeTraitement:
-  # Traitement perçu pendant l'année, sans les primes, pour `jours_services` jours.
+  # Traitement de l'année, sans les primes, pour `jours_services` jours : perçu, ou ramené au
+  # temps complet pour un temps partiel (L. 15).
   donnée traitement contenu argent
   donnée jours_services contenu entier
   donnée jours_de_l_annee contenu entier
@@ -66,7 +67,8 @@ déclaration champ d'application LiquidationFp:
   entrée parametres_sedentaire contenu ParametresAgent
   entrée parametres_actif contenu ParametresAgent
 
-  # Services effectifs, en jours calendaires.
+  # Services effectifs, en jours calendaires. À temps partiel, les premiers sont ramenés au
+  # temps complet (R. 26) ; les services actifs, qui n'ouvrent qu'un droit, restent entiers.
   entrée jours_services contenu entier
   entrée jours_services_actifs contenu entier
   entrée carriere contenu liste de AnneeAssurance
@@ -78,7 +80,8 @@ déclaration champ d'application LiquidationFp:
   entrée trimestres_enfants_autres_regimes contenu entier
   entrée nombre_enfants_eleves contenu entier
 
-  # Traitement perçu, sans les primes, pendant la dernière année civile de services ;
+  # Traitement, sans les primes, de la dernière année civile de services, ramené au temps
+  # complet s'il a été perçu à temps partiel (L. 15) ;
   # jours de services de cette année, et nombre de ses jours.
   entrée traitement_derniere_annee contenu argent
   entrée jours_services_derniere_annee contenu entier

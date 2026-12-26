@@ -89,7 +89,7 @@ struct Lot {
 
 EpisodeColumns columns(const Population& pop) {
     return EpisodeColumns{pop.get<episodes::Start>(), pop.get<episodes::End>(), pop.get<episodes::State>(),
-                          pop.get<episodes::Wage>()};
+                          pop.get<episodes::Wage>(), pop.get<episodes::Quotite>()};
 }
 
 using LignePoints = std::tuple<Year, CentiPoints, CentiPoints>;

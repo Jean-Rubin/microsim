@@ -169,7 +169,7 @@ DossierReversion droit_en_2026(const Veuve& v) {
     const auto lignes_de = group_by<droits_fp::Person>(pop.table<DroitsFp>(), pop.size<Persons>());
     const FamillesRg liens = familles(pop);
     const EpisodeColumns ep{pop.get<episodes::Start>(), pop.get<episodes::End>(), pop.get<episodes::State>(),
-                            pop.get<episodes::Wage>()};
+                            pop.get<episodes::Wage>(), pop.get<episodes::Quotite>()};
     const FaitsReversion faits{
         .birth = pop.get<persons::BirthDate>(),
         .death = pop.get<persons::DeathDate>(),
@@ -184,7 +184,8 @@ DossierReversion droit_en_2026(const Veuve& v) {
         .familles = liens,
         .publics = {.fp = {pop.get<droits_fp::Year>(), pop.get<droits_fp::Traitement>(),
                            pop.get<droits_fp::JoursSedentaires>(), pop.get<droits_fp::JoursActifs>(),
-                           pop.get<droits_fp::Trimestres>()},
+                           pop.get<droits_fp::Trimestres>(),
+                           pop.get<droits_fp::TraitementTempsPlein>(), pop.get<droits_fp::JoursLiquidables>()},
                     .lignes_de = lignes_de,
                     .ep = ep,
                     .episodes_de = episodes_de,

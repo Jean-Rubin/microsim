@@ -21,6 +21,7 @@
 #include "microsim/population/validate.hpp"
 #include "microsim/table/group_index.hpp"
 
+#include <catch2/catch_template_test_macros.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
@@ -359,6 +360,59 @@ TEST_CASE("pension publique : traitement moyen des meilleures années, carrière
     CHECK(r.get<pensions::MinimumAmount>()[sre] == Cents{0});
 }
 
+TEMPLATE_TEST_CASE("pension publique : services à temps partiel, cas R4", "[fast][legislation][fonction_publique][progressive]",
+                   TestLegislation, NativeTestLegislation) {
+    // Cas R4 (docs/sources-J4bis.md, § 9), pension complète au 1er septembre 2029. Né le
+    // 10/5/1966 ; privé, 60 trimestres ; fonctionnaire depuis le 1er juin 2001, à 60 % depuis le 1er
+    // juin 2026, 33 600 € par an à temps complet. Durée d'assurance : 173 trimestres, jours
+    // entiers. Liquidation : 9 131 + 713 = 9 844 jours, 107,8 → 108 trimestres (R. 26 CPCMR).
+    const TestType loi;
+    const Date effet = ymd(2029, 9, 1);
+    const Quotite q{GENERATE(60, 100)};
+    Population pop{2020y};
+    const PersonId p = add_person(pop, add_household(pop), ymd(1966, 5, 10));
+    const legislation::FamillesRg liens = familles(pop);
+    const legislation::DroitsRgColumns dr{
+        pop.get<droits_rg::Year>(), pop.get<droits_rg::SalairePorteAuCompte>(), pop.get<droits_rg::TrimestresCotises>(),
+        pop.get<droits_rg::TrimestresAssimiles>()};
+    legislation::LotCarrieresRg carrieres{liens, dr};
+    carrieres.ouvrir(p, effet, {});
+    for (int y = 1986; y <= 2000; ++y) {
+        carrieres.ligne_rg(year{y}, Cents{2'400'000}, Trimestres{4}, Trimestres{0});
+    }
+    std::int32_t duree = 60;
+    for (int y = 2001; y <= 2029; ++y) {
+        const auto jours = [&](Date debut, Date fin) {
+            const Date a = std::max(debut, ymd(y, 1, 1));
+            return std::int64_t{std::max(std::chrono::days{0}, std::min(fin, ymd(y + 1, 1, 1)) - a).count()};
+        };
+        const std::int64_t pleins = jours(ymd(2001, 6, 1), ymd(2026, 6, 1));
+        const std::int64_t partiels = jours(ymd(2026, 6, 1), effet);
+        const std::int64_t n = pleins + partiels;
+        const std::int32_t trimestres = y == 2001 ? 2 : y == 2029 ? 3 : 4;
+        duree += trimestres;
+        const std::int64_t annee = year{y}.is_leap() ? 366 : 365;
+        const std::int64_t plein = 3'360'000 * n / annee;
+        carrieres.services(ymd(2001, 6, 1), effet, year{y},
+                           {.traitement = Cents{3'360'000 * (100 * pleins + q.value() * partiels) / (100 * annee)},
+                            .sedentaires = Jours{static_cast<std::int32_t>(n)},
+                            .actifs = Jours{0},
+                            .trimestres = Trimestres{trimestres},
+                            .traitement_temps_plein = Cents{plein},
+                            .liquidables = CentiJours{100 * pleins + q.value() * partiels}});
+    }
+    REQUIRE(duree == 173);
+    REQUIRE(carrieres.executer(loi.context()).has_value());
+    CHECK(carrieres.faits_publics(0).services == Jours{9'131 + 1'188});
+    CHECK(carrieres.faits_publics(0).liquidables == Jours{q == kTempsPlein ? 9'131 + 1'188 : 9'131 + 713});
+    legislation::LotLiquidationFp lot;
+    lot.ajouter(carrieres, 0, ymd(1966, 5, 10), effet, effet);
+    REQUIRE(lot.executer(loi.context()).has_value());
+    CHECK(lot.trimestres_decote(0) == Trimestres{0});
+    // 33 600 × 75 % × 108/172 / 12 = 1 318,60 € ; à temps plein, 113/172 : 1 379,65 €.
+    CHECK(lot.montants(0).base == Cents{q == kTempsPlein ? 137'965 : 131'860});
+}
+
 TEST_CASE("pension publique : traitement moyen, un lot de plusieurs tranches", "[fast][legislation][fonction_publique][omp]") {
     // Un lot est calculé par tranches de 16 384 lignes : les années de services de la seconde ne
     // sont pas celles de la première. Trois carrières se suivent en boucle, donc décalées d'une
@@ -381,7 +435,12 @@ TEST_CASE("pension publique : traitement moyen, un lot de plusieurs tranches", "
         carrieres.ouvrir(PersonId{i}, effet, {});
         for (int y = debut; y < 2030; ++y) {
             carrieres.services(ymd(debut, 1, 1), effet, year{y},
-                               {Cents{traitement + 10'000 * (y - debut)}, Jours{365}, Jours{0}, Trimestres{4}});
+                               {.traitement = Cents{0},  // la pension ne lit que le traitement à temps complet
+                                .sedentaires = Jours{365},
+                                .actifs = Jours{0},
+                                .trimestres = Trimestres{4},
+                                .traitement_temps_plein = Cents{traitement + 10'000 * (y - debut)},
+                                .liquidables = CentiJours{36'500}});
         }
     }
     REQUIRE(carrieres.executer(loi.context()).has_value());
@@ -537,7 +596,7 @@ TEST_CASE("pension publique : chaque jour d'emploi compte dans un seul régime",
     }
     const std::size_t n = pop.size<Persons>();
     const EpisodeColumns ep{pop.get<episodes::Start>(), pop.get<episodes::End>(), pop.get<episodes::State>(),
-                            pop.get<episodes::Wage>()};
+                            pop.get<episodes::Wage>(), pop.get<episodes::Quotite>()};
     const auto eps = group_by<episodes::Person>(pop.table<Episodes>(), n);
     const auto lignes_rg = group_by<droits_rg::Person>(pop.table<DroitsRg>(), n);
     const auto lignes_fp = group_by<droits_fp::Person>(pop.table<DroitsFp>(), n);
@@ -581,7 +640,8 @@ TEST_CASE("pension publique : chaque jour d'emploi compte dans un seul régime",
         pop.get<droits_rg::TrimestresCotises>(), pop.get<droits_rg::TrimestresAssimiles>()};
     const legislation::ServicesPublics publics{
         .fp = {pop.get<droits_fp::Year>(), pop.get<droits_fp::Traitement>(), pop.get<droits_fp::JoursSedentaires>(),
-               pop.get<droits_fp::JoursActifs>(), pop.get<droits_fp::Trimestres>()},
+               pop.get<droits_fp::JoursActifs>(), pop.get<droits_fp::Trimestres>(),
+               pop.get<droits_fp::TraitementTempsPlein>(), pop.get<droits_fp::JoursLiquidables>()},
         .lignes_de = lignes_fp,
         .ep = ep,
         .episodes_de = eps,

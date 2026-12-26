@@ -9,9 +9,12 @@
 //     personne et ne change plus (EAD-036) ;
 //   - le traitement est le salaire public de l'année, en euros courants (EAD-015), moins
 //     la part moyenne des primes du versant (EAD-037) ;
-//   - les jours sont ceux de l'emploi public, par catégorie : tous à temps plein, sans
-//     congé ni service validé (EAD-038). Ce sont des jours calendaires, 365 ou 366 par
-//     année pleine ;
+//   - les jours sont ceux de l'emploi public, par catégorie, sans congé ni service validé
+//     (EAD-038). Ce sont des jours calendaires, 365 ou 366 par année pleine ;
+//   - à temps partiel, donc en retraite progressive, l'année garde aussi le traitement ramené au
+//     temps complet et les jours pondérés par la quotité. Les jours entiers valent pour la durée
+//     d'assurance et les durées minimales de services, les jours pondérés pour la seule
+//     liquidation (R. 26 CPCMR ; J4 bis, tâche 9) ;
 //   - les trimestres de l'année viennent de la règle TrimestresDeServices
 //     (legislation/fonction_publique/fp_acquisition.catala_fr) ;
 //   - les points de la RAFP, à compter de 2005, viennent des primes : le salaire moins le
@@ -65,6 +68,12 @@ namespace microsim::legislation {
     return Cents{(salaire.value() * (kUn - primes.value()) + kUn / 2) / kUn};
 }
 
+/// Jours de services retenus pour la pension : la somme pondérée par la quotité, au jour le plus
+/// proche. L'arrondi vient après la somme : 1 188 jours à 60 % en font 713 (R. 26 CPCMR).
+[[nodiscard]] constexpr Jours jours_liquidables(CentiJours ponderes) noexcept {
+    return Jours{static_cast<Jours::rep>((ponderes.value() + 50) / 100)};
+}
+
 /// Services d'une année (colonnes de DroitsFp).
 struct ServicesFp {
     Cents traitement;  ///< perçu dans l'année, euros courants
@@ -72,6 +81,9 @@ struct ServicesFp {
     Jours actifs;
     Trimestres trimestres;
     CentiPoints points_rafp{0};
+    // Temps partiel (J4 bis, tâche 9) : à temps plein, le traitement et cent fois les jours.
+    Cents traitement_temps_plein{0};  ///< ramené au temps complet (L. 15 CPCMR)
+    CentiJours liquidables{0};        ///< jours pondérés par la quotité (R. 26 CPCMR)
 
     friend bool operator==(const ServicesFp&, const ServicesFp&) = default;
 };
@@ -91,7 +103,8 @@ public:
     [[nodiscard]] PersonId person(std::size_t i) const noexcept { return person_[i]; }
     [[nodiscard]] VersantFp versant(std::size_t i) const noexcept { return versant_[i]; }
     [[nodiscard]] ServicesFp services(std::size_t i) const noexcept {
-        return {traitement_[i], sedentaires_[i], actifs_[i], trimestres_[ligne_[i]], points_[i]};
+        return {traitement_[i], sedentaires_[i], actifs_[i], trimestres_[ligne_[i]], points_[i],
+                traitement_temps_plein_[i], liquidables_[i]};
     }
 
 private:
@@ -104,6 +117,8 @@ private:
     std::vector<PersonId> person_;
     std::vector<VersantFp> versant_;
     std::vector<Cents> traitement_;
+    std::vector<Cents> traitement_temps_plein_;
+    std::vector<CentiJours> liquidables_;
     std::vector<Cents> primes_;
     std::vector<CentiPoints> points_;
     std::vector<Jours> sedentaires_;

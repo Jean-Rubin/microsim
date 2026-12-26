@@ -867,6 +867,8 @@ private:
         const auto actifs = tbl.get<droits_fp::JoursActifs>();
         const auto trimestres = tbl.get<droits_fp::Trimestres>();
         const auto points = tbl.get<droits_fp::PointsRafp>();
+        const auto temps_plein = tbl.get<droits_fp::TraitementTempsPlein>();
+        const auto liquidables = tbl.get<droits_fp::JoursLiquidables>();
         constexpr Year kDebutRafp{2005};  // loi n° 2003-775, art. 76, VII
         const Mask& mask = masks_.droits_fp;
         check_years_of_rights<droits_fp::Person, droits_fp::Year>(
@@ -882,6 +884,15 @@ private:
             if (traitement[d] < Cents{0} || sedentaires[d] < Jours{0} || actifs[d] < Jours{0} || jours < Jours{1} ||
                 jours > annee || trimestres[d] < Trimestres{0} || trimestres[d] > Trimestres{4} ||
                 points[d] < CentiPoints{0} || (year[d] < kDebutRafp && points[d] != CentiPoints{0})) {
+                report(InvariantId::DroitsFpInconsistent, d);
+                continue;
+            }
+            // Ramenés au temps complet : jamais moins de traitement, jamais plus de jours ; à
+            // temps plein toute l'année, le même traitement.
+            const CentiJours pleins{std::int64_t{jours.value()} * kTempsPlein.value()};
+            const bool plein = liquidables[d] == pleins;
+            if (liquidables[d] <= CentiJours{0} || liquidables[d] > pleins || temps_plein[d] < traitement[d] ||
+                (plein && temps_plein[d] != traitement[d])) {
                 report(InvariantId::DroitsFpInconsistent, d);
             }
         }

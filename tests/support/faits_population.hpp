@@ -29,10 +29,11 @@ public:
                 .familles = familles_,
                 .publics = {.fp = {pop.get<droits_fp::Year>(), pop.get<droits_fp::Traitement>(),
                                    pop.get<droits_fp::JoursSedentaires>(), pop.get<droits_fp::JoursActifs>(),
-                                   pop.get<droits_fp::Trimestres>()},
+                                   pop.get<droits_fp::Trimestres>(),
+                                   pop.get<droits_fp::TraitementTempsPlein>(), pop.get<droits_fp::JoursLiquidables>()},
                             .lignes_de = fp_de_,
                             .ep = {pop.get<episodes::Start>(), pop.get<episodes::End>(), pop.get<episodes::State>(),
-                                   pop.get<episodes::Wage>()},
+                                   pop.get<episodes::Wage>(), pop.get<episodes::Quotite>()},
                             .episodes_de = ep_de_,
                             .versant = pop.get<persons::Versant>(),
                             .depart = pop.get<persons::DateDepart>()}} {}

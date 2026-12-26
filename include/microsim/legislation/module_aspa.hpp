@@ -32,6 +32,7 @@ struct AllocationsAspa {
     using access =
         Access<Reads<persons::BirthDate, persons::DeathDate, unions::PartnerA, unions::PartnerB, unions::Start,
                      unions::End, episodes::Person, episodes::Start, episodes::End, episodes::State, episodes::Wage,
+                     episodes::Quotite,
                      pensions::Person, pensions::MonthlyAmount, allocations::Person>,
                Writes<allocations::MonthlyAmount, allocations::End>, Appends<Allocations, LegislationLog>>;
 

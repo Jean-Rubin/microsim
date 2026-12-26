@@ -170,6 +170,11 @@ struct Trimestres : Column<DroitsFp, microsim::Trimestres>, WriteOnce {};
 // Points de la retraite additionnelle (RAFP) acquis dans l'année, à compter de 2005 (tâche 7).
 // Ils restent ici après la liquidation, comme après un décès sans liquidation.
 struct PointsRafp : Column<DroitsFp, CentiPoints>, WriteOnce {};
+// Services à temps partiel (J4 bis, tâche 9) : traitement ramené au temps complet, base de la
+// pension (L. 15 CPCMR), et jours pondérés par la quotité, qui en font la durée (R. 26). À temps
+// plein : Traitement, et cent fois les jours.
+struct TraitementTempsPlein : Column<DroitsFp, Cents>, WriteOnce {};
+struct JoursLiquidables : Column<DroitsFp, CentiJours>, WriteOnce {};
 }  // namespace droits_fp
 
 // Pensions : une ligne par (personne, régime, type, assuré d'origine).
@@ -381,7 +386,7 @@ using DroitsAgircArrcoTable =
           droits_agirc_arrco::PointsTranche1, droits_agirc_arrco::PointsTranche2>;
 using DroitsFpTable = Table<DroitsFp, droits_fp::Person, droits_fp::Year, droits_fp::Traitement,
                             droits_fp::JoursSedentaires, droits_fp::JoursActifs, droits_fp::Trimestres,
-                            droits_fp::PointsRafp>;
+                            droits_fp::PointsRafp, droits_fp::TraitementTempsPlein, droits_fp::JoursLiquidables>;
 using PensionsTable = Table<Pensions, pensions::Person, pensions::Regime, pensions::Kind, pensions::Origin,
                             pensions::Start, pensions::MonthlyAmount, pensions::AmountAtStart,
                             pensions::BaseAmount, pensions::SurcoteAmount, pensions::BaseAmountTauxPlein, pensions::MinimumAmount,

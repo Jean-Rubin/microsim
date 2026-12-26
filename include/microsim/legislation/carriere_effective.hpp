@@ -48,9 +48,12 @@ struct DroitsFpColumns {
     ColumnView<const Jours, DroitsFpId> sedentaires;
     ColumnView<const Jours, DroitsFpId> actifs;
     ColumnView<const Trimestres, DroitsFpId> trimestres;
+    ColumnView<const Cents, DroitsFpId> traitement_temps_plein;
+    ColumnView<const CentiJours, DroitsFpId> liquidables;
 
     [[nodiscard]] ServicesFp operator[](DroitsFpId r) const noexcept {
-        return {traitement[r], sedentaires[r], actifs[r], trimestres[r]};
+        return {traitement[r], sedentaires[r], actifs[r], trimestres[r], CentiPoints{0}, traitement_temps_plein[r],
+                liquidables[r]};
     }
 };
 
@@ -93,9 +96,10 @@ public:
 
     /// Ce que la pension publique retient d'une personne, en plus de sa carrière.
     struct FaitsPublics {
-        Jours services;
+        Jours services;  ///< jours entiers : durées minimales
         Jours actifs;
-        Cents traitement_derniere_annee;
+        Jours liquidables;  ///< ramenés au temps complet (R. 26 CPCMR)
+        Cents traitement_derniere_annee;  ///< ramené au temps complet (L. 15 CPCMR)
         Jours jours_derniere_annee;
         Trimestres bonification;
         Trimestres majoration;
@@ -120,12 +124,12 @@ public:
     void pour_chaque_ligne(std::size_t i, F&& f) const {
         pour_chaque_annee(i, [&](const Annee& a) { f(a.annee, a.spc, a.cotises, a.assimiles, a.autres); });
     }
-    /// Années de services publics de la personne i, par année croissante : f(année, traitement,
-    /// jours).
+    /// Années de services publics de la personne i, par année croissante : f(année, traitement
+    /// ramené au temps complet, jours).
     template <class F>
     void pour_chaque_annee_de_services(std::size_t i, F&& f) const {
         for (std::size_t k = premiere_fp_[i]; k < fin_fp(i); ++k) {
-            f(annee_fp_[k], traitement_[k], jours_[k]);
+            f(annee_fp_[k], traitement_temps_plein_[k], jours_[k]);
         }
     }
     /// Ajoute à `liq` les années de la personne i, entre LotLiquidationRg::ouvrir et fermer.
@@ -231,7 +235,9 @@ private:
 
     // Années de services publics, et leur rétablissement éventuel.
     std::vector<Year> annee_fp_;
-    std::vector<Cents> traitement_;
+    std::vector<Cents> traitement_;  ///< perçu : rétablissement
+    std::vector<Cents> traitement_temps_plein_;
+    std::vector<CentiJours> liquidables_;
     std::vector<Jours> jours_;
     std::vector<Jours> actifs_;
     std::vector<Trimestres> trimestres_fp_;

@@ -180,6 +180,14 @@ TEST_CASE("audit : un centime d'écart sur une ligne de droits est signalé", "[
             pop.get_mut<droits_fp::JoursActifs>()[r] += Jours{1};
             CHECK(legislation::audit_legislation(pop, ctx) == std::vector{ecart});
         }
+        SECTION("traitement ramené au temps complet") {
+            pop.get_mut<droits_fp::TraitementTempsPlein>()[r] += Cents{1};
+            CHECK(legislation::audit_legislation(pop, ctx) == std::vector{ecart});
+        }
+        SECTION("jours pondérés par la quotité") {
+            pop.get_mut<droits_fp::JoursLiquidables>()[r] -= CentiJours{1};
+            CHECK(legislation::audit_legislation(pop, ctx) == std::vector{ecart});
+        }
         SECTION("trimestres") {
             pop.get_mut<droits_fp::Trimestres>()[r] += Trimestres{1};
             CHECK(legislation::audit_legislation(pop, ctx) == std::vector{ecart});

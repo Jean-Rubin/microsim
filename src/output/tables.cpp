@@ -457,6 +457,8 @@ template <> inline constexpr std::string_view column_name<droits_fp::JoursSedent
 template <> inline constexpr std::string_view column_name<droits_fp::JoursActifs> = "jours_actifs";
 template <> inline constexpr std::string_view column_name<droits_fp::Trimestres> = "trimestres";
 template <> inline constexpr std::string_view column_name<droits_fp::PointsRafp> = "points_rafp";
+template <> inline constexpr std::string_view column_name<droits_fp::TraitementTempsPlein> = "traitement_temps_plein";
+template <> inline constexpr std::string_view column_name<droits_fp::JoursLiquidables> = "jours_liquidables";
 template <> inline constexpr std::string_view column_name<pensions::Person> = "person_id";
 template <> inline constexpr std::string_view column_name<pensions::Regime> = "regime";
 template <> inline constexpr std::string_view column_name<pensions::Kind> = "kind";
@@ -562,7 +564,8 @@ ColumnData convert_column(const Population& pop) {
             d.v.push_back(x.is_valid() ? static_cast<std::int64_t>(x.value()) : -1);
         }
         out.values = std::move(d);
-    } else if constexpr (std::is_same_v<V, Cents> || std::is_same_v<V, CentiPoints> || std::is_same_v<V, Count>) {
+    } else if constexpr (std::is_same_v<V, Cents> || std::is_same_v<V, CentiPoints> || std::is_same_v<V, Count> ||
+                         std::is_same_v<V, CentiJours>) {
         Int64Data d;
         for (const V x : view) {
             d.v.push_back(x.value());

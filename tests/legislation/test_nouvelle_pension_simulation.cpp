@@ -69,7 +69,7 @@ std::optional<EmploiDeCumul> emploi(std::initializer_list<Episode> episodes, Dat
         eps.push_back(add_episode(pop, p, e.debut, e.fin, e.etat, Cents{0}));
     }
     const EpisodeColumns ep{pop.get<episodes::Start>(), pop.get<episodes::End>(), pop.get<episodes::State>(),
-                            pop.get<episodes::Wage>()};
+                            pop.get<episodes::Wage>(), pop.get<episodes::Quotite>()};
     return legislation::emploi_de_cumul(ep, eps, depart, ouverture);
 }
 

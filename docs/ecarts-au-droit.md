@@ -461,20 +461,20 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Tests** : `tests/legislation/test_fonction_publique.cpp`, « traitement compris dans le salaire » et « rejeu de carrières construites à la main » ; `tests/legislation/test_baremes_fp.cpp` (parts chargées).
 - **Depuis** : J4, tâche 3.
 
-### EAD-038 — Fonction publique : services à temps plein, en jours calendaires
+### EAD-038 — Fonction publique : services en jours calendaires, à temps plein hors retraite progressive
 
 - **Référence** : CPCMR, art. L. 5, L. 9, L. 11, R. 26 et R. 26 bis ; décret CNRACL, art. 8, 11, 13, 16 et 20 ([sources-J4.md](sources-J4.md), § 2).
 - **Traitement** : simplification documentée.
-- **Description** : tout jour d'un épisode d'emploi public est un jour de services effectifs à temps plein.
-  - **temps partiel** : absent. En droit, il compte en entier dans la durée d'assurance et au prorata dans les services liquidés ;
+- **Description** : tout jour d'un épisode d'emploi public est un jour de services effectifs.
+  - **temps partiel** : seulement celui d'une retraite progressive. Comme en droit, ses jours comptent en entier dans la durée d'assurance et dans les durées minimales de services, et au prorata de la quotité dans les services liquidés (`droits_fp::JoursLiquidables`) ; le traitement de la pension est ramené au temps complet (`droits_fp::TraitementTempsPlein`, L. 15). Tout autre agent est à temps plein. Personne ne surcotise pour que ses services comptent en entier (règles non lues) ;
   - **congés et interruptions** : les périodes sans services admises par la loi (congé parental, par exemple) sont absentes ; une maladie ou un chômage est un épisode à part, sans service ;
   - **services validés, services militaires et années d'études rachetées** : absents ;
   - **contractuels** : non distingués, ils comptent comme fonctionnaires (EAD-016) ;
   - **décompte** de la durée d'assurance : jours calendaires de l'année civile, 365 ou 366, convertis à raison de 90 jours par trimestre, un reste de 45 jours comptant pour un trimestre. Le décompte final des trimestres liquidables, sur toute la carrière, est dans EAD-041. Les services de l'année du départ s'arrêtent à la veille de la date d'effet.
-- **Justification** : le moteur ne connaît ni quotité de travail, ni motif d'interruption, ni statut.
-- **Biais attendu** : services liquidés surestimés pour les agents à temps partiel, surtout des femmes ; sous-estimés pour ceux qui ont des services validés ou des congés assimilés. Une maladie sort un fonctionnaire de ses services, alors qu'il reste en position d'activité : durée publique sous-estimée.
-- **Tests** : `legislation/fonction_publique/tests/test_fp_acquisition.catala_fr` (trois cas types) ; `tests/legislation/test_fonction_publique.cpp` (mêmes cas dans les deux backends, lot, rejeu à la main) ; invariants `DroitsFp*` et audit (`tests/population/test_validate_droits.cpp`, `test_replay.cpp`).
-- **Depuis** : J4, tâche 3.
+- **Justification** : le moteur ne connaît ni motif d'interruption, ni statut, et ne tire de quotité que pour une retraite progressive ou un emploi de retraité.
+- **Biais attendu** : services liquidés surestimés pour les agents à temps partiel hors retraite progressive, surtout des femmes ; sous-estimés pour ceux qui ont des services validés ou des congés assimilés. Une maladie sort un fonctionnaire de ses services, alors qu'il reste en position d'activité : durée publique sous-estimée.
+- **Tests** : `legislation/fonction_publique/tests/test_fp_acquisition.catala_fr` (trois cas types) ; `tests/legislation/test_fonction_publique.cpp` (mêmes cas dans les deux backends, lot, rejeu à la main) ; invariants `DroitsFp*` et audit (`tests/population/test_validate_droits.cpp`, `test_replay.cpp`) ; temps partiel : `tests/engine/test_bilan.cpp`, et cas R4 dans `tests/legislation/test_pension_publique.cpp`.
+- **Depuis** : J4, tâche 3 ; revu à la tâche 9 de J4 bis.
 
 ### EAD-039 — Dates d'effet : demande immédiate, régime général attendu jusqu'au taux plein
 

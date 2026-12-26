@@ -142,7 +142,7 @@ public:
           n_{v.read<persons::BirthDate>().size()},
           birth_{v.read<persons::BirthDate>()},
           anticipe_{v.read<persons::DepartAnticipe>()},
-          ep_{v.read<episodes::Start>(), v.read<episodes::End>(), v.read<episodes::State>(), v.read<episodes::Wage>()},
+          ep_{v.read<episodes::Start>(), v.read<episodes::End>(), v.read<episodes::State>(), v.read<episodes::Wage>(), v.read<episodes::Quotite>()},
           ep_groups_{GroupIndex<PersonId, EpisodeId>::from_keys(v.read<episodes::Person>(), n_)},
           dr_{v.read<droits_rg::Year>(), v.read<droits_rg::SalairePorteAuCompte>(),
               v.read<droits_rg::TrimestresCotises>(), v.read<droits_rg::TrimestresAssimiles>()},
@@ -150,7 +150,8 @@ public:
           fp_groups_{GroupIndex<PersonId, DroitsFpId>::from_keys(v.read<droits_fp::Person>(), masque(personnes, n_))},
           services_{.fp = {v.read<droits_fp::Year>(), v.read<droits_fp::Traitement>(),
                            v.read<droits_fp::JoursSedentaires>(), v.read<droits_fp::JoursActifs>(),
-                           v.read<droits_fp::Trimestres>()},
+                           v.read<droits_fp::Trimestres>(), v.read<droits_fp::TraitementTempsPlein>(),
+                           v.read<droits_fp::JoursLiquidables>()},
                     .lignes_de = fp_groups_,
                     .ep = ep_,
                     .episodes_de = ep_groups_,
@@ -276,9 +277,9 @@ public:
                 if (const std::size_t k = projected_fp_[i]; k != kNone) {
                     // Les jours projetés ne comptent pas pour la catégorie active : ses 17 ans
                     // ouvrent un droit dès 57 ans, qu'une transition d'ici là pourrait refermer.
-                    const ServicesFp s = services_projetes_.services(k);
-                    carrieres_.services(recrutement, effet_public, annee_,
-                                        ServicesFp{s.traitement, s.sedentaires + s.actifs, Jours{0}, s.trimestres});
+                    ServicesFp s = services_projetes_.services(k);
+                    s.sedentaires += std::exchange(s.actifs, Jours{0});
+                    carrieres_.services(recrutement, effet_public, annee_, s);
                 }
             }
             if (const std::size_t k = projected_[i]; k != kNone) {

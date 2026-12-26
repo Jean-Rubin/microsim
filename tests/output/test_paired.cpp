@@ -1347,6 +1347,10 @@ TEST_CASE("écarts appariés : un départ décalé de 12 mois, construit à la m
           ymd(2027, 1, 1));
     CHECK(divergence([&](Population& m) { m.get_mut<droits_fp::PointsRafp>()[ligne] += CentiPoints{1}; }) ==
           ymd(2027, 1, 1));
+    CHECK(divergence([&](Population& m) { m.get_mut<droits_fp::TraitementTempsPlein>()[ligne] += Cents{1}; }) ==
+          ymd(2027, 1, 1));
+    CHECK(divergence([&](Population& m) { m.get_mut<droits_fp::JoursLiquidables>()[ligne] -= CentiJours{1}; }) ==
+          ymd(2027, 1, 1));
     CHECK(divergence([&](Population& m) { m.get_mut<pensions::Capital>()[PensionId{0}] += Cents{1}; }) ==
           fp_ref.get<pensions::Start>()[PensionId{0}]);
     // Réduction de cumul seule différente : 1er janvier de son année. Une pension qui change avec

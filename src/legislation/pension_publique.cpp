@@ -47,7 +47,7 @@ void LotLiquidationFp::ajouter(const LotCarrieresRg& carrieres, std::size_t i, D
     debut_activite_.push_back(carriere_longue.debut);
     annee_2023_.push_back(carriere_longue.annee_2023);
     cessation_.push_back(cessation);
-    services_.push_back(f.services);
+    services_.push_back(f.liquidables);
     actifs_.push_back(f.actifs);
     bonification_.push_back(f.bonification);
     majoration_.push_back(f.majoration);

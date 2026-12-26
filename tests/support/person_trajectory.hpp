@@ -26,7 +26,7 @@ struct PersonRecord {
     std::vector<std::tuple<Date, std::optional<Date>, EpisodeState, Cents, Quotite>> episodes;
     std::vector<std::tuple<Year, Cents, Trimestres, Trimestres>> droits;
     std::vector<std::tuple<Year, CentiPoints, CentiPoints>> points;
-    std::vector<std::tuple<Year, Cents, Jours, Jours, Trimestres, CentiPoints>> services_fp;
+    std::vector<std::tuple<Year, Cents, Jours, Jours, Trimestres, CentiPoints, Cents, CentiJours>> services_fp;
     std::vector<std::tuple<Regime, PensionKind, PersonId, Date, Cents, Cents, Cents, Cents, Cents, Cents, CentiPoints,
                            Taux, CentiPoints, Cents, Trimestres, std::optional<Date>>>
         pensions;
@@ -73,7 +73,7 @@ inline std::vector<PersonRecord> person_records(const Population& pop) {
         out[pop.get<fp::Person>()[d].value()].services_fp.emplace_back(
             pop.get<fp::Year>()[d], pop.get<fp::Traitement>()[d], pop.get<fp::JoursSedentaires>()[d],
             pop.get<fp::JoursActifs>()[d], pop.get<fp::Trimestres>()[d],
-            pop.get<fp::PointsRafp>()[d]);
+            pop.get<fp::PointsRafp>()[d], pop.get<fp::TraitementTempsPlein>()[d], pop.get<fp::JoursLiquidables>()[d]);
     }
     for (const PensionId r : pop.table<Pensions>().row_ids()) {
         out[pop.get<pensions::Person>()[r].value()].pensions.emplace_back(

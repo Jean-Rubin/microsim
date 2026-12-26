@@ -49,7 +49,7 @@ constexpr Date ymd(int y, unsigned m, unsigned d) { return sys_days{year{y} / mo
 
 EpisodeColumns colonnes(const Population& pop) {
     return {pop.get<episodes::Start>(), pop.get<episodes::End>(), pop.get<episodes::State>(),
-            pop.get<episodes::Wage>()};
+            pop.get<episodes::Wage>(), pop.get<episodes::Quotite>()};
 }
 
 Population rejouer(Population pop) {
@@ -401,7 +401,8 @@ TEST_CASE("cumul : pensions d'un retraité, prises, à demander ou sans droit", 
         .familles = familles,
         .publics = {.fp = {pop.get<droits_fp::Year>(), pop.get<droits_fp::Traitement>(),
                            pop.get<droits_fp::JoursSedentaires>(), pop.get<droits_fp::JoursActifs>(),
-                           pop.get<droits_fp::Trimestres>()},
+                           pop.get<droits_fp::Trimestres>(),
+                           pop.get<droits_fp::TraitementTempsPlein>(), pop.get<droits_fp::JoursLiquidables>()},
                     .lignes_de = services_de,
                     .ep = colonnes(pop),
                     .episodes_de = episodes_de,

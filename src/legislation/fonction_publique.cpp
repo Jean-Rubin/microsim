@@ -42,6 +42,8 @@ void LotAcquisitionFp::commencer(const ContexteRg& ctx, Year annee) {
     person_.clear();
     versant_.clear();
     traitement_.clear();
+    traitement_temps_plein_.clear();
+    liquidables_.clear();
     primes_.clear();
     sedentaires_.clear();
     actifs_.clear();
@@ -57,8 +59,12 @@ void LotAcquisitionFp::ajouter(PersonId p, VersantFp versant, const BilanAnnuel&
     person_.push_back(p);
     versant_.push_back(versant);
     const Cents courant = macro::en_euros_courants(salaire, indice_salaire_);
-    const Cents traitement = traitement_du_salaire(courant, part_des_primes(parts_, versant));
+    const Taux primes = part_des_primes(parts_, versant);
+    const Cents traitement = traitement_du_salaire(courant, primes);
     traitement_.push_back(traitement);
+    traitement_temps_plein_.push_back(
+        traitement_du_salaire(macro::en_euros_courants(b.salaire_public_temps_plein, indice_salaire_), primes));
+    liquidables_.push_back(b.jours_publics_ponderes);
     primes_.push_back(courant - traitement);
     sedentaires_.push_back(b.jours_en(EpisodeState::EmploymentFpSedentaire));
     actifs_.push_back(b.jours_en(EpisodeState::EmploymentFpActive));

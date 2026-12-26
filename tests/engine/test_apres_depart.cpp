@@ -516,10 +516,11 @@ TEST_CASE("après le départ : ni chômage ni services publics ne donnent de dro
     const auto episodes_de = group_by<episodes::Person>(pop.table<Episodes>(), pop.size<Persons>());
     const legislation::ServicesPublics services{
         .fp = {pop.get<droits_fp::Year>(), pop.get<droits_fp::Traitement>(), pop.get<droits_fp::JoursSedentaires>(),
-               pop.get<droits_fp::JoursActifs>(), pop.get<droits_fp::Trimestres>()},
+               pop.get<droits_fp::JoursActifs>(), pop.get<droits_fp::Trimestres>(),
+               pop.get<droits_fp::TraitementTempsPlein>(), pop.get<droits_fp::JoursLiquidables>()},
         .lignes_de = lignes_de,
         .ep = {pop.get<episodes::Start>(), pop.get<episodes::End>(), pop.get<episodes::State>(),
-               pop.get<episodes::Wage>()},
+               pop.get<episodes::Wage>(), pop.get<episodes::Quotite>()},
         .episodes_de = episodes_de,
         .versant = pop.get<persons::Versant>(),
         .depart = pop.get<persons::DateDepart>()};

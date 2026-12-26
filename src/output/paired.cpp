@@ -50,7 +50,7 @@ PersonId person_at(std::size_t i) {
 
 EpisodeColumns episode_columns(const Population& pop) {
     return EpisodeColumns{pop.get<episodes::Start>(), pop.get<episodes::End>(), pop.get<episodes::State>(),
-                          pop.get<episodes::Wage>()};
+                          pop.get<episodes::Wage>(), pop.get<episodes::Quotite>()};
 }
 
 Jours employment_days(const BilanAnnuel& b) {
@@ -235,7 +235,9 @@ std::optional<Date> first_services_difference(const Population& ra, std::span<co
                           pop.get<JoursSedentaires>()[r],
                           pop.get<JoursActifs>()[r],
                           pop.get<droits_fp::Trimestres>()[r],
-                          pop.get<droits_fp::PointsRafp>()[r]};
+                          pop.get<droits_fp::PointsRafp>()[r],
+                          pop.get<TraitementTempsPlein>()[r],
+                          pop.get<JoursLiquidables>()[r]};
     };
     for (std::size_t k = 0; k < std::min(a.size(), b.size()); ++k) {
         const auto x = row(ra, a[k]);

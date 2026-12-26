@@ -111,7 +111,8 @@ public:
           dr{pop_.get<droits_rg::Year>(), pop_.get<droits_rg::SalairePorteAuCompte>(),
              pop_.get<droits_rg::TrimestresCotises>(), pop_.get<droits_rg::TrimestresAssimiles>()},
           fp{pop_.get<droits_fp::Year>(), pop_.get<droits_fp::Traitement>(), pop_.get<droits_fp::JoursSedentaires>(),
-             pop_.get<droits_fp::JoursActifs>(), pop_.get<droits_fp::Trimestres>()},
+             pop_.get<droits_fp::JoursActifs>(), pop_.get<droits_fp::Trimestres>(),
+             pop_.get<droits_fp::TraitementTempsPlein>(), pop_.get<droits_fp::JoursLiquidables>()},
           familles{testing::familles(pop_)},
           rg_de_{group_by<droits_rg::Person>(pop_.table<DroitsRg>(), pop_.size<Persons>())},
           fp_de_{group_by<droits_fp::Person>(pop_.table<DroitsFp>(), pop_.size<Persons>())} {}
@@ -469,7 +470,7 @@ TEST_CASE("carrière effective : début des services publics", "[fast][legislati
     const PersonId q = personne(pop, date(1970, 1, 1));
     add_episode(pop, q, date(1990, 1, 1), std::nullopt, EpisodeState::EmploymentPrivate, k30000);
     const EpisodeColumns ep{pop.get<episodes::Start>(), pop.get<episodes::End>(), pop.get<episodes::State>(),
-                            pop.get<episodes::Wage>()};
+                            pop.get<episodes::Wage>(), pop.get<episodes::Quotite>()};
     const auto eps = group_by<episodes::Person>(pop.table<Episodes>(), pop.size<Persons>());
     CHECK(date_de_recrutement(ep, eps[p]) == date(1995, 3, 1));
     CHECK_FALSE(date_de_recrutement(ep, eps[q]).has_value());

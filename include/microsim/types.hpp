@@ -73,6 +73,10 @@ using Trimestres = Quantity<struct TrimestresTag, std::int32_t>;
 /// Durée légale exprimée en jours (jours de chômage indemnisé, R. 351-12 CSS).
 using Jours = Quantity<struct JoursTag, std::int32_t>;
 
+/// Jours pondérés par la quotité de travail, en centièmes de jour : exact, sans arrondi. Dix jours
+/// à 60 % font 600.
+using CentiJours = Quantity<struct CentiJoursTag, std::int64_t>;
+
 /// Nombre d'enfants, au sens d'une règle de droit (R. 173-3-2 CSS : enfants au titre
 /// desquels l'assuré bénéficie d'une majoration de durée d'assurance).
 using NombreEnfants = Quantity<struct NombreEnfantsTag, std::int32_t>;

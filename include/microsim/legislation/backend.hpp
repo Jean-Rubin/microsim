@@ -378,7 +378,7 @@ struct FractionProgressiveOut {
 struct TraitementsFp {
     std::span<const std::uint32_t> offsets;
     std::span<const Year> annee;
-    std::span<const Cents> traitement;  ///< perçu dans l'année, sans les primes, nominal
+    std::span<const Cents> traitement;  ///< de l'année, au temps complet, sans les primes, nominal
     std::span<const Jours> jours;       ///< de services dans l'année
 };
 
@@ -393,15 +393,15 @@ struct LiquidationFpIn {
     /// d'office, sans décote (L. 38 et L. 14, I CPCMR).
     std::span<const std::optional<Date>> date_deces;
     std::span<const Date> date_cessation;  ///< premier jour sans service, au plus tard la date d'effet
-    std::span<const Jours> jours_services;         ///< toute la carrière, jours calendaires
-    std::span<const Jours> jours_services_actifs;  ///< dont la catégorie active
+    std::span<const Jours> jours_services;         ///< toute la carrière, ramenés au temps complet (R. 26)
+    std::span<const Jours> jours_services_actifs;  ///< de catégorie active, jours entiers
     // Au titre des enfants : sorties de enfants_fp, et enfants élevés nés avant l'effet.
     std::span<const Trimestres> trimestres_bonification;
     std::span<const Trimestres> trimestres_majoration;
     std::span<const Trimestres> trimestres_enfants_rg;
     std::span<const NombreEnfants> nombre_enfants_eleves;
     /// Dernière année civile de services, celle de la veille de la cessation : traitement
-    /// perçu, sans les primes, et jours de services.
+    /// ramené au temps complet, sans les primes, et jours de services entiers.
     std::span<const Cents> traitement_derniere_annee;
     std::span<const Jours> jours_derniere_annee;
     CarriereLongueIn carriere_longue;

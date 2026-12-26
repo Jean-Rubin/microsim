@@ -156,7 +156,7 @@ public:
         const Date debut = first_day_of(annee);
         const Date d = first_of_month_plus(debut, std::chrono::months{m});
         const EpisodeColumns ep{pop_->get<episodes::Start>(), pop_->get<episodes::End>(),
-                                pop_->get<episodes::State>(), pop_->get<episodes::Wage>()};
+                                pop_->get<episodes::State>(), pop_->get<episodes::Wage>(), pop_->get<episodes::Quotite>()};
         const legislation::DroitsRgColumns dr{
             pop_->get<droits_rg::Year>(), pop_->get<droits_rg::SalairePorteAuCompte>(),
             pop_->get<droits_rg::TrimestresCotises>(), pop_->get<droits_rg::TrimestresAssimiles>()};
@@ -250,7 +250,7 @@ public:
             return f;
         }
         const EpisodeColumns ep{pop_->get<episodes::Start>(), pop_->get<episodes::End>(),
-                                pop_->get<episodes::State>(), pop_->get<episodes::Wage>()};
+                                pop_->get<episodes::State>(), pop_->get<episodes::Wage>(), pop_->get<episodes::Quotite>()};
         const auto jusqu_a = [&](Date fin) {
             const Date debut = sys_days{2023y / 1 / 1};
             return bilan(ep, ep_groups_[p], Fenetre{debut, std::max(debut, std::min(fin, depart.value_or(fin)))});
@@ -274,7 +274,7 @@ public:
 private:
     [[nodiscard]] BilanAnnuel projection(PersonId p, Year annee, Date fin) const {
         const EpisodeColumns ep{pop_->get<episodes::Start>(), pop_->get<episodes::End>(),
-                                pop_->get<episodes::State>(), pop_->get<episodes::Wage>()};
+                                pop_->get<episodes::State>(), pop_->get<episodes::Wage>(), pop_->get<episodes::Quotite>()};
         const Date debut = first_day_of(annee);
         return bilan(ep, ep_groups_[p], Fenetre{debut, std::max(debut, fin)});
     }
@@ -310,7 +310,9 @@ private:
         for (const DroitsFpId r : fp_groups_[p]) {
             ligne(pop_->get<droits_fp::Year>()[r],
                   {pop_->get<droits_fp::Traitement>()[r], pop_->get<droits_fp::JoursSedentaires>()[r],
-                   pop_->get<droits_fp::JoursActifs>()[r], pop_->get<droits_fp::Trimestres>()[r]});
+                   pop_->get<droits_fp::JoursActifs>()[r], pop_->get<droits_fp::Trimestres>()[r],
+                   CentiPoints{0}, pop_->get<droits_fp::TraitementTempsPlein>()[r],
+                   pop_->get<droits_fp::JoursLiquidables>()[r]});
         }
         if (const BilanAnnuel b = projection(p, annee, fin); legislation::acquiert_fonction_publique(b)) {
             // Le versant ne joue que sur le montant, que ces essais ne lisent pas.
@@ -319,7 +321,8 @@ private:
             lot.ajouter(p, VersantFp::Etat, b);
             REQUIRE(lot.executer(ctx).has_value());
             const legislation::ServicesFp s = lot.services(0);
-            ligne(annee, {s.traitement, s.sedentaires + s.actifs, Jours{0}, s.trimestres});
+            ligne(annee, {s.traitement, s.sedentaires + s.actifs, Jours{0}, s.trimestres, CentiPoints{0},
+                          s.traitement_temps_plein, s.liquidables});
         }
         return jours;
     }
