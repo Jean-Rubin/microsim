@@ -90,6 +90,10 @@ public:
     /// le SMIC et le minimum garanti du 1er janvier (catala_cumul.cpp). Valeur absente : toutes les
     /// lignes échouent avec MissingBareme.
     [[nodiscard]] BatchResult cumul(Year annee, const CumulIn& in, const CumulOut& out) const;
+    /// Nouvelle pension d'un retraité en cumul intégral, avec le PASS de chaque année et les
+    /// coefficients de la date d'effet (catala_nouvelle_pension.cpp). Valeur absente :
+    /// MissingBareme pour cette personne seulement.
+    [[nodiscard]] BatchResult nouvelle_pension_rg(const NouvellePensionRgIn& in, const NouvellePensionRgOut& out) const;
     /// Valeur de service du point servie pendant l'année `annee`, leviers compris.
     [[nodiscard]] std::expected<ValeurPoint, LegislationError> valeur_service_appliquee(Year annee) const;
 

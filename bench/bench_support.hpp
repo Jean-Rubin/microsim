@@ -119,6 +119,7 @@ struct BackendStats {
     FamilyStats reversion_aa;
     FamilyStats aspa;
     FamilyStats cumul;  ///< emploi et retraite
+    FamilyStats nouvelle_pension;  ///< droits acquis en cumul intégral
     FamilyStats enfants;
     FamilyStats liquidation;
     FamilyStats reversion;
@@ -128,7 +129,7 @@ struct BackendStats {
     [[nodiscard]] double seconds() const noexcept {
         return acquisition.seconds() + acquisition_aa.seconds() + acquisition_fp.seconds() +
                coordination_fp.seconds() + liquidation_fp.seconds() + rafp.seconds() + reversion_fp.seconds() + liquidation_aa.seconds() +
-               service_aa.seconds() + minimum.seconds() + reversion_aa.seconds() + aspa.seconds() + cumul.seconds() + enfants.seconds() + liquidation.seconds() +
+               service_aa.seconds() + minimum.seconds() + reversion_aa.seconds() + aspa.seconds() + cumul.seconds() + nouvelle_pension.seconds() + enfants.seconds() + liquidation.seconds() +
                reversion.seconds() + service.seconds() + debut_activite.seconds();
     }
 };
@@ -265,6 +266,13 @@ public:
         stats_.cumul.debut();
         auto r = backend_->cumul(annee, in, out);
         stats_.cumul.fin(in.person.size());
+        return r;
+    }
+    [[nodiscard]] legislation::BatchResult nouvelle_pension_rg(const legislation::NouvellePensionRgIn& in,
+                                                               const legislation::NouvellePensionRgOut& out) const {
+        stats_.nouvelle_pension.debut();
+        auto r = backend_->nouvelle_pension_rg(in, out);
+        stats_.nouvelle_pension.fin(in.person.size());
         return r;
     }
     [[nodiscard]] legislation::BatchResult service_agirc_arrco(Year annee, const legislation::ServiceAgircArrcoIn& in,
@@ -456,6 +464,11 @@ public:
     [[nodiscard]] legislation::BatchResult cumul(Year annee, const legislation::CumulIn& in,
                                                  const legislation::CumulOut& out) const {
         return backend_->cumul(annee, in, out);
+    }
+    /// Idem.
+    [[nodiscard]] legislation::BatchResult nouvelle_pension_rg(const legislation::NouvellePensionRgIn& in,
+                                                               const legislation::NouvellePensionRgOut& out) const {
+        return backend_->nouvelle_pension_rg(in, out);
     }
     [[nodiscard]] legislation::BatchResult service_agirc_arrco(Year annee, const legislation::ServiceAgircArrcoIn& in,
                                                                const legislation::ServiceAgircArrcoOut& out) const {

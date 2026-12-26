@@ -108,6 +108,11 @@ public:
     /// Native (src/legislation/native_cumul.cpp) ; mêmes résultats et mêmes erreurs que Catala, à
     /// qui une ligne hors du domaine de la règle est confiée.
     [[nodiscard]] BatchResult cumul(Year annee, const CumulIn& in, const CumulOut& out) const;
+    /// Déléguée à Catala : une ligne par nouvelle pension, ou par décès avant elle.
+    [[nodiscard]] BatchResult nouvelle_pension_rg(const NouvellePensionRgIn& in,
+                                                  const NouvellePensionRgOut& out) const {
+        return catala_.nouvelle_pension_rg(in, out);
+    }
     /// Déléguée au backend Catala.
     [[nodiscard]] BatchResult enfants_rg(const EnfantsRgIn& in, const EnfantsRgOut& out) const {
         return catala_.enfants_rg(in, out);

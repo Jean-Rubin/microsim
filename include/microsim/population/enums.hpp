@@ -127,6 +127,9 @@ inline constexpr std::array kRegimes{Regime::Rg, Regime::AgircArrco, Regime::Sre
 enum class PensionKind : std::uint8_t {
     DroitPropre = 1,
     Reversion = 2,  // pension du conjoint ou de l'ex-conjoint d'un assuré décédé (L. 353-1 CSS)
+    // 3 : réservé à la retraite progressive (J4 bis, tâche 8).
+    NouvellePension = 4,    // droit propre acquis en cumul intégral (L. 161-22-1-1 CSS)
+    ReversionNouvelle = 5,  // réversion d'une NouvellePension, à côté de celle de la première pension
 };
 
 /// État d'un droit à réversion (table DroitsReversion). « Définitif » : la réversion
@@ -182,6 +185,7 @@ enum class LegislationCall : std::uint8_t {
     ReversionRafp = 17,
     DebutActivite = 18,  // début d'activité, pour les carrières longues (J4 bis, tâche 2)
     Cumul = 19,          // réduction des pensions d'un retraité qui travaille (J4 bis, tâche 6)
+    NouvellePension = 20,  // droits acquis en cumul intégral, et leur liquidation (J4 bis, tâche 7)
 };
 
 /// Issue de l'alignement d'une cellule (engine/alignment.hpp).

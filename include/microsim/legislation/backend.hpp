@@ -546,6 +546,9 @@ struct ReversionRgIn {
     std::span<const Cents> pension_base;
     std::span<const Cents> pension_base_taux_plein;
     std::span<const Cents> montant_surcote;
+    /// Reversion ou, pour les droits acquis en cumul intégral, ReversionNouvelle : ni minimum, ni
+    /// majoration (L. 161-22-1-1 CSS).
+    std::span<const PensionKind> nature;
     MariagesRg mariages;
     // Bénéficiaire.
     std::span<const Date> naissance;
@@ -845,6 +848,39 @@ struct CumulOut {
     std::span<MoisCivils> mois_suspendus;         ///< où une pension de base due n'est pas servie
 };
 
+// --- Nouvelle pension d'un retraité en cumul intégral (NouvellePensionRg ; J4 bis, tâche 7) ---
+//
+// L. 161-22-1-1 CSS : au régime général, à partir des seules années travaillées en cumul
+// intégral. Une ligne par pension. Les points Agirc-Arrco de la même période n'ont besoin
+// d'aucune règle de plus (acquisition_agirc_arrco, service_agirc_arrco).
+
+/// Années travaillées en cumul intégral, en CSR : celles de la ligne i sont dans
+/// [offsets[i], offsets[i + 1]).
+struct CarriereCumul {
+    std::span<const std::uint32_t> offsets;
+    std::span<const Year> annee;                    ///< au plus tard celle de l'effet
+    std::span<const Cents> salaire_porte_au_compte;
+    std::span<const Trimestres> trimestres;         ///< cotisés, quatre au plus
+    std::span<const Jours> jours;                   ///< trentièmes de mois : 360 pour une année
+};
+
+struct NouvellePensionRgIn {
+    std::span<const PersonId> person;
+    std::span<const Date> date_naissance;
+    std::span<const Date> date_effet;                  ///< 1er jour d'un mois
+    std::span<const std::optional<Date>> date_deces;   ///< assuré mort sans l'avoir demandée
+    CarriereCumul carriere;
+    /// Première pension du régime général, et les trimestres de son compte l'année où elle prend effet.
+    std::span<const std::optional<Date>> effet_premiere_pension;
+    std::span<const Trimestres> trimestres_premiere_pension;
+};
+
+struct NouvellePensionRgOut {
+    std::span<Trimestres> trimestres;     ///< retenus
+    std::span<Cents> salaire_annuel_moyen;
+    std::span<Cents> pension_mensuelle;
+};
+
 /// Backend de la législation. Chaque appel traite un lot ; une erreur sur une
 /// ligne n'interrompt ni le lot ni le processus.
 ///
@@ -876,6 +912,7 @@ concept LegislationBackend =
              const EnfantsRgOut& enf_out, const DebutActiviteIn& deb_in, const DebutActiviteOut& deb_out, const ReversionAgircArrcoIn& raa_in,
              const ReversionAgircArrcoOut& raa_out, const AspaIn& aspa_in, const AspaOut& aspa_out,
              const CumulIn& cum_in, const CumulOut& cum_out,
+             const NouvellePensionRgIn& nouv_in, const NouvellePensionRgOut& nouv_out,
              const LiquidationFpIn& lfp_in, const LiquidationFpOut& lfp_out, const LiquidationRgIn& liq_in,
              const LiquidationRgOut& liq_out, const AcquisitionRafpIn& arafp_in, const AcquisitionRafpOut& arafp_out,
              const LiquidationRafpIn& lrafp_in, const LiquidationRafpOut& lrafp_out,
@@ -903,6 +940,7 @@ concept LegislationBackend =
         { b.reversion_agirc_arrco(raa_in, raa_out) } -> std::same_as<BatchResult>;
         { b.aspa(aspa_in, aspa_out) } -> std::same_as<BatchResult>;
         { b.cumul(annee, cum_in, cum_out) } -> std::same_as<BatchResult>;
+        { b.nouvelle_pension_rg(nouv_in, nouv_out) } -> std::same_as<BatchResult>;
         { b.enfants_rg(enf_in, enf_out) } -> std::same_as<BatchResult>;
         { b.debut_activite(deb_in, deb_out) } -> std::same_as<BatchResult>;
         { b.liquidation_rg(liq_in, liq_out) } -> std::same_as<BatchResult>;
@@ -977,6 +1015,9 @@ public:
           }},
           cumul_{[](const void* b, Year a, const CumulIn& in, const CumulOut& out) {
               return static_cast<const B*>(b)->cumul(a, in, out);
+          }},
+          nouvelle_{[](const void* b, const NouvellePensionRgIn& in, const NouvellePensionRgOut& out) {
+              return static_cast<const B*>(b)->nouvelle_pension_rg(in, out);
           }},
           enfants_{[](const void* b, const EnfantsRgIn& in, const EnfantsRgOut& out) {
               return static_cast<const B*>(b)->enfants_rg(in, out);
@@ -1056,6 +1097,10 @@ public:
     [[nodiscard]] BatchResult cumul(Year annee, const CumulIn& in, const CumulOut& out) const {
         return cumul_(backend_, annee, in, out);
     }
+    [[nodiscard]] BatchResult nouvelle_pension_rg(const NouvellePensionRgIn& in,
+                                                  const NouvellePensionRgOut& out) const {
+        return nouvelle_(backend_, in, out);
+    }
     [[nodiscard]] BatchResult enfants_rg(const EnfantsRgIn& in, const EnfantsRgOut& out) const {
         return enfants_(backend_, in, out);
     }
@@ -1093,6 +1138,7 @@ private:
     BatchResult (*reversion_aa_)(const void*, const ReversionAgircArrcoIn&, const ReversionAgircArrcoOut&);
     BatchResult (*aspa_)(const void*, const AspaIn&, const AspaOut&);
     BatchResult (*cumul_)(const void*, Year, const CumulIn&, const CumulOut&);
+    BatchResult (*nouvelle_)(const void*, const NouvellePensionRgIn&, const NouvellePensionRgOut&);
     BatchResult (*enfants_)(const void*, const EnfantsRgIn&, const EnfantsRgOut&);
     BatchResult (*debut_activite_)(const void*, const DebutActiviteIn&, const DebutActiviteOut&);
     BatchResult (*liquidation_)(const void*, const LiquidationRgIn&, const LiquidationRgOut&);

@@ -89,6 +89,7 @@ public:
         base_.push_back(d.base);
         base_taux_plein_.push_back(d.base_taux_plein);
         surcote_.push_back(d.surcote);
+        nature_.push_back(d.nature);
         for (const UnionId u : faits.unions_de[d.defunt]) {
             const std::optional<Date> mariage = faits.unions.marriage[u];
             if (!mariage) {
@@ -149,7 +150,7 @@ public:
             const std::size_t mariages = offsets_[fin] - premier;
             return ctx.backend.reversion_rg(
                 ReversionRgIn{in(person_), in(naissance_defunt_), in(deces_), in(duree_), in(base_),
-                              in(base_taux_plein_), in(surcote_),
+                              in(base_taux_plein_), in(surcote_), in(nature_),
                               MariagesRg{std::span<const std::uint32_t>{offsets}.subspan(
                                              debut + debut / kTrancheCatala, m + 1),
                                          std::span<const Date>{debut_}.subspan(premier, mariages),
@@ -175,6 +176,7 @@ private:
     std::vector<Date> naissance_defunt_, deces_;
     std::vector<Trimestres> duree_;
     std::vector<Cents> base_, base_taux_plein_, surcote_;
+    std::vector<PensionKind> nature_;
     std::vector<std::uint32_t> offsets_{0};
     std::vector<Date> debut_, fin_;
     std::vector<AyantDroit> ayant_droit_;

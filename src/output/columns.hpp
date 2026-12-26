@@ -157,11 +157,14 @@ struct Names<RegleCumul> {
 };
 template <>
 struct Names<PensionKind> {
-    static constexpr std::array values{PensionKind::DroitPropre, PensionKind::Reversion};
+    static constexpr std::array values{PensionKind::DroitPropre, PensionKind::Reversion,
+                                       PensionKind::NouvellePension, PensionKind::ReversionNouvelle};
     static constexpr std::string_view name(PensionKind v) {
         switch (v) {
             case PensionKind::DroitPropre: return "droit_propre";
             case PensionKind::Reversion: return "reversion";
+            case PensionKind::NouvellePension: return "nouvelle_pension";
+            case PensionKind::ReversionNouvelle: return "reversion_nouvelle";
         }
         return "?";
     }

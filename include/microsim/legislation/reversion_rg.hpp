@@ -68,6 +68,7 @@ inline constexpr Date kPremiereReversion = std::chrono::sys_days{std::chrono::ye
 struct DossierReversion {
     PersonId beneficiaire;
     PersonId defunt;
+    PensionKind nature = PensionKind::Reversion;  ///< ou ReversionNouvelle : autre droit, autre dossier
     EtatDroitReversion etat = EtatDroitReversion::EnAttente;
     std::optional<Date> date_effet = std::nullopt;
     std::optional<Date> date_definitive = std::nullopt;

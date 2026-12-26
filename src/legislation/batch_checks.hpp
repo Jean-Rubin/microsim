@@ -100,6 +100,17 @@ namespace microsim::legislation::detail {
            in.emplois.offsets.back() == emplois && std::ranges::is_sorted(in.emplois.offsets);
 }
 
+[[nodiscard]] inline bool nouvelle_pension_valide(const NouvellePensionRgIn& in, const NouvellePensionRgOut& out) {
+    const std::size_t n = in.person.size();
+    const CarriereCumul& c = in.carriere;
+    const std::size_t lignes = c.annee.size();
+    const auto de_taille = [](std::size_t t, const auto&... colonnes) { return ((colonnes.size() == t) && ...); };
+    return de_taille(n, in.date_naissance, in.date_effet, in.date_deces, in.effet_premiere_pension,
+                     in.trimestres_premiere_pension, out.trimestres, out.salaire_annuel_moyen, out.pension_mensuelle) &&
+           de_taille(lignes, c.salaire_porte_au_compte, c.trimestres, c.jours) && c.offsets.size() == n + 1 &&
+           c.offsets.front() == 0 && c.offsets.back() == lignes && std::ranges::is_sorted(c.offsets);
+}
+
 /// Échec de tout le lot : SizeMismatch une seule fois (personne invalide), une
 /// autre erreur pour chaque personne.
 [[nodiscard]] inline BatchResult whole_batch_failure(LegislationError e, std::span<const PersonId> person) {

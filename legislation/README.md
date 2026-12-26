@@ -34,6 +34,7 @@ legislation/
     rg_minimum.catala_fr       minimum contributif : complément, durées tous régimes, plafond des pensions personnelles (publique et RAFP comprises)
     rg_reversion.catala_fr     réversion : ouverture, ressources, montant, majorations, dernière révision
     rg_service.catala_fr       revalorisation annuelle des pensions servies
+    rg_nouvelle_pension.catala_fr  seconde pension, acquise en cumul intégral : trimestres, salaire de base, plafond, montant
     tests/                     cas types Clerk
   agirc_arrco/          retraite complémentaire du privé (J3)
     aa_acquisition.catala_fr   valeur d'achat du point ; bilan annuel : assiettes et points des deux tranches
@@ -164,6 +165,8 @@ Les valeurs du point, réforme comprise (`ValeurAchatAppliquee` et `ValeurServic
 `Allocation` (ASPA, `commun/aspa.catala_fr`) n'a pas de double complet : `src/legislation/native_aspa.cpp` reprend seulement les deux conditions qui rendent l'allocation nulle à coup sûr (aucun membre n'a l'âge requis, ou les pensions atteignent le plafond) et confie les autres foyers à Catala. Test différentiel dans `tests/legislation/test_aspa.cpp`.
 
 `Cumul` (`commun/cumul.catala_fr`) a un double complet, `src/legislation/native_cumul.cpp`. Une ligne que la règle refuse, ou aux montants démesurés, reste confiée à Catala. Différentiel exact sur 20 000 lignes tirées au hasard, leviers compris : `tests/legislation/test_cumul.cpp`. Ses paramètres sont dans `params/cumul_emploi_retraite.csv`.
+
+`NouvellePensionRg` (seconde pension d'un retraité en cumul intégral, `regime_general/rg_nouvelle_pension.catala_fr`) reste en Catala seulement : une ligne par seconde pension, ou par décès avant elle. Tests : `tests/legislation/test_nouvelle_pension.cpp`.
 
 ## Règles
 

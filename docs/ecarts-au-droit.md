@@ -790,3 +790,17 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Biais attendu** : suspension de l'Agirc-Arrco un peu surestimée après une telle baisse. L'effet s'éteint quand ces assurés atteignent tous 67 ans.
 - **Tests** : `test_cumul.catala_fr` et `tests/legislation/test_cumul.cpp`, cas A1 à A5 ; `tests/legislation/test_cumul_simulation.cpp` (dernier salaire, trimestres manquants).
 - **Depuis** : J4 bis, tâche 6.
+
+### EAD-062 — Seconde pension : trimestres et salaire de base
+
+- **Référence** : CSS, art. L. 161-22-1-1 (LEGIARTI000053279747), R. 351-9 (LEGIARTI000053335598) et R. 351-29, III (LEGIARTI000053335651) ; [sources-J4bis.md](sources-J4bis.md), § 4.
+- **Traitement** : lectures et simplifications documentées.
+- **Description** : pension du régime général acquise en cumul intégral (`Rg_nouvelle_pension`) :
+  - **trimestres de l'année de l'effet** : au plus le nombre de trimestres civils entiers qui le précèdent. La règle est lue dans une note de la direction de la sécurité sociale (Conseil d'orientation des retraites, 18 juin 2008, document n° 2), pas dans un texte réglementaire. **La première pension ne l'applique pas** : une personne partie le 1er juillet avec un salaire suffisant y valide quatre trimestres dans l'année au lieu de deux. Écart constaté à la tâche 7 de J4 bis, non corrigé : il changerait toutes les pensions ;
+  - **deux pensions la même année** : quatre trimestres au plus pour les deux. Ceux de la première pension se déduisent, dans la limite des trimestres civils entiers d'avant son effet. Aucun texte ne le dit ;
+  - **mois d'assurance** : comptés en trentièmes de mois, un mois entier valant trente. Le texte ne dit pas comment compter un mois incomplet ;
+  - **plafond du salaire** : réduit à la durée de la période (R. 242-2), alors que le compte d'une première pension porte le plafond annuel entier.
+- **Justification** : aucune circulaire de la CNAV sur la seconde pension n'a pu être lue (site indisponible).
+- **Biais attendu** : faible. Mois incomplet : au plus quelques jours sur la durée d'un emploi. Année de la première pension : au plus deux trimestres de moins.
+- **Tests** : `test_rg_nouvelle_pension.catala_fr` et `tests/legislation/test_nouvelle_pension.cpp`, cas S1, S2 bis, S3 et limites.
+- **Depuis** : J4 bis, tâche 7.

@@ -79,6 +79,7 @@ struct Situation {
     Cents base{100'000};
     Cents base_taux_plein{100'000};
     Cents surcote{0};
+    PensionKind nature = PensionKind::Reversion;
     std::vector<Mariage> mariages{{date(1980, 6, 12), date(2026, 5, 20)}};
     Date naissance = date(1960, 8, 5);
     Date effet = date(2026, 6, 1);
@@ -107,6 +108,7 @@ struct LotReversion {
     std::vector<Date> naissance_defunt, deces;
     std::vector<Trimestres> duree;
     std::vector<Cents> base, base_taux_plein, surcote;
+    std::vector<PensionKind> nature;
     std::vector<std::uint32_t> offsets{0};
     std::vector<Date> debut, fin;
     std::vector<AyantDroit> ayant_droit;
@@ -133,6 +135,7 @@ struct LotReversion {
             base.push_back(s.base);
             base_taux_plein.push_back(s.base_taux_plein);
             surcote.push_back(s.surcote);
+            nature.push_back(s.nature);
             for (const Mariage& m : s.mariages) {
                 debut.push_back(m.debut);
                 fin.push_back(m.fin);
@@ -173,6 +176,7 @@ struct LotReversion {
                              base,
                              base_taux_plein,
                              surcote,
+                             nature,
                              MariagesRg{offsets, debut, fin, ayant_droit},
                              naissance,
                              effet,
@@ -737,6 +741,54 @@ TEMPLATE_TEST_CASE("Réversion : échecs par ligne et lots mal formés", "[fast]
         LotReversion vide{{}};
         CHECK(backend.reversion_rg(vide.in(), vide.out()).has_value());
     }
+}
+
+TEMPLATE_TEST_CASE("Réversion : nouvelle pension du défunt, cas 16", "[fast][legislation][seconde_pension]",
+                   CatalaBackend, NativeBackend) {
+    // S3 (docs/sources-J4bis.md, § 9) : première pension de 1 000 €, nouvelle pension de 101,88 €
+    // pour 13 trimestres.
+    const TestType backend{baremes()};
+    const Situation premiere = Situation{}.avec([](Situation& x) {
+        x.naissance_defunt = date(1959, 2, 10);
+        x.deces = date(2026, 5, 15);
+        x.mariages = {{date(1980, 6, 12), date(2026, 5, 15)}};
+        x.naissance = date(1966, 1, 10);
+        x.trimestre = x.annee = Ressources{};
+        x.derniere_pension = std::nullopt;
+        x.pensions = Cents{0};
+    });
+    const Situation nouvelle = premiere.avec([](Situation& x) {
+        x.duree = Trimestres{13};
+        x.base = x.base_taux_plein = Cents{10'188};
+        x.nature = PensionKind::ReversionNouvelle;
+    });
+    const auto r = calculer(
+        backend, std::vector{premiere, nouvelle,
+                             nouvelle.avec([](Situation& x) { x.nature = PensionKind::Reversion; }),
+                             nouvelle.avec([](Situation& x) {
+                                 x.naissance = date(1958, 5, 1);  // 68 ans : âge de la majoration de 11,1 %
+                                 x.enfants = NombreEnfants{3};
+                                 x.derniere_pension = date(2020, 6, 1);
+                             }),
+                             nouvelle.avec([](Situation& x) {
+                                 x.autres_reversions = Cents{54'000};
+                                 x.trimestre.autres = Cents{480'000};
+                                 x.annee.autres = Cents{1'920'000};
+                             })});
+    CHECK(r[0].pension == Cents{54'000});
+    CHECK(r[1].pension == Cents{5'502});
+    CHECK(r[2].montant == Cents{7'257});  // le minimum, pour une pension ordinaire
+    CHECK(r[3].pension == Cents{5'502});
+    CHECK(r[3].majoration_enfants == Cents{0});
+    CHECK(r[3].majoration == Cents{0});
+    CHECK(r[4].statut == StatutReversion::Reduite);
+    CHECK(r[4].pension == Cents{4'470});
+
+    // Une ligne qui n'est pas une réversion est refusée.
+    LotReversion lot{{premiere.avec([](Situation& x) { x.nature = PensionKind::NouvellePension; })}};
+    const BatchResult refus = backend.reversion_rg(lot.in(), lot.out());
+    REQUIRE_FALSE(refus.has_value());
+    CHECK(refus.error() == std::vector{LegislationFailure{PersonId{100}, LegislationError::InvalidInput}});
 }
 
 TEST_CASE("Réversion : de la liquidation d'un assuré mort sans pension à la réversion", "[fast][legislation]") {

@@ -67,6 +67,9 @@ std::optional<LegislationError> reversion_row(const void* context, std::size_t i
     const auto& b = *static_cast<const ReversionBatch*>(context);
     const ReversionRgIn& x = *b.in;
 
+    if (x.nature[i] != PensionKind::Reversion && x.nature[i] != PensionKind::ReversionNouvelle) {
+        return LegislationError::InvalidInput;
+    }
     // Barèmes vérifiés avant toute allocation Catala : SMIC et PASS de l'année de la
     // date de calcul, séries de la réversion en vigueur à cette date.
     const Date calcul = x.date_calcul[i];
@@ -88,6 +91,7 @@ std::optional<LegislationError> reversion_row(const void* context, std::size_t i
     in.RgReversion__pension_base_in = to_catala(x.pension_base[i]);
     in.RgReversion__pension_base_taux_plein_in = to_catala(x.pension_base_taux_plein[i]);
     in.RgReversion__montant_surcote_in = to_catala(x.montant_surcote[i]);
+    in.RgReversion__nouvelle_pension_in = booleen(x.nature[i] == PensionKind::ReversionNouvelle);
     in.RgReversion__mariages_in = mariages(x.mariages, i);
     in.RgReversion__date_naissance_in = to_catala(x.naissance[i]);
     in.RgReversion__date_effet_in = to_catala(x.date_effet[i]);
@@ -163,7 +167,7 @@ bool reversion_valide(const ReversionRgIn& in, const ReversionRgOut& out) {
     const std::size_t n = in.person.size();
     const auto entrees = {
         in.naissance_defunt.size(), in.deces.size(), in.duree_assurance_defunt.size(), in.pension_base.size(),
-        in.pension_base_taux_plein.size(), in.montant_surcote.size(), in.naissance.size(), in.date_effet.size(),
+        in.pension_base_taux_plein.size(), in.montant_surcote.size(), in.nature.size(), in.naissance.size(), in.date_effet.size(),
         in.date_calcul.size(), in.situation.size(), in.ressources_trimestre.activite_abattable.size(),
         in.ressources_trimestre.autres.size(), in.ressources_annee.activite_abattable.size(),
         in.ressources_annee.autres.size(), in.autres_reversions.size(), in.droits_personnels.size(),

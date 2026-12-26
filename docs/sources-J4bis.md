@@ -14,6 +14,7 @@ Codes, lois et décrets : base LEGI, accès décrit dans [sources-J2.md](sources
 | Service-public.fr, fiches F13243 et A18914 | `https://www.service-public.gouv.fr/particuliers/vosdroits/F13243` | plafonds de 2026, part de 98,25 %, exposé des nouvelles règles |
 | Assurance retraite, page « Cumuler emploi et retraite » et communiqué du 13/11/2026 | `https://www.lassuranceretraite.fr` | exemples chiffrés des nouvelles règles |
 | Assemblée nationale, question écrite 12110 (16e législature) | `https://questions.assemblee-nationale.fr/dyn/16/questions/QANR5L16QE12110.pdf` | clause de sauvegarde des carrières longues |
+| Direction de la sécurité sociale, « Aléas de carrière et validation de durée d'assurance », Conseil d'orientation des retraites (COR), séance du 18/6/2008, document n° 2 | `https://cor-retraites.fr/sites/default/files/2019-06/doc-945.pdf` | trimestres de l'année de l'effet |
 | LFSS et PLF pour 2027, textes adoptés n° 412 et 413 du 18/12/2026 | site de l'Assemblée nationale | aucune disposition sur les trois dispositifs (§ 8) |
 
 Inaccessibles ce jour-là : `legislation.lassuranceretraite.fr` (circulaires de la CNAV, réponse 503), `www.agirc-arrco.fr` (pas de réponse), Légifrance (403 aux requêtes automatiques).
@@ -119,8 +120,13 @@ Inaccessibles ce jour-là : `legislation.lassuranceretraite.fr` (circulaires de 
 | Droits constitués depuis le 1/1/2023, pensions propres ou dérivées | loi n° 2023-270, art. 26, XII, 3° `000047447844` | lu |
 | Plafond : 5 % du PASS par an (2 403 € en 2026), par pension de base | D. 161-2-22-1 `000047958952` ; F13243 | lu |
 | Plafond abrogé pour les pensions prenant effet à partir du 1/1/2027 | décret n° 2026-1017, art. 6 (NOTA du même article) | lu |
-| Salaire annuel moyen, trimestres, montant : règles ordinaires, sur les seules années de cumul | L. 161-22-1-1, al. 1 et 3 ; R. 351-29 `000053335651` ; R. 351-9 `000053335598` | lu |
+| Trimestres et montant : règles ordinaires, sur les seules périodes cotisées en cumul intégral | L. 161-22-1-1, al. 1 et 3 ; R. 351-9 `000053335598` ; R. 161-19-2 `000047960982` | lu |
+| Année de l'effet : pas plus de trimestres que de trimestres civils entiers avant lui | Direction de la sécurité sociale, note pour le COR du 18/6/2008 | exposé, lu à la tâche 7 |
+| **Salaire de base : règle propre.** Salaire **mensuel** moyen des années qui valident un trimestre, du cumul intégral à l'effet ; ni 25 meilleures années, ni exclusion de l'année de l'effet | R. 351-29, **III** `000053335651` | lu à la tâche 7 ; corrige une première lecture (« règles ordinaires ») |
+| Effet : premier jour du mois qui suit la fin de l'activité ; à la demande | D. 161-2-5 `000047961599` ; D. 161-2-15 `000055052742` | lu |
+| Plus aucun droit après cette liquidation | R. 161-19-3 `000055052548` ; R. 161-19-4 `000047960984` | lu |
 | Agirc-Arrco : points sur la **tranche 1** seulement, cotisations depuis le 1/1/2023, effet au plus tôt le 1/1/2024 ; ni points gratuits, ni majoration, ni coefficient | ANI, art. 91 `KALIARTI000049290254` | lu |
+| La dernière révision d'une réversion ignore les nouveaux droits du bénéficiaire | R. 353-1-1, a `000053335692` ; R. 353-13 `000053335717` | lu à la tâche 7 |
 | Réversion : « ceux-ci ouvrent droit à une pension de réversion dans les mêmes conditions » | L. 353-1, al. 1 `000047453693` | lu |
 | Agirc-Arrco : la seconde pension ouvre droit à réversion, sauf versement unique (100 points ou moins) | ANI, art. 91, al. 4 ; art. 107 `KALIARTI000036731861` ; art. 109 `KALIARTI000049404094` | lu |
 
@@ -170,7 +176,7 @@ R. 351-27 `000054589995` ne limite pas le nombre de trimestres de décote. À 60
 
 **(i) Réversion de la seconde pension.** 54 %, mêmes conditions d'âge et de ressources, **sans aucune majoration ni minimum** : « aucune majoration, aucun supplément ni aucun accessoire […] de la pension de droit dérivé qui en est issue » (L. 161-22-1-1, al. 4). L'exclusion du minimum de réversion, qui est un complément, est une lecture. Un seul examen des ressources : la somme des deux réversions est comparée au plafond. Agirc-Arrco : 60 % des points ; les petits droits restent servis chaque mois et réversibles (EAD-032).
 
-**(j) Plafond de 5 % du PASS : il ne joue jamais avant 2027 au régime général.** Les droits datent de 2023 : au plus 15 trimestres pour un effet en 2026. Avec un salaire au PASS chaque année, la pension vaut 47 686,88 × 50 % × 15/160 = 2 235,32 €, sous 2 403 €. Le cas « plafonné » du plan n'existe donc que comme test de la règle (S2). Après 2026, le plafond est abrogé, **y compris pour les anciens assurés** : L. 161-22-1-1 dans sa rédaction antérieure prévoit toujours un plafond « déterminé par décret », mais le décret ne le fixe plus. Lecture, celle du plan.
+**(j) Plafond de 5 % du PASS : il ne joue jamais avant 2027 au régime général.** Les droits datent de 2023 : au plus 15 trimestres pour un effet en 2026. Avec un salaire au PASS chaque année, neuf mois de 2026 compris, la pension vaut 47 761,50 × 50 % × 15/160 = 2 238,82 €, sous 2 403 €. Le cas « plafonné » du plan n'existe donc que comme test de la règle (S2). Après 2026, le plafond est abrogé, **y compris pour les anciens assurés** : L. 161-22-1-1 dans sa rédaction antérieure prévoit toujours un plafond « déterminé par décret », mais le décret ne le fixe plus. Lecture, celle du plan.
 
 **(k) Années incomplètes : D. 161-2-19.** Le II et le III multiplient les revenus « pris en compte » par le nombre de mois d'affiliation sur douze. Or D. 161-2-10 et -11 ne retiennent déjà que les revenus de la période. À la lettre, six mois de revenus seraient réduits deux fois : 6 000 € gagnés avant l'âge légal ne réduiraient la pension que de 3 000 €, alors que la loi dit « à due concurrence des revenus ». On retient la lecture conforme à la loi : le prorata convertit un revenu **annuel** en revenu de la période. Les salaires du modèle sont mensuels, donc **aucun prorata**. Le seuil de 7 000 € n'est **jamais proratisé** (il « s'apprécie sur une année civile »). Lecture : service-public.fr reprend le décret mot pour mot, sans exemple. Les cas N3 et N5 donnent l'autre résultat.
 
@@ -234,6 +240,8 @@ Seuil projeté avec les hypothèses du COR : 7 172,36 € en 2028, 7 348,96 € 
 | Plan : durée requise non précisée de 2020 à 2023 ; sauvegarde absente | § 6 a et b | tâches 2 et 3 |
 | `sources-J4.md`, § 3 : cumul de la RAFP | l'arrêté, art. 10, ne vise que réversion et orphelin | § 6 f |
 | Communiqué du 13/11/2026 : première pension « de base ou complémentaire » | loi : de base | § 3 |
+| Ce document, avant la tâche 7 : seconde pension aux « règles ordinaires » du SAM | R. 351-29, III a sa propre règle | § 4 ; S1 et S3 recalculés |
+| R. 351-9 et la première pension : le modèle valide jusqu'à quatre trimestres l'année de l'effet, d'après le seul salaire | la direction de la sécurité sociale (note de 2008) limite aux trimestres civils entiers d'avant l'effet | EAD-062 ; première pension non corrigée |
 | LFSS 2027 (texte n° 412) | aucune modification des articles lus ici ; les articles 34 et 35, sur les retraites, sont supprimés. L'article 59 réduit l'ASPA d'un forfait logement : hors de J4 bis, touche EAD-035 | à suivre |
 | PLF 2027 (texte n° 413) | rien sur ces dispositifs (recherche par mots-clés) | — |
 
@@ -382,8 +390,9 @@ Plafond de 2026 : 12,02 × 1 820 / 12 × 1,6 = 2 916,85 €. Salaires comptés �
 
 **S1 — Effet en 2026.** Né le 10/2/1959, durée requise 167, première retraite le 1/1/2023 avec cumul intégral. Emploi du 1/1/2023 au 30/6/2026 : 30 000 € par an de 2023 à 2025, 15 000 € en 2026. Effet le **1/7/2026**.
 
-- Trimestres : 3 × 4 + 2 = 14. L'année de l'effet n'entre pas dans le SAM : (30 000 × 1,085 + 30 000 × 1,031 + 30 000 × 1,009) / 3 = 31 250,00 €.
-- RG : 31 250 × 50 % × 14/167 = 1 309,88 € par an ≤ 2 403 €, soit **109,16 €**.
+- Trimestres : 3 × 4 + 2 = 14, le second semestre de 2026 étant exclu.
+- Salaire de base (R. 351-29, III) : 30 000 × 1,085 + 30 000 × 1,031 + 30 000 × 1,009 + 15 000 = 108 750 € en 42 mois, soit 31 071,43 € par an. *Corrigé à la tâche 7* : la première version excluait 2026 (31 250 €, 109,16 €).
+- RG : 31 071,43 × 50 % × 14/167 = 1 302,40 € par an ≤ 2 403 €, soit **108,53 €**.
 - Agirc-Arrco : 30 000 × 6,20 % / 18,7669 = 99,11 ; / 19,6321 = 94,74 ; / 20,1877 = 92,14 ; 15 000 × 6,20 % / 20,1877 = 46,07 ; total **332,06 points**. 332,06 × 1,4386 / 12 = **39,81 €**.
 - Première pension inchangée. Trois enfants : aucune majoration. Un emploi repris après le 1/7/2026 ne donne plus rien.
 - Contre-épreuve : salaire de 60 000 € en 2024, tranche 1 limitée au PASS de 46 368 € : 146,43 points, et rien sur la tranche 2.
@@ -396,8 +405,8 @@ Plafond de 2026 : 12,02 × 1 820 / 12 × 1,6 = 2 916,85 €. Salaires comptés �
 
 **S3 — Décès avant la seconde pension.** Assuré de S1, décédé le 15/5/2026 pendant l'emploi ; 12 500 € de salaire en 2026. Conjoint de 60 ans sans ressources ; première pension RG de 1 000 €.
 
-- Seconde pension fictive au 1/6/2026 : 12 + 1 = 13 trimestres, 31 250 × 50 % × 13/167 = 1 216,32 € par an, 101,36 €.
-- Réversion RG : 54 % × 1 000 = 540,00 € et 54 % × 1 216,32 / 12 = **54,73 €**.
+- Seconde pension fictive au 1/6/2026 : 12 + 1 = 13 trimestres. Compte arrêté au 31 mars : 8 333,33 € en 2026. Salaire de base : 102 083,33 € en 39 mois, 31 410,26 € par an ; × 50 % × 13/167 = 1 222,55 € par an, 101,88 €.
+- Réversion RG : 54 % × 1 000 = 540,00 € et 54 % × 101,88 = **55,02 €**. *Corrigé à la tâche 7*, comme S1.
 - Agirc-Arrco : 99,11 + 94,74 + 92,14 + 38,39 = 324,38 points ; 60 % = 194,63 points, **23,33 €**.
 - Contre-épreuve : minimum de réversion appliqué à la seconde, 4 019,13 × 13/60 / 12 = 72,57 €.
 
