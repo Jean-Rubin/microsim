@@ -121,6 +121,12 @@ std::expected<Prepared, std::string> prepare(const Scenario& s) {
                                cumul.error().message);
     }
     publies->cumul = *cumul;
+    const auto progressive = legislation::charger_progressive(s.legislation.retraite_progressive.path);
+    if (!progressive) {
+        return std::unexpected(progressive.error().fichier.string() + ":" + std::to_string(progressive.error().ligne) +
+                               " : " + progressive.error().message);
+    }
+    publies->progressive = *progressive;
     const auto parts_fp = legislation::charger_parts_fp(s.legislation.fonction_publique.path);
     if (!parts_fp) {
         return std::unexpected(parts_fp.error().fichier.string() + ":" + std::to_string(parts_fp.error().ligne) +

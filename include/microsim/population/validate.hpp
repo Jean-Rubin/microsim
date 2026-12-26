@@ -72,6 +72,10 @@ enum class InvariantId : std::uint16_t {
     // personne décédée, sans départ (épisode Retirement, ou PlannedRetirement) à cette date ou
     // avant, qui a déjà sa pension, ou avant min_liquidation_age (J4, tâche 4).
     PlannedEffetRgInvalid = 25,
+    // Retraite progressive planifiée hors du 1er d'un mois, hors de [as_of, as_of + 1 an), avant
+    // 2026, d'une personne décédée, partie, qui part la même année, qui n'est pas en emploi ou qui a
+    // déjà eu la sienne (J4 bis, tâche 9).
+    PlannedProgressiveInvalid = 26,
 
     // Unions.
     UnionSamePerson = 30,
@@ -242,6 +246,11 @@ enum class InvariantId : std::uint16_t {
     EpisodeAfterDepart = 163,     // épisode après le départ, ni Retirement ni EmploymentPrivate
     QuotiteOutOfRange = 164,      // épisode : quotité hors de ]0, 100 %], ou temps partiel hors emploi
 
+    // Épisode : temps partiel d'avant le départ qui n'est pas celui d'une retraite progressive (J4 bis,
+    // tâche 9). Elle commence un 1er de mois, dès 2026, à un âge plausible, suit sans interruption
+    // le même emploi à temps plein, au salaire de celui-ci × la quotité, et n'a lieu qu'une fois.
+    EmploiProgressifInconsistent = 165,
+
     // Cumul d'un emploi et d'une retraite (J4 bis, tâche 6).
     ReductionCumulYearOutOfRange = 170,  // année avant le départ, >= année d'as_of, ou > année du décès
     ReductionCumulDuplicate = 171,       // même (personne, année) deux fois (la seconde ligne)
@@ -294,6 +303,7 @@ inline constexpr std::array kAllInvariants{
     InvariantId::SearchSinceInvalid,
     InvariantId::MinorAwayFromParents,
     InvariantId::PlannedEffetRgInvalid,
+    InvariantId::PlannedProgressiveInvalid,
     InvariantId::UnionSamePerson,
     InvariantId::UnionEmpty,
     InvariantId::UnionAfterAsOf,
@@ -377,6 +387,7 @@ inline constexpr std::array kAllInvariants{
     InvariantId::DateDepartMismatch,
     InvariantId::EpisodeAfterDepart,
     InvariantId::QuotiteOutOfRange,
+    InvariantId::EmploiProgressifInconsistent,
     InvariantId::DroitsFpBeforeReplay,
     InvariantId::DroitsFpMissingYear,
     InvariantId::DroitsFpOutsideHistory,

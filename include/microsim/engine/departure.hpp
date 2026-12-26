@@ -6,6 +6,9 @@
 // de liquidation, journal des échecs et colonnes écrites sont communs
 // (src/engine/departure.cpp).
 //
+// Ils planifient aussi, de la même façon, les retraites progressives de t+1 (J4 bis, tâche 9 ;
+// plus bas).
+//
 // Deux dates (J4, tâche 4). Le départ (persons::PlannedRetirement) ferme la carrière : un
 // emploi de retraité n'ouvre aucun droit, et une personne déjà partie (persons::DateDepart)
 // n'est plus candidate (J4 bis, tâche 4). L'effet au régime général (persons::PlannedEffetRg), qui
@@ -145,6 +148,22 @@
 // referme en septembre 2023 ; tests/engine/test_effet_rg.cpp fait de même pour les
 // personnes déjà parties.
 //
+// Retraite progressive (J4 bis, tâche 9). P et O restent vraies pour qui travaille à temps partiel :
+//   - elles ne lisent que l'ouverture du droit et les trimestres de décote. La quotité n'y entre que
+//     par le salaire, donc par les trimestres cotisés de l'année en cours. Un salaire plus faible peut
+//     en faire perdre, mais leur nombre ne dépend que du salaire cumulé depuis le 1er janvier, qui
+//     croît avec la date, à toute quotité ;
+//   - les services publics d'un temps partiel comptent pour leur durée entière dans la durée
+//     d'assurance, le droit à pension (deux ans) et la catégorie active (17 ans). Leur part liquidée,
+//     jours × quotité, et le traitement ramené au temps complet ne changent que le montant ;
+//   - la quotité est la même toute l'année essayée : une retraite progressive ne commence jamais
+//     l'année d'un départ (ci-dessous), et l'essai prolonge la situation en cours. Si une transition
+//     y met fin, la liquidation suit les faits, comme pour toute autre transition ;
+//   - la pension complète est une liquidation ordinaire : ses conditions ignorent la retraite
+//     progressive, et le plancher ne change que son montant.
+// tests/engine/test_progressive.cpp refait les deux balayages avec des candidats à mi-temps, dont le
+// salaire réduit fait perdre des trimestres.
+//
 // Le départ va dans persons::PlannedRetirement (nullopt pour tous les autres), que
 // Transitions lit l'année suivante (ReadsLagged) : c'est un événement daté, en concurrence
 // avec le décès et les transitions (censure à d) ; un départ marqué DepartAnticipe est annulé par
@@ -182,6 +201,25 @@
 // du régime général ; ces personnes sont pourtant gardées, comme pour TauxPlein. Le nombre
 // d'essais est plus grand que pour TauxPlein : une personne qui a ses droits et ne part pas est
 // essayée chaque mois.
+//
+// === La retraite progressive, commune aux deux modules (J4 bis, tâche 9) ===
+//
+// Après les départs de t+1. Candidats : ceux du départ qui n'en ont pas de planifié en t+1, sont
+// disposés à demander une retraite progressive (engine/progressive.hpp), occupent un emploi à temps
+// plein, privé ou public, et n'en ont jamais eu. À partir de 2026. Date retenue : premier mois où la
+// liquidation provisoire est ouverte au régime général et, avec assez de services, au régime public
+// (L. 161-22-1-5 CSS, L. 89 bis CPCMR : une seule demande pour tous les régimes). La loi dit tout du
+// droit : 60 ans, 150 trimestres, quotité de 40 à 80 %. Les douze mois sont essayés dans l'ordre,
+// sans supposer de monotonie. La date va dans persons::PlannedProgressive, que Transitions applique
+// l'année suivante ; une transition ou un décès d'ici là l'annulent, et la personne est réexaminée.
+//
+// Conséquences :
+//   - une personne au taux plein part sans retraite progressive sous TauxPlein. Sous HasardCale, elle
+//     peut attendre, et la demander l'année où l'horloge ne sonne pas ;
+//   - une personne en retraite progressive reste candidate au départ chaque année, dans les mêmes
+//     conditions que les autres, carrière longue comprise ;
+//   - sans disposition (propension nulle), rien n'est essayé ni écrit. Avec elle, ni les départs ni
+//     les effets planifiés la même année ne changent.
 //
 // === L'effet au régime général, commun aux deux modules ===
 //
@@ -232,7 +270,9 @@ using DepartureAccess =
                  droits_rg::Person, droits_rg::Year, droits_rg::SalairePorteAuCompte,
                  droits_rg::TrimestresCotises, droits_rg::TrimestresAssimiles, pensions::Person, pensions::Regime,
                  pensions::Kind>,
-           Writes<persons::PlannedRetirement, persons::PlannedEffetRg, persons::DepartAnticipe>, Appends<LegislationLog>>;
+           Writes<persons::PlannedRetirement, persons::PlannedEffetRg, persons::DepartAnticipe,
+                  persons::PlannedProgressive>,
+           Appends<LegislationLog>>;
 
 struct TauxPlein {
     using access = DepartureAccess;

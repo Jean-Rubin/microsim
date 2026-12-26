@@ -21,6 +21,11 @@ using Result = std::expected<void, EngineParamsError>;
     return r >= 0.0 && std::isfinite(r);
 }
 
+/// Bornes ordonnées d'un temps partiel.
+[[nodiscard]] bool est_partielle(const QuotiteRange& q) noexcept {
+    return q.min > Quotite{0} && q.min <= q.max && q.max < kTempsPlein;
+}
+
 }  // namespace
 
 Result check_params(const EngineParams& p, const ValidationBounds& b) {
@@ -57,6 +62,15 @@ Result check_params(const EngineParams& p, const ValidationBounds& b) {
         if (!is_rate(x)) {
             return fail("departure.hasard.age_multiplier", "négatif ou non fini");
         }
+    }
+
+    // Retraite progressive.
+    const auto& rp = p.departure.progressive;
+    if (!std::ranges::all_of(rp.propension, [](double x) { return is_probability(x); })) {
+        return fail("departure.progressive.propension", "probabilité hors de [0, 1]");
+    }
+    if (!est_partielle(rp.quotite)) {
+        return fail("departure.progressive.quotite", "bornes non ordonnées ou hors de ]0, 100[");
     }
     if (p.history_start_age < years{0}) {
         return fail("history_start_age", "négatif");
@@ -222,8 +236,7 @@ Result check_params(const EngineParams& p, const ValidationBounds& b) {
     if (!is_probability(c.p_temps_partiel)) {
         return fail("cumul_emploi.p_temps_partiel", "probabilité hors de [0, 1]");
     }
-    if (c.quotite_partielle.min <= Quotite{0} || c.quotite_partielle.min > c.quotite_partielle.max ||
-        c.quotite_partielle.max >= kTempsPlein) {
+    if (!est_partielle(c.quotite_partielle)) {
         return fail("cumul_emploi.quotite_partielle", "bornes non ordonnées ou hors de ]0, 100[");
     }
 

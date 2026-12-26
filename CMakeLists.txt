@@ -37,6 +37,7 @@ add_library(microsim_core STATIC
   src/engine/alignment.cpp
   src/engine/alignment_targets.cpp
   src/engine/transition_params.cpp
+  src/engine/progressive.cpp
   src/engine/transitions.cpp
   src/engine/matrimonial.cpp
   src/engine/matching.cpp

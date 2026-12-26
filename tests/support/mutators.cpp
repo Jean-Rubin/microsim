@@ -1350,6 +1350,108 @@ Mutation planned_effet_rg_invalid(Population pop, const Graft& g) {
     return {std::move(pop), p};
 }
 
+/// Personne de 65 ans, à temps plein dans le même emploi depuis 30 ans.
+PersonId salarie_de_65_ans(Population& pop, Date fin_exclue = Date::max()) {
+    const Date a = pop.as_of();
+    const PersonId p = add_person(pop, add_household(pop), add_years(a, years{-65}));
+    const std::optional<Date> fin = fin_exclue == Date::max() ? std::nullopt : std::optional{fin_exclue};
+    add_episode(pop, p, add_years(a, years{-30}), fin, EpisodeState::EmploymentPrivate, Cents{3'000'000});
+    return p;
+}
+
+/// Retraite progressive planifiée à tort, chaque cas par une seule condition (avant 2026, elles
+/// s'ajoutent à l'année).
+Mutation planned_progressive_invalid(Population pop, const Graft& g) {
+    const Date a = pop.as_of();
+    const auto month = [&](int lo, int hi) { return first_of_month_plus(a, std::chrono::months{static_cast<int>(draw(lo, hi))}); };
+    PersonId p;
+    Date d = month(0, 11);
+    switch (draw(0, 5)) {
+        case 0:  // hors du 1er, ou de l'année
+            p = salarie_de_65_ans(pop);
+            d = coin() ? plus_days(d, draw(1, 27)) : (coin() ? month(-12, -1) : month(12, 24));
+            break;
+        case 1:  // part la même année
+            p = salarie_de_65_ans(pop);
+            pop.get_mut<persons::PlannedRetirement>()[p] = month(0, 11);
+            break;
+        case 2:  // déjà partie
+            p = g.lone_retiree;
+            break;
+        case 3: {  // sans emploi
+            const Date fin = plus_days(a, -draw(1, 300));
+            p = salarie_de_65_ans(pop, fin);
+            add_episode(pop, p, fin, std::nullopt, EpisodeState::UnemploymentCompensated, Cents{0});
+            break;
+        }
+        case 4: {  // sortie d'une première retraite progressive, puis réembauchée
+            const Date debut = first_of_month_plus(a, std::chrono::months{-20});
+            if (year_of(debut) < kPremiereAnneeProgressive) {
+                p = g.lone_retiree;
+                break;
+            }
+            p = salarie_de_65_ans(pop, debut);
+            const Date reprise = first_of_month_plus(debut, std::chrono::months{1});
+            add_episode(pop, p, debut, reprise, EpisodeState::EmploymentPrivate, Cents{1'500'000}, Quotite{50});
+            add_episode(pop, p, reprise, std::nullopt, EpisodeState::EmploymentPrivate, Cents{2'000'000});
+            break;
+        }
+        default:  // décédée
+            p = add_person(pop, add_household(pop), add_years(a, years{-65}), add_years(a, years{-1}));
+            add_episode(pop, p, add_years(a, years{-30}), add_years(a, years{-1}), EpisodeState::EmploymentPrivate,
+                        Cents{3'000'000});
+            break;
+    }
+    pop.get_mut<persons::PlannedProgressive>()[p] = d;
+    return {std::move(pop), p};
+}
+
+/// Temps partiel d'avant le départ : quelconque, ou retraite progressive dont une seule condition est
+/// fausse (avant 2026, l'année l'est aussi).
+Mutation emploi_progressif_inconsistent(Population pop) {
+    const Date a = pop.as_of();
+    if (coin()) {
+        std::vector<EpisodeId> candidates;
+        for (const EpisodeId e : pop.table<Episodes>().row_ids()) {
+            const std::optional<Date> depart = pop.get<persons::DateDepart>()[pop.get<episodes::Person>()[e]];
+            if (is_employment(pop.get<episodes::State>()[e]) && (!depart || pop.get<episodes::Start>()[e] < *depart) &&
+                pop.get<episodes::Wage>()[e] > Cents{0}) {
+                candidates.push_back(e);
+            }
+        }
+        const EpisodeId e = choose(candidates);
+        pop.get_mut<episodes::Quotite>()[e] = Quotite{static_cast<std::int32_t>(draw(1, 99))};
+        return {std::move(pop), e};
+    }
+    Date debut = first_of_month_plus(a, std::chrono::months{-static_cast<int>(draw(3, 12))});
+    Cents salaire{1'800'000};
+    EpisodeState etat = EpisodeState::EmploymentPrivate;
+    const auto cas = draw(0, 3);
+    if (cas == 0) {
+        debut = plus_days(debut, draw(1, 20));
+    } else if (cas == 1) {
+        salaire = Cents{3'000'000};
+    } else if (cas == 2) {
+        etat = EpisodeState::EmploymentFpSedentaire;
+    }
+    if (cas < 3 || year_of(debut) < kPremiereAnneeProgressive) {
+        const PersonId p = salarie_de_65_ans(pop, debut);
+        const EpisodeId e = add_episode(pop, p, debut, std::nullopt, etat, salaire, Quotite{60});
+        return {std::move(pop), e};
+    }
+    // Une seconde fois, après un retour au temps plein.
+    const Date premiere = first_of_month_plus(a, std::chrono::months{-12});
+    const PersonId q = salarie_de_65_ans(pop, year_of(premiere) < kPremiereAnneeProgressive ? debut : premiere);
+    if (year_of(premiere) >= kPremiereAnneeProgressive) {
+        const Date retour = first_of_month_plus(premiere, std::chrono::months{4});
+        debut = first_of_month_plus(premiere, std::chrono::months{8});
+        add_episode(pop, q, premiere, retour, etat, salaire, Quotite{60});
+        add_episode(pop, q, retour, debut, etat, Cents{3'000'000});
+    }
+    const EpisodeId e = add_episode(pop, q, debut, std::nullopt, etat, salaire, Quotite{60});
+    return {std::move(pop), e};
+}
+
 // --- Recherche d'un partenaire ----------------------------------------------------
 
 /// Recherche invalide, sur une personne ajoutée ou sans autre lien que ses unions :
@@ -1456,6 +1558,8 @@ Mutation mutate(InvariantId id, Population pop) {
         case InvariantId::DroitsReversionOriginRef:
             return break_reference<droits_reversion::Origin>(std::move(pop));
         case InvariantId::PlannedRetirementInvalid: return planned_retirement_invalid(std::move(pop), g);
+        case InvariantId::PlannedProgressiveInvalid: return planned_progressive_invalid(std::move(pop), g);
+        case InvariantId::EmploiProgressifInconsistent: return emploi_progressif_inconsistent(std::move(pop));
         case InvariantId::PlannedEffetRgInvalid: return planned_effet_rg_invalid(std::move(pop), g);
         case InvariantId::SearchSinceInvalid: return search_since_invalid(std::move(pop), g);
         case InvariantId::UnionSplitHousehold: return union_split_household(std::move(pop), g);

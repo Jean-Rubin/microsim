@@ -104,6 +104,10 @@ TEST_CASE("moteur : paramètres par défaut cohérents, paramètres incohérents
     refused([](EngineParams& p) { p.departure.hasard.age_cuts[1] = p.departure.hasard.age_cuts[0]; },
             "departure.hasard.age_cuts");
     refused([](EngineParams& p) { p.departure.hasard.age_multiplier[2] = -1.0; }, "departure.hasard.age_multiplier");
+    refused([](EngineParams& p) { p.departure.progressive.propension[1] = 1.1; }, "departure.progressive.propension");
+    refused([](EngineParams& p) { p.departure.progressive.quotite.min = Quotite{0}; }, "departure.progressive.quotite");
+    refused([](EngineParams& p) { p.departure.progressive.quotite.min = Quotite{81}; }, "departure.progressive.quotite");
+    refused([](EngineParams& p) { p.departure.progressive.quotite.max = Quotite{100}; }, "departure.progressive.quotite");
     refused([](EngineParams& p) { p.unions.seniority_cuts[0] = years{0}; }, "unions.seniority_cuts");
     refused([](EngineParams& p) { p.unions.seniority_cuts[2] = p.unions.seniority_cuts[1]; }, "unions.seniority_cuts");
     refused([](EngineParams& p) { p.unions.separation_annual_rates[3] = -0.1; }, "unions.separation_annual_rates");

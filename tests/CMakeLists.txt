@@ -62,6 +62,7 @@ add_executable(microsim_tests
   engine/test_apres_depart.cpp
   engine/test_cumul_emploi.cpp
   engine/test_effet_rg.cpp
+  engine/test_progressive.cpp
   engine/test_hasard_cale.cpp
   engine/test_simulate_full.cpp
   output/test_paired.cpp

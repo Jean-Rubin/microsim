@@ -39,6 +39,13 @@ age_cuts = [65, 67]
 # multiplicateur du risque, par classe d'âge — tableau de 3 × flottant fini
 age_multiplier = [1.0, 1.2, 1.5]
 
+# retraite progressive : propension et quotité, communes aux deux modules
+[departure.progressive]
+# probabilité d'être disposé à une retraite progressive, par sexe (Male, Female) — tableau de 2 × flottant fini
+propension = [0.0, 0.0]
+# quotité du temps partiel, uniforme sur [min, max] — table
+quotite = { max = 80, min = 40 }
+
 # législation
 [legislation]
 # backend législatif : catala (référence) ou native (liquidation native, mêmes résultats) — chaîne parmi {"catala", "native"}
@@ -55,6 +62,8 @@ backend = "catala"
 # duree_requise_avant_2023 =
 # seuils et dates du cumul d'un emploi et d'une retraite (CSV), obligatoire — chemin de fichier (chaîne)
 # cumul_emploi_retraite =
+# conditions de la retraite progressive (CSV), obligatoire — chemin de fichier (chaîne)
+# retraite_progressive =
 
 # variables contexte du régime général ; absente : droit en vigueur
 [legislation.reforme_rg]

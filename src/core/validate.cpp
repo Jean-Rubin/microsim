@@ -1,6 +1,7 @@
 #include "microsim/population/validate.hpp"
 
 #include "microsim/calendar.hpp"
+#include "microsim/engine/bilan.hpp"
 #include "microsim/table/group_index.hpp"
 
 #include <algorithm>
@@ -47,6 +48,7 @@ std::string_view invariant_name(InvariantId id) noexcept {
         case InvariantId::SearchSinceInvalid: return "SearchSinceInvalid";
         case InvariantId::MinorAwayFromParents: return "MinorAwayFromParents";
         case InvariantId::PlannedEffetRgInvalid: return "PlannedEffetRgInvalid";
+        case InvariantId::PlannedProgressiveInvalid: return "PlannedProgressiveInvalid";
         case InvariantId::UnionSplitHousehold: return "UnionSplitHousehold";
         case InvariantId::AgeOutOfRange: return "AgeOutOfRange";
         case InvariantId::DeathDateOutOfRange: return "DeathDateOutOfRange";
@@ -158,6 +160,7 @@ std::string_view invariant_name(InvariantId id) noexcept {
         case InvariantId::DateDepartMismatch: return "DateDepartMismatch";
         case InvariantId::EpisodeAfterDepart: return "EpisodeAfterDepart";
         case InvariantId::QuotiteOutOfRange: return "QuotiteOutOfRange";
+        case InvariantId::EmploiProgressifInconsistent: return "EmploiProgressifInconsistent";
     }
     return {};
 }
@@ -172,6 +175,7 @@ ViolationEntity entity_of(InvariantId id) noexcept {
         case InvariantId::SearchSinceInvalid:
         case InvariantId::MinorAwayFromParents:
         case InvariantId::PlannedEffetRgInvalid:
+        case InvariantId::PlannedProgressiveInvalid:
         case InvariantId::DroitsRgMissingYear:
         case InvariantId::DroitsAgircArrcoMissingYear:
         case InvariantId::DroitsFpMissingYear:
@@ -213,6 +217,7 @@ ViolationEntity entity_of(InvariantId id) noexcept {
         case InvariantId::RetirementWithoutPension:
         case InvariantId::EpisodeAfterDepart:
         case InvariantId::QuotiteOutOfRange:
+        case InvariantId::EmploiProgressifInconsistent:
             return ViolationEntity::Episode;
         case InvariantId::DroitsRgPersonRef:
         case InvariantId::DroitsRgYearOutOfRange:
@@ -519,6 +524,20 @@ private:
                 }
             }
         }
+        // En emploi à temps plein, sans aucun temps partiel : peut commencer une retraite progressive.
+        std::vector<unsigned char> temps_plein(pop_.size<Persons>(), 0);
+        std::vector<unsigned char> temps_partiel(pop_.size<Persons>(), 0);
+        for (const auto ep : pop_.table<Episodes>().row_ids()) {
+            if (ok(masks_.episodes, ep) && is_employment(pop_.get<episodes::State>()[ep])) {
+                const std::size_t p = pop_.get<episodes::Person>()[ep].value();
+                if (pop_.get<episodes::Quotite>()[ep] != kTempsPlein) {
+                    temps_partiel[p] = 1;
+                } else if (!pop_.get<episodes::End>()[ep]) {
+                    temps_plein[p] = 1;
+                }
+            }
+        }
+        const auto progressive = pop_.get<persons::PlannedProgressive>();
         const auto planned = pop_.get<persons::PlannedRetirement>();
         const auto effet = pop_.get<persons::PlannedEffetRg>();
         const auto anticipe = pop_.get<persons::DepartAnticipe>();
@@ -537,6 +556,11 @@ private:
             }
             if (planned[p] && (!plausible(*planned[p]) || parti)) {
                 report(InvariantId::PlannedRetirementInvalid, p);
+            }
+            if (const std::optional<Date> d = progressive[p];
+                d && (!plausible(*d) || year_of(*d) < kPremiereAnneeProgressive || parti || planned[p] ||
+                      temps_plein[p.value()] == 0 || temps_partiel[p.value()] != 0)) {
+                report(InvariantId::PlannedProgressiveInvalid, p);
             }
             if (anticipe[p] && (!debut[p] || (!parti && !planned[p]))) {
                 report(InvariantId::DepartAnticipeInconsistent, p);
@@ -790,6 +814,26 @@ private:
             }
             report_overlaps(group, start, end, InvariantId::EpisodeOverlap);
             report_gaps(group, start, end);
+            // Temps partiel d'avant le départ : une seule retraite progressive.
+            bool deja = false;
+            for (std::size_t i = 0; i < group.size(); ++i) {
+                const EpisodeId ep = group[i];
+                if (departure_[p.value()] && start[ep] >= *departure_[p.value()]) {
+                    break;
+                }
+                if (!is_employment(state[ep]) || quotite[ep] <= Quotite{0} || quotite[ep] >= kTempsPlein) {
+                    continue;
+                }
+                const bool suite = i > 0 && end[group[i - 1]] == start[ep] && state[group[i - 1]] == state[ep] &&
+                                   quotite[group[i - 1]] == kTempsPlein &&
+                                   wage[ep] == salaire_a_la_quotite(wage[group[i - 1]], quotite[ep]);
+                if (deja || !suite || year_of(start[ep]) < kPremiereAnneeProgressive ||
+                    std::chrono::year_month_day{start[ep]}.day() != std::chrono::day{1} ||
+                    start[ep] < add_years(birth_[p], bounds_.min_liquidation_age)) {
+                    report(InvariantId::EmploiProgressifInconsistent, ep);
+                }
+                deja = true;
+            }
             // Une carrière commencée reste continue jusqu'au décès : une personne
             // vivante qui a un historique a un épisode en cours.
             if (!group.empty() && !death_[p] &&

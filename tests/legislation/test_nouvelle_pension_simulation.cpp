@@ -99,6 +99,9 @@ const legislation::ContexteRg& legislation_publiee() {
         const auto cumul = legislation::charger_cumul(params / "cumul_emploi_retraite.csv");
         REQUIRE(cumul.has_value());
         publies->cumul = *cumul;
+        const auto progressive = legislation::charger_progressive(params / "retraite_progressive.csv");
+        REQUIRE(progressive.has_value());
+        publies->progressive = *progressive;
         auto b = legislation::baremes_depuis_hypotheses(*publies, *reference_legislation().indices, 1901y, 2100y);
         REQUIRE(b.has_value());
         const auto annee = [](const auto& x) { return x.annee; };

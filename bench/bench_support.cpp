@@ -41,6 +41,11 @@ BaremesRg bench_baremes(const macro::IndicesMacro& indices) {
         die("cumul d'un emploi et d'une retraite : " + cumul.error().message);
     }
     publies->cumul = *cumul;
+    const auto progressive = charger_progressive(params / "retraite_progressive.csv");
+    if (!progressive) {
+        die("retraite progressive : " + progressive.error().message);
+    }
+    publies->progressive = *progressive;
     auto b = baremes_depuis_hypotheses(*publies, indices, Year{1901}, Year{2100});
     if (!b) {
         die("barèmes prolongés : " + b.error().message);

@@ -15,6 +15,7 @@
 #include "microsim/population/validate.hpp"
 #include "microsim/types.hpp"
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cmath>
@@ -197,6 +198,13 @@ struct QuotiteRange {
     Quotite max;
 };
 
+/// Quotité uniforme en points entiers de `q`, bornes comprises. `u` dans [0, 1).
+[[nodiscard]] constexpr Quotite quotite_uniforme(const QuotiteRange& q, double u) noexcept {
+    const std::int32_t span = (q.max - q.min).value() + 1;
+    const auto drawn = static_cast<std::int32_t>(u * static_cast<double>(span));
+    return q.min + Quotite{std::min(drawn, span - 1)};
+}
+
 /// Emploi après le départ (engine/transitions.hpp) : un retraité reprend un emploi privé, puis le
 /// quitte. Risques exogènes : ils ne dépendent ni de la pension, ni des règles de cumul (EAD-058).
 /// Valeurs arbitraires en phase 1, choisies pour approcher la part de cumulants par âge que publie
@@ -277,6 +285,17 @@ struct HasardCaleParams {
     }
 };
 
+/// Retraite progressive (J4 bis, tâche 9) : comportement exogène, commun aux deux modules de
+/// départ. Qui y est disposé la demande au premier mois où tous ses régimes la lui accordent
+/// (engine/departure.hpp). Disposition et quotité sont tirées une fois par personne
+/// (engine/progressive.hpp). Valeurs arbitraires (EAD-065).
+struct RetraiteProgressiveParams {
+    /// Probabilité d'y être disposé, par sexe (Male, Female).
+    std::array<double, 2> propension{0.0, 0.0};
+    /// Quotité du temps partiel, uniforme en points entiers. Hors de [40, 80], la loi la refuse.
+    QuotiteRange quotite{Quotite{40}, Quotite{80}};
+};
+
 /// Départ à la retraite : choix du module, et ses paramètres.
 struct DepartureParams {
     DepartureModule module = DepartureModule::TauxPlein;
@@ -286,6 +305,7 @@ struct DepartureParams {
     /// générations (vérifié par tests/engine/test_departure.cpp contre Catala).
     std::chrono::years age_examen{55};
     HasardCaleParams hasard;
+    RetraiteProgressiveParams progressive;
 };
 
 struct EngineParams {

@@ -828,6 +828,10 @@ void check_scenario(const Scenario& s, ScenarioErrors& errors) {
         err(ScenarioErrorKind::MissingKey, "legislation.cumul_emploi_retraite",
             "chemin du fichier des seuils du cumul d'un emploi et d'une retraite");
     }
+    if (s.legislation.retraite_progressive.path.empty()) {
+        err(ScenarioErrorKind::MissingKey, "legislation.retraite_progressive",
+            "chemin du fichier des conditions de la retraite progressive");
+    }
     if (s.alignment.source == AlignmentSource::File && s.alignment.file.path.empty()) {
         err(ScenarioErrorKind::MissingKey, "alignment.file", "fichier des cibles (source = \"file\")");
     }

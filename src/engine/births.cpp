@@ -476,7 +476,7 @@ void Births::run(View<access> v, const YearContext& ctx) const noexcept {
             Field<persons::PlannedRetirement>{std::nullopt}, Field<persons::PlannedEffetRg>{std::nullopt},
             Field<persons::SearchSince>{std::nullopt}, Field<persons::Versant>{std::nullopt},
             Field<persons::DebutActivite>{std::nullopt}, Field<persons::DepartAnticipe>{std::nullopt},
-            Field<persons::DateDepart>{std::nullopt});
+            Field<persons::DateDepart>{std::nullopt}, Field<persons::PlannedProgressive>{std::nullopt});
         v.append<Filiations>(Field<filiations::Parent>{c.mother}, Field<filiations::Child>{child},
                              Field<filiations::Upbringing>{Upbringing::Raised});
         if (c.other_parent.is_valid()) {

@@ -725,7 +725,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Description** : un retraité reprend un emploi, puis le quitte, selon deux risques annuels (`engine.cumul_emploi` ; module `Transitions`, flux `CumulEmploi`). Le premier dépend de l'âge, de l'ancienneté du départ et du diplôme ; le second, de l'âge. Le modèle simplifie :
   - **sans réaction aux règles** : ni la pension, ni sa réduction, ni la perspective d'une seconde pension n'entrent dans la décision. Une réforme du cumul n'a donc qu'un effet mécanique ;
   - **secteur privé seulement**, même pour un ancien agent public ;
-  - **salaire** : celui du dernier emploi avant le départ, multiplié par la quotité tirée. Qui n'a jamais eu d'emploi n'en reprend pas ;
+  - **salaire** : celui du dernier emploi à temps complet avant le départ, multiplié par la quotité tirée. L'emploi à temps partiel d'une retraite progressive ne compte pas : le salaire repris est celui d'avant elle. Qui n'a jamais eu d'emploi n'en reprend pas ;
   - **quotité** : temps complet, ou temps partiel uniforme entre 20 et 80 % ; fixe pendant tout l'emploi ;
   - **même employeur** : la population n'a pas d'employeurs. La rupture du lien de travail au départ et le délai de reprise chez le même employeur sont ignorés : l'emploi peut commencer dès le lendemain du départ ;
   - **revenus de remplacement** : ni chômage ni maladie après le départ. La fin de l'emploi ramène en retraite ;
@@ -838,3 +838,21 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Biais attendu** : nul à ce jour, la simulation n'ouvrant aucune retraite progressive (EAD-007). Ensuite : dispositif un peu trop large ou trop étroit pour les fonctionnaires, selon leurs quotités ; coefficient Agirc-Arrco surestimé d'au plus 14 points, pour 28 trimestres manquants, si l'accord s'entendait autrement ; assurés de plusieurs employeurs et non-salariés oubliés.
 - **Tests** : `legislation/commun/tests/test_retraite_progressive.catala_fr` (cas types) ; `tests/legislation/test_retraite_progressive.cpp` (deux backends, toutes les pensions d'une personne, différentiel) ; `tests/legislation/test_progressive_filtres.cpp` (jamais prise pour une première pension définitive).
 - **Depuis** : J4 bis, tâche 8.
+
+### EAD-065 — Retraite progressive : comportement exogène
+
+- **Référence** : CSS, art. L. 161-22-1-5 (LEGIARTI000052437156), L. 161-22-1-8, R. 161-19-6 (LEGIARTI000047961034), R. 161-19-11 (LEGIARTI000053335393) et L. 241-3-1 ; [sources-J4bis.md](sources-J4bis.md), § 5 et § 6.
+- **Traitement** : hypothèse de comportement, imputation stochastique de la quotité, simplifications documentées.
+- **Description** : chacun est disposé ou non à demander une retraite progressive, une fois pour toutes, selon une probabilité par sexe (`departure.progressive` ; flux `Progressive`). Qui l'est la demande au premier mois où la loi l'accorde, s'il occupe un emploi à temps complet et n'a pas de départ prévu à cette date ou avant. Le modèle simplifie :
+  - **sans réaction aux règles** : ni la pension ni le salaire perdu n'entrent dans la décision ;
+  - **pas d'effet avant 2026** : le droit ouvre à 60 ans depuis le 1er septembre 2025, et l'ouvrait plus tard auparavant. Les retraites progressives en cours à la date de départ de la simulation sont inconnues ;
+  - **quotité** : uniforme entre deux bornes, fixe jusqu'à la fin de l'emploi. En droit, elle peut changer, et la fraction la suit ;
+  - **accord de l'employeur** : supposé acquis. Il peut refuser une durée incompatible avec l'activité ;
+  - **même emploi** : le salaire est réduit à proportion de la quotité. L'épisode d'emploi est coupé à la date d'effet, sans que la population connaisse d'employeur ;
+  - **une seule période** : la fraction prend fin avec l'emploi, sans nouvelle demande possible. Le droit la suspend seulement (R. 161-19-11), et l'assuré qui retrouve un temps partiel la recouvre. Un changement d'emploi y met fin aussi ;
+  - **surcotisation** : ni salarié ni employeur ne cotise sur le salaire à temps complet (L. 241-3-1).
+- **Justification** : aucune donnée individuelle avant J5 ; ni les refus, ni les changements de quotité, ni les reprises ne sont publiés. Des tirages dans leur propre flux laissent les autres inchangés.
+- **Source** : aucune estimation ; toutes les valeurs sont arbitraires. Par défaut, la propension est nulle : personne n'en prend.
+- **Biais attendu** : aucun tant que la propension est nulle.
+- **Tests** : `tests/engine/test_progressive.cpp` (tirages, emploi à temps partiel, planification contre un balayage naïf des douze mois, départs inchangés).
+- **Depuis** : J4 bis, tâche 9.

@@ -1,6 +1,7 @@
 #include "support/population_gen.hpp"
 
 #include "microsim/calendar.hpp"
+#include "microsim/engine/bilan.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -225,6 +226,7 @@ Population build(const PopulationPlan& plan, const ValidationBounds& bounds) {
         // d'épisodes s'épuise. Après le départ : emplois privés et retours en retraite.
         Date cursor = plus_days(birth[p], pick(cp.first_offset, 8000));
         std::optional<EpisodeId> last;
+        bool deja_progressive = false;
         for (const EpisodePlan& ep : cp.episodes) {
             if (cursor >= limit) {
                 break;
@@ -249,15 +251,24 @@ Population build(const PopulationPlan& plan, const ValidationBounds& bounds) {
                 pop.get_mut<episodes::End>()[*last] = start;  // l'épisode précédent s'étend jusqu'à la retraite
             }
             const Cents wage = is_employment(state) ? Cents{ep.wage % 10'000'000} : Cents{0};
-            const Quotite quotite =
-                is_employment(state) ? kTempsPlein - Quotite{static_cast<std::int32_t>(ep.quotite % 100)} : kTempsPlein;
-            const Date end = plus_days(start, 1 + pick(ep.length, 5000));
+            // Temps partiel : emploi d'un retraité, ou retraite progressive d'un actif, une fois.
+            const Quotite partielle = kTempsPlein - Quotite{static_cast<std::int32_t>(ep.quotite % 100)};
+            const Date end = std::min(plus_days(start, 1 + pick(ep.length, 5000)), limit);
+            const std::optional<Date> fin = end < limit || death[p] ? std::optional{end} : std::nullopt;
+            const Date progressive = first_of_month_on_or_after(
+                std::max({plus_days(start, 1), add_years(birth[p], bounds.min_liquidation_age),
+                          first_day_of(kPremiereAnneeProgressive)}));
+            if (is_employment(state) && !parti && !deja_progressive && partielle != kTempsPlein && progressive < end) {
+                add_episode(pop, id, start, progressive, state, wage);
+                last = add_episode(pop, id, progressive, fin, state, salaire_a_la_quotite(wage, partielle), partielle);
+                deja_progressive = true;
+            } else {
+                last = add_episode(pop, id, start, fin, state, wage,
+                                   is_employment(state) && parti ? partielle : kTempsPlein);
+            }
             if (end >= limit) {
-                last = add_episode(pop, id, start, death[p] ? std::optional<Date>{limit} : std::nullopt, state, wage,
-                                   quotite);
                 break;
             }
-            last = add_episode(pop, id, start, end, state, wage, quotite);
             cursor = end;
         }
         if (last && !death[p]) {
@@ -323,7 +334,8 @@ PersonId add_person(Population& pop, HouseholdId hh, Date birth, std::optional<D
                                        Field<persons::Versant>{std::nullopt},
                                        Field<persons::DebutActivite>{std::nullopt},
                                        Field<persons::DepartAnticipe>{std::nullopt},
-                                       Field<persons::DateDepart>{std::nullopt});
+                                       Field<persons::DateDepart>{std::nullopt},
+                                       Field<persons::PlannedProgressive>{std::nullopt});
 }
 
 UnionId add_union(Population& pop, PersonId a, PersonId b, Date start, std::optional<Date> end,

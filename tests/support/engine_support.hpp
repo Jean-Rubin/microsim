@@ -81,6 +81,9 @@ private:
         const auto cumul = legislation::charger_cumul(params / "cumul_emploi_retraite.csv");
         REQUIRE(cumul.has_value());
         publies->cumul = *cumul;
+        const auto progressive = legislation::charger_progressive(params / "retraite_progressive.csv");
+        REQUIRE(progressive.has_value());
+        publies->progressive = *progressive;
         auto b = legislation::baremes_depuis_hypotheses(*publies, indices, Year{1901}, Year{2100});
         REQUIRE(b.has_value());
         return std::move(*b);

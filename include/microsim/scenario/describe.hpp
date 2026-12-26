@@ -207,10 +207,16 @@ constexpr void describe(V& v, HasardCaleParams& p) {
     v.field("age_multiplier", p.age_multiplier, "multiplicateur du risque, par classe d'âge");
 }
 template <class V>
+constexpr void describe(V& v, RetraiteProgressiveParams& p) {
+    v.field("propension", p.propension, "probabilité d'être disposé à une retraite progressive, par sexe (Male, Female)");
+    v.field("quotite", p.quotite, "quotité du temps partiel, uniforme sur [min, max]");
+}
+template <class V>
 constexpr void describe(V& v, DepartureParams& p) {
     v.field("module", p.module, "module de départ : taux_plein ou hasard_cale");
     v.field("age_examen", p.age_examen, "âge à partir duquel on cherche une date de départ (filtre de coût)");
     v.field("hasard", p.hasard, "module hasard_cale : risque mensuel de départ");
+    v.field("progressive", p.progressive, "retraite progressive : propension et quotité, communes aux deux modules");
 }
 template <class V>
 constexpr void describe(V& v, ThetaBounds& p) {
@@ -371,6 +377,8 @@ constexpr void describe(V& v, LegislationSection& s) {
             "durée requise des pensions prenant effet avant le 1er septembre 2023 (CSV), obligatoire");
     v.field("cumul_emploi_retraite", s.cumul_emploi_retraite,
             "seuils et dates du cumul d'un emploi et d'une retraite (CSV), obligatoire");
+    v.field("retraite_progressive", s.retraite_progressive,
+            "conditions de la retraite progressive (CSV), obligatoire");
     v.field("reforme_rg", s.reforme_rg, "variables contexte du régime général ; absente : droit en vigueur");
     v.field("reforme_agirc_arrco", s.reforme_agirc_arrco,
             "variables contexte de l'Agirc-Arrco ; absente : droit en vigueur");

@@ -426,6 +426,7 @@ template <> inline constexpr std::string_view column_name<persons::Versant> = "v
 template <> inline constexpr std::string_view column_name<persons::DebutActivite> = "debut_activite";
 template <> inline constexpr std::string_view column_name<persons::DepartAnticipe> = "depart_anticipe";
 template <> inline constexpr std::string_view column_name<persons::DateDepart> = "date_depart";
+template <> inline constexpr std::string_view column_name<persons::PlannedProgressive> = "planned_progressive";
 template <> inline constexpr std::string_view column_name<unions::PartnerA> = "partner_a";
 template <> inline constexpr std::string_view column_name<unions::PartnerB> = "partner_b";
 template <> inline constexpr std::string_view column_name<unions::Start> = "start";

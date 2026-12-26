@@ -4,6 +4,7 @@
 #include "microsim/engine/bilan.hpp"
 #include "microsim/engine/draws.hpp"
 #include "microsim/engine/hazard.hpp"
+#include "microsim/engine/progressive.hpp"
 #include "microsim/legislation/carriere_effective.hpp"
 #include "microsim/legislation/carriere_longue.hpp"
 #include "microsim/legislation/fonction_publique.hpp"
@@ -122,6 +123,7 @@ std::vector<PersonId> sans_pension_rg(V v, const Situations& s, Year annee) {
 enum class Essai : std::uint8_t {
     Depart,         ///< public pour qui y a droit à cette date, régime général pour les autres
     RegimeGeneral,  ///< régime général, pour tous
+    Progressive,    ///< retraite progressive : ouverte si chacun des régimes de base l'accorde
 };
 
 /// Liquidations d'essai, dans l'année t + 1, des personnes qui restent en lice : tout ce que les
@@ -295,6 +297,17 @@ public:
             if (echec_[p.value()] != 0) {
                 continue;
             }
+            if (essai == Essai::Progressive) {
+                const Quotite q = quotite_progressive(*progressive_, seed_, replication_, p);
+                if (carrieres_.sort_des_services(i) == SortDesServices::PensionPublique) {
+                    liq_fp_.ajouter(carrieres_, i, birth_[p], d, services_.cessation(p, d), {}, std::nullopt, q);
+                }
+                liq_.ouvrir(p, birth_[p], d, carrieres_.enfants(i), {}, std::nullopt,
+                            {.quotite = q, .plancher = std::nullopt});
+                carrieres_.verser(i, liq_);
+                liq_.fermer();
+                continue;
+            }
             const FaitsCarriereLongue longue = carriere_longue_admise(p, essai) ? longues_[p] : FaitsCarriereLongue{};
             if (essai == Essai::Depart && carrieres_.sort_des_services(i) == SortDesServices::PensionPublique) {
                 issue_[p.value()].publique = true;
@@ -325,6 +338,29 @@ public:
         };
         relever(liq_);
         relever(liq_fp_);
+        if (essai == Essai::Progressive) {
+            // Une seule date pour tous les régimes : un refus de la pension publique suffit.
+            for (std::size_t i = 0; i < liq_fp_.size(); ++i) {
+                if (liq_fp_.statut(i) != StatutLiquidation::Liquidee) {
+                    issue_[liq_fp_.person(i).value()] = Issue{};
+                }
+            }
+            for (std::size_t i = 0; i < liq_.size(); ++i) {
+                if (liq_.statut(i) != StatutLiquidation::Liquidee) {
+                    issue_[liq_.person(i).value()] = Issue{};
+                }
+            }
+        }
+    }
+
+    /// Paramètres des essais Essai::Progressive.
+    void retraite_progressive(const RetraiteProgressiveParams& params) noexcept { progressive_ = &params; }
+
+    /// Peut commencer une retraite progressive : en emploi, et jamais encore à temps partiel (une
+    /// seule période par personne, EAD-065). Pour les non-partis.
+    [[nodiscard]] bool emploi_a_temps_plein(PersonId p) const noexcept {
+        const std::span<const EpisodeId> eps = ep_groups_[p];
+        return is_employment(ep_.state[eps.back()]) && !emploi_progressif(ep_, eps, std::nullopt);
     }
 
     // Les restants, vus comme un lot : ce que journaliser() lit.
@@ -356,6 +392,13 @@ private:
     /// Un ancien agent actif passé à l'emploi privé ne demande rien avant l'âge légal (EAD-044).
     void retenir_ceux_qui_ont_l_age(Date d, Essai essai) {
         ouverture_.clear();
+        if (essai == Essai::Progressive) {  // son âge ne dépend pas de la génération : la loi répond
+            essayes_ = restants_;
+            for (const PersonId p : restants_) {
+                issue_[p.value()] = Issue{};
+            }
+            return;
+        }
         for (const PersonId p : restants_) {
             issue_[p.value()] = Issue{};
             if (essai == Essai::Depart && situations_->services[p.value()] != 0 && !en_emploi_prive(p)) {
@@ -412,6 +455,7 @@ private:
     V v_;
     const ContexteRg* ctx_;
     const Situations* situations_;
+    const RetraiteProgressiveParams* progressive_ = nullptr;
     rng::Seed seed_;
     rng::Replication replication_;
     Year t_;
@@ -447,16 +491,24 @@ private:
 class Planification {
 public:
     Planification(V v, const DepartureParams& params, const ContexteRg& ctx, const YearContext& yctx)
-        : v_{v}, annee_{yctx.year + std::chrono::years{1}}, situations_{situations(v)} {
+        : v_{v},
+          params_{&params.progressive},
+          seed_{yctx.seed},
+          replication_{yctx.replication},
+          annee_{yctx.year + std::chrono::years{1}},
+          situations_{situations(v)} {
         auto planned = v.write<persons::PlannedRetirement>();
+        auto progressive = v.write<persons::PlannedProgressive>();
         auto anticipe = v.write<persons::DepartAnticipe>();
         for (const PersonId p : v.rows<Persons>()) {
             planned[p] = std::nullopt;
+            progressive[p] = std::nullopt;
             if (!situations_.depart[p.value()]) {  // un départ annulé, ou devancé par le décès
                 anticipe[p] = std::nullopt;
             }
         }
         std::vector<PersonId> ps = candidats(v, situations_, params, annee_);
+        disposes(ps);
         std::vector<PersonId> tous = sans_pension_rg(v, situations_, annee_);
         tous.insert(tous.end(), ps.begin(), ps.end());
         essais_.emplace(v, ctx, situations_, yctx, tous);
@@ -476,8 +528,10 @@ public:
         }
     }
 
-    /// Une fois tous les départs planifiés. Après cet appel, essais() n'a plus de sens.
+    /// Une fois tous les départs planifiés : retraites progressives, puis effets au régime général.
+    /// Après cet appel, essais() n'a plus de sens.
     void planifier_effets() {
+        planifier_progressives();
         ajouter_departs_planifies(v_, situations_);
         dater_effets(v_, situations_, annee_, [this]() -> Essais& { return *essais_; });
     }
@@ -556,9 +610,51 @@ public:
     }
 
 private:
+    /// Candidats au départ qui demanderont une retraite progressive dès qu'ils y auront droit.
+    void disposes(const std::vector<PersonId>& candidats) {
+        if (annee_ < kPremiereAnneeProgressive) {
+            return;
+        }
+        const auto sexe = v_.read<persons::Sex>();
+        for (const PersonId p : candidats) {
+            if (dispose_a_la_retraite_progressive(*params_, seed_, replication_, p, sexe[p])) {
+                disposes_.push_back(p);
+            }
+        }
+    }
+
+    /// Premier mois de l'année où tous les régimes de base accordent la retraite progressive, pour
+    /// qui y est disposé, occupe un emploi à temps plein et ne part pas dans l'année. Les douze mois
+    /// sont essayés : aucune propriété de décembre n'est supposée.
+    void planifier_progressives() {
+        const auto planned = v_.read<persons::PlannedRetirement>();
+        std::erase_if(disposes_,
+                      [&](PersonId p) { return planned[p] || !essais_->emploi_a_temps_plein(p); });
+        if (disposes_.empty()) {
+            return;
+        }
+        essais_->retraite_progressive(*params_);
+        essais_->mettre_en_lice(std::move(disposes_));
+        for (int m = 0; m < 12 && !essais_->restants().empty(); ++m) {
+            const Date d = essais_->mois(m);
+            essais_->essayer(d, Essai::Progressive);
+            essais_->retirer_si([&](PersonId p) {
+                if (!essais_->issue(p).ouvert || !essais_->situation_commencee(p, d)) {
+                    return false;
+                }
+                v_.write<persons::PlannedProgressive>()[p] = d;
+                return true;
+            });
+        }
+    }
+
     V v_;
+    const RetraiteProgressiveParams* params_;
+    rng::Seed seed_;
+    rng::Replication replication_;
     Year annee_;
     Situations situations_;
+    std::vector<PersonId> disposes_;
     std::optional<Essais> essais_;
 };
 

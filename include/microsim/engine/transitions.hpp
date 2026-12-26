@@ -34,12 +34,20 @@
 //      Un départ anticipé (persons::DepartAnticipe) n'a lieu que si la situation projetée tient
 //      jusqu'à d : une transition antérieure l'annule, et la personne reste sur le marché du
 //      travail. Le module de départ la réexamine à la fin de l'année ;
+//   4 bis. retraite progressive planifiée (persons::PlannedProgressive ; J4 bis, tâche 9) : à sa
+//      date d, l'épisode d'emploi est clos et rouvert à la quotité de la personne
+//      (engine/progressive.hpp), au salaire réduit d'autant. Le même emploi continue : son
+//      ancienneté est celle de l'emploi à temps plein, et les tours ci-dessus l'ignorent. Aucun
+//      tirage n'y change donc, aucune transition, aucun décès. Une transition datée de d ou
+//      d'avant l'annule, un décès le jour d ou avant aussi : le module de départ réexamine alors la
+//      personne à la fin de l'année. Une transition d'après d y met fin : un nouvel emploi est à
+//      temps plein. Le départ aussi ;
 //   5. emploi après le départ (J4 bis, tâche 5 ; EngineParams::cumul_emploi), par tours, à partir
 //      du départ : un retraité reprend un emploi privé, avec un risque qui dépend de l'âge, de
 //      l'ancienneté du départ et du diplôme ; il le quitte, avec un risque qui dépend de l'âge, et
 //      revient en retraite. Reprises et arrêts en nombre quelconque. Même méthode, avec une seule
 //      horloge par état (flux CumulEmploi, rang = k-ième reprise ou k-ième arrêt de l'année).
-//      Salaire = celui du dernier emploi avant le départ × la quotité tirée à la reprise ; qui n'a
+//      Salaire = celui du dernier emploi à temps plein d'avant le départ × la quotité tirée à la reprise ; qui n'a
 //      jamais eu d'emploi n'est pas exposé. Ces emplois suivent le départ et ont leur propre flux :
 //      ils ne changent ni un décès, ni la carrière qui précède, ni un départ. Ils n'ouvrent aucun
 //      droit, mais leur salaire compte dans les ressources de la réversion et de l'ASPA.
@@ -68,8 +76,8 @@ namespace microsim {
 
 struct Transitions {
     using access = Access<Reads<persons::Sex, persons::Diploma, persons::BirthDate, episodes::Person,
-                                episodes::Start, episodes::State, episodes::Wage>,
-                          ReadsLagged<persons::PlannedRetirement, persons::DepartAnticipe>,
+                                episodes::Start, episodes::State, episodes::Wage, episodes::Quotite>,
+                          ReadsLagged<persons::PlannedRetirement, persons::DepartAnticipe, persons::PlannedProgressive>,
                           Writes<persons::DeathDate, persons::DateDepart, episodes::End>,
                           Appends<Episodes, AlignmentLog>>;
 

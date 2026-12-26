@@ -95,7 +95,7 @@ TEST_CASE("validate : l'âge et le 1er du mois ne valent que pour le départ", "
 TEST_CASE("validate : accepte toute population valide générée", "[fast][population]") {
     // Couverture du générateur : chaque structure apparaît sur la graine fixée.
     std::size_t with_unions = 0, with_widowhood = 0, with_filiations = 0, with_deaths = 0, with_open = 0,
-                with_droits = 0, with_pensions = 0, with_cumul = 0;
+                with_droits = 0, with_pensions = 0, with_cumul = 0, with_progressive = 0;
     const bool ok = rc::check("validate(build(plan)) est vide", [&] {
         const PopulationPlan plan = *gen_plan();
         const Population pop = build(plan);
@@ -126,6 +126,13 @@ TEST_CASE("validate : accepte toute population valide générée", "[fast][popul
             cumul = cumul || (depart && pop.get<episodes::Start>()[e] > *depart && is_employment(pop.get<episodes::State>()[e]));
         }
         with_cumul += cumul ? 1U : 0U;
+        bool progressive = false;
+        for (const EpisodeId e : pop.table<Episodes>().row_ids()) {
+            const std::optional<Date> depart = pop.get<persons::DateDepart>()[pop.get<episodes::Person>()[e]];
+            progressive = progressive || (pop.get<episodes::Quotite>()[e] != kTempsPlein &&
+                                          (!depart || pop.get<episodes::Start>()[e] < *depart));
+        }
+        with_progressive += progressive ? 1U : 0U;
     });
     REQUIRE(ok);
     CHECK(with_unions > 0);
@@ -136,6 +143,7 @@ TEST_CASE("validate : accepte toute population valide générée", "[fast][popul
     CHECK(with_droits > 0);
     CHECK(with_pensions > 0);
     CHECK(with_cumul > 0);
+    CHECK(with_progressive > 0);
 }
 
 namespace {

@@ -93,4 +93,11 @@ inline constexpr std::uint8_t kArret = 2;    // emploi privé → retraite
 inline constexpr std::uint8_t kQuotite = 3;  // quotité de l'emploi repris
 }  // namespace cumul_emploi
 
+/// Tirages du flux Progressive (année 0 : attributs de la personne ; rang 0, sous-indice 0).
+/// Valeurs figées.
+namespace progressive {
+inline constexpr std::uint8_t kPropension = 1;
+inline constexpr std::uint8_t kQuotite = 2;
+}  // namespace progressive
+
 }  // namespace microsim::draws

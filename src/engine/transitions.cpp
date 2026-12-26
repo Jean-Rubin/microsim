@@ -6,6 +6,7 @@
 #include "microsim/engine/draws.hpp"
 #include "microsim/engine/hazard.hpp"
 #include "microsim/engine/hazard_scales.hpp"
+#include "microsim/engine/progressive.hpp"
 #include "microsim/rng/philox.hpp"
 
 #include <algorithm>
@@ -221,10 +222,7 @@ struct Retraite {
     if (u >= params.p_temps_partiel) {
         return kTempsPlein;
     }
-    const QuotiteRange& q = params.quotite_partielle;
-    const std::int32_t span = (q.max - q.min).value() + 1;
-    const auto drawn = static_cast<std::int32_t>(u / params.p_temps_partiel * static_cast<double>(span));
-    return q.min + Quotite{std::min(drawn, span - 1)};
+    return quotite_uniforme(params.quotite_partielle, u / params.p_temps_partiel);
 }
 
 }  // namespace
@@ -247,18 +245,20 @@ void Transitions::run(View<access> v, const YearContext& ctx) const noexcept {
     // Dernier épisode de chaque personne : l'état courant est déduit, jamais
     // stocké (comme un GroupIndex). Les épisodes d'une personne sont dans l'ordre
     // chronologique (EpisodeOrder), le dernier est donc le plus récent.
-    // Et son dernier emploi avant le départ, dont le salaire sert à un emploi de retraité.
+    // Et son dernier emploi à temps plein avant le départ, dont le salaire sert à un emploi de
+    // retraité : celui d'une retraite progressive n'en est que la suite.
     std::vector<EpisodeId> last(n_persons);
     std::vector<EpisodeId> last_job(n_persons);
     {
         const auto person = v.read<episodes::Person>();
         const auto start = v.read<episodes::Start>();
         const auto state = v.read<episodes::State>();
+        const auto quotite = v.read<episodes::Quotite>();
         const auto depart = v.read<persons::DateDepart>();
         for (const EpisodeId e : v.rows<Episodes>()) {
             const PersonId p = person[e];
             last[p.value()] = e;
-            if (is_employment(state[e]) && (!depart[p] || start[e] < *depart[p])) {
+            if (is_employment(state[e]) && quotite[e] == kTempsPlein && (!depart[p] || start[e] < *depart[p])) {
                 last_job[p.value()] = e;
             }
         }
@@ -332,12 +332,15 @@ void Transitions::run(View<access> v, const YearContext& ctx) const noexcept {
     std::vector<unsigned char> in_labour(n_alive, 0);
     std::vector<std::optional<Date>> departure(n_alive);
     std::vector<unsigned char> fragile(n_alive, 0);  // départ que toute transition annule
+    std::vector<std::optional<Date>> progressive(n_alive);
     {
         const auto planned = v.read<persons::PlannedRetirement>();
         const auto anticipe = v.read<persons::DepartAnticipe>();
+        const auto progressive_planned = v.read<persons::PlannedProgressive>();
         const auto depart = v.read<persons::DateDepart>();
         const auto ep_start = v.read<episodes::Start>();
         const auto ep_state = v.read<episodes::State>();
+        const auto ep_quotite = v.read<episodes::Quotite>();
         const auto n = static_cast<std::int64_t>(n_alive);
 #pragma omp parallel for schedule(static) if (n > kParallelMin)
         for (std::int64_t k = 0; k < n; ++k) {
@@ -361,12 +364,21 @@ void Transitions::run(View<access> v, const YearContext& ctx) const noexcept {
                 c.state = ep_state[e];
                 c.start = ep_start[e];
                 in_labour[i] = depart[p] ? 0 : 1;
+                // Retraite progressive en cours : le même emploi qu'à temps plein.
+                if (in_labour[i] != 0 && ep_quotite[e] != kTempsPlein && last_job[p.value()].is_valid()) {
+                    c.start = ep_start[last_job[p.value()]];
+                }
                 // Départ planifié : vivant le jour d (décès strictement après d).
                 if (const std::optional<Date> d = planned[p];
                     d && in_labour[i] != 0 && *d >= jan1 && *d < next_jan1 && *d < horizon) {
                     departure[i] = *d;
                     fragile[i] = anticipe[p] ? 1 : 0;
                     c.horizon = *d;
+                }
+                if (const std::optional<Date> d = progressive_planned[p];
+                    d && in_labour[i] != 0 && !departure[i] && is_employment(c.state) && *d >= jan1 &&
+                    *d < next_jan1 && *d < horizon) {
+                    progressive[i] = *d;
                 }
             } else {
                 // Sans historique : il commence au 16e anniversaire, s'il tombe
@@ -426,6 +438,9 @@ void Transitions::run(View<access> v, const YearContext& ctx) const noexcept {
                 continue;  // censure, ou transition le jour du décès ou du départ, ou après
             }
             log.push_back(Logged{i, *ev});
+            if (progressive[i] && ev->date <= *progressive[i]) {
+                progressive[i].reset();
+            }
             Career& c = career[i];
             if (fragile[i] != 0) {
                 departure[i].reset();
@@ -442,8 +457,8 @@ void Transitions::run(View<access> v, const YearContext& ctx) const noexcept {
         active.resize(kept);
     }
 
-    // 3. Application, en série. Ordre des ajouts : entrées, puis tour par tour,
-    //    personne par personne : chronologique pour chaque personne. Les vues
+    // 3. Application, en série. Ordre des ajouts : entrées, retraites progressives (avant toute
+    //    transition gardée de la même personne), puis tour par tour, personne par personne : chronologique pour chaque personne. Les vues
     //    d'Episodes sont redemandées après chaque ajout (view.hpp).
     std::vector<EpisodeId> open(n_alive);
     for (std::size_t i = 0; i < n_alive; ++i) {
@@ -454,6 +469,19 @@ void Transitions::run(View<access> v, const YearContext& ctx) const noexcept {
                                          Field<episodes::End>{std::nullopt},
                                          Field<episodes::State>{EpisodeState::Studies},
                                          Field<episodes::Wage>{Cents{0}}, Field<episodes::Quotite>{kTempsPlein});
+        }
+    }
+    for (std::size_t i = 0; i < n_alive; ++i) {
+        if (progressive[i]) {
+            const PersonId p = alive[i];
+            const EpisodeId emploi = open[i];
+            const Quotite q = quotite_progressive(params.departure.progressive, ctx.seed, ctx.replication, p);
+            const EpisodeState state = v.read<episodes::State>()[emploi];
+            const Cents wage = salaire_a_la_quotite(v.read<episodes::Wage>()[emploi], q);
+            v.write<episodes::End>()[emploi] = *progressive[i];
+            open[i] = v.append<Episodes>(Field<episodes::Person>{p}, Field<episodes::Start>{*progressive[i]},
+                                         Field<episodes::End>{std::nullopt}, Field<episodes::State>{state},
+                                         Field<episodes::Wage>{wage}, Field<episodes::Quotite>{q});
         }
     }
     for (const std::vector<Logged>& log : journal) {

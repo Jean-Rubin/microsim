@@ -92,7 +92,16 @@ struct DepartAnticipe : Column<Persons, std::optional<microsim::DepartAnticipe>>
 // reprendre un emploi privé, puis cesser de nouveau (J4 bis, tâche 4). Ce qui suit cette date ne
 // donne aucun droit.
 struct DateDepart : Column<Persons, std::optional<Date>> {};
+// Effet d'une retraite progressive, programmé par le module de départ pour l'année qui vient et
+// appliqué par Transitions l'année suivante (ReadsLagged) : 1er d'un mois de cette année, ou
+// absent. Jamais avec PlannedRetirement (J4 bis, tâche 9 ; engine/progressive.hpp). Une fois
+// commencée, la retraite progressive est l'épisode d'emploi à temps partiel d'avant le départ.
+struct PlannedProgressive : Column<Persons, std::optional<Date>> {};
 }  // namespace persons
+
+/// Première année où la simulation ouvre des retraites progressives : l'âge de 60 ans vaut depuis
+/// septembre 2025, et les règles d'avant ne sont pas dans le modèle (EAD-065).
+inline constexpr Year kPremiereAnneeProgressive{2026};
 
 // Households : aucune colonne en J1. Un ménage est une identité ; sa composition
 // se déduit de persons::Household (group_by<persons::Household>).
@@ -371,7 +380,8 @@ struct Remaining : Column<MatchingLog, Count>, WriteOnce {};  // toujours en rec
 using PersonsTable = Table<Persons, persons::Sex, persons::Diploma, persons::BirthDate,
                            persons::DeathDate, persons::Household, persons::PlannedRetirement,
                            persons::PlannedEffetRg, persons::SearchSince, persons::Versant,
-                           persons::DebutActivite, persons::DepartAnticipe, persons::DateDepart>;
+                           persons::DebutActivite, persons::DepartAnticipe, persons::DateDepart,
+                           persons::PlannedProgressive>;
 using HouseholdsTable = Table<Households>;
 using UnionsTable = Table<Unions, unions::PartnerA, unions::PartnerB, unions::Start, unions::End,
                           unions::EndReason, unions::MarriageDate>;
