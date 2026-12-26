@@ -72,11 +72,11 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 
 - **Référence** : CSS, art. L. 161-22 (cumul), L. 351-15 (retraite progressive).
 - **Traitement** : simplification documentée.
-- **Description** : la liquidation est unique et définitive ; aucun droit n'est acquis après le départ, et la retraite progressive n'existe pas. Depuis la tâche 4 de J4 bis, le modèle admet un emploi privé après le départ (`persons::DateDepart`), et depuis la tâche 5 `Transitions` en tire (EAD-058). Un tel emploi ne donne ni trimestre, ni report au compte, ni point, ni service : c'est la règle hors cumul intégral (L. 161-22-1), et un écart en cumul intégral, où l'emploi ouvre une seconde pension (tâche 7). Depuis la tâche 6, la pension est réduite ou suspendue selon le droit (EAD-059 à EAD-061) ; la table `ReductionsCumul` porte ce qui n'est pas versé, et `Pensions` garde le montant dû. Avant l'effet au régime général d'un polypensionné, voir EAD-039.
+- **Description** : la première liquidation est unique et définitive, et la retraite progressive n'existe pas. Depuis la tâche 4 de J4 bis, le modèle admet un emploi privé après le départ (`persons::DateDepart`), et depuis la tâche 5 `Transitions` en tire (EAD-058). Un tel emploi ne donne rien à la première retraite : ni trimestre, ni report au compte, ni point, ni service (L. 161-22-1). En cumul intégral, il ouvre depuis la tâche 7 des droits à part et une seconde pension (EAD-062 et EAD-063). Depuis la tâche 6, la pension est réduite ou suspendue selon le droit (EAD-059 à EAD-061) ; la table `ReductionsCumul` porte ce qui n'est pas versé, et `Pensions` garde le montant dû. Avant l'effet au régime général d'un polypensionné, voir EAD-039.
 - **Justification** : hors du périmètre de la tâche 8 ; question Q5 de SPEC.md, tranchée avant J3 : jalon dédié après la fonction publique (J4 bis). La loi de financement pour 2026 (n° 2025-1403) refond le cumul pour les assurés dont la première pension de base prend effet à compter du 1er janvier 2027 ; textes à relire à ce jalon.
-- **Biais attendu** : sans effet sur la pension liquidée ; seconde pension absente. Les agrégats de pension restent des montants dus, donc surestiment le service, de 0,4 % à 10⁵ personnes de 2020 à 2070 (réductions et suspensions : 147 M€ avec `TauxPlein`, 153 M€ avec `HasardCale`, en euros courants).
-- **Tests** : `tests/engine/test_apres_depart.cpp` (emplois de retraités greffés sur la population de test : droits, pensions et réversions inchangés, invariants et audit) ; `tests/engine/test_cumul_emploi.cpp` (emplois tirés par le modèle) ; `tests/legislation/test_cumul_simulation.cpp` (réductions en simulation).
-- **Depuis** : J1, tâche 8 ; revu aux tâches 4, 5 et 6 de J4 bis.
+- **Biais attendu** : retraite progressive absente. Les agrégats de pension restent des montants dus, donc surestiment le service, de 0,4 % à 10⁵ personnes de 2020 à 2070 (réductions et suspensions : 147 M€ avec `TauxPlein`, 153 M€ avec `HasardCale`, en euros courants).
+- **Tests** : `tests/engine/test_apres_depart.cpp` (emplois de retraités greffés sur la population de test : droits, pensions et réversions inchangés, invariants et audit) ; `tests/engine/test_cumul_emploi.cpp` (emplois tirés par le modèle) ; `tests/legislation/test_cumul_simulation.cpp` (réductions en simulation) ; `tests/legislation/test_nouvelle_pension_simulation.cpp` (seconde pension).
+- **Depuis** : J1, tâche 8 ; revu aux tâches 4 à 7 de J4 bis.
 
 ### EAD-008 — Périodes assimilées autres que le chômage indemnisé
 
@@ -803,4 +803,20 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Justification** : aucune circulaire de la CNAV sur la seconde pension n'a pu être lue (site indisponible).
 - **Biais attendu** : faible. Mois incomplet : au plus quelques jours sur la durée d'un emploi. Année de la première pension : au plus deux trimestres de moins.
 - **Tests** : `test_rg_nouvelle_pension.catala_fr` et `tests/legislation/test_nouvelle_pension.cpp`, cas S1, S2 bis, S3 et limites.
+- **Depuis** : J4 bis, tâche 7.
+
+### EAD-063 — Seconde pension : demande immédiate, ressources et effectifs
+
+- **Référence** : CSS, art. L. 161-22-1-1 (LEGIARTI000053279747) et L. 161-22-1-2 (LEGIARTI000053279758) ; accord national interprofessionnel du 17 novembre 2017, art. 91 ; [sources-J4bis.md](sources-J4bis.md), § 4 et § 6 d, g, h et i.
+- **Traitement** : hypothèse de comportement et simplifications documentées.
+- **Description** :
+  - **demande** : les deux secondes pensions, régime général et Agirc-Arrco, sont demandées dès la fin du premier emploi en cumul intégral. Effet le premier jour du mois qui suit, ou le lendemain d'un emploi qui finit avec le mois ; pas avant le 1er septembre 2023 au régime général, ni avant le 1er janvier 2024 à l'Agirc-Arrco. En droit, l'assuré peut attendre, et cumuler les droits de plusieurs emplois : il choisirait souvent de le faire ;
+  - **premier emploi** : deux emplois qui se suivent sans un jour d'arrêt n'en font qu'un. Un emploi trop court pour valider un trimestre compte quand même comme le premier : il ne donne aucune pension du régime général, et le suivant n'ouvre plus aucun droit ;
+  - **petits montants** : servis chaque mois, au lieu d'un versement unique (EAD-032) ;
+  - **décès avant l'effet** : la pension est liquidée fictivement au premier jour du mois qui suit le décès, pour la seule réversion ; aucun droit à réversion avant les dates d'ouverture ci-dessus. Aucun texte ne règle ce cas (§ 6 h) ;
+  - **ressources** : la seconde pension d'un conjoint survivant n'entre pas dans ses ressources de réversion au régime général ; l'ASPA la compte. À reprendre à la tâche 10 ;
+  - **sorties** : dans `aggregates` et `paired/`, elle s'ajoute aux montants de son régime et aux totaux, pas aux effectifs (pensions ouvertes et en service, polypensionnés). Sa réversion, de même.
+- **Justification** : ni le comportement de demande ni les effectifs de secondes pensions ne sont publiés à ce jour ; un choix demanderait un modèle de décision (EAD-058).
+- **Biais attendu** : secondes pensions trop nombreuses, trop précoces et trop petites. Sans effet sur la première pension ni sur sa réversion.
+- **Tests** : `tests/legislation/test_nouvelle_pension_simulation.cpp` (S1 et S3 des épisodes aux pensions, emplois successifs, cumul intégral en cours d'emploi, décès, remariage, audit) ; `tests/app/test_compare.cpp` (sommes et effectifs).
 - **Depuis** : J4 bis, tâche 7.

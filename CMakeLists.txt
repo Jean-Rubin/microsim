@@ -61,6 +61,7 @@ add_library(microsim_core STATIC
   src/legislation/module_rg.cpp
   src/legislation/aspa.cpp
   src/legislation/cumul.cpp
+  src/legislation/nouvelle_pension.cpp
   src/legislation/module_aspa.cpp
   src/legislation/audit.cpp
   src/engine/departure.cpp

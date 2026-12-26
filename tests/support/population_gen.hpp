@@ -130,13 +130,20 @@ DroitsFpId add_droits_fp(Population& pop, PersonId p, Year year, Cents traitemen
                          Jours actifs = Jours{0}, Trimestres trimestres = Trimestres{4},
                          VersantFp versant = VersantFp::Etat, CentiPoints points_rafp = CentiPoints{0});
 /// Droit ouvert à la date `effet`, sinon en attente. Hors du régime général : 1 000 € par mois,
-/// sans rien à réviser.
+/// sans rien à réviser. Nouvelle pension du défunt (ReversionNouvelle) : sans durée d'assurance.
 DroitsReversionId add_droits_reversion(Population& pop, PersonId p, PersonId defunt,
-                                       std::optional<Date> effet = std::nullopt, Regime regime = Regime::Rg);
+                                       std::optional<Date> effet = std::nullopt, Regime regime = Regime::Rg,
+                                       PensionKind nature = PensionKind::Reversion);
 /// Cumul d'un emploi et d'une retraite, sans suspension.
 ReductionCumulId add_reduction_cumul(Population& pop, PersonId p, Year year, Cents revenu, Cents reduction_base,
                                      Cents reduction_complementaire = Cents{0},
                                      RegleCumul regle = RegleCumul::Nouvelles);
+/// Droits d'une année en cumul intégral, à partir de `debut`, qui en donne l'année.
+DroitsCumulId add_droits_cumul(Population& pop, PersonId p, Date debut, Cents salaire, Trimestres trimestres,
+                               Jours jours, CentiPoints points);
+/// Nouvelle pension du régime général, ou de l'Agirc-Arrco (avec des points).
+PensionId add_nouvelle_pension(Population& pop, PersonId p, Date start, Cents monthly_amount,
+                               CentiPoints points = CentiPoints{0});
 /// ASPA : en cours, ou close (montant nul) si `end` est donnée.
 AllocationId add_allocation(Population& pop, PersonId p, Date start, Cents monthly_amount,
                             std::optional<Date> end = std::nullopt);

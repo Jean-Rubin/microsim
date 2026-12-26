@@ -129,7 +129,7 @@ std::optional<Date> first_reversion_difference(const Population& ra, std::span<c
                                                const Population& rb, std::span<const DroitsReversionId> b) {
     using namespace droits_reversion;
     const auto row = [](const Population& pop, DroitsReversionId r) {
-        return std::tuple{pop.get<droits_reversion::Regime>()[r],
+        return std::tuple{pop.get<droits_reversion::Regime>()[r], pop.get<droits_reversion::Kind>()[r],
                           pop.get<Origin>()[r],         pop.get<Etat>()[r],          pop.get<DateEffet>()[r],
                           pop.get<DateDefinitive>()[r], pop.get<EnfantsEus>()[r],    pop.get<DureeAssurance>()[r],
                           pop.get<BaseAmount>()[r],     pop.get<SurcoteAmount>()[r], pop.get<BaseAmountTauxPlein>()[r],
@@ -274,6 +274,31 @@ std::optional<Date> first_reduction_difference(const Population& ra, std::span<c
     }
     if (b.size() > a.size()) {
         return first_day_of(rb.get<reductions_cumul::Year>()[b[a.size()]]);
+    }
+    return std::nullopt;
+}
+
+/// Premier écart des droits acquis en cumul intégral : premier jour qui compte de l'année.
+std::optional<Date> first_droits_cumul_difference(const Population& ra, std::span<const DroitsCumulId> a,
+                                                  const Population& rb, std::span<const DroitsCumulId> b) {
+    using namespace droits_cumul;
+    const auto row = [](const Population& pop, DroitsCumulId r) {
+        return std::tuple{pop.get<Debut>()[r], pop.get<droits_cumul::SalairePorteAuCompte>()[r],
+                          pop.get<droits_cumul::TrimestresCotises>()[r], pop.get<droits_cumul::Jours>()[r],
+                          pop.get<droits_cumul::Points>()[r]};
+    };
+    for (std::size_t k = 0; k < std::min(a.size(), b.size()); ++k) {
+        const auto x = row(ra, a[k]);
+        const auto y = row(rb, b[k]);
+        if (x != y) {
+            return std::min(std::get<0>(x), std::get<0>(y));
+        }
+    }
+    if (a.size() > b.size()) {
+        return ra.get<Debut>()[a[b.size()]];
+    }
+    if (b.size() > a.size()) {
+        return rb.get<Debut>()[b[a.size()]];
     }
     return std::nullopt;
 }
@@ -514,7 +539,7 @@ void PensionCumul::after_year(const Population& pop, Year y) {
             }
             continue;
         }
-        if (kind[id] == PensionKind::Reversion && regime[id] != Regime::AgircArrco) {
+        if (is_reversion(kind[id]) && regime[id] != Regime::AgircArrco) {
             continue;  // comptée plus bas
         }
         const std::int64_t mois = mois_servis(person[id], start[id], end[id]);
@@ -801,6 +826,8 @@ std::expected<std::vector<PairedPerson>, std::string> pair_individuals(
     const auto al_b = group_by<allocations::Person>(reform.table<Allocations>(), n);
     const auto rc_a = group_by<reductions_cumul::Person>(ref.table<ReductionsCumul>(), n);
     const auto rc_b = group_by<reductions_cumul::Person>(reform.table<ReductionsCumul>(), n);
+    const auto dc_a = group_by<droits_cumul::Person>(ref.table<DroitsCumul>(), n);
+    const auto dc_b = group_by<droits_cumul::Person>(reform.table<DroitsCumul>(), n);
     const EpisodeColumns ca = episode_columns(ref);
     const EpisodeColumns cb = episode_columns(reform);
     const Date t0_start = first_day_of(spec.t0);
@@ -856,7 +883,8 @@ std::expected<std::vector<PairedPerson>, std::string> pair_individuals(
             x.divergence_kind = (death_a[p] == death_b[p] && x.departure_ref == d) ? DivergenceKind::AtReferenceDeparture
                                                                                    : DivergenceKind::Other;
         } else if (const auto l = avec_les_reductions(
-                       min_date(min_date(first_legislation_difference(ref, dr_a[p], pn_a[p], reform, dr_b[p], pn_b[p]),
+                       min_date(min_date(min_date(first_legislation_difference(ref, dr_a[p], pn_a[p], reform, dr_b[p], pn_b[p]),
+                                                  first_droits_cumul_difference(ref, dc_a[p], reform, dc_b[p])),
                                          first_points_difference(ref, aa_a[p], reform, aa_b[p])),
                                 min_date(first_services_difference(ref, fp_a[p], reform, fp_b[p]),
                                          min_date(first_reversion_difference(ref, rv_a[p], reform, rv_b[p]),

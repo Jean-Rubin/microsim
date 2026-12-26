@@ -30,11 +30,12 @@ struct PersonRecord {
     std::vector<std::tuple<Regime, PensionKind, PersonId, Date, Cents, Cents, Cents, Cents, Cents, Cents, CentiPoints,
                            Taux, CentiPoints, Cents, Trimestres, std::optional<Date>>>
         pensions;
-    std::vector<std::tuple<PersonId, Regime, EtatDroitReversion, std::optional<Date>, std::optional<Date>,
+    std::vector<std::tuple<PersonId, Regime, PensionKind, EtatDroitReversion, std::optional<Date>, std::optional<Date>,
                            NombreEnfants, Trimestres, Cents, Cents, Cents, Cents, Cents, Cents>>
         droits_reversion;
     std::vector<std::tuple<Date, std::optional<Date>, Cents>> allocations;
     std::vector<std::tuple<Year, RegleCumul, Cents, Cents, Cents, Cents, MoisCivils>> reductions_cumul;
+    std::vector<std::tuple<Year, Date, Cents, Trimestres, Jours, CentiPoints>> droits_cumul;
     std::vector<std::tuple<Year, LegislationCall, legislation::LegislationError>> legislation_log;
 
     friend bool operator==(const PersonRecord&, const PersonRecord&) = default;
@@ -88,7 +89,8 @@ inline std::vector<PersonRecord> person_records(const Population& pop) {
     for (const DroitsReversionId r : pop.table<DroitsReversion>().row_ids()) {
         namespace dv = microsim::droits_reversion;
         out[pop.get<dv::Person>()[r].value()].droits_reversion.emplace_back(
-            pop.get<dv::Origin>()[r], pop.get<dv::Regime>()[r], pop.get<dv::Etat>()[r], pop.get<dv::DateEffet>()[r],
+            pop.get<dv::Origin>()[r], pop.get<dv::Regime>()[r], pop.get<dv::Kind>()[r], pop.get<dv::Etat>()[r],
+            pop.get<dv::DateEffet>()[r],
             pop.get<dv::DateDefinitive>()[r], pop.get<dv::EnfantsEus>()[r], pop.get<dv::DureeAssurance>()[r],
             pop.get<dv::BaseAmount>()[r], pop.get<dv::SurcoteAmount>()[r], pop.get<dv::BaseAmountTauxPlein>()[r],
             pop.get<dv::MontantReduit>()[r], pop.get<dv::ServiAnnee>()[r], pop.get<dv::MajorationAmount>()[r]);
@@ -104,6 +106,12 @@ inline std::vector<PersonRecord> person_records(const Population& pop) {
             pop.get<rc::Year>()[r], pop.get<rc::Regle>()[r], pop.get<rc::Revenu>()[r], pop.get<rc::ReductionBase>()[r],
             pop.get<rc::ReductionComplementaire>()[r], pop.get<rc::SuspensionBase>()[r],
             pop.get<rc::MoisSuspendus>()[r]);
+    }
+    for (const DroitsCumulId r : pop.table<DroitsCumul>().row_ids()) {
+        namespace dc = microsim::droits_cumul;
+        out[pop.get<dc::Person>()[r].value()].droits_cumul.emplace_back(
+            pop.get<dc::Year>()[r], pop.get<dc::Debut>()[r], pop.get<dc::SalairePorteAuCompte>()[r],
+            pop.get<dc::TrimestresCotises>()[r], pop.get<dc::Jours>()[r], pop.get<dc::Points>()[r]);
     }
     for (const LegislationLogId l : pop.table<LegislationLog>().row_ids()) {
         out[pop.get<legislation_log::Person>()[l].value()].legislation_log.emplace_back(

@@ -193,7 +193,7 @@ audit = "none"
 
 # sorties
 [output]
-# tables du panel individuel (vide : pas de panel) — tableau de chaîne parmi {"persons", "unions", "filiations", "episodes", "droits_rg", "droits_agirc_arrco", "droits_fp", "pensions", "droits_reversion", "allocations", "reductions_cumul"}
+# tables du panel individuel (vide : pas de panel) — tableau de chaîne parmi {"persons", "unions", "filiations", "episodes", "droits_rg", "droits_agirc_arrco", "droits_fp", "pensions", "droits_reversion", "allocations", "reductions_cumul", "droits_cumul"}
 panel = []
 # compression Parquet — chaîne parmi {"zstd", "none"}
 compression = "zstd"

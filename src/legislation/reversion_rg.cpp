@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <numeric>
+#include <tuple>
 #include <utility>
 
 namespace microsim::legislation {
@@ -285,8 +286,8 @@ public:
             }
         }
         std::ranges::sort(ordre_, [&](std::size_t x, std::size_t y) {
-            return d_[x].beneficiaire != d_[y].beneficiaire ? d_[x].beneficiaire < d_[y].beneficiaire
-                                                           : d_[x].defunt < d_[y].defunt;
+            const auto cle = [&](std::size_t k) { return std::tuple{d_[k].beneficiaire, d_[k].defunt, d_[k].nature}; };
+            return cle(x) < cle(y);
         });
         for (std::size_t i = 0; i < ordre_.size();) {
             std::size_t j = i + 1;
@@ -575,7 +576,8 @@ private:
             }
             demandes.push_back(l.dossier);
             beneficiaires.ajouter(f_.familles, d.beneficiaire, l.date_calcul);
-            if (propres_.de(d.defunt) == nullptr) {
+            // Une nouvelle pension est toujours connue à l'ouverture du dossier.
+            if (d.nature == PensionKind::Reversion && propres_.de(d.defunt) == nullptr) {
                 sans_pension.push_back(l.dossier);
                 carrieres.ouvrir(d.defunt, l.date_calcul, f_.droits_de[d.defunt]);
                 f_.publics.verser(d.defunt, l.date_calcul, carrieres);
@@ -642,7 +644,10 @@ private:
                 for (std::size_t q = debut_du_beneficiaire(k); q < fin_du_beneficiaire(k); ++q) {
                     if (q != k && (s[q].statut == StatutReversion::Entiere || s[q].statut == StatutReversion::Reduite)) {
                         avant += s[q].avant_ressources;
-                        sans_majoration += s[q].montant;
+                        // Celle d'une nouvelle pension n'est pas majorable (L. 161-22-1-1 CSS).
+                        if (d_[lignes_[q].dossier].nature == PensionKind::Reversion) {
+                            sans_majoration += s[q].montant;
+                        }
                         avec_majoration += s[q].montant + s[q].majoration_enfants;
                     }
                 }
@@ -800,9 +805,13 @@ private:
             const DossierReversion& d = d_[k];
             if (d.etat != EtatDroitReversion::Eteinte && vivant_le(f_.death[d.beneficiaire], fin_)) {
                 rang.push_back(k);
-                // Toute date antérieure à la revalorisation convient (Rg_service).
+                // Toute date antérieure à la revalorisation convient (Rg_service). Seule une nouvelle
+                // pension liquidée après un décès de décembre prend effet ce jour-là : elle n'est pas
+                // revalorisée.
+                const PensionNouvelle* nouvelle =
+                    d.nature == PensionKind::ReversionNouvelle ? propres_.nouvelle(d.defunt) : nullptr;
                 srv.ajouter(d.beneficiaire, MontantsPensionRg{d.montant_reduit, d.base, d.surcote, d.base_taux_plein},
-                            *f_.death[d.defunt]);
+                            nouvelle != nullptr ? nouvelle->effet : *f_.death[d.defunt]);
             }
         }
         if (!noter(srv.executer(ctx_, t_ + std::chrono::years{1}))) {
@@ -876,7 +885,9 @@ EchecsReversion ouvrir_dossiers(const ContexteRg& ctx, const FaitsReversion& fai
     for (const PersonId q : defunts) {
         const std::optional<Date> deces = faits.death[q];
         const PensionPropreRg* propre = propres.de(q);
-        if (propre == nullptr && !assures.de(q)) {
+        const PensionNouvelle* nouvelle = propres.nouvelle(q);
+        const bool assure = propre != nullptr || assures.de(q);
+        if (!assure && nouvelle == nullptr) {
             continue;
         }
         const std::size_t debut = dossiers.size();
@@ -888,13 +899,23 @@ EchecsReversion ouvrir_dossiers(const ContexteRg& ctx, const FaitsReversion& fai
                                     [&](const DossierReversion& d) { return d.beneficiaire == x; })) {
                 continue;
             }
-            DossierReversion d{.beneficiaire = x, .defunt = q};
-            if (propre != nullptr) {
-                d.base = propre->montants.base;
-                d.surcote = propre->montants.surcote;
-                d.base_taux_plein = propre->montants.base_taux_plein;
+            if (assure) {
+                DossierReversion d{.beneficiaire = x, .defunt = q};
+                if (propre != nullptr) {
+                    d.base = propre->montants.base;
+                    d.surcote = propre->montants.surcote;
+                    d.base_taux_plein = propre->montants.base_taux_plein;
+                }
+                dossiers.push_back(d);
             }
-            dossiers.push_back(d);
+            if (nouvelle != nullptr) {
+                // Sans durée d'assurance : elle ne sert qu'au minimum, exclu ici.
+                dossiers.push_back({.beneficiaire = x,
+                                    .defunt = q,
+                                    .nature = PensionKind::ReversionNouvelle,
+                                    .base = nouvelle->montant,
+                                    .base_taux_plein = nouvelle->montant});
+            }
         }
     }
 
@@ -904,7 +925,8 @@ EchecsReversion ouvrir_dossiers(const ContexteRg& ctx, const FaitsReversion& fai
     std::vector<std::size_t> rang;
     for (std::size_t k = premier; k < dossiers.size(); ++k) {
         const PersonId q = dossiers[k].defunt;
-        if (const PensionPropreRg* propre = propres.de(q)) {
+        if (const PensionPropreRg* propre = propres.de(q);
+            propre != nullptr && dossiers[k].nature == PensionKind::Reversion) {
             rang.push_back(k);
             carrieres.ouvrir(q, propre->effet, faits.droits_de[q]);
             faits.publics.verser(q, propre->effet, carrieres);

@@ -160,6 +160,7 @@ using PensionId = Id<struct PensionTag>;
 using DroitsReversionId = Id<struct DroitsReversionTag>;
 using AllocationId = Id<struct AllocationTag>;
 using ReductionCumulId = Id<struct ReductionCumulTag>;
+using DroitsCumulId = Id<struct DroitsCumulTag>;
 using AlignmentLogId = Id<struct AlignmentLogTag>;
 using LegislationLogId = Id<struct LegislationLogTag>;
 using MatchingLogId = Id<struct MatchingLogTag>;

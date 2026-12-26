@@ -447,18 +447,18 @@ DroitsFpId add_droits_fp(Population& pop, PersonId p, Year year, Cents traitemen
 }
 
 DroitsReversionId add_droits_reversion(Population& pop, PersonId p, PersonId defunt, std::optional<Date> effet,
-                                       Regime regime) {
+                                       Regime regime, PensionKind nature) {
     const bool rg = regime == Regime::Rg;
     const EtatDroitReversion ouvert = rg ? EtatDroitReversion::Revisable : EtatDroitReversion::DefinitiveEntiere;
     // Régime général : la pension du défunt. Ailleurs : la réversion elle-même, une fois ouverte.
     return pop.table<DroitsReversion>().append(
         Field<droits_reversion::Person>{p}, Field<droits_reversion::Origin>{defunt},
-        Field<droits_reversion::Regime>{regime},
+        Field<droits_reversion::Regime>{regime}, Field<droits_reversion::Kind>{nature},
         Field<droits_reversion::Etat>{effet ? ouvert : EtatDroitReversion::EnAttente},
         Field<droits_reversion::DateEffet>{effet},
         Field<droits_reversion::DateDefinitive>{rg ? std::nullopt : effet},
         Field<droits_reversion::EnfantsEus>{NombreEnfants{0}},
-        Field<droits_reversion::DureeAssurance>{Trimestres{rg ? 160 : 0}},
+        Field<droits_reversion::DureeAssurance>{Trimestres{rg && !is_nouvelle(nature) ? 160 : 0}},
         Field<droits_reversion::BaseAmount>{Cents{rg || effet ? 100'000 : 0}},
         Field<droits_reversion::SurcoteAmount>{Cents{0}},
         Field<droits_reversion::BaseAmountTauxPlein>{Cents{rg ? 100'000 : 0}},
@@ -473,6 +473,21 @@ ReductionCumulId add_reduction_cumul(Population& pop, PersonId p, Year year, Cen
         Field<reductions_cumul::Revenu>{revenu}, Field<reductions_cumul::ReductionBase>{reduction_base},
         Field<reductions_cumul::ReductionComplementaire>{reduction_complementaire},
         Field<reductions_cumul::SuspensionBase>{Cents{0}}, Field<reductions_cumul::MoisSuspendus>{MoisCivils{}});
+}
+
+DroitsCumulId add_droits_cumul(Population& pop, PersonId p, Date debut, Cents salaire, Trimestres trimestres,
+                               Jours jours, CentiPoints points) {
+    return pop.table<DroitsCumul>().append(
+        Field<droits_cumul::Person>{p}, Field<droits_cumul::Year>{year_of(debut)}, Field<droits_cumul::Debut>{debut},
+        Field<droits_cumul::SalairePorteAuCompte>{salaire}, Field<droits_cumul::TrimestresCotises>{trimestres},
+        Field<droits_cumul::Jours>{jours}, Field<droits_cumul::Points>{points});
+}
+
+PensionId add_nouvelle_pension(Population& pop, PersonId p, Date start, Cents monthly_amount, CentiPoints points) {
+    const PensionId r = points > CentiPoints{0} ? add_pension_agirc_arrco(pop, p, start, points, monthly_amount)
+                                                : add_pension(pop, p, start, monthly_amount);
+    pop.get_mut<pensions::Kind>()[r] = PensionKind::NouvellePension;
+    return r;
 }
 
 AllocationId add_allocation(Population& pop, PersonId p, Date start, Cents monthly_amount, std::optional<Date> end) {

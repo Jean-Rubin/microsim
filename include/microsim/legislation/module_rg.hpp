@@ -35,22 +35,29 @@
 //      qui a travaillé en t après son départ et dont une pension de base a pris effet. Elle suit
 //      2, dont elle lit les pensions de t, et précède 4 : les ressources de la réversion et de
 //      l'ASPA dépendent des pensions réellement servies. Elle n'y entre pas encore (tâche 10) ;
-//   4. réversion. D'abord la fonction publique et la RAFP (reversion_publique.hpp) : droits nés
+//   4. cumul intégral (nouvelle_pension.hpp), dont 3 donne la date : droits de l'emploi de t, une
+//      ligne DroitsCumul par personne, puis nouvelles pensions qui prennent effet en t, une ligne
+//      Pensions de type NouvellePension au régime général et une à l'Agirc-Arrco. Rien d'autre ne
+//      lit DroitsCumul que la réversion de ces pensions. Elles échappent à 3 : elles n'existent
+//      qu'en cumul intégral, où rien n'est retenu ;
+//   5. réversion. D'abord la fonction publique et la RAFP (reversion_publique.hpp) : droits nés
 //      des décès, partage, suspensions et reprises de l'année, montants au 1er janvier t+1.
 //      Puis le régime général (reversion_rg.hpp) : droits nés des décès de t, ouvertures et réexamens
-//      de l'année, puis montants au 1er janvier t+1. Elle précède 5, parce que les
+//      de l'année, puis montants au 1er janvier t+1. Elle précède 6, parce que les
 //      ressources du bénéficiaire et la pension du défunt se lisent aux montants de t.
 //      Puis la réversion Agirc-Arrco (reversion_agirc_arrco.hpp) : ouvertures de t, et
 //      extinctions par remariage. Celle du régime général lit les réversions publiques et de la
-//      RAFP, qui entrent dans ses ressources ; les deux autres ne lisent aucune réversion ;
-//   5. service au 1er janvier t+1 : revalorisation des pensions RG de droit propre
+//      RAFP, qui entrent dans ses ressources ; les deux autres ne lisent aucune réversion.
+//      Régime général et Agirc-Arrco : une seconde réversion pour la nouvelle pension du défunt, ou
+//      ses droits en cumul intégral s'il est mort avant elle ;
+//   6. service au 1er janvier t+1 : revalorisation des pensions RG de droit propre, premières et nouvelles,
 //      entrées en jouissance avant cette date, dont le titulaire est vivant ce jour-là
 //      (legislation::vivant_le) ; le montant d'un décédé reste figé. Les pensions
 //      Agirc-Arrco et les rentes RAFP sont recalculées à la valeur du point de t+1, sans
 //      passer par le montant de t.
 //
-// Un seul module, parce que 2 relit les lignes que 1 vient d'ajouter, et 3 et 4 celles de 1
-// à 3 : deux modules de la même étape qui ajoutent à DroitsRg ou à Pensions seraient
+// Un seul module, parce que 2 relit les lignes que 1 vient d'ajouter, et 3 à 5 celles de 1
+// à 4 : deux modules de la même étape qui ajoutent à DroitsRg ou à Pensions seraient
 // refusés (AppendConflict), et aucun de ces appels ne peut précéder les autres.
 //
 // Les échecs (backend, ou effet planifié sans droit ouvert) ne s'arrêtent pas
@@ -77,6 +84,9 @@ struct LegislationRg {
                                 pensions::Kind, pensions::Origin, pensions::Start, unions::PartnerA,
                                 unions::PartnerB, unions::Start, unions::End, unions::MarriageDate,
                                 droits_reversion::Person, droits_reversion::Origin, droits_reversion::Regime,
+                                droits_reversion::Kind, droits_cumul::Person, droits_cumul::Year, droits_cumul::Debut,
+                                droits_cumul::SalairePorteAuCompte, droits_cumul::TrimestresCotises,
+                                droits_cumul::Jours, droits_cumul::Points,
                                 droits_agirc_arrco::Person, droits_agirc_arrco::PointsTranche1,
                                 droits_agirc_arrco::PointsTranche2, droits_fp::Person, droits_fp::Year,
                                 droits_fp::Traitement, droits_fp::JoursSedentaires, droits_fp::JoursActifs,
@@ -92,8 +102,8 @@ struct LegislationRg {
                                  droits_reversion::BaseAmount, droits_reversion::SurcoteAmount,
                                  droits_reversion::BaseAmountTauxPlein, droits_reversion::MontantReduit,
                                  droits_reversion::ServiAnnee, droits_reversion::MajorationAmount>,
-                          Appends<DroitsRg, DroitsAgircArrco, DroitsFp, Pensions, ReductionsCumul, DroitsReversion,
-                                  LegislationLog>>;
+                          Appends<DroitsRg, DroitsAgircArrco, DroitsFp, Pensions, ReductionsCumul, DroitsCumul,
+                                  DroitsReversion, LegislationLog>>;
 
     /// Le contexte (backend et indices) doit survivre au module.
     explicit LegislationRg(const ContexteRg& ctx) noexcept : ctx_{&ctx} {}

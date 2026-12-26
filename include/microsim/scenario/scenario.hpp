@@ -54,6 +54,7 @@ enum class PanelTable : std::uint8_t {
     DroitsReversion,
     Allocations,
     ReductionsCumul,
+    DroitsCumul,
 };
 
 /// Fichier d'entrée. Écrit relatif au fichier de scénario qui le déclare (au

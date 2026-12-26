@@ -644,9 +644,19 @@ TEST_CASE("cumul simulé : les leviers ne changent que les réductions des nouve
                 CHECK(std::get<6>(x) == std::get<6>(y));
             }
         }
-        // Tout le reste est identique : les ressources n'en dépendent pas encore (tâche 10).
+        // Tout le reste est identique : les ressources n'en dépendent pas encore (tâche 10). Seule la
+        // date d'application déplace le cumul intégral, donc ses droits et les nouvelles pensions.
         b[i].reductions_cumul = a[i].reductions_cumul;
-        CHECK(a[i] == b[i]);
+        PersonRecord x = a[i];
+        if (cas == 0) {
+            for (PersonRecord* r : {&x, &b[i]}) {
+                r->droits_cumul.clear();
+                std::erase_if(r->pensions, [](const auto& y) { return is_nouvelle(std::get<1>(y)); });
+                std::erase_if(r->droits_reversion, [](const auto& y) { return is_nouvelle(std::get<2>(y)); });
+                r->allocations.clear();  // l'ASPA compte la nouvelle pension
+            }
+        }
+        CHECK(x == b[i]);
     }
     CHECK(nouvelles > 10);
     CHECK(changees > 0);

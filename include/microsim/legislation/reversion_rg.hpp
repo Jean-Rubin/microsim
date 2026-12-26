@@ -38,6 +38,15 @@
 //     x, pour toute la période (RentesReversion) ; zéro si elle est suspendue ce jour-là.
 // La réversion cesse d'être révisable trois mois après la dernière pension personnelle, tous
 // régimes : le régime général, la fonction publique et la RAFP, rente ou capital.
+//
+// Nouvelle pension d'un défunt qui a eu des droits en cumul intégral (J4 bis, tâche 7) : un
+// second dossier, au même bénéficiaire et au titre du même défunt, de nature ReversionNouvelle.
+//   - Il part de la nouvelle pension du défunt, ou de celle que l'appelant a liquidée
+//     fictivement après un décès prématuré (PensionsPropresRg::nouvelle, nouvelle_pension.hpp).
+//   - Mêmes conditions et mêmes dates que l'autre ; ni minimum ni majoration. L'examen des
+//     ressources est unique : c'est celui de plusieurs réversions du même bénéficiaire.
+//   - La nouvelle pension du bénéficiaire lui-même n'est pas une pension personnelle ici : elle ne
+//     rouvre pas la révision (R. 353-1-1, a, CSS) et n'est pas encore une ressource (EAD-063).
 
 #include "microsim/engine/bilan.hpp"
 #include "microsim/legislation/adaptation_rg.hpp"
@@ -109,11 +118,22 @@ struct PrestationPropreRafp {
     Cents rente;
 };
 
-/// Pensions de droit propre par personne (une au plus dans chaque régime).
+/// Nouvelle pension du régime général, au montant de l'année en cours. Pour un assuré mort avant
+/// son effet, elle est fictive, et ne sert qu'à la réversion.
+struct PensionNouvelle {
+    Date effet;
+    Cents montant;  ///< mensuel, positif
+};
+
+/// Pensions de droit propre par personne (une au plus dans chaque régime), et nouvelles pensions
+/// des assurés qui ont eu des droits en cumul intégral.
 class PensionsPropresRg {
 public:
     explicit PensionsPropresRg(std::size_t personnes)
-        : rang_(personnes, kAucune), publique_(personnes, kAucune), rafp_(personnes, kAucune) {}
+        : rang_(personnes, kAucune),
+          publique_(personnes, kAucune),
+          rafp_(personnes, kAucune),
+          nouvelle_(personnes, kAucune) {}
 
     void ajouter(PersonId p, const PensionPropreRg& pension) {
         rang_[p.value()] = static_cast<std::uint32_t>(pensions_.size());
@@ -132,6 +152,10 @@ public:
         rafp_[p.value()] = static_cast<std::uint32_t>(rafps_.size());
         rafps_.push_back(prestation);
     }
+    void ajouter_nouvelle(PersonId p, const PensionNouvelle& pension) {
+        nouvelle_[p.value()] = static_cast<std::uint32_t>(nouvelles_.size());
+        nouvelles_.push_back(pension);
+    }
     /// Régime général : nullptr si la personne n'a pas de pension, comme les deux suivantes.
     [[nodiscard]] const PensionPropreRg* de(PersonId p) const noexcept {
         const std::uint32_t r = rang_[p.value()];
@@ -145,15 +169,22 @@ public:
         const std::uint32_t r = rafp_[p.value()];
         return r == kAucune ? nullptr : &rafps_[r];
     }
+    /// À part des précédentes : ni la réduction de cumul ni les ressources ne la lisent.
+    [[nodiscard]] const PensionNouvelle* nouvelle(PersonId p) const noexcept {
+        const std::uint32_t r = nouvelle_[p.value()];
+        return r == kAucune ? nullptr : &nouvelles_[r];
+    }
 
 private:
     static constexpr std::uint32_t kAucune = 0xFFFF'FFFF;
     std::vector<std::uint32_t> rang_;
     std::vector<std::uint32_t> publique_;
     std::vector<std::uint32_t> rafp_;
+    std::vector<std::uint32_t> nouvelle_;
     std::vector<PensionPropreRg> pensions_;
     std::vector<PensionPropreFp> publiques_;
     std::vector<PrestationPropreRafp> rafps_;
+    std::vector<PensionNouvelle> nouvelles_;
 };
 
 /// Réversion de la fonction publique ou rente de réversion de la RAFP, vue de l'année t.
@@ -210,7 +241,8 @@ using EchecsReversion = std::vector<LegislationFailure>;
 
 /// Ajoute à `dossiers` ceux que font naître les décès de t : un par personne qui a été
 /// mariée au défunt et qui vit encore le premier jour du mois suivant, si le défunt
-/// était assuré (une pension, au moins un trimestre, ou des services à rétablir). `retenus` limite les
+/// était assuré (une pension, au moins un trimestre, ou des services à rétablir), et un second
+/// s'il a eu des droits en cumul intégral (`propres.nouvelle`). `retenus` limite les
 /// bénéficiaires (indexé par personne) ; vide : tous.
 /// `propres` : droits propres pris jusqu'à la fin de t, aux montants de t.
 [[nodiscard]] EchecsReversion ouvrir_dossiers(const ContexteRg& ctx, const FaitsReversion& faits,

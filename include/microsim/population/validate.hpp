@@ -55,6 +55,7 @@ enum class InvariantId : std::uint16_t {
     AllocationPersonRef = 14,
     DroitsFpPersonRef = 15,
     ReductionCumulPersonRef = 16,
+    DroitsCumulPersonRef = 17,
 
     // Personnes.
     AgeOutOfRange = 20,        // naissance > as_of, ou âge à min(décès, as_of) > max_age
@@ -251,6 +252,21 @@ enum class InvariantId : std::uint16_t {
     // Cohérence avec les épisodes et les pensions : validate_droits seulement.
     ReductionCumulMissing = 174,         // personne : une année passée où elle travaille et a une pension, sans ligne
     ReductionCumulOutsideHistory = 175,  // ligne d'une année qui ne remplit pas ces deux conditions
+
+    // Droits en cumul intégral et nouvelle pension (J4 bis, tâche 7).
+    DroitsCumulYearOutOfRange = 180,  // année avant le départ, >= année d'as_of, ou > année du décès
+    DroitsCumulDuplicate = 181,       // même (personne, année) deux fois (la seconde ligne)
+    // Début hors de l'année, avant le départ ou après le décès ; salaire ou points < 0 ; trimestres
+    // hors de [0, 4] ; trentièmes hors de [0, 360].
+    DroitsCumulInconsistent = 182,
+    DroitsCumulBeforeReplay = 183,  // ligne avant le rejeu (PopulationBeforeReplay seulement)
+    // Nouvelle pension, ou sa réversion : hors régime général et Agirc-Arrco, ou avec une surcote,
+    // une majoration, un coefficient autre que 1, un montant autre que sa base.
+    NouvellePensionInconsistent = 184,
+    // validate_droits seulement.
+    DroitsCumulOutsideHistory = 185,  // premier jour hors d'un emploi privé d'après le départ, ou autre emploi
+    // Nouvelle pension sans droits, qui précède les derniers, ou dont les points n'en sont pas le total.
+    NouvellePensionWithoutDroits = 186,
 };
 
 /// Liste exhaustive des invariants, dans l'ordre des valeurs.
@@ -271,6 +287,7 @@ inline constexpr std::array kAllInvariants{
     InvariantId::AllocationPersonRef,
     InvariantId::DroitsFpPersonRef,
     InvariantId::ReductionCumulPersonRef,
+    InvariantId::DroitsCumulPersonRef,
     InvariantId::AgeOutOfRange,
     InvariantId::DeathDateOutOfRange,
     InvariantId::PlannedRetirementInvalid,
@@ -371,6 +388,13 @@ inline constexpr std::array kAllInvariants{
     InvariantId::ReductionCumulBeforeReplay,
     InvariantId::ReductionCumulMissing,
     InvariantId::ReductionCumulOutsideHistory,
+    InvariantId::DroitsCumulYearOutOfRange,
+    InvariantId::DroitsCumulDuplicate,
+    InvariantId::DroitsCumulInconsistent,
+    InvariantId::DroitsCumulBeforeReplay,
+    InvariantId::NouvellePensionInconsistent,
+    InvariantId::DroitsCumulOutsideHistory,
+    InvariantId::NouvellePensionWithoutDroits,
 };
 
 /// Invariants propres à une population avant le rejeu des droits : contrôlés
@@ -383,6 +407,7 @@ inline constexpr std::array kBeforeReplayInvariants{
     InvariantId::AllocationBeforeReplay,
     InvariantId::DroitsFpBeforeReplay,
     InvariantId::ReductionCumulBeforeReplay,
+    InvariantId::DroitsCumulBeforeReplay,
 };
 
 /// Cohérence des droits et des pensions avec les épisodes (tâche 9) : contrôlés
@@ -412,6 +437,8 @@ inline constexpr std::array kDroitsCoherenceInvariants{
     InvariantId::ReversionPubliqueNonSuspendue,
     InvariantId::ReductionCumulMissing,
     InvariantId::ReductionCumulOutsideHistory,
+    InvariantId::DroitsCumulOutsideHistory,
+    InvariantId::NouvellePensionWithoutDroits,
 };
 
 /// Nom stable de l'invariant (messages, journaux).
@@ -420,7 +447,8 @@ inline constexpr std::array kDroitsCoherenceInvariants{
 /// Entité fautive. L'ordre des alternatives suit ViolationEntity.
 using EntityRef =
     std::variant<PersonId, UnionId, FiliationId, EpisodeId, DroitsRgId, PensionId, AlignmentLogId, LegislationLogId,
-                 MatchingLogId, DroitsReversionId, DroitsAgircArrcoId, AllocationId, DroitsFpId, ReductionCumulId>;
+                 MatchingLogId, DroitsReversionId, DroitsAgircArrcoId, AllocationId, DroitsFpId, ReductionCumulId,
+                 DroitsCumulId>;
 
 enum class ViolationEntity : std::uint8_t {
     Person = 0,
@@ -437,6 +465,7 @@ enum class ViolationEntity : std::uint8_t {
     Allocation = 11,
     DroitsFp = 12,
     ReductionCumul = 13,
+    DroitsCumul = 14,
 };
 
 /// Type d'entité signalée pour un invariant donné.
@@ -482,12 +511,14 @@ struct ValidationBounds {
 ///     le départ, ou ne pas exister encore : elle attend le taux plein ;
 ///   - une pension Agirc-Arrco de droit propre à la date de celle du régime général, pour qui a
 ///     des points, et réciproquement ;
-///   - une réversion par droit à réversion ouvert (DroitsReversion), de même régime et de même
+///   - une réversion par droit à réversion ouvert (DroitsReversion), de mêmes régime, type et
 ///     date, et réciproquement ; un mariage entre le bénéficiaire et le défunt par droit ;
 ///   - fonction publique et RAFP : une ligne suspendue quand le droit l'est, et aucune rente
 ///     servie à qui vit en couple ;
 ///   - une ligne ReductionsCumul par année civile passée que touche un emploi commencé après le
-///     départ, si une pension de base de droit propre a pris effet avant la fin de l'année.
+///     départ, si une pension de base de droit propre a pris effet avant la fin de l'année ;
+///   - des lignes DroitsCumul, année après année, pour un seul emploi privé d'après le départ ; une
+///     nouvelle pension les suit, avec tous leurs points à l'Agirc-Arrco.
 /// Ne s'applique qu'à une population rejouée. Triées, sans doublon.
 [[nodiscard]] std::vector<Violation> validate_droits(const Population& pop);
 

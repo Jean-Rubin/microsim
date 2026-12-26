@@ -98,6 +98,7 @@ struct Lot {
 /// Droits d'un défunt, à répartir.
 struct DroitsDefunt {
     PensionAgircArrco pension;
+    PensionAgircArrco nouvelle;  ///< sur les points acquis en cumul intégral
     Trimestres duree;
 };
 
@@ -140,6 +141,7 @@ std::vector<DatesReversionAgircArrco> dater_reversions_agirc_arrco(const FaitsMa
 ResultatReversionsAgircArrco liquider_reversions_agirc_arrco(const ContexteRg& ctx, const FaitsMariages& faits,
                                                              const FaitsDroitsPropres& droits,
                                                              const PensionsPropresAgircArrco& propres,
+                                                             const PointsDeCumul& nouveaux,
                                                              std::span<const DatesReversionAgircArrco> dates) {
     ResultatReversionsAgircArrco r;
     const auto noter = [&](const BatchResult& b) {
@@ -163,6 +165,9 @@ ResultatReversionsAgircArrco liquider_reversions_agirc_arrco(const ContexteRg& c
                 {propre != nullptr ? propre->pension
                                    : PensionAgircArrco{points_acquis(droits.aa, droits.points_de[q]), Taux{100'000},
                                                        CentiPoints{0}},
+                 nouvelle_pension_agirc_arrco(effet_apres_deces(*faits.death[q], kPremiereNouvellePensionAgircArrco)
+                                                  ? points_de_cumul(nouveaux.cumul, nouveaux.cumul_de[q])
+                                                  : CentiPoints{0}),
                  Trimestres{0}});
             const Date effet = propre != nullptr ? propre->effet : dates[i].premiere;
             carrieres.ouvrir(q, effet, droits.droits_de[q]);
@@ -199,11 +204,13 @@ ResultatReversionsAgircArrco liquider_reversions_agirc_arrco(const ContexteRg& c
     const Histoires h{faits, Date::max()};
     Lot lot;
     std::vector<std::size_t> retenues;
-    for (std::size_t i = 0; i < dates.size(); ++i) {
+    std::vector<PensionKind> natures;
+    const auto repartir = [&](std::size_t i, PensionKind nature) {
         const DatesReversionAgircArrco& d = dates[i];
         const DroitsDefunt& q = defunts[rang[i]];
-        if (q.pension.points <= CentiPoints{0}) {
-            continue;
+        const PensionAgircArrco& pension = is_nouvelle(nature) ? q.nouvelle : q.pension;
+        if (pension.points <= CentiPoints{0}) {
+            return;
         }
         const Date deces = *faits.death[d.defunt];
         for (const UnionId u : faits.unions_de[d.defunt]) {
@@ -225,12 +232,18 @@ ResultatReversionsAgircArrco liquider_reversions_agirc_arrco(const ContexteRg& c
         lot.naissance.push_back(faits.birth[d.beneficiaire]);
         lot.deces.push_back(deces);
         lot.effet.push_back(d.effet);
-        lot.points.push_back(q.pension.points);
-        lot.coefficient.push_back(q.pension.coefficient);
-        lot.majoration.push_back(q.pension.majoration);
+        lot.points.push_back(pension.points);
+        lot.coefficient.push_back(pension.coefficient);
+        lot.majoration.push_back(pension.majoration);
         lot.duree.push_back(q.duree);
         lot.remariage.push_back(d.remariage);
         retenues.push_back(i);
+        natures.push_back(nature);
+    };
+    for (const PensionKind nature : {PensionKind::Reversion, PensionKind::ReversionNouvelle}) {
+        for (std::size_t i = 0; i < dates.size(); ++i) {
+            repartir(i, nature);
+        }
     }
     const std::size_t n = retenues.size();
     if (n == 0) {
@@ -256,6 +269,7 @@ ResultatReversionsAgircArrco liquider_reversions_agirc_arrco(const ContexteRg& c
         }
         const DatesReversionAgircArrco& d = dates[retenues[k]];
         ReversionAgircArrco x{.dates = d,
+                              .nature = natures[k],
                               .pension = {points[k], Taux{100'000}, majoration[k]},
                               .a_l_effet = {},
                               .extinction = extinction[k]};

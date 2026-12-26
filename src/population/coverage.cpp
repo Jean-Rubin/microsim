@@ -460,7 +460,11 @@ ReversionCoverage reversion_coverage(const Population& pop) {
     const auto effet = droits.get<droits_reversion::DateEffet>();
     const auto par_beneficiaire = group_by<droits_reversion::Person>(droits, n);
     const auto par_defunt = group_by<droits_reversion::Origin>(droits, n);
-    const auto rg = [&](DroitsReversionId r) { return droits.get<droits_reversion::Regime>()[r] == Regime::Rg; };
+    // Réversion d'une première pension : celle d'une nouvelle pension l'accompagne, sans cas de plus.
+    const auto rg = [&](DroitsReversionId r) {
+        return droits.get<droits_reversion::Regime>()[r] == Regime::Rg &&
+               droits.get<droits_reversion::Kind>()[r] == PensionKind::Reversion;
+    };
     for (const DroitsReversionId r : droits.row_ids()) {
         if (!rg(r)) {
             continue;
@@ -519,7 +523,7 @@ AspaCoverage aspa_coverage(const Population& pop) {
     for (const PensionId r : pop.table<Pensions>().row_ids()) {
         const PersonId p = pop.get<pensions::Person>()[r];
         pensionne[p.value()] = 1;
-        if (pop.get<pensions::Kind>()[r] == PensionKind::Reversion) {
+        if (is_reversion(pop.get<pensions::Kind>()[r])) {
             reversion[p.value()] = 1;
         }
     }

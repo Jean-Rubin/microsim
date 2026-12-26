@@ -89,7 +89,7 @@ MICROSIM_ENUM_NAMES(PanelTable, NP{PanelTable::Persons, "persons"}, NP{PanelTabl
                     NP{PanelTable::DroitsRg, "droits_rg"}, NP{PanelTable::DroitsAgircArrco, "droits_agirc_arrco"},
                     NP{PanelTable::DroitsFp, "droits_fp"}, NP{PanelTable::Pensions, "pensions"},
                     NP{PanelTable::DroitsReversion, "droits_reversion"}, NP{PanelTable::Allocations, "allocations"},
-                    NP{PanelTable::ReductionsCumul, "reductions_cumul"})
+                    NP{PanelTable::ReductionsCumul, "reductions_cumul"}, NP{PanelTable::DroitsCumul, "droits_cumul"})
 using NR = std::pair<legislation::PlafondRessources, std::string_view>;
 MICROSIM_ENUM_NAMES(legislation::PlafondRessources, NR{legislation::PlafondRessources::Applique, "applique"},
                     NR{legislation::PlafondRessources::Supprime, "supprime"})

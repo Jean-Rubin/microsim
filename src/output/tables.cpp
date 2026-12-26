@@ -262,7 +262,11 @@ void YearlyTables::add_year(const Population& pop, Year y) {
     for (std::size_t r = 0; r < pop.size<Pensions>(); ++r) {
         const PensionId id{static_cast<PensionId::rep>(r)};
         const PersonId p = pension_person[id];
-        const bool reversion = pension_kind[id] == PensionKind::Reversion;
+        const bool reversion = is_reversion(pension_kind[id]);
+        // Une nouvelle pension s'ajoute aux montants, pas aux effectifs, polypensionnés compris :
+        // elle suit toujours une première pension, déjà comptée (J4 bis, tâche 7 ; ses propres
+        // mesures : tâche 10).
+        const std::int64_t une = is_nouvelle(pension_kind[id]) ? 0 : 1;
         const bool ouverte = pension_start[id] >= start && pension_start[id] < end;
         const bool vivant = alive_end[p.value()] != 0;
         auto& c = m[cell_of(p)];
@@ -270,7 +274,7 @@ void YearlyTables::add_year(const Population& pop, Year y) {
         // Totaux : toute pension en service, sans regarder son régime.
         if (vivant && rente) {
             c[reversion ? TotalReversionMonthlySum : TotalPensionMonthlySum] += amount[id].value();
-            if (!reversion) {
+            if (pension_kind[id] == PensionKind::DroitPropre) {
                 const Regime regime = pension_regime[id];
                 propres[p.value()] |= static_cast<std::uint8_t>(Une | (regime == Regime::Rg ? DuRegimeGeneral : 0) |
                                                                 (is_public_base(regime) ? DeLaFonctionPublique : 0));
@@ -283,23 +287,23 @@ void YearlyTables::add_year(const Population& pop, Year y) {
             case Regime::Cnracl: {
                 const MesuresPension mesures = mesures_base(pension_regime[id], reversion);
                 if (ouverte) {
-                    ++c[mesures.ouvertes];
+                    c[mesures.ouvertes] += une;
                 }
                 if (vivant) {
-                    c[mesures.en_service] += !reversion || amount[id] > Cents{0} ? 1 : 0;  // nulle : suspendue
+                    c[mesures.en_service] += !reversion || amount[id] > Cents{0} ? une : 0;  // nulle : suspendue
                     c[mesures.somme] += amount[id].value();
                 }
                 break;
             }
             case Regime::AgircArrco:
                 if (ouverte && reversion) {
-                    ++c[AaReversionsOpened];
+                    c[AaReversionsOpened] += une;
                 }
                 if (vivant && reversion) {
-                    c[AaReversionsInService] += pension_end[id] ? 0 : 1;
+                    c[AaReversionsInService] += pension_end[id] ? 0 : une;
                     c[AaReversionMonthlySum] += amount[id].value();
                 } else if (vivant) {
-                    ++c[AaPensionsInService];
+                    c[AaPensionsInService] += une;
                     c[AaPensionMonthlySum] += amount[id].value();
                 }
                 break;
@@ -472,6 +476,7 @@ template <> inline constexpr std::string_view column_name<pensions::End> = "end"
 template <> inline constexpr std::string_view column_name<droits_reversion::Person> = "person_id";
 template <> inline constexpr std::string_view column_name<droits_reversion::Origin> = "origin_id";
 template <> inline constexpr std::string_view column_name<droits_reversion::Regime> = "regime";
+template <> inline constexpr std::string_view column_name<droits_reversion::Kind> = "kind";
 template <> inline constexpr std::string_view column_name<droits_reversion::Etat> = "etat";
 template <> inline constexpr std::string_view column_name<droits_reversion::DateEffet> = "date_effet";
 template <> inline constexpr std::string_view column_name<droits_reversion::DateDefinitive> = "date_definitive";
@@ -495,6 +500,13 @@ template <> inline constexpr std::string_view column_name<reductions_cumul::Redu
 template <> inline constexpr std::string_view column_name<reductions_cumul::ReductionComplementaire> = "reduction_complementaire";
 template <> inline constexpr std::string_view column_name<reductions_cumul::SuspensionBase> = "suspension_base";
 template <> inline constexpr std::string_view column_name<reductions_cumul::MoisSuspendus> = "mois_suspendus";
+template <> inline constexpr std::string_view column_name<droits_cumul::Person> = "person_id";
+template <> inline constexpr std::string_view column_name<droits_cumul::Year> = "year";
+template <> inline constexpr std::string_view column_name<droits_cumul::Debut> = "debut";
+template <> inline constexpr std::string_view column_name<droits_cumul::SalairePorteAuCompte> = "salaire_porte_au_compte";
+template <> inline constexpr std::string_view column_name<droits_cumul::TrimestresCotises> = "trimestres_cotises";
+template <> inline constexpr std::string_view column_name<droits_cumul::Jours> = "jours";
+template <> inline constexpr std::string_view column_name<droits_cumul::Points> = "points";
 template <> inline constexpr std::string_view column_name<alignment_log::Year> = "year";
 template <> inline constexpr std::string_view column_name<alignment_log::Event> = "event";
 template <> inline constexpr std::string_view column_name<alignment_log::Sex> = "sex";
@@ -642,6 +654,7 @@ std::string_view panel_table_name(scenario::PanelTable t) noexcept {
         case scenario::PanelTable::DroitsReversion: return "droits_reversion";
         case scenario::PanelTable::Allocations: return "allocations";
         case scenario::PanelTable::ReductionsCumul: return "reductions_cumul";
+        case scenario::PanelTable::DroitsCumul: return "droits_cumul";
     }
     return "?";
 }
@@ -659,6 +672,7 @@ TableData panel_table(const Population& pop, scenario::PanelTable t, const RunKe
         case scenario::PanelTable::DroitsReversion: return dump_table<DroitsReversionTable>(pop, keys);
         case scenario::PanelTable::Allocations: return dump_table<AllocationsTable>(pop, keys);
         case scenario::PanelTable::ReductionsCumul: return dump_table<ReductionsCumulTable>(pop, keys);
+        case scenario::PanelTable::DroitsCumul: return dump_table<DroitsCumulTable>(pop, keys);
     }
     return {};
 }

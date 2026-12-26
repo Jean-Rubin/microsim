@@ -144,6 +144,14 @@ std::string_view invariant_name(InvariantId id) noexcept {
         case InvariantId::ReductionCumulBeforeReplay: return "ReductionCumulBeforeReplay";
         case InvariantId::ReductionCumulMissing: return "ReductionCumulMissing";
         case InvariantId::ReductionCumulOutsideHistory: return "ReductionCumulOutsideHistory";
+        case InvariantId::DroitsCumulPersonRef: return "DroitsCumulPersonRef";
+        case InvariantId::DroitsCumulYearOutOfRange: return "DroitsCumulYearOutOfRange";
+        case InvariantId::DroitsCumulDuplicate: return "DroitsCumulDuplicate";
+        case InvariantId::DroitsCumulInconsistent: return "DroitsCumulInconsistent";
+        case InvariantId::DroitsCumulBeforeReplay: return "DroitsCumulBeforeReplay";
+        case InvariantId::DroitsCumulOutsideHistory: return "DroitsCumulOutsideHistory";
+        case InvariantId::NouvellePensionInconsistent: return "NouvellePensionInconsistent";
+        case InvariantId::NouvellePensionWithoutDroits: return "NouvellePensionWithoutDroits";
         case InvariantId::PensionRafpMismatch: return "PensionRafpMismatch";
         case InvariantId::DebutActiviteInconsistent: return "DebutActiviteInconsistent";
         case InvariantId::DepartAnticipeInconsistent: return "DepartAnticipeInconsistent";
@@ -270,6 +278,16 @@ ViolationEntity entity_of(InvariantId id) noexcept {
         case InvariantId::ReductionCumulBeforeReplay:
         case InvariantId::ReductionCumulOutsideHistory:
             return ViolationEntity::ReductionCumul;
+        case InvariantId::DroitsCumulPersonRef:
+        case InvariantId::DroitsCumulYearOutOfRange:
+        case InvariantId::DroitsCumulDuplicate:
+        case InvariantId::DroitsCumulInconsistent:
+        case InvariantId::DroitsCumulBeforeReplay:
+        case InvariantId::DroitsCumulOutsideHistory:
+            return ViolationEntity::DroitsCumul;
+        case InvariantId::NouvellePensionInconsistent:
+        case InvariantId::NouvellePensionWithoutDroits:
+            return ViolationEntity::Pension;
         case InvariantId::ReductionCumulMissing:
             return ViolationEntity::Person;
         case InvariantId::DroitsFpPersonRef:
@@ -308,6 +326,7 @@ static_assert(std::is_same_v<std::variant_alternative_t<10, EntityRef>, DroitsAg
 static_assert(std::is_same_v<std::variant_alternative_t<11, EntityRef>, AllocationId>);
 static_assert(std::is_same_v<std::variant_alternative_t<12, EntityRef>, DroitsFpId>);
 static_assert(std::is_same_v<std::variant_alternative_t<13, EntityRef>, ReductionCumulId>);
+static_assert(std::is_same_v<std::variant_alternative_t<14, EntityRef>, DroitsCumulId>);
 
 // --- Références : liste des contrôles et garde-fou de complétude ------------
 
@@ -337,6 +356,7 @@ using RefChecks = TypeList<RefCheck<persons::Household, InvariantId::PersonHouse
                            RefCheck<droits_fp::Person, InvariantId::DroitsFpPersonRef>,
                            RefCheck<allocations::Person, InvariantId::AllocationPersonRef>,
                            RefCheck<reductions_cumul::Person, InvariantId::ReductionCumulPersonRef>,
+                           RefCheck<droits_cumul::Person, InvariantId::DroitsCumulPersonRef>,
                            RefCheck<legislation_log::Person, InvariantId::LegislationLogPersonRef>>;
 
 template <class C, class Checks>
@@ -376,7 +396,7 @@ using Mask = std::vector<unsigned char>;  // 1 : la ligne passe à la phase B
 
 struct Masks {
     Mask persons, unions, filiations, episodes, droits_rg, droits_agirc_arrco, droits_fp, pensions, droits_reversion,
-        allocations, reductions_cumul, legislation_log;
+        allocations, reductions_cumul, droits_cumul, legislation_log;
 
     Mask& of(Persons) noexcept { return persons; }
     Mask& of(Unions) noexcept { return unions; }
@@ -389,6 +409,7 @@ struct Masks {
     Mask& of(DroitsReversion) noexcept { return droits_reversion; }
     Mask& of(Allocations) noexcept { return allocations; }
     Mask& of(ReductionsCumul) noexcept { return reductions_cumul; }
+    Mask& of(DroitsCumul) noexcept { return droits_cumul; }
     Mask& of(LegislationLog) noexcept { return legislation_log; }
 };
 
@@ -416,6 +437,7 @@ public:
         masks_.droits_reversion.assign(pop.size<DroitsReversion>(), 1);
         masks_.allocations.assign(pop.size<Allocations>(), 1);
         masks_.reductions_cumul.assign(pop.size<ReductionsCumul>(), 1);
+        masks_.droits_cumul.assign(pop.size<DroitsCumul>(), 1);
         masks_.legislation_log.assign(pop.size<LegislationLog>(), 1);
     }
 
@@ -434,6 +456,7 @@ public:
         check_droits_reversion();
         check_allocations();
         check_reductions_cumul();
+        check_droits_cumul();
         check_alignment_log();
         check_legislation_log();
         check_matching_log();
@@ -979,7 +1002,7 @@ private:
             }
             const PersonId p = person[pn];
             const Date s = start[pn];
-            const bool reversion = kind[pn] == PensionKind::Reversion;
+            const bool reversion = is_reversion(kind[pn]);
             if (s < add_years(birth_[p], reversion ? min_reversion_age(regime[pn]) : bounds_.min_liquidation_age)) {
                 report(InvariantId::PensionBeforeMinAge, pn);
             }
@@ -1032,16 +1055,14 @@ private:
                 (rafp && capital[pn] == Cents{0} && amount_at_start[pn] == Cents{0})) {
                 report(InvariantId::PensionCapitalInconsistent, pn);
             }
-            const bool avec_minimum = kind[pn] == PensionKind::DroitPropre &&
-                                      (regime[pn] == Regime::Rg || regime[pn] == Regime::Sre ||
-                                       regime[pn] == Regime::Cnracl);
+            // Minimum et durée requise : première pension d'un régime de base seulement.
+            const bool avec_minimum = kind[pn] == PensionKind::DroitPropre && is_base(regime[pn]);
             // Un montant servi négatif est déjà signalé plus haut.
             if (minimum[pn] < Cents{0} || (!avec_minimum && minimum[pn] != Cents{0}) ||
                 (minimum[pn] > Cents{0} && minimum[pn] > amount[pn])) {
                 report(InvariantId::PensionMinimumInconsistent, pn);
             }
-            const bool base_propre = !reversion && is_base(regime[pn]);
-            if (manquants[pn] < Trimestres{0} || (!base_propre && manquants[pn] != Trimestres{0})) {
+            if (manquants[pn] < Trimestres{0} || (!avec_minimum && manquants[pn] != Trimestres{0})) {
                 report(InvariantId::PensionTrimestresManquantsInconsistent, pn);
             }
             if (const std::optional<Date> f = fin[pn];
@@ -1049,6 +1070,14 @@ private:
                       (death_[p] && *f > *death_[p]) || amount[pn] != Cents{0} || base[pn] != Cents{0} ||
                       base_taux_plein[pn] != Cents{0})) {
                 report(InvariantId::PensionEndInconsistent, pn);
+            }
+            // Nouvelle pension et sa réversion : le montant de base, sans rien autour.
+            const bool complementaire = regime[pn] == Regime::AgircArrco;
+            if (is_nouvelle(kind[pn]) &&
+                ((regime[pn] != Regime::Rg && !complementaire) || surcote[pn] != Cents{0} ||
+                 amount[pn] != base[pn] || majoration[pn] != CentiPoints{0} ||
+                 (complementaire && coefficient[pn] != kUn))) {
+                report(InvariantId::NouvellePensionInconsistent, pn);
             }
         }
 
@@ -1087,15 +1116,16 @@ private:
         const auto servi = tbl.get<droits_reversion::ServiAnnee>();
 
         const auto regime = tbl.get<droits_reversion::Regime>();
+        const auto nature = tbl.get<droits_reversion::Kind>();
         const auto majoration = tbl.get<droits_reversion::MajorationAmount>();
 
-        std::vector<std::tuple<PersonId, PersonId, Regime, DroitsReversionId>> keys;
+        std::vector<std::tuple<PersonId, PersonId, Regime, PensionKind, DroitsReversionId>> keys;
         keys.reserve(tbl.size());
         for (const auto r : tbl.row_ids()) {
             if (!ok(masks_.droits_reversion, r)) {
                 continue;
             }
-            keys.emplace_back(person[r], origin[r], regime[r], r);
+            keys.emplace_back(person[r], origin[r], regime[r], nature[r], r);
             if (origin[r] == person[r] || !death_[origin[r]]) {
                 report(InvariantId::DroitsReversionOriginAlive, r);
             }
@@ -1108,13 +1138,18 @@ private:
                        (e == EtatDroitReversion::EnAttente || e == EtatDroitReversion::Revisable ||
                         definitive[r].has_value()) &&
                        (e == EtatDroitReversion::DefinitiveReduite || reduit[r] == Cents{0}) &&
-                       base_taux_plein[r] >= base[r] && majoration[r] == Cents{0};
+                       base_taux_plein[r] >= base[r] && majoration[r] == Cents{0} &&
+                       (nature[r] == PensionKind::Reversion ||
+                        // Nouvelle pension du défunt : ni décote, ni surcote, ni durée utile.
+                        (nature[r] == PensionKind::ReversionNouvelle && surcote[r] == Cents{0} &&
+                         base_taux_plein[r] == base[r] && duree[r] == Trimestres{0}));
             };
             // Autres régimes : réversion du bénéficiaire, sans rien à réviser.
             const auto public_ok = [&] {
                 const bool servie_ou_suspendue =
                     e == EtatDroitReversion::DefinitiveEntiere || e == EtatDroitReversion::Suspendue;
-                return (servie_ou_suspendue || e == EtatDroitReversion::EnAttente || e == EtatDroitReversion::Eteinte) &&
+                return nature[r] == PensionKind::Reversion &&
+                       (servie_ou_suspendue || e == EtatDroitReversion::EnAttente || e == EtatDroitReversion::Eteinte) &&
                        ouvert == servie_ou_suspendue && definitive[r] == effet[r] &&
                        (ouvert || (base[r] == Cents{0} && majoration[r] == Cents{0})) &&
                        (is_public_base(regime[r]) || majoration[r] == Cents{0}) && surcote[r] == Cents{0} &&
@@ -1139,10 +1174,12 @@ private:
             }
         }
         std::ranges::sort(keys);
-        const auto droit = [](const auto& k) { return std::tuple{std::get<0>(k), std::get<1>(k), std::get<2>(k)}; };
+        const auto droit = [](const auto& k) {
+            return std::tuple{std::get<0>(k), std::get<1>(k), std::get<2>(k), std::get<3>(k)};
+        };
         for (std::size_t i = 1; i < keys.size(); ++i) {
             if (droit(keys[i]) == droit(keys[i - 1])) {
-                report(InvariantId::DroitsReversionDuplicate, std::get<3>(keys[i]));
+                report(InvariantId::DroitsReversionDuplicate, std::get<4>(keys[i]));
             }
         }
     }
@@ -1231,6 +1268,44 @@ private:
                 if (group[k].first == group[k - 1].first) {
                     report(InvariantId::ReductionCumulDuplicate, group[k].second);
                 }
+            }
+        }
+    }
+
+    // --- Droits acquis en cumul intégral ----------------------------------------
+
+    void check_droits_cumul() {
+        const auto& tbl = pop_.table<DroitsCumul>();
+        const auto person = tbl.get<droits_cumul::Person>();
+        const auto annee = tbl.get<droits_cumul::Year>();
+        const auto debut = tbl.get<droits_cumul::Debut>();
+        const auto salaire = tbl.get<droits_cumul::SalairePorteAuCompte>();
+        const auto trimestres = tbl.get<droits_cumul::TrimestresCotises>();
+        const auto jours = tbl.get<droits_cumul::Jours>();
+        const auto points = tbl.get<droits_cumul::Points>();
+        std::vector<std::tuple<PersonId, Year, DroitsCumulId>> keys;
+        for (const auto r : tbl.row_ids()) {
+            if (!ok(masks_.droits_cumul, r)) {
+                continue;
+            }
+            const PersonId p = person[r];
+            const std::optional<Date>& depart = departure_[p.value()];
+            if (!depart || annee[r] < year_of(*depart) || annee[r] >= pop_.first_unsimulated_year() ||
+                (death_[p] && annee[r] > year_of(*death_[p]))) {
+                report(InvariantId::DroitsCumulYearOutOfRange, r);
+            }
+            if (year_of(debut[r]) != annee[r] || (depart && debut[r] < *depart) ||
+                (death_[p] && debut[r] >= *death_[p]) || salaire[r] < Cents{0} || trimestres[r] < Trimestres{0} ||
+                trimestres[r] > Trimestres{4} || jours[r] < Jours{0} || jours[r] > Jours{360} ||
+                points[r] < CentiPoints{0}) {
+                report(InvariantId::DroitsCumulInconsistent, r);
+            }
+            keys.emplace_back(p, annee[r], r);
+        }
+        std::ranges::sort(keys);
+        for (std::size_t k = 1; k < keys.size(); ++k) {
+            if (std::get<0>(keys[k]) == std::get<0>(keys[k - 1]) && std::get<1>(keys[k]) == std::get<1>(keys[k - 1])) {
+                report(InvariantId::DroitsCumulDuplicate, std::get<2>(keys[k]));
             }
         }
     }
@@ -1494,7 +1569,7 @@ std::vector<Violation> validate_droits(const Population& pop) {
     };
     /// Réversion d'un régime qui tient ses droits dans DroitsReversion : tous, sauf l'Agirc-Arrco.
     const auto reversion_avec_droit = [&](PensionId r) {
-        return pn_regime[r] != Regime::AgircArrco && pn_kind[r] == PensionKind::Reversion;
+        return pn_regime[r] != Regime::AgircArrco && is_reversion(pn_kind[r]);
     };
     for (const EpisodeId ep : eps.row_ids()) {
         if (ep_state[ep] != EpisodeState::Retirement || !valid(ep_person[ep]) ||
@@ -1576,12 +1651,13 @@ std::vector<Violation> validate_droits(const Population& pop) {
         }
     }
 
-    // 3. Droit à réversion ouvert <=> pension de réversion, du même régime et à la même date ;
+    // 3. Droit à réversion ouvert <=> pension de réversion, de mêmes régime et type, à la même date ;
     // un mariage entre le bénéficiaire et le défunt.
     const auto& rv = pop.table<DroitsReversion>();
     const auto rv_person = rv.get<droits_reversion::Person>();
     const auto rv_origin = rv.get<droits_reversion::Origin>();
     const auto rv_regime = rv.get<droits_reversion::Regime>();
+    const auto rv_kind = rv.get<droits_reversion::Kind>();
     const auto rv_effet = rv.get<droits_reversion::DateEffet>();
     const auto by_person_rv = group_by<droits_reversion::Person>(rv, n);
     const auto pn_origin = pn.get<pensions::Origin>();
@@ -1592,7 +1668,8 @@ std::vector<Violation> validate_droits(const Population& pop) {
             continue;
         }
         if (std::ranges::none_of(by_person_rv[pn_person[r]], [&](DroitsReversionId d) {
-                return rv_origin[d] == pn_origin[r] && rv_regime[d] == pn_regime[r] && rv_effet[d] == pn_start[r];
+                return rv_origin[d] == pn_origin[r] && rv_regime[d] == pn_regime[r] && rv_kind[d] == pn_kind[r] &&
+                       rv_effet[d] == pn_start[r];
             })) {
             out.push_back(Violation{InvariantId::ReversionWithoutDroit, r});
         }
@@ -1604,7 +1681,7 @@ std::vector<Violation> validate_droits(const Population& pop) {
         });
     };
     for (const PensionId r : pn.row_ids()) {
-        if (pn_regime[r] == Regime::AgircArrco && pn_kind[r] == PensionKind::Reversion && valid(pn_person[r]) &&
+        if (pn_regime[r] == Regime::AgircArrco && is_reversion(pn_kind[r]) && valid(pn_person[r]) &&
             !maries(pn_person[r], pn_origin[r])) {
             out.push_back(Violation{InvariantId::ReversionAgircArrcoWithoutMarriage, r});
         }
@@ -1616,7 +1693,7 @@ std::vector<Violation> validate_droits(const Population& pop) {
         }
         if (rv_effet[d] && std::ranges::none_of(by_person_pn[p], [&](PensionId r) {
                 return reversion_avec_droit(r) && pn_origin[r] == rv_origin[d] && pn_regime[r] == rv_regime[d] &&
-                       pn_start[r] == *rv_effet[d];
+                       pn_kind[r] == rv_kind[d] && pn_start[r] == *rv_effet[d];
             })) {
             out.push_back(Violation{InvariantId::DroitsReversionWithoutPension, d});
         }
@@ -1712,6 +1789,42 @@ std::vector<Violation> validate_droits(const Population& pop) {
             }
         }
     }
+
+    // 5. Droits en cumul intégral : ceux d'un seul emploi privé d'après le départ, donc des années
+    // qui se suivent, à partir du 1er janvier après la première. Nouvelle pension : elle suit ces
+    // droits, et compte tous leurs points à l'Agirc-Arrco.
+    const auto dc_year = pop.get<droits_cumul::Year>();
+    const auto dc_debut = pop.get<droits_cumul::Debut>();
+    const auto dc_points = pop.get<droits_cumul::Points>();
+    const auto by_person_dc = group_by<droits_cumul::Person>(pop.table<DroitsCumul>(), n);
+    for (const PersonId p : pop.table<Persons>().row_ids()) {
+        const std::span<const DroitsCumulId> droits = by_person_dc[p];
+        for (std::size_t k = 0; k < droits.size(); ++k) {
+            const Date debut = dc_debut[droits[k]];
+            const bool en_emploi = std::ranges::any_of(by_person_ep[p], [&](EpisodeId ep) {
+                return ep_state[ep] == EpisodeState::EmploymentPrivate && depart[p] && ep_start[ep] >= *depart[p] &&
+                       ep_start[ep] <= debut && (!ep_end[ep] || *ep_end[ep] > debut);
+            });
+            const bool suite = k == 0 || (dc_year[droits[k]] == dc_year[droits[k - 1]] + std::chrono::years{1} &&
+                                          debut == first_day_of(dc_year[droits[k]]));
+            if (!en_emploi || !suite) {
+                out.push_back(Violation{InvariantId::DroitsCumulOutsideHistory, droits[k]});
+            }
+        }
+        for (const PensionId r : by_person_pn[p]) {
+            if (pn_kind[r] != PensionKind::NouvellePension) {
+                continue;
+            }
+            CentiPoints points{0};
+            for (const DroitsCumulId d : droits) {
+                points += dc_points[d];
+            }
+            if (droits.empty() || pn_start[r] <= dc_debut[droits.back()] ||
+                (pn_regime[r] == Regime::AgircArrco && pn_points[r] != points)) {
+                out.push_back(Violation{InvariantId::NouvellePensionWithoutDroits, r});
+            }
+        }
+    }
     std::ranges::sort(out);
     out.erase(std::ranges::unique(out).begin(), out.end());
     return out;
@@ -1742,6 +1855,9 @@ std::vector<Violation> validate(const PopulationBeforeReplay& before, const Vali
     }
     for (const auto r : pop.table<ReductionsCumul>().row_ids()) {
         out.push_back(Violation{InvariantId::ReductionCumulBeforeReplay, r});
+    }
+    for (const auto r : pop.table<DroitsCumul>().row_ids()) {
+        out.push_back(Violation{InvariantId::DroitsCumulBeforeReplay, r});
     }
     std::ranges::sort(out);
     return out;

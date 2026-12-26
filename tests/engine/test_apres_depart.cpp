@@ -81,14 +81,16 @@ void simuler(Population& pop, const Scheduler<S, Population, Modules>& scheduler
 }
 
 /// Ce que la personne ne doit qu'à sa propre carrière : tout, sauf ses épisodes, sauf la
-/// réversion et l'ASPA, dont les ressources comptent le salaire d'un retraité, et sauf la réduction
-/// de ses pensions, qui ne change pas leur montant dû.
+/// réversion et l'ASPA, dont les ressources comptent le salaire d'un retraité, sauf la réduction de
+/// ses pensions, qui ne change pas leur montant dû, et sauf ce que donne un cumul intégral, tenu à
+/// part : ses droits et sa nouvelle pension.
 PersonRecord droits_propres(PersonRecord r) {
     r.episodes.clear();
     r.droits_reversion.clear();
     r.allocations.clear();
     r.reductions_cumul.clear();
-    std::erase_if(r.pensions, [](const auto& x) { return std::get<1>(x) == PensionKind::Reversion; });
+    r.droits_cumul.clear();
+    std::erase_if(r.pensions, [](const auto& x) { return std::get<1>(x) != PensionKind::DroitPropre; });
     return r;
 }
 
@@ -338,7 +340,8 @@ TEST_CASE("après le départ : l'emploi de retraité d'un défunt ne change aucu
     const Population sans = rejouer(avant);
     const Population avec = rejouer(std::move(greffee));
     controler(avec);
-    // Tout est identique, épisodes et réductions à part : aucun vivant n'a d'emploi de retraité.
+    // Tout est identique, épisodes et réductions à part : aucun vivant n'a d'emploi de retraité, et
+    // le cumul intégral n'ouvre aucun droit avant 2023.
     auto a = person_records(sans);
     auto b = person_records(avec);
     REQUIRE(a.size() == b.size());

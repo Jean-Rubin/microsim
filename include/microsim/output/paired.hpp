@@ -104,9 +104,10 @@ struct Servi {
     friend bool operator==(const Servi&, const Servi&) = default;
 };
 
-/// Champ de Servi où va une pension : un par régime et par type.
+/// Champ de Servi où va une pension : un par régime, droit propre ou réversion. Une nouvelle
+/// pension (cumul intégral) s'ajoute à la première.
 [[nodiscard]] constexpr Cents Servi::* cumul_de(Regime regime, PensionKind kind) noexcept {
-    const bool propre = kind == PensionKind::DroitPropre;
+    const bool propre = !is_reversion(kind);
     switch (regime) {
         case Regime::Rg: return propre ? &Servi::pension : &Servi::reversion;
         case Regime::AgircArrco: return propre ? &Servi::aa_pension : &Servi::aa_reversion;

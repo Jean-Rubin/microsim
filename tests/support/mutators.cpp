@@ -157,6 +157,9 @@ Graft graft(Population& pop) {
     add_episode(pop, cumulant, ago(1), std::nullopt, EpisodeState::Retirement, Cents{0});
     add_reduction_cumul(pop, cumulant, y - years{2}, Cents{1'200'000}, Cents{200'000}, Cents{50'000});
     add_reduction_cumul(pop, cumulant, y - years{1}, Cents{900'000}, Cents{300'000}, Cents{0}, RegleCumul::Anciennes);
+    // Droits acquis en cumul intégral pendant ce même emploi.
+    add_droits_cumul(pop, cumulant, plus_days(ago(2), 90), Cents{900'000}, Trimestres{3}, Jours{270}, CentiPoints{4'000});
+    add_droits_cumul(pop, cumulant, ago(1), Cents{100'000}, Trimestres{0}, Jours{20}, CentiPoints{500});
 
     // Journal d'alignement : deux bandes contiguës de l'année précédente.
     add_alignment_log(pop, y - years{1}, DemographicEvent::Death, Sex::Male, 60, 64, Count{12}, 0.9);
@@ -201,6 +204,7 @@ std::vector<PersonId> unlinked_persons(const Population& pop, bool alive_only) {
     for (const PersonId p : pop.get<droits_reversion::Origin>()) mark(p);
     for (const PersonId p : pop.get<allocations::Person>()) mark(p);
     for (const PersonId p : pop.get<reductions_cumul::Person>()) mark(p);
+    for (const PersonId p : pop.get<droits_cumul::Person>()) mark(p);
     for (const PersonId p : pop.get<legislation_log::Person>()) mark(p);
     std::vector<PersonId> out;
     for (const PersonId p : pop.table<Persons>().row_ids()) {
@@ -1056,7 +1060,7 @@ Mutation droits_reversion_origin_alive(Population pop, const Graft& g) {
 Mutation droits_reversion_inconsistent(Population pop) {
     const DroitsReversionId r = choose(rows_of<DroitsReversion>(pop));
     const bool open = pop.get<droits_reversion::DateEffet>()[r].has_value();
-    switch (draw(0, 9)) {
+    switch (draw(0, 11)) {
         case 0:
             pop.get_mut<droits_reversion::Etat>()[r] =
                 open ? EtatDroitReversion::EnAttente : EtatDroitReversion::Revisable;
@@ -1070,6 +1074,8 @@ Mutation droits_reversion_inconsistent(Population pop) {
         case 6: pop.get_mut<droits_reversion::MajorationAmount>()[r] = Cents{draw(1, 100'000)}; break;
         case 7: pop.get_mut<droits_reversion::Regime>()[r] = Regime::AgircArrco; break;
         case 8: pop.get_mut<droits_reversion::Regime>()[r] = Regime::Cnracl; break;  // avec une durée du défunt
+        case 9: pop.get_mut<droits_reversion::Kind>()[r] = PensionKind::DroitPropre; break;
+        case 10: pop.get_mut<droits_reversion::Kind>()[r] = PensionKind::ReversionNouvelle; break;  // de même
         default: pop.get_mut<droits_reversion::DureeAssurance>()[r] = Trimestres{-1}; break;
     }
     return {std::move(pop), r};
@@ -1163,6 +1169,64 @@ Mutation reduction_cumul_inconsistent(Population pop) {
             pop.get_mut<reductions_cumul::ReductionBase>()[b] = pop.get<reductions_cumul::Revenu>()[b] + Cents{draw(1, 100)};
             return {std::move(pop), b};
     }
+}
+
+// --- Droits en cumul intégral et nouvelle pension -----------------------------------
+
+/// Année non encore simulée ; le premier jour suit.
+Mutation droits_cumul_year_out_of_range(Population pop) {
+    const DroitsCumulId r = choose(rows_of<DroitsCumul>(pop));
+    const Year y = pop.first_unsimulated_year() + years{draw(0, 3)};
+    pop.get_mut<droits_cumul::Year>()[r] = y;
+    pop.get_mut<droits_cumul::Debut>()[r] = first_day_of(y);
+    return {std::move(pop), r};
+}
+
+Mutation droits_cumul_duplicate(Population pop) {
+    const DroitsCumulId r = choose(rows_of<DroitsCumul>(pop));
+    const DroitsCumulId copie = add_droits_cumul(pop, pop.get<droits_cumul::Person>()[r], pop.get<droits_cumul::Debut>()[r],
+                                                 Cents{100'000}, Trimestres{1}, Jours{90}, CentiPoints{100});
+    return {std::move(pop), copie};
+}
+
+/// Une seule incohérence, tirée parmi celles que l'invariant énumère.
+Mutation droits_cumul_inconsistent(Population pop) {
+    const DroitsCumulId r = choose(rows_of<DroitsCumul>(pop));
+    switch (draw(0, 5)) {
+        case 0: pop.get_mut<droits_cumul::Debut>()[r] = first_day_of(pop.get<droits_cumul::Year>()[r] + years{1}); break;
+        case 1: pop.get_mut<droits_cumul::Debut>()[r] = plus_days(first_day_of(pop.get<droits_cumul::Year>()[r]), -1); break;
+        case 2: pop.get_mut<droits_cumul::SalairePorteAuCompte>()[r] = Cents{-draw(1, 100'000)}; break;
+        case 3: pop.get_mut<droits_cumul::TrimestresCotises>()[r] = Trimestres{static_cast<int>(coin() ? -draw(1, 4) : draw(5, 8))}; break;
+        case 4: pop.get_mut<droits_cumul::Jours>()[r] = Jours{static_cast<int>(coin() ? -draw(1, 30) : draw(361, 366))}; break;
+        default: pop.get_mut<droits_cumul::Points>()[r] = CentiPoints{-draw(1, 100'000)}; break;
+    }
+    return {std::move(pop), r};
+}
+
+/// Nouvelle pension d'un bénéficiaire de droits, faussée d'une seule façon.
+Mutation nouvelle_pension_inconsistent(Population pop) {
+    const DroitsCumulId d = rows_of<DroitsCumul>(pop).back();
+    const PersonId p = pop.get<droits_cumul::Person>()[d];
+    const bool complementaire = coin();
+    const PensionId r = add_nouvelle_pension(pop, p, pop.as_of(), Cents{5'000}, CentiPoints{complementaire ? 4'500 : 0});
+    switch (draw(0, 2)) {
+        case 0: pop.get_mut<pensions::MonthlyAmount>()[r] += Cents{draw(1, 1'000)}; break;
+        case 1:
+            if (complementaire) {
+                pop.get_mut<pensions::Coefficient>()[r] = Taux{90'000};
+            } else {
+                pop.get_mut<pensions::SurcoteAmount>()[r] = Cents{draw(1, 1'000)};
+            }
+            break;
+        default:
+            if (complementaire) {
+                pop.get_mut<pensions::PointsMajoration>()[r] = CentiPoints{draw(1, 1'000)};
+            } else {
+                pop.get_mut<pensions::Regime>()[r] = Regime::Cnracl;
+            }
+            break;
+    }
+    return {std::move(pop), r};
 }
 
 // --- Journal d'alignement -------------------------------------------------------
@@ -1461,6 +1525,11 @@ Mutation mutate(InvariantId id, Population pop) {
         case InvariantId::ReductionCumulYearOutOfRange: return reduction_cumul_year_out_of_range(std::move(pop));
         case InvariantId::ReductionCumulDuplicate: return reduction_cumul_duplicate(std::move(pop));
         case InvariantId::ReductionCumulInconsistent: return reduction_cumul_inconsistent(std::move(pop));
+        case InvariantId::DroitsCumulPersonRef: return break_reference<droits_cumul::Person>(std::move(pop));
+        case InvariantId::DroitsCumulYearOutOfRange: return droits_cumul_year_out_of_range(std::move(pop));
+        case InvariantId::DroitsCumulDuplicate: return droits_cumul_duplicate(std::move(pop));
+        case InvariantId::DroitsCumulInconsistent: return droits_cumul_inconsistent(std::move(pop));
+        case InvariantId::NouvellePensionInconsistent: return nouvelle_pension_inconsistent(std::move(pop));
         case InvariantId::AllocationPersonRef: return break_reference<allocations::Person>(std::move(pop));
         case InvariantId::AllocationInconsistent: return allocation_inconsistent(std::move(pop));
         case InvariantId::AllocationOverlap: return allocation_overlap(std::move(pop));
@@ -1477,6 +1546,7 @@ Mutation mutate(InvariantId id, Population pop) {
         case InvariantId::AllocationBeforeReplay:
         case InvariantId::DroitsFpBeforeReplay:
         case InvariantId::ReductionCumulBeforeReplay:
+        case InvariantId::DroitsCumulBeforeReplay:
             RC_FAIL("invariant d'avant rejeu : pas de mutateur sur Population");
         // Cohérence épisodes ↔ droits : contrôlée par validate_droits, testée
         // directement dans tests/population/test_validate_droits.cpp (la greffe et
@@ -1499,6 +1569,8 @@ Mutation mutate(InvariantId id, Population pop) {
         case InvariantId::ReversionPubliqueNonSuspendue:
         case InvariantId::ReductionCumulMissing:
         case InvariantId::ReductionCumulOutsideHistory:
+        case InvariantId::DroitsCumulOutsideHistory:
+        case InvariantId::NouvellePensionWithoutDroits:
         case InvariantId::PensionAgircArrcoMissing:
         case InvariantId::PensionAgircArrcoWithoutDroits:
         case InvariantId::ReversionAgircArrcoWithoutMarriage:

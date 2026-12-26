@@ -147,7 +147,7 @@ PersonRecord own_record(PersonRecord r) {
     std::get<10>(r.person) = std::nullopt;
     r.allocations.clear();
     r.droits_reversion.clear();
-    std::erase_if(r.pensions, [](const auto& x) { return std::get<1>(x) == PensionKind::Reversion; });
+    std::erase_if(r.pensions, [](const auto& x) { return is_reversion(std::get<1>(x)); });
     return r;
 }
 
@@ -215,7 +215,7 @@ Date premiere_reversion_changee(const PersonRecord& a, const PersonRecord& b) {
     Date d = Date::max();
     for (const auto& [r, s] : {std::pair{&a, &b}, std::pair{&b, &a}}) {
         for (const auto& x : r->pensions) {
-            if (std::get<1>(x) == PensionKind::Reversion && std::ranges::find(s->pensions, x) == s->pensions.end()) {
+            if (is_reversion(std::get<1>(x)) && std::ranges::find(s->pensions, x) == s->pensions.end()) {
                 d = std::min(d, std::get<3>(x));
             }
         }
@@ -305,9 +305,10 @@ bool check_polypensioned(const PairedPerson& x, const PensionPublique& publique,
 /// Une réversion s'ouvre plus tard dans `b` que dans `a`, ou ne s'y ouvre pas.
 bool reversion_retardee(const PersonRecord& a, const PersonRecord& b) {
     return std::ranges::any_of(a.droits_reversion, [&](const auto& x) {
-        return std::get<3>(x) && std::ranges::any_of(b.droits_reversion, [&](const auto& y) {
+        return std::get<4>(x) && std::ranges::any_of(b.droits_reversion, [&](const auto& y) {
                    return std::get<0>(y) == std::get<0>(x) && std::get<1>(y) == std::get<1>(x) &&
-                          std::get<3>(y).value_or(Date::max()) > *std::get<3>(x);
+                          std::get<2>(y) == std::get<2>(x) &&
+                          std::get<4>(y).value_or(Date::max()) > *std::get<4>(x);
                });
     });
 }
@@ -1368,6 +1369,22 @@ TEST_CASE("écarts appariés : un départ décalé de 12 mois, construit à la m
                   m.get_mut<pensions::TrimestresManquants>()[PensionId{0}] += Trimestres{1};
               }) == attendue);
     }
+    // Droits en cumul intégral seuls différents : premier jour qui compte dans l'année.
+    add_droits_cumul(fp_ref, p, ymd(2029, 7, 1), Cents{800'000}, Trimestres{2}, Jours{180}, CentiPoints{4'000});
+    const DroitsCumulId dc = add_droits_cumul(fp_ref, p, ymd(2030, 1, 1), Cents{800'000}, Trimestres{4}, Jours{360},
+                                              CentiPoints{4'000});
+    CHECK(divergence([&](Population& m) { m.get_mut<droits_cumul::SalairePorteAuCompte>()[dc] += Cents{1}; }) ==
+          ymd(2030, 1, 1));
+    CHECK(divergence([&](Population& m) { m.get_mut<droits_cumul::TrimestresCotises>()[dc] -= Trimestres{1}; }) ==
+          ymd(2030, 1, 1));
+    CHECK(divergence([&](Population& m) { m.get_mut<droits_cumul::Jours>()[dc] -= Jours{1}; }) == ymd(2030, 1, 1));
+    CHECK(divergence([&](Population& m) { m.get_mut<droits_cumul::Points>()[dc] += CentiPoints{1}; }) ==
+          ymd(2030, 1, 1));
+    CHECK(divergence([&](Population& m) { m.get_mut<droits_cumul::Debut>()[DroitsCumulId{0}] = ymd(2029, 5, 1); }) ==
+          ymd(2029, 5, 1));
+    CHECK(divergence([&](Population& m) {
+              add_droits_cumul(m, p, ymd(2031, 1, 1), Cents{1}, Trimestres{0}, Jours{1}, CentiPoints{0});
+          }) == ymd(2031, 1, 1));
     CHECK(divergence([&](Population& m) { add_droits_fp(m, p, 2028y, Cents{1}, Jours{1}); }) == ymd(2028, 1, 1));
     CHECK(divergence([&](Population& m) {
               m.get_mut<persons::Versant>()[p] = VersantFp::TerritorialHospitalier;

@@ -132,6 +132,28 @@ enum class PensionKind : std::uint8_t {
     ReversionNouvelle = 5,  // réversion d'une NouvellePension, à côté de celle de la première pension
 };
 
+/// Pension de droit dérivé, servie à l'ayant droit d'un défunt.
+[[nodiscard]] constexpr bool is_reversion(PensionKind k) noexcept {
+    switch (k) {
+        case PensionKind::Reversion:
+        case PensionKind::ReversionNouvelle: return true;
+        case PensionKind::DroitPropre:
+        case PensionKind::NouvellePension: return false;
+    }
+    std::unreachable();
+}
+
+/// Droits acquis en cumul intégral, après une première pension, et leur réversion.
+[[nodiscard]] constexpr bool is_nouvelle(PensionKind k) noexcept {
+    switch (k) {
+        case PensionKind::NouvellePension:
+        case PensionKind::ReversionNouvelle: return true;
+        case PensionKind::DroitPropre:
+        case PensionKind::Reversion: return false;
+    }
+    std::unreachable();
+}
+
 /// État d'un droit à réversion (table DroitsReversion). « Définitif » : la réversion
 /// n'est plus révisable selon les ressources (R. 353-1-1 CSS).
 enum class EtatDroitReversion : std::uint8_t {

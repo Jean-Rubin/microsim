@@ -229,7 +229,7 @@ TEST_CASE("validate avant rejeu : toute ligne de droits ou de pension est une vi
     REQUIRE(got == expected);
 }
 
-TEST_CASE("validate avant rejeu : une réduction de cumul est une violation", "[fast][population]") {
+TEST_CASE("validate avant rejeu : une réduction de cumul, ou des droits en cumul intégral, sont des violations", "[fast][population]") {
     Population pop = generate(kSeed, small_params(50)).into_population_for_replay();
     PersonId p{};
     for (const PersonId q : pop.table<Persons>().row_ids()) {
@@ -242,9 +242,12 @@ TEST_CASE("validate avant rejeu : une réduction de cumul est une violation", "[
     REQUIRE(p.is_valid());
     const ReductionCumulId r =
         add_reduction_cumul(pop, p, pop.first_unsimulated_year() - years{1}, Cents{100'000}, Cents{10'000});
+    const DroitsCumulId d = add_droits_cumul(pop, p, first_day_of(pop.first_unsimulated_year() - years{1}),
+                                             Cents{100'000}, Trimestres{0}, Jours{30}, CentiPoints{0});
     REQUIRE(validate(pop).empty());
     CHECK(validate(PopulationBeforeReplay{std::move(pop)}) ==
-          std::vector<Violation>{{InvariantId::ReductionCumulBeforeReplay, r}});
+          std::vector<Violation>{{InvariantId::ReductionCumulBeforeReplay, r},
+                                 {InvariantId::DroitsCumulBeforeReplay, d}});
 }
 
 // --- Propriétés -----------------------------------------------------------------

@@ -42,6 +42,7 @@ struct Pensions { using row_id = PensionId; };
 struct DroitsReversion { using row_id = DroitsReversionId; };
 struct Allocations { using row_id = AllocationId; };
 struct ReductionsCumul { using row_id = ReductionCumulId; };
+struct DroitsCumul { using row_id = DroitsCumulId; };
 struct AlignmentLog { using row_id = AlignmentLogId; };
 struct LegislationLog { using row_id = LegislationLogId; };
 struct MatchingLog { using row_id = MatchingLogId; };
@@ -172,6 +173,11 @@ struct PointsRafp : Column<DroitsFp, CentiPoints>, WriteOnce {};
 }  // namespace droits_fp
 
 // Pensions : une ligne par (personne, régime, type, assuré d'origine).
+//
+// Nouvelle pension d'un retraité en cumul intégral, et sa réversion (J4 bis, tâche 7) : régime
+// général et Agirc-Arrco seulement. Ni surcote, ni majoration, ni minimum, ni trimestre manquant :
+// MonthlyAmount = BaseAmount = BaseAmountTauxPlein, et un coefficient de 1 à l'Agirc-Arrco. Elle
+// n'est jamais une première pension : qui cherche celle-ci demande PensionKind::DroitPropre.
 namespace pensions {
 struct Person : Column<Pensions, PersonId>, WriteOnce {};
 struct Regime : Column<Pensions, microsim::Regime>, WriteOnce {};
@@ -230,18 +236,21 @@ struct TrimestresManquants : Column<Pensions, Trimestres>, WriteOnce {};
 struct End : Column<Pensions, std::optional<Date>> {};
 }  // namespace pensions
 
-// Droits à réversion (J2, tâche 9) : une ligne par (bénéficiaire, défunt, régime) dès le décès
-// d'un assuré qui a été marié au bénéficiaire. Régime général : EnAttente à DefinitiveReduite,
+// Droits à réversion (J2, tâche 9) : une ligne par (bénéficiaire, défunt, régime, type) dès le décès
+// d'un assuré qui a été marié au bénéficiaire. Deux types au régime général : la réversion de la
+// première pension, et celle de la nouvelle pension d'un assuré qui a eu des droits en cumul
+// intégral (J4 bis, tâche 7), aux montants de cette seule pension. Régime général : EnAttente à DefinitiveReduite,
 // ou Eteinte. Régimes publics et RAFP (J4, tâche 9 ; legislation/reversion_publique.hpp) :
 // EnAttente, DefinitiveEntiere, Suspendue ou Eteinte. L'Agirc-Arrco n'a pas de ligne : tout s'y
 // déduit de faits datés. La ligne existe avant l'ouverture du
 // droit (EnAttente) et garde ce qu'il faut pour le calculer chaque année. La pension
-// servie est la ligne Pensions de même (Person, Origin, Regime), créée à l'ouverture. La part
+// servie est la ligne Pensions de même (Person, Origin, Regime, Kind), créée à l'ouverture. La part
 // du bénéficiaire ne s'y trouve pas : elle se déduit des mariages (Unions).
 namespace droits_reversion {
 struct Person : Column<DroitsReversion, PersonId>, WriteOnce {};  // bénéficiaire
 struct Origin : Column<DroitsReversion, PersonId>, WriteOnce {};  // défunt
 struct Regime : Column<DroitsReversion, microsim::Regime>, WriteOnce {};  // jamais AgircArrco
+struct Kind : Column<DroitsReversion, PensionKind>, WriteOnce {};  // Reversion, ou ReversionNouvelle (régime général)
 struct Etat : Column<DroitsReversion, EtatDroitReversion> {};
 struct DateEffet : Column<DroitsReversion, std::optional<Date>> {};  // absente : pas ouvert
 // Date à partir de laquelle la réversion n'est plus révisable, si elle est connue.
@@ -312,6 +321,22 @@ struct SuspensionBase : Column<ReductionsCumul, Cents>, WriteOnce {};
 struct MoisSuspendus : Column<ReductionsCumul, MoisCivils>, WriteOnce {};
 }  // namespace reductions_cumul
 
+// Droits acquis en cumul intégral (J4 bis, tâche 7, legislation/nouvelle_pension.hpp) : une ligne
+// par personne et par année où son premier emploi de cumul intégral a au moins un jour qui compte,
+// même si aucun trimestre n'en sort. Table à part : la première pension, son salaire de base, sa
+// réversion et leur audit ne la lisent jamais (L. 161-22-1 CSS). Seule la nouvelle pension la lit.
+namespace droits_cumul {
+struct Person : Column<DroitsCumul, PersonId>, WriteOnce {};
+struct Year : Column<DroitsCumul, microsim::Year>, WriteOnce {};
+// Premier jour de l'année qui compte : 1er janvier, début de l'emploi, ou ouverture du cumul intégral.
+struct Debut : Column<DroitsCumul, Date>, WriteOnce {};
+struct SalairePorteAuCompte : Column<DroitsCumul, Cents>, WriteOnce {};
+struct TrimestresCotises : Column<DroitsCumul, Trimestres>, WriteOnce {};  // selon le salaire, 0 à 4 (R. 351-9)
+// Durée portée au compte, en trentièmes de mois : 360 pour une année entière (R. 351-29, III).
+struct Jours : Column<DroitsCumul, microsim::Jours>, WriteOnce {};
+struct Points : Column<DroitsCumul, CentiPoints>, WriteOnce {};  // Agirc-Arrco, tranche 1 seule
+}  // namespace droits_cumul
+
 // Journal des échecs législatifs (tâche 9) : une ligne par (année, personne,
 // appel) en échec. Diagnostic : toute ligne arrête la simulation
 // (engine/simulate.hpp). Aucun module ne le lit.
@@ -364,7 +389,7 @@ using PensionsTable = Table<Pensions, pensions::Person, pensions::Regime, pensio
                             pensions::TrimestresManquants, pensions::End>;
 using DroitsReversionTable =
     Table<DroitsReversion, droits_reversion::Person, droits_reversion::Origin, droits_reversion::Regime,
-          droits_reversion::Etat,
+          droits_reversion::Kind, droits_reversion::Etat,
           droits_reversion::DateEffet, droits_reversion::DateDefinitive, droits_reversion::EnfantsEus,
           droits_reversion::DureeAssurance, droits_reversion::BaseAmount, droits_reversion::SurcoteAmount,
           droits_reversion::BaseAmountTauxPlein, droits_reversion::MontantReduit, droits_reversion::ServiAnnee,
@@ -377,6 +402,11 @@ using ReductionsCumulTable =
     Table<ReductionsCumul, reductions_cumul::Person, reductions_cumul::Year, reductions_cumul::Regle,
           reductions_cumul::Revenu, reductions_cumul::ReductionBase, reductions_cumul::ReductionComplementaire,
           reductions_cumul::SuspensionBase, reductions_cumul::MoisSuspendus>;
+
+using DroitsCumulTable =
+    Table<DroitsCumul, droits_cumul::Person, droits_cumul::Year, droits_cumul::Debut,
+          droits_cumul::SalairePorteAuCompte, droits_cumul::TrimestresCotises, droits_cumul::Jours,
+          droits_cumul::Points>;
 
 using AlignmentLogTable =
     Table<AlignmentLog, alignment_log::Year, alignment_log::Event, alignment_log::Sex, alignment_log::AgeMin,
@@ -393,13 +423,13 @@ using MatchingLogTable =
 /// Tables d'état de la population (SPEC.md § 4.1), dans un ordre figé.
 using StateTables = TypeList<PersonsTable, HouseholdsTable, UnionsTable, FiliationsTable,
                              EpisodesTable, DroitsRgTable, DroitsAgircArrcoTable, DroitsFpTable, PensionsTable,
-                             DroitsReversionTable, AllocationsTable, ReductionsCumulTable>;
+                             DroitsReversionTable, AllocationsTable, ReductionsCumulTable, DroitsCumulTable>;
 
 /// Toutes les tables de la population : l'état, puis les journaux de diagnostic.
 using AllTables = TypeList<PersonsTable, HouseholdsTable, UnionsTable, FiliationsTable,
                            EpisodesTable, DroitsRgTable, DroitsAgircArrcoTable, DroitsFpTable, PensionsTable,
-                           DroitsReversionTable, AllocationsTable, ReductionsCumulTable, AlignmentLogTable,
-                           LegislationLogTable, MatchingLogTable>;
+                           DroitsReversionTable, AllocationsTable, ReductionsCumulTable, DroitsCumulTable,
+                           AlignmentLogTable, LegislationLogTable, MatchingLogTable>;
 
 namespace detail {
 
