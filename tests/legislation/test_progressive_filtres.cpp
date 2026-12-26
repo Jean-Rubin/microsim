@@ -1,6 +1,6 @@
 // Retraite progressive (J4 bis, tâche 8) : ses lignes de pension ne sont jamais prises pour une
-// première pension définitive. La simulation n'en ouvre encore aucune : elles sont ajoutées à la main,
-// et tout le reste doit être inchangé.
+// première pension définitive. Elles sont ajoutées à la main, sans emploi à temps partiel, et tout le
+// reste doit être inchangé ; la simulation n'en ouvre pas d'autres (propension nulle, tâche 9).
 
 #include "support/engine_support.hpp"
 #include "support/person_trajectory.hpp"
@@ -42,7 +42,8 @@ PensionId ajouter_progressive(Population& pop, PersonId p, Regime regime, Date s
 }
 
 void simuler(Population& pop, Year last_year) {
-    const EngineParams params{};  // l'ordonnanceur en garde des références
+    EngineParams params;  // l'ordonnanceur en garde des références
+    params.departure.progressive.propension = {0.0, 0.0};
     const AnnualScheduler scheduler = make_annual_scheduler(params, reference_legislation());
     const auto r = simulate(pop, scheduler,
                             SimulationOptions{.seed = kSeed, .last_year = last_year, .validate = ValidateEachYear::No});

@@ -460,6 +460,25 @@ TEST_CASE("retraite progressive simulée : fonctionnaire polypensionné jusqu'à
     CHECK(plus_tard.get<pensions::Plancher>()[*fraction(plus_tard, kP, Regime::Rg)] == Cents{0});
 }
 
+TEST_CASE("retraite progressive simulée : agent public jamais affilié au régime général",
+          "[fast][legislation][progressive][fonction_publique]") {
+    const Date d = ymd(2026, 6, 1);
+    Population pop{2028y};
+    const PersonId p = add_person(pop, add_household(pop), ymd(1966, 2, 10));
+    add_episode(pop, p, ymd(1988, 1, 1), d, kPublic, Cents{3'600'000});
+    add_episode(pop, p, d, std::nullopt, kPublic, Cents{1'800'000}, Quotite{50});
+    pop = rejouer(std::move(pop));
+    controler(pop);
+    // Une seule ligne, publique : rien au régime général, pas même une pension nulle.
+    REQUIRE(pop.size<Pensions>() == 1);
+    const PensionId r{0};
+    CHECK(is_public_base(pop.get<pensions::Regime>()[r]));
+    CHECK(pop.get<pensions::Kind>()[r] == PensionKind::Progressive);
+    CHECK(pop.get<pensions::Start>()[r] == d);
+    CHECK(pop.get<pensions::MonthlyAmount>()[r] == part(pop.get<pensions::MontantEntier>()[r], Quotite{50}));
+    CHECK(pop.get<pensions::MonthlyAmount>()[r] > Cents{0});
+}
+
 TEST_CASE("retraite progressive simulée : départ pour carrière longue", "[fast][legislation][progressive]") {
     // Né en 1966, salarié depuis l'été de ses 16 ans : l'âge abaissé passe avant l'âge légal. La
     // retraite progressive commence à 60 ans, le départ suit deux ans après, au taux plein.
@@ -512,7 +531,9 @@ TEST_CASE("retraite progressive simulée : l'audit relève chaque écart d'une l
         CHECK(un(pensions::Coefficient{}, Taux{1}));
         CHECK(audit([&](Population& m) { m.get_mut<pensions::Start>()[r] = ymd(2026, 7, 1); }) == std::vector{attendu});
         CHECK(audit([&](Population& m) { m.get_mut<pensions::End>()[r] = ymd(2028, 7, 1); }) == std::vector{attendu});
-        CHECK(audit([&](Population& m) { m.get_mut<pensions::Kind>()[r] = PensionKind::Reversion; }).size() > 0);
+        // Une pension due manque, et la ligne changée est elle-même injustifiée.
+        const auto manque = audit([&](Population& m) { m.get_mut<pensions::Kind>()[r] = PensionKind::Reversion; });
+        CHECK(std::ranges::contains(manque, attendu));
     }
     // En trop : l'emploi est à temps complet. Hors de la portée d'une autre année.
     const auto temps_complet = [](Population& m) { m.get_mut<episodes::Quotite>()[EpisodeId{2}] = kTempsPlein; };

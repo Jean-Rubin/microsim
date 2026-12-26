@@ -87,6 +87,22 @@ Population population_des_essais() {
     return std::move(*r);
 }
 
+/// Une personne sur cinq quitte le jour `d` son emploi en cours pour un autre, identique.
+Population changer_d_emploi(Population pop, Date d) {
+    const std::size_t n = pop.size<Episodes>();
+    for (std::uint32_t i = 0; i < n; ++i) {
+        const EpisodeId e{i};
+        const PersonId p = pop.get<episodes::Person>()[e];
+        const EpisodeState etat = pop.get<episodes::State>()[e];
+        const Cents salaire = pop.get<episodes::Wage>()[e];
+        if (p.value() % 5 == 0 && !pop.get<episodes::End>()[e] && is_employment(etat)) {
+            pop.get_mut<episodes::End>()[e] = d;
+            add_episode(pop, p, d, std::nullopt, etat, salaire);
+        }
+    }
+    return pop;
+}
+
 }  // namespace
 
 TEST_CASE("retraite progressive : disposition et quotité, tirées une fois par personne", "[fast][engine]") {
@@ -262,9 +278,10 @@ TEST_CASE("retraite progressive : le départ y met fin, et l'emploi de retraité
 
 TEST_CASE("retraite progressive : la date planifiée égale un balayage complet des 12 mois", "[fast][engine][omp]") {
     // Mêmes carrières que les balayages du départ, publiques et privées, avec une propension d'une sur
-    // deux ; les années planifiées sont celles où des candidats ont 60 ans et 150 trimestres.
-    const Population initial = population_des_essais();
-    const EssaiNaif naif{initial};
+    // deux ; les années planifiées sont celles où des candidats ont 60 ans et 150 trimestres. Un sur
+    // cinq change d'emploi le 1er janvier de l'année planifiée (transition du 31 décembre) : sa retraite
+    // progressive ne peut commencer que le mois suivant.
+    const Population figee = population_des_essais();
     const legislation::ContexteRg& ctx = reference_legislation();
     DepartureParams dp;
     dp.module = GENERATE(DepartureModule::TauxPlein, DepartureModule::HasardCale);
@@ -277,13 +294,17 @@ TEST_CASE("retraite progressive : la date planifiée égale un balayage complet 
     MoisCivils mois;
     std::size_t quotites_refusees = 0;
     std::size_t devancees = 0;  // un départ prévu la même année
+    std::size_t reportees = 0;  // de janvier à février : l'emploi commence le 1er janvier
     for (const Year annee : {2025y, 2026y, 2027y, 2029y}) {
+        const Population initial = changer_d_emploi(figee, first_day_of(annee));
+        const EssaiNaif naif{initial};
         Population pop = initial;
         make_departure(dp, ctx).run(pop, YearContext{annee - years{1}, kSeed});
         REQUIRE(pop.size<LegislationLog>() == 0);
         for (const PersonId p : initial.table<Persons>().row_ids()) {
             INFO("année " << static_cast<int>(annee) << ", personne " << p.value());
             std::optional<Date> attendue;
+            bool des_janvier = false;
             const Quotite q = quotite_progressive(dp.progressive, kSeed, kPremiere, p);
             if (annee >= 2026y && naif.candidat(p, annee, dp.age_examen) && naif.a_temps_plein(p) &&
                 dispose_a_la_retraite_progressive(dp.progressive, kSeed, kPremiere, p, initial.get<persons::Sex>()[p])) {
@@ -296,6 +317,7 @@ TEST_CASE("retraite progressive : la date planifiée égale un balayage complet 
                         ++quotites_refusees;
                     }
                 }
+                des_janvier = naif.retraite_progressive(ctx, p, annee, 0, q);
                 if (attendue && pop.get<persons::PlannedRetirement>()[p]) {
                     ++devancees;
                     attendue = std::nullopt;
@@ -303,6 +325,7 @@ TEST_CASE("retraite progressive : la date planifiée égale un balayage complet 
             }
             CHECK(pop.get<persons::PlannedProgressive>()[p] == attendue);
             if (attendue) {
+                reportees += des_janvier && *attendue == first_of_month_plus(first_day_of(annee), months{1}) ? 1U : 0U;
                 ++planifiees;
                 publiques += naif.services(p, annee, *attendue) >= Jours{730} ? 1U : 0U;
                 apres_janvier += *attendue > first_day_of(annee) ? 1U : 0U;
@@ -320,7 +343,7 @@ TEST_CASE("retraite progressive : la date planifiée égale un balayage complet 
         CHECK(first_difference(pop, sans).empty());
     }
     INFO(planifiees << " planifiées, " << publiques << " publiques, " << apres_janvier << " après janvier, "
-                    << quotites_refusees << " quotités refusées, " << devancees << " devancées par un départ");
+                    << quotites_refusees << " quotités refusées, " << devancees << " devancées par un départ, " << reportees << " reportées à février");
     CHECK(planifiees > 0);
     CHECK(publiques > 0);
     CHECK(planifiees > publiques);
@@ -328,6 +351,7 @@ TEST_CASE("retraite progressive : la date planifiée égale un balayage complet 
     CHECK(std::popcount(mois.bits()) > 6);
     CHECK(quotites_refusees > 0);
     CHECK(devancees > 0);
+    CHECK(reportees > 0);
 }
 
 TEST_CASE("retraite progressive : les propriétés P et O du départ tiennent à temps partiel", "[fast][engine][omp]") {
