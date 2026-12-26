@@ -126,15 +126,31 @@ Le numéro donne l'ordre d'exécution : les tâches 2 à 9 touchent toutes `modu
     - **Lectures non confirmées**, faute de circulaire : pas de second prorata des revenus (§ 6 k), pension comptée avant réduction dans les ressources (g), anciennes règles pour une retraite progressive d'avant 2027 (o), points Agirc-Arrco dès 67 ans après 2027 (d).
     - **Vérification** : 31 défauts volontaires (barèmes, chargement, projection), tous détectés, dont un après l'ajout d'un test. Golden identique. dev 469/469, tsan 416/416, release 471/471, Catala 122/122 dans les deux modes ; clang 19 (`release`) : 448 tests rapides. Temps de simulation non relevé, le moteur n'a pas changé. CI : non lancée.
 
-- [ ] **2. Carrières longues : la règle, sans effet**
+- [x] **2. Carrières longues : la règle, sans effet**
   - Nouveau `legislation/regime_general/rg_carriere_longue.catala_fr` : tranche de début d'activité, durée cotisée retenue, âge abaissé.
   - Ajout de la tâche 1 : brancher `duree_requise_avant_2023`. `rg_parametres.catala_fr` et `fp_ages_durees.csv` appliquent les durées de 2023 aux effets antérieurs, ce qui devient faux dès qu'un assuré né après août 1961 part avant septembre 2023. Taux plein d'office. Mesurer l'effet sur les droits des assurés décédés avant cette date : si le golden change, faire la correction dans la tâche 3.
   - `LiquidationRg` et `LiquidationFp` reçoivent la durée cotisée et la tranche ; doubles natifs dans le même commit.
   - Colonne `persons::DebutActivite` (avant 16, 18, 20, 21 ans, ou aucune), fixée une fois à la fin de l'année du 21e anniversaire, à partir des trimestres de `DroitsRg` et `DroitsFp`. Rejeu et audit la recalculent.
   - *Fin* : cas types ; natif = Catala sur 20 000 tirages ; les pensions du golden ne changent pas.
+  - **Compte rendu** (26/12/2026) :
+    - **Règle** : `Rg_carriere_longue`, trois champs communs aux deux régimes. `DebutActivite` donne la condition la plus stricte remplie ; `DureeCotisee`, la durée retenue ; `DepartAnticipe` essaie toutes les voies que le début ouvre, dans la rédaction en vigueur, puis dans l'ancienne pour la clause de sauvegarde. Les liquidations y ajoutent l'âge légal pour borne, le taux plein d'office, la surcote comptée de l'âge légal et la durée requise de 2014 avant le 1/9/2023.
+    - **Actifs de la fonction publique** : leur durée cotisée se compare à la durée de droit commun, pas à celle de leur barème ; la date la plus proche l'emporte, donc presque toujours leur âge anticipé.
+    - **Barèmes** : `brancher_carrieres_longues` les attache à `BaremesRg`. Un début d'activité sans barème est une erreur (`MissingBareme`), pas un refus.
+    - **Durée de 2014, mesurée** : l'attacher change le golden. Un seul assuré est touché, mort en juillet 2023 : 169 trimestres requis au lieu de 172, réversion de 588,51 € au lieu de 578,25 €. Quatre lignes changent. La correction passe donc à la tâche 3, et la simulation n'attache pas encore ces barèmes (EAD-005).
+    - **Colonne** : `persons::DebutActivite`, écrite par `LegislationRg` à la fin de l'année des 21 ans, vivants et morts ; le rejeu passe par le même code. Invariant `DebutActiviteInconsistent` (160), audit `DebutActiviteMismatch`, sortie `debut_activite`.
+    - **Sorties** : seul `run-reference/persons.csv` change, par une colonne ajoutée. Les dix autres colonnes et tous les autres fichiers sont identiques octet pour octet. À 10⁵ personnes, 2020-2070, de même : seuls `panel/persons` et `manifest.json` diffèrent du binaire de la tâche 1.
+    - **Cas types** : C1 à C11 en Catala et par les deux backends. **Erreur corrigée dans les sources** : le second assuré de C5, parti du 1/7/1983, avait commencé avant 18 ans et non avant 20 ; le cas part maintenant du 1/9/1983.
+    - **Différentiel** : exact sur 20 000 tirages (2 000 sous sanitizers), et 20 000 débuts d'activité. Au régime général, 6 245 tirages partent avant l'âge légal, soit 31 % : 1 022 avant septembre 2023, dont 432 par la voie des 16 ans et ses 8 trimestres ; 340 par la clause de sauvegarde ; 104 à 63 ans ; 388 grâce au chômage réputé cotisé ; 64 grâce aux enfants. Fonction publique : 5 770, mêmes branches. Le test fixe un plancher par branche.
+    - **Part des débuts précoces** : dans le golden, 105 personnes sur les 237 qui ont passé 21 ans ont débuté avant 20 ans, soit 44 %. Population synthétique non calée : à garder en tête pour la part des départs de la tâche 3.
+    - **Écarts** : EAD-005 réécrit, EAD-055 ajouté (deux trimestres pour enfants, tous régimes).
+    - **À vérifier, hors de cette tâche** : `fp_ages_durees.csv` donne aux actifs d'avant septembre 2023 la durée de la rédaction de 2023. Pour un agent actif né dès 1968 et mort avant cette date, elle est peut-être fausse. La tâche ne l'a ni relue ni corrigée.
+    - **Vérification** : 69 défauts volontaires (33 en Catala, 36 en C++), tous détectés, dont neuf après l'ajout d'un cas type. dev 485/485, tsan 432/432, release 487/487, Catala 130/130 dans les deux modes ; clang 19 (`release`) : 463 tests rapides. Une première passe avait échoué sous sanitizers : 2 000 tirages n'atteignaient pas assez la clause de sauvegarde ; le générateur la vise maintenant, planchers inchangés. Simulation native à 1 thread : 12,81 s (12,72 à 12,93), contre 12,79 s à la fin de J4. CI : non lancée.
 
 - [ ] **3. Carrières longues : le départ**
   - `LotOuverture` lit `DebutActivite`, donc seuls les assurés éligibles sont essayés avant l'âge légal.
+  - Reporté de la tâche 2 : attacher les barèmes dans `src/app/pipeline.cpp`, entre `charger_baremes_rg` et `Legislation::build`, par `brancher_carrieres_longues`, et de même dans `BasicTestLegislation` et les bancs. Leurs fichiers sont dans `params/` : ils doivent entrer dans les entrées du scénario, donc dans son hash. Écart de golden attendu de ce seul fait : une réversion, 578,25 → 588,51 €.
+  - Remplir `debut_activite_` et `annee_2023_` dans `LotLiquidationRg` et `LotLiquidationFp`, laissés vides par la tâche 2. Le compte au 30/6/2023 se calcule comme un bilan de janvier à juin 2023, et ne sert qu'aux assurés nés du 1/9/1961 au 31/12/1963.
+  - Le levier `decalage_age_ouverture_droits` ne déplace pas les âges abaissés ; `decalage_duree_requise` déplace le seuil de durée cotisée, sauf celui de la clause de sauvegarde.
   - Redémontrer P et O. La durée cotisée ne diminue pas avec la date, et la bascule du 1/9/2026 doit être favorable à chaque génération : à vérifier ligne à ligne. Fait à la tâche 1 pour le barème de 2026. Au 1/9/2023, la durée requise augmente : sans la clause de sauvegarde, P est fausse (cas C11).
   - Même commit ou suivant : report de la pension publique anticipée des anciens agents actifs en emploi privé (EAD-044).
   - *Fin* : balayage naïf des 12 mois (`tests/support/essai_naif.hpp`) identique en 2020, 2023, 2026 et 2027 ; part des départs pour carrière longue relevée et comparée aux 25 % de la DREES, sans calage. Documenter le pic de 2020 : la population initiale n'a aucun départ avant 62 ans.
@@ -196,7 +212,7 @@ Le numéro donne l'ordre d'exécution : les tâches 2 à 9 touchent toutes `modu
 | Seconde pension | effet en 2026 plafonné (cas fictif, voir § 6 j des sources) ; effet en 2028 non plafonné |
 | Retraite progressive | 60 ans, quotité de 60 % ; décote plafonnée à 25 % ; pension définitive au plancher ; polypensionné public et privé |
 
-## Au registre des écarts (à partir de EAD-055)
+## Au registre des écarts (à partir de EAD-056)
 
 Comportements exogènes ; lectures de la tâche 1 (tableau du § 10 de [sources-J4bis.md](sources-J4bis.md)) ; réduction rattachée à l'année du revenu ; emploi de retraité dans le privé seulement ; même employeur et rupture du lien ignorés ; revenus de remplacement absents après le départ ; date de demande de la seconde pension ; pas de retraite progressive avant 2026 ; accord de l'employeur et changement de quotité ignorés ; report de la pension anticipée des anciens actifs. EAD-005, 007, 024, 032, 038, 039 et 044 sont à réviser. Chaque écart s'inscrit dans le commit qui le crée.
 
