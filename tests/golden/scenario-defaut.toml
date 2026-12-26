@@ -42,7 +42,7 @@ age_multiplier = [1.0, 1.2, 1.5]
 # retraite progressive : propension et quotité, communes aux deux modules
 [departure.progressive]
 # probabilité d'être disposé à une retraite progressive, par sexe (Male, Female) — tableau de 2 × flottant fini
-propension = [0.0, 0.0]
+propension = [0.02, 0.035]
 # quotité du temps partiel, uniforme sur [min, max] — table
 quotite = { max = 80, min = 40 }
 

@@ -854,7 +854,15 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   - **décès** : la réversion est celle d'un assuré mort sans pension, liquidée au décès sur tous ses droits. La fraction, figée ce jour-là, n'y entre pas ;
   - **surcotisation** : ni salarié ni employeur ne cotise sur le salaire à temps complet (L. 241-3-1).
 - **Justification** : aucune donnée individuelle avant J5 ; ni les refus, ni les changements de quotité, ni les reprises ne sont publiés. Des tirages dans leur propre flux laissent les autres inchangés.
-- **Source** : aucune estimation ; toutes les valeurs sont arbitraires. Par défaut, la propension est nulle : personne n'en prend.
-- **Biais attendu** : aucun tant que la propension est nulle.
+- **Source** : aucune estimation ; toutes les valeurs sont arbitraires. La propension, 2 % pour les hommes et 3,5 % pour les femmes, est réglée à la main pour approcher l'effectif et la part de femmes que publie la DREES pour fin 2024 (*Les retraités et les retraites*, édition 2026 ; repères repris dans [plan-J4-bis.md](plan-J4-bis.md)). La quotité est uniforme de 40 à 80 %, l'intervalle légal. À 10⁵ personnes, au 31 décembre, ramené à 68,4 millions d'habitants :
+
+  | | DREES, fin 2024 | `TauxPlein`, 2026 | `TauxPlein`, 2030-2070 | `HasardCale`, 2030-2070 |
+  | :- | -: | -: | -: | -: |
+  | Personnes | 42 440 | 39 100 | 44 000 | 43 000 |
+  | Part de femmes | 68 % | 56 % | 70 % | 71 % |
+  | Âge moyen | 62,3 ans | 62,5 ans | 63,1 ans | 62,9 ans |
+
+  Ces valeurs reposent sur une cinquantaine de personnes présentes à la fois : 7 points d'incertitude sur la part de femmes d'une seule année. L'âge n'est pas réglé.
+- **Biais attendu** : le repère date d'avant l'ouverture à 60 ans, qui devrait accroître l'effectif : le modèle le sous-estime sans doute à partir de 2026. L'âge moyen dépasse le repère de 0,6 à 0,8 an ; la cause n'est pas établie (le droit de 2024 et le modèle n'ont ni le même âge d'ouverture, ni le même âge légal de départ). Un tiers des retraites progressives finissent avec l'emploi, avant le départ, sans reprise possible : durée sous-estimée. À date de départ égale, la pension complète est inférieure de 2,6 % en moyenne à celle d'une carrière sans temps partiel ; l'absence de surcotisation accentue cette baisse. Sur les agrégats, l'effet est négligeable : 0,04 % de la masse des pensions de droit propre de 2026 à 2070.
 - **Tests** : `tests/engine/test_progressive.cpp` (tirages, emploi à temps partiel, planification contre un balayage naïf des douze mois, départs inchangés) ; `tests/legislation/test_progressive_simulation.cpp` (droits arrêtés à l'effet, service, fin, plancher, décès, carrière longue, polypensionné, simulation auditée chaque année).
 - **Depuis** : J4 bis, tâche 9.

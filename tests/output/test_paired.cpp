@@ -105,12 +105,13 @@ struct Branch {
     }
 };
 
-/// Extraits par personne, départ planifié (dates et qualification) mis à part.
+/// Extraits par personne, départ (dates et qualification) et retraite progressive planifiés mis à part.
 std::vector<PersonRecord> records_without_plan(const Population& pop) {
     auto r = person_records(pop);
     for (PersonRecord& x : r) {
         std::get<5>(x.person) = std::nullopt;
         std::get<6>(x.person) = std::nullopt;
+        std::get<12>(x.person) = std::nullopt;
         // Qualifie un départ : une décision tant qu'il n'est que planifié.
         if (std::ranges::none_of(x.episodes, [](const auto& e) { return std::get<2>(e) == EpisodeState::Retirement; })) {
             std::get<10>(x.person) = std::nullopt;
@@ -169,6 +170,16 @@ std::optional<PensionPublique> pension_publique(const PersonRecord& r) {
     return std::nullopt;
 }
 
+/// Complément du minimum contributif compris dans la pension propre du régime général.
+Cents minimum_rg(const PersonRecord& r) {
+    for (const auto& x : r.pensions) {
+        if (std::get<0>(x) == Regime::Rg && std::get<1>(x) == PensionKind::DroitPropre) {
+            return std::get<9>(x);
+        }
+    }
+    return Cents{0};
+}
+
 /// Réforme de l'âge (12 mois de plus), RAFP d'une personne partie le même jour dans les deux
 /// scénarios. Elle suit l'âge légal : jamais avancée, reculée de 12 mois au plus, ou perdue si
 /// le décès ou la fin de l'horizon la précède. À la même date, la prestation est identique ;
@@ -207,6 +218,16 @@ std::optional<Date> check_rafp(const PersonRecord& a, const PersonRecord& b, Yea
     CHECK(std::get<10>(*reforme) == std::get<10>(*ref));  // points
     CHECK(std::get<11>(*reforme) >= std::get<11>(*ref));  // majoration
     return due;
+}
+
+/// Effet de la fraction publique d'une retraite progressive, si la personne en a eu une.
+std::optional<Date> fraction_publique(const PersonRecord& r) {
+    for (const auto& x : r.pensions) {
+        if (is_public_base(std::get<0>(x)) && std::get<1>(x) == PensionKind::Progressive) {
+            return std::get<3>(x);
+        }
+    }
+    return std::nullopt;
 }
 
 /// Date d'effet de la première prestation de réversion qui diffère entre les deux scénarios,
@@ -252,6 +273,34 @@ std::optional<Date> check_reductions(const PairedPerson& x, const PersonRecord& 
     return premiere;
 }
 
+/// Premier droit acquis en cumul intégral qui diffère, `Date::max()` si aucun : le cumul intégral
+/// commence à l'âge légal, que la réforme recule.
+Date premier_droit_cumul_change(const PersonRecord& a, const PersonRecord& b) {
+    Date d = Date::max();
+    for (const auto& [r, s] : {std::pair{&a, &b}, std::pair{&b, &a}}) {
+        for (const auto& x : r->droits_cumul) {
+            if (std::ranges::find(s->droits_cumul, x) == s->droits_cumul.end()) {
+                d = std::min(d, std::get<1>(x));
+            }
+        }
+    }
+    return d;
+}
+
+/// Effet d'une retraite progressive que seule la réforme fait naître : elle n'est jamais prise
+/// l'année d'un départ, donc un départ reculé d'une année civile l'autorise. C'est la seule façon
+/// de diverger avant le départ de référence, et dans la même année que lui.
+bool progressive_de_l_annee_du_depart(const PairedPerson& x, const PersonRecord& a, const PersonRecord& b) {
+    const auto effet = [](const PersonRecord& r) {
+        const auto it = std::ranges::find_if(r.pensions,
+                                             [](const auto& y) { return std::get<1>(y) == PensionKind::Progressive; });
+        return it == r.pensions.end() ? std::nullopt : std::optional{std::get<3>(*it)};
+    };
+    return !effet(a) && effet(b) == x.divergence && x.divergence && x.departure_ref &&
+           *x.divergence < *x.departure_ref && year_of(*x.divergence) == year_of(*x.departure_ref) &&
+           (!x.departure_reform || year_of(*x.departure_reform) > year_of(*x.departure_ref));
+}
+
 /// Divergence attendue d'après celle des pensions et celle des réductions (paired.cpp).
 Date avec_reductions(Date pensions, const std::optional<Date>& reductions) {
     return reductions && (pensions == Date::max() || year_of(*reductions) < year_of(pensions)) ? *reductions : pensions;
@@ -261,7 +310,8 @@ Date avec_reductions(Date pensions, const std::optional<Date>& reductions) {
 /// publique. Au départ, seule la surcote publique peut baisser ; le minimum garanti peut
 /// compenser cette baisse, en partie ou en entier, par un complément plus élevé. Ensuite, la pension du régime
 /// général a son propre effet : même jour et au plus le même montant, ou plus tard, peut-être
-/// au-delà du décès ou de l'horizon. La RAFP a le sien (`rafp` : date de référence d'une
+/// au-delà du décès ou de l'horizon. Une seule hausse possible, celle du minimum contributif : son
+/// plafond ne compte pas une rente de la RAFP que la réforme recule après le départ. La RAFP a le sien (`rafp` : date de référence d'une
 /// prestation changée, check_rafp). Renvoie vrai si l'effet du régime général suit le départ.
 bool check_polypensioned(const PairedPerson& x, const PensionPublique& publique, const std::optional<Date>& rafp,
                          const std::optional<Date>& reductions, const PersonRecord& a, const PersonRecord& b) {
@@ -278,8 +328,8 @@ bool check_polypensioned(const PairedPerson& x, const PensionPublique& publique,
         CHECK(x.effet_rg_reform.value_or(Date::max()) > *x.effet_rg_ref);
         rg_change = true;
     } else {
-        CHECK(x.liq_reform.rg <= x.liq_ref.rg);
-        rg_change = x.liq_reform.rg < x.liq_ref.rg;
+        CHECK((x.liq_reform.rg <= x.liq_ref.rg || (rafp && minimum_rg(b) > minimum_rg(a))));
+        rg_change = x.liq_reform.rg != x.liq_ref.rg;
     }
     // Le total peut rester le même, et seule sa ventilation changer : surcote plus faible,
     // complément plus élevé.
@@ -288,7 +338,7 @@ bool check_polypensioned(const PairedPerson& x, const PensionPublique& publique,
     // La divergence est l'effet de la première pension changée, ou l'année d'une réduction changée
     // avant elle.
     const Date attendue =
-        avec_reductions(std::min({publique_change ? publique.effet : Date::max(),
+        avec_reductions(std::min({premier_droit_cumul_change(a, b), publique_change ? publique.effet : Date::max(),
                                   rg_change ? x.effet_rg_ref.value() : Date::max(), rafp.value_or(Date::max())}),
                         reductions);
     CHECK(attendue >= kEffect);
@@ -365,11 +415,15 @@ struct ScopeCounts {
 };
 
 /// Contrôles communs aux tests rapide et lent (points 7.1 à 7.3 et 7.5 du plan).
-void check_pair(std::uint32_t households, Year last) {
+/// `propension` : la même pour les deux sexes ; absente, celle par défaut.
+void check_pair(std::uint32_t households, Year last, std::optional<double> propension = std::nullopt) {
     const TestLegislation reform_law{aod_plus_12_months()};
     const legislation::ContexteRg& ref_ctx = reference_legislation();
     const legislation::ContexteRg& reform_ctx = reform_law.context();
     EngineParams params;
+    if (propension) {
+        params.departure.progressive.propension = {*propension, *propension};
+    }
     params.alignment = fictive_alignment(params, 2020y, last);
     const Population initial = replayed_population(kSeed, households, params);
 
@@ -456,6 +510,7 @@ void check_pair(std::uint32_t households, Year last) {
     std::size_t rafp_changes = 0;
     std::size_t rafp_seule = 0;  // carrière longue : le départ ne bouge pas, la RAFP recule
     std::size_t reduction_seule = 0;  // carrière longue, sans RAFP : la réduction de cumul seule change
+    std::size_t progressives = 0;  // retraite progressive née de la réforme, l'année du départ de référence
     std::size_t anticipes = 0;   // carrières longues que la réforme laisse intactes
     std::map<int, std::array<std::size_t, 11>> decile_counts;
     for (const PairedPerson& x : *paired) {
@@ -489,8 +544,10 @@ void check_pair(std::uint32_t households, Year last) {
         // l'âge, la retenait : sa pension peut alors changer seule (surcote, qui
         // ne compte que les trimestres postérieurs à l'âge d'ouverture). Avec une pension
         // publique, le départ peut ne pas bouger alors que l'effet au régime général recule :
-        // voir check_polypensioned.
-        CHECK(x.divergence_kind != DivergenceKind::Other);
+        // voir check_polypensioned. Une exception : progressive_de_l_annee_du_depart.
+        const bool progressive = progressive_de_l_annee_du_depart(x, ra[i], rb[i]);
+        progressives += progressive ? 1U : 0U;
+        CHECK((x.divergence_kind == DivergenceKind::Other) == progressive);
         if (x.divergence_kind == DivergenceKind::LegislationOnly) {
             ++legislation_only;
             CHECK(x.departure_reform == x.departure_ref);
@@ -528,7 +585,9 @@ void check_pair(std::uint32_t households, Year last) {
                 reduction_seule += rafp ? 0U : 1U;
             }
             const Date attendue = avec_reductions(
-                std::min(rg_baisse ? *x.departure_ref : Date::max(), rafp.value_or(Date::max())), reductions);
+                std::min({premier_droit_cumul_change(ra_states[i], rb_states[i]),
+                          rg_baisse ? *x.departure_ref : Date::max(), rafp.value_or(Date::max())}),
+                reductions);
             CHECK(attendue >= kEffect);
             if (ra_states[i].droits_reversion == rb_states[i].droits_reversion &&
                 ra_states[i].allocations == rb_states[i].allocations) {
@@ -548,10 +607,10 @@ void check_pair(std::uint32_t households, Year last) {
             anticipes += std::get<10>(ra_states[i].person) ? 1U : 0U;
             continue;
         }
-        ++at_departure;
+        at_departure += progressive ? 0U : 1U;
         REQUIRE(x.divergence.has_value());
         REQUIRE(x.departure_ref.has_value());
-        CHECK(*x.divergence == *x.departure_ref);
+        CHECK((progressive || *x.divergence == *x.departure_ref));
         CHECK(*x.divergence >= kEffect);
         if (x.departure_reform) {
             CHECK(*x.departure_reform > *x.departure_ref);
@@ -579,7 +638,7 @@ void check_pair(std::uint32_t households, Year last) {
     CHECK(scope.neither > 0);
     CHECK(at_departure > 0);
     const auto counts = count_divergences(*paired);
-    CHECK(counts[static_cast<std::size_t>(DivergenceKind::Other)] == 0);
+    CHECK(counts[static_cast<std::size_t>(DivergenceKind::Other)] == static_cast<std::int64_t>(progressives));
     CHECK(counts[static_cast<std::size_t>(DivergenceKind::AtReferenceDeparture)] ==
           static_cast<std::int64_t>(at_departure));
     // Déciles : effectifs égaux à 1 près dans chaque génération.
@@ -599,7 +658,10 @@ void check_pair(std::uint32_t households, Year last) {
         CHECK(anticipes > 0);
         // Le lien reste étroit : le contrôle 7.1 garde son pouvoir.
         CHECK(scope.linked[1] + scope.linked[2] < scope.neither / 2);
-        WARN(scope.describe("âge + 1 an"));
+        if (propension == 1.0 && households >= 2820) {
+            CHECK(progressives > 0);
+        }
+        WARN(scope.describe("âge + 1 an") << " ; " << progressives << " retraites progressives nées de la réforme");
     }
     static_cast<void>(concerned_identical);
 }
@@ -804,6 +866,7 @@ void check_traitement_pair(std::uint32_t households, Year last, DepartureModule 
     std::size_t releves = 0;      // complément du minimum garanti plus élevé
     std::size_t minimum_rg = 0;   // pension du régime général changée
     std::size_t reversions = 0;   // réversions publiques changées
+    std::size_t fractions_seules = 0;  // retraite progressive, sans pension complète
     for (const PairedPerson& x : *paired) {
         const PersonRecord& a = ra[x.person.value()];
         const PersonRecord& b = rb[x.person.value()];
@@ -833,7 +896,8 @@ void check_traitement_pair(std::uint32_t households, Year last, DepartureModule 
         const auto pa = pension_publique(a);
         const auto pb = pension_publique(b);
         REQUIRE(pa.has_value() == pb.has_value());
-        CHECK(x.concerned == (pa && pa->effet >= kEffect));
+        const auto fraction = fraction_publique(a);
+        CHECK(x.concerned == ((pa && pa->effet >= kEffect) || (fraction && *fraction >= kEffect)));
         const bool same = a == b && x.servi_ref == x.servi_reform;
         CHECK(x.divergence_kind == (same ? DivergenceKind::None : DivergenceKind::LegislationOnly));
         scope.add(x, same);
@@ -847,6 +911,11 @@ void check_traitement_pair(std::uint32_t households, Year last, DepartureModule 
             check_unconcerned(x, a, b);
             CHECK(x.servi_ref.sre_pension == x.servi_reform.sre_pension);
             CHECK(x.servi_ref.cnracl_pension == x.servi_reform.cnracl_pension);
+            continue;
+        }
+        if (!pa || pa->effet < kEffect) {
+            ++fractions_seules;  // morte ou encore en retraite progressive : pas de pension complète
+            CHECK_FALSE(pa.has_value());
             continue;
         }
         gagnants += pb->montant > pa->montant ? 1U : 0U;
@@ -881,7 +950,8 @@ void check_traitement_pair(std::uint32_t households, Year last, DepartureModule 
         }
         WARN(scope.describe("traitement moyen") << " ; " << gagnants << " gagnent, " << perdants << " perdent, " << releves
                                                << " avec un minimum garanti plus élevé ; pension RG changée "
-                                               << minimum_rg << ", réversions publiques changées " << reversions);
+                                               << minimum_rg << ", réversions publiques changées " << reversions
+                                               << ", retraites progressives seules " << fractions_seules);
     }
 }
 
@@ -986,13 +1056,19 @@ TEST_CASE("écarts appariés : non-concernés identiques sur 10⁴ personnes, 20
     check_pair(std::max(slow_test_size(2820), 600U), 2070y);
 }
 
+TEST_CASE("écarts appariés : non-concernés identiques, chacun disposé à une retraite progressive",
+          "[slow][paired][omp][progressive]") {
+    check_pair(std::max(slow_test_size(2820), 600U), 2070y, 1.0);
+}
+
 TEST_CASE("écarts appariés avec HasardCale : non-concernés identiques, départs avancés expliqués", "[fast][paired][omp]") {
     // Un âge d'ouverture relevé retarde le début de la surcote. À date égale, une
     // personne concernée peut donc être au taux plein sous la réforme et en surcote
     // dans la référence. Si le risque de partir est plus élevé au taux plein, elle part
     // plus tôt sous la réforme : divergence « other », effet du comportement choisi.
     // Preuve par neutralisation : à risques égaux avec et sans surcote, la réforme ne
-    // fait que fermer des mois, et plus personne ne part plus tôt.
+    // fait que fermer des mois, et plus personne ne part plus tôt. Sans retraite progressive, qui
+    // donne une autre raison de diverger avant le départ de référence.
     const NativeTestLegislation ref_law;
     const NativeTestLegislation reform_law{aod_plus_12_months()};
     const Year horizon = 2036y;
@@ -1000,6 +1076,7 @@ TEST_CASE("écarts appariés avec HasardCale : non-concernés identiques, dépar
         EngineParams params;
         params.departure.module = DepartureModule::HasardCale;
         params.departure.hasard.risque_surcote = risque_surcote;
+        params.departure.progressive.propension = {0.0, 0.0};
         const Population initial = replayed_population(kSeed, 400, params);
         Branch ref{initial, ref_law.context()};
         Branch reform{initial, reform_law.context()};
@@ -1164,6 +1241,20 @@ TEST_CASE("écarts appariés : champ de la réforme du traitement de référence
     // Un agent vivant sans pension, et sa conjointe âgée : rien ne change avant sa pension.
     const PersonId actif = agent(std::nullopt, std::nullopt);
     const PersonId conjoint_actif = epoux_de(actif, std::nullopt, ymd(1958, 6, 1));
+    // En retraite progressive, sans pension complète avant la fin de l'horizon : la fraction change
+    // si elle prend effet dans le champ, et l'ASPA de la conjointe avec elle.
+    const auto progressif = [&](Date effet, std::optional<Date> deces) {
+        const PersonId p = agent(deces, std::nullopt);
+        add_pension_progressive(pop, p, Regime::Sre, effet, Cents{60'000}, Cents{150'000});
+        return p;
+    };
+    const PersonId fraction = progressif(kEffect, std::nullopt);
+    const PersonId conjoint_fraction = epoux_de(fraction, std::nullopt, ymd(1958, 6, 1));
+    const PersonId fraction_avant = progressif(ymd(2027, 12, 1), std::nullopt);
+    const PersonId conjoint_fraction_avant = epoux_de(fraction_avant, std::nullopt, ymd(1958, 6, 1));
+    // Mort pendant une retraite progressive d'avant le champ : réversion d'un actif, donc visée.
+    const PersonId fraction_mort = progressif(ymd(2027, 12, 1), ymd(2028, 5, 10));
+    const PersonId veuf_fraction = epoux_de(fraction_mort, ymd(2028, 5, 10));
     // Mort sans services publics.
     const PersonId prive = personne(ymd(1965, 3, 10), ymd(2029, 5, 10));
     const PersonId veuf_prive = epoux_de(prive, ymd(2029, 5, 10));
@@ -1191,6 +1282,12 @@ TEST_CASE("écarts appariés : champ de la réforme du traitement de référence
     CHECK(place(ancien_conjoint) == std::pair{false, Link::None});
     CHECK(place(actif) == std::pair{false, Link::None});
     CHECK(place(conjoint_actif) == std::pair{false, Link::None});
+    CHECK(place(fraction) == std::pair{true, Link::None});
+    CHECK(place(conjoint_fraction) == std::pair{false, Link::Aspa});
+    CHECK(place(fraction_avant) == std::pair{false, Link::None});
+    CHECK(place(conjoint_fraction_avant) == std::pair{false, Link::None});
+    CHECK(place(fraction_mort) == std::pair{false, Link::None});
+    CHECK(place(veuf_fraction) == std::pair{false, Link::Reversion});
     CHECK(place(veuf_prive) == std::pair{false, Link::None});
 }
 

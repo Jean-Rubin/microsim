@@ -240,7 +240,7 @@ struct PairedPerson {
 ///   - titulaire d'un droit à réversion qui n'est pas ouvert avant `reversion_from` : ouvert
 ///     à compter de cette date, ou jamais, si la personne y vit encore ;
 ///   - titulaire d'une pension propre de la fonction publique (SRE, CNRACL) prenant effet à
-///     compter de `publique_from`. Aucune date de départ ne lisant un montant, la référence dit
+///     compter de `publique_from`, ou de sa fraction en retraite progressive. Aucune date de départ ne lisant un montant, la référence dit
 ///     exactement qui en a une. Son minimum contributif, qui lit la pension publique dans son
 ///     plafond, est celui de la même personne : il ne lie personne d'autre ;
 ///   - en âge d'être examiné pour l'ASPA à un 1er janvier, à compter de `aspa_from`.

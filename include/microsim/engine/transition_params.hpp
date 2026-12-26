@@ -291,7 +291,7 @@ struct HasardCaleParams {
 /// (engine/progressive.hpp). Valeurs arbitraires (EAD-065).
 struct RetraiteProgressiveParams {
     /// Probabilité d'y être disposé, par sexe (Male, Female).
-    std::array<double, 2> propension{0.0, 0.0};
+    std::array<double, 2> propension{0.02, 0.035};
     /// Quotité du temps partiel, uniforme en points entiers. Hors de [40, 80], la loi la refuse.
     QuotiteRange quotite{Quotite{40}, Quotite{80}};
 };

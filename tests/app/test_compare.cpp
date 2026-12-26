@@ -277,7 +277,8 @@ TEST_CASE("compare : la somme des régimes égale le total dans tous les tableau
     std::ostringstream e;
     const app::RunResult r = app::compare(
         app::CompareRequest{ref, reform,
-                            {"run.last_year=2030", "legislation.backend=\"native\"", "output.panel=[\"pensions\"]"},
+                            {"run.last_year=2030", "legislation.backend=\"native\"", "output.panel=[\"pensions\"]",
+                             "departure.progressive.propension=[0.3, 0.3]"},
                             dir.path() / "runs", 1},
         o, e);
     INFO(e.str());
@@ -324,15 +325,18 @@ TEST_CASE("compare : la somme des régimes égale le total dans tous les tableau
     std::map<std::pair<Annee, std::string>, std::int64_t> attendu;
     std::map<std::pair<Annee, std::int64_t>, std::set<std::string>> propres;  // régimes de chaque personne
     std::size_t nouvelles = 0;
+    std::size_t progressives = 0;
     for (std::size_t i = 0; i < annuel.lignes(); ++i) {
         const Annee a{annuel.texte("scenario", i), *annuel.entier("replication", i), *annuel.entier("year", i)};
         const std::string type = annuel.texte("kind", i);
         const bool premiere = type == "droit_propre";
-        const bool propre = premiere || type == "nouvelle_pension";
+        const bool propre = premiere || type == "nouvelle_pension" || type == "retraite_progressive";
         attendu[{a, annuel.texte("regime", i) + (propre ? "/pension" : "/reversion")}] +=
             *annuel.entier("monthly_amount", i);
         nouvelles += type == "nouvelle_pension" || type == "reversion_nouvelle" ? 1U : 0U;
-        if (premiere) {  // une nouvelle pension entre dans les montants, pas dans les effectifs
+        progressives += type == "retraite_progressive" ? 1U : 0U;
+        // Une nouvelle pension ou une retraite progressive entre dans les montants, pas dans les effectifs.
+        if (premiere) {
             propres[{a, *annuel.entier("person_id", i)}].insert(annuel.texte("regime", i));
         }
     }
@@ -345,6 +349,7 @@ TEST_CASE("compare : la somme des régimes égale le total dans tous les tableau
     std::erase_if(par_annee, [](const auto& x) { return x.second == 0; });
     CHECK((attendu == par_annee));
     CHECK(nouvelles > 0);
+    CHECK(progressives > 0);
 
     // paired/individuals, puis paired/aggregates : mêmes sommes, et l'un est la somme de l'autre.
     const Lue ind{r.run_dir / "paired/individuals.parquet"};

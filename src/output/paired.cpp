@@ -688,14 +688,18 @@ Champ champ(const Population& ref, const ReformScope& scope) {
             transmet[p.value()] = death[p] && first_of_month_plus(*death[p], std::chrono::months{1}) >= *scope.publique_from;
         }
         for (const PensionId r : ref.table<Pensions>().row_ids()) {
+            const PensionKind kind = ref.get<pensions::Kind>()[r];
             if (!is_public_base(ref.get<pensions::Regime>()[r]) ||
-                ref.get<pensions::Kind>()[r] != PensionKind::DroitPropre) {
+                (kind != PensionKind::DroitPropre && kind != PensionKind::Progressive)) {
                 continue;
             }
             const std::size_t i = ref.get<pensions::Person>()[r].value();
             const Date debut = ref.get<pensions::Start>()[r];
             const bool visee = debut >= *scope.publique_from;
-            transmet[i] = visee;
+            // La fraction d'une retraite progressive ne se transmet pas : seule compte la date du décès.
+            if (kind == PensionKind::DroitPropre) {
+                transmet[i] = visee;
+            }
             if (visee) {
                 propre[i] = 1;
                 change_depuis[i] = std::min(change_depuis[i], std::max(effet_reforme, debut));
