@@ -170,6 +170,41 @@ struct FaitsCarriereLongue {
     friend bool operator==(const FaitsCarriereLongue&, const FaitsCarriereLongue&) = default;
 };
 
+/// Ce qu'une retraite progressive change à une liquidation (LiquidationRgIn). Vide : liquidation
+/// ordinaire. Au plus un des deux.
+struct FaitsRetraiteProgressive {
+    std::optional<Quotite> quotite;  ///< travaillée ; présente : liquidation provisoire
+    /// Pension complète, régime général seulement : montant de la liquidation provisoire,
+    /// revalorisé jusqu'à la date d'effet.
+    std::optional<Cents> plancher;
+};
+
+/// Colonne d'un lot que peu de lignes remplissent : elle reste vide si aucune ne le fait
+/// (LiquidationRgIn::provisoire), et ne coûte alors rien.
+template <class T>
+class ColonneRare {
+public:
+    void clear() noexcept { v_.clear(); }
+    /// Valeur de la ligne i, la dernière du lot.
+    void noter(std::size_t i, const std::optional<T>& valeur) {
+        if (valeur) {
+            v_.resize(i + 1);
+            v_[i] = valeur;
+        }
+    }
+    [[nodiscard]] bool vide() const noexcept { return v_.empty(); }
+    /// Vue des n lignes du lot ; vide si aucune n'a de valeur.
+    [[nodiscard]] std::span<const std::optional<T>> vue(std::size_t n) {
+        if (!v_.empty()) {
+            v_.resize(n);
+        }
+        return v_;
+    }
+
+private:
+    std::vector<std::optional<T>> v_;
+};
+
 /// Lignes de carrière d'un lot, mises bout à bout. Une seule vérification de place par ligne :
 /// les colonnes gardent leur taille d'un remplissage à l'autre, et `n_` dit ce qui est rempli.
 class LignesCarriere {
@@ -212,7 +247,8 @@ public:
     /// année croissante (ligne, carriere), puis fermer(). `deces` : assuré mort sans
     /// pension, liquidé pour la réversion (LiquidationRgIn::date_deces).
     void ouvrir(PersonId p, Date naissance, Date effet, const MajorationsEnfantsRg& enfants,
-                const FaitsCarriereLongue& carriere_longue = {}, const std::optional<Date>& deces = std::nullopt);
+                const FaitsCarriereLongue& carriere_longue = {}, const std::optional<Date>& deces = std::nullopt,
+                const FaitsRetraiteProgressive& progressive = {});
     /// `autres_regimes` : trimestres cotisés l'année `annee` dans la fonction publique.
     void ligne(Year annee, Cents spc, Trimestres cotises, Trimestres assimiles,
                Trimestres autres_regimes = Trimestres{0}) {
@@ -243,6 +279,9 @@ public:
     [[nodiscard]] MontantsPensionRg montants(std::size_t i) const noexcept {
         return {pension_[i], base_[i], montant_surcote_[i], base_taux_plein_[i], Cents{0}};
     }
+    /// LiquidationRgOut::pension_sans_majoration, dans un lot qui a une liquidation provisoire :
+    /// ce qu'il faut garder pour le plancher de la pension complète.
+    [[nodiscard]] Cents pension_sans_majoration(std::size_t i) const noexcept { return sans_majoration_[i]; }
 
 private:
     std::vector<PersonId> person_;
@@ -255,6 +294,8 @@ private:
     std::vector<std::optional<Date>> deces_;
     std::vector<std::optional<DebutAvant>> debut_activite_;
     std::vector<std::optional<TrimestresAnnee>> annee_2023_;
+    ColonneRare<Quotite> provisoire_;
+    ColonneRare<Cents> plancher_;
     std::vector<std::uint32_t> offsets_{0};
     std::vector<std::uint32_t> offsets_tranches_;  ///< offsets de chaque tranche, ramenés à 0
     LignesCarriere lignes_;
@@ -273,6 +314,25 @@ private:
     std::vector<Cents> base_;
     std::vector<Cents> montant_surcote_;
     std::vector<Cents> base_taux_plein_;
+    std::vector<Cents> sans_majoration_;  ///< vide sans liquidation provisoire
+};
+
+/// Part versée des pensions provisoires (FractionProgressiveIn), une ligne par pension.
+class LotFractionProgressive {
+public:
+    void clear() noexcept;
+    void ajouter(PersonId p, Cents montant_entier, Quotite quotite);
+    [[nodiscard]] BatchResult executer(const ContexteRg& ctx);
+
+    [[nodiscard]] std::size_t size() const noexcept { return person_.size(); }
+    [[nodiscard]] PersonId person(std::size_t i) const noexcept { return person_[i]; }
+    [[nodiscard]] Cents servi(std::size_t i) const noexcept { return servi_[i]; }
+
+private:
+    std::vector<PersonId> person_;
+    std::vector<Cents> entier_;
+    std::vector<Quotite> quotite_;
+    std::vector<Cents> servi_;
 };
 
 // --- Minimum contributif (J3, tâche 7 ; J4, tâche 8) --------------------------------

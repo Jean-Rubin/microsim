@@ -4,6 +4,7 @@
 #include "catala_backend_rows.hpp"
 #include "catala_carriere_longue.hpp"
 #include "catala_glue.hpp"
+#include "catala_retraite_progressive.hpp"
 #include "regles_carriere_longue.hpp"
 
 namespace microsim::legislation {
@@ -92,7 +93,8 @@ std::optional<LegislationError> liquidation_entree(const LiquidationBatch& b, st
     // Plafond de l'année d'effet, pour le maximum de la pension.
     const ValeursAnnuellesRg* valeurs =
         b.baremes->valeurs(std::chrono::year_month_day{b.in->date_effet[i]}.year());
-    if (valeurs == nullptr || bareme_carriere_longue_absent(*b.baremes, b.in->carriere_longue, i)) {
+    if (valeurs == nullptr || bareme_carriere_longue_absent(*b.baremes, b.in->carriere_longue, i) ||
+        bareme_progressive_absent(*b.baremes, b.in->provisoire, i)) {
         return LegislationError::MissingBareme;
     }
     const catala_array* carriere = nullptr;
@@ -113,6 +115,9 @@ std::optional<LegislationError> liquidation_entree(const LiquidationBatch& b, st
     in.RgLiquidation__plafond_annuel_in = to_catala(valeurs->plafond_annuel);
     in.RgLiquidation__dossier_carriere_longue_in = dossier_carriere_longue(
         *b.baremes, b.in->carriere_longue, i, b.in->date_naissance[i], b.in->date_effet[i]);
+    in.RgLiquidation__liquidation_provisoire_in = dossier_progressif(*b.baremes, b.in->provisoire, i);
+    const std::optional<Cents> plancher = valeur_facultative(b.in->plancher, i);
+    in.RgLiquidation__plancher_retraite_progressive_in = plancher ? catala_some(to_catala(*plancher)) : CATALA_NONE;
     in.RgLiquidation__decalage_age_ouverture_droits_in = contexte(r.decalage_age_ouverture_droits);
     in.RgLiquidation__decalage_aod_nes_a_partir_du_in = contexte(r.decalage_aod_nes_a_partir_du);
     in.RgLiquidation__decalage_aod_effet_a_partir_du_in = contexte(r.decalage_aod_effet_a_partir_du);
@@ -147,8 +152,9 @@ std::optional<LegislationError> liquidation_sortie(const LiquidationBatch& b, st
     const auto base = to_cents(res.RgLiquidation__pension_base);
     const auto montant_surcote = to_cents(res.RgLiquidation__montant_surcote);
     const auto base_taux_plein = to_cents(res.RgLiquidation__pension_base_taux_plein);
+    const auto sans_majoration = to_cents(res.RgLiquidation__pension_sans_majoration);
     if (!duree_requise || !duree_assurance || !duree_tous_regimes || !cotises_tous_regimes || !sam || !decote || !surcote ||
-        !pension || !base || !montant_surcote || !base_taux_plein) {
+        !pension || !base || !montant_surcote || !base_taux_plein || !sans_majoration) {
         return LegislationError::Overflow;
     }
     const auto taux = to_taux(res.RgLiquidation__taux);
@@ -172,6 +178,9 @@ std::optional<LegislationError> liquidation_sortie(const LiquidationBatch& b, st
     o.pension_base[i] = *base;
     o.montant_surcote[i] = *montant_surcote;
     o.pension_base_taux_plein[i] = *base_taux_plein;
+    if (!o.pension_sans_majoration.empty()) {
+        o.pension_sans_majoration[i] = *sans_majoration;
+    }
     return std::nullopt;
 }
 

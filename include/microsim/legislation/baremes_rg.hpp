@@ -10,6 +10,7 @@
 // Une valeur absente n'est jamais extrapolée : l'adaptateur renvoie MissingBareme.
 
 #include "microsim/legislation/baremes_cumul.hpp"
+#include "microsim/legislation/baremes_progressive.hpp"
 #include "microsim/macro/hypotheses.hpp"
 #include "microsim/population/enums.hpp"
 #include "microsim/types.hpp"
@@ -231,6 +232,9 @@ struct BaremesRg {
     /// (charger_cumul). Absent, la réduction d'une pension échoue avec MissingBareme.
     std::optional<ParametresCumul> cumul{};
     std::vector<MontantDateRg> cumul_seuil{};  ///< seuil annuel au 1er janvier ; rien avant 2027
+    /// Retraite progressive (charger_progressive). Absents, une liquidation provisoire échoue avec
+    /// MissingBareme.
+    std::optional<ParametresRetraiteProgressive> progressive{};
 
     [[nodiscard]] const ValeursAnnuellesRg* valeurs(Year annee) const noexcept;
     [[nodiscard]] const TableCoefficientsRg* table(Date date_effet) const noexcept;
@@ -287,7 +291,8 @@ inline constexpr Year kDerniereReferenceBaremes{2026};
 ///     2026, seule lue, × I_p(t − 1) / I_p(2025), au centime (L. 17 et L. 16 CPCMR). Les valeurs
 ///     de 2013 à 2025, calculées, ne servent pas ; celles d'avant 2013 manquent (EAD-015).
 ///   - cumul d'un emploi et d'une retraite : paramètres inchangés ; seuil annuel, celui de 2027,
-///     × I_w(t) / I_w(2027) (projeter_seuil_cumul, baremes_transitions.hpp).
+///     × I_w(t) / I_w(2027) (projeter_seuil_cumul, baremes_transitions.hpp) ;
+///   - retraite progressive : paramètres inchangés.
 /// Jusqu'à l'année de base, tout est en euros de l'année de base constants.
 /// Les indices doivent couvrir [premiere − 1, derniere] et aller au moins jusqu'à
 /// kDerniereReferenceBaremes, dont partent la valeur de service, celles

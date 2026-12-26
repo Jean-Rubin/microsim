@@ -26,6 +26,7 @@
 #include "baremes_liquidation_fp.hpp"
 #include "batch_checks.hpp"
 #include "regles_carriere_longue.hpp"
+#include "regles_retraite_progressive.hpp"
 
 #include <algorithm>
 #include <array>
@@ -157,6 +158,11 @@ bool liquider(const LiquidationFpIn& in, std::size_t i, const BaremesRg& baremes
         detail::bareme_carriere_longue_absent(baremes, in.carriere_longue, i)) {
         return false;
     }
+    // Liquidation provisoire : barème manquant, ou assuré mort, l'échec revient à Catala.
+    const std::optional<Quotite> provisoire = detail::valeur_facultative(in.provisoire, i);
+    if (provisoire && (!baremes.progressive || in.date_deces[i])) {
+        return false;
+    }
     const std::int64_t bonification = in.trimestres_bonification[i].value();
     const std::int64_t majoration = in.trimestres_majoration[i].value();
     const std::int64_t enfants_rg = in.trimestres_enfants_rg[i].value();
@@ -213,8 +219,14 @@ bool liquider(const LiquidationFpIn& in, std::size_t i, const BaremesRg& baremes
         detail::depart_anticipe(baremes, in.carriere_longue, c, i, naissance, effet,
                                 bonification + majoration + enfants_rg, requise_droit_commun, kTrimestresParAnnee);
     const bool carriere_longue = anticipee && effet >= *anticipee;
-    const Date ouverture = anticipee ? std::min(*anticipee, date_age_de_la_categorie) : date_age_de_la_categorie;
-    const bool ouvert = apres_deces || effet >= ouverture;
+    Date ouverture = anticipee ? std::min(*anticipee, date_age_de_la_categorie) : date_age_de_la_categorie;
+    bool ouvert = apres_deces || effet >= ouverture;
+    if (provisoire) {  // retraite progressive (L. 89 bis) : ses propres conditions, tout le reste inchangé
+        const detail::OuvertureProgressive o =
+            detail::ouverture_progressive(*baremes.progressive, *provisoire, naissance, effet, duree);
+        ouverture = o.date_age;
+        ouvert = o.droit_ouvert;
+    }
 
     // Décote.
     std::int64_t decote = 0;
@@ -365,7 +377,8 @@ BatchResult NativeBackend::liquidation_fp(const LiquidationFpIn& in, const Liqui
                                             c.trimestres_assimiles.subspan(first, len),
                                             c.trimestres_autres_regimes.subspan(first, len)},
                                  TraitementsFp{offsets_services, t.annee.subspan(premier, annees),
-                                               t.traitement.subspan(premier, annees), t.jours.subspan(premier, annees)}};
+                                               t.traitement.subspan(premier, annees), t.jours.subspan(premier, annees)},
+                                 detail::lignes_facultatives(in.provisoire, i, 1)};
         const LiquidationFpOut un_out{out.statut.subspan(i, 1),
                                       out.date_ouverture_droits.subspan(i, 1),
                                       out.duree_requise.subspan(i, 1),

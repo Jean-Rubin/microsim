@@ -82,16 +82,18 @@ void LotLiquidationAgircArrco::clear() noexcept {
     points_.clear();
     decote_.clear();
     enfants_.clear();
+    nature_.clear();
 }
 
 void LotLiquidationAgircArrco::ajouter(PersonId p, Date naissance, Date effet, CentiPoints points, Trimestres decote,
-                                       NombreEnfants enfants_eus) {
+                                       NombreEnfants enfants_eus, NatureLiquidation nature) {
     person_.push_back(p);
     naissance_.push_back(naissance);
     effet_.push_back(effet);
     points_.push_back(points);
     decote_.push_back(decote);
     enfants_.push_back(enfants_eus);
+    nature_.push_back(nature);
 }
 
 BatchResult LotLiquidationAgircArrco::executer(const ContexteRg& ctx) {
@@ -101,7 +103,7 @@ BatchResult LotLiquidationAgircArrco::executer(const ContexteRg& ctx) {
     if (n == 0) {
         return {};
     }
-    const LiquidationAgircArrcoIn in{person_, naissance_, effet_, points_, decote_, enfants_};
+    const LiquidationAgircArrcoIn in{person_, naissance_, effet_, points_, decote_, enfants_, nature_};
     const std::span<Taux> coefficient{coefficient_};
     const std::span<CentiPoints> majoration{majoration_};
     return par_tranches(n, kTrancheCatala, [&](std::size_t debut, std::size_t fin) {
@@ -109,7 +111,8 @@ BatchResult LotLiquidationAgircArrco::executer(const ContexteRg& ctx) {
         return ctx.backend.liquidation_agirc_arrco(
             LiquidationAgircArrcoIn{in.person.subspan(debut, m), in.date_naissance.subspan(debut, m),
                                     in.date_effet.subspan(debut, m), in.points.subspan(debut, m),
-                                    in.trimestres_decote.subspan(debut, m), in.nombre_enfants_eus.subspan(debut, m)},
+                                    in.trimestres_decote.subspan(debut, m), in.nombre_enfants_eus.subspan(debut, m),
+                                    in.nature.subspan(debut, m)},
             LiquidationAgircArrcoOut{coefficient.subspan(debut, m), majoration.subspan(debut, m)});
     });
 }

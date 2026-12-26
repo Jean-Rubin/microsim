@@ -208,6 +208,7 @@ enum class LegislationCall : std::uint8_t {
     DebutActivite = 18,  // début d'activité, pour les carrières longues (J4 bis, tâche 2)
     Cumul = 19,          // réduction des pensions d'un retraité qui travaille (J4 bis, tâche 6)
     NouvellePension = 20,  // droits acquis en cumul intégral, et leur liquidation (J4 bis, tâche 7)
+    Progressive = 21,      // part versée d'une retraite progressive (J4 bis, tâche 8)
 };
 
 /// Issue de l'alignement d'une cellule (engine/alignment.hpp).

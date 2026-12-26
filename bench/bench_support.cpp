@@ -115,6 +115,8 @@ BatchResult RecordingBackend::acquisition_rg(Year annee, const AcquisitionRgIn& 
 
 BatchResult RecordingBackend::liquidation_rg(const LiquidationRgIn& in, const LiquidationRgOut& out) const {
     const CarriereRg& c = in.carriere;
+    // Aucun scénario mesuré n'a de liquidation provisoire (retraite progressive) : ses colonnes, vides,
+    // ne sont pas enregistrées.
     for (std::size_t i = 0; i < in.person.size() && liq_.size() < limit_; ++i) {
         liq_.person.push_back(in.person[i]);
         liq_.naissance.push_back(in.date_naissance[i]);

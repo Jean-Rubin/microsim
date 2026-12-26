@@ -346,6 +346,7 @@ std::expected<BaremesRg, BaremeLoadError> baremes_depuis_hypotheses(const Bareme
     BaremesRg out;
     out.carriere_longue = publies.carriere_longue;
     out.duree_avant_2023 = publies.duree_avant_2023;
+    out.progressive = publies.progressive;
     if (publies.cumul) {
         auto seuil = projeter_seuil_cumul(publies.cumul->seuil_annuel, indices, premiere, derniere);
         if (!seuil) {

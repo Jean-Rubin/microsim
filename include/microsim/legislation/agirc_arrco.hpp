@@ -119,7 +119,7 @@ public:
     /// `decote` et `enfants_eus` : ceux de la liquidation du régime général, à la même
     /// date d'effet.
     void ajouter(PersonId p, Date naissance, Date effet, CentiPoints points, Trimestres decote,
-                 NombreEnfants enfants_eus);
+                 NombreEnfants enfants_eus, NatureLiquidation nature = NatureLiquidation::Definitive);
     [[nodiscard]] BatchResult executer(const ContexteRg& ctx);
 
     [[nodiscard]] std::size_t size() const noexcept { return person_.size(); }
@@ -135,6 +135,7 @@ private:
     std::vector<CentiPoints> points_;
     std::vector<Trimestres> decote_;
     std::vector<NombreEnfants> enfants_;
+    std::vector<NatureLiquidation> nature_;
     std::vector<Taux> coefficient_;
     std::vector<CentiPoints> majoration_;
 };

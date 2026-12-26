@@ -136,6 +136,8 @@ std::expected<void, BaremeLoadError> charger_parametres(const std::filesystem::p
     return {};
 }
 
+}  // namespace
+
 std::expected<ParametresRetraiteProgressive, BaremeLoadError> charger_progressive(
     const std::filesystem::path& fichier) {
     ParametresRetraiteProgressive p{};
@@ -151,8 +153,6 @@ std::expected<ParametresRetraiteProgressive, BaremeLoadError> charger_progressiv
     }
     return p;
 }
-
-}  // namespace
 
 std::expected<ParametresCumul, BaremeLoadError> charger_cumul(const std::filesystem::path& fichier) {
     ParametresCumul p{};

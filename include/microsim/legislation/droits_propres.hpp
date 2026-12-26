@@ -21,6 +21,13 @@
 // départ pour carrière longue, elle attend l'âge légal : elle devrait alors faire réviser le
 // minimum, ce que le modèle ne fait pas (EAD-033).
 //
+// Retraite progressive (J4 bis, tâche 8). Avec `progressive`, la liquidation est **provisoire** :
+// mêmes étapes, à la date d'effet unique des deux régimes de base, mais les conditions d'ouverture
+// sont celles de rg_retraite_progressive.catala_fr, la minoration du régime général est limitée à
+// 25 %, et le coefficient Agirc-Arrco à 0,78. Les montants rendus restent entiers ; `servies` en
+// donne les fractions. La RAFP n'en a pas. La pension complète est ensuite une liquidation
+// ordinaire, avec `plancher_rg` au régime général.
+//
 // Les liquidations d'essai du module de départ (étape f) n'y passent pas : elles ne
 // lisent que les pensions de base.
 
@@ -65,6 +72,15 @@ struct DepartEnRetraite {
     /// antérieure. Sans elle, celle de `effet_public` compte pour son montant d'origine.
     std::optional<MontantsPensionRg> publique_servie = std::nullopt;
     Cents rente_rafp{0};  ///< avec `effet_rg` : rente mensuelle servie ce mois-là
+    /// Présente : liquidation provisoire d'une retraite progressive, et quotité travaillée. La même
+    /// date vaut alors pour tous les régimes (L. 161-22-1-5 CSS) : `effet_rg` toujours, et
+    /// `effet_public` à la même date si la personne a droit à une pension publique. Personne n'a encore
+    /// de pension personnelle : ni `publique_servie`, ni `rente_rafp`, ni `plancher_rg`. Une demande
+    /// qui ne le respecte pas échoue (InvalidInput).
+    std::optional<Quotite> progressive = std::nullopt;
+    /// Avec `effet_rg`, après une retraite progressive : `rg_sans_majoration` de sa liquidation
+    /// provisoire, revalorisé jusqu'à cette date (D. 161-2-24-7 CSS).
+    std::optional<Cents> plancher_rg = std::nullopt;
 };
 
 struct PensionPubliqueLiquidee {
@@ -78,6 +94,13 @@ struct PensionAgircArrcoLiquidee {
     MontantsAgircArrco montants;  ///< à `effet_rg`
 };
 
+/// Parts versées d'une retraite progressive, par mois, tout compris ; nulles sans pension.
+struct FractionsServies {
+    Cents publique{0};
+    Cents rg{0};
+    Cents agirc_arrco{0};
+};
+
 struct PensionsLiquidees {
     PersonId person;
     std::optional<Date> effet_public;
@@ -89,6 +112,10 @@ struct PensionsLiquidees {
     MontantsPensionRg rg{};  ///< à `effet_rg`, minimum contributif compris
     Trimestres rg_manquants{0};  ///< pensions::TrimestresManquants, à `effet_rg`
     std::optional<PensionAgircArrcoLiquidee> agirc_arrco;  ///< absente sans aucun point
+    std::optional<FractionsServies> servies;  ///< présentes si la liquidation est provisoire
+    /// Liquidation provisoire : pension du régime général sans minimum contributif ni majoration
+    /// pour enfants. À conserver et à revaloriser : c'est le plancher de la pension complète.
+    Cents rg_sans_majoration{0};
 };
 
 /// `echec.error` vaut DroitNonOuvert quand la date d'effet précède l'ouverture du droit, ou

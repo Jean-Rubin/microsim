@@ -4,11 +4,13 @@
 // emploi-retraite, retraite progressive. Données et non droit, comme baremes_rg.hpp ; chargées
 // depuis params/{carriere_longue,duree_requise_avant_2023,cumul_emploi_retraite,
 // retraite_progressive}.csv. Règles, sources, projection et cas types : docs/sources-J4bis.md.
-// Les carrières longues sont lues par les deux liquidations, le cumul par la réduction des pensions,
-// une fois ces barèmes attachés à ceux du régime général (brancher_carrieres_longues,
-// BaremesRg::cumul). La tâche 8 de J4 bis branche le reste.
+// Les carrières longues et la retraite progressive sont lues par les deux liquidations, le cumul par
+// la réduction des pensions, une fois ces barèmes attachés à ceux du régime général
+// (brancher_carrieres_longues, BaremesRg::cumul, BaremesRg::progressive). Aucun scénario n'attache
+// encore la retraite progressive (J4 bis, tâche 9).
 
 #include "microsim/legislation/baremes_cumul.hpp"
+#include "microsim/legislation/baremes_progressive.hpp"
 #include "microsim/legislation/baremes_rg.hpp"
 #include "microsim/macro/hypotheses.hpp"
 #include "microsim/types.hpp"
@@ -22,15 +24,6 @@
 #include <vector>
 
 namespace microsim::legislation {
-
-struct ParametresRetraiteProgressive {
-    std::chrono::months age_minimum;
-    Date age_minimum_debut;  ///< première date d'effet où cet âge s'applique
-    Trimestres duree_minimale;  ///< tous régimes de base
-    Taux quotite_minimale;
-    Taux quotite_maximale;
-    Taux minoration_maximale;  ///< du taux plein
-};
 
 struct BaremesCarriereLongue {
     std::vector<LigneCarriereLongue> carriere_longue;  ///< par rédaction, début, puis naissance croissants
@@ -52,6 +45,10 @@ struct BaremesTransitions : BaremesCarriereLongue {
 
 /// Charge le troisième, à son emplacement.
 [[nodiscard]] std::expected<ParametresCumul, BaremeLoadError> charger_cumul(const std::filesystem::path& fichier);
+
+/// Charge le quatrième, à son emplacement.
+[[nodiscard]] std::expected<ParametresRetraiteProgressive, BaremeLoadError> charger_progressive(
+    const std::filesystem::path& fichier);
 
 /// Attache à `baremes` les âges de carrière longue et la durée requise d'avant le 01/09/2023 :
 /// les liquidations les lisent là. Sans cela, un assuré qui a un début d'activité échoue

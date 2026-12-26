@@ -29,6 +29,8 @@ déclaration champ d'application LiquidationPoints:
   # Nombre de trimestres de décote retenu par le régime général pour la même date
   # d'effet ; 0 au taux plein.
   entrée trimestres_decote contenu entier
+  # Liquidation provisoire d'une retraite progressive.
+  entrée liquidation_provisoire contenu booléen
   # Enfants eus ou élevés à la date d'effet.
   entrée nombre_enfants contenu entier
   # En vigueur à la date d'effet, en euros par an. Toutes deux sans levier de
@@ -37,6 +39,7 @@ déclaration champ d'application LiquidationPoints:
   entrée plafond_majoration contenu argent
   contexte taux_majoration_enfants contenu décimal
   contexte nombre_enfants_majoration contenu entier
+  interne trimestres_retenus contenu entier
   interne points_majoration_avant_plafond contenu décimal
   interne plafond_en_points contenu décimal
   résultat coefficient_anticipation contenu décimal
@@ -103,23 +106,36 @@ trimestre, jusqu'à 0,43 pour 40 trimestres. **Le plus favorable des deux** est
 retenu (article 85, § 3).
 
 Jusqu'à 20 trimestres, les deux tables sont les mêmes. Le régime général retient
-lui aussi le plus petit des deux nombres (article R. 351-27 CSS), limité à 20 : le
-coefficient se lit donc avec son nombre de trimestres de décote. La partie de la
-table au-delà de 20 trimestres ne sert que si une réforme lève cette limite.
+lui aussi le plus petit des deux nombres (article R. 351-27 CSS), et l'écart entre
+l'âge légal et 67 ans le tient sous 20 : le coefficient se lit donc avec son nombre de
+trimestres de décote. La partie de la table au-delà de 20 trimestres ne sert que si une
+réforme change ces âges.
 
 Le coefficient est **définitif** : il s'applique tant que la pension est servie. Les
 coefficients de solidarité et majorants de 2019 ne sont pas repris (EAD-001).
+
+**Retraite progressive.** Articles 85, § 2 (KALIARTI000054087466) et 88
+(KALIARTI000051451602) de l'ANI : l'allocation est servie dans la même proportion que la
+pension de base, et le coefficient d'anticipation est appliqué **à titre temporaire**, selon
+les trimestres qui manquent pour la durée requise. Tous les points sont liquidés à nouveau
+avec la pension complète. La table de l'article 85 s'arrête à 20 trimestres, 0,78, alors que
+plus de 20 peuvent manquer à 60 ans. Au-delà, 0,78 est gardé, comme la limite de 25 % du
+régime de base (lecture, `docs/sources-J4bis.md`, § 6 s ; EAD-064).
 
 ```catala
 champ d'application LiquidationPoints:
   assertion trimestres_decote <= 40
 
+  définition trimestres_retenus égal à
+    si liquidation_provisoire alors Entier.min de trimestres_decote, 20
+    sinon trimestres_decote
+
   définition coefficient_anticipation égal à
-    si trimestres_decote <= 12
-    alors 1,0 - 0,01 * (décimal de trimestres_decote)
-    sinon si trimestres_decote <= 20
-    alors 0,88 - 0,0125 * (décimal de (trimestres_decote - 12))
-    sinon 0,78 - 0,0175 * (décimal de (trimestres_decote - 20))
+    si trimestres_retenus <= 12
+    alors 1,0 - 0,01 * (décimal de trimestres_retenus)
+    sinon si trimestres_retenus <= 20
+    alors 0,88 - 0,0125 * (décimal de (trimestres_retenus - 12))
+    sinon 0,78 - 0,0175 * (décimal de (trimestres_retenus - 20))
 ```
 
 ## Majoration pour enfants nés ou élevés

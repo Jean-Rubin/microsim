@@ -120,6 +120,7 @@ struct BackendStats {
     FamilyStats aspa;
     FamilyStats cumul;  ///< emploi et retraite
     FamilyStats nouvelle_pension;  ///< droits acquis en cumul intégral
+    FamilyStats fraction_progressive;  ///< part versée d'une retraite progressive
     FamilyStats enfants;
     FamilyStats liquidation;
     FamilyStats reversion;
@@ -129,7 +130,7 @@ struct BackendStats {
     [[nodiscard]] double seconds() const noexcept {
         return acquisition.seconds() + acquisition_aa.seconds() + acquisition_fp.seconds() +
                coordination_fp.seconds() + liquidation_fp.seconds() + rafp.seconds() + reversion_fp.seconds() + liquidation_aa.seconds() +
-               service_aa.seconds() + minimum.seconds() + reversion_aa.seconds() + aspa.seconds() + cumul.seconds() + nouvelle_pension.seconds() + enfants.seconds() + liquidation.seconds() +
+               service_aa.seconds() + minimum.seconds() + reversion_aa.seconds() + aspa.seconds() + cumul.seconds() + nouvelle_pension.seconds() + fraction_progressive.seconds() + enfants.seconds() + liquidation.seconds() +
                reversion.seconds() + service.seconds() + debut_activite.seconds();
     }
 };
@@ -273,6 +274,13 @@ public:
         stats_.nouvelle_pension.debut();
         auto r = backend_->nouvelle_pension_rg(in, out);
         stats_.nouvelle_pension.fin(in.person.size());
+        return r;
+    }
+    [[nodiscard]] legislation::BatchResult fraction_progressive(const legislation::FractionProgressiveIn& in,
+                                                                const legislation::FractionProgressiveOut& out) const {
+        stats_.fraction_progressive.debut();
+        auto r = backend_->fraction_progressive(in, out);
+        stats_.fraction_progressive.fin(in.person.size());
         return r;
     }
     [[nodiscard]] legislation::BatchResult service_agirc_arrco(Year annee, const legislation::ServiceAgircArrcoIn& in,
@@ -469,6 +477,11 @@ public:
     [[nodiscard]] legislation::BatchResult nouvelle_pension_rg(const legislation::NouvellePensionRgIn& in,
                                                                const legislation::NouvellePensionRgOut& out) const {
         return backend_->nouvelle_pension_rg(in, out);
+    }
+    /// Idem.
+    [[nodiscard]] legislation::BatchResult fraction_progressive(const legislation::FractionProgressiveIn& in,
+                                                                const legislation::FractionProgressiveOut& out) const {
+        return backend_->fraction_progressive(in, out);
     }
     [[nodiscard]] legislation::BatchResult service_agirc_arrco(Year annee, const legislation::ServiceAgircArrcoIn& in,
                                                                const legislation::ServiceAgircArrcoOut& out) const {

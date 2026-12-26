@@ -191,6 +191,8 @@ champ d'application TestDureeExacte:
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
     -- majorations_enfants_autres_regimes: 0
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
     -- dossier_carriere_longue: sans_carriere_longue
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
@@ -205,6 +207,8 @@ champ d'application TestDureeExacte:
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
     -- majorations_enfants_autres_regimes: 0
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
     -- dossier_carriere_longue: sans_carriere_longue
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
@@ -262,6 +266,8 @@ champ d'application TestAnneeDeLaDateDEffet:
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
     -- majorations_enfants_autres_regimes: 0
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
     -- dossier_carriere_longue: sans_carriere_longue
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
@@ -330,6 +336,8 @@ champ d'application TestDecoteMaximale:
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
     -- majorations_enfants_autres_regimes: 0
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
     -- dossier_carriere_longue: sans_carriere_longue
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
@@ -342,6 +350,8 @@ champ d'application TestDecoteMaximale:
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
     -- majorations_enfants_autres_regimes: 0
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
     -- dossier_carriere_longue: sans_carriere_longue
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
@@ -404,6 +414,8 @@ champ d'application TestPremierDuMois:
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
     -- majorations_enfants_autres_regimes: 0
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
     -- dossier_carriere_longue: sans_carriere_longue
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
@@ -418,6 +430,8 @@ champ d'application TestPremierDuMois:
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
     -- majorations_enfants_autres_regimes: 0
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
     -- dossier_carriere_longue: sans_carriere_longue
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
@@ -432,6 +446,8 @@ champ d'application TestPremierDuMois:
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
     -- majorations_enfants_autres_regimes: 0
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
     -- dossier_carriere_longue: sans_carriere_longue
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
@@ -446,6 +462,8 @@ champ d'application TestPremierDuMois:
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
     -- majorations_enfants_autres_regimes: 0
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
     -- dossier_carriere_longue: sans_carriere_longue
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
@@ -499,6 +517,8 @@ champ d'application TestSurcote:
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
     -- majorations_enfants_autres_regimes: 0
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
     -- dossier_carriere_longue: sans_carriere_longue
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
@@ -541,6 +561,8 @@ champ d'application TestCarriereCourte:
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
     -- majorations_enfants_autres_regimes: 0
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
     -- dossier_carriere_longue: sans_carriere_longue
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
@@ -580,6 +602,8 @@ champ d'application TestGeneration1964Liquidation:
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
     -- majorations_enfants_autres_regimes: 0
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
     -- dossier_carriere_longue: sans_carriere_longue
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
@@ -594,6 +618,8 @@ champ d'application TestGeneration1964Liquidation:
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
     -- majorations_enfants_autres_regimes: 0
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
     -- dossier_carriere_longue: sans_carriere_longue
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
@@ -676,6 +702,8 @@ champ d'application TestReformeAodPlus12Mois:
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
     -- majorations_enfants_autres_regimes: 0
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
     -- dossier_carriere_longue: sans_carriere_longue
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
@@ -688,6 +716,8 @@ champ d'application TestReformeAodPlus12Mois:
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
     -- majorations_enfants_autres_regimes: 0
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
     -- dossier_carriere_longue: sans_carriere_longue
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
@@ -703,6 +733,8 @@ champ d'application TestReformeAodPlus12Mois:
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
     -- majorations_enfants_autres_regimes: 0
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
     -- dossier_carriere_longue: sans_carriere_longue
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
@@ -770,6 +802,8 @@ champ d'application TestReformeAodBornes:
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
     -- majorations_enfants_autres_regimes: 0
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
     -- dossier_carriere_longue: sans_carriere_longue
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
@@ -785,6 +819,8 @@ champ d'application TestReformeAodBornes:
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
     -- majorations_enfants_autres_regimes: 0
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
     -- dossier_carriere_longue: sans_carriere_longue
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
@@ -800,6 +836,8 @@ champ d'application TestReformeAodBornes:
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
     -- majorations_enfants_autres_regimes: 0
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
     -- dossier_carriere_longue: sans_carriere_longue
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
@@ -1048,6 +1086,8 @@ champ d'application TestEnfants:
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
     -- majorations_enfants_autres_regimes: 0
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
     -- dossier_carriere_longue: sans_carriere_longue
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
@@ -1060,6 +1100,8 @@ champ d'application TestEnfants:
     -- nombre_enfants_majoration: 1
     -- nombre_enfants_eus: 0
     -- majorations_enfants_autres_regimes: 0
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
     -- dossier_carriere_longue: sans_carriere_longue
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
@@ -1072,6 +1114,8 @@ champ d'application TestEnfants:
     -- nombre_enfants_majoration: 2
     -- nombre_enfants_eus: 0
     -- majorations_enfants_autres_regimes: 0
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
     -- dossier_carriere_longue: sans_carriere_longue
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
@@ -1084,6 +1128,8 @@ champ d'application TestEnfants:
     -- nombre_enfants_majoration: 3
     -- nombre_enfants_eus: 0
     -- majorations_enfants_autres_regimes: 0
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
     -- dossier_carriere_longue: sans_carriere_longue
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
@@ -1096,6 +1142,8 @@ champ d'application TestEnfants:
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
     -- majorations_enfants_autres_regimes: 0
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
     -- dossier_carriere_longue: sans_carriere_longue
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
@@ -1108,6 +1156,8 @@ champ d'application TestEnfants:
     -- nombre_enfants_majoration: 1
     -- nombre_enfants_eus: 0
     -- majorations_enfants_autres_regimes: 0
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
     -- dossier_carriere_longue: sans_carriere_longue
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
@@ -1120,6 +1170,8 @@ champ d'application TestEnfants:
     -- nombre_enfants_majoration: 2
     -- nombre_enfants_eus: 0
     -- majorations_enfants_autres_regimes: 0
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
     -- dossier_carriere_longue: sans_carriere_longue
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
@@ -1132,6 +1184,8 @@ champ d'application TestEnfants:
     -- nombre_enfants_majoration: 3
     -- nombre_enfants_eus: 0
     -- majorations_enfants_autres_regimes: 0
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
     -- dossier_carriere_longue: sans_carriere_longue
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
@@ -1238,6 +1292,8 @@ champ d'application TestEnfantsNonCotises:
     -- nombre_enfants_majoration: 1
     -- nombre_enfants_eus: 0
     -- majorations_enfants_autres_regimes: 0
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
     -- dossier_carriere_longue: sans_carriere_longue
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
@@ -1250,6 +1306,8 @@ champ d'application TestEnfantsNonCotises:
     -- nombre_enfants_majoration: 1
     -- nombre_enfants_eus: 0
     -- majorations_enfants_autres_regimes: 0
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
     -- dossier_carriere_longue: sans_carriere_longue
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
@@ -1263,6 +1321,8 @@ champ d'application TestEnfantsNonCotises:
     -- nombre_enfants_majoration: 1
     -- nombre_enfants_eus: 0
     -- majorations_enfants_autres_regimes: 0
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
     -- dossier_carriere_longue: sans_carriere_longue
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
@@ -1343,6 +1403,8 @@ champ d'application TestMaximum:
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
     -- majorations_enfants_autres_regimes: 0
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
     -- dossier_carriere_longue: sans_carriere_longue
     -- date_deces: Absent
     -- plafond_annuel: 39 228 €
@@ -1355,6 +1417,8 @@ champ d'application TestMaximum:
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
     -- majorations_enfants_autres_regimes: 0
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
     -- dossier_carriere_longue: sans_carriere_longue
     -- date_deces: Absent
     -- plafond_annuel: 39 228 €
@@ -1367,6 +1431,8 @@ champ d'application TestMaximum:
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
     -- majorations_enfants_autres_regimes: 0
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
     -- dossier_carriere_longue: sans_carriere_longue
     -- date_deces: Absent
     -- plafond_annuel: 39 228 €
@@ -1379,6 +1445,8 @@ champ d'application TestMaximum:
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
     -- majorations_enfants_autres_regimes: 0
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
     -- dossier_carriere_longue: sans_carriere_longue
     -- date_deces: Absent
     -- plafond_annuel: 39 228 €
@@ -1469,6 +1537,8 @@ champ d'application TestSurcoteParentale:
     -- nombre_enfants_majoration: 1
     -- nombre_enfants_eus: 1
     -- majorations_enfants_autres_regimes: 0
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
     -- dossier_carriere_longue: sans_carriere_longue
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
@@ -1481,6 +1551,8 @@ champ d'application TestSurcoteParentale:
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 3
     -- majorations_enfants_autres_regimes: 0
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
     -- dossier_carriere_longue: sans_carriere_longue
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
@@ -1493,6 +1565,8 @@ champ d'application TestSurcoteParentale:
     -- nombre_enfants_majoration: 1
     -- nombre_enfants_eus: 1
     -- majorations_enfants_autres_regimes: 0
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
     -- dossier_carriere_longue: sans_carriere_longue
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
@@ -1505,6 +1579,8 @@ champ d'application TestSurcoteParentale:
     -- nombre_enfants_majoration: 1
     -- nombre_enfants_eus: 1
     -- majorations_enfants_autres_regimes: 0
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
     -- dossier_carriere_longue: sans_carriere_longue
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
@@ -1518,6 +1594,8 @@ champ d'application TestSurcoteParentale:
     -- nombre_enfants_majoration: 1
     -- nombre_enfants_eus: 1
     -- majorations_enfants_autres_regimes: 0
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
     -- dossier_carriere_longue: sans_carriere_longue
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
@@ -1530,6 +1608,8 @@ champ d'application TestSurcoteParentale:
     -- nombre_enfants_majoration: 1
     -- nombre_enfants_eus: 1
     -- majorations_enfants_autres_regimes: 0
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
     -- dossier_carriere_longue: sans_carriere_longue
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
@@ -1603,6 +1683,8 @@ champ d'application TestMajorationEnfants:
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 3
     -- majorations_enfants_autres_regimes: 0
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
     -- dossier_carriere_longue: sans_carriere_longue
     -- date_deces: Absent
     -- plafond_annuel: 39 732 €
@@ -1615,6 +1697,8 @@ champ d'application TestMajorationEnfants:
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 2
     -- majorations_enfants_autres_regimes: 0
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
     -- dossier_carriere_longue: sans_carriere_longue
     -- date_deces: Absent
     -- plafond_annuel: 39 732 €
@@ -1627,6 +1711,8 @@ champ d'application TestMajorationEnfants:
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 2
     -- majorations_enfants_autres_regimes: 0
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
     -- dossier_carriere_longue: sans_carriere_longue
     -- date_deces: Absent
     -- plafond_annuel: 39 732 €
@@ -1640,6 +1726,8 @@ champ d'application TestMajorationEnfants:
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 3
     -- majorations_enfants_autres_regimes: 0
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
     -- dossier_carriere_longue: sans_carriere_longue
     -- date_deces: Absent
     -- plafond_annuel: 39 732 €
@@ -1653,6 +1741,8 @@ champ d'application TestMajorationEnfants:
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 3
     -- majorations_enfants_autres_regimes: 0
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
     -- dossier_carriere_longue: sans_carriere_longue
     -- date_deces: Absent
     -- plafond_annuel: 39 732 €
@@ -1703,6 +1793,8 @@ champ d'application TestMontantsReversion:
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 3
     -- majorations_enfants_autres_regimes: 0
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
     -- dossier_carriere_longue: sans_carriere_longue
     -- date_deces: Absent
     -- plafond_annuel: 39 228 €
@@ -1715,6 +1807,8 @@ champ d'application TestMontantsReversion:
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 3
     -- majorations_enfants_autres_regimes: 0
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
     -- dossier_carriere_longue: sans_carriere_longue
     -- date_deces: Absent
     -- plafond_annuel: 39 228 €
@@ -1771,6 +1865,8 @@ champ d'application TestMortSansPension:
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
     -- majorations_enfants_autres_regimes: 0
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
     -- dossier_carriere_longue: sans_carriere_longue
     -- date_deces: Présent contenu |2026-05-20|
     -- plafond_annuel: 48 060 €
@@ -1783,6 +1879,8 @@ champ d'application TestMortSansPension:
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
     -- majorations_enfants_autres_regimes: 0
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
     -- dossier_carriere_longue: sans_carriere_longue
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
@@ -1795,6 +1893,8 @@ champ d'application TestMortSansPension:
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
     -- majorations_enfants_autres_regimes: 0
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
     -- dossier_carriere_longue: sans_carriere_longue
     -- date_deces: Présent contenu |2022-11-10|
     -- plafond_annuel: 48 060 €
@@ -1874,6 +1974,8 @@ champ d'application TestPolypensionne:
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
     -- majorations_enfants_autres_regimes: 0
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
     -- dossier_carriere_longue: sans_carriere_longue
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
@@ -1900,6 +2002,8 @@ champ d'application TestPolypensionne:
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
     -- majorations_enfants_autres_regimes: 0
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
     -- dossier_carriere_longue: sans_carriere_longue
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
@@ -1952,6 +2056,8 @@ champ d'application TestPolypensionneeDecote:
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
     -- majorations_enfants_autres_regimes: 0
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
     -- dossier_carriere_longue: sans_carriere_longue
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
@@ -1972,6 +2078,8 @@ champ d'application TestPolypensionneeDecote:
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
     -- majorations_enfants_autres_regimes: 0
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
     -- dossier_carriere_longue: sans_carriere_longue
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
@@ -2048,6 +2156,8 @@ champ d'application TestQuatreTrimestresParAn:
     -- nombre_enfants_majoration: 1
     -- nombre_enfants_eus: 3
     -- majorations_enfants_autres_regimes: 6
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
     -- dossier_carriere_longue: sans_carriere_longue
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
@@ -2064,6 +2174,8 @@ champ d'application TestQuatreTrimestresParAn:
     -- nombre_enfants_majoration: 1
     -- nombre_enfants_eus: 3
     -- majorations_enfants_autres_regimes: 6
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
     -- dossier_carriere_longue: sans_carriere_longue
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
@@ -2107,6 +2219,8 @@ champ d'application TestSurcotePolypensionne:
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
     -- majorations_enfants_autres_regimes: 0
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
     -- dossier_carriere_longue: sans_carriere_longue
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
@@ -2126,6 +2240,8 @@ champ d'application TestSurcotePolypensionne:
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
     -- majorations_enfants_autres_regimes: 0
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
     -- dossier_carriere_longue: sans_carriere_longue
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
@@ -2186,6 +2302,8 @@ champ d'application TestEnfantsAuRegimePublic:
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 1
     -- majorations_enfants_autres_regimes: 4
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
     -- dossier_carriere_longue: sans_carriere_longue
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
@@ -2207,6 +2325,8 @@ champ d'application TestEnfantsAuRegimePublic:
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 2
     -- majorations_enfants_autres_regimes: 8
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
     -- dossier_carriere_longue: sans_carriere_longue
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
@@ -2221,6 +2341,8 @@ champ d'application TestEnfantsAuRegimePublic:
     -- nombre_enfants_majoration: 2
     -- nombre_enfants_eus: 2
     -- majorations_enfants_autres_regimes: 0
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
     -- dossier_carriere_longue: sans_carriere_longue
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
@@ -2235,6 +2357,8 @@ champ d'application TestEnfantsAuRegimePublic:
     -- nombre_enfants_majoration: 1
     -- nombre_enfants_eus: 2
     -- majorations_enfants_autres_regimes: 4
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
     -- dossier_carriere_longue: sans_carriere_longue
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
@@ -2300,6 +2424,8 @@ champ d'application TestCarriereEffective:
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 0
     -- majorations_enfants_autres_regimes: 0
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
     -- dossier_carriere_longue: sans_carriere_longue
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €
@@ -2320,6 +2446,8 @@ champ d'application TestCarriereEffective:
     -- nombre_enfants_majoration: 0
     -- nombre_enfants_eus: 2
     -- majorations_enfants_autres_regimes: 6
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
     -- dossier_carriere_longue: sans_carriere_longue
     -- date_deces: Absent
     -- plafond_annuel: 48 060 €

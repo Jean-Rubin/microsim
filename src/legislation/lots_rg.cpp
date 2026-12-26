@@ -141,12 +141,17 @@ void LotLiquidationRg::clear() noexcept {
     deces_.clear();
     debut_activite_.clear();
     annee_2023_.clear();
+    provisoire_.clear();
+    plancher_.clear();
     offsets_.assign(1, 0);
     lignes_.clear();
 }
 
 void LotLiquidationRg::ouvrir(PersonId p, Date naissance, Date effet, const MajorationsEnfantsRg& enfants,
-                              const FaitsCarriereLongue& carriere_longue, const std::optional<Date>& deces) {
+                              const FaitsCarriereLongue& carriere_longue, const std::optional<Date>& deces,
+                              const FaitsRetraiteProgressive& progressive) {
+    provisoire_.noter(person_.size(), progressive.quotite);
+    plancher_.noter(person_.size(), progressive.plancher);
     person_.push_back(p);
     naissance_.push_back(naissance);
     effet_.push_back(effet);
@@ -186,6 +191,7 @@ BatchResult LotLiquidationRg::executer(const ContexteRg& ctx) {
     base_.assign(n, Cents{0});
     montant_surcote_.assign(n, Cents{0});
     base_taux_plein_.assign(n, Cents{0});
+    sans_majoration_.assign(provisoire_.vide() ? 0 : n, Cents{0});
     if (n == 0) {
         return {};
     }
@@ -196,11 +202,13 @@ BatchResult LotLiquidationRg::executer(const ContexteRg& ctx) {
 
     const LiquidationRgIn in{person_, naissance_, effet_, trimestres_enfants_, nombre_enfants_, enfants_eus_,
                              enfants_autres_regimes_, deces_, CarriereLongueIn{debut_activite_, annee_2023_},
-                             lignes_.vue(offsets_, 0, lignes_.size())};
+                             lignes_.vue(offsets_, 0, lignes_.size()), provisoire_.vue(n), plancher_.vue(n)};
     const LiquidationRgOut out{statut_, ouverture_, duree_requise_, duree_assurance_, duree_tous_regimes_,
                                cotises_tous_regimes_, sam_, decote_, surcote_, taux_, pension_,
-                               base_,   montant_surcote_, base_taux_plein_};
+                               base_,   montant_surcote_, base_taux_plein_, sans_majoration_};
     const std::span<const std::uint32_t> offsets_tranches{offsets_tranches_};
+    // Colonnes facultatives : vides, ou une valeur par ligne.
+    const auto tranche = [](auto c, std::size_t debut, std::size_t m) { return c.empty() ? c : c.subspan(debut, m); };
     return par_tranches(n, taille, [&](std::size_t debut, std::size_t fin) {
         const std::size_t m = fin - debut;
         const std::size_t premiere = in.carriere.offsets[debut];
@@ -212,7 +220,8 @@ BatchResult LotLiquidationRg::executer(const ContexteRg& ctx) {
             in.date_deces.subspan(debut, m),
             CarriereLongueIn{in.carriere_longue.debut_activite.subspan(debut, m),
                              in.carriere_longue.annee_2023_avant_reforme.subspan(debut, m)},
-            lignes_.vue(offsets_tranches.subspan(debut + debut / taille, m + 1), premiere, lignes)};
+            lignes_.vue(offsets_tranches.subspan(debut + debut / taille, m + 1), premiere, lignes),
+            tranche(in.provisoire, debut, m), tranche(in.plancher, debut, m)};
         const LiquidationRgOut tr_out{out.statut.subspan(debut, m),
                                       out.date_ouverture_droits.subspan(debut, m),
                                       out.duree_requise.subspan(debut, m),
@@ -226,8 +235,36 @@ BatchResult LotLiquidationRg::executer(const ContexteRg& ctx) {
                                       out.pension_mensuelle.subspan(debut, m),
                                       out.pension_base.subspan(debut, m),
                                       out.montant_surcote.subspan(debut, m),
-                                      out.pension_base_taux_plein.subspan(debut, m)};
+                                      out.pension_base_taux_plein.subspan(debut, m),
+                                      tranche(out.pension_sans_majoration, debut, m)};
         return ctx.backend.liquidation_rg(tr_in, tr_out);
+    });
+}
+
+// --- Retraite progressive --------------------------------------------------------
+
+void LotFractionProgressive::clear() noexcept {
+    person_.clear();
+    entier_.clear();
+    quotite_.clear();
+}
+
+void LotFractionProgressive::ajouter(PersonId p, Cents montant_entier, Quotite quotite) {
+    person_.push_back(p);
+    entier_.push_back(montant_entier);
+    quotite_.push_back(quotite);
+}
+
+BatchResult LotFractionProgressive::executer(const ContexteRg& ctx) {
+    servi_.assign(person_.size(), Cents{0});
+    if (person_.empty()) {
+        return {};
+    }
+    const FractionProgressiveIn in{person_, entier_, quotite_};
+    return par_tranches(person_.size(), kTrancheCatala, [&](std::size_t debut, std::size_t fin) {
+        const auto t = [&](auto colonne) { return colonne.subspan(debut, fin - debut); };
+        return ctx.backend.fraction_progressive({t(in.person), t(in.montant_entier), t(in.quotite)},
+                                                {t(std::span<Cents>{servi_})});
     });
 }
 

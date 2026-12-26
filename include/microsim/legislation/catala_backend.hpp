@@ -94,6 +94,9 @@ public:
     /// coefficients de la date d'effet (catala_nouvelle_pension.cpp). Valeur absente :
     /// MissingBareme pour cette personne seulement.
     [[nodiscard]] BatchResult nouvelle_pension_rg(const NouvellePensionRgIn& in, const NouvellePensionRgOut& out) const;
+    /// Part versée d'une pension provisoire (catala_retraite_progressive.cpp).
+    [[nodiscard]] BatchResult fraction_progressive(const FractionProgressiveIn& in,
+                                                   const FractionProgressiveOut& out) const;
     /// Valeur de service du point servie pendant l'année `annee`, leviers compris.
     [[nodiscard]] std::expected<ValeurPoint, LegislationError> valeur_service_appliquee(Year annee) const;
 

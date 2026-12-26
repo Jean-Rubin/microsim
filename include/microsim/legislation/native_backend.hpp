@@ -11,7 +11,7 @@
 // tâche 10) ; toutes les autres familles sont déléguées au backend Catala.
 //
 // Catala reste la source du droit : legislation/regime_general/ (rg_liquidation.catala_fr, rg_carriere_longue.catala_fr,
-// rg_parametres.catala_fr, rg_service.catala_fr), legislation/fonction_publique/ (fp_liquidation.catala_fr, fp_rafp.catala_fr) et
+// rg_retraite_progressive.catala_fr pour `OuvertureProgressive`, rg_parametres.catala_fr, rg_service.catala_fr), legislation/fonction_publique/ (fp_liquidation.catala_fr, fp_rafp.catala_fr) et
 // legislation/agirc_arrco/ (aa_acquisition.catala_fr, aa_liquidation.catala_fr). Ce code les
 // suit règle par règle, et doit donner exactement les mêmes sorties et les mêmes échecs (tests
 // différentiels tests/legislation/test_native_backend.cpp, test_native_liquidation_fp.cpp,
@@ -112,6 +112,11 @@ public:
     [[nodiscard]] BatchResult nouvelle_pension_rg(const NouvellePensionRgIn& in,
                                                   const NouvellePensionRgOut& out) const {
         return catala_.nouvelle_pension_rg(in, out);
+    }
+    /// Déléguée à Catala : une ligne par pension provisoire, à sa liquidation et chaque année.
+    [[nodiscard]] BatchResult fraction_progressive(const FractionProgressiveIn& in,
+                                                   const FractionProgressiveOut& out) const {
+        return catala_.fraction_progressive(in, out);
     }
     /// Déléguée au backend Catala.
     [[nodiscard]] BatchResult enfants_rg(const EnfantsRgIn& in, const EnfantsRgOut& out) const {

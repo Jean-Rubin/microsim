@@ -70,13 +70,13 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 
 ### EAD-007 — Cumul emploi-retraite, retraite progressive
 
-- **Référence** : CSS, art. L. 161-22 (cumul), L. 351-15 (retraite progressive).
+- **Référence** : CSS, art. L. 161-22 (cumul), L. 161-22-1-5 (retraite progressive, L. 351-15 jusqu'en 2023).
 - **Traitement** : simplification documentée.
-- **Description** : la première liquidation est unique et définitive, et la retraite progressive n'existe pas. Depuis la tâche 4 de J4 bis, le modèle admet un emploi privé après le départ (`persons::DateDepart`), et depuis la tâche 5 `Transitions` en tire (EAD-058). Un tel emploi ne donne rien à la première retraite : ni trimestre, ni report au compte, ni point, ni service (L. 161-22-1). En cumul intégral, il ouvre depuis la tâche 7 des droits à part et une seconde pension (EAD-062 et EAD-063). Depuis la tâche 6, la pension est réduite ou suspendue selon le droit (EAD-059 à EAD-061) ; la table `ReductionsCumul` porte ce qui n'est pas versé, et `Pensions` garde le montant dû. Avant l'effet au régime général d'un polypensionné, voir EAD-039.
+- **Description** : la première liquidation est unique et définitive. La règle de la retraite progressive est écrite depuis la tâche 8 de J4 bis (EAD-064), mais la simulation n'en ouvre encore aucune. Depuis la tâche 4 de J4 bis, le modèle admet un emploi privé après le départ (`persons::DateDepart`), et depuis la tâche 5 `Transitions` en tire (EAD-058). Un tel emploi ne donne rien à la première retraite : ni trimestre, ni report au compte, ni point, ni service (L. 161-22-1). En cumul intégral, il ouvre depuis la tâche 7 des droits à part et une seconde pension (EAD-062 et EAD-063). Depuis la tâche 6, la pension est réduite ou suspendue selon le droit (EAD-059 à EAD-061) ; la table `ReductionsCumul` porte ce qui n'est pas versé, et `Pensions` garde le montant dû. Avant l'effet au régime général d'un polypensionné, voir EAD-039.
 - **Justification** : hors du périmètre de la tâche 8 ; question Q5 de SPEC.md, tranchée avant J3 : jalon dédié après la fonction publique (J4 bis). La loi de financement pour 2026 (n° 2025-1403) refond le cumul pour les assurés dont la première pension de base prend effet à compter du 1er janvier 2027 ; textes à relire à ce jalon.
-- **Biais attendu** : retraite progressive absente. Les agrégats de pension restent des montants dus, donc surestiment le service, de 0,4 % à 10⁵ personnes de 2020 à 2070 (réductions et suspensions : 147 M€ avec `TauxPlein`, 153 M€ avec `HasardCale`, en euros courants).
+- **Biais attendu** : retraite progressive absente de la simulation. Les agrégats de pension restent des montants dus, donc surestiment le service, de 0,4 % à 10⁵ personnes de 2020 à 2070 (réductions et suspensions : 147 M€ avec `TauxPlein`, 153 M€ avec `HasardCale`, en euros courants).
 - **Tests** : `tests/engine/test_apres_depart.cpp` (emplois de retraités greffés sur la population de test : droits, pensions et réversions inchangés, invariants et audit) ; `tests/engine/test_cumul_emploi.cpp` (emplois tirés par le modèle) ; `tests/legislation/test_cumul_simulation.cpp` (réductions en simulation) ; `tests/legislation/test_nouvelle_pension_simulation.cpp` (seconde pension).
-- **Depuis** : J1, tâche 8 ; revu aux tâches 4 à 7 de J4 bis.
+- **Depuis** : J1, tâche 8 ; revu aux tâches 4 à 8 de J4 bis.
 
 ### EAD-008 — Périodes assimilées autres que le chômage indemnisé
 
@@ -169,7 +169,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   - âges, durées et coefficients de la RAFP : dernières valeurs publiées, constantes. En euros de 2020, le point RAFP coûte 1,26655 € et rapporte 0,04921 € par an, de 2005 à 2020 compris : les points acquis avant 2020 n'ont pas l'historique réel des valeurs (1,00 € et 0,040 € en 2005) ;
   - parts des versants et des primes : celles de 2024, constantes ;
   - point d'indice : non projeté, le traitement du modèle suit le salaire moyen.
-- **Barèmes de J4 bis** (convention fixée au J4 bis, tâche 1 ; la simulation lit ceux des carrières longues depuis la tâche 3, ceux du cumul depuis la tâche 6, pas encore ceux de la retraite progressive). Valeurs et sources : [sources-J4bis.md](sources-J4bis.md), § 7.
+- **Barèmes de J4 bis** (convention fixée au J4 bis, tâche 1 ; la simulation lit ceux des carrières longues depuis la tâche 3, ceux du cumul depuis la tâche 6 ; ceux de la retraite progressive ont une règle depuis la tâche 8, que la simulation n'appelle pas encore). Valeurs et sources : [sources-J4bis.md](sources-J4bis.md), § 7.
   - seuil de revenu du cumul : 7 000 € en 2027, puis × I_w(t) / I_w(2027), sans arrondis enchaînés. Le droit le fait suivre le PASS, arrondi chaque année ;
   - âges de carrière longue, durées, quotités et taux : dernières valeurs publiées, constantes ;
   - plafonds exprimés en part du SMIC ou du PASS : calculés sur ceux du modèle.
@@ -370,7 +370,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Traitement** : simplification documentée.
 - **Description** :
   - **date de la valeur du point** : elle change le 1er novembre, et le modèle l'applique au 1er janvier suivant. Une pension liquidée dans l'année est servie jusqu'au 31 décembre à la valeur en vigueur le 1er janvier ;
-  - **date d'effet** : la même que celle du régime général, demande supposée simultanée, y compris quand elle suit le départ (EAD-039). Pas de liquidation partielle, ni de retraite progressive (EAD-007) ;
+  - **date d'effet** : la même que celle du régime général, demande supposée simultanée, y compris quand elle suit le départ (EAD-039). Pas de liquidation partielle, sauf la fraction d'une retraite progressive (EAD-064), que la simulation n'ouvre pas encore ;
   - **minoration** : le nombre de trimestres manquants est celui de la décote du régime général, pour l'âge comme pour la durée ;
   - **majoration pour enfants nés ou élevés** : 10 % de tous les points. Le droit garde d'autres taux pour les points plus anciens : 5 % pour l'Arrco de 1999 à 2011, 8 à 24 % pour l'Agirc avant 2012, 10 à 30 % pour certains points Arrco d'avant 1999. La majoration de 5 % par enfant à charge, qui remplace l'autre quand elle est plus favorable, est absente ;
   - **petits montants** : le versement unique (au plus 100 points) et le paiement annuel (de 100 à 200 points) sont remplacés par un paiement mensuel ;
@@ -820,3 +820,21 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Biais attendu** : secondes pensions trop nombreuses, trop précoces et trop petites. Sans effet sur la première pension ni sur sa réversion.
 - **Tests** : `tests/legislation/test_nouvelle_pension_simulation.cpp` (S1 et S3 des épisodes aux pensions, emplois successifs, cumul intégral en cours d'emploi, décès, remariage, audit) ; `tests/app/test_compare.cpp` (sommes et effectifs).
 - **Depuis** : J4 bis, tâche 7.
+
+### EAD-064 — Retraite progressive : conditions communes et liquidation provisoire
+
+- **Référence** : CSS, art. L. 161-22-1-5 (LEGIARTI000052437156), D. 161-2-24 (LEGIARTI000051944356), R. 161-19-5, R. 161-19-6 (LEGIARTI000047961034) et R. 161-19-9 (LEGIARTI000053335391), D. 161-2-24-3 et D. 161-2-24-7 ; CPCMR, art. L. 89 bis (LEGIARTI000048834938), D. 37-1 et D. 37-2 ; décret CNRACL, art. 49 bis et 49 quinquies ; accord national interprofessionnel du 17 novembre 2017, art. 85, § 2 et 88 ; [sources-J4bis.md](sources-J4bis.md), § 5 et § 6 p, r et s.
+- **Traitement** : simplifications documentées, et lectures de textes muets.
+- **Description** :
+  - **quotité d'un fonctionnaire** : les limites de 40 % et 80 % de R. 161-19-6 lui sont appliquées. L'article D. 37-1, III l'écarte de cet article ; son temps partiel relève du code général de la fonction publique, dont les quotités n'ont pas été lues. Le régime privé d'un polypensionné et son régime public ont ainsi les mêmes conditions, comme la fraction, que la loi veut unique ;
+  - **personnes** : un seul emploi à temps partiel. Ni salariés au forfait en jours, ni non-salariés, ni assurés de plusieurs employeurs ;
+  - **avant le 1er septembre 2025** : aucune ouverture. L'âge était alors l'âge légal moins deux ans ;
+  - **coefficient de l'Agirc-Arrco** : 0,78 au-delà de 20 trimestres manquants. Le tableau de l'accord s'arrête là (lecture) ;
+  - **minimum contributif provisoire** : son plafond compare les pensions entières, puis la fraction s'applique au total. Le texte dit que le minimum est attribué « si les conditions en sont remplies », pas quels montants le plafond compte (lecture) ;
+  - **surcote provisoire** : due à qui demande sa retraite progressive après l'âge légal. Aucun texte lu ne l'écarte (lecture). La pension complète la recalcule ;
+  - **plancher de la pension complète** : régime général seulement, sur la pension principale, surcote comprise, sans minimum contributif ni majoration (lecture, § 6 p) ;
+  - **carrière longue** : aucun texte ne règle la concurrence des deux droits. L'assuré choisit ; à qui demande une retraite progressive s'appliquent les seules conditions de celle-ci (lecture).
+- **Justification** : les circulaires de la CNAV et de l'Agirc-Arrco sur la retraite progressive ne sont pas accessibles ; chaque lecture suit le texte de plus près, ou la règle voisine.
+- **Biais attendu** : nul à ce jour, la simulation n'ouvrant aucune retraite progressive (EAD-007). Ensuite : dispositif un peu trop large ou trop étroit pour les fonctionnaires, selon leurs quotités ; coefficient Agirc-Arrco surestimé d'au plus 14 points, pour 28 trimestres manquants, si l'accord s'entendait autrement ; assurés de plusieurs employeurs et non-salariés oubliés.
+- **Tests** : `legislation/commun/tests/test_retraite_progressive.catala_fr` (cas types) ; `tests/legislation/test_retraite_progressive.cpp` (deux backends, toutes les pensions d'une personne, différentiel) ; `tests/legislation/test_progressive_filtres.cpp` (jamais prise pour une première pension définitive).
+- **Depuis** : J4 bis, tâche 8.

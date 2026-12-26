@@ -118,6 +118,8 @@ champ d'application Cas:
       -- nombre_enfants_eus: 0
       -- date_deces: Absent
       -- plafond_annuel: 48 060 €
+      -- liquidation_provisoire: Absent
+      -- plancher_retraite_progressive: Absent
       -- dossier_carriere_longue:
         Rg_carriere_longue.DossierCarriereLongue {
           -- debut_avant: debut.debut_avant

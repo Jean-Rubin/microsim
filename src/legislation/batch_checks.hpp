@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <expected>
+#include <optional>
 #include <span>
 #include <utility>
 #include <vector>
@@ -52,6 +53,24 @@ namespace microsim::legislation::detail {
     return in.date_naissance.size() == n && carriere_valide(in.carriere, n) && out.debut_activite.size() == n;
 }
 
+/// Colonne facultative : vide, ou une valeur par ligne.
+template <class T>
+[[nodiscard]] bool facultative(std::span<T> colonne, std::size_t n) noexcept {
+    return colonne.empty() || colonne.size() == n;
+}
+
+/// Valeur d'une telle colonne à la ligne i : absente si elle est vide.
+template <class T>
+[[nodiscard]] std::optional<T> valeur_facultative(std::span<const std::optional<T>> colonne, std::size_t i) noexcept {
+    return colonne.empty() ? std::nullopt : colonne[i];
+}
+
+/// Ses `m` lignes à partir de la ligne i.
+template <class T>
+[[nodiscard]] std::span<T> lignes_facultatives(std::span<T> colonne, std::size_t i, std::size_t m) noexcept {
+    return colonne.empty() ? colonne : colonne.subspan(i, m);
+}
+
 [[nodiscard]] inline bool liquidation_valide(const LiquidationRgIn& in, const LiquidationRgOut& out) {
     const std::size_t n = in.person.size();
     return in.date_naissance.size() == n && in.date_effet.size() == n && in.trimestres_enfants.size() == n &&
@@ -63,7 +82,8 @@ namespace microsim::legislation::detail {
            out.trimestres_cotises_tous_regimes.size() == n && out.sam.size() == n &&
            out.trimestres_decote.size() == n &&
            out.trimestres_surcote.size() == n && out.taux.size() == n && out.pension_mensuelle.size() == n &&
-           out.pension_base.size() == n && out.montant_surcote.size() == n && out.pension_base_taux_plein.size() == n;
+           out.pension_base.size() == n && out.montant_surcote.size() == n && out.pension_base_taux_plein.size() == n &&
+           facultative(in.provisoire, n) && facultative(in.plancher, n) && facultative(out.pension_sans_majoration, n);
 }
 
 [[nodiscard]] inline bool liquidation_fp_valide(const LiquidationFpIn& in, const LiquidationFpOut& out) {
@@ -81,7 +101,8 @@ namespace microsim::legislation::detail {
            out.duree_assurance.size() == n && out.trimestres_decote.size() == n &&
            out.trimestres_surcote.size() == n && out.pension_mensuelle.size() == n && out.pension_base.size() == n &&
            out.montant_surcote.size() == n && out.pension_base_sans_decote.size() == n &&
-           out.complement_minimum_garanti.size() == n && out.traitement_mensuel.size() == n;
+           out.complement_minimum_garanti.size() == n && out.traitement_mensuel.size() == n &&
+           facultative(in.provisoire, n);
 }
 
 [[nodiscard]] inline bool cumul_valide(const CumulIn& in, const CumulOut& out) {

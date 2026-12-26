@@ -1,0 +1,159 @@
+# Retraite progressive
+
+> Module Rg_retraite_progressive
+
+L'assuré qui passe à temps partiel en fin de carrière peut recevoir une fraction de sa
+pension avant de la prendre en entier. Sa pension est alors liquidée une première fois, **à
+titre provisoire** ; la pension complète est liquidée plus tard, dans les conditions de droit
+commun. Ce module dit qui y a droit et quelle part du montant entier est versée. Il est commun
+au régime général et à la fonction publique : `Rg_liquidation` et `Fp_liquidation` appellent
+`OuvertureProgressive`. Ce qu'une liquidation provisoire a de particulier dans un régime est
+écrit dans la règle de ce régime.
+
+« CSS » désigne le code de la sécurité sociale ; « CPCMR », le code des pensions civiles et
+militaires de retraite ; « décret CNRACL », le décret n° 2003-1306 du 26 décembre 2003. Textes
+et lectures retenues : `docs/sources-J4bis.md`, § 5 et 6. Écarts : EAD-064.
+
+L'âge, les durées, les limites de la quotité et celle de la minoration sont des **données**
+(`params/retraite_progressive.csv`). Le droit qui les applique est ici.
+
+```catala-metadata
+# Ce qu'une liquidation provisoire reçoit pour appliquer cette règle.
+déclaration structure DossierProgressif:
+  # Part du temps complet que l'assuré travaille encore : 0,6 pour 60 %.
+  donnée quotite contenu décimal
+  donnée age_minimum contenu durée
+  # Première date d'effet où cet âge s'applique. Avant elle, aucune ouverture.
+  donnée age_minimum_a_partir_du contenu date
+  donnée duree_minimale contenu entier
+  donnée quotite_minimale contenu décimal
+  donnée quotite_maximale contenu décimal
+  # Plus forte minoration, en part du taux plein (R. 161-19-9 CSS).
+  donnée minoration_maximale contenu décimal
+
+déclaration champ d'application OuvertureProgressive:
+  entrée date_naissance contenu date
+  entrée date_effet contenu date
+  # Durée d'assurance dans tous les régimes de base, à la date d'effet.
+  entrée duree_tous_regimes contenu entier
+  entrée dossier contenu DossierProgressif
+
+  interne quotite_arrondie contenu décimal
+
+  # Date à laquelle l'assuré atteint l'âge de la retraite progressive.
+  résultat date_age contenu date
+  résultat droit_ouvert contenu booléen
+
+déclaration champ d'application FractionProgressive:
+  # Mensuel, arrondi au centime.
+  entrée montant_entier contenu argent
+  entrée quotite contenu décimal
+  résultat montant contenu argent
+
+déclaration quotite_en_pourcentage_entier
+  contenu décimal
+  dépend de quotite contenu décimal
+  égal à
+    Décimal.arrondi_à_la_décimale de quotite, 2
+```
+
+## Conditions
+
+Article L. 161-22-1-5, I CSS (LEGIARTI000052437156, en vigueur depuis le 26 octobre 2025) :
+
+    Le bénéfice d'une retraite progressive est accordé, à condition d'avoir atteint un âge,
+    inférieur à celui mentionné à l'article L. 161-17-2, déterminé par décret, et de justifier
+    d'une durée d'assurance et de périodes reconnues équivalentes fixées par décret en Conseil
+    d'Etat, à :
+    1° L'assuré qui exerce une activité salariée […] à temps partiel […] et qui justifie d'une
+    quotité de temps de travail comprise entre deux limites définies par décret en Conseil
+    d'Etat ; […]
+
+Article D. 161-2-24 (LEGIARTI000051944356), pour les pensions prenant effet à compter du
+1er septembre 2025 (décret n° 2025-681, article 2) : cet âge « est égal à soixante ans ».
+
+Article R. 161-19-5 (LEGIARTI000047961040) : la durée « est fixée à cent cinquante trimestres
+dans un ou plusieurs régimes obligatoires de base d'assurance vieillesse ». C'est celle du
+taux, majorations pour enfants comprises.
+
+Article R. 161-19-6, I (LEGIARTI000047961034) : la quotité « ne peut être inférieure à 40 % ou
+supérieure à 80 % de la durée de travail à temps complet. Cette quotité de travail, exprimée
+en pourcentage, est arrondie à l'unité la plus proche. La fraction égale à 0,5 est comptée
+pour 1. »
+
+**Fonction publique.** Article L. 89 bis CPCMR (LEGIARTI000048834938) et article D. 37-1
+(LEGIARTI000051944347) ; décret CNRACL, article 49 bis (LEGIARTI000051944733) : même âge, même
+durée de cent cinquante trimestres, celle de l'article L. 14, et une autorisation de temps
+partiel. L'article R. 161-19-6 ne leur est pas applicable (D. 37-1, III), et aucun texte lu ne
+fixe de limites propres à la quotité d'un fonctionnaire : celles du régime général sont
+retenues pour tous (EAD-064).
+
+L'âge atteint est celui du jour de l'effet, un premier du mois, comme pour toute pension
+(R. 351-37 CSS ; D. 37-1, IV).
+
+**Carrière longue.** Aucun texte n'interdit la retraite progressive à qui pourrait déjà partir
+pour carrière longue (L. 351-1-1 CSS), ni ne la lui impose : il choisit. S'il la demande, les
+conditions sont celles ci-dessus, et seulement elles. Sa liquidation provisoire a le taux
+plein d'office de l'article L. 351-8, 4° ter ; il peut prendre sa pension complète dès l'âge
+abaissé, « lorsque [il] en remplit les conditions d'attribution » (L. 161-22-1-7,
+LEGIARTI000047450663).
+
+```catala
+champ d'application OuvertureProgressive:
+  date arrondi inférieur
+
+  définition quotite_arrondie égal à
+    quotite_en_pourcentage_entier de dossier.quotite
+
+  définition date_age égal à date_naissance + dossier.age_minimum
+
+  définition droit_ouvert égal à
+    date_effet >= dossier.age_minimum_a_partir_du
+      et date_effet >= date_age
+      et duree_tous_regimes >= dossier.duree_minimale
+      et quotite_arrondie >= dossier.quotite_minimale
+      et quotite_arrondie <= dossier.quotite_maximale
+```
+
+## Fraction servie
+
+Article L. 161-22-1-5, I CSS, sixième alinéa :
+
+    Le bénéfice de la retraite progressive entraîne la liquidation provisoire et le service
+    d'une même fraction de pension dans tous les régimes de retraite de base légalement
+    obligatoires.
+
+L'article L. 89 bis CPCMR le rend applicable aux fonctionnaires, dont il écarte les autres
+alinéas.
+
+Article D. 161-2-24-3, I, 1° CSS (LEGIARTI000053355891, pensions prenant effet à compter du
+1er janvier 2026) : la fraction est égale « à la différence entre 100 % et la quotité de
+travail à temps partiel ». Article D. 37-2, I CPCMR (LEGIARTI000047957977 ; décret CNRACL,
+article 49 quinquies, LEGIARTI000047960176) :
+
+    Le montant de la pension partielle servie équivaut au montant de pension calculé
+    conformément aux dispositions législatives et réglementaires applicables à la date
+    d'effet, affecté d'un coefficient égal à la quotité non travaillée.
+
+L'Agirc-Arrco verse la même fraction (accord national interprofessionnel du 17 novembre 2017,
+article 88, KALIARTI000051451602). La RAFP n'en verse aucune : sa prestation demande l'âge
+légal et l'admission à la retraite (décret n° 2004-569, article 6, LEGIARTI000036070843).
+
+La fraction porte sur le montant entier **avec** ce qui s'y ajoute : minimum contributif et
+majoration pour enfants sont « attribués lors de la liquidation provisoire si les conditions
+en sont remplies » (L. 161-22-1-5, huitième alinéa), comme le minimum garanti et la majoration
+des fonctionnaires (D. 37-2, I).
+
+**Arrondi** : le montant entier, déjà arrondi au centime, puis la fraction. Le montant entier
+doit rester connu, pour le plancher de la pension complète (`Rg_liquidation`). Aucun texte ne
+fixe cet arrondi (EAD-013).
+
+```catala
+champ d'application FractionProgressive:
+  assertion montant_entier >= 0 €
+  assertion quotite >= 0,0
+  assertion quotite <= 1,0
+
+  définition montant égal à
+    montant_entier * (1,0 - (quotite_en_pourcentage_entier de quotite))
+```

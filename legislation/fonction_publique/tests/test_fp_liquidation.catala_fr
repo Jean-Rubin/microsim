@@ -139,6 +139,7 @@ champ d'application TestSedentaire:
       -- coefficient_revalorisation: 1,0
       -- traitements: []
       -- minimum_garanti_quarante_ans: 16 396,19 €
+      -- liquidation_provisoire: Absent
       -- dossier_carriere_longue: sans_carriere_longue
     }
   assertion (p1.droit_ouvert)
@@ -173,6 +174,7 @@ champ d'application TestSedentaire:
       -- coefficient_revalorisation: 1,0
       -- traitements: []
       -- minimum_garanti_quarante_ans: 16 396,19 €
+      -- liquidation_provisoire: Absent
       -- dossier_carriere_longue: sans_carriere_longue
     }
   assertion (non trop_tot.droit_ouvert)
@@ -249,6 +251,7 @@ champ d'application Active1968:
       -- coefficient_revalorisation: 1,0
       -- traitements: []
       -- minimum_garanti_quarante_ans: 16 396,19 €
+      -- liquidation_provisoire: Absent
       -- dossier_carriere_longue: sans_carriere_longue
     }
 
@@ -348,6 +351,7 @@ champ d'application TestEnfants:
       -- coefficient_revalorisation: 1,0
       -- traitements: []
       -- minimum_garanti_quarante_ans: 16 396,19 €
+      -- liquidation_provisoire: Absent
       -- dossier_carriere_longue: sans_carriere_longue
     }
   assertion (p11.date_ouverture_droits = |2026-12-10|)
@@ -408,6 +412,7 @@ champ d'application Agent2028:
       -- coefficient_revalorisation: 1,0
       -- traitements: []
       -- minimum_garanti_quarante_ans: 16 396,19 €
+      -- liquidation_provisoire: Absent
       -- dossier_carriere_longue: sans_carriere_longue
     }
 
@@ -501,6 +506,7 @@ champ d'application Agent1965:
       -- coefficient_revalorisation: 1,0
       -- traitements: []
       -- minimum_garanti_quarante_ans: 16 396,19 €
+      -- liquidation_provisoire: Absent
       -- dossier_carriere_longue: sans_carriere_longue
     }
 
@@ -548,6 +554,7 @@ champ d'application TestSurcoteParentale:
       -- coefficient_revalorisation: 1,0
       -- traitements: []
       -- minimum_garanti_quarante_ans: 16 396,19 €
+      -- liquidation_provisoire: Absent
       -- dossier_carriere_longue: sans_carriere_longue
     }
   assertion (active.date_ouverture_droits = |2033-01-15|)
@@ -614,6 +621,7 @@ champ d'application Agent170:
       -- coefficient_revalorisation: 1,0
       -- traitements: []
       -- minimum_garanti_quarante_ans: 16 396,19 €
+      -- liquidation_provisoire: Absent
       -- dossier_carriere_longue: sans_carriere_longue
     }
 
@@ -666,6 +674,7 @@ champ d'application TestPlafonds:
          -- coefficient_revalorisation: 1,0
          -- traitements: []
          -- minimum_garanti_quarante_ans: 16 396,19 €
+         -- liquidation_provisoire: Absent
          -- dossier_carriere_longue: sans_carriere_longue
        }).trimestres_decote
   assertion (decotes = [ 20; 20 ])
@@ -730,6 +739,7 @@ champ d'application AgentP6:
       -- coefficient_revalorisation: coefficient
       -- traitements: []
       -- minimum_garanti_quarante_ans: 16 396,19 €
+      -- liquidation_provisoire: Absent
       -- dossier_carriere_longue: sans_carriere_longue
     }
 
@@ -903,6 +913,7 @@ champ d'application AgentMinimum:
       -- coefficient_revalorisation: 1,0
       -- traitements: []
       -- minimum_garanti_quarante_ans: 16 396,19 €
+      -- liquidation_provisoire: Absent
       -- dossier_carriere_longue: sans_carriere_longue
     }
 
@@ -1142,6 +1153,7 @@ champ d'application AgentMort:
       -- coefficient_revalorisation: 1,0
       -- traitements: traitements
       -- minimum_garanti_quarante_ans: 16 396,19 €
+      -- liquidation_provisoire: Absent
       -- dossier_carriere_longue: sans_carriere_longue
       -- nombre_annees_traitement_reference: annees_moyenne
       -- traitement_moyen_effet_a_partir_du: |2026-12-01|
@@ -1330,6 +1342,7 @@ champ d'application AgentReforme:
       -- coefficient_revalorisation: 1,0
       -- traitements: traitements
       -- minimum_garanti_quarante_ans: 16 396,19 €
+      -- liquidation_provisoire: Absent
       -- dossier_carriere_longue: sans_carriere_longue
       -- nombre_annees_traitement_reference: annees_moyenne
       -- traitement_moyen_effet_a_partir_du: a_partir_du
@@ -1733,6 +1746,7 @@ champ d'application AgentCarriereLongue:
     -- coefficient_revalorisation: 1,0
     -- traitements: []
     -- minimum_garanti_quarante_ans: 16 396,19 €
+    -- liquidation_provisoire: Absent
     -- dossier_carriere_longue:
       Rg_carriere_longue.DossierCarriereLongue {
         -- debut_avant: debut.debut_avant

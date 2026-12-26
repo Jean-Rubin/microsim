@@ -86,6 +86,8 @@ extern const catala_code_position kAdapterPosition;
 [[nodiscard]] CATALA_DATE to_catala(Date d);
 /// Taux en cent-millièmes → décimal exact.
 [[nodiscard]] inline CATALA_DEC to_catala(Taux t) { return catala_new_frac(static_cast<long>(t.value()), 100'000UL); }
+/// Un pourcentage entier.
+[[nodiscard]] inline CATALA_DEC to_catala(Quotite q) { return catala_new_frac(static_cast<long>(q.value()), 100UL); }
 /// Coefficient en millièmes → décimal exact.
 [[nodiscard]] inline CATALA_DEC to_catala(Coefficient c) { return catala_new_frac(static_cast<long>(c.value()), 1'000UL); }
 /// Valeur d'un point, en dix-millièmes d'euro → nombre décimal d'euros, exact.

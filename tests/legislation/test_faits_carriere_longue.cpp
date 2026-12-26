@@ -2,13 +2,13 @@
 // trimestres de 2023 avant la réforme (carriere_longue.hpp).
 
 #include "support/engine_support.hpp"
+#include "support/faits_population.hpp"
 #include "support/population_gen.hpp"
 
 #include "microsim/legislation/carriere_longue.hpp"
 #include "microsim/legislation/droits_propres.hpp"
 #include "microsim/population/population.hpp"
 #include "microsim/population/replay.hpp"
-#include "microsim/table/group_index.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -53,45 +53,6 @@ Population rejouee(Population pop) {
     return std::move(*r);
 }
 
-class Faits {
-public:
-    explicit Faits(const Population& pop)
-        : ep_de_{group_by<episodes::Person>(pop.table<Episodes>(), pop.size<Persons>())},
-          rg_de_{group_by<droits_rg::Person>(pop.table<DroitsRg>(), pop.size<Persons>())},
-          fp_de_{group_by<droits_fp::Person>(pop.table<DroitsFp>(), pop.size<Persons>())},
-          points_de_{group_by<droits_agirc_arrco::Person>(pop.table<DroitsAgircArrco>(), pop.size<Persons>())},
-          familles_{familles(pop)},
-          faits{.birth = pop.get<persons::BirthDate>(),
-                .debut_activite = pop.get<persons::DebutActivite>(),
-                .dr = {pop.get<droits_rg::Year>(), pop.get<droits_rg::SalairePorteAuCompte>(),
-                       pop.get<droits_rg::TrimestresCotises>(), pop.get<droits_rg::TrimestresAssimiles>()},
-                .droits_de = rg_de_,
-                .aa = {pop.get<droits_agirc_arrco::PointsTranche1>(), pop.get<droits_agirc_arrco::PointsTranche2>()},
-                .points_de = points_de_,
-                .familles = familles_,
-                .publics = {.fp = {pop.get<droits_fp::Year>(), pop.get<droits_fp::Traitement>(),
-                                   pop.get<droits_fp::JoursSedentaires>(), pop.get<droits_fp::JoursActifs>(),
-                                   pop.get<droits_fp::Trimestres>()},
-                            .lignes_de = fp_de_,
-                            .ep = {pop.get<episodes::Start>(), pop.get<episodes::End>(), pop.get<episodes::State>(),
-                                   pop.get<episodes::Wage>()},
-                            .episodes_de = ep_de_,
-                            .versant = pop.get<persons::Versant>(),
-                            .depart = pop.get<persons::DateDepart>()}} {}
-    Faits(const Faits&) = delete;
-    Faits& operator=(const Faits&) = delete;
-
-private:
-    GroupIndex<PersonId, EpisodeId> ep_de_;
-    GroupIndex<PersonId, DroitsRgId> rg_de_;
-    GroupIndex<PersonId, DroitsFpId> fp_de_;
-    GroupIndex<PersonId, DroitsAgircArrcoId> points_de_;
-    FamillesRg familles_;
-
-public:
-    FaitsDroitsPropres faits;
-};
-
 constexpr auto kPrive = EpisodeState::EmploymentPrivate;
 constexpr auto kPublic = EpisodeState::EmploymentFpSedentaire;
 constexpr auto kChomage = EpisodeState::UnemploymentCompensated;
@@ -113,7 +74,7 @@ TEST_CASE("Clause de sauvegarde : trimestres de 2023, compte d'un effet au 1er a
     const PersonId cumulant = personne(pop, le(1962, 5, 5),
                                        {{debut, kPrive}, {le(2023, 4, 1), EpisodeState::Retirement}, {le(2023, 4, 15), kPrive}});
     pop = rejouee(std::move(pop));
-    const Faits f{pop};
+    const FaitsPopulation f{pop};
     CarrieresLongues longues = f.faits.carrieres_longues();
 
     const auto annee_2023 = [&](PersonId p, Date effet, std::optional<Date> depart = std::nullopt) {
@@ -173,7 +134,7 @@ TEST_CASE("Clause de sauvegarde : cas C11 jusqu'aux pensions propres", "[fast][l
     pop = rejouee(std::move(pop));
     CHECK(pop.get<persons::DebutActivite>()[salarie] == DebutAvant::Ans20);
     CHECK(pop.get<persons::DebutActivite>()[agent] == DebutAvant::Ans20);
-    const Faits f{pop};
+    const FaitsPopulation f{pop};
 
     const Date effet = le(2023, 11, 1);
     const std::vector<DepartEnRetraite> departs{

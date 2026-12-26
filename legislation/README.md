@@ -34,6 +34,7 @@ legislation/
     rg_minimum.catala_fr       minimum contributif : complément, durées tous régimes, plafond des pensions personnelles (publique et RAFP comprises)
     rg_reversion.catala_fr     réversion : ouverture, ressources, montant, majorations, dernière révision
     rg_service.catala_fr       revalorisation annuelle des pensions servies
+    rg_retraite_progressive.catala_fr  retraite progressive : conditions, fraction servie, pour tous les régimes (J4 bis) ; paramètres : params/retraite_progressive.csv
     rg_nouvelle_pension.catala_fr  seconde pension, acquise en cumul intégral : trimestres, salaire de base, plafond, montant
     tests/                     cas types Clerk
   agirc_arrco/          retraite complémentaire du privé (J3)
@@ -51,7 +52,7 @@ legislation/
   commun/               minima sociaux (J3)
     aspa.catala_fr             ASPA d'un foyer : âge, ressources, plafond, partage
     cumul.catala_fr            cumul d'un emploi et d'une retraite : réduction et suspension d'une année
-    tests/                     cas types Clerk
+    tests/                     cas types Clerk ; ceux de la retraite progressive y réunissent tous les régimes
 ```
 
 Le droit (règles, barèmes par génération, leviers de réforme en `contexte`) vit en Catala. Les séries longues (PASS, SMIC, coefficients de revalorisation) sont des **données** dans `baremes/`, une source citée par ligne : elles changent chaque année, et le scénario doit pouvoir les remplacer sans recompiler. L'adaptateur (`src/legislation/catala_backend.cpp`) choisit la valeur de l'année et la passe au champ d'application ; une valeur absente donne l'erreur `MissingBareme`, jamais une extrapolation.
@@ -167,6 +168,8 @@ Les valeurs du point, réforme comprise (`ValeurAchatAppliquee` et `ValeurServic
 `Cumul` (`commun/cumul.catala_fr`) a un double complet, `src/legislation/native_cumul.cpp`. Une ligne que la règle refuse, ou aux montants démesurés, reste confiée à Catala. Différentiel exact sur 20 000 lignes tirées au hasard, leviers compris : `tests/legislation/test_cumul.cpp`. Ses paramètres sont dans `params/cumul_emploi_retraite.csv`.
 
 `NouvellePensionRg` (seconde pension d'un retraité en cumul intégral, `regime_general/rg_nouvelle_pension.catala_fr`) reste en Catala seulement : une ligne par seconde pension, ou par décès avant elle. Tests : `tests/legislation/test_nouvelle_pension.cpp`.
+
+`OuvertureProgressive` (conditions de la retraite progressive, `regime_general/rg_retraite_progressive.catala_fr`) est appelé par les deux liquidations de base. Leurs doubles natifs partagent le sien, `src/legislation/regles_retraite_progressive.hpp`. `FractionProgressive` reste en Catala seulement : une ligne par pension provisoire. Différentiel exact sur 20 000 lignes, liquidations provisoires et planchers compris : `tests/legislation/test_retraite_progressive.cpp`.
 
 ## Règles
 

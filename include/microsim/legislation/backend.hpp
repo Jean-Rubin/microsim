@@ -161,6 +161,11 @@ struct EnfantsFpOut {
 /// Une ligne par pension de droit propre, à la date d'effet de la pension du régime
 /// général (J3, tâche 6). La pension est conservée en points : son montant se calcule
 /// chaque année (service_agirc_arrco), sans revalorisation de proche en proche.
+///
+/// Provisoire : celle d'une retraite progressive (ANI, art. 85 et 88). Elle porte sur tous les
+/// points, avec un coefficient temporaire ; la suivante les reprend tous.
+enum class NatureLiquidation : std::uint8_t { Definitive, Provisoire };
+
 struct LiquidationAgircArrcoIn {
     std::span<const PersonId> person;
     std::span<const Date> date_naissance;
@@ -168,6 +173,7 @@ struct LiquidationAgircArrcoIn {
     std::span<const CentiPoints> points;             ///< total acquis à la date d'effet
     std::span<const Trimestres> trimestres_decote;   ///< sortie de liquidation_rg
     std::span<const NombreEnfants> nombre_enfants_eus;
+    std::span<const NatureLiquidation> nature{};  ///< vide : toutes définitives
 };
 struct LiquidationAgircArrcoOut {
     std::span<Taux> coefficient_anticipation;   ///< 1 au taux plein
@@ -283,6 +289,13 @@ struct CarriereLongueIn {
     std::span<const std::optional<TrimestresAnnee>> annee_2023_avant_reforme;
 };
 
+/// Retraite progressive (L. 161-22-1-5 CSS, L. 89 bis CPCMR ; rg_retraite_progressive.catala_fr).
+/// Quotité travaillée, en pourcentage du temps complet. Présente : la liquidation est provisoire,
+/// à ses propres conditions d'âge, de durée et de quotité ; ses montants restent **entiers**, et
+/// `fraction_progressive` en donne la part versée. Les barèmes doivent alors porter les paramètres
+/// (BaremesRg::progressive), sinon MissingBareme. Vide : aucune ligne du lot n'est provisoire.
+using QuotitesProgressives = std::span<const std::optional<Quotite>>;
+
 /// Début d'activité d'un lot de personnes. La carrière porte toutes leurs années jusqu'à la fin
 /// de celle du 21e anniversaire au moins ; les suivantes et les salaires sont sans effet.
 struct DebutActiviteIn {
@@ -312,6 +325,12 @@ struct LiquidationRgIn {
     std::span<const std::optional<Date>> date_deces;
     CarriereLongueIn carriere_longue;
     CarriereRg carriere;
+    QuotitesProgressives provisoire{};
+    /// Pension complète après une retraite progressive : montant au-dessous duquel
+    /// elle ne peut pas descendre (D. 161-2-24-7 CSS), soit la `pension_sans_majoration` de la liquidation
+    /// provisoire, revalorisée jusqu'à la date d'effet. Une ligne provisoire n'en a pas. Vide :
+    /// aucune ligne du lot n'en a.
+    std::span<const std::optional<Cents>> plancher{};
 };
 
 /// « Droit non ouvert » (date d'effet avant l'âge d'ouverture des droits) est un
@@ -334,6 +353,22 @@ struct LiquidationRgOut {
     std::span<Cents> pension_base;             ///< avant maximum, sans surcote ni majoration de 10 %
     std::span<Cents> montant_surcote;          ///< calculé sur la pension ramenée au maximum
     std::span<Cents> pension_base_taux_plein;  ///< pension_base sans décote (R. 353-6)
+    /// Après le maximum et le plancher, surcote comprise, sans majoration de 10 %. Vide : non
+    /// demandée.
+    std::span<Cents> pension_sans_majoration{};
+};
+
+// --- Retraite progressive : fraction servie (Rg_retraite_progressive ; J4 bis, tâche 8) ---
+
+/// Une ligne par pension provisoire de n'importe quel régime, sauf la RAFP, qui n'en a pas.
+struct FractionProgressiveIn {
+    std::span<const PersonId> person;
+    std::span<const Cents> montant_entier;  ///< mensuel, tout compris
+    std::span<const Quotite> quotite;       ///< travaillée
+};
+
+struct FractionProgressiveOut {
+    std::span<Cents> montant;  ///< servi chaque mois
 };
 
 // --- Fonction publique : liquidation -------------------------------------------------
@@ -375,6 +410,7 @@ struct LiquidationFpIn {
     CarriereRg carriere;
     /// Lus par la seule réforme du traitement de référence (ReformeFp).
     TraitementsFp traitements;
+    QuotitesProgressives provisoire{};
 };
 
 struct LiquidationFpOut {
@@ -913,6 +949,7 @@ concept LegislationBackend =
              const ReversionAgircArrcoOut& raa_out, const AspaIn& aspa_in, const AspaOut& aspa_out,
              const CumulIn& cum_in, const CumulOut& cum_out,
              const NouvellePensionRgIn& nouv_in, const NouvellePensionRgOut& nouv_out,
+             const FractionProgressiveIn& frac_in, const FractionProgressiveOut& frac_out,
              const LiquidationFpIn& lfp_in, const LiquidationFpOut& lfp_out, const LiquidationRgIn& liq_in,
              const LiquidationRgOut& liq_out, const AcquisitionRafpIn& arafp_in, const AcquisitionRafpOut& arafp_out,
              const LiquidationRafpIn& lrafp_in, const LiquidationRafpOut& lrafp_out,
@@ -941,6 +978,7 @@ concept LegislationBackend =
         { b.aspa(aspa_in, aspa_out) } -> std::same_as<BatchResult>;
         { b.cumul(annee, cum_in, cum_out) } -> std::same_as<BatchResult>;
         { b.nouvelle_pension_rg(nouv_in, nouv_out) } -> std::same_as<BatchResult>;
+        { b.fraction_progressive(frac_in, frac_out) } -> std::same_as<BatchResult>;
         { b.enfants_rg(enf_in, enf_out) } -> std::same_as<BatchResult>;
         { b.debut_activite(deb_in, deb_out) } -> std::same_as<BatchResult>;
         { b.liquidation_rg(liq_in, liq_out) } -> std::same_as<BatchResult>;
@@ -1018,6 +1056,9 @@ public:
           }},
           nouvelle_{[](const void* b, const NouvellePensionRgIn& in, const NouvellePensionRgOut& out) {
               return static_cast<const B*>(b)->nouvelle_pension_rg(in, out);
+          }},
+          fraction_{[](const void* b, const FractionProgressiveIn& in, const FractionProgressiveOut& out) {
+              return static_cast<const B*>(b)->fraction_progressive(in, out);
           }},
           enfants_{[](const void* b, const EnfantsRgIn& in, const EnfantsRgOut& out) {
               return static_cast<const B*>(b)->enfants_rg(in, out);
@@ -1101,6 +1142,10 @@ public:
                                                   const NouvellePensionRgOut& out) const {
         return nouvelle_(backend_, in, out);
     }
+    [[nodiscard]] BatchResult fraction_progressive(const FractionProgressiveIn& in,
+                                                   const FractionProgressiveOut& out) const {
+        return fraction_(backend_, in, out);
+    }
     [[nodiscard]] BatchResult enfants_rg(const EnfantsRgIn& in, const EnfantsRgOut& out) const {
         return enfants_(backend_, in, out);
     }
@@ -1139,6 +1184,7 @@ private:
     BatchResult (*aspa_)(const void*, const AspaIn&, const AspaOut&);
     BatchResult (*cumul_)(const void*, Year, const CumulIn&, const CumulOut&);
     BatchResult (*nouvelle_)(const void*, const NouvellePensionRgIn&, const NouvellePensionRgOut&);
+    BatchResult (*fraction_)(const void*, const FractionProgressiveIn&, const FractionProgressiveOut&);
     BatchResult (*enfants_)(const void*, const EnfantsRgIn&, const EnfantsRgOut&);
     BatchResult (*debut_activite_)(const void*, const DebutActiviteIn&, const DebutActiviteOut&);
     BatchResult (*liquidation_)(const void*, const LiquidationRgIn&, const LiquidationRgOut&);

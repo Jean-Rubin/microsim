@@ -214,7 +214,7 @@ R. 351-27 `000054589995` ne limite pas le nombre de trimestres de décote. À 60
 | `cumul_emploi_retraite.csv` | dates, seuil, taux et plafonds des deux jeux de règles | 2023-2027 |
 | `retraite_progressive.csv` | âge, durée, quotités, limite de la décote | effets dès 9/2025 |
 
-Chargement : `charger_baremes_transitions` (`baremes_transitions.hpp`). Les deux premiers fichiers sont lus par les liquidations une fois attachés (`brancher_carrieres_longues`, tâche 2), ce que fait la simulation depuis la tâche 3. Le troisième l'est par la règle du cumul (`BaremesRg::cumul`, tâche 6). Le dernier ne sert pas encore. Ces barèmes légaux sont dans `params/`, à la demande de l'utilisateur, alors que ceux des jalons précédents sont dans `legislation/baremes/`. N'y figurent pas les valeurs déjà connues ailleurs : 67 ans (`fp_ages_durees.csv`, `rg_parametres.catala_fr`), SMIC, PASS, minimum garanti ; ni le tiers et la moitié de L. 85, à écrire en Catala.
+Chargement : `charger_baremes_transitions` (`baremes_transitions.hpp`). Les deux premiers fichiers sont lus par les liquidations une fois attachés (`brancher_carrieres_longues`, tâche 2), ce que fait la simulation depuis la tâche 3. Le troisième l'est par la règle du cumul (`BaremesRg::cumul`, tâche 6). Le dernier l'est par la règle de la retraite progressive (`BaremesRg::progressive`, tâche 8) ; aucun scénario ne l'attache encore. Ces barèmes légaux sont dans `params/`, à la demande de l'utilisateur, alors que ceux des jalons précédents sont dans `legislation/baremes/`. N'y figurent pas les valeurs déjà connues ailleurs : 67 ans (`fp_ages_durees.csv`, `rg_parametres.catala_fr`), SMIC, PASS, minimum garanti ; ni le tiers et la moitié de L. 85, à écrire en Catala.
 
 **Règle de projection** (EAD-015). I_w est l'indice du salaire moyen.
 
@@ -431,7 +431,7 @@ Plafond de 2026 : 12,02 × 1 820 / 12 × 1,6 = 2 916,85 €. Salaires comptés �
 
 - Provisoire : 30 000 × 50 % × 172/172 / 12 = **1 250,00 €**, majoration pour enfants 125,00 €. Fraction : **500,00 €** et **50,00 €**.
 - Trois années à 12 000 € s'ajoutent au SAM, qui compte moins de 25 années : (22 × 30 000 + 3 × 12 000) / 25 = 27 840 € en valeur de 2026. La durée ne monte plus.
-- Effet complet le 1/9/2029, revalorisations de 1,019, 1,016 et 1,018 : SAM donné 29 340 €, pension calculée 1 222,50 €. Plancher : 1 250,00 → 1 273,75 → 1 294,13 → **1 317,42 €**. Pension servie : **1 317,42 €**, majoration 10 % **131,74 €**.
+- Effet complet le 1/9/2029, revalorisations de 1,019, 1,016 et 1,018 : SAM donné 29 340 €, pension calculée 1 222,50 €, et 1 268,34 € avec trois trimestres de surcote parentale. *Précisé à la tâche 8* : elle a 186 trimestres, des enfants et un âge légal de 63 ans ou plus ; le plancher reste supérieur. Sur les 23 années des effets dès le 1/9/2026, et non 25, la pension calculée serait de 1 327,89 € : le plancher ne jouerait plus. Plancher : 1 250,00 → 1 273,75 → 1 294,13 → **1 317,42 €**. Pension servie : **1 317,42 €**, majoration 10 % **131,74 €**.
 - Contre-épreuves : plancher non revalorisé, 1 250,00 € ; plancher sur la fraction servie, 1 222,50 €.
 
 **R4 — Polypensionné public et privé.** Né le 10/5/1966. Privé, 60 trimestres (SAM 24 000 €), puis fonctionnaire depuis le 1/6/2001, 2 800 € par mois à temps plein. Temps partiel à 60 % et effet le **1/6/2026** : 100 trimestres publics, 160 en tout.
@@ -440,7 +440,7 @@ Plafond de 2026 : 12,02 × 1 820 / 12 × 1,6 = 2 916,85 €. Salaires comptés �
 - Publique : 33 600 × 75 % × 100/172 × 0,85 / 12 = 1 037,79 € ; 40 % : **415,12 €**.
 - RG : 24 000 × 42,5 % × 60/172 / 12 = 296,51 € ; 40 % : **118,60 €**.
 - RAFP : rien ; points sur les primes, réduites.
-- Pension complète le 1/9/2029 : durée 160 + 13 = 173, sans décote. Publique : 13 trimestres à 60 % = 7,8 liquidables, 33 600 × 75 % × 107,8/172 / 12 = **1 316,16 €** (1 379,65 € s'ils comptaient entiers). RG : 24 000 × 50 % × 60/172 / 12 = **348,84 €**. La RAFP s'ouvre.
+- Pension complète le 1/9/2029 : durée 160 + 13 = 173, sans décote. Publique : 1 188 jours à 60 % font 713 jours, soit 9 844 en tout et 107,8 trimestres, arrondis à **108** (R. 26) : 33 600 × 75 % × 108/172 / 12 = **1 318,60 €** (1 379,65 € s'ils comptaient entiers). *Corrigé à la tâche 8* : le calcul gardait 107,8, soit 1 316,16 €. RG : 24 000 × 50 % × 60/172 / 12 = **348,84 €**. La RAFP s'ouvre.
 - Contre-épreuve : fraction servie dans le seul régime public, RG 0.
 
 **R5 — Fin de l'emploi.** L'assuré de R1 perd son emploi le 15/3/2028. Dernière fraction en mars ; plus rien dès le **1/4/2028**, jusqu'à la pension complète, à l'âge légal. Décès pendant la retraite progressive : la réversion se calcule sur la pension entière qu'il aurait eue, pas sur la fraction.
@@ -462,7 +462,7 @@ Plafond de 2026 : 12,02 × 1 820 / 12 × 1,6 = 2 916,85 €. Salaires comptés �
 | 6 | anciennes règles, L. 85 | § 4, lu ; § 6 m-n | A1 à A5 | troisième limite de l'ANI ; six mois chez le même employeur |
 | 7 | seconde pension, points | § 4 et 6 d, lu | S1, S2 | date de la demande |
 | 7 | décès, réversion | § 4 et 6 h-i, lu | S3 | minimum de réversion exclu |
-| 8 | conditions, fraction, limite, plancher | § 5, lu ; § 6 p-s | R1 à R4 | coefficient de 0,78 au-delà de 20 trimestres |
+| 8 | conditions, fraction, limite, plancher | § 5, lu ; § 6 p-s | R1 à R4 | EAD-064 : coefficient de 0,78 au-delà de 20 trimestres ; quotités des fonctionnaires ; plafond du minimum contributif ; surcote provisoire |
 | 9 | fin de l'emploi, RAFP, prorata des services | § 5 et 6 e, q, t, lu | R4, R5 | fraction supprimée au lieu de suspendue ; accord de l'employeur ; quotité fixe |
 | 10 | ressources | § 6 g, lecture | D1 | pension avant réduction |
 

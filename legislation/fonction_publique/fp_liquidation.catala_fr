@@ -4,6 +4,8 @@
 
 > Usage de Rg_carriere_longue
 
+> Usage de Rg_retraite_progressive
+
 Ce module calcule la pension mensuelle d'un fonctionnaire, au service des retraites
 de l'État (SRE) comme à la CNRACL, à une date d'effet donnée (tâche 6 de
 `docs/plan-J4.md`). Il s'applique à qui a droit à une pension publique
@@ -22,6 +24,7 @@ catégorie (`legislation/baremes/fp_ages_durees.csv`). Le coefficient de revalor
 du traitement aussi. Le droit qui les applique est ici.
 
 Le départ avant l'âge d'ouverture pour carrière longue est la règle de `Rg_carriere_longue`.
+Les conditions de la retraite progressive sont celles de `Rg_retraite_progressive`.
 
 Hors champ, au registre `docs/ecarts-au-droit.md` : invalidité, handicap et limite d'âge
 (EAD-006), super-actifs et militaires.
@@ -88,6 +91,11 @@ déclaration champ d'application LiquidationFp:
   # effectifs (L. 17, a), à la date d'effet.
   entrée minimum_garanti_quarante_ans contenu argent
   entrée dossier_carriere_longue contenu Rg_carriere_longue.DossierCarriereLongue
+  # Présent : liquidation provisoire d'une retraite progressive (« pension partielle »). Les
+  # montants rendus sont entiers ; `Rg_retraite_progressive.FractionProgressive` en donne la
+  # part versée.
+  entrée liquidation_provisoire contenu
+    optionnel de Rg_retraite_progressive.DossierProgressif
 
   # Leviers de réforme paramétrique (SPEC.md § 7.5). Valeurs par défaut : le droit en
   # vigueur.
@@ -118,6 +126,9 @@ déclaration champ d'application LiquidationFp:
   contexte taux_minimum_garanti_par_annee_second_palier contenu décimal
 
   interne liquidee_apres_le_deces contenu booléen
+  interne demande_coherente contenu booléen
+  interne ouverture_progressive contenu
+    optionnel de Rg_retraite_progressive.OuvertureProgressive
   interne duree_requise_droit_commun contenu entier
   interne depart_anticipe contenu Rg_carriere_longue.DepartAnticipe
   interne est_actif contenu booléen
@@ -155,7 +166,7 @@ déclaration champ d'application LiquidationFp:
   # À la date d'effet, l'agent remplit les conditions d'un départ pour carrière longue.
   résultat carriere_longue contenu booléen
   # Date de l'âge de la catégorie, ou de l'âge abaissé pour carrière longue s'il est atteint
-  # plus tôt.
+  # plus tôt ; dans une liquidation provisoire, date de l'âge de la retraite progressive.
   résultat date_ouverture_droits contenu date
   résultat duree_requise contenu entier
   # Services et bonifications : ils sont rémunérés.
@@ -297,16 +308,77 @@ champ d'application LiquidationFp:
 
   définition date_age_de_la_categorie égal à
     date_naissance + (parametres.age_ouverture_droits + decalage_applique)
-  définition date_ouverture_droits égal à
+  étiquette ouverture_complete définition date_ouverture_droits égal à
     selon depart_anticipe.date_ouverture sous forme
     -- Présent contenu d:
       (si d < date_age_de_la_categorie alors d sinon date_age_de_la_categorie)
     -- Absent: date_age_de_la_categorie
-  définition droit_ouvert égal à
+  étiquette droit_complet définition droit_ouvert égal à
     liquidee_apres_le_deces ou date_effet >= date_ouverture_droits
 
   définition date_annulation_decote égal à
     date_naissance + parametres.age_annulation_decote
+```
+
+## Retraite progressive
+
+Article L. 89 bis du CPCMR (LEGIARTI000048834938 ; décret CNRACL, article 49 bis,
+LEGIARTI000051944733) : « Par dérogation à l'article L. 26, une pension partielle est servie, à
+sa demande, au fonctionnaire qui exerce à titre exclusif son activité à temps partiel […] ».
+« La pension partielle est liquidée dans les conditions et selon les modalités de calcul
+applicables à sa date d'effet. » Article D. 37-2, I (LEGIARTI000047957977) : son montant
+équivaut « au montant de pension calculé conformément aux dispositions législatives et
+réglementaires applicables à la date d'effet, affecté d'un coefficient égal à la quotité non
+travaillée ».
+
+Seules les conditions d'ouverture changent (`Rg_retraite_progressive`), y compris pour un agent
+de catégorie active, dont l'âge anticipé est inférieur à soixante ans. Tout le reste de ce
+module s'applique tel quel au montant entier :
+
+- **décote** : l'article L. 14 la limite déjà à vingt trimestres, donc à 25 % ;
+- **minimum garanti** : à ses conditions ordinaires, une durée complète ou l'âge
+  d'annulation, appréciées à la date d'effet. Une décote l'exclut ;
+- **surcote** : possible après l'âge de l'article L. 161-17-2 ;
+- **majoration pour enfants** (L. 18), limite au traitement comprise ;
+- **proratisation** : les services accomplis à la date d'effet.
+
+**Pension complète.** L'article L. 89 ter (LEGIARTI000047451911) et l'article D. 37-3
+(LEGIARTI000047957987 ; décret CNRACL, article 49 sexies, LEGIARTI000047960180) la liquident
+dans les conditions ordinaires, sans garantir le montant de la liquidation provisoire, à la
+différence du régime général (D. 161-2-24-7 CSS) : aucun plancher ici.
+
+```catala
+champ d'application LiquidationFp:
+  # Une seule variable dans l'assertion (docs/catala-aide-memoire.md).
+  définition demande_coherente égal à
+    (liquidation_provisoire sous forme Absent) ou (date_deces sous forme Absent)
+  assertion demande_coherente
+
+  définition ouverture_progressive égal à
+    selon liquidation_provisoire sous forme
+    -- Présent contenu d:
+      Présent contenu
+        (résultat de Rg_retraite_progressive.OuvertureProgressive avec {
+           -- date_naissance: date_naissance
+           -- date_effet: date_effet
+           -- duree_tous_regimes: duree_assurance
+           -- dossier: d
+         })
+    -- Absent: Absent
+
+  exception ouverture_complete définition date_ouverture_droits
+    sous condition ouverture_progressive sous forme Présent
+    conséquence égal à
+      selon ouverture_progressive sous forme
+      -- Présent contenu o: o.date_age
+      -- Absent: impossible
+
+  exception droit_complet définition droit_ouvert
+    sous condition ouverture_progressive sous forme Présent
+    conséquence égal à
+      selon ouverture_progressive sous forme
+      -- Présent contenu o: o.droit_ouvert
+      -- Absent: impossible
 ```
 
 ## Trimestres liquidables

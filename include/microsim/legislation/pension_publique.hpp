@@ -26,8 +26,10 @@ public:
     /// Personne i de `carrieres`, dont le sort est PensionPublique. `cessation` : premier jour
     /// sans service (ServicesPublics::cessation). `deces` : mort sans pension, dont les droits se
     /// liquident pour la réversion, à la date d'effet de celle-ci (reversion_publique.hpp).
+    /// `provisoire` : liquidation provisoire d'une retraite progressive, quotité travaillée.
     void ajouter(const LotCarrieresRg& carrieres, std::size_t i, Date naissance, Date effet, Date cessation,
-                 const FaitsCarriereLongue& carriere_longue = {}, std::optional<Date> deces = std::nullopt);
+                 const FaitsCarriereLongue& carriere_longue = {}, std::optional<Date> deces = std::nullopt,
+                 std::optional<Quotite> provisoire = std::nullopt);
     /// Seul le statut compte (ouverture.hpp) : une année de services sans traitement, aucune
     /// année d'assurance.
     void ajouter_sans_carriere(PersonId p, Date naissance, Date effet, Jours actifs);
@@ -57,6 +59,7 @@ private:
     std::vector<std::optional<Date>> deces_;
     std::vector<std::optional<DebutAvant>> debut_activite_;
     std::vector<std::optional<TrimestresAnnee>> annee_2023_;
+    ColonneRare<Quotite> provisoire_;
     std::vector<Date> cessation_;
     std::vector<Jours> services_;
     std::vector<Jours> actifs_;
