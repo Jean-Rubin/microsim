@@ -802,7 +802,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   - **plafond du salaire** : réduit à la durée de la période (R. 242-2), alors que le compte d'une première pension porte le plafond annuel entier.
 - **Justification** : aucune circulaire de la CNAV sur la seconde pension n'a pu être lue (site indisponible).
 - **Biais attendu** : faible. Mois incomplet : au plus quelques jours sur la durée d'un emploi. Année de la première pension : au plus deux trimestres de moins.
-- **Tests** : `test_rg_nouvelle_pension.catala_fr` et `tests/legislation/test_nouvelle_pension.cpp`, cas S1, S2 bis, S3 et limites.
+- **Tests** : `test_rg_nouvelle_pension.catala_fr` et `tests/legislation/test_nouvelle_pension.cpp`, cas S1, S2 bis, S3 et limites ; `test_nouvelle_pension_simulation.cpp` (quatre trimestres au plus l'année de la première pension).
 - **Depuis** : J4 bis, tâche 7.
 
 ### EAD-063 — Seconde pension : demande immédiate, ressources et effectifs

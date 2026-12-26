@@ -68,9 +68,7 @@ void LotDroitsCumul::ajouter(PersonId p, const EmploiDeCumul& e, const std::opti
                              const EpisodeColumns& ep, std::span<const EpisodeId> eps) {
     const Fenetre annee = annee_civile(rg_.annee());
     Fenetre f{std::max(e.debut, annee.debut), annee.fin};
-    for (const std::optional<Date>& terme : {e.fin, deces}) {
-        f.fin = std::min(f.fin, terme.value_or(f.fin));
-    }
+    f.fin = std::min(f.fin, e.fin.value_or(f.fin));  // un décès finit l'emploi (EpisodeAfterDeath)
     if (f.fin <= f.debut) {
         return;
     }
@@ -121,9 +119,9 @@ BatchResult liquider_nouvelles_pensions(const ContexteRg& ctx, const FaitsNouvel
         deces.push_back(d.deces);
         premiere.push_back(d.effet_premiere);
         Trimestres deja{0};
-        if (d.effet_premiere && year_of(*d.effet_premiere) == year_of(d.effet)) {
+        if (d.effet_premiere) {
             for (const DroitsRgId r : faits.droits_de[d.person]) {
-                if (faits.dr.annee[r] == year_of(d.effet)) {
+                if (faits.dr.annee[r] == year_of(*d.effet_premiere)) {
                     deja += faits.dr.trimestres_cotises[r] + faits.dr.trimestres_assimiles[r];
                 }
             }

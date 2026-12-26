@@ -136,8 +136,8 @@ struct FaitsNouvellePension {
     ColumnView<const Date, PersonId> birth;
     DroitsCumulColumns cumul;
     const GroupIndex<PersonId, DroitsCumulId>& cumul_de;
-    /// Compte de la première pension : lu pour la seule année où elle a pris effet, et seulement si
-    /// la nouvelle prend effet la même année.
+    /// Compte de la première pension : lu pour la seule année où elle a pris effet, dont ses
+    /// trimestres réduisent ceux que la nouvelle peut retenir.
     DroitsRgColumns dr;
     const GroupIndex<PersonId, DroitsRgId>& droits_de;
 };

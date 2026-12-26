@@ -130,6 +130,7 @@ struct Retraite {
     std::vector<Emploi> emplois{};
     std::optional<Date> deces = std::nullopt;
     EpisodeState carriere = kPrive;
+    Cents salaire{2'400'000};  ///< annuel, de la carrière, en euros de référence
 };
 
 /// Salaire en euros de référence qui en donne `annuel` l'année `y`.
@@ -137,10 +138,10 @@ Cents salaire_de_reference(Cents annuel, Year y) {
     return Cents{std::llround(static_cast<double>(annuel.value()) / reference_legislation().indices->salaire(y))};
 }
 
-/// Carrière à 24 000 € par an, départ, puis les emplois, et la retraite entre eux.
+/// Carrière à salaire constant, départ, puis les emplois, et la retraite entre eux.
 PersonId ajouter(Population& pop, const Retraite& r) {
     const PersonId p = add_person(pop, add_household(pop), r.naissance, r.deces, Sex::Male);
-    add_episode(pop, p, r.debut, r.depart, r.carriere, Cents{2'400'000});
+    add_episode(pop, p, r.debut, r.depart, r.carriere, r.salaire);
     std::optional<Date> libre = r.depart;  // début de la retraite en cours
     for (const Emploi& e : r.emplois) {
         if (*libre < e.de) {
@@ -548,6 +549,33 @@ TEST_CASE("nouvelle pension simulée : première retraite après 2027, et foncti
     CHECK(pension(pop, kP, Regime::Rg, PensionKind::DroitPropre).has_value() == (carriere == kPrive));
 }
 
+TEST_CASE("nouvelle pension simulée : quatre trimestres au plus l'année de la première",
+          "[fast][legislation][seconde_pension]") {
+    // Départ le 1/7/2025, avec deux trimestres de 2025. L'emploi en vaut quatre, puis deux en 2026 : la
+    // nouvelle pension en retient deux en 2025, qu'elle prenne effet cette année-là ou la suivante.
+    const auto [fin, trimestres] = GENERATE(std::pair{ymd(2025, 12, 1), 2}, std::pair{ymd(2026, 7, 1), 4});
+    Retraite r{.depart = ymd(2025, 7, 1)};
+    r.emplois = {{ymd(2025, 8, 1), fin, euros(36'000)}};
+    const legislation::ContexteRg& ctx = legislation_publiee();
+    const Population pop = rejouer(r, 2028y, ctx);
+    controler(pop, ctx);
+    const std::vector<Droits> d = droits(pop);
+    REQUIRE(d.front().trimestres >= Trimestres{3});
+    double salaires = 0.0;
+    int jours = 0;
+    for (const Droits& x : d) {
+        salaires += static_cast<double>(x.salaire.value());
+        jours += static_cast<int>(x.jours.value());
+    }
+    const std::optional<Effet> e = effet(pop, kP, Regime::Rg, PensionKind::NouvellePension);
+    REQUIRE(e.has_value());
+    CHECK(e->date == fin);
+    // Moyenne mensuelle × 50 % × trimestres / 167 ; l'année de 2025 revalorisée de moins de 2 % en 2026.
+    const double attendu = salaires * 30.0 / jours * 0.5 * trimestres / 167.0;
+    CHECK(static_cast<double>(e->montant.value()) >= attendu - 1.0);
+    CHECK(static_cast<double>(e->montant.value()) <= attendu * 1.02 + 1.0);
+}
+
 // --- Décès et réversion ---------------------------------------------------------------------------
 
 TEST_CASE("réversion de la nouvelle pension simulée, S3 : décès pendant l'emploi", "[fast][legislation][seconde_pension][reversion]") {
@@ -601,6 +629,67 @@ TEST_CASE("réversion d'une nouvelle pension servie : aux montants du décès", 
     CHECK(std::abs(static_cast<double>(x->montant.value()) - part) <= 1.0);
     CHECK(pop.get<pensions::Points>()[*pension(pop, kVeuve, Regime::AgircArrco, PensionKind::ReversionNouvelle)].value() ==
           19'924);  // 60 % de 332,06
+}
+
+TEST_CASE("réversion de la nouvelle pension : décès en décembre, pas de revalorisation le mois suivant",
+          "[fast][legislation][seconde_pension][reversion]") {
+    // Décès en emploi le 10/12/2026 : pension liquidée fictivement au 1/1/2027, donc au niveau de 2027.
+    // Compte arrêté au 30/9 : trois trimestres, neuf mois.
+    Retraite r;
+    r.deces = ymd(2026, 12, 10);
+    r.emplois = {{ymd(2026, 1, 1), *r.deces, euros(30'000)}};
+    const Population pop = rejouer_couple(r, 2030y);
+    controler(pop);
+    const std::vector<Droits> d = droits(pop);
+    REQUIRE(d.size() == 1);
+    CHECK(d[0].jours == Jours{270});
+    const auto& indices = *reference_legislation().indices;
+    const double c2026 = std::round(1000.0 * indices.prix(2026y) / indices.prix(2025y)) / 1000.0;
+    REQUIRE(c2026 > 1.01);
+    const std::optional<Effet> x = effet(pop, kVeuve, Regime::Rg, PensionKind::ReversionNouvelle);
+    REQUIRE(x.has_value());
+    CHECK(x->date == ymd(2027, 1, 1));
+    const double attendu = static_cast<double>(d[0].salaire.value()) * c2026 / 9.0 * 0.5 * 3.0 / 167.0 * 0.54;
+    CHECK(std::abs(static_cast<double>(x->montant.value()) - attendu) <= 1.0);
+}
+
+TEST_CASE("réversion de la nouvelle pension : hors de la majoration de 11,1 %",
+          "[fast][legislation][seconde_pension][reversion]") {
+    // Veuve de 76 ans, sans droit propre. Le plafond des pensions coupe la majoration de sa première
+    // réversion : l'autre compte dans le total, mais n'en prend aucune part. Le total est donc le même
+    // que pour la veuve d'un retraité sans emploi, au plafond aussi.
+    const auto reversions = [](bool emploi) {
+        Retraite r = s3();
+        r.salaire = Cents{3'300'000};
+        if (!emploi) {
+            r.emplois.clear();
+        }
+        Population pop{2027y};
+        const PersonId p = ajouter(pop, r);
+        const PersonId veuve = add_person(pop, add_household(pop), ymd(1950, 1, 1));
+        add_union(pop, p, veuve, ymd(1990, 6, 1), r.deces, UnionEndReason::Widowhood, ymd(1990, 6, 1));
+        pop = rejouer(std::move(pop));
+        controler(pop);
+        return pop;
+    };
+    const Population sans = reversions(false);
+    const Population avec = reversions(true);
+    const auto montants = [](const Population& pop, PensionKind kind) {
+        const PensionId r = *pension(pop, kVeuve, Regime::Rg, kind);
+        return std::pair{pop.get<pensions::BaseAmount>()[r], pop.get<pensions::MonthlyAmount>()[r]};
+    };
+    const auto [base_seule, seule] = montants(sans, PensionKind::Reversion);
+    const auto [base, premiere] = montants(avec, PensionKind::Reversion);
+    const auto [base_nouvelle, nouvelle] = montants(avec, PensionKind::ReversionNouvelle);
+    INFO("seule " << base_seule.value() << " -> " << seule.value() << ", avec " << base.value() << " -> "
+                  << premiere.value() << " et " << base_nouvelle.value() << " -> " << nouvelle.value());
+    CHECK(base == base_seule);
+    CHECK(nouvelle == base_nouvelle);
+    // Majorée, mais de moins de 11,1 %, dans les deux cas.
+    CHECK(seule > base);
+    CHECK(seule * std::int64_t{1000} < base * std::int64_t{1111});
+    CHECK(premiere > base);
+    CHECK(std::abs((premiere + nouvelle - seule).value()) <= 1);
 }
 
 TEST_CASE("réversion de la nouvelle pension : décès avant les premières, remariage",
@@ -689,6 +778,14 @@ TEST_CASE("nouvelle pension : l'audit relève chaque écart", "[fast][legislatio
     }
     const auto doublon = ecarts(servie, [](Population& m) { add_nouvelle_pension(m, kP, ymd(2028, 1, 1), euros(100)); });
     CHECK(contient(doublon, {AuditKind::NouvellePensionMismatch, kP, 2028y}));
+    // La pension d'un autre manque au premier.
+    Population deux{2030y};
+    ajouter(deux, s1());
+    const PersonId autre = ajouter(deux, Retraite{});
+    deux = rejouer(std::move(deux));
+    REQUIRE(ecarts(deux, [](Population&) {}).empty());
+    const PensionId prise = *pension(deux, kP, Regime::Rg, PensionKind::NouvellePension);
+    CHECK(contient(ecarts(deux, [&](Population& m) { m.get_mut<pensions::Person>()[prise] = autre; }), nouvelle));
     // Un défunt n'en a aucune.
     CHECK(contient(ecarts(pop, [](Population& m) { add_nouvelle_pension(m, kP, ymd(2026, 5, 1), euros(100)); }), nouvelle));
     // Réversions : la ligne de chaque nature.
@@ -739,6 +836,31 @@ TEST_CASE("nouvelle pension : invariants de cohérence", "[fast][legislation][se
     // Points qui ne font pas le total ; pension antérieure aux derniers droits.
     CHECK(violations([&](Population& m) { m.get_mut<pensions::Points>()[aa] += CentiPoints{1}; }) == V{sans_droits[1]});
     CHECK(violations([&](Population& m) { m.get_mut<pensions::Start>()[rg] = ymd(2025, 7, 1); }) == V{sans_droits[0]});
+    // Droits d'une année d'avant le départ (2022).
+    const auto population = [](Population m, const auto& modifier) {
+        modifier(m);
+        std::vector<InvariantId> out;
+        for (const Violation& x : validate(m)) {
+            out.push_back(x.invariant);
+        }
+        return out;
+    };
+    const auto avant = population(pop, [&](Population& m) { ajouter_droits(m, ymd(2021, 1, 1)); });
+    CHECK(std::ranges::find(avant, InvariantId::DroitsCumulYearOutOfRange) != avant.end());
+    // Réversion de la nouvelle pension : ni surcote, ni décote, ni durée d'assurance.
+    const Population veuvage = rejouer_couple(s3(), 2030y);
+    const auto nature = veuvage.get<droits_reversion::Kind>();
+    const auto lignes = veuvage.table<DroitsReversion>().row_ids();
+    const DroitsReversionId rv = *std::ranges::find_if(
+        lignes, [&](DroitsReversionId x) { return nature[x] == PensionKind::ReversionNouvelle; });
+    const std::vector<InvariantId> incoherente{InvariantId::DroitsReversionInconsistent};
+    CHECK(population(veuvage, [](Population&) {}).empty());
+    CHECK(population(veuvage, [&](Population& m) { m.get_mut<droits_reversion::DureeAssurance>()[rv] = Trimestres{1}; }) ==
+          incoherente);
+    CHECK(population(veuvage, [&](Population& m) { m.get_mut<droits_reversion::SurcoteAmount>()[rv] = Cents{1}; }) ==
+          incoherente);
+    CHECK(population(veuvage, [&](Population& m) { m.get_mut<droits_reversion::BaseAmountTauxPlein>()[rv] += Cents{1}; }) ==
+          incoherente);
     // Un retraité sans droits.
     CHECK(violations([&](Population& m) {
               const PersonId x = ajouter(m, Retraite{});
