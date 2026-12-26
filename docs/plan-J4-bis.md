@@ -174,11 +174,36 @@ Le numéro donne l'ordre d'exécution : les tâches 2 à 9 touchent toutes `modu
     - **Pour la suite** : la tâche 4 doit garder `DepartAnticipe` cohérent avec `DateDepart`. L'audit annuel (`checks.audit = "yearly"`) refuse un levier de durée sans date, parce qu'il recalcule avec la loi réformée des pensions liquidées au rejeu : c'était déjà le cas avant cette tâche, non corrigé.
     - **Vérification** : `scripts/check-full.sh` vert : 500 tests en dev, 443 en tsan, 502 en release, Clerk. Clang 19 : 478 tests rapides en release et 478 en tsan. Un premier passage avait échoué en tsan avec GCC : quatre tests agrandis ou créés ici ouvrent une région OpenMP, où libgomp donne de fausses courses. Ils portent maintenant `[omp]` et passent en tsan avec Clang 19, sans course. Défauts volontaires : 25 essayés, 24 détectés, le dernier équivalent au code (la condition est la même dans les deux régimes) ; deux trous de test comblés. Temps `release` : 14,19 s (14,09 à 14,48), contre 12,81 s à la tâche 2 ; garde-fou 20 s. CI non lancée.
 
-- [ ] **4. Retraite non absorbante, sans effet**
+- [x] **4. Retraite non absorbante, sans effet**
   - `persons::DateDepart`, écrite par `Transitions` et par le générateur ; `episodes::Quotite` ; type `Quotite` dans `types.hpp`.
   - Remplacer toutes les lectures du « dernier épisode ». Arrêter au départ les points Agirc-Arrco et les services publics.
   - Invariants : `DateDepart` = début du premier épisode `Retirement` ; après elle, seuls `Retirement` et `EmploymentPrivate` sont permis.
   - *Fin* : golden identique, hors colonnes ajoutées ; une population de test avec un emploi après le départ passe les invariants et l'audit ; chaque ancienne lecture, remise une à une, fait échouer un test.
+  - **Compte rendu** (26/12/2026), en deux commits, plus ce compte rendu :
+    - **Colonnes** : `persons::DateDepart`, écrite une seule fois, avec le premier épisode `Retirement` ; `episodes::Quotite`, en centièmes d'un temps complet, 100 partout. Deux colonnes de panel, `date_depart` et `quotite`.
+    - **Règle unique** : `avant_le_depart(fenêtre, départ)` borne au départ tout ce qui donne un droit, dans l'adaptation légale et dans l'audit : compte du régime général, points, services publics. La fonction `date_de_depart`, qui lisait le dernier épisode, est supprimée.
+    - **Lectures remplacées**, toutes par `DateDepart` :
+      - *moteur* : présence sur le marché du travail (`transitions.cpp`) ; date de départ de chacun dans le module de départ, donc candidats, effets au régime général et marque `DepartAnticipe` (`departure.cpp`) ;
+      - *adaptation légale* (`module_rg.cpp`) : partants publics de l'année ; départ de la personne (effet, RAFP, pension publique) ; existence de la ligne `DroitsRg` ; compte du régime général ; points d'emploi ; points de chômage ; services publics ;
+      - *faits de carrière* : date d'effet publique et jours de services avant une date (`carriere_effective.cpp`) ; compte de 2023 de la clause de sauvegarde (`carriere_longue.cpp`) ;
+      - *audit* (`audit.cpp`) : points d'emploi ; points de chômage ; services ; compte du régime général ; départs de la RAFP ; effets publics attendus ; effets oubliés ; taux plein d'un effet différé ;
+      - *invariants* (`validate.cpp`) : âge minimal et 1er du mois, au départ seulement ; années de droits attendues ; pension exigée au départ ;
+      - *sorties* : mesure `departures` (`tables.cpp`) ;
+      - *couverture du générateur* (`coverage.cpp`) : interruption de carrière, départ à l'âge minimal, retraité à T0 ;
+      - *supports de test* : essai naïf, mutateurs, générateur de populations, trajectoire d'une personne, pension publique, bilan.
+    - **Lectures laissées**, déjà justes :
+      - « premier épisode `Retirement` », égal à `DateDepart` par l'invariant : `find_departures` et `PensionWithoutRetirement` (`validate.cpp`), départ de référence (`paired.cpp`) ;
+      - situation en cours, voulue : `states.parquet` (un retraité qui travaille y est compté en emploi), état des candidats au départ, qui ne sont pas partis ;
+      - emploi public seulement, impossible après le départ : cessation, recrutement, réversion publique ;
+      - salaire d'un bénéficiaire de réversion ou de l'ASPA : celui d'un retraité compte dans ses ressources, c'est le droit. La tâche 10 le reprend ;
+      - rejeu à T0 (il appelle le module), DuckDB, scripts, appariement des couples, ménages, naissances : aucune lecture.
+    - **Invariants** : `DateDepartMismatch`, `EpisodeAfterDepart`, `QuotiteOutOfRange`. `DepartAnticipe` n'en demande pas d'autre : le sien porte sur le premier épisode `Retirement`, donc sur `DateDepart`.
+    - **Preuve par défauts volontaires** : 40 essayés, tous détectés, dont chaque lecture remplacée du modèle. Trois trous de test comblés en route (chômage et services de l'année du départ). Cinq lectures ne se distinguent dans aucune population valide, puisque chômage et emploi public sont interdits après le départ : points de chômage et services (module et audit), jours de services avant une date. Une sixième, la date d'effet publique, n'a pas de conséquence dans les populations essayées. Un test leur présente donc une suite interdite, ou les appelle directement.
+    - **Population de test** (`tests/engine/test_apres_depart.cpp`) : emplois privés greffés après le départ, avant T0 ou pendant la simulation, avec retour en retraite, reprises multiples, décès en emploi, effet au régime général encore attendu. Les droits propres de tous (droits, pensions, départs), et les réversions nées d'un défunt qui travaillait, sont ceux de la même simulation sans ces emplois ; invariants et audit sont vides. Le test lent dure vingt ans, avec les deux modules de départ.
+    - **Golden** : 340 colonnes comparées une à une, aucune différente ; deux ajoutées, `date_depart` et `quotite`. À 10⁵ personnes, contre le binaire de la tâche 3, 2020-2070, tables et panels : 199 colonnes avec `TauxPlein` et 199 avec `HasardCale`, aucune différente. `date_depart` est le début du premier épisode de retraite pour toutes les personnes.
+    - **Écarts** : EAD-007 et EAD-039 revus. Aucun nouveau : EAD-058 est libre.
+    - **Pour la tâche 5** : écrire l'emploi de retraité après `DateDepart`, en épisodes contigus, avec un retour en `Retirement` ; `Transitions` garde hors du marché du travail toute personne partie. L'appariement compare aussi la quotité. L'interdiction d'un emploi public après le départ est un invariant.
+    - **Vérification** : `scripts/check-full.sh` vert du premier coup : 512 tests en dev, 451 en tsan, 514 en release, Clerk. Clang 19 : 489 tests rapides en release et 489 en tsan, sans course. Temps `release` : 13,85 s (13,82 à 13,99), contre 14,00 s pour le binaire de la tâche 3 mesuré juste avant ; garde-fou 20 s. CI non lancée.
 
 - [ ] **5. Emploi après le départ : comportement**
   - Dans `Transitions` : risque annuel de reprise (âge, ancienneté du départ, diplôme) et risque d'arrêt. Méthode des horloges existante, flux Philox **dédié** `CumulEmploi = 11`.
