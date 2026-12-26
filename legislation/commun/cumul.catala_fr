@@ -132,6 +132,9 @@ déclaration champ d'application Cumul:
   entrée dernier_salaire contenu argent
   entrée coefficient_dernier_salaire contenu décimal
 
+  # Effet d'une retraite progressive, si l'assuré en a eu une.
+  entrée effet_retraite_progressive contenu optionnel de date
+
   # Barèmes de l'année (`params/cumul_emploi_retraite.csv`, SMIC et minimum garanti).
   entrée nouvelles_regles_debut contenu date
   # Absent avant 2027.
@@ -162,6 +165,7 @@ déclaration champ d'application Cumul:
   interne effets contenu liste de date
   interne a_une_pension_de_base contenu booléen
   interne premiere_pension contenu date
+  interne premiere_entree_en_jouissance contenu date
   interne derniere_entree contenu date
   interne une_pension_a_demander contenu booléen
   interne parametres contenu Rg_parametres.ParametresGeneration
@@ -245,14 +249,24 @@ s'appliquent aux assurés dont la première pension **de base** prend effet à c
 1er janvier 2027. Une pension de base antérieure, de quelque régime que ce soit, garde les
 anciennes règles à vie.
 
+Une retraite progressive compte dès son effet, même si la pension complète vient après 2027 :
+la liquidation provisoire est une entrée en jouissance (R. 161-19-7 et R. 161-19-8 CSS).
+Lecture (docs/sources-J4bis.md, § 6 o). Elle ne vaut que pour le choix des règles : les pensions
+que le cumul réduit ou suspend sont les pensions complètes.
+
 ```catala
 champ d'application Cumul:
   définition premiere_pension égal à
     minimum de effets_de_base ou si liste vide alors nouvelles_regles_debut
 
+  définition premiere_entree_en_jouissance égal à
+    selon effet_retraite_progressive sous forme
+    -- Absent: premiere_pension
+    -- Présent contenu effet: Date.min de effet, premiere_pension
+
   définition date_application égal à nouvelles_regles_debut
   définition regles égal à
-    si premiere_pension >= date_application alors Nouvelles sinon Anciennes
+    si premiere_entree_en_jouissance >= date_application alors Nouvelles sinon Anciennes
 ```
 
 ## Âges

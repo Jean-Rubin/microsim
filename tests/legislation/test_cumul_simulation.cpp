@@ -158,7 +158,7 @@ TEST_CASE("cumul : le plafond suit le dernier salaire d'avant le départ, à tem
     r.pensions[PensionPropre::AgircArrco] = {EtatPension::Prise, ymd(2020, 1, 1), aa};
     legislation::LotCumul lot;
     lot.commencer(ctx, 2023y);
-    lot.ajouter(r, colonnes(pop), pop.get<episodes::Quotite>(), eps);
+    lot.ajouter(r, colonnes(pop), eps);
     REQUIRE(lot.size() == 1);
     REQUIRE(lot.executer(ctx).has_value());
     const legislation::ResultatCumul out = lot.resultat(0);
@@ -187,6 +187,45 @@ TEST_CASE("cumul : le plafond suit le dernier salaire d'avant le départ, à tem
     CHECK(out.revenu == std::accumulate(revenus.begin(), revenus.end(), Cents{0}));
 }
 
+TEST_CASE("cumul : une retraite progressive commencée avant 2027 garde les anciennes règles",
+          "[fast][legislation][cumul]") {
+    // Mi-temps de retraite progressive, 18 000 € par an, puis retraite le 1/2/2028 et emploi un an
+    // après, à mi-temps aussi.
+    const legislation::ContexteRg& ctx = reference_legislation();
+    const Date progressive = GENERATE(ymd(2026, 12, 1), ymd(2027, 1, 1));
+    const Date depart = ymd(2028, 2, 1);
+    Population pop{2030y};
+    const PersonId p = add_person(pop, add_household(pop), ymd(1965, 2, 10));
+    add_episode(pop, p, ymd(1990, 1, 1), progressive, kPrive, Cents{3'600'000});
+    const EpisodeId mi_temps = add_episode(pop, p, progressive, depart, kPrive, Cents{1'800'000}, Quotite{50});
+    add_episode(pop, p, depart, ymd(2029, 1, 1), kRetraite, Cents{0});
+    add_episode(pop, p, ymd(2029, 1, 1), std::nullopt, kPrive, Cents{1'800'000}, Quotite{50});
+    std::vector<EpisodeId> eps;
+    for (const EpisodeId e : pop.table<Episodes>().row_ids()) {
+        eps.push_back(e);
+    }
+    const EpisodeColumns ep = colonnes(pop);
+    CHECK(emploi_progressif(ep, eps, depart) == mi_temps);
+    CHECK(emploi_progressif(ep, eps, std::nullopt) == mi_temps);
+    // L'emploi à mi-temps d'un retraité n'en est pas une.
+    CHECK_FALSE(emploi_progressif(ep, eps, progressive).has_value());
+
+    legislation::RetraiteEnEmploi r{.person = p,
+                                    .naissance = ymd(1965, 2, 10),
+                                    .deces = std::nullopt,
+                                    .depart = depart,
+                                    .pensions = {},
+                                    .trimestres_manquants = Trimestres{1}};
+    r.pensions[PensionPropre::RegimeGeneral] = {EtatPension::Prise, depart, Cents{100'000}};
+    legislation::LotCumul lot;
+    lot.commencer(ctx, 2029y);
+    lot.ajouter(r, ep, eps);
+    REQUIRE(lot.size() == 1);
+    REQUIRE(lot.executer(ctx).has_value());
+    CHECK(lot.resultat(0).regle ==
+          (progressive < ymd(2027, 1, 1) ? RegleCumul::Anciennes : RegleCumul::Nouvelles));
+}
+
 TEST_CASE("cumul : personnes sans ligne", "[fast][legislation][cumul]") {
     const legislation::ContexteRg& ctx = reference_legislation();
     Population pop{2030y};
@@ -209,7 +248,7 @@ TEST_CASE("cumul : personnes sans ligne", "[fast][legislation][cumul]") {
         r.pensions[pension] = x;
         legislation::LotCumul lot;
         lot.commencer(ctx, annee);
-        lot.ajouter(r, colonnes(pop), pop.get<episodes::Quotite>(), eps);
+        lot.ajouter(r, colonnes(pop), eps);
         REQUIRE(lot.executer(ctx).has_value());
         return lot.size();
     };
@@ -251,7 +290,7 @@ TEST_CASE("cumul : la suspension finit avec l'emploi, et une pension à venir re
         r.pensions[a_venir] = {EtatPension::Prise, ymd(2029, 1, 1), Cents{50'000}};
         legislation::LotCumul lot;
         lot.commencer(ctx, 2028y);
-        lot.ajouter(r, colonnes(pop), pop.get<episodes::Quotite>(), eps);
+        lot.ajouter(r, colonnes(pop), eps);
         REQUIRE(lot.executer(ctx).has_value());
         return lot.resultat(0);
     };

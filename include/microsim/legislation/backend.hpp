@@ -871,6 +871,9 @@ struct CumulIn {
     std::span<const Trimestres> trimestres_manquants;
     std::span<const Cents> dernier_salaire;  ///< mensuel brut avant la retraite, à temps complet
     std::span<const Coefficient> coefficient_dernier_salaire;  ///< sa revalorisation jusqu'à l'année
+    /// Effet de la retraite progressive de l'assuré, s'il en a eu une : elle peut lui garder les
+    /// anciennes règles, et ne sert à rien d'autre.
+    std::span<const std::optional<Date>> effet_retraite_progressive;
 };
 
 struct CumulOut {

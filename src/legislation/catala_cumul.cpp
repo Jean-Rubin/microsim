@@ -120,6 +120,8 @@ std::optional<LegislationError> cumul_row(const void* context, std::size_t i) {
     x.Cumul__trimestres_manquants_in = to_catala(in.trimestres_manquants[i]);
     x.Cumul__dernier_salaire_in = to_catala(in.dernier_salaire[i]);
     x.Cumul__coefficient_dernier_salaire_in = to_catala(in.coefficient_dernier_salaire[i]);
+    x.Cumul__effet_retraite_progressive_in =
+        in.effet_retraite_progressive[i] ? catala_some(to_catala(*in.effet_retraite_progressive[i])) : CATALA_NONE;
     x.Cumul__nouvelles_regles_debut_in = to_catala(p.nouvelles_regles_debut);
     x.Cumul__seuil_annuel_in = b.seuil ? catala_some(to_catala(*b.seuil)) : CATALA_NONE;
     x.Cumul__part_avant_age_legal_en_vigueur_in = to_catala(p.part_avant_age_legal);

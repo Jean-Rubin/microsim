@@ -31,6 +31,7 @@
 
 #include <array>
 #include <cstddef>
+#include <optional>
 #include <span>
 
 namespace microsim {
@@ -112,6 +113,13 @@ struct ChomageIndemnise {
 /// commence à `debut` peut lire ; la recherche part de la fin.
 [[nodiscard]] std::span<const EpisodeId> episodes_depuis(const EpisodeColumns& cols, std::span<const EpisodeId> eps,
                                                          Date debut) noexcept;
+
+/// Emploi de la retraite progressive d'une personne, s'il y en a eu une : le premier emploi à
+/// temps partiel commencé avant le départ (absent : pas encore partie). Le modèle ne connaît pas
+/// d'autre temps partiel avant le départ (ProgressiveInconsistent). `eps` : tous ses épisodes,
+/// dans l'ordre chronologique. Sans allocation.
+[[nodiscard]] std::optional<EpisodeId> emploi_progressif(const EpisodeColumns& cols, std::span<const EpisodeId> eps,
+                                                         std::optional<Date> depart) noexcept;
 
 /// Salaire d'un morceau [debut, fin) d'un emploi de salaire annuel `wage`, inclus
 /// dans une seule année civile. Exposé pour les tests.

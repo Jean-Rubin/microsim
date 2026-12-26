@@ -174,7 +174,9 @@ bool calculer(const Annee& a, const CumulIn& in, std::size_t i, const CumulOut& 
     Montants reductions;
     Montants suspensions;
     MoisCivils suspendus;
-    const bool nouvelles = *premiere >= a.nouvelles_regles;
+    // Une retraite progressive est une entrée en jouissance.
+    const Date jouissance = std::min(in.effet_retraite_progressive[i].value_or(*premiere), *premiere);
+    const bool nouvelles = jouissance >= a.nouvelles_regles;
     std::optional<Date> integral;
 
     if (nouvelles) {

@@ -93,6 +93,7 @@ struct Cas {
     Cents dernier_salaire{0};
     Coefficient coefficient{1000};
     std::optional<RevenusMensuels> revenus{};  ///< à la place du salaire
+    std::optional<Date> progressive{};         ///< effet d'une retraite progressive
 
     [[nodiscard]] RevenusMensuels par_mois() const {
         if (revenus) {
@@ -120,6 +121,7 @@ struct Lot {
     std::vector<Trimestres> manquants;
     std::vector<Cents> dernier_salaire;
     std::vector<Coefficient> coefficient;
+    std::vector<std::optional<Date>> progressive;
 
     std::vector<RegleCumul> regle;
     std::vector<std::optional<Date>> integral;
@@ -145,6 +147,7 @@ struct Lot {
         manquants.push_back(c.manquants);
         dernier_salaire.push_back(c.dernier_salaire);
         coefficient.push_back(c.coefficient);
+        progressive.push_back(c.progressive);
     }
 
     template <class Backend>
@@ -154,7 +157,8 @@ struct Lot {
         regle.assign(n, RegleCumul{});
         integral.assign(n, date(1800, 1, 1));
         suspendus.assign(n, MoisCivils{});
-        CumulIn in{person, naissance, deces, {}, {offsets, debut, fin}, revenus, manquants, dernier_salaire, coefficient};
+        CumulIn in{person, naissance, deces, {}, {offsets, debut, fin}, revenus, manquants, dernier_salaire, coefficient,
+                   progressive};
         CumulOut out{regle, integral, {}, {}, suspendus};
         for (std::size_t p = 0; p < kPensionsPropres; ++p) {
             in.pensions.valeurs[p] = {etat.valeurs[p], effet.valeurs[p], montant.valeurs[p]};
@@ -407,6 +411,25 @@ TEMPLATE_TEST_CASE("cumul : cas types des anciennes règles", "[fast][legislatio
     CHECK(lit(a1_bis).reductions == montants({}, euros(11'250), euros(3'600)));
     CHECK(lit(a1_bis).integral == date(2029, 7, 1));
 
+    // A1 ter : pension complète en 2028. Une retraite progressive commencée en 2026 garde les
+    // anciennes règles ; en 2027, ou sans elle, les nouvelles.
+    Cas a1_ter{.annee = 2028,
+               .naissance = date(1965, 2, 10),
+               .salaire = euros(3'000),
+               .premier_mois = 2,
+               .emplois = {{date(2028, 2, 1), date(2029, 1, 1)}},
+               .rg = prise(date(2028, 2, 1), euros(1'200)),
+               .complementaire = prise(date(2028, 2, 1), euros(400)),
+               .progressive = date(2026, 10, 1)};
+    CHECK(lit(a1_ter).regle == RegleCumul::Anciennes);
+    CHECK(lit(a1_ter).reductions == montants({}, {}));
+    CHECK(lit(a1_ter).integral == date(2028, 2, 1));
+    for (const std::optional<Date> d : {std::optional{date(2027, 1, 1)}, std::optional<Date>{}}) {
+        a1_ter.progressive = d;
+        CHECK(lit(a1_ter).regle == RegleCumul::Nouvelles);
+        CHECK(lit(a1_ter).reductions == montants({}, euros(13'000)));
+    }
+
     // A2 : 160 % du SMIC ; A3 : dernier salaire, revalorisé.
     Cas a2 = a1_bis;
     a2.salaire = euros(2'000);
@@ -623,6 +646,9 @@ Cas ligne_quelconque(Tirages& t, int annee) {
     c.manquants = Trimestres{static_cast<Trimestres::rep>(t.avec(0.5) ? 0 : t.entier(-1, 12))};
     c.dernier_salaire = t.avec(0.02) ? Cents{-1} : argent(6'000);
     c.coefficient = Coefficient{static_cast<Coefficient::rep>(t.avec(0.3) ? 1'000 : t.entier(900, 2'500))};
+    if (t.avec(0.3)) {  // de part et d'autre de 2027, et parfois après la pension
+        c.progressive = t.premier_du_mois(2026, 2028);
+    }
     if (t.avec(0.01)) {  // au-delà des valeurs plausibles : confiée à Catala
         c.rg.montant = Cents{2'000'000'000'000};
     }

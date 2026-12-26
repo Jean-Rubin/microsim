@@ -26,7 +26,8 @@ namespace microsim::legislation::detail {
                 .revenus = t(in.revenus),
                 .trimestres_manquants = t(in.trimestres_manquants),
                 .dernier_salaire = t(in.dernier_salaire),
-                .coefficient_dernier_salaire = t(in.coefficient_dernier_salaire)};
+                .coefficient_dernier_salaire = t(in.coefficient_dernier_salaire),
+                .effet_retraite_progressive = t(in.effet_retraite_progressive)};
     for (std::size_t p = 0; p < kPensionsPropres; ++p) {
         const PensionsCumul& x = in.pensions.valeurs[p];
         out.pensions.valeurs[p] = {t(x.etat), t(x.effet), t(x.montant)};

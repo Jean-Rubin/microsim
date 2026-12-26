@@ -155,8 +155,7 @@ std::vector<CumulIntegral> reduction_du_cumul(V v, const ContexteRg& ctx, Year t
     LotCumul lot;
     lot.commencer(ctx, t);
     for (const PersonId p : en_emploi) {
-        lot.ajouter(retraite_en_emploi(p, *depart[p], death[p], propres, droits), ep, v.read<episodes::Quotite>(),
-                    ep_groups[p]);
+        lot.ajouter(retraite_en_emploi(p, *depart[p], death[p], propres, droits), ep, ep_groups[p]);
     }
     std::vector<unsigned char> failed(death.size(), 0);
     record(v, t, LegislationCall::Cumul, lot.executer(ctx), lot, failed);

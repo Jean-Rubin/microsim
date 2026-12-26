@@ -98,8 +98,7 @@ public:
     void commencer(const ContexteRg& ctx, Year annee);
     /// Sans effet si la personne n'a pas de ligne (voir en tête). `eps` : tous ses épisodes, dans
     /// l'ordre chronologique.
-    void ajouter(const RetraiteEnEmploi& r, const EpisodeColumns& ep,
-                 ColumnView<const Quotite, EpisodeId> quotite, std::span<const EpisodeId> eps);
+    void ajouter(const RetraiteEnEmploi& r, const EpisodeColumns& ep, std::span<const EpisodeId> eps);
     [[nodiscard]] BatchResult executer(const ContexteRg& ctx);
 
     [[nodiscard]] std::size_t size() const noexcept { return person_.size(); }
@@ -135,6 +134,7 @@ private:
     std::vector<Trimestres> manquants_;
     std::vector<Cents> dernier_salaire_;
     std::vector<Coefficient> coefficient_;
+    std::vector<std::optional<Date>> progressive_;
 
     std::vector<RegleCumul> regle_;
     std::vector<std::optional<Date>> integral_;

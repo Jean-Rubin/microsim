@@ -1255,7 +1255,7 @@ void audit_cumul(const Population& pop, const ContexteRg& ctx, AuditScope scope,
                 for (; it != attendues.end() && it->second == t; ++it) {
                     const PersonId p = it->first;
                     lot.ajouter(retraite_en_emploi(p, *depart[p], death[p], de_t, droits), ep,
-                                pop.get<episodes::Quotite>(), ep_groups[p]);
+                                ep_groups[p]);
                 }
                 record(lot.executer(ctx), lot, t, failed, out);
                 LotDroitsCumul acquis;

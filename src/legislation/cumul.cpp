@@ -104,8 +104,7 @@ Coefficient LotCumul::revalorisation(Year annee_salaire) {
         std::llround(1000.0 * (indices_->prix(annee_ - un) / indices_->prix(annee_salaire - un))))};
 }
 
-void LotCumul::ajouter(const RetraiteEnEmploi& r, const EpisodeColumns& ep,
-                       ColumnView<const Quotite, EpisodeId> quotite, std::span<const EpisodeId> eps) {
+void LotCumul::ajouter(const RetraiteEnEmploi& r, const EpisodeColumns& ep, std::span<const EpisodeId> eps) {
     const Date fin = annee_civile(annee_).fin;
     const auto prise = [&](PensionPropre p) {
         return r.pensions[p].etat == EtatPension::Prise && r.pensions[p].effet < fin;
@@ -151,7 +150,7 @@ void LotCumul::ajouter(const RetraiteEnEmploi& r, const EpisodeColumns& ep,
         const Year annee_salaire = year_of((terme ? std::min(*terme, r.depart) : r.depart) - std::chrono::days{1});
         coefficient = revalorisation(annee_salaire);
         if (indices_->couvre(annee_salaire)) {
-            const double temps_complet = static_cast<double>(kTempsPlein.value()) / quotite[*avant].value();
+            const double temps_complet = static_cast<double>(kTempsPlein.value()) / ep.quotite[*avant].value();
             dernier = macro::en_euros_courants(ep.wage[*avant],
                                                indices_->salaire(annee_salaire) * temps_complet / 12.0);
         } else {
@@ -160,6 +159,8 @@ void LotCumul::ajouter(const RetraiteEnEmploi& r, const EpisodeColumns& ep,
     }
     dernier_salaire_.push_back(dernier);
     coefficient_.push_back(coefficient);
+    const std::optional<EpisodeId> progressive = emploi_progressif(ep, eps, r.depart);
+    progressive_.push_back(progressive ? std::optional{ep.start[*progressive]} : std::nullopt);
 }
 
 BatchResult LotCumul::executer(const ContexteRg& ctx) {
@@ -185,7 +186,8 @@ BatchResult LotCumul::executer(const ContexteRg& ctx) {
                .revenus = revenus_,
                .trimestres_manquants = manquants_,
                .dernier_salaire = dernier_salaire_,
-               .coefficient_dernier_salaire = coefficient_};
+               .coefficient_dernier_salaire = coefficient_,
+               .effet_retraite_progressive = progressive_};
     CumulOut out{.regle = regle_,
                  .date_cumul_integral = integral_,
                  .reductions = {},

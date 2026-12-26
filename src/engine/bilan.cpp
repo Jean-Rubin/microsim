@@ -138,4 +138,17 @@ std::span<const EpisodeId> episodes_depuis(const EpisodeColumns& cols, std::span
     return eps.subspan(k);
 }
 
+std::optional<EpisodeId> emploi_progressif(const EpisodeColumns& cols, std::span<const EpisodeId> eps,
+                                           std::optional<Date> depart) noexcept {
+    for (const EpisodeId e : eps) {
+        if (depart && cols.start[e] >= *depart) {
+            break;
+        }
+        if (cols.quotite[e] != kTempsPlein) {
+            return e;
+        }
+    }
+    return std::nullopt;
+}
+
 }  // namespace microsim

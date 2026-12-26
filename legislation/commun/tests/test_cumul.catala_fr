@@ -30,6 +30,7 @@ déclaration champ d'application Cas:
   contexte dernier_salaire contenu argent
   contexte seuil contenu optionnel de argent
   contexte date_application contenu date
+  contexte effet_retraite_progressive contenu optionnel de date
   contexte coefficient_seuil contenu décimal
   contexte part_avant contenu décimal
   contexte part_apres contenu décimal
@@ -76,6 +77,7 @@ champ d'application Cas:
   définition dernier_salaire égal à 0 €
   définition seuil égal à si annee >= 2027 alors Présent contenu 7 000 € sinon Absent
   définition date_application égal à |2027-01-01|
+  définition effet_retraite_progressive égal à Absent
   définition coefficient_seuil égal à 1,0
   définition part_avant égal à 100 %
   définition part_apres égal à 50 %
@@ -100,6 +102,7 @@ champ d'application Cas:
     -- trimestres_manquants: trimestres_manquants
     -- dernier_salaire: dernier_salaire
     -- coefficient_dernier_salaire: 1,0
+    -- effet_retraite_progressive: effet_retraite_progressive
     -- nouvelles_regles_debut: |2027-01-01|
     -- seuil_annuel: seuil
     -- part_avant_age_legal_en_vigueur: 100 %
@@ -836,6 +839,67 @@ champ d'application TestA1Bis:
   assertion (a1_bis.calcul.reductions.agirc_arrco = 3 600 €)
   assertion (a1_bis.calcul.reductions.rafp = 0 €)
   assertion (a1_bis.calcul.date_cumul_integral = Présent contenu |2029-07-01|)
+```
+
+## A1 ter : retraite progressive commencée avant 2027
+
+Né le 10 février 1965 : âge légal de 62 ans 9 mois le 10 novembre 2027. Retraite progressive au
+1er octobre 2026, pension complète le 1er février 2028 avec la durée requise : RG 1 200 €,
+Agirc-Arrco 400 €. Emploi à 3 000 € par mois en 2028. La retraite progressive est la première
+entrée en jouissance : anciennes règles, aucune réduction, cumul intégral dès le 1er février 2028.
+
+- Contre-épreuve, la même retraite progressive au 1er janvier 2027 : nouvelles règles. De
+  février à décembre, 33 000 € ; la moitié de ce qui dépasse 7 000 €, soit **13 000 €**, est
+  retenue sur la pension de base (11 × 1 200 = 13 200 €).
+- Sans retraite progressive : les mêmes 13 000 €.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestA1Ter:
+  résultat avant_2027 contenu Cas
+  résultat en_2027 contenu Cas
+  résultat sans_retraite_progressive contenu Cas
+```
+
+```catala
+champ d'application TestA1Ter:
+  définition avant_2027 égal à résultat de Cas avec {
+    -- annee: 2028
+    -- naissance: |1965-02-10|
+    -- salaire: 3 000 €
+    -- premier_mois: 2
+    -- emplois: un_emploi de |2028-02-01|, |2029-01-01|
+    -- rg: pension de |2028-02-01|, 1 200 €
+    -- complementaire: pension de |2028-02-01|, 400 €
+    -- effet_retraite_progressive: Présent contenu |2026-10-01|
+  }
+  définition en_2027 égal à résultat de Cas avec {
+    -- annee: 2028
+    -- naissance: |1965-02-10|
+    -- salaire: 3 000 €
+    -- premier_mois: 2
+    -- emplois: un_emploi de |2028-02-01|, |2029-01-01|
+    -- rg: pension de |2028-02-01|, 1 200 €
+    -- complementaire: pension de |2028-02-01|, 400 €
+    -- effet_retraite_progressive: Présent contenu |2027-01-01|
+  }
+  définition sans_retraite_progressive égal à résultat de Cas avec {
+    -- annee: 2028
+    -- naissance: |1965-02-10|
+    -- salaire: 3 000 €
+    -- premier_mois: 2
+    -- emplois: un_emploi de |2028-02-01|, |2029-01-01|
+    -- rg: pension de |2028-02-01|, 1 200 €
+    -- complementaire: pension de |2028-02-01|, 400 €
+  }
+  assertion (avant_2027.calcul.regles sous forme Anciennes)
+  assertion (avant_2027.calcul.reductions.regime_general = 0 €)
+  assertion (avant_2027.calcul.reductions.agirc_arrco = 0 €)
+  assertion (avant_2027.calcul.date_cumul_integral = Présent contenu |2028-02-01|)
+  assertion (en_2027.calcul.regles sous forme Nouvelles)
+  assertion (en_2027.calcul.reductions.regime_general = 13 000 €)
+  assertion (sans_retraite_progressive.calcul.regles sous forme Nouvelles)
+  assertion (sans_retraite_progressive.calcul.reductions.regime_general = 13 000 €)
 ```
 
 ## A2 : plafond de 160 % du SMIC

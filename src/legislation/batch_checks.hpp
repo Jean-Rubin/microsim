@@ -116,7 +116,8 @@ template <class T>
         }
     }
     return de_taille_n(in.date_naissance, in.date_deces, in.revenus, in.trimestres_manquants, in.dernier_salaire,
-                       in.coefficient_dernier_salaire, out.regle, out.date_cumul_integral, out.mois_suspendus) &&
+                       in.coefficient_dernier_salaire, in.effet_retraite_progressive, out.regle,
+                       out.date_cumul_integral, out.mois_suspendus) &&
            in.emplois.fin.size() == emplois && in.emplois.offsets.size() == n + 1 && in.emplois.offsets.front() == 0 &&
            in.emplois.offsets.back() == emplois && std::ranges::is_sorted(in.emplois.offsets);
 }
