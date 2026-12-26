@@ -205,11 +205,40 @@ Le numéro donne l'ordre d'exécution : les tâches 2 à 9 touchent toutes `modu
     - **Pour la tâche 5** : écrire l'emploi de retraité après `DateDepart`, en épisodes contigus, avec un retour en `Retirement` ; `Transitions` garde hors du marché du travail toute personne partie. L'appariement compare aussi la quotité. L'interdiction d'un emploi public après le départ est un invariant.
     - **Vérification** : `scripts/check-full.sh` vert du premier coup : 512 tests en dev, 451 en tsan, 514 en release, Clerk. Clang 19 : 489 tests rapides en release et 489 en tsan, sans course. Temps `release` : 13,85 s (13,82 à 13,99), contre 14,00 s pour le binaire de la tâche 3 mesuré juste avant ; garde-fou 20 s. CI non lancée.
 
-- [ ] **5. Emploi après le départ : comportement**
+- [x] **5. Emploi après le départ : comportement**
   - Dans `Transitions` : risque annuel de reprise (âge, ancienneté du départ, diplôme) et risque d'arrêt. Méthode des horloges existante, flux Philox **dédié** `CumulEmploi = 11`.
   - Salaire = dernier salaire d'activité × quotité tirée. Environ deux tiers des emplois de cumul sont à temps partiel (DREES).
   - Paramètres dans le scénario, arbitraires, choisis pour approcher 4,2 % de cumulants parmi les retraités.
   - *Fin* : avec un risque nul, sorties identiques à la tâche 4 ; avec les valeurs par défaut, premières pensions, départs et carrières d'avant le départ identiques ; test de loi (`ks.hpp`) sur les deux risques.
+  - **Compte rendu** (26/12/2026), en trois commits, plus ce compte rendu :
+    - **Livré** : `Transitions` tire, après les départs de l'année, la reprise d'un emploi privé par un retraité, puis son arrêt et son retour en `Retirement`. Méthode des horloges, une par état, flux `CumulEmploi = 11` : aucun autre tirage n'est décalé. Paramètres dans `engine.cumul_emploi` (hash, schéma, `docs/scenarios.md`).
+    - **Risques** : la reprise dépend de l'âge (coupures à 65, 70 et 75 ans), de l'ancienneté du départ (1 et 5 ans) et du diplôme ; l'arrêt, de l'âge. Un changement par jour au plus, à partir du lendemain du départ. Plusieurs reprises sont possibles.
+    - **Salaire** : celui du dernier emploi d'avant le départ, multiplié par la quotité tirée (temps partiel : 70 % des emplois, de 20 à 80 centièmes). Qui n'a jamais travaillé ne reprend pas d'emploi.
+    - **`en_emploi_prive`** (`departure.cpp`), relue : sans conséquence. Seul l'essai du départ l'appelle, et ses candidats ne sont pas partis. La raison est écrite, une assertion la vérifie.
+    - **Part de cumulants obtenue**, au 31 décembre, à 10⁵ personnes. Les risques sont arbitraires (EAD-058), réglés à la main sur les repères de la DREES. Le total et les âges ne peuvent pas être atteints ensemble : trois quarts des retraités du modèle ont 70 ans ou plus.
+
+      | Âge | DREES 2024 | `TauxPlein`, 2024 | `TauxPlein`, 2030-2070 | `HasardCale`, 2030-2070 |
+      | :- | -: | -: | -: | -: |
+      | 60 à 64 ans | 10,1 % | 11,5 % | 10,8 % | 10,4 % |
+      | 65 à 69 ans | 6,6 % | 8,4 % | 8,0 % | 8,1 % |
+      | 70 ans ou plus | 1,6 % | 1,4 % | 2,0 % | 2,0 % |
+      | 55 ans ou plus | 4,2 % | 3,6 % | 3,6 % | 3,6 % |
+
+      Aucun retraité ne travaille à T0 : les premières années sous-estiment les cumulants. En 2070, le total tombe à 2,8 %, les retraités étant plus âgés.
+    - **Preuve, risques nuls** : à 10⁵ personnes, 2020-2070, tables et panels, contre le binaire de la tâche 4 : 201 colonnes comparées avec chaque module de départ, aucune différente.
+    - **Preuve, valeurs par défaut** : contre les risques nuls, à la même taille, avec les deux modules : décès, départs, effets, unions, filiations, droits, pensions propres et épisodes d'avant le départ identiques. Un test lent le vérifie sur vingt-cinq ans, invariants et audit compris.
+    - **Tests de loi** (`ks.hpp`, `tests/engine/test_cumul_emploi.cpp`) sur les deux risques, par âge, ancienneté et diplôme, et sur les reprises successives.
+    - **Réversions et ASPA** : seules pensions qui changent. Les salaires de retraités entrent dans leurs ressources, sans les règles propres au cumul. À 10⁵ personnes, 2020-2070 : masse des réversions du régime général −2,2 % et ASPA −0,9 % avec `TauxPlein` ; −2,4 % et −2,3 % avec `HasardCale`. Les réversions des autres régimes sont identiques.
+    - **Golden** régénéré : sept retraités y reprennent un emploi, d'où leurs épisodes, leurs états et les jours d'emploi de la comparaison. Aucune ligne de pension, de réversion ni d'ASPA ne change : la population est trop petite.
+    - **Défauts volontaires** : 36, tous détectés et retirés. Quatre ne l'étaient pas d'abord : tests ajoutés. Un seul, le tirage dans le flux d'un autre module, n'est vu que par le golden.
+    - **Écarts** : EAD-058 ajouté ; EAD-007 et EAD-039 revus.
+    - **Pour la suite** :
+      - *tâche 6* : le revenu d'un retraité est `episodes::Wage` de ses emplois commencés après `DateDepart`, déjà à la quotité ;
+      - *tâche 7* : la fin du premier emploi est le début de l'épisode `Retirement` suivant ;
+      - *tâche 9* : le salaire repris est celui du dernier emploi d'avant le départ, sans diviser par sa quotité. Avec une retraite progressive, il faudra le ramener au temps complet ;
+      - *tâche 10* : effet sur les réversions et l'ASPA ci-dessus ;
+      - *tâche 11* : si une réforme déplace un départ, l'emploi de retraité change aussi, son risque dépendant de l'ancienneté du départ.
+    - **Vérification** : `scripts/check-full.sh` vert du premier coup : 522 tests en dev, 457 en tsan, 524 en release, Clerk. Clang 19 : 498 tests rapides en release et 498 en tsan, sans course. Temps `release` : 14,34 s (14,26 à 14,45), contre 14,09 s pour le binaire de la tâche 4 mesuré juste avant ; garde-fou 20 s. CI non lancée.
 
 - [ ] **6. Réduction de la pension**
   - `legislation/commun/cumul.catala_fr` : anciennes et nouvelles règles, changement de tranche d'âge en cours d'année, suspension, ordre d'imputation entre pensions. Anciennes règles : L. 161-22 pour le régime général, L. 85 CPCMR pour la pension publique, article 89 de l'accord Agirc-Arrco.
