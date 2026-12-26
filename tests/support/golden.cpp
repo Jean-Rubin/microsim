@@ -39,6 +39,10 @@ constexpr int kThreads = 1;
 // naissances de 30 à 1. Les deux chemins sont donc figés, chacun par une commande.
 constexpr std::string_view kRunAlignment = "alignment.source=\"none\"";
 
+// Une personne sur deux disposée à une retraite progressive : aux valeurs par défaut, moins d'une
+// sur trente, aucune des personnes figées n'en prend une.
+constexpr std::string_view kRunProgressive = "departure.progressive.propension=[0.5, 0.5]";
+
 constexpr std::array kPanel{PanelTable::Persons,  PanelTable::Unions,   PanelTable::Filiations,
                             PanelTable::Episodes, PanelTable::DroitsRg, PanelTable::DroitsAgircArrco,
                             PanelTable::DroitsFp, PanelTable::Pensions, PanelTable::DroitsReversion,
@@ -299,6 +303,7 @@ std::expected<std::vector<GoldenFile>, std::string> golden_outputs(scenario::Bac
 
     std::vector<std::string> run_sets = sets;
     run_sets.emplace_back(kRunAlignment);
+    run_sets.emplace_back(kRunProgressive);
     run_sets.push_back("output.panel=[" + panel + "]");
     std::ostringstream out;
     std::ostringstream err;
