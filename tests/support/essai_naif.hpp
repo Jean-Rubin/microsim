@@ -165,6 +165,16 @@ public:
         };
         const Date naissance = pop_->get<persons::BirthDate>()[p];
         if (droit_public && !depart) {
+            // En emploi privé, pas de demande avant l'âge légal : celui du régime général.
+            if (pop_->get<episodes::State>()[ep_groups_[p].back()] == EpisodeState::EmploymentPrivate) {
+                legislation::LotLiquidationRg age;
+                age.ouvrir(p, naissance, d, {});
+                age.fermer();
+                REQUIRE(age.executer(ctx).has_value());
+                if (age.statut(0) == legislation::StatutLiquidation::DroitNonOuvert) {
+                    return IssueNaive{false, Trimestres{0}, Trimestres{0}, true};
+                }
+            }
             legislation::LotLiquidationFp liq;
             liq.ajouter(carriere, 0, naissance, d, cessation(p, d));
             REQUIRE(liq.executer(ctx).has_value());

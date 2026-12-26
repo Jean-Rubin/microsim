@@ -419,6 +419,32 @@ TEST_CASE("pension publique : la catégorie active attend les dix-sept ans révo
     CHECK(r.get<pensions::Start>()[pension(r, p, Regime::Sre).value()] == ymd(2021, 1, 1));
 }
 
+TEST_CASE("pension publique : l'ancien agent actif en emploi privé attend l'âge légal",
+          "[fast][legislation][fonction_publique]") {
+    // Nés le 15/3/1962, actifs de 1984 à 2009 : 26 ans, droit public dès 57 ans. Il leur manque
+    // des trimestres : taux plein à l'âge d'annulation de la décote d'un actif, 61 ans et 9 mois,
+    // le 15/12/2023, donc le 1/1/2024. Âge légal : 62 ans et 6 mois, le 15/9/2024 (EAD-044).
+    // Débuts à 22 ans : aucune carrière longue.
+    Population pop{2020y};
+    const auto agent = [&](EpisodeState ensuite) {
+        const PersonId p = add_person(pop, add_household(pop), ymd(1962, 3, 15));
+        add_episode(pop, p, ymd(1984, 1, 1), ymd(2010, 1, 1), EpisodeState::EmploymentFpActive, kPublic);
+        add_episode(pop, p, ymd(2010, 1, 1), std::nullopt, ensuite,
+                    ensuite == EpisodeState::Inactivity ? Cents{0} : kPrive);
+        return p;
+    };
+    const PersonId prive = agent(EpisodeState::EmploymentPrivate);
+    const PersonId public_ = agent(EpisodeState::EmploymentFpSedentaire);
+    const PersonId sans_emploi = agent(EpisodeState::Inactivity);
+    Population r = rejouer(std::move(pop));
+    simuler(r, 2024y);
+    controler(r);
+    const auto effet = [&](PersonId p) { return r.get<pensions::Start>()[pension(r, p, Regime::Sre).value()]; };
+    CHECK(effet(prive) == ymd(2024, 10, 1));
+    CHECK(effet(public_) == ymd(2024, 1, 1));
+    CHECK(effet(sans_emploi) == ymd(2024, 1, 1));
+}
+
 namespace {
 
 /// Refuse les services de `sans_services` et le rétablissement de `sans_retablissement`.

@@ -1285,7 +1285,7 @@ year;sex;generation;diploma;state;persons
 2027;male;1965;higher;employment_private;1
 2027;male;1966;higher;inactivity;1
 2027;male;1967;higher;employment_private;1
-2027;male;1968;none;retirement;1
+2027;male;1968;none;employment_private;1
 2027;male;1968;secondary;inactivity;1
 2027;male;1970;none;employment_private;1
 2027;male;1970;none;employment_fp_active;1
@@ -1454,7 +1454,7 @@ year;sex;generation;diploma;state;persons
 2028;male;1965;higher;employment_private;1
 2028;male;1966;higher;inactivity;1
 2028;male;1967;higher;employment_private;1
-2028;male;1968;none;retirement;1
+2028;male;1968;none;employment_private;1
 2028;male;1968;secondary;inactivity;1
 2028;male;1970;none;unemployment_compensated;1
 2028;male;1970;none;sickness_disability;1
@@ -1621,7 +1621,7 @@ year;sex;generation;diploma;state;persons
 2029;male;1965;higher;employment_private;1
 2029;male;1966;higher;inactivity;1
 2029;male;1967;higher;employment_private;1
-2029;male;1968;none;retirement;1
+2029;male;1968;none;employment_private;1
 2029;male;1968;secondary;inactivity;1
 2029;male;1970;none;employment_private;1
 2029;male;1970;none;sickness_disability;1
@@ -1785,7 +1785,7 @@ year;sex;generation;diploma;state;persons
 2030;male;1965;higher;employment_private;1
 2030;male;1966;higher;inactivity;1
 2030;male;1967;higher;employment_private;1
-2030;male;1968;none;retirement;1
+2030;male;1968;none;employment_private;1
 2030;male;1968;secondary;inactivity;1
 2030;male;1970;none;employment_private;1
 2030;male;1970;none;inactivity;1
@@ -1949,7 +1949,7 @@ year;sex;generation;diploma;state;persons
 2031;male;1965;higher;employment_private;1
 2031;male;1966;higher;inactivity;1
 2031;male;1967;higher;employment_private;1
-2031;male;1968;none;retirement;1
+2031;male;1968;none;employment_private;1
 2031;male;1968;secondary;inactivity;1
 2031;male;1970;none;employment_private;1
 2031;male;1970;none;sickness_disability;1
@@ -2687,7 +2687,7 @@ year;sex;generation;diploma;state;persons
 2035;female;1971;higher;employment_private;1
 2035;female;1971;higher;retirement;1
 2035;female;1972;none;employment_fp_sedentaire;1
-2035;female;1973;secondary;retirement;1
+2035;female;1973;secondary;sickness_disability;1
 2035;female;1973;higher;employment_private;3
 2035;female;1973;higher;inactivity;1
 2035;female;1974;secondary;employment_private;1

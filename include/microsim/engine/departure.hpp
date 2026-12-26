@@ -16,7 +16,8 @@
 // qui a assez de services à cette date (deux ans), même anciens et suivis d'un emploi privé ;
 // celle du régime général pour tous les autres, services rétablis compris
 // (carriere_effective.hpp). La pension du régime général d'un polypensionné n'entre donc pas
-// dans la décision (EAD-039).
+// dans la décision (EAD-039). Une exception (J4 bis, tâche 3) : l'ancien agent actif qui occupe
+// un emploi privé ne demande pas sa pension publique avant l'âge légal (EAD-044).
 //
 // === TauxPlein : le départ ===
 //

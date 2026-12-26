@@ -235,7 +235,7 @@ Interface commune : à partir de l'état légal d'un individu, le module renvoie
 
 **[D, J4, tâche 4]** Une date d'effet par régime. Le départ ferme la carrière et ouvre au moins une pension de base ; la retraite reste un état absorbant. Quand cette pension est publique, celles du régime général et de l'Agirc-Arrco prennent effet plus tard, le premier 1er du mois où le régime général donne le taux plein (67 ans au plus tard) : même règle pour tous les modules, sans tirage. Tant que l'effet n'a pas eu lieu, la personne est réexaminée chaque année. Un décès dans l'intervalle laisse ses droits en attente pour la réversion. Sans pension publique, les deux dates sont confondues (EAD-039).
 
-**[D, J4, tâche 6]** Dès deux ans de services publics, le départ se décide sur le droit public seul : âge d'ouverture et taux de la pension publique. En dessous, les services sont rétablis au régime général, et c'est lui qui décide (EAD-044).
+**[D, J4, tâche 6]** Dès deux ans de services publics, le départ se décide sur le droit public seul : âge d'ouverture et taux de la pension publique. En dessous, les services sont rétablis au régime général, et c'est lui qui décide (EAD-044). L'ancien agent actif en emploi privé attend l'âge légal (J4 bis, tâche 3).
 
 Point d'attention : `ValeurOption` doit calculer la pension pour de nombreuses dates de départ possibles. Le nombre d'appels au backend législatif est multiplié d'autant (§ 7.4).
 

@@ -7651,6 +7651,7 @@ person_id;year;salaire_porte_au_compte;trimestres_cotises;trimestres_assimiles
 126;2022;2202782;4;0
 127;2022;0;0;0
 128;2022;1795928;4;0
+129;2022;1783233;4;0
 130;2022;0;0;0
 131;2022;891081;4;0
 132;2022;2421839;4;0
@@ -8306,7 +8307,7 @@ person_id;year;salaire_porte_au_compte;trimestres_cotises;trimestres_assimiles
 42;2027;2717268;4;0
 43;2027;0;0;0
 46;2027;2912346;4;0
-47;2027;847626;4;0
+47;2027;3437594;4;0
 55;2027;0;0;0
 56;2027;0;0;0
 59;2027;1853485;4;0
@@ -8446,6 +8447,7 @@ person_id;year;salaire_porte_au_compte;trimestres_cotises;trimestres_assimiles
 42;2028;2836162;4;0
 43;2028;0;0;0
 46;2028;2984055;4;0
+47;2028;3522236;4;0
 48;2028;0;0;0
 55;2028;0;0;0
 56;2028;0;0;0
@@ -8584,6 +8586,7 @@ person_id;year;salaire_porte_au_compte;trimestres_cotises;trimestres_assimiles
 42;2029;3233411;4;0
 43;2029;0;0;0
 46;2029;2253357;4;0
+47;2029;3608963;4;0
 48;2029;0;0;0
 55;2029;0;0;0
 56;2029;0;0;0
@@ -8723,6 +8726,7 @@ person_id;year;salaire_porte_au_compte;trimestres_cotises;trimestres_assimiles
 42;2030;3313026;4;0
 43;2030;0;0;0
 46;2030;775830;3;1
+47;2030;3697824;4;0
 48;2030;0;0;0
 55;2030;0;0;0
 56;2030;0;0;0
@@ -8862,6 +8866,7 @@ person_id;year;salaire_porte_au_compte;trimestres_cotises;trimestres_assimiles
 42;2031;3394601;4;0
 43;2031;0;0;0
 46;2031;1120473;4;0
+47;2031;2755247;4;0
 48;2031;0;0;0
 55;2031;0;0;0
 56;2031;0;0;0
@@ -9001,6 +9006,7 @@ person_id;year;salaire_porte_au_compte;trimestres_cotises;trimestres_assimiles
 42;2032;3478184;4;0
 43;2032;0;0;0
 46;2032;3325732;4;0
+47;2032;856500;3;0
 48;2032;0;0;0
 55;2032;0;0;0
 56;2032;0;0;0

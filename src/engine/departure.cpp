@@ -303,14 +303,20 @@ public:
 private:
     static constexpr std::size_t kNone = std::numeric_limits<std::size_t>::max();
 
+    /// Situation en cours : un emploi privé.
+    [[nodiscard]] bool en_emploi_prive(PersonId p) const noexcept {
+        return ep_.state[ep_groups_[p].back()] == EpisodeState::EmploymentPrivate;
+    }
+
     /// Restants dont l'âge d'ouverture est atteint à la date d, dans `essayes_` ; issue des
     /// autres : droit fermé. Un départ regarde aussi l'âge anticipé, même pour qui n'a pas
     /// encore assez de services : le droit est fermé dans les deux régimes ou la personne reste.
+    /// Un ancien agent actif passé à l'emploi privé ne demande rien avant l'âge légal (EAD-044).
     void retenir_ceux_qui_ont_l_age(Date d, Essai essai) {
         ouverture_.clear();
         for (const PersonId p : restants_) {
             issue_[p.value()] = Issue{};
-            if (essai == Essai::Depart && situations_->services[p.value()] != 0) {
+            if (essai == Essai::Depart && situations_->services[p.value()] != 0 && !en_emploi_prive(p)) {
                 Jours actifs{0};
                 for (const DroitsFpId r : fp_groups_[p]) {
                     actifs += services_.fp.actifs[r];
