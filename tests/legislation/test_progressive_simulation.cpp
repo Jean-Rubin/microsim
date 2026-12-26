@@ -675,13 +675,16 @@ TEST_CASE("retraite progressive simulée : chaque année contrôlée et auditée
                     << b.carriere_longue << " pour carrière longue, " << b.emploi_perdu << " par la perte de l'emploi, "
                     << b.morts << " par un décès, " << b.reversions << " réversions, " << b.rg_differe
                     << " pensions du régime général différées, " << b.emploi_de_retraite << " emplois de retraités");
-    CHECK(b.ouvertes > 100);
+    // Sous sanitizers, dix fois moins de ménages : les seuils suivent, et l'on n'y attend pas d'événement rare.
+    CHECK(b.ouvertes > slow_test_size(100));
     CHECK(b.publiques > 10);
-    CHECK(b.finies_par_un_depart > 50);
+    CHECK(b.finies_par_un_depart > slow_test_size(50));
     CHECK(b.carriere_longue > 0);
-    CHECK(b.emploi_perdu > 5);
+    CHECK(b.emploi_perdu > slow_test_size(5));
     CHECK(b.morts > 0);
-    CHECK(b.reversions > 0);
+    if constexpr (!kSanitizedBuild) {
+        CHECK(b.reversions > 0);
+    }
     CHECK(b.rg_differe > 0);
     CHECK(b.emploi_de_retraite > 5);
 }
