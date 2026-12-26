@@ -54,6 +54,7 @@ add_executable(microsim_tests
   engine/test_carriere_longue.cpp
   engine/test_departure.cpp
   engine/test_apres_depart.cpp
+  engine/test_cumul_emploi.cpp
   engine/test_effet_rg.cpp
   engine/test_hasard_cale.cpp
   engine/test_simulate_full.cpp

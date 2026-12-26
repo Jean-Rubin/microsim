@@ -1,5 +1,6 @@
 #include "microsim/engine/transition_params.hpp"
 
+#include <algorithm>
 #include <cmath>
 
 namespace microsim {
@@ -192,6 +193,38 @@ Result check_params(const EngineParams& p, const ValidationBounds& b) {
     }
     if (!is_probability(h.p_custody_mother) || !is_probability(h.p_raised_by_ex)) {
         return fail("households", "probabilité hors de [0, 1]");
+    }
+
+    // Emploi après le départ.
+    const auto& c = p.cumul_emploi;
+    for (std::size_t k = 0; k < CumulEmploiParams::kAgeCuts; ++k) {
+        if (c.age_cuts[k] <= (k == 0 ? years{0} : c.age_cuts[k - 1])) {
+            return fail("cumul_emploi.age_cuts", "non strictement croissantes ou non strictement positives");
+        }
+    }
+    for (std::size_t k = 0; k < CumulEmploiParams::kAncienneteCuts; ++k) {
+        if (c.anciennete_cuts[k] <= (k == 0 ? years{0} : c.anciennete_cuts[k - 1])) {
+            return fail("cumul_emploi.anciennete_cuts", "non strictement croissantes ou non strictement positives");
+        }
+    }
+    if (!std::ranges::all_of(c.reprise_annual_rates, is_rate)) {
+        return fail("cumul_emploi.reprise_annual_rates", "négatif ou non fini");
+    }
+    if (!std::ranges::all_of(c.anciennete_multiplier, is_rate)) {
+        return fail("cumul_emploi.anciennete_multiplier", "négatif ou non fini");
+    }
+    if (!std::ranges::all_of(c.diploma_multiplier, is_rate)) {
+        return fail("cumul_emploi.diploma_multiplier", "négatif ou non fini");
+    }
+    if (!std::ranges::all_of(c.arret_annual_rates, is_rate)) {
+        return fail("cumul_emploi.arret_annual_rates", "négatif ou non fini");
+    }
+    if (!is_probability(c.p_temps_partiel)) {
+        return fail("cumul_emploi.p_temps_partiel", "probabilité hors de [0, 1]");
+    }
+    if (c.quotite_partielle.min <= Quotite{0} || c.quotite_partielle.min > c.quotite_partielle.max ||
+        c.quotite_partielle.max >= kTempsPlein) {
+        return fail("cumul_emploi.quotite_partielle", "bornes non ordonnées ou hors de ]0, 100[");
     }
 
     // Alignement.

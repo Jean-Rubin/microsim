@@ -9,6 +9,8 @@
 //            marché du travail : k-ième réalisation du risque dans l'année (depuis 0) ;
 //            salaires : k-ième entrée en emploi de l'année (depuis 0) ;
 //            <= kMaxRank dans les deux cas
+//            emploi d'un retraité : k-ième reprise, ou k-ième arrêt, de l'année (depuis 0),
+//            <= kMaxRank ; la quotité prend le rang de sa reprise
 //            naissances : <= 1 (au plus deux accouchements par an) ; décès,
 //            séparation et mariage : 0 ; départ en retraite : 0, dans la clé de
 //            l'année du départ (et non de celle où il est planifié)
@@ -83,5 +85,12 @@ inline constexpr std::uint8_t kLeaveHome = 1;    // départ de l'enfant à son a
 inline constexpr std::uint8_t kCustody = 2;      // qui garde le logement et les enfants (plus petit PersonId)
 inline constexpr std::uint8_t kRaisedByEx = 3;   // enfant élevé ou non par l'ex-parent
 }  // namespace household
+
+/// Risques du flux CumulEmploi (sous-indice 0). Valeurs figées.
+namespace cumul_emploi {
+inline constexpr std::uint8_t kReprise = 1;  // retraite → emploi privé
+inline constexpr std::uint8_t kArret = 2;    // emploi privé → retraite
+inline constexpr std::uint8_t kQuotite = 3;  // quotité de l'emploi repris
+}  // namespace cumul_emploi
 
 }  // namespace microsim::draws

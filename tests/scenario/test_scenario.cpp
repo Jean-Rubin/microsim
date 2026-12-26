@@ -12,6 +12,7 @@
 #include <rapidcheck.h>
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <charconv>
 #include <cmath>
@@ -490,6 +491,22 @@ TEST_CASE("scénario : module de départ HasardCale et ses paramètres", "[fast]
     CHECK(r.scenario.departure.hasard.age_certain == std::chrono::years{68});
     CHECK(has_error(resolve_err(f, {"name=\"x\"", "departure.module=\"hasard\""}), ScenarioErrorKind::InvalidValue,
                     "departure.module"));
+}
+
+TEST_CASE("scénario : emploi des retraités, paramètres et hash", "[fast][scenario]") {
+    const TempDir dir;
+    const auto f = dir.write("min.toml", required_keys());
+    const ResolvedScenario defaut = resolve_ok(f, {"name=\"x\""});
+    const ResolvedScenario r = resolve_ok(
+        f, {"name=\"x\"", "engine.cumul_emploi.reprise_annual_rates=[0.1, 0.2, 0.3, 0.4]",
+            "engine.cumul_emploi.quotite_partielle.min=40"});
+    const EngineParams p = engine_params(r.scenario);
+    CHECK(p.cumul_emploi.reprise_annual_rates == std::array{0.1, 0.2, 0.3, 0.4});
+    CHECK(p.cumul_emploi.quotite_partielle.min == Quotite{40});
+    CHECK(p.cumul_emploi.quotite_partielle.max == CumulEmploiParams{}.quotite_partielle.max);
+    CHECK(r.sha256 != defaut.sha256);
+    CHECK(has_error(resolve_err(f, {"name=\"x\"", "engine.cumul_emploi.quotite_partielle.max=100"}),
+                    ScenarioErrorKind::InvalidValue, "engine.cumul_emploi.quotite_partielle"));
 }
 
 TEST_CASE("schéma : le scénario par défaut commenté est figé et se relit", "[fast][scenario]") {

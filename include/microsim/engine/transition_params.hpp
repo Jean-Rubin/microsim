@@ -191,6 +191,50 @@ struct HouseholdParams {
     double p_raised_by_ex = 0.5;
 };
 
+/// Quotités possibles d'un temps partiel, bornes incluses.
+struct QuotiteRange {
+    Quotite min;
+    Quotite max;
+};
+
+/// Emploi après le départ (engine/transitions.hpp) : un retraité reprend un emploi privé, puis le
+/// quitte. Risques exogènes : ils ne dépendent ni de la pension, ni des règles de cumul (EAD-058).
+struct CumulEmploiParams {
+    static constexpr std::size_t kAgeCuts = 3;
+    static constexpr std::size_t kAncienneteCuts = 2;
+
+    /// Coupures d'âge des deux risques, strictement croissantes.
+    std::array<std::chrono::years, kAgeCuts> age_cuts{std::chrono::years{65}, std::chrono::years{70},
+                                                      std::chrono::years{75}};
+    /// Risque annuel de reprise d'un emploi, par tranche d'âge : [.., cut0), …, [cut2, ..).
+    std::array<double, kAgeCuts + 1> reprise_annual_rates{0.0, 0.0, 0.0, 0.0};
+    /// Coupures d'ancienneté du départ, strictement croissantes, et multiplicateur du risque de
+    /// reprise par tranche.
+    std::array<std::chrono::years, kAncienneteCuts> anciennete_cuts{std::chrono::years{1}, std::chrono::years{5}};
+    std::array<double, kAncienneteCuts + 1> anciennete_multiplier{3.0, 1.0, 0.4};
+    /// Multiplicateur du risque de reprise par diplôme (None, Secondary, Higher).
+    std::array<double, 3> diploma_multiplier{0.8, 0.9, 1.4};
+    /// Risque annuel de quitter cet emploi, par tranche d'âge.
+    std::array<double, kAgeCuts + 1> arret_annual_rates{0.0, 0.0, 0.0, 0.0};
+    /// Probabilité que l'emploi soit à temps partiel, et sa quotité, uniforme en points entiers.
+    double p_temps_partiel = 0.70;
+    QuotiteRange quotite_partielle{Quotite{20}, Quotite{80}};
+
+    /// Tranche d'une grandeur : nombre de coupures atteintes.
+    [[nodiscard]] std::size_t age_band(int age) const noexcept {
+        std::size_t band = 0;
+        while (band < kAgeCuts && age >= static_cast<int>(age_cuts[band].count())) {
+            ++band;
+        }
+        return band;
+    }
+    [[nodiscard]] double reprise_annual_rate(int age, std::size_t anciennete_band, Diploma d) const noexcept {
+        return reprise_annual_rates[age_band(age)] * anciennete_multiplier[anciennete_band] *
+               diploma_multiplier[static_cast<std::size_t>(d)];
+    }
+    [[nodiscard]] double arret_annual_rate(int age) const noexcept { return arret_annual_rates[age_band(age)]; }
+};
+
 /// Module de départ à la retraite (SPEC.md § 5.3) : une valeur par variante de
 /// DepartureSlot (engine/departure.hpp).
 enum class DepartureModule : std::uint8_t { TauxPlein, HasardCale };
@@ -252,6 +296,7 @@ struct EngineParams {
     UnionParams unions;
     MatchingParams matching;
     HouseholdParams households;
+    CumulEmploiParams cumul_emploi;
     /// Cibles d'alignement des décès et des naissances (engine/alignment.hpp).
     /// Aucune par défaut : risques de base seuls, comme à la tâche 6.
     AlignmentParams alignment;

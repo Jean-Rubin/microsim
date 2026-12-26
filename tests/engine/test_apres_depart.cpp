@@ -2,8 +2,8 @@
 // retraite, ne changent rien aux départs, aux droits ni aux pensions propres. C'est
 // persons::DateDepart qui dit qu'une personne est partie, jamais son dernier épisode.
 //
-// Aucun module ne crée encore de tels emplois : ces tests les greffent, avant le rejeu ou pendant
-// la simulation, et comparent à la même population sans greffe.
+// Ces tests greffent de tels emplois, avant le rejeu ou pendant la simulation, et comparent à la même
+// population sans greffe. Ceux que Transitions tire (J4 bis, tâche 5) : test_cumul_emploi.cpp.
 
 #include "support/engine_support.hpp"
 #include "support/essai_naif.hpp"
@@ -311,7 +311,8 @@ TEST_CASE("après le départ : emplois de retraités avant T0, sans effet sur le
     }
 
     // Puis six ans de simulation : la situation d'un retraité ne change plus, sauf par son décès.
-    const EngineParams params;
+    EngineParams params;
+    sans_emploi_de_retraite(params);  // les greffes seules
     const AnnualScheduler registre = make_annual_scheduler(params, reference_legislation());
     simuler(sans, registre, 2025y, false);
     simuler(avec, registre, 2025y, true);
@@ -357,6 +358,7 @@ namespace {
 Couverture comparer_les_reprises(DepartureModule module, std::uint32_t households, Year last_year) {
     EngineParams params;
     params.departure.module = module;
+    sans_emploi_de_retraite(params);  // les greffes seules
     Population sans = population_avec_agents(kSeed, households);
     Population avec = sans;
     simuler(sans, make_annual_scheduler(params, reference_legislation()), last_year, false);

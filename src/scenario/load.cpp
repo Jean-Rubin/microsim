@@ -43,6 +43,7 @@ static_assert(fully_described<SyntheticParams>());
 static_assert(fully_described<MortalityParams>() && fully_described<LabourParams>());
 static_assert(fully_described<FertilityParams>() && fully_described<DepartureParams>());
 static_assert(fully_described<HasardCaleParams>());
+static_assert(fully_described<QuotiteRange>() && fully_described<CumulEmploiParams>());
 static_assert(fully_described<ThetaBounds>() && fully_described<EngineParams>());
 static_assert(fully_described<legislation::ReformeRg>() && fully_described<legislation::ReformeAgircArrco>() &&
               fully_described<legislation::ReformeAspa>() && fully_described<legislation::ReformeFp>());
@@ -170,6 +171,8 @@ std::string_view quantity_unit() {
         return "trimestres";
     } else if constexpr (std::is_same_v<Q, NombreEnfants>) {
         return "enfants";
+    } else if constexpr (std::is_same_v<Q, Quotite>) {
+        return "centièmes";
     } else {
         static_assert(sizeof(Q) == 0, "grandeur non prévue dans les scénarios");
     }

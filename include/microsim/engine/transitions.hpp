@@ -22,8 +22,7 @@
 //      actifs se réduit à chaque tour. Chaque événement avance d'au moins un jour :
 //      au plus 366 tours. Salaire tiré à l'entrée en emploi (flux Salaires,
 //      rang = k-ième entrée en emploi de l'année).
-//      Qui est parti (persons::DateDepart) n'est plus sur ce marché : rien ne change sa
-//      situation, en retraite ou dans un emploi de retraité, sauf le décès ;
+//      Qui est parti (persons::DateDepart) n'est plus sur ce marché ;
 //   4. départ en retraite planifié (persons::PlannedRetirement, écrit l'année
 //      précédente par le module de départ, engine/departure.hpp) : événement daté
 //      déterministe, en concurrence avec les autres. L'horizon du marché du
@@ -34,9 +33,18 @@
 //      événements antérieurs à d ne changent pas (nombres aléatoires communs entre deux législations qui ne diffèrent que par d).
 //      Un départ anticipé (persons::DepartAnticipe) n'a lieu que si la situation projetée tient
 //      jusqu'à d : une transition antérieure l'annule, et la personne reste sur le marché du
-//      travail. Le module de départ la réexamine à la fin de l'année.
+//      travail. Le module de départ la réexamine à la fin de l'année ;
+//   5. emploi après le départ (J4 bis, tâche 5 ; EngineParams::cumul_emploi), par tours, à partir
+//      du départ : un retraité reprend un emploi privé, avec un risque qui dépend de l'âge, de
+//      l'ancienneté du départ et du diplôme ; il le quitte, avec un risque qui dépend de l'âge, et
+//      revient en retraite. Reprises et arrêts en nombre quelconque. Même méthode, avec une seule
+//      horloge par état (flux CumulEmploi, rang = k-ième reprise ou k-ième arrêt de l'année).
+//      Salaire = celui du dernier emploi avant le départ × la quotité tirée à la reprise ; qui n'a
+//      jamais eu d'emploi n'est pas exposé. Ces emplois suivent le départ et ont leur propre flux :
+//      ils ne changent ni un décès, ni la carrière qui précède, ni un départ. Ils n'ouvrent aucun
+//      droit, mais leur salaire compte dans les ressources de la réversion et de l'ASPA.
 //
-// Les tours n'écrivent rien dans la population : les événements vont dans un
+// Les tours du marché du travail n'écrivent rien dans la population : les événements vont dans un
 // journal, appliqué en série à la fin (fermeture de l'épisode ouvert, ajout du
 // suivant, dans l'ordre tour puis personne ; décès). La fin d'une union par veuvage
 // revient à MarcheMatrimonial (engine/matrimonial.hpp). Un épisode en cours au
@@ -60,7 +68,7 @@ namespace microsim {
 
 struct Transitions {
     using access = Access<Reads<persons::Sex, persons::Diploma, persons::BirthDate, episodes::Person,
-                                episodes::Start, episodes::State>,
+                                episodes::Start, episodes::State, episodes::Wage>,
                           ReadsLagged<persons::PlannedRetirement, persons::DepartAnticipe>,
                           Writes<persons::DeathDate, persons::DateDepart, episodes::End>,
                           Appends<Episodes, AlignmentLog>>;

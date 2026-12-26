@@ -72,11 +72,11 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 
 - **Référence** : CSS, art. L. 161-22 (cumul), L. 351-15 (retraite progressive).
 - **Traitement** : simplification documentée.
-- **Description** : la liquidation est unique et définitive ; aucun droit n'est acquis après le départ, et la retraite progressive n'existe pas. Depuis la tâche 4 de J4 bis, le modèle admet un emploi privé après le départ (`persons::DateDepart`), mais aucun module n'en crée. Un tel emploi ne donnerait ni trimestre, ni report au compte, ni point, ni service : c'est la règle hors cumul intégral (L. 161-22-1). Il ne réduirait pas non plus la pension. Avant l'effet au régime général d'un polypensionné, voir EAD-039.
+- **Description** : la liquidation est unique et définitive ; aucun droit n'est acquis après le départ, et la retraite progressive n'existe pas. Depuis la tâche 4 de J4 bis, le modèle admet un emploi privé après le départ (`persons::DateDepart`), et depuis la tâche 5 `Transitions` en tire (EAD-058). Un tel emploi ne donne ni trimestre, ni report au compte, ni point, ni service : c'est la règle hors cumul intégral (L. 161-22-1). Il ne réduit pas non plus la pension, ce qui est faux avant l'âge légal comme au-delà des plafonds. Avant l'effet au régime général d'un polypensionné, voir EAD-039.
 - **Justification** : hors du périmètre de la tâche 8 ; question Q5 de SPEC.md, tranchée avant J3 : jalon dédié après la fonction publique (J4 bis). La loi de financement pour 2026 (n° 2025-1403) refond le cumul pour les assurés dont la première pension de base prend effet à compter du 1er janvier 2027 ; textes à relire à ce jalon.
-- **Biais attendu** : sans effet sur la pension liquidée ; activité des retraités absente.
-- **Tests** : `tests/engine/test_apres_depart.cpp` (emplois de retraités greffés sur la population de test : droits, pensions et réversions inchangés, invariants et audit). Le cumul lui-même est absent.
-- **Depuis** : J1, tâche 8 ; revu à la tâche 4 de J4 bis.
+- **Biais attendu** : sans effet sur la pension liquidée ; pensions servies aux cumulants surestimées, seconde pension absente.
+- **Tests** : `tests/engine/test_apres_depart.cpp` (emplois de retraités greffés sur la population de test : droits, pensions et réversions inchangés, invariants et audit) ; `tests/engine/test_cumul_emploi.cpp` (emplois tirés par le modèle). Les règles du cumul sont absentes.
+- **Depuis** : J1, tâche 8 ; revu aux tâches 4 et 5 de J4 bis.
 
 ### EAD-008 — Périodes assimilées autres que le chômage indemnisé
 
@@ -483,7 +483,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Description** : le droit fixe la date d'effet d'une pension d'après la demande. Le modèle n'a pas de demandes ; il suppose :
   - **au départ** : la pension d'un régime public de base est demandée aussitôt, et prend effet ce jour-là ;
   - **régime général et Agirc-Arrco** : sans pension publique, effet au départ. Avec une pension publique, premier jour du mois où la personne a le taux plein au régime général, au départ ou après, par carrière longue s'il le faut (EAD-056), au plus tard à 67 ans. Personne ne choisit de liquider plus tôt avec une décote, ni plus tard. L'année du départ, la date est planifiée sur une carrière en partie projetée : si les faits la démentent, la liquidation applique la décote exacte ;
-  - **aucun droit après le départ** : un emploi repris entre le départ et cet effet ne compte ni au régime général ni ailleurs, et ne déplace pas l'effet (J4 bis, tâche 4). C'est la règle : la première pension de base arrête les droits dans tous les régimes (L. 161-22-1), sauf cumul intégral, que cette personne n'a pas tant qu'il lui reste une pension à demander. Aucun module ne crée encore de tels emplois ;
+  - **aucun droit après le départ** : un emploi repris entre le départ et cet effet ne compte ni au régime général ni ailleurs, et ne déplace pas l'effet (J4 bis, tâche 4). C'est la règle : la première pension de base arrête les droits dans tous les régimes (L. 161-22-1), sauf cumul intégral, que cette personne n'a pas tant qu'il lui reste une pension à demander ;
   - **ASPA** : entre les deux dates, une personne de 65 ans ou plus peut recevoir l'allocation sans avoir demandé sa pension du régime général. En droit, elle devrait la demander, avec sa décote ;
   - **horizon** : une pension dont l'effet dépasse la dernière année simulée n'apparaît dans aucune sortie ;
   - **décès entre les deux dates** : aucune pension propre au régime général. Les réversions se calculent sur les droits acquis au décès, comme pour un assuré mort sans pension (EAD-028, EAD-034).
@@ -716,3 +716,21 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Part des départs pour carrière longue**, sans calage : 20,6 % des départs de 2020 à 2070 avec `TauxPlein` (20,3 % hors 2020, 21,5 % en 2024), 18,9 % avec `HasardCale`, à 61,8 ans en moyenne. L'âge moyen de départ passe de 65,30 à 64,90 ans (65,19 à 64,74 avec `HasardCale`). La DREES compte 25 % de départs pour carrière longue parmi les retraités nés en 1957, et environ un nouveau retraité du régime général sur cinq en 2024. Dans la population synthétique, 44 % des partants des générations 1958 à 1998 ont débuté avant 20 ans ; la durée cotisée en écarte la moitié. Personne n'y débute avant 16 ans : aucun départ à 58 ans.
 - **Tests** : aucun (mesure ci-dessus).
 - **Depuis** : J4 bis, tâche 3.
+
+### EAD-058 — Emploi après le départ : comportement exogène
+
+- **Référence** : CSS, art. L. 161-22 (LEGIARTI000053279730 ; avant 2027 : LEGIARTI000047453712) et D. 161-2-6 (LEGIARTI000055052854).
+- **Traitement** : hypothèse de comportement, et imputation stochastique de la quotité.
+- **Description** : un retraité reprend un emploi, puis le quitte, selon deux risques annuels (`engine.cumul_emploi` ; module `Transitions`, flux `CumulEmploi`). Le premier dépend de l'âge, de l'ancienneté du départ et du diplôme ; le second, de l'âge. Le modèle simplifie :
+  - **sans réaction aux règles** : ni la pension, ni sa réduction, ni la perspective d'une seconde pension n'entrent dans la décision. Une réforme du cumul n'a donc qu'un effet mécanique ;
+  - **secteur privé seulement**, même pour un ancien agent public ;
+  - **salaire** : celui du dernier emploi avant le départ, multiplié par la quotité tirée. Qui n'a jamais eu d'emploi n'en reprend pas ;
+  - **quotité** : temps complet, ou temps partiel uniforme entre 20 et 80 % ; fixe pendant tout l'emploi ;
+  - **même employeur** : la population n'a pas d'employeurs. La rupture du lien de travail au départ et le délai de reprise chez le même employeur sont ignorés : l'emploi peut commencer dès le lendemain du départ ;
+  - **revenus de remplacement** : ni chômage ni maladie après le départ. La fin de l'emploi ramène en retraite ;
+  - **population initiale** : aucun retraité n'y travaille.
+- **Justification** : aucune donnée individuelle pour estimer ces risques avant J5. Des risques propres aux retraités, dans leur propre flux aléatoire, laissent identique tout ce qui précède le départ.
+- **Source** : aucune ; les valeurs des risques et de la quotité sont arbitraires.
+- **Biais attendu** : salaires de retraités sans doute surestimés, la reprise se faisant souvent dans un emploi moins payé. Ils entrent dans les ressources de la réversion du régime général et de l'ASPA, donc les réduisent.
+- **Tests** : `tests/engine/test_cumul_emploi.cpp` (lois des deux risques, quotité, salaire, threads, absence d'effet sur les départs, les droits et les pensions propres).
+- **Depuis** : J4 bis, tâche 5.

@@ -126,8 +126,14 @@ inline Population replayed_population(rng::Seed seed, std::uint32_t households, 
     return std::move(*replayed);
 }
 
-/// Paramètres sans aucun événement : ni décès, ni naissance, ni transition, et
-/// multiplicateurs d'âge neutres. Les tests ajoutent les risques qu'ils étudient.
+/// Retire l'emploi après le départ : la retraite redevient absorbante.
+inline void sans_emploi_de_retraite(EngineParams& p) {
+    p.cumul_emploi.reprise_annual_rates.fill(0.0);
+    p.cumul_emploi.arret_annual_rates.fill(0.0);
+}
+
+/// Paramètres sans aucun événement : ni décès, ni naissance, ni transition, ni
+/// emploi après le départ, et multiplicateurs d'âge neutres. Les tests ajoutent les risques qu'ils étudient.
 inline EngineParams quiet_params() {
     EngineParams p;
     p.mortality.gompertz_a = {0.0, 0.0};
@@ -136,6 +142,7 @@ inline EngineParams quiet_params() {
         row.fill(0.0);
     }
     p.labour.age_multiplier = {1.0, 1.0, 1.0, 1.0};
+    sans_emploi_de_retraite(p);
     return p;
 }
 

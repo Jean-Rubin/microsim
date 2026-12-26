@@ -13,7 +13,8 @@
 //
 // Séparation et mariage n'y passent pas non plus : ce sont les risques d'un couple,
 // sans sexe ni âge (UnionParams, engine/transition_params.hpp). L'entrée en
-// recherche d'un partenaire non plus : son risque se règle par MatchingParams.
+// recherche d'un partenaire non plus : son risque se règle par MatchingParams. Ni la reprise
+// et l'arrêt d'un emploi de retraité : CumulEmploiParams.
 //
 // Passé aux modules en lecture seule par YearContext (engine/schedule.hpp).
 

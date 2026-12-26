@@ -380,3 +380,22 @@ leave_home_age = { max = 28, min = 18 }
 p_custody_mother = 0.8
 # probabilité qu'un enfant mineur soit élevé aussi par l'ex-parent — flottant fini
 p_raised_by_ex = 0.5
+
+# emploi des retraités : reprise, arrêt, quotité
+[engine.cumul_emploi]
+# coupures d'âge des deux risques — tableau de 3 × entier (années)
+age_cuts = [65, 70, 75]
+# risque annuel qu'un retraité reprenne un emploi privé, par tranche d'âge — tableau de 4 × flottant fini
+reprise_annual_rates = [0.0, 0.0, 0.0, 0.0]
+# coupures d'ancienneté du départ, années — tableau de 2 × entier (années)
+anciennete_cuts = [1, 5]
+# multiplicateur du risque de reprise, par tranche d'ancienneté du départ — tableau de 3 × flottant fini
+anciennete_multiplier = [3.0, 1.0, 0.4]
+# multiplicateur du risque de reprise, par diplôme — tableau de 3 × flottant fini
+diploma_multiplier = [0.8, 0.9, 1.4]
+# risque annuel de quitter cet emploi, par tranche d'âge — tableau de 4 × flottant fini
+arret_annual_rates = [0.0, 0.0, 0.0, 0.0]
+# probabilité que cet emploi soit à temps partiel — flottant fini
+p_temps_partiel = 0.7
+# quotité d'un temps partiel, uniforme sur [min, max] — table
+quotite_partielle = { max = 80, min = 20 }

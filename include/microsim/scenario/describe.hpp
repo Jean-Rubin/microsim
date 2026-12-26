@@ -179,6 +179,24 @@ constexpr void describe(V& v, HouseholdParams& p) {
     v.field("p_raised_by_ex", p.p_raised_by_ex, "probabilité qu'un enfant mineur soit élevé aussi par l'ex-parent");
 }
 template <class V>
+constexpr void describe(V& v, QuotiteRange& r) {
+    v.field("min", r.min, "centièmes d'un temps complet");
+    v.field("max", r.max, "centièmes d'un temps complet");
+}
+template <class V>
+constexpr void describe(V& v, CumulEmploiParams& p) {
+    v.field("age_cuts", p.age_cuts, "coupures d'âge des deux risques");
+    v.field("reprise_annual_rates", p.reprise_annual_rates,
+            "risque annuel qu'un retraité reprenne un emploi privé, par tranche d'âge");
+    v.field("anciennete_cuts", p.anciennete_cuts, "coupures d'ancienneté du départ, années");
+    v.field("anciennete_multiplier", p.anciennete_multiplier,
+            "multiplicateur du risque de reprise, par tranche d'ancienneté du départ");
+    v.field("diploma_multiplier", p.diploma_multiplier, "multiplicateur du risque de reprise, par diplôme");
+    v.field("arret_annual_rates", p.arret_annual_rates, "risque annuel de quitter cet emploi, par tranche d'âge");
+    v.field("p_temps_partiel", p.p_temps_partiel, "probabilité que cet emploi soit à temps partiel");
+    v.field("quotite_partielle", p.quotite_partielle, "quotité d'un temps partiel, uniforme sur [min, max]");
+}
+template <class V>
 constexpr void describe(V& v, HasardCaleParams& p) {
     v.field("age_certain", p.age_certain, "âge auquel le départ est certain");
     v.field("decote_cuts", p.decote_cuts, "bornes des classes de trimestres de décote (incluses)");
@@ -208,6 +226,7 @@ constexpr void describe(V& v, EngineParams& p) {
     v.field("unions", p.unions, "vie des unions : séparation et mariage");
     v.field("matching", p.matching, "formation des unions : entrée en recherche et score des paires");
     v.field("households", p.households, "ménages : départ des enfants, garde après une séparation");
+    v.field("cumul_emploi", p.cumul_emploi, "emploi des retraités : reprise, arrêt, quotité");
     v.omit(p.alignment, "section [alignment]");
     v.omit(p.departure, "section [departure]");
 }
