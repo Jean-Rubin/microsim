@@ -604,9 +604,7 @@ Assure assure_aleatoire(std::uint32_t i) {
     // Un quart est né du 1er septembre 1961 au 31 décembre 1963 (sauvegarde).
     const bool sauvegarde = d.une_fois_sur(4);
     a.naissance = sauvegarde ? date(1961, 9, 1) + days{d.entre(0, 851)} : date(1958, 1, 1) + days{d.entre(0, 15 * 365)};
-    const int ne = annee_de(a.naissance);
-    const int age = d.entre(57, 64);
-    a.effet = date(ne + age, static_cast<unsigned>(d.entre(1, 12)), 1);
+    a.effet = date(annee_de(a.naissance) + d.entre(57, 64), static_cast<unsigned>(d.entre(1, 12)), 1);
     if (sauvegarde && !d.une_fois_sur(3)) {
         const int mois = d.entre(0, d.une_fois_sur(2) ? 5 : 16);  // d'août 2023 à janvier ou décembre 2024
         a.effet = date(2023 + (7 + mois) / 12, static_cast<unsigned>((7 + mois) % 12 + 1), 1);
@@ -614,24 +612,31 @@ Assure assure_aleatoire(std::uint32_t i) {
     if (d.une_fois_sur(500)) {
         a.effet += days{d.entre(1, 27)};  // pas un premier du mois : échec
     }
-    const std::chrono::year_month_day effet{a.effet};
-    const int fin = static_cast<int>(effet.year());
-    const int trimestres_fin = (static_cast<int>(static_cast<unsigned>(effet.month())) - 1) / 3;
     // La moitié des carrières compte 41 à 44 années : la durée est proche du seuil, et chaque
     // trimestre réputé cotisé, pour enfant ou de la clause de sauvegarde peut décider.
     const bool au_seuil = d.une_fois_sur(2);
-    // Clause de sauvegarde : 168 trimestres au 30 juin 2023, soit une carrière commencée en 1981.
+    // Clause de sauvegarde : 168 ou 169 trimestres au 30 juin 2023, soit une carrière sans trou
+    // commencée au milieu de 1981, et un effet dans les cinq mois qui suivent la réforme.
     const bool juste_avant_2023 = sauvegarde && au_seuil;
+    if (juste_avant_2023) {
+        a.naissance = date(1962, 1, 1) + days{d.entre(0, 729)};
+        const int mois = 8 + d.entre(0, 4);
+        a.effet = date(2023 + mois / 12, static_cast<unsigned>(mois % 12 + 1), 1);
+    }
+    const int ne = annee_de(a.naissance);
+    const std::chrono::year_month_day effet{a.effet};
+    const int fin = static_cast<int>(effet.year());
+    const int trimestres_fin = (static_cast<int>(static_cast<unsigned>(effet.month())) - 1) / 3;
     const int debut = juste_avant_2023 ? 1981
                       : au_seuil       ? std::clamp(fin - d.entre(41, 44), ne + 14, ne + 21)
                                        : ne + d.entre(14, 21);
     const int regime = d.entre(0, 2);
     const int bascule = regime == 0 ? 9'999 : regime == 1 ? 0 : d.entre(debut, fin);
-    const int chomage = d.une_fois_sur(au_seuil ? 4 : 2) ? d.entre(debut, fin) : 9'999;
+    const int chomage = !juste_avant_2023 && d.une_fois_sur(au_seuil ? 4 : 2) ? d.entre(debut, fin) : 9'999;
     const int duree_chomage = d.entre(1, 4);
     const int trou = !juste_avant_2023 && d.une_fois_sur(au_seuil ? 8 : 4) ? d.entre(debut, fin) : 9'999;
     for (int y = debut; y <= fin; ++y) {
-        int t = y == debut ? d.entre(1, 4) : 4;
+        int t = y != debut ? 4 : juste_avant_2023 ? d.entre(2, 3) : d.entre(1, 4);
         if (y == trou) {
             t = d.entre(0, 3);
         }
