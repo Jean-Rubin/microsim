@@ -12,6 +12,7 @@
 #include <catch2/generators/catch_generators.hpp>
 
 #include <chrono>
+#include <cstddef>
 #include <optional>
 #include <vector>
 
@@ -20,6 +21,16 @@ namespace {
 using namespace microsim;
 using namespace microsim::testing;
 using namespace std::chrono;
+
+/// validate_droits, et la table annoncée par entity_of pour chaque violation : celle de la ligne signalée.
+std::vector<Violation> violations_des_droits(const Population& pop) {
+    std::vector<Violation> out = validate_droits(pop);
+    for (const Violation& x : out) {
+        INFO(invariant_name(x.invariant));
+        CHECK(static_cast<std::size_t>(entity_of(x.invariant)) == x.entity.index());
+    }
+    return out;
+}
 
 constexpr Date ymd(int y, unsigned m, unsigned d) {
     return sys_days{year{y} / month{m} / std::chrono::day{d}};
@@ -98,7 +109,7 @@ TEST_CASE("validate_droits : carrières conformes", "[fast][population]") {
     Fixture f;
     f.worker_droits(1998, 2019);
     CHECK(validate(f.pop).empty());
-    CHECK(validate_droits(f.pop).empty());
+    CHECK(violations_des_droits(f.pop).empty());
 }
 
 TEST_CASE("validate_droits : un emploi de retraité ne demande ni droits ni pension, mais une ligne de cumul", "[fast][population]") {
@@ -113,27 +124,27 @@ TEST_CASE("validate_droits : un emploi de retraité ne demande ni droits ni pens
     // Une ligne par année touchée, à condition qu'une pension de base soit prise.
     if (with_pension) {
         const std::vector<Violation> manque{{InvariantId::ReductionCumulMissing, f.retiree}};
-        CHECK(validate_droits(f.pop) == manque);
+        CHECK(violations_des_droits(f.pop) == manque);
         add_reduction_cumul(f.pop, f.retiree, 2017y, Cents{800'000}, Cents{0});
-        CHECK(validate_droits(f.pop) == manque);
+        CHECK(violations_des_droits(f.pop) == manque);
         add_reduction_cumul(f.pop, f.retiree, 2018y, Cents{450'000}, Cents{0});
     }
     CHECK(validate(f.pop).empty());
     // Sans pension : une seule violation, celle du départ.
-    CHECK(validate_droits(f.pop) == (with_pension ? std::vector<Violation>{}
+    CHECK(violations_des_droits(f.pop) == (with_pension ? std::vector<Violation>{}
                                                   : std::vector<Violation>{{InvariantId::RetirementWithoutPension, f.retirement}}));
     if (with_pension) {
         // Rien après la fin de l'emploi, ni avant.
         Population de_trop = f.pop;
         const ReductionCumulId apres = add_reduction_cumul(de_trop, f.retiree, 2019y, Cents{0}, Cents{0});
         const ReductionCumulId d_un_actif = add_reduction_cumul(de_trop, f.worker, 2018y, Cents{0}, Cents{0});
-        CHECK(validate_droits(de_trop) == std::vector<Violation>{{InvariantId::ReductionCumulOutsideHistory, apres},
+        CHECK(violations_des_droits(de_trop) == std::vector<Violation>{{InvariantId::ReductionCumulOutsideHistory, apres},
                                                                  {InvariantId::ReductionCumulOutsideHistory, d_un_actif}});
         // Des droits de 2018, ou des points, n'auraient pas de source ; ni un salaire porté au
         // compte de 2017 s'il n'était que celui de l'emploi de retraité.
         const DroitsRgId extra = add_droits_rg(f.pop, f.retiree, 2018y, Cents{1'000'000}, Trimestres{4});
         const DroitsAgircArrcoId points = add_droits_agirc_arrco(f.pop, f.retiree, 2018y, CentiPoints{0});
-        CHECK(validate_droits(f.pop) == std::vector<Violation>{{InvariantId::DroitsRgOutsideHistory, extra},
+        CHECK(violations_des_droits(f.pop) == std::vector<Violation>{{InvariantId::DroitsRgOutsideHistory, extra},
                                                                {InvariantId::DroitsRgWithoutPrivateActivity, extra},
                                                                {InvariantId::DroitsAgircArrcoOutsideHistory, points}});
     }
@@ -143,30 +154,30 @@ TEST_CASE("validate_droits : année manquante ou hors de l'historique", "[fast][
     SECTION("année du milieu manquante") {
         Fixture f;
         f.worker_droits(1998, 2019, 2007);
-        CHECK(validate_droits(f.pop) == std::vector<Violation>{{InvariantId::DroitsRgMissingYear, f.worker}});
+        CHECK(violations_des_droits(f.pop) == std::vector<Violation>{{InvariantId::DroitsRgMissingYear, f.worker}});
     }
     SECTION("dernière année passée manquante") {
         Fixture f;
         f.worker_droits(1998, 2018);
-        CHECK(validate_droits(f.pop) == std::vector<Violation>{{InvariantId::DroitsRgMissingYear, f.worker}});
+        CHECK(violations_des_droits(f.pop) == std::vector<Violation>{{InvariantId::DroitsRgMissingYear, f.worker}});
     }
     SECTION("ligne de l'année en cours, non simulée") {
         Fixture f;
         f.worker_droits(1998, 2020);
-        CHECK(validate_droits(f.pop) ==
+        CHECK(violations_des_droits(f.pop) ==
               std::vector<Violation>{{InvariantId::DroitsRgOutsideHistory, f.worker_rows.back()}});
     }
     SECTION("ligne avant le premier épisode") {
         Fixture f;
         f.worker_droits(1997, 2019);
-        CHECK(validate_droits(f.pop) ==
+        CHECK(violations_des_droits(f.pop) ==
               std::vector<Violation>{{InvariantId::DroitsRgOutsideHistory, f.worker_rows.front()}});
     }
     SECTION("ligne après le départ en retraite") {
         Fixture f;
         f.worker_droits(1998, 2019);
         const DroitsRgId extra = add_droits_rg(f.pop, f.retiree, Year{2018}, Cents{0}, Trimestres{0});
-        CHECK(validate_droits(f.pop) == std::vector<Violation>{{InvariantId::DroitsRgOutsideHistory, extra}});
+        CHECK(violations_des_droits(f.pop) == std::vector<Violation>{{InvariantId::DroitsRgOutsideHistory, extra}});
     }
 }
 
@@ -175,17 +186,17 @@ TEST_CASE("validate_droits : au régime général, l'emploi privé et le chômag
     Fixture f{true, ymd(2017, 3, 1), true, true};
     f.worker_droits(1998, 2019);
     add_pension_publique(f.pop, f.retiree, Regime::Sre, f.retiree, ymd(2017, 3, 1), Cents{120'000});
-    REQUIRE(validate_droits(f.pop).empty());
+    REQUIRE(violations_des_droits(f.pop).empty());
     SECTION("trimestre d'une année d'inactivité") {
         f.pop.get_mut<droits_rg::TrimestresAssimiles>()[f.worker_rows.at(5)] = Trimestres{1};
-        CHECK(validate_droits(f.pop) ==
+        CHECK(violations_des_droits(f.pop) ==
               std::vector<Violation>{{InvariantId::DroitsRgWithoutPrivateActivity, f.worker_rows.at(5)}});
     }
     SECTION("salaire d'une année de services publics") {
         const DroitsRgId r{40};  // la retraitée, en 2015
         REQUIRE(f.pop.get<droits_rg::Year>()[r] == Year{2015});
         f.pop.get_mut<droits_rg::SalairePorteAuCompte>()[r] = Cents{100};
-        CHECK(validate_droits(f.pop) == std::vector<Violation>{{InvariantId::DroitsRgWithoutPrivateActivity, r}});
+        CHECK(violations_des_droits(f.pop) == std::vector<Violation>{{InvariantId::DroitsRgWithoutPrivateActivity, r}});
     }
 }
 
@@ -194,13 +205,13 @@ TEST_CASE("validate_droits : années qui donnent des points Agirc-Arrco", "[fast
         Fixture f{true, ymd(2017, 3, 1), false};
         f.worker_droits(1998, 2019);
         f.worker_points(2015, 2018);
-        CHECK(validate_droits(f.pop) == std::vector<Violation>{{InvariantId::DroitsAgircArrcoMissingYear, f.worker}});
+        CHECK(violations_des_droits(f.pop) == std::vector<Violation>{{InvariantId::DroitsAgircArrcoMissingYear, f.worker}});
     }
     SECTION("ligne d'une année d'inactivité") {
         Fixture f{true, ymd(2017, 3, 1), false};
         f.worker_droits(1998, 2019);
         f.worker_points(2014, 2019);
-        CHECK(validate_droits(f.pop) ==
+        CHECK(violations_des_droits(f.pop) ==
               std::vector<Violation>{{InvariantId::DroitsAgircArrcoOutsideHistory, f.points_rows.front()}});
     }
     SECTION("emploi public, et chômage selon le dernier emploi") {
@@ -221,11 +232,11 @@ TEST_CASE("validate_droits : années qui donnent des points Agirc-Arrco", "[fast
         }
         add_droits_fp(pop, p, Year{2014}, Cents{1'500'000}, Jours{0}, Jours{365});
         add_droits_agirc_arrco(pop, p, Year{2011}, CentiPoints{7'000});
-        CHECK(validate_droits(pop) == std::vector<Violation>{{InvariantId::DroitsAgircArrcoMissingYear, p}});
+        CHECK(violations_des_droits(pop) == std::vector<Violation>{{InvariantId::DroitsAgircArrcoMissingYear, p}});
         add_droits_agirc_arrco(pop, p, Year{2013}, CentiPoints{7'000});
-        CHECK(validate_droits(pop).empty());
+        CHECK(violations_des_droits(pop).empty());
         const DroitsAgircArrcoId extra = add_droits_agirc_arrco(pop, p, Year{2015}, CentiPoints{0});
-        CHECK(validate_droits(pop) == std::vector<Violation>{{InvariantId::DroitsAgircArrcoOutsideHistory, extra}});
+        CHECK(violations_des_droits(pop) == std::vector<Violation>{{InvariantId::DroitsAgircArrcoOutsideHistory, extra}});
     }
 }
 
@@ -254,22 +265,22 @@ TEST_CASE("validate_droits : années de services publics", "[fast][population][f
     SECTION("conforme") {
         services(2012, 2016);
         CHECK(validate(pop).empty());
-        CHECK(validate_droits(pop).empty());
+        CHECK(violations_des_droits(pop).empty());
     }
     SECTION("aucune ligne") {
-        CHECK(validate_droits(pop) == std::vector<Violation>{{InvariantId::DroitsFpMissingYear, p}});
+        CHECK(violations_des_droits(pop) == std::vector<Violation>{{InvariantId::DroitsFpMissingYear, p}});
     }
     SECTION("première année, incomplète, manquante") {
         services(2013, 2016);
-        CHECK(validate_droits(pop) == std::vector<Violation>{{InvariantId::DroitsFpMissingYear, p}});
+        CHECK(violations_des_droits(pop) == std::vector<Violation>{{InvariantId::DroitsFpMissingYear, p}});
     }
     SECTION("dernière année, en catégorie active, manquante") {
         services(2012, 2015);
-        CHECK(validate_droits(pop) == std::vector<Violation>{{InvariantId::DroitsFpMissingYear, p}});
+        CHECK(violations_des_droits(pop) == std::vector<Violation>{{InvariantId::DroitsFpMissingYear, p}});
     }
     SECTION("ligne d'une année d'emploi privé") {
         const DroitsFpId extra = services(2012, 2017);
-        CHECK(validate_droits(pop) == std::vector<Violation>{{InvariantId::DroitsFpOutsideHistory, extra}});
+        CHECK(violations_des_droits(pop) == std::vector<Violation>{{InvariantId::DroitsFpOutsideHistory, extra}});
     }
 }
 
@@ -294,19 +305,19 @@ TEST_CASE("validate_droits : au moins une pension de base au départ, aucune ava
     SECTION("pas de pension") {
         Fixture f{false};
         f.worker_droits(1998, 2019);
-        CHECK(validate_droits(f.pop) ==
+        CHECK(violations_des_droits(f.pop) ==
               std::vector<Violation>{{InvariantId::RetirementWithoutPension, f.retirement}});
     }
     SECTION("pension du régime général après le départ, sans autre pension") {
         Fixture f{true, ymd(2017, 4, 1)};
         f.worker_droits(1998, 2019);
-        CHECK(validate_droits(f.pop) ==
+        CHECK(violations_des_droits(f.pop) ==
               std::vector<Violation>{{InvariantId::RetirementWithoutPension, f.retirement}});
     }
     SECTION("pensions avant le départ") {
         Fixture f{true, ymd(2017, 2, 1)};
         f.worker_droits(1998, 2019);
-        CHECK(validate_droits(f.pop) ==
+        CHECK(violations_des_droits(f.pop) ==
               std::vector<Violation>{{InvariantId::RetirementWithoutPension, f.retirement},
                                      {InvariantId::PensionWithoutRetirement, f.pension},
                                      {InvariantId::PensionWithoutRetirement, f.pension_aa}});
@@ -317,14 +328,14 @@ TEST_CASE("validate_droits : au moins une pension de base au départ, aucune ava
         f.worker_droits(1998, 2019);
         add_pension_publique(f.pop, f.retiree, Regime::Sre, f.retiree, depart, Cents{120'000});
         CHECK(validate(f.pop).empty());
-        CHECK(validate_droits(f.pop).empty());
+        CHECK(violations_des_droits(f.pop).empty());
     }
     SECTION("au départ, ni une réversion publique ni la RAFP ne suffisent") {
         Fixture f{true, ymd(2019, 6, 1), true, true};
         f.worker_droits(1998, 2019);
         add_pension_publique(f.pop, f.retiree, Regime::Rafp, f.retiree, depart, Cents{10'000});
         const PensionId rev = add_pension_publique(f.pop, f.retiree, Regime::Sre, f.worker, depart, Cents{120'000});
-        CHECK(validate_droits(f.pop) == std::vector<Violation>{{InvariantId::RetirementWithoutPension, f.retirement},
+        CHECK(violations_des_droits(f.pop) == std::vector<Violation>{{InvariantId::RetirementWithoutPension, f.retirement},
                                                                {InvariantId::ReversionWithoutDroit, rev}});
     }
     SECTION("points de la RAFP : ceux des services, ni plus ni moins") {
@@ -334,20 +345,20 @@ TEST_CASE("validate_droits : au moins une pension de base au départ, aucune ava
         const PensionId rafp =
             add_pension_publique(f.pop, f.retiree, Regime::Rafp, f.retiree, ymd(2018, 1, 1), Cents{10'000});
         CHECK(validate(f.pop).empty());
-        CHECK(validate_droits(f.pop).empty());
+        CHECK(violations_des_droits(f.pop).empty());
         f.pop.get_mut<droits_fp::PointsRafp>()[DroitsFpId{0}] += CentiPoints{1};
-        CHECK(validate_droits(f.pop) == std::vector<Violation>{{InvariantId::PensionRafpMismatch, rafp}});
+        CHECK(violations_des_droits(f.pop) == std::vector<Violation>{{InvariantId::PensionRafpMismatch, rafp}});
         // Elle peut suivre le départ, jamais le précéder.
         f.pop.get_mut<droits_fp::PointsRafp>()[DroitsFpId{0}] -= CentiPoints{1};
         f.pop.get_mut<pensions::Start>()[rafp] = ymd(2017, 2, 1);
-        CHECK(validate_droits(f.pop) == std::vector<Violation>{{InvariantId::PensionWithoutRetirement, rafp}});
+        CHECK(violations_des_droits(f.pop) == std::vector<Violation>{{InvariantId::PensionWithoutRetirement, rafp}});
     }
     SECTION("pension publique avant le départ") {
         Fixture f{true, ymd(2017, 3, 1), true, true};
         f.worker_droits(1998, 2019);
         const PensionId sre =
             add_pension_publique(f.pop, f.retiree, Regime::Sre, f.retiree, ymd(2017, 2, 1), Cents{120'000});
-        CHECK(validate_droits(f.pop) == std::vector<Violation>{{InvariantId::PensionWithoutRetirement, sre}});
+        CHECK(violations_des_droits(f.pop) == std::vector<Violation>{{InvariantId::PensionWithoutRetirement, sre}});
     }
     SECTION("pension publique après le départ, ou de l'autre versant") {
         Fixture f{true, ymd(2017, 3, 1), true, true};
@@ -355,20 +366,20 @@ TEST_CASE("validate_droits : au moins une pension de base au départ, aucune ava
         const bool versant = GENERATE(true, false);
         const PensionId r = add_pension_publique(f.pop, f.retiree, versant ? Regime::Cnracl : Regime::Sre, f.retiree,
                                                  versant ? depart : ymd(2017, 4, 1), Cents{120'000});
-        CHECK(validate_droits(f.pop) == std::vector<Violation>{{InvariantId::PensionPubliqueMismatch, r}});
+        CHECK(violations_des_droits(f.pop) == std::vector<Violation>{{InvariantId::PensionPubliqueMismatch, r}});
     }
     SECTION("pension publique sans services") {
         Fixture f;
         f.worker_droits(1998, 2019);
         const PensionId r = add_pension_publique(f.pop, f.retiree, Regime::Sre, f.retiree, depart, Cents{120'000});
-        CHECK(validate_droits(f.pop) == std::vector<Violation>{{InvariantId::PensionPubliqueMismatch, r}});
+        CHECK(violations_des_droits(f.pop) == std::vector<Violation>{{InvariantId::PensionPubliqueMismatch, r}});
     }
     SECTION("pension sans épisode de retraite") {
         Fixture f;
         f.worker_droits(1998, 2019);
         const PensionId extra = add_pension(f.pop, f.worker, ymd(2019, 1, 1), Cents{0});
         // Le salarié a des points : sa pension du régime général en appelle une autre.
-        CHECK(validate_droits(f.pop) == std::vector<Violation>{{InvariantId::PensionWithoutRetirement, extra},
+        CHECK(violations_des_droits(f.pop) == std::vector<Violation>{{InvariantId::PensionWithoutRetirement, extra},
                                                                {InvariantId::PensionAgircArrcoMissing, extra}});
     }
 }
@@ -379,19 +390,19 @@ TEST_CASE("validate_droits : une pension Agirc-Arrco par pension RG d'une person
     f.worker_droits(1998, 2019);
     SECTION("à une autre date") {
         f.pop.get_mut<pensions::Start>()[f.pension_aa] = ymd(2017, 4, 1);
-        CHECK(validate_droits(f.pop) ==
+        CHECK(violations_des_droits(f.pop) ==
               std::vector<Violation>{{InvariantId::PensionAgircArrcoMissing, f.pension},
                                      {InvariantId::PensionAgircArrcoWithoutDroits, f.pension_aa}});
     }
     SECTION("un centième de point de plus que les droits") {
         f.pop.get_mut<pensions::Points>()[f.pension_aa] += CentiPoints{1};
-        CHECK(validate_droits(f.pop) ==
+        CHECK(violations_des_droits(f.pop) ==
               std::vector<Violation>{{InvariantId::PensionAgircArrcoWithoutDroits, f.pension_aa}});
     }
     SECTION("sans pension du régime général") {
         const PensionId extra =
             add_pension_agirc_arrco(f.pop, f.worker, ymd(2019, 1, 1), CentiPoints{5 * 8'000}, Cents{0});
-        CHECK(validate_droits(f.pop) ==
+        CHECK(violations_des_droits(f.pop) ==
               std::vector<Violation>{{InvariantId::PensionWithoutRetirement, extra},
                                      {InvariantId::PensionAgircArrcoWithoutDroits, extra}});
     }

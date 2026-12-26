@@ -213,6 +213,7 @@ ViolationEntity entity_of(InvariantId id) noexcept {
         case InvariantId::SalairePorteAuCompteNegative:
         case InvariantId::DroitsRgBeforeReplay:
         case InvariantId::DroitsRgOutsideHistory:
+        case InvariantId::DroitsRgWithoutPrivateActivity:
             return ViolationEntity::DroitsRg;
         case InvariantId::PensionPersonRef:
         case InvariantId::PensionBeforeMinAge:
@@ -243,7 +244,6 @@ ViolationEntity entity_of(InvariantId id) noexcept {
         case InvariantId::DroitsReversionOriginRef:
         case InvariantId::DroitsReversionWithoutPension:
         case InvariantId::DroitsReversionWithoutMarriage:
-        case InvariantId::DroitsRgWithoutPrivateActivity:
         case InvariantId::DroitsReversionDuplicate:
         case InvariantId::DroitsReversionOriginAlive:
         case InvariantId::DroitsReversionInconsistent:
