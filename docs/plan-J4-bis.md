@@ -146,7 +146,7 @@ Le numéro donne l'ordre d'exécution : les tâches 2 à 9 touchent toutes `modu
     - **À vérifier, hors de cette tâche** : `fp_ages_durees.csv` donne aux actifs d'avant septembre 2023 la durée de la rédaction de 2023. Pour un agent actif né dès 1968 et mort avant cette date, elle est peut-être fausse. La tâche ne l'a ni relue ni corrigée.
     - **Vérification** : 69 défauts volontaires (33 en Catala, 36 en C++), tous détectés, dont neuf après l'ajout d'un cas type. dev 485/485, tsan 432/432, release 487/487, Catala 130/130 dans les deux modes ; clang 19 (`release`) : 463 tests rapides. Une première passe avait échoué sous sanitizers : 2 000 tirages n'atteignaient pas assez la clause de sauvegarde ; le générateur la vise maintenant, planchers inchangés. Simulation native à 1 thread : 12,81 s (12,72 à 12,93), contre 12,79 s à la fin de J4. CI : non lancée.
 
-- [ ] **3. Carrières longues : le départ**
+- [x] **3. Carrières longues : le départ**
   - `LotOuverture` lit `DebutActivite`, donc seuls les assurés éligibles sont essayés avant l'âge légal.
   - Reporté de la tâche 2 : attacher les barèmes dans `src/app/pipeline.cpp`, entre `charger_baremes_rg` et `Legislation::build`, par `brancher_carrieres_longues`, et de même dans `BasicTestLegislation` et les bancs. Leurs fichiers sont dans `params/` : ils doivent entrer dans les entrées du scénario, donc dans son hash. Écart de golden attendu de ce seul fait : une réversion, 578,25 → 588,51 €.
   - Remplir `debut_activite_` et `annee_2023_` dans `LotLiquidationRg` et `LotLiquidationFp`, laissés vides par la tâche 2. Le compte au 30/6/2023 se calcule comme un bilan de janvier à juin 2023, et ne sert qu'aux assurés nés du 1/9/1961 au 31/12/1963.
@@ -154,6 +154,25 @@ Le numéro donne l'ordre d'exécution : les tâches 2 à 9 touchent toutes `modu
   - Redémontrer P et O. La durée cotisée ne diminue pas avec la date, et la bascule du 1/9/2026 doit être favorable à chaque génération : à vérifier ligne à ligne. Fait à la tâche 1 pour le barème de 2026. Au 1/9/2023, la durée requise augmente : sans la clause de sauvegarde, P est fausse (cas C11).
   - Même commit ou suivant : report de la pension publique anticipée des anciens agents actifs en emploi privé (EAD-044).
   - *Fin* : balayage naïf des 12 mois (`tests/support/essai_naif.hpp`) identique en 2020, 2023, 2026 et 2027 ; part des départs pour carrière longue relevée et comparée aux 25 % de la DREES, sans calage. Documenter le pic de 2020 : la population initiale n'a aucun départ avant 62 ans.
+  - **Compte rendu** (26/12/2026), en cinq commits, plus ce compte rendu :
+    - **Barèmes attachés** : `params/carriere_longue.csv` et `duree_requise_avant_2023.csv` deviennent deux clés obligatoires du scénario, hachées. Les liquidations reçoivent le début d'activité et le compte de 2023 (`CarrieresLongues`). Golden : la seule réversion annoncée, 578,25 → 588,51 €.
+    - **Actifs avant septembre 2023** : le doute de la tâche 2 était fondé. `fp_ages_durees.csv` a maintenant les lignes de la rédaction de 2014 (57 ans, 167 à 172 trimestres selon la génération). Golden identique. L'agent mort avant 60 ans reste une question ouverte (EAD-051).
+    - **Ancien actif en emploi privé** : il attend l'âge légal (EAD-044). Golden : trois personnes.
+    - **Départs** : `LotOuverture` écarte sans lire la carrière qui n'a pas l'âge, abaissé ou non ; la liquidation d'essai tranche. Le module reste une recherche de dates.
+    - **Décisions prises en route** :
+      - colonne `persons::DepartAnticipe`, marque d'un départ que seule la carrière longue ouvre. Toute transition avant sa date l'annule, sans quoi la liquidation pourrait être refusée (EAD-056) ;
+      - après un départ public qui n'est pas anticipé, l'effet au régime général par carrière longue attend le 1er janvier suivant (EAD-056) ;
+      - l'ancien actif en emploi privé peut partir pour carrière longue avant l'âge légal ;
+      - `run` et `compare` replanifient les départs de T0 d'un scénario réformé avec sa loi : un levier de durée sans date fermait des départs déjà planifiés, et la simulation s'arrêtait en erreur.
+    - **Défaut trouvé** par l'audit du test lent : la rente RAFP comptait dans le plafond du minimum contributif dès l'année de son effet, même postérieur à celui du régime général. Sans conséquence avant les carrières longues. Corrigé (EAD-033).
+    - **P et O** : démonstration dans `include/microsim/engine/departure.hpp`. Vraies avec le droit en vigueur, clause de sauvegarde comprise. Fausses en 2023 pour les nés du 1/9/1961 au 31/12/1963 si un levier abaisse la durée requise, que la clause ignore : ces personnes sont alors essayées tous les mois. Balayage naïf identique, départs des deux modules et effets au régime général, en 2020, 2023, 2026 et 2027 (et 2028 sous la réforme de l'âge ; 2023 aussi avec 6 trimestres de moins). Chaque branche a un compteur qui doit être non nul.
+    - **Leviers** : + 12 mois d'âge légal ne déplace aucun départ anticipé ; + 5 trimestres les ferme, + 4 non ; + 8 laisse intact celui de la clause.
+    - **Golden** : colonne ajoutée ; quatre départs avancés, d'un mois à près de quatre ans (personnes 211, 35, 126, 47) ; une réversion Agirc-Arrco (212) ; un départ planifié pour décembre 2036 (180). Sous la réforme de l'âge, 47 et 126 ne bougent plus. Le reste est le décalage des numéros de pensions.
+    - **Part des départs**, sans calage, à 10⁵ personnes, 2020-2070 : **20,6 %** avec `TauxPlein` (9 689 sur 47 123), 18,9 % avec `HasardCale` ; 21,5 % et 17,6 % en 2024. Repères de la DREES : 25 % des retraités nés en 1957, environ un nouveau retraité sur cinq du régime général en 2024. Golden : 4 départs sur 35. L'âge moyen de départ passe de 65,30 à 64,90 ans.
+    - **Pic de 2020** (EAD-057) : 1 653 départs, dont 474 pour carrière longue et 296 en janvier, contre 534 à 621 par an ensuite, jusqu'en 2024. Sans carrières longues, 2020 en comptait déjà 1 353.
+    - **Personne ne débute avant 16 ans** dans la population générée : la voie des 58 ans n'est couverte que par les tests.
+    - **Pour la suite** : la tâche 4 doit garder `DepartAnticipe` cohérent avec `DateDepart`. L'audit annuel (`checks.audit = "yearly"`) refuse un levier de durée sans date, parce qu'il recalcule avec la loi réformée des pensions liquidées au rejeu : c'était déjà le cas avant cette tâche, non corrigé.
+    - **Vérification** : `scripts/check-full.sh` vert : 500 tests en dev, 443 en tsan, 502 en release, Clerk. Clang 19 : 478 tests rapides en release et 478 en tsan. Un premier passage avait échoué en tsan avec GCC : quatre tests agrandis ou créés ici ouvrent une région OpenMP, où libgomp donne de fausses courses. Ils portent maintenant `[omp]` et passent en tsan avec Clang 19, sans course. Défauts volontaires : 25 essayés, 24 détectés, le dernier équivalent au code (la condition est la même dans les deux régimes) ; deux trous de test comblés. Temps `release` : 14,19 s (14,09 à 14,48), contre 12,81 s à la tâche 2 ; garde-fou 20 s. CI non lancée.
 
 - [ ] **4. Retraite non absorbante, sans effet**
   - `persons::DateDepart`, écrite par `Transitions` et par le générateur ; `episodes::Quotite` ; type `Quotite` dans `types.hpp`.
@@ -212,7 +231,7 @@ Le numéro donne l'ordre d'exécution : les tâches 2 à 9 touchent toutes `modu
 | Seconde pension | effet en 2026 plafonné (cas fictif, voir § 6 j des sources) ; effet en 2028 non plafonné |
 | Retraite progressive | 60 ans, quotité de 60 % ; décote plafonnée à 25 % ; pension définitive au plancher ; polypensionné public et privé |
 
-## Au registre des écarts (à partir de EAD-056)
+## Au registre des écarts (à partir de EAD-058)
 
 Comportements exogènes ; lectures de la tâche 1 (tableau du § 10 de [sources-J4bis.md](sources-J4bis.md)) ; réduction rattachée à l'année du revenu ; emploi de retraité dans le privé seulement ; même employeur et rupture du lien ignorés ; revenus de remplacement absents après le départ ; date de demande de la seconde pension ; pas de retraite progressive avant 2026 ; accord de l'employeur et changement de quotité ignorés ; report de la pension anticipée des anciens actifs. EAD-005, 007, 024, 032, 038, 039 et 044 sont à réviser. Chaque écart s'inscrit dans le commit qui le crée.
 
