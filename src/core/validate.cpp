@@ -137,6 +137,7 @@ std::string_view invariant_name(InvariantId id) noexcept {
         case InvariantId::PensionPubliqueMismatch: return "PensionPubliqueMismatch";
         case InvariantId::PensionCapitalInconsistent: return "PensionCapitalInconsistent";
         case InvariantId::PensionRafpMismatch: return "PensionRafpMismatch";
+        case InvariantId::DebutActiviteInconsistent: return "DebutActiviteInconsistent";
     }
     return {};
 }
@@ -155,6 +156,7 @@ ViolationEntity entity_of(InvariantId id) noexcept {
         case InvariantId::DroitsAgircArrcoMissingYear:
         case InvariantId::DroitsFpMissingYear:
         case InvariantId::VersantMismatch:
+        case InvariantId::DebutActiviteInconsistent:
             return ViolationEntity::Person;
         case InvariantId::UnionPartnerARef:
         case InvariantId::UnionPartnerBRef:
@@ -396,6 +398,7 @@ public:
         check_droits_rg();
         check_droits_agirc_arrco();
         check_droits_fp();
+        check_debut_activite();
         check_pensions();
         check_droits_reversion();
         check_allocations();
@@ -813,6 +816,42 @@ private:
         for (const auto p : pop_.table<Persons>().row_ids()) {
             if (versant[p].has_value() != (en_a[p.value()] != 0)) {
                 report(InvariantId::VersantMismatch, p);
+            }
+        }
+    }
+
+    /// Début d'activité : connu une fois passée l'année du 21e anniversaire, et jamais sans
+    /// trimestre à cette date. Une référence cassée cache des droits : rien n'est alors jugeable.
+    void check_debut_activite() {
+        const auto casse = [](const Mask& m) { return std::ranges::any_of(m, [](auto x) { return x == 0; }); };
+        if (casse(masks_.droits_rg) || casse(masks_.droits_fp)) {
+            return;
+        }
+        // Première année où la personne a un trimestre, dans l'un ou l'autre régime.
+        std::vector<std::optional<Year>> premiere(pop_.size<Persons>());
+        const auto noter = [&](PersonId p, Year y, Trimestres t) {
+            std::optional<Year>& a = premiere[p.value()];
+            if (t > Trimestres{0} && (!a || y < *a)) {
+                a = y;
+            }
+        };
+        const auto& rg = pop_.table<DroitsRg>();
+        for (const auto d : rg.row_ids()) {
+            noter(rg.get<droits_rg::Person>()[d], rg.get<droits_rg::Year>()[d],
+                  rg.get<droits_rg::TrimestresCotises>()[d] + rg.get<droits_rg::TrimestresAssimiles>()[d]);
+        }
+        const auto& fp = pop_.table<DroitsFp>();
+        for (const auto d : fp.row_ids()) {
+            noter(fp.get<droits_fp::Person>()[d], fp.get<droits_fp::Year>()[d], fp.get<droits_fp::Trimestres>()[d]);
+        }
+        const auto debut = pop_.get<persons::DebutActivite>();
+        const auto annee = [&](PersonId p, DebutAvant d) {
+            return year_of(birth_[p]) + std::chrono::years{static_cast<int>(d)};
+        };
+        for (const auto p : pop_.table<Persons>().row_ids()) {
+            if (debut[p] && (annee(p, DebutAvant::Ans21) >= pop_.first_unsimulated_year() || !premiere[p.value()] ||
+                             *premiere[p.value()] > annee(p, *debut[p]))) {
+                report(InvariantId::DebutActiviteInconsistent, p);
             }
         }
     }

@@ -5,6 +5,7 @@
 #include "microsim/legislation/agirc_arrco.hpp"
 #include "microsim/legislation/aspa.hpp"
 #include "microsim/legislation/carriere_effective.hpp"
+#include "microsim/legislation/debut_activite.hpp"
 #include "microsim/legislation/droits_propres.hpp"
 #include "microsim/legislation/fonction_publique.hpp"
 #include "microsim/legislation/rafp.hpp"
@@ -114,6 +115,32 @@ void audit_services_fp(const Population& pop, const ContexteRg& ctx, AuditScope 
             if (failed[lot.person(i).value()] == 0 && lot.services(i) != lus) {
                 out.push_back({AuditKind::DroitsFpMismatch, lot.person(i), y});
             }
+        }
+    }
+}
+
+/// Débuts d'activité, recalculés sur les droits de toute la génération.
+void audit_debuts_activite(const Population& pop, const ContexteRg& ctx, AuditScope scope, const FaitsDroitsPropres& faits,
+                           std::vector<AuditFinding>& out) {
+    const auto debut = pop.get<persons::DebutActivite>();
+    LotDebutActivite lot;
+    for (const PersonId p : pop.table<Persons>().row_ids()) {
+        const Year annee = annee_du_debut_d_activite(faits.birth[p]);
+        if (scope.year && annee != *scope.year) {
+            continue;
+        }
+        if (annee < pop.first_unsimulated_year()) {
+            lot.ajouter(p, faits.birth[p], faits.dr, faits.droits_de[p], faits.publics.fp, faits.publics.lignes_de[p]);
+        } else if (debut[p]) {
+            out.push_back({AuditKind::DebutActiviteMismatch, p, annee});
+        }
+    }
+    std::vector<unsigned char> failed(pop.size<Persons>(), 0);
+    record(lot.executer(ctx), lot, scope.year.value_or(pop.first_unsimulated_year()), failed, out);
+    for (std::size_t i = 0; i < lot.size(); ++i) {
+        const PersonId p = lot.person(i);
+        if (failed[p.value()] == 0 && lot.debut(i) != debut[p]) {
+            out.push_back({AuditKind::DebutActiviteMismatch, p, annee_du_debut_d_activite(faits.birth[p])});
         }
     }
 }
@@ -1171,6 +1198,7 @@ std::vector<AuditFinding> audit_legislation(const Population& pop, const Context
                                    .ep = ep,
                                    .episodes_de = ep_groups,
                                    .versant = pop.get<persons::Versant>()}};
+    audit_debuts_activite(pop, ctx, scope, droits, out);
     // Une liquidation par personne : la pension du régime général aux dates de ses lignes, la
     // pension publique là où elle est due. Les lignes lues sont ensuite comparées au résultat.
     std::vector<DepartEnRetraite> departs;

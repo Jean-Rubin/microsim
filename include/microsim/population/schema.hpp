@@ -74,6 +74,11 @@ struct SearchSince : Column<Persons, std::optional<Date>> {};
 // public. Écrit par LegislationRg seul, avec la première ligne DroitsFp, et jamais réécrit
 // (J4, tâche 3 ; EAD-036).
 struct Versant : Column<Persons, std::optional<VersantFp>> {};
+// Début d'activité, au sens des départs pour carrière longue : la condition la plus stricte que
+// la personne remplit (avant 16, 18, 20 ou 21 ans). Écrit une seule fois par LegislationRg, à la
+// fin de l'année du 21e anniversaire, après les droits de l'année ; absent avant, et absent
+// ensuite pour qui n'en remplit aucune (J4 bis, tâche 2). Aucun module ne le lit encore.
+struct DebutActivite : Column<Persons, std::optional<DebutAvant>> {};
 }  // namespace persons
 
 // Households : aucune colonne en J1. Un ménage est une identité ; sa composition
@@ -295,7 +300,8 @@ struct Remaining : Column<MatchingLog, Count>, WriteOnce {};  // toujours en rec
 
 using PersonsTable = Table<Persons, persons::Sex, persons::Diploma, persons::BirthDate,
                            persons::DeathDate, persons::Household, persons::PlannedRetirement,
-                           persons::PlannedEffetRg, persons::SearchSince, persons::Versant>;
+                           persons::PlannedEffetRg, persons::SearchSince, persons::Versant,
+                           persons::DebutActivite>;
 using HouseholdsTable = Table<Households>;
 using UnionsTable = Table<Unions, unions::PartnerA, unions::PartnerB, unions::Start, unions::End,
                           unions::EndReason, unions::MarriageDate>;

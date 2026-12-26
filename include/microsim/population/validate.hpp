@@ -220,6 +220,12 @@ enum class InvariantId : std::uint16_t {
     // tâche 7). validate_droits seulement ; une prestation absente relève de l'audit, qui
     // connaît l'âge légal.
     PensionRafpMismatch = 158,
+
+    // Carrières longues (J4 bis, tâche 2).
+    // Personne : début d'activité présent avant la fin de l'année du 21e anniversaire, ou sans
+    // aucun trimestre à la fin de l'année de l'âge qu'il désigne. Le nombre de trimestres et
+    // l'absence à tort relèvent de l'audit, qui connaît la règle.
+    DebutActiviteInconsistent = 160,
 };
 
 /// Liste exhaustive des invariants, dans l'ordre des valeurs.
@@ -322,6 +328,7 @@ inline constexpr std::array kAllInvariants{
     InvariantId::DroitsFpYearOrder,
     InvariantId::DroitsFpInconsistent,
     InvariantId::VersantMismatch,
+    InvariantId::DebutActiviteInconsistent,
     InvariantId::DroitsFpBeforeReplay,
     InvariantId::DroitsFpMissingYear,
     InvariantId::DroitsFpOutsideHistory,

@@ -167,6 +167,7 @@ enum class LegislationCall : std::uint8_t {
     ServiceRafp = 15,
     ReversionFp = 16,    // réversion publique : condition de mariage, droits du défunt, part (J4, tâche 9)
     ReversionRafp = 17,
+    DebutActivite = 18,  // début d'activité, pour les carrières longues (J4 bis, tâche 2)
 };
 
 /// Issue de l'alignement d'une cellule (engine/alignment.hpp).

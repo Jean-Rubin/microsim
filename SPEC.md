@@ -130,7 +130,7 @@ Principes transverses [D] :
 
 | Table | Contenu principal |
 | :- | :- |
-| `Personnes` | sexe, date de naissance, diplôme, date de décès, ménage courant, date d'entrée en recherche d'un partenaire (`SearchSince`, absente sinon), versant de la fonction publique (J4, absent sans emploi public) ; l'état courant est déduit du dernier épisode, jamais stocké |
+| `Personnes` | sexe, date de naissance, diplôme, date de décès, ménage courant, date d'entrée en recherche d'un partenaire (`SearchSince`, absente sinon), versant de la fonction publique (J4, absent sans emploi public), début d'activité au sens des carrières longues (J4 bis, fixé l'année des 21 ans) ; l'état courant est déduit du dernier épisode, jamais stocké |
 | `Unions` | deux personnes, dates de début et de fin, motif de fin (séparation, veuvage), date de mariage (absente : union non mariée) |
 | `Filiations` | parent ↔ enfant, enfant élevé ou non (pour les majorations et les durées) |
 | `Ménages` | composition courante ; départ des enfants, cohabitation |

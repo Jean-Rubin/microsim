@@ -78,7 +78,7 @@ struct LegislationRg {
                                 droits_fp::Trimestres, droits_fp::PointsRafp, pensions::Points, pensions::Coefficient,
                                 pensions::PointsMajoration, pensions::Capital, pensions::AmountAtStart>,
                           ReadsLagged<persons::PlannedEffetRg>,
-                          Writes<persons::Versant, pensions::MonthlyAmount, pensions::BaseAmount,
+                          Writes<persons::Versant, persons::DebutActivite, pensions::MonthlyAmount, pensions::BaseAmount,
                                  pensions::SurcoteAmount,
                                  pensions::BaseAmountTauxPlein, pensions::MinimumAmount, pensions::End, droits_reversion::Etat,
                                  droits_reversion::DateEffet, droits_reversion::DateDefinitive,

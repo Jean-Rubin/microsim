@@ -45,6 +45,7 @@ add_library(microsim_core STATIC
   src/engine/bilan.cpp
   src/macro/hypotheses.cpp
   src/legislation/adaptation_rg.cpp
+  src/legislation/debut_activite.cpp
   src/legislation/lots_rg.cpp
   src/legislation/agirc_arrco.cpp
   src/legislation/fonction_publique.cpp

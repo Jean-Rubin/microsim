@@ -3,6 +3,7 @@
 #include "microsim/calendar.hpp"
 #include "microsim/engine/bilan.hpp"
 #include "microsim/legislation/agirc_arrco.hpp"
+#include "microsim/legislation/debut_activite.hpp"
 #include "microsim/legislation/droits_propres.hpp"
 #include "microsim/legislation/fonction_publique.hpp"
 #include "microsim/legislation/rafp.hpp"
@@ -799,6 +800,14 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
         carrieres[d.defunt.value()] = 1;
         avec_points[d.defunt.value()] = 1;
     }
+    // Et celles de la génération dont le début d'activité se fixe cette année.
+    std::vector<PersonId> generation;
+    for (const PersonId p : v.rows<Persons>()) {
+        if (annee_du_debut_d_activite(birth[p]) == t) {
+            generation.push_back(p);
+            carrieres[p.value()] = 1;
+        }
+    }
     const auto fp_groups = GroupIndex<PersonId, DroitsFpId>::from_keys(v.read<droits_fp::Person>(), carrieres);
     const auto dr_groups =
         GroupIndex<PersonId, DroitsRgId>::from_keys(v.read<droits_rg::Person>(), std::move(carrieres));
@@ -820,6 +829,21 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
                                    .ep = ep,
                                    .episodes_de = ep_groups,
                                    .versant = v.read<persons::Versant>()}};
+    // Début d'activité : tous les trimestres qui comptent sont acquis. Les morts en ont un aussi :
+    // la colonne ne dépend que des droits.
+    LotDebutActivite debuts;
+    for (const PersonId p : generation) {
+        if (failed[p.value()] == 0 && services_failed[p.value()] == 0) {
+            debuts.ajouter(p, birth[p], faits.dr, dr_groups[p], faits.publics.fp, fp_groups[p]);
+        }
+    }
+    std::vector<unsigned char> debut_failed(n, 0);
+    record(v, t, LegislationCall::DebutActivite, debuts.executer(ctx), debuts, debut_failed);
+    for (std::size_t i = 0; i < debuts.size(); ++i) {
+        if (debut_failed[debuts.person(i).value()] == 0) {
+            v.write<persons::DebutActivite>()[debuts.person(i)] = debuts.debut(i);
+        }
+    }
     // RAFP : sa date d'effet dépend du départ et de l'âge, pas des pensions ci-dessous. Elle est
     // calculée avant elles, parce que sa rente compte dans le plafond du minimum contributif.
     std::erase_if(attente_rafp, [&](const AttenteRafp& a) { return services_failed[a.person.value()] != 0; });

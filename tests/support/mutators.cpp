@@ -755,6 +755,36 @@ Mutation versant_mismatch(Population pop) {
     return {std::move(pop), p};
 }
 
+/// Début d'activité d'une personne qui n'a pas encore 21 ans révolus dans l'année, ou qui n'a
+/// aucun trimestre à la fin de l'année de l'âge désigné.
+Mutation debut_activite_inconsistent(Population pop) {
+    std::vector<std::optional<Year>> premiere(pop.size<Persons>());
+    const auto noter = [&](PersonId p, Year y) {
+        std::optional<Year>& a = premiere[p.value()];
+        a = a ? std::min(*a, y) : y;
+    };
+    for (const DroitsRgId d : pop.table<DroitsRg>().row_ids()) {
+        noter(pop.get<droits_rg::Person>()[d], pop.get<droits_rg::Year>()[d]);
+    }
+    for (const DroitsFpId d : pop.table<DroitsFp>().row_ids()) {
+        noter(pop.get<droits_fp::Person>()[d], pop.get<droits_fp::Year>()[d]);
+    }
+    std::vector<std::pair<PersonId, DebutAvant>> impossibles;
+    for (const PersonId p : pop.table<Persons>().row_ids()) {
+        const Year ne = year_of(pop.get<persons::BirthDate>()[p]);
+        for (const DebutAvant d : {DebutAvant::Ans16, DebutAvant::Ans18, DebutAvant::Ans20, DebutAvant::Ans21}) {
+            const std::optional<Year>& a = premiere[p.value()];
+            if (ne + std::chrono::years{21} >= pop.first_unsimulated_year() || !a ||
+                *a > ne + std::chrono::years{static_cast<int>(d)}) {
+                impossibles.emplace_back(p, d);
+            }
+        }
+    }
+    const auto [p, d] = choose(impossibles);
+    pop.get_mut<persons::DebutActivite>()[p] = d;
+    return {std::move(pop), p};
+}
+
 Mutation trimestres_out_of_range(Population pop) {
     const DroitsRgId d = choose(rows_of<DroitsRg>(pop));
     const auto k = static_cast<std::int32_t>(draw(1, 4));
@@ -1277,6 +1307,7 @@ Mutation mutate(InvariantId id, Population pop) {
         case InvariantId::DroitsFpYearOrder: return droits_fp_year_order(std::move(pop));
         case InvariantId::DroitsFpInconsistent: return droits_fp_inconsistent(std::move(pop));
         case InvariantId::VersantMismatch: return versant_mismatch(std::move(pop));
+        case InvariantId::DebutActiviteInconsistent: return debut_activite_inconsistent(std::move(pop));
         case InvariantId::AllocationPersonRef: return break_reference<allocations::Person>(std::move(pop));
         case InvariantId::AllocationInconsistent: return allocation_inconsistent(std::move(pop));
         case InvariantId::AllocationOverlap: return allocation_overlap(std::move(pop));

@@ -9,6 +9,8 @@
 //     l'arrêt du compte l'année de l'effet de la pension RG ou du décès)) ;
 //   - chaque ligne DroitsFp = acquisition(bilan(épisodes, année civile)), avec le versant
 //     inscrit pour la personne : le tirage du versant lui-même n'est pas refait ;
+//   - chaque début d'activité (persons::DebutActivite) = règle appliquée aux lignes DroitsRg et
+//     DroitsFp de la personne, dès la fin de l'année de son 21e anniversaire ; absent avant ;
 //   - chaque pension RG de droit propre = liquidation à sa date d'effet, sur les
 //     lignes DroitsRg de la personne et les trimestres de ses enfants, puis revalorisation à
 //     chaque 1er janvier postérieur, jusqu'à la date d'observation, tant que le titulaire est vivant
@@ -47,8 +49,8 @@
 //
 // Portée :
 //   - Full : tout l'historique ;
-//   - Year(t) : les lignes DroitsRg, DroitsAgircArrco et DroitsFp de l'année t et les pensions entrées en
-//     jouissance en t ; pour la réversion, tout l'historique des personnes qui ont
+//   - Year(t) : les lignes DroitsRg, DroitsAgircArrco et DroitsFp de l'année t, les débuts
+//     d'activité de la génération qui a 21 ans en t et les pensions entrées en jouissance en t ; pour la réversion, tout l'historique des personnes qui ont
 //     perdu un conjoint ou un ex-conjoint en t ; pour la réversion publique et celle de la
 //     RAFP, toutes les lignes. Après chaque année simulée, cela suffit pour les droits :
 //     DroitsRg n'est qu'ajoutée (colonnes WriteOnce) et les épisodes passés ne
@@ -75,6 +77,7 @@ enum class AuditKind : std::uint8_t {
     DroitsRgMismatch,    ///< ligne DroitsRg différente du recalcul
     DroitsAgircArrcoMismatch,  ///< points d'une année différents du recalcul (J3, tâche 5)
     DroitsFpMismatch,    ///< services publics d'une année différents du recalcul (J4, tâche 3)
+    DebutActiviteMismatch,  ///< début d'activité différent du recalcul, ou connu trop tôt (J4 bis, tâche 2)
     PensionMismatch,     ///< montant différent du recalcul, régime général ou public
     PensionAtStartMismatch,  ///< montant à la date d'effet différent de la liquidation recalculée (tâche 11)
     PensionComponentsMismatch,  ///< montants pour la réversion différents du recalcul (J2, tâche 7)
@@ -98,7 +101,8 @@ enum class AuditKind : std::uint8_t {
 struct AuditFinding {
     AuditKind kind;
     PersonId person;
-    Year year;  ///< année de la ligne de droits, de la date d'effet de la pension, ou du décès de l'assuré ;
+    Year year;  ///< année de la ligne de droits, du 21e anniversaire pour un début d'activité, de la
+              ///< date d'effet de la pension, ou du décès de l'assuré ;
               ///< pour une allocation, année du 1er janvier où elle est due
 
     friend bool operator==(const AuditFinding&, const AuditFinding&) = default;
