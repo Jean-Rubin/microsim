@@ -240,11 +240,42 @@ Le numéro donne l'ordre d'exécution : les tâches 2 à 9 touchent toutes `modu
       - *tâche 11* : si une réforme déplace un départ, l'emploi de retraité change aussi, son risque dépendant de l'ancienneté du départ.
     - **Vérification** : `scripts/check-full.sh` vert du premier coup : 522 tests en dev, 457 en tsan, 524 en release, Clerk. Clang 19 : 498 tests rapides en release et 498 en tsan, sans course. Temps `release` : 14,34 s (14,26 à 14,45), contre 14,09 s pour le binaire de la tâche 4 mesuré juste avant ; garde-fou 20 s. CI non lancée.
 
-- [ ] **6. Réduction de la pension**
+- [x] **6. Réduction de la pension**
   - `legislation/commun/cumul.catala_fr` : anciennes et nouvelles règles, changement de tranche d'âge en cours d'année, suspension, ordre d'imputation entre pensions. Anciennes règles : L. 161-22 pour le régime général, L. 85 CPCMR pour la pension publique, article 89 de l'accord Agirc-Arrco.
   - Table `ReductionsCumul` : personne, année, règle, revenu, réduction des pensions de base, réduction des complémentaires.
   - Leviers `contexte` : date d'application des nouvelles règles, seuil, taux. Section de scénario `legislation.reforme_cumul`.
   - *Fin* : cas types de chaque ligne du tableau et des anciennes règles ; réduction ≤ pensions propres de la période ; audit par recalcul ; effectif suspendu faute d'avoir demandé sa pension du régime général mesuré (EAD-039).
+  - **Compte rendu** (26/12/2026), en deux commits, plus ce compte rendu :
+    - **Règle** : `Cumul`, une ligne par personne et par année civile, et son double natif, identiques au centime et au refus près sur 20 000 lignes tirées au hasard. 17 tests Clerk : N1 à N7, A1 à A5, seuil, âges, décès, leviers.
+    - **Simulation** : `LegislationRg` calcule les réductions de l'année après toutes les pensions propres et avant toute réversion. **L'ordre du plan (point 4 avant 5) est en place.** `MonthlyAmount` reste le montant dû.
+    - **Décision changée, schéma** : le plan prévoyait six colonnes pour `ReductionsCumul`. Deux s'ajoutent, `SuspensionBase` et `MoisSuspendus` : une pension suspendue n'est pas une pension réduite, et la tâche 10 doit la compter pour zéro dans les ressources. `pensions::TrimestresManquants` s'ajoute aussi : les anciennes règles demandent si la durée requise était atteinte, ce que rien ne gardait.
+    - **Une ligne sans réduction** est écrite pour toute année travaillée après le départ : les cumulants se comptent dans la table.
+    - **Leviers** : `legislation.reforme_cumul` (date, seuil, une part par tranche d'âge), dans le hash. La date est un 1er janvier, au plus tôt celui de 2027. `legislation.cumul_emploi_retraite` (fichier des seuils) devient une clé obligatoire.
+    - **`compare` refuse `reforme_cumul`** (code 2) jusqu'à la tâche 11, qui étend `ReformScope`. L'appariement compare déjà la table.
+    - **Appariement** : une réforme de l'âge légal peut ne changer que la réduction, chez un retraité parti pour carrière longue. La divergence (`legislation_only`) est datée du 1er janvier de cette année, sauf si une pension change la même année. Le test lent des paires d'âge le vérifie ; il ne prévoyait pas ce cas.
+    - **Suspension** : le service reprend le premier du mois qui **suit** l'effet au régime général (D. 161-2-7), même quand 67 ans sont atteints avant.
+    - **Preuve** : réductions et suspensions ≤ pensions propres dues dans l'année, base et complémentaires séparées, dans une simulation où les reprises d'emploi sont fréquentes, avec les deux modules de départ, invariants et audit chaque année. L'audit recalcule chaque ligne depuis la liquidation.
+    - **Mesure**, 10⁵ personnes, 2020-2070, euros courants :
+
+      | | `TauxPlein` | `HasardCale` |
+      | :- | -: | -: |
+      | Lignes, anciennes puis nouvelles règles | 11 211 et 36 047 | 11 691 et 36 492 |
+      | dont réduites | 935 et 9 366 | 1 290 et 9 365 |
+      | Réduction des pensions de base, des complémentaires | 118,0 et 8,0 M€ | 110,5 et 9,2 M€ |
+      | Personnes suspendues, faute de régime général demandé | 471 | 1 258 |
+      | part de ceux qui l'attendent, départ dès 2027 | 13 % | 11 % |
+      | durée moyenne, montant non versé | 19 mois, 21,5 M€ | 15 mois, 33,5 M€ |
+
+      En tout, 0,4 % des pensions propres.
+    - **Golden** régénéré : table `reductions_cumul.csv` (23 lignes), colonne `trimestres_manquants`, schéma des scénarios. Vérifié par programme : aucune autre valeur des tables de pensions ne change, et aucun autre fichier.
+    - **Défauts volontaires** : 66, tous retirés ; 65 détectés, dont 8 dans la règle Catala. Six ne l'étaient pas d'abord : tests ajoutés. L'ordre d'imputation entre deux pensions de base, après l'âge légal, n'est vu que par le différentiel. Le dernier défaut, les points Agirc-Arrco non chargés, est sans effet possible : le régime général est toujours à demander en même temps.
+    - **Écarts** : EAD-059 (6 000 € et non 3 000 € dans le cas N1, avec l'enjeu), EAD-060 et EAD-061 ajoutés ; EAD-007, 015 et 039 revus.
+    - **Hors tâche, non corrigé** : `entity_of(DroitsRgWithoutPrivateActivity)` (`validate.cpp`) annonce `DroitsReversion`, alors que la violation porte une ligne de `DroitsRg`.
+    - **Pour la suite** :
+      - *tâche 7* : `ResultatCumul::cumul_integral` donne le jour où l'emploi ouvre des droits. Il n'est pas dans la table ;
+      - *tâche 10* : une pension suspendue compte encore dans les ressources de la réversion et de l'ASPA (EAD-060). `reversion()` reçoit déjà les mêmes `PensionsPropresRg` que le calcul du cumul. Agrégats : servi = dû − réductions − suspension ;
+      - *tâche 11* : `may_differ` (`compare.cpp`) et `ReformScope`.
+    - **Vérification** : `scripts/check-full.sh` vert : 546 tests en dev, 479 en tsan, 548 en release, 147 tests Clerk (interpréteur et C). Un premier passage avait échoué en dev sur le test lent des paires d'âge (voir « Appariement »). Clang 19 : 519 tests rapides en release et 519 en tsan, sans course. Temps `release` : 14,40 s (14,36 à 14,45), contre 14,34 s relevés à la tâche 5 ; garde-fou 20 s. CI non lancée.
 
 - [ ] **7. Seconde pension**
   - Acquisition en cumul intégral dans `DroitsCumul` : salaire porté au compte, trimestres cotisés, points.
