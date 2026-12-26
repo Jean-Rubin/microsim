@@ -46,7 +46,8 @@ PensionId ajouter_progressive(Population& pop, PersonId p, Regime regime, Date s
 }
 
 void simuler(Population& pop, Year last_year) {
-    const AnnualScheduler scheduler = make_annual_scheduler(EngineParams{}, reference_legislation());
+    const EngineParams params{};  // l'ordonnanceur en garde des références
+    const AnnualScheduler scheduler = make_annual_scheduler(params, reference_legislation());
     const auto r = simulate(pop, scheduler, SimulationOptions{.seed = kSeed, .last_year = last_year});
     INFO((r ? std::string{"ok"} : describe(r.error().violations)));
     REQUIRE(r.has_value());
