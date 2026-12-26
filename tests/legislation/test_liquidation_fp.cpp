@@ -615,6 +615,20 @@ TEMPLATE_TEST_CASE("Pension publique : fonctionnaire mort sans pension", "[fast]
     CHECK(lot.pension(2).minimum == 0);
     CHECK(lot.pension(3).montant == 95'644);
     CHECK(lot.pension(3).minimum == 52'039);
+
+    // Mort avant la réforme de 2023, vingt ans en catégorie active : durée de la génération qui a
+    // 60 ans en 2027, l'année de ses 57 ans, donc née en 1967, dans la rédaction de 2014 : 170.
+    // 34 200 € × 75 % × 80 / 170 / 12 = 1 005,88 €. Avec les 171 de la rédaction de 2023 : 1 000,00 €.
+    Agent actif = mort;
+    actif.effet = date(2022, 12, 1);
+    actif.cessation = date(2022, 11, 12);
+    actif.deces = date(2022, 11, 12);
+    actif.jours_actifs = actif.jours;
+    actif.carriere = {{1996, 2001, 0, 4}, {2002, 2021, 4}};
+    Lot avant_2023{{actif}};
+    REQUIRE(TestType{baremes()}.liquidation_fp(avant_2023.in(), avant_2023.out()).has_value());
+    CHECK(avant_2023.pension(0) ==
+          Pension{kLiquidee, date(2027, 11, 20), 170, 80, 104, 0, 0, 100'588, 100'588, 0, 100'588});
 }
 
 TEMPLATE_TEST_CASE("Pension publique : réforme, moyenne des 25 meilleures années", "[fast][legislation]",

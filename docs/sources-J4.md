@@ -48,7 +48,7 @@ Les deux régimes ont les mêmes règles. La colonne « CNRACL » renvoie au dé
 | Durée requise des sédentaires | L. 13 `000053280906` ; L. 161-17-3 CSS `000053280903` | 16 `000054059126` | lu |
 | Âge anticipé, durée et surcote des actifs par génération | loi 2023-270, art. 10, XXIV `000053280920` | décret 2023-435, art. 13 `000054059137` | lu |
 | Les mêmes avant le 1/9/2026 | idem, `000047447812` ; L. 161-17-3 `000047452764` | idem, `000047627260` | lu |
-| Actifs nés avant le 1/9/1966 : durée des sédentaires qui ont 60 ans l'année où l'actif peut partir | loi 2003-775, art. 5, VI `000033714337` ; L. 161-17-3 `000028494794` | idem | lu |
+| Actifs nés avant le 1/9/1966, et tous les actifs avant le 1/9/2023 : durée des sédentaires qui ont 60 ans l'année où l'actif peut partir | loi 2003-775, art. 5, VI `000033714337` ; L. 161-17-3 `000028494794` | idem | lu |
 | Âge d'annulation : 67 ans ; actif : âge anticipé (59 ans) + 3 = 62 ans | L. 14 bis `000053280913` ; loi 2003-775, art. 66 `000006758610` | 20-1 `000054059118` | lu |
 | Pension due le premier jour du mois qui suit la cessation d'activité | L. 90 `000023034140` | 26 `000047633343` ; 27 `000047633338` | lu |
 | Radié avant l'âge : règles à la mise en paiement ; traitement revalorisé **sur les prix** jusque-là | L. 16 `000019959484` | 26 ; 19 `000020057034` | lu |
@@ -66,6 +66,8 @@ Les barèmes, avant et après la suspension, sont dans `legislation/baremes/fp_a
 | de 4 à 12/1970 | 58 ans | 171 | 62 ans | 63 ans |
 | en 1971 ; 1972 ; 1973 | 58 ans 3, 6, 9 mois | 172 | 62 ans | 63 ans 3, 6, 9 mois |
 | à partir de 1974 | 59 ans | 172 | 62 ans | 64 ans |
+
+Pour une pension prenant effet avant le 1/9/2023 (ajout de J4 bis, tâche 3), l'âge est de 57 ans pour tous et la durée est celle de la génération née trois ans plus tôt, dans la rédaction de 2014 de L. 161-17-3 : 168 trimestres pour les actifs nés de 1964 à 1966, 169 de 1967 à 1969, 170 de 1970 à 1972, 171 de 1973 à 1975, 172 ensuite. Dans une population, seuls des agents morts avant cette date et nés dès septembre 1966 en dépendent.
 
 ### Montant
 
@@ -261,7 +263,7 @@ Ce que les textes changent au plan est reporté dans les tâches 5 à 9, avec la
 
 | Fichier (`legislation/baremes/`) | Contenu | Période |
 | :- | :- | :- |
-| `fp_ages_durees.csv` | âges, durée requise, annulation, surcote ; sédentaires et actifs, avant et après la suspension | générations 1958 et 1961 à 1974 et plus |
+| `fp_ages_durees.csv` | âges, durée requise, annulation, surcote ; sédentaires et actifs, avant et après la suspension ; actifs, avant la réforme de 2023 | générations 1958 et 1961 à 1974 et plus |
 | `minimum_garanti.csv` | montant annuel pour 40 ans | 4/2013 à 2026 |
 | `rafp_valeurs_point.csv` | valeurs d'acquisition et de service | 2005-2026 |
 | `rafp_coefficients.csv` | majoration, conversion en capital, conversion pour un conjoint | en vigueur en 2026 |

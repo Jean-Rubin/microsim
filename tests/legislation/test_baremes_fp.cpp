@@ -108,7 +108,6 @@ TEST_CASE("Barèmes FP : âges et durée d'un actif, avant et après la suspensi
     // Rédaction de 2023 : trois mois de plus par génération, sans interruption.
     CHECK(active(date(1969, 6, 1), avant) == parametres(ans(58), 171, ans(62), ans(63)));
     CHECK(active(date(1969, 6, 1), apres) == parametres(ans(57, 9), 170, ans(62), ans(62, 9)));
-    CHECK(active(date(1969, 6, 1), date(2020, 1, 1)) == active(date(1969, 6, 1), avant));
     CHECK(active(date(1973, 1, 1), avant) == parametres(ans(59), 171, ans(62), ans(64)));
 
     // Générations d'avant 09/1966 : même barème dans les deux rédactions, et avant 2023.
@@ -119,6 +118,21 @@ TEST_CASE("Barèmes FP : âges et durée d'un actif, avant et après la suspensi
         CHECK(active(date(1963, 1, 1), effet) == parametres(ans(57), 167, ans(62), ans(62)));
         CHECK(active(date(1964, 1, 1), effet) == parametres(ans(57), 168, ans(62), ans(62)));
     }
+
+    // Rédaction de 2014, effets d'avant le 01/09/2023 : 57 ans pour tous, et la durée des assurés
+    // qui ont 60 ans l'année de ces 57 ans (loi 2003-775, art. 5, VI), donc nés trois ans plus tôt :
+    // 1963, 168 ; 1964, 169 ; 1967, 170 ; 1970, 171 ; 1973, 172 (L. 161-17-3, rédaction de 2014).
+    const Date veille = date(2023, 8, 1);
+    CHECK(active(date(1966, 12, 31), veille) == parametres(ans(57), 168, ans(62), ans(62)));
+    CHECK(active(date(1967, 1, 1), veille) == parametres(ans(57), 169, ans(62), ans(62)));
+    CHECK(active(date(1969, 12, 31), veille) == parametres(ans(57), 169, ans(62), ans(62)));
+    CHECK(active(date(1970, 1, 1), veille) == parametres(ans(57), 170, ans(62), ans(62)));
+    CHECK(active(date(1972, 12, 31), veille) == parametres(ans(57), 170, ans(62), ans(62)));
+    CHECK(active(date(1973, 1, 1), veille) == parametres(ans(57), 171, ans(62), ans(62)));
+    CHECK(active(date(1976, 1, 1), veille) == parametres(ans(57), 172, ans(62), ans(62)));
+    CHECK(active(date(1969, 6, 1), date(2020, 1, 1)) == active(date(1969, 6, 1), veille));
+    // La réforme de 2023 commence le 1er septembre.
+    CHECK(active(date(1969, 6, 1), date(2023, 9, 1)) == parametres(ans(58), 171, ans(62), ans(63)));
 
     // Une génération antérieure à la première ligne reçoit cette ligne (EAD-011).
     CHECK(active(date(1960, 12, 31), apres) == active(date(1961, 1, 1), apres));
