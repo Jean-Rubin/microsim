@@ -553,7 +553,9 @@ TEST_CASE("nouvelle pension simulée : quatre trimestres au plus l'année de la 
           "[fast][legislation][seconde_pension]") {
     // Départ le 1/7/2025, avec deux trimestres de 2025. L'emploi en vaut quatre, puis deux en 2026 : la
     // nouvelle pension en retient deux en 2025, qu'elle prenne effet cette année-là ou la suivante.
-    const auto [fin, trimestres] = GENERATE(std::pair{ymd(2025, 12, 1), 2}, std::pair{ymd(2026, 7, 1), 4});
+    // Au 1/1/2026, il ne travaille plus l'année de l'effet : son compte est lu quand même.
+    const auto [fin, trimestres] =
+        GENERATE(std::pair{ymd(2025, 12, 1), 2}, std::pair{ymd(2026, 1, 1), 2}, std::pair{ymd(2026, 7, 1), 4});
     Retraite r{.depart = ymd(2025, 7, 1)};
     r.emplois = {{ymd(2025, 8, 1), fin, euros(36'000)}};
     const legislation::ContexteRg& ctx = legislation_publiee();

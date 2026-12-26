@@ -1011,6 +1011,13 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
             avec_points[p.value()] = 1;
         }
     }
+    // Celles des retraités dont l'emploi a pris fin l'an dernier : une nouvelle pension peut prendre
+    // effet cette année (4), et lit les trimestres de l'année de la première.
+    for (const DroitsCumulId r : v.rows<DroitsCumul>()) {
+        if (v.read<droits_cumul::Year>()[r] >= t - std::chrono::years{1}) {
+            carrieres[v.read<droits_cumul::Person>()[r].value()] = 1;
+        }
+    }
     // Et celles de la génération dont le début d'activité se fixe cette année.
     std::vector<PersonId> generation;
     for (const PersonId p : v.rows<Persons>()) {
