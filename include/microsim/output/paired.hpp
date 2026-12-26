@@ -105,7 +105,8 @@ struct Servi {
 };
 
 /// Champ de Servi où va une pension : un par régime, droit propre ou réversion. Une nouvelle
-/// pension (cumul intégral) s'ajoute à la première.
+/// pension (cumul intégral) s'ajoute à la première, une retraite progressive à la pension complète
+/// qui la suit.
 [[nodiscard]] constexpr Cents Servi::* cumul_de(Regime regime, PensionKind kind) noexcept {
     const bool propre = !is_reversion(kind);
     switch (regime) {

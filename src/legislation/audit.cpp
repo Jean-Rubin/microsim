@@ -971,6 +971,8 @@ RentesParAnnee audit_reversions_publiques(const Population& pop, const ContexteR
         }
         if (is_reversion(pn.get<pensions::Kind>()[r])) {
             servies.emplace_back(Cle{person[r], pn.get<pensions::Origin>()[r], regime[r]}, r);
+        } else if (pn.get<pensions::Kind>()[r] != PensionKind::DroitPropre) {
+            continue;  // retraite progressive : la réversion est celle d'un actif
         } else if (death[person[r]] && regime[r] == Regime::Rafp) {
             defunts.ajouter(person[r], PensionsDefunts::Rafp{pn.get<pensions::Points>()[r],
                                                              pn.get<pensions::Coefficient>()[r],

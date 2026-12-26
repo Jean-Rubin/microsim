@@ -15,6 +15,7 @@
 #include "microsim/table/group_index.hpp"
 
 #include <algorithm>
+#include <cassert>
 #include <cstddef>
 #include <optional>
 #include <span>
@@ -367,7 +368,8 @@ RentesReversion reversion_publique(V v, const ContexteRg& ctx, Year t, const Fai
             }
             if (kind[r] == PensionKind::Reversion) {
                 reversions.push_back(r);
-            } else if (!mariages.death[person[r]]) {
+            } else if (kind[r] != PensionKind::DroitPropre || !mariages.death[person[r]]) {
+                // Mort pendant une retraite progressive : sa réversion est celle d'un actif.
                 continue;
             } else if (regime[r] == Regime::Rafp) {
                 defunts.ajouter(person[r], PensionsDefunts::Rafp{v.read<pensions::Points>()[r],
@@ -514,6 +516,7 @@ void ajouter_pension_agirc_arrco(V v, PersonId p, PensionKind kind, Date effet, 
 /// Pensions de droit propre d'une personne : publique, régime général, puis Agirc-Arrco. La
 /// réversion compte sur l'ordre des deux dernières.
 void ajouter_pensions(V v, const PensionsLiquidees& x) {
+    assert(!x.servies);  // définitives : une liquidation provisoire a d'autres lignes (tâche 9)
     if (x.publique) {
         ajouter_pension_de_base(v, x.person, x.publique->regime, PensionKind::DroitPropre, *x.effet_public,
                                 x.publique->montants, x.publique->manquants);
@@ -790,6 +793,7 @@ void service_agirc_arrco(V v, const ContexteRg& ctx, Year t) {
     const auto death = v.read<persons::DeathDate>();
     const auto person = v.read<pensions::Person>();
     const auto regime = v.read<pensions::Regime>();
+    const auto kind = v.read<pensions::Kind>();
     const auto start = v.read<pensions::Start>();
     const auto points = v.read<pensions::Points>();
     const auto coefficient = v.read<pensions::Coefficient>();
@@ -798,7 +802,9 @@ void service_agirc_arrco(V v, const ContexteRg& ctx, Year t) {
     std::vector<PensionId> rows;
     LotServiceAgircArrco lot;
     for (const PensionId r : v.rows<Pensions>()) {
-        if (regime[r] == Regime::AgircArrco && !fin[r] && start[r] < jan1 && vivant_le(death[person[r]], jan1)) {
+        // Une retraite progressive ne sert qu'une fraction : elle a son propre calcul (tâche 9).
+        if (regime[r] == Regime::AgircArrco && is_definitive(kind[r]) && !fin[r] && start[r] < jan1 &&
+            vivant_le(death[person[r]], jan1)) {
             rows.push_back(r);
             lot.ajouter(person[r], PensionAgircArrco{points[r], coefficient[r], majoration[r]});
         }
@@ -1120,8 +1126,9 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
     LotServiceRg srv;
     for (const PensionId r : v.rows<Pensions>()) {
         const PersonId p = pn_person[r];
-        // Les réversions suivent leurs propres règles : 5.
-        if (is_base(pn_regime[r]) && !is_reversion(pn_kind[r]) && pn_start[r] < annee.fin &&
+        // Les réversions suivent leurs propres règles : 5. Une retraite progressive aussi : c'est son
+        // montant entier qui est revalorisé, puis la fraction (tâche 9).
+        if (is_base(pn_regime[r]) && !is_reversion(pn_kind[r]) && is_definitive(pn_kind[r]) && pn_start[r] < annee.fin &&
             vivant_le(death[p], annee.fin)) {
             rows.push_back(r);
             srv.ajouter(p, MontantsPensionRg{amount[r], base[r], surcote[r], base_taux_plein[r], minimum[r]}, pn_start[r]);

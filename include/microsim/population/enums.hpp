@@ -127,7 +127,9 @@ inline constexpr std::array kRegimes{Regime::Rg, Regime::AgircArrco, Regime::Sre
 enum class PensionKind : std::uint8_t {
     DroitPropre = 1,
     Reversion = 2,  // pension du conjoint ou de l'ex-conjoint d'un assuré décédé (L. 353-1 CSS)
-    // 3 : réservé à la retraite progressive (J4 bis, tâche 8).
+    // Fraction d'une pension liquidée à titre provisoire (retraite progressive, L. 161-22-1-5 CSS).
+    // Ce n'est pas la première pension : la pension complète, DroitPropre, la remplace.
+    Progressive = 3,
     NouvellePension = 4,    // droit propre acquis en cumul intégral (L. 161-22-1-1 CSS)
     ReversionNouvelle = 5,  // réversion d'une NouvellePension, à côté de celle de la première pension
 };
@@ -138,6 +140,7 @@ enum class PensionKind : std::uint8_t {
         case PensionKind::Reversion:
         case PensionKind::ReversionNouvelle: return true;
         case PensionKind::DroitPropre:
+        case PensionKind::Progressive:
         case PensionKind::NouvellePension: return false;
     }
     std::unreachable();
@@ -149,7 +152,21 @@ enum class PensionKind : std::uint8_t {
         case PensionKind::NouvellePension:
         case PensionKind::ReversionNouvelle: return true;
         case PensionKind::DroitPropre:
-        case PensionKind::Reversion: return false;
+        case PensionKind::Reversion:
+        case PensionKind::Progressive: return false;
+    }
+    std::unreachable();
+}
+
+/// Pension servie en droit propre à titre définitif, ou sa réversion : tout sauf une retraite
+/// progressive.
+[[nodiscard]] constexpr bool is_definitive(PensionKind k) noexcept {
+    switch (k) {
+        case PensionKind::DroitPropre:
+        case PensionKind::Reversion:
+        case PensionKind::NouvellePension:
+        case PensionKind::ReversionNouvelle: return true;
+        case PensionKind::Progressive: return false;
     }
     std::unreachable();
 }

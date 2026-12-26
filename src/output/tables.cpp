@@ -265,8 +265,9 @@ void YearlyTables::add_year(const Population& pop, Year y) {
         const bool reversion = is_reversion(pension_kind[id]);
         // Une nouvelle pension s'ajoute aux montants, pas aux effectifs, polypensionnés compris :
         // elle suit toujours une première pension, déjà comptée (J4 bis, tâche 7 ; ses propres
-        // mesures : tâche 10).
-        const std::int64_t une = is_nouvelle(pension_kind[id]) ? 0 : 1;
+        // mesures : tâche 10). Une retraite progressive non plus : la pension complète qui la
+        // remplace sera comptée à son ouverture.
+        const std::int64_t une = is_nouvelle(pension_kind[id]) || !is_definitive(pension_kind[id]) ? 0 : 1;
         const bool ouverte = pension_start[id] >= start && pension_start[id] < end;
         const bool vivant = alive_end[p.value()] != 0;
         auto& c = m[cell_of(p)];
