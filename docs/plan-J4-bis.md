@@ -406,7 +406,7 @@ Le numéro donne l'ordre d'exécution : les tâches 2 à 9 touchent toutes `modu
     - **Écarts** : EAD-065 ajouté ; EAD-007, EAD-058 et EAD-064 revus.
     - **Vérification** : `scripts/check-full.sh` vert : 609 tests en dev, 533 en tsan, 611 en release, 161 tests Clerk (interpréteur et C). Deux premiers passages avaient échoué, chacun sur un test lent : des seuils d'effectifs écrits pour la population de release, alors que les sanitizers en simulent dix fois moins ; puis un test de la tâche 5 qui attendait, pour un emploi repris, le salaire réduit de la retraite progressive, et non celui du temps complet. Les deux tests sont corrigés, le code n'a pas changé. Un test de la tâche 8, qui ajoute des fractions à la main, fixe désormais une propension nulle. Clang 19 : 576 tests rapides en release et 576 en tsan, sans course. Temps `release` : 15,64 s en médiane (15,61 à 15,70) ; binaire de la tâche 8, remesuré juste avant : 15,10 s (14,86 à 15,32) ; garde-fou 20 s. CI non lancée.
 
-- [ ] **10. Ressources et sorties**
+- [x] **10. Ressources et sorties**
   - Ressources de la réversion du régime général (`reversion_rg.cpp`) et de l'ASPA (`module_aspa.cpp`) : salaire des retraités, réductions, nouvelles pensions, selon la tâche 1.
   - Reste de J4 (EAD-024) : calculer la réversion Agirc-Arrco avant celle du régime général, pour la majoration de 11,1 %. La réversion publique ouverte le même jour n'est traitée que si la circulaire est accessible.
   - Agrégats annuels : cumulants, réductions, retraites progressives, secondes pensions, départs pour carrière longue. Panel et `docs/scenarios.md`.
@@ -418,12 +418,42 @@ Le numéro donne l'ordre d'exécution : les tâches 2 à 9 touchent toutes `modu
     - *ressources* : l'ASPA compte la fraction servie tant que la ligne est ouverte. La réversion du régime général l'ignore (`pensions_propres`), mais compte le salaire réduit : les ressources du conjoint sont donc sous-évaluées. À trancher ici ;
     - *écarts* : EAD-007, EAD-064 et EAD-065.
   - *Fin* : chaque filtre sur `PensionKind` est un `switch` exhaustif ou un test positif ; servi = dû − réduction vérifié dans les agrégats.
+  - **Compte rendu** (27/12/2026) :
+    - **Ressources** de la réversion du régime général et de l'ASPA (`docs/sources-J4bis.md`, § 6 g). Une réduction de cumul n'y change rien. Une pension publique suspendue le mois d'avant compte pour zéro. Les secondes pensions du régime général et de l'Agirc-Arrco comptent, celles du partenaire aussi. La fraction d'une retraite progressive compte, sans être une pension personnelle pour la date définitive. La seconde réversion Agirc-Arrco compte pour l'ASPA, pas pour la réversion du régime général.
+    - **Agirc-Arrco avant le régime général** : ses réversions entrent dans le plafond de la majoration de 11,1 % (R. 353-12), pas dans les ressources.
+    - **Réversion publique ouverte le même jour** : la circulaire CNAV n° 2010-58 est lisible dans l'archive du web. **La lecture de J4 change.** Les ressources sont les arrérages dus dans les trois mois qui précèdent. La réversion publique compte donc pour zéro à l'ouverture, puis à partir du premier du mois suivant si la réversion du régime général est encore révisable. Si celle-ci est définitive dès l'ouverture, elle ne compte jamais : c'est déduit des textes, pas écrit, et la pratique des caisses n'est pas vérifiée (EAD-024). Un commit à part permet de revenir à la lecture de J4.
+    - **Effet sur les masses**, 10⁵ personnes, 2020-2070, montants mensuels au 1er janvier, contre le binaire de la tâche 9 :
+
+      | | `TauxPlein` | `HasardCale` |
+      | :- | -: | -: |
+      | Réversions du régime général : ressources | − 0,64 % | − 0,62 % |
+      | … Agirc-Arrco dans le plafond de la majoration | − 0,002 % | − 0,002 % |
+      | … calendrier des réversions publiques | + 11,5 % | + 10,7 % |
+      | … total | + 10,8 % | + 10,0 % |
+      | Toutes les réversions | + 3,9 % | + 3,7 % |
+      | ASPA | + 0,86 % | + 1,36 % |
+
+    - **Sans effet ailleurs** : personnes, unions, épisodes, droits, départs, pensions propres (premières, secondes, progressives), réversions publiques, RAFP et Agirc-Arrco, réductions de cumul sont identiques à ceux du binaire de la tâche 9, avec les deux modules.
+    - **Agrégats** : 29 mesures de plus, décrites dans `docs/scenarios.md`. Le panel suffit à toutes les refaire. Un programme Python indépendant l'a fait à 10⁵ personnes, année par année et avec les deux modules : toutes égales, sauf le dû et le servi de 2020, invérifiables parce que les montants de T0 ne sont pas dans le panel. Aucune retenue ne dépasse le dû ; personne n'est à la fois cumulant et en retraite progressive.
+    - **Filtres sur `PensionKind`** relus un par un. `switch` exhaustifs : les trois fonctions de `enums.hpp`, `columns.hpp`, `pensions_propres` (`module_rg.cpp`), `add_year` (`tables.cpp`). Partout ailleurs, tests positifs sur une valeur ou appels de ces fonctions : `validate.cpp`, `departure.cpp`, `module_rg.cpp`, `module_aspa.cpp`, `reversion_rg.cpp`, `reversion_agirc_arrco.cpp`, `catala_reversion.cpp`, `cumul.hpp`, `audit.cpp`, `coverage.cpp`, `paired.cpp`, `paired.hpp`.
+    - **Défaut corrigé** : au rejeu, une fraction était close dès l'année de son ouverture, la fin de l'emploi étant déjà connue. Sans effet avant 2026, donc dans aucune simulation.
+    - **Défauts volontaires** : 35, tous retirés, tous détectés, dont six seulement après l'ajout de tests.
+    - **Golden** régénéré : 29 colonnes, et la réversion du régime général de quatre personnes dont la réversion publique s'ouvre le même jour. Trois dans `run-reference` : 101 (ouverte au lieu d'être refusée), 108 et 134 (entière au lieu de réduite) ; 236 dans la comparaison. Vérifié par programme : aucune autre pension ne change.
+    - **Écarts** : EAD-007, EAD-024, EAD-028, EAD-029, EAD-034, EAD-035, EAD-060 et EAD-063 revus.
+    - **Hors tâche, non corrigé** : les réversions du régime général de défunts différents s'additionnent dans le dépassement, alors que la circulaire n° 2006-37, § 32, les écarte ; la circulaire n° 2026-29 (carrières longues) est à confronter aux sources ; une personne morte un 1er janvier n'entre pas dans `deaths`.
+    - **Vérification** : `scripts/check-full.sh` vert : dev 614/614, tsan 537/537, release 616/616, Catala 161/161 dans les deux modes ; clang 19 : 580 tests rapides en `release` et 580 en `tsan`, plus les 30 de la retraite progressive en `tsan`. Simulation native à 1 thread : 16,08 s (15,99 à 16,15), contre 15,86 s (15,81 à 15,94) pour le binaire de la tâche 9 mesuré juste avant ; garde-fou 20 s. Les 580 tests rapides prennent 12 minutes en dev. CI : non lancée.
 
 - [ ] **11. Contrefactuel apparié**
   - `scenarios/cumul_anciennes_regles.toml` ; `ReformScope` (`paired.hpp`) étendu : concernées = première pension de base dès le 1/1/2027 et emploi après le départ.
   - **À savoir** (tâche 9) :
     - la règle de cumul suit la première entrée en jouissance, retraite progressive comprise : une personne dont la retraite progressive commence en 2026 garde les anciennes règles. « Première pension dès le 1/1/2027 » doit donc lire l'effet de la retraite progressive, s'il y en a une ;
     - une retraite progressive peut naître d'un départ reculé, l'année du départ de référence : divergence `other` (`docs/scenarios.md`). Une fraction publique ouverte dans le champ d'une réforme rend la personne concernée.
+  - **À savoir** (tâche 10) :
+    - `may_differ` et `ReformScope` : la date d'application du cumul déplace `reductions_cumul`, `droits_cumul`, les secondes pensions et leurs réversions. S'y ajoutent, chez une autre personne, la réversion du régime général (ressources : seconde pension du bénéficiaire ou de son partenaire, pension publique suspendue) et l'ASPA. Les seuils et les parts ne changent que les réductions : ils ne touchent aucune ressource ;
+    - lien par la réversion : la seconde pension d'un **partenaire** vivant est une ressource, comme celle du bénéficiaire ;
+    - `paired/` cumule encore des montants **dus** (`Servi`, malgré son nom). Pour le gain net d'une réforme du cumul, en déduire les réductions et la suspension de `reductions_cumul` ;
+    - `YearlyTables::before_year` précède la simulation de chaque année : `simulate_tracked` le fait ;
+    - mesures à comparer : `cumulants_nouvelles_regles`, `pensions_reduites`, `reduction_base_sum`, `suspension_base_sum`, `pension_servie_sum`.
   - *Fin* : 16 réplications, audit annuel, code 0 ; aucun épisode ni aucune date de départ changés ; écart nul pour les personnes ni concernées ni liées.
 
 - [ ] **12. Mesures et clôture**
