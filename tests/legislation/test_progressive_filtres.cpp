@@ -51,14 +51,23 @@ void simuler(Population& pop, Year last_year) {
     REQUIRE(r.has_value());
 }
 
-/// Trajectoires sans les fractions ni l'ASPA, qui les compte dans les ressources.
+/// Trajectoires sans les fractions, l'ASPA ni la réversion du régime général : elles entrent dans les
+/// ressources de ces deux dernières (tâche 10).
 std::vector<PersonRecord> hors_progressive(const Population& pop) {
     std::vector<PersonRecord> out = person_records(pop);
     for (PersonRecord& x : out) {
-        std::erase_if(x.pensions, [](const auto& t) { return std::get<PensionKind>(t) == PensionKind::Progressive; });
+        std::erase_if(x.pensions, [](const auto& t) {
+            return std::get<PensionKind>(t) == PensionKind::Progressive ||
+                   (std::get<Regime>(t) == Regime::Rg && is_reversion(std::get<PensionKind>(t)));
+        });
+        std::erase_if(x.droits_reversion, [](const auto& t) { return std::get<Regime>(t) == Regime::Rg; });
         x.allocations.clear();
     }
     return out;
+}
+
+bool de_reversion_rg(const std::string& mesure) {
+    return mesure.starts_with("reversion") || mesure.starts_with("total_reversion");
 }
 
 std::int64_t somme(const output::ColumnData& c) {
@@ -146,7 +155,24 @@ TEST_CASE("Retraite progressive : jamais une première pension définitive", "[s
     CHECK(describe(validate(avec)) == describe(std::vector<Violation>{}));
     CHECK(validate_droits(avec) == fractions_seules(avec));
     CHECK(validate_droits(sans).empty());
-    const std::vector<legislation::AuditFinding> ecarts = legislation::audit_legislation(avec, reference_legislation());
+    // L'audit ne recalcule aucune fraction ici : il ne peut retrouver ni ces lignes, ni les réversions
+    // du régime général qu'elles réduisent, celles des titulaires et de leurs partenaires.
+    std::vector<legislation::AuditFinding> ecarts = legislation::audit_legislation(avec, reference_legislation());
+    std::vector<unsigned char> menage_titulaire(avec.size<Persons>(), 0);
+    for (const PersonId p : titulaires) {
+        menage_titulaire[p.value()] = 1;
+    }
+    for (const UnionId u : avec.table<Unions>().row_ids()) {
+        const PersonId x = avec.get<unions::PartnerA>()[u];
+        const PersonId y = avec.get<unions::PartnerB>()[u];
+        if (std::ranges::contains(titulaires, x) || std::ranges::contains(titulaires, y)) {
+            menage_titulaire[x.value()] = 1;
+            menage_titulaire[y.value()] = 1;
+        }
+    }
+    CHECK(std::erase_if(ecarts, [&](const legislation::AuditFinding& x) {
+              return x.kind == legislation::AuditKind::ReversionMismatch && menage_titulaire[x.person.value()] != 0;
+          }) > 0);
     CHECK(ecarts.size() == titulaires.size());
     CHECK(std::ranges::all_of(ecarts, [](const legislation::AuditFinding& x) {
         return x.kind == legislation::AuditKind::PensionProgressiveMismatch && x.year == Year{2019};
@@ -206,7 +232,10 @@ TEST_CASE("Retraite progressive : jamais une première pension définitive", "[s
         if (masse) {
             CHECK(somme(c_avec[k]) > somme(c_sans[k]));
         } else if (!nom.starts_with("aspa")) {
-            CHECK(c_sans[k] == c_avec[k]);
+            CHECK((c_sans[k] == c_avec[k]) == !de_reversion_rg(nom));
+        }
+        if (nom == "reversion_monthly_sum") {
+            CHECK(somme(c_avec[k]) < somme(c_sans[k]));
         }
     }
     CHECK(masses == 5);

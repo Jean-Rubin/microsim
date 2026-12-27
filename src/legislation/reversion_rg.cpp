@@ -469,17 +469,7 @@ private:
         }
         // Pensions de L. 353-6, majorations pour enfants comprises. Les réversions du régime
         // général s'y ajoutent plus loin ; celles de l'Agirc-Arrco y manquent (EAD-024).
-        l.pensions_trimestre = publiques_.mensualite(p, x) * std::int64_t{3};
-        if (const PensionPropreRg* rg = propres_.de(p)) {
-            l.pensions_trimestre +=
-                (rg->montants.total + rg->agirc_arrco.total) * mois_servis(rg->effet, x, months{3});
-        }
-        if (const PensionPropreFp* publique = propres_.publique(p)) {
-            l.pensions_trimestre += publique->montants.total * mois_servis(publique->effet, x, months{3});
-        }
-        if (const PrestationPropreRafp* rafp = propres_.rafp(p)) {
-            l.pensions_trimestre += rafp->rente * mois_servis(rafp->effet, x, months{3});
-        }
+        l.pensions_trimestre = publiques_.mensualite(p, x) * std::int64_t{3} + pension_due(p, x, months{3}).total;
         return l;
     }
 
@@ -519,24 +509,59 @@ private:
         return std::min(q.total, q.base + q.surcote + q.minimum);
     }
 
+    struct PensionDue {
+        Cents total{0};
+        Cents sans_majoration{0};  ///< pour enfants, des pensions de base
+    };
+
+    /// Mensualités des pensions personnelles de p, tous régimes, dans les `m` mois qui précèdent x.
+    /// Un montant modifié vaut pour toute la période dès le premier du mois qui suit (R. 815-42,
+    /// al. 2 CSS) : c'est l'état du mois d'avant qui compte.
+    [[nodiscard]] PensionDue pension_due(PersonId p, Date x, months m) const noexcept {
+        PensionDue r;
+        const auto compter = [&](Cents total, Cents sans_majoration, Date depuis) {
+            const std::int64_t mois = mois_servis(depuis, x, m);
+            r.total += total * mois;
+            r.sans_majoration += sans_majoration * mois;
+        };
+        const FractionProgressive* fraction = propres_.fraction(p);
+        // Au-delà du 1er janvier t, une fraction finie n'a plus de montant.
+        const bool finie = fraction != nullptr && fraction->fin && (*fraction->fin < x || *fraction->fin <= debut_);
+        if (fraction != nullptr && !finie) {
+            compter(fraction->servie, fraction->servie, fraction->effet);
+        }
+        // La pension complète qui prend la suite d'une fraction modifie son montant.
+        const auto depuis = [&](Date effet) { return finie && *fraction->fin == effet ? fraction->effet : effet; };
+        if (const PensionPropreRg* rg = propres_.de(p)) {
+            compter(rg->montants.total + rg->agirc_arrco.total, sans_majoration(rg->montants) + rg->agirc_arrco.total,
+                    depuis(rg->effet));
+        }
+        if (const PensionPropreFp* publique = propres_.publique(p); publique != nullptr && !suspendue_avant(*publique, x)) {
+            compter(publique->montants.total, sans_majoration(publique->montants), depuis(publique->effet));
+        }
+        if (const PrestationPropreRafp* rafp = propres_.rafp(p)) {
+            compter(rafp->rente, rafp->rente, rafp->effet);
+        }
+        for (const PensionNouvelle* nouvelle : {propres_.nouvelle(p), propres_.nouvelle_agirc_arrco(p)}) {
+            if (nouvelle != nullptr) {
+                compter(nouvelle->montant, nouvelle->montant, nouvelle->effet);
+            }
+        }
+        return r;
+    }
+
+    /// Service suspendu le mois qui précède x ?
+    [[nodiscard]] bool suspendue_avant(const PensionPropreFp& publique, Date x) const noexcept {
+        const auto mois = static_cast<unsigned>(nombre_de_mois(debut_, x));
+        return mois == 0 ? publique.suspendue_avant : publique.suspendue.contient(std::chrono::month{mois});
+    }
+
     /// Pensions personnelles retenues dans les ressources, tous régimes. La majoration pour enfants
     /// des pensions de base n'est exclue que pour le bénéficiaire ; celle de l'Agirc-Arrco compte
     /// toujours (circulaire CNAV n° 2006-6, § 13).
     [[nodiscard]] Cents pension_retenue(PersonId p, Date x, months m, AyantDroit qui) const noexcept {
-        const auto de_base = [qui](const MontantsPensionRg& q) {
-            return qui == AyantDroit::Beneficiaire ? sans_majoration(q) : q.total;
-        };
-        Cents total{0};
-        if (const PensionPropreRg* rg = propres_.de(p)) {
-            total += (de_base(rg->montants) + rg->agirc_arrco.total) * mois_servis(rg->effet, x, m);
-        }
-        if (const PensionPropreFp* publique = propres_.publique(p)) {
-            total += de_base(publique->montants) * mois_servis(publique->effet, x, m);
-        }
-        if (const PrestationPropreRafp* rafp = propres_.rafp(p)) {
-            total += rafp->rente * mois_servis(rafp->effet, x, m);
-        }
-        return total;
+        const PensionDue due = pension_due(p, x, m);
+        return qui == AyantDroit::Beneficiaire ? due.sans_majoration : due.total;
     }
 
     /// Ressources de p, et de son ménage, dans les `m` mois qui précèdent x (R. 353-1).

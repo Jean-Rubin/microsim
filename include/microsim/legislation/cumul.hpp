@@ -41,6 +41,13 @@ struct PensionDuRetraite {
     Cents montant{0};  ///< mensuel, de l'année calculée
 };
 
+/// Pension dont le service peut être suspendu pendant un cumul (reductions_cumul::MoisSuspendus). La
+/// suspension vise une pension de base prise avant la dernière ; celle du régime général est
+/// toujours prise en dernier, avec l'Agirc-Arrco.
+[[nodiscard]] constexpr bool pension_suspendable(Regime regime, PensionKind kind) noexcept {
+    return kind == PensionKind::DroitPropre && is_public_base(regime);
+}
+
 struct RetraiteEnEmploi {
     PersonId person;
     Date naissance;

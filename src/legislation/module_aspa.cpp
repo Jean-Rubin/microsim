@@ -3,8 +3,10 @@
 #include "microsim/calendar.hpp"
 #include "microsim/engine/bilan.hpp"
 #include "microsim/legislation/aspa.hpp"
+#include "microsim/legislation/cumul.hpp"
 #include "microsim/table/group_index.hpp"
 
+#include <chrono>
 #include <cstddef>
 #include <optional>
 #include <utility>
@@ -48,9 +50,20 @@ void AllocationsAspa::run(View<access> v, const YearContext& yctx) const noexcep
         }
     }
 
+    // Une pension suspendue compte pour zéro dès le premier du mois qui suit (R. 815-42, al. 2 CSS).
+    std::vector<unsigned char> suspendue(n, 0);
+    for (const ReductionCumulId r : v.rows<ReductionsCumul>()) {
+        if (v.read<reductions_cumul::Year>()[r] == t &&
+            v.read<reductions_cumul::MoisSuspendus>()[r].contient(std::chrono::December)) {
+            suspendue[v.read<reductions_cumul::Person>()[r].value()] = 1;
+        }
+    }
     std::vector<Cents> pensions(n, Cents{0});
     for (const PensionId r : v.rows<Pensions>()) {
-        pensions[v.read<pensions::Person>()[r].value()] += v.read<pensions::MonthlyAmount>()[r];
+        const std::size_t p = v.read<pensions::Person>()[r].value();
+        if (suspendue[p] == 0 || !pension_suspendable(v.read<pensions::Regime>()[r], v.read<pensions::Kind>()[r])) {
+            pensions[p] += v.read<pensions::MonthlyAmount>()[r];
+        }
     }
     const auto episodes_de = GroupIndex<PersonId, EpisodeId>::from_keys(v.read<episodes::Person>(), std::move(membres));
     const EpisodeColumns ep{v.read<episodes::Start>(), v.read<episodes::End>(), v.read<episodes::State>(),

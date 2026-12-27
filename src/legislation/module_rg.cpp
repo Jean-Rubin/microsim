@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cstddef>
+#include <map>
 #include <optional>
 #include <span>
 #include <tuple>
@@ -93,10 +94,18 @@ DroitsFpColumns colonnes_fp(V v) {
                            v.read<droits_fp::JoursLiquidables>()};
 }
 
+/// Fraction de retraite progressive close en t, et son montant jusque-là.
+struct FractionClose {
+    PensionId ligne;
+    Cents servie;
+};
+
 /// Pensions de droit propre de chaque personne, aux montants de t : celles qui prennent effet en
 /// t en font partie.
-PensionsPropresRg pensions_propres(V v, std::size_t n) {
+PensionsPropresRg pensions_propres(V v, Year t, std::size_t n, std::span<const FractionClose> closes) {
     PensionsPropresRg propres{n};
+    const Date jan1 = first_day_of(t);
+    const auto fin = v.read<pensions::End>();
     const auto person = v.read<pensions::Person>();
     const auto regime = v.read<pensions::Regime>();
     const auto kind = v.read<pensions::Kind>();
@@ -108,11 +117,20 @@ PensionsPropresRg pensions_propres(V v, std::size_t n) {
     const auto minimum = v.read<pensions::MinimumAmount>();
     const auto manquants = v.read<pensions::TrimestresManquants>();
     for (const PensionId r : v.rows<Pensions>()) {
-        if (kind[r] == PensionKind::NouvellePension && regime[r] == Regime::Rg) {
-            propres.ajouter_nouvelle(person[r], {start[r], amount[r]});
-        }
-        if (kind[r] != PensionKind::DroitPropre) {
-            continue;
+        switch (kind[r]) {
+            case PensionKind::DroitPropre: break;
+            case PensionKind::Reversion:
+            case PensionKind::ReversionNouvelle: continue;
+            case PensionKind::NouvellePension:
+                if (regime[r] == Regime::Rg) {
+                    propres.ajouter_nouvelle(person[r], {start[r], amount[r]});
+                } else {
+                    propres.ajouter_nouvelle_agirc_arrco(person[r], {start[r], amount[r]});
+                }
+                continue;
+            case PensionKind::Progressive:
+                propres.ajouter_fraction(person[r], {start[r], fin[r], amount[r]});
+                continue;
         }
         switch (regime[r]) {
             case Regime::Rg:
@@ -135,7 +153,33 @@ PensionsPropresRg pensions_propres(V v, std::size_t n) {
             case Regime::Rafp: propres.ajouter_rafp(person[r], {start[r], amount[r]}); break;
         }
     }
+    for (const FractionClose& x : closes) {
+        if (*fin[x.ligne] > jan1) {
+            propres.ajouter_fraction(person[x.ligne], {start[x.ligne], fin[x.ligne], x.servie});
+        }
+    }
     return propres;
+}
+
+/// Mois de suspension d'un cumul, en t et en décembre t−1.
+void ajouter_suspensions(V v, Year t, PensionsPropresRg& propres) {
+    const auto person = v.read<reductions_cumul::Person>();
+    const auto annee = v.read<reductions_cumul::Year>();
+    const auto mois = v.read<reductions_cumul::MoisSuspendus>();
+    std::map<PersonId, std::pair<MoisCivils, bool>> suspendues;
+    for (const ReductionCumulId r : v.rows<ReductionsCumul>()) {
+        if (mois[r].vide()) {
+            continue;
+        }
+        if (annee[r] == t) {
+            suspendues[person[r]].first = mois[r];
+        } else if (annee[r] == t - std::chrono::years{1}) {
+            suspendues[person[r]].second = mois[r].contient(std::chrono::December);
+        }
+    }
+    for (const auto& [p, x] : suspendues) {
+        propres.suspendre(p, x.first, x.second);
+    }
 }
 
 /// Personne en cumul intégral, et le jour où il commence.
@@ -565,24 +609,28 @@ void ajouter_progressives(V v, const PensionsLiquidees& x) {
 }
 
 /// Fractions dont l'emploi a pris fin en t : plus rien n'est servi à partir de leur date de fin.
-/// `en_cours` : lignes qui n'en ont pas encore.
-void clore_progressives(V v, std::span<const PensionId> en_cours, const EpisodeColumns& ep,
+/// `en_cours` : lignes qui n'en ont pas encore. Rend leurs montants d'avant.
+std::vector<FractionClose> clore_progressives(V v, Year t, std::span<const PensionId> en_cours, const EpisodeColumns& ep,
                         const GroupIndex<PersonId, EpisodeId>& ep_groups) {
     const auto death = v.read<persons::DeathDate>();
     const auto depart = v.read<persons::DateDepart>();
+    std::vector<FractionClose> closes;
     for (const PensionId r : en_cours) {
         const PersonId p = v.read<pensions::Person>()[r];
         const std::optional<PeriodeProgressive> x = periode_progressive(ep, p, ep_groups[p], depart[p]);
         const std::optional<Date> fin = x ? fin_de_la_fraction(*x, death[p]) : std::nullopt;
-        if (!fin) {
+        // Le rejeu connaît déjà les fins d'emploi des années suivantes.
+        if (!fin || *fin > first_day_of(t + std::chrono::years{1})) {
             continue;
         }
+        closes.push_back({r, v.read<pensions::MonthlyAmount>()[r]});
         v.write<pensions::End>()[r] = fin;
         v.write<pensions::MonthlyAmount>()[r] = Cents{0};
         v.write<pensions::BaseAmount>()[r] = Cents{0};
         v.write<pensions::BaseAmountTauxPlein>()[r] = Cents{0};
         v.write<pensions::MontantEntier>()[r] = Cents{0};
     }
+    return closes;
 }
 
 /// Nouvelles pensions qui prennent effet en t (4). Celles de l'année, et celles que la réversion
@@ -663,6 +711,7 @@ void nouvelles_pensions(V v, const ContexteRg& ctx, Year t, const EpisodeColumns
     for (std::size_t i = 0; i < datees.size(); ++i) {
         ajouter_pension_agirc_arrco(v, datees[i].person, PensionKind::NouvellePension, effets_aa[i], datees[i].pension,
                                     aa[i]);
+        propres.ajouter_nouvelle_agirc_arrco(datees[i].person, {effets_aa[i], aa[i].total});
     }
 }
 
@@ -1262,7 +1311,7 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
             }
         }
     }
-    clore_progressives(v, progressives, ep, ep_groups);
+    const std::vector<FractionClose> closes = clore_progressives(v, t, progressives, ep, ep_groups);
     if (!departs.empty()) {
         std::erase_if(departs, carriere_incomplete);
         // Pension complète après une retraite progressive : son plancher, qui ne sert plus ensuite.
@@ -1289,9 +1338,10 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
     ajouter_rafp(v, t, rafp);
 
     // 3. Cumul : ce que retiennent les pensions de t des retraités qui travaillent.
-    PensionsPropresRg propres = pensions_propres(v, n);
+    PensionsPropresRg propres = pensions_propres(v, t, n, closes);
     const std::vector<CumulIntegral> integral =
         reduction_du_cumul(v, ctx, t, en_emploi, ep, ep_groups, faits, propres);
+    ajouter_suspensions(v, t, propres);
 
     // 4. Cumul intégral : droits de t, à part, puis nouvelles pensions. Elles suivent 3, qui date le
     // cumul intégral, et ne sont donc jamais réduites ; elles précèdent leur réversion.

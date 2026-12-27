@@ -37,8 +37,8 @@
 //      calculée avant les pensions ci-dessus, et sa ligne ajoutée après elles ;
 //   3. cumul d'un emploi et d'une retraite (cumul.hpp) : une ligne ReductionsCumul par retraité
 //      qui a travaillé en t après son départ et dont une pension de base a pris effet. Elle suit
-//      2, dont elle lit les pensions de t, et précède 4 : les ressources de la réversion et de
-//      l'ASPA dépendent des pensions réellement servies. Elle n'y entre pas encore (tâche 10) ;
+//      2, dont elle lit les pensions de t, et précède 5 : une pension suspendue n'est pas une
+//      ressource de la réversion. Une réduction ne change aucune ressource (L. 161-22 CSS) ;
 //   4. cumul intégral (nouvelle_pension.hpp), dont 3 donne la date : droits de l'emploi de t, une
 //      ligne DroitsCumul par personne, puis nouvelles pensions qui prennent effet en t, une ligne
 //      Pensions de type NouvellePension au régime général et une à l'Agirc-Arrco. Rien d'autre ne
@@ -91,7 +91,8 @@ struct LegislationRg {
                                 droits_reversion::Person, droits_reversion::Origin, droits_reversion::Regime,
                                 droits_reversion::Kind, droits_cumul::Person, droits_cumul::Year, droits_cumul::Debut,
                                 droits_cumul::SalairePorteAuCompte, droits_cumul::TrimestresCotises,
-                                droits_cumul::Jours, droits_cumul::Points,
+                                droits_cumul::Jours, droits_cumul::Points, reductions_cumul::Person,
+                                reductions_cumul::Year, reductions_cumul::MoisSuspendus,
                                 droits_agirc_arrco::Person, droits_agirc_arrco::Year, droits_agirc_arrco::PointsTranche1,
                                 droits_agirc_arrco::PointsTranche2, droits_fp::Person, droits_fp::Year,
                                 droits_fp::Traitement, droits_fp::JoursSedentaires, droits_fp::JoursActifs,

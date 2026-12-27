@@ -313,6 +313,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   - au rejeu, aucune réversion ne s'ouvre avant le 1er janvier 2014 (`kPremiereReversion`). Un droit né plus tôt s'ouvre ce jour-là, avec les règles en vigueur et la pension du défunt revalorisée jusque-là. Les règles d'avant le 1er juillet 2004 (deux ans de mariage, cumul limité) ne sont pas reconstituées. Les réversions de la fonction publique et de la RAFP ont le même plancher : les ayants droit et la vie en couple sont alors appréciés au 1er janvier 2014, et non au décès ;
   - les pensions comptées dans les ressources des 3 ou 12 mois précédents le sont au montant de l'année du calcul, y compris pour les mois de l'année précédente. Au réexamen du 1er janvier, « l'année du calcul » est celle qui se termine : ni les pensions, ni les réversions publiques n'ont encore leur revalorisation de ce jour ;
   - la majoration de 10 % des pensions de base du bénéficiaire est retirée des ressources par min(pension servie, pension de base + surcote + complément du minimum). Quand le maximum de la pension s'applique, une part de la majoration peut y rester ;
+  - **retraite progressive** : la fraction servie compte (circulaire CNAV n° 2018-31, § 7.1), et la pension complète qui la remplace compte pour toute la période dès le mois suivant (R. 815-42, al. 2 CSS). La majoration pour enfants d'une pension de base y reste, car la fraction n'en garde pas le détail. Une demande faite le jour même où la fraction de l'année précédente s'éteint retient déjà la pension complète ;
   - les réversions que perçoit le partenaire du bénéficiaire ne comptent pas dans les ressources du ménage. Celles de la fonction publique et de la RAFP sont de toute façon suspendues par la vie en couple (EAD-053) ;
   - quand la situation familiale change pendant la période, la circulaire n° 2005-17, § 146, ne retient que les ressources postérieures au changement et les ramène à trois ou douze mois. Le modèle prend les ressources de toute la période, avec le ménage du jour du calcul ;
   - une union qui commence le jour même du calcul ne compte pas encore.
@@ -422,7 +423,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Référence** : CSS, art. L. 815-1 à L. 815-13, L. 816-2, R. 815-1, R. 815-22 à R. 815-29, R. 815-33, R. 815-42, D. 815-1 et D. 815-2 ([sources-J3.md](sources-J3.md), § 4).
 - **Traitement** : simplification documentée.
 - **Description** :
-  - **pensions** (J4, tâche 10) : toutes les mensualités dues au 1er janvier comptent, tous régimes, réversions et majorations comprises. Une réversion suspendue ou éteinte compte pour zéro, un capital de la RAFP n'est pas une ressource ;
+  - **pensions** (J4, tâche 10) : toutes les mensualités dues au 1er janvier comptent, tous régimes, réversions, secondes pensions, fractions de retraite progressive et majorations comprises, avant la réduction d'un cumul (R. 815-22 ; L. 161-22). Une pension publique suspendue en décembre pendant un cumul compte pour zéro (R. 815-42, al. 2). Une réversion suspendue ou éteinte compte pour zéro, un capital de la RAFP n'est pas une ressource ;
   - **patrimoine** : le droit ajoute aux ressources 3 % de la valeur des biens, hors résidence principale. Le modèle n'a pas de patrimoine. Un capital de la RAFP placé en ferait partie ;
   - **résidence** : la condition de résidence stable en France, au moins neuf mois par an, est supposée remplie par tous ;
   - **ouverture avant 65 ans** : le droit l'admet dès l'âge légal pour les inaptes au travail et assimilés. Le modèle ne connaît pas l'inaptitude : 65 ans pour tous ;
@@ -437,7 +438,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   - **arrondi** : le montant mensuel est tronqué au centime, une seule fois, après le partage entre deux allocataires.
 - **Justification** : le modèle ne connaît ni patrimoine, ni inaptitude, ni comportement de demande ; son bilan des revenus est annuel.
 - **Biais attendu** : allocataires et masse de l'ASPA **surestimés**, surtout par l'absence de non-recours et de patrimoine. Allocation sous-estimée pour les inaptes de moins de 65 ans. Après une baisse récente de revenus, droit ouvert trop tard ; ouverture à 65 ans et révisions retardées de six mois en moyenne, dans les deux sens. Un chômeur indemnisé peut recevoir l'ASPA à tort. Sans personnes sans carrière, une partie des allocataires réels manque.
-- **Tests** : `legislation/commun/tests/test_aspa.catala_fr` (onze cas types) ; `tests/legislation/test_aspa.cpp` (mêmes cas dans les deux backends, leviers, erreurs, balayage du plafond, barème projeté, tri natif) ; `tests/legislation/test_aspa_simulation.cpp` (foyers examinés, allocation qui cesse et reprend, veuvage, décès, échec, réforme, audit) ; `tests/engine/test_simulate_full.cpp` (situations présentes sur 10⁴ personnes) ; `tests/legislation/test_ressources_reversion.cpp` (veuve polypensionnée, réversion suspendue et capitaux écartés).
+- **Tests** : `legislation/commun/tests/test_aspa.catala_fr` (onze cas types) ; `tests/legislation/test_aspa.cpp` (mêmes cas dans les deux backends, leviers, erreurs, balayage du plafond, barème projeté, tri natif) ; `tests/legislation/test_aspa_simulation.cpp` (foyers examinés, allocation qui cesse et reprend, veuvage, décès, échec, réforme, audit) ; `tests/engine/test_simulate_full.cpp` (situations présentes sur 10⁴ personnes) ; `tests/legislation/test_ressources_reversion.cpp` (veuve polypensionnée, réversion ou pension suspendue et capitaux écartés, seconde pension, fraction).
 - **Depuis** : J3, tâche 9 ; appelée par la simulation depuis la tâche 10 ; ressources vérifiées à la tâche 10 de J4.
 
 ### EAD-036 — Fonction publique : versant imputé, sans mobilité
@@ -769,11 +770,11 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   - **employeur** : la population n'en a pas. La rupture du lien de travail et le délai de six mois chez le dernier employeur (L. 161-22, al. 2 ancien) sont ignorés ;
   - **mois** : le salaire d'un emploi est réparti selon les jours calendaires. Un revenu compte dans le mois où il est gagné ;
   - **suspension** : elle cesse le mois qui suit la fin de l'emploi. Une fin d'emploi le premier jour d'un mois vaut une fin la veille.
-  - **ressources** : jusqu'à la tâche 10 de J4 bis, celles de la réversion et de l'ASPA comptent une pension suspendue comme servie, alors qu'elle n'est pas due ([sources-J4bis.md](sources-J4bis.md), § 6 g).
+  - **ressources** de la réversion et de l'ASPA : la pension compte avant réduction. Suspendue, elle compte pour zéro, comme tout avantage dont le montant change (R. 815-42, al. 2 ; [sources-J4bis.md](sources-J4bis.md), § 6 g) : c'est le dernier mois de la période qui décide pour toute la période.
 - **Justification** : le modèle est annuel, et ses retraités n'ont que des emplois privés (EAD-058).
 - **Biais attendu** : réductions servies un an trop tôt, sans étalement ; total sur la vie proche. Au-dessus de quatre plafonds, revenu comparé au plafond un peu sous-estimé, pour très peu de retraités.
-- **Tests** : `tests/legislation/test_cumul.cpp` ; `test_cumul.catala_fr`, décès et suspension ; `tests/legislation/test_cumul_simulation.cpp` (revenus mensuels, jamais plus que les pensions propres de l'année).
-- **Depuis** : J4 bis, tâche 6.
+- **Tests** : `tests/legislation/test_cumul.cpp` ; `test_cumul.catala_fr`, décès et suspension ; `tests/legislation/test_cumul_simulation.cpp` (revenus mensuels, jamais plus que les pensions propres de l'année) ; `tests/legislation/test_ressources_reversion.cpp` (ressources : cas D1, suspension).
+- **Depuis** : J4 bis, tâche 6 ; ressources à la tâche 10.
 
 ### EAD-061 — Cumul avant 2027 : plafonds et date du cumul intégral
 
@@ -814,12 +815,12 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   - **premier emploi** : deux emplois qui se suivent sans un jour d'arrêt n'en font qu'un. Un emploi trop court pour valider un trimestre compte quand même comme le premier : il ne donne aucune pension du régime général, et le suivant n'ouvre plus aucun droit ;
   - **petits montants** : servis chaque mois, au lieu d'un versement unique (EAD-032) ;
   - **décès avant l'effet** : la pension est liquidée fictivement au premier jour du mois qui suit le décès, pour la seule réversion ; aucun droit à réversion avant les dates d'ouverture ci-dessus. Aucun texte ne règle ce cas (§ 6 h) ;
-  - **ressources** : la seconde pension d'un conjoint survivant n'entre pas dans ses ressources de réversion au régime général ; l'ASPA la compte. À reprendre à la tâche 10 ;
+  - **ressources** de la réversion et de l'ASPA : la seconde pension compte comme la première (R. 815-22, R. 353-1), sans rouvrir la révision (R. 353-1-1, a). La seconde réversion Agirc-Arrco compte pour l'ASPA, pas pour la réversion du régime général (R. 353-1, 2°) ;
   - **sorties** : dans `aggregates` et `paired/`, elle s'ajoute aux montants de son régime et aux totaux, pas aux effectifs (pensions ouvertes et en service, polypensionnés). Sa réversion, de même.
 - **Justification** : ni le comportement de demande ni les effectifs de secondes pensions ne sont publiés à ce jour ; un choix demanderait un modèle de décision (EAD-058).
 - **Biais attendu** : secondes pensions trop nombreuses, trop précoces et trop petites. Sans effet sur la première pension ni sur sa réversion.
-- **Tests** : `tests/legislation/test_nouvelle_pension_simulation.cpp` (S1 et S3 des épisodes aux pensions, emplois successifs, cumul intégral en cours d'emploi, décès, remariage, audit) ; `tests/app/test_compare.cpp` (sommes et effectifs).
-- **Depuis** : J4 bis, tâche 7.
+- **Tests** : `tests/legislation/test_nouvelle_pension_simulation.cpp` (S1 et S3 des épisodes aux pensions, emplois successifs, cumul intégral en cours d'emploi, décès, remariage, audit) ; `tests/app/test_compare.cpp` (sommes et effectifs) ; `tests/legislation/test_ressources_reversion.cpp` (ressources).
+- **Depuis** : J4 bis, tâche 7 ; ressources à la tâche 10.
 
 ### EAD-064 — Retraite progressive : conditions communes et liquidation provisoire
 

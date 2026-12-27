@@ -362,6 +362,42 @@ std::vector<ProgressiveRecalculee> liquider_periodes(const Population& pop, cons
     return resultat;
 }
 
+/// Montants entiers et plancher de l'année t, à partir de ceux de t - 1.
+void revaloriser_progressive(const ContexteRg& ctx, Year t, ProgressiveRecalculee& x, std::vector<unsigned char>& failed,
+                             std::vector<AuditFinding>& out) {
+    const PersonId p = x.periode.person;
+    PensionsLiquidees& m = x.pensions;
+    LotServiceRg annuites;
+    annuites.ajouter(p, montant_seul(x.plancher), x.periode.effet);
+    annuites.ajouter(p, montant_seul(m.rg.total), x.periode.effet);
+    annuites.ajouter(p, montant_seul(m.publique ? m.publique->montants.total : Cents{0}), x.periode.effet);
+    record(annuites.executer(ctx, t), annuites, t, failed, out);
+    x.plancher = annuites.montants(0).total;
+    m.rg.total = annuites.montants(1).total;
+    if (m.publique) {
+        m.publique->montants.total = annuites.montants(2).total;
+    }
+    if (m.agirc_arrco) {
+        LotServiceAgircArrco points;
+        points.ajouter(p, m.agirc_arrco->pension);
+        record(points.executer(ctx, t), points, t, failed, out);
+        m.agirc_arrco->montants = points.montants(0);
+    }
+}
+
+/// Fraction servie dans chaque régime, aux montants entiers de `x`.
+FractionsServies fractions_servies(const ContexteRg& ctx, Year t, const ProgressiveRecalculee& x,
+                                   std::vector<unsigned char>& failed, std::vector<AuditFinding>& out) {
+    const PersonId p = x.periode.person;
+    const PensionsLiquidees& m = x.pensions;
+    LotFractionProgressive lot;
+    lot.ajouter(p, m.publique ? m.publique->montants.total : Cents{0}, x.periode.quotite);
+    lot.ajouter(p, m.rg.total, x.periode.quotite);
+    lot.ajouter(p, m.agirc_arrco ? m.agirc_arrco->montants.total : Cents{0}, x.periode.quotite);
+    record(lot.executer(ctx), lot, t, failed, out);
+    return {.publique = lot.servi(0), .rg = lot.servi(1), .agirc_arrco = lot.servi(2)};
+}
+
 /// Plancher de chaque pension complète du régime général qui suit une retraite progressive, mené à
 /// l'année de son effet.
 void planchers_progressifs(const Population& pop, const ContexteRg& ctx, const FaitsDroitsPropres& faits,
@@ -430,41 +466,19 @@ void audit_progressives(const Population& pop, const ContexteRg& ctx, AuditScope
     std::vector<ProgressiveRecalculee> recalculees = liquider_periodes(pop, ctx, faits, periodes, out);
 
     // Montants de la dernière année servie : l'entier, puis la fraction.
-    LotServiceRg annuites;
-    LotServiceAgircArrco points;
-    LotFractionProgressive fractions;
     std::vector<unsigned char> failed(pop.size<Persons>(), 0);
     for (ProgressiveRecalculee& x : recalculees) {
         const PersonId p = x.periode.person;
         const std::optional<Date> f = fin_de_la_fraction(x.periode, death[p]);
         PensionsLiquidees& m = x.pensions;
         for (Year t = year_of(x.periode.effet) + years{1}; t <= fin && vivant_le(death[p], first_day_of(t)); t += years{1}) {
-            annuites.clear();
-            annuites.ajouter(p, montant_seul(x.plancher), x.periode.effet);
-            annuites.ajouter(p, montant_seul(m.rg.total), x.periode.effet);
-            annuites.ajouter(p, montant_seul(m.publique ? m.publique->montants.total : Cents{0}), x.periode.effet);
-            record(annuites.executer(ctx, t), annuites, t, failed, out);
-            x.plancher = annuites.montants(0).total;
-            m.rg.total = annuites.montants(1).total;
-            if (m.publique) {
-                m.publique->montants.total = annuites.montants(2).total;
-            }
-            if (m.agirc_arrco) {
-                points.clear();
-                points.ajouter(p, m.agirc_arrco->pension);
-                record(points.executer(ctx, t), points, t, failed, out);
-                m.agirc_arrco->montants = points.montants(0);
-            }
+            revaloriser_progressive(ctx, t, x, failed, out);
         }
         if (effet_rg[p.value()]) {
             x.plancher = Cents{0};  // la pension complète l'a lu, il ne sert plus
         }
         const FractionsServies a_l_effet = *m.servies;
-        fractions.clear();
-        fractions.ajouter(p, m.publique ? m.publique->montants.total : Cents{0}, x.periode.quotite);
-        fractions.ajouter(p, m.rg.total, x.periode.quotite);
-        fractions.ajouter(p, m.agirc_arrco ? m.agirc_arrco->montants.total : Cents{0}, x.periode.quotite);
-        record(fractions.executer(ctx), fractions, fin, failed, out);
+        const FractionsServies derniere = fractions_servies(ctx, fin, x, failed, out);
 
         struct Attendue {
             bool due;
@@ -478,14 +492,14 @@ void audit_progressives(const Population& pop, const ContexteRg& ctx, AuditScope
             const PensionAgircArrco sans{CentiPoints{0}, Taux{0}, CentiPoints{0}};
             switch (r) {
                 case Regime::Rg:
-                    return {m.effet_rg.has_value(), m.rg.total, a_l_effet.rg, fractions.servi(1), x.plancher, sans};
+                    return {m.effet_rg.has_value(), m.rg.total, a_l_effet.rg, derniere.rg, x.plancher, sans};
                 case Regime::AgircArrco:
                     return {m.agirc_arrco.has_value(), m.agirc_arrco ? m.agirc_arrco->montants.total : Cents{0},
-                            a_l_effet.agirc_arrco, fractions.servi(2), Cents{0}, m.agirc_arrco ? m.agirc_arrco->pension : sans};
+                            a_l_effet.agirc_arrco, derniere.agirc_arrco, Cents{0}, m.agirc_arrco ? m.agirc_arrco->pension : sans};
                 case Regime::Sre:
                 case Regime::Cnracl:
                     return {m.publique && m.publique->regime == r, m.publique ? m.publique->montants.total : Cents{0},
-                            a_l_effet.publique, fractions.servi(0), Cents{0}, sans};
+                            a_l_effet.publique, derniere.publique, Cents{0}, sans};
                 case Regime::Rafp: break;
             }
             return {false, Cents{0}, Cents{0}, Cents{0}, Cents{0}, sans};
@@ -771,6 +785,83 @@ private:
     std::vector<Cents> rentes_;  ///< nulles pour un capital
 };
 
+/// Fractions de retraite progressive de quelques personnes, recalculées année par année.
+class FractionsRecalculees {
+public:
+    FractionsRecalculees(const Population& pop, const ContexteRg& ctx, const FaitsDroitsPropres& faits,
+                         std::span<const unsigned char> personnes, std::vector<AuditFinding>& out)
+        : death_{pop.get<persons::DeathDate>()}, failed_(personnes.size(), 0) {
+        std::vector<PeriodeProgressive> periodes;
+        for (const PersonId p : pop.table<Persons>().row_ids()) {
+            if (personnes[p.value()] == 0) {
+                continue;
+            }
+            const std::optional<PeriodeProgressive> x =
+                periode_progressive(faits.publics.ep, p, faits.publics.episodes_de[p], faits.publics.depart[p]);
+            if (x && x->effet < first_day_of(pop.first_unsimulated_year())) {
+                periodes.push_back(*x);
+            }
+        }
+        recalculees_ = liquider_periodes(pop, ctx, faits, periodes, out);
+    }
+
+    /// Ajoute celles que les ressources de l'année t lisent. `t` avance d'un an à chaque appel, à
+    /// partir d'une année quelconque.
+    void verser(const ContexteRg& ctx, Year t, PensionsPropresRg& propres, std::vector<AuditFinding>& out) {
+        for (ProgressiveRecalculee& x : recalculees_) {
+            const PersonId p = x.periode.person;
+            Year& annee = annees_.try_emplace(p, year_of(x.periode.effet)).first->second;
+            if (annee > t) {
+                continue;
+            }
+            const std::optional<Date> fin = fin_de_la_fraction(x.periode, death_[p]);
+            for (; annee < t && (!fin || annee < year_of(*fin)); annee += std::chrono::years{1}) {
+                revaloriser_progressive(ctx, annee + std::chrono::years{1}, x, failed_, out);
+            }
+            // Avant l'année où l'emploi finit, rien ne le dit encore.
+            const std::optional<Date> connue = fin && *fin < first_day_of(t + std::chrono::years{1}) ? fin : std::nullopt;
+            Cents servie{0};
+            if (!connue || *connue > first_day_of(t)) {
+                const FractionsServies f = fractions_servies(ctx, t, x, failed_, out);
+                servie = f.publique + f.rg + f.agirc_arrco;
+            }
+            propres.ajouter_fraction(p, {x.periode.effet, connue, servie});
+        }
+    }
+
+private:
+    ColumnView<const std::optional<Date>, PersonId> death_;
+    std::vector<ProgressiveRecalculee> recalculees_;
+    std::map<PersonId, Year> annees_;  ///< de leurs montants
+    std::vector<unsigned char> failed_;
+};
+
+/// Mois de suspension lus dans les lignes de ReductionsCumul, que audit_cumul contrôle à part.
+class SuspensionsLues {
+public:
+    explicit SuspensionsLues(const Population& pop) {
+        for (const ReductionCumulId r : pop.table<ReductionsCumul>().row_ids()) {
+            if (const MoisCivils mois = pop.get<reductions_cumul::MoisSuspendus>()[r]; !mois.vide()) {
+                mois_[{pop.get<reductions_cumul::Year>()[r], pop.get<reductions_cumul::Person>()[r]}] = mois;
+            }
+        }
+    }
+    [[nodiscard]] MoisCivils en(Year t, PersonId p) const {
+        const auto it = mois_.find({t, p});
+        return it != mois_.end() ? it->second : MoisCivils{};
+    }
+    void verser(Year t, PensionsPropresRg& propres) const {
+        const Year avant = t - std::chrono::years{1};
+        for (auto it = mois_.lower_bound({avant, PersonId{0}}); it != mois_.end() && it->first.first <= t; ++it) {
+            const PersonId p = it->first.second;
+            propres.suspendre(p, en(t, p), en(avant, p).contient(std::chrono::December));
+        }
+    }
+
+private:
+    std::map<std::pair<Year, PersonId>, MoisCivils> mois_;
+};
+
 [[nodiscard]] DroitsCumulColumns colonnes_cumul(const Population& pop) {
     return {pop.get<droits_cumul::Year>(), pop.get<droits_cumul::SalairePorteAuCompte>(),
             pop.get<droits_cumul::TrimestresCotises>(), pop.get<droits_cumul::Jours>(),
@@ -865,12 +956,26 @@ public:
     }
 
     /// Ajoute celles que la réversion de l'année t lit, à leurs montants de t.
-    void verser(Year t, PensionsPropresRg& propres) const {
+    [[nodiscard]] BatchResult verser(const ContexteRg& ctx, Year t, PensionsPropresRg& propres) const {
         for (const Rg& x : rg_) {
             if (x.deces ? year_of(*x.deces) == t : year_of(x.effet) <= t) {
                 propres.ajouter_nouvelle(x.person, {x.effet, x.montants.total});
             }
         }
+        std::vector<PensionDatee> datees;
+        std::vector<Date> effets;
+        for (const AgircArrco& x : agirc_arrco_) {
+            if (year_of(x.effet) <= t) {
+                datees.push_back({x.person, t, nouvelle_pension_agirc_arrco(x.points)});
+                effets.push_back(x.effet);
+            }
+        }
+        std::vector<MontantsAgircArrco> montants;
+        BatchResult r = montants_agirc_arrco(ctx, datees, montants);
+        for (std::size_t i = 0; r && i < datees.size(); ++i) {
+            propres.ajouter_nouvelle_agirc_arrco(datees[i].person, {effets[i], montants[i].total});
+        }
+        return r;
     }
 
     /// Revalorisation au 1er janvier de t des pensions servies.
@@ -1047,6 +1152,8 @@ void audit_reversions(const Population& pop, const ContexteRg& ctx, AuditScope s
         }
         return;
     }
+    FractionsRecalculees fractions{pop, ctx, droits, lies, out};
+    const SuspensionsLues suspensions{pop};
     std::vector<DossierReversion> dossiers;
     for (Year t = std::min(premiere, nouvelles.premiere_annee(propres.premiere_annee(fin))); t < fin; t += years{1}) {
         if (t >= premiere) {
@@ -1055,7 +1162,11 @@ void audit_reversions(const Population& pop, const ContexteRg& ctx, AuditScope s
             }
             const auto rentes = publiques.find(t);  // absente avant la première
             PensionsPropresRg de_t = propres.de(t);
-            nouvelles.verser(t, de_t);
+            if (const BatchResult r = nouvelles.verser(ctx, t, de_t); !r) {
+                return echec(r.error(), t);
+            }
+            fractions.verser(ctx, t, de_t, out);
+            suspensions.verser(t, de_t);
             EchecsReversion e = ouvrir_dossiers(ctx, faits, de_t, t, retenus, dossiers);
             if (e.empty()) {
                 e = avancer_dossiers(ctx, faits, de_t, rentes != publiques.end() ? rentes->second : RentesReversion{},
@@ -1534,6 +1645,9 @@ void audit_allocations(const Population& pop, const ContexteRg& ctx, const Episo
     const auto birth = pop.get<persons::BirthDate>();
     const auto death = pop.get<persons::DeathDate>();
     const auto amount = pop.get<pensions::MonthlyAmount>();
+    const auto regime = pop.get<pensions::Regime>();
+    const auto kind = pop.get<pensions::Kind>();
+    const SuspensionsLues suspensions{pop};
     const auto pensions_de = group_by<pensions::Person>(pop.table<Pensions>(), n);
     const auto unions_de = group_by<unions::PartnerA, unions::PartnerB>(pop.table<Unions>(), n);
     const auto partenaire = [&](PersonId p) {
@@ -1554,8 +1668,12 @@ void audit_allocations(const Population& pop, const ContexteRg& ctx, const Episo
         FoyerAspa f{.person = p, .naissance = birth[p], .naissance_partenaire = {}, .pensions = Cents{0},
                     .revenus_activite = Cents{0}};
         const auto compter = [&](PersonId q) {
+            const bool suspendue =
+                suspensions.en(annee - std::chrono::years{1}, q).contient(std::chrono::December);
             for (const PensionId r : pensions_de[q]) {
-                f.pensions += amount[r];
+                if (!suspendue || !pension_suspendable(regime[r], kind[r])) {
+                    f.pensions += amount[r];
+                }
             }
             f.revenus_activite += revenus_activite_aspa(ctx, ep, ep_groups[q], annee - std::chrono::years{1});
         };
