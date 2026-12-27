@@ -405,13 +405,15 @@ struct Ecarts {
     std::size_t cumulants = 0;     ///< personnes qui ont repris un emploi
     std::size_t effets_tardifs = 0;  ///< dont : effet au régime général postérieur à la reprise
     std::size_t deces_en_emploi = 0;
+    std::size_t apres_progressive = 0;  ///< cumulants qui avaient eu une retraite progressive
     std::size_t aides = 0;         ///< personnes dont la réversion ou l'ASPA change
 };
 
 /// Même simulation avec les risques de `params`, puis sans : mêmes décès, départs, carrières d'avant
 /// le départ, droits et pensions propres. Invariants et audit chaque année. Seules la réversion et
 /// l'ASPA changent, et seulement pour qui travaille après son départ, ou dont un conjoint le fait.
-/// Le salaire d'un emploi repris est celui du dernier emploi d'avant le départ, à la quotité.
+/// Le salaire d'un emploi repris est celui du dernier emploi à temps plein d'avant le départ, à la
+/// quotité : une retraite progressive, au salaire réduit, ne compte pas.
 Ecarts comparer_sans_emploi(EngineParams params, std::uint32_t households, Year last_year) {
     Population avec = replayed_population(kSeed, households, params);
     Population sans = avec;
@@ -456,8 +458,13 @@ Ecarts comparer_sans_emploi(EngineParams params, std::uint32_t households, Year 
             continue;
         }
         const auto emploi = std::find_if(b[i].episodes.rbegin() + 1, b[i].episodes.rend(),
-                                         [](const auto& e) { return is_employment(std::get<2>(e)); });
+                                         [](const auto& e) {
+                                             return is_employment(std::get<2>(e)) && std::get<Quotite>(e) == kTempsPlein;
+                                         });
         REQUIRE(emploi != b[i].episodes.rend());
+        out.apres_progressive += std::ranges::any_of(b[i].episodes, [](const auto& e) {
+            return is_employment(std::get<2>(e)) && std::get<Quotite>(e) != kTempsPlein;
+        }) ? 1U : 0U;
         for (std::size_t j = k + 1; j < a[i].episodes.size(); j += 2) {
             const std::int64_t q = std::get<4>(a[i].episodes[j]).value();
             CHECK(std::get<3>(a[i].episodes[j]) == Cents{(std::get<3>(*emploi).value() * q + 50) / 100});
@@ -508,10 +515,13 @@ TEST_CASE("emploi après le départ : valeurs par défaut, vingt-cinq ans de sim
     params.departure.module = GENERATE(DepartureModule::TauxPlein, DepartureModule::HasardCale);
     const Ecarts e = comparer_sans_emploi(params, slow_test_size(1'500), 2044y);
     INFO("cumulants " << e.cumulants << ", effets tardifs " << e.effets_tardifs << ", décès en emploi "
-                      << e.deces_en_emploi << ", réversions et ASPA changées " << e.aides);
+                      << e.deces_en_emploi << ", après une retraite progressive " << e.apres_progressive << ", réversions et ASPA changées " << e.aides);
     CHECK(e.cumulants > slow_test_size(300));
     CHECK(e.effets_tardifs > 0);
     CHECK(e.deces_en_emploi > 0);
+    if constexpr (!kSanitizedBuild) {
+        CHECK(e.apres_progressive > 0);
+    }
     // 8 et 16 personnes à la taille de référence, donc une ou deux attendues sous sanitizers,
     // où le test précédent (risques forts) couvre ce cas.
     if constexpr (!kSanitizedBuild) {
