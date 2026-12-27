@@ -344,7 +344,7 @@ Le numéro donne l'ordre d'exécution : les tâches 2 à 9 touchent toutes `modu
     - **Écarts** : EAD-064 ajouté ; EAD-007, EAD-015 et EAD-032 revus.
     - **Vérification** : `scripts/check-full.sh` vert : 588 tests en dev, 518 en tsan, 590 en release, 160 tests Clerk (interpréteur et C). Deux premiers passages avaient échoué, chaque fois sur un test nouveau : un temporaire lu après sa destruction (ASan), puis l'étiquette `[omp]` oubliée (fausses courses de TSan avec GCC). Clang 19 : 557 tests rapides en release et 557 en tsan, plus les douze de la retraite progressive en tsan, sans course. Temps `release` : 14,86 s (14,81 à 15,07) ; binaire de la tâche 7, remesuré ensuite : 14,84 s ; garde-fou 20 s. CI non lancée.
 
-- [ ] **9. Retraite progressive : choix, service, départ définitif**
+- [x] **9. Retraite progressive : choix, service, départ définitif**
   - Propension tirée une fois par personne (flux dédié `Progressive = 12`), comme le versant. Effet au premier mois où les conditions sont réunies, si la personne est en emploi et n'a pas de départ prévu. Colonne `persons::PlannedProgressive`, écrite à l'étape f.
   - À l'effet, l'épisode d'emploi est fermé et rouvert avec la quotité et le salaire réduit ; les droits continuent de s'acquérir.
   - Fin de l'emploi : fraction supprimée, sans nouvelle demande possible. Le droit la suspend seulement : écart à inscrire. Départ : lignes `Progressive` closes, pensions définitives avec plancher. Décès : réversion comme pour un actif.
@@ -359,16 +359,71 @@ Le numéro donne l'ordre d'exécution : les tâches 2 à 9 touchent toutes `modu
     - *pension complète* : liquidation ordinaire de tous les droits, Agirc-Arrco compris, sans coefficient gardé ; RAFP à ce moment seulement. Les anciennes règles du cumul restent celles de qui a commencé avant 2027 (sources, § 6 o) ;
     - *invariants* : `validate` accepte une ligne `Progressive`, mais signale sa date de fin, son minimum et ses trimestres manquants. À définir : une seule période, jamais en même temps qu'un `DroitPropre`, mêmes dates dans tous les régimes ;
     - *surcotisation* d'un salarié à temps partiel (L. 241-3-1) : pas de modèle, écart à inscrire.
+  - **Compte rendu** (26/12/2026) :
+    - **Choix** : disposition et quotité sont deux tirages par personne (flux `Progressive = 12`), refaits à l'identique par le départ et par `Transitions`, sans colonne. `persons::PlannedProgressive` est écrite à l'étape f, après les départs : au premier mois de l'année suivante où chacun des régimes de base l'accorde, si la personne occupe un emploi à temps plein, n'a pas de départ planifié cette année-là et n'a jamais eu de retraite progressive. Effets à partir de 2026.
+    - **Emploi** : `Transitions` coupe l'épisode à la date d'effet et le rouvre avec la quotité et le salaire réduit. Une transition ou un décès d'ici là annule la planification. L'emploi garde son ancienneté.
+    - **Droits** : `DroitsFp` a deux colonnes de plus, `TraitementTempsPlein` (L. 15) et `JoursLiquidables` (R. 26). La liquidation provisoire part de lignes arrêtées à l'effet, refaites pour elle seule : fin du trimestre civil précédent au régime général, veille de l'effet pour les points et les services.
+    - **Service** : une ligne `Progressive` par régime ; `MontantEntier` est revalorisé, puis la fraction s'y applique. Fin au premier du mois qui suit l'emploi. `Plancher` est revalorisé jusqu'à la pension complète du régime général, même après la fin de l'emploi, puis remis à zéro.
+    - **Décès** : la réversion est celle d'un actif. Le test compare avec une carrière jumelle au même salaire réduit, sans retraite progressive.
+    - **Règles du cumul** : la première entrée en jouissance est l'effet de la retraite progressive (sources, § 6 o). Règle Catala, double natif et cas Clerk A1 ter.
+    - **P et O** restent vraies : voir `departure.hpp`. Le salaire réduit peut faire perdre des trimestres, mais leur nombre ne baisse jamais quand la date avance, à quotité constante dans l'année ; la quotité n'entre ni dans les conditions de deux et de dix-sept ans, ni dans la durée d'assurance. `test_progressive.cpp` refait les deux balayages naïfs des douze mois avec des candidats à mi-temps, et celui de la retraite progressive.
+    - **Preuve, propension nulle** : 10⁵ personnes, 2020-2070, deux modules, contre le binaire de la tâche 8. Les 15 fichiers ont les mêmes lignes et les 203 colonnes communes sont identiques ; `montant_entier`, `plancher` et `planned_progressive` sont vides.
+    - **Preuve, valeurs par défaut** : contre la propension nulle, mêmes populations. Hors des personnes en retraite progressive, épisodes, droits, dates de départ et pensions propres sont identiques. Seules changent les réversions de 113 conjoints (112 avec `HasardCale`) et les pensions qui en dépendent, l'ASPA de 6 (11), et l'effet planifié pour 2071 de 10 personnes.
+    - **Valeurs par défaut**, arbitraires (EAD-065) : propension de 2 % pour les hommes et de 3,5 % pour les femmes, quotité uniforme de 40 à 80 %. Au 31 décembre, ramené à 68,4 millions d'habitants :
+
+      | | DREES, fin 2024 | `TauxPlein`, 2026 | `TauxPlein`, 2030-2070 | `HasardCale`, 2030-2070 |
+      | :- | -: | -: | -: | -: |
+      | Personnes | 42 440 | 39 123 | 44 025 | 42 974 |
+      | Part de femmes | 68 % | 56,2 % | 69,6 % | 70,5 % |
+      | Âge moyen | 62,3 ans | 62,5 ans | 63,1 ans | 62,9 ans |
+
+      L'effectif repose sur 48 personnes simulées à la fois. L'âge n'est pas réglé.
+    - **Effets**, `TauxPlein` : 849 personnes, à 61,5 ans et pour 2,6 ans en moyenne ; 274 perdent l'emploi avant le départ. 733 partent à la même date, 53 plus tard, une plus tôt (un départ pour carrière longue annulé dans le seul scénario de référence, EAD-056). À date égale, pension complète plus faible de 2,6 % en moyenne, de 16 % au plus. Masse des pensions propres : + 0,04 %.
+    - **Comparaison appariée**, deux conséquences corrigées ou documentées. Une fraction publique qui commence dans le champ d'une réforme rend la personne concernée, même sans pension complète avant la fin de l'horizon. Un départ reculé d'une année civile peut laisser place à une retraite progressive l'année du départ de référence : divergence `other`, 9 cas sur 9 686 quand chacun y est disposé (nouveau test lent).
+    - **Générateur de populations** : il ne tirait presque jamais de retraite progressive. Corrigé ; six mutateurs en étaient dépendants.
+    - **Golden** régénéré cinq fois. Quatre fois sans aucune valeur changée : colonnes nouvelles de `droits_fp`, de `persons` et de `pensions`, clés du scénario, valeurs par défaut (seul `scenario-defaut.toml` change). Puis `run-reference` avec une propension d'une sur deux. Huit personnes y prennent une retraite progressive. Vérifié par programme : aucune ligne d'une autre personne ne change, sauf l'effet planifié de deux d'entre elles.
+    - **Trajectoire relue à la main** : personne 242 de `tests/golden/run-reference`, un homme né le 2/11/1963, salarié du privé jusqu'en 2011, puis fonctionnaire de l'État. Montants mensuels en euros courants, recalculés des textes et des barèmes, sans le modèle : **tous égaux au centime**.
+      - *Au 1/1/2026*, 62 ans. Durée : 96 trimestres au régime général et 56 dans la fonction publique, soit 152 (150 exigés). Il en manque 18 sur 170, taux × 0,775. Quotité tirée : 66 %, donc une fraction de 34 %. Salaire : 28 488,15 € à temps complet, 18 802,18 € ensuite (euros de 2020).
+      - *Régime général* : 21 années retenues, moyenne 34 966,23 € × 1,152 = 40 281,09 €. × 50 % × 0,775 × 96/170 / 12 = **734,54 €** ; servi 249,74 €.
+      - *SRE* : 5 382 jours, soit 59 trimestres. 25 017,38 € × 75 % × 59/170 × 0,775 / 12 = **420,56 €** ; servi 142,99 €.
+      - *Agirc-Arrco* : 8 379,23 points × 1,4315 € × 0,805 / 12 = **804,66 €** ; servi 273,58 €. Coefficient : 12 trimestres à 1 % et 6 à 1,25 %. Pas de RAFP.
+      - *Service*, au 1er janvier, montant entier puis servi :
+
+        | | 2027 | 2028 | 2029 | 2030 |
+        | :- | -: | -: | -: | -: |
+        | Revalorisation | 1,019 | 1,016 | 1,018 | 1,018 |
+        | Régime général | 748,50 → 254,49 | 760,48 → 258,56 | 774,17 → 263,22 | 788,11 → 267,96 |
+        | SRE | 428,55 → 145,71 | 435,41 → 148,04 | 443,25 → 150,71 | 451,23 → 153,42 |
+        | Valeur du point | 1,4587 | 1,4755 | 1,4947 | 1,5142 |
+        | Agirc-Arrco | 819,95 → 278,78 | 829,39 → 281,99 | 840,18 → 285,66 | 851,14 → 289,39 |
+
+      - *Droits acquis* : quatre trimestres par an, entiers. En 2026, traitement perçu 16 942,96 €, au temps complet 25 671,16 € ; 365 jours comptent pour 240,9.
+      - *Départ le 1/6/2030*, premier mois où la durée atteint 170 : 152 + 16 + 2 (151 jours en 2030). Fractions closes ce jour-là.
+      - *Régime général* : même moyenne × 1,235, 50 %, 96/170, soit **1 016,08 €**. Le plancher, 788,11 €, est sans effet.
+      - *SRE* : 6 445,92 jours liquidables, 71 trimestres. Traitement annuel au temps complet 28 252,74 € ; 75 % × 71/170, soit 737,48 €. Minimum garanti : 1 464,53 € × 64,375 % = **942,79 €**, versé à sa place.
+      - *Agirc-Arrco* : sans minoration, **1 057,32 €**. *RAFP* : 5 997,33 points × 0,06078 € × 1,20 / 12 = **36,45 €**.
+    - **Défauts volontaires** : 69, tous retirés, 65 dans le C++ et 4 dans la règle Catala du cumul. 67 sont détectés, dont trois seulement après l'ajout de tests : retraite progressive au 1er janvier d'un emploi commencé ce jour-là, ligne du régime général d'un agent public qui n'y a jamais été affilié, ligne manquante à l'audit. Les deux autres ne changent aucun résultat : à la planification, n'exiger l'accord que d'un seul des deux régimes de base. Ils appliquent les mêmes conditions à la même durée ; l'exigence reste, par prudence.
+    - **Écarts** : EAD-065 ajouté ; EAD-007, EAD-058 et EAD-064 revus.
+    - **Vérification** : `scripts/check-full.sh` vert : 609 tests en dev, 533 en tsan, 611 en release, 161 tests Clerk (interpréteur et C). Deux premiers passages avaient échoué, chacun sur un test lent : des seuils d'effectifs écrits pour la population de release, alors que les sanitizers en simulent dix fois moins ; puis un test de la tâche 5 qui attendait, pour un emploi repris, le salaire réduit de la retraite progressive, et non celui du temps complet. Les deux tests sont corrigés, le code n'a pas changé. Un test de la tâche 8, qui ajoute des fractions à la main, fixe désormais une propension nulle. Clang 19 : 576 tests rapides en release et 576 en tsan, sans course. Temps `release` : 15,64 s en médiane (15,61 à 15,70) ; binaire de la tâche 8, remesuré juste avant : 15,10 s (14,86 à 15,32) ; garde-fou 20 s. CI non lancée.
 
 - [ ] **10. Ressources et sorties**
   - Ressources de la réversion du régime général (`reversion_rg.cpp`) et de l'ASPA (`module_aspa.cpp`) : salaire des retraités, réductions, nouvelles pensions, selon la tâche 1.
   - Reste de J4 (EAD-024) : calculer la réversion Agirc-Arrco avant celle du régime général, pour la majoration de 11,1 %. La réversion publique ouverte le même jour n'est traitée que si la circulaire est accessible.
   - Agrégats annuels : cumulants, réductions, retraites progressives, secondes pensions, départs pour carrière longue. Panel et `docs/scenarios.md`.
   - **À savoir** (tâche 8) : une retraite progressive compte dans les masses des agrégats, pas dans les effectifs ; l'ASPA la compte déjà, à sa fraction ; la réversion du régime général l'ignore (`pensions_propres`).
+  - **À savoir** (tâche 9) :
+    - *colonnes* : `pensions::MontantEntier` et `pensions::Plancher`, nulles hors des lignes `Progressive`. Après `End`, la fraction, le montant entier et les montants de base sont à zéro ; `AmountAtStart` reste. Le plancher du régime général, lui, court jusqu'à la pension complète de ce régime ;
+    - *période* : `periode_progressive` et `emploi_progressif` donnent l'emploi à temps partiel, sa quotité et sa fin. Ne pas la déduire des seules lignes de pension ;
+    - *agrégats à créer* : ouvertures, retraites progressives en service au 31 décembre, sommes par régime. Aujourd'hui elles sont dans les masses de pensions propres, dans aucun effectif. Pour l'effectif et l'âge, compter comme la DREES : personnes en cours de retraite progressive au 31 décembre (EAD-065) ;
+    - *ressources* : l'ASPA compte la fraction servie tant que la ligne est ouverte. La réversion du régime général l'ignore (`pensions_propres`), mais compte le salaire réduit : les ressources du conjoint sont donc sous-évaluées. À trancher ici ;
+    - *écarts* : EAD-007, EAD-064 et EAD-065.
   - *Fin* : chaque filtre sur `PensionKind` est un `switch` exhaustif ou un test positif ; servi = dû − réduction vérifié dans les agrégats.
 
 - [ ] **11. Contrefactuel apparié**
   - `scenarios/cumul_anciennes_regles.toml` ; `ReformScope` (`paired.hpp`) étendu : concernées = première pension de base dès le 1/1/2027 et emploi après le départ.
+  - **À savoir** (tâche 9) :
+    - la règle de cumul suit la première entrée en jouissance, retraite progressive comprise : une personne dont la retraite progressive commence en 2026 garde les anciennes règles. « Première pension dès le 1/1/2027 » doit donc lire l'effet de la retraite progressive, s'il y en a une ;
+    - une retraite progressive peut naître d'un départ reculé, l'année du départ de référence : divergence `other` (`docs/scenarios.md`). Une fraction publique ouverte dans le champ d'une réforme rend la personne concernée.
   - *Fin* : 16 réplications, audit annuel, code 0 ; aucun épisode ni aucune date de départ changés ; écart nul pour les personnes ni concernées ni liées.
 
 - [ ] **12. Mesures et clôture**
