@@ -17,7 +17,9 @@ Codes, lois et décrets : base LEGI, accès décrit dans [sources-J2.md](sources
 | Direction de la sécurité sociale, « Aléas de carrière et validation de durée d'assurance », Conseil d'orientation des retraites (COR), séance du 18/6/2008, document n° 2 | `https://cor-retraites.fr/sites/default/files/2019-06/doc-945.pdf` | trimestres de l'année de l'effet |
 | LFSS et PLF pour 2027, textes adoptés n° 412 et 413 du 18/12/2026 | site de l'Assemblée nationale | aucune disposition sur les trois dispositifs (§ 8) |
 
-Inaccessibles ce jour-là : `legislation.lassuranceretraite.fr` (circulaires de la CNAV, réponse 503), `www.agirc-arrco.fr` (pas de réponse), Légifrance (403 aux requêtes automatiques).
+Lues à la tâche 10, le 26/12/2026, dans l'archive du web (`https://web.archive.org/`), le site de la CNAV restant en maintenance : circulaires CNAV n° 2005-17, 2006-6, 2006-37 et 2010-58 (ressources de la réversion et dates de révision), 2010-15 (majoration de 11,1 %) et 2018-31 (retraite progressive).
+
+Inaccessibles le 25/12/2026 : `legislation.lassuranceretraite.fr` (circulaires de la CNAV, réponse 503), `www.agirc-arrco.fr` (pas de réponse), Légifrance (403 aux requêtes automatiques).
 
 ## 2. Carrières longues
 
@@ -167,7 +169,7 @@ R. 351-27 `000054589995` ne limite pas le nombre de trimestres de décote. À 60
 
 **(f) Rente RAFP et cumul.** L'article 10 de l'arrêté RAFP (`000019412512`) n'autorise le cumul que pour les prestations **de réversion et d'orphelin**. La rente propre est servie par un régime « rendu légalement obligatoire » : dès 2027, elle entre dans l'imputation, avec les complémentaires. Sous les anciennes règles, L. 161-22 ne vise que les complémentaires du livre IX du CSS et L. 85 que la pension : elle n'est ni comptée, ni réduite. Lecture.
 
-**(g) Pension comptée dans les ressources : avant réduction.** R. 815-29, al. 2 `000029968931`, auquel R. 353-1 `000038790257` renvoie, compte le « **montant théorique** des arrérages dus ». La réduction de D. 161-2-10 se retient sur des arrérages ultérieurs ; elle ne change pas le montant dû. Même choix sous les anciennes règles. Une pension **suspendue** (§ 3) n'est pas due : elle compte pour zéro. Une retraite progressive compte pour la fraction servie. Lecture, non confirmée. Le salaire s'ajoute :
+**(g) Pension comptée dans les ressources : avant réduction.** R. 815-29, al. 2 `000029968931`, auquel R. 353-1 `000038790257` renvoie, compte le « **montant théorique** des arrérages dus ». La réduction de D. 161-2-10 se retient sur des arrérages ultérieurs ; elle ne change pas le montant dû. Même choix sous les anciennes règles. Une pension **suspendue** (§ 3) n'est pas due : elle compte pour zéro. Une retraite progressive compte pour la fraction servie : confirmé (circulaire CNAV n° 2018-31, § 7.1). Le reste est une lecture. Un montant modifié vaut pour toute la période dès le premier du mois qui suit (R. 815-42, al. 2 `000006753836` ; circulaire n° 2010-58, § 23) : c'est l'état du mois d'avant qui compte. Une pension nouvelle, seconde pension comprise, compte à partir de ses premières mensualités, au premier du mois qui suit son effet (§ 22). Le salaire s'ajoute :
 
 - réversion du régime général : abattement de 30 % dès 55 ans (R. 353-1, al. 5) ;
 - ASPA : abattement sur les ressources des **trois mois**, de 0,9 SMIC mensuel pour une personne seule, 1,5 pour un couple (R. 815-29, al. 3).
@@ -449,6 +451,7 @@ Plafond de 2026 : 12,02 × 1 820 / 12 × 1,6 = 2 916,85 €. Salaires comptés �
 
 **D1 — Réversion d'une retraitée qui travaille.** Veuve de 66 ans, seule. Pension RG du défunt 800 € : réversion théorique 432,00 €. Sa pension RG : 700 €, réduite de 200 € par le cumul. Salaire 1 500 €, compté 1 050 €.
 
+- Le modèle compte les salaires en jours : pour une réversion au 1er juin, 92 jours sur 365 de mars à mai. Le test prend donc 17 853,26 € par an, qui font 4 500 € en trois mois.
 - 700 + 1 050 + 432 = 2 182,00 € ; plafond 25 001,60 / 12 = 2 083,47 € ; dépassement 98,53 € : réversion **333,47 €**.
 - Contre-épreuves : pension après réduction, 1 982 €, 432,00 € versés ; salaire sans abattement, 0 (dépassement 548,53 €).
 
@@ -464,14 +467,14 @@ Plafond de 2026 : 12,02 × 1 820 / 12 × 1,6 = 2 916,85 €. Salaires comptés �
 | 7 | décès, réversion | § 4 et 6 h-i, lu | S3 | minimum de réversion exclu |
 | 8 | conditions, fraction, limite, plancher | § 5, lu ; § 6 p-s | R1 à R4 | EAD-064 : coefficient de 0,78 au-delà de 20 trimestres ; quotités des fonctionnaires ; plafond du minimum contributif ; surcote provisoire |
 | 9 | fin de l'emploi, RAFP, prorata des services | § 5 et 6 e, q, t, lu | R4, R5 | fraction supprimée au lieu de suspendue ; accord de l'employeur ; quotité fixe |
-| 10 | ressources | § 6 g, lecture | D1 | pension avant réduction |
+| 10 | ressources | § 6 g ; retraite progressive et dates de révision, lu ; reste, lecture | D1 ; P10 de `sources-J4.md` | pension avant réduction ; réversion publique ouverte le même jour (EAD-024) ; suspension en cours d'année (EAD-029) |
 
 Toutes les règles sont rattachées à un texte lu, sauf celles marquées « exposé » ou « lecture ».
 
 ## 11. Textes cités mais non lus
 
 - **Décisions 2026-918 DC (LFSS 2027) et 2026-919 DC (PLF 2027) : introuvables au 25/12/2026.** Leurs pages répondent 404. La dernière décision DC publiée est la 2026-916 DC du 17/12/2026. La LFSS 2027, adoptée le 18/12/2026, a été déférée le même jour. Aucune des deux lois ne touche les règles de ce document : le risque est faible.
-- Circulaires de la CNAV sur les carrières longues, la retraite progressive et le cumul (dont les n° 2026-17, -26, -28 et -29) : site indisponible. Points qui en dépendent : § 6 b, g, i, j, k, o.
+- Circulaires de la CNAV sur les carrières longues et le cumul : site indisponible. Points qui en dépendent : § 6 b, i, j, k, o. La n° 2026-29 du 4/9/2026 (carrières longues dès le 1/9/2026, remplace la n° 2026-17) est lisible dans l'archive du web : à confronter au § 2 et au § 6 b.
 - Circulaires de l'Agirc-Arrco sur la seconde pension et la retraite progressive : site muet. Points : § 6 d, m, s.
 - Article L. 612-1 du code général de la fonction publique (quotités du temps partiel).
 - Doctrine du service des retraites de l'État sur la pension complète après une pension partielle (§ 6 p) : page introuvable.
