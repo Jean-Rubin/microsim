@@ -111,7 +111,9 @@ TEST_CASE("régimes : une pension publique n'entre dans aucune mesure du privé"
 
     YearlyTables attendu{RunKeys{.scenario = "essai"}, true};
     YearlyTables obtenu{RunKeys{.scenario = "essai"}, true};
+    attendu.before_year(prive.pop);
     attendu.add_year(prive.pop, 2021y);
+    obtenu.before_year(mixte.pop);
     obtenu.add_year(mixte.pop, 2021y);
     // Colonne par colonne, pour nommer celle qui diffère.
     const auto& a = attendu.aggregates().columns;
@@ -120,9 +122,10 @@ TEST_CASE("régimes : une pension publique n'entre dans aucune mesure du privé"
     for (std::size_t k = 0; k < a.size(); ++k) {
         INFO(a[k].name);
         const bool publique = std::ranges::any_of(
-            std::array{"sre_", "cnracl_", "rafp_", "total_", "polypensionnes"},
+            std::array{"sre_", "cnracl_", "rafp_", "total_", "polypensionnes", "pension_due_sum", "pension_servie_sum"},
             [&](const char* debut) { return a[k].name.starts_with(debut); });
-        CHECK((a[k] == b[k]) == (!publique || a[k].name.contains("capita")));  // aucun capital ici
+        // Ni capital, ni retraite progressive ici.
+        CHECK((a[k] == b[k]) == (!publique || a[k].name.contains("capita") || a[k].name.contains("progressive")));
     }
     const TableData& prives = attendu.aggregates();
     const TableData& tous = obtenu.aggregates();
@@ -203,6 +206,7 @@ TEST_CASE("mesures : polypensionnés et réversion publique suspendue", "[fast][
     add_reversion(pop, p[5], defunt, d, Cents{100});  // aucune pension propre
     const auto mesurer = [&] {
         YearlyTables t{RunKeys{.scenario = "essai"}, false};
+        t.before_year(pop);
         t.add_year(pop, 2021y);
         return t.aggregates();
     };
@@ -234,6 +238,7 @@ TEST_CASE("mesures : un capital RAFP n'est ni une pension en service ni un monta
     REQUIRE(validate(c.pop).empty());
     const auto mesure = [&](Year y, const char* nom) {
         YearlyTables t{RunKeys{.scenario = "essai"}, true};
+        t.before_year(c.pop);
         t.add_year(c.pop, y);
         CHECK(t.pensions_annual().rows() == (y == 2020y ? 2 : 4));  // celles du privé seulement
         return somme(t.aggregates(), nom);
@@ -270,6 +275,7 @@ TEST_CASE("mesures : le départ et l'effet au régime général sont comptés ch
     add_pension(pop, p, ymd(2021, 4, 1), Cents{80'000});
     const auto mesures = [&](Year y) {
         YearlyTables t{RunKeys{.scenario = "essai"}, false};
+        t.before_year(pop);
         t.add_year(pop, y);
         return std::pair{somme(t.aggregates(), "departures"), somme(t.aggregates(), "pensions_opened")};
     };

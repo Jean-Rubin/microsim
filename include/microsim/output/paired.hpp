@@ -155,6 +155,9 @@ template <class S, class Modules>
     const Year last = options.last_year;
     for (Year y = pop.first_unsimulated_year(); y <= last; y += std::chrono::years{1}) {
         cumul.before_year(pop);
+        if (yearly != nullptr) {
+            yearly->before_year(pop);
+        }
         options.last_year = y;
         if (auto r = simulate(pop, scheduler, options); !r) {
             return r;

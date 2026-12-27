@@ -99,6 +99,7 @@ std::vector<std::int64_t> departs_par_an(const Population& pop, Year premiere, Y
     std::vector<std::int64_t> out;
     for (Year y = premiere; y <= derniere; y += years{1}) {
         output::YearlyTables t{output::RunKeys{.scenario = "essai"}, false};
+        t.before_year(pop);
         t.add_year(pop, y);
         const output::TableData& a = t.aggregates();
         const auto c = std::ranges::find(a.columns, "departures", &output::ColumnData::name);

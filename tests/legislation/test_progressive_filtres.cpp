@@ -139,7 +139,9 @@ TEST_CASE("Retraite progressive : jamais une première pension définitive", "[s
     for (Year y = Year{2020}; y <= Year{2040}; ++y) {
         simuler(sans, y);
         simuler(avec, y);
+        t_sans.before_year(sans);
         t_sans.add_year(sans, y);
+        t_avec.before_year(avec);
         t_avec.add_year(avec, y);
     }
 
@@ -211,7 +213,8 @@ TEST_CASE("Retraite progressive : jamais une première pension définitive", "[s
         }
     }
 
-    // Agrégats : aucun effectif ne la compte, les masses de pensions propres la comprennent.
+    // Agrégats : aucun autre effectif que le sien ne la compte, les masses de pensions propres la
+    // comprennent.
     const auto& c_sans = t_sans.aggregates().columns;
     const auto& c_avec = t_avec.aggregates().columns;
     REQUIRE(c_sans.size() == c_avec.size());
@@ -223,11 +226,14 @@ TEST_CASE("Retraite progressive : jamais une première pension définitive", "[s
             continue;
         }
         INFO(nom);
-        const bool masse = std::ranges::contains(std::array<std::string, 5>{"pension_monthly_sum", "aa_pension_monthly_sum",
-                                                                            "sre_pension_monthly_sum",
-                                                                            "cnracl_pension_monthly_sum",
-                                                                            "total_pension_monthly_sum"},
-                                                 nom);
+        const bool masse = std::ranges::contains(
+            std::array<std::string, 12>{"pension_monthly_sum", "aa_pension_monthly_sum", "sre_pension_monthly_sum",
+                                        "cnracl_pension_monthly_sum", "total_pension_monthly_sum",
+                                        "pension_due_sum", "pension_servie_sum",
+                                        "progressives_in_service", "progressive_monthly_sum",
+                                        "aa_progressive_monthly_sum", "sre_progressive_monthly_sum",
+                                        "cnracl_progressive_monthly_sum"},
+            nom);
         masses += masse ? 1U : 0U;
         if (masse) {
             CHECK(somme(c_avec[k]) > somme(c_sans[k]));
@@ -238,5 +244,5 @@ TEST_CASE("Retraite progressive : jamais une première pension définitive", "[s
             CHECK(somme(c_avec[k]) < somme(c_sans[k]));
         }
     }
-    CHECK(masses == 5);
+    CHECK(masses == 12);
 }

@@ -67,6 +67,35 @@ enum Measure : std::size_t {
     TotalReversionMonthlySum,
     AspaInService,
     AspaMonthlySum,
+    DeparturesCarriereLongue,
+    ProgressivesOpened,
+    ProgressivesInService,
+    ProgressiveMonthlySum,
+    AaProgressiveMonthlySum,
+    SreProgressiveMonthlySum,
+    CnraclProgressiveMonthlySum,
+    NouvellesPensionsOpened,
+    NouvellesPensionsInService,
+    NouvellePensionMonthlySum,
+    AaNouvellesPensionsOpened,
+    AaNouvellesPensionsInService,
+    AaNouvellePensionMonthlySum,
+    ReversionsNouvellesOpened,
+    ReversionsNouvellesInService,
+    ReversionNouvelleMonthlySum,
+    AaReversionsNouvellesOpened,
+    AaReversionsNouvellesInService,
+    AaReversionNouvelleMonthlySum,
+    CumulantsInService,
+    CumulantsAnnee,
+    CumulantsNouvellesRegles,
+    PensionsReduites,
+    PensionsSuspendues,
+    ReductionBaseSum,
+    ReductionComplementaireSum,
+    SuspensionBaseSum,
+    PensionDueSum,
+    PensionServieSum,
     kMeasureCount
 };
 constexpr std::array<std::string_view, kMeasureCount> kMeasureNames{
@@ -126,6 +155,43 @@ constexpr std::array<std::string_view, kMeasureCount> kMeasureNames{
     // ASPA : à part, jamais comprise dans une somme de pensions.
     "aspa_in_service",   // allocataires au 1er janvier suivant (vivants)
     "aspa_monthly_sum",  // somme de leurs montants mensuels au 1er janvier suivant, centimes courants
+    // Départs de l'année à l'âge anticipé (persons::DepartAnticipe), compris dans "departures".
+    "departures_carriere_longue",
+    // Retraites progressives : des personnes, et non une ligne par régime. Dans aucun autre effectif de
+    // pensions ; leurs montants sont compris dans les sommes de droit propre de chaque régime.
+    "progressives_opened",
+    "progressives_in_service",     // fraction en cours au 1er janvier suivant (vivants)
+    "progressive_monthly_sum",     // régime général
+    "aa_progressive_monthly_sum",
+    "sre_progressive_monthly_sum",
+    "cnracl_progressive_monthly_sum",
+    // Secondes pensions, acquises en cumul intégral, puis leurs réversions : de même.
+    "nouvelles_pensions_opened",
+    "nouvelles_pensions_in_service",
+    "nouvelle_pension_monthly_sum",
+    "aa_nouvelles_pensions_opened",
+    "aa_nouvelles_pensions_in_service",
+    "aa_nouvelle_pension_monthly_sum",
+    "reversions_nouvelles_opened",
+    "reversions_nouvelles_in_service",  // montant non nul
+    "reversion_nouvelle_monthly_sum",
+    "aa_reversions_nouvelles_opened",
+    "aa_reversions_nouvelles_in_service",
+    "aa_reversion_nouvelle_monthly_sum",
+    // Cumul d'un emploi et d'une retraite. Une personne en retraite progressive n'est jamais un
+    // cumulant : elle n'a pas de pension complète.
+    "cumulants_in_service",  // au 1er janvier suivant : vivants, une pension propre et un emploi
+    "cumulants_annee",       // lignes de ReductionsCumul de l'année, même si rien n'est retenu
+    "cumulants_nouvelles_regles",  // celles aux règles de 2027
+    "pensions_reduites",     // personnes dont une pension est réduite dans l'année
+    "pensions_suspendues",   // personnes dont une pension est suspendue dans l'année
+    "reduction_base_sum",    // retenues de l'année, centimes courants
+    "reduction_complementaire_sum",
+    "suspension_base_sum",
+    // Pensions de droit propre de l'année, tous régimes, retraites progressives et secondes pensions
+    // comprises, capitaux exclus : mensualités dues, puis versées. Toutes les autres sommes sont dues.
+    "pension_due_sum",
+    "pension_servie_sum",  // due, moins les réductions et la suspension
 };
 
 constexpr std::size_t kDiplomas = 3;
@@ -150,11 +216,64 @@ constexpr MesuresPension mesures_base(Regime r, bool reversion) {
                      : MesuresPension{PensionsOpened, PensionsInService, PensionMonthlySum};
 }
 
-/// Pensions propres en service d'une personne.
+/// Mensualités dues en y : mois dont le 1er n'est ni avant `effet`, ni à partir de `fin`, ni après le
+/// décès. Celui du décès est dû en entier, comme pour les retenues du cumul (est_due,
+/// cumul.catala_fr). `effet` et `fin` sont des 1ers du mois.
+std::int64_t mensualites_dues(Year y, Date effet, const std::optional<Date>& fin, const std::optional<Date>& death) {
+    const Date jan1 = first_day_of(y);
+    if (death && *death < jan1) {
+        return 0;
+    }
+    if (effet <= jan1 && !fin && !death) {
+        return 12;
+    }
+    std::int64_t mois = 0;
+    for (unsigned m = 0; m < 12; ++m) {
+        const Date premier = first_of_month_plus(jan1, std::chrono::months{m});
+        mois += effet <= premier && (!fin || premier < *fin) && (!death || premier <= *death) ? 1 : 0;
+    }
+    return mois;
+}
+
+/// Mesures propres aux secondes pensions ; seuls le régime général et l'Agirc-Arrco en servent.
+constexpr std::optional<MesuresPension> mesures_nouvelles(Regime r, bool reversion) {
+    switch (r) {
+        case Regime::Rg:
+            return reversion ? MesuresPension{ReversionsNouvellesOpened, ReversionsNouvellesInService,
+                                              ReversionNouvelleMonthlySum}
+                             : MesuresPension{NouvellesPensionsOpened, NouvellesPensionsInService,
+                                              NouvellePensionMonthlySum};
+        case Regime::AgircArrco:
+            return reversion ? MesuresPension{AaReversionsNouvellesOpened, AaReversionsNouvellesInService,
+                                              AaReversionNouvelleMonthlySum}
+                             : MesuresPension{AaNouvellesPensionsOpened, AaNouvellesPensionsInService,
+                                              AaNouvellePensionMonthlySum};
+        case Regime::Sre:
+        case Regime::Cnracl:
+        case Regime::Rafp: return std::nullopt;
+    }
+    return std::nullopt;
+}
+
+/// Somme mensuelle des retraites progressives d'un régime ; la RAFP n'en a pas.
+constexpr std::optional<Measure> somme_progressive(Regime r) {
+    switch (r) {
+        case Regime::Rg: return ProgressiveMonthlySum;
+        case Regime::AgircArrco: return AaProgressiveMonthlySum;
+        case Regime::Sre: return SreProgressiveMonthlySum;
+        case Regime::Cnracl: return CnraclProgressiveMonthlySum;
+        case Regime::Rafp: return std::nullopt;
+    }
+    return std::nullopt;
+}
+
+/// Pensions propres d'une personne.
 enum PensionsPropres : std::uint8_t {
     Une = 1,           ///< dans un régime au moins
     DuRegimeGeneral = 2,
     DeLaFonctionPublique = 4,  ///< de base : SRE ou CNRACL
+    ProgressiveOuverte = 8,    ///< dans l'année
+    ProgressiveEnCours = 16,
 };
 
 }  // namespace
@@ -200,7 +319,15 @@ void YearlyTables::update_states(const Population& pop) {
     episodes_seen_ = pop.size<Episodes>();
 }
 
+void YearlyTables::before_year(const Population& pop) {
+    const auto amount = pop.get<pensions::MonthlyAmount>();
+    montants_.assign(amount.begin(), amount.end());
+    montants_lus_ = true;
+}
+
 void YearlyTables::add_year(const Population& pop, Year y) {
+    assert(montants_lus_);
+    montants_lus_ = false;
     update_states(pop);
     const Date start = first_day_of(y);
     const Date end = first_day_of(y + std::chrono::years{1});
@@ -245,9 +372,12 @@ void YearlyTables::add_year(const Population& pop, Year y) {
     }
 
     const auto depart = pop.get<persons::DateDepart>();
+    const auto anticipe = pop.get<persons::DepartAnticipe>();
     for (const PersonId p : pop.table<Persons>().row_ids()) {
         if (depart[p] && *depart[p] >= start && *depart[p] < end) {
-            ++m[cell_of(p)][Departures];
+            auto& c = m[cell_of(p)];
+            ++c[Departures];
+            c[DeparturesCarriereLongue] += anticipe[p] == DepartAnticipe::CarriereLongue ? 1 : 0;
         }
     }
 
@@ -258,15 +388,16 @@ void YearlyTables::add_year(const Population& pop, Year y) {
     const auto amount = pop.get<pensions::MonthlyAmount>();
     const auto pension_end = pop.get<pensions::End>();
     const auto capital = pop.get<pensions::Capital>();
+    const auto a_l_effet = pop.get<pensions::AmountAtStart>();
     std::vector<std::uint8_t> propres(n, 0);  // PensionsPropres
     for (std::size_t r = 0; r < pop.size<Pensions>(); ++r) {
         const PensionId id{static_cast<PensionId::rep>(r)};
         const PersonId p = pension_person[id];
         const bool reversion = is_reversion(pension_kind[id]);
         // Une nouvelle pension s'ajoute aux montants, pas aux effectifs, polypensionnés compris :
-        // elle suit toujours une première pension, déjà comptée (J4 bis, tâche 7 ; ses propres
-        // mesures : tâche 10). Une retraite progressive non plus : la pension complète qui la
-        // remplace sera comptée à son ouverture.
+        // elle suit toujours une première pension, déjà comptée. Une retraite progressive non plus :
+        // la pension complète qui la remplace sera comptée à son ouverture. Leurs propres mesures
+        // sont plus bas.
         const std::int64_t une = is_nouvelle(pension_kind[id]) || !is_definitive(pension_kind[id]) ? 0 : 1;
         const bool ouverte = pension_start[id] >= start && pension_start[id] < end;
         const bool vivant = alive_end[p.value()] != 0;
@@ -280,6 +411,32 @@ void YearlyTables::add_year(const Population& pop, Year y) {
                 propres[p.value()] |= static_cast<std::uint8_t>(Une | (regime == Regime::Rg ? DuRegimeGeneral : 0) |
                                                                 (is_public_base(regime) ? DeLaFonctionPublique : 0));
             }
+        }
+        // Mensualités de l'année, au montant de l'année : celui du 1er janvier, ou de l'effet.
+        if (!reversion && rente) {
+            const Cents montant = r < montants_.size() ? montants_[r] : a_l_effet[id];
+            c[PensionDueSum] += (montant * mensualites_dues(y, pension_start[id], pension_end[id], death[p])).value();
+        }
+        switch (pension_kind[id]) {
+            case PensionKind::DroitPropre:
+            case PensionKind::Reversion: break;
+            case PensionKind::Progressive:
+                propres[p.value()] |= static_cast<std::uint8_t>(
+                    (ouverte ? ProgressiveOuverte : 0) | (vivant && !pension_end[id] ? ProgressiveEnCours : 0));
+                if (const auto somme = somme_progressive(pension_regime[id]); somme && vivant) {
+                    c[*somme] += amount[id].value();
+                }
+                break;
+            case PensionKind::NouvellePension:
+            case PensionKind::ReversionNouvelle:
+                if (const auto mesures = mesures_nouvelles(pension_regime[id], reversion)) {
+                    c[mesures->ouvertes] += ouverte ? 1 : 0;
+                    if (vivant) {
+                        c[mesures->en_service] += amount[id] > Cents{0} ? 1 : 0;
+                        c[mesures->somme] += amount[id].value();
+                    }
+                }
+                break;
         }
         // Mesures séparées par régime ; celles sans préfixe sont du régime général.
         switch (pension_regime[id]) {
@@ -337,9 +494,38 @@ void YearlyTables::add_year(const Population& pop, Year y) {
     for (std::size_t i = 0; i < n; ++i) {
         if (propres[i] != 0) {
             auto& c = m[cell_of(PersonId{static_cast<PersonId::rep>(i)})];
-            ++c[Retraites];
+            const bool retraite = (propres[i] & Une) != 0;
+            c[Retraites] += retraite ? 1 : 0;
+            c[CumulantsInService] +=
+                retraite && last_state_[i] == static_cast<std::uint8_t>(EpisodeState::EmploymentPrivate) ? 1 : 0;
+            c[ProgressivesOpened] += (propres[i] & ProgressiveOuverte) != 0 ? 1 : 0;
+            c[ProgressivesInService] += (propres[i] & ProgressiveEnCours) != 0 ? 1 : 0;
             c[Polypensionnes] += (propres[i] & DuRegimeGeneral) != 0 && (propres[i] & DeLaFonctionPublique) != 0 ? 1 : 0;
         }
+    }
+
+    const auto cumulant = pop.get<reductions_cumul::Person>();
+    const auto annee_cumul = pop.get<reductions_cumul::Year>();
+    const auto regle = pop.get<reductions_cumul::Regle>();
+    const auto reduction_base = pop.get<reductions_cumul::ReductionBase>();
+    const auto reduction_complementaire = pop.get<reductions_cumul::ReductionComplementaire>();
+    const auto suspension = pop.get<reductions_cumul::SuspensionBase>();
+    for (const ReductionCumulId r : pop.table<ReductionsCumul>().row_ids()) {
+        if (annee_cumul[r] != y) {
+            continue;
+        }
+        auto& c = m[cell_of(cumulant[r])];
+        ++c[CumulantsAnnee];
+        c[CumulantsNouvellesRegles] += regle[r] == RegleCumul::Nouvelles ? 1 : 0;
+        c[PensionsReduites] += reduction_base[r] + reduction_complementaire[r] > Cents{0} ? 1 : 0;
+        c[PensionsSuspendues] += suspension[r] > Cents{0} ? 1 : 0;
+        c[ReductionBaseSum] += reduction_base[r].value();
+        c[ReductionComplementaireSum] += reduction_complementaire[r].value();
+        c[SuspensionBaseSum] += suspension[r].value();
+    }
+    for (auto& c : m) {
+        c[PensionServieSum] =
+            c[PensionDueSum] - c[ReductionBaseSum] - c[ReductionComplementaireSum] - c[SuspensionBaseSum];
     }
 
     const auto allocataire = pop.get<allocations::Person>();
@@ -378,7 +564,9 @@ void YearlyTables::add_year(const Population& pop, Year y) {
                 const auto gen = static_cast<std::int32_t>(gmin + static_cast<int>(g));
                 const std::int8_t sex_code = static_cast<std::int8_t>(s);
                 const std::int8_t dip_code = code(static_cast<Diploma>(d));
-                if (m[k][AliveStart] + m[k][Births] > 0) {
+                // Un titulaire mort le 1er janvier n'est ni vivant ce jour-là ni né dans l'année, mais sa
+                // pension de janvier est due.
+                if (m[k][AliveStart] + m[k][Births] > 0 || m[k][PensionDueSum] != 0) {
                     push_keys(aggregates_, keys_);
                     i32(aggregates_.columns[2]).push_back(year32);
                     codes(aggregates_.columns[3]).push_back(sex_code);

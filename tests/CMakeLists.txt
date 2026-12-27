@@ -67,6 +67,7 @@ add_executable(microsim_tests
   engine/test_hasard_cale.cpp
   engine/test_simulate_full.cpp
   output/test_paired.cpp
+  output/test_agregats_cumul.cpp
   output/test_regimes.cpp
   scenario/test_scenario.cpp
   app/test_run.cpp

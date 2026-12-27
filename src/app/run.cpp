@@ -117,6 +117,7 @@ RunResult run(const RunRequest& request, std::ostream& out, std::ostream& err) {
         output::YearlyTables yearly{keys, pensions_annual};
         for (Year y = s.synthetic.t0; y <= s.run.last_year; y += std::chrono::years{1}) {
             opts.last_year = y;
+            yearly.before_year(pop);
             if (auto sim = simulate(pop, scheduler, opts); !sim) {
                 return finish(ExitCode::Simulation, "simulation_error",
                               "Simulation : réplication " + std::to_string(r) + ", " + describe_failure(sim.error()));
