@@ -88,6 +88,7 @@ struct Propre {
     std::int64_t minimum = 0;
     Date effet = kAncien;
     MoisCivils suspendue{};  ///< mois de 2026
+    bool suspendue_en_decembre = false;  ///< de 2025
 };
 
 struct Fraction {
@@ -100,6 +101,7 @@ struct Fraction {
 /// pensions propres de 700, 600 + 60 et 40 € ; des réversions publique de 500 € et RAFP de 30 €,
 /// servies depuis janvier (celles d'un autre défunt, comme celle de l'Agirc-Arrco).
 struct Veuve {
+    Date deces = kDeces;
     std::int64_t base_du_defunt = 80'000;
     Date naissance = ymd(1960, 3, 10);
     std::optional<Propre> rg = Propre{.montant = 70'000};
@@ -128,10 +130,10 @@ DossierReversion droit_en_2026(const Veuve& v) {
     const B backend{publies()};
     const ContexteRg ctx{LegislationBackendRef{backend}, &indices(), test_parts_fp()};
     Population pop{2026y};
-    const PersonId mari = add_person(pop, add_household(pop), ymd(1955, 3, 10), kDeces, Sex::Male);
+    const PersonId mari = add_person(pop, add_household(pop), ymd(1955, 3, 10), v.deces, Sex::Male);
     const PersonId veuve = add_person(pop, add_household(pop), v.naissance);
     const PersonId autre = add_person(pop, add_household(pop), ymd(1955, 3, 10), std::nullopt, Sex::Male);
-    add_union(pop, veuve, mari, ymd(1980, 6, 12), v.en_couple ? ymd(2023, 1, 1) : kDeces,
+    add_union(pop, veuve, mari, ymd(1980, 6, 12), v.en_couple ? ymd(2023, 1, 1) : v.deces,
               v.en_couple ? UnionEndReason::Separation : UnionEndReason::Widowhood, ymd(1980, 6, 12));
     if (v.en_couple) {
         add_union(pop, veuve, autre, ymd(2024, 1, 1), std::nullopt, UnionEndReason::Ongoing);
@@ -162,7 +164,7 @@ DossierReversion droit_en_2026(const Veuve& v) {
         if (publique) {
             propres.ajouter_publique(
                 p, {publique->effet, montants(publique->montant, publique->majoration, publique->minimum)});
-            propres.suspendre(p, publique->suspendue, false);
+            propres.suspendre(p, publique->suspendue, publique->suspendue_en_decembre);
         }
         if (rafp) {
             propres.ajouter_rafp(p, {rafp->effet, Cents{rafp->montant}});
@@ -240,7 +242,7 @@ DossierReversion droit_en_2026(const Veuve& v) {
     for (const LegislationFailure& e : echecs) {
         FAIL("personne " << e.person.value() << ", erreur " << static_cast<int>(e.error));
     }
-    CHECK(dossiers[0].date_effet == kEffet);
+    CHECK(dossiers[0].date_effet == first_of_month_plus(v.deces, months{1}));
     return dossiers[0];
 }
 
@@ -328,6 +330,14 @@ TEMPLATE_TEST_CASE("ressources de la réversion : retraitée qui travaille, seco
         CHECK(suspendue({May}) == Cents{43'200});
         CHECK(suspendue({March, April}) == Cents{21'347});
         CHECK(suspendue({June}) == Cents{21'347});
+        // Réversion au 1er janvier : l'état de décembre 2025.
+        const auto en_janvier = [&](bool en_decembre) {
+            Propre p{.montant = 60'000, .majoration = 6'000, .suspendue_en_decembre = en_decembre};
+            p.suspendue.ajouter(January);
+            return servie({.deces = ymd(2025, 12, 20), .publique = p, .effet_publiques = kAncien});
+        };
+        CHECK(en_janvier(true) == Cents{43'200});
+        CHECK(en_janvier(false) == Cents{21'347});
     }
     SECTION("secondes pensions") {
         // P10, et 100 € au régime général depuis janvier, 50 € à l'Agirc-Arrco depuis mai : 300 et
@@ -441,6 +451,25 @@ TEMPLATE_TEST_CASE("ressources de la réversion : révisions et date définitive
         CHECK(d.pension_a_l_effet == Cents{21'347});
         CHECK(d.servi_annee == Cents{21'347 * 4 + 16'347 * 3});
         CHECK(d.pension == Cents{6'347});
+    }
+    SECTION("retraite progressive ouverte, puis finie pendant l'année") {
+        // RAFP à demander, donc révisable ; réversions publiques de 530 €. Fraction de 3 600 € depuis
+        // le 1/9 : 1 200 € par mois au 1/10, 530 + 1 200 + 432 - 2 083,4667 = 78,5333 € de trop,
+        // donc 353,4667 € ; suspendue au 1er janvier.
+        const Veuve seule{.rg = std::nullopt,
+                          .publique = std::nullopt,
+                          .rafp = std::nullopt,
+                          .points_rafp = CentiPoints{10'000}};
+        Veuve v = seule;
+        v.fraction = Fraction{.montant = 360'000, .effet = ymd(2026, 9, 1)};
+        const DossierReversion d = droit_en_2026<TestType>(v);
+        CHECK(d.servi_annee == Cents{43'200 * 4 + 35'347 * 3});
+        CHECK(d.pension == Cents{0});
+        // 1 300 € depuis 2022, finie le 1/9 : 178,5333 € de trop, donc 253,4667 €, puis 432 €.
+        v.fraction = Fraction{.montant = 130'000, .effet = kAncien, .fin = ymd(2026, 9, 1)};
+        const DossierReversion f = droit_en_2026<TestType>(v);
+        CHECK(f.pension_a_l_effet == Cents{25'347});
+        CHECK(f.servi_annee == Cents{25'347 * 4 + 43'200 * 3});
     }
     SECTION("pension publique encore à demander") {
         const auto droit = [](int annees) {
@@ -715,10 +744,11 @@ TEST_CASE("ressources simulées : retraitée qui travaille, retraite progressive
     constexpr auto kRetraite = EpisodeState::Retirement;
     PersonId mari;
     PersonId p;
+    Date jour_du_deces = ymd(2029, 5, 10);
     /// Vue du 1er janvier `t0`, avant ou après la mort du mari. `carriere` ajoute les épisodes de `p`.
     const auto rejouee = [&](Year t0, Date naissance, const auto& carriere) {
         Population pop{t0};
-        const std::optional<Date> deces = t0 > 2029y ? std::optional{ymd(2029, 5, 10)} : std::nullopt;
+        const std::optional<Date> deces = first_day_of(t0) > jour_du_deces ? std::optional{jour_du_deces} : std::nullopt;
         mari = add_person(pop, add_household(pop), ymd(1960, 6, 15), deces, Sex::Male);
         add_episode(pop, mari, ymd(1980, 7, 1), ymd(2024, 7, 1), kPrive, Cents{4'000'000});
         add_episode(pop, mari, ymd(2024, 7, 1), deces, kRetraite, Cents{0});
@@ -844,6 +874,10 @@ TEST_CASE("ressources simulées : retraitée qui travaille, retraite progressive
         CHECK(salaire_retenu(salaire) + pleine < plafond);
         CHECK(publique + salaire_retenu(salaire) + pleine > plafond);
         CHECK(proches(a_l_effet(pop), pleine, 1));
+        // Mari mort en décembre 2028 : au 1/1/2029, la suspension se lit dans les lignes de 2028.
+        jour_du_deces = ymd(2028, 12, 10);
+        const Population en_decembre = rejouee(2030y, ymd(1965, 6, 15), carriere);
+        CHECK(proches(a_l_effet(en_decembre), pleine, 1));
     }
 }
 

@@ -114,11 +114,21 @@ TEST_CASE("agrégats : cumulant, retraite progressive et seconde pension, compt�
     CHECK(mesure("nouvelle_pension_monthly_sum") == 5'000);
     CHECK(mesure("aa_nouvelle_pension_monthly_sum") == 2'000);
     CHECK(mesure("reversions_nouvelles_opened") == 0);
+    CHECK(mesure("pensions_opened") == 1);  // a, sans la seconde pension de d
+    CHECK(mesure("pensions_in_service") == 2);
+    CHECK(mesure("aa_pensions_in_service") == 1);
     // Les sommes de droit propre les comprennent.
     CHECK(mesure("pension_monthly_sum") == 100'000 + 30'000 + 90'000 + 5'000);
     // a : 9 × 1 400 ; b : 5 × 1 500 ; c : 6 × 400 ; d : 12 × 900 + 3 × 70 = 33 510 €.
     CHECK(mesure("pension_due_sum") == 1'260'000 + 750'000 + 240'000 + 1'101'000);
     CHECK(mesure("pension_servie_sum") == 3'351'000 - 200'000 - 50'000 - 300'000);
+
+    // Départ ordinaire de b.
+    YearlyTables ancien{RunKeys{.scenario = "essai"}, false};
+    ancien.before_year(pop);
+    ancien.add_year(pop, 2020y);
+    CHECK(somme(ancien.aggregates(), "departures", 2020y) == 1);
+    CHECK(somme(ancien.aggregates(), "departures_carriere_longue", 2020y) == 0);
 
     // Fraction finie dans l'année : ses mensualités sont dues, elle n'est plus en service.
     for (const PensionId r : pop.table<Pensions>().row_ids()) {

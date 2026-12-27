@@ -645,9 +645,13 @@ TEST_CASE("réversion simulée : majoration de deux réversions définitives, sa
     // l'Agirc-Arrco, aux montants d'octobre à décembre 2019 (R. 353-12), et la majoration de
     // 11,1 %, leur total dépasserait 2 613,81 € par trimestre (barème de 2020) ; la majoration
     // comble donc l'écart, sans plus (L. 353-6).
-    const auto rejouee = [](Year observation) {
+    const auto rejouee = [](Year observation, bool remariage = false) {
         Population p{observation};
         const VeuveDeuxFois v = veuve_deux_fois(p, {.naissance = ymd(1952, 1, 10)}, Cents{1'800'000});
+        if (remariage) {
+            const PersonId autre = add_person(p, p.get<persons::Household>()[v.veuve], ymd(1950, 3, 10));
+            add_union(p, v.veuve, autre, ymd(2019, 6, 1), std::nullopt, UnionEndReason::Ongoing, ymd(2019, 6, 1));
+        }
         return std::pair{rejouer(std::move(p)), v};
     };
     auto [pop, qui] = rejouee(2020y);
@@ -674,6 +678,11 @@ TEST_CASE("réversion simulée : majoration de deux réversions définitives, sa
     CHECK(base * std::int64_t{3} < reste);
     CHECK(base * std::int64_t{1111 * 3} > reste * std::int64_t{1000});
     CHECK(proches(total * std::int64_t{3}, reste, 6));
+    // Remariée le 1/6/2019 : les réversions Agirc-Arrco sont éteintes, la majoration est entière.
+    const Population remariee = rejouee(2020y, true).first;
+    const Cents avec_majoration = remariee.get<pensions::MonthlyAmount>()[pension(remariee, veuve, premier)] +
+                                  remariee.get<pensions::MonthlyAmount>()[pension(remariee, veuve, second)];
+    CHECK(proches(avec_majoration * std::int64_t{1000}, base * std::int64_t{1111}, 2'000));
 
     // Une année de plus : chaque réversion est calculée une fois pour elle-même, puis une
     // fois pour la majoration. Le calcul de la réduction n'a pas lieu : elles sont définitives.
