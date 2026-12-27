@@ -13,9 +13,9 @@
 //   2. avancer_dossiers, au fil des mois de t :
 //      - demande au premier jour possible (mois suivant le décès, 55 ans), et une
 //        nouvelle demande chaque 1er janvier tant que le droit n'est pas ouvert ;
-//      - réexamen à la date d'effet de chaque pension personnelle du bénéficiaire et de ses
-//        réversions de la fonction publique et de la RAFP, à la date définitive, et le mois qui
-//        suit le décès d'un autre ayant droit ;
+//      - réexamen le premier du mois qui suit l'effet de chaque pension du bénéficiaire qui compte
+//        dans ses ressources (circulaire CNAV n° 2010-58, § 22), à la date définitive, et le mois
+//        qui suit le décès d'un autre ayant droit ;
 //   3. avancer_dossiers, au 1er janvier t+1 : revalorisation des montants du défunt (ou
 //      du montant réduit à titre définitif), puis réexamen de toutes les réversions
 //      ouvertes, avec les ressources des trois derniers mois de t.
@@ -41,8 +41,9 @@
 //     remplace sans interruption ;
 //   - retraite progressive : la fraction servie (circulaire CNAV n° 2018-31, § 7.1). Elle n'est pas
 //     une pension personnelle pour la date définitive ;
-//   - réversions du bénéficiaire, fonction publique et rente RAFP : la mensualité due à la date
-//     x, pour toute la période (RentesReversion) ; zéro si elle est suspendue ce jour-là.
+//   - réversions du bénéficiaire, fonction publique et rente RAFP : de même. Ouvertes le même jour
+//     que celle du régime général, elles n'y comptent que le mois suivant, si elle est encore
+//     révisable (EAD-024).
 // La réversion cesse d'être révisable trois mois après la dernière pension personnelle, tous
 // régimes : le régime général, la fonction publique et la RAFP, rente ou capital.
 //
@@ -257,8 +258,9 @@ public:
     RentesReversion(Year t, std::vector<RenteReversion> rentes);
 
     [[nodiscard]] std::span<const RenteReversion> de(PersonId p) const noexcept;
-    /// Mensualités dues à p le jour x, un 1er du mois de t ou le 1er janvier suivant.
-    [[nodiscard]] Cents mensualite(PersonId p, Date x) const noexcept;
+    /// Mensualités dues à p dans les `m` mois qui précèdent x, un 1er du mois de t ou le 1er janvier
+    /// suivant : depuis leur effet, et aucune si elles ne sont plus servies le mois d'avant.
+    [[nodiscard]] Cents mensualites(PersonId p, Date x, std::chrono::months m) const noexcept;
 
 private:
     Year t_{};
