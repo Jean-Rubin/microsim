@@ -108,6 +108,7 @@ struct Veuve {
     std::optional<Propre> rafp = Propre{.montant = 4'000};  ///< capital si le montant est nul
     std::int64_t reversion_publique = 50'000;
     std::int64_t reversion_rafp = 3'000;
+    std::int64_t reversion_agirc_arrco = 0;  ///< servie depuis `kAncien`
     Date effet_publiques = kEffet;
     bool suspendues = false;
     int annees_de_services = 0;
@@ -196,6 +197,9 @@ DossierReversion droit_en_2026(const Veuve& v) {
                                      // celle d'une autre personne ne compte pas
                                      {autre, kAncien, Cents{90'000}, 0x1FFF},
                                      {veuve, v.effet_publiques, Cents{v.reversion_rafp}, mois}}};
+    const RentesReversion agirc_arrco{2026y,
+                                      {{autre, kAncien, Cents{90'000}, 0x1FFF},
+                                       {veuve, kAncien, Cents{v.reversion_agirc_arrco}, 0x1FFF}}};
 
     const auto unions_de = group_by<unions::PartnerA, unions::PartnerB>(pop.table<Unions>(), pop.size<Persons>());
     const auto episodes_de = group_by<episodes::Person>(pop.table<Episodes>(), pop.size<Persons>());
@@ -232,7 +236,8 @@ DossierReversion droit_en_2026(const Veuve& v) {
                                             .duree_assurance = Trimestres{160},
                                             .base = Cents{v.base_du_defunt},
                                             .base_taux_plein = Cents{v.base_du_defunt}}};
-    const EchecsReversion echecs = avancer_dossiers(ctx, faits, propres, publiques, 2026y, dossiers);
+    const EchecsReversion echecs = avancer_dossiers(
+        ctx, faits, propres, {.publiques = publiques, .agirc_arrco = agirc_arrco}, 2026y, dossiers);
     for (const LegislationFailure& e : echecs) {
         FAIL("personne " << e.person.value() << ", erreur " << static_cast<int>(e.error));
     }
@@ -260,6 +265,8 @@ TEMPLATE_TEST_CASE("ressources de la réversion : cas type P10", "[fast][legisla
     SECTION("chaque ressource compte pour son montant") {
         // Sans la réversion publique, 432 € : 1 370 + 432 = 1 802 €, sous le plafond.
         CHECK(servie({.reversion_publique = 0}) == Cents{43'200});
+        // Une réversion Agirc-Arrco n'en est pas une (R. 353-1, 2° CSS).
+        CHECK(servie({.reversion_agirc_arrco = 50'000}) == Cents{21'347});
         // 30, 40, 200 et 300 € de moins.
         CHECK(servie({.reversion_rafp = 0}) == Cents{24'347});
         CHECK(servie({.rafp = Propre{.montant = 0}}) == Cents{25'347});  // capital
@@ -434,6 +441,9 @@ TEMPLATE_TEST_CASE("ressources de la réversion : majoration de 11,1 %",
     Veuve seule = v;
     seule.suspendues = true;
     CHECK(droit_en_2026<TestType>(seule).pension_a_l_effet == Cents{37'211});
+    // Réversion Agirc-Arrco de 200 € à leur place : 660 € encore, majoration de 11,76 €.
+    seule.reversion_agirc_arrco = 20'000;
+    CHECK(droit_en_2026<TestType>(seule).pension_a_l_effet == Cents{34'669});
 }
 
 TEMPLATE_TEST_CASE("ressources de l'ASPA : cas type P10", "[fast][legislation][fonction_publique][aspa]",

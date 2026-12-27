@@ -271,7 +271,7 @@ void reversion(V v, const ContexteRg& ctx, Year t, const EpisodeColumns& ep,
                const GroupIndex<PersonId, EpisodeId>& ep_groups,
                const FaitsDroitsPropres& droits, const UnionsColumns& unions,
                const GroupIndex<PersonId, UnionId>& unions_de, const PensionsPropresRg& propres,
-               const RentesReversion& publiques) {
+               const AutresReversions& autres) {
     const auto birth = v.read<persons::BirthDate>();
     const auto death = v.read<persons::DeathDate>();
     const std::size_t n = birth.size();
@@ -334,7 +334,7 @@ void reversion(V v, const ContexteRg& ctx, Year t, const EpisodeColumns& ep,
 
     EchecsReversion echecs = ouvrir_dossiers(ctx, faits, propres, t, {}, dossiers);
     if (echecs.empty()) {
-        echecs = avancer_dossiers(ctx, faits, propres, publiques, t, dossiers);
+        echecs = avancer_dossiers(ctx, faits, propres, autres, t, dossiers);
     }
     if (!echecs.empty()) {
         for (const LegislationFailure& f : echecs) {
@@ -819,16 +819,16 @@ void service_rafp(V v, const ContexteRg& ctx, Year t) {
 }
 
 /// Réversions Agirc-Arrco de l'année t : une ligne par ouverture, et la fin de celles dont
-/// le bénéficiaire se remarie. Un échec est journalisé et laisse les tables inchangées.
-void reversion_agirc_arrco(V v, const ContexteRg& ctx, Year t, const FaitsMariages& faits,
-                           const FaitsDroitsPropres& droits, const GroupIndex<PersonId, DroitsCumulId>& cumul_de,
-                           std::span<const DatesReversionAgircArrco> dates) {
-    if (dates.empty()) {
-        return;
-    }
+/// le bénéficiaire se remarie. Un échec est journalisé et laisse les tables inchangées. Rend
+/// toutes celles servies en t, aux montants de t.
+RentesReversion reversion_agirc_arrco(V v, const ContexteRg& ctx, Year t, const FaitsMariages& faits,
+                                      const FaitsDroitsPropres& droits,
+                                      const GroupIndex<PersonId, DroitsCumulId>& cumul_de,
+                                      std::span<const DatesReversionAgircArrco> dates) {
     const auto person = v.read<pensions::Person>();
     const auto regime = v.read<pensions::Regime>();
     const auto kind = v.read<pensions::Kind>();
+    std::vector<RenteReversion> rentes;
     PensionsPropresAgircArrco propres{faits.birth.size()};
     std::vector<PensionId> servies;
     for (const PensionId r : v.rows<Pensions>()) {
@@ -841,8 +841,13 @@ void reversion_agirc_arrco(V v, const ContexteRg& ctx, Year t, const FaitsMariag
                              PensionAgircArrco{v.read<pensions::Points>()[r], v.read<pensions::Coefficient>()[r],
                                                v.read<pensions::PointsMajoration>()[r]}});
         } else if (is_reversion(kind[r])) {
-            servies.push_back(r);
+            servies.push_back(r);  // rentes[i] est celle de servies[i] ; nulle après une extinction
+            rentes.push_back({person[r], v.read<pensions::Start>()[r], v.read<pensions::MonthlyAmount>()[r],
+                              mois_dus(t, Date::min(), std::nullopt)});
         }
+    }
+    if (dates.empty()) {
+        return {t, std::move(rentes)};
     }
     const ResultatReversionsAgircArrco r = liquider_reversions_agirc_arrco(
         ctx, faits, droits, propres, PointsDeCumul{.cumul = colonnes_cumul(v), .cumul_de = cumul_de}, dates);
@@ -861,9 +866,11 @@ void reversion_agirc_arrco(V v, const ContexteRg& ctx, Year t, const FaitsMariag
             if (!x.extinction || year_of(x.dates.effet) == t) {
                 continue;
             }
-            for (const PensionId q : servies) {
+            for (std::size_t i = 0; i < servies.size(); ++i) {
+                const PensionId q = servies[i];
                 if (person[q] == x.dates.beneficiaire && origin[q] == x.dates.defunt && kind[q] == x.nature) {
                     fin[q] = x.extinction;
+                    rentes[i].mois_servis = mois_dus(t, Date::min(), x.extinction);
                     amount[q] = Cents{0};
                     base[q] = Cents{0};
                     base_taux_plein[q] = Cents{0};
@@ -877,6 +884,8 @@ void reversion_agirc_arrco(V v, const ContexteRg& ctx, Year t, const FaitsMariag
             continue;
         }
         const MontantsAgircArrco m = x.extinction ? MontantsAgircArrco{} : x.a_l_effet;
+        rentes.push_back({x.dates.beneficiaire, x.dates.effet, x.a_l_effet.total,
+                          mois_dus(t, x.dates.effet, x.extinction)});
         v.append<Pensions>(
             Field<pensions::Person>{x.dates.beneficiaire}, Field<pensions::Regime>{Regime::AgircArrco},
             Field<pensions::Kind>{x.nature}, Field<pensions::Origin>{x.dates.defunt},
@@ -890,6 +899,7 @@ void reversion_agirc_arrco(V v, const ContexteRg& ctx, Year t, const FaitsMariag
             Field<pensions::End>{x.extinction},
         Field<pensions::MontantEntier>{Cents{0}}, Field<pensions::Plancher>{Cents{0}});
     }
+    return {t, std::move(rentes)};
 }
 
 /// Montants Agirc-Arrco de l'année t + 1, pour les pensions en cours au 1er janvier.
@@ -1349,11 +1359,12 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
     const auto cumul_de = GroupIndex<PersonId, DroitsCumulId>::from_keys(v.read<droits_cumul::Person>(), n);
     nouvelles_pensions(v, ctx, t, ep, ep_groups, faits, cumul_de, propres);
 
-    // 5. Réversion : fonction publique et RAFP, sans condition de ressources ; régime général, dont
-    // les ressources comptent les précédentes ; puis Agirc-Arrco, qui ne lit aucune des deux.
+    // 5. Réversion : fonction publique et RAFP, puis Agirc-Arrco, sans condition de ressources ;
+    // enfin régime général, qui les lit toutes.
     const RentesReversion publiques = reversion_publique(v, ctx, t, mariages, faits);
-    reversion(v, ctx, t, ep, ep_groups, faits, unions, unions_de, propres, publiques);
-    reversion_agirc_arrco(v, ctx, t, mariages, faits, cumul_de, reversions_aa);
+    const RentesReversion agirc_arrco = reversion_agirc_arrco(v, ctx, t, mariages, faits, cumul_de, reversions_aa);
+    reversion(v, ctx, t, ep, ep_groups, faits, unions, unions_de, propres,
+              {.publiques = publiques, .agirc_arrco = agirc_arrco});
 
     // 6. Service au 1er janvier t+1. Les pensions publiques suivent le même coefficient que
     // celles du régime général : L. 16 CPCMR et décret CNRACL, art. 19, renvoient à L. 161-23-1 CSS.

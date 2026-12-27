@@ -46,12 +46,13 @@
 //      qu'en cumul intégral, où rien n'est retenu ;
 //   5. réversion. D'abord la fonction publique et la RAFP (reversion_publique.hpp) : droits nés
 //      des décès, partage, suspensions et reprises de l'année, montants au 1er janvier t+1.
-//      Puis le régime général (reversion_rg.hpp) : droits nés des décès de t, ouvertures et réexamens
-//      de l'année, puis montants au 1er janvier t+1. Elle précède 6, parce que les
-//      ressources du bénéficiaire et la pension du défunt se lisent aux montants de t.
-//      Puis la réversion Agirc-Arrco (reversion_agirc_arrco.hpp) : ouvertures de t, et
-//      extinctions par remariage. Celle du régime général lit les réversions publiques et de la
-//      RAFP, qui entrent dans ses ressources ; les deux autres ne lisent aucune réversion.
+//      Puis l'Agirc-Arrco (reversion_agirc_arrco.hpp) : ouvertures de t, et extinctions par
+//      remariage.
+//      Enfin le régime général (reversion_rg.hpp) : droits nés des décès de t, ouvertures et
+//      réexamens de l'année, puis montants au 1er janvier t+1. Elle précède 6, parce que les
+//      ressources du bénéficiaire et la pension du défunt se lisent aux montants de t. Les
+//      réversions publiques et de la RAFP entrent dans ses ressources, toutes dans le plafond de sa
+//      majoration de 11,1 % ; les deux autres réversions n'en lisent aucune.
 //      Régime général et Agirc-Arrco : une seconde réversion pour la nouvelle pension du défunt, ou
 //      ses droits en cumul intégral s'il est mort avant elle ;
 //   6. service au 1er janvier t+1 : revalorisation des pensions RG de droit propre, premières et nouvelles,

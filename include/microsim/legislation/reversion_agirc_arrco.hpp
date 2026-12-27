@@ -21,7 +21,8 @@
 // mêmes dates et aux mêmes parts, sur ces seuls points, qu'ils aient déjà donné une nouvelle
 // pension ou non (ANI, articles 91 et 109 ; docs/sources-J4bis.md, § 6 h et i).
 //
-// La réversion du régime général ne lit rien d'ici (R. 353-1, 2° CSS), et réciproquement.
+// Rien ici ne lit la réversion du régime général. Celle-ci se calcule après : ces pensions comptent
+// dans le plafond de sa majoration de 11,1 % (R. 353-12 CSS), pas dans ses ressources (R. 353-1, 2°).
 
 #include "microsim/legislation/agirc_arrco.hpp"
 #include "microsim/legislation/droits_propres.hpp"

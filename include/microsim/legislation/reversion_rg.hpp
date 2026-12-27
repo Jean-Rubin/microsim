@@ -238,7 +238,7 @@ private:
     std::vector<FractionProgressive> fractions_;
 };
 
-/// Réversion de la fonction publique ou rente de réversion de la RAFP, vue de l'année t.
+/// Réversion d'un autre régime, vue de l'année t : fonction publique, rente de la RAFP ou Agirc-Arrco.
 struct RenteReversion {
     PersonId beneficiaire;
     Date effet;
@@ -247,7 +247,10 @@ struct RenteReversion {
     std::uint16_t mois_servis;
 };
 
-/// Celles d'une année t, par bénéficiaire (rentes_de_reversion, reversion_publique.hpp).
+/// RenteReversion::mois_servis d'une rente due de `effet` à `fin`, exclue.
+[[nodiscard]] std::uint16_t mois_dus(Year t, Date effet, std::optional<Date> fin) noexcept;
+
+/// Celles d'une année t, par bénéficiaire.
 class RentesReversion {
 public:
     RentesReversion() = default;
@@ -260,6 +263,15 @@ public:
 private:
     Year t_{};
     std::vector<RenteReversion> rentes_;
+};
+
+/// Réversions des autres régimes en t, à calculer avant celle du régime général.
+struct AutresReversions {
+    /// Fonction publique et rentes RAFP (reversion_publique.hpp) : des ressources (R. 353-1 CSS).
+    const RentesReversion& publiques;
+    /// Agirc-Arrco, y compris au titre d'une nouvelle pension (reversion_agirc_arrco.hpp). Exclues des
+    /// ressources (R. 353-1, 2°), elles comptent dans le plafond de la majoration de 11,1 % (R. 353-12).
+    const RentesReversion& agirc_arrco;
 };
 
 /// Unions vues d'une personne.
@@ -303,10 +315,9 @@ using EchecsReversion = std::vector<LegislationFailure>;
 
 /// Avance d'une année, t, les dossiers dont le bénéficiaire vit au 1er janvier t ; les
 /// autres ne changent pas. En sortie, les montants sont ceux du 1er janvier t+1. Après un
-/// échec, les dossiers sont dans un état indéterminé. `publiques` : réversions des autres
-/// régimes en t, à calculer avant.
+/// échec, les dossiers sont dans un état indéterminé.
 [[nodiscard]] EchecsReversion avancer_dossiers(const ContexteRg& ctx, const FaitsReversion& faits,
-                                               const PensionsPropresRg& propres, const RentesReversion& publiques, Year t,
+                                               const PensionsPropresRg& propres, const AutresReversions& autres, Year t,
                                                std::span<DossierReversion> dossiers);
 
 }  // namespace microsim::legislation

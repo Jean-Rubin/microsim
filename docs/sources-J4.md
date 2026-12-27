@@ -228,7 +228,7 @@ Quand les compter dans la réversion RG (tâche 10) :
 | Dernière révision : 3 mois après l'entrée en jouissance de « l'ensemble des avantages personnels de retraite de base et complémentaire » | R. 353-1-1 `000053335692` | lu |
 | Réversion publique ouverte **le même jour** que celle du RG : comptée pour toute la période | aucun texte lu ne le dit ; extension de R. 815-42 | **lecture retenue, non confirmée** (EAD-024). Les circulaires CNAV 2005-17 (§ 143, 146, 321 et 322) et 2006-6 (§ 12 et 32), lues à la tâche 12, ne traitent pas ce cas |
 | Minimum de la réversion RG : soixantièmes selon la seule durée du défunt au RG ; les trimestres de fonctionnaire sont ignorés | circulaire CNAV 2005-17, § 222 (100/140) et 2232 (40/60), exemples | lu, tâche 12 ; paragraphe complété par la circulaire 2008/42, non lue |
-| Plafond de la majoration de 11,1 % : pensions propres **et réversions**, de base et complémentaires | R. 353-12 `000020791843` | lu ; les réversions Agirc-Arrco manquent au modèle (EAD-024) |
+| Plafond de la majoration de 11,1 % : pensions propres **et réversions**, de base et complémentaires | R. 353-12 `000020791843` | lu ; réversions Agirc-Arrco comprises depuis la tâche 10 de J4 bis |
 
 ## 6. Points à trancher : décisions
 

@@ -641,24 +641,39 @@ TEST_CASE("réversion simulée : deux réversions réduites ensemble", "[fast][l
 
 TEST_CASE("réversion simulée : majoration de deux réversions définitives, sans calcul inutile",
           "[fast][legislation][reversion]") {
-    // 68 ans et sans droit propre au 1/1/2020 : réversions entières et définitives. Avec la
-    // majoration de 11,1 %, leur total dépasserait 2 613,81 € par trimestre (barème de 2020) ;
-    // la majoration comble donc l'écart, sans plus (L. 353-6).
-    Population pop{2020y};
-    const auto [veuve, premier, second] =
-        veuve_deux_fois(pop, {.naissance = ymd(1952, 1, 10)}, Cents{2'300'000});
-    pop = rejouer(std::move(pop));
+    // 68 ans et sans droit propre au 1/1/2020 : réversions entières et définitives. Avec celles de
+    // l'Agirc-Arrco, aux montants d'octobre à décembre 2019 (R. 353-12), et la majoration de
+    // 11,1 %, leur total dépasserait 2 613,81 € par trimestre (barème de 2020) ; la majoration
+    // comble donc l'écart, sans plus (L. 353-6).
+    const auto rejouee = [](Year observation) {
+        Population p{observation};
+        const VeuveDeuxFois v = veuve_deux_fois(p, {.naissance = ymd(1952, 1, 10)}, Cents{1'800'000});
+        return std::pair{rejouer(std::move(p)), v};
+    };
+    auto [pop, qui] = rejouee(2020y);
+    const auto [veuve, premier, second] = qui;
+    const Population en_2019 = rejouee(2019y).first;
+    Cents complementaires{0};
+    for (const PensionId r : en_2019.table<Pensions>().row_ids()) {
+        if (en_2019.get<pensions::Regime>()[r] == Regime::AgircArrco &&
+            en_2019.get<pensions::Kind>()[r] == PensionKind::Reversion) {
+            complementaires += en_2019.get<pensions::MonthlyAmount>()[r];
+        }
+    }
+    CHECK(complementaires > Cents{0});
+    const Cents reste = Cents{261'381} - complementaires * std::int64_t{3};
 
     const PensionId p1 = pension(pop, veuve, premier);
     const PensionId p2 = pension(pop, veuve, second);
     const Cents base = pop.get<pensions::BaseAmount>()[p1] + pop.get<pensions::BaseAmount>()[p2];
     const Cents total = pop.get<pensions::MonthlyAmount>()[p1] + pop.get<pensions::MonthlyAmount>()[p2];
-    INFO("sans majoration " << base.value() << ", avec " << total.value());
+    INFO("sans majoration " << base.value() << ", avec " << total.value() << ", complémentaires "
+                          << complementaires.value());
     CHECK(pop.get<droits_reversion::Etat>()[*droit(pop, veuve, premier)] == EtatDroitReversion::DefinitiveEntiere);
     CHECK(pop.get<droits_reversion::Etat>()[*droit(pop, veuve, second)] == EtatDroitReversion::DefinitiveEntiere);
-    CHECK(base * std::int64_t{3} < Cents{261'381});
-    CHECK(base * std::int64_t{1111} > Cents{261'381'000 / 3});
-    CHECK(proches(total * std::int64_t{3}, Cents{261'381}, 6));
+    CHECK(base * std::int64_t{3} < reste);
+    CHECK(base * std::int64_t{1111 * 3} > reste * std::int64_t{1000});
+    CHECK(proches(total * std::int64_t{3}, reste, 6));
 
     // Une année de plus : chaque réversion est calculée une fois pour elle-même, puis une
     // fois pour la majoration. Le calcul de la réduction n'a pas lieu : elles sont définitives.

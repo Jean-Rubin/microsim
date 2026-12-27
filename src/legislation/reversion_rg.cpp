@@ -262,11 +262,12 @@ private:
 class Annee {
 public:
     Annee(const ContexteRg& ctx, const FaitsReversion& faits, const PensionsPropresRg& propres,
-          const RentesReversion& publiques, Year t, std::span<DossierReversion> dossiers)
+          const AutresReversions& autres, Year t, std::span<DossierReversion> dossiers)
         : ctx_{ctx},
           f_{faits},
           propres_{propres},
-          publiques_{publiques},
+          publiques_{autres.publiques},
+          agirc_arrco_{autres.agirc_arrco},
           t_{t},
           debut_{first_day_of(t)},
           fin_{first_day_of(t + std::chrono::years{1})},
@@ -467,9 +468,10 @@ private:
                 l.derniere_pension = std::max(l.derniere_pension.value_or(effet), effet);
             });
         }
-        // Pensions de L. 353-6, majorations pour enfants comprises. Les réversions du régime
-        // général s'y ajoutent plus loin ; celles de l'Agirc-Arrco y manquent (EAD-024).
-        l.pensions_trimestre = publiques_.mensualite(p, x) * std::int64_t{3} + pension_due(p, x, months{3}).total;
+        // Pensions de L. 353-6, tous régimes, majorations pour enfants comprises. Les réversions du
+        // régime général s'y ajoutent plus loin.
+        l.pensions_trimestre = (publiques_.mensualite(p, x) + agirc_arrco_.mensualite(p, x)) * std::int64_t{3} +
+                               pension_due(p, x, months{3}).total;
         return l;
     }
 
@@ -857,6 +859,7 @@ private:
     const FaitsReversion& f_;
     const PensionsPropresRg& propres_;
     const RentesReversion& publiques_;
+    const RentesReversion& agirc_arrco_;
     Year t_;
     Date debut_;
     Date fin_;
@@ -871,6 +874,15 @@ private:
 };
 
 }  // namespace
+
+std::uint16_t mois_dus(Year t, Date effet, std::optional<Date> fin) noexcept {
+    unsigned bits = 0;
+    for (unsigned m = 0; m <= 12; ++m) {
+        const Date mois = first_of_month_plus(first_day_of(t), months{m});
+        bits |= effet <= mois && (!fin || mois < *fin) ? 1U << m : 0U;
+    }
+    return static_cast<std::uint16_t>(bits);
+}
 
 RentesReversion::RentesReversion(Year t, std::vector<RenteReversion> rentes) : t_{t}, rentes_{std::move(rentes)} {
     std::ranges::stable_sort(rentes_, {}, &RenteReversion::beneficiaire);
@@ -977,8 +989,8 @@ EchecsReversion ouvrir_dossiers(const ContexteRg& ctx, const FaitsReversion& fai
 }
 
 EchecsReversion avancer_dossiers(const ContexteRg& ctx, const FaitsReversion& faits, const PensionsPropresRg& propres,
-                                 const RentesReversion& publiques, Year t, std::span<DossierReversion> dossiers) {
-    return Annee{ctx, faits, propres, publiques, t, dossiers}.run();
+                                 const AutresReversions& autres, Year t, std::span<DossierReversion> dossiers) {
+    return Annee{ctx, faits, propres, autres, t, dossiers}.run();
 }
 
 }  // namespace microsim::legislation

@@ -1089,10 +1089,11 @@ void audit_nouvelles_pensions(const Population& pop, const ContexteRg& ctx, Audi
 using RentesParAnnee = std::map<Year, RentesReversion>;
 
 /// Rejoue les droits à réversion du régime général depuis le premier décès et les compare aux
-/// tables. `publiques` : celles que audit_reversions_publiques a rejouées.
+/// tables. `publiques`, `agirc_arrco` : celles que les deux autres audits ont recalculées.
 void audit_reversions(const Population& pop, const ContexteRg& ctx, AuditScope scope, const EpisodeColumns& ep,
                       const GroupIndex<PersonId, EpisodeId>& ep_groups, const FaitsDroitsPropres& droits,
-                      const RentesParAnnee& publiques, NouvellesPensionsRecalculees nouvelles,
+                      const RentesParAnnee& publiques, const RentesParAnnee& agirc_arrco,
+                      NouvellesPensionsRecalculees nouvelles,
                       std::vector<AuditFinding>& out) {
     using std::chrono::years;
     const std::size_t n = pop.size<Persons>();
@@ -1160,7 +1161,11 @@ void audit_reversions(const Population& pop, const ContexteRg& ctx, AuditScope s
             if (const BatchResult r = propres.valoriser_rafp(ctx, t); !r) {
                 return echec(r.error(), t);
             }
-            const auto rentes = publiques.find(t);  // absente avant la première
+            const RentesReversion aucune;
+            const auto de_l_annee = [&](const RentesParAnnee& rentes) -> const RentesReversion& {
+                const auto it = rentes.find(t);  // absente avant la première
+                return it != rentes.end() ? it->second : aucune;
+            };
             PensionsPropresRg de_t = propres.de(t);
             if (const BatchResult r = nouvelles.verser(ctx, t, de_t); !r) {
                 return echec(r.error(), t);
@@ -1169,8 +1174,9 @@ void audit_reversions(const Population& pop, const ContexteRg& ctx, AuditScope s
             suspensions.verser(t, de_t);
             EchecsReversion e = ouvrir_dossiers(ctx, faits, de_t, t, retenus, dossiers);
             if (e.empty()) {
-                e = avancer_dossiers(ctx, faits, de_t, rentes != publiques.end() ? rentes->second : RentesReversion{},
-                                     t, dossiers);
+                e = avancer_dossiers(ctx, faits, de_t,
+                                     {.publiques = de_l_annee(publiques), .agirc_arrco = de_l_annee(agirc_arrco)}, t,
+                                     dossiers);
             }
             if (!e.empty()) {
                 return echec(e, t);
@@ -1389,8 +1395,9 @@ RentesParAnnee audit_reversions_publiques(const Population& pop, const ContexteR
 }
 
 /// Réversions Agirc-Arrco, recalculées depuis les faits et comparées à toutes les lignes.
-/// Avec une portée d'un an : celles qui ont pris effet cette année-là.
-void audit_reversions_agirc_arrco(const Population& pop, const ContexteRg& ctx, AuditScope scope,
+/// Avec une portée d'un an : celles qui ont pris effet cette année-là. Rend celles de chaque année,
+/// toutes portées ; aucune après un échec.
+RentesParAnnee audit_reversions_agirc_arrco(const Population& pop, const ContexteRg& ctx, AuditScope scope,
                                   const FaitsDroitsPropres& droits, std::vector<AuditFinding>& out) {
     const std::size_t n = pop.size<Persons>();
     const Year as_of_year = pop.first_unsimulated_year();
@@ -1400,11 +1407,8 @@ void audit_reversions_agirc_arrco(const Population& pop, const ContexteRg& ctx, 
     const auto unions_de = group_by<unions::PartnerA, unions::PartnerB>(pop.table<Unions>(), n);
     const FaitsMariages faits{
         .birth = pop.get<persons::BirthDate>(), .death = death, .unions = unions, .unions_de = unions_de};
-    std::vector<DatesReversionAgircArrco> dates =
+    const std::vector<DatesReversionAgircArrco> dates =
         dater_reversions_agirc_arrco(faits, Date::min(), first_day_of(as_of_year));
-    if (scope.year) {
-        std::erase_if(dates, [&](const DatesReversionAgircArrco& d) { return year_of(d.effet) != *scope.year; });
-    }
 
     // Pensions des défunts, recalculées elles aussi.
     std::vector<unsigned char> defunts(n, 0);
@@ -1441,11 +1445,25 @@ void audit_reversions_agirc_arrco(const Population& pop, const ContexteRg& ctx, 
         out.push_back({AuditKind::Echec, f.person, as_of_year});
     }
     if (!liquidations.echecs.empty() || !r.echecs.empty()) {
-        return;
+        return {};
     }
 
-    // Montants en cours : ceux de la dernière année où le bénéficiaire vivait au 1er janvier.
+    // Montants de chaque année servie, puis montants en cours : ceux de la dernière année où le
+    // bénéficiaire vivait au 1er janvier.
     std::vector<PensionDatee> datees;
+    std::vector<std::size_t> rang;
+    for (std::size_t i = 0; i < r.reversions.size(); ++i) {
+        const ReversionAgircArrco& x = r.reversions[i];
+        const std::optional<Date> d = death[x.dates.beneficiaire];
+        const Year terme = std::min({as_of_year - std::chrono::years{1},
+                                     x.extinction ? year_of(*x.extinction) : Year::max(),
+                                     d ? year_of(*d) : Year::max()});
+        for (Year t = year_of(x.dates.effet); t <= terme; t += std::chrono::years{1}) {
+            datees.push_back({x.dates.beneficiaire, t, x.pension});
+            rang.push_back(i);
+        }
+    }
+    const std::size_t servies = datees.size();
     for (const ReversionAgircArrco& x : r.reversions) {
         const std::optional<Date> d = death[x.dates.beneficiaire];
         const Year derniere = d ? std::min(as_of_year, year_of(*d)) : as_of_year;
@@ -1456,8 +1474,19 @@ void audit_reversions_agirc_arrco(const Population& pop, const ContexteRg& ctx, 
         for (const LegislationFailure& f : b.error()) {
             out.push_back({AuditKind::Echec, f.person, as_of_year});
         }
-        return;
+        return {};
     }
+    std::map<Year, std::vector<RenteReversion>> par_annee;
+    for (std::size_t k = 0; k < servies; ++k) {
+        const ReversionAgircArrco& x = r.reversions[rang[k]];
+        par_annee[datees[k].annee].push_back({x.dates.beneficiaire, x.dates.effet, montants[k].total,
+                                              mois_dus(datees[k].annee, x.dates.effet, x.extinction)});
+    }
+    RentesParAnnee rentes;
+    for (auto& [t, de_t] : par_annee) {
+        rentes.emplace(t, RentesReversion{t, std::move(de_t)});
+    }
+    montants.erase(montants.begin(), montants.begin() + static_cast<std::ptrdiff_t>(servies));
 
     using Cle = std::tuple<PensionKind, PersonId, PersonId>;  // nature, défunt, bénéficiaire : l'ordre des réversions
     const auto cle = [](const ReversionAgircArrco& x) { return Cle{x.nature, x.dates.defunt, x.dates.beneficiaire}; };
@@ -1486,11 +1515,12 @@ void audit_reversions_agirc_arrco(const Population& pop, const ContexteRg& ctx, 
         }
     }
     for (std::size_t i = 0; i < vues.size(); ++i) {
-        if (vues[i] == 0) {
-            const DatesReversionAgircArrco& d = r.reversions[i].dates;
+        const DatesReversionAgircArrco& d = r.reversions[i].dates;
+        if (vues[i] == 0 && (!scope.year || year_of(d.effet) == *scope.year)) {
             out.push_back({AuditKind::ReversionAgircArrcoMismatch, d.beneficiaire, year_of(d.effet)});
         }
     }
+    return rentes;
 }
 
 /// Réductions de cumul : pensions propres recalculées depuis leur liquidation, année par année,
@@ -2031,6 +2061,7 @@ std::vector<AuditFinding> audit_legislation(const Population& pop, const Context
 
     // 3. Réversion.
     const RentesParAnnee publiques = audit_reversions_publiques(pop, ctx, droits, out);
+    const RentesParAnnee agirc_arrco = audit_reversions_agirc_arrco(pop, ctx, scope, droits, out);
     NouvellesPensionsRecalculees nouvelles;
     if (const BatchResult r = nouvelles.liquider(pop, ctx, ep, ep_groups, droits); !r) {
         for (const LegislationFailure& f : r.error()) {
@@ -2038,9 +2069,8 @@ std::vector<AuditFinding> audit_legislation(const Population& pop, const Context
         }
     } else {
         audit_nouvelles_pensions(pop, ctx, scope, nouvelles, out);
-        audit_reversions(pop, ctx, scope, ep, ep_groups, droits, publiques, std::move(nouvelles), out);
+        audit_reversions(pop, ctx, scope, ep, ep_groups, droits, publiques, agirc_arrco, std::move(nouvelles), out);
     }
-    audit_reversions_agirc_arrco(pop, ctx, scope, droits, out);
 
     // 4. Emploi des retraités : réductions et droits en cumul intégral.
     audit_cumul(pop, ctx, scope, ep, ep_groups, droits, out);

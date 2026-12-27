@@ -661,13 +661,16 @@ TEST_CASE("réversion de la nouvelle pension : décès en décembre, pas de reva
 TEST_CASE("réversion de la nouvelle pension : hors de la majoration de 11,1 %",
           "[fast][legislation][seconde_pension][reversion]") {
     // Veuve de 76 ans, sans droit propre. Le plafond des pensions coupe la majoration de sa première
-    // réversion : l'autre compte dans le total, mais n'en prend aucune part. Le total est donc le même
-    // que pour la veuve d'un retraité sans emploi, au plafond aussi.
+    // réversion : les autres comptent dans le total, celles de l'Agirc-Arrco aux montants de 2026
+    // (R. 353-12), mais n'en prennent aucune part. Le total est donc le même que pour la veuve d'un
+    // retraité sans emploi, au plafond aussi.
     const auto reversions = [](bool emploi) {
         Retraite r = s3();
-        r.salaire = Cents{3'300'000};
+        r.salaire = Cents{2'400'000};
         if (!emploi) {
             r.emplois.clear();
+        } else {  // sans 2023 et 2024 : les autres réversions tiennent sous le plafond
+            r.emplois.erase(r.emplois.begin(), r.emplois.begin() + 2);
         }
         Population pop{2027y};
         const PersonId p = ajouter(pop, r);
@@ -686,6 +689,15 @@ TEST_CASE("réversion de la nouvelle pension : hors de la majoration de 11,1 %",
     const auto [base_seule, seule] = montants(sans, PensionKind::Reversion);
     const auto [base, premiere] = montants(avec, PensionKind::Reversion);
     const auto [base_nouvelle, nouvelle] = montants(avec, PensionKind::ReversionNouvelle);
+    const auto complementaire = [](const Population& pop, PensionKind kind) {
+        return pop.get<pensions::AmountAtStart>()[*pension(pop, kVeuve, Regime::AgircArrco, kind)];
+    };
+    const Cents aa_seule = complementaire(sans, PensionKind::Reversion);
+    const Cents aa = complementaire(avec, PensionKind::Reversion);
+    const Cents aa_nouvelle = complementaire(avec, PensionKind::ReversionNouvelle);
+    CHECK(aa == aa_seule);
+    CHECK(aa_nouvelle > Cents{0});
+    INFO("complémentaires " << aa_seule.value() << " et " << aa_nouvelle.value());
     INFO("seule " << base_seule.value() << " -> " << seule.value() << ", avec " << base.value() << " -> "
                   << premiere.value() << " et " << base_nouvelle.value() << " -> " << nouvelle.value());
     CHECK(base == base_seule);
@@ -694,7 +706,7 @@ TEST_CASE("réversion de la nouvelle pension : hors de la majoration de 11,1 %",
     CHECK(seule > base);
     CHECK(seule * std::int64_t{1000} < base * std::int64_t{1111});
     CHECK(premiere > base);
-    CHECK(std::abs((premiere + nouvelle - seule).value()) <= 1);
+    CHECK(std::abs((premiere + nouvelle + aa_nouvelle - seule).value()) <= 1);
 }
 
 TEST_CASE("réversion de la nouvelle pension : décès avant les premières, remariage",
