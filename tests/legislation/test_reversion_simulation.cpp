@@ -869,7 +869,7 @@ TEST_CASE("réversion simulée : une réforme de l'âge s'arrête au premier deg
     const BasicTestLegislation<legislation::CatalaBackend> loi{reforme};
     const Population ref = rejouer(pop);
     const Population ref_reforme = rejouer(pop, loi.context());
-    const output::PairingSpec spec{2036y, 2036y, output::reform_scope(reforme), reference_legislation().indices};
+    const output::PairingSpec spec{2036y, 2036y, output::reform_scope({}, {.rg = reforme}), reference_legislation().indices};
     const output::PensionCumul cumul{*reference_legislation().indices};
     const auto ecarts = output::pair_individuals(ref, ref_reforme, cumul, cumul, {}, spec);
     REQUIRE(ecarts.has_value());
@@ -927,7 +927,7 @@ TEST_CASE("réversion simulée : une réforme de l'âge s'arrête au premier deg
     legislation::ReformeRg plafond;
     plafond.plafond_ressources_reversion = legislation::PlafondRessources::Supprime;
     plafond.reversion_effet_a_partir_du = ymd(2028, 1, 1);
-    const output::PairingSpec spec_plafond{2020y, 2036y, output::reform_scope(plafond), reference_legislation().indices};
+    const output::PairingSpec spec_plafond{2020y, 2036y, output::reform_scope({}, {.rg = plafond}), reference_legislation().indices};
     const auto champ = output::pair_individuals(ref, ref, cumul, cumul, {}, spec_plafond);
     REQUIRE(champ.has_value());
     const auto place = [&](PersonId p) {
@@ -970,7 +970,7 @@ TEST_CASE("réversion simulée : champ de la fin du plafond, au jour près", "[f
     const BasicTestLegislation<legislation::CatalaBackend> loi{reforme};
     const Population ref = rejouer(pop);
     const Population sans_plafond = rejouer(pop, loi.context());
-    const output::PairingSpec spec{2020y, 2030y, output::reform_scope(reforme), reference_legislation().indices};
+    const output::PairingSpec spec{2020y, 2030y, output::reform_scope({}, {.rg = reforme}), reference_legislation().indices};
     const output::PensionCumul cumul{*reference_legislation().indices};
     const auto ecarts = output::pair_individuals(ref, sans_plafond, cumul, cumul, {}, spec);
     REQUIRE(ecarts.has_value());

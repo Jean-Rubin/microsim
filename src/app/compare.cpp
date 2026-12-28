@@ -53,6 +53,15 @@ bool may_differ(const std::string& key) {
            key.starts_with("legislation.reforme_fp.") || key.starts_with("legislation.reforme_cumul.");
 }
 
+output::Leviers leviers(const Scenario& s) {
+    const auto& l = s.legislation;
+    return {.rg = l.reforme_rg,
+            .agirc_arrco = l.reforme_agirc_arrco,
+            .aspa = l.reforme_aspa,
+            .fp = l.reforme_fp,
+            .cumul = l.reforme_cumul};
+}
+
 }  // namespace
 
 std::vector<std::string> forbidden_differences(const std::string& canonical_reference,
@@ -181,13 +190,8 @@ RunResult compare(const CompareRequest& request, std::ostream& out, std::ostream
     const Prepared& p_reform = *prepared_reform;
     const std::vector<std::string> dictionary{s_ref.name, s_reform.name};
     const output::PairingSpec spec{s_ref.synthetic.t0, s_ref.run.last_year,
-                                   output::reform_scope(s_reform.legislation.reforme_rg,
-                                                        s_reform.legislation.reforme_agirc_arrco,
-                                                        s_reform.legislation.reforme_aspa,
-                                                        s_reform.legislation.reforme_fp,
-                                                        {s_ref.legislation.reforme_cumul,
-                                                         s_reform.legislation.reforme_cumul,
-                                                         p_ref.simulated->baremes().cumul->nouvelles_regles_debut}),
+                                   output::reform_scope(leviers(s_ref), leviers(s_reform),
+                                                        p_ref.simulated->baremes().cumul->nouvelles_regles_debut),
                                    &p_ref.simulated->indices()};
 
     for (std::uint32_t r = 0; r < s_ref.run.replications; ++r) {

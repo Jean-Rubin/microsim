@@ -321,24 +321,29 @@ struct ReformScope {
     std::optional<Date> effect_from;  ///< rien ne change avant cette date ; absente : inconnue
 };
 
-/// Règles de cumul des deux scénarios. Leur ordre est indifférent : une réforme qui rétablit les
-/// anciennes règles et celle qui applique les nouvelles visent les mêmes personnes.
-struct ReglesDeCumul {
-    legislation::ReformeCumul reference{};
-    legislation::ReformeCumul reforme{};
-    /// ParametresCumul::nouvelles_regles_debut, date des scénarios sans `date_application`.
-    Date en_vigueur = std::chrono::sys_days{std::chrono::year{2027} / 1 / 1};
+/// Leviers de réforme d'un scénario, toutes sections comprises.
+struct Leviers {
+    legislation::ReformeRg rg{};
+    legislation::ReformeAgircArrco agirc_arrco{};
+    legislation::ReformeAspa aspa{};
+    legislation::ReformeFp fp{};
+    legislation::ReformeCumul cumul{};
 };
 
-/// Champ d'une réforme. `born_from` est la condition de génération du décalage de l'âge
-/// d'ouverture si c'est le seul levier de la pension propre avec ceux du minimum
-/// contributif, et tout le monde (1800) si un autre est présent, ou un levier de
-/// l'Agirc-Arrco.
-[[nodiscard]] ReformScope reform_scope(const legislation::ReformeRg& reform,
-                                       const legislation::ReformeAgircArrco& agirc_arrco = {},
-                                       const legislation::ReformeAspa& aspa = {},
-                                       const legislation::ReformeFp& publique = {},
-                                       const ReglesDeCumul& cumul = {});
+/// Champ de ce qui sépare deux scénarios : leur ordre est indifférent. Les leviers forment des
+/// familles, une par date de ReformScope (pension propre, minimum contributif, réversion,
+/// Agirc-Arrco, ASPA, pension publique, cumul). Une famille réglée de la même façon des deux côtés
+/// ne vise personne. Sinon, sont visés ceux que vise l'un **ou** l'autre des scénarios par rapport
+/// au droit en vigueur : hors de ces deux champs, chacun applique le droit en vigueur.
+/// `born_from` est la condition de génération du décalage de l'âge d'ouverture si c'est le seul
+/// levier de la pension propre qui diffère, et tout le monde (1800) si un autre diffère, ou un
+/// levier de l'Agirc-Arrco.
+///
+/// `nouvelles_regles` : ParametresCumul::nouvelles_regles_debut, date des scénarios sans
+/// `reforme_cumul.date_application`.
+[[nodiscard]] ReformScope reform_scope(
+    const Leviers& reference, const Leviers& reforme,
+    Date nouvelles_regles = std::chrono::sys_days{std::chrono::year{2027} / 1 / 1});
 
 struct PairingSpec {
     Year t0;

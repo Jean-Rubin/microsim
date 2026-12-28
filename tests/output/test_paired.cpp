@@ -431,6 +431,29 @@ struct ScopeCounts {
     }
 };
 
+/// Le scénario réformé pris pour référence : mêmes différences entre les populations, et personne ne
+/// change hors du champ, qui se lit cette fois dans la population réformée.
+void check_scenarios_inverses(const Branch& ref, const Branch& reform, const Leviers& leviers, Year last,
+                              const macro::IndicesMacro& indices) {
+    const PairingSpec spec{2020y, last, reform_scope(leviers, {}), &indices};
+    const auto inverse = pair_individuals(reform.pop, ref.pop, reform.cumul, ref.cumul, {}, spec);
+    REQUIRE(inverse.has_value());
+    const auto ra = person_records(ref.pop);
+    const auto rb = person_records(reform.pop);
+    std::size_t concernes = 0;
+    std::size_t changes = 0;
+    for (const PairedPerson& x : *inverse) {
+        const std::size_t i = x.person.value();
+        INFO("scénarios inversés, personne " << i << ", née le " << std::chrono::year_month_day{x.birth});
+        const bool same = ra[i] == rb[i] && x.servi_ref == x.servi_reform;
+        CHECK((same || x.concerned || x.linked()));
+        concernes += x.concerned ? 1U : 0U;
+        changes += same ? 0U : 1U;
+    }
+    CHECK(concernes > 0);
+    CHECK(changes > 0);
+}
+
 /// Contrôles communs aux tests rapide et lent (points 7.1 à 7.3 et 7.5 du plan).
 /// `propension` : la même pour les deux sexes ; absente, celle par défaut.
 void check_pair(std::uint32_t households, Year last, std::optional<double> propension = std::nullopt) {
@@ -509,10 +532,11 @@ void check_pair(std::uint32_t households, Year last, std::optional<double> prope
     const auto deciles = career_deciles(ref.pop, 2020y, last);
     CHECK(deciles == career_deciles(reform.pop, 2020y, last));
 
-    const PairingSpec spec{2020y, last, reform_scope(aod_plus_12_months()), ref_ctx.indices};
+    const PairingSpec spec{2020y, last, reform_scope({}, {.rg = aod_plus_12_months()}), ref_ctx.indices};
     const auto paired = pair_individuals(ref.pop, reform.pop, ref.cumul, reform.cumul,
                                          deciles, spec);
     REQUIRE(paired.has_value());
+    check_scenarios_inverses(ref, reform, {.rg = aod_plus_12_months()}, last, *ref_ctx.indices);
     const auto ra = person_records(ref.pop);
     const auto rb = person_records(reform.pop);
     const auto ra_states = records_without_plan(ref.pop);
@@ -712,9 +736,10 @@ void check_reversion_pair(std::uint32_t households, Year last) {
     CHECK(std::ranges::equal(ref.pop.get<filiations::Upbringing>(), reform.pop.get<filiations::Upbringing>()));
     CHECK(std::ranges::any_of(ref.pop.get<unions::Start>(), [](Date d) { return d >= kEffect; }));
 
-    const PairingSpec spec{2020y, last, reform_scope(reversion_sans_plafond()), ref_ctx.indices};
+    const PairingSpec spec{2020y, last, reform_scope({}, {.rg = reversion_sans_plafond()}), ref_ctx.indices};
     const auto paired = pair_individuals(ref.pop, reform.pop, ref.cumul, reform.cumul, {}, spec);
     REQUIRE(paired.has_value());
+    check_scenarios_inverses(ref, reform, {.rg = reversion_sans_plafond()}, last, *ref_ctx.indices);
     const auto ra = person_records(ref.pop);
     const auto rb = person_records(reform.pop);
     ScopeCounts scope;
@@ -777,9 +802,10 @@ void check_minimum_pair(std::uint32_t households, Year last) {
     CHECK(legislation::audit_legislation(ref.pop, ref_ctx).empty());
     CHECK(legislation::audit_legislation(reform.pop, reform_ctx).empty());
 
-    const PairingSpec spec{2020y, last, reform_scope(minimum_releve()), ref_ctx.indices};
+    const PairingSpec spec{2020y, last, reform_scope({}, {.rg = minimum_releve()}), ref_ctx.indices};
     const auto paired = pair_individuals(ref.pop, reform.pop, ref.cumul, reform.cumul, {}, spec);
     REQUIRE(paired.has_value());
+    check_scenarios_inverses(ref, reform, {.rg = minimum_releve()}, last, *ref_ctx.indices);
     const auto ra = person_records(ref.pop);
     const auto rb = person_records(reform.pop);
     ScopeCounts scope;
@@ -868,9 +894,10 @@ void check_traitement_pair(std::uint32_t households, Year last, DepartureModule 
     CHECK(legislation::audit_legislation(ref.pop, ref_ctx).empty());
     CHECK(legislation::audit_legislation(reform.pop, reform_ctx).empty());
 
-    const PairingSpec spec{2020y, last, reform_scope({}, {}, {}, traitement_moyen_25_ans()), ref_ctx.indices};
+    const PairingSpec spec{2020y, last, reform_scope({}, {.fp = traitement_moyen_25_ans()}), ref_ctx.indices};
     const auto paired = pair_individuals(ref.pop, reform.pop, ref.cumul, reform.cumul, {}, spec);
     REQUIRE(paired.has_value());
+    check_scenarios_inverses(ref, reform, {.fp = traitement_moyen_25_ans()}, last, *ref_ctx.indices);
     const auto ra = person_records(ref.pop);
     const auto rb = person_records(reform.pop);
     std::vector<int> enfants(ref.pop.size<Persons>(), 0);
@@ -1044,12 +1071,12 @@ void check_cumul_pair(const legislation::ReformeCumul& reforme, const EnginePara
     CHECK(std::ranges::equal(ref.pop.get<unions::Start>(), reform.pop.get<unions::Start>()));
     CHECK(std::ranges::equal(ref.pop.get<unions::End>(), reform.pop.get<unions::End>()));
 
-    const PairingSpec spec{2020y, last, reform_scope({}, {}, {}, {}, {.reference = {}, .reforme = reforme}),
+    const PairingSpec spec{2020y, last, reform_scope({}, {.cumul = reforme}),
                            ref_ctx.indices};
     const auto paired = pair_individuals(ref.pop, reform.pop, ref.cumul, reform.cumul, {}, spec);
     REQUIRE(paired.has_value());
     // Dans l'autre sens, les mêmes personnes sont visées et liées.
-    const PairingSpec inverse{2020y, last, reform_scope({}, {}, {}, {}, {.reference = reforme, .reforme = {}}),
+    const PairingSpec inverse{2020y, last, reform_scope({.cumul = reforme}, {}),
                               ref_ctx.indices};
     const auto retour = pair_individuals(reform.pop, ref.pop, reform.cumul, ref.cumul, {}, inverse);
     REQUIRE(retour.has_value());
@@ -1176,7 +1203,7 @@ std::vector<GenerationMeans> replication_means(std::uint32_t households, Year la
     const Population initial = replayed_population(kSeed, households, params, replication);
     Branch reform{initial, reform_law.context(), replication};
     reform.run_until(params, reform_law.context(), last);
-    const PairingSpec spec{2020y, last, reform_scope(aod_plus_12_months()), ref_ctx.indices};
+    const PairingSpec spec{2020y, last, reform_scope({}, {.rg = aod_plus_12_months()}), ref_ctx.indices};
     if (!with_reference) {
         const auto self = pair_individuals(reform.pop, reform.pop, reform.cumul, reform.cumul,
                                            {}, spec);
@@ -1292,7 +1319,7 @@ TEST_CASE("écarts appariés avec HasardCale : non-concernés identiques, dépar
         Branch reform{initial, reform_law.context()};
         ref.run_until(params, ref_law.context(), horizon);
         reform.run_until(params, reform_law.context(), horizon);
-        const PairingSpec spec{2020y, horizon, reform_scope(aod_plus_12_months()), ref_law.context().indices};
+        const PairingSpec spec{2020y, horizon, reform_scope({}, {.rg = aod_plus_12_months()}), ref_law.context().indices};
         const auto paired =
             pair_individuals(ref.pop, reform.pop, ref.cumul, reform.cumul, career_deciles(ref.pop, 2020y, horizon), spec);
         REQUIRE(paired.has_value());
@@ -1322,10 +1349,69 @@ TEST_CASE("écarts appariés avec HasardCale : non-concernés identiques, dépar
     CHECK(others(defaut.risque_taux_plein) == 0);
 }
 
+TEST_CASE("écarts appariés : le champ lit les deux scénarios", "[fast][paired]") {
+    const Date toujours = ymd(1800, 1, 1);
+    const Date plus_tot = ymd(2026, 1, 1);
+    const auto champ = [](const ReformScope& s) {
+        return std::tuple{s.born_from,     s.reversion_from, s.pension_from, s.aspa_from,
+                          s.publique_from, s.cumul,          s.effect_from};
+    };
+    legislation::ReformeAgircArrco aa;
+    aa.effet_a_partir_du = kEffect;
+    aa.sous_indexation = Taux{500};
+    legislation::ReformeAspa aspa;
+    aspa.effet_a_partir_du = kEffect;
+    aspa.coefficient_montant_seul = Taux{110'000};
+    for (const Leviers& l :
+         {Leviers{.rg = aod_plus_12_months()}, Leviers{.rg = reversion_sans_plafond()},
+          Leviers{.rg = minimum_releve()}, Leviers{.agirc_arrco = aa}, Leviers{.aspa = aspa},
+          Leviers{.fp = traitement_moyen_25_ans()}, Leviers{.cumul = anciennes_regles()}}) {
+        // L'ordre des scénarios est indifférent.
+        CHECK(reform_scope(l, {}).effect_from.has_value());
+        CHECK((champ(reform_scope(l, {})) == champ(reform_scope({}, l))));
+        // Un levier commun aux deux ne vise personne : tous les champs sont vides.
+        CHECK((champ(reform_scope(l, l)) == champ(ReformScope{})));
+        // Avec un levier commun, seul celui qui diffère compte.
+        Leviers avec = l;
+        if (l.rg == legislation::ReformeRg{}) {
+            avec.rg = minimum_releve();
+        } else {
+            avec.aspa = aspa;
+        }
+        const Leviers seul = l.rg == legislation::ReformeRg{} ? Leviers{.rg = minimum_releve()} : Leviers{.aspa = aspa};
+        CHECK((champ(reform_scope(l, avec)) == champ(reform_scope({}, seul))));
+    }
+    // Deux réglages d'une même famille : le champ est la réunion, soit la plus ancienne date.
+    legislation::ReformeRg age = aod_plus_12_months();
+    age.decalage_aod_nes_a_partir_du = ymd(1960, 1, 1);
+    CHECK(reform_scope({.rg = age}, {.rg = aod_plus_12_months()}).born_from == ymd(1960, 1, 1));
+    CHECK(reform_scope({.rg = aod_plus_12_months()}, {.rg = age}).born_from == ymd(1960, 1, 1));
+    legislation::ReformeRg minimum = minimum_releve();
+    minimum.minimum_effet_a_partir_du = plus_tot;
+    CHECK(reform_scope({.rg = minimum}, {.rg = minimum_releve()}).pension_from == plus_tot);
+    legislation::ReformeRg reversion = reversion_sans_plafond();
+    reversion.reversion_effet_a_partir_du = plus_tot;
+    CHECK(reform_scope({.rg = reversion}, {.rg = reversion_sans_plafond()}).reversion_from == plus_tot);
+    legislation::ReformeAspa aspa_tot = aspa;
+    aspa_tot.effet_a_partir_du = plus_tot;
+    CHECK(reform_scope({.aspa = aspa_tot}, {.aspa = aspa}).aspa_from == plus_tot);
+    legislation::ReformeFp fp = traitement_moyen_25_ans();
+    fp.effet_a_partir_du = plus_tot;
+    CHECK(reform_scope({.fp = fp}, {.fp = traitement_moyen_25_ans()}).publique_from == plus_tot);
+    // Un autre levier de la pension propre, dans la seule référence : toutes les générations.
+    legislation::ReformeRg autre = aod_plus_12_months();
+    autre.sous_indexation = Taux{100};
+    CHECK(reform_scope({.rg = autre}, {.rg = aod_plus_12_months()}).born_from == toujours);
+    // Présent des deux côtés, il ne compte pas : reste la condition de génération.
+    legislation::ReformeRg commun;
+    commun.sous_indexation = Taux{100};
+    CHECK(reform_scope({.rg = commun}, {.rg = autre}).born_from == kConcernedFrom);
+}
+
 TEST_CASE("écarts appariés : champ d'une réforme", "[fast][paired]") {
     using legislation::ReformeRg;
     const auto scope = [](const ReformeRg& r) {
-        const ReformScope c = reform_scope(r);
+        const ReformScope c = reform_scope({}, {.rg = r});
         return std::pair{c.born_from, c.reversion_from};
     };
     const Date toujours = ymd(1800, 1, 1);
@@ -1344,36 +1430,36 @@ TEST_CASE("écarts appariés : champ d'une réforme", "[fast][paired]") {
     legislation::ReformeAgircArrco aa;
     aa.effet_a_partir_du = kEffect;
     aa.sous_indexation = Taux{500};
-    CHECK(reform_scope(ReformeRg{}, aa).born_from == toujours);
-    CHECK(reform_scope(ReformeRg{}, aa).effect_from == kEffect);
+    CHECK(reform_scope({}, {.agirc_arrco = aa}).born_from == toujours);
+    CHECK(reform_scope({}, {.agirc_arrco = aa}).effect_from == kEffect);
 
     // Minimum contributif seul, puis avec l'âge : deux champs distincts.
-    CHECK(reform_scope(minimum_releve()).pension_from == kEffect);
-    CHECK(reform_scope(minimum_releve()).effect_from == kEffect);
+    CHECK(reform_scope({}, {.rg = minimum_releve()}).pension_from == kEffect);
+    CHECK(reform_scope({}, {.rg = minimum_releve()}).effect_from == kEffect);
     CHECK(scope(minimum_releve()) == std::pair{std::optional<Date>{}, std::optional<Date>{}});
     r = aod_plus_12_months();
     r.coefficient_plafond_minimum = Taux{120'000};
     r.minimum_effet_a_partir_du = ymd(2026, 1, 1);
-    CHECK(reform_scope(r).born_from == kConcernedFrom);
-    CHECK(reform_scope(r).pension_from == ymd(2026, 1, 1));
-    CHECK(reform_scope(r).effect_from == ymd(2026, 1, 1));  // la plus ancienne
+    CHECK(reform_scope({}, {.rg = r}).born_from == kConcernedFrom);
+    CHECK(reform_scope({}, {.rg = r}).pension_from == ymd(2026, 1, 1));
+    CHECK(reform_scope({}, {.rg = r}).effect_from == ymd(2026, 1, 1));  // la plus ancienne
     // ASPA : ni pension, ni réversion.
     legislation::ReformeAspa aspa;
     aspa.effet_a_partir_du = kEffect;
     aspa.coefficient_montant_seul = Taux{110'000};
-    const ReformScope a = reform_scope(ReformeRg{}, {}, aspa);
+    const ReformScope a = reform_scope({}, {.aspa = aspa});
     CHECK(a.aspa_from == kEffect);
     CHECK((!a.born_from && !a.pension_from && !a.reversion_from));
     // Pension publique : ni génération, ni minimum contributif, ni réversion du régime général.
-    const ReformScope f = reform_scope(ReformeRg{}, {}, {}, traitement_moyen_25_ans());
+    const ReformScope f = reform_scope({}, {.fp = traitement_moyen_25_ans()});
     CHECK(f.publique_from == kEffect);
     CHECK(f.effect_from == kEffect);
     CHECK((!f.born_from && !f.pension_from && !f.reversion_from && !f.aspa_from));
-    CHECK_FALSE(reform_scope(ReformeRg{}).publique_from.has_value());
+    CHECK_FALSE(reform_scope({}, {}).publique_from.has_value());
 
     // Règles du cumul : entre les deux dates d'application, quel que soit leur ordre.
     const auto cumul = [](const legislation::ReformeCumul& reference, const legislation::ReformeCumul& reforme) {
-        return reform_scope({}, {}, {}, {}, {.reference = reference, .reforme = reforme});
+        return reform_scope({.cumul = reference}, {.cumul = reforme});
     };
     const legislation::ReformeCumul anciennes = anciennes_regles();
     const ReformScope c = cumul({}, anciennes);
@@ -1489,7 +1575,7 @@ TEST_CASE("écarts appariés : champ des règles du cumul, à la main", "[fast][
     const macro::IndicesMacro indices{test_hypotheses(), Year{2019}, Year{2035}};
     const PensionCumul cumul{indices};
     const auto apparier = [&](const legislation::ReformeCumul& reforme) {
-        const PairingSpec spec{2020y, 2034y, reform_scope({}, {}, {}, {}, {.reference = {}, .reforme = reforme}), &indices};
+        const PairingSpec spec{2020y, 2034y, reform_scope({}, {.cumul = reforme}), &indices};
         const auto r = pair_individuals(pop, pop, cumul, cumul, {}, spec);
         REQUIRE(r.has_value());
         std::map<PersonId, std::pair<bool, Link>> place;
@@ -1638,7 +1724,7 @@ TEST_CASE("écarts appariés : champ de la réforme du traitement de référence
 
     const macro::IndicesMacro indices{test_hypotheses(), Year{2019}, Year{2035}};
     const PensionCumul cumul{indices};
-    const PairingSpec spec{2020y, 2034y, reform_scope({}, {}, {}, traitement_moyen_25_ans()), &indices};
+    const PairingSpec spec{2020y, 2034y, reform_scope({}, {.fp = traitement_moyen_25_ans()}), &indices};
     const auto r = pair_individuals(pop, pop, cumul, cumul, {}, spec);
     REQUIRE(r.has_value());
     REQUIRE(r->size() == pop.size<Persons>());
@@ -1692,7 +1778,7 @@ TEST_CASE("écarts appariés : le gain sur le minimum est repris par l'ASPA du c
     const auto ecarts = [&](Year last_year) {
         ref.run_until(params, reference_legislation(), last_year);
         reform.run_until(params, reform_law.context(), last_year);
-        const PairingSpec spec{2020y, last_year, reform_scope(minimum_releve()), reference_legislation().indices};
+        const PairingSpec spec{2020y, last_year, reform_scope({}, {.rg = minimum_releve()}), reference_legislation().indices};
         auto r = pair_individuals(ref.pop, reform.pop, ref.cumul, reform.cumul, {}, spec);
         REQUIRE(r.has_value());
         REQUIRE(r->size() == 2);
@@ -1757,7 +1843,7 @@ TEST_CASE("écarts appariés : un départ décalé de 12 mois, construit à la m
     CHECK(legislation::audit_legislation(ref.pop, reference_legislation()).empty());
     CHECK(legislation::audit_legislation(reform.pop, reform_law.context()).empty());
 
-    const PairingSpec spec{2020y, 2030y, reform_scope(aod_plus_12_months()), reference_legislation().indices};
+    const PairingSpec spec{2020y, 2030y, reform_scope({}, {.rg = aod_plus_12_months()}), reference_legislation().indices};
     const auto paired = pair_individuals(ref.pop, reform.pop, ref.cumul, reform.cumul,
                                          career_deciles(ref.pop, 2020y, 2030y), spec);
     REQUIRE(paired.has_value());
@@ -1892,7 +1978,7 @@ TEST_CASE("écarts appariés : l'âge abaissé d'une carrière longue ne suit pa
     CHECK(legislation::audit_legislation(reform.pop, reform_law.context()).empty());
     CHECK_FALSE(ref.pop.get<persons::DepartAnticipe>()[p].has_value());
     CHECK(reform.pop.get<persons::DepartAnticipe>()[p] == DepartAnticipe::CarriereLongue);
-    const PairingSpec spec{2020y, 2030y, reform_scope(aod_plus_12_months()), reference_legislation().indices};
+    const PairingSpec spec{2020y, 2030y, reform_scope({}, {.rg = aod_plus_12_months()}), reference_legislation().indices};
     const auto paired = pair_individuals(ref.pop, reform.pop, ref.cumul, reform.cumul,
                                          career_deciles(ref.pop, 2020y, 2030y), spec);
     REQUIRE(paired.has_value());
@@ -2167,7 +2253,7 @@ TEST_CASE("écarts appariés : effet au régime général distinct du départ", 
         Branch reform{*replayed, reform_law.context()};
         ref.run_until(params, reference_legislation(), last_year);
         reform.run_until(params, reform_law.context(), last_year);
-        const PairingSpec spec{2023y, last_year, reform_scope(aod_plus_12_months()), reference_legislation().indices};
+        const PairingSpec spec{2023y, last_year, reform_scope({}, {.rg = aod_plus_12_months()}), reference_legislation().indices};
         auto r = pair_individuals(ref.pop, reform.pop, ref.cumul, reform.cumul, {}, spec);
         REQUIRE(r.has_value());
         REQUIRE(r->size() == 1);

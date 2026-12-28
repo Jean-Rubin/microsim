@@ -595,66 +595,90 @@ void PensionCumul::after_year(const Population& pop, Year y) {
 
 // --- Champ de la réforme --------------------------------------------------------------
 
-ReformScope reform_scope(const legislation::ReformeRg& reform, const legislation::ReformeAgircArrco& agirc_arrco,
-                         const legislation::ReformeAspa& aspa, const legislation::ReformeFp& publique,
-                         const ReglesDeCumul& cumul) {
+namespace {
+
+/// Leviers de ReformeRg, rangés par famille : chaque champ est dans une seule.
+struct FamillesRg {
+    legislation::ReformeRg reversion;
+    legislation::ReformeRg minimum;
+    legislation::ReformeRg age;
+    legislation::ReformeRg autres;  ///< pension propre, tout levier nouveau compris
+};
+
+FamillesRg familles(const legislation::ReformeRg& r) {
+    FamillesRg f{.reversion = {}, .minimum = {}, .age = {}, .autres = r};
+    const auto ranger = [&](legislation::ReformeRg& famille, auto... champ) {
+        ((famille.*champ = r.*champ, (f.autres.*champ).reset()), ...);
+    };
+    using R = legislation::ReformeRg;
+    ranger(f.reversion, &R::reversion_effet_a_partir_du, &R::plafond_ressources_reversion, &R::taux_reversion,
+           &R::age_reversion, &R::heures_smic_plafond_reversion, &R::coefficient_menage_reversion,
+           &R::abattement_activite_reversion, &R::taux_majoration_reversion);
+    ranger(f.minimum, &R::minimum_effet_a_partir_du, &R::coefficient_minimum_simple, &R::coefficient_minimum_majore,
+           &R::seuil_minimum_majore, &R::coefficient_plafond_minimum);
+    ranger(f.age, &R::decalage_age_ouverture_droits, &R::decalage_aod_nes_a_partir_du,
+           &R::decalage_aod_effet_a_partir_du);
+    return f;
+}
+
+/// Plus ancienne date des scénarios où la famille est réglée ; absente si elle l'est de même façon
+/// des deux côtés. Une date non renseignée vaut « depuis toujours ».
+template <class Famille, class DateDe>
+std::optional<Date> premiere_date(const Famille& reference, const Famille& reforme, DateDe date_de) {
+    if (reference == reforme) {
+        return std::nullopt;
+    }
+    Date d = Date::max();
+    for (const Famille* f : {&reference, &reforme}) {
+        if (*f != Famille{}) {
+            d = std::min(d, date_de(*f).value_or(kToujours));
+        }
+    }
+    return d;
+}
+
+}  // namespace
+
+ReformScope reform_scope(const Leviers& reference, const Leviers& reforme, Date nouvelles_regles) {
     ReformScope scope;
     // Date avant laquelle rien ne change : la plus ancienne des dates d'effet.
     const auto effet = [&](std::optional<Date> d) {
-        scope.effect_from = std::min(scope.effect_from.value_or(Date::max()), d.value_or(kToujours));
+        if (d) {
+            scope.effect_from = std::min(scope.effect_from.value_or(Date::max()), *d);
+        }
     };
-    // Leviers de la pension propre : ce qui reste une fois ôtés ceux de la réversion, puis
-    // ceux du minimum contributif.
-    legislation::ReformeRg propre = reform;
-    propre.reversion_effet_a_partir_du.reset();
-    propre.plafond_ressources_reversion.reset();
-    propre.taux_reversion.reset();
-    propre.age_reversion.reset();
-    propre.heures_smic_plafond_reversion.reset();
-    propre.coefficient_menage_reversion.reset();
-    propre.abattement_activite_reversion.reset();
-    propre.taux_majoration_reversion.reset();
-    if (propre != reform) {
-        scope.reversion_from = reform.reversion_effet_a_partir_du.value_or(kToujours);
-        effet(scope.reversion_from);
-    }
-    const legislation::ReformeRg avec_minimum = propre;
-    propre.minimum_effet_a_partir_du.reset();
-    propre.coefficient_minimum_simple.reset();
-    propre.coefficient_minimum_majore.reset();
-    propre.seuil_minimum_majore.reset();
-    propre.coefficient_plafond_minimum.reset();
-    if (propre != avec_minimum) {
-        scope.pension_from = reform.minimum_effet_a_partir_du.value_or(kToujours);
-        effet(scope.pension_from);
-    }
-    if (propre != legislation::ReformeRg{}) {
-        propre.decalage_age_ouverture_droits.reset();
-        propre.decalage_aod_nes_a_partir_du.reset();
-        propre.decalage_aod_effet_a_partir_du.reset();
-        const bool age_seul = propre == legislation::ReformeRg{};
-        scope.born_from = age_seul ? reform.decalage_aod_nes_a_partir_du.value_or(kToujours) : kToujours;
-        effet(age_seul ? reform.decalage_aod_effet_a_partir_du : std::nullopt);
+    const FamillesRg fa = familles(reference.rg);
+    const FamillesRg fb = familles(reforme.rg);
+    using R = legislation::ReformeRg;
+    scope.reversion_from =
+        premiere_date(fa.reversion, fb.reversion, [](const R& r) { return r.reversion_effet_a_partir_du; });
+    effet(scope.reversion_from);
+    scope.pension_from = premiere_date(fa.minimum, fb.minimum, [](const R& r) { return r.minimum_effet_a_partir_du; });
+    effet(scope.pension_from);
+    if (fa.autres != fb.autres) {
+        scope.born_from = kToujours;
+        effet(kToujours);
+    } else {
+        scope.born_from = premiere_date(fa.age, fb.age, [](const R& r) { return r.decalage_aod_nes_a_partir_du; });
+        effet(premiere_date(fa.age, fb.age, [](const R& r) { return r.decalage_aod_effet_a_partir_du; }));
     }
     // Points acquis et valeur du point : toutes les générations, pensions en cours comprises.
-    if (agirc_arrco != legislation::ReformeAgircArrco{}) {
+    if (const auto d = premiere_date(reference.agirc_arrco, reforme.agirc_arrco,
+                                     [](const auto& r) { return r.effet_a_partir_du; })) {
         scope.born_from = kToujours;
-        effet(agirc_arrco.effet_a_partir_du);
+        effet(d);
     }
-    if (aspa != legislation::ReformeAspa{}) {
-        scope.aspa_from = aspa.effet_a_partir_du.value_or(kToujours);
-        effet(scope.aspa_from);
-    }
-    if (publique != legislation::ReformeFp{}) {
-        scope.publique_from = publique.effet_a_partir_du.value_or(kToujours);
-        effet(scope.publique_from);
-    }
+    scope.aspa_from =
+        premiere_date(reference.aspa, reforme.aspa, [](const auto& r) { return r.effet_a_partir_du; });
+    effet(scope.aspa_from);
+    scope.publique_from = premiere_date(reference.fp, reforme.fp, [](const auto& r) { return r.effet_a_partir_du; });
+    effet(scope.publique_from);
     // Une personne dont la première jouissance est entre les deux dates d'application change de jeu
     // de règles ; après la plus tardive, les autres leviers la touchent dans les deux scénarios.
-    const Date date_reference = cumul.reference.date_application.value_or(cumul.en_vigueur);
-    const Date date_reforme = cumul.reforme.date_application.value_or(cumul.en_vigueur);
-    legislation::ReformeCumul a = cumul.reference;
-    legislation::ReformeCumul b = cumul.reforme;
+    const Date date_reference = reference.cumul.date_application.value_or(nouvelles_regles);
+    const Date date_reforme = reforme.cumul.date_application.value_or(nouvelles_regles);
+    legislation::ReformeCumul a = reference.cumul;
+    legislation::ReformeCumul b = reforme.cumul;
     a.date_application.reset();
     b.date_application.reset();
     if (a != b || date_reference != date_reforme) {

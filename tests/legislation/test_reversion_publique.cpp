@@ -1235,7 +1235,7 @@ TEST_CASE("réversion publique simulée : une réforme du défunt lie son conjoi
     ctx.parts_fp.sre = Taux{100'000};
     const Population ref = rejouer(pop);
     const Population var = rejouer(pop, ctx);
-    const output::PairingSpec spec{2036y, 2036y, output::reform_scope(reforme), etat().indices};
+    const output::PairingSpec spec{2036y, 2036y, output::reform_scope({}, {.rg = reforme}), etat().indices};
     const output::PensionCumul cumul{*etat().indices};
     const auto ecarts = output::pair_individuals(ref, var, cumul, cumul, {}, spec);
     REQUIRE(ecarts.has_value());
@@ -1252,7 +1252,7 @@ TEST_CASE("réversion publique simulée : une réforme du défunt lie son conjoi
     CHECK(lien(compagne) == std::pair{output::Link::None, false});
     CHECK(lien(veuve2) == std::pair{output::Link::None, false});
     // Observée depuis 2030, pour y trouver aussi les morts de 2033.
-    const output::PairingSpec depuis_2030{2030y, 2036y, output::reform_scope(reforme), etat().indices};
+    const output::PairingSpec depuis_2030{2030y, 2036y, output::reform_scope({}, {.rg = reforme}), etat().indices};
     const auto champ = output::pair_individuals(ref, var, cumul, cumul, {}, depuis_2030);
     REQUIRE(champ.has_value());
     const auto place = [&](PersonId p) {
