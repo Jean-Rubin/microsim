@@ -62,7 +62,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 
 - **Référence** : CSS, art. L. 351-1-3 (retraite anticipée des travailleurs handicapés), L. 351-8 (taux plein par catégorie : inaptitude, invalidité, ancien combattant…).
 - **Traitement** : simplification documentée.
-- **Description** : le taux plein n'est atteint que par la durée ou par l'âge d'annulation de la décote ; aucune catégorie ne le donne d'office, et aucun départ anticipé pour handicap n'est possible.
+- **Description** : le taux plein n'est atteint que par la durée ou par l'âge d'annulation de la décote ; aucune des catégories citées ci-dessus ne le donne d'office, et aucun départ anticipé pour handicap n'est possible. Seul le départ pour carrière longue donne le taux plein d'office (L. 351-8, 4° ter ; J4 bis, tâche 2).
 - **Justification** : la population n'a pas encore d'état de santé ni d'invalidité.
 - **Biais attendu** : décote surestimée pour les personnes concernées.
 - **Tests** : aucun (dispositif absent).
@@ -73,18 +73,18 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Référence** : CSS, art. L. 161-22 (cumul), L. 161-22-1-5 (retraite progressive, L. 351-15 jusqu'en 2023).
 - **Traitement** : simplification documentée.
 - **Description** : la première liquidation complète est unique et définitive. Une retraite progressive peut la précéder depuis les tâches 8 et 9 de J4 bis : fraction de pensions provisoires, à côté d'un emploi à temps partiel (EAD-064 et EAD-065). Depuis la tâche 4 de J4 bis, le modèle admet un emploi privé après le départ (`persons::DateDepart`), et depuis la tâche 5 `Transitions` en tire (EAD-058). Un tel emploi ne donne rien à la première retraite : ni trimestre, ni report au compte, ni point, ni service (L. 161-22-1). En cumul intégral, il ouvre depuis la tâche 7 des droits à part et une seconde pension (EAD-062 et EAD-063). Depuis la tâche 6, la pension est réduite ou suspendue selon le droit (EAD-059 à EAD-061) ; la table `ReductionsCumul` porte ce qui n'est pas versé, et `Pensions` garde le montant dû. Avant l'effet au régime général d'un polypensionné, voir EAD-039.
-- **Justification** : hors du périmètre de la tâche 8 ; question Q5 de SPEC.md, tranchée avant J3 : jalon dédié après la fonction publique (J4 bis). La loi de financement pour 2026 (n° 2025-1403) refond le cumul pour les assurés dont la première pension de base prend effet à compter du 1er janvier 2027 ; textes à relire à ce jalon.
+- **Justification** : les règles sont appliquées depuis J4 bis (question Q5 de SPEC.md) ; restent les écarts nommés ci-dessus. Ne pas revenir sur la première pension est le droit (L. 161-22-1).
 - **Biais attendu** : retraite progressive, voir EAD-065. Les sommes de pensions par régime restent des montants dus, donc surestiment le service, de 0,4 % à 10⁵ personnes de 2020 à 2070 (réductions et suspensions : 147 M€ avec `TauxPlein`, 153 M€ avec `HasardCale`, en euros courants). Depuis la tâche 10, `aggregates` donne aussi les montants dus et servis de l'année, tous régimes (`pension_due_sum`, `pension_servie_sum`), et ce qui les sépare. Dans `paired/`, les cumuls par régime sont dus ; les retenues ont leurs colonnes, et `total_servi_cumul` est ce qui est versé.
 - **Tests** : `tests/engine/test_apres_depart.cpp` (emplois de retraités greffés sur la population de test : droits, pensions et réversions inchangés, invariants et audit) ; `tests/engine/test_cumul_emploi.cpp` (emplois tirés par le modèle) ; `tests/legislation/test_cumul_simulation.cpp` (réductions en simulation) ; `tests/legislation/test_nouvelle_pension_simulation.cpp` (seconde pension) ; `tests/legislation/test_progressive_simulation.cpp` (retraite progressive) ; `tests/output/test_agregats_cumul.cpp` (effectifs, montants dus et servis).
-- **Depuis** : J1, tâche 8 ; revu aux tâches 4 à 10 de J4 bis.
+- **Depuis** : J1, tâche 8 ; revu aux tâches 4 à 12 de J4 bis.
 
 ### EAD-008 — Périodes assimilées autres que le chômage indemnisé
 
 - **Référence** : CSS, art. L. 351-3 et R. 351-12 (maladie, maternité, invalidité, accident du travail, service national, chômage non indemnisé…) ; L. 381-1 (assurance vieillesse des parents au foyer).
 - **Traitement** : simplification documentée.
-- **Description** : seules les périodes d'emploi salarié (trimestres cotisés) et de chômage indemnisé (50 jours par trimestre, R. 351-12) valident des trimestres au régime général.
+- **Description** : seules les périodes d'emploi salarié (trimestres cotisés) et de chômage indemnisé (50 jours par trimestre, R. 351-12) valident des trimestres au régime général. Les autres périodes manquent donc aussi aux trimestres réputés cotisés des carrières longues : service national, maladie et maternité, invalidité, parents au foyer et aidants (D. 351-1-2 ; circulaire CNAV n° 2026-29, § 1.2.3).
 - **Justification** : la population ne distingue pas encore ces périodes (états d'épisode de la tâche 5).
-- **Biais attendu** : durée d'assurance sous-estimée, surtout pour les carrières interrompues ; décote surestimée.
+- **Biais attendu** : durée d'assurance sous-estimée, surtout pour les carrières interrompues ; décote surestimée ; départs pour carrière longue trop rares ou trop tardifs.
 - **Tests** : `legislation/regime_general/tests/test_rg_acquisition.catala_fr` (TestChomageIndemnise).
 - **Depuis** : J1, tâche 8.
 
@@ -125,7 +125,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Référence** : CSS, art. R. 351-29 (salaire annuel moyen) et L. 351-1 (montant) ; circulaires CNAV n° 2017-27 et n° 2026-18.
 - **Traitement** : simplification documentée.
 - **Description** : aucun article du code de la sécurité sociale consulté ne fixe l'arrondi du montant de la pension (recherche dans la base LEGI, J2, tâche 2). La CNAV arrondit à l'euro les revenus qui entrent dans le salaire annuel moyen (exposé « Revenu annuel moyen », qui cite L. 133-10) : le modèle ne le fait pas. Le modèle calcule en décimal exact jusqu'au montant mensuel, arrondi une seule fois au centime le plus proche (égalité loin de zéro). Le résultat `sam` est le salaire annuel moyen arrondi au centime, pour information. Les autres arrondis intermédiaires de la CNAV n'ont pas été vérifiés. Les montants gardés pour la réversion (pension de base, surcote, pension au taux plein) sont arrondis à part, à la liquidation puis à chaque revalorisation : leur somme s'écarte de la pension servie d'un centime au départ, de quelques centimes après des décennies.
-  La pension publique suit la même règle : aucun article lu du code des pensions ne fixe l'arrondi du montant.
+  La pension publique suit la même règle : aucun article lu du code des pensions ne fixe l'arrondi du montant. Une retraite progressive (J4 bis) est arrondie deux fois : le montant entier, conservé pour le plancher de la pension complète, puis sa fraction ([sources-J4bis.md](sources-J4bis.md), § 6 r).
 - **Justification** : un seul arrondi, le moins éloigné du calcul exact. L'arrondi des salaires à l'euro porte sur un salaire annuel : effet d'au plus 2 centimes par mois sur une pension à 50 %.
 - **Biais attendu** : quelques centimes par mois et par pension, de signe indéterminé.
 - **Réversion** (J2, tâche 8) : calcul exact jusqu'au montant après ressources et maximum, arrondi une fois ; les deux majorations se calculent sur ce montant arrondi, et le total est leur somme. Le plafond de ressources mensuel n'est pas arrondi : l'exemple de la circulaire n° 2005-17, § 31, le tronque et trouve 169,06 € au lieu de 169,07 €.
@@ -264,7 +264,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   - les ressources ne comprennent pas les revenus du patrimoine. Le droit compte les revenus des biens, sauf ceux de la communauté avec le défunt (circulaire n° 2005-17, § 141 et 142) ;
   - la réversion est réduite selon les ressources moyennes de la période qui a ouvert le droit, trois ou douze mois. Pour ouvrir le droit, la règle est celle de R. 353-1 : trois mois civils, comparés au quart du plafond ; au-delà, les douze mois, comparés au plafond. Pour réduire la réversion, aucun texte lu ne dit laquelle retenir quand les trois mois dépassent le plafond et pas les douze : le modèle garde les douze ;
   - quand un bénéficiaire a plusieurs réversions du régime général, le dépassement est réparti entre elles selon leur montant avant réduction. Les textes lus ne fixent cette règle que pour la majoration de 11,1 % (circulaire n° 2010-15, § 3211). Celles de défunts différents s'additionnent aussi, alors que la circulaire n° 2006-37, § 32, ne retient que les réversions d'un même assuré : non corrigé ;
-  - **réversions de la fonction publique et de la RAFP** : leur principe est lu (circulaire n° 2006-6, § 32). **Leur calendrier est une interprétation provisoire** (décision du 27/12/2026) : elles comptent à plein dès l'ouverture, même ouvertes le même jour que celle du régime général, ce qui est le cas le plus courant. Le modèle prend la mensualité due à la date du calcul pour toute la période, trois ou douze mois. Raisons : les ressources s'examinent sur les trois mois civils qui précèdent l'effet, ou sur douze si elles dépassent le quart du plafond (R. 353-1) ; la circulaire n° 2010-58 semble distinguer l'ouverture du droit (§ 1) de ses révisions ultérieures (§ 2), et ses règles sur les sommes « réellement perçues » d'un avantage nouveau ne visent que celles-ci. Aucun texte lu ne traite le cas du même jour. **Lecture écartée**, à la lettre de R. 353-1 et de R. 815-29, al. 2 : elles n'ont encore rien versé, donc compteraient pour zéro à l'ouverture, puis à partir du mois suivant, et jamais si la réversion du régime général est définitive ce jour-là (R. 353-1-1). **À vérifier quand le site de l'Assurance retraite sera sorti de maintenance.** La même règle vaut pour une réversion publique ouverte plus tard : elle compte à plein dès son effet, alors que le § 22 de la circulaire n° 2010-58 la compterait le mois suivant, pour les mensualités perçues (à 10⁵ personnes, 596 des 13 955 réversions du régime général sont suivies d'une réversion publique, `TauxPlein`). Dans le plafond de la majoration de 11,1 % (R. 353-12), les réversions publiques et de l'Agirc-Arrco suivent la même règle ;
+  - **réversions de la fonction publique et de la RAFP** : leur principe est lu (circulaire n° 2006-6, § 32). **Leur calendrier est une interprétation provisoire** (décision du 27/12/2026) : elles comptent à plein dès l'ouverture, même ouvertes le même jour que celle du régime général, ce qui est le cas le plus courant. Le modèle prend la mensualité due à la date du calcul pour toute la période, trois ou douze mois. Raisons : les ressources s'examinent sur les trois mois civils qui précèdent l'effet, ou sur douze si elles dépassent le quart du plafond (R. 353-1) ; la circulaire n° 2010-58 semble distinguer l'ouverture du droit (§ 1) de ses révisions ultérieures (§ 2), et ses règles sur les sommes « réellement perçues » d'un avantage nouveau ne visent que celles-ci. Aucun texte lu ne traite le cas du même jour. **Lecture écartée**, à la lettre de R. 353-1 et de R. 815-29, al. 2 : elles n'ont encore rien versé, donc compteraient pour zéro à l'ouverture, puis à partir du mois suivant, et jamais si la réversion du régime général est définitive ce jour-là (R. 353-1-1). **À vérifier** : le site des circulaires de la CNAV, en maintenance à la décision, répond depuis le 28/12/2026 ; la lecture n'est pas encore faite. La même règle vaut pour une réversion publique ouverte plus tard : elle compte à plein dès son effet, alors que le § 22 de la circulaire n° 2010-58 la compterait le mois suivant, pour les mensualités perçues (à 10⁵ personnes, 596 des 13 955 réversions du régime général sont suivies d'une réversion publique, `TauxPlein`). Dans le plafond de la majoration de 11,1 % (R. 353-12), les réversions publiques et de l'Agirc-Arrco suivent la même règle ;
   - une réversion publique suspendue le jour du calcul compte pour zéro ;
   - **réversion de la RAFP** : comptée quand c'est une rente. L'exclusion de R. 353-1, 2° ne vise que les réversions complémentaires du régime général, des agricoles, des libéraux et des indépendants : lecture littérale, non confirmée non plus. Un capital de la RAFP, propre ou de réversion, ne compte pas.
 - **Justification** : la population n'a pas de patrimoine. La répartition garde un total égal à celui du droit. Pour les réversions publiques, voir les raisons ci-dessus.
@@ -425,7 +425,8 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   - **pensions** (J4, tâche 10) : toutes les mensualités dues au 1er janvier comptent, tous régimes, réversions, secondes pensions, fractions de retraite progressive et majorations comprises, avant la réduction d'un cumul (R. 815-22 ; L. 161-22). Une pension publique suspendue en décembre pendant un cumul compte pour zéro (R. 815-42, al. 2). Une réversion suspendue ou éteinte compte pour zéro, un capital de la RAFP n'est pas une ressource ;
   - **patrimoine** : le droit ajoute aux ressources 3 % de la valeur des biens, hors résidence principale. Le modèle n'a pas de patrimoine. Un capital de la RAFP placé en ferait partie ;
   - **résidence** : la condition de résidence stable en France, au moins neuf mois par an, est supposée remplie par tous ;
-  - **ouverture avant 65 ans** : le droit l'admet dès l'âge légal pour les inaptes au travail et assimilés. Le modèle ne connaît pas l'inaptitude : 65 ans pour tous ;
+  - **ouverture avant 65 ans** : le droit l'admet pour les inaptes au travail et assimilés. Le modèle ne connaît pas l'inaptitude : 65 ans pour tous ;
+  - **retraité pour carrière longue** : le droit lui ouvre l'allocation dès **62 ans**, sans condition d'inaptitude (R. 815-1 ; circulaire CNAV n° 2026-29, § 6.2). Le modèle attend 65 ans. Contradiction constatée à la tâche 12 de J4 bis, non corrigée : la règle devrait recevoir la voie de départ de chaque membre du foyer, dans les deux backends ;
   - **réexamen** (J3, tâche 10) : au 1er janvier seulement. Le droit ouvre l'allocation le mois qui suit la demande, et la révise dès que les ressources, le plafond ou la situation familiale changent. Ici, les 65 ans, un départ en retraite, un veuvage, une mise en couple ou la hausse du barème du 1er juillet 2022 attendent le 1er janvier suivant. Une réversion ouverte au 1er janvier après un décès de décembre n'est comptée qu'un an plus tard, comme une réversion publique qui reprend ce jour-là (EAD-053) ;
   - **demande** : supposée faite dès l'ouverture du droit, par chaque membre du couple qui a l'âge requis. En réalité, le non-recours est important ;
   - **période des ressources** : le droit compare au plafond les ressources des trois derniers mois, puis celles des douze derniers. Le modèle compte douze mois : la pension mensuelle de la date de calcul × 12, et les salaires de l'année civile écoulée. L'année qui suit un départ en retraite, l'ancien salaire compte donc encore en plus de la pension ;
@@ -436,9 +437,9 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   - **succession** : la récupération sur l'actif net du défunt n'est pas calculée ;
   - **arrondi** : le montant mensuel est tronqué au centime, une seule fois, après le partage entre deux allocataires.
 - **Justification** : le modèle ne connaît ni patrimoine, ni inaptitude, ni comportement de demande ; son bilan des revenus est annuel.
-- **Biais attendu** : allocataires et masse de l'ASPA **surestimés**, surtout par l'absence de non-recours et de patrimoine. Allocation sous-estimée pour les inaptes de moins de 65 ans. Après une baisse récente de revenus, droit ouvert trop tard ; ouverture à 65 ans et révisions retardées de six mois en moyenne, dans les deux sens. Un chômeur indemnisé peut recevoir l'ASPA à tort. Sans personnes sans carrière, une partie des allocataires réels manque.
+- **Biais attendu** : allocataires et masse de l'ASPA **surestimés**, surtout par l'absence de non-recours et de patrimoine. Allocation sous-estimée pour les inaptes de moins de 65 ans, et pour les retraités pour carrière longue : à 10⁵ personnes, de 2020 à 2070, l'ouvrir à 62 ans ajouterait 118 allocataires à 8 098, 1,6 % d'allocations en service et 0,5 % de masse avec `TauxPlein` (125 à 9 562, 1,0 % et 0,4 % avec `HasardCale`). Après une baisse récente de revenus, droit ouvert trop tard ; ouverture à 65 ans et révisions retardées de six mois en moyenne, dans les deux sens. Un chômeur indemnisé peut recevoir l'ASPA à tort. Sans personnes sans carrière, une partie des allocataires réels manque.
 - **Tests** : `legislation/commun/tests/test_aspa.catala_fr` (onze cas types) ; `tests/legislation/test_aspa.cpp` (mêmes cas dans les deux backends, leviers, erreurs, balayage du plafond, barème projeté, tri natif) ; `tests/legislation/test_aspa_simulation.cpp` (foyers examinés, allocation qui cesse et reprend, veuvage, décès, échec, réforme, audit) ; `tests/engine/test_simulate_full.cpp` (situations présentes sur 10⁴ personnes) ; `tests/legislation/test_ressources_reversion.cpp` (veuve polypensionnée, réversion ou pension suspendue et capitaux écartés, seconde pension, fraction).
-- **Depuis** : J3, tâche 9 ; appelée par la simulation depuis la tâche 10 ; ressources vérifiées à la tâche 10 de J4.
+- **Depuis** : J3, tâche 9 ; appelée par la simulation depuis la tâche 10 ; ressources vérifiées à la tâche 10 de J4 ; carrières longues à la tâche 12 de J4 bis.
 
 ### EAD-036 — Fonction publique : versant imputé, sans mobilité
 
@@ -558,8 +559,8 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 ### EAD-045 — RAFP : pas d'ouverture anticipée
 
 - **Référence** : décret n° 2004-569, art. 6 ; projet de loi de finances pour 2027, art. 72 ([sources-J4.md](sources-J4.md), § 6, g).
-- **Traitement** : règle non modélisée, non promulguée au 25/12/2026.
-- **Description** : la retraite additionnelle s'ouvre à l'âge légal de droit commun, au plus tôt. L'article 72 du projet de loi de finances pour 2027 permettrait à l'agent parti plus tôt de la demander dès son départ, sur option et avec une décote, à partir du 1/7/2027. Adopté le 18/12/2026, il est contesté devant le Conseil constitutionnel.
+- **Traitement** : règle non modélisée, non promulguée au 28/12/2026.
+- **Description** : la retraite additionnelle s'ouvre à l'âge légal de droit commun, au plus tôt. L'article 72 du projet de loi de finances pour 2027 permettrait à l'agent parti plus tôt de la demander dès son départ, sur option et avec une décote, à partir du 1/7/2027. Adopté le 18/12/2026, il est contesté devant le Conseil constitutionnel, dont la décision (n° 2026-919 DC) n'est pas publiée au 28/12/2026.
 - **Justification** : le modèle applique le droit promulgué. L'option demanderait aussi une hypothèse de comportement et un barème de décote, qui n'est pas publié.
 - **Biais attendu** : nul en droit constant. Si l'article est promulgué, prestations servies plus tard et plus élevées que la loi ne le permet, pour les seuls agents partis avant l'âge légal.
 - **Tests** : `test_fp_rafp.catala_fr` (cas P2) ; `tests/legislation/test_rafp.cpp`, « date d'effet ».
@@ -685,15 +686,20 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Tests** : `test_fp_reversion.catala_fr` (cas 1, 2 et 4) ; `tests/legislation/test_reversion_publique.cpp`.
 - **Depuis** : J4, tâche 9.
 
-### EAD-055 — Carrière longue : trimestres pour enfants, tous régimes
+### EAD-055 — Carrière longue : trimestres pour enfants et clause de sauvegarde
 
-- **Référence** : CSS, art. D. 351-1-2-1 (LEGIARTI000054589209) ; CPCMR, art. D. 16-2, I, 4° et II, 7°.
-- **Traitement** : simplification documentée.
-- **Description** : pour un effet dès le 1er septembre 2026, les trimestres pour enfants comptent dans la durée cotisée « dans la limite de deux trimestres ». L'article D. 16-2 fixe cette limite pour la bonification publique et, à part, pour les majorations des autres régimes. Le modèle en retient deux **en tout**.
-- **Justification** : lecture la plus stricte ; aucune circulaire n'a pu être lue (`docs/sources-J4bis.md`, § 11).
-- **Biais attendu** : départ de deux trimestres au plus trop tardif pour une polypensionnée à qui chacun des deux régimes accorde des trimestres pour enfants. Rare : la coordination donne chaque enfant à un seul régime (EAD-040).
-- **Tests** : `test_rg_carriere_longue.catala_fr` et `tests/legislation/test_carriere_longue.cpp` (cas C3).
-- **Depuis** : J4 bis, tâche 2.
+- **Référence** : CSS, art. D. 351-1-2-1 (LEGIARTI000054589209) ; CPCMR, art. D. 16-2, I, 4° et II, 7° ; circulaire CNAV n° 2026-29 du 4/9/2026, § 1.2.3.8, 1.2.4 et annexe 4 ; [sources-J4bis.md](sources-J4bis.md), § 6 b et c.
+- **Traitement** : lectures documentées, l'une confirmée, les autres non.
+- **Description** : pour un effet dès le 1er septembre 2026, les trimestres pour enfants comptent dans la durée cotisée « dans la limite de deux trimestres » :
+  - **deux en tout, tous régimes** : lecture **confirmée** à la tâche 12 par la circulaire n° 2026-29 (« 2 trimestres sur l'ensemble de la carrière », « dans l'ensemble des régimes ») ;
+  - **enfant né dès 2004 d'une fonctionnaire** : la circulaire retient la majoration de L. 12 bis et exclut la bonification de L. 12, b ter. Or l'un des deux trimestres de L. 12 bis est donné au titre de cette bonification. Le modèle compte les deux ; le droit n'en compte peut-être qu'un ;
+  - **enfant né avant 2004 et avant le recrutement** : la circulaire ne cite que les enfants nés « postérieurement au recrutement ». Le modèle compte la bonification dans les deux cas ;
+  - **quatre trimestres par année civile** : la circulaire et D. 16-2 rangent ces trimestres parmi les périodes soumises à ce plafond. Le modèle les ajoute hors de toute année ;
+  - **clause de sauvegarde de 2023** (né du 1/9/1961 au 31/12/1963, durée cotisée de l'ancienne règle atteinte avant le 1/9/2023) : durée arrêtée au 30/6/2023, pension proratisée sur la durée en vigueur à l'effet, 169 ou 170 trimestres. Deux lectures non confirmées ; la circulaire n° 2026-29 ne traite pas ce cas.
+- **Justification** : confrontation faite à la tâche 12 ; les trois premiers points non confirmés demandent de lire comment les caisses appliquent la liste de l'annexe 4. Non corrigés : effet faible.
+- **Biais attendu** : départ d'un ou deux trimestres trop précoce pour quelques fonctionnaires mères d'un seul enfant, ou d'enfants nés avant leur recrutement. Clause de sauvegarde : au plus un ou deux trimestres sur le dénominateur, pour des effets de septembre 2023 à 2026.
+- **Tests** : `test_rg_carriere_longue.catala_fr` et `tests/legislation/test_carriere_longue.cpp` (cas C3 ; clause de sauvegarde).
+- **Depuis** : J4 bis, tâche 2 ; circulaire n° 2026-29 confrontée à la tâche 12.
 
 ### EAD-056 — Départ pour carrière longue : date fixée un an d'avance
 
@@ -754,8 +760,8 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   - **seuil** : 7 000 € par année civile, jamais proratisé, même si l'emploi ou la pension ne couvre qu'une partie de l'année ;
   - **deux tranches d'âge la même année** : deux calculs, chacun sur les revenus et les pensions de sa période, le second avec le seuil entier ;
   - **rente de la RAFP** : elle est réduite avec les complémentaires, comme servie par un régime obligatoire. Elle n'est pas attendue pour juger que toutes les pensions sont prises.
-- **Justification** : la loi prime sur le décret (n° 2026-1017) ; aucune circulaire à la date du jalon.
-- **Biais attendu** : si la lecture littérale l'emportait, la réduction avant l'âge légal serait multipliée par le nombre de mois travaillés sur douze, donc divisée par deux pour six mois, et le dépassement du seuil calculé sur un revenu plus faible. Seules les années incomplètes changeraient.
+- **Justification** : la loi prime sur le décret (n° 2026-1017). Aucune circulaire au 28/12/2026 : le site de la CNAV annonce la mise à jour de son exposé à la publication des instructions.
+- **Biais attendu** : si la lecture littérale l'emportait, la réduction avant l'âge légal serait multipliée par le nombre de mois travaillés sur douze, donc divisée par deux pour six mois, et le dépassement du seuil calculé sur un revenu plus faible. Seules les années incomplètes changeraient : à la tâche 12, sur les 16 réplications de la tâche 11 (10⁴ personnes, 2020-2070), 554 des 952 réductions annuelles, et un total réduit de 6,95 à 5,58 M€ de 2020 par réplication, soit **19,7 % de moins**.
 - **Tests** : `test_cumul.catala_fr` et `tests/legislation/test_cumul.cpp`, cas N1, N3, N4 et N5, qui écartent chacun l'autre lecture.
 - **Depuis** : J4 bis, tâche 6.
 
@@ -777,7 +783,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 
 ### EAD-061 — Cumul avant 2027 : plafonds et date du cumul intégral
 
-- **Référence** : CSS, art. L. 161-22 (LEGIARTI000047453712), D. 161-2-7 à D. 161-2-16-1 ; CPCMR, art. L. 84 et L. 85 ; accord national interprofessionnel du 17 novembre 2017, art. 89 et 90 ; [sources-J4bis.md](sources-J4bis.md), § 4 et § 6 f, m et n.
+- **Référence** : CSS, art. L. 161-22 (LEGIARTI000047453712), D. 161-2-7 à D. 161-2-16-1 ; CPCMR, art. L. 84 et L. 85 ; accord national interprofessionnel du 17 novembre 2017, art. 89 et 90 ; [sources-J4bis.md](sources-J4bis.md), § 4 et § 6 f, m, n et o.
 - **Traitement** : simplifications et lectures documentées.
 - **Description** : pour les assurés dont la première pension de base a pris effet avant 2027 :
   - **Agirc-Arrco** : l'accord compare le total à trois limites et retient la plus haute. Le modèle en lit deux ; la troisième, le salaire moyen des dix dernières années, est omise ;
@@ -785,6 +791,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   - **toutes les pensions prises** : examiné à chaque mois d'après les dates d'effet. Le cumul intégral commence le jour où la dernière pension prend effet, sans attendre le mois suivant ;
   - **pension publique** : L. 85, par année civile. L'année où commence la pension ou le cumul intégral, revenus et pension ne comptent que pour les mois concernés, avec l'abattement entier. Aucun texte ne règle ce cas ;
   - **RAFP** : ni comptée, ni réduite ;
+  - **retraite progressive commencée avant 2027**, pension complète après : anciennes règles, la liquidation provisoire étant une « entrée en jouissance » (R. 161-19-7 et -8). Lecture (§ 6 o) ;
   - **durée requise atteinte** : elle est constatée à l'effet de chaque pension de base (`pensions::TrimestresManquants`). Avec une pension publique et une du régime général, il suffit que l'une des deux durées requises soit atteinte ; celle des services actifs est plus courte.
 - **Justification** : l'accord ne dit pas comment revaloriser sa troisième limite, qui ne dépasse les deux autres qu'après une baisse de salaire en fin de carrière.
 - **Biais attendu** : suspension de l'Agirc-Arrco un peu surestimée après une telle baisse. L'effet s'éteint quand ces assurés atteignent tous 67 ans.
@@ -793,14 +800,15 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 
 ### EAD-062 — Seconde pension : trimestres et salaire de base
 
-- **Référence** : CSS, art. L. 161-22-1-1 (LEGIARTI000053279747), R. 351-9 (LEGIARTI000053335598) et R. 351-29, III (LEGIARTI000053335651) ; [sources-J4bis.md](sources-J4bis.md), § 4.
+- **Référence** : CSS, art. L. 161-22-1-1 (LEGIARTI000053279747), R. 351-9 (LEGIARTI000053335598) et R. 351-29, III (LEGIARTI000053335651) ; [sources-J4bis.md](sources-J4bis.md), § 4 et § 6 j.
 - **Traitement** : lectures et simplifications documentées.
 - **Description** : pension du régime général acquise en cumul intégral (`Rg_nouvelle_pension`) :
   - **trimestres de l'année de l'effet** : au plus le nombre de trimestres civils entiers qui le précèdent. La règle est lue dans une note de la direction de la sécurité sociale (Conseil d'orientation des retraites, 18 juin 2008, document n° 2), pas dans un texte réglementaire. **La première pension ne l'applique pas** : une personne partie le 1er juillet avec un salaire suffisant y valide quatre trimestres dans l'année au lieu de deux. Écart constaté à la tâche 7 de J4 bis, non corrigé : il changerait toutes les pensions ;
   - **deux pensions la même année** : quatre trimestres au plus pour les deux. Ceux de la première pension se déduisent, dans la limite des trimestres civils entiers d'avant son effet. Aucun texte ne le dit ;
   - **mois d'assurance** : comptés en trentièmes de mois, un mois entier valant trente. Le texte ne dit pas comment compter un mois incomplet ;
-  - **plafond du salaire** : réduit à la durée de la période (R. 242-2), alors que le compte d'une première pension porte le plafond annuel entier.
-- **Justification** : aucune circulaire de la CNAV sur la seconde pension n'a pu être lue (site indisponible).
+  - **plafond du salaire** : réduit à la durée de la période (R. 242-2), alors que le compte d'une première pension porte le plafond annuel entier ;
+  - **plafond de 5 % du PASS** : abrogé pour tous les effets dès 2027, anciens assurés compris. Leur rédaction de la loi le prévoit encore, mais le décret ne le fixe plus (lecture, § 6 j).
+- **Justification** : aucune instruction de la CNAV sur la seconde pension des assurés de 2027 au 28/12/2026. Celles sur les règles antérieures, inaccessibles à la tâche 7, restent à lire.
 - **Biais attendu** : faible. Mois incomplet : au plus quelques jours sur la durée d'un emploi. Année de la première pension : au plus deux trimestres de moins.
 - **Tests** : `test_rg_nouvelle_pension.catala_fr` et `tests/legislation/test_nouvelle_pension.cpp`, cas S1, S2 bis, S3 et limites ; `test_nouvelle_pension_simulation.cpp` (quatre trimestres au plus l'année de la première pension).
 - **Depuis** : J4 bis, tâche 7.
@@ -814,6 +822,8 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   - **premier emploi** : deux emplois qui se suivent sans un jour d'arrêt n'en font qu'un. Un emploi trop court pour valider un trimestre compte quand même comme le premier : il ne donne aucune pension du régime général, et le suivant n'ouvre plus aucun droit ;
   - **petits montants** : servis chaque mois, au lieu d'un versement unique (EAD-032) ;
   - **décès avant l'effet** : la pension est liquidée fictivement au premier jour du mois qui suit le décès, pour la seule réversion ; aucun droit à réversion avant les dates d'ouverture ci-dessus. Aucun texte ne règle ce cas (§ 6 h) ;
+  - **points Agirc-Arrco d'une première pension dès 2027** : acquis à partir de 67 ans, comme le cumul intégral. L'accord renvoie à une numérotation de L. 161-22 qui n'existe plus (lecture, § 6 d) ;
+  - **réversion de la seconde pension** : sans minimum de réversion, que la loi ne nomme pas ; un seul examen des ressources pour les deux réversions (lectures, § 6 i) ;
   - **ressources** de la réversion et de l'ASPA : la seconde pension compte comme la première (R. 815-22, R. 353-1), sans rouvrir la révision (R. 353-1-1, a). La seconde réversion Agirc-Arrco compte pour l'ASPA, pas pour la réversion du régime général (R. 353-1, 2°) ;
   - **sorties** : dans `aggregates` et `paired/`, elle s'ajoute aux montants de son régime et aux totaux, pas aux effectifs (pensions ouvertes et en service, polypensionnés). Sa réversion, de même. `aggregates` a pour elles des mesures à part depuis la tâche 10.
 - **Justification** : ni le comportement de demande ni les effectifs de secondes pensions ne sont publiés à ce jour ; un choix demanderait un modèle de décision (EAD-058).
@@ -834,7 +844,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   - **surcote provisoire** : due à qui demande sa retraite progressive après l'âge légal. Aucun texte lu ne l'écarte (lecture). La pension complète la recalcule ;
   - **plancher de la pension complète** : régime général seulement, sur la pension principale, surcote comprise, sans minimum contributif ni majoration (lecture, § 6 p) ;
   - **carrière longue** : aucun texte ne règle la concurrence des deux droits. L'assuré choisit ; à qui demande une retraite progressive s'appliquent les seules conditions de celle-ci (lecture).
-- **Justification** : les circulaires de la CNAV et de l'Agirc-Arrco sur la retraite progressive ne sont pas accessibles ; chaque lecture suit le texte de plus près, ou la règle voisine.
+- **Justification** : de ces textes, seule la circulaire CNAV n° 2018-31 a été lue (tâche 10, pour les ressources). Les autres circulaires de la CNAV et celles de l'Agirc-Arrco, inaccessibles à la tâche 8, restent à lire ; chaque lecture suit le texte de plus près, ou la règle voisine.
 - **Biais attendu** : dispositif un peu trop large ou trop étroit pour les fonctionnaires, selon leurs quotités ; coefficient Agirc-Arrco surestimé d'au plus 14 points, pour 28 trimestres manquants, si l'accord s'entendait autrement ; assurés de plusieurs employeurs et non-salariés oubliés.
 - **Tests** : `legislation/commun/tests/test_retraite_progressive.catala_fr` (cas types) ; `tests/legislation/test_retraite_progressive.cpp` (deux backends, toutes les pensions d'une personne, différentiel) ; `tests/legislation/test_progressive_filtres.cpp` (jamais prise pour une première pension définitive) ; `tests/legislation/test_progressive_simulation.cpp` (en simulation).
 - **Depuis** : J4 bis, tâche 8.
