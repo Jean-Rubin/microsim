@@ -25,7 +25,7 @@ void print_usage(std::ostream& out) {
            "  compare  simule la référence et la réforme sur la même population (nombres\n"
            "           aléatoires communs) ; écarts appariés dans DIR/<ref>-vs-<reforme>-<hash>/paired/.\n"
            "           Les deux scénarios ne diffèrent que par name et les clés\n"
-           "           legislation.reforme_{rg,agirc_arrco,aspa,fp}.* ;\n"
+           "           legislation.reforme_{rg,agirc_arrco,aspa,fp,cumul}.* ;\n"
            "           les --set s'appliquent aux deux\n"
            "  resolve  affiche le scénario résolu sous forme canonique, puis son hash\n"
            "  schema   affiche le scénario par défaut complet, commenté\n"
