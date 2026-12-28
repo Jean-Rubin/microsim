@@ -370,6 +370,12 @@ constexpr std::array kCumuls{
     ColonneCumul{"aspa_cumul", Indicator::AspaCumul, [](const Servi& s) { return s.aspa; }},
     ColonneCumul{"total_cumul", Indicator::TotalCumul, [](const Servi& s) { return s.total(); }},
     ColonneCumul{"rafp_capital_cumul", Indicator::RafpCapitalCumul, [](const Servi& s) { return s.rafp_capital; }},
+    ColonneCumul{"reduction_base_cumul", Indicator::ReductionBaseCumul,
+                 [](const Servi& s) { return s.reduction_base; }},
+    ColonneCumul{"reduction_complementaire_cumul", Indicator::ReductionComplementaireCumul,
+                 [](const Servi& s) { return s.reduction_complementaire; }},
+    ColonneCumul{"suspension_cumul", Indicator::SuspensionCumul, [](const Servi& s) { return s.suspension; }},
+    ColonneCumul{"total_servi_cumul", Indicator::TotalServiCumul, [](const Servi& s) { return s.total_servi(); }},
 };
 
 /// Pensions à la liquidation, dans l'ordre des colonnes : `name`, puis le nom court des effectifs.
@@ -571,6 +577,19 @@ void PensionCumul::after_year(const Population& pop, Year y) {
     for (std::size_t r = 0; r < snapshot_aspa_.size(); ++r) {
         const PersonId p = allocataire[AllocationId{static_cast<AllocationId::rep>(r)}];
         servi_[p.value()].aspa += macro::en_euros_constants(snapshot_aspa_[r] * mois_servis(p, jan1, std::nullopt), prix);
+    }
+    // Ce que le cumul d'un emploi et d'une retraite retient sur les pensions de y.
+    const auto cumulant = pop.get<reductions_cumul::Person>();
+    const auto annee = pop.get<reductions_cumul::Year>();
+    for (const ReductionCumulId r : pop.table<ReductionsCumul>().row_ids()) {
+        if (annee[r] != y) {
+            continue;
+        }
+        Servi& servi = servi_[cumulant[r].value()];
+        servi.reduction_base += macro::en_euros_constants(pop.get<reductions_cumul::ReductionBase>()[r], prix);
+        servi.reduction_complementaire +=
+            macro::en_euros_constants(pop.get<reductions_cumul::ReductionComplementaire>()[r], prix);
+        servi.suspension += macro::en_euros_constants(pop.get<reductions_cumul::SuspensionBase>()[r], prix);
     }
 }
 
@@ -1169,7 +1188,11 @@ std::string_view indicator_name(Indicator i) noexcept {
         case Indicator::RafpReversionCumul:
         case Indicator::AspaCumul:
         case Indicator::TotalCumul:
-        case Indicator::RafpCapitalCumul: break;  // nom de la colonne du cumul
+        case Indicator::RafpCapitalCumul:
+        case Indicator::ReductionBaseCumul:
+        case Indicator::ReductionComplementaireCumul:
+        case Indicator::SuspensionCumul:
+        case Indicator::TotalServiCumul: break;  // nom de la colonne du cumul
     }
     const auto cumul = std::ranges::find(kCumuls, i, &ColonneCumul::indicateur);
     return cumul != kCumuls.end() ? cumul->name : "?";

@@ -32,8 +32,11 @@
 //     extinction par un remariage ;
 //   - ASPA cumulée : montant fixé au 1er janvier, dû pour chaque mois de l'année jusqu'au
 //     décès ;
-//   - total : somme des cumuls des cinq régimes et de l'ASPA. Son écart est le gain net de la
-//     réforme ;
+//   - total : somme des cumuls des cinq régimes et de l'ASPA. Comme eux, un montant DÛ ;
+//   - retenues du cumul d'un emploi et d'une retraite : réductions des pensions de base, puis des
+//     complémentaires, et suspensions (reductions_cumul), converties et arrondies de même, une fois
+//     par année. Dans aucun des cumuls ci-dessus ;
+//   - total servi = total − retenues. Son écart est le gain net de la réforme ;
 //   - capitaux de la RAFP (droit propre et réversion) : à part, dans aucun total. Un versement
 //     unique n'est pas une pension ;
 //   - jours d'emploi : jours en emploi salarié (privé ou public) du bilan, sur
@@ -81,7 +84,8 @@ struct CareerWindow {
 [[nodiscard]] std::vector<std::optional<Decile>> career_deciles(const Population& pop, Year t0, Year last_year,
                                                                 CareerWindow window = {});
 
-/// Montants servis sur l'horizon, en euros constants.
+/// Montants de l'horizon, en euros constants. Les pensions sont celles qui sont dues ; ce que le
+/// cumul d'un emploi et d'une retraite en retient est à part.
 struct Servi {
     Cents pension{0};           ///< régime général, droit propre
     Cents reversion{0};         ///< régime général
@@ -95,11 +99,19 @@ struct Servi {
     Cents rafp_reversion{0};    ///< rentes de la RAFP
     Cents aspa{0};
     Cents rafp_capital{0};      ///< capitaux de la RAFP, droit propre et réversion : hors du total
+    // Retenues du cumul : hors du total, déduites de total_servi.
+    Cents reduction_base{0};
+    Cents reduction_complementaire{0};
+    Cents suspension{0};        ///< pensions de base
 
-    /// Toutes les pensions, et l'ASPA.
+    /// Toutes les pensions dues, et l'ASPA.
     [[nodiscard]] constexpr Cents total() const noexcept {
         return pension + reversion + aa_pension + aa_reversion + sre_pension + sre_reversion + cnracl_pension +
                cnracl_reversion + rafp_pension + rafp_reversion + aspa;
+    }
+    /// Ce qui est versé : le total, moins les retenues du cumul.
+    [[nodiscard]] constexpr Cents total_servi() const noexcept {
+        return total() - reduction_base - reduction_complementaire - suspension;
     }
     friend bool operator==(const Servi&, const Servi&) = default;
 };
@@ -119,7 +131,7 @@ struct Servi {
     return nullptr;
 }
 
-/// Pensions et allocations servies depuis T0, cumulées par personne, en euros constants.
+/// Pensions, allocations et retenues du cumul depuis T0, par personne, en euros constants.
 /// Appeler before_year(pop) avant de simuler l'année y, after_year(pop, y) après.
 class PensionCumul {
 public:
@@ -354,11 +366,15 @@ enum class Indicator : std::uint8_t {
     RafpPensionCumul,    ///< rentes de la RAFP, droit propre
     RafpReversionCumul,
     AspaCumul,
-    TotalCumul,          ///< somme des cumuls des cinq régimes et de l'ASPA : son écart est le gain net
+    TotalCumul,          ///< somme des cumuls des cinq régimes et de l'ASPA, montants dus
     RafpCapitalCumul,    ///< à part, hors du total
     TotalPensionLiq,     ///< pensions propres de tous régimes à leur effet, parmi ceux qui en ont une
+    ReductionBaseCumul,  ///< retenues du cumul d'un emploi et d'une retraite, hors du total
+    ReductionComplementaireCumul,
+    SuspensionCumul,
+    TotalServiCumul,     ///< total moins ces retenues : son écart est le gain net
 };
-inline constexpr std::size_t kIndicatorCount = 17;
+inline constexpr std::size_t kIndicatorCount = 21;
 
 [[nodiscard]] std::string_view indicator_name(Indicator i) noexcept;
 

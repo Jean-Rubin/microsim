@@ -373,6 +373,11 @@ bool check_unconcerned(const PairedPerson& x, const PersonRecord& a, const Perso
     CHECK(x.servi_ref.pension == x.servi_reform.pension);
     CHECK(x.servi_ref.aa_pension == x.servi_reform.aa_pension);
     CHECK(x.emploi_ref == x.emploi_reform);
+    CHECK(x.servi_ref.reduction_base == x.servi_reform.reduction_base);
+    CHECK(x.servi_ref.reduction_complementaire == x.servi_reform.reduction_complementaire);
+    CHECK(x.servi_ref.suspension == x.servi_reform.suspension);
+    CHECK(a.reductions_cumul == b.reductions_cumul);
+    CHECK(a.droits_cumul == b.droits_cumul);
     switch (x.link) {
         case Link::None: CHECK(same); break;
         case Link::Aspa:
@@ -1720,6 +1725,37 @@ TEST_CASE("écarts appariés : cumul de la fonction publique et de la RAFP", "[f
     CHECK(ecart->at(1).divergence_kind == DivergenceKind::None);
 }
 
+TEST_CASE("écarts appariés : retenues du cumul, à part du total dû", "[fast][paired][cumul]") {
+    const macro::IndicesMacro indices{test_hypotheses(), Year{2019}, Year{2023}};  // I_p(2022) = 1,030225
+    Population pop{2023y};
+    const PersonId a = add_person(pop, add_household(pop), ymd(1958, 3, 10));
+    add_pension(pop, a, ymd(2020, 3, 1), Cents{100'000});
+    const ReductionCumulId r = add_reduction_cumul(pop, a, 2022y, Cents{2'000'000}, Cents{300'000});
+    pop.get_mut<reductions_cumul::ReductionComplementaire>()[r] = Cents{50'000};
+    pop.get_mut<reductions_cumul::SuspensionBase>()[r] = Cents{200'000};
+    PensionCumul cumul{indices};
+    // 2021 : la ligne est d'une autre année.
+    cumul.before_year(pop);
+    cumul.after_year(pop, 2021y);
+    CHECK(cumul.de(a).total_servi() == cumul.de(a).total());
+    const Cents en_2021 = cumul.de(a).total();
+    cumul.before_year(pop);
+    cumul.after_year(pop, 2022y);
+    // 300 000 / 1,030225 = 291 198,52 ; 50 000 → 48 533,09 ; 200 000 → 194 132,35.
+    const Servi s = cumul.de(a);
+    CHECK(s.reduction_base == Cents{291'199});
+    CHECK(s.reduction_complementaire == Cents{48'533});
+    CHECK(s.suspension == Cents{194'132});
+    // Dû : douze mois, 1 200 000 / 1,030225 = 1 164 794,10.
+    CHECK(s.pension == en_2021 + Cents{1'164'794});
+    CHECK(s.total() == s.pension);
+    CHECK(s.total_servi() == en_2021 + Cents{1'164'794 - 291'199 - 48'533 - 194'132});
+    // Une seule fois.
+    cumul.before_year(pop);
+    cumul.after_year(pop, 2023y);
+    CHECK(cumul.de(a).reduction_base == Cents{291'199});
+}
+
 TEST_CASE("écarts appariés : populations non appariables et calendrier", "[fast][paired]") {
     Population a{2020y};
     Population b{2020y};
@@ -1867,12 +1903,13 @@ TEST_CASE("Monte Carlo : statistiques calculées à la main", "[fast][paired]") 
     CHECK_FALSE(m[0].ref[2].has_value());
 
     // Table : une ligne par (génération, sexe ou ensemble, indicateur) défini dans les deux
-    // scénarios : quatorze indicateurs inconditionnels (treize cumuls et l'emploi), aucun partant
+    // scénarios : dix-huit indicateurs inconditionnels (dix-sept cumuls et l'emploi), aucun partant
     // ni pension dans la réforme.
     const std::vector<std::vector<GenerationMeans>> reps{m, m};
     const TableData t = paired_by_generation_table(reps, "aod", "ref");
-    CHECK(t.rows() == 5 * 14);
+    CHECK(t.rows() == 5 * 18);
     CHECK(m[2].ref[static_cast<std::size_t>(Indicator::TotalCumul)] == 800.0);  // 500 + 300
+    CHECK(m[2].ref[static_cast<std::size_t>(Indicator::TotalServiCumul)] == 800.0);
 }
 
 TEST_CASE("Monte Carlo : gain des nombres aléatoires communs (R = 16)", "[slow][full_size][paired][omp]") {

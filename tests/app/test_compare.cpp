@@ -368,10 +368,18 @@ TEST_CASE("compare : la somme des régimes égale le total dans tous les tableau
                 }
             }
             CHECK(*ind.entier("total_cumul" + scenario, i) == cumul);
+            for (const std::string retenue : {"reduction_base", "reduction_complementaire", "suspension"}) {
+                const std::int64_t v = *ind.entier(retenue + "_cumul" + scenario, i);
+                CHECK(v >= 0);
+                cumul -= v;
+            }
+            CHECK(*ind.entier("total_servi_cumul" + scenario, i) == cumul);
             CHECK(ind.entier("total_pension_liq" + scenario, i) == liquidation);
         }
-        CHECK(*ind.entier("delta_total_cumul", i) ==
-              *ind.entier("total_cumul_reforme", i) - *ind.entier("total_cumul_ref", i));
+        for (const std::string total : {"total_cumul", "total_servi_cumul"}) {
+            CHECK(*ind.entier("delta_" + total, i) ==
+                  *ind.entier(total + "_reforme", i) - *ind.entier(total + "_ref", i));
+        }
         auto& generation = par_generation[{*ind.entier("replication", i), *ind.entier("generation", i)}];
         ++generation["persons"];
         for (const std::string scenario : {"_ref", "_reforme"}) {
@@ -380,7 +388,9 @@ TEST_CASE("compare : la somme des régimes égale le total dans tous les tableau
                     par_personne[p + type + scenario] += ind.entier(p + type + scenario, i).value_or(0);
                 }
             }
-            for (const char* nom : {"aspa_cumul", "total_cumul", "total_pension_liq", "rafp_capital_cumul"}) {
+            for (const char* nom : {"aspa_cumul", "total_cumul", "total_pension_liq", "rafp_capital_cumul",
+                                    "reduction_base_cumul", "reduction_complementaire_cumul", "suspension_cumul",
+                                    "total_servi_cumul"}) {
                 par_personne[nom + scenario] += ind.entier(nom + scenario, i).value_or(0);
             }
             generation["total_cumul" + scenario] += *ind.entier("total_cumul" + scenario, i);
@@ -389,6 +399,10 @@ TEST_CASE("compare : la somme des régimes égale le total dans tous les tableau
         }
     }
     CHECK(par_personne["rafp_capital_cumul_ref"] > 0);  // et dans aucun total
+    for (const char* retenue : {"reduction_base_cumul_ref", "reduction_complementaire_cumul_ref"}) {
+        INFO(retenue);
+        CHECK(par_personne[retenue] > 0);
+    }
     std::map<std::string, std::int64_t> par_cellule;
     for (std::size_t i = 0; i < cellules.lignes(); ++i) {
         for (const std::string scenario : {"_ref", "_reforme"}) {
@@ -400,6 +414,10 @@ TEST_CASE("compare : la somme des régimes égale le total dans tous les tableau
                 liquidation += *cellules.entier("sum_" + p + "pension_liq" + scenario, i);
             }
             CHECK(*cellules.entier("sum_total_cumul" + scenario, i) == cumul);
+            for (const std::string retenue : {"reduction_base", "reduction_complementaire", "suspension"}) {
+                cumul -= *cellules.entier("sum_" + retenue + "_cumul" + scenario, i);
+            }
+            CHECK(*cellules.entier("sum_total_servi_cumul" + scenario, i) == cumul);
             CHECK(*cellules.entier("sum_total_pension_liq" + scenario, i) == liquidation);
         }
         for (const auto& [nom, somme] : par_personne) {
@@ -430,6 +448,10 @@ TEST_CASE("compare : la somme des régimes égale le total dans tous les tableau
                 }
             }
             CHECK(std::abs(m.at("total_cumul")[s] - somme) <= 1e-9 * std::max(1.0, ampleur));
+            for (const char* retenue : {"reduction_base_cumul", "reduction_complementaire_cumul", "suspension_cumul"}) {
+                somme -= m.at(retenue)[s];
+            }
+            CHECK(std::abs(m.at("total_servi_cumul")[s] - somme) <= 1e-9 * std::max(1.0, ampleur));
         }
         const auto rep = [&](std::int64_t k) { return par_generation.find({k, cle.first}); };
         if (!cle.second.empty() || rep(0) == par_generation.end() || rep(1) == par_generation.end()) {

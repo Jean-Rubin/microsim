@@ -170,8 +170,10 @@ Toutes les autres sommes de pensions sont des montants dus, avant réduction et 
 | `sre_pension_cumul_…`, `sre_reversion_cumul_…`, `cnracl_pension_cumul_…`, `cnracl_reversion_cumul_…` | pensions et réversions des régimes de base de la fonction publique |
 | `rafp_pension_cumul_…`, `rafp_reversion_cumul_…` | rentes de la RAFP |
 | `aspa_cumul_…` | ASPA |
-| `total_cumul_…` | somme des dix cumuls de pension et de réversion et de l'ASPA ; `delta_total_cumul` est le **gain net** de la personne, baisse des réversions et de l'ASPA déduite |
+| `total_cumul_…` | somme des dix cumuls de pension et de réversion et de l'ASPA : montants **dus**, avant toute retenue du cumul |
 | `rafp_capital_cumul_…` | capitaux de la RAFP versés sur l'horizon, droit propre et réversion : **à part**, dans aucun total |
+| `reduction_base_cumul_…`, `reduction_complementaire_cumul_…`, `suspension_cumul_…` | ce que le cumul d'un emploi et d'une retraite retient sur l'horizon : réductions des pensions de base, puis des complémentaires (RAFP comprise), et mensualités de pension de base suspendues (`reductions_cumul`). Montants positifs, **à part** : dans aucune des colonnes ci-dessus |
+| `total_servi_cumul_…` | `total_cumul` moins ces trois retenues : ce qui est **versé**. `delta_total_servi_cumul` est le **gain net** de la personne, baisse des réversions et de l'ASPA déduite. Sans emploi après le départ, il est égal à `delta_total_cumul` |
 | `jours_emploi_ref`, `jours_emploi_reforme`, `delta_jours_emploi` | jours d'emploi salarié du bilan, emplois de retraités compris, sur [1/1/T0, 1/1/(`last_year` + 1)) ; « années travaillées » = jours / 365,25 à la lecture |
 | `divergence_date`, `divergence_kind` | début de la divergence et sa catégorie (ci-dessous) |
 
@@ -179,7 +181,9 @@ Conventions d'indicateur (pas du droit) :
 
 - **Euros constants** : montant divisé par l'indice des prix de l'année (base 2020), arrondi au centime.
 - **Réversion cumulée** (régime général, fonction publique, RAFP) : les mensualités changent en cours d'année, leur somme est tenue par la législation (`droits_reversion.servi_annee`) ; conversion et arrondi une fois par (droit, année).
-- **Pension cumulée** (droit propre) : pour chaque mois m d'une année simulée, si le 1er de m est postérieur ou égal à la date d'effet et antérieur au décès, le montant mensuel en vigueur pendant l'année (montant à la date d'effet l'année de la liquidation) ; conversion et arrondi une fois par (pension, année). C'est un montant **dû** : les réductions et suspensions du cumul n'en sont pas déduites.
+- **Pension cumulée** (droit propre) : pour chaque mois m d'une année simulée, si le 1er de m est postérieur ou égal à la date d'effet et antérieur au décès, le montant mensuel en vigueur pendant l'année (montant à la date d'effet l'année de la liquidation) ; conversion et arrondi une fois par (pension, année). C'est un montant **dû** : les réductions et suspensions du cumul n'en sont pas déduites, elles ont leurs propres colonnes.
+- **Retenues du cumul** : montants de l'année (`reductions_cumul`), convertis et arrondis une fois par (personne, année). Celles d'un mois commencé le jour même du décès comptent, alors que sa mensualité ne compte pas dans la pension cumulée.
+- **Avant J4 bis, tâche 11**, le gain net se lisait dans `delta_total_cumul`. Cette colonne garde son sens et ses valeurs, mais ignore les retenues : après une réforme qui change des emplois de retraités ou leurs retenues, les deux diffèrent.
 - **Agirc-Arrco cumulée** : même règle ; une réversion éteinte par un remariage compte jusqu'à sa date de fin.
 - **Capital de la RAFP** : compté une fois, l'année de son effet.
 - **ASPA cumulée** : le montant est fixé au 1er janvier pour toute l'année ; il est dû chaque mois jusqu'au décès.
@@ -197,7 +201,7 @@ Conventions d'indicateur (pas du droit) :
 
 Par (réplication, génération, sexe, décile) : effectifs (`persons`, `concerned`, `linked` (liés sans être concernés), `diverged`, `departed_ref`, `departed_reforme`, `departed_both`, `with_pension_rg_ref`, `with_pension_rg_reforme`, `with_pension_rg_both` (pension propre du régime général ouverte : effectifs des sommes de `pension_liq`), les mêmes pour chaque autre régime (`with_pension_aa_…`, `with_pension_sre_…`, `with_pension_cnracl_…`, `with_pension_rafp_…`) et pour un régime au moins (`with_pension_…`), `with_reversion_ref`, `with_reversion_reforme` (régime général), `with_aspa_ref`, `with_aspa_reforme`) et **sommes exactes** en `int64` (âges au départ en mois, écarts de date, pensions à la liquidation et cumuls, par régime et au total, jours d'emploi), jamais de moyennes : une moyenne se recalcule exactement à toute agrégation. `sum_delta_…_pension_liq` ne porte que sur les personnes dont la pension est ouverte dans les deux scénarios.
 
-**Somme des régimes** : sur chaque ligne d'`aggregates`, de `paired/individuals` et de `paired/aggregates`, le total est exactement la somme des cinq régimes, plus l'ASPA pour `total_cumul` ; de même, aux arrondis des flottants près, pour les cumuls par tête de `paired/by_generation` (testé, `tests/app/test_compare.cpp`). Deux colonnes n'ont pas cette propriété, car leur champ change avec le régime : `sum_delta_total_pension_liq` et l'indicateur `total_pension_liq`.
+**Somme des régimes** : sur chaque ligne d'`aggregates`, de `paired/individuals` et de `paired/aggregates`, le total est exactement la somme des cinq régimes, plus l'ASPA pour `total_cumul` (et moins les trois retenues pour `total_servi_cumul`) ; de même, aux arrondis des flottants près, pour les cumuls par tête de `paired/by_generation` (testé, `tests/app/test_compare.cpp`). Deux colonnes n'ont pas cette propriété, car leur champ change avec le régime : `sum_delta_total_pension_liq` et l'indicateur `total_pension_liq`.
 
 ### `paired/by_generation` : incertitude Monte Carlo
 
@@ -206,7 +210,7 @@ Pour une génération g, les deux sexes ensemble (`sex` nul) ou un seul, un indi
 | Indicateur | Moyenne |
 | :- | :- |
 | `pension_cumul` | pensions de droit propre du régime général, cumulées par tête (centimes constants) |
-| `reversion_cumul`, `aa_…_cumul`, `sre_…_cumul`, `cnracl_…_cumul`, `rafp_…_cumul`, `aspa_cumul`, `total_cumul`, `rafp_capital_cumul` | autres cumuls par tête, définis comme dans `paired/individuals` |
+| `reversion_cumul`, `aa_…_cumul`, `sre_…_cumul`, `cnracl_…_cumul`, `rafp_…_cumul`, `aspa_cumul`, `total_cumul`, `rafp_capital_cumul`, `reduction_…_cumul`, `suspension_cumul`, `total_servi_cumul` | autres cumuls par tête, définis comme dans `paired/individuals` |
 | `jours_emploi` | jours d'emploi par tête |
 | `age_departure_months` | âge au départ, en mois, parmi les partants du scénario |
 | `pension_liq` | pension du régime général à la liquidation, parmi les personnes du scénario qui en ont une (centimes constants) |

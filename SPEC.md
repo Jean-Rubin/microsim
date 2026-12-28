@@ -395,7 +395,7 @@ Si le runtime n'est pas sûr en parallèle, on parallélise **par processus** (r
   - codes de retour : 1 usage, 2 scénario, 3 simulation, 4 écriture ;
   - sorties identiques octet pour octet à réglages d'écriture Parquet épinglés (version d'Arrow, un thread, groupes de lignes, compression).
 - **[D, tâche 11]** Écarts appariés (`microsim compare`, `docs/scenarios.md`) dans `paired/` :
-  - `individuals` : une ligne par personne et par réplication ; date de départ, pension à la liquidation, montants cumulés par régime et par composante (droit propre, réversion, ASPA) et au total (euros constants), jours d'emploi, dans les deux scénarios, avec l'écart, le début de la divergence et sa catégorie ;
+  - `individuals` : une ligne par personne et par réplication ; date de départ, pension à la liquidation, montants cumulés par régime et par composante (droit propre, réversion, ASPA) et au total (euros constants), retenues du cumul d'un emploi et d'une retraite à part, total versé (son écart est le gain net), jours d'emploi, dans les deux scénarios, avec l'écart, le début de la divergence et sa catégorie ;
   - `aggregates` : sommes exactes par (génération, sexe, décile de salaire de carrière), le décile étant calculé une fois sur la référence ;
   - `by_generation` : incertitude Monte Carlo par génération, écart-type de l'écart avec nombres aléatoires communs comparé à celui qu'il aurait avec des graines indépendantes.
 - **Interface web** (jalon J6) : exploration des sorties Parquet existantes, sans lancer de simulation lourde. **[Q]** Technologie : tableau de bord Quarto + DuckDB-WASM, ou autre.
