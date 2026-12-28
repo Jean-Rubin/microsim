@@ -300,21 +300,24 @@ void check(const BatchResult& r, benchmark::State& state) {
 
 /// Lot de `n` lignes d'acquisition, prises en boucle dans les lignes enregistrées.
 struct LotAcquisition {
-    explicit LotAcquisition(std::size_t n) : person(n), salaire(n), chomage(n), spc(n), cotises(n), assimiles(n) {
+    explicit LotAcquisition(std::size_t n)
+        : person(n), salaire(n), chomage(n), avant_arret(n), spc(n), cotises(n), assimiles(n) {
         const AcquisitionRows& a = data().acq;
         for (std::size_t i = 0; i < n; ++i) {
             const std::size_t k = i % a.person.size();
             person[i] = a.person[k];
             salaire[i] = a.salaire[k];
             chomage[i] = a.chomage[k];
+            avant_arret[i] = a.avant_arret[k];
         }
     }
-    [[nodiscard]] AcquisitionRgIn in() const noexcept { return {person, salaire, chomage}; }
+    [[nodiscard]] AcquisitionRgIn in() const noexcept { return {person, salaire, chomage, avant_arret}; }
     [[nodiscard]] AcquisitionRgOut out() noexcept { return {spc, cotises, assimiles}; }
 
     std::vector<PersonId> person;
     std::vector<Cents> salaire;
     std::vector<Jours> chomage;
+    std::vector<Trimestres> avant_arret;
     std::vector<Cents> spc;
     std::vector<Trimestres> cotises;
     std::vector<Trimestres> assimiles;

@@ -1873,8 +1873,8 @@ std::vector<AuditFinding> audit_legislation(const Population& pop, const Context
                 continue;
             }
             const auto k = static_cast<std::size_t>(static_cast<int>(y) - static_cast<int>(first));
-            const Fenetre retenue = fenetre_acquisition(y, cloture_du_compte(effet_rg[p.value()], death[p]), depart[p]);
-            lots[k].ajouter(p, bilan(ep, ep_groups[p], retenue));
+            const std::optional<Date> cloture = cloture_du_compte(effet_rg[p.value()], death[p]);
+            lots[k].ajouter(p, bilan(ep, ep_groups[p], fenetre_acquisition(y, cloture, depart[p])), cloture);
             rows_of_lot[k].push_back(r);
         }
     }

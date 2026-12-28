@@ -138,7 +138,9 @@ Resultat<SortiesAcquisition> acquerir(const ContexteRg& ctx, std::size_t n, std:
             b.salaire[static_cast<std::size_t>(Emploi::Prive)] = Cents{(std::int64_t{k} * 7'919) % 6'000'000};
             b.jours[state_index(EpisodeState::UnemploymentCompensated)] = Jours{k % 200};
             b.jours[state_index(EpisodeState::EmploymentPrivate)] = Jours{365 - k % 200};
-            acq.ajouter(PersonId{static_cast<std::uint32_t>(i)}, b);
+            // Un compte sur cinq se clôt dans l'année.
+            const Date effet = first_of_month_plus(first_day_of(Year{2026}), std::chrono::months{k % 12});
+            acq.ajouter(PersonId{static_cast<std::uint32_t>(i)}, b, k % 5 == 0 ? std::optional{effet} : std::nullopt);
         }
         ajouter_echecs(r.echecs, acq.executer(ctx));
         for (std::size_t i = 0; i < acq.size(); ++i) {

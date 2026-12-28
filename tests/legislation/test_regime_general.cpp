@@ -52,11 +52,13 @@ struct LotAcquisition {
     std::vector<PersonId> person;
     std::vector<Cents> salaire;
     std::vector<Jours> jours;
+    std::vector<Trimestres> avant_arret;
     std::vector<Cents> porte;
     std::vector<Trimestres> cotises;
     std::vector<Trimestres> assimiles;
 
-    void add(Cents s, Jours j) {
+    void add(Cents s, Jours j, Trimestres avant = Trimestres{4}) {
+        avant_arret.push_back(avant);
         person.push_back(PersonId{static_cast<std::uint32_t>(person.size() + 100)});
         salaire.push_back(s);
         jours.push_back(j);
@@ -66,7 +68,7 @@ struct LotAcquisition {
     }
 
     BatchResult run(const CatalaBackend& backend, Year annee) {
-        return backend.acquisition_rg(annee, AcquisitionRgIn{person, salaire, jours},
+        return backend.acquisition_rg(annee, AcquisitionRgIn{person, salaire, jours, avant_arret},
                                       AcquisitionRgOut{porte, cotises, assimiles});
     }
 };
@@ -197,6 +199,25 @@ TEST_CASE("Régime général : acquisition, cas types 6 et 7 et chômage", "[fas
     CHECK(lot.assimiles ==
           std::vector<Trimestres>{Trimestres{0}, Trimestres{0}, Trimestres{0}, Trimestres{1}, Trimestres{2},
                                   Trimestres{0}});
+}
+
+TEST_CASE("Régime général : acquisition, année de l'arrêt du compte", "[fast][legislation]") {
+    // Mêmes cas que TestArretDuCompte (test_rg_acquisition.catala_fr) : circulaire CNAV n° 2018-04,
+    // § 3.2, un compte arrêté au 30 juin ne reçoit que deux trimestres.
+    const CatalaBackend backend{baremes()};
+    LotAcquisition lot;
+    lot.add(Cents{1'500'000}, Jours{0}, Trimestres{2});   // 8 trimestres de salaire → 2
+    lot.add(Cents{200'000}, Jours{120}, Trimestres{2});   // 1 cotisé + 2 assimilés → 1 + 1
+    lot.add(Cents{190'000}, Jours{0}, Trimestres{2});     // 1, sous la limite
+    lot.add(Cents{0}, Jours{0}, Trimestres{0});           // effet de janvier à mars
+    lot.add(Cents{1'500'000}, Jours{0}, Trimestres{4});   // compte ouvert
+
+    REQUIRE(lot.run(backend, Year{2026}).has_value());
+    CHECK(lot.porte[0] == Cents{1'500'000});
+    CHECK(lot.cotises ==
+          std::vector<Trimestres>{Trimestres{2}, Trimestres{1}, Trimestres{1}, Trimestres{0}, Trimestres{4}});
+    CHECK(lot.assimiles ==
+          std::vector<Trimestres>{Trimestres{0}, Trimestres{1}, Trimestres{0}, Trimestres{0}, Trimestres{0}});
 }
 
 TEST_CASE("Régime général : acquisition sans barème pour l'année", "[fast][legislation]") {

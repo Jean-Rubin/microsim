@@ -256,7 +256,7 @@ public:
                 const BilanAnnuel b = fin <= arret ? complet : bilan(ep_, eps, Fenetre{debut_, arret});
                 if (b.actif()) {
                     projected_[i] = acq_.size();
-                    acq_.ajouter(p, b);
+                    acq_.ajouter(p, b, d);
                 }
             }
             if (acquiert_fonction_publique(complet)) {

@@ -267,7 +267,7 @@ TEST_CASE("Bilan : salaire tout juste au seuil d'un trimestre, jusqu'au backend"
     std::vector<Cents> porte(2);
     std::vector<Trimestres> cotises(2);
     std::vector<Trimestres> assimiles(2);
-    REQUIRE(backend.acquisition_rg(Year{2026}, AcquisitionRgIn{person, salaire, jours},
+    REQUIRE(backend.acquisition_rg(Year{2026}, AcquisitionRgIn{person, salaire, jours, std::vector<Trimestres>(2, Trimestres{4})},
                                    AcquisitionRgOut{porte, cotises, assimiles})
                 .has_value());
     CHECK(cotises == std::vector<Trimestres>{Trimestres{1}, Trimestres{0}});
@@ -280,8 +280,12 @@ TEST_CASE("Arrêt du compte : trimestre civil qui précède la date d'effet (R. 
         INFO("mois " << m);
         const unsigned trimestre = (m - 1) / 3;
         CHECK(arret_du_compte(date(2026, m, 1)) == date(2026, 3 * trimestre + 1, 1));
+        CHECK(trimestres_avant_arret(Year{2026}, date(2026, m, 1)) == Trimestres{static_cast<int>(trimestre)});
     }
     CHECK(arret_du_compte(date(2026, 3, 31)) == date(2026, 1, 1));  // décès en cours de mois
+    CHECK(trimestres_avant_arret(Year{2026}, std::nullopt) == Trimestres{4});
+    CHECK(trimestres_avant_arret(Year{2025}, date(2026, 6, 1)) == Trimestres{4});
+    CHECK(trimestres_avant_arret(Year{2027}, date(2026, 6, 1)) == Trimestres{0});
 
     // Emploi à 36 500 € par an, soit 100 € par jour, puis départ au 1/6/2026.
     Population pop{Year{2027}};

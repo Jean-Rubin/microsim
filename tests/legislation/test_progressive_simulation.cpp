@@ -113,7 +113,9 @@ PersonId ajouter(Population& pop, const Carriere& c) {
 }
 
 /// Liquidation provisoire de cette carrière si l'emploi cessait le jour `cessation`, en
-/// inactivité : la référence des droits arrêtés à l'effet `d`.
+/// inactivité : la référence des droits arrêtés à l'effet `d`. Le rejeu, qui ne connaît pas cet effet,
+/// valide d'après le salaire seul : l'année de `d` est ramenée ici à un trimestre par trimestre civil
+/// entier avant l'effet (circulaire CNAV n° 2018-04, § 3.2).
 PensionsLiquidees si_l_emploi_cessait(Carriere c, Date cessation, Date d, bool publique) {
     c.d = std::nullopt;
     c.fin = cessation;
@@ -121,6 +123,13 @@ PensionsLiquidees si_l_emploi_cessait(Carriere c, Date cessation, Date d, bool p
     const PersonId p = ajouter(pop, c);
     add_episode(pop, p, cessation, std::nullopt, EpisodeState::Inactivity, Cents{0});
     pop = rejouer(std::move(pop));
+    const Trimestres civils{(static_cast<int>(static_cast<unsigned>(year_month_day{d}.month())) - 1) / 3};
+    for (const DroitsRgId r : pop.table<DroitsRg>().row_ids()) {
+        if (pop.get<droits_rg::Year>()[r] == year_of(d)) {
+            Trimestres& cotises = pop.get_mut<droits_rg::TrimestresCotises>()[r];
+            cotises = std::min(cotises, civils);
+        }
+    }
     const FaitsPopulation f{pop};
     const legislation::DepartEnRetraite demande{.person = p,
                                                 .effet_public = publique ? std::optional{d} : std::nullopt,

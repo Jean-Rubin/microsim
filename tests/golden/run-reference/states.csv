@@ -2599,8 +2599,7 @@ year;sex;generation;diploma;state;persons
 2035;male;1970;higher;inactivity;1
 2035;male;1971;none;employment_fp_sedentaire;1
 2035;male;1971;secondary;employment_private;1
-2035;male;1971;higher;employment_private;2
-2035;male;1971;higher;retirement;1
+2035;male;1971;higher;employment_private;3
 2035;male;1972;secondary;employment_private;1
 2035;male;1973;secondary;unemployment_uncompensated;1
 2035;male;1973;higher;employment_private;2

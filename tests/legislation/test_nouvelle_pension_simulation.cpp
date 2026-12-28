@@ -380,7 +380,8 @@ TEST_CASE("nouvelle pension simulée, S1 : des épisodes aux deux pensions", "[f
         INFO("année " << 2023 + k);
         CHECK(d[k].debut == ymd(2023 + static_cast<int>(k), 1, 1));
         CHECK(std::abs((d[k].salaire - salaires[k]).value()) <= 2);  // salaire de référence arrondi au centime
-        CHECK(d[k].trimestres == Trimestres{4});
+        // 2026 : compte arrêté au 30 juin, deux trimestres au plus.
+        CHECK(d[k].trimestres == Trimestres{k < 3 ? 4 : 2});
         CHECK(d[k].jours == Jours{k < 3 ? 360 : 180});
         CHECK(d[k].points.value() == points[k]);
     }

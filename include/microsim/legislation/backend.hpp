@@ -65,6 +65,9 @@ struct AcquisitionRgIn {
     std::span<const PersonId> person;
     std::span<const Cents> salaire_annuel;            ///< salaire brut de l'année, nominal
     std::span<const Jours> jours_chomage_indemnise;   ///< jours indemnisés dans l'année
+    /// Trimestres civils de l'année entièrement antérieurs à l'arrêt du compte ; 4 s'il reste ouvert
+    /// (adaptation_rg.hpp).
+    std::span<const Trimestres> trimestres_avant_arret;
 };
 
 struct AcquisitionRgOut {

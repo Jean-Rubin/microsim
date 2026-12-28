@@ -26,6 +26,9 @@ déclaration champ d'application AcquisitionAnnuelle:
   contexte heures_smic_par_trimestre contenu entier
   contexte jours_chomage_par_trimestre contenu entier
   contexte trimestres_max_par_annee contenu entier
+  # Trimestres civils entiers de l'année antérieurs à l'arrêt du compte ; quatre s'il reste ouvert.
+  contexte trimestres_avant_arret contenu entier
+  interne trimestres_max contenu entier
   résultat salaire_porte_au_compte contenu argent
   résultat trimestres_cotises contenu entier
   résultat trimestres_assimiles contenu entier
@@ -40,6 +43,27 @@ champ d'application AcquisitionAnnuelle:
   assertion jours_chomage_indemnise >= 0
   assertion smic_horaire_1er_janvier > 0 €
   assertion plafond_annuel > 0 €
+  assertion trimestres_avant_arret >= 0 et trimestres_avant_arret <= 4
+```
+
+## Année de l'arrêt du compte
+
+Article R. 351-1, 1° CSS (LEGIARTI000006749339) : le compte est arrêté au dernier jour du
+trimestre civil qui précède l'entrée en jouissance de la pension, ou le décès d'un assuré
+sans pension. Exposé « Durée d'assurance au régime général » du site de la CNAV : « Les
+trimestres sont validés dans la limite de la date d'arrêt du compte. » La circulaire CNAV
+n° 2018-04, § 3.2, l'applique : un compte arrêté au 30 juin 2009 ne reçoit que deux
+trimestres pour 2009, quel que soit le salaire (exemples 2 et 3).
+
+La limite vaut pour les trimestres cotisés et assimilés ensemble. Elle ne réduit pas le
+salaire porté au compte.
+
+```catala
+champ d'application AcquisitionAnnuelle:
+  définition trimestres_max_par_annee égal à 4
+  définition trimestres_avant_arret égal à 4
+  définition trimestres_max égal à
+    Entier.min de trimestres_max_par_annee, trimestres_avant_arret
 ```
 
 ## Trimestres cotisés
@@ -67,13 +91,12 @@ ce qui vaut l'arrondi inférieur pour une grandeur positive).
 ```catala
 champ d'application AcquisitionAnnuelle:
   définition heures_smic_par_trimestre égal à 150
-  définition trimestres_max_par_annee égal à 4
 
   définition trimestres_cotises égal à
     Entier.min de
       (entier de
         (salaire_annuel / (smic_horaire_1er_janvier * heures_smic_par_trimestre))),
-      trimestres_max_par_annee
+      trimestres_max
 ```
 
 ## Trimestres assimilés : chômage indemnisé
@@ -98,7 +121,7 @@ champ d'application AcquisitionAnnuelle:
   définition trimestres_assimiles égal à
     Entier.min de
       (entier de (jours_chomage_indemnise / jours_chomage_par_trimestre)),
-      (trimestres_max_par_annee - trimestres_cotises)
+      (trimestres_max - trimestres_cotises)
 ```
 
 ## Salaire porté au compte

@@ -54,6 +54,20 @@ struct EntreeAcquisitionRg {
 /// sans pension, avec la date du décès (circulaire n° 2018-04, § 5).
 [[nodiscard]] constexpr Date arret_du_compte(Date effet) noexcept { return first_of_quarter(effet); }
 
+/// Trimestres civils de `annee` entièrement antérieurs à l'arrêt d'un compte clos par un fait du
+/// `cloture` : l'année ne peut en valider davantage (circulaire CNAV n° 2018-04, § 3.2). Quatre si
+/// le compte reste ouvert toute l'année, aucun après sa clôture.
+[[nodiscard]] constexpr Trimestres trimestres_avant_arret(Year annee, const std::optional<Date>& cloture) noexcept {
+    if (!cloture || year_of(*cloture) > annee) {
+        return Trimestres{4};
+    }
+    if (year_of(*cloture) < annee) {
+        return Trimestres{0};
+    }
+    const auto mois = static_cast<unsigned>(std::chrono::year_month_day{arret_du_compte(*cloture)}.month());
+    return Trimestres{static_cast<Trimestres::rep>((mois - 1U) / 3U)};
+}
+
 /// Date à partir de laquelle les revenus d'activité d'un bénéficiaire de réversion sont
 /// retenus après abattement (RessourcesRg::activite_abattable) : premier jour du mois
 /// qui suit son 55e anniversaire. Article R. 353-1 CSS (LEGIARTI000038790257) ;

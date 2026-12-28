@@ -109,7 +109,7 @@ ResultatLiquidations liquider_progressives(const ContexteRg& ctx, const FaitsDro
         const Fenetre avant{first_day_of(t), x.effet};
         const BilanAnnuel b = bilan(ep, eps, avant);
         if (b.actif()) {
-            rg.ajouter(x.person, bilan(ep, eps, {avant.debut, arret_du_compte(x.effet)}));
+            rg.ajouter(x.person, bilan(ep, eps, {avant.debut, arret_du_compte(x.effet)}), x.effet);
         }
         const ChomageIndemnise chomage = b.jours_en(EpisodeState::UnemploymentCompensated) > Jours{0}
                                              ? chomage_apres_emploi(ep, eps, Emploi::Prive, avant)

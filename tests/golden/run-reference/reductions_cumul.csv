@@ -1,6 +1,6 @@
 person_id;year;regle;revenu;reduction_base;reduction_complementaire;suspension_base;mois_suspendus
 139;2022;anciennes;2614291;0;0;0;0
-169;2022;anciennes;2956057;0;0;0;0
+169;2022;anciennes;795000;0;0;0;0
 52;2023;anciennes;18632;0;0;0;0
 139;2023;anciennes;3291602;0;0;0;0
 169;2023;anciennes;141831;0;0;0;0
@@ -15,10 +15,10 @@ person_id;year;regle;revenu;reduction_base;reduction_complementaire;suspension_b
 89;2029;anciennes;4234579;0;0;0;0
 89;2030;anciennes;3233331;0;0;0;0
 188;2030;nouvelles;2874140;1060575;0;0;0
-188;2031;nouvelles;8668480;3313212;635263;0;0
-188;2032;nouvelles;8881920;3372852;672844;0;0
-71;2033;nouvelles;3631263;1359910;50725;0;0
-188;2033;nouvelles;9100615;3433560;711751;0;0
+188;2031;nouvelles;8668480;3226080;722395;0;0
+188;2032;nouvelles;8881920;3284148;761548;0;0
+71;2033;nouvelles;3631263;1291505;119130;0;0
+188;2033;nouvelles;9100615;3343260;802051;0;0
 188;2034;nouvelles;9324695;0;0;0;0
 41;2035;nouvelles;1107477;128553;0;0;0
 188;2035;nouvelles;9554292;0;0;0;0

@@ -75,10 +75,11 @@ void LotDroitsCumul::ajouter(PersonId p, const EmploiDeCumul& e, const std::opti
     const std::span<const EpisodeId> suite = episodes_depuis(ep, eps, f.debut);
     aa_.ajouter(p, bilan(ep, suite, f), ChomageIndemnise{});
     // Compte du régime général : arrêté au trimestre civil de la nouvelle pension, ou du décès.
-    if (const std::optional<Date> cloture = cloture_du_compte(effets_nouvelle_pension(e, deces).rg, deces)) {
+    const std::optional<Date> cloture = cloture_du_compte(effets_nouvelle_pension(e, deces).rg, deces);
+    if (cloture) {
         f.fin = std::clamp(arret_du_compte(*cloture), f.debut, f.fin);
     }
-    rg_.ajouter(p, bilan(ep, suite, f));
+    rg_.ajouter(p, bilan(ep, suite, f), cloture);
     debut_.push_back(f.debut);
     jours_.push_back(trentiemes(f));
 }

@@ -1,10 +1,10 @@
 person_id;origin_id;regime;kind;etat;date_effet;date_definitive;enfants_eus;duree_assurance;base_amount;surcote_amount;base_amount_taux_plein;montant_reduit;servi_annee;majoration_amount
 193;194;rg;reversion;en_attente;;;1;83;43509;0;43509;0;0;0
-228;229;rg;reversion;definitive_entiere;2014-01-01;2015-03-01;5;84;85115;0;85115;0;404464;0
+228;229;rg;reversion;definitive_entiere;2014-01-01;2015-03-01;5;81;82073;0;82073;0;390008;0
 49;53;rg;reversion;en_attente;;;3;140;165506;0;165506;0;0;0
 61;62;rg;reversion;en_attente;;;3;36;38948;0;38948;0;0;0
 252;253;rg;reversion;eteinte;2015-01-01;2020-04-01;1;119;86884;0;86884;0;0;0
-31;33;rg;reversion;definitive_reduite;2014-01-01;2014-01-01;1;92;84520;0;84520;31052;62104;0
+31;33;rg;reversion;definitive_reduite;2014-01-01;2014-01-01;1;90;82684;0;82684;32633;65266;0
 31;33;cnracl;reversion;definitive_entiere;2015-11-01;2015-11-01;0;0;44034;0;0;0;88068;0
 61;62;cnracl;reversion;definitive_entiere;2021-02-01;2021-02-01;0;0;133211;0;0;0;133211;0
 49;50;sre;reversion;definitive_entiere;2024-05-01;2024-05-01;0;0;21664;0;0;0;64992;0
@@ -16,8 +16,8 @@ person_id;origin_id;regime;kind;etat;date_effet;date_definitive;enfants_eus;dure
 188;189;rg;reversion;eteinte;2023-08-01;2030-07-01;2;112;125871;0;125871;0;0;0
 212;211;rg;reversion;en_attente;;;3;190;130686;0;130686;0;0;0
 101;102;sre;reversion;definitive_entiere;2024-04-01;2024-04-01;0;0;23450;0;0;0;117250;0
-34;31;rg;reversion;definitive_reduite;2024-03-01;2024-03-01;0;131;79453;0;99319;16268;65072;0
-101;102;rg;reversion;en_attente;;;5;157;176134;66050;176134;0;0;0
+34;31;rg;reversion;definitive_reduite;2024-03-01;2024-03-01;0;131;79453;0;99319;18101;72404;0
+101;102;rg;reversion;en_attente;;;5;156;175013;65630;175013;0;0;0
 147;141;sre;reversion;definitive_entiere;2025-05-01;2025-05-01;0;0;129128;0;0;0;129128;0
 237;236;sre;reversion;definitive_entiere;2025-03-01;2025-03-01;0;0;37673;0;0;0;414403;0
 147;141;rg;reversion;en_attente;;;0;40;52159;0;52159;0;0;0
@@ -30,10 +30,10 @@ person_id;origin_id;regime;kind;etat;date_effet;date_definitive;enfants_eus;dure
 202;203;rg;reversion;definitive_entiere;2026-03-01;2026-03-01;0;136;164592;0;175564;0;1066560;0
 255;252;rg;reversion;en_attente;;;0;95;65196;1629;65196;0;0;0
 134;136;sre;reversion;definitive_entiere;2028-05-01;2028-05-01;0;0;53254;0;0;0;627744;0
-15;16;rg;reversion;definitive_entiere;2028-09-01;2028-09-01;4;159;93308;0;99530;0;653340;0
+15;16;rg;reversion;definitive_entiere;2028-09-01;2028-09-01;4;156;91548;0;97650;0;641016;0
 83;93;rg;reversion;en_attente;;;6;161;141265;37083;141265;0;0;0
 134;136;rg;reversion;definitive_reduite;2028-05-01;2028-05-01;2;1;0;0;0;597;7032;0
 216;217;rg;reversion;en_attente;;;0;113;128894;0;153904;0;0;0
-15;21;rg;reversion;definitive_reduite;2029-06-01;2029-06-01;4;190;120724;33198;120724;48217;625200;0
+15;21;rg;reversion;definitive_reduite;2029-06-01;2029-06-01;4;189;120724;33198;120724;48562;629676;0
 45;44;sre;reversion;definitive_entiere;2033-07-01;2033-07-01;0;0;18949;0;0;0;223368;0
 45;44;rg;reversion;definitive_entiere;2033-07-01;2033-07-01;0;129;69742;0;69742;0;469896;0

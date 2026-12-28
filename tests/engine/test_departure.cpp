@@ -227,7 +227,7 @@ TEST_CASE("départ : le module égale un balayage complet des 12 mois", "[fast][
     aod.decalage_aod_effet_a_partir_du = ymd(2028, 1, 1);
     const TestLegislation reforme{aod};
     legislation::ReformeRg duree;
-    duree.decalage_duree_requise = Trimestres{-6};
+    duree.decalage_duree_requise = Trimestres{-8};
     const TestLegislation duree_abaissee{duree};
     const legislation::ContexteRg& reference = reference_legislation();
     //

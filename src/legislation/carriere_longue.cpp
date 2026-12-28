@@ -54,7 +54,7 @@ BatchResult CarrieresLongues::compter_2023(const ContexteRg& ctx, std::span<cons
     LotAcquisitionFp services;
     services.commencer(ctx, detail::kAnneeReforme2023);
     for (const DemandeCarriereLongue& d : retenues) {
-        prives.ajouter(d.person, jusqu_a(d, arret_du_compte(kDernierEffet)));
+        prives.ajouter(d.person, jusqu_a(d, arret_du_compte(kDernierEffet)), kDernierEffet);
         if (const BilanAnnuel b = jusqu_a(d, kDernierEffet); acquiert_fonction_publique(b)) {
             // Le versant ne change que des montants, que personne ne lit ici.
             services.ajouter(d.person, publics_->versant[d.person].value_or(VersantFp::Etat), b);

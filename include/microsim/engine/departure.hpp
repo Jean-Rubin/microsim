@@ -38,7 +38,8 @@
 // Durée à la date candidate d : lignes DroitsRg jusqu'au 31 décembre t, plus
 // l'acquisition du bilan de t+1 jusqu'à l'arrêt du compte, premier jour du trimestre
 // civil de d (R. 351-1 CSS, legislation::arret_du_compte), en prolongeant la
-// situation en cours (épisode ouvert, engine/bilan.hpp). Dans un même trimestre
+// situation en cours (épisode ouvert, engine/bilan.hpp). t+1 valide au plus un trimestre
+// par trimestre civil d'avant d (legislation::trimestres_avant_arret). Dans un même trimestre
 // civil, seuls l'âge et les enfants distinguent donc deux dates. C'est une
 // anticipation : si une transition de l'année t+1 fait perdre des trimestres
 // avant d, la liquidation effective (étape e de t+1, sur le bilan réel)

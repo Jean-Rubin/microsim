@@ -799,20 +799,23 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Tests** : `test_cumul.catala_fr` et `tests/legislation/test_cumul.cpp`, cas A1 à A5 ; `tests/legislation/test_cumul_simulation.cpp` (dernier salaire, trimestres manquants).
 - **Depuis** : J4 bis, tâche 6.
 
-### EAD-062 — Seconde pension : trimestres et salaire de base
+### EAD-062 — Trimestres de l'année de l'effet ; seconde pension : salaire de base
 
-- **Référence** : CSS, art. L. 161-22-1-1 (LEGIARTI000053279747), R. 351-9 (LEGIARTI000053335598) et R. 351-29, III (LEGIARTI000053335651) ; [sources-J4bis.md](sources-J4bis.md), § 4 et § 6 j.
+- **Référence** : CSS, art. L. 161-22-1-1 (LEGIARTI000053279747), R. 351-1 (LEGIARTI000006749339), R. 351-9 (LEGIARTI000053335598) et R. 351-29, III (LEGIARTI000053335651) ; circulaire CNAV n° 2018-04, § 3.2 ; [sources-J4bis.md](sources-J4bis.md), § 4, § 6 j et § 12.
 - **Traitement** : lectures et simplifications documentées.
-- **Description** : pension du régime général acquise en cumul intégral (`Rg_nouvelle_pension`) :
-  - **trimestres de l'année de l'effet** : au plus le nombre de trimestres civils entiers qui le précèdent. La règle est lue dans une note de la direction de la sécurité sociale (Conseil d'orientation des retraites, 18 juin 2008, document n° 2), pas dans un texte réglementaire. **La première pension ne l'applique pas** : une personne partie le 1er juillet avec un salaire suffisant y valide quatre trimestres dans l'année au lieu de deux. Écart constaté à la tâche 7 de J4 bis, non corrigé : il changerait toutes les pensions ;
+- **Description** :
+  - **trimestres de l'année de l'effet**, première et seconde pension : au plus le nombre de trimestres civils entiers qui précèdent l'arrêt du compte, cotisés et assimilés ensemble (`Rg_acquisition`, `trimestres_avant_arret`). La règle est lue dans l'exposé de la CNAV « Durée d'assurance au régime général » et dans les exemples de la circulaire n° 2018-04, pas dans un texte réglementaire. Appliquée à la première pension depuis la tâche 0 de J5. Même limite l'année du décès d'un assuré sans pension ;
+  - **plusieurs régimes la même année** : la limite porte sur le compte du régime général. Les trimestres publics s'y ajoutent, et leur somme n'est ramenée qu'à quatre : l'année de l'effet, un polypensionné peut encore compter un trimestre tous régimes de plus que de trimestres civils écoulés. Aucun texte lu ne traite ce cas ;
+
+  Pension du régime général acquise en cumul intégral (`Rg_nouvelle_pension`) :
   - **deux pensions la même année** : quatre trimestres au plus pour les deux. Ceux de la première pension se déduisent, dans la limite des trimestres civils entiers d'avant son effet. Aucun texte ne le dit ;
   - **mois d'assurance** : comptés en trentièmes de mois, un mois entier valant trente. Le texte ne dit pas comment compter un mois incomplet ;
   - **plafond du salaire** : réduit à la durée de la période (R. 242-2), alors que le compte d'une première pension porte le plafond annuel entier ;
   - **plafond de 5 % du PASS** : abrogé pour tous les effets dès 2027, anciens assurés compris. Leur rédaction de la loi le prévoit encore, mais le décret ne le fixe plus (lecture, § 6 j).
 - **Justification** : aucune instruction de la CNAV sur la seconde pension des assurés de 2027 au 28/12/2026. Celles sur les règles antérieures, inaccessibles à la tâche 7, restent à lire.
-- **Biais attendu** : faible. Mois incomplet : au plus quelques jours sur la durée d'un emploi. Année de la première pension : au plus deux trimestres de moins.
-- **Tests** : `test_rg_nouvelle_pension.catala_fr` et `tests/legislation/test_nouvelle_pension.cpp`, cas S1, S2 bis, S3 et limites ; `test_nouvelle_pension_simulation.cpp` (quatre trimestres au plus l'année de la première pension).
-- **Depuis** : J4 bis, tâche 7.
+- **Biais attendu** : faible. Mois incomplet : au plus quelques jours sur la durée d'un emploi.
+- **Tests** : `test_rg_acquisition.catala_fr` (`TestArretDuCompte`), `tests/legislation/test_regime_general.cpp` et `tests/engine/test_bilan.cpp` (limite de l'année de l'effet), `tests/engine/test_carriere_longue.cpp` (date de départ, trimestre par trimestre) ; `test_rg_nouvelle_pension.catala_fr` et `tests/legislation/test_nouvelle_pension.cpp`, cas S1, S2 bis, S3 et limites ; `test_nouvelle_pension_simulation.cpp` (quatre trimestres au plus l'année de la première pension).
+- **Depuis** : J4 bis, tâche 7 ; première pension à la tâche 0 de J5.
 
 ### EAD-063 — Seconde pension : demande immédiate, ressources et effectifs
 

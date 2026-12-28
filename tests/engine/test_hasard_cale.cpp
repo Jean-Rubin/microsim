@@ -182,10 +182,11 @@ TEST_CASE("HasardCale : loi des départs sur l'année", "[fast][long][engine]") 
     const std::vector<Cas> cas{
         // Né le 1/1/1958 : droit ouvert le 1/1/2020, 167 trimestres requis, 165 au
         // 31/12/2019 (test « taux plein atteint par la durée » de test_departure.cpp).
-        // Compte arrêté au trimestre civil : 165 de janvier à mars, 166 d'avril à juin,
-        // 168 de juillet à septembre, 169 ensuite, donc surcote dès juillet.
-        {"décote, puis surcote", {ymd(1958, 1, 1), ymd(1978, 10, 1), Cents{930'000}, std::nullopt},
-         {kD, kD, kD, kD, kD, kD, kS, kS, kS, kS, kS, kS}},
+        // Compte arrêté au trimestre civil, un trimestre validé au plus par trimestre civil : 165
+        // de janvier à mars, 166 d'avril à juin, 167 de juillet à septembre, 168 ensuite, donc taux
+        // plein en juillet et surcote dès octobre.
+        {"décote, taux plein, puis surcote", {ymd(1958, 1, 1), ymd(1978, 10, 1), Cents{930'000}, std::nullopt},
+         {kD, kD, kD, kD, kD, kD, kT, kT, kT, kS, kS, kS}},
         // 62 ans le 15/3/2020 : droit ouvert le 1/4, carrière complète. Le trimestre
         // d'avril à juin est cotisé après l'âge d'ouverture : surcote dès juillet. Débuts en 1978,
         // trop tard pour une carrière longue.

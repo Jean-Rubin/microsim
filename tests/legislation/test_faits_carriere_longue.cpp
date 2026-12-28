@@ -88,10 +88,11 @@ TEST_CASE("Clause de sauvegarde : trimestres de 2023, compte d'un effet au 1er a
     };
     const Date effet = le(2023, 9, 1);
 
-    // Un semestre à 18 000 € par an en valide quatre (R. 351-9 : le salaire, pas les mois).
-    CHECK(annee_2023(prive, effet) == t(4, 0));
-    CHECK(annee_2023(prive, le(2025, 11, 1)) == t(4, 0));
-    CHECK(annee_2023(premier, effet) == t(4, 0));
+    // Un semestre à 18 000 € par an en vaut quatre (R. 351-9 : le salaire, pas les mois), mais le
+    // compte arrêté au 30 juin n'en reçoit que deux (circulaire CNAV n° 2018-04, § 3.2).
+    CHECK(annee_2023(prive, effet) == t(2, 0));
+    CHECK(annee_2023(prive, le(2025, 11, 1)) == t(2, 0));
+    CHECK(annee_2023(premier, effet) == t(2, 0));
     // Parti le 1er avril : un trimestre civil, 4 438 €, soit deux trimestres de 1 690,50 €.
     CHECK(annee_2023(prive, effet, le(2023, 4, 1)) == t(2, 0));
     CHECK(annee_2023(prive, effet, le(2022, 12, 1)) == t(0, 0));
@@ -104,8 +105,8 @@ TEST_CASE("Clause de sauvegarde : trimestres de 2023, compte d'un effet au 1er a
     CHECK(annee_2023(trop_vieux, effet) == std::nullopt);
     CHECK(annee_2023(trop_jeune, effet) == std::nullopt);
     CHECK(annee_2023(tardif, effet) == std::nullopt);
-    // Chômage jusqu'au 30 juin : 181 jours, un trimestre assimilé pour cinquante.
-    CHECK(annee_2023(chomeur, effet) == t(0, 3));
+    // Chômage jusqu'au 30 juin : 181 jours, un trimestre assimilé pour cinquante, deux au plus.
+    CHECK(annee_2023(chomeur, effet) == t(0, 2));
     // Services publics jusqu'au 31 juillet : 212 jours, deux trimestres et 32 jours négligés.
     CHECK(annee_2023(agent, effet) == t(2, 0));
     // Rétablis au régime général : deux mois d'emploi privé, un trimestre ; 153 jours de
@@ -118,7 +119,7 @@ TEST_CASE("Clause de sauvegarde : trimestres de 2023, compte d'un effet au 1er a
                           DemandeCarriereLongue{.person = chomeur, .effet = effet}};
     REQUIRE(longues.compter_2023(reference_legislation(), deux).has_value());
     CHECK(longues[agent].annee_2023 == t(2, 0));
-    CHECK(longues[chomeur].annee_2023 == t(0, 3));
+    CHECK(longues[chomeur].annee_2023 == t(0, 2));
     CHECK(longues[prive].annee_2023 == std::nullopt);
 }
 

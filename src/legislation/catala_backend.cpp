@@ -24,6 +24,7 @@ void acquisition_entree(const AcquisitionBatch& b, std::size_t i, RgAcquisition_
     in.RgAcquisition__heures_smic_par_trimestre_in = contexte(b.reforme->heures_smic_par_trimestre);
     in.RgAcquisition__jours_chomage_par_trimestre_in = contexte(b.reforme->jours_chomage_par_trimestre);
     in.RgAcquisition__trimestres_max_par_annee_in = contexte(b.reforme->trimestres_max_par_annee);
+    in.RgAcquisition__trimestres_avant_arret_in = contexte(std::optional{b.in->trimestres_avant_arret[i]});
 }
 
 std::optional<LegislationError> acquisition_sortie(const AcquisitionBatch& b, std::size_t i,
@@ -270,7 +271,7 @@ BatchResult CatalaBackend::acquisition_rg(Year annee, const AcquisitionRgIn& in,
                                           const AcquisitionRgOut& out) const {
     const std::size_t n = in.person.size();
     if (in.salaire_annuel.size() != n || in.jours_chomage_indemnise.size() != n ||
-        out.salaire_porte_au_compte.size() != n || out.trimestres_cotises.size() != n ||
+        in.trimestres_avant_arret.size() != n || out.salaire_porte_au_compte.size() != n || out.trimestres_cotises.size() != n ||
         out.trimestres_assimiles.size() != n) {
         return whole_batch_failure(LegislationError::SizeMismatch, in.person);
     }

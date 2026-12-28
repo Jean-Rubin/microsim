@@ -261,7 +261,7 @@ public:
         };
         legislation::LotAcquisitionRg acq;
         acq.commencer(ctx, 2023y);
-        acq.ajouter(p, jusqu_a(sys_days{2023y / 7 / 1}));
+        acq.ajouter(p, jusqu_a(sys_days{2023y / 7 / 1}), sys_days{2023y / 7 / 1});
         REQUIRE(acq.executer(ctx).has_value());
         f.annee_2023 = legislation::TrimestresAnnee{acq.trimestres_cotises(0), acq.trimestres_assimiles(0)};
         if (const BilanAnnuel b = jusqu_a(sys_days{2023y / 8 / 1}); legislation::acquiert_fonction_publique(b)) {
@@ -297,7 +297,7 @@ private:
         }
         const BilanAnnuel b = bilan(ep, ep_groups_[p], Fenetre{debut, arret});
         if (arret > debut && b.actif()) {
-            acq.ajouter(p, b);
+            acq.ajouter(p, b, d);
         }
         REQUIRE(acq.executer(ctx).has_value());
         carriere.ouvrir(p, d, dr_groups_[p]);

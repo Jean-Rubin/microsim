@@ -1140,7 +1140,8 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
         const Fenetre carriere = avant_le_depart(annee, depart);
         const BilanAnnuel b = bilan(ep, eps, carriere);
         if (b.actif()) {
-            acq.ajouter(p, bilan(ep, eps, fenetre_acquisition(t, cloture_du_compte(effet, death[p]), depart)));
+            const std::optional<Date> cloture = cloture_du_compte(effet, death[p]);
+            acq.ajouter(p, bilan(ep, eps, fenetre_acquisition(t, cloture, depart)), cloture);
         }
         // Le dernier emploi peut être antérieur à l'année : toute la carrière est passée.
         const ChomageIndemnise chomage = b.jours_en(EpisodeState::UnemploymentCompensated) > Jours{0}

@@ -341,6 +341,7 @@ struct AcquisitionRows {
     std::vector<PersonId> person;
     std::vector<Cents> salaire;
     std::vector<Jours> chomage;
+    std::vector<Trimestres> avant_arret;
 };
 
 /// Lignes de liquidation enregistrées, carrières au format CSR.

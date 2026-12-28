@@ -58,8 +58,9 @@ public:
     /// Vide le lot et fixe son année. Une année hors des indices fait échouer
     /// tout le lot (MissingBareme) : aucune extrapolation.
     void commencer(const ContexteRg& ctx, Year annee);
-    /// Ajoute une personne, avec le bilan de sa fenêtre (en euros de l'année de base).
-    void ajouter(PersonId p, const BilanAnnuel& b);
+    /// Ajoute une personne, avec le bilan de sa fenêtre (en euros de l'année de base) et le fait
+    /// qui clôt son compte (cloture_du_compte), s'il est connu.
+    void ajouter(PersonId p, const BilanAnnuel& b, const std::optional<Date>& cloture);
 
     /// Appelle le backend sur tout le lot, par tranches (voir en tête).
     [[nodiscard]] BatchResult executer(const ContexteRg& ctx);
@@ -78,6 +79,7 @@ private:
     std::vector<PersonId> person_;
     std::vector<Cents> salaire_;
     std::vector<Jours> chomage_;
+    std::vector<Trimestres> avant_arret_;
     std::vector<Cents> spc_;
     std::vector<Trimestres> cotises_;
     std::vector<Trimestres> assimiles_;

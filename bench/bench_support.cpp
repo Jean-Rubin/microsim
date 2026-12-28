@@ -114,6 +114,7 @@ BatchResult RecordingBackend::acquisition_rg(Year annee, const AcquisitionRgIn& 
         acq_.person.push_back(in.person[i]);
         acq_.salaire.push_back(in.salaire_annuel[i]);
         acq_.chomage.push_back(in.jours_chomage_indemnise[i]);
+        acq_.avant_arret.push_back(in.trimestres_avant_arret[i]);
     }
     return backend_->acquisition_rg(annee, in, out);
 }
