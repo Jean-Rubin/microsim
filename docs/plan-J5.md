@@ -5,11 +5,17 @@ Référence : SPEC.md § 13. Une tâche correspond à une session Claude Code : 
 Une tâche n'est close que si quatre conditions sont réunies :
 
 1. son critère de fin est vérifié, et la preuve (commande lancée + sortie) figure dans le résumé ;
-2. `scripts/check-full.sh` passe, puis la CI ;
+2. `scripts/check-full.sh` passe, puis la CI, sur la pull request en brouillon du jalon ;
 3. si elle change les sorties, la référence de non-régression est régénérée et le message de commit explique l'écart ;
 4. ce fichier est mis à jour : case cochée, et notes si un choix a été fait en cours de route.
 
 **Critère de fin du jalon** : moments de calage dans la tolérance fixée à la tâche 1 ; moments de validation publiés, échecs compris ; contrefactuels du dépôt rejoués avec des bandes d'incertitude décomposées ; CI verte.
+
+**Règles de travail** (28 décembre 2026, tirées de J4 bis) :
+
+1. **Pull request en brouillon dès la première tâche** ; chaque tâche close y est poussée et sa CI lue avant de commencer la suivante. La CI compile avec GCC 14 et la libstdc++ 14, plus stricts que le GCC 13 local : en J4 bis, une erreur de la tâche 2 n'a été vue qu'à la fin.
+2. **Lectures juridiques validées avant le code.** Un texte ambigu dont l'enjeu est fort (ordre de grandeur : 1 % d'une masse de pensions) est soumis à l'utilisateur avec les lectures possibles et leur effet estimé. En attendant sa réponse, la règle en place est gardée et l'écart inscrit. En J4 bis, une lecture codée sans cet accord déplaçait de 11 % les réversions du régime général et a été défaite.
+3. **Suite complète une fois par tâche**, à la clôture ; avant, tests ciblés sur ce qui change (`scripts/check-fast.sh`, puis les tests `[long]` et `[slow]` du domaine, y compris en `dev` et `tsan` pour les nouveaux). En cas d'échec, corriger et relancer d'abord les tests en cause. Les tests de `check-full.sh` durent une heure à la fin de J4 bis.
 
 ## Contexte
 
@@ -197,10 +203,10 @@ Patrimoine, santé et invalidité, émigration individuelle, contractuels et Irc
 
 À chaque tâche :
 
-1. `cmake --build --preset dev && ctest --preset dev -L fast` ;
+1. `scripts/check-fast.sh`, puis les tests `[long]` et `[slow]` du domaine touché ;
 2. `./build/dev/tests/microsim_tests "[golden]"`, avec `scripts/regen-golden.sh` seulement si la tâche change les sorties ;
 3. tests Clerk (`legislation/README.md`) et cas types C++ (skill `cas-type`) ; tests de `calibration/` à partir de la tâche 13 ;
 4. un défaut volontaire par règle nouvelle, pour prouver que le test le détecte ;
-5. `scripts/check-full.sh`, puis la CI.
+5. `scripts/check-full.sh`, une fois, à la clôture ; puis push sur la pull request en brouillon et lecture de la CI.
 
 De bout en bout à la tâche 15 : population calée, référence et réforme avec audit par recalcul sans écart, `compare` sur les tirages a posteriori, puis lecture de deux trajectoires de polypensionnés, l'un parti avant 2020 et l'autre après.
