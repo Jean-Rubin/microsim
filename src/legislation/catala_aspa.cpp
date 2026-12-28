@@ -40,8 +40,10 @@ std::optional<LegislationError> aspa_row(const void* context, std::size_t i) {
     Aspa__Allocation_in in{};
     in.Aspa__date_calcul_in = to_catala(calcul);
     in.Aspa__date_naissance_in = to_catala(b.in->date_naissance[i]);
-    const std::optional<Date>& partenaire = b.in->date_naissance_partenaire[i];
-    in.Aspa__date_naissance_partenaire_in = partenaire ? catala_some(to_catala(*partenaire)) : CATALA_NONE;
+    const auto option = [](const std::optional<Date>& d) { return d ? catala_some(to_catala(*d)) : CATALA_NONE; };
+    in.Aspa__date_naissance_partenaire_in = option(b.in->date_naissance_partenaire[i]);
+    in.Aspa__effet_carriere_longue_in = option(b.in->effet_carriere_longue[i]);
+    in.Aspa__effet_carriere_longue_partenaire_in = option(b.in->effet_carriere_longue_partenaire[i]);
     in.Aspa__pensions_mensuelles_in = to_catala(b.in->pensions[i]);
     in.Aspa__revenus_activite_in = to_catala(b.in->revenus_activite[i]);
     in.Aspa__autres_ressources_in = to_catala(b.in->autres_ressources[i]);
@@ -52,6 +54,7 @@ std::optional<LegislationError> aspa_row(const void* context, std::size_t i) {
     in.Aspa__coefficient_montant_seul_in = contexte(r.coefficient_montant_seul);
     in.Aspa__coefficient_montant_couple_in = contexte(r.coefficient_montant_couple);
     in.Aspa__age_aspa_in = contexte(r.age);
+    in.Aspa__age_carriere_longue_in = contexte(r.age_carriere_longue);
     in.Aspa__reforme_effet_a_partir_du_in = contexte(r.effet_a_partir_du);
     in.Aspa__abattement_seul_in = CATALA_NONE;
     in.Aspa__abattement_couple_in = CATALA_NONE;
@@ -71,6 +74,7 @@ std::optional<LegislationError> aspa_row(const void* context, std::size_t i) {
 BatchResult CatalaBackend::aspa(const AspaIn& in, const AspaOut& out) const {
     const std::size_t n = in.person.size();
     if (in.date_calcul.size() != n || in.date_naissance.size() != n || in.date_naissance_partenaire.size() != n ||
+        in.effet_carriere_longue.size() != n || in.effet_carriere_longue_partenaire.size() != n ||
         in.pensions.size() != n || in.revenus_activite.size() != n || in.autres_ressources.size() != n ||
         out.allocation.size() != n || out.allocation_partenaire.size() != n) {
         return detail::whole_batch_failure(LegislationError::SizeMismatch, in.person);

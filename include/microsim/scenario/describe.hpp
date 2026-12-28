@@ -330,6 +330,8 @@ constexpr void describe(V& v, ReformeAspa& p) {
     v.field("coefficient_montant_couple", p.coefficient_montant_couple,
             "multiplie le montant et le plafond d'un couple, cent-millièmes (inchangés = 100000)");
     v.field("age", p.age, "âge d'ouverture, en mois (65 ans = 780 ; au moins 720)");
+    v.field("age_carriere_longue", p.age_carriere_longue,
+            "âge d'ouverture après une retraite anticipée pour carrière longue, en mois (62 ans = 744 ; au moins 720)");
 }
 
 template <class V>

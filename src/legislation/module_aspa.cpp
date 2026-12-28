@@ -19,6 +19,8 @@ void AllocationsAspa::run(View<access> v, const YearContext& yctx) const noexcep
     const Date calcul = first_day_of(t + std::chrono::years{1});
     const auto birth = v.read<persons::BirthDate>();
     const auto death = v.read<persons::DeathDate>();
+    const auto voie = v.read<persons::DepartAnticipe>();
+    const auto depart = v.read<persons::DateDepart>();
     const std::size_t n = birth.size();
 
     // Partenaire de chacun le jour du calcul. Une union s'éteint au décès d'un de ses
@@ -74,10 +76,13 @@ void AllocationsAspa::run(View<access> v, const YearContext& yctx) const noexcep
         FoyerAspa f{.person = p,
                     .naissance = birth[p],
                     .naissance_partenaire = std::nullopt,
+                    .carriere_longue = effet_carriere_longue(voie[p], depart[p]),
+                    .carriere_longue_partenaire = std::nullopt,
                     .pensions = pensions[p.value()],
                     .revenus_activite = revenus_activite_aspa(*ctx_, ep, episodes_de[p], t)};
         if (q.is_valid()) {
             f.naissance_partenaire = birth[q];
+            f.carriere_longue_partenaire = effet_carriere_longue(voie[q], depart[q]);
             f.pensions += pensions[q.value()];
             f.revenus_activite += revenus_activite_aspa(*ctx_, ep, episodes_de[q], t);
         }

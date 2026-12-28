@@ -20,6 +20,8 @@ déclaration champ d'application Cas:
   contexte date_calcul contenu date
   contexte naissance contenu date
   contexte partenaire contenu optionnel de date
+  contexte carriere_longue contenu optionnel de date
+  contexte carriere_longue_partenaire contenu optionnel de date
   contexte pensions contenu argent
   contexte activite contenu argent
   contexte autres contenu argent
@@ -31,6 +33,8 @@ champ d'application Cas:
   définition date_calcul égal à |2026-07-01|
   définition naissance égal à |1956-03-15|
   définition partenaire égal à Absent
+  définition carriere_longue égal à Absent
+  définition carriere_longue_partenaire égal à Absent
   définition pensions égal à 0 €
   définition activite égal à 0 €
   définition autres égal à 0 €
@@ -38,6 +42,8 @@ champ d'application Cas:
     -- date_calcul: date_calcul
     -- date_naissance: naissance
     -- date_naissance_partenaire: partenaire
+    -- effet_carriere_longue: carriere_longue
+    -- effet_carriere_longue_partenaire: carriere_longue_partenaire
     -- pensions_mensuelles: pensions
     -- revenus_activite: activite
     -- autres_ressources: autres
@@ -358,6 +364,8 @@ champ d'application TestLeviers:
     -- date_calcul: |2027-12-01|
     -- date_naissance: |1956-03-15|
     -- date_naissance_partenaire: Absent
+    -- effet_carriere_longue: Absent
+    -- effet_carriere_longue_partenaire: Absent
     -- pensions_mensuelles: 0 €
     -- revenus_activite: 0 €
     -- autres_ressources: 0 €
@@ -371,6 +379,8 @@ champ d'application TestLeviers:
     -- date_calcul: |2028-01-01|
     -- date_naissance: |1956-03-15|
     -- date_naissance_partenaire: Absent
+    -- effet_carriere_longue: Absent
+    -- effet_carriere_longue_partenaire: Absent
     -- pensions_mensuelles: 0 €
     -- revenus_activite: 0 €
     -- autres_ressources: 0 €
@@ -384,6 +394,8 @@ champ d'application TestLeviers:
     -- date_calcul: |2028-01-01|
     -- date_naissance: |1956-03-15|
     -- date_naissance_partenaire: Présent contenu |1958-05-20|
+    -- effet_carriere_longue: Absent
+    -- effet_carriere_longue_partenaire: Absent
     -- pensions_mensuelles: 0 €
     -- revenus_activite: 0 €
     -- autres_ressources: 0 €
@@ -397,6 +409,8 @@ champ d'application TestLeviers:
     -- date_calcul: |2027-12-01|
     -- date_naissance: |1963-03-15|
     -- date_naissance_partenaire: Absent
+    -- effet_carriere_longue: Absent
+    -- effet_carriere_longue_partenaire: Absent
     -- pensions_mensuelles: 0 €
     -- revenus_activite: 0 €
     -- autres_ressources: 0 €
@@ -410,6 +424,8 @@ champ d'application TestLeviers:
     -- date_calcul: |2028-01-01|
     -- date_naissance: |1963-03-15|
     -- date_naissance_partenaire: Absent
+    -- effet_carriere_longue: Absent
+    -- effet_carriere_longue_partenaire: Absent
     -- pensions_mensuelles: 0 €
     -- revenus_activite: 0 €
     -- autres_ressources: 0 €
@@ -423,6 +439,8 @@ champ d'application TestLeviers:
     -- date_calcul: |2028-01-01|
     -- date_naissance: |1956-03-15|
     -- date_naissance_partenaire: Absent
+    -- effet_carriere_longue: Absent
+    -- effet_carriere_longue_partenaire: Absent
     -- pensions_mensuelles: 0 €
     -- revenus_activite: 10 000,00 €
     -- autres_ressources: 0 €
@@ -474,4 +492,103 @@ champ d'application TestPolypensionnee:
   assertion (veuve.aspa.ressources_retenues = 10 739,16 €)
   assertion (veuve.aspa.allocation = 148,66 €)
   assertion (veuve.aspa.allocation_partenaire = 0,00 €)
+```
+
+## Cas 12 : retraite anticipée pour carrière longue
+
+L'âge est de 62 ans si la retraite prend effet à compter du 1er septembre 2023, de 65 ans
+sinon.
+
+- Né le 15 mars 1964, parti le 1er janvier 2025 : 62 ans le 15 mars 2026. Rien au 1er mars
+  2026, l'allocation entière, 1 043,59 €, au 1er avril.
+- Né le 15 mars 1962, 64 ans au 1er avril 2026 : rien si sa retraite a pris effet le 1er
+  août 2023, l'allocation entière si c'est le 1er septembre 2023.
+- Couple au 1er avril 2026, 900 € de pensions par mois : une personne née le 10 février
+  1966, sans carrière longue, et un partenaire né le 15 mars 1964, parti le 1er janvier 2025.
+  Un seul allocataire, le partenaire : 19 442,21 − 10 800 = 8 642,21 €, sous 12 523,14 € ;
+  par mois, 720,184 → **720,18 €**.
+- Même couple, l'autre membre ayant 68 ans (né le 20 mai 1957) : deux allocataires, moitié
+  chacun, 8 642,21 / 2 / 12 = 360,092 → **360,09 €**.
+- **Réforme fictive** : âge de 64 ans pour les carrières longues, à compter du 1er janvier
+  2026. Né le 15 mars 1963, 63 ans au 1er avril 2026 : rien. Sans la réforme, 1 043,59 €.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestCarriereLongue:
+  résultat avant_62_ans contenu Cas
+  résultat a_62_ans contenu Cas
+  résultat effet_ancien contenu Cas
+  résultat effet_nouveau contenu Cas
+  résultat un_allocataire contenu Cas
+  résultat deux_allocataires contenu Cas
+  résultat sans_reforme contenu Cas
+  résultat age_releve contenu Aspa.Allocation
+```
+
+```catala
+champ d'application TestCarriereLongue:
+  définition avant_62_ans égal à résultat de Cas avec {
+    -- date_calcul: |2026-03-01|
+    -- naissance: |1964-03-15|
+    -- carriere_longue: Présent contenu |2025-01-01|
+  }
+  définition a_62_ans égal à résultat de Cas avec {
+    -- date_calcul: |2026-04-01|
+    -- naissance: |1964-03-15|
+    -- carriere_longue: Présent contenu |2025-01-01|
+  }
+  définition effet_ancien égal à résultat de Cas avec {
+    -- date_calcul: |2026-04-01|
+    -- naissance: |1962-03-15|
+    -- carriere_longue: Présent contenu |2023-08-01|
+  }
+  définition effet_nouveau égal à résultat de Cas avec {
+    -- date_calcul: |2026-04-01|
+    -- naissance: |1962-03-15|
+    -- carriere_longue: Présent contenu |2023-09-01|
+  }
+  définition un_allocataire égal à résultat de Cas avec {
+    -- date_calcul: |2026-04-01|
+    -- naissance: |1966-02-10|
+    -- partenaire: Présent contenu |1964-03-15|
+    -- carriere_longue_partenaire: Présent contenu |2025-01-01|
+    -- pensions: 900 €
+  }
+  définition deux_allocataires égal à résultat de Cas avec {
+    -- date_calcul: |2026-04-01|
+    -- naissance: |1957-05-20|
+    -- partenaire: Présent contenu |1964-03-15|
+    -- carriere_longue_partenaire: Présent contenu |2025-01-01|
+    -- pensions: 900 €
+  }
+  définition sans_reforme égal à résultat de Cas avec {
+    -- date_calcul: |2026-04-01|
+    -- naissance: |1963-03-15|
+    -- carriere_longue: Présent contenu |2025-01-01|
+  }
+  définition age_releve égal à résultat de Aspa.Allocation avec {
+    -- date_calcul: |2026-04-01|
+    -- date_naissance: |1963-03-15|
+    -- date_naissance_partenaire: Absent
+    -- effet_carriere_longue: Présent contenu |2025-01-01|
+    -- effet_carriere_longue_partenaire: Absent
+    -- pensions_mensuelles: 0 €
+    -- revenus_activite: 0 €
+    -- autres_ressources: 0 €
+    -- montant_seul: 12 523,14 €
+    -- montant_couple: 19 442,21 €
+    -- smic_horaire_1er_janvier: 12,02 €
+    -- reforme_effet_a_partir_du: |2026-01-01|
+    -- age_carriere_longue: 64 an
+  }
+  assertion (avant_62_ans.aspa.allocation = 0 €)
+  assertion (a_62_ans.aspa.allocation = 1 043,59 €)
+  assertion (effet_ancien.aspa.allocation = 0 €)
+  assertion (effet_nouveau.aspa.allocation = 1 043,59 €)
+  assertion (un_allocataire.aspa.allocation = 0 €)
+  assertion (un_allocataire.aspa.allocation_partenaire = 720,18 €)
+  assertion (deux_allocataires.aspa.allocation = 360,09 €)
+  assertion (deux_allocataires.aspa.allocation_partenaire = 360,09 €)
+  assertion (sans_reforme.aspa.allocation = 1 043,59 €)
+  assertion (age_releve.allocation = 0 €)
 ```

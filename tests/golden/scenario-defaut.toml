@@ -165,6 +165,8 @@ backend = "catala"
 # coefficient_montant_couple =
 # âge d'ouverture, en mois (65 ans = 780 ; au moins 720) — entier (mois) (facultatif)
 # age =
+# âge d'ouverture après une retraite anticipée pour carrière longue, en mois (62 ans = 744 ; au moins 720) — entier (mois) (facultatif)
+# age_carriere_longue =
 
 # variables contexte propres à la pension publique ; absente : droit en vigueur
 [legislation.reforme_fp]

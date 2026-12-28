@@ -8,6 +8,7 @@
 
 #include "microsim/engine/bilan.hpp"
 #include "microsim/legislation/lots_rg.hpp"
+#include "microsim/population/enums.hpp"
 #include "microsim/types.hpp"
 
 #include <cstddef>
@@ -21,6 +22,8 @@ struct FoyerAspa {
     PersonId person;
     Date naissance;
     std::optional<Date> naissance_partenaire;  ///< absente : personne seule
+    std::optional<Date> carriere_longue;       ///< effet_carriere_longue()
+    std::optional<Date> carriere_longue_partenaire;
     Cents pensions;                            ///< mensuelles, du foyer
     Cents revenus_activite;                    ///< de l'année écoulée, du foyer
 };
@@ -28,6 +31,13 @@ struct FoyerAspa {
 /// La personne a l'âge à partir duquel son foyer est examiné à la date `calcul`.
 [[nodiscard]] constexpr bool age_examen_aspa(Date naissance, Date calcul) noexcept {
     return add_years(naissance, kAgeExamenAspa) <= calcul;
+}
+
+/// Effet de la retraite anticipée pour carrière longue d'une personne partie le `depart` ; absent
+/// si elle est partie par une autre voie. Un départ seulement planifié ne compte pas.
+[[nodiscard]] constexpr std::optional<Date> effet_carriere_longue(const std::optional<DepartAnticipe>& voie,
+                                                                  const std::optional<Date>& depart) noexcept {
+    return voie == DepartAnticipe::CarriereLongue ? depart : std::nullopt;
 }
 
 /// Salaires d'une personne pendant l'année civile `annee`, en euros courants.
@@ -52,6 +62,8 @@ private:
     std::vector<PersonId> person_;
     std::vector<Date> naissance_;
     std::vector<std::optional<Date>> naissance_partenaire_;
+    std::vector<std::optional<Date>> carriere_longue_;
+    std::vector<std::optional<Date>> carriere_longue_partenaire_;
     std::vector<Cents> pensions_;
     std::vector<Cents> revenus_;
     std::vector<Cents> allocation_;

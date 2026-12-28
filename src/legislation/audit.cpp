@@ -1695,7 +1695,15 @@ void audit_allocations(const Population& pop, const ContexteRg& ctx, const Episo
         if (!vivant_le(death[p], calcul)) {
             continue;
         }
-        FoyerAspa f{.person = p, .naissance = birth[p], .naissance_partenaire = {}, .pensions = Cents{0},
+        const auto carriere_longue = [&](PersonId q) {
+            return effet_carriere_longue(pop.get<persons::DepartAnticipe>()[q], pop.get<persons::DateDepart>()[q]);
+        };
+        FoyerAspa f{.person = p,
+                    .naissance = birth[p],
+                    .naissance_partenaire = {},
+                    .carriere_longue = carriere_longue(p),
+                    .carriere_longue_partenaire = {},
+                    .pensions = Cents{0},
                     .revenus_activite = Cents{0}};
         const auto compter = [&](PersonId q) {
             const bool suspendue =
@@ -1710,6 +1718,7 @@ void audit_allocations(const Population& pop, const ContexteRg& ctx, const Episo
         compter(p);
         if (const std::optional<PersonId> q = partenaire(p)) {
             f.naissance_partenaire = birth[*q];
+            f.carriere_longue_partenaire = carriere_longue(*q);
             compter(*q);
         }
         if (age_examen_aspa(birth[p], calcul)) {

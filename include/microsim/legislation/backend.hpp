@@ -756,6 +756,8 @@ struct ReformeAspa {
     std::optional<Taux> coefficient_montant_seul;    ///< multiplie le montant et le plafond (1)
     std::optional<Taux> coefficient_montant_couple;  ///< idem, pour un couple (1)
     std::optional<std::chrono::months> age;          ///< 65 ans (R. 815-1)
+    /// Titulaire d'une retraite anticipée pour carrière longue : 62 ans (R. 815-1).
+    std::optional<std::chrono::months> age_carriere_longue;
 
     friend bool operator==(const ReformeAspa&, const ReformeAspa&) = default;
 };
@@ -806,6 +808,9 @@ struct AspaIn {
     std::span<const Date> date_calcul;  ///< un 1er du mois
     std::span<const Date> date_naissance;
     std::span<const std::optional<Date>> date_naissance_partenaire;  ///< absente : personne seule
+    /// Effet de la retraite anticipée pour carrière longue de chacun, s'il en a une.
+    std::span<const std::optional<Date>> effet_carriere_longue;
+    std::span<const std::optional<Date>> effet_carriere_longue_partenaire;
     std::span<const Cents> pensions;           ///< mensuelles, réversions et majorations comprises
     std::span<const Cents> revenus_activite;   ///< de douze mois, avant abattement
     std::span<const Cents> autres_ressources;  ///< de douze mois, sans abattement

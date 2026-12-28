@@ -14,6 +14,7 @@
 #include <catch2/catch_template_test_macros.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
@@ -50,12 +51,14 @@ struct Cas {
     Cents pensions{0};
     Cents activite{0};
     Cents autres{0};
+    std::optional<Date> carriere_longue = std::nullopt;
+    std::optional<Date> carriere_longue_partenaire = std::nullopt;
 };
 
 struct Lot {
     std::vector<PersonId> person;
     std::vector<Date> calcul, naissance;
-    std::vector<std::optional<Date>> partenaire;
+    std::vector<std::optional<Date>> partenaire, carriere_longue, carriere_longue_partenaire;
     std::vector<Cents> pensions, activite, autres, allocation, allocation_partenaire;
 
     void add(const Cas& c) {
@@ -63,6 +66,8 @@ struct Lot {
         calcul.push_back(c.calcul);
         naissance.push_back(c.naissance);
         partenaire.push_back(c.partenaire);
+        carriere_longue.push_back(c.carriere_longue);
+        carriere_longue_partenaire.push_back(c.carriere_longue_partenaire);
         pensions.push_back(c.pensions);
         activite.push_back(c.activite);
         autres.push_back(c.autres);
@@ -72,7 +77,8 @@ struct Lot {
 
     template <class Backend>
     BatchResult run(const Backend& backend) {
-        return backend.aspa(AspaIn{person, calcul, naissance, partenaire, pensions, activite, autres},
+        return backend.aspa(AspaIn{person, calcul, naissance, partenaire, carriere_longue,
+                                   carriere_longue_partenaire, pensions, activite, autres},
                             AspaOut{allocation, allocation_partenaire});
     }
 };
@@ -119,6 +125,19 @@ TEMPLATE_TEST_CASE("ASPA : cas types", "[fast][legislation]", CatalaBackend, Nat
         {{.partenaire = kDe60Ans, .activite = Cents{3'000'000}}, paire(3'170)},              // 9 : couple
         {{.naissance = date(1960, 3, 10), .pensions = Cents{15'000 + 22'000 + 1'000 + 18'000 + 33'493}},
          paire(14'866)},                                                                     // 11 : polypensionnée
+        // 12 : carrière longue, 62 ans pour un effet à compter du 1/9/2023
+        {{.calcul = date(2026, 3, 1), .naissance = date(1964, 3, 15), .carriere_longue = date(2025, 1, 1)}, paire(0)},
+        {{.calcul = date(2026, 4, 1), .naissance = date(1964, 3, 15), .carriere_longue = date(2025, 1, 1)},
+         paire(104'359)},
+        {{.calcul = date(2026, 4, 1), .naissance = date(1962, 3, 15), .carriere_longue = date(2023, 8, 1)}, paire(0)},
+        {{.calcul = date(2026, 4, 1), .naissance = date(1962, 3, 15), .carriere_longue = date(2023, 9, 1)},
+         paire(104'359)},
+        {{.calcul = date(2026, 4, 1), .naissance = kDe60Ans, .partenaire = date(1964, 3, 15),
+          .pensions = Cents{90'000}, .carriere_longue_partenaire = date(2025, 1, 1)},
+         paire(0, 72'018)},
+        {{.calcul = date(2026, 4, 1), .naissance = date(1957, 5, 20), .partenaire = date(1964, 3, 15),
+          .pensions = Cents{90'000}, .carriere_longue_partenaire = date(2025, 1, 1)},
+         paire(36'009, 36'009)},
     };
     Lot lot;
     for (const auto& [c, attendu] : cas) {
@@ -142,7 +161,8 @@ TEMPLATE_TEST_CASE("ASPA : leviers de réforme", "[fast][legislation]", CatalaBa
                            ReformeAspa{.effet_a_partir_du = date(2027, 1, 1),
                                        .coefficient_montant_seul = Taux{110'000},
                                        .coefficient_montant_couple = Taux{105'000},
-                                       .age = std::chrono::months{64 * 12}}};
+                                       .age = std::chrono::months{64 * 12},
+                                       .age_carriere_longue = std::chrono::months{63 * 12}}};
     const Date avant = date(2026, 12, 1);
     const Date apres = date(2027, 1, 1);
     CHECK(montants_dus(backend, {.calcul = avant}) == paire(104'359));
@@ -151,6 +171,14 @@ TEMPLATE_TEST_CASE("ASPA : leviers de réforme", "[fast][legislation]", CatalaBa
     // 64 ans en mars 2026.
     CHECK(montants_dus(backend, {.calcul = avant, .naissance = date(1962, 3, 15)}) == paire(0));
     CHECK(montants_dus(backend, {.calcul = apres, .naissance = date(1962, 3, 15)}) == paire(114'795));
+    // Carrière longue : 62 ans avant la réforme, 63 ans ensuite. Nés en mars 1964 et 1963.
+    const std::optional<Date> parti = date(2025, 1, 1);
+    CHECK(montants_dus(backend, {.calcul = avant, .naissance = date(1964, 3, 15), .carriere_longue = parti}) ==
+          paire(104'359));
+    CHECK(montants_dus(backend, {.calcul = apres, .naissance = date(1964, 3, 15), .carriere_longue = parti}) ==
+          paire(0));
+    CHECK(montants_dus(backend, {.calcul = apres, .naissance = date(1963, 3, 15), .carriere_longue = parti}) ==
+          paire(114'795));
 }
 
 TEMPLATE_TEST_CASE("ASPA : erreurs par ligne et de taille", "[fast][legislation]", CatalaBackend, NativeBackend) {
@@ -209,11 +237,13 @@ TEST_CASE("ASPA : le tri natif des foyers sans droit donne les mêmes résultats
     const ReformeAspa hausse{.effet_a_partir_du = date(2027, 1, 1),
                              .coefficient_montant_seul = Taux{113'333},
                              .coefficient_montant_couple = Taux{91'111},
-                             .age = std::chrono::months{62 * 12 + 5}};
+                             .age = std::chrono::months{62 * 12 + 5},
+                             .age_carriere_longue = std::chrono::months{61 * 12}};
     const ReformeAspa supprimee{.effet_a_partir_du = std::nullopt,
                                 .coefficient_montant_seul = Taux{0},
                                 .coefficient_montant_couple = Taux{0},
-                                .age = std::nullopt};
+                                .age = std::nullopt,
+                                .age_carriere_longue = std::nullopt};
     for (const ReformeAspa& reforme : {ReformeAspa{}, hausse, supprimee}) {
         const CatalaBackend catala{b, {}, {}, reforme};
         const NativeBackend natif{b, {}, {}, reforme};
@@ -222,7 +252,8 @@ TEST_CASE("ASPA : le tri natif des foyers sans droit donne les mêmes résultats
             const AspaDatee m = *aspa_en_vigueur(b.aspa, calcul);
             const std::chrono::year_month_day c{calcul};
             std::vector<Date> naissances{date(1960, 2, 29), date(1959, 2, 28), date(1959, 3, 1), date(1990, 1, 1)};
-            for (const std::chrono::months age : {std::chrono::months{65 * 12}, std::chrono::months{62 * 12 + 5}}) {
+            for (const std::chrono::months age : {std::chrono::months{65 * 12}, std::chrono::months{62 * 12 + 5},
+                                                  std::chrono::months{62 * 12}, std::chrono::months{61 * 12}}) {
                 const Date pile{c - age};
                 naissances.insert(naissances.end(), {pile, pile - std::chrono::days{1}, pile + std::chrono::days{1}});
             }
@@ -233,16 +264,25 @@ TEST_CASE("ASPA : le tri natif des foyers sans droit donne les mêmes résultats
                     pensions.emplace_back(annuel / 12 + ecart);
                 }
             }
+            // Effets d'une carrière longue autour du 1er septembre 2023 et de la date de calcul, chacun
+            // à son tour : le pas, premier avec les tailles des autres boucles, les croise toutes.
+            const std::array<std::optional<Date>, 5> effets{std::nullopt, date(2023, 8, 1), date(2023, 9, 1), calcul,
+                                                            calcul + std::chrono::days{31}};
+            std::size_t tour = 0;
+            const auto effet = [&] { return effets[tour++ % effets.size()]; };
             for (const Date naissance : naissances) {
                 for (const Cents p : pensions) {
                     for (const Cents activite : {Cents{0}, Cents{1'500'000}}) {
-                        lot.add({.calcul = calcul, .naissance = naissance, .pensions = p, .activite = activite});
+                        lot.add({.calcul = calcul, .naissance = naissance, .pensions = p, .activite = activite,
+                                 .carriere_longue = effet()});
                         for (const Date partenaire : naissances) {
                             lot.add({.calcul = calcul,
                                      .naissance = naissance,
                                      .partenaire = partenaire,
                                      .pensions = p,
-                                     .activite = activite});
+                                     .activite = activite,
+                                     .carriere_longue = effet(),
+                                     .carriere_longue_partenaire = effets[(tour / 5) % effets.size()]});
                         }
                     }
                 }

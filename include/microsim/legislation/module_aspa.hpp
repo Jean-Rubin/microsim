@@ -31,12 +31,13 @@ namespace microsim::legislation {
 
 struct AllocationsAspa {
     using access =
-        Access<Reads<persons::BirthDate, persons::DeathDate, unions::PartnerA, unions::PartnerB, unions::Start,
+        Access<Reads<persons::BirthDate, persons::DeathDate, persons::DateDepart, unions::PartnerA, unions::PartnerB, unions::Start,
                      unions::End, episodes::Person, episodes::Start, episodes::End, episodes::State, episodes::Wage,
                      episodes::Quotite,
                      pensions::Person, pensions::Regime, pensions::Kind,
                      pensions::MonthlyAmount, reductions_cumul::Person, reductions_cumul::Year,
                      reductions_cumul::MoisSuspendus, allocations::Person>,
+               ReadsLagged<persons::DepartAnticipe>,
                Writes<allocations::MonthlyAmount, allocations::End>, Appends<Allocations, LegislationLog>>;
 
     /// Le contexte (backend et indices) doit survivre au module.

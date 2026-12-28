@@ -938,7 +938,8 @@ void check_scenario(const Scenario& s, ScenarioErrors& errors) {
     // duquel le modèle examine les foyers.
     const legislation::ReformeAspa& as = s.legislation.reforme_aspa;
     constexpr std::string_view kEffetAspa = "legislation.reforme_aspa.effet_a_partir_du";
-    const bool leviers_aspa = as.coefficient_montant_seul || as.coefficient_montant_couple || as.age;
+    const bool leviers_aspa = as.coefficient_montant_seul || as.coefficient_montant_couple || as.age ||
+                              as.age_carriere_longue;
     if (leviers_aspa && !as.effet_a_partir_du) {
         err(ScenarioErrorKind::MissingKey, std::string{kEffetAspa},
             "date d'effet de la réforme de l'ASPA (obligatoire avec un de ses leviers)");
@@ -948,9 +949,12 @@ void check_scenario(const Scenario& s, ScenarioErrors& errors) {
             "au moins un levier de l'ASPA (la date d'effet est donnée seule)");
     }
     check_effet(kEffetAspa, as.effet_a_partir_du, "le rejeu ouvre les allocations de T0 avec le droit en vigueur");
-    if (as.age && *as.age < legislation::kAgeExamenAspa) {
-        err(ScenarioErrorKind::InvalidValue, "legislation.reforme_aspa.age", "au moins 720 mois (60 ans)",
-            std::to_string(as.age->count()));
+    for (const auto& [cle, age] :
+         {std::pair{"age", as.age}, std::pair{"age_carriere_longue", as.age_carriere_longue}}) {
+        if (age && *age < legislation::kAgeExamenAspa) {
+            err(ScenarioErrorKind::InvalidValue, join_key("legislation.reforme_aspa", cle), "au moins 720 mois (60 ans)",
+                std::to_string(age->count()));
+        }
     }
     // Réforme de la pension publique (J4, tâche 11) : même règle.
     const legislation::ReformeFp& fp = s.legislation.reforme_fp;

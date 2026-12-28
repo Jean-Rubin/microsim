@@ -213,6 +213,59 @@ TEST_CASE("ASPA simulée : une allocation change, cesse, reprend, puis s'arrête
     CHECK(aspa_coverage(pop)[static_cast<std::size_t>(AspaCase::ServieAuDeces)] == 1);
 }
 
+TEST_CASE("ASPA simulée : dès 62 ans après un départ pour carrière longue", "[fast][legislation][aspa]") {
+    Population pop{2025y};
+    const auto retraite = [&](Date naissance, Date depart, bool carriere_longue) {
+        const PersonId p = add_person(pop, add_household(pop), naissance);
+        add_episode(pop, p, ymd(1985, 1, 1), depart, EpisodeState::EmploymentPrivate, Cents{1'500'000});
+        add_episode(pop, p, depart, std::nullopt, EpisodeState::Retirement, Cents{0});
+        add_pension(pop, p, depart, Cents{30'000});
+        pop.get_mut<persons::DateDepart>()[p] = depart;
+        if (carriere_longue) {
+            add_droits_rg(pop, p, 1981y, Cents{500'000}, Trimestres{4}, Trimestres{0});
+            pop.get_mut<persons::DebutActivite>()[p] = DebutAvant::Ans20;
+            pop.get_mut<persons::DepartAnticipe>()[p] = DepartAnticipe::CarriereLongue;
+        }
+        return p;
+    };
+    // 62 ans en 2025, 61 ans, puis un départ d'avant septembre 2023 et un départ ordinaire à 62 ans.
+    const PersonId ouvre = retraite(ymd(1963, 3, 15), ymd(2024, 1, 1), true);
+    const PersonId trop_jeune = retraite(ymd(1964, 3, 15), ymd(2024, 1, 1), true);
+    const PersonId ancienne = retraite(ymd(1962, 3, 15), ymd(2023, 8, 1), true);
+    const PersonId ordinaire = retraite(ymd(1963, 3, 15), ymd(2025, 12, 1), false);
+    const PersonId agee = retraite(ymd(1955, 3, 15), ymd(2018, 1, 1), false);
+    // Seconde membre d'un couple : son âge est le sien, et son conjoint de 60 ans n'a droit à rien.
+    const HouseholdId menage = add_household(pop);
+    const PersonId conjoint = add_person(pop, menage, ymd(1965, 5, 2), std::nullopt, Sex::Male);
+    const PersonId seconde = retraite(ymd(1963, 3, 15), ymd(2024, 1, 1), true);
+    pop.get_mut<persons::Household>()[seconde] = menage;
+    add_union(pop, conjoint, seconde, ymd(1990, 6, 1), std::nullopt, UnionEndReason::Ongoing);
+
+    annee(pop);  // examen du 1/1/2026
+    REQUIRE(periodes(pop, agee).size() == 1);
+    CHECK(periodes(pop, ouvre) == periodes(pop, agee));  // mêmes ressources, même allocation
+    CHECK(periodes(pop, trop_jeune).empty());
+    CHECK(periodes(pop, ancienne).empty());
+    CHECK(periodes(pop, ordinaire).empty());
+    CHECK(periodes(pop, conjoint).empty());
+    CHECK(periodes(pop, seconde).size() == 1);
+
+    // L'audit retrouve ces allocations, et refuse celle d'un départ ordinaire.
+    const auto ecarts = [&] {
+        std::vector<PersonId> r;
+        for (const AuditFinding& f :
+             legislation::audit_legislation(pop, reference_legislation(), legislation::AuditScope::only(2025y))) {
+            if (f.kind == AuditKind::AllocationMismatch) {
+                r.push_back(f.person);
+            }
+        }
+        return r;
+    };
+    CHECK(ecarts().empty());
+    pop.get_mut<persons::DepartAnticipe>()[ouvre] = std::nullopt;
+    CHECK(ecarts() == std::vector<PersonId>{ouvre});
+}
+
 TEST_CASE("ASPA simulée : couple dissous", "[fast][legislation][aspa]") {
     Population pop{2020y};
     const auto [a, b] = couple(pop, ymd(1950, 3, 15), ymd(1948, 5, 2), true);
@@ -270,7 +323,8 @@ TEST_CASE("ASPA simulée : une réforme relève aussi les allocations en cours",
                                   {.effet_a_partir_du = ymd(2022, 1, 1),
                                    .coefficient_montant_seul = Taux{120'000},
                                    .coefficient_montant_couple = std::nullopt,
-                                   .age = months{62 * 12}}};
+                                   .age = months{62 * 12},
+                                   .age_carriere_longue = std::nullopt}};
     const auto simuler = [&](const legislation::ContexteRg& ctx, Year derniere) {
         Population pop = initiale;
         const EngineParams params = quiet_params();
