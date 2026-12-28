@@ -603,12 +603,13 @@ struct CompteurDeReversions : legislation::CatalaBackend {
 
 }  // namespace
 
-TEST_CASE("réversion simulée : deux réversions réduites ensemble", "[fast][legislation][reversion]") {
+TEST_CASE("réversion simulée : deux défunts, deux réductions séparées", "[fast][legislation][reversion]") {
     // Salariée de 60 ans, sans pension : ses réversions restent révisables. Au 1/1/2020,
     // ses salaires d'octobre à décembre (92 jours sur 365), réduits de 30 %, et ses deux
     // réversions dépassent le plafond trimestriel d'une personne seule, 520 × 10,15 =
-    // 5 278 €. Après réduction, le total égale le plafond (L. 353-1), et chaque réversion
-    // est réduite dans la même proportion (EAD-024).
+    // 5 278 €. La réversion d'un autre défunt est exclue des ressources (circulaire CNAV
+    // n° 2006-37, § 32) : chacune est comparée seule au plafond, la première est réduite à ce
+    // qu'il laisse, la seconde aussi si elle le dépasse, et leur total peut le dépasser.
     Population pop{2020y};
     const auto [veuve, premier, second] = veuve_deux_fois(
         pop, {.naissance = ymd(1959, 1, 10), .emploi_du = ymd(1985, 1, 1)}, Cents{3'000'000});
@@ -634,9 +635,10 @@ TEST_CASE("réversion simulée : deux réversions réduites ensemble", "[fast][l
     const Cents entiere2 = taux_54(assiette(pop, *r2));
     INFO("attendu " << attendu.value() << ", obtenu " << m1.value() << " + " << m2.value() << ", entières "
                     << entiere1.value() << " et " << entiere2.value());
-    CHECK(attendu < entiere1 + entiere2);
-    CHECK(proches(m1 + m2, attendu, 2));
-    CHECK(proches(m1, Cents{attendu.value() * entiere1.value() / (entiere1 + entiere2).value()}, 2));
+    CHECK(attendu < entiere1);
+    CHECK(proches(m1, attendu, 2));
+    CHECK(proches(m2, std::min(attendu, entiere2), 2));
+    CHECK(m1 + m2 > attendu + Cents{1'000});
 }
 
 TEST_CASE("réversion simulée : majoration de deux réversions définitives, sans calcul inutile",

@@ -596,7 +596,7 @@ struct ReversionRgIn {
     std::span<const SituationFamiliale> situation;
     RessourcesRg ressources_trimestre;  ///< trois mois précédant la date de calcul
     RessourcesRg ressources_annee;      ///< douze mois ; lues seulement à la date d'effet
-    /// Réversions dues au titre d'autres défunts : leur montant_avant_ressources.
+    /// Autres réversions dues au titre du même défunt : leur montant_avant_ressources.
     std::span<const Cents> autres_reversions;
     std::span<const DroitsPersonnels> droits_personnels;
     std::span<const std::optional<Date>> derniere_pension_personnelle;  ///< date d'effet

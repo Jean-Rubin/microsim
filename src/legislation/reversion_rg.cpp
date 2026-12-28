@@ -694,7 +694,11 @@ private:
                 Cents avec_majoration{0};
                 for (std::size_t q = debut_du_beneficiaire(k); q < fin_du_beneficiaire(k); ++q) {
                     if (q != k && (s[q].statut == StatutReversion::Entiere || s[q].statut == StatutReversion::Reduite)) {
-                        avant += s[q].avant_ressources;
+                        // Seules celles du même défunt partagent un dépassement : les autres sont
+                        // exclues des ressources (circulaire CNAV n° 2006-37, § 31, 32 et 34).
+                        if (d_[lignes_[q].dossier].defunt == d_[l.dossier].defunt) {
+                            avant += s[q].avant_ressources;
+                        }
                         // Celle d'une nouvelle pension n'est pas majorable (L. 161-22-1-1 CSS).
                         if (d_[lignes_[q].dossier].nature == PensionKind::Reversion) {
                             sans_majoration += s[q].montant;

@@ -710,6 +710,37 @@ TEST_CASE("réversion de la nouvelle pension : hors de la majoration de 11,1 %",
     CHECK(std::abs((premiere + nouvelle + aa_nouvelle - seule).value()) <= 1);
 }
 
+TEST_CASE("réversion de la nouvelle pension : le dépassement se partage avec la première",
+          "[fast][legislation][seconde_pension][reversion]") {
+    // Deux réversions du même défunt : le dépassement se répartit selon leurs montants (circulaire CNAV
+    // n° 2006-37, § 34). La veuve, 60 ans, gagne assez pour les réduire, pas pour les perdre. Chacune
+    // réduite de tout le dépassement, ou comparée seule au plafond, les parts seraient différentes.
+    const auto montants = [](Cents salaire) {
+        Population pop{2027y};
+        const Retraite r = s3();
+        const PersonId p = ajouter(pop, r);
+        const PersonId veuve = add_person(pop, add_household(pop), ymd(1966, 1, 1));
+        add_union(pop, p, veuve, ymd(1990, 6, 1), r.deces, UnionEndReason::Widowhood, ymd(1990, 6, 1));
+        if (salaire > Cents{0}) {
+            add_episode(pop, veuve, ymd(1990, 1, 1), std::nullopt, kPrive, salaire);
+        }
+        pop = rejouer(std::move(pop));
+        controler(pop);
+        const auto base = [&](PensionKind kind) {
+            const std::optional<PensionId> x = pension(pop, kVeuve, Regime::Rg, kind);
+            REQUIRE(x.has_value());
+            return static_cast<double>(pop.get<pensions::BaseAmount>()[*x].value());
+        };
+        return std::pair{base(PensionKind::Reversion), base(PensionKind::ReversionNouvelle)};
+    };
+    const auto [entiere, entiere_nouvelle] = montants(Cents{0});
+    const auto [premiere, nouvelle] = montants(euros(28'000));
+    INFO("entières " << entiere << " et " << entiere_nouvelle << ", réduites " << premiere << " et " << nouvelle);
+    CHECK(premiere > 0.0);
+    CHECK(premiere < 0.9 * entiere);
+    CHECK(std::abs(nouvelle - entiere_nouvelle * premiere / entiere) <= 1.0);
+}
+
 TEST_CASE("réversion de la nouvelle pension : décès avant les premières, remariage",
           "[fast][legislation][seconde_pension][reversion]") {
     SECTION("aucun droit avant août 2023, ni avant décembre à l'Agirc-Arrco") {
