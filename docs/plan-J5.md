@@ -120,7 +120,7 @@ La tâche 0 passe avant tout calage : elle change des pensions. Les tâches 1 et
 
 ## Lot A : le passé
 
-- [ ] **1. Sources, cibles et protocole** (`docs/sources-J5.md`, sur le modèle de [sources-J4.md](sources-J4.md))
+- [x] **1. Sources, cibles et protocole** (`docs/sources-J5.md`, sur le modèle de [sources-J4.md](sources-J4.md))
   - **Règles historiques** : pour chaque période, article marqué « lu » ou « non lu ». Pistes : base LEGI, circulaires CNAV, barèmes de l'IPP (licence ouverte annoncée, à vérifier). Accès : voir [Documents](#documents).
   - **Cibles** :
     - Insee, projections de population de juin 2026 : hypothèses de mortalité jusqu'en 2125, scénario central, et scénario à solde migratoire nul ;
@@ -129,6 +129,20 @@ La tâche 0 passe avant tout calage : elle change des pensions. Les tâches 1 et
   - **Protocole figé avant tout calage** : liste des moments, tolérance de chacun, et partage entre moments de calage et moments de **validation**, jamais montrés à l'ABC. Proposition : caler sur 2020-2023, valider sur 2024-2025, où la réforme de 2023 monte en charge.
   - À trancher par écrit : départ anticipé des fonctionnaires parents de trois enfants ; traitement de la surmortalité de 2020-2022.
   - *Fin* : chaque cible a une source lue, une définition calculable sur les sorties du modèle et une tolérance ; CSV chargés et testés ; aucun point à trancher restant.
+  - **Compte rendu** (28 décembre 2026) : tout est dans [sources-J5.md](sources-J5.md).
+    - **Règles** : régime général depuis 1983 et fonction publique (avant 2004, 2003, 2010, 2014) lus dans LEGI ; séries croisées entre IPP, CNAV, COR et Insee, quatre erreurs de l'IPP relevées. Arrco et Agirc d'avant 2019 : barèmes seulement, accords non lus.
+    - **Cibles** : `params/cibles/` (337 moments, population et solde migratoire, mortalité et fécondité jusqu'en 2070), chargeur `charger_moments`, tests `[calibration]`.
+    - **Protocole figé** ([sources-J5.md](sources-J5.md), § 7) : ABC sur **2021 à 2023** et non 2020 à 2023, validation sur 2024 et 2025 ; écart entre moyennes, à 10⁵ personnes et 4 réplications.
+    - **Décisions par défaut** : § 8, treize points ; EAD-066 inscrit (parents de trois enfants).
+    - **Aucune sortie de simulation changée** : aucun module n'utilise encore ces fichiers.
+    - **Pour la suite** :
+      - tâche 2 : revalorisations à **tronquer** au millième depuis 1994, tables de la CNAV avant ; la trajectoire annuelle du salaire moyen de 2026 à 2039 existe (EAD-015 à réviser) ;
+      - tâche 3 : pension de 2020 revalorisée selon la pension totale (D8) ;
+      - tâche 4 : quinze ans de services exigés avant 2011 (D4) ; décote par année d'ouverture des droits, durée par génération ;
+      - tâche 5 : statut de cadre à confirmer (D7) ;
+      - tâche 7 : distribution des salaires par sexe, âge et diplôme encore à chercher ;
+      - tâche 8 : à 10⁵ personnes, une bande d'un seul âge donne zéro décès par arrondi jusque vers 40 ans. Regrouper les âges, ou tirer l'arrondi ;
+      - tâche 10 : solde migratoire négatif à l'âge 0, inexpliqué.
 - [ ] **2. Séries historiques**
   - Prix, salaire moyen, PASS et SMIC avant 2020, anciens francs et francs convertis en euros. Barèmes publiés jusqu'en 2026, projetés ensuite : aujourd'hui, les valeurs publiées de 2021 à 2026 ne servent pas à la simulation.
   - `params/hypotheses_macro.csv`, `src/macro/hypotheses.cpp`, `src/legislation/baremes_rg.cpp`.
@@ -217,24 +231,24 @@ La tâche 0 passe avant tout calage : elle change des pensions. Les tâches 1 et
 
 ## Documents
 
-Accès vérifié le 25/12/2026, et le 28/12/2026 pour la CNAV, l'Agirc-Arrco et l'IPP. « Accessible » veut dire que l'adresse répond, pas que le contenu a été lu : la lecture est l'objet de la tâche 1.
+Mis à jour à la tâche 1, le 28/12/2026. « Lu » : fichiers ouverts, adresses exactes dans [sources-J5.md](sources-J5.md), § 1. « Accessible » : l'adresse répond, contenu non lu.
 
 | Source | Usage | Accès |
 | :- | :- | :- |
-| Insee, [hypothèses de mortalité](https://www.insee.fr/fr/statistiques/fichier/8990899/hyp_mortalite.xlsx) et [autres scénarios](https://www.insee.fr/fr/statistiques/8990858) | tâches 8 et 10 | accessible |
-| DREES, [données ouvertes](https://data.drees.solidarites-sante.gouv.fr/) (EACR, EIR, EIC, minimum vieillesse) et [panorama 2026](https://www.vie-publique.fr/files/rapport/pdf/305111.pdf) | tâches 7, 9, 12 et 14 | accessible |
-| COR (rapport de juin 2026), base LEGI, DGAFP | tâches 1, 4 et 15 | accessible |
+| Insee, [hypothèses de mortalité](https://www.insee.fr/fr/statistiques/fichier/8990899/hyp_mortalite.xlsx) et [autres scénarios](https://www.insee.fr/fr/statistiques/8990858) | tâches 8 et 10 | lu ; repris dans `params/cibles/` |
+| DREES, [données ouvertes](https://data.drees.solidarites-sante.gouv.fr/) (EACR, EIR, EIC, minimum vieillesse) et [panorama 2026](https://www.vie-publique.fr/files/rapport/pdf/305111.pdf) | tâches 7, 9, 12 et 14 | lu ; repris dans `params/cibles/` |
+| COR (rapport de juin 2026), base LEGI, DGAFP | tâches 1, 4 et 15 | lu |
 | [*Économie et Statistique* n° 441-442](https://www.insee.fr/fr/statistiques/fichier/1377519/ES441G.pdf) ; [COR, 25/01/2012, document n° 4](https://www.cor-retraites.fr/sites/default/files/2019-06/doc-1624.pdf) | tâches 11 et 14 | accessible |
-| Circulaires et barèmes de la CNAV | tâches 0 et 3 | accessible depuis le 28/12/2026. Accès : [sources-J4bis.md](sources-J4bis.md), § 1 |
-| Agirc-Arrco : taux, salaires de référence et valeurs du point avant 2019 | tâche 5 | `reglementation.agirc-arrco.fr` répond, mais ses barèmes ne commencent qu'en 2019 ; `www.agirc-arrco.fr` répond depuis le 28/12/2026, valeurs d'avant 2019 pas encore cherchées. À défaut : barèmes de l'IPP, ou document fourni par l'utilisateur |
-| Barèmes de l'IPP | tâches 2 à 5 | la page répond, tableaux non trouvés par téléchargement automatique : à fournir par l'utilisateur (classeurs « retraites ») |
+| Circulaires et barèmes de la CNAV | tâches 0, 2 et 3 | lu : barèmes en JSON, coefficients de 1949 à 2026 ([sources-J5.md](sources-J5.md), § 1 et 2) |
+| Agirc-Arrco : taux, salaires de référence et valeurs du point avant 2019 | tâche 5 | **lus** dans les barèmes du COR et de l'IPP ([sources-J5.md](sources-J5.md), § 5) ; accords d'origine non lus |
+| Barèmes de l'IPP | tâches 2 à 5 | **lus** : dépôt YAML public sur GitLab, licence ouverte ([sources-J5.md](sources-J5.md), § 1). Rien à fournir |
 | Mahieu et Blanchet, « Estimating Models of Retirement Behavior on French Data » (NBER, c10702) | tâche 14, utile sans être bloquant | refusé (403) : à fournir par l'utilisateur |
 
 **Fournir un document** : le déposer dans `~/microsim-documents/`, hors du dépôt, qui est public. Garder le fichier d'origine (PDF, xlsx ou csv, pas de capture d'écran), et indiquer l'adresse et la date de téléchargement. Seules les valeurs reprises et leur référence entrent dans le dépôt, jamais le document.
 
 ## Au registre des écarts
 
-À inscrire dans le commit qui crée l'écart : règles de 1983 appliquées aux pensions plus anciennes ; statut de cadre imputé ; émigration, carrière étrangère et condition de résidence ; anticipation parfaite du droit de référence ; réversion, ASPA, emploi après le départ et retraite progressive absents de la valeur d'option ; non-recours imputé. Nouveaux écarts à partir de EAD-066. EAD-001, 011, 015, 035, 039, 057, 058, 062 et 065 sont à réviser.
+À inscrire dans le commit qui crée l'écart : règles de 1983 appliquées aux pensions plus anciennes ; statut de cadre imputé ; émigration, carrière étrangère et condition de résidence ; anticipation parfaite du droit de référence ; réversion, ASPA, emploi après le départ et retraite progressive absents de la valeur d'option ; non-recours imputé. Nouveaux écarts à partir de EAD-067. EAD-001, 011, 015, 035, 039, 057, 058, 062 et 065 sont à réviser.
 
 ## Hors de J5
 
@@ -245,7 +259,7 @@ Réaction de l'emploi des retraités et de la retraite progressive aux règles, 
 | Risque | Parade |
 | :- | :- |
 | Lot A trop long (textes anciens, trois régimes) | clôture J5-A ; un cas type par période, le reste au registre |
-| Cible introuvable ou mal définie | tranché à la tâche 1. Les durées validées par génération existent (panorama 2026, source EIR 2020), mais seul le graphique a été trouvé : ses données restent à localiser |
+| Cible introuvable ou mal définie | tranché à la tâche 1 : toutes les cibles retenues sont lues ; celles qui ont été écartées sont motivées dans [sources-J5.md](sources-J5.md), § 7 |
 | Surajustement | moments de validation figés d'avance ; douze paramètres au plus |
 | Poids de calage extrêmes | générateur amélioré d'abord (tâche 7) ; rapports de poids bornés |
 | Écart de golden illisible | tâches 2 à 6 : un commit par cause ; calage désactivé par défaut |

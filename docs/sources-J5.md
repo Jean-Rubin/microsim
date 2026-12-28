@@ -43,7 +43,7 @@ Les écarts du modèle sont dans [ecarts-au-droit.md](ecarts-au-droit.md).
 | :- | :- | :- | :- |
 | **Prix** | Insee BDM `010605954` (tabac compris) ; `001763852` (hors tabac) | 1901-2025 ; hors tabac : depuis 1990 | feuille « Prix » du COR (`hypo_Salaires_Prix_PIB_2026.xlsx`), même série |
 | **Salaire moyen** | COR, même classeur, feuille `SMPT_AP` : (salaires bruts + revenu mixte) / emploi, corrigé de l'activité partielle en 2020 et 2021 | 1949-2025, projeté **année par année** jusqu'en 2070 | Insee D11 `011785411` / emploi salarié en équivalent temps plein `011793487` |
-| Plafond de la sécurité sociale | IPP `prelevements_sociaux/pss` | 1930-2026 | COR : 76 années, aucun écart |
+| Plafond de la sécurité sociale | IPP `prelevements_sociaux/pss` | 1930-2026 | COR : 76 années, aucun écart en moyenne annuelle |
 | SMIC horaire, salaire validant un trimestre | IPP ; barèmes CNAV « salaire validant un trimestre » | 1950-2026 ; 1930-2026 | COR : 76 années, aucun écart sur le second ; SMIC annuel différent de 2000 à 2005 (garanties mensuelles), sans usage ici |
 | Coefficients applicables aux **salaires** | tables CNAV | effets de 1949 à 2026 | règle de reconstitution ci-dessous |
 | Coefficients applicables aux **pensions** | barème CNAV « Coefficients de revalorisation des retraites » | 1949-2026 | IPP `revalorisation_pension.yaml` |
