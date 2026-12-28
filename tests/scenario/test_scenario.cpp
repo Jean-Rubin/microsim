@@ -85,7 +85,7 @@ TEST_CASE("descripteurs : chaque membre de chaque structure est décrit", "[fast
         double b = 0;
     };
     STATIC_CHECK(scenario::detail::aggregate_field_count<Two>() == 2);
-    STATIC_CHECK(scenario::detail::aggregate_field_count<legislation::ReformeRg>() == 35);  // tout en std::optional
+    STATIC_CHECK(scenario::detail::aggregate_field_count<legislation::ReformeRg>() == 36);  // tout en std::optional
     STATIC_CHECK(scenario::detail::aggregate_field_count<legislation::ReformeAgircArrco>() == 6);
     STATIC_CHECK(scenario::detail::aggregate_field_count<legislation::ReformeAspa>() == 4);
     STATIC_CHECK(scenario::detail::aggregate_field_count<legislation::ReformeFp>() == 2);
@@ -346,6 +346,24 @@ TEST_CASE("réforme de l'âge d'ouverture : champ d'application et date d'effet 
     // Type : date locale TOML seulement.
     CHECK(has_error(resolve_err(f, {kDecalage, kEffet + "\"2028-01-01\""}), ScenarioErrorKind::WrongType, kEffetKey));
     CHECK(has_error(resolve_err(f, {kDecalage, kEffet + "2028"}), ScenarioErrorKind::WrongType, kEffetKey));
+}
+
+TEST_CASE("réforme de la durée requise : date d'effet obligatoire (J5, tâche 0)", "[fast][scenario]") {
+    const TempDir dir;
+    const auto f = dir.write("s.toml", "name = \"x\"\n" + required_keys());
+    const std::string kDecalage = "legislation.reforme_rg.decalage_duree_requise=4";
+    const std::string kEffetKey = "legislation.reforme_rg.decalage_duree_effet_a_partir_du";
+
+    const auto ok = resolve_ok(f, {kDecalage, kEffetKey + "=2028-01-01"});
+    CHECK(ok.scenario.legislation.reforme_rg.decalage_duree_requise == Trimestres{4});
+    CHECK(ok.scenario.legislation.reforme_rg.decalage_duree_effet_a_partir_du ==
+          Date{std::chrono::year{2028} / std::chrono::January / 1});
+    CHECK(has_error(resolve_err(f, {kDecalage}), ScenarioErrorKind::MissingKey, kEffetKey));
+    CHECK(has_error(resolve_err(f, {kEffetKey + "=2028-01-01"}), ScenarioErrorKind::MissingKey,
+                    "legislation.reforme_rg.decalage_duree_requise"));
+    // Un 1er janvier, après T0 (2020).
+    CHECK(has_error(resolve_err(f, {kDecalage, kEffetKey + "=2028-07-01"}), ScenarioErrorKind::InvalidValue, kEffetKey));
+    CHECK(has_error(resolve_err(f, {kDecalage, kEffetKey + "=2020-01-01"}), ScenarioErrorKind::InvalidValue, kEffetKey));
 }
 
 TEST_CASE("réforme de la réversion : leviers et date d'effet (J2, tâche 8)", "[fast][scenario]") {

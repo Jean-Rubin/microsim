@@ -664,6 +664,8 @@ struct ReformeRg {
     std::optional<Date> decalage_aod_nes_a_partir_du;
     std::optional<Date> decalage_aod_effet_a_partir_du;
     std::optional<Trimestres> decalage_duree_requise;                  ///< ajouté au barème légal
+    /// Pensions que vise ce décalage : effet à compter de cette date. Absente : toutes.
+    std::optional<Date> decalage_duree_effet_a_partir_du;
     std::optional<std::chrono::months> age_annulation_decote;          ///< remplace 67 ans
     std::optional<Taux> taux_plein;                                    ///< 50 %
     std::optional<Taux> coefficient_minoration_par_trimestre;          ///< 1,25 % (R. 351-27)

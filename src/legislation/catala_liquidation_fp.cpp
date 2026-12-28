@@ -140,6 +140,7 @@ std::optional<LegislationError> liquidation_fp_row(const void* context, std::siz
     in.FpLiquidation__decalage_aod_nes_a_partir_du_in = detail::contexte(r.decalage_aod_nes_a_partir_du);
     in.FpLiquidation__decalage_aod_effet_a_partir_du_in = detail::contexte(r.decalage_aod_effet_a_partir_du);
     in.FpLiquidation__decalage_duree_requise_in = detail::contexte(r.decalage_duree_requise);
+    in.FpLiquidation__decalage_duree_effet_a_partir_du_in = detail::contexte(r.decalage_duree_effet_a_partir_du);
     in.FpLiquidation__jours_services_actifs_minimum_in = CATALA_NONE;
     in.FpLiquidation__pourcentage_maximum_in = CATALA_NONE;
     in.FpLiquidation__pourcentage_maximum_avec_bonifications_in = CATALA_NONE;

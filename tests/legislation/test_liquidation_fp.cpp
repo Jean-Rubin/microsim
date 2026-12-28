@@ -573,6 +573,11 @@ TEMPLATE_TEST_CASE("Pension publique : réforme de l'âge légal et de la durée
     // 16 trimestres manquants, 17 jusqu'à 62 ans ; 30 000 × 75 % × 140/172 × 0,80 / 12.
     CHECK(r[1].decote == 16);
     CHECK(r[1].montant == 122'093);
+    // La date d'effet (1er octobre 2026 ici) borne le champ du décalage, elle comprise.
+    duree.decalage_duree_effet_a_partir_du = date(2026, 10, 1);
+    CHECK(liquider<TestType>(agents, duree) == r);
+    duree.decalage_duree_effet_a_partir_du = date(2026, 11, 1);
+    CHECK(liquider<TestType>(agents, duree)[1] == liquider<TestType>(agents)[1]);
 
     // Les leviers propres au régime général ne changent rien.
     ReformeRg rg;

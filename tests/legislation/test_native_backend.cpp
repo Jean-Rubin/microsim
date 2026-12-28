@@ -241,6 +241,9 @@ ReformeRg leviers_quelconques() {
     // générations à 172 trimestres : DivisionByZero).
     r.decalage_duree_requise = parfois<Trimestres>(rc::gen::weightedOneOf<std::int32_t>(
         {{9, rc::gen::inRange<std::int32_t>(-10, 11)}, {1, rc::gen::just(std::int32_t{-172})}}));
+    if (*rc::gen::inRange(0, 3) == 0) {
+        r.decalage_duree_effet_a_partir_du = date_quelconque(2015, 2045);
+    }
     r.age_annulation_decote = parfois<months>(rc::gen::inRange(60 * 12, 72 * 12 + 1));
     r.taux_plein = parfois<Taux>(rc::gen::inRange<std::int32_t>(0, 100'001));
     r.coefficient_minoration_par_trimestre = parfois<Taux>(rc::gen::inRange<std::int32_t>(0, 5'001));

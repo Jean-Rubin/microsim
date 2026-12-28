@@ -69,6 +69,7 @@ struct Leviers {
     Date decalage_aod_nes_a_partir_du;
     Date decalage_aod_effet_a_partir_du;
     std::int64_t decalage_duree_requise;
+    Date decalage_duree_effet_a_partir_du;
     std::int64_t age_annulation_mois;
     std::int64_t taux_plein;  ///< en 1e-5
     std::int64_t coefficient_minoration;
@@ -91,6 +92,7 @@ Leviers leviers(const ReformeRg& r) {
         r.decalage_aod_nes_a_partir_du.value_or(jour(1800, 1, 1)),
         r.decalage_aod_effet_a_partir_du.value_or(jour(1800, 1, 1)),
         r.decalage_duree_requise.value_or(Trimestres{0}).value(),
+        r.decalage_duree_effet_a_partir_du.value_or(jour(1800, 1, 1)),
         r.age_annulation_decote ? r.age_annulation_decote->count() : kAgeAnnulationMois,
         r.taux_plein.value_or(Taux{50'000}).value(),
         r.coefficient_minoration_par_trimestre.value_or(Taux{1'250}).value(),
@@ -193,7 +195,8 @@ Issue liquider(const LiquidationRgIn& in, std::size_t i, const BaremesRg& bareme
     //    un effet antérieur au 1er septembre 2023.
     const std::optional<Trimestres> duree_2014 = detail::duree_requise_de_2014(baremes, naissance, effet);
     const std::int64_t duree_requise =
-        (duree_2014 ? duree_2014->value() : duree_requise_bareme(naissance, effet)) + lv.decalage_duree_requise;
+        (duree_2014 ? duree_2014->value() : duree_requise_bareme(naissance, effet)) +
+        (effet >= lv.decalage_duree_effet_a_partir_du ? lv.decalage_duree_requise : 0);
     if (duree_requise == 0) {
         erreur = LegislationError::DivisionByZero;
         return Issue::Echec;

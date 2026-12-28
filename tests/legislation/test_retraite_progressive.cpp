@@ -949,6 +949,7 @@ ReformeRg reforme_aleatoire(Des& d) {
         }
     };
     parfois(r.decalage_duree_requise, Trimestres{d.entre(-6, 4)});
+    parfois(r.decalage_duree_effet_a_partir_du, date(d.entre(2024, 2032), 1, 1));
     parfois(r.decalage_age_ouverture_droits, months{d.entre(-24, 24)});
     parfois(r.taux_plein, Taux{2'000 * d.entre(15, 35)});
     parfois(r.coefficient_minoration_par_trimestre, Taux{100 * d.entre(0, 50)});

@@ -255,6 +255,9 @@ constexpr void describe(V& v, ReformeRg& p) {
             "décalage de l'âge d'ouverture : pensions prenant effet à compter de cette date, un 1er janvier, "
             "après T0 (obligatoire avec le décalage)");
     v.field("decalage_duree_requise", p.decalage_duree_requise, "trimestres ajoutés à la durée requise");
+    v.field("decalage_duree_effet_a_partir_du", p.decalage_duree_effet_a_partir_du,
+            "décalage de la durée requise : pensions prenant effet à compter de cette date, un 1er janvier, "
+            "après T0 (obligatoire avec le décalage)");
     v.field("age_annulation_decote", p.age_annulation_decote, "âge d'annulation de la décote, en mois (67 ans = 804)");
     v.field("taux_plein", p.taux_plein, "taux plein, cent-millièmes (50 % = 50000)");
     v.field("coefficient_minoration_par_trimestre", p.coefficient_minoration_par_trimestre, "décote par trimestre, cent-millièmes (1,25 % = 1250)");

@@ -1426,6 +1426,12 @@ TEST_CASE("écarts appariés : champ d'une réforme", "[fast][paired]") {
     r.taux_reversion = Taux{60'000};
     r.reversion_effet_a_partir_du = kEffect;
     CHECK(scope(r) == std::pair{std::optional{toujours}, std::optional{kEffect}});
+    // Durée requise : toutes les générations, à compter de sa date d'effet.
+    r = {};
+    r.decalage_duree_requise = Trimestres{4};
+    r.decalage_duree_effet_a_partir_du = kEffect;
+    CHECK(scope(r) == std::pair{std::optional{toujours}, std::optional<Date>{}});
+    CHECK(reform_scope({}, {.rg = r}).effect_from == kEffect);
     // Agirc-Arrco : la valeur du point touche aussi les pensions en cours.
     legislation::ReformeAgircArrco aa;
     aa.effet_a_partir_du = kEffect;

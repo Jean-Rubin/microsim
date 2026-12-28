@@ -771,6 +771,25 @@ BaremesRg baremes_croissance_nulle() {
 
 }  // namespace
 
+TEMPLATE_TEST_CASE("Régime général : durée requise allongée à compter d'une date (cas 9 ter)", "[fast][legislation]",
+                   CatalaBackend, NativeBackend) {
+    // Carrière du cas 9 : né le 15/6/1965, effet le 1/7/2028, 172 trimestres pour 171 requis,
+    // salaire annuel moyen de 25 000 €. Quatre trimestres de plus : 175 requis, trois manquent
+    // (20 jusqu'à 67 ans) ; 25 000 × (50 % − 3 × 0,625 %) × 172/175 / 12
+    // = 25 000 × 48,125 % × 0,982857 / 12 = 985,42 €.
+    ReformeRg r;
+    r.decalage_duree_requise = Trimestres{4};
+    const auto liquide = [&](Date a_partir_du) {
+        r.decalage_duree_effet_a_partir_du = a_partir_du;
+        LotLiquidation lot;
+        lot.add(date(1965, 6, 15), date(2028, 7, 1), carriere_croissante(1985, 2027));
+        REQUIRE(lot.run(TestType{baremes_croissance_nulle(), r}).has_value());
+        return std::tuple{lot.requise[0], lot.decote[0], lot.pension[0]};
+    };
+    CHECK((liquide(date(2028, 7, 1)) == std::tuple{Trimestres{175}, Trimestres{3}, Cents{98'542}}));
+    CHECK((liquide(date(2028, 8, 1)) == std::tuple{Trimestres{171}, Trimestres{0}, Cents{104'167}}));
+}
+
 TEMPLATE_TEST_CASE("Régime général : réforme fictive AOD + 12 mois (cas 9 et 9 bis)", "[fast][legislation]",
                    CatalaBackend, NativeBackend) {
     SECTION("cas 9 : départ décalé de 12 mois, pension recalculée à la main") {

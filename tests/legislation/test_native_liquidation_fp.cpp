@@ -167,6 +167,9 @@ ReformeRg leviers_quelconques() {
     // −172 : durée requise nulle ou négative pour presque toutes les générations.
     r.decalage_duree_requise = parfois<Trimestres>(rc::gen::weightedOneOf<std::int32_t>(
         {{9, rc::gen::inRange<std::int32_t>(-10, 11)}, {1, rc::gen::just(std::int32_t{-172})}}));
+    if (*rc::gen::inRange(0, 3) == 0) {
+        r.decalage_duree_effet_a_partir_du = date_quelconque(2015, 2045);
+    }
     // Leviers du régime général seul : sans effet.
     r.taux_surcote_par_trimestre = parfois<Taux>(rc::gen::inRange<std::int32_t>(0, 5'001));
     return r;

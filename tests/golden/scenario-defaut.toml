@@ -85,6 +85,8 @@ backend = "catala"
 # decalage_aod_effet_a_partir_du =
 # trimestres ajoutés à la durée requise — entier (trimestres) (facultatif)
 # decalage_duree_requise =
+# décalage de la durée requise : pensions prenant effet à compter de cette date, un 1er janvier, après T0 (obligatoire avec le décalage) — date (AAAA-MM-JJ) (facultatif)
+# decalage_duree_effet_a_partir_du =
 # âge d'annulation de la décote, en mois (67 ans = 804) — entier (mois) (facultatif)
 # age_annulation_decote =
 # taux plein, cent-millièmes (50 % = 50000) — entier (cent-millièmes) (facultatif)

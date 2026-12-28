@@ -202,6 +202,11 @@ TEMPLATE_TEST_CASE("nouvelle pension : leviers de réforme", "[fast][legislation
     ReformeRg r;
     r.decalage_duree_requise = Trimestres{2};
     CHECK(calculer(TestType{baremes(), r}, Cas{}).pension == euros(107, 25));
+    // Effet le 1er juillet 2026 : le décalage le vise s'il vaut dès cette date, pas après.
+    r.decalage_duree_effet_a_partir_du = date(2026, 7, 1);
+    CHECK(calculer(TestType{baremes(), r}, Cas{}).pension == euros(107, 25));
+    r.decalage_duree_effet_a_partir_du = date(2026, 8, 1);
+    CHECK(calculer(TestType{baremes(), r}, Cas{}).pension == euros(108, 53));
     r = {};
     r.taux_plein = Taux{40'000};
     CHECK(calculer(TestType{baremes(), r}, Cas{}).pension == euros(86, 83));

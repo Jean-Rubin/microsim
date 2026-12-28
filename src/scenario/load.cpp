@@ -870,6 +870,19 @@ void check_scenario(const Scenario& s, ScenarioErrors& errors) {
         err(ScenarioErrorKind::MissingKey, "legislation.reforme_rg.decalage_age_ouverture_droits",
             "décalage de l'âge d'ouverture (son champ d'application est donné sans lui)");
     }
+    // Réforme de la durée requise : même règle. L'audit recalcule les pensions du rejeu avec la loi du
+    // scénario ; la date garantit que le levier ne les vise pas.
+    constexpr std::string_view kEffetDuree = "legislation.reforme_rg.decalage_duree_effet_a_partir_du";
+    if (rf.decalage_duree_requise && !rf.decalage_duree_effet_a_partir_du) {
+        err(ScenarioErrorKind::MissingKey, std::string{kEffetDuree},
+            "date d'effet du décalage de la durée requise (obligatoire avec decalage_duree_requise)");
+    }
+    if (!rf.decalage_duree_requise && rf.decalage_duree_effet_a_partir_du) {
+        err(ScenarioErrorKind::MissingKey, "legislation.reforme_rg.decalage_duree_requise",
+            "décalage de la durée requise (sa date d'effet est donnée sans lui)");
+    }
+    check_effet(kEffetDuree, rf.decalage_duree_effet_a_partir_du,
+                "le rejeu liquide les pensions de T0 avec le droit en vigueur");
     // Réforme de la réversion (J2, tâche 8) : mêmes règles, car le rejeu ouvre les
     // réversions des veuves et des veufs de T0 avec le droit en vigueur.
     constexpr std::string_view kEffetReversion = "legislation.reforme_rg.reversion_effet_a_partir_du";

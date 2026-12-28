@@ -683,6 +683,9 @@ ReformeRg reforme_aleatoire(std::uint32_t lot) {
     }
     if (d.une_fois_sur(2)) {
         r.decalage_duree_requise = Trimestres{d.entre(-6, 4)};
+        if (d.une_fois_sur(2)) {
+            r.decalage_duree_effet_a_partir_du = date(d.entre(2018, 2030), 1, 1);
+        }
     }
     if (d.une_fois_sur(2)) {
         r.decalage_age_ouverture_droits = months{d.entre(-24, 24)};

@@ -147,17 +147,17 @@ std::int64_t integer(const toml::table& m, std::string_view path) {
 }  // namespace
 
 TEST_CASE("compare : un levier sans date vaut dès les départs de T0", "[fast][long][app][carriere_longue][omp]") {
-    // Deux ans de durée requise de plus, sans date d'effet, ferment des départs pour carrière
-    // longue de T0, que le rejeu a planifiés avec le droit en vigueur. Le scénario réformé les
-    // replanifie avec sa loi avant de simuler. Sinon, leur liquidation serait refusée (droit non
-    // ouvert) et la simulation s'arrêterait.
+    // Trois trimestres validés au plus par année, sans date d'effet, ferment des départs pour
+    // carrière longue de T0, que le rejeu a planifiés avec le droit en vigueur. Le scénario réformé
+    // les replanifie avec sa loi avant de simuler. Sinon, leur liquidation serait refusée (droit
+    // non ouvert) et la simulation s'arrêterait.
     // (Pas d'audit annuel ici : il recalcule avec la loi réformée des pensions que le rejeu a
     // liquidées avec le droit en vigueur.)
     const TempDir dir;
     const auto ref = dir.write("ref.toml", small_reference());
-    const auto reform = dir.write("duree.toml",
-                                  "extends = \"ref.toml\"\nname = \"duree\"\n"
-                                  "[legislation.reforme_rg]\ndecalage_duree_requise = 8\n");
+    const auto reform = dir.write("trimestres.toml",
+                                  "extends = \"ref.toml\"\nname = \"trimestres\"\n"
+                                  "[legislation.reforme_rg]\ntrimestres_max_par_annee = 3\n");
     const app::RunResult r = compare_ok(ref, reform, dir.path() / "runs", 4);
     // Des départs de T0 reculent : ils ne coïncident plus avec ceux de la référence.
     CHECK(integer(r.manifest, "paired[0].diagnostics.at_reference_departure") > 0);
@@ -168,6 +168,19 @@ TEST_CASE("compare : un levier sans date vaut dès les départs de T0", "[fast][
     const app::RunResult seul = app::run(app::RunRequest{reform, {}, dir.path() / "runs", 4}, o, e);
     INFO(e.str());
     CHECK(seul.code == app::ExitCode::Ok);
+}
+
+TEST_CASE("compare : un levier de durée daté passe l'audit annuel", "[fast][long][app][audit][omp]") {
+    // L'audit recalcule avec la loi réformée toutes les pensions, y compris celles que le rejeu a
+    // liquidées avec le droit en vigueur : la date les met hors du champ du levier.
+    const TempDir dir;
+    const auto ref = dir.write("ref.toml", small_reference() + "[checks]\naudit = \"yearly\"\n");
+    const auto reform = dir.write("duree.toml",
+                                  "extends = \"ref.toml\"\nname = \"duree\"\n"
+                                  "[legislation.reforme_rg]\ndecalage_duree_requise = 8\n"
+                                  "decalage_duree_effet_a_partir_du = 2021-01-01\n");
+    const app::RunResult r = compare_ok(ref, reform, dir.path() / "runs", 4);
+    CHECK(integer(r.manifest, "paired[0].diagnostics.legislation_only") > 0);
 }
 
 TEST_CASE("compare : 1 et 4 threads donnent les mêmes octets ; manifeste et tables appariées", "[fast][long][app][omp]") {

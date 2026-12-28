@@ -106,6 +106,7 @@ déclaration champ d'application LiquidationFp:
   contexte decalage_aod_nes_a_partir_du contenu date
   contexte decalage_aod_effet_a_partir_du contenu date
   contexte decalage_duree_requise contenu entier
+  contexte decalage_duree_effet_a_partir_du contenu date
   # Traitement de référence : nombre d'années de la moyenne ; 0, le droit en vigueur.
   contexte nombre_annees_traitement_reference contenu entier
   contexte traitement_moyen_effet_a_partir_du contenu date
@@ -137,6 +138,7 @@ déclaration champ d'application LiquidationFp:
   interne est_actif contenu booléen
   interne parametres contenu ParametresAgent
   interne decalage_applique contenu durée
+  interne decalage_duree_applique contenu entier
   # Âge d'ouverture de la catégorie, sans carrière longue.
   interne date_age_de_la_categorie contenu date
   interne date_annulation_decote contenu date
@@ -260,6 +262,12 @@ champ d'application LiquidationFp:
   définition decalage_aod_nes_a_partir_du égal à |1800-01-01|
   définition decalage_aod_effet_a_partir_du égal à |1800-01-01|
   définition decalage_duree_requise égal à 0
+  définition decalage_duree_effet_a_partir_du égal à |1800-01-01|
+
+  définition decalage_duree_applique égal à
+    si date_effet >= decalage_duree_effet_a_partir_du
+    alors decalage_duree_requise
+    sinon 0
 
   définition decalage_applique égal à
     si date_naissance >= decalage_aod_nes_a_partir_du
@@ -268,7 +276,7 @@ champ d'application LiquidationFp:
     sinon 0 mois
 
   étiquette generation définition duree_requise_droit_commun égal à
-    parametres_sedentaire.duree_requise + decalage_duree_requise
+    parametres_sedentaire.duree_requise + decalage_duree_applique
   exception generation définition duree_requise_droit_commun
     sous condition date_effet < |2023-09-01|
       et (dossier_carriere_longue.duree_requise_avant_2023 sous forme Présent)
@@ -276,11 +284,11 @@ champ d'application LiquidationFp:
       (selon dossier_carriere_longue.duree_requise_avant_2023 sous forme
        -- Présent contenu d: d
        -- Absent: impossible)
-      + decalage_duree_requise
+      + decalage_duree_applique
 
   définition duree_requise égal à
     si est_actif
-    alors parametres_actif.duree_requise + decalage_duree_requise
+    alors parametres_actif.duree_requise + decalage_duree_applique
     sinon duree_requise_droit_commun
 
   définition depart_anticipe égal à

@@ -105,6 +105,7 @@ std::optional<LegislationError> nouvelle_pension_row(const void* context, std::s
     in.RgNouvellePension__plafond_abroge_a_partir_du_in = to_catala(p.seconde_pension_plafond_abrogation);
     in.RgNouvellePension__taux_plein_in = contexte(b.reforme->taux_plein);
     in.RgNouvellePension__decalage_duree_requise_in = contexte(b.reforme->decalage_duree_requise);
+    in.RgNouvellePension__decalage_duree_effet_a_partir_du_in = contexte(b.reforme->decalage_duree_effet_a_partir_du);
     in.RgNouvellePension__trimestres_max_par_annee_in = contexte(b.reforme->trimestres_max_par_annee);
 
     const RgNouvellePension__NouvellePensionRg* r = RgNouvellePension__nouvelle_pension_rg(&in);

@@ -602,11 +602,12 @@ struct FamillesRg {
     legislation::ReformeRg reversion;
     legislation::ReformeRg minimum;
     legislation::ReformeRg age;
+    legislation::ReformeRg duree;
     legislation::ReformeRg autres;  ///< pension propre, tout levier nouveau compris
 };
 
 FamillesRg familles(const legislation::ReformeRg& r) {
-    FamillesRg f{.reversion = {}, .minimum = {}, .age = {}, .autres = r};
+    FamillesRg f{.reversion = {}, .minimum = {}, .age = {}, .duree = {}, .autres = r};
     const auto ranger = [&](legislation::ReformeRg& famille, auto... champ) {
         ((famille.*champ = r.*champ, (f.autres.*champ).reset()), ...);
     };
@@ -618,6 +619,7 @@ FamillesRg familles(const legislation::ReformeRg& r) {
            &R::seuil_minimum_majore, &R::coefficient_plafond_minimum);
     ranger(f.age, &R::decalage_age_ouverture_droits, &R::decalage_aod_nes_a_partir_du,
            &R::decalage_aod_effet_a_partir_du);
+    ranger(f.duree, &R::decalage_duree_requise, &R::decalage_duree_effet_a_partir_du);
     return f;
 }
 
@@ -661,6 +663,12 @@ ReformScope reform_scope(const Leviers& reference, const Leviers& reforme, Date 
     } else {
         scope.born_from = premiere_date(fa.age, fb.age, [](const R& r) { return r.decalage_aod_nes_a_partir_du; });
         effet(premiere_date(fa.age, fb.age, [](const R& r) { return r.decalage_aod_effet_a_partir_du; }));
+    }
+    // Durée requise : toutes les générations, mais des pensions prenant effet à compter d'une date.
+    if (const auto d =
+            premiere_date(fa.duree, fb.duree, [](const R& r) { return r.decalage_duree_effet_a_partir_du; })) {
+        scope.born_from = kToujours;
+        effet(d);
     }
     // Points acquis et valeur du point : toutes les générations, pensions en cours comprises.
     if (const auto d = premiere_date(reference.agirc_arrco, reforme.agirc_arrco,

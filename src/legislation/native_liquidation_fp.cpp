@@ -72,13 +72,15 @@ struct Leviers {
     Date decalage_aod_nes_a_partir_du;
     Date decalage_aod_effet_a_partir_du;
     std::int64_t decalage_duree_requise;
+    Date decalage_duree_effet_a_partir_du;
 };
 
 Leviers leviers(const ReformeRg& r) {
     return {r.decalage_age_ouverture_droits.value_or(std::chrono::months{0}).count(),
             r.decalage_aod_nes_a_partir_du.value_or(detail::jour(1800, 1, 1)),
             r.decalage_aod_effet_a_partir_du.value_or(detail::jour(1800, 1, 1)),
-            r.decalage_duree_requise.value_or(Trimestres{0}).value()};
+            r.decalage_duree_requise.value_or(Trimestres{0}).value(),
+            r.decalage_duree_effet_a_partir_du.value_or(detail::jour(1800, 1, 1))};
 }
 
 /// Traitement de référence annuel, en centimes : num / den.
@@ -182,10 +184,11 @@ bool liquider(const LiquidationFpIn& in, std::size_t i, const BaremesRg& baremes
     const ParametresFp& p = actif ? b->actif : b->sedentaire;
     // Durée de droit commun (L. 161-17-3 CSS), rédaction de 2014 pour un effet antérieur au 1er
     // septembre 2023 ; les actifs gardent celle de leur barème.
+    const std::int64_t decalage_duree = effet >= lv.decalage_duree_effet_a_partir_du ? lv.decalage_duree_requise : 0;
     const std::int64_t requise_droit_commun =
         detail::duree_requise_de_2014(baremes, naissance, effet).value_or(b->sedentaire.duree_requise).value() +
-        lv.decalage_duree_requise;
-    const std::int64_t requise = actif ? p.duree_requise.value() + lv.decalage_duree_requise : requise_droit_commun;
+        decalage_duree;
+    const std::int64_t requise = actif ? p.duree_requise.value() + decalage_duree : requise_droit_commun;
     if (requise < 1 || requise > kTrimestresMax || std::abs(lv.decalage_aod_mois) > 1'200) {
         return false;
     }

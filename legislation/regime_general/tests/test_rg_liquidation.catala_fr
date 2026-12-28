@@ -854,6 +854,66 @@ champ d'application TestReformeAodBornes:
   assertion (effet_avant.date_ouverture_droits = |2027-10-01|)
 ```
 
+## Cas 9 ter : durée requise allongée à compter d'une date
+
+**Réforme fictive, pas du droit** : quatre trimestres de plus. Assuré du cas 9, effet au 1er juillet
+2028, 172 trimestres, salaire annuel moyen de 25 000 €.
+
+- Décalage pour les effets à compter du 1er juillet 2028 : il s'applique. Durée requise
+  171 + 4 = 175 ; il manque 3 trimestres (plus de 3 jusqu'à 67 ans, en 2032) ; taux
+  50 % × (1 − 3 × 1,25 %) = 48,125 % ; pension 25 000 × 48,125 % × 172 / 175 / 12 = 985,4167,
+  **985,42 €**.
+- Décalage à compter du 1er août 2028 : le droit en vigueur, **1 041,67 €** comme au cas 9.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestDureeAllongeeDatee:
+  résultat visee contenu Rg_liquidation.LiquidationRg
+  résultat anterieure contenu Rg_liquidation.LiquidationRg
+```
+
+```catala
+champ d'application TestDureeAllongeeDatee:
+  définition visee égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1965-06-15|
+    -- date_effet: |2028-07-01|
+    -- trimestres_enfants: 0
+    -- nombre_enfants_majoration: 0
+    -- nombre_enfants_eus: 0
+    -- majorations_enfants_autres_regimes: 0
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
+    -- dossier_carriere_longue: sans_carriere_longue
+    -- date_deces: Absent
+    -- plafond_annuel: 48 060 €
+    -- carriere: carriere_croissante de 1985, 2027, 10 000 €, 500 €
+    -- decalage_duree_requise: 4
+    -- decalage_duree_effet_a_partir_du: |2028-07-01|
+  }
+  définition anterieure égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1965-06-15|
+    -- date_effet: |2028-07-01|
+    -- trimestres_enfants: 0
+    -- nombre_enfants_majoration: 0
+    -- nombre_enfants_eus: 0
+    -- majorations_enfants_autres_regimes: 0
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
+    -- dossier_carriere_longue: sans_carriere_longue
+    -- date_deces: Absent
+    -- plafond_annuel: 48 060 €
+    -- carriere: carriere_croissante de 1985, 2027, 10 000 €, 500 €
+    -- decalage_duree_requise: 4
+    -- decalage_duree_effet_a_partir_du: |2028-08-01|
+  }
+  assertion (visee.duree_requise = 175)
+  assertion (visee.trimestres_decote = 3)
+  assertion (visee.taux = 48,125 %)
+  assertion (visee.pension_mensuelle = 985,42 €)
+  assertion (anterieure.duree_requise = 171)
+  assertion (anterieure.pension_mensuelle = 1 041,67 €)
+```
+
 ## Cas 10 : la décote seule (champ d'application DecoteRg, tâche 12)
 
 `DecoteRg` est appelé par `LiquidationRg` (cas 2, 4, 9…) ; il est aussi
