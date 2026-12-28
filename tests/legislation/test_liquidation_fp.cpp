@@ -799,22 +799,25 @@ TEST_CASE("Barèmes projetés : la fonction publique garde le droit en vigueur",
     }
 }
 
-TEST_CASE("Barèmes projetés : le minimum garanti suit les prix depuis 2026", "[fast][legislation]") {
+TEST_CASE("Barèmes projetés : le minimum garanti suit les prix avant 2013 et depuis 2026", "[fast][legislation]") {
     const auto h = macro::charger_hypotheses(std::filesystem::path{MICROSIM_PARAMS_DIR} / "hypotheses_macro.csv");
     REQUIRE(h.has_value());
+    const auto publies = charger_baremes_rg(kBaremes);  // sans les tables de 2027 et 2028 des cas types
+    REQUIRE(publies.has_value());
     const macro::IndicesMacro indices{*h, Year{1949}, Year{2070}};
-    const auto projetes = baremes_depuis_hypotheses(baremes(), indices, Year{1950}, Year{2070});
+    const auto projetes = baremes_depuis_hypotheses(*publies, indices, Year{1950}, Year{2070});
     REQUIRE(projetes.has_value());
     const auto minimum = [&](int y) { return montant_en_vigueur(projetes->minimum_garanti, date(y, 1, 1)); };
-    // 16 396,19 € en 2026, la valeur publiée ; 16 396,19 / 1,15228 = 14 229,29 € en euros de
-    // 2020, constants jusque-là (EAD-015) : les années sans valeur établie n'en ont pas besoin.
+    // 16 396,19 € en 2026, la valeur publiée ; celles de 2013 à 2025 en sont déduites dans le
+    // fichier. Avant, la première, 13 882,95 € en avril 2013, est ramenée aux prix de l'année
+    // précédente : × 5.0979 / 98.8242 en 1950 (EAD-015).
     CHECK(minimum(2026) == Cents{1'639'619});
-    CHECK(minimum(2020) == Cents{1'422'929});
-    CHECK(minimum(1950) == Cents{1'422'929});
+    CHECK(minimum(2025) == Cents{1'624'998});
+    CHECK(minimum(1950) == Cents{71'616});
     CHECK(minimum(2050) == macro::en_euros_courants(Cents{1'639'619},
                                                     indices.prix(Year{2049}) / indices.prix(Year{2025})));
-    // Valeurs calculées de 2013 à 2025 : la projection n'en part pas. Sans celle de 2026, erreur.
-    BaremesRg sans_2026 = baremes();
+    // La projection part de la valeur de 2026, la seule lue. Sans elle, erreur.
+    BaremesRg sans_2026 = *publies;
     sans_2026.minimum_garanti.pop_back();
     CHECK(sans_2026.minimum_garanti.back().effet == date(2025, 1, 1));
     CHECK_FALSE(baremes_depuis_hypotheses(sans_2026, indices, Year{1950}, Year{2070}).has_value());

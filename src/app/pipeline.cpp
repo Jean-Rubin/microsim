@@ -244,10 +244,15 @@ std::expected<Population, std::string> initial_population(const Scenario& s, con
     auto replayed = rejouer_droits(std::move(*generated), p.reference->context(), p.engine.departure,
                                    rng::Seed{s.run.seed}, rep);
     if (!replayed) {
-        return std::unexpected("rejeu des droits : échec en " +
-                               std::to_string(replayed.error().failures.empty()
-                                                  ? 0
-                                                  : static_cast<int>(replayed.error().failures.front().year)));
+        const auto& echecs = replayed.error().failures;
+        std::ostringstream os;
+        os << "rejeu des droits : " << echecs.size() << " échec(s)";
+        if (!echecs.empty()) {
+            const ReplayFailure& f = echecs.front();
+            os << ", le premier en " << static_cast<int>(f.year) << ", personne " << f.person.value() << ", appel "
+               << static_cast<int>(f.call) << ", erreur " << static_cast<int>(f.error);
+        }
+        return std::unexpected(os.str());
     }
     return std::move(*replayed);
 }

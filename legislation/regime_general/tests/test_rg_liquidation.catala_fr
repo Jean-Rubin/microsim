@@ -2521,3 +2521,157 @@ champ d'application TestCarriereEffective:
   assertion (p11.taux = 40 %)
   assertion (p11.pension_mensuelle = 235,29 €)
 ```
+
+## Cas 25 : salaire annuel moyen d'une carrière de 1975 à 2015
+
+Assuré né le 15 décembre 1953, effet au 1er janvier 2016, quatre trimestres cotisés par an de 1975
+à 2015. Salaire au-dessus du plafond de la sécurité sociale jusqu'en 1989 (le salaire porté au compte
+est alors ce plafond), de 60 % du plafond ensuite. Sources :
+
+- plafonds : `legislation/baremes/pass_smic.csv`, en francs jusqu'en 2001 : 33 000 F en 1975, soit
+  33 000 / 6,55957 = 5 030,82 € ;
+- coefficients : table de la CNAV pour les effets à compter du 1er octobre 2015 (circulaire
+  n° 2015-48 du 19 octobre 2015).
+
+| Année | Salaire porté (€) | Coefficient | Salaire revalorisé (€) | Retenu |
+| :- | -: | -: | -: | :- |
+| 1975 | 5 030,82 | 4,639 | 23 337,97398 | oui |
+| 1976 | 5 780,87 | 3,943 | 22 793,97041 | oui |
+| 1977 | 6 604,09 | 3,401 | 22 460,51009 | oui |
+| 1978 | 7 317,55 | 3,059 | 22 384,38545 | oui |
+| 1979 | 8 177,37 | 2,790 | 22 814,86230 | oui |
+| 1980 | 9 165,23 | 2,453 | 22 482,30919 | oui |
+| 1981 | 10 482,39 | 2,166 | 22 704,85674 | oui |
+| 1982 | 12 503,87 | 1,934 | 24 182,48458 | oui |
+| 1983 | 13 976,53 | 1,825 | 25 507,16725 | oui |
+| 1984 | 15 183,92 | 1,730 | 26 268,18160 | oui |
+| 1985 | 16 272,41 | 1,658 | 26 979,65578 | oui |
+| 1986 | 17 104,78 | 1,621 | 27 726,84838 | oui |
+| 1987 | 17 809,09 | 1,562 | 27 817,79858 | oui |
+| 1988 | 18 348,76 | 1,525 | 27 981,85900 | oui |
+| 1989 | 19 098,81 | 1,471 | 28 094,34951 | oui |
+| 1990 | 11 986,15 | 1,432 | 17 164,16680 |  |
+| 1991 | 12 600,83 | 1,409 | 17 754,56947 |  |
+| 1992 | 13 182,57 | 1,365 | 17 994,20805 |  |
+| 1993 | 13 703,95 | 1,365 | 18 705,89175 |  |
+| 1994 | 14 005,79 | 1,340 | 18 767,75860 |  |
+| 1995 | 14 263,74 | 1,324 | 18 885,19176 |  |
+| 1996 | 14 746,70 | 1,292 | 19 052,73640 |  |
+| 1997 | 15 059,53 | 1,278 | 19 246,07934 |  |
+| 1998 | 15 465,65 | 1,264 | 19 548,58160 |  |
+| 1999 | 15 882,75 | 1,250 | 19 853,43750 |  |
+| 2000 | 16 135,21 | 1,244 | 20 072,20124 |  |
+| 2001 | 16 409,61 | 1,219 | 20 003,31459 |  |
+| 2002 | 16 934,40 | 1,192 | 20 185,80480 |  |
+| 2003 | 17 510,40 | 1,173 | 20 539,69920 |  |
+| 2004 | 17 827,20 | 1,154 | 20 572,58880 |  |
+| 2005 | 18 115,20 | 1,134 | 20 542,63680 |  |
+| 2006 | 18 640,80 | 1,115 | 20 784,49200 | oui |
+| 2007 | 19 310,40 | 1,096 | 21 164,19840 | oui |
+| 2008 | 19 965,60 | 1,084 | 21 642,71040 | oui |
+| 2009 | 20 584,80 | 1,075 | 22 128,66000 | oui |
+| 2010 | 20 772 | 1,065 | 22 122,18000 | oui |
+| 2011 | 21 211,20 | 1,056 | 22 399,02720 | oui |
+| 2012 | 21 823,20 | 1,035 | 22 587,01200 | oui |
+| 2013 | 22 219,20 | 1,014 | 22 530,26880 | oui |
+| 2014 | 22 528,80 | 1,001 | 22 551,32880 | oui |
+| 2015 | 22 824 | 1,001 | 22 846,82400 | oui |
+
+- Les 25 plus élevés sont ceux de 1975 à 1989 et de 2006 à 2015 : 2005 (20 542,63680 €) passe
+  derrière 2006 (20 784,49200 €). Leur somme vaut 594 293,91444 € ;
+- SAM = 594 293,91444 / 25 = 23 771,756 577… → 23 771,76 € ;
+- durée requise : 167 trimestres. C'est celle de la génération 1958, que le modèle donne aussi aux
+  générations antérieures (EAD-011) ; le droit en demande 165 aux assurés nés en 1953 ;
+- âge d'ouverture : 62 ans, le 15 décembre 2015 ; manque de durée : 167 − 164 = 3 ;
+  taux = 50 % × (1 − 3 × 1,25 %) = 48,125 % ;
+- pension = 594 293,91444 / 25 × 0,48125 × 164 / 167 / 12 = 936,220 502… → 936,22 €, sous le maximum
+  de 38 616 / 2 / 12 = 1 609 €.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestCarriere1975A2015:
+  résultat p contenu Rg_liquidation.LiquidationRg
+
+déclaration ligne_revalorisee
+  contenu Rg_liquidation.LigneCarriere
+  dépend de
+    annee contenu entier,
+    salaire contenu argent,
+    coefficient contenu décimal
+  égal à
+    Rg_liquidation.LigneCarriere {
+      -- annee: annee
+      -- salaire_porte_au_compte: salaire
+      -- coefficient_revalorisation: coefficient
+      -- trimestres_cotises: 4
+      -- trimestres_assimiles: 0
+      -- trimestres_autres_regimes: 0
+    }
+```
+
+```catala
+champ d'application TestCarriere1975A2015:
+  définition p égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1953-12-15|
+    -- date_effet: |2016-01-01|
+    -- trimestres_enfants: 0
+    -- nombre_enfants_majoration: 0
+    -- nombre_enfants_eus: 0
+    -- majorations_enfants_autres_regimes: 0
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
+    -- dossier_carriere_longue: sans_carriere_longue
+    -- date_deces: Absent
+    -- plafond_annuel: 38 616 €
+    -- carriere: [
+      ligne_revalorisee de 1975, 5 030,82 €, 4,639;
+      ligne_revalorisee de 1976, 5 780,87 €, 3,943;
+      ligne_revalorisee de 1977, 6 604,09 €, 3,401;
+      ligne_revalorisee de 1978, 7 317,55 €, 3,059;
+      ligne_revalorisee de 1979, 8 177,37 €, 2,790;
+      ligne_revalorisee de 1980, 9 165,23 €, 2,453;
+      ligne_revalorisee de 1981, 10 482,39 €, 2,166;
+      ligne_revalorisee de 1982, 12 503,87 €, 1,934;
+      ligne_revalorisee de 1983, 13 976,53 €, 1,825;
+      ligne_revalorisee de 1984, 15 183,92 €, 1,730;
+      ligne_revalorisee de 1985, 16 272,41 €, 1,658;
+      ligne_revalorisee de 1986, 17 104,78 €, 1,621;
+      ligne_revalorisee de 1987, 17 809,09 €, 1,562;
+      ligne_revalorisee de 1988, 18 348,76 €, 1,525;
+      ligne_revalorisee de 1989, 19 098,81 €, 1,471;
+      ligne_revalorisee de 1990, 11 986,15 €, 1,432;
+      ligne_revalorisee de 1991, 12 600,83 €, 1,409;
+      ligne_revalorisee de 1992, 13 182,57 €, 1,365;
+      ligne_revalorisee de 1993, 13 703,95 €, 1,365;
+      ligne_revalorisee de 1994, 14 005,79 €, 1,340;
+      ligne_revalorisee de 1995, 14 263,74 €, 1,324;
+      ligne_revalorisee de 1996, 14 746,70 €, 1,292;
+      ligne_revalorisee de 1997, 15 059,53 €, 1,278;
+      ligne_revalorisee de 1998, 15 465,65 €, 1,264;
+      ligne_revalorisee de 1999, 15 882,75 €, 1,250;
+      ligne_revalorisee de 2000, 16 135,21 €, 1,244;
+      ligne_revalorisee de 2001, 16 409,61 €, 1,219;
+      ligne_revalorisee de 2002, 16 934,40 €, 1,192;
+      ligne_revalorisee de 2003, 17 510,40 €, 1,173;
+      ligne_revalorisee de 2004, 17 827,20 €, 1,154;
+      ligne_revalorisee de 2005, 18 115,20 €, 1,134;
+      ligne_revalorisee de 2006, 18 640,80 €, 1,115;
+      ligne_revalorisee de 2007, 19 310,40 €, 1,096;
+      ligne_revalorisee de 2008, 19 965,60 €, 1,084;
+      ligne_revalorisee de 2009, 20 584,80 €, 1,075;
+      ligne_revalorisee de 2010, 20 772 €, 1,065;
+      ligne_revalorisee de 2011, 21 211,20 €, 1,056;
+      ligne_revalorisee de 2012, 21 823,20 €, 1,035;
+      ligne_revalorisee de 2013, 22 219,20 €, 1,014;
+      ligne_revalorisee de 2014, 22 528,80 €, 1,001;
+      ligne_revalorisee de 2015, 22 824 €, 1,001
+    ]
+  }
+  assertion (p.date_ouverture_droits = |2015-12-15|)
+  assertion (p.duree_assurance = 164)
+  assertion (p.duree_requise = 167)
+  assertion (p.trimestres_decote = 3)
+  assertion (p.taux = 48,125 %)
+  assertion (p.sam = 23 771,76 €)
+  assertion (p.pension_mensuelle = 936,22 €)
+```

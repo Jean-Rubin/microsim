@@ -1,20 +1,145 @@
-# Hypothèses macroéconomiques de la simulation (macro/hypotheses.hpp, EAD-015).
+# Prix et salaire moyen : valeurs observées, puis hypothèses (macro/hypotheses.hpp, EAD-015).
+# Produit par scripts/series-historiques.py à partir des fichiers lus le 28/12/2026
+# (docs/sources-J5.md, § 1 et 2).
 #
-# Format : <début>;<inflation>;<croissance réelle du salaire moyen>;<source>
-# Taux en cent-millièmes (1 000 = 1 %), applicables à partir de l'année <début>
-# jusqu'au palier suivant ; le dernier palier vaut jusqu'à la fin de la simulation.
-#
-# 2021-2025, observé. Prix : moyennes annuelles de l'indice hors tabac (Insee, série 001763852).
-# Salaire moyen : COR, hypo_Salaires_Prix_PIB_2026.xlsx, feuille SMPT_AP (salaires bruts et revenu
-# mixte / emploi, corrigé de l'activité partielle), rapporté à ces prix.
-# À partir de 2026 : scénario de référence du COR, rapport annuel de juin 2026, même classeur.
-# Productivité de 0,7 % par an à partir de 2040 ; variantes du COR : 0,4 % et 1,0 %.
-annee_base;2020;base du modèle : salaires en euros de 2020 (EAD-015)
-2021;1554;1791;Insee 001763852 (moyennes annuelles) — COR, juin 2026, feuille SMPT_AP
-2022;5345;-954;Insee 001763852 (moyennes annuelles) — COR, juin 2026, feuille SMPT_AP
-2023;4822;-910;Insee 001763852 (moyennes annuelles) — COR, juin 2026, feuille SMPT_AP
-2024;1849;520;Insee 001763852 (moyennes annuelles) — COR, juin 2026, feuille SMPT_AP
-2025;888;441;Insee 001763852 (moyennes annuelles) — COR, juin 2026, feuille SMPT_AP
+# Observé :   observe;<année>;<indice des prix>;<salaire moyen annuel>;<source>
+#   Prix : indice moyen de l'année, en dix-millièmes de point (base 2015 = 1 000 000). Depuis 1990,
+#   hors tabac (Insee, série 001763852, moyenne des douze mois) ; avant, tabac compris (Insee, série
+#   010605954, publiée au centième de point), raccordé sur 1990.
+#   Salaire moyen : (salaires bruts + revenu mixte) / emploi, en centimes, corrigé de l'activité
+#   partielle en 2020 et 2021. COR, hypo_Salaires_Prix_PIB_2026.xlsx, feuille SMPT_AP. Vide avant
+#   1949 : le salaire moyen suit alors les prix.
+# Hypothèse : <début>;<inflation>;<croissance réelle du salaire moyen>;<source>
+#   Taux en cent-millièmes (1 000 = 1 %), applicables à partir de l'année <début> jusqu'au palier
+#   suivant ; le dernier vaut jusqu'à la fin de la simulation. Scénario de référence du COR, rapport
+#   annuel de juin 2026 (productivité de 0,7 % par an à partir de 2040), même classeur. Variantes du
+#   COR : 0,4 % et 1,0 %.
+annee_base;2020;base du modèle : salaires des épisodes au niveau de 2020 (EAD-015)
+observe;1901;410;;Insee 010605954, raccordée en 1990
+observe;1902;410;;Insee 010605954, raccordée en 1990
+observe;1903;410;;Insee 010605954, raccordée en 1990
+observe;1904;410;;Insee 010605954, raccordée en 1990
+observe;1905;410;;Insee 010605954, raccordée en 1990
+observe;1906;410;;Insee 010605954, raccordée en 1990
+observe;1907;410;;Insee 010605954, raccordée en 1990
+observe;1908;410;;Insee 010605954, raccordée en 1990
+observe;1909;410;;Insee 010605954, raccordée en 1990
+observe;1910;410;;Insee 010605954, raccordée en 1990
+observe;1911;513;;Insee 010605954, raccordée en 1990
+observe;1912;513;;Insee 010605954, raccordée en 1990
+observe;1913;513;;Insee 010605954, raccordée en 1990
+observe;1914;513;;Insee 010605954, raccordée en 1990
+observe;1915;513;;Insee 010605954, raccordée en 1990
+observe;1916;615;;Insee 010605954, raccordée en 1990
+observe;1917;718;;Insee 010605954, raccordée en 1990
+observe;1918;923;;Insee 010605954, raccordée en 1990
+observe;1919;1231;;Insee 010605954, raccordée en 1990
+observe;1920;1641;;Insee 010605954, raccordée en 1990
+observe;1921;1436;;Insee 010605954, raccordée en 1990
+observe;1922;1436;;Insee 010605954, raccordée en 1990
+observe;1923;1539;;Insee 010605954, raccordée en 1990
+observe;1924;1744;;Insee 010605954, raccordée en 1990
+observe;1925;1846;;Insee 010605954, raccordée en 1990
+observe;1926;2462;;Insee 010605954, raccordée en 1990
+observe;1927;2564;;Insee 010605954, raccordée en 1990
+observe;1928;2564;;Insee 010605954, raccordée en 1990
+observe;1929;2667;;Insee 010605954, raccordée en 1990
+observe;1930;2769;;Insee 010605954, raccordée en 1990
+observe;1931;2564;;Insee 010605954, raccordée en 1990
+observe;1932;2359;;Insee 010605954, raccordée en 1990
+observe;1933;2257;;Insee 010605954, raccordée en 1990
+observe;1934;2257;;Insee 010605954, raccordée en 1990
+observe;1935;2051;;Insee 010605954, raccordée en 1990
+observe;1936;2154;;Insee 010605954, raccordée en 1990
+observe;1937;2769;;Insee 010605954, raccordée en 1990
+observe;1938;3077;;Insee 010605954, raccordée en 1990
+observe;1939;3282;;Insee 010605954, raccordée en 1990
+observe;1940;3898;;Insee 010605954, raccordée en 1990
+observe;1941;4616;;Insee 010605954, raccordée en 1990
+observe;1942;5539;;Insee 010605954, raccordée en 1990
+observe;1943;6872;;Insee 010605954, raccordée en 1990
+observe;1944;8411;;Insee 010605954, raccordée en 1990
+observe;1945;12411;;Insee 010605954, raccordée en 1990
+observe;1946;18976;;Insee 010605954, raccordée en 1990
+observe;1947;28413;;Insee 010605954, raccordée en 1990
+observe;1948;45030;;Insee 010605954, raccordée en 1990
+observe;1949;50979;41371;Insee 010605954, raccordée en 1990 — COR, SMPT_AP
+observe;1950;56107;46757;Insee 010605954, raccordée en 1990 — COR, SMPT_AP
+observe;1951;65134;57698;Insee 010605954, raccordée en 1990 — COR, SMPT_AP
+observe;1952;72929;67467;Insee 010605954, raccordée en 1990 — COR, SMPT_AP
+observe;1953;71698;69205;Insee 010605954, raccordée en 1990 — COR, SMPT_AP
+observe;1954;72006;73534;Insee 010605954, raccordée en 1990 — COR, SMPT_AP
+observe;1955;72724;78056;Insee 010605954, raccordée en 1990 — COR, SMPT_AP
+observe;1956;75699;84385;Insee 010605954, raccordée en 1990 — COR, SMPT_AP
+observe;1957;78058;93941;Insee 010605954, raccordée en 1990 — COR, SMPT_AP
+observe;1958;89751;108032;Insee 010605954, raccordée en 1990 — COR, SMPT_AP
+observe;1959;95290;115521;Insee 010605954, raccordée en 1990 — COR, SMPT_AP
+observe;1960;98778;126868;Insee 010605954, raccordée en 1990 — COR, SMPT_AP
+observe;1961;102060;136058;Insee 010605954, raccordée en 1990 — COR, SMPT_AP
+observe;1962;106881;154107;Insee 010605954, raccordée en 1990 — COR, SMPT_AP
+observe;1963;112010;169540;Insee 010605954, raccordée en 1990 — COR, SMPT_AP
+observe;1964;115907;182777;Insee 010605954, raccordée en 1990 — COR, SMPT_AP
+observe;1965;118779;194661;Insee 010605954, raccordée en 1990 — COR, SMPT_AP
+observe;1966;121959;208121;Insee 010605954, raccordée en 1990 — COR, SMPT_AP
+observe;1967;125344;223046;Insee 010605954, raccordée en 1990 — COR, SMPT_AP
+observe;1968;130986;245330;Insee 010605954, raccordée en 1990 — COR, SMPT_AP
+observe;1969;139397;270369;Insee 010605954, raccordée en 1990 — COR, SMPT_AP
+observe;1970;146679;299766;Insee 010605954, raccordée en 1990 — COR, SMPT_AP
+observe;1971;154988;331339;Insee 010605954, raccordée en 1990 — COR, SMPT_AP
+observe;1972;164527;369198;Insee 010605954, raccordée en 1990 — COR, SMPT_AP
+observe;1973;179708;413827;Insee 010605954, raccordée en 1990 — COR, SMPT_AP
+observe;1974;204428;478747;Insee 010605954, raccordée en 1990 — COR, SMPT_AP
+observe;1975;228430;550866;Insee 010605954, raccordée en 1990 — COR, SMPT_AP
+observe;1976;250483;623130;Insee 010605954, raccordée en 1990 — COR, SMPT_AP
+observe;1977;273870;694111;Insee 010605954, raccordée en 1990 — COR, SMPT_AP
+observe;1978;298692;783347;Insee 010605954, raccordée en 1990 — COR, SMPT_AP
+observe;1979;330900;873683;Insee 010605954, raccordée en 1990 — COR, SMPT_AP
+observe;1980;375725;996492;Insee 010605954, raccordée en 1990 — COR, SMPT_AP
+observe;1981;426088;1117577;Insee 010605954, raccordée en 1990 — COR, SMPT_AP
+observe;1982;476451;1267638;Insee 010605954, raccordée en 1990 — COR, SMPT_AP
+observe;1983;522301;1386238;Insee 010605954, raccordée en 1990 — COR, SMPT_AP
+observe;1984;560971;1477386;Insee 010605954, raccordée en 1990 — COR, SMPT_AP
+observe;1985;593590;1564172;Insee 010605954, raccordée en 1990 — COR, SMPT_AP
+observe;1986;609386;1642036;Insee 010605954, raccordée en 1990 — COR, SMPT_AP
+observe;1987;628567;1686418;Insee 010605954, raccordée en 1990 — COR, SMPT_AP
+observe;1988;645492;1762523;Insee 010605954, raccordée en 1990 — COR, SMPT_AP
+observe;1989;668776;1856684;Insee 010605954, raccordée en 1990 — COR, SMPT_AP
+observe;1990;691342;1962845;Insee 001763852 — COR, SMPT_AP
+observe;1991;713758;2037991;Insee 001763852 — COR, SMPT_AP
+observe;1992;729817;2109962;Insee 001763852 — COR, SMPT_AP
+observe;1993;743350;2149908;Insee 001763852 — COR, SMPT_AP
+observe;1994;753758;2185776;Insee 001763852 — COR, SMPT_AP
+observe;1995;766333;2241397;Insee 001763852 — COR, SMPT_AP
+observe;1996;780650;2293887;Insee 001763852 — COR, SMPT_AP
+observe;1997;789008;2328010;Insee 001763852 — COR, SMPT_AP
+observe;1998;793767;2373650;Insee 001763852 — COR, SMPT_AP
+observe;1999;797442;2433651;Insee 001763852 — COR, SMPT_AP
+observe;2000;810325;2521186;Insee 001763852 — COR, SMPT_AP
+observe;2001;823042;2603821;Insee 001763852 — COR, SMPT_AP
+observe;2002;837783;2697674;Insee 001763852 — COR, SMPT_AP
+observe;2003;853225;2763780;Insee 001763852 — COR, SMPT_AP
+observe;2004;867342;2859582;Insee 001763852 — COR, SMPT_AP
+observe;2005;882742;2936305;Insee 001763852 — COR, SMPT_AP
+observe;2006;897733;3034383;Insee 001763852 — COR, SMPT_AP
+observe;2007;910925;3110490;Insee 001763852 — COR, SMPT_AP
+observe;2008;936383;3183866;Insee 001763852 — COR, SMPT_AP
+observe;2009;936992;3189252;Insee 001763852 — COR, SMPT_AP
+observe;2010;950617;3265449;Insee 001763852 — COR, SMPT_AP
+observe;2011;970133;3314871;Insee 001763852 — COR, SMPT_AP
+observe;2012;988242;3359378;Insee 001763852 — COR, SMPT_AP
+observe;2013;995592;3385393;Insee 001763852 — COR, SMPT_AP
+observe;2014;999675;3407060;Insee 001763852 — COR, SMPT_AP
+observe;2015;1000000;3440500;Insee 001763852 — COR, SMPT_AP
+observe;2016;1001867;3478108;Insee 001763852 — COR, SMPT_AP
+observe;2017;1011850;3544779;Insee 001763852 — COR, SMPT_AP
+observe;2018;1028175;3593834;Insee 001763852 — COR, SMPT_AP
+observe;2019;1037683;3660523;Insee 001763852 — COR, SMPT_AP
+observe;2020;1039833;3623110;Insee 001763852 — COR, SMPT_AP
+observe;2021;1055992;3745329;Insee 001763852 — COR, SMPT_AP
+observe;2022;1112433;3907856;Insee 001763852 — COR, SMPT_AP
+observe;2023;1166075;4059033;Insee 001763852 — COR, SMPT_AP
+observe;2024;1187633;4155587;Insee 001763852 — COR, SMPT_AP
+observe;2025;1198183;4211009;Insee 001763852 — COR, SMPT_AP
 2026;1870;-200;COR, juin 2026, feuilles Prix et SMPT_AP
 2027;1610;480;COR, juin 2026, feuilles Prix et SMPT_AP
 2028;1750;530;COR, juin 2026, feuilles Prix et SMPT_AP

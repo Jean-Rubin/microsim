@@ -56,7 +56,7 @@ const BaremesRg& publies() {
         REQUIRE(v.annee == 2026y);
         v.annee = 2027y;
         r->annuel.push_back(v);
-        r->revalorisation_pensions.push_back({2027y, Coefficient{1'000}});
+        r->revalorisation_pensions.push_back({ymd(2027, 1, 1), Taux{100'000}});
         return *std::move(r);
     }();
     return b;
@@ -128,8 +128,8 @@ struct Veuve {
 
 /// Droit après l'année 2026 : montants du 1er janvier 2027.
 template <class B>
-DossierReversion droit_en_2026(const Veuve& v) {
-    const B backend{publies()};
+DossierReversion droit_en_2026(const Veuve& v, const BaremesRg& baremes = publies()) {
+    const B backend{baremes};
     const ContexteRg ctx{LegislationBackendRef{backend}, &indices(), test_parts_fp()};
     Population pop{2026y};
     const PersonId mari = add_person(pop, add_household(pop), ymd(1955, 3, 10), v.deces, Sex::Male);
@@ -392,6 +392,22 @@ TEMPLATE_TEST_CASE("ressources de la réversion : retraitée qui travaille, seco
         Veuve interrompue = v;
         interrompue.fraction->fin = ymd(2026, 4, 1);
         CHECK(servie(interrompue) == Cents{43'200});
+    }
+}
+
+TEMPLATE_TEST_CASE("réversion du régime général : revalorisation en cours d'année, pension du défunt",
+                   "[fast][legislation][reversion]", CatalaBackend, NativeBackend) {
+    // + 4 % au 1er juillet 2026 et + 1 % au 1er janvier 2027. La pension du défunt, prise en 2020,
+    // est au niveau du 1er janvier 2026 : 800 € × 1,04 × 1,01 = 840,32 €, que le décès, donc l'effet
+    // de la réversion, précède ou suive le 1er juillet.
+    BaremesRg b = publies();
+    b.revalorisation_pensions.pop_back();
+    b.revalorisation_pensions.push_back({ymd(2026, 7, 1), Taux{104'000}});
+    b.revalorisation_pensions.push_back({ymd(2027, 1, 1), Taux{101'000}});
+    for (const Date deces : {kDeces, ymd(2026, 10, 20)}) {
+        const DossierReversion d = droit_en_2026<TestType>({.deces = deces, .base_du_defunt = 80'000}, b);
+        CHECK(d.base == Cents{84'032});
+        CHECK(d.base_taux_plein == Cents{84'032});
     }
 }
 

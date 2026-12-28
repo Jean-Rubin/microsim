@@ -1,22 +1,112 @@
-# Plafond annuel de la sécurité sociale (PASS) et SMIC horaire en vigueur au 1er janvier,
-# par année civile. Montants en centimes.
-# PASS annuel = 12 × plafond mensuel (D. 242-17 CSS) ; utilisé pour écrêter le salaire
-# porté au compte (R. 351-29 CSS).
-# SMIC horaire au 1er janvier : R. 351-9 CSS (150 heures par trimestre depuis 2014).
-# Valeurs SMIC : série INSEE du SMIC horaire brut, avec la date de publication au JO
+# Plafond annuel de la sécurité sociale (PASS), SMIC horaire en vigueur au 1er janvier et salaire
+# validant un trimestre, par année civile. Montants en centimes d'euro.
+# Avant 2014, produit par scripts/series-historiques.py ; barèmes lus le 28/12/2026
+# (docs/sources-J5.md, § 1 et 2). 1 € = 6,55957 F ; 1 F = 100 anciens francs.
+# PASS annuel : moyenne des plafonds en vigueur chaque mois (D. 242-17 CSS) ; utilisé pour écrêter
+# le salaire porté au compte (R. 351-29 CSS). 1930 : plafond du 1er juillet.
+# SMIC horaire au 1er janvier : SMIG avant 1970 (métropole, zone sans abattement) ; vide avant 1951.
+# Source d'avant 2014 : barèmes de l'IPP (Institut des politiques publiques), licence ouverte Etalab,
+# https://gitlab.com/ipp/partage-public-ipp/baremes-ipp/baremes-ipp-yaml (28/10/2026).
+# Salaire validant un trimestre, R. 351-9 CSS : montant trimestriel de l'AVTS de 1949 à 1971,
+# 200 heures de SMIC de 1972 à 2013. Vide depuis 2014 : 150 heures de SMIC.
+# Valeurs SMIC depuis 2014 : série INSEE du SMIC horaire brut, avec la date de publication au JO
 # du décret de revalorisation ; numéro du décret non relevé avant 2026 (voir plan-J1.md).
 # Une année absente est une erreur MissingBareme : aucune valeur n'est extrapolée.
-# Colonnes : annee;plafond_annuel_cents;smic_horaire_cents;source_plafond;source_smic
-2014;3754800;953;arrêté du 7/11/2013, JO du 19/11/2013, JORFTEXT000028214098;SMIC horaire 9,53 € (JO du 19/12/2013)
-2015;3804000;961;arrêté du 26/11/2014, JORFTEXT000029862934;SMIC horaire 9,61 € (JO du 22/12/2014)
-2016;3861600;967;arrêté du 17/12/2015, JORFTEXT000031680291;SMIC horaire 9,67 € (JO du 18/12/2015)
-2017;3922800;976;arrêté du 5/12/2016, JORFTEXT000033578230;SMIC horaire 9,76 € (JO du 23/12/2016)
-2018;3973200;988;arrêté du 5/12/2017, JORFTEXT000036171732;SMIC horaire 9,88 € (JO du 21/12/2017)
-2019;4052400;1003;arrêté du 11/12/2018, JORFTEXT000037814803;SMIC horaire 10,03 € (JO du 20/12/2018)
-2020;4113600;1015;arrêté du 2/12/2019, JORFTEXT000039440180;SMIC horaire 10,15 € (JO du 19/12/2019)
-2021;4113600;1025;arrêté du 22/12/2020, JORFTEXT000042748904;SMIC horaire 10,25 € (JO du 17/12/2020)
-2022;4113600;1057;arrêté du 15/12/2021, JORFTEXT000044514684;SMIC horaire 10,57 € (JO du 22/12/2021)
-2023;4399200;1127;arrêté du 9/12/2022, JORFTEXT000046745084;SMIC horaire 11,27 € (JO du 23/12/2022)
-2024;4636800;1165;arrêté du 19/12/2023, JO du 29/12/2023, JORFTEXT000048708693;SMIC horaire 11,65 € (JO du 21/12/2023)
-2025;4710000;1188;arrêté du 19/12/2024, JORFTEXT000050854392;SMIC horaire 11,88 € (JO du 24/10/2024, en vigueur au 01/11/2024)
-2026;4806000;1202;arrêté du 22/12/2025, JO du 23/12/2025, circulaire CNAV n° 2026-01 du 05/01/2026;SMIC horaire 12,02 € (décret n° 2025-1228 du 17/12/2025, JO du 18/12/2025, circulaire CNAV n° 2025-33)
+# Colonnes : annee;plafond_annuel_cents;smic_horaire_cents;salaire_trimestre_cents;source_plafond;source_smic
+1930;1646;;5;CNAV, barème « Salaire plafond soumis à cotisations »;aucun montant avant 1936 (60 cotisations) : celui de 1936
+1931;1646;;5;CNAV, barème « Salaire plafond soumis à cotisations »;aucun montant avant 1936 (60 cotisations) : celui de 1936
+1932;1646;;5;CNAV, barème « Salaire plafond soumis à cotisations »;aucun montant avant 1936 (60 cotisations) : celui de 1936
+1933;1646;;5;CNAV, barème « Salaire plafond soumis à cotisations »;aucun montant avant 1936 (60 cotisations) : celui de 1936
+1934;1646;;5;CNAV, barème « Salaire plafond soumis à cotisations »;aucun montant avant 1936 (60 cotisations) : celui de 1936
+1935;1646;;5;CNAV, barème « Salaire plafond soumis à cotisations »;aucun montant avant 1936 (60 cotisations) : celui de 1936
+1936;1829;;5;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre »
+1937;2287;;5;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre »
+1938;2515;;5;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre »
+1939;2744;;5;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre »
+1940;2744;;5;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre »
+1941;4116;;5;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre »
+1942;6403;;5;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre »
+1943;6403;;5;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre »
+1944;7927;;5;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre »
+1945;16007;;5;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre »
+1946;19437;;33;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre »
+1947;24925;;274;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre »
+1948;34149;;274;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre »
+1949;39332;;1296;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre »
+1950;40247;;1715;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre »
+1951;52595;12;1982;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre » — SMIC : IPP
+1952;67687;15;2279;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre » — SMIC : IPP
+1953;69517;15;2279;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre » — SMIC : IPP
+1954;69517;15;2508;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre » — SMIC : IPP
+1955;72261;19;2508;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre » — SMIC : IPP
+1956;80493;19;2759;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre » — SMIC : IPP
+1957;80493;19;2759;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre » — SMIC : IPP
+1958;91469;21;2759;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre » — SMIC : IPP
+1959;100616;23;2759;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre » — SMIC : IPP
+1960;104275;24;2759;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre » — SMIC : IPP
+1961;123484;25;2759;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre » — SMIC : IPP
+1962;146351;26;2759;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre » — SMIC : IPP
+1963;159157;28;3049;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre » — SMIC : IPP
+1964;173792;29;3430;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre » — SMIC : IPP
+1965;186598;29;3811;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre » — SMIC : IPP
+1966;197574;31;4383;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre » — SMIC : IPP
+1967;208550;32;4955;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre » — SMIC : IPP
+1968;219527;34;5526;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre » — SMIC : IPP
+1969;248797;47;5907;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre » — SMIC : IPP
+1970;274408;50;6289;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre » — SMIC : IPP
+1971;301849;55;6670;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre » — SMIC : IPP
+1972;334778;60;12013;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre » — SMIC : IPP
+1973;373195;69;13873;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre » — SMIC : IPP
+1974;424418;83;16556;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre » — SMIC : IPP
+1975;503082;103;20581;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre » — SMIC : IPP
+1976;578087;120;24056;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre » — SMIC : IPP
+1977;660409;136;27258;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre » — SMIC : IPP
+1978;731755;153;30673;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre » — SMIC : IPP
+1979;817737;172;34484;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre » — SMIC : IPP
+1980;916523;197;39423;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre » — SMIC : IPP
+1981;1048239;225;45094;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre » — SMIC : IPP
+1982;1250387;277;55339;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre » — SMIC : IPP
+1983;1397653;309;61864;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre » — SMIC : IPP
+1984;1518392;347;69456;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre » — SMIC : IPP
+1985;1627241;371;74273;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre » — SMIC : IPP
+1986;1710478;397;79395;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre » — SMIC : IPP
+1987;1780909;410;82079;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre » — SMIC : IPP
+1988;1834876;424;84884;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre » — SMIC : IPP
+1989;1909881;438;87689;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre » — SMIC : IPP
+1990;1997692;456;91195;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre » — SMIC : IPP
+1991;2100138;487;97384;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre » — SMIC : IPP
+1992;2197095;498;99580;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre » — SMIC : IPP
+1993;2283991;519;103848;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre » — SMIC : IPP
+1994;2334299;531;106196;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre » — SMIC : IPP
+1995;2377290;542;108422;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre » — SMIC : IPP
+1996;2457783;564;112751;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre » — SMIC : IPP
+1997;2509921;578;115587;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre » — SMIC : IPP
+1998;2577608;601;120221;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre » — SMIC : IPP
+1999;2647125;613;122630;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre » — SMIC : IPP
+2000;2689201;621;124154;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre » — SMIC : IPP
+2001;2734935;641;128118;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre » — SMIC : IPP
+2002;2822400;667;133400;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre » — SMIC : IPP
+2003;2918400;683;136600;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre » — SMIC : IPP
+2004;2971200;719;143800;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre » — SMIC : IPP
+2005;3019200;761;152200;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre » — SMIC : IPP
+2006;3106800;803;160600;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre » — SMIC : IPP
+2007;3218400;827;165400;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre » — SMIC : IPP
+2008;3327600;844;168800;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre » — SMIC : IPP
+2009;3430800;871;174200;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre » — SMIC : IPP
+2010;3462000;886;177200;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre » — SMIC : IPP
+2011;3535200;900;180000;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre » — SMIC : IPP
+2012;3637200;922;184400;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre » — SMIC : IPP
+2013;3703200;943;188600;CNAV, barème « Salaire plafond soumis à cotisations »;CNAV, barème « Salaire validant un trimestre » — SMIC : IPP
+2014;3754800;953;;arrêté du 7/11/2013, JO du 19/11/2013, JORFTEXT000028214098;SMIC horaire 9,53 € (JO du 19/12/2013)
+2015;3804000;961;;arrêté du 26/11/2014, JORFTEXT000029862934;SMIC horaire 9,61 € (JO du 22/12/2014)
+2016;3861600;967;;arrêté du 17/12/2015, JORFTEXT000031680291;SMIC horaire 9,67 € (JO du 18/12/2015)
+2017;3922800;976;;arrêté du 5/12/2016, JORFTEXT000033578230;SMIC horaire 9,76 € (JO du 23/12/2016)
+2018;3973200;988;;arrêté du 5/12/2017, JORFTEXT000036171732;SMIC horaire 9,88 € (JO du 21/12/2017)
+2019;4052400;1003;;arrêté du 11/12/2018, JORFTEXT000037814803;SMIC horaire 10,03 € (JO du 20/12/2018)
+2020;4113600;1015;;arrêté du 2/12/2019, JORFTEXT000039440180;SMIC horaire 10,15 € (JO du 19/12/2019)
+2021;4113600;1025;;arrêté du 22/12/2020, JORFTEXT000042748904;SMIC horaire 10,25 € (JO du 17/12/2020)
+2022;4113600;1057;;arrêté du 15/12/2021, JORFTEXT000044514684;SMIC horaire 10,57 € (JO du 22/12/2021)
+2023;4399200;1127;;arrêté du 9/12/2022, JORFTEXT000046745084;SMIC horaire 11,27 € (JO du 23/12/2022)
+2024;4636800;1165;;arrêté du 19/12/2023, JO du 29/12/2023, JORFTEXT000048708693;SMIC horaire 11,65 € (JO du 21/12/2023)
+2025;4710000;1188;;arrêté du 19/12/2024, JORFTEXT000050854392;SMIC horaire 11,88 € (JO du 24/10/2024, en vigueur au 01/11/2024)
+2026;4806000;1202;;arrêté du 22/12/2025, JO du 23/12/2025, circulaire CNAV n° 2026-01 du 05/01/2026;SMIC horaire 12,02 € (décret n° 2025-1228 du 17/12/2025, JO du 18/12/2025, circulaire CNAV n° 2025-33)

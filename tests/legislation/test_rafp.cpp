@@ -304,10 +304,10 @@ TEST_CASE("RAFP : projection des valeurs du point", "[fast][legislation][fonctio
     const auto b = baremes_depuis_hypotheses(publies(), indices, Year{2000}, Year{2070});
     REQUIRE(b.has_value());
     const auto valeurs = [&](int y) { return valeurs_rafp_en_vigueur(b->rafp.valeurs, date(y, 1, 1)).value(); };
-    // Valeurs de 2026 en euros de 2020 (docs/sources-J4.md, § 7), constantes avant l'année de base.
-    CHECK(valeurs(2005) == ValeursRafpDatees{date(2005, 1, 1), ValeurPointRafp{126'670}, ValeurPointRafp{4'922}});
-    CHECK(valeurs(2020) == ValeursRafpDatees{date(2020, 1, 1), ValeurPointRafp{126'670}, ValeurPointRafp{4'922}});
-    // En 2026, les valeurs publiées.
+    // De 2005, première année du régime, à 2026 : les valeurs publiées (docs/sources-J4.md, § 7).
+    CHECK(valeurs(2005) == ValeursRafpDatees{date(2005, 1, 1), ValeurPointRafp{100'000}, ValeurPointRafp{4'000}});
+    CHECK(valeurs(2023) == ValeursRafpDatees{date(2023, 1, 1), ValeurPointRafp{134'660}, ValeurPointRafp{5'036}});
+    CHECK_FALSE(valeurs_rafp_en_vigueur(b->rafp.valeurs, date(2004, 12, 31)).has_value());
     CHECK(valeurs(2026) == ValeursRafpDatees{date(2026, 1, 1), ValeurPointRafp{145'960}, ValeurPointRafp{5'671}});
     CHECK(valeurs_rafp_en_vigueur(b->rafp.valeurs, date(2026, 12, 31))->effet == date(2026, 1, 1));
     // Ensuite, les prix de l'année précédente ; rendement constant de 3,89 %.

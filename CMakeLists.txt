@@ -83,6 +83,7 @@ target_link_libraries(microsim_core
 add_library(microsim_legislation STATIC
   src/legislation/catala_glue.cpp
   src/legislation/essai_c.cpp
+  src/legislation/baremes_projection.cpp
   src/legislation/baremes_rg.cpp
   src/legislation/baremes_fp.cpp
   src/legislation/baremes_transitions.cpp

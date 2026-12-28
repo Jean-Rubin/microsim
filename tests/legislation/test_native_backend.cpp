@@ -454,7 +454,18 @@ TEST_CASE("backend natif : revalorisation des pensions = Catala", "[fast][legisl
         BaremesRg b;
         const Coefficient coefficient{*rc::gen::weightedOneOf<std::int32_t>(
             {{6, rc::gen::inRange<std::int32_t>(850, 1'151)}, {1, rc::gen::inRange<std::int32_t>(-1, 2)}})};
-        b.revalorisation_pensions = {RevalorisationPensionsRg{2030y, coefficient}};
+        // Une fois sur deux, des revalorisations en cours d'année, au millième ou plus fines ; celle
+        // d'avril 2028 est hors de la période.
+        if (*rc::gen::inRange(0, 2) == 0) {
+            b.revalorisation_pensions = {{date(2028, 4, 1), Taux{150'000}}, {date(2029, 1, 1), Taux{120'000}}};
+            for (const unsigned mois : {4U, 7U, 10U}) {
+                if (*rc::gen::inRange(0, 2) == 0) {
+                    b.revalorisation_pensions.push_back(
+                        {date(2029, mois, 1), Taux{*rc::gen::inRange<std::int32_t>(98'000, 107'000)}});
+                }
+            }
+        }
+        b.revalorisation_pensions.push_back({date(2030, 1, 1), Taux{100 * coefficient.value()}});
         ReformeRg r;
         r.sous_indexation = parfois<Taux>(rc::gen::inRange<std::int32_t>(-5'000, 150'001));
         std::vector<PersonId> person;

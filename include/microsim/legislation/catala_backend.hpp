@@ -114,10 +114,10 @@ public:
     /// (R. 351-29, I, C, 2°), reçoivent un coefficient sans objet.
     [[nodiscard]] BatchResult liquidation_rg(const LiquidationRgIn& in, const LiquidationRgOut& out) const;
 
-    /// Revalorisation au 1er janvier de `annee`, avec le coefficient de cette année
-    /// (BaremesRg::revalorisation_pensions). Année absente : toutes les lignes
-    /// échouent avec MissingBareme.
     [[nodiscard]] BatchResult reversion_rg(const ReversionRgIn& in, const ReversionRgOut& out) const;
+    /// Revalorisation au 1er janvier de `annee`, avec le produit des revalorisations qui suivent le
+    /// 1er janvier précédent et la date d'effet (BaremesRg::revalorisation). Année absente de la
+    /// série : toutes les lignes échouent avec MissingBareme.
     [[nodiscard]] BatchResult service_rg(Year annee, const ServiceRgIn& in, const ServiceRgOut& out) const;
 
     [[nodiscard]] const BaremesRg& baremes() const noexcept { return baremes_; }

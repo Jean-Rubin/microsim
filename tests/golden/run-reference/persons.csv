@@ -12,7 +12,7 @@ id;sex;diploma;birth_date;death_date;household_id;planned_retirement;planned_eff
 10;male;secondary;1983-09-13;;61;;;2033-11-17;;;;;
 11;male;none;1980-04-20;;62;;;;;avant_18_ans;;;
 12;male;higher;1983-01-03;;63;;;2032-04-14;;;;;
-13;female;secondary;1939-05-04;2028-05-05;2;;;;territorial_hospitalier;;;2003-12-01;
+13;female;secondary;1939-05-04;2028-05-05;2;;;;territorial_hospitalier;avant_20_ans;;2003-12-01;
 14;female;higher;1965-09-03;;64;;;;territorial_hospitalier;;;2032-10-01;
 15;female;secondary;1943-06-10;;3;;;;territorial_hospitalier;;;2006-02-01;
 16;male;none;1938-07-03;2028-08-10;65;;;;;avant_18_ans;;2004-06-01;

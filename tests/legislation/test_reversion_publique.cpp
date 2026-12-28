@@ -867,6 +867,26 @@ TEST_CASE("réversion publique simulée : niveau des montants quand les prix mon
                   part(moitie(pension_de(pop, mari3)), 1'030'225, 1'000'000)));
 }
 
+TEST_CASE("réversion publique simulée : décès après la revalorisation de juillet 2022",
+          "[fast][legislation][fonction_publique][reversion]") {
+    // Barèmes publiés. La réversion part de la pension au niveau du 1er janvier 2022 : elle reçoit
+    // au 1er janvier 2023 la hausse du 1er juillet 2022 aussi, bien qu'elle ait pris effet en
+    // novembre. 1,04 × 1,008 = 1,04832, puis 1,053, 1,022 et 1,009.
+    const TestLegislation cor{{}, cor_hypotheses()};
+    ContexteRg ctx = cor.context();
+    ctx.parts_fp.sre = Taux{100'000};
+    Population pop{2026y};
+    const PersonId mari = agent(pop, {.deces = ymd(2022, 10, 10), .salaire = k48000});
+    const PersonId veuve = conjoint(pop, ymd(1970, 3, 20));
+    veuvage(pop, veuve, mari, ymd(2003, 6, 1));
+    pop = rejouer(std::move(pop), ctx);
+    const Reversion r = reversion(pop, veuve, mari);
+    CHECK(r.effet == ymd(2022, 11, 1));
+    CHECK(r.a_l_effet == moitie(pension_de(pop, mari)));
+    const double attendu = static_cast<double>(r.a_l_effet.value()) * 1.04832 * 1.053 * 1.022 * 1.009;
+    CHECK(proches(r.mensuel, Cents{std::llround(attendu)}, 2));  // quatre arrondis au centime
+}
+
 TEST_CASE("réversion publique simulée : RAFP, rente ou capital",
           "[fast][legislation][fonction_publique][reversion][rafp]") {
     // 200 000 € de salaire : plus de 2 000 points par an depuis 2005. La moitié dépasse 5 125

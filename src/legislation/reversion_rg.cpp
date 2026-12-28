@@ -852,6 +852,16 @@ private:
         depuis_[k] = x;
     }
 
+    /// Date d'effet de la pension dont dérivent les montants du dossier.
+    [[nodiscard]] Date niveau_du_defunt(const DossierReversion& d) const noexcept {
+        if (d.nature == PensionKind::ReversionNouvelle) {
+            const PensionNouvelle* nouvelle = propres_.nouvelle(d.defunt);
+            return nouvelle != nullptr ? nouvelle->effet : *f_.death[d.defunt];
+        }
+        const PensionPropreRg* propre = propres_.de(d.defunt);
+        return propre != nullptr ? propre->effet : d.date_effet.value_or(*f_.death[d.defunt]);
+    }
+
     /// Montants du défunt et montant réduit, au 1er janvier t+1.
     [[nodiscard]] bool revaloriser() {
         LotServiceRg srv;
@@ -860,13 +870,13 @@ private:
             const DossierReversion& d = d_[k];
             if (d.etat != EtatDroitReversion::Eteinte && vivant_le(f_.death[d.beneficiaire], fin_)) {
                 rang.push_back(k);
-                // Toute date antérieure à la revalorisation convient (Rg_service). Seule une nouvelle
-                // pension liquidée après un décès de décembre prend effet ce jour-là : elle n'est pas
-                // revalorisée.
-                const PensionNouvelle* nouvelle =
-                    d.nature == PensionKind::ReversionNouvelle ? propres_.nouvelle(d.defunt) : nullptr;
+                // Date dont les montants portent le niveau, pour n'y ajouter que les revalorisations
+                // qui l'ont suivie : l'effet de la pension du défunt (au niveau du 1er janvier, si
+                // elle est plus ancienne), ou celui de la réversion, à laquelle sa pension a été
+                // liquidée. Une nouvelle pension liquidée après un décès de décembre prend effet au
+                // 1er janvier : elle n'est pas revalorisée.
                 srv.ajouter(d.beneficiaire, MontantsPensionRg{d.montant_reduit, d.base, d.surcote, d.base_taux_plein},
-                            nouvelle != nullptr ? nouvelle->effet : *f_.death[d.defunt]);
+                            niveau_du_defunt(d));
             }
         }
         if (!noter(srv.executer(ctx_, t_ + std::chrono::years{1}))) {

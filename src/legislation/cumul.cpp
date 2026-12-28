@@ -91,7 +91,8 @@ void LotCumul::commencer(const ContexteRg& ctx, Year annee) {
 }
 
 Coefficient LotCumul::revalorisation(Year annee_salaire) {
-    // Même coefficient que les salaires portés au compte (baremes_depuis_hypotheses).
+    // Rapport des prix, au millième : proche des coefficients publiés des salaires portés au compte,
+    // sans leur être égal (EAD-015).
     const std::chrono::years un{1};
     if (annee_salaire >= annee_) {
         return Coefficient{1000};

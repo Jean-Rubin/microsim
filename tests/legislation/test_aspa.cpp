@@ -321,16 +321,19 @@ TEST_CASE("ASPA : barème publié et projeté", "[fast][legislation]") {
     CHECK(publie(date(2022, 7, 1))->seul == Cents{1'144'149});  // hausse en cours d'année
     CHECK_FALSE(publie(date(2013, 3, 31)).has_value());
 
-    // Hypothèses du COR : valeurs de 2020, puis les prix de l'année précédente.
+    // Barèmes de simulation : série publiée à ses dates, première valeur ramenée aux prix de l'année
+    // précédente avant 2013, prix de l'année précédente après 2026.
     const macro::IndicesMacro indices{cor_hypotheses(), Year{2009}, Year{2040}};
     const auto b = baremes_depuis_hypotheses(baremes(), indices, Year{2010}, Year{2040});
     REQUIRE(b.has_value());
     const auto projete = [&](int annee) { return aspa_en_vigueur(b->aspa, date(annee, 7, 1)); };
-    for (const int annee : {2010, 2020, 2021}) {  // l'indice de 2020 vaut 1
+    for (const int annee : {2013, 2020, 2021, 2022, 2026}) {
         INFO("année " << annee);
-        CHECK(projete(annee) == AspaDatee{date(annee, 1, 1), Cents{1'083'840}, Cents{1'682'664}});
+        CHECK(projete(annee) == publie(date(annee, 7, 1)));
     }
-    CHECK(projete(2026)->seul == Cents{1'248'892});
-    CHECK(projete(2040)->couple == Cents{std::llround(1'682'664 * indices.prix(Year{2039}))});
+    // 2010 : 9 447,21 € en avril 2013 × 93.6992 / 98.8242 (prix de 2009 et de 2012).
+    CHECK(projete(2010) == AspaDatee{date(2010, 1, 1), Cents{895'728}, Cents{1'390'668}});
+    // 2040 : 19 442,21 × 1,0187 × 1,0161 × 1,0175^12.
+    CHECK(projete(2040)->couple == Cents{2'478'229});
     CHECK_FALSE(projete(2009).has_value());
 }

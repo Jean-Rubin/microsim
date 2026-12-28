@@ -225,8 +225,8 @@ TEST_CASE("Régime général : acquisition sans barème pour l'année", "[fast][
     LotAcquisition lot;
     lot.add(Cents{2'000'000}, Jours{0});
     lot.add(Cents{1'000'000}, Jours{0});
-    // Série PASS/SMIC limitée à 2014-2026 : 2013 n'est pas extrapolée.
-    const BatchResult r = lot.run(backend, Year{2013});
+    // Série du PASS limitée à 1930-2026 : 2027 n'est pas extrapolée ici.
+    const BatchResult r = lot.run(backend, Year{2027});
     REQUIRE_FALSE(r.has_value());
     CHECK(r.error() == std::vector<LegislationFailure>{{lot.person[0], LegislationError::MissingBareme},
                                                        {lot.person[1], LegislationError::MissingBareme}});
@@ -241,6 +241,41 @@ TEST_CASE("Régime général : levier de réforme sur l'acquisition", "[fast][le
     lot.add(Cents{240'399}, Jours{0});
     REQUIRE(lot.run(backend, Year{2026}).has_value());
     CHECK(lot.cotises == std::vector<Trimestres>{Trimestres{1}, Trimestres{0}});
+}
+
+TEMPLATE_TEST_CASE("Régime général : salaire annuel moyen d'une carrière de 1975 à 2015", "[fast][legislation]",
+                   CatalaBackend, NativeBackend) {
+    // Cas 25 de test_rg_liquidation.catala_fr, avec les barèmes publiés, de l'acquisition à la
+    // liquidation. Jusqu'en 1989, le salaire dépasse de 5 000 € le plafond de l'année ; ensuite,
+    // il en vaut 60 %. Les 25 meilleures années sont 1975 à 1989 et 2006 à 2015.
+    const std::vector<Cents> salaires{
+        Cents{1003082}, Cents{1078087}, Cents{1160409}, Cents{1231755}, Cents{1317737}, Cents{1416523},
+        Cents{1548239}, Cents{1750387}, Cents{1897653}, Cents{2018392}, Cents{2127241}, Cents{2210478},
+        Cents{2280909}, Cents{2334876}, Cents{2409881}, Cents{1198615}, Cents{1260083}, Cents{1318257},
+        Cents{1370395}, Cents{1400579}, Cents{1426374}, Cents{1474670}, Cents{1505953}, Cents{1546565},
+        Cents{1588275}, Cents{1613521}, Cents{1640961}, Cents{1693440}, Cents{1751040}, Cents{1782720},
+        Cents{1811520}, Cents{1864080}, Cents{1931040}, Cents{1996560}, Cents{2058480}, Cents{2077200},
+        Cents{2121120}, Cents{2182320}, Cents{2221920}, Cents{2252880}, Cents{2282400}};
+    const CatalaBackend acquisition{baremes()};  // sans double natif
+    const TestType backend{baremes()};
+    LotLiquidation lot;
+    std::vector<Tranche> carriere;
+    for (std::size_t k = 0; k < salaires.size(); ++k) {
+        const int y = 1975 + static_cast<int>(k);
+        LotAcquisition acquis;
+        acquis.add(salaires[k], Jours{0});
+        REQUIRE(acquis.run(acquisition, Year{y}).has_value());
+        CHECK(acquis.cotises[0] == Trimestres{4});
+        CHECK(acquis.porte[0] == (y < 1990 ? salaires[k] - Cents{500'000} : salaires[k]));
+        carriere.push_back({y, y, acquis.porte[0], acquis.cotises[0].value()});
+    }
+    const std::size_t p = lot.add(date(1953, 12, 15), date(2016, 1, 1), carriere);
+    REQUIRE(lot.run(backend).has_value());
+    CHECK(lot.sam[p] == Cents{2'377'176});
+    CHECK(lot.duree[p] == Trimestres{164});
+    CHECK(lot.decote[p] == Trimestres{3});
+    CHECK(lot.taux[p] == Taux{48'125});
+    CHECK(lot.pension[p] == Cents{93'622});
 }
 
 TEMPLATE_TEST_CASE("Régime général : liquidation, cas types en un seul lot", "[fast][legislation]",
@@ -399,8 +434,8 @@ TEMPLATE_TEST_CASE("Régime général : maximum de la pension (cas 14)", "[fast]
     // test_rg_liquidation.catala_fr. Plafond publié de 2017, coefficients égaux à 1.
     BaremesRg b = baremes();
     REQUIRE(b.valeurs(Year{2017})->plafond_annuel == Cents{3'922'800});
-    b.coefficients.push_back(TableCoefficientsRg{date(2017, 1, 1), date(2017, 12, 31), Year{1971},
-                                                 std::vector<Coefficient>(46, Coefficient{1000})});
+    b.coefficients = {TableCoefficientsRg{date(2017, 1, 1), date(2017, 12, 31), Year{1971},
+                                          std::vector<Coefficient>(46, Coefficient{1000})}};
     const auto liquide = [&](Cents salaire, const ReformeRg& r = {}) {
         const TestType backend{b, r};
         LotLiquidation lot;
@@ -976,7 +1011,8 @@ TEST_CASE("Barèmes RG : chargement et erreurs", "[fast][legislation]") {
         REQUIRE(v != nullptr);
         CHECK(v->plafond_annuel == Cents{4'806'000});
         CHECK(v->smic_horaire_1er_janvier == Cents{1'202});
-        CHECK(baremes().valeurs(Year{2013}) == nullptr);
+        CHECK(baremes().valeurs(Year{1929}) == nullptr);
+        CHECK(baremes().valeurs(Year{2027}) == nullptr);
         const TableCoefficientsRg* t = baremes().table(date(2026, 11, 1));
         REQUIRE(t != nullptr);
         CHECK(coefficient(*t, Year{1930}) == Coefficient{2'592'229});
@@ -989,7 +1025,7 @@ TEST_CASE("Barèmes RG : chargement et erreurs", "[fast][legislation]") {
         std::filesystem::create_directories(dir);
         {
             std::ofstream f(dir / "pass_smic.csv");
-            f << "# commentaire\n2025;4710000;1188;arrêté;décret\n2026;4806000;1202;arrêté;\n";
+            f << "# commentaire\n2025;4710000;1188;;arrêté;décret\n2026;4806000;1202;;arrêté;\n";
         }
         const auto r = charger_baremes_rg(dir);
         std::filesystem::remove_all(dir);
@@ -1002,7 +1038,8 @@ TEST_CASE("Barèmes RG : chargement et erreurs", "[fast][legislation]") {
         const auto dir = std::filesystem::temp_directory_path() / "microsim_test_baremes_reversion";
         std::filesystem::remove_all(dir);
         std::filesystem::create_directories(dir);
-        for (const char* f : {"pass_smic.csv", "coefficients_salaires.csv", "reversion_plafond_majoration.csv"}) {
+        for (const char* f : {"pass_smic.csv", "coefficients_salaires.csv", "revalorisations.csv",
+                              "reversion_plafond_majoration.csv"}) {
             std::filesystem::copy_file(publies / f, dir / f);
         }
         const auto ligne_en_erreur = [&](const char* texte) {
@@ -1042,7 +1079,7 @@ TEMPLATE_TEST_CASE("Régime général : salaires de l'année de la date d'effet 
 TEST_CASE("Régime général : revalorisation au 1er janvier (cas types de Rg_service)", "[fast][legislation]") {
     // Coefficient de test 1,009 pour le 1er janvier 2027 (test_rg_service.catala_fr).
     BaremesRg b = baremes();
-    b.revalorisation_pensions = {RevalorisationPensionsRg{Year{2027}, Coefficient{1009}}};
+    b.revalorisation_pensions = {{date(2027, 1, 1), Taux{100'900}}};
     const CatalaBackend backend{b};
 
     std::vector<PersonId> person{PersonId{1}, PersonId{2}, PersonId{3}, PersonId{4}};
@@ -1103,9 +1140,9 @@ TEST_CASE("Barèmes construits à partir des hypothèses macro (EAD-015)", "[fas
     CHECK(coefficient(*b->table(date(2021, 1, 1)), Year{2018}) == Coefficient{1000});
     // Revalorisation des pensions : 1er janvier 2022 → inflation 2021 = 2 % ;
     // 1er janvier 2024 → inflation 2023 = 1 % ; 1er janvier 2021 → 1,000.
-    CHECK(b->revalorisation(Year{2021}) == Coefficient{1000});
-    CHECK(b->revalorisation(Year{2022}) == Coefficient{1020});
-    CHECK(b->revalorisation(Year{2024}) == Coefficient{1010});
+    CHECK(b->revalorisation(Year{2021})->pour(date(2018, 1, 1)) == Taux{100'000});
+    CHECK(b->revalorisation(Year{2022})->pour(date(2018, 1, 1)) == Taux{102'000});
+    CHECK(b->revalorisation(Year{2024})->pour(date(2023, 12, 1)) == Taux{101'000});
 
     // Séries de la réversion : 3 478,46 € et 2 613,81 € en 2020, puis +2 % aux 1ers
     // janvier 2022 et 2023, +1 % en 2024, tronqués : 3 548,0292 → 3 548,02 € ;
@@ -1124,7 +1161,7 @@ TEST_CASE("Barèmes construits à partir des hypothèses macro (EAD-015)", "[fas
     REQUIRE(c.has_value());
     CHECK(c->valeurs(Year{2070})->plafond_annuel == Cents{4'113'600});
     CHECK(coefficient(*c->table(date(2070, 3, 1)), Year{1931}) == Coefficient{1000});
-    CHECK(c->revalorisation(Year{2050}) == Coefficient{1000});
+    CHECK(c->revalorisation(Year{2050})->pour(date(2018, 1, 1)) == Taux{100'000});
     CHECK(montant_en_vigueur(c->reversion_minimum, date(2070, 12, 1)) == Cents{347'846});
 
     // Année de base antérieure aux séries de la réversion : erreur.
@@ -1170,16 +1207,43 @@ TEST_CASE("hypothèses macroéconomiques : chargement d'un fichier de paliers", 
     CHECK(ligne_en_erreur("base_apres.csv", "2021;0;0;s\nannee_base;2020;s\n") == 1);
     CHECK(ligne_en_erreur("taux_absurde.csv", "annee_base;2020;s\n2021;-100000;0;s\n") == 2);
     CHECK(ligne_en_erreur("sans_base.csv", "# vide\n") == 0);
+
+    // Années observées : prix 80 puis 100, salaire absent la première année.
+    const auto observe = macro::charger_hypotheses(write("observe.csv",
+                                                         "annee_base;2020;s\n"
+                                                         "observe;2018;80;;s\n"
+                                                         "observe;2019;90;1800;s\n"
+                                                         "observe;2020;100;2500;s\n"
+                                                         "observe;2021;110;3000;s\n"
+                                                         "2022;1000;0;s\n"));
+    REQUIRE(observe.has_value());
+    const macro::IndicesMacro i{*observe, Year{2016}, Year{2023}};
+    CHECK(std::abs(i.prix(Year{2018}) - 0.8) < 1e-12);
+    CHECK(std::abs(i.salaire(Year{2019}) - 0.72) < 1e-12);
+    CHECK(std::abs(i.salaire(Year{2018}) - 0.64) < 1e-12);  // 0,72 × 80 / 90
+    CHECK(std::abs(i.salaire(Year{2016}) - 0.64) < 1e-12);
+    CHECK(i.salaire(Year{2020}) == 1.0);
+    CHECK(std::abs(i.salaire(Year{2023}) - 1.2 * 1.01 * 1.01) < 1e-12);
+    CHECK(std::abs(i.prix(Year{2022}) - 1.1 * 1.01) < 1e-12);
+    CHECK(ligne_en_erreur("observe_trou.csv", "annee_base;2020;s\nobserve;2018;80;1;s\nobserve;2020;100;1;s\n") == 3);
+    CHECK(ligne_en_erreur("observe_apres.csv", "annee_base;2020;s\n2021;0;0;s\nobserve;2022;80;1;s\n") == 3);
+    CHECK(ligne_en_erreur("observe_salaire.csv", "annee_base;2020;s\nobserve;2019;80;1;s\nobserve;2020;100;;s\n") == 3);
+    CHECK(ligne_en_erreur("observe_nul.csv", "annee_base;2020;s\nobserve;2020;0;1;s\n") == 2);
+    CHECK(ligne_en_erreur("observe_puis_trou.csv", "annee_base;2020;s\nobserve;2020;100;1;s\n2022;0;0;s\n") == 3);
+    CHECK(ligne_en_erreur("observe_sans_base.csv", "annee_base;2020;s\nobserve;2019;100;1;s\n") == 0);
     std::filesystem::remove_all(dir);
 }
 
 TEST_CASE("hypothèses macroéconomiques : fichier du scénario de référence du COR", "[fast][legislation]") {
-    // Classeur du COR de juin 2026 et série INSEE 001763852 (en-tête de params/hypotheses_macro.csv).
+    // Classeur du COR de juin 2026 et séries INSEE 001763852 et 010605954 (en-tête de
+    // params/hypotheses_macro.csv).
     const auto h = macro::charger_hypotheses(std::filesystem::path{MICROSIM_PARAMS_DIR} / "hypotheses_macro.csv");
     REQUIRE(h.has_value());
     CHECK(h->annee_base == Year{2020});
-    CHECK(h->taux(Year{2022}).inflation == Taux{5'345});
-    CHECK(h->taux(Year{2025}).inflation == Taux{888});
+    REQUIRE(h->observations.size() == 125);  // 1901-2025
+    CHECK(h->observations.front().annee == Year{1901});
+    CHECK(h->observations.back().annee == Year{2025});
+    CHECK(h->paliers.front().debut == Year{2026});
     CHECK(h->taux(Year{2026}).inflation == Taux{1'870});
     CHECK(h->taux(Year{2027}).inflation == Taux{1'610});
     CHECK(h->taux(Year{2028}).inflation == Taux{1'750});
@@ -1191,13 +1255,176 @@ TEST_CASE("hypothèses macroéconomiques : fichier du scénario de référence d
     // Les barèmes se construisent sur tout l'horizon des tests (1901-2100).
     const macro::IndicesMacro idx{*h, Year{1900}, Year{2100}};
     CHECK(idx.prix(Year{2020}) == 1.0);
-    // 2021-2024 : 1,01554 × 1,05345 × 1,04822 × 1,01849.
-    CHECK(std::abs(idx.prix(Year{2024}) - 1.01554 * 1.05345 * 1.04822 * 1.01849) < 1e-12);
+    CHECK(idx.salaire(Year{2020}) == 1.0);
+    CHECK(idx.derniere_observee() == Year{2025});
+    // Moyennes annuelles, base 2015 : 103,9833 en 2020 ; inflation de 2021 à 2024 : 1,55 %, 5,35 %,
+    // 4,82 %, 1,85 %.
+    CHECK(std::abs(idx.prix(Year{2024}) - 1.01554 * 1.05345 * 1.04822 * 1.01849) < 1e-4);
+    // Prix de 1975 : 22,843 / 103,9833 ; salaire moyen : 5 508,66 € pour 36 231,10 € en 2020.
+    CHECK(std::abs(idx.prix(Year{1975}) - 0.219680) < 1e-6);
+    CHECK(std::abs(idx.salaire(Year{1975}) - 0.152042) < 1e-6);
+    // Avant 1949, les salaires suivent les prix ; avant 1901, tout est constant.
+    CHECK(std::abs(idx.salaire(Year{1938}) / idx.salaire(Year{1949}) - idx.prix(Year{1938}) / idx.prix(Year{1949})) <
+          1e-12);
+    CHECK(idx.prix(Year{1900}) == idx.prix(Year{1901}));
+    CHECK(idx.salaire(Year{1900}) == idx.salaire(Year{1901}));
+    // Une plage qui commence après les observations donne les mêmes indices.
+    const macro::IndicesMacro tardifs{*h, Year{2030}, Year{2040}};
+    CHECK(tardifs.prix(Year{2030}) == idx.prix(Year{2030}));
+    CHECK(tardifs.salaire(Year{2040}) == idx.salaire(Year{2040}));
     // Salaire moyen du COR, en euros : 36 231 en 2020, 42 110 en 2025, 60 121 en 2040.
     CHECK(std::abs(idx.salaire(Year{2025}) - 42'110.0 / 36'231.0) < 1e-4);
     CHECK(std::abs(idx.salaire(Year{2040}) - 60'121.0 / 36'231.0) < 5e-4);
     auto b = baremes_depuis_hypotheses(baremes(), idx, Year{1901}, Year{2100});
     REQUIRE(b.has_value());
-    // Revalorisation au 1/1/2023 = inflation 2022 : 1,05345 → 1,053 (au millième).
-    CHECK(b->revalorisation(Year{2023}) == std::optional<Coefficient>{Coefficient{1'053}});
+    // Publiée jusqu'en 2026, projetée ensuite : inflation de 2026, 1,87 %, au millième.
+    CHECK(b->revalorisation(Year{2026})->pour(date(2018, 1, 1)) == Taux{100'900});
+    CHECK(b->revalorisation(Year{2027})->pour(date(2018, 1, 1)) == Taux{101'900});
+}
+
+TEST_CASE("Tables de coefficients calculées de 1994 à 2025 : celles que publie la CNAV", "[fast][legislation]") {
+    // Valeurs relevées dans les barèmes de la CNAV lus le 28/12/2026 (docs/sources-J5.md, § 1), en
+    // millièmes. scripts/series-historiques.py compare toutes les années de toutes les tables ; ici,
+    // la règle du C++ est comparée à huit d'entre elles.
+    struct Publie {
+        Date effet;
+        std::vector<std::pair<int, int>> coefficients;
+    };
+    const std::vector<Publie> publies{
+        {date(1994, 1, 1), {{1950, 54'823}, {1965, 9'551}, {1975, 3'443}, {1985, 1'238}, {1993, 1'020}}},
+        {date(1995, 7, 1), {{1950, 55'757}, {1965, 9'713}, {1975, 3'501}, {1985, 1'258}, {1994, 1'017}}},
+        {date(2009, 4, 1), {{1950, 69'415}, {1965, 12'084}, {1975, 4'351}, {1994, 1'258}, {2008, 1'018}}},
+        {date(2015, 10, 1), {{1950, 74'032}, {1965, 12'886}, {1975, 4'639}, {1994, 1'340}, {2014, 1'001}}},
+        // 2019 : 1,015 pour les salaires, alors que les pensions n'ont eu que 1,003.
+        {date(2020, 1, 1), {{1950, 76'500}, {1975, 4'793}, {1994, 1'383}, {2018, 1'025}, {2019, 1'010}}},
+        // 1er juillet 2022 : les salaires de 2022 sont revalorisés aussi.
+        {date(2022, 7, 1), {{1950, 80'756}, {1975, 5'058}, {2018, 1'081}, {2021, 1'051}, {2022, 1'040}}},
+        {date(2023, 1, 1), {{1950, 81'402}, {1975, 5'098}, {2018, 1'089}, {2021, 1'059}, {2022, 1'048}}},
+        {date(2025, 1, 1), {{1950, 87'601}, {1975, 5'486}, {2018, 1'171}, {2022, 1'127}, {2024, 1'022}}},
+    };
+    for (const Publie& p : publies) {
+        const TableCoefficientsRg* t = baremes().table(p.effet);
+        REQUIRE(t != nullptr);
+        CHECK(t->effet_debut == p.effet);
+        for (const auto& [y, c] : p.coefficients) {
+            CAPTURE(y, c);
+            CHECK(coefficient(*t, Year{y}) == Coefficient{c});
+        }
+    }
+    // La veille d'une revalorisation, la table précédente ; aucune date sans table depuis 1949.
+    CHECK(baremes().table(date(2022, 6, 30))->effet_debut == date(2022, 1, 1));
+    CHECK(baremes().table(date(2018, 5, 1))->effet_debut == date(2017, 10, 1));
+    CHECK(baremes().table(date(1948, 12, 31)) == nullptr);
+    const auto& tables = baremes().coefficients;
+    REQUIRE(tables.front().effet_debut == date(1949, 1, 1));
+    REQUIRE(tables.back().effet_fin == date(2026, 12, 31));
+    for (std::size_t i = 0; i < tables.size(); ++i) {
+        CHECK((i == 0 || tables[i].effet_debut == tables[i - 1].effet_fin + std::chrono::days{1}));
+        // Tous les salaires que lit la liquidation, à partir de 1930.
+        const Year derniere = std::chrono::year_month_day{tables[i].effet_fin}.year() - std::chrono::years{1};
+        CHECK(coefficient(tables[i], Year{1930}).has_value());
+        CHECK(coefficient(tables[i], derniere).has_value());
+    }
+
+    // La même règle, prolongée au 1er janvier 2026, redonne la table publiée pour 2026, pour tous
+    // les salaires depuis 1947.
+    std::vector<TableCoefficientsRg> depuis_2025{*baremes().table(date(2025, 1, 1))};
+    const auto suite = tables_suivantes(depuis_2025.front(), baremes().revalorisation_salaires, date(2026, 12, 31));
+    REQUIRE(suite.size() == 1);
+    for (int y = 1947; y <= 2025; ++y) {
+        CAPTURE(y);
+        CHECK(coefficient(suite.front(), Year{y}) == coefficient(tables.back(), Year{y}));
+    }
+}
+
+TEST_CASE("Revalorisation des pensions : dates publiées, selon la date d'effet", "[fast][legislation]") {
+    const auto coefficient_de = [](int annee, Date effet) { return baremes().revalorisation(Year{annee})->pour(effet); };
+    // 2022 : 1,011 au 1er janvier, 1,040 au 1er juillet, puis 1,008 au 1er janvier 2023. Le service
+    // de 2023 applique les deux dernières : 1,04 × 1,008 = 1,04832.
+    CHECK(coefficient_de(2022, date(2010, 1, 1)) == Taux{101'100});
+    CHECK(coefficient_de(2023, date(2010, 1, 1)) == Taux{104'832});
+    CHECK(coefficient_de(2023, date(2022, 1, 1)) == Taux{104'832});
+    CHECK(coefficient_de(2023, date(2022, 6, 1)) == Taux{104'832});
+    // Une pension qui prend effet le 1er juillet est liquidée sur des salaires déjà revalorisés.
+    CHECK(coefficient_de(2023, date(2022, 7, 1)) == Taux{100'800});
+    CHECK(coefficient_de(2023, date(2023, 1, 1)) == Taux{100'000});
+    // 1er avril 2009 et 1er avril 2010 : un an d'écart, une seule revalorisation par service.
+    CHECK(coefficient_de(2010, date(2000, 1, 1)) == Taux{101'000});
+    CHECK(coefficient_de(2011, date(2000, 1, 1)) == Taux{100'900});
+    // Rien en 2014, ni au 1er janvier 2015 ; 1,003 en 2019 pour les pensions.
+    CHECK(coefficient_de(2015, date(2000, 1, 1)) == Taux{100'000});
+    CHECK(coefficient_de(2019, date(2000, 1, 1)) == Taux{100'300});
+    // Hors de la série : barème manquant.
+    CHECK_FALSE(baremes().revalorisation(Year{1948}).has_value());
+    CHECK_FALSE(baremes().revalorisation(Year{2027}).has_value());
+}
+
+TEST_CASE("Barèmes de simulation : valeurs publiées jusqu'en 2026, projetées ensuite", "[fast][legislation]") {
+    const auto h = macro::charger_hypotheses(std::filesystem::path{MICROSIM_PARAMS_DIR} / "hypotheses_macro.csv");
+    REQUIRE(h.has_value());
+    const macro::IndicesMacro idx{*h, Year{1900}, Year{2071}};
+    const auto b = baremes_depuis_hypotheses(baremes(), idx, Year{1901}, Year{2071});
+    REQUIRE(b.has_value());
+    const auto annuel = [&](int y) {
+        const ValeursAnnuellesRg* v = b->valeurs(Year{y});
+        REQUIRE(v != nullptr);
+        return std::pair{v->plafond_annuel, v->smic_horaire_1er_janvier};
+    };
+    // PASS et SMIC horaire au 1er janvier. 1975 : 33 000 F et 6,75 F ; 2005 : 30 192 € et 7,61 €.
+    CHECK((annuel(1975) == std::pair{Cents{503'082}, Cents{103}}));
+    CHECK((annuel(2005) == std::pair{Cents{3'019'200}, Cents{761}}));
+    CHECK((annuel(2021) == std::pair{Cents{4'113'600}, Cents{1'025}}));
+    CHECK((annuel(2026) == std::pair{Cents{4'806'000}, Cents{1'202}}));
+    // 2027 : salaire moyen + 1,0161 × 1,0048 = + 2,0977 % ; 48 060 € → 49 068,17 € ; 12,02 € → 12,27 €.
+    CHECK((annuel(2027) == std::pair{Cents{4'906'817}, Cents{1'227}}));
+    // Avant 1930, le premier plafond suit les salaires, donc les prix ; le SMIC n'est jamais nul.
+    CHECK(annuel(1920).first ==
+          Cents{std::llround(1'646 * idx.prix(Year{1920}) / idx.prix(Year{1930}))});
+    for (int y = 1901; y <= 2071; ++y) {
+        CHECK(annuel(y).second >= Cents{1});
+    }
+
+    // Coefficients des salaires : tables publiées, puis troncature. 1er janvier 2027, + 1,9 % :
+    // 1975 : 5 535 × 1,019 = 5 640,165 → 5 640 ; 2025 : 1 009 × 1,019 = 1 028,171 → 1 028.
+    CHECK(coefficient(*b->table(date(2015, 10, 1)), Year{1975}) == Coefficient{4'639});
+    REQUIRE(coefficient(*b->table(date(2026, 3, 1)), Year{1975}) == Coefficient{5'535});
+    CHECK(coefficient(*b->table(date(2027, 3, 1)), Year{1975}) == Coefficient{5'640});
+    CHECK(coefficient(*b->table(date(2027, 3, 1)), Year{2025}) == Coefficient{1'028});
+    CHECK(coefficient(*b->table(date(2027, 3, 1)), Year{2026}) == Coefficient{1'019});
+    CHECK(b->table(date(2071, 12, 31)) != nullptr);
+    // Salaires d'avant 1930 : coefficient de 1930, aucun n'entre dans le salaire annuel moyen.
+    CHECK(coefficient(*b->table(date(1975, 1, 1)), Year{1926}) == coefficient(*b->table(date(1975, 1, 1)), Year{1930}));
+
+    // Avant 1949 : coefficients neutres, sans barème manquant.
+    CHECK(coefficient(*b->table(date(1940, 6, 1)), Year{1935}) == Coefficient{1000});
+    CHECK(b->revalorisation(Year{1941})->pour(date(1930, 1, 1)) == Taux{100'000});
+    CHECK(b->revalorisation(Year{1949})->pour(date(1930, 1, 1)) == Taux{117'000});
+
+    // Séries datées : à leur date publiée, même en cours d'année.
+    CHECK(montant_en_vigueur(b->reversion_minimum, date(2022, 6, 30)) != montant_en_vigueur(b->reversion_minimum, date(2022, 7, 1)));
+    CHECK(montant_en_vigueur(b->reversion_minimum, date(2026, 1, 1)) == Cents{401'913});
+    // 4 019,13 × 1,019 = 4 095,4934… → 4 095,49 € (tronqué).
+    CHECK(montant_en_vigueur(b->reversion_minimum, date(2027, 1, 1)) == Cents{409'549});
+    CHECK(minimum_en_vigueur(b->minimum_contributif, date(2023, 8, 31)) != minimum_en_vigueur(b->minimum_contributif, date(2023, 9, 1)));
+    // Plafond des pensions : 1 468,00 € depuis décembre 2026 ; 1 410,89 × 1,020977 = 1 440,49 € en
+    // 2027, au-dessous : il ne baisse pas.
+    CHECK(montant_en_vigueur(b->minimum_contributif_plafond, date(2027, 1, 1)) == Cents{146'800});
+    // Point Agirc-Arrco : 1,4587 € au 1er novembre 2026, encore en 2027 ; achat, 20,1877 € en 2026.
+    CHECK(valeur_point_en_vigueur(b->agirc_arrco_valeur_service, date(2027, 6, 1)) == ValeurPoint{14'587});
+    CHECK(valeur_point_en_vigueur(b->agirc_arrco_valeur_service, date(2020, 1, 1)) == ValeurPoint{12'714});
+    CHECK(valeur_point_en_vigueur(b->agirc_arrco_valeur_achat, date(2026, 1, 1)) == ValeurPoint{201'877});
+    // Avant 2019, la valeur d'achat suit le salaire moyen : un même salaire relatif donne autant de points.
+    CHECK(valeur_point_en_vigueur(b->agirc_arrco_valeur_achat, date(1990, 1, 1)) ==
+          ValeurPoint{static_cast<ValeurPoint::rep>(
+              std::llround(170'571 * idx.salaire(Year{1990}) / idx.salaire(Year{2019})))});
+    // ASPA, minimum garanti, RAFP : publiés, puis prix de l'année précédente (+ 1,87 % en 2026).
+    CHECK(aspa_en_vigueur(b->aspa, date(2020, 1, 1))->seul == Cents{1'083'840});
+    CHECK(aspa_en_vigueur(b->aspa, date(2027, 1, 1))->seul == Cents{1'275'732});
+    CHECK(valeurs_rafp_en_vigueur(b->rafp.valeurs, date(2005, 1, 1))->acquisition == ValeurPointRafp{100'000});
+    CHECK(montant_en_vigueur(b->minimum_garanti, date(2027, 1, 1)) == Cents{1'670'280});
+
+    // Une série qui ne va pas jusqu'en 2026 : erreur, pas d'extrapolation silencieuse.
+    BaremesRg courte = baremes();
+    courte.aspa.pop_back();
+    CHECK_FALSE(baremes_depuis_hypotheses(courte, idx, Year{1901}, Year{2071}).has_value());
 }

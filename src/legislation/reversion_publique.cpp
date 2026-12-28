@@ -690,11 +690,14 @@ private:
                 service_rafp.ajouter(x.beneficiaire, x.points, x.coefficient);
             } else {
                 // Pension et majoration sont revalorisées chacune ; leur somme est la pension servie.
+                // Elles sont au niveau du 1er janvier t, ou de l'effet de la pension du défunt s'il
+                // est plus récent : seules comptent les revalorisations qui l'ont suivi.
+                const PensionsDefunts::Publique* defunt = f_.pensions.publique(x.defunt);
                 publiques.push_back(k);
                 service.ajouter(x.beneficiaire,
                                 MontantsPensionRg{.total = x.base, .base = x.base, .surcote = x.majoration,
                                                   .base_taux_plein = x.base, .minimum = Cents{0}},
-                                *x.date_effet);
+                                defunt != nullptr ? defunt->effet : effet_reversion_publique(h_.deces(x.defunt)));
             }
         }
         const Year suivante = t_ + years{1};

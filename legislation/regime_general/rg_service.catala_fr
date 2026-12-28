@@ -7,8 +7,9 @@ service d'une pension déjà liquidée. Il ne contient que la revalorisation
 annuelle ; la réversion a son propre module, `Rg_reversion`.
 
 Le coefficient de revalorisation de l'année est une **donnée**, fournie par
-l'appelant (série construite à partir des hypothèses de prix, EAD-015). Le
-droit qui l'applique est ici.
+l'appelant (taux publiés jusqu'en 2026, puis hypothèses de prix, EAD-015). Il
+réunit les revalorisations entrées en vigueur depuis le 1er janvier précédent et
+après la date d'effet de la pension. Le droit qui l'applique est ici.
 
 **Textes** : article L. 161-23-1 du code de la sécurité sociale (CSS) : les
 pensions de vieillesse sont revalorisées chaque année au 1er janvier, par le

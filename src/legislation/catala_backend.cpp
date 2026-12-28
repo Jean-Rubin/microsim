@@ -243,7 +243,7 @@ struct ServiceBatch {
     Year annee;
     const ServiceRgIn* in;
     const ServiceRgOut* out;
-    Coefficient coefficient;
+    const RevalorisationAnnuelle* coefficient;
     const ReformeRg* reforme;
 };
 
@@ -254,7 +254,7 @@ std::optional<LegislationError> service_row(const void* context, std::size_t i) 
     in.RgService__pension_mensuelle_in = to_catala(b.in->pension_mensuelle[i]);
     in.RgService__date_effet_pension_in = to_catala(b.in->date_effet[i]);
     in.RgService__date_revalorisation_in = to_catala(Date{b.annee / std::chrono::January / 1});
-    in.RgService__coefficient_in = to_catala(b.coefficient);
+    in.RgService__coefficient_in = to_catala(b.coefficient->pour(b.in->date_effet[i]));
     in.RgService__sous_indexation_in = contexte(b.reforme->sous_indexation);
     const RgService__RevalorisationRg* r = RgService__revalorisation_rg(&in);
     const auto pension = detail::to_cents(r->RgService__pension_revalorisee);
@@ -276,7 +276,7 @@ BatchResult CatalaBackend::acquisition_rg(Year annee, const AcquisitionRgIn& in,
         return whole_batch_failure(LegislationError::SizeMismatch, in.person);
     }
     const ValeursAnnuellesRg* valeurs = baremes_.valeurs(annee);
-    if (valeurs == nullptr) {
+    if (valeurs == nullptr || valeurs->smic_horaire_1er_janvier == Cents{0}) {
         return whole_batch_failure(LegislationError::MissingBareme, in.person);
     }
     const detail::AcquisitionBatch batch{&in, &out, valeurs, &reforme_};
@@ -310,11 +310,11 @@ BatchResult CatalaBackend::service_rg(Year annee, const ServiceRgIn& in, const S
     if (in.pension_mensuelle.size() != n || in.date_effet.size() != n || out.pension_mensuelle.size() != n) {
         return whole_batch_failure(LegislationError::SizeMismatch, in.person);
     }
-    const std::optional<Coefficient> coefficient = baremes_.revalorisation(annee);
+    const std::optional<RevalorisationAnnuelle> coefficient = baremes_.revalorisation(annee);
     if (!coefficient) {
         return whole_batch_failure(LegislationError::MissingBareme, in.person);
     }
-    const ServiceBatch batch{annee, &in, &out, *coefficient, &reforme_};
+    const ServiceBatch batch{annee, &in, &out, &*coefficient, &reforme_};
     return detail::to_batch_result(detail::run_rows(n, &service_row, &batch, detail::kRowsPerFreeLight),
                                    in.person);
 }

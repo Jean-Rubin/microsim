@@ -265,22 +265,25 @@ TEST_CASE("minimum contributif : échecs", "[fast][legislation]") {
     CHECK(s.error() == std::vector<LegislationFailure>{{PersonId::invalid(), LegislationError::SizeMismatch}});
 }
 
-TEST_CASE("minimum contributif : barèmes projetés depuis 2024", "[fast][legislation]") {
-    // Hypothèses du COR. En euros de 2020 : valeurs publiées divisées par I_w(2024) = 1,14697. Au 1er janvier 2024 : les valeurs publiées.
+TEST_CASE("minimum contributif : barèmes publiés, puis projetés depuis 2026", "[fast][legislation]") {
     const macro::IndicesMacro indices{cor_hypotheses(), Year{2009}, Year{2040}};
     const auto b = baremes_depuis_hypotheses(baremes(), indices, Year{2010}, Year{2040});
     REQUIRE(b.has_value());
     const auto montants = [&](int annee) { return minimum_en_vigueur(b->minimum_contributif, date(annee, 7, 1)); };
-    for (const int annee : {2010, 2020}) {  // euros constants avant 2020
-        INFO("année " << annee);
-        CHECK(montants(annee) == MinimumContributifDate{date(annee, 1, 1), Cents{766'929}, Cents{916'649}});
-        CHECK(montant_en_vigueur(b->minimum_contributif_plafond, date(annee, 1, 1)) == Cents{119'229});
-    }
+    // Avant 2013 : les montants d'avril 2013 suivent les prix de l'année précédente (× 93.6992 /
+    // 98.8242 en 2010), le plafond de janvier 2013 le salaire moyen (× 32654.49 / 33853.93).
+    CHECK(montants(2010) == MinimumContributifDate{date(2010, 1, 1), Cents{715'652}, Cents{782'012}});
+    CHECK(montant_en_vigueur(b->minimum_contributif_plafond, date(2010, 1, 1)) == Cents{99'174});
+    // Le relèvement de septembre 2023 ne vaut plus pour les pensions prises avant lui.
+    CHECK(montants(2023)->majore < Cents{950'000});
+    CHECK(minimum_en_vigueur(b->minimum_contributif, date(2023, 9, 1))->majore == Cents{1'017'086});
     CHECK(montants(2024) == MinimumContributifDate{date(2024, 1, 1), Cents{879'638}, Cents{1'051'361}});
-    CHECK(montant_en_vigueur(b->minimum_contributif_plafond, date(2024, 12, 1)) == Cents{136'751});
-    // Ensuite, le salaire moyen, sans arrondis enchaînés.
-    const double hausse = indices.salaire(Year{2040}) / indices.salaire(Year{2024});
-    CHECK(montants(2040)->majore == Cents{std::llround(1'051'361 * hausse)});
+    // Le plafond suit le SMIC, relevé aussi en novembre 2024.
+    CHECK(montant_en_vigueur(b->minimum_contributif_plafond, date(2024, 10, 31)) == Cents{136'751});
+    CHECK(montant_en_vigueur(b->minimum_contributif_plafond, date(2024, 12, 1)) == Cents{139'444});
+    // Après 2026, le salaire moyen, sans arrondis enchaînés.
+    const double hausse = indices.salaire(Year{2040}) / indices.salaire(Year{2026});
+    CHECK(montants(2040)->majore == Cents{std::llround(1'084'722 * hausse)});
     CHECK_FALSE(montants(2009).has_value());
 }
 
