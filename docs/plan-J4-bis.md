@@ -446,7 +446,7 @@ Le numéro donne l'ordre d'exécution : les tâches 2 à 9 touchent toutes `modu
     - **Hors tâche, non corrigé** : les réversions du régime général de défunts différents s'additionnent dans le dépassement, alors que la circulaire n° 2006-37, § 32, les écarte ; la circulaire n° 2026-29 (carrières longues) est à confronter aux sources ; une personne morte un 1er janvier n'entre pas dans `deaths`.
     - **Vérification** (refaite le 28/12/2026, après la décision) : `scripts/check-full.sh` vert : dev 614/614, tsan 537/537, release 616/616, Catala 161/161 dans les deux modes ; clang 19 : 580 tests rapides en `release` et 580 en `tsan`, plus les 30 de la retraite progressive en `tsan`. Simulation native à 1 thread, médiane de cinq : 16,68 s (16,57 à 16,84), contre 16,46 s (16,40 à 16,67) pour le binaire avec le calendrier de 358fdcf, mesuré juste avant ; garde-fou 20 s. La veille : 16,08 s pour la tâche close, 15,86 s pour la tâche 9. Les 580 tests rapides prennent 12 minutes en dev. CI : non lancée.
 
-- [ ] **11. Contrefactuel apparié**
+- [x] **11. Contrefactuel apparié**
   - `scenarios/cumul_anciennes_regles.toml` ; `ReformScope` (`paired.hpp`) étendu : concernées = première pension de base dès le 1/1/2027 et emploi après le départ.
   - **À savoir** (tâche 9) :
     - la règle de cumul suit la première entrée en jouissance, retraite progressive comprise : une personne dont la retraite progressive commence en 2026 garde les anciennes règles. « Première pension dès le 1/1/2027 » doit donc lire l'effet de la retraite progressive, s'il y en a une ;
@@ -458,10 +458,62 @@ Le numéro donne l'ordre d'exécution : les tâches 2 à 9 touchent toutes `modu
     - `YearlyTables::before_year` précède la simulation de chaque année : `simulate_tracked` le fait ;
     - mesures à comparer : `cumulants_nouvelles_regles`, `pensions_reduites`, `reduction_base_sum`, `suspension_base_sum`, `pension_servie_sum`.
   - *Fin* : 16 réplications, audit annuel, code 0 ; aucun épisode ni aucune date de départ changés ; écart nul pour les personnes ni concernées ni liées.
+  - **Compte rendu** (28/12/2026) :
+    - **Livré** : `scenarios/cumul_anciennes_regles.toml` (`date_application = 2200-01-01`) ; `may_differ` accepte `legislation.reforme_cumul.*` ; `ReformScope` gagne `cumul`.
+    - **Champ.** Est concerné qui a au moins une ligne de `reductions_cumul` (un emploi après le départ, une pension de base ouverte) et dont la première entrée en jouissance d'une pension de base, retraite progressive comprise, tombe entre les deux dates d'application. Le champ lit les règles des **deux** scénarios : la comparaison inverse vise les mêmes personnes, pour des écarts opposés.
+    - **Liens.** Changer de jeu de règles déplace la date du cumul intégral, donc `droits_cumul`, la seconde pension et la suspension : cela lie par la réversion (conjoint survivant, partenaire d'un bénéficiaire du régime général) et par l'ASPA du foyer. Le seuil et les parts, seuls, ne changent que des réductions : ils ne lient personne.
+    - **Gain net** : les montants dus gardent leur colonne, leur sens et leurs valeurs (`total_cumul`). Quatre colonnes s'ajoutent : réductions de base, réductions complémentaires, suspensions, et `total_servi_cumul`, le total dû moins ces retenues. **Le gain net se lit désormais dans `delta_total_servi_cumul`** ; pour les réformes sans effet sur les retenues, les deux écarts sont égaux. Golden régénéré, colonnes antérieures identiques ; `docs/scenarios.md` le dit.
+    - **Critère de fin tenu** : 16 réplications l'une après l'autre, 2020-2070, module `TauxPlein`, backend Catala, audit annuel, **code 0**, en 11 min 21 s et 2,4 Go. Un programme Python indépendant relit le panel des 217 247 personnes : épisodes, personnes (dates de départ comprises), unions, droits et premières pensions identiques ; écart nul pour les 191 532 personnes ni concernées ni liées ; les 17 082 concernées, recalculées depuis les épisodes et les pensions, sont exactement celles du modèle.
+    - **Résultats : un effet mécanique.** Les comportements sont exogènes : ni départ ni emploi ne réagit à la réduction. L'écart est « anciennes règles maintenues » moins référence ; l'effet de la loi est donc l'**opposé**. Par réplication (13 578 personnes suivies, 10⁴ à T0), 2020-2070, euros de 2020 ; moyenne ± écart-type entre les 16 réplications (erreur type : le quart) :
+
+      | | Référence (nouvelles règles) | Anciennes règles maintenues |
+      | :- | -: | -: |
+      | Personnes concernées | 1 068 ± 23 (7,9 %) | les mêmes |
+      | … dont une retenue au moins | 403 ± 16 | 138 ± 10 |
+      | Réductions, pensions de base | 6,55 ± 0,41 M€ | 2,35 ± 0,46 M€ |
+      | Réductions, complémentaires | 0,40 ± 0,05 M€ | 0,23 ± 0,04 M€ |
+      | Suspensions (50 ± 7 personnes) | 1,40 ± 0,41 M€ | 0 |
+      | Total retenu | **8,35 ± 0,64 M€** | **2,58 ± 0,45 M€** |
+      | Secondes pensions, personnes concernées | 713 ± 21 | 870 ± 24 |
+      | … régime général, montant mensuel moyen à l'effet | 69,8 ± 2,8 € | 67,9 ± 2,7 € |
+      | … Agirc-Arrco, montant mensuel moyen à l'effet | 19,0 ± 0,9 € | 18,7 ± 0,9 € |
+
+      Maintenir les anciennes règles verserait **7,35 ± 0,54 M€** de plus aux personnes concernées : 5,78 M€ de retenues en moins et 1,57 ± 0,15 M€ de montants dus en plus, surtout des secondes pensions. Soit 6 879 ± 424 € par personne concernée, 1,79 % de ce qui lui est versé, et 0,32 ± 0,03 % de toutes les pensions et de l'ASPA. Sur 1 068 concernées, 449 ± 18 y gagnent, 21 ± 6 y perdent, 598 ± 16 ne voient aucun écart. Autres personnes : 540 ± 24 liées, dont 51 ± 7 changent, pour 0,02 ± 0,06 M€, un écart qui ne se distingue pas de zéro.
+    - **Vérification hors du modèle** : la règle du cumul a été réécrite en Python d'après les textes cités dans `cumul.catala_fr`, sans appeler le modèle, et appliquée à toutes les personnes concernées des 16 réplications. Entrées lues dans le panel : épisodes, dates, première pension à son effet, trimestres manquants. Les 122 002 lignes de réduction (règle, revenu, réductions, suspension, mois), les 92 012 lignes de droits de cumul (salaire, trimestres, jours ; points non refaits) et les 49 101 secondes pensions sont égales **au centime**.
+    - **Une personne concernée refaite entièrement à la main** (9751, réplication 0 ; né le 14/7/1962, part à taux plein le 1/4/2027, retravaille à 47 % du 14/7/2027 au 7/5/2031), depuis ses salaires :
+      - *première pension* : salaire annuel moyen 45 935,35 €, 172 trimestres pour 169 requis, surcote de 3,75 %, soit 1 985,75 € ; Agirc-Arrco, 4 824,42 points × 1,4587 / 12 = 586,45 € ;
+      - *règles de la référence* : moitié du revenu au-delà du seuil jusqu'à 67 ans (1/8/2029). 2027 : (12 306,25 − 7 000) / 2 = 2 653,13 €. 2028 : (26 914,49 − 7 172,36) / 2 = 9 871,07 €. 2029, sept mois : (16 017,43 − 7 348,96) / 2 = 4 334,24 €. Droits nouveaux à partir de 67 ans : 9 trimestres, seconde pension de 63,73 € + 17,27 € le 1/6/2031 ;
+      - *anciennes règles* : taux plein après l'âge légal, donc cumul intégral dès le départ. Aucune réduction ; 16 trimestres, seconde pension de 112,54 € + 37,31 € ;
+      - *gain net* jusqu'au décès (25/9/2041) : 13 863,69 € de réductions et 6 648,60 € de seconde pension, soit **20 512,29 €** de 2020. Le modèle donne le même montant.
+    - **Trois trajectoires relues** (montants en euros courants, tous refaits hors du modèle ; pour 9158 et 5474, à partir des salaires et des points reportés dans le panel) :
+      - *carrière longue, puis emploi* (9158, réplication 0 ; née le 18/10/1966, début d'activité avant 20 ans) : départ le 1/4/2028 à 61 ans et 5 mois, avec 174 trimestres ; salaire moyen de ses 23 meilleures années (mère de deux enfants), 1 708,32 € + 572,66 €. Emploi du 24/7/2031 au 17/10/2039. Réductions de 1 692,85 €, 8 940,63 € et 6 952,95 € de 2031 à 2033, puis plus rien : cumul intégral à 67 ans, le 1/11/2033. Seconde pension le 1/11/2039, 181,67 € + 56,59 €. Sous les anciennes règles : aucune réduction, 252,49 € + 78,11 € ;
+      - *cumul de 65 à 69 ans, réduction puis seconde pension* : la personne 9751 ci-dessus ;
+      - *retraite progressive jusqu'à la réversion*. La personne 242 relue à la tâche 9, prolongée jusqu'en 2070, meurt sans conjoint le 30/11/2039 ; ses pensions de 2039 (1 193,05 €, 1 107,00 €, 1 191,39 € et 42,62 €) sont exactes, mais **elle ne laisse aucune réversion**. La lecture se finit donc sur une autre, 5474 (réplication 1 ; né le 8/1/1965) : emploi à 75 % le 1/1/2030, un quart des pensions provisoires (1 067,10 € et 369,57 €, 151 trimestres sur 170, 9 manquants avant 67 ans), soit 266,78 € + 92,39 €. Départ à 67 ans, le 1/2/2032, avec 159 trimestres : 1 353,03 € + 444,97 € ; le plancher (1 105,86 €) est sans effet. Mort le 7/5/2060. Son ex-épouse, divorcée et non remariée, reçoit au 1/6/2060 la réversion du régime général, 54 % de 2 229,69 €, soit 1 204,03 € entière, car ses ressources, 3 182,57 €, laissent 1 736,63 € sous le plafond de 4 919,20 €. S'y ajoute celle de l'Agirc-Arrco : 60 % des points × 359/477, mois de mariage sur mois d'assurance, soit 308,06 €.
+    - **Défauts volontaires** : 41, tous détectés par les tests, tous retirés : champ et liens (23), retenues et gain net (8), `compare` (4), moteur, règle et audit (6). Trois l'ont été seulement après l'ajout de tests : une complémentaire antérieure à la première pension de base, colonnes de réduction interverties, règle qui oublie la retraite progressive. Les contrôles du critère ont été éprouvés aussi sur le programme lui-même (deux réplications de 1 400 foyers) :
+
+      | Défaut | `compare`, audit annuel | Contrôle externe, sans audit |
+      | :- | :- | :- |
+      | fin d'un emploi qui dépend des règles | code 3 | épisodes différents |
+      | date de départ qui dépend des règles | code 3 | dates différentes |
+      | règle fausse pour des assurés d'avant 2027 (deux façons) | code 0 : les deux droits sont cohérents | écart d'une personne ni concernée ni liée |
+      | réduction fausse d'un centime | code 3 | rien : l'erreur est la même des deux côtés |
+
+      Audit et comparaison sont donc complémentaires : aucun des deux ne suffit.
+    - **Écarts** : EAD-007 et EAD-058 revus.
+    - **Vérification** : `scripts/check-full.sh` vert : dev 620/620, tsan 539/539, release 622/622, Catala 161/161 dans les deux modes. Un premier passage avait échoué en release sur un seul test, le gain des nombres aléatoires communs, qui appliquait ses règles aux trois retenues, génération par génération : 0,2 à 4 personnes en portent une par génération et par réplication à cette taille. Ces règles s'appliquent maintenant à la somme des générations pour ces trois indicateurs (gains de 12,9, 10,7 et 7,7 pour un minimum de 4), et l'écart nul des générations non concernées, à chacune. Rien ne change pour les autres indicateurs. Clang 19 : 584 tests rapides en `release` et 584 en `tsan`, plus les 30 de la retraite progressive en `tsan`. Simulation native à 1 thread, médiane de cinq : 16,69 s (16,54 à 16,71), contre 16,54 s (16,44 à 16,62) pour le binaire d'avant la tâche, mesuré juste avant ; garde-fou 20 s. CI : non lancée.
 
 - [ ] **12. Mesures et clôture**
   - Étape `j4bis` de `scripts/bench-catala.sh`, `docs/mesures-catala-J4bis.md`. Critères du backend natif réappliqués aux nouvelles familles.
   - Registre relu, SPEC.md, CLAUDE.md, `.claude/rules/legislation.md` et `legislation/README.md` à jour. Points laissés à J5.
+  - **À savoir** (tâche 11) :
+    - *familles à mesurer*. En C++ : `cumul` et l'âge des carrières longues. En Catala seul, même avec le backend natif : `nouvelle_pension_rg` et `fraction_progressive`. Leur appliquer les critères de J1 ;
+    - *étape `j4bis`* : reprendre `j4`, et mesurer aussi `cumul_anciennes_regles.toml`. `microsim_sim_profile` applique déjà `reforme_cumul`. Temps : 16,69 s en natif à 1 thread, dont 5,48 s de législation, pour un garde-fou de 20 s ;
+    - *seize réplications* en Catala avec audit annuel et panel complet : 11 min 21 s, 2,4 Go, 4 threads ;
+    - *documents* : `docs/scenarios.md`, SPEC.md § 9 et 10 et README décrivent déjà le contrefactuel et le gain net. Restent CLAUDE.md (jalon) et les règles ;
+    - *signalé, non corrigé* : pour les leviers **autres** que le cumul, `reform_scope` ne lit que le scénario de réforme. Une référence elle-même réformée (comparaison inverse) y donne un champ vide ou faux. Avec `reforme_cumul`, les deux sens marchent ;
+    - *signalé, non corrigé* : une personne morte un 1er du mois a la retenue de ce mois, mais pas la mensualité dans les cumuls de `paired/` (convention des cumuls, antérieure) ;
+    - *signalé, déjà au registre* (EAD-062) : la première pension valide jusqu'à quatre trimestres l'année de l'effet, même au 1er avril. La personne relue ici en tire toute sa surcote de 3,75 % (172 trimestres au lieu de 169) ;
+    - *pour J5* : l'écart mesuré est mécanique. Une réaction de l'emploi des retraités à la réduction en changerait la taille, peut-être le signe pour certaines personnes.
 
 ## Cas types à écrire en tâche 1
 
