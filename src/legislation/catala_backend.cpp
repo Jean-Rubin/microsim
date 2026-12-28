@@ -22,6 +22,7 @@ void acquisition_entree(const AcquisitionBatch& b, std::size_t i, RgAcquisition_
     in.RgAcquisition__smic_horaire_1er_janvier_in = to_catala(b.valeurs->smic_horaire_1er_janvier);
     in.RgAcquisition__plafond_annuel_in = to_catala(b.valeurs->plafond_annuel);
     in.RgAcquisition__heures_smic_par_trimestre_in = contexte(b.reforme->heures_smic_par_trimestre);
+    in.RgAcquisition__salaire_validant_un_trimestre_in = contexte(b.valeurs->salaire_validant_un_trimestre);
     in.RgAcquisition__jours_chomage_par_trimestre_in = contexte(b.reforme->jours_chomage_par_trimestre);
     in.RgAcquisition__trimestres_max_par_annee_in = contexte(b.reforme->trimestres_max_par_annee);
     in.RgAcquisition__trimestres_avant_arret_in = contexte(std::optional{b.in->trimestres_avant_arret[i]});

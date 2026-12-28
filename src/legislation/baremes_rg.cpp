@@ -30,6 +30,10 @@ Year derniere_annee_utile(const TableCoefficientsRg& t) {
     return std::chrono::year_month_day{t.effet_fin}.year() - std::chrono::years{1};
 }
 
+/// Après cette année, le salaire validant un trimestre vaut 150 heures de SMIC (R. 351-9) : il se
+/// calcule dans rg_acquisition.catala_fr.
+constexpr Year kDernierSalaireValidantPublie{2013};
+
 std::expected<std::vector<ValeursAnnuellesRg>, BaremeLoadError> charger_annuel(
     const std::filesystem::path& fichier) {
     const auto texte = lire(fichier);
@@ -48,6 +52,13 @@ std::expected<std::vector<ValeursAnnuellesRg>, BaremeLoadError> charger_annuel(
         // Pas de SMIC avant 1951 : vide, jamais au milieu de la série.
         const bool sans_smic = l.champs[2].empty() && (out.empty() || out.back().smic_horaire_1er_janvier == Cents{0});
         const auto smic = sans_smic ? std::optional<std::int64_t>{0} : parse_int<std::int64_t>(l.champs[2]);
+        // Salaire validant un trimestre : publié jusqu'en 2013, vide ensuite.
+        const bool sans_trimestre = l.champs[3].empty();
+        const auto trimestre = parse_int<std::int64_t>(l.champs[3]);
+        const bool trimestre_attendu = annee && Year{*annee} <= kDernierSalaireValidantPublie;
+        if (trimestre_attendu == sans_trimestre || (!sans_trimestre && (!trimestre || *trimestre <= 0))) {
+            return std::unexpected(BaremeLoadError{fichier, l.numero, "salaire validant un trimestre invalide"});
+        }
         if (!annee || !plafond || !smic || *plafond <= 0 || (*smic <= 0 && !sans_smic) || l.champs[4].empty()) {
             return std::unexpected(BaremeLoadError{fichier, l.numero, "valeur invalide"});
         }
@@ -56,7 +67,8 @@ std::expected<std::vector<ValeursAnnuellesRg>, BaremeLoadError> charger_annuel(
             return std::unexpected(
                 BaremeLoadError{fichier, l.numero, "années non consécutives ou non croissantes"});
         }
-        out.push_back(ValeursAnnuellesRg{y, Cents{*plafond}, Cents{*smic}});
+        out.push_back(ValeursAnnuellesRg{y, Cents{*plafond}, Cents{*smic},
+                                         sans_trimestre ? std::nullopt : std::optional{Cents{*trimestre}}});
     }
     if (out.empty()) {
         return std::unexpected(BaremeLoadError{fichier, 0, "aucune ligne"});

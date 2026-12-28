@@ -24,6 +24,8 @@ déclaration champ d'application AcquisitionAnnuelle:
   entrée smic_horaire_1er_janvier contenu argent
   entrée plafond_annuel contenu argent
   contexte heures_smic_par_trimestre contenu entier
+  # Salaire validant un trimestre ; donné par l'appelant pour les années d'avant 2014.
+  contexte salaire_validant_un_trimestre contenu argent
   contexte jours_chomage_par_trimestre contenu entier
   contexte trimestres_max_par_annee contenu entier
   # Trimestres civils entiers de l'année antérieurs à l'arrêt du compte ; quatre s'il reste ouvert.
@@ -77,12 +79,20 @@ La même circulaire en déduit, pour 2026 (SMIC horaire de 12,02 €), un salair
 de 1 803 € par trimestre.
 
 La base de 150 heures s'applique depuis le 1er janvier 2014 (décret
-n° 2014-349 du 19 mars 2014, texte non relu). Les séries publiées du modèle
-commencent en 2014. Pour les autres années, l'appelant construit les barèmes
-(EAD-015) : avant 2020, PASS et SMIC de 2020 en euros constants, et la règle
-des 150 heures appliquée rétroactivement (EAD-001) ; après 2020, valeurs de
-2020 indexées sur le salaire moyen des hypothèses macroéconomiques. Ce module
-ne connaît que la valeur de l'année qu'on lui passe.
+n° 2014-349 du 19 mars 2014). Le même article a donné auparavant un autre
+montant pour un trimestre ([docs/sources-J5.md](../../docs/sources-J5.md), § 2) :
+
+- de 1972 à 2013, 200 fois le SMIC horaire au 1er janvier ;
+- de 1949 à 1971, le montant trimestriel de l'allocation aux vieux travailleurs
+  salariés au 1er janvier ;
+- de 1946 à 1948, 18 F. Avant, la règle portait sur les cotisations (60
+  cotisations journalières) : le barème de la CNAV en donne l'équivalent en
+  salaire.
+
+Ce montant change de définition, pas seulement de valeur : c'est donc une donnée
+de l'année (`legislation/baremes/pass_smic.csv`), que l'appelant fournit avant
+2014 à la place de `salaire_validant_un_trimestre`. Depuis 2014, il se calcule
+ici ; le levier `heures_smic_par_trimestre` n'agit que sur ces années-là.
 
 **Arrondi** : « autant de trimestres que … représente de fois » désigne un
 nombre entier de fois, d'où la partie entière (`entier de` tronque vers zéro,
@@ -92,10 +102,15 @@ ce qui vaut l'arrondi inférieur pour une grandeur positive).
 champ d'application AcquisitionAnnuelle:
   définition heures_smic_par_trimestre égal à 150
 
+  définition salaire_validant_un_trimestre égal à
+    smic_horaire_1er_janvier * heures_smic_par_trimestre
+
+  assertion salaire_validant_un_trimestre > 0 €
+
   définition trimestres_cotises égal à
     Entier.min de
       (entier de
-        (salaire_annuel / (smic_horaire_1er_janvier * heures_smic_par_trimestre))),
+        (salaire_annuel / salaire_validant_un_trimestre)),
       trimestres_max
 ```
 

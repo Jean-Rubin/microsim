@@ -232,6 +232,33 @@ TEST_CASE("Régime général : acquisition sans barème pour l'année", "[fast][
                                                        {lot.person[1], LegislationError::MissingBareme}});
 }
 
+TEST_CASE("Régime général : salaire validant un trimestre avant 2014", "[fast][legislation]") {
+    // Mêmes cas que TestSalaireValidantPublie (test_rg_acquisition.catala_fr).
+    const auto trimestres = [](const CatalaBackend& backend, int annee, std::int64_t salaire) {
+        LotAcquisition lot;
+        lot.add(Cents{salaire}, Jours{0});
+        REQUIRE(lot.run(backend, Year{annee}).has_value());
+        return lot.cotises[0].value();
+    };
+    const CatalaBackend backend{baremes()};
+    CHECK(baremes().valeurs(Year{2013})->salaire_validant_un_trimestre == Cents{188'600});
+    CHECK(baremes().valeurs(Year{1971})->salaire_validant_un_trimestre == Cents{6'670});
+    CHECK_FALSE(baremes().valeurs(Year{2014})->salaire_validant_un_trimestre.has_value());
+    CHECK(trimestres(backend, 2013, 377'199) == 1);
+    CHECK(trimestres(backend, 2013, 377'200) == 2);
+    CHECK(trimestres(backend, 1971, 20'000) == 2);
+    CHECK(trimestres(backend, 1971, 20'010) == 3);
+    // 2014 : 150 × 9,53 € = 1 429,50 €.
+    CHECK(trimestres(backend, 2014, 142'949) == 0);
+    CHECK(trimestres(backend, 2014, 142'950) == 1);
+    // Le levier n'agit que depuis 2014.
+    ReformeRg reforme;
+    reforme.heures_smic_par_trimestre = std::chrono::hours{100};
+    const CatalaBackend releve{baremes(), reforme};
+    CHECK(trimestres(releve, 2013, 377'199) == 1);
+    CHECK(trimestres(releve, 2014, 142'949) == 1);
+}
+
 TEST_CASE("Régime général : levier de réforme sur l'acquisition", "[fast][legislation]") {
     ReformeRg reforme;
     reforme.heures_smic_par_trimestre = std::chrono::hours{200};  // règle d'avant 2014
@@ -1383,6 +1410,11 @@ TEST_CASE("Barèmes de simulation : valeurs publiées jusqu'en 2026, projetées 
     for (int y = 1901; y <= 2071; ++y) {
         CHECK(annuel(y).second >= Cents{1});
     }
+
+    // Salaire validant un trimestre : publié jusqu'en 2013, celui de 1930 avant.
+    CHECK(b->valeurs(Year{1910})->salaire_validant_un_trimestre == b->valeurs(Year{1930})->salaire_validant_un_trimestre);
+    CHECK(b->valeurs(Year{1960})->salaire_validant_un_trimestre == Cents{2'759});
+    CHECK_FALSE(b->valeurs(Year{2027})->salaire_validant_un_trimestre.has_value());
 
     // Coefficients des salaires : tables publiées, puis troncature. 1er janvier 2027, + 1,9 % :
     // 1975 : 5 535 × 1,019 = 5 640,165 → 5 640 ; 2025 : 1 009 × 1,019 = 1 028,171 → 1 028.

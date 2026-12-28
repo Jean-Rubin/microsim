@@ -298,7 +298,8 @@ std::expected<BaremesRg, BaremeLoadError> publies_puis_projetes(const BaremesRg&
     for (Year y = premiere; y < premier.annee; y += years{1}) {
         const double evolution = indices.salaire(y) / indices.salaire(premier.annee);
         avant.push_back({y, macro::en_euros_courants(premier.plafond_annuel, evolution),
-                         macro::en_euros_courants(premier.smic_horaire_1er_janvier, evolution)});
+                         macro::en_euros_courants(premier.smic_horaire_1er_janvier, evolution),
+                         premier.salaire_validant_un_trimestre});
     }
     out.annuel.insert(out.annuel.begin(), avant.begin(), avant.end());
     for (ValeursAnnuellesRg& v : out.annuel) {

@@ -195,3 +195,72 @@ champ d'application TestArretDuCompte:
   assertion (janvier.trimestres_cotises = 0 et janvier.trimestres_assimiles = 0)
   assertion (ouvert.trimestres_cotises = 4 et ouvert.trimestres_assimiles = 0)
 ```
+
+## Salaire validant un trimestre avant 2014
+
+Article R. 351-9 CSS. Barème CNAV « Salaire validant un trimestre » et `pass_smic.csv` :
+
+- **2013**, 200 heures de SMIC : 200 × 9,43 € = 1 886,00 €. Salaire de 3 771,99 € :
+  3 771,99 / 1 886 = 1,999 99… → 1 trimestre ; 3 772 € → 2. Avec la règle des 150 heures
+  (1 414,50 €), les deux en donneraient 2 ;
+- **1971**, montant trimestriel de l'allocation aux vieux travailleurs salariés : 437,50 F, soit
+  437,50 / 6,55957 = 66,70 €. Salaire de 200 € : 200 / 66,70 = 2,998… → 2 trimestres ; 200,10 € → 3.
+  Avec 150 heures du SMIC de 0,55 € (82,50 €), les deux en donneraient 2.
+
+Le levier `heures_smic_par_trimestre` n'agit pas quand le montant est donné : 100 heures en 2013
+laissent 1 trimestre.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestSalaireValidantPublie:
+  résultat sous_2013 contenu Rg_acquisition.AcquisitionAnnuelle
+  résultat seuil_2013 contenu Rg_acquisition.AcquisitionAnnuelle
+  résultat sous_1971 contenu Rg_acquisition.AcquisitionAnnuelle
+  résultat seuil_1971 contenu Rg_acquisition.AcquisitionAnnuelle
+  résultat levier_2013 contenu Rg_acquisition.AcquisitionAnnuelle
+```
+
+```catala
+champ d'application TestSalaireValidantPublie:
+  définition sous_2013 égal à résultat de Rg_acquisition.AcquisitionAnnuelle avec {
+    -- salaire_annuel: 3 771,99 €
+    -- jours_chomage_indemnise: 0
+    -- smic_horaire_1er_janvier: 9,43 €
+    -- plafond_annuel: 37 032 €
+    -- salaire_validant_un_trimestre: 1 886 €
+  }
+  définition seuil_2013 égal à résultat de Rg_acquisition.AcquisitionAnnuelle avec {
+    -- salaire_annuel: 3 772 €
+    -- jours_chomage_indemnise: 0
+    -- smic_horaire_1er_janvier: 9,43 €
+    -- plafond_annuel: 37 032 €
+    -- salaire_validant_un_trimestre: 1 886 €
+  }
+  définition sous_1971 égal à résultat de Rg_acquisition.AcquisitionAnnuelle avec {
+    -- salaire_annuel: 200 €
+    -- jours_chomage_indemnise: 0
+    -- smic_horaire_1er_janvier: 0,55 €
+    -- plafond_annuel: 3 018,49 €
+    -- salaire_validant_un_trimestre: 66,70 €
+  }
+  définition seuil_1971 égal à résultat de Rg_acquisition.AcquisitionAnnuelle avec {
+    -- salaire_annuel: 200,10 €
+    -- jours_chomage_indemnise: 0
+    -- smic_horaire_1er_janvier: 0,55 €
+    -- plafond_annuel: 3 018,49 €
+    -- salaire_validant_un_trimestre: 66,70 €
+  }
+  définition levier_2013 égal à résultat de Rg_acquisition.AcquisitionAnnuelle avec {
+    -- salaire_annuel: 3 771,99 €
+    -- jours_chomage_indemnise: 0
+    -- smic_horaire_1er_janvier: 9,43 €
+    -- plafond_annuel: 37 032 €
+    -- salaire_validant_un_trimestre: 1 886 €
+    -- heures_smic_par_trimestre: 100
+  }
+  assertion (sous_2013.trimestres_cotises = 1)
+  assertion (seuil_2013.trimestres_cotises = 2)
+  assertion (sous_1971.trimestres_cotises = 2)
+  assertion (seuil_1971.trimestres_cotises = 3)
+  assertion (levier_2013.trimestres_cotises = 1)
+```

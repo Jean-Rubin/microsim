@@ -32,6 +32,9 @@ struct ValeursAnnuellesRg {
     Year annee;
     Cents plafond_annuel;            ///< PASS de l'année
     Cents smic_horaire_1er_janvier;  ///< SMIC horaire en vigueur au 1er janvier ; nul s'il n'existe pas (avant 1951)
+    /// Salaire validant un trimestre (R. 351-9), publié jusqu'en 2013 ; ensuite absent : il se
+    /// calcule sur le SMIC, avec un levier de réforme.
+    std::optional<Cents> salaire_validant_un_trimestre{};
 };
 
 /// Coefficients applicables aux pensions dont la date d'effet est dans
