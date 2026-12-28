@@ -502,7 +502,7 @@ Le numéro donne l'ordre d'exécution : les tâches 2 à 9 touchent toutes `modu
     - **Écarts** : EAD-007 et EAD-058 revus.
     - **Vérification** : `scripts/check-full.sh` vert : dev 620/620, tsan 539/539, release 622/622, Catala 161/161 dans les deux modes. Un premier passage avait échoué en release sur un seul test, le gain des nombres aléatoires communs, qui appliquait ses règles aux trois retenues, génération par génération : 0,2 à 4 personnes en portent une par génération et par réplication à cette taille. Ces règles s'appliquent maintenant à la somme des générations pour ces trois indicateurs (gains de 12,9, 10,7 et 7,7 pour un minimum de 4), et l'écart nul des générations non concernées, à chacune. Rien ne change pour les autres indicateurs. Clang 19 : 584 tests rapides en `release` et 584 en `tsan`, plus les 30 de la retraite progressive en `tsan`. Simulation native à 1 thread, médiane de cinq : 16,69 s (16,54 à 16,71), contre 16,54 s (16,44 à 16,62) pour le binaire d'avant la tâche, mesuré juste avant ; garde-fou 20 s. CI : non lancée.
 
-- [ ] **12. Mesures et clôture**
+- [x] **12. Mesures et clôture**
   - Étape `j4bis` de `scripts/bench-catala.sh`, `docs/mesures-catala-J4bis.md`. Critères du backend natif réappliqués aux nouvelles familles.
   - Registre relu, SPEC.md, CLAUDE.md, `.claude/rules/legislation.md` et `legislation/README.md` à jour. Points laissés à J5.
   - **À savoir** (tâche 11) :
@@ -514,6 +514,15 @@ Le numéro donne l'ordre d'exécution : les tâches 2 à 9 touchent toutes `modu
     - *signalé, non corrigé* : une personne morte un 1er du mois a la retenue de ce mois, mais pas la mensualité dans les cumuls de `paired/` (convention des cumuls, antérieure) ;
     - *signalé, déjà au registre* (EAD-062) : la première pension valide jusqu'à quatre trimestres l'année de l'effet, même au 1er avril. La personne relue ici en tire toute sa surcote de 3,75 % (172 trimestres au lieu de 169) ;
     - *pour J5* : l'écart mesuré est mécanique. Une réaction de l'emploi des retraités à la réduction en changerait la taille, peut-être le signe pour certaines personnes.
+  - **Compte rendu** (28/12/2026) :
+    - **Mesures** ([mesures-catala-J4bis.md](mesures-catala-J4bis.md)) : simulation native à 1 thread **16,29 s** (16,14 à 16,44), marge de 3,6 s sous le garde-fou de 20 s ; 14,70 s à 6 threads ; 89,1 s avec Catala seul. À part : `HasardCale` 20,78 s, hors du garde-fou ; anciennes règles du cumul 16,75 s.
+    - **Pas de nouveau backend natif** : p₁ = 33,4 % (seuil 50 %), G = 1,48 (seuil 2), adaptateur 5,5 % du temps Catala, 28,6 % au plus par famille en borne haute (seuil 1/3). `nouvelle_pension_rg` et `fraction_progressive`, encore en Catala seul, prennent 0,06 s à elles deux : rien à faire.
+    - **Registre relu en entier contre le code** : fichiers, identifiants et tests cités existent. Corrigés : EAD-006, 007, 008, 013, 024, 035, 045, 055, 059 et 061 à 064. Cinq lectures de la tâche 1 n'étaient qu'aux sources (§ 6 b, d, i, j et o) ; elles sont maintenant au registre.
+    - **Circulaire CNAV n° 2026-29** lue en entier, confrontée aux sources et au code : conforme sur les âges, les durées, le début d'activité, les périodes réputées cotisées et le taux plein. Elle confirme les deux trimestres pour enfants en tout. **Une contradiction** : l'ASPA est ouverte dès 62 ans au retraité pour carrière longue, le modèle attend 65 ans. Elle n'est pas locale (règle Catala, tri natif, module, audit, golden) : inscrite, non corrigée (EAD-035). Enjeu mesuré par une version provisoire du modèle, défaite ensuite : 118 allocataires de plus sur 8 098, +0,5 % de masse.
+    - **Prorata de D. 161-2-19 chiffré** hors du modèle, avec la règle du cumul réécrite à la tâche 11 : la lecture littérale baisserait les réductions de 19,7 %.
+    - **Sites** : ceux de la CNAV et de l'Agirc-Arrco répondent de nouveau. Aucune règle rouverte ; liste ci-dessous.
+    - **Contrefactuel cohérent avec le code final** : les 16 réplications de la tâche 11 ont été refaites avec le programme de clôture, audit annuel, code 0, 11 min 21 s, 2,4 Go. Les 200 tables Parquet sont identiques à l'octet.
+    - **Vérification** : `scripts/check-full.sh` vert : dev 620/620, tsan 539/539, release 622/622, Catala 161/161 dans les deux modes. Clang 19 : 584 tests rapides en `release` et 584 en `tsan`, plus les 30 de la retraite progressive en `tsan`. Golden identique. Temps `release` après ces vérifications : 16,47 s (16,40 à 16,69). Aucun changement du modèle dans cette tâche, donc aucun défaut volontaire. CI : non lancée.
 
 ## Cas types à écrire en tâche 1
 
@@ -557,6 +566,78 @@ Comportements exogènes ; lectures de la tâche 1 (tableau du § 10 de [sources-
 6. `scripts/check-full.sh`, puis la CI quand l'utilisateur demande de pousser.
 
 De bout en bout à la tâche 11 : simulation de référence et variante, audit sans écart, `compare` sur 16 réplications. Puis lecture de trois trajectoires : départ pour carrière longue suivi d'un emploi ; cumul de 65 à 69 ans avec réduction puis seconde pension ; retraite progressive jusqu'au départ et à la réversion.
+
+## Clôture du jalon (28 décembre 2026)
+
+**Les quatre points du critère de fin sont tenus.** La CI n'a pas été lancée : la branche n'est pas poussée.
+
+| Point | Preuve | Résultat |
+| :- | :- | :- |
+| 1. Cas types des trois dispositifs, en Catala | `clerk test` sur `test_rg_carriere_longue`, `test_cumul`, `test_rg_nouvelle_pension` et `test_retraite_progressive` ; puis tous les fichiers, dans les deux modes | 37/37 ; 161/161 deux fois |
+| 1. Les mêmes en C++, avec Catala et avec le backend natif | `build/release/tests/microsim_tests` avec les filtres ci-dessous | 4 803 assertions, 36 tests, tous verts |
+| 2. EAD-005 levé | `grep -c "^### EAD-005" docs/ecarts-au-droit.md` | 0 ; l'écart figure parmi les levés (tâche 3) |
+| 2. EAD-007 réduit aux écarts nommés | relecture : il ne décrit plus que la première liquidation unique, et renvoie à EAD-039, 058, 059 à 065 | tenu |
+| 3. Contrefactuel : anciennes règles de cumul maintenues après 2027 | `microsim compare scenarios/reference.toml scenarios/cumul_anciennes_regles.toml`, 16 réplications, audit annuel, programme de clôture | code 0 ; mêmes octets qu'à la tâche 11 : aucun épisode ni aucune date de départ changés, écart nul pour les 191 532 personnes ni concernées ni liées |
+| 4. Garde-fou de 20 s | `microsim_sim_profile --backend native --households 28200 --threads 1 --repetitions 5` | 16,29 s (16,14 à 16,44) dans la campagne ; 16,47 s (16,40 à 16,69) après les vérifications |
+
+Filtres C++ : « Carrière longue : cas types\* », « cumul : cas types\* », « cumul : suspension\* », « nouvelle pension : cas types », « nouvelle pension : points Agirc-Arrco de S1 », « nouvelle pension simulée\* », « Retraite progressive : cas types\* », « Retraite progressive : fraction servie », « Retraite progressive : toutes les pensions\* », « retraite progressive simulée\* ».
+
+Ce que J4 bis apporte : une personne peut partir avant l'âge légal pour carrière longue, réduire son activité avec une fraction de pension, retravailler après son départ, voir sa pension réduite ou suspendue, et obtenir une seconde pension.
+
+**Portée** : les comportements (reprise d'emploi, recours à la retraite progressive) sont exogènes et arbitraires, la population est synthétique. Les montants valident la chaîne, ils ne chiffrent aucune réforme. Plusieurs lectures ne sont confirmées par aucune caisse ; la plus lourde est celle des réversions publiques (EAD-024).
+
+## À vérifier quand les sites de la CNAV et de l'Agirc-Arrco seront accessibles
+
+**Le 28/12/2026, ils le sont** : `legislation.lassuranceretraite.fr` et `www.agirc-arrco.fr` répondent. Légifrance refuse toujours les requêtes automatiques (403). Aucune règle n'a été rouverte pour autant : cette liste est à traiter à part. Accès : [sources-J4bis.md](sources-J4bis.md), § 1. La CNAV n'a encore rien publié sur les règles du cumul et de la seconde pension **de 2027** ; ses exposés annoncent une mise à jour.
+
+Du plus grand enjeu au plus petit. « Non chiffré » : aucune mesure faite.
+
+| Écart | Lecture retenue, à confirmer | Où chercher | Enjeu |
+| :- | :- | :- | :- |
+| EAD-024 | une réversion publique **du même jour** que celle du régime général compte à plein dans ses ressources ; décision provisoire du 27/12/2026 | CNAV, réversion : ressources et date de révision (2006-6, 2010-58 et suites) | si l'autre lecture l'emporte, réversions du régime général **+11,5 %** (`TauxPlein`), +10,7 % (`HasardCale`), et +4 % de toutes les réversions ; 5 117 couples sur 6 764 s'ouvrent le même jour. Chiffres communs aux deux lignes |
+| EAD-024 | une réversion publique ouverte **plus tard** compte à plein dès son effet, pas le mois suivant | circulaire 2010-58, § 22 et suites | 596 réversions du régime général sur 13 955 |
+| EAD-059 | D. 161-2-19 (revenus × mois d'affiliation / 12) n'est pas appliqué à des salaires déjà mensuels | instructions CNAV de 2027, à paraître | réductions des nouvelles règles **−19,7 %** (6,95 à 5,58 M€ de 2020 pour 10⁴ personnes, 2020-2070) ; 554 réductions annuelles sur 952 |
+| EAD-059 | seuil de 7 000 € jamais proratisé ; deux calculs l'année d'un changement de tranche ; rente de la RAFP réduite | les mêmes | non chiffré |
+| EAD-062 | seconde pension : trimestres de l'année de l'effet limités aux trimestres civils entiers ; mois incomplets en trentièmes ; plafond du salaire réduit à la période ; plafond de 5 % du PASS abrogé aussi pour les anciens assurés | CNAV sur le cumul (2024-12, 2025-22, 2026-07) ; instructions de 2027 | faible : au plus deux trimestres l'année de la première pension |
+| EAD-062 | **première** pension : quatre trimestres possibles l'année de l'effet. Règle connue par une note de 2008 seulement | CNAV, validation de la durée d'assurance | toutes les pensions ; +3,75 % de surcote pour la personne relue à la tâche 11 |
+| EAD-063 | points Agirc-Arrco en cumul dès 67 ans pour une première pension de 2027 ; pas de minimum sur la seconde réversion, un seul examen des ressources ; assuré mort avant sa seconde pension | Agirc-Arrco, cumul ; CNAV, instructions de 2027 | non chiffré |
+| EAD-064 | coefficient Agirc-Arrco de 0,78 au-delà de 20 trimestres manquants ; plafond du minimum provisoire sur les montants entiers ; surcote provisoire due ; plancher sans minimum ni majoration ; carrière longue et retraite progressive au choix | CNAV 2023-25 et 2024-28 ; Agirc-Arrco, retraite progressive | coefficient : au plus 14 points sur la fraction Agirc-Arrco. Le reste : non chiffré |
+| EAD-064 | quotités de 40 à 80 % appliquées aux fonctionnaires | code général de la fonction publique, L. 612-1 ; service des retraites de l'État | non chiffré |
+| EAD-061 | anciennes règles : accord Agirc-Arrco plutôt que L. 161-22, al. 3 ; troisième limite omise ; retraite progressive commencée avant 2027 soumise aux anciennes règles | CNAV 2018-22 et 2025-22 ; Agirc-Arrco, cumul | non chiffré ; s'éteint avec ces assurés |
+| EAD-055 | trois doutes sur les trimestres pour enfants (bonification de L. 12, b ter ; naissance avant le recrutement ; quatre par année) | circulaire 2026-29, annexe 4, et doctrine de l'État | au plus deux trimestres, pour des mères fonctionnaires |
+| EAD-055 | clause de sauvegarde : compte arrêté au 30/6/2023, proratisation sur 169 ou 170 | CNAV 2023-14 et 2024-28 | un ou deux trimestres sur le dénominateur, effets de 2023 à 2026 |
+| EAD-024 | réversions de défunts différents additionnées dans le dépassement, contre la circulaire 2006-37, § 32 | la même, et ses suites | non chiffré ; suppose deux veuvages |
+| EAD-029 | réversion rétablie d'elle-même, sur trois mois de ressources | CNAV 2005-17, § 321, et suites | non chiffré |
+| EAD-040 | trimestres pour enfants : priorité de R. 173-15 | CNAV, coordination | non chiffré |
+| EAD-051 | agent mort sans pension : durée requise avant 60 ans, minimum garanti | doctrine de l'État et de la CNRACL | non chiffré |
+| EAD-018, EAD-027 | arrondi des pensions revalorisées ; pension du défunt reprise à 50 % ; plancher de la majoration de 10 % | CNAV, revalorisation et réversion | un centime par an ; décotes de `HasardCale` |
+
+**Confirmé** le 28/12/2026 par la circulaire CNAV n° 2026-29 : deux trimestres pour enfants **en tout** (EAD-055), et l'essentiel des carrières longues ([sources-J4bis.md](sources-J4bis.md), § 11). **Contredit** : l'ASPA est ouverte dès 62 ans au retraité pour carrière longue (EAD-035), ce n'est plus une lecture à vérifier mais une correction à faire.
+
+Restent aussi à lire les décisions 2026-918 DC et 2026-919 DC (404 le 28/12/2026) : article 72 du PLF 2027 sur la RAFP (EAD-045).
+
+## Points laissés à J5
+
+Tout ce que les tâches 1 à 12 ont signalé sans le corriger.
+
+| Point | Fichier | Effet | Proposition |
+| :- | :- | :- | :- |
+| ASPA à 65 ans pour un retraité pour carrière longue, au lieu de 62 (EAD-035) | `legislation/commun/aspa.catala_fr`, `src/legislation/native_aspa.cpp`, `src/legislation/module_aspa.cpp`, `src/legislation/audit.cpp` | 118 allocataires manquants sur 8 098, 0,5 % de la masse | une entrée par membre (voie du départ), un levier d'âge, un cas type ; golden et contrefactuel à refaire |
+| Première pension : jusqu'à quatre trimestres l'année de l'effet (EAD-062) | acquisition de l'année du départ : `include/microsim/legislation/adaptation_rg.hpp`, `src/legislation/module_rg.cpp` | durée surestimée d'au plus trois trimestres, donc surcote et taux ; toutes les pensions | à corriger **avant** le calage, dans une tâche à part ; confirmer d'abord la règle |
+| Réversions de défunts différents additionnées (EAD-024) | `src/legislation/reversion_rg.cpp` | réversions trop réduites après deux veuvages | grouper par défunt ; mesurer d'abord le nombre de cas |
+| Champ d'une réforme : `reform_scope` ne lit que le scénario de réforme, sauf pour le cumul | `src/output/paired.cpp`, `src/app/compare.cpp` | comparaison inverse (référence réformée) : personnes concernées vides ou fausses | lire les deux scénarios, comme `reforme_cumul` ; indispensable si J5 change la référence |
+| L'audit annuel refuse un levier de durée sans date | `src/legislation/audit.cpp` | code 3 à tort : les pensions du rejeu sont recalculées avec la loi réformée | date obligatoire pour ces leviers, comme pour l'âge |
+| Mort un 1er du mois : la retenue du mois est comptée, pas la mensualité | `src/output/paired.cpp` | gain net faux d'une mensualité, pour ces personnes | même convention des deux côtés |
+| Mort un 1er janvier absente de `deaths` | `src/output/tables.cpp` | décès de l'année sous-estimés d'un jour | compter les décès de [1/1, 31/12] |
+| Durée requise d'un agent mort avant 60 ans (EAD-051) | `legislation/fonction_publique/fp_liquidation.catala_fr` | réversions publiques des décès précoces un peu faibles | confirmer, puis Catala et natif ensemble |
+| Un départ reculé fait naître une retraite progressive : divergence classée `other` dans `paired/` | `src/output/paired.cpp` | lecture des diagnostics seulement ; décrit dans `docs/scenarios.md` | une catégorie à part, si le besoin s'en fait sentir |
+| L'aide de `microsim compare` ne cite pas `legislation.reforme_cumul` | `src/app/cli.cpp` | texte seulement, la clé est acceptée | ajouter `cumul` à la liste |
+| Débuts d'activité : 44 % avant 20 ans, aucun avant 16 ; pic de départs en 2020 (EAD-057) | `SyntheticParams`, générateur | part et âge des carrières longues non interprétables | tâches de calage de la population |
+| Pension publique suspendue pendant un cumul, faute d'avoir demandé celle du régime général (EAD-039) : 471 anciens agents à 10⁵ personnes avec `TauxPlein`, 1 258 avec `HasardCale` | `src/engine/departure.cpp` | dépend du report de la pension du régime général, hypothèse du modèle | revoir avec le module de départ |
+| Emploi des retraités et retraite progressive exogènes (EAD-058, EAD-065) | `include/microsim/engine/transition_params.hpp` | le contrefactuel du cumul est un **effet mécanique** : ni départ ni emploi ne réagit | caler les risques, puis une réaction à la pension |
+| `HasardCale` : 20,8 s, au-dessus de 20 s | — | hors du garde-fou, qui ne porte que sur `TauxPlein` | décider au plan de J5 s'il doit le couvrir |
+
+Les points de J4 pour J5 ([plan-J4.md](plan-J4.md), « Clôture du jalon ») restent valables.
 
 ## Annexe : textes déjà lus, pour la tâche 1
 
