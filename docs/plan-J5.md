@@ -81,7 +81,7 @@ La tâche 0 passe avant tout calage : elle change des pensions. Les tâches 1 et
 
 ## Reprise de J4 bis
 
-- [ ] **0. Lectures à confirmer et corrections**
+- [x] **0. Lectures à confirmer et corrections**
   - **Lectures** : les sites de la CNAV et de l'Agirc-Arrco répondent depuis le 28/12/2026. Parcourir la liste de [plan-J4-bis.md](plan-J4-bis.md) (« À vérifier quand les sites… »), du plus grand enjeu au plus petit, et soumettre à l'utilisateur celles à fort enjeu avant tout code :
     - réversion publique dans les ressources de celle du régime général (EAD-024) : elle compte dès son effet, par décision des 27 et 28/12/2026. Le même jour, l'autre lecture vaut +11,5 % de réversions du régime général. Ouverte plus tard, la question est de savoir si le § 22 de la circulaire 2010-58 et R. 173-17 visent les réversions publiques ;
     - prorata de D. 161-2-19 (EAD-059) : −19,7 % sur les réductions du cumul. Instructions de la CNAV sur 2027 à paraître ;
@@ -93,6 +93,30 @@ La tâche 0 passe avant tout calage : elle change des pensions. Les tâches 1 et
     - audit annuel : date obligatoire pour un levier de durée ; décès du 1er janvier et du 1er du mois comptés partout de la même façon ; aide de `microsim compare` ;
     - réversions de défunts différents additionnées (EAD-024) : mesurer le nombre de cas, corriger s'il n'est pas négligeable.
   - *Fin* : chaque lecture confirmée, corrigée ou laissée au registre avec son enjeu ; un cas type et un défaut volontaire par règle changée ; golden régénéré, un commit par cause ; les cinq contrefactuels du dépôt rejoués, écart nul hors du champ.
+  - **Compte rendu** (28 décembre 2026) :
+    - **Lectures** : [sources-J4bis.md](sources-J4bis.md), § 12, un statut par ligne ; registre à jour.
+      - *Confirmé* : première et seconde pension, trimestres de l'année de l'effet (EAD-062) ; ASPA dès 62 ans (EAD-035), pour un départ à compter du 1er septembre 2023 ; clause de sauvegarde (EAD-055) ; surcote provisoire et taux de 37,5 % (EAD-064).
+      - *Contredit et corrigé* : réversions de défunts différents (EAD-024).
+      - *Contredit, laissé au registre* : table Agirc-Arrco propre à la retraite progressive, plancher de la pension complète, quotité de 90 % à l'État (EAD-064) ; ASPA pendant une retraite progressive (EAD-035, 16 périodes sur 8 548).
+      - *À trancher par l'utilisateur* : réversion publique ouverte **après** celle du régime général (EAD-024). La circulaire n° 2010-58, § 22, la compte le mois suivant. Enjeu presque nul : 8 droits sur 15 197, aucune masse de fin d'année.
+      - *Non tranché* : D. 161-2-19 (EAD-059, −19,7 % des réductions), instructions de 2027 non parues ; EAD-061, EAD-063, EAD-018 et EAD-027. *Non lu* : EAD-040, EAD-051.
+    - **Effets**, à 10⁵ personnes, 2020-2070, `TauxPlein`, sommes des montants mensuels de fin d'année :
+
+      | Correction | Effet |
+      | :- | :- |
+      | trimestres de l'année de l'effet | pensions du régime général −1,0 %, tous régimes −0,6 % ; départs pour carrière longue 9 686 → 9 248 ; ASPA +1,2 % ; retenues du cumul sur les pensions de base −5,3 % |
+      | réversions de défunts différents | 837 bénéficiaires sur 13 145 concernés, dont 668 avec une réduction ; réversions du régime général +1,0 %, tous régimes +0,4 % |
+      | ASPA dès 62 ans | allocataires 8 210 → 8 314, masse +0,4 % (levier `age_carriere_longue` à 65 ans dès 2021 contre droit en vigueur) ; aucune ligne du golden |
+      | décès du 1er du mois | une mensualité de plus dans `servi_annee` et les cumuls appariés |
+
+    - **Preuves** : un cas type et au moins un défaut volontaire détecté par règle changée ; golden expliqué dans chaque commit ; les cinq contrefactuels rejoués avec `checks.audit = "yearly"`, code 0, et aucun écart parmi les personnes ni concernées ni liées (de 3 383 à 11 922 selon la réforme, 26 paires de colonnes). `TauxPlein` : 16,96 s en médiane de cinq (garde-fou de 20 s).
+    - **Vérification complète** : lancée à la clôture. En `dev`, 628 tests sur 629 ; le dernier (agrégats du cumul) avait un calcul de contrôle resté à l'ancienne convention des décès, corrigé puis repassé en `dev`. Ensuite `tsan` 547 sur 547, `release` 631 sur 631, Clerk 164 cas types sur 164, interprétés et en C. Le banc `bench.smoke` et ce test ont montré qu'il faut lancer `ctest -L fast` et les `[slow]` du domaine touché avant de pousser : la CI les a vus en premier.
+    - **Couverture** : les carrières longues refermées en septembre 2023 par un levier de durée sont devenues rares, puisque la durée n'avance plus que d'un trimestre par trimestre civil. Les tests les atteignent avec un levier de −8.
+    - **Pour la suite** :
+      - tâches 3 et 6 : la limite d'un trimestre par trimestre civil vaut aussi pour les départs passés (la circulaire n° 2018-04 l'illustre avec un effet de 2009) ;
+      - tâche 14 : les départs pour carrière longue ont baissé de 4,5 % avant tout calage ;
+      - les autres leviers sans date de `reforme_rg` rendent encore le code 3 avec l'audit annuel ([scenarios.md](scenarios.md), « Dates d'effet des leviers ») ;
+      - il reste 3 s de marge sur le garde-fou.
 
 ## Lot A : le passé
 
@@ -227,7 +251,7 @@ Réaction de l'emploi des retraités et de la retraite progressive aux règles, 
 | Écart de golden illisible | tâches 2 à 6 : un commit par cause ; calage désactivé par défaut |
 | Catala et natif divergents | même commit, différentiel exact |
 | Temps et mémoire (7,6 Go de RAM) | ABC à 10⁴ personnes et horizon court ; une session par tâche, `-j4` |
-| Garde-fou de 20 s (`TauxPlein`) : il ne reste que 3,7 s, et les tâches 7 et 10 ajoutent du calcul ou des personnes | temps relevé à chaque tâche, sans optimiser tant qu'il est tenu ; la prochaine économie est dans le moteur, à la préparation des lots ([mesures-catala-J4bis.md](mesures-catala-J4bis.md), § 4) |
+| Garde-fou de 20 s (`TauxPlein`) : il ne reste que 3 s, et les tâches 7 et 10 ajoutent du calcul ou des personnes | temps relevé à chaque tâche, sans optimiser tant qu'il est tenu ; la prochaine économie est dans le moteur, à la préparation des lots ([mesures-catala-J4bis.md](mesures-catala-J4bis.md), § 4) |
 | Jalon plus long que J4 bis (environ 38 h pour 12 tâches, dont 85 % d'attente des outils) | règle de travail n° 3 ; clôture J5-A |
 
 ## Vérification
