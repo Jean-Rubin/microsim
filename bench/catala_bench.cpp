@@ -187,6 +187,7 @@ Data build_data() {
                 d.acq.person.push_back(a.person[i]);
                 d.acq.salaire.push_back(a.salaire[i]);
                 d.acq.chomage.push_back(a.chomage[i]);
+                d.acq.avant_arret.push_back(a.avant_arret[i]);
             }
         }
     }
