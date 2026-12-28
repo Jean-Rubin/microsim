@@ -1,6 +1,6 @@
 # Plan du jalon J5 : passé reconstitué, population calée, calibration
 
-Référence : SPEC.md § 13. Une tâche correspond à une session Claude Code : `/clear` entre deux tâches. **J5 commence après la clôture de J4 bis**, dont le plan reste à écrire. Dernier jalon planifié avant celui-ci : [plan-J4.md](plan-J4.md).
+Référence : SPEC.md § 13. Une tâche correspond à une session Claude Code : `/clear` entre deux tâches. Jalon précédent : [plan-J4-bis.md](plan-J4-bis.md), clos le 28 décembre 2026. Brouillon mis à jour ce jour-là ; les points de la section « À valider avant de commencer » attendent une réponse.
 
 Une tâche n'est close que si quatre conditions sont réunies :
 
@@ -13,31 +13,38 @@ Une tâche n'est close que si quatre conditions sont réunies :
 
 **Règles de travail** (28 décembre 2026, tirées de J4 bis) :
 
-1. **Pull request en brouillon dès la première tâche** ; chaque tâche close y est poussée et sa CI lue avant de commencer la suivante. La CI compile avec GCC 14 et la libstdc++ 14, plus stricts que le GCC 13 local : en J4 bis, une erreur de la tâche 2 n'a été vue qu'à la fin.
+1. **Pull request en brouillon dès la première tâche** ; chaque tâche close y est poussée et sa CI lue avant de commencer la suivante. La CI compile avec GCC 14 et la libstdc++ 14, plus stricts que le GCC 13 local : en J4 bis, une erreur de la tâche 2 n'a été vue qu'à la fin. Dans un `CHECK`, deux `std::tuple` se comparent entre doubles parenthèses, sinon clang 19 échoue en CI. Un passage de la CI dure un peu plus d'une heure.
 2. **Lectures juridiques validées avant le code.** Un texte ambigu dont l'enjeu est fort (ordre de grandeur : 1 % d'une masse de pensions) est soumis à l'utilisateur avec les lectures possibles et leur effet estimé. En attendant sa réponse, la règle en place est gardée et l'écart inscrit. En J4 bis, une lecture codée sans cet accord déplaçait de 11 % les réversions du régime général et a été défaite.
 3. **Suite complète une fois par tâche**, à la clôture ; avant, tests ciblés sur ce qui change (`scripts/check-fast.sh`, puis les tests `[long]` et `[slow]` du domaine, y compris en `dev` et `tsan` pour les nouveaux). En cas d'échec, corriger et relancer d'abord les tests en cause. Les tests de `check-full.sh` durent une heure à la fin de J4 bis.
 
 ## Contexte
 
-J1 à J4 ont construit la mécanique sur une population purement synthétique : les montants valident la chaîne, ils ne chiffrent aucune réforme. J5 doit rendre les résultats interprétables (SPEC.md § 4.3 phase 2, § 5.3 et § 8) :
+J1 à J4 bis ont construit la mécanique sur une population purement synthétique : les montants valident la chaîne, ils ne chiffrent aucune réforme. J5 doit rendre les résultats interprétables (SPEC.md § 4.3 phase 2, § 5.3 et § 8) :
 
 - une population de 2020 qui ressemble à la France ;
 - des comportements calibrés sur des moments publiés ;
 - des bandes d'incertitude.
 
-Le jalon a 16 tâches en quatre lots, avec une **clôture intermédiaire (J5-A)** après le lot A. Les règles historiques sont en effet un jalon à elles seules, et leur résultat est utile même si la suite glisse.
+Le jalon a une tâche de reprise (0), puis 16 tâches en quatre lots, avec une **clôture intermédiaire (J5-A)** après le lot A. Les règles historiques sont en effet un jalon à elles seules, et leur résultat est utile même si la suite glisse.
 
 ## Décisions prises avant de commencer (25 décembre 2026)
 
 | Sujet | Décision | Conséquence |
 | :- | :- | :- |
-| Ordre | J4 bis d'abord | les carrières longues, le cumul et la retraite progressive sont dans le modèle avant le calage, qui n'est fait qu'une fois. Sans carrières longues, aucun départ au régime général avant l'âge légal ne serait possible |
+| Ordre | J4 bis d'abord | fait : les carrières longues, le cumul et la retraite progressive sont dans le modèle avant le calage, qui n'est fait qu'une fois |
 | Q6, langage de la chaîne ABC | Python | environnement épinglé, avec numpy et pyarrow |
 | Migrations (SPEC.md § 5.1) | module d'immigration nette | tâche 10 |
 | Passé d'avant 2020 | séries réelles **et** règles historiques | lot A |
-| Garde-fou de temps | **20 s** au lieu de 15 s (`TauxPlein`, 10⁵ personnes, 2020-2070, backend natif, 1 thread) | vaut aussi pour J4 bis. 7 s de marge sur les 12,8 s de la fin de J4 : pas d'optimisation tant qu'il est tenu. L'objectif de 30 s, `ValeurOption` comprise, ne change pas |
+| Garde-fou de temps | **20 s** au lieu de 15 s (`TauxPlein`, 10⁵ personnes, 2020-2070, backend natif, 1 thread) | **3,7 s de marge** sur les 16,3 s de la fin de J4 bis ([mesures-catala-J4bis.md](mesures-catala-J4bis.md)) : pas d'optimisation tant qu'il est tenu. L'objectif de 30 s, `ValeurOption` comprise, ne change pas |
 
-## Retours de J4 et suite donnée
+## À valider avant de commencer
+
+| Question | Proposition | Raison |
+| :- | :- | :- |
+| Le garde-fou de 20 s couvre-t-il `HasardCale` ? | non : temps relevé à chaque tâche, sans plafond | il prend 20,8 s à la fin de J4 bis, et l'ABC le lancera sur 10⁴ personnes |
+| L'emploi des retraités et la retraite progressive réagissent-ils aux règles ? | non en J5 : niveaux réglés sur la DREES (tâche 14), comportements toujours exogènes | aucune donnée pour estimer cette réaction. Le contrefactuel du cumul reste un effet mécanique. Le plan de J4 bis renvoyait cette réaction à J5 |
+
+## Retours de J4 et de J4 bis, suite donnée
 
 | Retour | Suite |
 | :- | :- |
@@ -48,12 +55,20 @@ Le jalon a 16 tâches en quatre lots, avec une **clôture intermédiaire (J5-A)*
 | Non-recours à l'ASPA (EAD-035) | tâche 12 |
 | Patrimoine (EAD-035) | hors de J5, reste au registre |
 | RAFP absente des projections du COR | retirée des comparaisons (tâches 1 et 15) |
-| 69 % du temps dans le moteur ; coût de `ValeurOption` | tâches 11 et 16 |
+| Deux tiers du temps dans le moteur ; coût de `ValeurOption` | tâches 11 et 16 |
+| J4 bis : lectures à confirmer, première pension (EAD-062), ASPA dès 62 ans (EAD-035), champ des réformes, conventions de décès | tâche 0 |
+| J4 bis : aucun départ pour carrière longue avant 2020, pic de départs en 2020 (EAD-057) | tâches 3, 4 et 6 |
+| J4 bis : aucun retraité ne travaille à T0 (EAD-058) | tâche 6 |
+| J4 bis : 44 % de débuts d'activité avant 20 ans, aucun avant 16 ans | tâche 7 |
+| J4 bis : emploi des retraités et retraite progressive arbitraires (EAD-058, EAD-065) | tâche 14 |
+| J4 bis : pension publique suspendue faute d'avoir demandé celle du régime général (EAD-039) | tâche 11 |
+
+La liste complète est dans [plan-J4-bis.md](plan-J4-bis.md), « Points laissés à J5 ».
 
 ## Constats qui structurent le plan
 
 - **Le passé est en euros de 2020 constants** : les indices valent 1 jusqu'en 2020 (`include/microsim/macro/hypotheses.hpp`, EAD-015). Les salaires des épisodes sont déjà exprimés au niveau de 2020 : de vrais indices historiques suffisent, sans toucher aux épisodes.
-- **Les générations d'avant 1958 ont les règles de 1958** (EAD-011), et le générateur ne fait partir personne avant 62 ans (`SyntheticParams::Retirement::min_age`).
+- **Les générations d'avant 1958 ont les règles de 1958** (EAD-011), et le générateur ne fait partir personne avant 62 ans (`SyntheticParams::Retirement::min_age`), même pour carrière longue (EAD-057). D'où un pic de départs en 2020 : 1 653 à 10⁵ personnes avec `TauxPlein`, contre 534 à 621 par an ensuite. L'année 2020 ne se lit pas.
 - **Deux lois de carrière coexistent** : `SyntheticParams::Careers` pour le passé, `LabourParams` pour la simulation. Il y a donc une rupture à T0, et tout serait à caler deux fois.
 - **Le salaire est uniforme par diplôme**, tiré à chaque embauche. L'effet individuel et la composante persistante de SPEC.md § 5.2 n'existent pas. Avec des carrières publiques trop morcelées, c'est la cause probable de la part trop élevée du minimum garanti (EAD-050).
 - **L'unité à dupliquer est le foyer d'origine, pas le ménage.** Le générateur met les ex-conjoints et les enfants partis dans d'autres ménages : seul le foyer d'origine est fermé pour les unions et les filiations.
@@ -62,12 +77,27 @@ Le jalon a 16 tâches en quatre lots, avec une **clôture intermédiaire (J5-A)*
 ## Dépendances
 
 ```
-J4 bis ─> 1 ─> 2 ─> 3 ─> 4 ─> 5 ─> 6 (clôture J5-A) ─┬─> 7 ─> 8 ─> 9 ─> 10 ─┐
-          │                                          └─> 11 ─> 12 ──────────┼─> 14 ─> 15 ─> 16
-          └─> 13 (le moteur actuel suffit) ─────────────────────────────────┘
+0 ─> 1 ─> 2 ─> 3 ─> 4 ─> 5 ─> 6 (clôture J5-A) ─┬─> 7 ─> 8 ─> 9 ─> 10 ─┐
+     │                                          └─> 11 ─> 12 ──────────┼─> 14 ─> 15 ─> 16
+     └─> 13 (le moteur actuel suffit) ─────────────────────────────────┘
 ```
 
-Les tâches 1 et 13 ne dépendent pas du code de J4 bis : elles peuvent commencer avant sa clôture. Seule la partie de la tâche 1 qui porte sur les carrières longues attend ses textes.
+La tâche 0 passe avant tout calage : elle change des pensions. Les tâches 1 et 13 ne dépendent pas de son code.
+
+## Reprise de J4 bis
+
+- [ ] **0. Lectures à confirmer et corrections**
+  - **Lectures** : les sites de la CNAV et de l'Agirc-Arrco répondent depuis le 28/12/2026. Parcourir la liste de [plan-J4-bis.md](plan-J4-bis.md) (« À vérifier quand les sites… »), du plus grand enjeu au plus petit, et soumettre à l'utilisateur celles à fort enjeu avant tout code :
+    - réversion publique dans les ressources de celle du régime général (EAD-024) : elle compte dès son effet, par décision des 27 et 28/12/2026. Le même jour, l'autre lecture vaut +11,5 % de réversions du régime général. Ouverte plus tard, la question est de savoir si le § 22 de la circulaire 2010-58 et R. 173-17 visent les réversions publiques ;
+    - prorata de D. 161-2-19 (EAD-059) : −19,7 % sur les réductions du cumul. Instructions de la CNAV sur 2027 à paraître ;
+    - première pension, trimestres de l'année de l'effet (EAD-062).
+  - **Corrections**, un commit par point :
+    - première pension : jusqu'à quatre trimestres validés l'année de l'effet, même au 1er avril (EAD-062), une fois la règle confirmée. Toutes les pensions sont touchées ;
+    - ASPA dès 62 ans pour un retraité pour carrière longue (EAD-035, circulaire CNAV 2026-29) : Catala, natif, module et audit ensemble, un cas type ;
+    - `reform_scope` lit les deux scénarios pour tous les leviers, pas seulement pour le cumul : indispensable si la référence change ;
+    - audit annuel : date obligatoire pour un levier de durée ; décès du 1er janvier et du 1er du mois comptés partout de la même façon ; aide de `microsim compare` ;
+    - réversions de défunts différents additionnées (EAD-024) : mesurer le nombre de cas, corriger s'il n'est pas négligeable.
+  - *Fin* : chaque lecture confirmée, corrigée ou laissée au registre avec son enjeu ; un cas type et un défaut volontaire par règle changée ; golden régénéré, un commit par cause ; les cinq contrefactuels du dépôt rejoués, écart nul hors du champ.
 
 ## Lot A : le passé
 
@@ -88,10 +118,11 @@ Les tâches 1 et 13 ne dépendent pas du code de J4 bis : elles peuvent commence
 - [ ] **3. Régime général historique**
   - Champ : pensions prenant effet à compter du 1er avril 1983. Les plus anciennes reçoivent les règles de 1983 (registre) : parties à 60 ans ou plus, ces personnes ont au moins 96 ans en 2020.
   - Âge d'ouverture, durée requise et durée de proratisation, SAM de 10 à 25 années, décote et surcote, trimestres pour enfants, minimum contributif, revalorisation des salaires et des pensions.
+  - Carrières longues depuis 2004 : les rédactions de 2012 à 2026 sont lues ([sources-J4bis.md](sources-J4bis.md), § 2), celles de 2004 à 2012 restent à lire. `params/duree_requise_avant_2023.csv` donne déjà la durée requise de la loi de 2014.
   - Catala (`rg_parametres.catala_fr`, `rg_liquidation.catala_fr`) et natif (`native_liquidation.cpp`) dans le même commit, différentiel exact, aussi à 20 000 tirages.
   - *Fin* : un cas type par période (avant 1993, 1993-2003, 2003-2010, 2010-2023) ; EAD-011 levé pour le régime général ; pensions prenant effet à compter du 1er septembre 2023 inchangées à carrière égale.
 - [ ] **4. Fonction publique historique**
-  - Avant 2004 : 37,5 années, 2 % par année, pas de décote. Montée en charge des réformes de 2003, 2010 et 2014 ; ancien minimum garanti ; 15 ans de services actifs avant le passage à 17 ; valeurs réelles du point RAFP depuis 2005.
+  - Avant 2004 : 37,5 années, 2 % par année, pas de décote. Montée en charge des réformes de 2003, 2010 et 2014 ; ancien minimum garanti ; 15 ans de services actifs avant le passage à 17 ; carrières longues d'avant 2020 ; valeurs réelles du point RAFP depuis 2005.
   - *Fin* : un cas type par période, sédentaire et actif ; EAD-011 levé ; `native_liquidation_fp.cpp` et `native_rafp.cpp` à jour, différentiel exact.
 - [ ] **5. Complémentaires historiques**
   - Points Arrco et Agirc distincts avant 2019, taux et salaires de référence, conversion, coefficient de solidarité des pensions liquidées de 2019 à 2023.
@@ -99,9 +130,10 @@ Les tâches 1 et 13 ne dépendent pas du code de J4 bis : elles peuvent commence
   - Les réversions ouvertes avant 2014 gardent leur traitement actuel (EAD-028).
   - *Fin* : cas types de carrières à cheval sur 2019 ; `native_agirc_arrco.cpp` à jour, différentiel exact ; EAD-001 réduit.
 - [ ] **6. Départs passés et rejeu**
-  - Le générateur tire les départs passés par génération, sexe et catégorie. L'âge plancher est demandé à la législation (`legislation/ouverture.hpp`), pas recopié.
+  - Le générateur tire les départs passés par génération, sexe et catégorie. L'âge plancher est demandé à la législation (`legislation/ouverture.hpp`), pas recopié. Départs pour carrière longue compris (EAD-057).
+  - Emploi de retraité déjà en cours à T0 (EAD-058) : épisodes privés après `DateDepart`, que les invariants acceptent déjà.
   - `ValidationBounds` et les invariants d'âge au départ suivent.
-  - *Fin* : aucun refus du rejeu à 10⁵ personnes sur 4 graines ; audit par recalcul sans écart ; golden régénéré, écart décomposé (séries, règles, dates) ; temps de rejeu mesuré.
+  - *Fin* : aucun refus du rejeu à 10⁵ personnes sur 4 graines ; audit par recalcul sans écart ; golden régénéré, écart décomposé (séries, règles, dates) ; plus de pic de départs en 2020, ou pic expliqué ; temps de rejeu mesuré.
   - **Clôture intermédiaire J5-A** : registre relu, temps `release` relevé, CI verte.
 
 ## Lot B : la population
@@ -111,7 +143,8 @@ Les tâches 1 et 13 ne dépendent pas du code de J4 bis : elles peuvent commence
   - **Salaire** : effet individuel permanent (nouvelle colonne de `Persons`), composante persistante d'un emploi à l'autre, profil par âge. Le profil est appliqué par `bilan` (`src/engine/bilan.cpp`), sans épisode de plus ; EAD-042 est à revoir.
   - **Emploi public** : mobilité faible avec le privé, parts des versants et des catégories actives calées, primes dispersées (EAD-036, EAD-037, EAD-046).
   - Diplôme par génération et sexe ; quelques personnes sans carrière.
-  - *Fin* : pas de rupture des taux d'emploi à T0 ; part des pensions publiques au minimum garanti et part des rentes RAFP comparées aux valeurs publiées.
+  - **Âge de début d'activité** : aujourd'hui, 44 % avant 20 ans et aucun avant 16. Il commande les carrières longues (`persons::DebutActivite`).
+  - *Fin* : pas de rupture des taux d'emploi à T0 ; part des pensions publiques au minimum garanti et part des rentes RAFP comparées aux valeurs publiées ; de même pour la part des départs pour carrière longue (DREES : 25 % des retraités nés en 1957 ; modèle : 21,5 % des départs de 2024 avec `TauxPlein`).
 - [ ] **8. Démographie Insee**
   - Quotients de mortalité par âge à la place de la loi de Gompertz, mortalité différentielle par diplôme, fécondité, unions.
   - Cibles annuelles 2020-2070 par `alignment.source = "file"`, déjà pris en charge.
@@ -134,13 +167,14 @@ Les tâches 1 et 13 ne dépendent pas du code de J4 bis : elles peuvent commence
 - [ ] **11. Module `ValeurOption`**
   - Troisième variante de `DepartureSlot` (`include/microsim/engine/departure.hpp`). Chaque année, la personne compare la valeur d'un départ à chaque date candidate : salaires jusqu'au départ, puis pension pondérée par la préférence pour le loisir, le tout actualisé et pondéré par la survie. Elle part si la meilleure date tombe dans l'année.
   - **Aléa** : un seul tirage par personne, permanent, sa préférence pour le loisir. Les nombres aléatoires communs restent intacts.
-  - **Candidats** : les mois de l'année qui vient, puis un par an jusqu'à 70 ans. Pension de tous les régimes, sans réversion ni ASPA (registre).
+  - **Candidats** : les mois de l'année qui vient, puis un par an jusqu'à 70 ans. Pension de tous les régimes, sans réversion ni ASPA (registre). L'âge d'ouverture dépend de la carrière : carrières longues comprises.
+  - **Transitions de J4 bis** : la valeur ignore l'emploi après le départ, la seconde pension et la retraite progressive (registre). Revoir ici le report de la pension du régime général, qui fait suspendre des pensions publiques pendant un cumul (EAD-039).
   - **Anticipation** : le droit de référence est supposé connu d'avance (registre). Une réforme de scénario n'est connue qu'à partir d'une **date d'annonce**, nouveau levier : sans elle, une réforme de 2028 changerait des départs dès 2020.
-  - *Fin* : comparaison exacte à un balayage naïf ; cas limites à la main (loisir sans valeur : départ le plus tardif) ; simulation en 30 s au plus à 10⁵ personnes (SPEC.md § 8.3). Critères de J1 réappliqués ; double natif de la liquidation Agirc-Arrco s'ils sont franchis.
+  - *Fin* : comparaison exacte à un balayage naïf ; cas limites à la main (loisir sans valeur : départ le plus tardif) ; simulation en 30 s au plus à 10⁵ personnes (SPEC.md § 8.3), soit 13,7 s de marge sur `TauxPlein` à la fin de J4 bis. Critères de J1 réappliqués ; double natif de la liquidation Agirc-Arrco s'ils sont franchis.
 - [ ] **12. Contrefactuels quand les montants changent les départs**
   - `ReformScope` (`include/microsim/output/paired.hpp`) : sous `ValeurOption`, est concernée toute personne qui n'est pas partie à la date d'annonce. Liens par la réversion et par l'ASPA revus, `divergence_kind` aussi.
   - Non-recours à l'ASPA : imputation par personne, flux dédié, taux publié.
-  - *Fin* : écart nul hors concernés et liés, pour les quatre réformes du dépôt et les trois modules de départ ; résultats inchangés pour `TauxPlein` et `HasardCale` à non-recours nul.
+  - *Fin* : écart nul hors concernés et liés, pour les cinq réformes du dépôt et les trois modules de départ ; résultats inchangés pour `TauxPlein` et `HasardCale` à non-recours nul.
 
 ## Lot D : calibration et projections
 
@@ -150,12 +184,13 @@ Les tâches 1 et 13 ne dépendent pas du code de J4 bis : elles peuvent commence
   - *Fin* : loi a posteriori exacte retrouvée sur un modèle jouet ; sur des données simulées par microsim, vrais paramètres couverts au taux nominal ; reprise après interruption ; coût d'un tirage mesuré, budget de calcul fixé à partir de cette mesure.
 - [ ] **14. Calibration**
   - Douze paramètres au plus : `HasardCale`, `ValeurOption`, sorties d'emploi des seniors. Tout le reste vient directement des sources. Une calibration par module de départ.
+  - **Hors ABC** : reprise d'emploi des retraités et propension à la retraite progressive, réglées directement sur la DREES une fois la population calée (EAD-058, EAD-065). Le total et les âges des cumulants étaient incompatibles en J4 bis, trois quarts des retraités ayant 70 ans ou plus.
   - Lois a priori de `ValeurOption` tirées de la littérature. Point de départ : le calibrage du modèle de Stock et Wise publié par Bachelet, Beffy et Blanchet (*Économie et Statistique* n° 441-442, 2011). Préférence pour l'inactivité à 60 ans de médiane 1,5 (hommes) et 1,8 (femmes), en hausse de 1 % par an ; dépréciation du futur de médiane 20 % ; substituabilité de 0,5. Ce sont des valeurs **calibrées, pas estimées** : les lois a priori restent larges. Les estimations de Mahieu et Blanchet les compléteraient ([Documents](#documents)).
   - *Fin* : moments de calage dans leur tolérance ; moments de validation publiés, échecs compris ; tirages a posteriori versionnés, avec les empreintes du code et des cibles.
 - [ ] **15. Projections avec incertitude**
   - K tirages a posteriori × R réplications, avec `run` et `compare`, dont les `--set` s'appliquent déjà aux deux scénarios.
   - Variance décomposée : incertitude des paramètres d'un côté, Monte Carlo de l'autre.
-  - *Fin* : les quatre contrefactuels du dépôt (`aod_plus_1an`, `reversion_sans_plafond`, `mico_releve`, `fp_traitement_reference`) rejoués avec leurs bandes, par génération, sexe et décile ; `HasardCale` et `ValeurOption` comparés ; écarts au COR expliqués.
+  - *Fin* : les cinq contrefactuels du dépôt (`aod_plus_1an`, `reversion_sans_plafond`, `mico_releve`, `fp_traitement_reference`, `cumul_anciennes_regles`) rejoués avec leurs bandes, par génération, sexe et décile ; `HasardCale` et `ValeurOption` comparés ; écarts au COR expliqués.
 - [ ] **16. Mesures et clôture**
   - Étape `j5` de `scripts/bench-catala.sh`, `docs/mesures-catala-J5.md`, critères de J1 réappliqués.
   - Registre relu en entier ; SPEC.md, CLAUDE.md, [scenarios.md](scenarios.md) et `legislation/README.md` à jour ; bilan et suites pour J6.
@@ -163,7 +198,7 @@ Les tâches 1 et 13 ne dépendent pas du code de J4 bis : elles peuvent commence
 
 ## Documents
 
-Accès vérifié le 25/12/2026. « Accessible » veut dire que l'adresse répond, pas que le contenu a été lu : la lecture est l'objet de la tâche 1.
+Accès vérifié le 25/12/2026, et le 28/12/2026 pour la CNAV, l'Agirc-Arrco et l'IPP. « Accessible » veut dire que l'adresse répond, pas que le contenu a été lu : la lecture est l'objet de la tâche 1.
 
 | Source | Usage | Accès |
 | :- | :- | :- |
@@ -171,8 +206,8 @@ Accès vérifié le 25/12/2026. « Accessible » veut dire que l'adresse répond
 | DREES, [données ouvertes](https://data.drees.solidarites-sante.gouv.fr/) (EACR, EIR, EIC, minimum vieillesse) et [panorama 2026](https://www.vie-publique.fr/files/rapport/pdf/305111.pdf) | tâches 7, 9, 12 et 14 | accessible |
 | COR (rapport de juin 2026), base LEGI, DGAFP | tâches 1, 4 et 15 | accessible |
 | [*Économie et Statistique* n° 441-442](https://www.insee.fr/fr/statistiques/fichier/1377519/ES441G.pdf) ; [COR, 25/01/2012, document n° 4](https://www.cor-retraites.fr/sites/default/files/2019-06/doc-1624.pdf) | tâches 11 et 14 | accessible |
-| Circulaires et barèmes de la CNAV | tâche 3 ; carrières longues (J4 bis) | site en maintenance (503) : réessayer |
-| Agirc-Arrco : taux, salaires de référence et valeurs du point avant 2019 | tâche 5 | `reglementation.agirc-arrco.fr` répond, mais ses barèmes ne commencent qu'en 2019 ; `www.agirc-arrco.fr` ne répond pas : à fournir par l'utilisateur, sauf si les barèmes de l'IPP suffisent |
+| Circulaires et barèmes de la CNAV | tâches 0 et 3 | accessible depuis le 28/12/2026. Accès : [sources-J4bis.md](sources-J4bis.md), § 1 |
+| Agirc-Arrco : taux, salaires de référence et valeurs du point avant 2019 | tâche 5 | `reglementation.agirc-arrco.fr` répond, mais ses barèmes ne commencent qu'en 2019 ; `www.agirc-arrco.fr` répond depuis le 28/12/2026, valeurs d'avant 2019 pas encore cherchées. À défaut : barèmes de l'IPP, ou document fourni par l'utilisateur |
 | Barèmes de l'IPP | tâches 2 à 5 | la page répond, tableaux non trouvés par téléchargement automatique : à fournir par l'utilisateur (classeurs « retraites ») |
 | Mahieu et Blanchet, « Estimating Models of Retirement Behavior on French Data » (NBER, c10702) | tâche 14, utile sans être bloquant | refusé (403) : à fournir par l'utilisateur |
 
@@ -180,7 +215,7 @@ Accès vérifié le 25/12/2026. « Accessible » veut dire que l'adresse répond
 
 ## Au registre des écarts
 
-À inscrire dans le commit qui crée l'écart : règles de 1983 appliquées aux pensions plus anciennes ; statut de cadre imputé ; émigration, carrière étrangère et condition de résidence ; anticipation parfaite du droit de référence ; réversion et ASPA absentes de la valeur d'option ; non-recours imputé.
+À inscrire dans le commit qui crée l'écart : règles de 1983 appliquées aux pensions plus anciennes ; statut de cadre imputé ; émigration, carrière étrangère et condition de résidence ; anticipation parfaite du droit de référence ; réversion, ASPA, emploi après le départ et retraite progressive absents de la valeur d'option ; non-recours imputé. Nouveaux écarts à partir de EAD-066. EAD-001, 011, 015, 035, 039, 057, 058, 062 et 065 sont à réviser.
 
 ## Hors de J5
 
@@ -197,7 +232,8 @@ Patrimoine, santé et invalidité, émigration individuelle, contractuels et Irc
 | Écart de golden illisible | tâches 2 à 6 : un commit par cause ; calage désactivé par défaut |
 | Catala et natif divergents | même commit, différentiel exact |
 | Temps et mémoire (7,6 Go de RAM) | ABC à 10⁴ personnes et horizon court ; une session par tâche, `-j4` |
-| Garde-fou de 20 s (`TauxPlein`), que J4 bis entamera déjà | temps relevé à chaque tâche, sans optimiser tant qu'il est tenu ; la prochaine économie est dans le moteur ([mesures-catala-J4.md](mesures-catala-J4.md), § 4) |
+| Garde-fou de 20 s (`TauxPlein`) : il ne reste que 3,7 s, et les tâches 7 et 10 ajoutent du calcul ou des personnes | temps relevé à chaque tâche, sans optimiser tant qu'il est tenu ; la prochaine économie est dans le moteur, à la préparation des lots ([mesures-catala-J4bis.md](mesures-catala-J4bis.md), § 4) |
+| Jalon plus long que J4 bis (environ 38 h pour 12 tâches, dont 85 % d'attente des outils) | règle de travail n° 3 ; clôture J5-A |
 
 ## Vérification
 
@@ -209,4 +245,4 @@ Patrimoine, santé et invalidité, émigration individuelle, contractuels et Irc
 4. un défaut volontaire par règle nouvelle, pour prouver que le test le détecte ;
 5. `scripts/check-full.sh`, une fois, à la clôture ; puis push sur la pull request en brouillon et lecture de la CI.
 
-De bout en bout à la tâche 15 : population calée, référence et réforme avec audit par recalcul sans écart, `compare` sur les tirages a posteriori, puis lecture de deux trajectoires de polypensionnés, l'un parti avant 2020 et l'autre après.
+De bout en bout à la tâche 15 : population calée, référence et réforme avec audit par recalcul sans écart, `compare` sur les tirages a posteriori, puis lecture de trois trajectoires : deux polypensionnés, l'un parti avant 2020 et l'autre après, et un départ pour carrière longue d'avant 2020.
