@@ -293,8 +293,4 @@ inline std::int32_t date32(Date d) {
     return static_cast<std::int32_t>(d.time_since_epoch().count());
 }
 
-inline bool alive_on(Date birth, const std::optional<Date>& death, Date d) {
-    return birth <= d && (!death || *death > d);
-}
-
 }  // namespace microsim::output::detail

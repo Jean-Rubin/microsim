@@ -144,6 +144,30 @@ TEST_CASE("agrégats : cumulant, retraite progressive et seconde pension, compt�
     CHECK(somme(fin.aggregates(), "pension_due_sum", 2029y) == 3'351'000 - 4 * 40'000);
 }
 
+TEST_CASE("agrégats : une mort du 1er janvier est de l'année, sa mensualité est due", "[fast][output]") {
+    Population pop{2030y};
+    const auto personne = [&](const std::optional<Date>& deces) {
+        const PersonId p = add_person(pop, add_household(pop), ymd(1950, 3, 15), deces);
+        add_pension(pop, p, ymd(2015, 1, 1), Cents{100'000});
+        return p;
+    };
+    personne(ymd(2029, 1, 1));    // une mensualité
+    personne(ymd(2029, 12, 31));  // douze
+    personne(ymd(2030, 1, 1));    // vivante toute l'année
+    personne(ymd(2028, 12, 31));
+    for (const auto& [annee, vivants, morts, fin, mensualites] :
+         {std::tuple{2028y, 4, 1, 3, 48}, std::tuple{2029y, 3, 2, 1, 1 + 12 + 12}, std::tuple{2030y, 1, 1, 0, 1}}) {
+        YearlyTables t{RunKeys{.scenario = "essai"}, false};
+        t.before_year(pop);
+        t.add_year(pop, annee);
+        INFO("année " << static_cast<int>(annee));
+        CHECK(somme(t.aggregates(), "alive_start", annee) == vivants);
+        CHECK(somme(t.aggregates(), "deaths", annee) == morts);
+        CHECK(somme(t.aggregates(), "alive_end", annee) == fin);
+        CHECK(somme(t.aggregates(), "pension_due_sum", annee) == std::int64_t{100'000} * mensualites);
+    }
+}
+
 TEST_CASE("agrégats simulés : servi = dû − réductions − suspension, effectifs refaits par personne",
           "[slow][output][cumul][progressive][omp]") {
     // Beaucoup de reprises d'emploi et de retraites progressives.

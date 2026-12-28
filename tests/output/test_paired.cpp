@@ -2066,9 +2066,8 @@ TEST_CASE("écarts appariés : cumul des pensions, mois servis et euros constant
     cumul.after_year(pop, 2022y);
     // a, décédé le 15 mai : janvier à mai, 5 mois ; 505 000 / 1,030225 = 490 184,18.
     CHECK(cumul.de(a).pension == Cents{985'222 + 490'184});
-    // b, décédée le 1er mai (borne exclusive de la vie) : janvier à avril, 4 mois ;
-    // 404 000 / 1,030225 = 392 147,35.
-    CHECK(cumul.de(b).pension == Cents{985'222 + 392'147});
+    // b, décédée le 1er mai : le mois du décès est dû en entier, 5 mois aussi.
+    CHECK(cumul.de(b).pension == Cents{985'222 + 490'184});
 
     // 2023 : décédés, plus rien.
     cumul.before_year(pop);

@@ -62,16 +62,8 @@ Cents total_wage(const BilanAnnuel& b) {
     return b.salaire_de(Emploi::Prive) + b.salaire_de(Emploi::FpSedentaire) + b.salaire_de(Emploi::FpActive);
 }
 
-/// Dans le champ : vivant au 1er janvier de T0, ou né ensuite (la date de décès
-/// est la borne exclusive de la vie).
-bool in_scope(const std::optional<Date>& death, Date t0_start) {
-    return !death || *death > t0_start;
-}
-
-/// Vivant pendant l'année qui commence le 1er janvier `jan1` (décès le jour même exclu).
-bool vivant_au(const std::optional<Date>& death, Date jan1) {
-    return !death || *death > jan1;
-}
+/// Dans le champ : vivant au 1er janvier de T0, jour du décès compris, ou né ensuite.
+bool in_scope(const std::optional<Date>& death, Date t0_start) { return legislation::vivant_le(death, t0_start); }
 
 std::optional<Date> first_retirement(const EpisodeColumns& c, std::span<const EpisodeId> eps) {
     for (const EpisodeId e : eps) {
@@ -517,15 +509,13 @@ void PensionCumul::after_year(const Population& pop, Year y) {
     const Date jan1 = first_day_of(y);
     const Date suivant = first_day_of(y + years{1});
     const double prix = indices_->prix(y);
-    // Mois m de y servis : 1er de m >= date d'effet, < décès et < fin (deux 1ers du mois).
+    // Mois m de y servis : 1er de m >= date d'effet, < fin et <= décès. Le mois du décès est dû en
+    // entier, même s'il commence ce jour-là (est_due, cumul.catala_fr).
     const auto mois_servis = [&](PersonId p, Date effet, std::optional<Date> fin) -> std::int64_t {
-        if (!vivant_au(death[p], jan1)) {
-            return 0;
-        }
         const Date debut = std::max(effet, jan1);
         Date borne = suivant;
         if (death[p]) {
-            borne = std::min(borne, first_of_month_on_or_after(*death[p]));
+            borne = std::min(borne, first_of_month_plus(*death[p], std::chrono::months{1}));
         }
         if (fin) {
             borne = std::min(borne, *fin);
@@ -566,7 +556,7 @@ void PensionCumul::after_year(const Population& pop, Year y) {
     const auto servi_annee = pop.get<droits_reversion::ServiAnnee>();
     for (const DroitsReversionId r : pop.table<DroitsReversion>().row_ids()) {
         const PersonId p = beneficiaire[r];
-        if (vivant_au(death[p], jan1)) {
+        if (legislation::vivant_le(death[p], jan1)) {
             servi_[p.value()].*cumul_de(regime_droit[r], PensionKind::Reversion) +=
                 macro::en_euros_constants(servi_annee[r], prix);
         }

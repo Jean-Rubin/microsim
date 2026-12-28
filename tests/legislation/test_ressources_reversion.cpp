@@ -104,6 +104,7 @@ struct Veuve {
     Date deces = kDeces;
     std::int64_t base_du_defunt = 80'000;
     Date naissance = ymd(1960, 3, 10);
+    std::optional<Date> mort = std::nullopt;
     std::optional<Propre> rg = Propre{.montant = 70'000};
     MontantsAgircArrco agirc_arrco{};  ///< avec la pension du régime général
     std::optional<Propre> publique = Propre{.montant = 60'000, .majoration = 6'000};
@@ -132,7 +133,7 @@ DossierReversion droit_en_2026(const Veuve& v) {
     const ContexteRg ctx{LegislationBackendRef{backend}, &indices(), test_parts_fp()};
     Population pop{2026y};
     const PersonId mari = add_person(pop, add_household(pop), ymd(1955, 3, 10), v.deces, Sex::Male);
-    const PersonId veuve = add_person(pop, add_household(pop), v.naissance);
+    const PersonId veuve = add_person(pop, add_household(pop), v.naissance, v.mort);
     const PersonId autre = add_person(pop, add_household(pop), ymd(1955, 3, 10), std::nullopt, Sex::Male);
     add_union(pop, veuve, mari, ymd(1980, 6, 12), v.en_couple ? ymd(2023, 1, 1) : v.deces,
               v.en_couple ? UnionEndReason::Separation : UnionEndReason::Widowhood, ymd(1980, 6, 12));
@@ -264,6 +265,12 @@ TEMPLATE_TEST_CASE("ressources de la réversion : cas type P10", "[fast][legisla
         CHECK(d.etat == DefinitiveReduite);
         CHECK(d.date_definitive == kEffet);
         CHECK(d.servi_annee == Cents{21'347} * std::int64_t{7});
+    }
+    SECTION("le mois du décès du bénéficiaire est dû, même s'il commence ce jour-là") {
+        // Effet au 1er juin 2026.
+        CHECK(droit_en_2026<TestType>({.mort = ymd(2026, 9, 30)}).servi_annee == Cents{21'347} * std::int64_t{4});
+        CHECK(droit_en_2026<TestType>({.mort = ymd(2026, 10, 1)}).servi_annee == Cents{21'347} * std::int64_t{5});
+        CHECK(droit_en_2026<TestType>({.mort = ymd(2026, 10, 2)}).servi_annee == Cents{21'347} * std::int64_t{5});
     }
     SECTION("chaque ressource compte pour son montant") {
         // Sans la réversion publique, 432 € : 1 370 + 432 = 1 802 €, sous le plafond.

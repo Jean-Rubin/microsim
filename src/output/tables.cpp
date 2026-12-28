@@ -354,9 +354,10 @@ void YearlyTables::add_year(const Population& pop, Year y) {
     std::vector<std::uint8_t> alive_end(n, 0);
     for (std::size_t i = 0; i < n; ++i) {
         const PersonId p{static_cast<PersonId::rep>(i)};
-        const bool a0 = alive_on(birth[p], death[p], start);
+        // Le jour du décès compris : une mort du 1er janvier est de l'année qu'elle ouvre.
+        const bool a0 = birth[p] < start && (!death[p] || *death[p] >= start);
         const bool born = birth[p] >= start && birth[p] < end;
-        const bool a1 = alive_on(birth[p], death[p], end);
+        const bool a1 = birth[p] < end && (!death[p] || *death[p] >= end);
         if (!a0 && !born) {
             continue;
         }
@@ -564,9 +565,7 @@ void YearlyTables::add_year(const Population& pop, Year y) {
                 const auto gen = static_cast<std::int32_t>(gmin + static_cast<int>(g));
                 const std::int8_t sex_code = static_cast<std::int8_t>(s);
                 const std::int8_t dip_code = code(static_cast<Diploma>(d));
-                // Un titulaire mort le 1er janvier n'est ni vivant ce jour-là ni né dans l'année, mais sa
-                // pension de janvier est due.
-                if (m[k][AliveStart] + m[k][Births] > 0 || m[k][PensionDueSum] != 0) {
+                if (m[k][AliveStart] + m[k][Births] > 0) {
                     push_keys(aggregates_, keys_);
                     i32(aggregates_.columns[2]).push_back(year32);
                     codes(aggregates_.columns[3]).push_back(sex_code);

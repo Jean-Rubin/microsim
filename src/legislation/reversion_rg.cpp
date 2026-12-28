@@ -837,12 +837,12 @@ private:
     }
 
     /// Ajoute les mensualités dues de la dernière date comptée à `x`, exclue. Une
-    /// mensualité est due si le bénéficiaire vit au-delà du 1er du mois (output/paired.hpp).
+    /// mensualité est due si le bénéficiaire est vivant le 1er du mois, jour du décès compris.
     void verser(std::size_t k, Date x) {
         DossierReversion& d = d_[k];
         Date fin = x;
         if (const std::optional<Date> mort = f_.death[d.beneficiaire]) {
-            fin = std::min(fin, first_of_month_on_or_after(*mort));
+            fin = std::min(fin, mois_suivant(*mort));
         }
         d.servi_annee += d.pension * nombre_de_mois(depuis_[k], fin);
         depuis_[k] = x;
