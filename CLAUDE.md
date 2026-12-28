@@ -3,20 +3,21 @@
 Modèle de microsimulation dynamique des retraites, en C++23, avec une législation en Catala.
 
 - La spécification de référence est `SPEC.md`.
-- J1, J2, J3 et J4 sont clos (`docs/plan-J1.md`, `docs/plan-J2.md`, `docs/plan-J3.md`, `docs/plan-J4.md`). Jalon suivant : J4 bis, plan à écrire (une tâche par session).
+- J1, J2, J3, J4 et J4 bis sont clos (`docs/plan-J1.md`, `docs/plan-J2.md`, `docs/plan-J3.md`, `docs/plan-J4.md`, `docs/plan-J4-bis.md`). Jalon suivant : J5, calibration (SPEC.md § 13 ; plan en brouillon sur la branche `claude/plan-j5`), une tâche par session.
 
 ## Commandes
 
 - Configurer : `cmake --preset dev` (Debug + ASan/UBSan). Autres presets : `tsan`, `release`.
 - Compiler : `cmake --build --preset dev`
-- Tests rapides : `ctest --preset dev -L fast`
+- Tests rapides, ceux du hook (`[fast]` sans `[long]`, environ 1 min) : `scripts/check-fast.sh`
+- Tous les tests `[fast]`, `[long]` compris (environ 12 min) : `ctest --preset dev -L fast`
 - Un seul test : `./build/dev/tests/microsim_tests "<nom du TEST_CASE>"`
 - Non-régression : `./build/dev/tests/microsim_tests "[golden]"` ; régénérer `tests/golden/` : `scripts/regen-golden.sh`, seulement si la tâche change les sorties (`.claude/rules/tests.md`)
 - Vérification complète (dev + tsan + release, tous les tests) : `scripts/check-full.sh`
 - Catala : voir `legislation/README.md`
-- Bancs du backend législatif (preset `release`) : `./build/release/bench/microsim_bench --benchmark_filter=<regex>` ; campagne complète et données brutes : `scripts/bench-catala.sh [étape]` (méthode : `docs/mesures-catala-J1.md` ; derniers résultats : `docs/mesures-catala-J4.md`)
+- Bancs du backend législatif (preset `release`) : `./build/release/bench/microsim_bench --benchmark_filter=<regex>` ; campagne complète et données brutes : `scripts/bench-catala.sh [étape]` (méthode : `docs/mesures-catala-J1.md` ; derniers résultats : `docs/mesures-catala-J4bis.md`)
 
-Le hook `Stop` lance `scripts/check-fast.sh` (compilation + tests `[fast]`). Tu ne peux pas terminer tant qu'il échoue.
+Le hook `Stop` lance `scripts/check-fast.sh` (compilation, 4 tâches à la fois par défaut, + tests `[fast]` sans `[long]`). Tu ne peux pas terminer tant qu'il échoue.
 
 ## Conventions
 

@@ -31,6 +31,7 @@ déclaration structure Situation:
   donnée base contenu argent
   donnée base_taux_plein contenu argent
   donnée surcote contenu argent
+  donnée nouvelle contenu booléen
   donnée mariages contenu liste de Rg_reversion.Mariage
   donnée naissance contenu date
   donnée effet contenu date
@@ -72,6 +73,7 @@ déclaration situation_de_base contenu Situation
     -- base: 1 000 €
     -- base_taux_plein: 1 000 €
     -- surcote: 0 €
+    -- nouvelle: faux
     -- mariages: [mariage de |1980-06-12|, |2026-05-20|, vrai]
     -- naissance: |1960-08-05|
     -- effet: |2026-06-01|
@@ -108,6 +110,7 @@ champ d'application Calcul:
     -- pension_base: s.base
     -- pension_base_taux_plein: s.base_taux_plein
     -- montant_surcote: s.surcote
+    -- nouvelle_pension: s.nouvelle
     -- mariages: s.mariages
     -- date_naissance: s.naissance
     -- date_effet: s.effet
@@ -789,6 +792,7 @@ champ d'application CalculReforme:
     -- pension_base: s.base
     -- pension_base_taux_plein: s.base_taux_plein
     -- montant_surcote: s.surcote
+    -- nouvelle_pension: s.nouvelle
     -- mariages: s.mariages
     -- date_naissance: s.naissance
     -- date_effet: s.effet
@@ -934,4 +938,93 @@ champ d'application TestPolypensionne:
   assertion (r.pension_mensuelle = 213,47 €)
   assertion (avec_majoration = 153,47 €)
   assertion (sans_reversion_publique = 432 €)
+```
+
+## Cas 16 : réversion d'une nouvelle pension
+
+Cas S3 de `docs/sources-J4bis.md`, § 9. Le défunt, mort le 15 mai 2026 pendant un emploi en
+cumul intégral, laisse deux droits : sa première pension de 1 000 €, et une nouvelle pension
+de 101,88 € pour 13 trimestres (`test_rg_nouvelle_pension.catala_fr`, S3). Conjoint de
+60 ans, sans ressources.
+
+- Première pension : 54 % × 1 000 = **540,00 €**.
+- Nouvelle pension : 54 % × 101,88 = 55,0152, **55,02 €**.
+- Contre-épreuve : le minimum, 4 019,13 / 12 × 13 / 60 = **72,57 €**, l'emporterait pour une
+  pension ordinaire de même montant.
+
+Conjoint de 68 ans qui a eu trois enfants, toutes ses pensions prises : toujours 55,02 €,
+sans majoration de 10 % ni de 11,1 %.
+
+Un seul examen des ressources : avec 1 600 € par mois de pensions personnelles, le total de
+55,0152 + 540 + 1 600 = 2 195,0152 € dépasse le plafond de 2 083,4667 € de 111,5485 €. La
+nouvelle réversion en porte 55,0152 / 595,0152, soit 10,3138 € : **44,70 €**.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestNouvellePension:
+  résultat premiere contenu Rg_reversion.ReversionRg
+  résultat nouvelle contenu Rg_reversion.ReversionRg
+  résultat ordinaire contenu Rg_reversion.ReversionRg
+  résultat trois_enfants contenu Rg_reversion.ReversionRg
+  résultat reduite contenu Rg_reversion.ReversionRg
+```
+
+```catala
+champ d'application TestNouvellePension:
+  définition premiere égal à (résultat de Calcul avec { -- s: situation_s3 }).r
+  définition nouvelle égal à
+    (résultat de Calcul avec { -- s: seconde de situation_s3 }).r
+  définition ordinaire égal à
+    (résultat de Calcul avec {
+      -- s: (seconde de situation_s3) mais en remplaçant { -- nouvelle: faux }
+    }).r
+  définition trois_enfants égal à
+    (résultat de Calcul avec {
+      -- s: (seconde de situation_s3) mais en remplaçant {
+        -- naissance: |1958-05-01|
+        -- enfants: 3
+        -- derniere_pension: Présent contenu |2020-06-01|
+      }
+    }).r
+  définition reduite égal à
+    (résultat de Calcul avec {
+      -- s: (seconde de situation_s3) mais en remplaçant {
+        -- autres_reversions: 540 €
+        -- trimestre: autres de 4 800 €
+        -- annee: autres de 19 200 €
+      }
+    }).r
+  assertion premiere.pension_mensuelle = 540 €
+  assertion nouvelle.pension_mensuelle = 55,02 €
+  assertion ordinaire.montant = 72,57 €
+  assertion trois_enfants.montant = 55,02 €
+  assertion trois_enfants.majoration_enfants = 0 €
+  assertion trois_enfants.majoration_reversion = 0 €
+  assertion trois_enfants.pension_mensuelle = 55,02 €
+  assertion reduite.reduite
+  assertion reduite.pension_mensuelle = 44,70 €
+```
+
+```catala-metadata
+déclaration situation_s3 contenu Situation
+  égal à situation_de_base mais en remplaçant {
+    -- naissance_defunt: |1959-02-10|
+    -- deces: |2026-05-15|
+    -- mariages: [mariage de |1980-06-12|, |2026-05-15|, vrai]
+    -- naissance: |1966-01-10|
+    -- trimestre: autres de 0 €
+    -- annee: autres de 0 €
+    -- derniere_pension: Absent
+    -- pensions: 0 €
+  }
+
+# La nouvelle pension du même défunt.
+déclaration seconde contenu Situation
+  dépend de s contenu Situation
+  égal à s mais en remplaçant {
+    -- duree: 13
+    -- base: 101,88 €
+    -- base_taux_plein: 101,88 €
+    -- nouvelle: vrai
+  }
 ```

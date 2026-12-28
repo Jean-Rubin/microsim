@@ -206,6 +206,7 @@ struct Batch {
     std::vector<Diploma> diploma;
     std::vector<Date> birth;
     std::vector<std::optional<Date>> death;
+    std::vector<std::optional<Date>> depart;
     std::vector<std::uint32_t> household;  // kPrimary, ou k >= 1 : k-ième ménage secondaire du foyer
     // Par foyer.
     std::vector<std::uint32_t> unit_persons;
@@ -330,6 +331,7 @@ private:
         batch_.diploma.push_back(static_cast<Diploma>(categorical(dd[0], p_.ages.diploma_weights)));
         batch_.birth.push_back(birth);
         batch_.death.push_back(death);
+        batch_.depart.emplace_back();  // add_career
         batch_.household.push_back(household);
         return local;
     }
@@ -585,6 +587,7 @@ private:
         }
         if (retirement) {
             push_episode(local, EpisodeState::Retirement, *retirement, end_date, end_date, Cents{0});
+            batch_.depart[at(local)] = retirement;
         }
     }
 
@@ -651,7 +654,11 @@ Population assemble(const std::vector<Batch>& batches, const SyntheticParams& pa
                                             Field<persons::PlannedRetirement>{std::nullopt},
                                             Field<persons::PlannedEffetRg>{std::nullopt},
                                             Field<persons::SearchSince>{std::nullopt},
-                                            Field<persons::Versant>{std::nullopt});
+                                            Field<persons::Versant>{std::nullopt},
+                                            Field<persons::DebutActivite>{std::nullopt},
+                                            Field<persons::DepartAnticipe>{std::nullopt},
+                                            Field<persons::DateDepart>{b.depart[i]},
+                                            Field<persons::PlannedProgressive>{std::nullopt});
             }
             next_secondary += b.unit_secondary[j];
         }
@@ -670,7 +677,8 @@ Population assemble(const std::vector<Batch>& batches, const SyntheticParams& pa
         for (std::size_t r = 0; r < b.e_person.size(); ++r) {
             pop.table<Episodes>().append(Field<episodes::Person>{person(b.e_person[r])},
                                          Field<episodes::Start>{b.e_start[r]}, Field<episodes::End>{b.e_end[r]},
-                                         Field<episodes::State>{b.e_state[r]}, Field<episodes::Wage>{b.e_wage[r]});
+                                         Field<episodes::State>{b.e_state[r]}, Field<episodes::Wage>{b.e_wage[r]},
+                                         Field<episodes::Quotite>{kTempsPlein});
         }
         person_base += static_cast<std::uint32_t>(b.birth.size());
     }

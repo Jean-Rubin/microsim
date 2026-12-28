@@ -39,6 +39,13 @@ age_cuts = [65, 67]
 # multiplicateur du risque, par classe d'âge — tableau de 3 × flottant fini
 age_multiplier = [1.0, 1.2, 1.5]
 
+# retraite progressive : propension et quotité, communes aux deux modules
+[departure.progressive]
+# probabilité d'être disposé à une retraite progressive, par sexe (Male, Female) — tableau de 2 × flottant fini
+propension = [0.02, 0.035]
+# quotité du temps partiel, uniforme sur [min, max] — table
+quotite = { max = 80, min = 40 }
+
 # législation
 [legislation]
 # backend législatif : catala (référence) ou native (liquidation native, mêmes résultats) — chaîne parmi {"catala", "native"}
@@ -49,6 +56,14 @@ backend = "catala"
 # hypotheses_macro =
 # parts des versants et des primes (CSV), obligatoire — chemin de fichier (chaîne)
 # fonction_publique =
+# âges de départ pour carrière longue (CSV), obligatoire — chemin de fichier (chaîne)
+# carriere_longue =
+# durée requise des pensions prenant effet avant le 1er septembre 2023 (CSV), obligatoire — chemin de fichier (chaîne)
+# duree_requise_avant_2023 =
+# seuils et dates du cumul d'un emploi et d'une retraite (CSV), obligatoire — chemin de fichier (chaîne)
+# cumul_emploi_retraite =
+# conditions de la retraite progressive (CSV), obligatoire — chemin de fichier (chaîne)
+# retraite_progressive =
 
 # variables contexte du régime général ; absente : droit en vigueur
 [legislation.reforme_rg]
@@ -156,6 +171,17 @@ backend = "catala"
 # traitement de référence : moyenne de ce nombre de meilleures années, au lieu du dernier traitement (1 à 100) — entier (années) (facultatif)
 # annees_traitement_reference =
 
+# variables contexte du cumul d'un emploi et d'une retraite ; absente : droit en vigueur
+[legislation.reforme_cumul]
+# nouvelles règles : assurés dont la première pension de base prend effet à compter de cette date, un 1er janvier, au plus tôt celui de 2027 (en vigueur : 2027-01-01 ; une date lointaine les écarte) — date (AAAA-MM-JJ) (facultatif)
+# date_application =
+# nouvelles règles : multiplie le seuil annuel de revenus, cent-millièmes (inchangé = 100000) — entier (cent-millièmes) (facultatif)
+# coefficient_seuil =
+# nouvelles règles, avant l'âge légal : part du revenu retenue sur les pensions, cent-millièmes (100 % = 100000) — entier (cent-millièmes) (facultatif)
+# part_avant_age_legal =
+# nouvelles règles, de l'âge légal au cumul intégral : part retenue du revenu au-delà du seuil, cent-millièmes (50 % = 50000) — entier (cent-millièmes) (facultatif)
+# part_apres_age_legal =
+
 # alignement démographique
 [alignment]
 # origine des cibles — chaîne parmi {"none", "fictive", "file"}
@@ -176,7 +202,7 @@ audit = "none"
 
 # sorties
 [output]
-# tables du panel individuel (vide : pas de panel) — tableau de chaîne parmi {"persons", "unions", "filiations", "episodes", "droits_rg", "droits_agirc_arrco", "droits_fp", "pensions", "droits_reversion", "allocations"}
+# tables du panel individuel (vide : pas de panel) — tableau de chaîne parmi {"persons", "unions", "filiations", "episodes", "droits_rg", "droits_agirc_arrco", "droits_fp", "pensions", "droits_reversion", "allocations", "reductions_cumul", "droits_cumul"}
 panel = []
 # compression Parquet — chaîne parmi {"zstd", "none"}
 compression = "zstd"
@@ -376,3 +402,22 @@ leave_home_age = { max = 28, min = 18 }
 p_custody_mother = 0.8
 # probabilité qu'un enfant mineur soit élevé aussi par l'ex-parent — flottant fini
 p_raised_by_ex = 0.5
+
+# emploi des retraités : reprise, arrêt, quotité
+[engine.cumul_emploi]
+# coupures d'âge des deux risques — tableau de 3 × entier (années)
+age_cuts = [65, 70, 75]
+# risque annuel qu'un retraité reprenne un emploi privé, par tranche d'âge — tableau de 4 × flottant fini
+reprise_annual_rates = [0.06, 0.032, 0.024, 0.005]
+# coupures d'ancienneté du départ, années — tableau de 2 × entier (années)
+anciennete_cuts = [1, 5]
+# multiplicateur du risque de reprise, par tranche d'ancienneté du départ — tableau de 3 × flottant fini
+anciennete_multiplier = [3.0, 1.0, 0.4]
+# multiplicateur du risque de reprise, par diplôme — tableau de 3 × flottant fini
+diploma_multiplier = [0.8, 0.9, 1.4]
+# risque annuel de quitter cet emploi, par tranche d'âge — tableau de 4 × flottant fini
+arret_annual_rates = [0.35, 0.38, 0.42, 0.45]
+# probabilité que cet emploi soit à temps partiel — flottant fini
+p_temps_partiel = 0.7
+# quotité d'un temps partiel, uniforme sur [min, max] — table
+quotite_partielle = { max = 80, min = 20 }

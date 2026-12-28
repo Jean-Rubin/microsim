@@ -2,6 +2,10 @@
 
 > Module Fp_liquidation
 
+> Usage de Rg_carriere_longue
+
+> Usage de Rg_retraite_progressive
+
 Ce module calcule la pension mensuelle d'un fonctionnaire, au service des retraites
 de l'État (SRE) comme à la CNRACL, à une date d'effet donnée (tâche 6 de
 `docs/plan-J4.md`). Il s'applique à qui a droit à une pension publique
@@ -19,8 +23,11 @@ Les âges et la durée requise de la génération sont des **données**, une lig
 catégorie (`legislation/baremes/fp_ages_durees.csv`). Le coefficient de revalorisation
 du traitement aussi. Le droit qui les applique est ici.
 
-Hors champ, au registre `docs/ecarts-au-droit.md` : carrière longue (EAD-005),
-invalidité, handicap et limite d'âge (EAD-006), super-actifs et militaires.
+Le départ avant l'âge d'ouverture pour carrière longue est la règle de `Rg_carriere_longue`.
+Les conditions de la retraite progressive sont celles de `Rg_retraite_progressive`.
+
+Hors champ, au registre `docs/ecarts-au-droit.md` : invalidité, handicap et limite d'âge
+(EAD-006), super-actifs et militaires.
 Simplifications de cette règle : EAD-010 pour la surcote, EAD-011 pour les générations
 anciennes, EAD-041 à EAD-043, EAD-050 pour le minimum garanti.
 
@@ -43,7 +50,8 @@ déclaration structure AnneeAssurance:
 
 # Une année civile de services, lue par la seule réforme du traitement de référence.
 déclaration structure AnneeTraitement:
-  # Traitement perçu pendant l'année, sans les primes, pour `jours_services` jours.
+  # Traitement de l'année, sans les primes, pour `jours_services` jours : perçu, ou ramené au
+  # temps complet pour un temps partiel (L. 15).
   donnée traitement contenu argent
   donnée jours_services contenu entier
   donnée jours_de_l_annee contenu entier
@@ -59,7 +67,8 @@ déclaration champ d'application LiquidationFp:
   entrée parametres_sedentaire contenu ParametresAgent
   entrée parametres_actif contenu ParametresAgent
 
-  # Services effectifs, en jours calendaires.
+  # Services effectifs, en jours calendaires. À temps partiel, les premiers sont ramenés au
+  # temps complet (R. 26) ; les services actifs, qui n'ouvrent qu'un droit, restent entiers.
   entrée jours_services contenu entier
   entrée jours_services_actifs contenu entier
   entrée carriere contenu liste de AnneeAssurance
@@ -71,7 +80,8 @@ déclaration champ d'application LiquidationFp:
   entrée trimestres_enfants_autres_regimes contenu entier
   entrée nombre_enfants_eleves contenu entier
 
-  # Traitement perçu, sans les primes, pendant la dernière année civile de services ;
+  # Traitement, sans les primes, de la dernière année civile de services, ramené au temps
+  # complet s'il a été perçu à temps partiel (L. 15) ;
   # jours de services de cette année, et nombre de ses jours.
   entrée traitement_derniere_annee contenu argent
   entrée jours_services_derniere_annee contenu entier
@@ -83,6 +93,12 @@ déclaration champ d'application LiquidationFp:
   # Minimum garanti annuel d'une pension qui rémunère quarante années de services
   # effectifs (L. 17, a), à la date d'effet.
   entrée minimum_garanti_quarante_ans contenu argent
+  entrée dossier_carriere_longue contenu Rg_carriere_longue.DossierCarriereLongue
+  # Présent : liquidation provisoire d'une retraite progressive (« pension partielle »). Les
+  # montants rendus sont entiers ; `Rg_retraite_progressive.FractionProgressive` en donne la
+  # part versée.
+  entrée liquidation_provisoire contenu
+    optionnel de Rg_retraite_progressive.DossierProgressif
 
   # Leviers de réforme paramétrique (SPEC.md § 7.5). Valeurs par défaut : le droit en
   # vigueur.
@@ -113,9 +129,16 @@ déclaration champ d'application LiquidationFp:
   contexte taux_minimum_garanti_par_annee_second_palier contenu décimal
 
   interne liquidee_apres_le_deces contenu booléen
+  interne demande_coherente contenu booléen
+  interne ouverture_progressive contenu
+    optionnel de Rg_retraite_progressive.OuvertureProgressive
+  interne duree_requise_droit_commun contenu entier
+  interne depart_anticipe contenu Rg_carriere_longue.DepartAnticipe
   interne est_actif contenu booléen
   interne parametres contenu ParametresAgent
   interne decalage_applique contenu durée
+  # Âge d'ouverture de la catégorie, sans carrière longue.
+  interne date_age_de_la_categorie contenu date
   interne date_annulation_decote contenu date
   interne age_legal contenu durée
   interne surcote_parentale contenu booléen
@@ -143,12 +166,18 @@ déclaration champ d'application LiquidationFp:
   interne reduction_au_traitement contenu décimal
 
   résultat droit_ouvert contenu booléen
+  # À la date d'effet, l'agent remplit les conditions d'un départ pour carrière longue.
+  résultat carriere_longue contenu booléen
+  # Date de l'âge de la catégorie, ou de l'âge abaissé pour carrière longue s'il est atteint
+  # plus tôt ; dans une liquidation provisoire, date de l'âge de la retraite progressive.
   résultat date_ouverture_droits contenu date
   résultat duree_requise contenu entier
   # Services et bonifications : ils sont rémunérés.
   résultat trimestres_liquidables contenu entier
   # Tous régimes de base : décote et surcote.
   résultat duree_assurance contenu entier
+  # Durée cotisée, au sens des carrières longues (`Rg_carriere_longue`).
+  résultat duree_cotisee contenu entier
   résultat trimestres_decote contenu entier
   résultat trimestres_surcote contenu entier
   résultat pension_mensuelle contenu argent
@@ -198,6 +227,19 @@ conjoint la moitié de la pension que le fonctionnaire « aurait pu obtenir au j
 décès », sans condition d'âge du défunt. Sa `date_deces` ouvre donc le droit. La date
 d'effet est alors celle de la réversion : le premier jour du mois qui suit le décès.
 
+**Durée requise avant le 1er septembre 2023.** Le barème des sédentaires donne la durée des
+rédactions de 2023 et de 2026. Une pension prenant effet avant cette date relève de l'article
+L. 161-17-3 CSS dans sa rédaction de 2014 (LEGIARTI000028494794), comme au régime général
+(`Rg_liquidation`). Donnée absente, la durée de 2023 s'applique. Le barème des actifs, qui a
+ses propres durées, ne change pas.
+
+**Carrière longue.** Article L. 25 bis (LEGIARTI000053280372) et article D. 16-1
+(LEGIARTI000054059616) : la règle est celle du régime général, sur la même durée tous régimes
+(`Rg_carriere_longue`). La durée cotisée se compare à la durée de l'article L. 161-17-3 CSS,
+« requise pour obtenir le pourcentage maximum de la pension » : pour un agent de catégorie
+active aussi, celle des sédentaires. Le droit s'ouvre à la plus proche des deux dates, âge de
+la catégorie ou âge abaissé.
+
 ```catala
 champ d'application LiquidationFp:
   date arrondi inférieur
@@ -225,14 +267,121 @@ champ d'application LiquidationFp:
     alors decalage_age_ouverture_droits
     sinon 0 mois
 
-  définition date_ouverture_droits égal à
+  étiquette generation définition duree_requise_droit_commun égal à
+    parametres_sedentaire.duree_requise + decalage_duree_requise
+  exception generation définition duree_requise_droit_commun
+    sous condition date_effet < |2023-09-01|
+      et (dossier_carriere_longue.duree_requise_avant_2023 sous forme Présent)
+    conséquence égal à
+      (selon dossier_carriere_longue.duree_requise_avant_2023 sous forme
+       -- Présent contenu d: d
+       -- Absent: impossible)
+      + decalage_duree_requise
+
+  définition duree_requise égal à
+    si est_actif
+    alors parametres_actif.duree_requise + decalage_duree_requise
+    sinon duree_requise_droit_commun
+
+  définition depart_anticipe égal à
+    résultat de Rg_carriere_longue.DepartAnticipe avec {
+      -- date_naissance: date_naissance
+      -- date_effet: date_effet
+      -- carriere:
+        transforme chaque a parmi carriere en
+          Rg_carriere_longue.AnneeCotisee {
+            -- annee: a.annee
+            -- trimestres_cotises:
+              a.trimestres_services + a.trimestres_cotises_autres_regimes
+            -- trimestres_assimiles: a.trimestres_assimiles_autres_regimes
+          }
+      -- trimestres_enfants:
+        trimestres_bonification + trimestres_majoration
+          + trimestres_enfants_autres_regimes
+      -- duree_requise: duree_requise_droit_commun
+      -- trimestres_max_par_annee: trimestres_max_par_annee
+      -- dossier: dossier_carriere_longue
+    }
+  définition duree_cotisee égal à depart_anticipe.duree_cotisee
+
+  définition carriere_longue égal à
+    selon depart_anticipe.date_ouverture sous forme
+    -- Présent contenu d: date_effet >= d
+    -- Absent: faux
+
+  définition date_age_de_la_categorie égal à
     date_naissance + (parametres.age_ouverture_droits + decalage_applique)
-  définition droit_ouvert égal à
+  étiquette ouverture_complete définition date_ouverture_droits égal à
+    selon depart_anticipe.date_ouverture sous forme
+    -- Présent contenu d:
+      (si d < date_age_de_la_categorie alors d sinon date_age_de_la_categorie)
+    -- Absent: date_age_de_la_categorie
+  étiquette droit_complet définition droit_ouvert égal à
     liquidee_apres_le_deces ou date_effet >= date_ouverture_droits
 
-  définition duree_requise égal à parametres.duree_requise + decalage_duree_requise
   définition date_annulation_decote égal à
     date_naissance + parametres.age_annulation_decote
+```
+
+## Retraite progressive
+
+Article L. 89 bis du CPCMR (LEGIARTI000048834938 ; décret CNRACL, article 49 bis,
+LEGIARTI000051944733) : « Par dérogation à l'article L. 26, une pension partielle est servie, à
+sa demande, au fonctionnaire qui exerce à titre exclusif son activité à temps partiel […] ».
+« La pension partielle est liquidée dans les conditions et selon les modalités de calcul
+applicables à sa date d'effet. » Article D. 37-2, I (LEGIARTI000047957977) : son montant
+équivaut « au montant de pension calculé conformément aux dispositions législatives et
+réglementaires applicables à la date d'effet, affecté d'un coefficient égal à la quotité non
+travaillée ».
+
+Seules les conditions d'ouverture changent (`Rg_retraite_progressive`), y compris pour un agent
+de catégorie active, dont l'âge anticipé est inférieur à soixante ans. Tout le reste de ce
+module s'applique tel quel au montant entier :
+
+- **décote** : l'article L. 14 la limite déjà à vingt trimestres, donc à 25 % ;
+- **minimum garanti** : à ses conditions ordinaires, une durée complète ou l'âge
+  d'annulation, appréciées à la date d'effet. Une décote l'exclut ;
+- **surcote** : possible après l'âge de l'article L. 161-17-2 ;
+- **majoration pour enfants** (L. 18), limite au traitement comprise ;
+- **proratisation** : les services accomplis à la date d'effet.
+
+**Pension complète.** L'article L. 89 ter (LEGIARTI000047451911) et l'article D. 37-3
+(LEGIARTI000047957987 ; décret CNRACL, article 49 sexies, LEGIARTI000047960180) la liquident
+dans les conditions ordinaires, sans garantir le montant de la liquidation provisoire, à la
+différence du régime général (D. 161-2-24-7 CSS) : aucun plancher ici.
+
+```catala
+champ d'application LiquidationFp:
+  # Une seule variable dans l'assertion (docs/catala-aide-memoire.md).
+  définition demande_coherente égal à
+    (liquidation_provisoire sous forme Absent) ou (date_deces sous forme Absent)
+  assertion demande_coherente
+
+  définition ouverture_progressive égal à
+    selon liquidation_provisoire sous forme
+    -- Présent contenu d:
+      Présent contenu
+        (résultat de Rg_retraite_progressive.OuvertureProgressive avec {
+           -- date_naissance: date_naissance
+           -- date_effet: date_effet
+           -- duree_tous_regimes: duree_assurance
+           -- dossier: d
+         })
+    -- Absent: Absent
+
+  exception ouverture_complete définition date_ouverture_droits
+    sous condition ouverture_progressive sous forme Présent
+    conséquence égal à
+      selon ouverture_progressive sous forme
+      -- Présent contenu o: o.date_age
+      -- Absent: impossible
+
+  exception droit_complet définition droit_ouvert
+    sous condition ouverture_progressive sous forme Présent
+    conséquence égal à
+      selon ouverture_progressive sous forme
+      -- Présent contenu o: o.droit_ouvert
+      -- Absent: impossible
 ```
 
 ## Trimestres liquidables
@@ -446,6 +595,11 @@ III) : « Le coefficient de minoration n'est pas applicable aux pensions de rév
 lorsque la liquidation de la pension dont le fonctionnaire aurait pu bénéficier intervient
 après son décès. »
 
+Même article : « Le coefficient de minoration n'est pas applicable aux assurés dont l'âge
+mentionné au premier alinéa du 1° du I de l'article L. 24 du présent code est abaissé dans les
+conditions prévues à l'article L. 25 bis. » Cette exception ne joue qu'avec la clause de
+sauvegarde de 2023 (`Rg_carriere_longue`) : sinon, la durée est toujours suffisante.
+
 ```catala
 champ d'application LiquidationFp:
   définition coefficient_minoration_par_trimestre égal à 1,25 %
@@ -467,7 +621,7 @@ champ d'application LiquidationFp:
     entier de (Décimal.arrondi_par_excès de (mois_jusqu_a_l_annulation / 3))
 
   définition trimestres_decote égal à
-    si liquidee_apres_le_deces alors 0
+    si liquidee_apres_le_deces ou carriere_longue alors 0
     sinon
       Entier.min de trimestres_minoration_maximum,
         (Entier.min de trimestres_manquants_duree, trimestres_manquants_age)
@@ -483,7 +637,8 @@ maximum. […] Sont pris en compte pour ce calcul les trimestres entiers cotisé
 bonifications et majorations pour enfants comptent dans la durée ; les trimestres
 cotisés dans un autre régime aussi, puisqu'il s'agit de trimestres d'assurance.
 
-Pour un actif, l'âge est l'âge anticipé augmenté de cinq ans (décret n° 2023-435,
+Un départ pour carrière longue n'avance pas cet âge : la surcote court de l'âge légal. Pour un
+actif, l'âge est l'âge anticipé augmenté de cinq ans (décret n° 2023-435,
 article 13, II, D ; `docs/sources-J4.md`, § 6, e).
 
 Le décompte est celui du régime général, avec la même approximation (EAD-010) : chaque

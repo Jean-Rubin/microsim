@@ -37,6 +37,7 @@ add_library(microsim_core STATIC
   src/engine/alignment.cpp
   src/engine/alignment_targets.cpp
   src/engine/transition_params.cpp
+  src/engine/progressive.cpp
   src/engine/transitions.cpp
   src/engine/matrimonial.cpp
   src/engine/matching.cpp
@@ -45,12 +46,15 @@ add_library(microsim_core STATIC
   src/engine/bilan.cpp
   src/macro/hypotheses.cpp
   src/legislation/adaptation_rg.cpp
+  src/legislation/debut_activite.cpp
   src/legislation/lots_rg.cpp
   src/legislation/agirc_arrco.cpp
   src/legislation/fonction_publique.cpp
   src/legislation/carriere_effective.cpp
+  src/legislation/carriere_longue.cpp
   src/legislation/ouverture.cpp
   src/legislation/pension_publique.cpp
+  src/legislation/progressive.cpp
   src/legislation/rafp.cpp
   src/legislation/reversion_agirc_arrco.cpp
   src/legislation/reversion_publique.cpp
@@ -58,6 +62,8 @@ add_library(microsim_core STATIC
   src/legislation/reversion_rg.cpp
   src/legislation/module_rg.cpp
   src/legislation/aspa.cpp
+  src/legislation/cumul.cpp
+  src/legislation/nouvelle_pension.cpp
   src/legislation/module_aspa.cpp
   src/legislation/audit.cpp
   src/engine/departure.cpp
@@ -78,21 +84,28 @@ add_library(microsim_legislation STATIC
   src/legislation/essai_c.cpp
   src/legislation/baremes_rg.cpp
   src/legislation/baremes_fp.cpp
+  src/legislation/baremes_transitions.cpp
   src/legislation/catala_backend.cpp
   src/legislation/catala_agirc_arrco.cpp
   src/legislation/catala_fonction_publique.cpp
+  src/legislation/catala_carriere_longue.cpp
   src/legislation/catala_coordination.cpp
   src/legislation/catala_liquidation_fp.cpp
   src/legislation/catala_rafp.cpp
   src/legislation/catala_reversion_fp.cpp
   src/legislation/native_agirc_arrco.cpp
   src/legislation/native_aspa.cpp
+  src/legislation/native_cumul.cpp
   src/legislation/catala_minimum.cpp
   src/legislation/catala_aspa.cpp
+  src/legislation/catala_cumul.cpp
+  src/legislation/catala_nouvelle_pension.cpp
+  src/legislation/catala_retraite_progressive.cpp
   src/legislation/catala_reversion_agirc_arrco.cpp
   src/legislation/catala_decote.cpp
   src/legislation/catala_reversion.cpp
   src/legislation/catala_sam.cpp
+  src/legislation/native_carriere_longue.cpp
   src/legislation/native_liquidation.cpp
   src/legislation/native_liquidation_fp.cpp
   src/legislation/native_rafp.cpp

@@ -86,6 +86,8 @@ extern const catala_code_position kAdapterPosition;
 [[nodiscard]] CATALA_DATE to_catala(Date d);
 /// Taux en cent-millièmes → décimal exact.
 [[nodiscard]] inline CATALA_DEC to_catala(Taux t) { return catala_new_frac(static_cast<long>(t.value()), 100'000UL); }
+/// Un pourcentage entier.
+[[nodiscard]] inline CATALA_DEC to_catala(Quotite q) { return catala_new_frac(static_cast<long>(q.value()), 100UL); }
 /// Coefficient en millièmes → décimal exact.
 [[nodiscard]] inline CATALA_DEC to_catala(Coefficient c) { return catala_new_frac(static_cast<long>(c.value()), 1'000UL); }
 /// Valeur d'un point, en dix-millièmes d'euro → nombre décimal d'euros, exact.
@@ -121,6 +123,8 @@ template <class T>
 // --- Conversions depuis Catala ------------------------------------------------------
 
 [[nodiscard]] std::optional<std::int64_t> to_int64(CATALA_INT v);
+/// Entier facultatif ; absent aussi s'il ne tient pas sur 64 bits.
+[[nodiscard]] std::optional<std::int64_t> to_optional_int64(const CATALA_OPTION(CATALA_INT) v);
 [[nodiscard]] std::optional<Trimestres> to_trimestres(CATALA_INT v);
 [[nodiscard]] std::optional<Cents> to_cents(CATALA_MONEY v);
 [[nodiscard]] Date to_date(CATALA_DATE d);

@@ -54,7 +54,7 @@ struct FiliationPlan {
 struct EpisodePlan {
     std::uint32_t state = 0;
     std::uint32_t length = 0;
-    std::uint32_t gap = 0;  // inutilisé depuis la tâche 6 (carrières contiguës)
+    std::uint32_t quotite = 0;  // écart au temps plein, pour un emploi
     std::uint32_t wage = 0;
 };
 
@@ -104,8 +104,9 @@ UnionId add_union(Population& pop, PersonId a, PersonId b, Date start, std::opti
                   UnionEndReason reason, std::optional<Date> marriage = std::nullopt);
 FiliationId add_filiation(Population& pop, PersonId parent, PersonId child,
                           Upbringing upbringing = Upbringing::Raised);
+/// Un épisode Retirement fixe aussi la date de départ, si la personne n'en a pas encore.
 EpisodeId add_episode(Population& pop, PersonId p, Date start, std::optional<Date> end, EpisodeState state,
-                      Cents wage);
+                      Cents wage, Quotite quotite = kTempsPlein);
 DroitsRgId add_droits_rg(Population& pop, PersonId p, Year year, Cents salaire, Trimestres cotises,
                          Trimestres assimiles = Trimestres{0});
 PensionId add_pension(Population& pop, PersonId p, Date start, Cents monthly_amount);
@@ -129,9 +130,24 @@ DroitsFpId add_droits_fp(Population& pop, PersonId p, Year year, Cents traitemen
                          Jours actifs = Jours{0}, Trimestres trimestres = Trimestres{4},
                          VersantFp versant = VersantFp::Etat, CentiPoints points_rafp = CentiPoints{0});
 /// Droit ouvert à la date `effet`, sinon en attente. Hors du régime général : 1 000 € par mois,
-/// sans rien à réviser.
+/// sans rien à réviser. Nouvelle pension du défunt (ReversionNouvelle) : sans durée d'assurance.
 DroitsReversionId add_droits_reversion(Population& pop, PersonId p, PersonId defunt,
-                                       std::optional<Date> effet = std::nullopt, Regime regime = Regime::Rg);
+                                       std::optional<Date> effet = std::nullopt, Regime regime = Regime::Rg,
+                                       PensionKind nature = PensionKind::Reversion);
+/// Cumul d'un emploi et d'une retraite, sans suspension.
+ReductionCumulId add_reduction_cumul(Population& pop, PersonId p, Year year, Cents revenu, Cents reduction_base,
+                                     Cents reduction_complementaire = Cents{0},
+                                     RegleCumul regle = RegleCumul::Nouvelles);
+/// Droits d'une année en cumul intégral, à partir de `debut`, qui en donne l'année.
+DroitsCumulId add_droits_cumul(Population& pop, PersonId p, Date debut, Cents salaire, Trimestres trimestres,
+                               Jours jours, CentiPoints points);
+/// Nouvelle pension du régime général, ou de l'Agirc-Arrco (avec des points).
+PensionId add_nouvelle_pension(Population& pop, PersonId p, Date start, Cents monthly_amount,
+                               CentiPoints points = CentiPoints{0});
+/// Retraite progressive en cours : fraction, montant entier et plancher (régime général). Avec 100
+/// points à l'Agirc-Arrco.
+PensionId add_pension_progressive(Population& pop, PersonId p, Regime regime, Date start, Cents fraction, Cents entier,
+                                  Cents plancher = Cents{0});
 /// ASPA : en cours, ou close (montant nul) si `end` est donnée.
 AllocationId add_allocation(Population& pop, PersonId p, Date start, Cents monthly_amount,
                             std::optional<Date> end = std::nullopt);

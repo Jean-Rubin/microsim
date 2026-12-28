@@ -9,7 +9,8 @@
 // pension ; l'âge légal et le plafond relèvent du backend.
 //
 // Le module lit les pensions, déjà revalorisées au 1er janvier t+1 par LegislationRg, et
-// n'y écrit rien : aucune pension ne dépend de l'ASPA. Il tient la table Allocations :
+// n'y écrit rien : aucune pension ne dépend de l'ASPA. Toutes comptent (R. 815-22 CSS), avant la
+// réduction d'un cumul ; seule manque la pension publique suspendue en décembre t. Il tient la table Allocations :
 //   - allocation en cours dont le droit subsiste : nouveau montant ;
 //   - allocation en cours dont le droit cesse : fin au 1er janvier t+1, montant nul ;
 //   - droit sans allocation en cours : nouvelle ligne, qui commence au 1er janvier t+1.
@@ -32,7 +33,10 @@ struct AllocationsAspa {
     using access =
         Access<Reads<persons::BirthDate, persons::DeathDate, unions::PartnerA, unions::PartnerB, unions::Start,
                      unions::End, episodes::Person, episodes::Start, episodes::End, episodes::State, episodes::Wage,
-                     pensions::Person, pensions::MonthlyAmount, allocations::Person>,
+                     episodes::Quotite,
+                     pensions::Person, pensions::Regime, pensions::Kind,
+                     pensions::MonthlyAmount, reductions_cumul::Person, reductions_cumul::Year,
+                     reductions_cumul::MoisSuspendus, allocations::Person>,
                Writes<allocations::MonthlyAmount, allocations::End>, Appends<Allocations, LegislationLog>>;
 
     /// Le contexte (backend et indices) doit survivre au module.

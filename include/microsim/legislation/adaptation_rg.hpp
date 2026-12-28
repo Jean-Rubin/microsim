@@ -21,6 +21,7 @@
 #include "microsim/table/table.hpp"
 #include "microsim/types.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <optional>
 #include <span>
@@ -61,26 +62,27 @@ struct EntreeAcquisitionRg {
     return first_of_month_plus(add_years(naissance, std::chrono::years{55}), std::chrono::months{1});
 }
 
-/// Date de départ en retraite : début du dernier épisode, si c'est Retirement.
-/// `eps` : épisodes d'une personne, dans l'ordre chronologique.
-[[nodiscard]] inline std::optional<Date> date_de_depart(const EpisodeColumns& cols,
-                                                        std::span<const EpisodeId> eps) noexcept {
-    return !eps.empty() && cols.state[eps.back()] == EpisodeState::Retirement
-               ? std::optional<Date>{cols.start[eps.back()]}
-               : std::nullopt;
+/// Part de la fenêtre `f` qui précède le départ (persons::DateDepart) : vide s'il la précède.
+/// Seuls ces jours donnent des droits, dans tous les régimes : une personne partie n'en acquiert
+/// plus par un emploi, sauf en cumul intégral, dont les droits sont à part (article L. 161-22-1
+/// CSS, LEGIARTI000047453688).
+[[nodiscard]] constexpr Fenetre avant_le_depart(Fenetre f, const std::optional<Date>& depart) noexcept {
+    return depart && *depart < f.fin ? Fenetre{f.debut, std::max(f.debut, *depart)} : f;
 }
 
 /// Fait qui clôt le compte d'une personne au régime général : l'effet de sa pension ou, à
 /// défaut, son décès (la réversion se calcule alors sur ce compte). Le départ seul ne le
-/// clôt pas : si l'effet le suit, l'année du départ compte jusqu'au dernier jour travaillé.
+/// clôt pas : si l'effet le suit, l'année du départ compte jusqu'à la veille du départ.
 [[nodiscard]] constexpr std::optional<Date> cloture_du_compte(const std::optional<Date>& effet_rg,
                                                               const std::optional<Date>& deces) noexcept {
     return effet_rg ? effet_rg : deces;
 }
 
 /// Période de l'année portée au compte : l'année civile, ou [1er janvier, arrêt du
-/// compte) l'année de sa clôture. Elle est vide pour une clôture de janvier à mars.
-[[nodiscard]] Fenetre fenetre_acquisition(Year annee, const std::optional<Date>& cloture) noexcept;
+/// compte) l'année de sa clôture. Elle est vide pour une clôture de janvier à mars. Jamais rien
+/// après le départ.
+[[nodiscard]] Fenetre fenetre_acquisition(Year annee, const std::optional<Date>& cloture,
+                                          const std::optional<Date>& depart) noexcept;
 
 // --- Trimestres pour enfants (J2, tâche 6) ------------------------------------------
 

@@ -73,6 +73,10 @@ using Trimestres = Quantity<struct TrimestresTag, std::int32_t>;
 /// Durée légale exprimée en jours (jours de chômage indemnisé, R. 351-12 CSS).
 using Jours = Quantity<struct JoursTag, std::int32_t>;
 
+/// Jours pondérés par la quotité de travail, en centièmes de jour : exact, sans arrondi. Dix jours
+/// à 60 % font 600.
+using CentiJours = Quantity<struct CentiJoursTag, std::int64_t>;
+
 /// Nombre d'enfants, au sens d'une règle de droit (R. 173-3-2 CSS : enfants au titre
 /// desquels l'assuré bénéficie d'une majoration de durée d'assurance).
 using NombreEnfants = Quantity<struct NombreEnfantsTag, std::int32_t>;
@@ -81,6 +85,11 @@ using NombreEnfants = Quantity<struct NombreEnfantsTag, std::int32_t>;
 /// Un taux Catala qui n'est pas un multiple de 1/100 000 n'est pas représentable :
 /// l'adaptateur le signale au lieu de l'arrondir.
 using Taux = Quantity<struct TauxTag, std::int32_t>;
+
+/// Quotité de travail d'un emploi, en centièmes d'un temps complet : arrondie à l'unité, comme
+/// l'article R. 161-19-6 CSS le fait pour la retraite progressive.
+using Quotite = Quantity<struct QuotiteTag, std::int32_t>;
+inline constexpr Quotite kTempsPlein{100};
 
 /// Coefficient multiplicatif en millièmes (trois décimales exactes), comme les
 /// coefficients de revalorisation des salaires publiés par la CNAV.
@@ -96,6 +105,27 @@ using ValeurPoint = Quantity<struct ValeurPointTag, std::int32_t>;
 /// Valeur d'un point de la RAFP (d'acquisition ou de service), en cent-millièmes d'euro :
 /// 0,05671 € = 5 671. L'ERAFP la fixe à cinq décimales au plus.
 using ValeurPointRafp = Quantity<struct ValeurPointRafpTag, std::int32_t>;
+
+/// Mois d'une année civile. Vide par défaut.
+class MoisCivils {
+public:
+    constexpr MoisCivils() noexcept = default;
+
+    constexpr void ajouter(std::chrono::month m) noexcept {
+        bits_ = static_cast<std::uint16_t>(bits_ | (1U << (static_cast<unsigned>(m) - 1U)));
+    }
+    [[nodiscard]] constexpr bool contient(std::chrono::month m) const noexcept {
+        return (bits_ >> (static_cast<unsigned>(m) - 1U) & 1U) != 0;
+    }
+    [[nodiscard]] constexpr bool vide() const noexcept { return bits_ == 0; }
+    /// Bit m − 1 : le mois m.
+    [[nodiscard]] constexpr std::uint16_t bits() const noexcept { return bits_; }
+
+    friend constexpr auto operator<=>(MoisCivils, MoisCivils) noexcept = default;
+
+private:
+    std::uint16_t bits_ = 0;
+};
 
 /// Effectif : nombre de personnes ou d'événements (cibles et diagnostics d'alignement).
 using Count = Quantity<struct CountTag, std::int64_t>;
@@ -133,6 +163,8 @@ using DroitsFpId = Id<struct DroitsFpTag>;
 using PensionId = Id<struct PensionTag>;
 using DroitsReversionId = Id<struct DroitsReversionTag>;
 using AllocationId = Id<struct AllocationTag>;
+using ReductionCumulId = Id<struct ReductionCumulTag>;
+using DroitsCumulId = Id<struct DroitsCumulTag>;
 using AlignmentLogId = Id<struct AlignmentLogTag>;
 using LegislationLogId = Id<struct LegislationLogTag>;
 using MatchingLogId = Id<struct MatchingLogTag>;

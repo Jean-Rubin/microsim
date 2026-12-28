@@ -15,8 +15,10 @@
 #include "microsim/population/enums.hpp"
 #include "microsim/types.hpp"
 
+#include <array>
 #include <chrono>
 #include <concepts>
+#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <optional>
@@ -159,6 +161,11 @@ struct EnfantsFpOut {
 /// Une ligne par pension de droit propre, à la date d'effet de la pension du régime
 /// général (J3, tâche 6). La pension est conservée en points : son montant se calcule
 /// chaque année (service_agirc_arrco), sans revalorisation de proche en proche.
+///
+/// Provisoire : celle d'une retraite progressive (ANI, art. 85 et 88). Elle porte sur tous les
+/// points, avec un coefficient temporaire ; la suivante les reprend tous.
+enum class NatureLiquidation : std::uint8_t { Definitive, Provisoire };
+
 struct LiquidationAgircArrcoIn {
     std::span<const PersonId> person;
     std::span<const Date> date_naissance;
@@ -166,6 +173,7 @@ struct LiquidationAgircArrcoIn {
     std::span<const CentiPoints> points;             ///< total acquis à la date d'effet
     std::span<const Trimestres> trimestres_decote;   ///< sortie de liquidation_rg
     std::span<const NombreEnfants> nombre_enfants_eus;
+    std::span<const NatureLiquidation> nature{};  ///< vide : toutes définitives
 };
 struct LiquidationAgircArrcoOut {
     std::span<Taux> coefficient_anticipation;   ///< 1 au taux plein
@@ -260,6 +268,46 @@ struct CarriereRg {
     std::span<const Trimestres> trimestres_autres_regimes;
 };
 
+/// Trimestres d'une année civile dans tous les régimes de base réunis, avant la limite de
+/// quatre par an.
+struct TrimestresAnnee {
+    Trimestres cotises;
+    Trimestres assimiles;
+
+    friend bool operator==(const TrimestresAnnee&, const TrimestresAnnee&) = default;
+};
+
+/// Ce que les deux liquidations lisent pour un départ pour carrière longue (L. 351-1-1 CSS,
+/// L. 25 bis CPCMR ; rg_carriere_longue.catala_fr). Une ligne par personne.
+struct CarriereLongueIn {
+    /// persons::DebutActivite. Absent : aucun départ avant l'âge légal. Présent : les barèmes
+    /// doivent porter les âges de carrière longue, sinon MissingBareme.
+    std::span<const std::optional<DebutAvant>> debut_activite;
+    /// Trimestres de 2023, compte arrêté au 30 juin : clause de sauvegarde des assurés nés du
+    /// 1er septembre 1961 au 31 décembre 1963 (décret n° 2023-436, art. 8). Absents : aucun
+    /// trimestre de 2023 n'est compté pour elle.
+    std::span<const std::optional<TrimestresAnnee>> annee_2023_avant_reforme;
+};
+
+/// Retraite progressive (L. 161-22-1-5 CSS, L. 89 bis CPCMR ; rg_retraite_progressive.catala_fr).
+/// Quotité travaillée, en pourcentage du temps complet. Présente : la liquidation est provisoire,
+/// à ses propres conditions d'âge, de durée et de quotité ; ses montants restent **entiers**, et
+/// `fraction_progressive` en donne la part versée. Les barèmes doivent alors porter les paramètres
+/// (BaremesRg::progressive), sinon MissingBareme. Vide : aucune ligne du lot n'est provisoire.
+using QuotitesProgressives = std::span<const std::optional<Quotite>>;
+
+/// Début d'activité d'un lot de personnes. La carrière porte toutes leurs années jusqu'à la fin
+/// de celle du 21e anniversaire au moins ; les suivantes et les salaires sont sans effet.
+struct DebutActiviteIn {
+    std::span<const PersonId> person;
+    std::span<const Date> date_naissance;
+    CarriereRg carriere;
+};
+
+struct DebutActiviteOut {
+    std::span<std::optional<DebutAvant>> debut_activite;
+};
+
 struct LiquidationRgIn {
     std::span<const PersonId> person;
     std::span<const Date> date_naissance;
@@ -275,7 +323,14 @@ struct LiquidationRgIn {
     /// ouvert et taux plein d'office (R. 353-6), surcote arrêtée au décès. La
     /// carrière s'arrête à arret_du_compte(décès). Absente pour un départ.
     std::span<const std::optional<Date>> date_deces;
+    CarriereLongueIn carriere_longue;
     CarriereRg carriere;
+    QuotitesProgressives provisoire{};
+    /// Pension complète après une retraite progressive : montant au-dessous duquel
+    /// elle ne peut pas descendre (D. 161-2-24-7 CSS), soit la `pension_sans_majoration` de la liquidation
+    /// provisoire, revalorisée jusqu'à la date d'effet. Une ligne provisoire n'en a pas. Vide :
+    /// aucune ligne du lot n'en a.
+    std::span<const std::optional<Cents>> plancher{};
 };
 
 /// « Droit non ouvert » (date d'effet avant l'âge d'ouverture des droits) est un
@@ -298,6 +353,22 @@ struct LiquidationRgOut {
     std::span<Cents> pension_base;             ///< avant maximum, sans surcote ni majoration de 10 %
     std::span<Cents> montant_surcote;          ///< calculé sur la pension ramenée au maximum
     std::span<Cents> pension_base_taux_plein;  ///< pension_base sans décote (R. 353-6)
+    /// Après le maximum et le plancher, surcote comprise, sans majoration de 10 %. Vide : non
+    /// demandée.
+    std::span<Cents> pension_sans_majoration{};
+};
+
+// --- Retraite progressive : fraction servie (Rg_retraite_progressive ; J4 bis, tâche 8) ---
+
+/// Une ligne par pension provisoire de n'importe quel régime, sauf la RAFP, qui n'en a pas.
+struct FractionProgressiveIn {
+    std::span<const PersonId> person;
+    std::span<const Cents> montant_entier;  ///< mensuel, tout compris
+    std::span<const Quotite> quotite;       ///< travaillée
+};
+
+struct FractionProgressiveOut {
+    std::span<Cents> montant;  ///< servi chaque mois
 };
 
 // --- Fonction publique : liquidation -------------------------------------------------
@@ -307,7 +378,7 @@ struct LiquidationRgOut {
 struct TraitementsFp {
     std::span<const std::uint32_t> offsets;
     std::span<const Year> annee;
-    std::span<const Cents> traitement;  ///< perçu dans l'année, sans les primes, nominal
+    std::span<const Cents> traitement;  ///< de l'année, au temps complet, sans les primes, nominal
     std::span<const Jours> jours;       ///< de services dans l'année
 };
 
@@ -322,22 +393,24 @@ struct LiquidationFpIn {
     /// d'office, sans décote (L. 38 et L. 14, I CPCMR).
     std::span<const std::optional<Date>> date_deces;
     std::span<const Date> date_cessation;  ///< premier jour sans service, au plus tard la date d'effet
-    std::span<const Jours> jours_services;         ///< toute la carrière, jours calendaires
-    std::span<const Jours> jours_services_actifs;  ///< dont la catégorie active
+    std::span<const Jours> jours_services;         ///< toute la carrière, ramenés au temps complet (R. 26)
+    std::span<const Jours> jours_services_actifs;  ///< de catégorie active, jours entiers
     // Au titre des enfants : sorties de enfants_fp, et enfants élevés nés avant l'effet.
     std::span<const Trimestres> trimestres_bonification;
     std::span<const Trimestres> trimestres_majoration;
     std::span<const Trimestres> trimestres_enfants_rg;
     std::span<const NombreEnfants> nombre_enfants_eleves;
     /// Dernière année civile de services, celle de la veille de la cessation : traitement
-    /// perçu, sans les primes, et jours de services.
+    /// ramené au temps complet, sans les primes, et jours de services entiers.
     std::span<const Cents> traitement_derniere_annee;
     std::span<const Jours> jours_derniere_annee;
+    CarriereLongueIn carriere_longue;
     /// Durée d'assurance par année : le régime général, et les services publics dans
     /// `trimestres_autres_regimes`. Les salaires ne sont pas lus.
     CarriereRg carriere;
     /// Lus par la seule réforme du traitement de référence (ReformeFp).
     TraitementsFp traitements;
+    QuotitesProgressives provisoire{};
 };
 
 struct LiquidationFpOut {
@@ -509,6 +582,9 @@ struct ReversionRgIn {
     std::span<const Cents> pension_base;
     std::span<const Cents> pension_base_taux_plein;
     std::span<const Cents> montant_surcote;
+    /// Reversion ou, pour les droits acquis en cumul intégral, ReversionNouvelle : ni minimum, ni
+    /// majoration (L. 161-22-1-1 CSS).
+    std::span<const PensionKind> nature;
     MariagesRg mariages;
     // Bénéficiaire.
     std::span<const Date> naissance;
@@ -682,6 +758,19 @@ struct ReformeAspa {
     friend bool operator==(const ReformeAspa&, const ReformeAspa&) = default;
 };
 
+/// Leviers de réforme du cumul d'un emploi et d'une retraite (J4 bis, tâche 6). Les trois
+/// derniers visent les nouvelles règles, donc les assurés dont la première pension de base prend
+/// effet à compter de `date_application`. Les âges suivent les leviers de ReformeRg.
+struct ReformeCumul {
+    /// Remplace le 1er janvier 2027. Une date lointaine laisse à tous les anciennes règles.
+    std::optional<Date> date_application;
+    std::optional<Taux> coefficient_seuil;     ///< multiplie le seuil annuel (1)
+    std::optional<Taux> part_avant_age_legal;  ///< du revenu (100 %)
+    std::optional<Taux> part_apres_age_legal;  ///< du revenu au-delà du seuil (50 %)
+
+    friend bool operator==(const ReformeCumul&, const ReformeCumul&) = default;
+};
+
 /// Réversion Agirc-Arrco (J3, tâche 8) : une ligne par (bénéficiaire, défunt). Une date
 /// d'effet trop précoce, ou un remariage antérieur, est une erreur DroitNonOuvert.
 struct ReversionAgircArrcoIn {
@@ -725,6 +814,112 @@ struct AspaOut {
     std::span<Cents> allocation_partenaire;  ///< mensuelle ; nulle sans partenaire ou sans droit
 };
 
+// --- Cumul d'un emploi et d'une retraite (Cumul ; J4 bis, tâche 6) ----------------------
+//
+// L. 161-22 CSS, L. 85 CPCMR et article 89 de l'accord Agirc-Arrco. Une ligne par personne et
+// par année civile. Tous les montants sont ceux de l'année, en euros courants.
+
+/// Pensions de droit propre d'une personne, au plus une de chaque.
+enum class PensionPropre : std::uint8_t { Publique, RegimeGeneral, AgircArrco, Rafp };
+inline constexpr std::size_t kPensionsPropres = 4;
+
+/// Une valeur par pension propre.
+template <class T>
+struct ParPension {
+    std::array<T, kPensionsPropres> valeurs{};
+
+    [[nodiscard]] constexpr T& operator[](PensionPropre p) noexcept { return valeurs[static_cast<std::size_t>(p)]; }
+    [[nodiscard]] constexpr const T& operator[](PensionPropre p) const noexcept {
+        return valeurs[static_cast<std::size_t>(p)];
+    }
+    friend bool operator==(const ParPension&, const ParPension&) = default;
+};
+
+enum class EtatPension : std::uint8_t {
+    SansDroit,
+    NonDemandee,  ///< droit ouvert ou à venir, pension pas encore prise
+    Prise,
+};
+
+struct PensionsCumul {
+    std::span<const EtatPension> etat;
+    std::span<const Date> effet;          ///< lue si Prise
+    std::span<const Cents> montant;       ///< mensuel, majorations comprises, avant réduction
+};
+
+/// Emplois commencés après la retraite, en CSR : ceux de la ligne i sont dans
+/// [offsets[i], offsets[i + 1]).
+struct EmploisCumul {
+    std::span<const std::uint32_t> offsets;
+    std::span<const Date> debut;
+    std::span<const std::optional<Date>> fin;  ///< premier jour non travaillé ; absente : en cours
+};
+
+/// Salaires bruts de ces emplois, de janvier à décembre.
+using RevenusMensuels = std::array<Cents, 12>;
+
+struct CumulIn {
+    std::span<const PersonId> person;
+    std::span<const Date> date_naissance;
+    std::span<const std::optional<Date>> date_deces;
+    ParPension<PensionsCumul> pensions;  ///< au moins une pension de base prise
+    EmploisCumul emplois;
+    std::span<const RevenusMensuels> revenus;
+    // Anciennes règles.
+    /// Durée requise moins durée d'assurance, à l'effet de la première pension de base ; 0 si
+    /// elle est atteinte.
+    std::span<const Trimestres> trimestres_manquants;
+    std::span<const Cents> dernier_salaire;  ///< mensuel brut avant la retraite, à temps complet
+    std::span<const Coefficient> coefficient_dernier_salaire;  ///< sa revalorisation jusqu'à l'année
+    /// Effet de la retraite progressive de l'assuré, s'il en a eu une : elle peut lui garder les
+    /// anciennes règles, et ne sert à rien d'autre.
+    std::span<const std::optional<Date>> effet_retraite_progressive;
+};
+
+struct CumulOut {
+    std::span<RegleCumul> regle;
+    /// À compter de cette date, plus rien n'est réduit ; absente tant qu'une pension reste à
+    /// demander, sous les anciennes règles.
+    std::span<std::optional<Date>> date_cumul_integral;
+    // Sommes de l'année qui ne sont pas versées.
+    ParPension<std::span<Cents>> reductions;
+    ParPension<std::span<Cents>> suspensions;     ///< nulles pour les complémentaires
+    std::span<MoisCivils> mois_suspendus;         ///< où une pension de base due n'est pas servie
+};
+
+// --- Nouvelle pension d'un retraité en cumul intégral (NouvellePensionRg ; J4 bis, tâche 7) ---
+//
+// L. 161-22-1-1 CSS : au régime général, à partir des seules années travaillées en cumul
+// intégral. Une ligne par pension. Les points Agirc-Arrco de la même période n'ont besoin
+// d'aucune règle de plus (acquisition_agirc_arrco, service_agirc_arrco).
+
+/// Années travaillées en cumul intégral, en CSR : celles de la ligne i sont dans
+/// [offsets[i], offsets[i + 1]).
+struct CarriereCumul {
+    std::span<const std::uint32_t> offsets;
+    std::span<const Year> annee;                    ///< au plus tard celle de l'effet
+    std::span<const Cents> salaire_porte_au_compte;
+    std::span<const Trimestres> trimestres;         ///< cotisés, quatre au plus
+    std::span<const Jours> jours;                   ///< trentièmes de mois : 360 pour une année
+};
+
+struct NouvellePensionRgIn {
+    std::span<const PersonId> person;
+    std::span<const Date> date_naissance;
+    std::span<const Date> date_effet;                  ///< 1er jour d'un mois
+    std::span<const std::optional<Date>> date_deces;   ///< assuré mort sans l'avoir demandée
+    CarriereCumul carriere;
+    /// Première pension du régime général, et les trimestres de son compte l'année où elle prend effet.
+    std::span<const std::optional<Date>> effet_premiere_pension;
+    std::span<const Trimestres> trimestres_premiere_pension;
+};
+
+struct NouvellePensionRgOut {
+    std::span<Trimestres> trimestres;     ///< retenus
+    std::span<Cents> salaire_annuel_moyen;
+    std::span<Cents> pension_mensuelle;
+};
+
 /// Backend de la législation. Chaque appel traite un lot ; une erreur sur une
 /// ligne n'interrompt ni le lot ni le processus.
 ///
@@ -737,6 +932,8 @@ struct AspaOut {
 ///
 /// service_rafp(annee, …) donne les rentes servies pendant l'année `annee`, à la valeur du
 /// point de son 1er janvier.
+///
+/// cumul(annee, …) donne ce qui n'est pas versé pendant l'année `annee`.
 ///
 /// service_rg(annee, …) revalorise au 1er janvier de `annee` les pensions qui ont
 /// pris effet avant cette date ; les autres sont recopiées.
@@ -751,8 +948,11 @@ concept LegislationBackend =
              const LiquidationAgircArrcoIn& laa_in, const LiquidationAgircArrcoOut& laa_out,
              const ServiceAgircArrcoIn& saa_in, const ServiceAgircArrcoOut& saa_out,
              const MinimumRgIn& min_in, const MinimumRgOut& min_out, const EnfantsRgIn& enf_in,
-             const EnfantsRgOut& enf_out, const ReversionAgircArrcoIn& raa_in,
+             const EnfantsRgOut& enf_out, const DebutActiviteIn& deb_in, const DebutActiviteOut& deb_out, const ReversionAgircArrcoIn& raa_in,
              const ReversionAgircArrcoOut& raa_out, const AspaIn& aspa_in, const AspaOut& aspa_out,
+             const CumulIn& cum_in, const CumulOut& cum_out,
+             const NouvellePensionRgIn& nouv_in, const NouvellePensionRgOut& nouv_out,
+             const FractionProgressiveIn& frac_in, const FractionProgressiveOut& frac_out,
              const LiquidationFpIn& lfp_in, const LiquidationFpOut& lfp_out, const LiquidationRgIn& liq_in,
              const LiquidationRgOut& liq_out, const AcquisitionRafpIn& arafp_in, const AcquisitionRafpOut& arafp_out,
              const LiquidationRafpIn& lrafp_in, const LiquidationRafpOut& lrafp_out,
@@ -779,7 +979,11 @@ concept LegislationBackend =
         { b.minimum_rg(min_in, min_out) } -> std::same_as<BatchResult>;
         { b.reversion_agirc_arrco(raa_in, raa_out) } -> std::same_as<BatchResult>;
         { b.aspa(aspa_in, aspa_out) } -> std::same_as<BatchResult>;
+        { b.cumul(annee, cum_in, cum_out) } -> std::same_as<BatchResult>;
+        { b.nouvelle_pension_rg(nouv_in, nouv_out) } -> std::same_as<BatchResult>;
+        { b.fraction_progressive(frac_in, frac_out) } -> std::same_as<BatchResult>;
         { b.enfants_rg(enf_in, enf_out) } -> std::same_as<BatchResult>;
+        { b.debut_activite(deb_in, deb_out) } -> std::same_as<BatchResult>;
         { b.liquidation_rg(liq_in, liq_out) } -> std::same_as<BatchResult>;
         { b.reversion_rg(rev_in, rev_out) } -> std::same_as<BatchResult>;
         { b.service_rg(annee, srv_in, srv_out) } -> std::same_as<BatchResult>;
@@ -850,8 +1054,20 @@ public:
           aspa_{[](const void* b, const AspaIn& in, const AspaOut& out) {
               return static_cast<const B*>(b)->aspa(in, out);
           }},
+          cumul_{[](const void* b, Year a, const CumulIn& in, const CumulOut& out) {
+              return static_cast<const B*>(b)->cumul(a, in, out);
+          }},
+          nouvelle_{[](const void* b, const NouvellePensionRgIn& in, const NouvellePensionRgOut& out) {
+              return static_cast<const B*>(b)->nouvelle_pension_rg(in, out);
+          }},
+          fraction_{[](const void* b, const FractionProgressiveIn& in, const FractionProgressiveOut& out) {
+              return static_cast<const B*>(b)->fraction_progressive(in, out);
+          }},
           enfants_{[](const void* b, const EnfantsRgIn& in, const EnfantsRgOut& out) {
               return static_cast<const B*>(b)->enfants_rg(in, out);
+          }},
+          debut_activite_{[](const void* b, const DebutActiviteIn& in, const DebutActiviteOut& out) {
+              return static_cast<const B*>(b)->debut_activite(in, out);
           }},
           liquidation_{[](const void* b, const LiquidationRgIn& in, const LiquidationRgOut& out) {
               return static_cast<const B*>(b)->liquidation_rg(in, out);
@@ -922,8 +1138,22 @@ public:
         return reversion_aa_(backend_, in, out);
     }
     [[nodiscard]] BatchResult aspa(const AspaIn& in, const AspaOut& out) const { return aspa_(backend_, in, out); }
+    [[nodiscard]] BatchResult cumul(Year annee, const CumulIn& in, const CumulOut& out) const {
+        return cumul_(backend_, annee, in, out);
+    }
+    [[nodiscard]] BatchResult nouvelle_pension_rg(const NouvellePensionRgIn& in,
+                                                  const NouvellePensionRgOut& out) const {
+        return nouvelle_(backend_, in, out);
+    }
+    [[nodiscard]] BatchResult fraction_progressive(const FractionProgressiveIn& in,
+                                                   const FractionProgressiveOut& out) const {
+        return fraction_(backend_, in, out);
+    }
     [[nodiscard]] BatchResult enfants_rg(const EnfantsRgIn& in, const EnfantsRgOut& out) const {
         return enfants_(backend_, in, out);
+    }
+    [[nodiscard]] BatchResult debut_activite(const DebutActiviteIn& in, const DebutActiviteOut& out) const {
+        return debut_activite_(backend_, in, out);
     }
     [[nodiscard]] BatchResult liquidation_rg(const LiquidationRgIn& in, const LiquidationRgOut& out) const {
         return liquidation_(backend_, in, out);
@@ -955,7 +1185,11 @@ private:
     BatchResult (*minimum_)(const void*, const MinimumRgIn&, const MinimumRgOut&);
     BatchResult (*reversion_aa_)(const void*, const ReversionAgircArrcoIn&, const ReversionAgircArrcoOut&);
     BatchResult (*aspa_)(const void*, const AspaIn&, const AspaOut&);
+    BatchResult (*cumul_)(const void*, Year, const CumulIn&, const CumulOut&);
+    BatchResult (*nouvelle_)(const void*, const NouvellePensionRgIn&, const NouvellePensionRgOut&);
+    BatchResult (*fraction_)(const void*, const FractionProgressiveIn&, const FractionProgressiveOut&);
     BatchResult (*enfants_)(const void*, const EnfantsRgIn&, const EnfantsRgOut&);
+    BatchResult (*debut_activite_)(const void*, const DebutActiviteIn&, const DebutActiviteOut&);
     BatchResult (*liquidation_)(const void*, const LiquidationRgIn&, const LiquidationRgOut&);
     BatchResult (*reversion_)(const void*, const ReversionRgIn&, const ReversionRgOut&);
     BatchResult (*service_)(const void*, Year, const ServiceRgIn&, const ServiceRgOut&);

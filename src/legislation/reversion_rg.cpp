@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <numeric>
+#include <tuple>
 #include <utility>
 
 namespace microsim::legislation {
@@ -89,6 +90,7 @@ public:
         base_.push_back(d.base);
         base_taux_plein_.push_back(d.base_taux_plein);
         surcote_.push_back(d.surcote);
+        nature_.push_back(d.nature);
         for (const UnionId u : faits.unions_de[d.defunt]) {
             const std::optional<Date> mariage = faits.unions.marriage[u];
             if (!mariage) {
@@ -149,7 +151,7 @@ public:
             const std::size_t mariages = offsets_[fin] - premier;
             return ctx.backend.reversion_rg(
                 ReversionRgIn{in(person_), in(naissance_defunt_), in(deces_), in(duree_), in(base_),
-                              in(base_taux_plein_), in(surcote_),
+                              in(base_taux_plein_), in(surcote_), in(nature_),
                               MariagesRg{std::span<const std::uint32_t>{offsets}.subspan(
                                              debut + debut / kTrancheCatala, m + 1),
                                          std::span<const Date>{debut_}.subspan(premier, mariages),
@@ -175,6 +177,7 @@ private:
     std::vector<Date> naissance_defunt_, deces_;
     std::vector<Trimestres> duree_;
     std::vector<Cents> base_, base_taux_plein_, surcote_;
+    std::vector<PensionKind> nature_;
     std::vector<std::uint32_t> offsets_{0};
     std::vector<Date> debut_, fin_;
     std::vector<AyantDroit> ayant_droit_;
@@ -259,11 +262,12 @@ private:
 class Annee {
 public:
     Annee(const ContexteRg& ctx, const FaitsReversion& faits, const PensionsPropresRg& propres,
-          const RentesReversion& publiques, Year t, std::span<DossierReversion> dossiers)
+          const AutresReversions& autres, Year t, std::span<DossierReversion> dossiers)
         : ctx_{ctx},
           f_{faits},
           propres_{propres},
-          publiques_{publiques},
+          publiques_{autres.publiques},
+          agirc_arrco_{autres.agirc_arrco},
           t_{t},
           debut_{first_day_of(t)},
           fin_{first_day_of(t + std::chrono::years{1})},
@@ -283,8 +287,8 @@ public:
             }
         }
         std::ranges::sort(ordre_, [&](std::size_t x, std::size_t y) {
-            return d_[x].beneficiaire != d_[y].beneficiaire ? d_[x].beneficiaire < d_[y].beneficiaire
-                                                           : d_[x].defunt < d_[y].defunt;
+            const auto cle = [&](std::size_t k) { return std::tuple{d_[k].beneficiaire, d_[k].defunt, d_[k].nature}; };
+            return cle(x) < cle(y);
         });
         for (std::size_t i = 0; i < ordre_.size();) {
             std::size_t j = i + 1;
@@ -381,7 +385,7 @@ private:
                 continue;
             }
             if (d.etat == EtatDroitReversion::Revisable) {
-                pour_chaque_effet_propre(p, proposer);
+                pour_chaque_pension_nouvelle(p, [&](Date effet) { proposer(mois_suivant(effet)); });
                 for (const RenteReversion& r : publiques_.de(p)) {
                     proposer(r.effet);
                 }
@@ -403,6 +407,29 @@ private:
         }
         if (const PrestationPropreRafp* rafp = propres_.rafp(p)) {
             f(rafp->effet);
+        }
+    }
+
+    /// Effets, dans l'année, des pensions personnelles, des nouvelles pensions et de la fraction de
+    /// p, et fin de celle-ci. Ceux de décembre sont examinés au 1er janvier, comme tout.
+    template <class F>
+    void pour_chaque_pension_nouvelle(PersonId p, const F& f) const {
+        const auto de_l_annee = [&](Date effet) {
+            if (year_of(effet) == t_) {
+                f(effet);
+            }
+        };
+        pour_chaque_effet_propre(p, de_l_annee);
+        for (const PensionNouvelle* nouvelle : {propres_.nouvelle(p), propres_.nouvelle_agirc_arrco(p)}) {
+            if (nouvelle != nullptr) {
+                de_l_annee(nouvelle->effet);
+            }
+        }
+        if (const FractionProgressive* fraction = propres_.fraction(p)) {
+            de_l_annee(fraction->effet);
+            if (fraction->fin) {
+                de_l_annee(*fraction->fin);
+            }
         }
     }
 
@@ -464,19 +491,10 @@ private:
                 l.derniere_pension = std::max(l.derniere_pension.value_or(effet), effet);
             });
         }
-        // Pensions de L. 353-6, majorations pour enfants comprises. Les réversions du régime
-        // général s'y ajoutent plus loin ; celles de l'Agirc-Arrco y manquent (EAD-024).
-        l.pensions_trimestre = publiques_.mensualite(p, x) * std::int64_t{3};
-        if (const PensionPropreRg* rg = propres_.de(p)) {
-            l.pensions_trimestre +=
-                (rg->montants.total + rg->agirc_arrco.total) * mois_servis(rg->effet, x, months{3});
-        }
-        if (const PensionPropreFp* publique = propres_.publique(p)) {
-            l.pensions_trimestre += publique->montants.total * mois_servis(publique->effet, x, months{3});
-        }
-        if (const PrestationPropreRafp* rafp = propres_.rafp(p)) {
-            l.pensions_trimestre += rafp->rente * mois_servis(rafp->effet, x, months{3});
-        }
+        // Pensions de L. 353-6, tous régimes, majorations pour enfants comprises. Les réversions du
+        // régime général s'y ajoutent plus loin.
+        l.pensions_trimestre = (publiques_.mensualite(p, x) + agirc_arrco_.mensualite(p, x)) * std::int64_t{3} +
+                               pension_due(p, x, months{3}).total;
         return l;
     }
 
@@ -516,24 +534,59 @@ private:
         return std::min(q.total, q.base + q.surcote + q.minimum);
     }
 
+    struct PensionDue {
+        Cents total{0};
+        Cents sans_majoration{0};  ///< pour enfants, des pensions de base
+    };
+
+    /// Mensualités des pensions personnelles de p, tous régimes, dans les `m` mois qui précèdent x.
+    /// Un montant modifié vaut pour toute la période dès le premier du mois qui suit (R. 815-42,
+    /// al. 2 CSS) : c'est l'état du mois d'avant qui compte.
+    [[nodiscard]] PensionDue pension_due(PersonId p, Date x, months m) const noexcept {
+        PensionDue r;
+        const auto compter = [&](Cents total, Cents sans_majoration, Date depuis) {
+            const std::int64_t mois = mois_servis(depuis, x, m);
+            r.total += total * mois;
+            r.sans_majoration += sans_majoration * mois;
+        };
+        const FractionProgressive* fraction = propres_.fraction(p);
+        // Au-delà du 1er janvier t, une fraction finie n'a plus de montant.
+        const bool finie = fraction != nullptr && fraction->fin && (*fraction->fin < x || *fraction->fin <= debut_);
+        if (fraction != nullptr && !finie) {
+            compter(fraction->servie, fraction->servie, fraction->effet);
+        }
+        // La pension complète qui prend la suite d'une fraction modifie son montant.
+        const auto depuis = [&](Date effet) { return finie && *fraction->fin == effet ? fraction->effet : effet; };
+        if (const PensionPropreRg* rg = propres_.de(p)) {
+            compter(rg->montants.total + rg->agirc_arrco.total, sans_majoration(rg->montants) + rg->agirc_arrco.total,
+                    depuis(rg->effet));
+        }
+        if (const PensionPropreFp* publique = propres_.publique(p); publique != nullptr && !suspendue_avant(*publique, x)) {
+            compter(publique->montants.total, sans_majoration(publique->montants), depuis(publique->effet));
+        }
+        if (const PrestationPropreRafp* rafp = propres_.rafp(p)) {
+            compter(rafp->rente, rafp->rente, rafp->effet);
+        }
+        for (const PensionNouvelle* nouvelle : {propres_.nouvelle(p), propres_.nouvelle_agirc_arrco(p)}) {
+            if (nouvelle != nullptr) {
+                compter(nouvelle->montant, nouvelle->montant, nouvelle->effet);
+            }
+        }
+        return r;
+    }
+
+    /// Service suspendu le mois qui précède x ?
+    [[nodiscard]] bool suspendue_avant(const PensionPropreFp& publique, Date x) const noexcept {
+        const auto mois = static_cast<unsigned>(nombre_de_mois(debut_, x));
+        return mois == 0 ? publique.suspendue_avant : publique.suspendue.contient(std::chrono::month{mois});
+    }
+
     /// Pensions personnelles retenues dans les ressources, tous régimes. La majoration pour enfants
     /// des pensions de base n'est exclue que pour le bénéficiaire ; celle de l'Agirc-Arrco compte
     /// toujours (circulaire CNAV n° 2006-6, § 13).
     [[nodiscard]] Cents pension_retenue(PersonId p, Date x, months m, AyantDroit qui) const noexcept {
-        const auto de_base = [qui](const MontantsPensionRg& q) {
-            return qui == AyantDroit::Beneficiaire ? sans_majoration(q) : q.total;
-        };
-        Cents total{0};
-        if (const PensionPropreRg* rg = propres_.de(p)) {
-            total += (de_base(rg->montants) + rg->agirc_arrco.total) * mois_servis(rg->effet, x, m);
-        }
-        if (const PensionPropreFp* publique = propres_.publique(p)) {
-            total += de_base(publique->montants) * mois_servis(publique->effet, x, m);
-        }
-        if (const PrestationPropreRafp* rafp = propres_.rafp(p)) {
-            total += rafp->rente * mois_servis(rafp->effet, x, m);
-        }
-        return total;
+        const PensionDue due = pension_due(p, x, m);
+        return qui == AyantDroit::Beneficiaire ? due.sans_majoration : due.total;
     }
 
     /// Ressources de p, et de son ménage, dans les `m` mois qui précèdent x (R. 353-1).
@@ -542,8 +595,9 @@ private:
         const Date abattement = std::clamp(debut_abattement_activite(f_.birth[p]), fenetre.debut, fenetre.fin);
         Ressources r;
         r.activite_abattable = salaires(p, Fenetre{abattement, fenetre.fin});
-        // Réversions des autres régimes : la mensualité due en x vaut pour toute la période. Le
-        // plus souvent, elles s'ouvrent le même jour que celle du régime général (EAD-024).
+        // Réversions des autres régimes : la mensualité due en x vaut pour toute la période, trois ou
+        // douze mois. Elles comptent donc à plein dès l'ouverture, même le jour où s'ouvre celle du
+        // régime général : interprétation provisoire (EAD-024).
         r.autres = salaires(p, Fenetre{fenetre.debut, abattement}) + pension_retenue(p, x, m, AyantDroit::Beneficiaire) +
                    publiques_.mensualite(p, x) * std::int64_t{m.count()};
         if (const PersonId c = conjoint(p, x); c.is_valid()) {
@@ -573,7 +627,8 @@ private:
             }
             demandes.push_back(l.dossier);
             beneficiaires.ajouter(f_.familles, d.beneficiaire, l.date_calcul);
-            if (propres_.de(d.defunt) == nullptr) {
+            // Une nouvelle pension est toujours connue à l'ouverture du dossier.
+            if (d.nature == PensionKind::Reversion && propres_.de(d.defunt) == nullptr) {
                 sans_pension.push_back(l.dossier);
                 carrieres.ouvrir(d.defunt, l.date_calcul, f_.droits_de[d.defunt]);
                 f_.publics.verser(d.defunt, l.date_calcul, carrieres);
@@ -588,7 +643,7 @@ private:
         LotLiquidationRg liq;
         for (std::size_t i = 0; i < sans_pension.size(); ++i) {
             const PersonId q = d_[sans_pension[i]].defunt;
-            liq.ouvrir(q, f_.birth[q], *essai_[sans_pension[i]], carrieres.enfants(i), f_.death[q]);
+            liq.ouvrir(q, f_.birth[q], *essai_[sans_pension[i]], carrieres.enfants(i), {}, f_.death[q]);
             carrieres.verser(i, liq);
             liq.fermer();
         }
@@ -640,7 +695,10 @@ private:
                 for (std::size_t q = debut_du_beneficiaire(k); q < fin_du_beneficiaire(k); ++q) {
                     if (q != k && (s[q].statut == StatutReversion::Entiere || s[q].statut == StatutReversion::Reduite)) {
                         avant += s[q].avant_ressources;
-                        sans_majoration += s[q].montant;
+                        // Celle d'une nouvelle pension n'est pas majorable (L. 161-22-1-1 CSS).
+                        if (d_[lignes_[q].dossier].nature == PensionKind::Reversion) {
+                            sans_majoration += s[q].montant;
+                        }
                         avec_majoration += s[q].montant + s[q].majoration_enfants;
                     }
                 }
@@ -798,9 +856,13 @@ private:
             const DossierReversion& d = d_[k];
             if (d.etat != EtatDroitReversion::Eteinte && vivant_le(f_.death[d.beneficiaire], fin_)) {
                 rang.push_back(k);
-                // Toute date antérieure à la revalorisation convient (Rg_service).
+                // Toute date antérieure à la revalorisation convient (Rg_service). Seule une nouvelle
+                // pension liquidée après un décès de décembre prend effet ce jour-là : elle n'est pas
+                // revalorisée.
+                const PensionNouvelle* nouvelle =
+                    d.nature == PensionKind::ReversionNouvelle ? propres_.nouvelle(d.defunt) : nullptr;
                 srv.ajouter(d.beneficiaire, MontantsPensionRg{d.montant_reduit, d.base, d.surcote, d.base_taux_plein},
-                            *f_.death[d.defunt]);
+                            nouvelle != nullptr ? nouvelle->effet : *f_.death[d.defunt]);
             }
         }
         if (!noter(srv.executer(ctx_, t_ + std::chrono::years{1}))) {
@@ -821,6 +883,7 @@ private:
     const FaitsReversion& f_;
     const PensionsPropresRg& propres_;
     const RentesReversion& publiques_;
+    const RentesReversion& agirc_arrco_;
     Year t_;
     Date debut_;
     Date fin_;
@@ -835,6 +898,15 @@ private:
 };
 
 }  // namespace
+
+std::uint16_t mois_dus(Year t, Date effet, std::optional<Date> fin) noexcept {
+    unsigned bits = 0;
+    for (unsigned m = 0; m <= 12; ++m) {
+        const Date mois = first_of_month_plus(first_day_of(t), months{m});
+        bits |= effet <= mois && (!fin || mois < *fin) ? 1U << m : 0U;
+    }
+    return static_cast<std::uint16_t>(bits);
+}
 
 RentesReversion::RentesReversion(Year t, std::vector<RenteReversion> rentes) : t_{t}, rentes_{std::move(rentes)} {
     std::ranges::stable_sort(rentes_, {}, &RenteReversion::beneficiaire);
@@ -874,7 +946,9 @@ EchecsReversion ouvrir_dossiers(const ContexteRg& ctx, const FaitsReversion& fai
     for (const PersonId q : defunts) {
         const std::optional<Date> deces = faits.death[q];
         const PensionPropreRg* propre = propres.de(q);
-        if (propre == nullptr && !assures.de(q)) {
+        const PensionNouvelle* nouvelle = propres.nouvelle(q);
+        const bool assure = propre != nullptr || assures.de(q);
+        if (!assure && nouvelle == nullptr) {
             continue;
         }
         const std::size_t debut = dossiers.size();
@@ -886,13 +960,23 @@ EchecsReversion ouvrir_dossiers(const ContexteRg& ctx, const FaitsReversion& fai
                                     [&](const DossierReversion& d) { return d.beneficiaire == x; })) {
                 continue;
             }
-            DossierReversion d{.beneficiaire = x, .defunt = q};
-            if (propre != nullptr) {
-                d.base = propre->montants.base;
-                d.surcote = propre->montants.surcote;
-                d.base_taux_plein = propre->montants.base_taux_plein;
+            if (assure) {
+                DossierReversion d{.beneficiaire = x, .defunt = q};
+                if (propre != nullptr) {
+                    d.base = propre->montants.base;
+                    d.surcote = propre->montants.surcote;
+                    d.base_taux_plein = propre->montants.base_taux_plein;
+                }
+                dossiers.push_back(d);
             }
-            dossiers.push_back(d);
+            if (nouvelle != nullptr) {
+                // Sans durée d'assurance : elle ne sert qu'au minimum, exclu ici.
+                dossiers.push_back({.beneficiaire = x,
+                                    .defunt = q,
+                                    .nature = PensionKind::ReversionNouvelle,
+                                    .base = nouvelle->montant,
+                                    .base_taux_plein = nouvelle->montant});
+            }
         }
     }
 
@@ -902,7 +986,8 @@ EchecsReversion ouvrir_dossiers(const ContexteRg& ctx, const FaitsReversion& fai
     std::vector<std::size_t> rang;
     for (std::size_t k = premier; k < dossiers.size(); ++k) {
         const PersonId q = dossiers[k].defunt;
-        if (const PensionPropreRg* propre = propres.de(q)) {
+        if (const PensionPropreRg* propre = propres.de(q);
+            propre != nullptr && dossiers[k].nature == PensionKind::Reversion) {
             rang.push_back(k);
             carrieres.ouvrir(q, propre->effet, faits.droits_de[q]);
             faits.publics.verser(q, propre->effet, carrieres);
@@ -928,8 +1013,8 @@ EchecsReversion ouvrir_dossiers(const ContexteRg& ctx, const FaitsReversion& fai
 }
 
 EchecsReversion avancer_dossiers(const ContexteRg& ctx, const FaitsReversion& faits, const PensionsPropresRg& propres,
-                                 const RentesReversion& publiques, Year t, std::span<DossierReversion> dossiers) {
-    return Annee{ctx, faits, propres, publiques, t, dossiers}.run();
+                                 const AutresReversions& autres, Year t, std::span<DossierReversion> dossiers) {
+    return Annee{ctx, faits, propres, autres, t, dossiers}.run();
 }
 
 }  // namespace microsim::legislation

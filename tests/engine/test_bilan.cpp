@@ -33,7 +33,7 @@ constexpr Date date(int y, unsigned m, unsigned d) {
 
 EpisodeColumns columns(const Population& pop) {
     return EpisodeColumns{pop.get<episodes::Start>(), pop.get<episodes::End>(), pop.get<episodes::State>(),
-                          pop.get<episodes::Wage>()};
+                          pop.get<episodes::Wage>(), pop.get<episodes::Quotite>()};
 }
 
 std::vector<EpisodeId> all_episodes(const Population& pop) {
@@ -108,6 +108,32 @@ TEST_CASE("Bilan : plusieurs épisodes dans l'année, épisode ouvert découpé"
     const BilanAnnuel proj = bilan(columns(pop), eps, Fenetre{date(2022, 1, 1), date(2022, 3, 1)});
     CHECK(proj.salaire_de(Emploi::FpSedentaire) == Cents{484'932});
     CHECK(proj.jours_en(EpisodeState::EmploymentFpSedentaire) == Jours{59});
+}
+
+TEST_CASE("Bilan : emploi public à temps partiel, ramené au temps complet", "[fast][engine]") {
+    Population pop{Year{2027}};
+    const PersonId p = add_person(pop, add_household(pop), date(1966, 5, 10));
+    // 33 600 € à temps plein, puis 60 % dès le 1er juin 2026 : 20 160 €. Un emploi privé à temps
+    // partiel ensuite ne compte pas dans les services.
+    add_episode(pop, p, date(2020, 1, 1), date(2026, 6, 1), EpisodeState::EmploymentFpSedentaire, Cents{3'360'000});
+    add_episode(pop, p, date(2026, 6, 1), date(2026, 12, 1), EpisodeState::EmploymentFpSedentaire, Cents{2'016'000},
+                Quotite{60});
+    add_episode(pop, p, date(2026, 12, 1), std::nullopt, EpisodeState::EmploymentPrivate, Cents{1'500'000},
+                Quotite{50});
+    const BilanAnnuel b = bilan(columns(pop), all_episodes(pop), annee_civile(Year{2026}));
+    // Perçu : 33 600 × 151 / 365 = 13 900,27 € ; 20 160 × 183 / 365 = 10 107,62 €.
+    CHECK(b.salaire_de(Emploi::FpSedentaire) == Cents{1'390'027 + 1'010'762});
+    // À temps complet : 33 600 × 183 / 365 = 16 846,03 € pour la seconde période.
+    CHECK(b.salaire_public_temps_plein == Cents{1'390'027 + 1'684'603});
+    // 334 jours entiers ; 151 + 183 × 0,60 = 260,8 jours pondérés.
+    CHECK(b.jours_en(EpisodeState::EmploymentFpSedentaire) == Jours{334});
+    CHECK(b.jours_publics_ponderes == CentiJours{26'080});
+    // Allers et retours entre les deux salaires, au centime le plus proche.
+    CHECK(salaire_a_la_quotite(Cents{3'360'000}, Quotite{60}) == Cents{2'016'000});
+    CHECK(salaire_au_temps_complet(Cents{2'016'000}, Quotite{60}) == Cents{3'360'000});
+    CHECK(salaire_a_la_quotite(Cents{101}, Quotite{50}) == Cents{51});     // 50,5
+    CHECK(salaire_au_temps_complet(Cents{100}, Quotite{70}) == Cents{143});  // 142,857…
+    CHECK(salaire_au_temps_complet(Cents{12'345}, kTempsPlein) == Cents{12'345});
 }
 
 TEST_CASE("Bilan : chômage indemnisé, au salaire de l'emploi précédent", "[fast][engine]") {
@@ -265,12 +291,10 @@ TEST_CASE("Arrêt du compte : trimestre civil qui précède la date d'effet (R. 
     const auto by_person = group_by<episodes::Person>(pop.table<Episodes>(), pop.size<Persons>());
     const auto eps = by_person[p];
     const auto cols = columns(pop);
-    const auto depart = date_de_depart(cols, eps);
-    REQUIRE(depart == date(2026, 6, 1));
+    const std::optional<Date> depart = date(2026, 6, 1);
     const auto salaire = [&](int annee) {
-        return bilan(cols, eps, fenetre_acquisition(Year{annee}, depart)).salaire_de(Emploi::Prive);
+        return bilan(cols, eps, fenetre_acquisition(Year{annee}, depart, depart)).salaire_de(Emploi::Prive);
     };
     CHECK(salaire(2025) == Cents{3'650'000});  // année civile entière
     CHECK(salaire(2026) == Cents{900'000});    // 90 jours, du 1/1 au 31/3 (et non 151)
-    CHECK_FALSE(date_de_depart(cols, eps.first(1)).has_value());
 }

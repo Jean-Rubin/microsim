@@ -1,6 +1,7 @@
 #include "support/population_gen.hpp"
 
 #include "microsim/calendar.hpp"
+#include "microsim/engine/bilan.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -59,7 +60,7 @@ rc::Gen<PopulationPlan> gen_plan() {
                                                      gen::set(&FiliationPlan::raised, raw()));
     const auto episode = gen::build<EpisodePlan>(gen::set(&EpisodePlan::state, raw()),
                                                  gen::set(&EpisodePlan::length, raw()),
-                                                 gen::set(&EpisodePlan::gap, raw()),
+                                                 gen::set(&EpisodePlan::quotite, raw()),
                                                  gen::set(&EpisodePlan::wage, raw()));
     const auto droits = gen::build<DroitsPlan>(gen::set(&DroitsPlan::skip, raw()),
                                                gen::set(&DroitsPlan::salaire, raw()),
@@ -222,17 +223,22 @@ Population build(const PopulationPlan& plan, const ValidationBounds& bounds) {
         // Épisodes dans l'ordre chronologique, contigus (EpisodeGap). Le dernier
         // épisode d'une personne vivante reste en cours (AliveWithoutOpenEpisode) ;
         // celui d'une personne décédée s'arrête au décès, ou avant si la liste
-        // d'épisodes s'épuise. EpisodePlan::gap ne sert plus depuis la tâche 6.
+        // d'épisodes s'épuise. Après le départ : emplois privés et retours en retraite.
         Date cursor = plus_days(birth[p], pick(cp.first_offset, 8000));
         std::optional<EpisodeId> last;
+        bool deja_progressive = false;
         for (const EpisodePlan& ep : cp.episodes) {
             if (cursor >= limit) {
                 break;
             }
             auto state = static_cast<EpisodeState>(1 + ep.state % 9);
             Date start = cursor;
-            // Retraite : au 1er du mois, après l'âge minimal ; à défaut, inactivité.
-            if (state == EpisodeState::Retirement) {
+            const bool parti = pop.get<persons::DateDepart>()[id].has_value();
+            if (parti) {
+                state = ep.state % 2 == 0 ? EpisodeState::EmploymentPrivate : EpisodeState::Retirement;
+            }
+            // Départ : au 1er du mois, après l'âge minimal ; à défaut, inactivité.
+            if (state == EpisodeState::Retirement && !parti) {
                 const Date r = first_of_month_on_or_after(
                     std::max(cursor, add_years(birth[p], bounds.min_liquidation_age)));
                 if (r < limit) {
@@ -245,12 +251,28 @@ Population build(const PopulationPlan& plan, const ValidationBounds& bounds) {
                 pop.get_mut<episodes::End>()[*last] = start;  // l'épisode précédent s'étend jusqu'à la retraite
             }
             const Cents wage = is_employment(state) ? Cents{ep.wage % 10'000'000} : Cents{0};
-            const Date end = plus_days(start, 1 + pick(ep.length, 5000));
+            // Temps partiel : emploi d'un retraité, ou retraite progressive d'un actif, une fois.
+            const Quotite partielle = kTempsPlein - Quotite{static_cast<std::int32_t>(ep.quotite % 100)};
+            const Date progressive = first_of_month_on_or_after(
+                std::max({plus_days(start, 1), add_years(birth[p], bounds.min_liquidation_age),
+                          first_day_of(kPremiereAnneeProgressive)}));
+            const bool possible = is_employment(state) && !parti && !deja_progressive && partielle != kTempsPlein;
+            // Un emploi sur deux va jusqu'à la retraite progressive : sans cela, presque aucune
+            // population tirée n'en contiendrait une (âge minimal et années 2026 et suivantes).
+            const bool prolonge = possible && progressive < limit && ep.quotite / 100 % 2 == 0;
+            const Date end = std::min(plus_days(prolonge ? progressive : start, 1 + pick(ep.length, 5000)), limit);
+            const std::optional<Date> fin = end < limit || death[p] ? std::optional{end} : std::nullopt;
+            if (possible && progressive < end) {
+                add_episode(pop, id, start, progressive, state, wage);
+                last = add_episode(pop, id, progressive, fin, state, salaire_a_la_quotite(wage, partielle), partielle);
+                deja_progressive = true;
+            } else {
+                last = add_episode(pop, id, start, fin, state, wage,
+                                   is_employment(state) && parti ? partielle : kTempsPlein);
+            }
             if (end >= limit) {
-                last = add_episode(pop, id, start, death[p] ? std::optional<Date>{limit} : std::nullopt, state, wage);
                 break;
             }
-            last = add_episode(pop, id, start, end, state, wage);
             cursor = end;
         }
         if (last && !death[p]) {
@@ -313,7 +335,11 @@ PersonId add_person(Population& pop, HouseholdId hh, Date birth, std::optional<D
                                        Field<persons::PlannedRetirement>{std::nullopt},
                                        Field<persons::PlannedEffetRg>{std::nullopt},
                                        Field<persons::SearchSince>{std::nullopt},
-                                       Field<persons::Versant>{std::nullopt});
+                                       Field<persons::Versant>{std::nullopt},
+                                       Field<persons::DebutActivite>{std::nullopt},
+                                       Field<persons::DepartAnticipe>{std::nullopt},
+                                       Field<persons::DateDepart>{std::nullopt},
+                                       Field<persons::PlannedProgressive>{std::nullopt});
 }
 
 UnionId add_union(Population& pop, PersonId a, PersonId b, Date start, std::optional<Date> end,
@@ -329,10 +355,14 @@ FiliationId add_filiation(Population& pop, PersonId parent, PersonId child, Upbr
 }
 
 EpisodeId add_episode(Population& pop, PersonId p, Date start, std::optional<Date> end, EpisodeState state,
-                      Cents wage) {
+                      Cents wage, Quotite quotite) {
+    if (std::optional<Date>& depart = pop.get_mut<persons::DateDepart>()[p];
+        state == EpisodeState::Retirement && !depart) {
+        depart = start;
+    }
     return pop.table<Episodes>().append(Field<episodes::Person>{p}, Field<episodes::Start>{start},
                                         Field<episodes::End>{end}, Field<episodes::State>{state},
-                                        Field<episodes::Wage>{wage});
+                                        Field<episodes::Wage>{wage}, Field<episodes::Quotite>{quotite});
 }
 
 DroitsRgId add_droits_rg(Population& pop, PersonId p, Year year, Cents salaire, Trimestres cotises,
@@ -362,7 +392,9 @@ PensionId add_pension(Population& pop, PersonId p, Date start, Cents monthly_amo
                                         Field<pensions::SurcoteAmount>{Cents{0}},
                                         Field<pensions::BaseAmountTauxPlein>{monthly_amount}, Field<pensions::MinimumAmount>{Cents{0}},
         Field<pensions::Points>{CentiPoints{0}}, Field<pensions::Coefficient>{Taux{0}},
-        Field<pensions::PointsMajoration>{CentiPoints{0}}, Field<pensions::Capital>{Cents{0}}, Field<pensions::End>{std::nullopt});
+        Field<pensions::PointsMajoration>{CentiPoints{0}}, Field<pensions::Capital>{Cents{0}},
+        Field<pensions::TrimestresManquants>{Trimestres{0}}, Field<pensions::End>{std::nullopt},
+        Field<pensions::MontantEntier>{Cents{0}}, Field<pensions::Plancher>{Cents{0}});
 }
 
 PensionId add_reversion(Population& pop, PersonId p, PersonId defunt, Date start, Cents monthly_amount) {
@@ -373,7 +405,9 @@ PensionId add_reversion(Population& pop, PersonId p, PersonId defunt, Date start
         Field<pensions::BaseAmount>{monthly_amount}, Field<pensions::SurcoteAmount>{Cents{0}},
         Field<pensions::BaseAmountTauxPlein>{monthly_amount}, Field<pensions::MinimumAmount>{Cents{0}},
         Field<pensions::Points>{CentiPoints{0}}, Field<pensions::Coefficient>{Taux{0}},
-        Field<pensions::PointsMajoration>{CentiPoints{0}}, Field<pensions::Capital>{Cents{0}}, Field<pensions::End>{std::nullopt});
+        Field<pensions::PointsMajoration>{CentiPoints{0}}, Field<pensions::Capital>{Cents{0}},
+        Field<pensions::TrimestresManquants>{Trimestres{0}}, Field<pensions::End>{std::nullopt},
+        Field<pensions::MontantEntier>{Cents{0}}, Field<pensions::Plancher>{Cents{0}});
 }
 
 PensionId add_pension_agirc_arrco(Population& pop, PersonId p, Date start, CentiPoints points, Cents monthly_amount) {
@@ -384,7 +418,9 @@ PensionId add_pension_agirc_arrco(Population& pop, PersonId p, Date start, Centi
         Field<pensions::BaseAmount>{monthly_amount}, Field<pensions::SurcoteAmount>{Cents{0}},
         Field<pensions::BaseAmountTauxPlein>{monthly_amount}, Field<pensions::MinimumAmount>{Cents{0}}, Field<pensions::Points>{points},
         Field<pensions::Coefficient>{Taux{100'000}}, Field<pensions::PointsMajoration>{CentiPoints{0}},
-        Field<pensions::Capital>{Cents{0}}, Field<pensions::End>{std::nullopt});
+        Field<pensions::Capital>{Cents{0}},
+        Field<pensions::TrimestresManquants>{Trimestres{0}}, Field<pensions::End>{std::nullopt},
+        Field<pensions::MontantEntier>{Cents{0}}, Field<pensions::Plancher>{Cents{0}});
 }
 
 PensionId add_reversion_agirc_arrco(Population& pop, PersonId p, PersonId defunt, Date start, CentiPoints points,
@@ -397,7 +433,9 @@ PensionId add_reversion_agirc_arrco(Population& pop, PersonId p, PersonId defunt
         Field<pensions::BaseAmount>{servi}, Field<pensions::SurcoteAmount>{Cents{0}},
         Field<pensions::BaseAmountTauxPlein>{servi}, Field<pensions::MinimumAmount>{Cents{0}},
         Field<pensions::Points>{points}, Field<pensions::Coefficient>{Taux{100'000}},
-        Field<pensions::PointsMajoration>{CentiPoints{0}}, Field<pensions::Capital>{Cents{0}}, Field<pensions::End>{end});
+        Field<pensions::PointsMajoration>{CentiPoints{0}}, Field<pensions::Capital>{Cents{0}},
+        Field<pensions::TrimestresManquants>{Trimestres{0}}, Field<pensions::End>{end},
+        Field<pensions::MontantEntier>{Cents{0}}, Field<pensions::Plancher>{Cents{0}});
 }
 
 PensionId add_pension_publique(Population& pop, PersonId p, Regime regime, PersonId origin, Date start,
@@ -412,7 +450,9 @@ PensionId add_pension_publique(Population& pop, PersonId p, Regime regime, Perso
         Field<pensions::BaseAmountTauxPlein>{monthly_amount}, Field<pensions::MinimumAmount>{Cents{0}},
         Field<pensions::Points>{CentiPoints{en_points ? 100'000 : 0}},
         Field<pensions::Coefficient>{Taux{en_points ? 100'000 : 0}},
-        Field<pensions::PointsMajoration>{CentiPoints{0}}, Field<pensions::Capital>{Cents{0}}, Field<pensions::End>{std::nullopt});
+        Field<pensions::PointsMajoration>{CentiPoints{0}}, Field<pensions::Capital>{Cents{0}},
+        Field<pensions::TrimestresManquants>{Trimestres{0}}, Field<pensions::End>{std::nullopt},
+        Field<pensions::MontantEntier>{Cents{0}}, Field<pensions::Plancher>{Cents{0}});
 }
 
 DroitsFpId add_droits_fp(Population& pop, PersonId p, Year year, Cents traitement, Jours sedentaires, Jours actifs,
@@ -424,27 +464,65 @@ DroitsFpId add_droits_fp(Population& pop, PersonId p, Year year, Cents traitemen
                                         Field<droits_fp::JoursSedentaires>{sedentaires},
                                         Field<droits_fp::JoursActifs>{actifs},
                                         Field<droits_fp::Trimestres>{trimestres},
-                                        Field<droits_fp::PointsRafp>{points_rafp});
+                                        Field<droits_fp::PointsRafp>{points_rafp},
+                                        Field<droits_fp::TraitementTempsPlein>{traitement},
+                                        Field<droits_fp::JoursLiquidables>{CentiJours{
+                                            std::int64_t{(sedentaires + actifs).value()} * 100}});
 }
 
 DroitsReversionId add_droits_reversion(Population& pop, PersonId p, PersonId defunt, std::optional<Date> effet,
-                                       Regime regime) {
+                                       Regime regime, PensionKind nature) {
     const bool rg = regime == Regime::Rg;
     const EtatDroitReversion ouvert = rg ? EtatDroitReversion::Revisable : EtatDroitReversion::DefinitiveEntiere;
     // Régime général : la pension du défunt. Ailleurs : la réversion elle-même, une fois ouverte.
     return pop.table<DroitsReversion>().append(
         Field<droits_reversion::Person>{p}, Field<droits_reversion::Origin>{defunt},
-        Field<droits_reversion::Regime>{regime},
+        Field<droits_reversion::Regime>{regime}, Field<droits_reversion::Kind>{nature},
         Field<droits_reversion::Etat>{effet ? ouvert : EtatDroitReversion::EnAttente},
         Field<droits_reversion::DateEffet>{effet},
         Field<droits_reversion::DateDefinitive>{rg ? std::nullopt : effet},
         Field<droits_reversion::EnfantsEus>{NombreEnfants{0}},
-        Field<droits_reversion::DureeAssurance>{Trimestres{rg ? 160 : 0}},
+        Field<droits_reversion::DureeAssurance>{Trimestres{rg && !is_nouvelle(nature) ? 160 : 0}},
         Field<droits_reversion::BaseAmount>{Cents{rg || effet ? 100'000 : 0}},
         Field<droits_reversion::SurcoteAmount>{Cents{0}},
         Field<droits_reversion::BaseAmountTauxPlein>{Cents{rg ? 100'000 : 0}},
         Field<droits_reversion::MontantReduit>{Cents{0}}, Field<droits_reversion::ServiAnnee>{Cents{0}},
         Field<droits_reversion::MajorationAmount>{Cents{0}});
+}
+
+ReductionCumulId add_reduction_cumul(Population& pop, PersonId p, Year year, Cents revenu, Cents reduction_base,
+                                     Cents reduction_complementaire, RegleCumul regle) {
+    return pop.table<ReductionsCumul>().append(
+        Field<reductions_cumul::Person>{p}, Field<reductions_cumul::Year>{year}, Field<reductions_cumul::Regle>{regle},
+        Field<reductions_cumul::Revenu>{revenu}, Field<reductions_cumul::ReductionBase>{reduction_base},
+        Field<reductions_cumul::ReductionComplementaire>{reduction_complementaire},
+        Field<reductions_cumul::SuspensionBase>{Cents{0}}, Field<reductions_cumul::MoisSuspendus>{MoisCivils{}});
+}
+
+DroitsCumulId add_droits_cumul(Population& pop, PersonId p, Date debut, Cents salaire, Trimestres trimestres,
+                               Jours jours, CentiPoints points) {
+    return pop.table<DroitsCumul>().append(
+        Field<droits_cumul::Person>{p}, Field<droits_cumul::Year>{year_of(debut)}, Field<droits_cumul::Debut>{debut},
+        Field<droits_cumul::SalairePorteAuCompte>{salaire}, Field<droits_cumul::TrimestresCotises>{trimestres},
+        Field<droits_cumul::Jours>{jours}, Field<droits_cumul::Points>{points});
+}
+
+PensionId add_nouvelle_pension(Population& pop, PersonId p, Date start, Cents monthly_amount, CentiPoints points) {
+    const PensionId r = points > CentiPoints{0} ? add_pension_agirc_arrco(pop, p, start, points, monthly_amount)
+                                                : add_pension(pop, p, start, monthly_amount);
+    pop.get_mut<pensions::Kind>()[r] = PensionKind::NouvellePension;
+    return r;
+}
+
+PensionId add_pension_progressive(Population& pop, PersonId p, Regime regime, Date start, Cents fraction, Cents entier,
+                                  Cents plancher) {
+    const PensionId r = regime == Regime::AgircArrco ? add_pension_agirc_arrco(pop, p, start, CentiPoints{10'000}, fraction)
+                        : regime == Regime::Rg       ? add_pension(pop, p, start, fraction)
+                                                     : add_pension_publique(pop, p, regime, p, start, fraction);
+    pop.get_mut<pensions::Kind>()[r] = PensionKind::Progressive;
+    pop.get_mut<pensions::MontantEntier>()[r] = entier;
+    pop.get_mut<pensions::Plancher>()[r] = plancher;
+    return r;
 }
 
 AllocationId add_allocation(Population& pop, PersonId p, Date start, Cents monthly_amount, std::optional<Date> end) {

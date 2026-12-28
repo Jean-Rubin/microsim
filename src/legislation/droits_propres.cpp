@@ -4,11 +4,23 @@
 #include "microsim/legislation/fonction_publique.hpp"
 #include "microsim/legislation/pension_publique.hpp"
 
+#include <algorithm>
 #include <cstddef>
 
 namespace microsim::legislation {
 
 namespace {
+
+[[nodiscard]] constexpr Trimestres manquants(Trimestres requise, Trimestres atteinte) noexcept {
+    return std::max(requise - atteinte, Trimestres{0});
+}
+
+/// Une retraite progressive a une seule date d'effet, commune aux régimes de base, et aucune autre
+/// pension personnelle n'est servie.
+[[nodiscard]] bool demande_coherente(const DepartEnRetraite& d) noexcept {
+    return !d.progressive || (d.effet_rg && (!d.effet_public || d.effet_public == d.effet_rg) && !d.publique_servie &&
+                              d.rente_rafp == Cents{0} && !d.plancher_rg);
+}
 
 /// Pensions encore valides, retrouvées par personne.
 class Suivi {
@@ -19,7 +31,9 @@ public:
         }
     }
 
-    [[nodiscard]] PensionsLiquidees& de(PersonId p) { return r_.pensions[rang_[p.value()]]; }
+    /// Rang du départ de la personne.
+    [[nodiscard]] std::size_t rang(PersonId p) const { return rang_[p.value()]; }
+    [[nodiscard]] PensionsLiquidees& de(PersonId p) { return r_.pensions[rang(p)]; }
 
     void echec(LegislationCall appel, LegislationFailure f) {
         r_.echecs.push_back({appel, f});
@@ -47,8 +61,9 @@ private:
 
 /// Pensions publiques demandées, à leur date d'effet. La durée tous régimes compte les
 /// lignes DroitsRg de la personne, année du départ comprise.
-void liquider_pensions_publiques(const ContexteRg& ctx, const FaitsDroitsPropres& faits, ResultatLiquidations& r,
-                                 Suivi& suivi) {
+void liquider_pensions_publiques(const ContexteRg& ctx, const FaitsDroitsPropres& faits,
+                                 const CarrieresLongues& longues, std::span<const DepartEnRetraite> departs,
+                                 ResultatLiquidations& r, Suivi& suivi) {
     LotCarrieresRg carrieres{faits.familles, faits.dr};
     for (const PensionsLiquidees& x : r.pensions) {
         if (x.effet_public) {
@@ -71,7 +86,8 @@ void liquider_pensions_publiques(const ContexteRg& ctx, const FaitsDroitsPropres
             continue;
         }
         liq.ajouter(carrieres, i, faits.birth[x.person], *x.effet_public,
-                    faits.publics.cessation(x.person, *x.effet_public));
+                    faits.publics.cessation(x.person, *x.effet_public), longues[x.person], std::nullopt,
+                    departs[suivi.rang(x.person)].progressive);
     }
     suivi.echecs(LegislationCall::LiquidationFp, liq.executer(ctx));
     for (std::size_t i = 0; i < liq.size(); ++i) {
@@ -85,7 +101,8 @@ void liquider_pensions_publiques(const ContexteRg& ctx, const FaitsDroitsPropres
         }
         // Une personne qui a des services a un versant (VersantMismatch, sinon).
         const VersantFp versant = faits.publics.versant[x.person].value_or(VersantFp::TerritorialHospitalier);
-        x.publique = PensionPubliqueLiquidee{regime_du_versant(versant), liq.montants(i)};
+        x.publique = PensionPubliqueLiquidee{regime_du_versant(versant), liq.montants(i),
+                                             manquants(liq.duree_requise(i), liq.duree_assurance(i))};
     }
 }
 
@@ -107,6 +124,36 @@ void montants_a_l_effet(const ContexteRg& ctx, ResultatLiquidations& r, Suivi& s
     }
 }
 
+/// Parts versées des liquidations provisoires, sur les montants entiers de chaque régime.
+void fractions_servies(const ContexteRg& ctx, std::span<const DepartEnRetraite> departs, ResultatLiquidations& r,
+                       Suivi& suivi) {
+    LotFractionProgressive lot;
+    std::vector<Cents*> parts;
+    for (std::size_t i = 0; i < departs.size(); ++i) {
+        PensionsLiquidees& x = r.pensions[i];
+        const std::optional<Quotite>& quotite = departs[i].progressive;
+        if (!quotite || !x.valide) {
+            continue;
+        }
+        FractionsServies& s = x.servies.emplace();
+        const auto verser = [&](Cents entier, Cents& part) {
+            lot.ajouter(x.person, entier, *quotite);
+            parts.push_back(&part);
+        };
+        if (x.publique) {
+            verser(x.publique->montants.total, s.publique);
+        }
+        verser(x.rg.total, s.rg);
+        if (x.agirc_arrco) {
+            verser(x.agirc_arrco->montants.total, s.agirc_arrco);
+        }
+    }
+    suivi.echecs(LegislationCall::Progressive, lot.executer(ctx));
+    for (std::size_t k = 0; k < parts.size(); ++k) {
+        *parts[k] = lot.servi(k);
+    }
+}
+
 }  // namespace
 
 ResultatLiquidations liquider_droits_propres(const ContexteRg& ctx, const FaitsDroitsPropres& faits,
@@ -121,12 +168,28 @@ ResultatLiquidations liquider_droits_propres(const ContexteRg& ctx, const FaitsD
                                                .effet_public = d.effet_public,
                                                .effet_rg = d.effet_rg,
                                                .publique = std::nullopt,
-                                               .agirc_arrco = std::nullopt});
+                                               .agirc_arrco = std::nullopt,
+                                               .servies = std::nullopt});
     }
     Suivi suivi{r, faits.birth.size()};
+    for (const DepartEnRetraite& d : departs) {
+        if (!demande_coherente(d)) {
+            suivi.echec(LegislationCall::Progressive, {d.person, LegislationError::InvalidInput});
+        }
+    }
+
+    CarrieresLongues longues = faits.carrieres_longues();
+    {
+        std::vector<DemandeCarriereLongue> demandes;
+        for (const DepartEnRetraite& d : departs) {
+            // Au moins une des deux dates ; la plus tardive décide de la clause de sauvegarde.
+            demandes.push_back({.person = d.person, .effet = std::max(d.effet_public, d.effet_rg).value_or(Date{})});
+        }
+        suivi.echecs(LegislationCall::Liquidation, longues.compter_2023(ctx, demandes));
+    }
 
     // 1. Pension publique, le jour du départ.
-    liquider_pensions_publiques(ctx, faits, r, suivi);
+    liquider_pensions_publiques(ctx, faits, longues, departs, r, suivi);
 
     // 2. Régime général : carrière effective, puis liquidation.
     LotCarrieresRg carrieres{faits.familles, faits.dr};
@@ -148,7 +211,14 @@ ResultatLiquidations liquider_droits_propres(const ContexteRg& ctx, const FaitsD
         if (!x.valide) {
             continue;
         }
-        liq.ouvrir(x.person, faits.birth[x.person], *x.effet_rg, carrieres.enfants(j));
+        const DepartEnRetraite& d = departs[demandes[j]];
+        // Une même fraction dans tous les régimes : la pension publique ne peut pas être oubliée.
+        if (d.progressive && !d.effet_public && carrieres.sort_des_services(j) == SortDesServices::PensionPublique) {
+            suivi.echec(LegislationCall::Progressive, {x.person, LegislationError::InvalidInput});
+            continue;
+        }
+        liq.ouvrir(x.person, faits.birth[x.person], *x.effet_rg, carrieres.enfants(j), longues[x.person], std::nullopt,
+                   {.quotite = d.progressive, .plancher = d.plancher_rg});
         carrieres.verser(j, liq);
         liq.fermer();
         rangs.push_back(demandes[j]);
@@ -168,10 +238,16 @@ ResultatLiquidations liquider_droits_propres(const ContexteRg& ctx, const FaitsD
             continue;
         }
         x.rg = liq.montants(k);
+        x.rg_manquants = manquants(liq.duree_requise(k), liq.duree_tous_regimes(k));
+        const bool provisoire = departs[rangs[k]].progressive.has_value();
+        if (provisoire) {
+            x.rg_sans_majoration = liq.pension_sans_majoration(k);
+        }
         const CentiPoints points = points_acquis(faits.aa, faits.points_de[x.person]);
         if (points > CentiPoints{0}) {
             aa.ajouter(x.person, faits.birth[x.person], *x.effet_rg, points, liq.trimestres_decote(k),
-                       carrieres.enfants(carriere[k]).eus);
+                       carrieres.enfants(carriere[k]).eus,
+                       provisoire ? NatureLiquidation::Provisoire : NatureLiquidation::Definitive);
         }
     }
     suivi.echecs(LegislationCall::LiquidationAgircArrco, aa.executer(ctx));
@@ -210,6 +286,9 @@ ResultatLiquidations liquider_droits_propres(const ContexteRg& ctx, const FaitsD
         m.minimum = minimum.complement(k);
         m.total += minimum.complement_servi(k);
     }
+
+    // 5. Retraite progressive : part versée de chaque pension entière.
+    fractions_servies(ctx, departs, r, suivi);
     return r;
 }
 

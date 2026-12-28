@@ -2,7 +2,7 @@
 
 // Backend Catala de la législation (SPEC.md § 7.3) : le régime général simplifié
 // de legislation/regime_general/, l'Agirc-Arrco de legislation/agirc_arrco/, la fonction
-// publique de legislation/fonction_publique/ et l'ASPA de legislation/commun/, compilés en C.
+// publique de legislation/fonction_publique/, l'ASPA et le cumul de legislation/commun/, compilés en C.
 // Rien de propre à Catala dans cet en-tête : les conversions vivent dans src/legislation/.
 
 #include "microsim/legislation/backend.hpp"
@@ -15,12 +15,14 @@ namespace microsim::legislation {
 class CatalaBackend {
 public:
     explicit CatalaBackend(BaremesRg baremes, ReformeRg reforme = {}, ReformeAgircArrco reforme_aa = {},
-                           ReformeAspa reforme_aspa = {}, ReformeFp reforme_fp = {}) noexcept
+                           ReformeAspa reforme_aspa = {}, ReformeFp reforme_fp = {},
+                           ReformeCumul reforme_cumul = {}) noexcept
         : baremes_{std::move(baremes)},
           reforme_{std::move(reforme)},
           reforme_aa_{reforme_aa},
           reforme_aspa_{reforme_aspa},
-          reforme_fp_{reforme_fp} {}
+          reforme_fp_{reforme_fp},
+          reforme_cumul_{reforme_cumul} {}
 
     /// Acquisition de l'année `annee` (R. 351-9, R. 351-12, R. 351-29 CSS) avec le
     /// PASS et le SMIC horaire au 1er janvier de cette année. Année absente des
@@ -84,11 +86,25 @@ public:
     /// ASPA d'un foyer, avec les montants en vigueur à la date de calcul et le SMIC du
     /// 1er janvier de son année (catala_aspa.cpp). Barème absent : MissingBareme pour ce foyer.
     [[nodiscard]] BatchResult aspa(const AspaIn& in, const AspaOut& out) const;
+    /// Pensions non versées en `annee` à un retraité qui travaille, avec les paramètres, le seuil,
+    /// le SMIC et le minimum garanti du 1er janvier (catala_cumul.cpp). Valeur absente : toutes les
+    /// lignes échouent avec MissingBareme.
+    [[nodiscard]] BatchResult cumul(Year annee, const CumulIn& in, const CumulOut& out) const;
+    /// Nouvelle pension d'un retraité en cumul intégral, avec le PASS de chaque année et les
+    /// coefficients de la date d'effet (catala_nouvelle_pension.cpp). Valeur absente :
+    /// MissingBareme pour cette personne seulement.
+    [[nodiscard]] BatchResult nouvelle_pension_rg(const NouvellePensionRgIn& in, const NouvellePensionRgOut& out) const;
+    /// Part versée d'une pension provisoire (catala_retraite_progressive.cpp).
+    [[nodiscard]] BatchResult fraction_progressive(const FractionProgressiveIn& in,
+                                                   const FractionProgressiveOut& out) const;
     /// Valeur de service du point servie pendant l'année `annee`, leviers compris.
     [[nodiscard]] std::expected<ValeurPoint, LegislationError> valeur_service_appliquee(Year annee) const;
 
     /// Trimestres pour enfants, une ligne par (parent, enfant) (L. 351-4 CSS).
     [[nodiscard]] BatchResult enfants_rg(const EnfantsRgIn& in, const EnfantsRgOut& out) const;
+
+    /// Début d'activité, une ligne par personne (D. 351-1-3 CSS ; catala_carriere_longue.cpp).
+    [[nodiscard]] BatchResult debut_activite(const DebutActiviteIn& in, const DebutActiviteOut& out) const;
 
     /// Liquidation à la date d'effet de chaque ligne. Les salaires sont revalorisés
     /// avec la table de coefficients de la date d'effet ; une date d'effet sans
@@ -109,6 +125,7 @@ public:
     [[nodiscard]] const ReformeAgircArrco& reforme_agirc_arrco() const noexcept { return reforme_aa_; }
     [[nodiscard]] const ReformeAspa& reforme_aspa() const noexcept { return reforme_aspa_; }
     [[nodiscard]] const ReformeFp& reforme_fp() const noexcept { return reforme_fp_; }
+    [[nodiscard]] const ReformeCumul& reforme_cumul() const noexcept { return reforme_cumul_; }
 
 private:
     BaremesRg baremes_;
@@ -116,6 +133,7 @@ private:
     ReformeAgircArrco reforme_aa_;
     ReformeAspa reforme_aspa_;
     ReformeFp reforme_fp_;
+    ReformeCumul reforme_cumul_;
 };
 
 static_assert(LegislationBackend<CatalaBackend>);

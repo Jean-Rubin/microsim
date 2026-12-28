@@ -104,6 +104,10 @@ TEST_CASE("moteur : paramètres par défaut cohérents, paramètres incohérents
     refused([](EngineParams& p) { p.departure.hasard.age_cuts[1] = p.departure.hasard.age_cuts[0]; },
             "departure.hasard.age_cuts");
     refused([](EngineParams& p) { p.departure.hasard.age_multiplier[2] = -1.0; }, "departure.hasard.age_multiplier");
+    refused([](EngineParams& p) { p.departure.progressive.propension[1] = 1.1; }, "departure.progressive.propension");
+    refused([](EngineParams& p) { p.departure.progressive.quotite.min = Quotite{0}; }, "departure.progressive.quotite");
+    refused([](EngineParams& p) { p.departure.progressive.quotite.min = Quotite{81}; }, "departure.progressive.quotite");
+    refused([](EngineParams& p) { p.departure.progressive.quotite.max = Quotite{100}; }, "departure.progressive.quotite");
     refused([](EngineParams& p) { p.unions.seniority_cuts[0] = years{0}; }, "unions.seniority_cuts");
     refused([](EngineParams& p) { p.unions.seniority_cuts[2] = p.unions.seniority_cuts[1]; }, "unions.seniority_cuts");
     refused([](EngineParams& p) { p.unions.separation_annual_rates[3] = -0.1; }, "unions.separation_annual_rates");
@@ -117,9 +121,21 @@ TEST_CASE("moteur : paramètres par défaut cohérents, paramètres incohérents
     refused([](EngineParams& p) { p.households.leave_home_age.max = years{17}; }, "households.leave_home_age");
     refused([](EngineParams& p) { p.households.p_custody_mother = 1.5; }, "households");
     refused([](EngineParams& p) { p.matching.max_age_gap = std::chrono::years{-1}; }, "matching.max_age_gap");
+    refused([](EngineParams& p) { p.cumul_emploi.age_cuts[0] = years{0}; }, "cumul_emploi.age_cuts");
+    refused([](EngineParams& p) { p.cumul_emploi.age_cuts[2] = p.cumul_emploi.age_cuts[1]; }, "cumul_emploi.age_cuts");
+    refused([](EngineParams& p) { p.cumul_emploi.anciennete_cuts[1] = p.cumul_emploi.anciennete_cuts[0]; },
+            "cumul_emploi.anciennete_cuts");
+    refused([](EngineParams& p) { p.cumul_emploi.reprise_annual_rates[3] = -0.1; }, "cumul_emploi.reprise_annual_rates");
+    refused([](EngineParams& p) { p.cumul_emploi.anciennete_multiplier[2] = -0.1; }, "cumul_emploi.anciennete_multiplier");
+    refused([](EngineParams& p) { p.cumul_emploi.diploma_multiplier[0] = -0.1; }, "cumul_emploi.diploma_multiplier");
+    refused([](EngineParams& p) { p.cumul_emploi.arret_annual_rates[0] = -0.1; }, "cumul_emploi.arret_annual_rates");
+    refused([](EngineParams& p) { p.cumul_emploi.p_temps_partiel = 1.1; }, "cumul_emploi.p_temps_partiel");
+    refused([](EngineParams& p) { p.cumul_emploi.quotite_partielle.min = Quotite{0}; }, "cumul_emploi.quotite_partielle");
+    refused([](EngineParams& p) { p.cumul_emploi.quotite_partielle.min = Quotite{81}; }, "cumul_emploi.quotite_partielle");
+    refused([](EngineParams& p) { p.cumul_emploi.quotite_partielle.max = Quotite{100}; }, "cumul_emploi.quotite_partielle");
 }
 
-TEST_CASE("moteur : validate après chaque année, 2020-2030", "[fast][engine][omp]") {
+TEST_CASE("moteur : validate après chaque année, 2020-2030", "[fast][long][engine][omp]") {
     const SmallRun& run_ = small_run();
     const Population& pop = run_.pop;
     const std::size_t initial_persons = run_.initial_persons;
@@ -157,7 +173,7 @@ TEST_CASE("moteur : validate après chaque année, 2020-2030", "[fast][engine][o
 }
 
 TEST_CASE("moteur : entrée dans l'historique au 16e anniversaire, nouveau-nés chez un parent",
-          "[fast][engine][omp]") {
+          "[fast][long][engine][omp]") {
     const SmallRun& run_ = small_run();
     const Population& pop = run_.pop;
     const std::size_t initial_persons = run_.initial_persons;
@@ -212,7 +228,7 @@ TEST_CASE("moteur : entrée dans l'historique au 16e anniversaire, nouveau-nés 
     CHECK(bad_newborn == 0);
 }
 
-TEST_CASE("moteur : nombres aléatoires communs, une réforme d'une seule cause", "[fast][engine][omp]") {
+TEST_CASE("moteur : nombres aléatoires communs, une réforme d'une seule cause", "[fast][long][engine][omp]") {
     // Réforme : risque d'entrée en chômage indemnisé × 0,5 (toutes origines).
     // Avec un temps latent par cause (plan D2), le temps latent de la cause
     // réformée ne peut que reculer et les autres ne bougent pas. Donc :

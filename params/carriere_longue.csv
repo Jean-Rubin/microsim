@@ -1,0 +1,42 @@
+# Départ anticipé pour carrière longue : âge abaissé, par rédaction, début d'activité et génération.
+# Mêmes âges au régime général (L. 351-1-1 et D. 351-1-1 CSS) et dans la fonction publique (L. 25 bis et
+# D. 16-1 CPCMR, étendus à la CNRACL). Règle, versions des textes et cas types : docs/sources-J4bis.md § 2 et 7.
+# Une ligne vaut pour les pensions prenant effet à compter de effet_debut, jusqu'à la rédaction suivante, et pour
+# les assurés nés à compter de ne_a_partir_du, jusqu'à la ligne suivante de la même rédaction et du même début.
+# debut_avant_age : début d'activité avant 16, 18, 20 ou 21 ans (D. 351-1-3, D. 16-3).
+# trimestres_en_plus : à ajouter à la durée requise de la génération ; la durée COTISÉE doit atteindre ce total.
+# Générations absentes : elles ont l'âge légal de 62 ans dès la première date utile (T0 au 01/01/2020, puis
+# 01/09/2023) ; leurs lignes seraient sans effet. Avant le 01/09/2023, ni voie « 18 ans » ni voie « 21 ans ».
+# La rédaction du 01/01/2026 (LEGIARTI000053356023) garde les âges de celle du 01/09/2023.
+# Projection : droit en vigueur, constant ; la dernière génération vaut pour toutes les suivantes (EAD-015).
+# Colonnes : effet_debut;debut_avant_age;ne_a_partir_du;age_mois;trimestres_en_plus;source
+2012-11-01;16;1958-01-01;688;8;D. 351-1-1, II, G CSS, LEGIARTI000026139949 — D. 16-1, II, I CPCMR, LEGIARTI000028751947
+2012-11-01;16;1959-01-01;692;8;idem, II, H — idem, II, J
+2012-11-01;16;1960-01-01;696;8;idem, II, I — idem, II, K
+2012-11-01;20;1958-01-01;720;0;idem, I — idem, I
+2023-09-01;16;1961-09-01;696;0;D. 351-1-1, I, 1° CSS, LEGIARTI000047634571 — D. 16-1 CPCMR, LEGIARTI000047634518
+2023-09-01;18;1961-09-01;720;0;idem, I, 2°
+2023-09-01;20;1961-09-01;720;0;idem, II, 1°
+2023-09-01;20;1963-09-01;723;0;idem, II, 2° : âge légal moins 30 mois
+2023-09-01;20;1964-01-01;726;0;idem, II, 2°
+2023-09-01;20;1965-01-01;729;0;idem, II, 2°
+2023-09-01;20;1966-01-01;732;0;idem, II, 2°
+2023-09-01;20;1967-01-01;735;0;idem, II, 2°
+2023-09-01;20;1968-01-01;738;0;idem, II, 2°
+2023-09-01;20;1969-01-01;741;0;idem, II, 3°
+2023-09-01;20;1970-01-01;744;0;idem, I, 3°
+2023-09-01;21;1961-09-01;756;0;idem, I, 4°
+2026-09-01;16;1961-09-01;696;0;D. 351-1-1, I, 1° CSS, LEGIARTI000054059621 — D. 16-1 CPCMR, LEGIARTI000054059616
+2026-09-01;18;1961-09-01;720;0;idem, I, 2°
+2026-09-01;20;1961-09-01;720;0;idem, II, 1°
+2026-09-01;20;1963-09-01;723;0;idem, II, 2° : âge légal moins 30 mois
+2026-09-01;20;1964-01-01;726;0;idem, II, 3°
+2026-09-01;20;1965-01-01;729;0;idem, II, 4°
+2026-09-01;20;1965-12-01;728;0;idem, II, 4° : plus bas que pour le reste de 1965
+2026-09-01;20;1966-01-01;729;0;idem, II, 2° : âge légal moins 30 mois
+2026-09-01;20;1967-01-01;732;0;idem, II, 2°
+2026-09-01;20;1968-01-01;735;0;idem, II, 2°
+2026-09-01;20;1969-01-01;738;0;idem, II, 2°
+2026-09-01;20;1970-01-01;741;0;idem, II, 5°
+2026-09-01;20;1971-01-01;744;0;idem, I, 3°
+2026-09-01;21;1961-09-01;756;0;idem, I, 4°

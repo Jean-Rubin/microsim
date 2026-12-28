@@ -49,10 +49,14 @@ using FPlan = Field<persons::PlannedRetirement>;
 using FEffet = Field<persons::PlannedEffetRg>;
 using FSearch = Field<persons::SearchSince>;
 using FVersant = Field<persons::Versant>;
+using FDebut = Field<persons::DebutActivite>;
+using FAnticipe = Field<persons::DepartAnticipe>;
+using FDepart = Field<persons::DateDepart>;
+using FProgressive = Field<persons::PlannedProgressive>;
 
 // Une ligne complète, dans n'importe quel ordre.
-static_assert(CanAppend<PersonsTable, FSex, FDip, FBirth, FDeath, FHh, FPlan, FEffet, FSearch, FVersant>);
-static_assert(CanAppend<PersonsTable, FHh, FPlan, FEffet, FSearch, FVersant, FBirth, FDeath, FSex, FDip>);
+static_assert(CanAppend<PersonsTable, FSex, FDip, FBirth, FDeath, FHh, FPlan, FEffet, FSearch, FVersant, FAnticipe, FDebut, FDepart, FProgressive>);
+static_assert(CanAppend<PersonsTable, FDepart, FProgressive, FHh, FPlan, FEffet, FSearch, FVersant, FAnticipe, FDebut, FBirth, FDeath, FSex, FDip>);
 // Colonne manquante, en double, ou étrangère à la table : refusé.
 static_assert(!CanAppend<PersonsTable, FSex, FDip, FBirth, FDeath, FHh>, "colonne manquante");
 static_assert(!CanAppend<PersonsTable, FSex, FSex, FBirth, FDeath, FHh, FPlan, FEffet, FSearch>, "colonne en double");
@@ -91,7 +95,8 @@ constexpr Date kDay = sys_days{2000y / January / 1};
 
 PersonId add_person(PersonsTable& t, Date birth, HouseholdId hh) {
     return t.append(FSex{Sex::Female}, FDip{Diploma::Higher}, FBirth{birth}, FDeath{std::nullopt},
-                    FHh{hh}, FPlan{std::nullopt}, FEffet{std::nullopt}, FSearch{std::nullopt}, FVersant{std::nullopt});
+                    FHh{hh}, FPlan{std::nullopt}, FEffet{std::nullopt}, FSearch{std::nullopt}, FVersant{std::nullopt}, FDebut{std::nullopt}, FAnticipe{std::nullopt},
+                    FDepart{std::nullopt}, FProgressive{std::nullopt});
 }
 
 }  // namespace
@@ -102,7 +107,8 @@ TEST_CASE("Table : ajout de lignes et accès par type de colonne", "[fast][table
     const PersonId a = add_person(t, kDay, HouseholdId{0});
     const PersonId b = t.append(FHh{HouseholdId{1}}, FDeath{kDay + days{10}}, FBirth{kDay - days{5}},
                                 FSex{Sex::Male}, FDip{Diploma::None}, FPlan{std::nullopt}, FEffet{std::nullopt},
-                                FSearch{std::nullopt}, FVersant{std::nullopt});
+                                FSearch{std::nullopt}, FVersant{std::nullopt}, FDebut{std::nullopt}, FAnticipe{std::nullopt},
+                                FDepart{std::nullopt}, FProgressive{std::nullopt});
     REQUIRE(a == PersonId{0});
     REQUIRE(b == PersonId{1});
     REQUIRE(t.size() == 2);
@@ -149,7 +155,7 @@ TEST_CASE("Population : accès aux colonnes par type, quelle que soit la table",
     pop.table<Episodes>().append(Field<episodes::Person>{p}, Field<episodes::Start>{add_years(kDay, years{20})},
                                  Field<episodes::End>{std::nullopt},
                                  Field<episodes::State>{EpisodeState::EmploymentPrivate},
-                                 Field<episodes::Wage>{Cents{3'000'000}});
+                                 Field<episodes::Wage>{Cents{3'000'000}}, Field<episodes::Quotite>{kTempsPlein});
     REQUIRE(pop.size<Episodes>() == 1);
     REQUIRE(pop.get<episodes::Person>()[EpisodeId{0}] == p);
     pop.get_mut<episodes::Wage>()[EpisodeId{0}] = Cents{1};

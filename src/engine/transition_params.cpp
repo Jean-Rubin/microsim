@@ -1,5 +1,6 @@
 #include "microsim/engine/transition_params.hpp"
 
+#include <algorithm>
 #include <cmath>
 
 namespace microsim {
@@ -18,6 +19,11 @@ using Result = std::expected<void, EngineParamsError>;
 
 [[nodiscard]] bool is_rate(double r) noexcept {
     return r >= 0.0 && std::isfinite(r);
+}
+
+/// Bornes ordonnées d'un temps partiel.
+[[nodiscard]] bool est_partielle(const QuotiteRange& q) noexcept {
+    return q.min > Quotite{0} && q.min <= q.max && q.max < kTempsPlein;
 }
 
 }  // namespace
@@ -56,6 +62,15 @@ Result check_params(const EngineParams& p, const ValidationBounds& b) {
         if (!is_rate(x)) {
             return fail("departure.hasard.age_multiplier", "négatif ou non fini");
         }
+    }
+
+    // Retraite progressive.
+    const auto& rp = p.departure.progressive;
+    if (!std::ranges::all_of(rp.propension, [](double x) { return is_probability(x); })) {
+        return fail("departure.progressive.propension", "probabilité hors de [0, 1]");
+    }
+    if (!est_partielle(rp.quotite)) {
+        return fail("departure.progressive.quotite", "bornes non ordonnées ou hors de ]0, 100[");
     }
     if (p.history_start_age < years{0}) {
         return fail("history_start_age", "négatif");
@@ -192,6 +207,37 @@ Result check_params(const EngineParams& p, const ValidationBounds& b) {
     }
     if (!is_probability(h.p_custody_mother) || !is_probability(h.p_raised_by_ex)) {
         return fail("households", "probabilité hors de [0, 1]");
+    }
+
+    // Emploi après le départ.
+    const auto& c = p.cumul_emploi;
+    for (std::size_t k = 0; k < CumulEmploiParams::kAgeCuts; ++k) {
+        if (c.age_cuts[k] <= (k == 0 ? years{0} : c.age_cuts[k - 1])) {
+            return fail("cumul_emploi.age_cuts", "non strictement croissantes ou non strictement positives");
+        }
+    }
+    for (std::size_t k = 0; k < CumulEmploiParams::kAncienneteCuts; ++k) {
+        if (c.anciennete_cuts[k] <= (k == 0 ? years{0} : c.anciennete_cuts[k - 1])) {
+            return fail("cumul_emploi.anciennete_cuts", "non strictement croissantes ou non strictement positives");
+        }
+    }
+    if (!std::ranges::all_of(c.reprise_annual_rates, is_rate)) {
+        return fail("cumul_emploi.reprise_annual_rates", "négatif ou non fini");
+    }
+    if (!std::ranges::all_of(c.anciennete_multiplier, is_rate)) {
+        return fail("cumul_emploi.anciennete_multiplier", "négatif ou non fini");
+    }
+    if (!std::ranges::all_of(c.diploma_multiplier, is_rate)) {
+        return fail("cumul_emploi.diploma_multiplier", "négatif ou non fini");
+    }
+    if (!std::ranges::all_of(c.arret_annual_rates, is_rate)) {
+        return fail("cumul_emploi.arret_annual_rates", "négatif ou non fini");
+    }
+    if (!is_probability(c.p_temps_partiel)) {
+        return fail("cumul_emploi.p_temps_partiel", "probabilité hors de [0, 1]");
+    }
+    if (!est_partielle(c.quotite_partielle)) {
+        return fail("cumul_emploi.quotite_partielle", "bornes non ordonnées ou hors de ]0, 100[");
     }
 
     // Alignement.

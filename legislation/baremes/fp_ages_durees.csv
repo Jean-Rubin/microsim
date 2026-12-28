@@ -1,8 +1,9 @@
 # Fonction publique (SRE et CNRACL) : âges et durée requise, par catégorie, rédaction et génération.
 # Une ligne vaut à partir de la date de naissance indiquée, jusqu'à la ligne suivante de la même
 # catégorie et de la même rédaction. Rédactions : pensions prenant effet à compter du 01/09/2023
-# (loi n° 2023-270), puis du 01/09/2026 (suspension, loi n° 2025-1403, art. 105). Avant le 01/09/2023 :
-# première rédaction, qui garde le barème antérieur aux générations déjà éligibles (née avant 09/1961, active avant 09/1966).
+# (loi n° 2023-270), puis du 01/09/2026 (suspension, loi n° 2025-1403, art. 105). Avant : la première rédaction de la
+# catégorie. Actifs : celle de 2014, soit 57 ans et la durée des générations trois ans plus anciennes. Sédentaires :
+# celle de 2023, dont la durée est alors remplacée par params/duree_requise_avant_2023.csv.
 # Sédentaires : même barème que le régime général (rg_parametres.catala_fr), aligné par L. 13 et L. 24 CPCMR.
 # Actifs : service actif de 17 ans ; hors super-actifs. Générations antérieures à la première ligne : absentes
 # (sédentaires avant 1958, EAD-011 ; actifs avant 1961, durée non lue dans un texte).
@@ -29,6 +30,14 @@ sedentaire;2026-09-01;1966-01-01;759;172;804;759;L. 161-17-2 CSS, 5° — L. 161
 sedentaire;2026-09-01;1967-01-01;762;172;804;762;L. 161-17-2 CSS, 6° — L. 161-17-3, 6°
 sedentaire;2026-09-01;1968-01-01;765;172;804;765;L. 161-17-2 CSS, 7° — L. 161-17-3, 6°
 sedentaire;2026-09-01;1969-01-01;768;172;804;768;L. 161-17-2 CSS, 1er alinéa — L. 14 bis CPCMR, 1°
+active;2014-01-22;1961-01-01;684;167;738;744;loi 2003-775, art. 5, VI et art. 66, III (2018) — L. 161-17-3 CSS (rédaction 2014)
+active;2014-01-22;1962-01-01;684;167;741;744;loi 2003-775, art. 5, VI et art. 66, III (2019) — L. 161-17-3 CSS (rédaction 2014)
+active;2014-01-22;1963-01-01;684;167;744;744;loi 2003-775, art. 5, VI (durée de la génération qui a 60 ans l'année des 57 ans) — L. 161-17-3 CSS (rédaction 2014)
+active;2014-01-22;1964-01-01;684;168;744;744;idem
+active;2014-01-22;1967-01-01;684;169;744;744;idem
+active;2014-01-22;1970-01-01;684;170;744;744;idem
+active;2014-01-22;1973-01-01;684;171;744;744;idem
+active;2014-01-22;1976-01-01;684;172;744;744;idem
 active;2023-09-01;1961-01-01;684;167;738;744;loi 2003-775, art. 5, VI et art. 66, III (2018) — L. 161-17-3 CSS (rédaction 2014)
 active;2023-09-01;1962-01-01;684;167;741;744;loi 2003-775, art. 5, VI et art. 66, III (2019) — L. 161-17-3 CSS (rédaction 2014)
 active;2023-09-01;1963-01-01;684;167;744;744;loi 2003-775, art. 5, VI — L. 161-17-3 CSS (rédaction 2014) — loi 2023-270, art. 10, XXIV, E

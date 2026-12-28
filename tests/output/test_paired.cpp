@@ -1,6 +1,6 @@
 // Écarts appariés référence / réforme (tâche 11, output/paired.hpp).
 //
-// Quatre réformes. Premier contrefactuel (scenarios/aod_plus_1an.toml) : âge
+// Cinq réformes. Premier contrefactuel (scenarios/aod_plus_1an.toml) : âge
 // d'ouverture + 12 mois pour les assurés nés à compter du 1er janvier 1965, sur
 // les pensions prenant effet à compter du 1er janvier 2028. Second
 // (scenarios/reversion_sans_plafond.toml, tâche 10 de J2) : fin du plafond de
@@ -8,7 +8,9 @@
 // (scenarios/mico_releve.toml, tâche 11 de J3) : minimum contributif majoré relevé de 100 €
 // par mois, pour les pensions prenant effet à compter de cette date. Quatrième
 // (scenarios/fp_traitement_reference.toml, tâche 11 de J4) : pension publique calculée sur la
-// moyenne des 25 meilleures années, à compter de la même date. Les deux scénarios
+// moyenne des 25 meilleures années, à compter de la même date. Cinquième
+// (scenarios/cumul_anciennes_regles.toml, tâche 11 de J4 bis) : anciennes règles du cumul d'un
+// emploi et d'une retraite maintenues pour les pensions d'après 2027. Les deux scénarios
 // partent de la même population rejouée (copie), comme dans `microsim compare`.
 
 #include "support/engine_support.hpp"
@@ -25,12 +27,14 @@
 #include "microsim/population/replay.hpp"
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <chrono>
 #include <format>
+#include <functional>
 #include <map>
 #include <optional>
 #include <span>
@@ -87,6 +91,14 @@ Legislation loi_traitement_moyen() {
                        legislation::ReformeAspa{}, traitement_moyen_25_ans()};
 }
 
+constexpr Date kNouvellesRegles = ymd(2027, 1, 1);
+
+legislation::ReformeCumul anciennes_regles() {
+    legislation::ReformeCumul r;
+    r.date_application = ymd(2200, 1, 1);
+    return r;
+}
+
 /// Une branche simulée : population et cumul des pensions.
 struct Branch {
     Population pop;
@@ -105,13 +117,34 @@ struct Branch {
     }
 };
 
-/// Extraits par personne, dates planifiées (départ et effet) mises à part.
+/// Extraits par personne, départ (dates et qualification) et retraite progressive planifiés mis à part.
 std::vector<PersonRecord> records_without_plan(const Population& pop) {
     auto r = person_records(pop);
     for (PersonRecord& x : r) {
         std::get<5>(x.person) = std::nullopt;
         std::get<6>(x.person) = std::nullopt;
+        std::get<12>(x.person) = std::nullopt;
+        // Qualifie un départ : une décision tant qu'il n'est que planifié.
+        if (std::ranges::none_of(x.episodes, [](const auto& e) { return std::get<2>(e) == EpisodeState::Retirement; })) {
+            std::get<10>(x.person) = std::nullopt;
+        }
     }
+    return r;
+}
+
+/// Le relèvement de l'âge ne touche pas les âges abaissés d'une carrière longue : un départ
+/// anticipé l'est dans les deux scénarios. Il peut en revanche rendre anticipé un départ qui ne
+/// l'était pas, quand l'âge légal passe au-delà de sa date. Vrai si cette qualification est la
+/// même, ou acquise sous la réforme seulement.
+bool check_anticipe(const PersonRecord& ref, const PersonRecord& reforme) {
+    const auto a = std::get<10>(ref.person);
+    const auto b = std::get<10>(reforme.person);
+    return a == b || (!a && b == DepartAnticipe::CarriereLongue);
+}
+
+/// Extrait sans la qualification du départ.
+PersonRecord without_anticipe(PersonRecord r) {
+    std::get<10>(r.person) = std::nullopt;
     return r;
 }
 
@@ -122,10 +155,12 @@ PersonRecord without_aspa(PersonRecord r) {
 }
 
 /// Sans la réversion ni l'ASPA : la trajectoire, les droits et la pension propres.
+/// La qualification du départ n'en fait pas partie (check_anticipe).
 PersonRecord own_record(PersonRecord r) {
+    std::get<10>(r.person) = std::nullopt;
     r.allocations.clear();
     r.droits_reversion.clear();
-    std::erase_if(r.pensions, [](const auto& x) { return std::get<1>(x) == PensionKind::Reversion; });
+    std::erase_if(r.pensions, [](const auto& x) { return is_reversion(std::get<1>(x)); });
     return r;
 }
 
@@ -145,6 +180,16 @@ std::optional<PensionPublique> pension_publique(const PersonRecord& r) {
         }
     }
     return std::nullopt;
+}
+
+/// Complément du minimum contributif compris dans la pension propre du régime général.
+Cents minimum_rg(const PersonRecord& r) {
+    for (const auto& x : r.pensions) {
+        if (std::get<0>(x) == Regime::Rg && std::get<1>(x) == PensionKind::DroitPropre) {
+            return std::get<9>(x);
+        }
+    }
+    return Cents{0};
 }
 
 /// Réforme de l'âge (12 mois de plus), RAFP d'une personne partie le même jour dans les deux
@@ -187,13 +232,23 @@ std::optional<Date> check_rafp(const PersonRecord& a, const PersonRecord& b, Yea
     return due;
 }
 
+/// Effet de la fraction publique d'une retraite progressive, si la personne en a eu une.
+std::optional<Date> fraction_publique(const PersonRecord& r) {
+    for (const auto& x : r.pensions) {
+        if (is_public_base(std::get<0>(x)) && std::get<1>(x) == PensionKind::Progressive) {
+            return std::get<3>(x);
+        }
+    }
+    return std::nullopt;
+}
+
 /// Date d'effet de la première prestation de réversion qui diffère entre les deux scénarios,
 /// `Date::max()` si aucune. Une ligne présente d'un seul côté diffère de toute autre.
 Date premiere_reversion_changee(const PersonRecord& a, const PersonRecord& b) {
     Date d = Date::max();
     for (const auto& [r, s] : {std::pair{&a, &b}, std::pair{&b, &a}}) {
         for (const auto& x : r->pensions) {
-            if (std::get<1>(x) == PensionKind::Reversion && std::ranges::find(s->pensions, x) == s->pensions.end()) {
+            if (is_reversion(std::get<1>(x)) && std::ranges::find(s->pensions, x) == s->pensions.end()) {
                 d = std::min(d, std::get<3>(x));
             }
         }
@@ -201,14 +256,77 @@ Date premiere_reversion_changee(const PersonRecord& a, const PersonRecord& b) {
     return d;
 }
 
+/// Réforme de l'âge, personne partie le même jour dans les deux scénarios : 1er janvier de la première
+/// année où la réduction de cumul diffère. Mêmes années, mêmes règles, mêmes revenus : seul peut
+/// changer ce qui est retenu. Si toutes les pensions sont égales, l'âge légal en est la seule cause :
+/// 62 ans et 9 mois à 64 ans, un an de plus sous la réforme, et le mois qui suit l'anniversaire.
+std::optional<Date> check_reductions(const PairedPerson& x, const PersonRecord& a, const PersonRecord& b) {
+    REQUIRE(a.reductions_cumul.size() == b.reductions_cumul.size());
+    const auto propres = [](const PersonRecord& r) { return own_record(r).pensions; };
+    const bool memes_pensions = propres(a) == propres(b);
+    std::optional<Date> premiere;
+    for (std::size_t k = 0; k < a.reductions_cumul.size(); ++k) {
+        const auto& r = a.reductions_cumul[k];
+        const auto& s = b.reductions_cumul[k];
+        CHECK(std::get<0>(r) == std::get<0>(s));
+        CHECK(std::get<1>(r) == std::get<1>(s));
+        CHECK(std::get<2>(r) == std::get<2>(s));
+        if (r == s) {
+            continue;
+        }
+        if (memes_pensions) {
+            const int age = static_cast<int>(std::get<0>(r)) - static_cast<int>(year_of(x.birth));
+            CHECK((age >= 62 && age <= 66));
+        }
+        if (!premiere) {
+            premiere = first_day_of(std::get<0>(r));
+        }
+    }
+    return premiere;
+}
+
+/// Premier droit acquis en cumul intégral qui diffère, `Date::max()` si aucun : le cumul intégral
+/// commence à l'âge légal, que la réforme recule.
+Date premier_droit_cumul_change(const PersonRecord& a, const PersonRecord& b) {
+    Date d = Date::max();
+    for (const auto& [r, s] : {std::pair{&a, &b}, std::pair{&b, &a}}) {
+        for (const auto& x : r->droits_cumul) {
+            if (std::ranges::find(s->droits_cumul, x) == s->droits_cumul.end()) {
+                d = std::min(d, std::get<1>(x));
+            }
+        }
+    }
+    return d;
+}
+
+/// Effet d'une retraite progressive que seule la réforme fait naître : elle n'est jamais prise
+/// l'année d'un départ, donc un départ reculé d'une année civile l'autorise. C'est la seule façon
+/// de diverger avant le départ de référence, et dans la même année que lui.
+bool progressive_de_l_annee_du_depart(const PairedPerson& x, const PersonRecord& a, const PersonRecord& b) {
+    const auto effet = [](const PersonRecord& r) {
+        const auto it = std::ranges::find_if(r.pensions,
+                                             [](const auto& y) { return std::get<1>(y) == PensionKind::Progressive; });
+        return it == r.pensions.end() ? std::nullopt : std::optional{std::get<3>(*it)};
+    };
+    return !effet(a) && effet(b) == x.divergence && x.divergence && x.departure_ref &&
+           *x.divergence < *x.departure_ref && year_of(*x.divergence) == year_of(*x.departure_ref) &&
+           (!x.departure_reform || year_of(*x.departure_reform) > year_of(*x.departure_ref));
+}
+
+/// Divergence attendue d'après celle des pensions et celle des réductions (paired.cpp).
+Date avec_reductions(Date pensions, const std::optional<Date>& reductions) {
+    return reductions && (pensions == Date::max() || year_of(*reductions) < year_of(pensions)) ? *reductions : pensions;
+}
+
 /// Réforme de l'âge, personne partie le même jour dans les deux scénarios avec une pension
 /// publique. Au départ, seule la surcote publique peut baisser ; le minimum garanti peut
 /// compenser cette baisse, en partie ou en entier, par un complément plus élevé. Ensuite, la pension du régime
 /// général a son propre effet : même jour et au plus le même montant, ou plus tard, peut-être
-/// au-delà du décès ou de l'horizon. La RAFP a le sien (`rafp` : date de référence d'une
+/// au-delà du décès ou de l'horizon. Une seule hausse possible, celle du minimum contributif : son
+/// plafond ne compte pas une rente de la RAFP que la réforme recule après le départ. La RAFP a le sien (`rafp` : date de référence d'une
 /// prestation changée, check_rafp). Renvoie vrai si l'effet du régime général suit le départ.
 bool check_polypensioned(const PairedPerson& x, const PensionPublique& publique, const std::optional<Date>& rafp,
-                         const PersonRecord& a, const PersonRecord& b) {
+                         const std::optional<Date>& reductions, const PersonRecord& a, const PersonRecord& b) {
     const auto reforme = pension_publique(b);
     REQUIRE(reforme.has_value());
     CHECK(publique.effet == *x.departure_ref);
@@ -222,16 +340,19 @@ bool check_polypensioned(const PairedPerson& x, const PensionPublique& publique,
         CHECK(x.effet_rg_reform.value_or(Date::max()) > *x.effet_rg_ref);
         rg_change = true;
     } else {
-        CHECK(x.liq_reform.rg <= x.liq_ref.rg);
-        rg_change = x.liq_reform.rg < x.liq_ref.rg;
+        CHECK((x.liq_reform.rg <= x.liq_ref.rg || (rafp && minimum_rg(b) > minimum_rg(a))));
+        rg_change = x.liq_reform.rg != x.liq_ref.rg;
     }
     // Le total peut rester le même, et seule sa ventilation changer : surcote plus faible,
     // complément plus élevé.
     const bool publique_change = reforme->montant < publique.montant || reforme->surcote < publique.surcote;
-    CHECK((rg_change || publique_change || rafp));
-    // La divergence est l'effet de la première pension changée.
-    const Date attendue = std::min({publique_change ? publique.effet : Date::max(),
-                                    rg_change ? x.effet_rg_ref.value() : Date::max(), rafp.value_or(Date::max())});
+    CHECK((rg_change || publique_change || rafp || reductions));
+    // La divergence est l'effet de la première pension changée, ou l'année d'une réduction changée
+    // avant elle.
+    const Date attendue =
+        avec_reductions(std::min({premier_droit_cumul_change(a, b), publique_change ? publique.effet : Date::max(),
+                                  rg_change ? x.effet_rg_ref.value() : Date::max(), rafp.value_or(Date::max())}),
+                        reductions);
     CHECK(attendue >= kEffect);
     if (a.droits_reversion == b.droits_reversion && a.allocations == b.allocations) {
         // Droits égaux, mais prestation différente : capital de la RAFP d'un conjoint mort avant
@@ -246,9 +367,10 @@ bool check_polypensioned(const PairedPerson& x, const PensionPublique& publique,
 /// Une réversion s'ouvre plus tard dans `b` que dans `a`, ou ne s'y ouvre pas.
 bool reversion_retardee(const PersonRecord& a, const PersonRecord& b) {
     return std::ranges::any_of(a.droits_reversion, [&](const auto& x) {
-        return std::get<3>(x) && std::ranges::any_of(b.droits_reversion, [&](const auto& y) {
+        return std::get<4>(x) && std::ranges::any_of(b.droits_reversion, [&](const auto& y) {
                    return std::get<0>(y) == std::get<0>(x) && std::get<1>(y) == std::get<1>(x) &&
-                          std::get<3>(y).value_or(Date::max()) > *std::get<3>(x);
+                          std::get<2>(y) == std::get<2>(x) &&
+                          std::get<4>(y).value_or(Date::max()) > *std::get<4>(x);
                });
     });
 }
@@ -263,6 +385,11 @@ bool check_unconcerned(const PairedPerson& x, const PersonRecord& a, const Perso
     CHECK(x.servi_ref.pension == x.servi_reform.pension);
     CHECK(x.servi_ref.aa_pension == x.servi_reform.aa_pension);
     CHECK(x.emploi_ref == x.emploi_reform);
+    CHECK(x.servi_ref.reduction_base == x.servi_reform.reduction_base);
+    CHECK(x.servi_ref.reduction_complementaire == x.servi_reform.reduction_complementaire);
+    CHECK(x.servi_ref.suspension == x.servi_reform.suspension);
+    CHECK(a.reductions_cumul == b.reductions_cumul);
+    CHECK(a.droits_cumul == b.droits_cumul);
     switch (x.link) {
         case Link::None: CHECK(same); break;
         case Link::Aspa:
@@ -270,7 +397,10 @@ bool check_unconcerned(const PairedPerson& x, const PersonRecord& a, const Perso
             CHECK(x.servi_ref.reversion == x.servi_reform.reversion);
             CHECK(x.servi_ref.aa_reversion == x.servi_reform.aa_reversion);
             break;
-        case Link::Reversion: CHECK(own_record(a) == own_record(b)); break;
+        case Link::Reversion:
+            CHECK(own_record(a) == own_record(b));
+            CHECK(std::get<10>(a.person) == std::get<10>(b.person));
+            break;
     }
     return same;
 }
@@ -302,11 +432,15 @@ struct ScopeCounts {
 };
 
 /// Contrôles communs aux tests rapide et lent (points 7.1 à 7.3 et 7.5 du plan).
-void check_pair(std::uint32_t households, Year last) {
+/// `propension` : la même pour les deux sexes ; absente, celle par défaut.
+void check_pair(std::uint32_t households, Year last, std::optional<double> propension = std::nullopt) {
     const TestLegislation reform_law{aod_plus_12_months()};
     const legislation::ContexteRg& ref_ctx = reference_legislation();
     const legislation::ContexteRg& reform_ctx = reform_law.context();
     EngineParams params;
+    if (propension) {
+        params.departure.progressive.propension = {*propension, *propension};
+    }
     params.alignment = fictive_alignment(params, 2020y, last);
     const Population initial = replayed_population(kSeed, households, params);
 
@@ -391,6 +525,10 @@ void check_pair(std::uint32_t households, Year last) {
     std::size_t legislation_only = 0;
     std::size_t publics_changes = 0;
     std::size_t rafp_changes = 0;
+    std::size_t rafp_seule = 0;  // carrière longue : le départ ne bouge pas, la RAFP recule
+    std::size_t reduction_seule = 0;  // carrière longue, sans RAFP : la réduction de cumul seule change
+    std::size_t progressives = 0;  // retraite progressive née de la réforme, l'année du départ de référence
+    std::size_t anticipes = 0;   // carrières longues que la réforme laisse intactes
     std::map<int, std::array<std::size_t, 11>> decile_counts;
     for (const PairedPerson& x : *paired) {
         const std::size_t i = x.person.value();
@@ -423,12 +561,15 @@ void check_pair(std::uint32_t households, Year last) {
         // l'âge, la retenait : sa pension peut alors changer seule (surcote, qui
         // ne compte que les trimestres postérieurs à l'âge d'ouverture). Avec une pension
         // publique, le départ peut ne pas bouger alors que l'effet au régime général recule :
-        // voir check_polypensioned.
-        CHECK(x.divergence_kind != DivergenceKind::Other);
+        // voir check_polypensioned. Une exception : progressive_de_l_annee_du_depart.
+        const bool progressive = progressive_de_l_annee_du_depart(x, ra[i], rb[i]);
+        progressives += progressive ? 1U : 0U;
+        CHECK((x.divergence_kind == DivergenceKind::Other) == progressive);
         if (x.divergence_kind == DivergenceKind::LegislationOnly) {
             ++legislation_only;
             CHECK(x.departure_reform == x.departure_ref);
             CHECK(x.divergence.has_value());
+            CHECK(check_anticipe(ra_states[i], rb_states[i]));
             if (own_record(ra_states[i]) == own_record(rb_states[i])) {
                 ++reversion_only;
                 CHECK(x.liq_ref.rg == x.liq_reform.rg);
@@ -440,21 +581,37 @@ void check_pair(std::uint32_t households, Year last) {
             CHECK(ra_states[i].droits == rb_states[i].droits);
             const std::optional<Date> rafp = check_rafp(ra_states[i], rb_states[i], last);
             rafp_changes += rafp ? 1U : 0U;
+            const std::optional<Date> reductions = check_reductions(x, ra_states[i], rb_states[i]);
             if (const auto publique = pension_publique(ra_states[i])) {
-                publics_changes += check_polypensioned(x, *publique, rafp, ra_states[i], rb_states[i]) ? 1U : 0U;
+                publics_changes +=
+                    check_polypensioned(x, *publique, rafp, reductions, ra_states[i], rb_states[i]) ? 1U : 0U;
                 continue;
             }
             CHECK(!pension_publique(rb_states[i]));
-            CHECK(*x.departure_ref >= kEffect);
-            if (ra_states[i].droits_reversion == rb_states[i].droits_reversion &&
-                ra_states[i].allocations == rb_states[i].allocations) {
-                CHECK(x.divergence == x.departure_ref);
-            } else {
-                CHECK(*x.divergence <= *x.departure_ref);  // réversion ou allocation ouverte avant
-            }
             REQUIRE(x.liq_ref.rg.has_value());
             REQUIRE(x.liq_reform.rg.has_value());
-            CHECK(*x.liq_reform.rg < *x.liq_ref.rg);
+            CHECK(*x.liq_reform.rg <= *x.liq_ref.rg);
+            const bool rg_baisse = *x.liq_reform.rg < *x.liq_ref.rg;
+            // Pension du régime général identique : parti pour carrière longue avant l'âge
+            // légal, seuls changent sa RAFP, servie à cet âge, qui recule, et la réduction de sa
+            // pension s'il travaille : tout le revenu est retenu jusqu'à cet âge.
+            CHECK((rg_baisse || rafp || reductions));
+            if (!rg_baisse) {
+                CHECK(std::get<10>(rb_states[i].person) == DepartAnticipe::CarriereLongue);
+                rafp_seule += rafp ? 1U : 0U;
+                reduction_seule += rafp ? 0U : 1U;
+            }
+            const Date attendue = avec_reductions(
+                std::min({premier_droit_cumul_change(ra_states[i], rb_states[i]),
+                          rg_baisse ? *x.departure_ref : Date::max(), rafp.value_or(Date::max())}),
+                reductions);
+            CHECK(attendue >= kEffect);
+            if (ra_states[i].droits_reversion == rb_states[i].droits_reversion &&
+                ra_states[i].allocations == rb_states[i].allocations) {
+                CHECK(x.divergence == attendue);
+            } else {
+                CHECK(*x.divergence <= attendue);  // réversion ou allocation ouverte avant
+            }
             continue;
         }
         if (x.divergence_kind == DivergenceKind::None) {
@@ -462,13 +619,15 @@ void check_pair(std::uint32_t households, Year last) {
             // qui suit la dernière simulée peut différer (décision, pas un état).
             ++concerned_identical;
             CHECK(x.servi_ref == x.servi_reform);
-            CHECK(ra_states[i] == rb_states[i]);
+            CHECK(without_anticipe(ra_states[i]) == without_anticipe(rb_states[i]));
+            CHECK(check_anticipe(ra_states[i], rb_states[i]));
+            anticipes += std::get<10>(ra_states[i].person) ? 1U : 0U;
             continue;
         }
-        ++at_departure;
+        at_departure += progressive ? 0U : 1U;
         REQUIRE(x.divergence.has_value());
         REQUIRE(x.departure_ref.has_value());
-        CHECK(*x.divergence == *x.departure_ref);
+        CHECK((progressive || *x.divergence == *x.departure_ref));
         CHECK(*x.divergence >= kEffect);
         if (x.departure_reform) {
             CHECK(*x.departure_reform > *x.departure_ref);
@@ -476,10 +635,10 @@ void check_pair(std::uint32_t households, Year last) {
         // Épisodes identiques avant D, droits identiques avant l'année de D.
         const Date d = *x.divergence;
         const auto before = [&](const PersonRecord& r) {
-            std::vector<std::tuple<Date, EpisodeState, Cents>> e;
-            for (const auto& [s, end, state, wage] : r.episodes) {
+            std::vector<std::tuple<Date, EpisodeState, Cents, Quotite>> e;
+            for (const auto& [s, end, state, wage, quotite] : r.episodes) {
                 if (s < d) {
-                    e.emplace_back(s, state, wage);
+                    e.emplace_back(s, state, wage, quotite);
                 }
             }
             std::vector<std::tuple<Year, Cents, Trimestres, Trimestres>> dr;
@@ -496,7 +655,7 @@ void check_pair(std::uint32_t households, Year last) {
     CHECK(scope.neither > 0);
     CHECK(at_departure > 0);
     const auto counts = count_divergences(*paired);
-    CHECK(counts[static_cast<std::size_t>(DivergenceKind::Other)] == 0);
+    CHECK(counts[static_cast<std::size_t>(DivergenceKind::Other)] == static_cast<std::int64_t>(progressives));
     CHECK(counts[static_cast<std::size_t>(DivergenceKind::AtReferenceDeparture)] ==
           static_cast<std::int64_t>(at_departure));
     // Déciles : effectifs égaux à 1 près dans chaque génération.
@@ -511,9 +670,15 @@ void check_pair(std::uint32_t households, Year last) {
         CHECK(reversion_only > 0);   // la réforme atteint bien des conjoints
         CHECK(publics_changes > 0);  // et des pensions du régime général qui suivent le départ
         CHECK(rafp_changes > 0);     // ou la RAFP, à l'âge légal
+        CHECK(rafp_seule > 0);
+        CHECK(reduction_seule > 0);
+        CHECK(anticipes > 0);
         // Le lien reste étroit : le contrôle 7.1 garde son pouvoir.
         CHECK(scope.linked[1] + scope.linked[2] < scope.neither / 2);
-        WARN(scope.describe("âge + 1 an"));
+        if (propension == 1.0 && households >= 2820) {
+            CHECK(progressives > 0);
+        }
+        WARN(scope.describe("âge + 1 an") << " ; " << progressives << " retraites progressives nées de la réforme");
     }
     static_cast<void>(concerned_identical);
 }
@@ -674,7 +839,7 @@ auto pensions_sans_montant(const PersonRecord& r) {
     for (const auto& x : r.pensions) {
         if (std::get<0>(x) != Regime::Rg || std::get<1>(x) == PensionKind::DroitPropre) {
             v.emplace_back(std::get<0>(x), std::get<1>(x), std::get<2>(x), std::get<3>(x), std::get<10>(x),
-                           std::get<11>(x), std::get<14>(x));
+                           std::get<11>(x), std::get<15>(x));
         }
     }
     return v;
@@ -718,6 +883,7 @@ void check_traitement_pair(std::uint32_t households, Year last, DepartureModule 
     std::size_t releves = 0;      // complément du minimum garanti plus élevé
     std::size_t minimum_rg = 0;   // pension du régime général changée
     std::size_t reversions = 0;   // réversions publiques changées
+    std::size_t fractions_seules = 0;  // retraite progressive, sans pension complète
     for (const PairedPerson& x : *paired) {
         const PersonRecord& a = ra[x.person.value()];
         const PersonRecord& b = rb[x.person.value()];
@@ -747,7 +913,8 @@ void check_traitement_pair(std::uint32_t households, Year last, DepartureModule 
         const auto pa = pension_publique(a);
         const auto pb = pension_publique(b);
         REQUIRE(pa.has_value() == pb.has_value());
-        CHECK(x.concerned == (pa && pa->effet >= kEffect));
+        const auto fraction = fraction_publique(a);
+        CHECK(x.concerned == ((pa && pa->effet >= kEffect) || (fraction && *fraction >= kEffect)));
         const bool same = a == b && x.servi_ref == x.servi_reform;
         CHECK(x.divergence_kind == (same ? DivergenceKind::None : DivergenceKind::LegislationOnly));
         scope.add(x, same);
@@ -761,6 +928,11 @@ void check_traitement_pair(std::uint32_t households, Year last, DepartureModule 
             check_unconcerned(x, a, b);
             CHECK(x.servi_ref.sre_pension == x.servi_reform.sre_pension);
             CHECK(x.servi_ref.cnracl_pension == x.servi_reform.cnracl_pension);
+            continue;
+        }
+        if (!pa || pa->effet < kEffect) {
+            ++fractions_seules;  // morte ou encore en retraite progressive : pas de pension complète
+            CHECK_FALSE(pa.has_value());
             continue;
         }
         gagnants += pb->montant > pa->montant ? 1U : 0U;
@@ -795,8 +967,200 @@ void check_traitement_pair(std::uint32_t households, Year last, DepartureModule 
         }
         WARN(scope.describe("traitement moyen") << " ; " << gagnants << " gagnent, " << perdants << " perdent, " << releves
                                                << " avec un minimum garanti plus élevé ; pension RG changée "
-                                               << minimum_rg << ", réversions publiques changées " << reversions);
+                                               << minimum_rg << ", réversions publiques changées " << reversions
+                                               << ", retraites progressives seules " << fractions_seules);
     }
+}
+
+/// Première entrée en jouissance d'une pension de base, retraite progressive comprise, si la
+/// personne a travaillé après son départ, une pension de base complète ayant pris effet. Refaite ici
+/// d'après les épisodes et les pensions : le modèle lit la table reductions_cumul.
+std::optional<Date> jouissance_d_un_cumulant(const PersonRecord& r, Year last) {
+    const std::optional<Date> depart = std::get<11>(r.person);
+    std::optional<Date> complete;
+    std::optional<Date> premiere;
+    for (const auto& x : r.pensions) {
+        const Regime regime = std::get<0>(x);
+        const PensionKind kind = std::get<1>(x);
+        const Date effet = std::get<3>(x);
+        if ((regime != Regime::Rg && !is_public_base(regime)) ||
+            (kind != PensionKind::DroitPropre && kind != PensionKind::Progressive)) {
+            continue;
+        }
+        premiere = std::min(premiere.value_or(effet), effet);
+        if (kind == PensionKind::DroitPropre) {
+            complete = std::min(complete.value_or(effet), effet);
+        }
+    }
+    if (!depart || !complete) {
+        return std::nullopt;
+    }
+    const bool travaille = std::ranges::any_of(r.episodes, [&](const auto& e) {
+        const auto& [debut, fin, etat, salaire, quotite] = e;
+        return is_employment(etat) && debut >= *depart && debut < first_day_of(last + years{1}) &&
+               (!fin || *fin > first_day_of(year_of(*complete)));
+    });
+    return travaille ? premiere : std::nullopt;
+}
+
+/// Retenues du cumul de toutes les années, en euros constants : base, complémentaires, suspensions.
+std::array<Cents, 3> retenues(const PersonRecord& r, const macro::IndicesMacro& indices) {
+    std::array<Cents, 3> t{};
+    for (const auto& x : r.reductions_cumul) {
+        const double prix = indices.prix(std::get<0>(x));
+        t[0] += macro::en_euros_constants(std::get<3>(x), prix);
+        t[1] += macro::en_euros_constants(std::get<4>(x), prix);
+        t[2] += macro::en_euros_constants(std::get<5>(x), prix);
+    }
+    return t;
+}
+
+/// Pensions de droit propre d'une personne, retraite progressive comprise, sans les secondes pensions.
+auto premieres_pensions(PersonRecord r) {
+    std::erase_if(r.pensions, [](const auto& x) { return is_nouvelle(std::get<1>(x)) || is_reversion(std::get<1>(x)); });
+    return r.pensions;
+}
+
+/// Règles du cumul, `reforme` contre le droit en vigueur. Départs et emplois ne les lisent pas :
+/// seuls changent les réductions, les droits du cumul intégral, les secondes pensions, et les
+/// réversions et l'ASPA qui en dépendent.
+void check_cumul_pair(const legislation::ReformeCumul& reforme, const EngineParams& params, std::uint32_t households,
+                      Year last) {
+    const NativeTestLegislation ref_law;
+    const NativeTestLegislation reform_law{{}, test_hypotheses(), {}, {}, {}, reforme};
+    const legislation::ContexteRg& ref_ctx = ref_law.context();
+    const legislation::ContexteRg& reform_ctx = reform_law.context();
+    const bool change_de_regles = reforme.date_application.has_value();
+    const Population initial = replayed_population(kSeed, households, params);
+    Branch ref{initial, ref_ctx};
+    Branch reform{initial, reform_ctx};
+    ref.run_until(params, ref_ctx, 2026y);
+    reform.run_until(params, reform_ctx, 2026y);
+    CHECK(first_difference(ref.pop, reform.pop).empty());
+    ref.run_until(params, ref_ctx, last);
+    reform.run_until(params, reform_ctx, last);
+    CHECK(legislation::audit_legislation(ref.pop, ref_ctx).empty());
+    CHECK(legislation::audit_legislation(reform.pop, reform_ctx).empty());
+    CHECK(std::ranges::equal(ref.pop.get<unions::Start>(), reform.pop.get<unions::Start>()));
+    CHECK(std::ranges::equal(ref.pop.get<unions::End>(), reform.pop.get<unions::End>()));
+
+    const PairingSpec spec{2020y, last, reform_scope({}, {}, {}, {}, {.reference = {}, .reforme = reforme}),
+                           ref_ctx.indices};
+    const auto paired = pair_individuals(ref.pop, reform.pop, ref.cumul, reform.cumul, {}, spec);
+    REQUIRE(paired.has_value());
+    // Dans l'autre sens, les mêmes personnes sont visées et liées.
+    const PairingSpec inverse{2020y, last, reform_scope({}, {}, {}, {}, {.reference = reforme, .reforme = {}}),
+                              ref_ctx.indices};
+    const auto retour = pair_individuals(reform.pop, ref.pop, reform.cumul, ref.cumul, {}, inverse);
+    REQUIRE(retour.has_value());
+    REQUIRE(retour->size() == paired->size());
+
+    const auto ra = person_records(ref.pop);
+    const auto rb = person_records(reform.pop);
+    ScopeCounts scope;
+    std::size_t reduites = 0;
+    std::size_t suspendues = 0;
+    std::size_t integral = 0;           // droits de cumul intégral changés
+    std::array<std::size_t, 2> secondes{};
+    for (std::size_t k = 0; k < paired->size(); ++k) {
+        const PairedPerson& x = (*paired)[k];
+        const PersonRecord& a = ra[x.person.value()];
+        const PersonRecord& b = rb[x.person.value()];
+        INFO("personne " << x.person.value() << ", née le " << std::chrono::year_month_day{x.birth}
+                         << (x.concerned ? ", concernée" : "") << ", lien " << static_cast<int>(x.link));
+        CHECK((*retour)[k].concerned == x.concerned);
+        CHECK((*retour)[k].link == x.link);
+        // Aucun épisode, aucune date, aucune première pension ne change.
+        CHECK(x.divergence_kind != DivergenceKind::Other);
+        CHECK(x.divergence_kind != DivergenceKind::AtReferenceDeparture);
+        CHECK((a.person == b.person));
+        CHECK(a.episodes == b.episodes);
+        CHECK(a.droits == b.droits);
+        CHECK(a.points == b.points);
+        CHECK(a.services_fp == b.services_fp);
+        CHECK(a.legislation_log == b.legislation_log);
+        CHECK(x.departure_ref == x.departure_reform);
+        CHECK(x.effet_rg_ref == x.effet_rg_reform);
+        CHECK(x.liq_ref == x.liq_reform);
+        CHECK(premieres_pensions(a) == premieres_pensions(b));
+
+        const std::optional<Date> jouissance = jouissance_d_un_cumulant(a, last);
+        CHECK(jouissance.has_value() == !a.reductions_cumul.empty());
+        CHECK(x.concerned == (jouissance && *jouissance >= kNouvellesRegles));
+        // Les cumuls sont ceux des lignes ; le total dû ne les compte pas.
+        for (const auto& [r, servi] : {std::pair{&a, &x.servi_ref}, std::pair{&b, &x.servi_reform}}) {
+            const auto t = retenues(*r, *ref_ctx.indices);
+            CHECK(servi->reduction_base == t[0]);
+            CHECK(servi->reduction_complementaire == t[1]);
+            CHECK(servi->suspension == t[2]);
+            CHECK(servi->total_servi() == servi->total() - t[0] - t[1] - t[2]);
+            CHECK(servi->total_servi() >= Cents{0});
+        }
+        const bool same = a == b && x.servi_ref == x.servi_reform;
+        CHECK(x.divergence_kind == (same ? DivergenceKind::None : DivergenceKind::LegislationOnly));
+        scope.add(x, same);
+        if (!x.concerned) {
+            check_unconcerned(x, a, b);
+            continue;
+        }
+        REQUIRE(a.reductions_cumul.size() == b.reductions_cumul.size());
+        for (std::size_t j = 0; j < a.reductions_cumul.size(); ++j) {
+            const auto& r = a.reductions_cumul[j];
+            const auto& s = b.reductions_cumul[j];
+            CHECK(std::get<0>(r) == std::get<0>(s));
+            CHECK(std::get<1>(r) == RegleCumul::Nouvelles);
+            CHECK(std::get<1>(s) == (change_de_regles ? RegleCumul::Anciennes : RegleCumul::Nouvelles));
+            CHECK(std::get<2>(r) == std::get<2>(s));
+        }
+        if (change_de_regles) {
+            // Le jeu de règles change dès la première ligne : la divergence est de cette année-là.
+            CHECK(x.divergence_kind == DivergenceKind::LegislationOnly);
+            REQUIRE(x.divergence.has_value());
+            CHECK(year_of(*x.divergence) <= std::get<0>(a.reductions_cumul.front()));
+            CHECK(x.servi_reform.suspension == Cents{0});  // une règle nouvelle
+        } else {
+            // Le seuil et les parts : les réductions, et rien d'autre.
+            CHECK(x.link == Link::None);
+            CHECK(x.servi_ref.total() == x.servi_reform.total());
+            CHECK(x.servi_ref.suspension == x.servi_reform.suspension);
+            CHECK(a.droits_cumul == b.droits_cumul);
+            CHECK(a.pensions == b.pensions);
+        }
+        reduites += x.servi_ref.reduction_base != x.servi_reform.reduction_base ? 1U : 0U;
+        suspendues += x.servi_ref.suspension > Cents{0} ? 1U : 0U;
+        integral += a.droits_cumul != b.droits_cumul ? 1U : 0U;
+        for (const auto& [r, n] : {std::pair{&a, &secondes[0]}, std::pair{&b, &secondes[1]}}) {
+            *n += std::ranges::any_of(r->pensions, [](const auto& y) { return std::get<1>(y) == PensionKind::NouvellePension; })
+                      ? 1U : 0U;
+        }
+    }
+    WARN(scope.describe("cumul") << " ; base réduite autrement " << reduites << " ; suspendues " << suspendues
+                                 << " ; droits du cumul intégral changés " << integral << " ; secondes pensions "
+                                 << secondes[0] << " / " << secondes[1]);
+    CHECK(scope.concerned > 10);
+    CHECK(scope.neither > scope.concerned);
+    CHECK(reduites > 5);
+    if (change_de_regles) {
+        CHECK(suspendues > 0);
+        CHECK(integral > 5);
+        CHECK(secondes[1] > secondes[0]);  // le cumul intégral vient plus tôt
+        if (last >= 2060y) {  // un décès doit suivre un emploi de retraité
+            CHECK(scope.linked_changed[2] > 0);
+            CHECK(scope.linked[1] + scope.linked[2] < scope.neither / 2);
+        }
+    } else {
+        CHECK(scope.linked[1] + scope.linked[2] == 0);
+    }
+}
+
+/// Emplois de retraités fréquents, retraites progressives aussi : assez de personnes visées, et
+/// d'effets d'une fraction avant la date d'application, dans une petite population.
+EngineParams reprises_frequentes() {
+    EngineParams params;
+    params.departure.progressive.propension = {1.0, 1.0};
+    params.cumul_emploi.reprise_annual_rates.fill(0.8);
+    params.cumul_emploi.arret_annual_rates.fill(0.4);
+    return params;
 }
 
 /// Moyennes par génération de la réplication `rep` : référence et réforme
@@ -890,21 +1254,31 @@ StateGap state_gap(const Population& ref, const Population& reform, std::span<co
 
 }  // namespace
 
-TEST_CASE("écarts appariés : non-concernés identiques, divergence au départ de référence", "[fast][paired]") {
-    check_pair(30, 2030y);
+TEST_CASE("écarts appariés : non-concernés identiques, divergence au départ de référence",
+          "[fast][long][paired][omp]") {
+    check_pair(80, 2030y);
 }
 
 TEST_CASE("écarts appariés : non-concernés identiques sur 10⁴ personnes, 2020-2070", "[slow][paired][omp]") {
-    check_pair(slow_test_size(2820), 2070y);
+    // Sous sanitizers, au moins 600 ménages : en dessous, aucune pension du régime général ne suit
+    // un départ public déplacé par la réforme.
+    check_pair(std::max(slow_test_size(2820), 600U), 2070y);
 }
 
-TEST_CASE("écarts appariés avec HasardCale : non-concernés identiques, départs avancés expliqués", "[fast][paired][omp]") {
+TEST_CASE("écarts appariés : non-concernés identiques, chacun disposé à une retraite progressive",
+          "[slow][paired][omp][progressive]") {
+    check_pair(std::max(slow_test_size(2820), 600U), 2070y, 1.0);
+}
+
+TEST_CASE("écarts appariés avec HasardCale : non-concernés identiques, départs avancés expliqués",
+          "[fast][long][paired][omp]") {
     // Un âge d'ouverture relevé retarde le début de la surcote. À date égale, une
     // personne concernée peut donc être au taux plein sous la réforme et en surcote
     // dans la référence. Si le risque de partir est plus élevé au taux plein, elle part
     // plus tôt sous la réforme : divergence « other », effet du comportement choisi.
     // Preuve par neutralisation : à risques égaux avec et sans surcote, la réforme ne
-    // fait que fermer des mois, et plus personne ne part plus tôt.
+    // fait que fermer des mois, et plus personne ne part plus tôt. Sans retraite progressive, qui
+    // donne une autre raison de diverger avant le départ de référence.
     const NativeTestLegislation ref_law;
     const NativeTestLegislation reform_law{aod_plus_12_months()};
     const Year horizon = 2036y;
@@ -912,6 +1286,7 @@ TEST_CASE("écarts appariés avec HasardCale : non-concernés identiques, dépar
         EngineParams params;
         params.departure.module = DepartureModule::HasardCale;
         params.departure.hasard.risque_surcote = risque_surcote;
+        params.departure.progressive.propension = {0.0, 0.0};
         const Population initial = replayed_population(kSeed, 400, params);
         Branch ref{initial, ref_law.context()};
         Branch reform{initial, reform_law.context()};
@@ -995,10 +1370,177 @@ TEST_CASE("écarts appariés : champ d'une réforme", "[fast][paired]") {
     CHECK(f.effect_from == kEffect);
     CHECK((!f.born_from && !f.pension_from && !f.reversion_from && !f.aspa_from));
     CHECK_FALSE(reform_scope(ReformeRg{}).publique_from.has_value());
+
+    // Règles du cumul : entre les deux dates d'application, quel que soit leur ordre.
+    const auto cumul = [](const legislation::ReformeCumul& reference, const legislation::ReformeCumul& reforme) {
+        return reform_scope({}, {}, {}, {}, {.reference = reference, .reforme = reforme});
+    };
+    const legislation::ReformeCumul anciennes = anciennes_regles();
+    const ReformScope c = cumul({}, anciennes);
+    CHECK(c.cumul == CumulScope{kNouvellesRegles, ymd(2200, 1, 1), false});
+    CHECK(c.effect_from == kNouvellesRegles);
+    CHECK((!c.born_from && !c.pension_from && !c.reversion_from && !c.aspa_from && !c.publique_from));
+    CHECK(cumul(anciennes, {}).cumul == c.cumul);
+    CHECK_FALSE(cumul({}, {}).cumul.has_value());
+    CHECK_FALSE(cumul(anciennes, anciennes).cumul.has_value());
+    // Le seuil seul : à compter de 2027, sans changer de règles ; avec la date, les deux.
+    legislation::ReformeCumul seuil;
+    seuil.coefficient_seuil = Taux{50'000};
+    CHECK(cumul({}, seuil).cumul == CumulScope{kNouvellesRegles, kNouvellesRegles, true});
+    seuil.date_application = ymd(2030, 1, 1);
+    CHECK(cumul({}, seuil).cumul == CumulScope{kNouvellesRegles, ymd(2030, 1, 1), true});
+    legislation::ReformeCumul part;
+    part.part_avant_age_legal = Taux{0};
+    CHECK(cumul({}, part).cumul->autres_leviers);
+    part = {};
+    part.part_apres_age_legal = Taux{0};
+    CHECK(cumul({}, part).cumul->autres_leviers);
+    const CumulScope s = *cumul({}, seuil).cumul;
+    CHECK_FALSE((s.vise(ymd(2026, 12, 1)) || s.change_de_regles(ymd(2026, 12, 1))));
+    CHECK((s.vise(kNouvellesRegles) && s.change_de_regles(kNouvellesRegles)));
+    CHECK((s.vise(ymd(2030, 1, 1)) && !s.change_de_regles(ymd(2030, 1, 1))));
+    CHECK_FALSE(c.cumul->vise(ymd(2200, 1, 1)));
+}
+
+TEST_CASE("écarts appariés : anciennes règles du cumul maintenues, ni date ni épisode ne change",
+          "[fast][long][paired][omp][cumul]") {
+    check_cumul_pair(anciennes_regles(), reprises_frequentes(), 100, 2038y);
+}
+
+TEST_CASE("écarts appariés : anciennes règles du cumul maintenues sur 10⁴ personnes, 2020-2070",
+          "[slow][paired][omp][cumul]") {
+    EngineParams params;  // reprises d'emploi par défaut
+    if (kSanitizedBuild) {
+        params = reprises_frequentes();  // population dix fois plus petite
+    }
+    params.departure.module = GENERATE(DepartureModule::TauxPlein, DepartureModule::HasardCale);
+    params.alignment = fictive_alignment(params, 2020y, 2070y);
+    check_cumul_pair(anciennes_regles(), params, slow_test_size(kReferenceHouseholds), 2070y);
+}
+
+TEST_CASE("écarts appariés : seuil et part du cumul, seules les réductions changent", "[slow][paired][omp][cumul]") {
+    legislation::ReformeCumul reforme;
+    reforme.coefficient_seuil = Taux{0};
+    reforme.part_apres_age_legal = Taux{100'000};
+    check_cumul_pair(reforme, reprises_frequentes(), 100, 2038y);
+}
+
+TEST_CASE("écarts appariés : champ des règles du cumul, à la main", "[fast][paired][cumul]") {
+    // Horizon : fin 2034. Chacun part à sa première pension complète, puis travaille en 2029.
+    Population pop{2035y};
+    const auto personne = [&](Date birth, std::optional<Date> death = std::nullopt) {
+        return add_person(pop, add_household(pop), birth, death);
+    };
+    const auto conjoint_de = [&](PersonId p, Date naissance, std::optional<Date> fin = std::nullopt,
+                                 UnionEndReason motif = UnionEndReason::Ongoing) {
+        const PersonId q = personne(naissance);
+        add_union(pop, p, q, ymd(1990, 1, 1), fin, motif, ymd(1990, 1, 1));
+        return q;
+    };
+    const auto cumulant = [&](Date effet, std::optional<Date> deces = std::nullopt) {
+        const PersonId p = personne(ymd(1964, 3, 10), deces);
+        add_pension(pop, p, effet, Cents{150'000});
+        add_reduction_cumul(pop, p, 2029y, Cents{1'000'000}, Cents{0});
+        return p;
+    };
+    const Date age = ymd(1960, 6, 1);     // 65 ans avant 2030
+    const Date jeune = ymd(1980, 1, 1);
+
+    // Première pension au 1er janvier 2027, puis la veille du champ.
+    const PersonId vise = cumulant(kNouvellesRegles);
+    const PersonId conjoint = conjoint_de(vise, age);
+    const PersonId avant = cumulant(ymd(2026, 12, 1));
+    const PersonId conjoint_avant = conjoint_de(avant, age);
+    // Même date, sans emploi après le départ.
+    const PersonId oisif = personne(ymd(1964, 3, 10));
+    add_pension(pop, oisif, kNouvellesRegles, Cents{150'000});
+    const PersonId conjoint_oisif = conjoint_de(oisif, age);
+    // La retraite progressive est la première entrée en jouissance.
+    const PersonId fraction_avant = cumulant(ymd(2028, 1, 1));
+    add_pension_progressive(pop, fraction_avant, Regime::Rg, ymd(2026, 12, 1), Cents{60'000}, Cents{150'000});
+    const PersonId fraction = cumulant(ymd(2028, 1, 1));
+    add_pension_progressive(pop, fraction, Regime::Rg, kNouvellesRegles, Cents{60'000}, Cents{150'000});
+    // Pension publique d'abord ; une complémentaire et une réversion ne comptent pas.
+    const PersonId publique_avant = cumulant(ymd(2029, 1, 1));
+    add_pension_publique(pop, publique_avant, Regime::Sre, publique_avant, ymd(2026, 12, 1), Cents{100'000});
+    const PersonId complementaire_avant = cumulant(kNouvellesRegles);
+    add_pension_agirc_arrco(pop, complementaire_avant, ymd(2026, 12, 1), CentiPoints{100'000}, Cents{12'000});
+    const PersonId defunt_ancien = personne(ymd(1950, 1, 1), ymd(2019, 5, 10));
+    const PersonId veuf_cumulant = cumulant(kNouvellesRegles);
+    add_reversion(pop, veuf_cumulant, defunt_ancien, ymd(2019, 6, 1), Cents{30'000});
+    // Mort : son conjoint survivant est lié par la réversion ; le nouveau partenaire de celui-ci, par l'ASPA.
+    const PersonId mort = cumulant(kNouvellesRegles, ymd(2031, 5, 10));
+    const PersonId veuf = conjoint_de(mort, jeune, ymd(2031, 5, 10), UnionEndReason::Widowhood);
+    const PersonId second = personne(age);
+    add_union(pop, veuf, second, ymd(2032, 6, 1), std::nullopt, UnionEndReason::Ongoing);
+    const PersonId mort_avant = cumulant(ymd(2026, 12, 1), ymd(2031, 5, 10));
+    const PersonId veuf_avant = conjoint_de(mort_avant, jeune, ymd(2031, 5, 10), UnionEndReason::Widowhood);
+    // Réversion du régime général, dont les ressources comptent celles du partenaire visé.
+    const PersonId partenaire = cumulant(kNouvellesRegles);
+    const PersonId beneficiaire = conjoint_de(partenaire, jeune);
+    const PersonId premier_mari = personne(ymd(1950, 1, 1), ymd(2025, 5, 10));
+    add_droits_reversion(pop, beneficiaire, premier_mari, ymd(2025, 6, 1), Regime::Rg);
+    // Séparé avant le premier examen de l'ASPA qui suit l'emploi (1er janvier 2030) ; puis après.
+    const PersonId separe = cumulant(kNouvellesRegles);
+    const PersonId ancien = conjoint_de(separe, age, ymd(2029, 12, 1), UnionEndReason::Separation);
+    const PersonId separe_apres = cumulant(kNouvellesRegles);
+    const PersonId ancien_apres = conjoint_de(separe_apres, age, ymd(2030, 2, 1), UnionEndReason::Separation);
+
+    const macro::IndicesMacro indices{test_hypotheses(), Year{2019}, Year{2035}};
+    const PensionCumul cumul{indices};
+    const auto apparier = [&](const legislation::ReformeCumul& reforme) {
+        const PairingSpec spec{2020y, 2034y, reform_scope({}, {}, {}, {}, {.reference = {}, .reforme = reforme}), &indices};
+        const auto r = pair_individuals(pop, pop, cumul, cumul, {}, spec);
+        REQUIRE(r.has_value());
+        std::map<PersonId, std::pair<bool, Link>> place;
+        for (const PairedPerson& x : *r) {
+            place[x.person] = {x.concerned, x.link};
+        }
+        return place;
+    };
+    const std::pair rien{false, Link::None};
+    auto place = apparier(anciennes_regles());
+    CHECK(place[vise] == std::pair{true, Link::None});
+    CHECK(place[conjoint] == std::pair{false, Link::Aspa});
+    CHECK(place[avant] == rien);
+    CHECK(place[conjoint_avant] == rien);
+    CHECK(place[oisif] == rien);
+    CHECK(place[conjoint_oisif] == rien);
+    CHECK(place[fraction_avant] == rien);
+    CHECK(place[fraction] == std::pair{true, Link::None});
+    CHECK(place[publique_avant] == rien);
+    CHECK(place[complementaire_avant] == std::pair{true, Link::None});
+    CHECK(place[veuf_cumulant] == std::pair{true, Link::None});
+    CHECK(place[mort] == std::pair{true, Link::None});
+    CHECK(place[veuf] == std::pair{false, Link::Reversion});
+    CHECK(place[second] == std::pair{false, Link::Aspa});
+    CHECK(place[mort_avant] == rien);
+    CHECK(place[veuf_avant] == rien);
+    CHECK(place[partenaire] == std::pair{true, Link::Aspa});  // par la réversion de son conjoint
+    CHECK(place[beneficiaire] == std::pair{false, Link::Reversion});
+    CHECK(place[separe] == std::pair{true, Link::None});
+    CHECK(place[ancien] == rien);
+    CHECK(place[ancien_apres] == std::pair{false, Link::Aspa});
+
+    // Le seuil : les mêmes personnes, et aucun lien.
+    legislation::ReformeCumul seuil;
+    seuil.coefficient_seuil = Taux{0};
+    const auto place_seuil = apparier(seuil);
+    for (const auto& [p, x] : place) {
+        INFO("personne " << p.value());
+        CHECK(place_seuil.at(p) == std::pair{x.first, Link::None});
+    }
+    // Une date intermédiaire : qui commence après garde les nouvelles règles.
+    legislation::ReformeCumul en_2028;
+    en_2028.date_application = ymd(2028, 1, 1);
+    const PersonId tardif = cumulant(ymd(2028, 1, 1));
+    place = apparier(en_2028);
+    CHECK(place[tardif] == rien);
+    CHECK(place[vise].first);
 }
 
 TEST_CASE("écarts appariés : fin du plafond de la réversion, seuls les bénéficiaires visés changent",
-          "[fast][paired][omp]") {
+          "[fast][long][paired][omp]") {
     // [omp] : l'audit de 60 ménages dépasse une tranche, donc ouvre une région OpenMP.
     check_reversion_pair(60, 2032y);
 }
@@ -1007,7 +1549,7 @@ TEST_CASE("écarts appariés : fin du plafond de la réversion sur 10⁴ personn
     check_reversion_pair(slow_test_size(2820), 2070y);
 }
 
-TEST_CASE("écarts appariés : minimum contributif relevé, aucune trajectoire ne change", "[fast][paired][omp]") {
+TEST_CASE("écarts appariés : minimum contributif relevé, aucune trajectoire ne change", "[fast][long][paired][omp]") {
     check_minimum_pair(40, 2032y);
 }
 
@@ -1015,7 +1557,7 @@ TEST_CASE("écarts appariés : minimum contributif relevé sur 10⁴ personnes, 
     check_minimum_pair(slow_test_size(kReferenceHouseholds), 2070y);
 }
 
-TEST_CASE("écarts appariés : traitement moyen de 25 ans, aucune date ne change", "[fast][paired][omp][fp]") {
+TEST_CASE("écarts appariés : traitement moyen de 25 ans, aucune date ne change", "[fast][long][paired][omp][fp]") {
     check_traitement_pair(60, 2032y);
 }
 
@@ -1024,7 +1566,7 @@ TEST_CASE("écarts appariés : traitement moyen de 25 ans sur 10⁴ personnes, 2
 }
 
 TEST_CASE("écarts appariés avec HasardCale : traitement moyen de 25 ans, aucune date ne change",
-          "[fast][paired][omp][fp]") {
+          "[fast][long][paired][omp][fp]") {
     // Le risque de partir dépend de l'âge, de la décote et de la surcote, jamais d'un montant.
     check_traitement_pair(60, 2032y, DepartureModule::HasardCale);
 }
@@ -1076,6 +1618,20 @@ TEST_CASE("écarts appariés : champ de la réforme du traitement de référence
     // Un agent vivant sans pension, et sa conjointe âgée : rien ne change avant sa pension.
     const PersonId actif = agent(std::nullopt, std::nullopt);
     const PersonId conjoint_actif = epoux_de(actif, std::nullopt, ymd(1958, 6, 1));
+    // En retraite progressive, sans pension complète avant la fin de l'horizon : la fraction change
+    // si elle prend effet dans le champ, et l'ASPA de la conjointe avec elle.
+    const auto progressif = [&](Date effet, std::optional<Date> deces) {
+        const PersonId p = agent(deces, std::nullopt);
+        add_pension_progressive(pop, p, Regime::Sre, effet, Cents{60'000}, Cents{150'000});
+        return p;
+    };
+    const PersonId fraction = progressif(kEffect, std::nullopt);
+    const PersonId conjoint_fraction = epoux_de(fraction, std::nullopt, ymd(1958, 6, 1));
+    const PersonId fraction_avant = progressif(ymd(2027, 12, 1), std::nullopt);
+    const PersonId conjoint_fraction_avant = epoux_de(fraction_avant, std::nullopt, ymd(1958, 6, 1));
+    // Mort pendant une retraite progressive d'avant le champ : réversion d'un actif, donc visée.
+    const PersonId fraction_mort = progressif(ymd(2027, 12, 1), ymd(2028, 5, 10));
+    const PersonId veuf_fraction = epoux_de(fraction_mort, ymd(2028, 5, 10));
     // Mort sans services publics.
     const PersonId prive = personne(ymd(1965, 3, 10), ymd(2029, 5, 10));
     const PersonId veuf_prive = epoux_de(prive, ymd(2029, 5, 10));
@@ -1103,6 +1659,12 @@ TEST_CASE("écarts appariés : champ de la réforme du traitement de référence
     CHECK(place(ancien_conjoint) == std::pair{false, Link::None});
     CHECK(place(actif) == std::pair{false, Link::None});
     CHECK(place(conjoint_actif) == std::pair{false, Link::None});
+    CHECK(place(fraction) == std::pair{true, Link::None});
+    CHECK(place(conjoint_fraction) == std::pair{false, Link::Aspa});
+    CHECK(place(fraction_avant) == std::pair{false, Link::None});
+    CHECK(place(conjoint_fraction_avant) == std::pair{false, Link::None});
+    CHECK(place(fraction_mort) == std::pair{false, Link::None});
+    CHECK(place(veuf_fraction) == std::pair{false, Link::Reversion});
     CHECK(place(veuf_prive) == std::pair{false, Link::None});
 }
 
@@ -1168,8 +1730,10 @@ TEST_CASE("écarts appariés : le gain sur le minimum est repris par l'ASPA du c
 }
 
 TEST_CASE("écarts appariés : un départ décalé de 12 mois, construit à la main", "[fast][paired]") {
-    // Né le 15 juin 1965 (concerné), en emploi privé continu depuis le
-    // 1er juillet 1985, aucun événement aléatoire (quiet_params) : taux plein par
+    // Née le 15 juin 1965 (concernée), en emploi privé depuis le 1er juillet
+    // 1985, cinq années de chômage (1988-1992) exceptées : validées, elles comptent pour
+    // la durée requise, mais quatre trimestres seulement pour la durée cotisée, ce qui
+    // ferme le départ pour carrière longue (test suivant). Aucun événement aléatoire (quiet_params) : taux plein par
     // la durée dès l'âge d'ouverture. Référence : 63 ans (génération 1965 née à
     // compter du 1er avril, LFSS 2026), départ au 1er juillet 2028. Réforme :
     // 64 ans, départ au 1er juillet 2029. Calcul de la pension : cas type 9 de
@@ -1178,7 +1742,9 @@ TEST_CASE("écarts appariés : un départ décalé de 12 mois, construit à la m
     const EngineParams params = quiet_params();
     Population pop{2020y};
     const PersonId p = add_person(pop, add_household(pop), ymd(1965, 6, 15), std::nullopt, Sex::Female);
-    add_episode(pop, p, ymd(1985, 7, 1), std::nullopt, EpisodeState::EmploymentPrivate, Cents{3'000'000});
+    add_episode(pop, p, ymd(1985, 7, 1), ymd(1988, 1, 1), EpisodeState::EmploymentPrivate, Cents{3'000'000});
+    add_episode(pop, p, ymd(1988, 1, 1), ymd(1993, 1, 1), EpisodeState::UnemploymentCompensated, Cents{0});
+    add_episode(pop, p, ymd(1993, 1, 1), std::nullopt, EpisodeState::EmploymentPrivate, Cents{3'000'000});
     auto replayed = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, reference_legislation(), params.departure,
                                    rng::Seed{0}, rng::Replication{0});
     REQUIRE(replayed.has_value());
@@ -1233,6 +1799,7 @@ TEST_CASE("écarts appariés : un départ décalé de 12 mois, construit à la m
     Population fp_ref = ref.pop;
     add_droits_fp(fp_ref, p, 2026y, Cents{2'000'000}, Jours{365});
     const DroitsFpId ligne = add_droits_fp(fp_ref, p, 2027y, Cents{2'000'000}, Jours{365});
+    const ReductionCumulId cumul = add_reduction_cumul(fp_ref, p, 2029y, Cents{800'000}, Cents{50'000});
     const auto divergence = [&](const auto& modifier) {
         Population fp_reform = fp_ref;
         modifier(fp_reform);
@@ -1254,12 +1821,88 @@ TEST_CASE("écarts appariés : un départ décalé de 12 mois, construit à la m
           ymd(2027, 1, 1));
     CHECK(divergence([&](Population& m) { m.get_mut<droits_fp::PointsRafp>()[ligne] += CentiPoints{1}; }) ==
           ymd(2027, 1, 1));
+    CHECK(divergence([&](Population& m) { m.get_mut<droits_fp::TraitementTempsPlein>()[ligne] += Cents{1}; }) ==
+          ymd(2027, 1, 1));
+    CHECK(divergence([&](Population& m) { m.get_mut<droits_fp::JoursLiquidables>()[ligne] -= CentiJours{1}; }) ==
+          ymd(2027, 1, 1));
     CHECK(divergence([&](Population& m) { m.get_mut<pensions::Capital>()[PensionId{0}] += Cents{1}; }) ==
           fp_ref.get<pensions::Start>()[PensionId{0}]);
+    // Réduction de cumul seule différente : 1er janvier de son année. Une pension qui change avec
+    // elle donne sa propre date.
+    CHECK(divergence([&](Population& m) { m.get_mut<reductions_cumul::ReductionBase>()[cumul] += Cents{1}; }) ==
+          ymd(2029, 1, 1));
+    CHECK(divergence([&](Population& m) { m.get_mut<reductions_cumul::SuspensionBase>()[cumul] += Cents{1}; }) ==
+          ymd(2029, 1, 1));
+    CHECK(divergence([&](Population& m) { add_reduction_cumul(m, p, 2030y, Cents{800'000}, Cents{0}); }) ==
+          ymd(2030, 1, 1));
+    CHECK(divergence([&](Population& m) {
+              m.get_mut<reductions_cumul::ReductionBase>()[cumul] += Cents{1};
+              m.get_mut<pensions::TrimestresManquants>()[PensionId{0}] += Trimestres{1};
+          }) == fp_ref.get<pensions::Start>()[PensionId{0}]);
+    // La même année, la date de la pension ; une année avant elle, celle de la réduction.
+    CHECK(fp_ref.get<pensions::Start>()[PensionId{0}] == ymd(2028, 7, 1));
+    for (const auto& [annee, attendue] : {std::pair{2028y, ymd(2028, 7, 1)}, std::pair{2027y, ymd(2027, 1, 1)}}) {
+        CHECK(divergence([&](Population& m) {
+                  m.get_mut<reductions_cumul::Year>()[cumul] = annee;
+                  m.get_mut<pensions::TrimestresManquants>()[PensionId{0}] += Trimestres{1};
+              }) == attendue);
+    }
+    // Droits en cumul intégral seuls différents : premier jour qui compte dans l'année.
+    add_droits_cumul(fp_ref, p, ymd(2029, 7, 1), Cents{800'000}, Trimestres{2}, Jours{180}, CentiPoints{4'000});
+    const DroitsCumulId dc = add_droits_cumul(fp_ref, p, ymd(2030, 1, 1), Cents{800'000}, Trimestres{4}, Jours{360},
+                                              CentiPoints{4'000});
+    CHECK(divergence([&](Population& m) { m.get_mut<droits_cumul::SalairePorteAuCompte>()[dc] += Cents{1}; }) ==
+          ymd(2030, 1, 1));
+    CHECK(divergence([&](Population& m) { m.get_mut<droits_cumul::TrimestresCotises>()[dc] -= Trimestres{1}; }) ==
+          ymd(2030, 1, 1));
+    CHECK(divergence([&](Population& m) { m.get_mut<droits_cumul::Jours>()[dc] -= Jours{1}; }) == ymd(2030, 1, 1));
+    CHECK(divergence([&](Population& m) { m.get_mut<droits_cumul::Points>()[dc] += CentiPoints{1}; }) ==
+          ymd(2030, 1, 1));
+    CHECK(divergence([&](Population& m) { m.get_mut<droits_cumul::Debut>()[DroitsCumulId{0}] = ymd(2029, 5, 1); }) ==
+          ymd(2029, 5, 1));
+    CHECK(divergence([&](Population& m) {
+              add_droits_cumul(m, p, ymd(2031, 1, 1), Cents{1}, Trimestres{0}, Jours{1}, CentiPoints{0});
+          }) == ymd(2031, 1, 1));
     CHECK(divergence([&](Population& m) { add_droits_fp(m, p, 2028y, Cents{1}, Jours{1}); }) == ymd(2028, 1, 1));
     CHECK(divergence([&](Population& m) {
               m.get_mut<persons::Versant>()[p] = VersantFp::TerritorialHospitalier;
           }) == ymd(2026, 1, 1));
+}
+
+TEST_CASE("écarts appariés : l'âge abaissé d'une carrière longue ne suit pas l'âge légal", "[fast][paired][carriere_longue]") {
+    // Même personne que ci-dessus, sans chômage : 1965, début à 20 ans, donc 5 trimestres
+    // avant la fin de l'année civile de ses 21 ans. 174 trimestres cotisés au 1er juillet 2028
+    // (1985 : 4 ; 1986 à 2027 : 168 ; 2028 : 2), pour une durée requise de 171 : départ à 63 ans
+    // pour carrière longue (D351-1-1, début avant 21 ans). Référence : l'âge légal est aussi de
+    // 63 ans, le départ n'est pas anticipé. Réforme : l'âge légal passe à 64 ans, le départ
+    // reste à 63 ans, désormais pour carrière longue ; ni date ni pension ne changent.
+    const EngineParams params = quiet_params();
+    Population pop{2020y};
+    const PersonId p = add_person(pop, add_household(pop), ymd(1965, 6, 15), std::nullopt, Sex::Female);
+    add_episode(pop, p, ymd(1985, 7, 1), std::nullopt, EpisodeState::EmploymentPrivate, Cents{3'000'000});
+    auto replayed = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, reference_legislation(), params.departure,
+                                   rng::Seed{0}, rng::Replication{0});
+    REQUIRE(replayed.has_value());
+    const TestLegislation reform_law{aod_plus_12_months()};
+    Branch ref{*replayed, reference_legislation()};
+    Branch reform{*replayed, reform_law.context()};
+    ref.run_until(params, reference_legislation(), 2030y);
+    reform.run_until(params, reform_law.context(), 2030y);
+    CHECK(legislation::audit_legislation(ref.pop, reference_legislation()).empty());
+    CHECK(legislation::audit_legislation(reform.pop, reform_law.context()).empty());
+    CHECK_FALSE(ref.pop.get<persons::DepartAnticipe>()[p].has_value());
+    CHECK(reform.pop.get<persons::DepartAnticipe>()[p] == DepartAnticipe::CarriereLongue);
+    const PairingSpec spec{2020y, 2030y, reform_scope(aod_plus_12_months()), reference_legislation().indices};
+    const auto paired = pair_individuals(ref.pop, reform.pop, ref.cumul, reform.cumul,
+                                         career_deciles(ref.pop, 2020y, 2030y), spec);
+    REQUIRE(paired.has_value());
+    REQUIRE(paired->size() == 1);
+    const PairedPerson& x = paired->front();
+    CHECK(x.concerned);
+    CHECK(x.departure_ref == ymd(2028, 7, 1));
+    CHECK(x.departure_reform == ymd(2028, 7, 1));
+    CHECK(x.liq_ref.rg == x.liq_reform.rg);
+    CHECK(x.divergence_kind == DivergenceKind::None);
 }
 
 TEST_CASE("écarts appariés : divergence à la première pension changée, quel que soit son rang", "[fast][paired]") {
@@ -1286,6 +1929,24 @@ TEST_CASE("écarts appariés : divergence à la première pension changée, quel
     const auto inverse = pair_individuals(reform, ref, cumul, cumul, {}, spec);
     REQUIRE(inverse.has_value());
     CHECK(inverse->front().divergence == ymd(2022, 2, 1));
+}
+
+TEST_CASE("écarts appariés : divergence sur la seule quotité d'un emploi de retraité", "[fast][paired]") {
+    Population pop{2023y};
+    const PersonId p = add_person(pop, add_household(pop), ymd(1955, 3, 10));
+    add_episode(pop, p, ymd(2017, 4, 1), ymd(2021, 2, 3), EpisodeState::Retirement, Cents{0});
+    Population reform = pop;
+    add_episode(pop, p, ymd(2021, 2, 3), std::nullopt, EpisodeState::EmploymentPrivate, Cents{100}, Quotite{50});
+    add_episode(reform, p, ymd(2021, 2, 3), std::nullopt, EpisodeState::EmploymentPrivate, Cents{100}, Quotite{60});
+    const macro::IndicesMacro indices{test_hypotheses(), Year{2019}, Year{2023}};
+    const PensionCumul cumul{indices};
+    const PairingSpec spec{2020y, 2022y, {}, &indices};
+    const auto paired = pair_individuals(pop, reform, cumul, cumul, {}, spec);
+    REQUIRE(paired.has_value());
+    CHECK(paired->front().divergence == ymd(2021, 2, 3));
+    CHECK(paired->front().divergence_kind == DivergenceKind::Other);
+    CHECK(paired->front().departure_ref == ymd(2017, 4, 1));
+    CHECK(pair_individuals(pop, pop, cumul, cumul, {}, spec)->front().divergence_kind == DivergenceKind::None);
 }
 
 TEST_CASE("écarts appariés : cumul des pensions, mois servis et euros constants", "[fast][paired]") {
@@ -1434,6 +2095,37 @@ TEST_CASE("écarts appariés : cumul de la fonction publique et de la RAFP", "[f
     CHECK(ecart->at(1).divergence_kind == DivergenceKind::None);
 }
 
+TEST_CASE("écarts appariés : retenues du cumul, à part du total dû", "[fast][paired][cumul]") {
+    const macro::IndicesMacro indices{test_hypotheses(), Year{2019}, Year{2023}};  // I_p(2022) = 1,030225
+    Population pop{2023y};
+    const PersonId a = add_person(pop, add_household(pop), ymd(1958, 3, 10));
+    add_pension(pop, a, ymd(2020, 3, 1), Cents{100'000});
+    const ReductionCumulId r = add_reduction_cumul(pop, a, 2022y, Cents{2'000'000}, Cents{300'000});
+    pop.get_mut<reductions_cumul::ReductionComplementaire>()[r] = Cents{50'000};
+    pop.get_mut<reductions_cumul::SuspensionBase>()[r] = Cents{200'000};
+    PensionCumul cumul{indices};
+    // 2021 : la ligne est d'une autre année.
+    cumul.before_year(pop);
+    cumul.after_year(pop, 2021y);
+    CHECK(cumul.de(a).total_servi() == cumul.de(a).total());
+    const Cents en_2021 = cumul.de(a).total();
+    cumul.before_year(pop);
+    cumul.after_year(pop, 2022y);
+    // 300 000 / 1,030225 = 291 198,52 ; 50 000 → 48 533,09 ; 200 000 → 194 132,35.
+    const Servi s = cumul.de(a);
+    CHECK(s.reduction_base == Cents{291'199});
+    CHECK(s.reduction_complementaire == Cents{48'533});
+    CHECK(s.suspension == Cents{194'132});
+    // Dû : douze mois, 1 200 000 / 1,030225 = 1 164 794,10.
+    CHECK(s.pension == en_2021 + Cents{1'164'794});
+    CHECK(s.total() == s.pension);
+    CHECK(s.total_servi() == en_2021 + Cents{1'164'794 - 291'199 - 48'533 - 194'132});
+    // Une seule fois.
+    cumul.before_year(pop);
+    cumul.after_year(pop, 2023y);
+    CHECK(cumul.de(a).reduction_base == Cents{291'199});
+}
+
 TEST_CASE("écarts appariés : populations non appariables et calendrier", "[fast][paired]") {
     Population a{2020y};
     Population b{2020y};
@@ -1453,14 +2145,17 @@ TEST_CASE("écarts appariés : populations non appariables et calendrier", "[fas
 }
 
 TEST_CASE("écarts appariés : effet au régime général distinct du départ", "[fast][paired][effet_rg]") {
-    // Née le 15/9/1965, salariée jusqu'en 2000, puis agente de catégorie active, partie le
+    // Née le 15/9/1965, salariée jusqu'en 2000 (trois ans de chômage : pas de carrière longue,
+    // dont l'âge abaissé ne suivrait pas la réforme), puis agente de catégorie active, partie le
     // 1/11/2022 avec une pension publique ; durée complète, tous régimes confondus. Taux plein à l'âge d'ouverture : 63 ans dans la référence
     // (LFSS 2026), un an de plus dans la réforme. Même départ, donc mêmes épisodes : seul l'effet
     // au régime général est décalé.
     const EngineParams params = quiet_params();
     Population pop{2023y};
     const PersonId p = add_person(pop, add_household(pop), ymd(1965, 9, 15), std::nullopt, Sex::Female);
-    add_episode(pop, p, ymd(1980, 1, 1), ymd(2000, 1, 1), EpisodeState::EmploymentPrivate, Cents{3'000'000});
+    add_episode(pop, p, ymd(1980, 1, 1), ymd(1990, 1, 1), EpisodeState::EmploymentPrivate, Cents{3'000'000});
+    add_episode(pop, p, ymd(1990, 1, 1), ymd(1993, 1, 1), EpisodeState::UnemploymentCompensated, Cents{0});
+    add_episode(pop, p, ymd(1993, 1, 1), ymd(2000, 1, 1), EpisodeState::EmploymentPrivate, Cents{3'000'000});
     add_episode(pop, p, ymd(2000, 1, 1), ymd(2022, 11, 1), EpisodeState::EmploymentFpActive, Cents{3'000'000});
     add_episode(pop, p, ymd(2022, 11, 1), std::nullopt, EpisodeState::Retirement, Cents{0});
     auto replayed = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, reference_legislation(), params.departure,
@@ -1578,12 +2273,13 @@ TEST_CASE("Monte Carlo : statistiques calculées à la main", "[fast][paired]") 
     CHECK_FALSE(m[0].ref[2].has_value());
 
     // Table : une ligne par (génération, sexe ou ensemble, indicateur) défini dans les deux
-    // scénarios : quatorze indicateurs inconditionnels (treize cumuls et l'emploi), aucun partant
+    // scénarios : dix-huit indicateurs inconditionnels (dix-sept cumuls et l'emploi), aucun partant
     // ni pension dans la réforme.
     const std::vector<std::vector<GenerationMeans>> reps{m, m};
     const TableData t = paired_by_generation_table(reps, "aod", "ref");
-    CHECK(t.rows() == 5 * 14);
+    CHECK(t.rows() == 5 * 18);
     CHECK(m[2].ref[static_cast<std::size_t>(Indicator::TotalCumul)] == 800.0);  // 500 + 300
+    CHECK(m[2].ref[static_cast<std::size_t>(Indicator::TotalServiCumul)] == 800.0);
 }
 
 TEST_CASE("Monte Carlo : gain des nombres aléatoires communs (R = 16)", "[slow][full_size][paired][omp]") {
@@ -1618,6 +2314,17 @@ TEST_CASE("Monte Carlo : gain des nombres aléatoires communs (R = 16)", "[slow]
     // sont des capitaux ; il reste 0,3 rente par génération et par réplication à cette taille
     // (222 à 10⁵ personnes pour ces 26 générations, prises avant 2046). La variance y dépend d'une
     // ou deux personnes, loin des moyennes à peu près normales que suppose la loi F.
+    //
+    // Retenues du cumul (réductions, suspension) : trop rares elles aussi pour une génération. Au
+    // plus 4,2 personnes réduites sur leur pension de base par génération et par réplication à
+    // cette taille, 1,3 sur une complémentaire, 0,8 suspendue (seize réplications de 10⁴ personnes,
+    // avant 2046). La règle 1 leur est appliquée génération par génération ; les règles 2 et 3, à
+    // la somme des générations (gains mesurés : 12,9, 10,7 et 7,7 ; rapports de 0,81 à 0,91). Le
+    // total servi, dont elles se déduisent, suit toutes les règles.
+    const auto retenue = [](Indicator ind) {
+        return ind == Indicator::ReductionBaseCumul || ind == Indicator::ReductionComplementaireCumul ||
+               ind == Indicator::SuspensionCumul;
+    };
     double log_sum = 0.0;
     int cells = 0;
     for (int gi = 1950; gi <= 1975; ++gi) {
@@ -1639,15 +2346,15 @@ TEST_CASE("Monte Carlo : gain des nombres aléatoires communs (R = 16)", "[slow]
                                 ind == Indicator::AgeDepartureMonths || ind == Indicator::PensionLiq ||
                                 ind == Indicator::AaPensionCumul || ind == Indicator::SrePensionCumul ||
                                 ind == Indicator::CnraclPensionCumul || ind == Indicator::RafpPensionCumul ||
-                                ind == Indicator::TotalPensionLiq;
+                                ind == Indicator::TotalPensionLiq || retenue(ind);
             if (gi < 1965 && propre) {
                 CHECK(st.mean_delta == 0.0);
                 CHECK(var_crn == 0.0);
-            } else {
+            } else if (!retenue(ind)) {
                 INFO("variances : " << var_indep << " / " << var_crn);
                 CHECK(var_indep >= 4.0 * var_crn);
             }
-            if (var_indep > 0.0) {  // 0 : indicateur constant (générations sorties de l'emploi avant T0)
+            if (var_indep > 0.0 && !retenue(ind)) {  // 0 : indicateur constant (générations sorties de l'emploi avant T0)
                 const double ratio = (*indep.sd_crn * *indep.sd_crn) / var_indep;
                 CHECK(ratio >= 1.0 / 6.0);
                 CHECK(ratio <= 6.0);
@@ -1658,6 +2365,26 @@ TEST_CASE("Monte Carlo : gain des nombres aléatoires communs (R = 16)", "[slow]
     }
     REQUIRE(cells > 0);
     CHECK(std::abs(log_sum / cells) <= 0.3);
+    for (const Indicator ind : {Indicator::ReductionBaseCumul, Indicator::ReductionComplementaireCumul,
+                                Indicator::SuspensionCumul}) {
+        const auto toutes = [&](const std::vector<std::vector<GenerationMeans>>& reps, bool reform) {
+            std::vector<double> somme(kR, 0.0);
+            for (int gi = 1950; gi <= 1975; ++gi) {
+                const auto v = series(reps, Year{gi}, ind, reform);
+                std::ranges::transform(somme, v, somme.begin(), std::plus{});
+            }
+            return somme;
+        };
+        const auto ref = toutes(crn, false);
+        const MonteCarloStats st = monte_carlo_stats(ref, toutes(crn, true));
+        const MonteCarloStats indep = monte_carlo_stats(ref, toutes(independent, true));
+        const double gain = (*st.sd_indep * *st.sd_indep) / (*st.sd_crn * *st.sd_crn);
+        const double ratio = (*indep.sd_crn * *indep.sd_crn) / (*st.sd_indep * *st.sd_indep);
+        INFO(indicator_name(ind) << " : gain " << gain << ", rapport " << ratio);
+        CHECK(gain >= 4.0);
+        CHECK(ratio >= 1.0 / 6.0);
+        CHECK(ratio <= 6.0);
+    }
 }
 
 TEST_CASE("divergence : réforme du marché du travail (chômage indemnisé × 0,5, tâche 6)", "[slow][paired][omp]") {

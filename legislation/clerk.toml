@@ -10,7 +10,7 @@ backends = [ "c" ]
 
 [[target]]
 name = "regime_general"
-modules = [ "Rg_parametres", "Rg_acquisition", "Rg_liquidation", "Rg_enfants", "Rg_minimum", "Rg_reversion", "Rg_service" ]
+modules = [ "Rg_parametres", "Rg_acquisition", "Rg_carriere_longue", "Rg_retraite_progressive", "Rg_liquidation", "Rg_enfants", "Rg_minimum", "Rg_reversion", "Rg_service", "Rg_nouvelle_pension" ]
 backends = [ "c" ]
 
 [[target]]
@@ -25,5 +25,5 @@ backends = [ "c" ]
 
 [[target]]
 name = "commun"
-modules = [ "Aspa" ]
+modules = [ "Aspa", "Cumul" ]
 backends = [ "c" ]

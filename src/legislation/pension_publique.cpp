@@ -14,6 +14,9 @@ void LotLiquidationFp::clear() noexcept {
     naissance_.clear();
     effet_.clear();
     deces_.clear();
+    debut_activite_.clear();
+    annee_2023_.clear();
+    provisoire_.clear();
     cessation_.clear();
     services_.clear();
     actifs_.clear();
@@ -32,15 +35,19 @@ void LotLiquidationFp::clear() noexcept {
 }
 
 void LotLiquidationFp::ajouter(const LotCarrieresRg& carrieres, std::size_t i, Date naissance, Date effet,
-                               Date cessation, std::optional<Date> deces) {
+                               Date cessation, const FaitsCarriereLongue& carriere_longue,
+                               std::optional<Date> deces, std::optional<Quotite> provisoire) {
     assert(carrieres.sort_des_services(i) == SortDesServices::PensionPublique);
     const LotCarrieresRg::FaitsPublics& f = carrieres.faits_publics(i);
+    provisoire_.noter(person_.size(), provisoire);
     person_.push_back(carrieres.person(i));
     naissance_.push_back(naissance);
     effet_.push_back(effet);
     deces_.push_back(deces);
+    debut_activite_.push_back(carriere_longue.debut);
+    annee_2023_.push_back(carriere_longue.annee_2023);
     cessation_.push_back(cessation);
-    services_.push_back(f.services);
+    services_.push_back(f.liquidables);
     actifs_.push_back(f.actifs);
     bonification_.push_back(f.bonification);
     majoration_.push_back(f.majoration);
@@ -66,6 +73,8 @@ void LotLiquidationFp::ajouter_sans_carriere(PersonId p, Date naissance, Date ef
     naissance_.push_back(naissance);
     effet_.push_back(effet);
     deces_.push_back(std::nullopt);
+    debut_activite_.push_back(std::nullopt);
+    annee_2023_.push_back(std::nullopt);
     cessation_.push_back(effet);
     services_.push_back(actifs);
     actifs_.push_back(actifs);
@@ -99,6 +108,7 @@ BatchResult LotLiquidationFp::executer(const ContexteRg& ctx) {
     constexpr std::size_t kTaille = kTrancheCatala;
     offsets_par_tranche(offsets_, kTaille, offsets_tranches_);
     offsets_par_tranche(offsets_services_, kTaille, offsets_services_tranches_);
+    const QuotitesProgressives provisoire = provisoire_.vue(n);
     return par_tranches(n, kTaille, [&](std::size_t debut, std::size_t fin) {
         const std::size_t m = fin - debut;
         const auto in = [&](const auto& v) { return std::span{v}.subspan(debut, m); };
@@ -114,10 +124,11 @@ BatchResult LotLiquidationFp::executer(const ContexteRg& ctx) {
         return ctx.backend.liquidation_fp(
             LiquidationFpIn{in(person_), in(naissance_), in(effet_), in(deces_), in(cessation_), in(services_),
                             in(actifs_), in(bonification_), in(majoration_), in(enfants_rg_), in(eleves_), in(traitement_),
-                            in(jours_derniere_annee_),
+                            in(jours_derniere_annee_), CarriereLongueIn{in(debut_activite_), in(annee_2023_)},
                             lignes_.vue(offsets(offsets_tranches_), premiere, lignes),
                             TraitementsFp{offsets(offsets_services_tranches_), services(annee_services_),
-                                          services(traitement_services_), services(jours_services_)}},
+                                          services(traitement_services_), services(jours_services_)},
+                            provisoire.empty() ? provisoire : provisoire.subspan(debut, m)},
             LiquidationFpOut{out(statut_), out(ouverture_), out(duree_requise_), out(liquidables_),
                              out(duree_assurance_), out(decote_), out(surcote_), out(pension_), out(base_),
                              out(montant_surcote_), out(base_sans_decote_), out(minimum_garanti_),

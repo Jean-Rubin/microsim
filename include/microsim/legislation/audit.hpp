@@ -9,6 +9,8 @@
 //     l'arrêt du compte l'année de l'effet de la pension RG ou du décès)) ;
 //   - chaque ligne DroitsFp = acquisition(bilan(épisodes, année civile)), avec le versant
 //     inscrit pour la personne : le tirage du versant lui-même n'est pas refait ;
+//   - chaque début d'activité (persons::DebutActivite) = règle appliquée aux lignes DroitsRg et
+//     DroitsFp de la personne, dès la fin de l'année de son 21e anniversaire ; absent avant ;
 //   - chaque pension RG de droit propre = liquidation à sa date d'effet, sur les
 //     lignes DroitsRg de la personne et les trimestres de ses enfants, puis revalorisation à
 //     chaque 1er janvier postérieur, jusqu'à la date d'observation, tant que le titulaire est vivant
@@ -33,6 +35,18 @@
 //   - chaque droit à réversion du régime général et sa pension = cycle rejoué année par
 //     année depuis le décès de l'assuré (reversion_rg.hpp), sur des droits propres
 //     eux-mêmes recalculés ; aucune ligne en trop ni en moins ;
+//   - chaque ligne ReductionsCumul (J4 bis, tâche 6) = règle du cumul appliquée aux salaires de
+//     l'année et aux pensions propres recalculées, revalorisées jusqu'à cette année ; aucune en
+//     trop ni en moins ;
+//   - chaque ligne DroitsCumul (J4 bis, tâche 7) = droits de l'emploi à partir du cumul intégral,
+//     redaté la première année par le recalcul de la règle du cumul ; aucune en trop ni en moins ;
+//   - chaque nouvelle pension, au régime général et à l'Agirc-Arrco = liquidation des lignes
+//     DroitsCumul à la fin de l'emploi, puis revalorisations ; aucune en trop ni en moins. Sa
+//     réversion est rejouée avec les autres ;
+//   - chaque retraite progressive (J4 bis, tâche 9) = liquidation provisoire à la date où l'emploi
+//     passe à temps partiel, sur les droits recalculés jusqu'à cette date, puis montant entier
+//     revalorisé et fraction de l'année ; date de fin ; aucune en trop ni en moins. Le plancher de la
+//     pension complète est recalculé de même, pour elle et pour la ligne qui l'attend ;
 //   - chaque allocation en cours au 1er janvier de la date d'observation (J3, tâche 10) =
 //     ASPA recalculée pour chaque personne sur les pensions stockées (elles-mêmes auditées),
 //     l'union en cours et les salaires de l'année écoulée ; aucune en trop ni en moins. Les
@@ -47,10 +61,10 @@
 //
 // Portée :
 //   - Full : tout l'historique ;
-//   - Year(t) : les lignes DroitsRg, DroitsAgircArrco et DroitsFp de l'année t et les pensions entrées en
-//     jouissance en t ; pour la réversion, tout l'historique des personnes qui ont
+//   - Year(t) : les lignes DroitsRg, DroitsAgircArrco et DroitsFp de l'année t, les débuts
+//     d'activité de la génération qui a 21 ans en t et les pensions, progressives comprises, entrées en jouissance en t ; pour la réversion, tout l'historique des personnes qui ont
 //     perdu un conjoint ou un ex-conjoint en t ; pour la réversion publique et celle de la
-//     RAFP, toutes les lignes. Après chaque année simulée, cela suffit pour les droits :
+//     RAFP, toutes les lignes ; pour le cumul et ses droits, les lignes de t. Après chaque année simulée, cela suffit pour les droits :
 //     DroitsRg n'est qu'ajoutée (colonnes WriteOnce) et les épisodes passés ne
 //     changent plus (Start, State, Wage WriteOnce ou jamais réécrits ; seule la
 //     fin de l'épisode ouvert bouge, et la fenêtre de l'année la découpe). La
@@ -75,8 +89,9 @@ enum class AuditKind : std::uint8_t {
     DroitsRgMismatch,    ///< ligne DroitsRg différente du recalcul
     DroitsAgircArrcoMismatch,  ///< points d'une année différents du recalcul (J3, tâche 5)
     DroitsFpMismatch,    ///< services publics d'une année différents du recalcul (J4, tâche 3)
+    DebutActiviteMismatch,  ///< début d'activité différent du recalcul, ou connu trop tôt (J4 bis, tâche 2)
     PensionMismatch,     ///< montant différent du recalcul, régime général ou public
-    PensionAtStartMismatch,  ///< montant à la date d'effet différent de la liquidation recalculée (tâche 11)
+    PensionAtStartMismatch,  ///< montant ou trimestres manquants à la date d'effet différents de la liquidation recalculée (tâche 11)
     PensionComponentsMismatch,  ///< montants pour la réversion différents du recalcul (J2, tâche 7)
     ReversionMismatch,   ///< droit ou pension de réversion différent du recalcul, en trop ou absent (J2, tâche 9)
     PensionAgircArrcoMismatch,  ///< pension Agirc-Arrco différente du recalcul, en trop ou absente (J3, tâche 6)
@@ -91,6 +106,10 @@ enum class AuditKind : std::uint8_t {
     PensionRafpMismatch,  ///< rente ou capital RAFP différent du recalcul, en trop ou absent (J4, tâche 7)
     ReversionPubliqueMismatch,  ///< réversion publique différente du recalcul, en trop ou absente (J4, tâche 9)
     ReversionRafpMismatch,      ///< réversion de la RAFP différente du recalcul, en trop ou absente (J4, tâche 9)
+    ReductionCumulMismatch,     ///< réduction de cumul différente du recalcul, en trop ou absente (J4 bis, tâche 6)
+    DroitsCumulMismatch,        ///< droits en cumul intégral différents du recalcul, en trop ou absents (J4 bis, tâche 7)
+    NouvellePensionMismatch,    ///< nouvelle pension différente du recalcul, en trop ou absente (J4 bis, tâche 7)
+    PensionProgressiveMismatch,  ///< retraite progressive différente du recalcul, en trop ou absente (J4 bis, tâche 9)
     LiquidationRefusee,  ///< droit non ouvert à la date d'effet d'une pension
     Echec,               ///< le backend a échoué sur le recalcul
 };
@@ -98,7 +117,9 @@ enum class AuditKind : std::uint8_t {
 struct AuditFinding {
     AuditKind kind;
     PersonId person;
-    Year year;  ///< année de la ligne de droits, de la date d'effet de la pension, ou du décès de l'assuré ;
+    Year year;  ///< année de la ligne de droits, du 21e anniversaire pour un début d'activité, de la
+              ///< date d'effet de la pension, ou du décès de l'assuré ;
+              ///< pour une réduction de cumul ou les droits du cumul intégral, leur année ;
               ///< pour une allocation, année du 1er janvier où elle est due
 
     friend bool operator==(const AuditFinding&, const AuditFinding&) = default;

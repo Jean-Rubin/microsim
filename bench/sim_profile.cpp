@@ -150,7 +150,7 @@ YearCounts count_year(const Population& pop, Year t) {
 }
 
 /// Familles d'appels législatifs, dans l'ordre du champ "families" de la sortie.
-constexpr std::size_t kFamilles = 16;
+constexpr std::size_t kFamilles = 20;
 
 struct Repetition {
     double generate = 0, replay = 0, simulate = 0, counting = 0;
@@ -167,7 +167,8 @@ void store(const BackendStats& s, std::size_t k, Repetition& r) {
                                               &s.enfants,     &s.reversion, &s.acquisition_aa,
                                               &s.liquidation_aa, &s.service_aa, &s.minimum, &s.reversion_aa, &s.aspa,
                                               &s.acquisition_fp, &s.coordination_fp, &s.liquidation_fp,
-                                              &s.rafp, &s.reversion_fp};
+                                              &s.rafp, &s.reversion_fp, &s.debut_activite, &s.cumul,
+                                              &s.nouvelle_pension, &s.fraction_progressive};
     for (std::size_t j = 0; j < kFamilles; ++j) {
         r.leg_seconds[k][j] = f[j]->seconds();
         r.leg_batches[k][j] = f[j]->batches.load();
@@ -258,7 +259,7 @@ std::string to_json(const Options& o, const std::vector<Repetition>& reps) {
        << (o.native ? "native" : "catala") << "\",\n  \"households\": " << o.households
        << ",\n  \"last_year\": " << o.last_year << ",\n  \"threads\": " << o.threads
        << ",\n  \"callers\": [\"rejeu\", \"etape_e\", \"etape_f\"],\n  \"families\": [\"acquisition\", "
-          "\"liquidation\", \"service\", \"enfants\", \"reversion\", \"acquisition_aa\", \"liquidation_aa\", \"service_aa\", \"minimum\", \"reversion_aa\", \"aspa\", \"acquisition_fp\", \"coordination_fp\", \"liquidation_fp\", \"rafp\", \"reversion_fp\"],\n  \"repetitions\": [\n";
+          "\"liquidation\", \"service\", \"enfants\", \"reversion\", \"acquisition_aa\", \"liquidation_aa\", \"service_aa\", \"minimum\", \"reversion_aa\", \"aspa\", \"acquisition_fp\", \"coordination_fp\", \"liquidation_fp\", \"rafp\", \"reversion_fp\", \"debut_activite\", \"cumul\", \"nouvelle_pension\", \"fraction_progressive\"],\n  \"repetitions\": [\n";
     for (std::size_t k = 0; k < reps.size(); ++k) {
         const Repetition& r = reps[k];
         os << "    {\"generate_s\": " << r.generate << ", \"replay_s\": " << r.replay << ", \"simulate_s\": "
@@ -306,7 +307,7 @@ int main(int argc, char** argv) {
     for (int k = 0; k < o.repetitions; ++k) {
         const BenchLegislation reference;
         const BenchLegislation leg{s.legislation.reforme_rg, s.legislation.reforme_agirc_arrco,
-                                   s.legislation.reforme_aspa, s.legislation.reforme_fp};
+                                   s.legislation.reforme_aspa, s.legislation.reforme_fp, s.legislation.reforme_cumul};
         reps.push_back(o.native ? run_once(s, *prepared, o, leg, reference.native(), leg.native())
                                 : run_once(s, *prepared, o, leg, reference.backend(), leg.backend()));
         const Repetition& r = reps.back();

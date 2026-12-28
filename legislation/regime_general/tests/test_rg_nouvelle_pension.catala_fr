@@ -1,0 +1,310 @@
+# Cas types : nouvelle pension d'un retraité en cumul intégral
+
+> Usage de Rg_nouvelle_pension
+
+Les cas S1 à S3 sont ceux de `docs/sources-J4bis.md`, § 9, calculés à la main avant le code.
+Barèmes :
+
+- coefficients de revalorisation pour un effet en 2026 (circulaire CNAV n° 2025-29) : 1,085
+  pour 2023, 1,031 pour 2024, 1,009 pour 2025, 1 pour 2026 ;
+- plafond annuel de la sécurité sociale : 43 992 € en 2023, 46 368 € en 2024, 47 100 € en
+  2025, 48 060 € en 2026 ; 5 % de celui de 2026 = 2 403 € par an, soit 200,25 € par mois ;
+- effet possible à partir du 1er septembre 2023 ; plafond abrogé pour les effets à partir du
+  1er janvier 2027.
+
+Situation commune (S1) : né le 10 février 1959, durée requise de 167 trimestres, première
+pension le 1er janvier 2023, cumul intégral aussitôt, emploi à 30 000 € par an.
+
+```catala-metadata
+# Entrées communes ; chaque cas ne donne que ce qui change.
+déclaration champ d'application Cas:
+  contexte naissance contenu date
+  contexte effet contenu date
+  contexte deces contenu optionnel de date
+  contexte carriere contenu liste de Rg_nouvelle_pension.AnneeDeCumul
+  contexte premiere_pension contenu optionnel de Rg_nouvelle_pension.PremierePension
+  contexte plafond_annuel contenu argent
+  contexte taux_plein contenu décimal
+  contexte decalage_duree_requise contenu entier
+  résultat calcul contenu Rg_nouvelle_pension.NouvellePensionRg
+
+déclaration annee contenu Rg_nouvelle_pension.AnneeDeCumul
+  dépend de n contenu entier,
+            salaire contenu argent,
+            coefficient contenu décimal,
+            trimestres contenu entier,
+            jours contenu entier,
+            plafond contenu argent
+  égal à
+    Rg_nouvelle_pension.AnneeDeCumul {
+      -- annee: n
+      -- salaire_porte_au_compte: salaire
+      -- coefficient_revalorisation: coefficient
+      -- trimestres_valides: trimestres
+      -- jours: jours
+      -- plafond_annuel: plafond
+    }
+
+déclaration trois_annees contenu liste de Rg_nouvelle_pension.AnneeDeCumul
+  égal à
+    [annee de 2023, 30 000 €, 1,085, 4, 360, 43 992 €;
+     annee de 2024, 30 000 €, 1,031, 4, 360, 46 368 €;
+     annee de 2025, 30 000 €, 1,009, 4, 360, 47 100 €]
+```
+
+```catala
+champ d'application Cas:
+  définition naissance égal à |1959-02-10|
+  définition effet égal à |2026-07-01|
+  définition deces égal à Absent
+  définition carriere égal à trois_annees ++ [annee de 2026, 15 000 €, 1,0, 4, 180, 48 060 €]
+  définition premiere_pension égal à
+    Présent contenu (Rg_nouvelle_pension.PremierePension {
+      -- date_effet: |2023-01-01|
+      -- trimestres_de_l_annee: 0
+    })
+  définition plafond_annuel égal à 48 060 €
+  définition taux_plein égal à 50 %
+  définition decalage_duree_requise égal à 0
+
+  définition calcul égal à résultat de Rg_nouvelle_pension.NouvellePensionRg avec {
+    -- date_naissance: naissance
+    -- date_effet: effet
+    -- date_deces: deces
+    -- carriere: carriere
+    -- premiere_pension: premiere_pension
+    -- plafond_annuel: plafond_annuel
+    -- premier_effet_possible: |2023-09-01|
+    -- part_du_plafond: 5 %
+    -- plafond_abroge_a_partir_du: |2027-01-01|
+    -- taux_plein: taux_plein
+    -- decalage_duree_requise: decalage_duree_requise
+  }
+```
+
+## S1 : effet en 2026
+
+Emploi du 1er janvier 2023 au 30 juin 2026 ; 15 000 € en 2026, qui valideraient quatre
+trimestres (15 000 / 1 803 = 8). Effet le 1er juillet 2026.
+
+- Trimestres : 4 + 4 + 4, puis 2 trimestres civils entiers avant le 1er juillet = **14**.
+- Salaires : 30 000 × 1,085 + 30 000 × 1,031 + 30 000 × 1,009 + 15 000 = 108 750 €, pour
+  42 mois ; par an, 108 750 / 42 × 12 = **31 071,43 €**.
+- Pension : 31 071,43 × 50 % × 14 / 167 = 1 302,40 € par an, sous 2 403 €, soit
+  1 302,3952 / 12 = 108,5329, **108,53 €** par mois.
+
+L'année 2026 compte dans le salaire de base (R. 351-29, III) : sans elle, on aurait
+31 250 € et 109,16 €. Le même calcul sans aucun levier (`en_vigueur`) vérifie les valeurs par
+défaut. Une première pension de juillet 2022 (`premiere_plus_tot`) ne retire rien aux années
+suivantes.
+
+```catala
+#[test] déclaration champ d'application S1:
+  cas champ d'application Cas
+  premiere_plus_tot champ d'application Cas
+  interne en_vigueur contenu Rg_nouvelle_pension.NouvellePensionRg
+
+champ d'application S1:
+  définition premiere_plus_tot.premiere_pension égal à
+    Présent contenu (Rg_nouvelle_pension.PremierePension {
+      -- date_effet: |2022-07-01| -- trimestres_de_l_annee: 4
+    })
+  assertion premiere_plus_tot.calcul.trimestres = 14
+  définition en_vigueur égal à résultat de Rg_nouvelle_pension.NouvellePensionRg avec {
+    -- date_naissance: |1959-02-10|
+    -- date_effet: |2026-07-01|
+    -- date_deces: Absent
+    -- carriere: trois_annees ++ [annee de 2026, 15 000 €, 1,0, 4, 180, 48 060 €]
+    -- premiere_pension: Absent
+    -- plafond_annuel: 48 060 €
+    -- premier_effet_possible: |2023-09-01|
+    -- part_du_plafond: 5 %
+    -- plafond_abroge_a_partir_du: |2027-01-01|
+  }
+  assertion en_vigueur.pension_mensuelle = 108,53 €
+  assertion cas.calcul.duree_requise = 167
+  assertion cas.calcul.trimestres = 14
+  assertion cas.calcul.salaire_annuel_moyen = 31 071,43 €
+  assertion non cas.calcul.plafond_applique
+  assertion cas.calcul.pension_mensuelle = 108,53 €
+```
+
+## S2 : le plafond de 5 %
+
+Entrées fictives, puisque le plafond ne peut pas être atteint au régime général avant 2027
+(`docs/sources-J4bis.md`, § 6 j) : cinq années à 45 000 €, plafond de 48 060 €, coefficients
+de 1. 45 000 × 50 % × 20 / 167 = 2 694,61 € par an.
+
+- Effet le 1er décembre 2026 : ramené à 2 403 €, soit **200,25 €** par mois.
+- Effet le 1er janvier 2027, premier jour sans plafond, et le 1er janvier 2028 :
+  2 694,6108 / 12 = 224,5509, **224,55 €**.
+
+```catala-metadata
+déclaration cinq_annees contenu liste de Rg_nouvelle_pension.AnneeDeCumul
+  dépend de derniere contenu entier
+  égal à
+    transforme chaque i parmi [0; 1; 2; 3; 4] en
+      annee de (derniere - i), 45 000 €, 1,0, 4, 360, 48 060 €
+```
+
+```catala
+#[test] déclaration champ d'application S2:
+  plafonnee champ d'application Cas
+  sans_plafond champ d'application Cas
+  cas_reel champ d'application Cas
+
+champ d'application S2:
+  définition plafonnee.effet égal à |2026-12-01|
+  définition plafonnee.carriere égal à cinq_annees de 2025
+  assertion plafonnee.calcul.trimestres = 20
+  assertion plafonnee.calcul.plafond_applique
+  assertion plafonnee.calcul.pension_mensuelle = 200,25 €
+
+  définition sans_plafond.effet égal à |2027-01-01|
+  définition sans_plafond.carriere égal à cinq_annees de 2026
+  assertion non sans_plafond.calcul.plafond_applique
+  assertion sans_plafond.calcul.pension_mensuelle = 224,55 €
+
+  définition cas_reel.effet égal à |2028-01-01|
+  définition cas_reel.carriere égal à cinq_annees de 2027
+  assertion cas_reel.calcul.trimestres = 20
+  assertion cas_reel.calcul.pension_mensuelle = 224,55 €
+```
+
+## S2 bis : première pension après 2027
+
+Né le 10 février 1960 (167), 67 ans avant le 1er mars 2027 ; première pension le 1er mars
+2027. Emploi du 1er avril 2027 au 30 juin 2028, à 30 000 € par an : 22 500 € en 2027, sur
+neuf mois, puis 15 000 €. Coefficients de 1. Effet le 1er juillet 2028.
+
+- La première pension garde les trimestres de 2027 d'avant son effet : trois validés, mais
+  aucun trimestre civil entier avant le 1er mars. Rien à déduire.
+- Trimestres : 4 + 2 = **6**. Salaire de base : 37 500 / 15 × 12 = 30 000 €.
+- 30 000 × 50 % × 6 / 167 = 538,92 € par an, **44,91 €** par mois, sans plafond.
+
+Contre-épreuve : si la première pension avait pris effet le 1er juillet 2027, avec quatre
+trimestres au compte, elle en garderait deux, ceux d'avant cette date. Il en resterait deux
+pour 2027, soit 4 au total : 30 000 × 50 % × 4 / 167 / 12 = 29,9401, **29,94 €**.
+
+```catala
+#[test] déclaration champ d'application S2bis:
+  cas champ d'application Cas
+  meme_annee champ d'application Cas
+
+champ d'application S2bis:
+  définition cas.naissance égal à |1960-02-10|
+  définition cas.effet égal à |2028-07-01|
+  définition cas.carriere égal à
+    [annee de 2027, 22 500 €, 1,0, 4, 270, 49 000 €;
+     annee de 2028, 15 000 €, 1,0, 4, 180, 50 000 €]
+  définition cas.premiere_pension égal à
+    Présent contenu (Rg_nouvelle_pension.PremierePension {
+      -- date_effet: |2027-03-01| -- trimestres_de_l_annee: 3
+    })
+  assertion cas.calcul.trimestres = 6
+  assertion cas.calcul.salaire_annuel_moyen = 30 000 €
+  assertion cas.calcul.pension_mensuelle = 44,91 €
+
+  définition meme_annee.naissance égal à |1960-02-10|
+  définition meme_annee.effet égal à |2028-07-01|
+  définition meme_annee.carriere égal à
+    [annee de 2027, 22 500 €, 1,0, 4, 270, 49 000 €;
+     annee de 2028, 15 000 €, 1,0, 4, 180, 50 000 €]
+  définition meme_annee.premiere_pension égal à
+    Présent contenu (Rg_nouvelle_pension.PremierePension {
+      -- date_effet: |2027-07-01| -- trimestres_de_l_annee: 4
+    })
+  assertion meme_annee.calcul.trimestres = 4
+  assertion meme_annee.calcul.pension_mensuelle = 29,94 €
+```
+
+## S3 : décès pendant l'emploi
+
+Assuré de S1, mort le 15 mai 2026 ; la pension est calculée au 1er juin 2026. Son compte
+s'arrête à la fin du dernier trimestre civil entier : 8 333,33 € de janvier à mars 2026.
+
+- Trimestres : 12 + 1 = **13**.
+- Salaires : 93 750 + 8 333,33 = 102 083,33 € pour 39 mois, soit 31 410,26 € par an.
+- 31 410,2554 × 50 % × 13 / 167 = 1 222,55 € par an, 101,8796, **101,88 €** par mois.
+
+Le décès compte, pas l'effet : pour une mort le 20 juin 2026 et un effet au 1er juillet, le
+deuxième trimestre civil n'est pas entier. Toujours 13 trimestres.
+
+```catala
+#[test] déclaration champ d'application S3:
+  mai champ d'application Cas
+  juin champ d'application Cas
+
+champ d'application S3:
+  définition mai.effet égal à |2026-06-01|
+  définition mai.deces égal à Présent contenu |2026-05-15|
+  définition mai.carriere égal à
+    trois_annees ++ [annee de 2026, 8 333,33 €, 1,0, 4, 90, 48 060 €]
+  assertion mai.calcul.trimestres = 13
+  assertion mai.calcul.salaire_annuel_moyen = 31 410,26 €
+  assertion mai.calcul.pension_mensuelle = 101,88 €
+
+  définition juin.effet égal à |2026-07-01|
+  définition juin.deces égal à Présent contenu |2026-06-20|
+  définition juin.carriere égal à
+    trois_annees ++ [annee de 2026, 8 333,33 €, 1,0, 4, 90, 48 060 €]
+  assertion juin.calcul.trimestres = 13
+  assertion juin.calcul.pension_mensuelle = 101,88 €
+```
+
+## Limites
+
+- **Année sans trimestre** : S1, avec 1 000 € en 2026. Aucun trimestre : ni le salaire, ni les
+  mois de 2026 ne comptent. 12 trimestres, 93 750 / 3 = 31 250 € ;
+  31 250 × 50 % × 12 / 167 / 12 = 93,5629, **93,56 €**.
+- **Plafond d'une période courte** : trois mois à 30 000 € d'octobre à décembre 2025, puis
+  rien ; effet le 1er janvier 2026. Salaire retenu : 47 100 × 90 / 360 = 11 775 €, × 1,009
+  = 11 880,975 €, soit 47 523,90 € par an. 4 trimestres :
+  47 523,90 × 50 % × 4 / 167 / 12 = 47,4290, **47,43 €**.
+- **Aucun droit** : aucune année ; pension nulle.
+- **Durée requise dépassée** : 45 années, 180 trimestres ; la durée retenue est de 167, donc
+  45 000 × 50 % / 12 = **1 875 €**, effet en 2028.
+- **Leviers** : S1 avec deux trimestres requis de plus, 1 / 169 au lieu de 1 / 167 :
+  31 071,4286 × 50 % × 14 / 169 / 12 = 107,2485, **107,25 €** ; avec un taux plein de 40 % :
+  86,8263, **86,83 €**.
+
+```catala
+#[test] déclaration champ d'application Limites:
+  sans_trimestre champ d'application Cas
+  periode_courte champ d'application Cas
+  aucun_droit champ d'application Cas
+  duree_depassee champ d'application Cas
+  duree_allongee champ d'application Cas
+  taux_reduit champ d'application Cas
+
+champ d'application Limites:
+  définition sans_trimestre.carriere égal à
+    trois_annees ++ [annee de 2026, 1 000 €, 1,0, 0, 180, 48 060 €]
+  assertion sans_trimestre.calcul.trimestres = 12
+  assertion sans_trimestre.calcul.salaire_annuel_moyen = 31 250 €
+  assertion sans_trimestre.calcul.pension_mensuelle = 93,56 €
+
+  définition periode_courte.effet égal à |2026-01-01|
+  définition periode_courte.carriere égal à [annee de 2025, 30 000 €, 1,009, 4, 90, 47 100 €]
+  assertion periode_courte.calcul.salaire_annuel_moyen = 47 523,90 €
+  assertion periode_courte.calcul.pension_mensuelle = 47,43 €
+
+  définition aucun_droit.carriere égal à []
+  assertion aucun_droit.calcul.trimestres = 0
+  assertion aucun_droit.calcul.salaire_annuel_moyen = 0 €
+  assertion aucun_droit.calcul.pension_mensuelle = 0 €
+
+  définition duree_depassee.effet égal à |2028-01-01|
+  définition duree_depassee.carriere égal à
+    transforme chaque i parmi (Liste.séquence de 0, 45) en
+      annee de (2027 - i), 45 000 €, 1,0, 4, 360, 48 060 €
+  assertion duree_depassee.calcul.trimestres = 180
+  assertion duree_depassee.calcul.pension_mensuelle = 1 875 €
+
+  définition duree_allongee.decalage_duree_requise égal à 2
+  assertion duree_allongee.calcul.duree_requise = 169
+  assertion duree_allongee.calcul.pension_mensuelle = 107,25 €
+
+  définition taux_reduit.taux_plein égal à 40 %
+  assertion taux_reduit.calcul.pension_mensuelle = 86,83 €
+```

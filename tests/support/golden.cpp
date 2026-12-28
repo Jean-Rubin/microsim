@@ -39,10 +39,14 @@ constexpr int kThreads = 1;
 // naissances de 30 à 1. Les deux chemins sont donc figés, chacun par une commande.
 constexpr std::string_view kRunAlignment = "alignment.source=\"none\"";
 
+// Une personne sur deux disposée à une retraite progressive : aux valeurs par défaut, moins d'une
+// sur trente, aucune des personnes figées n'en prend une.
+constexpr std::string_view kRunProgressive = "departure.progressive.propension=[0.5, 0.5]";
+
 constexpr std::array kPanel{PanelTable::Persons,  PanelTable::Unions,   PanelTable::Filiations,
                             PanelTable::Episodes, PanelTable::DroitsRg, PanelTable::DroitsAgircArrco,
                             PanelTable::DroitsFp, PanelTable::Pensions, PanelTable::DroitsReversion,
-                            PanelTable::Allocations};
+                            PanelTable::Allocations, PanelTable::ReductionsCumul, PanelTable::DroitsCumul};
 
 /// Une table ajoutée au panel fait échouer la compilation ici (-Wswitch) :
 /// l'ajouter à kPanel et à kRunFiles.
@@ -57,7 +61,9 @@ constexpr bool in_panel(PanelTable t) {
         case PanelTable::DroitsFp:
         case PanelTable::Pensions:
         case PanelTable::DroitsReversion:
-        case PanelTable::Allocations: return std::ranges::find(kPanel, t) != kPanel.end();
+        case PanelTable::Allocations:
+        case PanelTable::ReductionsCumul:
+        case PanelTable::DroitsCumul: return std::ranges::find(kPanel, t) != kPanel.end();
     }
     return false;
 }
@@ -87,6 +93,8 @@ std::vector<Output> run_outputs() {
         {"panel/pensions/rep-0000.parquet", "pensions.csv", {"scenario", "replication"}},
         {"panel/droits_reversion/rep-0000.parquet", "droits_reversion.csv", {"scenario", "replication", "id"}},
         {"panel/allocations/rep-0000.parquet", "allocations.csv", {"scenario", "replication", "id"}},
+        {"panel/reductions_cumul/rep-0000.parquet", "reductions_cumul.csv", {"scenario", "replication", "id"}},
+        {"panel/droits_cumul/rep-0000.parquet", "droits_cumul.csv", {"scenario", "replication", "id"}},
         {"panel/pensions_annual.parquet", "pensions_annual.csv", {"scenario", "replication"}},
         {"alignment.parquet", "", {}},  // vide sans alignement ; figé par `compare`
         {"matching.parquet", "matching.csv", {"scenario", "replication", "id"}},
@@ -295,6 +303,7 @@ std::expected<std::vector<GoldenFile>, std::string> golden_outputs(scenario::Bac
 
     std::vector<std::string> run_sets = sets;
     run_sets.emplace_back(kRunAlignment);
+    run_sets.emplace_back(kRunProgressive);
     run_sets.push_back("output.panel=[" + panel + "]");
     std::ostringstream out;
     std::ostringstream err;

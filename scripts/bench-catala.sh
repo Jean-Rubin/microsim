@@ -26,9 +26,12 @@
 #              l'ASPA, puis HasardCale à part et un profil perf (docs/mesures-catala-J3.md)
 #   j4         clôture du J4 : les mêmes mesures que j3, puis la réforme du traitement de
 #              référence de la fonction publique (docs/mesures-catala-J4.md)
+#   j4bis      clôture du J4 bis : les mêmes mesures que j3, puis les anciennes règles du
+#              cumul maintenues après 2027 (docs/mesures-catala-J4bis.md)
 #
-# Données brutes : docs/mesures-catala-J1/, ou MICROSIM_BENCH_OUT (les étapes j2, j3 et j4
-# écrivent toujours dans docs/mesures-catala-J2/, -J3/ et -J4/). Conditions à respecter (WSL2) :
+# Données brutes : docs/mesures-catala-J1/, ou MICROSIM_BENCH_OUT (les étapes j2, j3, j4
+# et j4bis écrivent toujours dans docs/mesures-catala-J2/, -J3/, -J4/ et -J4bis/). Conditions
+# à respecter (WSL2) :
 # secteur branché, mode Windows « Performances optimales », autres applications
 # fermées ; consigner le mode dans MICROSIM_POWER_MODE (relevé par l'étape env).
 set -euo pipefail
@@ -278,6 +281,15 @@ step_j4() {
     --households "$SIM_HOUSEHOLDS" --threads 1 --repetitions 3 --json "$OUT/sim-1e5-fp-traitement-threads1.json"
   build/release/bench/microsim_sim_profile --scenario scenarios/fp_traitement_reference.toml --backend catala \
     --households "$SIM_HOUSEHOLDS" --threads 1 --repetitions 1 --json "$OUT/sim-1e5-fp-traitement-catala-threads1.json"
+}
+
+# Clôture du J4 bis : familles ajoutées, cumul, seconde pension et retraite progressive, et les
+# carrières longues dans les liquidations. Le contrefactuel du jalon change le nombre de lignes de
+# ces familles (plus de cumuls intégraux, donc de secondes pensions) : à part.
+step_j4bis() {
+  cloture_complete docs/mesures-catala-J4bis
+  build/release/bench/microsim_sim_profile --scenario scenarios/cumul_anciennes_regles.toml --backend native \
+    --households "$SIM_HOUSEHOLDS" --threads 1 --repetitions 3 --json "$OUT/sim-1e5-cumul-anciennes-threads1.json"
 }
 
 steps=("$@")

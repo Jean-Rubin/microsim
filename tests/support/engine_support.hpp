@@ -6,6 +6,7 @@
 #include "microsim/engine/simulate.hpp"
 #include "microsim/engine/transition_params.hpp"
 #include "microsim/legislation/baremes_rg.hpp"
+#include "microsim/legislation/baremes_transitions.hpp"
 #include "microsim/legislation/catala_backend.hpp"
 #include "microsim/legislation/native_backend.hpp"
 #include "microsim/legislation/lots_rg.hpp"
@@ -48,8 +49,8 @@ inline legislation::PartsFp test_parts_fp() {
     return legislation::PartsFp{.sre = Taux{40'000}, .primes_sre = Taux{25'000}, .primes_cnracl = Taux{20'000}};
 }
 
-/// Législation des tests : barèmes publiés de legislation/baremes, prolongés de
-/// 1901 à 2100 par des hypothèses macro (test_hypotheses() par défaut, stables
+/// Législation des tests : barèmes publiés de legislation/baremes et des carrières longues
+/// (params/), prolongés de 1901 à 2100 par des hypothèses macro (test_hypotheses() par défaut, stables
 /// quand le fichier du COR change), backend Catala par défaut.
 /// Non copiable : le contexte pointe sur ses propres membres.
 template <class Backend>
@@ -58,9 +59,10 @@ public:
     explicit BasicTestLegislation(legislation::ReformeRg reforme = {},
                                   const macro::HypothesesMacro& hypotheses = test_hypotheses(),
                                   legislation::ReformeAgircArrco reforme_aa = {},
-                                  legislation::ReformeAspa reforme_aspa = {}, legislation::ReformeFp reforme_fp = {})
+                                  legislation::ReformeAspa reforme_aspa = {}, legislation::ReformeFp reforme_fp = {},
+                                  legislation::ReformeCumul reforme_cumul = {})
         : indices_{hypotheses, Year{1900}, Year{2100}},
-          backend_{baremes(indices_), std::move(reforme), reforme_aa, reforme_aspa, reforme_fp},
+          backend_{baremes(indices_), std::move(reforme), reforme_aa, reforme_aspa, reforme_fp, reforme_cumul},
           ctx_{legislation::LegislationBackendRef{backend_}, &indices_, test_parts_fp()} {}
     BasicTestLegislation(const BasicTestLegislation&) = delete;
     BasicTestLegislation& operator=(const BasicTestLegislation&) = delete;
@@ -71,6 +73,17 @@ private:
     static legislation::BaremesRg baremes(const macro::IndicesMacro& indices) {
         auto publies = legislation::charger_baremes_rg(std::filesystem::path{MICROSIM_LEGISLATION_DIR} / "baremes");
         REQUIRE(publies.has_value());
+        const std::filesystem::path params{MICROSIM_PARAMS_DIR};
+        const auto carrieres_longues = legislation::charger_carrieres_longues(
+            params / "carriere_longue.csv", params / "duree_requise_avant_2023.csv");
+        REQUIRE(carrieres_longues.has_value());
+        legislation::brancher_carrieres_longues(*publies, *carrieres_longues);
+        const auto cumul = legislation::charger_cumul(params / "cumul_emploi_retraite.csv");
+        REQUIRE(cumul.has_value());
+        publies->cumul = *cumul;
+        const auto progressive = legislation::charger_progressive(params / "retraite_progressive.csv");
+        REQUIRE(progressive.has_value());
+        publies->progressive = *progressive;
         auto b = legislation::baremes_depuis_hypotheses(*publies, indices, Year{1901}, Year{2100});
         REQUIRE(b.has_value());
         return std::move(*b);
@@ -120,8 +133,14 @@ inline Population replayed_population(rng::Seed seed, std::uint32_t households, 
     return std::move(*replayed);
 }
 
-/// Paramètres sans aucun événement : ni décès, ni naissance, ni transition, et
-/// multiplicateurs d'âge neutres. Les tests ajoutent les risques qu'ils étudient.
+/// Retire l'emploi après le départ : la retraite redevient absorbante.
+inline void sans_emploi_de_retraite(EngineParams& p) {
+    p.cumul_emploi.reprise_annual_rates.fill(0.0);
+    p.cumul_emploi.arret_annual_rates.fill(0.0);
+}
+
+/// Paramètres sans aucun événement : ni décès, ni naissance, ni transition, ni
+/// emploi après le départ, et multiplicateurs d'âge neutres. Les tests ajoutent les risques qu'ils étudient.
 inline EngineParams quiet_params() {
     EngineParams p;
     p.mortality.gompertz_a = {0.0, 0.0};
@@ -130,6 +149,7 @@ inline EngineParams quiet_params() {
         row.fill(0.0);
     }
     p.labour.age_multiplier = {1.0, 1.0, 1.0, 1.0};
+    sans_emploi_de_retraite(p);
     return p;
 }
 

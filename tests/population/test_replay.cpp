@@ -101,7 +101,7 @@ TEST_CASE("rejeu : refusé sous une réforme qui recule l'âge d'ouverture", "[f
     CHECK_FALSE(replayed.error().failures.empty());
 }
 
-TEST_CASE("audit : un centime d'écart sur une ligne de droits est signalé", "[fast][population]") {
+TEST_CASE("audit : un centime d'écart sur une ligne de droits est signalé", "[fast][long][population]") {
     const legislation::ContexteRg& ctx = reference_legislation();
     auto replayed = rejouer_droits(generate(kSeed, 20, 0.05), ctx, DepartureParams{}, kSeed,
                                    rng::Replication{0});
@@ -178,6 +178,14 @@ TEST_CASE("audit : un centime d'écart sur une ligne de droits est signalé", "[
         }
         SECTION("jours actifs") {
             pop.get_mut<droits_fp::JoursActifs>()[r] += Jours{1};
+            CHECK(legislation::audit_legislation(pop, ctx) == std::vector{ecart});
+        }
+        SECTION("traitement ramené au temps complet") {
+            pop.get_mut<droits_fp::TraitementTempsPlein>()[r] += Cents{1};
+            CHECK(legislation::audit_legislation(pop, ctx) == std::vector{ecart});
+        }
+        SECTION("jours pondérés par la quotité") {
+            pop.get_mut<droits_fp::JoursLiquidables>()[r] -= CentiJours{1};
             CHECK(legislation::audit_legislation(pop, ctx) == std::vector{ecart});
         }
         SECTION("trimestres") {

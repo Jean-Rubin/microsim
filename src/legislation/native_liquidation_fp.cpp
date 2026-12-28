@@ -25,6 +25,8 @@
 #include "arithmetique_native.hpp"
 #include "baremes_liquidation_fp.hpp"
 #include "batch_checks.hpp"
+#include "regles_carriere_longue.hpp"
+#include "regles_retraite_progressive.hpp"
 
 #include <algorithm>
 #include <array>
@@ -152,7 +154,13 @@ bool liquider(const LiquidationFpIn& in, std::size_t i, const BaremesRg& baremes
     const Date naissance = in.date_naissance[i];
     const Date effet = in.date_effet[i];
     const auto b = detail::baremes_liquidation_fp(baremes, in, i);
-    if (!b || std::chrono::year_month_day{effet}.day() != std::chrono::day{1}) {
+    if (!b || std::chrono::year_month_day{effet}.day() != std::chrono::day{1} ||
+        detail::bareme_carriere_longue_absent(baremes, in.carriere_longue, i)) {
+        return false;
+    }
+    // Liquidation provisoire : barème manquant, ou assuré mort, l'échec revient à Catala.
+    const std::optional<Quotite> provisoire = detail::valeur_facultative(in.provisoire, i);
+    if (provisoire && (!baremes.progressive || in.date_deces[i])) {
         return false;
     }
     const std::int64_t bonification = in.trimestres_bonification[i].value();
@@ -172,7 +180,12 @@ bool liquider(const LiquidationFpIn& in, std::size_t i, const BaremesRg& baremes
     // Catégorie, âge d'ouverture et durée requise.
     const bool actif = in.jours_services_actifs[i] >= kJoursActifsMinimum;
     const ParametresFp& p = actif ? b->actif : b->sedentaire;
-    const std::int64_t requise = p.duree_requise.value() + lv.decalage_duree_requise;
+    // Durée de droit commun (L. 161-17-3 CSS), rédaction de 2014 pour un effet antérieur au 1er
+    // septembre 2023 ; les actifs gardent celle de leur barème.
+    const std::int64_t requise_droit_commun =
+        detail::duree_requise_de_2014(baremes, naissance, effet).value_or(b->sedentaire.duree_requise).value() +
+        lv.decalage_duree_requise;
+    const std::int64_t requise = actif ? p.duree_requise.value() + lv.decalage_duree_requise : requise_droit_commun;
     if (requise < 1 || requise > kTrimestresMax || std::abs(lv.decalage_aod_mois) > 1'200) {
         return false;
     }
@@ -180,11 +193,9 @@ bool liquider(const LiquidationFpIn& in, std::size_t i, const BaremesRg& baremes
         naissance >= lv.decalage_aod_nes_a_partir_du && effet >= lv.decalage_aod_effet_a_partir_du
             ? lv.decalage_aod_mois
             : 0;
-    const Date ouverture = detail::ajoute_mois(naissance, p.age_ouverture.count() + decalage);
+    const Date date_age_de_la_categorie = detail::ajoute_mois(naissance, p.age_ouverture.count() + decalage);
     // Mort sans pension : droit ouvert d'office, sans décote (réversion).
     const bool apres_deces = in.date_deces[i].has_value();
-    const bool ouvert = apres_deces || effet >= ouverture;
-
     // Trimestres liquidables : seize pour 1 461 jours, au plus proche (jamais d'égalité).
     const std::int64_t services = (2 * 16 * jours + 1'461) / (2 * 1'461);
 
@@ -203,10 +214,24 @@ bool liquider(const LiquidationFpIn& in, std::size_t i, const BaremesRg& baremes
         duree += std::min(kTrimestresParAnnee, s + cotises + assimiles);
     }
 
+    // Carrière longue (L. 25 bis) : âge abaissé, s'il précède celui de la catégorie.
+    const std::optional<Date> anticipee =
+        detail::depart_anticipe(baremes, in.carriere_longue, c, i, naissance, effet,
+                                bonification + majoration + enfants_rg, requise_droit_commun, kTrimestresParAnnee);
+    const bool carriere_longue = anticipee && effet >= *anticipee;
+    Date ouverture = anticipee ? std::min(*anticipee, date_age_de_la_categorie) : date_age_de_la_categorie;
+    bool ouvert = apres_deces || effet >= ouverture;
+    if (provisoire) {  // retraite progressive (L. 89 bis) : ses propres conditions, tout le reste inchangé
+        const detail::OuvertureProgressive o =
+            detail::ouverture_progressive(*baremes.progressive, *provisoire, naissance, effet, duree);
+        ouverture = o.date_age;
+        ouvert = o.droit_ouvert;
+    }
+
     // Décote.
     std::int64_t decote = 0;
     const Date annulation = detail::ajoute_mois(naissance, p.age_annulation_decote.count());
-    if (!apres_deces && duree < requise && effet < annulation) {
+    if (!apres_deces && !carriere_longue && duree < requise && effet < annulation) {
         decote = std::min({kDecoteMaximum, requise - duree, detail::trimestres_jusqu_a(effet, annulation)});
     }
 
@@ -344,13 +369,16 @@ BatchResult NativeBackend::liquidation_fp(const LiquidationFpIn& in, const Liqui
                                  in.nombre_enfants_eleves.subspan(i, 1),
                                  in.traitement_derniere_annee.subspan(i, 1),
                                  in.jours_derniere_annee.subspan(i, 1),
+                                 CarriereLongueIn{in.carriere_longue.debut_activite.subspan(i, 1),
+                                                  in.carriere_longue.annee_2023_avant_reforme.subspan(i, 1)},
                                  CarriereRg{offsets, c.annee.subspan(first, len),
                                             c.salaire_porte_au_compte.subspan(first, len),
                                             c.trimestres_cotises.subspan(first, len),
                                             c.trimestres_assimiles.subspan(first, len),
                                             c.trimestres_autres_regimes.subspan(first, len)},
                                  TraitementsFp{offsets_services, t.annee.subspan(premier, annees),
-                                               t.traitement.subspan(premier, annees), t.jours.subspan(premier, annees)}};
+                                               t.traitement.subspan(premier, annees), t.jours.subspan(premier, annees)},
+                                 detail::lignes_facultatives(in.provisoire, i, 1)};
         const LiquidationFpOut un_out{out.statut.subspan(i, 1),
                                       out.date_ouverture_droits.subspan(i, 1),
                                       out.duree_requise.subspan(i, 1),

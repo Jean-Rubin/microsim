@@ -43,9 +43,11 @@ static_assert(fully_described<SyntheticParams>());
 static_assert(fully_described<MortalityParams>() && fully_described<LabourParams>());
 static_assert(fully_described<FertilityParams>() && fully_described<DepartureParams>());
 static_assert(fully_described<HasardCaleParams>());
+static_assert(fully_described<QuotiteRange>() && fully_described<CumulEmploiParams>());
 static_assert(fully_described<ThetaBounds>() && fully_described<EngineParams>());
 static_assert(fully_described<legislation::ReformeRg>() && fully_described<legislation::ReformeAgircArrco>() &&
-              fully_described<legislation::ReformeAspa>() && fully_described<legislation::ReformeFp>());
+              fully_described<legislation::ReformeAspa>() && fully_described<legislation::ReformeFp>() &&
+              fully_described<legislation::ReformeCumul>());
 static_assert(fully_described<RunSection>());
 static_assert(fully_described<LegislationSection>() && fully_described<AlignmentSection>());
 static_assert(fully_described<ChecksSection>() && fully_described<OutputSection>());
@@ -86,7 +88,8 @@ MICROSIM_ENUM_NAMES(PanelTable, NP{PanelTable::Persons, "persons"}, NP{PanelTabl
                     NP{PanelTable::Filiations, "filiations"}, NP{PanelTable::Episodes, "episodes"},
                     NP{PanelTable::DroitsRg, "droits_rg"}, NP{PanelTable::DroitsAgircArrco, "droits_agirc_arrco"},
                     NP{PanelTable::DroitsFp, "droits_fp"}, NP{PanelTable::Pensions, "pensions"},
-                    NP{PanelTable::DroitsReversion, "droits_reversion"}, NP{PanelTable::Allocations, "allocations"})
+                    NP{PanelTable::DroitsReversion, "droits_reversion"}, NP{PanelTable::Allocations, "allocations"},
+                    NP{PanelTable::ReductionsCumul, "reductions_cumul"}, NP{PanelTable::DroitsCumul, "droits_cumul"})
 using NR = std::pair<legislation::PlafondRessources, std::string_view>;
 MICROSIM_ENUM_NAMES(legislation::PlafondRessources, NR{legislation::PlafondRessources::Applique, "applique"},
                     NR{legislation::PlafondRessources::Supprime, "supprime"})
@@ -170,6 +173,8 @@ std::string_view quantity_unit() {
         return "trimestres";
     } else if constexpr (std::is_same_v<Q, NombreEnfants>) {
         return "enfants";
+    } else if constexpr (std::is_same_v<Q, Quotite>) {
+        return "centièmes";
     } else {
         static_assert(sizeof(Q) == 0, "grandeur non prévue dans les scénarios");
     }
@@ -811,6 +816,22 @@ void check_scenario(const Scenario& s, ScenarioErrors& errors) {
         err(ScenarioErrorKind::MissingKey, "legislation.fonction_publique",
             "chemin du fichier des parts de la fonction publique");
     }
+    if (s.legislation.carriere_longue.path.empty()) {
+        err(ScenarioErrorKind::MissingKey, "legislation.carriere_longue",
+            "chemin du fichier des âges de carrière longue");
+    }
+    if (s.legislation.duree_requise_avant_2023.path.empty()) {
+        err(ScenarioErrorKind::MissingKey, "legislation.duree_requise_avant_2023",
+            "chemin du fichier des durées requises d'avant septembre 2023");
+    }
+    if (s.legislation.cumul_emploi_retraite.path.empty()) {
+        err(ScenarioErrorKind::MissingKey, "legislation.cumul_emploi_retraite",
+            "chemin du fichier des seuils du cumul d'un emploi et d'une retraite");
+    }
+    if (s.legislation.retraite_progressive.path.empty()) {
+        err(ScenarioErrorKind::MissingKey, "legislation.retraite_progressive",
+            "chemin du fichier des conditions de la retraite progressive");
+    }
     if (s.alignment.source == AlignmentSource::File && s.alignment.file.path.empty()) {
         err(ScenarioErrorKind::MissingKey, "alignment.file", "fichier des cibles (source = \"file\")");
     }
@@ -933,6 +954,36 @@ void check_scenario(const Scenario& s, ScenarioErrors& errors) {
     check_effet(kEffetFp, fp.effet_a_partir_du, "le rejeu liquide les pensions de T0 avec le droit en vigueur");
     if (const auto n = fp.annees_traitement_reference; n && (n->count() < 1 || n->count() > 100)) {
         err(ScenarioErrorKind::InvalidValue, std::string{kAnneesFp}, "de 1 à 100 années", std::to_string(n->count()));
+    }
+    // Réforme du cumul d'un emploi et d'une retraite (J4 bis, tâche 6). Ses leviers visent les
+    // nouvelles règles : ils ne changent rien avant le 1er janvier 2027, date du premier seuil
+    // publié. Le rejeu, qui suit le droit en vigueur, doit donc s'arrêter avant cette date.
+    const legislation::ReformeCumul& cumul = s.legislation.reforme_cumul;
+    constexpr std::string_view kCumul = "legislation.reforme_cumul";
+    constexpr Year kNouvellesRegles{2027};
+    if (cumul.date_application) {
+        const std::chrono::year_month_day e{*cumul.date_application};
+        if (e.month() != std::chrono::January || e.day() != std::chrono::day{1} || e.year() < kNouvellesRegles) {
+            err(ScenarioErrorKind::InvalidValue, join_key(kCumul, "date_application"),
+                "un 1er janvier, au plus tôt celui de 2027 (aucun seuil n'est publié avant)",
+                date_text(*cumul.date_application));
+        }
+    }
+    if (cumul != legislation::ReformeCumul{} && s.synthetic.t0 > kNouvellesRegles) {
+        err(ScenarioErrorKind::InvalidValue, "synthetic.t0",
+            "2027 au plus tard avec legislation.reforme_cumul (le rejeu applique le droit en vigueur)",
+            std::to_string(static_cast<int>(s.synthetic.t0)));
+    }
+    if (cumul.coefficient_seuil && *cumul.coefficient_seuil < Taux{0}) {
+        err(ScenarioErrorKind::InvalidValue, join_key(kCumul, "coefficient_seuil"), "au moins 0",
+            std::to_string(cumul.coefficient_seuil->value()));
+    }
+    for (const auto& [cle, part] : {std::pair{"part_avant_age_legal", cumul.part_avant_age_legal},
+                                    std::pair{"part_apres_age_legal", cumul.part_apres_age_legal}}) {
+        if (part && (*part < Taux{0} || *part > Taux{100'000})) {
+            err(ScenarioErrorKind::InvalidValue, join_key(kCumul, cle), "de 0 à 100000 (100 %)",
+                std::to_string(part->value()));
+        }
     }
     if (s.output.row_group_rows == 0) {
         err(ScenarioErrorKind::InvalidValue, "output.row_group_rows", "au moins 1", "0");

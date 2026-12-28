@@ -16,8 +16,11 @@
 #include <cmath>
 #include <limits>
 #include <optional>
+#include <set>
 #include <sstream>
 #include <string>
+#include <type_traits>
+#include <variant>
 #include <vector>
 
 namespace {
@@ -34,9 +37,43 @@ std::string small_scenario() {
            "[legislation]\nbaremes = \"" MICROSIM_LEGISLATION_DIR "/baremes\"\n"
            "hypotheses_macro = \"" MICROSIM_PARAMS_DIR "/hypotheses_macro.csv\"\n"
            "fonction_publique = \"" MICROSIM_PARAMS_DIR "/fonction_publique.csv\"\n"
+           "carriere_longue = \"" MICROSIM_PARAMS_DIR "/carriere_longue.csv\"\n"
+           "duree_requise_avant_2023 = \"" MICROSIM_PARAMS_DIR "/duree_requise_avant_2023.csv\"\n"
+           "cumul_emploi_retraite = \"" MICROSIM_PARAMS_DIR "/cumul_emploi_retraite.csv\"\n"
+           "retraite_progressive = \"" MICROSIM_PARAMS_DIR "/retraite_progressive.csv\"\n"
            "[alignment]\nsource = \"fictive\"\n"
            "[output]\npanel = [\"persons\", \"unions\", \"filiations\", \"episodes\", \"droits_rg\", "
-           "\"droits_agirc_arrco\", \"pensions\", \"allocations\"]\n";
+           "\"droits_agirc_arrco\", \"pensions\", \"allocations\", \"reductions_cumul\", \"droits_cumul\"]\n";
+}
+
+/// Lignes de type droit_propre d'une table des pensions, en texte, sans leur rang.
+std::vector<std::string> premieres_pensions(const output::TableData& t) {
+    std::vector<std::string> out;
+    for (std::size_t i = 0; i < t.rows(); ++i) {
+        std::string ligne;
+        bool premiere = false;
+        for (const output::ColumnData& c : t.columns) {
+            if (c.name == "id") {
+                continue;
+            }
+            std::visit(
+                [&](const auto& x) {
+                    if constexpr (std::is_same_v<std::decay_t<decltype(x)>, output::DictData>) {
+                        const std::string& texte = x.dictionary.at(static_cast<std::size_t>(x.codes.at(i)));
+                        premiere = premiere || (c.name == "kind" && texte == "droit_propre");
+                        ligne += texte;
+                    } else {
+                        ligne += c.valid.empty() || c.valid.at(i) != 0 ? std::to_string(x.v.at(i)) : "-";
+                    }
+                },
+                c.values);
+            ligne += ';';
+        }
+        if (premiere) {
+            out.push_back(ligne);
+        }
+    }
+    return out;
 }
 
 app::RunResult run_ok(const fs::path& scenario, const fs::path& out, int threads, std::vector<std::string> sets = {}) {
@@ -96,7 +133,7 @@ TEST_CASE("run : deux exécutions, 1 et 4 threads, donnent les mêmes octets", "
 
     const std::vector<std::string> files = output_paths(a.manifest);
     REQUIRE(files == output_paths(b.manifest));
-    CHECK(files.size() == 1 + 2 * 8 + 4 + 1);  // canonique, panel × réplications, 4 tables, pensions annuelles
+    CHECK(files.size() == 1 + 2 * 10 + 4 + 1);  // canonique, panel × réplications, 4 tables, pensions annuelles
     for (const std::string& f : files) {
         INFO(f);
         CHECK(read_bytes(a.run_dir / f) == read_bytes(b.run_dir / f));
@@ -110,7 +147,7 @@ TEST_CASE("run : deux exécutions, 1 et 4 threads, donnent les mêmes octets", "
     auto agg = output::read_parquet(a.run_dir / "aggregates.parquet");
     REQUIRE(agg.has_value());
     const auto& t = agg->table;
-    REQUIRE(t.columns.size() == 54);
+    REQUIRE(t.columns.size() == 83);
     CHECK(t.columns[0].name == "scenario");
     CHECK(std::get<output::DictData>(t.columns[0].values).dictionary == std::vector<std::string>{"petit"});
     const auto& rep = std::get<output::Int32Data>(t.columns[1].values).v;
@@ -183,6 +220,47 @@ TEST_CASE("run : backend natif et backend Catala écrivent les mêmes tables", "
         ++tables;
     }
     CHECK(tables == files.size() - 1);  // tout sauf la forme canonique
+}
+
+TEST_CASE("run : la réforme du cumul ne change que les réductions et ce que donne le cumul intégral", "[fast][long][app]") {
+    // Beaucoup de reprises d'emploi, et des départs dès 2027. Date d'application lointaine :
+    // anciennes règles pour tous.
+    const TempDir dir;
+    const auto base = dir.write("petit.toml", small_scenario());
+    const std::vector<std::string> sets{"run.replications=1", "run.households=60", "run.last_year=2030",
+                                        "legislation.backend=\"native\"",
+                                        "engine.cumul_emploi.reprise_annual_rates=[0.9, 0.9, 0.9, 0.9]"};
+    std::vector<std::string> reforme = sets;
+    reforme.emplace_back("legislation.reforme_cumul.date_application=2100-01-01");
+    const app::RunResult a = run_ok(base, dir.path() / "a", 2, sets);
+    const app::RunResult b = run_ok(base, dir.path() / "b", 2, reforme);
+    const auto files = output_paths(a.manifest);
+    REQUIRE(files == output_paths(b.manifest));
+    // Le cumul intégral vient plus tard sous les nouvelles règles (67 ans) que sous les anciennes : ses
+    // droits, les nouvelles pensions et leurs sommes suivent. Rien d'autre.
+    const std::set<std::string> attendues{"panel/reductions_cumul/rep-0000.parquet",
+                                          "panel/droits_cumul/rep-0000.parquet",
+                                          "panel/pensions/rep-0000.parquet",
+                                          "panel/pensions_annual.parquet", "aggregates.parquet"};
+    std::set<std::string> changees;
+    for (const std::string& f : files) {
+        if (!f.ends_with(".parquet")) {
+            continue;
+        }
+        INFO(f);
+        auto ta = output::read_parquet(a.run_dir / f);
+        auto tb = output::read_parquet(b.run_dir / f);
+        REQUIRE((ta.has_value() && tb.has_value()));
+        if (ta->table != tb->table) {
+            changees.insert(f);
+        }
+        if (f == "panel/pensions/rep-0000.parquet") {
+            const auto premieres = premieres_pensions(ta->table);
+            CHECK(premieres.size() > 20);
+            CHECK(premieres == premieres_pensions(tb->table));
+        }
+    }
+    CHECK(changees == attendues);
 }
 
 TEST_CASE("run : le manifeste contient tous les champs", "[fast][app]") {

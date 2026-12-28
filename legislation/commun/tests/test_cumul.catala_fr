@@ -1,0 +1,1100 @@
+# Cas types : cumul d'un emploi et d'une retraite
+
+> Usage de Cumul
+
+Les cas N1 à N7 et A1 à A5 sont ceux de `docs/sources-J4bis.md`, § 9, calculés à la main
+avant le code. Barèmes :
+
+- nouvelles règles à compter du 1er janvier 2027 ; seuil de 7 000 € par an en 2027 et, faute
+  d'un seuil publié, le même en 2028 ; 100 % avant l'âge légal, 50 % après ;
+- plafond des anciennes règles en 2026 : SMIC horaire de 12,02 €, soit
+  12,02 × 1 820 / 12 × 1,6 = 2 916,853… € par mois ; salaires comptés à 98,25 % ;
+- minimum garanti de 2026 : 16 396,19 € par an, soit un abattement de 8 198,10 €.
+
+```catala-metadata
+# Entrées communes ; chaque cas ne donne que ce qui change. Le salaire est versé tous les
+# mois de l'année, du premier au dernier compris.
+déclaration champ d'application Cas:
+  contexte annee contenu entier
+  contexte naissance contenu date
+  contexte deces contenu optionnel de date
+  contexte salaire contenu argent
+  contexte premier_mois contenu entier
+  contexte dernier_mois contenu entier
+  contexte emplois contenu liste de Cumul.Emploi
+  contexte publique contenu Cumul.Pension
+  contexte rg contenu Cumul.Pension
+  contexte complementaire contenu Cumul.Pension
+  contexte rente_rafp contenu Cumul.Pension
+  contexte trimestres_manquants contenu entier
+  contexte dernier_salaire contenu argent
+  contexte seuil contenu optionnel de argent
+  contexte date_application contenu date
+  contexte effet_retraite_progressive contenu optionnel de date
+  contexte coefficient_seuil contenu décimal
+  contexte part_avant contenu décimal
+  contexte part_apres contenu décimal
+  contexte decalage_aod contenu durée
+  contexte decalage_aod_effet contenu date
+  contexte age_taux_plein contenu durée
+  résultat calcul contenu Cumul.Cumul
+
+déclaration aucune contenu Cumul.Pension
+  égal à Cumul.Pension { -- etat: Cumul.EtatPension.SansDroit -- montant_mensuel: 0 € }
+
+déclaration a_demander contenu Cumul.Pension
+  égal à Cumul.Pension { -- etat: Cumul.EtatPension.NonDemandee -- montant_mensuel: 0 € }
+
+déclaration pension contenu Cumul.Pension
+  dépend de effet contenu date,
+            montant contenu argent
+  égal à
+    Cumul.Pension {
+      -- etat: Cumul.EtatPension.Prise contenu effet
+      -- montant_mensuel: montant
+    }
+
+déclaration un_emploi contenu liste de Cumul.Emploi
+  dépend de debut contenu date,
+            fin contenu date
+  égal à [Cumul.Emploi { -- debut: debut -- fin: Présent contenu fin }]
+```
+
+```catala
+champ d'application Cas:
+  définition annee égal à 2027
+  définition naissance égal à |1964-05-10|
+  définition deces égal à Absent
+  définition salaire égal à 0 €
+  définition premier_mois égal à 1
+  définition dernier_mois égal à 12
+  définition emplois égal à un_emploi de |2027-01-01|, |2028-01-01|
+  définition publique égal à aucune
+  définition rg égal à aucune
+  définition complementaire égal à aucune
+  définition rente_rafp égal à aucune
+  définition trimestres_manquants égal à 0
+  définition dernier_salaire égal à 0 €
+  définition seuil égal à si annee >= 2027 alors Présent contenu 7 000 € sinon Absent
+  définition date_application égal à |2027-01-01|
+  définition effet_retraite_progressive égal à Absent
+  définition coefficient_seuil égal à 1,0
+  définition part_avant égal à 100 %
+  définition part_apres égal à 50 %
+  définition decalage_aod égal à 0 mois
+  définition decalage_aod_effet égal à |1800-01-01|
+  définition age_taux_plein égal à 67 an
+
+  définition calcul égal à résultat de Cumul.Cumul avec {
+    -- date_naissance: naissance
+    -- date_deces: deces
+    -- douze_mois:
+      transforme chaque n parmi (Liste.séquence de 1, 13) en
+        Cumul.MoisCivil {
+          -- premier_jour: Date.depuis_année_mois_jour de annee, n, 1
+          -- revenu: (si n >= premier_mois et n <= dernier_mois alors salaire sinon 0 €)
+        }
+    -- emplois: emplois
+    -- publique: publique
+    -- regime_general: rg
+    -- agirc_arrco: complementaire
+    -- rafp: rente_rafp
+    -- trimestres_manquants: trimestres_manquants
+    -- dernier_salaire: dernier_salaire
+    -- coefficient_dernier_salaire: 1,0
+    -- effet_retraite_progressive: effet_retraite_progressive
+    -- nouvelles_regles_debut: |2027-01-01|
+    -- seuil_annuel: seuil
+    -- part_avant_age_legal_en_vigueur: 100 %
+    -- part_apres_age_legal_en_vigueur: 50 %
+    -- plafond_smic: 160 %
+    -- plafond_smic_heures: 1820
+    -- part_revenu_csg: 98,25 %
+    -- smic_horaire_1er_janvier: 12,02 €
+    -- minimum_garanti_annuel: 16 396,19 €
+    -- date_application: date_application
+    -- coefficient_seuil: coefficient_seuil
+    -- part_avant_age_legal: part_avant
+    -- part_apres_age_legal: part_apres
+    -- decalage_age_ouverture_droits: decalage_aod
+    -- decalage_aod_effet_a_partir_du: decalage_aod_effet
+    -- age_annulation_decote: age_taux_plein
+  }
+```
+
+## N1 : avant l'âge légal
+
+Né le 15 mars 1967, départ pour carrière longue le 1er avril 2027 : RG 1 300 €,
+Agirc-Arrco 500 €. Âge légal de 63 ans 6 mois, le 15 septembre 2030. Emploi du 1er juillet
+au 31 décembre 2027, 1 000 € par mois.
+
+- Revenus de la période : 6 000 €. Pensions de la période : 6 × 1 800 = 10 800 €.
+- Réduction : **6 000 €**, toute sur la pension de base (6 × 1 300 = 7 800 €).
+
+Contre-épreuve : le prorata de D. 161-2-19 pris à la lettre donnerait 3 000 € (EAD-059).
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestN1:
+  résultat n1 contenu Cas
+```
+
+```catala
+champ d'application TestN1:
+  définition n1 égal à résultat de Cas avec {
+    -- naissance: |1967-03-15|
+    -- salaire: 1 000 €
+    -- premier_mois: 7
+    -- emplois: un_emploi de |2027-07-01|, |2028-01-01|
+    -- rg: pension de |2027-04-01|, 1 300 €
+    -- complementaire: pension de |2027-04-01|, 500 €
+  }
+  assertion (n1.calcul.reductions.publique = 0 €)
+  assertion (n1.calcul.reductions.regime_general = 6 000 €)
+  assertion (n1.calcul.reductions.agirc_arrco = 0 €)
+  assertion (n1.calcul.reductions.rafp = 0 €)
+  assertion (n1.calcul.regles sous forme Nouvelles)
+  assertion (n1.calcul.suspensions.regime_general = 0 €)
+```
+
+## N2 : après l'âge légal, sous le seuil
+
+Né le 10 mai 1964 : âge légal de 62 ans 9 mois le 10 février 2027, retraite le 1er mars.
+RG 1 200 €, Agirc-Arrco 400 €. Emploi de septembre à décembre 2027.
+
+- À 1 500 € par mois : 6 000 € ≤ 7 000 €, aucune réduction.
+- À 1 750 € : 7 000 € exactement, aucune réduction.
+- À 1 750,02 € : 7 000,08 €, la moitié du dépassement : **0,04 €**.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestN2:
+  résultat sous contenu Cas
+  résultat au_seuil contenu Cas
+  résultat au_dela contenu Cas
+```
+
+```catala
+champ d'application TestN2:
+  définition sous égal à résultat de Cas avec {
+    -- salaire: 1 500 €
+    -- premier_mois: 9
+    -- emplois: un_emploi de |2027-09-01|, |2028-01-01|
+    -- rg: pension de |2027-03-01|, 1 200 €
+    -- complementaire: pension de |2027-03-01|, 400 €
+  }
+  définition au_seuil égal à résultat de Cas avec {
+    -- salaire: 1 750 €
+    -- premier_mois: 9
+    -- emplois: un_emploi de |2027-09-01|, |2028-01-01|
+    -- rg: pension de |2027-03-01|, 1 200 €
+    -- complementaire: pension de |2027-03-01|, 400 €
+  }
+  définition au_dela égal à résultat de Cas avec {
+    -- salaire: 1 750,02 €
+    -- premier_mois: 9
+    -- emplois: un_emploi de |2027-09-01|, |2028-01-01|
+    -- rg: pension de |2027-03-01|, 1 200 €
+    -- complementaire: pension de |2027-03-01|, 400 €
+  }
+  assertion (sous.calcul.reductions.publique = 0 €)
+  assertion (sous.calcul.reductions.regime_general = 0 €)
+  assertion (sous.calcul.reductions.agirc_arrco = 0 €)
+  assertion (sous.calcul.reductions.rafp = 0 €)
+  assertion (au_seuil.calcul.reductions.publique = 0 €)
+  assertion (au_seuil.calcul.reductions.regime_general = 0 €)
+  assertion (au_seuil.calcul.reductions.agirc_arrco = 0 €)
+  assertion (au_seuil.calcul.reductions.rafp = 0 €)
+  assertion (au_dela.calcul.reductions.publique = 0 €)
+  assertion (au_dela.calcul.reductions.regime_general = 0,04 €)
+  assertion (au_dela.calcul.reductions.agirc_arrco = 0 €)
+  assertion (au_dela.calcul.reductions.rafp = 0 €)
+```
+
+## N3 : après l'âge légal, au-dessus du seuil
+
+Même assuré, emploi du 1er juillet au 31 décembre 2027 à 2 000 € par mois :
+(12 000 − 7 000) / 2 = **2 500 €**, sur le RG (6 × 1 200 = 7 200 €). Contre-épreuve : un
+seuil proratisé à six mois donnerait (12 000 − 3 500) / 2 = 4 250 €.
+
+L'exemple publié par l'Assurance retraite : 10 000 € par an, réduction de 1 500 €. Ici,
+2 500 € par mois de septembre à décembre.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestN3:
+  résultat n3 contenu Cas
+  résultat exemple_publie contenu Cas
+```
+
+```catala
+champ d'application TestN3:
+  définition n3 égal à résultat de Cas avec {
+    -- salaire: 2 000 €
+    -- premier_mois: 7
+    -- emplois: un_emploi de |2027-07-01|, |2028-01-01|
+    -- rg: pension de |2027-03-01|, 1 200 €
+    -- complementaire: pension de |2027-03-01|, 400 €
+  }
+  définition exemple_publie égal à résultat de Cas avec {
+    -- salaire: 2 500 €
+    -- premier_mois: 9
+    -- emplois: un_emploi de |2027-09-01|, |2028-01-01|
+    -- rg: pension de |2027-03-01|, 1 200 €
+    -- complementaire: pension de |2027-03-01|, 400 €
+  }
+  assertion (n3.calcul.reductions.publique = 0 €)
+  assertion (n3.calcul.reductions.regime_general = 2 500 €)
+  assertion (n3.calcul.reductions.agirc_arrco = 0 €)
+  assertion (n3.calcul.reductions.rafp = 0 €)
+  assertion (exemple_publie.calcul.reductions.publique = 0 €)
+  assertion (exemple_publie.calcul.reductions.regime_general = 1 500 €)
+  assertion (exemple_publie.calcul.reductions.agirc_arrco = 0 €)
+  assertion (exemple_publie.calcul.reductions.rafp = 0 €)
+```
+
+## N4 : âge légal atteint en cours d'année
+
+Né le 15 janvier 1965, carrière longue, retraite le 1er janvier 2027 : RG 1 100 €,
+Agirc-Arrco 400 €. Âge légal de 62 ans 9 mois le 15 octobre 2027 : la tranche change le
+1er novembre. Emploi toute l'année, 4 500 € par mois.
+
+- Janvier à octobre : 45 000 €, limités à 10 × 1 500 = 15 000 € : RG 11 000 €,
+  complémentaire 4 000 €.
+- Novembre et décembre : (9 000 − 7 000) / 2 = 1 000 €, sur le RG.
+- Total : RG **12 000 €**, complémentaire **4 000 €**.
+
+Contre-épreuves : limite calculée sur l'année entière, 18 000 € ; bascule dès octobre,
+13 500 + 3 250 = 16 750 €.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestN4:
+  résultat n4 contenu Cas
+```
+
+```catala
+champ d'application TestN4:
+  définition n4 égal à résultat de Cas avec {
+    -- naissance: |1965-01-15|
+    -- salaire: 4 500 €
+    -- rg: pension de |2027-01-01|, 1 100 €
+    -- complementaire: pension de |2027-01-01|, 400 €
+  }
+  assertion (n4.calcul.reductions.publique = 0 €)
+  assertion (n4.calcul.reductions.regime_general = 12 000 €)
+  assertion (n4.calcul.reductions.agirc_arrco = 4 000 €)
+  assertion (n4.calcul.reductions.rafp = 0 €)
+```
+
+## N5 : 67 ans en cours d'année
+
+Né le 12 août 1960, première retraite le 1er janvier 2027 : RG 1 500 €, Agirc-Arrco 600 €.
+Emploi toute l'année 2027, 3 000 € par mois. 67 ans le 12 août : cumul intégral le
+1er septembre.
+
+- Janvier à août : (24 000 − 7 000) / 2 = **8 500 €**, sur le RG (8 × 1 500 = 12 000 €).
+- Ensuite, rien. Un emploi de septembre à décembre ne réduit rien.
+
+Contre-épreuves : seuil proratisé à huit mois, 9 666,67 € ; année entière, 14 500 €.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestN5:
+  résultat n5 contenu Cas
+  résultat apres contenu Cas
+```
+
+```catala
+champ d'application TestN5:
+  définition n5 égal à résultat de Cas avec {
+    -- naissance: |1960-08-12|
+    -- salaire: 3 000 €
+    -- rg: pension de |2027-01-01|, 1 500 €
+    -- complementaire: pension de |2027-01-01|, 600 €
+  }
+  définition apres égal à résultat de Cas avec {
+    -- naissance: |1960-08-12|
+    -- salaire: 3 000 €
+    -- rg: pension de |2027-01-01|, 1 500 €
+    -- complementaire: pension de |2027-01-01|, 600 €
+    -- premier_mois: 9
+  }
+  assertion (n5.calcul.reductions.publique = 0 €)
+  assertion (n5.calcul.reductions.regime_general = 8 500 €)
+  assertion (n5.calcul.reductions.agirc_arrco = 0 €)
+  assertion (n5.calcul.reductions.rafp = 0 €)
+  assertion (apres.calcul.reductions.publique = 0 €)
+  assertion (apres.calcul.reductions.regime_general = 0 €)
+  assertion (apres.calcul.reductions.agirc_arrco = 0 €)
+  assertion (apres.calcul.reductions.rafp = 0 €)
+  assertion (n5.calcul.date_cumul_integral = Présent contenu |2027-09-01|)
+```
+
+## N6 : réduction plus forte que la pension de base
+
+Assuré de N1, emploi du 1er juillet au 31 décembre 2027.
+
+- RG 900 €, Agirc-Arrco 700 €, salaire de 1 500 € : 9 000 € ≤ 6 × 1 600 = 9 600 €. RG
+  épuisé, **5 400 €** ; reliquat sur la complémentaire, **3 600 €**.
+- Salaire de 2 000 € : 12 000 €, limités à 9 600 € : **5 400 €** et **4 200 €**.
+- Publique 1 000 €, RG 600 €, Agirc-Arrco 300 €, salaire de 1 200 € : 7 200 €, soit
+  publique **6 000 €** (épuisée) et RG **1 200 €**. Contre-épreuve : au prorata des
+  pensions de base, 4 500 et 2 700 €.
+- Publique 600 €, RG 1 000 € : l'ordre s'inverse, **1 200 €** et **6 000 €**.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestN6:
+  résultat reliquat contenu Cas
+  résultat limite contenu Cas
+  résultat trois contenu Cas
+  résultat rg_d_abord contenu Cas
+```
+
+```catala
+champ d'application TestN6:
+  définition reliquat égal à résultat de Cas avec {
+    -- naissance: |1967-03-15|
+    -- salaire: 1 500 €
+    -- premier_mois: 7
+    -- emplois: un_emploi de |2027-07-01|, |2028-01-01|
+    -- rg: pension de |2027-04-01|, 900 €
+    -- complementaire: pension de |2027-04-01|, 700 €
+  }
+  définition limite égal à résultat de Cas avec {
+    -- naissance: |1967-03-15|
+    -- salaire: 2 000 €
+    -- premier_mois: 7
+    -- emplois: un_emploi de |2027-07-01|, |2028-01-01|
+    -- rg: pension de |2027-04-01|, 900 €
+    -- complementaire: pension de |2027-04-01|, 700 €
+  }
+  définition trois égal à résultat de Cas avec {
+    -- naissance: |1967-03-15|
+    -- salaire: 1 200 €
+    -- premier_mois: 7
+    -- emplois: un_emploi de |2027-07-01|, |2028-01-01|
+    -- rg: pension de |2027-04-01|, 600 €
+    -- complementaire: pension de |2027-04-01|, 300 €
+    -- publique: pension de |2027-04-01|, 1 000 €
+  }
+  définition rg_d_abord égal à résultat de Cas avec {
+    -- naissance: |1967-03-15|
+    -- salaire: 1 200 €
+    -- premier_mois: 7
+    -- emplois: un_emploi de |2027-07-01|, |2028-01-01|
+    -- rg: pension de |2027-04-01|, 1 000 €
+    -- complementaire: pension de |2027-04-01|, 300 €
+    -- publique: pension de |2027-04-01|, 600 €
+  }
+  assertion (reliquat.calcul.reductions.publique = 0 €)
+  assertion (reliquat.calcul.reductions.regime_general = 5 400 €)
+  assertion (reliquat.calcul.reductions.agirc_arrco = 3 600 €)
+  assertion (reliquat.calcul.reductions.rafp = 0 €)
+  assertion (limite.calcul.reductions.publique = 0 €)
+  assertion (limite.calcul.reductions.regime_general = 5 400 €)
+  assertion (limite.calcul.reductions.agirc_arrco = 4 200 €)
+  assertion (limite.calcul.reductions.rafp = 0 €)
+  assertion (trois.calcul.reductions.publique = 6 000 €)
+  assertion (trois.calcul.reductions.regime_general = 1 200 €)
+  assertion (trois.calcul.reductions.agirc_arrco = 0 €)
+  assertion (trois.calcul.reductions.rafp = 0 €)
+  assertion (rg_d_abord.calcul.reductions.publique = 1 200 €)
+  assertion (rg_d_abord.calcul.reductions.regime_general = 6 000 €)
+  assertion (rg_d_abord.calcul.reductions.agirc_arrco = 0 €)
+  assertion (rg_d_abord.calcul.reductions.rafp = 0 €)
+```
+
+## Rente de la RAFP
+
+Né le 10 janvier 1964, âge légal de 62 ans 9 mois le 10 octobre 2026 ; retraite le
+1er janvier 2027 : RG 800 €, Agirc-Arrco 200 €, RAFP 300 €. Salaire de 3 000 € toute l'année
+2027 : (36 000 − 7 000) / 2 = 14 500 €.
+
+- RG épuisé : 9 600 €. Reliquat de 4 900 € : la rente, plus forte, est épuisée la première,
+  **3 600 €**, puis l'Agirc-Arrco, **1 300 €**.
+- Rente de 100 € : Agirc-Arrco **2 400 €**, puis rente **1 200 €** (limite de 13 200 €).
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestRafp:
+  résultat rente_d_abord contenu Cas
+  résultat rente_ensuite contenu Cas
+```
+
+```catala
+champ d'application TestRafp:
+  définition rente_d_abord égal à résultat de Cas avec {
+    -- naissance: |1964-01-10|
+    -- salaire: 3 000 €
+    -- rg: pension de |2027-01-01|, 800 €
+    -- complementaire: pension de |2027-01-01|, 200 €
+    -- rente_rafp: pension de |2027-01-01|, 300 €
+  }
+  définition rente_ensuite égal à résultat de Cas avec {
+    -- naissance: |1964-01-10|
+    -- salaire: 3 000 €
+    -- rg: pension de |2027-01-01|, 800 €
+    -- complementaire: pension de |2027-01-01|, 200 €
+    -- rente_rafp: pension de |2027-01-01|, 100 €
+  }
+  assertion (rente_d_abord.calcul.reductions.publique = 0 €)
+  assertion (rente_d_abord.calcul.reductions.regime_general = 9 600 €)
+  assertion (rente_d_abord.calcul.reductions.agirc_arrco = 1 300 €)
+  assertion (rente_d_abord.calcul.reductions.rafp = 3 600 €)
+  assertion (rente_ensuite.calcul.reductions.publique = 0 €)
+  assertion (rente_ensuite.calcul.reductions.regime_general = 9 600 €)
+  assertion (rente_ensuite.calcul.reductions.agirc_arrco = 2 400 €)
+  assertion (rente_ensuite.calcul.reductions.rafp = 1 200 €)
+```
+
+## N7 : suspension
+
+Né le 10 mai 1964. Pension publique de 1 000 € le 1er mars 2027, à l'âge légal ; RG de 400 €
+pris le 1er mars 2028 seulement. Emploi du 1er juillet 2027 au 30 juin 2028, 1 500 € par
+mois.
+
+- 2027 : suspension le 1er août, premier jour du mois qui suit la reprise. Cinq mois non
+  servis, **5 000 €**. Revenus de la période où une pension est servie : juillet, 1 500 €,
+  sous le seuil.
+- 2028 : la publique est rétablie le 1er avril, mois qui suit la dernière entrée en
+  jouissance : trois mois non servis, **3 000 €**. Le RG est servi dès mars. Revenus de mars
+  à juin : 6 000 €, sous le seuil.
+- Contre-épreuve, RG sans droit : aucune suspension, et en 2027 (9 000 − 7 000) / 2 =
+  **1 000 €** de réduction.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestN7:
+  résultat premiere_annee contenu Cas
+  résultat seconde_annee contenu Cas
+  résultat connue_d_avance contenu Cas
+  résultat sans_rg contenu Cas
+```
+
+```catala
+champ d'application TestN7:
+  définition premiere_annee égal à résultat de Cas avec {
+    -- annee: 2027
+    -- salaire: 1 500 €
+    -- premier_mois: 7
+    -- emplois: un_emploi de |2027-07-01|, |2028-07-01|
+    -- publique: pension de |2027-03-01|, 1 000 €
+    -- rg: a_demander
+  }
+  définition seconde_annee égal à résultat de Cas avec {
+    -- annee: 2028
+    -- salaire: 1 500 €
+    -- premier_mois: 1
+    -- emplois: un_emploi de |2027-07-01|, |2028-07-01|
+    -- publique: pension de |2027-03-01|, 1 000 €
+    -- rg: pension de |2028-03-01|, 400 €
+    -- dernier_mois: 6
+  }
+  définition connue_d_avance égal à résultat de Cas avec {
+    -- annee: 2027
+    -- salaire: 1 500 €
+    -- premier_mois: 7
+    -- emplois: un_emploi de |2027-07-01|, |2028-07-01|
+    -- publique: pension de |2027-03-01|, 1 000 €
+    -- rg: pension de |2028-03-01|, 400 €
+  }
+  définition sans_rg égal à résultat de Cas avec {
+    -- annee: 2027
+    -- salaire: 1 500 €
+    -- premier_mois: 7
+    -- emplois: un_emploi de |2027-07-01|, |2028-07-01|
+    -- publique: pension de |2027-03-01|, 1 000 €
+    -- rg: aucune
+  }
+  assertion (premiere_annee.calcul.reductions.publique = 0 €)
+  assertion (premiere_annee.calcul.reductions.regime_general = 0 €)
+  assertion (premiere_annee.calcul.reductions.agirc_arrco = 0 €)
+  assertion (premiere_annee.calcul.reductions.rafp = 0 €)
+  assertion (premiere_annee.calcul.suspensions.publique = 5 000 €)
+  assertion (premiere_annee.calcul.mois_suspendus = [faux; faux; faux; faux; faux; faux; faux; vrai; vrai; vrai; vrai; vrai])
+  assertion (seconde_annee.calcul.reductions.publique = 0 €)
+  assertion (seconde_annee.calcul.reductions.regime_general = 0 €)
+  assertion (seconde_annee.calcul.reductions.agirc_arrco = 0 €)
+  assertion (seconde_annee.calcul.reductions.rafp = 0 €)
+  assertion (seconde_annee.calcul.suspensions.publique = 3 000 €)
+  assertion (seconde_annee.calcul.suspensions.regime_general = 0 €)
+  assertion (seconde_annee.calcul.mois_suspendus = [vrai; vrai; vrai; faux; faux; faux; faux; faux; faux; faux; faux; faux])
+  assertion (connue_d_avance.calcul.suspensions.publique = 5 000 €)
+  assertion (sans_rg.calcul.reductions.publique = 1 000 €)
+  assertion (sans_rg.calcul.reductions.regime_general = 0 €)
+  assertion (sans_rg.calcul.reductions.agirc_arrco = 0 €)
+  assertion (sans_rg.calcul.reductions.rafp = 0 €)
+  assertion (sans_rg.calcul.suspensions.publique = 0 €)
+```
+
+## Suspension : poursuite d'activité, fin de l'emploi, 67 ans
+
+Pension publique de 1 000 € le 1er janvier 2027, RG et Agirc-Arrco pas encore demandés.
+
+- Né le 15 janvier 1965, âge légal le 15 octobre 2027 ; emploi toute l'année, 500 € par mois.
+  Jusqu'en octobre, il n'a pas l'âge légal : pas de suspension, 10 × 500 = **5 000 €** de
+  réduction. Il **poursuit** son activité après cet âge : suspension le 1er novembre, deux
+  mois, **2 000 €**.
+- Le même, emploi terminé le 15 novembre : décembre est servi, **1 000 €** non versés.
+- Né le 10 janvier 1960, 67 ans le 10 janvier 2027 : plus de réduction dès février, mais la
+  suspension n'a pas de limite d'âge. Emploi commencé le 1er janvier : onze mois,
+  **11 000 €**. Pour le reste, janvier : 500 €, sous le seuil.
+- L'Agirc-Arrco attend aussi (RG sans droit) : même suspension.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestSuspension:
+  résultat poursuite contenu Cas
+  résultat emploi_fini contenu Cas
+  résultat apres_67_ans contenu Cas
+  résultat complementaire_attend contenu Cas
+```
+
+```catala
+champ d'application TestSuspension:
+  définition poursuite égal à résultat de Cas avec {
+    -- naissance: |1965-01-15|
+    -- salaire: 500 €
+    -- publique: pension de |2027-01-01|, 1 000 €
+    -- rg: a_demander
+  }
+  définition emploi_fini égal à résultat de Cas avec {
+    -- naissance: |1965-01-15|
+    -- salaire: 500 €
+    -- publique: pension de |2027-01-01|, 1 000 €
+    -- rg: a_demander
+    -- dernier_mois: 11
+    -- emplois: un_emploi de |2027-01-01|, |2027-11-16|
+  }
+  définition apres_67_ans égal à résultat de Cas avec {
+    -- naissance: |1960-01-10|
+    -- salaire: 500 €
+    -- publique: pension de |2027-01-01|, 1 000 €
+    -- rg: a_demander
+  }
+  définition complementaire_attend égal à résultat de Cas avec {
+    -- naissance: |1965-01-15|
+    -- salaire: 500 €
+    -- publique: pension de |2027-01-01|, 1 000 €
+    -- rg: aucune
+    -- complementaire: a_demander
+  }
+  assertion (poursuite.calcul.reductions.publique = 5 000 €)
+  assertion (poursuite.calcul.reductions.regime_general = 0 €)
+  assertion (poursuite.calcul.reductions.agirc_arrco = 0 €)
+  assertion (poursuite.calcul.reductions.rafp = 0 €)
+  assertion (poursuite.calcul.suspensions.publique = 2 000 €)
+  assertion (emploi_fini.calcul.reductions.publique = 5 000 €)
+  assertion (emploi_fini.calcul.reductions.regime_general = 0 €)
+  assertion (emploi_fini.calcul.reductions.agirc_arrco = 0 €)
+  assertion (emploi_fini.calcul.reductions.rafp = 0 €)
+  assertion (emploi_fini.calcul.suspensions.publique = 1 000 €)
+  assertion (apres_67_ans.calcul.reductions.publique = 0 €)
+  assertion (apres_67_ans.calcul.reductions.regime_general = 0 €)
+  assertion (apres_67_ans.calcul.reductions.agirc_arrco = 0 €)
+  assertion (apres_67_ans.calcul.reductions.rafp = 0 €)
+  assertion (apres_67_ans.calcul.suspensions.publique = 11 000 €)
+  assertion (complementaire_attend.calcul.suspensions.publique = 2 000 €)
+```
+
+## Décès en cours d'année
+
+Assuré de N1 à 2 000 € par mois, décédé le 20 septembre 2027. La pension est due pour le mois
+du décès : juillet à septembre, 6 000 € de revenus, limités à 3 × 1 800 = 5 400 € : RG
+**3 900 €**, complémentaire **1 500 €**.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestDeces:
+  résultat deces_en_septembre contenu Cas
+```
+
+```catala
+champ d'application TestDeces:
+  définition deces_en_septembre égal à résultat de Cas avec {
+    -- naissance: |1967-03-15|
+    -- salaire: 2 000 €
+    -- premier_mois: 7
+    -- emplois: un_emploi de |2027-07-01|, |2028-01-01|
+    -- rg: pension de |2027-04-01|, 1 300 €
+    -- complementaire: pension de |2027-04-01|, 500 €
+    -- dernier_mois: 9
+    -- deces: Présent contenu |2027-09-20|
+  }
+  assertion (deces_en_septembre.calcul.reductions.publique = 0 €)
+  assertion (deces_en_septembre.calcul.reductions.regime_general = 3 900 €)
+  assertion (deces_en_septembre.calcul.reductions.agirc_arrco = 1 500 €)
+  assertion (deces_en_septembre.calcul.reductions.rafp = 0 €)
+```
+
+## Leviers de réforme
+
+Assuré de N3 (réduction de 2 500 €), sauf mention contraire.
+
+- Nouvelles règles repoussées au 1er janvier 2100, 4 trimestres manquants : anciennes règles.
+  1 200 + 400 + 1 965 − 2 916,85 = 648,15 € par mois sur le RG, six fois : **3 888,90 €** ;
+  complémentaire suspendue, **2 400 €**.
+- Seuil de moitié : (12 000 − 3 500) / 2 = **4 250 €**.
+- Taux de 100 % après l'âge légal : **5 000 €**.
+- N1 avec un taux de 50 % avant l'âge légal : **3 000 €**.
+- Âge légal repoussé de deux ans, au 10 février 2029 : l'assuré ne l'a pas atteint. 12 000 €,
+  limités à 6 × 1 600 = 9 600 € : RG **7 200 €**, complémentaire **2 400 €**. Le même décalage,
+  pour les pensions prises à compter de 2028 : sans effet.
+- Âge du taux plein à 62 ans, le 10 mai 2026 : **aucune** réduction.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestLeviers:
+  résultat sans_reforme contenu Cas
+  résultat demi_seuil contenu Cas
+  résultat taux_apres contenu Cas
+  résultat taux_avant contenu Cas
+  résultat decalage contenu Cas
+  résultat decalage_futur contenu Cas
+  résultat taux_plein contenu Cas
+```
+
+```catala
+champ d'application TestLeviers:
+  définition sans_reforme égal à résultat de Cas avec {
+    -- salaire: 2 000 €
+    -- premier_mois: 7
+    -- emplois: un_emploi de |2027-07-01|, |2028-01-01|
+    -- rg: pension de |2027-03-01|, 1 200 €
+    -- complementaire: pension de |2027-03-01|, 400 €
+    -- date_application: |2100-01-01|
+    -- trimestres_manquants: 4
+  }
+  définition demi_seuil égal à résultat de Cas avec {
+    -- salaire: 2 000 €
+    -- premier_mois: 7
+    -- emplois: un_emploi de |2027-07-01|, |2028-01-01|
+    -- rg: pension de |2027-03-01|, 1 200 €
+    -- complementaire: pension de |2027-03-01|, 400 €
+    -- coefficient_seuil: 0,5
+  }
+  définition taux_apres égal à résultat de Cas avec {
+    -- salaire: 2 000 €
+    -- premier_mois: 7
+    -- emplois: un_emploi de |2027-07-01|, |2028-01-01|
+    -- rg: pension de |2027-03-01|, 1 200 €
+    -- complementaire: pension de |2027-03-01|, 400 €
+    -- part_apres: 100 %
+  }
+  définition taux_avant égal à résultat de Cas avec {
+    -- naissance: |1967-03-15|
+    -- salaire: 1 000 €
+    -- premier_mois: 7
+    -- emplois: un_emploi de |2027-07-01|, |2028-01-01|
+    -- rg: pension de |2027-04-01|, 1 300 €
+    -- complementaire: pension de |2027-04-01|, 500 €
+    -- part_avant: 50 %
+  }
+  définition decalage égal à résultat de Cas avec {
+    -- salaire: 2 000 €
+    -- premier_mois: 7
+    -- emplois: un_emploi de |2027-07-01|, |2028-01-01|
+    -- rg: pension de |2027-03-01|, 1 200 €
+    -- complementaire: pension de |2027-03-01|, 400 €
+    -- decalage_aod: 24 mois
+  }
+  définition decalage_futur égal à résultat de Cas avec {
+    -- salaire: 2 000 €
+    -- premier_mois: 7
+    -- emplois: un_emploi de |2027-07-01|, |2028-01-01|
+    -- rg: pension de |2027-03-01|, 1 200 €
+    -- complementaire: pension de |2027-03-01|, 400 €
+    -- decalage_aod: 24 mois
+    -- decalage_aod_effet: |2028-01-01|
+  }
+  définition taux_plein égal à résultat de Cas avec {
+    -- salaire: 2 000 €
+    -- premier_mois: 7
+    -- emplois: un_emploi de |2027-07-01|, |2028-01-01|
+    -- rg: pension de |2027-03-01|, 1 200 €
+    -- complementaire: pension de |2027-03-01|, 400 €
+    -- age_taux_plein: 62 an
+  }
+  assertion (sans_reforme.calcul.reductions.publique = 0 €)
+  assertion (sans_reforme.calcul.reductions.regime_general = 3 888,90 €)
+  assertion (sans_reforme.calcul.reductions.agirc_arrco = 2 400 €)
+  assertion (sans_reforme.calcul.reductions.rafp = 0 €)
+  assertion (sans_reforme.calcul.regles sous forme Anciennes)
+  assertion (demi_seuil.calcul.reductions.publique = 0 €)
+  assertion (demi_seuil.calcul.reductions.regime_general = 4 250 €)
+  assertion (demi_seuil.calcul.reductions.agirc_arrco = 0 €)
+  assertion (demi_seuil.calcul.reductions.rafp = 0 €)
+  assertion (taux_apres.calcul.reductions.publique = 0 €)
+  assertion (taux_apres.calcul.reductions.regime_general = 5 000 €)
+  assertion (taux_apres.calcul.reductions.agirc_arrco = 0 €)
+  assertion (taux_apres.calcul.reductions.rafp = 0 €)
+  assertion (taux_avant.calcul.reductions.publique = 0 €)
+  assertion (taux_avant.calcul.reductions.regime_general = 3 000 €)
+  assertion (taux_avant.calcul.reductions.agirc_arrco = 0 €)
+  assertion (taux_avant.calcul.reductions.rafp = 0 €)
+  assertion (decalage.calcul.reductions.publique = 0 €)
+  assertion (decalage.calcul.reductions.regime_general = 7 200 €)
+  assertion (decalage.calcul.reductions.agirc_arrco = 2 400 €)
+  assertion (decalage.calcul.reductions.rafp = 0 €)
+  assertion (decalage_futur.calcul.reductions.publique = 0 €)
+  assertion (decalage_futur.calcul.reductions.regime_general = 2 500 €)
+  assertion (decalage_futur.calcul.reductions.agirc_arrco = 0 €)
+  assertion (decalage_futur.calcul.reductions.rafp = 0 €)
+  assertion (taux_plein.calcul.reductions.publique = 0 €)
+  assertion (taux_plein.calcul.reductions.regime_general = 0 €)
+  assertion (taux_plein.calcul.reductions.agirc_arrco = 0 €)
+  assertion (taux_plein.calcul.reductions.rafp = 0 €)
+```
+
+## A1 : anciennes règles, cumul intégral
+
+Né le 10 avril 1961, retraite le 1er mai 2023 à 62 ans avec les 168 trimestres requis, toutes
+pensions prises : RG 1 200 €, Agirc-Arrco 400 €. Emploi en 2026 à 3 000 € par mois : aucune
+réduction, cumul intégral depuis le **1er mai 2023**.
+
+- Contre-épreuve, un trimestre manquant : cumul intégral à 67 ans, le **1er mai 2028**. En
+  2026, 1 200 + 400 + 2 947,50 − 2 916,85 = 1 630,65 € : RG et complémentaire non servis,
+  **14 400 €** et **4 800 €**.
+- Contre-épreuve, RG encore à demander : le cumul intégral n'a pas de date.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestA1:
+  résultat integral contenu Cas
+  résultat un_trimestre_manquant contenu Cas
+  résultat rg_a_demander contenu Cas
+```
+
+```catala
+champ d'application TestA1:
+  définition integral égal à résultat de Cas avec {
+    -- annee: 2026
+    -- naissance: |1961-04-10|
+    -- salaire: 3 000 €
+    -- emplois: un_emploi de |2026-01-01|, |2027-01-01|
+    -- rg: pension de |2023-05-01|, 1 200 €
+    -- complementaire: pension de |2023-05-01|, 400 €
+  }
+  définition un_trimestre_manquant égal à résultat de Cas avec {
+    -- annee: 2026
+    -- naissance: |1961-04-10|
+    -- salaire: 3 000 €
+    -- emplois: un_emploi de |2026-01-01|, |2027-01-01|
+    -- rg: pension de |2023-05-01|, 1 200 €
+    -- complementaire: pension de |2023-05-01|, 400 €
+    -- trimestres_manquants: 1
+  }
+  définition rg_a_demander égal à résultat de Cas avec {
+    -- annee: 2026
+    -- naissance: |1961-04-10|
+    -- salaire: 3 000 €
+    -- emplois: un_emploi de |2026-01-01|, |2027-01-01|
+    -- rg: a_demander
+    -- complementaire: pension de |2023-05-01|, 400 €
+    -- publique: pension de |2023-05-01|, 1 200 €
+  }
+  assertion (integral.calcul.reductions.publique = 0 €)
+  assertion (integral.calcul.reductions.regime_general = 0 €)
+  assertion (integral.calcul.reductions.agirc_arrco = 0 €)
+  assertion (integral.calcul.reductions.rafp = 0 €)
+  assertion (integral.calcul.regles sous forme Anciennes)
+  assertion (integral.calcul.date_cumul_integral = Présent contenu |2023-05-01|)
+  assertion (integral.calcul.suspensions.regime_general = 0 €)
+  assertion (un_trimestre_manquant.calcul.reductions.publique = 0 €)
+  assertion (un_trimestre_manquant.calcul.reductions.regime_general = 14 400 €)
+  assertion (un_trimestre_manquant.calcul.reductions.agirc_arrco = 4 800 €)
+  assertion (un_trimestre_manquant.calcul.reductions.rafp = 0 €)
+  assertion (un_trimestre_manquant.calcul.date_cumul_integral = Présent contenu |2028-05-01|)
+  assertion (rg_a_demander.calcul.date_cumul_integral sous forme Absent)
+  assertion (rg_a_demander.calcul.suspensions.publique = 0 €)
+```
+
+## A1 bis : carrière longue sous les anciennes règles
+
+Né le 15 mars 1966, parti pour carrière longue le 1er avril 2026 avec la durée requise : RG
+1 250 €, Agirc-Arrco 400 €. Âge légal de 63 ans 3 mois le 15 juin 2029 : cumul intégral le
+**1er juillet 2029**, et plafond jusque-là. En 2026, salaire de 3 000 € d'avril à décembre :
+1 250 + 400 + 2 947,50 − 2 916,85 = 1 680,65 € : rien n'est servi, neuf mois.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestA1Bis:
+  résultat a1_bis contenu Cas
+```
+
+```catala
+champ d'application TestA1Bis:
+  définition a1_bis égal à résultat de Cas avec {
+    -- annee: 2026
+    -- naissance: |1966-03-15|
+    -- salaire: 3 000 €
+    -- emplois: un_emploi de |2026-01-01|, |2027-01-01|
+    -- rg: pension de |2026-04-01|, 1 250 €
+    -- complementaire: pension de |2026-04-01|, 400 €
+  }
+  assertion (a1_bis.calcul.reductions.publique = 0 €)
+  assertion (a1_bis.calcul.reductions.regime_general = 11 250 €)
+  assertion (a1_bis.calcul.reductions.agirc_arrco = 3 600 €)
+  assertion (a1_bis.calcul.reductions.rafp = 0 €)
+  assertion (a1_bis.calcul.date_cumul_integral = Présent contenu |2029-07-01|)
+```
+
+## A1 ter : retraite progressive commencée avant 2027
+
+Né le 10 février 1965 : âge légal de 62 ans 9 mois le 10 novembre 2027. Retraite progressive au
+1er octobre 2026, pension complète le 1er février 2028 avec la durée requise : RG 1 200 €,
+Agirc-Arrco 400 €. Emploi à 3 000 € par mois en 2028. La retraite progressive est la première
+entrée en jouissance : anciennes règles, aucune réduction, cumul intégral dès le 1er février 2028.
+
+- Contre-épreuve, la même retraite progressive au 1er janvier 2027 : nouvelles règles. De
+  février à décembre, 33 000 € ; la moitié de ce qui dépasse 7 000 €, soit **13 000 €**, est
+  retenue sur la pension de base (11 × 1 200 = 13 200 €).
+- Sans retraite progressive : les mêmes 13 000 €.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestA1Ter:
+  résultat avant_2027 contenu Cas
+  résultat en_2027 contenu Cas
+  résultat sans_retraite_progressive contenu Cas
+```
+
+```catala
+champ d'application TestA1Ter:
+  définition avant_2027 égal à résultat de Cas avec {
+    -- annee: 2028
+    -- naissance: |1965-02-10|
+    -- salaire: 3 000 €
+    -- premier_mois: 2
+    -- emplois: un_emploi de |2028-02-01|, |2029-01-01|
+    -- rg: pension de |2028-02-01|, 1 200 €
+    -- complementaire: pension de |2028-02-01|, 400 €
+    -- effet_retraite_progressive: Présent contenu |2026-10-01|
+  }
+  définition en_2027 égal à résultat de Cas avec {
+    -- annee: 2028
+    -- naissance: |1965-02-10|
+    -- salaire: 3 000 €
+    -- premier_mois: 2
+    -- emplois: un_emploi de |2028-02-01|, |2029-01-01|
+    -- rg: pension de |2028-02-01|, 1 200 €
+    -- complementaire: pension de |2028-02-01|, 400 €
+    -- effet_retraite_progressive: Présent contenu |2027-01-01|
+  }
+  définition sans_retraite_progressive égal à résultat de Cas avec {
+    -- annee: 2028
+    -- naissance: |1965-02-10|
+    -- salaire: 3 000 €
+    -- premier_mois: 2
+    -- emplois: un_emploi de |2028-02-01|, |2029-01-01|
+    -- rg: pension de |2028-02-01|, 1 200 €
+    -- complementaire: pension de |2028-02-01|, 400 €
+  }
+  assertion (avant_2027.calcul.regles sous forme Anciennes)
+  assertion (avant_2027.calcul.reductions.regime_general = 0 €)
+  assertion (avant_2027.calcul.reductions.agirc_arrco = 0 €)
+  assertion (avant_2027.calcul.date_cumul_integral = Présent contenu |2028-02-01|)
+  assertion (en_2027.calcul.regles sous forme Nouvelles)
+  assertion (en_2027.calcul.reductions.regime_general = 13 000 €)
+  assertion (sans_retraite_progressive.calcul.regles sous forme Nouvelles)
+  assertion (sans_retraite_progressive.calcul.reductions.regime_general = 13 000 €)
+```
+
+## A2 : plafond de 160 % du SMIC
+
+Un mois d'emploi, en décembre 2026, à 2 000 € brut, soit 1 965,00 €. RG 900 €, Agirc-Arrco
+300 €, dernier salaire 2 400 €, soit 2 358 €, sous le plafond de 2 916,85 €.
+
+- 900 + 300 + 1 965 = 3 165,00 €, dépassement 248,15 €. RG réduit de **248,15 €**, reste
+  651,85 € ; Agirc-Arrco suspendue, **300 €**.
+- À 1 747 € : 1 716,43 €, total 2 916,43 €, sous le plafond : rien.
+- Contre-épreuve : salaire brut entier, dépassement de 283,15 €.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestA2:
+  résultat a2 contenu Cas
+  résultat sous_le_plafond contenu Cas
+```
+
+```catala
+champ d'application TestA2:
+  définition a2 égal à résultat de Cas avec {
+    -- annee: 2026
+    -- naissance: |1966-03-15|
+    -- salaire: 2 000 €
+    -- premier_mois: 12
+    -- emplois: un_emploi de |2026-12-01|, |2027-01-01|
+    -- dernier_salaire: 2 400 €
+    -- rg: pension de |2026-04-01|, 900 €
+    -- complementaire: pension de |2026-04-01|, 300 €
+  }
+  définition sous_le_plafond égal à résultat de Cas avec {
+    -- annee: 2026
+    -- naissance: |1966-03-15|
+    -- salaire: 1 747 €
+    -- premier_mois: 12
+    -- emplois: un_emploi de |2026-12-01|, |2027-01-01|
+    -- dernier_salaire: 2 400 €
+    -- rg: pension de |2026-04-01|, 900 €
+    -- complementaire: pension de |2026-04-01|, 300 €
+  }
+  assertion (a2.calcul.reductions.publique = 0 €)
+  assertion (a2.calcul.reductions.regime_general = 248,15 €)
+  assertion (a2.calcul.reductions.agirc_arrco = 300 €)
+  assertion (a2.calcul.reductions.rafp = 0 €)
+  assertion (sous_le_plafond.calcul.reductions.publique = 0 €)
+  assertion (sous_le_plafond.calcul.reductions.regime_general = 0 €)
+  assertion (sous_le_plafond.calcul.reductions.agirc_arrco = 0 €)
+  assertion (sous_le_plafond.calcul.reductions.rafp = 0 €)
+```
+
+## A3 : plafond du dernier salaire
+
+RG 1 400 €, Agirc-Arrco 900 €, dernier salaire 4 000 €, soit 3 930,00 €.
+
+- Emploi à 2 000 € : 1 400 + 900 + 1 965 = 4 265,00 €, dépassement **335,00 €** ;
+  Agirc-Arrco **900 €**.
+- Emploi à 1 600 € : 1 572 €, total 3 872,00 € : rien.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestA3:
+  résultat a3 contenu Cas
+  résultat sous_le_plafond contenu Cas
+```
+
+```catala
+champ d'application TestA3:
+  définition a3 égal à résultat de Cas avec {
+    -- annee: 2026
+    -- naissance: |1966-03-15|
+    -- salaire: 2 000 €
+    -- premier_mois: 12
+    -- emplois: un_emploi de |2026-12-01|, |2027-01-01|
+    -- dernier_salaire: 4 000 €
+    -- rg: pension de |2026-04-01|, 1 400 €
+    -- complementaire: pension de |2026-04-01|, 900 €
+  }
+  définition sous_le_plafond égal à résultat de Cas avec {
+    -- annee: 2026
+    -- naissance: |1966-03-15|
+    -- salaire: 1 600 €
+    -- premier_mois: 12
+    -- emplois: un_emploi de |2026-12-01|, |2027-01-01|
+    -- dernier_salaire: 4 000 €
+    -- rg: pension de |2026-04-01|, 1 400 €
+    -- complementaire: pension de |2026-04-01|, 900 €
+  }
+  assertion (a3.calcul.reductions.publique = 0 €)
+  assertion (a3.calcul.reductions.regime_general = 335 €)
+  assertion (a3.calcul.reductions.agirc_arrco = 900 €)
+  assertion (a3.calcul.reductions.rafp = 0 €)
+  assertion (sous_le_plafond.calcul.reductions.publique = 0 €)
+  assertion (sous_le_plafond.calcul.reductions.regime_general = 0 €)
+  assertion (sous_le_plafond.calcul.reductions.agirc_arrco = 0 €)
+  assertion (sous_le_plafond.calcul.reductions.rafp = 0 €)
+```
+
+## A4 : pension publique
+
+Pension publique de 1 575 €, 18 900 € par an, sans autre droit ; ni 67 ans, ni âge légal.
+Emploi toute l'année 2026.
+
+- À 1 000 € par mois : 12 000 − 6 300 = 5 700 €, sous l'abattement de 8 198,10 € : rien.
+- À 1 500 € : 18 000 − 6 300 − 8 198,10 = **3 501,90 €**.
+- À 1 500 €, pension prise le 1er juillet 2026 : six mois de pension, 9 450 €, et de revenus,
+  9 000 €. 9 000 − 3 150 − 8 198,10 < 0 : rien.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestA4:
+  résultat a4 contenu Cas
+  résultat sous_l_abattement contenu Cas
+  résultat en_juillet contenu Cas
+```
+
+```catala
+champ d'application TestA4:
+  définition a4 égal à résultat de Cas avec {
+    -- annee: 2026
+    -- naissance: |1966-03-20|
+    -- salaire: 1 500 €
+    -- emplois: un_emploi de |2026-01-01|, |2027-01-01|
+    -- publique: pension de |2025-12-01|, 1 575 €
+  }
+  définition sous_l_abattement égal à résultat de Cas avec {
+    -- annee: 2026
+    -- naissance: |1966-03-20|
+    -- salaire: 1 000 €
+    -- emplois: un_emploi de |2026-01-01|, |2027-01-01|
+    -- publique: pension de |2025-12-01|, 1 575 €
+  }
+  définition en_juillet égal à résultat de Cas avec {
+    -- annee: 2026
+    -- naissance: |1966-03-20|
+    -- salaire: 1 500 €
+    -- emplois: un_emploi de |2026-01-01|, |2027-01-01|
+    -- publique: pension de |2026-07-01|, 1 575 €
+  }
+  assertion (a4.calcul.reductions.publique = 3 501,90 €)
+  assertion (a4.calcul.reductions.regime_general = 0 €)
+  assertion (a4.calcul.reductions.agirc_arrco = 0 €)
+  assertion (a4.calcul.reductions.rafp = 0 €)
+  assertion (sous_l_abattement.calcul.reductions.publique = 0 €)
+  assertion (sous_l_abattement.calcul.reductions.regime_general = 0 €)
+  assertion (sous_l_abattement.calcul.reductions.agirc_arrco = 0 €)
+  assertion (sous_l_abattement.calcul.reductions.rafp = 0 €)
+  assertion (en_juillet.calcul.reductions.publique = 0 €)
+  assertion (en_juillet.calcul.reductions.regime_general = 0 €)
+  assertion (en_juillet.calcul.reductions.agirc_arrco = 0 €)
+  assertion (en_juillet.calcul.reductions.rafp = 0 €)
+```
+
+## A5 : polypensionné
+
+Pension publique 1 000 €, RG 400 €, dernier salaire sous 2 916,85 €. Emploi à 2 000 € toute
+l'année 2026.
+
+- RG : 1 000 + 400 + 1 965 − 2 916,85 = 448,15 € > 400 € : non servi, **4 800 €** pour l'année.
+- Publique : 24 000 − 12 000 / 3 − 8 198,10 = **11 801,90 €** ; il reste 198,10 €.
+- À 3 000 € : 36 000 − 4 000 − 8 198,10 = 23 801,90 €, limités à la pension : **12 000 €**.
+
+Contre-épreuve : pension publique oubliée dans la somme, 2 365 € : RG entier.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestA5:
+  résultat a5 contenu Cas
+  résultat limite contenu Cas
+```
+
+```catala
+champ d'application TestA5:
+  définition a5 égal à résultat de Cas avec {
+    -- annee: 2026
+    -- naissance: |1966-03-20|
+    -- salaire: 2 000 €
+    -- emplois: un_emploi de |2026-01-01|, |2027-01-01|
+    -- publique: pension de |2025-12-01|, 1 000 €
+    -- rg: pension de |2025-12-01|, 400 €
+  }
+  définition limite égal à résultat de Cas avec {
+    -- annee: 2026
+    -- naissance: |1966-03-20|
+    -- salaire: 3 000 €
+    -- emplois: un_emploi de |2026-01-01|, |2027-01-01|
+    -- publique: pension de |2025-12-01|, 1 000 €
+    -- rg: pension de |2025-12-01|, 400 €
+  }
+  assertion (a5.calcul.reductions.publique = 11 801,90 €)
+  assertion (a5.calcul.reductions.regime_general = 4 800 €)
+  assertion (a5.calcul.reductions.agirc_arrco = 0 €)
+  assertion (a5.calcul.reductions.rafp = 0 €)
+  assertion (limite.calcul.reductions.publique = 12 000 €)
+  assertion (limite.calcul.reductions.regime_general = 4 800 €)
+  assertion (limite.calcul.reductions.agirc_arrco = 0 €)
+  assertion (limite.calcul.reductions.rafp = 0 €)
+```

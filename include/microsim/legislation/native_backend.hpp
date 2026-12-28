@@ -6,15 +6,17 @@
 // des points Agirc-Arrco (AcquisitionPoints ; J4, tâche 1) et le montant annuel de ces
 // pensions (ServicePoints ; J3, tâche 6), et la revalorisation des pensions de base
 // (RevalorisationRg ; J4, tâche 7), et les points et les rentes de la RAFP (AcquisitionRafp,
-// ServiceRafp ; J4, tâche 7) ; l'ASPA n'écarte que les foyers sans droit (J3,
+// ServiceRafp ; J4, tâche 7), et le début d'activité (DebutActivite ; J4 bis, tâche 2), et la réduction des
+// pensions d'un retraité qui travaille (Cumul ; J4 bis, tâche 6) ; l'ASPA n'écarte que les foyers sans droit (J3,
 // tâche 10) ; toutes les autres familles sont déléguées au backend Catala.
 //
-// Catala reste la source du droit : legislation/regime_general/ (rg_liquidation.catala_fr,
-// rg_parametres.catala_fr, rg_service.catala_fr), legislation/fonction_publique/ (fp_liquidation.catala_fr, fp_rafp.catala_fr) et
+// Catala reste la source du droit : legislation/regime_general/ (rg_liquidation.catala_fr, rg_carriere_longue.catala_fr,
+// rg_retraite_progressive.catala_fr pour `OuvertureProgressive`, rg_parametres.catala_fr, rg_service.catala_fr), legislation/fonction_publique/ (fp_liquidation.catala_fr, fp_rafp.catala_fr) et
 // legislation/agirc_arrco/ (aa_acquisition.catala_fr, aa_liquidation.catala_fr). Ce code les
 // suit règle par règle, et doit donner exactement les mêmes sorties et les mêmes échecs (tests
 // différentiels tests/legislation/test_native_backend.cpp, test_native_liquidation_fp.cpp,
-// test_rafp.cpp et test_agirc_arrco.cpp). Toute modification du droit se fait d'abord en Catala, avec ses cas
+// test_carriere_longue.cpp,
+// test_rafp.cpp, test_cumul.cpp et test_agirc_arrco.cpp). Toute modification du droit se fait d'abord en Catala, avec ses cas
 // types.
 
 #include "microsim/legislation/backend.hpp"
@@ -26,8 +28,9 @@ namespace microsim::legislation {
 class NativeBackend {
 public:
     explicit NativeBackend(BaremesRg baremes, ReformeRg reforme = {}, ReformeAgircArrco reforme_aa = {},
-                           ReformeAspa reforme_aspa = {}, ReformeFp reforme_fp = {}) noexcept
-        : catala_{std::move(baremes), std::move(reforme), reforme_aa, reforme_aspa, reforme_fp} {}
+                           ReformeAspa reforme_aspa = {}, ReformeFp reforme_fp = {},
+                           ReformeCumul reforme_cumul = {}) noexcept
+        : catala_{std::move(baremes), std::move(reforme), reforme_aa, reforme_aspa, reforme_fp, reforme_cumul} {}
 
     /// Déléguée au backend Catala.
     [[nodiscard]] BatchResult acquisition_rg(Year annee, const AcquisitionRgIn& in,
@@ -102,10 +105,27 @@ public:
     /// Native pour les seuls foyers sans droit évident, dont l'allocation est nulle
     /// (src/legislation/native_aspa.cpp) ; tous les autres sont confiés à Catala.
     [[nodiscard]] BatchResult aspa(const AspaIn& in, const AspaOut& out) const;
+    /// Native (src/legislation/native_cumul.cpp) ; mêmes résultats et mêmes erreurs que Catala, à
+    /// qui une ligne hors du domaine de la règle est confiée.
+    [[nodiscard]] BatchResult cumul(Year annee, const CumulIn& in, const CumulOut& out) const;
+    /// Déléguée à Catala : une ligne par nouvelle pension, ou par décès avant elle.
+    [[nodiscard]] BatchResult nouvelle_pension_rg(const NouvellePensionRgIn& in,
+                                                  const NouvellePensionRgOut& out) const {
+        return catala_.nouvelle_pension_rg(in, out);
+    }
+    /// Déléguée à Catala : une ligne par pension provisoire, à sa liquidation et chaque année.
+    [[nodiscard]] BatchResult fraction_progressive(const FractionProgressiveIn& in,
+                                                   const FractionProgressiveOut& out) const {
+        return catala_.fraction_progressive(in, out);
+    }
     /// Déléguée au backend Catala.
     [[nodiscard]] BatchResult enfants_rg(const EnfantsRgIn& in, const EnfantsRgOut& out) const {
         return catala_.enfants_rg(in, out);
     }
+
+    /// Native (src/legislation/native_carriere_longue.cpp) ; mêmes résultats que Catala. Le rejeu
+    /// de la population initiale l'appelle pour chaque personne.
+    [[nodiscard]] BatchResult debut_activite(const DebutActiviteIn& in, const DebutActiviteOut& out) const;
 
     /// Native ; mêmes résultats et mêmes erreurs que CatalaBackend::liquidation_rg.
     /// Une ligne dont un calcul intermédiaire dépasse 128 bits (leviers hors de
@@ -127,6 +147,7 @@ public:
     [[nodiscard]] const ReformeRg& reforme() const noexcept { return catala_.reforme(); }
     [[nodiscard]] const ReformeAgircArrco& reforme_agirc_arrco() const noexcept { return catala_.reforme_agirc_arrco(); }
     [[nodiscard]] const ReformeFp& reforme_fp() const noexcept { return catala_.reforme_fp(); }
+    [[nodiscard]] const ReformeCumul& reforme_cumul() const noexcept { return catala_.reforme_cumul(); }
 
 private:
     CatalaBackend catala_;

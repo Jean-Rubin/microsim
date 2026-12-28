@@ -6,8 +6,12 @@
 // de liquidation, journal des échecs et colonnes écrites sont communs
 // (src/engine/departure.cpp).
 //
-// Deux dates (J4, tâche 4). Le départ (persons::PlannedRetirement) ferme la carrière : la
-// retraite est un état absorbant. L'effet au régime général (persons::PlannedEffetRg), qui
+// Ils planifient aussi, de la même façon, les retraites progressives de t+1 (J4 bis, tâche 9 ;
+// plus bas).
+//
+// Deux dates (J4, tâche 4). Le départ (persons::PlannedRetirement) ferme la carrière : un
+// emploi de retraité n'ouvre aucun droit, et une personne déjà partie (persons::DateDepart)
+// n'est plus candidate (J4 bis, tâche 4). L'effet au régime général (persons::PlannedEffetRg), qui
 // vaut aussi pour l'Agirc-Arrco, peut le suivre de plusieurs années, quand une pension
 // publique s'ouvre au départ. Le module fixe d'abord les départs de t+1, puis les effets de
 // t+1. Sans pension publique, les deux dates sont confondues.
@@ -16,7 +20,8 @@
 // qui a assez de services à cette date (deux ans), même anciens et suivis d'un emploi privé ;
 // celle du régime général pour tous les autres, services rétablis compris
 // (carriere_effective.hpp). La pension du régime général d'un polypensionné n'entre donc pas
-// dans la décision (EAD-039).
+// dans la décision (EAD-039). Une exception (J4 bis, tâche 3) : l'ancien agent actif qui occupe
+// un emploi privé ne demande pas sa pension publique avant l'âge légal (EAD-044).
 //
 // === TauxPlein : le départ ===
 //
@@ -27,7 +32,7 @@
 // telle que la liquidation à d est possible (StatutLiquidation::Liquidee) et
 // sans décote (trimestres_decote == 0, c'est-à-dire taux plein par la durée ou
 // par l'âge d'annulation). Tout le droit reste dans la législation : âge
-// d'ouverture par génération et par catégorie, 1er du mois suivant, né un 1er, 29 février,
+// d'ouverture par génération et par catégorie, carrières longues, 1er du mois suivant, né un 1er, 29 février,
 // âge d'annulation, durée requise ; le module ne fait que proposer des dates.
 //
 // Durée à la date candidate d : lignes DroitsRg jusqu'au 31 décembre t, plus
@@ -47,14 +52,26 @@
 // 57 ans, sans rien pour le remplacer si une transition d'ici au départ le referme ; il attend
 // donc le 1er janvier qui suit la dix-septième année. Le droit à pension lui-même (deux ans)
 // n'a pas ce besoin : s'il se referme, la pension du régime général, ouverte au même âge qu'un
-// droit sédentaire, prend effet au départ (module_rg.hpp).
+// droit sédentaire, carrière longue comprise, prend effet au départ (module_rg.hpp).
+//
+// Carrières longues (J4 bis, tâche 3 ; D. 351-1-1 CSS, D. 16-1 CPCMR). Qui a commencé avant 16,
+// 18, 20 ou 21 ans (persons::DebutActivite) et a la durée requise en trimestres cotisés part dès
+// 58 à 63 ans, au taux plein. La condition est la même dans les deux régimes. Un départ que seule
+// cette voie ouvre est marqué (persons::DepartAnticipe) :
+//   - il dépend de trimestres projetés, et rien ne le remplace s'il se referme. Tout changement de
+//     situation avant sa date l'annule donc (engine/transitions.hpp) ; la personne est réexaminée à
+//     la fin de l'année, sur ses droits réels (EAD-056). Sans changement, le bilan réel est celui
+//     que l'essai a projeté : la liquidation ne peut pas être refusée ;
+//   - l'ancien agent actif en emploi privé peut partir ainsi, sans attendre l'âge légal. La
+//     liquidation publique, à son âge, s'ouvrirait déjà par la catégorie active et ne dirait rien
+//     de la carrière longue : celle du régime général répond pour elle.
 //
 // Recherche. À chaque date essayée, l'âge d'ouverture est demandé d'abord, sans lire la carrière
-// (ouverture.hpp) : qui ne l'a pas, dans aucun régime, a le droit fermé, et la suite de l'essai
+// (ouverture.hpp ; pour une carrière longue, d'après le seul début d'activité) : qui ne l'a pas, dans aucun régime, a le droit fermé, et la suite de l'essai
 // l'ignore. Les autres passent par trois lots (acquisition projetée, enfants, liquidation) :
 //   1. essai au 1er décembre t+1 pour tous les candidats ; ceux qui n'y ont pas
 //      le taux plein ne partent pas en t+1, sauf ceux qui atteignent dans l'année les deux ans
-//      de services publics (voir P) ;
+//      de services publics, et en 2023 les générations de la clause de sauvegarde (voir P) ;
 //   2. pour les autres, mois par mois de janvier à novembre ; le premier mois qui
 //      convient est retenu, décembre sinon (s'il convient). Il doit suivre le début de la situation
 //      en cours : un épisode ouvert le 1er janvier t+1 (transition tirée le 31
@@ -71,12 +88,42 @@
 //     départ et la durée est constante. Un enfant né, ou un parent mort, avant une date
 //     l'est aussi avant les suivantes : les trimestres pour enfants ne diminuent pas ;
 //   - l'âge avance, et la durée requise ne change que dans le sens favorable (bascule du
-//     1er septembre 2026, LFSS 2026) ;
+//     1er septembre 2026, LFSS 2026). La réforme du 1er septembre 2023 la relève pour les nés à
+//     compter du 1er septembre 1961, mais aucun n'a l'âge légal avant cette date ;
+//   - la condition de carrière longue, une fois remplie, le reste jusqu'au 1er décembre (ci-dessous) ;
 //   - les leviers de réforme (ReformeRg) sont constants dans chaque année civile : le
 //     décalage de l'âge d'ouverture ne dépend que de la génération et d'une date d'effet,
 //     qui est un 1er janvier (contrôlé par check_scenario, J1, tâche 11).
 // Le passage du salaire annuel moyen à 24 ou 23 ans, au 1er septembre 2026 (R. 173-3-2),
 // change le montant, jamais la durée ni la décote : il est sans effet sur P.
+//
+// Carrière longue ouverte à la date d, donc encore à toute date d' suivante de l'année :
+//   - début d'activité : il ne dépend que des années civiles jusqu'à celle des 21 ans, closes
+//     depuis longtemps ;
+//   - durée cotisée : elle ne diminue pas avec la date. Dans l'année en cours, les cotisés et les
+//     assimilés projetés ne diminuent pas. Un assimilé réputé cotisé (chômage, quatre au plus) que
+//     remplace un cotisé laisse la somme égale, ou la relève si le maximum de quatre était atteint.
+//     Les deux trimestres pour enfants ne comptent qu'à partir du 1er septembre 2026, et leur
+//     nombre ne diminue pas. Après le départ, tout est figé, sauf eux ;
+//   - bascule du 1er septembre 2026 : aucun âge abaissé ne monte, aucune durée requise non plus
+//     (toutes les générations sont essayées par test_baremes_transitions.cpp) ;
+//   - bascule du 1er septembre 2023, d < 1er septembre <= d'. Nés avant le 1er septembre 1961 : ni
+//     l'âge ni la durée ne changent. Nés de là au 31 décembre 1963 : la clause de sauvegarde
+//     (décret n° 2023-436, art. 8) garde à d' la règle d'avant, sur une carrière comptée comme
+//     pour un effet au 1er août, la dernière date avant la bascule. Elle vaut au moins celle de d :
+//     le droit reste ouvert, au taux plein. Nés dès 1964 : ils n'ont pas 60 ans, donc seul un début
+//     avant 16 ans leur ouvrait un droit, à 58 ans avec huit trimestres de plus que les 169 de leur
+//     génération, soit 177 ; la règle nouvelle en demande 171 ou 172, au même âge ;
+//   - levier de la durée requise. Relevé, il ne touche pas la clause : l'argument tient. Abaissé, il
+//     avance le droit avant septembre 2023, pas la clause, qui l'ignore : le droit peut se
+//     refermer pour les nés du 1er septembre 1961 au 31 décembre 1963. P est alors fausse. En 2023,
+//     ces générations sont donc essayées tous les mois, quelle que soit l'issue de décembre
+//     (Essais::reforme_de_2023). Pour les autres générations, le levier s'ajoute des deux côtés ;
+//   - la durée cotisée est au plus la durée d'assurance tous régimes : à d', pas de décote. Une date
+//     d' où l'âge légal est atteint garde donc le taux plein, dans le régime général comme public.
+//     L'ancien agent en emploi privé passe alors de l'essai du régime général à celui du régime
+//     public, sans rien perdre ;
+//   - la situation en cours, emploi privé ou non, est la même toute l'année.
 //
 // Au régime public, pour les mêmes raisons, et parce que :
 //   - les services, projetés jusqu'à la veille de d, et la bonification pour enfants ne
@@ -85,6 +132,8 @@
 //     services acquis au 31 décembre t ;
 //   - la bascule du 1er septembre 2026 allonge d'un trimestre la durée requise des actifs nés à
 //     partir de 1971, mais aucun n'a alors l'âge d'ouverture (58 ans et 3 mois en 2029).
+//     De même celle du 1er septembre 2023 pour les actifs nés à compter du 1er septembre 1966 :
+//     aucun n'a 57 ans avant elle.
 // P est vraie dans chaque régime, pas d'un régime à l'autre. Qui atteint deux ans de services
 // dans l'année passe d'un essai au régime général, où ses services sont rétablis, à un essai
 // public, où ses enfants donnent moins de trimestres : le taux plein peut se perdre. Ces
@@ -92,14 +141,33 @@
 // départ, le régime est fixé.
 //
 // Aucune monotonie n'est supposée entre janvier et novembre. tests/engine/test_departure.cpp
-// compare le module à un balayage complet des 12 mois, en 2020, 2026 et 2027, puis sous la
-// réforme de l'âge en 2027 et 2028, personnes qui ont des services publics comprises, et ceux
-// qui atteignent deux ans dans l'année ; tests/engine/test_effet_rg.cpp fait de même pour les
+// compare le module à un balayage complet des 12 mois, en 2020, 2023, 2026 et 2027, puis sous la
+// réforme de l'âge en 2027 et 2028, et avec une durée requise abaissée en 2023. Il exige d'y
+// trouver des personnes qui ont des services publics, qui atteignent deux ans dans l'année, qui
+// partent pour carrière longue, dont par la clause de sauvegarde, et qu'une durée abaissée
+// referme en septembre 2023 ; tests/engine/test_effet_rg.cpp fait de même pour les
 // personnes déjà parties.
+//
+// Retraite progressive (J4 bis, tâche 9). P et O restent vraies pour qui travaille à temps partiel :
+//   - elles ne lisent que l'ouverture du droit et les trimestres de décote. La quotité n'y entre que
+//     par le salaire, donc par les trimestres cotisés de l'année en cours. Un salaire plus faible peut
+//     en faire perdre, mais leur nombre ne dépend que du salaire cumulé depuis le 1er janvier, qui
+//     croît avec la date, à toute quotité ;
+//   - les services publics d'un temps partiel comptent pour leur durée entière dans la durée
+//     d'assurance, le droit à pension (deux ans) et la catégorie active (17 ans). Leur part liquidée,
+//     jours × quotité, et le traitement ramené au temps complet ne changent que le montant ;
+//   - la quotité est la même toute l'année essayée : une retraite progressive ne commence jamais
+//     l'année d'un départ (ci-dessous), et l'essai prolonge la situation en cours. Si une transition
+//     y met fin, la liquidation suit les faits, comme pour toute autre transition ;
+//   - la pension complète est une liquidation ordinaire : ses conditions ignorent la retraite
+//     progressive, et le plancher ne change que son montant.
+// tests/engine/test_progressive.cpp refait les deux balayages avec des candidats à mi-temps, dont le
+// salaire réduit fait perdre des trimestres.
 //
 // Le départ va dans persons::PlannedRetirement (nullopt pour tous les autres), que
 // Transitions lit l'année suivante (ReadsLagged) : c'est un événement daté, en concurrence
-// avec le décès et les transitions (censure à d). La date de l'année t+1 est donc fixée avec
+// avec le décès et les transitions (censure à d) ; un départ marqué DepartAnticipe est annulé par
+// toute transition. La date de l'année t+1 est donc fixée avec
 // les droits au 31 décembre t ; la population initiale la reçoit du rejeu
 // (population/replay.hpp).
 //
@@ -126,12 +194,32 @@
 // ceux qui y ont le droit ouvert. Seule propriété utilisée, là encore par régime :
 //   (O) qui n'a pas le droit ouvert au 1er décembre ne l'a à aucune date antérieure de
 //       l'année.
-// Elle tient pour les mêmes raisons que l'âge dans P, dans les deux régimes ; P elle-même ne
+// Elle tient pour les mêmes raisons que l'âge et la carrière longue dans P, dans les deux régimes,
+// avec la même exception en 2023 ; P elle-même ne
 // sert pas pour le départ, puisque les mois avec décote comptent. Les deux ans de services
 // atteints dans l'année n'y changent rien, un droit sédentaire s'ouvrant au même âge que celui
 // du régime général ; ces personnes sont pourtant gardées, comme pour TauxPlein. Le nombre
 // d'essais est plus grand que pour TauxPlein : une personne qui a ses droits et ne part pas est
 // essayée chaque mois.
+//
+// === La retraite progressive, commune aux deux modules (J4 bis, tâche 9) ===
+//
+// Après les départs de t+1. Candidats : ceux du départ qui n'en ont pas de planifié en t+1, sont
+// disposés à demander une retraite progressive (engine/progressive.hpp), occupent un emploi à temps
+// plein, privé ou public, et n'en ont jamais eu. À partir de 2026. Date retenue : premier mois où la
+// liquidation provisoire est ouverte au régime général et, avec assez de services, au régime public
+// (L. 161-22-1-5 CSS, L. 89 bis CPCMR : une seule demande pour tous les régimes). La loi dit tout du
+// droit : 60 ans, 150 trimestres, quotité de 40 à 80 %. Les douze mois sont essayés dans l'ordre,
+// sans supposer de monotonie. La date va dans persons::PlannedProgressive, que Transitions applique
+// l'année suivante ; une transition ou un décès d'ici là l'annulent, et la personne est réexaminée.
+//
+// Conséquences :
+//   - une personne au taux plein part sans retraite progressive sous TauxPlein. Sous HasardCale, elle
+//     peut attendre, et la demander l'année où l'horloge ne sonne pas ;
+//   - une personne en retraite progressive reste candidate au départ chaque année, dans les mêmes
+//     conditions que les autres, carrière longue comprise ;
+//   - sans disposition (propension nulle), rien n'est essayé ni écrit. Avec elle, ni les départs ni
+//     les effets planifiés la même année ne changent.
 //
 // === L'effet au régime général, commun aux deux modules ===
 //
@@ -147,6 +235,11 @@
 //     général est possible et sans décote. Même recherche que TauxPlein (P) ; la projection
 //     de t+1 s'arrête au départ. Rien si l'année n'en a pas : la personne est réexaminée l'année
 //     suivante. Aucun tirage, même avec HasardCale.
+//   - Carrière longue : elle ouvre aussi cet effet, avant l'âge légal. Mais pas l'année d'un départ
+//     que la catégorie active ou l'âge légal a ouvert : ce départ-là, une transition ne l'annule
+//     pas, alors qu'elle pourrait refermer la carrière longue projetée. L'effet attend le 1er
+//     janvier suivant, où la carrière est réelle et close (EAD-056). La règle est la même toute
+//     l'année : P n'en dépend pas.
 // Propriétés, vérifiées par tests/engine/test_effet_rg.cpp :
 //   - l'effet n'est jamais antérieur au départ, et il est unique : une fois la pension
 //     liquidée, la personne n'est plus examinée ;
@@ -171,12 +264,15 @@ namespace microsim {
 using DepartureAccess =
     Access<Reads<persons::Sex, persons::BirthDate, persons::DeathDate, filiations::Parent, filiations::Child,
                  filiations::Upbringing, episodes::Person, episodes::Start, episodes::End, episodes::State,
-                 episodes::Wage, persons::Versant, droits_fp::Person, droits_fp::Year, droits_fp::Traitement,
+                 episodes::Wage, episodes::Quotite, persons::Versant, persons::DebutActivite, persons::DateDepart, droits_fp::Person, droits_fp::Year, droits_fp::Traitement,
                  droits_fp::JoursSedentaires, droits_fp::JoursActifs, droits_fp::Trimestres,
+                 droits_fp::TraitementTempsPlein, droits_fp::JoursLiquidables,
                  droits_rg::Person, droits_rg::Year, droits_rg::SalairePorteAuCompte,
                  droits_rg::TrimestresCotises, droits_rg::TrimestresAssimiles, pensions::Person, pensions::Regime,
                  pensions::Kind>,
-           Writes<persons::PlannedRetirement, persons::PlannedEffetRg>, Appends<LegislationLog>>;
+           Writes<persons::PlannedRetirement, persons::PlannedEffetRg, persons::DepartAnticipe,
+                  persons::PlannedProgressive>,
+           Appends<LegislationLog>>;
 
 struct TauxPlein {
     using access = DepartureAccess;

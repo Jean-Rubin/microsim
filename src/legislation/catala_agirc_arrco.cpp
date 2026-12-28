@@ -104,6 +104,8 @@ std::optional<LegislationError> liquidation_row(const void* context, std::size_t
     in.AaLiquidation__date_naissance_in = to_catala(b.in->date_naissance[i]);
     in.AaLiquidation__points_in = to_catala(b.in->points[i]);
     in.AaLiquidation__trimestres_decote_in = to_catala(b.in->trimestres_decote[i]);
+    const bool provisoire = !b.in->nature.empty() && b.in->nature[i] == NatureLiquidation::Provisoire;
+    in.AaLiquidation__liquidation_provisoire_in = catala_new_bool(provisoire ? 1 : 0);
     in.AaLiquidation__nombre_enfants_in = to_catala(b.in->nombre_enfants_eus[i]);
     in.AaLiquidation__valeur_service_in = to_catala(*valeur);
     in.AaLiquidation__plafond_majoration_in = to_catala(*plafond);
@@ -235,7 +237,7 @@ BatchResult CatalaBackend::liquidation_agirc_arrco(const LiquidationAgircArrcoIn
                                                    const LiquidationAgircArrcoOut& out) const {
     const std::size_t n = in.person.size();
     if (in.date_naissance.size() != n || in.date_effet.size() != n || in.points.size() != n ||
-        in.trimestres_decote.size() != n || in.nombre_enfants_eus.size() != n ||
+        in.trimestres_decote.size() != n || in.nombre_enfants_eus.size() != n || !detail::facultative(in.nature, n) ||
         out.coefficient_anticipation.size() != n || out.points_majoration.size() != n) {
         return whole_batch_failure(LegislationError::SizeMismatch, in.person);
     }

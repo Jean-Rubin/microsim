@@ -13,8 +13,9 @@
 //   2. avancer_dossiers, au fil des mois de t :
 //      - demande au premier jour possible (mois suivant le décès, 55 ans), et une
 //        nouvelle demande chaque 1er janvier tant que le droit n'est pas ouvert ;
-//      - réexamen à la date d'effet de chaque pension personnelle du bénéficiaire et de ses
-//        réversions de la fonction publique et de la RAFP, à la date définitive, et le mois qui
+//      - réexamen le premier du mois qui suit l'effet de chaque pension propre du bénéficiaire
+//        (personnelle, nouvelle ou fraction ; circulaire CNAV n° 2010-58, § 22 et 24), à l'effet de
+//        ses réversions de la fonction publique et de la RAFP, à la date définitive, et le mois qui
 //        suit le décès d'un autre ayant droit ;
 //   3. avancer_dossiers, au 1er janvier t+1 : revalorisation des montants du défunt (ou
 //      du montant réduit à titre définitif), puis réexamen de toutes les réversions
@@ -33,11 +34,29 @@
 //     fonction publique et rente RAFP : mensualités dues sur la période. La majoration pour
 //     enfants des pensions de base du bénéficiaire en est exclue ; celles de sa complémentaire
 //     et de son partenaire comptent (circulaire CNAV n° 2006-6, § 13). Un capital RAFP n'est pas
-//     une ressource ;
+//     une ressource. Avant toute réduction de cumul (L. 161-22 CSS) ; à part, les cas suivants ;
+//   - nouvelles pensions du bénéficiaire et de son partenaire : comme les premières ;
+//   - montant modifié : le nouveau vaut pour toute la période, dès le premier du mois qui suit
+//     (R. 815-42, al. 2 CSS ; circulaire CNAV n° 2010-58, § 23). Une pension suspendue le mois
+//     d'avant compte donc pour zéro ; une pension complète, depuis l'effet de la fraction qu'elle
+//     remplace sans interruption ;
+//   - retraite progressive : la fraction servie (circulaire CNAV n° 2018-31, § 7.1). Elle n'est pas
+//     une pension personnelle pour la date définitive ;
 //   - réversions du bénéficiaire, fonction publique et rente RAFP : la mensualité due à la date
-//     x, pour toute la période (RentesReversion) ; zéro si elle est suspendue ce jour-là.
+//     x, pour toute la période (RentesReversion) ; zéro si elle est suspendue ce jour-là. Elles
+//     comptent dès leur ouverture, même le jour où s'ouvre celle du régime général : interprétation
+//     provisoire (EAD-024).
 // La réversion cesse d'être révisable trois mois après la dernière pension personnelle, tous
 // régimes : le régime général, la fonction publique et la RAFP, rente ou capital.
+//
+// Nouvelle pension d'un défunt qui a eu des droits en cumul intégral (J4 bis, tâche 7) : un
+// second dossier, au même bénéficiaire et au titre du même défunt, de nature ReversionNouvelle.
+//   - Il part de la nouvelle pension du défunt, ou de celle que l'appelant a liquidée
+//     fictivement après un décès prématuré (PensionsPropresRg::nouvelle, nouvelle_pension.hpp).
+//   - Mêmes conditions et mêmes dates que l'autre ; ni minimum ni majoration. L'examen des
+//     ressources est unique : c'est celui de plusieurs réversions du même bénéficiaire.
+//   - La nouvelle pension du bénéficiaire lui-même est une ressource, mais ne rouvre pas la
+//     révision (R. 353-1-1, a, CSS).
 
 #include "microsim/engine/bilan.hpp"
 #include "microsim/legislation/adaptation_rg.hpp"
@@ -68,6 +87,7 @@ inline constexpr Date kPremiereReversion = std::chrono::sys_days{std::chrono::ye
 struct DossierReversion {
     PersonId beneficiaire;
     PersonId defunt;
+    PensionKind nature = PensionKind::Reversion;  ///< ou ReversionNouvelle : autre droit, autre dossier
     EtatDroitReversion etat = EtatDroitReversion::EnAttente;
     std::optional<Date> date_effet = std::nullopt;
     std::optional<Date> date_definitive = std::nullopt;
@@ -91,12 +111,24 @@ struct PensionPropreRg {
     Date effet;
     MontantsPensionRg montants;
     MontantsAgircArrco agirc_arrco{};  ///< même date d'effet ; nuls sans pension complémentaire
+    Trimestres manquants{0};           ///< pensions::TrimestresManquants
 };
 
 /// Pension de droit propre d'un régime public de base, aux montants de l'année en cours.
 struct PensionPropreFp {
     Date effet;
     MontantsPensionRg montants;
+    Trimestres manquants{0};  ///< pensions::TrimestresManquants
+    /// Mois de t où son service est suspendu (reductions_cumul::MoisSuspendus), et décembre t−1.
+    MoisCivils suspendue{};
+    bool suspendue_avant = false;
+};
+
+/// Fraction de retraite progressive, tous régimes, au montant de l'année t.
+struct FractionProgressive {
+    Date effet;
+    std::optional<Date> fin;  ///< premier jour où elle n'est plus due
+    Cents servie;             ///< avant `fin` ; nulle si elle a pris fin au plus tard le 1er janvier t
 };
 
 /// Prestation de la RAFP, au niveau de l'année en cours. Un capital a une rente nulle : il ne
@@ -106,11 +138,24 @@ struct PrestationPropreRafp {
     Cents rente;
 };
 
-/// Pensions de droit propre par personne (une au plus dans chaque régime).
+/// Nouvelle pension d'un régime, au montant de l'année en cours. Celle du régime général d'un assuré
+/// mort avant son effet est fictive, et ne sert qu'à la réversion.
+struct PensionNouvelle {
+    Date effet;
+    Cents montant;  ///< mensuel, positif
+};
+
+/// Pensions de droit propre par personne (une au plus dans chaque régime), et nouvelles pensions
+/// des assurés qui ont eu des droits en cumul intégral.
 class PensionsPropresRg {
 public:
     explicit PensionsPropresRg(std::size_t personnes)
-        : rang_(personnes, kAucune), publique_(personnes, kAucune), rafp_(personnes, kAucune) {}
+        : rang_(personnes, kAucune),
+          publique_(personnes, kAucune),
+          rafp_(personnes, kAucune),
+          nouvelle_(personnes, kAucune),
+          nouvelle_aa_(personnes, kAucune),
+          fraction_(personnes, kAucune) {}
 
     void ajouter(PersonId p, const PensionPropreRg& pension) {
         rang_[p.value()] = static_cast<std::uint32_t>(pensions_.size());
@@ -129,6 +174,31 @@ public:
         rafp_[p.value()] = static_cast<std::uint32_t>(rafps_.size());
         rafps_.push_back(prestation);
     }
+    void ajouter_nouvelle(PersonId p, const PensionNouvelle& pension) {
+        nouvelle_[p.value()] = static_cast<std::uint32_t>(nouvelles_.size());
+        nouvelles_.push_back(pension);
+    }
+    void ajouter_nouvelle_agirc_arrco(PersonId p, const PensionNouvelle& pension) {
+        nouvelle_aa_[p.value()] = static_cast<std::uint32_t>(nouvelles_.size());
+        nouvelles_.push_back(pension);
+    }
+    /// Fraction de retraite progressive dans un régime de plus : même période, montants ajoutés.
+    void ajouter_fraction(PersonId p, const FractionProgressive& fraction) {
+        if (const std::uint32_t r = fraction_[p.value()]; r != kAucune) {
+            fractions_[r].servie += fraction.servie;
+            return;
+        }
+        fraction_[p.value()] = static_cast<std::uint32_t>(fractions_.size());
+        fractions_.push_back(fraction);
+    }
+    /// Suspension du service pendant un cumul (reductions_cumul::MoisSuspendus). Seule la pension
+    /// publique peut l'être : les autres sont prises en dernier, ensemble. Sans effet sans elle.
+    void suspendre(PersonId p, MoisCivils mois_de_t, bool en_decembre_precedent) {
+        if (const std::uint32_t r = publique_[p.value()]; r != kAucune) {
+            publiques_[r].suspendue = mois_de_t;
+            publiques_[r].suspendue_avant = en_decembre_precedent;
+        }
+    }
     /// Régime général : nullptr si la personne n'a pas de pension, comme les deux suivantes.
     [[nodiscard]] const PensionPropreRg* de(PersonId p) const noexcept {
         const std::uint32_t r = rang_[p.value()];
@@ -142,18 +212,36 @@ public:
         const std::uint32_t r = rafp_[p.value()];
         return r == kAucune ? nullptr : &rafps_[r];
     }
+    /// À part des précédentes : la réduction de cumul ne les lit pas.
+    [[nodiscard]] const PensionNouvelle* nouvelle(PersonId p) const noexcept {
+        const std::uint32_t r = nouvelle_[p.value()];
+        return r == kAucune ? nullptr : &nouvelles_[r];
+    }
+    [[nodiscard]] const PensionNouvelle* nouvelle_agirc_arrco(PersonId p) const noexcept {
+        const std::uint32_t r = nouvelle_aa_[p.value()];
+        return r == kAucune ? nullptr : &nouvelles_[r];
+    }
+    [[nodiscard]] const FractionProgressive* fraction(PersonId p) const noexcept {
+        const std::uint32_t r = fraction_[p.value()];
+        return r == kAucune ? nullptr : &fractions_[r];
+    }
 
 private:
     static constexpr std::uint32_t kAucune = 0xFFFF'FFFF;
     std::vector<std::uint32_t> rang_;
     std::vector<std::uint32_t> publique_;
     std::vector<std::uint32_t> rafp_;
+    std::vector<std::uint32_t> nouvelle_;
+    std::vector<std::uint32_t> nouvelle_aa_;
+    std::vector<std::uint32_t> fraction_;
     std::vector<PensionPropreRg> pensions_;
     std::vector<PensionPropreFp> publiques_;
     std::vector<PrestationPropreRafp> rafps_;
+    std::vector<PensionNouvelle> nouvelles_;  ///< des deux régimes
+    std::vector<FractionProgressive> fractions_;
 };
 
-/// Réversion de la fonction publique ou rente de réversion de la RAFP, vue de l'année t.
+/// Réversion d'un autre régime, vue de l'année t : fonction publique, rente de la RAFP ou Agirc-Arrco.
 struct RenteReversion {
     PersonId beneficiaire;
     Date effet;
@@ -162,7 +250,10 @@ struct RenteReversion {
     std::uint16_t mois_servis;
 };
 
-/// Celles d'une année t, par bénéficiaire (rentes_de_reversion, reversion_publique.hpp).
+/// RenteReversion::mois_servis d'une rente due de `effet` à `fin`, exclue.
+[[nodiscard]] std::uint16_t mois_dus(Year t, Date effet, std::optional<Date> fin) noexcept;
+
+/// Celles d'une année t, par bénéficiaire.
 class RentesReversion {
 public:
     RentesReversion() = default;
@@ -175,6 +266,15 @@ public:
 private:
     Year t_{};
     std::vector<RenteReversion> rentes_;
+};
+
+/// Réversions des autres régimes en t, à calculer avant celle du régime général.
+struct AutresReversions {
+    /// Fonction publique et rentes RAFP (reversion_publique.hpp) : des ressources (R. 353-1 CSS).
+    const RentesReversion& publiques;
+    /// Agirc-Arrco, y compris au titre d'une nouvelle pension (reversion_agirc_arrco.hpp). Exclues des
+    /// ressources (R. 353-1, 2°), elles comptent dans le plafond de la majoration de 11,1 % (R. 353-12).
+    const RentesReversion& agirc_arrco;
 };
 
 /// Unions vues d'une personne.
@@ -207,7 +307,8 @@ using EchecsReversion = std::vector<LegislationFailure>;
 
 /// Ajoute à `dossiers` ceux que font naître les décès de t : un par personne qui a été
 /// mariée au défunt et qui vit encore le premier jour du mois suivant, si le défunt
-/// était assuré (une pension, au moins un trimestre, ou des services à rétablir). `retenus` limite les
+/// était assuré (une pension, au moins un trimestre, ou des services à rétablir), et un second
+/// s'il a eu des droits en cumul intégral (`propres.nouvelle`). `retenus` limite les
 /// bénéficiaires (indexé par personne) ; vide : tous.
 /// `propres` : droits propres pris jusqu'à la fin de t, aux montants de t.
 [[nodiscard]] EchecsReversion ouvrir_dossiers(const ContexteRg& ctx, const FaitsReversion& faits,
@@ -217,10 +318,9 @@ using EchecsReversion = std::vector<LegislationFailure>;
 
 /// Avance d'une année, t, les dossiers dont le bénéficiaire vit au 1er janvier t ; les
 /// autres ne changent pas. En sortie, les montants sont ceux du 1er janvier t+1. Après un
-/// échec, les dossiers sont dans un état indéterminé. `publiques` : réversions des autres
-/// régimes en t, à calculer avant.
+/// échec, les dossiers sont dans un état indéterminé.
 [[nodiscard]] EchecsReversion avancer_dossiers(const ContexteRg& ctx, const FaitsReversion& faits,
-                                               const PensionsPropresRg& propres, const RentesReversion& publiques, Year t,
+                                               const PensionsPropresRg& propres, const AutresReversions& autres, Year t,
                                                std::span<DossierReversion> dossiers);
 
 }  // namespace microsim::legislation

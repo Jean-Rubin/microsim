@@ -1,0 +1,242 @@
+# Régime général : nouvelle pension d'un retraité en cumul intégral
+
+> Module Rg_nouvelle_pension
+
+> Usage de Rg_parametres
+
+Un retraité qui peut cumuler entièrement ses pensions et un emploi se constitue de
+nouveaux droits : ses cotisations ne changent pas sa première pension, mais lui en
+ouvrent une seconde. Ce module calcule cette « nouvelle pension » au régime général, à
+partir des seules années travaillées en cumul intégral.
+
+La règle s'écarte de celle d'une première pension (`Rg_liquidation`) sur cinq points :
+taux plein d'office ; périodes cotisées seules ; salaire de base calculé au mois, année
+de l'effet comprise ; ni surcote, ni majoration pour enfants, ni minimum ; un plafond,
+jusqu'aux effets de 2026.
+
+« CSS » désigne le code de la sécurité sociale. Textes, lectures retenues et cas types :
+`docs/sources-J4bis.md`, § 4, 6 et 9. Écarts : EAD-062 de
+`docs/ecarts-au-droit.md`.
+
+```catala-metadata
+# Une année civile travaillée en cumul intégral.
+déclaration structure AnneeDeCumul:
+  donnée annee contenu entier
+  # Salaire de la période, au plus égal au plafond de la sécurité sociale.
+  donnée salaire_porte_au_compte contenu argent
+  donnée coefficient_revalorisation contenu décimal
+  # Trimestres que ce salaire valide (R. 351-9), quatre au plus.
+  donnée trimestres_valides contenu entier
+  # Durée d'assurance de la période, en trentièmes de mois : 360 pour une année.
+  donnée jours contenu entier
+  # Plafond annuel de la sécurité sociale de l'année.
+  donnée plafond_annuel contenu argent
+
+# Première pension du régime général, l'année où elle prend effet.
+déclaration structure PremierePension:
+  donnée date_effet contenu date
+  # Trimestres de cette année déjà inscrits au compte de la première pension.
+  donnée trimestres_de_l_annee contenu entier
+
+déclaration champ d'application NouvellePensionRg:
+  entrée date_naissance contenu date
+  entrée date_effet contenu date
+  # Assuré mort sans avoir demandé cette pension : elle est calculée pour la réversion.
+  entrée date_deces contenu optionnel de date
+  entrée carriere contenu liste de AnneeDeCumul
+  entrée premiere_pension contenu optionnel de PremierePension
+  # Plafond annuel de la sécurité sociale de l'année de la date d'effet.
+  entrée plafond_annuel contenu argent
+  # Paramètres de `params/cumul_emploi_retraite.csv`.
+  entrée premier_effet_possible contenu date
+  entrée part_du_plafond contenu décimal
+  entrée plafond_abroge_a_partir_du contenu date
+
+  # Leviers de réforme paramétrique (SPEC.md § 7.5), ceux de `Rg_liquidation`.
+  contexte taux_plein contenu décimal
+  contexte decalage_duree_requise contenu entier
+  contexte trimestres_max_par_annee contenu entier
+
+  interne parametres contenu Rg_parametres.ParametresGeneration
+  interne annees_retenues contenu liste de AnneeDeCumul
+  interne jours_retenus contenu entier
+  interne salaire_annuel_exact contenu décimal
+  interne montant_annuel_exact contenu décimal
+
+  résultat duree_requise contenu entier
+  résultat trimestres contenu entier
+  # Salaire de base, ramené à l'année.
+  résultat salaire_annuel_moyen contenu argent
+  résultat plafond_applique contenu booléen
+  résultat pension_mensuelle contenu argent
+```
+
+## Entrée en jouissance
+
+Article L. 161-22-1-1 CSS (LEGIARTI000053279747, en vigueur ; avant 2026,
+LEGIARTI000051289731 et LEGIARTI000047450790). Loi n° 2023-270 du 14 avril 2023, article
+26, XII : les nouvelles pensions prennent effet au plus tôt le 1er septembre 2023, et
+retiennent les droits constitués depuis le 1er janvier 2023.
+
+Article D. 161-2-5 CSS (LEGIARTI000047961599) : la nouvelle pension est servie à compter du
+premier jour du mois qui suit celui de la fin de l'activité. L'appelant fixe cette date, et
+ne transmet que les droits acquis entre l'ouverture du cumul intégral et elle.
+
+```catala
+champ d'application NouvellePensionRg:
+  assertion (Date.accès_jour de date_effet) = 1
+  assertion date_effet >= premier_effet_possible
+  assertion
+    pour tout a parmi carriere on a
+      a.jours >= 0 et a.jours <= 360 et a.trimestres_valides >= 0
+        et a.salaire_porte_au_compte >= 0 €
+        et a.annee <= Date.accès_année de date_effet
+```
+
+## Trimestres
+
+Article L. 161-22-1-1, alinéa 3 : « Seules sont retenues les périodes d'assurance ayant
+donné lieu à cotisations à la charge de l'assuré ». Ni trimestres assimilés, ni majorations
+de durée.
+
+Article R. 351-9 (LEGIARTI000053335598) : autant de trimestres que le salaire de l'année
+représente de fois 150 SMIC horaires, « avec un maximum de quatre trimestres par année
+civile ».
+
+- **Année de l'entrée en jouissance.** « Le nombre de trimestres validés ne peut excéder le
+  nombre de trimestres civils entiers compris entre le 1er janvier et la date de prise
+  d'effet de la pension » (direction de la sécurité sociale, « Aléas de carrière et
+  validation de durée d'assurance », Conseil d'orientation des retraites, séance du 18 juin
+  2008, document n° 2 ; même arrêt du compte que R. 351-1, 1°). Pour un assuré mort avant de demander, la date du décès remplace celle de l'effet.
+- **Année de la première pension.** Le maximum de quatre vaut pour l'année entière : les
+  trimestres déjà retenus par la première pension se déduisent, dans la limite des
+  trimestres civils entiers d'avant son effet. Lecture : le texte ne dit rien de deux
+  pensions dans la même année.
+
+```catala-metadata
+# Trimestres civils entiers entre le 1er janvier de `annee` et `limite`.
+déclaration trimestres_civils_avant contenu entier
+  dépend de annee contenu entier, limite contenu date
+  égal à
+    nombre de
+      (liste de m parmi [1; 4; 7; 10]
+         tel que (Date.depuis_année_mois_jour de annee, m, 1) + 3 mois <= limite)
+```
+
+```catala
+champ d'application NouvellePensionRg:
+  définition trimestres_max_par_annee égal à 4
+
+  définition annees_retenues égal à
+    soit cloture égal à
+      selon date_deces sous forme
+      -- Présent contenu d: (si d < date_effet alors d sinon date_effet)
+      -- Absent: date_effet
+    dans
+    soit limitees égal à
+      transforme chaque a parmi carriere en
+        soit deja_retenus égal à
+          selon premiere_pension sous forme
+          -- Présent contenu p:
+            # Nul les années suivantes : aucun de leurs trimestres ne précède cet effet.
+            Entier.min de p.trimestres_de_l_annee, (trimestres_civils_avant de a.annee, p.date_effet)
+          -- Absent: 0
+        dans
+        a mais en remplaçant {
+          -- trimestres_valides:
+            Entier.min de
+              (Entier.min de a.trimestres_valides, (trimestres_civils_avant de a.annee, cloture)),
+              (trimestres_max_par_annee - deja_retenus)
+        }
+    dans
+    liste de a parmi limitees tel que a.trimestres_valides >= 1 et a.jours >= 1
+
+  définition trimestres égal à
+    Entier.somme de (transforme chaque a parmi annees_retenues en a.trimestres_valides)
+```
+
+## Salaire de base
+
+Article R. 351-29, III (LEGIARTI000053335651) : « Pour l'application de l'article L.
+161-22-1-1, le salaire servant de base au calcul de la pension […] est le salaire mensuel
+moyen correspondant aux cotisations versées au cours de chaque année civile ayant donné
+lieu, au titre de la nouvelle pension, à la validation d'au moins un trimestre […]. La
+période prise en compte correspond aux mois d'assurance entre la date à laquelle l'assuré
+remplit les conditions [du cumul intégral] et la date d'entrée en jouissance de la nouvelle
+pension ».
+
+Ni les vingt-cinq meilleures années, ni l'exclusion de l'année d'entrée en jouissance (I, A
+et C du même article, écrits pour L. 351-1) ne s'appliquent donc. Le salaire mensuel moyen
+est la somme des salaires revalorisés des années retenues, divisée par leurs mois
+d'assurance ; il est ici ramené à l'année.
+
+- Un salaire ne compte que dans la limite du plafond de la sécurité sociale (R. 351-29, I,
+  B), réduit à la durée de la période (R. 242-2). Sans cette réduction, une période de trois
+  mois porterait un salaire mensuel de quatre plafonds.
+- Les salaires de l'année de l'effet ne sont pas revalorisés (L. 351-11) : l'appelant
+  transmet un coefficient de 1.
+- Mois d'assurance : l'appelant compte en trentièmes de mois, et un mois entier en vaut
+  trente. Aucun texte lu ne dit comment arrondir un mois incomplet (EAD-062).
+
+```catala
+champ d'application NouvellePensionRg:
+  définition jours_retenus égal à
+    Entier.somme de (transforme chaque a parmi annees_retenues en a.jours)
+
+  définition salaire_annuel_exact égal à
+    si jours_retenus = 0 alors 0,0
+    sinon
+      (Décimal.somme de
+         (transforme chaque a parmi annees_retenues en
+            (Décimal.min de (a.salaire_porte_au_compte / 1 €),
+               ((a.plafond_annuel / 1 €) * (décimal de a.jours) / 360,0))
+            * a.coefficient_revalorisation))
+        * 360,0 / (décimal de jours_retenus)
+
+  définition salaire_annuel_moyen égal à 1 € * salaire_annuel_exact
+```
+
+## Montant
+
+Article L. 161-22-1-1, alinéa 2 : la nouvelle pension « bénéficie du taux plein », soit 50 %
+(R. 351-27), quels que soient l'âge et la durée. Article R. 161-19-2
+(LEGIARTI000047960982) : elle est calculée comme une pension ordinaire, sous réserve des
+dispositions propres. La durée requise est donc celle de la génération, à la date d'effet de
+la nouvelle pension, et les seuls nouveaux trimestres sont au numérateur.
+
+Alinéa 4 : « Aucune majoration, aucun supplément ni aucun accessoire ne peut être octroyé au
+titre de cette nouvelle pension et de la pension de droit dérivé qui en est issue. » Ni
+surcote, ni majoration pour enfants, ni minimum contributif. Le maximum de 50 % du plafond
+ne peut pas être atteint : le salaire est sous le plafond et le taux est de 50 %.
+
+**Plafond.** L. 161-22-1-1, dernier alinéa, dans ses rédactions d'avant 2026, et article D.
+161-2-22-1 (LEGIARTI000047958952) : le montant annuel ne dépasse pas 5 % du plafond annuel de
+la sécurité sociale. Décret n° 2026-1017, article 6 : cet article est abrogé pour les
+pensions qui prennent effet à compter du 1er janvier 2027, y compris quand la première
+pension est antérieure (`docs/sources-J4bis.md`, § 6 j).
+
+**Arrondi** : un seul, au centime, sur le montant mensuel (EAD-013).
+
+```catala
+champ d'application NouvellePensionRg:
+  définition taux_plein égal à 50 %
+  définition decalage_duree_requise égal à 0
+
+  définition parametres égal à résultat de Rg_parametres.ParametresGeneration avec {
+    -- date_naissance: date_naissance
+    -- date_effet: date_effet
+  }
+  définition duree_requise égal à parametres.duree_requise + decalage_duree_requise
+
+  définition montant_annuel_exact égal à
+    salaire_annuel_exact * taux_plein
+      * (décimal de (Entier.min de trimestres, duree_requise)) / (décimal de duree_requise)
+
+  définition plafond_applique égal à
+    date_effet < plafond_abroge_a_partir_du
+      et montant_annuel_exact > (plafond_annuel / 1 €) * part_du_plafond
+
+  définition pension_mensuelle égal à
+    1 € * ((si plafond_applique alors (plafond_annuel / 1 €) * part_du_plafond
+            sinon montant_annuel_exact) / 12,0)
+```

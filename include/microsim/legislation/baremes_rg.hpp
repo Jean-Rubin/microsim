@@ -9,7 +9,10 @@
 // Chargées depuis legislation/baremes/*.csv, chaque ligne citant sa source.
 // Une valeur absente n'est jamais extrapolée : l'adaptateur renvoie MissingBareme.
 
+#include "microsim/legislation/baremes_cumul.hpp"
+#include "microsim/legislation/baremes_progressive.hpp"
 #include "microsim/macro/hypotheses.hpp"
+#include "microsim/population/enums.hpp"
 #include "microsim/types.hpp"
 
 #include <chrono>
@@ -165,6 +168,43 @@ struct BaremesRafp {
 /// Mois révolus de la naissance à `d`, l'âge que ces tables attendent.
 [[nodiscard]] std::chrono::months age_en_mois(Date naissance, Date d) noexcept;
 
+/// Départ anticipé ouvert par un début d'activité.
+struct RegleCarriereLongue {
+    std::chrono::months age;         ///< âge abaissé
+    Trimestres trimestres_en_plus;  ///< à ajouter à la durée requise ; la durée cotisée doit atteindre le total
+
+    friend bool operator==(const RegleCarriereLongue&, const RegleCarriereLongue&) = default;
+};
+
+/// Règle des pensions prenant effet à compter de `effet_debut`, pour les assurés nés à partir de
+/// `ne_a_partir_du`, jusqu'à la ligne suivante de la même rédaction et du même début.
+struct LigneCarriereLongue {
+    Date effet_debut;
+    DebutAvant debut;
+    Date ne_a_partir_du;
+    RegleCarriereLongue regle;
+};
+
+/// Règle propre à un début d'activité ; absente si la rédaction en vigueur à `effet` ne prévoit
+/// rien pour ce début ou cette génération. L'âge peut dépasser l'âge légal de la génération
+/// (voie « 21 ans ») : l'appelant garde le plus petit des deux. Un assuré essaie toutes les
+/// conditions qu'il remplit, et pas seulement la plus stricte : avant le 01/09/2023, un début
+/// avant 16 ans demande huit trimestres de plus qu'un début avant 20 ans.
+[[nodiscard]] std::optional<RegleCarriereLongue> regle_carriere_longue(std::span<const LigneCarriereLongue> lignes,
+                                                                       DebutAvant debut, Date naissance,
+                                                                       Date effet) noexcept;
+
+/// Durée requise d'une pension prenant effet avant le 01/09/2023 (L. 161-17-3 CSS, rédaction de
+/// 2014), pour les assurés nés à partir de `ne_a_partir_du`, jusqu'à la ligne suivante.
+struct DureeRequise {
+    Date ne_a_partir_du;
+    Trimestres duree;
+};
+
+/// Durée de la génération ; absente avant la première ligne (EAD-011).
+[[nodiscard]] std::optional<Trimestres> duree_requise_avant_2023(std::span<const DureeRequise> lignes,
+                                                                 Date naissance) noexcept;
+
 struct BaremesRg {
     std::vector<ValeursAnnuellesRg> annuel;      ///< années strictement croissantes
     std::vector<TableCoefficientsRg> coefficients;  ///< périodes d'effet disjointes
@@ -184,6 +224,17 @@ struct BaremesRg {
     /// Minimum garanti de la fonction publique, annuel, pour quarante ans de services (L. 17
     /// CPCMR). Rien avant le 1er avril 2013 : une liquidation antérieure manque de barème.
     std::vector<MontantDateRg> minimum_garanti;
+    /// Carrières longues (J4 bis), chargées à part, depuis params/
+    /// (brancher_carrieres_longues, baremes_transitions.hpp). Vides sinon.
+    std::vector<LigneCarriereLongue> carriere_longue{};  ///< par rédaction, début, puis naissance croissants
+    std::vector<DureeRequise> duree_avant_2023{};        ///< naissances strictement croissantes
+    /// Cumul d'un emploi et d'une retraite (J4 bis, tâche 6), chargé à part lui aussi
+    /// (charger_cumul). Absent, la réduction d'une pension échoue avec MissingBareme.
+    std::optional<ParametresCumul> cumul{};
+    std::vector<MontantDateRg> cumul_seuil{};  ///< seuil annuel au 1er janvier ; rien avant 2027
+    /// Retraite progressive (charger_progressive). Absents, une liquidation provisoire échoue avec
+    /// MissingBareme.
+    std::optional<ParametresRetraiteProgressive> progressive{};
 
     [[nodiscard]] const ValeursAnnuellesRg* valeurs(Year annee) const noexcept;
     [[nodiscard]] const TableCoefficientsRg* table(Date date_effet) const noexcept;
@@ -239,6 +290,9 @@ inline constexpr Year kDerniereReferenceBaremes{2026};
 ///   - minimum garanti de la fonction publique au 1er janvier t : valeur publiée au 1er janvier
 ///     2026, seule lue, × I_p(t − 1) / I_p(2025), au centime (L. 17 et L. 16 CPCMR). Les valeurs
 ///     de 2013 à 2025, calculées, ne servent pas ; celles d'avant 2013 manquent (EAD-015).
+///   - cumul d'un emploi et d'une retraite : paramètres inchangés ; seuil annuel, celui de 2027,
+///     × I_w(t) / I_w(2027) (projeter_seuil_cumul, baremes_transitions.hpp) ;
+///   - retraite progressive : paramètres inchangés.
 /// Jusqu'à l'année de base, tout est en euros de l'année de base constants.
 /// Les indices doivent couvrir [premiere − 1, derniere] et aller au moins jusqu'à
 /// kDerniereReferenceBaremes, dont partent la valeur de service, celles

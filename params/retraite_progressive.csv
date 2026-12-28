@@ -1,0 +1,11 @@
+# Retraite progressive : conditions et bornes. Règles : docs/sources-J4bis.md § 5 et 7.
+# Projection (EAD-015) : droit en vigueur, constant. Avant age_minimum_debut, l'âge était l'âge légal moins deux
+# ans (D. 161-2-24 CSS, LEGIARTI000047961574) : hors du modèle, qui n'ouvre le dispositif qu'au 01/01/2026.
+# Unités : mois ; trimestres ; taux en cent-millièmes (100000 = 100 %) ; date (AAAA-MM-JJ).
+# Colonnes : parametre;valeur;unite;source
+age_minimum;720;mois;D. 161-2-24 CSS, LEGIARTI000051944356 — L. 89 bis CPCMR, LEGIARTI000048834938 — CNRACL, art. 49 bis, LEGIARTI000051944733
+age_minimum_debut;2025-09-01;date;décret n° 2025-681, art. 2 (NOTA de D. 161-2-24 CSS, LEGIARTI000051944356)
+duree_minimale;150;trimestres;R. 161-19-5 CSS, LEGIARTI000047961040 — D. 37-1 CPCMR, LEGIARTI000051944347
+quotite_minimale;40000;taux;R. 161-19-6 CSS, LEGIARTI000047961034
+quotite_maximale;80000;taux;R. 161-19-6 CSS, LEGIARTI000047961034
+minoration_maximale;25000;taux;R. 161-19-9 CSS, LEGIARTI000053335391 : part du taux plein

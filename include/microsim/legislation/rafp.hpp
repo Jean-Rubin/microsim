@@ -7,7 +7,7 @@
 //
 // La RAFP a sa propre date d'effet, la troisième d'un fonctionnaire : le premier 1er du mois,
 // à compter de son départ, où il a l'âge légal de droit commun. Un agent parti plus tôt au
-// titre de la catégorie active l'attend donc plusieurs années. Elle ne suit pas l'effet du
+// titre de la catégorie active ou d'une carrière longue l'attend donc. Elle ne suit pas l'effet du
 // régime général, qui attend le taux plein (EAD-039).
 //
 // Cette date se déduit de faits déjà connus, le départ et l'âge : elle n'est ni planifiée, ni

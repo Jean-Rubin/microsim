@@ -15,6 +15,7 @@ add_executable(microsim_tests
   legislation/test_essai_c.cpp
   legislation/test_regime_general.cpp
   legislation/test_baremes_fp.cpp
+  legislation/test_baremes_transitions.cpp
   legislation/test_fonction_publique.cpp
   legislation/test_liquidation_fp.cpp
   legislation/test_pension_publique.cpp
@@ -32,6 +33,16 @@ add_executable(microsim_tests
   legislation/test_ouverture.cpp
   legislation/test_enfants_rg.cpp
   legislation/test_carriere_effective.cpp
+  legislation/test_carriere_longue.cpp
+  legislation/test_retraite_progressive.cpp
+  legislation/test_progressive_filtres.cpp
+  legislation/test_progressive_simulation.cpp
+  legislation/test_cumul.cpp
+  legislation/test_cumul_simulation.cpp
+  legislation/test_nouvelle_pension_simulation.cpp
+  legislation/test_nouvelle_pension.cpp
+  legislation/test_faits_carriere_longue.cpp
+  legislation/test_debut_activite.cpp
   legislation/test_lots_rg.cpp
   legislation/test_agirc_arrco.cpp
   legislation/test_minimum_rg.cpp
@@ -47,11 +58,16 @@ add_executable(microsim_tests
   engine/test_simulate_threads.cpp
   engine/test_alignment.cpp
   engine/test_bilan.cpp
+  engine/test_carriere_longue.cpp
   engine/test_departure.cpp
+  engine/test_apres_depart.cpp
+  engine/test_cumul_emploi.cpp
   engine/test_effet_rg.cpp
+  engine/test_progressive.cpp
   engine/test_hasard_cale.cpp
   engine/test_simulate_full.cpp
   output/test_paired.cpp
+  output/test_agregats_cumul.cpp
   output/test_regimes.cpp
   scenario/test_scenario.cpp
   app/test_run.cpp
@@ -131,7 +147,11 @@ if("thread" IN_LIST MICROSIM_SANITIZE)
 endif()
 
 # Convention d'étiquettes Catch2 :
-#   [fast] : tests unitaires rapides, lancés par le hook Stop
+#   [fast] : tests unitaires, lancés par « ctest -L fast » ; le hook Stop lance
+#            ceux qui n'ont pas [long] (scripts/check-fast.sh)
+#   [long] : en plus de [fast], test de plus de 2,5 s (« ctest --preset dev »,
+#            un test à la fois). Hors du hook, partout ailleurs lancé comme les
+#            autres [fast]. Simple étiquette Catch2 : ctest ne la voit pas.
 #   [slow] : tests longs (propriétés massives, différentiels), lancés en CI
 #   [omp]  : tests qui ouvrent des régions OpenMP (voir TSan ci-dessus)
 #            y compris par les lots législatifs (lots_rg.cpp : un lot de plus
@@ -141,6 +161,7 @@ endif()
 # Tests de propriétés (RapidCheck) : graine fixée sous ctest, pour qu'un test ne
 # puisse pas échouer « parfois ». Lancé directement, le binaire tire une graine
 # au hasard (exploration) ; en cas d'échec, RapidCheck affiche de quoi reproduire.
+# Même valeur dans scripts/check-fast.sh, qui lance le binaire sans ctest.
 set(_microsim_rc_params "RC_PARAMS=seed=20201 max_success=100 max_size=100")
 
 catch_discover_tests(microsim_tests
@@ -162,7 +183,7 @@ catch_discover_tests(microsim_tests
 # compilé deux fois : témoin sans la faute (doit compiler), puis avec
 # MICROSIM_EXPECT_FAILURE (doit échouer avec le message attendu). Les cibles sont
 # hors de « all » ; ctest les construit via cmake/expect_compile_failure.cmake.
-# Étiquette « compile » : hors du hook Stop (-L fast), lancés par check-full.sh et
+# Étiquette « compile » : hors du hook Stop et de « -L fast », lancés par check-full.sh et
 # la CI. RESOURCE_LOCK : un seul ninja à la fois dans le répertoire de build.
 set(_cf_expect_write_conflict
   "conflit d'ecriture@@WriteConflict@@toy::Age@@toy::Rejuvenation")

@@ -46,7 +46,8 @@ namespace microsim::bench {
 class BenchLegislation {
 public:
     explicit BenchLegislation(legislation::ReformeRg reforme = {}, legislation::ReformeAgircArrco reforme_aa = {},
-                              legislation::ReformeAspa reforme_aspa = {}, legislation::ReformeFp reforme_fp = {});
+                              legislation::ReformeAspa reforme_aspa = {}, legislation::ReformeFp reforme_fp = {},
+                              legislation::ReformeCumul reforme_cumul = {});
     BenchLegislation(const BenchLegislation&) = delete;
     BenchLegislation& operator=(const BenchLegislation&) = delete;
 
@@ -117,16 +118,20 @@ struct BackendStats {
     FamilyStats minimum;
     FamilyStats reversion_aa;
     FamilyStats aspa;
+    FamilyStats cumul;  ///< emploi et retraite
+    FamilyStats nouvelle_pension;  ///< droits acquis en cumul intégral
+    FamilyStats fraction_progressive;  ///< part versée d'une retraite progressive
     FamilyStats enfants;
     FamilyStats liquidation;
     FamilyStats reversion;
     FamilyStats service;
+    FamilyStats debut_activite;  ///< une ligne par personne, l'année de ses 21 ans
 
     [[nodiscard]] double seconds() const noexcept {
         return acquisition.seconds() + acquisition_aa.seconds() + acquisition_fp.seconds() +
                coordination_fp.seconds() + liquidation_fp.seconds() + rafp.seconds() + reversion_fp.seconds() + liquidation_aa.seconds() +
-               service_aa.seconds() + minimum.seconds() + reversion_aa.seconds() + aspa.seconds() + enfants.seconds() + liquidation.seconds() +
-               reversion.seconds() + service.seconds();
+               service_aa.seconds() + minimum.seconds() + reversion_aa.seconds() + aspa.seconds() + cumul.seconds() + nouvelle_pension.seconds() + fraction_progressive.seconds() + enfants.seconds() + liquidation.seconds() +
+               reversion.seconds() + service.seconds() + debut_activite.seconds();
     }
 };
 
@@ -257,6 +262,27 @@ public:
         stats_.aspa.fin(in.person.size());
         return r;
     }
+    [[nodiscard]] legislation::BatchResult cumul(Year annee, const legislation::CumulIn& in,
+                                                 const legislation::CumulOut& out) const {
+        stats_.cumul.debut();
+        auto r = backend_->cumul(annee, in, out);
+        stats_.cumul.fin(in.person.size());
+        return r;
+    }
+    [[nodiscard]] legislation::BatchResult nouvelle_pension_rg(const legislation::NouvellePensionRgIn& in,
+                                                               const legislation::NouvellePensionRgOut& out) const {
+        stats_.nouvelle_pension.debut();
+        auto r = backend_->nouvelle_pension_rg(in, out);
+        stats_.nouvelle_pension.fin(in.person.size());
+        return r;
+    }
+    [[nodiscard]] legislation::BatchResult fraction_progressive(const legislation::FractionProgressiveIn& in,
+                                                                const legislation::FractionProgressiveOut& out) const {
+        stats_.fraction_progressive.debut();
+        auto r = backend_->fraction_progressive(in, out);
+        stats_.fraction_progressive.fin(in.person.size());
+        return r;
+    }
     [[nodiscard]] legislation::BatchResult service_agirc_arrco(Year annee, const legislation::ServiceAgircArrcoIn& in,
                                                                const legislation::ServiceAgircArrcoOut& out) const {
         stats_.service_aa.debut();
@@ -269,6 +295,13 @@ public:
         stats_.enfants.debut();
         auto r = backend_->enfants_rg(in, out);
         stats_.enfants.fin(in.person.size());
+        return r;
+    }
+    [[nodiscard]] legislation::BatchResult debut_activite(const legislation::DebutActiviteIn& in,
+                                                          const legislation::DebutActiviteOut& out) const {
+        stats_.debut_activite.debut();
+        auto r = backend_->debut_activite(in, out);
+        stats_.debut_activite.fin(in.person.size());
         return r;
     }
     [[nodiscard]] legislation::BatchResult liquidation_rg(const legislation::LiquidationRgIn& in,
@@ -320,6 +353,8 @@ struct LiquidationRows {
     std::vector<NombreEnfants> enfants_eus;
     std::vector<Trimestres> enfants_autres_regimes;
     std::vector<std::optional<Date>> deces;
+    std::vector<std::optional<DebutAvant>> debut_activite;
+    std::vector<std::optional<legislation::TrimestresAnnee>> annee_2023;
     std::vector<std::uint32_t> offsets{0};
     std::vector<Year> annee;
     std::vector<Cents> spc;
@@ -433,6 +468,21 @@ public:
     [[nodiscard]] legislation::BatchResult aspa(const legislation::AspaIn& in, const legislation::AspaOut& out) const {
         return backend_->aspa(in, out);
     }
+    /// Idem.
+    [[nodiscard]] legislation::BatchResult cumul(Year annee, const legislation::CumulIn& in,
+                                                 const legislation::CumulOut& out) const {
+        return backend_->cumul(annee, in, out);
+    }
+    /// Idem.
+    [[nodiscard]] legislation::BatchResult nouvelle_pension_rg(const legislation::NouvellePensionRgIn& in,
+                                                               const legislation::NouvellePensionRgOut& out) const {
+        return backend_->nouvelle_pension_rg(in, out);
+    }
+    /// Idem.
+    [[nodiscard]] legislation::BatchResult fraction_progressive(const legislation::FractionProgressiveIn& in,
+                                                                const legislation::FractionProgressiveOut& out) const {
+        return backend_->fraction_progressive(in, out);
+    }
     [[nodiscard]] legislation::BatchResult service_agirc_arrco(Year annee, const legislation::ServiceAgircArrcoIn& in,
                                                                const legislation::ServiceAgircArrcoOut& out) const {
         return backend_->service_agirc_arrco(annee, in, out);
@@ -441,6 +491,10 @@ public:
     [[nodiscard]] legislation::BatchResult enfants_rg(const legislation::EnfantsRgIn& in,
                                                       const legislation::EnfantsRgOut& out) const {
         return backend_->enfants_rg(in, out);
+    }
+    [[nodiscard]] legislation::BatchResult debut_activite(const legislation::DebutActiviteIn& in,
+                                                          const legislation::DebutActiviteOut& out) const {
+        return backend_->debut_activite(in, out);
     }
     [[nodiscard]] legislation::BatchResult liquidation_rg(const legislation::LiquidationRgIn& in,
                                                           const legislation::LiquidationRgOut& out) const;

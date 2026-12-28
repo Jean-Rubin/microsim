@@ -41,6 +41,8 @@ struct DroitsFp { using row_id = DroitsFpId; };
 struct Pensions { using row_id = PensionId; };
 struct DroitsReversion { using row_id = DroitsReversionId; };
 struct Allocations { using row_id = AllocationId; };
+struct ReductionsCumul { using row_id = ReductionCumulId; };
+struct DroitsCumul { using row_id = DroitsCumulId; };
 struct AlignmentLog { using row_id = AlignmentLogId; };
 struct LegislationLog { using row_id = LegislationLogId; };
 struct MatchingLog { using row_id = MatchingLogId; };
@@ -74,7 +76,32 @@ struct SearchSince : Column<Persons, std::optional<Date>> {};
 // public. Écrit par LegislationRg seul, avec la première ligne DroitsFp, et jamais réécrit
 // (J4, tâche 3 ; EAD-036).
 struct Versant : Column<Persons, std::optional<VersantFp>> {};
+// Début d'activité, au sens des départs pour carrière longue : la condition la plus stricte que
+// la personne remplit (avant 16, 18, 20 ou 21 ans). Écrit une seule fois par LegislationRg, à la
+// fin de l'année du 21e anniversaire, après les droits de l'année ; absent avant, et absent
+// ensuite pour qui n'en remplit aucune (J4 bis, tâche 2).
+struct DebutActivite : Column<Persons, std::optional<DebutAvant>> {};
+// Voie sans laquelle le départ, planifié ou fait, n'aurait pas été ouvert à sa date ; absente
+// pour les autres, et sans départ. Écrite avec PlannedRetirement ; Transitions la lit l'année
+// suivante (ReadsLagged) : elle annule le départ si la situation change avant sa date, car le
+// droit pourrait se refermer (J4 bis, tâche 3 ; engine/departure.hpp).
+struct DepartAnticipe : Column<Persons, std::optional<microsim::DepartAnticipe>> {};
+// Départ en retraite : début du premier épisode Retirement ; absente, jamais partie. Écrite une
+// seule fois, avec cet épisode : par Transitions, ou par le générateur pour un départ d'avant
+// T0. C'est elle qui dit qu'une personne est partie, et non son dernier épisode : elle peut
+// reprendre un emploi privé, puis cesser de nouveau (J4 bis, tâche 4). Ce qui suit cette date ne
+// donne aucun droit.
+struct DateDepart : Column<Persons, std::optional<Date>> {};
+// Effet d'une retraite progressive, programmé par le module de départ pour l'année qui vient et
+// appliqué par Transitions l'année suivante (ReadsLagged) : 1er d'un mois de cette année, ou
+// absent. Jamais avec PlannedRetirement (J4 bis, tâche 9 ; engine/progressive.hpp). Une fois
+// commencée, la retraite progressive est l'épisode d'emploi à temps partiel d'avant le départ.
+struct PlannedProgressive : Column<Persons, std::optional<Date>> {};
 }  // namespace persons
+
+/// Première année où la simulation ouvre des retraites progressives : l'âge de 60 ans vaut depuis
+/// septembre 2025, et les règles d'avant ne sont pas dans le modèle (EAD-065).
+inline constexpr Year kPremiereAnneeProgressive{2026};
 
 // Households : aucune colonne en J1. Un ménage est une identité ; sa composition
 // se déduit de persons::Household (group_by<persons::Household>).
@@ -98,12 +125,16 @@ struct Upbringing : Column<Filiations, microsim::Upbringing> {};
 }  // namespace filiations
 
 // Épisodes : intervalles [Start, End) ; End absente = en cours à la date d'observation.
+// Après le départ (persons::DateDepart), seuls Retirement et EmploymentPrivate sont permis : un
+// emploi de retraité est un épisode ordinaire, et le retraité qui n'en a pas, ou plus, est en
+// Retirement.
 namespace episodes {
 struct Person : Column<Episodes, PersonId>, WriteOnce {};
 struct Start : Column<Episodes, Date>, WriteOnce {};
 struct End : Column<Episodes, std::optional<Date>> {};
 struct State : Column<Episodes, EpisodeState>, WriteOnce {};
-struct Wage : Column<Episodes, Cents> {};  // salaire annuel ; nul hors emploi
+struct Wage : Column<Episodes, Cents> {};  // salaire annuel, à la quotité de l'emploi ; nul hors emploi
+struct Quotite : Column<Episodes, microsim::Quotite>, WriteOnce {};  // temps plein hors emploi
 }  // namespace episodes
 
 // Droits au régime général : une ligne par (personne, année) portée au compte.
@@ -148,9 +179,19 @@ struct Trimestres : Column<DroitsFp, microsim::Trimestres>, WriteOnce {};
 // Points de la retraite additionnelle (RAFP) acquis dans l'année, à compter de 2005 (tâche 7).
 // Ils restent ici après la liquidation, comme après un décès sans liquidation.
 struct PointsRafp : Column<DroitsFp, CentiPoints>, WriteOnce {};
+// Services à temps partiel (J4 bis, tâche 9) : traitement ramené au temps complet, base de la
+// pension (L. 15 CPCMR), et jours pondérés par la quotité, qui en font la durée (R. 26). À temps
+// plein : Traitement, et cent fois les jours.
+struct TraitementTempsPlein : Column<DroitsFp, Cents>, WriteOnce {};
+struct JoursLiquidables : Column<DroitsFp, CentiJours>, WriteOnce {};
 }  // namespace droits_fp
 
 // Pensions : une ligne par (personne, régime, type, assuré d'origine).
+//
+// Nouvelle pension d'un retraité en cumul intégral, et sa réversion (J4 bis, tâche 7) : régime
+// général et Agirc-Arrco seulement. Ni surcote, ni majoration, ni minimum, ni trimestre manquant :
+// MonthlyAmount = BaseAmount = BaseAmountTauxPlein, et un coefficient de 1 à l'Agirc-Arrco. Elle
+// n'est jamais une première pension : qui cherche celle-ci demande PensionKind::DroitPropre.
 namespace pensions {
 struct Person : Column<Pensions, PersonId>, WriteOnce {};
 struct Regime : Column<Pensions, microsim::Regime>, WriteOnce {};
@@ -195,27 +236,45 @@ struct PointsMajoration : Column<Pensions, CentiPoints>, WriteOnce {};  // pour 
 // partout ailleurs. Il ne s'ajoute jamais à un montant mensuel ni à une somme de pensions, et
 // sa ligne n'est pas une pension en service.
 struct Capital : Column<Pensions, Cents>, WriteOnce {};
-// Premier jour où une réversion n'est plus servie ; ses montants mensuels sont alors nuls, et
-// sa ligne reste. Absente partout ailleurs, y compris quand la pension finit par le décès du
-// titulaire.
+// Trimestres qui manquaient, à la date d'effet, à la durée d'assurance tous régimes de la
+// génération (J4 bis, tâche 6) : durée requise moins durée atteinte, jamais négatif. La date du
+// cumul intégral en dépend, bien après la liquidation (legislation/cumul.hpp). Pensions de base
+// de droit propre ; nul partout ailleurs.
+struct TrimestresManquants : Column<Pensions, Trimestres>, WriteOnce {};
+// Premier jour où une réversion ou une retraite progressive n'est plus servie ; ses montants
+// mensuels sont alors nuls, et sa ligne reste. Absente partout ailleurs, y compris quand la pension
+// finit par le décès du titulaire.
 //   - Agirc-Arrco, après un remariage (J3, tâche 8) : définitif.
 //   - SRE, CNRACL et RAFP, pendant une nouvelle vie en couple (J4, tâche 9) : la date
 //     disparaît quand la réversion reprend (EtatDroitReversion::Suspendue).
+//   - Retraite progressive, à la fin de l'emploi ou au départ (J4 bis, tâche 9) : définitif.
 struct End : Column<Pensions, std::optional<Date>> {};
+// Retraite progressive (J4 bis, tâche 9 ; legislation/progressive.hpp) ; nuls partout ailleurs.
+// MonthlyAmount = BaseAmount = BaseAmountTauxPlein est la fraction servie, tout compris ;
+// MontantEntier, la pension entière du même mois, sur laquelle elle se calcule après chaque
+// revalorisation. Nul une fois la fraction éteinte.
+struct MontantEntier : Column<Pensions, Cents> {};
+// Régime général : montant en dessous duquel la pension complète ne peut pas descendre, surcote
+// comprise, sans minimum ni majoration (D. 161-2-24-7 CSS). Revalorisé jusqu'à l'effet de celle-ci,
+// même quand la fraction n'est plus servie ; nul ensuite.
+struct Plancher : Column<Pensions, Cents> {};
 }  // namespace pensions
 
-// Droits à réversion (J2, tâche 9) : une ligne par (bénéficiaire, défunt, régime) dès le décès
-// d'un assuré qui a été marié au bénéficiaire. Régime général : EnAttente à DefinitiveReduite,
+// Droits à réversion (J2, tâche 9) : une ligne par (bénéficiaire, défunt, régime, type) dès le décès
+// d'un assuré qui a été marié au bénéficiaire. Deux types au régime général : la réversion de la
+// première pension, et celle de la nouvelle pension d'un assuré qui a eu des droits en cumul
+// intégral (J4 bis, tâche 7), aux montants de cette seule pension. Régime général : EnAttente à DefinitiveReduite,
 // ou Eteinte. Régimes publics et RAFP (J4, tâche 9 ; legislation/reversion_publique.hpp) :
 // EnAttente, DefinitiveEntiere, Suspendue ou Eteinte. L'Agirc-Arrco n'a pas de ligne : tout s'y
 // déduit de faits datés. La ligne existe avant l'ouverture du
 // droit (EnAttente) et garde ce qu'il faut pour le calculer chaque année. La pension
-// servie est la ligne Pensions de même (Person, Origin, Regime), créée à l'ouverture. La part
+// servie est la ligne Pensions de même (Person, Origin, Regime, Kind), créée à l'ouverture. La part
 // du bénéficiaire ne s'y trouve pas : elle se déduit des mariages (Unions).
 namespace droits_reversion {
 struct Person : Column<DroitsReversion, PersonId>, WriteOnce {};  // bénéficiaire
 struct Origin : Column<DroitsReversion, PersonId>, WriteOnce {};  // défunt
 struct Regime : Column<DroitsReversion, microsim::Regime>, WriteOnce {};  // jamais AgircArrco
+struct Kind : Column<DroitsReversion, PensionKind>, WriteOnce {};  // Reversion, ou ReversionNouvelle (régime général)
 struct Etat : Column<DroitsReversion, EtatDroitReversion> {};
 struct DateEffet : Column<DroitsReversion, std::optional<Date>> {};  // absente : pas ouvert
 // Date à partir de laquelle la réversion n'est plus révisable, si elle est connue.
@@ -267,6 +326,41 @@ struct End : Column<Allocations, std::optional<Date>> {};  // absente : en cours
 struct MonthlyAmount : Column<Allocations, Cents> {};      // courant ; nul une fois la période close
 }  // namespace allocations
 
+// Cumul d'un emploi et d'une retraite (J4 bis, tâche 6, legislation/cumul.hpp) : une ligne par
+// personne et par année où un emploi commencé après le départ touche l'année et où une pension de
+// base a pris effet avant sa fin, même si rien n'est retenu. Montants de l'année entière, en
+// euros courants. pensions::MonthlyAmount reste le montant dû : servi = dû − réduction −
+// suspension.
+namespace reductions_cumul {
+struct Person : Column<ReductionsCumul, PersonId>, WriteOnce {};
+struct Year : Column<ReductionsCumul, microsim::Year>, WriteOnce {};
+struct Regle : Column<ReductionsCumul, RegleCumul>, WriteOnce {};
+struct Revenu : Column<ReductionsCumul, Cents>, WriteOnce {};  // salaires de ces emplois
+struct ReductionBase : Column<ReductionsCumul, Cents>, WriteOnce {};  // régime général et fonction publique
+struct ReductionComplementaire : Column<ReductionsCumul, Cents>, WriteOnce {};  // Agirc-Arrco et RAFP
+// Pensions de base non servies pendant la reprise chez le dernier employeur, avant six mois
+// (nouvelles règles). La suspension n'est pas une réduction : les ressources de la réversion et
+// de l'ASPA la traitent à part (tâche 10), d'où sa colonne et les mois où elle s'applique.
+struct SuspensionBase : Column<ReductionsCumul, Cents>, WriteOnce {};
+struct MoisSuspendus : Column<ReductionsCumul, MoisCivils>, WriteOnce {};
+}  // namespace reductions_cumul
+
+// Droits acquis en cumul intégral (J4 bis, tâche 7, legislation/nouvelle_pension.hpp) : une ligne
+// par personne et par année où son premier emploi de cumul intégral a au moins un jour qui compte,
+// même si aucun trimestre n'en sort. Table à part : la première pension, son salaire de base, sa
+// réversion et leur audit ne la lisent jamais (L. 161-22-1 CSS). Seule la nouvelle pension la lit.
+namespace droits_cumul {
+struct Person : Column<DroitsCumul, PersonId>, WriteOnce {};
+struct Year : Column<DroitsCumul, microsim::Year>, WriteOnce {};
+// Premier jour de l'année qui compte : 1er janvier, début de l'emploi, ou ouverture du cumul intégral.
+struct Debut : Column<DroitsCumul, Date>, WriteOnce {};
+struct SalairePorteAuCompte : Column<DroitsCumul, Cents>, WriteOnce {};
+struct TrimestresCotises : Column<DroitsCumul, Trimestres>, WriteOnce {};  // selon le salaire, 0 à 4 (R. 351-9)
+// Durée portée au compte, en trentièmes de mois : 360 pour une année entière (R. 351-29, III).
+struct Jours : Column<DroitsCumul, microsim::Jours>, WriteOnce {};
+struct Points : Column<DroitsCumul, CentiPoints>, WriteOnce {};  // Agirc-Arrco, tranche 1 seule
+}  // namespace droits_cumul
+
 // Journal des échecs législatifs (tâche 9) : une ligne par (année, personne,
 // appel) en échec. Diagnostic : toute ligne arrête la simulation
 // (engine/simulate.hpp). Aucun module ne le lit.
@@ -295,13 +389,15 @@ struct Remaining : Column<MatchingLog, Count>, WriteOnce {};  // toujours en rec
 
 using PersonsTable = Table<Persons, persons::Sex, persons::Diploma, persons::BirthDate,
                            persons::DeathDate, persons::Household, persons::PlannedRetirement,
-                           persons::PlannedEffetRg, persons::SearchSince, persons::Versant>;
+                           persons::PlannedEffetRg, persons::SearchSince, persons::Versant,
+                           persons::DebutActivite, persons::DepartAnticipe, persons::DateDepart,
+                           persons::PlannedProgressive>;
 using HouseholdsTable = Table<Households>;
 using UnionsTable = Table<Unions, unions::PartnerA, unions::PartnerB, unions::Start, unions::End,
                           unions::EndReason, unions::MarriageDate>;
 using FiliationsTable = Table<Filiations, filiations::Parent, filiations::Child, filiations::Upbringing>;
 using EpisodesTable = Table<Episodes, episodes::Person, episodes::Start, episodes::End,
-                            episodes::State, episodes::Wage>;
+                            episodes::State, episodes::Wage, episodes::Quotite>;
 using DroitsRgTable = Table<DroitsRg, droits_rg::Person, droits_rg::Year,
                             droits_rg::SalairePorteAuCompte, droits_rg::TrimestresCotises,
                             droits_rg::TrimestresAssimiles>;
@@ -310,15 +406,15 @@ using DroitsAgircArrcoTable =
           droits_agirc_arrco::PointsTranche1, droits_agirc_arrco::PointsTranche2>;
 using DroitsFpTable = Table<DroitsFp, droits_fp::Person, droits_fp::Year, droits_fp::Traitement,
                             droits_fp::JoursSedentaires, droits_fp::JoursActifs, droits_fp::Trimestres,
-                            droits_fp::PointsRafp>;
+                            droits_fp::PointsRafp, droits_fp::TraitementTempsPlein, droits_fp::JoursLiquidables>;
 using PensionsTable = Table<Pensions, pensions::Person, pensions::Regime, pensions::Kind, pensions::Origin,
                             pensions::Start, pensions::MonthlyAmount, pensions::AmountAtStart,
                             pensions::BaseAmount, pensions::SurcoteAmount, pensions::BaseAmountTauxPlein, pensions::MinimumAmount,
                             pensions::Points, pensions::Coefficient, pensions::PointsMajoration, pensions::Capital,
-                            pensions::End>;
+                            pensions::TrimestresManquants, pensions::End, pensions::MontantEntier, pensions::Plancher>;
 using DroitsReversionTable =
     Table<DroitsReversion, droits_reversion::Person, droits_reversion::Origin, droits_reversion::Regime,
-          droits_reversion::Etat,
+          droits_reversion::Kind, droits_reversion::Etat,
           droits_reversion::DateEffet, droits_reversion::DateDefinitive, droits_reversion::EnfantsEus,
           droits_reversion::DureeAssurance, droits_reversion::BaseAmount, droits_reversion::SurcoteAmount,
           droits_reversion::BaseAmountTauxPlein, droits_reversion::MontantReduit, droits_reversion::ServiAnnee,
@@ -326,6 +422,16 @@ using DroitsReversionTable =
 
 using AllocationsTable = Table<Allocations, allocations::Person, allocations::Start, allocations::End,
                                allocations::MonthlyAmount>;
+
+using ReductionsCumulTable =
+    Table<ReductionsCumul, reductions_cumul::Person, reductions_cumul::Year, reductions_cumul::Regle,
+          reductions_cumul::Revenu, reductions_cumul::ReductionBase, reductions_cumul::ReductionComplementaire,
+          reductions_cumul::SuspensionBase, reductions_cumul::MoisSuspendus>;
+
+using DroitsCumulTable =
+    Table<DroitsCumul, droits_cumul::Person, droits_cumul::Year, droits_cumul::Debut,
+          droits_cumul::SalairePorteAuCompte, droits_cumul::TrimestresCotises, droits_cumul::Jours,
+          droits_cumul::Points>;
 
 using AlignmentLogTable =
     Table<AlignmentLog, alignment_log::Year, alignment_log::Event, alignment_log::Sex, alignment_log::AgeMin,
@@ -342,13 +448,13 @@ using MatchingLogTable =
 /// Tables d'état de la population (SPEC.md § 4.1), dans un ordre figé.
 using StateTables = TypeList<PersonsTable, HouseholdsTable, UnionsTable, FiliationsTable,
                              EpisodesTable, DroitsRgTable, DroitsAgircArrcoTable, DroitsFpTable, PensionsTable,
-                             DroitsReversionTable, AllocationsTable>;
+                             DroitsReversionTable, AllocationsTable, ReductionsCumulTable, DroitsCumulTable>;
 
 /// Toutes les tables de la population : l'état, puis les journaux de diagnostic.
 using AllTables = TypeList<PersonsTable, HouseholdsTable, UnionsTable, FiliationsTable,
                            EpisodesTable, DroitsRgTable, DroitsAgircArrcoTable, DroitsFpTable, PensionsTable,
-                           DroitsReversionTable, AllocationsTable, AlignmentLogTable, LegislationLogTable,
-                           MatchingLogTable>;
+                           DroitsReversionTable, AllocationsTable, ReductionsCumulTable, DroitsCumulTable,
+                           AlignmentLogTable, LegislationLogTable, MatchingLogTable>;
 
 namespace detail {
 

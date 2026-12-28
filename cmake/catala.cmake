@@ -63,11 +63,14 @@ set(_module_sources
   "${_c_dir}/essais/Essai_c.c"
   "${_c_dir}/regime_general/Rg_parametres.c"
   "${_c_dir}/regime_general/Rg_acquisition.c"
+  "${_c_dir}/regime_general/Rg_carriere_longue.c"
+  "${_c_dir}/regime_general/Rg_retraite_progressive.c"
   "${_c_dir}/regime_general/Rg_liquidation.c"
   "${_c_dir}/regime_general/Rg_enfants.c"
   "${_c_dir}/regime_general/Rg_minimum.c"
   "${_c_dir}/regime_general/Rg_reversion.c"
   "${_c_dir}/regime_general/Rg_service.c"
+  "${_c_dir}/regime_general/Rg_nouvelle_pension.c"
   "${_c_dir}/agirc_arrco/Aa_acquisition.c"
   "${_c_dir}/agirc_arrco/Aa_liquidation.c"
   "${_c_dir}/agirc_arrco/Aa_reversion.c"
@@ -76,7 +79,8 @@ set(_module_sources
   "${_c_dir}/fonction_publique/Fp_liquidation.c"
   "${_c_dir}/fonction_publique/Fp_rafp.c"
   "${_c_dir}/fonction_publique/Fp_reversion.c"
-  "${_c_dir}/commun/Aspa.c")
+  "${_c_dir}/commun/Aspa.c"
+  "${_c_dir}/commun/Cumul.c")
 
 file(GLOB_RECURSE _catala_inputs CONFIGURE_DEPENDS
   "${_leg_dir}/*.catala_fr")

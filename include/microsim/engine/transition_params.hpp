@@ -15,6 +15,7 @@
 #include "microsim/population/validate.hpp"
 #include "microsim/types.hpp"
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cmath>
@@ -40,7 +41,7 @@ struct MortalityParams {
 };
 
 /// Une ligne par état d'origine, une colonne par état de destination (indices
-/// career_index, synthetic_params.hpp). La retraite est absorbante et hors matrice.
+/// career_index, synthetic_params.hpp). La retraite est hors matrice : on n'en revient pas par ce marché.
 using RateMatrix = std::array<TransitionRow, kCareerStateCount>;
 
 struct LabourParams {
@@ -191,6 +192,59 @@ struct HouseholdParams {
     double p_raised_by_ex = 0.5;
 };
 
+/// Quotités possibles d'un temps partiel, bornes incluses.
+struct QuotiteRange {
+    Quotite min;
+    Quotite max;
+};
+
+/// Quotité uniforme en points entiers de `q`, bornes comprises. `u` dans [0, 1).
+[[nodiscard]] constexpr Quotite quotite_uniforme(const QuotiteRange& q, double u) noexcept {
+    const std::int32_t span = (q.max - q.min).value() + 1;
+    const auto drawn = static_cast<std::int32_t>(u * static_cast<double>(span));
+    return q.min + Quotite{std::min(drawn, span - 1)};
+}
+
+/// Emploi après le départ (engine/transitions.hpp) : un retraité reprend un emploi privé, puis le
+/// quitte. Risques exogènes : ils ne dépendent ni de la pension, ni des règles de cumul (EAD-058).
+/// Valeurs arbitraires en phase 1, choisies pour approcher la part de cumulants par âge que publie
+/// la DREES (docs/plan-J4-bis.md) ; à caler en J5.
+struct CumulEmploiParams {
+    static constexpr std::size_t kAgeCuts = 3;
+    static constexpr std::size_t kAncienneteCuts = 2;
+
+    /// Coupures d'âge des deux risques, strictement croissantes.
+    std::array<std::chrono::years, kAgeCuts> age_cuts{std::chrono::years{65}, std::chrono::years{70},
+                                                      std::chrono::years{75}};
+    /// Risque annuel de reprise d'un emploi, par tranche d'âge : [.., cut0), …, [cut2, ..).
+    std::array<double, kAgeCuts + 1> reprise_annual_rates{0.060, 0.032, 0.024, 0.005};
+    /// Coupures d'ancienneté du départ, strictement croissantes, et multiplicateur du risque de
+    /// reprise par tranche.
+    std::array<std::chrono::years, kAncienneteCuts> anciennete_cuts{std::chrono::years{1}, std::chrono::years{5}};
+    std::array<double, kAncienneteCuts + 1> anciennete_multiplier{3.0, 1.0, 0.4};
+    /// Multiplicateur du risque de reprise par diplôme (None, Secondary, Higher).
+    std::array<double, 3> diploma_multiplier{0.8, 0.9, 1.4};
+    /// Risque annuel de quitter cet emploi, par tranche d'âge.
+    std::array<double, kAgeCuts + 1> arret_annual_rates{0.35, 0.38, 0.42, 0.45};
+    /// Probabilité que l'emploi soit à temps partiel, et sa quotité, uniforme en points entiers.
+    double p_temps_partiel = 0.70;
+    QuotiteRange quotite_partielle{Quotite{20}, Quotite{80}};
+
+    /// Tranche d'une grandeur : nombre de coupures atteintes.
+    [[nodiscard]] std::size_t age_band(int age) const noexcept {
+        std::size_t band = 0;
+        while (band < kAgeCuts && age >= static_cast<int>(age_cuts[band].count())) {
+            ++band;
+        }
+        return band;
+    }
+    [[nodiscard]] double reprise_annual_rate(int age, std::size_t anciennete_band, Diploma d) const noexcept {
+        return reprise_annual_rates[age_band(age)] * anciennete_multiplier[anciennete_band] *
+               diploma_multiplier[static_cast<std::size_t>(d)];
+    }
+    [[nodiscard]] double arret_annual_rate(int age) const noexcept { return arret_annual_rates[age_band(age)]; }
+};
+
 /// Module de départ à la retraite (SPEC.md § 5.3) : une valeur par variante de
 /// DepartureSlot (engine/departure.hpp).
 enum class DepartureModule : std::uint8_t { TauxPlein, HasardCale };
@@ -231,6 +285,17 @@ struct HasardCaleParams {
     }
 };
 
+/// Retraite progressive (J4 bis, tâche 9) : comportement exogène, commun aux deux modules de
+/// départ. Qui y est disposé la demande au premier mois où tous ses régimes la lui accordent
+/// (engine/departure.hpp). Disposition et quotité sont tirées une fois par personne
+/// (engine/progressive.hpp). Valeurs arbitraires (EAD-065).
+struct RetraiteProgressiveParams {
+    /// Probabilité d'y être disposé, par sexe (Male, Female).
+    std::array<double, 2> propension{0.02, 0.035};
+    /// Quotité du temps partiel, uniforme en points entiers. Hors de [40, 80], la loi la refuse.
+    QuotiteRange quotite{Quotite{40}, Quotite{80}};
+};
+
 /// Départ à la retraite : choix du module, et ses paramètres.
 struct DepartureParams {
     DepartureModule module = DepartureModule::TauxPlein;
@@ -240,6 +305,7 @@ struct DepartureParams {
     /// générations (vérifié par tests/engine/test_departure.cpp contre Catala).
     std::chrono::years age_examen{55};
     HasardCaleParams hasard;
+    RetraiteProgressiveParams progressive;
 };
 
 struct EngineParams {
@@ -252,6 +318,7 @@ struct EngineParams {
     UnionParams unions;
     MatchingParams matching;
     HouseholdParams households;
+    CumulEmploiParams cumul_emploi;
     /// Cibles d'alignement des décès et des naissances (engine/alignment.hpp).
     /// Aucune par défaut : risques de base seuls, comme à la tâche 6.
     AlignmentParams alignment;

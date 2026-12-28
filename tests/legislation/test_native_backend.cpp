@@ -20,6 +20,7 @@
 
 #include "microsim/engine/annual_schedule.hpp"
 #include "microsim/engine/simulate.hpp"
+#include "microsim/legislation/baremes_transitions.hpp"
 #include "microsim/legislation/catala_backend.hpp"
 #include "microsim/legislation/native_backend.hpp"
 
@@ -30,6 +31,7 @@
 #include <chrono>
 #include <algorithm>
 #include <cstdint>
+#include <filesystem>
 #include <optional>
 #include <sstream>
 #include <string>
@@ -54,6 +56,8 @@ struct Lot {
     std::vector<NombreEnfants> enfants_eus;
     std::vector<Trimestres> enfants_autres_regimes;
     std::vector<std::optional<Date>> deces;
+    std::vector<std::optional<DebutAvant>> debut_activite;
+    std::vector<std::optional<TrimestresAnnee>> annee_2023;
     std::vector<std::uint32_t> offsets{0};
     std::vector<Year> annee;
     std::vector<Cents> salaire;
@@ -72,6 +76,8 @@ struct Lot {
         enfants_eus.push_back(eus);
         enfants_autres_regimes.push_back(publics);
         deces.push_back(mort);
+        debut_activite.push_back(std::nullopt);
+        annee_2023.push_back(std::nullopt);
         offsets.push_back(offsets.back());
     }
     void ligne(int a, std::int64_t cents, std::int32_t cot, std::int32_t assim, std::int32_t autre = 0) {
@@ -84,7 +90,7 @@ struct Lot {
     }
     [[nodiscard]] LiquidationRgIn in() const {
         return LiquidationRgIn{person, naissance, effet, trimestres_enfants, nombre_enfants, enfants_eus,
-                               enfants_autres_regimes, deces,
+                               enfants_autres_regimes, deces, CarriereLongueIn{debut_activite, annee_2023},
                                CarriereRg{offsets, annee, salaire, cotises, assimiles, autres}};
     }
 };
@@ -199,6 +205,9 @@ const BaremesRg& baremes_varies() {
                 r.annuel.push_back(ValeursAnnuellesRg{Year{y}, Cents{500'000 + (y * 7919 % 100) * 1'000'000}, Cents{1'000}});
             }
         }
+        const auto transitions = charger_baremes_transitions(std::filesystem::path{MICROSIM_PARAMS_DIR});
+        REQUIRE(transitions.has_value());
+        brancher_carrieres_longues(r, *transitions);
         return r;
     }();
     return b;
@@ -253,6 +262,17 @@ Trimestres enfants_publics() {
     return Trimestres{*rc::gen::inRange(0, 2) == 0 ? 0 : *rc::gen::inRange<std::int32_t>(1, 25)};
 }
 
+/// Début d'activité et trimestres de 2023, sans lien avec la carrière : la liquidation n'en suppose
+/// aucun. Les tirages qui atteignent souvent ces règles sont dans test_carriere_longue.cpp.
+void carriere_longue_quelconque(Lot& lot) {
+    lot.debut_activite.back() = *rc::gen::element<std::optional<DebutAvant>>(
+        std::nullopt, std::nullopt, DebutAvant::Ans16, DebutAvant::Ans18, DebutAvant::Ans20, DebutAvant::Ans21);
+    if (*rc::gen::inRange(0, 2) == 0) {
+        lot.annee_2023.back() = TrimestresAnnee{Trimestres{*rc::gen::inRange<std::int32_t>(0, 9)},
+                                                Trimestres{*rc::gen::inRange<std::int32_t>(0, 5)}};
+    }
+}
+
 /// Trimestres d'autres régimes : la moitié des personnes n'en a aucun. Le compte d'une année
 /// peut alors dépasser quatre trimestres, tous régimes.
 Lot lot_quelconque() {
@@ -276,6 +296,7 @@ Lot lot_quelconque() {
             lot.personne(ne, e, Trimestres{*rc::gen::inRange<std::int32_t>(0, 25)},
                          NombreEnfants{*rc::gen::inRange<std::int32_t>(0, 3)},
                          NombreEnfants{*rc::gen::inRange<std::int32_t>(0, 6)}, mort, enfants_publics());
+            carriere_longue_quelconque(lot);
             const int fin = static_cast<int>(year_month_day{e}.year());
             for (int a = an + *rc::gen::inRange(18, 24); a <= fin; ++a) {
                 // Une année sur deux d'une polypensionnée est entièrement publique.
@@ -310,6 +331,7 @@ Lot lot_quelconque() {
                 ? std::optional<Date>{effet_retenu - days{*rc::gen::inRange(-365, 30 * 365)}}
                 : std::nullopt;
         lot.personne(naissance, effet_retenu, enfants, nombre, eus, mort, enfants_publics());
+        carriere_longue_quelconque(lot);
         // Carrière de 0 à 50 lignes, de 16 ans à l'année suivant l'effet ; quelques
         // années très anciennes (avant 1948, ou absentes de la table).
         const int debut = static_cast<int>(yn.year()) + *rc::gen::inRange(16, 31);

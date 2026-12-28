@@ -66,6 +66,9 @@ déclaration champ d'application ReversionRg:
   entrée pension_base contenu argent
   entrée pension_base_taux_plein contenu argent
   entrée montant_surcote contenu argent
+  # La pension du défunt est une nouvelle pension (`Rg_nouvelle_pension`) : ni minimum, ni
+  # majoration.
+  entrée nouvelle_pension contenu booléen
   entrée mariages contenu liste de Mariage
 
   # Bénéficiaire.
@@ -373,12 +376,21 @@ exemples ; les régimes agricoles et des indépendants, qui comptent, sont hors 
 Une réversion réduite à titre définitif n'est plus comparée au minimum : c'est le
 montant réduit qui est revalorisé (circulaire n° 105/90, § 21 et 22).
 
+**Nouvelle pension du défunt** (cumul intégral ; article L. 161-22-1-1, LEGIARTI000053279747,
+alinéa 4) : « Aucune majoration, aucun supplément ni aucun accessoire ne peut être octroyé au
+titre de cette nouvelle pension et de la pension de droit dérivé qui en est issue. » Sa
+réversion, demandée à part, n'a ni la majoration de 10 %, ni celle de 11,1 %. Elle n'a pas
+non plus de minimum : c'est une lecture, le minimum étant un complément
+(`docs/sources-J4bis.md`, § 6 i).
+
 ```catala
 champ d'application ReversionRg:
   définition minimum_mensuel égal à
-    (minimum_annuel / 1 €) / 12,0
-      * (décimal de (Entier.min de duree_assurance_defunt, 60)) / 60,0
-      * part
+    si nouvelle_pension alors 0,0
+    sinon
+      (minimum_annuel / 1 €) / 12,0
+        * (décimal de (Entier.min de duree_assurance_defunt, 60)) / 60,0
+        * part
 
   définition montant_calcule égal à
     selon montant_reduit_definitif sous forme
@@ -526,7 +538,8 @@ champ d'application ReversionRg:
   définition taux_majoration_enfants égal à 10 %
 
   définition majoration_enfants égal à
-    si montant > 0 € et nombre_enfants_eus >= nombre_enfants_majoration_pension
+    si montant > 0 € et non nouvelle_pension
+       et nombre_enfants_eus >= nombre_enfants_majoration_pension
     alors
       1 € * (Décimal.max de
                ((montant / 1 €) * taux_majoration_enfants),
@@ -555,7 +568,7 @@ sont majorées, le dépassement se répartit selon leurs montants (même circula
 champ d'application ReversionRg:
   définition majoration_theorique égal à
     si date_calcul >= date_naissance + age_annulation_decote_beneficiaire
-       et non droits_personnels_en_attente
+       et non droits_personnels_en_attente et non nouvelle_pension
     alors montant * taux_majoration_applique
     sinon 0 €
 
@@ -596,7 +609,8 @@ Article R. 353-1-1 CSS : la réversion est révisable quand les ressources varie
 l'est plus :
 
 - trois mois après la date d'effet de la dernière pension personnelle du
-  bénéficiaire, de base ou complémentaire, fonction publique et RAFP comprises ;
+  bénéficiaire, de base ou complémentaire, fonction publique et RAFP comprises, mais sans
+  « les nouveaux droits acquis au titre de l'article L. 161-22-1-1 » (R. 353-1-1, a) ;
 - s'il n'a pas de droit propre, à compter du premier jour du mois qui suit la date où il
   atteint l'âge d'ouverture des droits (circulaire CNAV n° 2005-17, § 322, exemples).
 

@@ -91,6 +91,8 @@ struct LotLiquidation {
     std::vector<NombreEnfants> enfants_eus;
     std::vector<Trimestres> enfants_autres_regimes;
     std::vector<std::optional<Date>> deces;
+    std::vector<std::optional<DebutAvant>> debut_activite;
+    std::vector<std::optional<TrimestresAnnee>> annee_2023;
     std::vector<std::uint32_t> offsets{0};
     std::vector<Year> annee;
     std::vector<Cents> salaire;
@@ -125,6 +127,8 @@ struct LotLiquidation {
         enfants_eus.push_back(eus);
         enfants_autres_regimes.push_back(publics);
         deces.push_back(mort);
+        debut_activite.push_back(std::nullopt);
+        annee_2023.push_back(std::nullopt);
         for (const Tranche& t : carriere) {
             for (int y = t.debut; y <= t.fin; ++y) {
                 annee.emplace_back(y);
@@ -154,7 +158,7 @@ struct LotLiquidation {
 
     [[nodiscard]] LiquidationRgIn in() const {
         return LiquidationRgIn{person, naissance, effet, trimestres_enfants, nombre_enfants, enfants_eus,
-                               enfants_autres_regimes, deces,
+                               enfants_autres_regimes, deces, CarriereLongueIn{debut_activite, annee_2023},
                                CarriereRg{offsets, annee, salaire, cotises, assimiles, autres}};
     }
     [[nodiscard]] LiquidationRgOut out() {
@@ -644,6 +648,8 @@ TEMPLATE_TEST_CASE("Régime général : trimestres pour enfants, cas types", "[f
     std::vector<QualiteParent> qualite;
     std::vector<Upbringing> upbringing;
     std::vector<std::optional<Date>> deces;
+    std::vector<std::optional<DebutAvant>> debut_activite;
+    std::vector<std::optional<TrimestresAnnee>> annee_2023;
     std::vector<Trimestres> attendus;
     std::vector<NombreEnfants> eus_attendus;
     const auto cas = [&](Date e, Date n, QualiteParent q, Upbringing u, std::optional<Date> d, std::int32_t attendu) {

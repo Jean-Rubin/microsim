@@ -48,7 +48,7 @@ Les deux régimes ont les mêmes règles. La colonne « CNRACL » renvoie au dé
 | Durée requise des sédentaires | L. 13 `000053280906` ; L. 161-17-3 CSS `000053280903` | 16 `000054059126` | lu |
 | Âge anticipé, durée et surcote des actifs par génération | loi 2023-270, art. 10, XXIV `000053280920` | décret 2023-435, art. 13 `000054059137` | lu |
 | Les mêmes avant le 1/9/2026 | idem, `000047447812` ; L. 161-17-3 `000047452764` | idem, `000047627260` | lu |
-| Actifs nés avant le 1/9/1966 : durée des sédentaires qui ont 60 ans l'année où l'actif peut partir | loi 2003-775, art. 5, VI `000033714337` ; L. 161-17-3 `000028494794` | idem | lu |
+| Actifs nés avant le 1/9/1966, et tous les actifs avant le 1/9/2023 : durée des sédentaires qui ont 60 ans l'année où l'actif peut partir | loi 2003-775, art. 5, VI `000033714337` ; L. 161-17-3 `000028494794` | idem | lu |
 | Âge d'annulation : 67 ans ; actif : âge anticipé (59 ans) + 3 = 62 ans | L. 14 bis `000053280913` ; loi 2003-775, art. 66 `000006758610` | 20-1 `000054059118` | lu |
 | Pension due le premier jour du mois qui suit la cessation d'activité | L. 90 `000023034140` | 26 `000047633343` ; 27 `000047633338` | lu |
 | Radié avant l'âge : règles à la mise en paiement ; traitement revalorisé **sur les prix** jusque-là | L. 16 `000019959484` | 26 ; 19 `000020057034` | lu |
@@ -66,6 +66,8 @@ Les barèmes, avant et après la suspension, sont dans `legislation/baremes/fp_a
 | de 4 à 12/1970 | 58 ans | 171 | 62 ans | 63 ans |
 | en 1971 ; 1972 ; 1973 | 58 ans 3, 6, 9 mois | 172 | 62 ans | 63 ans 3, 6, 9 mois |
 | à partir de 1974 | 59 ans | 172 | 62 ans | 64 ans |
+
+Pour une pension prenant effet avant le 1/9/2023 (ajout de J4 bis, tâche 3), l'âge est de 57 ans pour tous et la durée est celle de la génération née trois ans plus tôt, dans la rédaction de 2014 de L. 161-17-3 : 168 trimestres pour les actifs nés de 1964 à 1966, 169 de 1967 à 1969, 170 de 1970 à 1972, 171 de 1973 à 1975, 172 ensuite. Dans une population, seuls des agents morts avant cette date et nés dès septembre 1966 en dépendent.
 
 ### Montant
 
@@ -224,9 +226,9 @@ Quand les compter dans la réversion RG (tâche 10) :
 | Pensions propres : mensualités dues des 3 mois civils qui précèdent la date d'effet, à défaut des 12 mois ; « montant théorique des arrérages dus », et non versés | R. 353-1 `000038790257` ; R. 815-29 `000029968931`, al. 2 | lu |
 | Pension modifiée : le nouveau montant compte dès le premier jour du terme suivant, quelle que soit la date de paiement | R. 815-42 `000006753836`, al. 2 | lu |
 | Dernière révision : 3 mois après l'entrée en jouissance de « l'ensemble des avantages personnels de retraite de base et complémentaire » | R. 353-1-1 `000053335692` | lu |
-| Réversion publique ouverte **le même jour** que celle du RG : comptée pour toute la période | aucun texte lu ne le dit ; extension de R. 815-42 | **lecture retenue, non confirmée** (EAD-024). Les circulaires CNAV 2005-17 (§ 143, 146, 321 et 322) et 2006-6 (§ 12 et 32), lues à la tâche 12, ne traitent pas ce cas |
+| Réversion publique ouverte **le même jour** que celle du RG : comptée pour toute la période | aucun texte lu ne le dit ; la circulaire CNAV 2010-58 semble distinguer l'ouverture du droit (§ 1) de ses révisions (§ 2, « sommes réellement perçues ») | **interprétation provisoire**, décidée le 27/12/2026 (EAD-024), **à vérifier quand le site de l'Assurance retraite sera sorti de maintenance**. Les circulaires 2005-17 (§ 143, 146, 321 et 322) et 2006-6 (§ 12 et 32) ne traitent pas ce cas |
 | Minimum de la réversion RG : soixantièmes selon la seule durée du défunt au RG ; les trimestres de fonctionnaire sont ignorés | circulaire CNAV 2005-17, § 222 (100/140) et 2232 (40/60), exemples | lu, tâche 12 ; paragraphe complété par la circulaire 2008/42, non lue |
-| Plafond de la majoration de 11,1 % : pensions propres **et réversions**, de base et complémentaires | R. 353-12 `000020791843` | lu ; les réversions Agirc-Arrco manquent au modèle (EAD-024) |
+| Plafond de la majoration de 11,1 % : pensions propres **et réversions**, de base et complémentaires | R. 353-12 `000020791843` | lu ; réversions Agirc-Arrco comprises depuis la tâche 10 de J4 bis |
 
 ## 6. Points à trancher : décisions
 
@@ -261,7 +263,7 @@ Ce que les textes changent au plan est reporté dans les tâches 5 à 9, avec la
 
 | Fichier (`legislation/baremes/`) | Contenu | Période |
 | :- | :- | :- |
-| `fp_ages_durees.csv` | âges, durée requise, annulation, surcote ; sédentaires et actifs, avant et après la suspension | générations 1958 et 1961 à 1974 et plus |
+| `fp_ages_durees.csv` | âges, durée requise, annulation, surcote ; sédentaires et actifs, avant et après la suspension ; actifs, avant la réforme de 2023 | générations 1958 et 1961 à 1974 et plus |
 | `minimum_garanti.csv` | montant annuel pour 40 ans | 4/2013 à 2026 |
 | `rafp_valeurs_point.csv` | valeurs d'acquisition et de service | 2005-2026 |
 | `rafp_coefficients.csv` | majoration, conversion en capital, conversion pour un conjoint | en vigueur en 2026 |

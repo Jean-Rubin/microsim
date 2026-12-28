@@ -1,5 +1,7 @@
 // Ressources de la réversion du régime général et de l'ASPA d'une personne liée à la fonction
-// publique (J4, tâche 10) : cas P10 de docs/sources-J4.md, § 9.
+// publique (J4, tâche 10) : cas P10 de docs/sources-J4.md, § 9. Puis celles d'un retraité qui
+// travaille, a une seconde pension ou une retraite progressive (J4 bis, tâche 10) : cas D1 de
+// docs/sources-J4bis.md, § 9.
 //
 // Premier groupe : avancer_dossiers sur des pensions données au centime, en 2026, barèmes publiés
 // (ceux de 2026 repris en 2027). Clerk vérifie la même règle sur les totaux
@@ -31,6 +33,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
+#include <initializer_list>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -84,12 +87,21 @@ struct Propre {
     std::int64_t majoration = 0;
     std::int64_t minimum = 0;
     Date effet = kAncien;
+    MoisCivils suspendue{};  ///< mois de 2026
+    bool suspendue_en_decembre = false;  ///< de 2025
+};
+
+struct Fraction {
+    std::int64_t montant;
+    Date effet;
+    std::optional<Date> fin = std::nullopt;
 };
 
 /// Veuve de 66 ans, seule, d'un assuré à 800 € par mois pour 160 trimestres : le cas P10. Des
 /// pensions propres de 700, 600 + 60 et 40 € ; des réversions publique de 500 € et RAFP de 30 €,
-/// ouvertes le même jour que celle du régime général.
+/// ouvertes le même jour que celle du régime général ; celle de l'Agirc-Arrco est ancienne.
 struct Veuve {
+    Date deces = kDeces;
     std::int64_t base_du_defunt = 80'000;
     Date naissance = ymd(1960, 3, 10);
     std::optional<Propre> rg = Propre{.montant = 70'000};
@@ -98,12 +110,19 @@ struct Veuve {
     std::optional<Propre> rafp = Propre{.montant = 4'000};  ///< capital si le montant est nul
     std::int64_t reversion_publique = 50'000;
     std::int64_t reversion_rafp = 3'000;
+    std::int64_t reversion_agirc_arrco = 0;
+    Date effet_agirc_arrco = kAncien;  ///< de sa réversion
     Date effet_publiques = kEffet;
     bool suspendues = false;
     int annees_de_services = 0;
     CentiPoints points_rafp{0};
+    std::optional<Propre> nouvelle_rg = std::nullopt;
+    std::optional<Propre> nouvelle_agirc_arrco = std::nullopt;
+    std::optional<Fraction> fraction = std::nullopt;
+    Cents salaire{0};  ///< annuel, en euros de 2026, d'un emploi repris en 2024
     /// Partenaire depuis 2024 : pensions du régime général, publique et de la RAFP.
     bool en_couple = false;
+    std::optional<Propre> nouvelle_du_partenaire = std::nullopt;
 };
 
 /// Droit après l'année 2026 : montants du 1er janvier 2027.
@@ -112,10 +131,10 @@ DossierReversion droit_en_2026(const Veuve& v) {
     const B backend{publies()};
     const ContexteRg ctx{LegislationBackendRef{backend}, &indices(), test_parts_fp()};
     Population pop{2026y};
-    const PersonId mari = add_person(pop, add_household(pop), ymd(1955, 3, 10), kDeces, Sex::Male);
+    const PersonId mari = add_person(pop, add_household(pop), ymd(1955, 3, 10), v.deces, Sex::Male);
     const PersonId veuve = add_person(pop, add_household(pop), v.naissance);
     const PersonId autre = add_person(pop, add_household(pop), ymd(1955, 3, 10), std::nullopt, Sex::Male);
-    add_union(pop, veuve, mari, ymd(1980, 6, 12), v.en_couple ? ymd(2023, 1, 1) : kDeces,
+    add_union(pop, veuve, mari, ymd(1980, 6, 12), v.en_couple ? ymd(2023, 1, 1) : v.deces,
               v.en_couple ? UnionEndReason::Separation : UnionEndReason::Widowhood, ymd(1980, 6, 12));
     if (v.en_couple) {
         add_union(pop, veuve, autre, ymd(2024, 1, 1), std::nullopt, UnionEndReason::Ongoing);
@@ -131,6 +150,11 @@ DossierReversion droit_en_2026(const Veuve& v) {
                       VersantFp::Etat, a == 0 ? v.points_rafp : CentiPoints{0});
     }
 
+    if (v.salaire > Cents{0}) {
+        add_episode(pop, veuve, ymd(2024, 1, 1), std::nullopt, EpisodeState::EmploymentPrivate,
+                    Cents{std::llround(static_cast<double>(v.salaire.value()) / indices().salaire(2026y))});
+    }
+
     PensionsPropresRg propres{pop.size<Persons>()};
     propres.ajouter(mari, {.effet = ymd(2020, 1, 1), .montants = montants(v.base_du_defunt)});
     const auto ajouter = [&](PersonId p, const std::optional<Propre>& rg, const std::optional<Propre>& publique,
@@ -141,6 +165,7 @@ DossierReversion droit_en_2026(const Veuve& v) {
         if (publique) {
             propres.ajouter_publique(
                 p, {publique->effet, montants(publique->montant, publique->majoration, publique->minimum)});
+            propres.suspendre(p, publique->suspendue, publique->suspendue_en_decembre);
         }
         if (rafp) {
             propres.ajouter_rafp(p, {rafp->effet, Cents{rafp->montant}});
@@ -153,15 +178,31 @@ DossierReversion droit_en_2026(const Veuve& v) {
     if (v.en_couple) {
         ajouter(autre, Propre{.montant = 50'000}, Propre{.montant = 110'000, .majoration = 11'000},
                 Propre{.montant = 6'000});
+        if (v.nouvelle_du_partenaire) {
+            propres.ajouter_nouvelle(autre, {v.nouvelle_du_partenaire->effet, Cents{v.nouvelle_du_partenaire->montant}});
+        }
+    }
+    if (v.nouvelle_rg) {
+        propres.ajouter_nouvelle(veuve, {v.nouvelle_rg->effet, Cents{v.nouvelle_rg->montant}});
+    }
+    if (v.nouvelle_agirc_arrco) {
+        propres.ajouter_nouvelle_agirc_arrco(veuve,
+                                             {v.nouvelle_agirc_arrco->effet, Cents{v.nouvelle_agirc_arrco->montant}});
+    }
+    if (v.fraction) {
+        propres.ajouter_fraction(veuve, {v.fraction->effet, v.fraction->fin, Cents{v.fraction->montant}});
     }
     // Servies de leur effet au 1er janvier suivant compris, ou jamais.
-    const unsigned premier = static_cast<unsigned>(year_month_day{v.effet_publiques}.month()) - 1U;
-    const auto mois = static_cast<std::uint16_t>(v.suspendues ? 0U : 0x1FFFU & ~((1U << premier) - 1U));
+    const std::uint16_t mois = v.suspendues ? std::uint16_t{0} : mois_dus(2026y, v.effet_publiques, std::nullopt);
     const RentesReversion publiques{2026y,
                                     {{veuve, v.effet_publiques, Cents{v.reversion_publique}, mois},
                                      // celle d'une autre personne ne compte pas
                                      {autre, kAncien, Cents{90'000}, 0x1FFF},
                                      {veuve, v.effet_publiques, Cents{v.reversion_rafp}, mois}}};
+    const RentesReversion agirc_arrco{2026y,
+                                      {{autre, kAncien, Cents{90'000}, 0x1FFF},
+                                       {veuve, v.effet_agirc_arrco, Cents{v.reversion_agirc_arrco},
+                                        mois_dus(2026y, v.effet_agirc_arrco, std::nullopt)}}};
 
     const auto unions_de = group_by<unions::PartnerA, unions::PartnerB>(pop.table<Unions>(), pop.size<Persons>());
     const auto episodes_de = group_by<episodes::Person>(pop.table<Episodes>(), pop.size<Persons>());
@@ -169,7 +210,7 @@ DossierReversion droit_en_2026(const Veuve& v) {
     const auto lignes_de = group_by<droits_fp::Person>(pop.table<DroitsFp>(), pop.size<Persons>());
     const FamillesRg liens = familles(pop);
     const EpisodeColumns ep{pop.get<episodes::Start>(), pop.get<episodes::End>(), pop.get<episodes::State>(),
-                            pop.get<episodes::Wage>()};
+                            pop.get<episodes::Wage>(), pop.get<episodes::Quotite>()};
     const FaitsReversion faits{
         .birth = pop.get<persons::BirthDate>(),
         .death = pop.get<persons::DeathDate>(),
@@ -184,11 +225,13 @@ DossierReversion droit_en_2026(const Veuve& v) {
         .familles = liens,
         .publics = {.fp = {pop.get<droits_fp::Year>(), pop.get<droits_fp::Traitement>(),
                            pop.get<droits_fp::JoursSedentaires>(), pop.get<droits_fp::JoursActifs>(),
-                           pop.get<droits_fp::Trimestres>()},
+                           pop.get<droits_fp::Trimestres>(),
+                           pop.get<droits_fp::TraitementTempsPlein>(), pop.get<droits_fp::JoursLiquidables>()},
                     .lignes_de = lignes_de,
                     .ep = ep,
                     .episodes_de = episodes_de,
-                    .versant = pop.get<persons::Versant>()},
+                    .versant = pop.get<persons::Versant>(),
+                    .depart = pop.get<persons::DateDepart>()},
         .points_rafp = pop.get<droits_fp::PointsRafp>()};
 
     std::vector<DossierReversion> dossiers{{.beneficiaire = veuve,
@@ -196,11 +239,12 @@ DossierReversion droit_en_2026(const Veuve& v) {
                                             .duree_assurance = Trimestres{160},
                                             .base = Cents{v.base_du_defunt},
                                             .base_taux_plein = Cents{v.base_du_defunt}}};
-    const EchecsReversion echecs = avancer_dossiers(ctx, faits, propres, publiques, 2026y, dossiers);
+    const EchecsReversion echecs = avancer_dossiers(
+        ctx, faits, propres, {.publiques = publiques, .agirc_arrco = agirc_arrco}, 2026y, dossiers);
     for (const LegislationFailure& e : echecs) {
         FAIL("personne " << e.person.value() << ", erreur " << static_cast<int>(e.error));
     }
-    CHECK(dossiers[0].date_effet == kEffet);
+    CHECK(dossiers[0].date_effet == first_of_month_plus(v.deces, months{1}));
     return dossiers[0];
 }
 
@@ -224,6 +268,8 @@ TEMPLATE_TEST_CASE("ressources de la réversion : cas type P10", "[fast][legisla
     SECTION("chaque ressource compte pour son montant") {
         // Sans la réversion publique, 432 € : 1 370 + 432 = 1 802 €, sous le plafond.
         CHECK(servie({.reversion_publique = 0}) == Cents{43'200});
+        // Une réversion Agirc-Arrco n'en est pas une (R. 353-1, 2° CSS).
+        CHECK(servie({.reversion_agirc_arrco = 50'000}) == Cents{21'347});
         // 30, 40, 200 et 300 € de moins.
         CHECK(servie({.reversion_rafp = 0}) == Cents{24'347});
         CHECK(servie({.rafp = Propre{.montant = 0}}) == Cents{25'347});  // capital
@@ -254,18 +300,111 @@ TEMPLATE_TEST_CASE("ressources de la réversion : cas type P10", "[fast][legisla
     }
 }
 
+TEMPLATE_TEST_CASE("ressources de la réversion : retraitée qui travaille, seconde pension, retraite progressive",
+                   "[fast][legislation][cumul][reversion]", CatalaBackend, NativeBackend) {
+    const auto servie = [](const Veuve& v) { return droit_en_2026<TestType>(v).pension_a_l_effet; };
+    SECTION("cas D1 : salaire abattu, pension avant réduction") {
+        // De mars à mai, 92 jours sur 365 : 17 853,26 € par an font 4 500 € en trois mois, soit
+        // 1 500 € par mois, comptés 1 050 € dès 55 ans. Pension de 700 €, dont la réduction de
+        // cumul ne change rien. 700 + 1 050 + 432 - 2 083,4667 = 98,5333 € de trop : 333,4667 €.
+        const Veuve d1{.publique = std::nullopt,
+                       .rafp = std::nullopt,
+                       .reversion_publique = 0,
+                       .reversion_rafp = 0,
+                       .salaire = Cents{1'785'326}};
+        CHECK(servie(d1) == Cents{33'347});
+        // Réduite de 200 €, elle laisserait la réversion entière : 500 + 1 050 + 432 = 1 982 €.
+        Veuve reduite = d1;
+        reduite.rg = Propre{.montant = 50'000};
+        CHECK(servie(reduite) == Cents{43'200});
+    }
+    SECTION("pension publique suspendue") {
+        // P10 sans ses 600 € : 1 270 + 432 = 1 702 €, sous le plafond. L'état de mai vaut pour les
+        // trois mois (R. 815-42, al. 2 CSS).
+        const auto suspendue = [&](std::initializer_list<month> mois) {
+            Propre p{.montant = 60'000, .majoration = 6'000};
+            for (const month m : mois) {
+                p.suspendue.ajouter(m);
+            }
+            return servie({.publique = p});
+        };
+        CHECK(suspendue({March, April, May}) == Cents{43'200});
+        CHECK(suspendue({May}) == Cents{43'200});
+        CHECK(suspendue({March, April}) == Cents{21'347});
+        CHECK(suspendue({June}) == Cents{21'347});
+        // Réversion au 1er janvier : l'état de décembre 2025.
+        const auto en_janvier = [&](bool en_decembre) {
+            Propre p{.montant = 60'000, .majoration = 6'000, .suspendue_en_decembre = en_decembre};
+            p.suspendue.ajouter(January);
+            return servie({.deces = ymd(2025, 12, 20), .publique = p, .effet_publiques = kAncien});
+        };
+        CHECK(en_janvier(true) == Cents{43'200});
+        CHECK(en_janvier(false) == Cents{21'347});
+    }
+    SECTION("secondes pensions") {
+        // P10, et 100 € au régime général depuis janvier, 50 € à l'Agirc-Arrco depuis mai : 300 et
+        // 50 € sur le trimestre, soit 116,6667 € par mois. 213,4667 - 116,6667 = 96,80 €.
+        const Veuve v{.nouvelle_rg = Propre{.montant = 10'000, .effet = ymd(2026, 1, 1)},
+                      .nouvelle_agirc_arrco = Propre{.montant = 5'000, .effet = ymd(2026, 5, 1)}};
+        const DossierReversion d = droit_en_2026<TestType>(v);
+        CHECK(d.pension_a_l_effet == Cents{9'680});
+        // Elles ne comptent pas parmi les pensions personnelles qui fixent la date définitive.
+        CHECK(d.etat == DefinitiveReduite);
+        CHECK(d.date_definitive == kEffet);
+        // Cas du partenaire : 223,5467 - 100 = 123,5467 €.
+        CHECK(servie({.suspendues = true,
+                      .en_couple = true,
+                      .nouvelle_du_partenaire = Propre{.montant = 10'000, .effet = ymd(2026, 1, 1)}}) == Cents{12'355});
+    }
+    SECTION("retraite progressive en cours") {
+        // La fraction servie, 1 340 €, tient lieu des pensions de P10 : même réversion, mais toujours
+        // révisable, puisque la pension complète reste à demander.
+        const Veuve v{.rg = std::nullopt,
+                      .publique = std::nullopt,
+                      .rafp = std::nullopt,
+                      .fraction = Fraction{.montant = 134'000, .effet = ymd(2025, 10, 1)}};
+        const DossierReversion d = droit_en_2026<TestType>(v);
+        CHECK(d.pension_a_l_effet == Cents{21'347});
+        CHECK(d.etat == Revisable);
+        CHECK_FALSE(d.date_definitive.has_value());
+        // Un mois sur trois seulement : 446,67 € au lieu de 1 340. 976,67 + 432 € : entière.
+        Veuve recente = v;
+        recente.fraction->effet = ymd(2026, 5, 1);
+        CHECK(servie(recente) == Cents{43'200});
+    }
+    SECTION("pension complète après une retraite progressive") {
+        // Fraction de 700 € jusqu'en avril, pension complète de 1 340 € dès mai : le nouveau montant
+        // vaut pour les trois mois, et non pour le seul mois de mai. Comme P10.
+        const Veuve v{.rg = Propre{.montant = 134'000, .effet = ymd(2026, 5, 1)},
+                      .publique = std::nullopt,
+                      .rafp = std::nullopt,
+                      .fraction = Fraction{.montant = 70'000, .effet = ymd(2025, 10, 1), .fin = ymd(2026, 5, 1)}};
+        CHECK(servie(v) == Cents{21'347});
+        // Emploi perdu en mars, pension en mai : elle a versé une mensualité. 446,67 + 530 + 432 €.
+        Veuve interrompue = v;
+        interrompue.fraction->fin = ymd(2026, 4, 1);
+        CHECK(servie(interrompue) == Cents{43'200});
+    }
+}
+
 TEMPLATE_TEST_CASE("ressources de la réversion : révisions et date définitive",
                    "[fast][legislation][fonction_publique][reversion]", CatalaBackend, NativeBackend) {
     SECTION("pension publique plus tardive") {
-        // Au 1/6 et au 1/9 : 700 + 40 + 530 + 432 = 1 702 €, sous le plafond ; la pension publique
-        // n'a pas encore versé de mensualité. Trois mois après son effet, le 1/12, les trois
-        // mensualités comptent : 213,47 €, à titre définitif.
+        // Au 1/6 : 700 + 40 + 530 + 432 = 1 702 €, sous le plafond ; au 1/10, une mensualité de la
+        // pension publique sur les trois mois, 1 902 €, encore dessous. Trois mois après son effet,
+        // le 1/12, les trois comptent : 213,47 €, à titre définitif.
         const DossierReversion d = droit_en_2026<TestType>(
             {.publique = Propre{.montant = 60'000, .majoration = 6'000, .effet = ymd(2026, 9, 1)}});
         CHECK(d.pension_a_l_effet == Cents{43'200});
         CHECK(d.date_definitive == ymd(2026, 12, 1));
         CHECK(d.etat == DefinitiveReduite);
         CHECK(d.servi_annee == Cents{43'200 * 6 + 21'347});
+        // 1 500 € : 500 € par mois au 1/10 (circulaire CNAV n° 2010-58, § 22 et 24), 2 202 €, donc
+        // 118,5333 € de trop et 313,4667 € servis ; au 1/12, 3 202 € : plus rien, à titre définitif.
+        const DossierReversion e =
+            droit_en_2026<TestType>({.publique = Propre{.montant = 150'000, .effet = ymd(2026, 9, 1)}});
+        CHECK(e.servi_annee == Cents{43'200 * 4 + 31'347 * 2});
+        CHECK(e.etat == Eteinte);
     }
     SECTION("RAFP en dernier, même en capital") {
         // Le capital ne change pas les ressources, 1 830 €, mais il est la dernière pension demandée.
@@ -287,6 +426,66 @@ TEMPLATE_TEST_CASE("ressources de la réversion : révisions et date définitive
         CHECK_FALSE(d.date_definitive.has_value());
         CHECK(d.servi_annee == Cents{43'200 * 3 + 21'347 * 4});
         CHECK(d.pension == Cents{21'347});
+    }
+    SECTION("réversions publiques ouvertes le même jour") {
+        // Elles comptent à plein dès l'ouverture, comme des réversions servies depuis longtemps
+        // (interprétation provisoire, EAD-024). Définitive dès l'ouverture : 213,47 € (P10).
+        for (const Date effet : {kEffet, kAncien}) {
+            const DossierReversion d = droit_en_2026<TestType>({.effet_publiques = effet});
+            CHECK(d.pension_a_l_effet == Cents{21'347});
+            CHECK(d.etat == DefinitiveReduite);
+            CHECK(d.servi_annee == Cents{21'347} * std::int64_t{7});
+            CHECK(d.pension == Cents{21'347});
+        }
+        // Encore révisable : le même montant du 1/6 au 1er janvier.
+        const DossierReversion r = droit_en_2026<TestType>({.publique = Propre{.montant = 64'000},
+                                                            .rafp = std::nullopt,
+                                                            .effet_publiques = kEffet,
+                                                            .points_rafp = CentiPoints{10'000}});
+        CHECK(r.pension_a_l_effet == Cents{21'347});
+        CHECK(r.etat == Revisable);
+        CHECK(r.servi_annee == Cents{21'347} * std::int64_t{7});
+        CHECK(r.pension == Cents{21'347});
+    }
+    SECTION("ressources des douze mois : les mêmes réversions comptent pour douze mensualités") {
+        // Seconde pension de 900 € depuis mai : une mensualité. Sur trois mois, 1 870 + 300 = 2 170 €,
+        // au-dessus du quart du plafond (2 083,4667 € par mois) ; sur douze, 1 870 + 75 = 1 945 €,
+        // au-dessous (R. 353-1). 1 945 + 432 - 2 083,4667 = 293,5333 € de trop : 138,4667 €.
+        const DossierReversion d = droit_en_2026<TestType>(
+            {.effet_publiques = kEffet, .nouvelle_rg = Propre{.montant = 90'000, .effet = ymd(2026, 5, 1)}});
+        CHECK(d.pension_a_l_effet == Cents{13'847});
+        CHECK(d.etat == DefinitiveReduite);
+    }
+    SECTION("seconde pension ouverte pendant l'année") {
+        // RAFP à demander, donc révisable. P10 au 1/6 ; 150 € depuis le 1/9 : 50 € par mois au
+        // 1/10 (circulaire CNAV n° 2010-58, § 22), 213,4667 - 50 = 163,4667 € ; 63,4667 € au 1er janvier.
+        const DossierReversion d = droit_en_2026<TestType>(
+            {.publique = Propre{.montant = 64'000},
+             .rafp = std::nullopt,
+             .points_rafp = CentiPoints{10'000},
+             .nouvelle_rg = Propre{.montant = 15'000, .effet = ymd(2026, 9, 1)}});
+        CHECK(d.pension_a_l_effet == Cents{21'347});
+        CHECK(d.servi_annee == Cents{21'347 * 4 + 16'347 * 3});
+        CHECK(d.pension == Cents{6'347});
+    }
+    SECTION("retraite progressive ouverte, puis finie pendant l'année") {
+        // RAFP à demander, donc révisable ; réversions publiques de 530 €. Fraction de 3 600 € depuis
+        // le 1/9 : 1 200 € par mois au 1/10, 530 + 1 200 + 432 - 2 083,4667 = 78,5333 € de trop,
+        // donc 353,4667 € ; suspendue au 1er janvier.
+        const Veuve seule{.rg = std::nullopt,
+                          .publique = std::nullopt,
+                          .rafp = std::nullopt,
+                          .points_rafp = CentiPoints{10'000}};
+        Veuve v = seule;
+        v.fraction = Fraction{.montant = 360'000, .effet = ymd(2026, 9, 1)};
+        const DossierReversion d = droit_en_2026<TestType>(v);
+        CHECK(d.servi_annee == Cents{43'200 * 4 + 35'347 * 3});
+        CHECK(d.pension == Cents{0});
+        // 1 300 € depuis 2022, finie le 1/9 : 178,5333 € de trop, donc 253,4667 €, puis 432 €.
+        v.fraction = Fraction{.montant = 130'000, .effet = kAncien, .fin = ymd(2026, 9, 1)};
+        const DossierReversion f = droit_en_2026<TestType>(v);
+        CHECK(f.pension_a_l_effet == Cents{25'347});
+        CHECK(f.servi_annee == Cents{25'347 * 4 + 43'200 * 3});
     }
     SECTION("pension publique encore à demander") {
         const auto droit = [](int annees) {
@@ -319,6 +518,12 @@ TEMPLATE_TEST_CASE("ressources de la réversion : majoration de 11,1 %",
     Veuve seule = v;
     seule.suspendues = true;
     CHECK(droit_en_2026<TestType>(seule).pension_a_l_effet == Cents{37'211});
+    // Réversion Agirc-Arrco de 200 € à leur place : 660 € encore, majoration de 11,76 €.
+    seule.reversion_agirc_arrco = 20'000;
+    CHECK(droit_en_2026<TestType>(seule).pension_a_l_effet == Cents{34'669});
+    // Ouverte le même jour, elle compte autant, comme les réversions publiques plus haut (EAD-024).
+    seule.effet_agirc_arrco = kEffet;
+    CHECK(droit_en_2026<TestType>(seule).pension_a_l_effet == Cents{34'669});
 }
 
 TEMPLATE_TEST_CASE("ressources de l'ASPA : cas type P10", "[fast][legislation][fonction_publique][aspa]",
@@ -353,6 +558,38 @@ TEMPLATE_TEST_CASE("ressources de l'ASPA : cas type P10", "[fast][legislation][f
     CHECK(pop.get<allocations::Person>()[AllocationId{0}] == veuve);
     CHECK(pop.get<allocations::Start>()[AllocationId{0}] == ymd(2026, 1, 1));
     CHECK(pop.get<allocations::MonthlyAmount>()[AllocationId{0}] == Cents{14'866});
+
+    // La même, avec d'autres pensions et un cumul. `suspension` : dernier mois de 2025 où le service
+    // de la pension publique est suspendu.
+    const auto allocation = [&](std::optional<month> suspension) {
+        Population q = pop;
+        q.get_mut<allocations::MonthlyAmount>()[AllocationId{0}] = Cents{0};
+        MoisCivils mois;
+        if (suspension) {
+            mois.ajouter(*suspension);
+        }
+        const ReductionCumulId r = add_reduction_cumul(q, veuve, 2025y, Cents{600'000}, Cents{120'000}, Cents{0});
+        q.get_mut<reductions_cumul::MoisSuspendus>()[r] = mois;
+        AllocationsAspa{ctx}.run(View<AllocationsAspa::access>{q}, YearContext{2025y, rng::Seed{0}});
+        REQUIRE(q.size<LegislationLog>() == 0);
+        REQUIRE(q.size<Allocations>() == 1);
+        return q.get<allocations::MonthlyAmount>()[AllocationId{0}];
+    };
+    // Une réduction ne change rien. Suspendue en décembre, la pension publique n'est pas une
+    // ressource : 148,665 + 220 = 368,665 €.
+    CHECK(allocation(std::nullopt) == Cents{14'866});
+    CHECK(allocation(November) == Cents{14'866});
+    CHECK(allocation(December) == Cents{36'866});
+    // Seconde pension de 20 €, seconde réversion de 10 € et fraction de 30 € : 60 € de moins.
+    const auto ajouter = [&](PensionKind kind, PersonId origine, Cents montant) {
+        const PensionId r = is_reversion(kind) ? add_reversion(pop, veuve, origine, reversion, montant)
+                                               : add_pension(pop, veuve, propre, montant);
+        pop.get_mut<pensions::Kind>()[r] = kind;
+    };
+    ajouter(PensionKind::NouvellePension, veuve, Cents{2'000});
+    ajouter(PensionKind::ReversionNouvelle, second, Cents{1'000});
+    ajouter(PensionKind::Progressive, veuve, Cents{3'000});
+    CHECK(allocation(std::nullopt) == Cents{8'866});
 }
 
 namespace {
@@ -451,19 +688,21 @@ constexpr Cents kPlafond2020{175'933};
 
 TEST_CASE("ressources simulées : une veuve de la fonction publique",
           "[fast][legislation][fonction_publique][reversion]") {
-    // Trois veuves de 64 ans, retraitées de la fonction publique depuis le 1/7/2017, perdent leur
-    // mari le 10/5/2019. Leurs réversions, publique et du régime général, prennent effet le 1/6/2019.
+    // Quatre veuves de 64 ans, retraitées de la fonction publique, perdent leur mari le 10/5/2019.
+    // Leurs réversions, publique et du régime général, prennent effet le même jour, le 1/6/2019. Les
+    // trois premières sont parties le 1/7/2017 : réversion définitive dès l'ouverture.
     // 1. 26 000 € de salaire, trois enfants : la majoration de sa pension ne compte pas, celle de
     //    sa réversion publique compte.
     // 2. Salaire de 9 000 € : pension portée au minimum garanti, qui compte.
     // 3. Agente à 72 000 € dès 1975 : sa RAFP est une rente ; ses ressources dépassent le plafond
     //    et la réversion du régime général n'est pas ouverte.
+    // 4. Comme la première, mais partie le 1/6/2019 : sa réversion n'est définitive que le 1/9.
     Population pop{2020y};
-    const auto couple = [&](Cents salaire, bool enfants) {
+    const auto couple = [&](Cents salaire, bool enfants, Date depart = ymd(2017, 7, 1)) {
         const PersonId mari = mari_polypensionne(pop);
         const PersonId veuve = add_person(pop, add_household(pop), ymd(1955, 3, 20));
-        add_episode(pop, veuve, ymd(1975, 7, 1), ymd(2017, 7, 1), EpisodeState::EmploymentFpSedentaire, salaire);
-        add_episode(pop, veuve, ymd(2017, 7, 1), std::nullopt, EpisodeState::Retirement, Cents{0});
+        add_episode(pop, veuve, ymd(1975, 7, 1), depart, EpisodeState::EmploymentFpSedentaire, salaire);
+        add_episode(pop, veuve, depart, std::nullopt, EpisodeState::Retirement, Cents{0});
         veuvage(pop, veuve, mari, ymd(1980, 6, 1));
         for (const int a : {1981, 1983, 1985}) {
             if (enfants) {
@@ -477,20 +716,26 @@ TEST_CASE("ressources simulées : une veuve de la fonction publique",
     const auto [mere, pere] = couple(Cents{2'600'000}, true);
     const auto [modeste, mari2] = couple(Cents{900'000}, false);
     const auto [aisee, mari3] = couple(Cents{7'200'000}, false);
+    const auto [recente, mari4] = couple(Cents{2'600'000}, true, ymd(2019, 6, 1));
     pop = rejouer(std::move(pop));
 
-    const PensionId propre = ligne(pop, mere, mere, Regime::Sre);
-    const Cents hors_majoration = pop.get<pensions::BaseAmount>()[propre] + pop.get<pensions::SurcoteAmount>()[propre] +
-                                  pop.get<pensions::MinimumAmount>()[propre];
-    CHECK(pop.get<pensions::MonthlyAmount>()[propre] > hors_majoration);
-    const Cents publique = mensuel(pop, mere, pere, Regime::Sre);
-    CHECK(pop.get<pensions::Capital>()[ligne(pop, mere, mere, Regime::Rafp)] > Cents{0});  // pas une ressource
-    const Cents reste = kPlafond2020 - hors_majoration - publique;
-    CHECK(reste > Cents{0});
-    CHECK(reste < entiere(pop, pere));
-    // Sa réversion, réduite, est majorée de 10 %.
-    CHECK(proches(pop.get<pensions::BaseAmount>()[ligne(pop, mere, pere, Regime::Rg)], reste, 2));
-    CHECK(etat_rg(pop, mere) == DefinitiveReduite);
+    const auto reduite = [&](PersonId veuve, PersonId mari) {
+        const PensionId propre = ligne(pop, veuve, veuve, Regime::Sre);
+        const Cents hors_majoration = pop.get<pensions::BaseAmount>()[propre] +
+                                      pop.get<pensions::SurcoteAmount>()[propre] +
+                                      pop.get<pensions::MinimumAmount>()[propre];
+        CHECK(pop.get<pensions::MonthlyAmount>()[propre] > hors_majoration);
+        const Cents publique = mensuel(pop, veuve, mari, Regime::Sre);
+        CHECK(pop.get<pensions::Capital>()[ligne(pop, veuve, veuve, Regime::Rafp)] > Cents{0});  // pas une ressource
+        const Cents reste = kPlafond2020 - hors_majoration - publique;
+        CHECK(reste > Cents{0});
+        CHECK(reste < entiere(pop, mari));
+        // Sa réversion, réduite, est majorée de 10 %.
+        CHECK(proches(pop.get<pensions::BaseAmount>()[ligne(pop, veuve, mari, Regime::Rg)], reste, 2));
+        CHECK(etat_rg(pop, veuve) == DefinitiveReduite);
+    };
+    reduite(mere, pere);
+    reduite(recente, mari4);
 
     const PensionId minimum = ligne(pop, modeste, modeste, Regime::Sre);
     CHECK(pop.get<pensions::MinimumAmount>()[minimum] > Cents{0});
@@ -503,6 +748,151 @@ TEST_CASE("ressources simulées : une veuve de la fonction publique",
     CHECK(etat_rg(pop, aisee) == EnAttente);
     CHECK(mensuel(pop, aisee, aisee, Regime::Rafp) > Cents{0});
     CHECK(mensuel(pop, aisee, aisee, Regime::Sre) > kPlafond2020);
+}
+
+TEST_CASE("ressources simulées : retraitée qui travaille, retraite progressive, pension suspendue",
+          "[fast][legislation][cumul][progressive][reversion]") {
+    // Une veuve d'un salarié du privé mort le 10/5/2029 ; réversion ouverte le 1/6. L'audit de
+    // rejouer() recalcule de son côté les ressources de chaque année.
+    constexpr auto kPrive = EpisodeState::EmploymentPrivate;
+    constexpr auto kRetraite = EpisodeState::Retirement;
+    PersonId mari;
+    PersonId p;
+    Date jour_du_deces = ymd(2029, 5, 10);
+    /// Vue du 1er janvier `t0`, avant ou après la mort du mari. `carriere` ajoute les épisodes de `p`.
+    const auto rejouee = [&](Year t0, Date naissance, const auto& carriere) {
+        Population pop{t0};
+        const std::optional<Date> deces = first_day_of(t0) > jour_du_deces ? std::optional{jour_du_deces} : std::nullopt;
+        mari = add_person(pop, add_household(pop), ymd(1960, 6, 15), deces, Sex::Male);
+        add_episode(pop, mari, ymd(1980, 7, 1), ymd(2024, 7, 1), kPrive, Cents{4'000'000});
+        add_episode(pop, mari, ymd(2024, 7, 1), deces, kRetraite, Cents{0});
+        p = add_person(pop, add_household(pop), naissance);
+        carriere(pop);
+        add_union(pop, p, mari, ymd(1985, 6, 1), deces,
+                  deces ? UnionEndReason::Widowhood : UnionEndReason::Ongoing, ymd(1985, 6, 1));
+        return rejouer(std::move(pop));
+    };
+    const auto propres = [&](const Population& pop, PensionKind kind) {
+        Cents total{0};
+        for (const PensionId r : pop.table<Pensions>().row_ids()) {
+            if (pop.get<pensions::Person>()[r] == p && pop.get<pensions::Kind>()[r] == kind) {
+                total += pop.get<pensions::MonthlyAmount>()[r];
+            }
+        }
+        return total;
+    };
+    const auto a_l_effet = [&](const Population& pop) {
+        return pop.get<pensions::AmountAtStart>()[ligne(pop, p, mari, Regime::Rg)];
+    };
+    // Avant 2030, montants du 1/1/2029, et réversion entière : 54 % de la pension de base du mari.
+    const auto entiere_en_2029 = [&](const Population& avant) { return entiere(avant, mari); };
+    // 70 % du salaire de mars à mai 2029, 92 jours sur 365, par mois.
+    const auto salaire_retenu = [](Cents annuel) {
+        return Cents{std::llround(0.7 * static_cast<double>(annuel.value()) * etat().indices->salaire(2029y) * 92.0 /
+                                  365.0 / 3.0)};
+    };
+    const Cents plafond = [] {  // 2 080 SMIC horaires du 1/1/2029, par mois
+        auto publies = charger_baremes_rg(std::filesystem::path{MICROSIM_LEGISLATION_DIR} / "baremes");
+        REQUIRE(publies.has_value());
+        const auto b = baremes_depuis_hypotheses(*publies, *etat().indices, Year{1901}, Year{2100});
+        REQUIRE(b.has_value());
+        const auto v = std::ranges::find(b->annuel, 2029y, &ValeursAnnuellesRg::annee);
+        return Cents{v->smic_horaire_1er_janvier.value() * 2'080 / 12};
+    }();
+
+    SECTION("cumul réduit") {
+        // Partie à 63 ans sans le taux plein, réembauchée à 14 000 € : une part de sa pension est
+        // retenue. Ses ressources comptent la pension due.
+        const Cents salaire{1'400'000};
+        const auto carriere = [&](Population& pop) {
+            add_episode(pop, p, ymd(1988, 1, 1), ymd(2027, 10, 1), kPrive, Cents{1'500'000});
+            add_episode(pop, p, ymd(2027, 10, 1), ymd(2028, 1, 1), kRetraite, Cents{0});
+            add_episode(pop, p, ymd(2028, 1, 1), std::nullopt, kPrive, salaire);
+        };
+        const Population avant = rejouee(2029y, ymd(1964, 3, 20), carriere);
+        const Population pop = rejouee(2030y, ymd(1964, 3, 20), carriere);
+        Cents reduction{0};
+        for (const ReductionCumulId r : pop.table<ReductionsCumul>().row_ids()) {
+            if (pop.get<reductions_cumul::Year>()[r] == 2029y) {
+                reduction = pop.get<reductions_cumul::ReductionBase>()[r];
+            }
+        }
+        const Cents due = propres(avant, PensionKind::DroitPropre);
+        const Cents reste = plafond - due - salaire_retenu(salaire);
+        INFO("retenu " << reduction.value() << ", due " << due.value() << ", reste " << reste.value() << ", servie "
+                       << a_l_effet(pop).value());
+        CHECK(reduction > Cents{100'000});
+        CHECK(reste > Cents{0});
+        CHECK(reste < entiere_en_2029(avant));
+        CHECK(proches(a_l_effet(pop), reste, 2));
+        CHECK(etat_rg(pop, p) == DefinitiveReduite);
+    }
+    SECTION("retraite progressive, puis pension complète") {
+        // À mi-temps du 1/7/2026 au 1/9/2029, puis retraitée. Au 1/6 : la fraction et le salaire ; la
+        // réversion reste révisable. Au 1/12, trois mois après la pension complète : elle seule, à titre
+        // définitif.
+        const Cents partiel = salaire_a_la_quotite(Cents{2'000'000}, Quotite{50});
+        const auto carriere = [&](Population& pop) {
+            const bool finie = pop.as_of() > ymd(2029, 9, 1);
+            add_episode(pop, p, ymd(1985, 1, 1), ymd(2026, 7, 1), kPrive, Cents{2'000'000});
+            add_episode(pop, p, ymd(2026, 7, 1), finie ? std::optional{ymd(2029, 9, 1)} : std::nullopt, kPrive, partiel,
+                        Quotite{50});
+            if (finie) {
+                add_episode(pop, p, ymd(2029, 9, 1), std::nullopt, kRetraite, Cents{0});
+            }
+        };
+        const Population avant = rejouee(2029y, ymd(1965, 3, 20), carriere);
+        const Population pop = rejouee(2030y, ymd(1965, 3, 20), carriere);
+        const Cents fraction = propres(avant, PensionKind::Progressive);
+        const Cents reste = plafond - fraction - salaire_retenu(partiel);
+        INFO("fraction " << fraction.value() << ", reste " << reste.value() << ", servie " << a_l_effet(pop).value());
+        CHECK(fraction > Cents{40'000});
+        CHECK(reste < entiere_en_2029(avant));
+        CHECK(proches(a_l_effet(pop), reste, 2));
+        // La pension complète, aux montants de 2029 ; la réversion est lue après la revalorisation du
+        // 1/1/2030, selon les prix de 2029.
+        Cents complete{0};
+        for (const PensionId r : pop.table<Pensions>().row_ids()) {
+            if (pop.get<pensions::Person>()[r] == p && pop.get<pensions::Kind>()[r] == PensionKind::DroitPropre) {
+                complete += pop.get<pensions::AmountAtStart>()[r];
+            }
+        }
+        const double prix = etat().indices->prix(2029y) / etat().indices->prix(2028y);
+        const Cents finale{std::llround(static_cast<double>((plafond - complete).value()) * prix)};
+        CHECK(proches(mensuel(pop, p, mari, Regime::Rg), finale, 40));  // coefficient à trois décimales
+        CHECK(etat_rg(pop, p) == DefinitiveReduite);
+    }
+    SECTION("pension publique suspendue") {
+        // Aide-soignante partie le 1/1/2028, à 62 ans, en emploi depuis mars : sa pension publique est
+        // suspendue tant que le régime général attend ses 67 ans, le 1/7/2032.
+        const Cents salaire{1'000'000};
+        const auto carriere = [&](Population& pop) {
+            add_episode(pop, p, ymd(1986, 10, 1), ymd(1998, 1, 1), kPrive, Cents{2'000'000});
+            add_episode(pop, p, ymd(1998, 1, 1), ymd(2028, 1, 1), EpisodeState::EmploymentFpActive, Cents{2'000'000});
+            add_episode(pop, p, ymd(2028, 1, 1), ymd(2028, 3, 1), kRetraite, Cents{0});
+            add_episode(pop, p, ymd(2028, 3, 1), std::nullopt, kPrive, salaire);
+        };
+        const Population avant = rejouee(2029y, ymd(1965, 6, 15), carriere);
+        const Population pop = rejouee(2030y, ymd(1965, 6, 15), carriere);
+        MoisCivils suspendus;
+        for (const ReductionCumulId r : pop.table<ReductionsCumul>().row_ids()) {
+            if (pop.get<reductions_cumul::Year>()[r] == 2029y) {
+                suspendus = pop.get<reductions_cumul::MoisSuspendus>()[r];
+            }
+        }
+        CHECK(suspendus.contient(May));
+        // Entière, alors que sa pension publique et 70 % de son salaire ne lui en laisseraient qu'une
+        // partie.
+        const Cents publique = mensuel(avant, p, p, Regime::Sre);
+        const Cents pleine = entiere_en_2029(avant);
+        CHECK(salaire_retenu(salaire) + pleine < plafond);
+        CHECK(publique + salaire_retenu(salaire) + pleine > plafond);
+        CHECK(proches(a_l_effet(pop), pleine, 1));
+        // Mari mort en décembre 2028 : au 1/1/2029, la suspension se lit dans les lignes de 2028.
+        jour_du_deces = ymd(2028, 12, 10);
+        const Population en_decembre = rejouee(2030y, ymd(1965, 6, 15), carriere);
+        CHECK(proches(a_l_effet(en_decembre), pleine, 1));
+    }
 }
 
 TEST_CASE("ressources simulées : réversion publique suspendue, puis reprise",
@@ -560,4 +950,8 @@ TEST_CASE("ressources simulées : réversion publique suspendue, puis reprise",
     INFO("reste " << reste.value() << ", servie " << rg(0).value() << ", publique " << publique(0).value());
     CHECK(reste > Cents{0});
     CHECK(proches(rg(0), reste, 3));
+    // Un an plus tard, les deux comptent encore de même.
+    simuler(pop, 2023y);
+    CHECK(publique(1) > Cents{0});
+    CHECK(rg(1) == rg(0));
 }

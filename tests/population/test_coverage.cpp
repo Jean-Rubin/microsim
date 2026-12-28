@@ -8,6 +8,7 @@
 #include "support/test_scale.hpp"
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <sys/resource.h>
 
 #include <chrono>
@@ -202,6 +203,28 @@ TEST_CASE("couverture : familles et ménages, comptes exacts", "[fast][populatio
     CHECK(rep[CoverageCase::ChildrenOfSeveralCouples] == 1);
     CHECK(rep[CoverageCase::FullOrphanMinor] == 1);
     CHECK(rep[CoverageCase::SingleParent] == 1);  // w
+}
+
+TEST_CASE("couverture : un emploi de retraité n'est ni une interruption ni un départ", "[fast][population]") {
+    // Départ à 57 ans après un chômage. Emploi, puis retour en retraite le jour où l'âge minimal
+    // du générateur serait atteint ; ou emploi toujours en cours à T0.
+    const bool de_retour = GENERATE(true, false);
+    Population pop{2020y};
+    const PersonId p = add_person(pop, add_household(pop), d(1957y, April, 10));
+    add_episode(pop, p, d(1978y, January, 5), d(2010y, March, 3), EpisodeState::EmploymentPrivate, Cents{1});
+    add_episode(pop, p, d(2010y, March, 3), d(2014y, May, 1), EpisodeState::UnemploymentCompensated, Cents{0});
+    add_episode(pop, p, d(2014y, May, 1), d(2016y, June, 2), EpisodeState::Retirement, Cents{0});
+    add_episode(pop, p, d(2016y, June, 2), de_retour ? std::optional<Date>{d(2019y, May, 1)} : std::nullopt,
+                EpisodeState::EmploymentPrivate, Cents{1}, Quotite{40});
+    if (de_retour) {
+        add_episode(pop, p, d(2019y, May, 1), std::nullopt, EpisodeState::Retirement, Cents{0});
+    }
+    INFO(describe(validate(pop)));
+    REQUIRE(validate(pop).empty());
+    const CoverageReport rep = coverage(pop);
+    CHECK(rep[CoverageCase::Interruption] == 0);
+    CHECK(rep[CoverageCase::RetirementAtMinAge] == 0);
+    CHECK(rep[CoverageCase::RetiredAtT0] == 1);
 }
 
 TEST_CASE("couverture : chaque cas limite forcé apparaît", "[fast][population]") {

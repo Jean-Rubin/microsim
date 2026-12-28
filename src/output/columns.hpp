@@ -122,12 +122,51 @@ struct Names<VersantFp> {
     }
 };
 template <>
+struct Names<DebutAvant> {
+    static constexpr std::array values{DebutAvant::Ans16, DebutAvant::Ans18, DebutAvant::Ans20, DebutAvant::Ans21};
+    static constexpr std::string_view name(DebutAvant v) {
+        switch (v) {
+            case DebutAvant::Ans16: return "avant_16_ans";
+            case DebutAvant::Ans18: return "avant_18_ans";
+            case DebutAvant::Ans20: return "avant_20_ans";
+            case DebutAvant::Ans21: return "avant_21_ans";
+        }
+        return "?";
+    }
+};
+template <>
+struct Names<DepartAnticipe> {
+    static constexpr std::array values{DepartAnticipe::CarriereLongue};
+    static constexpr std::string_view name(DepartAnticipe v) {
+        switch (v) {
+            case DepartAnticipe::CarriereLongue: return "carriere_longue";
+        }
+        return "?";
+    }
+};
+template <>
+struct Names<RegleCumul> {
+    static constexpr std::array values{RegleCumul::Anciennes, RegleCumul::Nouvelles};
+    static constexpr std::string_view name(RegleCumul v) {
+        switch (v) {
+            case RegleCumul::Anciennes: return "anciennes";
+            case RegleCumul::Nouvelles: return "nouvelles";
+        }
+        return "?";
+    }
+};
+template <>
 struct Names<PensionKind> {
-    static constexpr std::array values{PensionKind::DroitPropre, PensionKind::Reversion};
+    static constexpr std::array values{PensionKind::DroitPropre, PensionKind::Reversion,
+                                       PensionKind::NouvellePension, PensionKind::ReversionNouvelle,
+                                       PensionKind::Progressive};
     static constexpr std::string_view name(PensionKind v) {
         switch (v) {
             case PensionKind::DroitPropre: return "droit_propre";
             case PensionKind::Reversion: return "reversion";
+            case PensionKind::NouvellePension: return "nouvelle_pension";
+            case PensionKind::ReversionNouvelle: return "reversion_nouvelle";
+            case PensionKind::Progressive: return "retraite_progressive";
         }
         return "?";
     }

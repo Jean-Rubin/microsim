@@ -98,8 +98,7 @@ bool affilie_au_rg(const DroitsRgColumns& cols, std::span<const DroitsRgId> rows
 }
 
 Date ServicesPublics::effet_public(PersonId p, Date effet) const noexcept {
-    const std::optional<Date> depart = date_de_depart(ep, episodes_de[p]);
-    return depart ? std::min(*depart, effet) : effet;
+    return std::min(depart[p].value_or(effet), effet);
 }
 
 Date ServicesPublics::cessation(PersonId p, Date effet) const noexcept {
@@ -114,7 +113,7 @@ Date ServicesPublics::cessation(PersonId p, Date effet) const noexcept {
 
 Jours ServicesPublics::jours_avant(PersonId p, Date fin) const noexcept {
     const Year annee = year_of(fin);
-    Jours total = jours_publics(bilan(ep, episodes_de[p], Fenetre{first_day_of(annee), fin}));
+    Jours total = jours_publics(bilan(ep, episodes_de[p], avant_le_depart({first_day_of(annee), fin}, depart[p])));
     for (const DroitsFpId r : lignes_de[p]) {
         if (fp.annee[r] < annee) {
             total += fp.sedentaires[r] + fp.actifs[r];
@@ -168,6 +167,8 @@ void LotCarrieresRg::clear() noexcept {
     assimiles_rg_.clear();
     annee_fp_.clear();
     traitement_.clear();
+    traitement_temps_plein_.clear();
+    liquidables_.clear();
     jours_.clear();
     actifs_.clear();
     trimestres_fp_.clear();
@@ -201,12 +202,16 @@ void LotCarrieresRg::services(Date recrutement, Date effet, const DroitsFpColumn
     const std::size_t n = k + rows.size();
     annee_fp_.resize(n);
     traitement_.resize(n);
+    traitement_temps_plein_.resize(n);
+    liquidables_.resize(n);
     jours_.resize(n);
     actifs_.resize(n);
     trimestres_fp_.resize(n);
     for (const DroitsFpId r : rows) {
         annee_fp_[k] = cols.annee[r];
         traitement_[k] = cols.traitement[r];
+        traitement_temps_plein_[k] = cols.traitement_temps_plein[r];
+        liquidables_[k] = cols.liquidables[r];
         jours_[k] = cols.sedentaires[r] + cols.actifs[r];
         actifs_[k] = cols.actifs[r];
         trimestres_fp_[k] = cols.trimestres[r];
@@ -219,6 +224,8 @@ void LotCarrieresRg::services(Date recrutement, Date effet, Year annee, const Se
     effet_public_.back() = effet;
     annee_fp_.push_back(annee);
     traitement_.push_back(s.traitement);
+    traitement_temps_plein_.push_back(s.traitement_temps_plein);
+    liquidables_.push_back(s.liquidables);
     jours_.push_back(s.sedentaires + s.actifs);
     actifs_.push_back(s.actifs);
     trimestres_fp_.push_back(s.trimestres);
@@ -248,11 +255,14 @@ BatchResult LotCarrieresRg::executer(const ContexteRg& ctx) {
             continue;
         }
         FaitsPublics& f = publics_[i];
+        CentiJours ponderes{0};
         for (std::size_t k = premiere_fp_[i]; k < fin_fp(i); ++k) {
             f.services += jours_[k];
             f.actifs += actifs_[k];
+            ponderes += liquidables_[k];
         }
-        f.traitement_derniere_annee = traitement_[fin_fp(i) - 1];
+        f.liquidables = jours_liquidables(ponderes);
+        f.traitement_derniere_annee = traitement_temps_plein_[fin_fp(i) - 1];
         f.jours_derniere_annee = jours_[fin_fp(i) - 1];
         agents.push_back(i);
         person.push_back(person_[i]);

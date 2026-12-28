@@ -94,10 +94,11 @@ Trimestres duree_requise(Date birth, Date effet) {
 }  // namespace
 
 TEST_CASE("départ : âge d'ouverture, né le 1er du mois ou en cours de mois", "[fast][engine]") {
-    // Carrières complètes depuis 1976 : taux plein par la durée dès l'âge
-    // d'ouverture (62 ans pour ces générations, EAD-011).
-    const Population pop = replay({{ymd(1958, 3, 1), ymd(1976, 1, 1), Cents{3'000'000}},
-                                   {ymd(1958, 3, 15), ymd(1976, 1, 1), Cents{3'000'000}}});
+    // Carrières complètes depuis 1978, 168 trimestres à la fin de 2019 : taux plein par la durée
+    // dès l'âge d'ouverture (62 ans pour ces générations, EAD-011). Quatre trimestres seulement
+    // avant 20 ans : pas de carrière longue.
+    const Population pop = replay({{ymd(1958, 3, 1), ymd(1978, 1, 1), Cents{3'000'000}},
+                                   {ymd(1958, 3, 15), ymd(1978, 1, 1), Cents{3'000'000}}});
     // Né le 1er : droit ouvert le jour même des 62 ans.
     CHECK(planned(pop, PersonId{0}) == ymd(2020, 3, 1));
     // Né le 15 : 1er du mois suivant.
@@ -208,18 +209,26 @@ TEST_CASE("départ : âge d'examen sous l'âge d'ouverture de toutes les génér
     }
 }
 
-TEST_CASE("départ : le module égale un balayage complet des 12 mois", "[fast][engine][omp]") {
+TEST_CASE("départ : le module égale un balayage complet des 12 mois", "[fast][long][engine][omp]") {
     // Propriété P de departure.hpp : seul décembre est essayé pour tous. On
     // compare à la recherche naïve (12 essais par candidat), planifiant 2020,
     // 2026 (bascule du 1/9/2026) et 2027, sur une population générée rejouée.
     // Puis sous la réforme de la tâche 11 (AOD + 12 mois, nés à compter de 1965,
     // effet à compter du 1/1/2028) : 2027 (sans effet) et 2028 (avec effet). Ses
     // leviers sont constants dans chaque année civile, P doit tenir.
+    //
+    // 2023 : réforme du 1er septembre, durée requise, âges abaissés des carrières longues et clause
+    // de sauvegarde (J4 bis, tâche 3). Puis la même année avec un levier qui abaisse la durée
+    // requise : la clause l'ignore, septembre peut refermer un droit, et décembre n'écarte pas les
+    // générations concernées.
     legislation::ReformeRg aod;
     aod.decalage_age_ouverture_droits = months{12};
     aod.decalage_aod_nes_a_partir_du = ymd(1965, 1, 1);
     aod.decalage_aod_effet_a_partir_du = ymd(2028, 1, 1);
     const TestLegislation reforme{aod};
+    legislation::ReformeRg duree;
+    duree.decalage_duree_requise = Trimestres{-6};
+    const TestLegislation duree_abaissee{duree};
     const legislation::ContexteRg& reference = reference_legislation();
     //
     // Beaucoup de carrières publiques, dont celles qui atteignent deux ans de services dans
@@ -230,9 +239,14 @@ TEST_CASE("départ : le module égale un balayage complet des 12 mois", "[fast][
     std::size_t publics = 0;    // départs avec une pension publique
     std::size_t traversees = 0; // deux ans de services atteints dans l'année
     std::size_t perdus = 0;     // parmi eux, départ avant décembre, où le taux plein est perdu
+    std::size_t longues = 0;    // départs pour carrière longue
+    std::size_t clauses = 0;    // parmi eux, générations et dates de la clause de sauvegarde
+    std::size_t refermes = 0;   // carrières longues d'avant septembre 2023, fermées en décembre
+    std::size_t prives = 0;     // anciens agents en emploi privé, partis pour carrière longue
 
     const std::vector<std::pair<const legislation::ContexteRg*, Year>> runs{
-        {&reference, 2020y}, {&reference, 2026y}, {&reference, 2027y}, {&reforme.context(), 2027y},
+        {&reference, 2020y}, {&reference, 2023y}, {&duree_abaissee.context(), 2023y},
+        {&reference, 2026y}, {&reference, 2027y}, {&reforme.context(), 2027y},
         {&reforme.context(), 2028y}};
     for (const auto& [ctx_ptr, annee] : runs) {
         const legislation::ContexteRg& ctx = *ctx_ptr;
@@ -248,6 +262,7 @@ TEST_CASE("départ : le module égale un balayage complet des 12 mois", "[fast][
         std::size_t avec_enfants = 0;  // départs planifiés avec des trimestres pour enfants
         for (const PersonId p : initial.table<Persons>().row_ids()) {
             std::optional<Date> expected;
+            bool longue = false;
             if (naif.candidat(p, annee, dp.age_examen)) {
                 ++candidates;
                 for (int m = 0; m < 12 && !expected; ++m) {
@@ -255,19 +270,30 @@ TEST_CASE("départ : le module égale un balayage complet des 12 mois", "[fast][
                     const IssueNaive issue = naif.essayer(ctx, p, annee, m);
                     if (issue.ouvert && issue.decote == Trimestres{0} && naif.situation_commencee(p, d)) {
                         expected = d;
+                        longue = issue.carriere_longue;
                         publics += issue.publique ? 1U : 0U;
                     }
                 }
                 const IssueNaive decembre = naif.essayer(ctx, p, annee, 11);
                 const bool traverse = decembre.publique && !naif.essayer(ctx, p, annee, 0).publique;
                 traversees += traverse ? 1U : 0U;
-                perdus += traverse && expected && (!decembre.ouvert || decembre.decote > Trimestres{0}) ? 1U : 0U;
+                const bool ferme_en_decembre = !decembre.ouvert || decembre.decote > Trimestres{0};
+                if (longue) {
+                    const Date naissance = initial.get<persons::BirthDate>()[p];
+                    ++longues;
+                    clauses += *expected >= ymd(2023, 9, 1) && naissance >= ymd(1961, 9, 1) &&
+                                       naissance <= ymd(1963, 12, 31) ? 1U : 0U;
+                    refermes += !traverse && ferme_en_decembre ? 1U : 0U;
+                    prives += decembre.publique && naif.en_emploi_prive(p) ? 1U : 0U;
+                }
+                perdus += traverse && expected && ferme_en_decembre ? 1U : 0U;
             }
             departures += expected ? 1U : 0U;
             avec_enfants +=
                 expected && naif.enfants(ctx, p, *expected).nombre > NombreEnfants{0} ? 1U : 0U;
             INFO("année " << static_cast<int>(annee) << ", personne " << p.value());
             CHECK(pop.get<persons::PlannedRetirement>()[p] == expected);
+            CHECK(pop.get<persons::DepartAnticipe>()[p].has_value() == longue);
             // Avec une pension publique : voir test_effet_rg.cpp.
             if (expected && naif.services(p, annee, *expected) < Jours{730}) {
                 CHECK(pop.get<persons::PlannedEffetRg>()[p] == expected);
@@ -278,7 +304,13 @@ TEST_CASE("départ : le module égale un balayage complet des 12 mois", "[fast][
         CHECK(departures > 0);
         CHECK(avec_enfants > 0);
     }
-    INFO(publics << " départs publics, " << traversees << " franchissements, " << perdus << " taux pleins perdus");
+    INFO(publics << " départs publics, " << traversees << " franchissements, " << perdus << " taux pleins perdus, "
+                 << longues << " carrières longues, dont " << clauses << " de la clause, " << refermes << " refermées, "
+                 << prives << " en emploi privé");
+    CHECK(longues > 0);
+    CHECK(clauses > 0);
+    CHECK(refermes > 0);
+    CHECK(prives > 0);
     CHECK(publics > 0);
     CHECK(traversees > 0);
     CHECK(perdus > 0);

@@ -39,10 +39,14 @@ public:
     std::expected<void, std::string> build(const legislation::BaremesRg& publies, legislation::ReformeRg reforme,
                                            legislation::ReformeAgircArrco reforme_aa,
                                            legislation::ReformeAspa reforme_aspa, legislation::ReformeFp reforme_fp,
+                                           legislation::ReformeCumul reforme_cumul,
                                            const legislation::PartsFp& parts_fp, scenario::BackendKind kind);
 
     [[nodiscard]] const legislation::ContexteRg& context() const noexcept { return *ctx_; }
     [[nodiscard]] const macro::IndicesMacro& indices() const noexcept { return indices_; }
+    [[nodiscard]] const legislation::BaremesRg& baremes() const noexcept {
+        return catala_ ? catala_->baremes() : native_->baremes();
+    }
 
 private:
     macro::IndicesMacro indices_;
@@ -107,5 +111,11 @@ private:
 /// vigueur. Erreur : message (code 3).
 [[nodiscard]] std::expected<Population, std::string> initial_population(const scenario::Scenario& s,
                                                                        const Prepared& p, rng::Replication rep);
+
+/// Replanifie les départs et les effets de T0 avec le droit simulé, s'il est réformé : le rejeu
+/// les a planifiés avec le droit en vigueur. Un levier sans date (durée requise, acquisition,
+/// trimestres pour enfants) vaut dès T0 et peut fermer un départ pour carrière longue, que la
+/// liquidation refuserait. Un levier daté d'après T0 ne change rien : mêmes lois, mêmes tirages.
+void replanifier_t0(Population& pop, const scenario::Scenario& s, const Prepared& p, rng::Replication rep);
 
 }  // namespace microsim::app::pipeline

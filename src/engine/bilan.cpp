@@ -85,7 +85,14 @@ BilanAnnuel bilan(const EpisodeColumns& cols, std::span<const EpisodeId> eps, Fe
         if (e == kEmploiCount) {
             continue;
         }
-        b.salaire[e] += salaire_periode(cols.wage[ep], debut, fin);
+        const Cents salaire = salaire_periode(cols.wage[ep], debut, fin);
+        b.salaire[e] += salaire;
+        if (e != static_cast<std::size_t>(Emploi::Prive)) {
+            const Quotite q = cols.quotite[ep];
+            b.salaire_public_temps_plein +=
+                q == kTempsPlein ? salaire : salaire_periode(salaire_au_temps_complet(cols.wage[ep], q), debut, fin);
+            b.jours_publics_ponderes += CentiJours{days_between(debut, fin) * q.value()};
+        }
     }
     return b;
 }
@@ -129,6 +136,19 @@ std::span<const EpisodeId> episodes_depuis(const EpisodeColumns& cols, std::span
         --k;
     }
     return eps.subspan(k);
+}
+
+std::optional<EpisodeId> emploi_progressif(const EpisodeColumns& cols, std::span<const EpisodeId> eps,
+                                           std::optional<Date> depart) noexcept {
+    for (const EpisodeId e : eps) {
+        if (depart && cols.start[e] >= *depart) {
+            break;
+        }
+        if (cols.quotite[e] != kTempsPlein) {
+            return e;
+        }
+    }
+    return std::nullopt;
 }
 
 }  // namespace microsim

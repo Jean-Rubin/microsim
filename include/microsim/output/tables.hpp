@@ -44,7 +44,10 @@ class YearlyTables {
 public:
     YearlyTables(RunKeys keys, bool pensions_annual);
 
-    /// À appeler après la simulation de l'année y (pop.first_unsimulated_year() == y + 1).
+    /// Avant de simuler l'année : montants des pensions en vigueur pendant celle-ci.
+    void before_year(const Population& pop);
+    /// À appeler après la simulation de l'année y (pop.first_unsimulated_year() == y + 1), et après
+    /// before_year.
     void add_year(const Population& pop, Year y);
 
     [[nodiscard]] const TableData& aggregates() const noexcept { return aggregates_; }
@@ -64,6 +67,9 @@ private:
     /// épisodes chronologiques par personne).
     std::vector<std::uint8_t> last_state_;
     std::size_t episodes_seen_ = 0;
+    /// Montants mensuels au 1er janvier de l'année, par pension (before_year).
+    std::vector<Cents> montants_;
+    bool montants_lus_ = false;
 };
 
 [[nodiscard]] TableData alignment_table(const Population& pop, const RunKeys& keys);

@@ -7,6 +7,7 @@
 
 #include "microsim/app/cli.hpp"
 #include "microsim/app/compare.hpp"
+#include "microsim/app/run.hpp"
 #include "microsim/output/parquet.hpp"
 
 #include <catch2/catch_test_macros.hpp>
@@ -30,16 +31,20 @@ using microsim::testing::read_bytes;
 using microsim::testing::TempDir;
 namespace fs = std::filesystem;
 
-/// Petite référence : 20 ménages (fichier sous la seconde en dev), 2020 à 2022.
+/// Petite référence : 200 ménages (fichier sous la seconde en dev), 2020 à 2022.
 /// La réforme (AOD + 12 mois pour les natifs de 1958 et après, à compter du
 /// 1/1/2021) touche les départs de 2021 et 2022 : la paire a des personnes qui
 /// divergent.
 std::string small_reference() {
     return "name = \"ref\"\n"
-           "[run]\nseed = 4242\nhouseholds = 100\nreplications = 2\nlast_year = 2022\n"
+           "[run]\nseed = 4242\nhouseholds = 200\nreplications = 2\nlast_year = 2022\n"
            "[legislation]\nbaremes = \"" MICROSIM_LEGISLATION_DIR "/baremes\"\n"
            "hypotheses_macro = \"" MICROSIM_PARAMS_DIR "/hypotheses_macro.csv\"\n"
            "fonction_publique = \"" MICROSIM_PARAMS_DIR "/fonction_publique.csv\"\n"
+           "carriere_longue = \"" MICROSIM_PARAMS_DIR "/carriere_longue.csv\"\n"
+           "duree_requise_avant_2023 = \"" MICROSIM_PARAMS_DIR "/duree_requise_avant_2023.csv\"\n"
+           "cumul_emploi_retraite = \"" MICROSIM_PARAMS_DIR "/cumul_emploi_retraite.csv\"\n"
+           "retraite_progressive = \"" MICROSIM_PARAMS_DIR "/retraite_progressive.csv\"\n"
            "[alignment]\nsource = \"fictive\"\n"
            "[output]\npanel = [\"persons\", \"episodes\"]\n";
 }
@@ -141,7 +146,31 @@ std::int64_t integer(const toml::table& m, std::string_view path) {
 
 }  // namespace
 
-TEST_CASE("compare : 1 et 4 threads donnent les mêmes octets ; manifeste et tables appariées", "[fast][app]") {
+TEST_CASE("compare : un levier sans date vaut dès les départs de T0", "[fast][long][app][carriere_longue][omp]") {
+    // Deux ans de durée requise de plus, sans date d'effet, ferment des départs pour carrière
+    // longue de T0, que le rejeu a planifiés avec le droit en vigueur. Le scénario réformé les
+    // replanifie avec sa loi avant de simuler. Sinon, leur liquidation serait refusée (droit non
+    // ouvert) et la simulation s'arrêterait.
+    // (Pas d'audit annuel ici : il recalcule avec la loi réformée des pensions que le rejeu a
+    // liquidées avec le droit en vigueur.)
+    const TempDir dir;
+    const auto ref = dir.write("ref.toml", small_reference());
+    const auto reform = dir.write("duree.toml",
+                                  "extends = \"ref.toml\"\nname = \"duree\"\n"
+                                  "[legislation.reforme_rg]\ndecalage_duree_requise = 8\n");
+    const app::RunResult r = compare_ok(ref, reform, dir.path() / "runs", 4);
+    // Des départs de T0 reculent : ils ne coïncident plus avec ceux de la référence.
+    CHECK(integer(r.manifest, "paired[0].diagnostics.at_reference_departure") > 0);
+
+    // Même loi, seule : `run` la replanifie aussi.
+    std::ostringstream o;
+    std::ostringstream e;
+    const app::RunResult seul = app::run(app::RunRequest{reform, {}, dir.path() / "runs", 4}, o, e);
+    INFO(e.str());
+    CHECK(seul.code == app::ExitCode::Ok);
+}
+
+TEST_CASE("compare : 1 et 4 threads donnent les mêmes octets ; manifeste et tables appariées", "[fast][long][app][omp]") {
     const TempDir dir;
     const auto ref = dir.write("ref.toml", small_reference());
     const auto reform = dir.write("aod.toml", small_reform());
@@ -239,7 +268,7 @@ TEST_CASE("compare : 1 et 4 threads donnent les mêmes octets ; manifeste et tab
     CHECK(std::ranges::count(scenario.codes, 0) == std::ranges::count(scenario.codes, 1));
 }
 
-TEST_CASE("compare : la somme des régimes égale le total dans tous les tableaux", "[fast][app][paired]") {
+TEST_CASE("compare : la somme des régimes égale le total dans tous les tableaux", "[fast][long][app][paired]") {
     const TempDir dir;
     const auto ref = dir.write("ref.toml", small_reference());
     const auto reform = dir.write("aod.toml", small_reform());
@@ -248,7 +277,8 @@ TEST_CASE("compare : la somme des régimes égale le total dans tous les tableau
     std::ostringstream e;
     const app::RunResult r = app::compare(
         app::CompareRequest{ref, reform,
-                            {"run.last_year=2030", "legislation.backend=\"native\"", "output.panel=[\"pensions\"]"},
+                            {"run.last_year=2030", "legislation.backend=\"native\"", "output.panel=[\"pensions\"]",
+                             "departure.progressive.propension=[0.3, 0.3]"},
                             dir.path() / "runs", 1},
         o, e);
     INFO(e.str());
@@ -294,12 +324,19 @@ TEST_CASE("compare : la somme des régimes égale le total dans tous les tableau
     const Lue annuel{r.run_dir / "panel/pensions_annual.parquet"};
     std::map<std::pair<Annee, std::string>, std::int64_t> attendu;
     std::map<std::pair<Annee, std::int64_t>, std::set<std::string>> propres;  // régimes de chaque personne
+    std::size_t nouvelles = 0;
+    std::size_t progressives = 0;
     for (std::size_t i = 0; i < annuel.lignes(); ++i) {
         const Annee a{annuel.texte("scenario", i), *annuel.entier("replication", i), *annuel.entier("year", i)};
-        const bool propre = annuel.texte("kind", i) == "droit_propre";
+        const std::string type = annuel.texte("kind", i);
+        const bool premiere = type == "droit_propre";
+        const bool propre = premiere || type == "nouvelle_pension" || type == "retraite_progressive";
         attendu[{a, annuel.texte("regime", i) + (propre ? "/pension" : "/reversion")}] +=
             *annuel.entier("monthly_amount", i);
-        if (propre) {
+        nouvelles += type == "nouvelle_pension" || type == "reversion_nouvelle" ? 1U : 0U;
+        progressives += type == "retraite_progressive" ? 1U : 0U;
+        // Une nouvelle pension ou une retraite progressive entre dans les montants, pas dans les effectifs.
+        if (premiere) {
             propres[{a, *annuel.entier("person_id", i)}].insert(annuel.texte("regime", i));
         }
     }
@@ -311,6 +348,8 @@ TEST_CASE("compare : la somme des régimes égale le total dans tous les tableau
     std::erase_if(attendu, [](const auto& x) { return x.second == 0; });
     std::erase_if(par_annee, [](const auto& x) { return x.second == 0; });
     CHECK((attendu == par_annee));
+    CHECK(nouvelles > 0);
+    CHECK(progressives > 0);
 
     // paired/individuals, puis paired/aggregates : mêmes sommes, et l'un est la somme de l'autre.
     const Lue ind{r.run_dir / "paired/individuals.parquet"};
@@ -329,10 +368,18 @@ TEST_CASE("compare : la somme des régimes égale le total dans tous les tableau
                 }
             }
             CHECK(*ind.entier("total_cumul" + scenario, i) == cumul);
+            for (const std::string retenue : {"reduction_base", "reduction_complementaire", "suspension"}) {
+                const std::int64_t v = *ind.entier(retenue + "_cumul" + scenario, i);
+                CHECK(v >= 0);
+                cumul -= v;
+            }
+            CHECK(*ind.entier("total_servi_cumul" + scenario, i) == cumul);
             CHECK(ind.entier("total_pension_liq" + scenario, i) == liquidation);
         }
-        CHECK(*ind.entier("delta_total_cumul", i) ==
-              *ind.entier("total_cumul_reforme", i) - *ind.entier("total_cumul_ref", i));
+        for (const std::string total : {"total_cumul", "total_servi_cumul"}) {
+            CHECK(*ind.entier("delta_" + total, i) ==
+                  *ind.entier(total + "_reforme", i) - *ind.entier(total + "_ref", i));
+        }
         auto& generation = par_generation[{*ind.entier("replication", i), *ind.entier("generation", i)}];
         ++generation["persons"];
         for (const std::string scenario : {"_ref", "_reforme"}) {
@@ -341,7 +388,9 @@ TEST_CASE("compare : la somme des régimes égale le total dans tous les tableau
                     par_personne[p + type + scenario] += ind.entier(p + type + scenario, i).value_or(0);
                 }
             }
-            for (const char* nom : {"aspa_cumul", "total_cumul", "total_pension_liq", "rafp_capital_cumul"}) {
+            for (const char* nom : {"aspa_cumul", "total_cumul", "total_pension_liq", "rafp_capital_cumul",
+                                    "reduction_base_cumul", "reduction_complementaire_cumul", "suspension_cumul",
+                                    "total_servi_cumul"}) {
                 par_personne[nom + scenario] += ind.entier(nom + scenario, i).value_or(0);
             }
             generation["total_cumul" + scenario] += *ind.entier("total_cumul" + scenario, i);
@@ -350,6 +399,10 @@ TEST_CASE("compare : la somme des régimes égale le total dans tous les tableau
         }
     }
     CHECK(par_personne["rafp_capital_cumul_ref"] > 0);  // et dans aucun total
+    for (const char* retenue : {"reduction_base_cumul_ref", "reduction_complementaire_cumul_ref"}) {
+        INFO(retenue);
+        CHECK(par_personne[retenue] > 0);
+    }
     std::map<std::string, std::int64_t> par_cellule;
     for (std::size_t i = 0; i < cellules.lignes(); ++i) {
         for (const std::string scenario : {"_ref", "_reforme"}) {
@@ -361,6 +414,10 @@ TEST_CASE("compare : la somme des régimes égale le total dans tous les tableau
                 liquidation += *cellules.entier("sum_" + p + "pension_liq" + scenario, i);
             }
             CHECK(*cellules.entier("sum_total_cumul" + scenario, i) == cumul);
+            for (const std::string retenue : {"reduction_base", "reduction_complementaire", "suspension"}) {
+                cumul -= *cellules.entier("sum_" + retenue + "_cumul" + scenario, i);
+            }
+            CHECK(*cellules.entier("sum_total_servi_cumul" + scenario, i) == cumul);
             CHECK(*cellules.entier("sum_total_pension_liq" + scenario, i) == liquidation);
         }
         for (const auto& [nom, somme] : par_personne) {
@@ -391,6 +448,10 @@ TEST_CASE("compare : la somme des régimes égale le total dans tous les tableau
                 }
             }
             CHECK(std::abs(m.at("total_cumul")[s] - somme) <= 1e-9 * std::max(1.0, ampleur));
+            for (const char* retenue : {"reduction_base_cumul", "reduction_complementaire_cumul", "suspension_cumul"}) {
+                somme -= m.at(retenue)[s];
+            }
+            CHECK(std::abs(m.at("total_servi_cumul")[s] - somme) <= 1e-9 * std::max(1.0, ampleur));
         }
         const auto rep = [&](std::int64_t k) { return par_generation.find({k, cle.first}); };
         if (!cle.second.empty() || rep(0) == par_generation.end() || rep(1) == par_generation.end()) {
@@ -484,7 +545,7 @@ TEST_CASE("compare : scénario « minimum contributif relevé » livré, départ
     CHECK(integer(r.manifest, "paired[0].diagnostics.legislation_only") > 0);
 }
 
-TEST_CASE("compare : scénario « traitement de référence » livré, départs inchangés", "[fast][app][paired][omp][fp]") {
+TEST_CASE("compare : scénario « traitement de référence » livré, départs inchangés", "[fast][long][app][paired][omp][fp]") {
     // Les deux backends donnent les mêmes diagnostics. Aucune personne visée par la réforme
     // n'est absente du champ : hors concernés et liés, tous les écarts sont nuls.
     const TempDir dir;
@@ -530,6 +591,72 @@ TEST_CASE("compare : scénario « traitement de référence » livré, départs 
     }
 }
 
+TEST_CASE("compare : scénario « anciennes règles du cumul » livré, dans les deux sens",
+          "[fast][long][app][paired][omp][cumul]") {
+    // La réforme et son inverse visent les mêmes personnes, pour des écarts opposés. Le gain net
+    // déduit les retenues du cumul, que le total dû ne compte pas.
+    const TempDir dir;
+    const fs::path scenarios = fs::path{MICROSIM_TESTS_DIR}.parent_path() / "scenarios";
+    const auto comparer = [&](const std::string& reference, const std::string& reforme) {
+        std::ostringstream o;
+        std::ostringstream e;
+        const app::RunResult r = app::compare(
+            app::CompareRequest{scenarios / reference, scenarios / reforme,
+                                {"run.households=80", "run.last_year=2035", "legislation.backend=\"native\"",
+                                 "checks.audit=\"yearly\"", "output.panel=[\"reductions_cumul\"]",
+                                 "engine.cumul_emploi.reprise_annual_rates=[0.8, 0.8, 0.8, 0.8]"},
+                                dir.path() / reforme, 4},
+            o, e);
+        INFO(e.str());
+        REQUIRE(r.code == app::ExitCode::Ok);
+        CHECK(integer(r.manifest, "paired[0].diagnostics.other") == 0);
+        CHECK(integer(r.manifest, "paired[0].diagnostics.at_reference_departure") == 0);
+        CHECK(integer(r.manifest, "paired[0].diagnostics.legislation_only") > 0);
+        return std::pair{Lue{r.run_dir / "paired/individuals.parquet"},
+                         Lue{r.run_dir / "panel/reductions_cumul/rep-0000.parquet"}};
+    };
+    const auto [aller, lignes] = comparer("reference.toml", "cumul_anciennes_regles.toml");
+    const Lue retour = comparer("cumul_anciennes_regles.toml", "reference.toml").first;
+    // Personnes à qui le panel de la référence donne une retenue de chaque sorte.
+    const std::array<std::pair<std::string, std::string>, 3> sortes{
+        std::pair{"reduction_base", "reduction_base_cumul_ref"},
+        std::pair{"reduction_complementaire", "reduction_complementaire_cumul_ref"},
+        std::pair{"suspension_base", "suspension_cumul_ref"}};
+    std::array<std::set<std::int64_t>, 3> attendues;
+    for (std::size_t i = 0; i < lignes.lignes(); ++i) {
+        for (std::size_t k = 0; k < sortes.size(); ++k) {
+            if (lignes.texte("scenario", i) == "reference" && *lignes.entier(sortes[k].first, i) > 0) {
+                attendues[k].insert(*lignes.entier("person_id", i));
+            }
+        }
+    }
+    CHECK(attendues[0] != attendues[1]);
+    REQUIRE(aller.lignes() == retour.lignes());
+    std::size_t vises = 0;
+    std::size_t retenues = 0;  // gain net différent de l'écart des montants dus
+    for (std::size_t i = 0; i < aller.lignes(); ++i) {
+        INFO("personne " << *aller.entier("person_id", i));
+        const std::int64_t concerned = *aller.entier("concerned", i);
+        const std::int64_t net = *aller.entier("delta_total_servi_cumul", i);
+        const std::int64_t du = *aller.entier("delta_total_cumul", i);
+        CHECK(*retour.entier("concerned", i) == concerned);
+        CHECK(*retour.entier("linked", i) == *aller.entier("linked", i));
+        CHECK(*retour.entier("delta_total_servi_cumul", i) == -net);
+        CHECK((concerned == 1 || net == du));
+        CHECK((concerned == 1 || *aller.entier("linked", i) == 1 || net == 0));
+        CHECK(aller.entier("delta_departure_months", i).value_or(0) == 0);
+        CHECK(*aller.entier("delta_jours_emploi", i) == 0);
+        for (std::size_t k = 0; k < sortes.size(); ++k) {
+            INFO(sortes[k].second);
+            CHECK((*aller.entier(sortes[k].second, i) > 0) == attendues[k].contains(*aller.entier("person_id", i)));
+        }
+        vises += concerned == 1 ? 1U : 0U;
+        retenues += net != du ? 1U : 0U;
+    }
+    CHECK(vises > 10);
+    CHECK(retenues > 5);
+}
+
 TEST_CASE("compare : codes de retour", "[fast][app]") {
     const TempDir dir;
     const auto ref = dir.write("ref.toml", small_reference());
@@ -551,6 +678,10 @@ TEST_CASE("compare : codes de retour", "[fast][app]") {
         CHECK(app::forbidden_differences("legislation.reforme_aspa.x = 1\n", "legislation.reforme_agirc_arrco.y = 1\n")
                   .empty());
         CHECK(app::forbidden_differences("", "legislation.reforme_fp.annees_traitement_reference = 25\n").empty());
+        CHECK(app::forbidden_differences("", "legislation.reforme_cumul.date_application = 2200-01-01\n").empty());
+        CHECK(app::forbidden_differences("engine.cumul_emploi.p_temps_partiel = 0.5\n",
+                                         "legislation.cumul_emploi_retraite = \"x.csv\"\n") ==
+              std::vector<std::string>{"engine.cumul_emploi.p_temps_partiel", "legislation.cumul_emploi_retraite"});
     }
     SECTION("même nom") {
         const auto reform = dir.write("aod.toml", small_reform());

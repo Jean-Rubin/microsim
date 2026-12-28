@@ -80,6 +80,23 @@ enum class VersantFp : std::uint8_t {
     TerritorialHospitalier = 2,  // CNRACL
 };
 
+/// Début d'activité d'un assuré (D. 351-1-3 CSS, D. 16-3 CPCMR), le plus précoce de ceux qu'il
+/// remplit : cinq trimestres d'assurance à la fin de l'année du 16e, 18e, 20e ou 21e
+/// anniversaire, quatre pour une naissance d'octobre à décembre. Qui remplit une condition
+/// remplit aussi les suivantes. Valeur : l'âge, en années.
+enum class DebutAvant : std::uint8_t {
+    Ans16 = 16,
+    Ans18 = 18,
+    Ans20 = 20,
+    Ans21 = 21,
+};
+
+/// Voie d'un départ avant l'âge légal qui dépend de la carrière. L'âge anticipé de la catégorie
+/// active, acquis une fois pour toutes, n'en est pas une.
+enum class DepartAnticipe : std::uint8_t {
+    CarriereLongue = 1,  // L. 351-1-1 CSS, L. 25 bis CPCMR
+};
+
 /// Régimes de retraite. Un filtre est un `switch` exhaustif, ou un test positif sur le
 /// régime voulu ; jamais « pas le régime général, donc l'Agirc-Arrco ».
 enum class Regime : std::uint8_t {
@@ -110,7 +127,49 @@ inline constexpr std::array kRegimes{Regime::Rg, Regime::AgircArrco, Regime::Sre
 enum class PensionKind : std::uint8_t {
     DroitPropre = 1,
     Reversion = 2,  // pension du conjoint ou de l'ex-conjoint d'un assuré décédé (L. 353-1 CSS)
+    // Fraction d'une pension liquidée à titre provisoire (retraite progressive, L. 161-22-1-5 CSS).
+    // Ce n'est pas la première pension : la pension complète, DroitPropre, la remplace.
+    Progressive = 3,
+    NouvellePension = 4,    // droit propre acquis en cumul intégral (L. 161-22-1-1 CSS)
+    ReversionNouvelle = 5,  // réversion d'une NouvellePension, à côté de celle de la première pension
 };
+
+/// Pension de droit dérivé, servie à l'ayant droit d'un défunt.
+[[nodiscard]] constexpr bool is_reversion(PensionKind k) noexcept {
+    switch (k) {
+        case PensionKind::Reversion:
+        case PensionKind::ReversionNouvelle: return true;
+        case PensionKind::DroitPropre:
+        case PensionKind::Progressive:
+        case PensionKind::NouvellePension: return false;
+    }
+    std::unreachable();
+}
+
+/// Droits acquis en cumul intégral, après une première pension, et leur réversion.
+[[nodiscard]] constexpr bool is_nouvelle(PensionKind k) noexcept {
+    switch (k) {
+        case PensionKind::NouvellePension:
+        case PensionKind::ReversionNouvelle: return true;
+        case PensionKind::DroitPropre:
+        case PensionKind::Reversion:
+        case PensionKind::Progressive: return false;
+    }
+    std::unreachable();
+}
+
+/// Pension servie en droit propre à titre définitif, ou sa réversion : tout sauf une retraite
+/// progressive.
+[[nodiscard]] constexpr bool is_definitive(PensionKind k) noexcept {
+    switch (k) {
+        case PensionKind::DroitPropre:
+        case PensionKind::Reversion:
+        case PensionKind::NouvellePension:
+        case PensionKind::ReversionNouvelle: return true;
+        case PensionKind::Progressive: return false;
+    }
+    std::unreachable();
+}
 
 /// État d'un droit à réversion (table DroitsReversion). « Définitif » : la réversion
 /// n'est plus révisable selon les ressources (R. 353-1-1 CSS).
@@ -123,6 +182,13 @@ enum class EtatDroitReversion : std::uint8_t {
     // Fonction publique et RAFP (J4, tâche 9) : ni âge ni ressources, donc jamais révisable. Un
     // droit ouvert est DefinitiveEntiere ; il est Suspendue pendant une nouvelle vie en couple.
     Suspendue = 6,
+};
+
+/// Règles du cumul d'un emploi et d'une retraite, selon l'effet de la première pension de base
+/// (L. 161-22 CSS, avant et à compter du 1er janvier 2027 ; J4 bis, tâche 6).
+enum class RegleCumul : std::uint8_t {
+    Anciennes = 1,
+    Nouvelles = 2,
 };
 
 /// Vivier d'une personne en recherche d'un partenaire (engine/matching.hpp).
@@ -156,6 +222,10 @@ enum class LegislationCall : std::uint8_t {
     ServiceRafp = 15,
     ReversionFp = 16,    // réversion publique : condition de mariage, droits du défunt, part (J4, tâche 9)
     ReversionRafp = 17,
+    DebutActivite = 18,  // début d'activité, pour les carrières longues (J4 bis, tâche 2)
+    Cumul = 19,          // réduction des pensions d'un retraité qui travaille (J4 bis, tâche 6)
+    NouvellePension = 20,  // droits acquis en cumul intégral, et leur liquidation (J4 bis, tâche 7)
+    Progressive = 21,      // part versée d'une retraite progressive (J4 bis, tâche 8)
 };
 
 /// Issue de l'alignement d'une cellule (engine/alignment.hpp).

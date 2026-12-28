@@ -31,6 +31,7 @@
 
 #include <array>
 #include <cstddef>
+#include <optional>
 #include <span>
 
 namespace microsim {
@@ -53,6 +54,11 @@ struct BilanAnnuel {
     std::array<Cents, kEmploiCount> salaire{};
     /// Jours passés dans chaque état (indice state_index).
     std::array<Jours, kEpisodeStateCount> jours{};
+    // Emploi public (sédentaire et actif) ramené au temps complet (J4 bis, tâche 9) : ce qu'il
+    // aurait rapporté, et ses jours pondérés par la quotité. À temps plein, la somme des salaires
+    // publics, et cent fois les jours.
+    Cents salaire_public_temps_plein{};
+    CentiJours jours_publics_ponderes{};
 
     [[nodiscard]] Cents salaire_de(Emploi e) const noexcept { return salaire[static_cast<std::size_t>(e)]; }
     [[nodiscard]] Jours jours_en(EpisodeState s) const noexcept { return jours[state_index(s)]; }
@@ -67,8 +73,19 @@ struct EpisodeColumns {
     ColumnView<const Date, EpisodeId> start;
     ColumnView<const std::optional<Date>, EpisodeId> end;
     ColumnView<const EpisodeState, EpisodeId> state;
-    ColumnView<const Cents, EpisodeId> wage;
+    ColumnView<const Cents, EpisodeId> wage;  ///< à la quotité
+    ColumnView<const Quotite, EpisodeId> quotite;
 };
+
+/// Salaire d'un emploi à temps complet, d'après celui d'un emploi à la quotité `q` : au centime
+/// le plus proche. À temps plein, le salaire lui-même. `salaire` ≥ 0, q > 0.
+[[nodiscard]] constexpr Cents salaire_au_temps_complet(Cents salaire, Quotite q) noexcept {
+    return Cents{(2 * salaire.value() * kTempsPlein.value() + q.value()) / (2 * q.value())};
+}
+/// L'inverse : salaire à la quotité `q` d'un emploi payé `salaire` à temps complet.
+[[nodiscard]] constexpr Cents salaire_a_la_quotite(Cents salaire, Quotite q) noexcept {
+    return Cents{(salaire.value() * q.value() + kTempsPlein.value() / 2) / kTempsPlein.value()};
+}
 
 /// Bilan des épisodes `eps` (ceux d'une personne, dans n'importe quel ordre) sur
 /// la fenêtre `f`. Sans allocation.
@@ -96,6 +113,13 @@ struct ChomageIndemnise {
 /// commence à `debut` peut lire ; la recherche part de la fin.
 [[nodiscard]] std::span<const EpisodeId> episodes_depuis(const EpisodeColumns& cols, std::span<const EpisodeId> eps,
                                                          Date debut) noexcept;
+
+/// Emploi de la retraite progressive d'une personne, s'il y en a eu une : le premier emploi à
+/// temps partiel commencé avant le départ (absent : pas encore partie). Le modèle ne connaît pas
+/// d'autre temps partiel avant le départ (ProgressiveInconsistent). `eps` : tous ses épisodes,
+/// dans l'ordre chronologique. Sans allocation.
+[[nodiscard]] std::optional<EpisodeId> emploi_progressif(const EpisodeColumns& cols, std::span<const EpisodeId> eps,
+                                                         std::optional<Date> depart) noexcept;
 
 /// Salaire d'un morceau [debut, fin) d'un emploi de salaire annuel `wage`, inclus
 /// dans une seule année civile. Exposé pour les tests.

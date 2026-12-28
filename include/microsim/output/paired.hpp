@@ -32,8 +32,11 @@
 //     extinction par un remariage ;
 //   - ASPA cumulée : montant fixé au 1er janvier, dû pour chaque mois de l'année jusqu'au
 //     décès ;
-//   - total : somme des cumuls des cinq régimes et de l'ASPA. Son écart est le gain net de la
-//     réforme ;
+//   - total : somme des cumuls des cinq régimes et de l'ASPA. Comme eux, un montant DÛ ;
+//   - retenues du cumul d'un emploi et d'une retraite : réductions des pensions de base, puis des
+//     complémentaires, et suspensions (reductions_cumul), converties et arrondies de même, une fois
+//     par année. Dans aucun des cumuls ci-dessus ;
+//   - total servi = total − retenues. Son écart est le gain net de la réforme ;
 //   - capitaux de la RAFP (droit propre et réversion) : à part, dans aucun total. Un versement
 //     unique n'est pas une pension ;
 //   - jours d'emploi : jours en emploi salarié (privé ou public) du bilan, sur
@@ -81,7 +84,8 @@ struct CareerWindow {
 [[nodiscard]] std::vector<std::optional<Decile>> career_deciles(const Population& pop, Year t0, Year last_year,
                                                                 CareerWindow window = {});
 
-/// Montants servis sur l'horizon, en euros constants.
+/// Montants de l'horizon, en euros constants. Les pensions sont celles qui sont dues ; ce que le
+/// cumul d'un emploi et d'une retraite en retient est à part.
 struct Servi {
     Cents pension{0};           ///< régime général, droit propre
     Cents reversion{0};         ///< régime général
@@ -95,18 +99,28 @@ struct Servi {
     Cents rafp_reversion{0};    ///< rentes de la RAFP
     Cents aspa{0};
     Cents rafp_capital{0};      ///< capitaux de la RAFP, droit propre et réversion : hors du total
+    // Retenues du cumul : hors du total, déduites de total_servi.
+    Cents reduction_base{0};
+    Cents reduction_complementaire{0};
+    Cents suspension{0};        ///< pensions de base
 
-    /// Toutes les pensions, et l'ASPA.
+    /// Toutes les pensions dues, et l'ASPA.
     [[nodiscard]] constexpr Cents total() const noexcept {
         return pension + reversion + aa_pension + aa_reversion + sre_pension + sre_reversion + cnracl_pension +
                cnracl_reversion + rafp_pension + rafp_reversion + aspa;
     }
+    /// Ce qui est versé : le total, moins les retenues du cumul.
+    [[nodiscard]] constexpr Cents total_servi() const noexcept {
+        return total() - reduction_base - reduction_complementaire - suspension;
+    }
     friend bool operator==(const Servi&, const Servi&) = default;
 };
 
-/// Champ de Servi où va une pension : un par régime et par type.
+/// Champ de Servi où va une pension : un par régime, droit propre ou réversion. Une nouvelle
+/// pension (cumul intégral) s'ajoute à la première, une retraite progressive à la pension complète
+/// qui la suit.
 [[nodiscard]] constexpr Cents Servi::* cumul_de(Regime regime, PensionKind kind) noexcept {
-    const bool propre = kind == PensionKind::DroitPropre;
+    const bool propre = !is_reversion(kind);
     switch (regime) {
         case Regime::Rg: return propre ? &Servi::pension : &Servi::reversion;
         case Regime::AgircArrco: return propre ? &Servi::aa_pension : &Servi::aa_reversion;
@@ -117,7 +131,7 @@ struct Servi {
     return nullptr;
 }
 
-/// Pensions et allocations servies depuis T0, cumulées par personne, en euros constants.
+/// Pensions, allocations et retenues du cumul depuis T0, par personne, en euros constants.
 /// Appeler before_year(pop) avant de simuler l'année y, after_year(pop, y) après.
 class PensionCumul {
 public:
@@ -153,6 +167,9 @@ template <class S, class Modules>
     const Year last = options.last_year;
     for (Year y = pop.first_unsimulated_year(); y <= last; y += std::chrono::years{1}) {
         cumul.before_year(pop);
+        if (yearly != nullptr) {
+            yearly->before_year(pop);
+        }
         options.last_year = y;
         if (auto r = simulate(pop, scheduler, options); !r) {
             return r;
@@ -167,10 +184,10 @@ template <class S, class Modules>
 
 /// Où commence la divergence d'une personne entre les deux scénarios.
 enum class DivergenceKind : std::uint8_t {
-    None,                  ///< trajectoires identiques (épisodes, droits, pensions, ASPA, décès)
+    None,                  ///< trajectoires identiques (épisodes, droits, pensions, ASPA, réductions, décès)
     AtReferenceDeparture,  ///< première différence le jour où la référence part en retraite
-    LegislationOnly,       ///< épisodes identiques ; droits, pensions, réversions ou ASPA différents
-    Other,                 ///< ailleurs : la référence n'est pas dans un état absorbant
+    LegislationOnly,       ///< épisodes identiques ; droits, pensions, réversions, ASPA ou réductions différents
+    Other,                 ///< ailleurs, avant ou après ce jour
 };
 inline constexpr std::size_t kDivergenceKindCount = 4;
 
@@ -229,6 +246,22 @@ struct PairedPerson {
     [[nodiscard]] bool linked() const noexcept { return link != Link::None; }
 };
 
+/// Champ d'une réforme du cumul d'un emploi et d'une retraite, d'après la première entrée en
+/// jouissance d'une pension de base, retraite progressive comprise.
+struct CumulScope {
+    Date jouissance_from;    ///< première entrée en jouissance d'une pension de base
+    Date regles_until;       ///< avant cette date (exclue), les deux scénarios n'ont pas les mêmes règles
+    bool autres_leviers = false;  ///< seuil ou parts : à compter de regles_until aussi
+
+    [[nodiscard]] constexpr bool change_de_regles(Date jouissance) const noexcept {
+        return jouissance >= jouissance_from && jouissance < regles_until;
+    }
+    [[nodiscard]] constexpr bool vise(Date jouissance) const noexcept {
+        return jouissance >= jouissance_from && (autres_leviers || jouissance < regles_until);
+    }
+    friend bool operator==(const CumulScope&, const CumulScope&) = default;
+};
+
 /// Qui la réforme vise. Tout se lit dans la référence et ne dépend pas de la réforme.
 ///
 /// **Concerné**, à un titre au moins :
@@ -238,10 +271,14 @@ struct PairedPerson {
 ///   - titulaire d'un droit à réversion qui n'est pas ouvert avant `reversion_from` : ouvert
 ///     à compter de cette date, ou jamais, si la personne y vit encore ;
 ///   - titulaire d'une pension propre de la fonction publique (SRE, CNRACL) prenant effet à
-///     compter de `publique_from`. Aucune date de départ ne lisant un montant, la référence dit
+///     compter de `publique_from`, ou de sa fraction en retraite progressive. Aucune date de départ ne lisant un montant, la référence dit
 ///     exactement qui en a une. Son minimum contributif, qui lit la pension publique dans son
 ///     plafond, est celui de la même personne : il ne lie personne d'autre ;
-///   - en âge d'être examiné pour l'ASPA à un 1er janvier, à compter de `aspa_from`.
+///   - en âge d'être examiné pour l'ASPA à un 1er janvier, à compter de `aspa_from` ;
+///   - retraité qui travaille après son départ, une pension de base ayant pris effet (une ligne de
+///     reductions_cumul au moins), si sa première entrée en jouissance d'une pension de base,
+///     retraite progressive comprise, est dans le champ de `cumul`. Départs et emplois ne lisent
+///     pas ces règles : la référence dit exactement qui en change.
 /// « Vit encore » : le jour du décès compris, comme legislation::vivant_le.
 ///
 /// **Lié par la réversion** : la réversion du régime général (legislation/reversion_rg.cpp)
@@ -258,6 +295,11 @@ struct PairedPerson {
 /// des services, et une réversion due à compter de cette date (L. 38 CPCMR).
 /// L'assuré ne lie pas par `pension_from` : la réversion se calcule sur sa pension avant minimum
 /// contributif.
+/// Une personne qui change de règles de cumul (CumulScope::change_de_regles) lie de même, comme
+/// défunt et comme partenaire : la date du cumul intégral déplace les droits de sa seconde pension,
+/// qui est une ressource et ouvre une réversion ; une pension publique suspendue n'est plus une
+/// ressource. Une réduction, elle, n'entre dans aucune ressource (EAD-060) : le seuil et les parts
+/// ne lient personne.
 ///
 /// **Lié par l'ASPA** : l'allocation (legislation/module_aspa.hpp) lit toutes les pensions du
 /// partenaire, réversions comprises. Est liée une personne qui, un 1er janvier à compter de
@@ -275,7 +317,17 @@ struct ReformScope {
     std::optional<Date> reversion_from;
     std::optional<Date> aspa_from;
     std::optional<Date> publique_from;
+    std::optional<CumulScope> cumul;
     std::optional<Date> effect_from;  ///< rien ne change avant cette date ; absente : inconnue
+};
+
+/// Règles de cumul des deux scénarios. Leur ordre est indifférent : une réforme qui rétablit les
+/// anciennes règles et celle qui applique les nouvelles visent les mêmes personnes.
+struct ReglesDeCumul {
+    legislation::ReformeCumul reference{};
+    legislation::ReformeCumul reforme{};
+    /// ParametresCumul::nouvelles_regles_debut, date des scénarios sans `date_application`.
+    Date en_vigueur = std::chrono::sys_days{std::chrono::year{2027} / 1 / 1};
 };
 
 /// Champ d'une réforme. `born_from` est la condition de génération du décalage de l'âge
@@ -285,7 +337,8 @@ struct ReformScope {
 [[nodiscard]] ReformScope reform_scope(const legislation::ReformeRg& reform,
                                        const legislation::ReformeAgircArrco& agirc_arrco = {},
                                        const legislation::ReformeAspa& aspa = {},
-                                       const legislation::ReformeFp& publique = {});
+                                       const legislation::ReformeFp& publique = {},
+                                       const ReglesDeCumul& cumul = {});
 
 struct PairingSpec {
     Year t0;
@@ -349,11 +402,15 @@ enum class Indicator : std::uint8_t {
     RafpPensionCumul,    ///< rentes de la RAFP, droit propre
     RafpReversionCumul,
     AspaCumul,
-    TotalCumul,          ///< somme des cumuls des cinq régimes et de l'ASPA : son écart est le gain net
+    TotalCumul,          ///< somme des cumuls des cinq régimes et de l'ASPA, montants dus
     RafpCapitalCumul,    ///< à part, hors du total
     TotalPensionLiq,     ///< pensions propres de tous régimes à leur effet, parmi ceux qui en ont une
+    ReductionBaseCumul,  ///< retenues du cumul d'un emploi et d'une retraite, hors du total
+    ReductionComplementaireCumul,
+    SuspensionCumul,
+    TotalServiCumul,     ///< total moins ces retenues : son écart est le gain net
 };
-inline constexpr std::size_t kIndicatorCount = 17;
+inline constexpr std::size_t kIndicatorCount = 21;
 
 [[nodiscard]] std::string_view indicator_name(Indicator i) noexcept;
 

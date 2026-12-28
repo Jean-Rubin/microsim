@@ -17,10 +17,16 @@
 // Les règles (âge, taux, partage, extinction) sont dans
 // legislation/agirc_arrco/aa_reversion.catala_fr ; écarts au droit : EAD-034.
 //
-// La réversion du régime général ne lit rien d'ici (R. 353-1, 2° CSS), et réciproquement.
+// Points acquis en cumul intégral par le défunt (J4 bis, tâche 7) : une seconde réversion, aux
+// mêmes dates et aux mêmes parts, sur ces seuls points, qu'ils aient déjà donné une nouvelle
+// pension ou non (ANI, articles 91 et 109 ; docs/sources-J4bis.md, § 6 h et i).
+//
+// Rien ici ne lit la réversion du régime général. Celle-ci se calcule après : ces pensions comptent
+// dans le plafond de sa majoration de 11,1 % (R. 353-12 CSS), pas dans ses ressources (R. 353-1, 2°).
 
 #include "microsim/legislation/agirc_arrco.hpp"
 #include "microsim/legislation/droits_propres.hpp"
+#include "microsim/legislation/nouvelle_pension.hpp"
 #include "microsim/legislation/reversion_rg.hpp"
 #include "microsim/table/group_index.hpp"
 #include "microsim/types.hpp"
@@ -81,15 +87,24 @@ private:
     std::vector<Pension> pensions_;
 };
 
+/// Points acquis en cumul intégral. La vue et l'index doivent survivre à la valeur.
+struct PointsDeCumul {
+    DroitsCumulColumns cumul;
+    const GroupIndex<PersonId, DroitsCumulId>& cumul_de;
+};
+
 struct ReversionAgircArrco {
     DatesReversionAgircArrco dates;
+    PensionKind nature;               ///< Reversion, ou ReversionNouvelle
     PensionAgircArrco pension;        ///< points reversés, coefficient de 1, majoration reversée
     MontantsAgircArrco a_l_effet;     ///< à la valeur du point de l'année d'effet
     std::optional<Date> extinction;   ///< absente aussi si le bénéficiaire meurt avant elle
 };
 
 struct ResultatReversionsAgircArrco {
-    std::vector<ReversionAgircArrco> reversions;  ///< dans l'ordre des dates ; sans celles de zéro point
+    /// Réversions des premières pensions, puis des nouvelles, chacune dans l'ordre des dates ; sans
+    /// celles de zéro point.
+    std::vector<ReversionAgircArrco> reversions;
     std::vector<LegislationFailure> echecs;       ///< non vide : `reversions` est vide
 };
 
@@ -97,6 +112,7 @@ struct ResultatReversionsAgircArrco {
 /// défunts ; `propres`, la pension de ceux qui en avaient une.
 [[nodiscard]] ResultatReversionsAgircArrco liquider_reversions_agirc_arrco(
     const ContexteRg& ctx, const FaitsMariages& faits, const FaitsDroitsPropres& droits,
-    const PensionsPropresAgircArrco& propres, std::span<const DatesReversionAgircArrco> dates);
+    const PensionsPropresAgircArrco& propres, const PointsDeCumul& nouveaux,
+    std::span<const DatesReversionAgircArrco> dates);
 
 }  // namespace microsim::legislation

@@ -179,6 +179,24 @@ constexpr void describe(V& v, HouseholdParams& p) {
     v.field("p_raised_by_ex", p.p_raised_by_ex, "probabilité qu'un enfant mineur soit élevé aussi par l'ex-parent");
 }
 template <class V>
+constexpr void describe(V& v, QuotiteRange& r) {
+    v.field("min", r.min, "centièmes d'un temps complet");
+    v.field("max", r.max, "centièmes d'un temps complet");
+}
+template <class V>
+constexpr void describe(V& v, CumulEmploiParams& p) {
+    v.field("age_cuts", p.age_cuts, "coupures d'âge des deux risques");
+    v.field("reprise_annual_rates", p.reprise_annual_rates,
+            "risque annuel qu'un retraité reprenne un emploi privé, par tranche d'âge");
+    v.field("anciennete_cuts", p.anciennete_cuts, "coupures d'ancienneté du départ, années");
+    v.field("anciennete_multiplier", p.anciennete_multiplier,
+            "multiplicateur du risque de reprise, par tranche d'ancienneté du départ");
+    v.field("diploma_multiplier", p.diploma_multiplier, "multiplicateur du risque de reprise, par diplôme");
+    v.field("arret_annual_rates", p.arret_annual_rates, "risque annuel de quitter cet emploi, par tranche d'âge");
+    v.field("p_temps_partiel", p.p_temps_partiel, "probabilité que cet emploi soit à temps partiel");
+    v.field("quotite_partielle", p.quotite_partielle, "quotité d'un temps partiel, uniforme sur [min, max]");
+}
+template <class V>
 constexpr void describe(V& v, HasardCaleParams& p) {
     v.field("age_certain", p.age_certain, "âge auquel le départ est certain");
     v.field("decote_cuts", p.decote_cuts, "bornes des classes de trimestres de décote (incluses)");
@@ -189,10 +207,16 @@ constexpr void describe(V& v, HasardCaleParams& p) {
     v.field("age_multiplier", p.age_multiplier, "multiplicateur du risque, par classe d'âge");
 }
 template <class V>
+constexpr void describe(V& v, RetraiteProgressiveParams& p) {
+    v.field("propension", p.propension, "probabilité d'être disposé à une retraite progressive, par sexe (Male, Female)");
+    v.field("quotite", p.quotite, "quotité du temps partiel, uniforme sur [min, max]");
+}
+template <class V>
 constexpr void describe(V& v, DepartureParams& p) {
     v.field("module", p.module, "module de départ : taux_plein ou hasard_cale");
     v.field("age_examen", p.age_examen, "âge à partir duquel on cherche une date de départ (filtre de coût)");
     v.field("hasard", p.hasard, "module hasard_cale : risque mensuel de départ");
+    v.field("progressive", p.progressive, "retraite progressive : propension et quotité, communes aux deux modules");
 }
 template <class V>
 constexpr void describe(V& v, ThetaBounds& p) {
@@ -208,6 +232,7 @@ constexpr void describe(V& v, EngineParams& p) {
     v.field("unions", p.unions, "vie des unions : séparation et mariage");
     v.field("matching", p.matching, "formation des unions : entrée en recherche et score des paires");
     v.field("households", p.households, "ménages : départ des enfants, garde après une séparation");
+    v.field("cumul_emploi", p.cumul_emploi, "emploi des retraités : reprise, arrêt, quotité");
     v.omit(p.alignment, "section [alignment]");
     v.omit(p.departure, "section [departure]");
 }
@@ -314,6 +339,21 @@ constexpr void describe(V& v, ReformeFp& p) {
             "(1 à 100)");
 }
 
+template <class V>
+constexpr void describe(V& v, ReformeCumul& p) {
+    v.field("date_application", p.date_application,
+            "nouvelles règles : assurés dont la première pension de base prend effet à compter de cette date, un 1er "
+            "janvier, au plus tôt celui de 2027 (en vigueur : 2027-01-01 ; une date lointaine les écarte)");
+    v.field("coefficient_seuil", p.coefficient_seuil,
+            "nouvelles règles : multiplie le seuil annuel de revenus, cent-millièmes (inchangé = 100000)");
+    v.field("part_avant_age_legal", p.part_avant_age_legal,
+            "nouvelles règles, avant l'âge légal : part du revenu retenue sur les pensions, cent-millièmes (100 % = "
+            "100000)");
+    v.field("part_apres_age_legal", p.part_apres_age_legal,
+            "nouvelles règles, de l'âge légal au cumul intégral : part retenue du revenu au-delà du seuil, "
+            "cent-millièmes (50 % = 50000)");
+}
+
 }  // namespace microsim::legislation
 
 namespace microsim::scenario {
@@ -332,12 +372,21 @@ constexpr void describe(V& v, LegislationSection& s) {
     v.field("baremes", s.baremes, "dossier des barèmes publiés (legislation/baremes), obligatoire");
     v.field("hypotheses_macro", s.hypotheses_macro, "hypothèses macroéconomiques (CSV), obligatoire");
     v.field("fonction_publique", s.fonction_publique, "parts des versants et des primes (CSV), obligatoire");
+    v.field("carriere_longue", s.carriere_longue, "âges de départ pour carrière longue (CSV), obligatoire");
+    v.field("duree_requise_avant_2023", s.duree_requise_avant_2023,
+            "durée requise des pensions prenant effet avant le 1er septembre 2023 (CSV), obligatoire");
+    v.field("cumul_emploi_retraite", s.cumul_emploi_retraite,
+            "seuils et dates du cumul d'un emploi et d'une retraite (CSV), obligatoire");
+    v.field("retraite_progressive", s.retraite_progressive,
+            "conditions de la retraite progressive (CSV), obligatoire");
     v.field("reforme_rg", s.reforme_rg, "variables contexte du régime général ; absente : droit en vigueur");
     v.field("reforme_agirc_arrco", s.reforme_agirc_arrco,
             "variables contexte de l'Agirc-Arrco ; absente : droit en vigueur");
     v.field("reforme_aspa", s.reforme_aspa, "variables contexte de l'ASPA ; absente : droit en vigueur");
     v.field("reforme_fp", s.reforme_fp,
             "variables contexte propres à la pension publique ; absente : droit en vigueur");
+    v.field("reforme_cumul", s.reforme_cumul,
+            "variables contexte du cumul d'un emploi et d'une retraite ; absente : droit en vigueur");
 }
 template <class V>
 constexpr void describe(V& v, AlignmentSection& s) {

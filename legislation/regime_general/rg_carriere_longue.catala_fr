@@ -1,0 +1,358 @@
+# Départ anticipé pour carrière longue
+
+> Module Rg_carriere_longue
+
+L'assuré qui a commencé à travailler tôt, et qui a cotisé pendant toute la durée requise,
+part avant l'âge légal. Ce module dit avant quel âge son activité a débuté, combien de
+trimestres il a cotisés au sens de cette règle, et à partir de quand il peut partir. Il est
+commun au régime général et à la fonction publique, qui lisent la même durée, tous régimes
+de base réunis : `Rg_liquidation` et `Fp_liquidation` l'appellent.
+
+« CSS » désigne le code de la sécurité sociale ; « CPCMR », le code des pensions civiles et
+militaires de retraite. Textes et lectures retenues : `docs/sources-J4bis.md`, § 2 et 6.
+
+Article L. 351-1-1 CSS (LEGIARTI000053280379, pensions prenant effet à compter du
+1er septembre 2026), premier alinéa :
+
+    L'âge prévu au premier alinéa de l'article L. 351-1 est abaissé, pour les assurés qui
+    ont commencé leur activité avant un des quatre âges, dont le plus élevé ne peut excéder
+    vingt et un ans, dans des conditions déterminées par décret et qui justifient d'une
+    durée totale d'assurance et de périodes reconnues équivalentes dans le régime général
+    et, le cas échéant, dans un ou plusieurs autres régimes obligatoires, au moins égale à
+    une limite définie par décret […], tout ou partie de cette durée totale ayant donné
+    lieu à cotisations à la charge de l'assuré.
+
+L'article L. 25 bis CPCMR (LEGIARTI000053280372) écrit la même règle pour les
+fonctionnaires ; elle vaut aussi à la CNRACL. Les rédactions antérieures ont le même
+principe (L. 351-1-1 : LEGIARTI000048697791, LEGIARTI000047453115, LEGIARTI000028498678 ;
+L. 25 bis : LEGIARTI000047453157, LEGIARTI000023032081).
+
+Les âges abaissés sont des **données** : une ligne par rédaction, par début d'activité et
+par génération, dans `params/carriere_longue.csv`. La durée requise de la rédaction de 2014
+aussi (`params/duree_requise_avant_2023.csv`). Le droit qui les applique est ici.
+
+```catala-metadata
+# Trimestres d'une année civile dans tous les régimes de base réunis, avant la limite de
+# quatre.
+déclaration structure AnneeCotisee:
+  donnée annee contenu entier
+  donnée trimestres_cotises contenu entier
+  # Chômage indemnisé : seule période assimilée que connaisse le modèle (EAD-008).
+  donnée trimestres_assimiles contenu entier
+
+# Un âge abaissé, pour la génération de l'assuré, dans une rédaction du décret.
+déclaration structure VoieCarriereLongue:
+  # Début d'activité avant 16, 18, 20 ou 21 ans.
+  donnée debut_avant contenu entier
+  donnée age contenu durée
+  # À ajouter à la durée requise : 8 pour partir avant 60 ans, jusqu'au 31 août 2023.
+  donnée trimestres_en_plus contenu entier
+
+# Ce que la liquidation reçoit pour appliquer cette règle.
+déclaration structure DossierCarriereLongue:
+  # Résultat de `DebutActivite`, fixé une fois pour toutes. Absent : l'assuré ne peut pas
+  # partir pour carrière longue.
+  donnée debut_avant contenu optionnel de entier
+  # Rédaction en vigueur à la date d'effet.
+  donnée voies contenu liste de VoieCarriereLongue
+  # Rédaction en vigueur jusqu'au 31 août 2023, pour la clause de sauvegarde.
+  donnée voies_avant_reforme contenu liste de VoieCarriereLongue
+  # Durée requise de l'article L. 161-17-3 CSS dans sa rédaction de 2014. Absente : celle
+  # de la rédaction de 2023 s'applique à toutes les dates d'effet.
+  donnée duree_requise_avant_2023 contenu optionnel de entier
+  # Trimestres de 2023 validés avant la réforme, compte arrêté au 30 juin 2023. Absente :
+  # aucun n'est compté.
+  donnée annee_2023_avant_reforme contenu optionnel de AnneeCotisee
+
+déclaration champ d'application DebutActivite:
+  entrée date_naissance contenu date
+  entrée carriere contenu liste de AnneeCotisee
+
+  contexte trimestres_minimum contenu entier
+  contexte trimestres_minimum_ne_en_fin_d_annee contenu entier
+  contexte trimestres_max_par_annee contenu entier
+
+  interne trimestres_exiges contenu entier
+
+  # 16, 18, 20 ou 21 : le plus petit âge avant lequel l'activité a débuté.
+  résultat debut_avant contenu optionnel de entier
+
+déclaration champ d'application DureeCotisee:
+  entrée date_effet contenu date
+  entrée carriere contenu liste de AnneeCotisee
+  # Bonifications et majorations de durée au titre des enfants, tous régimes.
+  entrée trimestres_enfants contenu entier
+
+  contexte trimestres_max_par_annee contenu entier
+  contexte chomage_repute_cotise_maximum contenu entier
+  contexte trimestres_enfants_maximum contenu entier
+  contexte trimestres_enfants_effet_a_partir_du contenu date
+
+  interne trimestres_cotises contenu entier
+  interne trimestres_reputes_cotises contenu entier
+  interne trimestres_enfants_retenus contenu entier
+
+  résultat duree contenu entier
+
+déclaration champ d'application DepartAnticipe:
+  entrée date_naissance contenu date
+  entrée date_effet contenu date
+  entrée carriere contenu liste de AnneeCotisee
+  entrée trimestres_enfants contenu entier
+  # Durée requise de la génération à la date d'effet (L. 161-17-3 CSS).
+  entrée duree_requise contenu entier
+  entrée trimestres_max_par_annee contenu entier
+  entrée dossier contenu DossierCarriereLongue
+
+  interne dates_ouvertes contenu liste de date
+  interne duree_cotisee_avant_reforme contenu entier
+  interne clause_de_sauvegarde contenu booléen
+  interne dates_sauvegardees contenu liste de date
+
+  résultat duree_cotisee contenu entier
+  # Date à laquelle l'assuré atteint l'âge abaissé, s'il en remplit les conditions à la date
+  # d'effet ; la plus précoce, s'il en remplit plusieurs.
+  résultat date_ouverture contenu optionnel de date
+```
+
+## Début d'activité
+
+Article D. 351-1-3 CSS (LEGIARTI000053356007, en vigueur depuis le 1er janvier 2026) :
+
+    Pour l'application de la condition de début d'activité mentionnée à l'article
+    D. 351-1-1, sont considérés comme ayant débuté leur activité avant l'âge de seize,
+    dix-huit, vingt, ou vingt-et-un ans les assurés justifiant :
+    1° D'une durée d'assurance d'au moins cinq trimestres à la fin de l'année au cours de
+    laquelle est survenu, respectivement, leur seizième, dix-huitième, vingtième, ou
+    vingt-et-unième anniversaire ;
+    2° S'ils sont nés au cours du quatrième trimestre et ne justifient pas de la durée
+    d'assurance prévue au 1° du présent article, d'une durée d'assurance d'au moins quatre
+    trimestres à la fin de l'année [des mêmes anniversaires].
+
+L'article D. 16-3 CPCMR (LEGIARTI000047634511) dit la même chose. Les rédactions
+antérieures (LEGIARTI000047634559, LEGIARTI000026139940) ont les mêmes seuils, pour seize et
+vingt ans avant le 1er septembre 2023.
+
+La durée d'assurance est celle de tous les régimes, cotisée ou assimilée, dans la limite de
+quatre trimestres par année civile. Les majorations pour enfants, rattachées à aucune année,
+n'y comptent pas. Cinq trimestres à la fin de l'année des seize ans le sont encore à la fin
+de celle des dix-huit : qui a débuté avant un âge a débuté avant tous les suivants, et le
+plus petit suffit à les décrire. Il est connu à la fin de l'année du vingt et unième
+anniversaire et ne change plus.
+
+```catala
+champ d'application DebutActivite:
+  définition trimestres_minimum égal à 5
+  définition trimestres_minimum_ne_en_fin_d_annee égal à 4
+  définition trimestres_max_par_annee égal à 4
+
+  définition trimestres_exiges égal à
+    si (Date.accès_mois de date_naissance) >= 10
+    alors trimestres_minimum_ne_en_fin_d_annee
+    sinon trimestres_minimum
+
+  définition debut_avant égal à
+    Liste.premier_élément de
+      (liste de age parmi [16; 18; 20; 21]
+         tel que
+           (Entier.somme de
+              (transforme chaque a parmi
+                 (liste de a parmi carriere
+                    tel que
+                      a.annee <= (Date.accès_année de date_naissance) + age)
+               en
+                 Entier.min de trimestres_max_par_annee,
+                   (a.trimestres_cotises + a.trimestres_assimiles)))
+           >= trimestres_exiges)
+```
+
+## Durée cotisée
+
+Article D. 351-1-1, I CSS (LEGIARTI000054059621) : la durée cotisée est « la durée
+d'assurance accomplie dans le régime général et, le cas échéant, dans un ou plusieurs autres
+régimes obligatoires ayant donné lieu à cotisations à leur charge ».
+
+Article D. 351-1-2 CSS (LEGIARTI000053356011) ; mêmes règles à l'article D. 16-2 CPCMR
+(LEGIARTI000054589198), et dans les rédactions antérieures (LEGIARTI000047634564,
+LEGIARTI000043506391, LEGIARTI000028751938 ; LEGIARTI000047634514, LEGIARTI000042597111) :
+
+    I. – […] sont réputées avoir donné lieu à cotisations : […]
+    3° Les périodes comptées comme périodes d'assurance en application des b et c du 4°
+    [chômage indemnisé] et du 10° de l'article R. 351-12, dans la limite de quatre
+    trimestres ; […]
+    II. – […] Pour l'application de chacune des limites prévues aux 1°, 2°, 3° et 5° du I,
+    il est tenu compte des trimestres réputés cotisés auprès de l'ensemble des régimes
+    obligatoires […].
+    Le nombre de trimestres ayant donné lieu à cotisations ou réputés tels ne peut excéder
+    quatre pour une même année civile.
+
+Le chômage indemnisé compte donc pour quatre trimestres au plus sur toute la carrière, et ne
+fait qu'en compléter les années incomplètes. Les autres périodes réputées cotisées (service
+national, maladie, maternité, invalidité, parent au foyer) n'existent pas dans le modèle
+(EAD-008).
+
+**Enfants.** Article D. 351-1-2-1 CSS (LEGIARTI000054589209), pour les pensions prenant effet
+**à compter du 1er septembre 2026** : les majorations de durée des articles L. 351-4 et
+L. 351-5, et les bonifications et majorations des articles L. 12, b et L. 12 bis CPCMR, sont
+prises en compte « dans la limite de deux trimestres ». L'article D. 16-2 CPCMR (I, 4° et
+II, 7°) limite à deux les trimestres du régime public et à deux ceux des autres : on retient
+deux trimestres en tout, la lecture la plus stricte (EAD-055).
+
+```catala
+champ d'application DureeCotisee:
+  définition trimestres_max_par_annee égal à 4
+  définition chomage_repute_cotise_maximum égal à 4
+  définition trimestres_enfants_maximum égal à 2
+  définition trimestres_enfants_effet_a_partir_du égal à |2026-09-01|
+
+  définition trimestres_cotises égal à
+    Entier.somme de
+      (transforme chaque a parmi carriere en
+         Entier.min de trimestres_max_par_annee, a.trimestres_cotises)
+
+  définition trimestres_reputes_cotises égal à
+    Entier.min de chomage_repute_cotise_maximum,
+      (Entier.somme de
+         (transforme chaque a parmi carriere en
+            Entier.min de a.trimestres_assimiles,
+              (Entier.positif de
+                 (trimestres_max_par_annee - a.trimestres_cotises))))
+
+  définition trimestres_enfants_retenus égal à
+    si date_effet >= trimestres_enfants_effet_a_partir_du
+    alors Entier.min de trimestres_enfants_maximum, trimestres_enfants
+    sinon 0
+
+  définition duree égal à
+    trimestres_cotises + trimestres_reputes_cotises + trimestres_enfants_retenus
+```
+
+## Âge abaissé
+
+Article D. 351-1-1 CSS (LEGIARTI000054059621, pensions prenant effet à compter du
+1er septembre 2026 ; D. 16-1 CPCMR, LEGIARTI000054059616) :
+
+    I. - Pour les assurés qui justifient d'une durée d'assurance cotisée […] au moins égale
+    à celle prévue au deuxième alinéa de l'article L. 351-1, l'âge […] est abaissé […] :
+    1° A cinquante-huit ans pour les assurés qui ont débuté leur activité avant l'âge de
+    seize ans ;
+    2° A soixante ans pour les assurés qui ont débuté leur activité avant l'âge de dix-huit
+    ans ;
+    3° A soixante-deux pour les assurés qui ont débuté leur activité avant l'âge de vingt
+    ans ;
+    4° A soixante-trois ans pour les assurés qui ont débuté leur activité avant l'âge de
+    vingt-et-un ans.
+    II. - Les dispositions du 3° du I s'appliquent aux assurés nés entre le 1er septembre
+    1961 et le 31 décembre 1970 sous réserve des adaptations suivantes : […]
+
+Rédactions antérieures : LEGIARTI000047634571 et LEGIARTI000053356023, du 1er septembre 2023
+au 31 août 2026 ; LEGIARTI000026139949, du 1er novembre 2012 au 31 août 2023 (D. 16-1 :
+LEGIARTI000047634518, LEGIARTI000028751947). Dans la dernière, un début avant vingt ans donne
+60 ans, et un début avant seize ans 58 ans, contre une durée cotisée « majorée de huit
+trimestres ».
+
+Une activité débutée avant seize ans l'a été aussi avant vingt : l'assuré peut remplir la
+condition d'une voie et pas celle d'une autre. **Toutes** les voies que son début d'activité
+lui ouvre sont donc essayées, et la plus précoce de celles dont la durée est atteinte est
+retenue. Une voie peut être plus tardive que l'âge légal (63 ans, pour un début avant
+vingt et un ans) : l'appelant garde le plus petit des deux âges.
+
+La durée est appréciée à la date d'effet : le compte de l'appelant s'arrête, comme pour toute
+la pension, au dernier trimestre civil qui la précède (R. 351-1 CSS).
+
+### Clause de sauvegarde de 2023
+
+Décret n° 2023-436 du 3 juin 2023, article 8 (LEGIARTI000047627494) :
+
+    Par dérogation […], les assurés nés entre le 1er septembre 1961 et le 31 décembre 1963
+    et qui justifient, avant le 1er septembre 2023, d'une durée d'assurance mentionnée aux
+    articles D. 16-1 et D. 16-2 du [CPCMR], […] et L. 161-17-3, D. 351-1-1 et D. 351-1-2 du
+    [CSS], dans leur rédaction antérieure […], peuvent demander à bénéficier, pour une
+    pension prenant effet à compter du 1er septembre 2023, d'un âge d'ouverture du droit à
+    pension abaissé dans les conditions prévues aux articles [D. 16-1 et D. 351-1-1] dans
+    leur rédaction antérieure […].
+
+La durée de l'ancienne règle est la durée cotisée à la veille de la réforme, comparée à la
+durée requise de la rédaction de 2014, avec ses huit trimestres de plus pour un départ avant
+60 ans. Elle se lit sur un compte arrêté au 30 juin 2023, comme pour un effet au
+1er septembre (lecture, `docs/sources-J4bis.md`, § 6 b). L'année 2023 de ce compte est donnée
+à part, puisque la carrière en porte le total à la date d'effet.
+
+```catala
+champ d'application DepartAnticipe:
+  date arrondi inférieur
+
+  définition duree_cotisee égal à
+    (résultat de DureeCotisee avec {
+       -- date_effet: date_effet
+       -- carriere: carriere
+       -- trimestres_enfants: trimestres_enfants
+       -- trimestres_max_par_annee: trimestres_max_par_annee
+     }).duree
+
+  définition dates_ouvertes égal à
+    transforme chaque v parmi
+      (liste de v parmi dossier.voies
+         tel que
+           (selon dossier.debut_avant sous forme
+            -- Présent contenu d: d <= v.debut_avant
+            -- Absent: faux)
+           et duree_cotisee >= duree_requise + v.trimestres_en_plus)
+    en date_naissance + v.age
+
+  définition clause_de_sauvegarde égal à
+    date_naissance >= |1961-09-01| et date_naissance <= |1963-12-31|
+      et date_effet >= |2023-09-01|
+
+  # Compte à la veille de la réforme, comme pour un effet au 1er août 2023 : à cette date,
+  # les trimestres pour enfants ne comptent pas.
+  définition duree_cotisee_avant_reforme égal à
+    (résultat de DureeCotisee avec {
+       -- date_effet: |2023-08-01|
+       -- carriere:
+         (liste de a parmi carriere tel que a.annee < 2023)
+           ++ (selon dossier.annee_2023_avant_reforme sous forme
+               -- Présent contenu a: [a]
+               -- Absent: [])
+       -- trimestres_enfants: trimestres_enfants
+       -- trimestres_max_par_annee: trimestres_max_par_annee
+     }).duree
+
+  définition dates_sauvegardees égal à
+    selon dossier.duree_requise_avant_2023 sous forme
+    -- Absent: []
+    -- Présent contenu requise:
+      transforme chaque v parmi
+        (liste de v parmi dossier.voies_avant_reforme
+           tel que
+             clause_de_sauvegarde
+             et (selon dossier.debut_avant sous forme
+                 -- Présent contenu d: d <= v.debut_avant
+                 -- Absent: faux)
+             et duree_cotisee_avant_reforme >= requise + v.trimestres_en_plus)
+      en date_naissance + v.age
+
+  définition date_ouverture égal à
+    Liste.premier_élément de
+      (trie tout d parmi dates_ouvertes ++ dates_sauvegardees
+         par ordre croissant de d)
+```
+
+## Conséquences pour la pension
+
+Elles sont écrites dans chaque liquidation :
+
+- **Taux plein d'office.** Article L. 351-8 CSS, 4° ter (LEGIARTI000051289852) : bénéficient
+  du taux plein « même s'ils ne justifient pas de la durée requise […] les assurés dont l'âge
+  […] est abaissé dans des conditions prévues à l'article L. 351-1-1 ». Article L. 14, I CPCMR
+  (LEGIARTI000048844775) pour les fonctionnaires. Il ne joue que pour la clause de
+  sauvegarde : sinon, la durée cotisée suffit déjà.
+- **Surcote.** Elle court toujours à partir de l'âge **légal** (L. 351-1-2 CSS ; L. 14, III
+  CPCMR), pas de l'âge abaissé.
+- **Durée requise.** Pour une pension prenant effet avant le 1er septembre 2023, celle de
+  l'article L. 161-17-3 CSS dans sa rédaction de 2014 (LEGIARTI000028494794) sert au seuil
+  de durée cotisée et à la proratisation. Pour la clause de sauvegarde, la proratisation
+  garde la durée en vigueur à la date d'effet.
+
+**Réforme.** Un décalage de la durée requise vaut aussi pour ce seuil. Un décalage de l'âge
+légal ne déplace pas les âges abaissés, qui viennent d'un autre texte.

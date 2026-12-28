@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <expected>
+#include <optional>
 #include <span>
 #include <utility>
 #include <vector>
@@ -43,18 +44,46 @@ namespace microsim::legislation::detail {
            m.offsets.front() == 0 && m.offsets.back() == lignes && std::ranges::is_sorted(m.offsets);
 }
 
+[[nodiscard]] inline bool carriere_longue_valide(const CarriereLongueIn& c, std::size_t n) {
+    return c.debut_activite.size() == n && c.annee_2023_avant_reforme.size() == n;
+}
+
+[[nodiscard]] inline bool debut_activite_valide(const DebutActiviteIn& in, const DebutActiviteOut& out) {
+    const std::size_t n = in.person.size();
+    return in.date_naissance.size() == n && carriere_valide(in.carriere, n) && out.debut_activite.size() == n;
+}
+
+/// Colonne facultative : vide, ou une valeur par ligne.
+template <class T>
+[[nodiscard]] bool facultative(std::span<T> colonne, std::size_t n) noexcept {
+    return colonne.empty() || colonne.size() == n;
+}
+
+/// Valeur d'une telle colonne à la ligne i : absente si elle est vide.
+template <class T>
+[[nodiscard]] std::optional<T> valeur_facultative(std::span<const std::optional<T>> colonne, std::size_t i) noexcept {
+    return colonne.empty() ? std::nullopt : colonne[i];
+}
+
+/// Ses `m` lignes à partir de la ligne i.
+template <class T>
+[[nodiscard]] std::span<T> lignes_facultatives(std::span<T> colonne, std::size_t i, std::size_t m) noexcept {
+    return colonne.empty() ? colonne : colonne.subspan(i, m);
+}
+
 [[nodiscard]] inline bool liquidation_valide(const LiquidationRgIn& in, const LiquidationRgOut& out) {
     const std::size_t n = in.person.size();
     return in.date_naissance.size() == n && in.date_effet.size() == n && in.trimestres_enfants.size() == n &&
            in.nombre_enfants_majoration.size() == n && in.nombre_enfants_eus.size() == n &&
            in.majorations_enfants_autres_regimes.size() == n && in.date_deces.size() == n &&
-           carriere_valide(in.carriere, n) &&
+           carriere_longue_valide(in.carriere_longue, n) && carriere_valide(in.carriere, n) &&
            out.statut.size() == n && out.date_ouverture_droits.size() == n && out.duree_requise.size() == n &&
            out.duree_assurance.size() == n && out.duree_tous_regimes.size() == n &&
            out.trimestres_cotises_tous_regimes.size() == n && out.sam.size() == n &&
            out.trimestres_decote.size() == n &&
            out.trimestres_surcote.size() == n && out.taux.size() == n && out.pension_mensuelle.size() == n &&
-           out.pension_base.size() == n && out.montant_surcote.size() == n && out.pension_base_taux_plein.size() == n;
+           out.pension_base.size() == n && out.montant_surcote.size() == n && out.pension_base_taux_plein.size() == n &&
+           facultative(in.provisoire, n) && facultative(in.plancher, n) && facultative(out.pension_sans_majoration, n);
 }
 
 [[nodiscard]] inline bool liquidation_fp_valide(const LiquidationFpIn& in, const LiquidationFpOut& out) {
@@ -65,13 +94,43 @@ namespace microsim::legislation::detail {
            in.trimestres_bonification.size() == n && in.trimestres_majoration.size() == n &&
            in.trimestres_enfants_rg.size() == n && in.nombre_enfants_eleves.size() == n &&
            in.traitement_derniere_annee.size() == n && in.jours_derniere_annee.size() == n &&
+           carriere_longue_valide(in.carriere_longue, n) &&
            carriere_valide(in.carriere, n) && traitements_valides(in.traitements, n) && out.statut.size() == n &&
            out.date_ouverture_droits.size() == n &&
            out.duree_requise.size() == n && out.trimestres_liquidables.size() == n &&
            out.duree_assurance.size() == n && out.trimestres_decote.size() == n &&
            out.trimestres_surcote.size() == n && out.pension_mensuelle.size() == n && out.pension_base.size() == n &&
            out.montant_surcote.size() == n && out.pension_base_sans_decote.size() == n &&
-           out.complement_minimum_garanti.size() == n && out.traitement_mensuel.size() == n;
+           out.complement_minimum_garanti.size() == n && out.traitement_mensuel.size() == n &&
+           facultative(in.provisoire, n);
+}
+
+[[nodiscard]] inline bool cumul_valide(const CumulIn& in, const CumulOut& out) {
+    const std::size_t n = in.person.size();
+    const std::size_t emplois = in.emplois.debut.size();
+    const auto de_taille_n = [n](const auto&... colonnes) { return ((colonnes.size() == n) && ...); };
+    for (std::size_t p = 0; p < kPensionsPropres; ++p) {
+        const PensionsCumul& x = in.pensions.valeurs[p];
+        if (!de_taille_n(x.etat, x.effet, x.montant, out.reductions.valeurs[p], out.suspensions.valeurs[p])) {
+            return false;
+        }
+    }
+    return de_taille_n(in.date_naissance, in.date_deces, in.revenus, in.trimestres_manquants, in.dernier_salaire,
+                       in.coefficient_dernier_salaire, in.effet_retraite_progressive, out.regle,
+                       out.date_cumul_integral, out.mois_suspendus) &&
+           in.emplois.fin.size() == emplois && in.emplois.offsets.size() == n + 1 && in.emplois.offsets.front() == 0 &&
+           in.emplois.offsets.back() == emplois && std::ranges::is_sorted(in.emplois.offsets);
+}
+
+[[nodiscard]] inline bool nouvelle_pension_valide(const NouvellePensionRgIn& in, const NouvellePensionRgOut& out) {
+    const std::size_t n = in.person.size();
+    const CarriereCumul& c = in.carriere;
+    const std::size_t lignes = c.annee.size();
+    const auto de_taille = [](std::size_t t, const auto&... colonnes) { return ((colonnes.size() == t) && ...); };
+    return de_taille(n, in.date_naissance, in.date_effet, in.date_deces, in.effet_premiere_pension,
+                     in.trimestres_premiere_pension, out.trimestres, out.salaire_annuel_moyen, out.pension_mensuelle) &&
+           de_taille(lignes, c.salaire_porte_au_compte, c.trimestres, c.jours) && c.offsets.size() == n + 1 &&
+           c.offsets.front() == 0 && c.offsets.back() == lignes && std::ranges::is_sorted(c.offsets);
 }
 
 /// Échec de tout le lot : SizeMismatch une seule fois (personne invalide), une

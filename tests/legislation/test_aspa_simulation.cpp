@@ -148,6 +148,7 @@ TEST_CASE("ASPA simulée : foyers de T0", "[fast][legislation][aspa]") {
 
     // Aucune pension : les agrégats comptent ces allocataires dans leurs seules colonnes.
     output::YearlyTables tables{output::RunKeys{.scenario = "essai"}, false};
+    tables.before_year(pop);
     tables.add_year(pop, 2019y);
     const auto somme = [&](std::string_view nom) {
         const auto& cols = tables.aggregates().columns;

@@ -19,32 +19,6 @@ using namespace baremes_csv;
 using std::chrono::months;
 using std::chrono::years;
 
-/// Lit `fichier` et passe chaque ligne de `nb_champs` champs à `lire_ligne`, qui renvoie un
-/// message d'erreur, ou une chaîne vide si la ligne est acceptée.
-template <class LireLigne>
-std::expected<void, BaremeLoadError> parcourir(const std::filesystem::path& fichier, std::size_t nb_champs,
-                                               LireLigne lire_ligne) {
-    const auto texte = lire(fichier);
-    if (!texte) {
-        return std::unexpected(texte.error());
-    }
-    const auto ls = lignes(fichier, *texte, nb_champs);
-    if (!ls) {
-        return std::unexpected(ls.error());
-    }
-    if (ls->empty()) {
-        return std::unexpected(BaremeLoadError{fichier, 0, "aucune ligne"});
-    }
-    for (const csv::Ligne& l : *ls) {
-        if (std::string message = lire_ligne(l.champs); !message.empty()) {
-            return std::unexpected(BaremeLoadError{fichier, l.numero, std::move(message)});
-        }
-    }
-    return {};
-}
-
-using Champs = std::vector<std::string_view>;
-
 std::expected<std::vector<ValeursRafpDatees>, BaremeLoadError> charger_valeurs_rafp(
     const std::filesystem::path& fichier) {
     std::vector<ValeursRafpDatees> out;

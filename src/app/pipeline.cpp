@@ -1,6 +1,8 @@
 #include "pipeline.hpp"
 
 #include "microsim/engine/alignment_targets.hpp"
+#include "microsim/engine/departure.hpp"
+#include "microsim/legislation/baremes_transitions.hpp"
 #include "microsim/io/sha256.hpp"
 #include "microsim/output/parquet.hpp"
 #include "microsim/population/replay.hpp"
@@ -18,6 +20,7 @@ using scenario::Scenario;
 std::expected<void, std::string> Legislation::build(const legislation::BaremesRg& publies,
                                                     legislation::ReformeRg reforme, legislation::ReformeAgircArrco reforme_aa, legislation::ReformeAspa reforme_aspa,
                                                     legislation::ReformeFp reforme_fp,
+                                                    legislation::ReformeCumul reforme_cumul,
                                                     const legislation::PartsFp& parts_fp, scenario::BackendKind kind) {
     auto b = legislation::baremes_depuis_hypotheses(publies, indices_, indices_.premiere() + std::chrono::years{1},
                                                     indices_.derniere());
@@ -27,13 +30,13 @@ std::expected<void, std::string> Legislation::build(const legislation::BaremesRg
     switch (kind) {
         case scenario::BackendKind::Catala:
             catala_ = std::make_unique<legislation::CatalaBackend>(std::move(*b), std::move(reforme), reforme_aa,
-                                                                    reforme_aspa, reforme_fp);
+                                                                    reforme_aspa, reforme_fp, reforme_cumul);
             ctx_ = std::make_unique<legislation::ContexteRg>(legislation::LegislationBackendRef{*catala_}, &indices_,
                                                               parts_fp);
             break;
         case scenario::BackendKind::Native:
             native_ = std::make_unique<legislation::NativeBackend>(std::move(*b), std::move(reforme), reforme_aa,
-                                                                    reforme_aspa, reforme_fp);
+                                                                    reforme_aspa, reforme_fp, reforme_cumul);
             ctx_ = std::make_unique<legislation::ContexteRg>(legislation::LegislationBackendRef{*native_}, &indices_,
                                                               parts_fp);
             break;
@@ -104,6 +107,26 @@ std::expected<Prepared, std::string> prepare(const Scenario& s) {
         return std::unexpected(publies.error().fichier.string() + ":" + std::to_string(publies.error().ligne) + " : " +
                                publies.error().message);
     }
+    const auto carrieres_longues = legislation::charger_carrieres_longues(
+        s.legislation.carriere_longue.path, s.legislation.duree_requise_avant_2023.path);
+    if (!carrieres_longues) {
+        return std::unexpected(carrieres_longues.error().fichier.string() + ":" +
+                               std::to_string(carrieres_longues.error().ligne) + " : " +
+                               carrieres_longues.error().message);
+    }
+    legislation::brancher_carrieres_longues(*publies, *carrieres_longues);
+    const auto cumul = legislation::charger_cumul(s.legislation.cumul_emploi_retraite.path);
+    if (!cumul) {
+        return std::unexpected(cumul.error().fichier.string() + ":" + std::to_string(cumul.error().ligne) + " : " +
+                               cumul.error().message);
+    }
+    publies->cumul = *cumul;
+    const auto progressive = legislation::charger_progressive(s.legislation.retraite_progressive.path);
+    if (!progressive) {
+        return std::unexpected(progressive.error().fichier.string() + ":" + std::to_string(progressive.error().ligne) +
+                               " : " + progressive.error().message);
+    }
+    publies->progressive = *progressive;
     const auto parts_fp = legislation::charger_parts_fp(s.legislation.fonction_publique.path);
     if (!parts_fp) {
         return std::unexpected(parts_fp.error().fichier.string() + ":" + std::to_string(parts_fp.error().ligne) +
@@ -117,12 +140,13 @@ std::expected<Prepared, std::string> prepare(const Scenario& s) {
     Prepared p;
     p.reference = std::make_unique<Legislation>(*h, first, last);
     p.simulated = std::make_unique<Legislation>(*h, first, last);
-    if (auto r = p.reference->build(*publies, {}, {}, {}, {}, *parts_fp, s.legislation.backend); !r) {
+    if (auto r = p.reference->build(*publies, {}, {}, {}, {}, {}, *parts_fp, s.legislation.backend); !r) {
         return std::unexpected(r.error());
     }
     if (auto r = p.simulated->build(*publies, s.legislation.reforme_rg, s.legislation.reforme_agirc_arrco,
-                                      s.legislation.reforme_aspa, s.legislation.reforme_fp, *parts_fp,
-                                      s.legislation.backend); !r) {
+                                      s.legislation.reforme_aspa, s.legislation.reforme_fp,
+                                      s.legislation.reforme_cumul, *parts_fp, s.legislation.backend);
+        !r) {
         return std::unexpected(r.error());
     }
     p.engine = scenario::engine_params(s);
@@ -226,6 +250,16 @@ std::expected<Population, std::string> initial_population(const Scenario& s, con
                                                   : static_cast<int>(replayed.error().failures.front().year)));
     }
     return std::move(*replayed);
+}
+
+void replanifier_t0(Population& pop, const Scenario& s, const Prepared& p, rng::Replication rep) {
+    if (s.legislation.reforme_rg == legislation::ReformeRg{} && s.legislation.reforme_fp == legislation::ReformeFp{}) {
+        return;
+    }
+    make_departure(p.engine.departure, p.simulated->context())
+        .run(pop, YearContext{.year = pop.first_unsimulated_year() - std::chrono::years{1},
+                              .seed = rng::Seed{s.run.seed},
+                              .replication = rep});
 }
 
 }  // namespace microsim::app::pipeline

@@ -26,8 +26,10 @@ public:
     /// Personne i de `carrieres`, dont le sort est PensionPublique. `cessation` : premier jour
     /// sans service (ServicesPublics::cessation). `deces` : mort sans pension, dont les droits se
     /// liquident pour la réversion, à la date d'effet de celle-ci (reversion_publique.hpp).
+    /// `provisoire` : liquidation provisoire d'une retraite progressive, quotité travaillée.
     void ajouter(const LotCarrieresRg& carrieres, std::size_t i, Date naissance, Date effet, Date cessation,
-                 std::optional<Date> deces = std::nullopt);
+                 const FaitsCarriereLongue& carriere_longue = {}, std::optional<Date> deces = std::nullopt,
+                 std::optional<Quotite> provisoire = std::nullopt);
     /// Seul le statut compte (ouverture.hpp) : une année de services sans traitement, aucune
     /// année d'assurance.
     void ajouter_sans_carriere(PersonId p, Date naissance, Date effet, Jours actifs);
@@ -39,6 +41,9 @@ public:
     [[nodiscard]] StatutLiquidation statut(std::size_t i) const noexcept { return statut_[i]; }
     [[nodiscard]] Trimestres trimestres_decote(std::size_t i) const noexcept { return decote_[i]; }
     [[nodiscard]] Trimestres trimestres_surcote(std::size_t i) const noexcept { return surcote_[i]; }
+    /// Tous régimes, à la date d'effet.
+    [[nodiscard]] Trimestres duree_assurance(std::size_t i) const noexcept { return duree_assurance_[i]; }
+    [[nodiscard]] Trimestres duree_requise(std::size_t i) const noexcept { return duree_requise_[i]; }
     /// Mêmes montants que pour le régime général : `base_taux_plein` est la pension de base sans
     /// décote ; `minimum`, le complément au minimum garanti (L. 17 CPCMR), compris dans `pension`.
     [[nodiscard]] MontantsPensionRg montants(std::size_t i) const noexcept {
@@ -52,6 +57,9 @@ private:
     std::vector<Date> naissance_;
     std::vector<Date> effet_;
     std::vector<std::optional<Date>> deces_;
+    std::vector<std::optional<DebutAvant>> debut_activite_;
+    std::vector<std::optional<TrimestresAnnee>> annee_2023_;
+    ColonneRare<Quotite> provisoire_;
     std::vector<Date> cessation_;
     std::vector<Jours> services_;
     std::vector<Jours> actifs_;

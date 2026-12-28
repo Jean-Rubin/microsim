@@ -29,6 +29,7 @@ champ d'application TestTauxPlein:
   définition liquidation égal à résultat de Aa_liquidation.LiquidationPoints avec {
     -- date_naissance: |1962-05-10|
     -- points: 4000,0
+    -- liquidation_provisoire: faux
     -- trimestres_decote: 0
     -- nombre_enfants: 2
     -- valeur_service: 1,4587
@@ -67,6 +68,7 @@ champ d'application TestDecote:
   définition liquidation égal à résultat de Aa_liquidation.LiquidationPoints avec {
     -- date_naissance: |1962-05-10|
     -- points: 4000,0
+    -- liquidation_provisoire: faux
     -- trimestres_decote: 8
     -- nombre_enfants: 0
     -- valeur_service: 1,4587
@@ -113,6 +115,7 @@ champ d'application CoefficientPour:
   définition liquidation égal à résultat de Aa_liquidation.LiquidationPoints avec {
     -- date_naissance: |1962-05-10|
     -- points: 1000,0
+    -- liquidation_provisoire: faux
     -- trimestres_decote: trimestres
     -- nombre_enfants: 0
     -- valeur_service: 1,4587
@@ -153,6 +156,7 @@ champ d'application TestTroisEnfants:
   définition liquidation égal à résultat de Aa_liquidation.LiquidationPoints avec {
     -- date_naissance: |1962-05-10|
     -- points: 4000,0
+    -- liquidation_provisoire: faux
     -- trimestres_decote: 8
     -- nombre_enfants: 3
     -- valeur_service: 1,4587
@@ -194,6 +198,7 @@ champ d'application TestPlafondMajoration:
   définition liquidation égal à résultat de Aa_liquidation.LiquidationPoints avec {
     -- date_naissance: |1962-05-10|
     -- points: 20000,0
+    -- liquidation_provisoire: faux
     -- trimestres_decote: 0
     -- nombre_enfants: 3
     -- valeur_service: 1,4587
@@ -208,6 +213,7 @@ champ d'application TestPlafondMajoration:
   définition ancienne égal à résultat de Aa_liquidation.LiquidationPoints avec {
     -- date_naissance: |1951-08-01|
     -- points: 20000,0
+    -- liquidation_provisoire: faux
     -- trimestres_decote: 0
     -- nombre_enfants: 3
     -- valeur_service: 1,4587
@@ -216,6 +222,7 @@ champ d'application TestPlafondMajoration:
   définition premiere_plafonnee égal à résultat de Aa_liquidation.LiquidationPoints avec {
     -- date_naissance: |1951-08-02|
     -- points: 20000,0
+    -- liquidation_provisoire: faux
     -- trimestres_decote: 0
     -- nombre_enfants: 3
     -- valeur_service: 1,4587

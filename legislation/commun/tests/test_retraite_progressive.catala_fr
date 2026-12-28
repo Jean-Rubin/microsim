@@ -1,0 +1,1044 @@
+# Cas types : retraite progressive
+
+> Usage de Rg_retraite_progressive
+
+> Usage de Rg_carriere_longue
+
+> Usage de Rg_liquidation
+
+> Usage de Rg_minimum
+
+> Usage de Fp_liquidation
+
+> Usage de Aa_liquidation
+
+Une retraite progressive ouvre la même fraction dans tous les régimes : ses cas types sont donc
+réunis ici, et non régime par régime. R1 à R4 sont ceux de `docs/sources-J4bis.md`, § 9,
+calculés à la main avant tout code.
+
+Barèmes utilisés (`params/retraite_progressive.csv` et `legislation/baremes/`) :
+
+- 60 ans pour les effets à compter du 1er septembre 2025, 150 trimestres, quotité de 40 % à
+  80 %, minoration de 25 % au plus ;
+- né en 1966 : 172 trimestres ; âge légal de 63 ans et 6 mois pour un effet avant le
+  1er septembre 2026, de 63 ans et 3 mois ensuite, le 10 août 2029 pour qui est né le 10 mai ;
+- valeur de service du point Agirc-Arrco en 2026 : 1,4386 € ; plafond annuel de la majoration
+  pour enfants : 2 367,48 € ;
+- minimum contributif majoré : 10 847,22 € par an ; plafond de 1 444,89 € par mois depuis le
+  1er juin 2026 ;
+- minimum garanti : 16 396,19 € par an pour quarante ans de services.
+
+Les coefficients de revalorisation des salaires valent 1, sauf dans le cas R3. Le plafond de la
+sécurité sociale est de 48 060 € : aucune pension n'atteint son maximum.
+
+## Outils
+
+`General` et `Agent` appellent les deux règles de liquidation, avec par défaut la personne de R1
+et l'agent de R4. Avec une quotité, la liquidation est provisoire, et la fraction servie est
+calculée par `FractionProgressive`.
+
+```catala-metadata
+déclaration dossier contenu Rg_retraite_progressive.DossierProgressif
+  dépend de quotite contenu décimal
+  égal à
+    Rg_retraite_progressive.DossierProgressif {
+      -- quotite: quotite
+      -- age_minimum: 60 an
+      -- age_minimum_a_partir_du: |2025-09-01|
+      -- duree_minimale: 150
+      -- quotite_minimale: 0,4
+      -- quotite_maximale: 0,8
+      -- minoration_maximale: 0,25
+    }
+
+déclaration liquidation_provisoire
+  contenu optionnel de Rg_retraite_progressive.DossierProgressif
+  dépend de quotite contenu optionnel de décimal
+  égal à
+    selon quotite sous forme
+    -- Présent contenu q: Présent contenu (dossier de q)
+    -- Absent: Absent
+
+## Montant versé : entier sans quotité.
+déclaration champ d'application Servi:
+  entrée entier_mensuel contenu argent
+  entrée quotite contenu optionnel de décimal
+  résultat montant contenu argent
+
+déclaration sans_carriere_longue contenu Rg_carriere_longue.DossierCarriereLongue
+  égal à
+    Rg_carriere_longue.DossierCarriereLongue {
+      -- debut_avant: Absent
+      -- voies: []
+      -- voies_avant_reforme: []
+      -- duree_requise_avant_2023: Absent
+      -- annee_2023_avant_reforme: Absent
+    }
+
+## Années de `debut` à `fin` incluses, avec les mêmes trimestres chaque année.
+déclaration annees contenu liste de Rg_liquidation.LigneCarriere
+  dépend de
+    debut contenu entier,
+    fin contenu entier,
+    salaire contenu argent,
+    coefficient contenu décimal,
+    cotises contenu entier,
+    assimiles contenu entier,
+    autres contenu entier
+  égal à
+    transforme chaque a parmi (Liste.séquence de debut, (fin + 1)) en
+      Rg_liquidation.LigneCarriere {
+        -- annee: a
+        -- salaire_porte_au_compte: salaire
+        -- coefficient_revalorisation: coefficient
+        -- trimestres_cotises: cotises
+        -- trimestres_assimiles: assimiles
+        -- trimestres_autres_regimes: autres
+      }
+
+## Années cotisées au régime général seul, coefficient de 1.
+déclaration cotisees contenu liste de Rg_liquidation.LigneCarriere
+  dépend de
+    debut contenu entier,
+    fin contenu entier,
+    salaire contenu argent,
+    trimestres contenu entier
+  égal à
+    annees de debut, fin, salaire, 1,0, trimestres, 0, 0
+
+## Années de services, ou au régime général, vues de la fonction publique.
+déclaration annees_fp contenu liste de Fp_liquidation.AnneeAssurance
+  dépend de
+    debut contenu entier,
+    fin contenu entier,
+    services contenu entier,
+    autres contenu entier
+  égal à
+    transforme chaque a parmi (Liste.séquence de debut, (fin + 1)) en
+      Fp_liquidation.AnneeAssurance {
+        -- annee: a
+        -- trimestres_services: services
+        -- trimestres_cotises_autres_regimes: autres
+        -- trimestres_assimiles_autres_regimes: 0
+      }
+
+déclaration bareme_fp contenu Fp_liquidation.ParametresAgent
+  dépend de
+    ouverture contenu durée,
+    duree contenu entier,
+    annulation contenu durée,
+    surcote contenu durée
+  égal à
+    Fp_liquidation.ParametresAgent {
+      -- age_ouverture_droits: ouverture
+      -- duree_requise: duree
+      -- age_annulation_decote: annulation
+      -- age_surcote: surcote
+    }
+
+déclaration champ d'application General:
+  contexte naissance contenu date
+  contexte effet contenu date
+  entrée quotite contenu optionnel de décimal
+  contexte plancher contenu optionnel de argent
+  contexte trimestres_enfants contenu entier
+  contexte enfants contenu entier
+  contexte carriere_longue contenu Rg_carriere_longue.DossierCarriereLongue
+  contexte minoration_maximale contenu décimal
+  entrée carriere contenu liste de Rg_liquidation.LigneCarriere
+  résultat pension contenu Rg_liquidation.LiquidationRg
+  # Fraction de la pension sans la majoration pour enfants, puis de tout.
+  résultat servie_sans_majoration contenu argent
+  résultat servie contenu argent
+
+déclaration champ d'application Agent:
+  contexte naissance contenu date
+  contexte effet contenu date
+  entrée quotite contenu optionnel de décimal
+  contexte bareme_sedentaire contenu Fp_liquidation.ParametresAgent
+  contexte bareme_actif contenu Fp_liquidation.ParametresAgent
+  entrée jours contenu entier
+  contexte jours_actifs contenu entier
+  contexte traitement contenu argent
+  contexte enfants contenu entier
+  entrée carriere contenu liste de Fp_liquidation.AnneeAssurance
+  résultat pension contenu Fp_liquidation.LiquidationFp
+  résultat servie contenu argent
+
+déclaration champ d'application Points:
+  entrée points contenu décimal
+  entrée decote contenu entier
+  entrée quotite contenu optionnel de décimal
+  contexte enfants contenu entier
+  résultat liquidation contenu Aa_liquidation.LiquidationPoints
+  résultat service contenu Aa_liquidation.ServicePoints
+  résultat servie contenu argent
+```
+
+```catala
+champ d'application Servi:
+  définition montant égal à
+    selon quotite sous forme
+    -- Présent contenu q:
+      (résultat de Rg_retraite_progressive.FractionProgressive avec {
+         -- montant_entier: entier_mensuel
+         -- quotite: q
+       }).montant
+    -- Absent: entier_mensuel
+
+champ d'application General:
+  définition naissance égal à |1966-05-10|
+  définition effet égal à |2026-06-01|
+  définition plancher égal à Absent
+  définition trimestres_enfants égal à 0
+  définition enfants égal à 0
+  définition carriere_longue égal à sans_carriere_longue
+  définition minoration_maximale égal à 0,25
+  définition pension égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: naissance
+    -- date_effet: effet
+    -- carriere: carriere
+    -- trimestres_enfants: trimestres_enfants
+    -- nombre_enfants_majoration: enfants
+    -- majorations_enfants_autres_regimes: 0
+    -- nombre_enfants_eus: enfants
+    -- date_deces: Absent
+    -- plafond_annuel: 48 060 €
+    -- dossier_carriere_longue: carriere_longue
+    -- liquidation_provisoire:
+      (selon quotite sous forme
+       -- Présent contenu q:
+         Présent contenu
+           ((dossier de q) mais en remplaçant
+              { -- minoration_maximale: minoration_maximale })
+       -- Absent: Absent)
+    -- plancher_retraite_progressive: plancher
+  }
+  définition servie_sans_majoration égal à
+    (résultat de Servi avec {
+       -- entier_mensuel: pension.pension_sans_majoration
+       -- quotite: quotite
+     }).montant
+  définition servie égal à
+    (résultat de Servi avec {
+       -- entier_mensuel: pension.pension_mensuelle
+       -- quotite: quotite
+     }).montant
+
+champ d'application Agent:
+  définition naissance égal à |1966-05-10|
+  définition effet égal à |2026-06-01|
+  définition bareme_sedentaire égal à
+    bareme_fp de 762 mois, 172, 804 mois, 762 mois
+  définition bareme_actif égal à
+    bareme_fp de 687 mois, 169, 744 mois, 747 mois
+  définition jours_actifs égal à 0
+  définition traitement égal à 33 600 €
+  définition enfants égal à 0
+  définition pension égal à résultat de Fp_liquidation.LiquidationFp avec {
+    -- date_naissance: naissance
+    -- date_effet: effet
+    -- date_deces: Absent
+    -- parametres_sedentaire: bareme_sedentaire
+    -- parametres_actif: bareme_actif
+    -- jours_services: jours
+    -- jours_services_actifs: jours_actifs
+    -- carriere: carriere
+    -- trimestres_bonification: 0
+    -- trimestres_majoration: 0
+    -- trimestres_enfants_autres_regimes: 0
+    -- nombre_enfants_eleves: enfants
+    -- traitement_derniere_annee: traitement
+    -- jours_services_derniere_annee: 365
+    -- jours_de_la_derniere_annee: 365
+    -- coefficient_revalorisation: 1,0
+    -- traitements: []
+    -- minimum_garanti_quarante_ans: 16 396,19 €
+    -- liquidation_provisoire: liquidation_provisoire de quotite
+    -- dossier_carriere_longue: sans_carriere_longue
+  }
+  définition servie égal à
+    (résultat de Servi avec {
+       -- entier_mensuel: pension.pension_mensuelle
+       -- quotite: quotite
+     }).montant
+
+champ d'application Points:
+  définition enfants égal à 0
+  définition liquidation égal à résultat de Aa_liquidation.LiquidationPoints avec {
+    -- date_naissance: |1966-05-10|
+    -- points: points
+    -- trimestres_decote: decote
+    -- liquidation_provisoire: quotite sous forme Présent
+    -- nombre_enfants: enfants
+    -- valeur_service: 1,4386
+    -- plafond_majoration: 2 367,48 €
+  }
+  définition service égal à résultat de Aa_liquidation.ServicePoints avec {
+    -- points: points
+    -- coefficient_anticipation: liquidation.coefficient_anticipation
+    -- points_majoration: liquidation.points_majoration
+    -- valeur_service: 1,4386
+  }
+  définition servie égal à
+    (résultat de Servi avec {
+       -- entier_mensuel: service.pension_mensuelle
+       -- quotite: quotite
+     }).montant
+```
+
+## R1 : monopensionné, 60 ans, quotité de 60 %
+
+Né le 10 mai 1966, salarié du privé à 30 000 € par an : 3 trimestres en 1986, 4 par an de 1987
+à 2025, 1 en 2026, soit **160**. 6 000 points. Temps partiel à 60 % ; effet le **1er juin
+2026**, premier du mois qui suit ses 60 ans.
+
+- Trimestres manquants : 172 − 160 = 12 pour la durée ; jusqu'à 67 ans, 83 mois et 9 jours,
+  84 mois entamés, 28 trimestres. Décote de **12** : taux de 50 % × (1 − 12 × 1,25 %) = 42,5 %.
+- Montant entier : 30 000 × 42,5 % × 160 / 172 / 12 = **988,37 €**. Fraction de 40 % :
+  **395,35 €**.
+- Agirc-Arrco : 6 000 × 0,88 × 1,4386 / 12 = 632,984 → **632,98 €** ; 40 % : **253,19 €**.
+- Hors retraite progressive, le droit n'est pas ouvert : pension **nulle**.
+
+Pension complète le 1er septembre 2029, premier du mois qui suit l'âge légal (10 août 2029) :
+3 trimestres de plus en 2026, 8 en 2027 et 2028, 2 en 2029, soit 173. Taux plein, au plafond de
+durée : 30 000 × 50 % / 12 = **1 250,00 €**. 6 220 points sans coefficient : 6 220 × 1,4386 / 12
+= 745,674… → **745,67 €**. Le plancher, 988,37 €, est sans effet.
+
+**Refus**, chacun avec une pension nulle :
+
+- quotité de 81 % ou de 39 % ;
+- **149** trimestres : 4 par an de 1989 à 2025, 1 en 2026 ;
+- effet au 1er mai 2026 : 60 ans sont atteints le 10 ;
+- même personne née un an plus tôt, effet au 1er août 2025 : l'âge de 60 ans ne vaut que pour
+  les effets à compter du 1er septembre 2025.
+
+**Quotité arrondie à l'unité** (R. 161-19-6) : 80,4 % compte pour 80, 39,5 % pour 40 : droit
+ouvert, et fractions de 20 % et 60 % : 197,67 € (197,674) et 593,02 € (593,022). 80,5 % compte
+pour 81 et 39,4 % pour 39 : refus.
+
+```catala-metadata
+déclaration carriere_r1 contenu liste de Rg_liquidation.LigneCarriere
+  égal à
+    (cotisees de 1986, 1986, 30 000 €, 3) ++ (cotisees de 1987, 2025, 30 000 €, 4)
+      ++ (cotisees de 2026, 2026, 12 500 €, 1)
+
+## 149 trimestres : 37 années de 4, et 1 en 2026.
+déclaration carriere_149 contenu liste de Rg_liquidation.LigneCarriere
+  égal à
+    (cotisees de 1989, 2025, 30 000 €, 4) ++ (cotisees de 2026, 2026, 12 500 €, 1)
+
+#[test]
+déclaration champ d'application TestMonopensionne:
+  résultat r1 contenu General
+  résultat r1_points contenu Points
+  résultat sans_retraite_progressive contenu General
+  résultat complete contenu General
+  résultat complete_points contenu Points
+  résultat quotites_refusees contenu liste de argent
+  résultat fractions contenu liste de argent
+  résultat duree_149 contenu General
+  résultat trop_tot contenu General
+  résultat le_jour_meme contenu General
+  résultat complete_trop_tot contenu General
+  résultat avant_2025 contenu liste de booléen
+```
+
+```catala
+champ d'application TestMonopensionne:
+  définition r1 égal à résultat de General avec {
+    -- quotite: Présent contenu 0,6
+    -- carriere: carriere_r1
+  }
+  assertion (r1.pension.droit_ouvert)
+  assertion (r1.pension.date_ouverture_droits = |2026-05-10|)
+  assertion (non r1.pension.carriere_longue)
+  assertion (r1.pension.duree_requise = 172)
+  assertion (r1.pension.duree_tous_regimes = 160)
+  assertion (r1.pension.trimestres_decote = 12)
+  assertion (r1.pension.trimestres_surcote = 0)
+  assertion (r1.pension.taux = 42,5 %)
+  assertion (r1.pension.pension_mensuelle = 988,37 €)
+  assertion (r1.pension.pension_sans_majoration = 988,37 €)
+  assertion (non r1.pension.plancher_applique)
+  assertion (r1.servie = 395,35 €)
+
+  définition r1_points égal à résultat de Points avec {
+    -- points: 6000,0
+    -- decote: 12
+    -- quotite: Présent contenu 0,6
+  }
+  assertion (r1_points.liquidation.coefficient_anticipation = 0,88)
+  assertion (r1_points.service.pension_mensuelle = 632,98 €)
+  assertion (r1_points.servie = 253,19 €)
+
+  définition sans_retraite_progressive égal à résultat de General avec {
+    -- quotite: Absent
+    -- carriere: carriere_r1
+  }
+  assertion (non sans_retraite_progressive.pension.droit_ouvert)
+  assertion (sans_retraite_progressive.pension.pension_mensuelle = 0 €)
+
+  définition complete égal à résultat de General avec {
+    -- effet: |2029-09-01|
+    -- quotite: Absent
+    -- plancher: Présent contenu 988,37 €
+    -- carriere:
+      (cotisees de 1986, 1986, 30 000 €, 3) ++ (cotisees de 1987, 2025, 30 000 €, 4)
+        ++ (cotisees de 2026, 2028, 18 000 €, 4) ++ (cotisees de 2029, 2029, 12 000 €, 2)
+  }
+  assertion (complete.pension.date_ouverture_droits = |2029-08-10|)
+  assertion (complete.pension.duree_tous_regimes = 173)
+  assertion (complete.pension.taux = 50 %)
+  assertion (non complete.pension.plancher_applique)
+  assertion (complete.pension.pension_mensuelle = 1 250,00 €)
+  assertion (complete.servie = 1 250,00 €)
+
+  définition complete_points égal à résultat de Points avec {
+    -- points: 6220,0
+    -- decote: 0
+    -- quotite: Absent
+  }
+  assertion (complete_points.servie = 745,67 €)
+
+  définition quotites_refusees égal à
+    transforme chaque q parmi [ 0,81; 0,39; 0,805; 0,394 ] en
+      (résultat de General avec {
+         -- quotite: Présent contenu q
+         -- carriere: carriere_r1
+       }).pension.pension_mensuelle
+  assertion (quotites_refusees = [ 0 €; 0 €; 0 €; 0 € ])
+
+  définition fractions égal à
+    transforme chaque q parmi [ 0,8; 0,804; 0,4; 0,395 ] en
+      (résultat de General avec {
+         -- quotite: Présent contenu q
+         -- carriere: carriere_r1
+       }).servie
+  assertion (fractions = [ 197,67 €; 197,67 €; 593,02 €; 593,02 € ])
+
+  définition duree_149 égal à résultat de General avec {
+    -- quotite: Présent contenu 0,6
+    -- carriere: carriere_149
+  }
+  assertion (duree_149.pension.duree_tous_regimes = 149)
+  assertion (non duree_149.pension.droit_ouvert)
+  assertion (duree_149.servie = 0 €)
+
+  définition trop_tot égal à résultat de General avec {
+    -- effet: |2026-05-01|
+    -- quotite: Présent contenu 0,6
+    -- carriere: carriere_r1
+  }
+  assertion (non trop_tot.pension.droit_ouvert)
+  assertion (trop_tot.pension.date_ouverture_droits = |2026-05-10|)
+  assertion (trop_tot.servie = 0 €)
+
+  # Soixante ans le jour de l'effet : le droit est ouvert.
+  définition le_jour_meme égal à résultat de General avec {
+    -- naissance: |1966-06-01|
+    -- quotite: Présent contenu 0,6
+    -- carriere: carriere_r1
+  }
+  assertion (le_jour_meme.pension.droit_ouvert)
+  assertion (le_jour_meme.servie = 395,35 €)
+
+  # Pension complète demandée avant l'âge légal, le 10 août 2029 : refusée, et le plancher ne
+  # tient pas lieu de droit.
+  définition complete_trop_tot égal à résultat de General avec {
+    -- effet: |2029-08-01|
+    -- quotite: Absent
+    -- plancher: Présent contenu 988,37 €
+    -- carriere: carriere_r1
+  }
+  assertion (non complete_trop_tot.pension.droit_ouvert)
+  assertion (non complete_trop_tot.pension.plancher_applique)
+  assertion (complete_trop_tot.pension.pension_mensuelle = 0 €)
+
+  définition avant_2025 égal à
+    transforme chaque d parmi [ |2025-08-01|; |2025-09-01| ] en
+      (résultat de General avec {
+         -- naissance: |1965-05-10|
+         -- effet: d
+         -- quotite: Présent contenu 0,6
+         -- carriere: cotisees de 1985, 2024, 30 000 €, 4
+       }).pension.droit_ouvert
+  assertion (avant_2025 = [ faux; vrai ])
+```
+
+## R2 : décote limitée à 25 %
+
+Comme R1, avec **150** trimestres (1 en 1988, 4 par an de 1989 à 2025, 1 en 2026) et 5 000
+points.
+
+- Il manque 22 trimestres pour la durée, 28 pour l'âge. 22 × 1,25 % = 27,5 %, ramenés à **25 %** :
+  taux de 37,5 %. `trimestres_decote` reste 22.
+- 30 000 × 37,5 % × 150 / 172 / 12 = 817,587… → **817,59 €** ; 40 % : 327,036 → **327,04 €**.
+- Agirc-Arrco : coefficient de 0,78, et non de 0,745 : 5 000 × 0,78 × 1,4386 / 12 = 467,545 →
+  **467,55 €** ; 40 % : **187,02 €**.
+
+Contre-épreuve : avec une limite de 100 %, taux de 36,25 %, **790,33 €**, dont **316,13 €**
+servis.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestDecoteLimitee:
+  résultat r2 contenu General
+  résultat r2_points contenu Points
+  résultat sans_limite contenu General
+
+déclaration carriere_150 contenu liste de Rg_liquidation.LigneCarriere
+  égal à (cotisees de 1988, 1988, 30 000 €, 1) ++ carriere_149
+```
+
+```catala
+champ d'application TestDecoteLimitee:
+  définition r2 égal à résultat de General avec {
+    -- quotite: Présent contenu 0,6
+    -- carriere: carriere_150
+  }
+  assertion (r2.pension.droit_ouvert)
+  assertion (r2.pension.duree_tous_regimes = 150)
+  assertion (r2.pension.trimestres_decote = 22)
+  assertion (r2.pension.taux = 37,5 %)
+  assertion (r2.pension.pension_mensuelle = 817,59 €)
+  assertion (r2.servie = 327,04 €)
+
+  définition r2_points égal à résultat de Points avec {
+    -- points: 5000,0
+    -- decote: 22
+    -- quotite: Présent contenu 0,6
+  }
+  assertion (r2_points.liquidation.coefficient_anticipation = 0,78)
+  assertion (r2_points.service.pension_mensuelle = 467,55 €)
+  assertion (r2_points.servie = 187,02 €)
+
+  définition sans_limite égal à résultat de General avec {
+    -- quotite: Présent contenu 0,6
+    -- minoration_maximale: 1,0
+    -- carriere: carriere_150
+  }
+  assertion (sans_limite.pension.taux = 36,25 %)
+  assertion (sans_limite.pension.pension_mensuelle = 790,33 €)
+  assertion (sans_limite.servie = 316,13 €)
+```
+
+## R3 : trois enfants, pension complète au plancher
+
+Née le 10 mai 1966, trois enfants. 88 trimestres cotisés de 1989 à 2010, à 30 000 € par an ;
+60 trimestres de chômage de 2011 à 2025 ; 24 pour enfants : **172**. Quotité de 60 %, effet le
+1er juin 2026.
+
+- Provisoire : 30 000 × 50 % / 12 = **1 250,00 €**, majoration de 10 % **125,00 €**, soit
+  1 375,00 €. Fractions de 40 % : **500,00 €** et **50,00 €**, 550,00 € en tout.
+- Trois années à 12 000 €, de 2026 à 2028, s'ajoutent au salaire moyen. Effet complet le
+  1er septembre 2029, avec des coefficients donnés de 1,05 et 1,125. Sur 25 années (levier de la
+  réduction pour enfants à zéro, comme dans les sources) : (22 × 31 500 + 3 × 13 500) / 25 =
+  **29 340 €**, soit 1 222,50 € par mois.
+- Surcote parentale (L. 351-1-2-1) : l'âge légal est de 63 ans ou plus, elle a des trimestres
+  pour enfants, et ses 186 trimestres dépassent 172. Trois trimestres civils entiers dans
+  l'année qui précède l'âge légal : le dernier de 2028, les deux premiers de 2029. 3,75 %, soit
+  45,84 € : pension calculée de 1 268,34 €.
+- Plancher : 1 250,00 × 1,019 = 1 273,75 ; × 1,016 = 1 294,13 ; × 1,018 = **1 317,42 €**.
+  Pension portée à 1 317,42 €, avec la majoration : 1 449,162 → **1 449,16 €**, dont 131,74 €
+  de majoration.
+- Réversion : la surcote reste de 45,84 € ; `pension_base` et `pension_base_taux_plein` reçoivent
+  le complément, 1 317,42 − 45,84 = 1 271,58 €.
+
+Contre-épreuves : sans plancher, 1 268,343… × 1,1 = 1 395,18 € ; un plancher sous la pension
+calculée ou égal à elle ne change rien ; un centime au-dessus, il s'applique. Sur les 23 années
+des pensions prenant effet à compter du 1er septembre 2026, avec deux enfants ou plus :
+(22 × 31 500 + 13 500) / 23 / 24 × 1,037 5 = 1 327,89 €, au-dessus du plancher.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestPlancher:
+  résultat provisoire contenu General
+  résultat complete contenu Rg_liquidation.LiquidationRg
+  résultat sans_plancher contenu Rg_liquidation.LiquidationRg
+  résultat au_centime contenu liste de booléen
+  résultat sur_23_annees contenu liste de argent
+
+déclaration champ d'application CompleteR3:
+  contexte reduction contenu entier
+  entrée plancher contenu optionnel de argent
+  résultat pension contenu Rg_liquidation.LiquidationRg
+
+déclaration carriere_r3 contenu liste de Rg_liquidation.LigneCarriere
+  dépend de coefficient contenu décimal
+  égal à
+    (annees de 1989, 2010, 30 000 €, coefficient, 4, 0, 0)
+      ++ (annees de 2011, 2025, 0 €, coefficient, 0, 4, 0)
+```
+
+```catala
+champ d'application CompleteR3:
+  définition reduction égal à 0
+  définition pension égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1966-05-10|
+    -- date_effet: |2029-09-01|
+    -- carriere:
+      (carriere_r3 de 1,05) ++ (annees de 2026, 2028, 12 000 €, 1,125, 4, 0, 0)
+        ++ (annees de 2029, 2029, 8 000 €, 1,0, 2, 0, 0)
+    -- trimestres_enfants: 24
+    -- nombre_enfants_majoration: 3
+    -- majorations_enfants_autres_regimes: 0
+    -- nombre_enfants_eus: 3
+    -- date_deces: Absent
+    -- plafond_annuel: 48 060 €
+    -- dossier_carriere_longue: sans_carriere_longue
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: plancher
+    -- reduction_annees_sam_plusieurs_enfants: reduction
+  }
+
+champ d'application TestPlancher:
+  définition provisoire égal à résultat de General avec {
+    -- quotite: Présent contenu 0,6
+    -- trimestres_enfants: 24
+    -- enfants: 3
+    -- carriere: carriere_r3 de 1,0
+  }
+  assertion (provisoire.pension.duree_tous_regimes = 172)
+  assertion (provisoire.pension.taux = 50 %)
+  assertion (provisoire.pension.pension_sans_majoration = 1 250,00 €)
+  assertion (provisoire.pension.pension_mensuelle = 1 375,00 €)
+  assertion (provisoire.servie_sans_majoration = 500,00 €)
+  assertion (provisoire.servie = 550,00 €)
+
+  définition complete égal à
+    (résultat de CompleteR3 avec { -- plancher: Présent contenu 1 317,42 € }).pension
+  assertion (complete.sam = 29 340 €)
+  assertion (complete.duree_tous_regimes = 186)
+  assertion (complete.trimestres_surcote = 3)
+  assertion (complete.plancher_applique)
+  assertion (complete.pension_sans_majoration = 1 317,42 €)
+  assertion (complete.pension_mensuelle = 1 449,16 €)
+  assertion (complete.pension_mensuelle - complete.pension_sans_majoration = 131,74 €)
+  assertion (complete.pension_base = 1 271,58 €)
+  assertion (complete.pension_base_taux_plein = 1 271,58 €)
+  assertion (complete.montant_surcote = 45,84 €)
+
+  définition sans_plancher égal à
+    (résultat de CompleteR3 avec { -- plancher: Absent }).pension
+  assertion (non sans_plancher.plancher_applique)
+  assertion (sans_plancher.pension_sans_majoration = 1 268,34 €)
+  assertion (sans_plancher.pension_mensuelle = 1 395,18 €)
+
+  définition au_centime égal à
+    transforme chaque p parmi [ 1 268,33 €; 1 268,34 €; 1 268,35 € ] en
+      (résultat de CompleteR3 avec { -- plancher: Présent contenu p })
+        .pension.plancher_applique
+  assertion (au_centime = [ faux; faux; vrai ])
+
+  définition sur_23_annees égal à
+    transforme chaque p parmi [ Absent; Présent contenu 1 317,42 € ] en
+      (résultat de CompleteR3 avec { -- plancher: p -- reduction: 2 })
+        .pension.pension_sans_majoration
+  assertion (sur_23_annees = [ 1 327,89 €; 1 327,89 € ])
+```
+
+## R4 : polypensionné
+
+Né le 10 mai 1966. Privé de 1986 à 2000, 60 trimestres, à 24 000 € par an ; fonctionnaire depuis
+le 1er juin 2001, 33 600 € par an à temps plein. Temps partiel à 60 % et effet le **1er juin
+2026**.
+
+- Services : 9 131 jours, × 16 / 1 461 = 99,997 : **100** trimestres. Durée publique : 2 en 2001
+  (214 jours), 24 × 4 = 96, 2 en 2026 (151 jours) : 100, et **160** en tout.
+- Décote de **12** trimestres, 15 %, dans les deux régimes.
+- Publique : 33 600 × 75 % × 100 / 172 × 0,85 / 12 = **1 037,79 €** ; 40 % : **415,12 €**. Pas de
+  minimum garanti : il y a une décote.
+- Régime général : 24 000 × 42,5 % × 60 / 172 / 12 = **296,51 €** ; 40 % : **118,60 €**.
+- RAFP : rien (`Rg_retraite_progressive`, « Fraction servie »).
+
+Pension complète le 1er septembre 2029. Du 1er juin 2026 au 31 août 2029, 1 188 jours à 60 %,
+712,8 jours : 713, soit 9 844 en tout, × 16 / 1 461 = 107,8 : **108** trimestres liquidables
+(R. 26 du CPCMR : le reste de 45 jours et plus compte pour un trimestre). Dans la durée
+d'assurance, le temps partiel compte entier : 13 trimestres, **173** en tout, sans décote.
+
+- Publique : 33 600 × 75 % × 108 / 172 / 12 = 1 318,604… → **1 318,60 €**.
+- Régime général : 24 000 × 50 % × 60 / 172 / 12 = **348,84 €**.
+
+Trois enfants élevés : majoration de 10 % (L. 18) dès la pension partielle, 1 037,790… × 1,1 =
+1 141,569… → **1 141,57 €**, dont 456,628 → **456,63 €** servis.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestPolypensionne:
+  interne au_general contenu liste de Rg_liquidation.LigneCarriere
+  interne au_public contenu liste de Fp_liquidation.AnneeAssurance
+  interne services_2026 contenu liste de Rg_liquidation.LigneCarriere
+  interne services_2029 contenu liste de Rg_liquidation.LigneCarriere
+  résultat rg contenu General
+  résultat fp contenu Agent
+  résultat fp_trois_enfants contenu Agent
+  résultat fp_durees contenu liste de booléen
+  résultat rg_complete contenu General
+  résultat fp_complete contenu Agent
+```
+
+```catala
+champ d'application TestPolypensionne:
+  définition au_general égal à cotisees de 1986, 2000, 24 000 €, 4
+  définition services_2026 égal à
+    (annees de 2001, 2001, 0 €, 1,0, 0, 0, 2) ++ (annees de 2002, 2025, 0 €, 1,0, 0, 0, 4)
+      ++ (annees de 2026, 2026, 0 €, 1,0, 0, 0, 2)
+  définition services_2029 égal à
+    (annees de 2001, 2001, 0 €, 1,0, 0, 0, 2) ++ (annees de 2002, 2028, 0 €, 1,0, 0, 0, 4)
+      ++ (annees de 2029, 2029, 0 €, 1,0, 0, 0, 3)
+  définition au_public égal à
+    (annees_fp de 1986, 2000, 0, 4) ++ (annees_fp de 2001, 2001, 2, 0)
+      ++ (annees_fp de 2002, 2025, 4, 0) ++ (annees_fp de 2026, 2026, 2, 0)
+
+  définition rg égal à résultat de General avec {
+    -- quotite: Présent contenu 0,6
+    -- carriere: au_general ++ services_2026
+  }
+  assertion (rg.pension.droit_ouvert)
+  assertion (rg.pension.duree_assurance = 60)
+  assertion (rg.pension.duree_tous_regimes = 160)
+  assertion (rg.pension.trimestres_decote = 12)
+  assertion (rg.pension.pension_mensuelle = 296,51 €)
+  assertion (rg.servie = 118,60 €)
+
+  définition fp égal à résultat de Agent avec {
+    -- quotite: Présent contenu 0,6
+    -- jours: 9131
+    -- carriere: au_public
+  }
+  assertion (fp.pension.droit_ouvert)
+  assertion (fp.pension.date_ouverture_droits = |2026-05-10|)
+  assertion (fp.pension.trimestres_liquidables = 100)
+  assertion (fp.pension.duree_assurance = 160)
+  assertion (fp.pension.trimestres_decote = 12)
+  assertion (fp.pension.complement_minimum_garanti = 0 €)
+  assertion (fp.pension.pension_mensuelle = 1 037,79 €)
+  assertion (fp.servie = 415,12 €)
+
+  définition fp_trois_enfants égal à résultat de Agent avec {
+    -- quotite: Présent contenu 0,6
+    -- jours: 9131
+    -- enfants: 3
+    -- carriere: au_public
+  }
+  assertion (fp_trois_enfants.pension.pension_mensuelle = 1 141,57 €)
+  assertion (fp_trois_enfants.servie = 456,63 €)
+
+  # 49 puis 50 trimestres au régime général, 100 de services : 149, puis 150 en tout.
+  définition fp_durees égal à
+    transforme chaque t parmi [ 1; 2 ] en
+      (résultat de Agent avec {
+         -- quotite: Présent contenu 0,6
+         -- jours: 9131
+         -- carriere:
+           (annees_fp de 1988, 1988, 0, t) ++ (annees_fp de 1989, 2000, 0, 4)
+             ++ (annees_fp de 2001, 2001, 2, 0) ++ (annees_fp de 2002, 2025, 4, 0)
+             ++ (annees_fp de 2026, 2026, 2, 0)
+       }).pension.droit_ouvert
+  assertion (fp_durees = [ faux; vrai ])
+
+  définition rg_complete égal à résultat de General avec {
+    -- effet: |2029-09-01|
+    -- quotite: Absent
+    -- plancher: Présent contenu 296,51 €
+    -- carriere: au_general ++ services_2029
+  }
+  assertion (rg_complete.pension.duree_tous_regimes = 173)
+  assertion (rg_complete.pension.pension_mensuelle = 348,84 €)
+
+  définition fp_complete égal à résultat de Agent avec {
+    -- effet: |2029-09-01|
+    -- quotite: Absent
+    -- bareme_sedentaire: bareme_fp de 759 mois, 172, 804 mois, 759 mois
+    -- jours: 9844
+    -- carriere:
+      (annees_fp de 1986, 2000, 0, 4) ++ (annees_fp de 2001, 2001, 2, 0)
+        ++ (annees_fp de 2002, 2028, 4, 0) ++ (annees_fp de 2029, 2029, 3, 0)
+  }
+  assertion (fp_complete.pension.trimestres_liquidables = 108)
+  assertion (fp_complete.pension.duree_assurance = 173)
+  assertion (fp_complete.pension.trimestres_decote = 0)
+  assertion (fp_complete.pension.trimestres_surcote = 0)
+  assertion (fp_complete.pension.pension_mensuelle = 1 318,60 €)
+```
+
+## Minimum contributif et minimum garanti d'une liquidation provisoire
+
+**Minimum contributif.** Comme R1, à 12 000 € par an, avec 172 trimestres cotisés (3 en 1983,
+168 de 1984 à 2025, 1 en 2026) : taux plein, 12 000 × 50 % / 12 = 500,00 €. Effet le 1er juin
+2026.
+
+- 10 847,22 / 12 = 903,935 € ; complément de 403,935 → **403,94 €**. Montant entier 903,94 € ;
+  40 % : 361,576 → **361,58 €**.
+- Avec 600,00 € de complémentaire, montant **entier** : 903,935 + 600 = 1 503,935 €, soit
+  59,045 € au-dessus de 1 444,89 € ; complément de **344,89 €**. Lecture : le plafond compare
+  les montants entiers, la fraction ne s'applique qu'ensuite (EAD-064).
+- Avec une décote (R1) : aucun complément.
+
+**Minimum garanti.** Né le 10 mai 1966, fonctionnaire depuis le 1er juin 1983, 20 000 € par an.
+Effet le 1er juin 2026 : 15 706 jours, 172,003 : 172 trimestres, durée de 2 + 42 × 4 + 2 = 172.
+
+- 20 000 × 75 % / 12 = 1 250,00 € ; minimum garanti entier au-delà de quarante ans :
+  16 396,19 / 12 = 1 366,349… → **1 366,35 €**, complément de 116,35 €. 40 % : **546,54 €**.
+- L'agent de R4, à 20 000 € et avec une décote, n'y a pas droit.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestMinimumsProvisoires:
+  résultat bas_salaire contenu General
+  résultat complement contenu argent
+  résultat servie contenu argent
+  résultat complement_ecrete contenu argent
+  résultat complement_avec_decote contenu argent
+  résultat minimum_garanti contenu Agent
+  résultat minimum_garanti_avec_decote contenu Agent
+
+déclaration champ d'application Complement:
+  entrée pension contenu Rg_liquidation.LiquidationRg
+  entrée complementaire contenu argent
+  résultat appel contenu Rg_minimum.MinimumRg
+```
+
+```catala
+champ d'application Complement:
+  définition appel égal à résultat de Rg_minimum.MinimumRg avec {
+    -- date_effet: |2026-06-01|
+    -- pension_base: pension.pension_base
+    -- pension_complementaire: complementaire
+    -- pension_publique: 0 €
+    -- pension_publique_base: 0 €
+    -- surcote_publique: 0 €
+    -- complement_minimum_garanti: 0 €
+    -- rente_additionnelle: 0 €
+    -- trimestres_decote: pension.trimestres_decote
+    -- duree_assurance: pension.duree_assurance
+    -- duree_tous_regimes: pension.duree_tous_regimes
+    -- duree_requise: pension.duree_requise
+    -- trimestres_cotises: pension.duree_assurance
+    -- trimestres_cotises_tous_regimes: pension.duree_tous_regimes
+    -- nombre_enfants_eus: 0
+    -- montant_simple: 9 075,50 €
+    -- montant_majore: 10 847,22 €
+    -- plafond_mensuel: 1 444,89 €
+  }
+
+champ d'application TestMinimumsProvisoires:
+  définition bas_salaire égal à résultat de General avec {
+    -- quotite: Présent contenu 0,6
+    -- carriere:
+      (cotisees de 1983, 1983, 12 000 €, 3) ++ (cotisees de 1984, 2025, 12 000 €, 4)
+        ++ (cotisees de 2026, 2026, 5 000 €, 1)
+  }
+  assertion (bas_salaire.pension.duree_tous_regimes = 172)
+  assertion (bas_salaire.pension.pension_mensuelle = 500,00 €)
+
+  définition complement égal à
+    (résultat de Complement avec {
+       -- pension: bas_salaire.pension
+       -- complementaire: 0 €
+     }).appel.complement_servi
+  assertion (complement = 403,94 €)
+
+  définition servie égal à
+    (résultat de Servi avec {
+       -- entier_mensuel: bas_salaire.pension.pension_mensuelle + complement
+       -- quotite: Présent contenu 0,6
+     }).montant
+  assertion (servie = 361,58 €)
+
+  définition complement_ecrete égal à
+    (résultat de Complement avec {
+       -- pension: bas_salaire.pension
+       -- complementaire: 600 €
+     }).appel.complement_servi
+  assertion (complement_ecrete = 344,89 €)
+
+  définition complement_avec_decote égal à
+    (résultat de Complement avec {
+       -- pension:
+         (résultat de General avec {
+            -- quotite: Présent contenu 0,6
+            -- carriere: carriere_r1
+          }).pension
+       -- complementaire: 0 €
+     }).appel.complement_servi
+  assertion (complement_avec_decote = 0 €)
+
+  définition minimum_garanti égal à résultat de Agent avec {
+    -- quotite: Présent contenu 0,6
+    -- jours: 15706
+    -- traitement: 20 000 €
+    -- carriere:
+      (annees_fp de 1983, 1983, 2, 0) ++ (annees_fp de 1984, 2025, 4, 0)
+        ++ (annees_fp de 2026, 2026, 2, 0)
+  }
+  assertion (minimum_garanti.pension.duree_assurance = 172)
+  assertion (minimum_garanti.pension.pension_base = 1 250,00 €)
+  assertion (minimum_garanti.pension.complement_minimum_garanti = 116,35 €)
+  assertion (minimum_garanti.pension.pension_mensuelle = 1 366,35 €)
+  assertion (minimum_garanti.servie = 546,54 €)
+
+  définition minimum_garanti_avec_decote égal à résultat de Agent avec {
+    -- quotite: Présent contenu 0,6
+    -- jours: 9131
+    -- traitement: 20 000 €
+    -- carriere:
+      (annees_fp de 1986, 2000, 0, 4) ++ (annees_fp de 2001, 2001, 2, 0)
+        ++ (annees_fp de 2002, 2025, 4, 0) ++ (annees_fp de 2026, 2026, 2, 0)
+  }
+  assertion (minimum_garanti_avec_decote.pension.complement_minimum_garanti = 0 €)
+```
+
+## Surcote d'une liquidation provisoire, demandée après l'âge légal
+
+Né le 10 mai 1963 : 170 trimestres, âge légal de 62 ans et 9 mois, le 10 février 2026. Effet le
+1er juin 2027, quotité de 60 %.
+
+- Régime général : 4 trimestres par an de 1983 à 2026, 1 en 2027, à 30 000 € : 177, 7 de plus que
+  la durée requise. Trimestres civils entiers après l'âge légal et avant l'effet : 3 en 2026, 1
+  en 2027. Surcote de **4** trimestres, 5 % : 1 250,00 + 62,50 = **1 312,50 €** ; 40 % :
+  **525,00 €**.
+- Le montant à garder pour le plancher comprend la surcote : 1 312,50 €.
+- Fonctionnaire depuis le 1er juin 1984, 33 600 € par an : 15 705 jours, 171,99 : 172 trimestres,
+  durée de 2 + 42 × 4 + 2 = 172. Deux trimestres de plus que la durée requise : surcote de
+  2,5 %. 2 100,00 + 52,50 = **2 152,50 €** ; 40 % : **861,00 €**.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestSurcoteProvisoire:
+  résultat rg contenu General
+  résultat fp contenu Agent
+```
+
+```catala
+champ d'application TestSurcoteProvisoire:
+  définition rg égal à résultat de General avec {
+    -- naissance: |1963-05-10|
+    -- effet: |2027-06-01|
+    -- quotite: Présent contenu 0,6
+    -- carriere:
+      (cotisees de 1983, 2026, 30 000 €, 4) ++ (cotisees de 2027, 2027, 12 500 €, 1)
+  }
+  assertion (rg.pension.duree_requise = 170)
+  assertion (rg.pension.trimestres_surcote = 4)
+  assertion (rg.pension.montant_surcote = 62,50 €)
+  assertion (rg.pension.pension_sans_majoration = 1 312,50 €)
+  assertion (rg.servie = 525,00 €)
+
+  définition fp égal à résultat de Agent avec {
+    -- naissance: |1963-05-10|
+    -- effet: |2027-06-01|
+    -- quotite: Présent contenu 0,6
+    -- bareme_sedentaire: bareme_fp de 753 mois, 170, 804 mois, 753 mois
+    -- jours: 15705
+    -- carriere:
+      (annees_fp de 1984, 1984, 2, 0) ++ (annees_fp de 1985, 2026, 4, 0)
+        ++ (annees_fp de 2027, 2027, 2, 0)
+  }
+  assertion (fp.pension.trimestres_liquidables = 172)
+  assertion (fp.pension.trimestres_surcote = 2)
+  assertion (fp.pension.pension_mensuelle = 2 152,50 €)
+  assertion (fp.servie = 861,00 €)
+```
+
+## Carrière longue et catégorie active
+
+**Les deux droits ouverts.** Né le 10 mai 1966, assuré depuis 1983 : 4 trimestres par an jusqu'en
+2025, 172 cotisés, début avant 18 ans. Au 1er juin 2026, il peut partir pour carrière longue
+(60 ans, le 10 mai 2026). Il choisit la retraite progressive, à 60 % : droit ouvert, taux plein,
+30 000 × 50 % / 12 = 1 250,00 €, dont **500,00 €** servis.
+
+**Conditions propres.** À 90 %, sa retraite progressive est refusée : la carrière longue n'ouvre
+pas ce droit-là. Sa pension complète, elle, est ouverte à la même date : 1 250,00 €.
+
+**Catégorie active.** Né le 10 mai 1968, 14 000 jours de services actifs. À 58 ans, le
+1er octobre 2026, sa pension complète est ouverte (57 ans et 9 mois) ; une retraite progressive
+ne l'est pas, faute de 60 ans. Elle le devient au 1er juin 2028.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestCarriereLongueEtActifs:
+  interne depuis_1983 contenu liste de Rg_liquidation.LigneCarriere
+  interne avant_18_ans contenu Rg_carriere_longue.DossierCarriereLongue
+  résultat les_deux contenu General
+  résultat quotite_refusee contenu General
+  résultat complete contenu General
+  résultat active contenu liste de booléen
+
+déclaration champ d'application Active1968:
+  entrée effet contenu date
+  entrée quotite contenu optionnel de décimal
+  résultat agent contenu Agent
+```
+
+```catala
+champ d'application Active1968:
+  définition agent égal à résultat de Agent avec {
+    -- naissance: |1968-05-10|
+    -- effet: effet
+    -- quotite: quotite
+    -- bareme_sedentaire: bareme_fp de 765 mois, 172, 804 mois, 765 mois
+    -- bareme_actif: bareme_fp de 693 mois, 170, 744 mois, 753 mois
+    -- jours: 14000
+    -- jours_actifs: 14000
+    -- carriere: annees_fp de 1988, 2025, 4, 0
+  }
+
+champ d'application TestCarriereLongueEtActifs:
+  définition depuis_1983 égal à cotisees de 1983, 2025, 30 000 €, 4
+  définition avant_18_ans égal à
+    Rg_carriere_longue.DossierCarriereLongue {
+      -- debut_avant: Présent contenu 18
+      -- voies: [
+           Rg_carriere_longue.VoieCarriereLongue {
+             -- debut_avant: 18
+             -- age: 60 an
+             -- trimestres_en_plus: 0
+           } ]
+      -- voies_avant_reforme: []
+      -- duree_requise_avant_2023: Absent
+      -- annee_2023_avant_reforme: Absent
+    }
+
+  définition les_deux égal à résultat de General avec {
+    -- quotite: Présent contenu 0,6
+    -- carriere_longue: avant_18_ans
+    -- carriere: depuis_1983
+  }
+  assertion (les_deux.pension.droit_ouvert)
+  assertion (les_deux.pension.carriere_longue)
+  assertion (les_deux.pension.date_ouverture_droits = |2026-05-10|)
+  assertion (les_deux.pension.taux = 50 %)
+  assertion (les_deux.pension.pension_mensuelle = 1 250,00 €)
+  assertion (les_deux.servie = 500,00 €)
+
+  définition quotite_refusee égal à résultat de General avec {
+    -- quotite: Présent contenu 0,9
+    -- carriere_longue: avant_18_ans
+    -- carriere: depuis_1983
+  }
+  assertion (quotite_refusee.pension.carriere_longue)
+  assertion (non quotite_refusee.pension.droit_ouvert)
+  assertion (quotite_refusee.servie = 0 €)
+
+  définition complete égal à résultat de General avec {
+    -- quotite: Absent
+    -- carriere_longue: avant_18_ans
+    -- carriere: depuis_1983
+  }
+  assertion (complete.pension.droit_ouvert)
+  assertion (complete.servie = 1 250,00 €)
+
+  définition active égal à [
+    (résultat de Active1968 avec {
+       -- effet: |2026-10-01| -- quotite: Absent
+     }).agent.pension.droit_ouvert;
+    (résultat de Active1968 avec {
+       -- effet: |2026-10-01| -- quotite: Présent contenu 0,6
+     }).agent.pension.droit_ouvert;
+    (résultat de Active1968 avec {
+       -- effet: |2028-06-01| -- quotite: Présent contenu 0,6
+     }).agent.pension.droit_ouvert ]
+  assertion (active = [ vrai; faux; vrai ])
+```

@@ -124,6 +124,8 @@ public:
             naissance_.push_back(a.naissance);
             effet_.push_back(a.effet);
             deces_.push_back(a.deces);
+            debut_activite_.push_back(std::nullopt);
+            annee_2023_.push_back(std::nullopt);
             cessation_.push_back(a.cessation.value_or(a.effet));
             jours_.push_back(Jours{a.jours});
             actifs_.push_back(Jours{a.jours_actifs});
@@ -177,7 +179,7 @@ public:
 
     [[nodiscard]] LiquidationFpIn in() const {
         return {person_, naissance_, effet_, deces_, cessation_, jours_, actifs_, bonification_, majoration_, enfants_rg_,
-                eleves_, traitement_, derniere_,
+                eleves_, traitement_, derniere_, CarriereLongueIn{debut_activite_, annee_2023_},
                 CarriereRg{offsets_, annee_, salaire_, cotises_, assimiles_, services_},
                 TraitementsFp{offsets_services_, annee_services_, traitement_services_, jours_services_}};
     }
@@ -197,6 +199,8 @@ private:
     std::vector<PersonId> person_;
     std::vector<Date> naissance_, effet_, cessation_;
     std::vector<std::optional<Date>> deces_;
+    std::vector<std::optional<DebutAvant>> debut_activite_;
+    std::vector<std::optional<TrimestresAnnee>> annee_2023_;
     std::vector<Jours> jours_, actifs_;
     std::vector<Trimestres> bonification_, majoration_, enfants_rg_;
     std::vector<NombreEnfants> eleves_;
@@ -611,6 +615,20 @@ TEMPLATE_TEST_CASE("Pension publique : fonctionnaire mort sans pension", "[fast]
     CHECK(lot.pension(2).minimum == 0);
     CHECK(lot.pension(3).montant == 95'644);
     CHECK(lot.pension(3).minimum == 52'039);
+
+    // Mort avant la réforme de 2023, vingt ans en catégorie active : durée de la génération qui a
+    // 60 ans en 2027, l'année de ses 57 ans, donc née en 1967, dans la rédaction de 2014 : 170.
+    // 34 200 € × 75 % × 80 / 170 / 12 = 1 005,88 €. Avec les 171 de la rédaction de 2023 : 1 000,00 €.
+    Agent actif = mort;
+    actif.effet = date(2022, 12, 1);
+    actif.cessation = date(2022, 11, 12);
+    actif.deces = date(2022, 11, 12);
+    actif.jours_actifs = actif.jours;
+    actif.carriere = {{1996, 2001, 0, 4}, {2002, 2021, 4}};
+    Lot avant_2023{{actif}};
+    REQUIRE(TestType{baremes()}.liquidation_fp(avant_2023.in(), avant_2023.out()).has_value());
+    CHECK(avant_2023.pension(0) ==
+          Pension{kLiquidee, date(2027, 11, 20), 170, 80, 104, 0, 0, 100'588, 100'588, 0, 100'588});
 }
 
 TEMPLATE_TEST_CASE("Pension publique : réforme, moyenne des 25 meilleures années", "[fast][legislation]",

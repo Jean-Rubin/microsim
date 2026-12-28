@@ -4,6 +4,10 @@
 
 > Usage de Rg_parametres
 
+> Usage de Rg_carriere_longue
+
+> Usage de Rg_retraite_progressive
+
 Ce module calcule la pension mensuelle de droit propre du régime général à une
 date d'effet donnée, à partir des lignes annuelles du compte de l'assuré
 (salaire porté au compte, trimestres cotisés et assimilés, produits par
@@ -23,9 +27,13 @@ la circulaire CNAV n° 2025-29 du 22 décembre 2025 pour les pensions prenant
 effet en 2026). Le plafond annuel de la sécurité sociale de l'année de la date
 d'effet est aussi une donnée. Le droit qui les applique est ici.
 
-Hors champ, chacun inscrit au registre `docs/ecarts-au-droit.md` : retraite anticipée pour carrière longue (EAD-005),
-handicap, inaptitude et invalidité (EAD-006), cumul emploi-retraite et retraite
-progressive (EAD-007). Des autres régimes de base, seule la fonction publique est
+Le départ avant l'âge légal pour carrière longue est la règle de `Rg_carriere_longue`. Les
+conditions de la retraite progressive sont celles de `Rg_retraite_progressive` ; la
+« Retraite progressive » ci-dessous dit ce qui change dans une liquidation provisoire, puis
+dans la pension complète qui la suit.
+
+Hors champ, chacun inscrit au registre `docs/ecarts-au-droit.md` : handicap, inaptitude et
+invalidité (EAD-006). Des autres régimes de base, seule la fonction publique est
 suivie (EAD-040) ; le maximum de la pension n'est comparé qu'à la
 liquidation (EAD-014) ; la majoration pour trois enfants ne compte ni les enfants
 du conjoint (EAD-022), ni ceux nés après la date d'effet (EAD-023).
@@ -63,6 +71,14 @@ déclaration champ d'application LiquidationRg:
   entrée date_deces contenu optionnel de date
   # Plafond annuel de la sécurité sociale de l'année de la date d'effet.
   entrée plafond_annuel contenu argent
+  entrée dossier_carriere_longue contenu Rg_carriere_longue.DossierCarriereLongue
+  # Présent : liquidation provisoire d'une retraite progressive. Les montants rendus sont
+  # entiers ; `Rg_retraite_progressive.FractionProgressive` en donne la part versée.
+  entrée liquidation_provisoire contenu
+    optionnel de Rg_retraite_progressive.DossierProgressif
+  # Pension complète après une retraite progressive : la `pension_sans_majoration` de la
+  # liquidation provisoire, revalorisée jusqu'à la date d'effet.
+  entrée plancher_retraite_progressive contenu optionnel de argent
 
   # Leviers de réforme paramétrique (SPEC.md § 7.5). Valeurs par défaut :
   # le droit en vigueur.
@@ -87,7 +103,11 @@ déclaration champ d'application LiquidationRg:
   # Ce que les autres régimes de base ajoutent à la durée au régime général.
   interne duree_autres_regimes contenu entier
   interne nombre_annees_sam_retenu contenu entier
+  interne depart_anticipe contenu Rg_carriere_longue.DepartAnticipe
   interne taux_plein_d_office contenu booléen
+  interne demande_coherente contenu booléen
+  interne ouverture_progressive contenu
+    optionnel de Rg_retraite_progressive.OuvertureProgressive
   interne parametres contenu Rg_parametres.ParametresGeneration
   interne decalage_aod_applique contenu durée
   interne date_annulation_decote contenu date
@@ -95,7 +115,9 @@ déclaration champ d'application LiquidationRg:
   interne calcul_sam contenu SamRg
   interne sam_exact contenu décimal
   interne coefficient_proratisation contenu décimal
+  # Âge légal, sans carrière longue.
   interne age_ouverture_droits contenu durée
+  interne date_age_legal contenu date
   interne surcote_parentale contenu booléen
   interne date_debut_surcote contenu date
   interne date_fin_surcote contenu date
@@ -106,8 +128,14 @@ déclaration champ d'application LiquidationRg:
   interne surcote_annuelle contenu décimal
   interne majoration_enfants contenu décimal
   interne montant_annuel_exact contenu décimal
+  interne pension_calculee_sans_majoration contenu argent
+  interne pension_base_calculee contenu argent
 
   résultat droit_ouvert contenu booléen
+  # À la date d'effet, l'assuré remplit les conditions d'un départ pour carrière longue.
+  résultat carriere_longue contenu booléen
+  # Date de l'âge légal, ou de l'âge abaissé pour carrière longue s'il est atteint plus tôt ;
+  # dans une liquidation provisoire, date de l'âge de la retraite progressive.
   résultat date_ouverture_droits contenu date
   résultat duree_requise contenu entier
   # Durée au régime général, celle de la proratisation.
@@ -116,11 +144,18 @@ déclaration champ d'application LiquidationRg:
   résultat duree_tous_regimes contenu entier
   # Trimestres cotisés dans tous les régimes de base : seuil du minimum contributif.
   résultat trimestres_cotises_tous_regimes contenu entier
+  # Durée cotisée, au sens des carrières longues (`Rg_carriere_longue`).
+  résultat duree_cotisee contenu entier
   résultat sam contenu argent
   résultat trimestres_decote contenu entier
   résultat trimestres_surcote contenu entier
   résultat taux contenu décimal
   résultat pension_mensuelle contenu argent
+  # Pension mensuelle sans la majoration pour enfants : après le maximum, surcote et plancher
+  # compris. Celle d'une liquidation provisoire est à garder pour ce plancher.
+  résultat pension_sans_majoration contenu argent
+  # La pension complète a été portée au montant de la liquidation provisoire.
+  résultat plancher_applique contenu booléen
   # Montants mensuels conservés pour la réversion (« Montants pour la réversion »).
   résultat pension_base contenu argent
   résultat montant_surcote contenu argent
@@ -187,9 +222,43 @@ champ d'application LiquidationRg:
 
   définition age_ouverture_droits égal à
     parametres.age_ouverture_droits + decalage_aod_applique
-  définition date_ouverture_droits égal à date_naissance + age_ouverture_droits
-  définition duree_requise égal à parametres.duree_requise + decalage_duree_requise
+  définition date_age_legal égal à date_naissance + age_ouverture_droits
   définition date_annulation_decote égal à date_naissance + age_annulation_decote
+```
+
+### Durée requise avant le 1er septembre 2023
+
+`Rg_parametres` donne la durée de la génération dans les rédactions de 2023 et de 2026. Une
+pension prenant effet avant le 1er septembre 2023 relève de l'article L. 161-17-3 CSS dans sa
+rédaction de la loi n° 2014-40 (LEGIARTI000028494794) :
+
+    Pour les assurés des régimes auxquels s'applique l'article L. 161-17-2, la durée
+    d'assurance nécessaire pour bénéficier d'une pension de retraite au taux plein et la
+    durée des services et bonifications nécessaire pour obtenir le pourcentage maximum d'une
+    pension civile ou militaire de retraite sont fixées à :
+    1° 167 trimestres, pour les assurés nés entre le 1er janvier 1958 et le 31 décembre
+    1960 ;
+    2° 168 trimestres, pour les assurés nés entre le 1er janvier 1961 et le 31 décembre
+    1963 ; […]
+
+Les deux rédactions diffèrent pour les assurés nés à compter du 1er septembre 1961 : aucun
+n'avait l'âge légal avant le 1er septembre 2023, mais certains sont partis pour carrière
+longue, et la pension d'un assuré mort jeune se liquide aussi avant cette date. La durée de
+2014 est une donnée, `params/duree_requise_avant_2023.csv`. Absente, celle de 2023
+s'applique.
+
+```catala
+champ d'application LiquidationRg:
+  étiquette generation définition duree_requise égal à
+    parametres.duree_requise + decalage_duree_requise
+  exception generation définition duree_requise
+    sous condition date_effet < |2023-09-01|
+      et (dossier_carriere_longue.duree_requise_avant_2023 sous forme Présent)
+    conséquence égal à
+      (selon dossier_carriere_longue.duree_requise_avant_2023 sous forme
+       -- Présent contenu d: d
+       -- Absent: impossible)
+      + decalage_duree_requise
 ```
 
 ### Champ d'application du décalage de l'âge d'ouverture
@@ -234,12 +303,140 @@ La règle se ramène donc à : la date d'effet est un premier du mois,
 postérieure ou égale à la date où l'âge est atteint. Une date d'effet qui
 n'est pas un premier du mois est une erreur de l'appelant.
 
+**Carrière longue** : `Rg_carriere_longue` donne la date de l'âge abaissé, si l'assuré en
+remplit les conditions à la date d'effet. Le droit s'ouvre à la plus proche des deux dates :
+l'âge de 63 ans des débuts avant vingt et un ans peut être postérieur à l'âge légal.
+
 ```catala
 champ d'application LiquidationRg:
   assertion (Date.accès_jour de date_effet) = 1
 
-  définition droit_ouvert égal à
+  définition depart_anticipe égal à
+    résultat de Rg_carriere_longue.DepartAnticipe avec {
+      -- date_naissance: date_naissance
+      -- date_effet: date_effet
+      -- carriere:
+        transforme chaque l parmi carriere en
+          Rg_carriere_longue.AnneeCotisee {
+            -- annee: l.annee
+            -- trimestres_cotises: l.trimestres_cotises + l.trimestres_autres_regimes
+            -- trimestres_assimiles: l.trimestres_assimiles
+          }
+      -- trimestres_enfants:
+        trimestres_enfants + majorations_enfants_autres_regimes
+      -- duree_requise: duree_requise
+      -- trimestres_max_par_annee: trimestres_max_par_annee
+      -- dossier: dossier_carriere_longue
+    }
+  définition duree_cotisee égal à depart_anticipe.duree_cotisee
+
+  définition carriere_longue égal à
+    selon depart_anticipe.date_ouverture sous forme
+    -- Présent contenu d: date_effet >= d
+    -- Absent: faux
+
+  étiquette ouverture_complete définition date_ouverture_droits égal à
+    selon depart_anticipe.date_ouverture sous forme
+    -- Présent contenu d: (si d < date_age_legal alors d sinon date_age_legal)
+    -- Absent: date_age_legal
+
+  étiquette droit_complet définition droit_ouvert égal à
     date_effet >= date_ouverture_droits ou taux_plein_d_office
+```
+
+## Retraite progressive
+
+**Liquidation provisoire.** Article L. 161-22-1-5 CSS (LEGIARTI000052437156) : la retraite
+progressive « entraîne la liquidation provisoire et le service d'une même fraction de pension
+dans tous les régimes ». `Rg_retraite_progressive` en donne les conditions ; elles remplacent
+celles de l'âge légal et de l'âge abaissé pour carrière longue. Le reste de ce module
+s'applique à la date d'effet, sauf la limite de la minoration (« Taux ») :
+
+- **taux et proratisation** : règles ordinaires, sur la durée acquise à cette date ;
+- **surcote** : aucun texte ne l'écarte. L'article L. 351-1-2 s'applique donc à qui demande sa
+  retraite progressive après l'âge légal (lecture, EAD-064). Elle est nulle avant cet âge ;
+- **majoration pour enfants** et **minimum contributif** (`Rg_minimum`) : attribués « lors de
+  la liquidation provisoire si les conditions en sont remplies », et révisés avec la pension
+  complète (L. 161-22-1-5, huitième alinéa).
+
+Une liquidation provisoire suppose un assuré vivant, et ne suit pas une autre retraite
+progressive : « Le bénéfice de la retraite progressive ne peut pas être à nouveau demandé »
+(L. 161-22-1-7, LEGIARTI000047450663).
+
+```catala
+champ d'application LiquidationRg:
+  # Une seule variable dans l'assertion (docs/catala-aide-memoire.md).
+  définition demande_coherente égal à
+    selon liquidation_provisoire sous forme
+    -- Présent contenu d:
+      (date_deces sous forme Absent)
+        et (plancher_retraite_progressive sous forme Absent)
+    -- Absent: vrai
+  assertion demande_coherente
+
+  définition ouverture_progressive égal à
+    selon liquidation_provisoire sous forme
+    -- Présent contenu d:
+      Présent contenu
+        (résultat de Rg_retraite_progressive.OuvertureProgressive avec {
+           -- date_naissance: date_naissance
+           -- date_effet: date_effet
+           -- duree_tous_regimes: duree_tous_regimes
+           -- dossier: d
+         })
+    -- Absent: Absent
+
+  exception ouverture_complete définition date_ouverture_droits
+    sous condition ouverture_progressive sous forme Présent
+    conséquence égal à
+      selon ouverture_progressive sous forme
+      -- Présent contenu o: o.date_age
+      -- Absent: impossible
+
+  exception droit_complet définition droit_ouvert
+    sous condition ouverture_progressive sous forme Présent
+    conséquence égal à
+      selon ouverture_progressive sous forme
+      -- Présent contenu o: o.droit_ouvert
+      -- Absent: impossible
+```
+
+**Pension complète.** Article D. 161-2-24-7 CSS (LEGIARTI000047959215, en vigueur depuis le
+1er septembre 2023) :
+
+    La pension complète mentionnée à l'article L. 161-22-1-7 est liquidée dans les conditions
+    de droit commun. Toutefois, elle ne peut être inférieure au montant entier ayant servi de
+    base au calcul de la fraction prévue au premier alinéa de ce même article, le cas échéant
+    revalorisé dans les conditions prévues à l'article L. 161-25.
+
+Les deux montants comparés sont ceux de la pension principale, après le maximum et surcote
+comprise, sans minimum contributif ni majoration : l'un et l'autre sont révisés ensuite
+(lecture, `docs/sources-J4bis.md`, § 6 p). La majoration de 10 % se calcule sur la pension
+portée au plancher. La revalorisation est à la charge de l'appelant, avec les coefficients de
+`Rg_service`. L'article L. 161-22-1-7 ne donne ce plancher qu'au régime général : les textes de
+la fonction publique n'en écrivent aucun (`Fp_liquidation`).
+
+La pension portée au plancher est aussi celle que la réversion lit : `pension_base` en reçoit
+le complément, pour que sa somme avec la surcote atteigne le plancher.
+
+```catala
+champ d'application LiquidationRg:
+  définition pension_calculee_sans_majoration égal à
+    si droit_ouvert
+    alors 1 € * ((pension_plafonnee_annuelle + surcote_annuelle) / 12,0)
+    sinon 0 €
+
+  définition plancher_applique égal à
+    droit_ouvert
+      et (selon plancher_retraite_progressive sous forme
+          -- Présent contenu p: p > pension_calculee_sans_majoration
+          -- Absent: faux)
+
+  définition pension_sans_majoration égal à
+    selon plancher_retraite_progressive sous forme
+    -- Présent contenu p:
+      (si plancher_applique alors p sinon pension_calculee_sans_majoration)
+    -- Absent: pension_calculee_sans_majoration
 ```
 
 ## Assuré mort sans pension
@@ -260,12 +457,18 @@ surcote ne compte aucun trimestre civil fini après le décès.
 L'inaptitude et l'invalidité d'un assuré vivant (EAD-006) donneraient aussi le taux plein
 d'office, mais pas l'ouverture du droit avant l'âge.
 
+**Carrière longue** : article L. 351-8, 4° ter CSS (LEGIARTI000051289852), les assurés dont
+l'âge « est abaissé dans des conditions prévues à l'article L. 351-1-1 » ont le taux plein
+« même s'ils ne justifient pas de la durée requise ». Le cas ne se présente qu'avec la clause
+de sauvegarde de 2023.
+
 ```catala
 champ d'application LiquidationRg:
   définition taux_plein_d_office égal à
-    selon date_deces sous forme
-    -- Présent contenu d: vrai
-    -- Absent: faux
+    carriere_longue
+      ou (selon date_deces sous forme
+          -- Présent contenu d: vrai
+          -- Absent: faux)
 ```
 
 ## Durée d'assurance
@@ -372,6 +575,13 @@ l'écart de cinq ans entre 62 et 67 ans. Pour un âge d'ouverture de 62 ans et
 9 mois, ce maximum est de 17 trimestres, soit 39,375 % (circulaire CNAV
 n° 2026-07, annexe 3).
 
+**Limite d'une liquidation provisoire.** Article R. 161-19-9 CSS (LEGIARTI000053335391) :
+« Lorsqu'un régime prévoit l'application d'un coefficient de minoration […], ce coefficient ne
+peut excéder 25 % du taux plein. » À 60 ans, l'âge d'annulation est à sept ans, et la durée
+peut manquer de plus de vingt trimestres : sans cette limite, le taux descendrait à 36,25 %
+avec 22 trimestres manquants, au lieu de 37,5 %. Elle vaut pour la seule retraite progressive.
+`trimestres_decote` reste le nombre de trimestres manquants, sans limite.
+
 **Arrondis** : mois entamés comptés entiers, puis trimestres arrondis à
 l'entier supérieur (R. 351-27). Le taux reste un décimal exact.
 
@@ -391,7 +601,12 @@ champ d'application LiquidationRg:
   définition trimestres_decote égal à
     si taux_plein_d_office alors 0 sinon decote.trimestres_decote
   définition taux égal à
-    si taux_plein_d_office alors taux_plein sinon decote.taux
+    si taux_plein_d_office alors taux_plein
+    sinon
+      (selon liquidation_provisoire sous forme
+       -- Présent contenu d:
+         Décimal.max de decote.taux, (taux_plein * (1,0 - d.minoration_maximale))
+       -- Absent: decote.taux)
 ```
 
 Le calcul lui-même, dans `DecoteRg` :
@@ -570,7 +785,8 @@ pension de 1,25 % par trimestre, « dans la limite de quatre trimestres par
 année ». La période de référence débute le premier jour du trimestre civil
 qui suit la date où l'assuré atteint l'âge d'ouverture des droits, s'il
 réunit alors la durée requise, ou sinon le premier jour du mois qui suit la
-date où il l'atteint.
+date où il l'atteint. Cet âge est l'âge **légal**, « l'âge prévu au premier alinéa de
+l'article L. 351-1 », même pour qui pouvait partir plus tôt pour carrière longue.
 
 **Écart au droit** (EAD-010) : le compte ne connaît que des totaux annuels.
 Pour chaque année, on compte les trimestres civils entièrement compris entre
@@ -633,7 +849,7 @@ champ d'application LiquidationRg:
   définition date_debut_surcote égal à
     si surcote_parentale
     alors date_naissance + (age_ouverture_droits - anticipation_surcote_parentale)
-    sinon date_ouverture_droits
+    sinon date_age_legal
 
   définition date_fin_surcote égal à
     selon date_deces sous forme
@@ -708,7 +924,8 @@ majoration pour enfants. Montant mensuel = montant annuel / 12.
 zéro, règle de l'opérateur `argent × décimal` de Catala), sur le montant
 mensuel. Aucun texte consulté ne fixe cet arrondi (EAD-013).
 
-Si le droit n'est pas ouvert à la date d'effet, la pension est nulle.
+Si le droit n'est pas ouvert à la date d'effet, la pension est nulle. Une pension portée au
+plancher de la retraite progressive part de ce plancher, déjà arrondi au centime.
 
 ```catala
 champ d'application LiquidationRg:
@@ -726,7 +943,9 @@ champ d'application LiquidationRg:
     (pension_plafonnee_annuelle + surcote_annuelle) * (1,0 + majoration_enfants)
 
   définition pension_mensuelle égal à
-    si droit_ouvert alors 1 € * (montant_annuel_exact / 12,0)
+    si plancher_applique
+    alors pension_sans_majoration * (1,0 + majoration_enfants)
+    sinon si droit_ouvert alors 1 € * (montant_annuel_exact / 12,0)
     sinon 0 €
 ```
 
@@ -744,23 +963,33 @@ Trois montants mensuels sont donc rendus avec la pension :
 - `montant_surcote` : la surcote, calculée sur la pension ramenée au maximum ;
 - `pension_base_taux_plein` : `pension_base` au taux plein. Les deux sont égales
   sans décote. Une pension avec décote n'a pas de surcote : la surcote demande la
-  durée requise.
+  durée requise. Une pension portée au plancher de la retraite progressive a pour
+  `pension_base_taux_plein` au moins sa `pension_base`.
 
 **Arrondi** : chacun est arrondi une fois, au centime le plus proche. Leur somme
 peut différer d'un centime de la pension (EAD-013).
 
 ```catala
 champ d'application LiquidationRg:
-  définition pension_base égal à
+  définition pension_base_calculee égal à
     si droit_ouvert alors 1 € * (pension_base_annuelle / 12,0)
     sinon 0 €
+
+  définition pension_base égal à
+    soit au_plancher égal à pension_sans_majoration - montant_surcote dans
+    si plancher_applique et au_plancher > pension_base_calculee alors au_plancher
+    sinon pension_base_calculee
 
   définition montant_surcote égal à
     si droit_ouvert alors 1 € * (surcote_annuelle / 12,0)
     sinon 0 €
 
   définition pension_base_taux_plein égal à
-    si droit_ouvert
-    alors 1 € * (sam_exact * taux_plein * coefficient_proratisation / 12,0)
-    sinon 0 €
+    soit calculee égal à
+      si droit_ouvert
+      alors 1 € * (sam_exact * taux_plein * coefficient_proratisation / 12,0)
+      sinon 0 €
+    dans
+    si plancher_applique et pension_base > calculee alors pension_base
+    sinon calculee
 ```

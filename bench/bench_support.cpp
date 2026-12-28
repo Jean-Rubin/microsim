@@ -1,5 +1,7 @@
 #include "bench_support.hpp"
 
+#include "microsim/legislation/baremes_transitions.hpp"
+
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -27,6 +29,23 @@ BaremesRg bench_baremes(const macro::IndicesMacro& indices) {
     if (!publies) {
         die("barèmes : " + publies.error().message);
     }
+    const std::filesystem::path params{MICROSIM_PARAMS_DIR};
+    const auto carrieres_longues =
+        charger_carrieres_longues(params / "carriere_longue.csv", params / "duree_requise_avant_2023.csv");
+    if (!carrieres_longues) {
+        die("carrières longues : " + carrieres_longues.error().message);
+    }
+    brancher_carrieres_longues(*publies, *carrieres_longues);
+    const auto cumul = charger_cumul(params / "cumul_emploi_retraite.csv");
+    if (!cumul) {
+        die("cumul d'un emploi et d'une retraite : " + cumul.error().message);
+    }
+    publies->cumul = *cumul;
+    const auto progressive = charger_progressive(params / "retraite_progressive.csv");
+    if (!progressive) {
+        die("retraite progressive : " + progressive.error().message);
+    }
+    publies->progressive = *progressive;
     auto b = baremes_depuis_hypotheses(*publies, indices, Year{1901}, Year{2100});
     if (!b) {
         die("barèmes prolongés : " + b.error().message);
@@ -43,12 +62,12 @@ PartsFp bench_parts_fp() {
 }
 
 BenchLegislation::BenchLegislation(ReformeRg reforme, ReformeAgircArrco reforme_aa, ReformeAspa reforme_aspa,
-                                   ReformeFp reforme_fp)
+                                   ReformeFp reforme_fp, ReformeCumul reforme_cumul)
     : indices_{cor_hypotheses(), Year{1900}, Year{2100}},
       backend_{std::make_unique<CatalaBackend>(bench_baremes(indices_), std::move(reforme), reforme_aa, reforme_aspa,
-                                               reforme_fp)},
+                                               reforme_fp, reforme_cumul)},
       native_{std::make_unique<NativeBackend>(backend_->baremes(), backend_->reforme(), reforme_aa, reforme_aspa,
-                                              reforme_fp)},
+                                              reforme_fp, reforme_cumul)},
       ctx_{LegislationBackendRef{*backend_}, &indices_, bench_parts_fp()} {}
 
 std::uint32_t env_uint(const char* name, std::uint32_t fallback) {
@@ -70,6 +89,8 @@ void LiquidationRows::push(const LiquidationRows& from, std::size_t i) {
     enfants_eus.push_back(from.enfants_eus[i]);
     enfants_autres_regimes.push_back(from.enfants_autres_regimes[i]);
     deces.push_back(from.deces[i]);
+    debut_activite.push_back(from.debut_activite[i]);
+    annee_2023.push_back(from.annee_2023[i]);
     for (std::size_t k = from.offsets[i]; k < from.offsets[i + 1]; ++k) {
         annee.push_back(from.annee[k]);
         spc.push_back(from.spc[k]);
@@ -82,7 +103,7 @@ void LiquidationRows::push(const LiquidationRows& from, std::size_t i) {
 
 LiquidationRgIn LiquidationRows::view() const noexcept {
     return LiquidationRgIn{person, naissance, effet, trimestres_enfants, nombre_enfants, enfants_eus,
-                           enfants_autres_regimes, deces,
+                           enfants_autres_regimes, deces, CarriereLongueIn{debut_activite, annee_2023},
                            CarriereRg{offsets, annee, spc, cotises, assimiles, autres_regimes}};
 }
 
@@ -99,6 +120,8 @@ BatchResult RecordingBackend::acquisition_rg(Year annee, const AcquisitionRgIn& 
 
 BatchResult RecordingBackend::liquidation_rg(const LiquidationRgIn& in, const LiquidationRgOut& out) const {
     const CarriereRg& c = in.carriere;
+    // Aucun scénario mesuré n'a de liquidation provisoire (retraite progressive) : ses colonnes, vides,
+    // ne sont pas enregistrées.
     for (std::size_t i = 0; i < in.person.size() && liq_.size() < limit_; ++i) {
         liq_.person.push_back(in.person[i]);
         liq_.naissance.push_back(in.date_naissance[i]);
@@ -108,6 +131,8 @@ BatchResult RecordingBackend::liquidation_rg(const LiquidationRgIn& in, const Li
         liq_.enfants_eus.push_back(in.nombre_enfants_eus[i]);
         liq_.enfants_autres_regimes.push_back(in.majorations_enfants_autres_regimes[i]);
         liq_.deces.push_back(in.date_deces[i]);
+        liq_.debut_activite.push_back(in.carriere_longue.debut_activite[i]);
+        liq_.annee_2023.push_back(in.carriere_longue.annee_2023_avant_reforme[i]);
         for (std::size_t k = c.offsets[i]; k < c.offsets[i + 1]; ++k) {
             liq_.annee.push_back(c.annee[k]);
             liq_.spc.push_back(c.salaire_porte_au_compte[k]);
