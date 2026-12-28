@@ -1,0 +1,21 @@
+# Contrefactuel sur le cumul d'un emploi et d'une retraite (tâche 11, plan J4 bis) : les
+# anciennes règles maintenues après 2027. À comparer avec la référence :
+#   microsim compare scenarios/reference.toml scenarios/cumul_anciennes_regles.toml
+#
+# Définition : la référence applique la LFSS 2026 (art. 102) aux assurés dont la première
+# pension de base prend effet à compter du 1er janvier 2027. Ici, cette date est repoussée
+# après l'horizon : personne n'y est soumis, et chacun garde les règles antérieures.
+#   - Anciennes règles (L. 161-22 CSS, rédaction de 2023 ; L. 85 CPCMR ; ANI, art. 89 et 90) :
+#     plafond de 160 % du SMIC ou du dernier salaire ; cumul intégral dès l'âge légal avec la
+#     durée requise, sinon à 67 ans, si toutes les pensions sont prises.
+#   - Nouvelles règles : réduction de 100 % du revenu avant l'âge légal, puis de 50 % au-delà
+#     d'un seuil ; cumul intégral à 67 ans ; suspension si une pension reste à demander.
+#
+# L'écart (contrefactuel moins référence) est donc l'OPPOSÉ de l'effet de la réforme de 2026.
+# C'est un effet mécanique : les départs et les emplois de retraités sont exogènes (EAD-058),
+# personne ne travaille plus ou moins selon la règle.
+extends = "reference.toml"
+name = "cumul_anciennes_regles"
+
+[legislation.reforme_cumul]
+date_application = 2200-01-01

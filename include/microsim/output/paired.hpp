@@ -246,6 +246,22 @@ struct PairedPerson {
     [[nodiscard]] bool linked() const noexcept { return link != Link::None; }
 };
 
+/// Champ d'une réforme du cumul d'un emploi et d'une retraite, d'après la première entrée en
+/// jouissance d'une pension de base, retraite progressive comprise.
+struct CumulScope {
+    Date jouissance_from;    ///< première entrée en jouissance d'une pension de base
+    Date regles_until;       ///< avant cette date (exclue), les deux scénarios n'ont pas les mêmes règles
+    bool autres_leviers = false;  ///< seuil ou parts : à compter de regles_until aussi
+
+    [[nodiscard]] constexpr bool change_de_regles(Date jouissance) const noexcept {
+        return jouissance >= jouissance_from && jouissance < regles_until;
+    }
+    [[nodiscard]] constexpr bool vise(Date jouissance) const noexcept {
+        return jouissance >= jouissance_from && (autres_leviers || jouissance < regles_until);
+    }
+    friend bool operator==(const CumulScope&, const CumulScope&) = default;
+};
+
 /// Qui la réforme vise. Tout se lit dans la référence et ne dépend pas de la réforme.
 ///
 /// **Concerné**, à un titre au moins :
@@ -258,7 +274,11 @@ struct PairedPerson {
 ///     compter de `publique_from`, ou de sa fraction en retraite progressive. Aucune date de départ ne lisant un montant, la référence dit
 ///     exactement qui en a une. Son minimum contributif, qui lit la pension publique dans son
 ///     plafond, est celui de la même personne : il ne lie personne d'autre ;
-///   - en âge d'être examiné pour l'ASPA à un 1er janvier, à compter de `aspa_from`.
+///   - en âge d'être examiné pour l'ASPA à un 1er janvier, à compter de `aspa_from` ;
+///   - retraité qui travaille après son départ, une pension de base ayant pris effet (une ligne de
+///     reductions_cumul au moins), si sa première entrée en jouissance d'une pension de base,
+///     retraite progressive comprise, est dans le champ de `cumul`. Départs et emplois ne lisent
+///     pas ces règles : la référence dit exactement qui en change.
 /// « Vit encore » : le jour du décès compris, comme legislation::vivant_le.
 ///
 /// **Lié par la réversion** : la réversion du régime général (legislation/reversion_rg.cpp)
@@ -275,6 +295,11 @@ struct PairedPerson {
 /// des services, et une réversion due à compter de cette date (L. 38 CPCMR).
 /// L'assuré ne lie pas par `pension_from` : la réversion se calcule sur sa pension avant minimum
 /// contributif.
+/// Une personne qui change de règles de cumul (CumulScope::change_de_regles) lie de même, comme
+/// défunt et comme partenaire : la date du cumul intégral déplace les droits de sa seconde pension,
+/// qui est une ressource et ouvre une réversion ; une pension publique suspendue n'est plus une
+/// ressource. Une réduction, elle, n'entre dans aucune ressource (EAD-060) : le seuil et les parts
+/// ne lient personne.
 ///
 /// **Lié par l'ASPA** : l'allocation (legislation/module_aspa.hpp) lit toutes les pensions du
 /// partenaire, réversions comprises. Est liée une personne qui, un 1er janvier à compter de
@@ -292,7 +317,17 @@ struct ReformScope {
     std::optional<Date> reversion_from;
     std::optional<Date> aspa_from;
     std::optional<Date> publique_from;
+    std::optional<CumulScope> cumul;
     std::optional<Date> effect_from;  ///< rien ne change avant cette date ; absente : inconnue
+};
+
+/// Règles de cumul des deux scénarios. Leur ordre est indifférent : une réforme qui rétablit les
+/// anciennes règles et celle qui applique les nouvelles visent les mêmes personnes.
+struct ReglesDeCumul {
+    legislation::ReformeCumul reference{};
+    legislation::ReformeCumul reforme{};
+    /// ParametresCumul::nouvelles_regles_debut, date des scénarios sans `date_application`.
+    Date en_vigueur = std::chrono::sys_days{std::chrono::year{2027} / 1 / 1};
 };
 
 /// Champ d'une réforme. `born_from` est la condition de génération du décalage de l'âge
@@ -302,7 +337,8 @@ struct ReformScope {
 [[nodiscard]] ReformScope reform_scope(const legislation::ReformeRg& reform,
                                        const legislation::ReformeAgircArrco& agirc_arrco = {},
                                        const legislation::ReformeAspa& aspa = {},
-                                       const legislation::ReformeFp& publique = {});
+                                       const legislation::ReformeFp& publique = {},
+                                       const ReglesDeCumul& cumul = {});
 
 struct PairingSpec {
     Year t0;

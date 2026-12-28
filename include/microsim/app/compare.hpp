@@ -7,7 +7,7 @@
 // scénarios (colonne scenario).
 //
 // Les deux scénarios résolus (--set appliqués aux deux) ne doivent différer que
-// par `name` et `legislation.reforme_rg.*` : même graine, même taille, mêmes
+// par `name` et les leviers de réforme (`legislation.reforme_*.*`) : même graine, même taille, mêmes
 // barèmes et hypothèses, donc même rejeu. Sinon : code 2.
 
 #include "microsim/app/run.hpp"
@@ -32,8 +32,8 @@ struct CompareRequest {
 [[nodiscard]] RunResult compare(const CompareRequest& request, std::ostream& out, std::ostream& err);
 
 /// Clés de deux formes canoniques qui diffèrent (présentes d'un seul côté ou de
-/// valeurs différentes), dans l'ordre canonique, hors `name` et
-/// `legislation.reforme_rg.*`.
+/// valeurs différentes), dans l'ordre canonique, hors `name` et les leviers de réforme
+/// (`legislation.reforme_*.*`).
 [[nodiscard]] std::vector<std::string> forbidden_differences(const std::string& canonical_reference,
                                                              const std::string& canonical_reform);
 

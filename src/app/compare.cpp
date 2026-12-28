@@ -50,7 +50,7 @@ std::map<std::string, std::string> canonical_lines(const std::string& canonical)
 bool may_differ(const std::string& key) {
     return key == "name" || key.starts_with("legislation.reforme_rg.") ||
            key.starts_with("legislation.reforme_agirc_arrco.") || key.starts_with("legislation.reforme_aspa.") ||
-           key.starts_with("legislation.reforme_fp.");
+           key.starts_with("legislation.reforme_fp.") || key.starts_with("legislation.reforme_cumul.");
 }
 
 }  // namespace
@@ -96,8 +96,8 @@ RunResult compare(const CompareRequest& request, std::ostream& out, std::ostream
     const Scenario& s_reform = resolved_reform->scenario;
     if (const auto keys = forbidden_differences(resolved_ref->canonical, resolved_reform->canonical); !keys.empty()) {
         err << "Scénario : la référence et la réforme ne doivent différer que par name et "
-               "legislation.reforme_rg.*, legislation.reforme_agirc_arrco.*, legislation.reforme_aspa.* ou "
-               "legislation.reforme_fp.* ; "
+               "legislation.reforme_rg.*, legislation.reforme_agirc_arrco.*, legislation.reforme_aspa.*, "
+               "legislation.reforme_fp.* ou legislation.reforme_cumul.* ; "
                "clés qui diffèrent :\n";
         for (const auto& k : keys) {
             err << "  " << k << '\n';
@@ -184,7 +184,10 @@ RunResult compare(const CompareRequest& request, std::ostream& out, std::ostream
                                    output::reform_scope(s_reform.legislation.reforme_rg,
                                                         s_reform.legislation.reforme_agirc_arrco,
                                                         s_reform.legislation.reforme_aspa,
-                                                        s_reform.legislation.reforme_fp),
+                                                        s_reform.legislation.reforme_fp,
+                                                        {s_ref.legislation.reforme_cumul,
+                                                         s_reform.legislation.reforme_cumul,
+                                                         p_ref.simulated->baremes().cumul->nouvelles_regles_debut}),
                                    &p_ref.simulated->indices()};
 
     for (std::uint32_t r = 0; r < s_ref.run.replications; ++r) {

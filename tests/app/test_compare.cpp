@@ -591,6 +591,53 @@ TEST_CASE("compare : scénario « traitement de référence » livré, départs 
     }
 }
 
+TEST_CASE("compare : scénario « anciennes règles du cumul » livré, dans les deux sens",
+          "[fast][long][app][paired][omp][cumul]") {
+    // La réforme et son inverse visent les mêmes personnes, pour des écarts opposés. Le gain net
+    // déduit les retenues du cumul, que le total dû ne compte pas.
+    const TempDir dir;
+    const fs::path scenarios = fs::path{MICROSIM_TESTS_DIR}.parent_path() / "scenarios";
+    const auto comparer = [&](const std::string& reference, const std::string& reforme) {
+        std::ostringstream o;
+        std::ostringstream e;
+        const app::RunResult r = app::compare(
+            app::CompareRequest{scenarios / reference, scenarios / reforme,
+                                {"run.households=80", "run.last_year=2035", "legislation.backend=\"native\"",
+                                 "checks.audit=\"yearly\"",
+                                 "engine.cumul_emploi.reprise_annual_rates=[0.8, 0.8, 0.8, 0.8]"},
+                                dir.path() / reforme, 4},
+            o, e);
+        INFO(e.str());
+        REQUIRE(r.code == app::ExitCode::Ok);
+        CHECK(integer(r.manifest, "paired[0].diagnostics.other") == 0);
+        CHECK(integer(r.manifest, "paired[0].diagnostics.at_reference_departure") == 0);
+        CHECK(integer(r.manifest, "paired[0].diagnostics.legislation_only") > 0);
+        return Lue{r.run_dir / "paired/individuals.parquet"};
+    };
+    const Lue aller = comparer("reference.toml", "cumul_anciennes_regles.toml");
+    const Lue retour = comparer("cumul_anciennes_regles.toml", "reference.toml");
+    REQUIRE(aller.lignes() == retour.lignes());
+    std::size_t vises = 0;
+    std::size_t retenues = 0;  // gain net différent de l'écart des montants dus
+    for (std::size_t i = 0; i < aller.lignes(); ++i) {
+        INFO("personne " << *aller.entier("person_id", i));
+        const std::int64_t concerned = *aller.entier("concerned", i);
+        const std::int64_t net = *aller.entier("delta_total_servi_cumul", i);
+        const std::int64_t du = *aller.entier("delta_total_cumul", i);
+        CHECK(*retour.entier("concerned", i) == concerned);
+        CHECK(*retour.entier("linked", i) == *aller.entier("linked", i));
+        CHECK(*retour.entier("delta_total_servi_cumul", i) == -net);
+        CHECK((concerned == 1 || net == du));
+        CHECK((concerned == 1 || *aller.entier("linked", i) == 1 || net == 0));
+        CHECK(aller.entier("delta_departure_months", i).value_or(0) == 0);
+        CHECK(*aller.entier("delta_jours_emploi", i) == 0);
+        vises += concerned == 1 ? 1U : 0U;
+        retenues += net != du ? 1U : 0U;
+    }
+    CHECK(vises > 10);
+    CHECK(retenues > 5);
+}
+
 TEST_CASE("compare : codes de retour", "[fast][app]") {
     const TempDir dir;
     const auto ref = dir.write("ref.toml", small_reference());
@@ -612,6 +659,10 @@ TEST_CASE("compare : codes de retour", "[fast][app]") {
         CHECK(app::forbidden_differences("legislation.reforme_aspa.x = 1\n", "legislation.reforme_agirc_arrco.y = 1\n")
                   .empty());
         CHECK(app::forbidden_differences("", "legislation.reforme_fp.annees_traitement_reference = 25\n").empty());
+        CHECK(app::forbidden_differences("", "legislation.reforme_cumul.date_application = 2200-01-01\n").empty());
+        CHECK(app::forbidden_differences("engine.cumul_emploi.p_temps_partiel = 0.5\n",
+                                         "legislation.cumul_emploi_retraite = \"x.csv\"\n") ==
+              std::vector<std::string>{"engine.cumul_emploi.p_temps_partiel", "legislation.cumul_emploi_retraite"});
     }
     SECTION("même nom") {
         const auto reform = dir.write("aod.toml", small_reform());

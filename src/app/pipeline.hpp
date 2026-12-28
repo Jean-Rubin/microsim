@@ -44,6 +44,9 @@ public:
 
     [[nodiscard]] const legislation::ContexteRg& context() const noexcept { return *ctx_; }
     [[nodiscard]] const macro::IndicesMacro& indices() const noexcept { return indices_; }
+    [[nodiscard]] const legislation::BaremesRg& baremes() const noexcept {
+        return catala_ ? catala_->baremes() : native_->baremes();
+    }
 
 private:
     macro::IndicesMacro indices_;

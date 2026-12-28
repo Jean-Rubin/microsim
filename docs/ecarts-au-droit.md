@@ -723,7 +723,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Référence** : CSS, art. L. 161-22 (LEGIARTI000053279730 ; avant 2027 : LEGIARTI000047453712) et D. 161-2-6 (LEGIARTI000055052854).
 - **Traitement** : hypothèse de comportement, et imputation stochastique de la quotité.
 - **Description** : un retraité reprend un emploi, puis le quitte, selon deux risques annuels (`engine.cumul_emploi` ; module `Transitions`, flux `CumulEmploi`). Le premier dépend de l'âge, de l'ancienneté du départ et du diplôme ; le second, de l'âge. Le modèle simplifie :
-  - **sans réaction aux règles** : ni la pension, ni sa réduction, ni la perspective d'une seconde pension n'entrent dans la décision. Une réforme du cumul n'a donc qu'un effet mécanique ;
+  - **sans réaction aux règles** : ni la pension, ni sa réduction, ni la perspective d'une seconde pension n'entrent dans la décision. Une réforme du cumul n'a donc qu'un effet mécanique (contrefactuel `scenarios/cumul_anciennes_regles.toml`, résultats dans [plan-J4-bis.md](plan-J4-bis.md), tâche 11) ;
   - **secteur privé seulement**, même pour un ancien agent public ;
   - **salaire** : celui du dernier emploi à temps complet avant le départ, multiplié par la quotité tirée. L'emploi à temps partiel d'une retraite progressive ne compte pas : le salaire repris est celui d'avant elle. Qui n'a jamais eu d'emploi n'en reprend pas ;
   - **quotité** : temps complet, ou temps partiel uniforme entre 20 et 80 % ; fixe pendant tout l'emploi ;

@@ -596,7 +596,8 @@ void PensionCumul::after_year(const Population& pop, Year y) {
 // --- Champ de la réforme --------------------------------------------------------------
 
 ReformScope reform_scope(const legislation::ReformeRg& reform, const legislation::ReformeAgircArrco& agirc_arrco,
-                         const legislation::ReformeAspa& aspa, const legislation::ReformeFp& publique) {
+                         const legislation::ReformeAspa& aspa, const legislation::ReformeFp& publique,
+                         const ReglesDeCumul& cumul) {
     ReformScope scope;
     // Date avant laquelle rien ne change : la plus ancienne des dates d'effet.
     const auto effet = [&](std::optional<Date> d) {
@@ -648,6 +649,20 @@ ReformScope reform_scope(const legislation::ReformeRg& reform, const legislation
         scope.publique_from = publique.effet_a_partir_du.value_or(kToujours);
         effet(scope.publique_from);
     }
+    // Une personne dont la première jouissance est entre les deux dates d'application change de jeu
+    // de règles ; après la plus tardive, les autres leviers la touchent dans les deux scénarios.
+    const Date date_reference = cumul.reference.date_application.value_or(cumul.en_vigueur);
+    const Date date_reforme = cumul.reforme.date_application.value_or(cumul.en_vigueur);
+    legislation::ReformeCumul a = cumul.reference;
+    legislation::ReformeCumul b = cumul.reforme;
+    a.date_application.reset();
+    b.date_application.reset();
+    if (a != b || date_reference != date_reforme) {
+        scope.cumul = CumulScope{.jouissance_from = std::min(date_reference, date_reforme),
+                                 .regles_until = std::max(date_reference, date_reforme),
+                                 .autres_leviers = a != b};
+        effet(scope.cumul->jouissance_from);
+    }
     return scope;
 }
 
@@ -672,7 +687,7 @@ Champ champ(const Population& ref, const ReformScope& scope) {
     const auto death = ref.get<persons::DeathDate>();
 
     // Visés par la pension propre : âge ou montant (`born_from`), minimum (`pension_from`), puis,
-    // plus bas, pension publique (`publique_from`).
+    // plus bas, pension publique (`publique_from`) et règles du cumul (`cumul`).
     const auto ne_apres = [&](PersonId p) { return scope.born_from && birth[p] >= *scope.born_from; };
     std::vector<unsigned char> propre(n, 0);
     for (std::size_t i = 0; i < n; ++i) {
@@ -726,6 +741,38 @@ Champ champ(const Population& ref, const ReformScope& scope) {
         }
     }
     c.concerned = propre;
+
+    // Visés par les règles du cumul, à partir de leur première année de cumul. Qui change de jeu de
+    // règles peut avoir une autre seconde pension, une autre suspension : il lie aussi.
+    if (scope.cumul) {
+        std::vector<Date> jouissance(n, Date::max());
+        for (const PensionId r : ref.table<Pensions>().row_ids()) {
+            const PensionKind kind = ref.get<pensions::Kind>()[r];
+            const Regime regime = ref.get<pensions::Regime>()[r];
+            if ((kind == PensionKind::DroitPropre || kind == PensionKind::Progressive) &&
+                (regime == Regime::Rg || is_public_base(regime))) {
+                Date& d = jouissance[ref.get<pensions::Person>()[r].value()];
+                d = std::min(d, ref.get<pensions::Start>()[r]);
+            }
+        }
+        for (const ReductionCumulId r : ref.table<ReductionsCumul>().row_ids()) {
+            const PersonId p = ref.get<reductions_cumul::Person>()[r];
+            const std::size_t i = p.value();
+            if (!scope.cumul->vise(jouissance[i])) {
+                continue;
+            }
+            c.concerned[i] = 1;
+            if (scope.cumul->change_de_regles(jouissance[i])) {
+                propre[i] = 1;
+                if (death[p]) {
+                    transmet[i] = 1;
+                }
+                // L'ASPA du 1er janvier de cette année-là était déjà fixée.
+                change_depuis[i] = std::min(
+                    change_depuis[i], first_day_of(ref.get<reductions_cumul::Year>()[r]) + std::chrono::days{1});
+            }
+        }
+    }
 
     // L'ASPA est calculée chaque 1er janvier, de T0 à la fin de la dernière année simulée.
     const Date dernier_examen = first_day_of(ref.first_unsimulated_year());

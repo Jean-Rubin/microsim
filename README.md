@@ -46,6 +46,7 @@ La première configuration construit Arrow C++ depuis les sources (environ 3 min
 ./build/release/microsim compare scenarios/reference.toml scenarios/reversion_sans_plafond.toml   # écarts appariés
 ./build/release/microsim compare scenarios/reference.toml scenarios/mico_releve.toml              # idem, minimum contributif
 ./build/release/microsim compare scenarios/reference.toml scenarios/fp_traitement_reference.toml  # idem, pension publique
+./build/release/microsim compare scenarios/reference.toml scenarios/cumul_anciennes_regles.toml   # idem, cumul emploi-retraite
 ./build/release/microsim schema                             # toutes les clés, avec leurs défauts
 ```
 
