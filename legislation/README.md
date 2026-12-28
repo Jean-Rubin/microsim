@@ -169,6 +169,8 @@ Les valeurs du point, réforme comprise (`ValeurAchatAppliquee` et `ValeurServic
 
 `NouvellePensionRg` (seconde pension d'un retraité en cumul intégral, `regime_general/rg_nouvelle_pension.catala_fr`) reste en Catala seulement : une ligne par seconde pension, ou par décès avant elle. Tests : `tests/legislation/test_nouvelle_pension.cpp`.
 
+`DureeCotisee` et `DepartAnticipe` (carrières longues, `regime_general/rg_carriere_longue.catala_fr`) sont appelés par les deux liquidations de base, dont les doubles natifs partagent le leur, `src/legislation/regles_carriere_longue.hpp`. `DebutActivite`, une ligne par personne l'année de ses 21 ans, a le sien, `src/legislation/native_carriere_longue.cpp`. Différentiel exact sur 20 000 carrières tirées au hasard : `tests/legislation/test_carriere_longue.cpp`. Leurs barèmes sont dans `params/carriere_longue.csv` et `params/duree_requise_avant_2023.csv`.
+
 `OuvertureProgressive` (conditions de la retraite progressive, `regime_general/rg_retraite_progressive.catala_fr`) est appelé par les deux liquidations de base. Leurs doubles natifs partagent le sien, `src/legislation/regles_retraite_progressive.hpp`. `FractionProgressive` reste en Catala seulement : une ligne par pension provisoire. Différentiel exact sur 20 000 lignes, liquidations provisoires et planchers compris : `tests/legislation/test_retraite_progressive.cpp`.
 
 ## Règles

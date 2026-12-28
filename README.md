@@ -12,11 +12,11 @@ Projet personnel, sous licence Apache-2.0. Aucune microdonnée confidentielle.
 ## Documentation
 
 - [Spécification](SPEC.md)
-- Plans des jalons clos : [J1](docs/plan-J1.md) (squelette de bout en bout), [J2](docs/plan-J2.md) (ménages, enfants, réversion), [J3](docs/plan-J3.md) (Agirc-Arrco et minima), [J4](docs/plan-J4.md) (fonction publique et polypensionnés)
-- Plan du jalon en cours : [J4 bis](docs/plan-J4-bis.md) (carrières longues, cumul emploi-retraite, retraite progressive)
+- Plans des jalons clos : [J1](docs/plan-J1.md) (squelette de bout en bout), [J2](docs/plan-J2.md) (ménages, enfants, réversion), [J3](docs/plan-J3.md) (Agirc-Arrco et minima), [J4](docs/plan-J4.md) (fonction publique et polypensionnés), [J4 bis](docs/plan-J4-bis.md) (carrières longues, cumul emploi-retraite, retraite progressive)
+- Jalon suivant : J5 (calibration), [SPEC.md](SPEC.md) § 13
 - [Registre des écarts au droit](docs/ecarts-au-droit.md)
 - [Scénarios, sorties, manifeste](docs/scenarios.md)
-- Mesures du backend législatif : [J1](docs/mesures-catala-J1.md), [J2](docs/mesures-catala-J2.md), [J3](docs/mesures-catala-J3.md), [J4](docs/mesures-catala-J4.md)
+- Mesures du backend législatif : [J1](docs/mesures-catala-J1.md), [J2](docs/mesures-catala-J2.md), [J3](docs/mesures-catala-J3.md), [J4](docs/mesures-catala-J4.md), [J4 bis](docs/mesures-catala-J4bis.md)
 
 ## Prérequis
 
