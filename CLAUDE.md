@@ -3,7 +3,7 @@
 Modèle de microsimulation dynamique des retraites, en C++23, avec une législation en Catala.
 
 - La spécification de référence est `SPEC.md`.
-- J1, J2, J3, J4 et J4 bis sont clos (`docs/plan-J1.md`, `docs/plan-J2.md`, `docs/plan-J3.md`, `docs/plan-J4.md`, `docs/plan-J4-bis.md`). Jalon suivant : J5, calibration (SPEC.md § 13 ; plan en brouillon sur la branche `claude/plan-j5`), une tâche par session.
+- J1, J2, J3, J4 et J4 bis sont clos (`docs/plan-J1.md`, `docs/plan-J2.md`, `docs/plan-J3.md`, `docs/plan-J4.md`, `docs/plan-J4-bis.md`). Jalon en cours : J5, calibration (SPEC.md § 13 ; plan : `docs/plan-J5.md`), sur la branche `claude/j5`, une tâche par session.
 
 ## Commandes
 
