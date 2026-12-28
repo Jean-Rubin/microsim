@@ -93,7 +93,7 @@ Barème de la CNAV, lu en entier, depuis 1983 :
 | Trimestre validé : 200 heures de SMIC au 1er janvier depuis 1972 ; montant trimestriel de l'AVTS de 1949 à 1971 ; 18 F de 1946 à 1948 ; 150 heures depuis 2014 | R. 351-9 | lu |
 | Année de l'effet : un trimestre validé au plus par trimestre civil écoulé, **aussi pour les départs passés** | R. 351-1 ; circulaire CNAV n° 2018-04, § 3.2 ([sources-J4bis.md](sources-J4bis.md)) | lu |
 | Garantie de 1983 : jamais moins que la pension calculée avec les règles d'avant le 1/4/1983 | L. 351-1 | lu ; non reprise, écart à inscrire à la tâche 3 |
-| Versement forfaitaire unique sous un seuil annuel (175 F, puis revalorisé), supprimé en 2016 | R. 351-26 | lu ; seuils par année non relevés |
+| Versement forfaitaire unique, égal à quinze fois la pension annuelle, quand elle est sous un seuil (175 F, puis revalorisé) ; supprimé le 8/2/2016 | R. 351-26 `000006749367`, `000025749165` | lu ; seuils par année non relevés |
 
 Repère : à 20 trimestres manquants, le taux vaut 25 % avec la règle de 1983 (50 % × (1 − 20 × 2,5 %)), 37,5 % avec celle d'aujourd'hui.
 
@@ -106,8 +106,8 @@ Repère : à 20 trimestres manquants, le taux vaut 25 % avec la règle de 1983 (
 | Depuis le 1/4/2010 : 4 trimestres pour la maternité et 4 pour l'éducation | L. 351-4 `000022267455` | lu ; déjà codé |
 | Pension majorée de 10 % à trois enfants | L. 351-12 ; R. 351-30 | déjà codé |
 | **Surcote** : 0,75 % par trimestre cotisé à partir du 1/1/2004 après 60 ans et la durée requise | D. 351-1-4 `000006736524` | lu |
-| Depuis le 1/1/2007 : 0,75 % (4 premiers), 1 % ensuite, 1,25 % après 65 ans | `000006736525` | lu |
-| Trimestres à partir du 1/1/2009 : 1,25 % ; après l'âge légal depuis le 1/7/2011 | `000020090083`, `000023397575` | lu |
+| Rédaction du 17/12/2006, pour **chaque trimestre accompli depuis le 1/1/2004** : 0,75 % (4 premiers), 1 % ensuite, 1,25 % après 65 ans | `000006736525` | lu ; première date d'effet concernée non lue (décret d'origine), à chercher à la tâche 3 |
+| Trimestres accomplis depuis le 1/1/2009 : 1,25 % (les précédents gardent leur barème) ; après l'âge légal depuis le 1/7/2011 | `000020090083`, `000023397575` | lu |
 | **Minimum contributif, 1/4/1983** : 26 400 F par an, proratisé en 150e, au taux plein ; revalorisé comme les pensions dès 1984 | L. 351-10 `000006742925` ; R. 351-25 `000006749365` | lu |
 | Depuis 2004 : minimum simple et **minimum majoré** (périodes cotisées). 6 511,06 € et 6 706,39 € au 1/1/2004 ; 6 760,82 € et 7 172,54 € au 1/1/2006 ; 6 958,21 € et 7 603,41 € au 1/1/2008 | L. 351-10 `000006742926` ; D. 351-2-1 ; barème CNAV « Minimum contributif » (2004-2027) | lu |
 | Majoré réservé à 120 trimestres cotisés : effets depuis le **1/4/2009** ; aucun seuil avant ; depuis cette date, la surcote s'ajoute au minimum | L. 351-10 `000019959492` ; D. 351-2-2 `000020090096` | lu |
@@ -183,7 +183,7 @@ Loi 2003-775, art. 66 (`000006758610`, lu) ; CNRACL : art. 65 (`000006400937`, l
 
 - Depuis 2009, un sédentaire a la durée de sa **génération** (§ 3), même si son âge d'ouverture a été relevé. Qui peut partir avant 60 ans prend la durée de ceux qui ont 60 ans l'année où il peut partir : 161 pour un actif ouvrant ses droits en 2009 (art. 5, VI, `000020627929`, `000023030932`, lu).
 - Pension : 75 % × trimestres liquidables / durée ; décote de 20 trimestres au plus, sur la durée **tous régimes** (L. 13 `000006362702`, L. 14 `000006362704`, lus).
-- **Surcote** depuis 2004 : 0,75 % par trimestre après 60 ans ; 1,25 % pour les trimestres effectués depuis 2009 (L. 14 `000006362704`, `000019959691`).
+- **Surcote** : 0,75 % par trimestre cotisé après 60 ans depuis le 1/1/2004, **vingt trimestres au plus** (L. 14, III `000006362704`, lu) ; 1,25 % pour les trimestres effectués depuis 2009, pensions prenant effet depuis le 1/4/2009 (`000019959691`, lu) ; plafond supprimé dans la rédaction du 11/11/2010 (`000023033613`, lu).
 - Revalorisation sur les prix depuis 2004 (L. 16), aux mêmes dates et taux que le régime général : IPP `revalorisation_pension_servie.yaml`, à recouper à la tâche 4.
 
 ### Âges depuis le 1er juillet 2011
