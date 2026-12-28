@@ -62,7 +62,7 @@ La liste complète est dans [plan-J4-bis.md](plan-J4-bis.md), « Points laissés
 
 ## Constats qui structurent le plan
 
-- **Le passé est en euros de 2020 constants** : les indices valent 1 jusqu'en 2020 (`include/microsim/macro/hypotheses.hpp`, EAD-015). Les salaires des épisodes sont déjà exprimés au niveau de 2020 : de vrais indices historiques suffisent, sans toucher aux épisodes.
+- **Le passé était en euros de 2020 constants** jusqu'à la tâche 2, qui lui a donné ses barèmes (EAD-015). Les salaires des épisodes restent au niveau de 2020 : l'indice du salaire moyen les convertit.
 - **Les générations d'avant 1958 ont les règles de 1958** (EAD-011), et le générateur ne fait partir personne avant 62 ans (`SyntheticParams::Retirement::min_age`), même pour carrière longue (EAD-057). D'où un pic de départs en 2020 : 1 653 à 10⁵ personnes avec `TauxPlein`, contre 534 à 621 par an ensuite. L'année 2020 ne se lit pas.
 - **Deux lois de carrière coexistent** : `SyntheticParams::Careers` pour le passé, `LabourParams` pour la simulation. Il y a donc une rupture à T0, et tout serait à caler deux fois.
 - **Le salaire est uniforme par diplôme**, tiré à chaque embauche. L'effet individuel et la composante persistante de SPEC.md § 5.2 n'existent pas. Avec des carrières publiques trop morcelées, c'est la cause probable de la part trop élevée du minimum garanti (EAD-050).
@@ -143,11 +143,56 @@ La tâche 0 passe avant tout calage : elle change des pensions. Les tâches 1 et
       - tâche 7 : distribution des salaires par sexe, âge et diplôme encore à chercher ;
       - tâche 8 : à 10⁵ personnes, une bande d'un seul âge donne zéro décès par arrondi jusque vers 40 ans. Regrouper les âges, ou tirer l'arrondi ;
       - tâche 10 : solde migratoire négatif à l'âge 0, inexpliqué.
-- [ ] **2. Séries historiques**
+- [x] **2. Séries historiques**
   - Prix, salaire moyen, PASS et SMIC avant 2020, anciens francs et francs convertis en euros. Barèmes publiés jusqu'en 2026, projetés ensuite : aujourd'hui, les valeurs publiées de 2021 à 2026 ne servent pas à la simulation.
   - `params/hypotheses_macro.csv`, `src/macro/hypotheses.cpp`, `src/legislation/baremes_rg.cpp`.
   - Vérifier chaque endroit qui suppose un indice égal à 1 avant 2020 : euros constants des écarts appariés, déciles de carrière, barèmes de J3 et J4.
   - *Fin* : EAD-015 réduit ; SAM d'une carrière 1975-2015 recalculé à la main.
+  - **Compte rendu** (28 décembre 2026) : la simulation lit les barèmes publiés à leurs dates jusqu'en 2026, et les projette ensuite. Aucune règle historique (âges, durées, nombre d'années, décote) n'est touchée.
+    - **Séries** : `scripts/series-historiques.py` écrit `params/hypotheses_macro.csv` (prix 1901-2025, salaire moyen 1949-2025, trajectoire du COR jusqu'en 2039), `pass_smic.csv` (plafond depuis 1930, SMIC depuis 1951, salaire validant un trimestre de 1930 à 2013), `coefficients_salaires.csv` (tables de la CNAV de 1949 à 1993, et 2026) et `revalorisations.csv` (pensions et salaires depuis 1949). Les fichiers d'origine restent hors du dépôt.
+    - **Règles** : de 1994 à 2025, chaque revalorisation tronque l'ancien coefficient au millième, y compris en cours d'année ; les 33 tables publiées sont retrouvées. Une pension reçoit au 1er janvier les seules hausses postérieures à sa date d'effet. Avant 2014, un trimestre se valide sur le montant publié (R. 351-9), et non sur 150 heures de SMIC.
+    - **Effet à 10⁵ personnes**, masses cumulées de 2020 à 2070, un commit par cause :
+
+      | Régime | Prix et salaires depuis 2021 | Barèmes historiques | Salaire validant |
+      | :- | -: | -: | -: |
+      | Régime général | −1,26 % | −7,00 % | −0,21 % |
+      | Agirc-Arrco | −0,05 % | +4,48 % | −0,05 % |
+      | SRE | −1,55 % | −0,98 % | −0,04 % |
+      | CNRACL | −1,60 % | −1,02 % | −0,02 % |
+      | RAFP | −3,01 % | +3,09 % | +0,10 % |
+      | Réversion du régime général | −6,22 % | +4,18 % | +0,04 % |
+      | Réversion Agirc-Arrco | −0,05 % | +4,91 % | +0,03 % |
+      | ASPA | +1,17 % | +7,32 % | +0,75 % |
+      | Total | −1,12 % | −2,70 % | −0,12 % |
+
+      L'effet des barèmes historiques se concentre sur les pensions déjà servies : au régime général, −22,8 % en 2020 et −0,7 % en 2070. En 1990, le salaire moyen réel valait 0,82 fois celui de 2020, et le plafond 1,02 fois le salaire moyen, contre 1,14 en 2020 : moins de salaire porté au compte, plus de points sur la tranche 2.
+    - **Endroits qui supposaient un indice égal à 1 avant 2020** :
+
+      | Endroit | Verdict |
+      | :- | :- |
+      | Écarts appariés, pension à la liquidation (`paired.cpp`, `liquidation`) | déflatée par les prix de l'année d'effet : correct, le déflateur est maintenant réel pour les effets d'avant 2020 |
+      | Écarts appariés, cumuls (`PensionCumul::after_year`) | années simulées seulement : correct |
+      | Déciles de carrière (`career_deciles`) | salaires des épisodes au niveau de 2020, donc relatifs au salaire moyen : correct, inchangé |
+      | Conversions du bilan (`aspa.cpp`, `reversion_rg.cpp`, `lots_rg.cpp`, `agirc_arrco.cpp`, `fonction_publique.cpp`, `adaptation_rg.cpp`) | × I_w de l'année : correct |
+      | Revalorisation des pensions (`catala_backend.cpp`, `native_service.cpp`) | une par an au plus : **corrigé**, coefficient selon la date d'effet |
+      | Pension du défunt (`reversion_rg.cpp`, `reversion_publique.cpp`) | datée de la réversion : **corrigé**, la hausse de juillet 2022 se perdait |
+      | Valeur d'achat du point avant 2019 | suivait le salaire de l'année précédente : **corrigé**, elle suit celui de l'année |
+      | Coefficients avant 1949 | barème manquant pour la réversion d'un assuré mort jeune : **corrigé**, coefficient 1 |
+      | Dernier salaire du cumul (`cumul.cpp`) | rapport des prix, et non coefficients publiés : gardé, inscrit à EAD-015 |
+      | Traitement moyen de 25 ans (`fp_traitement_reference`) | coefficients des salaires : correct ; approché quand la cessation tombe une année à hausse intermédiaire |
+      | Barèmes de J3 et J4 | valeurs publiées, puis projections ; avant leur première valeur, rétroprojetés (EAD-015) |
+      | Barèmes de J4 bis (`baremes_transitions.cpp`) | partent de 2027 : correct |
+      | Audit et validation (`audit.cpp`, `module_rg.cpp`) | relisent les mêmes barèmes et la même date d'effet : correct |
+      | Bancs et tests (`bench_support.cpp`, `engine_support.hpp`) | les bancs lisent les séries réelles ; les hypothèses synthétiques des tests, sans observation, gardent l'ancienne règle |
+      | `scenarios/mico_releve.toml` | levier inchangé (+13,405 %), commentaire refait : 121 € par mois au niveau de 2026 |
+
+    - **Preuves** : cas type 25 (salaire annuel moyen de 1975 à 2015, 23 771,76 €), Clerk et C++ ; treize défauts volontaires, tous détectés ; audit annuel sans écart et sorties identiques entre Catala et natif, à 10⁴ personnes ; cinq contrefactuels rejoués avec `checks.audit = "yearly"`, code 0, aucun écart hors champ (3 383 à 11 940 personnes, 26 paires de colonnes). `TauxPlein` : 16,65 s en médiane de cinq (garde-fou de 20 s ; 16,96 s à la tâche 0).
+    - **Pour la suite** :
+      - tâche 3 : minimum contributif et plafond d'avant 2013 rétroprojetés ; majoration exceptionnelle de septembre 2023 des pensions déjà servies absente ; revalorisation de 2020 selon la pension totale (D8) ;
+      - tâche 4 : minimum garanti lu pour 2026 seulement, déduit de 2013 à 2025, rétroprojeté avant ;
+      - tâche 5 : valeurs du point d'avant 2019 rétroprojetées ; la part de la tranche 2 dépend désormais du vrai plafond ;
+      - tâche 14 : en 2020, pension moyenne du régime général de 747 € contre 970 € avant les barèmes historiques, allocataires de l'ASPA +49 %, réversions du régime général +35 % ;
+      - les flux d'une année à hausse intermédiaire (2022) sont trop bas, le niveau du 1er janvier suivant est juste (EAD-015) : à garder en tête pour les cibles de 2021 à 2023.
 - [ ] **3. Régime général historique**
   - Champ : pensions prenant effet à compter du 1er avril 1983. Les plus anciennes reçoivent les règles de 1983 (registre) : parties à 60 ans ou plus, ces personnes ont au moins 96 ans en 2020.
   - Âge d'ouverture, durée requise et durée de proratisation, SAM de 10 à 25 années, décote et surcote, trimestres pour enfants, minimum contributif, revalorisation des salaires et des pensions.

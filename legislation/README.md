@@ -9,8 +9,9 @@ legislation/
   clerk.toml            configuration Clerk : dossiers, cibles compilées en C
   essais/               essai technique de l'outillage (tâche 1), pas du droit
   baremes/              séries annuelles sourcées (CSV), chargées par l'adaptateur
-    pass_smic.csv              PASS et SMIC horaire au 1er janvier, 2014-2026
-    coefficients_salaires.csv  coefficients de revalorisation, effet 2026
+    pass_smic.csv              PASS (depuis 1930), SMIC horaire (depuis 1951), salaire validant un trimestre (1930-2013)
+    coefficients_salaires.csv  coefficients de revalorisation des salaires, effets 1949-1993 et 2026
+    revalorisations.csv        revalorisations des pensions et des salaires, 1949-2026
     reversion_minimum.csv      minimum annuel de la réversion, par date d'effet, 2013-2026
     reversion_plafond_majoration.csv  plafond trimestriel de la majoration de 11,1 %, idem
                                (valeur à la date, et non à l'année : revalorisations en cours d'année)
