@@ -192,7 +192,8 @@ TEST_CASE("agrégats simulés : servi = dû − réductions − suspension, effe
 
         const Date suivant = first_day_of(y + years{1});
         const auto death = pop.get<persons::DeathDate>();
-        const auto vivant = [&](PersonId p) { return !death[p] || *death[p] > suivant; };
+        // Jour du décès compris, comme dans la législation (vivant_le).
+        const auto vivant = [&](PersonId p) { return !death[p] || *death[p] >= suivant; };
         struct Situation {
             bool retraite = false;
             bool progressive = false;
