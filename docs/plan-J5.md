@@ -1,6 +1,6 @@
 # Plan du jalon J5 : passé reconstitué, population calée, calibration
 
-Référence : SPEC.md § 13. Une tâche correspond à une session Claude Code : `/clear` entre deux tâches. Jalon précédent : [plan-J4-bis.md](plan-J4-bis.md), clos le 28 décembre 2026. Brouillon mis à jour ce jour-là ; les points de la section « À valider avant de commencer » attendent une réponse.
+Référence : SPEC.md § 13. Une tâche correspond à une session Claude Code : `/clear` entre deux tâches. Jalon précédent : [plan-J4-bis.md](plan-J4-bis.md), clos le 28 décembre 2026. Plan mis à jour ce jour-là.
 
 Une tâche n'est close que si quatre conditions sont réunies :
 
@@ -27,7 +27,7 @@ J1 à J4 bis ont construit la mécanique sur une population purement synthétiqu
 
 Le jalon a une tâche de reprise (0), puis 16 tâches en quatre lots, avec une **clôture intermédiaire (J5-A)** après le lot A. Les règles historiques sont en effet un jalon à elles seules, et leur résultat est utile même si la suite glisse.
 
-## Décisions prises avant de commencer (25 décembre 2026)
+## Décisions prises avant de commencer (25 et 28 décembre 2026)
 
 | Sujet | Décision | Conséquence |
 | :- | :- | :- |
@@ -36,13 +36,8 @@ Le jalon a une tâche de reprise (0), puis 16 tâches en quatre lots, avec une *
 | Migrations (SPEC.md § 5.1) | module d'immigration nette | tâche 10 |
 | Passé d'avant 2020 | séries réelles **et** règles historiques | lot A |
 | Garde-fou de temps | **20 s** au lieu de 15 s (`TauxPlein`, 10⁵ personnes, 2020-2070, backend natif, 1 thread) | **3,7 s de marge** sur les 16,3 s de la fin de J4 bis ([mesures-catala-J4bis.md](mesures-catala-J4bis.md)) : pas d'optimisation tant qu'il est tenu. L'objectif de 30 s, `ValeurOption` comprise, ne change pas |
-
-## À valider avant de commencer
-
-| Question | Proposition | Raison |
-| :- | :- | :- |
-| Le garde-fou de 20 s couvre-t-il `HasardCale` ? | non : temps relevé à chaque tâche, sans plafond | il prend 20,8 s à la fin de J4 bis, et l'ABC le lancera sur 10⁴ personnes |
-| L'emploi des retraités et la retraite progressive réagissent-ils aux règles ? | non en J5 : niveaux réglés sur la DREES (tâche 14), comportements toujours exogènes | aucune donnée pour estimer cette réaction. Le contrefactuel du cumul reste un effet mécanique. Le plan de J4 bis renvoyait cette réaction à J5 |
+| `HasardCale` et le garde-fou (28/12) | non couvert | temps relevé à chaque tâche, sans plafond : 20,8 s à la fin de J4 bis, mais l'ABC le lancera sur 10⁴ personnes |
+| Emploi des retraités et retraite progressive (28/12) | sans réaction aux règles en J5 | niveaux réglés sur la DREES (tâche 14), faute de données pour estimer une réaction. Le contrefactuel du cumul reste un effet mécanique |
 
 ## Retours de J4 et de J4 bis, suite donnée
 
@@ -219,7 +214,7 @@ Accès vérifié le 25/12/2026, et le 28/12/2026 pour la CNAV, l'Agirc-Arrco et 
 
 ## Hors de J5
 
-Patrimoine, santé et invalidité, émigration individuelle, contractuels et Ircantec, indépendants, règles de réversion d'avant 2014, bouclage macroéconomique, interface web (J6).
+Réaction de l'emploi des retraités et de la retraite progressive aux règles, patrimoine, santé et invalidité, émigration individuelle, contractuels et Ircantec, indépendants, règles de réversion d'avant 2014, bouclage macroéconomique, interface web (J6).
 
 ## Risques
 
