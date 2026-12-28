@@ -385,7 +385,10 @@ private:
                 continue;
             }
             if (d.etat == EtatDroitReversion::Revisable) {
-                pour_chaque_ressource_nouvelle(p, [&](Date effet) { proposer(mois_suivant(effet)); });
+                pour_chaque_pension_nouvelle(p, [&](Date effet) { proposer(mois_suivant(effet)); });
+                for (const RenteReversion& r : publiques_.de(p)) {
+                    proposer(r.effet);
+                }
                 proposer(d.date_definitive);
             }
             pour_autres_ayants_droit(d, [&](Date mort) { proposer(mois_suivant(mort)); });
@@ -407,10 +410,10 @@ private:
         }
     }
 
-    /// Effets, dans l'année, des pensions de p qui comptent dans ses ressources, et fin de sa
-    /// fraction. Ceux de décembre sont examinés au 1er janvier, comme tout.
+    /// Effets, dans l'année, des pensions personnelles, des nouvelles pensions et de la fraction de
+    /// p, et fin de celle-ci. Ceux de décembre sont examinés au 1er janvier, comme tout.
     template <class F>
-    void pour_chaque_ressource_nouvelle(PersonId p, const F& f) const {
+    void pour_chaque_pension_nouvelle(PersonId p, const F& f) const {
         const auto de_l_annee = [&](Date effet) {
             if (year_of(effet) == t_) {
                 f(effet);
@@ -427,9 +430,6 @@ private:
             if (fraction->fin) {
                 de_l_annee(*fraction->fin);
             }
-        }
-        for (const RenteReversion& r : publiques_.de(p)) {
-            de_l_annee(r.effet);
         }
     }
 
@@ -491,10 +491,9 @@ private:
                 l.derniere_pension = std::max(l.derniere_pension.value_or(effet), effet);
             });
         }
-        // Pensions de L. 353-6, tous régimes, majorations pour enfants comprises, « afférentes aux
-        // trois mois civils » précédents (R. 353-12). Les réversions du régime général s'y ajoutent
-        // plus loin, à leur montant en x.
-        l.pensions_trimestre = publiques_.mensualites(p, x, months{3}) + agirc_arrco_.mensualites(p, x, months{3}) +
+        // Pensions de L. 353-6, tous régimes, majorations pour enfants comprises. Les réversions du
+        // régime général s'y ajoutent plus loin.
+        l.pensions_trimestre = (publiques_.mensualite(p, x) + agirc_arrco_.mensualite(p, x)) * std::int64_t{3} +
                                pension_due(p, x, months{3}).total;
         return l;
     }
@@ -596,10 +595,11 @@ private:
         const Date abattement = std::clamp(debut_abattement_activite(f_.birth[p]), fenetre.debut, fenetre.fin);
         Ressources r;
         r.activite_abattable = salaires(p, Fenetre{abattement, fenetre.fin});
-        // Une réversion publique ouverte en x n'a rien versé : elle compte au mois suivant, si celle
-        // du régime général est encore révisable (EAD-024).
+        // Réversions des autres régimes : la mensualité due en x vaut pour toute la période, trois ou
+        // douze mois. Elles comptent donc à plein dès l'ouverture, même le jour où s'ouvre celle du
+        // régime général : interprétation provisoire (EAD-024).
         r.autres = salaires(p, Fenetre{fenetre.debut, abattement}) + pension_retenue(p, x, m, AyantDroit::Beneficiaire) +
-                   publiques_.mensualites(p, x, m);
+                   publiques_.mensualite(p, x) * std::int64_t{m.count()};
         if (const PersonId c = conjoint(p, x); c.is_valid()) {
             r.autres += salaires(c, fenetre) + pension_retenue(c, x, m, AyantDroit::Autre);
         }
@@ -916,14 +916,12 @@ std::span<const RenteReversion> RentesReversion::de(PersonId p) const noexcept {
     return std::ranges::equal_range(rentes_, p, {}, &RenteReversion::beneficiaire);
 }
 
-Cents RentesReversion::mensualites(PersonId p, Date x, std::chrono::months m) const noexcept {
-    // Mois qui précède x ; pour le 1er janvier de t, dont décembre n'est pas connu, ce jour même.
-    const auto ecoules = static_cast<unsigned>(nombre_de_mois(first_day_of(t_), x));
-    const unsigned bit = ecoules == 0 ? 0U : ecoules - 1U;
+Cents RentesReversion::mensualite(PersonId p, Date x) const noexcept {
+    const auto mois = static_cast<unsigned>(nombre_de_mois(first_day_of(t_), x));
     Cents total{0};
     for (const RenteReversion& r : de(p)) {
-        if (((static_cast<unsigned>(r.mois_servis) >> bit) & 1U) != 0) {
-            total += r.mensualite * nombre_de_mois(std::max(r.effet, first_of_month_plus(x, -m)), x);
+        if (((static_cast<unsigned>(r.mois_servis) >> mois) & 1U) != 0) {
+            total += r.mensualite;
         }
     }
     return total;

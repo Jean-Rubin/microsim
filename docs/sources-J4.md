@@ -226,7 +226,7 @@ Quand les compter dans la réversion RG (tâche 10) :
 | Pensions propres : mensualités dues des 3 mois civils qui précèdent la date d'effet, à défaut des 12 mois ; « montant théorique des arrérages dus », et non versés | R. 353-1 `000038790257` ; R. 815-29 `000029968931`, al. 2 | lu |
 | Pension modifiée : le nouveau montant compte dès le premier jour du terme suivant, quelle que soit la date de paiement | R. 815-42 `000006753836`, al. 2 | lu |
 | Dernière révision : 3 mois après l'entrée en jouissance de « l'ensemble des avantages personnels de retraite de base et complémentaire » | R. 353-1-1 `000053335692` | lu |
-| Réversion publique ouverte **le même jour** que celle du RG : zéro à l'ouverture, comptée le premier du mois suivant si la réversion RG est encore révisable, sinon jamais | R. 353-1 ; R. 815-29, al. 2 ; circulaire CNAV 2010-58, § 22 et 24 | lu à la tâche 10 de J4 bis ; « jamais » est déduit, pratique des caisses non vérifiée (EAD-024). J4 la comptait pour toute la période, par extension de R. 815-42 |
+| Réversion publique ouverte **le même jour** que celle du RG : comptée pour toute la période | aucun texte lu ne le dit ; la circulaire CNAV 2010-58 semble distinguer l'ouverture du droit (§ 1) de ses révisions (§ 2, « sommes réellement perçues ») | **interprétation provisoire**, décidée le 27/12/2026 (EAD-024), **à vérifier quand le site de l'Assurance retraite sera sorti de maintenance**. Les circulaires 2005-17 (§ 143, 146, 321 et 322) et 2006-6 (§ 12 et 32) ne traitent pas ce cas |
 | Minimum de la réversion RG : soixantièmes selon la seule durée du défunt au RG ; les trimestres de fonctionnaire sont ignorés | circulaire CNAV 2005-17, § 222 (100/140) et 2232 (40/60), exemples | lu, tâche 12 ; paragraphe complété par la circulaire 2008/42, non lue |
 | Plafond de la majoration de 11,1 % : pensions propres **et réversions**, de base et complémentaires | R. 353-12 `000020791843` | lu ; réversions Agirc-Arrco comprises depuis la tâche 10 de J4 bis |
 
@@ -424,7 +424,7 @@ Défunt : l'agent de P1, décédé le 12/11/2026. Effet le 1/12/2026.
 
 Veuve de 66 ans, seule. Pension RG du défunt 800 € par mois, au moins 60 trimestres.
 
-**Réversion RG réduite.** Pensions propres : RG 700 €, publique 600 € et 60 € de majoration pour enfants, RAFP 40 €. Réversion publique 500 €, réversion RAFP 30 €, servies depuis trois mois au moins (d'un autre défunt, par exemple ; ouvertes le même jour, elles ne compteraient pas : § 5).
+**Réversion RG réduite.** Pensions propres : RG 700 €, publique 600 € et 60 € de majoration pour enfants, RAFP 40 €. Réversion publique 500 €, réversion RAFP 30 €.
 
 - Réversion RG théorique : 54 % × 800 = 432 €.
 - Ressources : 700 + 600 + 40 + 500 + 30 = 1 870 € (sans les 60 € de majoration). Plafond : 25 001,60 / 12 = 2 083,47 €.
