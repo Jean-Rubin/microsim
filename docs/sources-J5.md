@@ -1,0 +1,404 @@
+# Sources de J5 : règles historiques, cibles et protocole
+
+Produit par la tâche 1 de [plan-J5.md](plan-J5.md). Lectures faites le 28/12/2026. Ce document donne :
+
+- les séries et les règles d'avant 2020 que les tâches 2 à 5 codent (§ 2 à 5) ;
+- les cibles (§ 6) et le **protocole figé** (§ 7) des tâches 6 à 15 ;
+- les points tranchés (§ 8) et ce qui manque (§ 9).
+
+Les écarts du modèle sont dans [ecarts-au-droit.md](ecarts-au-droit.md).
+
+« Lu » : le texte ou le fichier lui-même a été lu, dans la version indiquée. « Exposé » : lu dans un document officiel qui cite un texte non lu. « Barème » : valeur lue dans une base de barèmes, sans son texte d'origine. « Non lu » : cité, jamais ouvert.
+
+## 1. Où lire
+
+`000006749434` abrège `LEGIARTI000006749434`. CSS, CPCMR, décret CNRACL et lois : identifiants dans [sources-J4.md](sources-J4.md), § 1. Le code d'avant 2004 de la CNRACL est le décret n° 65-773 du 9/9/1965. LEGI ne remonte pas au-delà de la codification de 1985 pour le CSS : la rédaction du 21/12/1985 est retenue dès le 1/4/1983 (ordonnance n° 82-270 et décret n° 82-628, qui l'ont créée, sont dans LEGI mais n'ont pas été confrontés article par article).
+
+| Source | Accès | Licence, usage |
+| :- | :- | :- |
+| Base LEGI (DILA) | `https://echanges.dila.gouv.fr/OPENDATA/LEGI/`, archive du 8/11/2026 | licence ouverte ; tous les textes « lus » |
+| **Barèmes de l'IPP**, format YAML | `https://gitlab.com/ipp/partage-public-ipp/baremes-ipp/baremes-ipp-yaml`, commit `9f720b09aa3566bbddf9c2291f15c6a35919d776` (28/10/2026) | **licence ouverte (Etalab), vérifiée** : reprise permise avec mention de la source. « IPP » ci-dessous, chemins relatifs à `parameters/` |
+| **Barèmes de la CNAV** | `https://legislation.lassuranceretraite.fr/api/v1/baremes` (JSON, tous les barèmes) | revalorisations, minimum contributif, plafonds, coefficients de 2013 à 2026 |
+| CNAV, coefficients de 1949 à 2012 | même site, `/_layouts/CAMPUS/Campus-baremes/js/declare/decREVCOEFSALCOT.js` (86 tables) | coefficients applicables aux salaires |
+| Insee, base BDM | `https://bdm.insee.fr/series/sdmx/data/SERIES_BDM/<série>` | prix, salaires |
+| Insee, projections de juin 2026 | `https://www.insee.fr/fr/statistiques/8990858` (scénarios), `…/8990899` (mortalité) | cibles démographiques |
+| Insee, population | `…/8999013` (âge), `…/8999021` (situation conjugale), `…/8721189` (mortalité observée) | cibles démographiques |
+| DREES, données ouvertes | `https://data.drees.solidarites-sante.gouv.fr/`, jeux `1393_les-effectifs-et-montants-de-pension-des-retraites` et `donnes_eacr` (EACR), `3013_donnees-statistiques-sur-les-caracteristiques-des-retraites` et `4178_distribution-des-pensions-mensuelles` (EIR 2020), `2596_les-droits-valides-au-cours-de-la-carriere` (EIC 2017), `1377_le-minimum-vieillesse` | cibles |
+| DREES, *Les retraités et les retraites*, édition 2026 | `https://www.vie-publique.fr/files/rapport/pdf/305111.pdf` | définitions, fiches 11, 22, 23 et 26 à 28 |
+| COR, rapport de juin 2026 et classeurs de données | `https://www.cor-retraites.fr/rapports-du-cor/rapport-annuel-cor-juin-2026-evolutions-perspectives-retraites-france` | cibles, séries, contrôles |
+| DGAFP, *Chiffres clés 2026* | `https://www.fonction-publique.gouv.fr/files/files/publications/publications-dgafp/cc-2026-web.pdf` | structure par versant |
+
+**Barèmes de l'IPP : à recouper avec les textes, jamais repris seuls.** Quatre erreurs trouvées :
+
+| Fichier IPP | Valeur IPP | Valeur retenue |
+| :- | :- | :- |
+| `retraites/secteur_public/pension_civile/decote.yaml`, 2010 | 0,65 % | **0,625 %** (loi 2003-775, art. 66, III, lu) |
+| `…/pension_civile/trimtp.yaml`, générations 1944 à 1948, valeurs de « 2014 » | 151 à 155 | **152 à 160** (même loi, art. 66, II, lu) |
+| `…/regime_general_cnav/reval_s*`, coefficient du salaire de 1957 au 1/1/1994 | 11,875 | **22,875** (table de la CNAV) |
+| `…/unirs/` avant 1999 | s'écarte de plus de 0,5 % du COR 31 années sur 42 | série Arrco du **COR** (§ 5) |
+
+## 2. Séries (tâche 2)
+
+| Série | Source retenue | Période | Recoupement |
+| :- | :- | :- | :- |
+| **Prix** | Insee BDM `010605954` (tabac compris) ; `001763852` (hors tabac) | 1901-2025 ; hors tabac : depuis 1990 | feuille « Prix » du COR (`hypo_Salaires_Prix_PIB_2026.xlsx`), même série |
+| **Salaire moyen** | COR, même classeur, feuille `SMPT_AP` : (salaires bruts + revenu mixte) / emploi, corrigé de l'activité partielle en 2020 et 2021 | 1949-2025, projeté **année par année** jusqu'en 2070 | Insee D11 `011785411` / emploi salarié en équivalent temps plein `011793487` |
+| Plafond de la sécurité sociale | IPP `prelevements_sociaux/pss` | 1930-2026 | COR : 76 années, aucun écart |
+| SMIC horaire, salaire validant un trimestre | IPP ; barèmes CNAV « salaire validant un trimestre » | 1950-2026 ; 1930-2026 | COR : 76 années, aucun écart sur le second ; SMIC annuel différent de 2000 à 2005 (garanties mensuelles), sans usage ici |
+| Coefficients applicables aux **salaires** | tables CNAV | effets de 1949 à 2026 | règle de reconstitution ci-dessous |
+| Coefficients applicables aux **pensions** | barème CNAV « Coefficients de revalorisation des retraites » | 1949-2026 | IPP `revalorisation_pension.yaml` |
+| Point d'indice | IPP ; `legislation/baremes/point_indice.csv` pour la fin | jusqu'en 2026 | — |
+
+Quatre points de contrôle du salaire moyen du COR, en euros : 1949, 413,71 ; 2019, 36 605 ; 2020, 36 231 (35 343 sans la correction) ; 2025, 42 110.
+
+**Conversion** : 1 € = 6,55957 F ; 1 F = 100 anciens francs. Les fichiers de l'IPP gardent la monnaie d'origine dans les champs « nominal ».
+
+**EAD-015 à corriger à la tâche 2** : la trajectoire de 2026 à 2039 du salaire moyen n'existe pas seulement en graphique, elle est dans ce classeur (croissance réelle : −0,2 % en 2026, 0,48 % en 2027, 0,53 % en 2028, 0,6 % en 2029, 0,79 % en 2030, 0,7 % à partir de 2040).
+
+### Coefficients applicables aux salaires
+
+- **Depuis 1994** : la table d'une date d'effet est la précédente multipliée par le coefficient de revalorisation, **tronquée au millième à chaque étape**. Un salaire de l'année *y* a le coefficient 1 jusqu'à la première revalorisation postérieure au 1/1/*y* ; une revalorisation en cours d'année *y* s'applique donc aux salaires de *y*. Cette règle redonne exactement les 12 tables publiées de 2013 à 2026 pour les salaires depuis 1947, sauf une coquille de la CNAV (salaire de 1955, table de 2024 : 40,887 au lieu de 43,054), ainsi que la table de 2026 du dépôt.
+- **Avant 1994** : arrondis irréguliers, et les salaires de l'année qui précède l'effet ont le coefficient 1 au 1er janvier. Prendre les tables de la CNAV telles quelles, sans les reconstituer.
+- Les taux sont ceux des pensions, sauf le 1/1/2019 (salaires **1,015**, pensions 1,003) et le 1/1/2020 (salaires 1,010).
+- Les hausses du 1/7/1983 et du 1/1/1989 valent aussi pour les salaires : elles manquent dans la série de l'IPP.
+
+### Coefficients applicables aux pensions du régime général
+
+Barème de la CNAV, lu en entier, depuis 1983 :
+
+| Année | Coefficient (date d'effet) |
+| :- | :- |
+| 1983 à 1986 | 1,04 (1/1/83) ; 1,04 (1/7/83) ; 1,018 (1/1/84) ; 1,022 (1/7/84) ; 1,034 (1/1/85) ; 1,028 (1/7/85) ; 1,013 (1/1/86) ; 1,005 (1/10/86) |
+| 1987 à 1990 | 1,018 (1/1/87) ; 1,01 (1/7/87) ; 1,026 (1/1/88) ; 1,013 (1/7/88) ; 1,013 (1/1/89) ; 1,012 (1/7/89) ; 1,0215 (1/1/90) ; 1,013 (1/7/90) |
+| 1991 à 1995 | 1,017 (1/1/91) ; 1,008 (1/7/91) ; 1,01 (1/1/92) ; 1,018 (1/7/92) ; 1,013 (1/1/93) ; 1,02 (1/1/94) ; 1,012 (1/1/95) ; 1,005 (1/7/95) |
+| 1996 à 2008, au 1er janvier | 1,02 ; 1,012 ; 1,011 ; 1,012 ; 1,005 ; 1,022 ; 1,022 ; 1,015 ; 1,017 ; 1,02 ; 1,018 ; 1,018 ; 1,011 ; puis 1,008 (1/9/08) |
+| 2009 à 2019 | 1,01 (1/4/09) ; 1,009 (1/4/10) ; 1,021 (1/4/11) ; 1,021 (1/4/12) ; 1,013 (1/4/13) ; 1,001 (1/10/15) ; 1,008 (1/10/17) ; 1,003 (1/1/19) |
+| 2020, selon la **pension totale** | 1,01 jusqu'à 2 000 € ; 1,008 jusqu'à 2 008 € ; 1,006 jusqu'à 2 012 € ; 1,004 jusqu'à 2 014 € ; 1,003 au-delà |
+| 2021 à 2026 | 1,004 (1/1/21) ; 1,011 (1/1/22) ; 1,04 (1/7/22) ; 1,008 (1/1/23) ; 1,053 (1/1/24) ; 1,022 (1/1/25) ; 1,009 (1/1/26) |
+
+## 3. Régime général depuis le 1er avril 1983 (tâche 3)
+
+### Durée, taux, salaire annuel moyen
+
+| Règle | Texte | État |
+| :- | :- | :- |
+| Pension depuis 60 ans, effet au 1er d'un mois | L. 351-1 ; R. 351-37 | lu |
+| **Effets jusqu'au 31/12/1993** : taux plein de 50 % à 150 trimestres ou 65 ans ; minoration de **2,5 % du taux plein par trimestre, soit 1,25 point** ; plus petit nombre entre trimestres jusqu'à 65 ans et trimestres manquants, arrondi supérieur | R. 351-27 `000006749434` | lu |
+| **Durée du taux plein** : 150 (nés avant 1934), puis 151 (1934) … 159 (1942) ; 160 à partir de 1943, ou pour tout effet après le 31/12/2002 ; né en décembre 1942, effet du 1/1/2003 : 159 | R. 351-45 `000006749449`, `000006749450` ; R. 351-27 `000006749435` | lu |
+| **Durée depuis 2009** : 160 (nés avant 1949), 161 (1949), 162 (1950), 163 (1951), 164 (1952), 165 (1953 et 1954), 166 (1955 et 1956) ; ensuite loi de 2014, déjà dans `params/duree_requise_avant_2023.csv` | R. 351-27 `000020082993` ; loi 2003-775, art. 5 `000006758542`, `000020627929`, `000023030932` ; décrets 2010-1734, 2011-916 `000024424403`, 2012-1487 `000026882922` | lu |
+| **Décote depuis 2004** : même calcul, coefficient de 2,5 % (nés avant 1944), puis 0,125 de moins par génération, jusqu'à **1,25 % (nés après 1952)**, soit 0,625 point par trimestre comme aujourd'hui | R. 351-27 `000006749436` | lu |
+| **Salaire annuel moyen** : 10 meilleures années (nés avant 1934), 11 (1934) … 24 (1947), 25 (nés après 1947, ou effet après le 31/12/2007) ; né en décembre 1947, effet du 1/1/2008 : 24 | R. 351-29 `000006750038`, `000006750040` ; R. 351-29-1 | lu |
+| Années retenues : depuis le 15/2/2004, seulement celles qui valident au moins un trimestre | R. 351-29 `000006750041`, `000006750042` | lu |
+| **Proratisation** : 150 jusqu'aux effets de 2003 ; ensuite 150 (nés avant 1944), 152 (1944), 154 (1945), 156 (1946), 158 (1947), puis la durée du taux plein. La rédaction de 2004 limitait ce barème aux effets d'avant 2008 | R. 351-6 | lu |
+| Trimestre validé : 200 heures de SMIC au 1er janvier depuis 1972 ; montant trimestriel de l'AVTS de 1949 à 1971 ; 18 F de 1946 à 1948 ; 150 heures depuis 2014 | R. 351-9 | lu |
+| Année de l'effet : un trimestre validé au plus par trimestre civil écoulé, **aussi pour les départs passés** | R. 351-1 ; circulaire CNAV n° 2018-04, § 3.2 ([sources-J4bis.md](sources-J4bis.md)) | lu |
+| Garantie de 1983 : jamais moins que la pension calculée avec les règles d'avant le 1/4/1983 | L. 351-1 | lu ; non reprise, écart à inscrire à la tâche 3 |
+| Versement forfaitaire unique sous un seuil annuel (175 F, puis revalorisé), supprimé en 2016 | R. 351-26 | lu ; seuils par année non relevés |
+
+Repère : à 20 trimestres manquants, le taux vaut 25 % avec la règle de 1983 (50 % × (1 − 20 × 2,5 %)), 37,5 % avec celle d'aujourd'hui.
+
+### Enfants, surcote, minimum
+
+| Règle | Texte | État |
+| :- | :- | :- |
+| **Majoration de durée pour enfants**, femmes, enfant élevé neuf ans avant ses 16 ans : 8 trimestres par enfant depuis 1972 | principe : L. 351-4 `000006742625`, `000006742626` ; quantité : DREES, *Les retraités et les retraites* 2026, note sur les majorations | principe lu ; **quantité exposée** (texte non lu) |
+| Du 22/8/2003 au 31/3/2010 : un trimestre par année d'éducation, 8 au plus par enfant | L. 351-4 `000006742627` | lu |
+| Depuis le 1/4/2010 : 4 trimestres pour la maternité et 4 pour l'éducation | L. 351-4 `000022267455` | lu ; déjà codé |
+| Pension majorée de 10 % à trois enfants | L. 351-12 ; R. 351-30 | déjà codé |
+| **Surcote** : 0,75 % par trimestre cotisé à partir du 1/1/2004 après 60 ans et la durée requise | D. 351-1-4 `000006736524` | lu |
+| Depuis le 1/1/2007 : 0,75 % (4 premiers), 1 % ensuite, 1,25 % après 65 ans | `000006736525` | lu |
+| Trimestres à partir du 1/1/2009 : 1,25 % ; après l'âge légal depuis le 1/7/2011 | `000020090083`, `000023397575` | lu |
+| **Minimum contributif, 1/4/1983** : 26 400 F par an, proratisé en 150e, au taux plein ; revalorisé comme les pensions dès 1984 | L. 351-10 `000006742925` ; R. 351-25 `000006749365` | lu |
+| Depuis 2004 : minimum simple et **minimum majoré** (périodes cotisées). 6 511,06 € et 6 706,39 € au 1/1/2004 ; 6 760,82 € et 7 172,54 € au 1/1/2006 ; 6 958,21 € et 7 603,41 € au 1/1/2008 | L. 351-10 `000006742926` ; D. 351-2-1 ; barème CNAV « Minimum contributif » (2004-2027) | lu |
+| Majoré réservé à 120 trimestres cotisés : effets depuis le **1/4/2009** ; aucun seuil avant ; depuis cette date, la surcote s'ajoute au minimum | L. 351-10 `000019959492` ; D. 351-2-2 `000020090096` | lu |
+| Plafond tous régimes, effets depuis 2012 | barème CNAV « plafond du minimum contributif » (2012-2027) | barème |
+
+### Carrières longues avant le 1er novembre 2012
+
+La suite est dans [sources-J4bis.md](sources-J4bis.md), § 2.
+
+| Effets | Règle | Texte |
+| :- | :- | :- |
+| du 1/1/2004 au 30/6/2011 | durée **validée** ≥ durée requise + 8 pour tous ; **56 ans** : cotisée ≥ requise + 8, début avant 16 ans ; **58 ans** : cotisée ≥ requise + 4, avant 16 ans ; **59 ans** : cotisée ≥ requise, avant 17 ans | D. 351-1-1 `000006736521`, lu |
+| du 1/7/2011 au 31/10/2012 | mêmes conditions de durée ; âges par génération ci-dessous ; nouvelle voie à 60 ans pour un début avant 18 ans (nés depuis le 1/7/1951) | D. 351-1-1 `000023397567`, lu |
+
+| Né en | début avant 16 ans, cotisée ≥ requise + 8 | avant 16 ans, requise + 4 | avant 17 ans, requise | avant 18 ans, requise |
+| :- | :- | :- | :- | :- |
+| avant 7/1951 | 56 ans | 58 ans | 59 ans | — |
+| 7 à 12/1951 | 56 ans | 58 ans | 59 ans | 60 ans |
+| 1952 | 56 ans | 58 ans | 59 ans 4 mois | 60 ans |
+| 1953 | 56 ans | 58 ans 4 mois | 59 ans 8 mois | 60 ans |
+| 1954 | 56 ans | 58 ans 8 mois | — | 60 ans |
+| 1955 | 56 ans 4 mois | 59 ans | — | 60 ans |
+| 1956 | 56 ans 8 mois | 59 ans 4 mois | — | 60 ans |
+| 1957 | 57 ans | 59 ans 8 mois | — | 60 ans |
+| 1958 | 57 ans 4 mois | 60 ans | — | 60 ans |
+| 1959 | 57 ans 8 mois | 60 ans | — | 60 ans |
+
+- Début avant 16, 17 ou 18 ans : 5 trimestres validés à la fin de l'année de cet anniversaire, 4 pour un assuré né au quatrième trimestre (D. 351-1-3 `000006736523`, `000023397562`, lu).
+- Réputés cotisés : 4 trimestres de service national, 4 de maladie, maternité et accidents du travail (D. 351-1-2 `000006736522`, lu).
+- **Âge d'ouverture** : 60 ans jusqu'aux nés de juin 1951 ; 60 ans 4 mois (7 à 12/1951), puis 60 ans 9 mois (1952), 61 ans 2 mois (1953), 61 ans 7 mois (1954), 62 ans (1955). Avant la loi du 21/12/2011 : 4 mois par génération, 62 ans en 1956 (L. 161-17-2 `000023030935`, `000025014605` ; mêmes âges que le décret n° 2011-2103, § 4). Les nés en 1952 n'ont 60 ans qu'en 2012 : la première version ne concerne donc que les nés du second semestre de 1951, dont l'âge n'a pas changé. **Un seul barème suffit.**
+
+## 4. Fonction publique (tâche 4)
+
+Mêmes règles à l'État et à la CNRACL : le décret n° 65-773 (art. 12 à 22), puis le décret n° 2003-1306 (art. 7, 15 à 22, 25, 65 et 65-1), les reprennent. Tous lus.
+
+### Avant 2004
+
+| Règle | Texte | État |
+| :- | :- | :- |
+| 2 % du traitement par annuité, **sans décote**, 37,5 annuités au plus, 40 avec les bonifications ; fraction de semestre de trois mois ou plus comptée pour six mois | L. 13 `000006362701` ; L. 14 `000006362703` ; 65-773, art. 12 à 14 `000006368204`, `…205`, `…207` | lu |
+| Traitement détenu six mois | L. 15 ; art. 15 | lu |
+| Ouverture à 60 ans, 55 ans après **15 ans de services actifs** | L. 24 `000006362725` ; art. 21 `000006368234` | lu |
+| Femmes ayant trois enfants et 15 ans de services : sans condition d'âge | L. 24 | lu ; non repris, § 8, D1 |
+| Bonification d'un an par enfant (femmes) | L. 12, b ; art. 11 | lu |
+| **Minimum garanti** : traitement de l'indice 100 à 25 ans de services ; en dessous, 4 % de ce montant par année de services et de bonifications | L. 17 `000006362711` ; art. 17 `000006368221` | lu |
+| Revalorisation par la valeur du point (péréquation), et non par les prix | L. 16, rédaction d'avant 2004 | lu ; réformes statutaires non reprises |
+
+### Droit à pension : 15 ans, puis 2 ans
+
+**Jusqu'au 31/12/2010, il fallait 15 ans de services** (L. 4 `000006362667` ; 2003-1306, art. 7 `000006400865`, lus) ; 2 ans depuis (L. 4 `000023096809`, radiations depuis le 1/1/2011). En dessous du seuil, les services sont rétablis au régime général. Décision D4, § 8.
+
+### Montée en charge de la réforme de 2003
+
+Loi 2003-775, art. 66 (`000006758610`, lu) ; CNRACL : art. 65 (`000006400937`, lu). L'année est celle où l'agent remplit les conditions d'ouverture : ses 60 ans, ou ses 55 ans s'il est actif avec 15 ans de services.
+
+| Année d'ouverture | Durée du pourcentage maximum | Décote par trimestre | Annulation : limite d'âge moins |
+| -: | -: | -: | -: |
+| jusqu'en 2003 | 150 | — | — |
+| 2004 | 152 | — | — |
+| 2005 | 154 | — | — |
+| 2006 | 156 | 0,125 % | 16 trimestres |
+| 2007 | 158 | 0,25 % | 14 |
+| 2008 | 160 | 0,375 % | 12 |
+| 2009 | selon la génération | 0,5 % | 11 |
+| 2010 | selon la génération | 0,625 % | 10 |
+| 2011 | selon la génération | 0,75 % | 9 |
+| 2012 | selon la génération | 0,875 % | 8 |
+| 2013 | selon la génération | 1 % | 7 |
+| 2014 | selon la génération | 1,125 % | 6 |
+| 2015 | selon la génération | 1,25 % | 5 |
+| 2016 | selon la génération | 1,25 % | 4 |
+| 2017 à 2019 | selon la génération | 1,25 % | 3, 2, 1 |
+
+- Depuis 2009, un sédentaire a la durée de sa **génération** (§ 3), même si son âge d'ouverture a été relevé. Qui peut partir avant 60 ans prend la durée de ceux qui ont 60 ans l'année où il peut partir : 161 pour un actif ouvrant ses droits en 2009 (art. 5, VI, `000020627929`, `000023030932`, lu).
+- Pension : 75 % × trimestres liquidables / durée ; décote de 20 trimestres au plus, sur la durée **tous régimes** (L. 13 `000006362702`, L. 14 `000006362704`, lus).
+- **Surcote** depuis 2004 : 0,75 % par trimestre après 60 ans ; 1,25 % pour les trimestres effectués depuis 2009 (L. 14 `000006362704`, `000019959691`).
+- Revalorisation sur les prix depuis 2004 (L. 16), aux mêmes dates et taux que le régime général : IPP `revalorisation_pension_servie.yaml`, à recouper à la tâche 4.
+
+### Âges depuis le 1er juillet 2011
+
+Décret n° 2011-2103, art. 1 et 2 (`000025100414`, `000025100416`, lus). Le décret n° 2011-754 (4 mois par génération) ne s'est appliqué qu'au second semestre de 2011, aux mêmes âges.
+
+| Sédentaire né | Ouverture | Actif (55 ans auparavant) né | Ouverture |
+| :- | :- | :- | :- |
+| avant 7/1951 | 60 ans | avant 7/1956 | 55 ans |
+| 7 à 12/1951 | 60 ans 4 mois | 7 à 12/1956 | 55 ans 4 mois |
+| 1952 | 60 ans 9 mois | 1957 | 55 ans 9 mois |
+| 1953 | 61 ans 2 mois | 1958 | 56 ans 2 mois |
+| 1954 | 61 ans 7 mois | 1959 | 56 ans 7 mois |
+| depuis 1955 | 62 ans | depuis 1960 | 57 ans |
+
+- Limite d'âge : 65 ans (60 ans pour un actif), relevée au même rythme jusqu'à 67 et 62 ans (loi 2010-1330, art. 31 `000025014560`, lu).
+- Services actifs exigés : 15 ans, puis 15 ans 4 mois (second semestre 2011), 15 ans 9 mois (2012), 16 ans 2 mois (2013), 16 ans 7 mois (2014), **17 ans** depuis 2015 (loi 2010-1330, art. 35 `000025014546`, lu ; paliers : IPP `duree_seuil_actif.yaml`).
+
+### Minimum garanti de 2004 à 2013
+
+Loi 2003-775, art. 66, V (lu). Montant à 15 ans de services, en part de la valeur au 1/1/2004 de l'indice majoré, puis points par année.
+
+| Liquidation | À 15 ans | Indice majoré | Points par an, jusqu'à | Puis points par an, jusqu'à 40 ans |
+| -: | -: | -: | :- | -: |
+| 2003 | 60 % | 216 | 4, jusqu'à 25 ans | — |
+| 2004 | 59,7 % | 217 | 3,8, 25 ans ½ | 0,04 |
+| 2005 | 59,4 % | 218 | 3,6, 26 ans | 0,08 |
+| 2006 | 59,1 % | 219 | 3,4, 26 ans ½ | 0,13 |
+| 2007 | 58,8 % | 220 | 3,2, 27 ans | 0,21 |
+| 2008 | 58,5 % | 221 | 3,1, 27 ans ½ | 0,22 |
+| 2009 | 58,2 % | 222 | 3, 28 ans | 0,23 |
+| 2010 | 57,9 % | 223 | 2,85, 28 ans ½ | 0,31 |
+| 2011 | 57,6 % | 224 | 2,75, 29 ans | 0,35 |
+| 2012 | 57,5 % | 225 | 2,65, 29 ans ½ | 0,38 |
+| depuis 2013 | 57,5 % | 227 | 2,5, 30 ans | 0,5 |
+
+- Bonifications comptées dans les services : 5 ans au plus en 2004, 4 en 2005, 3 en 2006, 2 en 2007, 1 en 2008, aucune ensuite.
+- **Sous condition de taux plein depuis le 1/1/2011** (L. 17 `000023033916`), sauf pour qui avait atteint son âge d'ouverture avant cette date (loi 2010-1330, art. 45, V `000025500350`, lu). L'âge d'annulation y est abaissé de 9 trimestres (ouverture en 2011), 7 (2012), 5 (2013), 3 (2014) et 1 (2015) : décret n° 2010-1744, art. 3 `000023401791` ; CNRACL, art. 65-1 `000023402075`, lus.
+- Écrêtement tous régimes : pensions liquidées depuis le 1/7/2013 (même loi, art. 45, VI, lu).
+
+### Carrières longues et RAFP
+
+- Carrières longues (L. 25 bis `000006362733`, `000019959540`, lus) : 59 ans depuis le 1/1/2005 (168 trimestres validés, 160 cotisés, début avant 17 ans) ; 58 ans depuis le 1/7/2006 (164 cotisés, avant 16 ans) ; 56 ans depuis le 1/1/2008 (168 cotisés). Du 1/1/2011 au 31/10/2012 : D. 16-1 `000023383582`, mêmes âges et durées qu'au régime général pour les nés avant 1952 (lu ; les générations suivantes n'ont pas été comparées ligne à ligne).
+- **RAFP**, valeurs réelles depuis 2005 : déjà dans `legislation/baremes/rafp_*.csv` ; IPP et COR concordants, sauf 2016 (changement au 1/4). Acquisition 2005 : 1 € ; 2019 : 1,2317 €. Service 2005 : 0,04 € ; 2019 : 0,04605 €.
+
+## 5. Arrco et Agirc avant 2019 (tâche 5)
+
+**Aucun texte conventionnel d'avant 2019 n'a été lu** (accords de 1947 et 1961, base KALI). Tout ce qui suit est « barème ».
+
+| Grandeur | Source | Repères |
+| :- | :- | :- |
+| Arrco, salaire de référence et valeur de service, 1957-2018 | COR, `hypo_paramètres_2026.xlsx`, feuille `ARRCO` ; IPP `…/arrco/` depuis 1999 | référence : 10,954 € (1999), 16,7226 € (2018) ; service : 1 € (1/1/1999), 1,2513 € (1/4/2013), 1,2588 € (1/11/2018) |
+| Agirc, idem, 1947-2018 | COR, feuille `AGIRC` ; IPP `…/agirc/` | référence 2018 : 5,8166 € ; service : 0,4352 € (1/4/2013), 0,4378 € (1/11/2018) |
+| Taux contractuel Arrco, tranche 1 | IPP `prelevements_sociaux/regimes_complementaires_retraite_secteur_prive/arrco/taux_contractuels/` | 2,5 % (1962), 4 % (1967), 4,5 % (1996), 5 % (1997), 5,5 % (1998), 6 % (1999), 6,1 % (2014), 6,2 % (2015-2018) |
+| Taux contractuel Arrco, tranche 2 (1 à 3 plafonds, non-cadres), entreprises d'avant 1997 | même dossier | comme la tranche 1 jusqu'en 1999, puis 10 % (2000), 12 % (2002), 14 % (2004), 16 % (2005), 16,1 % (2014), 16,2 % (2015-2018) |
+| Taux contractuel Agirc, tranche B (1 à 4 plafonds), entreprises d'avant 1981 | `…/agirc/taux_contractuels/` | 8 % (1948), 10 % (1994), 12 % (1995), 13 % (1996), 14 % (1997), 15 % (1998), 16 % (1999), 16,24 % (2006), 16,34 % (2014), 16,44 % (2015-2018) ; tranche C (4 à 8 plafonds) : même taux depuis 1991 |
+| Taux d'appel | `…/taux_appel.yaml` | Arrco 125 % depuis 1992, Agirc 125 % depuis 1995. **Ne donne pas de points** |
+| Conversion au 1/1/2019 | [sources-J3.md](sources-J3.md), § 2 | 1 point Arrco = 1 ; 1 point Agirc = 0,347791548 ; lu |
+| Minoration viagère avant 65 ans | IPP `coefficient_de_minoration.yaml` | de 0,96 (un an) à 0,78 (cinq ans), 0,43 (dix ans) ; aucune si le régime de base est au taux plein |
+| Garantie minimale de points (Agirc) | IPP `gmp.yaml` | 120 points par an de 1997 à 2018 ; non reprise |
+
+- Points d'une année = salaire de la tranche × taux contractuel ÷ salaire de référence de l'année.
+- **Coefficient de solidarité** (0,90 pendant trois ans, ou majoration de 1,10 à 1,30 pendant un an pour un départ différé) : pensions prenant effet du 1/1/2019 au 30/11/2023, nés depuis 1957 ; supprimé pour les arrérages dus depuis le 1/4/2024 ([sources-J3.md](sources-J3.md), § 2, lu ; IPP `coeff_temp.yaml`).
+- Agirc 2007 : la valeur « nominale » de l'IPP est fausse, celle en euros est bonne.
+
+## 6. Cibles
+
+Trois fichiers dans `params/cibles/`, produits par script à partir des classeurs d'origine, sans recopie à la main. Lus par `charger_moments` (`calibration/moments.hpp`) et `charger_cibles` (`engine/alignment_targets.hpp`).
+
+| Fichier | Contenu |
+| :- | :- |
+| `moments.csv` | 337 lignes : les moments du protocole (§ 7), avec usage, unité et tolérance |
+| `population_insee.csv` | population au 1/1 par sexe et groupe de cinq ans (2020, 2030, 2050, 2070) ; solde migratoire par sexe et âge (2023 à 2026, constant ensuite) |
+| `demographie_insee.csv` | quotients de mortalité et taux de fécondité par âge, 2020-2070 |
+
+**Contrôles** : la population de 2020 redonne le total de l'Insee (67 439 393) ; le solde de 2026 vaut 150 000 ; l'espérance de vie à 60 ans recalculée avec les quotients retombe à moins de 0,15 an de celle qui est publiée ; l'âge conjoncturel du COR est retrouvé à 0,001 an près.
+
+### Ce que l'on sait des sources
+
+| Source | À savoir avant de s'en servir |
+| :- | :- |
+| Insee, quotients et fécondité | « âge atteint dans l'année » : même définition que l'alignement du modèle (`age_reached`). 2023 à 2025 provisoires. Projection : fécondité de 1,45, solde de 150 000. Très irréguliers après 100 ans |
+| Insee, solde migratoire | total seul de 2020 à 2022 (140 005 ; 189 687 ; 270 777), par âge ensuite (176 000 de 2023 à 2025) |
+| DREES, EACR | flux par **sexe** de la CNAV inutilisables en 2022 et 2023 (266 000 femmes en 2023, contre 340 000 en 2024) : seul l'ensemble est repris. Surcote absente en 2020. Départs pour inaptitude compris dans les totaux |
+| DREES, « tous régimes » | montants **hors majorations pour enfants** (m1), à la différence de l'EIR (« dont les majorations ») |
+| DREES, EIR 2020 | retraités résidant en France au 31/12/2020 ; durées de la génération 1953 : majorations et bonifications comprises (fiche 11) |
+| DREES, EIC 2017 | affiliés vivants fin 2017 ; trimestres validés **sans** majorations. L'assurance vieillesse des parents au foyer est dans les validés, pas dans les cotisés |
+| COR, taux de retraités | numérateur : retraités de droit direct de tous les régimes, **résidents à l'étranger compris** |
+| COR, réversion (figure 3.25) | la part « réversion » semble comprendre d'autres éléments que la réversion (4,2 % pour les hommes, contre 1,3 % dans l'EIR) : non reprise |
+
+## 7. Protocole
+
+**Figé le 28 décembre 2026, avant tout calage.** Toute modification ultérieure de `moments.csv` est datée et motivée ici ; `tests/calibration/test_moments.cpp` échoue si une ligne change d'usage.
+
+### Usages
+
+| Usage | Lignes | Années | Qui s'en sert |
+| :- | -: | :- | :- |
+| `entree` | 36, plus `population_insee.csv` | 2020-2070 | imposé par l'Insee : contrôle d'exécution, pas une preuve de réalisme (tâches 8 à 10) |
+| `calage_population` | 81 | jusqu'en 2023 | générateur et poids (tâches 7 à 9) |
+| `calage_abc` | 75 | **2021 à 2023** | ABC (tâche 14) |
+| `calage_direct` | 14 | 2020 ou 2021 à 2023 | non-recours à l'ASPA, cumul, retraite progressive (tâches 12 et 14) |
+| `validation` | 123 | surtout **2024 et 2025** | jamais lue par le calage ; publiée à la tâche 14, échecs compris |
+| `projection` | 8 | 2030-2070 | écart au COR à expliquer s'il dépasse la tolérance (tâche 15) |
+
+Une même cellule (moment, année, sexe, âges) ne peut avoir qu'un usage : le chargeur le refuse. La chaîne ABC ne doit lire que `calage_abc`.
+
+### Règle de décision
+
+1. **Mesure** : 10⁵ personnes, 4 réplications, population calée. L'ABC tourne à 10⁴ personnes ; le verdict, non.
+2. Pour chaque (moment, sexe, âges, usage), on compare la **moyenne sur les années** du modèle à celle de la cible. Les valeurs annuelles servent au diagnostic.
+3. **Tenu** si l'écart absolu ne dépasse pas la tolérance (moyenne des tolérances des lignes). L'erreur Monte Carlo est publiée à côté.
+4. Un moment de validation manqué est publié tel quel. Il ne déclenche pas de recalage : revenir au calage après l'avoir lu exige de le dire ici, et ce moment cesse d'être une validation.
+
+### D'où viennent les tolérances
+
+- **Bruit Monte Carlo.** À 10⁵ personnes et 4 réplications, un âge et un sexe comptent environ 2 400 personnes : écart type de 1,0 point sur une part de 50 % une année donnée, 0,6 point sur trois ans. Un flux annuel du régime général (environ 950 départs par réplication) : 0,7 point sur une part de 20 %. Un flux de l'État ou de la CNRACL (80 à 110 départs) : 2 à 3 points.
+- **Champ.** Le modèle n'a ni indépendants, ni agriculteurs, ni militaires, ni contractuels, ni invalidité, ni inaptitude, ni étrangers arrivés avant 2020. D'où des moments en parts, en moyennes et en âges, jamais en effectifs.
+- **Source.** Arrondi au dixième de point ou d'année ; enquête Emploi : quelques dixièmes de point.
+
+La tolérance couvre au moins deux écarts types de bruit, plus une marge de champ fixée par jugement. **Ces marges sont des choix, pas des estimations.**
+
+### Définitions
+
+« Au 31/12 » : état au 1er janvier suivant, comme dans `aggregates`. Âge : année moins génération. **Retraité** : personne vivante qui a au moins une pension de droit propre en service (`kind` 1), retraite progressive exclue. Tables et colonnes : [scenarios.md](scenarios.md), § « Dossier d'exécution », et `include/microsim/population/schema.hpp`. Panel requis : `persons`, `pensions`, `pensions_annual`, `droits_rg`, `droits_fp`, `unions`, `filiations`, `allocations`.
+
+**Montants hors majoration pour enfants** : montant ÷ (1 + *t*), avec *t* = 10 % dès trois enfants (`filiations`) au régime général, à l'Agirc-Arrco et dans la fonction publique, plus 5 points par enfant au-delà du troisième dans cette dernière.
+
+#### Départs et emploi
+
+| Moment | Source | Définition sur les sorties | Tolérance |
+| :- | :- | :- | :- |
+| `taux_retraites`, 60 à 67 ans, par sexe | COR, données complémentaires (DREES, modèle Ancêtre) | `aggregates` : `retraites` / `alive_end`, par génération et sexe | 3 points |
+| `age_conjoncturel_depart` | COR, fig. 2.5 | 50 + Σ (1 − taux de retraités à l'âge *a*), *a* de 50 à 70 ans, deux sexes réunis | 0,25 an ; projection : 0,5 |
+| `taux_emploi`, 55-59, 60-64, 65-69 ans, par sexe | Insee, enquête Emploi (COR, fig. 4.1) | `states` : états `employment_*` / vivants ; moyenne du 31/12 de l'année et de celui d'avant | 2 points |
+| `part_carriere_longue_rg` | EACR, CNAV | flux de l'année : `departures_carriere_longue` parmi les pensions RG ouvertes / `pensions_opened` | 3 points |
+| `part_decote_rg`, `part_surcote_rg` | EACR, CNAV | `pensions` (RG, droit propre, `start` dans l'année) : `base_amount` < `base_amount_taux_plein` ; `surcote_amount` > 0. Part des lignes | 3 points |
+| `part_decote_sre`, `_cnracl` ; `part_surcote_sre`, `_cnracl` | EACR | idem, par régime | 5 et 8 points |
+
+Le dénominateur de la CNAV est le total **moins les départs pour inaptitude** (7,7 à 8,9 % des flux), que le modèle ne connaît pas. Le recouvrement entre inaptitude et décote est nul en droit.
+
+#### Droits et pensions
+
+| Moment | Source | Définition sur les sorties | Tolérance |
+| :- | :- | :- | :- |
+| `trimestres_cotises`, `trimestres_valides`, à 30, 40 et 50 ans, par sexe | EIC 2017, générations 1958 à 1986 | personnes vivantes fin 2017 ayant au moins une ligne de `droits_rg` ou `droits_fp` avant 2018 ; cumul jusqu'à l'année des 30, 40 ou 50 ans : `trimestres_cotises` (+ `trimestres_assimiles`) + `droits_fp.trimestres`, 4 par an au plus | 4, 6 et 8 trimestres |
+| `duree_cotisee_retraites`, `duree_validee_retraites`, `part_carriere_complete` | DREES, fiche 11 et EIR 2020, génération 1953 | retraités de la génération au 31/12/2020 ; durée validée avec majorations pour enfants ; carrière complète : `trimestres_manquants` = 0 | 8 trimestres ; 8 points |
+| `pension_moyenne_majorations_comprises`, `pension_mediane`, `_d1`, `_d9` | EIR 2020, par sexe | retraités au 31/12/2020 : somme de leurs `monthly_amount` de droit propre, tous régimes | 6 % ; 8 % ; 15 % |
+| `pension_droit_direct` | EACR, tous régimes, résidents en France, stock | idem, hors majorations, au 31/12 de chaque année | 8 % |
+| `pension_nouveaux_retraites` | EACR, tous régimes, résidents en France, flux | idem, personnes dont la première pension prend effet dans l'année | 8 % |
+| `pension_nouveaux_sre`, `_cnracl` | EACR | `amount_at_start` hors majorations, pensions du régime ouvertes dans l'année | 10 % |
+| `part_minimum_garanti_sre`, `_cnracl` | EACR | mêmes pensions, `minimum_amount` > 0 | 3 et 5 points |
+| `part_minimum_contributif` | EACR 2024, estimation de la DREES | pensions du RG ouvertes dans l'année, `minimum_amount` > 0 | 5 points |
+| `part_services_actifs_sre` | EACR, `elig_active` | pensions du SRE ouvertes dans l'année dont le titulaire a au moins 17 ans de `jours_actifs` | 5 points |
+| `pension_relative` | COR, fig. 2.3 | (`total_pension_monthly_sum` / `retraites`) ÷ salaire annuel moyen des personnes en emploi / 12, **sans la RAFP** | 3 points |
+
+#### Famille, minimum vieillesse, transitions
+
+| Moment | Source | Définition sur les sorties | Tolérance |
+| :- | :- | :- | :- |
+| `part_reversion_masse`, 2020 | EIR 2020 | parmi les retraités : réversions / (droit propre + réversions), majorations comprises | femmes : 3 points ; hommes : 1 |
+| `part_maries`, `part_veufs`, 65-69, 75-79, 85-89 ans | Insee, MAR5 au 1/1 suivant | `unions` au 31/12 : union en cours avec `marriage_date` (mariés ou pacsés) ; dernière union célébrée close par décès, sans union en cours | 5 et 4 points |
+| `part_minimum_vieillesse`, 65 ans et plus | DREES, enquête minimum vieillesse | `allocations` en service / vivants. Numérateur publié : ASV et ASPA | 0,5 point |
+| `part_cumulants`, 55 ans et plus | DREES, fiche 22 (enquête Emploi) | (`cumulants_in_service` + `progressives_in_service`) / (`retraites` + `progressives_in_service`) | 0,6 point |
+| `part_progressive_rg`, 60 à 66 ans | EACR, CNAV | `pensions` RG de `kind` 3 en service / vivants de 60 à 66 ans | 0,15 point |
+
+#### Entrées et projections
+
+| Moment | Source | Définition | Tolérance |
+| :- | :- | :- | :- |
+| `esperance_vie_naissance`, `esperance_vie_60` | Insee | espérance du moment, avec les décès et les effectifs par âge de `aggregates` | 0,3 an |
+| `population_1er_janvier` | Insee | effectif simulé × (population de 2020 / effectif de 2020) | 1 % en 2020, 3 % ensuite |
+| `solde_migratoire` | Insee | arrivées nettes de l'année, même échelle | 10 %, au moins 100 personnes |
+
+### Moments écartés
+
+| Écarté | Raison |
+| :- | :- |
+| Part de polypensionnés | l'EIR compte les régimes absents du modèle |
+| Pension moyenne de la CNAV et de l'Agirc-Arrco, en stock | beaucoup de carrières courtes d'indépendants, d'agriculteurs et d'étrangers |
+| Dépenses en part du PIB | pas de PIB dans le modèle ; restent comparables les évolutions (tâche 15) |
+| Âge des liquidants par régime | la CNRACL n'est détaillée par âge qu'en 2024 |
+| Part des actifs à la CNRACL | non publiée dans l'EACR |
+
+## 8. Décisions
+
+Prises par défaut le 28/12/2026. L'utilisateur peut les changer ; « * » marque celles qui le méritent le plus.
+
+| | Question | Décision | Raison |
+| :- | :- | :- | :- |
+| D1 * | Départ anticipé des fonctionnaires **parents de trois enfants** | non modélisé, ni avant ni après 2020 (EAD-066) | voie fermée à qui n'avait pas 15 ans de services et trois enfants au 1/1/2012 (loi 2010-1330, art. 44, lu). À l'État, 1 694 à 2 003 départs par an de 2021 à 2023, 1 275 en 2024 : 3 à 4 % des liquidations civiles, 5 à 7 % de celles des femmes. Plus fréquent avant 2012, sans série trouvée |
+| D2 * | **Surmortalité de 2020 à 2022** | gardée : quotients observés de 2020 à 2025, sans lissage, puis scénario central | la population de 2023 est ainsi la bonne. Même facteur pour tous les diplômes |
+| D3 * | Années de l'ABC | **2021 à 2023**, et non 2020 à 2023 | 2020 cumule le confinement, l'absence de donnée sur la surcote et les départs dus à la construction de T0 |
+| D4 * | Seuil de **15 ans de services** publics avant 2011 | à appliquer aux départs d'avant 2011 (tâche 4), avec le rétablissement au régime général qui existe déjà (EAD-040) | texte clair, code en place pour le seuil de 2 ans |
+| D5 | Salaire moyen | série du COR **corrigée de l'activité partielle** | le modèle n'a pas d'activité partielle ; sinon les salaires de 2020 baisseraient de 3,4 % |
+| D6 | Coefficients des salaires | tables de la CNAV jusqu'en 1993, règle de troncature ensuite | § 2 |
+| D7 * | **Statut de cadre** (tâche 5) | cadre l'année où le salaire dépasse le plafond : tranche B à l'Agirc ; tranche 1 à l'Arrco pour tous. Garantie minimale de points ignorée | le modèle ne connaît pas le statut. Surestime les droits des non-cadres au-dessus du plafond, surtout avant 2005, et ignore les cadres en dessous |
+| D8 | Revalorisation de 2020 selon la pension totale | à appliquer telle quelle : la pension totale est connue au rejeu | barème complet, § 2 |
+| D9 | Majoration de durée pour enfants avant 2004 | 8 trimestres par enfant, femmes seulement, pour tout effet d'avant le 22/8/2003 | la règle d'avant 1972 ne touche que des pensions déjà ramenées aux règles de 1983 |
+| D10 | Départs pour inaptitude et invalidité | retirés du dénominateur au régime général, laissés dans la fonction publique | non séparables des autres à la CNRACL |
+| D11 | Non-recours à l'ASPA | un seul taux, réglé pour retrouver `part_minimum_vieillesse` ; repère : près de la moitié des personnes seules éligibles en 2016 (DREES) | le modèle n'a pas de patrimoine : le taux réglé absorbe aussi cet écart |
+| D12 | Solde migratoire par âge de 2020 à 2022 | total publié de l'année, profil par âge de 2023 | profil non publié |
+| D13 | Pensions d'avant le 1/4/1983 | règles de 1983 | décidé au plan ; au moins 96 ans en 2020 |
+
+## 9. Ce qui manque
+
+| Manque | Effet | Tâche |
+| :- | :- | :- |
+| Accords Agirc et Arrco d'avant 2019 (KALI), règles de validation gratuite et d'attribution de points au chômage | barèmes seuls ; pas bloquant | 5 |
+| Texte fixant les 8 trimestres par enfant avant 2003 | valeur exposée par la DREES | 3 |
+| Seuils annuels du versement forfaitaire unique, 1984-2015 | très petites pensions | 3 |
+| Pensions servies de la fonction publique de 1983 à 2003 : réformes statutaires | péréquation par le point seul | 4 |
+| Part de la catégorie active dans l'emploi public, par versant | seule la part au départ, à l'État, est connue | 7 |
+| **Distribution des salaires** par sexe, âge et diplôme (Insee, base Tous salariés) | hors de la liste des cibles du plan, non cherchée ; nécessaire au profil par âge | 7 |
+| Mortalité par diplôme (Insee) | non cherchée | 8 |
+| Explication du solde migratoire négatif à l'âge 0 | à lire avant d'injecter cet âge | 10 |
+
+Aucun document n'est à fournir par l'utilisateur pour les tâches 2 à 10. Seul reste souhaité, sans bloquer, l'article de Mahieu et Blanchet (tâche 14, [plan-J5.md](plan-J5.md#documents)).

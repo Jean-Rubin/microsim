@@ -882,3 +882,13 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Biais attendu** : le repère date d'avant l'ouverture à 60 ans, qui devrait accroître l'effectif : le modèle le sous-estime sans doute à partir de 2026. L'âge moyen dépasse le repère de 0,6 à 0,8 an ; la cause n'est pas établie (le droit de 2024 et le modèle n'ont ni le même âge d'ouverture, ni le même âge légal de départ). Un tiers des retraites progressives finissent avec l'emploi, avant le départ, sans reprise possible : durée sous-estimée. À date de départ égale, la pension complète est inférieure de 2,6 % en moyenne à celle d'une carrière sans temps partiel ; l'absence de surcotisation accentue cette baisse. Sur les agrégats, l'effet est négligeable : 0,04 % de la masse des pensions de droit propre de 2026 à 2070.
 - **Tests** : `tests/engine/test_progressive.cpp` (tirages, emploi à temps partiel, planification contre un balayage naïf des douze mois, départs inchangés) ; `tests/legislation/test_progressive_simulation.cpp` (droits arrêtés à l'effet, service, fin, plancher, décès, carrière longue, polypensionné, simulation auditée chaque année).
 - **Depuis** : J4 bis, tâche 9.
+
+### EAD-066 — Départ anticipé des fonctionnaires parents de trois enfants
+
+- **Référence** : CPCMR, art. L. 24, I, 3° ; loi n° 2010-1330 du 9/11/2010, art. 44, III et IV (LEGIARTI000023023951, lu à la tâche 1 de J5) ; décret n° 2003-1306 pour la CNRACL.
+- **Traitement** : simplification documentée.
+- **Description** : les fonctionnaires parents de trois enfants qui ont quinze ans de services effectifs partaient sans condition d'âge. Le dispositif est fermé à qui ne remplissait pas ces deux conditions avant le 1er janvier 2012, mais ceux qui les remplissaient gardent ce droit, avec la durée et la décote de l'année où ils atteignent eux-mêmes 60 ans ou leur âge d'ouverture (sauf demande d'avant 2011, ou agent à moins de cinq ans de cet âge au 1er janvier 2011 : règles antérieures). Le modèle n'ouvre cette voie ni avant ni après 2020.
+- **Justification** : dispositif en extinction. Les enfants et les carrières d'avant 2012 sont imputés : la condition du 1er janvier 2012 porterait sur des données que le modèle a lui-même tirées. Décision D1 de [sources-J5.md](sources-J5.md), § 8.
+- **Biais attendu** : départs trop tardifs. À l'État, 1 694, 1 822, 2 003 et 1 275 départs pour motif familial de 2021 à 2024, soit 3 à 4 % des liquidations civiles, presque tous de femmes (DREES, EACR 2024). Part plus élevée avant 2012, non chiffrée ; effectifs de la CNRACL non publiés.
+- **Tests** : aucun ; la part manquante est à lire à côté des moments de la fonction publique ([sources-J5.md](sources-J5.md), § 7).
+- **Depuis** : J5, tâche 1.
