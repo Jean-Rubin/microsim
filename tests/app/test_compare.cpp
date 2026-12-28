@@ -603,7 +603,7 @@ TEST_CASE("compare : scénario « anciennes règles du cumul » livré, dans les
         const app::RunResult r = app::compare(
             app::CompareRequest{scenarios / reference, scenarios / reforme,
                                 {"run.households=80", "run.last_year=2035", "legislation.backend=\"native\"",
-                                 "checks.audit=\"yearly\"",
+                                 "checks.audit=\"yearly\"", "output.panel=[\"reductions_cumul\"]",
                                  "engine.cumul_emploi.reprise_annual_rates=[0.8, 0.8, 0.8, 0.8]"},
                                 dir.path() / reforme, 4},
             o, e);
@@ -612,10 +612,25 @@ TEST_CASE("compare : scénario « anciennes règles du cumul » livré, dans les
         CHECK(integer(r.manifest, "paired[0].diagnostics.other") == 0);
         CHECK(integer(r.manifest, "paired[0].diagnostics.at_reference_departure") == 0);
         CHECK(integer(r.manifest, "paired[0].diagnostics.legislation_only") > 0);
-        return Lue{r.run_dir / "paired/individuals.parquet"};
+        return std::pair{Lue{r.run_dir / "paired/individuals.parquet"},
+                         Lue{r.run_dir / "panel/reductions_cumul/rep-0000.parquet"}};
     };
-    const Lue aller = comparer("reference.toml", "cumul_anciennes_regles.toml");
-    const Lue retour = comparer("cumul_anciennes_regles.toml", "reference.toml");
+    const auto [aller, lignes] = comparer("reference.toml", "cumul_anciennes_regles.toml");
+    const Lue retour = comparer("cumul_anciennes_regles.toml", "reference.toml").first;
+    // Personnes à qui le panel de la référence donne une retenue de chaque sorte.
+    const std::array<std::pair<std::string, std::string>, 3> sortes{
+        std::pair{"reduction_base", "reduction_base_cumul_ref"},
+        std::pair{"reduction_complementaire", "reduction_complementaire_cumul_ref"},
+        std::pair{"suspension_base", "suspension_cumul_ref"}};
+    std::array<std::set<std::int64_t>, 3> attendues;
+    for (std::size_t i = 0; i < lignes.lignes(); ++i) {
+        for (std::size_t k = 0; k < sortes.size(); ++k) {
+            if (lignes.texte("scenario", i) == "reference" && *lignes.entier(sortes[k].first, i) > 0) {
+                attendues[k].insert(*lignes.entier("person_id", i));
+            }
+        }
+    }
+    CHECK(attendues[0] != attendues[1]);
     REQUIRE(aller.lignes() == retour.lignes());
     std::size_t vises = 0;
     std::size_t retenues = 0;  // gain net différent de l'écart des montants dus
@@ -631,6 +646,10 @@ TEST_CASE("compare : scénario « anciennes règles du cumul » livré, dans les
         CHECK((concerned == 1 || *aller.entier("linked", i) == 1 || net == 0));
         CHECK(aller.entier("delta_departure_months", i).value_or(0) == 0);
         CHECK(*aller.entier("delta_jours_emploi", i) == 0);
+        for (std::size_t k = 0; k < sortes.size(); ++k) {
+            INFO(sortes[k].second);
+            CHECK((*aller.entier(sortes[k].second, i) > 0) == attendues[k].contains(*aller.entier("person_id", i)));
+        }
         vises += concerned == 1 ? 1U : 0U;
         retenues += net != du ? 1U : 0U;
     }

@@ -1152,9 +1152,11 @@ void check_cumul_pair(const legislation::ReformeCumul& reforme, const EnginePara
     }
 }
 
-/// Emplois de retraités fréquents : assez de personnes visées dans une petite population.
+/// Emplois de retraités fréquents, retraites progressives aussi : assez de personnes visées, et
+/// d'effets d'une fraction avant la date d'application, dans une petite population.
 EngineParams reprises_frequentes() {
     EngineParams params;
+    params.departure.progressive.propension = {1.0, 1.0};
     params.cumul_emploi.reprise_annual_rates.fill(0.8);
     params.cumul_emploi.arret_annual_rates.fill(0.4);
     return params;
@@ -1460,6 +1462,8 @@ TEST_CASE("écarts appariés : champ des règles du cumul, à la main", "[fast][
     // Pension publique d'abord ; une complémentaire et une réversion ne comptent pas.
     const PersonId publique_avant = cumulant(ymd(2029, 1, 1));
     add_pension_publique(pop, publique_avant, Regime::Sre, publique_avant, ymd(2026, 12, 1), Cents{100'000});
+    const PersonId complementaire_avant = cumulant(kNouvellesRegles);
+    add_pension_agirc_arrco(pop, complementaire_avant, ymd(2026, 12, 1), CentiPoints{100'000}, Cents{12'000});
     const PersonId defunt_ancien = personne(ymd(1950, 1, 1), ymd(2019, 5, 10));
     const PersonId veuf_cumulant = cumulant(kNouvellesRegles);
     add_reversion(pop, veuf_cumulant, defunt_ancien, ymd(2019, 6, 1), Cents{30'000});
@@ -1504,6 +1508,7 @@ TEST_CASE("écarts appariés : champ des règles du cumul, à la main", "[fast][
     CHECK(place[fraction_avant] == rien);
     CHECK(place[fraction] == std::pair{true, Link::None});
     CHECK(place[publique_avant] == rien);
+    CHECK(place[complementaire_avant] == std::pair{true, Link::None});
     CHECK(place[veuf_cumulant] == std::pair{true, Link::None});
     CHECK(place[mort] == std::pair{true, Link::None});
     CHECK(place[veuf] == std::pair{false, Link::Reversion});
