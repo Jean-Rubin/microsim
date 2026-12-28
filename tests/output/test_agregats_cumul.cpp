@@ -220,7 +220,10 @@ TEST_CASE("agrégats simulés : servi = dû − réductions − suspension, effe
             }
         }
         for (const EpisodeId e : pop.table<Episodes>().row_ids()) {
-            if (const auto s = de.find(pop.get<episodes::Person>()[e]); s != de.end() && !pop.get<episodes::End>()[e]) {
+            // Situation du 1er janvier suivant ; une mort de ce jour-là y clôt l'épisode.
+            const std::optional<Date> fin = pop.get<episodes::End>()[e];
+            const PersonId p = pop.get<episodes::Person>()[e];
+            if (const auto s = de.find(p); s != de.end() && (!fin || (*fin == suivant && death[p] == suivant))) {
                 s->second.emploi = is_employment(pop.get<episodes::State>()[e]);
             }
         }
