@@ -221,8 +221,9 @@ TEST_CASE("retraite progressive : le même emploi continue, à la quotité", "[f
         REQUIRE(a[i].size() == s[i].size() + (ouverte ? 1 : 0));
         if (ouverte) {
             const Quotite q = quotite_progressive(params.departure.progressive, kSeed, kPremiere, p);
-            REQUIRE(a[i][1] == Episode{debut, d, emploi, Cents{2'400'033}, kTempsPlein});
-            REQUIRE(a[i][2] == Episode{d, fin, emploi, salaire_a_la_quotite(Cents{2'400'033}, q), q});
+            // Doubles parenthèses : Catch2 ne décompose pas un tuple avec Clang et la libstdc++ 14.
+            REQUIRE((a[i][1] == Episode{debut, d, emploi, Cents{2'400'033}, kTempsPlein}));
+            REQUIRE((a[i][2] == Episode{d, fin, emploi, salaire_a_la_quotite(Cents{2'400'033}, q), q}));
             encore += fin && year_of(*fin) == 2029y && fin != deces ? 1U : 0U;
         }
     }
@@ -264,7 +265,7 @@ TEST_CASE("retraite progressive : le départ y met fin, et l'emploi de retraité
     for (std::uint32_t i = 0; i < kN; ++i) {
         const Quotite q = quotite_progressive(params.departure.progressive, kSeed, kPremiere, PersonId{i});
         REQUIRE(c[i].size() >= 3);
-        CHECK(c[i][1] == Episode{debut, depart, kPrive, salaire_a_la_quotite(Cents{2'400'033}, q), q});
+        CHECK((c[i][1] == Episode{debut, depart, kPrive, salaire_a_la_quotite(Cents{2'400'033}, q), q}));
         CHECK(pop.get<persons::DateDepart>()[PersonId{i}] == depart);
         for (std::size_t k = 3; k < c[i].size(); ++k) {
             if (const auto& [d, fin, etat, salaire, quotite] = c[i][k]; etat == kPrive) {

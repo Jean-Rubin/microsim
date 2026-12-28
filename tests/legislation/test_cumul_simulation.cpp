@@ -667,7 +667,7 @@ TEST_CASE("cumul simulé : les leviers ne changent que les réductions des nouve
             const auto& y = b[i].reductions_cumul[k];
             CHECK(std::get<2>(x) == std::get<2>(y));  // revenu
             if (std::get<1>(x) == RegleCumul::Anciennes) {
-                CHECK(x == y);
+                CHECK((x == y));  // parenthèses : Catch2 ne décompose pas un tuple avec Clang et la libstdc++ 14
                 continue;
             }
             ++nouvelles;

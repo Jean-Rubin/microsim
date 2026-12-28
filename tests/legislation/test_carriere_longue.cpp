@@ -456,10 +456,15 @@ TEMPLATE_TEST_CASE("Carrière longue : cas types de la fonction publique", "[fas
         CHECK(actif.requise == Trimestres{168});
     }
     SECTION("C8 : polypensionné, mêmes conditions dans les deux régimes") {
-        const Assure c8{.naissance = date(1966, 3, 20),
-                        .effet = date(2026, 4, 1),
-                        .carriere = annees(1983, 1993) + annees(1994, 2025, 0, 0, 4) + annees(2026, 2026, 0, 0, 1),
-                        .jours_services = 11'778};
+        // Construit deux fois plutôt que copié : la copie de ses std::optional vides déclenche à tort
+        // -Wmaybe-uninitialized avec GCC 14.
+        const auto assure = [](std::vector<Annee> carriere) {
+            return Assure{.naissance = date(1966, 3, 20),
+                          .effet = date(2026, 4, 1),
+                          .carriere = std::move(carriere),
+                          .jours_services = 11'778};
+        };
+        const Assure c8 = assure(annees(1983, 1993) + annees(1994, 2025, 0, 0, 4) + annees(2026, 2026, 0, 0, 1));
         const Pension publique = fp_un(backend, c8);
         CHECK(publique == Pension{StatutLiquidation::Liquidee, date(2026, 3, 20), Trimestres{172}, Trimestres{173},
                                   Trimestres{0}, Trimestres{0}, Cents{157'500}, Cents{157'500}});
@@ -467,8 +472,7 @@ TEMPLATE_TEST_CASE("Carrière longue : cas types de la fonction publique", "[fas
         CHECK(privee == Pension{StatutLiquidation::Liquidee, date(2026, 3, 20), Trimestres{172}, Trimestres{173},
                                 Trimestres{0}, Trimestres{0}, Cents{31'977}, Cents{31'977}});
         // Un seul régime : la durée manque.
-        Assure public_seul = c8;
-        public_seul.carriere = annees(1994, 2025, 0, 0, 4) + annees(2026, 2026, 0, 0, 1);
+        Assure public_seul = assure(annees(1994, 2025, 0, 0, 4) + annees(2026, 2026, 0, 0, 1));
         CHECK_FALSE(fp_un(backend, public_seul).ouvert());
         public_seul.debut = DebutAvant::Ans18;
         CHECK_FALSE(fp(backend, {public_seul}).pension[0].ouvert());

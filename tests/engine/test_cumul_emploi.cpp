@@ -428,7 +428,7 @@ Ecarts comparer_sans_emploi(EngineParams params, std::uint32_t households, Year 
     Ecarts out;
     for (std::size_t i = 0; i < a.size(); ++i) {
         INFO("personne " << i);
-        CHECK(a[i].person == b[i].person);
+        CHECK((a[i].person == b[i].person));  // parenthèses : un tuple, avec Clang et la libstdc++ 14
         CHECK(a[i].droits == b[i].droits);
         CHECK(a[i].points == b[i].points);
         CHECK(a[i].services_fp == b[i].services_fp);
