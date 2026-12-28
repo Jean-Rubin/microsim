@@ -36,6 +36,7 @@ add_library(microsim_core STATIC
   src/population/coverage.cpp
   src/engine/alignment.cpp
   src/engine/alignment_targets.cpp
+  src/calibration/moments.cpp
   src/engine/transition_params.cpp
   src/engine/progressive.cpp
   src/engine/transitions.cpp

@@ -130,6 +130,13 @@ private:
 /// Effectif : nombre de personnes ou d'événements (cibles et diagnostics d'alignement).
 using Count = Quantity<struct CountTag, std::int64_t>;
 
+/// Âge moyen ou espérance de vie, en centièmes d'année : 62,95 ans = 6 295 (cibles de J5).
+using CentiAnnees = Quantity<struct CentiAnneesTag, std::int32_t>;
+
+/// Durée d'assurance moyenne d'un groupe, en centièmes de trimestre. Une durée individuelle
+/// reste un nombre entier de Trimestres.
+using CentiTrimestres = Quantity<struct CentiTrimestresTag, std::int32_t>;
+
 /// Identifiant typé, sans arithmétique. Construit par défaut à la valeur invalide.
 template <class Tag, std::unsigned_integral Rep = std::uint32_t>
 class Id {
