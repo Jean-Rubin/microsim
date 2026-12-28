@@ -373,7 +373,7 @@ TEST_CASE("fonction publique : le versant suit la graine et la réplication, et 
 }
 
 TEST_CASE("fonction publique : simulation auditée chaque année, versants communs à deux scénarios",
-          "[fast][legislation][fonction_publique][omp]") {
+          "[fast][long][legislation][fonction_publique][omp]") {
     ReformeRg reforme;
     reforme.decalage_age_ouverture_droits = std::chrono::months{12};
     reforme.decalage_aod_effet_a_partir_du = date(2021, 1, 1);

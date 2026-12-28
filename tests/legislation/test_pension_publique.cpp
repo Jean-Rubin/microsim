@@ -581,7 +581,7 @@ TEST_CASE("pension publique : un échec n'atteint que la personne", "[fast][legi
 }
 
 TEST_CASE("pension publique : chaque jour d'emploi compte dans un seul régime",
-          "[fast][legislation][fonction_publique][omp]") {
+          "[fast][long][legislation][fonction_publique][omp]") {
     // Conservation, sur une population générée, à T0 puis cinq ans plus tard, tous risques actifs :
     //   1. chaque année, les jours publics des épisodes sont exactement ceux de DroitsFp, et le
     //      salaire porté au compte du régime général celui de l'emploi privé seul ;

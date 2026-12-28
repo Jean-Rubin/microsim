@@ -101,7 +101,7 @@ TEST_CASE("rejeu : refusé sous une réforme qui recule l'âge d'ouverture", "[f
     CHECK_FALSE(replayed.error().failures.empty());
 }
 
-TEST_CASE("audit : un centime d'écart sur une ligne de droits est signalé", "[fast][population]") {
+TEST_CASE("audit : un centime d'écart sur une ligne de droits est signalé", "[fast][long][population]") {
     const legislation::ContexteRg& ctx = reference_legislation();
     auto replayed = rejouer_droits(generate(kSeed, 20, 0.05), ctx, DepartureParams{}, kSeed,
                                    rng::Replication{0});

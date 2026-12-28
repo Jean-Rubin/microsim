@@ -182,7 +182,7 @@ void check_isolated(InvariantId id, const Population& valid) {
 // 0,36 ms : tester les 37 invariants à chaque cas prendrait 2,3 s.
 // [slow] : 100 générations indépendantes par invariant.
 
-TEST_CASE("validate : chaque mutateur casse exactement son invariant", "[fast][population]") {
+TEST_CASE("validate : chaque mutateur casse exactement son invariant", "[fast][long][population]") {
     std::array<std::size_t, 4> cases_per_quarter{};
     const bool ok = rc::check("un mutateur par invariant, sur la même population", [&] {
         const Population valid = *gen_valid_population();

@@ -164,7 +164,7 @@ TEST_CASE("retraite progressive : disposition et quotité, tirées une fois par 
     proche(memes_replication, kN, 0.5);
 }
 
-TEST_CASE("retraite progressive : le même emploi continue, à la quotité", "[fast][engine][omp]") {
+TEST_CASE("retraite progressive : le même emploi continue, à la quotité", "[fast][long][engine][omp]") {
     // Salariés identiques, dont la carrière est exposée à toutes les transitions et à un décès
     // fréquent. Avec et sans retraite progressive planifiée au 1er mai 2027 : mêmes décès, mêmes
     // transitions, mêmes salaires. Le risque change avec l'ancienneté de l'emploi, qui atteint le
@@ -276,7 +276,7 @@ TEST_CASE("retraite progressive : le départ y met fin, et l'emploi de retraité
     CHECK(reprises > kN / 2);
 }
 
-TEST_CASE("retraite progressive : la date planifiée égale un balayage complet des 12 mois", "[fast][engine][omp]") {
+TEST_CASE("retraite progressive : la date planifiée égale un balayage complet des 12 mois", "[fast][long][engine][omp]") {
     // Mêmes carrières que les balayages du départ, publiques et privées, avec une propension d'une sur
     // deux ; les années planifiées sont celles où des candidats ont 60 ans et 150 trimestres. Un sur
     // cinq change d'emploi le 1er janvier de l'année planifiée (transition du 31 décembre) : sa retraite
@@ -354,7 +354,7 @@ TEST_CASE("retraite progressive : la date planifiée égale un balayage complet 
     CHECK(reportees > 0);
 }
 
-TEST_CASE("retraite progressive : les propriétés P et O du départ tiennent à temps partiel", "[fast][engine][omp]") {
+TEST_CASE("retraite progressive : les propriétés P et O du départ tiennent à temps partiel", "[fast][long][engine][omp]") {
     // Les candidats en emploi depuis avant juillet 2019 y sont passés à mi-temps ce jour-là, et leur
     // salaire est assez faible pour qu'il leur fasse perdre des trimestres. Le module garde le même
     // départ qu'un balayage de tous les mois ; l'horloge du hasard y vérifie O.

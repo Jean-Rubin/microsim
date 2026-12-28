@@ -301,7 +301,7 @@ AlignmentParams pooled(const AlignmentParams& fine, int death_width, int birth_w
 }  // namespace
 
 // [omp] : 400 foyers, la génération synthétique passe par sa région parallèle.
-TEST_CASE("alignement : totaux exacts, recomptés dans la population, 2020-2021", "[fast][alignment][omp]") {
+TEST_CASE("alignement : totaux exacts, recomptés dans la population, 2020-2021", "[fast][long][alignment][omp]") {
     // Bandes de 10 ans (décès) et de 5 ans (naissances), deux jeux de cibles : les
     // taux fictifs sans jumeaux, et les mêmes × 1,3 (cible loin de l'espérance de
     // base) avec jumeaux. Sans
@@ -373,7 +373,7 @@ TEST_CASE("alignement : totaux exacts, recomptés dans la population, 2020-2021"
     CHECK(off_total > 0);  // le cas des jumeaux marginaux est bien exercé
 }
 
-TEST_CASE("alignement : nombres aléatoires communs, réforme du marché du travail", "[fast][alignment][omp]") {
+TEST_CASE("alignement : nombres aléatoires communs, réforme du marché du travail", "[fast][long][alignment][omp]") {
     // Décès et naissances alignés ; la réforme divise par deux l'entrée en chômage
     // indemnisé. Les Λ de décès et de naissances ne dépendent pas du marché du
     // travail, les tirages sont les mêmes : θ, décès, naissances et journal

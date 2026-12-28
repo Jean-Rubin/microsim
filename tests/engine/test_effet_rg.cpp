@@ -400,7 +400,7 @@ std::optional<Date> effet_naif(const Population& pop, const EssaiNaif& naif, con
 
 }  // namespace
 
-TEST_CASE("effet RG : la planification égale un balayage complet des 12 mois", "[fast][engine][effet_rg][omp]") {
+TEST_CASE("effet RG : la planification égale un balayage complet des 12 mois", "[fast][long][engine][effet_rg][omp]") {
     // Propriété P après le départ (departure.hpp) : seul décembre est essayé pour tous.
     // Mêmes années et mêmes réformes que pour le départ (test_departure.cpp).
     legislation::ReformeRg aod;
@@ -472,7 +472,7 @@ TEST_CASE("effet RG : la planification égale un balayage complet des 12 mois", 
     CHECK(sans_droit > 0);
 }
 
-TEST_CASE("effet RG : même règle pour les deux modules de départ", "[fast][engine][effet_rg][omp]") {
+TEST_CASE("effet RG : même règle pour les deux modules de départ", "[fast][long][engine][effet_rg][omp]") {
     DepartureParams params;
     params.module = GENERATE(DepartureModule::TauxPlein, DepartureModule::HasardCale);
     Population pop = population_avec_agents(kSeed, 300);
@@ -497,7 +497,7 @@ TEST_CASE("effet RG : même règle pour les deux modules de départ", "[fast][en
     CHECK(differes > 0);
 }
 
-TEST_CASE("effet RG : ni les épisodes ni les décès n'en dépendent", "[fast][engine][effet_rg][omp]") {
+TEST_CASE("effet RG : ni les épisodes ni les décès n'en dépendent", "[fast][long][engine][effet_rg][omp]") {
     // Nombres aléatoires communs, tous risques actifs. Mêmes départs de 2020 : dans `sans`,
     // l'effet au régime général est ramené au jour du départ si le droit y est ouvert ; dans
     // `avec`, il attend.

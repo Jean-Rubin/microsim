@@ -209,7 +209,7 @@ TEST_CASE("départ : âge d'examen sous l'âge d'ouverture de toutes les génér
     }
 }
 
-TEST_CASE("départ : le module égale un balayage complet des 12 mois", "[fast][engine][omp]") {
+TEST_CASE("départ : le module égale un balayage complet des 12 mois", "[fast][long][engine][omp]") {
     // Propriété P de departure.hpp : seul décembre est essayé pour tous. On
     // compare à la recherche naïve (12 essais par candidat), planifiant 2020,
     // 2026 (bascule du 1/9/2026) et 2027, sur une population générée rejouée.

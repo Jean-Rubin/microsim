@@ -158,7 +158,7 @@ TEST_CASE("HasardCale : risque mensuel selon l'écart au taux plein et l'âge", 
     CHECK(h.risque_mensuel(70, Trimestres{3}, z) == hazard::kInfinite);
 }
 
-TEST_CASE("HasardCale : loi des départs sur l'année", "[fast][engine]") {
+TEST_CASE("HasardCale : loi des départs sur l'année", "[fast][long][engine]") {
     // Cohortes de personnes identiques ; risques de chaque mois écrits à la main. La
     // date suit P(mois m) = exp(−H(m − 1)) − exp(−H(m)), H étant la somme des risques.
     //
@@ -246,7 +246,7 @@ TEST_CASE("HasardCale : départ certain à l'âge maximal, dès que la situation
     CHECK(std::ranges::none_of(aucun, [](const auto& d) { return d.has_value(); }));
 }
 
-TEST_CASE("HasardCale : le module égale un balayage complet des 12 mois", "[fast][engine][omp]") {
+TEST_CASE("HasardCale : le module égale un balayage complet des 12 mois", "[fast][long][engine][omp]") {
     // Propriété O de departure.hpp : seul décembre est essayé pour tous. Référence :
     // 12 essais par candidat, risques sommés dans l'ordre des mois, même uniforme lu
     // directement dans le flux Depart de l'année du départ. 2023 : réforme du 1/9/2023, puis avec
@@ -316,7 +316,7 @@ TEST_CASE("HasardCale : le module égale un balayage complet des 12 mois", "[fas
     CHECK(traversees > 0);
 }
 
-TEST_CASE("HasardCale : un risque plus faible chaque mois ne fait jamais partir plus tôt", "[fast][engine]") {
+TEST_CASE("HasardCale : un risque plus faible chaque mois ne fait jamais partir plus tôt", "[fast][long][engine]") {
     // Même tirage, risques tirés au hasard, puis chacun multiplié par un facteur
     // dans [0, 1]. Sur une année, pour chaque personne.
     static const Population pop = replayed_population(kSeed, 30);
@@ -351,7 +351,7 @@ TEST_CASE("HasardCale : un risque plus faible chaque mois ne fait jamais partir 
     CHECK(decales > 0);
 }
 
-TEST_CASE("HasardCale : risques divisés par deux, aucun départ avancé en simulation", "[fast][engine]") {
+TEST_CASE("HasardCale : risques divisés par deux, aucun départ avancé en simulation", "[fast][long][engine]") {
     // Plusieurs années : chaque année du départ a sa propre horloge, et rien d'autre ne
     // dépend du départ. Mêmes décès ; première retraite jamais plus tôt.
     EngineParams fort;
@@ -384,7 +384,7 @@ TEST_CASE("HasardCale : risques divisés par deux, aucun départ avancé en simu
     CHECK(retardes > 0);
 }
 
-TEST_CASE("rejeu : les départs de T0 suivent le module, la graine et la réplication choisis", "[fast][population][omp]") {
+TEST_CASE("rejeu : les départs de T0 suivent le module, la graine et la réplication choisis", "[fast][long][population][omp]") {
     const legislation::ContexteRg& ctx = reference_legislation();
     const auto rejeu = [&](const DepartureParams& dp, rng::Seed seed, rng::Replication rep) {
         SyntheticParams sp;

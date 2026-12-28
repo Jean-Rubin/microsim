@@ -28,7 +28,7 @@ void run(Population& pop, Year last_year, const EngineParams& params = {}) {
 
 }  // namespace
 
-TEST_CASE("moteur : résultats identiques avec 1 et 4 threads", "[fast][engine][omp]") {
+TEST_CASE("moteur : résultats identiques avec 1 et 4 threads", "[fast][long][engine][omp]") {
     // 1 300 foyers d'origine : environ 4 400 personnes, dont plus de 4 096 vivantes
     // (seuil de parallélisme des modules) ; les premières années passent donc par
     // les régions parallèles.
@@ -54,7 +54,7 @@ TEST_CASE("moteur : résultats identiques avec 1 et 4 threads", "[fast][engine][
 }
 
 
-TEST_CASE("moteur : alignement démographique, résultats identiques avec 1 et 4 threads", "[fast][engine][omp]") {
+TEST_CASE("moteur : alignement démographique, résultats identiques avec 1 et 4 threads", "[fast][long][engine][omp]") {
     // Mêmes 1 300 foyers ; décès et naissances alignés sur les cibles fictives.
     // Seuils, θ par bande (régions parallèles sur les bandes) et dates ne doivent
     // dépendre ni du nombre de threads ni de l'ordonnancement.

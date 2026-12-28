@@ -1046,7 +1046,8 @@ StateGap state_gap(const Population& ref, const Population& reform, std::span<co
 
 }  // namespace
 
-TEST_CASE("écarts appariés : non-concernés identiques, divergence au départ de référence", "[fast][paired][omp]") {
+TEST_CASE("écarts appariés : non-concernés identiques, divergence au départ de référence",
+          "[fast][long][paired][omp]") {
     check_pair(80, 2030y);
 }
 
@@ -1061,7 +1062,8 @@ TEST_CASE("écarts appariés : non-concernés identiques, chacun disposé à une
     check_pair(std::max(slow_test_size(2820), 600U), 2070y, 1.0);
 }
 
-TEST_CASE("écarts appariés avec HasardCale : non-concernés identiques, départs avancés expliqués", "[fast][paired][omp]") {
+TEST_CASE("écarts appariés avec HasardCale : non-concernés identiques, départs avancés expliqués",
+          "[fast][long][paired][omp]") {
     // Un âge d'ouverture relevé retarde le début de la surcote. À date égale, une
     // personne concernée peut donc être au taux plein sous la réforme et en surcote
     // dans la référence. Si le risque de partir est plus élevé au taux plein, elle part
@@ -1163,7 +1165,7 @@ TEST_CASE("écarts appariés : champ d'une réforme", "[fast][paired]") {
 }
 
 TEST_CASE("écarts appariés : fin du plafond de la réversion, seuls les bénéficiaires visés changent",
-          "[fast][paired][omp]") {
+          "[fast][long][paired][omp]") {
     // [omp] : l'audit de 60 ménages dépasse une tranche, donc ouvre une région OpenMP.
     check_reversion_pair(60, 2032y);
 }
@@ -1172,7 +1174,7 @@ TEST_CASE("écarts appariés : fin du plafond de la réversion sur 10⁴ personn
     check_reversion_pair(slow_test_size(2820), 2070y);
 }
 
-TEST_CASE("écarts appariés : minimum contributif relevé, aucune trajectoire ne change", "[fast][paired][omp]") {
+TEST_CASE("écarts appariés : minimum contributif relevé, aucune trajectoire ne change", "[fast][long][paired][omp]") {
     check_minimum_pair(40, 2032y);
 }
 
@@ -1180,7 +1182,7 @@ TEST_CASE("écarts appariés : minimum contributif relevé sur 10⁴ personnes, 
     check_minimum_pair(slow_test_size(kReferenceHouseholds), 2070y);
 }
 
-TEST_CASE("écarts appariés : traitement moyen de 25 ans, aucune date ne change", "[fast][paired][omp][fp]") {
+TEST_CASE("écarts appariés : traitement moyen de 25 ans, aucune date ne change", "[fast][long][paired][omp][fp]") {
     check_traitement_pair(60, 2032y);
 }
 
@@ -1189,7 +1191,7 @@ TEST_CASE("écarts appariés : traitement moyen de 25 ans sur 10⁴ personnes, 2
 }
 
 TEST_CASE("écarts appariés avec HasardCale : traitement moyen de 25 ans, aucune date ne change",
-          "[fast][paired][omp][fp]") {
+          "[fast][long][paired][omp][fp]") {
     // Le risque de partir dépend de l'âge, de la décote et de la surcote, jamais d'un montant.
     check_traitement_pair(60, 2032y, DepartureModule::HasardCale);
 }

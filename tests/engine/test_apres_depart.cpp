@@ -290,7 +290,7 @@ std::optional<Date> effet_rg(const Population& pop) {
 }  // namespace
 
 TEST_CASE("après le départ : emplois de retraités avant T0, sans effet sur les droits propres",
-          "[fast][engine][apres_depart][omp]") {
+          "[fast][long][engine][apres_depart][omp]") {
     const Population avant = agents_avant_rejeu(kSeed, 100);
     Population greffee = avant;
     REQUIRE(greffer(greffee, false) > 30);
@@ -334,7 +334,7 @@ TEST_CASE("après le départ : emplois de retraités avant T0, sans effet sur le
 }
 
 TEST_CASE("après le départ : l'emploi de retraité d'un défunt ne change aucune réversion",
-          "[fast][engine][apres_depart][omp]") {
+          "[fast][long][engine][apres_depart][omp]") {
     const Population avant = agents_avant_rejeu(kSeed, 300);
     Population greffee = avant;
     REQUIRE(greffer(greffee, true) > 10);
@@ -386,7 +386,7 @@ Couverture comparer_les_reprises(DepartureModule module, std::uint32_t household
 }  // namespace
 
 TEST_CASE("après le départ : emplois de retraités pendant la simulation, sans effet sur les droits propres",
-          "[fast][engine][apres_depart][omp]") {
+          "[fast][long][engine][apres_depart][omp]") {
     const Couverture c = comparer_les_reprises(DepartureModule::TauxPlein, 60, 2025y);
     CHECK(c.cumulants > 50);
     CHECK(c.meme_annee > 50);

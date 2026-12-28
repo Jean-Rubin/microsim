@@ -135,7 +135,7 @@ TEST_CASE("moteur : paramètres par défaut cohérents, paramètres incohérents
     refused([](EngineParams& p) { p.cumul_emploi.quotite_partielle.max = Quotite{100}; }, "cumul_emploi.quotite_partielle");
 }
 
-TEST_CASE("moteur : validate après chaque année, 2020-2030", "[fast][engine][omp]") {
+TEST_CASE("moteur : validate après chaque année, 2020-2030", "[fast][long][engine][omp]") {
     const SmallRun& run_ = small_run();
     const Population& pop = run_.pop;
     const std::size_t initial_persons = run_.initial_persons;
@@ -173,7 +173,7 @@ TEST_CASE("moteur : validate après chaque année, 2020-2030", "[fast][engine][o
 }
 
 TEST_CASE("moteur : entrée dans l'historique au 16e anniversaire, nouveau-nés chez un parent",
-          "[fast][engine][omp]") {
+          "[fast][long][engine][omp]") {
     const SmallRun& run_ = small_run();
     const Population& pop = run_.pop;
     const std::size_t initial_persons = run_.initial_persons;
@@ -228,7 +228,7 @@ TEST_CASE("moteur : entrée dans l'historique au 16e anniversaire, nouveau-nés 
     CHECK(bad_newborn == 0);
 }
 
-TEST_CASE("moteur : nombres aléatoires communs, une réforme d'une seule cause", "[fast][engine][omp]") {
+TEST_CASE("moteur : nombres aléatoires communs, une réforme d'une seule cause", "[fast][long][engine][omp]") {
     // Réforme : risque d'entrée en chômage indemnisé × 0,5 (toutes origines).
     // Avec un temps latent par cause (plan D2), le temps latent de la cause
     // réformée ne peut que reculer et les autres ne bougent pas. Donc :

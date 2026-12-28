@@ -497,7 +497,7 @@ Comportements exogènes ; lectures de la tâche 1 (tableau du § 10 de [sources-
 
 À chaque tâche, avec `CMAKE_BUILD_PARALLEL_LEVEL=4 CTEST_PARALLEL_LEVEL=1 OMP_NUM_THREADS=4` (RAM limitée) :
 
-1. `cmake --build --preset dev && ctest --preset dev -L fast` ;
+1. `cmake --build --preset dev && ctest --preset dev -L fast` (tous les tests `[fast]`, environ 12 min) ; en cours de travail, `scripts/check-fast.sh`, lancé aussi par le hook `Stop`, sans les tests `[long]` de plus de 2,5 s (environ 1 min) ;
 2. `./build/dev/tests/microsim_tests "[golden]"`, et `scripts/regen-golden.sh` seulement si la tâche change les sorties ;
 3. tests Clerk (`legislation/README.md`) et cas types C++ (skill `cas-type`) ; skill `new-module` pour toute colonne lue ou écrite en plus ;
 4. un défaut volontaire par règle nouvelle, qu'un test doit détecter ;

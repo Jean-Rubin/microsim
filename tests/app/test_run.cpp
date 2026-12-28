@@ -222,7 +222,7 @@ TEST_CASE("run : backend natif et backend Catala écrivent les mêmes tables", "
     CHECK(tables == files.size() - 1);  // tout sauf la forme canonique
 }
 
-TEST_CASE("run : la réforme du cumul ne change que les réductions et ce que donne le cumul intégral", "[fast][app]") {
+TEST_CASE("run : la réforme du cumul ne change que les réductions et ce que donne le cumul intégral", "[fast][long][app]") {
     // Beaucoup de reprises d'emploi, et des départs dès 2027. Date d'application lointaine :
     // anciennes règles pour tous.
     const TempDir dir;

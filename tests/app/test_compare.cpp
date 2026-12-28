@@ -146,7 +146,7 @@ std::int64_t integer(const toml::table& m, std::string_view path) {
 
 }  // namespace
 
-TEST_CASE("compare : un levier sans date vaut dès les départs de T0", "[fast][app][carriere_longue][omp]") {
+TEST_CASE("compare : un levier sans date vaut dès les départs de T0", "[fast][long][app][carriere_longue][omp]") {
     // Deux ans de durée requise de plus, sans date d'effet, ferment des départs pour carrière
     // longue de T0, que le rejeu a planifiés avec le droit en vigueur. Le scénario réformé les
     // replanifie avec sa loi avant de simuler. Sinon, leur liquidation serait refusée (droit non
@@ -170,7 +170,7 @@ TEST_CASE("compare : un levier sans date vaut dès les départs de T0", "[fast][
     CHECK(seul.code == app::ExitCode::Ok);
 }
 
-TEST_CASE("compare : 1 et 4 threads donnent les mêmes octets ; manifeste et tables appariées", "[fast][app][omp]") {
+TEST_CASE("compare : 1 et 4 threads donnent les mêmes octets ; manifeste et tables appariées", "[fast][long][app][omp]") {
     const TempDir dir;
     const auto ref = dir.write("ref.toml", small_reference());
     const auto reform = dir.write("aod.toml", small_reform());
@@ -268,7 +268,7 @@ TEST_CASE("compare : 1 et 4 threads donnent les mêmes octets ; manifeste et tab
     CHECK(std::ranges::count(scenario.codes, 0) == std::ranges::count(scenario.codes, 1));
 }
 
-TEST_CASE("compare : la somme des régimes égale le total dans tous les tableaux", "[fast][app][paired]") {
+TEST_CASE("compare : la somme des régimes égale le total dans tous les tableaux", "[fast][long][app][paired]") {
     const TempDir dir;
     const auto ref = dir.write("ref.toml", small_reference());
     const auto reform = dir.write("aod.toml", small_reform());
@@ -523,7 +523,7 @@ TEST_CASE("compare : scénario « minimum contributif relevé » livré, départ
     CHECK(integer(r.manifest, "paired[0].diagnostics.legislation_only") > 0);
 }
 
-TEST_CASE("compare : scénario « traitement de référence » livré, départs inchangés", "[fast][app][paired][omp][fp]") {
+TEST_CASE("compare : scénario « traitement de référence » livré, départs inchangés", "[fast][long][app][paired][omp][fp]") {
     // Les deux backends donnent les mêmes diagnostics. Aucune personne visée par la réforme
     // n'est absente du champ : hors concernés et liés, tous les écarts sont nuls.
     const TempDir dir;

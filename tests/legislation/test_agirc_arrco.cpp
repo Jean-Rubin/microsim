@@ -714,7 +714,7 @@ TEST_CASE("Agirc-Arrco : lot par tranches, identique avec 1 et 4 threads", "[fas
 }
 
 TEST_CASE("Agirc-Arrco : valeur du point réformée dans la simulation, effets sur le régime général",
-          "[fast][legislation][omp]") {
+          "[fast][long][legislation][omp]") {
     // Coefficient de 0,90 au 1er janvier 2023. Les pensions en cours changent toutes à cette
     // date, et l'audit recalcule les mêmes montants. Au régime général, une complémentaire
     // plus basse ne peut qu'augmenter le minimum contributif des départs suivants (plafond

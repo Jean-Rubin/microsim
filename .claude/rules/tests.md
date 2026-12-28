@@ -3,7 +3,11 @@ paths:
   - "tests/**"
 ---
 - Chaque `TEST_CASE` porte l'étiquette `[fast]` ou `[slow]`, plus une étiquette de domaine (`[types]`, `[rng]`, `[population]`…).
-  - `[fast]` : moins d'une seconde au total pour le fichier, lancé par le hook `Stop`.
+  - `[fast]` : test unitaire, lancé par le hook `Stop` sauf s'il porte aussi `[long]`.
+  - `[fast][long]` : test `[fast]` de plus de 2,5 s, durée affichée par `ctest --preset dev`, un test à la fois (0,3 s de démarrage comprise). Hors du hook ; lancé par `ctest -L fast`, `scripts/check-full.sh` et la CI.
+    - Tout nouveau test `[fast]` au-dessus du seuil prend l'étiquette ; un test redescendu nettement dessous la perd.
+    - Chaque domaine garde au moins un test `[fast]` sans `[long]`.
+    - Le hook vise moins de 2 minutes, arbre déjà compilé. Il lance ces tests dans un seul processus : un test ne dépend pas de ceux qui le précèdent.
   - `[slow]` : tests de propriétés massifs, tests différentiels, non-régression sur une population complète.
   - Taille d'un test `[slow]` : `slow_test_size(référence)` (`tests/support/test_scale.hpp`) ; référence en release, divisée par 10 sous sanitizers. Un test qui n'a de sens qu'à la taille de référence (puissance statistique) porte en plus `[full_size]` : écarté sous sanitizers.
 - Les garanties de typage se testent par des `static_assert` sur des *concepts* (voir `test_types.cpp`), pas par des tests d'exécution.

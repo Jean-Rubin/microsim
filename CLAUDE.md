@@ -9,14 +9,15 @@ Modèle de microsimulation dynamique des retraites, en C++23, avec une législat
 
 - Configurer : `cmake --preset dev` (Debug + ASan/UBSan). Autres presets : `tsan`, `release`.
 - Compiler : `cmake --build --preset dev`
-- Tests rapides : `ctest --preset dev -L fast`
+- Tests rapides, ceux du hook (`[fast]` sans `[long]`, environ 1 min) : `scripts/check-fast.sh`
+- Tous les tests `[fast]`, `[long]` compris (environ 12 min) : `ctest --preset dev -L fast`
 - Un seul test : `./build/dev/tests/microsim_tests "<nom du TEST_CASE>"`
 - Non-régression : `./build/dev/tests/microsim_tests "[golden]"` ; régénérer `tests/golden/` : `scripts/regen-golden.sh`, seulement si la tâche change les sorties (`.claude/rules/tests.md`)
 - Vérification complète (dev + tsan + release, tous les tests) : `scripts/check-full.sh`
 - Catala : voir `legislation/README.md`
 - Bancs du backend législatif (preset `release`) : `./build/release/bench/microsim_bench --benchmark_filter=<regex>` ; campagne complète et données brutes : `scripts/bench-catala.sh [étape]` (méthode : `docs/mesures-catala-J1.md` ; derniers résultats : `docs/mesures-catala-J4.md`)
 
-Le hook `Stop` lance `scripts/check-fast.sh` (compilation + tests `[fast]`). Tu ne peux pas terminer tant qu'il échoue.
+Le hook `Stop` lance `scripts/check-fast.sh` (compilation, 4 tâches à la fois par défaut, + tests `[fast]` sans `[long]`). Tu ne peux pas terminer tant qu'il échoue.
 
 ## Conventions
 

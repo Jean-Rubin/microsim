@@ -277,7 +277,7 @@ Population partants_de_2020(std::size_t n) {
 
 }  // namespace
 
-TEST_CASE("emploi après le départ : le risque court dès le jour du départ", "[fast][engine][cumul_emploi][omp]") {
+TEST_CASE("emploi après le départ : le risque court dès le jour du départ", "[fast][long][engine][cumul_emploi][omp]") {
     // Risque 1/100 par jour depuis le 1/7/2020, une seconde horloge au 1er janvier 2021. Avant leur
     // départ, tous changent souvent d'emploi : le salaire repris est celui du dernier.
     Population pop = partants_de_2020(kN);
@@ -498,7 +498,7 @@ Ecarts comparer_sans_emploi(EngineParams params, std::uint32_t households, Year 
 }  // namespace
 
 TEST_CASE("emploi après le départ : rien d'autre ne change que la réversion et l'ASPA",
-          "[fast][engine][cumul_emploi][omp]") {
+          "[fast][long][engine][cumul_emploi][omp]") {
     // Risques forts, pour que presque chaque retraité travaille un temps.
     EngineParams params;
     params.cumul_emploi.reprise_annual_rates.fill(0.8);
