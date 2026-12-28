@@ -215,11 +215,11 @@ TEST_CASE("Agirc-Arrco : valeur d'achat du point, publiée et projetée", "[fast
         CHECK(valeur(*b, 2038) == ValeurPoint{172'486});
         CHECK(valeur(*b, 2039) == ValeurPoint{171'002});
     }
-    SECTION("hypothèses du COR : valeur de 2026 annoncée dans docs/sources-J3.md, § 6") {
+    SECTION("hypothèses du COR : salaire moyen de 2025, 42 110 € contre 36 231 € en 2020") {
         const macro::IndicesMacro idx{cor_hypotheses(), Year{2017}, Year{2030}};
         const auto b = baremes_depuis_hypotheses(baremes(), idx, Year{2018}, Year{2030});
         REQUIRE(b.has_value());
-        CHECK(valeur(*b, 2026) == ValeurPoint{207'617});
+        CHECK(valeur(*b, 2026) == ValeurPoint{202'210});
     }
 }
 

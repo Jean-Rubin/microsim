@@ -296,13 +296,13 @@ TEST_CASE("Barèmes des transitions : seuil de cumul projeté (EAD-015)", "[fast
     REQUIRE(serie.has_value());
     REQUIRE(serie->size() == 44);
     // Aucun seuil avant 2027 ; 7 000 € en 2027, sans l'inflation de 2020 à 2027 ; puis
-    // × 1,0175 × 1,007 par an, sans arrondis enchaînés.
+    // × 1,0175 × 1,0053 en 2028 et la trajectoire du COR ensuite, sans arrondis enchaînés.
     CHECK_FALSE(montant_en_vigueur(*serie, date(2026, 12, 31)).has_value());
     CHECK(montant_en_vigueur(*serie, date(2027, 12, 31)) == Cents{700'000});
-    CHECK(montant_en_vigueur(*serie, date(2028, 1, 1)) == Cents{717'236});
-    CHECK(montant_en_vigueur(*serie, date(2029, 1, 1)) == Cents{734'896});
-    CHECK(montant_en_vigueur(*serie, date(2030, 1, 1)) == Cents{752'991});
-    CHECK(montant_en_vigueur(*serie, date(2070, 1, 1)) == Cents{1'992'256});
+    CHECK(montant_en_vigueur(*serie, date(2028, 1, 1)) == Cents{716'025});
+    CHECK(montant_en_vigueur(*serie, date(2029, 1, 1)) == Cents{732'927});
+    CHECK(montant_en_vigueur(*serie, date(2030, 1, 1)) == Cents{751'644});
+    CHECK(montant_en_vigueur(*serie, date(2070, 1, 1)) == Cents{1'997'400});
     // Il suit le PASS du modèle, à un centime près par arrondi.
     auto rg = charger_baremes_rg(std::filesystem::path{MICROSIM_LEGISLATION_DIR} / "baremes");
     REQUIRE(rg.has_value());
@@ -322,7 +322,7 @@ TEST_CASE("Barèmes des transitions : seuil de cumul projeté (EAD-015)", "[fast
     const auto tardive = projeter_seuil_cumul(Cents{700'000}, indices, Year{2030}, Year{2031});
     REQUIRE(tardive.has_value());
     REQUIRE(tardive->size() == 2);
-    CHECK(tardive->front() == MontantDateRg{date(2030, 1, 1), Cents{752'991}});
+    CHECK(tardive->front() == MontantDateRg{date(2030, 1, 1), Cents{751'644}});
     // Une plage antérieure n'en a aucune.
     CHECK(projeter_seuil_cumul(Cents{700'000}, indices, Year{2020}, Year{2026})->empty());
     // Indices trop courts, à la fin ou au début.

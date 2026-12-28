@@ -266,16 +266,15 @@ TEST_CASE("minimum contributif : échecs", "[fast][legislation]") {
 }
 
 TEST_CASE("minimum contributif : barèmes projetés depuis 2024", "[fast][legislation]") {
-    // Hypothèses du COR. En euros de 2020 : valeurs de docs/sources-J3.md, § 6, calculées
-    // à part. Au 1er janvier 2024 : les valeurs publiées.
+    // Hypothèses du COR. En euros de 2020 : valeurs publiées divisées par I_w(2024) = 1,14697. Au 1er janvier 2024 : les valeurs publiées.
     const macro::IndicesMacro indices{cor_hypotheses(), Year{2009}, Year{2040}};
     const auto b = baremes_depuis_hypotheses(baremes(), indices, Year{2010}, Year{2040});
     REQUIRE(b.has_value());
     const auto montants = [&](int annee) { return minimum_en_vigueur(b->minimum_contributif, date(annee, 7, 1)); };
     for (const int annee : {2010, 2020}) {  // euros constants avant 2020
         INFO("année " << annee);
-        CHECK(montants(annee) == MinimumContributifDate{date(annee, 1, 1), Cents{748'973}, Cents{895'187}});
-        CHECK(montant_en_vigueur(b->minimum_contributif_plafond, date(annee, 1, 1)) == Cents{116'437});
+        CHECK(montants(annee) == MinimumContributifDate{date(annee, 1, 1), Cents{766'929}, Cents{916'649}});
+        CHECK(montant_en_vigueur(b->minimum_contributif_plafond, date(annee, 1, 1)) == Cents{119'229});
     }
     CHECK(montants(2024) == MinimumContributifDate{date(2024, 1, 1), Cents{879'638}, Cents{1'051'361}});
     CHECK(montant_en_vigueur(b->minimum_contributif_plafond, date(2024, 12, 1)) == Cents{136'751});

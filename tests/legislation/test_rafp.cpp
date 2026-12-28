@@ -305,8 +305,8 @@ TEST_CASE("RAFP : projection des valeurs du point", "[fast][legislation][fonctio
     REQUIRE(b.has_value());
     const auto valeurs = [&](int y) { return valeurs_rafp_en_vigueur(b->rafp.valeurs, date(y, 1, 1)).value(); };
     // Valeurs de 2026 en euros de 2020 (docs/sources-J4.md, § 7), constantes avant l'année de base.
-    CHECK(valeurs(2005) == ValeursRafpDatees{date(2005, 1, 1), ValeurPointRafp{126'655}, ValeurPointRafp{4'921}});
-    CHECK(valeurs(2020) == ValeursRafpDatees{date(2020, 1, 1), ValeurPointRafp{126'655}, ValeurPointRafp{4'921}});
+    CHECK(valeurs(2005) == ValeursRafpDatees{date(2005, 1, 1), ValeurPointRafp{126'670}, ValeurPointRafp{4'922}});
+    CHECK(valeurs(2020) == ValeursRafpDatees{date(2020, 1, 1), ValeurPointRafp{126'670}, ValeurPointRafp{4'922}});
     // En 2026, les valeurs publiées.
     CHECK(valeurs(2026) == ValeursRafpDatees{date(2026, 1, 1), ValeurPointRafp{145'960}, ValeurPointRafp{5'671}});
     CHECK(valeurs_rafp_en_vigueur(b->rafp.valeurs, date(2026, 12, 31))->effet == date(2026, 1, 1));

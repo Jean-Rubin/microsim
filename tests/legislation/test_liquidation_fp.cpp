@@ -806,11 +806,11 @@ TEST_CASE("Barèmes projetés : le minimum garanti suit les prix depuis 2026", "
     const auto projetes = baremes_depuis_hypotheses(baremes(), indices, Year{1950}, Year{2070});
     REQUIRE(projetes.has_value());
     const auto minimum = [&](int y) { return montant_en_vigueur(projetes->minimum_garanti, date(y, 1, 1)); };
-    // 16 396,19 € en 2026, la valeur publiée ; 16 396,19 / 1,15242 = 14 227,60 € en euros de
+    // 16 396,19 € en 2026, la valeur publiée ; 16 396,19 / 1,15228 = 14 229,29 € en euros de
     // 2020, constants jusque-là (EAD-015) : les années sans valeur établie n'en ont pas besoin.
     CHECK(minimum(2026) == Cents{1'639'619});
-    CHECK(minimum(2020) == Cents{1'422'760});
-    CHECK(minimum(1950) == Cents{1'422'760});
+    CHECK(minimum(2020) == Cents{1'422'929});
+    CHECK(minimum(1950) == Cents{1'422'929});
     CHECK(minimum(2050) == macro::en_euros_courants(Cents{1'639'619},
                                                     indices.prix(Year{2049}) / indices.prix(Year{2025})));
     // Valeurs calculées de 2013 à 2025 : la projection n'en part pas. Sans celle de 2026, erreur.

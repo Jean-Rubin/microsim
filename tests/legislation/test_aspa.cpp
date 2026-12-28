@@ -330,7 +330,7 @@ TEST_CASE("ASPA : barème publié et projeté", "[fast][legislation]") {
         INFO("année " << annee);
         CHECK(projete(annee) == AspaDatee{date(annee, 1, 1), Cents{1'083'840}, Cents{1'682'664}});
     }
-    CHECK(projete(2026)->seul == Cents{1'249'040});  // docs/sources-J3.md, § 6
+    CHECK(projete(2026)->seul == Cents{1'248'892});
     CHECK(projete(2040)->couple == Cents{std::llround(1'682'664 * indices.prix(Year{2039}))});
     CHECK_FALSE(projete(2009).has_value());
 }

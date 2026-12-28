@@ -1174,17 +1174,18 @@ TEST_CASE("hypothèses macroéconomiques : chargement d'un fichier de paliers", 
 }
 
 TEST_CASE("hypothèses macroéconomiques : fichier du scénario de référence du COR", "[fast][legislation]") {
-    // Valeurs relues dans le rapport annuel du COR de juin 2026 et calculées sur
-    // la série INSEE 001763852 (en-tête de params/hypotheses_macro.csv).
+    // Classeur du COR de juin 2026 et série INSEE 001763852 (en-tête de params/hypotheses_macro.csv).
     const auto h = macro::charger_hypotheses(std::filesystem::path{MICROSIM_PARAMS_DIR} / "hypotheses_macro.csv");
     REQUIRE(h.has_value());
     CHECK(h->annee_base == Year{2020});
     CHECK(h->taux(Year{2022}).inflation == Taux{5'345});
-    CHECK(h->taux(Year{2025}).inflation == Taux{900});
-    CHECK(h->taux(Year{2026}).inflation == Taux{1'900});
-    CHECK(h->taux(Year{2027}).inflation == Taux{1'600});
+    CHECK(h->taux(Year{2025}).inflation == Taux{888});
+    CHECK(h->taux(Year{2026}).inflation == Taux{1'870});
+    CHECK(h->taux(Year{2027}).inflation == Taux{1'610});
     CHECK(h->taux(Year{2028}).inflation == Taux{1'750});
     CHECK(h->taux(Year{2070}).inflation == Taux{1'750});
+    CHECK(h->taux(Year{2026}).croissance_salaire_reel == Taux{-200});
+    CHECK(h->taux(Year{2028}).croissance_salaire_reel == Taux{530});
     CHECK(h->taux(Year{2040}).croissance_salaire_reel == Taux{700});
 
     // Les barèmes se construisent sur tout l'horizon des tests (1901-2100).
@@ -1192,6 +1193,9 @@ TEST_CASE("hypothèses macroéconomiques : fichier du scénario de référence d
     CHECK(idx.prix(Year{2020}) == 1.0);
     // 2021-2024 : 1,01554 × 1,05345 × 1,04822 × 1,01849.
     CHECK(std::abs(idx.prix(Year{2024}) - 1.01554 * 1.05345 * 1.04822 * 1.01849) < 1e-12);
+    // Salaire moyen du COR, en euros : 36 231 en 2020, 42 110 en 2025, 60 121 en 2040.
+    CHECK(std::abs(idx.salaire(Year{2025}) - 42'110.0 / 36'231.0) < 1e-4);
+    CHECK(std::abs(idx.salaire(Year{2040}) - 60'121.0 / 36'231.0) < 5e-4);
     auto b = baremes_depuis_hypotheses(baremes(), idx, Year{1901}, Year{2100});
     REQUIRE(b.has_value());
     // Revalorisation au 1/1/2023 = inflation 2022 : 1,05345 → 1,053 (au millième).

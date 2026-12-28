@@ -311,14 +311,15 @@ TEMPLATE_TEST_CASE("ressources de la réversion : retraitée qui travaille, seco
                    "[fast][legislation][cumul][reversion]", CatalaBackend, NativeBackend) {
     const auto servie = [](const Veuve& v) { return droit_en_2026<TestType>(v).pension_a_l_effet; };
     SECTION("cas D1 : salaire abattu, pension avant réduction") {
-        // De mars à mai, 92 jours sur 365 : 17 853,26 € par an font 4 500 € en trois mois, soit
-        // 1 500 € par mois, comptés 1 050 € dès 55 ans. Pension de 700 €, dont la réduction de
-        // cumul ne change rien. 700 + 1 050 + 432 - 2 083,4667 = 98,5333 € de trop : 333,4667 €.
+        // De mars à mai, 92 jours sur 365 : 17 853,20 € par an font 4 499,98 € en trois mois, soit
+        // 1 499,99 € par mois, comptés 1 049,9953 € dès 55 ans. Pension de 700 €, dont la réduction
+        // de cumul ne change rien. 700 + 1 049,9953 + 432 - 2 083,4667 = 98,5286 € de trop :
+        // 333,4714 €.
         const Veuve d1{.publique = std::nullopt,
                        .rafp = std::nullopt,
                        .reversion_publique = 0,
                        .reversion_rafp = 0,
-                       .salaire = Cents{1'785'326}};
+                       .salaire = Cents{1'785'320}};
         CHECK(servie(d1) == Cents{33'347});
         // Réduite de 200 €, elle laisserait la réversion entière : 500 + 1 050 + 432 = 1 982 €.
         Veuve reduite = d1;
