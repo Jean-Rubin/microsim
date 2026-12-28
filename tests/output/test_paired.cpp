@@ -34,6 +34,7 @@
 #include <cmath>
 #include <chrono>
 #include <format>
+#include <functional>
 #include <map>
 #include <optional>
 #include <span>
@@ -2313,6 +2314,17 @@ TEST_CASE("Monte Carlo : gain des nombres aléatoires communs (R = 16)", "[slow]
     // sont des capitaux ; il reste 0,3 rente par génération et par réplication à cette taille
     // (222 à 10⁵ personnes pour ces 26 générations, prises avant 2046). La variance y dépend d'une
     // ou deux personnes, loin des moyennes à peu près normales que suppose la loi F.
+    //
+    // Retenues du cumul (réductions, suspension) : trop rares elles aussi pour une génération. Au
+    // plus 4,2 personnes réduites sur leur pension de base par génération et par réplication à
+    // cette taille, 1,3 sur une complémentaire, 0,8 suspendue (seize réplications de 10⁴ personnes,
+    // avant 2046). La règle 1 leur est appliquée génération par génération ; les règles 2 et 3, à
+    // la somme des générations (gains mesurés : 12,9, 10,7 et 7,7 ; rapports de 0,81 à 0,91). Le
+    // total servi, dont elles se déduisent, suit toutes les règles.
+    const auto retenue = [](Indicator ind) {
+        return ind == Indicator::ReductionBaseCumul || ind == Indicator::ReductionComplementaireCumul ||
+               ind == Indicator::SuspensionCumul;
+    };
     double log_sum = 0.0;
     int cells = 0;
     for (int gi = 1950; gi <= 1975; ++gi) {
@@ -2334,15 +2346,15 @@ TEST_CASE("Monte Carlo : gain des nombres aléatoires communs (R = 16)", "[slow]
                                 ind == Indicator::AgeDepartureMonths || ind == Indicator::PensionLiq ||
                                 ind == Indicator::AaPensionCumul || ind == Indicator::SrePensionCumul ||
                                 ind == Indicator::CnraclPensionCumul || ind == Indicator::RafpPensionCumul ||
-                                ind == Indicator::TotalPensionLiq;
+                                ind == Indicator::TotalPensionLiq || retenue(ind);
             if (gi < 1965 && propre) {
                 CHECK(st.mean_delta == 0.0);
                 CHECK(var_crn == 0.0);
-            } else {
+            } else if (!retenue(ind)) {
                 INFO("variances : " << var_indep << " / " << var_crn);
                 CHECK(var_indep >= 4.0 * var_crn);
             }
-            if (var_indep > 0.0) {  // 0 : indicateur constant (générations sorties de l'emploi avant T0)
+            if (var_indep > 0.0 && !retenue(ind)) {  // 0 : indicateur constant (générations sorties de l'emploi avant T0)
                 const double ratio = (*indep.sd_crn * *indep.sd_crn) / var_indep;
                 CHECK(ratio >= 1.0 / 6.0);
                 CHECK(ratio <= 6.0);
@@ -2353,6 +2365,26 @@ TEST_CASE("Monte Carlo : gain des nombres aléatoires communs (R = 16)", "[slow]
     }
     REQUIRE(cells > 0);
     CHECK(std::abs(log_sum / cells) <= 0.3);
+    for (const Indicator ind : {Indicator::ReductionBaseCumul, Indicator::ReductionComplementaireCumul,
+                                Indicator::SuspensionCumul}) {
+        const auto toutes = [&](const std::vector<std::vector<GenerationMeans>>& reps, bool reform) {
+            std::vector<double> somme(kR, 0.0);
+            for (int gi = 1950; gi <= 1975; ++gi) {
+                const auto v = series(reps, Year{gi}, ind, reform);
+                std::ranges::transform(somme, v, somme.begin(), std::plus{});
+            }
+            return somme;
+        };
+        const auto ref = toutes(crn, false);
+        const MonteCarloStats st = monte_carlo_stats(ref, toutes(crn, true));
+        const MonteCarloStats indep = monte_carlo_stats(ref, toutes(independent, true));
+        const double gain = (*st.sd_indep * *st.sd_indep) / (*st.sd_crn * *st.sd_crn);
+        const double ratio = (*indep.sd_crn * *indep.sd_crn) / (*st.sd_indep * *st.sd_indep);
+        INFO(indicator_name(ind) << " : gain " << gain << ", rapport " << ratio);
+        CHECK(gain >= 4.0);
+        CHECK(ratio >= 1.0 / 6.0);
+        CHECK(ratio <= 6.0);
+    }
 }
 
 TEST_CASE("divergence : réforme du marché du travail (chômage indemnisé × 0,5, tâche 6)", "[slow][paired][omp]") {
