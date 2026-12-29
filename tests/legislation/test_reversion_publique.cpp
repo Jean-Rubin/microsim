@@ -887,6 +887,47 @@ TEST_CASE("réversion publique simulée : décès après la revalorisation de ju
     CHECK(proches(r.mensuel, Cents{std::llround(attendu)}, 2));  // quatre arrondis au centime
 }
 
+TEST_CASE("pensions publiques simulées : revalorisation de janvier 2020 selon la pension totale",
+          "[fast][legislation][fonction_publique][reversion][historique]") {
+    // Barèmes publiés, veufs depuis mai 2019. Sans autre pension, la réversion reste sous 2 000 € : 1,010.
+    // Avec une pension propre, le total dépasse 2 014 € : 1,003 pour les deux (loi n° 2019-1446, article 81).
+    const TestLegislation cor{{}, cor_hypotheses()};
+    ContexteRg ctx = cor.context();
+    ctx.parts_fp.sre = Taux{100'000};
+    Population pop{2020y};
+    const PersonId mari = agent(pop, {.deces = ymd(2019, 5, 10), .salaire = k48000});
+    const PersonId modeste = conjoint(pop);
+    veuvage(pop, modeste, mari, ymd(2003, 6, 1));
+    const PersonId epouse = agent(pop, {.deces = ymd(2019, 5, 10), .salaire = k48000});
+    const PersonId aise = add_person(pop, add_household(pop), ymd(1950, 6, 15), std::nullopt, Sex::Male);
+    add_episode(pop, aise, ymd(1980, 1, 1), ymd(2015, 7, 1), kSedentaire, k48000);
+    add_episode(pop, aise, ymd(2015, 7, 1), std::nullopt, EpisodeState::Retirement, Cents{0});
+    veuvage(pop, aise, epouse, ymd(2003, 6, 1));
+    pop = rejouer(std::move(pop), ctx);  // l'audit complet recalcule les totaux
+    const auto total = [&](PersonId p, PersonId origine) {
+        return pop.get<pensions::TotalEn2019>()[*ligne(pop, p, origine, Regime::Sre)];
+    };
+    const auto fois = [](Cents x, double c) { return Cents{std::llround(static_cast<double>(x.value()) * c)}; };
+
+    const Reversion seule = reversion(pop, modeste, mari);
+    CHECK(total(modeste, mari) == seule.a_l_effet);
+    CHECK(seule.a_l_effet < Cents{200'000});
+    CHECK(proches(seule.mensuel, fois(seule.a_l_effet, 1.010)));
+
+    const Reversion cumulee = reversion(pop, aise, epouse);
+    const Cents a_l_effet = pop.get<pensions::AmountAtStart>()[*ligne(pop, aise, aise, Regime::Sre)];
+    const Cents en_decembre = fois(a_l_effet, 1.001 * 1.008 * 1.003);
+    CHECK(total(aise, aise) > Cents{201'400});
+    // Sa rente RAFP y compte, à la valeur du point de 2019 : 0,04605 €, 0,04656 € en 2020.
+    const Cents rafp = fois(pension_de(pop, aise, Regime::Rafp), 4'605.0 / 4'656.0);
+    CHECK(rafp > Cents{0});
+    CHECK(proches(total(aise, aise), en_decembre + cumulee.a_l_effet + rafp, 4));
+    CHECK(total(aise, epouse) == total(aise, aise));
+    CHECK(proches(cumulee.mensuel, fois(cumulee.a_l_effet, 1.003)));
+    CHECK(cumulee.conservee == cumulee.mensuel);
+    CHECK(proches(pension_de(pop, aise), fois(en_decembre, 1.003), 2));
+}
+
 TEST_CASE("réversion publique simulée : RAFP, rente ou capital",
           "[fast][legislation][fonction_publique][reversion][rafp]") {
     // 200 000 € de salaire : plus de 2 000 points par an depuis 2005. La moitié dépasse 5 125
@@ -1156,12 +1197,14 @@ TEST_CASE("réversion publique simulée : l'audit et les invariants détectent u
             CHECK(audit() == std::vector<AuditFinding>{{AuditKind::ReversionPubliqueMismatch, veuve_rg, 2016y}});
         }
         SECTION("pension") {
+            // Il lui manque aussi le total de décembre 2019.
             add_pension_publique(pop, veuve_rg, Regime::Sre, mari1, ymd(2016, 6, 1), Cents{10'000});
-            CHECK(audit() == std::vector<AuditFinding>{{AuditKind::ReversionPubliqueMismatch, veuve_rg, 2016y}});
+            CHECK(audit() == std::vector<AuditFinding>{{AuditKind::PensionMismatch, veuve_rg, 2019y},
+                                                       {AuditKind::ReversionPubliqueMismatch, veuve_rg, 2016y}});
         }
         SECTION("pension en double") {
             add_pension_publique(pop, servie, Regime::Sre, mari1, ymd(2016, 6, 1), Cents{10'000});
-            CHECK(audit() == publique);
+            CHECK(audit() == std::vector<AuditFinding>{{AuditKind::PensionMismatch, servie, 2019y}, publique.front()});
         }
     }
     SECTION("servie à qui vit en couple") {

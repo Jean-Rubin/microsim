@@ -13,13 +13,13 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2020;14;61;agirc_arrco;droit_propre;127332
 2020;15;49;rg;droit_propre;109055
 2020;16;49;agirc_arrco;droit_propre;58683
-2020;17;141;sre;droit_propre;204666
-2020;18;204;cnracl;droit_propre;114095
+2020;17;141;sre;droit_propre;203248
+2020;18;204;cnracl;droit_propre;113304
 2020;19;204;rg;droit_propre;60322
 2020;20;204;agirc_arrco;droit_propre;30609
 2020;21;31;rg;droit_propre;58532
 2020;22;31;agirc_arrco;droit_propre;24612
-2020;25;193;sre;droit_propre;173882
+2020;25;193;sre;droit_propre;172676
 2020;26;193;rg;droit_propre;22182
 2020;27;193;agirc_arrco;droit_propre;25098
 2020;28;141;rg;droit_propre;31019
@@ -41,7 +41,7 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2020;54;219;agirc_arrco;droit_propre;112720
 2020;55;228;agirc_arrco;reversion;20457
 2020;56;13;cnracl;droit_propre;75304
-2020;57;66;cnracl;droit_propre;226329
+2020;57;66;cnracl;droit_propre;224760
 2020;59;202;rg;droit_propre;52210
 2020;60;202;agirc_arrco;droit_propre;27861
 2020;61;203;rg;droit_propre;106613
@@ -62,7 +62,7 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2020;79;177;rg;droit_propre;142427
 2020;80;177;agirc_arrco;droit_propre;109069
 2020;81;236;sre;droit_propre;79162
-2020;82;32;cnracl;droit_propre;106811
+2020;82;32;cnracl;droit_propre;106071
 2020;83;32;rg;droit_propre;64938
 2020;84;32;agirc_arrco;droit_propre;59261
 2020;85;79;sre;droit_propre;93384
@@ -77,7 +77,7 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2020;97;15;agirc_arrco;droit_propre;12702
 2020;98;22;rg;droit_propre;142111
 2020;99;22;agirc_arrco;droit_propre;209386
-2020;100;57;cnracl;droit_propre;209182
+2020;100;57;cnracl;droit_propre;207733
 2020;101;66;rg;droit_propre;37837
 2020;102;66;agirc_arrco;droit_propre;38711
 2020;103;207;cnracl;droit_propre;113560
@@ -102,10 +102,10 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2020;125;93;agirc_arrco;droit_propre;38182
 2020;126;217;rg;droit_propre;78648
 2020;127;217;agirc_arrco;droit_propre;117546
-2020;128;255;cnracl;droit_propre;195699
+2020;128;255;cnracl;droit_propre;194342
 2020;129;255;rg;droit_propre;52319
 2020;130;255;agirc_arrco;droit_propre;44460
-2020;133;154;sre;droit_propre;17217
+2020;133;154;sre;droit_propre;17097
 2020;134;154;rg;droit_propre;162527
 2020;135;154;agirc_arrco;droit_propre;56079
 2020;136;212;rg;droit_propre;141160
@@ -138,7 +138,7 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2020;167;228;rg;reversion;32013
 2020;168;31;rg;reversion;41894
 2020;169;31;cnracl;reversion;41427
-2020;170;83;sre;droit_propre;166135
+2020;170;83;sre;droit_propre;164984
 2020;171;83;rg;droit_propre;54441
 2020;172;83;agirc_arrco;droit_propre;24939
 2020;173;92;cnracl;droit_propre;80884
@@ -173,13 +173,13 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2021;14;61;agirc_arrco;droit_propre;128604
 2021;15;49;rg;droit_propre;110255
 2021;16;49;agirc_arrco;droit_propre;59269
-2021;17;141;sre;droit_propre;206917
-2021;18;204;cnracl;droit_propre;115350
+2021;17;141;sre;droit_propre;205484
+2021;18;204;cnracl;droit_propre;114550
 2021;19;204;rg;droit_propre;60986
 2021;20;204;agirc_arrco;droit_propre;30914
 2021;21;31;rg;droit_propre;59176
 2021;22;31;agirc_arrco;droit_propre;24858
-2021;25;193;sre;droit_propre;175795
+2021;25;193;sre;droit_propre;174575
 2021;26;193;rg;droit_propre;22426
 2021;27;193;agirc_arrco;droit_propre;25349
 2021;28;141;rg;droit_propre;31360
@@ -201,7 +201,7 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2021;54;219;agirc_arrco;droit_propre;113846
 2021;55;228;agirc_arrco;reversion;20661
 2021;56;13;cnracl;droit_propre;76132
-2021;57;66;cnracl;droit_propre;228819
+2021;57;66;cnracl;droit_propre;227232
 2021;59;202;rg;droit_propre;52784
 2021;60;202;agirc_arrco;droit_propre;28139
 2021;61;203;rg;droit_propre;107786
@@ -222,7 +222,7 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2021;79;177;rg;droit_propre;143994
 2021;80;177;agirc_arrco;droit_propre;110159
 2021;81;236;sre;droit_propre;80033
-2021;82;32;cnracl;droit_propre;107986
+2021;82;32;cnracl;droit_propre;107238
 2021;83;32;rg;droit_propre;65652
 2021;84;32;agirc_arrco;droit_propre;59853
 2021;85;79;sre;droit_propre;94411
@@ -235,7 +235,7 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2021;95;15;cnracl;droit_propre;120618
 2021;96;15;rg;droit_propre;28888
 2021;97;15;agirc_arrco;droit_propre;12829
-2021;100;57;cnracl;droit_propre;211483
+2021;100;57;cnracl;droit_propre;210018
 2021;101;66;rg;droit_propre;38253
 2021;102;66;agirc_arrco;droit_propre;39098
 2021;103;207;cnracl;droit_propre;114809
@@ -260,10 +260,10 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2021;125;93;agirc_arrco;droit_propre;38564
 2021;126;217;rg;droit_propre;79513
 2021;127;217;agirc_arrco;droit_propre;118720
-2021;128;255;cnracl;droit_propre;197852
+2021;128;255;cnracl;droit_propre;196480
 2021;129;255;rg;droit_propre;52895
 2021;130;255;agirc_arrco;droit_propre;44904
-2021;133;154;sre;droit_propre;17406
+2021;133;154;sre;droit_propre;17285
 2021;134;154;rg;droit_propre;164315
 2021;135;154;agirc_arrco;droit_propre;56639
 2021;136;212;rg;droit_propre;142713
@@ -296,7 +296,7 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2021;167;228;rg;reversion;32365
 2021;168;31;rg;reversion;42355
 2021;169;31;cnracl;reversion;41883
-2021;170;83;sre;droit_propre;167962
+2021;170;83;sre;droit_propre;166799
 2021;171;83;rg;droit_propre;55040
 2021;172;83;agirc_arrco;droit_propre;25188
 2021;173;92;cnracl;droit_propre;81774
@@ -334,13 +334,13 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2022;14;61;agirc_arrco;droit_propre;135184
 2022;15;49;rg;droit_propre;115583
 2022;16;49;agirc_arrco;droit_propre;62302
-2022;17;141;sre;droit_propre;216915
-2022;18;204;cnracl;droit_propre;120924
+2022;17;141;sre;droit_propre;215413
+2022;18;204;cnracl;droit_propre;120085
 2022;19;204;rg;droit_propre;63933
 2022;20;204;agirc_arrco;droit_propre;32496
 2022;21;31;rg;droit_propre;62035
 2022;22;31;agirc_arrco;droit_propre;26130
-2022;25;193;sre;droit_propre;184289
+2022;25;193;sre;droit_propre;183010
 2022;26;193;rg;droit_propre;23510
 2022;27;193;agirc_arrco;droit_propre;26646
 2022;28;141;rg;droit_propre;32875
@@ -362,7 +362,7 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2022;54;219;agirc_arrco;droit_propre;119671
 2022;55;228;agirc_arrco;reversion;21719
 2022;56;13;cnracl;droit_propre;79811
-2022;57;66;cnracl;droit_propre;239876
+2022;57;66;cnracl;droit_propre;238212
 2022;59;202;rg;droit_propre;55335
 2022;60;202;agirc_arrco;droit_propre;29579
 2022;61;203;rg;droit_propre;112994
@@ -383,7 +383,7 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2022;79;177;rg;droit_propre;150952
 2022;80;177;agirc_arrco;droit_propre;115795
 2022;81;236;sre;droit_propre;83900
-2022;82;32;cnracl;droit_propre;113204
+2022;82;32;cnracl;droit_propre;112420
 2022;83;32;rg;droit_propre;68824
 2022;84;32;agirc_arrco;droit_propre;62916
 2022;85;79;sre;droit_propre;98973
@@ -396,7 +396,7 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2022;95;15;cnracl;droit_propre;126446
 2022;96;15;rg;droit_propre;30284
 2022;97;15;agirc_arrco;droit_propre;13486
-2022;100;57;cnracl;droit_propre;221702
+2022;100;57;cnracl;droit_propre;220166
 2022;101;66;rg;droit_propre;40101
 2022;102;66;agirc_arrco;droit_propre;41098
 2022;103;207;cnracl;droit_propre;120357
@@ -419,10 +419,10 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2022;125;93;agirc_arrco;droit_propre;40537
 2022;126;217;rg;droit_propre;83355
 2022;127;217;agirc_arrco;droit_propre;124795
-2022;128;255;cnracl;droit_propre;207412
+2022;128;255;cnracl;droit_propre;205974
 2022;129;255;rg;droit_propre;55451
 2022;130;255;agirc_arrco;droit_propre;47202
-2022;133;154;sre;droit_propre;18247
+2022;133;154;sre;droit_propre;18120
 2022;134;154;rg;droit_propre;172255
 2022;135;154;agirc_arrco;droit_propre;59537
 2022;136;212;rg;droit_propre;149609
@@ -455,7 +455,7 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2022;167;228;rg;reversion;33930
 2022;168;31;rg;reversion;44402
 2022;169;31;cnracl;reversion;43907
-2022;170;83;sre;droit_propre;176078
+2022;170;83;sre;droit_propre;174859
 2022;171;83;rg;droit_propre;57700
 2022;172;83;agirc_arrco;droit_propre;26477
 2022;173;92;cnracl;droit_propre;85725
@@ -501,8 +501,8 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2023;14;61;agirc_arrco;droit_propre;141804
 2023;15;49;rg;droit_propre;121709
 2023;16;49;agirc_arrco;droit_propre;65353
-2023;17;141;sre;droit_propre;228411
-2023;18;204;cnracl;droit_propre;127333
+2023;17;141;sre;droit_propre;226830
+2023;18;204;cnracl;droit_propre;126450
 2023;19;204;rg;droit_propre;67321
 2023;20;204;agirc_arrco;droit_propre;34087
 2023;21;31;rg;droit_propre;65323
@@ -526,7 +526,7 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2023;54;219;agirc_arrco;droit_propre;125531
 2023;55;228;agirc_arrco;reversion;22782
 2023;56;13;cnracl;droit_propre;84041
-2023;57;66;cnracl;droit_propre;252589
+2023;57;66;cnracl;droit_propre;250837
 2023;59;202;rg;droit_propre;58268
 2023;60;202;agirc_arrco;droit_propre;31027
 2023;61;203;rg;droit_propre;118983
@@ -547,7 +547,7 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2023;79;177;rg;droit_propre;158952
 2023;80;177;agirc_arrco;droit_propre;121465
 2023;81;236;sre;droit_propre;88347
-2023;82;32;cnracl;droit_propre;119204
+2023;82;32;cnracl;droit_propre;118378
 2023;83;32;rg;droit_propre;72472
 2023;84;32;agirc_arrco;droit_propre;65997
 2023;85;79;sre;droit_propre;104219
@@ -560,7 +560,7 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2023;95;15;cnracl;droit_propre;133148
 2023;96;15;rg;droit_propre;31889
 2023;97;15;agirc_arrco;droit_propre;14146
-2023;100;57;cnracl;droit_propre;233452
+2023;100;57;cnracl;droit_propre;231835
 2023;101;66;rg;droit_propre;42226
 2023;102;66;agirc_arrco;droit_propre;43111
 2023;103;207;cnracl;droit_propre;126736
@@ -583,10 +583,10 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2023;125;93;agirc_arrco;droit_propre;42522
 2023;126;217;rg;droit_propre;87773
 2023;127;217;agirc_arrco;droit_propre;130906
-2023;128;255;cnracl;droit_propre;218405
+2023;128;255;cnracl;droit_propre;216891
 2023;129;255;rg;droit_propre;58390
 2023;130;255;agirc_arrco;droit_propre;49513
-2023;133;154;sre;droit_propre;19214
+2023;133;154;sre;droit_propre;19080
 2023;134;154;rg;droit_propre;181385
 2023;135;154;agirc_arrco;droit_propre;62452
 2023;136;212;rg;droit_propre;157538
@@ -619,7 +619,7 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2023;167;228;rg;reversion;35728
 2023;168;31;rg;reversion;46755
 2023;169;31;cnracl;reversion;46234
-2023;170;83;sre;droit_propre;185410
+2023;170;83;sre;droit_propre;184127
 2023;171;83;rg;droit_propre;60758
 2023;172;83;agirc_arrco;droit_propre;27774
 2023;173;92;cnracl;droit_propre;90268
@@ -669,7 +669,7 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2024;14;61;agirc_arrco;droit_propre;144078
 2024;15;49;rg;droit_propre;124387
 2024;16;49;agirc_arrco;droit_propre;66401
-2024;17;141;sre;droit_propre;233436
+2024;17;141;sre;droit_propre;231820
 2024;28;141;rg;droit_propre;35379
 2024;29;141;agirc_arrco;droit_propre;27896
 2024;33;153;sre;droit_propre;130134
@@ -689,7 +689,7 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2024;54;219;agirc_arrco;droit_propre;127544
 2024;55;228;agirc_arrco;reversion;23147
 2024;56;13;cnracl;droit_propre;85890
-2024;57;66;cnracl;droit_propre;258146
+2024;57;66;cnracl;droit_propre;256355
 2024;59;202;rg;droit_propre;59550
 2024;60;202;agirc_arrco;droit_propre;31525
 2024;61;203;rg;droit_propre;121601
@@ -708,7 +708,7 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2024;79;177;rg;droit_propre;162449
 2024;80;177;agirc_arrco;droit_propre;123413
 2024;81;236;sre;droit_propre;90291
-2024;82;32;cnracl;droit_propre;121826
+2024;82;32;cnracl;droit_propre;120982
 2024;83;32;rg;droit_propre;74066
 2024;84;32;agirc_arrco;droit_propre;67055
 2024;85;79;sre;droit_propre;106512
@@ -721,7 +721,7 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2024;95;15;cnracl;droit_propre;136077
 2024;96;15;rg;droit_propre;32591
 2024;97;15;agirc_arrco;droit_propre;14373
-2024;100;57;cnracl;droit_propre;238588
+2024;100;57;cnracl;droit_propre;236935
 2024;101;66;rg;droit_propre;43155
 2024;102;66;agirc_arrco;droit_propre;43802
 2024;103;207;cnracl;droit_propre;129524
@@ -744,10 +744,10 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2024;125;93;agirc_arrco;droit_propre;43204
 2024;126;217;rg;droit_propre;89704
 2024;127;217;agirc_arrco;droit_propre;133004
-2024;128;255;cnracl;droit_propre;223210
+2024;128;255;cnracl;droit_propre;221663
 2024;129;255;rg;droit_propre;59675
 2024;130;255;agirc_arrco;droit_propre;50307
-2024;133;154;sre;droit_propre;19637
+2024;133;154;sre;droit_propre;19500
 2024;134;154;rg;droit_propre;185375
 2024;135;154;agirc_arrco;droit_propre;63454
 2024;136;212;rg;droit_propre;161004
@@ -777,7 +777,7 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2024;163;234;rg;droit_propre;80963
 2024;164;234;agirc_arrco;droit_propre;29204
 2024;167;228;rg;reversion;36513
-2024;170;83;sre;droit_propre;189489
+2024;170;83;sre;droit_propre;188178
 2024;171;83;rg;droit_propre;62095
 2024;172;83;agirc_arrco;droit_propre;28219
 2024;173;92;cnracl;droit_propre;92254
@@ -847,7 +847,7 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2025;54;219;agirc_arrco;droit_propre;127544
 2025;55;228;agirc_arrco;reversion;23147
 2025;56;13;cnracl;droit_propre;86663
-2025;57;66;cnracl;droit_propre;260469
+2025;57;66;cnracl;droit_propre;258662
 2025;59;202;rg;droit_propre;60086
 2025;60;202;agirc_arrco;droit_propre;31525
 2025;61;203;rg;droit_propre;122695
@@ -865,7 +865,7 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2025;78;147;agirc_arrco;droit_propre;126392
 2025;79;177;rg;droit_propre;163911
 2025;80;177;agirc_arrco;droit_propre;123413
-2025;82;32;cnracl;droit_propre;122922
+2025;82;32;cnracl;droit_propre;122071
 2025;83;32;rg;droit_propre;74733
 2025;84;32;agirc_arrco;droit_propre;67055
 2025;85;79;sre;droit_propre;107471
@@ -876,7 +876,7 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2025;95;15;cnracl;droit_propre;137302
 2025;96;15;rg;droit_propre;32884
 2025;97;15;agirc_arrco;droit_propre;14373
-2025;100;57;cnracl;droit_propre;240735
+2025;100;57;cnracl;droit_propre;239067
 2025;101;66;rg;droit_propre;43543
 2025;102;66;agirc_arrco;droit_propre;43802
 2025;103;207;cnracl;droit_propre;130690
@@ -899,7 +899,7 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2025;125;93;agirc_arrco;droit_propre;43204
 2025;126;217;rg;droit_propre;90511
 2025;127;217;agirc_arrco;droit_propre;133004
-2025;128;255;cnracl;droit_propre;225219
+2025;128;255;cnracl;droit_propre;223658
 2025;129;255;rg;droit_propre;60212
 2025;130;255;agirc_arrco;droit_propre;50307
 2025;136;212;rg;droit_propre;162453
@@ -929,7 +929,7 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2025;163;234;rg;droit_propre;81692
 2025;164;234;agirc_arrco;droit_propre;29204
 2025;167;228;rg;reversion;36842
-2025;170;83;sre;droit_propre;191194
+2025;170;83;sre;droit_propre;189872
 2025;171;83;rg;droit_propre;62654
 2025;172;83;agirc_arrco;droit_propre;28219
 2025;173;92;cnracl;droit_propre;93084
@@ -987,7 +987,7 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2025;238;89;rg;droit_propre;70629
 2025;239;89;agirc_arrco;droit_propre;47136
 2025;240;89;rafp;droit_propre;3901
-2025;241;147;sre;reversion;94217
+2025;241;147;sre;reversion;93565
 2025;242;237;sre;reversion;39610
 2025;243;147;agirc_arrco;reversion;17752
 2025;244;237;agirc_arrco;reversion;659
@@ -1022,7 +1022,7 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2026;78;147;agirc_arrco;droit_propre;128158
 2026;79;177;rg;droit_propre;167025
 2026;80;177;agirc_arrco;droit_propre;125137
-2026;82;32;cnracl;droit_propre;125258
+2026;82;32;cnracl;droit_propre;124390
 2026;83;32;rg;droit_propre;76153
 2026;84;32;agirc_arrco;droit_propre;67992
 2026;85;79;sre;droit_propre;109513
@@ -1033,7 +1033,7 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2026;95;15;cnracl;droit_propre;139911
 2026;96;15;rg;droit_propre;33509
 2026;97;15;agirc_arrco;droit_propre;14574
-2026;100;57;cnracl;droit_propre;245309
+2026;100;57;cnracl;droit_propre;243609
 2026;103;207;cnracl;droit_propre;133173
 2026;104;207;rg;droit_propre;36031
 2026;105;207;agirc_arrco;droit_propre;17333
@@ -1053,7 +1053,7 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2026;125;93;agirc_arrco;droit_propre;43807
 2026;126;217;rg;droit_propre;92231
 2026;127;217;agirc_arrco;droit_propre;134863
-2026;128;255;cnracl;droit_propre;229498
+2026;128;255;cnracl;droit_propre;227908
 2026;129;255;rg;droit_propre;61356
 2026;130;255;agirc_arrco;droit_propre;51010
 2026;136;212;rg;droit_propre;165540
@@ -1077,7 +1077,7 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2026;163;234;rg;droit_propre;83244
 2026;164;234;agirc_arrco;droit_propre;29612
 2026;167;228;rg;reversion;37542
-2026;170;83;sre;droit_propre;194827
+2026;170;83;sre;droit_propre;193480
 2026;171;83;rg;droit_propre;63844
 2026;172;83;agirc_arrco;droit_propre;28613
 2026;173;92;cnracl;droit_propre;94853
@@ -1128,7 +1128,7 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2026;238;89;rg;droit_propre;71971
 2026;239;89;agirc_arrco;droit_propre;47795
 2026;240;89;rafp;droit_propre;3974
-2026;241;147;sre;reversion;96007
+2026;241;147;sre;reversion;95343
 2026;242;237;sre;reversion;40363
 2026;243;147;agirc_arrco;reversion;18000
 2026;244;237;agirc_arrco;reversion;668
@@ -1178,7 +1178,7 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2027;74;34;agirc_arrco;droit_propre;51567
 2027;77;147;rg;droit_propre;124458
 2027;78;147;agirc_arrco;droit_propre;129362
-2027;82;32;cnracl;droit_propre;127262
+2027;82;32;cnracl;droit_propre;126380
 2027;83;32;rg;droit_propre;77371
 2027;84;32;agirc_arrco;droit_propre;68630
 2027;85;79;sre;droit_propre;111265
@@ -1189,7 +1189,7 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2027;95;15;cnracl;droit_propre;142150
 2027;96;15;rg;droit_propre;34045
 2027;97;15;agirc_arrco;droit_propre;14710
-2027;100;57;cnracl;droit_propre;249234
+2027;100;57;cnracl;droit_propre;247507
 2027;103;207;cnracl;droit_propre;135304
 2027;104;207;rg;droit_propre;36607
 2027;105;207;agirc_arrco;droit_propre;17496
@@ -1207,7 +1207,7 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2027;125;93;agirc_arrco;droit_propre;44219
 2027;126;217;rg;droit_propre;93707
 2027;127;217;agirc_arrco;droit_propre;136129
-2027;128;255;cnracl;droit_propre;233170
+2027;128;255;cnracl;droit_propre;231555
 2027;129;255;rg;droit_propre;62338
 2027;130;255;agirc_arrco;droit_propre;51489
 2027;136;212;rg;droit_propre;168189
@@ -1231,7 +1231,7 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2027;163;234;rg;droit_propre;84576
 2027;164;234;agirc_arrco;droit_propre;29890
 2027;167;228;rg;reversion;38143
-2027;170;83;sre;droit_propre;197944
+2027;170;83;sre;droit_propre;196576
 2027;171;83;rg;droit_propre;64866
 2027;172;83;agirc_arrco;droit_propre;28882
 2027;173;92;cnracl;droit_propre;96371
@@ -1282,7 +1282,7 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2027;238;89;rg;droit_propre;73123
 2027;239;89;agirc_arrco;droit_propre;48244
 2027;240;89;rafp;droit_propre;4038
-2027;241;147;sre;reversion;97543
+2027;241;147;sre;reversion;96868
 2027;242;237;sre;reversion;41009
 2027;243;147;agirc_arrco;reversion;18169
 2027;244;237;agirc_arrco;reversion;674
@@ -1325,7 +1325,7 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2028;74;34;agirc_arrco;droit_propre;52148
 2028;77;147;rg;droit_propre;126698
 2028;78;147;agirc_arrco;droit_propre;130820
-2028;82;32;cnracl;droit_propre;129553
+2028;82;32;cnracl;droit_propre;128655
 2028;83;32;rg;droit_propre;78764
 2028;84;32;agirc_arrco;droit_propre;69404
 2028;85;79;sre;droit_propre;113268
@@ -1334,7 +1334,7 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2028;95;15;cnracl;droit_propre;144709
 2028;96;15;rg;droit_propre;34658
 2028;97;15;agirc_arrco;droit_propre;14876
-2028;100;57;cnracl;droit_propre;253720
+2028;100;57;cnracl;droit_propre;251962
 2028;103;207;cnracl;droit_propre;137739
 2028;104;207;rg;droit_propre;37266
 2028;105;207;agirc_arrco;droit_propre;17693
@@ -1348,7 +1348,7 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2028;118;237;agirc_arrco;droit_propre;28303
 2028;120;21;rg;droit_propre;115155
 2028;121;21;agirc_arrco;droit_propre;37767
-2028;128;255;cnracl;droit_propre;237367
+2028;128;255;cnracl;droit_propre;235723
 2028;129;255;rg;droit_propre;63460
 2028;130;255;agirc_arrco;droit_propre;52069
 2028;136;212;rg;droit_propre;171216
@@ -1372,7 +1372,7 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2028;163;234;rg;droit_propre;86098
 2028;164;234;agirc_arrco;droit_propre;30227
 2028;167;228;rg;reversion;38829
-2028;170;83;sre;droit_propre;201507
+2028;170;83;sre;droit_propre;200114
 2028;171;83;rg;droit_propre;66034
 2028;172;83;agirc_arrco;droit_propre;29208
 2028;173;92;cnracl;droit_propre;98106
@@ -1419,7 +1419,7 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2028;238;89;rg;droit_propre;74439
 2028;239;89;agirc_arrco;droit_propre;48787
 2028;240;89;rafp;droit_propre;4109
-2028;241;147;sre;reversion;99299
+2028;241;147;sre;reversion;98612
 2028;242;237;sre;reversion;41747
 2028;243;147;agirc_arrco;reversion;18374
 2028;244;237;agirc_arrco;reversion;682
@@ -1471,7 +1471,7 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2029;74;34;agirc_arrco;droit_propre;52775
 2029;77;147;rg;droit_propre;128979
 2029;78;147;agirc_arrco;droit_propre;132393
-2029;82;32;cnracl;droit_propre;131885
+2029;82;32;cnracl;droit_propre;130971
 2029;83;32;rg;droit_propre;80182
 2029;84;32;agirc_arrco;droit_propre;70238
 2029;85;79;sre;droit_propre;115307
@@ -1480,7 +1480,7 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2029;95;15;cnracl;droit_propre;147314
 2029;96;15;rg;droit_propre;35282
 2029;97;15;agirc_arrco;droit_propre;15055
-2029;100;57;cnracl;droit_propre;258287
+2029;100;57;cnracl;droit_propre;256497
 2029;103;207;cnracl;droit_propre;140218
 2029;104;207;rg;droit_propre;37937
 2029;105;207;agirc_arrco;droit_propre;17906
@@ -1510,7 +1510,7 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2029;163;234;rg;droit_propre;87648
 2029;164;234;agirc_arrco;droit_propre;30591
 2029;167;228;rg;reversion;39529
-2029;170;83;sre;droit_propre;205134
+2029;170;83;sre;droit_propre;203716
 2029;171;83;rg;droit_propre;67223
 2029;172;83;agirc_arrco;droit_propre;29559
 2029;173;92;cnracl;droit_propre;99872
@@ -1557,7 +1557,7 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2029;238;89;rg;droit_propre;75779
 2029;239;89;agirc_arrco;droit_propre;49374
 2029;240;89;rafp;droit_propre;4180
-2029;241;147;sre;reversion;101086
+2029;241;147;sre;reversion;100387
 2029;242;237;sre;reversion;42498
 2029;243;147;agirc_arrco;reversion;18595
 2029;244;237;agirc_arrco;reversion;690
@@ -1611,7 +1611,7 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2030;74;34;agirc_arrco;droit_propre;53510
 2030;77;147;rg;droit_propre;131301
 2030;78;147;agirc_arrco;droit_propre;134238
-2030;82;32;cnracl;droit_propre;134259
+2030;82;32;cnracl;droit_propre;133328
 2030;83;32;rg;droit_propre;81625
 2030;84;32;agirc_arrco;droit_propre;71217
 2030;85;79;sre;droit_propre;117383
@@ -1620,7 +1620,7 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2030;95;15;cnracl;droit_propre;149966
 2030;96;15;rg;droit_propre;35917
 2030;97;15;agirc_arrco;droit_propre;15265
-2030;100;57;cnracl;droit_propre;262936
+2030;100;57;cnracl;droit_propre;261114
 2030;103;207;cnracl;droit_propre;142742
 2030;104;207;rg;droit_propre;38620
 2030;105;207;agirc_arrco;droit_propre;18155
@@ -1650,7 +1650,7 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2030;163;234;rg;droit_propre;89226
 2030;164;234;agirc_arrco;droit_propre;31017
 2030;167;228;rg;reversion;40239
-2030;170;83;sre;droit_propre;208826
+2030;170;83;sre;droit_propre;207383
 2030;171;83;rg;droit_propre;68433
 2030;172;83;agirc_arrco;droit_propre;29971
 2030;174;195;cnracl;droit_propre;124987
@@ -1689,7 +1689,7 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2030;238;89;rg;droit_propre;77143
 2030;239;89;agirc_arrco;droit_propre;50062
 2030;240;89;rafp;droit_propre;4254
-2030;241;147;sre;reversion;102906
+2030;241;147;sre;reversion;102194
 2030;242;237;sre;reversion;43263
 2030;243;147;agirc_arrco;reversion;18854
 2030;244;237;agirc_arrco;reversion;700
@@ -1787,7 +1787,7 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2031;162;234;cnracl;droit_propre;81533
 2031;163;234;rg;droit_propre;90832
 2031;164;234;agirc_arrco;droit_propre;31449
-2031;170;83;sre;droit_propre;212585
+2031;170;83;sre;droit_propre;211116
 2031;171;83;rg;droit_propre;69665
 2031;172;83;agirc_arrco;droit_propre;30388
 2031;174;195;cnracl;droit_propre;127237
@@ -1822,7 +1822,7 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2031;238;89;rg;droit_propre;78532
 2031;239;89;agirc_arrco;droit_propre;50760
 2031;240;89;rafp;droit_propre;4328
-2031;241;147;sre;reversion;104758
+2031;241;147;sre;reversion;104033
 2031;242;237;sre;reversion;44042
 2031;243;147;agirc_arrco;reversion;19117
 2031;244;237;agirc_arrco;reversion;709
@@ -1918,7 +1918,7 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2032;148;170;agirc_arrco;droit_propre;46319
 2032;157;216;rg;droit_propre;171982
 2032;158;216;agirc_arrco;droit_propre;64929
-2032;170;83;sre;droit_propre;216412
+2032;170;83;sre;droit_propre;214916
 2032;171;83;rg;droit_propre;70919
 2032;172;83;agirc_arrco;droit_propre;30808
 2032;174;195;cnracl;droit_propre;129527
@@ -1953,7 +1953,7 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2032;238;89;rg;droit_propre;79946
 2032;239;89;agirc_arrco;droit_propre;51461
 2032;240;89;rafp;droit_propre;4404
-2032;241;147;sre;reversion;106644
+2032;241;147;sre;reversion;105906
 2032;243;147;agirc_arrco;reversion;19381
 2032;250;242;sre;retraite_progressive;0
 2032;251;242;rg;retraite_progressive;0
@@ -2050,7 +2050,7 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2033;148;170;agirc_arrco;droit_propre;46956
 2033;157;216;rg;droit_propre;175078
 2033;158;216;agirc_arrco;droit_propre;65822
-2033;170;83;sre;droit_propre;220307
+2033;170;83;sre;droit_propre;218784
 2033;171;83;rg;droit_propre;72196
 2033;172;83;agirc_arrco;droit_propre;31232
 2033;174;195;cnracl;droit_propre;131858
@@ -2188,7 +2188,7 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2034;146;135;agirc_arrco;droit_propre;59024
 2034;147;170;rg;droit_propre;137472
 2034;148;170;agirc_arrco;droit_propre;47590
-2034;170;83;sre;droit_propre;224273
+2034;170;83;sre;droit_propre;222722
 2034;171;83;rg;droit_propre;73496
 2034;172;83;agirc_arrco;droit_propre;31654
 2034;174;195;cnracl;droit_propre;134231
@@ -2324,7 +2324,7 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2035;142;134;sre;droit_propre;56408
 2035;143;134;rg;droit_propre;78800
 2035;144;134;agirc_arrco;droit_propre;56691
-2035;170;83;sre;droit_propre;228310
+2035;170;83;sre;droit_propre;226731
 2035;171;83;rg;droit_propre;74819
 2035;172;83;agirc_arrco;droit_propre;32083
 2035;174;195;cnracl;droit_propre;136647

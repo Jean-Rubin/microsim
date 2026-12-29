@@ -559,6 +559,7 @@ void pensions_deja_servies(const Population& pop, const ContexteRg& ctx, const F
 
     std::vector<std::size_t> rangs;  // dans `departs`
     std::vector<DepartEnRetraite> publiques;
+    std::vector<PensionId> lignes_publiques;
     std::map<Year, std::vector<std::size_t>> rentes;  // par année de l'effet au régime général
     for (std::size_t i = 0; i < departs.size(); ++i) {
         const DepartEnRetraite& d = departs[i];
@@ -571,6 +572,7 @@ void pensions_deja_servies(const Population& pop, const ContexteRg& ctx, const F
         if (q.is_valid() && !demandee && start[q] <= *d.effet_rg) {
             rangs.push_back(i);
             publiques.push_back({.person = d.person, .effet_public = start[q], .effet_rg = std::nullopt});
+            lignes_publiques.push_back(q);
         }
         if (const PensionId r = rafp_de[d.person.value()]; r.is_valid() && start[r] <= *d.effet_rg &&
                                                            pop.get<pensions::Capital>()[r] == Cents{0}) {
@@ -594,7 +596,8 @@ void pensions_deja_servies(const Population& pop, const ContexteRg& ctx, const F
         for (std::size_t k = 0; k < publiques.size(); ++k) {
             const PensionsLiquidees& x = liquidees.pensions[k];
             if (x.valide && *x.effet_public < first_day_of(t) && t <= year_of(*departs[rangs[k]].effet_rg)) {
-                srv.ajouter(x.person, x.publique->montants, *x.effet_public, Cents{0},
+                srv.ajouter(x.person, x.publique->montants, *x.effet_public,
+                            pop.get<pensions::TotalEn2019>()[lignes_publiques[k]],
                             SerieRevalorisation::FonctionPublique);
                 idx.push_back(k);
             }
@@ -754,7 +757,8 @@ public:
         for (std::size_t i = 0; i < publiques_.size(); ++i) {
             const PersonId p = person(publiques_[i]);
             if (start(publiques_[i]) < jan1 && vivant_le(pop_.get<persons::DeathDate>()[p], jan1)) {
-                srv.ajouter(p, montants_publics_[i], start(publiques_[i]), Cents{0},
+                srv.ajouter(p, montants_publics_[i], start(publiques_[i]),
+                            pop_.get<pensions::TotalEn2019>()[publiques_[i]],
                             SerieRevalorisation::FonctionPublique);
                 idx.push_back(i);
             }
@@ -1093,8 +1097,8 @@ void audit_nouvelles_pensions(const Population& pop, const ContexteRg& ctx, Audi
 /// Rentes de réversion de chaque année, tous bénéficiaires.
 using RentesParAnnee = std::map<Year, RentesReversion>;
 
-/// Total des pensions de décembre 2019, qui a fixé la revalorisation de 2020 : toutes les lignes du
-/// régime général.
+/// Total des pensions de décembre 2019, qui a fixé la revalorisation de 2020 : droits propres du régime
+/// général et de la fonction publique, et réversions de celle-ci, que leur cycle lit dans ces lignes.
 void audit_totaux_de_2019(const Population& pop, Year t, const PensionsPropresRg& propres, const AutresReversions& autres,
                           std::span<const DossierReversion> dossiers, std::vector<AuditFinding>& out) {
     const Date suivant = first_day_of(t + std::chrono::years{1});
@@ -1107,7 +1111,9 @@ void audit_totaux_de_2019(const Population& pop, Year t, const PensionsPropresRg
     }
     for (const PensionId r : pop.table<Pensions>().row_ids()) {
         const PersonId p = pop.get<pensions::Person>()[r];
-        if (pop.get<pensions::Regime>()[r] != Regime::Rg || pop.get<pensions::Kind>()[r] != PensionKind::DroitPropre) {
+        const Regime regime = pop.get<pensions::Regime>()[r];
+        const PensionKind kind = pop.get<pensions::Kind>()[r];
+        if (!is_base(regime) || (kind != PensionKind::DroitPropre && (regime == Regime::Rg || !is_reversion(kind)))) {
             continue;
         }
         const bool servie = pop.get<pensions::Start>()[r] < suivant && vivant_le(pop.get<persons::DeathDate>()[p], suivant);
@@ -1399,8 +1405,17 @@ RentesParAnnee audit_reversions_publiques(const Population& pop, const ContexteR
     const FaitsReversionPublique faits{mariages, droits, pop.get<droits_fp::PointsRafp>(), defunts};
     std::vector<DossierReversionPublique> dossiers;
     RentesParAnnee rentes;
+    // Pension totale de décembre 2019, lue dans les lignes : audit_totaux_de_2019 la recalcule.
+    std::vector<Cents> total_en_2019(n, Cents{0});
+    for (const auto& [cle_servie, r] : servies) {
+        total_en_2019[person[r].value()] = std::max(total_en_2019[person[r].value()], pn.get<pensions::TotalEn2019>()[r]);
+    }
     for (Year t = premiere; t < fin; t += years{1}) {
-        if (const std::vector<EchecLiquidation> e = avancer_reversions_publiques(ctx, faits, t, dossiers); !e.empty()) {
+        std::vector<EchecLiquidation> e = avancer_reversions_publiques(ctx, faits, t, dossiers);
+        if (e.empty() && t + years{1} == kRevalorisationSelonTotal) {
+            e = revaloriser_reversions_de_2020(ctx, faits, total_en_2019, dossiers);
+        }
+        if (!e.empty()) {
             for (const EchecLiquidation& x : e) {
                 out.push_back({AuditKind::Echec, x.echec.person, t});
             }

@@ -16,7 +16,7 @@ person_id;origin_id;regime;kind;etat;date_effet;date_definitive;enfants_eus;dure
 212;211;rg;reversion;definitive_reduite;2034-01-01;2034-01-01;3;190;119387;0;119387;804;56796;0
 34;31;rg;reversion;definitive_entiere;2024-03-01;2024-03-01;0;132;76245;0;95305;0;164688;0
 101;102;rg;reversion;definitive_reduite;2024-04-01;2024-04-01;5;199;164178;3691;164178;32380;179240;0
-147;141;sre;reversion;definitive_entiere;2025-05-01;2025-05-01;0;0;106644;0;0;0;106644;0
+147;141;sre;reversion;definitive_entiere;2025-05-01;2025-05-01;0;0;105906;0;0;0;105906;0
 237;236;sre;reversion;definitive_entiere;2025-03-01;2025-03-01;0;0;44042;0;0;0;484462;0
 147;141;rg;reversion;en_attente;;;0;40;36734;0;36734;0;0;0
 237;236;rg;reversion;definitive_entiere;2025-03-01;2025-03-01;3;96;67233;0;67233;0;450604;0

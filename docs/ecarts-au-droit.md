@@ -904,13 +904,13 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 ### EAD-069 — Revalorisation de janvier 2020 selon la pension totale
 
 - **Référence** : loi n° 2019-1446 du 24 décembre 2019, art. 81 ; instruction n° DSS/SD3A/2019/266 du 27 décembre 2019 ; circulaire CNAV n° 2020-9 du 4 février 2020, § 11.
-- **Traitement** : règle appliquée au régime général, droits propres et réversions ; simplification documentée ailleurs.
+- **Traitement** : règle appliquée au régime général et à la fonction publique, droits propres et réversions, avec des simplifications documentées.
 - **Description** : le coefficient va de 1,010 (jusqu'à 2 000 € par mois) à 1,003 (au-delà de 2 014 €), selon le total des pensions de décembre 2019, de base et complémentaires, propres et dérivées. Ce total est gardé avec la pension (`pensions::TotalEn2019`). Deux écarts :
-  - **fonction publique** : ses pensions de base et ses réversions gardent 1,010 quel que soit le total, alors que l'article 81 les vise aussi. Elles relèvent de la tâche 4 de J5 ;
+  - **réversion publique ouverte en 2020** d'un mort de décembre 2019 : la pension du défunt est menée à 2020 au taux de 1,010, son total de décembre n'étant pas gardé après sa mort ;
   - **minimum contributif** : son complément est revalorisé comme la pension, alors que l'instruction lui donne toujours 1,010. Il faut plus de 2 000 € de pensions, donc une réversion, pour que cela compte.
-- **Justification** : la tâche 3 de J5 s'arrête au régime général.
-- **Biais attendu** : pensions publiques des titulaires de plus de 2 000 € surestimées de 0,2 à 0,7 %, depuis 2020 et jusqu'à leur extinction : 0,7 % de la masse publique de 2020 au plus. Au régime général, la règle retire 0,2 % à la masse de 2020 et 0,04 % au cumul de 2020 à 2070.
-- **Tests** : `tests/legislation/test_regime_general.cpp`, « Revalorisation de janvier 2020 : selon la pension totale » ; audit complet, qui recalcule chaque total.
+- **Justification** : cas rares.
+- **Biais attendu** : négligeable. À la fonction publique, la règle retire 0,2 % à la masse de 2020 et 0,04 % au cumul de 2020 à 2070. Au régime général, la règle retire 0,2 % à la masse de 2020 et 0,04 % au cumul de 2020 à 2070.
+- **Tests** : `tests/legislation/test_regime_general.cpp`, « Revalorisation de janvier 2020 : selon la pension totale » ; `tests/legislation/test_reversion_publique.cpp`, « revalorisation de janvier 2020 » ; audit complet, qui recalcule chaque total.
 - **Depuis** : J5, tâche 3.
 
 ### EAD-070 — Majoration exceptionnelle de septembre 2023
