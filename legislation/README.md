@@ -24,10 +24,10 @@ legislation/
     agirc_arrco_*.csv          autres séries : valeur de service du point, plafond de la majoration
                                pour enfants, depuis 2019
     fp_ages_durees.csv         âges et durée requise des fonctionnaires, par catégorie, rédaction et génération (J4)
-    minimum_garanti.csv        montant annuel pour 40 ans de services, depuis 2013 ; seule la valeur de 2026 est lue
+    minimum_garanti.csv        montant annuel pour 40 ans de services, depuis 1951 ; seules les valeurs de 2004 et 2026 sont lues
     rafp_valeurs_point.csv     valeurs d'acquisition et de service du point RAFP, depuis 2005
     rafp_coefficients.csv      majoration selon l'âge, conversion en capital (titulaire, conjoint)
-    point_indice.csv           traitement annuel de l'indice majoré 100, depuis 2004
+    point_indice.csv           traitement annuel de l'indice majoré 100, depuis 1951
   regime_general/       régime général simplifié (tâche 8)
     rg_parametres.catala_fr    AOD, durée requise, âge d'annulation par génération et date d'effet
     rg_acquisition.catala_fr   bilan annuel : trimestres cotisés et assimilés, salaire porté au compte

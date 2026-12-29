@@ -12,6 +12,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -204,7 +205,16 @@ TEST_CASE("Barèmes FP : montée en charge de 2003 et relèvement des âges de 2
 TEST_CASE("Barèmes FP : minimum garanti et point d'indice", "[fast][legislation]") {
     const auto& b = baremes();
     CHECK(montant_en_vigueur(b.minimum_garanti, date(2026, 9, 1)) == Cents{1'639'619});
-    CHECK_FALSE(montant_en_vigueur(b.minimum_garanti, date(2013, 3, 31)).has_value());
+    // 227 points : 11 975,57 € au 01/01/2004, revalorisés ensuite ; à la valeur du jour avant.
+    CHECK(montant_en_vigueur(b.minimum_garanti, date(2013, 3, 31)) == Cents{1'370'464});
+    CHECK(montant_en_vigueur(b.minimum_garanti, date(2004, 12, 31)) == Cents{1'197'557});
+    CHECK(montant_en_vigueur(b.minimum_garanti, date(2003, 12, 31)) == Cents{1'191'598});
+    for (const int y : {1960, 1975, 1990, 2001, 2002, 2003}) {
+        const std::int64_t point = montant_en_vigueur(b.point_indice, date(y, 12, 31)).value().value();
+        const std::int64_t garanti = montant_en_vigueur(b.minimum_garanti, date(y, 12, 31)).value().value();
+        CHECK(std::abs(100 * garanti - 227 * point) <= 50 + 227 / 2);  // deux arrondis au centime
+    }
+    CHECK_FALSE(montant_en_vigueur(b.minimum_garanti, date(1951, 8, 31)).has_value());
     // Contrôle des valeurs calculées par deux montants mensuels publiés, à un centime près :
     // 1 354,16 € en 2025 (DREES), 1 248,33 € au 01/07/2022 (COR).
     const auto ecart_mensuel = [&](Date d, std::int64_t publie) {

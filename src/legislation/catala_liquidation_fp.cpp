@@ -158,12 +158,7 @@ std::optional<LegislationError> liquidation_fp_row(const void* context, std::siz
     in.FpLiquidation__nombre_enfants_majoration_pension_in = CATALA_NONE;
     in.FpLiquidation__taux_majoration_enfants_in = CATALA_NONE;
     in.FpLiquidation__taux_majoration_enfant_suivant_in = CATALA_NONE;
-    in.FpLiquidation__annees_minimum_garanti_premier_palier_in = CATALA_NONE;
-    in.FpLiquidation__annees_minimum_garanti_second_palier_in = CATALA_NONE;
-    in.FpLiquidation__annees_minimum_garanti_entier_in = CATALA_NONE;
-    in.FpLiquidation__taux_minimum_garanti_premier_palier_in = CATALA_NONE;
-    in.FpLiquidation__taux_minimum_garanti_par_annee_premier_palier_in = CATALA_NONE;
-    in.FpLiquidation__taux_minimum_garanti_par_annee_second_palier_in = CATALA_NONE;
+    in.FpLiquidation__palier_minimum_garanti_in = CATALA_NONE;
 
     const FpLiquidation__LiquidationFp& res = *FpLiquidation__liquidation_fp(&in);
     const auto duree_requise = detail::to_trimestres(res.FpLiquidation__duree_requise);

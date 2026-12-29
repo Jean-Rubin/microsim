@@ -13,7 +13,8 @@
 //   pension sans décote       = traitement annuel × b / (100 × d)
 // Réforme du traitement de référence : chaque année de services donne un montant T × J × c /
 // (1 000 × j) arrondi au centime ; le traitement annuel est la somme des n plus élevés, sur n.
-// Le minimum garanti annuel est M × r, r étant une fraction de dénominateur 1e5 ou d.
+// Le minimum garanti annuel est M × i / 227 × r : i est l'indice majoré de l'année, et r une fraction de
+// dénominateur 4e5, 6e4 ou d.
 //
 // Une ligne hors du domaine ordinaire (entrées négatives ou démesurées, durée requise nulle,
 // effet hors du 1er du mois, barème manquant) est confiée à Catala, qui la calcule en
@@ -76,13 +77,42 @@ constexpr std::int64_t kTrimestresParAnnee = 4;
 constexpr std::int64_t kEnfantsMajoration = 3;
 constexpr std::int64_t kMajorationEnfants = 10'000;
 constexpr std::int64_t kMajorationEnfantSuivant = 5'000;
-// Minimum garanti : seuils de 15, 30 et 40 ans, en trimestres ; taux par trimestre.
-constexpr std::int64_t kMinimumPremierPalier = 15 * 4;
-constexpr std::int64_t kMinimumSecondPalier = 30 * 4;
+// Minimum garanti : seuils de 15 et 40 ans, en trimestres ; indice majoré du montant du barème.
+constexpr std::int64_t kMinimumQuinzeAns = 15 * 4;
 constexpr std::int64_t kMinimumEntier = 40 * 4;
-constexpr std::int64_t kMinimumTauxPremierPalier = 57'500;
-constexpr std::int64_t kMinimumParTrimestrePremierPalier = 2'500 / 4;
-constexpr std::int64_t kMinimumParTrimestreSecondPalier = 500 / 4;
+constexpr std::int64_t kMinimumIndice = 227;
+constexpr Date kMinimumSousCondition = detail::jour(2011, 1, 1);  // loi n° 2010-1330, art. 45, V
+
+/// Tableau de la loi n° 2003-775, art. 66, V, par année de liquidation, de 2003 à 2013. Taux en 1e-5,
+/// par année de services ; durées en trimestres.
+struct PalierMinimum {
+    std::int64_t taux_a_quinze_ans;
+    std::int64_t indice;
+    std::int64_t points;
+    std::int64_t premier;
+    std::int64_t points_ensuite;
+    std::int64_t bonifications;
+};
+constexpr std::array<PalierMinimum, 11> kPaliersMinimum{{{60'000, 216, 4'000, 100, 0, 100},
+                                                         {59'700, 217, 3'800, 102, 40, 20},
+                                                         {59'400, 218, 3'600, 104, 80, 16},
+                                                         {59'100, 219, 3'400, 106, 130, 12},
+                                                         {58'800, 220, 3'200, 108, 210, 8},
+                                                         {58'500, 221, 3'100, 110, 220, 4},
+                                                         {58'200, 222, 3'000, 112, 230, 0},
+                                                         {57'900, 223, 2'850, 114, 310, 0},
+                                                         {57'600, 224, 2'750, 116, 350, 0},
+                                                         {57'500, 225, 2'650, 118, 380, 0},
+                                                         {57'500, 227, 2'500, 120, 500, 0}}};
+constexpr const PalierMinimum& palier_minimum(Date effet) {
+    const int annee = static_cast<int>(std::chrono::year_month_day{effet}.year());
+    return kPaliersMinimum[static_cast<std::size_t>(std::clamp(annee, 2003, 2013) - 2003)];
+}
+
+/// Trimestres dont l'âge d'annulation est minoré pour le minimum garanti, par année d'ouverture.
+constexpr std::int64_t minoration_minimum(int annee_ouverture) {
+    return annee_ouverture >= 2011 && annee_ouverture <= 2015 ? 9 - 2 * (annee_ouverture - 2011) : 0;
+}
 
 constexpr i128 k1e5 = 100'000;
 
@@ -108,12 +138,11 @@ struct Traitement {
     i128 den;
 };
 
-/// Domaine où aucun calcul de cette unité ne dépasse 128 bits : les plus grands facteurs sont
-/// 1e13 centimes × 366 × 1e5 × 8e4 × 1,4e6 × 6e5, soit 2,5e37, et, pour la comparaison au
-/// minimum garanti, 1e13 × 366 × 1e5 × 8e4 × 1,4e6 × 1,2e6, soit 4,9e37. Une moyenne d'au plus
-/// 200 années de 1e13 × 366 × 100 centimes reste sous le premier facteur.
+/// Domaine où aucun calcul de cette unité ne dépasse 128 bits. Le plus grand produit est la
+/// comparaison au minimum garanti, 1e10 centimes × 366 × 1e5 × 8e4 × 1,4e6 × 1,1e9, soit 4,5e37. Une
+/// moyenne d'au plus 200 années de 1e10 × 366 × 100 centimes reste sous le premier facteur.
 constexpr std::int64_t kTrimestresMax = 1'000;
-constexpr std::int64_t kTraitementMax = 10'000'000'000'000;
+constexpr std::int64_t kTraitementMax = 10'000'000'000;
 constexpr std::size_t kAnneesMax = 200;
 constexpr bool petit(std::int64_t v, std::int64_t max) { return v >= 0 && v <= max; }
 
@@ -123,18 +152,22 @@ struct MinimumMensuel {
     i128 den;
 };
 
-/// L. 17 : `services` trimestres de services effectifs, sans les bonifications.
-constexpr MinimumMensuel minimum_garanti(std::int64_t annuel, std::int64_t services, std::int64_t requise) {
-    if (services < kMinimumPremierPalier) {
-        return {i128{annuel} * services, i128{12} * requise};
+/// L. 17 : `n` trimestres de services effectifs et de bonifications comptées. `ancienne` : règle d'avant
+/// 2011 pour moins de quinze ans.
+constexpr MinimumMensuel minimum_garanti(const PalierMinimum& p, std::int64_t annuel, std::int64_t n,
+                                         std::int64_t requise, bool ancienne) {
+    const i128 montant = i128{annuel} * p.indice;
+    if (n < kMinimumQuinzeAns) {  // les taux à quinze ans sont des millièmes
+        return ancienne ? MinimumMensuel{montant * n * (p.taux_a_quinze_ans / 100),
+                                         i128{12} * kMinimumIndice * kMinimumQuinzeAns * 1'000}
+                        : MinimumMensuel{montant * n, i128{12} * kMinimumIndice * requise};
     }
+    // En quarts de cent-millième : un trimestre vaut le quart des points d'une année.
     const std::int64_t taux =
-        services >= kMinimumEntier
-            ? std::int64_t{100'000}
-            : kMinimumTauxPremierPalier +
-                  kMinimumParTrimestrePremierPalier * (std::min(services, kMinimumSecondPalier) - kMinimumPremierPalier) +
-                  kMinimumParTrimestreSecondPalier * std::max<std::int64_t>(0, services - kMinimumSecondPalier);
-    return {i128{annuel} * taux, 12 * k1e5};
+        n >= kMinimumEntier ? std::int64_t{400'000}
+                            : 4 * p.taux_a_quinze_ans + p.points * (std::min(n, p.premier) - kMinimumQuinzeAns) +
+                                  p.points_ensuite * std::max<std::int64_t>(0, n - p.premier);
+    return {montant * taux, 12 * kMinimumIndice * 4 * k1e5};
 }
 
 /// Moyenne des `n` traitements annuels revalorisés les plus élevés, ou de tous s'il y en a
@@ -325,10 +358,20 @@ bool liquider(const LiquidationFpIn& in, std::size_t i, const BaremesRg& baremes
             k1e5 + (eleves >= kEnfantsMajoration
                         ? kMajorationEnfants + kMajorationEnfantSuivant * (eleves - kEnfantsMajoration)
                         : 0);
-        // Minimum garanti : taux plein par la durée, ou âge d'annulation de la décote. Il porte
-        // la pension minorée ou majorée, avant la majoration pour enfants.
-        const bool ouvre_minimum = duree >= requise || effet >= annulation;
-        const MinimumMensuel mg = minimum_garanti(b->minimum_garanti.value(), services, requise);
+        // Minimum garanti : taux plein par la durée, ou âge d'annulation de la décote, sauf avant 2011
+        // ou âge d'ouverture atteint avant 2011. Il porte la pension minorée ou majorée, avant la
+        // majoration pour enfants.
+        const int annee_ouverture = static_cast<int>(
+            std::chrono::year_month_day{detail::ajoute_mois(naissance, p.age_ouverture.count())}.year());
+        const bool sans_condition = effet < kMinimumSousCondition || annee_ouverture < 2011;
+        const bool ouvre_minimum =
+            sans_condition || duree >= requise ||
+            effet >= detail::ajoute_mois(naissance,
+                                         p.age_annulation_decote.count() - 3 * minoration_minimum(annee_ouverture));
+        const PalierMinimum& palier = palier_minimum(effet);
+        const MinimumMensuel mg =
+            minimum_garanti(palier, b->minimum_garanti.value(), services + std::min(bonification, palier.bonifications),
+                            requise, sans_condition);
         const bool porte = ouvre_minimum && mg.num * den * k1e5 > num * somme * mg.den;
         const bool au_dessus_du_traitement = ouvre_minimum && mg.num * dt >= t * mg.den;
         const i128 produit = pourcentage * somme * majoree;

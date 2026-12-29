@@ -264,10 +264,10 @@ Ce que les textes changent au plan est reporté dans les tâches 5 à 9, avec la
 | Fichier (`legislation/baremes/`) | Contenu | Période |
 | :- | :- | :- |
 | `fp_ages_durees.csv` | âges, durée requise, annulation, surcote ; sédentaires et actifs, avant et après la suspension ; actifs, avant la réforme de 2023 | générations 1958 et 1961 à 1974 et plus |
-| `minimum_garanti.csv` | montant annuel pour 40 ans | 4/2013 à 2026 |
+| `minimum_garanti.csv` | montant annuel pour 40 ans | 9/1951 à 2026 (avant 4/2013 : [sources-J5.md](sources-J5.md), § 4) |
 | `rafp_valeurs_point.csv` | valeurs d'acquisition et de service | 2005-2026 |
 | `rafp_coefficients.csv` | majoration, conversion en capital, conversion pour un conjoint | en vigueur en 2026 |
-| `point_indice.csv` | traitement annuel de l'indice 100 | 2004-2026 |
+| `point_indice.csv` | traitement annuel de l'indice 100 | 9/1951-2026 |
 | `params/fonction_publique.csv` | effectifs, salaire et traitement moyens par versant | 2024 |
 
 Les barèmes légaux rejoignent ceux des jalons précédents dans `legislation/baremes/`. Les parts, hypothèses d'imputation, vont dans `params/`, comme les hypothèses macroéconomiques. Chargement : `charger_baremes_fp` et `charger_parts_fp` (`baremes_fp.hpp`). Les parts sont lues par la simulation depuis la tâche 3 ; les barèmes légaux le sont par les tâches 6 à 8, à travers `BaremesRg`.

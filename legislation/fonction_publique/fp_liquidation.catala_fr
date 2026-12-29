@@ -66,6 +66,19 @@ déclaration structure AnneeTraitement:
   # l'année de la date d'effet.
   donnée coefficient_revalorisation contenu décimal
 
+# Minimum garanti d'une année de liquidation. Durées en trimestres, points par année de services.
+déclaration structure PalierMinimumGaranti:
+  # Part du montant due à quinze ans de services.
+  donnée taux_a_quinze_ans contenu décimal
+  # Indice majoré dont la valeur donne le montant.
+  donnée indice_majore contenu entier
+  # Points par année au-delà de quinze ans, jusqu'à `trimestres_premier` ; puis jusqu'à quarante ans.
+  donnée points_par_annee contenu décimal
+  donnée trimestres_premier contenu entier
+  donnée points_par_annee_ensuite contenu décimal
+  # Bonifications comptées avec les services, au plus.
+  donnée bonifications_comptees contenu entier
+
 déclaration champ d'application LiquidationFp:
   entrée date_naissance contenu date
   entrée date_effet contenu date
@@ -100,7 +113,7 @@ déclaration champ d'application LiquidationFp:
   # Toutes les années de services, si `traitement_moyen` ; non lue sinon.
   entrée traitements contenu liste de AnneeTraitement
   # Minimum garanti annuel d'une pension qui rémunère quarante années de services
-  # effectifs (L. 17, a), à la date d'effet.
+  # effectifs (L. 17, a), à la date d'effet : valeur de l'indice majoré 227.
   entrée minimum_garanti_quarante_ans contenu argent
   entrée dossier_carriere_longue contenu Rg_carriere_longue.DossierCarriereLongue
   # Présent : liquidation provisoire d'une retraite progressive (« pension partielle »). Les
@@ -131,12 +144,7 @@ déclaration champ d'application LiquidationFp:
   contexte nombre_enfants_majoration_pension contenu entier
   contexte taux_majoration_enfants contenu décimal
   contexte taux_majoration_enfant_suivant contenu décimal
-  contexte annees_minimum_garanti_premier_palier contenu entier
-  contexte annees_minimum_garanti_second_palier contenu entier
-  contexte annees_minimum_garanti_entier contenu entier
-  contexte taux_minimum_garanti_premier_palier contenu décimal
-  contexte taux_minimum_garanti_par_annee_premier_palier contenu décimal
-  contexte taux_minimum_garanti_par_annee_second_palier contenu décimal
+  contexte palier_minimum_garanti contenu PalierMinimumGaranti
 
   interne liquidee_apres_le_deces contenu booléen
   interne demande_coherente contenu booléen
@@ -174,7 +182,12 @@ déclaration champ d'application LiquidationFp:
   interne pension_annuelle contenu décimal
   interne surcote_annuelle contenu décimal
   interne majoration_enfants contenu décimal
+  interne annee_age_de_la_categorie contenu entier
+  interne minimum_garanti_sans_condition contenu booléen
+  interne date_annulation_minimum_garanti contenu date
   interne ouvre_minimum_garanti contenu booléen
+  # Services effectifs et bonifications comptées, en trimestres.
+  interne trimestres_minimum_garanti contenu entier
   interne proportion_minimum_garanti contenu décimal
   interne minimum_garanti_annuel contenu décimal
   interne porte_au_minimum contenu booléen
@@ -901,38 +914,120 @@ article 22, « le montant de la pension, minoré ou majoré en application de l'
 ne peut être inférieur ». La majoration pour enfants s'ajoute ensuite à la pension portée
 au minimum.
 
+**Avant 2004**, l'article L. 17 (LEGIARTI000006362711 ; décret n° 65-773, article 17,
+LEGIARTI000006368221) garantissait « le traitement brut afférent à l'indice 100 » à qui avait
+vingt-cinq années de services effectifs, et sinon « 4 p. 100 du traitement brut afférent à
+l'indice 100 […] par année de services effectifs et de bonifications ». L'indice brut 100 est
+l'indice majoré 216, celui de l'année 2003 du tableau ci-dessous (EAD-077). Quinze ans donnent
+60 %, et chaque année ensuite quatre points.
+
+**De 2004 à 2013**, la loi n° 2003-775, article 66, V (LEGIARTI000006758610 ; décret CNRACL,
+article 65, LEGIARTI000029135009), passe d'une règle à l'autre par un tableau, selon l'année de
+liquidation : part du montant à quinze ans, indice majoré, points par année jusqu'à une première
+durée, puis jusqu'à quarante ans. Les bonifications comptent avec les services, « dans la limite
+de » cinq ans en 2004, un an de moins chaque année, un an en 2008.
+
+**Moins de quinze ans.** Jusqu'en 2010, le c (LEGIARTI000006362712) donnait « un quinzième du
+montant défini à l'alinéa précédent pour cette durée de quinze ans, par année de services
+effectifs ». La division par la durée requise est de 2011.
+
+**Condition.** Elle « s'applique aux pensions liquidées à compter du 1er janvier 2011 » (loi
+n° 2010-1330, article 45, V, LEGIARTI000025500350). Les fonctionnaires « qui ont atteint, avant
+cette date, l'âge de liquidation qui leur est applicable » gardent l'ancien article L. 17 : aucune
+condition, et le quinzième par année. À titre transitoire, l'âge d'annulation est minoré, pour le
+seul minimum garanti, de 9, 7, 5, 3 et 1 trimestres quand l'âge d'ouverture est atteint en 2011 à
+2015 (même article, IV ; décret n° 2010-1744, article 3, LEGIARTI000023401791 ; décret CNRACL,
+article 65-1, LEGIARTI000023402075).
+
 **Non appliqués** (EAD-050) : l'écrêtement selon le total des pensions, dont le décret
-n'est pas paru, l'obligation d'avoir demandé ses autres pensions, les bénéfices de
-campagne et le régime des agents qui avaient atteint leur âge avant 2011.
+n'est pas paru, l'obligation d'avoir demandé ses autres pensions et les bénéfices de
+campagne.
+
+```catala-metadata
+déclaration palier contenu PalierMinimumGaranti
+  dépend de
+    taux contenu décimal,
+    indice contenu entier,
+    points contenu décimal,
+    premier contenu entier,
+    ensuite contenu décimal,
+    bonifications contenu entier
+  égal à
+    PalierMinimumGaranti {
+      -- taux_a_quinze_ans: taux
+      -- indice_majore: indice
+      -- points_par_annee: points
+      -- trimestres_premier: premier
+      -- points_par_annee_ensuite: ensuite
+      -- bonifications_comptees: bonifications
+    }
+
+## Tableau de l'article 66, V, par année de liquidation. Avant 2004, toutes les bonifications
+## comptent : cent trimestres donnent déjà le montant entier.
+déclaration palier_de_l_annee contenu PalierMinimumGaranti
+  dépend de annee contenu entier
+  égal à
+    si annee <= 2003 alors palier de 60 %, 216, 4 %, 100, 0 %, 100
+    sinon si annee = 2004 alors palier de 59,7 %, 217, 3,8 %, 102, 0,04 %, 20
+    sinon si annee = 2005 alors palier de 59,4 %, 218, 3,6 %, 104, 0,08 %, 16
+    sinon si annee = 2006 alors palier de 59,1 %, 219, 3,4 %, 106, 0,13 %, 12
+    sinon si annee = 2007 alors palier de 58,8 %, 220, 3,2 %, 108, 0,21 %, 8
+    sinon si annee = 2008 alors palier de 58,5 %, 221, 3,1 %, 110, 0,22 %, 4
+    sinon si annee = 2009 alors palier de 58,2 %, 222, 3 %, 112, 0,23 %, 0
+    sinon si annee = 2010 alors palier de 57,9 %, 223, 2,85 %, 114, 0,31 %, 0
+    sinon si annee = 2011 alors palier de 57,6 %, 224, 2,75 %, 116, 0,35 %, 0
+    sinon si annee = 2012 alors palier de 57,5 %, 225, 2,65 %, 118, 0,38 %, 0
+    sinon palier de 57,5 %, 227, 2,5 %, 120, 0,5 %, 0
+```
 
 ```catala
 champ d'application LiquidationFp:
   assertion minimum_garanti_quarante_ans >= 0 €
 
-  définition annees_minimum_garanti_premier_palier égal à 15
-  définition annees_minimum_garanti_second_palier égal à 30
-  définition annees_minimum_garanti_entier égal à 40
-  définition taux_minimum_garanti_premier_palier égal à 57,5 %
-  définition taux_minimum_garanti_par_annee_premier_palier égal à 2,5 %
-  définition taux_minimum_garanti_par_annee_second_palier égal à 0,5 %
+  définition palier_minimum_garanti égal à
+    palier_de_l_annee de (Date.accès_année de date_effet)
+
+  définition trimestres_minimum_garanti égal à
+    trimestres_services
+      + (Entier.min de trimestres_bonification,
+           palier_minimum_garanti.bonifications_comptees)
+
+  # Âge de la catégorie, sans la réforme de l'âge légal ni la carrière longue.
+  définition annee_age_de_la_categorie égal à
+    Date.accès_année de (date_naissance + parametres.age_ouverture_droits)
+  définition minimum_garanti_sans_condition égal à
+    date_effet < |2011-01-01| ou annee_age_de_la_categorie < 2011
+
+  définition date_annulation_minimum_garanti égal à
+    soit trimestres égal à
+      si annee_age_de_la_categorie = 2011 alors 9
+      sinon si annee_age_de_la_categorie = 2012 alors 7
+      sinon si annee_age_de_la_categorie = 2013 alors 5
+      sinon si annee_age_de_la_categorie = 2014 alors 3
+      sinon si annee_age_de_la_categorie = 2015 alors 1
+      sinon 0
+    dans
+    date_naissance + (parametres.age_annulation_decote - 1 mois * (3 * trimestres))
 
   définition ouvre_minimum_garanti égal à
-    duree_assurance >= duree_requise ou date_effet >= date_annulation_decote
+    minimum_garanti_sans_condition ou duree_assurance >= duree_requise
+      ou date_effet >= date_annulation_minimum_garanti
 
   définition proportion_minimum_garanti égal à
-    soit premier égal à annees_minimum_garanti_premier_palier * 4 dans
-    soit second égal à annees_minimum_garanti_second_palier * 4 dans
-    soit entier_a égal à annees_minimum_garanti_entier * 4 dans
-    si trimestres_services < premier
-    alors (décimal de trimestres_services) / (décimal de duree_requise)
-    sinon si trimestres_services >= entier_a alors 1,0
-    sinon
-      taux_minimum_garanti_premier_palier
-        + taux_minimum_garanti_par_annee_premier_palier
-            * (décimal de
-                 ((Entier.min de trimestres_services, second) - premier)) / 4,0
-        + taux_minimum_garanti_par_annee_second_palier
-            * (décimal de (Entier.positif de (trimestres_services - second))) / 4,0
+    soit p égal à palier_minimum_garanti dans
+    soit n égal à trimestres_minimum_garanti dans
+    (p.indice_majore / 227)
+      * (si n < 60
+         alors
+           si minimum_garanti_sans_condition
+           alors p.taux_a_quinze_ans * (n / 60)
+           sinon (décimal de n) / (décimal de duree_requise)
+         sinon si n >= 160 alors 1,0
+         sinon
+           p.taux_a_quinze_ans
+             + p.points_par_annee * (((Entier.min de n, p.trimestres_premier) - 60) / 4)
+             + p.points_par_annee_ensuite
+                 * ((Entier.positif de (n - p.trimestres_premier)) / 4))
 
   définition minimum_garanti_annuel égal à
     si ouvre_minimum_garanti

@@ -735,7 +735,7 @@ TEST_CASE("ressources simulées : une veuve de la fonction publique",
     // Quatre veuves de 64 ans, retraitées de la fonction publique, perdent leur mari le 10/5/2019.
     // Leurs réversions, publique et du régime général, prennent effet le même jour, le 1/6/2019. Les
     // trois premières sont parties le 1/7/2017 : réversion définitive dès l'ouverture.
-    // 1. 26 000 € de salaire, trois enfants : la majoration de sa pension ne compte pas, celle de
+    // 1. 24 000 € de salaire, trois enfants : la majoration de sa pension ne compte pas, celle de
     //    sa réversion publique compte.
     // 2. Salaire de 9 000 € : pension portée au minimum garanti, qui compte.
     // 3. Agente à 72 000 € dès 1975 : sa RAFP est une rente ; ses ressources dépassent le plafond
@@ -757,10 +757,10 @@ TEST_CASE("ressources simulées : une veuve de la fonction publique",
         }
         return std::pair{veuve, mari};
     };
-    const auto [mere, pere] = couple(Cents{2'600'000}, true);
+    const auto [mere, pere] = couple(Cents{2'400'000}, true);
     const auto [modeste, mari2] = couple(Cents{900'000}, false);
     const auto [aisee, mari3] = couple(Cents{7'200'000}, false);
-    const auto [recente, mari4] = couple(Cents{2'600'000}, true, ymd(2019, 6, 1));
+    const auto [recente, mari4] = couple(Cents{2'400'000}, true, ymd(2019, 6, 1));
     pop = rejouer(std::move(pop));
 
     const auto reduite = [&](PersonId veuve, PersonId mari) {

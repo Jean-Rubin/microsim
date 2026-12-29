@@ -446,3 +446,108 @@ champ d'application TestServicesActifs:
   assertion
     (un_jour_de_moins = [ faux; faux; faux; faux; faux; faux; faux; faux ])
 ```
+
+## Cas 5 : minimum garanti
+
+Sédentaires, traitement de 12 000 € par an, soit 9 000 € à 75 %. Le barème donne la valeur de 227
+points à la date d'effet : 11 915,98 € au 1er décembre 2003, 11 975,57 € en 2004, 12 798,03 € au
+1er juin 2008, 13 704,64 € au 1er décembre 2012 et 13 882,95 € au printemps de 2014.
+
+- **2003**, 22 ans de services, 88 trimestres pour 150. Pension : 9 000 × 88 / 150 / 12 = 440,00 €.
+  Minimum : 216 points, 11 915,98 × 216 / 227 = 11 338,55 €, à 4 % par an, 88 % : **831,49 €**.
+- **2003**, le même avec trois ans de bonification : 25 ans, le montant entier, **944,88 €**. La
+  pension est de 9 000 × 100 / 150 / 12 = 500,00 €.
+- **2004**, vingt ans de services et 24 trimestres de bonification, dont 20 comptés : 100 trimestres.
+  59,7 % + 10 × 3,8 % = 97,7 % de 217 points : **932,06 €**. Pension : 104 / 152, 513,16 €.
+- **2008**, 130 trimestres et 8 de bonification, dont 4 comptés : 134. 58,5 % + 12,5 × 3,1 % + 6 ×
+  0,22 % = 98,57 % de 221 points : **1 023,47 €**. Pension : 138 / 160, 646,88 €.
+- **2012, dix ans de services**, durée complète avec le privé. Né en 1950, 60 ans en 2010 : règle
+  d'avant, 57,5 % × 40 / 60 de 225 points, **433,93 €**. Né en 1952, 60 ans et 9 mois en 2012 : 40 / 164
+  du même montant, **276,10 €**.
+- **2012, 25 ans de services** seulement. Né en 1950, sans condition, au 1er juin, malgré un trimestre
+  de décote : 57,5 % + 10 ×
+  2,65 % = 84 %, **950,87 €**. Né en 1952 : la condition manque, **aucun minimum**.
+- **2014**, le second des précédents. Son âge d'annulation, 63 ans et 9 mois, est minoré de sept
+  trimestres pour le minimum : 62 ans, le 10 février 2014. Rien au 1er février ; au 1er mars, 57,5 % +
+  10 × 2,5 % = 82,5 % : **954,45 €**. La pension garde ses sept trimestres de décote : 457,317 × (1 − 7 ×
+  0,875 %) = **429,31 €**.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestMinimumGaranti:
+  interne liquide contenu Fp_liquidation.LiquidationFp
+    dépend de
+      naissance contenu date,
+      effet contenu date,
+      parametres contenu Fp_liquidation.ParametresAgent,
+      garanti contenu argent,
+      jours contenu entier,
+      bonification contenu entier,
+      carriere contenu liste de Fp_liquidation.AnneeAssurance
+  résultat pensions contenu liste de argent
+  résultat bases contenu liste de argent
+  résultat sans_minimum contenu liste de argent
+```
+
+```catala
+champ d'application TestMinimumGaranti:
+  définition liquide
+    de naissance, effet, parametres, garanti, jours, bonification, carriere
+  égal à
+    (résultat de Pension avec {
+      -- naissance: naissance
+      -- effet: effet
+      -- parametres: parametres
+      -- garanti: garanti
+      -- traitement: 12 000 €
+      -- jours: jours
+      -- bonification: bonification
+      -- carriere: carriere
+    }).p
+
+  définition pensions égal à
+    soit n1940 égal à bareme de 60 an, 150, 60 an, 60 an, 0 % dans
+    soit n1944 égal à bareme de 60 an, 152, 60 an, 60 an, 0 % dans
+    soit n1948 égal à bareme de 60 an, 160, 62 an, 60 an, 0,375 % dans
+    soit n1950 égal à bareme de 60 an, 162, 750 mois, 60 an, 0,625 % dans
+    soit n1952 égal à bareme de 729 mois, 164, 765 mois, 729 mois, 0,875 % dans
+    transforme chaque p parmi
+      [ liquide de |1940-02-10|, |2003-12-01|, n1940, 11 915,98 €, 8036, 0,
+          (annees de 1981, 2002, 4, 0);
+        liquide de |1940-02-10|, |2003-12-01|, n1940, 11 915,98 €, 8036, 12,
+          (annees de 1981, 2002, 4, 0);
+        liquide de |1944-02-10|, |2004-06-01|, n1944, 11 975,57 €, 7306, 24,
+          (annees de 1984, 2003, 4, 0);
+        liquide de |1948-02-10|, |2008-06-01|, n1948, 12 798,03 €, 11871, 8,
+          (annees de 1968, 2007, 4, 0);
+        liquide de |1950-02-10|, |2012-12-01|, n1950, 13 704,64 €, 3653, 0,
+          ((annees de 1968, 1999, 0, 4) ++ (annees de 2000, 2009, 4, 0));
+        liquide de |1952-02-10|, |2012-12-01|, n1952, 13 704,64 €, 3653, 0,
+          ((annees de 1970, 2001, 0, 4) ++ (annees de 2002, 2011, 4, 0));
+        liquide de |1950-02-10|, |2012-06-01|, n1950, 13 704,64 €, 9132, 0,
+          (annees de 1987, 2011, 4, 0);
+        liquide de |1952-02-10|, |2014-03-01|, n1952, 13 882,95 €, 9132, 0,
+          (annees de 1989, 2013, 4, 0) ]
+    en p.pension_mensuelle
+  assertion
+    (pensions
+     = [ 831,49 €; 944,88 €; 932,06 €; 1 023,47 €; 433,93 €; 276,10 €;
+         950,87 €; 954,45 € ])
+
+  définition bases égal à
+    soit n1952 égal à bareme de 729 mois, 164, 765 mois, 729 mois, 0,875 % dans
+    [ (liquide de |1944-02-10|, |2004-06-01|,
+         (bareme de 60 an, 152, 60 an, 60 an, 0 %), 11 975,57 €, 7306, 24,
+         (annees de 1984, 2003, 4, 0)).pension_base;
+      (liquide de |1952-02-10|, |2014-03-01|, n1952, 13 882,95 €, 9132, 0,
+         (annees de 1989, 2013, 4, 0)).pension_base ]
+  assertion (bases = [ 513,16 €; 429,31 € ])
+
+  définition sans_minimum égal à
+    soit n1952 égal à bareme de 729 mois, 164, 765 mois, 729 mois, 0,875 % dans
+    [ (liquide de |1952-02-10|, |2012-12-01|, n1952, 13 704,64 €, 9132, 0,
+         (annees de 1987, 2011, 4, 0)).complement_minimum_garanti;
+      (liquide de |1952-02-10|, |2014-02-01|, n1952, 13 882,95 €, 9132, 0,
+         (annees de 1989, 2013, 4, 0)).complement_minimum_garanti ]
+  assertion (sans_minimum = [ 0 €; 0 € ])
+```

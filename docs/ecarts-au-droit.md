@@ -150,7 +150,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   - point Agirc-Arrco : valeurs publiées de 2019 à 2026. Ensuite, valeur d'achat selon I_w de l'année précédente ; à partir de 2027, convention du COR (p. 62) : valeur de service = salaire moyen − 1,16 point jusqu'en 2037, et les deux valeurs = salaire moyen − 0,86 point depuis 2038 ;
   - avant leur première valeur : le minimum, l'ASPA et la valeur de service suivent les prix ; le plafond des pensions personnelles et la valeur d'achat suivent I_w de l'année, pour qu'un même salaire relatif donne autant de points. Les vraies valeurs d'avant relèvent des tâches 3 et 5 de J5.
 - **Barèmes de J4** ([sources-J4.md](sources-J4.md), § 7) :
-  - minimum garanti : seule la valeur de 2026 est lue dans une source, celles de 2013 à 2025 en sont déduites ; avant, il suit les prix (tâche 4 de J5) ;
+  - minimum garanti : 227 points d'indice jusqu'au 1er janvier 2004 (11 975,57 €), puis cette valeur revalorisée comme les pensions jusqu'en 2012. Seule la valeur de 2026 est lue dans une source ; celles de 2013 à 2025 en sont déduites, et la série de 2004 les retrouve à 0,15 € par an près. Avant septembre 1951, il suit les prix ;
   - RAFP : valeurs publiées du point depuis 2005, puis I_p de l'année précédente ; âges, durées et coefficients constants après la dernière valeur ;
   - parts des versants et des primes : celles de 2024, constantes ;
   - traitement moyen de 25 ans : la valeur d'un traitement ancien suit le salaire moyen, et celle de la date de cessation à la date d'effet, le coefficient des salaires de l'année.
@@ -607,12 +607,11 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Traitement** : simplification documentée.
 - **Description** :
   - **écrêtement** : la loi réduit le minimum garanti quand le total des pensions personnelles dépasse un montant fixé par décret, et ne le donne qu'à l'agent qui a demandé toutes ses pensions. Ce décret n'est pas paru : le modèle n'applique ni l'un, ni l'autre, comme les régimes ;
-  - **services effectifs** : le nombre de trimestres du décompte final (EAD-041), sans aucune bonification. Le droit y ajoute les bénéfices de campagne, absents du modèle ;
+  - **services effectifs** : le nombre de trimestres du décompte final (EAD-041), sans aucune bonification depuis 2009 ; avant, celles pour enfants comptent dans la limite de l'année (loi n° 2003-775, art. 66, V). Le droit y ajoute les bénéfices de campagne, absents du modèle ;
   - **lecture au trimestre** : le texte donne des points par année. Le modèle les divise par quatre, ce que confirme la table publiée par le service des retraites de l'État ;
-  - **anciennes règles** : les agents qui avaient atteint leur âge avant 2011 n'ont pas à remplir la condition de durée ou d'âge (CNRACL, art. 22, II). Le modèle l'applique à tous (EAD-001) ;
   - **invalidité** : barème particulier du c, hors champ (EAD-006) ;
   - **majoration pour enfants** : L. 18 limite la pension majorée au traitement, L. 17 garantit un minimum, et aucun texte lu ne règle leur conflit. Quand le minimum dépasse le traitement, le modèle sert le minimum, sans majoration. Quand la limite réduit une pension avec surcote jusqu'à ce minimum, la colonne du complément reste nulle ;
-  - **valeurs** : voir EAD-015.
+  - **valeurs** : voir EAD-015 ; indice de 2003 : EAD-077.
 - **Justification** : l'écrêtement n'a pas de montant à appliquer. Les autres cas sont rares ou hors du champ.
 - **Biais attendu** : minimum servi trop souvent. La population synthétique tire les salaires sans lien avec l'emploi public, et la part fixe des primes (EAD-037) place le traitement d'un salaire au SMIC sous le montant plein du minimum. Dans le scénario de référence (100 000 personnes, départ au taux plein), 38 % des pensions publiques sont portées au minimum (41 % de celles prises depuis 2020), pour une hausse moyenne de 47 %. Proportion sans valeur descriptive avant le calage (J5).
 - **Tests** : `test_fp_liquidation.catala_fr` (cas 8) ; `tests/legislation/test_liquidation_fp.cpp`, « minimum garanti » ; `tests/legislation/test_native_liquidation_fp.cpp`, « pensions proches du minimum » ; `tests/legislation/test_pension_publique.cpp` ; invariant `PensionMinimumInconsistent`.
@@ -624,7 +623,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Traitement** : simplification documentée.
 - **Description** : la réversion est la moitié de la pension que le défunt « aurait pu obtenir au jour de son décès ».
   - **date** : cette pension est liquidée le premier jour du mois qui suit le décès, comme la réversion, sur les services et la durée d'assurance acquis au décès. Ni condition d'âge, ni décote ;
-  - **minimum garanti** : la condition de L. 17 est appliquée à la lettre. Le minimum n'est donné que si le défunt avait la durée requise ou l'âge d'annulation de la décote, bien que la décote soit écartée. Aucun texte lu ne traite ce cas ;
+  - **minimum garanti** : la condition de L. 17, depuis 2011, est appliquée à la lettre. Le minimum n'est donné que si le défunt avait la durée requise ou l'âge d'annulation de la décote, bien que la décote soit écartée. Aucun texte lu ne traite ce cas ;
   - **durée requise d'un agent mort avant 60 ans** : celle de sa génération. À la lettre, quand la pension peut être liquidée avant 60 ans, la durée est celle des fonctionnaires qui ont 60 ans l'année où elle peut l'être (loi n° 2003-775, art. 5, VI ; loi n° 2023-270, art. 10, XXIV, C). Pour une mort en service, ce serait l'année du décès, donc une durée souvent plus courte. Lecture non confirmée, repérée à la tâche 3 de J4 bis ;
   - **mort en activité** : elle relève du b de L. 39, qui demande seulement un mariage antérieur au décès. Le droit la traite par l'invalidité, dont le reste (rente, taux garanti) est hors champ (EAD-006) ;
   - **moins de deux ans de services**, ou de quinze pour une mort d'avant 2011 : pas de pension possible, donc pas de réversion publique. Les services sont rétablis au régime général, dont la réversion les compte (EAD-040). Le droit ouvre pourtant la pension sans condition de durée à l'agent radié pour invalidité (L. 4, 2°), régime dont relève la mort en activité : avant 2011, l'écart porte sur toutes les morts en activité avant quinze ans de services ;
@@ -995,4 +994,14 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Justification** : la population ne distingue pas la radiation des cadres d'une interruption, d'une disponibilité ou d'un détachement : un épisode public qui finit n'est pas une radiation.
 - **Biais attendu** : masse des pensions publiques surestimée. La lecture littérale, essayée à 10⁵ personnes sur la fin du dernier emploi public, les réduit de 5 % en 2020, 6,4 % (SRE) et 6,8 % (CNRACL) en 2026, 5,4 % en 2040 et 3,0 % en cumul 2020-2070 ; elle augmente celles du régime général de 2,5 % en 2026 et 1,5 % en cumul. Toutes pensions : -0,8 % en 2026 et 2030, -0,3 % en cumul. Question posée à l'utilisateur (J5, tâche 4), non codée
 - **Tests** : `test_fp_coordination.catala_fr` ; `tests/legislation/test_pension_publique.cpp`, « quinze ans de services exigés avant 2011 ».
+- **Depuis** : J5, tâche 4.
+
+### EAD-077 — Minimum garanti d'avant 2004 : indice brut 100
+
+- **Référence** : CPCMR, art. L. 17 (LEGIARTI000006362711) ; décret n° 65-773, art. 17 ; loi n° 2003-775, art. 66, V ; [sources-J5.md](sources-J5.md), § 4.
+- **Traitement** : lecture documentée.
+- **Description** : avant 2004, le minimum est « le traitement brut afférent à l'indice 100 prévu par l'article 1er du décret n° 48-1108 du 10 juillet 1948 ». Le modèle le tient pour l'indice majoré 216, celui que la loi de 2003 donne à l'année 2003, pour toutes les années antérieures. La correspondance entre cet indice et l'indice majoré n'a été lue pour aucune autre année.
+- **Justification** : 216 est la seule valeur lue.
+- **Biais attendu** : pensions portées au minimum avant 2003, de signe indéterminé ; non mesuré.
+- **Tests** : `test_fp_historique.catala_fr` (cas 5) ; `tests/legislation/test_liquidation_fp.cpp`, « minimum garanti selon la période » ; `tests/legislation/test_baremes_fp.cpp`.
 - **Depuis** : J5, tâche 4.

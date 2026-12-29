@@ -204,7 +204,7 @@ Lot lot_quelconque(Tirage tirage = Tirage::Quelconque) {
         // Un tirage par instruction : gcc et clang n'évaluent pas les arguments dans le même ordre.
         const int tard = passe ? *rc::gen::inRange(2017, 2025) : 0;
         const int effet_tire = passe ? *rc::gen::inRange(1998, 2025) : 0;
-        const int effet_passe = passe ? *rc::gen::element(effet_tire, tard, 2008, 2009, 2010, 2014) : 0;
+        const int effet_passe = passe ? *rc::gen::element(effet_tire, tard, 2008, 2009, 2010, 2012, 2012, 2014) : 0;
         const Date naissance = passe ? date_quelconque(effet_passe - age, effet_passe - age)
                                      : date_quelconque(minimum ? 1955 : 1948, 1985);
         const bool courte = passe && !minimum && *rc::gen::inRange(0, 2) == 0;
@@ -416,7 +416,8 @@ TEST_CASE("backend natif : minimum garanti = Catala, pensions proches du minimum
                 portes_surcote += c.montant_surcote[i] > Cents{0} ? 1U : 0U;
                 portes_age += c.duree[i] < c.requise[i] ? 1U : 0U;
                 portes_et_reduits += c.base[i] < c.sans_decote[i] ? 1U : 0U;
-                if (c.decote[i] > Trimestres{0}) {
+                // Un actif né avant 1961 a pu ouvrir son droit avant 2016 : règle d'avant, ou âge minoré.
+                if (c.decote[i] > Trimestres{0} && lot.naissance[i] >= date(1961, 1, 1)) {
                     RC_FAIL("minimum garanti avec une décote : " + c.ligne(i));
                 }
             }
@@ -441,6 +442,9 @@ TEST_CASE("backend natif : pension publique = Catala, règles passées", "[fast]
     std::array<std::size_t, 4> decotes{};         // droit ouvert en 2006-2010, en 2011-2015, ensuite ; actifs
     std::array<std::size_t, 4> surcotes{};        // avant avril 2009, avant novembre 2010, ensuite, limitées à vingt
     std::array<std::size_t, 5> actifs{};          // admis avec 15 ans, puis chaque durée de la transition
+    // Minimum garanti versé : avant 2004, de 2004 à 2008 avec bonification, jusqu'en 2010, ensuite malgré une
+    // décote, et pour moins de quinze ans selon la règle d'avant 2011.
+    std::array<std::size_t, 5> garantis{};
     const bool ok = rc::check("NativeBackend::liquidation_fp = CatalaBackend::liquidation_fp, règles passées", [&] {
         const Lot lot = lot_quelconque(Tirage::Passe);
         const Sorties c = liquide(CatalaBackend{baremes()}, lot);
@@ -455,6 +459,14 @@ TEST_CASE("backend natif : pension publique = Catala, règles passées", "[fast]
             }
             const Date effet = lot.effet[i];
             semestres += effet < date(2004, 1, 1) ? 1U : 0U;
+            if (c.minimum[i] > Cents{0}) {
+                const bool bonifie = lot.bonification[i] > Trimestres{0};
+                garantis[0] += effet < date(2004, 1, 1) ? 1U : 0U;
+                garantis[1] += effet >= date(2004, 1, 1) && effet < date(2009, 1, 1) && bonifie ? 1U : 0U;
+                garantis[2] += effet >= date(2009, 1, 1) && effet < date(2011, 1, 1) ? 1U : 0U;
+                garantis[3] += effet >= date(2011, 1, 1) && c.decote[i] > Trimestres{0} ? 1U : 0U;
+                garantis[4] += effet < date(2011, 1, 1) && c.liquidables[i] < Trimestres{60} ? 1U : 0U;
+            }
             constexpr std::array<int, 5> kExigees{5'478, 5'598, 5'751, 5'903, 6'056};
             for (std::size_t k = 0; k < kExigees.size(); ++k) {
                 actifs[k] += !lot.deces[i] && lot.actifs[i] == Jours{kExigees[k]} &&
@@ -479,6 +491,11 @@ TEST_CASE("backend natif : pension publique = Catala, règles passées", "[fast]
                    << ", dont " << surcotes[3] << " limitées ; durées des actifs " << actifs[0] << ", " << actifs[1]
                    << ", " << actifs[2] << ", " << actifs[3] << ", " << actifs[4]);
     for (const std::size_t compte : actifs) {
+        CHECK(compte > 0);
+    }
+    INFO("minimum garanti " << garantis[0] << ", " << garantis[1] << ", " << garantis[2] << ", " << garantis[3] << ", "
+                            << garantis[4]);
+    for (const std::size_t compte : garantis) {
         CHECK(compte > 0);
     }
     CHECK(semestres > 10);
