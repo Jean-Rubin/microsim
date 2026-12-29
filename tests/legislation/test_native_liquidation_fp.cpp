@@ -204,12 +204,15 @@ Lot lot_quelconque(Tirage tirage = Tirage::Quelconque) {
         // Un tirage par instruction : gcc et clang n'évaluent pas les arguments dans le même ordre.
         const int tard = passe ? *rc::gen::inRange(2017, 2025) : 0;
         const int effet_tire = passe ? *rc::gen::inRange(1998, 2025) : 0;
-        const int effet_passe = passe ? *rc::gen::element(effet_tire, tard, 2008, 2009, 2010, 2012, 2012, 2014) : 0;
-        const Date naissance = passe ? date_quelconque(effet_passe - age, effet_passe - age)
+        const int effet_passe = passe ? *rc::gen::element(effet_tire, tard, tard, 2008, 2009, 2010, 2012, 2012, 2014) : 0;
+        // En 2009 et 2010, la limite de vingt trimestres de surcote suppose 65 ans et une carrière longue.
+        const bool limite = !actif && !minimum && (effet_passe == 2009 || effet_passe == 2010) && age > 63;
+        const int age_passe = limite ? 67 : age;
+        const Date naissance = passe ? date_quelconque(effet_passe - age_passe, effet_passe - age_passe)
                                      : date_quelconque(minimum ? 1955 : 1948, 1985);
-        const bool courte = passe && !minimum && *rc::gen::inRange(0, 2) == 0;
+        const bool courte = passe && !minimum && !limite && *rc::gen::inRange(0, 2) == 0;
         const int an = static_cast<int>(year_month_day{naissance}.year());
-        Date effet = date(an + age, static_cast<unsigned>(*rc::gen::inRange(1, 13)), 1);
+        Date effet = date(an + age_passe, static_cast<unsigned>(*rc::gen::inRange(1, 13)), 1);
         if (!passe && *rc::gen::inRange(0, 8) == 0) {
             effet = date(2026, *rc::gen::element(8U, 9U), 1);
         }
@@ -239,6 +242,7 @@ Lot lot_quelconque(Tirage tirage = Tirage::Quelconque) {
                                      : std::nullopt);
         const int debut = std::min(fin, minimum  ? fin - *rc::gen::element(0, 15, 30, 40) - *rc::gen::inRange(0, 10)
                                         : courte ? fin - *rc::gen::inRange(18, 40)
+                                        : limite ? an + *rc::gen::inRange(16, 24)
                                                  : an + *rc::gen::inRange(16, 45));
         const auto jours = static_cast<std::int32_t>((fin - debut) * 365) + jours_annee;
         lot.jours.push_back(Jours{jours});

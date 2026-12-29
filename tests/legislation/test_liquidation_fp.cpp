@@ -918,16 +918,18 @@ TEMPLATE_TEST_CASE("Pension publique : surcote selon la période", "[fast][legis
         b, {agent(date(1938, 2, 10), date(2003, 12, 1), 16'436, 0, {{1958, 2002, 4}}),
             agent(ne_1945, date(2009, 2, 1), 14'975, 0, {{1968, 2008, 4}}),
             agent(ne_1945, date(2009, 2, 1), 13'880, 0, {{1968, 2005, 4}, {2006, 2008, 0, 4}}),
+            agent(ne_1945, date(2009, 7, 1), 13'880, 0, {{1968, 2005, 4}, {2006, 2008, 0, 4}, {2009, 2009, 0, 2}}),
             agent(ne_1945, date(2009, 7, 1), 15'158, 0, {{1968, 2008, 4}, {2009, 2009, 2}}),
             agent(ne_1942, date(2010, 7, 1), 17'348, 0, {{1963, 2009, 4}, {2010, 2010, 2}}),
             agent(ne_1942, date(2011, 1, 1), 17'532, 0, {{1963, 2010, 4}}),
             agent(date(1950, 2, 10), date(2011, 1, 1), 14'975, 14'975, {{1970, 2010, 4}})});
     using R = std::pair<int, std::int64_t>;
-    const std::vector<R> attendus{{0, 0}, {10, 11'250}, {3, 3'331}, {12, 15'000}, {20, 27'000}, {28, 37'500}, {3, 5'625}};
+    const std::vector<R> attendus{{0, 0}, {10, 11'250}, {3, 3'331}, {5, 7'032}, {12, 15'000},
+                                  {20, 27'000}, {28, 37'500}, {3, 5'625}};
     for (std::size_t i = 0; i < attendus.size(); ++i) {
         CAPTURE(i);
         CHECK(R{r[i].surcote, r[i].montant_surcote} == attendus[i]);
-        CHECK(r[i].base == (i == 2 ? 148'052 : 150'000));
+        CHECK(r[i].base == (i == 2 || i == 3 ? 148'052 : 150'000));
         CHECK(r[i].montant - r[i].base - r[i].montant_surcote == 0);
     }
 }
@@ -1001,6 +1003,10 @@ TEMPLATE_TEST_CASE("Pension publique : minimum garanti selon la période", "[fas
         // Âge d'annulation de 63 ans 9 mois, minoré de sept trimestres : le 10 février 2014.
         agent(date(1952, 2, 10), date(2014, 2, 1), 100, 0, {{1989, 2013, 4}}),
         agent(date(1952, 2, 10), date(2014, 3, 1), 100, 0, {{1989, 2013, 4}}),
+        // 2006 : douze trimestres de bonification sur 24. 2011 : âge d'annulation minoré de neuf trimestres.
+        agent(date(1946, 2, 10), date(2006, 6, 1), 80, 24, {{1986, 2005, 4}}),
+        agent(date(1951, 3, 10), date(2011, 8, 1), 100, 0, {{1986, 2010, 4}}),
+        agent(date(1951, 3, 10), date(2011, 10, 1), 100, 0, {{1986, 2010, 4}}),
     });
     const auto montants = [&](std::size_t i) {
         return std::array<std::int64_t, 4>{r[i].decote, r[i].base, r[i].minimum, r[i].montant};
@@ -1018,4 +1024,7 @@ TEMPLATE_TEST_CASE("Pension publique : minimum garanti selon la période", "[fas
     CHECK((r[7].minimum == 0 && r[7].montant == r[7].base));
     CHECK((r[8].decote > 0 && r[8].minimum == 0));
     CHECK(montants(9) == M{7, 42'931, 52'514, 95'445});
+    CHECK(r[10].montant == 86'276);
+    CHECK((r[11].decote > 0 && r[11].minimum == 0));
+    CHECK(r[12].montant == 93'932);
 }

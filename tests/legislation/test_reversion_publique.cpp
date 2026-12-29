@@ -928,6 +928,37 @@ TEST_CASE("pensions publiques simulées : revalorisation de janvier 2020 selon l
     CHECK(proches(pension_de(pop, aise), fois(en_decembre, 1.003), 2));
 }
 
+TEST_CASE("pensions publiques simulées : point d'indice avant 2004",
+          "[fast][legislation][fonction_publique][reversion][historique]") {
+    // Barèmes publiés. Partis à 60 ans en juillet 1995 ; l'un vit en 2020, l'autre meurt en 2001 et sa réversion
+    // s'ouvre en 2014 (EAD-028).
+    const TestLegislation cor{{}, cor_hypotheses()};
+    ContexteRg ctx = cor.context();
+    ctx.parts_fp.sre = Taux{100'000};
+    Population pop{2020y};
+    const PersonId ancien = add_person(pop, add_household(pop), ymd(1935, 6, 15), std::nullopt, Sex::Male);
+    add_episode(pop, ancien, ymd(1960, 1, 1), ymd(1995, 7, 1), kSedentaire, k24000);
+    add_episode(pop, ancien, ymd(1995, 7, 1), std::nullopt, EpisodeState::Retirement, Cents{0});
+    const PersonId mari = agent(pop, {.deces = ymd(2001, 5, 10),
+                                      .depart = ymd(1995, 7, 1),
+                                      .naissance = ymd(1935, 6, 15),
+                                      .recrutement = ymd(1960, 1, 1)});
+    const PersonId veuve = conjoint(pop, ymd(1940, 3, 20));
+    veuvage(pop, veuve, mari, ymd(1965, 6, 1));
+    pop = rejouer(std::move(pop), ctx);
+    // Valeur annuelle de l'indice 100 : 4847,73 € en juillet 1995, 5249,33 € en décembre 2002. Puis les taux publiés
+    // au 1er janvier 2004 et ensuite. Au régime général, la hausse d'avant 2004 dépasse 12 %.
+    const double point = 5249.33 / 4847.73;
+    const double de_2004_a_2013 = 1.015 * 1.020 * 1.018 * 1.018 * 1.011 * 1.008 * 1.010 * 1.009 * 1.021 * 1.021 * 1.013;
+    const double de_2015_a_2019 = 1.001 * 1.008 * 1.003;
+    const auto fois = [](Cents x, double c) { return Cents{std::llround(static_cast<double>(x.value()) * c)}; };
+    const auto a_l_effet = [&](PersonId p) { return pop.get<pensions::AmountAtStart>()[*ligne(pop, p, p, Regime::Sre)]; };
+    CHECK(proches(pension_de(pop, ancien), fois(a_l_effet(ancien), point * de_2004_a_2013 * de_2015_a_2019 * 1.010), 15));
+    const Reversion r = reversion(pop, veuve, mari);
+    CHECK(r.effet == ymd(2014, 1, 1));
+    CHECK(proches(r.a_l_effet, moitie(fois(a_l_effet(mari), point * de_2004_a_2013)), 15));
+}
+
 TEST_CASE("réversion publique simulée : RAFP, rente ou capital",
           "[fast][legislation][fonction_publique][reversion][rafp]") {
     // 200 000 € de salaire : plus de 2 000 points par an depuis 2005. La moitié dépasse 5 125

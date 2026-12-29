@@ -607,6 +607,9 @@ TEMPLATE_TEST_CASE("Carrière longue publique : cas types d'avant juillet 2011",
     CHECK(a_59_ans.ouvert());
     CHECK(a_59_ans.ouverture == date(2005, 3, 15));
     CHECK_FALSE(agent(ne_1946, date(2005, 4, 1), annees(1962, 1964, 0, 4) + publics(1966, 2004), 14'245).ouvert());
+    const Date ne_1945 = date(1945, 10, 15);
+    CHECK_FALSE(agent(ne_1945, date(2004, 12, 1), publics(1961, 2003), 15'705).ouvert());
+    CHECK(agent(ne_1945, date(2005, 1, 1), publics(1962, 2004), 15'706).ouvert());
     // 58 ans depuis juillet 2006, 56 ans depuis 2008 ; le régime général les ouvrait dès 2004.
     const Date ne_1948 = date(1948, 3, 15);
     CHECK_FALSE(agent(ne_1948, date(2006, 6, 1), publics(1963, 2005), 15'706).ouvert());
