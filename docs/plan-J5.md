@@ -193,12 +193,67 @@ La tâche 0 passe avant tout calage : elle change des pensions. Les tâches 1 et
       - tâche 5 : valeurs du point d'avant 2019 rétroprojetées ; la part de la tranche 2 dépend désormais du vrai plafond ;
       - tâche 14 : en 2020, pension moyenne du régime général de 747 € contre 970 € avant les barèmes historiques, allocataires de l'ASPA +49 %, réversions du régime général +35 % ;
       - les flux d'une année à hausse intermédiaire (2022) sont trop bas, le niveau du 1er janvier suivant est juste (EAD-015) : à garder en tête pour les cibles de 2021 à 2023.
-- [ ] **3. Régime général historique**
+- [x] **3. Régime général historique**
   - Champ : pensions prenant effet à compter du 1er avril 1983. Les plus anciennes reçoivent les règles de 1983 (registre) : parties à 60 ans ou plus, ces personnes ont au moins 96 ans en 2020.
   - Âge d'ouverture, durée requise et durée de proratisation, SAM de 10 à 25 années, décote et surcote, trimestres pour enfants, minimum contributif, revalorisation des salaires et des pensions.
   - Carrières longues depuis 2004 : les rédactions de 2012 à 2026 sont lues ([sources-J4bis.md](sources-J4bis.md), § 2), celles de 2004 à 2012 restent à lire. `params/duree_requise_avant_2023.csv` donne déjà la durée requise de la loi de 2014.
   - Catala (`rg_parametres.catala_fr`, `rg_liquidation.catala_fr`) et natif (`native_liquidation.cpp`) dans le même commit, différentiel exact, aussi à 20 000 tirages.
   - *Fin* : un cas type par période (avant 1993, 1993-2003, 2003-2010, 2010-2023) ; EAD-011 levé pour le régime général ; pensions prenant effet à compter du 1er septembre 2023 inchangées à carrière égale.
+  - **Compte rendu** (29 décembre 2026) : une pension du régime général prenant effet depuis le 1er avril 1983 est calculée avec les règles de sa date d'effet, en Catala et en natif.
+    - **Avant la tâche**, décision sur la réversion publique : ouverte après celle du régime général, elle compte dans les ressources dès le mois qui suit son effet ; ouverte le même jour, dès l'ouverture. Sorties identiques à 10⁵ personnes, golden compris.
+    - **Règles** (textes et dates : [sources-J5.md](sources-J5.md), § 3) :
+
+      | Règle | Périodes codées |
+      | :- | :- |
+      | Âge d'ouverture et du taux plein automatique | 60 et 65 ans jusqu'aux nés de juin 1951, puis montée jusqu'à 62 et 67 ans (nés en 1955) |
+      | Durée requise | 150 trimestres avant 1994, 150 à 160 jusqu'en 2002, 160 jusqu'en 2008, puis par génération |
+      | Proratisation | sur 150 trimestres jusqu'aux nés de 1943, 152 à 158 pour les nés de 1944 à 1947, puis la durée requise |
+      | Salaire annuel moyen | 10 années avant 1994, 11 à 24 jusqu'aux nés de 1947, puis 25 |
+      | Décote | 2,5 % par trimestre avant 2004, puis baisse par génération jusqu'à 1,25 % (nés depuis 1953) |
+      | Surcote | aucune avant 2004 ; 0,75 % ; barème par rang et âge de 2007 à 2008 ; 1,25 % depuis 2009 |
+      | Trimestres pour enfants | règles d'avant avril 2010, réservées aux mères |
+      | Minimum contributif | montants publiés depuis avril 1983, majoration de 2004, seuil de 120 trimestres (avril 2009), plafond (2012) |
+      | Pensions déjà servies | revalorisation de 2020 selon le total ; majoration exceptionnelle de septembre 2023 |
+      | Carrières longues | rédactions de janvier 2004, juillet 2011 et novembre 2012 |
+
+    - **Effet à 10⁵ personnes**, masses de 2020 à 2070, un commit par cause :
+
+      | Cause | Régime général, 2020 | Régime général, cumul | Tous régimes, cumul |
+      | :- | -: | -: | -: |
+      | Âges, durée requise, proratisation | +12,0 % | +1,36 % | +0,66 % |
+      | Années du salaire moyen | +6,2 % | +0,55 % | +0,25 % |
+      | Décote | −0,3 % | −0,05 % | −0,02 % |
+      | Surcote | −7,4 % | −0,66 % | −0,30 % |
+      | Trimestres pour enfants | −0,0 % | −0,01 % | −0,00 % |
+      | Minimum contributif | +0,2 % | +0,01 % | +0,01 % |
+      | Revalorisation de 2020 | −0,2 % | −0,04 % | −0,02 % |
+      | Majoration de 2023 | nul | +0,12 % | +0,05 % |
+      | Carrières longues | nul | nul | nul |
+
+      Ensemble, par régime :
+
+      | Régime | 2020 | 2026 | 2040 | Cumul 2020-2070 |
+      | :- | -: | -: | -: | -: |
+      | Régime général | +9,6 % | +6,2 % | +0,9 % | +1,29 % |
+      | Agirc-Arrco | +1,9 % | +0,8 % | +0,1 % | +0,22 % |
+      | SRE | −0,3 % | −0,2 % | −0,0 % | −0,04 % |
+      | CNRACL | −0,2 % | −0,1 % | −0,0 % | −0,03 % |
+      | RAFP | +0,0 % | +0,0 % | +0,0 % | +0,00 % |
+      | Réversion du régime général | −9,4 % | −7,4 % | −1,2 % | −1,26 % |
+      | Réversion Agirc-Arrco | +0,0 % | +0,0 % | +0,0 % | +0,01 % |
+      | ASPA | −25,8 % | −9,3 % | −1,8 % | −3,50 % |
+      | Total | +4,6 % | +2,9 % | +0,4 % | +0,63 % |
+
+      Pension moyenne du régime général en 2020 : 813 € au lieu de 747 €. Les carrières longues restent sans effet tant que le générateur ne fait partir personne avant 62 ans avant 2020 (EAD-057).
+    - **Pensions prises depuis septembre 2023** : inchangées pour les nés depuis 1958, soit 4 000 carrières tirées au sort dont l'empreinte est celle du code d'avant la tâche (`test_rg_depuis_2023.cpp`), et 1 464 pensions simulées de 2023 à 2025, toutes identiques. **Une exception, voulue par le droit** : les nés de 1955 à 1957 ont 166 trimestres requis au lieu de 167. Leurs pensions prises depuis septembre 2023 augmentent de 0,6 % (576 pensions comparées ; 1,4 % de la masse avec celles d'autre date d'effet).
+    - **Preuves** : cas types à la main en Clerk et en C++ pour chaque période (1992 à 1994, 1999-2000, 2007-2008, 2011 et 2013) et pour chaque règle du minimum ; carrières longues d'avant novembre 2012 ; différentiel natif = Catala à 20 000 tirages, avec toutes les périodes couvertes, et 20 000 autres pour les carrières longues ; 36 défauts volontaires, tous détectés, dont quatre seulement après l'ajout d'un test ; rejeu de 10⁵ personnes sur 4 graines sans refus ; audit annuel de 2020 à 2070 sans écart et sorties identiques entre Catala et natif, à 10⁴ personnes ; cinq contrefactuels rejoués avec audit annuel, aucun écart hors champ (3 383 à 11 929 personnes, 26 paires de colonnes).
+    - **Temps** : `TauxPlein`, 17,78 s en médiane de cinq (17,47 à 17,99), garde-fou de 20 s. Le code d'avant la tâche donne 16,97 et 17,18 s dans la même séance, contre 17,43 et 17,57 s : la tâche coûte environ 0,4 s, le reste vient de la machine.
+    - **Écarts** : EAD-001 et EAD-011 réduits, EAD-010, 033 et 057 complétés, EAD-067 à EAD-074 ajoutés.
+    - **À trancher** : majoration de durée après l'âge du taux plein (L. 351-6, EAD-073). Elle s'applique encore et manque au modèle : 0,5 % de la masse servie fin 2025. La coder changerait des pensions futures ; l'enjeu tient aux départs tardifs du générateur. Proposition : décider après la tâche 6.
+    - **Pour la suite** :
+      - tâche 4 : revalorisation de 2020 des pensions publiques selon le total (EAD-069) ; carrières longues publiques des nés avant 1958 ; `kPremiereGenerationFp` borne ce que lit la fonction publique dans `carriere_longue.csv` ;
+      - tâche 6 : départs passés dès 60 ans, et avant pour carrière longue ; les règles sont prêtes, le générateur ne s'en sert pas ; remesurer EAD-071, 072 et 073 ;
+      - tâche 14 : la pension moyenne de 2020 se rapproche de l'ordre de grandeur d'avant les barèmes historiques (970 €), sans l'atteindre.
 - [ ] **4. Fonction publique historique**
   - Avant 2004 : 37,5 années, 2 % par année, pas de décote. Montée en charge des réformes de 2003, 2010 et 2014 ; ancien minimum garanti ; 15 ans de services actifs avant le passage à 17 ; carrières longues d'avant 2020 ; valeurs réelles du point RAFP depuis 2005.
   - *Fin* : un cas type par période, sédentaire et actif ; EAD-011 levé ; `native_liquidation_fp.cpp` et `native_rafp.cpp` à jour, différentiel exact.
