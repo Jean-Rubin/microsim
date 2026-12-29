@@ -870,7 +870,7 @@ Mutation debut_activite_inconsistent(Population pop) {
     std::vector<std::pair<PersonId, DebutAvant>> impossibles;
     for (const PersonId p : pop.table<Persons>().row_ids()) {
         const Year ne = year_of(pop.get<persons::BirthDate>()[p]);
-        for (const DebutAvant d : {DebutAvant::Ans16, DebutAvant::Ans18, DebutAvant::Ans20, DebutAvant::Ans21}) {
+        for (const DebutAvant d : {DebutAvant::Ans16, DebutAvant::Ans17, DebutAvant::Ans18, DebutAvant::Ans20, DebutAvant::Ans21}) {
             const std::optional<Year>& a = premiere[p.value()];
             if (ne + std::chrono::years{21} >= pop.first_unsimulated_year() || !a ||
                 *a > ne + std::chrono::years{static_cast<int>(d)}) {

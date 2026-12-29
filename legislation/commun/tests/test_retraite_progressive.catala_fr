@@ -996,6 +996,7 @@ champ d'application TestCarriereLongueEtActifs:
              -- debut_avant: 18
              -- age: 60 an
              -- trimestres_en_plus: 0
+             -- trimestres_valides_en_plus: 0
            } ]
       -- voies_avant_reforme: []
       -- duree_requise_avant_2023: Absent

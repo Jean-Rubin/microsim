@@ -211,29 +211,47 @@ struct BaremesRafp {
 
 /// Départ anticipé ouvert par un début d'activité.
 struct RegleCarriereLongue {
-    std::chrono::months age;         ///< âge abaissé
+    std::chrono::months age;         ///< âge abaissé ; zéro : la voie n'existe plus pour cette génération
     Trimestres trimestres_en_plus;  ///< à ajouter à la durée requise ; la durée cotisée doit atteindre le total
+    Trimestres trimestres_valides_en_plus{0};  ///< de même pour la durée validée, avant novembre 2012
 
     friend bool operator==(const RegleCarriereLongue&, const RegleCarriereLongue&) = default;
 };
 
 /// Règle des pensions prenant effet à compter de `effet_debut`, pour les assurés nés à partir de
-/// `ne_a_partir_du`, jusqu'à la ligne suivante de la même rédaction et du même début.
+/// `ne_a_partir_du`, jusqu'à la ligne suivante de la même voie. Voie : une rédaction, un début
+/// d'activité et des trimestres en plus.
 struct LigneCarriereLongue {
     Date effet_debut;
     DebutAvant debut;
     Date ne_a_partir_du;
     RegleCarriereLongue regle;
+
+    [[nodiscard]] bool meme_voie(const LigneCarriereLongue& l) const noexcept {
+        return effet_debut == l.effet_debut && debut == l.debut &&
+               regle.trimestres_en_plus == l.regle.trimestres_en_plus &&
+               regle.trimestres_valides_en_plus == l.regle.trimestres_valides_en_plus;
+    }
 };
 
-/// Règle propre à un début d'activité ; absente si la rédaction en vigueur à `effet` ne prévoit
-/// rien pour ce début ou cette génération. L'âge peut dépasser l'âge légal de la génération
-/// (voie « 21 ans ») : l'appelant garde le plus petit des deux. Un assuré essaie toutes les
-/// conditions qu'il remplit, et pas seulement la plus stricte : avant le 01/09/2023, un début
-/// avant 16 ans demande huit trimestres de plus qu'un début avant 20 ans.
-[[nodiscard]] std::optional<RegleCarriereLongue> regle_carriere_longue(std::span<const LigneCarriereLongue> lignes,
-                                                                       DebutAvant debut, Date naissance,
-                                                                       Date effet) noexcept;
+/// Lignes de la rédaction en vigueur à `effet` ; vide avant la première.
+[[nodiscard]] std::span<const LigneCarriereLongue> redaction_carriere_longue(
+    std::span<const LigneCarriereLongue> lignes, Date effet) noexcept;
+
+/// Appelle f(début, règle) pour chaque voie de la rédaction en vigueur à `effet` et de la génération.
+/// L'âge peut dépasser l'âge légal (voie « 21 ans ») : l'appelant garde le plus petit des deux. Un
+/// assuré essaie toutes les voies que son début lui ouvre : la plus précoce demande plus de trimestres.
+template <class F>
+void pour_chaque_voie(std::span<const LigneCarriereLongue> lignes, Date naissance, Date effet, F&& f) {
+    const std::span<const LigneCarriereLongue> r = redaction_carriere_longue(lignes, effet);
+    for (std::size_t k = 0; k < r.size(); ++k) {
+        const bool derniere =
+            k + 1 == r.size() || !r[k].meme_voie(r[k + 1]) || r[k + 1].ne_a_partir_du > naissance;
+        if (r[k].ne_a_partir_du <= naissance && derniere && r[k].regle.age > std::chrono::months{0}) {
+            f(r[k].debut, r[k].regle);
+        }
+    }
+}
 
 /// Durée requise d'une pension prenant effet avant le 01/09/2023 (L. 161-17-3 CSS, rédaction de
 /// 2014), pour les assurés nés à partir de `ne_a_partir_du`, jusqu'à la ligne suivante.

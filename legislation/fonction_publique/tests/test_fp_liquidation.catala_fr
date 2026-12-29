@@ -1675,6 +1675,7 @@ déclaration voie
   égal à
     Rg_carriere_longue.VoieCarriereLongue {
       -- debut_avant: debut -- age: age_abaisse -- trimestres_en_plus: en_plus
+      -- trimestres_valides_en_plus: 0
     }
 
 déclaration voies_depuis_2023

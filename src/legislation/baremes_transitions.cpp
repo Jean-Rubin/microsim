@@ -22,7 +22,8 @@ using std::chrono::months;
 constexpr Taux kUn{100'000};
 
 std::optional<DebutAvant> parse_debut(std::string_view s) {
-    constexpr std::array<std::pair<std::string_view, DebutAvant>, 4> kAges{{{"16", DebutAvant::Ans16},
+    constexpr std::array<std::pair<std::string_view, DebutAvant>, 5> kAges{{{"16", DebutAvant::Ans16},
+                                                                            {"17", DebutAvant::Ans17},
                                                                             {"18", DebutAvant::Ans18},
                                                                             {"20", DebutAvant::Ans20},
                                                                             {"21", DebutAvant::Ans21}}};
@@ -33,23 +34,27 @@ std::optional<DebutAvant> parse_debut(std::string_view s) {
 std::expected<std::vector<LigneCarriereLongue>, BaremeLoadError> charger_ages(
     const std::filesystem::path& fichier) {
     std::vector<LigneCarriereLongue> out;
-    // effet_debut;debut_avant_age;ne_a_partir_du;age_mois;trimestres_en_plus;source
-    const auto lu = parcourir(fichier, 6, [&out](const Champs& c) -> std::string {
+    // effet_debut;debut_avant_age;ne_a_partir_du;age_mois;trimestres_en_plus;trimestres_valides_en_plus;source
+    const auto lu = parcourir(fichier, 7, [&out](const Champs& c) -> std::string {
         const auto effet = parse_date(c[0]);
         const auto debut = parse_debut(c[1]);
         const auto naissance = parse_date(c[2]);
-        const auto age = parse_int<int>(c[3]);
+        const bool fermee = c[3].empty();  // plus de voie à partir de cette génération
+        const auto age = fermee ? std::optional{0} : parse_int<int>(c[3]);
         const auto en_plus = parse_int<Trimestres::rep>(c[4]);
-        if (!effet || !debut || !naissance || !age || !en_plus || *age <= 0 || *en_plus < 0) {
+        const auto valides = parse_int<Trimestres::rep>(c[5]);
+        if (!effet || !debut || !naissance || !age || !en_plus || !valides || (*age <= 0 && !fermee) || *en_plus < 0 ||
+            *valides < 0) {
             return "valeur invalide";
         }
         const LigneCarriereLongue ligne{*effet, *debut, *naissance,
-                                        RegleCarriereLongue{months{*age}, Trimestres{*en_plus}}};
+                                        RegleCarriereLongue{months{*age}, Trimestres{*en_plus}, Trimestres{*valides}}};
         const auto cle = [](const LigneCarriereLongue& l) {
-            return std::tuple{l.effet_debut, l.debut, l.ne_a_partir_du};
+            return std::tuple{l.effet_debut, l.debut, l.regle.trimestres_en_plus, l.regle.trimestres_valides_en_plus,
+                              l.ne_a_partir_du};
         };
         if (!out.empty() && cle(ligne) <= cle(out.back())) {
-            return "lignes non croissantes (date d'effet, début d'activité, naissance)";
+            return "lignes non croissantes (date d'effet, début d'activité, trimestres en plus, naissance)";
         }
         out.push_back(ligne);
         return {};

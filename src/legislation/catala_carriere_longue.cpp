@@ -36,20 +36,18 @@ const RgCarriereLongue__AnneeCotisee* annee_cotisee(Year annee, CATALA_INT cotis
 /// Voies ouvertes à cette génération dans la rédaction en vigueur à `redaction`.
 const catala_array* voies(const BaremesRg& baremes, Date naissance, Date redaction) {
     auto* out = static_cast<catala_array*>(catala_malloc(sizeof(catala_array)));
-    auto** elements = static_cast<const void**>(catala_malloc(detail::kDebutsActivite.size() * sizeof(void*)));
+    const std::size_t maximum = redaction_carriere_longue(baremes.carriere_longue, redaction).size();
+    auto** elements = static_cast<const void**>(catala_malloc((maximum + 1) * sizeof(void*)));
     out->size = 0;
-    for (const DebutAvant d : detail::kDebutsActivite) {
-        const auto regle = regle_carriere_longue(baremes.carriere_longue, d, naissance, redaction);
-        if (!regle) {
-            continue;
-        }
+    pour_chaque_voie(baremes.carriere_longue, naissance, redaction, [&](DebutAvant d, const RegleCarriereLongue& regle) {
         auto* v = static_cast<RgCarriereLongue__VoieCarriereLongue*>(
             catala_malloc(sizeof(RgCarriereLongue__VoieCarriereLongue)));
         v->RgCarriereLongue__debut_avant = to_catala_int(static_cast<int>(d));
-        v->RgCarriereLongue__age = to_catala(regle->age);
-        v->RgCarriereLongue__trimestres_en_plus = to_catala(regle->trimestres_en_plus);
+        v->RgCarriereLongue__age = to_catala(regle.age);
+        v->RgCarriereLongue__trimestres_en_plus = to_catala(regle.trimestres_en_plus);
+        v->RgCarriereLongue__trimestres_valides_en_plus = to_catala(regle.trimestres_valides_en_plus);
         elements[out->size++] = v;
-    }
+    });
     out->elements = elements;
     return out;
 }
@@ -111,15 +109,15 @@ namespace detail {
 
 const RgCarriereLongue__DossierCarriereLongue* dossier_carriere_longue(const BaremesRg& baremes,
                                                                        const CarriereLongueIn& in, std::size_t i,
-                                                                       Date naissance, Date effet) {
+                                                                       Date naissance, Date effet, bool ouverte) {
     const std::optional<DebutAvant>& debut = in.debut_activite[i];
     const std::optional<Trimestres> duree = duree_requise_avant_2023(baremes.duree_avant_2023, naissance);
     const std::optional<TrimestresAnnee>& a = in.annee_2023_avant_reforme[i];
     void* place = catala_malloc(sizeof(RgCarriereLongue__DossierCarriereLongue));
     return new (place) RgCarriereLongue__DossierCarriereLongue{
         debut ? catala_some(to_catala_int(static_cast<int>(*debut))) : CATALA_NONE,
-        debut ? voies(baremes, naissance, effet) : aucune_voie(),
-        debut ? voies(baremes, naissance, kReforme2023 - std::chrono::days{1}) : aucune_voie(),
+        debut && ouverte ? voies(baremes, naissance, effet) : aucune_voie(),
+        debut && ouverte ? voies(baremes, naissance, kReforme2023 - std::chrono::days{1}) : aucune_voie(),
         duree ? catala_some(to_catala(*duree)) : CATALA_NONE,
         a ? catala_some(annee_cotisee(kAnneeReforme2023, to_catala(a->cotises), to_catala(a->assimiles)))
           : CATALA_NONE,

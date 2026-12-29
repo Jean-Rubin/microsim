@@ -47,7 +47,7 @@ const BaremesTransitions& transitions() {
     return t;
 }
 
-/// Barèmes publiés, sauf : coefficients de revalorisation tous égaux à 1, effets de 2010 à 2045 ;
+/// Barèmes publiés, sauf : coefficients de revalorisation tous égaux à 1, effets de 2001 à 2045 ;
 /// plafond et minimum garanti constants. Sans les carrières longues.
 const BaremesRg& baremes_sans_transitions() {
     static const BaremesRg b = [] {
@@ -55,7 +55,7 @@ const BaremesRg& baremes_sans_transitions() {
         REQUIRE(r.has_value());
         r->annuel.clear();
         r->coefficients.clear();
-        for (int y = 2010; y <= 2045; ++y) {
+        for (int y = 2001; y <= 2045; ++y) {
             r->annuel.push_back(ValeursAnnuellesRg{Year{y}, Cents{4'806'000}, Cents{1'202}});
             r->coefficients.push_back(
                 TableCoefficientsRg{date(y, 1, 1), date(y, 12, 31), Year{1940},
@@ -565,6 +565,33 @@ TEMPLATE_TEST_CASE("Carrière longue : erreurs et leviers", "[fast][legislation]
     }
 }
 
+TEMPLATE_TEST_CASE("Carrière longue : cas types d'avant novembre 2012", "[fast][legislation][carriere_longue][historique]",
+                   CatalaBackend, NativeBackend) {
+    // C12 de test_rg_carriere_longue.catala_fr, avec les barèmes publiés.
+    const TestType backend{baremes()};
+    const Date ne = date(1948, 3, 15);
+    const Pension a_56_ans = rg_un(backend, {ne, date(2004, 4, 1), annees(1962, 2003) + annees(2004, 2004, 1)});
+    CHECK(a_56_ans.ouvert());
+    CHECK(a_56_ans.ouverture == date(2004, 3, 15));
+    CHECK(a_56_ans.montant == Cents{125'000});
+    CHECK_FALSE(rg_un(backend, {ne, date(2004, 4, 1), annees(1963, 2003) + annees(2004, 2004, 1)}).ouvert());
+    const Pension a_58_ans =
+        rg_un(backend, {ne, date(2006, 4, 1), annees(1963, 2003) + annees(2004, 2005, 0, 4) + annees(2006, 2006, 1)});
+    CHECK(a_58_ans.ouvert());
+    CHECK(a_58_ans.ouverture == date(2006, 3, 15));
+
+    const auto ne_en_1949 = [&](int chomage, int vides) {
+        return rg_un(backend, {date(1949, 6, 10), date(2008, 7, 1),
+                               annees(1965, 1965, 1) + annees(1966, 2007 - chomage - vides) +
+                                   annees(2008 - chomage - vides, 2007 - vides, 0, 4) + annees(2008, 2008, 2)});
+    };
+    CHECK(ne_en_1949(2, 0).ouvert());
+    CHECK(ne_en_1949(2, 0).ouverture == date(2008, 6, 10));
+    CHECK(ne_en_1949(2, 0).montant == Cents{125'000});
+    CHECK_FALSE(ne_en_1949(3, 0).ouvert());  // 159 cotisés : le chômage ne compte pas
+    CHECK_FALSE(ne_en_1949(0, 1).ouvert());  // 167 validés
+}
+
 TEST_CASE("Barèmes projetés : les carrières longues gardent le droit en vigueur",
           "[fast][legislation][carriere_longue]") {
     const auto h = macro::charger_hypotheses(std::filesystem::path{MICROSIM_PARAMS_DIR} / "hypotheses_macro.csv");
@@ -576,8 +603,14 @@ TEST_CASE("Barèmes projetés : les carrières longues gardent le droit en vigue
     brancher_carrieres_longues(*publies, transitions());
     const auto projetes = baremes_depuis_hypotheses(*publies, indices, Year{1950}, Year{2070});
     REQUIRE(projetes.has_value());
-    CHECK(regle_carriere_longue(projetes->carriere_longue, DebutAvant::Ans20, date(1966, 1, 1), date(2060, 1, 1)) ==
-          RegleCarriereLongue{months{729}, Trimestres{0}});
+    std::vector<RegleCarriereLongue> avant_20_ans;
+    pour_chaque_voie(projetes->carriere_longue, date(1966, 1, 1), date(2060, 1, 1),
+                     [&](DebutAvant d, const RegleCarriereLongue& r) {
+                         if (d == DebutAvant::Ans20) {
+                             avant_20_ans.push_back(r);
+                         }
+                     });
+    CHECK(avant_20_ans == std::vector{RegleCarriereLongue{months{729}, Trimestres{0}}});
     CHECK(duree_requise_avant_2023(projetes->duree_avant_2023, date(1962, 1, 1)) == Trimestres{168});
 }
 
@@ -741,7 +774,7 @@ TEST_CASE("Carrière longue : natif = Catala sur 20 000 tirages", "[slow][legisl
         for (std::size_t i = 0; i < assures.size(); ++i) {
             assures[i].debut = debut[i];
             const auto rang = debut[i] ? static_cast<std::size_t>(*debut[i] == DebutAvant::Ans16   ? 0
-                                                                  : *debut[i] == DebutAvant::Ans18 ? 1
+                                                                  : *debut[i] <= DebutAvant::Ans18 ? 1
                                                                   : *debut[i] == DebutAvant::Ans20 ? 2
                                                                                                    : 3)
                                        : 4U;
@@ -821,7 +854,7 @@ TEST_CASE("Carrière longue : natif = Catala sur 20 000 tirages", "[slow][legisl
         debuts_tires << ' ' << n;
     }
     INFO(resume("régime général", au_rg) << resume("fonction publique", au_fp)
-                                         << "débuts (16, 18, 20, 21, aucun) :" << debuts_tires.str());
+                                         << "débuts (16, 17 ou 18, 20, 21, aucun) :" << debuts_tires.str());
     // Planchers : chaque branche est atteinte. Les effectifs obtenus sont dans docs/plan-J4-bis.md.
     CHECK(std::ranges::all_of(par_debut, [&](std::size_t n) { return n > tirages / 20; }));
     for (const Couverture& c : {au_rg, au_fp}) {
@@ -834,4 +867,92 @@ TEST_CASE("Carrière longue : natif = Catala sur 20 000 tirages", "[slow][legisl
         CHECK(c.reputes > tirages / 100);
         CHECK(c.enfants > tirages / 1'000);
     }
+}
+
+namespace {
+
+/// Même carrière, quatorze ans plus tôt : générations 1944 à 1959, effets de 2001 à 2023.
+Assure quatorze_ans_plus_tot(Assure a) {
+    const auto decale = [](Date d) {
+        const std::chrono::year_month_day ymd{d};
+        return Date{std::chrono::sys_days{(ymd.year() - std::chrono::years{14}) / ymd.month() /
+                                          std::min(ymd.day(), std::chrono::day{28})}};
+    };
+    a.naissance = decale(a.naissance);
+    a.effet = decale(a.effet);
+    a.annee_2023 = std::nullopt;
+    if (a.deces) {
+        a.deces = decale(*a.deces);
+    }
+    for (Annee& l : a.carriere) {
+        l.annee -= 14;
+    }
+    return a;
+}
+
+}  // namespace
+
+TEST_CASE("Carrière longue avant 2013 : natif = Catala sur 20 000 tirages",
+          "[slow][legislation][carriere_longue][historique]") {
+    const auto tirages = static_cast<std::uint32_t>(testing::slow_test_size(20'000));
+    constexpr std::uint32_t kLot = 50;
+    std::size_t avant_2011 = 0;    // droits ouverts avant l'âge légal, par rédaction
+    std::size_t avant_2012 = 0;
+    std::size_t depuis_2012 = 0;
+    std::size_t avant_58_ans = 0;
+    std::string diff;
+    for (std::uint32_t l = 0; l < tirages / kLot && diff.empty(); ++l) {
+        const ReformeRg reforme = reforme_aleatoire(l);
+        const CatalaBackend catala{baremes(), reforme};
+        const NativeBackend natif{baremes(), reforme};
+        std::vector<Assure> assures;
+        for (std::uint32_t i = 0; i < kLot; ++i) {
+            assures.push_back(quatorze_ans_plus_tot(assure_aleatoire(5'000'000 + l * kLot + i)));
+        }
+        const auto debut = debuts(catala, assures);
+        if (debut != debuts(natif, assures)) {
+            diff = "débuts d'activité différents, lot " + std::to_string(l);
+        }
+        std::vector<Assure> sans_debut = assures;
+        for (std::size_t i = 0; i < assures.size(); ++i) {
+            assures[i].debut = debut[i];
+        }
+        const auto verifie = [&](const auto& liquide, const char* regime) {
+            const Resultat c = liquide(catala, assures);
+            const Resultat n = liquide(natif, assures);
+            if (c.echecs != n.echecs) {
+                diff += std::string{regime} + " : échecs différents, lot " + std::to_string(l) + '\n';
+            }
+            for (std::size_t i = 0; i < assures.size() && diff.empty(); ++i) {
+                const bool echec = std::ranges::contains(c.echecs, PersonId{static_cast<std::uint32_t>(i)},
+                                                         &LegislationFailure::person);
+                if (!echec && c.pension[i] != n.pension[i]) {
+                    std::ostringstream os;
+                    os << regime << ", né " << assures[i].naissance << ", effet " << assures[i].effet << " : Catala "
+                       << ligne(c.pension[i]) << " ; natif " << ligne(n.pension[i]) << '\n';
+                    diff += os.str();
+                }
+            }
+            return n;
+        };
+        const Resultat r = verifie([](const auto& b, const auto& a) { return rg(b, a); }, "régime général");
+        verifie([](const auto& b, const auto& a) { return fp(b, a); }, "fonction publique");
+        const Resultat legal = rg(natif, sans_debut);
+        for (std::size_t i = 0; i < assures.size(); ++i) {
+            if (assures[i].deces || !r.pension[i].ouvert() || legal.pension[i].ouvert()) {
+                continue;
+            }
+            const Date effet = assures[i].effet;
+            ++(effet < date(2011, 7, 1) ? avant_2011 : effet < date(2012, 11, 1) ? avant_2012 : depuis_2012);
+            avant_58_ans += r.pension[i].ouverture < assures[i].naissance + days{58 * 365} ? 1U : 0U;
+        }
+    }
+    CHECK(diff == "");
+    INFO("droits ouverts avant l'âge légal : " << avant_2011 << " avant juillet 2011, " << avant_2012
+                                              << " avant novembre 2012, " << depuis_2012 << " ensuite ; "
+                                              << avant_58_ans << " avant 58 ans");
+    CHECK(avant_2011 > tirages / 100);
+    CHECK(avant_2012 > tirages / 1'000);
+    CHECK(depuis_2012 > tirages / 20);
+    CHECK(avant_58_ans > tirages / 1'000);
 }

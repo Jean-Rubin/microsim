@@ -123,10 +123,12 @@ struct Names<VersantFp> {
 };
 template <>
 struct Names<DebutAvant> {
-    static constexpr std::array values{DebutAvant::Ans16, DebutAvant::Ans18, DebutAvant::Ans20, DebutAvant::Ans21};
+    static constexpr std::array values{DebutAvant::Ans16, DebutAvant::Ans17, DebutAvant::Ans18, DebutAvant::Ans20,
+                                       DebutAvant::Ans21};
     static constexpr std::string_view name(DebutAvant v) {
         switch (v) {
             case DebutAvant::Ans16: return "avant_16_ans";
+            case DebutAvant::Ans17: return "avant_17_ans";
             case DebutAvant::Ans18: return "avant_18_ans";
             case DebutAvant::Ans20: return "avant_20_ans";
             case DebutAvant::Ans21: return "avant_21_ans";

@@ -19,7 +19,7 @@
 
 namespace microsim::legislation::detail {
 
-inline constexpr std::array kDebutsActivite{DebutAvant::Ans16, DebutAvant::Ans18, DebutAvant::Ans20,
+inline constexpr std::array kDebutsActivite{DebutAvant::Ans16, DebutAvant::Ans17, DebutAvant::Ans18, DebutAvant::Ans20,
                                             DebutAvant::Ans21};
 
 /// Première date d'effet de la réforme de 2023 : durée requise, âges abaissés, clause de
@@ -45,8 +45,11 @@ inline constexpr Year kAnneeReforme2023{2023};
     return effet < kReforme2023 ? duree_requise_avant_2023(baremes.duree_avant_2023, naissance) : std::nullopt;
 }
 
+/// Première génération dont la fonction publique lit les carrières longues (EAD-071).
+inline constexpr Date kPremiereGenerationFp = jour(1958, 1, 1);
+
 /// Double natif de `DureeCotisee` : cotisés dans la limite de quatre par an, quatre trimestres
-/// réputés cotisés au plus, deux trimestres pour enfants au plus pour un effet dès le 01/09/2026.
+/// réputés cotisés au plus (deux avant avril 2014, aucun avant novembre 2012), deux trimestres pour enfants au plus pour un effet dès le 01/09/2026.
 class DureeCotisee {
 public:
     explicit constexpr DureeCotisee(std::int64_t trimestres_max_par_annee) noexcept
@@ -55,12 +58,18 @@ public:
     constexpr void ajoute(std::int64_t cotises, std::int64_t assimiles) noexcept {
         cotises_ += std::min(max_, cotises);
         reputes_ += std::min(assimiles, std::max<std::int64_t>(0, max_ - cotises));
+        valides_ += std::min(max_, cotises + assimiles);
     }
 
     [[nodiscard]] constexpr std::int64_t duree(std::int64_t trimestres_enfants, Date effet) const noexcept {
         const std::int64_t enfants =
             effet >= jour(2026, 9, 1) ? std::min(kEnfantsMaximum, trimestres_enfants) : std::int64_t{0};
-        return cotises_ + std::min(kChomageMaximum, reputes_) + enfants;
+        const std::int64_t chomage = effet >= jour(2014, 4, 1) ? kChomageMaximum : effet >= jour(2012, 11, 1) ? 2 : 0;
+        return cotises_ + std::min(chomage, reputes_) + enfants;
+    }
+    /// Durée validée : cotisée ou assimilée, avec tous les trimestres pour enfants.
+    [[nodiscard]] constexpr std::int64_t validee(std::int64_t trimestres_enfants) const noexcept {
+        return valides_ + trimestres_enfants;
     }
 
 private:
@@ -70,6 +79,7 @@ private:
     std::int64_t max_;
     std::int64_t cotises_ = 0;
     std::int64_t reputes_ = 0;
+    std::int64_t valides_ = 0;
 };
 
 /// Double natif de `DepartAnticipe` : date à laquelle la personne i atteint son âge abaissé, si
@@ -97,19 +107,19 @@ private:
     std::optional<Date> ouverture;
     // Toutes les voies que le début d'activité ouvre, et pas seulement la plus précoce : avant
     // 2023, celle des 16 ans demande huit trimestres de plus.
-    const auto essaie = [&](Date redaction, std::int64_t duree, std::int64_t requise) {
-        for (const DebutAvant d : kDebutsActivite) {
-            if (d < *debut) {
-                continue;
-            }
-            const auto regle = regle_carriere_longue(baremes.carriere_longue, d, naissance, redaction);
-            if (regle && duree >= requise + regle->trimestres_en_plus.value()) {
-                const Date date = ajoute_mois(naissance, regle->age.count());
+    const auto essaie = [&](Date redaction, const DureeCotisee& compte, std::int64_t requise) {
+        const std::int64_t duree = compte.duree(trimestres_enfants, redaction);
+        const std::int64_t validee = compte.validee(trimestres_enfants);
+        pour_chaque_voie(baremes.carriere_longue, naissance, redaction, [&](DebutAvant d, const RegleCarriereLongue& regle) {
+            const std::int64_t valides = regle.trimestres_valides_en_plus.value();
+            if (d >= *debut && duree >= requise + regle.trimestres_en_plus.value() &&
+                (valides == 0 || validee >= requise + valides)) {
+                const Date date = ajoute_mois(naissance, regle.age.count());
                 ouverture = ouverture ? std::min(*ouverture, date) : date;
             }
-        }
+        });
     };
-    essaie(effet, a_l_effet.duree(trimestres_enfants, effet), duree_requise);
+    essaie(effet, a_l_effet, duree_requise);
     if (clause_de_sauvegarde(naissance, effet)) {  // l'ancienne règle, à la veille de la réforme
         const auto ancienne = duree_requise_avant_2023(baremes.duree_avant_2023, naissance);
         if (ancienne) {
@@ -117,7 +127,7 @@ private:
                 avant_reforme.ajoute(a->cotises.value(), a->assimiles.value());
             }
             const Date veille = kReforme2023 - std::chrono::days{1};
-            essaie(veille, avant_reforme.duree(trimestres_enfants, veille), ancienne->value());
+            essaie(veille, avant_reforme, ancienne->value());
         }
     }
     return ouverture;

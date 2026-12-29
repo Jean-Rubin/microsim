@@ -56,6 +56,7 @@ déclaration voie
       -- debut_avant: debut
       -- age: age_abaisse
       -- trimestres_en_plus: en_plus
+      -- trimestres_valides_en_plus: 0
     }
 
 # Rédactions de 2023 et de 2026 : seul l'âge « avant vingt ans » dépend de la génération.
@@ -920,4 +921,167 @@ champ d'application TestPolypensionne:
                    ++ (annees de 1994, 2025, 0, 0, 4) ++ (annees de 2026, 2026, 0, 0, 1)
   }
   assertion annee_double.pension.duree_cotisee = 173
+```
+
+## C12 : départs d'avant novembre 2012
+
+Durée requise de 160 trimestres pour un effet avant 2009 ; durée de proratisation de 160 pour la
+génération 1948. Règle de 2004 : durée validée d'au moins 168 dans tous les cas ; 56 ans avec 168
+trimestres cotisés, 58 ans avec 164, pour un début avant 16 ans ; 59 ans avec 160, pour un début avant
+17 ans.
+
+**56 et 58 ans.** Né le 15 mars 1948, au travail sans interruption depuis janvier 1962.
+
+- Fin 1964, année des 16 ans : 12 trimestres, début avant 16 ans.
+- Effet au 1er avril 2004 : 42 années (1962 à 2003) font 168, plus 1 en 2004 : **169** cotisés. Droit
+  ouvert depuis le **15 mars 2004**. Pension : 30 000 × 50 % × 160 / 160 / 12 = **1 250,00 €**.
+- Commencée en 1963, la carrière donne 165 trimestres : ni 168, ni l'âge de 58 ans ; refus. Au
+  1er avril 2006 : 43 années (1963 à 2005) et 1 trimestre, **173** ; mais la voie des 56 ans est alors
+  ouverte aussi, depuis le 15 mars 2004.
+- Commencée en 1963, avec deux années de chômage : 173 validés, **165** cotisés au 1er avril 2006. 164
+  suffisent à 58 ans, pas à 56 : droit ouvert depuis le **15 mars 2006**.
+
+**59 ans, durée validée et chômage.** Né le 10 juin 1949. Un trimestre en 1965, puis quatre par an de
+1966 à 2007, et deux en 2008. Effet au 1er juillet 2008.
+
+- Fin 1965 : 1 trimestre ; fin 1966, année des 17 ans : 5. Début avant 17 ans.
+- Deux années de chômage : 1 + 42 × 4 + 2 = 171 validés (≥ 168), **163** cotisés (≥ 160). Droit ouvert
+  depuis le **10 juin 2008**.
+- Une année de chômage de plus : **159** cotisés. Le chômage n'est pas réputé cotisé avant novembre
+  2012 : refus. Avec la limite de quatre trimestres de 2014, il l'aurait été : 163.
+- Une année vide, sans chômage : 167 cotisés suffisent, mais **167** validés ne suffisent pas : refus.
+
+**Chômage réputé cotisé.** Trois années d'un trimestre cotisé et trois de chômage : 3 trimestres
+jusqu'en octobre 2012, 3 + 2 = **5** depuis novembre 2012, 3 + 4 = **7** depuis avril 2014.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestAvantNovembre2012:
+  résultat a_56_ans contenu Cas
+  résultat a_56_ans_refus contenu Cas
+  résultat a_58_ans contenu Cas
+  résultat a_59_ans contenu Cas
+  résultat cotises_insuffisants contenu Cas
+  résultat valides_insuffisants contenu Cas
+  résultat chomage_2011 contenu Rg_carriere_longue.DureeCotisee
+  résultat chomage_2012 contenu Rg_carriere_longue.DureeCotisee
+  résultat chomage_2014 contenu Rg_carriere_longue.DureeCotisee
+
+déclaration voies_de_2004
+  contenu liste de Rg_carriere_longue.VoieCarriereLongue
+  égal à [
+    Rg_carriere_longue.VoieCarriereLongue {
+      -- debut_avant: 16 -- age: 58 an -- trimestres_en_plus: 4 -- trimestres_valides_en_plus: 8 };
+    Rg_carriere_longue.VoieCarriereLongue {
+      -- debut_avant: 16 -- age: 56 an -- trimestres_en_plus: 8 -- trimestres_valides_en_plus: 8 };
+    Rg_carriere_longue.VoieCarriereLongue {
+      -- debut_avant: 17 -- age: 59 an -- trimestres_en_plus: 0 -- trimestres_valides_en_plus: 8 }
+  ]
+
+# Né en 1949 : 1 trimestre en 1965, puis des années pleines ; chômage puis année vide avant 2008.
+déclaration ne_en_1949
+  contenu liste de Rg_liquidation.LigneCarriere
+  dépend de
+    chomage contenu entier,
+    vides contenu entier
+  égal à
+    (annees de 1965, 1965, 1, 0, 0)
+      ++ (annees de 1966, (2007 - chomage - vides), 4, 0, 0)
+      ++ (annees de (2008 - chomage - vides), (2007 - vides), 0, 4, 0)
+      ++ (annees de 2008, 2008, 2, 0, 0)
+
+déclaration chomage_de_trois_ans
+  contenu liste de Rg_carriere_longue.AnneeCotisee
+  égal à
+    transforme chaque a parmi [2005; 2006; 2007] en
+      Rg_carriere_longue.AnneeCotisee {
+        -- annee: a -- trimestres_cotises: 1 -- trimestres_assimiles: 3
+      }
+```
+
+```catala
+champ d'application TestAvantNovembre2012:
+  définition a_56_ans égal à résultat de Cas avec {
+    -- naissance: |1948-03-15|
+    -- effet: |2004-04-01|
+    -- voies: voies_de_2004
+    -- carriere: (annees de 1962, 2003, 4, 0, 0) ++ (annees de 2004, 2004, 1, 0, 0)
+  }
+  assertion a_56_ans.debut.debut_avant = Présent contenu 16
+  assertion a_56_ans.pension.duree_cotisee = 169
+  assertion a_56_ans.pension.droit_ouvert
+  assertion a_56_ans.pension.date_ouverture_droits = |2004-03-15|
+  assertion a_56_ans.pension.pension_mensuelle = 1 250,00 €
+
+  définition a_56_ans_refus égal à résultat de Cas avec {
+    -- naissance: |1948-03-15|
+    -- effet: |2004-04-01|
+    -- voies: voies_de_2004
+    -- carriere: (annees de 1963, 2003, 4, 0, 0) ++ (annees de 2004, 2004, 1, 0, 0)
+  }
+  assertion a_56_ans_refus.pension.duree_cotisee = 165
+  assertion non a_56_ans_refus.pension.droit_ouvert
+
+  définition a_58_ans égal à résultat de Cas avec {
+    -- naissance: |1948-03-15|
+    -- effet: |2006-04-01|
+    -- voies: voies_de_2004
+    -- carriere:
+      (annees de 1963, 2003, 4, 0, 0) ++ (annees de 2004, 2005, 0, 4, 0)
+        ++ (annees de 2006, 2006, 1, 0, 0)
+  }
+  assertion a_58_ans.pension.duree_cotisee = 165
+  assertion a_58_ans.pension.droit_ouvert
+  assertion a_58_ans.pension.date_ouverture_droits = |2006-03-15|
+
+  définition a_59_ans égal à résultat de Cas avec {
+    -- naissance: |1949-06-10|
+    -- effet: |2008-07-01|
+    -- voies: voies_de_2004
+    -- carriere: ne_en_1949 de 2, 0
+  }
+  assertion a_59_ans.debut.debut_avant = Présent contenu 17
+  assertion a_59_ans.pension.duree_cotisee = 163
+  assertion a_59_ans.pension.droit_ouvert
+  assertion a_59_ans.pension.date_ouverture_droits = |2008-06-10|
+  assertion a_59_ans.pension.pension_mensuelle = 1 250,00 €
+
+  définition cotises_insuffisants égal à résultat de Cas avec {
+    -- naissance: |1949-06-10|
+    -- effet: |2008-07-01|
+    -- voies: voies_de_2004
+    -- carriere: ne_en_1949 de 3, 0
+  }
+  assertion cotises_insuffisants.pension.duree_cotisee = 159
+  assertion non cotises_insuffisants.pension.droit_ouvert
+
+  définition valides_insuffisants égal à résultat de Cas avec {
+    -- naissance: |1949-06-10|
+    -- effet: |2008-07-01|
+    -- voies: voies_de_2004
+    -- carriere: ne_en_1949 de 0, 1
+  }
+  assertion valides_insuffisants.pension.duree_cotisee = 167
+  assertion non valides_insuffisants.pension.droit_ouvert
+
+  définition chomage_2011 égal à résultat de Rg_carriere_longue.DureeCotisee avec {
+    -- date_effet: |2012-10-01|
+    -- carriere: chomage_de_trois_ans
+    -- trimestres_enfants: 0
+  }
+  assertion chomage_2011.duree = 3
+
+  définition chomage_2012 égal à résultat de Rg_carriere_longue.DureeCotisee avec {
+    -- date_effet: |2012-11-01|
+    -- carriere: chomage_de_trois_ans
+    -- trimestres_enfants: 0
+  }
+  assertion chomage_2012.duree = 5
+
+  définition chomage_2014 égal à résultat de Rg_carriere_longue.DureeCotisee avec {
+    -- date_effet: |2014-04-01|
+    -- carriere: chomage_de_trois_ans
+    -- trimestres_enfants: 0
+  }
+  assertion chomage_2014.duree = 7
 ```

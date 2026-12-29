@@ -936,3 +936,51 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Biais attendu** : quatre mois de majoration en moins en 2023, soit 0,2 % de la masse annuelle du régime général. À 10⁵ personnes, la règle ajoute 0,7 % à cette masse au 1er janvier 2024 et 0,12 % au cumul de 2020 à 2070 ; elle réduit l'ASPA de 3,3 % à la même date, et la réversion du régime général de 0,10 % en cumul.
 - **Tests** : `test_rg_minimum.catala_fr` (cas 19, dont les trois exemples de la circulaire) ; `tests/legislation/test_minimum_rg.cpp` ; audit de l'année 2023 et audit complet, qui recalculent chaque majoration.
 - **Depuis** : J5, tâche 3.
+
+### EAD-071 — Carrières longues avant novembre 2012
+
+- **Référence** : CSS, art. D. 351-1-1 (LEGIARTI000006736521, LEGIARTI000023397567, LEGIARTI000026139949), D. 351-1-2 et D. 351-1-3 ; R. 351-27 ; loi n° 2003-775 du 21 août 2003, art. 5, V ; [sources-J5.md](sources-J5.md), § 3.
+- **Traitement** : règles appliquées au régime général, avec des simplifications et une lecture documentées.
+- **Description** :
+  - **durée requise avant 2009** : 160 trimestres pour tous, comme pour les autres pensions de ces années-là. L'article 5, V de la loi de 2003 retient la durée en vigueur aux 60 ans de l'assuré, soit 161 à 164 pour les nés de 1949 à 1952 partis avant 60 ans. L'article R. 351-27 ne le précise pas : lecture non confirmée ;
+  - **né au quatrième trimestre**, avant novembre 2012 : les quatre trimestres devaient être validés « au titre de l'année » des 16, 17 ou 18 ans. Le modèle les compte « à la fin » de cette année, comme ensuite ;
+  - **périodes réputées cotisées** : service national, maladie et maternité n'existent pas dans le modèle (EAD-008) ;
+  - **génération 1957**, rédaction de novembre 2012 : à 59 ans et 8 mois, le texte ne demande aucun trimestre en plus, contre quatre aux générations voisines. Il est appliqué tel quel ;
+  - **fonction publique** : les générations nées avant 1958 n'ont aucune carrière longue (tâche 4 de J5).
+- **Justification** : aucune circulaire de cette période n'a été lue sur le premier point ; la population ne connaît pas les autres faits.
+- **Biais attendu** : nul dans la population synthétique, où personne ne part avant 62 ans avant 2020 (EAD-057). Dans une population réelle, départs de 2004 à 2008 ouverts un à quatre trimestres trop tôt pour les nés de 1949 à 1952.
+- **Tests** : `test_rg_carriere_longue.catala_fr` (C12) ; `tests/legislation/test_carriere_longue.cpp` (cas types d'avant novembre 2012, 20 000 tirages) ; `test_baremes_transitions.cpp`.
+- **Depuis** : J5, tâche 3.
+
+### EAD-072 — Versement forfaitaire unique
+
+- **Référence** : CSS, art. L. 351-9 (LEGIARTI000006742677, abrogé au 1er janvier 2016 par la loi n° 2014-40, art. 44) et R. 351-26 (LEGIARTI000006749367, LEGIARTI000025749165) ; barème CNAV « Versement forfaitaire unique ».
+- **Traitement** : absent, documenté.
+- **Description** : jusqu'en 2015, une pension annuelle inférieure à un seuil (175 F au 1er juillet 1974, 134,69 € en 2004, 156,24 € en octobre 2015) était remplacée par un capital de quinze fois son montant. Le modèle sert la pension.
+- **Justification** : enjeu négligeable.
+- **Biais attendu** : à 10⁵ personnes, 48 des 8 578 pensions prises d'avril 1983 à 2015 et encore servies fin 2025 sont sous le seuil : 0,001 % de la masse du régime général.
+- **Tests** : aucun.
+- **Depuis** : J5, tâche 3.
+
+### EAD-073 — Majoration de durée après l'âge du taux plein
+
+- **Référence** : CSS, art. L. 351-6 (LEGIARTI000006742630, LEGIARTI000006742631) et R. 351-7 (LEGIARTI000006749350 et suivants, en vigueur).
+- **Traitement** : absent, documenté.
+- **Description** : l'assuré qui n'a pas la durée requise et part après l'âge du taux plein (65, puis 67 ans) voit sa durée au régime général majorée de 2,5 % par trimestre d'ajournement, dans la limite de la durée requise. Le modèle ne le fait pour aucune pension, passée ou à venir.
+- **Justification** : la règle vaut encore aujourd'hui. L'ajouter changerait des pensions prenant effet à compter du 1er septembre 2023, que la tâche 3 de J5 devait laisser inchangées.
+- **Biais attendu** : à 10⁵ personnes, fin 2025, 1 202 des 18 097 pensions servies du régime général sont concernées ; la majoration ajouterait 0,5 % à leur masse totale. L'enjeu tient aux départs tardifs du générateur (huit trimestres d'ajournement en moyenne), que la tâche 6 de J5 recale. Aucune pension prise de septembre 2023 à 2025 n'est concernée.
+- **Tests** : aucun (mesure ci-dessus).
+- **Depuis** : J5, tâche 3 ; écart antérieur, non inscrit jusque-là.
+
+### EAD-074 — Régime général avant 2004 : années du salaire moyen, anciens combattants
+
+- **Référence** : CSS, art. R. 351-29 (LEGIARTI000006750038 à LEGIARTI000006750042) et R. 351-6 ; [sources-J5.md](sources-J5.md), § 3.
+- **Traitement** : simplifications documentées.
+- **Description** :
+  - **années retenues** : pour tous les effets, le salaire annuel moyen ne retient que les années qui valident au moins un trimestre cotisé, depuis 1948. La condition du trimestre date du 15 février 2004 ; auparavant, une année plus courte comptait aussi, et les années d'avant 1948 complétaient une carrière trop brève ;
+  - **anciens combattants** et prisonniers de guerre, taux plein avant 65 ans : non repris, la population ne connaît pas ces périodes ;
+  - **seconde pension** du cumul (depuis septembre 2023) d'un assuré né avant 1948 : proratisée sur la durée requise, 160 trimestres, et non sur celle de sa génération (150 à 158).
+- **Justification** : une année sans trimestre validé ne compte que si l'assuré a moins d'années que le nombre requis, de 10 à 24.
+- **Biais attendu** : salaire moyen un peu surestimé pour des carrières de moins de 24 années prises avant 2004, dont la pension est déjà faible ; non mesuré. Seconde pension : assurés de plus de 75 ans en emploi, négligeable.
+- **Tests** : aucun.
+- **Depuis** : J5, tâche 3.

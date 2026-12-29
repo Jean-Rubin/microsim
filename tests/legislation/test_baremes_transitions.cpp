@@ -33,7 +33,8 @@ constexpr months ans(int a, int m = 0) {
     return months{12 * a + m};
 }
 
-constexpr std::array kDebuts{DebutAvant::Ans16, DebutAvant::Ans18, DebutAvant::Ans20, DebutAvant::Ans21};
+constexpr std::array kDebuts{DebutAvant::Ans16, DebutAvant::Ans17, DebutAvant::Ans18, DebutAvant::Ans20,
+                             DebutAvant::Ans21};
 constexpr Date kLoi2023 = date(2023, 9, 1);
 constexpr Date kSuspension = date(2026, 9, 1);
 
@@ -50,8 +51,22 @@ const BaremesTransitions& baremes() {
     return b;
 }
 
+/// Voies propres à un début d'activité, dans l'ordre du fichier.
+std::vector<RegleCarriereLongue> voies(DebutAvant debut, Date naissance, Date effet) {
+    std::vector<RegleCarriereLongue> out;
+    pour_chaque_voie(baremes().carriere_longue, naissance, effet, [&](DebutAvant d, const RegleCarriereLongue& r) {
+        if (d == debut) {
+            out.push_back(r);
+        }
+    });
+    return out;
+}
+
+/// La seule voie de ce début ; depuis la génération 1958, il n'y en a jamais deux.
 std::optional<RegleCarriereLongue> regle(DebutAvant debut, Date naissance, Date effet) {
-    return regle_carriere_longue(baremes().carriere_longue, debut, naissance, effet);
+    const auto v = voies(debut, naissance, effet);
+    REQUIRE(v.size() <= 1);
+    return v.empty() ? std::nullopt : std::optional{v.front()};
 }
 
 /// Âge abaissé sans trimestre en plus.
@@ -138,9 +153,60 @@ TEST_CASE("Barèmes des transitions : âges de carrière longue", "[fast][legisl
         // Ni voie « 18 ans », ni voie « 21 ans ».
         CHECK_FALSE(regle(Ans18, date(1962, 1, 1), date(2023, 8, 31)).has_value());
         CHECK_FALSE(regle(Ans21, date(1962, 1, 1), date(2023, 8, 31)).has_value());
-        // Rien avant la première rédaction, ni pour une génération absente.
+        // La voie « 20 ans » commence en novembre 2012, pour toutes les générations.
         CHECK_FALSE(regle(Ans20, date(1958, 1, 1), date(2012, 10, 31)).has_value());
-        CHECK_FALSE(regle(Ans20, date(1957, 12, 31), effet).has_value());
+        CHECK(regle(Ans20, date(1948, 1, 1), date(2012, 11, 1)) == a(ans(60)));
+    }
+    SECTION("de 2004 à octobre 2012 : huit trimestres validés de plus") {
+        using Voies = std::vector<RegleCarriereLongue>;
+        const auto v = [](months age, int cotises) {
+            return RegleCarriereLongue{age, Trimestres{cotises}, Trimestres{8}};
+        };
+        const Date ne = date(1950, 5, 1);
+        CHECK(voies(Ans16, ne, date(2003, 12, 31)).empty());
+        for (const Date effet : {date(2004, 1, 1), date(2011, 6, 30), date(2011, 7, 1), date(2012, 10, 31)}) {
+            CHECK(voies(Ans16, ne, effet) == Voies{v(ans(58), 4), v(ans(56), 8)});
+            CHECK(voies(Ans17, ne, effet) == Voies{v(ans(59), 0)});
+            CHECK(voies(Ans18, ne, effet).empty());
+            CHECK(voies(Ans20, ne, effet).empty());
+        }
+        // Rédaction de juillet 2011, D. 351-1-1, II à XI : 16 ans + 4, 16 ans + 8, 17 ans, 18 ans.
+        struct Generation {
+            Date ne;
+            Voies seize, dix_sept;
+        };
+        const Date effet = date(2011, 7, 1);
+        for (const Generation& g :
+             {Generation{date(1951, 7, 1), {v(ans(58), 4), v(ans(56), 8)}, {v(ans(59), 0)}},
+              Generation{date(1952, 1, 1), {v(ans(58), 4), v(ans(56), 8)}, {v(ans(59, 4), 0)}},
+              Generation{date(1953, 12, 31), {v(ans(58, 4), 4), v(ans(56), 8)}, {v(ans(59, 8), 0)}},
+              Generation{date(1954, 1, 1), {v(ans(58, 8), 4), v(ans(56), 8)}, {}},
+              Generation{date(1955, 6, 1), {v(ans(59), 4), v(ans(56, 4), 8)}, {}},
+              Generation{date(1956, 6, 1), {v(ans(59, 4), 4), v(ans(56, 8), 8)}, {}},
+              Generation{date(1957, 6, 1), {v(ans(59, 8), 4), v(ans(57), 8)}, {}},
+              Generation{date(1958, 6, 1), {v(ans(57, 4), 8)}, {}},
+              Generation{date(1959, 6, 1), {v(ans(57, 8), 8)}, {}},
+              Generation{date(1960, 6, 1), {v(ans(58), 8)}, {}}}) {
+            CAPTURE(g.ne.time_since_epoch().count());
+            CHECK(voies(Ans16, g.ne, effet) == g.seize);
+            CHECK(voies(Ans17, g.ne, effet) == g.dix_sept);
+            CHECK(voies(Ans18, g.ne, effet) == Voies{v(ans(60), 0)});
+        }
+        CHECK(voies(Ans18, date(1951, 6, 30), effet).empty());
+    }
+    SECTION("novembre 2012 : générations nées avant 1958") {
+        using Voies = std::vector<RegleCarriereLongue>;
+        const auto v = [](months age, int cotises) { return RegleCarriereLongue{age, Trimestres{cotises}}; };
+        const Date effet = date(2012, 11, 1);
+        CHECK(voies(Ans16, date(1952, 6, 1), effet).empty());
+        CHECK(voies(Ans17, date(1952, 6, 1), effet) == Voies{v(ans(59, 4), 0)});
+        CHECK(voies(Ans16, date(1953, 6, 1), effet) == Voies{v(ans(58, 4), 4), v(ans(56), 8)});
+        CHECK(voies(Ans17, date(1953, 6, 1), effet) == Voies{v(ans(59, 8), 0)});
+        CHECK(voies(Ans16, date(1954, 6, 1), effet) == Voies{v(ans(58, 8), 4), v(ans(56), 8)});
+        CHECK(voies(Ans17, date(1954, 6, 1), effet).empty());
+        CHECK(voies(Ans16, date(1955, 6, 1), effet) == Voies{v(ans(59), 4), v(ans(56, 4), 8)});
+        CHECK(voies(Ans16, date(1956, 6, 1), effet) == Voies{v(ans(59, 4), 4), v(ans(56, 8), 8)});
+        CHECK(voies(Ans16, date(1957, 6, 1), effet) == Voies{v(ans(59, 8), 0), v(ans(57), 8)});
     }
     SECTION("début avant 20 ans, deux rédactions") {
         struct Cas {
@@ -177,7 +243,7 @@ TEST_CASE("Barèmes des transitions : âges de carrière longue", "[fast][legisl
             CHECK_FALSE(regle(Ans16, date(1961, 8, 31), effet).has_value());
         }
     }
-    CHECK_FALSE(regle_carriere_longue({}, Ans16, date(1965, 1, 1), kSuspension).has_value());
+    CHECK(redaction_carriere_longue({}, kSuspension).empty());
 }
 
 TEST_CASE("Barèmes des transitions : carrière longue et âge légal", "[fast][legislation]") {
@@ -335,13 +401,13 @@ TEST_CASE("Barèmes des transitions : erreurs de format, avec le fichier et la l
     const DossierModifie d;
     SECTION("carrières longues") {
         const char* f = "carriere_longue.csv";
-        CHECK(d.erreur(f, "2023-09-01;16;1961-09-01;696;0;\n").message == "source absente");
-        CHECK(d.erreur(f, "2023-09-01;17;1961-09-01;696;0;s\n").message == "valeur invalide");
-        CHECK(d.erreur(f, "2023-09-31;16;1961-09-01;696;0;s\n").message == "valeur invalide");
-        CHECK(d.erreur(f, "2023-09-01;16;1961-09-01;696;-1;s\n").message == "valeur invalide");
-        CHECK(d.erreur(f, "2023-09-01;16;1961-09-01;0;0;s\n").message == "valeur invalide");
-        CHECK(d.erreur(f, "2023-09-01;18;1961-09-01;720;0;s\n2023-09-01;16;1961-09-01;696;0;s\n").ligne == 2);
-        CHECK(d.erreur(f, "2023-09-01;18;1961-09-01;720;0;s\n2023-09-01;18;1961-09-01;720;0;s\n").ligne == 2);
+        CHECK(d.erreur(f, "2023-09-01;16;1961-09-01;696;0;0;\n").message == "source absente");
+        CHECK(d.erreur(f, "2023-09-01;19;1961-09-01;696;0;0;s\n").message == "valeur invalide");
+        CHECK(d.erreur(f, "2023-09-31;16;1961-09-01;696;0;0;s\n").message == "valeur invalide");
+        CHECK(d.erreur(f, "2023-09-01;16;1961-09-01;696;-1;0;s\n").message == "valeur invalide");
+        CHECK(d.erreur(f, "2023-09-01;16;1961-09-01;0;0;0;s\n").message == "valeur invalide");
+        CHECK(d.erreur(f, "2023-09-01;18;1961-09-01;720;0;0;s\n2023-09-01;16;1961-09-01;696;0;0;s\n").ligne == 2);
+        CHECK(d.erreur(f, "2023-09-01;18;1961-09-01;720;0;0;s\n2023-09-01;18;1961-09-01;720;0;0;s\n").ligne == 2);
         CHECK(d.erreur(f, "# vide\n").message == "aucune ligne");
     }
     SECTION("durées d'avant 2023") {
