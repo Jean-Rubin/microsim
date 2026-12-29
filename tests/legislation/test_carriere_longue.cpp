@@ -641,7 +641,11 @@ Assure assure_aleatoire(std::uint32_t i) {
     // Un quart est né du 1er septembre 1961 au 31 décembre 1963 (sauvegarde).
     const bool sauvegarde = d.une_fois_sur(4);
     a.naissance = sauvegarde ? date(1961, 9, 1) + days{d.entre(0, 851)} : date(1958, 1, 1) + days{d.entre(0, 15 * 365)};
-    a.effet = date(annee_de(a.naissance) + d.entre(57, 64), static_cast<unsigned>(d.entre(1, 12)), 1);
+    // Un tirage par instruction : l'ordre d'évaluation des arguments n'est pas fixé par la norme,
+    // et gcc et clang tireraient des carrières différentes.
+    const int mois_effet = d.entre(1, 12);
+    const int age_effet = d.entre(57, 64);
+    a.effet = date(annee_de(a.naissance) + age_effet, static_cast<unsigned>(mois_effet), 1);
     if (sauvegarde && !d.une_fois_sur(3)) {
         const int mois = d.entre(0, d.une_fois_sur(2) ? 5 : 16);  // d'août 2023 à janvier ou décembre 2024
         a.effet = date(2023 + (7 + mois) / 12, static_cast<unsigned>((7 + mois) % 12 + 1), 1);
@@ -697,8 +701,10 @@ Assure assure_aleatoire(std::uint32_t i) {
         }
     }
     if (d.une_fois_sur(2)) {
-        a.enfants_rg = d.entre(0, 1) * d.entre(1, 16);
-        a.enfants_publics = d.entre(0, 1) * d.entre(1, 8);
+        const int au_rg = d.entre(0, 1);
+        a.enfants_rg = au_rg * d.entre(1, 16);
+        const int au_public = d.entre(0, 1);
+        a.enfants_publics = au_public * d.entre(1, 8);
     }
     if (d.une_fois_sur(20)) {
         a.deces = a.effet - days{d.entre(1, 400)};
