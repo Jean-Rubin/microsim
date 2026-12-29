@@ -1220,11 +1220,11 @@ TEMPLATE_TEST_CASE("Revalorisation de janvier 2020 : selon la pension totale", "
         {Cents{201'201}, Cents{100'400}}, {Cents{201'400}, Cents{100'400}}, {Cents{201'401}, Cents{100'300}}};
     for (const auto& [total, attendu] : cas) {
         INFO("pension totale de " << total.value() << " centimes");
-        const auto servie = [&, total = total](Year annee, Date effet) {
+        const std::vector<Cents> totaux{total};
+        const auto servie = [&](Year annee, Date effet) {
             const std::vector<PersonId> person{PersonId{1}};
             const std::vector<Cents> avant{Cents{100'000}};
             const std::vector<Date> effets{effet};
-            const std::vector<Cents> totaux{total};
             std::vector<Cents> apres{Cents{-1}};
             REQUIRE(backend.service_rg(annee, ServiceRgIn{person, avant, effets, totaux}, ServiceRgOut{apres}).has_value());
             return apres.front();
