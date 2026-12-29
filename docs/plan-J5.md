@@ -255,9 +255,62 @@ La tâche 0 passe avant tout calage : elle change des pensions. Les tâches 1 et
       - tâche 4 : revalorisation de 2020 des pensions publiques selon le total (EAD-069) ; carrières longues publiques des nés avant 1958 ; `kPremiereGenerationFp` borne ce que lit la fonction publique dans `carriere_longue.csv` ;
       - tâche 6 : départs passés dès 60 ans, et avant pour carrière longue ; les règles sont prêtes, le générateur ne s'en sert pas ; remesurer EAD-071, 072 et 073 ;
       - tâche 14 : la pension moyenne de 2020 se rapproche de l'ordre de grandeur d'avant les barèmes historiques (970 €), sans l'atteindre.
-- [ ] **4. Fonction publique historique**
+- [x] **4. Fonction publique historique**
   - Avant 2004 : 37,5 années, 2 % par année, pas de décote. Montée en charge des réformes de 2003, 2010 et 2014 ; ancien minimum garanti ; 15 ans de services actifs avant le passage à 17 ; carrières longues d'avant 2020 ; valeurs réelles du point RAFP depuis 2005.
   - *Fin* : un cas type par période, sédentaire et actif ; EAD-011 levé ; `native_liquidation_fp.cpp` et `native_rafp.cpp` à jour, différentiel exact.
+  - **Compte rendu** (29 décembre 2026) : une pension de la fonction publique est calculée avec les règles de sa date d'effet, en Catala et en natif.
+    - **Règles** (textes et dates : [sources-J5.md](sources-J5.md), § 4) :
+
+      | Règle | Périodes codées |
+      | :- | :- |
+      | Âges | 60 ans, ou 55 ans pour les actifs, puis relèvement par génération depuis juillet 2011 |
+      | Durée requise | 150 trimestres avant 2004, deux de plus par an jusqu'à 160 en 2008, puis par génération |
+      | Décote | aucune avant 2006 ; de 0,125 % (2006) à 1,25 % (2015) par trimestre, âge d'annulation relevé chaque année jusqu'en 2020 |
+      | Décompte des services | par semestres avant 2004, par trimestres ensuite |
+      | Surcote | aucune avant 2004 ; 0,75 % jusqu'à mars 2009 ; 1,25 % ensuite, autres régimes compris ; vingt trimestres au plus jusqu'au 10 novembre 2010 |
+      | Services exigés | quinze ans avant 2011, deux ans depuis (D4) ; services actifs : quinze ans, portés à dix-sept de 2011 à 2015 |
+      | Minimum garanti | indice 216 avant 2004, montée en charge de 2004 à 2013, condition de durée ou d'âge depuis 2011 |
+      | Carrières longues | 59 ans depuis 2005, 58 ans depuis juillet 2006, 56 ans depuis 2008 ; règles du régime général depuis juillet 2011 |
+      | Pensions déjà servies | point d'indice jusqu'en 2003, 1,5 % en 2004, puis dates et taux du régime général ; 2020 selon la pension totale |
+      | RAFP | valeurs publiées de chaque année depuis 2005 (déjà en place, désormais testées) |
+
+    - **Effet à 10⁵ personnes**, masses de 2020 à 2070, un commit par cause :
+
+      | Cause | SRE, 2020 | SRE, cumul | CNRACL, cumul | Tous régimes, cumul |
+      | :- | -: | -: | -: | -: |
+      | Âges, durée, décote | +14,2 % | +1,78 % | +1,85 % | +0,56 % |
+      | Surcote | −4,1 % | −0,42 % | −0,47 % | −0,14 % |
+      | Services exigés | −10,3 % | −0,94 % | −1,06 % | −0,20 % |
+      | Minimum garanti | +3,4 % | +0,35 % | +0,34 % | +0,10 % |
+      | Revalorisation par le point | −1,5 % | −0,18 % | −0,19 % | −0,06 % |
+      | Revalorisation de 2020 | −0,2 % | −0,04 % | −0,04 % | −0,01 % |
+      | Carrières longues | nul | nul | nul | nul |
+
+      Ensemble, par régime :
+
+      | Régime | 2020 | 2026 | 2040 | Cumul 2020-2070 |
+      | :- | -: | -: | -: | -: |
+      | SRE | −0,2 % | +2,3 % | +0,9 % | +0,52 % |
+      | CNRACL | −0,9 % | +2,1 % | +0,8 % | +0,40 % |
+      | Régime général | +2,9 % | +1,2 % | −0,0 % | +0,25 % |
+      | Agirc-Arrco | −0,1 % | −0,2 % | −0,1 % | −0,05 % |
+      | RAFP | +1,1 % | −0,2 % | −0,2 % | −0,05 % |
+      | Réversion du régime général | +4,0 % | +3,4 % | −1,0 % | +0,19 % |
+      | Réversion Agirc-Arrco | −1,0 % | −1,0 % | −0,2 % | −0,21 % |
+      | ASPA | −16,0 % | −6,5 % | −0,5 % | −2,55 % |
+      | Total | +1,1 % | +1,1 % | +0,2 % | +0,24 % |
+
+      En 2020, le SRE sert 5 167 pensions au lieu de 6 708, la CNRACL 7 591 au lieu de 10 018 : les agents de moins de quinze ans de services partis avant 2011 sont rétablis au régime général. La pension moyenne du SRE passe de 751 à 973 €, celle de la CNRACL de 755 à 987 €.
+    - **Pensions futures** : inchangées, sauf si l'agent a quitté la fonction publique avant 2019 et part plus tard. Son traitement suit alors la revalorisation des pensions (L. 25 CPCMR : 1,003 en 2019) et non celle des salaires (1,015). Preuve : l'empreinte de `test_fp_inchangee.cpp`, calculée avec l'ancienne formule sur les autres agents et retrouvée avec la nouvelle.
+    - **Preuves** : cas types à la main par période, sédentaires et actifs, en Clerk (`test_fp_historique.catala_fr`, six cas) et en C++ ; différentiel natif = Catala exact à 20 000 tirages ; 38 défauts volontaires, tous détectés, dont huit seulement après l'ajout d'un cas ; rejeu de 10⁵ personnes sur 4 graines sans refus ; audit annuel de 2020 à 2070 sans écart et sorties identiques entre Catala et natif, à 10⁴ personnes ; cinq contrefactuels rejoués avec audit annuel, aucun écart hors champ (3 383 à 11 931 personnes, 26 paires de colonnes).
+    - **Corrigé en route** : l'audit complet signalait à tort le total de 2019 des agents publics sans réversion ; le barème simplifié des tests de carrière longue n'avait pas de minimum garanti avant 2010, et ces tirages publics n'étaient pas comparés.
+    - **Temps** : `TauxPlein`, 17,73 s en médiane de cinq (17,57 à 17,82), garde-fou de 20 s. Exécution entière, rejeu compris, dans la même séance : 22,66 et 22,90 s avant la tâche, 22,73 et 22,52 s après.
+    - **Écarts** : EAD-011 levé ; EAD-001, 069 et 071 réduits, ainsi que 015, 050 et 051 pour le minimum garanti ; EAD-040, 041 et 042 complétés ; EAD-075 à EAD-078 ajoutés.
+    - **À trancher** : radiation des cadres avant 2011 (EAD-076). La loi de 2010 réserve les deux ans de services aux agents « radiés des cadres » depuis le 1er janvier 2011 ; le modèle lit la date d'effet de la pension. À la lettre, un agent parti avant 2011 avec moins de quinze ans de services est rétabli au régime général, même s'il prend sa retraite plus tard. Effet mesuré : SRE −4,9 % en 2020, −6,4 % en 2026, −3,0 % en cumul ; CNRACL −5,2, −6,8 et −3,0 % ; régime général +1,5 % en cumul ; toutes pensions −0,8 % en 2026. Réserve : la population ne distingue pas une radiation d'une disponibilité. Proposition : appliquer la lettre du texte.
+    - **Pour la suite** :
+      - tâche 5 : les réversions Agirc-Arrco et l'ASPA dépendent maintenant de l'historique public ; mesurer à partir de cette base ;
+      - tâche 6 : les règles des carrières longues publiques et du départ des actifs dès 55 ans sont prêtes, le générateur ne s'en sert pas (EAD-057) ;
+      - tâche 7 : la part des pensions portées au minimum garanti (EAD-050) date de J4, à remesurer avec les nouveaux salaires.
 - [ ] **5. Complémentaires historiques**
   - Points Arrco et Agirc distincts avant 2019, taux et salaires de référence, conversion, coefficient de solidarité des pensions liquidées de 2019 à 2023.
   - Le modèle ignore le statut de cadre : règle d'imputation à choisir et à inscrire.

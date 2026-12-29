@@ -188,7 +188,7 @@ Loi 2003-775, art. 66 (`000006758610`, lu) ; CNRACL : art. 65 (`000006400937`, l
 - Depuis 2009, un sédentaire a la durée de sa **génération** (§ 3), même si son âge d'ouverture a été relevé. Qui peut partir avant 60 ans prend la durée de ceux qui ont 60 ans l'année où il peut partir : 161 pour un actif ouvrant ses droits en 2009 (art. 5, VI, `000020627929`, `000023030932`, lu).
 - Pension : 75 % × trimestres liquidables / durée ; décote de 20 trimestres au plus, sur la durée **tous régimes** (L. 13 `000006362702`, L. 14 `000006362704`, lus).
 - **Surcote** : 0,75 % par trimestre cotisé après 60 ans depuis le 1/1/2004, **vingt trimestres au plus** (L. 14, III `000006362704`, lu) ; 1,25 % pour les trimestres effectués depuis 2009, pensions prenant effet depuis le 1/4/2009 (`000019959691`, lu) ; plafond supprimé dans la rédaction du 11/11/2010 (`000023033613`, lu).
-- Revalorisation sur les prix depuis 2004 (L. 16), aux mêmes dates et taux que le régime général : IPP `revalorisation_pension_servie.yaml`, à recouper à la tâche 4.
+- Revalorisation sur les prix depuis 2004 (L. 16), aux mêmes dates et taux que le régime général : dates et taux recoupés avec l'IPP (`revalorisation_pension_servie.yaml`) de 2005 à 2021 : 2008 y compte quatre mois sur douze, et juillet 2022 en est absent. Avant 2004, valeur du point d'indice (EAD-078).
 
 ### Âges depuis le 1er juillet 2011
 
