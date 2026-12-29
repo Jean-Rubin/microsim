@@ -68,6 +68,7 @@ struct Lot {
     std::vector<PersonId> person;
     std::vector<Date> naissance, effet, cessation;
     std::vector<std::optional<Date>> deces;
+    std::vector<std::optional<Date>> quinze_ans;
     std::vector<std::optional<DebutAvant>> debut_activite;
     std::vector<std::optional<TrimestresAnnee>> annee_2023;
     std::vector<Jours> jours, actifs;
@@ -88,7 +89,7 @@ struct Lot {
         return {person, naissance, effet, deces, cessation, jours, actifs, bonification, majoration, enfants_rg, eleves,
                 traitement, derniere, CarriereLongueIn{debut_activite, annee_2023},
                 CarriereRg{offsets, annee, salaire, cotises, assimiles, services},
-                TraitementsFp{offsets_services, annee_services, traitement_services, jours_services}};
+                TraitementsFp{offsets_services, annee_services, traitement_services, jours_services}, {}, quinze_ans};
     }
 };
 
@@ -196,11 +197,14 @@ Lot lot_quelconque(Tirage tirage = Tirage::Quelconque) {
     const bool passe = tirage == Tirage::Passe;
     const bool minimum = tirage == Tirage::ProcheDuMinimum || (passe && *rc::gen::inRange(0, 3) == 0);
     Lot lot;
-    const auto n = passe ? *rc::gen::inRange<std::size_t>(8, 25) : *rc::gen::inRange<std::size_t>(1, 9);
+    const auto n = passe ? *rc::gen::inRange<std::size_t>(16, 41) : *rc::gen::inRange<std::size_t>(1, 9);
     for (std::size_t i = 0; i < n; ++i) {
         const bool actif = *rc::gen::inRange(0, 2) == 0;
         const int age = actif ? *rc::gen::inRange(55, passe ? 60 : 66) : *rc::gen::inRange(60, 72);
-        const int effet_passe = passe ? *rc::gen::element(*rc::gen::inRange(1998, 2025), *rc::gen::inRange(2017, 2025), 2008, 2009, 2010, 2014) : 0;
+        // Un tirage par instruction : gcc et clang n'évaluent pas les arguments dans le même ordre.
+        const int tard = passe ? *rc::gen::inRange(2017, 2025) : 0;
+        const int effet_tire = passe ? *rc::gen::inRange(1998, 2025) : 0;
+        const int effet_passe = passe ? *rc::gen::element(effet_tire, tard, 2008, 2009, 2010, 2014) : 0;
         const Date naissance = passe ? date_quelconque(effet_passe - age, effet_passe - age)
                                      : date_quelconque(minimum ? 1955 : 1948, 1985);
         const bool courte = passe && !minimum && *rc::gen::inRange(0, 2) == 0;
@@ -239,6 +243,16 @@ Lot lot_quelconque(Tirage tirage = Tirage::Quelconque) {
         const auto jours = static_cast<std::int32_t>((fin - debut) * 365) + jours_annee;
         lot.jours.push_back(Jours{jours});
         lot.actifs.push_back(Jours{actif ? *rc::gen::element(jours, 6'208, 6'209, 6'210) : *rc::gen::element(0, 6'208)});
+        // Une durée de la transition, un jour de plus ou de moins, et un jour des quinze ans d'avant ou
+        // d'après chacune de ses dates.
+        if (passe && *rc::gen::inRange(0, 3) == 0) {
+            const int exigee = *rc::gen::element(5'478, 5'598, 5'751, 5'903, 6'056, 6'209);
+            lot.actifs.back() = Jours{exigee - *rc::gen::inRange(0, 2)};
+        }
+        const Date bascule = *rc::gen::element(date(2011, 7, 1), date(2012, 1, 1), date(2013, 1, 1), date(2014, 1, 1),
+                                               date(2015, 1, 1));
+        const int ecart = *rc::gen::inRange(-1, 1);
+        lot.quinze_ans.push_back(*rc::gen::inRange(0, 4) == 0 ? std::nullopt : std::optional{bascule + days{ecart}});
         const bool parent = *rc::gen::inRange(0, 2) == 0;
         lot.bonification.push_back(Trimestres{parent ? *rc::gen::inRange<std::int32_t>(0, 25) : 0});
         lot.majoration.push_back(Trimestres{parent ? *rc::gen::inRange<std::int32_t>(0, 9) : 0});
@@ -426,6 +440,7 @@ TEST_CASE("backend natif : pension publique = Catala, règles passées", "[fast]
     std::size_t semestres = 0;                    // avant 2004
     std::array<std::size_t, 4> decotes{};         // droit ouvert en 2006-2010, en 2011-2015, ensuite ; actifs
     std::array<std::size_t, 4> surcotes{};        // avant avril 2009, avant novembre 2010, ensuite, limitées à vingt
+    std::array<std::size_t, 5> actifs{};          // admis avec 15 ans, puis chaque durée de la transition
     const bool ok = rc::check("NativeBackend::liquidation_fp = CatalaBackend::liquidation_fp, règles passées", [&] {
         const Lot lot = lot_quelconque(Tirage::Passe);
         const Sorties c = liquide(CatalaBackend{baremes()}, lot);
@@ -440,6 +455,13 @@ TEST_CASE("backend natif : pension publique = Catala, règles passées", "[fast]
             }
             const Date effet = lot.effet[i];
             semestres += effet < date(2004, 1, 1) ? 1U : 0U;
+            constexpr std::array<int, 5> kExigees{5'478, 5'598, 5'751, 5'903, 6'056};
+            for (std::size_t k = 0; k < kExigees.size(); ++k) {
+                actifs[k] += !lot.deces[i] && lot.actifs[i] == Jours{kExigees[k]} &&
+                                     effet < lot.naissance[i] + days{60 * 365}
+                                 ? 1U
+                                 : 0U;
+            }
             if (c.decote[i] > Trimestres{0}) {
                 const int ouverture = static_cast<int>(year_month_day{c.ouverture[i]}.year());
                 decotes[ouverture <= 2010 ? 0 : ouverture <= 2015 ? 1 : 2] += c.base[i] < c.sans_decote[i] ? 1U : 0U;
@@ -454,7 +476,11 @@ TEST_CASE("backend natif : pension publique = Catala, règles passées", "[fast]
     CHECK(ok);
     INFO(semestres << " avant 2004 ; décotes " << decotes[0] << ", " << decotes[1] << ", " << decotes[2] << ", dont "
                    << decotes[3] << " actifs ; surcotes " << surcotes[0] << ", " << surcotes[1] << ", " << surcotes[2]
-                   << ", dont " << surcotes[3] << " limitées");
+                   << ", dont " << surcotes[3] << " limitées ; durées des actifs " << actifs[0] << ", " << actifs[1]
+                   << ", " << actifs[2] << ", " << actifs[3] << ", " << actifs[4]);
+    for (const std::size_t compte : actifs) {
+        CHECK(compte > 0);
+    }
     CHECK(semestres > 10);
     for (const std::size_t compte : decotes) {
         CHECK(compte > 10);

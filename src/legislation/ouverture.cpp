@@ -21,11 +21,12 @@ void LotOuverture::ajouter(PersonId p, Date naissance, Date effet) {
     rang_longue_.push_back(kAucun);
 }
 
-void LotOuverture::ajouter_agent(PersonId p, Date naissance, Date effet, Jours actifs) {
+void LotOuverture::ajouter_agent(PersonId p, Date naissance, Date effet, Jours actifs,
+                                 std::optional<Date> quinze_ans_actifs) {
     ajouter(p, naissance, effet);
     if (actifs > Jours{0}) {
         rang_actif_.back() = static_cast<std::uint32_t>(anticipe_.size());
-        anticipe_.ajouter_sans_carriere(p, naissance, effet, actifs);
+        anticipe_.ajouter_sans_carriere(p, naissance, effet, actifs, quinze_ans_actifs);
     }
 }
 

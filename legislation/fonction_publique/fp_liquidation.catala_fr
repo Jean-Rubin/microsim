@@ -78,6 +78,8 @@ déclaration champ d'application LiquidationFp:
   # temps complet (R. 26) ; les services actifs, qui n'ouvrent qu'un droit, restent entiers.
   entrée jours_services contenu entier
   entrée jours_services_actifs contenu entier
+  # Jour où ces derniers ont atteint quinze ans, 5 478 jours. Absent : pas encore.
+  entrée date_quinze_ans_services_actifs contenu optionnel de date
   entrée carriere contenu liste de AnneeAssurance
 
   # Au titre des enfants : bonification et majoration du régime public
@@ -220,6 +222,16 @@ Dix-sept années de date à date contiennent quatre ou cinq 29 février, soit 6 
 6 210 jours. Le seuil est fixé à 6 209, comme les 730 jours des deux années de services
 (`Fp_coordination`, EAD-040) : il n'écarte jamais qui a dix-sept années pleines.
 
+**De quinze à dix-sept ans.** L'article L. 24 demandait « quinze ans de services » dans ces
+emplois (LEGIARTI000006362725 ; décret CNRACL, LEGIARTI000006368234). La loi n° 2010-1330,
+article 35 (LEGIARTI000025014546), porte cette durée à dix-sept ans depuis 2015, et le décret
+n° 2011-2103, article 6 (LEGIARTI000025100424), donne la transition selon l'« année au cours de
+laquelle est atteinte la durée de services de quinze ans » : avant le 1er juillet 2011, quinze
+ans ; au second semestre de 2011, quinze ans et quatre mois ; en 2012, quinze ans et neuf mois ; en
+2013, seize ans et deux mois ; en 2014, seize ans et sept mois ; à compter de 2015, dix-sept ans.
+Chaque durée est convertie en jours au plus court : 5 478, 5 598, 5 751, 5 903, 6 056 et 6 209
+(EAD-041).
+
 Article L. 13, I (LEGIARTI000053280906, pensions prenant effet à compter du 1er septembre
 2026 ; décret CNRACL, article 16, LEGIARTI000054059126) : la durée requise « est celui
 [le nombre de trimestres] mentionné à l'article L. 161-17-3 du code de la sécurité
@@ -284,7 +296,18 @@ champ d'application LiquidationFp:
     -- Présent contenu d: vrai
     -- Absent: faux
 
-  définition jours_services_actifs_minimum égal à 6209
+  définition jours_services_actifs_minimum égal à
+    si date_effet < |2011-07-01| alors 5478
+    sinon
+      (selon date_quinze_ans_services_actifs sous forme
+       -- Absent: 6209
+       -- Présent contenu atteints:
+         si atteints < |2011-07-01| alors 5478
+         sinon si atteints < |2012-01-01| alors 5598
+         sinon si atteints < |2013-01-01| alors 5751
+         sinon si atteints < |2014-01-01| alors 5903
+         sinon si atteints < |2015-01-01| alors 6056
+         sinon 6209)
   définition est_actif égal à jours_services_actifs >= jours_services_actifs_minimum
   définition parametres égal à
     si est_actif alors parametres_actif sinon parametres_sedentaire

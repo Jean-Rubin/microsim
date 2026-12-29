@@ -115,6 +115,7 @@ enum class DroitPensionFp : std::uint8_t { NonOuvert, Ouvert };
 struct DroitPensionFpIn {
     std::span<const PersonId> person;
     std::span<const Jours> jours_services;  ///< toute la carrière, jours calendaires
+    std::span<const Date> date_effet;       ///< de la pension publique, réelle ou supposée
 };
 
 struct DroitPensionFpOut {
@@ -428,6 +429,9 @@ struct LiquidationFpIn {
     /// Lus par la seule réforme du traitement de référence (ReformeFp).
     TraitementsFp traitements;
     QuotitesProgressives provisoire{};
+    /// Facultative. Jour où les services actifs ont atteint quinze ans (CumulActifs) : il fixe la
+    /// durée exigée, de quinze à dix-sept ans. Absent : jamais, ou inconnu.
+    std::span<const std::optional<Date>> quinze_ans_actifs{};
 };
 
 struct LiquidationFpOut {

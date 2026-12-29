@@ -244,6 +244,7 @@ champ d'application Agent:
     -- parametres_actif: bareme_actif
     -- jours_services: jours
     -- jours_services_actifs: jours_actifs
+    -- date_quinze_ans_services_actifs: Absent
     -- carriere: carriere
     -- trimestres_bonification: 0
     -- trimestres_majoration: 0

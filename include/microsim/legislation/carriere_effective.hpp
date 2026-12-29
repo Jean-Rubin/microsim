@@ -76,6 +76,25 @@ enum class SortDesServices : std::uint8_t {
 /// Même usage que les autres lots : clear, puis pour chaque personne ouvrir et ce qui la
 /// concerne, puis executer. `familles`, et ce que désignent `dr` et les lignes passées à
 /// ouvrir, doivent survivre au lot.
+/// Services actifs d'une personne, donnés année par année dans l'ordre. Le jour où ils atteignent
+/// quinze ans se compte comme si ceux de cette année-là commençaient au 1er janvier (EAD-041).
+class CumulActifs {
+public:
+    void ajouter(Year annee, Jours actifs) noexcept {
+        if (!quinze_ans_ && total_ + actifs >= kQuinzeAns) {
+            quinze_ans_ = first_day_of(annee) + std::chrono::days{(kQuinzeAns - total_).value() - 1};
+        }
+        total_ += actifs;
+    }
+    [[nodiscard]] Jours total() const noexcept { return total_; }
+    [[nodiscard]] std::optional<Date> quinze_ans() const noexcept { return quinze_ans_; }
+
+private:
+    static constexpr Jours kQuinzeAns{5'478};
+    Jours total_{0};
+    std::optional<Date> quinze_ans_;
+};
+
 class LotCarrieresRg {
 public:
     LotCarrieresRg(const FamillesRg& familles, const DroitsRgColumns& dr) noexcept : familles_{&familles}, dr_{dr} {}
@@ -98,6 +117,7 @@ public:
     struct FaitsPublics {
         Jours services;  ///< jours entiers : durées minimales
         Jours actifs;
+        std::optional<Date> quinze_ans_actifs;  ///< CumulActifs
         Jours liquidables;  ///< ramenés au temps complet (R. 26 CPCMR)
         Cents traitement_derniere_annee;  ///< ramené au temps complet (L. 15 CPCMR)
         Jours jours_derniere_annee;

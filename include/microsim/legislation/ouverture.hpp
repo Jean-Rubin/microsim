@@ -31,7 +31,8 @@ public:
     void ajouter(PersonId p, Date naissance, Date effet);
     /// Âge légal, ou âge anticipé si `actifs`, jours de services en catégorie active, y donne
     /// droit (L. 24, I, 1° CPCMR).
-    void ajouter_agent(PersonId p, Date naissance, Date effet, Jours actifs);
+    void ajouter_agent(PersonId p, Date naissance, Date effet, Jours actifs,
+                       std::optional<Date> quinze_ans_actifs = std::nullopt);
     /// Pour la dernière personne ajoutée : son début d'activité peut abaisser son âge.
     void carriere_longue(Date naissance, Date effet, DebutAvant debut);
 

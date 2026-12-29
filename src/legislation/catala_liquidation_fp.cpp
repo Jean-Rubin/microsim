@@ -108,6 +108,9 @@ std::optional<LegislationError> liquidation_fp_row(const void* context, std::siz
     in.FpLiquidation__parametres_actif_in = parametres(baremes->actif);
     in.FpLiquidation__jours_services_in = to_catala(b.in->jours_services[i]);
     in.FpLiquidation__jours_services_actifs_in = to_catala(b.in->jours_services_actifs[i]);
+    const std::optional<Date> quinze_ans = detail::valeur_facultative(b.in->quinze_ans_actifs, i);
+    in.FpLiquidation__date_quinze_ans_services_actifs_in =
+        quinze_ans ? catala_some(to_catala(*quinze_ans)) : CATALA_NONE;
     in.FpLiquidation__carriere_in = carriere(b.in->carriere, i);
     in.FpLiquidation__trimestres_bonification_in = to_catala(b.in->trimestres_bonification[i]);
     in.FpLiquidation__trimestres_majoration_in = to_catala(b.in->trimestres_majoration[i]);

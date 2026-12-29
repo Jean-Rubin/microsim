@@ -72,10 +72,11 @@ bool emploi_public(EpisodeState s) noexcept {
 }
 
 BatchResult droit_selon_les_jours(const ContexteRg& ctx, std::span<const PersonId> person,
-                                  std::span<const Jours> jours, std::span<DroitPensionFp> droit) {
+                                  std::span<const Jours> jours, std::span<const Date> effet,
+                                  std::span<DroitPensionFp> droit) {
     return par_tranches(person.size(), kTrancheCatala, [&](std::size_t debut, std::size_t fin) {
         const auto t = [&](auto c) { return c.subspan(debut, fin - debut); };
-        return ctx.backend.droit_pension_fp({t(person), t(jours)}, {t(droit)});
+        return ctx.backend.droit_pension_fp({t(person), t(jours), t(effet)}, {t(droit)});
     });
 }
 
@@ -138,15 +139,17 @@ BatchResult droits_publics(const ContexteRg& ctx, const ServicesPublics& service
     std::vector<std::size_t> rang;
     std::vector<PersonId> agents;
     std::vector<Jours> jours;
+    std::vector<Date> effet;
     for (std::size_t i = 0; i < person.size(); ++i) {
         if (const Jours j = services.jours_avant(person[i], dates[i]); j > Jours{0}) {
             rang.push_back(i);
             agents.push_back(person[i]);
             jours.push_back(j);
+            effet.push_back(services.effet_public(person[i], dates[i]));
         }
     }
     std::vector<DroitPensionFp> d(agents.size(), DroitPensionFp::NonOuvert);
-    BatchResult r = droit_selon_les_jours(ctx, agents, jours, d);
+    BatchResult r = droit_selon_les_jours(ctx, agents, jours, effet, d);
     for (std::size_t k = 0; k < rang.size(); ++k) {
         droit[rang[k]] = d[k];
     }
@@ -250,26 +253,31 @@ BatchResult LotCarrieresRg::executer(const ContexteRg& ctx) {
     std::vector<std::size_t> agents;
     std::vector<PersonId> person;
     std::vector<Jours> jours;
+    std::vector<Date> effet;
     for (std::size_t i = 0; i < n; ++i) {
         if (premiere_fp_[i] == fin_fp(i) || echecs.de(person_[i])) {
             continue;
         }
         FaitsPublics& f = publics_[i];
         CentiJours ponderes{0};
+        CumulActifs actifs;
         for (std::size_t k = premiere_fp_[i]; k < fin_fp(i); ++k) {
             f.services += jours_[k];
-            f.actifs += actifs_[k];
+            actifs.ajouter(annee_fp_[k], actifs_[k]);
             ponderes += liquidables_[k];
         }
+        f.actifs = actifs.total();
+        f.quinze_ans_actifs = actifs.quinze_ans();
         f.liquidables = jours_liquidables(ponderes);
         f.traitement_derniere_annee = traitement_temps_plein_[fin_fp(i) - 1];
         f.jours_derniere_annee = jours_[fin_fp(i) - 1];
         agents.push_back(i);
         person.push_back(person_[i]);
         jours.push_back(f.services);
+        effet.push_back(effet_public_[i]);
     }
     std::vector<DroitPensionFp> droit(agents.size(), DroitPensionFp::NonOuvert);
-    echecs.noter(droit_selon_les_jours(ctx, person, jours, droit));
+    echecs.noter(droit_selon_les_jours(ctx, person, jours, effet, droit));
 
     // 2. Sans droit : ses années de services au régime général. Avec droit : le régime de
     //    chaque enfant.

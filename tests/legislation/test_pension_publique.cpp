@@ -230,6 +230,27 @@ TEST_CASE("pension publique : moins de deux ans de services, une seule pension d
     CHECK_FALSE(deux_ans(ymd(2010, 12, 31)));
 }
 
+TEST_CASE("pension publique : quinze ans de services exigés avant 2011", "[fast][legislation][fonction_publique]") {
+    // Né le 15/6/1945, 62 ans en 2007. Services depuis le 1/1/1993 : 5 478 jours au 31/12/2007.
+    const auto regimes = [](Date debut, Date depart) {
+        Population q{2020y};
+        const PersonId p = carriere(q, ymd(1945, 6, 15),
+                                    {{ymd(1965, 1, 1), debut, EpisodeState::EmploymentPrivate},
+                                     {debut, depart, EpisodeState::EmploymentFpSedentaire}});
+        const Population r = rejouer(std::move(q));
+        const PensionId rg = pension(r, p, Regime::Rg).value();
+        return std::pair{pension(r, p, Regime::Sre).has_value(), r.get<pensions::BaseAmount>()[rg]};
+    };
+    const auto [quinze_ans, rg_seul] = regimes(ymd(1993, 1, 1), ymd(2008, 1, 1));
+    const auto [un_jour_de_moins, retabli] = regimes(ymd(1993, 1, 2), ymd(2008, 1, 1));
+    const auto [en_2011, sans_retablissement] = regimes(ymd(1997, 1, 1), ymd(2011, 1, 1));
+    CHECK(quinze_ans);
+    CHECK_FALSE(un_jour_de_moins);
+    CHECK(retabli > rg_seul);  // ses quinze ans de services sont au régime général
+    CHECK(en_2011);
+    CHECK(sans_retablissement < retabli);
+}
+
 TEST_CASE("pension publique : un pur fonctionnaire n'attend rien du régime général",
           "[fast][legislation][fonction_publique][effet_rg]") {
     Population pop{2020y};

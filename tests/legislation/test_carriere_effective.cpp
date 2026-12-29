@@ -206,10 +206,21 @@ TEMPLATE_TEST_CASE("coordination FP : droit, rétablissement et enfants, cas typ
     SECTION("cas 1 : deux années de services, 730 jours") {
         const std::vector<Jours> jours{Jours{729}, Jours{730}, Jours{731}, Jours{547}, Jours{0}};
         const std::vector<PersonId> person{PersonId{1}, PersonId{2}, PersonId{3}, PersonId{4}, PersonId{5}};
+        const std::vector<Date> effet(5, date(2026, 9, 1));
         std::vector<DroitPensionFp> droit(5);
-        REQUIRE(backend.droit_pension_fp({person, jours}, {droit}).has_value());
+        REQUIRE(backend.droit_pension_fp({person, jours, effet}, {droit}).has_value());
         using enum DroitPensionFp;
         CHECK(droit == std::vector<DroitPensionFp>{NonOuvert, Ouvert, Ouvert, NonOuvert, NonOuvert});
+    }
+    SECTION("quinze années de services avant 2011, 5 478 jours") {
+        const std::vector<Jours> jours{Jours{730}, Jours{5'477}, Jours{5'478}, Jours{5'477}, Jours{729}};
+        const std::vector<Date> effet{date(2010, 12, 1), date(2010, 12, 1), date(2010, 12, 1), date(2011, 1, 1),
+                                      date(2011, 1, 1)};
+        const std::vector<PersonId> person{PersonId{1}, PersonId{2}, PersonId{3}, PersonId{4}, PersonId{5}};
+        std::vector<DroitPensionFp> droit(5);
+        REQUIRE(backend.droit_pension_fp({person, jours, effet}, {droit}).has_value());
+        using enum DroitPensionFp;
+        CHECK(droit == std::vector<DroitPensionFp>{NonOuvert, NonOuvert, Ouvert, Ouvert, NonOuvert});
     }
     SECTION("rétablissement : le plafond est celui de chaque année") {
         // Plafonds fictifs de 40 000 € en 2024 et 45 000 € en 2025 ; 30 000 € au compte plus
@@ -323,7 +334,7 @@ TEMPLATE_TEST_CASE("coordination FP : droit, rétablissement et enfants, cas typ
         std::vector<Cents> cents(1);
         std::vector<Trimestres> t(1);
         const std::vector<LegislationFailure> echec{{PersonId::invalid(), LegislationError::SizeMismatch}};
-        const BatchResult a = backend.droit_pension_fp({person, {}}, {droit});
+        const BatchResult a = backend.droit_pension_fp({person, std::vector<Jours>(1), {}}, {droit});
         const BatchResult b = backend.retablissement_rg({person, {}, {}, {}, {}, {}, {}}, {cents, t, t});
         const BatchResult c = backend.enfants_fp({person, {}, {}, {}, {}, {}}, {t, t, t});
         REQUIRE_FALSE((a.has_value() || b.has_value() || c.has_value()));
@@ -646,4 +657,26 @@ TEST_CASE("carrière effective : fusion des régimes, comparée à une définiti
     CHECK(retablis > 10);
     CHECK(pensionnes > 10);
     CHECK(communes > 10);
+}
+
+TEST_CASE("services actifs : le jour des quinze ans", "[fast][legislation][fonction_publique]") {
+    // 5 478 jours : quinze années entières depuis le 1/1/1995 en font 5 479, dont quatre bissextiles.
+    CumulActifs entiers;
+    for (int y = 1995; y <= 2012; ++y) {
+        CHECK(entiers.quinze_ans().has_value() == (y > 2009));
+        entiers.ajouter(Year{y}, Jours{Year{y}.is_leap() ? 366 : 365});
+    }
+    CHECK(entiers.quinze_ans() == date(2009, 12, 30));
+    CHECK(entiers.total() == Jours{6'575});
+    // Exactement 5 478 jours à la fin de 2010 : le 31 décembre. Il en manque 100 au 1er janvier 2011 :
+    // le centième jour, même si les services de l'année ont commencé plus tard.
+    CumulActifs juste;
+    juste.ajouter(Year{2009}, Jours{5'113});
+    juste.ajouter(Year{2010}, Jours{365});
+    CHECK(juste.quinze_ans() == date(2010, 12, 31));
+    CumulActifs partiel;
+    partiel.ajouter(Year{2010}, Jours{5'378});
+    CHECK_FALSE(partiel.quinze_ans().has_value());
+    partiel.ajouter(Year{2011}, Jours{150});
+    CHECK(partiel.quinze_ans() == date(2011, 4, 10));
 }

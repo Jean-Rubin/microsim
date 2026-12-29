@@ -15,10 +15,17 @@ calendaires.
 - cas P3 : 1988 entière, bissextile, et le premier semestre de 1989, soit
   366 + 181 = 547 jours → **pas de droit**.
 
+Pension prenant effet avant 2011 : quinze années, soit 5 478 jours (1er janvier 1993 au 31 décembre
+2007 : 15 × 365 et trois 29 février, 1996, 2000 et 2004).
+
+- 5 477 jours, effet au 1er décembre 2010 → **pas de droit** ; 5 478 → **droit** ;
+- 5 477 jours, effet au 1er janvier 2011 → **droit**.
+
 ```catala-metadata
 #[test]
 déclaration champ d'application TestDroitAPension:
   résultat droits contenu liste de booléen
+  résultat avant_2011 contenu liste de booléen
 ```
 
 ```catala
@@ -27,8 +34,21 @@ champ d'application TestDroitAPension:
     transforme chaque j parmi [ 729; 730; 731; 547; 0 ] en
       (résultat de Fp_coordination.DroitAPension avec {
          -- jours_services: j
+         -- date_effet_publique: |2026-09-01|
        }).droit_ouvert
   assertion (droits = [ faux; vrai; vrai; faux; faux ])
+  définition avant_2011 égal à
+    transforme chaque j parmi [ 730; 5477; 5478 ] en
+      (résultat de Fp_coordination.DroitAPension avec {
+         -- jours_services: j
+         -- date_effet_publique: |2010-12-01|
+       }).droit_ouvert
+  assertion (avant_2011 = [ faux; faux; vrai ])
+  assertion
+    (résultat de Fp_coordination.DroitAPension avec {
+       -- jours_services: 5477
+       -- date_effet_publique: |2011-01-01|
+     }).droit_ouvert
 ```
 
 ## Cas 2 : rétablissement d'une année

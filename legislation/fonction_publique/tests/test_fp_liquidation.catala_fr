@@ -129,6 +129,7 @@ champ d'application TestSedentaire:
       -- parametres_actif: actif_1963
       -- jours_services: 11688
       -- jours_services_actifs: 0
+      -- date_quinze_ans_services_actifs: Absent
       -- carriere: carriere
       -- trimestres_bonification: 0
       -- trimestres_majoration: 0
@@ -164,6 +165,7 @@ champ d'application TestSedentaire:
       -- parametres_actif: actif_1963
       -- jours_services: 11688
       -- jours_services_actifs: 0
+      -- date_quinze_ans_services_actifs: Absent
       -- carriere: carriere
       -- trimestres_bonification: 0
       -- trimestres_majoration: 0
@@ -241,6 +243,7 @@ champ d'application Active1968:
       -- parametres_actif: actif_1968
       -- jours_services: jours
       -- jours_services_actifs: jours_actifs
+      -- date_quinze_ans_services_actifs: Absent
       -- carriere: carriere
       -- trimestres_bonification: 0
       -- trimestres_majoration: 0
@@ -341,6 +344,7 @@ champ d'application TestEnfants:
       -- parametres_actif: actif_1963
       -- jours_services: 9862
       -- jours_services_actifs: 0
+      -- date_quinze_ans_services_actifs: Absent
       -- carriere: (annees de 1990, 1999, 0, 4) ++ (annees de 2000, 2026, 4, 0)
       -- trimestres_bonification: 5
       -- trimestres_majoration: 1
@@ -402,6 +406,7 @@ champ d'application Agent2028:
       -- parametres_actif: actif_1963
       -- jours_services: 12175
       -- jours_services_actifs: 0
+      -- date_quinze_ans_services_actifs: Absent
       -- carriere: carriere
       -- trimestres_bonification: 0
       -- trimestres_majoration: 0
@@ -496,6 +501,7 @@ champ d'application Agent1965:
       -- parametres_actif: actif_1965
       -- jours_services: 15857
       -- jours_services_actifs: 0
+      -- date_quinze_ans_services_actifs: Absent
       -- carriere: (annees de 1985, 2027, 4, 0) ++ (annees de 2028, 2028, 2, 0)
       -- trimestres_bonification: bonification
       -- trimestres_majoration: 0
@@ -544,6 +550,7 @@ champ d'application TestSurcoteParentale:
       -- parametres_actif: actif_1974
       -- jours_services: 15706
       -- jours_services_actifs: 15706
+      -- date_quinze_ans_services_actifs: Absent
       -- carriere: annees de 1995, 2037, 4, 0
       -- trimestres_bonification: 1
       -- trimestres_majoration: 1
@@ -611,6 +618,7 @@ champ d'application Agent170:
       -- parametres_actif: actif_1963
       -- jours_services: jours
       -- jours_services_actifs: 0
+      -- date_quinze_ans_services_actifs: Absent
       -- carriere: annees de 1983, 2025, 4, 0
       -- trimestres_bonification: bonification
       -- trimestres_majoration: 0
@@ -664,6 +672,7 @@ champ d'application TestPlafonds:
          -- parametres_actif: bareme de 684 mois, 167, annulation, 744 mois
          -- jours_services: 7305
          -- jours_services_actifs: 7305
+         -- date_quinze_ans_services_actifs: Absent
          -- carriere: annees de 2000, 2019, 4, 0
          -- trimestres_bonification: 0
          -- trimestres_majoration: 0
@@ -729,6 +738,7 @@ champ d'application AgentP6:
       -- parametres_actif: actif_1963
       -- jours_services: jours
       -- jours_services_actifs: 0
+      -- date_quinze_ans_services_actifs: Absent
       -- carriere: (annees de 1983, 2005, 0, 4) ++ (annees de 2006, 2025, 4, 0)
       -- trimestres_bonification: bonification
       -- trimestres_majoration: 0
@@ -903,6 +913,7 @@ champ d'application AgentMinimum:
       -- parametres_actif: actif_1963
       -- jours_services: jours
       -- jours_services_actifs: 0
+      -- date_quinze_ans_services_actifs: Absent
       -- carriere: carriere
       -- trimestres_bonification: bonification
       -- trimestres_majoration: 0
@@ -1145,6 +1156,7 @@ champ d'application AgentMort:
       -- parametres_actif: actif_1970
       -- jours_services: 7305
       -- jours_services_actifs: 0
+      -- date_quinze_ans_services_actifs: Absent
       -- carriere: (annees de debut_prive, 2005, 0, 4) ++ (annees de 2006, 2025, 4, 0)
       -- trimestres_bonification: 0
       -- trimestres_majoration: 0
@@ -1334,6 +1346,7 @@ champ d'application AgentReforme:
       -- parametres_actif: actif_1963
       -- jours_services: jours
       -- jours_services_actifs: 0
+      -- date_quinze_ans_services_actifs: Absent
       -- carriere: carriere
       -- trimestres_bonification: bonification
       -- trimestres_majoration: 0
@@ -1739,6 +1752,7 @@ champ d'application AgentCarriereLongue:
     -- parametres_actif: actif_1965
     -- jours_services: jours
     -- jours_services_actifs: jours_actifs
+    -- date_quinze_ans_services_actifs: Absent
     -- carriere: carriere
     -- trimestres_bonification: bonification
     -- trimestres_majoration: majoration

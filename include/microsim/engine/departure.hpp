@@ -49,7 +49,7 @@
 //
 // Services publics à la date d : lignes DroitsFp jusqu'au 31 décembre t, plus ceux de t+1
 // jusqu'à la veille de d, même pour l'essai du régime général. Une exception : les jours
-// projetés comptent comme sédentaires pour les 17 ans de catégorie active. Ce droit s'ouvre à
+// projetés comptent comme sédentaires pour les 17 ans de catégorie active (15 avant juillet 2011). Ce droit s'ouvre à
 // 57 ans, sans rien pour le remplacer si une transition d'ici au départ le referme ; il attend
 // donc le 1er janvier qui suit la dix-septième année. Le droit à pension lui-même (deux ans)
 // n'a pas ce besoin : s'il se referme, la pension du régime général, ouverte au même âge qu'un

@@ -20,6 +20,7 @@ void LotLiquidationFp::clear() noexcept {
     cessation_.clear();
     services_.clear();
     actifs_.clear();
+    quinze_ans_actifs_.clear();
     bonification_.clear();
     majoration_.clear();
     enfants_rg_.clear();
@@ -49,6 +50,7 @@ void LotLiquidationFp::ajouter(const LotCarrieresRg& carrieres, std::size_t i, D
     cessation_.push_back(cessation);
     services_.push_back(f.liquidables);
     actifs_.push_back(f.actifs);
+    quinze_ans_actifs_.push_back(f.quinze_ans_actifs);
     bonification_.push_back(f.bonification);
     majoration_.push_back(f.majoration);
     enfants_rg_.push_back(carrieres.enfants(i).trimestres);
@@ -68,7 +70,8 @@ void LotLiquidationFp::ajouter(const LotCarrieresRg& carrieres, std::size_t i, D
     offsets_services_.push_back(static_cast<std::uint32_t>(annee_services_.size()));
 }
 
-void LotLiquidationFp::ajouter_sans_carriere(PersonId p, Date naissance, Date effet, Jours actifs) {
+void LotLiquidationFp::ajouter_sans_carriere(PersonId p, Date naissance, Date effet, Jours actifs,
+                                             std::optional<Date> quinze_ans_actifs) {
     person_.push_back(p);
     naissance_.push_back(naissance);
     effet_.push_back(effet);
@@ -78,6 +81,7 @@ void LotLiquidationFp::ajouter_sans_carriere(PersonId p, Date naissance, Date ef
     cessation_.push_back(effet);
     services_.push_back(actifs);
     actifs_.push_back(actifs);
+    quinze_ans_actifs_.push_back(quinze_ans_actifs);
     bonification_.push_back(Trimestres{0});
     majoration_.push_back(Trimestres{0});
     enfants_rg_.push_back(Trimestres{0});
@@ -128,7 +132,7 @@ BatchResult LotLiquidationFp::executer(const ContexteRg& ctx) {
                             lignes_.vue(offsets(offsets_tranches_), premiere, lignes),
                             TraitementsFp{offsets(offsets_services_tranches_), services(annee_services_),
                                           services(traitement_services_), services(jours_services_)},
-                            provisoire.empty() ? provisoire : provisoire.subspan(debut, m)},
+                            provisoire.empty() ? provisoire : provisoire.subspan(debut, m), in(quinze_ans_actifs_)},
             LiquidationFpOut{out(statut_), out(ouverture_), out(duree_requise_), out(liquidables_),
                              out(duree_assurance_), out(decote_), out(surcote_), out(pension_), out(base_),
                              out(montant_surcote_), out(base_sans_decote_), out(minimum_garanti_),

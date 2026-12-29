@@ -87,6 +87,7 @@ struct Agent {
     std::optional<Date> deces = std::nullopt;  ///< mort sans pension
     int jours = 11'688;
     int jours_actifs = 0;
+    std::optional<Date> quinze_ans_actifs = std::nullopt;
     int bonification = 0;
     int majoration = 0;
     int enfants_rg = 0;
@@ -129,6 +130,7 @@ public:
             cessation_.push_back(a.cessation.value_or(a.effet));
             jours_.push_back(Jours{a.jours});
             actifs_.push_back(Jours{a.jours_actifs});
+            quinze_ans_.push_back(a.quinze_ans_actifs);
             bonification_.push_back(Trimestres{a.bonification});
             majoration_.push_back(Trimestres{a.majoration});
             enfants_rg_.push_back(Trimestres{a.enfants_rg});
@@ -181,7 +183,7 @@ public:
         return {person_, naissance_, effet_, deces_, cessation_, jours_, actifs_, bonification_, majoration_, enfants_rg_,
                 eleves_, traitement_, derniere_, CarriereLongueIn{debut_activite_, annee_2023_},
                 CarriereRg{offsets_, annee_, salaire_, cotises_, assimiles_, services_},
-                TraitementsFp{offsets_services_, annee_services_, traitement_services_, jours_services_}};
+                TraitementsFp{offsets_services_, annee_services_, traitement_services_, jours_services_}, {}, quinze_ans_};
     }
     [[nodiscard]] LiquidationFpOut out() {
         return {statut_, ouverture_, requise_, liquidables_, duree_, decote_,
@@ -199,6 +201,7 @@ private:
     std::vector<PersonId> person_;
     std::vector<Date> naissance_, effet_, cessation_;
     std::vector<std::optional<Date>> deces_;
+    std::vector<std::optional<Date>> quinze_ans_;
     std::vector<std::optional<DebutAvant>> debut_activite_;
     std::vector<std::optional<TrimestresAnnee>> annee_2023_;
     std::vector<Jours> jours_, actifs_;
@@ -898,5 +901,44 @@ TEMPLATE_TEST_CASE("Pension publique : surcote selon la période", "[fast][legis
         CHECK(R{r[i].surcote, r[i].montant_surcote} == attendus[i]);
         CHECK(r[i].base == (i == 2 ? 148'052 : 150'000));
         CHECK(r[i].montant - r[i].base - r[i].montant_surcote == 0);
+    }
+}
+
+TEMPLATE_TEST_CASE("Pension publique : quinze à dix-sept ans de services actifs", "[fast][legislation][historique]",
+                   CatalaBackend, NativeBackend) {
+    // Cas 4 de test_fp_historique.catala_fr, avec le barème publié.
+    struct Cas {
+        Date effet;
+        std::optional<Date> quinze_ans;
+        int jours;
+    };
+    const std::vector<Cas> cas{{date(2011, 6, 1), std::nullopt, 5'478},
+                               {date(2012, 3, 1), date(2011, 6, 30), 5'478},
+                               {date(2012, 3, 1), date(2011, 7, 1), 5'598},
+                               {date(2017, 1, 1), date(2012, 12, 31), 5'751},
+                               {date(2017, 1, 1), date(2013, 12, 31), 5'903},
+                               {date(2017, 1, 1), date(2014, 12, 31), 6'056},
+                               {date(2017, 1, 1), date(2015, 1, 1), 6'209},
+                               {date(2017, 1, 1), std::nullopt, 6'209}};
+    BaremesRg b = baremes();
+    b.minimum_garanti = {MontantDateRg{date(1950, 1, 1), Cents{0}}};
+    for (const int manque : {0, 1}) {
+        std::vector<Agent> agents;
+        for (const Cas& c : cas) {
+            Agent a;
+            a.naissance = date(1956, 2, 10);
+            a.effet = c.effet;
+            a.jours = 9'131;
+            a.jours_actifs = c.jours - manque;
+            a.quinze_ans_actifs = c.quinze_ans;
+            a.jours_derniere_annee = 100;
+            a.carriere = {{1986, 2010, 4}};
+            agents.push_back(a);
+        }
+        const auto r = liquider_avec<TestType>(b, agents);
+        for (std::size_t i = 0; i < cas.size(); ++i) {
+            CAPTURE(manque, i);
+            CHECK(r[i].statut == (manque == 0 ? kLiquidee : kFerme));
+        }
     }
 }

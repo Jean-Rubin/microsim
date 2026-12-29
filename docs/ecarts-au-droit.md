@@ -489,13 +489,13 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Traitement** : simplifications documentées.
 - **Description** :
   - **interruption d'activité** : pour un enfant né avant 2004, la bonification publique suppose au moins deux mois d'interruption ou de réduction d'activité. Le modèle la tient pour acquise à la mère, et ne l'accorde jamais au père. Entre deux mères, c'est la première inscrite (EAD-021) ;
-  - **deux ans de services** : 730 jours calendaires. Deux années qui contiennent un 29 février en font 731 : le droit est ouvert à tort à qui il manque un seul jour ;
+  - **deux ans de services** : 730 jours calendaires. Deux années qui contiennent un 29 février en font 731 : le droit est ouvert à tort à qui il manque un seul jour. Avant 2011, **quinze ans** : 5 478 jours, soit quinze années qui contiennent trois 29 février ; certaines en contiennent quatre, avec le même jour d'écart. La date qui sépare les deux règles est dans EAD-076 ;
   - **rétablissement au régime général** : le traitement de chaque année est porté au compte de cette année. Le droit calcule les cotisations sur les derniers émoluments, pour toute la période. Les règles de l'Ircantec, qui reçoit la part complémentaire, sont absentes ;
   - **enfant que le régime public ne prend pas** (père, enfant né dès 2004 avant le recrutement) : le régime général applique ses propres règles. C'est une lecture de R. 173-15, qui donne une priorité et non une exclusivité ; la CNAV ne l'a pas confirmée ;
   - **mère sans affiliation au régime général** : une personne qui n'a que des services publics ne reçoit aucune pension du régime général, même quand celui-ci aurait pu lui attribuer des trimestres pour enfant ;
   - **fin du compte** : les services publics comptent jusqu'à la veille du départ, alors que le compte du régime général s'arrête au trimestre civil qui précède l'effet (R. 351-1 CSS). Chaque régime garde sa règle, donc un trimestre de l'année du départ peut compter au public et pas au privé.
-- **Justification** : la population ne connaît pas les interruptions d'activité. Reporter le dernier traitement demanderait de le ramener au niveau de chaque année, pour moins de deux ans de carrière.
-- **Biais attendu** : droits publics des mères un peu surestimés, ceux des pères sous-estimés. Rétablissement : effet négligeable.
+- **Justification** : la population ne connaît pas les interruptions d'activité. Reporter le dernier traitement demanderait de le ramener au niveau de chaque année, pour moins de deux ans de carrière, quinze pour les départs d'avant 2011.
+- **Biais attendu** : droits publics des mères un peu surestimés, ceux des pères sous-estimés. Rétablissement : effet négligeable depuis 2011 ; avant, pension du régime général sous-estimée quand le traitement a progressé plus vite que les salaires portés au compte, non mesuré.
 - **Tests** : `legislation/fonction_publique/tests/test_fp_coordination.catala_fr` ; `tests/legislation/test_carriere_effective.cpp` ; `tests/legislation/test_pension_publique.cpp` (rétablissement, réversion d'un défunt polypensionné, conservation des jours).
 - **Depuis** : J4, tâche 5 ; avec effet depuis la tâche 6.
 
@@ -506,6 +506,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Description** :
   - **décompte final** : le droit néglige une fraction de trimestre inférieure à 45 jours et compte les autres pour un trimestre, sans dire comment se convertissent les jours. Le modèle additionne les jours calendaires de toute la carrière, les convertit au rythme de 16 trimestres pour 1 461 jours et arrondit au plus proche. Le reste qui compte est donc de 46 jours calendaires, la moitié d'un trimestre moyen, et non de 45 jours sur 90. Diviser les jours calendaires par 90 donnerait deux trimestres de trop en 32 ans ;
   - **dix-sept ans de services actifs** : 6 209 jours calendaires, soit dix-sept années qui contiennent quatre 29 février. Celles qui en contiennent cinq font 6 210 jours : le droit est ouvert à tort à qui il manque un seul jour ;
+  - **de quinze à dix-sept ans** (décret n° 2011-2103, art. 6, et son équivalent à la CNRACL) : 5 478 jours si les quinze ans sont atteints avant le 1er juillet 2011, puis 5 598, 5 751, 5 903, 6 056 et 6 209. Les mois ajoutés sont convertis au même rythme. La date des quinze ans est lue dans les épisodes de carrière ; pour une population sans épisode de catégorie active, elle est inconnue et les dix-sept ans s'appliquent ;
   - **deux décomptes** : une carrière commencée ou finie en cours d'année peut avoir un trimestre de plus ou de moins dans les trimestres liquidables que dans la durée d'assurance, comptée par année civile (EAD-038).
 - **Justification** : des années entières de services donnent quatre trimestres chacune, et le résultat ne dépend pas de la place des années bissextiles.
 - **Biais attendu** : au plus un trimestre, dans les deux sens, soit 0,4 % d'une pension pleine.
@@ -626,11 +627,11 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   - **minimum garanti** : la condition de L. 17 est appliquée à la lettre. Le minimum n'est donné que si le défunt avait la durée requise ou l'âge d'annulation de la décote, bien que la décote soit écartée. Aucun texte lu ne traite ce cas ;
   - **durée requise d'un agent mort avant 60 ans** : celle de sa génération. À la lettre, quand la pension peut être liquidée avant 60 ans, la durée est celle des fonctionnaires qui ont 60 ans l'année où elle peut l'être (loi n° 2003-775, art. 5, VI ; loi n° 2023-270, art. 10, XXIV, C). Pour une mort en service, ce serait l'année du décès, donc une durée souvent plus courte. Lecture non confirmée, repérée à la tâche 3 de J4 bis ;
   - **mort en activité** : elle relève du b de L. 39, qui demande seulement un mariage antérieur au décès. Le droit la traite par l'invalidité, dont le reste (rente, taux garanti) est hors champ (EAD-006) ;
-  - **moins de deux ans de services** : pas de pension possible, donc pas de réversion publique. Les services sont rétablis au régime général, dont la réversion les compte (EAD-040) ;
+  - **moins de deux ans de services**, ou de quinze pour une mort d'avant 2011 : pas de pension possible, donc pas de réversion publique. Les services sont rétablis au régime général, dont la réversion les compte (EAD-040). Le droit ouvre pourtant la pension sans condition de durée à l'agent radié pour invalidité (L. 4, 2°), régime dont relève la mort en activité : avant 2011, l'écart porte sur toutes les morts en activité avant quinze ans de services ;
   - **divorcé d'un agent encore en poste** : les services depuis le mariage sont comptés jusqu'à la fin de l'activité, même après le divorce, comme l'écrit L. 39 ;
   - **enfant posthume** : né après la date d'effet, il ne remplit pas la condition de L. 39, que le droit lui reconnaîtrait.
 - **Justification** : lecture littérale, faute de doctrine lue.
-- **Biais attendu** : réversion sous-estimée pour les décès précoces, si les régimes portent la pension fictive au minimum garanti.
+- **Biais attendu** : réversion publique sous-estimée pour les décès précoces, surtout avant 2011, en partie compensée par celle du régime général ; non mesuré.
 - **Tests** : `test_fp_liquidation.catala_fr` (cas 9), `test_fp_reversion.catala_fr` (cas 3) ; `tests/legislation/test_liquidation_fp.cpp`, « fonctionnaire mort sans pension » ; `tests/legislation/test_reversion_publique.cpp`, « mort en activité », « moins de deux ans ».
 - **Depuis** : J4, tâche 9.
 
@@ -984,4 +985,14 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Justification** : l'âge est une donnée de la génération ; la date des services exigés, un fait de carrière. Avec des recrutements avant 40 ans, les services exigés sont atteints avant l'âge.
 - **Biais attendu** : pensions de carrières publiques tardives, ouvertes de 2004 à 2015, un peu surestimées ; non mesuré.
 - **Tests** : `tests/legislation/test_baremes_fp.cpp`, « montée en charge de 2003 et relèvement des âges de 2010, recalculés » ; `test_fp_historique.catala_fr` (cas 1 et 2) ; `tests/legislation/test_liquidation_fp.cpp`, « durée et décote selon la période ».
+- **Depuis** : J5, tâche 4.
+
+### EAD-076 — Fonction publique : date d'effet prise pour la radiation des cadres
+
+- **Référence** : loi n° 2010-1330, art. 53 ; CPCMR, art. L. 4 et R. 4-1 ; décret CNRACL, art. 7 ; [sources-J5.md](sources-J5.md), § 4.
+- **Traitement** : simplification documentée.
+- **Description** : les deux ans de services remplacent les quinze ans pour les agents « radiés des cadres » à compter du 1er janvier 2011. Le modèle lit la date d'effet de la pension. Un agent qui a quitté la fonction publique avant 2011 avec deux à quinze ans de services, et qui part en retraite ensuite, reçoit donc une pension publique ; à la lettre, ses services sont rétablis au régime général.
+- **Justification** : la population ne distingue pas la radiation des cadres d'une interruption, d'une disponibilité ou d'un détachement : un épisode public qui finit n'est pas une radiation.
+- **Biais attendu** : masse des pensions publiques surestimée. La lecture littérale, essayée à 10⁵ personnes sur la fin du dernier emploi public, les réduit de 5 % en 2020, 6,4 % (SRE) et 6,8 % (CNRACL) en 2026, 5,4 % en 2040 et 3,0 % en cumul 2020-2070 ; elle augmente celles du régime général de 2,5 % en 2026 et 1,5 % en cumul. Toutes pensions : -0,8 % en 2026 et 2030, -0,3 % en cumul. Question posée à l'utilisateur (J5, tâche 4), non codée
+- **Tests** : `test_fp_coordination.catala_fr` ; `tests/legislation/test_pension_publique.cpp`, « quinze ans de services exigés avant 2011 ».
 - **Depuis** : J5, tâche 4.

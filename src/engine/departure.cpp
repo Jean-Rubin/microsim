@@ -402,11 +402,11 @@ private:
         for (const PersonId p : restants_) {
             issue_[p.value()] = Issue{};
             if (essai == Essai::Depart && situations_->services[p.value()] != 0 && !en_emploi_prive(p)) {
-                Jours actifs{0};
+                CumulActifs actifs;
                 for (const DroitsFpId r : fp_groups_[p]) {
-                    actifs += services_.fp.actifs[r];
+                    actifs.ajouter(services_.fp.annee[r], services_.fp.actifs[r]);
                 }
-                ouverture_.ajouter_agent(p, birth_[p], d, actifs);
+                ouverture_.ajouter_agent(p, birth_[p], d, actifs.total(), actifs.quinze_ans());
             } else {
                 ouverture_.ajouter(p, birth_[p], d);
             }

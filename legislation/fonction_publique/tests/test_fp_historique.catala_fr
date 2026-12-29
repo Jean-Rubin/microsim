@@ -48,13 +48,15 @@ déclaration annees contenu liste de Fp_liquidation.AnneeAssurance
         -- trimestres_assimiles_autres_regimes: 0
       }
 
-# Un agent d'une seule catégorie : son barème sert aux deux.
+# Un agent d'une seule catégorie : son barème sert aux deux, sauf mention contraire.
 déclaration champ d'application Pension:
   entrée naissance contenu date
   entrée effet contenu date
   entrée parametres contenu Fp_liquidation.ParametresAgent
   entrée jours contenu entier
   contexte jours_actifs contenu entier
+  contexte quinze_ans_actifs contenu optionnel de date
+  contexte parametres_sedentaire contenu Fp_liquidation.ParametresAgent
   entrée carriere contenu liste de Fp_liquidation.AnneeAssurance
   contexte bonification contenu entier
   contexte traitement contenu argent
@@ -65,6 +67,8 @@ déclaration champ d'application Pension:
 ```catala
 champ d'application Pension:
   définition jours_actifs égal à 0
+  définition quinze_ans_actifs égal à Absent
+  définition parametres_sedentaire égal à parametres
   définition bonification égal à 0
   définition traitement égal à 24 000 €
   définition garanti égal à 0 €
@@ -73,10 +77,11 @@ champ d'application Pension:
     -- date_naissance: naissance
     -- date_effet: effet
     -- date_deces: Absent
-    -- parametres_sedentaire: parametres
+    -- parametres_sedentaire: parametres_sedentaire
     -- parametres_actif: parametres
     -- jours_services: jours
     -- jours_services_actifs: jours_actifs
+    -- date_quinze_ans_services_actifs: quinze_ans_actifs
     -- carriere: carriere
     -- trimestres_bonification: bonification
     -- trimestres_majoration: 0
@@ -370,4 +375,74 @@ champ d'application TestSurcotes:
   assertion (en_2011.montant_surcote = 375,00 €)
   assertion (actif.trimestres_surcote = 3)
   assertion (actif.montant_surcote = 56,25 €)
+```
+
+## Cas 4 : durée des services actifs, de quinze à dix-sept ans
+
+Une active née le 10 février 1956, 55 ans le 10 février 2011 ; sédentaire, 62 ans en 2018. Elle demande
+sa pension à 56 ans, le 1er mars 2012, sauf la première. Seul compte le jour où elle a eu quinze ans de
+services actifs (décret n° 2011-2103, article 6).
+
+| Quinze ans atteints | Durée exigée | En jours |
+| :- | :- | -: |
+| effet au 1er juin 2011 | 15 ans | 5 478 |
+| le 30 juin 2011 | 15 ans | 5 478 |
+| le 1er juillet 2011 | 15 ans et 4 mois | 5 478 + 120 = 5 598 |
+| en 2012 | 15 ans et 9 mois | 5 478 + 273 = 5 751 |
+| en 2013 | 16 ans et 2 mois | 5 844 + 59 = 5 903 |
+| en 2014 | 16 ans et 7 mois | 5 844 + 212 = 6 056 |
+| en 2015, ou pas de date | 17 ans | 6 209 |
+
+Les quatre dernières lignes demandent leur pension le 1er janvier 2017, à 60 ans. Un jour de moins, et
+le droit attend l'âge des sédentaires.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestServicesActifs:
+  interne ouvert contenu booléen
+    dépend de
+      effet contenu date,
+      quinze_ans contenu optionnel de date,
+      jours contenu entier
+  résultat suffisants contenu liste de booléen
+  résultat un_jour_de_moins contenu liste de booléen
+```
+
+```catala
+champ d'application TestServicesActifs:
+  définition ouvert de effet, quinze_ans, jours égal à
+    (résultat de Pension avec {
+      -- naissance: |1956-02-10|
+      -- effet: effet
+      -- parametres: (bareme de 55 an, 162, 60 an, 60 an, 0,75 %)
+      -- parametres_sedentaire: (bareme de 62 an, 166, 67 an, 62 an, 1,25 %)
+      -- jours: 9131
+      -- jours_actifs: jours
+      -- quinze_ans_actifs: quinze_ans
+      -- carriere: (annees de 1986, 2010, 4, 0)
+    }).p.droit_ouvert
+
+  définition suffisants égal à
+    [ ouvert de |2011-06-01|, Absent, 5478;
+      ouvert de |2012-03-01|, (Présent contenu |2011-06-30|), 5478;
+      ouvert de |2012-03-01|, (Présent contenu |2011-07-01|), 5598;
+      ouvert de |2017-01-01|, (Présent contenu |2012-12-31|), 5751;
+      ouvert de |2017-01-01|, (Présent contenu |2013-12-31|), 5903;
+      ouvert de |2017-01-01|, (Présent contenu |2014-12-31|), 6056;
+      ouvert de |2017-01-01|, (Présent contenu |2015-01-01|), 6209;
+      ouvert de |2017-01-01|, Absent, 6209 ]
+  définition un_jour_de_moins égal à
+    [ ouvert de |2011-06-01|, Absent, 5477;
+      ouvert de |2012-03-01|, (Présent contenu |2011-06-30|), 5477;
+      ouvert de |2012-03-01|, (Présent contenu |2011-07-01|), 5597;
+      ouvert de |2017-01-01|, (Présent contenu |2012-12-31|), 5750;
+      ouvert de |2017-01-01|, (Présent contenu |2013-12-31|), 5902;
+      ouvert de |2017-01-01|, (Présent contenu |2014-12-31|), 6055;
+      ouvert de |2017-01-01|, (Présent contenu |2015-01-01|), 6208;
+      ouvert de |2017-01-01|, Absent, 6208 ]
+
+  assertion
+    (suffisants = [ vrai; vrai; vrai; vrai; vrai; vrai; vrai; vrai ])
+  assertion
+    (un_jour_de_moins = [ faux; faux; faux; faux; faux; faux; faux; faux ])
 ```

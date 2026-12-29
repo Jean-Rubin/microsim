@@ -45,7 +45,22 @@ using detail::i128;
 
 // Variables `contexte` de LiquidationFp qu'aucun levier ne vise : valeurs par défaut du code
 // Catala. Taux en 1e-5.
-constexpr Jours kJoursActifsMinimum{6'209};
+/// Services actifs exigés, selon la date d'effet et le jour où ils ont atteint quinze ans (décret
+/// n° 2011-2103, art. 6).
+constexpr Jours jours_actifs_minimum(Date effet, std::optional<Date> quinze_ans) {
+    constexpr Date releve = detail::jour(2011, 7, 1);
+    if (effet < releve) {
+        return Jours{5'478};
+    }
+    if (!quinze_ans || *quinze_ans >= detail::jour(2015, 1, 1)) {
+        return Jours{6'209};
+    }
+    return *quinze_ans < releve                      ? Jours{5'478}
+           : *quinze_ans < detail::jour(2012, 1, 1) ? Jours{5'598}
+           : *quinze_ans < detail::jour(2013, 1, 1) ? Jours{5'751}
+           : *quinze_ans < detail::jour(2014, 1, 1) ? Jours{5'903}
+                                                    : Jours{6'056};
+}
 constexpr Date kReforme2004 = detail::jour(2004, 1, 1);  // loi n° 2003-775, décret n° 2003-1305
 constexpr std::int64_t kPourcentageMaximum = 75;
 constexpr std::int64_t kPourcentageMaximumAvecBonifications = 80;
@@ -184,7 +199,8 @@ bool liquider(const LiquidationFpIn& in, std::size_t i, const BaremesRg& baremes
     }
 
     // Catégorie, âge d'ouverture et durée requise.
-    const bool actif = in.jours_services_actifs[i] >= kJoursActifsMinimum;
+    const bool actif = in.jours_services_actifs[i] >=
+                       jours_actifs_minimum(effet, detail::valeur_facultative(in.quinze_ans_actifs, i));
     const ParametresFp& p = actif ? b->actif : b->sedentaire;
     // Durée de droit commun (L. 161-17-3 CSS), rédaction de 2014 pour un effet antérieur au 1er
     // septembre 2023 ; les actifs gardent celle de leur barème.
@@ -401,7 +417,8 @@ BatchResult NativeBackend::liquidation_fp(const LiquidationFpIn& in, const Liqui
                                             c.trimestres_autres_regimes.subspan(first, len)},
                                  TraitementsFp{offsets_services, t.annee.subspan(premier, annees),
                                                t.traitement.subspan(premier, annees), t.jours.subspan(premier, annees)},
-                                 detail::lignes_facultatives(in.provisoire, i, 1)};
+                                 detail::lignes_facultatives(in.provisoire, i, 1),
+                                 detail::lignes_facultatives(in.quinze_ans_actifs, i, 1)};
         const LiquidationFpOut un_out{out.statut.subspan(i, 1),
                                       out.date_ouverture_droits.subspan(i, 1),
                                       out.duree_requise.subspan(i, 1),

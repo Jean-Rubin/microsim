@@ -32,7 +32,8 @@ public:
                  std::optional<Quotite> provisoire = std::nullopt);
     /// Seul le statut compte (ouverture.hpp) : une année de services sans traitement, aucune
     /// année d'assurance.
-    void ajouter_sans_carriere(PersonId p, Date naissance, Date effet, Jours actifs);
+    void ajouter_sans_carriere(PersonId p, Date naissance, Date effet, Jours actifs,
+                               std::optional<Date> quinze_ans_actifs);
 
     [[nodiscard]] BatchResult executer(const ContexteRg& ctx);
 
@@ -63,6 +64,7 @@ private:
     std::vector<Date> cessation_;
     std::vector<Jours> services_;
     std::vector<Jours> actifs_;
+    std::vector<std::optional<Date>> quinze_ans_actifs_;
     std::vector<Trimestres> bonification_;
     std::vector<Trimestres> majoration_;
     std::vector<Trimestres> enfants_rg_;

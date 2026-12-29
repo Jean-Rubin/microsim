@@ -24,6 +24,8 @@ Simplifications, au registre `docs/ecarts-au-droit.md` : EAD-040.
 déclaration champ d'application DroitAPension:
   # Services effectifs de toute la carrière, en jours calendaires.
   entrée jours_services contenu entier
+  # Date d'effet de la pension publique, réelle ou supposée (EAD-076).
+  entrée date_effet_publique contenu date
   contexte jours_services_minimum contenu entier
   résultat droit_ouvert contenu booléen
 
@@ -81,12 +83,20 @@ Le modèle compte les services en jours calendaires. Deux années de date à dat
 n'écarte jamais qui a deux années pleines, et n'admet à tort qu'une personne à qui
 il manque un seul jour. Les bonifications ne sont pas des services effectifs.
 
+**Avant 2011**, le même article (LEGIARTI000006362667 ; décret CNRACL, article 7,
+LEGIARTI000006400865) ouvrait le droit « aux fonctionnaires après quinze années accomplies de
+services civils et militaires effectifs ». Quinze années de date à date font 5 478 ou 5 479
+jours : le seuil est de 5 478. La loi n° 2010-1330, article 53, VI, réserve les deux ans « aux
+fonctionnaires radiés des cadres à compter du 1er janvier 2011 ». Le modèle prend la date d'effet
+de la pension pour date de radiation (EAD-076).
+
 Le 2° de L. 4, sans condition de durée en cas d'invalidité, est hors champ (EAD-006).
 
 ```catala
 champ d'application DroitAPension:
   assertion jours_services >= 0
-  définition jours_services_minimum égal à 730
+  définition jours_services_minimum égal à
+    si date_effet_publique < |2011-01-01| alors 5478 sinon 730
   définition droit_ouvert égal à jours_services >= jours_services_minimum
 ```
 

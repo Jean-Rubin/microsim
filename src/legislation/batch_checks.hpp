@@ -103,7 +103,7 @@ template <class T>
            out.trimestres_surcote.size() == n && out.pension_mensuelle.size() == n && out.pension_base.size() == n &&
            out.montant_surcote.size() == n && out.pension_base_sans_decote.size() == n &&
            out.complement_minimum_garanti.size() == n && out.traitement_mensuel.size() == n &&
-           facultative(in.provisoire, n);
+           facultative(in.provisoire, n) && facultative(in.quinze_ans_actifs, n);
 }
 
 [[nodiscard]] inline bool cumul_valide(const CumulIn& in, const CumulOut& out) {

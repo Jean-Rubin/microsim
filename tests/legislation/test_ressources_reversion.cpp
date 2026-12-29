@@ -676,13 +676,14 @@ void simuler(Population& pop, Year last_year) {
     controler(pop);
 }
 
-/// Né le 15/6/1945 : salarié du privé de 1965 à 2000, puis agent jusqu'au 1/7/2010. Mort le 10/5/2019.
+/// Né le 15/6/1945 : salarié du privé de 1965 à 2000, puis agent jusqu'au 1/7/2011 : deux ans de
+/// services suffisent à cette date. Mort le 10/5/2019.
 PersonId mari_polypensionne(Population& pop) {
     const Date deces = ymd(2019, 5, 10);
     const PersonId p = add_person(pop, add_household(pop), ymd(1945, 6, 15), deces, Sex::Male);
     add_episode(pop, p, ymd(1965, 7, 1), ymd(2000, 1, 1), EpisodeState::EmploymentPrivate, Cents{4'000'000});
-    add_episode(pop, p, ymd(2000, 1, 1), ymd(2010, 7, 1), EpisodeState::EmploymentFpSedentaire, Cents{2'400'000});
-    add_episode(pop, p, ymd(2010, 7, 1), deces, EpisodeState::Retirement, Cents{0});
+    add_episode(pop, p, ymd(2000, 1, 1), ymd(2011, 7, 1), EpisodeState::EmploymentFpSedentaire, Cents{2'400'000});
+    add_episode(pop, p, ymd(2011, 7, 1), deces, EpisodeState::Retirement, Cents{0});
     return p;
 }
 
