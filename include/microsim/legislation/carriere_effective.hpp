@@ -7,10 +7,11 @@
 // aussi à partir d'elle (pension_publique.hpp), à sa propre date d'effet.
 //
 // Règles (legislation/fonction_publique/fp_coordination.catala_fr), selon la durée totale
-// des services publics :
-//   - moins de deux ans : pas de pension publique. Chaque année de services est rétablie au
+// des services publics. Deux ans donnent droit à une pension publique, ou quinze ans pour qui a quitté
+// la fonction publique avant 2011 (EAD-076) :
+//   - en dessous : pas de pension publique. Chaque année de services est rétablie au
 //     régime général, sur le traitement seul, et tous les enfants y restent ;
-//   - deux ans ou plus : chaque année de services compte dans la durée tous régimes, pas dans
+//   - sinon : chaque année de services compte dans la durée tous régimes, pas dans
 //     celle du régime général. Les enfants que la fonction publique prend quittent le régime
 //     général : leurs trimestres comptent tous régimes, mais ne réduisent pas les années du
 //     salaire annuel moyen. Le régime général garde ses trimestres pour les autres enfants.
@@ -69,8 +70,15 @@ struct DroitsFpColumns {
 /// À quel régime reviennent les services publics d'une personne.
 enum class SortDesServices : std::uint8_t {
     Aucun,          ///< pas de service public
-    Retablis,       ///< au régime général : moins de deux ans de services
+    Retablis,       ///< au régime général : pas assez de services
     PensionPublique,
+};
+
+/// Dates des services publics d'une personne.
+struct DatesPubliques {
+    Date recrutement;  ///< premier jour de services
+    Date effet;        ///< de la pension publique, réelle ou supposée ; celle du régime général peut suivre
+    Date radiation;    ///< premier jour sans service, au plus tard `effet` (ServicesPublics::cessation)
 };
 
 /// Même usage que les autres lots : clear, puis pour chaque personne ouvrir et ce qui la
@@ -107,11 +115,9 @@ public:
     /// toutes les autres.
     void ligne_rg(Year annee, Cents spc, Trimestres cotises, Trimestres assimiles);
     /// Services publics de la personne ouverte : ses lignes DroitsFp, par année croissante.
-    /// `effet` : date d'effet de sa pension publique, réelle ou supposée ; celle du régime
-    /// général peut être postérieure.
-    void services(Date recrutement, Date effet, const DroitsFpColumns& cols, std::span<const DroitsFpId> rows);
+    void services(const DatesPubliques& dates, const DroitsFpColumns& cols, std::span<const DroitsFpId> rows);
     /// Une seule année, après celles déjà données.
-    void services(Date recrutement, Date effet, Year annee, const ServicesFp& s);
+    void services(const DatesPubliques& dates, Year annee, const ServicesFp& s);
 
     /// Ce que la pension publique retient d'une personne, en plus de sa carrière.
     struct FaitsPublics {
@@ -243,6 +249,7 @@ private:
     std::vector<std::size_t> premiere_fp_;  ///< première de ses lignes annee_fp_…
     std::vector<Date> recrutement_;
     std::vector<Date> effet_public_;
+    std::vector<Date> radiation_;
     std::vector<SortDesServices> sort_;
     std::vector<MajorationsEnfantsRg> total_;
     std::vector<FaitsPublics> publics_;  ///< vide si le lot n'a aucun service public
@@ -283,6 +290,8 @@ struct ServicesPublics {
     /// Premier jour sans service avant `effet` : fin du dernier emploi public, ou `effet` si
     /// cet emploi dure encore. La personne a au moins un emploi public avant `effet`.
     [[nodiscard]] Date cessation(PersonId p, Date effet) const noexcept;
+    /// Radiation des cadres vue d'une date `effet` : la cessation, au plus tard le départ (EAD-076).
+    [[nodiscard]] Date radiation(PersonId p, Date effet) const noexcept { return cessation(p, effet_public(p, effet)); }
     /// Jours de services avant `fin`, à la veille, et avant le départ. L'année de `fin` est lue dans les épisodes :
     /// sa ligne DroitsFp n'a pas besoin d'exister, et la situation en cours se prolonge.
     [[nodiscard]] Jours jours_avant(PersonId p, Date fin) const noexcept;

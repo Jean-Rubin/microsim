@@ -11,10 +11,12 @@
 
 #include "support/engine_support.hpp"
 #include "support/population_gen.hpp"
+#include "support/test_scale.hpp"
 
 #include "microsim/legislation/carriere_effective.hpp"
 #include "microsim/legislation/catala_backend.hpp"
 #include "microsim/legislation/native_backend.hpp"
+#include "microsim/rng/philox.hpp"
 #include "microsim/table/group_index.hpp"
 
 #include <catch2/catch_template_test_macros.hpp>
@@ -185,7 +187,8 @@ Resultat liquide(const B& backend, const Droits& d, PersonId p, Date naissance, 
     LotCarrieresRg carrieres{d.familles, d.dr};
     carrieres.ouvrir(p, effet, d.rg_de(p));
     if (recrutement_et_effet_public) {
-        carrieres.services(recrutement_et_effet_public->first, recrutement_et_effet_public->second, d.fp, d.fp_de(p));
+        const auto [recrutement, public_le] = *recrutement_et_effet_public;
+        carrieres.services({recrutement, public_le, public_le}, d.fp, d.fp_de(p));
     }
     REQUIRE(carrieres.executer(ctx).has_value());
     LotLiquidationRg liq;
@@ -206,21 +209,27 @@ TEMPLATE_TEST_CASE("coordination FP : droit, rétablissement et enfants, cas typ
     SECTION("cas 1 : deux années de services, 730 jours") {
         const std::vector<Jours> jours{Jours{729}, Jours{730}, Jours{731}, Jours{547}, Jours{0}};
         const std::vector<PersonId> person{PersonId{1}, PersonId{2}, PersonId{3}, PersonId{4}, PersonId{5}};
-        const std::vector<Date> effet(5, date(2026, 9, 1));
+        const std::vector<Date> radiation(5, date(2026, 9, 1));
         std::vector<DroitPensionFp> droit(5);
-        REQUIRE(backend.droit_pension_fp({person, jours, effet}, {droit}).has_value());
+        REQUIRE(backend.droit_pension_fp({person, jours, radiation}, {droit}).has_value());
         using enum DroitPensionFp;
         CHECK(droit == std::vector<DroitPensionFp>{NonOuvert, Ouvert, Ouvert, NonOuvert, NonOuvert});
     }
-    SECTION("quinze années de services avant 2011, 5 478 jours") {
-        const std::vector<Jours> jours{Jours{730}, Jours{5'477}, Jours{5'478}, Jours{5'477}, Jours{729}};
-        const std::vector<Date> effet{date(2010, 12, 1), date(2010, 12, 1), date(2010, 12, 1), date(2011, 1, 1),
-                                      date(2011, 1, 1)};
-        const std::vector<PersonId> person{PersonId{1}, PersonId{2}, PersonId{3}, PersonId{4}, PersonId{5}};
-        std::vector<DroitPensionFp> droit(5);
-        REQUIRE(backend.droit_pension_fp({person, jours, effet}, {droit}).has_value());
+    SECTION("radié avant 2011 : quinze années de services, 5 478 jours") {
+        // Même cas 1 : les deux derniers sont l'agent de cinq ans, sans et avec retour en 2012.
+        const std::vector<Jours> jours{Jours{730}, Jours{5'477}, Jours{5'478}, Jours{5'477},
+                                       Jours{730}, Jours{729},   Jours{1'827}, Jours{1'887}};
+        const Date en_2010 = date(2010, 12, 31);
+        const Date en_2011 = date(2011, 1, 1);
+        const std::vector<Date> radiation{en_2010, en_2010, en_2010, en_2011,
+                                          en_2011, en_2011, date(2005, 1, 1), date(2012, 3, 1)};
+        const std::vector<PersonId> person{PersonId{1}, PersonId{2}, PersonId{3}, PersonId{4},
+                                           PersonId{5}, PersonId{6}, PersonId{7}, PersonId{8}};
+        std::vector<DroitPensionFp> droit(8);
+        REQUIRE(backend.droit_pension_fp({person, jours, radiation}, {droit}).has_value());
         using enum DroitPensionFp;
-        CHECK(droit == std::vector<DroitPensionFp>{NonOuvert, NonOuvert, Ouvert, Ouvert, NonOuvert});
+        CHECK(droit == std::vector<DroitPensionFp>{NonOuvert, NonOuvert, Ouvert, Ouvert, Ouvert, NonOuvert, NonOuvert,
+                                                   Ouvert});
     }
     SECTION("rétablissement : le plafond est celui de chaque année") {
         // Plafonds fictifs de 40 000 € en 2024 et 45 000 € en 2025 ; 30 000 € au compte plus
@@ -342,6 +351,37 @@ TEMPLATE_TEST_CASE("coordination FP : droit, rétablissement et enfants, cas typ
         CHECK(b.error() == echec);
         CHECK(c.error() == echec);
     }
+}
+
+TEMPLATE_TEST_CASE("coordination FP : droit selon la radiation, comparé à la règle écrite à part", "[slow][legislation]",
+                   CatalaBackend, NativeBackend) {
+    // Deux ans, ou quinze pour qui est radié avant 2011 (EAD-076). La moitié des tirages est à un mois
+    // du 1er janvier 2011, l'autre entre 1975 et 2046 ; de même pour les seuils de 730 et 5 478 jours.
+    const TestType backend{baremes_unite()};
+    const std::size_t n = slow_test_size(20'000);
+    constexpr rng::StreamKey kCle{rng::Seed{2'011}, rng::StreamId::PopulationSynthetique, Year{2011}};
+    std::vector<PersonId> person;
+    std::vector<Jours> jours;
+    std::vector<Date> radiation;
+    std::vector<DroitPensionFp> attendu;
+    std::size_t retablis = 0;  // deux ans de services, pas quinze, radiés avant 2011
+    for (std::uint32_t i = 0; i < n; ++i) {
+        const auto u = [&](std::uint32_t rang) { return rng::uniform(kCle, PersonId{i}, rng::EventRank{rang}); };
+        const auto entre = [](double x, int a, int b) { return a + static_cast<int>(x * (b - a + 1)); };
+        const int pres = u(1) < 0.5 ? 730 : 5'478;
+        const int j = u(0) < 0.5 ? pres + entre(u(2), -2, 2) : entre(u(2), 0, 16'000);
+        const Date r = date(2011, 1, 1) + std::chrono::days{u(3) < 0.5 ? entre(u(4), -30, 30) : entre(u(4), -13'000, 13'000)};
+        person.push_back(PersonId{i});
+        jours.push_back(Jours{j});
+        radiation.push_back(r);
+        const bool ouvert = j >= 5'478 || (j >= 730 && year_of(r) >= Year{2011});
+        attendu.push_back(ouvert ? DroitPensionFp::Ouvert : DroitPensionFp::NonOuvert);
+        retablis += !ouvert && j >= 730 ? 1U : 0U;
+    }
+    std::vector<DroitPensionFp> droit(n);
+    REQUIRE(backend.droit_pension_fp({person, jours, radiation}, {droit}).has_value());
+    CHECK(droit == attendu);
+    CHECK(retablis > n / 10);
 }
 
 TEMPLATE_TEST_CASE("carrière effective : polypensionnés P1 et P2", "[fast][legislation]", CatalaBackend,
@@ -466,7 +506,7 @@ TEMPLATE_TEST_CASE("carrière effective : enfants d'une polypensionnée (P11)", 
     for (const auto& [jour, eleves] : {std::pair{date(2028, 5, 10), 1}, std::pair{date(2028, 5, 11), 2}}) {
         LotCarrieresRg carriere{d.familles, d.dr};
         carriere.ouvrir(apres_depart, jour, d.rg_de(apres_depart));
-        carriere.services(date(2000, 1, 1), jour, d.fp, d.fp_de(apres_depart));
+        carriere.services({date(2000, 1, 1), jour, jour}, d.fp, d.fp_de(apres_depart));
         REQUIRE(carriere.executer(contexte(backend)).has_value());
         CHECK(carriere.faits_publics(0).eleves == NombreEnfants{eleves});
     }
@@ -536,7 +576,7 @@ TEST_CASE("carrière effective : un échec par personne, sans effet sur les autr
     LotCarrieresRg carrieres{d.familles, d.dr};
     for (const PersonId p : {sans_plafond, saine}) {
         carrieres.ouvrir(p, effet, d.rg_de(p));
-        carrieres.services(date(1973, 1, 1), effet, d.fp, d.fp_de(p));
+        carrieres.services({date(1973, 1, 1), effet, effet}, d.fp, d.fp_de(p));
     }
     const BatchResult r = carrieres.executer(ctx);
     REQUIRE_FALSE(r.has_value());
@@ -627,7 +667,7 @@ TEST_CASE("carrière effective : fusion des régimes, comparée à une définiti
                 const Ligne& l = attendus[i].at(2026);
                 carrieres.ligne_rg(l.annee, l.spc, l.cotises, l.assimiles);
             }
-            carrieres.services(date(1985, 1, 1), effet, d.fp, d.fp_de(ps[i]));
+            carrieres.services({date(1985, 1, 1), effet, effet}, d.fp, d.fp_de(ps[i]));
         }
         RC_ASSERT(carrieres.executer(ctx).has_value());
         LotLiquidationRg liq;

@@ -22,6 +22,7 @@
 
 #include <catch2/catch_template_test_macros.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <algorithm>
 #include <chrono>
@@ -710,6 +711,40 @@ TEST_CASE("réversion publique simulée : moins de deux ans de services, la RAFP
     // Le mari a touché sa prestation en capital : rien ne revient à sa veuve (arrêté, art. 4).
     CHECK(pop.get<pensions::Capital>()[*ligne(pop, mari, mari, Regime::Rafp)] > Cents{0});
     CHECK(rien(pop, veuve, mari, Regime::Rafp));
+}
+
+TEST_CASE("réversion publique simulée : défunt radié avant 2011 avec moins de quinze ans",
+          "[fast][legislation][fonction_publique][reversion]") {
+    // Dix ans de services, finis un jour plus tôt ou plus tard ; retraité en 2012, ou mort sans pension.
+    // Radié avant 2011, le défunt n'a aucun droit public : sa veuve n'a que la réversion du régime
+    // général, et la RAFP (EAD-076).
+    const Date deces = ymd(2016, 3, 10);
+    const bool retraite = GENERATE(true, false);
+    INFO((retraite ? "retraité" : "mort sans pension"));
+    Population pop{2020y};
+    const auto defunt = [&](Date radiation) {
+        const PersonId mari = add_person(pop, add_household(pop), ymd(1949, 6, 15), deces, Sex::Male);
+        const Date fin = retraite ? ymd(2012, 1, 1) : deces;
+        add_episode(pop, mari, ymd(1976, 1, 1), ymd(2001, 1, 1), EpisodeState::EmploymentPrivate, k24000);
+        add_episode(pop, mari, ymd(2001, 1, 1), radiation, kSedentaire, k24000);
+        add_episode(pop, mari, radiation, fin, EpisodeState::EmploymentPrivate, k24000);
+        if (retraite) {
+            add_episode(pop, mari, fin, deces, EpisodeState::Retirement, Cents{0});
+        }
+        const PersonId veuve = conjoint(pop, ymd(1955, 3, 20));
+        veuvage(pop, veuve, mari, ymd(1980, 6, 1));
+        return std::pair{mari, veuve};
+    };
+    const auto [avant, veuve_avant] = defunt(ymd(2010, 12, 31));
+    const auto [apres, veuve_apres] = defunt(ymd(2011, 1, 1));
+    pop = rejouer(std::move(pop));
+
+    CHECK_FALSE(ligne(pop, avant, avant, Regime::Sre).has_value());
+    CHECK(rien(pop, veuve_avant, avant));
+    CHECK(ligne(pop, apres, apres, Regime::Sre).has_value() == retraite);
+    CHECK(reversion(pop, veuve_apres, apres).mensuel > Cents{0});
+    CHECK(reversion(pop, veuve_avant, avant, Regime::Rg).mensuel >
+          reversion(pop, veuve_apres, apres, Regime::Rg).mensuel);
 }
 
 TEST_CASE("réversion publique simulée : décès avant le rejeu", "[fast][legislation][fonction_publique][reversion]") {

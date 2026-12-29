@@ -17,7 +17,8 @@
 // t+1. Sans pension publique, les deux dates sont confondues.
 //
 // Quel régime décide du départ (J4, tâche 6) : à chaque date essayée, la pension publique pour
-// qui a assez de services à cette date (deux ans), même anciens et suivis d'un emploi privé ;
+// qui a assez de services à cette date (deux ans, ou quinze pour qui a quitté la fonction publique
+// avant 2011), même anciens et suivis d'un emploi privé ;
 // celle du régime général pour tous les autres, services rétablis compris
 // (carriere_effective.hpp). La pension du régime général d'un polypensionné n'entre donc pas
 // dans la décision (EAD-039). Une exception (J4 bis, tâche 3) : l'ancien agent actif qui occupe
@@ -139,7 +140,8 @@
 // dans l'année passe d'un essai au régime général, où ses services sont rétablis, à un essai
 // public, où ses enfants donnent moins de trimestres : le taux plein peut se perdre. Ces
 // personnes sont donc essayées tous les mois, quelle que soit l'issue de décembre. Après le
-// départ, le régime est fixé.
+// départ, le régime est fixé. Qui revient au public le 1er janvier, après un passage fini avant 2011,
+// change aussi d'essai, mais ce seul jour, où il ne peut pas partir : sa situation commence.
 //
 // Aucune monotonie n'est supposée entre janvier et novembre. tests/engine/test_departure.cpp
 // compare le module à un balayage complet des 12 mois, en 2020, 2023, 2026 et 2027, puis sous la

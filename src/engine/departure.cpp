@@ -273,15 +273,16 @@ public:
             const PersonId p = essayes_[i];
             carrieres_.ouvrir(p, d, dr_groups_[p]);
             if (situations_->services[p.value()] != 0) {
-                const Date recrutement = *date_de_recrutement(ep_, ep_groups_[p]);
                 const Date effet_public = std::min(d, situations_->depart[p.value()].value_or(d));
-                carrieres_.services(recrutement, effet_public, services_.fp, fp_groups_[p]);
+                const DatesPubliques dates{*date_de_recrutement(ep_, ep_groups_[p]), effet_public,
+                                           services_.cessation(p, effet_public)};
+                carrieres_.services(dates, services_.fp, fp_groups_[p]);
                 if (const std::size_t k = projected_fp_[i]; k != kNone) {
                     // Les jours projetés ne comptent pas pour la catégorie active : ses 17 ans
                     // ouvrent un droit dès 57 ans, qu'une transition d'ici là pourrait refermer.
                     ServicesFp s = services_projetes_.services(k);
                     s.sedentaires += std::exchange(s.actifs, Jours{0});
-                    carrieres_.services(recrutement, effet_public, annee_, s);
+                    carrieres_.services(dates, annee_, s);
                 }
             }
             if (const std::size_t k = projected_[i]; k != kNone) {

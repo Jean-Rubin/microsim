@@ -228,7 +228,7 @@ ResultatLiquidations liquider_progressives(const ContexteRg& ctx, const FaitsDro
     }
     ResultatLiquidations r = liquider_droits_propres(ctx, arretes, demandes);
     for (PensionsLiquidees& x : r.pensions) {
-        // Sans pension publique, des services de moins de deux ans sont rétablis au régime général.
+        // Sans droit à une pension publique, les services sont rétablis au régime général.
         if (x.effet_public && !affilie_au_rg(arretes.dr, droits_de[x.person])) {
             x.effet_rg = std::nullopt;
         }

@@ -24,8 +24,9 @@ Simplifications, au registre `docs/ecarts-au-droit.md` : EAD-040.
 déclaration champ d'application DroitAPension:
   # Services effectifs de toute la carrière, en jours calendaires.
   entrée jours_services contenu entier
-  # Date d'effet de la pension publique, réelle ou supposée (EAD-076).
-  entrée date_effet_publique contenu date
+  # Radiation des cadres : premier jour sans service après le dernier emploi public, ou date
+  # d'effet, réelle ou supposée, de qui est encore en service (EAD-076).
+  entrée date_radiation contenu date
   contexte jours_services_minimum contenu entier
   résultat droit_ouvert contenu booléen
 
@@ -87,8 +88,11 @@ il manque un seul jour. Les bonifications ne sont pas des services effectifs.
 LEGIARTI000006400865) ouvrait le droit « aux fonctionnaires après quinze années accomplies de
 services civils et militaires effectifs ». Quinze années de date à date font 5 478 ou 5 479
 jours : le seuil est de 5 478. La loi n° 2010-1330, article 53, VI, réserve les deux ans « aux
-fonctionnaires radiés des cadres à compter du 1er janvier 2011 ». Le modèle prend la date d'effet
-de la pension pour date de radiation (EAD-076).
+fonctionnaires radiés des cadres à compter du 1er janvier 2011 ». C'est donc la **radiation** qui
+choisit la durée exigée, et non la date d'effet de la pension : qui a quitté la fonction publique
+en 2005 après dix ans de services n'a pas de pension publique, même s'il prend sa retraite en 2030.
+Le modèle tient la fin du dernier emploi public pour la radiation (EAD-076). Qui a servi jusqu'au
+31 décembre 2010 est radié le lendemain : deux ans lui suffisent.
 
 Le 2° de L. 4, sans condition de durée en cas d'invalidité, est hors champ (EAD-006).
 
@@ -96,7 +100,7 @@ Le 2° de L. 4, sans condition de durée en cas d'invalidité, est hors champ (E
 champ d'application DroitAPension:
   assertion jours_services >= 0
   définition jours_services_minimum égal à
-    si date_effet_publique < |2011-01-01| alors 5478 sinon 730
+    si date_radiation < |2011-01-01| alors 5478 sinon 730
   définition droit_ouvert égal à jours_services >= jours_services_minimum
 ```
 

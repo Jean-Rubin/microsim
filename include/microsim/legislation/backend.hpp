@@ -109,13 +109,16 @@ struct AcquisitionFpOut {
 
 // --- Fonction publique : coordination avec le régime général -------------------------
 
-/// Droit à une pension publique (L. 4 et R. 4-1 du CPCMR), selon la durée des services.
+/// Droit à une pension publique (L. 4 et R. 4-1 du CPCMR), selon la durée des services et la date
+/// de radiation : deux ans depuis 2011, quinze ans avant.
 enum class DroitPensionFp : std::uint8_t { NonOuvert, Ouvert };
 
 struct DroitPensionFpIn {
     std::span<const PersonId> person;
     std::span<const Jours> jours_services;  ///< toute la carrière, jours calendaires
-    std::span<const Date> date_effet;       ///< de la pension publique, réelle ou supposée
+    /// Radiation des cadres : premier jour sans service après le dernier emploi public, au plus
+    /// tard la date d'effet, réelle ou supposée (EAD-076).
+    std::span<const Date> date_radiation;
 };
 
 struct DroitPensionFpOut {

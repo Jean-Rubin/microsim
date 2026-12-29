@@ -30,7 +30,7 @@ std::optional<LegislationError> droit_row(const void* context, std::size_t i) {
     const auto& b = *static_cast<const DroitBatch*>(context);
     FpCoordination__DroitAPension_in in{};
     in.FpCoordination__jours_services_in = to_catala(b.in->jours_services[i]);
-    in.FpCoordination__date_effet_publique_in = to_catala(b.in->date_effet[i]);
+    in.FpCoordination__date_radiation_in = to_catala(b.in->date_radiation[i]);
     in.FpCoordination__jours_services_minimum_in = CATALA_NONE;
     const FpCoordination__DroitAPension* r = FpCoordination__droit_a_pension(&in);
     b.out->droit[i] = *r->FpCoordination__droit_ouvert != 0 ? DroitPensionFp::Ouvert : DroitPensionFp::NonOuvert;
@@ -105,7 +105,7 @@ std::optional<LegislationError> enfants_fp_row(const void* context, std::size_t 
 
 BatchResult CatalaBackend::droit_pension_fp(const DroitPensionFpIn& in, const DroitPensionFpOut& out) const {
     const std::size_t n = in.person.size();
-    if (in.jours_services.size() != n || in.date_effet.size() != n || out.droit.size() != n) {
+    if (in.jours_services.size() != n || in.date_radiation.size() != n || out.droit.size() != n) {
         return detail::whole_batch_failure(LegislationError::SizeMismatch, in.person);
     }
     const DroitBatch batch{&in, &out};

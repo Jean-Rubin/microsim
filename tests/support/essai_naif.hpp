@@ -42,6 +42,8 @@ namespace microsim::testing {
 ///   - Carrières longues : anciens agents actifs revenus à l'emploi privé, 60 ans en 2020 ou en
 ///     2023 ; et salariés à qui les 158 trimestres d'avant 2020 et les 4 de l'année planifiée en
 ///     donnent 162, un ou deux de moins que la réforme de 2023 n'en demande avec un levier de −6.
+///   - Radiés avant 2011 : dix ans de services, finis en 2004, entre deux emplois privés ; un enfant.
+///     Aucun droit public, faute de quinze ans.
 inline Population agents_avant_rejeu(rng::Seed seed, std::uint32_t households) {
     using namespace std::chrono;
     SyntheticParams sp;
@@ -98,6 +100,14 @@ inline Population agents_avant_rejeu(rng::Seed seed, std::uint32_t households) {
         const PersonId salarie = add_person(pop, add_household(pop), jour(1962 + k % 2, 1 + k % 7, 10));
         add_episode(pop, salarie, jour(1980, 10, 1), jour(1981, 1, 1), EpisodeState::EmploymentPrivate, Cents{1'240'000});
         add_episode(pop, salarie, jour(1981, 1, 1), std::nullopt, EpisodeState::EmploymentPrivate, Cents{2'000'000});
+        const PersonId radie = add_person(pop, add_household(pop), jour(1957 + k % 9, 1 + k % 11, 10));
+        add_episode(pop, radie, jour(1978 + k % 5, 1, 1), jour(1995, 1, 1), EpisodeState::EmploymentPrivate,
+                    Cents{2'000'000});
+        add_episode(pop, radie, jour(1995, 1, 1), jour(2005, 1, 1),
+                    k % 3 == 0 ? EpisodeState::EmploymentFpActive : EpisodeState::EmploymentFpSedentaire,
+                    Cents{2'000'000});
+        add_episode(pop, radie, jour(2005, 1, 1), std::nullopt, EpisodeState::EmploymentPrivate, Cents{2'000'000});
+        add_filiation(pop, radie, add_person(pop, add_household(pop), jour(1997, 5, 10)));
     }
     return pop;
 }
@@ -242,6 +252,13 @@ public:
         return jours;
     }
 
+    /// Droit à une pension publique au jour `fin` : 730 jours de services, ou 5 478 pour qui a
+    /// quitté son dernier emploi public avant 2011.
+    [[nodiscard]] bool droit_public(PersonId p, Year annee, Date fin) const {
+        const Date reforme = std::chrono::sys_days{std::chrono::year{2011} / 1 / 1};
+        return services(p, annee, fin) >= Jours{cessation(p, fin) < reforme ? 5'478 : 730};
+    }
+
     /// Début d'activité, et trimestres de 2023 comme pour un effet au 1er août : clause de
     /// sauvegarde des nés du 1/9/1961 au 31/12/1963, effet depuis le 1/9/2023.
     [[nodiscard]] legislation::FaitsCarriereLongue carriere_longue(const legislation::ContexteRg& ctx, PersonId p,
@@ -281,7 +298,7 @@ private:
                 pop_->get<droits_rg::TrimestresCotises>(), pop_->get<droits_rg::TrimestresAssimiles>()};
     }
     /// Carrière de p pour un effet au 1er du mois m de `annee`, seule personne du lot. Rend le droit à
-    /// une pension publique : 730 jours de services.
+    /// une pension publique.
     bool projeter(const legislation::ContexteRg& ctx, PersonId p, Year annee, int m, std::optional<Date> depart,
                   legislation::LotCarrieresRg& carriere) const {
         const Date debut = first_day_of(annee);
@@ -306,11 +323,11 @@ private:
                               acq.trimestres_assimiles(0));
         }
         const Date fin = std::min(d, depart.value_or(d));
-        const Jours jours = ajouter_services(ctx, p, annee, fin, carriere);
+        ajouter_services(ctx, p, annee, fin, carriere);
         REQUIRE(carriere.executer(ctx).has_value());
-        const bool droit_public = jours >= Jours{730};
-        REQUIRE((carriere.sort_des_services(0) == legislation::SortDesServices::PensionPublique) == droit_public);
-        return droit_public;
+        const bool publique = droit_public(p, annee, fin);
+        REQUIRE((carriere.sort_des_services(0) == legislation::SortDesServices::PensionPublique) == publique);
+        return publique;
     }
     [[nodiscard]] BilanAnnuel projection(PersonId p, Year annee, Date fin) const {
         const EpisodeColumns ep{pop_->get<episodes::Start>(), pop_->get<episodes::End>(),
@@ -332,12 +349,11 @@ private:
         return fin;
     }
     /// Services de p avant `fin` : lignes de droits, puis l'année projetée, dont les jours ne
-    /// comptent pas pour la catégorie active. Rend leur durée.
-    Jours ajouter_services(const legislation::ContexteRg& ctx, PersonId p, Year annee, Date fin,
+    /// comptent pas pour la catégorie active.
+    void ajouter_services(const legislation::ContexteRg& ctx, PersonId p, Year annee, Date fin,
                            legislation::LotCarrieresRg& carriere) const {
-        const Jours jours = services(p, annee, fin);
-        if (jours == Jours{0}) {
-            return jours;
+        if (services(p, annee, fin) == Jours{0}) {
+            return;
         }
         std::optional<Date> recrutement;
         for (const EpisodeId e : ep_groups_[p]) {
@@ -346,7 +362,9 @@ private:
             }
         }
         REQUIRE(recrutement.has_value());
-        const auto ligne = [&](Year y, const legislation::ServicesFp& s) { carriere.services(*recrutement, fin, y, s); };
+        const auto ligne = [&](Year y, const legislation::ServicesFp& s) {
+            carriere.services({*recrutement, fin, cessation(p, fin)}, y, s);
+        };
         for (const DroitsFpId r : fp_groups_[p]) {
             ligne(pop_->get<droits_fp::Year>()[r],
                   {pop_->get<droits_fp::Traitement>()[r], pop_->get<droits_fp::JoursSedentaires>()[r],
@@ -364,7 +382,6 @@ private:
             ligne(annee, {s.traitement, s.sedentaires + s.actifs, Jours{0}, s.trimestres, CentiPoints{0},
                           s.traitement_temps_plein, s.liquidables});
         }
-        return jours;
     }
 
     const Population* pop_;

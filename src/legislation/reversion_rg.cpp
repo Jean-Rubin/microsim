@@ -199,8 +199,8 @@ private:
 
 /// Droits propres acquis à la fin de t.
 ///   - assurée au régime général : au moins un trimestre, ou des services publics qui y sont
-///     rétablis, faute de deux ans ;
-///   - fonction publique : deux ans de services, sans pension publique encore ;
+///     rétablis, faute de droit à une pension publique ;
+///   - fonction publique : assez de services (carriere_effective.hpp), sans pension publique encore ;
 ///   - RAFP : des points.
 class Assures {
 public:
@@ -213,7 +213,7 @@ public:
     Assures(const FaitsReversion& f, const PensionsPropresRg& propres, Year t, Question question,
             std::vector<PersonId> person)
         : f_{f}, t_{t} {
-        // Une pension publique suppose deux ans de services : rien à demander.
+        // Une pension publique suppose assez de services : rien à demander.
         const auto a_demander = [&](PersonId p) {
             return propres.publique(p) == nullptr && (question == Question::TousRegimes || !trimestre_rg(p)) &&
                    std::ranges::any_of(f.publics.lignes_de[p], [&](DroitsFpId r) {

@@ -26,7 +26,7 @@
 //
 // Services publics (J4, tâche 6) : la carrière d'un défunt est sa carrière effective
 // (carriere_effective.hpp). Qui n'a que des services publics est assuré au régime général
-// si ces services y sont rétablis, faute de deux ans ; sinon, il n'y laisse aucun droit. La
+// si ces services y sont rétablis, faute de droit à pension publique ; sinon, il n'y laisse aucun droit. La
 // réversion publique est à part (reversion_publique.hpp).
 //
 // Ressources (R. 353-1 CSS ; J4, tâche 10), sur les 3 ou 12 mois qui précèdent la date x :

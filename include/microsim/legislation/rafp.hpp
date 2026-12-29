@@ -35,8 +35,8 @@ inline constexpr Year kPremiereAnneeRafp{2005};
 /// Une personne partie qui a eu un emploi public, et n'a pas encore sa RAFP.
 struct AttenteRafp {
     PersonId person;
-    /// Admission à la retraite. C'est le départ : la première pension de base, publique ou, sous
-    /// deux ans de services, du régime général, prend effet ce jour-là.
+    /// Admission à la retraite. C'est le départ : la première pension de base, publique ou, sans
+    /// assez de services, du régime général, prend effet ce jour-là.
     Date admission;
 };
 

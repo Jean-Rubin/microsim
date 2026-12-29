@@ -328,7 +328,7 @@ TEST_CASE("retraite progressive : la date planifiée égale un balayage complet 
             if (attendue) {
                 reportees += des_janvier && *attendue == first_of_month_plus(first_day_of(annee), months{1}) ? 1U : 0U;
                 ++planifiees;
-                publiques += naif.services(p, annee, *attendue) >= Jours{730} ? 1U : 0U;
+                publiques += naif.droit_public(p, annee, *attendue) ? 1U : 0U;
                 apres_janvier += *attendue > first_day_of(annee) ? 1U : 0U;
                 mois.ajouter(year_month_day{*attendue}.month());
             }

@@ -116,7 +116,7 @@ struct Veuve {
     Date effet_agirc_arrco = kAncien;  ///< de sa réversion
     Date effet_publiques = kEffet;
     bool suspendues = false;
-    int annees_de_services = 0;
+    int annees_de_services = 0;  ///< depuis le 1er janvier 2000
     CentiPoints points_rafp{0};
     std::optional<Propre> nouvelle_rg = std::nullopt;
     std::optional<Propre> nouvelle_agirc_arrco = std::nullopt;
@@ -538,8 +538,9 @@ TEMPLATE_TEST_CASE("ressources de la réversion : révisions et date définitive
         };
         CHECK(droit(0).etat == DefinitiveEntiere);
         CHECK(droit(1).etat == DefinitiveEntiere);  // moins de deux ans : tout est au régime général
-        CHECK(droit(3).etat == Revisable);
-        CHECK_FALSE(droit(3).date_definitive.has_value());
+        CHECK(droit(10).etat == DefinitiveEntiere);  // de même, radiée avant 2011 : il en faut quinze
+        CHECK(droit(11).etat == Revisable);
+        CHECK_FALSE(droit(11).date_definitive.has_value());
     }
 }
 

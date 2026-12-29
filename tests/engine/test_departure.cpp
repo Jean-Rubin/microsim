@@ -238,6 +238,7 @@ TEST_CASE("départ : le module égale un balayage complet des 12 mois", "[fast][
     const DepartureParams dp;
     const EssaiNaif naif{initial};
     std::size_t publics = 0;    // départs avec une pension publique
+    std::size_t radies = 0;     // départs avec deux ans de services, mais finis avant 2011 : aucun droit public
     std::size_t traversees = 0; // deux ans de services atteints dans l'année
     std::size_t perdus = 0;     // parmi eux, départ avant décembre, où le taux plein est perdu
     std::size_t longues = 0;    // départs pour carrière longue
@@ -296,7 +297,8 @@ TEST_CASE("départ : le module égale un balayage complet des 12 mois", "[fast][
             CHECK(pop.get<persons::PlannedRetirement>()[p] == expected);
             CHECK(pop.get<persons::DepartAnticipe>()[p].has_value() == longue);
             // Avec une pension publique : voir test_effet_rg.cpp.
-            if (expected && naif.services(p, annee, *expected) < Jours{730}) {
+            if (expected && !naif.droit_public(p, annee, *expected)) {
+                radies += naif.services(p, annee, *expected) >= Jours{730} ? 1U : 0U;
                 CHECK(pop.get<persons::PlannedEffetRg>()[p] == expected);
             }
         }
@@ -305,7 +307,8 @@ TEST_CASE("départ : le module égale un balayage complet des 12 mois", "[fast][
         CHECK(departures > 0);
         CHECK(avec_enfants > 0);
     }
-    INFO(publics << " départs publics, " << traversees << " franchissements, " << perdus << " taux pleins perdus, "
+    INFO(publics << " départs publics, " << radies << " radiés avant 2011, " << traversees
+                 << " franchissements, " << perdus << " taux pleins perdus, "
                  << longues << " carrières longues, dont " << clauses << " de la clause, " << refermes << " refermées, "
                  << prives << " en emploi privé");
     CHECK(longues > 0);
@@ -313,6 +316,7 @@ TEST_CASE("départ : le module égale un balayage complet des 12 mois", "[fast][
     CHECK(refermes > 0);
     CHECK(prives > 0);
     CHECK(publics > 0);
+    CHECK(radies > 0);
     CHECK(traversees > 0);
     CHECK(perdus > 0);
 }

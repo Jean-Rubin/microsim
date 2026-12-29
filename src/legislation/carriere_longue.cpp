@@ -79,13 +79,13 @@ BatchResult CarrieresLongues::compter_2023(const ContexteRg& ctx, std::span<cons
         carrieres.ligne_rg(detail::kAnneeReforme2023, prives.salaire_porte_au_compte(i), prives.trimestres_cotises(i),
                            prives.trimestres_assimiles(i));
         const std::optional<Date> recrutement = date_de_recrutement(publics_->ep, publics_->episodes_de[p]);
+        const DatesPubliques dates{recrutement.value_or(effet), publics_->effet_public(p, effet),
+                                   publics_->radiation(p, effet)};
         if (recrutement && *recrutement < kDernierEffet) {
-            carrieres.services(*recrutement, publics_->effet_public(p, effet), publics_->fp,
-                               avant_2023(publics_->fp.annee, publics_->lignes_de[p]));
+            carrieres.services(dates, publics_->fp, avant_2023(publics_->fp.annee, publics_->lignes_de[p]));
         }
         if (k < services.size() && services.person(k) == p) {
-            carrieres.services(*recrutement, publics_->effet_public(p, effet), detail::kAnneeReforme2023,
-                               services.services(k));
+            carrieres.services(dates, detail::kAnneeReforme2023, services.services(k));
             ++k;
         }
     }

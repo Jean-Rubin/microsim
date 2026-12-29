@@ -24,8 +24,8 @@
 // L'année du départ compte jusqu'à la veille de la date d'effet, et celle du décès jusqu'au
 // décès, comme pour les points Agirc-Arrco : l'appelant borne le bilan au départ.
 //
-// La pension qu'ils ouvrent est dans pension_publique.hpp, la RAFP dans rafp.hpp ; leur retour au régime général, en
-// dessous de deux ans, dans carriere_effective.hpp.
+// La pension qu'ils ouvrent est dans pension_publique.hpp, la RAFP dans rafp.hpp ; leur retour au régime général, faute
+// d'assez de services, dans carriere_effective.hpp.
 
 #include "microsim/engine/bilan.hpp"
 #include "microsim/legislation/baremes_fp.hpp"

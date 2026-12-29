@@ -251,6 +251,59 @@ TEST_CASE("pension publique : quinze ans de services exigés avant 2011", "[fast
     CHECK(sans_retablissement < retabli);
 }
 
+TEST_CASE("pension publique : radié avant 2011 avec moins de quinze ans, pension au régime général",
+          "[fast][legislation][fonction_publique]") {
+    // Né le 15/6/1957, 62 ans au départ, le 1/7/2019 : la date d'effet ne choisit pas la durée exigée,
+    // la fin du dernier emploi public le fait (EAD-076). Privé, public, puis privé de nouveau.
+    using Emplois = std::vector<Periode>;
+    const auto partir = [](Emplois publics) {
+        Population q{2020y};
+        Emplois tous;
+        Date de = ymd(1976, 1, 1);
+        for (const Periode& e : publics) {
+            tous.push_back({de, e.debut, EpisodeState::EmploymentPrivate});
+            tous.push_back(e);
+            de = e.fin;
+        }
+        if (de < kDepart) {
+            tous.push_back({de, kDepart, EpisodeState::EmploymentPrivate});
+        }
+        carriere(q, ymd(1957, 6, 15), tous);
+        return rejouer(std::move(q));
+    };
+    const auto publique = [&](Emplois publics) { return pension(partir(std::move(publics)), kP, Regime::Sre).has_value(); };
+    const auto sedentaire = [](Date de, Date a) { return Periode{de, a, EpisodeState::EmploymentFpSedentaire}; };
+
+    // Onze ans de services moins un jour. Rétablis, ils complètent les 166 trimestres ; 32 années
+    // pleines à 20 000 € : 20 000 × 50 % / 12 = 833,333 €. Ses points RAFP ne sont pas rétablis.
+    const Population avant = partir({sedentaire(ymd(2000, 1, 1), ymd(2010, 12, 31))});
+    CHECK_FALSE(pension(avant, kP, Regime::Sre).has_value());
+    CHECK(vaut(avant.get<pensions::BaseAmount>()[pension(avant, kP, Regime::Rg).value()], 833.333));
+    CHECK(avant.get<pensions::Start>()[pension(avant, kP, Regime::Rafp).value()] == kDepart);
+
+    // Un jour de plus, radié le 1er janvier 2011 : 4 018 jours, 44 trimestres sur 166.
+    //   Publique : 18 000 × 75 % × 44 / 166 / 12 = 298,193 €, portés au minimum garanti,
+    //   15 219,93 × 44 / 166 / 12 = 336,183 €.
+    //   Régime général : 24 + 8 années et un semestre, 130 trimestres : 833,333 × 130 / 166 = 652,610 €.
+    const Population apres = partir({sedentaire(ymd(2000, 1, 1), ymd(2011, 1, 1))});
+    const PensionId sre = pension(apres, kP, Regime::Sre).value();
+    CHECK(vaut(apres.get<pensions::BaseAmount>()[sre], 298.193));
+    CHECK(vaut(apres.get<pensions::MonthlyAmount>()[sre], 336.183));
+    CHECK(vaut(apres.get<pensions::BaseAmount>()[pension(apres, kP, Regime::Rg).value()], 652.610));
+
+    // Quinze ans, 5 478 jours, ou un de moins.
+    CHECK(publique({sedentaire(ymd(1996, 1, 1), ymd(2010, 12, 31))}));
+    CHECK_FALSE(publique({sedentaire(ymd(1996, 1, 2), ymd(2010, 12, 31))}));
+    // Cinq ans de services, puis deux mois : en 2012, tous comptent avec la règle des deux ans ; en
+    // 2009, la dernière radiation précède 2011.
+    const Periode cinq_ans = sedentaire(ymd(2000, 1, 1), ymd(2005, 1, 1));
+    CHECK_FALSE(publique({cinq_ans}));
+    CHECK(publique({cinq_ans, sedentaire(ymd(2012, 1, 1), ymd(2012, 3, 1))}));
+    CHECK_FALSE(publique({cinq_ans, sedentaire(ymd(2009, 1, 1), ymd(2009, 3, 1))}));
+    // Encore en service au départ : la radiation est le départ, 730 jours suffisent.
+    CHECK(publique({sedentaire(ymd(2017, 7, 1), kDepart)}));
+}
+
 TEST_CASE("pension publique : un pur fonctionnaire n'attend rien du régime général",
           "[fast][legislation][fonction_publique][effet_rg]") {
     Population pop{2020y};
@@ -414,7 +467,7 @@ TEMPLATE_TEST_CASE("pension publique : services à temps partiel, cas R4", "[fas
         duree += trimestres;
         const std::int64_t annee = year{y}.is_leap() ? 366 : 365;
         const std::int64_t plein = 3'360'000 * n / annee;
-        carrieres.services(ymd(2001, 6, 1), effet, year{y},
+        carrieres.services({ymd(2001, 6, 1), effet, effet}, year{y},
                            {.traitement = Cents{3'360'000 * (100 * pleins + q.value() * partiels) / (100 * annee)},
                             .sedentaires = Jours{static_cast<std::int32_t>(n)},
                             .actifs = Jours{0},
@@ -455,7 +508,7 @@ TEST_CASE("pension publique : traitement moyen, un lot de plusieurs tranches", "
                                                std::tuple{2U, 1992, 5'000'000}}) {
         carrieres.ouvrir(PersonId{i}, effet, {});
         for (int y = debut; y < 2030; ++y) {
-            carrieres.services(ymd(debut, 1, 1), effet, year{y},
+            carrieres.services({ymd(debut, 1, 1), effet, effet}, year{y},
                                {.traitement = Cents{0},  // la pension ne lit que le traitement à temps complet
                                 .sedentaires = Jours{365},
                                 .actifs = Jours{0},
@@ -795,7 +848,8 @@ TEST_CASE("pension publique : le défunt ne laisse au privé que les droits du r
         CHECK(r.get<droits_reversion::DureeAssurance>()[droits.front()] == Trimestres{56});
     }
     SECTION("mortes avant la retraite : services rétablis, ou perdus pour le régime général") {
-        // Privé de 1983 à 2004, puis un an et demi ou cinq ans de services, décès à 62 ans.
+        // Privé de 1983 à 2004, puis un an et demi ou six ans de services, décès à 62 ans. Un jour de
+        // moins que six ans : radiée avant 2011, il lui en fallait quinze.
         const auto defunte = [&](Population& pop, Date fin, EpisodeState etat) {
             return carriere(pop, ymd(1957, 6, 15),
                             {{ymd(1983, 1, 1), ymd(2005, 1, 1), EpisodeState::EmploymentPrivate},
@@ -805,8 +859,9 @@ TEST_CASE("pension publique : le défunt ne laisse au privé que les droits du r
         Population pop{2020y};
         const PersonId courte = defunte(pop, ymd(2006, 7, 1), EpisodeState::EmploymentFpSedentaire);
         const PersonId privee = defunte(pop, ymd(2006, 7, 1), EpisodeState::EmploymentPrivate);
-        const PersonId longue = defunte(pop, ymd(2010, 1, 1), EpisodeState::EmploymentFpSedentaire);
-        for (const PersonId p : {courte, privee, longue}) {
+        const PersonId longue = defunte(pop, ymd(2011, 1, 1), EpisodeState::EmploymentFpSedentaire);
+        const PersonId radiee = defunte(pop, ymd(2010, 12, 31), EpisodeState::EmploymentFpSedentaire);
+        for (const PersonId p : {courte, privee, longue, radiee}) {
             veuve_de(pop, p, deces);
         }
         const Population r = rejouer(std::move(pop));
@@ -823,16 +878,17 @@ TEST_CASE("pension publique : le défunt ne laisse au privé que les droits du r
         CHECK(duree(privee) == Trimestres{22 * 4 + 4 + 4});
         CHECK(duree(courte) == Trimestres{22 * 4 + 4 + 2});
         CHECK(duree(longue) == Trimestres{22 * 4});
+        CHECK(duree(radiee) == Trimestres{22 * 4 + 6 * 4});
     }
     SECTION("jamais au privé : des droits au régime général seulement si les services y sont rétablis") {
-        // Dix-huit mois ou cinq ans de services, rien d'autre.
+        // Dix-huit mois ou six ans de services, rien d'autre.
         const auto defunte = [&](Population& pop, Date fin) {
             return carriere(pop, ymd(1957, 6, 15), {{ymd(2005, 1, 1), fin, EpisodeState::EmploymentFpSedentaire}}, false,
                             deces);
         };
         Population pop{2020y};
         const PersonId courte = defunte(pop, ymd(2006, 7, 1));
-        const PersonId longue = defunte(pop, ymd(2010, 1, 1));
+        const PersonId longue = defunte(pop, ymd(2011, 1, 1));
         const PersonId veuf = veuve_de(pop, courte, deces);
         veuve_de(pop, longue, deces);
         const Population r = rejouer(std::move(pop));

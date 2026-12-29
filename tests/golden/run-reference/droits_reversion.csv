@@ -30,7 +30,7 @@ person_id;origin_id;regime;kind;etat;date_effet;date_definitive;enfants_eus;dure
 134;136;sre;reversion;definitive_entiere;2028-05-01;2028-05-01;0;0;75262;0;0;0;887172;0
 15;16;rg;reversion;definitive_entiere;2028-09-01;2028-09-01;4;159;94350;0;94350;0;660636;0
 83;93;rg;reversion;en_attente;;;6;192;114500;28912;114500;0;0;0
-134;136;rg;reversion;en_attente;;;2;1;0;0;0;0;0;0
+134;136;rg;reversion;definitive_entiere;2035-01-01;2035-01-01;2;1;0;0;0;0;7860;0
 216;217;rg;reversion;definitive_reduite;2029-01-01;2029-01-01;0;113;104293;0;116693;1136;2272;0
 15;21;rg;reversion;definitive_reduite;2029-06-01;2029-06-01;4;189;91431;20574;91431;57237;742176;0
 45;44;sre;reversion;definitive_entiere;2033-07-01;2033-07-01;0;0;18563;0;0;0;218820;0

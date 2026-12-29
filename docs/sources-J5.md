@@ -161,7 +161,7 @@ Mêmes règles à l'État et à la CNRACL : le décret n° 65-773 (art. 12 à 22
 
 ### Droit à pension : 15 ans, puis 2 ans
 
-**Jusqu'au 31/12/2010, il fallait 15 ans de services** (L. 4 `000006362667` ; 2003-1306, art. 7 `000006400865`, lus) ; 2 ans depuis (L. 4 `000023096809`, radiations depuis le 1/1/2011). En dessous du seuil, les services sont rétablis au régime général. Décision D4, § 8.
+**Jusqu'au 31/12/2010, il fallait 15 ans de services** (L. 4 `000006362667` ; 2003-1306, art. 7 `000006400865`, lus) ; 2 ans depuis (L. 4 `000023096809`, radiations depuis le 1/1/2011). En dessous du seuil, les services sont rétablis au régime général. C'est la radiation des cadres, et non la date d'effet de la pension, qui choisit le seuil. Décision D4, § 8.
 
 ### Montée en charge de la réforme de 2003
 
@@ -381,7 +381,7 @@ Prises par défaut le 28/12/2026. L'utilisateur peut les changer ; « * » marqu
 | D1 * | Départ anticipé des fonctionnaires **parents de trois enfants** | non modélisé, ni avant ni après 2020 (EAD-066) | voie fermée à qui n'avait pas 15 ans de services et trois enfants au 1/1/2012 (loi 2010-1330, art. 44, lu). À l'État, 1 694 à 2 003 départs par an de 2021 à 2023, 1 275 en 2024 : 3 à 4 % des liquidations civiles, 5 à 7 % de celles des femmes. Plus fréquent avant 2012, sans série trouvée |
 | D2 * | **Surmortalité de 2020 à 2022** | gardée : quotients observés de 2020 à 2025, sans lissage, puis scénario central | la population de 2023 est ainsi la bonne. Même facteur pour tous les diplômes |
 | D3 * | Années de l'ABC | **2021 à 2023**, et non 2020 à 2023 | 2020 cumule le confinement, l'absence de donnée sur la surcote et les départs dus à la construction de T0 |
-| D4 * | Seuil de **15 ans de services** publics avant 2011 | à appliquer aux départs d'avant 2011 (tâche 4), avec le rétablissement au régime général qui existe déjà (EAD-040) | texte clair, code en place pour le seuil de 2 ans |
+| D4 * | Seuil de **15 ans de services** publics avant 2011 | à appliquer aux agents qui ont quitté la fonction publique avant 2011 (tâche 4), même s'ils prennent leur retraite plus tard (lettre de la loi n° 2010-1330, art. 53, VI ; décision de l'utilisateur du 29/12/2026, EAD-076), avec le rétablissement au régime général qui existe déjà (EAD-040) | texte clair, code en place pour le seuil de 2 ans |
 | D5 | Salaire moyen | série du COR **corrigée de l'activité partielle** | le modèle n'a pas d'activité partielle ; sinon les salaires de 2020 baisseraient de 3,4 % |
 | D6 | Coefficients des salaires | tables de la CNAV jusqu'en 1993, règle de troncature ensuite | § 2 |
 | D7 * | **Statut de cadre** (tâche 5) | cadre l'année où le salaire dépasse le plafond : tranche B à l'Agirc ; tranche 1 à l'Arrco pour tous. Garantie minimale de points ignorée | le modèle ne connaît pas le statut. Surestime les droits des non-cadres au-dessus du plafond, surtout avant 2005, et ignore les cadres en dessous |
