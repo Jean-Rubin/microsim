@@ -790,7 +790,7 @@ TEMPLATE_TEST_CASE("Régime général : assuré mort sans pension (cas 18)", "[f
 
 TEMPLATE_TEST_CASE("Régime général : trimestres pour enfants, cas types", "[fast][legislation]", CatalaBackend,
                    NativeBackend) {
-    // Cas 1 à 3 de test_rg_enfants.catala_fr.
+    // Cas 1 à 4 de test_rg_enfants.catala_fr.
     std::vector<PersonId> person;
     std::vector<Date> effet;
     std::vector<Date> naissance;
@@ -829,6 +829,15 @@ TEMPLATE_TEST_CASE("Régime général : trimestres pour enfants, cas types", "[f
     // Cas 3 : parents de même sexe, enfant né le jour de l'effet.
     cas(e2040, date(2015, 6, 15), MereCoupleMemeSexe, Raised, std::nullopt, 6);
     cas(e2040, date(2015, 6, 15), AutreParentMemeSexe, Raised, std::nullopt, 2);
+    // Cas 4 : pensions prenant effet avant avril 2010.
+    const Date ne_1970 = date(1970, 6, 15);
+    cas(date(2003, 8, 1), ne_1970, Mere, Raised, std::nullopt, 8);
+    cas(date(2003, 8, 1), ne_1970, Mere, NotRaised, std::nullopt, 0);
+    cas(date(2003, 8, 1), ne_1970, Pere, Raised, std::nullopt, 0);
+    cas(date(2010, 3, 1), ne_1970, Mere, Raised, std::nullopt, 8);
+    cas(date(2010, 3, 1), date(2006, 6, 15), Mere, Raised, std::nullopt, 4);
+    cas(date(2010, 3, 1), ne_1970, Mere, NotRaised, std::nullopt, 0);
+    cas(date(2010, 4, 1), ne_1970, Mere, NotRaised, std::nullopt, 4);
     cas(date(2015, 6, 1), date(2015, 6, 1), Mere, Raised, std::nullopt, 0);
 
     const EnfantsRgIn in{person, effet, naissance, qualite, upbringing, deces};

@@ -15,10 +15,12 @@ Textes, lus à la tâche 2 de J2 dans la base LEGI et résumés ici
 
 - article L. 351-4 CSS, version LEGIARTI000053280393, applicable aux pensions
   prenant effet à compter du 1er septembre 2026. Le modèle l'applique aussi aux
-  pensions antérieures (EAD-001) ;
+  pensions prenant effet depuis le 1er avril 2010 (EAD-021) ;
 - article 65, IX, de la loi n° 2009-1646 du 24 décembre 2009
   (LEGIARTI000021530945), pour les enfants nés avant le 1er janvier 2010,
-  pensions prenant effet à compter du 1er avril 2010.
+  pensions prenant effet à compter du 1er avril 2010 ;
+- rédactions antérieures de l'article L. 351-4, avec R. 351-14 et D. 351-1-7
+  (« Pensions prenant effet avant le 1er avril 2010 » ci-dessous).
 
 Les conditions et les cas d'attribution que ce module simplifie sont à l'entrée
 EAD-021 de `docs/ecarts-au-droit.md` : choix des parents, résidence pendant les
@@ -45,6 +47,9 @@ déclaration champ d'application DroitsEnfants:
   contexte trimestres_education contenu entier
 
   interne autre_parent_decede_avant_la_majorite contenu booléen
+  # Enfant né, et pension relevant des règles en vigueur depuis le 1er avril 2010.
+  interne enfant_compte_depuis_2010 contenu booléen
+  interne majoration_avant_2010 contenu entier
 
   résultat majoration_maternite contenu entier
   résultat majoration_education contenu entier
@@ -67,6 +72,49 @@ champ d'application DroitsEnfants:
   date arrondi inférieur
 
   définition enfant_ne égal à date_naissance_enfant < date_effet
+  définition enfant_compte_depuis_2010 égal à
+    enfant_ne et date_effet >= |2010-04-01|
+```
+
+## Pensions prenant effet avant le 1er avril 2010
+
+Une seule majoration, réservée aux **femmes ayant élevé l'enfant** : une mère qui ne l'a pas
+élevé n'a rien, un père non plus.
+
+- **Jusqu'au 21 août 2003.** Article L. 351-4 CSS (LEGIARTI000006742625, puis
+  LEGIARTI000006742626) : « Les femmes assurées ayant élevé un ou plusieurs enfants […]
+  bénéficient d'une majoration de leur durée d'assurance par enfant élevé ». Article R. 351-14
+  (LEGIARTI000006749355, en vigueur du 21 décembre 1985 au 14 février 2004) : « la majoration
+  de durée d'assurance est fixée à **deux ans par enfant** », soit huit trimestres.
+- **Du 22 août 2003 au 31 mars 2010.** Article L. 351-4 (LEGIARTI000006742627) : « un trimestre
+  pour toute année durant laquelle elles ont élevé un enfant, […] dans la limite de huit
+  trimestres par enfant ». Article D. 351-1-7 (LEGIARTI000006736529) : un trimestre à la
+  naissance, puis un « à chacune de ses dates anniversaires », dans la limite de sept et
+  jusqu'au seizième anniversaire. Un enfant de sept ans à la date d'effet en donne donc huit.
+- **À compter du 1er avril 2010** : les règles des sections suivantes (loi n° 2009-1646,
+  article 65, VIII).
+
+Avant 2002, l'enfant devait avoir été élevé neuf ans avant ses seize ans (L. 342-4 et
+R. 342-2) : « élevé » vaut ici pour toute l'enfance (EAD-021). Les leviers de réforme ne
+changent pas ces pensions.
+
+```catala
+champ d'application DroitsEnfants:
+  étiquette avant_2010 définition majoration_avant_2010 égal à 0
+
+  exception avant_2010 définition majoration_avant_2010
+    sous condition enfant_ne et est_la_mere et a_eleve_l_enfant
+      et date_effet < |2003-08-22|
+    conséquence égal à 8
+
+  # Un trimestre à la naissance, un à chaque anniversaire atteint à la date d'effet.
+  exception avant_2010 définition majoration_avant_2010
+    sous condition enfant_ne et est_la_mere et a_eleve_l_enfant
+      et date_effet >= |2003-08-22| et date_effet < |2010-04-01|
+    conséquence égal à
+      1 + nombre de
+        (liste de n parmi [1; 2; 3; 4; 5; 6; 7]
+           tel que date_naissance_enfant + n * 1 an <= date_effet)
 ```
 
 ## Majoration de maternité
@@ -82,7 +130,7 @@ champ d'application DroitsEnfants:
   définition trimestres_maternite égal à 4
 
   définition majoration_maternite égal à
-    si enfant_ne et est_la_mere alors trimestres_maternite sinon 0
+    si enfant_compte_depuis_2010 et est_la_mere alors trimestres_maternite sinon 0
 ```
 
 ## Majoration d'éducation
@@ -122,18 +170,18 @@ champ d'application DroitsEnfants:
 
   # Attribution à la mère, sans choix exprimé.
   exception regle_generale définition majoration_education
-    sous condition enfant_ne et a_eleve_l_enfant
+    sous condition enfant_compte_depuis_2010 et a_eleve_l_enfant
       et est_la_mere et non parents_de_meme_sexe
     conséquence égal à trimestres_education
 
   # Parents de même sexe : moitié chacun.
   exception regle_generale définition majoration_education
-    sous condition enfant_ne et a_eleve_l_enfant et parents_de_meme_sexe
+    sous condition enfant_compte_depuis_2010 et a_eleve_l_enfant et parents_de_meme_sexe
     conséquence égal à entier de (trimestres_education / 2)
 
   # Père survivant, enfants nés à compter du 1er janvier 2010.
   exception regle_generale définition majoration_education
-    sous condition enfant_ne et a_eleve_l_enfant
+    sous condition enfant_compte_depuis_2010 et a_eleve_l_enfant
       et non est_la_mere et non parents_de_meme_sexe
       et date_naissance_enfant >= |2010-01-01|
       et autre_parent_decede_avant_la_majorite
@@ -149,6 +197,7 @@ l'article R. 173-3-2 CSS pour réduire le nombre d'années du salaire annuel moy
 
 ```catala
 champ d'application DroitsEnfants:
-  définition trimestres égal à majoration_maternite + majoration_education
+  définition trimestres égal à
+    majoration_maternite + majoration_education + majoration_avant_2010
   définition ouvre_une_majoration égal à trimestres >= 1
 ```

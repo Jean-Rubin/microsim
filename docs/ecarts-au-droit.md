@@ -225,7 +225,8 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   5. **Deux ans d'assurance** (L. 351-4, VII) : condition non vérifiée.
   6. **Décès d'un parent avant la majorité de l'enfant** : les trimestres d'éducation vont au père survivant qui a élevé l'enfant (enfants nés à compter de 2010), même si la mère, déjà retraitée, en avait bénéficié.
   7. **Parents de même sexe** : 2 trimestres d'éducation chacun, quelle que soit l'année de naissance de l'enfant. Entre deux femmes, la population ne dit pas qui a accouché : c'est la première inscrite dans `Filiations` (`FamillesRg::entree`). Un décès ne change rien au partage.
-  8. **Pensions antérieures au 1er septembre 2026** : même règle, sans relecture des versions précédentes de l'article (EAD-001).
+  8. **Pensions prenant effet d'avril 2010 à août 2026** : même règle que depuis septembre 2026, sans relecture de toutes les versions de l'article.
+  9. **Pensions prenant effet avant avril 2010** : 8 trimestres par enfant à la mère qui l'a élevé (tâche 3 de J5). La condition d'avant 2002, neuf ans d'éducation avant les 16 ans de l'enfant, est remplacée par « élevé ». Entre deux femmes, seule celle inscrite comme mère en bénéficie.
 - **Justification** : la population ne connaît ni les choix des parents, ni la résidence année par année. La condition de deux ans ne touche que des carrières de moins de 8 trimestres, dont la pension est très faible.
 - **Biais attendu** : trimestres des mères surestimés et ceux des pères sous-estimés, pour les enfants nés à compter de 2010. Total du couple sous-estimé quand la mère n'a pas élevé l'enfant (4 trimestres).
 - **Tests** : `legislation/regime_general/tests/test_rg_enfants.catala_fr` ; `tests/legislation/test_regime_general.cpp` (cas types) ; `tests/legislation/test_enfants_rg.cpp` (liens de parenté, départs, audit).
