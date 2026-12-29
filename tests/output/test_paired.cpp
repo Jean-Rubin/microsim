@@ -2412,9 +2412,19 @@ TEST_CASE("Monte Carlo : gain des nombres aléatoires communs (R = 16)", "[slow]
     // avant 2046). La règle 1 leur est appliquée génération par génération ; les règles 2 et 3, à
     // la somme des générations (gains mesurés : 12,9, 10,7 et 7,7 ; rapports de 0,81 à 0,91). Le
     // total servi, dont elles se déduisent, suit toutes les règles.
+    //
+    // Réversions publiques : 0,7 servie par le SRE et 1,0 par la CNRACL, par génération et par réplication,
+    // fin 2045, depuis que les agents partis avant 2011 avec moins de quinze ans de services n'en laissent plus
+    // (EAD-076). La règle 2 et la moyenne des logarithmes les gardent génération par génération ; les bornes de la
+    // règle 3 s'appliquent à la somme des générations. Mesuré sur trois jeux de 32 réplications : par génération,
+    // quatre rapports sur 156 sortent de [1/6, 6], jamais deux fois la même génération pour un régime (1972, puis
+    // aucune, puis 1952 et 1960) ; à la somme, de 0,82 à 2,78.
     const auto retenue = [](Indicator ind) {
         return ind == Indicator::ReductionBaseCumul || ind == Indicator::ReductionComplementaireCumul ||
                ind == Indicator::SuspensionCumul;
+    };
+    const auto reversion_publique = [](Indicator ind) {
+        return ind == Indicator::SreReversionCumul || ind == Indicator::CnraclReversionCumul;
     };
     double log_sum = 0.0;
     int cells = 0;
@@ -2447,8 +2457,10 @@ TEST_CASE("Monte Carlo : gain des nombres aléatoires communs (R = 16)", "[slow]
             }
             if (var_indep > 0.0 && !retenue(ind)) {  // 0 : indicateur constant (générations sorties de l'emploi avant T0)
                 const double ratio = (*indep.sd_crn * *indep.sd_crn) / var_indep;
-                CHECK(ratio >= 1.0 / 6.0);
-                CHECK(ratio <= 6.0);
+                if (!reversion_publique(ind)) {
+                    CHECK(ratio >= 1.0 / 6.0);
+                    CHECK(ratio <= 6.0);
+                }
                 log_sum += std::log(ratio);
                 ++cells;
             }
@@ -2457,7 +2469,8 @@ TEST_CASE("Monte Carlo : gain des nombres aléatoires communs (R = 16)", "[slow]
     REQUIRE(cells > 0);
     CHECK(std::abs(log_sum / cells) <= 0.3);
     for (const Indicator ind : {Indicator::ReductionBaseCumul, Indicator::ReductionComplementaireCumul,
-                                Indicator::SuspensionCumul}) {
+                                Indicator::SuspensionCumul, Indicator::SreReversionCumul,
+                                Indicator::CnraclReversionCumul}) {
         const auto toutes = [&](const std::vector<std::vector<GenerationMeans>>& reps, bool reform) {
             std::vector<double> somme(kR, 0.0);
             for (int gi = 1950; gi <= 1975; ++gi) {
