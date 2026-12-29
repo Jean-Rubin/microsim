@@ -24,6 +24,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -307,6 +308,10 @@ TEST_CASE("RAFP : projection des valeurs du point", "[fast][legislation][fonctio
     // De 2005, première année du régime, à 2026 : les valeurs publiées (docs/sources-J4.md, § 7).
     CHECK(valeurs(2005) == ValeursRafpDatees{date(2005, 1, 1), ValeurPointRafp{100'000}, ValeurPointRafp{4'000}});
     CHECK(valeurs(2023) == ValeursRafpDatees{date(2023, 1, 1), ValeurPointRafp{134'660}, ValeurPointRafp{5'036}});
+    REQUIRE(publies().rafp.valeurs.size() == 23);  // une par an, deux en 2016
+    for (const ValeursRafpDatees& v : publies().rafp.valeurs) {
+        CHECK(valeurs_rafp_en_vigueur(b->rafp.valeurs, v.effet) == v);
+    }
     CHECK_FALSE(valeurs_rafp_en_vigueur(b->rafp.valeurs, date(2004, 12, 31)).has_value());
     CHECK(valeurs(2026) == ValeursRafpDatees{date(2026, 1, 1), ValeurPointRafp{145'960}, ValeurPointRafp{5'671}});
     CHECK(valeurs_rafp_en_vigueur(b->rafp.valeurs, date(2026, 12, 31))->effet == date(2026, 1, 1));
@@ -537,6 +542,41 @@ TEMPLATE_TEST_CASE("RAFP : rejeu, prestations avant T0", "[fast][legislation][fo
     CHECK(suite.get<pensions::MonthlyAmount>()[ligne(petit)] == Cents{0});
     CHECK(prestations(suite, petit).size() == 1);
     CHECK(prestations(suite, defunt).empty());
+}
+
+TEST_CASE("RAFP : le rejeu compte chaque année passée à sa valeur publiée",
+          "[fast][legislation][fonction_publique][rafp][historique]") {
+    const TestLegislation cor{{}, cor_hypotheses()};
+    ContexteRg ctx = cor.context();
+    ctx.parts_fp.sre = Taux{100'000};
+    Population pop{Year{2020}};
+    const PersonId p = ajouter(pop, {date(1956, 6, 15), date(1990, 1, 1), date(2018, 7, 1), kSedentaire, k48000});
+    const Population r = rejouer(std::move(pop), ctx);
+    // Assiette au plafond : 20 % du traitement, cotisés à 10 %. Valeurs d'acquisition au 1er janvier.
+    std::size_t annees = 0;
+    for (const DroitsFpId d : r.table<DroitsFp>().row_ids()) {
+        const int annee = static_cast<int>(r.get<droits_fp::Year>()[d]);
+        const auto points = static_cast<double>(r.get<droits_fp::PointsRafp>()[d].value());
+        CAPTURE(annee);
+        if (annee < 2005) {
+            CHECK(points == 0.0);
+            continue;
+        }
+        ++annees;
+        const auto v = valeurs_rafp_en_vigueur(publies().rafp.valeurs, date(annee, 1, 1));
+        REQUIRE(v.has_value());
+        const auto traitement = static_cast<double>(r.get<droits_fp::Traitement>()[d].value());
+        const double attendu = traitement * 0.02 * 100'000.0 / static_cast<double>(v->acquisition.value());
+        CHECK(std::abs(points - attendu) <= 2.0);  // cotisation au centime
+    }
+    CHECK(annees == 14);
+    // Rente de 2020, à 0,04656 € le point ; à l'effet, en 2018, 0,04532 €.
+    const PensionId q = prestations(r, p).at(0);
+    REQUIRE(r.get<pensions::Capital>()[q] == Cents{0});
+    const double points = static_cast<double>(r.get<pensions::Points>()[q].value()) *
+                          static_cast<double>(r.get<pensions::Coefficient>()[q].value()) / 100'000.0;
+    CHECK(std::abs(static_cast<double>(r.get<pensions::AmountAtStart>()[q].value()) - points * 0.04532 / 12.0) <= 1.0);
+    CHECK(std::abs(static_cast<double>(r.get<pensions::MonthlyAmount>()[q].value()) - points * 0.04656 / 12.0) <= 1.0);
 }
 
 TEMPLATE_TEST_CASE("RAFP : simulation, l'effet vient après le départ",
