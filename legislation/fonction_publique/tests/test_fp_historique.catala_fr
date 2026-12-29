@@ -61,6 +61,7 @@ déclaration champ d'application Pension:
   contexte bonification contenu entier
   contexte traitement contenu argent
   contexte garanti contenu argent
+  contexte longue contenu Rg_carriere_longue.DossierCarriereLongue
   résultat p contenu Fp_liquidation.LiquidationFp
 ```
 
@@ -72,6 +73,14 @@ champ d'application Pension:
   définition bonification égal à 0
   définition traitement égal à 24 000 €
   définition garanti égal à 0 €
+  définition longue égal à
+    Rg_carriere_longue.DossierCarriereLongue {
+      -- debut_avant: Absent
+      -- voies: []
+      -- voies_avant_reforme: []
+      -- duree_requise_avant_2023: Absent
+      -- annee_2023_avant_reforme: Absent
+    }
 
   définition p égal à résultat de Fp_liquidation.LiquidationFp avec {
     -- date_naissance: naissance
@@ -94,14 +103,7 @@ champ d'application Pension:
     -- traitements: []
     -- minimum_garanti_quarante_ans: garanti
     -- liquidation_provisoire: Absent
-    -- dossier_carriere_longue:
-      Rg_carriere_longue.DossierCarriereLongue {
-        -- debut_avant: Absent
-        -- voies: []
-        -- voies_avant_reforme: []
-        -- duree_requise_avant_2023: Absent
-        -- annee_2023_avant_reforme: Absent
-      }
+    -- dossier_carriere_longue: longue
   }
 ```
 
@@ -550,4 +552,91 @@ champ d'application TestMinimumGaranti:
       (liquide de |1952-02-10|, |2014-02-01|, n1952, 13 882,95 €, 9132, 0,
          (annees de 1989, 2013, 4, 0)).complement_minimum_garanti ]
   assertion (sans_minimum = [ 0 €; 0 € ])
+```
+
+## Cas 6 : carrières longues d'avant juillet 2011
+
+Sédentaires qui ont commencé avant seize ans ; services seuls. Les voies sont celles de
+`params/carriere_longue.csv` : 58 ans contre quatre trimestres de plus, 56 ans contre huit, et 59 ans
+sans rien de plus pour un début avant dix-sept ans ; huit trimestres validés de plus dans tous les cas.
+
+- Né le 15 mars 1948, services de 1963 à 2005 : 172 trimestres. Il a 58 ans le 15 mars 2006, mais cette
+  voie n'est ouverte aux fonctionnaires qu'à compter du 1er juillet 2006 : droit **fermé** au 1er juin,
+  **ouvert** au 1er juillet. Durée requise : 160 ; pension de 75 %, **1 500,00 €**.
+- Le même, avec des services depuis 1965 : 164 trimestres cotisés suffisent, 160 + 4, mais pas les 164
+  validés, sur 168 : **fermé**.
+- Né le 15 septembre 1951, 56 ans le 15 septembre 2007, 168 trimestres. **Fermé** au 1er décembre 2007,
+  **ouvert** au 1er janvier 2008.
+- Né le 10 décembre 1952, 56 ans le 10 décembre 2008. Au 1er janvier 2009, la durée est celle de sa
+  génération, 164, et huit de plus : 172. Avec 168, de 1967 à 2008, **fermé** ; avec 172, **ouvert**.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestCarrieresLongues:
+  interne assure contenu Fp_liquidation.LiquidationFp
+    dépend de
+      naissance contenu date,
+      effet contenu date,
+      duree contenu entier,
+      debut contenu entier
+  résultat a_58_ans contenu Fp_liquidation.LiquidationFp
+  résultat ouverts contenu liste de booléen
+  résultat fermes contenu liste de booléen
+```
+
+```catala
+champ d'application TestCarrieresLongues:
+  définition assure de naissance, effet, duree, debut égal à
+    soit derniere égal à (Date.accès_année de effet) - 1 dans
+    (résultat de Pension avec {
+      -- naissance: naissance
+      -- effet: effet
+      -- parametres: (bareme de 60 an, duree, 62 an, 60 an, 0,375 %)
+      -- jours: 365 * (derniere - debut + 1) + 10
+      -- carriere: (annees de debut, derniere, 4, 0)
+      -- longue:
+        Rg_carriere_longue.DossierCarriereLongue {
+          -- debut_avant: Présent contenu 16
+          -- voies:
+            [ Rg_carriere_longue.VoieCarriereLongue {
+                -- debut_avant: 16
+                -- age: 696 mois
+                -- trimestres_en_plus: 4
+                -- trimestres_valides_en_plus: 8
+              };
+              Rg_carriere_longue.VoieCarriereLongue {
+                -- debut_avant: 16
+                -- age: 672 mois
+                -- trimestres_en_plus: 8
+                -- trimestres_valides_en_plus: 8
+              };
+              Rg_carriere_longue.VoieCarriereLongue {
+                -- debut_avant: 17
+                -- age: 708 mois
+                -- trimestres_en_plus: 0
+                -- trimestres_valides_en_plus: 8
+              } ]
+          -- voies_avant_reforme: []
+          -- duree_requise_avant_2023: Absent
+          -- annee_2023_avant_reforme: Absent
+        }
+    }).p
+
+  définition a_58_ans égal à assure de |1948-03-15|, |2006-07-01|, 160, 1963
+  assertion (a_58_ans.date_ouverture_droits = |2006-03-15|)
+  assertion (a_58_ans.duree_requise = 160)
+  assertion (a_58_ans.trimestres_decote = 0)
+  assertion (a_58_ans.pension_mensuelle = 1 500,00 €)
+
+  définition ouverts égal à
+    [ a_58_ans.droit_ouvert;
+      (assure de |1951-09-15|, |2008-01-01|, 163, 1966).droit_ouvert;
+      (assure de |1952-12-10|, |2009-01-01|, 164, 1966).droit_ouvert ]
+  assertion (ouverts = [ vrai; vrai; vrai ])
+  définition fermes égal à
+    [ (assure de |1948-03-15|, |2006-06-01|, 160, 1963).droit_ouvert;
+      (assure de |1948-03-15|, |2006-07-01|, 160, 1965).droit_ouvert;
+      (assure de |1951-09-15|, |2007-12-01|, 163, 1965).droit_ouvert;
+      (assure de |1952-12-10|, |2009-01-01|, 164, 1967).droit_ouvert ]
+  assertion (fermes = [ faux; faux; faux; faux ])
 ```

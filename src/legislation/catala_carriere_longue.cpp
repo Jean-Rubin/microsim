@@ -109,15 +109,15 @@ namespace detail {
 
 const RgCarriereLongue__DossierCarriereLongue* dossier_carriere_longue(const BaremesRg& baremes,
                                                                        const CarriereLongueIn& in, std::size_t i,
-                                                                       Date naissance, Date effet, bool ouverte) {
+                                                                       Date naissance, Date effet) {
     const std::optional<DebutAvant>& debut = in.debut_activite[i];
     const std::optional<Trimestres> duree = duree_requise_avant_2023(baremes.duree_avant_2023, naissance);
     const std::optional<TrimestresAnnee>& a = in.annee_2023_avant_reforme[i];
     void* place = catala_malloc(sizeof(RgCarriereLongue__DossierCarriereLongue));
     return new (place) RgCarriereLongue__DossierCarriereLongue{
         debut ? catala_some(to_catala_int(static_cast<int>(*debut))) : CATALA_NONE,
-        debut && ouverte ? voies(baremes, naissance, effet) : aucune_voie(),
-        debut && ouverte ? voies(baremes, naissance, kReforme2023 - std::chrono::days{1}) : aucune_voie(),
+        debut ? voies(baremes, naissance, effet) : aucune_voie(),
+        debut ? voies(baremes, naissance, kReforme2023 - std::chrono::days{1}) : aucune_voie(),
         duree ? catala_some(to_catala(*duree)) : CATALA_NONE,
         a ? catala_some(annee_cotisee(kAnneeReforme2023, to_catala(a->cotises), to_catala(a->assimiles)))
           : CATALA_NONE,

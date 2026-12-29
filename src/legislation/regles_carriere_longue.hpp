@@ -45,8 +45,18 @@ inline constexpr Year kAnneeReforme2023{2023};
     return effet < kReforme2023 ? duree_requise_avant_2023(baremes.duree_avant_2023, naissance) : std::nullopt;
 }
 
-/// Première génération dont la fonction publique lit les carrières longues (EAD-071).
-inline constexpr Date kPremiereGenerationFp = jour(1958, 1, 1);
+/// Voies ouvertes à une date d'effet : toutes au régime général ; dans la fonction publique, à partir
+/// d'une date propre à chaque âge (L. 25 bis, I CPCMR).
+struct ToutesLesVoies {
+    [[nodiscard]] constexpr bool operator()(Date /*effet*/, std::chrono::months /*age*/) const noexcept { return true; }
+};
+struct VoiesPubliques {
+    [[nodiscard]] constexpr bool operator()(Date effet, std::chrono::months age) const noexcept {
+        return effet >= (age < std::chrono::years{58}   ? jour(2008, 1, 1)
+                         : age < std::chrono::years{59} ? jour(2006, 7, 1)
+                                                        : jour(2005, 1, 1));
+    }
+};
 
 /// Double natif de `DureeCotisee` : cotisés dans la limite de quatre par an, quatre trimestres
 /// réputés cotisés au plus (deux avant avril 2014, aucun avant novembre 2012), deux trimestres pour enfants au plus pour un effet dès le 01/09/2026.
@@ -84,11 +94,12 @@ private:
 
 /// Double natif de `DepartAnticipe` : date à laquelle la personne i atteint son âge abaissé, si
 /// elle en remplit les conditions à la date d'effet. `duree_requise` : celle de L. 161-17-3 à la
-/// date d'effet, réforme comprise. `trimestres_enfants` : tous régimes.
-[[nodiscard]] inline std::optional<Date> depart_anticipe(const BaremesRg& baremes, const CarriereLongueIn& in,
-                                                         const CarriereRg& c, std::size_t i, Date naissance,
-                                                         Date effet, std::int64_t trimestres_enfants,
-                                                         std::int64_t duree_requise,
+/// date d'effet, réforme comprise. `trimestres_enfants` : tous régimes. `Voies` : celles du régime.
+template <class Voies>
+[[nodiscard]] std::optional<Date> depart_anticipe(const BaremesRg& baremes, const CarriereLongueIn& in,
+                                                  const CarriereRg& c, std::size_t i, Date naissance,
+                                                  Date effet, std::int64_t trimestres_enfants,
+                                                  std::int64_t duree_requise,
                                                          std::int64_t trimestres_max_par_annee) noexcept {
     const std::optional<DebutAvant>& debut = in.debut_activite[i];
     if (!debut) {
@@ -112,7 +123,7 @@ private:
         const std::int64_t validee = compte.validee(trimestres_enfants);
         pour_chaque_voie(baremes.carriere_longue, naissance, redaction, [&](DebutAvant d, const RegleCarriereLongue& regle) {
             const std::int64_t valides = regle.trimestres_valides_en_plus.value();
-            if (d >= *debut && duree >= requise + regle.trimestres_en_plus.value() &&
+            if (Voies{}(redaction, regle.age) && d >= *debut && duree >= requise + regle.trimestres_en_plus.value() &&
                 (valides == 0 || validee >= requise + valides)) {
                 const Date date = ajoute_mois(naissance, regle.age.count());
                 ouverture = ouverture ? std::min(*ouverture, date) : date;

@@ -122,8 +122,7 @@ std::optional<LegislationError> liquidation_fp_row(const void* context, std::siz
     in.FpLiquidation__coefficient_revalorisation_in = to_catala(baremes->revalorisation);
     in.FpLiquidation__minimum_garanti_quarante_ans_in = to_catala(baremes->minimum_garanti);
     in.FpLiquidation__dossier_carriere_longue_in = detail::dossier_carriere_longue(
-        *b.baremes, b.in->carriere_longue, i, b.in->date_naissance[i], b.in->date_effet[i],
-        b.in->date_naissance[i] >= detail::kPremiereGenerationFp);
+        *b.baremes, b.in->carriere_longue, i, b.in->date_naissance[i], b.in->date_effet[i]);
     in.FpLiquidation__liquidation_provisoire_in = detail::dossier_progressif(*b.baremes, b.in->provisoire, i);
     // Traitement de référence (ReformeFp). La règle ne lit les années de services que si la
     // réforme s'applique : elles ne sont converties qu'alors, et un coefficient absent ne fait

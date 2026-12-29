@@ -930,17 +930,17 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 
 ### EAD-071 — Carrières longues avant novembre 2012
 
-- **Référence** : CSS, art. D. 351-1-1 (LEGIARTI000006736521, LEGIARTI000023397567, LEGIARTI000026139949), D. 351-1-2 et D. 351-1-3 ; R. 351-27 ; loi n° 2003-775 du 21 août 2003, art. 5, V ; [sources-J5.md](sources-J5.md), § 3.
-- **Traitement** : règles appliquées au régime général, avec des simplifications et une lecture documentées.
+- **Référence** : CPCMR, art. L. 25 bis (LEGIARTI000006362733, LEGIARTI000019959540) ; CSS, art. D. 351-1-1 (LEGIARTI000006736521, LEGIARTI000023397567, LEGIARTI000026139949), D. 351-1-2 et D. 351-1-3 ; R. 351-27 ; loi n° 2003-775 du 21 août 2003, art. 5, V ; [sources-J5.md](sources-J5.md), § 3.
+- **Traitement** : règles appliquées au régime général et à la fonction publique, avec des simplifications et une lecture documentées.
 - **Description** :
-  - **durée requise avant 2009** : 160 trimestres pour tous, comme pour les autres pensions de ces années-là. L'article 5, V de la loi de 2003 retient la durée en vigueur aux 60 ans de l'assuré, soit 161 à 164 pour les nés de 1949 à 1952 partis avant 60 ans. L'article R. 351-27 ne le précise pas : lecture non confirmée ;
+  - **durée requise avant 2009**, régime général : 160 trimestres pour tous, comme pour les autres pensions de ces années-là. L'article 5, V de la loi de 2003 retient la durée en vigueur aux 60 ans de l'assuré, soit 161 à 164 pour les nés de 1949 à 1952 partis avant 60 ans. L'article R. 351-27 ne le précise pas : lecture non confirmée ;
   - **né au quatrième trimestre**, avant novembre 2012 : les quatre trimestres devaient être validés « au titre de l'année » des 16, 17 ou 18 ans. Le modèle les compte « à la fin » de cette année, comme ensuite ;
   - **périodes réputées cotisées** : service national, maladie et maternité n'existent pas dans le modèle (EAD-008) ;
   - **génération 1957**, rédaction de novembre 2012 : à 59 ans et 8 mois, le texte ne demande aucun trimestre en plus, contre quatre aux générations voisines. Il est appliqué tel quel ;
-  - **fonction publique** : les générations nées avant 1958 n'ont aucune carrière longue (tâche 4 de J5).
+  - **fonction publique, durée requise de la pension** : selon le II de L. 25 bis, qui demande la pension avant 60 ans relève, pour la durée et la décote de l'article 66 de la loi de 2003, de l'année où il réunit les conditions du départ anticipé. Le modèle garde celle qu'il applique aux autres pensions ;
 - **Justification** : aucune circulaire de cette période n'a été lue sur le premier point ; la population ne connaît pas les autres faits.
-- **Biais attendu** : nul dans la population synthétique, où personne ne part avant 62 ans avant 2020 (EAD-057). Dans une population réelle, départs de 2004 à 2008 ouverts un à quatre trimestres trop tôt pour les nés de 1949 à 1952.
-- **Tests** : `test_rg_carriere_longue.catala_fr` (C12) ; `tests/legislation/test_carriere_longue.cpp` (cas types d'avant novembre 2012, 20 000 tirages) ; `test_baremes_transitions.cpp`.
+- **Biais attendu** : nul dans la population synthétique, où personne ne part avant 62 ans avant 2020 (EAD-057). Dans une population réelle, départs de 2004 à 2008 ouverts un à quatre trimestres trop tôt, au régime général, pour les nés de 1949 à 1952.
+- **Tests** : `test_rg_carriere_longue.catala_fr` (C12) ; `test_fp_historique.catala_fr` (cas 6) ; `tests/legislation/test_carriere_longue.cpp` (cas types d'avant novembre 2012, 20 000 tirages) ; `test_baremes_transitions.cpp`.
 - **Depuis** : J5, tâche 3.
 
 ### EAD-072 — Versement forfaitaire unique

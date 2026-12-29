@@ -8,8 +8,9 @@
 # trimestres_valides_en_plus : de même pour la durée VALIDÉE, cotisée ou non. 0 : aucune condition de plus.
 # Un début peut ouvrir deux voies, l'une plus précoce contre plus de trimestres : chacune a ses générations.
 # age_mois vide : la voie n'existe plus à partir de cette génération.
-# Avant le 01/11/2012, règles du régime général seul ; avant la génération 1958, la fonction publique ne lit
-# rien ici (EAD-071). Générations absentes depuis le 01/09/2023 : elles ont déjà l'âge légal de 62 ans.
+# Avant le 01/07/2011, la fonction publique applique ces âges à partir de ses propres dates : 59 ans le
+# 01/01/2005, 58 ans le 01/07/2006, 56 ans le 01/01/2008 (L. 25 bis CPCMR, LEGIARTI000006362733 ; Fp_liquidation).
+# Générations absentes depuis le 01/09/2023 : elles ont déjà l'âge légal de 62 ans.
 # La rédaction du 01/01/2026 (LEGIARTI000053356023) garde les âges de celle du 01/09/2023.
 # Projection : droit en vigueur, constant ; la dernière génération vaut pour toutes les suivantes (EAD-015).
 # Colonnes : effet_debut;debut_avant_age;ne_a_partir_du;age_mois;trimestres_en_plus;trimestres_valides_en_plus;source

@@ -18,10 +18,9 @@ namespace microsim::legislation::detail {
 
 /// Dossier de la personne i, dans le tas Catala. À appeler sous catala_do, après
 /// bareme_carriere_longue_absent.
-/// `ouverte` : faux si le régime ne code pas la règle pour cette génération.
 [[nodiscard]] const RgCarriereLongue__DossierCarriereLongue* dossier_carriere_longue(const BaremesRg& baremes,
                                                                                      const CarriereLongueIn& in,
                                                                                      std::size_t i, Date naissance,
-                                                                                     Date effet, bool ouverte);
+                                                                                     Date effet);
 
 }  // namespace microsim::legislation::detail

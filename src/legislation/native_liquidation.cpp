@@ -217,7 +217,7 @@ Issue liquider(const LiquidationRgIn& in, std::size_t i, const BaremesRg& bareme
         age_ouverture_mois(naissance, effet) + (decalage_applique ? lv.decalage_aod_mois : 0);
     const Date date_age_legal = ajoute_mois(naissance, age_ouverture);
     // Carrière longue (L. 351-1-1) : âge abaissé, s'il précède l'âge légal.
-    const std::optional<Date> anticipee = detail::depart_anticipe(
+    const std::optional<Date> anticipee = detail::depart_anticipe<detail::ToutesLesVoies>(
         baremes, in.carriere_longue, c, i, naissance, effet,
         std::int64_t{in.trimestres_enfants[i].value()} + in.majorations_enfants_autres_regimes[i].value(),
         duree_requise, lv.trimestres_max_par_annee);

@@ -273,11 +273,12 @@ bool liquider(const LiquidationFpIn& in, std::size_t i, const BaremesRg& baremes
     }
 
     // Carrière longue (L. 25 bis) : âge abaissé, s'il précède celui de la catégorie.
-    const std::optional<Date> anticipee =
-        naissance < detail::kPremiereGenerationFp
-            ? std::nullopt
-            : detail::depart_anticipe(baremes, in.carriere_longue, c, i, naissance, effet,
-                                      bonification + majoration + enfants_rg, requise_droit_commun, kTrimestresParAnnee);
+    // Jusqu'en 2008, 160 trimestres et ceux de chaque voie, quelle que soit la génération.
+    const std::int64_t requise_carriere_longue =
+        effet < detail::jour(2009, 1, 1) ? 160 + decalage_duree : requise_droit_commun;
+    const std::optional<Date> anticipee = detail::depart_anticipe<detail::VoiesPubliques>(
+        baremes, in.carriere_longue, c, i, naissance, effet, bonification + majoration + enfants_rg,
+        requise_carriere_longue, kTrimestresParAnnee);
     const bool carriere_longue = anticipee && effet >= *anticipee;
     Date ouverture = anticipee ? std::min(*anticipee, date_age_de_la_categorie) : date_age_de_la_categorie;
     bool ouvert = apres_deces || effet >= ouverture;

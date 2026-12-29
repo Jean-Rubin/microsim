@@ -288,8 +288,8 @@ trimestres la durée requise dans tous les cas. La rédaction du 1er juillet 201
 (LEGIARTI000023397567) garde ces durées, relève les âges par génération à partir de 1952, et ouvre
 une voie à soixante ans pour un début avant dix-huit ans. Celle du 1er novembre 2012
 (LEGIARTI000026139949) supprime la condition de durée validée. Tous ces âges sont dans
-`params/carriere_longue.csv`. La fonction publique ne lit ici que les générations nées à compter de
-1958 (EAD-071).
+`params/carriere_longue.csv`. La fonction publique lit les mêmes, à partir
+de ses propres dates (`Fp_liquidation`).
 
 Une activité débutée avant seize ans l'a été aussi avant vingt : l'assuré peut remplir la
 condition d'une voie et pas celle d'une autre. **Toutes** les voies que son début d'activité

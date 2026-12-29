@@ -151,6 +151,7 @@ déclaration champ d'application LiquidationFp:
   interne ouverture_progressive contenu
     optionnel de Rg_retraite_progressive.OuvertureProgressive
   interne duree_requise_droit_commun contenu entier
+  interne duree_requise_carriere_longue contenu entier
   interne depart_anticipe contenu Rg_carriere_longue.DepartAnticipe
   interne est_actif contenu booléen
   interne parametres contenu ParametresAgent
@@ -298,6 +299,16 @@ ses propres durées, ne change pas.
 active aussi, celle des sédentaires. Le droit s'ouvre à la plus proche des deux dates, âge de
 la catégorie ou âge abaissé.
 
+**Avant le 1er juillet 2011**, l'article L. 25 bis donnait lui-même les âges et les durées
+(LEGIARTI000006362733, puis LEGIARTI000019959540 depuis le 19 décembre 2008 ; loi n° 2010-1330,
+article 118, III). Ce sont ceux du régime général, sauf les dates : « à compter du 1er janvier 2008, à
+cinquante-six ans », « à compter du 1er juillet 2006, à cinquante-huit ans », « à compter du
+1er janvier 2005, à cinquante-neuf ans ». La première rédaction fixe les durées à 168 trimestres
+validés, et 168, 164 ou 160 cotisés, soit 160 et les trimestres en plus de `Rg_carriere_longue`. La
+seconde les rapporte à la durée de l'article 5 de la loi n° 2003-775, « applicable l'année où
+l'assuré atteint » soixante ans : celle de sa génération. Le II, qui retient, pour la durée requise
+et la décote de la pension, l'année où ces conditions sont réunies, n'est pas appliqué (EAD-071).
+
 ```catala
 champ d'application LiquidationFp:
   date arrondi inférieur
@@ -358,6 +369,10 @@ champ d'application LiquidationFp:
     alors parametres_actif.duree_requise + decalage_duree_applique
     sinon duree_requise_droit_commun
 
+  définition duree_requise_carriere_longue égal à
+    si date_effet < |2009-01-01| alors 160 + decalage_duree_applique
+    sinon duree_requise_droit_commun
+
   définition depart_anticipe égal à
     résultat de Rg_carriere_longue.DepartAnticipe avec {
       -- date_naissance: date_naissance
@@ -373,9 +388,18 @@ champ d'application LiquidationFp:
       -- trimestres_enfants:
         trimestres_bonification + trimestres_majoration
           + trimestres_enfants_autres_regimes
-      -- duree_requise: duree_requise_droit_commun
+      -- duree_requise: duree_requise_carriere_longue
       -- trimestres_max_par_annee: trimestres_max_par_annee
-      -- dossier: dossier_carriere_longue
+      -- dossier:
+        dossier_carriere_longue mais en remplaçant {
+          -- voies:
+            liste de v parmi dossier_carriere_longue.voies
+              tel que
+                date_effet
+                >= (si v.age < 58 an alors |2008-01-01|
+                    sinon si v.age < 59 an alors |2006-07-01|
+                    sinon |2005-01-01|)
+        }
     }
   définition duree_cotisee égal à depart_anticipe.duree_cotisee
 
