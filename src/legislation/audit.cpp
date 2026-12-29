@@ -1205,7 +1205,10 @@ void audit_reversions(const Population& pop, const ContexteRg& ctx, AuditScope s
             continue;
         }
         for (const PensionId r : pop.table<Pensions>().row_ids()) {
-            if (pop.get<pensions::Regime>()[r] == Regime::Rg && year_of(pop.get<pensions::Start>()[r]) <= mesure) {
+            const Regime regime = pop.get<pensions::Regime>()[r];
+            // Le total de 2019 vaut aussi pour la fonction publique ; la majoration de 2023, non.
+            const bool concerne = mesure == kMajorationExceptionnelle ? regime == Regime::Rg : is_base(regime);
+            if (concerne && year_of(pop.get<pensions::Start>()[r]) <= mesure) {
                 lies[pop.get<pensions::Person>()[r].value()] = 1;
                 premiere = std::min(premiere, mesure);
             }

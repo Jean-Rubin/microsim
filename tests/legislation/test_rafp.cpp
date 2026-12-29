@@ -648,6 +648,8 @@ TEST_CASE("RAFP : l'audit la recalcule", "[fast][legislation][fonction_publique]
     const auto ecart = [](PersonId p, int annee) {
         return std::vector<AuditFinding>{{AuditKind::PensionRafpMismatch, p, Year{annee}}};
     };
+    // La rente compte dans le total de décembre 2019, contrôlé sur la pension publique.
+    const auto total = [](PersonId p) { return AuditFinding{AuditKind::PensionMismatch, p, Year{2019}}; };
     Population q = initiale;
     SECTION("montant servi") {
         SECTION("rente") { q.get_mut<pensions::MonthlyAmount>()[rente] += Cents{1}; }
@@ -671,11 +673,12 @@ TEST_CASE("RAFP : l'audit la recalcule", "[fast][legislation][fonction_publique]
         q.get_mut<pensions::Person>()[rente] = jeune;
         q.get_mut<pensions::Origin>()[rente] = jeune;
         const auto trouves = audit(q);
-        CHECK(trouves == std::vector<AuditFinding>{ecart(grand, 2019).front(), ecart(jeune, 2019).front()});
+        CHECK(trouves == std::vector<AuditFinding>{total(grand), ecart(grand, 2019).front(), total(jeune),
+                                                    ecart(jeune, 2019).front()});
     }
     SECTION("deux fois") {
         add_pension_publique(q, grand, Regime::Rafp, grand, juillet, Cents{1});
-        CHECK(audit(q) == ecart(grand, 2019));
+        CHECK(audit(q) == std::vector<AuditFinding>{total(grand), ecart(grand, 2019).front()});
     }
     SECTION("points d'une année") {
         const DroitsFpId d{static_cast<DroitsFpId::rep>(q.size<DroitsFp>() - 1)};
