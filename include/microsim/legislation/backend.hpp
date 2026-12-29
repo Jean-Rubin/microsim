@@ -675,7 +675,7 @@ struct ReformeRg {
     std::optional<std::chrono::months> age_annulation_decote;          ///< remplace 67 ans
     std::optional<Taux> taux_plein;                                    ///< 50 %
     std::optional<Taux> coefficient_minoration_par_trimestre;          ///< 1,25 %, plus avant la génération 1953 (R. 351-27)
-    std::optional<Taux> taux_surcote_par_trimestre;                    ///< 1,25 % (L. 351-1-2)
+    std::optional<Taux> taux_surcote_par_trimestre;                    ///< 1,25 % (L. 351-1-2), trimestres depuis 2009
     std::optional<std::chrono::months> age_ouverture_surcote_parentale;  ///< 63 ans (L. 351-1-2-1)
     std::optional<std::chrono::months> anticipation_surcote_parentale;   ///< 12 mois
     std::optional<Taux> taux_maximum_pension;                          ///< 50 % du PASS (arrêté du 9/10/1986)

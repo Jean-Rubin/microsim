@@ -105,6 +105,20 @@ std::int64_t annees_sam(const Leviers& lv, Date naissance, Date effet, NombreEnf
     return annees;
 }
 
+/// Majoration de la pension pour `surcote` trimestres (D. 351-1-4 CSS), en 1e-5. Les derniers
+/// trimestres accomplis comptent d'abord : depuis 2009, puis après 65 ans, puis selon leur rang.
+i128 taux_surcote(Date effet, std::int64_t surcote, std::int64_t potentielle_depuis_2009,
+                  std::int64_t potentielle_apres_65_ans, std::int64_t taux_depuis_2009) {
+    if (effet < jour(2007, 1, 1)) {
+        return i128{750} * surcote;
+    }
+    const std::int64_t depuis_2009 = std::min(surcote, potentielle_depuis_2009);
+    const std::int64_t apres_65_ans = std::min(surcote - depuis_2009, potentielle_apres_65_ans);
+    const std::int64_t autres = surcote - depuis_2009 - apres_65_ans;
+    return i128{taux_depuis_2009} * depuis_2009 + i128{1'250} * apres_65_ans +
+           i128{750} * std::min<std::int64_t>(autres, 4) + i128{1'000} * std::max<std::int64_t>(0, autres - 4);
+}
+
 // --- Arithmétique --------------------------------------------------------------------
 
 /// Produit en place ; vrai en cas de dépassement.
@@ -214,8 +228,12 @@ Issue liquider(const LiquidationRgIn& in, std::size_t i, const BaremesRg& bareme
         age_ouverture >= lv.age_surcote_parentale_mois &&
         (in.nombre_enfants_majoration[i] >= NombreEnfants{1} ||
          in.majorations_enfants_autres_regimes[i] >= Trimestres{1});
+    // Aucun trimestre d'avant 2004 ne compte.
     const Date debut_surcote =
-        surcote_parentale ? ajoute_mois(naissance, age_ouverture - lv.anticipation_surcote_mois) : date_age_legal;
+        std::max(jour(2003, 12, 31), surcote_parentale
+                                         ? ajoute_mois(naissance, age_ouverture - lv.anticipation_surcote_mois)
+                                         : date_age_legal);
+    const Date debut_apres_65_ans = std::max(debut_surcote, ajoute_mois(naissance, 65 * 12));
     const Date annulation = ajoute_mois(naissance, lv.age_annulation.value_or(age_annulation_mois(naissance, effet)));
     // Taux plein d'office : carrière longue (L. 351-8, 4° ter), ou assuré mort sans pension
     // (R. 353-6), dont le droit est ouvert et la surcote arrêtée au décès.
@@ -231,6 +249,8 @@ Issue liquider(const LiquidationRgIn& in, std::size_t i, const BaremesRg& bareme
     std::int64_t duree_assurance = in.trimestres_enfants[i].value();
     std::int64_t duree_autres_regimes = in.majorations_enfants_autres_regimes[i].value();
     std::int64_t surcote_potentielle = 0;
+    std::int64_t potentielle_depuis_2009 = 0;
+    std::int64_t potentielle_apres_65_ans = 0;  // avant 2009
     std::int64_t cotises_tous_regimes = 0;
     for (std::size_t k = first; k < last; ++k) {
         const std::int64_t cotises = c.trimestres_cotises[k].value();
@@ -240,8 +260,15 @@ Issue liquider(const LiquidationRgIn& in, std::size_t i, const BaremesRg& bareme
         duree_autres_regimes += std::min(autres, std::max<std::int64_t>(0, lv.trimestres_max_par_annee - rg));
         cotises_tous_regimes +=
             cotises + std::min(autres, std::max<std::int64_t>(0, lv.trimestres_max_par_annee - cotises));
-        surcote_potentielle +=
+        const std::int64_t potentiels =
             std::min(cotises + autres, detail::trimestres_civils_entiers(c.annee[k], debut_surcote, fin_surcote));
+        surcote_potentielle += potentiels;
+        if (c.annee[k] >= Year{2009}) {
+            potentielle_depuis_2009 += potentiels;
+        } else {
+            potentielle_apres_65_ans += std::min(
+                cotises + autres, detail::trimestres_civils_entiers(c.annee[k], debut_apres_65_ans, fin_surcote));
+        }
     }
 
     const std::int64_t duree_tous_regimes = duree_assurance + duree_autres_regimes;
@@ -359,7 +386,8 @@ Issue liquider(const LiquidationRgIn& in, std::size_t i, const BaremesRg& bareme
             den = k1e5;
         }
         // Surcote, puis majoration pour enfants (R. 351-30), surcote comprise.
-        const i128 part_surcote = i128{lv.taux_surcote} * surcote;
+        const i128 part_surcote =
+            taux_surcote(effet, surcote, potentielle_depuis_2009, potentielle_apres_65_ans, lv.taux_surcote);
         const bool majoree = in.nombre_enfants_eus[i] >= lv.enfants_majoration_pension;
         i128 num_surcote = num;
         if (multiplie(den, k1e5 * 12) || multiplie(num_surcote, part_surcote) || multiplie(num, k1e5 + part_surcote)) {

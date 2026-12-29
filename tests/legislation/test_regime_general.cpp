@@ -703,6 +703,24 @@ TEMPLATE_TEST_CASE("Régime général historique, cas 2 : une pension avec déco
     CHECK(lot.pension == std::vector{Cents{37'771}, Cents{34'572}, Cents{36'812}, Cents{45'826}, Cents{49'605}});
 }
 
+TEMPLATE_TEST_CASE("Régime général historique, cas 3 : surcote selon la période", "[fast][legislation][historique]",
+                   CatalaBackend, NativeBackend) {
+    const TestType backend{baremes_fictifs({{2003, Cents{2'918'400}},
+                                            {2006, Cents{3'106'800}},
+                                            {2008, Cents{3'327'600}},
+                                            {2011, Cents{3'535'200}}})};
+    LotLiquidation lot;
+    lot.add(date(1941, 1, 10), date(2003, 12, 1), carriere_historique(1960, 2002));
+    lot.add(date(1943, 1, 10), date(2006, 1, 1), carriere_historique(1963, 2005));
+    lot.add(date(1943, 1, 10), date(2008, 1, 1), carriere_historique(1963, 2007));
+    lot.add(date(1943, 1, 10), date(2011, 1, 1), carriere_historique(1963, 2010));
+    lot.add(date(1943, 1, 10), date(2011, 1, 1), carriere_historique(1969, 2010));
+    REQUIRE(lot.run(backend).has_value());
+    CHECK(lot.surcote == std::vector{Trimestres{0}, Trimestres{8}, Trimestres{16}, Trimestres{28}, Trimestres{8}});
+    CHECK(lot.montant_surcote == std::vector{Cents{0}, Cents{3'313}, Cents{8'406}, Cents{17'044}, Cents{5'479}});
+    CHECK(lot.pension == std::vector{Cents{55'625}, Cents{58'521}, Cents{64'448}, Cents{74'336}, Cents{60'271}});
+}
+
 TEMPLATE_TEST_CASE("Régime général : majoration de 10 % et montants pour la réversion (cas 16 et 17)",
                    "[fast][legislation]", CatalaBackend, NativeBackend) {
     // Exemples de la circulaire CNAV n° 2022-26, § 3.2 et 3.4 ; calculs dans

@@ -125,6 +125,11 @@ déclaration champ d'application LiquidationRg:
   interne date_debut_surcote contenu date
   interne date_fin_surcote contenu date
   interne trimestres_surcote_potentiels contenu entier
+  # Parmi eux, ceux accomplis depuis 2009 ; avant 2009, ceux accomplis après 65 ans.
+  interne surcote_potentielle_depuis_2009 contenu entier
+  interne surcote_potentielle_apres_65_ans contenu entier
+  # Majoration de la pension pour tous les trimestres de surcote.
+  interne taux_surcote contenu décimal
   interne pension_base_annuelle contenu décimal
   interne maximum_annuel contenu décimal
   interne pension_plafonnee_annuelle contenu décimal
@@ -877,7 +882,30 @@ d'ouverture. Les bonifications et majorations de la fonction publique au même t
 ouvrent aussi ce droit (L. 351-1-2-1, second alinéa ; R. 351-2-1, 1° et 12°,
 LEGIARTI000054589948) : `majorations_enfants_autres_regimes` ≥ 1 suffit.
 
-La condition porte sur l'âge, pas sur la génération. Dans le droit en vigueur, les
+**Trimestres accomplis avant 2009.** L'article L. 351-1-2 est « applicable aux périodes
+accomplies à compter du 1er janvier 2004 » (loi n° 2003-775, article 25, IV) : un trimestre
+antérieur ne donne rien, et une pension prenant effet avant 2004 n'a pas de surcote. Ensuite,
+D. 351-1-4 :
+
+- pensions prenant effet jusqu'en 2006 (LEGIARTI000006736524) : 0,75 % par trimestre ;
+- pensions prenant effet à compter du 1er janvier 2007 (LEGIARTI000006736525 ; décret
+  n° 2006-1611, article 3, LEGIARTI000006257782), « pour chaque trimestre accompli à compter du
+  1er janvier 2004 » :
+
+      1° 0,75 % du premier au quatrième trimestre ;
+      2° 1 % au-delà du quatrième trimestre ;
+      3° ou, quel que soit son rang, 1,25 % pour chaque trimestre accompli après le
+      soixante-cinquième anniversaire de l'assuré.
+
+- trimestres accomplis « à compter du 1er janvier 2009 » : 1,25 % (LEGIARTI000020090083, puis
+  LEGIARTI000023397575). Ceux d'avant gardent le barème de 2007, quelle que soit la date
+  d'effet. Le levier `taux_surcote_par_trimestre` ne change que les trimestres depuis 2009.
+
+Quand l'excédent de durée limite le nombre de trimestres, ce sont les derniers accomplis qui
+comptent : les autres ont servi à atteindre la durée requise. Les trimestres depuis 2009 passent
+donc devant, puis ceux d'après 65 ans, puis les autres.
+
+La condition de la surcote parentale porte sur l'âge, pas sur la génération. Dans le droit en vigueur, les
 premiers concernés sont les assurés nés à compter du 1er avril 1965, pour les
 pensions à compter du 1er septembre 2026 (L. 161-17-2). Une réforme de l'âge
 d'ouverture change donc la population concernée.
@@ -907,10 +935,12 @@ champ d'application LiquidationRg:
     age_ouverture_droits >= age_ouverture_surcote_parentale
       et (nombre_enfants_majoration >= 1 ou majorations_enfants_autres_regimes >= 1)
 
+  # Le premier trimestre qui compte commence après cette date : le 1er janvier 2004 au plus tôt.
   définition date_debut_surcote égal à
-    si surcote_parentale
-    alors date_naissance + (age_ouverture_droits - anticipation_surcote_parentale)
-    sinon date_age_legal
+    Date.max de |2003-12-31|,
+      (si surcote_parentale
+       alors date_naissance + (age_ouverture_droits - anticipation_surcote_parentale)
+       sinon date_age_legal)
 
   définition date_fin_surcote égal à
     selon date_deces sous forme
@@ -923,6 +953,34 @@ champ d'application LiquidationRg:
          Entier.min de (l.trimestres_cotises + l.trimestres_autres_regimes),
            (trimestres_civils_apres_ouverture de
               l.annee, date_debut_surcote, date_fin_surcote))
+
+  définition surcote_potentielle_depuis_2009 égal à
+    Entier.somme de
+      (transforme chaque l parmi carriere tel que l.annee >= 2009 en
+         Entier.min de (l.trimestres_cotises + l.trimestres_autres_regimes),
+           (trimestres_civils_apres_ouverture de
+              l.annee, date_debut_surcote, date_fin_surcote))
+
+  définition surcote_potentielle_apres_65_ans égal à
+    Entier.somme de
+      (transforme chaque l parmi carriere tel que l.annee < 2009 en
+         Entier.min de (l.trimestres_cotises + l.trimestres_autres_regimes),
+           (trimestres_civils_apres_ouverture de
+              l.annee, (Date.max de date_debut_surcote, (date_naissance + 65 an)),
+              date_fin_surcote))
+
+  définition taux_surcote égal à
+    soit depuis_2009 égal à
+      Entier.min de trimestres_surcote, surcote_potentielle_depuis_2009 dans
+    soit apres_65_ans égal à
+      Entier.min de (trimestres_surcote - depuis_2009), surcote_potentielle_apres_65_ans dans
+    soit autres égal à trimestres_surcote - depuis_2009 - apres_65_ans dans
+    si date_effet < |2007-01-01| alors 0,75 % * (décimal de trimestres_surcote)
+    sinon
+      taux_surcote_par_trimestre * (décimal de depuis_2009)
+        + 1,25 % * (décimal de apres_65_ans)
+        + 0,75 % * (décimal de (Entier.min de autres, 4))
+        + 1 % * (décimal de (Entier.positif de (autres - 4)))
 
   définition trimestres_surcote égal à
     si droit_ouvert
@@ -997,8 +1055,7 @@ champ d'application LiquidationRg:
     Décimal.min de pension_base_annuelle, maximum_annuel
 
   définition surcote_annuelle égal à
-    pension_plafonnee_annuelle
-      * taux_surcote_par_trimestre * (décimal de trimestres_surcote)
+    pension_plafonnee_annuelle * taux_surcote
 
   définition montant_annuel_exact égal à
     (pension_plafonnee_annuelle + surcote_annuelle) * (1,0 + majoration_enfants)

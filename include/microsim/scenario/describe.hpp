@@ -261,7 +261,7 @@ constexpr void describe(V& v, ReformeRg& p) {
     v.field("age_annulation_decote", p.age_annulation_decote, "âge d'annulation de la décote, en mois (67 ans = 804)");
     v.field("taux_plein", p.taux_plein, "taux plein, cent-millièmes (50 % = 50000)");
     v.field("coefficient_minoration_par_trimestre", p.coefficient_minoration_par_trimestre, "décote par trimestre, cent-millièmes (1,25 % = 1250 ; davantage pour les générations nées avant 1953)");
-    v.field("taux_surcote_par_trimestre", p.taux_surcote_par_trimestre, "surcote par trimestre, cent-millièmes (1,25 % = 1250)");
+    v.field("taux_surcote_par_trimestre", p.taux_surcote_par_trimestre, "surcote par trimestre accompli depuis 2009, cent-millièmes (1,25 % = 1250)");
     v.field("age_ouverture_surcote_parentale", p.age_ouverture_surcote_parentale,
             "surcote parentale : âge d'ouverture des droits minimal (63 ans = 756 mois)");
     v.field("anticipation_surcote_parentale", p.anticipation_surcote_parentale,

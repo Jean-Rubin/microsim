@@ -230,3 +230,93 @@ champ d'application TestDecoteParPeriode:
   assertion (de_2010_a_2023.taux = 47,75 %)
   assertion (de_2010_a_2023.pension_mensuelle = 496,05 €)
 ```
+
+## Cas 3 : surcote selon la période
+
+Mêmes carrières. Sauf le premier, l'assuré est né le 10 janvier 1943 : 60 ans le 10 janvier
+2003, 65 ans le 10 janvier 2008. La durée requise est de 160 trimestres, la proratisation est
+complète, et vingt années entrent dans le salaire annuel moyen.
+
+- **Effet avant 2004** : né le 10 janvier 1941, effet au 1er décembre 2003. De 1960 à 2002 :
+  172 trimestres, 12 de plus que nécessaire et plusieurs après 60 ans, mais **aucune surcote**.
+  Dix-huit années : 14 200 − 850 = 13 350 €. Pension = 13 350 × 0,5 / 12 = **556,25 €**.
+- **Effet au 1er janvier 2006** : de 1963 à 2005, 172 trimestres. Trimestres accomplis depuis
+  2004 : 8, tous à 0,75 %, soit 6 %. Salaire : 14 200 − 950 = 13 250 €.
+  Base = 13 250 × 0,5 / 12 = 552,083 ; surcote = 552,083 × 6 % = 33,125 → 33,13 € ;
+  pension = 585,208 → **585,21 €**.
+- **Effet au 1er janvier 2008** : jusqu'en 2007, 180 trimestres, 16 depuis 2004. Quatre à
+  0,75 %, douze à 1 % : 15 %. Salaire : 14 400 − 950 = 13 450 €. Base = 560,417 ;
+  surcote = 84,0625 → 84,06 € ; pension = 644,479 → **644,48 €**.
+- **Effet au 1er janvier 2011** : jusqu'en 2010, 192 trimestres. Depuis 2004 : 16 jusqu'en
+  2007 ; en 2008, un avant les 65 ans (le trimestre de l'anniversaire) et trois après ; 8 en
+  2009 et 2010 : 28 au total, pour un excédent de 32. Majoration : 8 × 1,25 % + 3 × 1,25 %
+  + 4 × 0,75 % + 13 × 1 % = 29,75 %. Salaire : 14 700 − 950 = 13 750 €. Base = 572,917 ;
+  surcote = 170,443 → 170,44 € ; pension = 743,359 → **743,36 €**.
+- **Le même, entré en 1969** : 168 trimestres, excédent de 8. Les huit derniers comptent, ceux
+  de 2009 et 2010, à 1,25 % : 10 %. Salaire : 14 100 − 950 = 13 150 €. Base = 547,917 ;
+  surcote = 54,792 → 54,79 € ; pension = 602,708 → **602,71 €**.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestSurcoteParPeriode:
+  résultat avant_2004 contenu Rg_liquidation.LiquidationRg
+  résultat en_2006 contenu Rg_liquidation.LiquidationRg
+  résultat en_2008 contenu Rg_liquidation.LiquidationRg
+  résultat en_2011 contenu Rg_liquidation.LiquidationRg
+  résultat excedent_limite contenu Rg_liquidation.LiquidationRg
+```
+
+```catala
+champ d'application TestSurcoteParPeriode:
+  définition avant_2004 égal à
+    (résultat de Pension avec {
+      -- naissance: |1941-01-10|
+      -- effet: |2003-12-01|
+      -- plafond: 29 184 €
+      -- lignes: (carriere de 1960, 2002, 10 000 €, 100 €)
+    }).p
+  définition en_2006 égal à
+    (résultat de Pension avec {
+      -- naissance: |1943-01-10|
+      -- effet: |2006-01-01|
+      -- plafond: 31 068 €
+      -- lignes: (carriere de 1963, 2005, 10 000 €, 100 €)
+    }).p
+  définition en_2008 égal à
+    (résultat de Pension avec {
+      -- naissance: |1943-01-10|
+      -- effet: |2008-01-01|
+      -- plafond: 33 276 €
+      -- lignes: (carriere de 1963, 2007, 10 000 €, 100 €)
+    }).p
+  définition en_2011 égal à
+    (résultat de Pension avec {
+      -- naissance: |1943-01-10|
+      -- effet: |2011-01-01|
+      -- plafond: 35 352 €
+      -- lignes: (carriere de 1963, 2010, 10 000 €, 100 €)
+    }).p
+  définition excedent_limite égal à
+    (résultat de Pension avec {
+      -- naissance: |1943-01-10|
+      -- effet: |2011-01-01|
+      -- plafond: 35 352 €
+      -- lignes: (carriere de 1969, 2010, 10 000 €, 100 €)
+    }).p
+
+  assertion (avant_2004.trimestres_surcote = 0)
+  assertion (avant_2004.montant_surcote = 0 €)
+  assertion (avant_2004.pension_mensuelle = 556,25 €)
+  assertion (en_2006.trimestres_surcote = 8)
+  assertion (en_2006.montant_surcote = 33,13 €)
+  assertion (en_2006.pension_mensuelle = 585,21 €)
+  assertion (en_2008.trimestres_surcote = 16)
+  assertion (en_2008.montant_surcote = 84,06 €)
+  assertion (en_2008.pension_mensuelle = 644,48 €)
+  assertion (en_2011.trimestres_surcote = 28)
+  assertion (en_2011.montant_surcote = 170,44 €)
+  assertion (en_2011.pension_mensuelle = 743,36 €)
+  assertion (excedent_limite.trimestres_surcote = 8)
+  assertion (excedent_limite.montant_surcote = 54,79 €)
+  assertion (excedent_limite.pension_mensuelle = 602,71 €)
+```
