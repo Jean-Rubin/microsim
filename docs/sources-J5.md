@@ -85,15 +85,15 @@ Barème de la CNAV, lu en entier, depuis 1983 :
 | Pension depuis 60 ans, effet au 1er d'un mois | L. 351-1 ; R. 351-37 | lu |
 | **Effets jusqu'au 31/12/1993** : taux plein de 50 % à 150 trimestres ou 65 ans ; minoration de **2,5 % du taux plein par trimestre, soit 1,25 point** ; plus petit nombre entre trimestres jusqu'à 65 ans et trimestres manquants, arrondi supérieur | R. 351-27 `000006749434` | lu |
 | **Durée du taux plein** : 150 (nés avant 1934), puis 151 (1934) … 159 (1942) ; 160 à partir de 1943, ou pour tout effet après le 31/12/2002 ; né en décembre 1942, effet du 1/1/2003 : 159 | R. 351-45 `000006749449`, `000006749450` ; R. 351-27 `000006749435` | lu |
-| **Durée depuis 2009** : 160 (nés avant 1949), 161 (1949), 162 (1950), 163 (1951), 164 (1952), 165 (1953 et 1954), 166 (1955 et 1956) ; ensuite loi de 2014, déjà dans `params/duree_requise_avant_2023.csv` | R. 351-27 `000020082993` ; loi 2003-775, art. 5 `000006758542`, `000020627929`, `000023030932` ; décrets 2010-1734, 2011-916 `000024424403`, 2012-1487 `000026882922` | lu |
+| **Durée depuis 2009** : 160 (nés avant 1949), 161 (1949), 162 (1950), 163 (1951), 164 (1952), 165 (1953 et 1954), 166 (1955 à 1957) ; ensuite loi de 2014, déjà dans `params/duree_requise_avant_2023.csv` | R. 351-27 `000020082993` ; loi 2003-775, art. 5 `000006758542`, `000020627929`, `000023030932` ; décrets 2010-1734, art. 9 `000023383430` (1953 et 1954), 2011-916, art. 1 `000024424403` (1955), 2012-1487 `000026882922` (1956), 2013-1155 `000028324794` (1957) | lu |
 | **Décote depuis 2004** : même calcul, coefficient de 2,5 % (nés avant 1944), puis 0,125 de moins par génération, jusqu'à **1,25 % (nés après 1952)**, soit 0,625 point par trimestre comme aujourd'hui | R. 351-27 `000006749436` | lu |
-| **Salaire annuel moyen** : 10 meilleures années (nés avant 1934), 11 (1934) … 24 (1947), 25 (nés après 1947, ou effet après le 31/12/2007) ; né en décembre 1947, effet du 1/1/2008 : 24 | R. 351-29 `000006750038`, `000006750040` ; R. 351-29-1 | lu |
+| **Salaire annuel moyen** : 10 meilleures années (nés avant 1934), 11 (1934) … 24 (1947), 25 (nés après 1947). La borne « ou effet après le 31/12/2007 » a disparu avec la rédaction du 27/4/2007 : 24 pour tous les nés de 1947, quel que soit l'effet | R. 351-29 `000006750038`, `000006750040` ; R. 351-29-1 | lu |
 | Années retenues : depuis le 15/2/2004, seulement celles qui valident au moins un trimestre | R. 351-29 `000006750041`, `000006750042` | lu |
-| **Proratisation** : 150 jusqu'aux effets de 2003 ; ensuite 150 (nés avant 1944), 152 (1944), 154 (1945), 156 (1946), 158 (1947), puis la durée du taux plein. La rédaction de 2004 limitait ce barème aux effets d'avant 2008 | R. 351-6 | lu |
+| **Proratisation** : 150 jusqu'aux effets de 2003 ; ensuite 150 (nés avant 1944), 152 (1944), 154 (1945), 156 (1946), 158 (1947), puis la durée du taux plein. La rédaction de 2004 limitait ce barème aux effets d'avant 2008 ; celle du 27/4/2007 a levé la limite avant qu'elle serve | R. 351-6 | lu |
 | Trimestre validé : 200 heures de SMIC au 1er janvier depuis 1972 ; montant trimestriel de l'AVTS de 1949 à 1971 ; 18 F de 1946 à 1948 ; 150 heures depuis 2014 | R. 351-9 | lu |
 | Année de l'effet : un trimestre validé au plus par trimestre civil écoulé, **aussi pour les départs passés** | R. 351-1 ; circulaire CNAV n° 2018-04, § 3.2 ([sources-J4bis.md](sources-J4bis.md)) | lu |
-| Garantie de 1983 : jamais moins que la pension calculée avec les règles d'avant le 1/4/1983 | L. 351-1 | lu ; non reprise, écart à inscrire à la tâche 3 |
-| Versement forfaitaire unique, égal à quinze fois la pension annuelle, quand elle est sous un seuil (175 F, puis revalorisé) ; supprimé le 8/2/2016 | R. 351-26 `000006749367`, `000025749165` | lu ; seuils par année non relevés |
+| Garantie de 1983 : jamais moins que la pension calculée avec les règles d'avant le 1/4/1983 | L. 351-1 | lu ; non reprise (EAD-067) |
+| Versement forfaitaire unique, égal à quinze fois la pension annuelle, quand elle est sous un seuil (175 F, puis revalorisé) ; supprimé pour les effets à compter du 1/1/2016 (loi 2014-40, art. 44) | R. 351-26 `000006749367`, `000025749165` ; barème CNAV « Versement forfaitaire unique » (1974-2016 : 134,69 € par an en 2004, 156,24 € en 2015) | lu ; non repris (EAD-072) |
 
 Repère : à 20 trimestres manquants, le taux vaut 25 % avec la règle de 1983 (50 % × (1 − 20 × 2,5 %)), 37,5 % avec celle d'aujourd'hui.
 
@@ -101,17 +101,19 @@ Repère : à 20 trimestres manquants, le taux vaut 25 % avec la règle de 1983 (
 
 | Règle | Texte | État |
 | :- | :- | :- |
-| **Majoration de durée pour enfants**, femmes, enfant élevé neuf ans avant ses 16 ans : 8 trimestres par enfant depuis 1972 | principe : L. 351-4 `000006742625`, `000006742626` ; quantité : DREES, *Les retraités et les retraites* 2026, note sur les majorations | principe lu ; **quantité exposée** (texte non lu) |
+| **Majoration de durée pour enfants**, femmes, enfant élevé neuf ans avant ses 16 ans : 8 trimestres par enfant depuis 1972 | principe : L. 351-4 `000006742625`, `000006742626` ; quantité : DREES, *Les retraités et les retraites* 2026, note sur les majorations ; R. 351-14 `000006749355` (mères d'enfants nés avant 2004 : 8 trimestres) | lu |
 | Du 22/8/2003 au 31/3/2010 : un trimestre par année d'éducation, 8 au plus par enfant | L. 351-4 `000006742627` | lu |
 | Depuis le 1/4/2010 : 4 trimestres pour la maternité et 4 pour l'éducation | L. 351-4 `000022267455` | lu ; déjà codé |
 | Pension majorée de 10 % à trois enfants | L. 351-12 ; R. 351-30 | déjà codé |
 | **Surcote** : 0,75 % par trimestre cotisé à partir du 1/1/2004 après 60 ans et la durée requise | D. 351-1-4 `000006736524` | lu |
-| Rédaction du 17/12/2006, pour **chaque trimestre accompli depuis le 1/1/2004** : 0,75 % (4 premiers), 1 % ensuite, 1,25 % après 65 ans | `000006736525` | lu ; première date d'effet concernée non lue (décret d'origine), à chercher à la tâche 3 |
+| Rédaction du 17/12/2006, pour **chaque trimestre accompli depuis le 1/1/2004** : 0,75 % (4 premiers), 1 % ensuite, 1,25 % après 65 ans | `000006736525` ; décret 2006-1611, art. 3 `000006257782` : effets à compter du 1/1/2007 | lu |
 | Trimestres accomplis depuis le 1/1/2009 : 1,25 % (les précédents gardent leur barème) ; après l'âge légal depuis le 1/7/2011 | `000020090083`, `000023397575` | lu |
 | **Minimum contributif, 1/4/1983** : 26 400 F par an, proratisé en 150e, au taux plein ; revalorisé comme les pensions dès 1984 | L. 351-10 `000006742925` ; R. 351-25 `000006749365` | lu |
 | Depuis 2004 : minimum simple et **minimum majoré** (périodes cotisées). 6 511,06 € et 6 706,39 € au 1/1/2004 ; 6 760,82 € et 7 172,54 € au 1/1/2006 ; 6 958,21 € et 7 603,41 € au 1/1/2008 | L. 351-10 `000006742926` ; D. 351-2-1 ; barème CNAV « Minimum contributif » (2004-2027) | lu |
 | Majoré réservé à 120 trimestres cotisés : effets depuis le **1/4/2009** ; aucun seuil avant ; depuis cette date, la surcote s'ajoute au minimum | L. 351-10 `000019959492` ; D. 351-2-2 `000020090096` | lu |
 | Plafond tous régimes, effets depuis 2012 | barème CNAV « plafond du minimum contributif » (2012-2027) | barème |
+| **Revalorisation de janvier 2020** selon le total des pensions de décembre 2019 : 1,0 % jusqu'à 2 000 € par mois, 0,8 % jusqu'à 2 008 €, 0,6 % jusqu'à 2 012 €, 0,4 % jusqu'à 2 014 €, 0,3 % au-delà | loi 2019-1446, art. 81 ; instruction DSS/SD3A/2019/266 ; circulaire CNAV n° 2020-9, § 11 | lu |
+| **Majoration exceptionnelle de septembre 2023** des pensions déjà servies : 100 € par mois au plus, au prorata des trimestres cotisés, sous le minimum majoré et le plafond tous régimes | loi 2023-270, art. 18, V ; décret 2023-754, art. 3 ; circulaire CNAV n° 2023-21 | circulaire lue |
 
 ### Carrières longues avant le 1er novembre 2012
 
@@ -135,6 +137,8 @@ La suite est dans [sources-J4bis.md](sources-J4bis.md), § 2.
 | 1958 | 57 ans 4 mois | 60 ans | — | 60 ans |
 | 1959 | 57 ans 8 mois | 60 ans | — | 60 ans |
 
+- **Du 1/11/2012 au 31/8/2023** (D. 351-1-1 `000026139949`, lu) : plus de condition de durée validée ; 60 ans pour un début avant 20 ans, toutes générations. Les voies « 16 ans » et « 17 ans » gardent les âges du tableau (1952 : la seule voie « 17 ans » ; 1953 à 1957 : aussi « 16 ans »). Génération 1957, 59 ans 8 mois : le texte ne demande aucun trimestre en plus, contre quatre aux générations voisines ; il est appliqué tel quel.
+- Chômage indemnisé réputé cotisé : aucun trimestre avant le 1/11/2012, deux jusqu'au 31/3/2014 (D. 351-1-2 `000026139944`), quatre ensuite (`000028751938`).
 - Début avant 16, 17 ou 18 ans : 5 trimestres validés à la fin de l'année de cet anniversaire, 4 pour un assuré né au quatrième trimestre (D. 351-1-3 `000006736523`, `000023397562`, lu).
 - Réputés cotisés : 4 trimestres de service national, 4 de maladie, maternité et accidents du travail (D. 351-1-2 `000006736522`, lu).
 - **Âge d'ouverture** : 60 ans jusqu'aux nés de juin 1951 ; 60 ans 4 mois (7 à 12/1951), puis 60 ans 9 mois (1952), 61 ans 2 mois (1953), 61 ans 7 mois (1954), 62 ans (1955). Avant la loi du 21/12/2011 : 4 mois par génération, 62 ans en 1956 (L. 161-17-2 `000023030935`, `000025014605` ; mêmes âges que le décret n° 2011-2103, § 4). Les nés en 1952 n'ont 60 ans qu'en 2012 : la première version ne concerne donc que les nés du second semestre de 1951, dont l'âge n'a pas changé. **Un seul barème suffit.**
@@ -393,8 +397,6 @@ Prises par défaut le 28/12/2026. L'utilisateur peut les changer ; « * » marqu
 | Manque | Effet | Tâche |
 | :- | :- | :- |
 | Accords Agirc et Arrco d'avant 2019 (KALI), règles de validation gratuite et d'attribution de points au chômage | barèmes seuls ; pas bloquant | 5 |
-| Texte fixant les 8 trimestres par enfant avant 2003 | valeur exposée par la DREES | 3 |
-| Seuils annuels du versement forfaitaire unique, 1984-2015 | très petites pensions | 3 |
 | Pensions servies de la fonction publique de 1983 à 2003 : réformes statutaires | péréquation par le point seul | 4 |
 | Part de la catégorie active dans l'emploi public, par versant | seule la part au départ, à l'État, est connue | 7 |
 | **Distribution des salaires** par sexe, âge et diplôme (Insee, base Tous salariés) | hors de la liste des cibles du plan, non cherchée ; nécessaire au profil par âge | 7 |

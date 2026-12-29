@@ -25,6 +25,18 @@ déclaration seuil_du_droit contenu entier
   dépend de date_effet contenu date
   égal à si date_effet < |2009-04-01| alors 0 sinon 120
 
+# Pension publique que comptent les plafonds : règle dans « Plafond des retraites personnelles ».
+déclaration pension_publique_sans_surcote contenu décimal
+  dépend de
+    servie contenu argent,
+    base contenu argent,
+    surcote contenu argent,
+    complement contenu argent
+  égal à
+    si complement > 0 € ou surcote = 0 €
+    alors servie / 1 €
+    sinon (servie / 1 €) * (base / 1 €) / ((base + surcote) / 1 €)
+
 déclaration champ d'application MinimumRg:
   entrée date_effet contenu date
   # Montant mensuel de `LiquidationRg`, sans surcote ni majoration pour enfants.
@@ -265,11 +277,8 @@ champ d'application MinimumRg:
     sinon 1,0
 
   définition pension_publique_retenue égal à
-    soit sans_surcote égal à pension_publique_base / 1 € dans
-    soit avec_surcote égal à (pension_publique_base + surcote_publique) / 1 € dans
-    si complement_minimum_garanti > 0 € ou surcote_publique = 0 €
-    alors pension_publique / 1 €
-    sinon (pension_publique / 1 €) * sans_surcote / avec_surcote
+    pension_publique_sans_surcote de
+      pension_publique, pension_publique_base, surcote_publique, complement_minimum_garanti
 
   définition depassement égal à
     si date_effet < |2012-01-01| alors 0,0
@@ -299,4 +308,124 @@ Le complément est ensuite revalorisé comme la pension (`Rg_service`).
 champ d'application MinimumRg:
   définition complement égal à 1 € * complement_exact
   définition complement_servi égal à 1 € * (complement_exact * coefficient_enfants)
+```
+
+## Majoration exceptionnelle des pensions prises avant septembre 2023
+
+Loi n° 2023-270 du 14 avril 2023, article 18, V ; décret n° 2023-754 du 10 août 2023, article 3.
+Règles lues dans la circulaire CNAV n° 2023-21 du 2 novembre 2023, dont les paragraphes sont cités.
+La même loi a relevé le minimum contributif de 25 € (montant simple) et de 100 € (montant majoré)
+par mois, pour les seules pensions prenant effet à compter du 1er septembre 2023. Les pensions
+**déjà servies** reçoivent à cette date une majoration à part, « portées ou non au minimum
+contributif » (§ 2.1).
+
+**Conditions** (§ 2.2 et 2.3) : une pension au taux maximum, et au moins **120 trimestres cotisés**
+dans tous les régimes de base. Ni retraite progressive, ni réversion.
+
+**Montant** (§ 3) : trois étapes, chaque résultat étant tronqué au centime.
+
+1. 100 € par mois, multipliés par la durée **cotisée** au régime général, rapportée à la durée
+   maximale de la génération, celle de la proratisation ;
+2. pension du régime général et majoration ne dépassent pas ensemble le montant entier du minimum
+   contributif majoré (847,57 €), multiplié par la durée **validée** au régime général, rapportée à la
+   même durée maximale ;
+3. toutes les pensions personnelles et la majoration ne dépassent pas ensemble le plafond du minimum
+   contributif (1 352,23 €).
+
+Les pensions sont celles de septembre 2023, majorations pour enfants comprises, « la surcote » exclue
+(§ 3.2.3). La majoration s'ajoute ensuite à la pension, sans changer ses autres éléments (§ 5.1.1), et
+se revalorise avec elle (§ 4.1). Elle compte dans les ressources de l'ASPA et dans celles de la
+réversion de son titulaire, mais pas dans la pension que reçoit son conjoint survivant (§ 5.1.2 et
+5.1.3).
+
+```catala-metadata
+déclaration champ d'application MajorationExceptionnelle:
+  entrée date_effet contenu date
+  # Pension du régime général de septembre 2023 : montant servi, puis trois montants sans la
+  # majoration pour enfants.
+  entrée pension contenu argent
+  entrée pension_base contenu argent
+  entrée surcote contenu argent
+  entrée complement_minimum contenu argent
+  # Autres pensions personnelles du même mois, comme dans `MinimumRg`.
+  entrée pension_complementaire contenu argent
+  entrée pension_publique contenu argent
+  entrée pension_publique_base contenu argent
+  entrée surcote_publique contenu argent
+  entrée complement_minimum_garanti contenu argent
+  entrée rente_additionnelle contenu argent
+  # Faits de la liquidation, à la date d'effet.
+  entrée trimestres_decote contenu entier
+  entrée duree_assurance contenu entier
+  entrée duree_proratisation contenu entier
+  entrée trimestres_cotises contenu entier
+  entrée trimestres_cotises_tous_regimes contenu entier
+  # Barèmes au 1er septembre 2023 : deux montants mensuels et un annuel.
+  entrée montant_mensuel contenu argent
+  entrée plafond_mensuel contenu argent
+  entrée minimum_majore contenu argent
+
+  interne tronque contenu décimal
+    dépend de montant contenu décimal
+  interne au_prorata contenu décimal
+    dépend de trimestres contenu entier
+  interne pension_sans_surcote contenu décimal
+  interne theorique contenu décimal
+  interne plafond_du_regime contenu décimal
+  interne retenue contenu décimal
+  interne ouverte contenu booléen
+
+  résultat majoration contenu argent
+```
+
+```catala
+champ d'application MajorationExceptionnelle:
+  assertion duree_proratisation > 0
+  assertion trimestres_cotises >= 0 et trimestres_cotises <= duree_assurance
+  assertion trimestres_cotises_tous_regimes >= trimestres_cotises
+  assertion pension >= 0 € et pension_base >= 0 € et surcote >= 0 €
+
+  définition ouverte égal à
+    date_effet < |2023-09-01|
+    et trimestres_decote = 0
+    et trimestres_cotises_tous_regimes >= 120
+
+  définition tronque de montant égal à
+    (décimal de (entier de (montant * 100,0))) / 100,0
+
+  définition au_prorata de trimestres égal à
+    (Décimal.min de (décimal de trimestres), (décimal de duree_proratisation))
+    / (décimal de duree_proratisation)
+
+  définition pension_sans_surcote égal à
+    si surcote = 0 € alors pension / 1 €
+    sinon (pension / 1 €) * ((pension_base + complement_minimum) / 1 €)
+      / ((pension_base + surcote + complement_minimum) / 1 €)
+
+  définition theorique égal à
+    tronque de ((montant_mensuel / 1 €) * (au_prorata de trimestres_cotises))
+
+  définition plafond_du_regime égal à
+    tronque de
+      ((tronque de (minimum_majore / 12 €)) * (au_prorata de duree_assurance))
+
+  définition retenue égal à
+    tronque de
+      (Décimal.max de 0,0,
+        (Décimal.min de theorique, (plafond_du_regime - pension_sans_surcote)))
+
+  définition majoration égal à
+    si non ouverte ou retenue = 0,0 alors 0 €
+    sinon
+      soit autres_pensions égal à
+        pension_complementaire / 1 €
+        + (pension_publique_sans_surcote de
+            pension_publique, pension_publique_base, surcote_publique,
+            complement_minimum_garanti)
+        + rente_additionnelle / 1 €
+      dans
+      1 € * (tronque de
+        (Décimal.max de 0,0,
+          (Décimal.min de retenue,
+            (plafond_mensuel / 1 € - pension_sans_surcote - autres_pensions))))
 ```

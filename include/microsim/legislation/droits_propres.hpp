@@ -134,4 +134,33 @@ struct ResultatLiquidations {
 [[nodiscard]] ResultatLiquidations liquider_droits_propres(const ContexteRg& ctx, const FaitsDroitsPropres& faits,
                                                            std::span<const DepartEnRetraite> departs);
 
+/// Dernière année servie sans la majoration exceptionnelle de septembre 2023 : le modèle l'ajoute au
+/// 1er janvier suivant (EAD-070).
+inline constexpr Year kMajorationExceptionnelle{2023};
+
+/// Pension du régime général de droit propre servie en 2023, et autres pensions personnelles de son
+/// titulaire, aux montants de cette année.
+struct PensionsDe2023 {
+    PersonId person;
+    Date effet_rg;
+    MontantsPensionRg rg;
+    Cents agirc_arrco{0};
+    MontantsPensionRg publique{};
+    Cents rente_rafp{0};
+};
+
+/// Majorations exceptionnelles mensuelles, dans l'ordre des demandes ; nulles sans barème. Les faits de
+/// la liquidation sont recalculés à la date d'effet, comme pour une liquidation.
+[[nodiscard]] std::vector<Cents> majorations_exceptionnelles(const ContexteRg& ctx, const FaitsDroitsPropres& faits,
+                                                             std::span<const PensionsDe2023> pensions,
+                                                             std::vector<EchecLiquidation>& echecs);
+
+/// La majoration rejoint le complément du minimum contributif, qu'elle remplace pour les pensions
+/// antérieures : hors de la base et de la surcote, seules transmises à la réversion.
+[[nodiscard]] constexpr MontantsPensionRg majorer(MontantsPensionRg m, Cents majoration) noexcept {
+    m.total += majoration;
+    m.minimum += majoration;
+    return m;
+}
+
 }  // namespace microsim::legislation

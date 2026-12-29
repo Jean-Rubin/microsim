@@ -135,6 +135,13 @@ TEST_CASE("simulation complète 2020-2070, 10⁴ individus : aucune violation, a
     const auto full = legislation::audit_legislation(pop, ctx);
     const double full_s = secs(Clock::now() - c_full);
     CHECK(full.empty());
+    // Règles propres à une année : l'audit les a contrôlées sur des lignes réelles.
+    const auto lignes_avec = [&](auto colonne) {
+        const auto c = pop.get<decltype(colonne)>();
+        return std::ranges::count_if(pop.table<Pensions>().row_ids(), [&](PensionId r) { return c[r] > Cents{0}; });
+    };
+    CHECK(lignes_avec(pensions::TotalEn2019{}) > 0);
+    CHECK(lignes_avec(pensions::MajorationExceptionnelle{}) > 0);
 
     // Départs simulés (pensions ajoutées depuis T0) : âge au départ, et décotes
     // dues à une projection démentie (liquidation effective avec décote alors

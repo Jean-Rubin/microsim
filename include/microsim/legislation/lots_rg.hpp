@@ -365,6 +365,10 @@ public:
     void clear() noexcept;
     void ajouter(PersonId p, const FaitsMinimumRg& f);
     [[nodiscard]] BatchResult executer(const ContexteRg& ctx);
+    /// Majoration exceptionnelle de septembre 2023, à la place du complément : les montants sont ceux de
+    /// ce mois. `servies` et `complements` : pension du régime général tout compris, et son minimum.
+    [[nodiscard]] BatchResult majorer(const ContexteRg& ctx, std::span<const Cents> servies,
+                                      std::span<const Cents> complements, std::span<Cents> majorations) const;
 
     [[nodiscard]] std::size_t size() const noexcept { return person_.size(); }
     [[nodiscard]] PersonId person(std::size_t i) const noexcept { return person_[i]; }
@@ -373,6 +377,8 @@ public:
     [[nodiscard]] Cents complement_servi(std::size_t i) const noexcept { return servi_[i]; }
 
 private:
+    [[nodiscard]] MinimumRgIn vue() const noexcept;
+
     std::vector<PersonId> person_;
     std::vector<Date> effet_;
     std::vector<Cents> base_;

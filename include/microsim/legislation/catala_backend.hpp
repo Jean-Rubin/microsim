@@ -80,6 +80,9 @@ public:
                                                   const ServiceAgircArrcoOut& out) const;
     /// Minimum contributif (catala_minimum.cpp).
     [[nodiscard]] BatchResult minimum_rg(const MinimumRgIn& in, const MinimumRgOut& out) const;
+    /// Nulle sans barème de septembre 2023.
+    [[nodiscard]] BatchResult majoration_exceptionnelle_rg(const MajorationExceptionnelleIn& in,
+                                                           std::span<Cents> majoration) const;
     /// Points de la réversion Agirc-Arrco (catala_reversion_agirc_arrco.cpp).
     [[nodiscard]] BatchResult reversion_agirc_arrco(const ReversionAgircArrcoIn& in,
                                                     const ReversionAgircArrcoOut& out) const;

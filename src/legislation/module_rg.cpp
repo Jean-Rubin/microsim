@@ -161,6 +161,34 @@ PensionsPropresRg pensions_propres(V v, Year t, std::size_t n, std::span<const F
     return propres;
 }
 
+/// Majoration exceptionnelle de septembre 2023, ajoutée aux pensions du régime général servies à la
+/// fin de l'année (EAD-070).
+void majorer_pensions_de_2023(V v, const ContexteRg& ctx, Year t, const FaitsDroitsPropres& faits,
+                              const PensionsPropresRg& propres) {
+    const auto person = v.read<pensions::Person>();
+    const auto death = v.read<persons::DeathDate>();
+    std::vector<PensionId> lignes;
+    std::vector<PensionsDe2023> demandes;
+    for (const PensionId r : v.rows<Pensions>()) {
+        const PersonId p = person[r];
+        if (v.read<pensions::Regime>()[r] == Regime::Rg && v.read<pensions::Kind>()[r] == PensionKind::DroitPropre &&
+            vivant_le(death[p], first_day_of(t + std::chrono::years{1}))) {
+            lignes.push_back(r);
+            demandes.push_back(pensions_de_2023(p, propres));
+        }
+    }
+    std::vector<EchecLiquidation> echecs;
+    const std::vector<Cents> majorations = majorations_exceptionnelles(ctx, faits, demandes, echecs);
+    for (const EchecLiquidation& e : echecs) {
+        log_failure(v, t, e.echec.person, e.appel, e.echec.error);
+    }
+    for (std::size_t i = 0; i < lignes.size(); ++i) {
+        v.write<pensions::MajorationExceptionnelle>()[lignes[i]] = majorations[i];
+        v.write<pensions::MonthlyAmount>()[lignes[i]] += majorations[i];
+        v.write<pensions::MinimumAmount>()[lignes[i]] += majorations[i];
+    }
+}
+
 /// Mois de suspension d'un cumul, en t et en décembre t−1.
 void ajouter_suspensions(V v, Year t, PensionsPropresRg& propres) {
     const auto person = v.read<reductions_cumul::Person>();
@@ -390,7 +418,7 @@ void reversion(V v, const ContexteRg& ctx, Year t, const EpisodeColumns& ep,
                                Field<pensions::Capital>{Cents{0}}, Field<pensions::TrimestresManquants>{Trimestres{0}},
                                Field<pensions::End>{std::nullopt},
         Field<pensions::MontantEntier>{Cents{0}}, Field<pensions::Plancher>{Cents{0}},
-        Field<pensions::TotalEn2019>{Cents{0}});
+        Field<pensions::TotalEn2019>{Cents{0}}, Field<pensions::MajorationExceptionnelle>{Cents{0}});
         }
     }
 }
@@ -527,7 +555,7 @@ RentesReversion reversion_publique(V v, const ContexteRg& ctx, Year t, const Fai
                                Field<pensions::Capital>{d.capital}, Field<pensions::TrimestresManquants>{Trimestres{0}},
                                Field<pensions::End>{d.suspendue_le},
         Field<pensions::MontantEntier>{Cents{0}}, Field<pensions::Plancher>{Cents{0}},
-        Field<pensions::TotalEn2019>{Cents{0}});
+        Field<pensions::TotalEn2019>{Cents{0}}, Field<pensions::MajorationExceptionnelle>{Cents{0}});
         }
     }
     return rentes_de_reversion(t, dossiers);
@@ -548,7 +576,7 @@ void ajouter_pension_de_base(V v, PersonId p, Regime regime, PensionKind kind, D
                        Field<pensions::TrimestresManquants>{manquants},
                        Field<pensions::End>{std::nullopt},
         Field<pensions::MontantEntier>{Cents{0}}, Field<pensions::Plancher>{Cents{0}},
-        Field<pensions::TotalEn2019>{Cents{0}});
+        Field<pensions::TotalEn2019>{Cents{0}}, Field<pensions::MajorationExceptionnelle>{Cents{0}});
 }
 
 /// De même à l'Agirc-Arrco.
@@ -564,7 +592,7 @@ void ajouter_pension_agirc_arrco(V v, PersonId p, PensionKind kind, Date effet, 
                        Field<pensions::Capital>{Cents{0}}, Field<pensions::TrimestresManquants>{Trimestres{0}},
                        Field<pensions::End>{std::nullopt},
         Field<pensions::MontantEntier>{Cents{0}}, Field<pensions::Plancher>{Cents{0}},
-        Field<pensions::TotalEn2019>{Cents{0}});
+        Field<pensions::TotalEn2019>{Cents{0}}, Field<pensions::MajorationExceptionnelle>{Cents{0}});
 }
 
 /// Pensions de droit propre d'une personne : publique, régime général, puis Agirc-Arrco. La
@@ -599,7 +627,7 @@ void ajouter_progressives(V v, const PensionsLiquidees& x) {
             Field<pensions::PointsMajoration>{points.majoration}, Field<pensions::Capital>{Cents{0}},
             Field<pensions::TrimestresManquants>{Trimestres{0}}, Field<pensions::End>{std::nullopt},
             Field<pensions::MontantEntier>{entier}, Field<pensions::Plancher>{plancher},
-            Field<pensions::TotalEn2019>{Cents{0}});
+            Field<pensions::TotalEn2019>{Cents{0}}, Field<pensions::MajorationExceptionnelle>{Cents{0}});
     };
     constexpr PensionAgircArrco kSansPoints{CentiPoints{0}, Taux{0}, CentiPoints{0}};
     if (x.publique) {
@@ -751,7 +779,7 @@ void ajouter_rafp(V v, Year t, const OuverturesRafp& r) {
                            Field<pensions::TrimestresManquants>{Trimestres{0}},
                            Field<pensions::End>{std::nullopt},
         Field<pensions::MontantEntier>{Cents{0}}, Field<pensions::Plancher>{Cents{0}},
-        Field<pensions::TotalEn2019>{Cents{0}});
+        Field<pensions::TotalEn2019>{Cents{0}}, Field<pensions::MajorationExceptionnelle>{Cents{0}});
     }
 }
 
@@ -905,7 +933,7 @@ RentesReversion reversion_agirc_arrco(V v, const ContexteRg& ctx, Year t, const 
             Field<pensions::TrimestresManquants>{Trimestres{0}},
             Field<pensions::End>{x.extinction},
         Field<pensions::MontantEntier>{Cents{0}}, Field<pensions::Plancher>{Cents{0}},
-        Field<pensions::TotalEn2019>{Cents{0}});
+        Field<pensions::TotalEn2019>{Cents{0}}, Field<pensions::MajorationExceptionnelle>{Cents{0}});
     }
     return {t, std::move(rentes)};
 }
@@ -1254,6 +1282,14 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
             carrieres[v.read<droits_cumul::Person>()[r].value()] = 1;
         }
     }
+    // En 2023, celles de tous les retraités du régime général : durées de la majoration exceptionnelle.
+    if (t == kMajorationExceptionnelle) {
+        for (const PensionId r : v.rows<Pensions>()) {
+            if (v.read<pensions::Regime>()[r] == Regime::Rg && v.read<pensions::Kind>()[r] == PensionKind::DroitPropre) {
+                carrieres[v.read<pensions::Person>()[r].value()] = 1;
+            }
+        }
+    }
     // Et celles de la génération dont le début d'activité se fixe cette année.
     std::vector<PersonId> generation;
     for (const PersonId p : v.rows<Persons>()) {
@@ -1388,6 +1424,9 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
     auto base_taux_plein = v.write<pensions::BaseAmountTauxPlein>();
     auto minimum = v.write<pensions::MinimumAmount>();
     auto total_en_2019 = v.write<pensions::TotalEn2019>();
+    if (t == kMajorationExceptionnelle) {
+        majorer_pensions_de_2023(v, ctx, t, faits, propres);
+    }
     const bool selon_total = t + std::chrono::years{1} == kRevalorisationSelonTotal;
     std::vector<PensionId> rows;
     LotServiceRg srv;

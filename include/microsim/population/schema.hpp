@@ -262,6 +262,10 @@ struct Plancher : Column<Pensions, Cents> {};
 // son titulaire ce mois-là, tous régimes, réversions comprises. Il fixe la revalorisation de
 // janvier 2020 (loi n° 2019-1446, article 81). Écrit une fois, par le rejeu ; nul partout ailleurs.
 struct TotalEn2019 : Column<Pensions, Cents> {};
+// Majoration exceptionnelle de septembre 2023 d'une pension du régime général de droit propre (loi
+// n° 2023-270, article 18), au montant de ce mois. MonthlyAmount et MinimumAmount la comprennent depuis
+// le 1er janvier 2024, revalorisée. Écrite une fois ; nulle partout ailleurs.
+struct MajorationExceptionnelle : Column<Pensions, Cents> {};
 }  // namespace pensions
 
 // Droits à réversion (J2, tâche 9) : une ligne par (bénéficiaire, défunt, régime, type) dès le décès
@@ -415,7 +419,8 @@ using PensionsTable = Table<Pensions, pensions::Person, pensions::Regime, pensio
                             pensions::Start, pensions::MonthlyAmount, pensions::AmountAtStart,
                             pensions::BaseAmount, pensions::SurcoteAmount, pensions::BaseAmountTauxPlein, pensions::MinimumAmount,
                             pensions::Points, pensions::Coefficient, pensions::PointsMajoration, pensions::Capital,
-                            pensions::TrimestresManquants, pensions::End, pensions::MontantEntier, pensions::Plancher, pensions::TotalEn2019>;
+                            pensions::TrimestresManquants, pensions::End, pensions::MontantEntier, pensions::Plancher, pensions::TotalEn2019,
+                            pensions::MajorationExceptionnelle>;
 using DroitsReversionTable =
     Table<DroitsReversion, droits_reversion::Person, droits_reversion::Origin, droits_reversion::Regime,
           droits_reversion::Kind, droits_reversion::Etat,

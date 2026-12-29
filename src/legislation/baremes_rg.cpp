@@ -313,6 +313,10 @@ std::expected<BaremesRg, BaremeLoadError> charger_baremes_rg(const std::filesyst
     if (!revalorisation_2020) {
         return std::unexpected(revalorisation_2020.error());
     }
+    auto majoration_exceptionnelle = charger_montants_dates(dossier / "majoration_exceptionnelle.csv");
+    if (!majoration_exceptionnelle) {
+        return std::unexpected(majoration_exceptionnelle.error());
+    }
     auto minimum = charger_montants_dates(dossier / "reversion_minimum.csv");
     if (!minimum) {
         return std::unexpected(minimum.error());
@@ -374,6 +378,7 @@ std::expected<BaremesRg, BaremeLoadError> charger_baremes_rg(const std::filesyst
                   std::move(*minimum_garanti)};
     out.revalorisation_salaires = std::move(revalorisations->salaires);
     out.revalorisation_2020 = std::move(*revalorisation_2020);
+    out.majoration_exceptionnelle = std::move(*majoration_exceptionnelle);
     return out;
 }
 

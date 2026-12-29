@@ -97,6 +97,10 @@ public:
     [[nodiscard]] BatchResult minimum_rg(const MinimumRgIn& in, const MinimumRgOut& out) const {
         return catala_.minimum_rg(in, out);
     }
+    [[nodiscard]] BatchResult majoration_exceptionnelle_rg(const MajorationExceptionnelleIn& in,
+                                                           std::span<Cents> majoration) const {
+        return catala_.majoration_exceptionnelle_rg(in, majoration);
+    }
     /// Déléguée à Catala : une ligne par ouverture.
     [[nodiscard]] BatchResult reversion_agirc_arrco(const ReversionAgircArrcoIn& in,
                                                     const ReversionAgircArrcoOut& out) const {

@@ -1010,3 +1010,213 @@ champ d'application TestMinimumHistorique:
   }
   assertion (en_2012.complement = 0 €)
 ```
+
+## Cas 19 : majoration exceptionnelle de septembre 2023
+
+Barèmes : 100 € par mois ; minimum majoré de 10 170,86 € par an, soit 847,57 € par mois ; plafond de
+1 352,23 €. Durée maximale de 167 trimestres. Les trois premiers cas sont ceux de la circulaire CNAV
+n° 2023-21 (exemple 2 du § 3.3.4, exemples 3 et 1 du § 3.2.5).
+
+- **Plafond du régime** : 150 trimestres dont 147 cotisés, pension de 710,94 €, 470 € d'autres
+  pensions. 100 × 147 / 167 = 88,02 € ; plafond 847,57 × 150 / 167 = 761,29 € ;
+  88,02 − (710,94 + 88,02 − 761,29) = **50,35 €** ; total de 1 231,29 €, sous 1 352,23 € ;
+- **entière** : 170 trimestres dont 146 cotisés : 100 × 146 / 167 = **87,42 €** ; 710,94 + 87,42
+  reste sous 847,57 € ;
+- **pension au-dessus** du plafond, 910,94 € : 0 ;
+- **plafond tous régimes** : le premier cas avec 620 € d'autres pensions :
+  1 352,23 − 710,94 − 620 = **21,29 €** ;
+- **surcote** : le premier cas avec 71 € de surcote en plus, qui ne comptent pas : 50,35 € ;
+- 119 trimestres cotisés, un trimestre de décote, ou un effet au 1er septembre 2023 : 0.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestMajorationExceptionnelle:
+  résultat plafond_du_regime contenu Rg_minimum.MajorationExceptionnelle
+  résultat entiere contenu Rg_minimum.MajorationExceptionnelle
+  résultat au_dessus contenu Rg_minimum.MajorationExceptionnelle
+  résultat tous_regimes contenu Rg_minimum.MajorationExceptionnelle
+  résultat sans_la_surcote contenu Rg_minimum.MajorationExceptionnelle
+  résultat cent_dix_neuf contenu Rg_minimum.MajorationExceptionnelle
+  résultat avec_decote contenu Rg_minimum.MajorationExceptionnelle
+  résultat en_septembre_2023 contenu Rg_minimum.MajorationExceptionnelle
+```
+
+```catala
+champ d'application TestMajorationExceptionnelle:
+  définition plafond_du_regime égal à résultat de Rg_minimum.MajorationExceptionnelle avec {
+    -- date_effet: |2020-04-01|
+    -- pension: 710,94 €
+    -- pension_base: 710,94 €
+    -- surcote: 0 €
+    -- complement_minimum: 0 €
+    -- pension_complementaire: 470 €
+    -- pension_publique: 0 €
+    -- pension_publique_base: 0 €
+    -- surcote_publique: 0 €
+    -- complement_minimum_garanti: 0 €
+    -- rente_additionnelle: 0 €
+    -- trimestres_decote: 0
+    -- duree_assurance: 150
+    -- duree_proratisation: 167
+    -- trimestres_cotises: 147
+    -- trimestres_cotises_tous_regimes: 177
+    -- montant_mensuel: 100 €
+    -- plafond_mensuel: 1 352,23 €
+    -- minimum_majore: 10 170,86 €
+  }
+  assertion (plafond_du_regime.majoration = 50,35 €)
+  définition entiere égal à résultat de Rg_minimum.MajorationExceptionnelle avec {
+    -- date_effet: |2020-04-01|
+    -- pension: 710,94 €
+    -- pension_base: 610,94 €
+    -- surcote: 0 €
+    -- complement_minimum: 100 €
+    -- pension_complementaire: 0 €
+    -- pension_publique: 0 €
+    -- pension_publique_base: 0 €
+    -- surcote_publique: 0 €
+    -- complement_minimum_garanti: 0 €
+    -- rente_additionnelle: 0 €
+    -- trimestres_decote: 0
+    -- duree_assurance: 170
+    -- duree_proratisation: 167
+    -- trimestres_cotises: 146
+    -- trimestres_cotises_tous_regimes: 146
+    -- montant_mensuel: 100 €
+    -- plafond_mensuel: 1 352,23 €
+    -- minimum_majore: 10 170,86 €
+  }
+  assertion (entiere.majoration = 87,42 €)
+  définition au_dessus égal à résultat de Rg_minimum.MajorationExceptionnelle avec {
+    -- date_effet: |2022-04-01|
+    -- pension: 910,94 €
+    -- pension_base: 910,94 €
+    -- surcote: 0 €
+    -- complement_minimum: 0 €
+    -- pension_complementaire: 0 €
+    -- pension_publique: 0 €
+    -- pension_publique_base: 0 €
+    -- surcote_publique: 0 €
+    -- complement_minimum_garanti: 0 €
+    -- rente_additionnelle: 0 €
+    -- trimestres_decote: 0
+    -- duree_assurance: 167
+    -- duree_proratisation: 167
+    -- trimestres_cotises: 160
+    -- trimestres_cotises_tous_regimes: 160
+    -- montant_mensuel: 100 €
+    -- plafond_mensuel: 1 352,23 €
+    -- minimum_majore: 10 170,86 €
+  }
+  assertion (au_dessus.majoration = 0 €)
+  définition tous_regimes égal à résultat de Rg_minimum.MajorationExceptionnelle avec {
+    -- date_effet: |2020-04-01|
+    -- pension: 710,94 €
+    -- pension_base: 710,94 €
+    -- surcote: 0 €
+    -- complement_minimum: 0 €
+    -- pension_complementaire: 620 €
+    -- pension_publique: 0 €
+    -- pension_publique_base: 0 €
+    -- surcote_publique: 0 €
+    -- complement_minimum_garanti: 0 €
+    -- rente_additionnelle: 0 €
+    -- trimestres_decote: 0
+    -- duree_assurance: 150
+    -- duree_proratisation: 167
+    -- trimestres_cotises: 147
+    -- trimestres_cotises_tous_regimes: 177
+    -- montant_mensuel: 100 €
+    -- plafond_mensuel: 1 352,23 €
+    -- minimum_majore: 10 170,86 €
+  }
+  assertion (tous_regimes.majoration = 21,29 €)
+  définition sans_la_surcote égal à résultat de Rg_minimum.MajorationExceptionnelle avec {
+    -- date_effet: |2020-04-01|
+    -- pension: 781,94 €
+    -- pension_base: 710,94 €
+    -- surcote: 71 €
+    -- complement_minimum: 0 €
+    -- pension_complementaire: 470 €
+    -- pension_publique: 0 €
+    -- pension_publique_base: 0 €
+    -- surcote_publique: 0 €
+    -- complement_minimum_garanti: 0 €
+    -- rente_additionnelle: 0 €
+    -- trimestres_decote: 0
+    -- duree_assurance: 150
+    -- duree_proratisation: 167
+    -- trimestres_cotises: 147
+    -- trimestres_cotises_tous_regimes: 177
+    -- montant_mensuel: 100 €
+    -- plafond_mensuel: 1 352,23 €
+    -- minimum_majore: 10 170,86 €
+  }
+  assertion (sans_la_surcote.majoration = 50,35 €)
+  définition cent_dix_neuf égal à résultat de Rg_minimum.MajorationExceptionnelle avec {
+    -- date_effet: |2020-04-01|
+    -- pension: 300 €
+    -- pension_base: 300 €
+    -- surcote: 0 €
+    -- complement_minimum: 0 €
+    -- pension_complementaire: 0 €
+    -- pension_publique: 0 €
+    -- pension_publique_base: 0 €
+    -- surcote_publique: 0 €
+    -- complement_minimum_garanti: 0 €
+    -- rente_additionnelle: 0 €
+    -- trimestres_decote: 0
+    -- duree_assurance: 150
+    -- duree_proratisation: 167
+    -- trimestres_cotises: 119
+    -- trimestres_cotises_tous_regimes: 119
+    -- montant_mensuel: 100 €
+    -- plafond_mensuel: 1 352,23 €
+    -- minimum_majore: 10 170,86 €
+  }
+  assertion (cent_dix_neuf.majoration = 0 €)
+  définition avec_decote égal à résultat de Rg_minimum.MajorationExceptionnelle avec {
+    -- date_effet: |2020-04-01|
+    -- pension: 300 €
+    -- pension_base: 300 €
+    -- surcote: 0 €
+    -- complement_minimum: 0 €
+    -- pension_complementaire: 0 €
+    -- pension_publique: 0 €
+    -- pension_publique_base: 0 €
+    -- surcote_publique: 0 €
+    -- complement_minimum_garanti: 0 €
+    -- rente_additionnelle: 0 €
+    -- trimestres_decote: 1
+    -- duree_assurance: 150
+    -- duree_proratisation: 167
+    -- trimestres_cotises: 147
+    -- trimestres_cotises_tous_regimes: 147
+    -- montant_mensuel: 100 €
+    -- plafond_mensuel: 1 352,23 €
+    -- minimum_majore: 10 170,86 €
+  }
+  assertion (avec_decote.majoration = 0 €)
+  définition en_septembre_2023 égal à résultat de Rg_minimum.MajorationExceptionnelle avec {
+    -- date_effet: |2023-09-01|
+    -- pension: 300 €
+    -- pension_base: 300 €
+    -- surcote: 0 €
+    -- complement_minimum: 0 €
+    -- pension_complementaire: 0 €
+    -- pension_publique: 0 €
+    -- pension_publique_base: 0 €
+    -- surcote_publique: 0 €
+    -- complement_minimum_garanti: 0 €
+    -- rente_additionnelle: 0 €
+    -- trimestres_decote: 0
+    -- duree_assurance: 150
+    -- duree_proratisation: 167
+    -- trimestres_cotises: 147
+    -- trimestres_cotises_tous_regimes: 147
+    -- montant_mensuel: 100 €
+    -- plafond_mensuel: 1 352,23 €
+    -- minimum_majore: 10 170,86 €
+  }
+  assertion (en_septembre_2023.majoration = 0 €)
+```

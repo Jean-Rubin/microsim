@@ -63,6 +63,7 @@
 #include "microsim/legislation/agirc_arrco.hpp"
 #include "microsim/legislation/backend.hpp"
 #include "microsim/legislation/carriere_effective.hpp"
+#include "microsim/legislation/droits_propres.hpp"
 #include "microsim/legislation/lots_rg.hpp"
 #include "microsim/population/enums.hpp"
 #include "microsim/population/schema.hpp"
@@ -242,6 +243,20 @@ private:
     std::vector<PensionNouvelle> nouvelles_;  ///< des deux régimes
     std::vector<FractionProgressive> fractions_;
 };
+
+/// Pensions personnelles de p en 2023, `propres` étant celles de cette année. p a une pension du régime
+/// général.
+[[nodiscard]] inline PensionsDe2023 pensions_de_2023(PersonId p, const PensionsPropresRg& propres) noexcept {
+    const PensionPropreRg& rg = *propres.de(p);
+    const PensionPropreFp* publique = propres.publique(p);
+    const PrestationPropreRafp* rafp = propres.rafp(p);
+    return {.person = p,
+            .effet_rg = rg.effet,
+            .rg = rg.montants,
+            .agirc_arrco = rg.agirc_arrco.total,
+            .publique = publique != nullptr ? publique->montants : MontantsPensionRg{},
+            .rente_rafp = rafp != nullptr ? rafp->rente : Cents{0}};
+}
 
 /// Réversion d'un autre régime, vue de l'année t : fonction publique, rente de la RAFP ou Agirc-Arrco.
 struct RenteReversion {

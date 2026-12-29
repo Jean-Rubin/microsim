@@ -1141,6 +1141,7 @@ TEST_CASE("Barèmes RG : chargement et erreurs", "[fast][legislation]") {
         std::filesystem::remove_all(dir);
         std::filesystem::create_directories(dir);
         for (const char* f : {"pass_smic.csv", "coefficients_salaires.csv", "revalorisations.csv", "revalorisation_2020.csv",
+                              "majoration_exceptionnelle.csv",
                               "reversion_plafond_majoration.csv"}) {
             std::filesystem::copy_file(publies / f, dir / f);
         }

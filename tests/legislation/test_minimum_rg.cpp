@@ -273,6 +273,52 @@ TEMPLATE_TEST_CASE("minimum contributif : leviers de réforme", "[fast][legislat
     CHECK(complement(plafond, {.complementaire = Cents{60'000}}) == Cents{20'394});
 }
 
+TEMPLATE_TEST_CASE("majoration exceptionnelle de septembre 2023 : cas types", "[fast][legislation][historique]",
+                   CatalaBackend, NativeBackend) {
+    // Cas 19 de test_rg_minimum.catala_fr ; les trois premiers sont ceux de la circulaire CNAV n° 2023-21.
+    struct CasMajoration {
+        Cas cas;
+        Cents servie, surcote, complement, attendue;
+    };
+    const std::vector<CasMajoration> cas{
+        {{.pension = Cents{71094}, .complementaire = Cents{47000}, .decote = 0, .duree = 150, .cotises = 147, .effet = date(2020, 4, 1), .requise = 167, .autres_regimes = 30}, Cents{71094}, Cents{0}, Cents{0}, Cents{5035}},
+        {{.pension = Cents{61094}, .complementaire = Cents{0}, .decote = 0, .duree = 170, .cotises = 146, .effet = date(2020, 4, 1), .requise = 167, .autres_regimes = 0}, Cents{71094}, Cents{0}, Cents{10000}, Cents{8742}},
+        {{.pension = Cents{91094}, .complementaire = Cents{0}, .decote = 0, .duree = 167, .cotises = 160, .effet = date(2022, 4, 1), .requise = 167, .autres_regimes = 0}, Cents{91094}, Cents{0}, Cents{0}, Cents{0}},
+        {{.pension = Cents{71094}, .complementaire = Cents{62000}, .decote = 0, .duree = 150, .cotises = 147, .effet = date(2020, 4, 1), .requise = 167, .autres_regimes = 30}, Cents{71094}, Cents{0}, Cents{0}, Cents{2129}},
+        {{.pension = Cents{71094}, .complementaire = Cents{47000}, .decote = 0, .duree = 150, .cotises = 147, .effet = date(2020, 4, 1), .requise = 167, .autres_regimes = 30}, Cents{78194}, Cents{7100}, Cents{0}, Cents{5035}},
+        {{.pension = Cents{30000}, .complementaire = Cents{0}, .decote = 0, .duree = 150, .cotises = 119, .effet = date(2020, 4, 1), .requise = 167, .autres_regimes = 0}, Cents{30000}, Cents{0}, Cents{0}, Cents{0}},
+        {{.pension = Cents{30000}, .complementaire = Cents{0}, .decote = 1, .duree = 150, .cotises = 147, .effet = date(2020, 4, 1), .requise = 167, .autres_regimes = 0}, Cents{30000}, Cents{0}, Cents{0}, Cents{0}},
+        {{.pension = Cents{30000}, .complementaire = Cents{0}, .decote = 0, .duree = 150, .cotises = 147, .effet = date(2023, 9, 1), .requise = 167, .autres_regimes = 0}, Cents{30000}, Cents{0}, Cents{0}, Cents{0}},
+    };
+    const auto majorations = [&](const auto& backend) {
+        Lot lot;
+        std::vector<Cents> servie;
+        std::vector<Cents> complement;
+        for (const CasMajoration& c : cas) {
+            lot.add(c.cas);
+            lot.surcote.push_back(c.surcote);
+            servie.push_back(c.servie);
+            complement.push_back(c.complement);
+        }
+        std::vector<Cents> r(cas.size(), Cents{-1});
+        const MinimumRgIn faits{lot.person, lot.effet, lot.base, lot.complementaire, lot.publique_servie,
+                                lot.publique_base, lot.publique_surcote, lot.publique_minimum, lot.rente, lot.decote,
+                                lot.duree, lot.duree_tous_regimes, lot.requise, lot.cotises,
+                                lot.cotises_tous_regimes, lot.enfants, lot.surcote};
+        REQUIRE(backend.majoration_exceptionnelle_rg(MajorationExceptionnelleIn{faits, servie, complement}, r).has_value());
+        return r;
+    };
+    const std::vector<Cents> r = majorations(TestType{baremes()});
+    for (std::size_t i = 0; i < cas.size(); ++i) {
+        INFO("cas de rang " << i);
+        CHECK(r[i] == cas[i].attendue);
+    }
+    // Sans barème publié (barèmes d'hypothèses) : aucune majoration.
+    BaremesRg sans = baremes();
+    sans.majoration_exceptionnelle.clear();
+    CHECK(majorations(TestType{sans}) == std::vector<Cents>(cas.size(), Cents{0}));
+}
+
 TEST_CASE("minimum contributif : échecs", "[fast][legislation]") {
     const CatalaBackend backend{baremes()};
     Lot lot;

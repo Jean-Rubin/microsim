@@ -318,15 +318,27 @@ void LotMinimumRg::ajouter(PersonId p, const FaitsMinimumRg& f) {
     enfants_eus_.push_back(f.enfants_eus);
 }
 
+MinimumRgIn LotMinimumRg::vue() const noexcept {
+    return {person_, effet_, base_, complementaire_, publique_, publique_base_, publique_surcote_,
+                         publique_minimum_, rente_rafp_, decote_, duree_assurance_, duree_tous_regimes_,
+                         duree_proratisation_, cotises_, cotises_tous_regimes_, enfants_eus_, surcote_};
+}
+
+BatchResult LotMinimumRg::majorer(const ContexteRg& ctx, std::span<const Cents> servies,
+                                  std::span<const Cents> complements, std::span<Cents> majorations) const {
+    if (person_.empty()) {
+        return {};
+    }
+    return ctx.backend.majoration_exceptionnelle_rg(MajorationExceptionnelleIn{vue(), servies, complements}, majorations);
+}
+
 BatchResult LotMinimumRg::executer(const ContexteRg& ctx) {
     complement_.assign(person_.size(), Cents{0});
     servi_.assign(person_.size(), Cents{0});
     if (person_.empty()) {
         return {};
     }
-    const MinimumRgIn in{person_, effet_, base_, complementaire_, publique_, publique_base_, publique_surcote_,
-                         publique_minimum_, rente_rafp_, decote_, duree_assurance_, duree_tous_regimes_,
-                         duree_proratisation_, cotises_, cotises_tous_regimes_, enfants_eus_, surcote_};
+    const MinimumRgIn in = vue();
     return par_tranches(person_.size(), kTrancheCatala, [&](std::size_t debut, std::size_t fin) {
         const std::size_t m = fin - debut;
         const auto t = [&](auto colonne) { return colonne.subspan(debut, m); };

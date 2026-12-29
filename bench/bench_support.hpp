@@ -249,6 +249,10 @@ public:
         stats_.minimum.fin(in.person.size());
         return r;
     }
+    [[nodiscard]] legislation::BatchResult majoration_exceptionnelle_rg(
+        const legislation::MajorationExceptionnelleIn& in, std::span<Cents> majoration) const {
+        return backend_->majoration_exceptionnelle_rg(in, majoration);
+    }
     [[nodiscard]] legislation::BatchResult reversion_agirc_arrco(
         const legislation::ReversionAgircArrcoIn& in, const legislation::ReversionAgircArrcoOut& out) const {
         stats_.reversion_aa.debut();
@@ -459,6 +463,10 @@ public:
     [[nodiscard]] legislation::BatchResult minimum_rg(const legislation::MinimumRgIn& in,
                                                       const legislation::MinimumRgOut& out) const {
         return backend_->minimum_rg(in, out);
+    }
+    [[nodiscard]] legislation::BatchResult majoration_exceptionnelle_rg(
+        const legislation::MajorationExceptionnelleIn& in, std::span<Cents> majoration) const {
+        return backend_->majoration_exceptionnelle_rg(in, majoration);
     }
     /// Idem.
     [[nodiscard]] legislation::BatchResult reversion_agirc_arrco(

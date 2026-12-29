@@ -226,6 +226,15 @@ struct MinimumRgIn {
     std::span<const Cents> surcote{};
 };
 
+/// Majoration exceptionnelle de septembre 2023 (MajorationExceptionnelle, rg_minimum.catala_fr).
+struct MajorationExceptionnelleIn {
+    /// Pensions de septembre 2023 et faits de la liquidation. `surcote` est obligatoire ; la durée tous
+    /// régimes et les enfants ne servent pas.
+    MinimumRgIn faits;
+    std::span<const Cents> pension;     ///< régime général, servie : tout compris
+    std::span<const Cents> complement;  ///< du minimum contributif, sans majoration pour enfants
+};
+
 struct MinimumRgOut {
     std::span<Cents> complement;        ///< mensuel, sans majoration pour enfants
     std::span<Cents> complement_servi;  ///< avec elle : ce qui s'ajoute à la pension
@@ -965,7 +974,8 @@ concept LegislationBackend =
              const EnfantsFpIn& efp_in, const EnfantsFpOut& efp_out,
              const LiquidationAgircArrcoIn& laa_in, const LiquidationAgircArrcoOut& laa_out,
              const ServiceAgircArrcoIn& saa_in, const ServiceAgircArrcoOut& saa_out,
-             const MinimumRgIn& min_in, const MinimumRgOut& min_out, const EnfantsRgIn& enf_in,
+             const MinimumRgIn& min_in, const MinimumRgOut& min_out, const MajorationExceptionnelleIn& maj_in,
+             std::span<Cents> maj_out, const EnfantsRgIn& enf_in,
              const EnfantsRgOut& enf_out, const DebutActiviteIn& deb_in, const DebutActiviteOut& deb_out, const ReversionAgircArrcoIn& raa_in,
              const ReversionAgircArrcoOut& raa_out, const AspaIn& aspa_in, const AspaOut& aspa_out,
              const CumulIn& cum_in, const CumulOut& cum_out,
@@ -995,6 +1005,7 @@ concept LegislationBackend =
         { b.liquidation_agirc_arrco(laa_in, laa_out) } -> std::same_as<BatchResult>;
         { b.service_agirc_arrco(annee, saa_in, saa_out) } -> std::same_as<BatchResult>;
         { b.minimum_rg(min_in, min_out) } -> std::same_as<BatchResult>;
+        { b.majoration_exceptionnelle_rg(maj_in, maj_out) } -> std::same_as<BatchResult>;
         { b.reversion_agirc_arrco(raa_in, raa_out) } -> std::same_as<BatchResult>;
         { b.aspa(aspa_in, aspa_out) } -> std::same_as<BatchResult>;
         { b.cumul(annee, cum_in, cum_out) } -> std::same_as<BatchResult>;
@@ -1065,6 +1076,9 @@ public:
           }},
           minimum_{[](const void* b, const MinimumRgIn& in, const MinimumRgOut& out) {
               return static_cast<const B*>(b)->minimum_rg(in, out);
+          }},
+          majoration_exceptionnelle_{[](const void* b, const MajorationExceptionnelleIn& in, std::span<Cents> out) {
+              return static_cast<const B*>(b)->majoration_exceptionnelle_rg(in, out);
           }},
           reversion_aa_{[](const void* b, const ReversionAgircArrcoIn& in, const ReversionAgircArrcoOut& out) {
               return static_cast<const B*>(b)->reversion_agirc_arrco(in, out);
@@ -1151,6 +1165,10 @@ public:
     [[nodiscard]] BatchResult minimum_rg(const MinimumRgIn& in, const MinimumRgOut& out) const {
         return minimum_(backend_, in, out);
     }
+    [[nodiscard]] BatchResult majoration_exceptionnelle_rg(const MajorationExceptionnelleIn& in,
+                                                           std::span<Cents> majoration) const {
+        return majoration_exceptionnelle_(backend_, in, majoration);
+    }
     [[nodiscard]] BatchResult reversion_agirc_arrco(const ReversionAgircArrcoIn& in,
                                                     const ReversionAgircArrcoOut& out) const {
         return reversion_aa_(backend_, in, out);
@@ -1201,6 +1219,7 @@ private:
     BatchResult (*liquidation_aa_)(const void*, const LiquidationAgircArrcoIn&, const LiquidationAgircArrcoOut&);
     BatchResult (*service_aa_)(const void*, Year, const ServiceAgircArrcoIn&, const ServiceAgircArrcoOut&);
     BatchResult (*minimum_)(const void*, const MinimumRgIn&, const MinimumRgOut&);
+    BatchResult (*majoration_exceptionnelle_)(const void*, const MajorationExceptionnelleIn&, std::span<Cents>);
     BatchResult (*reversion_aa_)(const void*, const ReversionAgircArrcoIn&, const ReversionAgircArrcoOut&);
     BatchResult (*aspa_)(const void*, const AspaIn&, const AspaOut&);
     BatchResult (*cumul_)(const void*, Year, const CumulIn&, const CumulOut&);

@@ -1,0 +1,7 @@
+# Majoration exceptionnelle des pensions du régime général prises avant le 1er septembre 2023 :
+# montant mensuel entier, à cette date (loi n° 2023-270 du 14/04/2023, article 18, V ; décret
+# n° 2023-754 du 10/08/2023, article 3 ; circulaire CNAV n° 2023-21 du 02/11/2023, § 3.1).
+# Ses deux plafonds sont dans minimum_contributif.csv et minimum_contributif_plafond.csv.
+# Montants en centimes. Règle : legislation/regime_general/rg_minimum.catala_fr.
+# Colonnes : date_effet;montant_mensuel_cents;source
+2023-09-01;10000;circulaire CNAV n° 2023-21, § 3.1, lue le 29/12/2026

@@ -169,7 +169,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   - âges de carrière longue, durées, quotités et taux : dernières valeurs publiées, constantes.
 - **Valeurs de 2027 déjà publiées** (PASS de 48 900 €, salaire validant un trimestre de 1 876,50 €) : non reprises : les séries lues par le modèle s'arrêtent à 2026.
 - **Justification** : le passé suit le droit, et le futur les conventions du COR (pensions sur les prix, salaires sur les prix et la productivité). Sans indices observés (`croissance_nulle()` et hypothèses des tests), l'ancienne règle reste : euros de 2020 constants, puis indices.
-- **Biais attendu** : arrondi des tables projetées par troncature : au plus 0,001 par revalorisation. SMIC et salaire validant de 2027 trop bas d'environ 2 %. Minimum contributif de 2013 à août 2023 : publié sans la majoration exceptionnelle que septembre 2023 a donnée aux pensions déjà servies (tâche 3 de J5). Prix d'avant 1950 publiés au centième de point : sans effet sur les pensions servies depuis 2020.
+- **Biais attendu** : arrondi des tables projetées par troncature : au plus 0,001 par revalorisation. SMIC et salaire validant de 2027 trop bas d'environ 2 %. Pensions déjà servies en septembre 2023 : leur majoration est à part (EAD-070). Prix d'avant 1950 publiés au centième de point : sans effet sur les pensions servies depuis 2020.
 - **Tests** : `tests/legislation/test_regime_general.cpp` : « Tables de coefficients calculées de 1994 à 2025 : celles que publie la CNAV », « Revalorisation des pensions : dates publiées, selon la date d'effet », « Barèmes de simulation : valeurs publiées jusqu'en 2026, projetées ensuite », « salaire validant un trimestre avant 2014 », « salaire annuel moyen d'une carrière de 1975 à 2015 », « barèmes construits à partir des hypothèses » (sans indices observés) ; `test_ressources_reversion.cpp`, « revalorisation en cours d'année, pension du défunt » ; `test_reversion_publique.cpp`, « décès après la revalorisation de juillet 2022 » ; `test_agirc_arrco.cpp`, `test_baremes_transitions.cpp`, `tests/engine/test_bilan.cpp` ; simulation 2020-2070 (`tests/engine/test_simulate_full.cpp`).
 - **Depuis** : J1, tâche 9 ; réduit à la tâche 2 de J5.
 
@@ -392,7 +392,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   - **avant avril 1983**, date de création du minimum : montants d'avril 1983 ramenés par les prix (EAD-067). Le minimum est servi d'office : toutes les pensions sont supposées demandées.
 - **Justification** : la population ne connaît ni parents au foyer ni aidants. Le moteur change les barèmes une fois par an.
 - **Biais attendu** : complément un peu sous-estimé après une hausse du plafond en cours d'année, et pour les parents au foyer ou les aidants proches de 120 trimestres ; surestimé, de la rente RAFP au plus, après un départ pour carrière longue. Polypensionnés : le minimum garanti trop fréquent (EAD-050) remplit leur plafond, donc réduit leur complément.
-- **Tests** : `legislation/regime_general/tests/test_rg_minimum.catala_fr` (cas 1 à 18, dont un polypensionné écrêté par sa pension publique et les règles de 1983 à 2012) ; `tests/legislation/test_minimum_rg.cpp`, dont deux carrières simulées ; audit par recalcul ; invariant `PensionMinimumInconsistent`.
+- **Tests** : `legislation/regime_general/tests/test_rg_minimum.catala_fr` (cas 1 à 19, dont un polypensionné écrêté par sa pension publique, les règles de 1983 à 2012 et la majoration de 2023) ; `tests/legislation/test_minimum_rg.cpp`, dont deux carrières simulées ; audit par recalcul ; invariant `PensionMinimumInconsistent`.
 - **Depuis** : J3, tâche 7.
 
 ### EAD-034 — Agirc-Arrco : réversion
@@ -920,4 +920,19 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Justification** : la tâche 3 de J5 s'arrête au régime général.
 - **Biais attendu** : pensions publiques des titulaires de plus de 2 000 € surestimées de 0,2 à 0,7 %, depuis 2020 et jusqu'à leur extinction : 0,7 % de la masse publique de 2020 au plus. Au régime général, la règle retire 0,2 % à la masse de 2020 et 0,04 % au cumul de 2020 à 2070.
 - **Tests** : `tests/legislation/test_regime_general.cpp`, « Revalorisation de janvier 2020 : selon la pension totale » ; audit complet, qui recalcule chaque total.
+- **Depuis** : J5, tâche 3.
+
+### EAD-070 — Majoration exceptionnelle de septembre 2023
+
+- **Référence** : loi n° 2023-270 du 14 avril 2023, art. 18, V ; décret n° 2023-754 du 10 août 2023, art. 3 ; circulaire CNAV n° 2023-21 du 2 novembre 2023.
+- **Traitement** : règle appliquée, avec des simplifications documentées.
+- **Description** : les pensions au taux plein prises avant le 1er septembre 2023, avec 120 trimestres cotisés, reçoivent jusqu'à 100 € par mois (`MajorationExceptionnelle`, colonne `pensions::MajorationExceptionnelle`). Écarts :
+  - **date** : le modèle sert les pensions une fois par an. La majoration s'ajoute au 1er janvier 2024 ; les quatre mensualités de septembre à décembre 2023 ne sont pas versées ;
+  - **autres pensions** : celles de l'année 2023, prises en compte au 31 décembre et non en septembre ;
+  - **révision** : aucune ensuite. Le droit la recalcule si une autre pension change ;
+  - **colonne** : elle rejoint le complément du minimum contributif (`MinimumAmount`), qui n'est pas transmis à la réversion. C'est aussi la règle de la majoration (§ 5.1.3) ;
+  - **textes** : la circulaire est lue en entier ; la loi et le décret, seulement à travers elle.
+- **Justification** : un seul service par an, comme pour les revalorisations en cours d'année (EAD-015).
+- **Biais attendu** : quatre mois de majoration en moins en 2023, soit 0,2 % de la masse annuelle du régime général. À 10⁵ personnes, la règle ajoute 0,7 % à cette masse au 1er janvier 2024 et 0,12 % au cumul de 2020 à 2070 ; elle réduit l'ASPA de 3,3 % à la même date, et la réversion du régime général de 0,10 % en cumul.
+- **Tests** : `test_rg_minimum.catala_fr` (cas 19, dont les trois exemples de la circulaire) ; `tests/legislation/test_minimum_rg.cpp` ; audit de l'année 2023 et audit complet, qui recalculent chaque majoration.
 - **Depuis** : J5, tâche 3.

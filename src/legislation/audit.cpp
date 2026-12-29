@@ -738,6 +738,9 @@ public:
         for (std::size_t i = 0; i < rows_.size(); ++i) {
             const PersonId p = person(rows_[i]);
             if (start(rows_[i]) < jan1 && vivant_le(pop_.get<persons::DeathDate>()[p], jan1)) {
+                if (t == kMajorationExceptionnelle + std::chrono::years{1}) {  // contrôlée à part
+                    montants_[i] = majorer(montants_[i], pop_.get<pensions::MajorationExceptionnelle>()[rows_[i]]);
+                }
                 srv.ajouter(p, montants_[i], start(rows_[i]), pop_.get<pensions::TotalEn2019>()[rows_[i]]);
                 idx.push_back(i);
                 if (complementaires_[i].pension.points > CentiPoints{0}) {
@@ -1114,6 +1117,36 @@ void audit_totaux_de_2019(const Population& pop, Year t, const PensionsPropresRg
     }
 }
 
+/// Majorations exceptionnelles de septembre 2023 : toutes les lignes du régime général.
+void audit_majorations_exceptionnelles(const Population& pop, const ContexteRg& ctx, const FaitsDroitsPropres& droits,
+                                       const PensionsPropresRg& propres, std::vector<AuditFinding>& out) {
+    const Year t = kMajorationExceptionnelle;
+    const Date suivant = first_day_of(t + std::chrono::years{1});
+    std::vector<PensionsDe2023> demandes;
+    std::vector<PensionId> lignes;
+    for (const PensionId r : pop.table<Pensions>().row_ids()) {
+        const PersonId p = pop.get<pensions::Person>()[r];
+        const Cents lue = pop.get<pensions::MajorationExceptionnelle>()[r];
+        if (pop.get<pensions::Regime>()[r] == Regime::Rg && pop.get<pensions::Kind>()[r] == PensionKind::DroitPropre &&
+            pop.get<pensions::Start>()[r] < suivant && vivant_le(pop.get<persons::DeathDate>()[p], suivant)) {
+            demandes.push_back(pensions_de_2023(p, propres));
+            lignes.push_back(r);
+        } else if (lue != Cents{0}) {
+            out.push_back({AuditKind::PensionMismatch, p, t});
+        }
+    }
+    std::vector<EchecLiquidation> echecs;
+    const std::vector<Cents> attendues = majorations_exceptionnelles(ctx, droits, demandes, echecs);
+    for (const EchecLiquidation& e : echecs) {
+        out.push_back({AuditKind::Echec, e.echec.person, t});
+    }
+    for (std::size_t i = 0; i < lignes.size(); ++i) {
+        if (attendues[i] != pop.get<pensions::MajorationExceptionnelle>()[lignes[i]]) {
+            out.push_back({AuditKind::PensionMismatch, demandes[i].person, t});
+        }
+    }
+}
+
 /// Rejoue les droits à réversion du régime général depuis le premier décès et les compare aux
 /// tables. `publiques`, `agirc_arrco` : celles que les deux autres audits ont recalculées.
 void audit_reversions(const Population& pop, const ContexteRg& ctx, AuditScope scope, const EpisodeColumns& ep,
@@ -1156,12 +1189,17 @@ void audit_reversions(const Population& pop, const ContexteRg& ctx, AuditScope s
         }
     }
 
-    // Audit complet : aussi les pensions de décembre 2019, dont le total a fixé la revalorisation.
-    if (constexpr Year kTotal = kRevalorisationSelonTotal - years{1}; !scope.year && kTotal < fin) {
+    // Audit complet : aussi les pensions de décembre 2019, dont le total a fixé la revalorisation, et
+    // celles de 2023, qui ont pu recevoir la majoration exceptionnelle. L'audit de l'année 2023 la
+    // contrôle aussi : elle ne dépend que des pensions personnelles.
+    for (const Year mesure : {kRevalorisationSelonTotal - years{1}, kMajorationExceptionnelle}) {
+        if (scope.year ? *scope.year != mesure || mesure != kMajorationExceptionnelle : mesure >= fin) {
+            continue;
+        }
         for (const PensionId r : pop.table<Pensions>().row_ids()) {
-            if (pop.get<pensions::Regime>()[r] == Regime::Rg && year_of(pop.get<pensions::Start>()[r]) <= kTotal) {
+            if (pop.get<pensions::Regime>()[r] == Regime::Rg && year_of(pop.get<pensions::Start>()[r]) <= mesure) {
                 lies[pop.get<pensions::Person>()[r].value()] = 1;
-                premiere = std::min(premiere, kTotal);
+                premiere = std::min(premiere, mesure);
             }
         }
     }
@@ -1218,6 +1256,9 @@ void audit_reversions(const Population& pop, const ContexteRg& ctx, AuditScope s
             }
             if (!scope.year && t + years{1} == kRevalorisationSelonTotal) {
                 audit_totaux_de_2019(pop, t, de_t, autres, dossiers, out);
+            }
+            if (t == kMajorationExceptionnelle && (!scope.year || *scope.year == t)) {
+                audit_majorations_exceptionnelles(pop, ctx, droits, de_t, out);
             }
         }
         if (const BatchResult r = propres.revaloriser(ctx, t + years{1}); !r) {
@@ -2081,6 +2122,9 @@ std::vector<AuditFinding> audit_legislation(const Population& pop, const Context
             const PensionId r = pensions[i];
             const PersonId p = pn_person[r];
             if (failed[p.value()] == 0 && pn_start[r] < jan1 && vivant_le(death[p], jan1)) {
+                if (t == kMajorationExceptionnelle + std::chrono::years{1}) {  // contrôlée par audit_reversions
+                    amount[i] = majorer(amount[i], pop.get<pensions::MajorationExceptionnelle>()[r]);
+                }
                 srv.ajouter(p, amount[i], pn_start[r], pop.get<pensions::TotalEn2019>()[r]);
                 idx.push_back(i);
             }

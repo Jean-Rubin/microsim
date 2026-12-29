@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 
 namespace microsim::legislation {
 
@@ -291,6 +292,104 @@ ResultatLiquidations liquider_droits_propres(const ContexteRg& ctx, const FaitsD
     // 5. Retraite progressive : part versée de chaque pension entière.
     fractions_servies(ctx, departs, r, suivi);
     return r;
+}
+
+std::vector<Cents> majorations_exceptionnelles(const ContexteRg& ctx, const FaitsDroitsPropres& faits,
+                                               std::span<const PensionsDe2023> pensions,
+                                               std::vector<EchecLiquidation>& echecs) {
+    std::vector<Cents> out(pensions.size(), Cents{0});
+    std::vector<std::uint32_t> rang(faits.birth.size(), 0);  // dans `pensions`
+    for (std::size_t i = 0; i < pensions.size(); ++i) {
+        rang[pensions[i].person.value()] = static_cast<std::uint32_t>(i);
+    }
+    const auto noter = [&](LegislationCall appel, const BatchResult& r) {
+        for (const LegislationFailure& f : r ? std::vector<LegislationFailure>{} : r.error()) {
+            echecs.push_back({appel, f});
+        }
+        return r.has_value();
+    };
+    struct Durees {
+        Trimestres decote, assurance, proratisation, cotises, cotises_tous_regimes;
+    };
+    const auto calculer = [&](std::span<const std::size_t> lignes, std::span<const Durees> durees) {
+        LotMinimumRg lot;
+        for (std::size_t k = 0; k < lignes.size(); ++k) {
+            const PensionsDe2023& x = pensions[lignes[k]];
+            const Durees& d = durees[k];
+            lot.ajouter(x.person, FaitsMinimumRg{.effet = x.effet_rg,
+                                                 .pension_base = x.rg.base,
+                                                 .surcote = x.rg.surcote,
+                                                 .pension_complementaire = x.agirc_arrco,
+                                                 .publique = x.publique,
+                                                 .rente_rafp = x.rente_rafp,
+                                                 .decote = d.decote,
+                                                 .duree_assurance = d.assurance,
+                                                 .duree_tous_regimes = d.assurance,
+                                                 .duree_proratisation = d.proratisation,
+                                                 .cotises = d.cotises,
+                                                 .cotises_tous_regimes = d.cotises_tous_regimes,
+                                                 .enfants_eus = NombreEnfants{0}});
+        }
+        std::vector<Cents> servies;
+        std::vector<Cents> complements;
+        for (const std::size_t i : lignes) {
+            servies.push_back(pensions[i].rg.total);
+            complements.push_back(pensions[i].rg.minimum);
+        }
+        std::vector<Cents> r(lignes.size(), Cents{0});
+        return noter(LegislationCall::MinimumRg, lot.majorer(ctx, servies, complements, r)) ? r : std::vector<Cents>{};
+    };
+
+    // 1. Avec la durée la plus favorable : la majoration croît avec toutes les durées, et la plupart des
+    // pensions sont déjà au-dessus d'un des plafonds. Inutile de relire leur carrière.
+    std::vector<std::size_t> possibles;
+    for (std::size_t i = 0; i < pensions.size(); ++i) {
+        if (pensions[i].rg.base == pensions[i].rg.base_taux_plein) {
+            possibles.push_back(i);
+        }
+    }
+    constexpr Trimestres kLongue{200};
+    const std::vector<Durees> favorables(possibles.size(), Durees{Trimestres{0}, kLongue, kLongue, kLongue, kLongue});
+    const std::vector<Cents> bornes = calculer(possibles, favorables);
+    LotCarrieresRg carrieres{faits.familles, faits.dr};
+    CarrieresLongues longues = faits.carrieres_longues();
+    std::vector<DemandeCarriereLongue> demandes;
+    for (std::size_t k = 0; k < bornes.size(); ++k) {
+        if (bornes[k] > Cents{0}) {
+            const PensionsDe2023& x = pensions[possibles[k]];
+            carrieres.ouvrir(x.person, x.effet_rg, faits.droits_de[x.person]);
+            faits.publics.verser(x.person, x.effet_rg, carrieres);
+            demandes.push_back({.person = x.person, .effet = x.effet_rg});
+        }
+    }
+    if (demandes.empty() || !noter(LegislationCall::Liquidation, longues.compter_2023(ctx, demandes)) ||
+        !noter(LegislationCall::Liquidation, carrieres.executer(ctx))) {
+        return out;
+    }
+
+    // 2. Durées de la liquidation.
+    LotLiquidationRg liq;
+    for (std::size_t j = 0; j < carrieres.size(); ++j) {
+        const PersonId p = carrieres.person(j);
+        liq.ouvrir(p, faits.birth[p], pensions[rang[p.value()]].effet_rg, carrieres.enfants(j), longues[p], std::nullopt, {});
+        carrieres.verser(j, liq);
+        liq.fermer();
+    }
+    if (!noter(LegislationCall::Liquidation, liq.executer(ctx))) {
+        return out;
+    }
+    std::vector<std::size_t> lignes;
+    std::vector<Durees> durees;
+    for (std::size_t j = 0; j < liq.size(); ++j) {
+        lignes.push_back(rang[liq.person(j).value()]);
+        durees.push_back({liq.trimestres_decote(j), liq.duree_assurance(j), liq.duree_proratisation(j),
+                          carrieres.cotises_rg(j), liq.trimestres_cotises_tous_regimes(j)});
+    }
+    const std::vector<Cents> montants = calculer(lignes, durees);
+    for (std::size_t j = 0; j < montants.size(); ++j) {
+        out[lignes[j]] = montants[j];
+    }
+    return out;
 }
 
 }  // namespace microsim::legislation

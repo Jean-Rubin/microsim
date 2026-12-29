@@ -277,6 +277,9 @@ struct BaremesRg {
     std::vector<RevalorisationDatee> revalorisation_salaires{};
     /// Seuils croissants (kRevalorisationSelonTotal). Vide sans barèmes publiés de cette année-là.
     std::vector<RevalorisationReduite> revalorisation_2020{};
+    /// Montant mensuel de la majoration exceptionnelle de septembre 2023. Vide sans barèmes publiés de
+    /// cette année-là : aucune majoration.
+    std::vector<MontantDateRg> majoration_exceptionnelle{};
     /// Retraite progressive (charger_progressive). Absents, une liquidation provisoire échoue avec
     /// MissingBareme.
     std::optional<ParametresRetraiteProgressive> progressive{};
