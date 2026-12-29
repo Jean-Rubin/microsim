@@ -673,15 +673,17 @@ std::vector<Tranche> carriere_historique(int debut, int fin, std::int64_t salair
 TEMPLATE_TEST_CASE("Régime général historique, cas 1 : années du salaire annuel moyen", "[fast][legislation][historique]",
                    CatalaBackend, NativeBackend) {
     const TestType backend{
-        baremes_fictifs({{1993, Cents{2'283'991}}, {1999, Cents{2'647'125}}, {2008, Cents{3'327'600}}})};
+        baremes_fictifs(
+            {{1993, Cents{2'283'991}}, {1994, Cents{2'334'299}}, {1999, Cents{2'647'125}}, {2008, Cents{3'327'600}}})};
     LotLiquidation lot;
     lot.add(date(1930, 2, 10), date(1993, 3, 1), carriere_historique(1955, 1992));
+    lot.add(date(1934, 2, 10), date(1994, 3, 1), carriere_historique(1954, 1993));
     lot.add(date(1936, 2, 10), date(1999, 3, 1), carriere_historique(1959, 1998));
     lot.add(date(1947, 12, 10), date(2008, 1, 1), carriere_historique(1968, 2007));
     lot.add(date(1948, 1, 10), date(2008, 2, 1), carriere_historique(1968, 2007));
     REQUIRE(lot.run(backend).has_value());
-    CHECK(lot.sam == std::vector{Cents{1'325'000}, Cents{1'330'000}, Cents{1'275'000}, Cents{1'270'000}});
-    CHECK(lot.base == std::vector{Cents{55'208}, Cents{55'417}, Cents{53'125}, Cents{52'917}});
+    CHECK(lot.sam == std::vector{Cents{1'325'000}, Cents{1'340'000}, Cents{1'330'000}, Cents{1'275'000}, Cents{1'270'000}});
+    CHECK(lot.base == std::vector{Cents{55'208}, Cents{55'833}, Cents{55'417}, Cents{53'125}, Cents{52'917}});
 }
 
 TEMPLATE_TEST_CASE("Régime général historique, cas 2 : une pension avec décote par période",

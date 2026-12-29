@@ -30,8 +30,10 @@
 
 #include <chrono>
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <filesystem>
+#include <iostream>
 #include <optional>
 #include <sstream>
 #include <string>
@@ -100,7 +102,8 @@ struct Sorties {
         : statut(n), ouverture(n), requise(n, Trimestres{-1}), duree(n, Trimestres{-1}),
           tous_regimes(n, Trimestres{-1}), cotises_tous_regimes(n, Trimestres{-1}), sam(n, Cents{-1}),
           decote(n, Trimestres{-1}), surcote(n, Trimestres{-1}), taux(n, Taux{-1}), pension(n, Cents{-1}),
-          base(n, Cents{-1}), montant_surcote(n, Cents{-1}), base_taux_plein(n, Cents{-1}) {}
+          base(n, Cents{-1}), montant_surcote(n, Cents{-1}), base_taux_plein(n, Cents{-1}),
+          proratisation(n, Trimestres{-1}) {}
     std::vector<StatutLiquidation> statut;
     std::vector<Date> ouverture;
     std::vector<Trimestres> requise;
@@ -115,11 +118,14 @@ struct Sorties {
     std::vector<Cents> base;
     std::vector<Cents> montant_surcote;
     std::vector<Cents> base_taux_plein;
+    std::vector<Trimestres> proratisation;
     BatchResult status;
 
     [[nodiscard]] LiquidationRgOut out() {
-        return LiquidationRgOut{statut, ouverture, requise, duree, tous_regimes, cotises_tous_regimes, sam,
-                                decote, surcote, taux, pension, base, montant_surcote, base_taux_plein};
+        LiquidationRgOut o{statut, ouverture, requise, duree, tous_regimes, cotises_tous_regimes, sam,
+                           decote, surcote, taux, pension, base, montant_surcote, base_taux_plein};
+        o.duree_proratisation = proratisation;
+        return o;
     }
 };
 
@@ -160,7 +166,7 @@ std::string compare(const Lot& lot, const Sorties& c, const Sorties& n) {
             c.cotises_tous_regimes[i] != n.cotises_tous_regimes[i] || c.sam[i] != n.sam[i] || c.decote[i] != n.decote[i] ||
             c.surcote[i] != n.surcote[i] || c.taux[i] != n.taux[i] || c.pension[i] != n.pension[i] ||
             c.base[i] != n.base[i] || c.montant_surcote[i] != n.montant_surcote[i] ||
-            c.base_taux_plein[i] != n.base_taux_plein[i]) {
+            c.base_taux_plein[i] != n.base_taux_plein[i] || c.proratisation[i] != n.proratisation[i]) {
             os << "ligne " << i << " (né " << lot.naissance[i] << ", effet " << lot.effet[i] << ", enfants " << lot.nombre_enfants[i].value() << " / "
                << lot.trimestres_enfants[i].value() << " / " << lot.enfants_eus[i].value()
                << " / " << lot.enfants_autres_regimes[i].value()
@@ -169,11 +175,13 @@ std::string compare(const Lot& lot, const Sorties& c, const Sorties& n) {
                << c.duree[i].value() << " " << c.tous_regimes[i].value() << " " << c.cotises_tous_regimes[i].value() << " " << c.sam[i].value() << " " << c.decote[i].value() << " "
                << c.surcote[i].value() << " " << c.taux[i].value() << " " << c.pension[i].value() << " "
                << c.base[i].value() << " " << c.montant_surcote[i].value() << " " << c.base_taux_plein[i].value()
+               << " " << c.proratisation[i].value()
                << " ; natif "
                << static_cast<int>(n.statut[i]) << " " << n.ouverture[i] << " " << n.requise[i].value() << " "
                << n.duree[i].value() << " " << n.tous_regimes[i].value() << " " << n.cotises_tous_regimes[i].value() << " " << n.sam[i].value() << " " << n.decote[i].value() << " "
                << n.surcote[i].value() << " " << n.taux[i].value() << " " << n.pension[i].value() << " "
                << n.base[i].value() << " " << n.montant_surcote[i].value() << " " << n.base_taux_plein[i].value()
+               << " " << n.proratisation[i].value()
                << "\n  carrière :";
             for (std::uint32_t k = lot.offsets[i]; k < lot.offsets[i + 1]; ++k) {
                 os << " (" << static_cast<int>(lot.annee[k]) << ", " << lot.salaire[k].value() << ", "
@@ -373,6 +381,44 @@ TEST_CASE("backend natif : liquidation = Catala, entrées et leviers aléatoires
         }
     });
     CHECK(ok);
+}
+
+TEST_CASE("backend natif : liquidation = Catala sur 20 000 tirages, règles de chaque période",
+          "[slow][legislation][historique]") {
+    // Mêmes tirages que ci-dessus, 1 à 8 personnes par lot. `periodes` : pensions liquidées par date d'effet.
+    const std::size_t tirages = testing::slow_test_size(20'000);
+    std::size_t personnes = 0;
+    std::array<std::size_t, 6> periodes{};
+    rc::detail::TestParams parametres;
+    parametres.seed = 1'983;
+    parametres.maxSuccess = static_cast<int>(tirages / 2);  // 2,7 personnes par lot
+    parametres.disableShrinking = true;
+    const auto resultat = rc::detail::checkTestable(
+        [&] {
+            const ReformeRg reforme = leviers_quelconques();
+            const Lot lot = lot_quelconque();
+            const Sorties natif = liquide(NativeBackend{baremes_varies(), reforme}, lot);
+            const std::string diff = compare(lot, liquide(CatalaBackend{baremes_varies(), reforme}, lot), natif);
+            if (!diff.empty()) {
+                RC_FAIL(diff);
+            }
+            personnes += lot.person.size();
+            for (std::size_t i = 0; i < lot.person.size(); ++i) {
+                if (natif.sam[i] >= Cents{0} && natif.statut[i] == StatutLiquidation::Liquidee) {
+                    const std::array bornes{date(1994, 1, 1), date(2004, 1, 1), date(2009, 1, 1), date(2012, 1, 1),
+                                            date(2023, 9, 1)};
+                    ++periodes[static_cast<std::size_t>(std::ranges::upper_bound(bornes, lot.effet[i]) - bornes.begin())];
+                }
+            }
+        },
+        rc::detail::TestMetadata{"liquidation_rg, 20 000 tirages", "liquidation_rg, 20 000 tirages"}, parametres);
+    rc::detail::printResultMessage(resultat, std::cerr);
+    CHECK(resultat.is<rc::detail::SuccessResult>());
+    CHECK(personnes >= tirages);
+    INFO("pensions liquidées avant 1994, 2004, 2009, 2012, septembre 2023, puis ensuite : "
+         << periodes[0] << ", " << periodes[1] << ", " << periodes[2] << ", " << periodes[3] << ", " << periodes[4] << ", "
+         << periodes[5]);
+    CHECK(std::ranges::min(periodes) > tirages / 200);
 }
 
 TEST_CASE("backend natif : échecs dans l'ordre de Catala", "[fast][legislation]") {
