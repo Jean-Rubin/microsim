@@ -141,11 +141,11 @@ const Date kDepart = ymd(2019, 7, 1);
 TEST_CASE("pension publique : polypensionné sédentaire, toutes les pensions le même jour", "[fast][legislation][fonction_publique]") {
     // Né le 15/6/1957, 62 ans au départ. Privé de 1976 à 1989 : 56 trimestres. Public du
     // 1/1/1990 au 30/6/2019 : 10 773 jours, soit 29,49 années de 365,25 jours, 118 trimestres
-    // liquidables. Durée : 174, plus que les 166 requis au régime général et les 167 du barème
-    // public (première ligne, EAD-011) : ni décote, ni trimestre civil de surcote.
-    //   Publique : 18 000 × 75 % × 118 / 167 / 12 = 794,910 €, portés au minimum garanti. Prix de
+    // liquidables. Durée : 174, plus que les 166 requis dans les deux régimes : ni décote, ni
+    // trimestre civil de surcote.
+    //   Publique : 18 000 × 75 % × 118 / 166 / 12 = 799,699 €, portés au minimum garanti. Prix de
     //   test : 16 396,19 € en 2026 font 16 396,19 / 1,015^5 = 15 219,93 € jusqu'en 2020 ; 118
-    //   trimestres de services : 57,5 % + 58 × 0,625 % = 93,75 %, soit 1 189,057 €, 394,147 € de plus.
+    //   trimestres de services : 57,5 % + 58 × 0,625 % = 93,75 %, soit 1 189,057 €, 389,358 € de plus.
     //   Régime général : 20 000 × 50 % × 56 / 166 / 12 = 281,124 €.
     Population pop{2020y};
     carriere(pop, ymd(1957, 6, 15), {kPrive1976, {ymd(1990, 1, 1), kDepart, EpisodeState::EmploymentFpSedentaire}});
@@ -158,9 +158,9 @@ TEST_CASE("pension publique : polypensionné sédentaire, toutes les pensions le
     for (const PensionId k : {sre, rg, aa, pension(r, kP, Regime::Rafp).value()}) {
         CHECK(r.get<pensions::Start>()[k] == kDepart);
     }
-    CHECK(vaut(r.get<pensions::BaseAmount>()[sre], 794.910));
+    CHECK(vaut(r.get<pensions::BaseAmount>()[sre], 799.699));
     CHECK(vaut(r.get<pensions::MonthlyAmount>()[sre], 1'189.057));
-    CHECK(vaut(r.get<pensions::MinimumAmount>()[sre], 394.147));
+    CHECK(vaut(r.get<pensions::MinimumAmount>()[sre], 389.358));
     CHECK(r.get<pensions::BaseAmountTauxPlein>()[sre] == r.get<pensions::BaseAmount>()[sre]);
     CHECK(r.get<pensions::SurcoteAmount>()[sre] == Cents{0});
     CHECK(vaut(r.get<pensions::BaseAmount>()[rg], 281.124));
@@ -172,8 +172,8 @@ TEST_CASE("pension publique : polypensionné sédentaire, toutes les pensions le
 TEST_CASE("pension publique : polypensionnée active, la seconde pension attend 67 ans",
           "[fast][legislation][fonction_publique][effet_rg]") {
     // Née le 15/6/1960, active, 59 ans au départ. Privé de 1980 à 1989 : 40 trimestres. Public :
-    // 118. Il en manque 9 sur 167, moins que les 12 trimestres qui séparent des 62 ans.
-    //   Publique : 18 000 × 75 % × 118 / 167 × (1 − 9 × 1,25 %) / 12 = 705,482 €.
+    // 118. Il en manque 8 sur 166, moins que les 9 trimestres qui séparent des 61 ans 3 mois.
+    //   Publique : 18 000 × 75 % × 118 / 166 × (1 − 8 × 1,25 %) / 12 = 719,729 €.
     //   Régime général : 67 ans le 15/6/2027.
     Population pop{2020y};
     carriere(pop, ymd(1960, 6, 15),
@@ -182,8 +182,8 @@ TEST_CASE("pension publique : polypensionnée active, la seconde pension attend 
     Population r = rejouer(std::move(pop));
     REQUIRE(r.size<Pensions>() == 1);
     const PensionId sre = pension(r, kP, Regime::Sre).value();
-    CHECK(vaut(r.get<pensions::BaseAmount>()[sre], 705.482));
-    CHECK(vaut(r.get<pensions::BaseAmountTauxPlein>()[sre], 794.910));
+    CHECK(vaut(r.get<pensions::BaseAmount>()[sre], 719.729));
+    CHECK(vaut(r.get<pensions::BaseAmountTauxPlein>()[sre], 799.699));
 
     simuler(r, 2028y);
     controler(r);
@@ -191,7 +191,7 @@ TEST_CASE("pension publique : polypensionnée active, la seconde pension attend 
     CHECK(r.get<pensions::Start>()[rg] == ymd(2027, 7, 1));
     CHECK(r.get<pensions::BaseAmount>()[rg] == r.get<pensions::BaseAmountTauxPlein>()[rg]);
     // Prix de test : + 1,5 % par an à partir de 2021. Pension publique revalorisée chaque 1er janvier.
-    CHECK(std::abs(static_cast<double>(r.get<pensions::BaseAmount>()[sre].value()) - 70'548.2 * std::pow(1.015, 8)) <
+    CHECK(std::abs(static_cast<double>(r.get<pensions::BaseAmount>()[sre].value()) - 71'972.9 * std::pow(1.015, 8)) <
           8.0);
 }
 

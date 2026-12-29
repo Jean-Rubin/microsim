@@ -7,6 +7,7 @@
 #include <cassert>
 #include <cstddef>
 #include <iterator>
+#include <ranges>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -74,6 +75,9 @@ struct StatistiqueVersant {
     Cents traitement_brut;
 };
 
+/// Par trimestre : au-delà, vingt trimestres de décote rendraient la pension négative.
+constexpr Taux::rep kMinorationMaximum = 5'000;
+
 /// a / b en cent-millièmes, au plus proche (égalité vers le haut). a >= 0, b > 0.
 Taux rapport(std::int64_t a, std::int64_t b) noexcept {
     return Taux{static_cast<Taux::rep>((a * 200'000 + b) / (2 * b))};
@@ -84,8 +88,8 @@ Taux rapport(std::int64_t a, std::int64_t b) noexcept {
 std::expected<std::vector<LigneParametresFp>, BaremeLoadError> charger_parametres_fp(
     const std::filesystem::path& fichier) {
     std::vector<LigneParametresFp> out;
-    // categorie;effet_debut;ne_a_partir_du;age_ouverture;duree;age_annulation;age_surcote;source
-    const auto lu = parcourir(fichier, 8, [&out](const Champs& c) -> std::string {
+    // categorie;effet_debut;ne_a_partir_du;age_ouverture;duree;age_annulation;age_surcote;minoration;source
+    const auto lu = parcourir(fichier, 9, [&out](const Champs& c) -> std::string {
         const bool active = c[0] == "active";
         const auto effet = parse_date(c[1]);
         const auto naissance = parse_date(c[2]);
@@ -93,8 +97,10 @@ std::expected<std::vector<LigneParametresFp>, BaremeLoadError> charger_parametre
         const auto duree = parse_int<Trimestres::rep>(c[4]);
         const auto annulation = parse_int<int>(c[5]);
         const auto surcote = parse_int<int>(c[6]);
+        const auto minoration = parse_int<Taux::rep>(c[7]);
         if ((!active && c[0] != "sedentaire") || !effet || !naissance || !ouverture || !duree || !annulation ||
-            !surcote || *ouverture <= 0 || *duree <= 0) {
+            !surcote || !minoration || *ouverture <= 0 || *duree <= 0 || *minoration < 0 ||
+            *minoration > kMinorationMaximum) {
             return "valeur invalide";
         }
         if (*annulation < *ouverture || *surcote < *ouverture) {
@@ -102,7 +108,8 @@ std::expected<std::vector<LigneParametresFp>, BaremeLoadError> charger_parametre
         }
         const LigneParametresFp ligne{
             active ? CategorieFp::Active : CategorieFp::Sedentaire, *effet, *naissance,
-            ParametresFp{months{*ouverture}, Trimestres{*duree}, months{*annulation}, months{*surcote}}};
+            ParametresFp{months{*ouverture}, Trimestres{*duree}, months{*annulation}, months{*surcote},
+                         Taux{*minoration}}};
         const auto cle = [](const LigneParametresFp& l) {
             return std::tuple{l.categorie, l.effet_debut, l.ne_a_partir_du};
         };
@@ -121,15 +128,12 @@ std::expected<std::vector<LigneParametresFp>, BaremeLoadError> charger_parametre
 std::optional<ParametresFp> parametres_fp(std::span<const LigneParametresFp> lignes, CategorieFp categorie,
                                           Date naissance, Date effet) noexcept {
     const auto de_categorie = std::ranges::equal_range(lignes, categorie, {}, &LigneParametresFp::categorie);
-    if (de_categorie.empty()) {
-        return std::nullopt;
-    }
     const auto apres = std::ranges::upper_bound(de_categorie, effet, {}, &LigneParametresFp::effet_debut);
-    const Date redaction =
-        apres == de_categorie.begin() ? de_categorie.front().effet_debut : std::prev(apres)->effet_debut;
-    const auto generations = std::ranges::equal_range(de_categorie, redaction, {}, &LigneParametresFp::effet_debut);
-    const auto it = std::ranges::upper_bound(generations, naissance, {}, &LigneParametresFp::ne_a_partir_du);
-    return (it == generations.begin() ? it : std::prev(it))->parametres;
+    // En remontant : les générations de la dernière rédaction, puis de la précédente.
+    const auto en_vigueur = std::ranges::subrange(de_categorie.begin(), apres) | std::views::reverse;
+    const auto it = std::ranges::find_if(
+        en_vigueur, [naissance](const LigneParametresFp& l) { return l.ne_a_partir_du <= naissance; });
+    return it == en_vigueur.end() ? std::nullopt : std::optional{it->parametres};
 }
 
 std::optional<ValeursRafpDatees> valeurs_rafp_en_vigueur(std::span<const ValeursRafpDatees> serie, Date d) noexcept {

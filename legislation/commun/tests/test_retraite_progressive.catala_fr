@@ -134,6 +134,7 @@ déclaration bareme_fp contenu Fp_liquidation.ParametresAgent
       -- duree_requise: duree
       -- age_annulation_decote: annulation
       -- age_surcote: surcote
+      -- coefficient_minoration: 1,25 %
     }
 
 déclaration champ d'application General:

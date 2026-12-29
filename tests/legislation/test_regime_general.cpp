@@ -1011,7 +1011,7 @@ TEST_CASE("Barèmes FP : les sédentaires ont le barème du régime général", 
     std::vector<ParametresFp> attendus;
     for (const Date effet : {date(2026, 8, 1), date(2026, 9, 1), date(2032, 1, 1)}) {
         // Le premier et le dernier jour de chaque trimestre de naissance, d'avril 1958 à 1970. Avant
-        // 1958, le barème public est encore celui de 1958 (EAD-011).
+        // 1958, la décote publique dépend de l'année d'ouverture (test_baremes_fp.cpp).
         for (int k = 1; k < 13 * 4; ++k) {
             const Date debut = date(1958 + k / 4, 1 + 3 * static_cast<unsigned>(k % 4), 1);
             for (const Date naissance : {debut, debut - std::chrono::days{1}, debut + std::chrono::days{61}}) {

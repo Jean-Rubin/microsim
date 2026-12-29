@@ -276,7 +276,7 @@ Les barèmes légaux rejoignent ceux des jalons précédents dans `legislation/b
 
 - **Minimum garanti** : seule la valeur de 2026 est lue. Celles de 2013 à 2025 sont **calculées** en remontant les revalorisations de `reversion_minimum.csv`, et marquées comme telles. Deux contrôles à un centime près par mois : 1 354,16 € en 2025 (DREES, vu seulement dans un résultat de recherche) et 1 248,33 € au 1/7/2022 (COR). De 2004 à 2013 : absent, coefficients non sourcés. Une liquidation à ces dates avec les barèmes publiés est une erreur (`MissingBareme`) ; la simulation n'en a pas besoin, sa série part de 2026.
 - **Conversion pour un conjoint de 85 ans** : absente du document de l'ERAFP, qui passe de 84 à 86 ans. Le fichier garde le trou ; l'interpolation de l'ERAFP entre 84 et 86 ans donne 8,37.
-- **Durée des actifs nés avant 1961** : 166 trimestres pour 1960 selon la règle de renvoi, dans un décret non lu. Absents du fichier ; ils reçoivent la ligne de 1961 (convention d'EAD-011, à inscrire par la tâche 6).
+- **Durée des actifs nés avant 1961** : 166 trimestres pour 1960 selon la règle de renvoi, dans un décret non lu. Absents du fichier jusqu'à la tâche 4 de J5, qui donne à chaque génération son barème ([sources-J5.md](sources-J5.md), § 4).
 
 **Règle de projection** (EAD-015). I_p est l'indice des prix, I_w celui du salaire moyen.
 
@@ -458,7 +458,7 @@ Privé de 1990 à 1999 (40 trimestres), fonctionnaire du 1/1/2000 au 31/12/2026,
 | 5 | trimestres pour enfant | § 2, 5 et 6, lu | condition d'interruption supposée remplie par la mère, jamais par le père |
 | 5 | SAM | § 5 et 6, lu | — |
 | 6 | montant, traitement, 80 % | § 2, lu | traitement des 6 derniers mois tiré du salaire annuel |
-| 6 | décote, surcote, surcote parentale | § 2 et 6, lu | actifs nés avant 1961 au barème de 1961 (EAD-011) |
+| 6 | décote, surcote, surcote parentale | § 2 et 6, lu | générations anciennes : [sources-J5.md](sources-J5.md), § 4 |
 | 6 | majoration pour enfants | § 2, lu | enfants du conjoint ; 9 ans d'éducation |
 | 6 | ancien agent : traitement revalorisé, règles à la mise en paiement | § 2, lu | — |
 | 7 | assiette, points, rente, capital | § 3, lu | arrondi des points et de la majoration ; assiette toujours au plafond ; capital fractionné ; option de l'article 72 |

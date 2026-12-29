@@ -1171,7 +1171,7 @@ person_id;start;end;state;wage;quotite
 169;1999-03-18;2000-04-17;unemployment_compensated;0;100
 169;2000-04-17;2004-09-27;employment_fp_sedentaire;6492321;100
 169;2004-09-27;2016-03-10;employment_fp_sedentaire;6537301;100
-169;2016-03-10;2022-10-01;employment_private;3767315;100
+169;2016-03-10;2022-07-01;employment_private;3767315;100
 170;1964-07-04;1966-08-15;studies;0;100
 170;1966-08-15;1974-03-24;employment_private;3023347;100
 170;1974-03-24;1977-07-03;employment_private;1860196;100
@@ -1788,7 +1788,7 @@ person_id;start;end;state;wage;quotite
 116;2021-07-05;2026-10-01;employment_private;2686023;100
 127;2021-05-16;2021-12-14;employment_private;8312214;100
 128;2021-05-30;2023-08-15;employment_private;1655461;100
-129;2021-07-24;2022-06-07;employment_private;3821478;100
+129;2021-07-24;2021-10-01;employment_private;3821478;100
 137;2021-09-11;2022-04-14;unemployment_compensated;0;100
 138;2021-07-04;2028-01-12;inactivity;0;100
 152;2021-02-17;2022-04-25;employment_private;2787106;100
@@ -1808,6 +1808,7 @@ person_id;start;end;state;wage;quotite
 187;2021-09-01;2021-11-11;unemployment_uncompensated;0;100
 215;2021-10-23;2022-09-10;employment_private;1653152;100
 187;2021-11-11;2022-07-24;employment_private;8098856;100
+129;2021-10-01;;retirement;0;100
 5;2022-01-19;2027-02-14;studies;0;100
 10;2022-02-07;2031-03-03;inactivity;0;100
 18;2022-10-30;2034-12-01;employment_private;4789800;100
@@ -1831,7 +1832,6 @@ person_id;start;end;state;wage;quotite
 112;2022-12-21;2023-03-06;unemployment_uncompensated;0;100
 119;2022-01-31;2025-02-25;employment_private;6862641;100
 120;2022-02-11;2022-06-03;employment_private;1737958;100
-129;2022-06-07;2022-07-01;inactivity;0;100
 131;2022-09-01;2034-11-19;employment_private;2457425;100
 137;2022-04-14;2025-01-09;employment_private;2393820;100
 143;2022-09-10;2025-02-21;employment_private;2518996;100
@@ -1871,10 +1871,9 @@ person_id;start;end;state;wage;quotite
 120;2022-06-20;2025-02-16;employment_private;4085584;100
 148;2022-08-28;2025-04-01;employment_private;4042558;100
 45;2022-10-01;;retirement;0;100
-129;2022-07-01;;retirement;0;100
-169;2022-10-01;2022-10-22;retirement;0;100
+169;2022-07-01;2022-07-12;retirement;0;100
 139;2022-03-01;2028-01-21;employment_private;2874455;100
-169;2022-10-22;2023-01-13;employment_private;3767315;100
+169;2022-07-12;2023-01-13;employment_private;3767315;100
 7;2023-10-20;2029-05-06;studies;0;100
 38;2023-08-25;2027-01-22;studies;0;100
 74;2023-03-30;2026-03-25;studies;0;100

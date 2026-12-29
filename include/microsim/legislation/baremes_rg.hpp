@@ -154,6 +154,7 @@ struct ParametresFp {
     Trimestres duree_requise;
     std::chrono::months age_annulation_decote;
     std::chrono::months age_surcote;
+    Taux minoration;  ///< par trimestre de décote (loi n° 2003-775, art. 66, III)
 
     friend bool operator==(const ParametresFp&, const ParametresFp&) = default;
 };
@@ -167,10 +168,9 @@ struct LigneParametresFp {
     ParametresFp parametres;
 };
 
-/// Paramètres d'un agent. Avant la première rédaction du barème, la première s'applique : les
-/// générations qui pouvaient alors partir y gardent leur barème antérieur. Une génération
-/// antérieure à la première ligne de la catégorie reçoit cette ligne (EAD-011). Absents si la
-/// catégorie n'a aucune ligne.
+/// Paramètres d'un agent : ceux de la rédaction en vigueur à la date d'effet. Une génération antérieure
+/// à la première ligne de cette rédaction garde ceux de la rédaction précédente. Absents sans aucune
+/// ligne pour cette catégorie, cette date et cette génération.
 [[nodiscard]] std::optional<ParametresFp> parametres_fp(std::span<const LigneParametresFp> lignes,
                                                         CategorieFp categorie, Date naissance, Date effet) noexcept;
 
@@ -260,7 +260,7 @@ struct DureeRequise {
     Trimestres duree;
 };
 
-/// Durée de la génération ; absente avant la première ligne (EAD-011).
+/// Durée de la génération ; absente avant la première ligne : le barème de chaque régime la porte.
 [[nodiscard]] std::optional<Trimestres> duree_requise_avant_2023(std::span<const DureeRequise> lignes,
                                                                  Date naissance) noexcept;
 

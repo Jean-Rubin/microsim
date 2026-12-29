@@ -25,6 +25,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **EAD-003** (minimum contributif absent), levée à la tâche 7 de J3 : le complément est calculé à la liquidation (`Rg_minimum`). Ce qui reste simplifié est dans EAD-033.
 - **EAD-012** (durée tous régimes égale à la durée au régime général), levée à la tâche 6 de J4 : la durée tous régimes compte les services publics. Ce qui reste simplifié entre les deux régimes est dans EAD-040.
 - **EAD-005** (retraite anticipée pour carrière longue absente), levée à la tâche 3 de J4 bis : les deux régimes appliquent la règle (`DepartAnticipe`), et les modules de départ la lisent. Ce qui reste simplifié est dans EAD-055 à EAD-057.
+- **EAD-011** (générations anciennes ramenées au barème de 1958 ou de 1961), levée au régime général à la tâche 3 de J5, puis à la fonction publique à la tâche 4 : `fp_ages_durees.csv` porte toutes les générations, avant 2004, de 2004 à 2022 et depuis 2023. Ce qui reste simplifié est dans EAD-075.
 
 ## Entrées
 
@@ -32,7 +33,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 
 - **Référence** : ensemble de la législation du champ.
 - **Traitement** : simplification documentée.
-- **Description** : pour rejouer les droits acquis avant 2020, le modèle applique à toutes les années passées la version simplifiée des règles en vigueur, au lieu de l'historique complet des règles. Les barèmes, eux, sont ceux de chaque année depuis la tâche 2 de J5 (EAD-015). **Levé pour les pensions de droit propre du régime général** à la tâche 3 de J5 : une pension prenant effet depuis avril 1983 reçoit les règles de sa date d'effet (restent EAD-067 à EAD-074). Restent la fonction publique (EAD-011), les réversions et les complémentaires. Agirc-Arrco (J3, tâche 5) : l'accord de 2017, en vigueur depuis 2019, s'applique à toutes les années, avec la valeur d'achat de 2019 rapportée au salaire moyen ; les points Arrco et Agirc d'avant 2019 et leur conversion ne sont pas repris. Le coefficient de solidarité (minoration temporaire des pensions liquidées de 2019 à 2023) et les coefficients majorants ne sont pas repris non plus (J3, tâche 6) : ils sont supprimés pour les pensions prenant effet depuis le 1er décembre 2023, et pour les autres depuis le 1er avril 2024 (ANI, art. 98 et 100).
+- **Description** : pour rejouer les droits acquis avant 2020, le modèle applique à toutes les années passées la version simplifiée des règles en vigueur, au lieu de l'historique complet des règles. Les barèmes, eux, sont ceux de chaque année depuis la tâche 2 de J5 (EAD-015). **Levé pour les pensions de droit propre du régime général** à la tâche 3 de J5 : une pension prenant effet depuis avril 1983 reçoit les règles de sa date d'effet (restent EAD-067 à EAD-074). Restent la fonction publique (EAD-075 et suivants), les réversions et les complémentaires. Agirc-Arrco (J3, tâche 5) : l'accord de 2017, en vigueur depuis 2019, s'applique à toutes les années, avec la valeur d'achat de 2019 rapportée au salaire moyen ; les points Arrco et Agirc d'avant 2019 et leur conversion ne sont pas repris. Le coefficient de solidarité (minoration temporaire des pensions liquidées de 2019 à 2023) et les coefficients majorants ne sont pas repris non plus (J3, tâche 6) : ils sont supprimés pour les pensions prenant effet depuis le 1er décembre 2023, et pour les autres depuis le 1er avril 2024 (ANI, art. 98 et 100).
 - **Justification** : en phase 1, la population est purement synthétique et ne vise aucun réalisme statistique (SPEC.md § 4.3). L'historique législatif sera reconstitué au fil des jalons.
 - **Biais attendu** : au régime général, l'historique des règles ajoute 9,6 % à la masse de 2020, 6,2 % à celle de 2026, et 1,3 % au cumul de 2020 à 2070 (10⁵ personnes). Pour les autres régimes, à mesurer aux tâches 4 et 5 de J5.
 - **Tests** : invariant « droits = acquisition(épisodes) » ; cas types par période (`test_rg_historique.catala_fr`).
@@ -108,16 +109,6 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Biais attendu** : surcote surestimée quand la durée requise est atteinte après l'âge d'ouverture (le modèle ne recale pas le début de la période de référence), y compris pendant l'année de la surcote parentale ; sans biais pour une carrière continue qui a la durée à l'âge d'ouverture. Rare avec `TauxPlein`, où l'on part dès que la durée est atteinte ; plus fréquent avec `HasardCale` (J3, tâche 4), où l'on peut continuer après : un cinquième environ des pensions liquidées depuis 2020 ont alors une surcote, au régime général comme dans la fonction publique (10⁵ personnes, J4, tâche 12). Le même module lit la surcote pour fixer le risque de partir : une surcote ouverte trop tôt change donc aussi la date de départ.
 - **Tests** : `test_rg_liquidation.catala_fr` (TestSurcote, TestSurcoteParentale) ; `tests/legislation/test_regime_general.cpp` (cas types 4 et 15) ; `test_fp_liquidation.catala_fr` (cas 4 et 5) et `tests/legislation/test_liquidation_fp.cpp`.
 - **Depuis** : J1, tâche 8.
-
-### EAD-011 — Fonction publique : sédentaires nés avant 1958, actifs nés avant 1961
-
-- **Référence** : CPCMR, art. L. 13, L. 14 et L. 24 ; CSS, art. L. 161-17-2 et L. 161-17-3.
-- **Traitement** : simplification documentée (complète EAD-001).
-- **Description** : dans la fonction publique (J4, tâche 6), les sédentaires nés avant 1958 reçoivent la ligne de 1958 (62 ans, 167 trimestres), et les actifs nés avant 1961 celle de 1961 (57 ans, 167 trimestres, annulation de la décote à 61 ans et demi). Le droit prévoit des durées et des âges plus bas. **Levé pour le régime général** à la tâche 3 de J5 : `Rg_parametres` porte toutes les générations et toutes les dates d'effet depuis 1983. La RAFP, ouverte à l'âge légal de L. 161-17-2, suit ce barème.
-- **Justification** : règles de la fonction publique avant 2020, tâche 4 de J5.
-- **Biais attendu** : pensions publiques rejouées de ces générations sous-estimées.
-- **Tests** : `tests/legislation/test_baremes_fp.cpp`, `test_liquidation_fp.cpp` et `test_regime_general.cpp` (« les sédentaires ont le barème du régime général », à partir d'avril 1958).
-- **Depuis** : J1, tâche 8 ; réduit à la fonction publique à la tâche 3 de J5.
 
 ### EAD-013 — Arrondis non fixés par les textes consultés
 
@@ -984,3 +975,13 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Biais attendu** : salaire moyen un peu surestimé pour des carrières de moins de 24 années prises avant 2004, dont la pension est déjà faible ; non mesuré. Seconde pension : assurés de plus de 75 ans en emploi, négligeable.
 - **Tests** : aucun.
 - **Depuis** : J5, tâche 3.
+
+### EAD-075 — Fonction publique : année d'ouverture du droit
+
+- **Référence** : loi n° 2003-775, art. 5, VI et 66, II et III (LEGIARTI000006758610, LEGIARTI000020627929, LEGIARTI000023030932) ; décret CNRACL, art. 65 ; [sources-J5.md](sources-J5.md), § 4.
+- **Traitement** : simplification documentée.
+- **Description** : la durée requise, la minoration et l'âge d'annulation montent selon l'année où l'agent « remplit les conditions de liquidation ». Le barème (`fp_ages_durees.csv`) prend l'année où il atteint l'âge d'ouverture de sa catégorie, donc une ligne par génération. En droit, cette année est plus tardive pour qui n'a pas encore, à cet âge, les années de services exigées. Un actif qui atteint les services actifs après cet âge a ainsi jusqu'à deux trimestres de durée requise et 0,125 point de minoration de moins que son droit pour chaque année d'écart.
+- **Justification** : l'âge est une donnée de la génération ; la date des services exigés, un fait de carrière. Avec des recrutements avant 40 ans, les services exigés sont atteints avant l'âge.
+- **Biais attendu** : pensions de carrières publiques tardives, ouvertes de 2004 à 2015, un peu surestimées ; non mesuré.
+- **Tests** : `tests/legislation/test_baremes_fp.cpp`, « montée en charge de 2003 et relèvement des âges de 2010, recalculés » ; `test_fp_historique.catala_fr` (cas 1 et 2) ; `tests/legislation/test_liquidation_fp.cpp`, « durée et décote selon la période ».
+- **Depuis** : J5, tâche 4.

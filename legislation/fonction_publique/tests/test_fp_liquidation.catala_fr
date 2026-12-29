@@ -52,6 +52,7 @@ déclaration bareme contenu Fp_liquidation.ParametresAgent
       -- duree_requise: duree
       -- age_annulation_decote: annulation
       -- age_surcote: surcote
+      -- coefficient_minoration: 1,25 %
     }
 
 déclaration sedentaire_1963 contenu Fp_liquidation.ParametresAgent
@@ -1125,6 +1126,7 @@ champ d'application AgentMort:
       -- duree_requise: 172
       -- age_annulation_decote: 67 an
       -- age_surcote: 64 an
+      -- coefficient_minoration: 1,25 %
     }
   définition actif_1970 égal à
     Fp_liquidation.ParametresAgent {
@@ -1132,6 +1134,7 @@ champ d'application AgentMort:
       -- duree_requise: 172
       -- age_annulation_decote: 62 an
       -- age_surcote: 64 an
+      -- coefficient_minoration: 1,25 %
     }
   définition pension égal à
     résultat de Fp_liquidation.LiquidationFp avec {

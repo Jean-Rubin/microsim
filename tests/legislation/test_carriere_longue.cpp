@@ -509,11 +509,12 @@ TEMPLATE_TEST_CASE("Durée requise de 2014 : effets d'avant septembre 2023", "[f
     CHECK(requise(baremes(), date(1961, 9, 1), aout) == R{168, 168});
     CHECK(requise(baremes(), date(1961, 9, 1), septembre) == R{169, 169});
     CHECK(requise(baremes(), date(1973, 1, 1), aout) == R{172, 172});
-    // Un actif garde la durée de son barème ; avant 1958, aucune ligne : celle du barème.
+    // Un actif garde la durée de son barème ; avant 1958, chaque régime a la sienne.
     CHECK(requise(baremes(), date(1966, 5, 1), aout, 6'209) == R{169, 168});
     CHECK(requise(baremes(), date(1957, 12, 31), aout) == requise(baremes_sans_transitions(), date(1957, 12, 31), aout));
-    // Barème non attaché : la rédaction de 2023 vaut pour toutes les dates d'effet.
-    CHECK(requise(baremes_sans_transitions(), date(1966, 5, 1), aout) == R{172, 172});
+    // Barème non attaché : la rédaction de 2023 vaut pour toutes les dates d'effet au régime général ; le
+    // barème public porte la même durée que lui.
+    CHECK(requise(baremes_sans_transitions(), date(1966, 5, 1), aout) == R{172, 169});
 }
 
 TEMPLATE_TEST_CASE("Carrière longue : erreurs et leviers", "[fast][legislation][carriere_longue]", CatalaBackend,

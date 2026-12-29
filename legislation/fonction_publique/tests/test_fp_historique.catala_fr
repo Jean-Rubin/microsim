@@ -1,0 +1,256 @@
+# Cas types : pension de la fonction publique selon la période
+
+> Usage de Fp_liquidation
+
+> Usage de Rg_carriere_longue
+
+Une pension garde les règles de sa date d'effet et de l'année où son droit s'est ouvert. Chaque cas
+en calcule une à la main. Les textes sont cités dans `Fp_liquidation`, et les barèmes recopiés de
+`legislation/baremes/fp_ages_durees.csv`.
+
+Les carrières sont fictives : une année entière de services vaut quatre trimestres, sans autre
+régime ni enfant. Traitement de 24 000 € par an sauf mention contraire, soit 18 000 € à 75 %.
+
+## Outils de test
+
+```catala-metadata
+## Barème d'une génération : ouverture, durée requise, annulation de la décote, surcote,
+## minoration par trimestre.
+déclaration bareme contenu Fp_liquidation.ParametresAgent
+  dépend de
+    ouverture contenu durée,
+    duree contenu entier,
+    annulation contenu durée,
+    surcote contenu durée,
+    minoration contenu décimal
+  égal à
+    Fp_liquidation.ParametresAgent {
+      -- age_ouverture_droits: ouverture
+      -- duree_requise: duree
+      -- age_annulation_decote: annulation
+      -- age_surcote: surcote
+      -- coefficient_minoration: minoration
+    }
+
+## `debut` à `fin` incluses, quatre trimestres de services et `autres` trimestres cotisés ailleurs.
+déclaration annees contenu liste de Fp_liquidation.AnneeAssurance
+  dépend de
+    debut contenu entier,
+    fin contenu entier,
+    services contenu entier,
+    autres contenu entier
+  égal à
+    transforme chaque a parmi (Liste.séquence de debut, (fin + 1)) en
+      Fp_liquidation.AnneeAssurance {
+        -- annee: a
+        -- trimestres_services: services
+        -- trimestres_cotises_autres_regimes: autres
+        -- trimestres_assimiles_autres_regimes: 0
+      }
+
+# Un agent d'une seule catégorie : son barème sert aux deux.
+déclaration champ d'application Pension:
+  entrée naissance contenu date
+  entrée effet contenu date
+  entrée parametres contenu Fp_liquidation.ParametresAgent
+  entrée jours contenu entier
+  contexte jours_actifs contenu entier
+  entrée carriere contenu liste de Fp_liquidation.AnneeAssurance
+  contexte bonification contenu entier
+  contexte traitement contenu argent
+  contexte garanti contenu argent
+  résultat p contenu Fp_liquidation.LiquidationFp
+```
+
+```catala
+champ d'application Pension:
+  définition jours_actifs égal à 0
+  définition bonification égal à 0
+  définition traitement égal à 24 000 €
+  définition garanti égal à 0 €
+
+  définition p égal à résultat de Fp_liquidation.LiquidationFp avec {
+    -- date_naissance: naissance
+    -- date_effet: effet
+    -- date_deces: Absent
+    -- parametres_sedentaire: parametres
+    -- parametres_actif: parametres
+    -- jours_services: jours
+    -- jours_services_actifs: jours_actifs
+    -- carriere: carriere
+    -- trimestres_bonification: bonification
+    -- trimestres_majoration: 0
+    -- trimestres_enfants_autres_regimes: 0
+    -- nombre_enfants_eleves: 0
+    -- traitement_derniere_annee: traitement
+    -- jours_services_derniere_annee: 365
+    -- jours_de_la_derniere_annee: 365
+    -- coefficient_revalorisation: 1,0
+    -- traitements: []
+    -- minimum_garanti_quarante_ans: garanti
+    -- liquidation_provisoire: Absent
+    -- dossier_carriere_longue:
+      Rg_carriere_longue.DossierCarriereLongue {
+        -- debut_avant: Absent
+        -- voies: []
+        -- voies_avant_reforme: []
+        -- duree_requise_avant_2023: Absent
+        -- annee_2023_avant_reforme: Absent
+      }
+  }
+```
+
+## Cas 1 : durée requise et décote, sédentaires
+
+- **2003** : né le 10 février 1941, effet au 1er mars 2003. 12 884 jours, soit 35 ans et 100 jours.
+  Par semestres : 12 884 × 8 / 1 461 = 70,55 → 71, donc **142** trimestres (141 par trimestres).
+  Durée requise : 150. Il en manque huit, sans décote.
+  18 000 × 142 / 150 / 12 = **1 420,00 €**.
+- **Droit ouvert en 2005** : né le 10 février 1945, effet au 1er mars 2005. 35 ans, 12 784 jours,
+  **140** trimestres, pour 154 requis. Pas de décote avant 2006.
+  18 000 × 140 / 154 / 12 = 1 363,636 → **1 363,64 €**.
+- **Droit ouvert en 2008** : né le 10 février 1948, effet au 1er mars 2008. 140 trimestres pour 160.
+  Décote de 0,375 %, annulée à 62 ans, le 10 février 2010 : vingt-quatre mois commencés, huit
+  trimestres, moins que les vingt qui manquent. Traitement de 24 600 €, 18 450 € à 75 %.
+  18 450 × 140 / 160 = 16 143,75 ; × (1 − 8 × 0,375 %) = 15 659,4375 ; / 12 = 1 304,953 →
+  **1 304,95 €**.
+- **Droit ouvert en 2013** : né le 10 septembre 1952, 60 ans 9 mois le 10 juin 2013, effet au
+  1er juillet 2013. 140 trimestres pour 164. Décote de 1 %, annulée à 64 ans, le
+  10 septembre 2016 : trente-neuf mois commencés, treize trimestres.
+  18 000 × 140 / 164 = 15 365,854 ; × 0,87 = 13 368,293 ; / 12 = 1 114,024 → **1 114,02 €**.
+  Au 1er juin 2013, le droit n'est pas ouvert.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestSedentaires:
+  résultat en_2003 contenu Fp_liquidation.LiquidationFp
+  résultat en_2005 contenu Fp_liquidation.LiquidationFp
+  résultat en_2008 contenu Fp_liquidation.LiquidationFp
+  résultat en_2013 contenu Fp_liquidation.LiquidationFp
+  résultat trop_tot contenu Fp_liquidation.LiquidationFp
+```
+
+```catala
+champ d'application TestSedentaires:
+  définition en_2003 égal à
+    (résultat de Pension avec {
+      -- naissance: |1941-02-10|
+      -- effet: |2003-03-01|
+      -- parametres: (bareme de 60 an, 150, 60 an, 60 an, 0 %)
+      -- jours: 12884
+      -- carriere: (annees de 1968, 2002, 4, 0)
+    }).p
+  définition en_2005 égal à
+    (résultat de Pension avec {
+      -- naissance: |1945-02-10|
+      -- effet: |2005-03-01|
+      -- parametres: (bareme de 60 an, 154, 60 an, 60 an, 0 %)
+      -- jours: 12784
+      -- carriere: (annees de 1970, 2004, 4, 0)
+    }).p
+  définition en_2008 égal à
+    (résultat de Pension avec {
+      -- naissance: |1948-02-10|
+      -- effet: |2008-03-01|
+      -- parametres: (bareme de 60 an, 160, 62 an, 60 an, 0,375 %)
+      -- jours: 12784
+      -- carriere: (annees de 1973, 2007, 4, 0)
+      -- traitement: 24 600 €
+    }).p
+  définition en_2013 égal à
+    (résultat de Pension avec {
+      -- naissance: |1952-09-10|
+      -- effet: |2013-07-01|
+      -- parametres: (bareme de 729 mois, 164, 64 an, 729 mois, 1 %)
+      -- jours: 12784
+      -- carriere: (annees de 1978, 2012, 4, 0)
+    }).p
+  définition trop_tot égal à
+    (résultat de Pension avec {
+      -- naissance: |1952-09-10|
+      -- effet: |2013-06-01|
+      -- parametres: (bareme de 729 mois, 164, 64 an, 729 mois, 1 %)
+      -- jours: 12784
+      -- carriere: (annees de 1978, 2012, 4, 0)
+    }).p
+
+  assertion (en_2003.trimestres_liquidables = 142)
+  assertion (en_2003.duree_assurance = 140)
+  assertion (en_2003.trimestres_decote = 0)
+  assertion (en_2003.pension_mensuelle = 1 420,00 €)
+
+  assertion (en_2005.trimestres_liquidables = 140)
+  assertion (en_2005.trimestres_decote = 0)
+  assertion (en_2005.pension_mensuelle = 1 363,64 €)
+
+  assertion (en_2008.trimestres_decote = 8)
+  assertion (en_2008.pension_mensuelle = 1 304,95 €)
+  assertion (en_2008.pension_base_sans_decote = 1 345,31 €)
+
+  assertion (en_2013.date_ouverture_droits = |2013-06-10|)
+  assertion (en_2013.trimestres_decote = 13)
+  assertion (en_2013.pension_mensuelle = 1 114,02 €)
+  assertion (non trop_tot.droit_ouvert)
+```
+
+## Cas 2 : durée requise et décote, actifs
+
+Trente ans de services actifs, 10 958 jours, **120** trimestres.
+
+- **2003** : né le 10 février 1948, 55 ans, effet au 1er mars 2003. Soixante semestres, 150 requis.
+  18 000 × 120 / 150 / 12 = **1 200,00 €**.
+- **Droit ouvert en 2010** : né le 10 février 1955, effet au 1er mars 2010. Durée des assurés qui ont
+  60 ans en 2010, nés en 1950 : 162. Décote de 0,625 %, annulée à 57 ans 6 mois, le 10 août 2012 :
+  trente mois commencés, dix trimestres.
+  18 000 × 120 / 162 = 13 333,333 ; × 0,9375 = 12 500 ; / 12 = 1 041,667 → **1 041,67 €**.
+- **Droit ouvert en 2011, âge relevé** : né le 10 août 1956, 55 ans 4 mois le 10 décembre 2011, effet
+  au 1er janvier 2012. 163 trimestres requis. Décote de 0,75 %, annulée à 58 ans 1 mois, le
+  10 septembre 2014 : trente-trois mois commencés, onze trimestres.
+  18 000 × 120 / 163 = 13 251,534 ; × 0,9175 = 12 158,282 ; / 12 = 1 013,190 → **1 013,19 €**.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestActifs:
+  résultat en_2003 contenu Fp_liquidation.LiquidationFp
+  résultat en_2010 contenu Fp_liquidation.LiquidationFp
+  résultat en_2011 contenu Fp_liquidation.LiquidationFp
+```
+
+```catala
+champ d'application TestActifs:
+  définition en_2003 égal à
+    (résultat de Pension avec {
+      -- naissance: |1948-02-10|
+      -- effet: |2003-03-01|
+      -- parametres: (bareme de 55 an, 150, 55 an, 60 an, 0 %)
+      -- jours: 10958
+      -- jours_actifs: 10958
+      -- carriere: (annees de 1973, 2002, 4, 0)
+    }).p
+  définition en_2010 égal à
+    (résultat de Pension avec {
+      -- naissance: |1955-02-10|
+      -- effet: |2010-03-01|
+      -- parametres: (bareme de 55 an, 162, 690 mois, 62 an, 0,625 %)
+      -- jours: 10958
+      -- jours_actifs: 10958
+      -- carriere: (annees de 1980, 2009, 4, 0)
+    }).p
+  définition en_2011 égal à
+    (résultat de Pension avec {
+      -- naissance: |1956-08-10|
+      -- effet: |2012-01-01|
+      -- parametres: (bareme de 664 mois, 163, 697 mois, 62 an, 0,75 %)
+      -- jours: 10958
+      -- jours_actifs: 10958
+      -- carriere: (annees de 1982, 2011, 4, 0)
+    }).p
+
+  assertion (en_2003.trimestres_liquidables = 120)
+  assertion (en_2003.trimestres_decote = 0)
+  assertion (en_2003.pension_mensuelle = 1 200,00 €)
+  assertion (en_2010.trimestres_decote = 10)
+  assertion (en_2010.pension_mensuelle = 1 041,67 €)
+  assertion (en_2011.trimestres_decote = 11)
+  assertion (en_2011.pension_mensuelle = 1 013,19 €)
+```

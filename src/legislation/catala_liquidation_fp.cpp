@@ -41,6 +41,7 @@ const FpLiquidation__ParametresAgent* parametres(const ParametresFp& p) {
     out->FpLiquidation__duree_requise = to_catala(p.duree_requise);
     out->FpLiquidation__age_annulation_decote = to_catala(p.age_annulation_decote);
     out->FpLiquidation__age_surcote = to_catala(p.age_surcote);
+    out->FpLiquidation__coefficient_minoration = to_catala(p.minoration);
     return out;
 }
 

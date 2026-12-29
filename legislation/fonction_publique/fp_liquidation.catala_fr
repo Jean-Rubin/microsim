@@ -28,8 +28,13 @@ Les conditions de la retraite progressive sont celles de `Rg_retraite_progressiv
 
 Hors champ, au registre `docs/ecarts-au-droit.md` : invalidité, handicap et limite d'âge
 (EAD-006), super-actifs et militaires.
-Simplifications de cette règle : EAD-010 pour la surcote, EAD-011 pour les générations
-anciennes, EAD-041 à EAD-043, EAD-050 pour le minimum garanti.
+Simplifications de cette règle : EAD-010 pour la surcote, EAD-041 à EAD-043, EAD-050 pour le
+minimum garanti, EAD-075 pour les règles passées.
+
+**Règles passées** (`docs/sources-J5.md`, § 4). Une pension est calculée avec les règles de sa
+date d'effet et de l'année où son droit s'est ouvert. Avant 2004, le décret n° 65-773 donnait aux
+agents des collectivités locales et des hôpitaux les règles de l'État ; le décret n° 2003-1306 l'a
+remplacé.
 
 ```catala-metadata
 # Barème d'une génération, pour une catégorie d'emploi.
@@ -39,6 +44,8 @@ déclaration structure ParametresAgent:
   donnée age_annulation_decote contenu durée
   # Âge à partir duquel un trimestre peut ouvrir droit à la surcote.
   donnée age_surcote contenu durée
+  # Minoration de la pension par trimestre de décote.
+  donnée coefficient_minoration contenu décimal
 
 # Durée d'assurance d'une année civile, régime par régime, avant la limite de quatre
 # trimestres. Un trimestre y est validé, dans le régime public par `Fp_acquisition`.
@@ -214,6 +221,25 @@ Article L. 13, I (LEGIARTI000053280906, pensions prenant effet à compter du 1er
 sociale ». Les actifs ont, par dérogation, celle de l'article 10, XXIV de la loi
 n° 2023-270 (LEGIARTI000053280920) et de l'article 13 du décret n° 2023-435
 (LEGIARTI000054059137).
+
+**Montée en charge de 2003.** Loi n° 2003-775, article 66, II et III (LEGIARTI000006758610 ;
+décret CNRACL, article 65, I et II, LEGIARTI000006400937). La durée requise est celle de l'année où
+l'agent remplit les conditions d'ouverture du droit, et non celle de la liquidation : 150
+trimestres « jusqu'en 2003 », puis deux de plus par an, 160 en 2008. Depuis 2009, c'est celle de sa
+génération (même loi, article 5) ; pour qui peut partir avant soixante ans, celle des assurés qui
+ont soixante ans l'année où son droit s'ouvre (article 5, VI, LEGIARTI000020627929,
+LEGIARTI000023030932). La minoration et l'âge où elle s'annule montent de même, par année
+d'ouverture : aucune jusqu'en 2005, 0,125 % en 2006, seize trimestres avant la limite d'âge ;
+1,25 % en 2015, cinq trimestres avant ; la limite d'âge elle-même depuis 2020.
+
+**Relèvement des âges.** Décret n° 2011-2103, articles 1 et 2 (LEGIARTI000025100414,
+LEGIARTI000025100416) : soixante ans pour les sédentaires nés avant juillet 1951, soixante-deux ans
+pour ceux nés à compter de 1955 ; cinq ans de moins, cinq générations plus tard, pour les actifs.
+Limites d'âge relevées au même rythme (loi n° 2010-1330, article 31, LEGIARTI000025014560).
+
+Le barème traduit ces règles en une ligne par génération, qui coupe une année de naissance quand
+l'ouverture du droit tombe sur deux années. L'année d'ouverture y est celle de l'âge de la
+catégorie (EAD-075).
 
 **Réforme.** Un décalage de l'âge légal ou de la durée requise modifie L. 161-17-2 ou
 L. 161-17-3 CSS : il vaut donc aussi pour les fonctionnaires, l'âge anticipé des actifs
@@ -410,6 +436,12 @@ proche : un reste compte à partir de 46 jours calendaires, la moitié de 91,3. 
 entières donnent ainsi quatre trimestres chacune : 11 688 jours, 32 ans, en font 128.
 Diviser les jours calendaires par 90 en donnerait 130. Écart au droit : EAD-041.
 
+**Avant 2004**, l'article R. 26 (LEGIARTI000006362923 ; décret n° 65-773, article 13,
+LEGIARTI000006368205) comptait par semestres : « Dans le décompte final des annuités liquidables,
+la fraction de semestre égale ou supérieure à trois mois est comptée pour six mois. La fraction de
+semestre inférieure à trois mois est négligée. » Au même rythme, huit semestres font 1 461 jours,
+et chaque semestre compte pour deux trimestres.
+
 Une carrière commencée ou finie en cours d'année peut avoir un trimestre de plus ou de
 moins dans ce décompte que dans la durée d'assurance, qui s'apprécie par année civile.
 
@@ -417,8 +449,12 @@ moins dans ce décompte que dans la durée d'assurance, qui s'apprécie par ann�
 champ d'application LiquidationFp:
   assertion jours_services >= 0
 
-  définition trimestres_services égal à
+  étiquette par_trimestres définition trimestres_services égal à
     entier de (arrondi de (jours_services * 16 / 1461))
+  exception par_trimestres définition trimestres_services
+    sous condition date_effet < |2004-01-01|
+    conséquence égal à
+      2 * (entier de (arrondi de (jours_services * 8 / 1461)))
 
   définition trimestres_liquidables égal à
     trimestres_services + trimestres_bonification
@@ -432,6 +468,12 @@ au nombre de trimestres mentionné au premier alinéa ». Article L. 12, avant-d
 alinéa (LEGIARTI000053280361 ; décret CNRACL, article 15, III, LEGIARTI000054978195) :
 les bonifications peuvent porter ce maximum à 80 %. Les services seuls ne dépassent donc
 jamais 75 %, et les bonifications s'y ajoutent dans la limite de cinq points.
+
+Avant 2004, l'article L. 13 (LEGIARTI000006362701) rémunérait « chaque annuité liquidable à raison
+de 2 p. 100 » du traitement, et l'article L. 14 (LEGIARTI000006362703) limitait les annuités à
+trente-sept et demie, quarante avec les bonifications (décret n° 65-773, articles 12 et 14). C'est la
+même formule, avec une durée requise de 150 trimestres : 75 % × 4 / 150 = 2 % par an, 75 % au plus
+pour les services, 80 % avec les bonifications.
 
 ```catala
 champ d'application LiquidationFp:
@@ -598,6 +640,10 @@ durée requise. Il « est arrondi à l'entier supérieur ».
 Un mois entamé compte pour un mois, puis un trimestre entamé pour un trimestre, comme au
 régime général.
 
+Avant 2015, ce coefficient est plus faible, et nul pour un droit ouvert avant 2006 (loi
+n° 2003-775, article 66, III) : c'est une donnée du barème, avec l'âge d'annulation. Avant 2004,
+aucun texte ne minorait la pension.
+
 Même article, dernière phrase avant le calcul de la durée (décret CNRACL, article 20,
 III) : « Le coefficient de minoration n'est pas applicable aux pensions de réversion
 lorsque la liquidation de la pension dont le fonctionnaire aurait pu bénéficier intervient
@@ -610,7 +656,8 @@ sauvegarde de 2023 (`Rg_carriere_longue`) : sinon, la durée est toujours suffis
 
 ```catala
 champ d'application LiquidationFp:
-  définition coefficient_minoration_par_trimestre égal à 1,25 %
+  définition coefficient_minoration_par_trimestre égal à
+    parametres.coefficient_minoration
   définition trimestres_minoration_maximum égal à 20
 
   définition trimestres_manquants_duree égal à

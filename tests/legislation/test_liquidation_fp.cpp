@@ -221,9 +221,9 @@ private:
 };
 
 template <class Backend>
-std::vector<Pension> liquider(const std::vector<Agent>& agents, const ReformeRg& reforme = {},
-                              const ReformeFp& reforme_fp = {}) {
-    const Backend backend{baremes(), reforme, {}, {}, reforme_fp};
+std::vector<Pension> liquider_avec(const BaremesRg& b, const std::vector<Agent>& agents, const ReformeRg& reforme = {},
+                                   const ReformeFp& reforme_fp = {}) {
+    const Backend backend{b, reforme, {}, {}, reforme_fp};
     Lot lot{agents};
     const BatchResult r = backend.liquidation_fp(lot.in(), lot.out());
     REQUIRE(r.has_value());
@@ -232,6 +232,12 @@ std::vector<Pension> liquider(const std::vector<Agent>& agents, const ReformeRg&
         out.push_back(lot.pension(i));
     }
     return out;
+}
+
+template <class Backend>
+std::vector<Pension> liquider(const std::vector<Agent>& agents, const ReformeRg& reforme = {},
+                              const ReformeFp& reforme_fp = {}) {
+    return liquider_avec<Backend>(baremes(), agents, reforme, reforme_fp);
 }
 
 constexpr StatutLiquidation kLiquidee = StatutLiquidation::Liquidee;
@@ -492,7 +498,7 @@ TEMPLATE_TEST_CASE("Pension publique : barème de la génération et de la date 
         a.effet = effet;
         return a;
     };
-    // Actifs d'avant 1961 et sédentaires d'avant 1958 : première ligne (EAD-011).
+    // Sédentaire né en 1955, actif né en 1959 : barème d'avant 2023, même pour un effet plus tardif.
     const auto ancien = [](Date naissance, int actifs) {
         Agent a;
         a.naissance = naissance;
@@ -506,9 +512,45 @@ TEMPLATE_TEST_CASE("Pension publique : barème de la génération et de la date 
     CHECK(r[1].ouverture == date(2028, 5, 10));
     CHECK(r[1].requise == 171);
     CHECK(r[2].ouverture == date(2017, 6, 15));
-    CHECK(r[2].requise == 167);
-    CHECK(r[3].ouverture == date(2016, 6, 15));
-    CHECK(r[3].requise == 167);
+    CHECK(r[2].requise == 166);
+    CHECK(r[3].ouverture == date(2016, 1, 15));
+    CHECK(r[3].requise == 166);
+}
+
+TEMPLATE_TEST_CASE("Pension publique : durée et décote selon la période", "[fast][legislation][historique]", CatalaBackend,
+                   NativeBackend) {
+    // Cas 1 et 2 de test_fp_historique.catala_fr, avec le barème publié. Aucun minimum garanti.
+    BaremesRg b = baremes();
+    b.minimum_garanti = {MontantDateRg{date(1950, 1, 1), Cents{0}}};
+    const auto agent = [](Date naissance, Date effet, int jours, int actifs, int debut, int fin,
+                          std::int64_t traitement = 2'400'000) {
+        return Agent{.naissance = naissance,
+                     .effet = effet,
+                     .cessation = {},
+                     .jours = jours,
+                     .jours_actifs = actifs,
+                     .traitement = Cents{traitement},
+                     .jours_derniere_annee = 365,
+                     .carriere = {{debut, fin, 4}}};
+    };
+    const Agent effet_2003 = agent(date(1941, 2, 10), date(2003, 3, 1), 12'884, 0, 1968, 2002);
+    Agent effet_2008 = agent(date(1948, 2, 10), date(2008, 3, 1), 12'784, 0, 1973, 2007, 2'460'000);
+    effet_2008.jours_derniere_annee = 366;  // traitement d'une année pleine, bissextile
+    const auto r = liquider_avec<TestType>(
+        b, {effet_2003, agent(date(1945, 2, 10), date(2005, 3, 1), 12'784, 0, 1970, 2004), effet_2008,
+            agent(date(1952, 9, 10), date(2013, 7, 1), 12'784, 0, 1978, 2012),
+            agent(date(1952, 9, 10), date(2013, 6, 1), 12'784, 0, 1978, 2012),
+            agent(date(1948, 2, 10), date(2003, 3, 1), 10'958, 10'958, 1973, 2002),
+            agent(date(1955, 2, 10), date(2010, 3, 1), 10'958, 10'958, 1980, 2009),
+            agent(date(1956, 8, 10), date(2012, 1, 1), 10'958, 10'958, 1982, 2011)});
+    CHECK(r[0] == Pension{kLiquidee, date(2001, 2, 10), 150, 142, 140, 0, 0, 142'000, 142'000, 0, 142'000});
+    CHECK(r[1] == Pension{kLiquidee, date(2005, 2, 10), 154, 140, 140, 0, 0, 136'364, 136'364, 0, 136'364});
+    CHECK(r[2] == Pension{kLiquidee, date(2008, 2, 10), 160, 140, 140, 8, 0, 130'495, 130'495, 0, 134'531});
+    CHECK(r[3] == Pension{kLiquidee, date(2013, 6, 10), 164, 140, 140, 13, 0, 111'402, 111'402, 0, 128'049});
+    CHECK(r[4].statut == kFerme);
+    CHECK(r[5] == Pension{kLiquidee, date(2003, 2, 10), 150, 120, 120, 0, 0, 120'000, 120'000, 0, 120'000});
+    CHECK(r[6] == Pension{kLiquidee, date(2010, 2, 10), 162, 120, 120, 10, 0, 104'167, 104'167, 0, 111'111});
+    CHECK(r[7] == Pension{kLiquidee, date(2011, 12, 10), 163, 120, 120, 11, 0, 101'319, 101'319, 0, 110'429});
 }
 
 TEMPLATE_TEST_CASE("Pension publique : traitement revalorisé après une radiation anticipée", "[fast][legislation]",

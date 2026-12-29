@@ -46,9 +46,9 @@ using detail::i128;
 // Variables `contexte` de LiquidationFp qu'aucun levier ne vise : valeurs par défaut du code
 // Catala. Taux en 1e-5.
 constexpr Jours kJoursActifsMinimum{6'209};
+constexpr Date kReforme2004 = detail::jour(2004, 1, 1);  // loi n° 2003-775, décret n° 2003-1305
 constexpr std::int64_t kPourcentageMaximum = 75;
 constexpr std::int64_t kPourcentageMaximumAvecBonifications = 80;
-constexpr std::int64_t kMinoration = 1'250;
 constexpr std::int64_t kDecoteMaximum = 20;
 constexpr std::int64_t kMajoration = 1'250;
 constexpr std::int64_t kAgeSurcoteParentaleMois = 63 * 12;
@@ -199,8 +199,10 @@ bool liquider(const LiquidationFpIn& in, std::size_t i, const BaremesRg& baremes
     const Date date_age_de_la_categorie = detail::ajoute_mois(naissance, p.age_ouverture.count() + decalage);
     // Mort sans pension : droit ouvert d'office, sans décote (réversion).
     const bool apres_deces = in.date_deces[i].has_value();
-    // Trimestres liquidables : seize pour 1 461 jours, au plus proche (jamais d'égalité).
-    const std::int64_t services = (2 * 16 * jours + 1'461) / (2 * 1'461);
+    // Trimestres liquidables : seize pour 1 461 jours, au plus proche (jamais d'égalité) ; avant 2004, par
+    // semestres, huit pour 1 461 jours.
+    const std::int64_t services = effet < kReforme2004 ? 2 * ((2 * 8 * jours + 1'461) / (2 * 1'461))
+                                                       : (2 * 16 * jours + 1'461) / (2 * 1'461);
 
     // Durée d'assurance, année par année, tous régimes.
     const CarriereRg& c = in.carriere;
@@ -284,7 +286,7 @@ bool liquider(const LiquidationFpIn& in, std::size_t i, const BaremesRg& baremes
         const i128 num = t * pourcentage;
         const i128 den = dt * 100 * requise;
         sans_decote = detail::arrondi(num, den);
-        const i128 minoree = k1e5 - kMinoration * decote;
+        const i128 minoree = k1e5 - i128{p.minoration.value()} * decote;
         const i128 part_surcote = kMajoration * surcote;
         const i128 somme = minoree + part_surcote;
         const i128 majoree =
