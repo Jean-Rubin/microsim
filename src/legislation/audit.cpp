@@ -594,7 +594,8 @@ void pensions_deja_servies(const Population& pop, const ContexteRg& ctx, const F
         for (std::size_t k = 0; k < publiques.size(); ++k) {
             const PensionsLiquidees& x = liquidees.pensions[k];
             if (x.valide && *x.effet_public < first_day_of(t) && t <= year_of(*departs[rangs[k]].effet_rg)) {
-                srv.ajouter(x.person, x.publique->montants, *x.effet_public);
+                srv.ajouter(x.person, x.publique->montants, *x.effet_public, Cents{0},
+                            SerieRevalorisation::FonctionPublique);
                 idx.push_back(k);
             }
         }
@@ -753,7 +754,8 @@ public:
         for (std::size_t i = 0; i < publiques_.size(); ++i) {
             const PersonId p = person(publiques_[i]);
             if (start(publiques_[i]) < jan1 && vivant_le(pop_.get<persons::DeathDate>()[p], jan1)) {
-                srv.ajouter(p, montants_publics_[i], start(publiques_[i]));
+                srv.ajouter(p, montants_publics_[i], start(publiques_[i]), Cents{0},
+                            SerieRevalorisation::FonctionPublique);
                 idx.push_back(i);
             }
         }
@@ -2125,7 +2127,7 @@ std::vector<AuditFinding> audit_legislation(const Population& pop, const Context
                 if (t == kMajorationExceptionnelle + std::chrono::years{1}) {  // contrôlée par audit_reversions
                     amount[i] = majorer(amount[i], pop.get<pensions::MajorationExceptionnelle>()[r]);
                 }
-                srv.ajouter(p, amount[i], pn_start[r], pop.get<pensions::TotalEn2019>()[r]);
+                srv.ajouter(p, amount[i], pn_start[r], pop.get<pensions::TotalEn2019>()[r], serie_de(pn_regime[r]));
                 idx.push_back(i);
             }
         }

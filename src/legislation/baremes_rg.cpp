@@ -152,6 +152,28 @@ std::expected<Revalorisations, BaremeLoadError> charger_revalorisations(const st
     return out;
 }
 
+std::expected<std::vector<RevalorisationDatee>, BaremeLoadError> charger_revalorisations_fp(
+    const std::filesystem::path& fichier) {
+    std::vector<RevalorisationDatee> out;
+    // effet;pensions;source
+    const auto lu = parcourir(fichier, 3, [&](const Champs& c) -> std::string {
+        const auto effet = parse_date(c[0]);
+        const auto pensions = parse_int<Taux::rep>(c[1]);
+        if (!effet || !pensions || *pensions <= 0) {
+            return "valeur invalide";
+        }
+        if (!out.empty() && *effet <= out.back().effet) {
+            return "dates d'effet non croissantes";
+        }
+        out.push_back({*effet, Taux{*pensions}});
+        return {};
+    });
+    if (!lu) {
+        return std::unexpected(lu.error());
+    }
+    return out;
+}
+
 std::expected<std::vector<RevalorisationReduite>, BaremeLoadError> charger_revalorisation_2020(
     const std::filesystem::path& fichier) {
     std::vector<RevalorisationReduite> out;
@@ -309,6 +331,10 @@ std::expected<BaremesRg, BaremeLoadError> charger_baremes_rg(const std::filesyst
     if (!revalorisations) {
         return std::unexpected(revalorisations.error());
     }
+    auto revalorisations_fp = charger_revalorisations_fp(dossier / "revalorisations_fp.csv");
+    if (!revalorisations_fp) {
+        return std::unexpected(revalorisations_fp.error());
+    }
     auto revalorisation_2020 = charger_revalorisation_2020(dossier / "revalorisation_2020.csv");
     if (!revalorisation_2020) {
         return std::unexpected(revalorisation_2020.error());
@@ -377,6 +403,7 @@ std::expected<BaremesRg, BaremeLoadError> charger_baremes_rg(const std::filesyst
                   std::move(*rafp),
                   std::move(*minimum_garanti)};
     out.revalorisation_salaires = std::move(revalorisations->salaires);
+    out.revalorisation_pensions_publiques = std::move(*revalorisations_fp);
     out.revalorisation_2020 = std::move(*revalorisation_2020);
     out.majoration_exceptionnelle = std::move(*majoration_exceptionnelle);
     return out;
@@ -418,16 +445,18 @@ Taux RevalorisationAnnuelle::pour(Date effet, Cents pension_totale) const noexce
     return suivante == reduites_.begin() ? pour(effet) : std::prev(suivante)->coefficient;
 }
 
-std::optional<RevalorisationAnnuelle> BaremesRg::revalorisation(Year annee) const noexcept {
+std::optional<RevalorisationAnnuelle> BaremesRg::revalorisation(Year annee, SerieRevalorisation serie) const noexcept {
+    const std::vector<RevalorisationDatee>& toutes =
+        serie == SerieRevalorisation::RegimeGeneral ? revalorisation_pensions : revalorisation_pensions_publiques;
     const auto annee_de = [](const RevalorisationDatee& r) { return std::chrono::year_month_day{r.effet}.year(); };
-    if (revalorisation_pensions.empty() || annee < annee_de(revalorisation_pensions.front()) ||
-        annee > annee_de(revalorisation_pensions.back())) {
+    if (toutes.empty() || annee < annee_de(toutes.front()) ||
+        annee > annee_de(toutes.back())) {
         return std::nullopt;
     }
     const auto un_janvier = [](Year y) { return Date{std::chrono::sys_days{y / std::chrono::January / 1}}; };
     const Date precedent = un_janvier(annee - std::chrono::years{1});
-    const auto debut = std::ranges::upper_bound(revalorisation_pensions, precedent, {}, &RevalorisationDatee::effet);
-    const auto fin = std::ranges::upper_bound(revalorisation_pensions, un_janvier(annee), {}, &RevalorisationDatee::effet);
+    const auto debut = std::ranges::upper_bound(toutes, precedent, {}, &RevalorisationDatee::effet);
+    const auto fin = std::ranges::upper_bound(toutes, un_janvier(annee), {}, &RevalorisationDatee::effet);
     return RevalorisationAnnuelle{std::span<const RevalorisationDatee>{debut, fin}, precedent,
                                   annee == kRevalorisationSelonTotal ? std::span{revalorisation_2020}
                                                                      : std::span<const RevalorisationReduite>{}};

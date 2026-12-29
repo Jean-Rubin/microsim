@@ -6,7 +6,9 @@
 // Générations : sédentaires nés à compter de 1958, actifs nés à compter de 1961 dont les quinze ans de
 // services actifs datent de 2015 ou d'après. Les autres ont désormais leur propre barème (tâche 4 de J5) : c'est
 // le droit, et la seule différence attendue. La date d'ouverture d'un agent mort en service, que rien ne
-// lit, n'est pas dans l'empreinte : avant septembre 2023, c'est désormais celle de 2010 (62 ans).
+// lit, n'est pas dans l'empreinte : avant septembre 2023, c'est désormais celle de 2010 (62 ans). N'y sont pas
+// non plus les agents qui ont quitté leurs fonctions avant 2019 et partent plus tard : leur traitement suit les
+// pensions publiques, et non les salaires portés au compte, qui ont eu 1,015 et non 1,003 en 2019 (L. 25).
 //
 // Une réforme de ces règles change ces empreintes : les recopier après avoir expliqué l'écart.
 
@@ -173,6 +175,9 @@ Resultat liquider(const B& backend) {
     std::array<Empreinte, 4> e;
     for (std::size_t i = 0; i < n; ++i) {
         const Date effet = lot.effet[i];
+        if (lot.cessation[i] < effet && lot.cessation[i] <= date(2019, 1, 1)) {
+            continue;  // traitement revalorisé autrement : voir l'en-tête
+        }
         const bool ouverte = statut[i] == StatutLiquidation::Liquidee;
         Empreinte& h = e[effet < date(2023, 9, 1) ? 0 : effet < date(2026, 9, 1) ? 1 : effet < date(2035, 1, 1) ? 2 : 3];
         for (const std::int64_t v :
@@ -203,7 +208,7 @@ TEMPLATE_TEST_CASE("Fonction publique : générations déjà bien traitées, com
                    "[fast][legislation][historique]", CatalaBackend, NativeBackend) {
     const Resultat r = liquider(TestType{baremes()});
     // 2020 à août 2023, jusqu'en août 2026, jusqu'en 2034, puis 2035 à 2055.
-    constexpr std::array<std::uint64_t, 4> kAttendues{0x494451F462D0D466U, 0x85AE040AF03BBD90U, 0x00AE92C2BAFA0371U,
+    constexpr std::array<std::uint64_t, 4> kAttendues{0x2809FC4CFB54BB75U, 0xE03485D5E44E9F70U, 0x231D0B5C8D8725FDU,
                                                       0x35577BDCD5AD521FU};
     CHECK(r.empreintes == kAttendues);
     // Les tirages passent par chacune des règles.

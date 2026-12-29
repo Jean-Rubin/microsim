@@ -1412,8 +1412,8 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
     const AutresReversions autres{.publiques = publiques, .agirc_arrco = agirc_arrco};
     reversion(v, ctx, t, ep, ep_groups, faits, unions, unions_de, propres, autres, reversions_rg);
 
-    // 6. Service au 1er janvier t+1. Les pensions publiques suivent le même coefficient que
-    // celles du régime général : L. 16 CPCMR et décret CNRACL, art. 19, renvoient à L. 161-23-1 CSS.
+    // 6. Service au 1er janvier t+1. Les pensions publiques suivent le point d'indice jusqu'en 2003, puis
+    // le même coefficient que celles du régime général : L. 16 CPCMR et décret CNRACL, art. 19.
     const auto pn_person = v.read<pensions::Person>();
     const auto pn_regime = v.read<pensions::Regime>();
     const auto pn_kind = v.read<pensions::Kind>();
@@ -1442,7 +1442,7 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
                 total_en_2019[r] = pension_totale_de_decembre(p, t, propres, autres) + reversions_rg[p.value()];
             }
             srv.ajouter(p, MontantsPensionRg{amount[r], base[r], surcote[r], base_taux_plein[r], minimum[r]}, pn_start[r],
-                        total_en_2019[r]);
+                        total_en_2019[r], serie_de(pn_regime[r]));
         }
     }
     const Year suivante = t + std::chrono::years{1};

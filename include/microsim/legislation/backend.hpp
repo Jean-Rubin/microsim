@@ -656,6 +656,8 @@ struct ServiceRgIn {
     /// Facultative (vide : nulle) : pension totale mensuelle du titulaire en décembre, tous régimes,
     /// réversions comprises. Elle ne sert qu'à la revalorisation de janvier 2020.
     std::span<const Cents> pension_totale{};
+    /// Facultative (vide : régime général).
+    std::span<const SerieRevalorisation> serie{};
 };
 
 struct ServiceRgOut {

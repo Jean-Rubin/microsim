@@ -124,6 +124,16 @@ inline constexpr std::array kRegimes{Regime::Rg, Regime::AgircArrco, Regime::Sre
 /// Régimes de base : une pension de l'un d'eux prend effet le jour du départ.
 [[nodiscard]] constexpr bool is_base(Regime r) noexcept { return r == Regime::Rg || is_public_base(r); }
 
+/// Série de revalorisations d'une pension de base.
+enum class SerieRevalorisation : std::uint8_t {
+    RegimeGeneral,     ///< L. 161-23-1 CSS
+    FonctionPublique,  ///< L. 16 CPCMR : avant 2004, la valeur du point d'indice
+};
+
+[[nodiscard]] constexpr SerieRevalorisation serie_de(Regime regime) noexcept {
+    return is_public_base(regime) ? SerieRevalorisation::FonctionPublique : SerieRevalorisation::RegimeGeneral;
+}
+
 /// Type de pension.
 enum class PensionKind : std::uint8_t {
     DroitPropre = 1,

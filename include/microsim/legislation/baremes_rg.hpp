@@ -281,7 +281,7 @@ struct BaremesRg {
     std::vector<LigneParametresFp> fonction_publique;
     BaremesRafp rafp;
     /// Minimum garanti de la fonction publique, annuel, pour quarante ans de services (L. 17
-    /// CPCMR). Rien avant le 1er avril 2013 : une liquidation antérieure manque de barème.
+    /// CPCMR). Rien avant septembre 1951 : une liquidation antérieure manque de barème.
     std::vector<MontantDateRg> minimum_garanti;
     /// Carrières longues (J4 bis), chargées à part, depuis params/
     /// (brancher_carrieres_longues, baremes_transitions.hpp). Vides sinon.
@@ -295,6 +295,8 @@ struct BaremesRg {
     std::vector<RevalorisationDatee> revalorisation_salaires{};
     /// Seuils croissants (kRevalorisationSelonTotal). Vide sans barèmes publiés de cette année-là.
     std::vector<RevalorisationReduite> revalorisation_2020{};
+    /// Pensions de la fonction publique, dates strictement croissantes. Depuis 2005, comme au régime général.
+    std::vector<RevalorisationDatee> revalorisation_pensions_publiques{};
     /// Montant mensuel de la majoration exceptionnelle de septembre 2023. Vide sans barèmes publiés de
     /// cette année-là : aucune majoration.
     std::vector<MontantDateRg> majoration_exceptionnelle{};
@@ -306,7 +308,8 @@ struct BaremesRg {
     [[nodiscard]] const TableCoefficientsRg* table(Date date_effet) const noexcept;
     /// Revalorisations appliquées au 1er janvier de `annee` ; absentes hors des années couvertes
     /// par la série, de sa première à sa dernière date.
-    [[nodiscard]] std::optional<RevalorisationAnnuelle> revalorisation(Year annee) const noexcept;
+    [[nodiscard]] std::optional<RevalorisationAnnuelle> revalorisation(
+        Year annee, SerieRevalorisation serie = SerieRevalorisation::RegimeGeneral) const noexcept;
 };
 
 /// Coefficient de l'année de salaire `annee`, absent hors de la table.
@@ -377,7 +380,7 @@ inline constexpr Year kDerniereReferenceBaremes{2026};
 [[nodiscard]] std::expected<BaremesRg, BaremeLoadError> baremes_depuis_hypotheses(
     const BaremesRg& publies, const macro::IndicesMacro& indices, Year premiere, Year derniere);
 
-/// Charge pass_smic.csv, coefficients_salaires.csv, revalorisations.csv, reversion_minimum.csv,
+/// Charge pass_smic.csv, coefficients_salaires.csv, revalorisations{,_fp}.csv, reversion_minimum.csv,
 /// reversion_plafond_majoration.csv, minimum_contributif{,_plafond}.csv, aspa.csv,
 /// agirc_arrco_{valeur_achat,valeur_service,plafond_majoration}.csv, fp_ages_durees.csv,
 /// rafp_{valeurs_point,coefficients}.csv et minimum_garanti.csv depuis `dossier`. Les tables de

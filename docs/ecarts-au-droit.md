@@ -141,7 +141,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   - **PASS** publié depuis 1930, **SMIC** depuis 1951 (SMIG avant 1970), au centime d'euro : l'arrondi atteint 1 % du SMIC en 1972. Avant et après, ils suivent I_w.
   - **Salaire validant un trimestre** (R. 351-9) : publié de 1930 à 2013 (200 heures de SMIC depuis 1972, allocation aux vieux travailleurs salariés auparavant), au centime ; 150 heures de SMIC ensuite. Avant 1946, équivalent en salaire de 60 cotisations journalières ; avant 1930, montant de 1930. Le levier `heures_smic_par_trimestre` ne change pas les années d'avant 2014.
   - **Coefficients des salaires portés au compte** : tables de la CNAV pour les effets de 1949 à 1993, et de 2026. De 1994 à 2025, ils sont calculés : à chaque revalorisation, l'ancien coefficient multiplié par le taux est tronqué au millième. Les 33 tables publiées disponibles sont retrouvées exactement. Même règle après 2026. Les salaires antérieurs à la première année d'une table reçoivent son premier coefficient. Avant 1949, coefficients égaux à 1, sans effet : ces salaires n'entrent dans aucune pension. Ceux d'avant 1947 sont publiés pour des cotisations, et non des salaires.
-  - **Revalorisation des pensions** : dates et taux publiés de 1949 à 2026, puis le 1er janvier, sur les prix de l'année précédente, au millième. En 2020, le taux dépend de la pension totale (EAD-069).
+  - **Revalorisation des pensions** : dates et taux publiés de 1949 à 2026 (fonction publique avant 2004 : EAD-078), puis le 1er janvier, sur les prix de l'année précédente, au millième. En 2020, le taux dépend de la pension totale (EAD-069).
   - **Revalorisations en cours d'année** : le modèle sert les pensions une fois par an. Une hausse d'avril, de juillet ou d'octobre est comptée au 1er janvier suivant, pour les seules pensions qui avaient pris effet avant elle. Le niveau au 1er janvier est donc juste, mais les montants versés dans l'année de la hausse sont trop bas.
 - **Barèmes de la réversion** : minimum et plafond de la majoration de 11,1 % publiés jusqu'en 2026, puis revalorisés comme les pensions, tronqués au centime ; avant leur première valeur, ils suivent les prix. Les plafonds de ressources et le maximum se calculent sur le SMIC et le PASS.
 - **Barèmes de J3** ([sources-J3.md](sources-J3.md), § 6) :
@@ -517,7 +517,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 
 - **Référence** : CPCMR, art. L. 15 et L. 25 ; décret CNRACL, art. 17 ([sources-J4.md](sources-J4.md), § 2).
 - **Traitement** : simplification documentée.
-- **Description** : le droit retient le traitement de l'indice détenu depuis six mois au moins à la cessation des services. Le modèle retient le traitement perçu dans la dernière année civile de services, ramené à une année pleine au prorata des jours. Un changement de salaire au cours de cette année, ou un réemploi de quelques semaines, entre donc dans la pension. Après une cessation anticipée, le traitement est revalorisé avec les coefficients des salaires du régime général : même indexation sur les prix, même date.
+- **Description** : le droit retient le traitement de l'indice détenu depuis six mois au moins à la cessation des services. Le modèle retient le traitement perçu dans la dernière année civile de services, ramené à une année pleine au prorata des jours. Un changement de salaire au cours de cette année, ou un réemploi de quelques semaines, entre donc dans la pension. Après une cessation anticipée, le traitement suit la revalorisation des pensions publiques (L. 25 et L. 16), au millième : point d'indice avant 2004, taux publiés jusqu'en 2019 ; depuis 2020, coefficients des salaires du régime général, aux mêmes taux et aux mêmes dates. Une revalorisation du jour même de la cessation est comptée, sauf si la pension prend effet dans le mois.
 - **Justification** : le modèle n'a ni indice, ni grade ; un salaire du modèle suit l'évolution du salaire moyen, sans avancement en fin de carrière. La part des primes est dans EAD-037.
 - **Biais attendu** : faible pour une fin de carrière stable ; de signe indéterminé après une reprise d'emploi récente. Pour le contrefactuel `scenarios/fp_traitement_reference.toml` (moyenne des 25 meilleures années), il est sans doute fort : sans avancement dans les carrières du modèle, le dernier traitement dépasse trop peu la moyenne, et les pertes sont sous-estimées.
 - **Tests** : `test_fp_liquidation.catala_fr` (cas 1 et 7) ; `tests/legislation/test_liquidation_fp.cpp`, « traitement revalorisé après une radiation anticipée ».
@@ -1004,4 +1004,14 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Justification** : 216 est la seule valeur lue.
 - **Biais attendu** : pensions portées au minimum avant 2003, de signe indéterminé ; non mesuré.
 - **Tests** : `test_fp_historique.catala_fr` (cas 5) ; `tests/legislation/test_liquidation_fp.cpp`, « minimum garanti selon la période » ; `tests/legislation/test_baremes_fp.cpp`.
+- **Depuis** : J5, tâche 4.
+
+### EAD-078 — Pensions publiques d'avant 2004 : péréquation par le point d'indice seul
+
+- **Référence** : CPCMR, art. L. 16, rédactions d'avant et d'après la loi n° 2003-775, et art. L. 25 ; barèmes de l'IPP (`point_indice.yaml`, `revalorisation_pension_servie.yaml`) ; [sources-J5.md](sources-J5.md), § 4.
+- **Traitement** : simplification documentée.
+- **Description** : jusqu'en 2003, une pension publique suit la valeur du point d'indice, à la date de chaque hausse ; au 1er janvier 2004, 1,5 % ; ensuite, les mêmes dates et taux qu'au régime général (`revalorisations_fp.csv`). Les réformes statutaires, qui relevaient l'indice de certains retraités, ne sont pas reprises. Rien avant 1955. Les hausses en cours d'année sont comptées au 1er janvier suivant (EAD-015).
+- **Justification** : l'effet d'une réforme statutaire dépend du corps et du grade, que la population ne connaît pas.
+- **Biais attendu** : de 1985 à 2003, la série de l'IPP, qui comprend ces réformes, monte de 1,2 % de plus que le point. De 1980 à 1985, elle monte de 13 % de moins, sans explication lue : pensions prises avant 1985 surestimées d'autant si l'IPP a raison, soit celles d'agents de 95 ans et plus en 2020, partis à 60 ans.
+- **Tests** : `scripts/series-fonction-publique.py` (recoupements) ; `tests/legislation/test_regime_general.cpp`, « Revalorisation des pensions : dates publiées » ; `tests/legislation/test_liquidation_fp.cpp`, « traitement revalorisé comme les pensions » ; `tests/legislation/test_native_backend.cpp`.
 - **Depuis** : J5, tâche 4.

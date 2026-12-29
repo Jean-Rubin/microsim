@@ -520,17 +520,24 @@ TEST_CASE("backend natif : revalorisation des pensions = Catala", "[fast][legisl
             }
         }
         b.revalorisation_pensions.push_back({date(2030, 1, 1), Taux{100 * coefficient.value()}});
+        // Série des pensions publiques, absente une fois sur huit.
+        if (*rc::gen::inRange(0, 8) != 0) {
+            b.revalorisation_pensions_publiques = {
+                {date(2029, 7, 1), Taux{*rc::gen::inRange<std::int32_t>(98'000, 107'000)}}, {date(2030, 1, 1), Taux{101'500}}};
+        }
         ReformeRg r;
         r.sous_indexation = parfois<Taux>(rc::gen::inRange<std::int32_t>(-5'000, 150'001));
         std::vector<PersonId> person;
         std::vector<Cents> avant;
         std::vector<Date> effet;
+        std::vector<SerieRevalorisation> serie;
         const auto n = *rc::gen::inRange<std::size_t>(0, 20);
         for (std::size_t i = 0; i < n; ++i) {
             person.emplace_back(static_cast<std::uint32_t>(i));
             const std::int64_t m = *rc::gen::inRange<std::int64_t>(0, 1'000'000);
             avant.emplace_back(*rc::gen::inRange(0, 3) == 0 ? m / 500 * 500 : m);
             effet.push_back(date_quelconque(2028, 2031));
+            serie.push_back(*rc::gen::element(SerieRevalorisation::RegimeGeneral, SerieRevalorisation::FonctionPublique));
         }
         if (n > 0 && *rc::gen::inRange(0, 8) == 0) {
             avant.back() = *rc::gen::element(Cents{-1}, Cents{4'000'000'000'000'000'000}, Cents{20'000'000'000'000});
@@ -541,7 +548,7 @@ TEST_CASE("backend natif : revalorisation des pensions = Catala", "[fast][legisl
         }
         const auto service = [&](const auto& backend, Year annee) {
             std::vector<Cents> apres(n, Cents{-7});
-            const BatchResult res = backend.service_rg(annee, ServiceRgIn{person, avant, effet}, ServiceRgOut{apres});
+            const BatchResult res = backend.service_rg(annee, ServiceRgIn{person, avant, effet, {}, serie}, ServiceRgOut{apres});
             for (const LegislationFailure& f : res ? std::vector<LegislationFailure>{} : res.error()) {
                 if (f.person.is_valid()) {
                     apres[f.person.value()] = Cents{-9};  // sortie indéterminée

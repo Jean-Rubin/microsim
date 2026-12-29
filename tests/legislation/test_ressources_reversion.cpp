@@ -57,6 +57,7 @@ const BaremesRg& publies() {
         v.annee = 2027y;
         r->annuel.push_back(v);
         r->revalorisation_pensions.push_back({ymd(2027, 1, 1), Taux{100'000}});
+        r->revalorisation_pensions_publiques.push_back({ymd(2027, 1, 1), Taux{100'000}});
         return *std::move(r);
     }();
     return b;

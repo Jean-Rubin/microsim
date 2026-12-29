@@ -589,6 +589,32 @@ TEMPLATE_TEST_CASE("Pension publique : traitement revalorisé après une radiati
     CHECK(r[4].montant == 100'588);
 }
 
+TEMPLATE_TEST_CASE("Pension publique : traitement revalorisé comme les pensions, selon la période",
+                   "[fast][legislation][historique]", CatalaBackend, NativeBackend) {
+    // Né le 20 février 1940, 60 ans en 2000. Services de 1965 à 1999, 35 ans : 140 / 150 × 75 % = 70 %.
+    // Traitement de 24 000 € : 1 400,00 € par mois.
+    const auto agent = [](Date effet) {
+        return Agent{.naissance = date(1940, 2, 20),
+                     .effet = effet,
+                     .cessation = date(2000, 1, 1),
+                     .jours = 12'783,
+                     .traitement = Cents{2'400'000},
+                     .jours_derniere_annee = 365,
+                     .carriere = {{1965, 1999, 4}}};
+    };
+    const auto r = liquider<TestType>({agent(date(2000, 3, 1)), agent(date(2003, 12, 1)), agent(date(2005, 1, 1)),
+                                        agent(date(2019, 1, 1)), agent(date(2021, 1, 1))});
+    // Le point passe de 50,9469 € le 1er décembre 1999 à 52,4933 € le 1er décembre 2002 : 1,030 au millième.
+    CHECK(r[0].montant == 140'000);
+    CHECK(r[1].montant == 144'200);
+    // Puis 1,015 et 1,020 au 1er janvier 2004 et 2005 : 1,067. Durée requise : 150, droit ouvert en 2000.
+    CHECK(r[2].montant == 149'380);
+    // Puis 1,018 ; 1,018 ; 1,011 ; 1,008 ; 1,010 ; 1,009 ; 1,021 ; 1,021 ; 1,013 ; 1,001 ; 1,008 et 1,003 en 2019,
+    // non 1,015 : 1,227. En 2021, 1,010 et 1,004, que la table donne aux salaires de 2019 : 1,014, donc 1,244.
+    CHECK(r[3].montant == 171'780);
+    CHECK(r[4].montant == 174'160);
+}
+
 TEMPLATE_TEST_CASE("Pension publique : réforme de l'âge légal et de la durée requise", "[fast][legislation]",
                    CatalaBackend, NativeBackend) {
     // L. 24 et L. 13 CPCMR renvoient à L. 161-17-2 et L. 161-17-3 CSS.

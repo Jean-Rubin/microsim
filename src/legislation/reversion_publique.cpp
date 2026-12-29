@@ -586,7 +586,8 @@ private:
             rang.clear();
             for (std::size_t i = 0; i < defunts.size(); ++i) {
                 if (defunts[i].niveau < y) {
-                    service.ajouter(ouvertures[i]->defunt, defunts[i].montants, defunts[i].effet);
+                    service.ajouter(ouvertures[i]->defunt, defunts[i].montants, defunts[i].effet, Cents{0},
+                                    SerieRevalorisation::FonctionPublique);
                     rang.push_back(i);
                 }
             }
@@ -697,7 +698,8 @@ private:
                 service.ajouter(x.beneficiaire,
                                 MontantsPensionRg{.total = x.base, .base = x.base, .surcote = x.majoration,
                                                   .base_taux_plein = x.base, .minimum = Cents{0}},
-                                defunt != nullptr ? defunt->effet : effet_reversion_publique(h_.deces(x.defunt)));
+                                defunt != nullptr ? defunt->effet : effet_reversion_publique(h_.deces(x.defunt)), Cents{0},
+                                SerieRevalorisation::FonctionPublique);
             }
         }
         const Year suivante = t_ + years{1};

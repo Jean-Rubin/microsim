@@ -12,6 +12,7 @@ legislation/
     pass_smic.csv              PASS (depuis 1930), SMIC horaire (depuis 1951), salaire validant un trimestre (1930-2013)
     coefficients_salaires.csv  coefficients de revalorisation des salaires, effets 1949-1993 et 2026
     revalorisations.csv        revalorisations des pensions et des salaires, 1949-2026
+    revalorisations_fp.csv     revalorisations des pensions publiques, 1955-2026
     majoration_exceptionnelle.csv  celle de septembre 2023, pour les pensions déjà servies
     revalorisation_2020.csv    celle de janvier 2020, réduite au-delà de 2 000 € de pension totale
     reversion_minimum.csv      minimum annuel de la réversion, par date d'effet, 2013-2026

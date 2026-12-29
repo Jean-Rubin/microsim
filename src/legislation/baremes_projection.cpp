@@ -147,6 +147,7 @@ std::expected<BaremesRg, BaremeLoadError> depuis_les_indices(const BaremesRg& pu
         out.revalorisation_pensions.push_back(revalorisation_projetee(indices, t));
     }
     out.revalorisation_salaires = out.revalorisation_pensions;
+    out.revalorisation_pensions_publiques = out.revalorisation_pensions;
     // Séries de la réversion : prix de l'année précédant `premiere`, puis revalorisation
     // des pensions, tronquée au centime comme dans les séries publiées.
     const auto projeter = [&](Cents valeur_de_base) {
@@ -253,6 +254,7 @@ std::expected<BaremesRg, BaremeLoadError> publies_puis_projetes(const BaremesRg&
         return !serie.empty() && serie.back().effet >= reference && serie.back().effet <= fin_reference;
     };
     if (!finit_en_reference(publies.revalorisation_pensions) || !finit_en_reference(publies.revalorisation_salaires) ||
+        !finit_en_reference(publies.revalorisation_pensions_publiques) ||
         !finit_en_reference(publies.reversion_minimum) || !finit_en_reference(publies.reversion_plafond_majoration) ||
         !finit_en_reference(publies.agirc_arrco_valeur_achat) || !finit_en_reference(publies.agirc_arrco_valeur_service) ||
         !finit_en_reference(publies.agirc_arrco_plafond_majoration) || !finit_en_reference(publies.minimum_contributif) ||
@@ -347,7 +349,7 @@ std::expected<BaremesRg, BaremeLoadError> publies_puis_projetes(const BaremesRg&
                                                     std::vector<Coefficient>(static_cast<std::size_t>(std::max(n, 0)),
                                                                              Coefficient{1000})});
     }
-    for (auto* serie : {&out.revalorisation_pensions, &out.revalorisation_salaires}) {
+    for (auto* serie : {&out.revalorisation_pensions, &out.revalorisation_salaires, &out.revalorisation_pensions_publiques}) {
         if (un_janvier(premiere) < serie->front().effet) {
             serie->insert(serie->begin(), RevalorisationDatee{un_janvier(premiere), Taux{100'000}});
         }
@@ -379,6 +381,7 @@ std::expected<BaremesRg, BaremeLoadError> publies_puis_projetes(const BaremesRg&
         const RevalorisationDatee r = revalorisation_projetee(indices, t);
         out.revalorisation_pensions.push_back(r);
         out.revalorisation_salaires.push_back(r);
+        out.revalorisation_pensions_publiques.push_back(r);
         out.reversion_minimum.push_back({d, revalorise_tronque(out.reversion_minimum.back().montant, r.coefficient)});
         out.reversion_plafond_majoration.push_back(
             {d, revalorise_tronque(out.reversion_plafond_majoration.back().montant, r.coefficient)});

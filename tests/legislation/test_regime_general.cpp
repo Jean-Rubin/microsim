@@ -1142,7 +1142,7 @@ TEST_CASE("Barèmes RG : chargement et erreurs", "[fast][legislation]") {
         const auto dir = std::filesystem::temp_directory_path() / "microsim_test_baremes_reversion";
         std::filesystem::remove_all(dir);
         std::filesystem::create_directories(dir);
-        for (const char* f : {"pass_smic.csv", "coefficients_salaires.csv", "revalorisations.csv", "revalorisation_2020.csv",
+        for (const char* f : {"pass_smic.csv", "coefficients_salaires.csv", "revalorisations.csv", "revalorisations_fp.csv", "revalorisation_2020.csv",
                               "majoration_exceptionnelle.csv",
                               "reversion_plafond_majoration.csv"}) {
             std::filesystem::copy_file(publies / f, dir / f);
@@ -1485,6 +1485,17 @@ TEST_CASE("Revalorisation des pensions : dates publiées, selon la date d'effet"
     CHECK(coefficient_de(2015, date(2000, 1, 1)) == Taux{100'000});
     CHECK(coefficient_de(2019, date(2000, 1, 1)) == Taux{100'300});
     // Hors de la série : barème manquant.
+    // Fonction publique : la valeur du point avant 2004 ; 1,5 % au 1er janvier
+    // 2004, contre 1,7 % ; puis la même série.
+    const auto publique = [](int annee, Date effet) {
+        return baremes().revalorisation(Year{annee}, SerieRevalorisation::FonctionPublique)->pour(effet);
+    };
+    CHECK(publique(2003, date(2000, 1, 1)) == Taux{101'304});  // 1,006 en mars 2002 et 1,007 en décembre
+    CHECK(publique(2004, date(2000, 1, 1)) == Taux{101'500});
+    CHECK(coefficient_de(2004, date(2000, 1, 1)) == Taux{101'700});
+    for (int y = 2005; y <= 2026; ++y) {
+        CHECK(publique(y, date(2000, 1, 1)) == coefficient_de(y, date(2000, 1, 1)));
+    }
     CHECK_FALSE(baremes().revalorisation(Year{1948}).has_value());
     CHECK_FALSE(baremes().revalorisation(Year{2027}).has_value());
 }

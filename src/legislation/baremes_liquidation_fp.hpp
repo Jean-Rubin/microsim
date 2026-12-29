@@ -6,6 +6,7 @@
 #include "microsim/legislation/backend.hpp"
 #include "microsim/legislation/baremes_rg.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -29,21 +30,38 @@ struct BaremesLiquidationFp {
 /// Le traitement est revalorisé « pendant la période comprise entre la radiation des cadres et
 /// la mise en paiement » (L. 25 CPCMR), chaque 1er janvier. Une pension due le premier jour du
 /// mois qui suit la cessation (L. 90) porte donc sur le traitement tel quel, même le 1er
-/// janvier. Sinon, le coefficient est celui des salaires de la dernière année de services, à la
-/// date d'effet : c'est la même revalorisation, sur les prix (L. 161-23-1 et L. 161-25 CSS).
-/// Absent : barème manquant.
+/// janvier. Sinon, les revalorisations sont celles des pensions publiques (L. 16) : la valeur du point avant
+/// 2004, puis les prix. Depuis 2020, elles sont aussi celles des salaires portés au compte, et le coefficient
+/// est lu dans la table de la date d'effet, à la dernière année de services. Celles d'avant sont
+/// multipliées une à une, de la cessation comprise à la date d'effet comprise : en 2019, les salaires ont eu
+/// 1,015 et les pensions 1,003. Au millième. Absent : barème manquant.
 [[nodiscard]] inline std::optional<Coefficient> revalorisation_du_traitement(const BaremesRg& baremes, Date cessation,
                                                                              Date effet) noexcept {
+    constexpr Year kSeriesCommunes{2019};  // les salaires de 2019 n'ont que les revalorisations d'après
     const std::chrono::year_month_day c{cessation};
     const Date mois_suivant = c.day() == std::chrono::day{1}
                                   ? cessation
                                   : Date{std::chrono::sys_days{(c.year() / c.month() + std::chrono::months{1}) / 1}};
     const Year annee = derniere_annee_de_services(cessation);
-    if (effet <= mois_suivant || annee == std::chrono::year_month_day{effet}.year()) {
+    const Year annee_effet = std::chrono::year_month_day{effet}.year();
+    if (effet <= mois_suivant || annee == annee_effet) {
         return Coefficient{1000};
     }
     const TableCoefficientsRg* table = baremes.table(effet);
-    return table == nullptr ? std::nullopt : coefficient(*table, annee);
+    const std::optional<Coefficient> commun = annee_effet <= kSeriesCommunes ? std::optional{Coefficient{1000}}
+                                              : table == nullptr ? std::nullopt
+                                                                 : coefficient(*table, std::max(annee, kSeriesCommunes));
+    if (annee >= kSeriesCommunes || !commun) {
+        return commun;
+    }
+    constexpr std::int64_t kUn = 10'000'000'000;
+    std::int64_t produit = kUn;
+    for (const RevalorisationDatee& r : baremes.revalorisation_pensions_publiques) {
+        if (r.effet >= cessation && r.effet <= effet && std::chrono::year_month_day{r.effet}.year() <= kSeriesCommunes) {
+            produit = (produit * r.coefficient.value() + 50'000) / 100'000;
+        }
+    }
+    return Coefficient{static_cast<Coefficient::rep>((produit * commun->value() + kUn / 2) / kUn)};
 }
 
 /// Réforme du traitement de référence : coefficient des salaires de l'année `annee` au régime
