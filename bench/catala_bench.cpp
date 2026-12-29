@@ -64,8 +64,9 @@ const BenchLegislation& reference() {
     return l;
 }
 
-/// Tous les leviers fournis, à la valeur du droit en vigueur : mêmes résultats
-/// que reference() (vérifié au démarrage), coût des `contexte` isolé.
+/// Les leviers fournis à la valeur du droit en vigueur : mêmes résultats que reference()
+/// (vérifié au démarrage), coût des `contexte` isolé. Absents : l'âge d'annulation de la décote, son
+/// coefficient et le nombre d'années du salaire moyen, qui dépendent de la génération et de l'effet.
 ReformeRg leviers_par_defaut() {
     ReformeRg r;
     r.heures_smic_par_trimestre = std::chrono::hours{150};
@@ -75,16 +76,13 @@ ReformeRg leviers_par_defaut() {
     r.decalage_aod_nes_a_partir_du = Date{std::chrono::year{1800} / 1 / 1};
     r.decalage_aod_effet_a_partir_du = Date{std::chrono::year{1800} / 1 / 1};
     r.decalage_duree_requise = Trimestres{0};
-    r.age_annulation_decote = std::chrono::months{67 * 12};
     r.taux_plein = Taux{50'000};
-    r.coefficient_minoration_par_trimestre = Taux{1'250};
     r.taux_surcote_par_trimestre = Taux{1'250};
     r.age_ouverture_surcote_parentale = std::chrono::months{63 * 12};
     r.anticipation_surcote_parentale = std::chrono::months{12};
     r.taux_maximum_pension = Taux{50'000};
     r.nombre_enfants_majoration_pension = NombreEnfants{3};
     r.taux_majoration_enfants = Taux{10'000};
-    r.nombre_annees_sam = std::chrono::years{25};
     r.reduction_annees_sam_un_enfant = std::chrono::years{1};
     r.reduction_annees_sam_plusieurs_enfants = std::chrono::years{2};
     r.reversion_effet_a_partir_du = Date{std::chrono::year{1800} / 1 / 1};
@@ -216,8 +214,8 @@ Data build_data() {
                                                                                        : 0;
         d.classes[classe_longueur(d.mix.longueur(i)) * kStatutNom.size() + statut].push(d.mix, i);
 
-        // Âge d'annulation de la décote : 67 ans pour toutes les générations
-        // (rg_parametres) ; un 29 février donne le 28 (date arrondi inférieur).
+        // Âge d'annulation de la décote : 67 ans, celui des nés depuis 1955, pris pour tous (seul le
+        // temps compte ici) ; un 29 février donne le 28 (date arrondi inférieur).
         const std::chrono::year_month_day n{d.mix.naissance[i]};
         const std::chrono::year_month_day a = n + std::chrono::years{67};
         d.d_person.push_back(d.mix.person[i]);
