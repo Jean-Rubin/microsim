@@ -93,4 +93,10 @@ inline constexpr std::int64_t k62Ans = 62 * 12;
     return duree_requise;
 }
 
+/// Années du salaire annuel moyen (R. 351-29 et R. 351-29-1 CSS) : dix pour un effet antérieur
+/// à 1994, puis dix à vingt-cinq selon la génération.
+[[nodiscard]] inline std::int64_t annees_sam_bareme(Date naissance, Date effet) {
+    return effet < jour(1994, 1, 1) ? 10 : 10 + std::clamp<std::int64_t>(annee_de(naissance) - 1933, 0, 15);
+}
+
 }  // namespace microsim::legislation::detail

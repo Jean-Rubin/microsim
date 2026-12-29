@@ -681,7 +681,7 @@ struct ReformeRg {
     std::optional<Taux> taux_maximum_pension;                          ///< 50 % du PASS (arrêté du 9/10/1986)
     std::optional<NombreEnfants> nombre_enfants_majoration_pension;    ///< 3 (L. 351-12)
     std::optional<Taux> taux_majoration_enfants;                       ///< 10 % (R. 351-30)
-    std::optional<std::chrono::years> nombre_annees_sam;               ///< 25 ans (R. 173-3-2)
+    std::optional<std::chrono::years> nombre_annees_sam;               ///< 25 ans, moins avant la génération 1948 (R. 173-3-2)
     /// Années retranchées aux précédentes, effet à compter du 1er septembre 2026.
     std::optional<std::chrono::years> reduction_annees_sam_un_enfant;          ///< 1 (24 ans)
     std::optional<std::chrono::years> reduction_annees_sam_plusieurs_enfants;  ///< 2 (23 ans)

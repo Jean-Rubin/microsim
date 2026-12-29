@@ -61,7 +61,7 @@ struct Leviers {
     std::int64_t taux_maximum;  ///< en part du plafond annuel, 1e-5
     NombreEnfants enfants_majoration_pension;
     std::int64_t taux_majoration_enfants;
-    std::int64_t nombre_annees_sam;
+    std::optional<std::int64_t> nombre_annees_sam;  ///< absent : barème de la génération
     std::int64_t reduction_annees_sam_un_enfant;
     std::int64_t reduction_annees_sam_plusieurs_enfants;
     std::int64_t trimestres_max_par_annee;
@@ -84,7 +84,7 @@ Leviers leviers(const ReformeRg& r) {
         r.taux_maximum_pension.value_or(Taux{50'000}).value(),
         r.nombre_enfants_majoration_pension.value_or(NombreEnfants{3}),
         r.taux_majoration_enfants.value_or(Taux{10'000}).value(),
-        r.nombre_annees_sam.value_or(std::chrono::years{25}).count(),
+        r.nombre_annees_sam ? std::optional<std::int64_t>{r.nombre_annees_sam->count()} : std::nullopt,
         r.reduction_annees_sam_un_enfant.value_or(std::chrono::years{1}).count(),
         r.reduction_annees_sam_plusieurs_enfants.value_or(std::chrono::years{2}).count(),
         r.trimestres_max_par_annee.value_or(Trimestres{4}).value(),
@@ -94,12 +94,13 @@ Leviers leviers(const ReformeRg& r) {
 /// Années du salaire annuel moyen (R. 173-3-2 CSS) : réduites, pour un effet à
 /// compter du 1er septembre 2026, selon le nombre d'enfants au titre desquels
 /// l'assuré a une majoration de durée.
-std::int64_t annees_sam(const Leviers& lv, Date effet, NombreEnfants enfants) {
+std::int64_t annees_sam(const Leviers& lv, Date naissance, Date effet, NombreEnfants enfants) {
+    const std::int64_t annees = lv.nombre_annees_sam.value_or(detail::annees_sam_bareme(naissance, effet));
     if (effet >= jour(2026, 9, 1)) {
-        if (enfants >= NombreEnfants{2}) return lv.nombre_annees_sam - lv.reduction_annees_sam_plusieurs_enfants;
-        if (enfants == NombreEnfants{1}) return lv.nombre_annees_sam - lv.reduction_annees_sam_un_enfant;
+        if (enfants >= NombreEnfants{2}) return annees - lv.reduction_annees_sam_plusieurs_enfants;
+        if (enfants == NombreEnfants{1}) return annees - lv.reduction_annees_sam_un_enfant;
     }
-    return lv.nombre_annees_sam;
+    return annees;
 }
 
 // --- Arithmétique --------------------------------------------------------------------
@@ -264,7 +265,7 @@ Issue liquider(const LiquidationRgIn& in, std::size_t i, const BaremesRg& bareme
         }
         montants.push_back(m);
     }
-    const std::int64_t nombre_annees = annees_sam(lv, effet, in.nombre_enfants_majoration[i]);
+    const std::int64_t nombre_annees = annees_sam(lv, naissance, effet, in.nombre_enfants_majoration[i]);
     const auto disponibles = static_cast<std::int64_t>(montants.size());
     const std::int64_t retenues = std::max<std::int64_t>(0, std::min(nombre_annees, disponibles));
     std::int64_t somme = 0;  // en 1e-5 €

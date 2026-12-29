@@ -490,15 +490,15 @@ TEMPLATE_TEST_CASE("Régime général : maximum de la pension (cas 14)", "[fast]
 
 namespace {
 
-/// Barèmes des cas 15 à 17 : plafond donné pour l'année d'effet, coefficients de
-/// 1960 à l'année précédente égaux à 1.
+/// Barèmes des cas 15 à 17 et des cas types historiques : plafond donné pour l'année d'effet,
+/// coefficients de 1948 à l'année précédente égaux à 1.
 BaremesRg baremes_fictifs(const std::vector<std::pair<int, Cents>>& plafonds) {
     BaremesRg b;
     for (const auto& [y, plafond] : plafonds) {
         b.annuel.push_back(ValeursAnnuellesRg{Year{y}, plafond, Cents{1'202}});
         b.coefficients.push_back(
-            TableCoefficientsRg{date(y, 1, 1), date(y, 12, 31), Year{1960},
-                                std::vector<Coefficient>(static_cast<std::size_t>(y - 1960), Coefficient{1000})});
+            TableCoefficientsRg{date(y, 1, 1), date(y, 12, 31), Year{1948},
+                                std::vector<Coefficient>(static_cast<std::size_t>(y - 1948), Coefficient{1000})});
     }
     return b;
 }
@@ -653,6 +653,35 @@ TEMPLATE_TEST_CASE("Régime général : durée tous régimes d'un polypensionné
                 {Trimestres{0}, NombreEnfants{0}, NombreEnfants{2}, Trimestres{6}},
                 {trimestres(40), trimestres(154), trimestres(16), trimestres(0), k30000, Cents{23'529}});
     }
+}
+
+// Cas types par période : calculs dans legislation/regime_general/tests/test_rg_historique.catala_fr.
+namespace {
+
+/// Quatre trimestres par an, salaire qui augmente de `pas` centimes chaque année.
+std::vector<Tranche> carriere_historique(int debut, int fin, std::int64_t salaire = 1'000'000,
+                                         std::int64_t pas = 10'000) {
+    std::vector<Tranche> c;
+    for (int a = debut; a <= fin; ++a) {
+        c.push_back({a, a, Cents{salaire + pas * (a - debut)}, 4});
+    }
+    return c;
+}
+
+}  // namespace
+
+TEMPLATE_TEST_CASE("Régime général historique, cas 1 : années du salaire annuel moyen", "[fast][legislation][historique]",
+                   CatalaBackend, NativeBackend) {
+    const TestType backend{
+        baremes_fictifs({{1993, Cents{2'283'991}}, {1999, Cents{2'647'125}}, {2008, Cents{3'327'600}}})};
+    LotLiquidation lot;
+    lot.add(date(1930, 2, 10), date(1993, 3, 1), carriere_historique(1955, 1992));
+    lot.add(date(1936, 2, 10), date(1999, 3, 1), carriere_historique(1959, 1998));
+    lot.add(date(1947, 12, 10), date(2008, 1, 1), carriere_historique(1968, 2007));
+    lot.add(date(1948, 1, 10), date(2008, 2, 1), carriere_historique(1968, 2007));
+    REQUIRE(lot.run(backend).has_value());
+    CHECK(lot.sam == std::vector{Cents{1'325'000}, Cents{1'330'000}, Cents{1'275'000}, Cents{1'270'000}});
+    CHECK(lot.base == std::vector{Cents{55'208}, Cents{55'417}, Cents{53'125}, Cents{52'917}});
 }
 
 TEMPLATE_TEST_CASE("Régime général : majoration de 10 % et montants pour la réversion (cas 16 et 17)",

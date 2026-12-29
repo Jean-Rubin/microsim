@@ -674,7 +674,17 @@ l'assuré ». Seules comptent les années postérieures au 31 décembre 1947.
 Quand l'assuré a moins de vingt-cinq années retenues, le salaire annuel moyen
 est la moyenne de toutes ses années retenues.
 
-**Nombre d'années** : depuis le 1er janvier 2026, il n'est plus dans
+**Montée de dix à vingt-cinq années.** Jusqu'aux pensions prenant effet le 31 décembre 1993,
+R. 351-29 (LEGIARTI000006750040) retient les **dix** meilleures années. Depuis le 1er janvier
+1994, le nombre dépend de la génération : R. 351-29 (LEGIARTI000006750041), puis R. 351-29-1,
+II (LEGIARTI000006749370 ; LEGIARTI000006749371, du 27 avril 2007 au 31 décembre 2025) :
+« dix années pour l'assuré né avant le 1er janvier 1934 ; onze années pour l'assuré né en
+1934 ; […] vingt-quatre années pour l'assuré né en 1947 », et vingt-cinq pour les assurés nés
+après 1947, « quelle que soit la date d'effet de leur pension ». La rédaction de 2004 donnait
+vingt-cinq années à toute pension prenant effet après 2007 ; celle de 2007 a retiré cette règle
+avant qu'elle ne joue.
+
+**Nombre d'années en vigueur** : depuis le 1er janvier 2026, il n'est plus dans
 R. 351-29, qui renvoie à l'article R. 173-3-2, I, CSS (LEGIARTI000054589934,
 décret n° 2026-699 du 29 juillet 2026, lu dans la base LEGI). Il est de 25 ans.
 Pour les pensions prenant effet **à compter du 1er septembre 2026** (article 6
@@ -724,7 +734,12 @@ le salaire annuel moyen arrondi au centime, pour information seulement.
 
 ```catala
 champ d'application LiquidationRg:
-  définition nombre_annees_sam égal à 25
+  # Dix jusqu'à la génération 1933, puis une de plus par génération : 24 en 1947, 25 ensuite.
+  définition nombre_annees_sam égal à
+    si date_effet < |1994-01-01| alors 10
+    sinon
+      10 + (Entier.min de 15,
+              (Entier.positif de ((Date.accès_année de date_naissance) - 1933)))
   définition reduction_annees_sam_un_enfant égal à 1
   définition reduction_annees_sam_plusieurs_enfants égal à 2
 

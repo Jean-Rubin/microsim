@@ -271,7 +271,7 @@ constexpr void describe(V& v, ReformeRg& p) {
     v.field("taux_majoration_enfants", p.taux_majoration_enfants,
             "majoration de pension pour enfants, cent-millièmes (10 % = 10000)");
     v.field("taux_maximum_pension", p.taux_maximum_pension, "maximum de la pension avant surcote, en part du plafond de la sécurité sociale, cent-millièmes (50 % = 50000)");
-    v.field("nombre_annees_sam", p.nombre_annees_sam, "années du salaire annuel moyen (25)");
+    v.field("nombre_annees_sam", p.nombre_annees_sam, "années du salaire annuel moyen (25 ; de 10 à 24 pour les générations nées avant 1948)");
     v.field("reduction_annees_sam_un_enfant", p.reduction_annees_sam_un_enfant,
             "années retranchées du salaire annuel moyen pour un enfant donnant une majoration de durée, "
             "effet à compter du 1/9/2026 (1)");
