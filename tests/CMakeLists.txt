@@ -34,6 +34,7 @@ add_executable(microsim_tests
   legislation/test_enfants_rg.cpp
   legislation/test_carriere_effective.cpp
   legislation/test_carriere_longue.cpp
+  legislation/test_rg_depuis_2023.cpp
   legislation/test_retraite_progressive.cpp
   legislation/test_progressive_filtres.cpp
   legislation/test_progressive_simulation.cpp

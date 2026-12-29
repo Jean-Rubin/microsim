@@ -905,6 +905,10 @@ mois.
 - **1er juin 2005**, 6 641,28 € et 6 840,51 € ; pension de 380 €, surcote de 10 €. Partage selon
   170 trimestres : 6 641,28 / 12 × 120 / 170 = 390,663 5 ; supplément, sans seuil :
   199,23 / 12 × 60 / 170 = 5,859 7 ; en tout 396,523 2, comparé à 390 € : 6,52 € ;
+- **1er mars 2009**, 7 013,87 € et 7 664,23 € ; pension de 400 €, surcote de 10 €. Encore la règle de
+  2004 : 7 013,87 / 12 × 120 / 170 + 650,36 / 12 × 60 / 170 = 431,708 8, comparé à 410 € : 21,71 € ;
+- **1er avril 2009**, 7 084,00 €, mêmes pensions. Règle suivante, détaillée pour 2010 :
+  7 084,00 / 12 × 120 / 170 = 416,705 9, comparé à 400 € : 16,71 € ;
 - **1er juin 2010**, 7 147,75 € ; pension de 400 €, surcote de 10 €. 110 trimestres cotisés, moins
   de 120 : montant simple, 7 147,75 / 12 × 120 / 170 = 420,455 9, comparé à 400 € : 20,46 €. La
   retraite complémentaire ne compte pas encore ;
@@ -915,6 +919,8 @@ mois.
 déclaration champ d'application TestMinimumHistorique:
   résultat en_1992 contenu Rg_minimum.MinimumRg
   résultat en_2005 contenu Rg_minimum.MinimumRg
+  résultat mars_2009 contenu Rg_minimum.MinimumRg
+  résultat avril_2009 contenu Rg_minimum.MinimumRg
   résultat en_2010 contenu Rg_minimum.MinimumRg
   résultat en_2012 contenu Rg_minimum.MinimumRg
 ```
@@ -965,6 +971,50 @@ champ d'application TestMinimumHistorique:
     -- plafond_mensuel: 0 €
   }
   assertion (en_2005.complement = 6,52 €)
+  définition mars_2009 égal à résultat de Rg_minimum.MinimumRg avec {
+    -- date_effet: |2009-03-01|
+    -- pension_base: 400 €
+    -- surcote: 10 €
+    -- pension_complementaire: 2 000 €
+    -- pension_publique: 0 €
+    -- pension_publique_base: 0 €
+    -- surcote_publique: 0 €
+    -- complement_minimum_garanti: 0 €
+    -- rente_additionnelle: 0 €
+    -- trimestres_decote: 0
+    -- duree_assurance: 120
+    -- duree_tous_regimes: 170
+    -- duree_proratisation: 160
+    -- trimestres_cotises: 60
+    -- trimestres_cotises_tous_regimes: 110
+    -- nombre_enfants_eus: 2
+    -- montant_simple: 7 013,87 €
+    -- montant_majore: 7 664,23 €
+    -- plafond_mensuel: 0 €
+  }
+  assertion (mars_2009.complement = 21,71 €)
+  définition avril_2009 égal à résultat de Rg_minimum.MinimumRg avec {
+    -- date_effet: |2009-04-01|
+    -- pension_base: 400 €
+    -- surcote: 10 €
+    -- pension_complementaire: 2 000 €
+    -- pension_publique: 0 €
+    -- pension_publique_base: 0 €
+    -- surcote_publique: 0 €
+    -- complement_minimum_garanti: 0 €
+    -- rente_additionnelle: 0 €
+    -- trimestres_decote: 0
+    -- duree_assurance: 120
+    -- duree_tous_regimes: 170
+    -- duree_proratisation: 160
+    -- trimestres_cotises: 60
+    -- trimestres_cotises_tous_regimes: 110
+    -- nombre_enfants_eus: 2
+    -- montant_simple: 7 084,00 €
+    -- montant_majore: 7 740,87 €
+    -- plafond_mensuel: 0 €
+  }
+  assertion (avril_2009.complement = 16,71 €)
   définition en_2010 égal à résultat de Rg_minimum.MinimumRg avec {
     -- date_effet: |2010-06-01|
     -- pension_base: 400 €

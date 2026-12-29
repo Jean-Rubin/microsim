@@ -186,6 +186,8 @@ TEMPLATE_TEST_CASE("minimum contributif : pensions prises de 1983 à 2012", "[fa
     };
     CHECK(cas(date(1992, 6, 1), 30'000, 0, 150) == Cents{5'456});
     CHECK(cas(date(2005, 6, 1), 38'000, 1'000, 154) == Cents{652});
+    CHECK(cas(date(2009, 3, 1), 40'000, 1'000, 160) == Cents{2'171});  // dernier effet de la règle de 2004
+    CHECK(cas(date(2009, 4, 1), 40'000, 1'000, 160) == Cents{1'671});
     CHECK(cas(date(2010, 6, 1), 40'000, 1'000, 160) == Cents{2'046});
     CHECK(cas(date(2012, 6, 1), 40'000, 1'000, 160) == Cents{0});
 }
