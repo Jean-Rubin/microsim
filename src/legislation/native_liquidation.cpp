@@ -54,7 +54,7 @@ struct Leviers {
     Date decalage_duree_effet_a_partir_du;
     std::optional<std::int64_t> age_annulation;  ///< en mois ; absent : barème de la génération
     std::int64_t taux_plein;  ///< en 1e-5
-    std::int64_t coefficient_minoration;
+    std::optional<std::int64_t> coefficient_minoration;  ///< absent : barème de la génération
     std::int64_t taux_surcote;
     std::int64_t age_surcote_parentale_mois;
     std::int64_t anticipation_surcote_mois;
@@ -77,7 +77,9 @@ Leviers leviers(const ReformeRg& r) {
         r.decalage_duree_effet_a_partir_du.value_or(jour(1800, 1, 1)),
         r.age_annulation_decote ? std::optional<std::int64_t>{r.age_annulation_decote->count()} : std::nullopt,
         r.taux_plein.value_or(Taux{50'000}).value(),
-        r.coefficient_minoration_par_trimestre.value_or(Taux{1'250}).value(),
+        r.coefficient_minoration_par_trimestre
+            ? std::optional<std::int64_t>{r.coefficient_minoration_par_trimestre->value()}
+            : std::nullopt,
         r.taux_surcote_par_trimestre.value_or(Taux{1'250}).value(),
         r.age_ouverture_surcote_parentale.value_or(std::chrono::months{63 * 12}).count(),
         r.anticipation_surcote_parentale.value_or(std::chrono::months{12}).count(),
@@ -139,7 +141,7 @@ constexpr i128 k1e5 = 100'000;
 ///   3. assertion « date d'effet au 1er du mois » (DecoteRg, évalué après la
 ///      proratisation) : AssertionFailed ;
 ///   4. lecture des sorties : Overflow (entiers, centimes), puis NonRepresentable
-///      (taux qui n'est pas un multiple de 1e-5).
+///      (taux hors de 32 bits).
 Issue liquider(const LiquidationRgIn& in, std::size_t i, const BaremesRg& baremes, const Leviers& lv,
                bool avec_sans_majoration, std::vector<std::int64_t>& montants, Ligne& o, LegislationError& erreur) {
     const CarriereRg& c = in.carriere;
@@ -290,7 +292,9 @@ Issue liquider(const LiquidationRgIn& in, std::size_t i, const BaremesRg& bareme
     // taux = taux plein × (1 − coefficient × décote), en 1e-10 ; la minoration d'une liquidation
     // provisoire est limitée (R. 161-19-9).
     i128 taux = lv.taux_plein;
-    if (multiplie(taux, k1e5 - i128{lv.coefficient_minoration} * decote)) {
+    const std::int64_t minoration =
+        lv.coefficient_minoration.value_or(detail::coefficient_minoration_bareme(naissance, effet));
+    if (multiplie(taux, k1e5 - i128{minoration} * decote)) {
         return Issue::ParCatala;
     }
     if (provisoire && !taux_plein_d_office) {
@@ -388,7 +392,9 @@ Issue liquider(const LiquidationRgIn& in, std::size_t i, const BaremesRg& bareme
         erreur = LegislationError::Overflow;
         return Issue::Echec;
     }
-    if (taux % k1e5 != 0 || !tient_dans<std::int32_t>(taux / k1e5)) {
+    // Le taux rendu est arrondi au cent-millième ; la pension vient du taux exact.
+    const i128 taux_rendu = arrondi(taux, k1e5);
+    if (!tient_dans<std::int32_t>(taux_rendu)) {
         erreur = LegislationError::NonRepresentable;
         return Issue::Echec;
     }
@@ -402,7 +408,7 @@ Issue liquider(const LiquidationRgIn& in, std::size_t i, const BaremesRg& bareme
               Cents{static_cast<std::int64_t>(sam)},
               Trimestres{static_cast<std::int32_t>(decote)},
               Trimestres{static_cast<std::int32_t>(surcote)},
-              Taux{static_cast<std::int32_t>(taux / k1e5)},
+              Taux{static_cast<std::int32_t>(taux_rendu)},
               Cents{static_cast<std::int64_t>(pension)},
               Cents{static_cast<std::int64_t>(base)},
               Cents{static_cast<std::int64_t>(montant_surcote)},

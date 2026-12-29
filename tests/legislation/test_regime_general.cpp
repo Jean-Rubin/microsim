@@ -684,6 +684,25 @@ TEMPLATE_TEST_CASE("Régime général historique, cas 1 : années du salaire ann
     CHECK(lot.base == std::vector{Cents{55'208}, Cents{55'417}, Cents{53'125}, Cents{52'917}});
 }
 
+TEMPLATE_TEST_CASE("Régime général historique, cas 2 : une pension avec décote par période",
+                   "[fast][legislation][historique]", CatalaBackend, NativeBackend) {
+    const TestType backend{baremes_fictifs({{1992, Cents{2'197'095}},
+                                            {2000, Cents{2'689'201}},
+                                            {2007, Cents{3'218'400}},
+                                            {2008, Cents{3'327'600}},
+                                            {2013, Cents{3'703'200}}})};
+    LotLiquidation lot;
+    lot.add(date(1930, 3, 15), date(1992, 4, 1), carriere_historique(1957, 1991));
+    lot.add(date(1938, 3, 15), date(2000, 4, 1), carriere_historique(1965, 1999));
+    lot.add(date(1946, 3, 15), date(2007, 4, 1), carriere_historique(1970, 2006));
+    lot.add(date(1944, 3, 15), date(2008, 7, 1), carriere_historique(1972, 2007));
+    lot.add(date(1951, 3, 15), date(2013, 4, 1), carriere_historique(1973, 2012));
+    REQUIRE(lot.run(backend).has_value());
+    CHECK(lot.decote == std::vector{Trimestres{10}, Trimestres{12}, Trimestres{12}, Trimestres{3}, Trimestres{3}});
+    CHECK(lot.taux == std::vector{Taux{37'500}, Taux{35'000}, Taux{37'250}, Taux{46'438}, Taux{47'750}});
+    CHECK(lot.pension == std::vector{Cents{37'771}, Cents{34'572}, Cents{36'812}, Cents{45'826}, Cents{49'605}});
+}
+
 TEMPLATE_TEST_CASE("Régime général : majoration de 10 % et montants pour la réversion (cas 16 et 17)",
                    "[fast][legislation]", CatalaBackend, NativeBackend) {
     // Exemples de la circulaire CNAV n° 2022-26, § 3.2 et 3.4 ; calculs dans

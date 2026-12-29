@@ -116,6 +116,7 @@ déclaration champ d'application LiquidationRg:
   interne decote contenu DecoteRg
   interne calcul_sam contenu SamRg
   interne sam_exact contenu décimal
+  interne taux_exact contenu décimal
   interne coefficient_proratisation contenu décimal
   # Âge légal, sans carrière longue.
   interne age_ouverture_droits contenu durée
@@ -593,6 +594,15 @@ l'écart de cinq ans entre 62 et 67 ans. Pour un âge d'ouverture de 62 ans et
 9 mois, ce maximum est de 17 trimestres, soit 39,375 % (circulaire CNAV
 n° 2026-07, annexe 3).
 
+**Coefficient de minoration depuis 1983.** Il est de **2,5 %** du taux plein par trimestre pour
+les pensions prenant effet avant le 1er janvier 2004 (R. 351-27, LEGIARTI000006749434 et
+LEGIARTI000006749435). Pour les pensions prenant effet depuis (LEGIARTI000006749436, puis
+LEGIARTI000020082993 et suivantes), il baisse avec la génération : « 2,5 % pour l'assuré né
+avant le 1er janvier 1944 ; 2,375 % pour l'assuré né en 1944 ; […] 1,375 % pour l'assuré né en
+1952 ; 1,25 % pour l'assuré né après 1952 », soit 0,125 % de moins par génération. À vingt
+trimestres manquants, le taux est de 25 % avec la règle de 1983, et de 37,5 % avec celle
+d'aujourd'hui.
+
 **Limite d'une liquidation provisoire.** Article R. 161-19-9 CSS (LEGIARTI000053335391) :
 « Lorsqu'un régime prévoit l'application d'un coefficient de minoration […], ce coefficient ne
 peut excéder 25 % du taux plein. » À 60 ans, l'âge d'annulation est à sept ans, et la durée
@@ -600,13 +610,23 @@ peut manquer de plus de vingt trimestres : sans cette limite, le taux descendrai
 avec 22 trimestres manquants, au lieu de 37,5 %. Elle vaut pour la seule retraite progressive.
 `trimestres_decote` reste le nombre de trimestres manquants, sans limite.
 
+Le résultat `taux` est arrondi au cent-millième, pour information seulement (2,375 % de 50 %
+en demandent un de plus) ; la pension se calcule sur le taux exact.
+
 **Arrondis** : mois entamés comptés entiers, puis trimestres arrondis à
 l'entier supérieur (R. 351-27). Le taux reste un décimal exact.
 
 ```catala
 champ d'application LiquidationRg:
   définition taux_plein égal à 50 %
-  définition coefficient_minoration_par_trimestre égal à 1,25 %
+  # 2,5 % jusqu'à la génération 1943, puis 0,125 point de moins par génération, jusqu'à 1,25 %.
+  définition coefficient_minoration_par_trimestre égal à
+    si date_effet < |2004-01-01| alors 2,5 %
+    sinon
+      2,5 %
+        - 0,125 % * (décimal de
+            (Entier.min de 10,
+               (Entier.positif de ((Date.accès_année de date_naissance) - 1943))))
 
   définition decote égal à résultat de DecoteRg avec {
     -- date_effet: date_effet
@@ -618,7 +638,8 @@ champ d'application LiquidationRg:
   }
   définition trimestres_decote égal à
     si taux_plein_d_office alors 0 sinon decote.trimestres_decote
-  définition taux égal à
+  définition taux égal à Décimal.arrondi_à_la_décimale de taux_exact, 5
+  définition taux_exact égal à
     si taux_plein_d_office alors taux_plein
     sinon
       (selon liquidation_provisoire sous forme
@@ -970,7 +991,7 @@ plancher de la retraite progressive part de ce plancher, déjà arrondi au centi
 ```catala
 champ d'application LiquidationRg:
   définition pension_base_annuelle égal à
-    sam_exact * taux * coefficient_proratisation
+    sam_exact * taux_exact * coefficient_proratisation
 
   définition pension_plafonnee_annuelle égal à
     Décimal.min de pension_base_annuelle, maximum_annuel

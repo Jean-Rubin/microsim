@@ -99,4 +99,10 @@ inline constexpr std::int64_t k62Ans = 62 * 12;
     return effet < jour(1994, 1, 1) ? 10 : 10 + std::clamp<std::int64_t>(annee_de(naissance) - 1933, 0, 15);
 }
 
+/// Coefficient de minoration par trimestre manquant (R. 351-27 CSS), en 1e-5 : 2,5 % pour un effet
+/// antérieur à 2004 ou un assuré né avant 1944, puis 0,125 point de moins par génération.
+[[nodiscard]] inline std::int64_t coefficient_minoration_bareme(Date naissance, Date effet) {
+    return effet < jour(2004, 1, 1) ? 2'500 : 2'500 - 125 * std::clamp<std::int64_t>(annee_de(naissance) - 1943, 0, 10);
+}
+
 }  // namespace microsim::legislation::detail
