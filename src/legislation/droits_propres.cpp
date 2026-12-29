@@ -275,7 +275,7 @@ ResultatLiquidations liquider_droits_propres(const ContexteRg& ctx, const FaitsD
                                        .decote = liq.trimestres_decote(k),
                                        .duree_assurance = liq.duree_assurance(k),
                                        .duree_tous_regimes = liq.duree_tous_regimes(k),
-                                       .duree_requise = liq.duree_requise(k),
+                                       .duree_proratisation = liq.duree_proratisation(k),
                                        .cotises = carrieres.cotises_rg(carriere[k]),
                                        .cotises_tous_regimes = liq.trimestres_cotises_tous_regimes(k),
                                        .enfants_eus = carrieres.enfants(carriere[k]).eus});

@@ -109,16 +109,15 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Tests** : `test_rg_liquidation.catala_fr` (TestSurcote, TestSurcoteParentale) ; `tests/legislation/test_regime_general.cpp` (cas types 4 et 15) ; `test_fp_liquidation.catala_fr` (cas 4 et 5) et `tests/legislation/test_liquidation_fp.cpp`.
 - **Depuis** : J1, tâche 8.
 
-### EAD-011 — Générations nées avant 1958, actifs nés avant 1961
+### EAD-011 — Fonction publique : sédentaires nés avant 1958, actifs nés avant 1961
 
-- **Référence** : CSS, art. L. 161-17-2 et L. 161-17-3.
+- **Référence** : CPCMR, art. L. 13, L. 14 et L. 24 ; CSS, art. L. 161-17-2 et L. 161-17-3.
 - **Traitement** : simplification documentée (complète EAD-001).
-- **Description** : les assurés nés avant le 1er janvier 1958 reçoivent le barème de la génération 1958 (âge d'ouverture 62 ans, 167 trimestres). Le droit prévoit pour eux des durées requises plus courtes et, pour les plus anciennes générations, un âge d'ouverture plus bas ; ces barèmes n'ont pas été relus pendant la tâche 8.
-  Dans la fonction publique (J4, tâche 6), les sédentaires nés avant 1958 reçoivent de même la ligne de 1958, et les actifs nés avant 1961 celle de 1961 (57 ans, 167 trimestres, annulation de la décote à 61 ans et demi). La durée de la génération 1960, 166 trimestres selon la règle de renvoi, est dans un décret non lu.
-- **Justification** : ces générations sont parties en retraite avant 2020, début de la simulation ; leurs droits ne servent qu'au rejeu (EAD-001).
-- **Biais attendu** : sans effet sur les liquidations simulées ; pensions rejouées de ces générations légèrement sous-estimées.
-- **Tests** : `test_rg_parametres.catala_fr` (TestBornesGenerations2023) ; `tests/legislation/test_baremes_fp.cpp`, `test_regime_general.cpp` (« les sédentaires ont le barème du régime général ») et `test_liquidation_fp.cpp`.
-- **Depuis** : J1, tâche 8.
+- **Description** : dans la fonction publique (J4, tâche 6), les sédentaires nés avant 1958 reçoivent la ligne de 1958 (62 ans, 167 trimestres), et les actifs nés avant 1961 celle de 1961 (57 ans, 167 trimestres, annulation de la décote à 61 ans et demi). Le droit prévoit des durées et des âges plus bas. **Levé pour le régime général** à la tâche 3 de J5 : `Rg_parametres` porte toutes les générations et toutes les dates d'effet depuis 1983. La RAFP, ouverte à l'âge légal de L. 161-17-2, suit ce barème.
+- **Justification** : règles de la fonction publique avant 2020, tâche 4 de J5.
+- **Biais attendu** : pensions publiques rejouées de ces générations sous-estimées.
+- **Tests** : `tests/legislation/test_baremes_fp.cpp`, `test_liquidation_fp.cpp` et `test_regime_general.cpp` (« les sédentaires ont le barème du régime général », à partir d'avril 1958).
+- **Depuis** : J1, tâche 8 ; réduit à la fonction publique à la tâche 3 de J5.
 
 ### EAD-013 — Arrondis non fixés par les textes consultés
 
@@ -888,3 +887,23 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Biais attendu** : départs trop tardifs. À l'État, 1 694, 1 822, 2 003 et 1 275 départs pour motif familial de 2021 à 2024, soit 3 à 4 % des liquidations civiles, presque tous de femmes (DREES, EACR 2024). Part plus élevée avant 2012, non chiffrée ; effectifs de la CNRACL non publiés.
 - **Tests** : aucun ; la part manquante est à lire à côté des moments de la fonction publique ([sources-J5.md](sources-J5.md), § 7).
 - **Depuis** : J5, tâche 1.
+
+### EAD-067 — Pensions du régime général antérieures au 1er avril 1983
+
+- **Référence** : ordonnance n° 82-270 du 26 mars 1982 ; décret n° 82-628 ; CSS, art. L. 351-1 (dernier alinéa des rédactions de 1985 à 2010).
+- **Traitement** : simplification documentée.
+- **Description** : une pension prenant effet avant le 1er avril 1983 est calculée avec les règles de cette date : taux plein de 50 % à 150 trimestres ou 65 ans, minoration de 2,5 % par trimestre, dix meilleures années. Les règles antérieures ne sont pas reprises. La garantie de 1983 non plus : une pension prise ensuite ne peut être inférieure à celle qui aurait été liquidée avant le 1er avril 1983, « compte tenu de l'âge atteint à cette date ».
+- **Justification** : dans les deux cas, l'assuré avait déjà 60 ans au 1er avril 1983 : il en a au moins 96 en 2020.
+- **Biais attendu** : négligeable, sens non mesuré. Seules des pensions de personnes de plus de 96 ans, et les réversions qui en viennent, sont concernées.
+- **Tests** : `test_rg_parametres.catala_fr` (TestDureesAvant2009).
+- **Depuis** : J5, tâche 3.
+
+### EAD-068 — Taux plein à 65 ans des parents de trois enfants
+
+- **Référence** : loi n° 2010-1330 du 9 novembre 2010, art. 20, IV.
+- **Traitement** : simplification documentée.
+- **Description** : les assurés nés entre le 1er juillet 1951 et le 31 décembre 1955 qui ont eu ou élevé au moins trois enfants, interrompu ou réduit leur activité pour l'un d'eux, et validé une durée minimale avant cette interruption, gardent le taux plein à 65 ans. Le modèle leur applique l'âge de leur génération, de 65 ans et 4 mois à 67 ans.
+- **Justification** : la population ne connaît pas l'interruption d'activité liée à un enfant.
+- **Biais attendu** : décote de un à huit trimestres au plus pour des mères de trois enfants parties entre 65 et 67 ans, de 2016 à 2022, sans la durée requise.
+- **Tests** : aucun.
+- **Depuis** : J5, tâche 3.

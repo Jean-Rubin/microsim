@@ -186,7 +186,7 @@ std::string compare(const Lot& lot, const Sorties& c, const Sorties& n) {
     return os.str();
 }
 
-/// Tables de coefficients pour les dates d'effet de 1990 à 2099, années 1930 à
+/// Tables de coefficients pour les dates d'effet de 1983 à 2099, années 1930 à
 /// (effet − 1) ; une table sur sept tronquée de 20 ans (MissingBareme).
 /// Coefficients déterministes de 0,500 à 20,499. Plafonds annuels de 5 000 € à
 /// 995 000 €, sauf pour 1991 (MissingBareme) : le maximum de la pension joue
@@ -194,7 +194,7 @@ std::string compare(const Lot& lot, const Sorties& c, const Sorties& n) {
 const BaremesRg& baremes_varies() {
     static const BaremesRg b = [] {
         BaremesRg r;
-        for (int y = 1990; y <= 2099; ++y) {
+        for (int y = 1983; y <= 2099; ++y) {
             const int couvertes = y - 1930 - (y % 7 == 0 ? 20 : 0);
             std::vector<Coefficient> coef;
             for (int k = 0; k < couvertes; ++k) {
@@ -238,9 +238,9 @@ ReformeRg leviers_quelconques() {
         r.decalage_aod_effet_a_partir_du = date_quelconque(2000, 2060);
     }
     // Durée requise : décalages modérés, et parfois −172 (durée nulle pour les
-    // générations à 172 trimestres : DivisionByZero).
+    // générations à 172 trimestres) ou −150 (proratisation d'avant 2004) : DivisionByZero.
     r.decalage_duree_requise = parfois<Trimestres>(rc::gen::weightedOneOf<std::int32_t>(
-        {{9, rc::gen::inRange<std::int32_t>(-10, 11)}, {1, rc::gen::just(std::int32_t{-172})}}));
+        {{9, rc::gen::inRange<std::int32_t>(-10, 11)}, {1, rc::gen::element(std::int32_t{-172}, std::int32_t{-150})}}));
     if (*rc::gen::inRange(0, 3) == 0) {
         r.decalage_duree_effet_a_partir_du = date_quelconque(2015, 2045);
     }
@@ -312,10 +312,18 @@ Lot lot_quelconque() {
             }
             continue;
         }
-        const Date naissance = date_quelconque(1925, 2035);
+        // Une fois sur trois, une génération d'avant 1958 et un effet de 1983 à 2024 : règles de
+        // chaque période. Une fois sur quatre alors, l'effet est à l'un des changements de règle.
+        const bool historique = *rc::gen::inRange(0, 3) == 0;
+        const Date naissance = historique ? date_quelconque(1915, 1958) : date_quelconque(1925, 2035);
         const year_month_day yn{naissance};
         // Effet de 55 à 75 ans, au 1er du mois neuf fois sur dix.
-        const Date e0 = sys_days{yn} + days{*rc::gen::inRange(55 * 365, 75 * 365)};
+        Date e0 = sys_days{yn} + days{*rc::gen::inRange(55 * 365, 75 * 365)};
+        if (historique && *rc::gen::inRange(0, 4) == 0) {
+            e0 = *rc::gen::element(date(1993, 12, 1), date(1994, 1, 1), date(2002, 12, 1), date(2003, 1, 1),
+                                   date(2003, 12, 1), date(2004, 1, 1), date(2006, 12, 1), date(2007, 1, 1),
+                                   date(2008, 12, 1), date(2009, 1, 1), date(2009, 4, 1), date(2011, 7, 1));
+        }
         const year_month_day ye{e0};
         const Date effet =
             *rc::gen::inRange(0, 10) == 0 ? e0 : sys_days{ye.year() / ye.month() / day{1}};
@@ -406,44 +414,44 @@ TEST_CASE("backend natif : échecs dans l'ordre de Catala", "[fast][legislation]
 
 TEMPLATE_TEST_CASE("âge d'ouverture abaissé : multiple négatif de 12 mois (dates_calc.c corrigé)",
                    "[fast][legislation]", CatalaBackend, NativeBackend) {
-    // Né le 30 juin 1950, âge de 62 ans, décalage de −29 mois : le runtime C de
-    // Catala calcule 2012-06-30 puis 5 − 29 = −24 mois et, sans le correctif de
-    // cmake/catala_dates_patch.cmake, obtient la date « 2009-13-30 », affichée
-    // 2010-01-30 mais comparée comme antérieure à 2010-01-01 : droit ouvert dès
-    // janvier 2010 et un trimestre de surcote de trop pour 1986. L'interpréteur
-    // Catala et le backend natif donnent l'ouverture au 30 janvier 2010.
+    // Né le 30 juin 1950, âge de 60 ans, décalage de −29 mois : le runtime C de
+    // Catala calcule 2010-06-30 puis 5 − 29 = −24 mois et, sans le correctif de
+    // cmake/catala_dates_patch.cmake, obtient la date « 2007-13-30 », affichée
+    // 2008-01-30 mais comparée comme antérieure à 2008-01-01 : droit ouvert dès
+    // janvier 2008 et un trimestre de surcote de trop pour 2004. L'interpréteur
+    // Catala et le backend natif donnent l'ouverture au 30 janvier 2008.
     ReformeRg r;
     r.decalage_age_ouverture_droits = months{-29};
     Lot lot;
-    lot.personne(date(1950, 6, 30), date(2010, 1, 1));  // la veille de l'âge : droit non ouvert
-    lot.ligne(2009, 3'000'000, 4, 0);
-    lot.personne(date(1950, 6, 30), date(2010, 2, 1));  // âge atteint
-    lot.ligne(2009, 3'000'000, 4, 0);
-    // Surcote : ouverture le 12 janvier 1986 (né le 12 juin 1926), effet en 1990.
-    // Le premier trimestre de 1986 commence avant l'ouverture : 3 trimestres en
-    // 1986, pas 4.
-    lot.personne(date(1926, 6, 12), date(1990, 1, 1));
-    lot.ligne(1986, 3'000'000, 4, 0);
-    for (int a = 1950; a < 1986; ++a) {
+    lot.personne(date(1950, 6, 30), date(2008, 1, 1));  // la veille de l'âge : droit non ouvert
+    lot.ligne(2007, 3'000'000, 4, 0);
+    lot.personne(date(1950, 6, 30), date(2008, 2, 1));  // âge atteint
+    lot.ligne(2007, 3'000'000, 4, 0);
+    // Surcote : ouverture le 12 janvier 2004 (né le 12 juin 1946), effet en 2010.
+    // Le premier trimestre de 2004 commence avant l'ouverture : 3 trimestres en
+    // 2004, pas 4.
+    lot.personne(date(1946, 6, 12), date(2010, 1, 1));
+    lot.ligne(2004, 3'000'000, 4, 0);
+    for (int a = 1968; a < 2004; ++a) {
         lot.ligne(a, 3'000'000, 4, 0);
     }
     const Sorties s = liquide(TestType{baremes_varies(), r}, lot);
     REQUIRE(s.status.has_value());
-    CHECK(s.ouverture[0] == date(2010, 1, 30));
+    CHECK(s.ouverture[0] == date(2008, 1, 30));
     CHECK(s.statut[0] == StatutLiquidation::DroitNonOuvert);
     CHECK(s.statut[1] == StatutLiquidation::Liquidee);
-    CHECK(s.ouverture[2] == date(1986, 1, 12));
+    CHECK(s.ouverture[2] == date(2004, 1, 12));
     CHECK(s.statut[2] == StatutLiquidation::Liquidee);
     // Surcote visible si la durée excède largement la durée requise : 37 lignes
-    // × 4 = 148 trimestres, requis 167 (barème de 1958, EAD-011) − 30 = 137,
-    // excédent 11. Surcote potentielle : avril, juillet et octobre 1986 = 3 (les
+    // × 4 = 148 trimestres, requis 160 − 30 = 130,
+    // excédent 18. Surcote potentielle : avril, juillet et octobre 2004 = 3 (les
     // années antérieures précèdent l'ouverture). Sans le correctif : 4.
     ReformeRg r2 = r;
     r2.decalage_duree_requise = Trimestres{-30};
     const Sorties s2 = liquide(TestType{baremes_varies(), r2}, lot);
     REQUIRE(s2.status.has_value());
     CHECK(s2.duree[2] == Trimestres{148});
-    CHECK(s2.requise[2] == Trimestres{137});
+    CHECK(s2.requise[2] == Trimestres{130});
     CHECK(s2.surcote[2] == Trimestres{3});
 }
 

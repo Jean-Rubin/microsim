@@ -107,7 +107,8 @@ champ d'application TestBornesGenerations2026:
 
 Date d'effet 1er juin 2026. Circulaire CNAV n° 2023-19, § 1 et 2 :
 né le 31/12/1965 → 63 ans et 3 mois, 172 ; né le 31/12/1968 → 64 ans, 172 ;
-né le 15/06/1958 → 62 ans, 167 ; né le 15/06/1950 → barème 1958 (EAD-011).
+né le 15/06/1958 → 62 ans, 167 ; né le 15/06/1950 → 60 ans, 162 (loi n° 2003-775, article 5 :
+les lois suivantes n'ont pas changé la durée des générations antérieures à 1958).
 
 ```catala-metadata
 #[test]
@@ -131,5 +132,166 @@ champ d'application TestBornesGenerations2023:
   assertion (a.age_ouverture_droits = 63 an + 3 mois et a.duree_requise = 172)
   assertion (b.age_ouverture_droits = 64 an et b.duree_requise = 172)
   assertion (c.age_ouverture_droits = 62 an et c.duree_requise = 167)
-  assertion (d.age_ouverture_droits = 62 an et d.duree_requise = 167)
+  assertion (d.age_ouverture_droits = 60 an et d.duree_requise = 162)
+```
+
+## Générations nées avant 1958, pensions prenant effet à compter de 2009
+
+Date d'effet 1er janvier 2016. Âge : L. 351-1 et L. 161-17-2 (LEGIARTI000025014605). Annulation de
+la décote : cinq ans de plus (L. 351-8, 1°). Durée : loi n° 2003-775, article 5, et décrets de
+2011, 2012 et 2013. Les mêmes durées valent après le 1er septembre 2023 : né le 31/12/1957, effet
+au 1er janvier 2025, 166 trimestres, et 167 pour le lendemain.
+
+| Naissance | Âge | Annulation | Durée |
+| :- | :- | :- | -: |
+| 31/12/1948 | 60 ans | 65 ans | 160 |
+| 01/01/1949 | 60 ans | 65 ans | 161 |
+| 31/12/1950 | 60 ans | 65 ans | 162 |
+| 30/06/1951 | 60 ans | 65 ans | 163 |
+| 01/07/1951 | 60 ans et 4 mois | 65 ans et 4 mois | 163 |
+| 01/01/1952 | 60 ans et 9 mois | 65 ans et 9 mois | 164 |
+| 01/01/1953 | 61 ans et 2 mois | 66 ans et 2 mois | 165 |
+| 31/12/1954 | 61 ans et 7 mois | 66 ans et 7 mois | 165 |
+| 01/01/1955 | 62 ans | 67 ans | 166 |
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestGenerationsAvant1958:
+  résultat r1 contenu Rg_parametres.ParametresGeneration
+  résultat r2 contenu Rg_parametres.ParametresGeneration
+  résultat r3 contenu Rg_parametres.ParametresGeneration
+  résultat r4 contenu Rg_parametres.ParametresGeneration
+  résultat r5 contenu Rg_parametres.ParametresGeneration
+  résultat r6 contenu Rg_parametres.ParametresGeneration
+  résultat r7 contenu Rg_parametres.ParametresGeneration
+  résultat r8 contenu Rg_parametres.ParametresGeneration
+  résultat r9 contenu Rg_parametres.ParametresGeneration
+  résultat r10 contenu Rg_parametres.ParametresGeneration
+  résultat r11 contenu Rg_parametres.ParametresGeneration
+```
+
+```catala
+champ d'application TestGenerationsAvant1958:
+  définition r1 égal à résultat de Rg_parametres.ParametresGeneration avec {
+    -- date_naissance: |1948-12-31| -- date_effet: |2016-01-01| }
+  définition r2 égal à résultat de Rg_parametres.ParametresGeneration avec {
+    -- date_naissance: |1949-01-01| -- date_effet: |2016-01-01| }
+  définition r3 égal à résultat de Rg_parametres.ParametresGeneration avec {
+    -- date_naissance: |1950-12-31| -- date_effet: |2016-01-01| }
+  définition r4 égal à résultat de Rg_parametres.ParametresGeneration avec {
+    -- date_naissance: |1951-06-30| -- date_effet: |2016-01-01| }
+  définition r5 égal à résultat de Rg_parametres.ParametresGeneration avec {
+    -- date_naissance: |1951-07-01| -- date_effet: |2016-01-01| }
+  définition r6 égal à résultat de Rg_parametres.ParametresGeneration avec {
+    -- date_naissance: |1952-01-01| -- date_effet: |2016-01-01| }
+  définition r7 égal à résultat de Rg_parametres.ParametresGeneration avec {
+    -- date_naissance: |1953-01-01| -- date_effet: |2016-01-01| }
+  définition r8 égal à résultat de Rg_parametres.ParametresGeneration avec {
+    -- date_naissance: |1954-12-31| -- date_effet: |2016-01-01| }
+  définition r9 égal à résultat de Rg_parametres.ParametresGeneration avec {
+    -- date_naissance: |1955-01-01| -- date_effet: |2016-01-01| }
+  définition r10 égal à résultat de Rg_parametres.ParametresGeneration avec {
+    -- date_naissance: |1957-12-31| -- date_effet: |2025-01-01| }
+  définition r11 égal à résultat de Rg_parametres.ParametresGeneration avec {
+    -- date_naissance: |1958-01-01| -- date_effet: |2025-01-01| }
+  assertion (r1.age_ouverture_droits = 60 an et r1.age_annulation_decote = 65 an et r1.duree_requise = 160)
+  assertion (r2.age_ouverture_droits = 60 an et r2.age_annulation_decote = 65 an et r2.duree_requise = 161)
+  assertion (r3.age_ouverture_droits = 60 an et r3.age_annulation_decote = 65 an et r3.duree_requise = 162)
+  assertion (r4.age_ouverture_droits = 60 an et r4.age_annulation_decote = 65 an et r4.duree_requise = 163)
+  assertion (r5.age_ouverture_droits = 60 an + 4 mois et r5.age_annulation_decote = 65 an + 4 mois et r5.duree_requise = 163)
+  assertion (r6.age_ouverture_droits = 60 an + 9 mois et r6.age_annulation_decote = 65 an + 9 mois et r6.duree_requise = 164)
+  assertion (r7.age_ouverture_droits = 61 an + 2 mois et r7.age_annulation_decote = 66 an + 2 mois et r7.duree_requise = 165)
+  assertion (r8.age_ouverture_droits = 61 an + 7 mois et r8.age_annulation_decote = 66 an + 7 mois et r8.duree_requise = 165)
+  assertion (r9.age_ouverture_droits = 62 an et r9.age_annulation_decote = 67 an et r9.duree_requise = 166)
+  assertion (r10.duree_requise = 166 et r10.duree_proratisation = 166)
+  assertion (r11.duree_requise = 167 et r11.duree_proratisation = 167)
+```
+
+## Pensions prenant effet avant 2009 : durée du taux plein et durée de proratisation
+
+R. 351-27, R. 351-45 et R. 351-6 CSS :
+
+| Naissance | Effet | Taux plein | Proratisation |
+| :- | :- | -: | -: |
+| 15/06/1934 | 01/12/1993 | 150 | 150 |
+| 31/12/1933 | 01/01/1994 | 150 | 150 |
+| 01/01/1934 | 01/01/1994 | 151 | 150 |
+| 31/12/1942 | 01/12/2002 | 159 | 150 |
+| 01/12/1942 | 01/01/2003 | 159 | 150 |
+| 30/11/1942 | 01/01/2003 | 160 | 150 |
+| 01/12/1942 | 01/02/2003 | 160 | 150 |
+| 01/01/1944 | 01/12/2003 | 160 | 150 |
+| 31/12/1943 | 01/01/2004 | 160 | 150 |
+| 01/01/1944 | 01/01/2004 | 160 | 152 |
+| 31/12/1947 | 01/01/2008 | 160 | 158 |
+| 01/01/1948 | 01/02/2008 | 160 | 160 |
+| 15/06/1947 | 01/07/2012 | 160 | 158 |
+| 15/06/1950 | 01/12/2008 | 160 | 160 |
+
+La dernière ligne est celle d'un assuré mort jeune : la durée de sa génération, 162 trimestres,
+ne vaut que pour les pensions prenant effet à compter de 2009.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestDureesAvant2009:
+  résultat r1 contenu Rg_parametres.ParametresGeneration
+  résultat r2 contenu Rg_parametres.ParametresGeneration
+  résultat r3 contenu Rg_parametres.ParametresGeneration
+  résultat r4 contenu Rg_parametres.ParametresGeneration
+  résultat r5 contenu Rg_parametres.ParametresGeneration
+  résultat r6 contenu Rg_parametres.ParametresGeneration
+  résultat r7 contenu Rg_parametres.ParametresGeneration
+  résultat r8 contenu Rg_parametres.ParametresGeneration
+  résultat r9 contenu Rg_parametres.ParametresGeneration
+  résultat r10 contenu Rg_parametres.ParametresGeneration
+  résultat r11 contenu Rg_parametres.ParametresGeneration
+  résultat r12 contenu Rg_parametres.ParametresGeneration
+  résultat r13 contenu Rg_parametres.ParametresGeneration
+  résultat r14 contenu Rg_parametres.ParametresGeneration
+```
+
+```catala
+champ d'application TestDureesAvant2009:
+  définition r1 égal à résultat de Rg_parametres.ParametresGeneration avec {
+    -- date_naissance: |1934-06-15| -- date_effet: |1993-12-01| }
+  définition r2 égal à résultat de Rg_parametres.ParametresGeneration avec {
+    -- date_naissance: |1933-12-31| -- date_effet: |1994-01-01| }
+  définition r3 égal à résultat de Rg_parametres.ParametresGeneration avec {
+    -- date_naissance: |1934-01-01| -- date_effet: |1994-01-01| }
+  définition r4 égal à résultat de Rg_parametres.ParametresGeneration avec {
+    -- date_naissance: |1942-12-31| -- date_effet: |2002-12-01| }
+  définition r5 égal à résultat de Rg_parametres.ParametresGeneration avec {
+    -- date_naissance: |1942-12-01| -- date_effet: |2003-01-01| }
+  définition r6 égal à résultat de Rg_parametres.ParametresGeneration avec {
+    -- date_naissance: |1942-11-30| -- date_effet: |2003-01-01| }
+  définition r7 égal à résultat de Rg_parametres.ParametresGeneration avec {
+    -- date_naissance: |1942-12-01| -- date_effet: |2003-02-01| }
+  définition r8 égal à résultat de Rg_parametres.ParametresGeneration avec {
+    -- date_naissance: |1944-01-01| -- date_effet: |2003-12-01| }
+  définition r9 égal à résultat de Rg_parametres.ParametresGeneration avec {
+    -- date_naissance: |1943-12-31| -- date_effet: |2004-01-01| }
+  définition r10 égal à résultat de Rg_parametres.ParametresGeneration avec {
+    -- date_naissance: |1944-01-01| -- date_effet: |2004-01-01| }
+  définition r11 égal à résultat de Rg_parametres.ParametresGeneration avec {
+    -- date_naissance: |1947-12-31| -- date_effet: |2008-01-01| }
+  définition r12 égal à résultat de Rg_parametres.ParametresGeneration avec {
+    -- date_naissance: |1948-01-01| -- date_effet: |2008-02-01| }
+  définition r13 égal à résultat de Rg_parametres.ParametresGeneration avec {
+    -- date_naissance: |1947-06-15| -- date_effet: |2012-07-01| }
+  définition r14 égal à résultat de Rg_parametres.ParametresGeneration avec {
+    -- date_naissance: |1950-06-15| -- date_effet: |2008-12-01| }
+  assertion (r1.duree_requise = 150 et r1.duree_proratisation = 150)
+  assertion (r2.duree_requise = 150 et r2.duree_proratisation = 150)
+  assertion (r3.duree_requise = 151 et r3.duree_proratisation = 150)
+  assertion (r4.duree_requise = 159 et r4.duree_proratisation = 150)
+  assertion (r5.duree_requise = 159 et r5.duree_proratisation = 150)
+  assertion (r6.duree_requise = 160 et r6.duree_proratisation = 150)
+  assertion (r7.duree_requise = 160 et r7.duree_proratisation = 150)
+  assertion (r8.duree_requise = 160 et r8.duree_proratisation = 150)
+  assertion (r9.duree_requise = 160 et r9.duree_proratisation = 150)
+  assertion (r10.duree_requise = 160 et r10.duree_proratisation = 152)
+  assertion (r11.duree_requise = 160 et r11.duree_proratisation = 158)
+  assertion (r12.duree_requise = 160 et r12.duree_proratisation = 160)
+  assertion (r13.duree_requise = 160 et r13.duree_proratisation = 158)
+  assertion (r14.duree_requise = 160 et r14.duree_proratisation = 160)
 ```

@@ -83,7 +83,8 @@ template <class T>
            out.trimestres_decote.size() == n &&
            out.trimestres_surcote.size() == n && out.taux.size() == n && out.pension_mensuelle.size() == n &&
            out.pension_base.size() == n && out.montant_surcote.size() == n && out.pension_base_taux_plein.size() == n &&
-           facultative(in.provisoire, n) && facultative(in.plancher, n) && facultative(out.pension_sans_majoration, n);
+           facultative(in.provisoire, n) && facultative(in.plancher, n) && facultative(out.pension_sans_majoration, n) &&
+           facultative(out.duree_proratisation, n);
 }
 
 [[nodiscard]] inline bool liquidation_fp_valide(const LiquidationFpIn& in, const LiquidationFpOut& out) {

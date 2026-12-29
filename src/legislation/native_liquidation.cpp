@@ -34,33 +34,15 @@
 namespace microsim::legislation {
 namespace {
 
+using detail::age_annulation_mois;
 using detail::age_ouverture_mois;
 using detail::ajoute_mois;
 using detail::arrondi;
 using detail::i128;
 using detail::jour;
-using detail::kAgeAnnulationMois;
 using detail::tient_dans;
 using std::chrono::day;
 using std::chrono::year_month_day;
-
-// --- Rg_parametres : barèmes de la génération -------------------------------------
-
-/// Durée d'assurance requise (L. 161-17-3 CSS) : rédaction LFRSS 2023, et
-/// exceptions LFSS 2026 (effet à compter du 1er septembre 2026). EAD-011.
-std::int64_t duree_requise_bareme(Date naissance, Date effet) {
-    if (effet >= jour(2026, 9, 1)) {
-        if (naissance >= jour(1963, 1, 1) && naissance < jour(1965, 4, 1)) return 170;
-        if (naissance >= jour(1965, 4, 1) && naissance < jour(1966, 1, 1)) return 171;
-        if (naissance >= jour(1966, 1, 1)) return 172;
-    }
-    if (naissance < jour(1961, 1, 1)) return 167;
-    if (naissance < jour(1961, 9, 1)) return 168;
-    if (naissance < jour(1963, 1, 1)) return 169;
-    if (naissance < jour(1964, 1, 1)) return 170;
-    if (naissance < jour(1965, 1, 1)) return 171;
-    return 172;
-}
 
 // --- Leviers (variables `contexte` de LiquidationRg) ----------------------------------
 
@@ -70,7 +52,7 @@ struct Leviers {
     Date decalage_aod_effet_a_partir_du;
     std::int64_t decalage_duree_requise;
     Date decalage_duree_effet_a_partir_du;
-    std::int64_t age_annulation_mois;
+    std::optional<std::int64_t> age_annulation;  ///< en mois ; absent : barème de la génération
     std::int64_t taux_plein;  ///< en 1e-5
     std::int64_t coefficient_minoration;
     std::int64_t taux_surcote;
@@ -93,7 +75,7 @@ Leviers leviers(const ReformeRg& r) {
         r.decalage_aod_effet_a_partir_du.value_or(jour(1800, 1, 1)),
         r.decalage_duree_requise.value_or(Trimestres{0}).value(),
         r.decalage_duree_effet_a_partir_du.value_or(jour(1800, 1, 1)),
-        r.age_annulation_decote ? r.age_annulation_decote->count() : kAgeAnnulationMois,
+        r.age_annulation_decote ? std::optional<std::int64_t>{r.age_annulation_decote->count()} : std::nullopt,
         r.taux_plein.value_or(Taux{50'000}).value(),
         r.coefficient_minoration_par_trimestre.value_or(Taux{1'250}).value(),
         r.taux_surcote_par_trimestre.value_or(Taux{1'250}).value(),
@@ -133,6 +115,7 @@ struct Ligne {
     StatutLiquidation statut;
     Date ouverture;
     Trimestres duree_requise;
+    Trimestres duree_proratisation;
     Trimestres duree_assurance;
     Trimestres duree_tous_regimes;
     Trimestres cotises_tous_regimes;
@@ -151,7 +134,7 @@ constexpr i128 k1e5 = 100'000;
 
 /// LiquidationRg sur la ligne i. Ordre des échecs, celui du backend Catala :
 ///   1. barèmes (adaptateur, avant tout calcul) : MissingBareme ;
-///   2. durée requise nulle (dénominateur de la proratisation) : DivisionByZero ;
+///   2. durée de proratisation nulle (dénominateur) : DivisionByZero ;
 ///   3. assertion « date d'effet au 1er du mois » (DecoteRg, évalué après la
 ///      proratisation) : AssertionFailed ;
 ///   4. lecture des sorties : Overflow (entiers, centimes), puis NonRepresentable
@@ -191,13 +174,15 @@ Issue liquider(const LiquidationRgIn& in, std::size_t i, const BaremesRg& bareme
     if (provisoire && (plancher || in.date_deces[i])) {
         return Issue::ParCatala;
     }
-    // 2. Durée requise (L. 161-17-3), dénominateur de la proratisation ; rédaction de 2014 pour
-    //    un effet antérieur au 1er septembre 2023.
-    const std::optional<Trimestres> duree_2014 = detail::duree_requise_de_2014(baremes, naissance, effet);
+    // 2. Durée requise (L. 161-17-3), dans sa rédaction de 2014 pour un effet antérieur au
+    //    1er septembre 2023, et durée de proratisation (R. 351-6), qui est un dénominateur.
+    const std::optional<Trimestres> duree_2014 =
+        effet >= jour(2009, 1, 1) ? detail::duree_requise_de_2014(baremes, naissance, effet) : std::nullopt;
+    const std::int64_t decalage = effet >= lv.decalage_duree_effet_a_partir_du ? lv.decalage_duree_requise : 0;
     const std::int64_t duree_requise =
-        (duree_2014 ? duree_2014->value() : duree_requise_bareme(naissance, effet)) +
-        (effet >= lv.decalage_duree_effet_a_partir_du ? lv.decalage_duree_requise : 0);
-    if (duree_requise == 0) {
+        (duree_2014 ? duree_2014->value() : detail::duree_requise_bareme(naissance, effet)) + decalage;
+    const std::int64_t duree_prorata = detail::duree_proratisation(naissance, effet, duree_requise, decalage);
+    if (duree_prorata == 0) {
         erreur = LegislationError::DivisionByZero;
         return Issue::Echec;
     }
@@ -228,7 +213,7 @@ Issue liquider(const LiquidationRgIn& in, std::size_t i, const BaremesRg& bareme
          in.majorations_enfants_autres_regimes[i] >= Trimestres{1});
     const Date debut_surcote =
         surcote_parentale ? ajoute_mois(naissance, age_ouverture - lv.anticipation_surcote_mois) : date_age_legal;
-    const Date annulation = ajoute_mois(naissance, lv.age_annulation_mois);
+    const Date annulation = ajoute_mois(naissance, lv.age_annulation.value_or(age_annulation_mois(naissance, effet)));
     // Taux plein d'office : carrière longue (L. 351-8, 4° ter), ou assuré mort sans pension
     // (R. 353-6), dont le droit est ouvert et la surcote arrêtée au décès.
     const std::optional<Date>& deces = in.date_deces[i];
@@ -315,8 +300,8 @@ Issue liquider(const LiquidationRgIn& in, std::size_t i, const BaremesRg& bareme
     const std::int64_t surcote =
         droit_ouvert ? std::min(surcote_potentielle, std::max<std::int64_t>(0, duree_tous_regimes - duree_requise)) : 0;
 
-    // Montant (L. 351-1, L. 351-12, EAD-013) : min(sam × taux × min(durée, requise) /
-    // requise, maximum) × (1 + taux de surcote × surcote) × (1 + majoration pour
+    // Montant (L. 351-1, L. 351-12, EAD-013) : min(sam × taux × min(durée, d) / d,
+    // maximum), d étant la durée de proratisation, × (1 + taux de surcote × surcote) × (1 + majoration pour
     // enfants) / 12, un seul arrondi au centime. Les montants pour la réversion en
     // sont des parties, arrondies chacune une fois. Montants annuels en centimes,
     // sous forme de fractions.
@@ -333,8 +318,8 @@ Issue liquider(const LiquidationRgIn& in, std::size_t i, const BaremesRg& bareme
             // somme en 1e-5 € = 1e-3 centime ; taux en 1e-10.
             i128 prorata = somme;
             den = i128{retenues} * 1000;
-            if (multiplie(prorata, std::min(duree_assurance, duree_requise)) || multiplie(den, k1e5 * k1e5) ||
-                multiplie(den, duree_requise)) {
+            if (multiplie(prorata, std::min(duree_assurance, duree_prorata)) || multiplie(den, k1e5 * k1e5) ||
+                multiplie(den, duree_prorata)) {
                 return Issue::ParCatala;
             }
             if (den < 0) {
@@ -392,7 +377,7 @@ Issue liquider(const LiquidationRgIn& in, std::size_t i, const BaremesRg& bareme
     }
 
     // 4. Lecture des sorties, comme l'adaptateur Catala.
-    if (!tient_dans<std::int32_t>(duree_requise) || !tient_dans<std::int32_t>(duree_assurance) ||
+    if (!tient_dans<std::int32_t>(duree_requise) || !tient_dans<std::int32_t>(duree_prorata) || !tient_dans<std::int32_t>(duree_assurance) ||
         !tient_dans<std::int32_t>(duree_tous_regimes) || !tient_dans<std::int32_t>(cotises_tous_regimes) ||
         !tient_dans<std::int64_t>(sam) ||
         !tient_dans<std::int32_t>(decote) || !tient_dans<std::int32_t>(surcote) ||
@@ -409,6 +394,7 @@ Issue liquider(const LiquidationRgIn& in, std::size_t i, const BaremesRg& bareme
     o = Ligne{droit_ouvert ? StatutLiquidation::Liquidee : StatutLiquidation::DroitNonOuvert,
               ouverture,
               Trimestres{static_cast<std::int32_t>(duree_requise)},
+              Trimestres{static_cast<std::int32_t>(duree_prorata)},
               Trimestres{static_cast<std::int32_t>(duree_assurance)},
               Trimestres{static_cast<std::int32_t>(duree_tous_regimes)},
               Trimestres{static_cast<std::int32_t>(cotises_tous_regimes)},
@@ -442,6 +428,9 @@ BatchResult NativeBackend::liquidation_rg(const LiquidationRgIn& in, const Liqui
                 out.statut[i] = l.statut;
                 out.date_ouverture_droits[i] = l.ouverture;
                 out.duree_requise[i] = l.duree_requise;
+                if (!out.duree_proratisation.empty()) {
+                    out.duree_proratisation[i] = l.duree_proratisation;
+                }
                 out.duree_assurance[i] = l.duree_assurance;
                 out.duree_tous_regimes[i] = l.duree_tous_regimes;
                 out.trimestres_cotises_tous_regimes[i] = l.cotises_tous_regimes;
@@ -490,7 +479,8 @@ BatchResult NativeBackend::liquidation_rg(const LiquidationRgIn& in, const Liqui
                     out.taux.subspan(i, 1),               out.pension_mensuelle.subspan(i, 1),
                     out.pension_base.subspan(i, 1),
                     out.montant_surcote.subspan(i, 1), out.pension_base_taux_plein.subspan(i, 1),
-                    detail::lignes_facultatives(out.pension_sans_majoration, i, 1)};
+                    detail::lignes_facultatives(out.pension_sans_majoration, i, 1),
+                    detail::lignes_facultatives(out.duree_proratisation, i, 1)};
                 if (const BatchResult r = catala_.liquidation_rg(un, un_out); !r) {
                     failures.insert(failures.end(), r.error().begin(), r.error().end());
                 }

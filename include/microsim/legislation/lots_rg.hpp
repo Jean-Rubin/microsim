@@ -276,6 +276,7 @@ public:
         return cotises_tous_regimes_[i];
     }
     [[nodiscard]] Trimestres duree_requise(std::size_t i) const noexcept { return duree_requise_[i]; }
+    [[nodiscard]] Trimestres duree_proratisation(std::size_t i) const noexcept { return duree_proratisation_[i]; }
     [[nodiscard]] Trimestres trimestres_surcote(std::size_t i) const noexcept { return surcote_[i]; }
     [[nodiscard]] Cents pension_mensuelle(std::size_t i) const noexcept { return pension_[i]; }
     [[nodiscard]] MontantsPensionRg montants(std::size_t i) const noexcept {
@@ -305,6 +306,7 @@ private:
     std::vector<StatutLiquidation> statut_;
     std::vector<Date> ouverture_;
     std::vector<Trimestres> duree_requise_;
+    std::vector<Trimestres> duree_proratisation_;
     std::vector<Trimestres> duree_assurance_;
     std::vector<Trimestres> duree_tous_regimes_;
     std::vector<Trimestres> cotises_tous_regimes_;
@@ -350,7 +352,7 @@ struct FaitsMinimumRg {
     Trimestres decote;
     Trimestres duree_assurance;  ///< au régime général
     Trimestres duree_tous_regimes;
-    Trimestres duree_requise;
+    Trimestres duree_proratisation;
     Trimestres cotises;  ///< au régime général
     Trimestres cotises_tous_regimes;
     NombreEnfants enfants_eus;
@@ -382,7 +384,7 @@ private:
     std::vector<Trimestres> decote_;
     std::vector<Trimestres> duree_assurance_;
     std::vector<Trimestres> duree_tous_regimes_;
-    std::vector<Trimestres> duree_requise_;
+    std::vector<Trimestres> duree_proratisation_;
     std::vector<Trimestres> cotises_;
     std::vector<Trimestres> cotises_tous_regimes_;
     std::vector<NombreEnfants> enfants_eus_;

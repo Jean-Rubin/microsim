@@ -141,12 +141,12 @@ const Date kDepart = ymd(2019, 7, 1);
 TEST_CASE("pension publique : polypensionné sédentaire, toutes les pensions le même jour", "[fast][legislation][fonction_publique]") {
     // Né le 15/6/1957, 62 ans au départ. Privé de 1976 à 1989 : 56 trimestres. Public du
     // 1/1/1990 au 30/6/2019 : 10 773 jours, soit 29,49 années de 365,25 jours, 118 trimestres
-    // liquidables. Durée : 174, plus que les 167 requis dans les deux régimes (première ligne des
-    // barèmes, EAD-011) : ni décote, ni trimestre civil de surcote.
+    // liquidables. Durée : 174, plus que les 166 requis au régime général et les 167 du barème
+    // public (première ligne, EAD-011) : ni décote, ni trimestre civil de surcote.
     //   Publique : 18 000 × 75 % × 118 / 167 / 12 = 794,910 €, portés au minimum garanti. Prix de
     //   test : 16 396,19 € en 2026 font 16 396,19 / 1,015^5 = 15 219,93 € jusqu'en 2020 ; 118
     //   trimestres de services : 57,5 % + 58 × 0,625 % = 93,75 %, soit 1 189,057 €, 394,147 € de plus.
-    //   Régime général : 20 000 × 50 % × 56 / 167 / 12 = 279,441 €.
+    //   Régime général : 20 000 × 50 % × 56 / 166 / 12 = 281,124 €.
     Population pop{2020y};
     carriere(pop, ymd(1957, 6, 15), {kPrive1976, {ymd(1990, 1, 1), kDepart, EpisodeState::EmploymentFpSedentaire}});
     const Population r = rejouer(std::move(pop));
@@ -163,7 +163,7 @@ TEST_CASE("pension publique : polypensionné sédentaire, toutes les pensions le
     CHECK(vaut(r.get<pensions::MinimumAmount>()[sre], 394.147));
     CHECK(r.get<pensions::BaseAmountTauxPlein>()[sre] == r.get<pensions::BaseAmount>()[sre]);
     CHECK(r.get<pensions::SurcoteAmount>()[sre] == Cents{0});
-    CHECK(vaut(r.get<pensions::BaseAmount>()[rg], 279.441));
+    CHECK(vaut(r.get<pensions::BaseAmount>()[rg], 281.124));
     // Des points pour les quatorze années du privé, pas une de plus.
     CHECK(r.size<DroitsAgircArrco>() == 14);
     CHECK(r.size<DroitsFp>() == 30);
@@ -752,7 +752,7 @@ TEST_CASE("pension publique : le défunt ne laisse au privé que les droits du r
         return v;
     };
     SECTION("polypensionnée, retraitée") {
-        // 40 000 € par an dans le privé : 558,882 €, dont 54 % font 301,796 €, plus que le
+        // 40 000 € par an dans le privé : 562,249 €, dont 54 % font 303,614 €, plus que le
         // minimum de réversion. La réversion publique : tests/legislation/test_reversion_publique.cpp.
         Population pop{2020y};
         Periode prive = kPrive1976;
@@ -767,7 +767,7 @@ TEST_CASE("pension publique : le défunt ne laisse au privé que les droits du r
         const PersonId v = veuve_de(pop, p, deces);
         const Population r = rejouer(std::move(pop));
         const PensionId rev = pension(r, v, Regime::Rg, PensionKind::Reversion).value();
-        CHECK(vaut(r.get<pensions::BaseAmount>()[rev], 301.796));
+        CHECK(vaut(r.get<pensions::BaseAmount>()[rev], 303.614));
         CHECK(pension(r, v, Regime::Sre, PensionKind::Reversion).has_value());
         const std::vector<DroitsReversionId> droits = reversions_rg(r);
         REQUIRE(droits.size() == 1);

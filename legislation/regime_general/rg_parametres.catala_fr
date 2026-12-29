@@ -2,24 +2,30 @@
 
 > Module Rg_parametres
 
-Ce module donne, pour un assuré du régime général, les trois paramètres qui
+Ce module donne, pour un assuré du régime général, les paramètres qui
 dépendent de sa génération (date de naissance) et de la date d'effet de sa
-pension :
+pension, depuis le 1er avril 1983 :
 
 - l'**âge d'ouverture des droits** (article L. 161-17-2 du code de la sécurité
   sociale, ci-après CSS) ;
-- la **durée d'assurance requise** pour le taux plein, qui est aussi la durée
-  de référence de la proratisation (article L. 161-17-3 CSS) ;
+- la **durée d'assurance requise** pour le taux plein (article L. 161-17-3 CSS,
+  et R. 351-27 et R. 351-45 avant lui) ;
+- la **durée de référence de la proratisation** (articles L. 351-1 et R. 351-6 CSS),
+  qui n'est la précédente que depuis la génération 1948 ;
 - l'**âge d'annulation de la décote** (article L. 351-8, 1° CSS).
 
-Deux rédactions coexistent depuis la loi de financement de la sécurité sociale
+Pour les assurés nés à compter de 1958, deux rédactions coexistent depuis la loi de financement de la sécurité sociale
 pour 2026 : celle issue de la loi n° 2023-270 du 14 avril 2023 (LFRSS 2023),
 qui reste applicable aux pensions prenant effet avant le 1er septembre 2026,
 et celle issue de l'article 105 de la loi n° 2025-1403 du 30 décembre 2025
 (LFSS 2026), qui s'applique aux pensions prenant effet à compter de cette date.
 Le code suit cette structure : la rédaction de 2023 est la règle générale
 (étiquette `lfrss_2023`), celle de 2026 en est l'exception, conditionnée par
-la date d'effet.
+la date d'effet. Les barèmes des générations antérieures, et ceux des pensions prenant
+effet avant 2009, viennent de textes lus dans la base LEGI
+(`docs/sources-J5.md`, § 3) ; chacun est cité avec son code.
+
+Une pension antérieure au 1er avril 1983 reçoit les règles de cette date (EAD-067).
 
 Sources lues (Légifrance refusant les accès automatisés, les textes ont été lus
 dans des documents officiels téléchargeables) :
@@ -36,19 +42,60 @@ dans des documents officiels téléchargeables) :
   les valeurs par génération ci-dessous sont celles que la circulaire 2026-07
   déclare « restées opposables » avant le 1er septembre 2026).
 
-**Écart au droit** : les générations nées avant le 1er janvier 1958 reçoivent
-le barème de la génération 1958 (EAD-011 de `docs/ecarts-au-droit.md`).
-
 ```catala-metadata
 déclaration champ d'application ParametresGeneration:
   entrée date_naissance contenu date
   entrée date_effet contenu date
   résultat age_ouverture_droits contenu durée
   résultat duree_requise contenu entier
+  résultat duree_proratisation contenu entier
   résultat age_annulation_decote contenu durée
 ```
 
 ## Âge d'ouverture des droits
+
+### Générations nées avant 1955
+
+Article L. 351-1 CSS, premier alinéa (LEGIARTI000006742620, en vigueur depuis 1985, et
+versions suivantes), avec l'article R. 351-2 : la pension est due à partir de **60 ans**.
+La loi n° 2010-1330 du 9 novembre 2010 a créé l'article L. 161-17-2, pour les pensions
+prenant effet à compter du 1er juillet 2011. Dans sa rédaction en vigueur du 23 décembre
+2011 au 31 août 2023 (LEGIARTI000025014605), il fixe l'âge à soixante-deux ans « pour les
+assurés nés à compter du 1er janvier 1955 » ;
+
+    Cet âge est fixé par décret […] pour les assurés nés avant le 1er janvier 1955 et, pour
+    ceux nés entre le 1er juillet 1951 et le 31 décembre 1954, de manière croissante :
+    1° A raison de quatre mois par génération pour les assurés nés entre le 1er juillet 1951
+    et le 31 décembre 1951 ;
+    2° A raison de cinq mois par génération pour les assurés nés entre le 1er janvier 1952
+    et le 31 décembre 1954.
+
+Soit 60 ans et 4 mois (second semestre de 1951), 60 ans et 9 mois (1952), 61 ans et 2 mois
+(1953), 61 ans et 7 mois (1954).
+
+La première rédaction (LEGIARTI000023030935) relevait l'âge de quatre mois par génération,
+jusqu'à 62 ans pour les nés de 1956. Elle n'a duré que du 1er juillet au 22 décembre 2011 :
+seuls les nés du second semestre de 1951 y avaient déjà 60 ans, et leur âge n'a pas changé.
+Un seul barème par génération suffit donc, quelle que soit la date d'effet.
+
+```catala
+champ d'application ParametresGeneration:
+  étiquette lfrss_2023 définition age_ouverture_droits
+    sous condition date_naissance < |1951-07-01|
+    conséquence égal à 60 an
+  étiquette lfrss_2023 définition age_ouverture_droits
+    sous condition date_naissance >= |1951-07-01| et date_naissance < |1952-01-01|
+    conséquence égal à 60 an + 4 mois
+  étiquette lfrss_2023 définition age_ouverture_droits
+    sous condition date_naissance >= |1952-01-01| et date_naissance < |1953-01-01|
+    conséquence égal à 60 an + 9 mois
+  étiquette lfrss_2023 définition age_ouverture_droits
+    sous condition date_naissance >= |1953-01-01| et date_naissance < |1954-01-01|
+    conséquence égal à 61 an + 2 mois
+  étiquette lfrss_2023 définition age_ouverture_droits
+    sous condition date_naissance >= |1954-01-01| et date_naissance < |1955-01-01|
+    conséquence égal à 61 an + 7 mois
+```
 
 ### Rédaction issue de la LFRSS 2023 (pensions prenant effet avant le 1er septembre 2026)
 
@@ -73,9 +120,8 @@ champ d'application ParametresGeneration:
   # décompte des trimestres manquants (arrondi au trimestre supérieur).
   date arrondi inférieur
 
-  # EAD-011 : générations nées avant 1958, barème de la génération 1958.
   étiquette lfrss_2023 définition age_ouverture_droits
-    sous condition date_naissance < |1961-09-01|
+    sous condition date_naissance >= |1955-01-01| et date_naissance < |1961-09-01|
     conséquence égal à 62 an
   étiquette lfrss_2023 définition age_ouverture_droits
     sous condition date_naissance >= |1961-09-01| et date_naissance < |1962-01-01|
@@ -189,6 +235,82 @@ champ d'application ParametresGeneration:
 
 ## Durée d'assurance requise
 
+### Pensions prenant effet avant le 1er janvier 2009
+
+- **Jusqu'au 31 décembre 1993** : 150 trimestres (R. 351-27 CSS, LEGIARTI000006749434).
+- **Du 1er janvier 1994 au 31 décembre 2002** : 160 trimestres (R. 351-27,
+  LEGIARTI000006749435), « sous réserve » de l'article R. 351-45 (LEGIARTI000006749450), qui
+  les atteint par génération : 150 pour l'assuré né avant le 1er janvier 1934, 151 pour celui
+  né en 1934, et ainsi de suite, un trimestre par année de naissance, jusqu'à 159 pour celui
+  né en 1942. La loi n° 93-936 du 22 juillet 1993 (article 2) fixe l'entrée en vigueur au
+  1er janvier 1994.
+- **À compter du 1er janvier 2003** : 160 trimestres pour tous. Seule exception du même
+  article, l'assuré né en décembre 1942 dont la pension prend effet au 1er janvier 2003 :
+  159, comme s'il avait pu partir le mois de ses 60 ans.
+
+```catala
+champ d'application ParametresGeneration:
+  exception lfrss_2023 définition duree_requise
+    sous condition date_effet < |1994-01-01|
+    conséquence égal à 150
+  # 150 jusqu'à la génération 1933, puis un de plus par génération : 159 en 1942, 160 ensuite.
+  exception lfrss_2023 définition duree_requise
+    sous condition date_effet >= |1994-01-01| et date_effet < |2003-01-01|
+    conséquence égal à
+      150 + (Entier.min de 10,
+               (Entier.positif de ((Date.accès_année de date_naissance) - 1933)))
+  exception lfrss_2023 définition duree_requise
+    sous condition date_effet >= |2003-01-01| et date_effet < |2009-01-01|
+    conséquence égal à
+      si date_effet = |2003-01-01|
+         et date_naissance >= |1942-12-01| et date_naissance < |1943-01-01|
+      alors 159
+      sinon 160
+```
+
+### Générations nées avant 1958, pensions prenant effet à compter de 2009
+
+Article 5 de la loi n° 2003-775 du 21 août 2003 et article R. 351-27 CSS
+(LEGIARTI000020082993, LEGIARTI000024113020, puis LEGIARTI000047633296, en vigueur du
+1er septembre 2023 au 31 décembre 2025) : « Pour les assurés nés avant le 1er janvier 1949,
+cette limite est fixée à 160 trimestres. » Elle augmente ensuite par génération :
+
+| Né en | Trimestres | Texte |
+| :- | -: | :- |
+| 1949 à 1952 | 161, 162, 163, 164 | loi n° 2003-775, article 5 (LEGIARTI000020627929) |
+| 1953 et 1954 | 165 | décret n° 2010-1734 du 30 décembre 2010, article 9 (LEGIARTI000023383430) |
+| 1955 | 166 | décret n° 2011-916 du 1er août 2011, article 1er (LEGIARTI000024424403) |
+| 1956 | 166 | décret n° 2012-1487 du 27 décembre 2012 (LEGIARTI000026882922) |
+| 1957 | 166 | décret n° 2013-1155 du 13 décembre 2013 (LEGIARTI000028324794) |
+
+L'article L. 161-17-3 ne commence qu'à la génération 1958. Les lois de 2014, de 2023 et de
+2025 n'ont donc pas changé ces durées, même pour une pension prenant effet après elles.
+
+```catala
+champ d'application ParametresGeneration:
+  étiquette lfrss_2023 définition duree_requise
+    sous condition date_naissance < |1949-01-01|
+    conséquence égal à 160
+  étiquette lfrss_2023 définition duree_requise
+    sous condition date_naissance >= |1949-01-01| et date_naissance < |1950-01-01|
+    conséquence égal à 161
+  étiquette lfrss_2023 définition duree_requise
+    sous condition date_naissance >= |1950-01-01| et date_naissance < |1951-01-01|
+    conséquence égal à 162
+  étiquette lfrss_2023 définition duree_requise
+    sous condition date_naissance >= |1951-01-01| et date_naissance < |1952-01-01|
+    conséquence égal à 163
+  étiquette lfrss_2023 définition duree_requise
+    sous condition date_naissance >= |1952-01-01| et date_naissance < |1953-01-01|
+    conséquence égal à 164
+  étiquette lfrss_2023 définition duree_requise
+    sous condition date_naissance >= |1953-01-01| et date_naissance < |1955-01-01|
+    conséquence égal à 165
+  étiquette lfrss_2023 définition duree_requise
+    sous condition date_naissance >= |1955-01-01| et date_naissance < |1958-01-01|
+    conséquence égal à 166
+```
+
 ### Rédaction issue de la LFRSS 2023
 
 Article L. 161-17-3 CSS issu de la loi n° 2023-270 du 14 avril 2023, tel que
@@ -205,9 +327,8 @@ avant le 1er septembre 2026 ».
 
 ```catala
 champ d'application ParametresGeneration:
-  # EAD-011 : générations nées avant 1958, barème de la génération 1958.
   étiquette lfrss_2023 définition duree_requise
-    sous condition date_naissance < |1961-01-01|
+    sous condition date_naissance >= |1958-01-01| et date_naissance < |1961-01-01|
     conséquence égal à 167
   étiquette lfrss_2023 définition duree_requise
     sous condition date_naissance >= |1961-01-01| et date_naissance < |1961-09-01|
@@ -261,19 +382,64 @@ champ d'application ParametresGeneration:
     conséquence égal à 172
 ```
 
+## Durée de référence de la proratisation
+
+Article R. 351-6 CSS. La « durée maximum d'assurance dans le régime général prise en compte
+pour le calcul de la pension » a d'abord suivi son propre barème :
+
+- **effets jusqu'au 31 décembre 2003** : 150 trimestres (LEGIARTI000006749347), alors même
+  que la durée du taux plein montait depuis 1994 ;
+- **effets à compter du 1er janvier 2004** (LEGIARTI000006749349) :
+
+      150 trimestres pour les assurés nés avant 1944 ;
+      152 trimestres pour les assurés nés en 1944 ;
+      154 trimestres pour les assurés nés en 1945 ;
+      156 trimestres pour les assurés nés en 1946 ;
+      158 trimestres pour les assurés nés en 1947.
+
+- **assurés nés après 1947** : la limite du troisième alinéa de l'article L. 351-1, c'est-à-dire
+  la durée du taux plein, « quelle que soit la date d'effet de leur pension ».
+
+La rédaction de 2004 (LEGIARTI000006749348) réservait ce barème aux effets d'avant 2008. Celle
+du 27 avril 2007 a supprimé cette limite avant qu'elle ne joue. Celle de 2026
+(LEGIARTI000053335582) ne cite plus les nés de 1947, qui ont alors 78 ans : le modèle garde 158.
+
+```catala
+champ d'application ParametresGeneration:
+  étiquette duree_du_taux_plein définition duree_proratisation égal à duree_requise
+  exception duree_du_taux_plein définition duree_proratisation
+    sous condition date_effet < |2004-01-01| ou date_naissance < |1944-01-01|
+    conséquence égal à 150
+  # Deux trimestres de plus par génération, de 1944 à 1947.
+  exception duree_du_taux_plein définition duree_proratisation
+    sous condition date_effet >= |2004-01-01|
+      et date_naissance >= |1944-01-01| et date_naissance < |1948-01-01|
+    conséquence égal à
+      150 + 2 * ((Date.accès_année de date_naissance) - 1943)
+```
+
 ## Âge d'annulation de la décote
 
-Article L. 351-8, 1° CSS, tel que le présente la circulaire CNAV n° 2026-07,
-§ 3.1 : bénéficient du taux plein « les assurés qui atteignent l'âge mentionné
-au 1er alinéa de l'article L. 161-17-2 (64 ans), augmenté de 3 années ».
-« Ainsi l'âge du taux plein est maintenu à 67 ans pour les assurés nés à
-compter du 1er septembre 1961. » Le tableau du même paragraphe donne aussi
-67 ans pour les générations 1955 à 1961 (âge légal de 62 ans + 5 ans).
+Article L. 351-8, 1° CSS. Jusqu'au 30 juin 2011, l'âge du taux plein sans condition de durée
+est fixé à **65 ans** (R. 351-27, LEGIARTI000006749434 et LEGIARTI000020082993). Depuis la loi
+n° 2010-1330 (LEGIARTI000023030950), c'est l'âge d'ouverture des droits « augmenté de cinq
+années » : 65 ans pour les assurés nés avant juillet 1951, puis 65 ans et 4 mois, 65 ans et
+9 mois (1952), 66 ans et 2 mois (1953), 66 ans et 7 mois (1954), 67 ans à partir de 1955.
+Les assurés nés entre le 1er juillet 1951 et le 31 décembre 1955 qui ont eu ou élevé trois
+enfants, et interrompu leur activité pour l'un d'eux, gardaient 65 ans (loi n° 2010-1330,
+article 20, IV) : cette dérogation n'est pas reprise (EAD-068).
+
+Depuis la loi n° 2023-270, tel que le présente la circulaire CNAV n° 2026-07, § 3.1 :
+bénéficient du taux plein « les assurés qui atteignent l'âge mentionné au 1er alinéa de
+l'article L. 161-17-2 (64 ans), augmenté de 3 années ». « Ainsi l'âge du taux plein est
+maintenu à 67 ans pour les assurés nés à compter du 1er septembre 1961. » Le tableau du même
+paragraphe donne aussi 67 ans pour les générations 1955 à 1961 (âge légal de 62 ans + 5 ans).
 L'article 105 de la LFSS 2026 ne modifie pas l'article L. 351-8.
 
 ```catala
 champ d'application ParametresGeneration:
-  # EAD-011 : générations nées avant 1958, barème de la génération 1958
-  # (67 ans, valeur que le droit donne d'ailleurs dès la génération 1955).
-  définition age_annulation_decote égal à 64 an + 3 an
+  étiquette droit_commun définition age_annulation_decote égal à 64 an + 3 an
+  exception droit_commun définition age_annulation_decote
+    sous condition date_naissance < |1955-01-01|
+    conséquence égal à age_ouverture_droits + 5 an
 ```

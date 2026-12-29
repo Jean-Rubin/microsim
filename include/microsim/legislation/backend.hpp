@@ -218,7 +218,7 @@ struct MinimumRgIn {
     std::span<const Trimestres> trimestres_decote;
     std::span<const Trimestres> duree_assurance;     ///< au régime général
     std::span<const Trimestres> duree_tous_regimes;
-    std::span<const Trimestres> duree_requise;
+    std::span<const Trimestres> duree_proratisation;  ///< sortie de liquidation_rg
     std::span<const Trimestres> trimestres_cotises;  ///< au régime général, de toute la carrière
     std::span<const Trimestres> trimestres_cotises_tous_regimes;
     std::span<const NombreEnfants> nombre_enfants_eus;
@@ -359,6 +359,9 @@ struct LiquidationRgOut {
     /// Après le maximum et le plancher, surcote comprise, sans majoration de 10 %. Vide : non
     /// demandée.
     std::span<Cents> pension_sans_majoration{};
+    /// Facultative. Dénominateur de la proratisation (R. 351-6) : duree_requise, sauf pour les nés
+    /// avant 1948 et les effets antérieurs à 2004.
+    std::span<Trimestres> duree_proratisation{};
 };
 
 // --- Retraite progressive : fraction servie (Rg_retraite_progressive ; J4 bis, tâche 8) ---

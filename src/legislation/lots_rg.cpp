@@ -185,6 +185,7 @@ BatchResult LotLiquidationRg::executer(const ContexteRg& ctx) {
     statut_.assign(n, StatutLiquidation::DroitNonOuvert);
     ouverture_.assign(n, Date{});
     duree_requise_.assign(n, Trimestres{0});
+    duree_proratisation_.assign(n, Trimestres{0});
     duree_assurance_.assign(n, Trimestres{0});
     duree_tous_regimes_.assign(n, Trimestres{0});
     cotises_tous_regimes_.assign(n, Trimestres{0});
@@ -210,7 +211,8 @@ BatchResult LotLiquidationRg::executer(const ContexteRg& ctx) {
                              lignes_.vue(offsets_, 0, lignes_.size()), provisoire_.vue(n), plancher_.vue(n)};
     const LiquidationRgOut out{statut_, ouverture_, duree_requise_, duree_assurance_, duree_tous_regimes_,
                                cotises_tous_regimes_, sam_, decote_, surcote_, taux_, pension_,
-                               base_,   montant_surcote_, base_taux_plein_, sans_majoration_};
+                               base_,   montant_surcote_, base_taux_plein_, sans_majoration_,
+                               duree_proratisation_};
     const std::span<const std::uint32_t> offsets_tranches{offsets_tranches_};
     // Colonnes facultatives : vides, ou une valeur par ligne.
     const auto tranche = [](auto c, std::size_t debut, std::size_t m) { return c.empty() ? c : c.subspan(debut, m); };
@@ -241,7 +243,8 @@ BatchResult LotLiquidationRg::executer(const ContexteRg& ctx) {
                                       out.pension_base.subspan(debut, m),
                                       out.montant_surcote.subspan(debut, m),
                                       out.pension_base_taux_plein.subspan(debut, m),
-                                      tranche(out.pension_sans_majoration, debut, m)};
+                                      tranche(out.pension_sans_majoration, debut, m),
+                                      out.duree_proratisation.subspan(debut, m)};
         return ctx.backend.liquidation_rg(tr_in, tr_out);
     });
 }
@@ -288,7 +291,7 @@ void LotMinimumRg::clear() noexcept {
     decote_.clear();
     duree_assurance_.clear();
     duree_tous_regimes_.clear();
-    duree_requise_.clear();
+    duree_proratisation_.clear();
     cotises_.clear();
     cotises_tous_regimes_.clear();
     enfants_eus_.clear();
@@ -307,7 +310,7 @@ void LotMinimumRg::ajouter(PersonId p, const FaitsMinimumRg& f) {
     decote_.push_back(f.decote);
     duree_assurance_.push_back(f.duree_assurance);
     duree_tous_regimes_.push_back(f.duree_tous_regimes);
-    duree_requise_.push_back(f.duree_requise);
+    duree_proratisation_.push_back(f.duree_proratisation);
     cotises_.push_back(f.cotises);
     cotises_tous_regimes_.push_back(f.cotises_tous_regimes);
     enfants_eus_.push_back(f.enfants_eus);
@@ -321,7 +324,7 @@ BatchResult LotMinimumRg::executer(const ContexteRg& ctx) {
     }
     const MinimumRgIn in{person_, effet_, base_, complementaire_, publique_, publique_base_, publique_surcote_,
                          publique_minimum_, rente_rafp_, decote_, duree_assurance_, duree_tous_regimes_,
-                         duree_requise_, cotises_, cotises_tous_regimes_, enfants_eus_};
+                         duree_proratisation_, cotises_, cotises_tous_regimes_, enfants_eus_};
     return par_tranches(person_.size(), kTrancheCatala, [&](std::size_t debut, std::size_t fin) {
         const std::size_t m = fin - debut;
         const auto t = [&](auto colonne) { return colonne.subspan(debut, m); };
@@ -329,7 +332,7 @@ BatchResult LotMinimumRg::executer(const ContexteRg& ctx) {
             MinimumRgIn{t(in.person), t(in.date_effet), t(in.pension_base), t(in.pension_complementaire),
                         t(in.pension_publique), t(in.pension_publique_base), t(in.surcote_publique),
                         t(in.complement_minimum_garanti), t(in.rente_additionnelle), t(in.trimestres_decote),
-                        t(in.duree_assurance), t(in.duree_tous_regimes), t(in.duree_requise),
+                        t(in.duree_assurance), t(in.duree_tous_regimes), t(in.duree_proratisation),
                         t(in.trimestres_cotises), t(in.trimestres_cotises_tous_regimes), t(in.nombre_enfants_eus)},
             MinimumRgOut{t(std::span<Cents>{complement_}), t(std::span<Cents>{servi_})});
     });

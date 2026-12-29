@@ -17,7 +17,7 @@ La formule est celle de l'article L. 351-1 du code de la sécurité sociale
 (CSS) :
 
   pension = min(salaire annuel moyen × taux × (durée d'assurance au régime
-  général / durée de référence), maximum) × (1 + majoration de surcote)
+  général / durée de proratisation), maximum) × (1 + majoration de surcote)
   × (1 + majoration pour enfants)
 
 Les coefficients de revalorisation des salaires portés au compte sont des
@@ -140,6 +140,8 @@ déclaration champ d'application LiquidationRg:
   # dans une liquidation provisoire, date de l'âge de la retraite progressive.
   résultat date_ouverture_droits contenu date
   résultat duree_requise contenu entier
+  # Dénominateur de la proratisation (R. 351-6).
+  résultat duree_proratisation contenu entier
   # Durée au régime général, celle de la proratisation.
   résultat duree_assurance contenu entier
   # Durée dans tous les régimes de base, celle du taux et de la surcote.
@@ -248,12 +250,16 @@ longue, et la pension d'un assuré mort jeune se liquide aussi avant cette date.
 2014 est une donnée, `params/duree_requise_avant_2023.csv`. Absente, celle de 2023
 s'applique.
 
+Avant 2009, la durée ne dépendait pas de ces lois : `Rg_parametres` la donne pour toutes les
+générations. Ces dates d'effet n'existent, pour un assuré né à compter de 1958, que s'il est mort
+jeune (réversion).
+
 ```catala
 champ d'application LiquidationRg:
   étiquette generation définition duree_requise égal à
     parametres.duree_requise + decalage_duree_applique
   exception generation définition duree_requise
-    sous condition date_effet < |2023-09-01|
+    sous condition date_effet >= |2009-01-01| et date_effet < |2023-09-01|
       et (dossier_carriere_longue.duree_requise_avant_2023 sous forme Présent)
     conséquence égal à
       (selon dossier_carriere_longue.duree_requise_avant_2023 sous forme
@@ -776,15 +782,22 @@ champ d'application SamRg:
 
 Article L. 351-1, troisième alinéa, CSS : la pension est proportionnelle à la
 durée d'assurance au régime général, dans la limite de la durée de
-référence, qui est la durée de l'article L. 161-17-3 (circulaire CNAV
-n° 2026-07, § 2.1 : « dénominateur du prorata de pension » ; exemple : « la
-retraite sera proratisée en 170ème »).
+référence. Depuis la génération 1948, c'est la durée requise, celle de l'article L. 161-17-3
+(circulaire CNAV n° 2026-07, § 2.1 : « dénominateur du prorata de pension » ; exemple : « la
+retraite sera proratisée en 170ème »). Avant elle, et pour tout effet antérieur à 2004,
+`Rg_parametres` en donne une plus courte (R. 351-6). Un décalage de la durée requise vaut aussi
+pour elle.
 
 ```catala
 champ d'application LiquidationRg:
+  étiquette duree_du_taux_plein définition duree_proratisation égal à duree_requise
+  exception duree_du_taux_plein définition duree_proratisation
+    sous condition date_effet < |2004-01-01| ou date_naissance < |1948-01-01|
+    conséquence égal à parametres.duree_proratisation + decalage_duree_applique
+
   définition coefficient_proratisation égal à
-    (décimal de (Entier.min de duree_assurance, duree_requise))
-      / (décimal de duree_requise)
+    (décimal de (Entier.min de duree_assurance, duree_proratisation))
+      / (décimal de duree_proratisation)
 ```
 
 ## Surcote

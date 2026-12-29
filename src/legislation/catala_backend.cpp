@@ -145,6 +145,7 @@ std::optional<LegislationError> liquidation_entree(const LiquidationBatch& b, st
 std::optional<LegislationError> liquidation_sortie(const LiquidationBatch& b, std::size_t i,
                                                    const RgLiquidation__LiquidationRg& res) {
     const auto duree_requise = to_trimestres(res.RgLiquidation__duree_requise);
+    const auto duree_proratisation = to_trimestres(res.RgLiquidation__duree_proratisation);
     const auto duree_assurance = to_trimestres(res.RgLiquidation__duree_assurance);
     const auto duree_tous_regimes = to_trimestres(res.RgLiquidation__duree_tous_regimes);
     const auto cotises_tous_regimes = to_trimestres(res.RgLiquidation__trimestres_cotises_tous_regimes);
@@ -156,7 +157,7 @@ std::optional<LegislationError> liquidation_sortie(const LiquidationBatch& b, st
     const auto montant_surcote = to_cents(res.RgLiquidation__montant_surcote);
     const auto base_taux_plein = to_cents(res.RgLiquidation__pension_base_taux_plein);
     const auto sans_majoration = to_cents(res.RgLiquidation__pension_sans_majoration);
-    if (!duree_requise || !duree_assurance || !duree_tous_regimes || !cotises_tous_regimes || !sam || !decote || !surcote ||
+    if (!duree_requise || !duree_proratisation || !duree_assurance || !duree_tous_regimes || !cotises_tous_regimes || !sam || !decote || !surcote ||
         !pension || !base || !montant_surcote || !base_taux_plein || !sans_majoration) {
         return LegislationError::Overflow;
     }
@@ -183,6 +184,9 @@ std::optional<LegislationError> liquidation_sortie(const LiquidationBatch& b, st
     o.pension_base_taux_plein[i] = *base_taux_plein;
     if (!o.pension_sans_majoration.empty()) {
         o.pension_sans_majoration[i] = *sans_majoration;
+    }
+    if (!o.duree_proratisation.empty()) {
+        o.duree_proratisation[i] = *duree_proratisation;
     }
     return std::nullopt;
 }

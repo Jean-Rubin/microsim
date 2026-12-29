@@ -814,7 +814,7 @@ champ d'application Complement:
     -- trimestres_decote: pension.trimestres_decote
     -- duree_assurance: pension.duree_assurance
     -- duree_tous_regimes: pension.duree_tous_regimes
-    -- duree_requise: pension.duree_requise
+    -- duree_proratisation: pension.duree_requise
     -- trimestres_cotises: pension.duree_assurance
     -- trimestres_cotises_tous_regimes: pension.duree_tous_regimes
     -- nombre_enfants_eus: 0

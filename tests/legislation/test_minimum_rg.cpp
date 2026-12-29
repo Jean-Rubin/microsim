@@ -201,7 +201,7 @@ TEMPLATE_TEST_CASE("minimum contributif : cas types d'un polypensionné", "[fast
                                                         .decote = Trimestres{c.decote},
                                                         .duree_assurance = Trimestres{c.duree},
                                                         .duree_tous_regimes = lot.duree_tous_regimes.back(),
-                                                        .duree_requise = Trimestres{c.requise},
+                                                        .duree_proratisation = Trimestres{c.requise},
                                                         .cotises = Trimestres{c.cotises},
                                                         .cotises_tous_regimes = lot.cotises_tous_regimes.back(),
                                                         .enfants_eus = NombreEnfants{c.enfants}});
@@ -359,14 +359,14 @@ TEMPLATE_TEST_CASE("minimum contributif : pensions du même jour, durées tous r
     constexpr EpisodeState kFp = EpisodeState::EmploymentFpSedentaire;
     constexpr Cents k7000{700'000};
     Population pop{Year{2020}};
-    // Né le 10/1/1957, 167 trimestres requis (EAD-011). 24 ans dans le privé, 96 trimestres, puis 19 ans et
+    // Né le 10/1/1957, 166 trimestres requis. 24 ans dans le privé, 96 trimestres, puis 19 ans et
     // demi de services, 78 trimestres : 174 tous régimes.
     const PersonId ecrete = ajouter(pop, {date(1957, 1, 10), 1976, 2000, depart, kFp, k7000, Cents{1'500'000}});
     // Le même, mieux payé : même minimum garanti, mais sa RAFP est une rente.
     const PersonId rente = ajouter(pop, {date(1957, 1, 10), 1976, 2000, depart, kFp, k7000, Cents{3'450'000}});
     // Le même, recruté en 2012 : 144 et 30 trimestres, loin du plafond.
     const PersonId sous_plafond = ajouter(pop, {date(1957, 1, 10), 1976, 2012, depart, kFp, k7000, Cents{1'500'000}});
-    // Né le 10/1/1952, taux plein par l'âge, 167 trimestres requis. 40 trimestres dans le privé,
+    // Né le 10/1/1952, taux plein par l'âge, 164 trimestres requis. 40 trimestres dans le privé,
     // 24 de chômage, 74 de services : 138 tous régimes, dont 114 cotisés.
     const PersonId cotises_114 = ajouter(pop, {date(1952, 1, 10), 1985, 2001, depart, kFp, k7000, Cents{1'500'000}, 6});
     auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, ctx, DepartureParams{}, rng::Seed{0},
@@ -400,10 +400,10 @@ TEMPLATE_TEST_CASE("minimum contributif : pensions du même jour, durées tous r
     CHECK(effet(rente, Regime::Rafp) > 1'000.0);
     CHECK(complement(rente) < complement(ecrete) - 1'000.0);
 
-    // Sous le plafond : 174 au dénominateur, non 167 ; montant simple sous 120 cotisés.
+    // Sous le plafond : 174 au dénominateur, non 166 ; montant simple sous 120 cotisés.
     CHECK(std::abs(complement(sous_plafond) + base(sous_plafond) - euros(m.majore) / 12.0 * 144.0 / 174.0) <= 1.0);
     CHECK(total(sous_plafond) + complement(sous_plafond) < euros(plafond));
-    CHECK(std::abs(complement(cotises_114) + base(cotises_114) - euros(m.simple) / 12.0 * 64.0 / 167.0) <= 1.0);
+    CHECK(std::abs(complement(cotises_114) + base(cotises_114) - euros(m.simple) / 12.0 * 64.0 / 164.0) <= 1.0);
     CHECK(total(cotises_114) + complement(cotises_114) < euros(plafond));
 }
 

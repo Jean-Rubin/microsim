@@ -176,7 +176,7 @@ champ d'application TestMinimum:
     -- trimestres_decote: 0
     -- duree_assurance: 172
     -- duree_tous_regimes: 172
-    -- duree_requise: 172
+    -- duree_proratisation: 172
     -- trimestres_cotises: 172
     -- trimestres_cotises_tous_regimes: 172
     -- nombre_enfants_eus: 2
@@ -199,7 +199,7 @@ champ d'application TestMinimum:
     -- trimestres_decote: 0
     -- duree_assurance: 172
     -- duree_tous_regimes: 172
-    -- duree_requise: 172
+    -- duree_proratisation: 172
     -- trimestres_cotises: 119
     -- trimestres_cotises_tous_regimes: 119
     -- nombre_enfants_eus: 2
@@ -222,7 +222,7 @@ champ d'application TestMinimum:
     -- trimestres_decote: 0
     -- duree_assurance: 172
     -- duree_tous_regimes: 172
-    -- duree_requise: 172
+    -- duree_proratisation: 172
     -- trimestres_cotises: 120
     -- trimestres_cotises_tous_regimes: 120
     -- nombre_enfants_eus: 2
@@ -245,7 +245,7 @@ champ d'application TestMinimum:
     -- trimestres_decote: 0
     -- duree_assurance: 86
     -- duree_tous_regimes: 86
-    -- duree_requise: 172
+    -- duree_proratisation: 172
     -- trimestres_cotises: 80
     -- trimestres_cotises_tous_regimes: 80
     -- nombre_enfants_eus: 2
@@ -268,7 +268,7 @@ champ d'application TestMinimum:
     -- trimestres_decote: 0
     -- duree_assurance: 130
     -- duree_tous_regimes: 130
-    -- duree_requise: 172
+    -- duree_proratisation: 172
     -- trimestres_cotises: 125
     -- trimestres_cotises_tous_regimes: 125
     -- nombre_enfants_eus: 2
@@ -291,7 +291,7 @@ champ d'application TestMinimum:
     -- trimestres_decote: 1
     -- duree_assurance: 171
     -- duree_tous_regimes: 171
-    -- duree_requise: 172
+    -- duree_proratisation: 172
     -- trimestres_cotises: 171
     -- trimestres_cotises_tous_regimes: 171
     -- nombre_enfants_eus: 2
@@ -314,7 +314,7 @@ champ d'application TestMinimum:
     -- trimestres_decote: 0
     -- duree_assurance: 172
     -- duree_tous_regimes: 172
-    -- duree_requise: 172
+    -- duree_proratisation: 172
     -- trimestres_cotises: 172
     -- trimestres_cotises_tous_regimes: 172
     -- nombre_enfants_eus: 2
@@ -337,7 +337,7 @@ champ d'application TestMinimum:
     -- trimestres_decote: 0
     -- duree_assurance: 172
     -- duree_tous_regimes: 172
-    -- duree_requise: 172
+    -- duree_proratisation: 172
     -- trimestres_cotises: 172
     -- trimestres_cotises_tous_regimes: 172
     -- nombre_enfants_eus: 3
@@ -360,7 +360,7 @@ champ d'application TestMinimum:
     -- trimestres_decote: 0
     -- duree_assurance: 172
     -- duree_tous_regimes: 172
-    -- duree_requise: 172
+    -- duree_proratisation: 172
     -- trimestres_cotises: 172
     -- trimestres_cotises_tous_regimes: 172
     -- nombre_enfants_eus: 2
@@ -383,7 +383,7 @@ champ d'application TestMinimum:
     -- trimestres_decote: 0
     -- duree_assurance: 172
     -- duree_tous_regimes: 172
-    -- duree_requise: 172
+    -- duree_proratisation: 172
     -- trimestres_cotises: 172
     -- trimestres_cotises_tous_regimes: 172
     -- nombre_enfants_eus: 2
@@ -406,7 +406,7 @@ champ d'application TestMinimum:
     -- trimestres_decote: 0
     -- duree_assurance: 172
     -- duree_tous_regimes: 172
-    -- duree_requise: 172
+    -- duree_proratisation: 172
     -- trimestres_cotises: 172
     -- trimestres_cotises_tous_regimes: 172
     -- nombre_enfants_eus: 3
@@ -429,7 +429,7 @@ champ d'application TestMinimum:
     -- trimestres_decote: 0
     -- duree_assurance: 180
     -- duree_tous_regimes: 180
-    -- duree_requise: 172
+    -- duree_proratisation: 172
     -- trimestres_cotises: 175
     -- trimestres_cotises_tous_regimes: 175
     -- nombre_enfants_eus: 2
@@ -465,7 +465,7 @@ champ d'application TestLeviersMinimum:
     -- trimestres_decote: 0
     -- duree_assurance: 172
     -- duree_tous_regimes: 172
-    -- duree_requise: 172
+    -- duree_proratisation: 172
     -- trimestres_cotises: 172
     -- trimestres_cotises_tous_regimes: 172
     -- nombre_enfants_eus: 2
@@ -490,7 +490,7 @@ champ d'application TestLeviersMinimum:
     -- trimestres_decote: 0
     -- duree_assurance: 172
     -- duree_tous_regimes: 172
-    -- duree_requise: 172
+    -- duree_proratisation: 172
     -- trimestres_cotises: 119
     -- trimestres_cotises_tous_regimes: 119
     -- nombre_enfants_eus: 2
@@ -515,7 +515,7 @@ champ d'application TestLeviersMinimum:
     -- trimestres_decote: 0
     -- duree_assurance: 172
     -- duree_tous_regimes: 172
-    -- duree_requise: 172
+    -- duree_proratisation: 172
     -- trimestres_cotises: 119
     -- trimestres_cotises_tous_regimes: 119
     -- nombre_enfants_eus: 2
@@ -540,7 +540,7 @@ champ d'application TestLeviersMinimum:
     -- trimestres_decote: 0
     -- duree_assurance: 172
     -- duree_tous_regimes: 172
-    -- duree_requise: 172
+    -- duree_proratisation: 172
     -- trimestres_cotises: 172
     -- trimestres_cotises_tous_regimes: 172
     -- nombre_enfants_eus: 2
@@ -565,7 +565,7 @@ champ d'application TestLeviersMinimum:
     -- trimestres_decote: 0
     -- duree_assurance: 172
     -- duree_tous_regimes: 172
-    -- duree_requise: 172
+    -- duree_proratisation: 172
     -- trimestres_cotises: 172
     -- trimestres_cotises_tous_regimes: 172
     -- nombre_enfants_eus: 2
@@ -627,7 +627,7 @@ champ d'application Polypensionne:
     -- trimestres_decote: 0
     -- duree_assurance: duree_assurance
     -- duree_tous_regimes: duree_tous_regimes
-    -- duree_requise: 170
+    -- duree_proratisation: 170
     -- trimestres_cotises: 92
     -- trimestres_cotises_tous_regimes: trimestres_cotises_tous_regimes
     -- nombre_enfants_eus: nombre_enfants_eus
@@ -862,7 +862,7 @@ champ d'application TestPolypensionne:
     -- trimestres_decote: 0
     -- duree_assurance: 92
     -- duree_tous_regimes: 172
-    -- duree_requise: 170
+    -- duree_proratisation: 170
     -- trimestres_cotises: 92
     -- trimestres_cotises_tous_regimes: 119
     -- nombre_enfants_eus: 2

@@ -41,7 +41,9 @@ déclaration champ d'application MinimumRg:
   # Durée au régime général, puis dans tous les régimes de base (`LiquidationRg`).
   entrée duree_assurance contenu entier
   entrée duree_tous_regimes contenu entier
-  entrée duree_requise contenu entier
+  # Durée de référence de la proratisation (`Rg_parametres`) : la durée requise de la génération,
+  # sauf pour les assurés nés avant 1948 et les pensions d'avant 2004.
+  entrée duree_proratisation contenu entier
   # Trimestres cotisés au régime général, puis dans tous les régimes de base.
   entrée trimestres_cotises contenu entier
   entrée trimestres_cotises_tous_regimes contenu entier
@@ -99,7 +101,7 @@ champ d'application MinimumRg:
   assertion rente_additionnelle >= 0 €
   assertion trimestres_decote >= 0
   assertion duree_assurance >= 0
-  assertion duree_requise > 0
+  assertion duree_proratisation > 0
   assertion trimestres_cotises >= 0
   assertion trimestres_cotises <= duree_assurance
   assertion duree_tous_regimes >= duree_assurance
@@ -147,7 +149,8 @@ trimestres de décote est nul, que ce taux vienne de la durée ou de l'âge.
 Article D. 351-2-1 CSS (LEGIARTI000047961314) : « Seuls peuvent bénéficier de
 l'intégralité du montant minimum les titulaires d'une pension de vieillesse correspondant
 à une durée d'assurance accomplie dans le régime général […] au moins égale à la limite »,
-la durée requise de la génération. « Lorsque cette durée est inférieure à la limite […],
+la durée de proratisation (troisième alinéa de l'article L. 351-1), qui est la durée requise
+depuis la génération 1948. « Lorsque cette durée est inférieure à la limite […],
 le montant minimum est réduit au prorata ». S'y ajoute un supplément au titre des périodes
 cotisées, différence entre le montant majoré et le montant simple, réduit comme la
 **durée cotisée** au régime général.
@@ -157,10 +160,10 @@ rapportée à la durée d'assurance accomplie tant dans le régime général que
 plusieurs autres régimes obligatoires, lorsque celle-ci dépasse la limite ». Cette règle
 partage le minimum entre les régimes. Le dénominateur est donc :
 
-- la durée requise, si la durée au régime général l'atteint : le montant est entier
+- la durée de proratisation, si la durée au régime général l'atteint : le montant est entier
   (D. 351-2-1), quels que soient les autres régimes ;
-- sinon la durée tous régimes, si elle dépasse la durée requise ;
-- sinon la durée requise.
+- sinon la durée tous régimes, si elle dépasse la durée de proratisation ;
+- sinon la durée de proratisation.
 
 Un assuré du seul régime général n'est jamais dans le deuxième cas. Le supplément garde le
 même dénominateur que le montant simple. Aucune des deux durées ne compte au-delà de lui :
@@ -175,9 +178,9 @@ régimes, alors que le supplément ne porte que sur les trimestres du régime g�
 ```catala
 champ d'application MinimumRg:
   définition duree_de_reference égal à
-    si duree_assurance < duree_requise et duree_tous_regimes > duree_requise
+    si duree_assurance < duree_proratisation et duree_tous_regimes > duree_proratisation
     alors duree_tous_regimes
-    sinon duree_requise
+    sinon duree_proratisation
 
   définition au_prorata de trimestres égal à
     (Décimal.min de (décimal de trimestres), (décimal de duree_de_reference))

@@ -1407,16 +1407,15 @@ Exemple de la circulaire CNAV n° 2018-04, § 3.6 : retraite au 1er octobre 2017
 17 trimestres de surcote. La circulaire trouve 347,33 € de surcote et
 1 981,83 € au total. Carrière construite pour retrouver ces données :
 
-- né le 10 juin 1951 : 62 ans le 10 juin 2013, durée requise 167 (barème de la
-  génération 1958, EAD-011) ;
+- né le 10 août 1952 : 60 ans et 9 mois le 10 mai 2013, durée requise 164 ;
 - 1971 à 2016 à 40 800 € par an (coefficients fictifs égaux à 1), quatre
   trimestres cotisés par an, puis trois trimestres en 2017 : durée
   46 × 4 + 3 = 187 ;
 - SAM = 40 800 € ; pension avant maximum = 40 800 × 0,5 / 12 = 1 700 € ;
 - plafond de 2017 = 39 228 € ; maximum = 39 228 × 0,5 / 12 = 1 634,50 € ;
-- surcote : trimestres civils après le 10 juin 2013 et finis au 1er octobre
+- surcote : trimestres civils après le 10 mai 2013 et finis au 1er octobre
   2017 : 2 en 2013, 4 par an de 2014 à 2016, 3 en 2017, soit 17 ; excédent de
-  durée 187 − 167 = 20 ; surcote = 17 ;
+  durée 187 − 164 = 23 ; surcote = 17 ;
 - pension = 1 634,50 × (1 + 17 × 1,25 %) = 1 634,50 × 1,2125 = 1 981,831 25 →
   1 981,83 €.
 
@@ -1457,7 +1456,7 @@ déclaration champ d'application TestMaximum:
 ```catala
 champ d'application TestMaximum:
   définition ramenee égal à résultat de Rg_liquidation.LiquidationRg avec {
-    -- date_naissance: |1951-06-10|
+    -- date_naissance: |1952-08-10|
     -- date_effet: |2017-10-01|
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
@@ -1471,7 +1470,7 @@ champ d'application TestMaximum:
     -- carriere: carriere_cas_14 de 40 800 €
   }
   définition egale égal à résultat de Rg_liquidation.LiquidationRg avec {
-    -- date_naissance: |1951-06-10|
+    -- date_naissance: |1952-08-10|
     -- date_effet: |2017-10-01|
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
@@ -1485,7 +1484,7 @@ champ d'application TestMaximum:
     -- carriere: carriere_cas_14 de 39 228 €
   }
   définition dessous égal à résultat de Rg_liquidation.LiquidationRg avec {
-    -- date_naissance: |1951-06-10|
+    -- date_naissance: |1952-08-10|
     -- date_effet: |2017-10-01|
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
@@ -1499,7 +1498,7 @@ champ d'application TestMaximum:
     -- carriere: carriere_cas_14 de 39 000 €
   }
   définition levier égal à résultat de Rg_liquidation.LiquidationRg avec {
-    -- date_naissance: |1951-06-10|
+    -- date_naissance: |1952-08-10|
     -- date_effet: |2017-10-01|
     -- trimestres_enfants: 0
     -- nombre_enfants_majoration: 0
@@ -1514,7 +1513,7 @@ champ d'application TestMaximum:
     -- taux_maximum_pension: 100 %
   }
 
-  assertion (ramenee.duree_requise = 167)
+  assertion (ramenee.duree_requise = 164)
   assertion (ramenee.duree_assurance = 187)
   assertion (ramenee.sam = 40 800 €)
   assertion (ramenee.trimestres_surcote = 17)
@@ -1704,10 +1703,10 @@ champ d'application TestSurcoteParentale:
 trimestres de surcote (22,50 €), majoration de 10 % de 622,50 € (62,25 €), soit
 684,75 €. Carrière construite pour retrouver ces données :
 
-- né le 15 janvier 1955 : 62 ans le 15 janvier 2017, durée requise 167 (EAD-011) ;
+- né le 15 janvier 1955 : 62 ans le 15 janvier 2017, durée requise 166 ;
   effet au 1er janvier 2018 ;
 - 1975 à 2017 à 14 400 € par an, quatre trimestres par an : durée 43 × 4 = 172,
-  excédent 5 ; pension = 14 400 × 0,5 / 12 = 600 € ;
+  excédent 6 ; pension = 14 400 × 0,5 / 12 = 600 € ;
 - surcote : avril, juillet et octobre 2017, soit 3 trimestres :
   600 × 3,75 % = 22,50 € ;
 - pension = 622,50 × 1,1 = 684,75 €.
@@ -1825,14 +1824,14 @@ champ d'application TestMajorationEnfants:
 ## Cas 17 : montants pour la réversion d'une pension avec décote
 
 Né le 15 janvier 1955, effet au 1er février 2017, trois enfants. 1978 à 2016 à
-14 400 € par an, quatre trimestres par an : durée 39 × 4 = 156 pour 167 requis.
+14 400 € par an, quatre trimestres par an : durée 39 × 4 = 156 pour 166 requis.
 
-- décote : 11 trimestres manquants par la durée, 60 mois entamés jusqu'au
-  15 janvier 2022, soit 20 trimestres ; 11 est retenu ;
-  taux = 50 % × (1 − 11 × 1,25 %) = 43,125 % ;
-- pension de base = 14 400 × 0,431 25 × 156 / 167 / 12 = 483,413… → 483,41 € ;
-- au taux plein : 14 400 × 0,5 × 156 / 167 / 12 = 560,479… → 560,48 € ;
-- pension servie = 483,413… × 1,1 = 531,754… → 531,75 € ; aucune surcote.
+- décote : 10 trimestres manquants par la durée, 60 mois entamés jusqu'au
+  15 janvier 2022, soit 20 trimestres ; 10 est retenu ;
+  taux = 50 % × (1 − 10 × 1,25 %) = 43,75 % ;
+- pension de base = 14 400 × 0,437 5 × 156 / 166 / 12 = 493,373… → 493,37 € ;
+- au taux plein : 14 400 × 0,5 × 156 / 166 / 12 = 563,855… → 563,86 € ;
+- pension servie = 493,373… × 1,1 = 542,710… → 542,71 € ; aucune surcote.
 
 La même personne avec une date d'effet au 1er janvier 2017, avant ses 62 ans, n'a
 pas de droit ouvert : tous les montants sont nuls.
@@ -1875,11 +1874,11 @@ champ d'application TestMontantsReversion:
     -- carriere: carriere_croissante de 1978, 2016, 14 400 €, 0 €
   }
 
-  assertion (avec_decote.trimestres_decote = 11)
-  assertion (avec_decote.pension_base = 483,41 €)
-  assertion (avec_decote.pension_base_taux_plein = 560,48 €)
+  assertion (avec_decote.trimestres_decote = 10)
+  assertion (avec_decote.pension_base = 493,37 €)
+  assertion (avec_decote.pension_base_taux_plein = 563,86 €)
   assertion (avec_decote.montant_surcote = 0 €)
-  assertion (avec_decote.pension_mensuelle = 531,75 €)
+  assertion (avec_decote.pension_mensuelle = 542,71 €)
   assertion (non non_ouvert.droit_ouvert)
   assertion (non_ouvert.pension_mensuelle = 0 €)
   assertion (non_ouvert.pension_base = 0 €)
@@ -2580,11 +2579,10 @@ est alors ce plafond), de 60 % du plafond ensuite. Sources :
 - Les 25 plus élevés sont ceux de 1975 à 1989 et de 2006 à 2015 : 2005 (20 542,63680 €) passe
   derrière 2006 (20 784,49200 €). Leur somme vaut 594 293,91444 € ;
 - SAM = 594 293,91444 / 25 = 23 771,756 577… → 23 771,76 € ;
-- durée requise : 167 trimestres. C'est celle de la génération 1958, que le modèle donne aussi aux
-  générations antérieures (EAD-011) ; le droit en demande 165 aux assurés nés en 1953 ;
-- âge d'ouverture : 62 ans, le 15 décembre 2015 ; manque de durée : 167 − 164 = 3 ;
-  taux = 50 % × (1 − 3 × 1,25 %) = 48,125 % ;
-- pension = 594 293,91444 / 25 × 0,48125 × 164 / 167 / 12 = 936,220 502… → 936,22 €, sous le maximum
+- durée requise : 165 trimestres pour les assurés nés en 1953 ;
+- âge d'ouverture : 61 ans et 2 mois, le 15 février 2015 ; manque de durée : 165 − 164 = 1 ;
+  taux = 50 % × (1 − 1,25 %) = 49,375 % ;
+- pension = 594 293,91444 / 25 × 0,49375 × 164 / 165 / 12 = 972,180 802… → 972,18 €, sous le maximum
   de 38 616 / 2 / 12 = 1 609 €.
 
 ```catala-metadata
@@ -2667,11 +2665,11 @@ champ d'application TestCarriere1975A2015:
       ligne_revalorisee de 2015, 22 824 €, 1,001
     ]
   }
-  assertion (p.date_ouverture_droits = |2015-12-15|)
+  assertion (p.date_ouverture_droits = |2015-02-15|)
   assertion (p.duree_assurance = 164)
-  assertion (p.duree_requise = 167)
-  assertion (p.trimestres_decote = 3)
-  assertion (p.taux = 48,125 %)
+  assertion (p.duree_requise = 165)
+  assertion (p.trimestres_decote = 1)
+  assertion (p.taux = 49,375 %)
   assertion (p.sam = 23 771,76 €)
-  assertion (p.pension_mensuelle = 936,22 €)
+  assertion (p.pension_mensuelle = 972,18 €)
 ```

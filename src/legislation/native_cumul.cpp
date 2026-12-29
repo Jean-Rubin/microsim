@@ -58,7 +58,7 @@ struct Annee {
     std::int64_t decalage_mois;
     std::optional<Date> decalage_nes;
     std::optional<Date> decalage_effet;
-    std::int64_t age_taux_plein_mois;
+    std::optional<std::chrono::months> age_taux_plein;  ///< absent : celui de la génération
     bool plausible;
 };
 
@@ -88,8 +88,7 @@ Annee preparer(Year annee, const BaremesRg& b, const ReformeRg& r, const Reforme
             .decalage_mois = r.decalage_age_ouverture_droits.value_or(std::chrono::months{0}).count(),
             .decalage_nes = r.decalage_aod_nes_a_partir_du,
             .decalage_effet = r.decalage_aod_effet_a_partir_du,
-            .age_taux_plein_mois =
-                r.age_annulation_decote.value_or(std::chrono::months{detail::kAgeAnnulationMois}).count(),
+            .age_taux_plein = r.age_annulation_decote,
             .plausible = petit(smic.value()) && petit(garanti.value()) && (!seuil || petit(seuil->value())) &&
                          std::abs(p.plafond_smic_heures.count()) <= kHeuresMax};
     if (seuil && a.plausible) {
@@ -161,7 +160,9 @@ bool calculer(const Annee& a, const CumulIn& in, std::size_t i, const CumulOut& 
     const Date naissance = in.date_naissance[i];
     const bool decale = (!a.decalage_nes || naissance >= *a.decalage_nes) &&
                         (!a.decalage_effet || *premiere >= *a.decalage_effet);
-    const Date debut_taux_plein = mois_suivant(ajoute_mois(naissance, a.age_taux_plein_mois));
+    const std::int64_t age_taux_plein =
+        a.age_taux_plein ? a.age_taux_plein->count() : detail::age_annulation_mois(naissance, a.mois.back());
+    const Date debut_taux_plein = mois_suivant(ajoute_mois(naissance, age_taux_plein));
     const Date debut_age_legal =
         std::min(debut_taux_plein,
                  mois_suivant(ajoute_mois(naissance, detail::age_ouverture_mois(naissance, a.mois.back()) +

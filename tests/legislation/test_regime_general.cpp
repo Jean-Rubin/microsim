@@ -300,9 +300,9 @@ TEMPLATE_TEST_CASE("Régime général : salaire annuel moyen d'une carrière de 
     REQUIRE(lot.run(backend).has_value());
     CHECK(lot.sam[p] == Cents{2'377'176});
     CHECK(lot.duree[p] == Trimestres{164});
-    CHECK(lot.decote[p] == Trimestres{3});
-    CHECK(lot.taux[p] == Taux{48'125});
-    CHECK(lot.pension[p] == Cents{93'622});
+    CHECK(lot.decote[p] == Trimestres{1});
+    CHECK(lot.taux[p] == Taux{49'375});
+    CHECK(lot.pension[p] == Cents{97'218});
 }
 
 TEMPLATE_TEST_CASE("Régime général : liquidation, cas types en un seul lot", "[fast][legislation]",
@@ -466,9 +466,9 @@ TEMPLATE_TEST_CASE("Régime général : maximum de la pension (cas 14)", "[fast]
     const auto liquide = [&](Cents salaire, const ReformeRg& r = {}) {
         const TestType backend{b, r};
         LotLiquidation lot;
-        lot.add(date(1951, 6, 10), date(2017, 10, 1), {{1971, 2016, salaire, 4}, {2017, 2017, salaire, 3}});
+        lot.add(date(1952, 8, 10), date(2017, 10, 1), {{1971, 2016, salaire, 4}, {2017, 2017, salaire, 3}});
         REQUIRE(lot.run(backend).has_value());
-        CHECK(lot.requise[0] == Trimestres{167});
+        CHECK(lot.requise[0] == Trimestres{164});
         CHECK(lot.duree[0] == Trimestres{187});
         CHECK(lot.surcote[0] == Trimestres{17});
         CHECK(lot.sam[0] == salaire);
@@ -689,7 +689,7 @@ TEMPLATE_TEST_CASE("Régime général : majoration de 10 % et montants pour la r
     SECTION("cas 17 : pension avec décote, puis droit non ouvert") {
         const Tranche c{1978, 2016, Cents{1'440'000}, 4};
         CHECK(liquide(date(1955, 1, 15), date(2017, 2, 1), c, 3) ==
-              MontantsPensionRg{Cents{53'175}, Cents{48'341}, Cents{0}, Cents{56'048}});
+              MontantsPensionRg{Cents{54'271}, Cents{49'337}, Cents{0}, Cents{56'386}});
         CHECK(liquide(date(1955, 1, 15), date(2017, 1, 1), c, 3) == MontantsPensionRg{});
     }
 }
@@ -933,9 +933,9 @@ TEST_CASE("Barèmes FP : les sédentaires ont le barème du régime général", 
     LotLiquidation lot;
     std::vector<ParametresFp> attendus;
     for (const Date effet : {date(2026, 8, 1), date(2026, 9, 1), date(2032, 1, 1)}) {
-        // Le premier et le dernier jour de chaque trimestre de naissance, de 1958 à 1970. Né
-        // le 31 décembre 1957 : barème de 1958 des deux côtés (EAD-011).
-        for (int k = 0; k < 13 * 4; ++k) {
+        // Le premier et le dernier jour de chaque trimestre de naissance, d'avril 1958 à 1970. Avant
+        // 1958, le barème public est encore celui de 1958 (EAD-011).
+        for (int k = 1; k < 13 * 4; ++k) {
             const Date debut = date(1958 + k / 4, 1 + 3 * static_cast<unsigned>(k % 4), 1);
             for (const Date naissance : {debut, debut - std::chrono::days{1}, debut + std::chrono::days{61}}) {
                 const auto p = parametres_fp(fp->parametres, CategorieFp::Sedentaire, naissance, effet);
