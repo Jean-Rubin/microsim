@@ -254,3 +254,120 @@ champ d'application TestActifs:
   assertion (en_2011.trimestres_decote = 11)
   assertion (en_2011.pension_mensuelle = 1 013,19 €)
 ```
+
+## Cas 3 : surcote
+
+Sédentaires, pension à 75 % avant surcote sauf le second : 18 000 / 12 = 1 500,00 €. Les trimestres de
+surcote sont des trimestres civils entiers après 60 ans et le 1er janvier 2004.
+
+- **Avant 2004** : né le 10 février 1938, effet au 1er décembre 2003. 45 ans de services, 180
+  trimestres pour 150 : aucune surcote, **1 500,00 €**.
+- **Avant avril 2009** : né le 10 février 1945, 60 ans en 2005, effet au 1er février 2009. Services de
+  1968 à 2008, 41 ans, 14 975 jours, 164 trimestres pour 154 requis : dix de trop. Quinze trimestres
+  civils depuis 60 ans (trois en 2005, douze de 2006 à 2008). Dix à 0,75 % : 1 500 × 7,5 % =
+  **112,50 €**.
+- **Le même, parti au privé en 2006** : 38 ans de services, 13 880 jours, 152 trimestres. Pension :
+  18 000 × 152 / 154 / 12 = 1 480,519 €. Seuls comptent les trois trimestres de services de 2005 :
+  1 480,519 × 2,25 % = 33,3117 → **33,31 €**.
+- **Depuis avril 2009** : le même que le deuxième, avec les deux premiers trimestres de 2009, effet au
+  1er juillet 2009. 15 158 jours, durée de 166, douze de trop pour dix-sept trimestres civils. Les
+  derniers d'abord : deux à 1,25 %, dix à 0,75 %, 10 % : **150,00 €**.
+- **Limite de vingt trimestres** : né le 10 février 1942, effet au 1er juillet 2010. Services de 1963 à
+  juin 2010, 190 trimestres pour 150. Vingt-six trimestres civils depuis 2004, ramenés à vingt : six
+  depuis 2009 à 1,25 %, quatorze à 0,75 %, 18 % : **270,00 €**.
+- **Sans limite** : le même, effet au 1er janvier 2011. Vingt-huit trimestres, huit à 1,25 %, vingt à
+  0,75 %, 25 % : **375,00 €**.
+- **Actif** : né le 10 février 1950, 55 ans en 2005, effet au 1er janvier 2011. 41 ans de services, 164
+  trimestres pour 154. La surcote court de 60 ans, le 10 février 2010, et non de 55 : trois
+  trimestres en 2010, à 1,25 % : 1 500 × 3,75 % = **56,25 €**.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestSurcotes:
+  résultat en_2003 contenu Fp_liquidation.LiquidationFp
+  résultat en_2008 contenu Fp_liquidation.LiquidationFp
+  résultat au_prive contenu Fp_liquidation.LiquidationFp
+  résultat en_2009 contenu Fp_liquidation.LiquidationFp
+  résultat en_2010 contenu Fp_liquidation.LiquidationFp
+  résultat en_2011 contenu Fp_liquidation.LiquidationFp
+  résultat actif contenu Fp_liquidation.LiquidationFp
+```
+
+```catala
+champ d'application TestSurcotes:
+  définition en_2003 égal à
+    (résultat de Pension avec {
+      -- naissance: |1938-02-10|
+      -- effet: |2003-12-01|
+      -- parametres: (bareme de 60 an, 150, 60 an, 60 an, 0 %)
+      -- jours: 16436
+      -- carriere: (annees de 1958, 2002, 4, 0)
+    }).p
+  définition en_2008 égal à
+    (résultat de Pension avec {
+      -- naissance: |1945-02-10|
+      -- effet: |2009-02-01|
+      -- parametres: (bareme de 60 an, 154, 60 an, 60 an, 0 %)
+      -- jours: 14975
+      -- carriere: (annees de 1968, 2008, 4, 0)
+    }).p
+  définition au_prive égal à
+    (résultat de Pension avec {
+      -- naissance: |1945-02-10|
+      -- effet: |2009-02-01|
+      -- parametres: (bareme de 60 an, 154, 60 an, 60 an, 0 %)
+      -- jours: 13880
+      -- carriere: (annees de 1968, 2005, 4, 0) ++ (annees de 2006, 2008, 0, 4)
+    }).p
+  définition en_2009 égal à
+    (résultat de Pension avec {
+      -- naissance: |1945-02-10|
+      -- effet: |2009-07-01|
+      -- parametres: (bareme de 60 an, 154, 60 an, 60 an, 0 %)
+      -- jours: 15158
+      -- carriere: (annees de 1968, 2008, 4, 0) ++ (annees de 2009, 2009, 2, 0)
+    }).p
+  définition en_2010 égal à
+    (résultat de Pension avec {
+      -- naissance: |1942-02-10|
+      -- effet: |2010-07-01|
+      -- parametres: (bareme de 60 an, 150, 60 an, 60 an, 0 %)
+      -- jours: 17348
+      -- carriere: (annees de 1963, 2009, 4, 0) ++ (annees de 2010, 2010, 2, 0)
+    }).p
+  définition en_2011 égal à
+    (résultat de Pension avec {
+      -- naissance: |1942-02-10|
+      -- effet: |2011-01-01|
+      -- parametres: (bareme de 60 an, 150, 60 an, 60 an, 0 %)
+      -- jours: 17532
+      -- carriere: (annees de 1963, 2010, 4, 0)
+    }).p
+  définition actif égal à
+    (résultat de Pension avec {
+      -- naissance: |1950-02-10|
+      -- effet: |2011-01-01|
+      -- parametres: (bareme de 55 an, 154, 55 an, 60 an, 0 %)
+      -- jours: 14975
+      -- jours_actifs: 14975
+      -- carriere: (annees de 1970, 2010, 4, 0)
+    }).p
+
+  assertion (en_2003.trimestres_surcote = 0)
+  assertion (en_2003.pension_mensuelle = 1 500,00 €)
+  assertion (en_2008.trimestres_surcote = 10)
+  assertion (en_2008.montant_surcote = 112,50 €)
+  assertion (en_2008.pension_mensuelle = 1 612,50 €)
+  assertion (au_prive.duree_assurance = 164)
+  assertion (au_prive.trimestres_surcote = 3)
+  assertion (au_prive.pension_base = 1 480,52 €)
+  assertion (au_prive.montant_surcote = 33,31 €)
+  assertion (en_2009.trimestres_surcote = 12)
+  assertion (en_2009.montant_surcote = 150,00 €)
+  assertion (en_2010.trimestres_surcote = 20)
+  assertion (en_2010.montant_surcote = 270,00 €)
+  assertion (en_2011.trimestres_surcote = 28)
+  assertion (en_2011.montant_surcote = 375,00 €)
+  assertion (actif.trimestres_surcote = 3)
+  assertion (actif.montant_surcote = 56,25 €)
+```

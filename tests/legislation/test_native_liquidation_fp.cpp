@@ -16,6 +16,7 @@
 #include <rapidcheck.h>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -35,7 +36,7 @@ Date date(int y, unsigned m, unsigned d) { return sys_days{year{y} / month{m} / 
 
 /// Barèmes publiés, et des coefficients de revalorisation pour les effets de 1990 à 2089, une
 /// année sur sept exceptée (MissingBareme). Minimum garanti : une valeur par année, à partir de
-/// 2008 (absent avant), autour de la valeur publiée.
+/// 1993 (absent avant), autour de la valeur publiée.
 const BaremesRg& baremes() {
     static const BaremesRg b = [] {
         auto r = charger_baremes_rg(std::filesystem::path{MICROSIM_LEGISLATION_DIR} / "baremes");
@@ -52,7 +53,7 @@ const BaremesRg& baremes() {
             r->coefficients.push_back(TableCoefficientsRg{date(y, 1, 1), date(y, 12, 31), Year{1930}, coef});
         }
         r->minimum_garanti.clear();
-        for (int y = 2008; y <= 2089; ++y) {
+        for (int y = 1993; y <= 2089; ++y) {
             r->minimum_garanti.push_back(MontantDateRg{date(y, 1, 1), Cents{1'000'000 + (y * 104'729) % 1'200'000}});
         }
         const auto transitions = charger_baremes_transitions(std::filesystem::path{MICROSIM_PARAMS_DIR});
@@ -185,22 +186,27 @@ ReformeFp leviers_fp_quelconques() {
     return r;
 }
 
-enum class Tirage : bool {
+enum class Tirage : std::uint8_t {
     Quelconque,
     ProcheDuMinimum,  ///< traitement modeste, durée souvent suffisante, services de 0 à 49 ans
+    Passe,            ///< effets de 1998 à 2024 ; une personne sur deux avec une carrière courte
 };
 
 Lot lot_quelconque(Tirage tirage = Tirage::Quelconque) {
-    const bool minimum = tirage == Tirage::ProcheDuMinimum;
+    const bool passe = tirage == Tirage::Passe;
+    const bool minimum = tirage == Tirage::ProcheDuMinimum || (passe && *rc::gen::inRange(0, 3) == 0);
     Lot lot;
-    const auto n = *rc::gen::inRange<std::size_t>(1, 9);
+    const auto n = passe ? *rc::gen::inRange<std::size_t>(8, 25) : *rc::gen::inRange<std::size_t>(1, 9);
     for (std::size_t i = 0; i < n; ++i) {
-        const Date naissance = date_quelconque(minimum ? 1955 : 1948, 1985);
-        const int an = static_cast<int>(year_month_day{naissance}.year());
         const bool actif = *rc::gen::inRange(0, 2) == 0;
-        const int age = actif ? *rc::gen::inRange(55, 66) : *rc::gen::inRange(60, 72);
+        const int age = actif ? *rc::gen::inRange(55, passe ? 60 : 66) : *rc::gen::inRange(60, 72);
+        const int effet_passe = passe ? *rc::gen::element(*rc::gen::inRange(1998, 2025), *rc::gen::inRange(2017, 2025), 2008, 2009, 2010, 2014) : 0;
+        const Date naissance = passe ? date_quelconque(effet_passe - age, effet_passe - age)
+                                     : date_quelconque(minimum ? 1955 : 1948, 1985);
+        const bool courte = passe && !minimum && *rc::gen::inRange(0, 2) == 0;
+        const int an = static_cast<int>(year_month_day{naissance}.year());
         Date effet = date(an + age, static_cast<unsigned>(*rc::gen::inRange(1, 13)), 1);
-        if (*rc::gen::inRange(0, 8) == 0) {
+        if (!passe && *rc::gen::inRange(0, 8) == 0) {
             effet = date(2026, *rc::gen::element(8U, 9U), 1);
         }
         // Cessation à l'effet, dans le mois qui précède, ou des années avant.
@@ -227,7 +233,9 @@ Lot lot_quelconque(Tirage tirage = Tirage::Quelconque) {
                                      ? std::optional{TrimestresAnnee{Trimestres{*rc::gen::inRange<std::int32_t>(0, 9)},
                                                                      Trimestres{*rc::gen::inRange<std::int32_t>(0, 5)}}}
                                      : std::nullopt);
-        const int debut = std::min(fin, minimum ? fin - *rc::gen::element(0, 15, 30, 40) - *rc::gen::inRange(0, 10) : an + *rc::gen::inRange(16, 45));
+        const int debut = std::min(fin, minimum  ? fin - *rc::gen::element(0, 15, 30, 40) - *rc::gen::inRange(0, 10)
+                                        : courte ? fin - *rc::gen::inRange(18, 40)
+                                                 : an + *rc::gen::inRange(16, 45));
         const auto jours = static_cast<std::int32_t>((fin - debut) * 365) + jours_annee;
         lot.jours.push_back(Jours{jours});
         lot.actifs.push_back(Jours{actif ? *rc::gen::element(jours, 6'208, 6'209, 6'210) : *rc::gen::element(0, 6'208)});
@@ -256,7 +264,7 @@ Lot lot_quelconque(Tirage tirage = Tirage::Quelconque) {
             }
         }
 
-        const int entree = an + (minimum ? *rc::gen::element(18, 20, 40, 40) : *rc::gen::inRange(16, 30));
+        const int entree = courte ? debut : an + (minimum ? *rc::gen::element(18, 20, 40, 40) : *rc::gen::inRange(16, 30));
         const bool complete = minimum || *rc::gen::inRange(0, 3) != 0;  // surcote, sinon rare
         for (int a = std::min(entree, debut); a <= static_cast<int>(year_month_day{effet}.year()); ++a) {
             lot.annee.push_back(Year{a});
@@ -411,4 +419,47 @@ TEST_CASE("backend natif : minimum garanti = Catala, pensions proches du minimum
     CHECK(portes_surcote > 0);
     CHECK(portes_age > 0);
     CHECK(portes_et_reduits > 0);
+}
+
+TEST_CASE("backend natif : pension publique = Catala, règles passées", "[fast][legislation][fonction_publique][historique]") {
+    // Une règle par compteur.
+    std::size_t semestres = 0;                    // avant 2004
+    std::array<std::size_t, 4> decotes{};         // droit ouvert en 2006-2010, en 2011-2015, ensuite ; actifs
+    std::array<std::size_t, 4> surcotes{};        // avant avril 2009, avant novembre 2010, ensuite, limitées à vingt
+    const bool ok = rc::check("NativeBackend::liquidation_fp = CatalaBackend::liquidation_fp, règles passées", [&] {
+        const Lot lot = lot_quelconque(Tirage::Passe);
+        const Sorties c = liquide(CatalaBackend{baremes()}, lot);
+        const std::string diff = compare(lot, c, liquide(NativeBackend{baremes()}, lot));
+        if (!diff.empty()) {
+            RC_FAIL(diff);
+        }
+        for (std::size_t i = 0; i < lot.person.size(); ++i) {
+            if (std::ranges::contains(c.echecs, lot.person[i], &LegislationFailure::person) ||
+                c.statut[i] != StatutLiquidation::Liquidee) {
+                continue;
+            }
+            const Date effet = lot.effet[i];
+            semestres += effet < date(2004, 1, 1) ? 1U : 0U;
+            if (c.decote[i] > Trimestres{0}) {
+                const int ouverture = static_cast<int>(year_month_day{c.ouverture[i]}.year());
+                decotes[ouverture <= 2010 ? 0 : ouverture <= 2015 ? 1 : 2] += c.base[i] < c.sans_decote[i] ? 1U : 0U;
+                decotes[3] += lot.actifs[i] >= Jours{6'209} ? 1U : 0U;
+            }
+            if (c.montant_surcote[i] > Cents{0}) {
+                surcotes[effet < date(2009, 4, 1) ? 0 : effet < date(2010, 12, 1) ? 1 : 2] += 1U;
+                surcotes[3] += effet < date(2010, 12, 1) && c.surcote[i] == Trimestres{20} ? 1U : 0U;
+            }
+        }
+    });
+    CHECK(ok);
+    INFO(semestres << " avant 2004 ; décotes " << decotes[0] << ", " << decotes[1] << ", " << decotes[2] << ", dont "
+                   << decotes[3] << " actifs ; surcotes " << surcotes[0] << ", " << surcotes[1] << ", " << surcotes[2]
+                   << ", dont " << surcotes[3] << " limitées");
+    CHECK(semestres > 10);
+    for (const std::size_t compte : decotes) {
+        CHECK(compte > 10);
+    }
+    for (const std::size_t compte : surcotes) {
+        CHECK(compte > 10);
+    }
 }

@@ -152,6 +152,11 @@ déclaration champ d'application LiquidationFp:
   interne age_legal contenu durée
   interne surcote_parentale contenu booléen
   interne date_debut_surcote contenu date
+  # Trimestres accomplis après cette date, avant toute limite de durée ; dont depuis 2009.
+  interne trimestres_surcote_potentiels contenu entier
+  interne surcote_potentielle_depuis_2009 contenu entier
+  # Majoration de la pension pour tous les trimestres de surcote.
+  interne taux_surcote contenu décimal
   interne mois_jusqu_a_l_annulation contenu entier
   interne trimestres_manquants_age contenu entier
   interne trimestres_manquants_duree contenu entier
@@ -709,6 +714,23 @@ celui-ci est égal ou supérieur à soixante-trois ans » compte aussi. L'articl
 précède l'âge **légal**, même pour un actif. Les deux surcotes ne se cumulent pas (V) :
 un trimestre civil ne compte qu'une fois, à partir du plus précoce des deux âges.
 
+**Règles passées.** Aucune majoration avant 2004, ni pour un trimestre antérieur au 1er janvier
+2004. Ensuite, selon la date d'effet :
+
+- jusqu'au 31 mars 2009 (LEGIARTI000006362704), « le coefficient de majoration est de 0,75 % par
+  trimestre supplémentaire, dans la limite de vingt trimestres », pour les seuls « trimestres de
+  **services** effectués » : les trimestres d'un autre régime ne comptent pas ;
+- à compter du 1er avril 2009 (LEGIARTI000019959691 ; loi n° 2008-1330, article 89), les
+  « trimestres d'**assurance** » cotisés, tous régimes, à 1,25 %, toujours dans la limite de vingt.
+  Ces modifications « sont applicables aux trimestres d'assurance cotisés et effectués à compter du
+  1er janvier 2009 » : un trimestre antérieur garde l'ancienne règle, 0,75 % et services seuls ;
+- à compter du 11 novembre 2010 (LEGIARTI000023033613 ; loi n° 2010-1330, article 50), plus de limite.
+
+Quand la durée ou la limite de vingt trimestres en écarte, ce sont les derniers accomplis qui
+comptent, comme au régime général. Jusqu'en mars 2009, le nombre de trimestres était « arrondi à
+l'entier supérieur » : le modèle compte des trimestres civils entiers pour toutes les périodes
+(EAD-010).
+
 ```catala-metadata
 déclaration trimestres_civils_entiers
   contenu entier
@@ -738,26 +760,55 @@ champ d'application LiquidationFp:
       et trimestres_bonification + trimestres_majoration
            + trimestres_enfants_autres_regimes >= 1
 
+  # Le premier trimestre qui compte commence après cette date : le 1er janvier 2004 au plus tôt.
   définition date_debut_surcote égal à
     soit droit_commun égal à
       date_naissance + (parametres.age_surcote + decalage_applique) dans
     soit parentale égal à
       date_naissance + (age_legal - anticipation_surcote_parentale) dans
-    si surcote_parentale et parentale < droit_commun alors parentale
-    sinon droit_commun
+    Date.max de |2003-12-31|,
+      (si surcote_parentale et parentale < droit_commun alors parentale
+       sinon droit_commun)
 
-  définition trimestres_surcote égal à
+  # Un trimestre cotisé dans un autre régime compte s'il est accompli depuis 2009, pour une pension
+  # prenant effet à compter du 1er avril 2009.
+  définition trimestres_surcote_potentiels égal à
+    Entier.somme de
+      (transforme chaque a parmi carriere en
+         Entier.min de
+           (a.trimestres_services
+              + (si a.annee >= 2009 et date_effet >= |2009-04-01|
+                 alors a.trimestres_cotises_autres_regimes
+                 sinon 0)),
+           (trimestres_civils_entiers de a.annee, date_debut_surcote, date_effet))
+
+  définition surcote_potentielle_depuis_2009 égal à
+    si date_effet < |2009-04-01| alors 0
+    sinon
+      Entier.somme de
+        (transforme chaque a parmi carriere tel que a.annee >= 2009 en
+           Entier.min de
+             (a.trimestres_services + a.trimestres_cotises_autres_regimes),
+             (trimestres_civils_entiers de a.annee, date_debut_surcote, date_effet))
+
+  étiquette sans_limite définition trimestres_surcote égal à
     si droit_ouvert
     alors
-      Entier.min de
-        (Entier.somme de
-           (transforme chaque a parmi carriere en
-              Entier.min de
-                (a.trimestres_services + a.trimestres_cotises_autres_regimes),
-                (trimestres_civils_entiers de
-                   a.annee, date_debut_surcote, date_effet))),
+      Entier.min de trimestres_surcote_potentiels,
         (Entier.positif de (duree_assurance - duree_requise))
     sinon 0
+  exception sans_limite définition trimestres_surcote
+    sous condition droit_ouvert et date_effet < |2010-11-11|
+    conséquence égal à
+      Entier.min de 20,
+        (Entier.min de trimestres_surcote_potentiels,
+           (Entier.positif de (duree_assurance - duree_requise)))
+
+  définition taux_surcote égal à
+    soit depuis_2009 égal à
+      Entier.min de trimestres_surcote, surcote_potentielle_depuis_2009 dans
+    coefficient_majoration_par_trimestre * (décimal de depuis_2009)
+      + 0,75 % * (décimal de (trimestres_surcote - depuis_2009))
 ```
 
 ## Majoration pour enfants
@@ -890,8 +941,7 @@ champ d'application LiquidationFp:
       * (1,0 - coefficient_minoration_par_trimestre * (décimal de trimestres_decote))
 
   définition surcote_annuelle égal à
-    pension_annuelle_sans_decote
-      * coefficient_majoration_par_trimestre * (décimal de trimestres_surcote)
+    pension_annuelle_sans_decote * taux_surcote
 
   définition porte_au_minimum égal à
     ouvre_minimum_garanti

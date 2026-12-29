@@ -51,6 +51,10 @@ constexpr std::int64_t kPourcentageMaximum = 75;
 constexpr std::int64_t kPourcentageMaximumAvecBonifications = 80;
 constexpr std::int64_t kDecoteMaximum = 20;
 constexpr std::int64_t kMajoration = 1'250;
+constexpr std::int64_t kMajorationAvant2009 = 750;
+constexpr std::int64_t kSurcoteMaximumAvant2010 = 20;
+constexpr Date kSurcoteDe2009 = detail::jour(2009, 4, 1);         // loi n° 2008-1330, art. 89
+constexpr Date kSurcoteSansLimite = detail::jour(2010, 11, 11);  // loi n° 2010-1330, art. 50
 constexpr std::int64_t kAgeSurcoteParentaleMois = 63 * 12;
 constexpr std::int64_t kAnticipationSurcoteParentaleMois = 12;
 constexpr std::int64_t kTrimestresParAnnee = 4;
@@ -244,20 +248,31 @@ bool liquider(const LiquidationFpIn& in, std::size_t i, const BaremesRg& baremes
 
     // Surcote, et surcote parentale.
     std::int64_t surcote = 0;
+    std::int64_t surcote_depuis_2009 = 0;
     if (ouvert && duree > requise) {
         const std::int64_t age_legal = b->sedentaire.age_ouverture.count() + decalage;
         Date debut = detail::ajoute_mois(naissance, p.age_surcote.count() + decalage);
         if (age_legal >= kAgeSurcoteParentaleMois && bonification + majoration + enfants_rg >= 1) {
             debut = std::min(debut, detail::ajoute_mois(naissance, age_legal - kAnticipationSurcoteParentaleMois));
         }
+        debut = std::max(debut, detail::jour(2003, 12, 31));
         const Year premiere = std::chrono::year_month_day{debut}.year();
         for (std::size_t k = first; k < last; ++k) {
             if (c.annee[k] >= premiere) {  // avant, aucun trimestre civil ne suit `debut`
-                surcote += std::min<std::int64_t>(c.trimestres_autres_regimes[k].value() + c.trimestres_cotises[k].value(),
-                                                  detail::trimestres_civils_entiers(c.annee[k], debut, effet));
+                const bool regle_de_2009 = c.annee[k] >= Year{2009} && effet >= kSurcoteDe2009;
+                const std::int64_t accomplis =
+                    std::min<std::int64_t>(c.trimestres_autres_regimes[k].value() +
+                                               (regle_de_2009 ? c.trimestres_cotises[k].value() : 0),
+                                           detail::trimestres_civils_entiers(c.annee[k], debut, effet));
+                surcote += accomplis;
+                surcote_depuis_2009 += regle_de_2009 ? accomplis : 0;
             }
         }
         surcote = std::min(surcote, duree - requise);
+        if (effet < kSurcoteSansLimite) {
+            surcote = std::min(surcote, kSurcoteMaximumAvant2010);
+        }
+        surcote_depuis_2009 = std::min(surcote_depuis_2009, surcote);
     }
 
     // Montants.
@@ -287,7 +302,8 @@ bool liquider(const LiquidationFpIn& in, std::size_t i, const BaremesRg& baremes
         const i128 den = dt * 100 * requise;
         sans_decote = detail::arrondi(num, den);
         const i128 minoree = k1e5 - i128{p.minoration.value()} * decote;
-        const i128 part_surcote = kMajoration * surcote;
+        const i128 part_surcote =
+            kMajoration * surcote_depuis_2009 + kMajorationAvant2009 * (surcote - surcote_depuis_2009);
         const i128 somme = minoree + part_surcote;
         const i128 majoree =
             k1e5 + (eleves >= kEnfantsMajoration
