@@ -388,10 +388,11 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   - **pension publique dans le plafond** : elle compte sans sa surcote, au prorata de la base et de la surcote quand il y a une majoration pour enfants. Portée au minimum garanti, elle compte en entier. Quand la surcote seule la place au-dessus de ce minimum, elle compte pour sa base, qui peut être un peu plus basse que lui ;
   - **RAFP** : la rente compte, le capital non. Aucun texte lu ne le dit en ces termes : la rente est la pension mensuelle d'un régime obligatoire, le capital n'en est pas une ;
   - **plafond** : celui du 1er janvier de l'année, alors que le droit le relève aussi en cours d'année avec le SMIC (EAD-015) ;
-  - **montants d'avant 2023** : le relèvement de septembre 2023 s'applique à toutes les pensions, même anciennes (EAD-001 et EAD-015). Le minimum est servi d'office : toutes les pensions sont supposées demandées.
+  - **pensions prises avant 2004** : le minimum d'un polypensionné n'est pas réduit au plus élevé de ses régimes (ancien article L. 173-2, LEGIARTI000006740908). Le modèle n'a qu'un régime qui relève de ce minimum ;
+  - **avant avril 1983**, date de création du minimum : montants d'avril 1983 ramenés par les prix (EAD-067). Le minimum est servi d'office : toutes les pensions sont supposées demandées.
 - **Justification** : la population ne connaît ni parents au foyer ni aidants. Le moteur change les barèmes une fois par an.
-- **Biais attendu** : complément un peu sous-estimé après une hausse du plafond en cours d'année, et pour les parents au foyer ou les aidants proches de 120 trimestres ; surestimé pour les pensions prises avant septembre 2023, et, de la rente RAFP au plus, après un départ pour carrière longue. Polypensionnés : le minimum garanti trop fréquent (EAD-050) remplit leur plafond, donc réduit leur complément.
-- **Tests** : `legislation/regime_general/tests/test_rg_minimum.catala_fr` (cas 1 à 17, dont un polypensionné écrêté par sa pension publique) ; `tests/legislation/test_minimum_rg.cpp`, dont deux carrières simulées ; audit par recalcul ; invariant `PensionMinimumInconsistent`.
+- **Biais attendu** : complément un peu sous-estimé après une hausse du plafond en cours d'année, et pour les parents au foyer ou les aidants proches de 120 trimestres ; surestimé, de la rente RAFP au plus, après un départ pour carrière longue. Polypensionnés : le minimum garanti trop fréquent (EAD-050) remplit leur plafond, donc réduit leur complément.
+- **Tests** : `legislation/regime_general/tests/test_rg_minimum.catala_fr` (cas 1 à 18, dont un polypensionné écrêté par sa pension publique et les règles de 1983 à 2012) ; `tests/legislation/test_minimum_rg.cpp`, dont deux carrières simulées ; audit par recalcul ; invariant `PensionMinimumInconsistent`.
 - **Depuis** : J3, tâche 7.
 
 ### EAD-034 — Agirc-Arrco : réversion

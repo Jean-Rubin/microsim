@@ -96,6 +96,7 @@ struct Lot {
     std::vector<Trimestres> cotises;
     std::vector<Trimestres> cotises_tous_regimes;
     std::vector<NombreEnfants> enfants;
+    std::vector<Cents> surcote;  ///< vide : nulle
     std::vector<Cents> complement;
     std::vector<Cents> servi;
 
@@ -125,7 +126,7 @@ struct Lot {
         return backend.minimum_rg(
             MinimumRgIn{person, effet, base, complementaire, publique_servie, publique_base, publique_surcote,
                         publique_minimum, rente, decote, duree, duree_tous_regimes, requise, cotises,
-                        cotises_tous_regimes, enfants},
+                        cotises_tous_regimes, enfants, surcote},
             MinimumRgOut{complement, servi});
     }
 };
@@ -163,6 +164,30 @@ TEMPLATE_TEST_CASE("minimum contributif : cas types", "[fast][legislation]", Cat
     CHECK(lot.servi == std::vector<Cents>{Cents{20'394}, Cents{25'629}, Cents{35'930}, Cents{7'815}, Cents{7'891},
                                           Cents{0}, Cents{0}, Cents{22'433}, Cents{11'089}, Cents{0}, Cents{4'089},
                                           Cents{20'394}});
+}
+
+TEMPLATE_TEST_CASE("minimum contributif : pensions prises de 1983 à 2012", "[fast][legislation][historique]",
+                   CatalaBackend, NativeBackend) {
+    // Cas 18 de test_rg_minimum.catala_fr : 120 trimestres au régime général, dont 60 cotisés, et 50
+    // dans un autre régime. Montants lus dans le barème.
+    const TestType backend{baremes()};
+    const auto cas = [&](Date effet, std::int64_t pension, std::int64_t surcote, std::int32_t proratisation) {
+        Lot lot;
+        lot.add({.pension = Cents{pension},
+                 .complementaire = Cents{200'000},
+                 .duree = 120,
+                 .cotises = 60,
+                 .effet = effet,
+                 .requise = proratisation,
+                 .autres_regimes = 50});
+        lot.surcote = {Cents{surcote}};
+        REQUIRE(lot.run(backend).has_value());
+        return lot.complement.front();
+    };
+    CHECK(cas(date(1992, 6, 1), 30'000, 0, 150) == Cents{5'456});
+    CHECK(cas(date(2005, 6, 1), 38'000, 1'000, 154) == Cents{652});
+    CHECK(cas(date(2010, 6, 1), 40'000, 1'000, 160) == Cents{2'046});
+    CHECK(cas(date(2012, 6, 1), 40'000, 1'000, 160) == Cents{0});
 }
 
 TEMPLATE_TEST_CASE("minimum contributif : cas types d'un polypensionné", "[fast][legislation]", CatalaBackend,
@@ -251,7 +276,7 @@ TEMPLATE_TEST_CASE("minimum contributif : leviers de réforme", "[fast][legislat
 TEST_CASE("minimum contributif : échecs", "[fast][legislation]") {
     const CatalaBackend backend{baremes()};
     Lot lot;
-    lot.add({.effet = date(2012, 12, 1)});  // avant les barèmes publiés
+    lot.add({.effet = date(1983, 3, 1)});  // avant les barèmes publiés
     lot.add({.duree = 100, .cotises = 101});
     lot.add({});
     const BatchResult r = lot.run(backend);
@@ -270,10 +295,11 @@ TEST_CASE("minimum contributif : barèmes publiés, puis projetés depuis 2026",
     const auto b = baremes_depuis_hypotheses(baremes(), indices, Year{2010}, Year{2040});
     REQUIRE(b.has_value());
     const auto montants = [&](int annee) { return minimum_en_vigueur(b->minimum_contributif, date(annee, 7, 1)); };
-    // Avant 2013 : les montants d'avril 2013 suivent les prix de l'année précédente (× 93.6992 /
-    // 98.8242 en 2010), le plafond de janvier 2013 le salaire moyen (× 32654.49 / 33853.93).
-    CHECK(montants(2010) == MinimumContributifDate{date(2010, 1, 1), Cents{715'652}, Cents{782'012}});
-    CHECK(montant_en_vigueur(b->minimum_contributif_plafond, date(2010, 1, 1)) == Cents{99'174});
+    // Barème de la CNAV depuis avril 1983 (26 400 F, soit 4 024,65 €) ; aucun plafond avant 2012.
+    CHECK(montants(1983) == MinimumContributifDate{date(1983, 4, 1), Cents{402'465}, Cents{402'465}});
+    CHECK(montants(2010) == MinimumContributifDate{date(2010, 4, 1), Cents{714'775}, Cents{781'053}});
+    CHECK_FALSE(montant_en_vigueur(b->minimum_contributif_plafond, date(2011, 12, 31)).has_value());
+    CHECK(montant_en_vigueur(b->minimum_contributif_plafond, date(2012, 1, 1)) == Cents{100'500});
     // Le relèvement de septembre 2023 ne vaut plus pour les pensions prises avant lui.
     CHECK(montants(2023)->majore < Cents{950'000});
     CHECK(minimum_en_vigueur(b->minimum_contributif, date(2023, 9, 1))->majore == Cents{1'017'086});
@@ -284,7 +310,7 @@ TEST_CASE("minimum contributif : barèmes publiés, puis projetés depuis 2026",
     // Après 2026, le salaire moyen, sans arrondis enchaînés.
     const double hausse = indices.salaire(Year{2040}) / indices.salaire(Year{2026});
     CHECK(montants(2040)->majore == Cents{std::llround(1'084'722 * hausse)});
-    CHECK_FALSE(montants(2009).has_value());
+    CHECK_FALSE(montants(1982).has_value());
 }
 
 TEST_CASE("minimum contributif : revalorisé avec la pension", "[fast][legislation]") {

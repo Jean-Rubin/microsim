@@ -19,13 +19,18 @@ Champ simplifié (registre `docs/ecarts-au-droit.md`, EAD-033) : trimestres de p
 foyer et d'aidant absents, aucune révision après la liquidation.
 
 ```catala-metadata
-# Valeur du droit en vigueur, hors du champ d'une réforme (article D. 351-2-2 CSS).
-déclaration seuil_en_vigueur contenu entier égal à 120
+# Valeur du droit, hors du champ d'une réforme : 120 trimestres (article D. 351-2-2 CSS) pour les
+# pensions prenant effet à compter du 1er avril 2009, aucun seuil avant.
+déclaration seuil_du_droit contenu entier
+  dépend de date_effet contenu date
+  égal à si date_effet < |2009-04-01| alors 0 sinon 120
 
 déclaration champ d'application MinimumRg:
   entrée date_effet contenu date
   # Montant mensuel de `LiquidationRg`, sans surcote ni majoration pour enfants.
   entrée pension_base contenu argent
+  # Surcote mensuelle de la même pension : elle ne compte qu'avant avril 2009.
+  entrée surcote contenu argent
   # Retraites complémentaires personnelles du mois de la date d'effet, majorations
   # pour enfants comprises.
   entrée pension_complementaire contenu argent
@@ -78,6 +83,8 @@ déclaration champ d'application MinimumRg:
   interne au_prorata contenu décimal
     dépend de trimestres contenu entier
   interne pension contenu décimal
+  # Celle que l'on compare au minimum.
+  interne pension_comparee contenu décimal
   interne minimum_mensuel contenu décimal
   interne complement_avant_plafond contenu décimal
   # Pension publique que compte le plafond.
@@ -93,6 +100,7 @@ déclaration champ d'application MinimumRg:
 ```catala
 champ d'application MinimumRg:
   assertion pension_base >= 0 €
+  assertion surcote >= 0 €
   assertion pension_complementaire >= 0 €
   assertion pension_publique >= 0 €
   assertion pension_publique_base >= 0 €
@@ -109,7 +117,8 @@ champ d'application MinimumRg:
   assertion nombre_enfants_eus >= 0
   assertion montant_simple > 0 €
   assertion montant_majore >= montant_simple
-  assertion plafond_mensuel > 0 €
+  # Nul, donc sans objet, pour une pension antérieure au plafond (2012).
+  assertion plafond_mensuel > 0 € ou date_effet < |2012-01-01|
 ```
 
 ## Champ d'une réforme
@@ -122,7 +131,7 @@ champ d'application MinimumRg:
   définition coefficient_montant_simple égal à 1,0
   définition coefficient_montant_majore égal à 1,0
   définition coefficient_plafond égal à 1,0
-  définition seuil_trimestres_cotises égal à seuil_en_vigueur
+  définition seuil_trimestres_cotises égal à seuil_du_droit de date_effet
   définition reforme_effet_a_partir_du égal à |1800-01-01|
 
   définition reforme_applicable égal à date_effet >= reforme_effet_a_partir_du
@@ -136,7 +145,8 @@ champ d'application MinimumRg:
     (plafond_mensuel / 1 €)
     * (si reforme_applicable alors coefficient_plafond sinon 1,0)
   définition seuil_applique égal à
-    si reforme_applicable alors seuil_trimestres_cotises sinon seuil_en_vigueur
+    si reforme_applicable alors seuil_trimestres_cotises
+    sinon seuil_du_droit de date_effet
 ```
 
 ## Montant minimum
@@ -175,10 +185,27 @@ obligatoires, est au moins égale à un seuil » (L. 351-10) : **120 trimestres*
 quatre par année civile (D. 351-2-2 CSS, LEGIARTI000054589231). Le seuil se lit donc tous
 régimes, alors que le supplément ne porte que sur les trimestres du régime général.
 
+**Pensions plus anciennes.** Le minimum existe depuis le 1er avril 1983.
+
+- **Avant le 1er janvier 2004** (R. 351-25, LEGIARTI000006749365) : un seul montant, 26 400 F par
+  an au 1er avril 1983, réduit « à autant de cent cinquantièmes que l'assuré justifie de
+  trimestres d'assurance ». Ni supplément (les deux montants du barème sont égaux), ni partage
+  entre les régimes : le dénominateur reste la durée de proratisation, 150 trimestres.
+- **À compter du 1er janvier 2004** (L. 351-10, LEGIARTI000006742926 ; D. 351-2-1,
+  LEGIARTI000006736531) : supplément au titre des périodes cotisées, et partage selon la durée
+  tous régimes.
+- **À compter du 1er avril 2009** (L. 351-10, LEGIARTI000019959492 ; loi n° 2008-1330,
+  articles 81, II, et 89, III) : le supplément demande 120 trimestres cotisés. La surcote
+  « s'ajoute également à ce montant minimum », et se calcule sur la pension avant qu'il ne la
+  porte (D. 351-2-1, LEGIARTI000020090091). Jusque-là, l'article n'ajoutait au minimum que les
+  majorations pour enfants et pour conjoint : c'est la pension **surcote comprise** qui se
+  compare au minimum.
+
 ```catala
 champ d'application MinimumRg:
   définition duree_de_reference égal à
     si duree_assurance < duree_proratisation et duree_tous_regimes > duree_proratisation
+       et date_effet >= |2004-01-01|
     alors duree_tous_regimes
     sinon duree_proratisation
 
@@ -193,10 +220,12 @@ champ d'application MinimumRg:
        sinon 0,0)
 
   définition pension égal à pension_base / 1 €
+  définition pension_comparee égal à
+    si date_effet < |2009-04-01| alors (pension_base + surcote) / 1 € sinon pension
 
   définition complement_avant_plafond égal à
     si trimestres_decote > 0 alors 0,0
-    sinon Décimal.max de 0,0, (minimum_mensuel - pension)
+    sinon Décimal.max de 0,0, (minimum_mensuel - pension_comparee)
 ```
 
 ## Plafond des retraites personnelles
@@ -211,6 +240,9 @@ complémentaires », comptent avec leurs majorations pour enfants, mais **sans l
 Leurs montants « sont ceux afférents au mois civil de la date d'effet » de la pension du
 régime général : une pension publique prise des années plus tôt compte donc pour son montant
 revalorisé.
+
+**Date.** Ce plafond ne vise que les « pensions prenant effet à compter du 1er janvier 2012 »
+(loi n° 2010-1594, article 110, II ; LEGIARTI000023271329). Aucun avant.
 
 **Pension publique.** Elle compte portée à son minimum garanti. Quand ce minimum la
 complète, il l'aurait portée au même montant sans surcote : elle compte en entier. Sinon,
@@ -240,7 +272,8 @@ champ d'application MinimumRg:
     sinon (pension_publique / 1 €) * sans_surcote / avec_surcote
 
   définition depassement égal à
-    Décimal.max de 0,0,
+    si date_effet < |2012-01-01| alors 0,0
+    sinon Décimal.max de 0,0,
       ((pension + complement_avant_plafond) * coefficient_enfants
        + pension_complementaire / 1 €
        + pension_publique_retenue

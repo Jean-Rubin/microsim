@@ -222,6 +222,8 @@ struct MinimumRgIn {
     std::span<const Trimestres> trimestres_cotises;  ///< au régime général, de toute la carrière
     std::span<const Trimestres> trimestres_cotises_tous_regimes;
     std::span<const NombreEnfants> nombre_enfants_eus;
+    /// Facultative (vide : nulle) : surcote mensuelle, comptée pour un effet antérieur à avril 2009.
+    std::span<const Cents> surcote{};
 };
 
 struct MinimumRgOut {

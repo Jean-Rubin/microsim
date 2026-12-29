@@ -269,6 +269,7 @@ ResultatLiquidations liquider_droits_propres(const ContexteRg& ctx, const FaitsD
         minimum.ajouter(x.person,
                         FaitsMinimumRg{.effet = *x.effet_rg,
                                        .pension_base = x.rg.base,
+                                       .surcote = x.rg.surcote,
                                        .pension_complementaire = x.agirc_arrco ? x.agirc_arrco->montants.total : Cents{0},
                                        .publique = publique,
                                        .rente_rafp = d.rente_rafp,

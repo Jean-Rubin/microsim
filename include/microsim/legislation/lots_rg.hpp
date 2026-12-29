@@ -346,6 +346,7 @@ private:
 struct FaitsMinimumRg {
     Date effet;
     Cents pension_base;            ///< régime général, sans surcote ni majoration
+    Cents surcote{0};              ///< régime général
     Cents pension_complementaire;  ///< Agirc-Arrco, majorations comprises
     MontantsPensionRg publique{};  ///< nulle sans pension publique
     Cents rente_rafp{0};
@@ -385,6 +386,7 @@ private:
     std::vector<Trimestres> duree_assurance_;
     std::vector<Trimestres> duree_tous_regimes_;
     std::vector<Trimestres> duree_proratisation_;
+    std::vector<Cents> surcote_;
     std::vector<Trimestres> cotises_;
     std::vector<Trimestres> cotises_tous_regimes_;
     std::vector<NombreEnfants> enfants_eus_;

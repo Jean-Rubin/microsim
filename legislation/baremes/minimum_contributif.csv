@@ -3,9 +3,52 @@
 # périodes cotisées, dû à partir de 120 trimestres cotisés (D. 351-2-2 CSS).
 # Montants à la date d'effet de la pension ; une pension servie suit ensuite les prix.
 # Montants en centimes, par date d'effet : une ligne vaut jusqu'à la suivante. Une date antérieure à la première ligne est une erreur MissingBareme.
+# Avant le 01/01/2004 : un seul montant (R. 351-25 CSS), répété dans les deux colonnes ; montants publiés en francs jusqu'en
+# 2001, divisés par 6,55957 et arrondis au centime. Avant le 01/04/2009, le montant majoré est dû sans seuil.
 # Relèvement exceptionnel au 01/09/2023 (réforme de 2023), puis revalorisation sur le SMIC.
 # Règle, version des textes et projection : docs/sources-J3.md § 3 et 6.
 # Colonnes : date_effet;minimum_annuel_cents;minimum_majore_annuel_cents;source
+1983-04-01;402465;402465;décret 83/773 du 30/08/1983, barème CNAV consulté le 29/12/2026
+1984-01-01;409710;409710;circulaire CNAV 4/84 du 05/01/1984, barème CNAV consulté le 29/12/2026
+1984-07-01;418723;418723;circulaire CNAV 62/84 du 06/06/1984, barème CNAV consulté le 29/12/2026
+1985-01-01;432959;432959;circulaire CNAV 130/84 du 27/12/1984, barème CNAV consulté le 29/12/2026
+1985-07-01;445082;445082;circulaire CNAV 61/85 du 10/06/1985, barème CNAV consulté le 29/12/2026
+1986-01-01;450869;450869;circulaire CNAV 1/86 du 02/01/1986, barème CNAV consulté le 29/12/2026
+1986-10-01;453123;453123;circulaire CNAV 68/86 du 23/09/1986, barème CNAV consulté le 29/12/2026
+1987-01-01;461279;461279;circulaire CNAV 89/86 du 18/12/1986, barème CNAV consulté le 29/12/2026
+1987-07-01;465892;465892;circulaire CNAV 51/87 du 05/05/1987, barème CNAV consulté le 29/12/2026
+1988-01-01;478005;478005;circulaire CNAV 121/87 du 23/12/1987, barème CNAV consulté le 29/12/2026
+1988-07-01;484219;484219;circulaire CNAV 67/88 du 01/06/1988, barème CNAV consulté le 29/12/2026
+1989-01-01;490514;490514;circulaire CNAV 138/88 du 15/12/1988, barème CNAV consulté le 29/12/2026
+1989-07-01;496400;496400;circulaire CNAV 36/89 du 17/03/1989, barème CNAV consulté le 29/12/2026
+1990-01-01;507072;507072;circulaire CNAV 125/89 du 29/12/1989, barème CNAV consulté le 29/12/2026
+1990-07-01;513664;513664;circulaire CNAV 62/90 du 13/06/1990, barème CNAV consulté le 29/12/2026
+1991-01-01;522396;522396;circulaire CNAV 2/91 du 04/01/1991, barème CNAV consulté le 29/12/2026
+1991-07-01;526576;526576;circulaire CNAV 62/91 du 10/07/1991, barème CNAV consulté le 29/12/2026
+1992-01-01;531841;531841;circulaire CNAV 8/92 du 06/01/1992, barème CNAV consulté le 29/12/2026
+1992-07-01;541414;541414;circulaire CNAV 56/92 du 01/06/1992, barème CNAV consulté le 29/12/2026
+1993-01-01;548453;548453;circulaire CNAV 17/93 du 05/02/1993, barème CNAV consulté le 29/12/2026
+1994-01-01;559422;559422;circulaire CNAV 22/94 du 31/01/1994, barème CNAV consulté le 29/12/2026
+1995-01-01;566135;566135;circulaire CNAV 20/95 du 08/02/1995, barème CNAV consulté le 29/12/2026
+1995-07-01;568965;568965;circulaire CNAV 57/95 du 20/07/1995, barème CNAV consulté le 29/12/2026
+1996-01-01;580344;580344;circulaire CNAV 6/96 du 16/01/1998, barème CNAV consulté le 29/12/2026
+1997-01-01;587308;587308;circulaire CNAV 90/96 du 30/12/1996, barème CNAV consulté le 29/12/2026
+1998-01-01;593769;593769;circulaire CNAV 83/97 du 30/12/1997, barème CNAV consulté le 29/12/2026
+1999-01-01;600894;600894;circulaire CNAV 78/98 du 30/12/1998, barème CNAV consulté le 29/12/2026
+2000-01-01;603898;603898;circulaire CNAV 78/99 du 20/12/1999, barème CNAV consulté le 29/12/2026
+2001-01-01;617184;617184;circulaire CNAV 2000/78 du 22/12/2000, barème CNAV consulté le 29/12/2026
+2002-01-01;630762;630762;arrêté du 25/01/2002, barème CNAV consulté le 29/12/2026
+2003-01-01;640223;640223;arrêté du 31/12/2002, barème CNAV consulté le 29/12/2026
+2004-01-01;651106;670639;circulaire CNAV 2003/56 du 30/12/2003, barème CNAV consulté le 29/12/2026
+2005-01-01;664128;684051;circulaire CNAV 2004/62 du 20/12/2004, barème CNAV consulté le 29/12/2026
+2006-01-01;676082;717254;décret 2005/1770 du 30/12/2005, barème CNAV consulté le 29/12/2026
+2007-01-01;688251;730164;circulaire CNAV 2006/75 du 20/12/2006, barème CNAV consulté le 29/12/2026
+2008-01-01;695821;760341;décret 2007/1899 du 26/12/2007, barème CNAV consulté le 29/12/2026
+2008-09-01;701387;766423;circulaire CNAV 2008/45 du 12/08/2008, barème CNAV consulté le 29/12/2026
+2009-04-01;708400;774087;circulaire CNAV 2009/31 du 16/04/2009, barème CNAV consulté le 29/12/2026
+2010-04-01;714775;781053;circulaire CNAV 2010/43 du 23/04/2010, barème CNAV consulté le 29/12/2026
+2011-04-01;729785;797455;circulaire CNAV 2011/30 du 14/04/2011, barème CNAV consulté le 29/12/2026
+2012-04-01;745110;814201;circulaire CNAV 2012/35 du 17/04/2012, barème CNAV consulté le 29/12/2026
 2013-04-01;754796;824785;circulaire CNAV n° 2013-29 du 18/04/2013, barème CNAV consulté le 23/12/2026
 2015-10-01;755550;825609;circulaire CNAV n° 2015-48 du 19/10/2015, barème CNAV consulté le 23/12/2026
 2017-10-01;761594;832213;circulaire CNAV n° 2017-32 du 26/09/2017, barème CNAV consulté le 23/12/2026

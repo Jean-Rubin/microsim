@@ -805,6 +805,7 @@ champ d'application Complement:
   définition appel égal à résultat de Rg_minimum.MinimumRg avec {
     -- date_effet: |2026-06-01|
     -- pension_base: pension.pension_base
+    -- surcote: 0 €
     -- pension_complementaire: complementaire
     -- pension_publique: 0 €
     -- pension_publique_base: 0 €

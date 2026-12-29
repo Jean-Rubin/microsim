@@ -321,13 +321,9 @@ std::expected<BaremesRg, BaremeLoadError> publies_puis_projetes(const BaremesRg&
     ramener_avant(out.agirc_arrco_valeur_service, premiere, [&](const ValeurPointDatee& x, Year t) {
         return ValeurPointDatee{un_janvier(t), valeur_projetee(x.valeur, prix_avant(x.effet, t))};
     });
-    // Suivent le salaire moyen de l'année : le plafond des pensions (sur le SMIC) et la valeur
-    // d'achat du point. Sur celui de l'année précédente, comme en projection, elle donnerait plus de
+    // La valeur d'achat du point suit le salaire moyen de l'année. Sur celui de l'année précédente, comme en projection, elle donnerait plus de
     // points à chaque salaire quand les prix montent vite.
     const auto salaire_avant = [&](Date publiee, Year t) { return indices.salaire(t) / indices.salaire(annee_de(publiee)); };
-    ramener_avant(out.minimum_contributif_plafond, premiere, [&](const MontantDateRg& x, Year t) {
-        return MontantDateRg{un_janvier(t), macro::en_euros_courants(x.montant, salaire_avant(x.effet, t))};
-    });
     ramener_avant(out.agirc_arrco_valeur_achat, premiere, [&](const ValeurPointDatee& x, Year t) {
         return ValeurPointDatee{un_janvier(t), valeur_projetee(x.valeur, salaire_avant(x.effet, t))};
     });
