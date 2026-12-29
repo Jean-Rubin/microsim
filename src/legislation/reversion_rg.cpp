@@ -386,8 +386,11 @@ private:
             }
             if (d.etat == EtatDroitReversion::Revisable) {
                 pour_chaque_pension_nouvelle(p, [&](Date effet) { proposer(mois_suivant(effet)); });
+                // Ceux de décembre attendent le 1er janvier : déjà examiné, pour t − 1.
                 for (const RenteReversion& r : publiques_.de(p)) {
-                    proposer(r.effet);
+                    if (year_of(r.effet) == t_) {
+                        proposer(mois_suivant(r.effet));
+                    }
                 }
                 proposer(d.date_definitive);
             }
@@ -471,9 +474,11 @@ private:
             l.etat = d.etat == EtatDroitReversion::DefinitiveEntiere   ? EtatReversion::DefinitiveEntiere
                      : d.etat == EtatDroitReversion::DefinitiveReduite ? EtatReversion::DefinitiveReduite
                                                                        : EtatReversion::Revisable;
+            const Cents publiques = publiques_.mensualite(p, x, l.date_effet);
+            l.pensions_trimestre += publiques * std::int64_t{3};
             if (!definitif(d)) {
-                l.trimestre = ressources(p, x, months{3});
-                l.annee = demande ? ressources(p, x, months{12}) : Ressources{};
+                l.trimestre = ressources(p, x, months{3}, publiques);
+                l.annee = demande ? ressources(p, x, months{12}, publiques) : Ressources{};
             }
             lignes_.push_back(l);
         }
@@ -492,9 +497,8 @@ private:
             });
         }
         // Pensions de L. 353-6, tous régimes, majorations pour enfants comprises. Les réversions du
-        // régime général s'y ajoutent plus loin.
-        l.pensions_trimestre = (publiques_.mensualite(p, x) + agirc_arrco_.mensualite(p, x)) * std::int64_t{3} +
-                               pension_due(p, x, months{3}).total;
+        // régime général s'y ajoutent plus loin, et celles de la fonction publique dans `preparer`.
+        l.pensions_trimestre = agirc_arrco_.mensualite(p, x, x) * std::int64_t{3} + pension_due(p, x, months{3}).total;
         return l;
     }
 
@@ -590,16 +594,15 @@ private:
     }
 
     /// Ressources de p, et de son ménage, dans les `m` mois qui précèdent x (R. 353-1).
-    [[nodiscard]] Ressources ressources(PersonId p, Date x, months m) const {
+    /// `publiques` : mensualité de ses réversions de la fonction publique et de la RAFP. Celle qui
+    /// compte en x vaut pour toute la période, trois ou douze mois (EAD-024).
+    [[nodiscard]] Ressources ressources(PersonId p, Date x, months m, Cents publiques) const {
         const Fenetre fenetre{first_of_month_plus(x, -m), x};
         const Date abattement = std::clamp(debut_abattement_activite(f_.birth[p]), fenetre.debut, fenetre.fin);
         Ressources r;
         r.activite_abattable = salaires(p, Fenetre{abattement, fenetre.fin});
-        // Réversions des autres régimes : la mensualité due en x vaut pour toute la période, trois ou
-        // douze mois. Elles comptent donc à plein dès l'ouverture, même le jour où s'ouvre celle du
-        // régime général : interprétation provisoire (EAD-024).
         r.autres = salaires(p, Fenetre{fenetre.debut, abattement}) + pension_retenue(p, x, m, AyantDroit::Beneficiaire) +
-                   publiques_.mensualite(p, x) * std::int64_t{m.count()};
+                   publiques * std::int64_t{m.count()};
         if (const PersonId c = conjoint(p, x); c.is_valid()) {
             r.autres += salaires(c, fenetre) + pension_retenue(c, x, m, AyantDroit::Autre);
         }
@@ -930,11 +933,12 @@ std::span<const RenteReversion> RentesReversion::de(PersonId p) const noexcept {
     return std::ranges::equal_range(rentes_, p, {}, &RenteReversion::beneficiaire);
 }
 
-Cents RentesReversion::mensualite(PersonId p, Date x) const noexcept {
+Cents RentesReversion::mensualite(PersonId p, Date x, Date ouverture) const noexcept {
     const auto mois = static_cast<unsigned>(nombre_de_mois(first_day_of(t_), x));
     Cents total{0};
     for (const RenteReversion& r : de(p)) {
-        if (((static_cast<unsigned>(r.mois_servis) >> mois) & 1U) != 0) {
+        const bool servie = ((static_cast<unsigned>(r.mois_servis) >> mois) & 1U) != 0;
+        if (servie && (r.effet < x || r.effet <= ouverture)) {
             total += r.mensualite;
         }
     }

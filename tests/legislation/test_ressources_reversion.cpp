@@ -440,7 +440,9 @@ TEMPLATE_TEST_CASE("ressources de la réversion : révisions et date définitive
     }
     SECTION("réversions publiques ouvertes après celle du régime général") {
         // Points RAFP sans prestation : un droit reste à demander, la réversion reste révisable.
-        // Ressources : 700 + 640 = 1 340 € au 1/6, soit 432 € ; 1 870 € dès le 1/9.
+        // Ressources : 700 + 640 = 1 340 €, soit 432 € du 1/6 au 1/9 compris : l'effet du 1/9 ne
+        // compte que le mois suivant (circulaire CNAV n° 2010-58, § 22 ; EAD-024). Au 1/10,
+        // 1 870 € : 1 870 + 432 - 2 083,4667 = 218,5333 € de trop, donc 213,4667 €.
         const DossierReversion d = droit_en_2026<TestType>({.publique = Propre{.montant = 64'000},
                                                             .rafp = std::nullopt,
                                                             .effet_publiques = ymd(2026, 9, 1),
@@ -448,8 +450,25 @@ TEMPLATE_TEST_CASE("ressources de la réversion : révisions et date définitive
         CHECK(d.pension_a_l_effet == Cents{43'200});
         CHECK(d.etat == Revisable);
         CHECK_FALSE(d.date_definitive.has_value());
-        CHECK(d.servi_annee == Cents{43'200 * 3 + 21'347 * 4});
+        CHECK(d.servi_annee == Cents{43'200 * 4 + 21'347 * 3});
         CHECK(d.pension == Cents{21'347});
+        // Effet du 1/12 : compté au 1er janvier. Effet du 1er janvier suivant : pas encore.
+        const auto ouvertes_le = [](Date effet) {
+            return droit_en_2026<TestType>({.publique = Propre{.montant = 64'000},
+                                            .rafp = std::nullopt,
+                                            .effet_publiques = effet,
+                                            .points_rafp = CentiPoints{10'000}});
+        };
+        CHECK(ouvertes_le(ymd(2026, 12, 1)).servi_annee == Cents{43'200} * std::int64_t{7});
+        CHECK(ouvertes_le(ymd(2026, 12, 1)).pension == Cents{21'347});
+        CHECK(ouvertes_le(ymd(2027, 1, 1)).pension == Cents{43'200});
+        // Le jour de la date définitive, trois mois après la pension publique du 1/5 : trop tard
+        // pour compter, la réversion reste entière à vie.
+        const DossierReversion e = droit_en_2026<TestType>(
+            {.publique = Propre{.montant = 64'000, .effet = ymd(2026, 5, 1)}, .effet_publiques = ymd(2026, 8, 1)});
+        CHECK(e.date_definitive == ymd(2026, 8, 1));
+        CHECK(e.etat == DefinitiveEntiere);
+        CHECK(e.pension == Cents{43'200});
     }
     SECTION("réversions publiques ouvertes le même jour") {
         // Elles comptent à plein dès l'ouverture, comme des réversions servies depuis longtemps

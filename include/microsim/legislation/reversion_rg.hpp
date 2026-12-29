@@ -14,9 +14,9 @@
 //      - demande au premier jour possible (mois suivant le décès, 55 ans), et une
 //        nouvelle demande chaque 1er janvier tant que le droit n'est pas ouvert ;
 //      - réexamen le premier du mois qui suit l'effet de chaque pension propre du bénéficiaire
-//        (personnelle, nouvelle ou fraction ; circulaire CNAV n° 2010-58, § 22 et 24), à l'effet de
-//        ses réversions de la fonction publique et de la RAFP, à la date définitive, et le mois qui
-//        suit le décès d'un autre ayant droit ;
+//        (personnelle, nouvelle ou fraction) et de chacune de ses réversions de la fonction
+//        publique et de la RAFP (circulaire CNAV n° 2010-58, § 22 et 24), à la date définitive, et
+//        le mois qui suit le décès d'un autre ayant droit ;
 //   3. avancer_dossiers, au 1er janvier t+1 : revalorisation des montants du défunt (ou
 //      du montant réduit à titre définitif), puis réexamen de toutes les réversions
 //      ouvertes, avec les ressources des trois derniers mois de t.
@@ -43,9 +43,9 @@
 //   - retraite progressive : la fraction servie (circulaire CNAV n° 2018-31, § 7.1). Elle n'est pas
 //     une pension personnelle pour la date définitive ;
 //   - réversions du bénéficiaire, fonction publique et rente RAFP : la mensualité due à la date
-//     x, pour toute la période (RentesReversion) ; zéro si elle est suspendue ce jour-là. Elles
-//     comptent dès leur ouverture, même le jour où s'ouvre celle du régime général : interprétation
-//     provisoire (EAD-024).
+//     x, pour toute la période (RentesReversion) ; zéro si elle est suspendue ce jour-là. Ouvertes
+//     le même jour que celle du régime général, ou avant, elles comptent dès cette ouverture ;
+//     ouvertes après, dès le mois qui suit leur effet (décisions, EAD-024).
 // La réversion cesse d'être révisable trois mois après la dernière pension personnelle, tous
 // régimes : le régime général, la fonction publique et la RAFP, rente ou capital.
 //
@@ -260,8 +260,10 @@ public:
     RentesReversion(Year t, std::vector<RenteReversion> rentes);
 
     [[nodiscard]] std::span<const RenteReversion> de(PersonId p) const noexcept;
-    /// Mensualités dues à p le jour x, un 1er du mois de t ou le 1er janvier suivant.
-    [[nodiscard]] Cents mensualite(PersonId p, Date x) const noexcept;
+    /// Mensualités dues à p le jour x, un 1er du mois de t ou le 1er janvier suivant, telles que les
+    /// compte une réversion du régime général ouverte à `ouverture`, au plus tard x : une rente qui
+    /// s'ouvre après elle ne compte que dès le mois qui suit son effet.
+    [[nodiscard]] Cents mensualite(PersonId p, Date x, Date ouverture) const noexcept;
 
 private:
     Year t_{};
