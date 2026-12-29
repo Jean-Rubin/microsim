@@ -262,11 +262,12 @@ TEST_CASE("emploi après le départ : reprises et arrêts successifs, sans mémo
 
 namespace {
 
-/// Salariés du privé, 67 ans le 15/6/2020 : le rejeu planifie leur départ au 1/7/2020.
+/// Salariés du privé nés le 1/1/1954. Taux plein automatique à 66 ans et 7 mois (génération 1954 :
+/// 61 ans et 7 mois, plus cinq ans) : le rejeu planifie leur départ au 1/8/2020.
 Population partants_de_2020(std::size_t n) {
     Population pop{2020y};
     for (std::size_t i = 0; i < n; ++i) {
-        const PersonId p = add_person(pop, add_household(pop), ymd(1953, 6, 15), std::nullopt, Sex::Male);
+        const PersonId p = add_person(pop, add_household(pop), ymd(1954, 1, 1), std::nullopt, Sex::Male);
         add_episode(pop, p, ymd(2019, 1, 1), std::nullopt, kPrive, kSalaire);
     }
     auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, reference_legislation(), DepartureParams{}, kSeed,
@@ -278,14 +279,14 @@ Population partants_de_2020(std::size_t n) {
 }  // namespace
 
 TEST_CASE("emploi après le départ : le risque court dès le jour du départ", "[fast][long][engine][cumul_emploi][omp]") {
-    // Risque 1/100 par jour depuis le 1/7/2020, une seconde horloge au 1er janvier 2021. Avant leur
+    // Risque 1/100 par jour depuis le 1/8/2020, une seconde horloge au 1er janvier 2021. Avant leur
     // départ, tous changent souvent d'emploi : le salaire repris est celui du dernier.
     Population pop = partants_de_2020(kN);
     EngineParams params = risques_constants(1.0 / 100.0, 0.0);
     constexpr std::size_t kPriveIndex = career_index(kPrive);
     params.labour.annual_rates[kPriveIndex][kPriveIndex] = hazard::kDaysPerYear / 60.0;
     simuler(pop, params, 2022y);
-    const Durees d = durees_depuis(pop, ymd(2020, 7, 1), ymd(2020, 7, 1));
+    const Durees d = durees_depuis(pop, ymd(2020, 8, 1), ymd(2020, 8, 1));
     REQUIRE(d.total == kN);
     CHECK(std::ranges::min(d.finies) >= 1);
     verifier_loi(d, [](double n) { return n / 100.0; });
@@ -307,13 +308,14 @@ TEST_CASE("emploi après le départ : le risque court dès le jour du départ", 
 
 TEST_CASE("emploi après le départ : un changement par jour, du lendemain du départ à la veille du décès",
           "[fast][engine][cumul_emploi]") {
-    // Risques de 40 par jour : P(aucun changement un jour) = e⁻⁴⁰. Décès certain à 68 ans, le 15/6/2021.
+    // Risques de 40 par jour : P(aucun changement un jour) = e⁻⁴⁰. Décès certain à 68 ans, le
+    // 1/1/2022 ; un événement prend effet au plus tôt le lendemain du début de l'année.
     Population pop = partants_de_2020(4);
     EngineParams params = risques_constants(40.0, 40.0);
     params.mortality.omega = years{68};
-    simuler(pop, params, 2021y, true);
-    const Date depart = ymd(2020, 7, 1);
-    const Date deces = ymd(2021, 6, 15);
+    simuler(pop, params, 2022y, true);
+    const Date depart = ymd(2020, 8, 1);
+    const Date deces = ymd(2022, 1, 2);
     for (const PersonRecord& r : person_records(pop)) {
         REQUIRE(std::get<3>(r.person) == deces);
         REQUIRE(r.episodes.size() == 1 + static_cast<std::size_t>((deces - depart).count()));

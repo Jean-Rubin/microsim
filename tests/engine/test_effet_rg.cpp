@@ -176,25 +176,27 @@ TEST_CASE("effet RG : parti avant T0, effet à 67 ans, dix ans après", "[fast][
 
 TEST_CASE("effet RG : parti avant T0, effet avant T0 ou l'année de T0", "[fast][engine][effet_rg]") {
     SECTION("dans le passé : liquidé par le rejeu") {
-        // 67 ans le 15/6/2017.
-        const Population pop = rejouer(parti_en_2015(ymd(1950, 6, 15)));
+        // Génération 1952 : 60 ans et 9 mois, donc taux plein automatique à 65 ans et 9 mois, le
+        // 15/3/2018.
+        const Population pop = rejouer(parti_en_2015(ymd(1952, 6, 15)));
         REQUIRE(pension(pop, Regime::Rg).is_valid());
-        CHECK(pop.get<pensions::Start>()[pension(pop, Regime::Rg)] == ymd(2017, 7, 1));
-        CHECK(pop.get<pensions::Start>()[pension(pop, Regime::AgircArrco)] == ymd(2017, 7, 1));
+        CHECK(pop.get<pensions::Start>()[pension(pop, Regime::Rg)] == ymd(2018, 4, 1));
+        CHECK(pop.get<pensions::Start>()[pension(pop, Regime::AgircArrco)] == ymd(2018, 4, 1));
         CHECK_FALSE(effet_planifie(pop).has_value());
         controler(pop);
     }
     SECTION("l'année de T0 : planifié par le rejeu, comme les départs de T0") {
-        // 67 ans le 15/6/2020.
-        Population pop = rejouer(parti_en_2015(ymd(1953, 6, 15)));
-        // La pension publique et la RAFP, toutes deux au départ : à 62 ans, l'âge légal est passé.
+        // Génération 1953 : 61 ans et 2 mois, donc taux plein automatique à 66 ans et 2 mois, le
+        // 15/2/2020.
+        Population pop = rejouer(parti_en_2015(ymd(1953, 12, 15)));
+        // La pension publique et la RAFP, toutes deux au départ : à 61 ans et 7 mois, l'âge légal est passé.
         CHECK(pop.size<Pensions>() == 2);
         CHECK(pop.get<pensions::Start>()[pension(pop, Regime::Rafp)] == ymd(2015, 8, 1));
-        CHECK(effet_planifie(pop) == ymd(2020, 7, 1));
+        CHECK(effet_planifie(pop) == ymd(2020, 3, 1));
         controler(pop);
         simuler(pop, 2020y);
         REQUIRE(pension(pop, Regime::Rg).is_valid());
-        CHECK(pop.get<pensions::Start>()[pension(pop, Regime::Rg)] == ymd(2020, 7, 1));
+        CHECK(pop.get<pensions::Start>()[pension(pop, Regime::Rg)] == ymd(2020, 3, 1));
         controler(pop);
     }
 }
@@ -262,6 +264,47 @@ TEST_CASE("effet RG : départ et effet la même année", "[fast][engine][effet_r
         REQUIRE(rg.is_valid());
         CHECK(pop.get<pensions::BaseAmount>()[rg] < pop.get<pensions::BaseAmountTauxPlein>()[rg]);
         controler(pop);
+    }
+}
+
+TEST_CASE("effet RG : l'année d'un départ passé vaut au plus un trimestre par trimestre civil écoulé",
+          "[fast][engine][effet_rg][historique]") {
+    // 60 000 € par an depuis 20 ans : trois mois de salaire suffiraient à valider quatre trimestres. Départs
+    // rejoués à 65 ans, aux quatre saisons, sous les règles de chaque période (R. 351-1 ; circulaire CNAV
+    // n° 2018-04, § 3.2).
+    struct Depart {
+        int annee;
+        unsigned mois;
+        int trimestres;
+    };
+    const std::vector<Depart> departs{{1985, 2, 0},  {1985, 6, 1},  {1995, 7, 2},  {1995, 12, 3},
+                                      {2005, 4, 1},  {2005, 11, 3}, {2015, 9, 2},  {2015, 10, 3}};
+    Population avant{2020y};
+    for (const Depart& d : departs) {
+        const PersonId p = add_person(avant, add_household(avant), ymd(d.annee - 65, d.mois, 1));
+        const Date depart = ymd(d.annee, d.mois, 1);
+        add_episode(avant, p, ymd(d.annee - 45, 1, 1), depart, EpisodeState::EmploymentPrivate, Cents{6'000'000});
+        add_episode(avant, p, depart, std::nullopt, EpisodeState::Retirement, Cents{0});
+    }
+    const Population pop = rejouer(std::move(avant));
+    controler(pop);
+    for (std::size_t i = 0; i < departs.size(); ++i) {
+        const Depart& d = departs[i];
+        CAPTURE(d.annee, d.mois);
+        const PersonId p{static_cast<PersonId::rep>(i)};
+        CHECK(pop.get<pensions::Start>()[pension(pop, Regime::Rg, p)] == ymd(d.annee, d.mois, 1));
+        int l_annee = 0;
+        int la_precedente = 0;
+        for (const DroitsRgId r : pop.table<DroitsRg>().row_ids()) {
+            if (pop.get<droits_rg::Person>()[r] == p) {
+                const int t = pop.get<droits_rg::TrimestresCotises>()[r].value();
+                const Year y = pop.get<droits_rg::Year>()[r];
+                l_annee += y == Year{d.annee} ? t : 0;
+                la_precedente += y == Year{d.annee - 1} ? t : 0;
+            }
+        }
+        CHECK(l_annee == d.trimestres);
+        CHECK(la_precedente == 4);
     }
 }
 
@@ -535,8 +578,8 @@ TEST_CASE("effet RG : ni les épisodes ni les décès n'en dépendent", "[fast][
 TEST_CASE("effet RG : l'audit signale un effet oublié ou une pension différée avec décote",
           "[fast][engine][effet_rg][audit]") {
     SECTION("oublié : taux plein acquis le 1er janvier, et toujours pas de pension") {
-        // 67 ans le 15/12/2019, effet le 1/1/2020.
-        Population pop = rejouer(parti_en_2015(ymd(1952, 12, 15)));
+        // Génération 1953 : 66 ans et 2 mois le 15/12/2019, effet le 1/1/2020.
+        Population pop = rejouer(parti_en_2015(ymd(1953, 10, 15)));
         REQUIRE(effet_planifie(pop) == ymd(2020, 1, 1));
         pop.get_mut<persons::PlannedEffetRg>()[kP] = std::nullopt;
         simuler(pop, 2020y);

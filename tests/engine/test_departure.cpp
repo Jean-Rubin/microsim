@@ -144,10 +144,11 @@ TEST_CASE("départ : pas le jour où commence la situation en cours", "[fast][en
 }
 
 TEST_CASE("départ : taux plein par l'âge d'annulation de la décote", "[fast][engine]") {
-    // Né le 15/6/1953, carrière courte (depuis 2000) : la durée n'est jamais
-    // atteinte ; 67 ans le 15/6/2020, taux plein au 1er du mois suivant.
-    const Population pop = replay({{ymd(1953, 6, 15), ymd(2000, 1, 1), Cents{3'000'000}}});
-    CHECK(planned(pop, PersonId{0}) == ymd(2020, 7, 1));
+    // Né le 15/12/1953, carrière courte (depuis 2000) : la durée n'est jamais atteinte. Génération
+    // 1953 : 61 ans et 2 mois, plus cinq ans, soit 66 ans et 2 mois le 15/2/2020 ; taux plein au
+    // 1er du mois suivant.
+    const Population pop = replay({{ymd(1953, 12, 15), ymd(2000, 1, 1), Cents{3'000'000}}});
+    CHECK(planned(pop, PersonId{0}) == ymd(2020, 3, 1));
 }
 
 TEST_CASE("départ : décès le jour du départ, ou le lendemain", "[fast][engine]") {
