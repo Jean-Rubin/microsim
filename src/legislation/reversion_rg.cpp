@@ -10,6 +10,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <numeric>
 #include <tuple>
 #include <utility>
@@ -869,6 +870,13 @@ private:
     [[nodiscard]] bool revaloriser() {
         LotServiceRg srv;
         std::vector<std::size_t> rang;
+        std::map<PersonId, Cents> reversions;
+        for (const std::size_t k : ordre_) {
+            DossierReversion& d = d_[k];
+            d.pension_de_decembre = vivant_le(f_.death[d.beneficiaire], fin_) ? d.pension : Cents{0};
+            reversions[d.beneficiaire] += d.pension_de_decembre;
+        }
+        const bool selon_total = t_ + std::chrono::years{1} == kRevalorisationSelonTotal;
         for (const std::size_t k : ordre_) {
             const DossierReversion& d = d_[k];
             if (d.etat != EtatDroitReversion::Eteinte && vivant_le(f_.death[d.beneficiaire], fin_)) {
@@ -879,7 +887,11 @@ private:
                 // liquidée. Une nouvelle pension liquidée après un décès de décembre prend effet au
                 // 1er janvier : elle n'est pas revalorisée.
                 srv.ajouter(d.beneficiaire, MontantsPensionRg{d.montant_reduit, d.base, d.surcote, d.base_taux_plein},
-                            niveau_du_defunt(d));
+                            niveau_du_defunt(d),
+                            selon_total ? reversions[d.beneficiaire] + pension_totale_de_decembre(
+                                                                          d.beneficiaire, t_, propres_,
+                                                                          {.publiques = publiques_, .agirc_arrco = agirc_arrco_})
+                                        : Cents{0});
             }
         }
         if (!noter(srv.executer(ctx_, t_ + std::chrono::years{1}))) {
@@ -941,6 +953,28 @@ Cents RentesReversion::mensualite(PersonId p, Date x, Date ouverture) const noex
         if (servie && (r.effet < x || r.effet <= ouverture)) {
             total += r.mensualite;
         }
+    }
+    return total;
+}
+
+Cents pension_totale_de_decembre(PersonId p, Year t, const PensionsPropresRg& propres,
+                                 const AutresReversions& autres) noexcept {
+    const Date suivant = first_day_of(t + std::chrono::years{1});
+    Cents total = autres.publiques.mensualite(p, suivant, suivant) + autres.agirc_arrco.mensualite(p, suivant, suivant);
+    if (const PensionPropreRg* rg = propres.de(p)) {
+        total += rg->montants.total + rg->agirc_arrco.total;
+    }
+    if (const PensionPropreFp* publique = propres.publique(p)) {
+        total += publique->montants.total;
+    }
+    if (const PrestationPropreRafp* rafp = propres.rafp(p)) {
+        total += rafp->rente;
+    }
+    for (const PensionNouvelle* nouvelle : {propres.nouvelle(p), propres.nouvelle_agirc_arrco(p)}) {
+        total += nouvelle != nullptr ? nouvelle->montant : Cents{0};
+    }
+    if (const FractionProgressive* fraction = propres.fraction(p)) {
+        total += fraction->fin && *fraction->fin < suivant ? Cents{0} : fraction->servie;
     }
     return total;
 }

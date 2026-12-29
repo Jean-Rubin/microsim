@@ -738,7 +738,7 @@ public:
         for (std::size_t i = 0; i < rows_.size(); ++i) {
             const PersonId p = person(rows_[i]);
             if (start(rows_[i]) < jan1 && vivant_le(pop_.get<persons::DeathDate>()[p], jan1)) {
-                srv.ajouter(p, montants_[i], start(rows_[i]));
+                srv.ajouter(p, montants_[i], start(rows_[i]), pop_.get<pensions::TotalEn2019>()[rows_[i]]);
                 idx.push_back(i);
                 if (complementaires_[i].pension.points > CentiPoints{0}) {
                     aa.ajouter(p, complementaires_[i].pension);
@@ -1088,6 +1088,32 @@ void audit_nouvelles_pensions(const Population& pop, const ContexteRg& ctx, Audi
 /// Rentes de réversion de chaque année, tous bénéficiaires.
 using RentesParAnnee = std::map<Year, RentesReversion>;
 
+/// Total des pensions de décembre 2019, qui a fixé la revalorisation de 2020 : toutes les lignes du
+/// régime général.
+void audit_totaux_de_2019(const Population& pop, Year t, const PensionsPropresRg& propres, const AutresReversions& autres,
+                          std::span<const DossierReversion> dossiers, std::vector<AuditFinding>& out) {
+    const Date suivant = first_day_of(t + std::chrono::years{1});
+    std::vector<Cents> reversions(pop.size<Persons>(), Cents{0});
+    for (const DossierReversion& d : dossiers) {
+        // Un bénéficiaire mort avant t n'avance plus.
+        if (vivant_le(pop.get<persons::DeathDate>()[d.beneficiaire], suivant)) {
+            reversions[d.beneficiaire.value()] += d.pension_de_decembre;
+        }
+    }
+    for (const PensionId r : pop.table<Pensions>().row_ids()) {
+        const PersonId p = pop.get<pensions::Person>()[r];
+        if (pop.get<pensions::Regime>()[r] != Regime::Rg || pop.get<pensions::Kind>()[r] != PensionKind::DroitPropre) {
+            continue;
+        }
+        const bool servie = pop.get<pensions::Start>()[r] < suivant && vivant_le(pop.get<persons::DeathDate>()[p], suivant);
+        const Cents attendu =
+            servie ? pension_totale_de_decembre(p, t, propres, autres) + reversions[p.value()] : Cents{0};
+        if (attendu != pop.get<pensions::TotalEn2019>()[r]) {
+            out.push_back({AuditKind::PensionMismatch, p, t});
+        }
+    }
+}
+
 /// Rejoue les droits à réversion du régime général depuis le premier décès et les compare aux
 /// tables. `publiques`, `agirc_arrco` : celles que les deux autres audits ont recalculées.
 void audit_reversions(const Population& pop, const ContexteRg& ctx, AuditScope scope, const EpisodeColumns& ep,
@@ -1126,6 +1152,16 @@ void audit_reversions(const Population& pop, const ContexteRg& ctx, AuditScope s
             lies[x.value()] = 1;
             if (unions.marriage[u] && death[x]) {
                 premiere = std::min(premiere, year_of(*death[x]));
+            }
+        }
+    }
+
+    // Audit complet : aussi les pensions de décembre 2019, dont le total a fixé la revalorisation.
+    if (constexpr Year kTotal = kRevalorisationSelonTotal - years{1}; !scope.year && kTotal < fin) {
+        for (const PensionId r : pop.table<Pensions>().row_ids()) {
+            if (pop.get<pensions::Regime>()[r] == Regime::Rg && year_of(pop.get<pensions::Start>()[r]) <= kTotal) {
+                lies[pop.get<pensions::Person>()[r].value()] = 1;
+                premiere = std::min(premiere, kTotal);
             }
         }
     }
@@ -1172,14 +1208,16 @@ void audit_reversions(const Population& pop, const ContexteRg& ctx, AuditScope s
             }
             fractions.verser(ctx, t, de_t, out);
             suspensions.verser(t, de_t);
+            const AutresReversions autres{.publiques = de_l_annee(publiques), .agirc_arrco = de_l_annee(agirc_arrco)};
             EchecsReversion e = ouvrir_dossiers(ctx, faits, de_t, t, retenus, dossiers);
             if (e.empty()) {
-                e = avancer_dossiers(ctx, faits, de_t,
-                                     {.publiques = de_l_annee(publiques), .agirc_arrco = de_l_annee(agirc_arrco)}, t,
-                                     dossiers);
+                e = avancer_dossiers(ctx, faits, de_t, autres, t, dossiers);
             }
             if (!e.empty()) {
                 return echec(e, t);
+            }
+            if (!scope.year && t + years{1} == kRevalorisationSelonTotal) {
+                audit_totaux_de_2019(pop, t, de_t, autres, dossiers, out);
             }
         }
         if (const BatchResult r = propres.revaloriser(ctx, t + years{1}); !r) {
@@ -2043,7 +2081,7 @@ std::vector<AuditFinding> audit_legislation(const Population& pop, const Context
             const PensionId r = pensions[i];
             const PersonId p = pn_person[r];
             if (failed[p.value()] == 0 && pn_start[r] < jan1 && vivant_le(death[p], jan1)) {
-                srv.ajouter(p, amount[i], pn_start[r]);
+                srv.ajouter(p, amount[i], pn_start[r], pop.get<pensions::TotalEn2019>()[r]);
                 idx.push_back(i);
             }
         }

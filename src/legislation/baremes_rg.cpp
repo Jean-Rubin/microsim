@@ -152,6 +152,28 @@ std::expected<Revalorisations, BaremeLoadError> charger_revalorisations(const st
     return out;
 }
 
+std::expected<std::vector<RevalorisationReduite>, BaremeLoadError> charger_revalorisation_2020(
+    const std::filesystem::path& fichier) {
+    std::vector<RevalorisationReduite> out;
+    // pension_totale_cents;coefficient;source
+    const auto lu = parcourir(fichier, 3, [&](const Champs& c) -> std::string {
+        const auto au_dela_de = parse_int<Cents::rep>(c[0]);
+        const auto coefficient = parse_int<Taux::rep>(c[1]);
+        if (!au_dela_de || !coefficient || *au_dela_de <= 0 || *coefficient <= 0) {
+            return "valeur invalide";
+        }
+        if (!out.empty() && Cents{*au_dela_de} <= out.back().au_dela_de) {
+            return "seuils non croissants";
+        }
+        out.push_back({Cents{*au_dela_de}, Taux{*coefficient}});
+        return {};
+    });
+    if (!lu) {
+        return std::unexpected(lu.error());
+    }
+    return out;
+}
+
 /// Calcule les tables qui manquent entre deux tables publiées.
 std::vector<TableCoefficientsRg> combler(std::vector<TableCoefficientsRg> publiees,
                                          std::span<const RevalorisationDatee> revalorisations) {
@@ -287,6 +309,10 @@ std::expected<BaremesRg, BaremeLoadError> charger_baremes_rg(const std::filesyst
     if (!revalorisations) {
         return std::unexpected(revalorisations.error());
     }
+    auto revalorisation_2020 = charger_revalorisation_2020(dossier / "revalorisation_2020.csv");
+    if (!revalorisation_2020) {
+        return std::unexpected(revalorisation_2020.error());
+    }
     auto minimum = charger_montants_dates(dossier / "reversion_minimum.csv");
     if (!minimum) {
         return std::unexpected(minimum.error());
@@ -347,6 +373,7 @@ std::expected<BaremesRg, BaremeLoadError> charger_baremes_rg(const std::filesyst
                   std::move(*rafp),
                   std::move(*minimum_garanti)};
     out.revalorisation_salaires = std::move(revalorisations->salaires);
+    out.revalorisation_2020 = std::move(*revalorisation_2020);
     return out;
 }
 
@@ -379,6 +406,15 @@ Taux RevalorisationAnnuelle::produit(Date apres) const noexcept {
     return Taux{static_cast<Taux::rep>(r)};
 }
 
+Taux RevalorisationAnnuelle::pour(Date effet, Cents pension_totale) const noexcept {
+    const auto revalorisee = [&](const RevalorisationDatee& x) { return x.effet > effet; };
+    if (reduites_.empty() || std::ranges::none_of(periode_, revalorisee)) {
+        return pour(effet);
+    }
+    const auto suivante = std::ranges::lower_bound(reduites_, pension_totale, {}, &RevalorisationReduite::au_dela_de);
+    return suivante == reduites_.begin() ? pour(effet) : std::prev(suivante)->coefficient;
+}
+
 std::optional<RevalorisationAnnuelle> BaremesRg::revalorisation(Year annee) const noexcept {
     const auto annee_de = [](const RevalorisationDatee& r) { return std::chrono::year_month_day{r.effet}.year(); };
     if (revalorisation_pensions.empty() || annee < annee_de(revalorisation_pensions.front()) ||
@@ -389,7 +425,9 @@ std::optional<RevalorisationAnnuelle> BaremesRg::revalorisation(Year annee) cons
     const Date precedent = un_janvier(annee - std::chrono::years{1});
     const auto debut = std::ranges::upper_bound(revalorisation_pensions, precedent, {}, &RevalorisationDatee::effet);
     const auto fin = std::ranges::upper_bound(revalorisation_pensions, un_janvier(annee), {}, &RevalorisationDatee::effet);
-    return RevalorisationAnnuelle{std::span<const RevalorisationDatee>{debut, fin}, precedent};
+    return RevalorisationAnnuelle{std::span<const RevalorisationDatee>{debut, fin}, precedent,
+                                  annee == kRevalorisationSelonTotal ? std::span{revalorisation_2020}
+                                                                     : std::span<const RevalorisationReduite>{}};
 }
 
 }  // namespace microsim::legislation

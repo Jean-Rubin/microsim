@@ -1140,7 +1140,7 @@ TEST_CASE("Barèmes RG : chargement et erreurs", "[fast][legislation]") {
         const auto dir = std::filesystem::temp_directory_path() / "microsim_test_baremes_reversion";
         std::filesystem::remove_all(dir);
         std::filesystem::create_directories(dir);
-        for (const char* f : {"pass_smic.csv", "coefficients_salaires.csv", "revalorisations.csv",
+        for (const char* f : {"pass_smic.csv", "coefficients_salaires.csv", "revalorisations.csv", "revalorisation_2020.csv",
                               "reversion_plafond_majoration.csv"}) {
             std::filesystem::copy_file(publies / f, dir / f);
         }
@@ -1205,6 +1205,31 @@ TEST_CASE("Régime général : revalorisation au 1er janvier (cas types de Rg_se
     REQUIRE_FALSE(r.has_value());
     CHECK(r.error().size() == 4);
     CHECK(r.error().front().error == LegislationError::MissingBareme);
+}
+
+TEMPLATE_TEST_CASE("Revalorisation de janvier 2020 : selon la pension totale", "[fast][legislation][historique]",
+                   CatalaBackend, NativeBackend) {
+    // Circulaire CNAV n° 2020-9, § 11.1 : chaque tranche comprend son plafond. Pension de 1 000 €.
+    const TestType backend{baremes()};
+    const std::vector<std::pair<Cents, Cents>> cas{
+        {Cents{0}, Cents{101'000}},       {Cents{200'000}, Cents{101'000}}, {Cents{200'001}, Cents{100'800}},
+        {Cents{200'800}, Cents{100'800}}, {Cents{200'801}, Cents{100'600}}, {Cents{201'200}, Cents{100'600}},
+        {Cents{201'201}, Cents{100'400}}, {Cents{201'400}, Cents{100'400}}, {Cents{201'401}, Cents{100'300}}};
+    for (const auto& [total, attendu] : cas) {
+        INFO("pension totale de " << total.value() << " centimes");
+        const auto servie = [&, total = total](Year annee, Date effet) {
+            const std::vector<PersonId> person{PersonId{1}};
+            const std::vector<Cents> avant{Cents{100'000}};
+            const std::vector<Date> effets{effet};
+            const std::vector<Cents> totaux{total};
+            std::vector<Cents> apres{Cents{-1}};
+            REQUIRE(backend.service_rg(annee, ServiceRgIn{person, avant, effets, totaux}, ServiceRgOut{apres}).has_value());
+            return apres.front();
+        };
+        CHECK(servie(Year{2020}, date(2010, 6, 1)) == attendu);
+        CHECK(servie(Year{2020}, date(2020, 1, 1)) == Cents{100'000});  // liquidée à ce niveau
+        CHECK(servie(Year{2021}, date(2010, 6, 1)) == Cents{100'400});  // le total ne compte qu'en 2020
+    }
 }
 
 TEST_CASE("Barèmes construits à partir des hypothèses macro (EAD-015)", "[fast][legislation]") {

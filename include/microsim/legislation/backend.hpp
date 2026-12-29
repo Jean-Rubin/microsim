@@ -640,6 +640,9 @@ struct ServiceRgIn {
     std::span<const PersonId> person;
     std::span<const Cents> pension_mensuelle;  ///< montant avant la revalorisation
     std::span<const Date> date_effet;          ///< date d'effet de la pension
+    /// Facultative (vide : nulle) : pension totale mensuelle du titulaire en décembre, tous régimes,
+    /// réversions comprises. Elle ne sert qu'à la revalorisation de janvier 2020.
+    std::span<const Cents> pension_totale{};
 };
 
 struct ServiceRgOut {

@@ -349,16 +349,19 @@ void LotServiceRg::clear() noexcept {
     titulaire_.clear();
     avant_.clear();
     effet_.clear();
+    pension_totale_.clear();
 }
 
-std::uint32_t LotServiceRg::ligne(PersonId p, Cents montant, Date effet) {
+std::uint32_t LotServiceRg::ligne(PersonId p, Cents montant, Date effet, Cents pension_totale) {
     titulaire_.push_back(p);
     avant_.push_back(montant);
     effet_.push_back(effet);
+    pension_totale_.push_back(pension_totale);
     return static_cast<std::uint32_t>(avant_.size() - 1);
 }
 
-void LotServiceRg::ajouter(PersonId p, const MontantsPensionRg& m, Date effet) {
+void LotServiceRg::ajouter(PersonId p, const MontantsPensionRg& m, Date effet, Cents pension_totale) {
+    const auto ligne = [&](PersonId q, Cents montant, Date e) { return this->ligne(q, montant, e, pension_totale); };
     Lignes l{};
     l.total = ligne(p, m.total, effet);
     l.base = m.base == m.total ? l.total : ligne(p, m.base, effet);
@@ -377,11 +380,14 @@ BatchResult LotServiceRg::executer(const ContexteRg& ctx, Year annee) {
     const std::span<const PersonId> person{titulaire_};
     const std::span<const Cents> avant{avant_};
     const std::span<const Date> effet{effet_};
+    const std::span<const Cents> pension_totale{pension_totale_};
     const std::span<Cents> apres{apres_};
     BatchResult r = par_tranches(person.size(), kTrancheCatala, [&](std::size_t debut, std::size_t fin) {
         const std::size_t m = fin - debut;
         return ctx.backend.service_rg(
-            annee, ServiceRgIn{person.subspan(debut, m), avant.subspan(debut, m), effet.subspan(debut, m)},
+            annee,
+            ServiceRgIn{person.subspan(debut, m), avant.subspan(debut, m), effet.subspan(debut, m),
+                        pension_totale.subspan(debut, m)},
             ServiceRgOut{apres.subspan(debut, m)});
     });
     un_echec_par_personne(r);

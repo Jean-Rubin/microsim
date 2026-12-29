@@ -56,22 +56,37 @@ struct RevalorisationDatee {
     friend bool operator==(const RevalorisationDatee&, const RevalorisationDatee&) = default;
 };
 
+/// Revalorisation du 1er janvier 2020 d'une pension de base, quand la pension totale de son titulaire
+/// dépassait `au_dela_de` par mois en décembre 2019 (loi n° 2019-1446, article 81).
+struct RevalorisationReduite {
+    Cents au_dela_de;
+    Taux coefficient;
+};
+
+/// Seule année où la revalorisation dépend de la pension totale.
+inline constexpr Year kRevalorisationSelonTotal{2020};
+
 /// Revalorisations d'une année de service : celles qui suivent le 1er janvier précédent, jusqu'au
 /// 1er janvier compris. Le moteur ne revalorise qu'à cette date ; il y applique donc aussi celles
 /// qui ont eu lieu en cours d'année (avril 2009, juillet 2022...).
 class RevalorisationAnnuelle {
 public:
-    RevalorisationAnnuelle(std::span<const RevalorisationDatee> periode, Date precedent) noexcept
-        : periode_{periode}, precedent_{precedent}, entiere_{produit(precedent)} {}
+    /// `reduites` : seuils croissants. Elles remplacent alors l'unique revalorisation de la période.
+    RevalorisationAnnuelle(std::span<const RevalorisationDatee> periode, Date precedent,
+                           std::span<const RevalorisationReduite> reduites = {}) noexcept
+        : periode_{periode}, reduites_{reduites}, precedent_{precedent}, entiere_{produit(precedent)} {}
 
     /// Coefficient d'une pension : produit des revalorisations postérieures à sa date d'effet,
     /// arrondi au cent-millième. 1 s'il n'y en a pas.
     [[nodiscard]] Taux pour(Date effet) const noexcept { return effet <= precedent_ ? entiere_ : produit(effet); }
+    /// De même, selon la pension totale mensuelle de son titulaire.
+    [[nodiscard]] Taux pour(Date effet, Cents pension_totale) const noexcept;
 
 private:
     [[nodiscard]] Taux produit(Date apres) const noexcept;
 
     std::span<const RevalorisationDatee> periode_;
+    std::span<const RevalorisationReduite> reduites_;
     Date precedent_;
     Taux entiere_;
 };
@@ -260,6 +275,8 @@ struct BaremesRg {
     std::vector<MontantDateRg> cumul_seuil{};  ///< seuil annuel au 1er janvier ; rien avant 2027
     /// Salaires portés au compte, dates strictement croissantes : la suite des tables de coefficients.
     std::vector<RevalorisationDatee> revalorisation_salaires{};
+    /// Seuils croissants (kRevalorisationSelonTotal). Vide sans barèmes publiés de cette année-là.
+    std::vector<RevalorisationReduite> revalorisation_2020{};
     /// Retraite progressive (charger_progressive). Absents, une liquidation provisoire échoue avec
     /// MissingBareme.
     std::optional<ParametresRetraiteProgressive> progressive{};

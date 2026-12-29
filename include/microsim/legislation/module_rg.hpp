@@ -105,7 +105,7 @@ struct LegislationRg {
                           Writes<persons::Versant, persons::DebutActivite, pensions::MonthlyAmount, pensions::BaseAmount,
                                  pensions::SurcoteAmount,
                                  pensions::BaseAmountTauxPlein, pensions::MinimumAmount, pensions::End, pensions::MontantEntier,
-                                 pensions::Plancher, droits_reversion::Etat,
+                                 pensions::Plancher, pensions::TotalEn2019, droits_reversion::Etat,
                                  droits_reversion::DateEffet, droits_reversion::DateDefinitive,
                                  droits_reversion::EnfantsEus, droits_reversion::DureeAssurance,
                                  droits_reversion::BaseAmount, droits_reversion::SurcoteAmount,

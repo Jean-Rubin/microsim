@@ -271,7 +271,7 @@ void reversion(V v, const ContexteRg& ctx, Year t, const EpisodeColumns& ep,
                const GroupIndex<PersonId, EpisodeId>& ep_groups,
                const FaitsDroitsPropres& droits, const UnionsColumns& unions,
                const GroupIndex<PersonId, UnionId>& unions_de, const PensionsPropresRg& propres,
-               const AutresReversions& autres) {
+               const AutresReversions& autres, std::span<Cents> de_decembre) {
     const auto birth = v.read<persons::BirthDate>();
     const auto death = v.read<persons::DeathDate>();
     const std::size_t n = birth.size();
@@ -345,6 +345,7 @@ void reversion(V v, const ContexteRg& ctx, Year t, const EpisodeColumns& ep,
 
     for (std::size_t k = 0; k < dossiers.size(); ++k) {
         const DossierReversion& d = dossiers[k];
+        de_decembre[d.beneficiaire.value()] += d.pension_de_decembre;
         if (k < lignes.size()) {
             const DroitsReversionId r = lignes[k];
             v.write<droits_reversion::Etat>()[r] = d.etat;
@@ -388,7 +389,8 @@ void reversion(V v, const ContexteRg& ctx, Year t, const EpisodeColumns& ep,
                                Field<pensions::PointsMajoration>{CentiPoints{0}},
                                Field<pensions::Capital>{Cents{0}}, Field<pensions::TrimestresManquants>{Trimestres{0}},
                                Field<pensions::End>{std::nullopt},
-        Field<pensions::MontantEntier>{Cents{0}}, Field<pensions::Plancher>{Cents{0}});
+        Field<pensions::MontantEntier>{Cents{0}}, Field<pensions::Plancher>{Cents{0}},
+        Field<pensions::TotalEn2019>{Cents{0}});
         }
     }
 }
@@ -524,7 +526,8 @@ RentesReversion reversion_publique(V v, const ContexteRg& ctx, Year t, const Fai
                                Field<pensions::PointsMajoration>{CentiPoints{0}},
                                Field<pensions::Capital>{d.capital}, Field<pensions::TrimestresManquants>{Trimestres{0}},
                                Field<pensions::End>{d.suspendue_le},
-        Field<pensions::MontantEntier>{Cents{0}}, Field<pensions::Plancher>{Cents{0}});
+        Field<pensions::MontantEntier>{Cents{0}}, Field<pensions::Plancher>{Cents{0}},
+        Field<pensions::TotalEn2019>{Cents{0}});
         }
     }
     return rentes_de_reversion(t, dossiers);
@@ -544,7 +547,8 @@ void ajouter_pension_de_base(V v, PersonId p, Regime regime, PensionKind kind, D
                        Field<pensions::PointsMajoration>{CentiPoints{0}}, Field<pensions::Capital>{Cents{0}},
                        Field<pensions::TrimestresManquants>{manquants},
                        Field<pensions::End>{std::nullopt},
-        Field<pensions::MontantEntier>{Cents{0}}, Field<pensions::Plancher>{Cents{0}});
+        Field<pensions::MontantEntier>{Cents{0}}, Field<pensions::Plancher>{Cents{0}},
+        Field<pensions::TotalEn2019>{Cents{0}});
 }
 
 /// De même à l'Agirc-Arrco.
@@ -559,7 +563,8 @@ void ajouter_pension_agirc_arrco(V v, PersonId p, PensionKind kind, Date effet, 
                        Field<pensions::Coefficient>{x.coefficient}, Field<pensions::PointsMajoration>{x.majoration},
                        Field<pensions::Capital>{Cents{0}}, Field<pensions::TrimestresManquants>{Trimestres{0}},
                        Field<pensions::End>{std::nullopt},
-        Field<pensions::MontantEntier>{Cents{0}}, Field<pensions::Plancher>{Cents{0}});
+        Field<pensions::MontantEntier>{Cents{0}}, Field<pensions::Plancher>{Cents{0}},
+        Field<pensions::TotalEn2019>{Cents{0}});
 }
 
 /// Pensions de droit propre d'une personne : publique, régime général, puis Agirc-Arrco. La
@@ -593,7 +598,8 @@ void ajouter_progressives(V v, const PensionsLiquidees& x) {
             Field<pensions::Points>{points.points}, Field<pensions::Coefficient>{points.coefficient},
             Field<pensions::PointsMajoration>{points.majoration}, Field<pensions::Capital>{Cents{0}},
             Field<pensions::TrimestresManquants>{Trimestres{0}}, Field<pensions::End>{std::nullopt},
-            Field<pensions::MontantEntier>{entier}, Field<pensions::Plancher>{plancher});
+            Field<pensions::MontantEntier>{entier}, Field<pensions::Plancher>{plancher},
+            Field<pensions::TotalEn2019>{Cents{0}});
     };
     constexpr PensionAgircArrco kSansPoints{CentiPoints{0}, Taux{0}, CentiPoints{0}};
     if (x.publique) {
@@ -744,7 +750,8 @@ void ajouter_rafp(V v, Year t, const OuverturesRafp& r) {
                            Field<pensions::PointsMajoration>{CentiPoints{0}}, Field<pensions::Capital>{m.capital},
                            Field<pensions::TrimestresManquants>{Trimestres{0}},
                            Field<pensions::End>{std::nullopt},
-        Field<pensions::MontantEntier>{Cents{0}}, Field<pensions::Plancher>{Cents{0}});
+        Field<pensions::MontantEntier>{Cents{0}}, Field<pensions::Plancher>{Cents{0}},
+        Field<pensions::TotalEn2019>{Cents{0}});
     }
 }
 
@@ -897,7 +904,8 @@ RentesReversion reversion_agirc_arrco(V v, const ContexteRg& ctx, Year t, const 
             Field<pensions::Capital>{Cents{0}},
             Field<pensions::TrimestresManquants>{Trimestres{0}},
             Field<pensions::End>{x.extinction},
-        Field<pensions::MontantEntier>{Cents{0}}, Field<pensions::Plancher>{Cents{0}});
+        Field<pensions::MontantEntier>{Cents{0}}, Field<pensions::Plancher>{Cents{0}},
+        Field<pensions::TotalEn2019>{Cents{0}});
     }
     return {t, std::move(rentes)};
 }
@@ -1364,8 +1372,9 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
     // enfin régime général, qui les lit toutes.
     const RentesReversion publiques = reversion_publique(v, ctx, t, mariages, faits);
     const RentesReversion agirc_arrco = reversion_agirc_arrco(v, ctx, t, mariages, faits, cumul_de, reversions_aa);
-    reversion(v, ctx, t, ep, ep_groups, faits, unions, unions_de, propres,
-              {.publiques = publiques, .agirc_arrco = agirc_arrco});
+    std::vector<Cents> reversions_rg(n, Cents{0});  // en décembre
+    const AutresReversions autres{.publiques = publiques, .agirc_arrco = agirc_arrco};
+    reversion(v, ctx, t, ep, ep_groups, faits, unions, unions_de, propres, autres, reversions_rg);
 
     // 6. Service au 1er janvier t+1. Les pensions publiques suivent le même coefficient que
     // celles du régime général : L. 16 CPCMR et décret CNRACL, art. 19, renvoient à L. 161-23-1 CSS.
@@ -1378,6 +1387,8 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
     auto surcote = v.write<pensions::SurcoteAmount>();
     auto base_taux_plein = v.write<pensions::BaseAmountTauxPlein>();
     auto minimum = v.write<pensions::MinimumAmount>();
+    auto total_en_2019 = v.write<pensions::TotalEn2019>();
+    const bool selon_total = t + std::chrono::years{1} == kRevalorisationSelonTotal;
     std::vector<PensionId> rows;
     LotServiceRg srv;
     for (const PensionId r : v.rows<Pensions>()) {
@@ -1387,7 +1398,12 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
         if (is_base(pn_regime[r]) && !is_reversion(pn_kind[r]) && is_definitive(pn_kind[r]) && pn_start[r] < annee.fin &&
             vivant_le(death[p], annee.fin)) {
             rows.push_back(r);
-            srv.ajouter(p, MontantsPensionRg{amount[r], base[r], surcote[r], base_taux_plein[r], minimum[r]}, pn_start[r]);
+            // Les pensions publiques gardent le coefficient ordinaire (EAD-069).
+            if (selon_total && pn_regime[r] == Regime::Rg && pn_kind[r] == PensionKind::DroitPropre) {
+                total_en_2019[r] = pension_totale_de_decembre(p, t, propres, autres) + reversions_rg[p.value()];
+            }
+            srv.ajouter(p, MontantsPensionRg{amount[r], base[r], surcote[r], base_taux_plein[r], minimum[r]}, pn_start[r],
+                        total_en_2019[r]);
         }
     }
     const Year suivante = t + std::chrono::years{1};

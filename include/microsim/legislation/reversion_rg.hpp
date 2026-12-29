@@ -102,6 +102,8 @@ struct DossierReversion {
     Cents montant{0};             ///< sans aucune majoration (Pensions::BaseAmount)
     Cents pension{0};             ///< servi (Pensions::MonthlyAmount)
     Cents pension_a_l_effet{0};   ///< Pensions::AmountAtStart
+    /// Après avancer_dossiers : `pension` de décembre t, avant la revalorisation et le réexamen.
+    Cents pension_de_decembre{0};
 
     friend bool operator==(const DossierReversion&, const DossierReversion&) = default;
 };
@@ -278,6 +280,12 @@ struct AutresReversions {
     /// ressources (R. 353-1, 2°), elles comptent dans le plafond de la majoration de 11,1 % (R. 353-12).
     const RentesReversion& agirc_arrco;
 };
+
+/// Total mensuel des pensions de p en décembre t, sans ses réversions du régime général : droits
+/// propres de tous les régimes, réversions publiques et Agirc-Arrco. Avant toute réduction ou
+/// suspension d'un cumul.
+[[nodiscard]] Cents pension_totale_de_decembre(PersonId p, Year t, const PensionsPropresRg& propres,
+                                               const AutresReversions& autres) noexcept;
 
 /// Unions vues d'une personne.
 struct UnionsColumns {

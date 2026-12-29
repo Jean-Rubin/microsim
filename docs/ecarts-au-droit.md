@@ -150,7 +150,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   - **PASS** publié depuis 1930, **SMIC** depuis 1951 (SMIG avant 1970), au centime d'euro : l'arrondi atteint 1 % du SMIC en 1972. Avant et après, ils suivent I_w.
   - **Salaire validant un trimestre** (R. 351-9) : publié de 1930 à 2013 (200 heures de SMIC depuis 1972, allocation aux vieux travailleurs salariés auparavant), au centime ; 150 heures de SMIC ensuite. Avant 1946, équivalent en salaire de 60 cotisations journalières ; avant 1930, montant de 1930. Le levier `heures_smic_par_trimestre` ne change pas les années d'avant 2014.
   - **Coefficients des salaires portés au compte** : tables de la CNAV pour les effets de 1949 à 1993, et de 2026. De 1994 à 2025, ils sont calculés : à chaque revalorisation, l'ancien coefficient multiplié par le taux est tronqué au millième. Les 33 tables publiées disponibles sont retrouvées exactement. Même règle après 2026. Les salaires antérieurs à la première année d'une table reçoivent son premier coefficient. Avant 1949, coefficients égaux à 1, sans effet : ces salaires n'entrent dans aucune pension. Ceux d'avant 1947 sont publiés pour des cotisations, et non des salaires.
-  - **Revalorisation des pensions** : dates et taux publiés de 1949 à 2026, puis le 1er janvier, sur les prix de l'année précédente, au millième. En 2020, le taux de 1,010 s'applique à toutes, alors qu'il baissait au-delà de 2 000 € de pension totale.
+  - **Revalorisation des pensions** : dates et taux publiés de 1949 à 2026, puis le 1er janvier, sur les prix de l'année précédente, au millième. En 2020, le taux dépend de la pension totale (EAD-069).
   - **Revalorisations en cours d'année** : le modèle sert les pensions une fois par an. Une hausse d'avril, de juillet ou d'octobre est comptée au 1er janvier suivant, pour les seules pensions qui avaient pris effet avant elle. Le niveau au 1er janvier est donc juste, mais les montants versés dans l'année de la hausse sont trop bas.
 - **Barèmes de la réversion** : minimum et plafond de la majoration de 11,1 % publiés jusqu'en 2026, puis revalorisés comme les pensions, tronqués au centime ; avant leur première valeur, ils suivent les prix. Les plafonds de ressources et le maximum se calculent sur le SMIC et le PASS.
 - **Barèmes de J3** ([sources-J3.md](sources-J3.md), § 6) :
@@ -908,4 +908,16 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Justification** : la population ne connaît pas l'interruption d'activité liée à un enfant.
 - **Biais attendu** : décote de un à huit trimestres au plus pour des mères de trois enfants parties entre 65 et 67 ans, de 2016 à 2022, sans la durée requise.
 - **Tests** : aucun.
+- **Depuis** : J5, tâche 3.
+
+### EAD-069 — Revalorisation de janvier 2020 selon la pension totale
+
+- **Référence** : loi n° 2019-1446 du 24 décembre 2019, art. 81 ; instruction n° DSS/SD3A/2019/266 du 27 décembre 2019 ; circulaire CNAV n° 2020-9 du 4 février 2020, § 11.
+- **Traitement** : règle appliquée au régime général, droits propres et réversions ; simplification documentée ailleurs.
+- **Description** : le coefficient va de 1,010 (jusqu'à 2 000 € par mois) à 1,003 (au-delà de 2 014 €), selon le total des pensions de décembre 2019, de base et complémentaires, propres et dérivées. Ce total est gardé avec la pension (`pensions::TotalEn2019`). Deux écarts :
+  - **fonction publique** : ses pensions de base et ses réversions gardent 1,010 quel que soit le total, alors que l'article 81 les vise aussi. Elles relèvent de la tâche 4 de J5 ;
+  - **minimum contributif** : son complément est revalorisé comme la pension, alors que l'instruction lui donne toujours 1,010. Il faut plus de 2 000 € de pensions, donc une réversion, pour que cela compte.
+- **Justification** : la tâche 3 de J5 s'arrête au régime général.
+- **Biais attendu** : pensions publiques des titulaires de plus de 2 000 € surestimées de 0,2 à 0,7 %, depuis 2020 et jusqu'à leur extinction : 0,7 % de la masse publique de 2020 au plus. Au régime général, la règle retire 0,2 % à la masse de 2020 et 0,04 % au cumul de 2020 à 2070.
+- **Tests** : `tests/legislation/test_regime_general.cpp`, « Revalorisation de janvier 2020 : selon la pension totale » ; audit complet, qui recalcule chaque total.
 - **Depuis** : J5, tâche 3.

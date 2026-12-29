@@ -347,8 +347,7 @@ d'effet, en cent-millièmes (101 000 = +1 %).
 Source : CNAV, barème « Coefficients de revalorisation des retraites », lu le {LECTURE} et repris
 par scripts/series-historiques.py (docs/sources-J5.md, § 2).
 2019 : 1,015 pour les salaires, 1,003 pour les pensions.
-2020 : 1,010 jusqu'à 2 000 € de pension totale, moins au-delà. Seule la première tranche est
-reprise (EAD-015).
+2020 : 1,010 jusqu'à 2 000 € de pension totale ; au-delà, voir revalorisation_2020.csv.
 La colonne des salaires ne sert que depuis 1994 : avant, les tables publiées s'appliquent.
 Colonnes : effet;pensions;salaires;source
 """, [f"{d};{p};{s};{r}" for d, (p, s, r) in revalo.items()])

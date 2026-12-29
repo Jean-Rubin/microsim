@@ -258,6 +258,10 @@ struct MontantEntier : Column<Pensions, Cents> {};
 // comprise, sans minimum ni majoration (D. 161-2-24-7 CSS). Revalorisé jusqu'à l'effet de celle-ci,
 // même quand la fraction n'est plus servie ; nul ensuite.
 struct Plancher : Column<Pensions, Cents> {};
+// Pension du régime général de droit propre servie en décembre 2019 : total mensuel des pensions de
+// son titulaire ce mois-là, tous régimes, réversions comprises. Il fixe la revalorisation de
+// janvier 2020 (loi n° 2019-1446, article 81). Écrit une fois, par le rejeu ; nul partout ailleurs.
+struct TotalEn2019 : Column<Pensions, Cents> {};
 }  // namespace pensions
 
 // Droits à réversion (J2, tâche 9) : une ligne par (bénéficiaire, défunt, régime, type) dès le décès
@@ -411,7 +415,7 @@ using PensionsTable = Table<Pensions, pensions::Person, pensions::Regime, pensio
                             pensions::Start, pensions::MonthlyAmount, pensions::AmountAtStart,
                             pensions::BaseAmount, pensions::SurcoteAmount, pensions::BaseAmountTauxPlein, pensions::MinimumAmount,
                             pensions::Points, pensions::Coefficient, pensions::PointsMajoration, pensions::Capital,
-                            pensions::TrimestresManquants, pensions::End, pensions::MontantEntier, pensions::Plancher>;
+                            pensions::TrimestresManquants, pensions::End, pensions::MontantEntier, pensions::Plancher, pensions::TotalEn2019>;
 using DroitsReversionTable =
     Table<DroitsReversion, droits_reversion::Person, droits_reversion::Origin, droits_reversion::Regime,
           droits_reversion::Kind, droits_reversion::Etat,

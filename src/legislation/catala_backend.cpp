@@ -259,7 +259,8 @@ std::optional<LegislationError> service_row(const void* context, std::size_t i) 
     in.RgService__pension_mensuelle_in = to_catala(b.in->pension_mensuelle[i]);
     in.RgService__date_effet_pension_in = to_catala(b.in->date_effet[i]);
     in.RgService__date_revalorisation_in = to_catala(Date{b.annee / std::chrono::January / 1});
-    in.RgService__coefficient_in = to_catala(b.coefficient->pour(b.in->date_effet[i]));
+    in.RgService__coefficient_in = to_catala(
+        b.coefficient->pour(b.in->date_effet[i], b.in->pension_totale.empty() ? Cents{0} : b.in->pension_totale[i]));
     in.RgService__sous_indexation_in = contexte(b.reforme->sous_indexation);
     const RgService__RevalorisationRg* r = RgService__revalorisation_rg(&in);
     const auto pension = detail::to_cents(r->RgService__pension_revalorisee);
@@ -312,7 +313,8 @@ BatchResult CatalaBackend::liquidation_rg(const LiquidationRgIn& in, const Liqui
 
 BatchResult CatalaBackend::service_rg(Year annee, const ServiceRgIn& in, const ServiceRgOut& out) const {
     const std::size_t n = in.person.size();
-    if (in.pension_mensuelle.size() != n || in.date_effet.size() != n || out.pension_mensuelle.size() != n) {
+    if (in.pension_mensuelle.size() != n || in.date_effet.size() != n || out.pension_mensuelle.size() != n ||
+        (!in.pension_totale.empty() && in.pension_totale.size() != n)) {
         return whole_batch_failure(LegislationError::SizeMismatch, in.person);
     }
     const std::optional<RevalorisationAnnuelle> coefficient = baremes_.revalorisation(annee);

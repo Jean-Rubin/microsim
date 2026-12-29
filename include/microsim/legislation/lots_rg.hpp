@@ -402,7 +402,8 @@ private:
 class LotServiceRg {
 public:
     void clear() noexcept;
-    void ajouter(PersonId p, const MontantsPensionRg& m, Date effet);
+    /// `pension_totale` : celle de décembre 2019, tous régimes, pour la revalorisation de 2020.
+    void ajouter(PersonId p, const MontantsPensionRg& m, Date effet, Cents pension_totale = Cents{0});
     /// Revalorisation au 1er janvier de `annee`. Au plus un échec par pension.
     [[nodiscard]] BatchResult executer(const ContexteRg& ctx, Year annee);
 
@@ -424,13 +425,14 @@ private:
         std::uint32_t minimum;  ///< kNulle : pas de complément
     };
     static constexpr std::uint32_t kNulle = 0xFFFF'FFFF;
-    std::uint32_t ligne(PersonId p, Cents montant, Date effet);
+    std::uint32_t ligne(PersonId p, Cents montant, Date effet, Cents pension_totale);
 
     std::vector<PersonId> person_;  ///< une entrée par pension
     std::vector<Lignes> lignes_;
     std::vector<PersonId> titulaire_;  ///< une entrée par ligne, comme les suivantes
     std::vector<Cents> avant_;
     std::vector<Date> effet_;
+    std::vector<Cents> pension_totale_;
     std::vector<Cents> apres_;
 };
 
