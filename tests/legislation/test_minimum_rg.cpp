@@ -481,6 +481,57 @@ TEMPLATE_TEST_CASE("minimum contributif : pensions du même jour, durées tous r
     CHECK(total(cotises_114) + complement(cotises_114) < euros(plafond));
 }
 
+TEMPLATE_TEST_CASE("majoration exceptionnelle de septembre 2023 : de la carrière au montant servi",
+                   "[fast][legislation][fonction_publique][historique]", TestLegislation, NativeTestLegislation) {
+    // Départs le 1/2/2019, dès 62 ans, avec plus que les 166 trimestres requis, sans surcote ; prix, salaires et barèmes
+    // observés. Montants de 2023 : 100 € au plus, minimum de 847,57 € et plafond de 1 352,23 €.
+    const TestType legislation{ReformeRg{}, cor_hypotheses()};
+    const ContexteRg& ctx = legislation.context();
+    const Date depart = date(2019, 2, 1);
+    Population pop{Year{2020}};
+    // 43 ans au régime général, 172 trimestres.
+    const PersonId complet = add_person(pop, add_household(pop), date(1957, 1, 10));
+    add_episode(pop, complet, date(1976, 1, 1), depart, EpisodeState::EmploymentPrivate, Cents{1'200'000});
+    add_episode(pop, complet, depart, std::nullopt, EpisodeState::Retirement, Cents{0});
+    // 24 ans dans le privé, 96 trimestres, puis 19 ans de services publics.
+    const PersonId ecrete = ajouter(pop, {date(1957, 1, 10), 1976, 2000, depart, EpisodeState::EmploymentFpSedentaire,
+                                          Cents{1'200'000}, Cents{3'750'000}});
+    auto rejouee = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, ctx, DepartureParams{}, rng::Seed{0},
+                                  rng::Replication{0});
+    REQUIRE(rejouee.has_value());
+    Population& r = *rejouee;
+    const EngineParams params = quiet_params();  // doit survivre au scheduler
+    const auto simuler = [&](int derniere) {
+        const AnnualScheduler scheduler = make_annual_scheduler(params, ctx);
+        REQUIRE(simulate(r, scheduler, SimulationOptions{.seed = rng::Seed{1}, .last_year = Year{derniere}}).has_value());
+    };
+    simuler(2022);
+    const auto servie = [&](PersonId p, Regime regime) {
+        return r.get<pensions::MonthlyAmount>()[ligne_de(r, p, regime)].value();
+    };
+    const auto minimum = [&](PersonId p) { return r.get<pensions::MinimumAmount>()[ligne_de(r, p, Regime::Rg)].value(); };
+    const std::int64_t rg_complet = servie(complet, Regime::Rg), minimum_complet = minimum(complet);
+    const std::int64_t rg_ecrete = servie(ecrete, Regime::Rg), minimum_ecrete = minimum(ecrete);
+    const std::int64_t autres = servie(ecrete, Regime::AgircArrco) + servie(ecrete, Regime::Sre) + servie(ecrete, Regime::Rafp);
+    simuler(2023);
+    CHECK(audit_legislation(r, ctx).empty());
+    const auto majoration = [&](PersonId p) {
+        return r.get<pensions::MajorationExceptionnelle>()[ligne_de(r, p, Regime::Rg)].value();
+    };
+    // Pension de 2024 : revalorisée de 5,3 %, majoration comprise. De même pour la part du minimum.
+    const auto revalorise = [](std::int64_t c) { return (c * 1'053 + 500) / 1'000; };
+    // Carrière complète : portée au minimum de septembre 2023.
+    CHECK(majoration(complet) == std::min<std::int64_t>(10'000, 84'757 - rg_complet));
+    CHECK(servie(complet, Regime::Rg) == revalorise(rg_complet + majoration(complet)));
+    CHECK(minimum(complet) == revalorise(minimum_complet + majoration(complet)));
+    // Polypensionné : 100 × 96 / 166 = 57,83 €, ramenés à ce que laisse le plafond.
+    CHECK(majoration(ecrete) == 135'223 - rg_ecrete - autres);
+    CHECK(majoration(ecrete) > 100);
+    CHECK(majoration(ecrete) < 5'783);
+    CHECK(servie(ecrete, Regime::Rg) == revalorise(rg_ecrete + majoration(ecrete)));
+    CHECK(minimum(ecrete) == revalorise(minimum_ecrete + majoration(ecrete)));
+}
+
 TEMPLATE_TEST_CASE("minimum contributif : pension publique servie depuis dix ans",
                    "[fast][legislation][fonction_publique][effet_rg]", TestLegislation,
                    NativeTestLegislation) {

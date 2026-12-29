@@ -95,7 +95,7 @@ Trimestres duree_requise(Date birth, Date effet) {
 
 TEST_CASE("départ : âge d'ouverture, né le 1er du mois ou en cours de mois", "[fast][engine]") {
     // Carrières complètes depuis 1978, 168 trimestres à la fin de 2019 : taux plein par la durée
-    // dès l'âge d'ouverture (62 ans pour ces générations, EAD-011). Quatre trimestres seulement
+    // dès l'âge d'ouverture (62 ans pour cette génération). Quatre trimestres seulement
     // avant 20 ans : pas de carrière longue.
     const Population pop = replay({{ymd(1958, 3, 1), ymd(1978, 1, 1), Cents{3'000'000}},
                                    {ymd(1958, 3, 15), ymd(1978, 1, 1), Cents{3'000'000}}});
