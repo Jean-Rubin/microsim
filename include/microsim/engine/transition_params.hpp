@@ -304,7 +304,7 @@ struct DepartsPassesParams {
     HasardCaleParams hommes{.risque_decote = {0.05, 0.05, 0.05}, .risque_taux_plein = 3.0, .risque_surcote = 0.2};
     HasardCaleParams femmes{.risque_decote = {0.0075, 0.0075, 0.0075}, .risque_taux_plein = 3.0, .risque_surcote = 0.2};
     /// Avant cette année, aucun retraité ne reprend d'emploi (EAD-058).
-    Year emploi_de_retraite_depuis{2020};
+    Year emploi_de_retraite_depuis{2009};
 
     [[nodiscard]] const HasardCaleParams& de(Sex s) const noexcept { return s == Sex::Male ? hommes : femmes; }
 };

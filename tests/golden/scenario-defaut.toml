@@ -42,7 +42,7 @@ age_multiplier = [1.0, 1.2, 1.5]
 # départs d'avant T0, quel que soit le module
 [departure.passes]
 # première année où un retraité du passé peut reprendre un emploi — année (entier)
-emploi_de_retraite_depuis = 2020
+emploi_de_retraite_depuis = 2009
 
 # risque mensuel de départ des hommes, quand le droit est ouvert
 [departure.passes.hommes]

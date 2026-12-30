@@ -791,21 +791,21 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   - **quotité** : temps complet, ou temps partiel uniforme entre 20 et 80 % ; fixe pendant tout l'emploi ;
   - **même employeur** : la population n'a pas d'employeurs. La rupture du lien de travail au départ et le délai de reprise chez le même employeur sont ignorés : l'emploi peut commencer dès le lendemain du départ ;
   - **revenus de remplacement** : ni chômage ni maladie après le départ. La fin de l'emploi ramène en retraite ;
-  - **population initiale** : aucun retraité n'y travaille.
+  - **avant 2020** : le rejeu tire ces emplois avec les mêmes risques, à partir de 2009 seulement (`departure.passes.emploi_de_retraite_depuis`). C'est l'année où la loi a ouvert le cumul intégral, de mémoire et sans texte lu ; avant, aucun retraité ne travaille.
 - **Justification** : aucune donnée individuelle pour estimer ces risques avant J5. Des risques propres aux retraités, dans leur propre flux aléatoire, laissent identique tout ce qui précède le départ.
 - **Source** : aucune estimation ; toutes les valeurs sont arbitraires. Les risques sont réglés à la main pour approcher la part de cumulants que publie la DREES pour 2024 (*Les retraités et les retraites*, édition 2026 ; repères repris dans [plan-J4-bis.md](plan-J4-bis.md)). Le total et la part de chaque âge ne peuvent pas être atteints ensemble : trois quarts des retraités du modèle ont 70 ans ou plus. Le réglage est un compromis : de 2030 à 2070, chaque repère est manqué de 7 à 26 % (en valeur relative). À 10⁵ personnes, au 31 décembre, `TauxPlein` :
 
-  | Âge | DREES 2024 | Modèle, 2024 | Modèle, 2030-2070 |
-  | :- | -: | -: | -: |
-  | 60 à 64 ans | 10,1 % | 11,5 % | 10,8 % |
-  | 65 à 69 ans | 6,6 % | 8,4 % | 8,0 % |
-  | 70 ans ou plus | 1,6 % | 1,4 % | 2,0 % |
-  | 55 ans ou plus | 4,2 % | 3,6 % | 3,6 % |
+  | Âge | DREES 2024 | Modèle, 2020 | Modèle, 2024 | Modèle, 2030-2070 |
+  | :- | -: | -: | -: | -: |
+  | 60 à 64 ans | 10,1 % | 11,9 % | 10,9 % | 10,7 % |
+  | 65 à 69 ans | 6,6 % | 8,4 % | 8,1 % | 8,0 % |
+  | 70 ans ou plus | 1,6 % | 1,3 % | 1,5 % | 2,0 % |
+  | 55 ans ou plus | 4,2 % | 3,4 % | 3,5 % | 3,6 % |
 
-  Avec `HasardCale`, de 2030 à 2070 : 10,4 %, 8,1 %, 2,0 % et 3,6 %. Temps partiel : 70 % des emplois (DREES : 70,5 % des cumulants). Le modèle part de zéro en 2020 : ses premières années sous-estiment les cumulants.
-- **Biais attendu** : salaires de retraités sans doute surestimés, la reprise se faisant souvent dans un emploi moins payé. Ils entrent dans les ressources de la réversion du régime général et de l'ASPA, donc les réduisent : à 10⁵ personnes, de 2020 à 2070, 2,2 % de moins pour la masse des réversions du régime général et 0,9 % pour l'ASPA avec `TauxPlein` (2,4 % et 2,3 % avec `HasardCale`).
-- **Tests** : `tests/engine/test_cumul_emploi.cpp` (lois des deux risques, quotité, salaire, threads, absence d'effet sur les départs, les droits et les pensions propres).
-- **Depuis** : J4 bis, tâche 5.
+  Avec `HasardCale`, de 2030 à 2070 : 10,4 %, 8,1 %, 2,0 % et 3,6 %. Temps partiel : 70 % des emplois (DREES : 70,5 % des cumulants). Le modèle ne part plus de zéro en 2020 : 871 cumulants à 10⁵ personnes fin 2020, 280 sans les emplois d'avant 2020.
+- **Biais attendu** : salaires de retraités sans doute surestimés, la reprise se faisant souvent dans un emploi moins payé. Ils entrent dans les ressources de la réversion du régime général et de l'ASPA, donc les réduisent : à 10⁵ personnes, de 2020 à 2070, 2,3 % de moins pour la masse des réversions du régime général et 0,4 % pour l'ASPA avec `TauxPlein` (2,5 % et 1,5 % avec `HasardCale`). Les seuls emplois commencés avant 2020 comptent pour 0,1 % des deux.
+- **Tests** : `tests/engine/test_cumul_emploi.cpp` (lois des deux risques, quotité, salaire, threads, absence d'effet sur les départs, les droits et les pensions propres) ; `tests/population/test_replay.cpp` (aucun emploi avant 2009).
+- **Depuis** : J4 bis, tâche 5 ; emplois d'avant 2020 à la tâche 6 de J5.
 
 ### EAD-059 — Cumul dès 2027 : lectures non confirmées
 
@@ -849,6 +849,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   - **pension publique** : L. 85, par année civile. L'année où commence la pension ou le cumul intégral, revenus et pension ne comptent que pour les mois concernés, avec l'abattement entier. Aucun texte ne règle ce cas ;
   - **RAFP** : ni comptée, ni réduite ;
   - **retraite progressive commencée avant 2027**, pension complète après : anciennes règles, la liquidation provisoire étant une « entrée en jouissance » (R. 161-19-7 et -8). Lecture (§ 6 o) ;
+  - **emplois de 2009 à 2019** (EAD-058) : le rejeu ne calcule aucune réduction pour ces années, qui ne sont pas simulées. À partir de 2020, ces retraités suivent les mêmes règles que les autres ;
   - **durée requise atteinte** : elle est constatée à l'effet de chaque pension de base (`pensions::TrimestresManquants`). Avec une pension publique et une du régime général, il suffit que l'une des deux durées requises soit atteinte ; celle des services actifs est plus courte.
 - **Lu à la tâche 0 de J5** : la circulaire CNAV n° 2018-31, § 8.5, applique les règles de cumul en vigueur à l'effet de la pension **définitive**. Elle va contre la lecture retenue pour une retraite progressive commencée avant 2027 ; écrite avant la réforme, qui vise la « première pension », elle ne tranche pas.
 - **Justification** : l'accord ne dit pas comment revaloriser sa troisième limite, qui ne dépasse les deux autres qu'après une baisse de salaire en fin de carrière.

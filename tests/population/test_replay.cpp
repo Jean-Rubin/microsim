@@ -232,6 +232,24 @@ TEST_CASE("rejeu : refusé sous une réforme qui recule l'âge d'ouverture", "[f
     CHECK_FALSE(replayed.error().failures.empty());
 }
 
+TEST_CASE("rejeu : emploi de retraité depuis 2009, pas avant", "[fast][long][population][omp]") {
+    auto replayed = rejouer_droits(generate(kSeed, 400), reference_legislation(), EngineParams{}, kSeed,
+                                   rng::Replication{0});
+    REQUIRE(replayed.has_value());
+    const Population& pop = *replayed;
+    const auto depart = pop.get<persons::DateDepart>();
+    std::size_t reprises = 0;
+    for (const EpisodeId e : pop.table<Episodes>().row_ids()) {
+        const PersonId p = pop.get<episodes::Person>()[e];
+        const Date debut = pop.get<episodes::Start>()[e];
+        if (is_employment(pop.get<episodes::State>()[e]) && depart[p] && debut >= *depart[p]) {
+            ++reprises;
+            CHECK(debut >= first_day_of(2009y));
+        }
+    }
+    CHECK(reprises > 5);
+}
+
 TEST_CASE("rejeu : départs passés à 10⁵ personnes, proches des taux de retraités du COR", "[slow][full_size][population][omp]") {
     // Réglage des départs passés (EAD-057) : écart de 0,089 pour les hommes et 0,075 pour les femmes.
     // Un taux porte sur 600 personnes environ, soit 0,02 d'écart type : les bornes sont au-delà.
