@@ -222,10 +222,16 @@ struct EmploiPrecedent {
 /// loi log-normale sans plancher (docs/sources-J5.md, § 10). Une personne garde son rang en passant de
 /// l'un à l'autre.
 ///
-/// Le bilan annuel applique le profil par âge (engine/bilan.hpp, salaire_annuel) : un épisode garde un
-/// seul salaire, sans coupure aux anniversaires.
+/// Le bilan annuel applique le profil par âge et la correction de structure (engine/bilan.hpp,
+/// salaire_annuel) : un épisode garde un seul salaire, sans coupure aux anniversaires.
+///
+/// Correction de structure : les salaires du modèle suivent le salaire moyen (macro, SMPT), qui compte
+/// déjà la hausse des diplômes et le vieillissement. Sans elle, ces effets compteraient deux fois. Elle
+/// vaut salaire moyen du modèle en 2020 / salaire moyen du modèle cette année-là, en euros de 2020.
+/// À recalculer si la loi de carrière ou celle des salaires change (tests/population/test_carriere.cpp).
 struct SalaireParams {
     static constexpr std::size_t kPoints = 6;
+    static constexpr std::size_t kAnnees = 8;
 
     Cents plancher{1'770'000};
     /// Médiane de ce qui dépasse le plancher, pour un homme du secteur privé : None, Secondary, Higher.
@@ -242,6 +248,9 @@ struct SalaireParams {
     /// Profil par âge atteint dans l'année : linéaire entre ces points, constant en dehors.
     std::array<int, kPoints> profil_ages{16, 22, 32, 45, 52, 55};
     std::array<double, kPoints> profil{0.60, 0.63, 0.81, 1.0, 1.05, 1.065};
+    /// Correction de structure par année : linéaire entre ces points, constante en dehors.
+    std::array<int, kAnnees> structure_annees{1970, 1980, 1990, 2000, 2010, 2020, 2030, 2040};
+    std::array<double, kAnnees> structure{1.22, 1.17, 1.15, 1.105, 1.05, 1.0, 0.955, 0.95};
 
     [[nodiscard]] MilliLog effet(double z) const noexcept {
         return MilliLog{static_cast<MilliLog::rep>(std::lround(1000.0 * sigma_effet * z))};
@@ -264,19 +273,26 @@ struct SalaireParams {
         return Cents{std::llround(volume(s) * temps_complet)};
     }
 
-    [[nodiscard]] Coefficient profil_a(int age) const noexcept {
-        std::size_t k = 0;
-        while (k < kPoints && age >= profil_ages[k]) {
-            ++k;
-        }
-        if (k == 0 || k == kPoints) {
-            return milliemes(profil[k == 0 ? 0 : kPoints - 1]);
-        }
-        const double f = static_cast<double>(age - profil_ages[k - 1]) / (profil_ages[k] - profil_ages[k - 1]);
-        return milliemes((1.0 - f) * profil[k - 1] + f * profil[k]);
+    [[nodiscard]] Coefficient profil_a(int age) const noexcept { return interpole(profil_ages, profil, age); }
+    [[nodiscard]] Coefficient structure_en(int annee) const noexcept {
+        return interpole(structure_annees, structure, annee);
     }
 
 private:
+    /// Fonction linéaire par morceaux, constante avant le premier point et après le dernier.
+    template <std::size_t N>
+    [[nodiscard]] static Coefficient interpole(const std::array<int, N>& x, const std::array<double, N>& y,
+                                               int en) noexcept {
+        std::size_t k = 0;
+        while (k < N && en >= x[k]) {
+            ++k;
+        }
+        if (k == 0 || k == N) {
+            return milliemes(y[k == 0 ? 0 : N - 1]);
+        }
+        const double f = static_cast<double>(en - x[k - 1]) / (x[k] - x[k - 1]);
+        return milliemes((1.0 - f) * y[k - 1] + f * y[k]);
+    }
     [[nodiscard]] static Coefficient milliemes(double x) noexcept {
         return Coefficient{static_cast<Coefficient::rep>(std::lround(1000.0 * x))};
     }

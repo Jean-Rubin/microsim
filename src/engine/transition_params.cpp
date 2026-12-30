@@ -169,6 +169,12 @@ Result check_params(const EngineParams& p, const ValidationBounds& b) {
             return fail("salaire.profil", "coefficients nuls ou négatifs, ou âges non strictement croissants");
         }
     }
+    for (std::size_t k = 0; k < SalaireParams::kAnnees; ++k) {
+        if (!(s.structure[k] > 0.0) || !is_rate(s.structure[k]) ||
+            (k > 0 && s.structure_annees[k] <= s.structure_annees[k - 1])) {
+            return fail("salaire.structure", "années non croissantes, ou correction nulle, négative ou non finie");
+        }
+    }
 
     // Fécondité.
     const auto& f = p.fertility;

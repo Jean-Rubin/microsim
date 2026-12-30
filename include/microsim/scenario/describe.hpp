@@ -154,6 +154,8 @@ constexpr void describe(V& v, SalaireParams& p) {
     v.field("persistance", p.persistance, "corrélation des écarts propres à deux emplois successifs");
     v.field("profil_ages", p.profil_ages, "âges des points du profil de salaire");
     v.field("profil", p.profil, "profil de salaire à ces âges, linéaire entre eux, constant en dehors");
+    v.field("structure_annees", p.structure_annees, "années des points de la correction de structure");
+    v.field("structure", p.structure, "correction qui garde le salaire moyen du modèle au niveau du SMPT, par année");
 }
 template <class V>
 constexpr void describe(V& v, FertilityParams& p) {

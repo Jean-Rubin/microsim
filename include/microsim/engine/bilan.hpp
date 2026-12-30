@@ -19,7 +19,7 @@
 // Conventions du modèle (pas du droit) :
 //   - un épisode qui déborde de la fenêtre est découpé à la fenêtre, et un
 //     morceau qui couvre plusieurs années civiles est découpé par année ;
-//   - salaire annuel d'un épisode, une année donnée = Wage × profil à l'âge atteint cette année
+//   - salaire annuel d'un épisode, une année donnée = Wage × profil à l'âge atteint cette année × structure de l'année
 //     (population/carriere.hpp, SalaireParams), au centime le plus proche ;
 //   - salaire d'un morceau = ce salaire × jours du morceau / jours de son année civile
 //     (365 ou 366), arrondi au centime le plus proche, égalité loin de zéro, une

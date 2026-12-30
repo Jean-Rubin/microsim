@@ -308,6 +308,7 @@ TEST_CASE("Bilan : profil des salaires par âge", "[fast][engine]") {
     SalaireParams loi;
     loi.profil_ages = {16, 22, 32, 44, 45, 55};
     loi.profil = {0.5, 0.5, 0.5, 0.8, 1.0, 1.0};
+    loi.structure.fill(1.0);
     Population pop{Year{2026}};
     const PersonId p = add_person(pop, add_household(pop), date(1980, 5, 10));
     add_episode(pop, p, date(2020, 1, 1), date(2025, 7, 1), EpisodeState::EmploymentFpSedentaire, Cents{3'650'000});
@@ -325,4 +326,9 @@ TEST_CASE("Bilan : profil des salaires par âge", "[fast][engine]") {
     // Une fenêtre sur deux années : chaque jour au salaire de son année (366 et 365 jours).
     const BilanAnnuel b = bilan(cols, eps, Fenetre{date(2024, 1, 1), date(2025, 7, 1)});
     CHECK(b.salaire_de(Emploi::FpSedentaire) == Cents{2'920'000 + 1'810'000});  // 181 jours à 100 €
+    // Correction de structure : × 0,9 en 2024, × 1 en 2025.
+    loi.structure_annees = {2000, 2005, 2010, 2015, 2020, 2023, 2024, 2025};
+    loi.structure = {0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 1.0};
+    CHECK(salaire_annuel(cols, eps[0], Year{2024}) == Cents{2'628'000});
+    CHECK(salaire_annuel(cols, eps[0], Year{2025}) == Cents{3'650'000});
 }

@@ -53,7 +53,9 @@ Cents salaire_annuel(const EpisodeColumns& cols, EpisodeId ep, Year annee) noexc
         return wage;
     }
     const int age = static_cast<int>(annee) - static_cast<int>(year_of(cols.salarie.birth[cols.salarie.person[ep]]));
-    return Cents{(wage.value() * cols.salarie.params->profil_a(age).value() + 500) / 1000};
+    const std::int64_t millioniemes = std::int64_t{cols.salarie.params->profil_a(age).value()} *
+                                      cols.salarie.params->structure_en(static_cast<int>(annee)).value();
+    return Cents{(wage.value() * millioniemes + 500'000) / 1'000'000};
 }
 
 Fenetre annee_civile(Year t) noexcept {

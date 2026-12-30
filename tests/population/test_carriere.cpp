@@ -2,6 +2,7 @@
 // l'emploi réglé sur les taux d'emploi observés (population/acces_emploi.hpp). J5, tâche 7.
 
 #include "microsim/calendar.hpp"
+#include "microsim/engine/bilan.hpp"
 #include "microsim/engine/transitions.hpp"
 #include "microsim/population/acces_emploi.hpp"
 #include "microsim/population/synthetic.hpp"
@@ -274,6 +275,33 @@ TEST_CASE("salaires : profil par âge", "[fast][population]") {
     CHECK(s.profil_a(45) == Coefficient{1000});
     CHECK(s.profil_a(55) == Coefficient{1065});
     CHECK(s.profil_a(70) == Coefficient{1065});
+}
+
+TEST_CASE("salaires : le salaire moyen du modèle suit le SMPT", "[fast][population]") {
+    // En euros de 2020 au sens du salaire moyen : constant d'une année à l'autre, diplômes et âges compris.
+    const SalaireParams s;
+    CHECK(s.structure_en(1950) == Coefficient{1220});
+    CHECK(s.structure_en(2005) == Coefficient{1078});  // milieu de 1,105 et 1,05, arrondi
+    CHECK(s.structure_en(2070) == Coefficient{950});
+    const Population pop = generer(sans_arrivees(2020y, 12'000));
+    EpisodeColumns cols{pop.get<episodes::Start>(), pop.get<episodes::End>(), pop.get<episodes::State>(),
+                        pop.get<episodes::Wage>(), pop.get<episodes::Quotite>()};
+    cols.salarie = SalarieColumns{&s, pop.get<episodes::Person>(), pop.get<persons::BirthDate>(), {}, {}};
+    for (const int an : {1970, 1985, 1995, 2005, 2015, 2019}) {
+        double masse = 0, jours = 0;
+        for (const EpisodeId e : pop.table<Episodes>().row_ids()) {
+            const Date debut = std::max(cols.start[e], first_day_of(Year{an}));
+            const Date fin = std::min(cols.end[e].value_or(pop.as_of()), first_day_of(Year{an + 1}));
+            if (is_employment(cols.state[e]) && debut < fin) {
+                const double j = static_cast<double>((fin - debut).count());
+                masse += j * static_cast<double>(salaire_annuel(cols, e, Year{an}).value());
+                jours += j;
+            }
+        }
+        INFO("année " << an);
+        // SMPT de 2020 : 36 231 €. Tolérance : 3 %.
+        CHECK(masse / jours == Approx(3'623'110.0).epsilon(0.03));
+    }
 }
 
 TEST_CASE("salaires : le générateur suit la loi, colonnes de la personne comprises", "[fast][population]") {

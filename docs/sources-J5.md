@@ -452,6 +452,8 @@ Consultées le 30 décembre 2026. Une même loi (`include/microsim/population/ca
 
 Le salaire d'un épisode est celui de 45 ans ; le bilan de chaque année lui applique le profil, sans couper l'épisode.
 
+**Correction de structure.** Les salaires du modèle évoluent comme le salaire moyen par tête (SMPT), qui compte déjà la hausse des diplômes et le vieillissement des salariés. Un facteur par année évite de les compter deux fois : 1,22 en 1970, 1,05 en 2010, 1 en 2020, 0,95 depuis 2040. Il vaut le salaire moyen du modèle en 2020, divisé par celui de l'année, à 10⁵ personnes environ. Le salaire moyen de 2020 n'est pas réglé : 36 656 € dans le modèle, 36 231 € pour le SMPT.
+
 ### Emploi public
 
 - **Effectifs et primes** par catégorie : DGAFP, même rapport. `params/fonction_publique.csv`. Catégorie A et moitié de la B : diplôme du supérieur ; le reste : sans. **Ce partage est une hypothèse.**
