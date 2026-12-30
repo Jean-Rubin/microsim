@@ -229,10 +229,11 @@ struct RetraiteProgressiveParams {
 /// Départs d'avant T0, que le rejeu tire (population/replay.hpp ; J5, tâche 6) : même loi que
 /// HasardCale, avec ses propres risques, par sexe. Elle ne dépend pas du module choisi pour la
 /// simulation : le passé est le même pour tous. Un risque avec décote, un au taux plein (3 : 95 % des
-/// partants le mois même) et un en surcote ; réglage sur le COR, de 2000 à 2019 : EAD-057.
+/// partants le mois même) et un en surcote ; réglage sur le COR, de 2000 à 2019 : EAD-057. Les deux sexes
+/// ont les mêmes risques par défaut : leurs carrières font la différence.
 struct DepartsPassesParams {
-    HasardCaleParams hommes{.risque_decote = {0.05, 0.05, 0.05}, .risque_taux_plein = 3.0, .risque_surcote = 0.2};
-    HasardCaleParams femmes{.risque_decote = {0.0075, 0.0075, 0.0075}, .risque_taux_plein = 3.0, .risque_surcote = 0.2};
+    HasardCaleParams hommes{.risque_decote = {0.023, 0.023, 0.023}, .risque_taux_plein = 3.0, .risque_surcote = 0.2};
+    HasardCaleParams femmes{.risque_decote = {0.023, 0.023, 0.023}, .risque_taux_plein = 3.0, .risque_surcote = 0.2};
     /// Avant cette année, aucun retraité ne reprend d'emploi (EAD-058).
     Year emploi_de_retraite_depuis{2009};
 

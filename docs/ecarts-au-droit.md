@@ -755,32 +755,32 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 
   | Risque mensuel | Hommes | Femmes |
   | :- | -: | -: |
-  | Avec décote | 5 % | 0,75 % |
+  | Avec décote | 2,3 % | 2,3 % |
   | Au taux plein (95 % partent le mois même) | 3 | 3 |
   | Avec surcote | 20 % | 20 % |
 
   Le modèle simplifie :
   - **mêmes risques pour toutes les générations**, de 1950 à 2019 : seules la loi et les carrières distinguent les époques. Le taux de décote n'entre pas dans la décision, alors qu'il a été divisé par deux de 2004 à 2013 ;
   - **ancien agent public, passé au privé, en carrière longue** : il attend que les deux régimes l'admettent, parce qu'un départ n'a qu'une date. De 2004 à 2008, la fonction publique l'admettait plus tard que le régime général.
-- **Source** : part des retraités par sexe, de 60 à 69 ans, de 2000 à 2019 (COR, rapport de juin 2026 ; `params/cibles/taux_retraites_2000_2019.csv` ; [sources-J5.md](sources-J5.md), D16). Aucune année du protocole de calage n'est lue. Moindres carrés, trois risques par sexe, à 10⁵ personnes. Cinq risques, avec trois classes de décote, ne gagneraient que 0,7 et 0,1 point, pour des valeurs sans ordre.
+- **Source** : part des retraités par sexe, de 60 à 69 ans, de 2000 à 2019 (COR, rapport de juin 2026 ; `params/cibles/taux_retraites_2000_2019.csv` ; [sources-J5.md](sources-J5.md), D16). Aucune année du protocole de calage n'est lue. Moindres carrés à 10⁵ personnes, refaits à la tâche 7 de J5 avec les nouvelles carrières : 2,0 % pour les hommes et 2,8 % pour les femmes. **Une seule valeur, 2,3 %, est retenue pour les deux** : elle coûte 0,1 et 0,3 point d'écart.
 - **Arbitraire** : la forme de la loi ; les multiplicateurs après 65 et 67 ans (1,2 et 1,5) et le départ certain à 70 ans, repris de `HasardCale` ; l'absence de cible sous 60 ans. Le risque au taux plein est à la borne du réglage, et peu déterminé : à 1, l'écart ne monte que de 0,2 point.
-- **Justification** : les carrières synthétiques sont encore fictives, et les mêmes pour les deux sexes : la différence entre hommes et femmes n'est portée que par ces risques. **Réglage à refaire à la tâche 7 de J5**, avec les nouvelles carrières.
-- **Biais attendu** : écart quadratique de 8,9 points pour les hommes et 7,5 pour les femmes (ancien générateur : 48,7 et 42,7 points, personne ne partant avant 62 ans ; sans aucun départ avec décote : 18,9 et 8,6 points). À 10⁵ personnes, moyenne des années, modèle puis COR :
+- **Justification** : la différence entre femmes et hommes vient maintenant de leurs carrières, plus des risques de départ (5 et 0,75 % avant la tâche 7 de J5).
+- **Biais attendu** : écart quadratique de 4,0 points pour les hommes et 8,7 pour les femmes (8,9 et 7,5 avant la tâche 7 ; sans aucun départ avec décote : 8,5 et 22,8). À 10⁵ personnes, moyenne des années, modèle puis COR, avec les risques propres à chaque sexe :
 
   | | 2000-2003 | 2009-2010 | 2017-2019 |
   | :- | :-: | :-: | :-: |
-  | Hommes, 60 ans | 58 / 70 % | 41 / 67 % | 18 / 30 % |
-  | Hommes, 62 ans | 93 / 85 % | 92 / 82 % | 47 / 70 % |
-  | Hommes, 65 ans | 100 / 99 % | 100 / 95 % | 98 / 88 % |
-  | Femmes, 60 ans | 56 / 58 % | 39 / 61 % | 15 / 17 % |
-  | Femmes, 62 ans | 77 / 67 % | 77 / 76 % | 46 / 62 % |
-  | Femmes, 65 ans | 99 / 97 % | 98 / 96 % | 85 / 83 % |
+  | Hommes, 60 ans | 64 / 70 % | 56 / 67 % | 32 / 30 % |
+  | Hommes, 62 ans | 88 / 85 % | 86 / 82 % | 59 / 70 % |
+  | Hommes, 65 ans | 99 / 99 % | 99 / 95 % | 90 / 88 % |
+  | Femmes, 60 ans | 40 / 57 % | 38 / 61 % | 11 / 17 % |
+  | Femmes, 62 ans | 69 / 67 % | 76 / 76 % | 40 / 62 % |
+  | Femmes, 65 ans | 99 / 97 % | 99 / 96 % | 89 / 83 % |
 
-  Trop peu de départs à 60 ans, et trop de 63 à 64 ans pour les hommes : le modèle n'a ni inaptitude, ni invalidité, qui donnaient le taux plein à 60 ans. De 55 à 59 ans, 2 à 9 % de retraités de 2000 à 2008, contre 5 à 26 % : ni militaires, ni régimes spéciaux.
-- **Flux autour de 2020** : plus de pic. Avec `TauxPlein`, 878 départs en 2019, 585 en 2020 (1 706 avant la tâche 6), 614 en 2021, 777 en 2022. Le creux de 2020 et 2021 vient du changement de loi : `TauxPlein` ne fait partir personne avec une décote, à la différence du passé. Avec `HasardCale` : 611, 734, 829 et 836 départs de 2020 à 2023.
-- **Départs pour carrière longue** : 1 500 avant 2020, 129 de 2004 à 2008, 110 à 203 par an depuis 2012. De 2020 à 2070, 19,0 % des départs avec `TauxPlein`, 17,4 % avec `HasardCale`. La DREES compte 25 % de départs pour carrière longue parmi les retraités nés en 1957. Dans la population synthétique, personne ne débute avant 16 ans.
+  Trop peu de femmes partent à 60 ans : le modèle n'a ni inaptitude, ni invalidité, ni assurance vieillesse des parents au foyer. De 55 à 59 ans, ni militaires, ni régimes spéciaux.
+- **Flux autour de 2020** : avec `TauxPlein`, 582 départs en 2020, 617 en 2021, 720 en 2022.
+- **Départs pour carrière longue** : 3 014 avant 2020 (1 500 avant la tâche 7), 192 à 314 par an de 2012 à 2019. Avec `TauxPlein`, 23,8 % des départs de 2024 et 19,7 % de ceux de 2020 à 2070. La DREES compte 25 % de départs pour carrière longue parmi les retraités nés en 1957.
 - **Tests** : `tests/population/test_replay.cpp` (âges de départ ; ancien agent public de 2004 à 2008 ; départs rejoués comme des épisodes, mêmes droits ; écart au COR à 10⁵ personnes) ; `tests/engine/test_simulate_full.cpp` (aucun refus et audit, quatre graines).
-- **Depuis** : J4 bis, tâche 3 ; réécrit à la tâche 6 de J5.
+- **Depuis** : J4 bis, tâche 3 ; réécrit à la tâche 6 de J5 ; réglage refait à la tâche 7.
 
 ### EAD-058 — Emploi après le départ : comportement exogène
 
