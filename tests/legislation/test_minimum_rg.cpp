@@ -500,7 +500,7 @@ TEMPLATE_TEST_CASE("majoration exceptionnelle de septembre 2023 : de la carrièr
     add_episode(pop, complet, depart, std::nullopt, EpisodeState::Retirement, Cents{0});
     // 24 ans dans le privé, 96 trimestres, puis 19 ans de services publics.
     const PersonId ecrete = ajouter(pop, {date(1957, 1, 10), 1976, 2000, depart, EpisodeState::EmploymentFpSedentaire,
-                                          Cents{1'200'000}, Cents{3'900'000}});
+                                          Cents{1'200'000}, Cents{3'800'000}});
     auto rejouee = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, ctx, DepartureParams{}, rng::Seed{0},
                                   rng::Replication{0});
     REQUIRE(rejouee.has_value());

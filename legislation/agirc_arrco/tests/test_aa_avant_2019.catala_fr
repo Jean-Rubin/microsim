@@ -18,11 +18,11 @@ Valeurs de service au 1er janvier : 1,1648 € et 0,4132 € en 2009 ; 1,2414 �
 
 ## Cas 1 : 1990, sous le plafond et au-delà de quatre plafonds
 
-Taux obligatoires : 4 % à l'Arrco, 8 % à l'Agirc.
+Taux moyens : 5,416 % à l'Arrco, 13,87 % à l'Agirc.
 
-- 15 000 € : 15 000 × 4 % / 7,5456 = 79,5165… → 79,52 points Arrco ; rien à l'Agirc ;
-- 100 000 € : Arrco, 19 976,92 × 4 % / 7,5456 = 105,8997… → 105,90 points. Agirc, de un à quatre plafonds
-  seulement : 79 907,68 − 19 976,92 = 59 930,76 € ; × 8 % / 2,7761 = 1 727,0490… → 1 727,05 points.
+- 15 000 € : 15 000 × 5,416 % / 7,5456 = 107,6653… → 107,67 points Arrco ; rien à l'Agirc ;
+- 100 000 € : Arrco, 19 976,92 × 5,416 % / 7,5456 = 143,3882… → 143,39 points. Agirc, de un à quatre plafonds
+  seulement : 79 907,68 − 19 976,92 = 59 930,76 € ; × 13,87 % / 2,7761 = 2 994,2712… → 2 994,27 points.
 
 ```catala-metadata
 #[test]
@@ -55,18 +55,18 @@ champ d'application TestPoints1990:
     -- salaire_reference_arrco: 7,5456
     -- salaire_reference_agirc: 2,7761
   }
-  assertion (sous_plafond.points_arrco = 79,52)
+  assertion (sous_plafond.points_arrco = 107,67)
   assertion (sous_plafond.points_agirc = 0,0)
-  assertion (tranche_c.points_arrco = 105,90)
-  assertion (tranche_c.points_agirc = 1727,05)
+  assertion (tranche_c.points_arrco = 143,39)
+  assertion (tranche_c.points_agirc = 2994,27)
 ```
 
 ## Cas 2 : 1995 et 2005, au-dessus du plafond
 
-- 1995, 110 000 €, taux de 4 % et 12 % : Arrco, 23 772,90 × 4 % / 8,8005 = 108,0524… → 108,05. La
+- 1995, 110 000 €, taux de 5,6 % et 14,86 % : Arrco, 23 772,90 × 5,6 % / 8,8005 = 151,2734… → 151,27. La
   tranche C compte depuis 1991 : 110 000 − 23 772,90 = 86 227,10 €, au-delà de quatre plafonds ;
-  × 12 % / 3,0536 = 3 388,5420… → 3 388,54 ;
-- 2005, 60 000 €, taux de 6 % et 16 % : 30 192 × 6 % / 12,66 = 143,0900… → 143,09 ;
+  × 14,86 % / 3,0536 = 4 196,1445… → 4 196,14 ;
+- 2005, 60 000 €, taux de 6,45 % et 16 % : 30 192 × 6,45 % / 12,66 = 153,8218… → 153,82 ;
   29 808 × 16 % / 4,4163 = 1 079,9266… → 1 079,93.
 
 ```catala-metadata
@@ -100,19 +100,19 @@ champ d'application TestPointsCadres:
     -- salaire_reference_arrco: 12,66
     -- salaire_reference_agirc: 4,4163
   }
-  assertion (en_1995.points_arrco = 108,05)
-  assertion (en_1995.points_agirc = 3388,54)
-  assertion (en_2005.points_arrco = 143,09)
+  assertion (en_1995.points_arrco = 151,27)
+  assertion (en_1995.points_agirc = 4196,14)
+  assertion (en_2005.points_arrco = 153,82)
   assertion (en_2005.points_agirc = 1079,93)
 ```
 
 ## Cas 3 : 2018, emploi puis chômage
 
 146 jours d'emploi pour 20 000 €, puis 146 jours de chômage indemnisé, sur un salaire de référence de
-30 000 €. Taux de 6,20 % et 16,44 %.
+30 000 €. Taux de 6,61 % et 16,44 %.
 
 - plafond de chaque période : 39 732 × 146 / 365 = 15 892,80 € ;
-- Arrco : 2 × 15 892,80 = 31 785,60 € ; × 6,20 % / 16,7226 = 117,8469… → 117,85 points ;
+- Arrco : 2 × 15 892,80 = 31 785,60 € ; × 6,61 % / 16,7226 = 125,6400… → 125,64 points ;
 - Agirc : 50 000 − 31 785,60 = 18 214,40 € ; × 16,44 % / 5,8166 = 514,8106… → 514,81 points.
 
 ```catala-metadata
@@ -134,7 +134,7 @@ champ d'application TestPointsChomage2018:
     -- salaire_reference_arrco: 16,7226
     -- salaire_reference_agirc: 5,8166
   }
-  assertion (a.points_arrco = 117,85)
+  assertion (a.points_arrco = 125,64)
   assertion (a.points_agirc = 514,81)
 ```
 

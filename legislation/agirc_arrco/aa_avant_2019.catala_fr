@@ -23,10 +23,10 @@ citent, et de barèmes (`docs/sources-J5.md`, § 5) :
 - **exposé** : fiches GERESO B80, B81, C140 (article 6 de l'annexe I de la convention de
   1947, article 18 de l'annexe A de l'accord de 1961) ; annexe A, article 23, reproduite par
   l'Unédic ;
-- **barème** : taux contractuels (IPP), salaires de référence et valeurs du point (COR).
+- **barème** : taux moyens, salaires de référence et valeurs du point (COR).
 
 Champ simplifié (registre `docs/ecarts-au-droit.md`, EAD-031, EAD-032, EAD-080) : taux
-obligatoires pour toutes les entreprises ; ni garantie minimale de points, ni tranche 2 des
+moyen de l'année pour toutes les entreprises ; ni garantie minimale de points, ni tranche 2 des
 non-cadres ; conditions propres à certaines institutions ignorées.
 
 ```catala-metadata
@@ -150,45 +150,80 @@ champ d'application AcquisitionPointsAvant2019:
     - assiette_arrco
 ```
 
-## Taux contractuels
+## Taux de cotisation
 
 Le taux contractuel donne des points ; le taux d'appel (125 % à la fin des deux régimes)
-augmente la cotisation sans en donner. Taux obligatoires, d'après les barèmes de l'IPP
-(`taux_contractuels`), qui citent :
+augmente la cotisation sans en donner. Le droit fixait un taux obligatoire, et laissait chaque
+entreprise en choisir un plus élevé : à l'Agirc, 8 % était obligatoire avant 1994, 16 % possible.
 
-- **Arrco** : lettre-circulaire 82-28 du 9 juillet 1982 ; accords du 10 février 1993 et du
-  25 avril 1996 (article 26) ; circulaires Agirc-Arrco 2013-16-DRJ et 2014-16-DRJ ;
-- **Agirc**, entreprises créées avant 1981 : convention du 14 mars 1947 ; accords du
-  24 mars 1988, du 9 février 1994, du 25 avril 1996 et du 13 novembre 2003 ; mêmes
-  circulaires.
+Le taux de l'entreprise n'est pas connu. Toutes ont ici le **taux moyen** de l'année, d'après le
+COR (`hypo_paramètres_2026.xlsx`, source citée : Agirc-Arrco), hors taux d'appel, qui y a sa propre
+colonne (décision de l'utilisateur du 30 décembre 2026, EAD-080) :
 
-Avant 1962, première année du barème de l'Arrco, son taux est gardé ; de même à l'Agirc avant
-1948. De nombreuses entreprises cotisaient à un taux supérieur, jusqu'à 8 % à l'Arrco et 16 %
-à l'Agirc : leurs salariés ont ici trop peu de points (EAD-080).
+- **Arrco** : feuille `ARRCO`, « Taux de cotisation moyen T1 ». Une seule valeur de 1957 à 1993 ;
+- **Agirc** : feuille `AGIRC`, « Taux de cotisation moyen TB ». Égal au taux obligatoire depuis 1999.
+
+Les taux sont arrondis au cent-millième, la précision des taux du modèle : 5,4157 % devient
+5,416 %. L'erreur ne dépasse pas 0,008 % des points. Celui de l'Agirc en 2014, 16,344 %, est exact :
+multiplié par 125 %, il donne le taux appelé de 20,43 % ; l'IPP l'arrondit à 16,34 %. Avant 1957,
+première année des feuilles, le taux de 1957 est gardé.
 
 ```catala
 champ d'application AcquisitionPointsAvant2019:
   définition taux_arrco égal à
-    si annee >= 2015 alors 6,20 %
-    sinon si annee >= 2014 alors 6,10 %
-    sinon si annee >= 1999 alors 6 %
-    sinon si annee >= 1998 alors 5,5 %
-    sinon si annee >= 1997 alors 5 %
-    sinon si annee >= 1996 alors 4,5 %
-    sinon si annee >= 1967 alors 4 %
-    sinon 2,5 %
+    si annee >= 2015 alors 6,61 %
+    sinon si annee >= 2014 alors 6,53 %
+    sinon si annee >= 2005 alors 6,45 %
+    sinon si annee >= 2004 alors 6,458 %
+    sinon si annee >= 2002 alors 6,469 %
+    sinon si annee >= 2000 alors 6,487 %
+    sinon si annee >= 1999 alors 6,477 %
+    sinon si annee >= 1998 alors 6,264 %
+    sinon si annee >= 1997 alors 6,029 %
+    sinon si annee >= 1996 alors 5,794 %
+    sinon si annee >= 1995 alors 5,6 %
+    sinon si annee >= 1994 alors 5,579 %
+    sinon 5,416 %
 
   définition taux_agirc égal à
     si annee >= 2015 alors 16,44 %
-    sinon si annee >= 2014 alors 16,34 %
+    sinon si annee >= 2014 alors 16,344 %
     sinon si annee >= 2006 alors 16,24 %
     sinon si annee >= 1999 alors 16 %
-    sinon si annee >= 1998 alors 15 %
-    sinon si annee >= 1997 alors 14 %
-    sinon si annee >= 1996 alors 13 %
-    sinon si annee >= 1995 alors 12 %
-    sinon si annee >= 1994 alors 10 %
-    sinon 8 %
+    sinon si annee >= 1998 alors 15,69 %
+    sinon si annee >= 1997 alors 15,42 %
+    sinon si annee >= 1996 alors 15,16 %
+    sinon si annee >= 1995 alors 14,86 %
+    sinon si annee >= 1994 alors 14,65 %
+    sinon si annee >= 1993 alors 14,4 %
+    sinon si annee >= 1992 alors 14,25 %
+    sinon si annee >= 1991 alors 14,15 %
+    sinon si annee >= 1990 alors 13,87 %
+    sinon si annee >= 1988 alors 13,9 %
+    sinon si annee >= 1986 alors 13,89 %
+    sinon si annee >= 1985 alors 13,85 %
+    sinon si annee >= 1984 alors 13,84 %
+    sinon si annee >= 1983 alors 13,88 %
+    sinon si annee >= 1982 alors 13,81 %
+    sinon si annee >= 1981 alors 13,85 %
+    sinon si annee >= 1980 alors 13,94 %
+    sinon si annee >= 1979 alors 13,91 %
+    sinon si annee >= 1978 alors 14,03 %
+    sinon si annee >= 1977 alors 13,98 %
+    sinon si annee >= 1976 alors 13,94 %
+    sinon si annee >= 1975 alors 14,03 %
+    sinon si annee >= 1974 alors 14,24 %
+    sinon si annee >= 1973 alors 14,33 %
+    sinon si annee >= 1972 alors 13,87 %
+    sinon si annee >= 1971 alors 14,07 %
+    sinon si annee >= 1970 alors 14,1 %
+    sinon si annee >= 1969 alors 14,18 %
+    sinon si annee >= 1968 alors 14,16 %
+    sinon si annee >= 1967 alors 14,12 %
+    sinon si annee >= 1966 alors 13,53 %
+    sinon si annee >= 1965 alors 13,66 %
+    sinon si annee >= 1964 alors 13,73 %
+    sinon 13,81 %
 ```
 
 ## Points

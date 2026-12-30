@@ -50,18 +50,28 @@ struct ReglesAcquisition {
     std::int64_t achat_2;
 };
 
-/// Taux obligatoire d'une année d'avant 2019 : celui de la dernière ligne qui la précède ou l'égale.
+/// Taux moyen des entreprises, une année d'avant 2019 (COR, EAD-080) : celui de la dernière ligne qui la précède
+/// ou l'égale.
 struct TauxDepuis {
     int annee;
     std::int64_t taux;
 };
-constexpr std::array kTauxArrco{TauxDepuis{0, 2'500},    TauxDepuis{1967, 4'000}, TauxDepuis{1996, 4'500},
-                                TauxDepuis{1997, 5'000}, TauxDepuis{1998, 5'500}, TauxDepuis{1999, 6'000},
-                                TauxDepuis{2014, 6'100}, TauxDepuis{2015, 6'200}};
-constexpr std::array kTauxAgirc{TauxDepuis{0, 8'000},     TauxDepuis{1994, 10'000}, TauxDepuis{1995, 12'000},
-                                TauxDepuis{1996, 13'000}, TauxDepuis{1997, 14'000}, TauxDepuis{1998, 15'000},
-                                TauxDepuis{1999, 16'000}, TauxDepuis{2006, 16'240}, TauxDepuis{2014, 16'340},
-                                TauxDepuis{2015, 16'440}};
+constexpr std::array kTauxArrco{
+    TauxDepuis{0, 5'416}, TauxDepuis{1994, 5'579}, TauxDepuis{1995, 5'600}, TauxDepuis{1996, 5'794},
+    TauxDepuis{1997, 6'029}, TauxDepuis{1998, 6'264}, TauxDepuis{1999, 6'477}, TauxDepuis{2000, 6'487},
+    TauxDepuis{2002, 6'469}, TauxDepuis{2004, 6'458}, TauxDepuis{2005, 6'450}, TauxDepuis{2014, 6'530},
+    TauxDepuis{2015, 6'610}};
+constexpr std::array kTauxAgirc{
+    TauxDepuis{0, 13'810}, TauxDepuis{1964, 13'730}, TauxDepuis{1965, 13'660}, TauxDepuis{1966, 13'530},
+    TauxDepuis{1967, 14'120}, TauxDepuis{1968, 14'160}, TauxDepuis{1969, 14'180}, TauxDepuis{1970, 14'100},
+    TauxDepuis{1971, 14'070}, TauxDepuis{1972, 13'870}, TauxDepuis{1973, 14'330}, TauxDepuis{1974, 14'240},
+    TauxDepuis{1975, 14'030}, TauxDepuis{1976, 13'940}, TauxDepuis{1977, 13'980}, TauxDepuis{1978, 14'030},
+    TauxDepuis{1979, 13'910}, TauxDepuis{1980, 13'940}, TauxDepuis{1981, 13'850}, TauxDepuis{1982, 13'810},
+    TauxDepuis{1983, 13'880}, TauxDepuis{1984, 13'840}, TauxDepuis{1985, 13'850}, TauxDepuis{1986, 13'890},
+    TauxDepuis{1988, 13'900}, TauxDepuis{1990, 13'870}, TauxDepuis{1991, 14'150}, TauxDepuis{1992, 14'250},
+    TauxDepuis{1993, 14'400}, TauxDepuis{1994, 14'650}, TauxDepuis{1995, 14'860}, TauxDepuis{1996, 15'160},
+    TauxDepuis{1997, 15'420}, TauxDepuis{1998, 15'690}, TauxDepuis{1999, 16'000}, TauxDepuis{2006, 16'240},
+    TauxDepuis{2014, 16'344}, TauxDepuis{2015, 16'440}};
 constexpr Year kTrancheC{1991};  // l'Agirc va jusqu'à huit plafonds, au lieu de quatre
 
 constexpr std::int64_t taux_de(std::span<const TauxDepuis> taux, Year annee) noexcept {
