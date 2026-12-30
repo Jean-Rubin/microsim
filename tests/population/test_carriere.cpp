@@ -119,7 +119,8 @@ TEST_CASE("carrière : le générateur retrouve les taux d'emploi observés, par
     }
 }
 
-TEST_CASE("carrière : simuler dix ans ou les générer donne les mêmes taux d'emploi", "[fast][long][population][engine]") {
+TEST_CASE("carrière : simuler dix ans ou les générer donne les mêmes taux d'emploi",
+          "[fast][long][population][engine][omp]") {
     // Même loi des deux côtés de T0 : une population de 2010 simulée jusqu'en 2020, une autre générée en
     // 2020. Sans décès, départ, naissance ni arrivée : seul le marché du travail joue.
     Population simulee = generer(sans_arrivees(2010y, 12'000));
@@ -270,7 +271,7 @@ TEST_CASE("salaires : ce qu'un emploi garde du précédent", "[fast][population]
 }
 
 TEST_CASE("salaires : la simulation garde les écarts d'un emploi à l'autre et en donne un aux enfants",
-          "[fast][population][engine]") {
+          "[fast][population][engine][omp]") {
     // Persistance entière : deux emplois privés de suite, chômage compris, ont le même salaire.
     EngineParams e = regles();
     e.salaire.persistance = 1.0;
