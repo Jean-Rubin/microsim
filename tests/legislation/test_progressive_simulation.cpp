@@ -349,7 +349,7 @@ TEST_CASE("retraite progressive simulée : pension complète, son plancher et la
     const FaitsPopulation f{pop};
     const legislation::PeriodeProgressive periode{.person = p, .effet = d, .quotite = Quotite{50}, .fin_emploi = fin};
     const legislation::ResultatLiquidations r = legislation::liquider_progressives(
-        reference_legislation(), f.faits, pop.get<droits_agirc_arrco::Year>(), 2026y, std::span{&periode, 1});
+        reference_legislation(), f.faits, 2026y, std::span{&periode, 1});
     REQUIRE(r.echecs.empty());
     Cents plancher = r.pensions[0].rg_sans_majoration;
     for (Year t = 2027y; t <= 2030y; t += years{1}) {

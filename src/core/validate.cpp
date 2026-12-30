@@ -2,6 +2,7 @@
 
 #include "microsim/calendar.hpp"
 #include "microsim/engine/bilan.hpp"
+#include "microsim/population/points_agirc.hpp"
 #include "microsim/table/group_index.hpp"
 
 #include <algorithm>
@@ -1684,11 +1685,12 @@ std::vector<Violation> validate_droits(const Population& pop) {
         return pn_regime[r] == Regime::AgircArrco && pn_kind[r] == PensionKind::DroitPropre;
     };
     const auto points_de = [&](PersonId p) {
-        CentiPoints total{0};
+        PointsAcquis points;
         for (const DroitsAgircArrcoId d : by_person_aa[p]) {
-            total += aa.get<droits_agirc_arrco::PointsTranche1>()[d] + aa.get<droits_agirc_arrco::PointsTranche2>()[d];
+            points.ajouter(aa.get<droits_agirc_arrco::Year>()[d], aa.get<droits_agirc_arrco::PointsTranche1>()[d],
+                           aa.get<droits_agirc_arrco::PointsTranche2>()[d]);
         }
-        return total;
+        return points.total();
     };
     const auto pn_points = pn.get<pensions::Points>();
     for (const PensionId r : pn.row_ids()) {

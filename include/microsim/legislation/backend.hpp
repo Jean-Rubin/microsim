@@ -13,6 +13,7 @@
 // (RAFP : points, prestation, rentes en cours ; tâche 7).
 
 #include "microsim/population/enums.hpp"
+#include "microsim/population/points_agirc.hpp"
 #include "microsim/types.hpp"
 
 #include <array>
@@ -79,7 +80,8 @@ struct AcquisitionRgOut {
 // --- Agirc-Arrco : acquisition annuelle des points --------------------------------
 
 /// Une année civile, une ligne par personne (J3, tâche 5). Emploi privé, et chômage
-/// indemnisé qui suit un emploi privé.
+/// indemnisé qui suit un emploi privé. Avant 2019, l'année a les règles de l'Arrco et de l'Agirc
+/// (Aa_avant_2019 ; J5, tâche 5).
 struct AcquisitionAgircArrcoIn {
     std::span<const PersonId> person;
     std::span<const Cents> salaire_annuel;  ///< emploi privé, brut, nominal, non plafonné
@@ -90,8 +92,8 @@ struct AcquisitionAgircArrcoIn {
 };
 
 struct AcquisitionAgircArrcoOut {
-    std::span<CentiPoints> points_tranche_1;  ///< jusqu'au plafond de la sécurité sociale
-    std::span<CentiPoints> points_tranche_2;  ///< de un à huit plafonds
+    std::span<CentiPoints> points_tranche_1;  ///< jusqu'au plafond de la sécurité sociale ; avant 2019, Arrco
+    std::span<CentiPoints> points_tranche_2;  ///< au-delà ; avant 2019, points de l'Agirc
 };
 
 // --- Fonction publique : services d'une année -------------------------------------------
@@ -177,14 +179,20 @@ struct LiquidationAgircArrcoIn {
     std::span<const PersonId> person;
     std::span<const Date> date_naissance;
     std::span<const Date> date_effet;
-    std::span<const CentiPoints> points;             ///< total acquis à la date d'effet
+    std::span<const PointsAcquis> points;            ///< acquis à la date d'effet
     std::span<const Trimestres> trimestres_decote;   ///< sortie de liquidation_rg
     std::span<const NombreEnfants> nombre_enfants_eus;
     std::span<const NatureLiquidation> nature{};  ///< vide : toutes définitives
 };
 struct LiquidationAgircArrcoOut {
+    std::span<CentiPoints> points_total;        ///< en points du régime unifié
     std::span<Taux> coefficient_anticipation;   ///< 1 au taux plein
     std::span<CentiPoints> points_majoration;   ///< pour enfants, sans minoration, après plafond
+    /// Effet avant 2019 : montants de l'année d'effet, aux valeurs du point de l'Arrco et de l'Agirc. Nuls
+    /// depuis : service_agirc_arrco les donne.
+    std::span<Cents> pension_mensuelle;
+    std::span<Cents> pension_sans_majoration;
+    std::span<Cents> pension_sans_majoration_ni_minoration;
 };
 
 struct ServiceAgircArrcoIn {

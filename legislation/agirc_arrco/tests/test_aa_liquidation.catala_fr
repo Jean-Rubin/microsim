@@ -9,6 +9,21 @@ Barèmes au 1er novembre 2026 (`legislation/baremes/`) :
   (`agirc_arrco_plafond_majoration.csv`), soit 2 400,55 / 1,4587 = 1 645,677… points,
   arrondis à 1 645,68.
 
+Sauf au cas 7, tous les points datent d'après 2018.
+
+```catala-metadata
+déclaration points_depuis_2019 contenu Aa_liquidation.PointsParPeriode
+  dépend de p contenu décimal
+  égal à Aa_liquidation.PointsParPeriode {
+    -- arrco_avant_1999: 0,0
+    -- arrco_1999_2011: 0,0
+    -- arrco_2012_2018: 0,0
+    -- agirc_avant_2012: 0,0
+    -- agirc_2012_2018: 0,0
+    -- depuis_2019: p
+  }
+```
+
 ## Cas 1 : taux plein, sans enfant
 
 4 000 points, aucun trimestre de décote.
@@ -28,7 +43,7 @@ déclaration champ d'application TestTauxPlein:
 champ d'application TestTauxPlein:
   définition liquidation égal à résultat de Aa_liquidation.LiquidationPoints avec {
     -- date_naissance: |1962-05-10|
-    -- points: 4000,0
+    -- points: points_depuis_2019 de 4000,0
     -- liquidation_provisoire: faux
     -- trimestres_decote: 0
     -- nombre_enfants: 2
@@ -67,7 +82,7 @@ déclaration champ d'application TestDecote:
 champ d'application TestDecote:
   définition liquidation égal à résultat de Aa_liquidation.LiquidationPoints avec {
     -- date_naissance: |1962-05-10|
-    -- points: 4000,0
+    -- points: points_depuis_2019 de 4000,0
     -- liquidation_provisoire: faux
     -- trimestres_decote: 8
     -- nombre_enfants: 0
@@ -114,7 +129,7 @@ déclaration champ d'application TestTableCoefficients:
 champ d'application CoefficientPour:
   définition liquidation égal à résultat de Aa_liquidation.LiquidationPoints avec {
     -- date_naissance: |1962-05-10|
-    -- points: 1000,0
+    -- points: points_depuis_2019 de 1000,0
     -- liquidation_provisoire: faux
     -- trimestres_decote: trimestres
     -- nombre_enfants: 0
@@ -155,7 +170,7 @@ déclaration champ d'application TestTroisEnfants:
 champ d'application TestTroisEnfants:
   définition liquidation égal à résultat de Aa_liquidation.LiquidationPoints avec {
     -- date_naissance: |1962-05-10|
-    -- points: 4000,0
+    -- points: points_depuis_2019 de 4000,0
     -- liquidation_provisoire: faux
     -- trimestres_decote: 8
     -- nombre_enfants: 3
@@ -197,7 +212,7 @@ déclaration champ d'application TestPlafondMajoration:
 champ d'application TestPlafondMajoration:
   définition liquidation égal à résultat de Aa_liquidation.LiquidationPoints avec {
     -- date_naissance: |1962-05-10|
-    -- points: 20000,0
+    -- points: points_depuis_2019 de 20000,0
     -- liquidation_provisoire: faux
     -- trimestres_decote: 0
     -- nombre_enfants: 3
@@ -212,7 +227,7 @@ champ d'application TestPlafondMajoration:
   }
   définition ancienne égal à résultat de Aa_liquidation.LiquidationPoints avec {
     -- date_naissance: |1951-08-01|
-    -- points: 20000,0
+    -- points: points_depuis_2019 de 20000,0
     -- liquidation_provisoire: faux
     -- trimestres_decote: 0
     -- nombre_enfants: 3
@@ -221,7 +236,7 @@ champ d'application TestPlafondMajoration:
   }
   définition premiere_plafonnee égal à résultat de Aa_liquidation.LiquidationPoints avec {
     -- date_naissance: |1951-08-02|
-    -- points: 20000,0
+    -- points: points_depuis_2019 de 20000,0
     -- liquidation_provisoire: faux
     -- trimestres_decote: 0
     -- nombre_enfants: 3
@@ -275,4 +290,63 @@ champ d'application TestLeviersValeur:
   assertion (sans_levier.valeur = 1,4587)
   assertion (coefficient.valeur = 1,3858)
   assertion (sous_indexee.valeur = 1,4281)
+```
+
+## Cas 7 : carrière à cheval sur 2019
+
+Pension du 1er juillet 2022, au taux plein, un enfant. Points : 4 050 à l'Arrco, 11 000 à l'Agirc et
+500 depuis 2019. Valeur de service au 1er janvier 2022 : 1,2841 €.
+
+- points Agirc convertis : 11 000 × 0,347791548 = 3 825,707028 → 3 825,71 (circulaire
+  2020-02-DRJ, fiche 1) ;
+- total : 4 050 + 3 825,71 + 500 = 8 375,71 points ;
+- pension annuelle = 8 375,71 × 1,2841 = 10 755,249211 € ; par mois : 896,2707… → 896,27 €.
+
+Exemple de la circulaire : 3 000 points Agirc deviennent 1 043,374644 → 1 043,37 points.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestAChevalSur2019:
+  résultat liquidation contenu Aa_liquidation.LiquidationPoints
+  résultat service contenu Aa_liquidation.ServicePoints
+  résultat circulaire contenu décimal
+```
+
+```catala
+champ d'application TestAChevalSur2019:
+  définition liquidation égal à résultat de Aa_liquidation.LiquidationPoints avec {
+    -- date_naissance: |1959-06-20|
+    -- points: Aa_liquidation.PointsParPeriode {
+         -- arrco_avant_1999: 3000,0
+         -- arrco_1999_2011: 900,0
+         -- arrco_2012_2018: 150,0
+         -- agirc_avant_2012: 10000,0
+         -- agirc_2012_2018: 1000,0
+         -- depuis_2019: 500,0
+       }
+    -- liquidation_provisoire: faux
+    -- trimestres_decote: 0
+    -- nombre_enfants: 1
+    -- valeur_service: 1,2841
+    -- plafond_majoration: 2 113,22 €
+  }
+  définition service égal à résultat de Aa_liquidation.ServicePoints avec {
+    -- points: liquidation.total
+    -- coefficient_anticipation: liquidation.coefficient_anticipation
+    -- points_majoration: liquidation.points_majoration
+    -- valeur_service: 1,2841
+  }
+  définition circulaire égal à
+    Aa_liquidation.points_unifies de Aa_liquidation.PointsParPeriode {
+      -- arrco_avant_1999: 0,0
+      -- arrco_1999_2011: 0,0
+      -- arrco_2012_2018: 0,0
+      -- agirc_avant_2012: 3000,0
+      -- agirc_2012_2018: 0,0
+      -- depuis_2019: 0,0
+    }
+  assertion (circulaire = 1043,37)
+  assertion (liquidation.total = 8375,71)
+  assertion (liquidation.points_majoration = 0,0)
+  assertion (service.pension_mensuelle = 896,27 €)
 ```

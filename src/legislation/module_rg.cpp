@@ -1331,7 +1331,8 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
         .dr = DroitsRgColumns{v.read<droits_rg::Year>(), v.read<droits_rg::SalairePorteAuCompte>(),
                               v.read<droits_rg::TrimestresCotises>(), v.read<droits_rg::TrimestresAssimiles>()},
         .droits_de = dr_groups,
-        .aa = DroitsAgircArrcoColumns{v.read<droits_agirc_arrco::PointsTranche1>(),
+        .aa = DroitsAgircArrcoColumns{v.read<droits_agirc_arrco::Year>(),
+                                      v.read<droits_agirc_arrco::PointsTranche1>(),
                                       v.read<droits_agirc_arrco::PointsTranche2>()},
         .points_de = points_de,
         .familles = familles,
@@ -1368,7 +1369,7 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
     if (!ouvertures.empty()) {
         std::erase_if(ouvertures, carriere_incomplete);
         const ResultatLiquidations r =
-            liquider_progressives(ctx, faits, v.read<droits_agirc_arrco::Year>(), t, ouvertures);
+            liquider_progressives(ctx, faits, t, ouvertures);
         for (const EchecLiquidation& e : r.echecs) {
             log_failure(v, t, e.echec.person, e.appel, e.echec.error);
         }

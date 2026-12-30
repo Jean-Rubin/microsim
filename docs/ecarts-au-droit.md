@@ -33,11 +33,11 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 
 - **Référence** : ensemble de la législation du champ.
 - **Traitement** : simplification documentée.
-- **Description** : pour rejouer les droits acquis avant 2020, le modèle applique à toutes les années passées la version simplifiée des règles en vigueur, au lieu de l'historique complet des règles. Les barèmes, eux, sont ceux de chaque année depuis la tâche 2 de J5 (EAD-015). **Levé pour les pensions de droit propre des régimes de base** aux tâches 3 et 4 de J5 : une pension du régime général prenant effet depuis avril 1983 reçoit les règles de sa date d'effet (restent EAD-067 à EAD-074), de même une pension de la fonction publique (restent EAD-075 à EAD-078) ; la RAFP a les valeurs publiées de chaque année depuis 2005. Restent les réversions (EAD-028) et les complémentaires. Agirc-Arrco (J3, tâche 5) : l'accord de 2017, en vigueur depuis 2019, s'applique à toutes les années, avec la valeur d'achat de 2019 rapportée au salaire moyen ; les points Arrco et Agirc d'avant 2019 et leur conversion ne sont pas repris. Le coefficient de solidarité (minoration temporaire des pensions liquidées de 2019 à 2023) et les coefficients majorants ne sont pas repris non plus (J3, tâche 6) : ils sont supprimés pour les pensions prenant effet depuis le 1er décembre 2023, et pour les autres depuis le 1er avril 2024 (ANI, art. 98 et 100).
+- **Description** : pour rejouer les droits acquis avant 2020, le modèle applique à toutes les années passées la version simplifiée des règles en vigueur, au lieu de l'historique complet des règles. Les barèmes, eux, sont ceux de chaque année depuis la tâche 2 de J5 (EAD-015). **Levé pour les pensions de droit propre des régimes de base** aux tâches 3 et 4 de J5 : une pension du régime général prenant effet depuis avril 1983 reçoit les règles de sa date d'effet (restent EAD-067 à EAD-074), de même une pension de la fonction publique (restent EAD-075 à EAD-078) ; la RAFP a les valeurs publiées de chaque année depuis 2005. Le régime Agirc-Arrco reçoit à la tâche 5 les points de l'Arrco et de l'Agirc, leur conversion, leurs valeurs et les règles des pensions prises avant 2019 (restent EAD-031, EAD-032 et EAD-080). Restent les réversions (EAD-028, EAD-034).
 - **Justification** : en phase 1, la population est purement synthétique et ne vise aucun réalisme statistique (SPEC.md § 4.3). L'historique législatif sera reconstitué au fil des jalons.
-- **Biais attendu** : au régime général, l'historique des règles ajoute 9,6 % à la masse de 2020, 6,2 % à celle de 2026, et 1,3 % au cumul de 2020 à 2070 (10⁵ personnes). À la fonction publique, il change de -0,2 % (SRE) et -0,9 % (CNRACL) la masse de 2020, de 2,3 et 2,1 % celle de 2026, et de 0,5 et 0,4 % le cumul : un quart des pensions publiques de 2020 disparaît, faute de quinze ans de services, et les autres sont plus élevées. Pour les complémentaires, à mesurer à la tâche 5 de J5.
-- **Tests** : invariant « droits = acquisition(épisodes) » ; cas types par période (`test_rg_historique.catala_fr`, `test_fp_historique.catala_fr`).
-- **Depuis** : J1, tâche 9 ; réduit aux tâches 3 et 4 de J5.
+- **Biais attendu** : au régime général, l'historique des règles ajoute 9,6 % à la masse de 2020, 6,2 % à celle de 2026, et 1,3 % au cumul de 2020 à 2070 (10⁵ personnes). À la fonction publique, il change de -0,2 % (SRE) et -0,9 % (CNRACL) la masse de 2020, de 2,3 et 2,1 % celle de 2026, et de 0,5 et 0,4 % le cumul : un quart des pensions publiques de 2020 disparaît, faute de quinze ans de services, et les autres sont plus élevées. À l'Agirc-Arrco, voir EAD-080.
+- **Tests** : invariant « droits = acquisition(épisodes) » ; cas types par période (`test_rg_historique.catala_fr`, `test_fp_historique.catala_fr`, `test_aa_avant_2019.catala_fr`).
+- **Depuis** : J1, tâche 9 ; réduit aux tâches 3, 4 et 5 de J5.
 
 ### EAD-002 — Durée d'indemnisation du chômage
 
@@ -147,8 +147,8 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Barèmes de J3** ([sources-J3.md](sources-J3.md), § 6) :
   - minimum contributif et plafond des pensions personnelles : publiés jusqu'en 2026, puis I_w. Le plafond publié pour décembre 2026 compte deux hausses du SMIC dans l'année, que le SMIC projeté n'a pas : le plafond projeté ne passe jamais dessous ;
   - ASPA : publiée jusqu'en 2026, puis I_p de l'année précédente ;
-  - point Agirc-Arrco : valeurs publiées de 2019 à 2026. Ensuite, valeur d'achat selon I_w de l'année précédente ; à partir de 2027, convention du COR (p. 62) : valeur de service = salaire moyen − 1,16 point jusqu'en 2037, et les deux valeurs = salaire moyen − 0,86 point depuis 2038 ;
-  - avant leur première valeur : le minimum, l'ASPA et la valeur de service suivent les prix ; le plafond des pensions personnelles et la valeur d'achat suivent I_w de l'année, pour qu'un même salaire relatif donne autant de points. Les vraies valeurs d'avant relèvent des tâches 3 et 5 de J5.
+  - point Agirc-Arrco : valeurs publiées de 2019 à 2026. Avant, celles de chaque régime (COR) : valeur de service depuis 1961 à l'Arrco et 1957 à l'Agirc, salaires de référence depuis 1957. Jusqu'en 2013, la valeur de service est celle du 1er janvier : une hausse en cours d'année compte au 1er janvier suivant. Après 2026, valeur d'achat selon I_w de l'année précédente ; à partir de 2027, convention du COR (p. 62) : valeur de service = salaire moyen − 1,16 point jusqu'en 2037, et les deux valeurs = salaire moyen − 0,86 point depuis 2038 ;
+  - avant leur première valeur : le minimum, l'ASPA et la valeur de service suivent les prix ; le plafond des pensions personnelles et la valeur d'achat suivent I_w de l'année, pour qu'un même salaire relatif donne autant de points. Sans indices observés, les valeurs de l'Agirc sont celles de l'Arrco × 0,347791548.
 - **Barèmes de J4** ([sources-J4.md](sources-J4.md), § 7) :
   - minimum garanti : 227 points d'indice jusqu'au 1er janvier 2004 (11 975,57 €), puis cette valeur revalorisée comme les pensions jusqu'en 2012. Seule la valeur de 2026 est lue dans une source ; celles de 2013 à 2025 en sont déduites, et la série de 2004 les retrouve à 0,15 € par an près. Avant septembre 1951, il suit les prix ;
   - RAFP : valeurs publiées du point depuis 2005, puis I_p de l'année précédente ; âges, durées et coefficients constants après la dernière valeur ;
@@ -162,7 +162,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Justification** : le passé suit le droit, et le futur les conventions du COR (pensions sur les prix, salaires sur les prix et la productivité). Sans indices observés (`croissance_nulle()` et hypothèses des tests), l'ancienne règle reste : euros de 2020 constants, puis indices.
 - **Biais attendu** : arrondi des tables projetées par troncature : au plus 0,001 par revalorisation. SMIC et salaire validant de 2027 trop bas d'environ 2 %. Pensions déjà servies en septembre 2023 : leur majoration est à part (EAD-070). Prix d'avant 1950 publiés au centième de point : sans effet sur les pensions servies depuis 2020.
 - **Tests** : `tests/legislation/test_regime_general.cpp` : « Tables de coefficients calculées de 1994 à 2025 : celles que publie la CNAV », « Revalorisation des pensions : dates publiées, selon la date d'effet », « Barèmes de simulation : valeurs publiées jusqu'en 2026, projetées ensuite », « salaire validant un trimestre avant 2014 », « salaire annuel moyen d'une carrière de 1975 à 2015 », « barèmes construits à partir des hypothèses » (sans indices observés) ; `test_ressources_reversion.cpp`, « revalorisation en cours d'année, pension du défunt » ; `test_reversion_publique.cpp`, « décès après la revalorisation de juillet 2022 » ; `test_agirc_arrco.cpp`, `test_baremes_transitions.cpp`, `tests/engine/test_bilan.cpp` ; simulation 2020-2070 (`tests/engine/test_simulate_full.cpp`).
-- **Depuis** : J1, tâche 9 ; réduit à la tâche 2 de J5.
+- **Depuis** : J1, tâche 9 ; réduit aux tâches 2 et 5 de J5.
 
 ### EAD-016 — Agents publics contractuels comptés comme fonctionnaires
 
@@ -342,7 +342,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Référence** : accord national interprofessionnel du 17/11/2017, art. 32, 35, 36, 51, 53, 60 et 67 ([sources-J3.md](sources-J3.md), § 2) ; CSS, art. R. 242-2.
 - **Traitement** : simplification documentée ; imputation déterministe du salaire de référence du chômage.
 - **Description** :
-  - **taux** : 6,20 % et 17 % pour tous. Les taux supérieurs que certaines entreprises d'avant 1993 ont gardés sont absents ;
+  - **taux** : 6,20 % et 17 % pour tous depuis 2019 ; avant, le taux obligatoire de chaque année (EAD-080). Les taux supérieurs que des entreprises ont choisis, et gardés depuis 1993, sont absents ;
   - **plafond** : celui de l'année, réduit selon les jours d'emploi privé. Le droit le compte par employeur et par période de paie ; ici, tous les emplois privés de l'année partagent un seul plafond ;
   - **chômage indemnisé** : le droit retient le salaire journalier de référence, limité à quatre plafonds. Le modèle prend le salaire du dernier emploi, avec la même limite. Le dernier emploi doit être privé. Tous les jours de l'épisode comptent, délais d'attente compris ; le chômage non indemnisé ne donne rien ;
   - **année du départ** : jours jusqu'à la veille de la date d'effet, à la valeur d'achat du 1er janvier ;
@@ -362,11 +362,30 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   - **minoration** : le nombre de trimestres manquants est celui de la décote du régime général, pour l'âge comme pour la durée ;
   - **majoration pour enfants nés ou élevés** : 10 % de tous les points. Le droit garde d'autres taux pour les points plus anciens : 5 % pour l'Arrco de 1999 à 2011, 8 à 24 % pour l'Agirc avant 2012, 10 à 30 % pour certains points Arrco d'avant 1999. La majoration de 5 % par enfant à charge, qui remplace l'autre quand elle est plus favorable, est absente ;
   - **petits montants** : le versement unique (au plus 100 points) et le paiement annuel (de 100 à 200 points) sont remplacés par un paiement mensuel ;
+  - **points Agirc** : une pension prise avant 2019 a, l'année de son effet, la valeur du point de chaque régime. Ensuite, le modèle ne garde que des points convertis, à la valeur de l'Arrco : jusqu'en 2018, elle s'écarte de celle de l'Agirc d'au plus 0,002 % depuis 2013, d'environ 0,3 % en 2012, et davantage avant. Le droit convertit d'ailleurs un montant, pas des points, pour les pensions en cours au 1er janvier 2019 : même résultat au centime près ;
+  - **plafonds de la majoration avant 2019** : 1 000 € au 1er janvier 2012 dans chaque régime, qui suivent la valeur du point ; la fiche GERESO C140 donne 1 031 € et 1 028 € dès le 1er avril 2012 ;
   - **arrondis** : points de majoration au centième, montants mensuels au centime le plus proche.
 - **Justification** : le moteur sert les pensions par année civile, avec un seul changement de montant au 1er janvier, comme au régime général. Les enfants à charge et les demandes ne sont pas suivis.
 - **Biais attendu** : quand la valeur du point augmente, pension sous-estimée pendant deux mois par an (de l'ordre de 0,2 % du montant annuel pour une hausse de 1,4 %). Avec trois enfants et des points d'avant 2012 : pension surestimée pour les non-cadres, sous-estimée pour les cadres. Pension sous-estimée tant que des enfants sont à charge. Petites pensions : le cumul sur la vie dépend de la durée de vie, alors que le versement unique n'en dépend pas ; sens indéterminé.
 - **Tests** : `legislation/agirc_arrco/tests/test_aa_liquidation.catala_fr` (six cas types) ; `tests/legislation/test_agirc_arrco.cpp` (mêmes cas dans les deux backends, leviers, projection, simulation) ; audit par recalcul (`tests/population/test_replay.cpp`) ; invariants `PensionPointsInconsistent` et `PensionAgircArrco*`.
 - **Depuis** : J3, tâche 6.
+
+### EAD-080 — Arrco et Agirc avant 2019 : cadres, taux, garantie minimale de points
+
+- **Référence** : convention collective nationale du 14 mars 1947 (Agirc) et accord du 8 décembre 1961 (Arrco), **pas lus en entier** ([sources-J5.md](sources-J5.md), § 5) ; circulaire Agirc-Arrco 2020-02-DRJ, fiche 1.
+- **Traitement** : imputation déterministe du statut de cadre ; simplification documentée.
+- **Description** :
+  - **statut de cadre** : la population n'en a pas. Décision du 29/12/2026 : est cadre, une année donnée, qui a un salaire au-dessus du plafond de la sécurité sociale. Il cotise à l'Agirc au-delà du plafond, et à l'Arrco en dessous, comme tout le monde ;
+  - **première erreur connue** : un non-cadre au-dessus du plafond reçoit des points Agirc au lieu de points de tranche 2 de l'Arrco, au taux bien plus faible avant 2005 (6 % en 1999, 16 % en 2005) ;
+  - **seconde erreur connue** : un cadre sous le plafond, ou juste au-dessus, perd la garantie minimale de points de l'Agirc (120 points par an de 1997 à 2018, 144 avant) ;
+  - **taux** : ceux que les accords imposaient à toutes les entreprises (barèmes IPP). Beaucoup d'entreprises avaient choisi mieux : le taux moyen, selon le COR, est de 13,5 à 14,4 % à l'Agirc avant 1994, contre 8 % ici, et de 5,4 % à l'Arrco, contre 4 % ;
+  - **Arrco de 1957 à 1961** : les barèmes se contredisent ; série IPP, qui commence en 1962. Son premier taux et le premier salaire de référence valent pour les années antérieures ;
+  - **tranche C de l'Agirc** : quatre à huit plafonds à partir de 1991, au taux de la tranche B ;
+  - **points gratuits** : aucun pour les périodes d'avant la création d'un régime ou l'adhésion d'une entreprise.
+- **Justification** : le salaire suffit à placer la plupart des carrières. L'écart mesuré avec l'hypothèse inverse est ci-dessous.
+- **Biais attendu** : mesuré plus bas dans la tâche.
+- **Tests** : `test_aa_avant_2019.catala_fr` (cas 1 à 6) ; `tests/legislation/test_agirc_arrco.cpp` (cas types et tirages de 1960 à 2050).
+- **Depuis** : J5, tâche 5.
 
 ### EAD-033 — Minimum contributif : périodes cotisées, révision, plafond
 

@@ -72,7 +72,7 @@ RetraiteEnEmploi retraite_en_emploi(PersonId p, Date depart, std::optional<Date>
         }
     } else if (affilie_au_rg(faits.dr, faits.droits_de[p])) {
         r.pensions[PensionPropre::RegimeGeneral].etat = EtatPension::NonDemandee;
-        if (points_acquis(faits.aa, faits.points_de[p]) > CentiPoints{0}) {
+        if (points_acquis(faits.aa, faits.points_de[p]).total() > CentiPoints{0}) {
             r.pensions[PensionPropre::AgircArrco].etat = EtatPension::NonDemandee;
         }
     }

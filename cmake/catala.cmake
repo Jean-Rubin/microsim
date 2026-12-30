@@ -73,6 +73,7 @@ set(_module_sources
   "${_c_dir}/regime_general/Rg_nouvelle_pension.c"
   "${_c_dir}/agirc_arrco/Aa_acquisition.c"
   "${_c_dir}/agirc_arrco/Aa_liquidation.c"
+  "${_c_dir}/agirc_arrco/Aa_avant_2019.c"
   "${_c_dir}/agirc_arrco/Aa_reversion.c"
   "${_c_dir}/fonction_publique/Fp_acquisition.c"
   "${_c_dir}/fonction_publique/Fp_coordination.c"

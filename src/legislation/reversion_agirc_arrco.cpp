@@ -163,8 +163,8 @@ ResultatReversionsAgircArrco liquider_reversions_agirc_arrco(const ContexteRg& c
             const auto* propre = propres.de(q);
             defunts.push_back(
                 {propre != nullptr ? propre->pension
-                                   : PensionAgircArrco{points_acquis(droits.aa, droits.points_de[q]), Taux{100'000},
-                                                       CentiPoints{0}},
+                                   : PensionAgircArrco{points_acquis(droits.aa, droits.points_de[q]).total(),
+                                                       Taux{100'000}, CentiPoints{0}},
                  nouvelle_pension_agirc_arrco(effet_apres_deces(*faits.death[q], kPremiereNouvellePensionAgircArrco)
                                                   ? points_de_cumul(nouveaux.cumul, nouveaux.cumul_de[q])
                                                   : CentiPoints{0}),
@@ -188,8 +188,8 @@ ResultatReversionsAgircArrco liquider_reversions_agirc_arrco(const ContexteRg& c
         const PersonId q = dates[i].defunt;
         defunts[k].duree = carrieres.duree_rg(k);
         if (propres.de(q) == nullptr && defunts[k].pension.points > CentiPoints{0}) {
-            sans_pension.ajouter(q, faits.birth[q], dates[i].premiere, defunts[k].pension.points, Trimestres{0},
-                                 carrieres.enfants(k).eus);
+            sans_pension.ajouter(q, faits.birth[q], dates[i].premiere,
+                                 points_acquis(droits.aa, droits.points_de[q]), Trimestres{0}, carrieres.enfants(k).eus);
             rang_sans_pension.push_back(k);
         }
     }

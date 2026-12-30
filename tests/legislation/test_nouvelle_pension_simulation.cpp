@@ -667,7 +667,7 @@ TEST_CASE("réversion de la nouvelle pension : hors de la majoration de 11,1 %",
     // retraité sans emploi, au plafond aussi.
     const auto reversions = [](bool emploi) {
         Retraite r = s3();
-        r.salaire = Cents{2'400'000};
+        r.salaire = Cents{2'500'000};
         if (!emploi) {
             r.emplois.clear();
         } else {  // sans 2023 et 2024 : les autres réversions tiennent sous le plafond

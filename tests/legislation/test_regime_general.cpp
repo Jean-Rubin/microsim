@@ -1559,10 +1559,16 @@ TEST_CASE("Barèmes de simulation : valeurs publiées jusqu'en 2026, projetées 
     CHECK(valeur_point_en_vigueur(b->agirc_arrco_valeur_service, date(2027, 6, 1)) == ValeurPoint{14'587});
     CHECK(valeur_point_en_vigueur(b->agirc_arrco_valeur_service, date(2020, 1, 1)) == ValeurPoint{12'714});
     CHECK(valeur_point_en_vigueur(b->agirc_arrco_valeur_achat, date(2026, 1, 1)) == ValeurPoint{201'877});
-    // Avant 2019, la valeur d'achat suit le salaire moyen : un même salaire relatif donne autant de points.
-    CHECK(valeur_point_en_vigueur(b->agirc_arrco_valeur_achat, date(1990, 1, 1)) ==
-          ValeurPoint{static_cast<ValeurPoint::rep>(
-              std::llround(170'571 * idx.salaire(Year{1990}) / idx.salaire(Year{2019})))});
+    // Avant 2019, salaires de référence de l'Arrco et de l'Agirc : publiés depuis 1957. Avant, ils suivent
+    // le salaire moyen : un même salaire relatif donne autant de points.
+    CHECK(valeur_point_en_vigueur(b->agirc_arrco_valeur_achat, date(1990, 1, 1)) == ValeurPoint{75'456});
+    CHECK(valeur_point_en_vigueur(b->agirc_valeur_achat, date(1990, 1, 1)) == ValeurPoint{27'761});
+    const auto en_1950 = [&](double valeur_1957) {
+        return ValeurPoint{static_cast<ValeurPoint::rep>(
+            std::llround(valeur_1957 * idx.salaire(Year{1950}) / idx.salaire(Year{1957})))};
+    };
+    CHECK(valeur_point_en_vigueur(b->agirc_arrco_valeur_achat, date(1950, 1, 1)) == en_1950(4'105));
+    CHECK(valeur_point_en_vigueur(b->agirc_valeur_achat, date(1950, 1, 1)) == en_1950(1'768));
     // ASPA, minimum garanti, RAFP : publiés, puis prix de l'année précédente (+ 1,87 % en 2026).
     CHECK(aspa_en_vigueur(b->aspa, date(2020, 1, 1))->seul == Cents{1'083'840});
     CHECK(aspa_en_vigueur(b->aspa, date(2027, 1, 1))->seul == Cents{1'275'732});

@@ -30,6 +30,7 @@ struct DroitsArretes {
     std::vector<Trimestres> assimiles;
     // DroitsAgircArrco
     std::vector<PersonId> aa_person;
+    std::vector<Year> aa_annee;
     std::vector<CentiPoints> tranche_1;
     std::vector<CentiPoints> tranche_2;
     // DroitsFp
@@ -49,8 +50,9 @@ struct DroitsArretes {
         cotises.push_back(c);
         assimiles.push_back(a);
     }
-    void points(PersonId p, CentiPoints t1, CentiPoints t2) {
+    void points(PersonId p, Year y, CentiPoints t1, CentiPoints t2) {
         aa_person.push_back(p);
+        aa_annee.push_back(y);
         tranche_1.push_back(t1);
         tranche_2.push_back(t2);
     }
@@ -86,8 +88,7 @@ std::optional<Date> fin_de_la_fraction(const PeriodeProgressive& x, const std::o
     return vivant_le(deces, fin) ? std::optional{fin} : std::nullopt;
 }
 
-ResultatLiquidations liquider_progressives(const ContexteRg& ctx, const FaitsDroitsPropres& faits,
-                                           ColumnView<const Year, DroitsAgircArrcoId> annee_points, Year t,
+ResultatLiquidations liquider_progressives(const ContexteRg& ctx, const FaitsDroitsPropres& faits, Year t,
                                            std::span<const PeriodeProgressive> periodes) {
     if (periodes.empty()) {
         return {};
@@ -155,8 +156,8 @@ ResultatLiquidations liquider_progressives(const ContexteRg& ctx, const FaitsDro
                 }
             }
             for (const DroitsAgircArrcoId r : faits.points_de[p]) {
-                if (annee_points[r] < t) {
-                    d.points(p, faits.aa.tranche_1[r], faits.aa.tranche_2[r]);
+                if (faits.aa.annee[r] < t) {
+                    d.points(p, faits.aa.annee[r], faits.aa.tranche_1[r], faits.aa.tranche_2[r]);
                 }
             }
             for (const DroitsFpId r : faits.publics.lignes_de[p]) {
@@ -169,7 +170,7 @@ ResultatLiquidations liquider_progressives(const ContexteRg& ctx, const FaitsDro
                 ++i_rg;
             }
             if (i_points < points.size() && points.person(i_points) == p) {
-                d.points(p, points.points(i_points).tranche_1, points.points(i_points).tranche_2);
+                d.points(p, t, points.points(i_points).tranche_1, points.points(i_points).tranche_2);
                 ++i_points;
             }
             if (i_services < services.size() && services.person(i_services) == p) {
@@ -191,7 +192,8 @@ ResultatLiquidations liquider_progressives(const ContexteRg& ctx, const FaitsDro
         .dr = DroitsRgColumns{vue<Year, DroitsRgId>(d.rg_annee), vue<Cents, DroitsRgId>(d.spc),
                               vue<Trimestres, DroitsRgId>(d.cotises), vue<Trimestres, DroitsRgId>(d.assimiles)},
         .droits_de = droits_de,
-        .aa = DroitsAgircArrcoColumns{vue<CentiPoints, DroitsAgircArrcoId>(d.tranche_1),
+        .aa = DroitsAgircArrcoColumns{vue<Year, DroitsAgircArrcoId>(d.aa_annee),
+                                      vue<CentiPoints, DroitsAgircArrcoId>(d.tranche_1),
                                       vue<CentiPoints, DroitsAgircArrcoId>(d.tranche_2)},
         .points_de = points_de,
         .familles = faits.familles,

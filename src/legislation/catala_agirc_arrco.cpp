@@ -1,6 +1,7 @@
 // Backend Catala, famille Agirc-Arrco : acquisition des points
 // (legislation/agirc_arrco/aa_acquisition.catala_fr ; J3, tâche 5), liquidation et
-// service (aa_liquidation.catala_fr ; J3, tâche 6).
+// service (aa_liquidation.catala_fr ; J3, tâche 6), droits d'avant 2019 (aa_avant_2019.catala_fr ;
+// J5, tâche 5).
 
 #include "microsim/legislation/catala_backend.hpp"
 
@@ -9,6 +10,7 @@
 
 extern "C" {
 #include <Aa_acquisition.h>
+#include <Aa_avant_2019.h>
 #include <Aa_liquidation.h>
 }
 
@@ -78,6 +80,43 @@ std::optional<LegislationError> points_row(const void* context, std::size_t i) {
     return std::nullopt;
 }
 
+struct PointsAvant2019Batch {
+    const AcquisitionAgircArrcoIn* in;
+    const AcquisitionAgircArrcoOut* out;
+    int annee;
+    Cents plafond_annuel;
+    ValeurPoint achat_arrco;
+    ValeurPoint achat_agirc;
+    Jours jours_de_l_annee;
+};
+
+std::optional<LegislationError> points_avant_2019_row(const void* context, std::size_t i) {
+    const auto& b = *static_cast<const PointsAvant2019Batch*>(context);
+    AaAvant2019__AcquisitionPointsAvant2019_in in{};
+    in.AaAvant2019__annee_in = detail::to_catala_int(b.annee);
+    in.AaAvant2019__salaire_annuel_in = to_catala(b.in->salaire_annuel[i]);
+    in.AaAvant2019__jours_emploi_in = to_catala(b.in->jours_emploi[i]);
+    in.AaAvant2019__salaire_reference_chomage_in = to_catala(b.in->salaire_reference_chomage[i]);
+    in.AaAvant2019__jours_chomage_indemnise_in = to_catala(b.in->jours_chomage_indemnise[i]);
+    in.AaAvant2019__jours_de_l_annee_in = to_catala(b.jours_de_l_annee);
+    in.AaAvant2019__plafond_annuel_in = to_catala(b.plafond_annuel);
+    in.AaAvant2019__salaire_reference_arrco_in = to_catala(b.achat_arrco);
+    in.AaAvant2019__salaire_reference_agirc_in = to_catala(b.achat_agirc);
+    in.AaAvant2019__taux_arrco_in = CATALA_NONE;
+    in.AaAvant2019__taux_agirc_in = CATALA_NONE;
+    in.AaAvant2019__plafonds_agirc_in = CATALA_NONE;
+    in.AaAvant2019__plafonds_reference_chomage_in = CATALA_NONE;
+    const AaAvant2019__AcquisitionPointsAvant2019* r = AaAvant2019__acquisition_points_avant2019(&in);
+    const auto arrco = detail::to_centipoints(r->AaAvant2019__points_arrco);
+    const auto agirc = detail::to_centipoints(r->AaAvant2019__points_agirc);
+    if (!arrco || !agirc) {
+        return LegislationError::NonRepresentable;
+    }
+    b.out->points_tranche_1[i] = *arrco;
+    b.out->points_tranche_2[i] = *agirc;
+    return std::nullopt;
+}
+
 Date un_janvier(Year y) noexcept { return Date{std::chrono::sys_days{y / std::chrono::January / std::chrono::day{1}}}; }
 
 /// Leviers qui agissent l'année `annee` : tous, ou aucun.
@@ -91,8 +130,62 @@ struct LiquidationPointsBatch {
     const BaremesRg* baremes;
 };
 
+const AaLiquidation__PointsParPeriode* to_catala(const PointsAcquis& p) {
+    auto* s = static_cast<AaLiquidation__PointsParPeriode*>(catala_malloc(sizeof(AaLiquidation__PointsParPeriode)));
+    s->AaLiquidation__arrco_avant_1999 = detail::to_catala(p.arrco_avant_1999);
+    s->AaLiquidation__arrco_1999_2011 = detail::to_catala(p.arrco_1999_2011);
+    s->AaLiquidation__arrco_2012_2018 = detail::to_catala(p.arrco_2012_2018);
+    s->AaLiquidation__agirc_avant_2012 = detail::to_catala(p.agirc_avant_2012);
+    s->AaLiquidation__agirc_2012_2018 = detail::to_catala(p.agirc_2012_2018);
+    s->AaLiquidation__depuis_2019 = detail::to_catala(p.depuis_2019);
+    return s;
+}
+
+/// Effet avant 2019 : pension, et montants de l'année d'effet.
+std::optional<LegislationError> liquidation_avant_2019(const LiquidationPointsBatch& b, std::size_t i) {
+    const Date janvier = un_janvier(std::chrono::year_month_day{b.in->date_effet[i]}.year());
+    const std::optional<ValeurPoint> arrco = valeur_point_en_vigueur(b.baremes->agirc_arrco_valeur_service, janvier);
+    const std::optional<ValeurPoint> agirc = valeur_point_en_vigueur(b.baremes->agirc_valeur_service, janvier);
+    if (!arrco || !agirc) {
+        return LegislationError::MissingBareme;
+    }
+    AaAvant2019__LiquidationPointsAvant2019_in in{};
+    in.AaAvant2019__date_naissance_in = to_catala(b.in->date_naissance[i]);
+    in.AaAvant2019__date_effet_in = to_catala(b.in->date_effet[i]);
+    in.AaAvant2019__points_in = to_catala(b.in->points[i]);
+    in.AaAvant2019__trimestres_decote_in = to_catala(b.in->trimestres_decote[i]);
+    const bool provisoire = !b.in->nature.empty() && b.in->nature[i] == NatureLiquidation::Provisoire;
+    in.AaAvant2019__liquidation_provisoire_in = catala_new_bool(provisoire ? 1 : 0);
+    in.AaAvant2019__nombre_enfants_in = to_catala(b.in->nombre_enfants_eus[i]);
+    in.AaAvant2019__valeur_service_arrco_in = to_catala(*arrco);
+    in.AaAvant2019__valeur_service_agirc_in = to_catala(*agirc);
+    in.AaAvant2019__nombre_enfants_majoration_in = CATALA_NONE;
+    in.AaAvant2019__plafond_majoration_arrco_in = CATALA_NONE;
+    in.AaAvant2019__plafond_majoration_agirc_in = CATALA_NONE;
+    const AaAvant2019__LiquidationPointsAvant2019* r = AaAvant2019__liquidation_points_avant2019(&in);
+    const auto total = detail::to_centipoints(r->AaAvant2019__total);
+    const auto coefficient = detail::to_taux(r->AaAvant2019__coefficient_anticipation);
+    const auto majoration = detail::to_centipoints(r->AaAvant2019__points_majoration);
+    const auto pension = detail::to_cents(r->AaAvant2019__pension_mensuelle);
+    const auto sans_majoration = detail::to_cents(r->AaAvant2019__pension_sans_majoration);
+    const auto pleine = detail::to_cents(r->AaAvant2019__pension_sans_majoration_ni_minoration);
+    if (!total || !coefficient || !majoration || !pension || !sans_majoration || !pleine) {
+        return LegislationError::NonRepresentable;
+    }
+    b.out->points_total[i] = *total;
+    b.out->coefficient_anticipation[i] = *coefficient;
+    b.out->points_majoration[i] = *majoration;
+    b.out->pension_mensuelle[i] = *pension;
+    b.out->pension_sans_majoration[i] = *sans_majoration;
+    b.out->pension_sans_majoration_ni_minoration[i] = *pleine;
+    return std::nullopt;
+}
+
 std::optional<LegislationError> liquidation_row(const void* context, std::size_t i) {
     const auto& b = *static_cast<const LiquidationPointsBatch*>(context);
+    if (std::chrono::year_month_day{b.in->date_effet[i]}.year() < kPremiereAnneeUnifiee) {
+        return liquidation_avant_2019(b, i);
+    }
     const std::optional<ValeurPoint> valeur =
         valeur_point_en_vigueur(b.baremes->agirc_arrco_valeur_service, b.in->date_effet[i]);
     const std::optional<Cents> plafond =
@@ -112,13 +205,18 @@ std::optional<LegislationError> liquidation_row(const void* context, std::size_t
     in.AaLiquidation__taux_majoration_enfants_in = CATALA_NONE;
     in.AaLiquidation__nombre_enfants_majoration_in = CATALA_NONE;
     const AaLiquidation__LiquidationPoints* r = AaLiquidation__liquidation_points(&in);
+    const auto total = detail::to_centipoints(r->AaLiquidation__total);
     const auto coefficient = detail::to_taux(r->AaLiquidation__coefficient_anticipation);
     const auto majoration = detail::to_centipoints(r->AaLiquidation__points_majoration);
-    if (!coefficient || !majoration) {
+    if (!total || !coefficient || !majoration) {
         return LegislationError::NonRepresentable;
     }
+    b.out->points_total[i] = *total;
     b.out->coefficient_anticipation[i] = *coefficient;
     b.out->points_majoration[i] = *majoration;
+    b.out->pension_mensuelle[i] = Cents{0};
+    b.out->pension_sans_majoration[i] = Cents{0};
+    b.out->pension_sans_majoration_ni_minoration[i] = Cents{0};
     return std::nullopt;
 }
 
@@ -210,6 +308,17 @@ BatchResult CatalaBackend::acquisition_agirc_arrco(Year annee, const Acquisition
     if (valeurs == nullptr) {
         return whole_batch_failure(LegislationError::MissingBareme, in.person);
     }
+    if (annee < kPremiereAnneeUnifiee) {
+        const auto arrco = valeur_point_en_vigueur(baremes_.agirc_arrco_valeur_achat, un_janvier(annee));
+        const auto agirc = valeur_point_en_vigueur(baremes_.agirc_valeur_achat, un_janvier(annee));
+        if (!arrco || !agirc) {
+            return whole_batch_failure(LegislationError::MissingBareme, in.person);
+        }
+        const PointsAvant2019Batch avant{&in,    &out,   static_cast<int>(annee), valeurs->plafond_annuel,
+                                         *arrco, *agirc, Jours{annee.is_leap() ? 366 : 365}};
+        return detail::to_batch_result(detail::run_rows(n, &points_avant_2019_row, &avant, detail::kRowsPerFreeLight),
+                                       in.person);
+    }
     const auto achat = valeur_achat_appliquee(annee);
     if (!achat) {
         return whole_batch_failure(achat.error(), in.person);
@@ -238,7 +347,9 @@ BatchResult CatalaBackend::liquidation_agirc_arrco(const LiquidationAgircArrcoIn
     const std::size_t n = in.person.size();
     if (in.date_naissance.size() != n || in.date_effet.size() != n || in.points.size() != n ||
         in.trimestres_decote.size() != n || in.nombre_enfants_eus.size() != n || !detail::facultative(in.nature, n) ||
-        out.coefficient_anticipation.size() != n || out.points_majoration.size() != n) {
+        out.points_total.size() != n || out.coefficient_anticipation.size() != n || out.points_majoration.size() != n ||
+        out.pension_mensuelle.size() != n || out.pension_sans_majoration.size() != n ||
+        out.pension_sans_majoration_ni_minoration.size() != n) {
         return whole_batch_failure(LegislationError::SizeMismatch, in.person);
     }
     const LiquidationPointsBatch batch{&in, &out, &baremes_};

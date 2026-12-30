@@ -360,6 +360,14 @@ std::expected<BaremesRg, BaremeLoadError> charger_baremes_rg(const std::filesyst
     if (!valeur_service) {
         return std::unexpected(valeur_service.error());
     }
+    auto achat_agirc = charger_serie_datee<ValeurPointDatee, ValeurPoint>(dossier / "agirc_valeur_achat.csv");
+    if (!achat_agirc) {
+        return std::unexpected(achat_agirc.error());
+    }
+    auto service_agirc = charger_serie_datee<ValeurPointDatee, ValeurPoint>(dossier / "agirc_valeur_service.csv");
+    if (!service_agirc) {
+        return std::unexpected(service_agirc.error());
+    }
     auto plafond_enfants = charger_montants_dates(dossier / "agirc_arrco_plafond_majoration.csv");
     if (!plafond_enfants) {
         return std::unexpected(plafond_enfants.error());
@@ -406,6 +414,8 @@ std::expected<BaremesRg, BaremeLoadError> charger_baremes_rg(const std::filesyst
     out.revalorisation_pensions_publiques = std::move(*revalorisations_fp);
     out.revalorisation_2020 = std::move(*revalorisation_2020);
     out.majoration_exceptionnelle = std::move(*majoration_exceptionnelle);
+    out.agirc_valeur_achat = std::move(*achat_agirc);
+    out.agirc_valeur_service = std::move(*service_agirc);
     return out;
 }
 

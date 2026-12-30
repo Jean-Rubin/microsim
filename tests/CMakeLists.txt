@@ -46,6 +46,7 @@ add_executable(microsim_tests
   legislation/test_faits_carriere_longue.cpp
   legislation/test_debut_activite.cpp
   legislation/test_lots_rg.cpp
+  legislation/test_aa_depuis_2019.cpp
   legislation/test_agirc_arrco.cpp
   legislation/test_minimum_rg.cpp
   # Borne native de la tâche 12 : règle réécrite en int64, comparée à Catala.

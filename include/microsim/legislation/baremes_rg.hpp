@@ -270,8 +270,10 @@ struct BaremesRg {
     std::vector<RevalorisationDatee> revalorisation_pensions;  ///< dates strictement croissantes
     std::vector<MontantDateRg> reversion_minimum;  ///< annuel, défunt de 60 trimestres ou plus (D. 353-1)
     std::vector<MontantDateRg> reversion_plafond_majoration;  ///< trimestriel, majoration de 11,1 % (D. 353-4)
-    std::vector<ValeurPointDatee> agirc_arrco_valeur_achat;  ///< prix d'un point (ANI du 17/11/2017, art. 28)
-    std::vector<ValeurPointDatee> agirc_arrco_valeur_service;  ///< pension annuelle d'un point (ANI, art. 92)
+    /// Prix d'un point (ANI du 17/11/2017, art. 28) ; avant 2019, salaire de référence de l'Arrco.
+    std::vector<ValeurPointDatee> agirc_arrco_valeur_achat;
+    /// Pension annuelle d'un point (ANI, art. 92) ; avant 2019, celle d'un point Arrco.
+    std::vector<ValeurPointDatee> agirc_arrco_valeur_service;
     std::vector<MontantDateRg> agirc_arrco_plafond_majoration;  ///< annuel, majoration pour enfants (ANI, art. 94)
     std::vector<MinimumContributifDate> minimum_contributif;  ///< annuel (L. 351-10)
     std::vector<MontantDateRg> minimum_contributif_plafond;   ///< mensuel (L. 173-2, D. 173-21-4)
@@ -297,6 +299,10 @@ struct BaremesRg {
     std::vector<RevalorisationReduite> revalorisation_2020{};
     /// Pensions de la fonction publique, dates strictement croissantes. Depuis 2005, comme au régime général.
     std::vector<RevalorisationDatee> revalorisation_pensions_publiques{};
+    /// Agirc : salaire de référence et valeur de service de son point. Rien après 2018 ; vides, un droit
+    /// d'avant 2019 échoue avec MissingBareme.
+    std::vector<ValeurPointDatee> agirc_valeur_achat{};
+    std::vector<ValeurPointDatee> agirc_valeur_service{};
     /// Montant mensuel de la majoration exceptionnelle de septembre 2023. Vide sans barèmes publiés de
     /// cette année-là : aucune majoration.
     std::vector<MontantDateRg> majoration_exceptionnelle{};

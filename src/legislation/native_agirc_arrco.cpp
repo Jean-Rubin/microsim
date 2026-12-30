@@ -7,6 +7,9 @@
 // cent-millièmes, valeur d'achat en dix-millièmes d'euro. Points en centièmes =
 //   (assiette / 100) × (taux / 10^5) / (valeur / 10^4) × 100 = assiette × taux / (10 × valeur).
 //
+// Avant 2019 : AcquisitionPointsAvant2019 (aa_avant_2019.catala_fr), mêmes calculs avec les taux
+// de l'Arrco et de l'Agirc, et le salaire de référence de chacun.
+//
 // 2. Service : ServicePoints (legislation/agirc_arrco/aa_liquidation.catala_fr, « Montant de
 // la pension »). Toutes les pensions en cours y passent chaque année, pour un seul produit
 // par montant : l'appel à Catala coûterait bien plus que le calcul. Unités : points en centièmes, coefficient en cent-millièmes, valeur du point en
@@ -16,9 +19,12 @@
 #include "microsim/legislation/native_backend.hpp"
 
 #include <algorithm>
+#include <array>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 
 namespace microsim::legislation {
 
@@ -33,6 +39,39 @@ constexpr std::int64_t kTauxTranche2 = 17'000;           // ANI, art. 35 : 17 %
 constexpr std::int64_t kPlafondsTranche2 = 8;            // ANI, art. 32
 constexpr std::int64_t kPlafondsReferenceChomage = 4;    // salaire journalier de référence
 
+/// Règles d'une année : taux et prix du point de chaque tranche, et limite de la seconde.
+struct ReglesAcquisition {
+    std::int64_t taux_1;
+    std::int64_t taux_2;
+    std::int64_t plafonds_tranche_2;
+    std::int64_t achat_1;
+    std::int64_t achat_2;
+};
+
+/// Taux obligatoire d'une année d'avant 2019 : celui de la dernière ligne qui la précède ou l'égale.
+struct TauxDepuis {
+    int annee;
+    std::int64_t taux;
+};
+constexpr std::array kTauxArrco{TauxDepuis{0, 2'500},    TauxDepuis{1967, 4'000}, TauxDepuis{1996, 4'500},
+                                TauxDepuis{1997, 5'000}, TauxDepuis{1998, 5'500}, TauxDepuis{1999, 6'000},
+                                TauxDepuis{2014, 6'100}, TauxDepuis{2015, 6'200}};
+constexpr std::array kTauxAgirc{TauxDepuis{0, 8'000},     TauxDepuis{1994, 10'000}, TauxDepuis{1995, 12'000},
+                                TauxDepuis{1996, 13'000}, TauxDepuis{1997, 14'000}, TauxDepuis{1998, 15'000},
+                                TauxDepuis{1999, 16'000}, TauxDepuis{2006, 16'240}, TauxDepuis{2014, 16'340},
+                                TauxDepuis{2015, 16'440}};
+constexpr Year kTrancheC{1991};  // l'Agirc va jusqu'à huit plafonds, au lieu de quatre
+
+constexpr std::int64_t taux_de(std::span<const TauxDepuis> taux, Year annee) noexcept {
+    std::int64_t t = 0;
+    for (const TauxDepuis& x : taux) {
+        if (x.annee <= static_cast<int>(annee)) {
+            t = x.taux;
+        }
+    }
+    return t;
+}
+
 /// Plafond annuel (100 millions d'euros) et taux (1 000 %) au-delà desquels le lot va à
 /// Catala. En deçà, tout tient dans 64 bits : une assiette ne dépasse pas 12 plafonds
 /// (8 pour l'emploi, 4 pour le chômage), donc 2 × assiette × taux ≤ 2,4 × 10^17.
@@ -43,6 +82,36 @@ constexpr std::int64_t kTauxMax = 1'000'000;
 /// `argent × décimal` et `Décimal.arrondi_à_la_décimale` de Catala.
 constexpr std::int64_t quotient_arrondi(std::int64_t num, std::int64_t den) noexcept {
     return (2 * num + den) / (2 * den);
+}
+
+/// Vides, le lot va à Catala.
+std::optional<ReglesAcquisition> regles_acquisition(const CatalaBackend& catala, Year annee) {
+    if (annee < kPremiereAnneeUnifiee) {
+        const Date janvier{std::chrono::sys_days{annee / std::chrono::January / std::chrono::day{1}}};
+        const auto arrco = valeur_point_en_vigueur(catala.baremes().agirc_arrco_valeur_achat, janvier);
+        const auto agirc = valeur_point_en_vigueur(catala.baremes().agirc_valeur_achat, janvier);
+        if (!arrco || !agirc || *arrco <= ValeurPoint{0} || *agirc <= ValeurPoint{0}) {
+            return std::nullopt;
+        }
+        return ReglesAcquisition{.taux_1 = taux_de(kTauxArrco, annee),
+                                 .taux_2 = taux_de(kTauxAgirc, annee),
+                                 .plafonds_tranche_2 = annee >= kTrancheC ? 8 : 4,
+                                 .achat_1 = arrco->value(),
+                                 .achat_2 = agirc->value()};
+    }
+    const ReformeAgircArrco& r = catala.reforme_agirc_arrco();
+    const bool reforme = r.active(annee);
+    const std::int64_t taux_1 = reforme && r.taux_tranche_1 ? std::int64_t{r.taux_tranche_1->value()} : kTauxTranche1;
+    const std::int64_t taux_2 = reforme && r.taux_tranche_2 ? std::int64_t{r.taux_tranche_2->value()} : kTauxTranche2;
+    const auto achat = catala.valeur_achat_appliquee(annee);
+    if (taux_1 < 0 || taux_1 > kTauxMax || taux_2 < 0 || taux_2 > kTauxMax || !achat || *achat <= ValeurPoint{0}) {
+        return std::nullopt;
+    }
+    return ReglesAcquisition{.taux_1 = taux_1,
+                             .taux_2 = taux_2,
+                             .plafonds_tranche_2 = kPlafondsTranche2,
+                             .achat_1 = achat->value(),
+                             .achat_2 = achat->value()};
 }
 
 // --- Service -------------------------------------------------------------------------
@@ -73,35 +142,28 @@ BatchResult NativeBackend::acquisition_agirc_arrco(Year annee, const Acquisition
         dans_le_domaine = in.salaire_annuel[i] >= Cents{0} && in.salaire_reference_chomage[i] >= Cents{0} &&
                           emploi >= 0 && chomage >= 0 && emploi + chomage <= jours_annee;
     }
-    const bool reforme = reforme_agirc_arrco().active(annee);
-    const std::optional<Taux> levier_1 = reforme ? reforme_agirc_arrco().taux_tranche_1 : std::nullopt;
-    const std::optional<Taux> levier_2 = reforme ? reforme_agirc_arrco().taux_tranche_2 : std::nullopt;
-    const std::int64_t taux_1 = levier_1 ? std::int64_t{levier_1->value()} : kTauxTranche1;
-    const std::int64_t taux_2 = levier_2 ? std::int64_t{levier_2->value()} : kTauxTranche2;
-    dans_le_domaine = dans_le_domaine && taux_1 >= 0 && taux_1 <= kTauxMax && taux_2 >= 0 && taux_2 <= kTauxMax;
     const ValeursAnnuellesRg* valeurs = baremes().valeurs(annee);
-    const auto achat = catala_.valeur_achat_appliquee(annee);
-    if (!dans_le_domaine || valeurs == nullptr || valeurs->plafond_annuel <= Cents{0} ||
-        valeurs->plafond_annuel > Cents{kPlafondMax} || !achat || *achat <= ValeurPoint{0}) {
+    const std::optional<ReglesAcquisition> regles = regles_acquisition(catala_, annee);
+    if (!dans_le_domaine || !regles || valeurs == nullptr || valeurs->plafond_annuel <= Cents{0} ||
+        valeurs->plafond_annuel > Cents{kPlafondMax}) {
         return catala_.acquisition_agirc_arrco(annee, in, out);
     }
     const std::int64_t plafond = valeurs->plafond_annuel.value();
-    const std::int64_t denominateur = 10 * std::int64_t{achat->value()};
     for (std::size_t i = 0; i < n; ++i) {
         // Plafonds réduits à la durée (R. 242-2 CSS), arrondis au centime.
         const std::int64_t plafond_emploi =
             quotient_arrondi(plafond * in.jours_emploi[i].value(), jours_annee);
         const std::int64_t plafond_chomage =
             quotient_arrondi(plafond * in.jours_chomage_indemnise[i].value(), jours_annee);
-        // Tranches (art. 32), l'emploi et le chômage (art. 60) ayant chacun leur plafond.
+        // Tranches (art. 32 ; avant 2019, Arrco puis Agirc), l'emploi et le chômage (art. 60) ayant chacun leur plafond.
         const std::int64_t salaire = in.salaire_annuel[i].value();
         const std::int64_t reference =
             std::min(in.salaire_reference_chomage[i].value(), plafond_chomage * kPlafondsReferenceChomage);
         const std::int64_t assiette_1 = std::min(salaire, plafond_emploi) + std::min(reference, plafond_chomage);
-        const std::int64_t assiette_2 = std::min(salaire, plafond_emploi * kPlafondsTranche2) +
-                                        std::min(reference, plafond_chomage * kPlafondsTranche2) - assiette_1;
-        out.points_tranche_1[i] = CentiPoints{quotient_arrondi(assiette_1 * taux_1, denominateur)};
-        out.points_tranche_2[i] = CentiPoints{quotient_arrondi(assiette_2 * taux_2, denominateur)};
+        const std::int64_t assiette_2 = std::min(salaire, plafond_emploi * regles->plafonds_tranche_2) +
+                                        std::min(reference, plafond_chomage * regles->plafonds_tranche_2) - assiette_1;
+        out.points_tranche_1[i] = CentiPoints{quotient_arrondi(assiette_1 * regles->taux_1, 10 * regles->achat_1)};
+        out.points_tranche_2[i] = CentiPoints{quotient_arrondi(assiette_2 * regles->taux_2, 10 * regles->achat_2)};
     }
     return {};
 }

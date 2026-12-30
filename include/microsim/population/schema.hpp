@@ -157,7 +157,8 @@ namespace droits_agirc_arrco {
 struct Person : Column<DroitsAgircArrco, PersonId>, WriteOnce {};
 struct Year : Column<DroitsAgircArrco, microsim::Year>, WriteOnce {};
 // Points acquis sur la part du salaire sous le plafond de la sécurité sociale, puis
-// de un à huit plafonds, chacun arrondi au centième de point.
+// de un à huit plafonds, chacun arrondi au centième de point. Avant 2019 : points de l'Arrco, puis points de
+// l'Agirc, qui n'ont pas la même valeur (points_agirc.hpp).
 struct PointsTranche1 : Column<DroitsAgircArrco, CentiPoints>, WriteOnce {};
 struct PointsTranche2 : Column<DroitsAgircArrco, CentiPoints>, WriteOnce {};
 }  // namespace droits_agirc_arrco

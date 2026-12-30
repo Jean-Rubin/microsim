@@ -107,13 +107,13 @@ void liquider_pensions_publiques(const ContexteRg& ctx, const FaitsDroitsPropres
     }
 }
 
-/// Montants à la date d'effet : ceux de l'année de cet effet.
+/// Montants à la date d'effet : ceux de l'année de cet effet. Avant 2019, la liquidation les a déjà donnés.
 void montants_a_l_effet(const ContexteRg& ctx, ResultatLiquidations& r, Suivi& suivi) {
     std::vector<std::size_t> rangs;
     std::vector<PensionDatee> pensions;
     for (std::size_t i = 0; i < r.pensions.size(); ++i) {
         const PensionsLiquidees& x = r.pensions[i];
-        if (x.valide && x.agirc_arrco) {
+        if (x.valide && x.agirc_arrco && year_of(*x.effet_rg) >= kPremiereAnneeUnifiee) {
             rangs.push_back(i);
             pensions.push_back({x.person, year_of(*x.effet_rg), x.agirc_arrco->pension});
         }
@@ -244,8 +244,8 @@ ResultatLiquidations liquider_droits_propres(const ContexteRg& ctx, const FaitsD
         if (provisoire) {
             x.rg_sans_majoration = liq.pension_sans_majoration(k);
         }
-        const CentiPoints points = points_acquis(faits.aa, faits.points_de[x.person]);
-        if (points > CentiPoints{0}) {
+        const PointsAcquis points = points_acquis(faits.aa, faits.points_de[x.person]);
+        if (points.total() > CentiPoints{0}) {
             aa.ajouter(x.person, faits.birth[x.person], *x.effet_rg, points, liq.trimestres_decote(k),
                        carrieres.enfants(carriere[k]).eus,
                        provisoire ? NatureLiquidation::Provisoire : NatureLiquidation::Definitive);
@@ -253,7 +253,8 @@ ResultatLiquidations liquider_droits_propres(const ContexteRg& ctx, const FaitsD
     }
     suivi.echecs(LegislationCall::LiquidationAgircArrco, aa.executer(ctx));
     for (std::size_t k = 0; k < aa.size(); ++k) {
-        suivi.de(aa.person(k)).agirc_arrco = PensionAgircArrcoLiquidee{aa.pension(k), {}};
+        suivi.de(aa.person(k)).agirc_arrco = PensionAgircArrcoLiquidee{
+            aa.pension(k), aa.montants_avant_2019(k).value_or(MontantsAgircArrco{})};
     }
     montants_a_l_effet(ctx, r, suivi);
 

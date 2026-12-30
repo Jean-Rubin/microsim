@@ -3,6 +3,7 @@
 
 #include "microsim/legislation/baremes_rg.hpp"
 #include "microsim/legislation/baremes_transitions.hpp"
+#include "microsim/population/points_agirc.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -28,6 +29,9 @@ constexpr double kSousIndexationPoint = 0.0086;
 /// Valeur de service : même convention à partir de 2038 ; de 2027 à 2037, un autre écart au
 /// salaire moyen.
 constexpr double kSousIndexationServiceAvant2038 = 0.0116;
+
+/// Un point de l'Agirc, en points du régime unifié.
+constexpr double kValeurPointAgirc = static_cast<double>(kPointAgircMilliardiemes) / 1e9;
 
 [[nodiscard]] Date un_janvier(Year y) noexcept { return std::chrono::sys_days{y / std::chrono::January / 1}; }
 
@@ -203,6 +207,12 @@ std::expected<BaremesRg, BaremeLoadError> depuis_les_indices(const BaremesRg& pu
         out.agirc_arrco_valeur_achat.push_back(ValeurPointDatee{
             un_janvier(t), valeur_projetee(*valeur_achat, evolution)});
     }
+    // Agirc : sans série observée, un point vaut toujours la même part d'un point Arrco, celle de 2019.
+    for (const ValeurPointDatee& x : out.agirc_arrco_valeur_achat) {
+        if (annee_de(x.effet) < kPremiereAnneeUnifiee) {
+            out.agirc_valeur_achat.push_back({x.effet, valeur_projetee(x.valeur, kValeurPointAgirc)});
+        }
+    }
     // Valeur de service. `niveau` : valeur au 1er novembre de y, rapportée à celle de
     // l'année de référence ; elle s'applique au 1er janvier y + 1.
     const auto niveau_apres = [&](Year y, double precedent) {
@@ -222,6 +232,10 @@ std::expected<BaremesRg, BaremeLoadError> depuis_les_indices(const BaremesRg& pu
         out.agirc_arrco_valeur_service.push_back(ValeurPointDatee{un_janvier(t), valeur_projetee(*valeur_service, niveau)});
         out.agirc_arrco_plafond_majoration.push_back(
             MontantDateRg{un_janvier(t), macro::en_euros_courants(*plafond_enfants, niveau)});
+        if (t < kPremiereAnneeUnifiee) {
+            out.agirc_valeur_service.push_back(
+                {un_janvier(t), valeur_projetee(out.agirc_arrco_valeur_service.back().valeur, kValeurPointAgirc)});
+        }
     }
     return out;
 }
@@ -261,6 +275,9 @@ std::expected<BaremesRg, BaremeLoadError> publies_puis_projetes(const BaremesRg&
         !finit_en_reference(publies.minimum_contributif_plafond) || !finit_en_reference(publies.aspa) ||
         !finit_en_reference(publies.rafp.valeurs) || !finit_en_reference(publies.minimum_garanti)) {
         return erreur("chaque série de barèmes doit finir par une valeur de 2026");
+    }
+    if (publies.agirc_valeur_achat.empty() || publies.agirc_valeur_service.empty()) {
+        return erreur("valeurs du point de l'Agirc absentes (agirc_valeur_achat.csv, agirc_valeur_service.csv)");
     }
     if (publies.coefficients.empty() || publies.coefficients.back().effet_debut != reference) {
         return erreur("table des coefficients de 2026 absente (coefficients_salaires.csv)");
@@ -320,15 +337,19 @@ std::expected<BaremesRg, BaremeLoadError> publies_puis_projetes(const BaremesRg&
         return AspaDatee{un_janvier(t), macro::en_euros_courants(x.seul, prix), macro::en_euros_courants(x.couple, prix)};
     });
     ramener_avant(out.agirc_arrco_plafond_majoration, premiere, montant_avant);
-    ramener_avant(out.agirc_arrco_valeur_service, premiere, [&](const ValeurPointDatee& x, Year t) {
-        return ValeurPointDatee{un_janvier(t), valeur_projetee(x.valeur, prix_avant(x.effet, t))};
-    });
+    for (auto* serie : {&out.agirc_arrco_valeur_service, &out.agirc_valeur_service}) {
+        ramener_avant(*serie, premiere, [&](const ValeurPointDatee& x, Year t) {
+            return ValeurPointDatee{un_janvier(t), valeur_projetee(x.valeur, prix_avant(x.effet, t))};
+        });
+    }
     // La valeur d'achat du point suit le salaire moyen de l'année. Sur celui de l'année précédente, comme en projection, elle donnerait plus de
     // points à chaque salaire quand les prix montent vite.
     const auto salaire_avant = [&](Date publiee, Year t) { return indices.salaire(t) / indices.salaire(annee_de(publiee)); };
-    ramener_avant(out.agirc_arrco_valeur_achat, premiere, [&](const ValeurPointDatee& x, Year t) {
-        return ValeurPointDatee{un_janvier(t), valeur_projetee(x.valeur, salaire_avant(x.effet, t))};
-    });
+    for (auto* serie : {&out.agirc_arrco_valeur_achat, &out.agirc_valeur_achat}) {
+        ramener_avant(*serie, premiere, [&](const ValeurPointDatee& x, Year t) {
+            return ValeurPointDatee{un_janvier(t), valeur_projetee(x.valeur, salaire_avant(x.effet, t))};
+        });
+    }
     for (TableCoefficientsRg& t : out.coefficients) {
         const int manquantes = static_cast<int>(t.premiere_annee) - static_cast<int>(premiere);
         if (manquantes > 0) {

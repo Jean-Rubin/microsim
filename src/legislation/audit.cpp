@@ -173,6 +173,10 @@ void audit_pensions_agirc_arrco(const Population& pop, const ContexteRg& ctx, Au
             ligne_de[pn.get<pensions::Person>()[r].value()] = r;
         }
     }
+    const auto lus_de = [&](PensionId r) {
+        return MontantsAgircArrco{pn.get<pensions::MonthlyAmount>()[r], pn.get<pensions::BaseAmount>()[r],
+                                  pn.get<pensions::BaseAmountTauxPlein>()[r]};
+    };
     std::map<Year, std::vector<std::pair<PensionId, PensionAgircArrco>>> par_annee;
     for (const PensionsLiquidees& x : liquidations) {
         const PensionId r = std::exchange(ligne_de[x.person.value()], PensionId::invalid());
@@ -195,7 +199,11 @@ void audit_pensions_agirc_arrco(const Population& pop, const ContexteRg& ctx, Au
         }
         const auto& d = death[x.person];
         const Year derniere = d ? std::min(as_of_year, year_of(*d)) : as_of_year;
-        par_annee[std::max(derniere, year_of(effet))].emplace_back(r, x.agirc_arrco->pension);
+        if (derniere > year_of(effet)) {
+            par_annee[derniere].emplace_back(r, x.agirc_arrco->pension);
+        } else if (lus_de(r) != x.agirc_arrco->montants) {
+            signaler(x.person, effet);  // l'année d'effet, avant 2019, a ses propres montants
+        }
     }
     // Pension sans liquidation correspondante au régime général.
     for (const PensionId r : ligne_de) {
@@ -213,9 +221,7 @@ void audit_pensions_agirc_arrco(const Population& pop, const ContexteRg& ctx, Au
         record(lot.executer(ctx, annee), lot, annee, failed, out);
         for (std::size_t i = 0; i < lignes.size(); ++i) {
             const PensionId r = lignes[i].first;
-            const MontantsAgircArrco lus{pn.get<pensions::MonthlyAmount>()[r], pn.get<pensions::BaseAmount>()[r],
-                                         pn.get<pensions::BaseAmountTauxPlein>()[r]};
-            if (failed[lot.person(i).value()] == 0 && lot.montants(i) != lus) {
+            if (failed[lot.person(i).value()] == 0 && lot.montants(i) != lus_de(r)) {
                 signaler(lot.person(i), pn.get<pensions::Start>()[r]);
             }
         }
@@ -333,7 +339,7 @@ struct ProgressiveRecalculee {
 
 /// Liquidations provisoires de ces périodes, une année d'effet à la fois. Une période en échec est
 /// signalée et absente du résultat.
-std::vector<ProgressiveRecalculee> liquider_periodes(const Population& pop, const ContexteRg& ctx,
+std::vector<ProgressiveRecalculee> liquider_periodes(const ContexteRg& ctx,
                                                      const FaitsDroitsPropres& faits,
                                                      std::span<const PeriodeProgressive> periodes,
                                                      std::vector<AuditFinding>& out) {
@@ -344,7 +350,7 @@ std::vector<ProgressiveRecalculee> liquider_periodes(const Population& pop, cons
     std::vector<ProgressiveRecalculee> resultat;
     for (const auto& [t, de_t] : par_annee) {
         const ResultatLiquidations r =
-            liquider_progressives(ctx, faits, pop.get<droits_agirc_arrco::Year>(), t, de_t);
+            liquider_progressives(ctx, faits, t, de_t);
         for (const EchecLiquidation& e : r.echecs) {
             out.push_back({e.echec.error == LegislationError::DroitNonOuvert ? AuditKind::LiquidationRefusee : AuditKind::Echec,
                            e.echec.person, t});
@@ -418,7 +424,7 @@ void planchers_progressifs(const Population& pop, const ContexteRg& ctx, const F
     }
     LotServiceRg srv;
     std::vector<unsigned char> failed(pop.size<Persons>(), 0);
-    for (const ProgressiveRecalculee& x : liquider_periodes(pop, ctx, faits, periodes, out)) {
+    for (const ProgressiveRecalculee& x : liquider_periodes(ctx, faits, periodes, out)) {
         if (!x.pensions.effet_rg) {
             continue;  // jamais au régime général : aucun plancher
         }
@@ -463,7 +469,7 @@ void audit_progressives(const Population& pop, const ContexteRg& ctx, AuditScope
     for (const PeriodeProgressive& x : periodes) {
         lignes.try_emplace(x.person);  // sans ligne : à signaler plus bas
     }
-    std::vector<ProgressiveRecalculee> recalculees = liquider_periodes(pop, ctx, faits, periodes, out);
+    std::vector<ProgressiveRecalculee> recalculees = liquider_periodes(ctx, faits, periodes, out);
 
     // Montants de la dernière année servie : l'entier, puis la fraction.
     std::vector<unsigned char> failed(pop.size<Persons>(), 0);
@@ -811,7 +817,7 @@ public:
                 periodes.push_back(*x);
             }
         }
-        recalculees_ = liquider_periodes(pop, ctx, faits, periodes, out);
+        recalculees_ = liquider_periodes(ctx, faits, periodes, out);
     }
 
     /// Ajoute celles que les ressources de l'année t lisent. `t` avance d'un an à chaque appel, à
@@ -2020,7 +2026,8 @@ std::vector<AuditFinding> audit_legislation(const Population& pop, const Context
         .debut_activite = pop.get<persons::DebutActivite>(),
         .dr = dr,
         .droits_de = dr_groups,
-        .aa = DroitsAgircArrcoColumns{pop.get<droits_agirc_arrco::PointsTranche1>(),
+        .aa = DroitsAgircArrcoColumns{pop.get<droits_agirc_arrco::Year>(),
+                                      pop.get<droits_agirc_arrco::PointsTranche1>(),
                                       pop.get<droits_agirc_arrco::PointsTranche2>()},
         .points_de = points_de,
         .familles = familles,

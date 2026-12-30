@@ -174,14 +174,14 @@ std::optional<PensionId> ligne(const Population& pop, PersonId p, PersonId origi
 CentiPoints points(const Population& pop, PensionId r) { return pop.get<pensions::Points>()[r]; }
 
 CentiPoints points_acquis_par(const Population& pop, PersonId p) {
-    CentiPoints total{0};
+    PointsAcquis acquis;
     for (const DroitsAgircArrcoId r : pop.table<DroitsAgircArrco>().row_ids()) {
         if (pop.get<droits_agirc_arrco::Person>()[r] == p) {
-            total += pop.get<droits_agirc_arrco::PointsTranche1>()[r] +
-                     pop.get<droits_agirc_arrco::PointsTranche2>()[r];
+            acquis.ajouter(pop.get<droits_agirc_arrco::Year>()[r], pop.get<droits_agirc_arrco::PointsTranche1>()[r],
+                           pop.get<droits_agirc_arrco::PointsTranche2>()[r]);
         }
     }
-    return total;
+    return acquis.total();
 }
 
 /// 60 % des points, à la part num / den, au centième le plus proche.
