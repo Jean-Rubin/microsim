@@ -62,7 +62,7 @@ struct Appel {
 /// Contexte de référence où tous les fonctionnaires relèvent du même versant.
 ContexteRg contexte(VersantFp versant) {
     ContexteRg ctx = reference_legislation();
-    ctx.parts_fp.sre = versant == VersantFp::Etat ? Taux{100'000} : Taux{0};
+    ctx.parts_fp.sre.fill(versant == VersantFp::Etat ? Taux{100'000} : Taux{0});
     return ctx;
 }
 
@@ -141,8 +141,8 @@ TEST_CASE("fonction publique : traitement compris dans le salaire", "[fast][legi
     CHECK(traitement_du_salaire(Cents{101}, Taux{25'000}) == Cents{76});
     CHECK(traitement_du_salaire(Cents{103}, Taux{25'000}) == Cents{77});
     const PartsFp parts = test_parts_fp();
-    CHECK(part_des_primes(parts, VersantFp::Etat) == Taux{25'000});
-    CHECK(part_des_primes(parts, VersantFp::TerritorialHospitalier) == Taux{20'000});
+    CHECK(part_des_primes(parts, VersantFp::Etat, Diploma::Secondary, 0.5) == Taux{25'000});
+    CHECK(part_des_primes(parts, VersantFp::TerritorialHospitalier, Diploma::Higher, 0.5) == Taux{20'000});
 }
 
 TEST_CASE("fonction publique : tirage du versant", "[fast][legislation][fonction_publique]") {
@@ -153,15 +153,15 @@ TEST_CASE("fonction publique : tirage du versant", "[fast][legislation][fonction
     std::size_t meme_graine = 0;
     std::size_t recul = 0;
     PartsFp plus = parts;
-    plus.sre = Taux{50'000};
+    plus.sre.fill(Taux{50'000});
     for (std::uint32_t i = 0; i < kN; ++i) {
         const PersonId p{i};
-        const VersantFp v = tirer_versant(kSeed, kRep, p, parts);
+        const VersantFp v = tirer_versant(kSeed, kRep, p, parts, Diploma::Secondary, 1970);
         etat += v == VersantFp::Etat ? 1U : 0U;
-        meme_replication += v == tirer_versant(kSeed, rng::Replication{1}, p, parts) ? 1U : 0U;
-        meme_graine += v == tirer_versant(rng::Seed{1}, kRep, p, parts) ? 1U : 0U;
+        meme_replication += v == tirer_versant(kSeed, rng::Replication{1}, p, parts, Diploma::Secondary, 1970) ? 1U : 0U;
+        meme_graine += v == tirer_versant(rng::Seed{1}, kRep, p, parts, Diploma::Secondary, 1970) ? 1U : 0U;
         // Nombres aléatoires communs : une part plus grande ne fait changer que dans un sens.
-        recul += v == VersantFp::Etat && tirer_versant(kSeed, kRep, p, plus) != VersantFp::Etat ? 1U : 0U;
+        recul += v == VersantFp::Etat && tirer_versant(kSeed, kRep, p, plus, Diploma::Secondary, 1970) != VersantFp::Etat ? 1U : 0U;
     }
     // Écart-type d'une fréquence : √(0,24 / 200 000) = 0,0011 ; bornes à 4 écarts-types.
     const auto part = [](std::size_t k) { return static_cast<double>(k) / static_cast<double>(kN); };
@@ -171,10 +171,47 @@ TEST_CASE("fonction publique : tirage du versant", "[fast][legislation][fonction
     CHECK(std::abs(part(meme_graine) - 0.52) < 0.0045);
     CHECK(recul == 0);
     // Bornes : personne, ou tout le monde.
-    parts.sre = Taux{0};
-    CHECK(tirer_versant(kSeed, kRep, PersonId{7}, parts) == VersantFp::TerritorialHospitalier);
-    parts.sre = Taux{100'000};
-    CHECK(tirer_versant(kSeed, kRep, PersonId{7}, parts) == VersantFp::Etat);
+    parts.sre.fill(Taux{0});
+    CHECK(tirer_versant(kSeed, kRep, PersonId{7}, parts, Diploma::Secondary, 1970) == VersantFp::TerritorialHospitalier);
+    parts.sre.fill(Taux{100'000});
+    CHECK(tirer_versant(kSeed, kRep, PersonId{7}, parts, Diploma::Secondary, 1970) == VersantFp::Etat);
+    // La part dépend du diplôme, avec le même tirage.
+    parts.sre = {Taux{0}, Taux{100'000}};
+    CHECK(tirer_versant(kSeed, kRep, PersonId{7}, parts, Diploma::None, 1970) == VersantFp::TerritorialHospitalier);
+    CHECK(tirer_versant(kSeed, kRep, PersonId{7}, parts, Diploma::Secondary, 1970) == VersantFp::TerritorialHospitalier);
+    CHECK(tirer_versant(kSeed, kRep, PersonId{7}, parts, Diploma::Higher, 1970) == VersantFp::Etat);
+}
+
+TEST_CASE("fonction publique : part des primes d'une personne", "[fast][legislation][fonction_publique]") {
+    PartsFp parts = test_parts_fp();
+    const std::size_t etat = PartsFp::versant_index(VersantFp::Etat);
+    parts.groupes[etat][PartsFp::diplome_index(Diploma::Higher)] = {
+        PartsFp::Groupe{Taux{75'000}, Taux{19'600}}, PartsFp::Groupe{Taux{25'000}, Taux{33'900}}};
+    // Les trois quarts les moins payés, puis le quart le mieux payé.
+    CHECK(part_des_primes(parts, VersantFp::Etat, Diploma::Higher, 0.0) == Taux{19'600});
+    CHECK(part_des_primes(parts, VersantFp::Etat, Diploma::Higher, 0.7499) == Taux{19'600});
+    CHECK(part_des_primes(parts, VersantFp::Etat, Diploma::Higher, 0.7501) == Taux{33'900});
+    CHECK(part_des_primes(parts, VersantFp::Etat, Diploma::Higher, 1.0) == Taux{33'900});
+    CHECK(part_des_primes(parts, VersantFp::Etat, Diploma::Secondary, 0.9) == Taux{25'000});
+    CHECK(part_des_primes(parts, VersantFp::TerritorialHospitalier, Diploma::Higher, 0.9) == Taux{20'000});
+
+    // Le rang est celui de l'écart permanent de salaire : quantile 0,75 à 0,6745 écart type.
+    Population pop{Year{2020}};
+    const SalaireParams loi;
+    ContexteRg ctx = reference_legislation();
+    ctx.parts_fp = parts;
+    ctx.salaires = &loi;
+    const PersonId bas = add_person(pop, add_household(pop), date(1980, 1, 1));
+    const PersonId haut = add_person(pop, add_household(pop), date(1980, 1, 1));
+    pop.get_mut<persons::Diploma>()[bas] = Diploma::Higher;
+    pop.get_mut<persons::Diploma>()[haut] = Diploma::Higher;
+    pop.get_mut<persons::EffetSalaire>()[bas] = loi.effet(0.66);
+    pop.get_mut<persons::EffetSalaire>()[haut] = loi.effet(0.69);
+    EpisodeColumns ep{};
+    ep.salarie = SalarieColumns{&loi, pop.get<episodes::Person>(), pop.get<persons::BirthDate>(),
+                                pop.get<persons::Diploma>(), pop.get<persons::EffetSalaire>()};
+    CHECK(part_des_primes(ctx, ep, bas, VersantFp::Etat) == Taux{19'600});
+    CHECK(part_des_primes(ctx, ep, haut, VersantFp::Etat) == Taux{33'900});
 }
 
 TEST_CASE("fonction publique : lot d'acquisition", "[fast][legislation][fonction_publique]") {
@@ -195,10 +232,10 @@ TEST_CASE("fonction publique : lot d'acquisition", "[fast][legislation][fonction
         // 15 331,58 € au SRE, × 0,80 = 16 353,68 € à la CNRACL.
         // Points de la RAFP, à 1,35489 € l'un : 2 % du traitement, les primes dépassant 20 %.
         lot.commencer(ctx, Year{2021});
-        lot.ajouter(PersonId{4}, VersantFp::Etat, annee(365, 0, 2'000'000));
-        lot.ajouter(PersonId{5}, VersantFp::TerritorialHospitalier, annee(0, 135, 2'000'000));
-        lot.ajouter(PersonId{6}, VersantFp::TerritorialHospitalier, annee(45, 90, 2'000'000));
-        lot.ajouter(PersonId{7}, VersantFp::Etat, annee(0, 365, 2'000'000));
+        lot.ajouter(PersonId{4}, VersantFp::Etat, Taux{25'000}, annee(365, 0, 2'000'000));
+        lot.ajouter(PersonId{5}, VersantFp::TerritorialHospitalier, Taux{20'000}, annee(0, 135, 2'000'000));
+        lot.ajouter(PersonId{6}, VersantFp::TerritorialHospitalier, Taux{20'000}, annee(45, 90, 2'000'000));
+        lot.ajouter(PersonId{7}, VersantFp::Etat, Taux{25'000}, annee(0, 365, 2'000'000));
         REQUIRE(lot.executer(ctx).has_value());
         REQUIRE(lot.size() == 4);
         CHECK(lot.person(2) == PersonId{6});
@@ -213,7 +250,7 @@ TEST_CASE("fonction publique : lot d'acquisition", "[fast][legislation][fonction
                                              Cents{1'533'158}, CentiJours{36500}});
         // Réemploi du lot : rien ne reste de l'année précédente.
         lot.commencer(ctx, Year{2020});
-        lot.ajouter(PersonId{9}, VersantFp::Etat, annee(0, 44, 100'000));
+        lot.ajouter(PersonId{9}, VersantFp::Etat, Taux{25'000}, annee(0, 44, 100'000));
         REQUIRE(lot.executer(ctx).has_value());
         REQUIRE(lot.size() == 1);
         CHECK(lot.services(0) == ServicesFp{Cents{75'000}, Jours{0}, Jours{44}, Trimestres{0}, CentiPoints{1'107},
@@ -226,7 +263,7 @@ TEST_CASE("fonction publique : lot d'acquisition", "[fast][legislation][fonction
         b.salaire_public_temps_plein = Cents{3'074'630};
         b.jours_publics_ponderes = CentiJours{26'080};
         lot.commencer(ctx, Year{2021});
-        lot.ajouter(PersonId{4}, VersantFp::Etat, b);
+        lot.ajouter(PersonId{4}, VersantFp::Etat, Taux{25'000}, b);
         REQUIRE(lot.executer(ctx).has_value());
         const ServicesFp s = lot.services(0);
         // 24 538,58 × 0,75 = 18 403,935 → 18 403,94 € ; 31 425,95 × 0,75 = 23 569,46 €.
@@ -240,19 +277,17 @@ TEST_CASE("fonction publique : lot d'acquisition", "[fast][legislation][fonction
     SECTION("RAFP : des primes sous le plafond sont l'assiette, pas le salaire") {
         // 10 % de primes : traitement 18 000 €, primes 2 000 €, plafond 3 600 €. Cotisation 200 €,
         // à 1,35489 € le point : 147,61 points.
-        ContexteRg peu = ctx;
-        peu.parts_fp.primes_sre = Taux{10'000};
-        lot.commencer(peu, Year{2020});
-        lot.ajouter(PersonId{4}, VersantFp::Etat, annee(366, 0, 2'000'000));
-        REQUIRE(lot.executer(peu).has_value());
+        lot.commencer(ctx, Year{2020});
+        lot.ajouter(PersonId{4}, VersantFp::Etat, Taux{10'000}, annee(366, 0, 2'000'000));
+        REQUIRE(lot.executer(ctx).has_value());
         CHECK(lot.services(0).traitement == Cents{1'800'000});
         CHECK(lot.services(0).points_rafp == CentiPoints{14'761});
     }
     SECTION("un nombre de jours refusé vaut pour toutes les personnes qui l'ont") {
         lot.commencer(ctx, Year{2021});
-        lot.ajouter(PersonId{4}, VersantFp::Etat, annee(366, 0, 2'000'000));
-        lot.ajouter(PersonId{5}, VersantFp::Etat, annee(365, 0, 2'000'000));
-        lot.ajouter(PersonId{6}, VersantFp::Etat, annee(300, 66, 2'000'000));
+        lot.ajouter(PersonId{4}, VersantFp::Etat, Taux{25'000}, annee(366, 0, 2'000'000));
+        lot.ajouter(PersonId{5}, VersantFp::Etat, Taux{25'000}, annee(365, 0, 2'000'000));
+        lot.ajouter(PersonId{6}, VersantFp::Etat, Taux{25'000}, annee(300, 66, 2'000'000));
         const BatchResult r = lot.executer(ctx);
         REQUIRE_FALSE(r.has_value());
         CHECK(r.error() == std::vector<LegislationFailure>{{PersonId{4}, LegislationError::AssertionFailed},
@@ -261,8 +296,8 @@ TEST_CASE("fonction publique : lot d'acquisition", "[fast][legislation][fonction
     }
     SECTION("année sans indice : MissingBareme pour chacun") {
         lot.commencer(ctx, Year{2150});
-        lot.ajouter(PersonId{4}, VersantFp::Etat, annee(365, 0, 2'000'000));
-        lot.ajouter(PersonId{5}, VersantFp::Etat, annee(365, 0, 2'000'000));
+        lot.ajouter(PersonId{4}, VersantFp::Etat, Taux{25'000}, annee(365, 0, 2'000'000));
+        lot.ajouter(PersonId{5}, VersantFp::Etat, Taux{25'000}, annee(365, 0, 2'000'000));
         const BatchResult r = lot.executer(ctx);
         REQUIRE_FALSE(r.has_value());
         CHECK(r.error() == std::vector<LegislationFailure>{{PersonId{4}, LegislationError::MissingBareme},
@@ -362,7 +397,8 @@ TEST_CASE("fonction publique : le versant suit la graine et la réplication, et 
     for (const rng::Replication rep : {kRep, rng::Replication{3}}) {
         const Population r = rejouer(population(), ctx, kSeed, rep);
         for (const PersonId p : r.table<Persons>().row_ids()) {
-            CHECK(r.get<persons::Versant>()[p] == tirer_versant(kSeed, rep, p, ctx.parts_fp));
+            CHECK(r.get<persons::Versant>()[p] == tirer_versant(kSeed, rep, p, ctx.parts_fp, r.get<persons::Diploma>()[p],
+                                                                  static_cast<int>(year_of(r.get<persons::BirthDate>()[p]))));
         }
     }
     // Rejouée à l'État, puis simulée avec une part nulle : personne ne change de versant.

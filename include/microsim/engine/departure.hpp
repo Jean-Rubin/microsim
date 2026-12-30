@@ -265,7 +265,7 @@ namespace microsim {
 
 /// Accès communs aux modules de départ.
 using DepartureAccess =
-    Access<Reads<persons::Sex, persons::BirthDate, persons::DeathDate, filiations::Parent, filiations::Child,
+    Access<Reads<persons::Sex, persons::Diploma, persons::EffetSalaire, persons::BirthDate, persons::DeathDate, filiations::Parent, filiations::Child,
                  filiations::Upbringing, episodes::Person, episodes::Start, episodes::End, episodes::State,
                  episodes::Wage, episodes::Quotite, persons::Versant, persons::DebutActivite, persons::DateDepart, droits_fp::Person, droits_fp::Year, droits_fp::Traitement,
                  droits_fp::JoursSedentaires, droits_fp::JoursActifs, droits_fp::Trimestres,

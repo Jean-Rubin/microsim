@@ -645,7 +645,7 @@ namespace {
 const ContexteRg& etat() {
     static const ContexteRg ctx = [] {
         ContexteRg c = reference_legislation();
-        c.parts_fp.sre = Taux{100'000};
+        c.parts_fp.sre.fill(Taux{100'000});
         return c;
     }();
     return ctx;

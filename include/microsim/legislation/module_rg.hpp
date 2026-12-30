@@ -82,7 +82,7 @@
 namespace microsim::legislation {
 
 struct LegislationRg {
-    using access = Access<Reads<persons::Sex, persons::BirthDate, persons::DeathDate, persons::DateDepart, filiations::Parent,
+    using access = Access<Reads<persons::Sex, persons::Diploma, persons::EffetSalaire, persons::BirthDate, persons::DeathDate, persons::DateDepart, filiations::Parent,
                                 filiations::Child, filiations::Upbringing, episodes::Person, episodes::Start,
                                 episodes::End, episodes::State, episodes::Wage, episodes::Quotite, droits_rg::Person,
                                 droits_rg::Year, droits_rg::SalairePorteAuCompte, droits_rg::TrimestresCotises,

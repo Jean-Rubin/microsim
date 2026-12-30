@@ -47,7 +47,7 @@ inline macro::HypothesesMacro cor_hypotheses() {
 /// Versants et primes des tests : parts rondes, stables quand params/fonction_publique.csv
 /// change. 40 % au SRE ; primes de 25 % au SRE et de 20 % à la CNRACL.
 inline legislation::PartsFp test_parts_fp() {
-    return legislation::PartsFp{.sre = Taux{40'000}, .primes_sre = Taux{25'000}, .primes_cnracl = Taux{20'000}};
+    return legislation::PartsFp::uniformes(Taux{40'000}, Taux{25'000}, Taux{20'000});
 }
 
 /// Législation des tests : barèmes publiés de legislation/baremes et des carrières longues

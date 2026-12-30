@@ -119,7 +119,8 @@ void audit_services_fp(const Population& pop, const ContexteRg& ctx, AuditScope 
         lot.commencer(ctx, y);
         for (const DroitsFpId r : rows) {
             const PersonId p = person[r];
-            lot.ajouter(p, *versant[p], bilan(ep, ep_groups[p], avant_le_depart(annee_civile(y), depart[p])));
+            lot.ajouter(p, *versant[p], part_des_primes(ctx, ep, p, *versant[p]),
+                        bilan(ep, ep_groups[p], avant_le_depart(annee_civile(y), depart[p])));
         }
         std::vector<unsigned char> failed(pop.size<Persons>(), 0);
         record(lot.executer(ctx), lot, y, failed, out);
@@ -1949,7 +1950,8 @@ std::vector<AuditFinding> audit_legislation(const Population& pop, const Context
     const auto ep_groups = group_by<episodes::Person>(pop.table<Episodes>(), n);
     const EpisodeColumns ep{pop.get<episodes::Start>(), pop.get<episodes::End>(), pop.get<episodes::State>(),
                             pop.get<episodes::Wage>(), pop.get<episodes::Quotite>(),
-                            SalaireParAge{ctx.salaires, pop.get<episodes::Person>(), pop.get<persons::BirthDate>()}};
+                            SalarieColumns{ctx.salaires, pop.get<episodes::Person>(), pop.get<persons::BirthDate>(),
+                                          pop.get<persons::Diploma>(), pop.get<persons::EffetSalaire>()}};
     const auto dr_groups = group_by<droits_rg::Person>(pop.table<DroitsRg>(), n);
     const DroitsRgColumns dr{pop.get<droits_rg::Year>(), pop.get<droits_rg::SalairePorteAuCompte>(),
                              pop.get<droits_rg::TrimestresCotises>(), pop.get<droits_rg::TrimestresAssimiles>()};

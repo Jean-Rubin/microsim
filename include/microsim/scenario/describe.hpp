@@ -146,7 +146,8 @@ constexpr void describe(V& v, SalaireParams& p) {
     v.field("plancher", p.plancher, "salaire annuel brut le plus bas à temps complet, euros de 2020, à profil 1");
     v.field("exces_median", p.exces_median, "médiane de ce qui dépasse le plancher, homme du privé, par diplôme");
     v.field("exces_femmes", p.exces_femmes, "multiplicateur de cette médiane pour les femmes");
-    v.field("exces_public", p.exces_public, "multiplicateur de cette médiane dans l'emploi public");
+    v.field("median_public", p.median_public, "salaire médian d'un fonctionnaire (centimes de 2020), par diplôme");
+    v.field("dispersion_public", p.dispersion_public, "dispersion de ses salaires, rapportée à celle du privé, par diplôme");
     v.field("volume_femmes", p.volume_femmes, "temps de travail des femmes, rapporté à celui des hommes");
     v.field("sigma_effet", p.sigma_effet, "écart type de l'écart permanent, en logarithme");
     v.field("sigma_emploi", p.sigma_emploi, "écart type de l'écart propre à un emploi, en logarithme");

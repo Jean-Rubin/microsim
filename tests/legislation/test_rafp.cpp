@@ -386,7 +386,7 @@ const ContexteRg& etat() {
     static const Legislation l;
     static const ContexteRg ctx = [] {
         ContexteRg c = l.context();
-        c.parts_fp.sre = Taux{100'000};
+        c.parts_fp.sre.fill(Taux{100'000});
         return c;
     }();
     return ctx;
@@ -548,7 +548,7 @@ TEST_CASE("RAFP : le rejeu compte chaque année passée à sa valeur publiée",
           "[fast][legislation][fonction_publique][rafp][historique]") {
     const TestLegislation cor{{}, cor_hypotheses()};
     ContexteRg ctx = cor.context();
-    ctx.parts_fp.sre = Taux{100'000};
+    ctx.parts_fp.sre.fill(Taux{100'000});
     Population pop{Year{2020}};
     const PersonId p = ajouter(pop, {date(1956, 6, 15), date(1990, 1, 1), date(2018, 7, 1), kSedentaire, k48000});
     const Population r = rejouer(std::move(pop), ctx);

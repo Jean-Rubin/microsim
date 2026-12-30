@@ -56,7 +56,7 @@ constexpr Date ymd(int y, unsigned m, unsigned d) { return sys_days{year{y} / mo
 const legislation::ContexteRg& etat() {
     static const legislation::ContexteRg ctx = [] {
         legislation::ContexteRg c = reference_legislation();
-        c.parts_fp.sre = Taux{100'000};
+        c.parts_fp.sre.fill(Taux{100'000});
         return c;
     }();
     return ctx;
@@ -406,7 +406,7 @@ TEST_CASE("pension publique : traitement moyen des meilleures années, carrière
     const TestLegislation loi{legislation::ReformeRg{}, test_hypotheses(), legislation::ReformeAgircArrco{},
                               legislation::ReformeAspa{}, reforme};
     legislation::ContexteRg ctx = loi.context();
-    ctx.parts_fp.sre = Taux{100'000};
+    ctx.parts_fp.sre.fill(Taux{100'000});
 
     Population pop{2020y};
     // Une autre carrière publique, avant et après : les années de chacun lui restent propres.

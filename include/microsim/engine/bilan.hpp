@@ -71,11 +71,14 @@ struct BilanAnnuel {
     friend bool operator==(const BilanAnnuel&, const BilanAnnuel&) = default;
 };
 
-/// Profil des salaires par âge, et de quoi connaître l'âge. `params` nul : salaire constant.
-struct SalaireParAge {
+/// Ce que le salaire d'un épisode doit à la personne. `params` nul : aucun profil par âge.
+struct SalarieColumns {
     const SalaireParams* params = nullptr;
     ColumnView<const PersonId, EpisodeId> person{};
     ColumnView<const Date, PersonId> birth{};
+    // Part des primes d'un fonctionnaire (legislation/fonction_publique.hpp).
+    ColumnView<const Diploma, PersonId> diploma{};
+    ColumnView<const MilliLog, PersonId> effet{};
 };
 
 /// Colonnes d'épisodes lues par le bilan.
@@ -85,7 +88,7 @@ struct EpisodeColumns {
     ColumnView<const EpisodeState, EpisodeId> state;
     ColumnView<const Cents, EpisodeId> wage;  ///< à la quotité, hors profil par âge : voir salaire_annuel
     ColumnView<const Quotite, EpisodeId> quotite;
-    SalaireParAge par_age{};
+    SalarieColumns salarie{};
 };
 
 /// Salaire de l'emploi `ep`, à sa quotité, pour l'année civile `annee` entière, en euros de l'année de base.

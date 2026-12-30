@@ -1144,7 +1144,8 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
     const auto ep_groups = GroupIndex<PersonId, EpisodeId>::from_keys(v.read<episodes::Person>(), n);
     const EpisodeColumns ep{v.read<episodes::Start>(), v.read<episodes::End>(), v.read<episodes::State>(),
                             v.read<episodes::Wage>(), v.read<episodes::Quotite>(),
-                            SalaireParAge{ctx.salaires, v.read<episodes::Person>(), v.read<persons::BirthDate>()}};
+                            SalarieColumns{ctx.salaires, v.read<episodes::Person>(), v.read<persons::BirthDate>(),
+                                          v.read<persons::Diploma>(), v.read<persons::EffetSalaire>()}};
     const auto birth = v.read<persons::BirthDate>();
     const auto death = v.read<persons::DeathDate>();
     // Pension publique au départ, d'après les faits de t.
@@ -1221,7 +1222,11 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
         }
         if (acquiert_fonction_publique(b)) {
             const std::optional<VersantFp> connu = versant[p];
-            services.ajouter(p, connu ? *connu : tirer_versant(yctx.seed, yctx.replication, p, ctx.parts_fp), b);
+            const VersantFp fp = connu ? *connu
+                                       : tirer_versant(yctx.seed, yctx.replication, p, ctx.parts_fp,
+                                                       ep.salarie.diploma[p],
+                                                       static_cast<int>(year_of(ep.salarie.birth[p])));
+            services.ajouter(p, fp, part_des_primes(ctx, ep, p, fp), b);
         }
         if (depart && *depart < annee.fin && !rafp_de[p.value()].is_valid() &&
             (versant[p] || acquiert_fonction_publique(b))) {

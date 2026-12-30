@@ -56,10 +56,15 @@ namespace microsim::legislation {
 /// tirée sur son propre flux (StreamId::VersantFp). Il ne dépend ni de l'année du premier
 /// emploi public, ni du scénario.
 [[nodiscard]] VersantFp tirer_versant(rng::Seed seed, rng::Replication replication, PersonId p,
-                                      const PartsFp& parts) noexcept;
+                                      const PartsFp& parts, Diploma diplome, int generation) noexcept;
 
-/// Part des primes dans le salaire brut du versant.
-[[nodiscard]] Taux part_des_primes(const PartsFp& parts, VersantFp versant) noexcept;
+/// Part des primes dans le salaire brut d'une personne : celle du groupe où la met le rang `u`, dans
+/// [0, 1], de son salaire parmi les fonctionnaires du même versant et du même diplôme.
+[[nodiscard]] Taux part_des_primes(const PartsFp& parts, VersantFp versant, Diploma diplome, double u) noexcept;
+/// La même, pour la personne `p` : son rang est celui de son écart permanent de salaire. Sans ces
+/// colonnes, un diplôme secondaire et le rang du milieu.
+[[nodiscard]] Taux part_des_primes(const ContexteRg& ctx, const EpisodeColumns& ep, PersonId p,
+                                   VersantFp versant) noexcept;
 
 /// Traitement compris dans un salaire brut : salaire × (1 − part des primes), arrondi au
 /// centime le plus proche. `salaire` ≥ 0, `primes` dans [0, 1].
@@ -95,7 +100,7 @@ class LotAcquisitionFp {
 public:
     void commencer(const ContexteRg& ctx, Year annee);
     /// `b` : bilan de l'année civile, avec au moins un jour d'emploi public.
-    void ajouter(PersonId p, VersantFp versant, const BilanAnnuel& b);
+    void ajouter(PersonId p, VersantFp versant, Taux primes, const BilanAnnuel& b);
     [[nodiscard]] BatchResult executer(const ContexteRg& ctx);
 
     [[nodiscard]] std::size_t size() const noexcept { return person_.size(); }
@@ -113,7 +118,6 @@ private:
     Year annee_{};
     double indice_salaire_ = 1.0;
     bool couvert_ = true;
-    PartsFp parts_{};
     std::vector<PersonId> person_;
     std::vector<VersantFp> versant_;
     std::vector<Cents> traitement_;

@@ -284,7 +284,7 @@ public:
         if (const BilanAnnuel b = jusqu_a(sys_days{2023y / 8 / 1}); legislation::acquiert_fonction_publique(b)) {
             legislation::LotAcquisitionFp lot;
             lot.commencer(ctx, 2023y);
-            lot.ajouter(p, VersantFp::Etat, b);
+            lot.ajouter(p, VersantFp::Etat, Taux{0}, b);
             REQUIRE(lot.executer(ctx).has_value());
             // Rétablis au régime général ou non, les services s'ajoutent, dans la limite de quatre.
             f.annee_2023->cotises += lot.services(0).trimestres;
@@ -376,7 +376,7 @@ private:
             // Le versant ne joue que sur le montant, que ces essais ne lisent pas.
             legislation::LotAcquisitionFp lot;
             lot.commencer(ctx, annee);
-            lot.ajouter(p, VersantFp::Etat, b);
+            lot.ajouter(p, VersantFp::Etat, Taux{0}, b);
             REQUIRE(lot.executer(ctx).has_value());
             const legislation::ServicesFp s = lot.services(0);
             ligne(annee, {s.traitement, s.sedentaires + s.actifs, Jours{0}, s.trimestres, CentiPoints{0},

@@ -429,7 +429,7 @@ std::vector<std::optional<Decile>> career_deciles(const Population& pop, Year t0
     const auto death = pop.get<persons::DeathDate>();
     const auto groups = group_by<episodes::Person>(pop.table<Episodes>(), n);
     EpisodeColumns cols = episode_columns(pop);
-    cols.par_age = SalaireParAge{salaires, pop.get<episodes::Person>(), pop.get<persons::BirthDate>()};
+    cols.salarie = SalarieColumns{salaires, pop.get<episodes::Person>(), pop.get<persons::BirthDate>()};
     const Date t0_start = first_day_of(t0);
     const Date horizon = first_day_of(last_year + years{1});
 

@@ -70,7 +70,7 @@ void AllocationsAspa::run(View<access> v, const YearContext& yctx) const noexcep
     const auto episodes_de = GroupIndex<PersonId, EpisodeId>::from_keys(v.read<episodes::Person>(), std::move(membres));
     const EpisodeColumns ep{v.read<episodes::Start>(), v.read<episodes::End>(), v.read<episodes::State>(),
                             v.read<episodes::Wage>(), v.read<episodes::Quotite>(),
-                            SalaireParAge{ctx_->salaires, v.read<episodes::Person>(), v.read<persons::BirthDate>()}};
+                            SalarieColumns{ctx_->salaires, v.read<episodes::Person>(), v.read<persons::BirthDate>()}};
     LotAspa lot{calcul};
     for (const PersonId p : foyers) {
         const PersonId q = partenaire[p.value()];

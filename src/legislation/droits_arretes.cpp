@@ -75,7 +75,8 @@ DroitsArretes::DroitsArretes(const ContexteRg& ctx, const FaitsDroitsPropres& fa
             lot_points.ajouter(x.person, b, chomage);
         }
         if (acquiert_fonction_publique(b)) {
-            lot_services.ajouter(x.person, faits.publics.versant[x.person].value_or(VersantFp::Etat), b);
+            const VersantFp versant = faits.publics.versant[x.person].value_or(VersantFp::Etat);
+            lot_services.ajouter(x.person, versant, part_des_primes(ctx, ep, x.person, versant), b);
         }
     }
     const auto noter = [&](LegislationCall appel, const BatchResult& r) {

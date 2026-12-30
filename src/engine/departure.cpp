@@ -149,7 +149,8 @@ public:
           death_{v.read<persons::DeathDate>()},
           anticipe_{v.read<persons::DepartAnticipe>()},
           ep_{v.read<episodes::Start>(), v.read<episodes::End>(), v.read<episodes::State>(), v.read<episodes::Wage>(), v.read<episodes::Quotite>(),
-              SalaireParAge{ctx.salaires, v.read<episodes::Person>(), v.read<persons::BirthDate>()}},
+              SalarieColumns{ctx.salaires, v.read<episodes::Person>(), v.read<persons::BirthDate>(),
+                                          v.read<persons::Diploma>(), v.read<persons::EffetSalaire>()}},
           ep_groups_{GroupIndex<PersonId, EpisodeId>::from_keys(v.read<episodes::Person>(), n_)},
           dr_{v.read<droits_rg::Year>(), v.read<droits_rg::SalairePorteAuCompte>(),
               v.read<droits_rg::TrimestresCotises>(), v.read<droits_rg::TrimestresAssimiles>()},
@@ -276,9 +277,12 @@ public:
             }
             if (acquiert_fonction_publique(complet)) {
                 projected_fp_[i] = services_projetes_.size();
-                const std::optional<VersantFp> versant = services_.versant[p];
-                services_projetes_.ajouter(
-                    p, versant ? *versant : tirer_versant(seed_, replication_, p, ctx_->parts_fp), complet);
+                const std::optional<VersantFp> connu = services_.versant[p];
+                const VersantFp versant =
+                    connu ? *connu
+                          : tirer_versant(seed_, replication_, p, ctx_->parts_fp, ep_.salarie.diploma[p],
+                                           static_cast<int>(year_of(ep_.salarie.birth[p])));
+                services_projetes_.ajouter(p, versant, part_des_primes(*ctx_, ep_, p, versant), complet);
             }
         }
         journaliser(acq_.executer(*ctx_), acq_);

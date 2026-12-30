@@ -139,7 +139,8 @@ struct Person : Column<Episodes, PersonId>, WriteOnce {};
 struct Start : Column<Episodes, Date>, WriteOnce {};
 struct End : Column<Episodes, std::optional<Date>> {};
 struct State : Column<Episodes, EpisodeState>, WriteOnce {};
-struct Wage : Column<Episodes, Cents> {};  // salaire annuel, à la quotité de l'emploi ; nul hors emploi
+// Salaire annuel à la quotité de l'emploi, hors profil par âge (engine/bilan.hpp, salaire_annuel) ; nul hors emploi.
+struct Wage : Column<Episodes, Cents> {};
 struct Quotite : Column<Episodes, microsim::Quotite>, WriteOnce {};  // temps plein hors emploi
 }  // namespace episodes
 

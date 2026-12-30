@@ -232,7 +232,7 @@ constexpr auto kActif = EpisodeState::EmploymentFpActive;
 const ContexteRg& etat(Regime regime = Regime::Sre) {
     static const auto avec = [](Taux part) {
         ContexteRg c = reference_legislation();
-        c.parts_fp.sre = part;
+        c.parts_fp.sre.fill(part);
         return c;
     };
     static const ContexteRg sre = avec(Taux{100'000});
@@ -909,7 +909,7 @@ TEST_CASE("réversion publique simulée : décès après la revalorisation de ju
     // novembre. 1,04 × 1,008 = 1,04832, puis 1,053, 1,022 et 1,009.
     const TestLegislation cor{{}, cor_hypotheses()};
     ContexteRg ctx = cor.context();
-    ctx.parts_fp.sre = Taux{100'000};
+    ctx.parts_fp.sre.fill(Taux{100'000});
     Population pop{2026y};
     const PersonId mari = agent(pop, {.deces = ymd(2022, 10, 10), .salaire = k48000});
     const PersonId veuve = conjoint(pop, ymd(1970, 3, 20));
@@ -928,7 +928,7 @@ TEST_CASE("pensions publiques simulées : revalorisation de janvier 2020 selon l
     // Avec une pension propre, le total dépasse 2 014 € : 1,003 pour les deux (loi n° 2019-1446, article 81).
     const TestLegislation cor{{}, cor_hypotheses()};
     ContexteRg ctx = cor.context();
-    ctx.parts_fp.sre = Taux{100'000};
+    ctx.parts_fp.sre.fill(Taux{100'000});
     Population pop{2020y};
     const PersonId mari = agent(pop, {.deces = ymd(2019, 5, 10), .salaire = k48000});
     const PersonId modeste = conjoint(pop);
@@ -969,7 +969,7 @@ TEST_CASE("pensions publiques simulées : point d'indice avant 2004",
     // s'ouvre en 2014 (EAD-028).
     const TestLegislation cor{{}, cor_hypotheses()};
     ContexteRg ctx = cor.context();
-    ctx.parts_fp.sre = Taux{100'000};
+    ctx.parts_fp.sre.fill(Taux{100'000});
     Population pop{2020y};
     const PersonId ancien = add_person(pop, add_household(pop), ymd(1935, 6, 15), std::nullopt, Sex::Male);
     add_episode(pop, ancien, ymd(1960, 1, 1), ymd(1995, 7, 1), kSedentaire, k24000);
@@ -1096,7 +1096,7 @@ TEST_CASE("réversion publique simulée : traitement moyen de 25 ans, mort sans 
                                                      .annees_traitement_reference = years{25}}};
     const auto reforme = [&](Taux sre) {
         ContexteRg c = loi.context();
-        c.parts_fp.sre = sre;
+        c.parts_fp.sre.fill(sre);
         return c;
     };
     // Agent en poste sans interruption, dont le salaire change le 1er janvier `hausse`.
@@ -1361,7 +1361,7 @@ TEST_CASE("réversion publique simulée : une réforme du défunt lie son conjoi
 
     BasicTestLegislation<CatalaBackend> loi{reforme};
     ContexteRg ctx = loi.context();
-    ctx.parts_fp.sre = Taux{100'000};
+    ctx.parts_fp.sre.fill(Taux{100'000});
     const Population ref = rejouer(pop);
     const Population var = rejouer(pop, ctx);
     const output::PairingSpec spec{2036y, 2036y, output::reform_scope({}, {.rg = reforme}), etat().indices};

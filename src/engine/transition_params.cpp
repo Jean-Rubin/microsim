@@ -153,8 +153,9 @@ Result check_params(const EngineParams& p, const ValidationBounds& b) {
         s.exces_median[2] < Cents{1}) {
         return fail("salaire", "montant nul ou négatif");
     }
-    if (!(s.exces_femmes > 0.0 && s.exces_public > 0.0 && s.volume_femmes > 0.0) || !is_rate(s.exces_femmes) ||
-        !is_rate(s.exces_public) || !is_rate(s.volume_femmes)) {
+    if (!(s.exces_femmes > 0.0 && s.volume_femmes > 0.0) || !is_rate(s.exces_femmes) ||
+        !is_rate(s.volume_femmes) || !std::ranges::all_of(s.dispersion_public, [](double x) { return x > 0.0 && x <= 2.0; }) ||
+        !std::ranges::all_of(s.median_public, [](Cents x) { return x > Cents{0}; })) {
         return fail("salaire", "multiplicateur nul, négatif ou non fini");
     }
     if (!(s.sigma_effet >= 0.0 && s.sigma_effet <= 1.0 && s.sigma_emploi >= 0.0 && s.sigma_emploi <= 1.0)) {

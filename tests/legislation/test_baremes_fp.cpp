@@ -4,6 +4,7 @@
 
 #include "microsim/legislation/baremes_fp.hpp"
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
@@ -311,8 +312,24 @@ TEST_CASE("Barèmes FP : coefficients de la RAFP selon l'âge", "[fast][legislat
 TEST_CASE("Barèmes FP : parts des versants et des primes", "[fast][legislation]") {
     const auto parts = charger_parts_fp(kParts);
     REQUIRE(parts.has_value());
-    // 1 502,8 / 3 747,4 ; 1 063 / 4 025 ; (1 417,6 × 732 + 827 × 782) / (1 417,6 × 2 926 + 827 × 3 314).
-    CHECK(*parts == PartsFp{Taux{40'102}, Taux{26'410}, Taux{24'452}});
+    // État : 317 / (317 + 1 547) sans diplôme du supérieur, 1 186 / (1 186 + 697) avec.
+    CHECK(parts->sre == std::array{Taux{17'006}, Taux{62'985}});
+    using G = PartsFp::Groupe;
+    CHECK(parts->groupes[PartsFp::versant_index(VersantFp::Etat)][1] ==
+          std::array{G{Taux{74'030}, Taux{19'600}}, G{Taux{25'970}, Taux{33'900}}});
+    CHECK(parts->groupes[PartsFp::versant_index(VersantFp::Etat)][0] ==
+          std::array{G{Taux{35'016}, Taux{27'000}}, G{Taux{64'984}, Taux{36'100}}});
+    CHECK(parts->groupes[PartsFp::versant_index(VersantFp::TerritorialHospitalier)][1] ==
+          std::array{G{Taux{100'000}, Taux{27'400}}, G{}});
+    CHECK(parts->groupes[PartsFp::versant_index(VersantFp::TerritorialHospitalier)][0] ==
+          std::array{G{Taux{74'984}, Taux{22'000}}, G{Taux{25'016}, Taux{25'000}}});
+
+    // Génération : la cote 0,63 / 0,37 = 1,7015 est multipliée par 7 avant 1945 ; 3,6 en 1953, à mi-chemin de 1950 et 1956.
+    CHECK(parts->part_sre(Diploma::Higher, 1965) == Catch::Approx(0.62985));
+    CHECK(parts->part_sre(Diploma::Higher, 2000) == Catch::Approx(0.62985));
+    CHECK(parts->part_sre(Diploma::Higher, 1930) == Catch::Approx(0.92255).epsilon(1e-4));
+    CHECK(parts->part_sre(Diploma::None, 1953) == Catch::Approx(0.42451).epsilon(1e-4));  // cote × 3,6
+    CHECK(PartsFp::uniformes(Taux{40'000}, Taux{0}, Taux{0}).part_sre(Diploma::None, 1930) == Catch::Approx(0.4));  // sans multiplicateur
 
     const auto fichier = std::filesystem::temp_directory_path() / "microsim_test_parts_fp.csv";
     const auto erreur = [&](const char* texte) {
@@ -321,10 +338,17 @@ TEST_CASE("Barèmes FP : parts des versants et des primes", "[fast][legislation]
         REQUIRE_FALSE(r.has_value());
         return r.error();
     };
-    CHECK(erreur("fpe;10;200;100;s\nfpt;10;200;100;s\n").message == "versant absent");
-    CHECK(erreur("fpe;10;200;100;s\nfpe;10;200;100;s\n").message == "versant déjà lu");
-    CHECK(erreur("fpe;10;100;200;s\n").ligne == 1);  // traitement supérieur au salaire
-    CHECK(erreur("sre;10;200;100;s\n").message == "valeur invalide");
+    CHECK(erreur("sre;autre;10;20000;s\nsre;superieur;10;20000;s\ncnracl;autre;10;20000;s\n").message ==
+          "régime ou diplôme absent");
+    const auto trois = erreur("sre;autre;10;20000;s\nsre;autre;10;20000;s\nsre;autre;10;20000;s\n");
+    CHECK(trois.message == "plus de deux groupes pour ce régime et ce diplôme");
+    CHECK(trois.ligne == 3);
+    CHECK(erreur("sre;autre;10;100000;s\n").message == "valeur invalide");  // rien que des primes
+    CHECK(erreur("sre;autre;0;20000;s\n").message == "valeur invalide");
+    CHECK(erreur("fpe;autre;10;20000;s\n").message == "valeur invalide");
+    CHECK(erreur("sre;bac;10;20000;s\n").message == "valeur invalide");
+    CHECK(erreur("cote_sre;1950;0;0;s\n").message == "valeur invalide");
+    CHECK(erreur("cote_sre;1950;1000;0;s\ncote_sre;1950;1000;0;s\n").message == "générations non croissantes");
     std::filesystem::remove(fichier);
 }
 
