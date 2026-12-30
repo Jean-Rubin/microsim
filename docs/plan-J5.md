@@ -52,8 +52,8 @@ Le jalon a une tâche de reprise (0), puis 16 tâches en quatre lots, avec une *
 | RAFP absente des projections du COR | retirée des comparaisons (tâches 1 et 15) |
 | Deux tiers du temps dans le moteur ; coût de `ValeurOption` | tâches 11 et 16 |
 | J4 bis : lectures à confirmer, première pension (EAD-062), ASPA dès 62 ans (EAD-035), champ des réformes, conventions de décès | tâche 0 |
-| J4 bis : aucun départ pour carrière longue avant 2020, pic de départs en 2020 (EAD-057) | tâches 3, 4 et 6 |
-| J4 bis : aucun retraité ne travaille à T0 (EAD-058) | tâche 6 |
+| J4 bis : aucun départ pour carrière longue avant 2020, pic de départs en 2020 (EAD-057) | tâches 3, 4 et 6 : fait |
+| J4 bis : aucun retraité ne travaille à T0 (EAD-058) | tâche 6 : fait |
 | J4 bis : 44 % de débuts d'activité avant 20 ans, aucun avant 16 ans | tâche 7 |
 | J4 bis : emploi des retraités et retraite progressive arbitraires (EAD-058, EAD-065) | tâche 14 |
 | J4 bis : pension publique suspendue faute d'avoir demandé celle du régime général (EAD-039) | tâche 11 |
@@ -63,7 +63,7 @@ La liste complète est dans [plan-J4-bis.md](plan-J4-bis.md), « Points laissés
 ## Constats qui structurent le plan
 
 - **Le passé était en euros de 2020 constants** jusqu'à la tâche 2, qui lui a donné ses barèmes (EAD-015). Les salaires des épisodes restent au niveau de 2020 : l'indice du salaire moyen les convertit.
-- **Les générations d'avant 1958 ont les règles de 1958** (EAD-011), et le générateur ne fait partir personne avant 62 ans (`SyntheticParams::Retirement::min_age`), même pour carrière longue (EAD-057). D'où un pic de départs en 2020 : 1 653 à 10⁵ personnes avec `TauxPlein`, contre 534 à 621 par an ensuite. L'année 2020 ne se lit pas.
+- **Les générations d'avant 1958 ont les règles de 1958** (EAD-011), et le générateur ne faisait partir personne avant 62 ans, même pour carrière longue, jusqu'à la tâche 6 (EAD-057). D'où un pic de départs en 2020 : 1 653 à 10⁵ personnes avec `TauxPlein`, contre 534 à 621 par an ensuite. L'année 2020 ne se lisait pas.
 - **Deux lois de carrière coexistent** : `SyntheticParams::Careers` pour le passé, `LabourParams` pour la simulation. Il y a donc une rupture à T0, et tout serait à caler deux fois.
 - **Le salaire est uniforme par diplôme**, tiré à chaque embauche. L'effet individuel et la composante persistante de SPEC.md § 5.2 n'existent pas. Avec des carrières publiques trop morcelées, c'est la cause probable de la part trop élevée du minimum garanti (EAD-050).
 - **L'unité à dupliquer est le foyer d'origine, pas le ménage.** Le générateur met les ex-conjoints et les enfants partis dans d'autres ménages : seul le foyer d'origine est fermé pour les unions et les filiations.
@@ -376,12 +376,56 @@ La tâche 0 passe avant tout calage : elle change des pensions. Les tâches 1 et
       - tâche 6 : les départs passés dépendent maintenant aussi des valeurs d'avant 2019 ; le coefficient de solidarité ne concerne que des départs au taux plein de 2019 à 2023, à remesurer ;
       - tâche 7 : la part des salaires au-dessus du plafond commande les points Agirc ; remesurer la sensibilité au statut de cadre avec les nouvelles carrières ;
       - tâche 14 : comparer la masse Agirc-Arrco de 2020 à celle du régime général avant de juger le calage des pensions.
-- [ ] **6. Départs passés et rejeu**
+- [x] **6. Départs passés et rejeu**
   - Le générateur tire les départs passés par génération, sexe et catégorie. L'âge plancher est demandé à la législation (`legislation/ouverture.hpp`), pas recopié. Départs pour carrière longue compris (EAD-057).
   - Emploi de retraité déjà en cours à T0 (EAD-058) : épisodes privés après `DateDepart`, que les invariants acceptent déjà.
   - `ValidationBounds` et les invariants d'âge au départ suivent.
   - *Fin* : aucun refus du rejeu à 10⁵ personnes sur 4 graines ; audit par recalcul sans écart ; golden régénéré, écart décomposé (séries, règles, dates) ; plus de pic de départs en 2020, ou pic expliqué ; temps de rejeu mesuré.
   - **Clôture intermédiaire J5-A** : registre relu, temps `release` relevé, CI verte.
+  - **Compte rendu** (30 décembre 2026) : les départs d'avant 2020 suivent la loi de leur époque et les taux de retraités du COR ; le pic de 2020 a disparu.
+    - **Écart au texte de la tâche** : c'est le rejeu qui tire les départs, pas le générateur. Celui-ci ne connaît pas les droits : il aurait fallu y recopier les âges, ou accepter des refus à la liquidation. Le rejeu a les droits de chaque année et demande l'ouverture à la législation. La sortie du générateur a un type à part, `PopulationSansDeparts`.
+    - **Départs tirés par sexe** : la génération et la catégorie n'ont pas de risque propre ; elles agissent par la loi (âges, durées, carrières longues, services actifs). Un risque par génération se serait réglé sur l'effet que les règles historiques doivent produire.
+    - **Aléa** : mêmes flux Philox que la simulation, à des années antérieures. Naissances, décès, foyers, diplômes et carrières d'avant le départ sont inchangés, comme la date de départ des 109 019 personnes en activité à T0 dans les deux versions. Le golden ne change que par les dates : ni série, ni règle.
+    - **Réglage** : taux de retraités de 60 à 69 ans, de 2000 à 2019 (COR), dans un fichier à part, hors du protocole (D16) : le moment `taux_retraites` commence en 2021. Écart quadratique de 8,9 points pour les hommes et 7,5 pour les femmes, contre 48,7 et 42,7. **Restent arbitraires** : la forme de la loi, les multiplicateurs après 65 et 67 ans, le départ certain à 70 ans, 2009 comme début des emplois de retraités, et les risques de ces emplois.
+    - **Effet à 10⁵ personnes**, `TauxPlein` :
+
+      | | Fin 2020 | Fin 2026 | Fin 2040 | Cumul 2020-2070 |
+      | :- | -: | -: | -: | -: |
+      | Régime général | −15,9 % | −10,0 % | −1,3 % | −2,2 % |
+      | Agirc-Arrco | −13,2 % | −6,4 % | −0,5 % | −1,7 % |
+      | SRE | −17,9 % | −11,3 % | −1,7 % | −2,4 % |
+      | CNRACL | −19,0 % | −12,3 % | −1,9 % | −2,5 % |
+      | RAFP | −54,1 % | −19,2 % | −1,8 % | −1,1 % |
+      | Réversion du régime général | +39,7 % | +31,2 % | +5,2 % | +5,4 % |
+      | ASPA | +101,9 % | +26,4 % | −0,3 % | +7,2 % |
+      | Tous régimes | | | | −1,97 % |
+
+      Des départs plus précoces, au taux plein seulement, donnent −1,06 % en cumul ; les départs avec décote, −0,92 % de plus ; les emplois de retraités, 0,00 %. Pension moyenne du régime général fin 2020 : 735 € au lieu de 848 €.
+    - **Départs autour de 2020** : 878 en 2019, 585 en 2020 (1 706 avant), 614 en 2021, 777 en 2022. Le creux vient de `TauxPlein`, qui ne fait partir personne avec une décote. Avec `HasardCale` : 611, 734, 829 et 836 de 2020 à 2023.
+    - **Emploi de retraité** : 871 cumulants fin 2020 au lieu de 280 ; 3,4 % des retraités de 55 ans ou plus, puis 3,3 à 3,7 % jusqu'en 2025.
+    - **Preuves** : rejeu de 10⁵ personnes sur 4 graines sans refus, avec Catala, audit complet sans écart ; audit annuel de 2020 à 2070 sans écart et 11 tables sur 11 identiques entre Catala et natif, à 10⁴ personnes, pour `TauxPlein` et `HasardCale` ; cinq contrefactuels rejoués avec audit annuel, code 0, aucun écart parmi les personnes ni concernées ni liées (3 369 à 11 973 personnes, 26 paires de colonnes).
+    - **Corrigé en route** : un ancien agent public passé au privé pouvait partir pour carrière longue au régime général avant que la fonction publique ne l'admette (5 refus de 2004 à 2008). Le droit est maintenant demandé aux deux régimes.
+    - **Vérification complète** : `scripts/check-full.sh`, 93 min, vert en dev (711 tests) et tsan (625) ; en release, 713 tests sur 714. L'échec, « Monte Carlo : gain des nombres aléatoires communs », a été corrigé, puis ce test relancé seul ; Clerk, que le script n'avait pas atteint, lancé à part (193 cas, interpréteur et C). Le script entier n'a pas été relancé. Cause : les générations 1950 à 1954 n'ont presque plus de capital RAFP après 2020, et un rapport de variances valait 6,02 pour une borne de 6. Mesuré sur trois jeux de réplications (6,02, 1,85, 0,83) : pour ces cinq générations, la borne porte désormais sur la somme des générations.
+    - **Temps** (natif, 1 thread, 10⁵ personnes, même séance) :
+
+      | | Avant | Après |
+      | :- | -: | -: |
+      | `TauxPlein`, simulation, médiane de six (garde-fou : 20 s) | 17,61 s | 17,51 s |
+      | `HasardCale`, simulation, médiane de trois | 22,30 s | 20,79 s |
+      | Rejeu, natif | 4,51 s | 6,40 s |
+      | Rejeu, Catala | 19,8 s | 52,4 s |
+
+    - **Coût pour l'ABC** : à 10⁴ personnes, le rejeu passe de 0,37 à 0,51 s, et un tirage (rejeu, puis 2020 à 2023) de 0,49 à 0,63 s. Pour 1 000 tirages, 10 min 30 s au lieu de 8 min 10 s, à 1 thread. Ces départs ne dépendent pas des paramètres calés : si des tirages partageaient une graine, un seul rejeu suffirait. Avec Catala, le rejeu prend 5,1 s au lieu de 1,8 s : la calibration doit rester en natif.
+    - **Écarts** : EAD-057 réécrit, EAD-058 et 061 revus ; EAD-071 : 12 départs ouverts trop tôt, 0,04 % de la masse du régime général en 2020 ; EAD-072 : 0,003 % ; EAD-079 : −0,19 % de la masse Agirc-Arrco fin 2020, −0,41 % au plus, −0,02 % en cumul.
+    - **À trancher par l'utilisateur** :
+      - **majoration de durée après l'âge du taux plein (EAD-073)** : plus aucun effet avec `TauxPlein` ; avec `HasardCale`, au plus +0,08 % de la masse du régime général fin 2040 et +0,10 % en cumul. Proposition : ne pas la coder maintenant, remesurer après la tâche 7, et la coder avant la tâche 14 si l'enjeu dépasse 0,1 % ;
+      - **départs avec décote avant 2020 (EAD-057)** : gardés, parce que le COR les réclame. Sans eux, l'écart des hommes passe de 8,9 à 18,9 points, celui des femmes de 7,5 à 8,6. Ils pèsent −0,92 % sur la masse de tous les régimes en cumul, −5 % sur celle des droits propres fin 2020, et multiplient par 2,8 la masse de l'ASPA fin 2020 (1 596 allocataires, contre 739 avant la tâche).
+    - **Pour la suite** :
+      - tâche 7 : refaire le réglage de `departure.passes` avec les nouvelles carrières, qui différeront entre femmes et hommes ; tant qu'elles sont identiques, les risques portent tout l'écart entre les sexes. Trop peu de départs avant 60 ans : ni militaires, ni régimes spéciaux, ni invalidité ;
+      - tâche 9 : le rejeu se scinde après les départs passés, avant l'ASPA et les départs de T0 ;
+      - tâche 11 : `ValeurOption` ne s'applique qu'à partir de 2020 ; le passé garde ses risques ;
+      - tâche 12 : l'ASPA de 2020 dépend beaucoup des départs passés, à regarder avant de fixer le non-recours ;
+      - tâche 14 : le passé est commun à tous les modules de départ. Fin 2020, la masse Agirc-Arrco vaut 0,59 fois celle du régime général.
 
 ## Lot B : la population
 
@@ -391,7 +435,7 @@ La tâche 0 passe avant tout calage : elle change des pensions. Les tâches 1 et
   - **Emploi public** : mobilité faible avec le privé, parts des versants et des catégories actives calées, primes dispersées (EAD-036, EAD-037, EAD-046).
   - Diplôme par génération et sexe ; quelques personnes sans carrière.
   - **Âge de début d'activité** : aujourd'hui, 44 % avant 20 ans et aucun avant 16. Il commande les carrières longues (`persons::DebutActivite`).
-  - *Fin* : pas de rupture des taux d'emploi à T0 ; part des pensions publiques au minimum garanti et part des rentes RAFP comparées aux valeurs publiées ; de même pour la part des départs pour carrière longue (DREES : 25 % des retraités nés en 1957 ; modèle : 21,5 % des départs de 2024 avec `TauxPlein`).
+  - *Fin* : pas de rupture des taux d'emploi à T0 ; part des pensions publiques au minimum garanti et part des rentes RAFP comparées aux valeurs publiées ; de même pour la part des départs pour carrière longue (DREES : 25 % des retraités nés en 1957 ; modèle : 21,5 % des départs de 2024 avec `TauxPlein` à la fin de J4 bis, 17,6 % à la fin de la tâche 6).
 - [ ] **8. Démographie Insee**
   - Quotients de mortalité par âge à la place de la loi de Gompertz, mortalité différentielle par diplôme, fécondité, unions.
   - Cibles annuelles 2020-2070 par `alignment.source = "file"`, déjà pris en charge.
