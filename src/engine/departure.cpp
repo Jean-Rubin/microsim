@@ -86,16 +86,18 @@ void ajouter_departs_planifies(V v, Situations& s) {
     }
 }
 
-/// Candidats au départ de l'année : vivants, non retraités, avec un historique, et assez
-/// âgés avant la fin de l'année.
+/// Candidats au départ de l'année : vivants au 1er janvier, non retraités, avec un historique, et
+/// assez âgés avant la fin de l'année. Le rejeu connaît les décès à venir : Essais::peut_partir
+/// écarte une date que le décès précède.
 std::vector<PersonId> candidats(V v, const Situations& s, const DepartureParams& params, Year annee) {
     const auto birth = v.read<persons::BirthDate>();
     const auto death = v.read<persons::DeathDate>();
+    const Date debut = first_day_of(annee);
     const Date fin = first_day_of(annee + std::chrono::years{1});
     std::vector<PersonId> out;
     for (const PersonId p : v.rows<Persons>()) {
         const std::size_t i = p.value();
-        if (!death[p] && s.historique[i] != 0 && !s.depart[i] && add_years(birth[p], params.age_examen) < fin) {
+        if ((!death[p] || *death[p] > debut) && s.historique[i] != 0 && !s.depart[i] && add_years(birth[p], params.age_examen) < fin) {
             out.push_back(p);
         }
     }
@@ -143,6 +145,7 @@ public:
           debut_{first_day_of(annee_)},
           n_{v.read<persons::BirthDate>().size()},
           birth_{v.read<persons::BirthDate>()},
+          death_{v.read<persons::DeathDate>()},
           anticipe_{v.read<persons::DepartAnticipe>()},
           ep_{v.read<episodes::Start>(), v.read<episodes::End>(), v.read<episodes::State>(), v.read<episodes::Wage>(), v.read<episodes::Quotite>()},
           ep_groups_{GroupIndex<PersonId, EpisodeId>::from_keys(v.read<episodes::Person>(), n_)},
@@ -195,10 +198,11 @@ public:
     /// Issue du dernier essai pour p. Un échec du backend compte comme un droit fermé.
     [[nodiscard]] const Issue& issue(PersonId p) const noexcept { return issue_[p.value()]; }
 
-    /// La situation en cours a commencé avant d. Une transition tirée le 31 décembre
-    /// ouvre un épisode au 1er janvier : partir ce jour-là le laisserait vide.
-    [[nodiscard]] bool situation_commencee(PersonId p, Date d) const noexcept {
-        return ep_.start[ep_groups_[p].back()] < d;
+    /// p, vivant le jour d, est dans une situation commencée avant. Une transition tirée le 31
+    /// décembre ouvre un épisode au 1er janvier : partir ce jour-là le laisserait vide.
+    [[nodiscard]] bool peut_partir(PersonId p, Date d) const noexcept {
+        const std::optional<Date>& deces = death_[p];
+        return ep_.start[situation(p, d)] < d && (!deces || *deces > d);
     }
 
     /// La réforme du 1er septembre 2023 peut refermer le droit pour carrière longue de p dans
@@ -315,7 +319,7 @@ public:
                 // L'ancien agent actif en emploi privé peut partir pour carrière longue, pas à l'âge
                 // de sa catégorie : le régime général, qui l'ignore, répond pour lui. La condition
                 // de carrière longue est la même dans les deux régimes, et donne le taux plein.
-                if (!issue_[p.value()].carriere_longue || !en_emploi_prive(p)) {
+                if (!issue_[p.value()].carriere_longue || !en_emploi_prive(p, d)) {
                     liq_fp_.ajouter(carrieres_, i, birth_[p], d, services_.cessation(p, d), longue);
                     continue;
                 }
@@ -379,12 +383,23 @@ private:
         return essai == Essai::Depart || (depart && *depart < debut_) || anticipe_[p].has_value();
     }
 
-    /// Situation en cours d'un candidat au départ : un emploi privé. Le dernier épisode suffit, parce
-    /// que seul Essai::Depart le demande, et que ses candidats ne sont pas partis : un retraité qui
-    /// travaille n'est essayé qu'au régime général, qui ne regarde pas sa situation.
-    [[nodiscard]] bool en_emploi_prive(PersonId p) const noexcept {
+    /// Dernier épisode de p commencé le jour d au plus tard, ou le premier. Dans la simulation, c'est
+    /// l'épisode ouvert, le dernier de tous. Le rejeu connaît déjà les épisodes de toute l'année.
+    [[nodiscard]] EpisodeId situation(PersonId p, Date d) const noexcept {
+        const std::span<const EpisodeId> eps = ep_groups_[p];
+        std::size_t k = eps.size() - 1;
+        while (k > 0 && ep_.start[eps[k]] > d) {
+            --k;
+        }
+        return eps[k];
+    }
+
+    /// Situation d'un candidat au départ le jour d : un emploi privé. Seul Essai::Depart le demande, et
+    /// ses candidats ne sont pas partis : un retraité qui travaille n'est essayé qu'au régime
+    /// général, qui ne regarde pas sa situation.
+    [[nodiscard]] bool en_emploi_prive(PersonId p, Date d) const noexcept {
         assert(!situations_->depart[p.value()]);
-        return ep_.state[ep_groups_[p].back()] == EpisodeState::EmploymentPrivate;
+        return ep_.state[situation(p, d)] == EpisodeState::EmploymentPrivate;
     }
 
     /// Restants dont l'âge d'ouverture est atteint à la date d, dans `essayes_` ; issue des
@@ -402,7 +417,7 @@ private:
         }
         for (const PersonId p : restants_) {
             issue_[p.value()] = Issue{};
-            if (essai == Essai::Depart && situations_->services[p.value()] != 0 && !en_emploi_prive(p)) {
+            if (essai == Essai::Depart && situations_->services[p.value()] != 0 && !en_emploi_prive(p, d)) {
                 CumulActifs actifs;
                 for (const DroitsFpId r : fp_groups_[p]) {
                     actifs.ajouter(services_.fp.annee[r], services_.fp.actifs[r]);
@@ -464,6 +479,7 @@ private:
     Date debut_;
     std::size_t n_;
     ColumnView<const Date, PersonId> birth_;
+    ColumnView<const std::optional<Date>, PersonId> death_;
     ColumnView<const std::optional<DepartAnticipe>, PersonId> anticipe_;
     EpisodeColumns ep_;
     GroupIndex<PersonId, EpisodeId> ep_groups_;
@@ -640,7 +656,7 @@ private:
             const Date d = essais_->mois(m);
             essais_->essayer(d, Essai::Progressive);
             essais_->retirer_si([&](PersonId p) {
-                if (!essais_->issue(p).ouvert || !essais_->situation_commencee(p, d)) {
+                if (!essais_->issue(p).ouvert || !essais_->peut_partir(p, d)) {
                     return false;
                 }
                 v_.write<persons::PlannedProgressive>()[p] = d;
@@ -716,7 +732,7 @@ void TauxPlein::run(View<access> v, const YearContext& yctx) const noexcept {
         const Date d = essais.mois(m);
         essais.essayer(d, Essai::Depart);
         essais.retirer_si([&](PersonId p) {
-            if (!essais.issue(p).taux_plein() || !essais.situation_commencee(p, d)) {
+            if (!essais.issue(p).taux_plein() || !essais.peut_partir(p, d)) {
                 return false;
             }
             planification.planifier(p, d, essais.issue(p));
@@ -753,7 +769,7 @@ void HasardCale::run(View<access> v, const YearContext& yctx) const noexcept {
 
     // 3. Mois par mois, le risque du 1er s'ajoute ; départ quand l'horloge sonne.
     const auto sonne = [&](PersonId p, Date d, const Issue& i) {
-        if (!i.ouvert || !essais.situation_commencee(p, d)) {
+        if (!i.ouvert || !essais.peut_partir(p, d)) {
             return false;
         }
         const double risque = params_->hasard.risque_mensuel(age_on(birth[p], d), i.decote, i.surcote);

@@ -39,6 +39,7 @@ add_library(microsim_core STATIC
   src/calibration/moments.cpp
   src/engine/transition_params.cpp
   src/engine/progressive.cpp
+  src/engine/emploi_retraite.cpp
   src/engine/transitions.cpp
   src/engine/matrimonial.cpp
   src/engine/matching.cpp
