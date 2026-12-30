@@ -459,6 +459,42 @@ TEMPLATE_TEST_CASE("Arrco et Agirc : points acquis avant 2019", "[fast][legislat
     CHECK(points(2018, 2'000'000, 146, 3'000'000, 146) == PointsAgircArrco{CentiPoints{11'785}, CentiPoints{51'481}});
 }
 
+TEMPLATE_TEST_CASE("Arrco et Agirc : taux et tranches de chaque année avant 2019", "[fast][legislation]", CatalaBackend,
+                   NativeBackend) {
+    // Barèmes de l'IPP (sources-J5.md, § 5), recopiés à part des règles. Avec un salaire de référence de
+    // 1 € dans les deux régimes, les points d'un salaire de dix plafonds se lisent : plafond × taux à l'Arrco,
+    // trois plafonds (sept depuis 1991) × taux à l'Agirc.
+    struct Periode {
+        int debut, fin;
+        std::int64_t arrco, agirc;  // en cent-millièmes
+    };
+    constexpr std::array kPeriodes{
+        Periode{1957, 1966, 2'500, 8'000},   Periode{1967, 1993, 4'000, 8'000},   Periode{1994, 1994, 4'000, 10'000},
+        Periode{1995, 1995, 4'000, 12'000},  Periode{1996, 1996, 4'500, 13'000},  Periode{1997, 1997, 5'000, 14'000},
+        Periode{1998, 1998, 5'500, 15'000},  Periode{1999, 2005, 6'000, 16'000},  Periode{2006, 2013, 6'000, 16'240},
+        Periode{2014, 2014, 6'100, 16'340},  Periode{2015, 2018, 6'200, 16'440}};
+    BaremesRg b = baremes();
+    b.agirc_arrco_valeur_achat = {ValeurPointDatee{date(1957, 1, 1), ValeurPoint{10'000}}};
+    b.agirc_valeur_achat = b.agirc_arrco_valeur_achat;
+    const TestType backend{b};
+    int annees = 0;
+    for (const Periode& p : kPeriodes) {
+        for (int annee = p.debut; annee <= p.fin; ++annee, ++annees) {
+            INFO("année " << annee);
+            const std::int64_t plafond = b.valeurs(Year{annee})->plafond_annuel.value();
+            Lot lot;
+            lot.add(Cents{10 * plafond}, Jours{Year{annee}.is_leap() ? 366 : 365});
+            REQUIRE(lot.run(backend, Year{annee}).has_value());
+            const auto attendus = [](std::int64_t assiette, std::int64_t taux) {
+                return CentiPoints{(assiette * taux + 50'000) / 100'000};
+            };
+            CHECK(lot.t1.front() == attendus(plafond, p.arrco));
+            CHECK(lot.t2.front() == attendus((annee >= 1991 ? 7 : 3) * plafond, p.agirc));
+        }
+    }
+    CHECK(annees == 62);
+}
+
 namespace {
 
 /// Une personne : ses points et sa pension à sa date d'effet.
