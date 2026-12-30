@@ -563,8 +563,8 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Référence** : CPCMR, art. L. 15 et L. 25 ; décret CNRACL, art. 17 ([sources-J4.md](sources-J4.md), § 2).
 - **Traitement** : simplification documentée.
 - **Description** : le droit retient le traitement de l'indice détenu depuis six mois au moins à la cessation des services. Le modèle retient le traitement perçu dans la dernière année civile de services, ramené à une année pleine au prorata des jours. Un changement de salaire au cours de cette année, ou un réemploi de quelques semaines, entre donc dans la pension. Après une cessation anticipée, le traitement suit la revalorisation des pensions publiques (L. 25 et L. 16), au millième : point d'indice avant 2004, taux publiés jusqu'en 2019 ; depuis 2020, coefficients des salaires du régime général, aux mêmes taux et aux mêmes dates. Une revalorisation du jour même de la cessation est comptée, sauf si la pension prend effet dans le mois.
-- **Justification** : le modèle n'a ni indice, ni grade ; un salaire du modèle suit l'évolution du salaire moyen, sans avancement en fin de carrière. La part des primes est dans EAD-037.
-- **Biais attendu** : faible pour une fin de carrière stable ; de signe indéterminé après une reprise d'emploi récente. Pour le contrefactuel `scenarios/fp_traitement_reference.toml` (moyenne des 25 meilleures années), il est sans doute fort : sans avancement dans les carrières du modèle, le dernier traitement dépasse trop peu la moyenne, et les pertes sont sous-estimées.
+- **Justification** : le modèle n'a ni indice, ni grade ; un salaire du modèle suit l'évolution du salaire moyen et un profil par âge, le même que dans le privé, plat après 55 ans. La part des primes est dans EAD-037.
+- **Biais attendu** : faible pour une fin de carrière stable ; de signe indéterminé après une reprise d'emploi récente. Pour le contrefactuel `scenarios/fp_traitement_reference.toml` (moyenne des 25 meilleures années), il a baissé avec le profil par âge de la tâche 7 de J5 : le dernier traitement dépasse maintenant la moyenne des 25 meilleures années. Il en reste : l'avancement des fonctionnaires continue après 55 ans.
 - **Tests** : `test_fp_liquidation.catala_fr` (cas 1 et 7) ; `tests/legislation/test_liquidation_fp.cpp`, « traitement revalorisé après une radiation anticipée ».
 - **Depuis** : J4, tâche 6.
 
@@ -1110,4 +1110,15 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Arbitraire** : l'intervalle d'âge des arrivées ; les risques de sortie et les multiplicateurs par diplôme ; la mobilité entre public et privé.
 - **Biais attendu** : trimestres cotisés à 50 ans de la génération 1958, modèle puis EIC : 108 et 98 pour les hommes, 88 et 79 pour les femmes, trop hauts ; validés : 110 et 106, 90 et 98. Les durées cotisées du modèle sont trop longues d'environ 10 %, les durées validées des femmes trop courtes.
 - **Tests** : `tests/population/test_carriere.cpp` (taux d'emploi retrouvés, pas de rupture à T0, fin des études, arrivées tardives, erreurs du fichier).
+- **Depuis** : J5, tâche 7.
+
+### EAD-082 — Salaires : loi, profil par âge, correction de structure
+
+- **Référence** : aucune règle de droit ; les salaires commandent le salaire annuel moyen (CSS, art. R. 351-29), les points et le traitement.
+- **Traitement** : imputation stochastique.
+- **Description** : le salaire d'un emploi est tiré selon le sexe et le diplôme, avec un écart permanent de la personne et un écart propre à l'emploi, corrélé au précédent. Le bilan de chaque année lui applique un profil par âge, le même pour tous, et une correction qui garde le salaire moyen du modèle au niveau du SMPT. Les fonctionnaires ont leur loi, moins dispersée. Un temps partiel de femme est compté en salaire (8 % de moins), pas en quotité : un fonctionnaire à temps partiel valide ici des services entiers sur un traitement réduit.
+- **Source** : Insee, DGAFP ([sources-J5.md](sources-J5.md), § 10).
+- **Arbitraire** : la corrélation de 0,5 entre deux emplois successifs ; le partage de la catégorie B entre diplômes ; des écarts entre femmes et hommes constants sur toute la période, alors qu'ils étaient plus forts autrefois.
+- **Biais attendu** : pension moyenne de droit direct des retraités de 2020, modèle puis DREES : 1 146 et 1 177 € pour les femmes, 1 866 et 1 957 € pour les hommes (1 577 et 1 419 € dans l'ancien modèle). Nouveaux retraités de 2021 à 2023, `TauxPlein` : 1 617 et 1 313 €, 2 164 et 1 848 €, trop hauts. Pensions du SRE trop basses de 20 à 29 %. Sans la correction de structure, la masse de 2020 baisserait de 7 % au régime général et de 17 % à l'Agirc-Arrco.
+- **Tests** : `tests/population/test_carriere.cpp` (niveaux, persistance, profil, écarts types, salaire moyen au niveau du SMPT) ; `tests/engine/test_bilan.cpp`, « profil des salaires par âge » ; invariant `EffetSalaireOutOfRange`.
 - **Depuis** : J5, tâche 7.

@@ -152,7 +152,7 @@ void LotCumul::ajouter(const RetraiteEnEmploi& r, const EpisodeColumns& ep, std:
         coefficient = revalorisation(annee_salaire);
         if (indices_->couvre(annee_salaire)) {
             const double temps_complet = static_cast<double>(kTempsPlein.value()) / ep.quotite[*avant].value();
-            dernier = macro::en_euros_courants(ep.wage[*avant],
+            dernier = macro::en_euros_courants(salaire_annuel(ep, *avant, annee_salaire),
                                                indices_->salaire(annee_salaire) * temps_complet / 12.0);
         } else {
             couvert_ = false;

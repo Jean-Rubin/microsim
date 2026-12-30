@@ -148,6 +148,7 @@ enum class DrawPurpose : std::uint8_t {
     // 20 et 21 : fin des études et départ en retraite, jusqu'à J5. Valeurs non réutilisées.
     Spell = 22,
     Arrivee = 23,
+    EffetSalaire = 24,
 };
 
 /// Seul point de tirage du générateur. Flux : clé (graine, PopulationSynthetique,
@@ -186,6 +187,7 @@ struct Batch {
     // Personnes.
     std::vector<Sex> sex;
     std::vector<Diploma> diploma;
+    std::vector<MilliLog> effet_salaire;
     std::vector<Date> birth;
     std::vector<std::optional<Date>> death;
     std::vector<std::uint32_t> household;  // kPrimary, ou k >= 1 : k-ième ménage secondaire du foyer
@@ -312,6 +314,8 @@ private:
         batch_.sex.push_back(sex);
         batch_.diploma.push_back(
             tirer_diplome(engine_.diplomes.de(sex, static_cast<int>(year_of(birth))), dd[0]));
+        const auto e = rng_->draws<2>(DrawPurpose::EffetSalaire, local, 0);
+        batch_.effet_salaire.push_back(engine_.salaire.effet(tirer_normale(e[0], e[1])));
         batch_.birth.push_back(birth);
         batch_.death.push_back(death);
         batch_.household.push_back(household);
@@ -518,7 +522,6 @@ private:
     /// l'état, puis la destination, tirée selon les risques du jour où elle sonne. Même loi que les
     /// horloges par destination de Transitions, dont seuls les nombres communs entre scénarios ont besoin.
     void add_career(std::uint32_t local) {
-        const LabourParams& l = engine_.labour;
         const Date birth = birth_of(local);
         const Date end_date = death_of(local).value_or(t0_);
         Date entry = add_years(birth, engine_.history_start_age);
@@ -539,9 +542,10 @@ private:
             }
         }
         Cents wage{0};
+        std::optional<EmploiPrecedent> emploi;
         Date start = entry;
         for (std::uint32_t spell = 0;; ++spell) {
-            const auto s = rng_->draws<3>(DrawPurpose::Spell, local, spell);  // horloge, destination, salaire
+            const auto s = rng_->draws<4>(DrawPurpose::Spell, local, spell);  // horloge, destination, salaire (2)
             const std::optional<Exit> exit = next_exit(profil, birth, state, start, end_date, s[0], s[1]);
             push_episode(local, state, start, exit ? exit->date : end_date, end_date, wage);
             if (!exit) {
@@ -551,8 +555,9 @@ private:
             start = exit->date;
             wage = Cents{0};
             if (is_employment(state)) {
-                const CentsRange w = l.annual_wage[static_cast<std::size_t>(profil.diploma)];
-                wage = Cents{uniform_int(s[2], w.min.value(), w.max.value())};
+                wage = engine_.salaire.nouvel_emploi(profil.sex, profil.diploma, batch_.effet_salaire[at(local)], emploi,
+                                                     state, tirer_normale(s[2], s[3]));
+                emploi = EmploiPrecedent{state, wage};
             }
         }
     }
@@ -663,7 +668,8 @@ Population assemble(const std::vector<Batch>& batches, const SyntheticParams& pa
                                             Field<persons::DebutActivite>{std::nullopt},
                                             Field<persons::DepartAnticipe>{std::nullopt},
                                             Field<persons::DateDepart>{std::nullopt},
-                                            Field<persons::PlannedProgressive>{std::nullopt});
+                                            Field<persons::PlannedProgressive>{std::nullopt},
+                                            Field<persons::EffetSalaire>{b.effet_salaire[i]});
             }
             next_secondary += b.unit_secondary[j];
         }

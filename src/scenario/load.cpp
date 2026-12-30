@@ -41,7 +41,8 @@ static_assert(fully_described<SyntheticParams::Children>());
 static_assert(fully_described<SyntheticParams::ArriveesTardives>());
 static_assert(fully_described<SyntheticParams::EdgeCases>() && fully_described<DepartsPassesParams>());
 static_assert(fully_described<SyntheticParams>());
-static_assert(fully_described<MortalityParams>() && fully_described<LabourParams>());
+static_assert(fully_described<MortalityParams>() && fully_described<LabourParams>() &&
+              fully_described<SalaireParams>());
 static_assert(fully_described<FertilityParams>() && fully_described<DepartureParams>());
 static_assert(fully_described<HasardCaleParams>());
 static_assert(fully_described<QuotiteRange>() && fully_described<CumulEmploiParams>());

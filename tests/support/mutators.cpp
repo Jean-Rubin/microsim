@@ -1622,6 +1622,11 @@ Mutation mutate(InvariantId id, Population pop) {
             return break_reference<droits_reversion::Origin>(std::move(pop));
         case InvariantId::PlannedRetirementInvalid: return planned_retirement_invalid(std::move(pop), g);
         case InvariantId::PlannedProgressiveInvalid: return planned_progressive_invalid(std::move(pop), g);
+        case InvariantId::EffetSalaireOutOfRange: {
+            const PersonId p = add_person(pop, add_household(pop), add_years(pop.as_of(), std::chrono::years{-30}));
+            pop.get_mut<persons::EffetSalaire>()[p] = kEffetSalaireMax + MilliLog{1};
+            return {std::move(pop), p};
+        }
         case InvariantId::EmploiProgressifInconsistent: return emploi_progressif_inconsistent(std::move(pop));
         case InvariantId::PlannedEffetRgInvalid: return planned_effet_rg_invalid(std::move(pop), g);
         case InvariantId::SearchSinceInvalid: return search_since_invalid(std::move(pop), g);

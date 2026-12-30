@@ -185,11 +185,11 @@ Repetition run_once(const scenario::Scenario& s, const app::pipeline::Prepared& 
     const TimedBackend e_backend{backend};
     const TimedBackend f_backend{backend};
     const legislation::ContexteRg replay_ctx{legislation::LegislationBackendRef{replay_backend}, &leg.indices(),
-                                              leg.context().parts_fp};
+                                              leg.context().parts_fp, &p.engine.salaire};
     const legislation::ContexteRg e_ctx{legislation::LegislationBackendRef{e_backend}, &leg.indices(),
-                                              leg.context().parts_fp};
+                                              leg.context().parts_fp, &p.engine.salaire};
     const legislation::ContexteRg f_ctx{legislation::LegislationBackendRef{f_backend}, &leg.indices(),
-                                              leg.context().parts_fp};
+                                              leg.context().parts_fp, &p.engine.salaire};
 
     auto t0 = Clock::now();
     SyntheticParams sp = s.synthetic;

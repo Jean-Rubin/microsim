@@ -4,7 +4,8 @@ Produit par la tâche 1 de [plan-J5.md](plan-J5.md). Lectures faites le 28/12/20
 
 - les séries et les règles d'avant 2020 que les tâches 2 à 5 codent (§ 2 à 5) ;
 - les cibles (§ 6) et le **protocole figé** (§ 7) des tâches 6 à 15 ;
-- les points tranchés (§ 8) et ce qui manque (§ 9).
+- les points tranchés (§ 8) et ce qui manque (§ 9) ;
+- les sources des carrières et des salaires (§ 10, tâche 7).
 
 Les écarts du modèle sont dans [ecarts-au-droit.md](ecarts-au-droit.md).
 
@@ -336,6 +337,10 @@ La tolérance couvre au moins deux écarts types de bruit, plus une marge de cha
 
 Le dénominateur de la CNAV est le total **moins les départs pour inaptitude** (7,7 à 8,9 % des flux), que le modèle ne connaît pas. Le recouvrement entre inaptitude et décote est nul en droit.
 
+#### Une dépendance à connaître : `taux_retraites`
+
+Les départs d'avant 2020 sont réglés sur les taux de retraités du COR de 2000 à 2019 (D16), la même série que celle du moment `taux_retraites`. Aucune cellule n'est commune, mais un taux est un stock : qui est parti avant 2020 compte encore en 2021 et après. Le moment dépend donc en partie de ce réglage, surtout aux âges où la plupart des gens étaient déjà partis à T0 (63 ans et plus en 2021, 65 ans et plus en 2023). Il est **moins indépendant qu'il n'en a l'air**, y compris pour ses lignes de validation. Les flux (`age_conjoncturel_depart` excepté, qui vient de la même série) et les parts de décote, de surcote et de carrières longues n'ont pas ce défaut. Constaté le 30 décembre 2026 (tâche 7) ; moments et tolérances inchangés.
+
 #### Droits et pensions
 
 | Moment | Source | Définition sur les sorties | Tolérance |
@@ -408,9 +413,49 @@ Prises par défaut le 28/12/2026. L'utilisateur peut les changer ; « * » marqu
 | :- | :- | :- |
 | Convention Agirc de 1947 et accord Arrco de 1961 en entier : points gratuits, chômage avant 2019, revenus d'avant la création du régime | barèmes et textes qui les exposent ; pas bloquant | – |
 | Pensions servies de la fonction publique de 1983 à 2003 : réformes statutaires | péréquation par le point seul | 4 |
-| Part de la catégorie active dans l'emploi public, par versant | seule la part au départ, à l'État, est connue | 7 |
-| **Distribution des salaires** par sexe, âge et diplôme (Insee, base Tous salariés) | hors de la liste des cibles du plan, non cherchée ; nécessaire au profil par âge | 7 |
+| Part de la catégorie active dans l'emploi public, par versant | cherchée à la tâche 7 : seuls des ordres de grandeur, cités de seconde main (§ 10) | – |
+| Déciles de salaire par sexe, âge et diplôme croisés | la loi des salaires combine des sources à une dimension (§ 10) | – |
+| Persistance de l'écart de salaire d'un emploi au suivant | valeur arbitraire (§ 10) | – |
 | Mortalité par diplôme (Insee) | non cherchée | 8 |
 | Explication du solde migratoire négatif à l'âge 0 | à lire avant d'injecter cet âge | 10 |
 
 Aucun document n'est à fournir par l'utilisateur pour les tâches 2 à 10. Seul reste souhaité, sans bloquer, l'article de Mahieu et Blanchet (tâche 14, [plan-J5.md](plan-J5.md#documents)).
+
+## 10. Carrières et salaires (tâche 7)
+
+Consultées le 30 décembre 2026. Une même loi (`include/microsim/population/carriere.hpp`) produit les carrières passées du générateur et celles de la simulation. Rien n'est réglé sur un moment d'usage `calage_abc` ou `validation`.
+
+### Diplôme
+
+- **Insee**, *France, portrait social*, 2021, fiche F7, figure 1 (enquête Emploi 2020 ; [5432451](https://www.insee.fr/fr/statistiques/5432451)) : diplôme le plus élevé par sexe, de 25 à 64 ans, par tranche de dix ans. Donne les générations 1956 à 1995.
+- **Insee**, recensement de 2021, tableau FOR2 ([8202328](https://www.insee.fr/fr/statistiques/8202328)), agrégé sur la France : 65 ans et plus. Donne les générations d'avant 1956.
+- Trois classes : aucun diplôme ou brevet ; CAP, BEP ou baccalauréat ; bac + 2 et au-delà. La dernière tranche vaut pour les générations suivantes, naissances simulées comprises.
+
+### Emploi
+
+- **Insee**, enquête Emploi, tableau T207 ([8977303](https://www.insee.fr/fr/statistiques/8977303)) : taux d'emploi par sexe et groupe de cinq ans d'âge, de 15 à 54 ans, **de 1975 à 2019 seulement**. `params/taux_emploi.csv`, écrit par `scripts/series-emploi.py`. L'accès à l'emploi est réglé au chargement pour les retrouver (`src/population/acces_emploi.cpp`) ; il ne change plus après 2019 (moyenne des cinq dernières années).
+- **Avant 1975** : taux de 1975, sauf de 15 à 19 ans, tirés des trimestres cotisés de l'EIC 2017 (DREES), générations 1942 à 1950.
+- **Fin des études** : 14 ans au plus tôt, 16 ans à partir de la génération 1953 (ordonnance n° 59-45 du 6 janvier 1959, de mémoire, texte non lu).
+- **Arrivées tardives** : 14 % des hommes et des femmes n'ont aucun épisode avant une date uniforme entre 23 et 55 ans. Part tirée de l'EIC 2017 : affiliés après 23 ans, générations de calage seulement. Ce sont surtout des personnes venues de l'étranger, dont la carrière d'avant ne compte pas en France. L'intervalle d'âge est arbitraire.
+
+### Salaires, en euros de 2020
+
+| Paramètre | Valeur | Source |
+| :- | :- | :- |
+| Privé, forme et dispersion | plancher de 17 700 €, plus un excès log-normal d'écart type 0,71 à sexe, âge et diplôme donnés | Insee Première n° 1898 ([6436313](https://www.insee.fr/fr/statistiques/6436313)) : déciles des salaires nets de 2020, en équivalent temps plein ; brut moyen 3 300 € par mois, net 2 518 € |
+| Privé, écart entre diplômes | excès médian de 11 800, 14 900 et 32 200 € | *France, portrait social*, 2021, fiche F15 ([5432465](https://www.insee.fr/fr/statistiques/5432465)) |
+| Femmes | excès × 0,737 dans le privé ; temps de travail × 0,92 partout | même fiche : écart de 16 % en équivalent temps plein, 23 % en revenu salarial |
+| Part permanente de l'écart | 0,52 (permanent) et 0,49 (emploi), en écart type | Insee, document de travail G2014/03 ([1381039](https://www.insee.fr/fr/statistiques/1381039)), tableau 3 : un tiers de variance transitoire |
+| Persistance d'un emploi à l'autre | 0,5 | **arbitraire** |
+| Profil par âge | 0,60 à 16 ans, 0,63 à 22, 0,81 à 32, 1 à 45, 1,05 à 52, 1,065 dès 55 | fiche F15, corrigée de la hausse des diplômes ; plat en fin de carrière, comme dans Destinie 2 (G2014/01, [1381043](https://www.insee.fr/fr/statistiques/1381043)) |
+| Fonctionnaires | médiane de 30 800 € (43 500 € avec un diplôme du supérieur), dispersion de 0,21 (0,33) fois celle du privé, sans plancher | DGAFP, *Rapport annuel*, édition 2026, rémunérations, figure 1 : moyennes, médianes et déciles de 2024 par catégorie ; ramenés à 2020 par le salaire moyen (÷ 1,147) |
+
+Le salaire d'un épisode est celui de 45 ans ; le bilan de chaque année lui applique le profil, sans couper l'épisode.
+
+### Emploi public
+
+- **Effectifs et primes** par catégorie : DGAFP, même rapport. `params/fonction_publique.csv`. Catégorie A et moitié de la B : diplôme du supérieur ; le reste : sans. **Ce partage est une hypothèse.**
+- Les primes dépassent partout 20 % du traitement : l'assiette de la RAFP reste au plafond, comme avant (EAD-046).
+- **Catégorie active** : un cinquième des entrées dans l'emploi public. Ordres de grandeur cités par la Banque des territoires pour 2015, non lus à la source : la moitié de l'hospitalière, 10 % de l'État, 7 % de la territoriale.
+- **Contractuels** : comptés dans le privé (EAD-016). Fonctionnaires civils : environ 9 % des hommes et 16 % des femmes en emploi.
+- **Mobilité** : un fonctionnaire quitte l'emploi public avec un risque de 0,85 % par an ; après 35 ans, l'accès est réduit à 15 % de ce qu'il était. **Arbitraire** : ajusté à la main pour rapprocher de l'EACR (moments `calage_population` de 2021 à 2023) la pension des nouveaux retraités de la fonction publique et la part du minimum garanti.

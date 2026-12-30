@@ -82,7 +82,8 @@ struct CareerWindow {
 /// tri par (salaire de carrière, PersonId), puis décile = ⌊10 · rang / n⌋ + 1.
 /// Les générations nées après last_year − 55 ont une fenêtre tronquée par l'horizon.
 [[nodiscard]] std::vector<std::optional<Decile>> career_deciles(const Population& pop, Year t0, Year last_year,
-                                                                CareerWindow window = {});
+                                                                CareerWindow window = {},
+                                                                const SalaireParams* salaires = nullptr);
 
 /// Montants de l'horizon, en euros constants. Les pensions sont celles qui sont dues ; ce que le
 /// cumul d'un emploi et d'une retraite en retient est à part.

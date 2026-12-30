@@ -75,7 +75,7 @@
 namespace microsim {
 
 struct Transitions {
-    using access = Access<Reads<persons::Sex, persons::Diploma, persons::BirthDate, episodes::Person,
+    using access = Access<Reads<persons::Sex, persons::Diploma, persons::BirthDate, persons::EffetSalaire, episodes::Person,
                                 episodes::Start, episodes::State, episodes::Wage, episodes::Quotite>,
                           ReadsLagged<persons::PlannedRetirement, persons::DepartAnticipe, persons::PlannedProgressive>,
                           Writes<persons::DeathDate, persons::DateDepart, episodes::End>,

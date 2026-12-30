@@ -302,3 +302,27 @@ TEST_CASE("Arrêt du compte : trimestre civil qui précède la date d'effet (R. 
     CHECK(salaire(2025) == Cents{3'650'000});  // année civile entière
     CHECK(salaire(2026) == Cents{900'000});    // 90 jours, du 1/1 au 31/3 (et non 151)
 }
+
+TEST_CASE("Bilan : profil des salaires par âge", "[fast][engine]") {
+    // Née en 1980 : 44 ans en 2024 (profil 0,8), 45 en 2025 (profil 1). Emploi à 36 500 € par an.
+    SalaireParams loi;
+    loi.profil_ages = {16, 22, 32, 44, 45, 55};
+    loi.profil = {0.5, 0.5, 0.5, 0.8, 1.0, 1.0};
+    Population pop{Year{2026}};
+    const PersonId p = add_person(pop, add_household(pop), date(1980, 5, 10));
+    add_episode(pop, p, date(2020, 1, 1), date(2025, 7, 1), EpisodeState::EmploymentFpSedentaire, Cents{3'650'000});
+    add_episode(pop, p, date(2025, 7, 1), std::nullopt, EpisodeState::UnemploymentCompensated, Cents{0});
+    const auto eps = all_episodes(pop);
+    EpisodeColumns cols = columns(pop);
+    CHECK(salaire_annuel(cols, eps[0], Year{2024}) == Cents{3'650'000});  // sans loi : salaire constant
+    cols.salarie = SalarieColumns{&loi, pop.get<episodes::Person>(), pop.get<persons::BirthDate>(), {}, {}};
+    CHECK(salaire_annuel(cols, eps[0], Year{2024}) == Cents{2'920'000});
+    CHECK(salaire_annuel(cols, eps[0], Year{2025}) == Cents{3'650'000});
+    // L'âge est celui atteint dans l'année : le profil change au 1er janvier, pas à l'anniversaire.
+    const BilanAnnuel b24 = bilan(cols, eps, annee_civile(Year{2024}));
+    CHECK(b24.salaire_de(Emploi::FpSedentaire) == Cents{2'920'000});
+    CHECK(b24.salaire_public_temps_plein == Cents{2'920'000});
+    // Une fenêtre sur deux années : chaque jour au salaire de son année (366 et 365 jours).
+    const BilanAnnuel b = bilan(cols, eps, Fenetre{date(2024, 1, 1), date(2025, 7, 1)});
+    CHECK(b.salaire_de(Emploi::FpSedentaire) == Cents{2'920'000 + 1'810'000});  // 181 jours à 100 €
+}

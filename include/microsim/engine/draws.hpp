@@ -64,6 +64,10 @@ inline constexpr std::uint8_t kTwins = 1;
 [[nodiscard]] constexpr std::uint8_t diploma(std::uint8_t k) noexcept {
     return static_cast<std::uint8_t>(3U + 2U * k);
 }
+/// Écart permanent du salaire de l'enfant k : deux uniformes, i = 0 ou 1.
+[[nodiscard]] constexpr std::uint8_t effet_salaire(std::uint8_t k, std::uint8_t i) noexcept {
+    return static_cast<std::uint8_t>(6U + 2U * k + i);
+}
 }  // namespace birth
 
 /// Risques du flux MarcheMatrimonial (rang 0, sous-indice 0). Valeurs figées.

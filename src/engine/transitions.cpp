@@ -40,6 +40,7 @@ struct Career {
     Date start;    // début de l'épisode en cours (ancienneté)
     Date cursor;   // instant courant
     Date horizon;  // min(décès, départ, 1er janvier t+1), exclu
+    std::optional<EmploiPrecedent> emploi{};  // dernier emploi à temps complet, en cours ou passé
 };
 
 struct LabourEvent {
@@ -101,7 +102,8 @@ struct LabourClocks {
 [[nodiscard]] std::optional<LabourEvent> next_labour_event(const EngineParams& params, const HazardScales& scales,
                                                            const rng::StreamKey& key_labour,
                                                            const rng::StreamKey& key_wage, PersonId p,
-                                                           const LabourParams::Profil& profil, Date birth,
+                                                           const LabourParams::Profil& profil,
+                                                           MilliLog effet_salaire, Date birth,
                                                            int annee, const Career& c, LabourClocks& clocks) noexcept {
     const LabourParams& l = params.labour;
     const std::size_t from = career_index(c.state);
@@ -169,12 +171,12 @@ struct LabourClocks {
     Cents wage{0};
     if (is_employment(dest)) {
         assert(clocks.hires <= draws::kMaxRank);
-        const CentsRange& r = l.annual_wage[static_cast<std::size_t>(profil.diploma)];
-        const double u = rng::uniform(key_wage, p, rng::EventRank{clocks.hires}, draws::draw_index(0, 0));
+        const auto u = [&](std::uint8_t k) {
+            return rng::uniform(key_wage, p, rng::EventRank{clocks.hires}, draws::draw_index(0, k));
+        };
+        wage = params.salaire.nouvel_emploi(profil.sex, profil.diploma, effet_salaire, c.emploi, dest,
+                                            tirer_normale(u(0), u(1)));
         ++clocks.hires;
-        const std::int64_t span = (r.max - r.min).value() + 1;
-        const auto drawn = std::min(static_cast<std::int64_t>(u * static_cast<double>(span)), span - 1);
-        wage = r.min + Cents{drawn};
     }
     return LabourEvent{effect_date(c.cursor, best), dest, wage};
 }
@@ -194,6 +196,7 @@ void Transitions::run(View<access> v, const YearContext& ctx) const noexcept {
     const auto sex = v.read<persons::Sex>();
     const auto diploma = v.read<persons::Diploma>();
     const auto birth = v.read<persons::BirthDate>();
+    const auto effet = v.read<persons::EffetSalaire>();
     const std::size_t n_persons = sex.size();
 
     // Dernier épisode de chaque personne : l'état courant est déduit, jamais
@@ -295,6 +298,7 @@ void Transitions::run(View<access> v, const YearContext& ctx) const noexcept {
         const auto ep_start = v.read<episodes::Start>();
         const auto ep_state = v.read<episodes::State>();
         const auto ep_quotite = v.read<episodes::Quotite>();
+        const auto ep_wage = v.read<episodes::Wage>();
         const auto n = static_cast<std::int64_t>(n_alive);
 #pragma omp parallel for schedule(static) if (n > kParallelMin)
         for (std::int64_t k = 0; k < n; ++k) {
@@ -313,11 +317,14 @@ void Transitions::run(View<access> v, const YearContext& ctx) const noexcept {
                 assert(death[i].has_value());
             }
             Date horizon = death[i].value_or(next_jan1);
-            Career c{EpisodeState::Studies, jan1, jan1, horizon};
+            Career c{.state = EpisodeState::Studies, .start = jan1, .cursor = jan1, .horizon = horizon};
             if (const EpisodeId e = last[p.value()]; e.is_valid()) {
                 c.state = ep_state[e];
                 c.start = ep_start[e];
                 in_labour[i] = depart[p] ? 0 : 1;
+                if (const EpisodeId j = last_job[p.value()]; j.is_valid()) {
+                    c.emploi = EmploiPrecedent{ep_state[j], ep_wage[j]};
+                }
                 // Retraite progressive en cours : le même emploi qu'à temps plein.
                 if (in_labour[i] != 0 && ep_quotite[e] != kTempsPlein && last_job[p.value()].is_valid()) {
                     c.start = ep_start[last_job[p.value()]];
@@ -380,7 +387,7 @@ void Transitions::run(View<access> v, const YearContext& ctx) const noexcept {
             const PersonId p = alive[i];
             next[static_cast<std::size_t>(k)] = next_labour_event(
                 params, scales, key_labour, key_wage, p,
-                LabourParams::Profil{sex[p], diploma[p], static_cast<int>(year_of(birth[p]))}, birth[p],
+                LabourParams::Profil{sex[p], diploma[p], static_cast<int>(year_of(birth[p]))}, effet[p], birth[p],
                 static_cast<int>(ctx.year), career[i], clocks[i]);
         }
 
@@ -404,6 +411,9 @@ void Transitions::run(View<access> v, const YearContext& ctx) const noexcept {
                 c.horizon = death[i].value_or(next_jan1);
             }
             c.state = ev->to;
+            if (is_employment(ev->to)) {
+                c.emploi = EmploiPrecedent{ev->to, ev->wage};
+            }
             c.start = ev->date;
             c.cursor = ev->date;
             if (c.cursor < c.horizon) {

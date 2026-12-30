@@ -177,7 +177,7 @@ TEST_CASE("carrière : multiplicateurs du risque", "[fast][population]") {
     CHECK(risque(kPrive, kInactif, Sex::Male, Diploma::Secondary, 55) == Approx(0.8 * 0.5 * base(kPrive, kInactif)));
     CHECK(risque(kChomage, kPrive, Sex::Male, Diploma::Higher, 30) == Approx(1.3 * base(kChomage, kPrive)));
     CHECK(risque(kChomage, kPublic, Sex::Female, Diploma::Higher, 34) == Approx(2.4 * base(kChomage, kPublic)));
-    CHECK(risque(kChomage, kPublic, Sex::Female, Diploma::Higher, 35) == Approx(2.4 * 0.3 * base(kChomage, kPublic)));
+    CHECK(risque(kChomage, kPublic, Sex::Female, Diploma::Higher, 35) == Approx(2.4 * 0.15 * base(kChomage, kPublic)));
     // L'accès réglé ne porte que sur l'entrée en emploi.
     l.acces = AccesEmploi{2000, 2000};
     l.acces.fixer(Sex::Male, 2000, 30, 3.0);
@@ -219,6 +219,103 @@ TEST_CASE("carrière : une arrivée tardive n'a aucun épisode avant l'arrivée"
     }
     CHECK(tardifs > 1000);
     CHECK(fautes == 0);
+}
+
+TEST_CASE("salaires : quantiles et niveaux de la loi", "[fast][population]") {
+    const SalaireParams s;
+    const auto salaire = [&](Sex x, Diploma d, EpisodeState e, MilliLog alpha, double z) {
+        return s.nouvel_emploi(x, d, alpha, std::nullopt, e, z);
+    };
+    constexpr auto kPrive = EpisodeState::EmploymentPrivate;
+    constexpr auto kPublic = EpisodeState::EmploymentFpSedentaire;
+    // Tirage nul : la médiane. 17 700 + 32 200 = 49 900 € ; femme : 0,92 × (17 700 + 0,737 × 32 200).
+    CHECK(salaire(Sex::Male, Diploma::Higher, kPrive, MilliLog{0}, 0.0) == Cents{4'990'000});
+    CHECK(salaire(Sex::Female, Diploma::Higher, kPrive, MilliLog{0}, 0.0) == Cents{3'811'689});
+    CHECK(salaire(Sex::Male, Diploma::Higher, kPublic, MilliLog{0}, 0.0) == Cents{4'350'000});
+    CHECK(salaire(Sex::Female, Diploma::Secondary, kPublic, MilliLog{0}, 0.0) == Cents{2'833'600});
+    // α = ln 2 double l'excès du privé, et multiplie le salaire public par 2^0,33.
+    CHECK(salaire(Sex::Male, Diploma::None, kPrive, MilliLog{693}, 0.0).value() == Approx(1'770'000 + 2'360'000).epsilon(1e-3));
+    CHECK(salaire(Sex::Male, Diploma::Higher, kPublic, MilliLog{693}, 0.0).value() == Approx(4'350'000 * std::pow(2.0, 0.33)).epsilon(1e-3));
+    // Jamais sous le plancher, à temps complet.
+    CHECK(salaire(Sex::Male, Diploma::None, kPrive, MilliLog{-3000}, -4.0) >= s.plancher);
+}
+
+TEST_CASE("salaires : ce qu'un emploi garde du précédent", "[fast][population]") {
+    SalaireParams s;
+    constexpr auto kPrive = EpisodeState::EmploymentPrivate;
+    constexpr auto kPublic = EpisodeState::EmploymentFpActive;
+    const MilliLog alpha{250};
+    for (const EpisodeState avant : {kPrive, kPublic}) {
+        for (const EpisodeState apres : {kPrive, kPublic}) {
+            const EmploiPrecedent e{avant, s.nouvel_emploi(Sex::Female, Diploma::Higher, alpha, std::nullopt, avant, 1.2)};
+            // Persistance entière : le même écart, donc le salaire qu'un tirage de 1,2 donnerait ici.
+            s.persistance = 1.0;
+            CHECK(s.nouvel_emploi(Sex::Female, Diploma::Higher, alpha, e, apres, -2.0).value() ==
+                  Approx(s.nouvel_emploi(Sex::Female, Diploma::Higher, alpha, std::nullopt, apres, 1.2).value()).epsilon(1e-6));
+            // Aucune persistance : l'emploi précédent ne compte pas.
+            s.persistance = 0.0;
+            CHECK(s.nouvel_emploi(Sex::Female, Diploma::Higher, alpha, e, apres, -0.7) ==
+                  s.nouvel_emploi(Sex::Female, Diploma::Higher, alpha, std::nullopt, apres, -0.7));
+            // À moitié : 0,5 × 1,2 + √0,75 × 0,4.
+            s.persistance = 0.5;
+            const double z = 0.5 * 1.2 + std::sqrt(0.75) * 0.4;
+            CHECK(s.nouvel_emploi(Sex::Female, Diploma::Higher, alpha, e, apres, 0.4).value() ==
+                  Approx(s.nouvel_emploi(Sex::Female, Diploma::Higher, alpha, std::nullopt, apres, z).value()).epsilon(1e-6));
+        }
+    }
+}
+
+TEST_CASE("salaires : profil par âge", "[fast][population]") {
+    const SalaireParams s;
+    CHECK(s.profil_a(14) == Coefficient{600});
+    CHECK(s.profil_a(16) == Coefficient{600});
+    CHECK(s.profil_a(22) == Coefficient{630});
+    CHECK(s.profil_a(27) == Coefficient{720});  // milieu de 0,63 et 0,81
+    CHECK(s.profil_a(45) == Coefficient{1000});
+    CHECK(s.profil_a(55) == Coefficient{1065});
+    CHECK(s.profil_a(70) == Coefficient{1065});
+}
+
+TEST_CASE("salaires : le générateur suit la loi, colonnes de la personne comprises", "[fast][population]") {
+    const SalaireParams s;
+    const Population pop = generer(sans_arrivees(2020y, 6000));
+    const auto effet = pop.get<persons::EffetSalaire>();
+    double somme = 0, carres = 0;
+    for (const MilliLog a : effet) {
+        somme += a.value() / 1000.0;
+        carres += a.value() / 1000.0 * (a.value() / 1000.0);
+    }
+    const double n = static_cast<double>(effet.size());
+    // Écart type de la moyenne : 0,52 / √n, soit 0,004 ; bornes à 4 écarts types.
+    CHECK(std::abs(somme / n) < 4.0 * s.sigma_effet / std::sqrt(n));
+    CHECK(std::sqrt(carres / n) == Approx(s.sigma_effet).epsilon(0.03));
+
+    // Écarts propres aux emplois privés consécutifs d'un même homme : écart type et corrélation.
+    const auto person = pop.get<episodes::Person>();
+    const auto state = pop.get<episodes::State>();
+    const auto wage = pop.get<episodes::Wage>();
+    const auto ecart = [&](EpisodeId e) {
+        const PersonId p = person[e];
+        const double mediane = static_cast<double>(
+            s.exces_median[static_cast<std::size_t>(pop.get<persons::Diploma>()[p])].value());
+        return std::log(static_cast<double>((wage[e] - s.plancher).value()) / mediane) - effet[p].value() / 1000.0;
+    };
+    double xx = 0, yy = 0, xy = 0, m = 0;
+    std::optional<EpisodeId> avant;
+    for (const EpisodeId e : pop.table<Episodes>().row_ids()) {
+        if (!is_employment(state[e])) {
+            continue;
+        }
+        const bool garde = state[e] == EpisodeState::EmploymentPrivate && pop.get<persons::Sex>()[person[e]] == Sex::Male;
+        if (garde && avant && person[*avant] == person[e]) {
+            const double x = ecart(*avant), y = ecart(e);
+            xx += x * x, yy += y * y, xy += x * y, m += 1;
+        }
+        avant = garde ? std::optional{e} : std::nullopt;
+    }
+    REQUIRE(m > 10'000);
+    CHECK(std::sqrt(yy / m) == Approx(s.sigma_emploi).epsilon(0.03));
+    CHECK(xy / std::sqrt(xx * yy) == Approx(s.persistance).margin(0.03));
 }
 
 TEST_CASE("taux d'emploi : erreurs du fichier", "[fast][population]") {

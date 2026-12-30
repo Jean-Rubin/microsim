@@ -259,6 +259,7 @@ struct EngineParams {
     /// Diplôme et marché du travail : mêmes lois pour les carrières passées du générateur.
     DiplomeParams diplomes;
     LabourParams labour;
+    SalaireParams salaire;
     FertilityParams fertility;
     UnionParams unions;
     MatchingParams matching;

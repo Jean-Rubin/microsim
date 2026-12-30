@@ -91,6 +91,9 @@ using Taux = Quantity<struct TauxTag, std::int32_t>;
 using Quotite = Quantity<struct QuotiteTag, std::int32_t>;
 inline constexpr Quotite kTempsPlein{100};
 
+/// Écart de salaire propre à une personne, en millièmes de logarithme népérien.
+using MilliLog = Quantity<struct MilliLogTag, std::int32_t>;
+
 /// Coefficient multiplicatif en millièmes (trois décimales exactes), comme les
 /// coefficients de revalorisation des salaires publiés par la CNAV.
 using Coefficient = Quantity<struct CoefficientTag, std::int32_t>;

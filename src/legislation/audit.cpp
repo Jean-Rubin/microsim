@@ -1948,7 +1948,8 @@ std::vector<AuditFinding> audit_legislation(const Population& pop, const Context
 
     const auto ep_groups = group_by<episodes::Person>(pop.table<Episodes>(), n);
     const EpisodeColumns ep{pop.get<episodes::Start>(), pop.get<episodes::End>(), pop.get<episodes::State>(),
-                            pop.get<episodes::Wage>(), pop.get<episodes::Quotite>()};
+                            pop.get<episodes::Wage>(), pop.get<episodes::Quotite>(),
+                            SalaireParAge{ctx.salaires, pop.get<episodes::Person>(), pop.get<persons::BirthDate>()}};
     const auto dr_groups = group_by<droits_rg::Person>(pop.table<DroitsRg>(), n);
     const DroitsRgColumns dr{pop.get<droits_rg::Year>(), pop.get<droits_rg::SalairePorteAuCompte>(),
                              pop.get<droits_rg::TrimestresCotises>(), pop.get<droits_rg::TrimestresAssimiles>()};

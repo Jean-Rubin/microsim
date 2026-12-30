@@ -140,7 +140,19 @@ constexpr void describe(V& v, LabourParams& p) {
             "âge minimal de sortie des études par diplôme, et au plus tôt à la fin de la scolarité obligatoire");
     v.field("generation_seize_ans", p.generation_seize_ans,
             "première génération soumise à la scolarité jusqu'à 16 ans (14 ans avant)");
-    v.field("annual_wage", p.annual_wage, "salaire annuel à l'entrée en emploi par diplôme");
+}
+template <class V>
+constexpr void describe(V& v, SalaireParams& p) {
+    v.field("plancher", p.plancher, "salaire annuel brut le plus bas à temps complet, euros de 2020, à profil 1");
+    v.field("exces_median", p.exces_median, "médiane de ce qui dépasse le plancher, homme du privé, par diplôme");
+    v.field("exces_femmes", p.exces_femmes, "multiplicateur de cette médiane pour les femmes");
+    v.field("exces_public", p.exces_public, "multiplicateur de cette médiane dans l'emploi public");
+    v.field("volume_femmes", p.volume_femmes, "temps de travail des femmes, rapporté à celui des hommes");
+    v.field("sigma_effet", p.sigma_effet, "écart type de l'écart permanent, en logarithme");
+    v.field("sigma_emploi", p.sigma_emploi, "écart type de l'écart propre à un emploi, en logarithme");
+    v.field("persistance", p.persistance, "corrélation des écarts propres à deux emplois successifs");
+    v.field("profil_ages", p.profil_ages, "âges des points du profil de salaire");
+    v.field("profil", p.profil, "profil de salaire à ces âges, linéaire entre eux, constant en dehors");
 }
 template <class V>
 constexpr void describe(V& v, FertilityParams& p) {
@@ -237,6 +249,7 @@ constexpr void describe(V& v, EngineParams& p) {
     v.field("mortality", p.mortality, "mortalité");
     v.field("diplomes", p.diplomes, "diplôme, par sexe et génération, dès la population initiale");
     v.field("labour", p.labour, "marché du travail, dès les carrières passées");
+    v.field("salaire", p.salaire, "salaires, dès les carrières passées");
     v.field("fertility", p.fertility, "fécondité");
     v.field("unions", p.unions, "vie des unions : séparation et mariage");
     v.field("matching", p.matching, "formation des unions : entrée en recherche et score des paires");

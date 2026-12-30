@@ -148,9 +148,24 @@ Result check_params(const EngineParams& p, const ValidationBounds& b) {
             return fail("labour.age_multiplier", "négatif ou non fini");
         }
     }
-    for (const CentsRange& w : l.annual_wage) {
-        if (w.min < Cents{0} || w.min > w.max) {
-            return fail("labour.annual_wage", "bornes non ordonnées ou négatives");
+    const auto& s = p.salaire;
+    if (s.plancher < Cents{1} || s.exces_median[0] < Cents{1} || s.exces_median[1] < Cents{1} ||
+        s.exces_median[2] < Cents{1}) {
+        return fail("salaire", "montant nul ou négatif");
+    }
+    if (!(s.exces_femmes > 0.0 && s.exces_public > 0.0 && s.volume_femmes > 0.0) || !is_rate(s.exces_femmes) ||
+        !is_rate(s.exces_public) || !is_rate(s.volume_femmes)) {
+        return fail("salaire", "multiplicateur nul, négatif ou non fini");
+    }
+    if (!(s.sigma_effet >= 0.0 && s.sigma_effet <= 1.0 && s.sigma_emploi >= 0.0 && s.sigma_emploi <= 1.0)) {
+        return fail("salaire", "écart type hors de [0, 1]");
+    }
+    if (!(s.persistance >= 0.0 && s.persistance <= 1.0)) {
+        return fail("salaire.persistance", "hors de [0, 1]");
+    }
+    for (std::size_t k = 0; k < SalaireParams::kPoints; ++k) {
+        if (!(s.profil[k] > 0.0) || !is_rate(s.profil[k]) || (k > 0 && s.profil_ages[k] <= s.profil_ages[k - 1])) {
+            return fail("salaire.profil", "coefficients nuls ou négatifs, ou âges non strictement croissants");
         }
     }
 

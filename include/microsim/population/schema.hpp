@@ -97,7 +97,13 @@ struct DateDepart : Column<Persons, std::optional<Date>> {};
 // absent. Jamais avec PlannedRetirement (J4 bis, tâche 9 ; engine/progressive.hpp). Une fois
 // commencée, la retraite progressive est l'épisode d'emploi à temps partiel d'avant le départ.
 struct PlannedProgressive : Column<Persons, std::optional<Date>> {};
+// Écart permanent du salaire à la médiane des emplois du même sexe et du même diplôme, tiré une fois pour toute
+// la vie (population/carriere.hpp, SalaireParams ; J5, tâche 7).
+struct EffetSalaire : Column<Persons, MilliLog> {};
 }  // namespace persons
+
+/// Borne de persons::EffetSalaire, en valeur absolue.
+inline constexpr MilliLog kEffetSalaireMax{10'000};
 
 /// Première année où la simulation ouvre des retraites progressives : l'âge de 60 ans vaut depuis
 /// septembre 2025, et les règles d'avant ne sont pas dans le modèle (EAD-065).
@@ -407,7 +413,7 @@ using PersonsTable = Table<Persons, persons::Sex, persons::Diploma, persons::Bir
                            persons::DeathDate, persons::Household, persons::PlannedRetirement,
                            persons::PlannedEffetRg, persons::SearchSince, persons::Versant,
                            persons::DebutActivite, persons::DepartAnticipe, persons::DateDepart,
-                           persons::PlannedProgressive>;
+                           persons::PlannedProgressive, persons::EffetSalaire>;
 using HouseholdsTable = Table<Households>;
 using UnionsTable = Table<Unions, unions::PartnerA, unions::PartnerB, unions::Start, unions::End,
                           unions::EndReason, unions::MarriageDate>;

@@ -76,6 +76,8 @@ enum class InvariantId : std::uint16_t {
     // 2026, d'une personne décédée, partie, qui part la même année, qui n'est pas en emploi ou qui a
     // déjà eu la sienne (J4 bis, tâche 9).
     PlannedProgressiveInvalid = 26,
+    // Écart permanent du salaire de plus de kEffetSalaireMax en valeur absolue (J5, tâche 7).
+    EffetSalaireOutOfRange = 27,
 
     // Unions.
     UnionSamePerson = 30,
@@ -314,6 +316,7 @@ inline constexpr std::array kAllInvariants{
     InvariantId::MinorAwayFromParents,
     InvariantId::PlannedEffetRgInvalid,
     InvariantId::PlannedProgressiveInvalid,
+    InvariantId::EffetSalaireOutOfRange,
     InvariantId::UnionSamePerson,
     InvariantId::UnionEmpty,
     InvariantId::UnionAfterAsOf,

@@ -233,7 +233,8 @@ RunResult compare(const CompareRequest& request, std::ostream& out, std::ostream
         }
 
         // Déciles figés dans la référence, appliqués aux deux scénarios.
-        const auto deciles = output::career_deciles(pop_ref, s_ref.synthetic.t0, s_ref.run.last_year);
+        const auto deciles = output::career_deciles(pop_ref, s_ref.synthetic.t0, s_ref.run.last_year, {},
+                                                    &s_ref.engine.salaire);
         const auto paired = output::pair_individuals(pop_ref, pop_reform, cumul_ref, cumul_reform, deciles, spec);
         if (!paired) {
             return simulation_failed("appariement, réplication " + std::to_string(r) + " : " + paired.error());

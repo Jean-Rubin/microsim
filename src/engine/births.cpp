@@ -34,6 +34,7 @@ struct Delivery {
     std::uint8_t children = 0;
     std::array<Sex, 2> sex{};
     std::array<Diploma, 2> diploma{};
+    std::array<MilliLog, 2> effet_salaire{};
 };
 
 /// Emplacements d'une mère : au plus deux accouchements par an (min_gap >= 183 jours).
@@ -94,7 +95,7 @@ using DeliveryPieces = hazard::Pieces<6>;
 }
 
 /// Accouchement de rang n à la date donnée : jumeaux, sexe et diplôme des enfants.
-[[nodiscard]] Delivery make_delivery(const FertilityParams& f, const DiplomeParams& diplomes,
+[[nodiscard]] Delivery make_delivery(const FertilityParams& f, const EngineParams& lois,
                                      const rng::StreamKey& key, PersonId mother, std::uint32_t n,
                                      Date date) noexcept {
     const rng::EventRank rank{n};
@@ -105,7 +106,10 @@ using DeliveryPieces = hazard::Pieces<6>;
         const double u_sex = rng::uniform(key, mother, rank, draws::draw_index(0, draws::birth::sex(k)));
         const double u_dipl = rng::uniform(key, mother, rank, draws::draw_index(0, draws::birth::diploma(k)));
         d.sex[k] = u_sex < f.p_female ? Sex::Female : Sex::Male;
-        d.diploma[k] = tirer_diplome(diplomes.de(d.sex[k], static_cast<int>(year_of(date))), u_dipl);
+        d.diploma[k] = tirer_diplome(lois.diplomes.de(d.sex[k], static_cast<int>(year_of(date))), u_dipl);
+        d.effet_salaire[k] = lois.salaire.effet(
+            tirer_normale(rng::uniform(key, mother, rank, draws::draw_index(0, draws::birth::effet_salaire(k, 0))),
+                          rng::uniform(key, mother, rank, draws::draw_index(0, draws::birth::effet_salaire(k, 1)))));
     }
     return d;
 }
@@ -120,7 +124,7 @@ using DeliveryPieces = hazard::Pieces<6>;
 }
 
 /// Accouchements d'une mère dans [cursor, horizon), risque de base (sans alignement).
-[[nodiscard]] Slot draw_deliveries(const FertilityParams& f, const DiplomeParams& diplomes, const HazardScales& scales,
+[[nodiscard]] Slot draw_deliveries(const FertilityParams& f, const EngineParams& lois, const HazardScales& scales,
                                    const rng::StreamKey& key, PersonId mother, const Mother& who, Date cursor,
                                    Date horizon) noexcept {
     Slot slot;
@@ -130,7 +134,7 @@ using DeliveryPieces = hazard::Pieces<6>;
         if (!date) {
             break;
         }
-        slot.deliveries[slot.count++] = make_delivery(f, diplomes, key, mother, n, *date);
+        slot.deliveries[slot.count++] = make_delivery(f, lois, key, mother, n, *date);
         cursor = *date + f.min_gap;
     }
     return slot;
@@ -202,13 +206,14 @@ struct NewChild {
     Date birth;
     Sex sex;
     Diploma diploma;
+    MilliLog effet_salaire;
 };
 
 }  // namespace
 
 void Births::run(View<access> v, const YearContext& ctx) const noexcept {
     const FertilityParams& f = params_->fertility;
-    const DiplomeParams& diplomes = params_->diplomes;
+    const EngineParams& lois = *params_;
     const HazardScales& scales = *ctx.scales;
     const Date jan1 = first_day_of(ctx.year);
     const Date next_jan1 = first_day_of(ctx.year + years{1});
@@ -402,19 +407,19 @@ void Births::run(View<access> v, const YearContext& ctx) const noexcept {
         Slot& slot = slots[k];
         if (band[k] == YearTargets::kNoBand) {
             const auto [cursor, horizon] = window(m);
-            slot = draw_deliveries(f, diplomes, scales, key, m, who[k], cursor, horizon);
+            slot = draw_deliveries(f, lois, scales, key, m, who[k], cursor, horizon);
             continue;
         }
         const double theta = solved.cells[band[k]].theta;
         if (n_selected[k] >= 1) {
             const Date d1 = first_delivery_at(f, scales, who[k], exposure[k], theta);
-            slot.deliveries[slot.count++] = make_delivery(f, diplomes, key, m, 0, d1);
+            slot.deliveries[slot.count++] = make_delivery(f, lois, key, m, 0, d1);
         }
         if (n_selected[k] == 2) {
             const std::optional<Date> d2 = second_delivery_at(f, scales, who[k], exposure[k], theta, true);
             assert(d2.has_value());
             if (d2) {
-                slot.deliveries[slot.count++] = make_delivery(f, diplomes, key, m, 1, *d2);
+                slot.deliveries[slot.count++] = make_delivery(f, lois, key, m, 1, *d2);
             }
         }
     }
@@ -448,7 +453,8 @@ void Births::run(View<access> v, const YearContext& ctx) const noexcept {
                 const Delivery& d = slot.deliveries[j];
                 const PersonId other = other_parent_of(m, d.date);
                 for (std::uint8_t c = 0; c < d.children; ++c) {
-                    newborns.push_back(NewChild{m, other, household[m], d.date, d.sex[c], d.diploma[c]});
+                    newborns.push_back(NewChild{m, other, household[m], d.date, d.sex[c], d.diploma[c],
+                                                 d.effet_salaire[c]});
                 }
             }
         }
@@ -467,7 +473,8 @@ void Births::run(View<access> v, const YearContext& ctx) const noexcept {
             Field<persons::PlannedRetirement>{std::nullopt}, Field<persons::PlannedEffetRg>{std::nullopt},
             Field<persons::SearchSince>{std::nullopt}, Field<persons::Versant>{std::nullopt},
             Field<persons::DebutActivite>{std::nullopt}, Field<persons::DepartAnticipe>{std::nullopt},
-            Field<persons::DateDepart>{std::nullopt}, Field<persons::PlannedProgressive>{std::nullopt});
+            Field<persons::DateDepart>{std::nullopt}, Field<persons::PlannedProgressive>{std::nullopt},
+            Field<persons::EffetSalaire>{c.effet_salaire});
         v.append<Filiations>(Field<filiations::Parent>{c.mother}, Field<filiations::Child>{child},
                              Field<filiations::Upbringing>{Upbringing::Raised});
         if (c.other_parent.is_valid()) {

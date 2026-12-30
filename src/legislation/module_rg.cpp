@@ -1143,7 +1143,8 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
     // 1. Acquisition de t.
     const auto ep_groups = GroupIndex<PersonId, EpisodeId>::from_keys(v.read<episodes::Person>(), n);
     const EpisodeColumns ep{v.read<episodes::Start>(), v.read<episodes::End>(), v.read<episodes::State>(),
-                            v.read<episodes::Wage>(), v.read<episodes::Quotite>()};
+                            v.read<episodes::Wage>(), v.read<episodes::Quotite>(),
+                            SalaireParAge{ctx.salaires, v.read<episodes::Person>(), v.read<persons::BirthDate>()}};
     const auto birth = v.read<persons::BirthDate>();
     const auto death = v.read<persons::DeathDate>();
     // Pension publique au départ, d'après les faits de t.

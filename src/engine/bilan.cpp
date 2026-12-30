@@ -31,19 +31,30 @@ namespace {
     return kEmploiCount;
 }
 
-/// Salaire d'un emploi de salaire annuel `wage` sur [debut, fin), découpé par année
-/// civile : le prorata se fait sur les jours de l'année.
-[[nodiscard]] Cents salaire_periode(Cents wage, Date debut, Date fin) noexcept {
+/// Salaire de l'emploi `ep` sur [debut, fin), découpé par année civile : le prorata se fait sur les
+/// jours de l'année. `temps_complet` : ce que l'emploi rapporterait à temps complet.
+[[nodiscard]] Cents salaire_periode(const EpisodeColumns& cols, EpisodeId ep, Date debut, Date fin,
+                                    bool temps_complet = false) noexcept {
     Cents total{0};
     for (Date d = debut; d < fin;) {
         const Date fin_annee = std::min(fin, first_day_of(year_of(d) + std::chrono::years{1}));
-        total += salaire_morceau(wage, d, fin_annee);
+        const Cents annuel = salaire_annuel(cols, ep, year_of(d));
+        total += salaire_morceau(temps_complet ? salaire_au_temps_complet(annuel, cols.quotite[ep]) : annuel, d, fin_annee);
         d = fin_annee;
     }
     return total;
 }
 
 }  // namespace
+
+Cents salaire_annuel(const EpisodeColumns& cols, EpisodeId ep, Year annee) noexcept {
+    const Cents wage = cols.wage[ep];
+    if (cols.par_age.params == nullptr) {
+        return wage;
+    }
+    const int age = static_cast<int>(annee) - static_cast<int>(year_of(cols.par_age.birth[cols.par_age.person[ep]]));
+    return Cents{(wage.value() * cols.par_age.params->profil_a(age).value() + 500) / 1000};
+}
 
 Fenetre annee_civile(Year t) noexcept {
     return Fenetre{first_day_of(t), first_day_of(t + std::chrono::years{1})};
@@ -85,12 +96,12 @@ BilanAnnuel bilan(const EpisodeColumns& cols, std::span<const EpisodeId> eps, Fe
         if (e == kEmploiCount) {
             continue;
         }
-        const Cents salaire = salaire_periode(cols.wage[ep], debut, fin);
+        const Cents salaire = salaire_periode(cols, ep, debut, fin);
         b.salaire[e] += salaire;
         if (e != static_cast<std::size_t>(Emploi::Prive)) {
             const Quotite q = cols.quotite[ep];
             b.salaire_public_temps_plein +=
-                q == kTempsPlein ? salaire : salaire_periode(salaire_au_temps_complet(cols.wage[ep], q), debut, fin);
+                q == kTempsPlein ? salaire : salaire_periode(cols, ep, debut, fin, true);
             b.jours_publics_ponderes += CentiJours{days_between(debut, fin) * q.value()};
         }
     }
@@ -120,7 +131,7 @@ ChomageIndemnise chomage_apres_emploi(const EpisodeColumns& cols, std::span<cons
             continue;
         }
         c.jours += Jours{static_cast<Jours::rep>(days_between(debut, fin))};
-        c.salaire_reference += salaire_periode(cols.wage[eps[j - 1]], debut, fin);
+        c.salaire_reference += salaire_periode(cols, eps[j - 1], debut, fin);
     }
     return c;
 }

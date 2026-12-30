@@ -1,6 +1,6 @@
 #pragma once
 
-// Loi de carrière (J5, tâche 7) : diplôme, transitions du marché du travail. Une seule loi pour le
+// Loi de carrière (J5, tâche 7) : diplôme, transitions du marché du travail, salaires. Une seule loi pour le
 // passé, que tire le générateur (population/synthetic.hpp), et pour la simulation (module
 // Transitions, engine/transitions.hpp).
 //
@@ -19,7 +19,11 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cmath>
 #include <cstddef>
+#include <cstdint>
+#include <numbers>
+#include <optional>
 #include <vector>
 
 namespace microsim {
@@ -48,6 +52,11 @@ struct DiplomeParams {
         return poids[sex_index(s)][k];
     }
 };
+
+/// Loi normale centrée réduite, à partir de deux uniformes de ]0, 1[ (Box-Muller).
+[[nodiscard]] inline double tirer_normale(double u1, double u2) noexcept {
+    return std::sqrt(-2.0 * std::log(u1)) * std::cos(2.0 * std::numbers::pi * u2);
+}
 
 /// Diplôme de poids `w`, par inversion de u, dans [0, 1).
 [[nodiscard]] constexpr Diploma tirer_diplome(const DiplomeParams::Poids& w, double u) noexcept {
@@ -100,14 +109,14 @@ struct LabourParams {
     /// Un fonctionnaire quitte rarement son emploi, et ne change pas de catégorie.
     RateMatrix annual_rates{{
         // Priv  FpSed  FpAct  UnCmp  UnUnc  Sick   Stud   Inact
-        {0.080, 0.0016, 0.0004, 0.050, 0.010, 0.010, 0.000, 0.020},  // EmploymentPrivate
-        {0.003, 0.030, 0.000, 0.002, 0.001, 0.002, 0.000, 0.006},    // EmploymentFpSedentaire
-        {0.003, 0.000, 0.030, 0.002, 0.001, 0.002, 0.000, 0.006},    // EmploymentFpActive
-        {0.900, 0.080, 0.020, 0.000, 0.050, 0.020, 0.010, 0.050},    // UnemploymentCompensated
-        {0.600, 0.080, 0.020, 0.000, 0.000, 0.020, 0.010, 0.150},    // UnemploymentUncompensated
-        {0.800, 0.080, 0.020, 0.000, 0.100, 0.000, 0.000, 0.200},    // SicknessDisability
-        {0.500, 0.080, 0.020, 0.000, 0.080, 0.000, 0.000, 0.030},    // Studies
-        {0.120, 0.016, 0.004, 0.000, 0.030, 0.005, 0.005, 0.000},    // Inactivity
+        {0.080, 0.0008, 0.0002, 0.050, 0.010, 0.010, 0.000, 0.020},  // EmploymentPrivate
+        {0.002, 0.030, 0.000, 0.001, 0.0005, 0.002, 0.000, 0.003},   // EmploymentFpSedentaire
+        {0.002, 0.000, 0.030, 0.001, 0.0005, 0.002, 0.000, 0.003},   // EmploymentFpActive
+        {0.900, 0.032, 0.008, 0.000, 0.050, 0.020, 0.010, 0.050},    // UnemploymentCompensated
+        {0.600, 0.032, 0.008, 0.000, 0.000, 0.020, 0.010, 0.150},    // UnemploymentUncompensated
+        {0.800, 0.032, 0.008, 0.000, 0.100, 0.000, 0.000, 0.200},    // SicknessDisability
+        {0.500, 0.032, 0.008, 0.000, 0.080, 0.000, 0.000, 0.030},    // Studies
+        {0.120, 0.0064, 0.0016, 0.000, 0.030, 0.005, 0.005, 0.000},    // Inactivity
     }};
 
     /// Multiplicateur par tranche d'âge : [.., cut0), [cut0, cut1), [cut1, cut2), [cut2, ..).
@@ -121,7 +130,7 @@ struct LabourParams {
     /// Accès à l'emploi public, par sexe et diplôme ; multiplicateur à partir de `age_public`.
     std::array<std::array<double, 3>, 2> acces_public{{{0.7, 0.7, 1.4}, {1.2, 1.2, 2.4}}};
     int age_public = 35;
-    double acces_public_tardif = 0.3;
+    double acces_public_tardif = 0.15;
     /// Sortie de l'emploi vers l'inactivité, par sexe.
     std::array<double, 2> inactivite_sexe{0.5, 1.5};
     /// Accès à l'emploi par sexe, année et âge (calculé, population/acces_emploi.hpp).
@@ -148,11 +157,6 @@ struct LabourParams {
     /// obligatoire : 14 ans, puis 16 ans pour les nés depuis 1953.
     std::array<int, 3> age_min_fin_etudes{14, 17, 20};
     int generation_seize_ans = 1953;
-
-    /// Salaire annuel tiré à l'entrée en emploi, uniforme, par diplôme.
-    std::array<CentsRange, 3> annual_wage{{{Cents{1'200'000}, Cents{3'000'000}},
-                                           {Cents{1'500'000}, Cents{4'500'000}},
-                                           {Cents{2'500'000}, Cents{9'000'000}}}};
 
     /// Ce qui ne change pas pendant la vie d'une personne.
     struct Profil {
@@ -197,6 +201,97 @@ struct LabourParams {
             r *= perte_diplome[d] * (to == EpisodeState::Inactivity ? inactivite_sexe[sex_index(p.sex)] : 1.0);
         }
         return after_duration_threshold ? r * after_threshold[i][j] : r;
+    }
+};
+
+/// Ce que le salaire d'un nouvel emploi retient du précédent.
+struct EmploiPrecedent {
+    EpisodeState etat;
+    Cents salaire;  // episodes::Wage, à temps complet
+};
+
+/// Salaire annuel brut d'un emploi à temps complet, en euros de 2020, à l'âge où le profil vaut 1
+/// (episodes::Wage) :
+///
+///   privé  : volume(sexe) × (plancher + médiane(diplôme) × femmes × exp(α + u))
+///   public : volume(sexe) × médiane publique(diplôme) × exp(dispersion(diplôme) × (α + u))
+///
+/// α est l'écart permanent de la personne (persons::EffetSalaire), u celui de l'emploi, qui garde la
+/// part `persistance` de celui de l'emploi précédent. Un plancher et une loi log-normale reproduisent
+/// les déciles du secteur privé en 2020 ; les salaires des fonctionnaires, bien moins dispersés, ont une
+/// loi log-normale sans plancher (docs/sources-J5.md, § 10). Une personne garde son rang en passant de
+/// l'un à l'autre.
+///
+/// Le bilan annuel applique le profil par âge (engine/bilan.hpp, salaire_annuel) : un épisode garde un
+/// seul salaire, sans coupure aux anniversaires.
+struct SalaireParams {
+    static constexpr std::size_t kPoints = 6;
+
+    Cents plancher{1'770'000};
+    /// Médiane de ce qui dépasse le plancher, pour un homme du secteur privé : None, Secondary, Higher.
+    std::array<Cents, 3> exces_median{Cents{1'180'000}, Cents{1'490'000}, Cents{3'220'000}};
+    double exces_femmes = 0.737;
+    /// Fonctionnaires, hommes et femmes : médiane, et dispersion rapportée à celle du privé.
+    std::array<Cents, 3> median_public{Cents{3'080'000}, Cents{3'080'000}, Cents{4'350'000}};
+    std::array<double, 3> dispersion_public{0.21, 0.21, 0.33};
+    /// Temps de travail des femmes, rapporté à celui des hommes.
+    double volume_femmes = 0.92;
+    double sigma_effet = 0.52;   // écart type de α
+    double sigma_emploi = 0.49;  // écart type de u
+    double persistance = 0.5;    // corrélation des u de deux emplois successifs
+    /// Profil par âge atteint dans l'année : linéaire entre ces points, constant en dehors.
+    std::array<int, kPoints> profil_ages{16, 22, 32, 45, 52, 55};
+    std::array<double, kPoints> profil{0.60, 0.63, 0.81, 1.0, 1.05, 1.065};
+
+    [[nodiscard]] MilliLog effet(double z) const noexcept {
+        return MilliLog{static_cast<MilliLog::rep>(std::lround(1000.0 * sigma_effet * z))};
+    }
+
+    /// Salaire d'un nouvel emploi dans l'état `etat` ; `z` : tirage normal centré réduit.
+    [[nodiscard]] Cents nouvel_emploi(Sex s, Diploma d, MilliLog alpha, const std::optional<EmploiPrecedent>& avant,
+                                      EpisodeState etat, double z) const noexcept {
+        double u = sigma_emploi * z;
+        if (avant) {
+            const double u0 = ecart(s, d, *avant) - alpha.value() / 1000.0;
+            u = persistance * u0 + std::sqrt(1.0 - persistance * persistance) * u;
+        }
+        const double x = alpha.value() / 1000.0 + u;
+        const std::size_t k = static_cast<std::size_t>(d);
+        const double temps_complet = etat == EpisodeState::EmploymentPrivate
+                                         ? static_cast<double>(plancher.value()) + mediane_privee(s, k) * std::exp(x)
+                                         : static_cast<double>(median_public[k].value()) *
+                                               std::exp(dispersion_public[k] * x);
+        return Cents{std::llround(volume(s) * temps_complet)};
+    }
+
+    [[nodiscard]] Coefficient profil_a(int age) const noexcept {
+        std::size_t k = 0;
+        while (k < kPoints && age >= profil_ages[k]) {
+            ++k;
+        }
+        if (k == 0 || k == kPoints) {
+            return milliemes(profil[k == 0 ? 0 : kPoints - 1]);
+        }
+        const double f = static_cast<double>(age - profil_ages[k - 1]) / (profil_ages[k] - profil_ages[k - 1]);
+        return milliemes((1.0 - f) * profil[k - 1] + f * profil[k]);
+    }
+
+private:
+    [[nodiscard]] static Coefficient milliemes(double x) noexcept {
+        return Coefficient{static_cast<Coefficient::rep>(std::lround(1000.0 * x))};
+    }
+    [[nodiscard]] double volume(Sex s) const noexcept { return s == Sex::Female ? volume_femmes : 1.0; }
+    [[nodiscard]] double mediane_privee(Sex s, std::size_t k) const noexcept {
+        return static_cast<double>(exces_median[k].value()) * (s == Sex::Female ? exces_femmes : 1.0);
+    }
+    /// α + u de l'emploi `e` : la loi de nouvel_emploi, à l'envers.
+    [[nodiscard]] double ecart(Sex s, Diploma d, const EmploiPrecedent& e) const noexcept {
+        const std::size_t k = static_cast<std::size_t>(d);
+        const double salaire = static_cast<double>(e.salaire.value()) / volume(s);
+        if (e.etat == EpisodeState::EmploymentPrivate) {
+            return std::log(std::max(salaire - static_cast<double>(plancher.value()), 1.0) / mediane_privee(s, k));
+        }
+        return std::log(std::max(salaire, 1.0) / static_cast<double>(median_public[k].value())) / dispersion_public[k];
     }
 };
 

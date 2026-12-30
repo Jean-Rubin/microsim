@@ -100,11 +100,11 @@ TEST_CASE("fusion : tables en profondeur, tableaux remplacés", "[fast][scenario
     dir.write("base.toml", "name = \"base\"\n" + required_keys() +
                                "[synthetic.unions]\np_first = 0.8\np_married = 0.5\n"
                                "[output]\npanel = [\"persons\", \"episodes\"]\n"
-                               "[engine.labour]\nannual_wage = [{min = 1, max = 2}, {min = 3, max = 4}, {min = 5, max = 6}]\n");
+                               "[engine.salaire]\nexces_median = [1, 2, 3]\n");
     const auto leaf = dir.write("leaf.toml", "extends = \"base.toml\"\n"
                                              "[synthetic.unions]\np_first = 0.7\n"
                                              "[output]\npanel = [\"pensions\"]\n"
-                                             "[engine.labour]\nannual_wage = [{min = 7, max = 8}, {min = 9, max = 10}, {min = 11, max = 12}]\n");
+                                             "[engine.salaire]\nexces_median = [7, 8, 9]\n");
     const ResolvedScenario r = resolve_ok(leaf);
     const Scenario& s = r.scenario;
     // Table : la clé surchargée change, sa voisine est conservée.
@@ -113,9 +113,7 @@ TEST_CASE("fusion : tables en profondeur, tableaux remplacés", "[fast][scenario
     // Tableau : remplacé, jamais concaténé.
     REQUIRE(s.output.panel.size() == 1);
     CHECK(s.output.panel[0] == PanelTable::Pensions);
-    // Tableau de tables : remplacé lui aussi.
-    CHECK(s.engine.labour.annual_wage[0].min == Cents{7});
-    CHECK(s.engine.labour.annual_wage[2].max == Cents{12});
+    CHECK(s.engine.salaire.exces_median == std::array{Cents{7}, Cents{8}, Cents{9}});
     // Défauts du code pour tout ce qui n'est écrit nulle part.
     CHECK(s.synthetic.unions.p_widowhood == SyntheticParams{}.unions.p_widowhood);
     CHECK(s.name == "base");

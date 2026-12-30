@@ -423,12 +423,13 @@ void push_opt(ColumnData& c, std::vector<T>& values, const std::optional<V>& v, 
 // --- Déciles de salaire de carrière ---------------------------------------------------
 
 std::vector<std::optional<Decile>> career_deciles(const Population& pop, Year t0, Year last_year,
-                                                  CareerWindow window) {
+                                                  CareerWindow window, const SalaireParams* salaires) {
     const std::size_t n = pop.size<Persons>();
     const auto birth = pop.get<persons::BirthDate>();
     const auto death = pop.get<persons::DeathDate>();
     const auto groups = group_by<episodes::Person>(pop.table<Episodes>(), n);
-    const EpisodeColumns cols = episode_columns(pop);
+    EpisodeColumns cols = episode_columns(pop);
+    cols.par_age = SalaireParAge{salaires, pop.get<episodes::Person>(), pop.get<persons::BirthDate>()};
     const Date t0_start = first_day_of(t0);
     const Date horizon = first_day_of(last_year + years{1});
 

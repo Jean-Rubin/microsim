@@ -41,6 +41,8 @@ struct ContexteRg {
     LegislationBackendRef backend;
     const macro::IndicesMacro* indices;
     PartsFp parts_fp;
+    /// Profil des salaires par âge (engine/bilan.hpp) ; nul : salaires constants.
+    const SalaireParams* salaires = nullptr;
 };
 
 /// Colonnes de DroitsRg lues pour reconstituer une carrière.

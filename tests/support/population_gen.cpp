@@ -339,7 +339,8 @@ PersonId add_person(Population& pop, HouseholdId hh, Date birth, std::optional<D
                                        Field<persons::DebutActivite>{std::nullopt},
                                        Field<persons::DepartAnticipe>{std::nullopt},
                                        Field<persons::DateDepart>{std::nullopt},
-                                       Field<persons::PlannedProgressive>{std::nullopt});
+                                       Field<persons::PlannedProgressive>{std::nullopt},
+                                       Field<persons::EffetSalaire>{MilliLog{0}});
 }
 
 UnionId add_union(Population& pop, PersonId a, PersonId b, Date start, std::optional<Date> end,
