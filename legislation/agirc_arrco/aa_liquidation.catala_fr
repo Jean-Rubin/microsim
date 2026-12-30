@@ -21,7 +21,7 @@ point ; il n'est jamais revalorisé à partir du montant de l'année précédent
 
 Champ simplifié (registre `docs/ecarts-au-droit.md`, EAD-032) : ni versement
 unique, ni versement annuel des petites pensions ; pas de majoration pour enfant à
-charge ; majoration de 10 % sur tous les points, y compris d'avant 2012.
+charge ; majoration de 10 % sur les points Arrco d'avant 1999.
 
 ```catala-metadata
 # Points acquis, par régime et par période : ceux de l'Agirc sont en points Agirc.
@@ -59,12 +59,15 @@ déclaration coefficient_d_anticipation contenu décimal
 déclaration majoration_arrco contenu décimal
   dépend de points contenu PointsParPeriode
   égal à
-    10 % * (points.arrco_avant_1999 + points.arrco_1999_2011 + points.arrco_2012_2018)
+    10 % * points.arrco_avant_1999
+    + 5 % * points.arrco_1999_2011
+    + 10 % * points.arrco_2012_2018
 
 déclaration majoration_agirc contenu décimal
-  dépend de points contenu PointsParPeriode
+  dépend de points contenu PointsParPeriode, enfants contenu entier
   égal à
-    10 % * (points.agirc_avant_2012 + points.agirc_2012_2018)
+    4 % * (décimal de (Entier.min de (enfants - 1), 6)) * points.agirc_avant_2012
+    + 10 % * points.agirc_2012_2018
 
 déclaration champ d'application LiquidationPoints:
   entrée date_naissance contenu date
@@ -200,9 +203,18 @@ champ d'application LiquidationPoints:
 
 ## Majoration pour enfants nés ou élevés
 
-Articles 93 et 94 de l'ANI : 10 % des droits à partir de trois enfants, appréciés à
-la date d'effet. Elle se calcule sur les droits **avant** minoration (circulaire
+Articles 93 et 94 de l'ANI : 10 % des droits acquis depuis 2012, à partir de trois enfants,
+appréciés à la date d'effet. Elle se calcule sur les droits **avant** minoration (circulaire
 2020-02-DRJ, fiche 4, § II.2.1).
+
+Les points plus anciens gardent les taux de leur époque (article 94, 1 à 3) :
+
+- **Arrco, 1999 à 2011** : 5 % ;
+- **Agirc, avant 2012** : 8 % pour trois enfants, 12 % pour quatre, 16 % pour cinq, 20 % pour six,
+  24 % pour sept ou plus ;
+- **Arrco, avant 1999** : 10 à 30 % selon le nombre d'enfants, mais seulement si l'ancien règlement
+  de l'institution prévoyait une majoration ; 5 % si les points n'ont été inscrits qu'à la
+  liquidation. La population ne connaît pas l'institution. Le modèle garde 10 % pour tous (EAD-032).
 
 Elle est limitée au plafond annuel en vigueur à la date d'effet, qui évolue comme
 la valeur de service du point (article 94). Une fois converti en points, ce plafond
@@ -220,7 +232,7 @@ champ d'application LiquidationPoints:
     si nombre_enfants >= nombre_enfants_majoration
     alors
       (majoration_arrco de points)
-      + (majoration_agirc de points) * valeur_d_un_point_agirc
+      + (majoration_agirc de points, nombre_enfants) * valeur_d_un_point_agirc
       + points.depuis_2019 * taux_majoration_enfants
     sinon 0,0
 

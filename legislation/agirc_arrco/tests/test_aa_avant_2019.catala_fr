@@ -207,3 +207,95 @@ champ d'application TestPensionsAvant2019:
   assertion (en_2013.pension_mensuelle = 1 746,52 €)
   assertion (en_2013.pension_sans_majoration_ni_minoration = 1 898,39 €)
 ```
+
+## Cas 6 : majorations pour enfants, avant 2019
+
+Pension du cas 4, quatre enfants :
+
+- Arrco : 10 % × 3 000 + 5 % × 900 = 345 points ; × 1,1648 = 401,856 € ;
+- Agirc : 12 % × 10 000 = 1 200 points ; × 0,4132 = 495,84 € ; aucun plafond en 2009 ;
+- pension : (8 674,72 + 897,696) / 12 = 797,7013… → 797,70 € ;
+- en points : 345 + 1 200 × 0,347791548 = 762,3498… → 762,35.
+
+Pension du cas 5, trois enfants, avec sa minoration de 8 % :
+
+- Arrco, avant minoration : 300 + 45 + 15 = 360 points ; plafond de 1 000 / 1,2135 = 824,06 non
+  atteint ;
+- Agirc, après minoration : (8 % × 40 000 + 10 % × 1 000) × 0,92 = 3 036 points, au-delà du plafond de
+  1 000 / 0,4233 = 2 362,3907… ;
+- pension : (20 958,2164 + 360 × 1,2414 + 2 362,3907… × 0,4330) / 12 = 1 869,0029… → 1 869,00 € ;
+- en points : 360 + 2 362,3907… × 0,347791548 = 1 181,6195… → 1 181,62.
+
+Même pension, né le 1er août 1951 : sans plafond, 360 + 3 036 × 0,347791548 = 1 415,8951… → 1 415,90
+points, et 1 893,3090… → 1 893,31 €.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestMajorationsAvant2019:
+  résultat en_2009 contenu Aa_avant_2019.LiquidationPointsAvant2019
+  résultat en_2013 contenu Aa_avant_2019.LiquidationPointsAvant2019
+  résultat sans_plafond contenu Aa_avant_2019.LiquidationPointsAvant2019
+```
+
+```catala
+champ d'application TestMajorationsAvant2019:
+  définition en_2009 égal à résultat de Aa_avant_2019.LiquidationPointsAvant2019 avec {
+    -- date_naissance: |1949-07-10|
+    -- date_effet: |2009-08-01|
+    -- points: Aa_liquidation.PointsParPeriode {
+         -- arrco_avant_1999: 3000,0
+         -- arrco_1999_2011: 900,0
+         -- arrco_2012_2018: 0,0
+         -- agirc_avant_2012: 10000,0
+         -- agirc_2012_2018: 0,0
+         -- depuis_2019: 0,0
+       }
+    -- trimestres_decote: 0
+    -- liquidation_provisoire: faux
+    -- nombre_enfants: 4
+    -- valeur_service_arrco: 1,1648
+    -- valeur_service_agirc: 0,4132
+  }
+  définition en_2013 égal à résultat de Aa_avant_2019.LiquidationPointsAvant2019 avec {
+    -- date_naissance: |1952-03-15|
+    -- date_effet: |2013-07-01|
+    -- points: Aa_liquidation.PointsParPeriode {
+         -- arrco_avant_1999: 3000,0
+         -- arrco_1999_2011: 900,0
+         -- arrco_2012_2018: 150,0
+         -- agirc_avant_2012: 40000,0
+         -- agirc_2012_2018: 1000,0
+         -- depuis_2019: 0,0
+       }
+    -- trimestres_decote: 8
+    -- liquidation_provisoire: faux
+    -- nombre_enfants: 3
+    -- valeur_service_arrco: 1,2414
+    -- valeur_service_agirc: 0,4330
+  }
+  définition sans_plafond égal à résultat de Aa_avant_2019.LiquidationPointsAvant2019 avec {
+    -- date_naissance: |1951-08-01|
+    -- date_effet: |2013-07-01|
+    -- points: Aa_liquidation.PointsParPeriode {
+         -- arrco_avant_1999: 3000,0
+         -- arrco_1999_2011: 900,0
+         -- arrco_2012_2018: 150,0
+         -- agirc_avant_2012: 40000,0
+         -- agirc_2012_2018: 1000,0
+         -- depuis_2019: 0,0
+       }
+    -- trimestres_decote: 8
+    -- liquidation_provisoire: faux
+    -- nombre_enfants: 3
+    -- valeur_service_arrco: 1,2414
+    -- valeur_service_agirc: 0,4330
+  }
+  assertion (en_2009.points_majoration = 762,35)
+  assertion (en_2009.pension_mensuelle = 797,70 €)
+  assertion (en_2009.pension_sans_majoration = 722,89 €)
+  assertion (en_2013.points_majoration = 1181,62)
+  assertion (en_2013.pension_mensuelle = 1 869,00 €)
+  assertion (en_2013.pension_sans_majoration = 1 746,52 €)
+  assertion (sans_plafond.points_majoration = 1415,90)
+  assertion (sans_plafond.pension_mensuelle = 1 893,31 €)
+```

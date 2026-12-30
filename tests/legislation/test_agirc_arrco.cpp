@@ -544,6 +544,27 @@ TEMPLATE_TEST_CASE("Arrco et Agirc : pensions prises avant 2019, carrières à c
     // Cas 7 de test_aa_liquidation.catala_fr : effet en juillet 2022, points convertis.
     CHECK(liquider_une(ctx, date(1959, 6, 20), date(2022, 7, 1), kPoints2022, 0, 1) ==
           UnePension{{CentiPoints{837'571}, Taux{100'000}, CentiPoints{0}}, std::nullopt});
+    // Majorations pour enfants : cas 6 de test_aa_avant_2019, cas 8 de test_aa_liquidation.
+    CHECK(liquider_une(ctx, date(1949, 7, 10), date(2009, 8, 1), kPoints2009, 0, 4) ==
+          UnePension{{CentiPoints{737'792}, Taux{100'000}, CentiPoints{76'235}},
+                     MontantsAgircArrco{Cents{79'770}, Cents{72'289}, Cents{72'289}}});
+    CHECK(liquider_une(ctx, date(1952, 3, 15), date(2013, 7, 1), kPoints2013, 8, 3) ==
+          UnePension{{CentiPoints{1'830'945}, Taux{92'000}, CentiPoints{118'162}},
+                     MontantsAgircArrco{Cents{186'900}, Cents{174'652}, Cents{189'839}}});
+    CHECK(liquider_une(ctx, date(1951, 8, 1), date(2013, 7, 1), kPoints2013, 8, 3) ==
+          UnePension{{CentiPoints{1'830'945}, Taux{92'000}, CentiPoints{141'590}},
+                     MontantsAgircArrco{Cents{189'331}, Cents{174'652}, Cents{189'839}}});
+    // Le plafond vaut pour les nés depuis le 2 août 1951 et les effets depuis le 1er janvier 2012.
+    const auto majoration_de = [&](Date naissance, Date effet) {
+        return liquider_une(ctx, naissance, effet, kPoints2013, 8, 3).pension.majoration;
+    };
+    CHECK(majoration_de(date(1951, 8, 2), date(2013, 7, 1)) == CentiPoints{118'162});
+    CHECK(majoration_de(date(1952, 3, 15), date(2012, 1, 1)) == CentiPoints{118'162});
+    CHECK(majoration_de(date(1952, 3, 15), date(2011, 12, 1)) == CentiPoints{141'590});
+    for (const auto& [enfants, majoration] : {std::pair{3, 72'301}, std::pair{5, 100'125}, std::pair{8, 127'948}}) {
+        CHECK(liquider_une(ctx, date(1959, 6, 20), date(2022, 7, 1), kPoints2022, 0, enfants).pension.majoration ==
+              CentiPoints{majoration});
+    }
     // Retraite progressive : même plancher de 0,78 avant et après 2019.
     for (const Date effet : {date(2013, 7, 1), date(2022, 7, 1)}) {
         CHECK(liquider_une(ctx, date(1955, 3, 15), effet, kPoints2009, 30, 0, NatureLiquidation::Provisoire)

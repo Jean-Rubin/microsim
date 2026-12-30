@@ -173,7 +173,7 @@ std::optional<PensionId> ligne(const Population& pop, PersonId p, PersonId origi
 
 CentiPoints points(const Population& pop, PensionId r) { return pop.get<pensions::Points>()[r]; }
 
-CentiPoints points_acquis_par(const Population& pop, PersonId p) {
+PointsAcquis points_par_periode(const Population& pop, PersonId p) {
     PointsAcquis acquis;
     for (const DroitsAgircArrcoId r : pop.table<DroitsAgircArrco>().row_ids()) {
         if (pop.get<droits_agirc_arrco::Person>()[r] == p) {
@@ -181,8 +181,10 @@ CentiPoints points_acquis_par(const Population& pop, PersonId p) {
                            pop.get<droits_agirc_arrco::PointsTranche2>()[r]);
         }
     }
-    return acquis.total();
+    return acquis;
 }
+
+CentiPoints points_acquis_par(const Population& pop, PersonId p) { return points_par_periode(pop, p).total(); }
 
 /// 60 % des points, à la part num / den, au centième le plus proche.
 CentiPoints reverses(CentiPoints p, std::int64_t num = 1, std::int64_t den = 1) {
@@ -473,7 +475,7 @@ TEST_CASE("réversion Agirc-Arrco simulée : remariage avec le défunt", "[fast]
 TEST_CASE("réversion Agirc-Arrco simulée : droits du défunt", "[fast][legislation][reversion]") {
     Population pop{2020y};
     // 1. Mort en emploi à 51 ans : points acquis jusqu'au décès, sans minoration. Trois
-    //    enfants : majoration de 10 %, entièrement réversible.
+    //    enfants : majoration entièrement réversible, au taux de chaque période de points Arrco.
     const PersonId actif = personne(pop, {.naissance = ymd(1965, 2, 3),
                                           .deces = ymd(2016, 8, 20),
                                           .emploi_du = ymd(1985, 1, 1),
@@ -506,7 +508,12 @@ TEST_CASE("réversion Agirc-Arrco simulée : droits du défunt", "[fast][legisla
     const CentiPoints acquis = points_acquis_par(pop, actif);
     CHECK(pop.get<pensions::Start>()[*r] == ymd(2016, 9, 1));
     CHECK(points(pop, *r) == reverses(acquis));
-    CHECK(pop.get<pensions::PointsMajoration>()[*r] == CentiPoints{(acquis.value() + 5) / 10});
+    const PointsAcquis x = points_par_periode(pop, actif);
+    REQUIRE((x.agirc_avant_2012 + x.agirc_2012_2018 + x.depuis_2019) == CentiPoints{0});
+    REQUIRE(x.arrco_1999_2011 > CentiPoints{0});
+    const std::int64_t centiemes =
+        10 * x.arrco_avant_1999.value() + 5 * x.arrco_1999_2011.value() + 10 * x.arrco_2012_2018.value();
+    CHECK(pop.get<pensions::PointsMajoration>()[*r] == CentiPoints{(centiemes + 50) / 100});
     CHECK(pop.get<pensions::MonthlyAmount>()[*r] > pop.get<pensions::BaseAmount>()[*r]);
 
     const auto propre = ligne(pop, minore, minore);

@@ -228,7 +228,8 @@ champ d'application LiquidationPointsAvant2019:
 
 ## Majorations pour enfants nés ou élevés
 
-À partir de trois enfants, taux de `Aa_liquidation`. Deux règles diffèrent avant 2019 (guide des salariés n° 9) :
+À partir de trois enfants, les taux de chaque période d'acquisition sont ceux que l'article 94
+de l'ANI a gardés (`Aa_liquidation`). Deux règles diffèrent avant 2019 (guide des salariés n° 9) :
 
 - à l'**Agirc**, la majoration se calcule après la minoration pour anticipation ; à
   l'**Arrco**, avant ;
@@ -259,7 +260,7 @@ champ d'application LiquidationPointsAvant2019:
   définition majoration_agirc égal à
     si nombre_enfants < nombre_enfants_majoration alors 0,0 sinon
     soit m égal à
-      (Aa_liquidation.majoration_agirc de points) * coefficient_anticipation
+      (Aa_liquidation.majoration_agirc de points, nombre_enfants) * coefficient_anticipation
     dans
     si plafonnee alors (Décimal.min de m, plafond_majoration_agirc) sinon m
 ```
