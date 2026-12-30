@@ -319,11 +319,60 @@ La tâche 0 passe avant tout calage : elle change des pensions. Les tâches 1 et
       - tâche 5 : les réversions Agirc-Arrco et l'ASPA dépendent maintenant de l'historique public ; mesurer à partir de cette base ;
       - tâche 6 : les règles des carrières longues publiques et du départ des actifs dès 55 ans sont prêtes, le générateur ne s'en sert pas (EAD-057) ;
       - tâche 7 : la part des pensions portées au minimum garanti (EAD-050) date de J4, à remesurer avec les nouveaux salaires.
-- [ ] **5. Complémentaires historiques**
+- [x] **5. Complémentaires historiques**
   - Points Arrco et Agirc distincts avant 2019, taux et salaires de référence, conversion, coefficient de solidarité des pensions liquidées de 2019 à 2023.
   - Le modèle ignore le statut de cadre : règle d'imputation à choisir et à inscrire.
   - Les réversions ouvertes avant 2014 gardent leur traitement actuel (EAD-028).
   - *Fin* : cas types de carrières à cheval sur 2019 ; `native_agirc_arrco.cpp` à jour, différentiel exact ; EAD-001 réduit.
+  - **Compte rendu** (30 décembre 2026) : les points d'avant 2019 sont ceux de l'Arrco et de l'Agirc, et une pension complémentaire suit les règles de sa date d'effet, en Catala et en natif.
+    - **Règles** (textes et barèmes : [sources-J5.md](sources-J5.md), § 5) :
+
+      | Règle | Ce qui est codé |
+      | :- | :- |
+      | Points Arrco | jusqu'au plafond, pour tous ; taux obligatoire de 2,5 % à 6,2 % et salaire de référence de chaque année |
+      | Points Agirc | au-delà du plafond, jusqu'à quatre plafonds, huit depuis 1991 ; taux de 8 % à 16,44 % |
+      | Statut de cadre | cadre l'année où le salaire dépasse le plafond (D7, EAD-080) |
+      | Conversion | au 1er janvier 2019, 1 point Agirc = 0,347791548 point |
+      | Pension prise avant 2019 | valeur de service de chaque régime, table d'anticipation inchangée, majorations sous le plafond de chaque régime depuis 2012 |
+      | Majoration pour enfants | taux de la période d'acquisition : Arrco 10, 5 puis 10 % ; Agirc 8 à 24 % avant 2012, puis 10 % |
+      | Pensions déjà servies | valeurs publiées du point, de 1961 à 2026 |
+      | Coefficient de solidarité | 0,90, 0,95 ou rien selon la CSG ; trois ans au plus, jusqu'à 67 ans et jusqu'au 31 mars 2024 ; effets de janvier 2019 à novembre 2023 |
+      | Majorants | 1,10, 1,20 ou 1,30 pendant un an, après deux, trois ou quatre ans de report |
+
+    - **Effet à 10⁵ personnes**, un commit par cause, sur la masse Agirc-Arrco de droit propre :
+
+      | Cause | 2020 | 2026 | 2040 | Cumul 2020-2070 | Tous régimes, cumul |
+      | :- | -: | -: | -: | -: | -: |
+      | Valeur du point de 1961 à 2018 | 0 | 0 | 0 | 0 | 0 |
+      | Points de l'Arrco et de l'Agirc | −27,96 % | −19,20 % | −6,99 % | −6,23 % | −1,36 % |
+      | Majorations par période | −0,10 % | −0,14 % | −0,15 % | −0,11 % | −0,03 % |
+      | Solidarité et majorants | −0,17 % | 0 | 0 | −0,01 % | 0 |
+
+      Ensemble, par régime (SRE, CNRACL et RAFP : 0,03 % au plus) :
+
+      | Régime | 2020 | 2026 | 2040 | Cumul 2020-2070 |
+      | :- | -: | -: | -: | -: |
+      | Agirc-Arrco | −28,2 % | −19,3 % | −7,1 % | −6,35 % |
+      | Réversion Agirc-Arrco | −35,1 % | −27,0 % | −11,5 % | −8,24 % |
+      | Régime général | +0,1 % | +0,1 % | 0 | +0,02 % |
+      | Réversion du régime général | +23,2 % | +14,5 % | +4,1 % | +3,14 % |
+      | ASPA | +21,3 % | +6,0 % | +2,2 % | +2,62 % |
+      | Total | −7,4 % | −4,8 % | −1,7 % | −1,39 % |
+
+      L'ancien calcul donnait à toutes les années les taux de 2019 (6,20 et 17 %) et un salaire de référence projeté en arrière. La réversion du régime général et l'ASPA montent parce que les ressources baissent.
+    - **Sensibilité au statut de cadre** (demandée avec D7), à 10⁵ personnes : si personne n'est cadre, la masse de droit propre baisse de 12,0 % en 2020, 9,4 % en 2026, 5,6 % en 2040 et 3,75 % en cumul ; les réversions, de 13,4, 11,9, 7,3 et 4,6 %. Par décennie de naissance, droits propres puis réversions : 1920, −16,4 et −16,7 % ; 1930, −14,3 et −15,1 % ; 1940, −11,1 et −11,9 % ; 1950, −8,4 et −9,6 % ; 1960, −5,5 et −7,6 % ; 1970, −2,2 et −3,1 % ; rien ensuite. La garantie minimale de points ajouterait 1,1 % au cumul au-dessus du plafond, de l'ordre de 4 % si elle s'étendait dès 80 % du plafond.
+    - **Points et pensions acquis depuis 2019** : inchangés. Preuve : l'empreinte de `test_aa_depuis_2019.cpp`, calculée avec l'ancien code et retrouvée avec le nouveau. Trois exceptions, toutes dues au nouveau droit : le coefficient temporaire ; les pensions de base et réversions qui lisent la complémentaire (plafond du minimum contributif, ressources) ; les points d'avant 2019 d'une pension prise ensuite.
+    - **Preuves** : cas types à la main en Clerk (`test_aa_avant_2019`, `test_aa_liquidation`, `test_aa_coefficients_temporaires`) et en C++ ; taux et tranches vérifiés pour chacune des 62 années ; différentiel natif = Catala exact à 20 000 tirages ; 44 défauts volontaires, tous détectés, dont huit seulement après l'ajout d'un cas ; rejeu de 10⁵ personnes sur 4 graines sans refus ; audit annuel de 2020 à 2070 sans écart et sorties identiques entre Catala et natif, à 10⁴ personnes ; cinq contrefactuels rejoués avec audit annuel, aucun écart hors champ (3 385 à 11 963 personnes, 26 paires de colonnes).
+    - **Corrigé en route** : la liquidation d'essai à une date antérieure comptait l'emploi repris après le départ (une personne sur 4 650) ; trois mutateurs de la date d'effet cassaient deux invariants au lieu d'un.
+    - **Temps** : `TauxPlein`, 1 thread, 18,06 s en médiane de six (17,94 à 18,10), garde-fou de 20 s ; 17,73 s (17,62 à 17,85) pour le code d'avant la tâche, dans la même séance.
+    - **Écarts** : EAD-001 réduit ; EAD-015, 031 et 032 revus ; EAD-079 (solidarité, revenu fiscal estimé) et EAD-080 (cadres, taux, garantie minimale) ajoutés.
+    - **À trancher par l'utilisateur** :
+      - **taux de cotisation d'avant 1999** : le modèle prend les taux que les accords imposaient. Beaucoup d'entreprises cotisaient plus : le taux moyen publié par le COR est de 13,5 à 14,4 % à l'Agirc avant 1994, contre 8 % ici, et de 5,4 % à l'Arrco, contre 4 %. Avec ces taux moyens, la masse de droit propre monterait de 38,7 % en 2020, 27,2 % en 2026, 11,8 % en 2040 et 9,6 % en cumul, et elle passerait de 42 à 58 % de celle du régime général en 2020. **Proposition** : prendre les taux moyens, plus proches de ce que les générations d'avant 1960 ont acquis. Contrepartie : chaque salarié reçoit la moyenne, alors que le droit dépendait de son entreprise. La règle ne change pas, seulement deux tables de taux ;
+      - **majoration pour enfants des points Arrco d'avant 1999** : le droit dépend de l'ancien règlement de chaque institution, que la population ne connaît pas. Le modèle garde 10 % pour tous. Sans aucune majoration : −1,0 % en 2020, −0,24 % en cumul ; de 10 à 30 % pour tous : +0,4 et +0,08 %. **Proposition** : ne rien changer.
+    - **Pour la suite** :
+      - tâche 6 : les départs passés dépendent maintenant aussi des valeurs d'avant 2019 ; le coefficient de solidarité ne concerne que des départs au taux plein de 2019 à 2023, à remesurer ;
+      - tâche 7 : la part des salaires au-dessus du plafond commande les points Agirc ; remesurer la sensibilité au statut de cadre avec les nouvelles carrières ;
+      - tâche 14 : comparer la masse Agirc-Arrco de 2020 à celle du régime général avant de juger le calage des pensions.
 - [ ] **6. Départs passés et rejeu**
   - Le générateur tire les départs passés par génération, sexe et catégorie. L'âge plancher est demandé à la législation (`legislation/ouverture.hpp`), pas recopié. Départs pour carrière longue compris (EAD-057).
   - Emploi de retraité déjà en cours à T0 (EAD-058) : épisodes privés après `DateDepart`, que les invariants acceptent déjà.
@@ -402,7 +451,7 @@ Mis à jour à la tâche 1, le 28/12/2026. « Lu » : fichiers ouverts, adresses
 | COR (rapport de juin 2026), base LEGI, DGAFP | tâches 1, 4 et 15 | lu |
 | [*Économie et Statistique* n° 441-442](https://www.insee.fr/fr/statistiques/fichier/1377519/ES441G.pdf) ; [COR, 25/01/2012, document n° 4](https://www.cor-retraites.fr/sites/default/files/2019-06/doc-1624.pdf) | tâches 11 et 14 | accessible |
 | Circulaires et barèmes de la CNAV | tâches 0, 2 et 3 | lu : barèmes en JSON, coefficients de 1949 à 2026 ([sources-J5.md](sources-J5.md), § 1 et 2) |
-| Agirc-Arrco : taux, salaires de référence et valeurs du point avant 2019 | tâche 5 | **lus** dans les barèmes du COR et de l'IPP ([sources-J5.md](sources-J5.md), § 5) ; accords d'origine non lus |
+| Agirc-Arrco : taux, salaires de référence et valeurs du point avant 2019 | tâche 5 | **lus** dans les barèmes du COR et de l'IPP ([sources-J5.md](sources-J5.md), § 5) ; convention de 1947 et accord de 1961 pas lus en entier |
 | Barèmes de l'IPP | tâches 2 à 5 | **lus** : dépôt YAML public sur GitLab, licence ouverte ([sources-J5.md](sources-J5.md), § 1). Rien à fournir |
 | Mahieu et Blanchet, « Estimating Models of Retirement Behavior on French Data » (NBER, c10702) | tâche 14, utile sans être bloquant | refusé (403) : à fournir par l'utilisateur |
 
