@@ -126,6 +126,19 @@ TEST_CASE("départ : taux plein atteint par la durée en cours d'année", "[fast
     CHECK(pop.get<pensions::Start>()[PensionId{1}] == ymd(2020, 7, 1));
 }
 
+TEST_CASE("départ : les droits projetés suivent le profil des salaires", "[fast][engine]") {
+    // Le même cas, avec un profil de moitié à 62 ans, l'âge atteint en 2020 : 4 650 € cette année-là. Le
+    // 1er semestre (2 312 €) ne donne plus qu'un trimestre ; il en faut deux, acquis au 1/10 (3 481 €).
+    SalaireParams loi;
+    loi.profil_ages = {16, 22, 32, 45, 61, 62};
+    loi.profil = {1.0, 1.0, 1.0, 1.0, 1.0, 0.5};
+    loi.structure.fill(1.0);
+    legislation::ContexteRg ctx = reference_legislation();
+    ctx.salaires = &loi;
+    const std::vector<Worker> carriere{{ymd(1958, 1, 1), ymd(1978, 10, 1), Cents{930'000}}};
+    CHECK(planned(replay(carriere, ctx), PersonId{0}) == ymd(2020, 10, 1));
+}
+
 TEST_CASE("départ : pas le jour où commence la situation en cours", "[fast][engine]") {
     // Né le 1/1/1959, 62 ans le 1/1/2021, plus de 167 trimestres : taux plein dès
     // le 1er janvier. Un changement d'emploi tiré le 31/12/2020 prend effet ce même

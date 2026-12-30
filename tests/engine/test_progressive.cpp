@@ -174,7 +174,8 @@ TEST_CASE("retraite progressive : le même emploi continue, à la quotité", "[f
     const EpisodeState emploi = GENERATE(kPrive, EpisodeState::EmploymentFpActive);
     EngineParams params;
     params.mortality.gompertz_a = {0.0004, 0.0004};
-    params.labour.age_multiplier.fill(2.0);
+    // On quitte rarement l'emploi public : risques relevés, pour que des emplois finissent le jour même.
+    params.labour.age_multiplier.fill(emploi == kPrive ? 2.0 : 20.0);
     params.labour.duration_threshold[career_index(emploi)] = days{2'000};
     params.labour.after_threshold[career_index(emploi)].fill(4.0);
     params.departure.progressive.quotite = {Quotite{40}, Quotite{80}};

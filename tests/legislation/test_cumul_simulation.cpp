@@ -187,6 +187,46 @@ TEST_CASE("cumul : le plafond suit le dernier salaire d'avant le départ, à tem
     CHECK(out.revenu == std::accumulate(revenus.begin(), revenus.end(), Cents{0}));
 }
 
+TEST_CASE("cumul : le dernier salaire suit le profil par âge", "[fast][legislation][cumul]") {
+    // Profil de moitié à 62 ans, l'âge du dernier emploi ; entier à 66 ans, celui de la reprise. Un
+    // salaire de 96 000 € avec le profil donne la même réduction qu'un salaire de 48 000 € sans lui.
+    const legislation::ContexteRg& ctx = reference_legislation();
+    SalaireParams loi;
+    loi.profil_ages = {16, 22, 32, 45, 62, 66};
+    loi.profil = {0.5, 0.5, 0.5, 0.5, 0.5, 1.0};
+    loi.structure.fill(1.0);
+    const auto reduction = [&](Cents dernier, const SalaireParams* profil) {
+        Population pop{2025y};
+        const PersonId p = add_person(pop, add_household(pop), ymd(1957, 12, 15));
+        add_episode(pop, p, ymd(2010, 1, 1), ymd(2020, 1, 1), kPrive, dernier);
+        add_episode(pop, p, ymd(2020, 1, 1), ymd(2022, 1, 1), kRetraite, Cents{0});
+        add_episode(pop, p, ymd(2022, 1, 1), std::nullopt, kPrive, Cents{3'000'000});
+        std::vector<EpisodeId> eps;
+        for (const EpisodeId e : pop.table<Episodes>().row_ids()) {
+            eps.push_back(e);
+        }
+        legislation::RetraiteEnEmploi r{.person = p,
+                                        .naissance = ymd(1957, 12, 15),
+                                        .deces = std::nullopt,
+                                        .depart = ymd(2020, 1, 1),
+                                        .pensions = {},
+                                        .trimestres_manquants = Trimestres{10}};
+        r.pensions[PensionPropre::RegimeGeneral] = {EtatPension::Prise, ymd(2020, 1, 1), Cents{240'000}};
+        EpisodeColumns ep = colonnes(pop);
+        ep.salarie = SalarieColumns{profil, pop.get<episodes::Person>(), pop.get<persons::BirthDate>(), {}, {}};
+        legislation::LotCumul lot;
+        lot.commencer(ctx, 2023y);
+        lot.ajouter(r, ep, eps);
+        REQUIRE(lot.size() == 1);
+        REQUIRE(lot.executer(ctx).has_value());
+        return lot.resultat(0).reductions[PensionPropre::RegimeGeneral];
+    };
+    const Cents attendue = reduction(Cents{4'800'000}, nullptr);
+    CHECK(attendue > Cents{0});
+    CHECK(reduction(Cents{9'600'000}, &loi) == attendue);
+    CHECK(reduction(Cents{9'600'000}, nullptr) < attendue);
+}
+
 TEST_CASE("cumul : une retraite progressive commencée avant 2027 garde les anciennes règles",
           "[fast][legislation][cumul]") {
     // Mi-temps de retraite progressive, 18 000 € par an, puis retraite le 1/2/2028 et emploi un an

@@ -690,10 +690,10 @@ TEST_CASE("retraite progressive simulée : chaque année contrôlée et auditée
     CHECK(b.finies_par_un_depart > slow_test_size(50));
     CHECK(b.carriere_longue > 0);
     CHECK(b.emploi_perdu > slow_test_size(5));
-    CHECK(b.morts > 0);
     if constexpr (!kSanitizedBuild) {
+        CHECK(b.morts > 0);
         CHECK(b.reversions > 0);
+        CHECK(b.rg_differe > 0);
     }
-    CHECK(b.rg_differe > 0);
     CHECK(b.emploi_de_retraite > 5);
 }

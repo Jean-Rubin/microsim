@@ -1,10 +1,13 @@
 // Loi de carrière commune au générateur et à la simulation (population/carriere.hpp) et accès à
 // l'emploi réglé sur les taux d'emploi observés (population/acces_emploi.hpp). J5, tâche 7.
 
+#include "support/engine_support.hpp"
+
 #include "microsim/calendar.hpp"
 #include "microsim/engine/bilan.hpp"
 #include "microsim/engine/transitions.hpp"
 #include "microsim/population/acces_emploi.hpp"
+#include "microsim/population/replay.hpp"
 #include "microsim/population/synthetic.hpp"
 
 #include <catch2/catch_approx.hpp>
@@ -266,6 +269,57 @@ TEST_CASE("salaires : ce qu'un emploi garde du précédent", "[fast][population]
     }
 }
 
+TEST_CASE("salaires : la simulation garde les écarts d'un emploi à l'autre et en donne un aux enfants",
+          "[fast][population][engine]") {
+    // Persistance entière : deux emplois privés de suite, chômage compris, ont le même salaire.
+    EngineParams e = regles();
+    e.salaire.persistance = 1.0;
+    microsim::testing::sans_emploi_de_retraite(e);  // il reprend le dernier salaire, même public
+    const legislation::ContexteRg& ctx = microsim::testing::reference_legislation();
+    auto rejouee = rejouer_droits(PopulationBeforeReplay{generer(sans_arrivees(2020y, 2'000), e)}, ctx, e.departure,
+                                  kSeed, rng::Replication{0});
+    REQUIRE(rejouee.has_value());
+    Population pop = std::move(*rejouee);
+    const std::size_t avant_t0 = pop.size<Persons>();
+    const auto r = simulate(pop, make_annual_scheduler(e, ctx), SimulationOptions{.seed = kSeed, .last_year = 2023y});
+    REQUIRE(r.has_value());
+    const auto personne = pop.get<episodes::Person>();
+    const auto etat = pop.get<episodes::State>();
+    const auto salaire = pop.get<episodes::Wage>();
+    const auto quotite = pop.get<episodes::Quotite>();
+    std::vector<std::optional<Cents>> prive(pop.size<Persons>());
+    std::size_t reprises = 0;
+    for (const EpisodeId i : pop.table<Episodes>().row_ids()) {
+        // Une retraite progressive garde le même salaire, à temps partiel.
+        if (etat[i] != EpisodeState::EmploymentPrivate || quotite[i] != kTempsPlein) {
+            continue;
+        }
+        std::optional<Cents>& dernier = prive[personne[i].value()];
+        if (dernier && pop.get<episodes::Start>()[i] >= Date{sys_days{2020y / January / 1}}) {
+            ++reprises;
+            // L'arrondi au centime du salaire public, peu dispersé, se voit un peu plus dans le privé.
+            const auto ecart = static_cast<double>((salaire[i] - *dernier).value());
+            INFO("personne " << personne[i].value() << " : " << dernier->value() << " puis " << salaire[i].value());
+            CHECK(std::abs(ecart) < 1e-5 * static_cast<double>(dernier->value()));
+        }
+        dernier = salaire[i];
+    }
+    CHECK(reprises > 300);
+
+    // Enfants nés pendant la simulation : même loi que les autres.
+    double carres = 0.0;
+    std::size_t enfants = 0;
+    for (const PersonId p : pop.table<Persons>().row_ids()) {
+        if (p.value() >= avant_t0) {
+            const double x = pop.get<persons::EffetSalaire>()[p].value() / 1000.0;
+            carres += x * x;
+            ++enfants;
+        }
+    }
+    REQUIRE(enfants > 80);
+    CHECK(std::sqrt(carres / static_cast<double>(enfants)) == Approx(e.salaire.sigma_effet).epsilon(0.25));
+}
+
 TEST_CASE("salaires : profil par âge", "[fast][population]") {
     const SalaireParams s;
     CHECK(s.profil_a(14) == Coefficient{600});
@@ -292,7 +346,9 @@ TEST_CASE("salaires : le salaire moyen du modèle suit le SMPT", "[fast][populat
         for (const EpisodeId e : pop.table<Episodes>().row_ids()) {
             const Date debut = std::max(cols.start[e], first_day_of(Year{an}));
             const Date fin = std::min(cols.end[e].value_or(pop.as_of()), first_day_of(Year{an + 1}));
-            if (is_employment(cols.state[e]) && debut < fin) {
+            // Avant le rejeu, personne n'est parti à la retraite : les moins de 60 ans seulement.
+            const int age = an - static_cast<int>(year_of(cols.salarie.birth[cols.salarie.person[e]]));
+            if (is_employment(cols.state[e]) && debut < fin && age < 60) {
                 const double j = static_cast<double>((fin - debut).count());
                 masse += j * static_cast<double>(salaire_annuel(cols, e, Year{an}).value());
                 jours += j;

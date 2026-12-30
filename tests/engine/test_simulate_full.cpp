@@ -23,6 +23,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <omp.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <chrono>
@@ -50,7 +51,7 @@ TEST_CASE("simulation complète 2020-2070, 10⁴ individus : aucune violation, a
     // Hypothèses macroéconomiques du COR (params/hypotheses_macro.csv).
     const TestLegislation cor{{}, cor_hypotheses()};
     const legislation::ContexteRg& ctx = cor.context();
-    const EngineParams params;
+    const EngineParams params = parametres_de_reference();
     const ValidationBounds bounds;
 
     // 2 820 foyers d'origine : environ 10⁴ personnes à T0 (10³ sous sanitizers,
@@ -58,7 +59,7 @@ TEST_CASE("simulation complète 2020-2070, 10⁴ individus : aucune violation, a
     const auto t_replay = Clock::now();
     SyntheticParams sp;
     sp.households = slow_test_size(2'820);
-    auto generated = generate_synthetic_population(kSeed, sp);
+    auto generated = generate_synthetic_population(kSeed, sp, params);
     REQUIRE(generated.has_value());
     auto replayed = rejouer_droits(std::move(*generated), ctx, params, kSeed, rng::Replication{0});
     REQUIRE(replayed.has_value());
@@ -87,6 +88,7 @@ TEST_CASE("simulation complète 2020-2070, 10⁴ individus : aucune violation, a
     const TauxPlein taux_plein{params.departure, ctx};
 
     std::array<double, 11> t{};  // a, b2, e, f, validate, validate_droits, audit, b1, b1 bis, b3, e bis
+    AspaCoverage aspa{};  // situations d'ASPA : le barème suit les prix, les allocataires sont peu nombreux en 2070
     for (Year y = 2020y; y <= 2070y; y += years{1}) {
         const YearContext yc{y, kSeed};
         const std::size_t log_before = pop.size<LegislationLog>();
@@ -130,6 +132,10 @@ TEST_CASE("simulation complète 2020-2070, 10⁴ individus : aucune violation, a
         t[4] += secs(c5 - c4);
         t[5] += secs(c6 - c5);
         t[6] += secs(c7 - c6);
+        if (y == 2030y || y == 2070y) {
+            const AspaCoverage a = aspa_coverage(pop);
+            std::ranges::transform(aspa, a, aspa.begin(), [](auto x, auto z) { return std::max(x, z); });
+        }
     }
     const auto c_full = Clock::now();
     const auto full = legislation::audit_legislation(pop, ctx);
@@ -207,15 +213,12 @@ TEST_CASE("simulation complète 2020-2070, 10⁴ individus : aucune violation, a
             CHECK(rv[c] > 0);
         }
     }
-    // Situations d'ASPA.
-    const AspaCoverage aspa = aspa_coverage(pop);
+    // Situations d'ASPA, fin 2030 ou fin 2070.
     report << "\nASPA :";
     for (std::size_t c = 0; c < kAspaCaseCount; ++c) {
         const auto cas = static_cast<AspaCase>(c);
         report << " " << aspa_case_name(cas) << " " << aspa[c];
-        // Le générateur donne au moins un emploi à chacun : les personnes sans carrière
-        // sont testées sur des populations construites (test_aspa_simulation.cpp).
-        if (slow_test_size(10) == 10 && cas != AspaCase::SansCarriere) {
+        if (slow_test_size(10) == 10) {
             INFO(aspa_case_name(cas));
             CHECK(aspa[c] > 0);
         }

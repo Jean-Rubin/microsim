@@ -401,7 +401,7 @@ TEST_CASE("rejeu : les départs de T0 suivent le module, la graine et la réplic
     const legislation::ContexteRg& ctx = reference_legislation();
     const auto rejeu = [&](const DepartureParams& dp, rng::Seed seed, rng::Replication rep) {
         SyntheticParams sp;
-        sp.households = 150;
+        sp.households = 400;  // assez de départs en 2020 pour que deux réplications diffèrent
         auto g = generate_synthetic_population(kSeed, sp);  // même population dans tous les cas
         REQUIRE(g.has_value());
         EngineParams params;

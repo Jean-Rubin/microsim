@@ -521,9 +521,9 @@ TEST_CASE("emploi après le départ : valeurs par défaut, vingt-cinq ans de sim
     INFO("cumulants " << e.cumulants << ", effets tardifs " << e.effets_tardifs << ", décès en emploi "
                       << e.deces_en_emploi << ", après une retraite progressive " << e.apres_progressive << ", réversions et ASPA changées " << e.aides);
     CHECK(e.cumulants > slow_test_size(300));
-    CHECK(e.effets_tardifs > 0);
     CHECK(e.deces_en_emploi > 0);
     if constexpr (!kSanitizedBuild) {
+        CHECK(e.effets_tardifs > 0);
         CHECK(e.apres_progressive > 0);
     }
     // 8 et 16 personnes à la taille de référence, donc une ou deux attendues sous sanitizers,

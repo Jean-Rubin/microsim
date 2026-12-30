@@ -5,6 +5,7 @@
 #include "microsim/engine/annual_schedule.hpp"
 #include "microsim/engine/simulate.hpp"
 #include "microsim/engine/transition_params.hpp"
+#include "microsim/population/acces_emploi.hpp"
 #include "microsim/legislation/baremes_rg.hpp"
 #include "microsim/legislation/baremes_transitions.hpp"
 #include "microsim/legislation/catala_backend.hpp"
@@ -175,6 +176,19 @@ inline EngineParams quiet_params() {
     p.labour.acces_public_tardif = 1.0;
     p.labour.inactivite_sexe.fill(1.0);
     sans_emploi_de_retraite(p);
+    return p;
+}
+
+/// Paramètres du scénario de référence : l'accès à l'emploi est réglé sur les taux observés. Sans
+/// ce réglage (`EngineParams{}`), presque tout le monde travaille.
+inline EngineParams parametres_de_reference() {
+    static const EngineParams p = [] {
+        const auto taux = charger_taux_emploi(std::filesystem::path{MICROSIM_PARAMS_DIR} / "taux_emploi.csv");
+        REQUIRE(taux.has_value());
+        EngineParams e;
+        e.labour.acces = regler_acces(*taux, e.labour, e.diplomes);
+        return e;
+    }();
     return p;
 }
 
