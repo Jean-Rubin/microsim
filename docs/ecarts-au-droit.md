@@ -1038,6 +1038,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   | `HasardCale` | 0,00 % | 0,01 % | 0,03 % | 0,08 % | 0,10 % |
 
   Le générateur retardait des départs jusqu'à huit trimestres après l'âge du taux plein. Le rejeu fait partir presque tout le monde à cet âge : aucune pension en cours en 2020 n'est plus concernée avec `TauxPlein`, et une seule ensuite. Avec `HasardCale`, 1 913 des pensions prises depuis septembre 2023 le sont, d'un trimestre en général, pour un gain moyen de 3 %. Le résultat dépend du risque de départ au taux plein, mal connu (EAD-057) : à 0,35 par mois au lieu de 3, 0,06 % en 2020.
+- **Décision** (30 décembre 2026) : ne pas coder la règle maintenant. L'enjeu est à remesurer à la fin de la tâche 7 de J5 ; au-delà de 0,1 % de la masse, la règle est codée avant la tâche 14.
 - **Tests** : aucun (mesure ci-dessus).
 - **Depuis** : J5, tâche 3 ; écart antérieur, non inscrit jusque-là.
 
