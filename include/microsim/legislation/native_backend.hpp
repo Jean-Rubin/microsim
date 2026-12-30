@@ -3,7 +3,7 @@
 // Backend natif de la législation (SPEC.md § 7.3, décision de la tâche 12) :
 // la liquidation du régime général (LiquidationRg) et celle de la pension publique
 // (LiquidationFp ; J4, tâche 6) réécrites en C++ avec des entiers, ainsi que l'acquisition
-// des points Agirc-Arrco (AcquisitionPoints ; J4, tâche 1) et le montant annuel de ces
+// des points Agirc-Arrco (AcquisitionPoints ; J4, tâche 1 ; AcquisitionPointsAvant2019 ; J5, tâche 5) et le montant annuel de ces
 // pensions (ServicePoints ; J3, tâche 6), et la revalorisation des pensions de base
 // (RevalorisationRg ; J4, tâche 7), et les points et les rentes de la RAFP (AcquisitionRafp,
 // ServiceRafp ; J4, tâche 7), et le début d'activité (DebutActivite ; J4 bis, tâche 2), et la réduction des
@@ -12,7 +12,7 @@
 //
 // Catala reste la source du droit : legislation/regime_general/ (rg_liquidation.catala_fr, rg_carriere_longue.catala_fr,
 // rg_retraite_progressive.catala_fr pour `OuvertureProgressive`, rg_parametres.catala_fr, rg_service.catala_fr), legislation/fonction_publique/ (fp_liquidation.catala_fr, fp_rafp.catala_fr) et
-// legislation/agirc_arrco/ (aa_acquisition.catala_fr, aa_liquidation.catala_fr). Ce code les
+// legislation/agirc_arrco/ (aa_acquisition.catala_fr, aa_avant_2019.catala_fr, aa_liquidation.catala_fr). Ce code les
 // suit règle par règle, et doit donner exactement les mêmes sorties et les mêmes échecs (tests
 // différentiels tests/legislation/test_native_backend.cpp, test_native_liquidation_fp.cpp,
 // test_carriere_longue.cpp,
@@ -93,6 +93,11 @@ public:
     /// ligne sort du domaine de la règle lui est confié en entier.
     [[nodiscard]] BatchResult service_agirc_arrco(Year annee, const ServiceAgircArrcoIn& in,
                                                   const ServiceAgircArrcoOut& out) const;
+    /// Déléguée à Catala : une ligne par départ au taux plein.
+    [[nodiscard]] BatchResult coefficient_temporaire(const CoefficientTemporaireIn& in,
+                                                     const CoefficientTemporaireOut& out) const {
+        return catala_.coefficient_temporaire(in, out);
+    }
     /// Déléguée à Catala : une ligne par départ.
     [[nodiscard]] BatchResult minimum_rg(const MinimumRgIn& in, const MinimumRgOut& out) const {
         return catala_.minimum_rg(in, out);

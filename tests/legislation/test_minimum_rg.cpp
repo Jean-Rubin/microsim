@@ -459,11 +459,16 @@ TEMPLATE_TEST_CASE("minimum contributif : pensions du même jour, durées tous r
     const auto effet = [&](PersonId p, Regime regime) {
         return euros(r->get<pensions::AmountAtStart>()[ligne_de(*r, p, regime)]);
     };
-    // Pensions personnelles, sans complément ni surcote.
+    // Pensions personnelles, sans complément ni surcote. Le plafond compte la complémentaire sans son
+    // coefficient temporaire (EAD-079) : ici 1,10, car l'emploi dès 1976 ouvre une carrière longue à 60 ans.
+    const auto complementaire = [&](PersonId p) {
+        return euros(r->get<pensions::BaseAmountTauxPlein>()[ligne_de(*r, p, Regime::AgircArrco)]);
+    };
     const auto total = [&](PersonId p) {
-        return base(p) + effet(p, Regime::Sre) + effet(p, Regime::AgircArrco) + effet(p, Regime::Rafp);
+        return base(p) + effet(p, Regime::Sre) + complementaire(p) + effet(p, Regime::Rafp);
     };
     for (const PersonId p : {ecrete, rente}) {
+        CHECK(std::abs(effet(p, Regime::AgircArrco) - 1.1 * complementaire(p)) <= 1.0);
         // La pension publique est portée au minimum garanti.
         CHECK(r->get<pensions::MinimumAmount>()[ligne_de(*r, p, Regime::Sre)] > Cents{0});
         CHECK(complement(p) > 100.0);

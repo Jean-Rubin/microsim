@@ -1,0 +1,17 @@
+# Contribution sociale généralisée sur les pensions de retraite : seuils de revenu fiscal de référence,
+# en métropole (L. 136-8 CSS, III et III bis). Exonération jusqu'au premier seuil ; taux de 3,8 % jusqu'au
+# second. Chacun vaut pour une part de quotient familial, puis pour chaque demi-part de plus.
+# Une ligne vaut pour les pensions versées à compter de sa date, et se compare au revenu de
+# l'avant-dernière année. Elle ne sert ici qu'au coefficient de solidarité de l'Agirc-Arrco (pensions
+# prises de 2019 à 2023) : la dernière ligne vaut pour la suite.
+# Montants en centimes. Source : barèmes IPP, « Seuils de revenu fiscal de référence, CSG sur les
+# pensions de retraite ».
+# effet;exoneration;exoneration_demi_part;taux_reduit;taux_reduit_demi_part;source
+2017-01-01;1099600;293600;1437500;383800;barèmes IPP
+2018-01-01;1101800;294200;1440400;384600;barèmes IPP
+2019-01-01;1112800;297100;1454800;388400;barèmes IPP
+2020-01-01;1130600;301900;1478100;394600;barèmes IPP
+2021-01-01;1140800;304600;1491400;398200;barèmes IPP
+2022-01-01;1143100;305200;1494400;399000;barèmes IPP
+2023-01-01;1161400;310100;1518300;405400;barèmes IPP
+2024-01-01;1223000;326500;1598800;426900;barèmes IPP

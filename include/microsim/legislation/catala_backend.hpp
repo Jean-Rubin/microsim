@@ -78,6 +78,10 @@ public:
     /// valeur_service_appliquee(annee). Valeur absente : toutes les lignes échouent.
     [[nodiscard]] BatchResult service_agirc_arrco(Year annee, const ServiceAgircArrcoIn& in,
                                                   const ServiceAgircArrcoOut& out) const;
+    /// Coefficient de solidarité ou majorant (ANI, art. 98 à 100), avec les seuils de CSG en vigueur à la
+    /// date d'effet et un an plus tôt. Valeur absente des barèmes : MissingBareme pour cette personne.
+    [[nodiscard]] BatchResult coefficient_temporaire(const CoefficientTemporaireIn& in,
+                                                     const CoefficientTemporaireOut& out) const;
     /// Minimum contributif (catala_minimum.cpp).
     [[nodiscard]] BatchResult minimum_rg(const MinimumRgIn& in, const MinimumRgOut& out) const;
     /// Nulle sans barème de septembre 2023.

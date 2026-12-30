@@ -429,6 +429,14 @@ TEST_CASE("cumul : pensions d'un retraité, prises, à demander ou sans droit", 
     const legislation::FamillesRg familles{legislation::FamillesColumns{
         pop.get<persons::Sex>(), pop.get<persons::BirthDate>(), pop.get<persons::DeathDate>(),
         pop.get<filiations::Parent>(), pop.get<filiations::Child>(), pop.get<filiations::Upbringing>()}};
+    const auto unions_de =
+        GroupIndex<PersonId, UnionId>::from_keys(pop.get<unions::PartnerA>(), pop.get<unions::PartnerB>(), 2);
+    const legislation::FaitsMariages mariages{
+        .birth = pop.get<persons::BirthDate>(),
+        .death = pop.get<persons::DeathDate>(),
+        .unions = {pop.get<unions::PartnerA>(), pop.get<unions::PartnerB>(), pop.get<unions::Start>(),
+                   pop.get<unions::End>(), pop.get<unions::MarriageDate>()},
+        .unions_de = unions_de};
     const legislation::FaitsDroitsPropres faits{
         .birth = pop.get<persons::BirthDate>(),
         .debut_activite = pop.get<persons::DebutActivite>(),
@@ -447,7 +455,8 @@ TEST_CASE("cumul : pensions d'un retraité, prises, à demander ou sans droit", 
                     .ep = colonnes(pop),
                     .episodes_de = episodes_de,
                     .versant = pop.get<persons::Versant>(),
-                    .depart = pop.get<persons::DateDepart>()}};
+                    .depart = pop.get<persons::DateDepart>()},
+        .mariages = mariages};
     const auto retraite = [&](PersonId p, const legislation::PensionsPropresRg& propres) {
         return legislation::retraite_en_emploi(p, ymd(2028, 1, 1), std::nullopt, propres, faits);
     };

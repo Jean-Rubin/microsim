@@ -111,6 +111,12 @@ déclaration champ d'application ServicePoints:
   entrée coefficient_anticipation contenu décimal
   entrée points_majoration contenu décimal
   entrée valeur_service contenu décimal
+  # Coefficient de solidarité ou majorant (`Aa_coefficients_temporaires`), 1 sans lui ; mois de l'année
+  # où il s'applique, et mois servis dans l'année.
+  entrée coefficient_temporaire contenu décimal
+  entrée mois_avec_coefficient contenu entier
+  entrée mois_servis contenu entier
+  interne coefficient_moyen contenu décimal
   résultat pension_mensuelle contenu argent
   résultat pension_sans_majoration contenu argent
   résultat pension_sans_majoration_ni_minoration contenu argent
@@ -139,6 +145,11 @@ champ d'application ServicePoints:
   assertion coefficient_anticipation > 0,0
   assertion coefficient_anticipation <= 1,0
   assertion valeur_service > 0,0
+  assertion coefficient_temporaire > 0,0
+  assertion mois_servis >= 1
+  assertion mois_servis <= 12
+  assertion mois_avec_coefficient >= 0
+  assertion mois_avec_coefficient <= mois_servis
 ```
 
 ## Points acquis avant 2019
@@ -179,7 +190,7 @@ trimestres de décote. La partie de la table au-delà de 20 trimestres ne sert q
 réforme change ces âges.
 
 Le coefficient est **définitif** : il s'applique tant que la pension est servie. Les
-coefficients de solidarité et majorants de 2019 ne sont pas repris (EAD-001).
+coefficients de solidarité et majorants, temporaires, sont dans `Aa_coefficients_temporaires`.
 
 **Retraite progressive.** Articles 85, § 2 (KALIARTI000054087466) et 88
 (KALIARTI000051451602) de l'ANI : l'allocation est servie dans la même proportion que la
@@ -282,16 +293,23 @@ minoration porte sur les points acquis, pas sur la majoration pour enfants.
 La pension sans majoration sert aux ressources de la réversion du régime général,
 qui excluent les majorations pour enfants (article R. 353-1 CSS).
 
+Un coefficient de solidarité ou majorant multiplie toute l'allocation servie, majorations
+comprises (articles 98 et 99 de l'ANI ; circulaire 2020-02-DRJ, fiche 4, § III.3.1), et peut cesser en
+cours d'année. Le modèle, annuel, sert alors toute l'année la moyenne de ses mois : le total de
+l'année est juste (EAD-079). La pension sans minoration, qui ne sert pas à payer, l'ignore.
+
 **Arrondi** : chaque montant mensuel, douzième du montant annuel, est arrondi une
 fois, au centime le plus proche.
 
 ```catala
 champ d'application ServicePoints:
+  définition coefficient_moyen égal à
+    1,0 + (coefficient_temporaire - 1,0) * (mois_avec_coefficient / mois_servis)
   définition pension_mensuelle égal à
     1 € * ((points * coefficient_anticipation + points_majoration)
-           * valeur_service / 12,0)
+           * coefficient_moyen * valeur_service / 12,0)
   définition pension_sans_majoration égal à
-    1 € * (points * coefficient_anticipation * valeur_service / 12,0)
+    1 € * (points * coefficient_anticipation * coefficient_moyen * valeur_service / 12,0)
   définition pension_sans_majoration_ni_minoration égal à
     1 € * (points * valeur_service / 12,0)
 ```

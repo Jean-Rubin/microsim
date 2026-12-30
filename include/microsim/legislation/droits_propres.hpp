@@ -28,6 +28,10 @@
 // donne les fractions. La RAFP n'en a pas. La pension complète est ensuite une liquidation
 // ordinaire, avec `plancher_rg` au régime général.
 //
+// Coefficient de solidarité ou majorant de l'Agirc-Arrco (J5, tâche 5 ; coefficient_temporaire.hpp) :
+// calculé en dernier. Le plafond du minimum contributif compte donc la pension complémentaire sans lui
+// (EAD-079).
+//
 // Les liquidations d'essai du module de départ (étape f) n'y passent pas : elles ne
 // lisent que les pensions de base.
 
@@ -35,6 +39,7 @@
 #include "microsim/legislation/carriere_effective.hpp"
 #include "microsim/legislation/carriere_longue.hpp"
 #include "microsim/legislation/lots_rg.hpp"
+#include "microsim/legislation/unions.hpp"
 #include "microsim/population/enums.hpp"
 #include "microsim/table/group_index.hpp"
 #include "microsim/types.hpp"
@@ -55,6 +60,7 @@ struct FaitsDroitsPropres {
     const GroupIndex<PersonId, DroitsAgircArrcoId>& points_de;
     const FamillesRg& familles;
     ServicesPublics publics;
+    const FaitsMariages& mariages;  ///< foyer fiscal du coefficient de solidarité
 
     /// Faits de carrière longue des mêmes personnes ; `*this` doit leur survivre.
     [[nodiscard]] CarrieresLongues carrieres_longues() const noexcept {

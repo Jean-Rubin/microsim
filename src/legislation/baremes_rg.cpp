@@ -216,6 +216,34 @@ std::expected<std::vector<MontantDateRg>, BaremeLoadError> charger_montants_date
     return charger_serie_datee<MontantDateRg, Cents>(fichier);
 }
 
+std::expected<std::vector<SeuilsCsgRetraite>, BaremeLoadError> charger_seuils_csg(
+    const std::filesystem::path& fichier) {
+    std::vector<SeuilsCsgRetraite> out;
+    // effet;exoneration;exoneration_demi_part;taux_reduit;taux_reduit_demi_part;source
+    const auto lu = parcourir(fichier, 6, [&](const Champs& c) -> std::string {
+        const auto effet = parse_date(c[0]);
+        const auto exoneration = parse_int<Cents::rep>(c[1]);
+        const auto exoneration_demi_part = parse_int<Cents::rep>(c[2]);
+        const auto taux_reduit = parse_int<Cents::rep>(c[3]);
+        const auto taux_reduit_demi_part = parse_int<Cents::rep>(c[4]);
+        if (!effet || !exoneration || !exoneration_demi_part || !taux_reduit || !taux_reduit_demi_part ||
+            *exoneration <= 0 || *exoneration_demi_part <= 0 || *taux_reduit < *exoneration ||
+            *taux_reduit_demi_part < *exoneration_demi_part) {
+            return "valeur invalide";
+        }
+        if (!out.empty() && *effet <= out.back().effet) {
+            return "dates d'effet non croissantes";
+        }
+        out.push_back({*effet, Cents{*exoneration}, Cents{*exoneration_demi_part}, Cents{*taux_reduit},
+                       Cents{*taux_reduit_demi_part}});
+        return {};
+    });
+    if (!lu) {
+        return std::unexpected(lu.error());
+    }
+    return out;
+}
+
 /// Série datée de deux montants, le second au moins égal au premier :
 /// minimum_contributif.csv (simple, majoré) et aspa.csv (seul, couple).
 template <class Ligne>
@@ -258,6 +286,11 @@ std::optional<MinimumContributifDate> minimum_en_vigueur(std::span<const Minimum
                                                          Date d) noexcept {
     const auto it = std::ranges::upper_bound(serie, d, {}, &MinimumContributifDate::effet);
     return it == serie.begin() ? std::nullopt : std::optional<MinimumContributifDate>{*std::prev(it)};
+}
+
+std::optional<SeuilsCsgRetraite> seuils_csg_en_vigueur(std::span<const SeuilsCsgRetraite> serie, Date d) noexcept {
+    const auto it = std::ranges::upper_bound(serie, d, {}, &SeuilsCsgRetraite::effet);
+    return it == serie.begin() ? std::nullopt : std::optional<SeuilsCsgRetraite>{*std::prev(it)};
 }
 
 std::optional<AspaDatee> aspa_en_vigueur(std::span<const AspaDatee> serie, Date d) noexcept {
@@ -396,6 +429,10 @@ std::expected<BaremesRg, BaremeLoadError> charger_baremes_rg(const std::filesyst
     if (!minimum_garanti) {
         return std::unexpected(minimum_garanti.error());
     }
+    auto csg = charger_seuils_csg(dossier / "csg_seuils_retraite.csv");
+    if (!csg) {
+        return std::unexpected(csg.error());
+    }
     BaremesRg out{std::move(*annuel),
                   combler(std::move(*coefficients), revalorisations->salaires),
                   std::move(revalorisations->pensions),
@@ -416,6 +453,7 @@ std::expected<BaremesRg, BaremeLoadError> charger_baremes_rg(const std::filesyst
     out.majoration_exceptionnelle = std::move(*majoration_exceptionnelle);
     out.agirc_valeur_achat = std::move(*achat_agirc);
     out.agirc_valeur_service = std::move(*service_agirc);
+    out.csg_retraite = std::move(*csg);
     return out;
 }
 

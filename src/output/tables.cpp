@@ -668,6 +668,9 @@ template <> inline constexpr std::string_view column_name<pensions::MontantEntie
 template <> inline constexpr std::string_view column_name<pensions::Plancher> = "plancher";
 template <> inline constexpr std::string_view column_name<pensions::TotalEn2019> = "total_en_2019";
 template <> inline constexpr std::string_view column_name<pensions::MajorationExceptionnelle> = "majoration_exceptionnelle";
+template <> inline constexpr std::string_view column_name<pensions::CoefficientTemporaire> = "coefficient_temporaire";
+template <> inline constexpr std::string_view column_name<pensions::FinCoefficientTemporaire> =
+    "fin_coefficient_temporaire";
 template <> inline constexpr std::string_view column_name<droits_reversion::Person> = "person_id";
 template <> inline constexpr std::string_view column_name<droits_reversion::Origin> = "origin_id";
 template <> inline constexpr std::string_view column_name<droits_reversion::Regime> = "regime";

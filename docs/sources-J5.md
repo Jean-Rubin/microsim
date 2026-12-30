@@ -235,7 +235,7 @@ Loi 2003-775, art. 66, V (lu). Montant à 15 ans de services, en part de la vale
 
 ## 5. Arrco et Agirc avant 2019 (tâche 5)
 
-**Aucun texte conventionnel d'avant 2019 n'a été lu** (accords de 1947 et 1961, base KALI). Tout ce qui suit est « barème ».
+La convention du 14 mars 1947 (Agirc) et l'accord du 8 décembre 1961 (Arrco) **n'ont pas été lus en entier** : la base KALI n'en a que des avenants récents, et le site de l'Agirc-Arrco, qui les publie, était fermé le 29/12/2026. Chaque ligne dit ce qui est lu, exposé par un tiers, ou « barème ».
 
 | Grandeur | Source | Repères |
 | :- | :- | :- |
@@ -247,10 +247,15 @@ Loi 2003-775, art. 66, V (lu). Montant à 15 ans de services, en part de la vale
 | Taux d'appel | `…/taux_appel.yaml` | Arrco 125 % depuis 1992, Agirc 125 % depuis 1995. **Ne donne pas de points** |
 | Conversion au 1/1/2019 | [sources-J3.md](sources-J3.md), § 2 | 1 point Arrco = 1 ; 1 point Agirc = 0,347791548 ; lu |
 | Minoration viagère avant 65 ans | IPP `coefficient_de_minoration.yaml` | de 0,96 (un an) à 0,78 (cinq ans), 0,43 (dix ans) ; aucune si le régime de base est au taux plein |
-| Garantie minimale de points (Agirc) | IPP `gmp.yaml` | 120 points par an de 1997 à 2018 ; non reprise |
+| Garantie minimale de points (Agirc) | IPP `gmp.yaml` | 144 points par an, puis 120 de 1997 à 2018 ; non reprise (EAD-080) |
+| Taux **moyens** des entreprises | COR, feuilles `ARRCO` et `AGIRC` | Arrco 5,42 % avant 1994, puis 5,6 à 6,6 % ; Agirc 13,5 à 14,4 % avant 1994 ; non repris (EAD-080) |
 
 - Points d'une année = salaire de la tranche × taux contractuel ÷ salaire de référence de l'année.
-- **Coefficient de solidarité** (0,90 pendant trois ans, ou majoration de 1,10 à 1,30 pendant un an pour un départ différé) : pensions prenant effet du 1/1/2019 au 30/11/2023, nés depuis 1957 ; supprimé pour les arrérages dus depuis le 1/4/2024 ([sources-J3.md](sources-J3.md), § 2, lu ; IPP `coeff_temp.yaml`).
+- **Conversion** (circulaire Agirc-Arrco 2020-02-DRJ, fiche 1, lue) : total de la personne arrondi au centième. Pension déjà servie : son montant annuel au 31/12/2018 ÷ 1,2588 ; majorations maintenues.
+- **Majoration pour enfants** (ANI du 17/11/2017, art. 94 ; circulaire 2020-02-DRJ, fiche 4, II.2 ; guide des salariés n° 9, mars 2017 ; lus) : taux selon la période d'acquisition. Arrco : 5 % de 1999 à 2011, 10 % depuis 2012 ; avant 1999, 10 à 30 % pour trois à sept enfants si l'ancien règlement de l'institution prévoyait une majoration. Agirc avant 2012 : 8, 12, 16, 20 et 24 % pour trois à sept enfants, 10 % ensuite. Plafond de 1 000 € par an et par régime pour les nés depuis le 2/8/1951 et les effets depuis 2012.
+- **Anticipation avant 2019** (fiches GERESO B80, B81 et C150, exposé) : même table qu'aujourd'hui ; aucune minoration au taux plein du régime de base, dès 60 ans depuis l'accord du 4/2/1983.
+- **Coefficients temporaires** (ANI, art. 98 à 100, versions successives, et circulaire 2020-02-DRJ, fiche 4, III ; lus). Solidarité : 0,90, ou 0,95 au taux réduit de CSG, pour les nés depuis 1957 au taux plein sans décote et pour un effet du 2/1/2019 au 30/11/2023 ; trois ans au plus, jusqu'à 67 ans et jusqu'au 31/3/2024. Aucun coefficient si la pension est exonérée de CSG, ou prise un an au moins après la date du taux plein. Majorants : 1,10, 1,20 ou 1,30 pendant un an pour deux, trois ou quatre ans de report ; depuis décembre 2023, seulement pour les nés avant le 1/9/1961 et pour qui remplissait déjà les conditions du taux plein. Jamais pour une réversion.
+- **Seuils de CSG** sur les pensions (CSS, art. L. 136-8 ; barème IPP) : revenu fiscal de référence de l'avant-dernière année.
 - Agirc 2007 : la valeur « nominale » de l'IPP est fausse, celle en euros est bonne.
 
 ## 6. Cibles
@@ -384,7 +389,7 @@ Prises par défaut le 28/12/2026. L'utilisateur peut les changer ; « * » marqu
 | D4 * | Seuil de **15 ans de services** publics avant 2011 | à appliquer aux agents qui ont quitté la fonction publique avant 2011 (tâche 4), même s'ils prennent leur retraite plus tard (lettre de la loi n° 2010-1330, art. 53, VI ; décision de l'utilisateur du 29/12/2026, EAD-076), avec le rétablissement au régime général qui existe déjà (EAD-040) | texte clair, code en place pour le seuil de 2 ans |
 | D5 | Salaire moyen | série du COR **corrigée de l'activité partielle** | le modèle n'a pas d'activité partielle ; sinon les salaires de 2020 baisseraient de 3,4 % |
 | D6 | Coefficients des salaires | tables de la CNAV jusqu'en 1993, règle de troncature ensuite | § 2 |
-| D7 * | **Statut de cadre** (tâche 5) | cadre l'année où le salaire dépasse le plafond : tranche B à l'Agirc ; tranche 1 à l'Arrco pour tous. Garantie minimale de points ignorée | le modèle ne connaît pas le statut. Surestime les droits des non-cadres au-dessus du plafond, surtout avant 2005, et ignore les cadres en dessous |
+| D7 * | **Statut de cadre** (tâche 5) | cadre l'année où le salaire dépasse le plafond : tranche B à l'Agirc ; tranche 1 à l'Arrco pour tous. Garantie minimale de points ignorée | le modèle ne connaît pas le statut. Surestime les droits des non-cadres au-dessus du plafond, surtout avant 2005, et ignore les cadres en dessous. **Choix confirmé par l'utilisateur le 29/12/2026** ; sensibilité mesurée : EAD-080 |
 | D8 | Revalorisation de 2020 selon la pension totale | à appliquer telle quelle : la pension totale est connue au rejeu | barème complet, § 2 |
 | D9 | Majoration de durée pour enfants avant 2004 | 8 trimestres par enfant, femmes seulement, pour tout effet d'avant le 22/8/2003 | la règle d'avant 1972 ne touche que des pensions déjà ramenées aux règles de 1983 |
 | D10 | Départs pour inaptitude et invalidité | retirés du dénominateur au régime général, laissés dans la fonction publique | non séparables des autres à la CNRACL |
@@ -396,7 +401,7 @@ Prises par défaut le 28/12/2026. L'utilisateur peut les changer ; « * » marqu
 
 | Manque | Effet | Tâche |
 | :- | :- | :- |
-| Accords Agirc et Arrco d'avant 2019 (KALI), règles de validation gratuite et d'attribution de points au chômage | barèmes seuls ; pas bloquant | 5 |
+| Convention Agirc de 1947 et accord Arrco de 1961 en entier : points gratuits, chômage avant 2019, revenus d'avant la création du régime | barèmes et textes qui les exposent ; pas bloquant | – |
 | Pensions servies de la fonction publique de 1983 à 2003 : réformes statutaires | péréquation par le point seul | 4 |
 | Part de la catégorie active dans l'emploi public, par versant | seule la part au départ, à l'État, est connue | 7 |
 | **Distribution des salaires** par sexe, âge et diplôme (Insee, base Tous salariés) | hors de la liste des cibles du plan, non cherchée ; nécessaire au profil par âge | 7 |

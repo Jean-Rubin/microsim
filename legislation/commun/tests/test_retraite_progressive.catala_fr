@@ -269,7 +269,14 @@ champ d'application Points:
   définition enfants égal à 0
   définition liquidation égal à résultat de Aa_liquidation.LiquidationPoints avec {
     -- date_naissance: |1966-05-10|
-    -- points: points
+    -- points: Aa_liquidation.PointsParPeriode {
+         -- arrco_avant_1999: 0,0
+         -- arrco_1999_2011: 0,0
+         -- arrco_2012_2018: 0,0
+         -- agirc_avant_2012: 0,0
+         -- agirc_2012_2018: 0,0
+         -- depuis_2019: points
+       }
     -- trimestres_decote: decote
     -- liquidation_provisoire: quotite sous forme Présent
     -- nombre_enfants: enfants
@@ -281,6 +288,9 @@ champ d'application Points:
     -- coefficient_anticipation: liquidation.coefficient_anticipation
     -- points_majoration: liquidation.points_majoration
     -- valeur_service: 1,4386
+    -- coefficient_temporaire: 1,0
+    -- mois_avec_coefficient: 0
+    -- mois_servis: 12
   }
   définition servie égal à
     (résultat de Servi avec {

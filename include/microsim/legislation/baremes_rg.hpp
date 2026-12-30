@@ -117,6 +117,21 @@ struct MinimumContributifDate {
 [[nodiscard]] std::optional<MinimumContributifDate> minimum_en_vigueur(std::span<const MinimumContributifDate> serie,
                                                                        Date d) noexcept;
 
+/// Seuils annuels de revenu fiscal de référence de la CSG sur les pensions (L. 136-8 CSS), en vigueur à
+/// compter de `effet`, jusqu'à la ligne suivante. Première part de quotient familial, puis chaque demi-part.
+struct SeuilsCsgRetraite {
+    Date effet;
+    Cents exoneration;
+    Cents exoneration_demi_part;
+    Cents taux_reduit;
+    Cents taux_reduit_demi_part;
+
+    friend bool operator==(const SeuilsCsgRetraite&, const SeuilsCsgRetraite&) = default;
+};
+
+[[nodiscard]] std::optional<SeuilsCsgRetraite> seuils_csg_en_vigueur(std::span<const SeuilsCsgRetraite> serie,
+                                                                     Date d) noexcept;
+
 /// Montants annuels maximaux de l'ASPA, égaux à ses plafonds de ressources (L. 815-4 et
 /// L. 815-9 CSS), en vigueur à compter de `effet`, jusqu'à la ligne suivante.
 struct AspaDatee {
@@ -303,6 +318,9 @@ struct BaremesRg {
     /// d'avant 2019 échoue avec MissingBareme.
     std::vector<ValeurPointDatee> agirc_valeur_achat{};
     std::vector<ValeurPointDatee> agirc_valeur_service{};
+    /// CSG sur les pensions, pour le coefficient de solidarité. Rien ne s'en sert pour un effet postérieur à
+    /// novembre 2023 : la série n'est jamais prolongée. Vide, une solidarité à calculer échoue avec MissingBareme.
+    std::vector<SeuilsCsgRetraite> csg_retraite{};
     /// Montant mensuel de la majoration exceptionnelle de septembre 2023. Vide sans barèmes publiés de
     /// cette année-là : aucune majoration.
     std::vector<MontantDateRg> majoration_exceptionnelle{};

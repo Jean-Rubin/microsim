@@ -55,6 +55,8 @@ add_library(microsim_core STATIC
   src/legislation/carriere_longue.cpp
   src/legislation/ouverture.cpp
   src/legislation/pension_publique.cpp
+  src/legislation/coefficient_temporaire.cpp
+  src/legislation/droits_arretes.cpp
   src/legislation/progressive.cpp
   src/legislation/rafp.cpp
   src/legislation/reversion_agirc_arrco.cpp

@@ -370,6 +370,21 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Tests** : `legislation/agirc_arrco/tests/test_aa_liquidation.catala_fr` (six cas types) ; `tests/legislation/test_agirc_arrco.cpp` (mêmes cas dans les deux backends, leviers, projection, simulation) ; audit par recalcul (`tests/population/test_replay.cpp`) ; invariants `PensionPointsInconsistent` et `PensionAgircArrco*`.
 - **Depuis** : J3, tâche 6.
 
+### EAD-079 — Agirc-Arrco : coefficients de solidarité et majorants
+
+- **Référence** : accord national interprofessionnel du 17/11/2017, art. 98, 99 et 100 ; circulaire Agirc-Arrco 2020-02-DRJ, fiche 4, § III ; CSS, art. L. 136-8 (seuils de la CSG).
+- **Traitement** : simplification documentée ; imputation déterministe du revenu fiscal.
+- **Description** :
+  - **revenu fiscal de référence** : absent de la population. Estimé à 73 % des revenus bruts du foyer : salaires, 57 % du salaire perdu pendant le chômage indemnisé et, après un départ, 60 % des revenus de la dernière année entière. Le foyer est la personne et son conjoint marié à la date d'effet, deux parts à deux et une seul : ni enfants à charge, ni concubins, ni PACS, ni autres revenus. Ces trois parts sont des ordres de grandeur du modèle, sans source ;
+  - **autres exonérations** : handicap, inaptitude, invalidité, incapacité permanente, allocation de solidarité spécifique et aide à un proche sont absents ;
+  - **date du taux plein** : cherchée au régime général seulement, par essais de liquidation un, deux, trois et quatre ans avant l'effet, avec le droit en vigueur à ces dates ;
+  - **année où le coefficient cesse** : le modèle sert un seul montant par an, la moyenne de ses mois. Le total de l'année est juste ;
+  - **plafond du minimum contributif** : il compte la pension complémentaire sans ce coefficient. Aucun texte lu ne le dit.
+- **Justification** : la population ne connaît ni les revenus du foyer, ni l'état de santé ; le moteur sert les pensions par année civile.
+- **Biais attendu** : part des exonérés incertaine ; pensions de 2019 à 2024 un peu sous-estimées pour les personnes invalides ou handicapées, qui n'auraient pas été minorées. Effet nul après 2024 pour la solidarité, et après 2030 environ pour les majorants.
+- **Tests** : `test_aa_coefficients_temporaires.catala_fr` (cinq cas) ; `tests/legislation/test_coefficient_temporaire.cpp` (mêmes cas, tirages, population, audit).
+- **Depuis** : J5, tâche 5.
+
 ### EAD-080 — Arrco et Agirc avant 2019 : cadres, taux, garantie minimale de points
 
 - **Référence** : convention collective nationale du 14 mars 1947 (Agirc) et accord du 8 décembre 1961 (Arrco), **pas lus en entier** ([sources-J5.md](sources-J5.md), § 5) ; circulaire Agirc-Arrco 2020-02-DRJ, fiche 1.

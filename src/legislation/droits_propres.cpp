@@ -1,5 +1,7 @@
 #include "microsim/legislation/droits_propres.hpp"
 
+#include "microsim/legislation/coefficient_temporaire.hpp"
+
 #include "microsim/calendar.hpp"
 #include "microsim/legislation/fonction_publique.hpp"
 #include "microsim/legislation/pension_publique.hpp"
@@ -292,6 +294,9 @@ ResultatLiquidations liquider_droits_propres(const ContexteRg& ctx, const FaitsD
 
     // 5. Retraite progressive : part versée de chaque pension entière.
     fractions_servies(ctx, departs, r, suivi);
+
+    // 6. Agirc-Arrco : coefficients de solidarité et majorants.
+    appliquer_coefficients_temporaires(ctx, faits, r);
     return r;
 }
 

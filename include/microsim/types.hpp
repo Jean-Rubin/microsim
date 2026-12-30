@@ -127,6 +127,9 @@ private:
     std::uint16_t bits_ = 0;
 };
 
+/// Demi-parts de quotient familial (impôt sur le revenu).
+using DemiParts = Quantity<struct DemiPartsTag, std::int32_t>;
+
 /// Effectif : nombre de personnes ou d'événements (cibles et diagnostics d'alignement).
 using Count = Quantity<struct CountTag, std::int64_t>;
 

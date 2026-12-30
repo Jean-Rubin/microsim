@@ -418,7 +418,8 @@ void reversion(V v, const ContexteRg& ctx, Year t, const EpisodeColumns& ep,
                                Field<pensions::Capital>{Cents{0}}, Field<pensions::TrimestresManquants>{Trimestres{0}},
                                Field<pensions::End>{std::nullopt},
         Field<pensions::MontantEntier>{Cents{0}}, Field<pensions::Plancher>{Cents{0}},
-        Field<pensions::TotalEn2019>{Cents{0}}, Field<pensions::MajorationExceptionnelle>{Cents{0}});
+        Field<pensions::TotalEn2019>{Cents{0}}, Field<pensions::MajorationExceptionnelle>{Cents{0}},
+        Field<pensions::CoefficientTemporaire>{Taux{100'000}}, Field<pensions::FinCoefficientTemporaire>{*d.date_effet});
         }
     }
 }
@@ -576,9 +577,20 @@ void ecrire_reversions_publiques(V v, const ReversionsPubliques& x) {
                                Field<pensions::Capital>{d.capital}, Field<pensions::TrimestresManquants>{Trimestres{0}},
                                Field<pensions::End>{d.suspendue_le},
         Field<pensions::MontantEntier>{Cents{0}}, Field<pensions::Plancher>{Cents{0}},
-        Field<pensions::TotalEn2019>{d.total_en_2019}, Field<pensions::MajorationExceptionnelle>{Cents{0}});
+        Field<pensions::TotalEn2019>{d.total_en_2019}, Field<pensions::MajorationExceptionnelle>{Cents{0}},
+        Field<pensions::CoefficientTemporaire>{Taux{100'000}}, Field<pensions::FinCoefficientTemporaire>{*d.date_effet});
         }
     }
+}
+
+/// Pension Agirc-Arrco de la ligne r.
+PensionAgircArrco pension_lue(V v, PensionId r) {
+    return {v.read<pensions::Points>()[r],
+            v.read<pensions::Coefficient>()[r],
+            v.read<pensions::PointsMajoration>()[r],
+            {.valeur = v.read<pensions::CoefficientTemporaire>()[r],
+             .debut = v.read<pensions::Start>()[r],
+             .fin = v.read<pensions::FinCoefficientTemporaire>()[r]}};
 }
 
 /// Pension d'un assuré dans un régime de base, première ou nouvelle, à sa date d'effet.
@@ -596,7 +608,8 @@ void ajouter_pension_de_base(V v, PersonId p, Regime regime, PensionKind kind, D
                        Field<pensions::TrimestresManquants>{manquants},
                        Field<pensions::End>{std::nullopt},
         Field<pensions::MontantEntier>{Cents{0}}, Field<pensions::Plancher>{Cents{0}},
-        Field<pensions::TotalEn2019>{Cents{0}}, Field<pensions::MajorationExceptionnelle>{Cents{0}});
+        Field<pensions::TotalEn2019>{Cents{0}}, Field<pensions::MajorationExceptionnelle>{Cents{0}},
+        Field<pensions::CoefficientTemporaire>{Taux{100'000}}, Field<pensions::FinCoefficientTemporaire>{effet});
 }
 
 /// De même à l'Agirc-Arrco.
@@ -612,7 +625,8 @@ void ajouter_pension_agirc_arrco(V v, PersonId p, PensionKind kind, Date effet, 
                        Field<pensions::Capital>{Cents{0}}, Field<pensions::TrimestresManquants>{Trimestres{0}},
                        Field<pensions::End>{std::nullopt},
         Field<pensions::MontantEntier>{Cents{0}}, Field<pensions::Plancher>{Cents{0}},
-        Field<pensions::TotalEn2019>{Cents{0}}, Field<pensions::MajorationExceptionnelle>{Cents{0}});
+        Field<pensions::TotalEn2019>{Cents{0}}, Field<pensions::MajorationExceptionnelle>{Cents{0}},
+        Field<pensions::CoefficientTemporaire>{x.temporaire.valeur}, Field<pensions::FinCoefficientTemporaire>{x.temporaire.neutre() ? effet : x.temporaire.fin});
 }
 
 /// Pensions de droit propre d'une personne : publique, régime général, puis Agirc-Arrco. La
@@ -647,7 +661,8 @@ void ajouter_progressives(V v, const PensionsLiquidees& x) {
             Field<pensions::PointsMajoration>{points.majoration}, Field<pensions::Capital>{Cents{0}},
             Field<pensions::TrimestresManquants>{Trimestres{0}}, Field<pensions::End>{std::nullopt},
             Field<pensions::MontantEntier>{entier}, Field<pensions::Plancher>{plancher},
-            Field<pensions::TotalEn2019>{Cents{0}}, Field<pensions::MajorationExceptionnelle>{Cents{0}});
+            Field<pensions::TotalEn2019>{Cents{0}}, Field<pensions::MajorationExceptionnelle>{Cents{0}},
+        Field<pensions::CoefficientTemporaire>{Taux{100'000}}, Field<pensions::FinCoefficientTemporaire>{x.effet_public ? *x.effet_public : *x.effet_rg});
     };
     constexpr PensionAgircArrco kSansPoints{CentiPoints{0}, Taux{0}, CentiPoints{0}};
     if (x.publique) {
@@ -799,7 +814,8 @@ void ajouter_rafp(V v, Year t, const OuverturesRafp& r) {
                            Field<pensions::TrimestresManquants>{Trimestres{0}},
                            Field<pensions::End>{std::nullopt},
         Field<pensions::MontantEntier>{Cents{0}}, Field<pensions::Plancher>{Cents{0}},
-        Field<pensions::TotalEn2019>{Cents{0}}, Field<pensions::MajorationExceptionnelle>{Cents{0}});
+        Field<pensions::TotalEn2019>{Cents{0}}, Field<pensions::MajorationExceptionnelle>{Cents{0}},
+        Field<pensions::CoefficientTemporaire>{Taux{100'000}}, Field<pensions::FinCoefficientTemporaire>{x.effet});
     }
 }
 
@@ -893,8 +909,7 @@ RentesReversion reversion_agirc_arrco(V v, const ContexteRg& ctx, Year t, const 
         if (kind[r] == PensionKind::DroitPropre) {
             propres.ajouter(person[r],
                             {v.read<pensions::Start>()[r],
-                             PensionAgircArrco{v.read<pensions::Points>()[r], v.read<pensions::Coefficient>()[r],
-                                               v.read<pensions::PointsMajoration>()[r]}});
+                             pension_lue(v, r)});
         } else if (is_reversion(kind[r])) {
             servies.push_back(r);  // rentes[i] est celle de servies[i] ; nulle après une extinction
             rentes.push_back({person[r], v.read<pensions::Start>()[r], v.read<pensions::MonthlyAmount>()[r],
@@ -953,7 +968,8 @@ RentesReversion reversion_agirc_arrco(V v, const ContexteRg& ctx, Year t, const 
             Field<pensions::TrimestresManquants>{Trimestres{0}},
             Field<pensions::End>{x.extinction},
         Field<pensions::MontantEntier>{Cents{0}}, Field<pensions::Plancher>{Cents{0}},
-        Field<pensions::TotalEn2019>{Cents{0}}, Field<pensions::MajorationExceptionnelle>{Cents{0}});
+        Field<pensions::TotalEn2019>{Cents{0}}, Field<pensions::MajorationExceptionnelle>{Cents{0}},
+        Field<pensions::CoefficientTemporaire>{Taux{100'000}}, Field<pensions::FinCoefficientTemporaire>{x.dates.effet});
     }
     return {t, std::move(rentes)};
 }
@@ -967,9 +983,6 @@ void service_agirc_arrco(V v, const ContexteRg& ctx, Year t) {
     const auto regime = v.read<pensions::Regime>();
     const auto kind = v.read<pensions::Kind>();
     const auto start = v.read<pensions::Start>();
-    const auto points = v.read<pensions::Points>();
-    const auto coefficient = v.read<pensions::Coefficient>();
-    const auto majoration = v.read<pensions::PointsMajoration>();
     const auto fin = v.read<pensions::End>();
     std::vector<PensionId> rows;
     LotServiceAgircArrco lot;
@@ -978,7 +991,7 @@ void service_agirc_arrco(V v, const ContexteRg& ctx, Year t) {
         if (regime[r] == Regime::AgircArrco && is_definitive(kind[r]) && !fin[r] && start[r] < jan1 &&
             vivant_le(death[person[r]], jan1)) {
             rows.push_back(r);
-            lot.ajouter(person[r], PensionAgircArrco{points[r], coefficient[r], majoration[r]});
+            lot.ajouter(person[r], pension_lue(v, r));
         }
     }
     std::vector<unsigned char> failed(death.size(), 0);
@@ -1035,8 +1048,7 @@ void service_progressif(V v, const ContexteRg& ctx, Year t, const EpisodeColumns
         quotites.push_back(x->quotite);
         if (regime[r] == Regime::AgircArrco) {
             en_points.push_back(r);
-            points.ajouter(p, PensionAgircArrco{v.read<pensions::Points>()[r], v.read<pensions::Coefficient>()[r],
-                                                v.read<pensions::PointsMajoration>()[r]});
+            points.ajouter(p, pension_lue(v, r));
         } else {
             entiers.push_back(r);
             annuites.ajouter(p, montant_seul(entier[r]), start[r]);
@@ -1341,7 +1353,8 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
                                    .ep = ep,
                                    .episodes_de = ep_groups,
                                    .versant = v.read<persons::Versant>(),
-                                   .depart = date_depart}};
+                                   .depart = date_depart},
+        .mariages = mariages};
     // Début d'activité : tous les trimestres qui comptent sont acquis. Les morts en ont un aussi :
     // la colonne ne dépend que des droits.
     LotDebutActivite debuts;

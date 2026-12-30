@@ -1,9 +1,11 @@
 // Backend Catala, famille Agirc-Arrco : acquisition des points
 // (legislation/agirc_arrco/aa_acquisition.catala_fr ; J3, tâche 5), liquidation et
 // service (aa_liquidation.catala_fr ; J3, tâche 6), droits d'avant 2019 (aa_avant_2019.catala_fr ;
-// J5, tâche 5).
+// J5, tâche 5), coefficients de solidarité et majorants (aa_coefficients_temporaires.catala_fr ; idem).
 
 #include "microsim/legislation/catala_backend.hpp"
+
+#include "microsim/calendar.hpp"
 
 #include "batch_checks.hpp"
 #include "catala_glue.hpp"
@@ -11,6 +13,7 @@
 extern "C" {
 #include <Aa_acquisition.h>
 #include <Aa_avant_2019.h>
+#include <Aa_coefficients_temporaires.h>
 #include <Aa_liquidation.h>
 }
 
@@ -281,6 +284,10 @@ std::optional<LegislationError> service_row(const void* context, std::size_t i) 
     in.AaLiquidation__coefficient_anticipation_in = to_catala(b.in->coefficient_anticipation[i]);
     in.AaLiquidation__points_majoration_in = to_catala(b.in->points_majoration[i]);
     in.AaLiquidation__valeur_service_in = to_catala(b.valeur);
+    const CoefficientDeLAnnee c = b.in->temporaire.empty() ? CoefficientDeLAnnee{} : b.in->temporaire[i];
+    in.AaLiquidation__coefficient_temporaire_in = to_catala(c.valeur);
+    in.AaLiquidation__mois_avec_coefficient_in = detail::to_catala_int(c.appliques.count());
+    in.AaLiquidation__mois_servis_in = detail::to_catala_int(c.servis.count());
     const AaLiquidation__ServicePoints* r = AaLiquidation__service_points(&in);
     const auto total = detail::to_cents(r->AaLiquidation__pension_mensuelle);
     const auto sans_majoration = detail::to_cents(r->AaLiquidation__pension_sans_majoration);
@@ -294,7 +301,81 @@ std::optional<LegislationError> service_row(const void* context, std::size_t i) 
     return std::nullopt;
 }
 
+struct CoefficientTemporaireBatch {
+    const CoefficientTemporaireIn* in;
+    const CoefficientTemporaireOut* out;
+    const BaremesRg* baremes;
+};
+
+const AaCoefficientsTemporaires__AvisImposition* avis(Cents revenu, const SeuilsCsgRetraite& s) {
+    auto* seuils = static_cast<AaCoefficientsTemporaires__SeuilsCsg*>(
+        catala_malloc(sizeof(AaCoefficientsTemporaires__SeuilsCsg)));
+    seuils->AaCoefficientsTemporaires__exoneration = to_catala(s.exoneration);
+    seuils->AaCoefficientsTemporaires__exoneration_demi_part = to_catala(s.exoneration_demi_part);
+    seuils->AaCoefficientsTemporaires__taux_reduit = to_catala(s.taux_reduit);
+    seuils->AaCoefficientsTemporaires__taux_reduit_demi_part = to_catala(s.taux_reduit_demi_part);
+    auto* a = static_cast<AaCoefficientsTemporaires__AvisImposition*>(
+        catala_malloc(sizeof(AaCoefficientsTemporaires__AvisImposition)));
+    a->AaCoefficientsTemporaires__revenu = to_catala(revenu);
+    a->AaCoefficientsTemporaires__seuils = seuils;
+    return a;
+}
+
+std::optional<LegislationError> coefficient_temporaire_row(const void* context, std::size_t i) {
+    const auto& b = *static_cast<const CoefficientTemporaireBatch*>(context);
+    const Date effet = b.in->date_effet[i];
+    const std::optional<SeuilsCsgRetraite> dernier = seuils_csg_en_vigueur(b.baremes->csg_retraite, effet);
+    const std::optional<SeuilsCsgRetraite> avant =
+        seuils_csg_en_vigueur(b.baremes->csg_retraite, add_years(effet, std::chrono::years{-1}));
+    if (!dernier || !avant) {
+        return LegislationError::MissingBareme;
+    }
+    AaCoefficientsTemporaires__SituationCsgPension_in foyer{};
+    foyer.AaCoefficientsTemporaires__dernier_in = avis(b.in->revenu_dernier[i], *dernier);
+    foyer.AaCoefficientsTemporaires__avant_dernier_in = avis(b.in->revenu_avant_dernier[i], *avant);
+    foyer.AaCoefficientsTemporaires__demi_parts_en_plus_in = detail::to_catala_int(b.in->demi_parts_en_plus[i].value());
+    const AaCoefficientsTemporaires__SituationCsgPension* csg =
+        AaCoefficientsTemporaires__situation_csg_pension(&foyer);
+
+    const TauxPleinRempli rempli = b.in->rempli[i];
+    AaCoefficientsTemporaires__CoefficientTemporaire_in in{};
+    in.AaCoefficientsTemporaires__date_naissance_in = to_catala(b.in->date_naissance[i]);
+    in.AaCoefficientsTemporaires__date_effet_in = to_catala(effet);
+    in.AaCoefficientsTemporaires__taux_plein_in =
+        catala_new_bool(b.in->coefficient_anticipation[i] == Taux{100'000} ? 1 : 0);
+    in.AaCoefficientsTemporaires__annees_de_report_in = detail::to_catala_int(b.in->report[i].count());
+    in.AaCoefficientsTemporaires__taux_plein_avant_2019_in =
+        catala_new_bool(rempli == TauxPleinRempli::AvantJanvier2019 ? 1 : 0);
+    in.AaCoefficientsTemporaires__taux_plein_avant_decembre_2023_in =
+        catala_new_bool(rempli != TauxPleinRempli::Ensuite ? 1 : 0);
+    in.AaCoefficientsTemporaires__situation_csg_in = csg->AaCoefficientsTemporaires__situation;
+    in.AaCoefficientsTemporaires__coefficient_solidarite_in = CATALA_NONE;
+    in.AaCoefficientsTemporaires__coefficient_solidarite_reduit_in = CATALA_NONE;
+    const AaCoefficientsTemporaires__CoefficientTemporaire* r = AaCoefficientsTemporaires__coefficient_temporaire(&in);
+    const auto coefficient = detail::to_taux(r->AaCoefficientsTemporaires__coefficient);
+    if (!coefficient) {
+        return LegislationError::NonRepresentable;
+    }
+    b.out->coefficient[i] = *coefficient;
+    b.out->date_fin[i] = detail::to_date(r->AaCoefficientsTemporaires__date_fin);
+    return std::nullopt;
+}
+
 }  // namespace
+
+BatchResult CatalaBackend::coefficient_temporaire(const CoefficientTemporaireIn& in,
+                                                  const CoefficientTemporaireOut& out) const {
+    const std::size_t n = in.person.size();
+    if (in.date_naissance.size() != n || in.date_effet.size() != n || in.coefficient_anticipation.size() != n ||
+        in.report.size() != n || in.rempli.size() != n || in.revenu_dernier.size() != n ||
+        in.revenu_avant_dernier.size() != n || in.demi_parts_en_plus.size() != n || out.coefficient.size() != n ||
+        out.date_fin.size() != n) {
+        return whole_batch_failure(LegislationError::SizeMismatch, in.person);
+    }
+    const CoefficientTemporaireBatch batch{&in, &out, &baremes_};
+    return detail::to_batch_result(detail::run_rows(n, &coefficient_temporaire_row, &batch, detail::kRowsPerFreeLight),
+                                   in.person);
+}
 
 BatchResult CatalaBackend::acquisition_agirc_arrco(Year annee, const AcquisitionAgircArrcoIn& in,
                                                    const AcquisitionAgircArrcoOut& out) const {
@@ -375,7 +456,7 @@ BatchResult CatalaBackend::service_agirc_arrco(Year annee, const ServiceAgircArr
                                                const ServiceAgircArrcoOut& out) const {
     const std::size_t n = in.person.size();
     if (in.points.size() != n || in.coefficient_anticipation.size() != n || in.points_majoration.size() != n ||
-        out.pension_mensuelle.size() != n || out.pension_sans_majoration.size() != n ||
+        !detail::facultative(in.temporaire, n) || out.pension_mensuelle.size() != n || out.pension_sans_majoration.size() != n ||
         out.pension_sans_majoration_ni_minoration.size() != n) {
         return whole_batch_failure(LegislationError::SizeMismatch, in.person);
     }

@@ -123,11 +123,25 @@ BatchResult LotLiquidationAgircArrco::executer(const ContexteRg& ctx) {
     });
 }
 
+CoefficientDeLAnnee CoefficientTemporaireAcquis::en(Year annee) const noexcept {
+    if (neutre()) {
+        return {};
+    }
+    // Premier mois et mois qui suit le dernier, comptés depuis janvier.
+    const auto rang = [annee](Date d) {
+        const std::chrono::year_month_day ymd{d};
+        return std::clamp(ymd.year() / ymd.month() - annee / std::chrono::January, std::chrono::months{0},
+                          std::chrono::months{12});
+    };
+    return {.valeur = valeur, .appliques = rang(fin) - rang(debut), .servis = std::chrono::months{12} - rang(debut)};
+}
+
 void LotServiceAgircArrco::clear() noexcept {
     person_.clear();
     points_.clear();
     coefficient_.clear();
     majoration_.clear();
+    temporaire_.clear();
 }
 
 void LotServiceAgircArrco::ajouter(PersonId p, const PensionAgircArrco& pension) {
@@ -135,6 +149,10 @@ void LotServiceAgircArrco::ajouter(PersonId p, const PensionAgircArrco& pension)
     points_.push_back(pension.points);
     coefficient_.push_back(pension.coefficient);
     majoration_.push_back(pension.majoration);
+    if (!pension.temporaire.neutre()) {
+        temporaire_.resize(person_.size());
+        temporaire_.back() = pension.temporaire;
+    }
 }
 
 BatchResult LotServiceAgircArrco::executer(const ContexteRg& ctx, Year annee) {
@@ -145,7 +163,11 @@ BatchResult LotServiceAgircArrco::executer(const ContexteRg& ctx, Year annee) {
     if (n == 0) {
         return {};
     }
-    const ServiceAgircArrcoIn in{person_, points_, coefficient_, majoration_};
+    std::vector<CoefficientDeLAnnee> temporaire(temporaire_.empty() ? 0 : n);
+    for (std::size_t i = 0; i < temporaire_.size(); ++i) {
+        temporaire[i] = temporaire_[i].en(annee);
+    }
+    const ServiceAgircArrcoIn in{person_, points_, coefficient_, majoration_, temporaire};
     const std::span<Cents> total{total_};
     const std::span<Cents> base{base_};
     const std::span<Cents> base_taux_plein{base_taux_plein_};
@@ -154,7 +176,8 @@ BatchResult LotServiceAgircArrco::executer(const ContexteRg& ctx, Year annee) {
         return ctx.backend.service_agirc_arrco(
             annee,
             ServiceAgircArrcoIn{in.person.subspan(debut, m), in.points.subspan(debut, m),
-                                in.coefficient_anticipation.subspan(debut, m), in.points_majoration.subspan(debut, m)},
+                                in.coefficient_anticipation.subspan(debut, m), in.points_majoration.subspan(debut, m),
+                                in.temporaire.empty() ? in.temporaire : in.temporaire.subspan(debut, m)},
             ServiceAgircArrcoOut{total.subspan(debut, m), base.subspan(debut, m), base_taux_plein.subspan(debut, m)});
     });
 }

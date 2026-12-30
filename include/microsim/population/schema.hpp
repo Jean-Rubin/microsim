@@ -223,7 +223,8 @@ struct MinimumAmount : Column<Pensions, Cents> {};
 // Pension Agirc-Arrco (J3, tâche 6) : conservée en points, elle est nulle dans ces trois
 // colonnes pour les régimes en annuités. Les montants sont recalculés chaque année avec la
 // valeur du point, sans revalorisation de proche en proche : BaseAmount est sans la
-// majoration pour enfants, BaseAmountTauxPlein aussi sans la minoration, SurcoteAmount nul.
+// majoration pour enfants, BaseAmountTauxPlein aussi sans la minoration ni CoefficientTemporaire,
+// SurcoteAmount nul.
 //
 // Prestation de la RAFP (J4, tâche 7) : en points elle aussi. Une rente garde ses points et son
 // coefficient de majoration, et son montant est recalculé chaque année : MonthlyAmount =
@@ -267,6 +268,12 @@ struct TotalEn2019 : Column<Pensions, Cents> {};
 // n° 2023-270, article 18), au montant de ce mois. MonthlyAmount et MinimumAmount la comprennent depuis
 // le 1er janvier 2024, revalorisée. Écrite une fois ; nulle partout ailleurs.
 struct MajorationExceptionnelle : Column<Pensions, Cents> {};
+// Coefficient de solidarité (0,90 ou 0,95) ou majorant (1,10 à 1,30) d'une pension Agirc-Arrco de droit
+// propre (J5, tâche 5 ; ANI, articles 98 à 100) : il multiplie MonthlyAmount et BaseAmount, de la date d'effet
+// à FinCoefficientTemporaire, jour exclu. L'année où il cesse, ces montants sont la moyenne de ses mois.
+// Partout ailleurs : 1, et la date d'effet.
+struct CoefficientTemporaire : Column<Pensions, Taux>, WriteOnce {};
+struct FinCoefficientTemporaire : Column<Pensions, Date>, WriteOnce {};
 }  // namespace pensions
 
 // Droits à réversion (J2, tâche 9) : une ligne par (bénéficiaire, défunt, régime, type) dès le décès
@@ -421,7 +428,8 @@ using PensionsTable = Table<Pensions, pensions::Person, pensions::Regime, pensio
                             pensions::BaseAmount, pensions::SurcoteAmount, pensions::BaseAmountTauxPlein, pensions::MinimumAmount,
                             pensions::Points, pensions::Coefficient, pensions::PointsMajoration, pensions::Capital,
                             pensions::TrimestresManquants, pensions::End, pensions::MontantEntier, pensions::Plancher, pensions::TotalEn2019,
-                            pensions::MajorationExceptionnelle>;
+                            pensions::MajorationExceptionnelle, pensions::CoefficientTemporaire,
+                            pensions::FinCoefficientTemporaire>;
 using DroitsReversionTable =
     Table<DroitsReversion, droits_reversion::Person, droits_reversion::Origin, droits_reversion::Regime,
           droits_reversion::Kind, droits_reversion::Etat,

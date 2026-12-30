@@ -21,9 +21,11 @@ legislation/
     minimum_contributif.csv    montants annuels, simple et majoré, idem
     minimum_contributif_plafond.csv  plafond mensuel des pensions personnelles, idem
     aspa.csv                   montants annuels, seul et couple, idem
-    agirc_arrco_valeur_achat.csv  valeur d'achat du point, par date d'effet, depuis 2019
-    agirc_arrco_*.csv          autres séries : valeur de service du point, plafond de la majoration
-                               pour enfants, depuis 2019
+    agirc_arrco_valeur_achat.csv  prix d'un point : Arrco jusqu'en 2018, Agirc-Arrco depuis 2019
+    agirc_arrco_valeur_service.csv  valeur de service du point, idem
+    agirc_valeur_achat.csv, agirc_valeur_service.csv  mêmes valeurs à l'Agirc, jusqu'en 2018
+    agirc_arrco_*.csv          autre série : plafond de la majoration pour enfants, depuis 2019
+    csg_seuils_retraite.csv    seuils de revenu fiscal de la CSG sur les pensions, 2017 à 2024
     fp_ages_durees.csv         âges et durée requise des fonctionnaires, par catégorie, rédaction et génération (J4)
     minimum_garanti.csv        montant annuel pour 40 ans de services, depuis 1951 ; seules les valeurs de 2004 et 2026 sont lues
     rafp_valeurs_point.csv     valeurs d'acquisition et de service du point RAFP, depuis 2005
@@ -43,6 +45,8 @@ legislation/
     tests/                     cas types Clerk
   agirc_arrco/          retraite complémentaire du privé (J3)
     aa_acquisition.catala_fr   valeur d'achat du point ; bilan annuel : assiettes et points des deux tranches
+    aa_avant_2019.catala_fr    points Arrco et Agirc d'une année, pensions prises avant 2019 (J5)
+    aa_coefficients_temporaires.catala_fr  coefficients de solidarité et majorants, situation de CSG (J5)
     aa_reversion.catala_fr     réversion : ouverture, part, points reversés, fin par remariage
     aa_liquidation.catala_fr   anticipation, majoration pour enfants, valeur du point, montant mensuel
     tests/                     cas types Clerk
@@ -160,9 +164,10 @@ L'adaptateur C++ (`src/legislation/`) est le seul code qui inclut les en-têtes 
 
 `RevalorisationRg` (revalorisation annuelle, `regime_general/rg_service.catala_fr`) a le sien, `src/legislation/native_service.cpp` : un produit et un arrondi par pension en cours. Test différentiel dans `test_native_backend.cpp`.
 
-Deux champs de l'Agirc-Arrco ont aussi un double natif, `src/legislation/native_agirc_arrco.cpp`. Mêmes règles ; tests différentiels dans `tests/legislation/test_agirc_arrco.cpp` :
+Trois champs de l'Agirc-Arrco ont aussi un double natif, `src/legislation/native_agirc_arrco.cpp`. Mêmes règles ; tests différentiels dans `tests/legislation/test_agirc_arrco.cpp` :
 
 - `AcquisitionPoints` (points acquis dans l'année, `agirc_arrco/aa_acquisition.catala_fr`) : une ligne par personne et par année, pour quelques produits. Ses constantes (taux, nombres de plafonds) sont recopiées dans le natif ;
+- `AcquisitionPointsAvant2019` (points Arrco et Agirc d'une année d'avant 2019, `agirc_arrco/aa_avant_2019.catala_fr`) : même calcul, avec les taux de chaque année, recopiés eux aussi ;
 - `ServicePoints` (montant mensuel d'une pension en points, `agirc_arrco/aa_liquidation.catala_fr`) : une ligne par pension et par année, pour un calcul de trois produits.
 
 Les valeurs du point, réforme comprise (`ValeurAchatAppliquee` et `ValeurServiceAppliquee`), restent calculées par Catala, une fois par lot.

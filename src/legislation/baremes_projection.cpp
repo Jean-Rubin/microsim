@@ -182,6 +182,20 @@ std::expected<BaremesRg, BaremeLoadError> depuis_les_indices(const BaremesRg& pu
         out.aspa.push_back(AspaDatee{un_janvier(t), macro::en_euros_courants(aspa->seul, prix),
                                      macro::en_euros_courants(aspa->couple, prix)});
     }
+    // Seuils de CSG : mêmes prix, même année de départ, aux dates publiées seulement (le coefficient de
+    // solidarité ne vaut que pour des effets de 2019 à 2023). Aucun si la série commence après l'année de base.
+    if (const auto csg = seuils_csg_en_vigueur(publies.csg_retraite, un_janvier(indices.annee_base()))) {
+        for (const SeuilsCsgRetraite& x : publies.csg_retraite) {
+            if (annee_de(x.effet) < premiere || annee_de(x.effet) > derniere) {
+                continue;
+            }
+            const double prix = indices.prix(annee_de(x.effet) - years{1});
+            out.csg_retraite.push_back({x.effet, macro::en_euros_courants(csg->exoneration, prix),
+                                        macro::en_euros_courants(csg->exoneration_demi_part, prix),
+                                        macro::en_euros_courants(csg->taux_reduit, prix),
+                                        macro::en_euros_courants(csg->taux_reduit_demi_part, prix)});
+        }
+    }
     // Fonction publique : le droit en vigueur ne change plus après la dernière génération.
     out.fonction_publique = publies.fonction_publique;
     // RAFP : ses deux valeurs suivent les prix de l'année précédente, depuis 2026. Les

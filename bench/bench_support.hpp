@@ -287,6 +287,11 @@ public:
         stats_.fraction_progressive.fin(in.person.size());
         return r;
     }
+    /// Déléguée sans mesure ni enregistrement : quelques lignes par an.
+    [[nodiscard]] legislation::BatchResult coefficient_temporaire(
+        const legislation::CoefficientTemporaireIn& in, const legislation::CoefficientTemporaireOut& out) const {
+        return backend_->coefficient_temporaire(in, out);
+    }
     [[nodiscard]] legislation::BatchResult service_agirc_arrco(Year annee, const legislation::ServiceAgircArrcoIn& in,
                                                                const legislation::ServiceAgircArrcoOut& out) const {
         stats_.service_aa.debut();
@@ -491,6 +496,11 @@ public:
     [[nodiscard]] legislation::BatchResult fraction_progressive(const legislation::FractionProgressiveIn& in,
                                                                 const legislation::FractionProgressiveOut& out) const {
         return backend_->fraction_progressive(in, out);
+    }
+    /// Déléguée sans mesure ni enregistrement : quelques lignes par an.
+    [[nodiscard]] legislation::BatchResult coefficient_temporaire(
+        const legislation::CoefficientTemporaireIn& in, const legislation::CoefficientTemporaireOut& out) const {
+        return backend_->coefficient_temporaire(in, out);
     }
     [[nodiscard]] legislation::BatchResult service_agirc_arrco(Year annee, const legislation::ServiceAgircArrcoIn& in,
                                                                const legislation::ServiceAgircArrcoOut& out) const {

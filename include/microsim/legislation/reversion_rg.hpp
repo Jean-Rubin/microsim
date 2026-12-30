@@ -65,6 +65,7 @@
 #include "microsim/legislation/carriere_effective.hpp"
 #include "microsim/legislation/droits_propres.hpp"
 #include "microsim/legislation/lots_rg.hpp"
+#include "microsim/legislation/unions.hpp"
 #include "microsim/population/enums.hpp"
 #include "microsim/population/schema.hpp"
 #include "microsim/table/group_index.hpp"
@@ -301,15 +302,6 @@ struct AutresReversions {
 /// suspension d'un cumul.
 [[nodiscard]] Cents pension_totale_de_decembre(PersonId p, Year t, const PensionsPropresRg& propres,
                                                const AutresReversions& autres) noexcept;
-
-/// Unions vues d'une personne.
-struct UnionsColumns {
-    ColumnView<const PersonId, UnionId> a;
-    ColumnView<const PersonId, UnionId> b;
-    ColumnView<const Date, UnionId> start;
-    ColumnView<const std::optional<Date>, UnionId> end;
-    ColumnView<const std::optional<Date>, UnionId> marriage;
-};
 
 /// Faits de la population lus par la réversion. Les index et les liens de famille
 /// doivent survivre à la valeur.

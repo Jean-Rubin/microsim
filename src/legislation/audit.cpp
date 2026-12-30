@@ -31,6 +31,16 @@ namespace microsim::legislation {
 
 namespace {
 
+/// Pension Agirc-Arrco de la ligne r.
+PensionAgircArrco pension_lue(const Population& pop, PensionId r) {
+    return {pop.get<pensions::Points>()[r],
+            pop.get<pensions::Coefficient>()[r],
+            pop.get<pensions::PointsMajoration>()[r],
+            {.valeur = pop.get<pensions::CoefficientTemporaire>()[r],
+             .debut = pop.get<pensions::Start>()[r],
+             .fin = pop.get<pensions::FinCoefficientTemporaire>()[r]}};
+}
+
 /// Marque les échecs d'un lot (indexé par personne) et les signale.
 template <class Lot>
 void record(const BatchResult& r, const Lot& lot, Year year, std::vector<unsigned char>& failed,
@@ -191,8 +201,7 @@ void audit_pensions_agirc_arrco(const Population& pop, const ContexteRg& ctx, Au
             continue;
         }
         const Date effet = *x.effet_rg;  // une pension Agirc-Arrco recalculée suit le régime général
-        const PensionAgircArrco lue{pn.get<pensions::Points>()[r], pn.get<pensions::Coefficient>()[r],
-                                    pn.get<pensions::PointsMajoration>()[r]};
+        const PensionAgircArrco lue = pension_lue(pop, r);
         if (lue != x.agirc_arrco->pension || pn.get<pensions::Start>()[r] != effet ||
             pn.get<pensions::AmountAtStart>()[r] != x.agirc_arrco->montants.total) {
             signaler(x.person, effet);
@@ -515,8 +524,7 @@ void audit_progressives(const Population& pop, const ContexteRg& ctx, AuditScope
         for (const PensionId r : lignes.at(p)) {
             const Attendue a = attendue(pop.get<pensions::Regime>()[r]);
             const Cents servie = f ? Cents{0} : a.fraction;
-            const PensionAgircArrco lue{pop.get<pensions::Points>()[r], pop.get<pensions::Coefficient>()[r],
-                                        pop.get<pensions::PointsMajoration>()[r]};
+            const PensionAgircArrco lue = pension_lue(pop, r);
             juste = juste && a.due && pop.get<pensions::Start>()[r] == x.periode.effet && pop.get<pensions::End>()[r] == f &&
                     pop.get<pensions::AmountAtStart>()[r] == a.a_l_effet && pop.get<pensions::MonthlyAmount>()[r] == servie &&
                     pop.get<pensions::BaseAmount>()[r] == servie && pop.get<pensions::BaseAmountTauxPlein>()[r] == servie &&
@@ -1077,8 +1085,7 @@ void audit_nouvelles_pensions(const Population& pop, const ContexteRg& ctx, Audi
         const MontantsPensionRg lus{pn.get<pensions::MonthlyAmount>()[r], pn.get<pensions::BaseAmount>()[r],
                                     pn.get<pensions::SurcoteAmount>()[r], pn.get<pensions::BaseAmountTauxPlein>()[r],
                                     pn.get<pensions::MinimumAmount>()[r]};
-        const PensionAgircArrco lue{pn.get<pensions::Points>()[r], pn.get<pensions::Coefficient>()[r],
-                                    pn.get<pensions::PointsMajoration>()[r]};
+        const PensionAgircArrco lue = pension_lue(pop, r);
         if (pn.get<pensions::Start>()[r] != effet || pn.get<pensions::AmountAtStart>()[r] != a_l_effet || lus != m ||
             lue != points) {
             signaler(p, effet);
@@ -1605,8 +1612,7 @@ RentesParAnnee audit_reversions_agirc_arrco(const Population& pop, const Context
         const auto it = std::ranges::lower_bound(r.reversions, k, {}, cle);
         const bool attendue = it != r.reversions.end() && cle(*it) == k;
         const auto i = static_cast<std::size_t>(it - r.reversions.begin());
-        const PensionAgircArrco lue{pn.get<pensions::Points>()[q], pn.get<pensions::Coefficient>()[q],
-                                    pn.get<pensions::PointsMajoration>()[q]};
+        const PensionAgircArrco lue = pension_lue(pop, q);
         const MontantsAgircArrco lus{pn.get<pensions::MonthlyAmount>()[q], pn.get<pensions::BaseAmount>()[q],
                                      pn.get<pensions::BaseAmountTauxPlein>()[q]};
         if (!attendue || vues[i] != 0 || start[q] != it->dates.effet || lue != it->pension ||
@@ -2021,6 +2027,14 @@ std::vector<AuditFinding> audit_legislation(const Population& pop, const Context
                                                pop.get<filiations::Child>(), pop.get<filiations::Upbringing>()}};
     const auto points_de = group_by<droits_agirc_arrco::Person>(pop.table<DroitsAgircArrco>(), n);
     const auto fp_groups = group_by<droits_fp::Person>(pop.table<DroitsFp>(), n);
+    const auto unions_de = GroupIndex<PersonId, UnionId>::from_keys(pop.get<unions::PartnerA>(),
+                                                                    pop.get<unions::PartnerB>(), n);
+    const FaitsMariages mariages{
+        .birth = birth,
+        .death = death,
+        .unions = UnionsColumns{pop.get<unions::PartnerA>(), pop.get<unions::PartnerB>(), pop.get<unions::Start>(),
+                                pop.get<unions::End>(), pop.get<unions::MarriageDate>()},
+        .unions_de = unions_de};
     const FaitsDroitsPropres droits{
         .birth = birth,
         .debut_activite = pop.get<persons::DebutActivite>(),
@@ -2039,7 +2053,8 @@ std::vector<AuditFinding> audit_legislation(const Population& pop, const Context
                                    .ep = ep,
                                    .episodes_de = ep_groups,
                                    .versant = pop.get<persons::Versant>(),
-                                   .depart = depart}};
+                                   .depart = depart},
+        .mariages = mariages};
     audit_debuts_activite(pop, ctx, scope, droits, out);
     // Une liquidation par personne : la pension du régime général aux dates de ses lignes, la
     // pension publique là où elle est due. Les lignes lues sont ensuite comparées au résultat.

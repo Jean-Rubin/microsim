@@ -474,7 +474,7 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2022;200;45;cnracl;droit_propre;91229
 2022;201;169;cnracl;droit_propre;124140
 2022;202;169;rg;droit_propre;78822
-2022;203;169;agirc_arrco;droit_propre;41801
+2022;203;169;agirc_arrco;droit_propre;37621
 2022;204;183;rg;droit_propre;35869
 2022;205;183;agirc_arrco;droit_propre;10032
 2022;206;129;rafp;droit_propre;4706
@@ -633,7 +633,7 @@ year;pension_id;person_id;regime;kind;monthly_amount
 2023;200;45;cnracl;droit_propre;96064
 2023;201;169;cnracl;droit_propre;130719
 2023;202;169;rg;droit_propre;83000
-2023;203;169;agirc_arrco;droit_propre;43848
+2023;203;169;agirc_arrco;droit_propre;42752
 2023;204;183;rg;droit_propre;39247
 2023;205;183;agirc_arrco;droit_propre;10523
 2023;206;129;rafp;droit_propre;5025

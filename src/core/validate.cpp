@@ -1058,6 +1058,8 @@ private:
         const auto fin = tbl.get<pensions::End>();
         const auto entier = tbl.get<pensions::MontantEntier>();
         const auto plancher = tbl.get<pensions::Plancher>();
+        const auto temporaire = tbl.get<pensions::CoefficientTemporaire>();
+        const auto fin_temporaire = tbl.get<pensions::FinCoefficientTemporaire>();
         const Mask& mask = masks_.pensions;
 
         for (const auto pn : tbl.row_ids()) {
@@ -1089,10 +1091,11 @@ private:
             if (base[pn] < Cents{0} || surcote[pn] < Cents{0}) {
                 report(InvariantId::PensionComponentNegative, pn);
             }
-            if (base_taux_plein[pn] < base[pn]) {
+            constexpr Taux kUn{100'000};
+            // Un coefficient majorant de l'Agirc-Arrco s'applique au montant servi, pas à ce repère.
+            if (base_taux_plein[pn] < base[pn] && temporaire[pn] <= kUn) {
                 report(InvariantId::PensionBaseTauxPleinBelowBase, pn);
             }
-            constexpr Taux kUn{100'000};
             const auto coherents = [&] {
                 switch (regime[pn]) {
                     case Regime::Rg:
@@ -1109,7 +1112,13 @@ private:
                 }
                 return false;
             };
-            if (!coherents()) {
+            const bool sans_coefficient = temporaire[pn] == kUn;
+            const bool temporaire_ok = sans_coefficient
+                                           ? fin_temporaire[pn] == s
+                                           : regime[pn] == Regime::AgircArrco && kind[pn] == PensionKind::DroitPropre &&
+                                                 coefficient[pn] == kUn && temporaire[pn] >= Taux{90'000} &&
+                                                 temporaire[pn] <= Taux{130'000} && fin_temporaire[pn] > s;
+            if (!coherents() || !temporaire_ok) {
                 report(InvariantId::PensionPointsInconsistent, pn);
             }
             const bool rafp = regime[pn] == Regime::Rafp;

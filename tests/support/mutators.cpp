@@ -1059,12 +1059,17 @@ Mutation pension_end_inconsistent(Population pop) {
     return {std::move(pop), pn};
 }
 
-/// Points, coefficient ou majoration sur une pension du régime général.
+/// Points, coefficient, majoration ou coefficient temporaire sur une pension du régime général.
 Mutation pension_points_inconsistent(Population pop) {
     const PensionId pn = choose(rows_of<Pensions>(pop));
-    switch (draw(0, 2)) {
+    switch (draw(0, 4)) {
         case 0: pop.get_mut<pensions::Points>()[pn] += CentiPoints{draw(1, 100'000)}; break;
         case 1: pop.get_mut<pensions::Coefficient>()[pn] += Taux{100'000}; break;
+        case 2: pop.get_mut<pensions::CoefficientTemporaire>()[pn] = Taux{coin() ? 90'000 : 110'000}; break;
+        case 3:
+            pop.get_mut<pensions::FinCoefficientTemporaire>()[pn] =
+                plus_days(pop.get<pensions::Start>()[pn], draw(1, 1'000));
+            break;
         default: pop.get_mut<pensions::PointsMajoration>()[pn] = CentiPoints{-draw(1, 100'000)}; break;
     }
     return {std::move(pop), pn};

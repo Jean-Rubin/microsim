@@ -15,6 +15,8 @@
 // par montant : l'appel à Catala coûterait bien plus que le calcul. Unités : points en centièmes, coefficient en cent-millièmes, valeur du point en
 // dix-millièmes d'euro. Montant mensuel en centimes =
 //   (points × coefficient + majoration × 10^5) × valeur × 100 / (10^2 × 10^5 × 10^4 × 12).
+// Un coefficient temporaire c, appliqué m mois sur les M servis dans l'année, le multiplie par
+//   (10^5 × M + (c − 10^5) × m) / (10^5 × M), avant l'unique arrondi.
 
 #include "microsim/legislation/native_backend.hpp"
 
@@ -125,7 +127,15 @@ constexpr std::int64_t kPointsMax = 10'000'000'000'000;
 
 /// Quotient de deux entiers positifs arrondi au plus proche, égalité vers le haut
 /// (opérateur `argent × décimal` de Catala).
-Cents arrondi(i128 num) noexcept { return Cents{static_cast<Cents::rep>((2 * num + kDenominateur) / (2 * kDenominateur))}; }
+Cents arrondi(i128 num, i128 den = kDenominateur) noexcept {
+    return Cents{static_cast<Cents::rep>((2 * num + den) / (2 * den))};
+}
+
+/// Coefficient temporaire dans le domaine de ces calculs : au plus 10, et douze mois.
+bool dans_le_domaine_natif(const CoefficientDeLAnnee& c) noexcept {
+    return c.valeur > Taux{0} && c.valeur <= Taux{1'000'000} && c.appliques.count() >= 0 && c.appliques <= c.servis &&
+           c.servis.count() >= 1 && c.servis.count() <= 12;
+}
 
 }  // namespace
 
@@ -174,7 +184,9 @@ BatchResult NativeBackend::service_agirc_arrco(Year annee, const ServiceAgircArr
     bool dans_le_domaine = in.points.size() == n && in.coefficient_anticipation.size() == n &&
                            in.points_majoration.size() == n && out.pension_mensuelle.size() == n &&
                            out.pension_sans_majoration.size() == n &&
-                           out.pension_sans_majoration_ni_minoration.size() == n;
+                           out.pension_sans_majoration_ni_minoration.size() == n &&
+                           (in.temporaire.empty() || in.temporaire.size() == n) &&
+                           std::ranges::all_of(in.temporaire, dans_le_domaine_natif);
     for (std::size_t i = 0; dans_le_domaine && i < n; ++i) {
         const std::int64_t p = in.points[i].value();
         const std::int64_t m = in.points_majoration[i].value();
@@ -189,8 +201,14 @@ BatchResult NativeBackend::service_agirc_arrco(Year annee, const ServiceAgircArr
     for (std::size_t i = 0; i < n; ++i) {
         const i128 points = in.points[i].value();
         const i128 acquis = points * in.coefficient_anticipation[i].value();
-        out.pension_mensuelle[i] = arrondi((acquis + i128{in.points_majoration[i].value()} * kUn) * v);
-        out.pension_sans_majoration[i] = arrondi(acquis * v);
+        const i128 total = acquis + i128{in.points_majoration[i].value()} * kUn;
+        const CoefficientDeLAnnee c = in.temporaire.empty() ? CoefficientDeLAnnee{} : in.temporaire[i];
+        // Sans coefficient : même quotient, avec de petits nombres.
+        const bool sans = c.valeur.value() == kUn || c.appliques.count() == 0;
+        const i128 facteur = sans ? 1 : i128{kUn} * c.servis.count() + (c.valeur.value() - kUn) * c.appliques.count();
+        const i128 den = sans ? kDenominateur : kDenominateur * kUn * c.servis.count();
+        out.pension_mensuelle[i] = arrondi(total * v * facteur, den);
+        out.pension_sans_majoration[i] = arrondi(acquis * v * facteur, den);
         out.pension_sans_majoration_ni_minoration[i] = arrondi(points * kUn * v);
     }
     return {};

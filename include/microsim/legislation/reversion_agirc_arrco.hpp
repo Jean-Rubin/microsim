@@ -28,6 +28,7 @@
 #include "microsim/legislation/droits_propres.hpp"
 #include "microsim/legislation/nouvelle_pension.hpp"
 #include "microsim/legislation/reversion_rg.hpp"
+#include "microsim/legislation/unions.hpp"
 #include "microsim/table/group_index.hpp"
 #include "microsim/types.hpp"
 
@@ -36,14 +37,6 @@
 #include <vector>
 
 namespace microsim::legislation {
-
-/// Faits lus pour dater les réversions. Les vues et l'index doivent survivre à la valeur.
-struct FaitsMariages {
-    ColumnView<const Date, PersonId> birth;
-    ColumnView<const std::optional<Date>, PersonId> death;
-    UnionsColumns unions;
-    const GroupIndex<PersonId, UnionId>& unions_de;  ///< clés : les deux partenaires
-};
 
 struct DatesReversionAgircArrco {
     PersonId beneficiaire;

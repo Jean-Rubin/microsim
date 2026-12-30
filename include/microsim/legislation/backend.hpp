@@ -195,17 +195,52 @@ struct LiquidationAgircArrcoOut {
     std::span<Cents> pension_sans_majoration_ni_minoration;
 };
 
+/// Coefficient de solidarité ou majorant d'une pension, une année donnée.
+struct CoefficientDeLAnnee {
+    Taux valeur{100'000};
+    std::chrono::months appliques{0};  ///< mois servis avec lui
+    std::chrono::months servis{12};    ///< mois servis dans l'année
+
+    friend bool operator==(const CoefficientDeLAnnee&, const CoefficientDeLAnnee&) = default;
+};
+
 struct ServiceAgircArrcoIn {
     std::span<const PersonId> person;
     std::span<const CentiPoints> points;
     std::span<const Taux> coefficient_anticipation;
     std::span<const CentiPoints> points_majoration;
+    std::span<const CoefficientDeLAnnee> temporaire{};  ///< vide : aucun
 };
-/// Montants mensuels, à la valeur du point de l'année.
+/// Montants mensuels, à la valeur du point de l'année. Le coefficient temporaire est compris dans les deux
+/// premiers.
 struct ServiceAgircArrcoOut {
     std::span<Cents> pension_mensuelle;
     std::span<Cents> pension_sans_majoration;
     std::span<Cents> pension_sans_majoration_ni_minoration;
+};
+
+// --- Agirc-Arrco : coefficients de solidarité et majorants (Aa_coefficients_temporaires ; J5, tâche 5) ---
+
+/// Quand une personne a rempli les conditions du taux plein : l'accord distingue ces dates (article 100).
+enum class TauxPleinRempli : std::uint8_t { AvantJanvier2019, AvantDecembre2023, Ensuite };
+
+/// Une ligne par pension de droit propre, à sa date d'effet.
+struct CoefficientTemporaireIn {
+    std::span<const PersonId> person;
+    std::span<const Date> date_naissance;
+    std::span<const Date> date_effet;
+    std::span<const Taux> coefficient_anticipation;  ///< 1 au taux plein
+    /// Années entières, au plus quatre, écoulées depuis que les conditions du taux plein sont remplies.
+    std::span<const std::chrono::years> report;
+    std::span<const TauxPleinRempli> rempli;
+    /// Revenu fiscal de référence du foyer, de l'avant-dernière année et de celle d'avant.
+    std::span<const Cents> revenu_dernier;
+    std::span<const Cents> revenu_avant_dernier;
+    std::span<const DemiParts> demi_parts_en_plus;  ///< au-delà de la première part
+};
+struct CoefficientTemporaireOut {
+    std::span<Taux> coefficient;  ///< 1 sans coefficient temporaire
+    std::span<Date> date_fin;     ///< premier jour sans lui ; la date d'effet s'il n'y en a pas
 };
 
 // --- Minimum contributif (Rg_minimum ; J3, tâche 7 ; J4, tâche 8) --------------
@@ -974,6 +1009,9 @@ struct NouvellePensionRgOut {
 /// service_agirc_arrco(annee, …) donne les montants servis pendant l'année `annee`, pour
 /// les pensions en cours comme pour celles qui prennent effet cette année-là.
 ///
+/// coefficient_temporaire(…) donne le coefficient de solidarité ou majorant d'une pension Agirc-Arrco et
+/// le jour où il cesse.
+///
 /// service_rafp(annee, …) donne les rentes servies pendant l'année `annee`, à la valeur du
 /// point de son 1er janvier.
 ///
@@ -991,6 +1029,7 @@ concept LegislationBackend =
              const EnfantsFpIn& efp_in, const EnfantsFpOut& efp_out,
              const LiquidationAgircArrcoIn& laa_in, const LiquidationAgircArrcoOut& laa_out,
              const ServiceAgircArrcoIn& saa_in, const ServiceAgircArrcoOut& saa_out,
+             const CoefficientTemporaireIn& ct_in, const CoefficientTemporaireOut& ct_out,
              const MinimumRgIn& min_in, const MinimumRgOut& min_out, const MajorationExceptionnelleIn& maj_in,
              std::span<Cents> maj_out, const EnfantsRgIn& enf_in,
              const EnfantsRgOut& enf_out, const DebutActiviteIn& deb_in, const DebutActiviteOut& deb_out, const ReversionAgircArrcoIn& raa_in,
@@ -1021,6 +1060,7 @@ concept LegislationBackend =
         { b.reversion_rafp(rrafp_in, rrafp_out) } -> std::same_as<BatchResult>;
         { b.liquidation_agirc_arrco(laa_in, laa_out) } -> std::same_as<BatchResult>;
         { b.service_agirc_arrco(annee, saa_in, saa_out) } -> std::same_as<BatchResult>;
+        { b.coefficient_temporaire(ct_in, ct_out) } -> std::same_as<BatchResult>;
         { b.minimum_rg(min_in, min_out) } -> std::same_as<BatchResult>;
         { b.majoration_exceptionnelle_rg(maj_in, maj_out) } -> std::same_as<BatchResult>;
         { b.reversion_agirc_arrco(raa_in, raa_out) } -> std::same_as<BatchResult>;
@@ -1091,6 +1131,10 @@ public:
           service_aa_{[](const void* b, Year a, const ServiceAgircArrcoIn& in, const ServiceAgircArrcoOut& out) {
               return static_cast<const B*>(b)->service_agirc_arrco(a, in, out);
           }},
+          coefficient_temporaire_{
+              [](const void* b, const CoefficientTemporaireIn& in, const CoefficientTemporaireOut& out) {
+                  return static_cast<const B*>(b)->coefficient_temporaire(in, out);
+              }},
           minimum_{[](const void* b, const MinimumRgIn& in, const MinimumRgOut& out) {
               return static_cast<const B*>(b)->minimum_rg(in, out);
           }},
@@ -1179,6 +1223,10 @@ public:
                                                   const ServiceAgircArrcoOut& out) const {
         return service_aa_(backend_, annee, in, out);
     }
+    [[nodiscard]] BatchResult coefficient_temporaire(const CoefficientTemporaireIn& in,
+                                                     const CoefficientTemporaireOut& out) const {
+        return coefficient_temporaire_(backend_, in, out);
+    }
     [[nodiscard]] BatchResult minimum_rg(const MinimumRgIn& in, const MinimumRgOut& out) const {
         return minimum_(backend_, in, out);
     }
@@ -1235,6 +1283,8 @@ private:
     BatchResult (*reversion_rafp_)(const void*, const ReversionRafpIn&, const ReversionRafpOut&);
     BatchResult (*liquidation_aa_)(const void*, const LiquidationAgircArrcoIn&, const LiquidationAgircArrcoOut&);
     BatchResult (*service_aa_)(const void*, Year, const ServiceAgircArrcoIn&, const ServiceAgircArrcoOut&);
+    BatchResult (*coefficient_temporaire_)(const void*, const CoefficientTemporaireIn&,
+                                           const CoefficientTemporaireOut&);
     BatchResult (*minimum_)(const void*, const MinimumRgIn&, const MinimumRgOut&);
     BatchResult (*majoration_exceptionnelle_)(const void*, const MajorationExceptionnelleIn&, std::span<Cents>);
     BatchResult (*reversion_aa_)(const void*, const ReversionAgircArrcoIn&, const ReversionAgircArrcoOut&);

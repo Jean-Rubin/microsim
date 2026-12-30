@@ -578,6 +578,28 @@ TEMPLATE_TEST_CASE("Arrco et Agirc : pensions prises avant 2019, carrières à c
     CHECK(r.error() == std::vector<LegislationFailure>{{PersonId{3}, LegislationError::AssertionFailed}});
 }
 
+namespace {
+
+/// Points d'une seule année : 100 en première tranche, 7 en seconde.
+constexpr PointsAcquis acquis_en(int annee) {
+    PointsAcquis p;
+    p.ajouter(Year{annee}, CentiPoints{100}, CentiPoints{7});
+    return p;
+}
+
+// Frontières des périodes : dernière année de l'une, première de la suivante.
+static_assert(acquis_en(1998) ==
+              PointsAcquis{.arrco_avant_1999 = CentiPoints{100}, .agirc_avant_2012 = CentiPoints{7}});
+static_assert(acquis_en(1999) ==
+              PointsAcquis{.arrco_1999_2011 = CentiPoints{100}, .agirc_avant_2012 = CentiPoints{7}});
+static_assert(acquis_en(2011) == acquis_en(1999));
+static_assert(acquis_en(2012) ==
+              PointsAcquis{.arrco_2012_2018 = CentiPoints{100}, .agirc_2012_2018 = CentiPoints{7}});
+static_assert(acquis_en(2018) == acquis_en(2012));
+static_assert(acquis_en(2019) == PointsAcquis{.depuis_2019 = CentiPoints{107}});
+
+}  // namespace
+
 TEST_CASE("Arrco et Agirc : conversion des points, double natif = Catala", "[fast][legislation]") {
     CHECK(points_agirc_convertis(CentiPoints{300'000}) == CentiPoints{104'337});  // circulaire 2020-02-DRJ
     std::uint64_t etat = 1'947;

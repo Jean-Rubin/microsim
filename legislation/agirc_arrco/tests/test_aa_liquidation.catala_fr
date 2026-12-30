@@ -55,6 +55,9 @@ champ d'application TestTauxPlein:
     -- coefficient_anticipation: liquidation.coefficient_anticipation
     -- points_majoration: liquidation.points_majoration
     -- valeur_service: 1,4587
+    -- coefficient_temporaire: 1,0
+    -- mois_avec_coefficient: 0
+    -- mois_servis: 12
   }
   assertion (liquidation.coefficient_anticipation = 1,0)
   assertion (liquidation.points_majoration = 0,0)
@@ -94,6 +97,9 @@ champ d'application TestDecote:
     -- coefficient_anticipation: liquidation.coefficient_anticipation
     -- points_majoration: liquidation.points_majoration
     -- valeur_service: 1,4587
+    -- coefficient_temporaire: 1,0
+    -- mois_avec_coefficient: 0
+    -- mois_servis: 12
   }
   assertion (liquidation.coefficient_anticipation = 0,92)
   assertion (service.pension_mensuelle = 447,33 €)
@@ -182,6 +188,9 @@ champ d'application TestTroisEnfants:
     -- coefficient_anticipation: liquidation.coefficient_anticipation
     -- points_majoration: liquidation.points_majoration
     -- valeur_service: 1,4587
+    -- coefficient_temporaire: 1,0
+    -- mois_avec_coefficient: 0
+    -- mois_servis: 12
   }
   assertion (liquidation.points_majoration = 400,0)
   assertion (service.pension_mensuelle = 495,96 €)
@@ -224,6 +233,9 @@ champ d'application TestPlafondMajoration:
     -- coefficient_anticipation: liquidation.coefficient_anticipation
     -- points_majoration: liquidation.points_majoration
     -- valeur_service: 1,4587
+    -- coefficient_temporaire: 1,0
+    -- mois_avec_coefficient: 0
+    -- mois_servis: 12
   }
   définition ancienne égal à résultat de Aa_liquidation.LiquidationPoints avec {
     -- date_naissance: |1951-08-01|
@@ -335,6 +347,9 @@ champ d'application TestAChevalSur2019:
     -- coefficient_anticipation: liquidation.coefficient_anticipation
     -- points_majoration: liquidation.points_majoration
     -- valeur_service: 1,2841
+    -- coefficient_temporaire: 1,0
+    -- mois_avec_coefficient: 0
+    -- mois_servis: 12
   }
   définition circulaire égal à
     Aa_liquidation.points_unifies de Aa_liquidation.PointsParPeriode {
@@ -408,6 +423,9 @@ champ d'application TestMajorationParPeriode:
     -- coefficient_anticipation: trois.liquidation.coefficient_anticipation
     -- points_majoration: trois.liquidation.points_majoration
     -- valeur_service: 1,2841
+    -- coefficient_temporaire: 1,0
+    -- mois_avec_coefficient: 0
+    -- mois_servis: 12
   }
   assertion (trois.liquidation.points_majoration = 723,01)
   assertion (cinq.liquidation.points_majoration = 1001,25)

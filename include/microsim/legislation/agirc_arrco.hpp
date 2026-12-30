@@ -100,11 +100,29 @@ struct DroitsAgircArrcoColumns {
 [[nodiscard]] PointsAcquis points_acquis(const DroitsAgircArrcoColumns& cols,
                                          std::span<const DroitsAgircArrcoId> rows) noexcept;
 
+/// Coefficient de solidarité ou majorant d'une pension (colonnes CoefficientTemporaire et
+/// FinCoefficientTemporaire de Pensions) : il s'applique de l'effet à `fin`, jour exclu. Neutre par défaut.
+struct CoefficientTemporaireAcquis {
+    Taux valeur{100'000};
+    Date debut{};
+    Date fin{};
+
+    [[nodiscard]] bool neutre() const noexcept { return valeur == Taux{100'000}; }
+    /// Ce qu'en voit le service de l'année `annee`.
+    [[nodiscard]] CoefficientDeLAnnee en(Year annee) const noexcept;
+
+    /// Deux coefficients neutres sont égaux, quelles que soient leurs dates.
+    friend bool operator==(const CoefficientTemporaireAcquis& a, const CoefficientTemporaireAcquis& b) noexcept {
+        return a.valeur == b.valeur && (a.neutre() || (a.debut == b.debut && a.fin == b.fin));
+    }
+};
+
 /// Pension conservée en points (colonnes Points, Coefficient et PointsMajoration de Pensions).
 struct PensionAgircArrco {
     CentiPoints points;
     Taux coefficient;
     CentiPoints majoration;
+    CoefficientTemporaireAcquis temporaire{};
 
     friend bool operator==(const PensionAgircArrco&, const PensionAgircArrco&) = default;
 };
@@ -174,6 +192,7 @@ private:
     std::vector<CentiPoints> points_;
     std::vector<Taux> coefficient_;
     std::vector<CentiPoints> majoration_;
+    std::vector<CoefficientTemporaireAcquis> temporaire_;  ///< vide si toutes les pensions sont neutres
     std::vector<Cents> total_;
     std::vector<Cents> base_;
     std::vector<Cents> base_taux_plein_;
