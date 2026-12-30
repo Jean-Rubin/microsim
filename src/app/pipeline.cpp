@@ -241,7 +241,7 @@ std::expected<Population, std::string> initial_population(const Scenario& s, con
         return std::unexpected("population synthétique : " + std::string{generated.error().field} + " " +
                                std::string{generated.error().reason});
     }
-    auto replayed = rejouer_droits(std::move(*generated), p.reference->context(), p.engine.departure,
+    auto replayed = rejouer_droits(std::move(*generated), p.reference->context(), p.engine,
                                    rng::Seed{s.run.seed}, rep);
     if (!replayed) {
         const auto& echecs = replayed.error().failures;

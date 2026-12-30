@@ -147,6 +147,21 @@ TEST_CASE("Table : beaucoup d'ajouts gardent toutes les colonnes alignées", "[f
     REQUIRE(h.size() == 2);
 }
 
+TEST_CASE("Table : truncate garde les premières lignes de toutes les colonnes", "[fast][table]") {
+    PersonsTable t;
+    for (std::uint32_t i = 0; i < 100; ++i) {
+        add_person(t, kDay + days{i}, HouseholdId{i});
+    }
+    t.truncate(40);
+    REQUIRE(t.size() == 40);
+    REQUIRE(t.get<persons::BirthDate>().size() == 40);
+    REQUIRE(t.get<persons::Household>()[PersonId{39}] == HouseholdId{39});
+    // La ligne suivante reprend l'identifiant libéré.
+    REQUIRE(add_person(t, kDay, HouseholdId{7}) == PersonId{40});
+    t.truncate(0);
+    REQUIRE(t.empty());
+}
+
 TEST_CASE("Population : accès aux colonnes par type, quelle que soit la table", "[fast][table]") {
     Population pop{2020y};
     REQUIRE(pop.as_of() == sys_days{2020y / January / 1});

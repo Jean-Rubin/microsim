@@ -38,7 +38,7 @@ namespace fs = std::filesystem;
 static_assert(fully_described<DayRange>() && fully_described<YearRange>() && fully_described<CentsRange>());
 static_assert(fully_described<SyntheticParams::Ages>() && fully_described<SyntheticParams::UnionLaw>());
 static_assert(fully_described<SyntheticParams::Children>() && fully_described<SyntheticParams::Careers>());
-static_assert(fully_described<SyntheticParams::Retirement>() && fully_described<SyntheticParams::EdgeCases>());
+static_assert(fully_described<SyntheticParams::EdgeCases>() && fully_described<DepartsPassesParams>());
 static_assert(fully_described<SyntheticParams>());
 static_assert(fully_described<MortalityParams>() && fully_described<LabourParams>());
 static_assert(fully_described<FertilityParams>() && fully_described<DepartureParams>());

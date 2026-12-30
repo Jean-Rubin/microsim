@@ -965,7 +965,7 @@ TEST_CASE("Agirc-Arrco : valeur du point réformée dans la simulation, effets s
     auto generee = generate_synthetic_population(graine, sp);
     REQUIRE(generee.has_value());
     auto initiale =
-        rejouer_droits(std::move(*generee), droit.context(), DepartureParams{}, graine, rng::Replication{0});
+        rejouer_droits(std::move(*generee), droit.context(), EngineParams{}, graine, rng::Replication{0});
     REQUIRE(initiale.has_value());
     const auto simuler = [&](const ContexteRg& ctx, Year derniere) {
         Population pop = *initiale;

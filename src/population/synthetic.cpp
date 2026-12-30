@@ -51,25 +51,6 @@ constexpr std::uint32_t kPrimary = 0;  // ménage principal du foyer (sinon : k-
     return static_cast<std::int64_t>((b - a).count());
 }
 
-/// 1er du mois de d.
-[[nodiscard]] Date first_of_month_of(Date d) noexcept {
-    const year_month_day ymd{d};
-    return std::chrono::sys_days{ymd.year() / ymd.month() / 1};
-}
-
-[[nodiscard]] std::int64_t months_between(Date a, Date b) noexcept {
-    const year_month_day x{a};
-    const year_month_day y{b};
-    return static_cast<std::int64_t>(
-        (year_month{y.year(), y.month()} - year_month{x.year(), x.month()}).count());
-}
-
-[[nodiscard]] Date add_months(Date first_of_month, std::int64_t n) noexcept {
-    const year_month_day x{first_of_month};
-    const year_month ym = year_month{x.year(), x.month()} + months{static_cast<months::rep>(n)};
-    return std::chrono::sys_days{ym / 1};
-}
-
 /// Intervalle de dates, bornes incluses ; vide si lo > hi.
 struct Window {
     Date lo;
@@ -164,7 +145,7 @@ enum class DrawPurpose : std::uint8_t {
     UnionChildren = 13,
     OutsideChildren = 14,
     StudiesEnd = 20,
-    Retirement = 21,
+    // 21 : départ en retraite, tiré par le rejeu depuis la tâche 6 de J5. Valeur non réutilisée.
     Spell = 22,
 };
 
@@ -206,7 +187,6 @@ struct Batch {
     std::vector<Diploma> diploma;
     std::vector<Date> birth;
     std::vector<std::optional<Date>> death;
-    std::vector<std::optional<Date>> depart;
     std::vector<std::uint32_t> household;  // kPrimary, ou k >= 1 : k-ième ménage secondaire du foyer
     // Par foyer.
     std::vector<std::uint32_t> unit_persons;
@@ -331,7 +311,6 @@ private:
         batch_.diploma.push_back(static_cast<Diploma>(categorical(dd[0], p_.ages.diploma_weights)));
         batch_.birth.push_back(birth);
         batch_.death.push_back(death);
-        batch_.depart.emplace_back();  // add_career
         batch_.household.push_back(household);
         return local;
     }
@@ -529,7 +508,8 @@ private:
         batch_.e_wage.push_back(wage);
     }
 
-    /// Historique d'épisodes, contigu, de career_start jusqu'au décès ou à T0.
+    /// Historique d'épisodes, contigu, de career_start jusqu'au décès ou à T0, comme si personne ne
+    /// partait en retraite : le rejeu tire les départs et retire ce qui les suit.
     void add_career(std::uint32_t local) {
         const UnitRng& rng = *rng_;
         const auto& c = p_.careers;
@@ -542,40 +522,21 @@ private:
         }
         const auto dip = static_cast<std::size_t>(batch_.diploma[at(local)]);
 
-        // Retraite, tirée d'avance : au 1er du mois, entre l'âge minimal et l'âge
-        // maximal, avant la date de fin ; obligatoire si l'âge maximal est dépassé.
-        const auto r = rng.draws<3>(DrawPurpose::Retirement, local, 0);  // retraité, mois, âge minimal
-        std::optional<Date> retirement;
-        const Date r0 = first_of_month_on_or_after(add_years(birth, p_.retirement.min_age));
-        if (r0 < end_date) {
-            const Date by_age = first_of_month_of(add_years(birth, p_.retirement.max_age));
-            const Date by_end = first_of_month_of(plus_days(end_date, -1));
-            const Date r_hi = std::min(by_age, by_end);
-            const bool must = add_years(birth, p_.retirement.max_age) < end_date;
-            if (r_hi >= r0 && (must || bernoulli(r[0], p_.retirement.p_retired))) {
-                retirement = add_months(r0, uniform_int(r[1], 0, months_between(r0, r_hi)));
-                if (bernoulli(r[2], p_.edge.retirement_at_min_age)) {
-                    retirement = r0;
-                }
-            }
-        }
-        const Date stop = retirement ? *retirement : end_date;
-
         // Études, puis épisodes successifs selon la matrice de transition.
         const YearRange se = c.studies_end[dip];
         const Date first_end = plus_days(s16, 1);
         const Window sw{std::max(first_end, add_years(birth, se.min)), std::max(first_end, add_years(birth, se.max))};
-        Date cursor = std::min(uniform_date(rng.draws<1>(DrawPurpose::StudiesEnd, local, 0)[0], sw), stop);
+        Date cursor = std::min(uniform_date(rng.draws<1>(DrawPurpose::StudiesEnd, local, 0)[0], sw), end_date);
         push_episode(local, EpisodeState::Studies, s16, cursor, end_date, Cents{0});
 
         EpisodeState state = EpisodeState::Studies;
-        for (std::uint32_t spell = 1; cursor < stop; ++spell) {
+        for (std::uint32_t spell = 1; cursor < end_date; ++spell) {
             const auto s = rng.draws<4>(DrawPurpose::Spell, local, spell);  // état, court, durée, salaire
             state = career_state(categorical(s[0], c.transitions[career_index(state)]));
             const DayRange dr = bernoulli(s[1], c.p_short) ? c.short_duration : c.duration[career_index(state)];
-            Date end = std::min(plus_days(cursor, uniform_days(s[2], dr)), stop);
+            Date end = std::min(plus_days(cursor, uniform_days(s[2], dr)), end_date);
             if (spell >= c.max_spells) {
-                end = stop;  // dernier épisode permis : il va jusqu'au bout
+                end = end_date;  // dernier épisode permis : il va jusqu'au bout
             }
             Cents wage{0};
             if (is_employment(state)) {
@@ -584,10 +545,6 @@ private:
             }
             push_episode(local, state, cursor, end, end_date, wage);
             cursor = end;
-        }
-        if (retirement) {
-            push_episode(local, EpisodeState::Retirement, *retirement, end_date, end_date, Cents{0});
-            batch_.depart[at(local)] = retirement;
         }
     }
 
@@ -657,7 +614,7 @@ Population assemble(const std::vector<Batch>& batches, const SyntheticParams& pa
                                             Field<persons::Versant>{std::nullopt},
                                             Field<persons::DebutActivite>{std::nullopt},
                                             Field<persons::DepartAnticipe>{std::nullopt},
-                                            Field<persons::DateDepart>{b.depart[i]},
+                                            Field<persons::DateDepart>{std::nullopt},
                                             Field<persons::PlannedProgressive>{std::nullopt});
             }
             next_secondary += b.unit_secondary[j];
@@ -687,7 +644,7 @@ Population assemble(const std::vector<Batch>& batches, const SyntheticParams& pa
 
 }  // namespace
 
-std::expected<PopulationBeforeReplay, SyntheticParamsError> generate_synthetic_population(
+std::expected<PopulationSansDeparts, SyntheticParamsError> generate_synthetic_population(
     rng::Seed seed, const SyntheticParams& params, const ValidationBounds& bounds, rng::Replication replication) {
     if (auto ok = check_params(params, bounds); !ok) {
         return std::unexpected(ok.error());
@@ -710,7 +667,7 @@ std::expected<PopulationBeforeReplay, SyntheticParamsError> generate_synthetic_p
             gen.run(u);
         }
     }
-    return PopulationBeforeReplay{assemble(batches, params)};
+    return PopulationSansDeparts{assemble(batches, params)};
 }
 
 }  // namespace microsim

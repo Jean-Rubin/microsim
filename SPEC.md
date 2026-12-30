@@ -173,6 +173,7 @@ On ne demande à la population générée **aucune propriété statistique**. El
 - Quand une règle n'existe pas encore pour une période passée, la version simplifiée en vigueur est appliquée rétroactivement. C'est une simplification à inscrire au registre (§ 6).
 - **Validation** : une fonction `validate(Population)` contrôle tous les invariants. Elle s'applique à la population générée, puis à chaque année simulée dans les builds de débogage (§ 12).
 - **[D] Avant le rejeu des droits**, la population a un type distinct, `PopulationBeforeReplay`, que le moteur n'accepte pas. `validate` y contrôle le socle commun **et** exige des tables `Droits`, `Pensions` et `Allocations` vides. La population complète reçoit à la place les invariants de cohérence des droits. Le socle n'est donc jamais affaibli.
+- **[D, J5, tâche 6]** Le générateur ne tire aucun départ : sa sortie a le type `PopulationSansDeparts`, et le rejeu tire les départs passés année par année, en demandant le droit à la législation. Aucun âge n'est recopié, et aucun départ tiré n'est refusé à la liquidation (EAD-057).
 
 Invariants minimaux [P] :
 

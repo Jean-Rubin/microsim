@@ -404,7 +404,9 @@ TEST_CASE("rejeu : les départs de T0 suivent le module, la graine et la réplic
         sp.households = 150;
         auto g = generate_synthetic_population(kSeed, sp);  // même population dans tous les cas
         REQUIRE(g.has_value());
-        auto r = rejouer_droits(std::move(*g), ctx, dp, seed, rep);
+        EngineParams params;
+        params.departure = dp;
+        auto r = rejouer_droits(std::move(*g), ctx, params, seed, rep);
         REQUIRE(r.has_value());
         return std::move(*r);
     };
@@ -416,8 +418,17 @@ TEST_CASE("rejeu : les départs de T0 suivent le module, la graine et la réplic
     CHECK(hasard != base);
     CHECK(hasard != planned_of(rejeu(hasard_params(), kSeed, rng::Replication{1})));
     CHECK(hasard != planned_of(rejeu(hasard_params(), rng::Seed{1}, kRep0)));
-    // TauxPlein ne tire rien.
-    CHECK(base == planned_of(rejeu(DepartureParams{}, rng::Seed{1}, rng::Replication{1})));
+    // TauxPlein ne tire rien : sur le même passé, une autre graine donne les mêmes départs.
+    Population autre_graine = taux_plein;
+    make_departure(DepartureParams{}, ctx).run(autre_graine, YearContext{.year = 2019y, .seed = rng::Seed{1}, .replication = rng::Replication{1}});
+    CHECK(base == planned_of(autre_graine));
+    // Le passé, lui, ne dépend que de la graine et de la réplication, pas du module.
+    const auto departs = [](const Population& pop) {
+        const auto d = pop.get<persons::DateDepart>();
+        return std::vector<std::optional<Date>>(d.begin(), d.end());
+    };
+    CHECK(departs(taux_plein) == departs(rejeu(hasard_params(), kSeed, kRep0)));
+    CHECK(departs(taux_plein) != departs(rejeu(DepartureParams{}, rng::Seed{1}, kRep0)));
 
     CHECK(make_departure(DepartureParams{}, ctx).holds<TauxPlein>());
     CHECK(make_departure(hasard_params(), ctx).holds<HasardCale>());
@@ -434,7 +445,7 @@ TEST_CASE("HasardCale : simulation complète 2020-2070, 10⁴ individus, 1 et 4 
     sp.households = slow_test_size(2'820);
     auto generated = generate_synthetic_population(kSeed, sp);
     REQUIRE(generated.has_value());
-    auto replayed = rejouer_droits(std::move(*generated), ctx, params.departure, kSeed, kRep0);
+    auto replayed = rejouer_droits(std::move(*generated), ctx, params, kSeed, kRep0);
     REQUIRE(replayed.has_value());
     const Population initial = std::move(*replayed);
     const std::size_t pensions_t0 = initial.size<Pensions>();

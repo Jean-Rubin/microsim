@@ -93,12 +93,6 @@ constexpr void describe(V& v, SyntheticParams::Careers& p) {
     v.field("annual_wage", p.annual_wage, "salaire annuel d'un emploi par diplôme, uniforme");
 }
 template <class V>
-constexpr void describe(V& v, SyntheticParams::Retirement& p) {
-    v.field("min_age", p.min_age, "âge minimal de départ du générateur");
-    v.field("max_age", p.max_age, "départ obligatoire au plus tard à cet âge");
-    v.field("p_retired", p.p_retired, "probabilité d'être retraité si éligible");
-}
-template <class V>
 constexpr void describe(V& v, SyntheticParams::EdgeCases& p) {
     v.field("birth_feb29", p.birth_feb29, "naissance un 29 février");
     v.field("birth_jan1", p.birth_jan1, "naissance un 1er janvier");
@@ -109,7 +103,6 @@ constexpr void describe(V& v, SyntheticParams::EdgeCases& p) {
     v.field("repartner_same_day", p.repartner_same_day, "nouvelle union le jour de la fin");
     v.field("birth_on_union_start", p.birth_on_union_start, "naissance le jour du début d'union");
     v.field("birth_on_partner_death", p.birth_on_partner_death, "naissance le jour du décès du conjoint");
-    v.field("retirement_at_min_age", p.retirement_at_min_age, "départ à l'âge minimal");
 }
 template <class V>
 constexpr void describe(V& v, SyntheticParams& p) {
@@ -119,7 +112,6 @@ constexpr void describe(V& v, SyntheticParams& p) {
     v.field("unions", p.unions, "unions");
     v.field("children", p.children, "enfants");
     v.field("careers", p.careers, "carrières passées");
-    v.field("retirement", p.retirement, "départs passés");
     v.field("edge", p.edge, "cas limites produits volontairement");
 }
 
@@ -207,6 +199,13 @@ constexpr void describe(V& v, HasardCaleParams& p) {
     v.field("age_multiplier", p.age_multiplier, "multiplicateur du risque, par classe d'âge");
 }
 template <class V>
+constexpr void describe(V& v, DepartsPassesParams& p) {
+    v.field("hommes", p.hommes, "risque mensuel de départ des hommes, quand le droit est ouvert");
+    v.field("femmes", p.femmes, "risque mensuel de départ des femmes, quand le droit est ouvert");
+    v.field("emploi_de_retraite_depuis", p.emploi_de_retraite_depuis,
+            "première année où un retraité du passé peut reprendre un emploi");
+}
+template <class V>
 constexpr void describe(V& v, RetraiteProgressiveParams& p) {
     v.field("propension", p.propension, "probabilité d'être disposé à une retraite progressive, par sexe (Male, Female)");
     v.field("quotite", p.quotite, "quotité du temps partiel, uniforme sur [min, max]");
@@ -216,6 +215,7 @@ constexpr void describe(V& v, DepartureParams& p) {
     v.field("module", p.module, "module de départ : taux_plein ou hasard_cale");
     v.field("age_examen", p.age_examen, "âge à partir duquel on cherche une date de départ (filtre de coût)");
     v.field("hasard", p.hasard, "module hasard_cale : risque mensuel de départ");
+    v.field("passes", p.passes, "départs d'avant T0, quel que soit le module");
     v.field("progressive", p.progressive, "retraite progressive : propension et quotité, communes aux deux modules");
 }
 template <class V>

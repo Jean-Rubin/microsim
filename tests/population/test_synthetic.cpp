@@ -34,7 +34,7 @@ SyntheticParams small_params(std::uint32_t households = 250) {
     return p;
 }
 
-PopulationBeforeReplay generate(rng::Seed seed, const SyntheticParams& params) {
+PopulationSansDeparts generate(rng::Seed seed, const SyntheticParams& params) {
     auto pop = generate_synthetic_population(seed, params);
     REQUIRE(pop.has_value());
     return std::move(*pop);
@@ -57,6 +57,9 @@ TEST_CASE("synthétique : population valide, sans droits ni pensions", "[fast][p
     REQUIRE(pop.size<Episodes>() > 0);
     REQUIRE(pop.size<DroitsRg>() == 0);
     REQUIRE(pop.size<Pensions>() == 0);
+    // Les départs sont tirés par le rejeu (population/replay.hpp).
+    CHECK(std::ranges::none_of(pop.get<persons::DateDepart>(), [](const auto& d) { return d.has_value(); }));
+    CHECK(std::ranges::count(pop.get<episodes::State>(), EpisodeState::Retirement) == 0);
 }
 
 TEST_CASE("synthétique : déterministe à graine égale, différent sinon", "[fast][population]") {
@@ -175,10 +178,6 @@ TEST_CASE("synthétique : paramètres incohérents refusés", "[fast][population
     refused(p, "children.parent_age");
 
     p = {};
-    p.retirement.min_age = years{54};  // sous ValidationBounds::min_liquidation_age
-    refused(p, "retirement.min_age");
-
-    p = {};
     p.ages.max_alive = years{120};  // pas sous ValidationBounds::max_age
     refused(p, "ages.max_alive");
 
@@ -233,13 +232,26 @@ TEST_CASE("validate avant rejeu : une réduction de cumul, ou des droits en cumu
     Population pop = generate(kSeed, small_params(50)).into_population_for_replay();
     PersonId p{};
     for (const PersonId q : pop.table<Persons>().row_ids()) {
-        const std::optional<Date> depart = pop.get<persons::DateDepart>()[q];
-        if (depart && !pop.get<persons::DeathDate>()[q] && year_of(*depart) < pop.first_unsimulated_year()) {
+        if (!pop.get<persons::DeathDate>()[q] &&
+            add_years(pop.get<persons::BirthDate>()[q], years{65}) < pop.as_of()) {
             p = q;
             break;
         }
     }
     REQUIRE(p.is_valid());
+    // Le générateur ne fait partir personne : son dernier épisode devient une retraite d'un an.
+    EpisodeId dernier{};
+    for (const EpisodeId e : pop.table<Episodes>().row_ids()) {
+        if (pop.get<episodes::Person>()[e] == p) {
+            dernier = e;
+        }
+    }
+    const Date depart = first_day_of(pop.first_unsimulated_year() - years{1});
+    if (pop.get<episodes::Start>()[dernier] < depart) {
+        pop.get_mut<episodes::End>()[dernier] = depart;
+        add_episode(pop, p, depart, std::nullopt, EpisodeState::Retirement, Cents{0});
+    }
+    pop.get_mut<persons::DateDepart>()[p] = depart;
     const ReductionCumulId r =
         add_reduction_cumul(pop, p, pop.first_unsimulated_year() - years{1}, Cents{100'000}, Cents{10'000});
     const DroitsCumulId d = add_droits_cumul(pop, p, first_day_of(pop.first_unsimulated_year() - years{1}),
@@ -286,7 +298,7 @@ TEST_CASE("synthétique : valide quelles que soient les probabilités de cas lim
         auto& e = p.edge;
         for (double* x : {&e.birth_feb29, &e.birth_jan1, &e.union_at_min_age, &e.partner_at_min_age,
                           &e.parent_gap_min, &e.parent_gap_max, &e.repartner_same_day, &e.birth_on_union_start,
-                          &e.birth_on_partner_death, &e.retirement_at_min_age}) {
+                          &e.birth_on_partner_death}) {
             *x = gen_probability();
         }
         p.children.p_twins = gen_probability();

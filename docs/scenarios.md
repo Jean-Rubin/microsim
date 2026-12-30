@@ -67,6 +67,12 @@ Risques exogènes et arbitraires jusqu'au calage de J5 (EAD-058). Le risque annu
 
 Pour retirer ces emplois : `--set 'engine.cumul_emploi.reprise_annual_rates=[0.0, 0.0, 0.0, 0.0]'`. Rien ne change alors avant les départs, ni dans les départs et les pensions propres ; la réversion du régime général et l'ASPA, dont les ressources comptent ces salaires, sont plus élevées.
 
+## Départs d'avant T0 : `departure.passes`
+
+Le générateur produit des carrières sans retraite ; le rejeu tire les départs passés, année par année, comme `hasard_cale` : un risque mensuel dès que la législation de l'année ouvre le droit (EAD-057). `passes.hommes` et `passes.femmes` ont les mêmes clés que `departure.hasard`. Ces départs ne dépendent ni de `departure.module`, ni de `departure.hasard` : tous les scénarios d'une même graine ont le même passé.
+
+`passes.emploi_de_retraite_depuis` est la première année où un retraité peut reprendre un emploi, avec les risques d'`engine.cumul_emploi` (EAD-058). Une année à partir de `synthetic.t0` retire ces emplois du passé.
+
 ## Retraite progressive : `departure.progressive`
 
 Comportement exogène et arbitraire (EAD-065), commun aux deux modules de départ. `propension` est la probabilité, par sexe, d'être disposé à demander une retraite progressive ; `quotite` borne la quotité du temps partiel, uniforme en points entiers. Les deux sont tirées une fois par personne. Qui y est disposé la prend au premier mois, dès 2026, où ses régimes la lui accordent, s'il occupe un emploi à temps plein et ne part pas dans l'année. Une quotité hors de 40 à 80 % est refusée par la loi : le tirage est alors sans effet.

@@ -224,6 +224,14 @@ Scheduler<AvecReprises> registre_avec_reprises(const EngineParams& params) {
                                    make_departure(params.departure, ctx)};
 }
 
+/// Population avec agents dont les départs passés sont des épisodes, sans emploi de retraité, avant le
+/// rejeu.
+Population partis_avant_rejeu(std::uint32_t households) {
+    EngineParams params;
+    sans_emploi_de_retraite(params);
+    return sans_droits(population_avec_agents(kSeed, households, params)).into_population_for_replay();
+}
+
 /// Ce que les greffes couvrent, parmi les personnes qui travaillent après leur départ.
 struct Couverture {
     std::size_t cumulants = 0;
@@ -291,7 +299,7 @@ std::optional<Date> effet_rg(const Population& pop) {
 
 TEST_CASE("après le départ : emplois de retraités avant T0, sans effet sur les droits propres",
           "[fast][long][engine][apres_depart][omp]") {
-    const Population avant = agents_avant_rejeu(kSeed, 100);
+    const Population avant = partis_avant_rejeu(100);
     Population greffee = avant;
     REQUIRE(greffer(greffee, false) > 30);
     Population sans = rejouer(avant);
@@ -335,7 +343,7 @@ TEST_CASE("après le départ : emplois de retraités avant T0, sans effet sur le
 
 TEST_CASE("après le départ : l'emploi de retraité d'un défunt ne change aucune réversion",
           "[fast][long][engine][apres_depart][omp]") {
-    const Population avant = agents_avant_rejeu(kSeed, 300);
+    const Population avant = partis_avant_rejeu(300);
     Population greffee = avant;
     REQUIRE(greffer(greffee, true) > 10);
     const Population sans = rejouer(avant);
@@ -367,7 +375,7 @@ Couverture comparer_les_reprises(DepartureModule module, std::uint32_t household
     EngineParams params;
     params.departure.module = module;
     sans_emploi_de_retraite(params);  // les greffes seules
-    Population sans = population_avec_agents(kSeed, households);
+    Population sans = population_avec_agents(kSeed, households, params);
     Population avec = sans;
     simuler(sans, make_annual_scheduler(params, reference_legislation()), last_year, false);
     simuler(avec, registre_avec_reprises(params), last_year, true);

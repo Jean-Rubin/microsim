@@ -163,23 +163,10 @@ Result check_params(const SyntheticParams& p, const ValidationBounds& b) {
         }
     }
 
-    // Retraite.
-    const auto& r = p.retirement;
-    if (r.min_age < b.min_liquidation_age) {
-        return fail("retirement.min_age", "sous ValidationBounds::min_liquidation_age");
-    }
-    if (r.max_age <= r.min_age) {
-        return fail("retirement.max_age", "doit dépasser l'âge minimal");
-    }
-    if (!is_probability(r.p_retired)) {
-        return fail("retirement.p_retired", "probabilité hors de [0, 1]");
-    }
-
     // Cas limites.
     const auto& e = p.edge;
     for (const double x : {e.birth_feb29, e.birth_jan1, e.union_at_min_age, e.partner_at_min_age, e.parent_gap_min,
-                           e.parent_gap_max, e.repartner_same_day, e.birth_on_union_start, e.birth_on_partner_death,
-                           e.retirement_at_min_age}) {
+                           e.parent_gap_max, e.repartner_same_day, e.birth_on_union_start, e.birth_on_partner_death}) {
         if (!is_probability(x)) {
             return fail("edge", "probabilité hors de [0, 1]");
         }

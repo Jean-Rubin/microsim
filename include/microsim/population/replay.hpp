@@ -4,13 +4,20 @@
 // (PopulationBeforeReplay) à une population simulable.
 //
 //   1. pour chaque année passée, de la première année d'épisode à T0 − 1 :
-//      planifier_effets_rg (engine/departure.hpp) date les effets au régime général, d'après
-//      les épisodes Retirement du générateur (le jour du départ, ou plus tard pour qui a une
-//      pension publique), puis le module LegislationRg (legislation/module_rg.hpp) est
-//      exécuté : acquisition de l'année, liquidation des effets de l'année, revalorisation
-//      au 1er janvier suivant. C'est le même code que les étapes f et e de la simulation :
-//      « droits = acquisition(épisodes) » n'a qu'une définition. Une personne partie avant T0
-//      dont l'effet est postérieur arrive à T0 sans pension du régime général ;
+//      - les départs de l'année. La population synthétique n'en a pas (PopulationSansDeparts) : ils
+//        sont tirés ici, parmi les personnes à qui la législation ouvre le droit
+//        (planifier_departs_passes, engine/departure.hpp ; EAD-057), puis écrits comme le ferait
+//        Transitions : épisode Retirement et DateDepart. La carrière qui suivait le départ
+//        disparaît ; à partir de DepartsPassesParams::emploi_de_retraite_depuis, un retraité peut
+//        reprendre un emploi (engine/emploi_retraite.hpp ; EAD-058). Une population dont les départs
+//        sont déjà des épisodes passe par l'autre fonction, qui n'en tire aucun ;
+//      - la date des effets au régime général (engine/departure.hpp) : le jour du départ, ou plus
+//        tard pour qui a une pension publique ;
+//      - le module LegislationRg (legislation/module_rg.hpp) : acquisition de l'année, liquidation
+//        des effets de l'année, revalorisation au 1er janvier suivant. C'est le même code que les
+//        étapes f et e de la simulation : « droits = acquisition(épisodes) » n'a qu'une définition.
+//      Une personne partie avant T0 dont l'effet est postérieur arrive à T0 sans pension du régime
+//      général ;
 //   2. le module AllocationsAspa (legislation/module_aspa.hpp ; J3, tâche 10), exécuté une
 //      fois, pour l'année T0 - 1 : allocataires de T0. Leur période commence au 1er
 //      janvier de T0, quelle que soit l'ancienneté réelle de l'allocation ;
@@ -28,7 +35,8 @@
 //
 // Refus, sans liquidation forcée :
 //   - un retraité d'avant T0 dont la liquidation renvoie « droit non ouvert »
-//     (le générateur l'a fait partir trop tôt) : RetraiteAvantOuverture ;
+//     (son épisode Retirement le fait partir trop tôt) : RetraiteAvantOuverture. Impossible pour un
+//     départ tiré ici, dont une liquidation d'essai a trouvé le droit ouvert ;
 //   - tout échec du backend : Legislation.
 // Le rejeu s'arrête à la première année en échec.
 //
@@ -68,9 +76,21 @@ struct ReplayError {
     std::vector<ReplayFailure> failures;  ///< ceux de l'année en échec
 };
 
+/// Rejeu d'une population dont les départs passés sont des épisodes Retirement.
 [[nodiscard]] std::expected<Population, ReplayError> rejouer_droits(PopulationBeforeReplay&& before,
                                                                     const legislation::ContexteRg& reference,
                                                                     const DepartureParams& departure, rng::Seed seed,
                                                                     rng::Replication replication);
+
+/// Rejeu d'une population sans départs, qui les tire : EngineParams::departure (âge d'examen, risques
+/// `passes`, module des départs de T0) et EngineParams::cumul_emploi.
+[[nodiscard]] std::expected<Population, ReplayError> rejouer_droits(PopulationSansDeparts&& before,
+                                                                    const legislation::ContexteRg& reference,
+                                                                    const EngineParams& params, rng::Seed seed,
+                                                                    rng::Replication replication);
+
+/// Une population sans départs ne se rejoue pas sans les tirer : tout le monde travaillerait encore.
+std::expected<Population, ReplayError> rejouer_droits(PopulationSansDeparts&&, const legislation::ContexteRg&,
+                                                      const DepartureParams&, rng::Seed, rng::Replication) = delete;
 
 }  // namespace microsim

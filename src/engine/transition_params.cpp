@@ -28,17 +28,9 @@ using Result = std::expected<void, EngineParamsError>;
 
 }  // namespace
 
-Result check_params(const EngineParams& p, const ValidationBounds& b) {
-    using std::chrono::days;
-    using std::chrono::years;
-
-    if (p.departure.age_examen < b.min_liquidation_age || p.departure.age_examen > b.max_age) {
-        return fail("departure.age_examen", "hors de [âge minimal de liquidation, âge maximal]");
-    }
-    // Vérifié même si le module choisi est TauxPlein : un scénario ne porte pas de
-    // valeurs absurdes en attente.
-    const auto& hc = p.departure.hasard;
-    if (hc.age_certain < p.departure.age_examen || hc.age_certain > b.max_age) {
+/// Risques de départ : ceux du module HasardCale, ou ceux des départs passés.
+Result check_hasard(const HasardCaleParams& hc, std::chrono::years age_examen, const ValidationBounds& b) {
+    if (hc.age_certain < age_examen || hc.age_certain > b.max_age) {
         return fail("departure.hasard.age_certain", "hors de [âge d'examen, âge maximal]");
     }
     if (hc.decote_cuts[0] < Trimestres{1} || hc.decote_cuts[1] <= hc.decote_cuts[0]) {
@@ -61,6 +53,23 @@ Result check_params(const EngineParams& p, const ValidationBounds& b) {
     for (const double x : hc.age_multiplier) {
         if (!is_rate(x)) {
             return fail("departure.hasard.age_multiplier", "négatif ou non fini");
+        }
+    }
+    return {};
+}
+
+Result check_params(const EngineParams& p, const ValidationBounds& b) {
+    using std::chrono::days;
+    using std::chrono::years;
+
+    if (p.departure.age_examen < b.min_liquidation_age || p.departure.age_examen > b.max_age) {
+        return fail("departure.age_examen", "hors de [âge minimal de liquidation, âge maximal]");
+    }
+    // Vérifié même si le module choisi est TauxPlein : un scénario ne porte pas de
+    // valeurs absurdes en attente.
+    for (const HasardCaleParams* hc : {&p.departure.hasard, &p.departure.passes.hommes, &p.departure.passes.femmes}) {
+        if (auto ok = check_hasard(*hc, p.departure.age_examen, b); !ok) {
+            return ok;
         }
     }
 

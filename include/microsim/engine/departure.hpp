@@ -313,6 +313,15 @@ private:
 /// Le rejeu s'en sert pour les années passées, dont les départs sont déjà des épisodes.
 void planifier_effets_rg(View<DepartureAccess> v, const YearContext& yctx, const legislation::ContexteRg& ctx) noexcept;
 
+/// Départs passés, et effets au régime général, de l'année yctx.year + 1 : ceux que HasardCale
+/// planifierait avec les risques DepartureParams::passes. Seul le rejeu l'appelle, sur une population
+/// dont il connaît déjà les épisodes de toute l'année et les décès : l'essai porte donc sur la
+/// carrière réelle, et la liquidation ne peut pas démentir le droit qu'il a trouvé.
+/// Une limite : décembre écarte qui n'y a pas le droit ouvert (O), alors qu'un agent actif passé
+/// dans l'année à l'emploi privé pouvait l'avoir plus tôt. Son départ attend.
+void planifier_departs_passes(View<DepartureAccess> v, const YearContext& yctx, const DepartureParams& params,
+                              const legislation::ContexteRg& ctx) noexcept;
+
 /// Emplacement du départ dans le registre (étape f) : une variante par valeur de
 /// DepartureModule.
 using DepartureSlot = OneOf<TauxPlein, HasardCale>;

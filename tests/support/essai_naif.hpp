@@ -31,7 +31,7 @@
 
 namespace microsim::testing {
 
-/// Population de T0 = 2020 où l'emploi public est fréquent, avant le rejeu.
+/// Population de T0 = 2020 où l'emploi public est fréquent, avant le rejeu, qui tire les départs passés.
 ///   - Population générée, où une personne sur deux voit ses emplois privés de rang pair, dans
 ///     sa carrière, devenir publics ; une fois sur trois en catégorie active.
 ///   - Femmes proches du taux plein, salariées depuis 41 à 45 ans, zéro à trois enfants, et
@@ -113,9 +113,9 @@ inline Population agents_avant_rejeu(rng::Seed seed, std::uint32_t households) {
 }
 
 /// La même, rejouée.
-inline Population population_avec_agents(rng::Seed seed, std::uint32_t households) {
-    auto r = rejouer_droits(PopulationBeforeReplay{agents_avant_rejeu(seed, households)}, reference_legislation(),
-                            DepartureParams{}, seed, rng::Replication{0});
+inline Population population_avec_agents(rng::Seed seed, std::uint32_t households, const EngineParams& params = {}) {
+    auto r = rejouer_droits(PopulationSansDeparts{agents_avant_rejeu(seed, households)}, reference_legislation(),
+                            params, seed, rng::Replication{0});
     REQUIRE(r.has_value());
     return std::move(*r);
 }

@@ -198,6 +198,15 @@ public:
         return id;
     }
 
+    /// Ne garde que les n premières lignes. Réservé au rejeu des droits (population/replay.hpp), avant
+    /// que la population n'existe pour quiconque : ensuite, une ligne n'est jamais retirée.
+    void truncate(std::size_t n) noexcept {
+        assert(n <= size_);
+        std::apply([n](auto&... cols) { (cols.erase(cols.begin() + static_cast<std::ptrdiff_t>(n), cols.end()), ...); },
+                   columns_);
+        size_ = n;
+    }
+
     /// Lecture d'une colonne.
     template <class C>
         requires(detail::count_v<C, Cols...> == 1)

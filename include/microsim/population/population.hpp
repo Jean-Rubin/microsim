@@ -64,4 +64,12 @@ private:
     Population pop_;
 };
 
+/// Population avant le rejeu dont les carrières vont jusqu'à T0, ou au décès, comme si personne
+/// n'était parti en retraite : sortie du générateur synthétique (J5, tâche 6). Un type à part, pour
+/// que le rejeu ne puisse pas oublier de tirer les départs passés (population/replay.hpp).
+class PopulationSansDeparts : public PopulationBeforeReplay {
+public:
+    using PopulationBeforeReplay::PopulationBeforeReplay;
+};
+
 }  // namespace microsim

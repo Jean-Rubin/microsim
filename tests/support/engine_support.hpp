@@ -19,6 +19,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <cstdint>
 #include <filesystem>
 #include <memory>
@@ -127,10 +128,28 @@ inline Population replayed_population(rng::Seed seed, std::uint32_t households, 
     sp.households = households;
     auto generated = generate_synthetic_population(seed, sp, {}, replication);
     REQUIRE(generated.has_value());
-    auto replayed = rejouer_droits(std::move(*generated), reference_legislation(), params.departure, seed,
-                                   replication);
+    auto replayed = rejouer_droits(std::move(*generated), reference_legislation(), params, seed, replication);
     REQUIRE(replayed.has_value());
     return std::move(*replayed);
+}
+
+/// Ce que le rejeu écrit, retiré ; restent les épisodes, et avec eux les départs passés, à rejouer
+/// tels quels.
+inline PopulationBeforeReplay sans_droits(Population pop) {
+    pop.table<DroitsRg>() = {};
+    pop.table<DroitsAgircArrco>() = {};
+    pop.table<DroitsFp>() = {};
+    pop.table<Pensions>() = {};
+    pop.table<DroitsReversion>() = {};
+    pop.table<Allocations>() = {};
+    pop.table<ReductionsCumul>() = {};
+    pop.table<DroitsCumul>() = {};
+    std::ranges::fill(pop.get_mut<persons::PlannedRetirement>(), std::nullopt);
+    std::ranges::fill(pop.get_mut<persons::PlannedEffetRg>(), std::nullopt);
+    std::ranges::fill(pop.get_mut<persons::PlannedProgressive>(), std::nullopt);
+    std::ranges::fill(pop.get_mut<persons::Versant>(), std::nullopt);
+    std::ranges::fill(pop.get_mut<persons::DebutActivite>(), std::nullopt);
+    return PopulationBeforeReplay{std::move(pop)};
 }
 
 /// Retire l'emploi après le départ : la retraite redevient absorbante.

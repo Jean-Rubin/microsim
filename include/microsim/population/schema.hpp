@@ -87,8 +87,8 @@ struct DebutActivite : Column<Persons, std::optional<DebutAvant>> {};
 // droit pourrait se refermer (J4 bis, tâche 3 ; engine/departure.hpp).
 struct DepartAnticipe : Column<Persons, std::optional<microsim::DepartAnticipe>> {};
 // Départ en retraite : début du premier épisode Retirement ; absente, jamais partie. Écrite une
-// seule fois, avec cet épisode : par Transitions, ou par le générateur pour un départ d'avant
-// T0. C'est elle qui dit qu'une personne est partie, et non son dernier épisode : elle peut
+// seule fois, avec cet épisode : par Transitions, ou par le rejeu pour un départ d'avant T0
+// (population/replay.hpp). C'est elle qui dit qu'une personne est partie, et non son dernier épisode : elle peut
 // reprendre un emploi privé, puis cesser de nouveau (J4 bis, tâche 4). Ce qui suit cette date ne
 // donne aucun droit.
 struct DateDepart : Column<Persons, std::optional<Date>> {};

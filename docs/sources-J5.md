@@ -261,11 +261,12 @@ La convention du 14 mars 1947 (Agirc) et l'accord du 8 décembre 1961 (Arrco) **
 
 ## 6. Cibles
 
-Trois fichiers dans `params/cibles/`, produits par script à partir des classeurs d'origine, sans recopie à la main. Lus par `charger_moments` (`calibration/moments.hpp`) et `charger_cibles` (`engine/alignment_targets.hpp`).
+Quatre fichiers dans `params/cibles/`, produits par script à partir des classeurs d'origine, sans recopie à la main. Lus par `charger_moments` (`calibration/moments.hpp`) et `charger_cibles` (`engine/alignment_targets.hpp`).
 
 | Fichier | Contenu |
 | :- | :- |
 | `moments.csv` | 337 lignes : les moments du protocole (§ 7), avec usage, unité et tolérance |
+| `taux_retraites_2000_2019.csv` | 400 taux : part des retraités par sexe, de 60 à 69 ans, de 2000 à 2019. **Hors protocole** : règle seulement les départs d'avant 2020 (D16) |
 | `population_insee.csv` | population au 1/1 par sexe et groupe de cinq ans (2020, 2030, 2050, 2070) ; solde migratoire par sexe et âge (2023 à 2026, constant ensuite) |
 | `demographie_insee.csv` | quotients de mortalité et taux de fécondité par âge, 2020-2070 |
 
@@ -399,6 +400,7 @@ Prises par défaut le 28/12/2026. L'utilisateur peut les changer ; « * » marqu
 | D13 | Pensions d'avant le 1/4/1983 | règles de 1983 | décidé au plan ; au moins 96 ans en 2020 |
 | D14 | **Taux de cotisation d'avant 2019** (tâche 5) | taux moyens du COR, Arrco T1 et Agirc TB, de 1957 à 2018, au lieu des taux obligatoires | le taux de chaque entreprise est inconnu ; la moyenne donne la bonne masse de points, le taux obligatoire la sous-estimait (masse de 2020 : 42 % de celle du régime général, contre 58 %). Chacun reçoit la moyenne : EAD-080. **Décidé par l'utilisateur le 30/12/2026** |
 | D15 | **Majoration pour enfants des points Arrco d'avant 1999** (tâche 5) | 10 % pour tous, à partir de trois enfants | le droit dépend de l'ancien règlement de chaque institution. Enjeu : -1,1 à +0,4 % de la masse de 2020 (EAD-032). **Décidé par l'utilisateur le 30/12/2026** |
+| D16 | **Départs d'avant 2020** (tâche 6) | risques mensuels, un par sexe et par situation (décote, taux plein, surcote), réglés sur les taux de retraités de 2000 à 2019 | source : COR, rapport de juin 2026, [Données complémentaires](https://www.cor-retraites.fr/sites/default/files/2026-10/Donn%C3%A9es_compl%C3%A9mentaires.xlsx), feuille `Tx_retraités_an`, la même que celle du moment `taux_retraites`, dont la première année est 2021 : aucune cellule commune avec le protocole (§ 7). 2020 n'est ni réglée, ni comparée (D3) |
 
 ## 9. Ce qui manque
 

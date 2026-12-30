@@ -45,7 +45,7 @@ struct CentsRange {
 };
 
 /// États de carrière hors retraite, dans l'ordre des valeurs d'EpisodeState :
-/// l'indice d'un état est sa valeur moins 1. La retraite est tirée à part.
+/// l'indice d'un état est sa valeur moins 1. La retraite est tirée par le rejeu (population/replay.hpp).
 inline constexpr std::size_t kCareerStateCount = 8;
 using TransitionRow = std::array<double, kCareerStateCount>;
 
@@ -136,18 +136,6 @@ struct SyntheticParams {
                                                {Cents{2'500'000}, Cents{9'000'000}}}};
     } careers;
 
-    struct Retirement {
-        /// Âge minimal de départ du générateur. 62 ans majore l'âge légal de toutes
-        /// les générations parties avant 2020 : les dates sont légales sans coder la
-        /// législation. Contrôlé par le rejeu (population/replay.hpp), qui refuse
-        /// tout départ sans droit ouvert : tests/population/test_replay.cpp
-        /// (retraités forcés à l'âge minimal) et tests/engine/test_simulate_full.cpp
-        /// (10⁵ personnes, 4 graines, aucun refus).
-        std::chrono::years min_age{62};
-        std::chrono::years max_age{70};  // départ obligatoire au plus tard à cet âge
-        double p_retired = 0.85;         // retraité si éligible, avant max_age
-    } retirement;
-
     /// Cas limites produits volontairement (SPEC.md § 4.3 ; rapport : coverage.hpp).
     /// Chaque probabilité s'applique quand l'occasion se présente et que la date
     /// limite est faisable.
@@ -161,7 +149,6 @@ struct SyntheticParams {
         double repartner_same_day = 0.05;
         double birth_on_union_start = 0.02;
         double birth_on_partner_death = 0.05;
-        double retirement_at_min_age = 0.05;
     } edge;
 };
 

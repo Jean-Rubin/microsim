@@ -630,7 +630,8 @@ TEST_CASE("compare : scénario « anciennes règles du cumul » livré, dans les
     };
     const auto [aller, lignes] = comparer("reference.toml", "cumul_anciennes_regles.toml");
     const Lue retour = comparer("cumul_anciennes_regles.toml", "reference.toml").first;
-    // Personnes à qui le panel de la référence donne une retenue de chaque sorte.
+    // Personnes à qui le panel de la référence donne une retenue de chaque sorte, années rejouées
+    // exclues : les cumuls commencent en 2020.
     const std::array<std::pair<std::string, std::string>, 3> sortes{
         std::pair{"reduction_base", "reduction_base_cumul_ref"},
         std::pair{"reduction_complementaire", "reduction_complementaire_cumul_ref"},
@@ -638,7 +639,8 @@ TEST_CASE("compare : scénario « anciennes règles du cumul » livré, dans les
     std::array<std::set<std::int64_t>, 3> attendues;
     for (std::size_t i = 0; i < lignes.lignes(); ++i) {
         for (std::size_t k = 0; k < sortes.size(); ++k) {
-            if (lignes.texte("scenario", i) == "reference" && *lignes.entier(sortes[k].first, i) > 0) {
+            if (lignes.texte("scenario", i) == "reference" && *lignes.entier("year", i) >= 2020 &&
+                *lignes.entier(sortes[k].first, i) > 0) {
                 attendues[k].insert(*lignes.entier("person_id", i));
             }
         }

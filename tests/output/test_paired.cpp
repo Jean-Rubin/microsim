@@ -1030,10 +1030,14 @@ std::optional<Date> jouissance_d_un_cumulant(const PersonRecord& r, Year last) {
     return travaille ? premiere : std::nullopt;
 }
 
-/// Retenues du cumul de toutes les années, en euros constants : base, complémentaires, suspensions.
+/// Retenues du cumul depuis 2020, en euros constants : base, complémentaires, suspensions. Celles des
+/// années rejouées sont dans la table, pas dans les cumuls de la simulation.
 std::array<Cents, 3> retenues(const PersonRecord& r, const macro::IndicesMacro& indices) {
     std::array<Cents, 3> t{};
     for (const auto& x : r.reductions_cumul) {
+        if (std::get<0>(x) < 2020y) {
+            continue;
+        }
         const double prix = indices.prix(std::get<0>(x));
         t[0] += macro::en_euros_constants(std::get<3>(x), prix);
         t[1] += macro::en_euros_constants(std::get<4>(x), prix);

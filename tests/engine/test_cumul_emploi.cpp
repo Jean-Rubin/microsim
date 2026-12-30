@@ -417,6 +417,8 @@ struct Ecarts {
 /// Le salaire d'un emploi repris est celui du dernier emploi à temps plein d'avant le départ, à la
 /// quotité : une retraite progressive, au salaire réduit, ne compte pas.
 Ecarts comparer_sans_emploi(EngineParams params, std::uint32_t households, Year last_year) {
+    // Aucun emploi de retraité avant T0 : il serait le même des deux côtés.
+    params.departure.passes.emploi_de_retraite_depuis = 2020y;
     Population avec = replayed_population(kSeed, households, params);
     Population sans = avec;
     simuler(avec, params, last_year, true);

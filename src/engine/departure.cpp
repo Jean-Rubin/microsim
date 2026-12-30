@@ -826,6 +826,13 @@ void HasardCale::run(View<access> v, const YearContext& yctx) const noexcept {
     tirer_departs(v, yctx, *params_, *ctx_, [&](PersonId) -> const HasardCaleParams& { return params_->hasard; });
 }
 
+void planifier_departs_passes(View<DepartureAccess> v, const YearContext& yctx, const DepartureParams& params,
+                              const ContexteRg& ctx) noexcept {
+    const auto sexe = v.read<persons::Sex>();
+    tirer_departs(v, yctx, params, ctx,
+                  [&](PersonId p) -> const HasardCaleParams& { return params.passes.de(sexe[p]); });
+}
+
 DepartureSlot make_departure(const DepartureParams& params, const ContexteRg& ctx) noexcept {
     // Sans default : une nouvelle valeur de DepartureModule sans variante ne compile pas.
     switch (params.module) {

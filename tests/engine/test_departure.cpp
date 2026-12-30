@@ -295,7 +295,10 @@ TEST_CASE("départ : le module égale un balayage complet des 12 mois", "[fast][
                 expected && naif.enfants(ctx, p, *expected).nombre > NombreEnfants{0} ? 1U : 0U;
             INFO("année " << static_cast<int>(annee) << ", personne " << p.value());
             CHECK(pop.get<persons::PlannedRetirement>()[p] == expected);
-            CHECK(pop.get<persons::DepartAnticipe>()[p].has_value() == longue);
+            // Partie avant T0 : la condition remplie à son départ reste inscrite.
+            const bool deja_longue = initial.get<persons::DateDepart>()[p].has_value() &&
+                                     initial.get<persons::DepartAnticipe>()[p].has_value();
+            CHECK(pop.get<persons::DepartAnticipe>()[p].has_value() == (longue || deja_longue));
             // Avec une pension publique : voir test_effet_rg.cpp.
             if (expected && !naif.droit_public(p, annee, *expected)) {
                 radies += naif.services(p, annee, *expected) >= Jours{730} ? 1U : 0U;

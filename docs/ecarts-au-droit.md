@@ -745,16 +745,40 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Tests** : `tests/engine/test_carriere_longue.cpp`, « tout changement de situation avant la date annule le départ » et « effet au régime général après un départ à l'âge de la catégorie active » ; `tests/engine/test_effet_rg.cpp`, balayage des douze mois.
 - **Depuis** : J4 bis, tâche 3.
 
-### EAD-057 — Aucun départ pour carrière longue avant 2020
+### EAD-057 — Départs d'avant 2020 : risques réglés sur les taux de retraités
 
-- **Référence** : CSS, art. L. 351-1-1, en vigueur depuis 2004.
-- **Traitement** : simplification documentée.
-- **Description** : le générateur de la population initiale ne connaît que l'âge légal actuel : personne n'y part au régime général avant 62 ans, même né avant 1955, quand cet âge était de 60 à 62 ans. Les règles de 2004 à 2019 sont dans le modèle depuis la tâche 3 de J5 (EAD-071), mais aucun départ ne les emploie avant la tâche 6. Les assurés qui auraient pu partir plus tôt sont encore en activité au 1er janvier 2020, et partent tous en 2020 avec `TauxPlein`.
-- **Justification** : population synthétique, sans réalisme visé (SPEC.md § 4.3). Une population tirée des données d'enquête aura ses propres départs.
-- **Biais attendu** : pic de départs en 2020. À 10⁵ personnes, avec `TauxPlein` : 1 653 départs, dont 474 pour carrière longue (296 en janvier), contre 534 à 621 par an de 2021 à 2024. Le pic existait déjà sans les carrières longues (1 353 départs), les assurés au taux plein étant eux aussi encore en activité à T0. `HasardCale` : 1 457 départs, dont 395 pour carrière longue. L'année 2020 est à écarter de toute lecture des flux.
-- **Part des départs pour carrière longue**, sans calage : 20,6 % des départs de 2020 à 2070 avec `TauxPlein` (20,3 % hors 2020, 21,5 % en 2024), 18,9 % avec `HasardCale`, à 61,8 ans en moyenne. L'âge moyen de départ passe de 65,30 à 64,90 ans (65,19 à 64,74 avec `HasardCale`). La DREES compte 25 % de départs pour carrière longue parmi les retraités nés en 1957, et environ un nouveau retraité du régime général sur cinq en 2024. Dans la population synthétique, 44 % des partants des générations 1958 à 1998 ont débuté avant 20 ans ; la durée cotisée en écarte la moitié. Personne n'y débute avant 16 ans : aucun départ à 58 ans.
-- **Tests** : aucun (mesure ci-dessus).
-- **Depuis** : J4 bis, tâche 3.
+- **Référence** : âges et conditions d'ouverture de chaque époque (EAD-067 à EAD-078) ; CSS, art. L. 351-1-1, et CPCMR, art. L. 25 bis, pour les carrières longues.
+- **Traitement** : imputation stochastique.
+- **Description** : la population synthétique est générée sans départ. Le rejeu les tire, année par année, comme le module `HasardCale` : chaque mois où la législation ouvre le droit (âge légal, carrière longue, catégorie active), la personne part selon un risque qui dépend de son sexe et de sa situation. Aucun âge n'est recopié, et la liquidation ne peut pas refuser un départ tiré. Ces risques (`departure.passes`) sont propres au passé, et les mêmes quel que soit le module de la simulation.
+
+  | Risque mensuel | Hommes | Femmes |
+  | :- | -: | -: |
+  | Avec décote | 5 % | 0,75 % |
+  | Au taux plein (95 % partent le mois même) | 3 | 3 |
+  | Avec surcote | 20 % | 20 % |
+
+  Le modèle simplifie :
+  - **mêmes risques pour toutes les générations**, de 1950 à 2019 : seules la loi et les carrières distinguent les époques. Le taux de décote n'entre pas dans la décision, alors qu'il a été divisé par deux de 2004 à 2013 ;
+  - **ancien agent public, passé au privé, en carrière longue** : il attend que les deux régimes l'admettent, parce qu'un départ n'a qu'une date. De 2004 à 2008, la fonction publique l'admettait plus tard que le régime général.
+- **Source** : part des retraités par sexe, de 60 à 69 ans, de 2000 à 2019 (COR, rapport de juin 2026 ; `params/cibles/taux_retraites_2000_2019.csv` ; [sources-J5.md](sources-J5.md), D16). Aucune année du protocole de calage n'est lue. Moindres carrés, trois risques par sexe, à 10⁵ personnes. Cinq risques, avec trois classes de décote, ne gagneraient que 0,7 et 0,1 point, pour des valeurs sans ordre.
+- **Arbitraire** : la forme de la loi ; les multiplicateurs après 65 et 67 ans (1,2 et 1,5) et le départ certain à 70 ans, repris de `HasardCale` ; l'absence de cible sous 60 ans. Le risque au taux plein est à la borne du réglage, et peu déterminé : à 1, l'écart ne monte que de 0,2 point.
+- **Justification** : les carrières synthétiques sont encore fictives, et les mêmes pour les deux sexes : la différence entre hommes et femmes n'est portée que par ces risques. **Réglage à refaire à la tâche 7 de J5**, avec les nouvelles carrières.
+- **Biais attendu** : écart quadratique de 9,0 points pour les hommes et 7,5 pour les femmes (ancien générateur : 35 points, personne ne partant avant 62 ans). À 10⁵ personnes, moyenne des années, modèle puis COR :
+
+  | | 2000-2003 | 2009-2010 | 2017-2019 |
+  | :- | :-: | :-: | :-: |
+  | Hommes, 60 ans | 58 / 70 % | 41 / 67 % | 18 / 30 % |
+  | Hommes, 62 ans | 93 / 85 % | 92 / 82 % | 47 / 70 % |
+  | Hommes, 65 ans | 100 / 99 % | 100 / 95 % | 98 / 88 % |
+  | Femmes, 60 ans | 56 / 58 % | 39 / 61 % | 15 / 17 % |
+  | Femmes, 62 ans | 77 / 67 % | 77 / 76 % | 46 / 62 % |
+  | Femmes, 65 ans | 99 / 97 % | 98 / 96 % | 85 / 83 % |
+
+  Trop peu de départs à 60 ans, et trop de 63 à 64 ans pour les hommes : le modèle n'a ni inaptitude, ni invalidité, qui donnaient le taux plein à 60 ans. De 55 à 59 ans, 2 à 9 % de retraités de 2000 à 2008, contre 5 à 26 % : ni militaires, ni régimes spéciaux.
+- **Flux autour de 2020** : plus de pic. Avec `TauxPlein`, 878 départs en 2019, 585 en 2020 (1 706 avant la tâche 6), 614 en 2021, 777 en 2022. Le creux de 2020 et 2021 vient du changement de loi : `TauxPlein` ne fait partir personne avec une décote, à la différence du passé. Avec `HasardCale` : 611, 734, 829 et 836 départs de 2020 à 2023.
+- **Départs pour carrière longue** : 1 500 avant 2020, 129 de 2004 à 2008, 110 à 203 par an depuis 2012. De 2020 à 2070, 19,0 % des départs avec `TauxPlein`, 17,4 % avec `HasardCale`. La DREES compte 25 % de départs pour carrière longue parmi les retraités nés en 1957. Dans la population synthétique, personne ne débute avant 16 ans.
+- **Tests** : `tests/population/test_replay.cpp` (âges de départ ; ancien agent public de 2004 à 2008 ; départs rejoués comme des épisodes, mêmes droits ; écart au COR à 10⁵ personnes) ; `tests/engine/test_simulate_full.cpp` (aucun refus et audit, quatre graines).
+- **Depuis** : J4 bis, tâche 3 ; réécrit à la tâche 6 de J5.
 
 ### EAD-058 — Emploi après le départ : comportement exogène
 
@@ -982,7 +1006,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   - **génération 1957**, rédaction de novembre 2012 : à 59 ans et 8 mois, le texte ne demande aucun trimestre en plus, contre quatre aux générations voisines. Il est appliqué tel quel ;
   - **fonction publique, durée requise de la pension** : selon le II de L. 25 bis, qui demande la pension avant 60 ans relève, pour la durée et la décote de l'article 66 de la loi de 2003, de l'année où il réunit les conditions du départ anticipé. Le modèle garde celle qu'il applique aux autres pensions ;
 - **Justification** : aucune circulaire de cette période n'a été lue sur le premier point ; la population ne connaît pas les autres faits.
-- **Biais attendu** : nul dans la population synthétique, où personne ne part avant 62 ans avant 2020 (EAD-057). Dans une population réelle, départs de 2004 à 2008 ouverts un à quatre trimestres trop tôt, au régime général, pour les nés de 1949 à 1952.
+- **Biais attendu** : départs de 2004 à 2008 ouverts un à quatre trimestres trop tôt, au régime général, pour les nés de 1949 à 1952. À 10⁵ personnes, depuis que le rejeu tire ces départs (EAD-057) : au plus 12 des 129 carrières longues de ces cinq années, et 0,04 % de la masse du régime général en 2020. Personne ne débute avant 16 ans : seule la voie de 59 ans sert.
 - **Tests** : `test_rg_carriere_longue.catala_fr` (C12) ; `test_fp_historique.catala_fr` (cas 6) ; `tests/legislation/test_carriere_longue.cpp` (cas types d'avant novembre 2012, 20 000 tirages) ; `test_baremes_transitions.cpp`.
 - **Depuis** : J5, tâche 3.
 

@@ -244,12 +244,11 @@ TEST_CASE("couverture : chaque cas limite forcé apparaît", "[fast][population]
         {&SyntheticParams::EdgeCases::repartner_same_day, CoverageCase::RepartneringSameDay},
         {&SyntheticParams::EdgeCases::birth_on_union_start, CoverageCase::BirthOnUnionStart},
         {&SyntheticParams::EdgeCases::birth_on_partner_death, CoverageCase::BirthOnPartnerDeath},
-        {&SyntheticParams::EdgeCases::retirement_at_min_age, CoverageCase::RetirementAtMinAge},
     };
     for (const Forced& fc : cases) {
         SyntheticParams params;
         params.households = 100;
-        params.edge = SyntheticParams::EdgeCases{0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+        params.edge = SyntheticParams::EdgeCases{0, 0, 0, 0, 0, 0, 0, 0, 0};
         params.children.p_twins = 0.0;
         params.edge.*fc.field = 1.0;
         const auto pop = generate_synthetic_population(rng::Seed{7}, params);
@@ -321,7 +320,7 @@ TEST_CASE("synthétique : 10⁵ personnes vivantes, plusieurs graines, valide et
     // rares y apparaissent encore 4 à 10 fois par graine (moyenne de Poisson ≈ 6,
     // P(0) ≈ 0,25 %) ; avec les graines fixées, le test reste déterministe.
     params.households = slow_test_size(31'000);
-    const CoverageThresholds thresholds{ValidationBounds{}, params.retirement.min_age, years{20}};
+    const CoverageThresholds thresholds{ValidationBounds{}, years{60}, years{20}};
 
     for (const std::uint32_t seed : {1U, 2U, 3U, 20201U}) {
         DYNAMIC_SECTION("graine " << seed) {
@@ -357,8 +356,11 @@ TEST_CASE("synthétique : 10⁵ personnes vivantes, plusieurs graines, valide et
             for (const CoverageCase c : kAllCoverageCases) {
                 INFO(coverage_case_name(c));
                 // Le référent est vivant et ses enfants mineurs vivent avec lui :
-                // un orphelin sans parent n'apparaît qu'en simulation.
-                CHECK((rep[c] > 0) == (c != CoverageCase::FullOrphanMinor));
+                // un orphelin sans parent n'apparaît qu'en simulation. Les départs sont tirés par
+                // le rejeu (test_replay.cpp).
+                const bool absent = c == CoverageCase::FullOrphanMinor || c == CoverageCase::RetirementAtMinAge ||
+                                    c == CoverageCase::Retirement || c == CoverageCase::RetiredAtT0;
+                CHECK((rep[c] > 0) != absent);
             }
         }
     }

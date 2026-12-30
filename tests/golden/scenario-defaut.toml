@@ -39,6 +39,45 @@ age_cuts = [65, 67]
 # multiplicateur du risque, par classe d'âge — tableau de 3 × flottant fini
 age_multiplier = [1.0, 1.2, 1.5]
 
+# départs d'avant T0, quel que soit le module
+[departure.passes]
+# première année où un retraité du passé peut reprendre un emploi — année (entier)
+emploi_de_retraite_depuis = 2020
+
+# risque mensuel de départ des hommes, quand le droit est ouvert
+[departure.passes.hommes]
+# âge auquel le départ est certain — entier (années)
+age_certain = 70
+# bornes des classes de trimestres de décote (incluses) — tableau de 2 × entier (trimestres)
+decote_cuts = [4, 12]
+# risque mensuel avec décote, par classe — tableau de 3 × flottant fini
+risque_decote = [0.05, 0.05, 0.05]
+# risque mensuel au taux plein, sans surcote — flottant fini
+risque_taux_plein = 3.0
+# risque mensuel avec au moins un trimestre de surcote — flottant fini
+risque_surcote = 0.2
+# bornes des classes d'âge — tableau de 2 × entier (années)
+age_cuts = [65, 67]
+# multiplicateur du risque, par classe d'âge — tableau de 3 × flottant fini
+age_multiplier = [1.0, 1.2, 1.5]
+
+# risque mensuel de départ des femmes, quand le droit est ouvert
+[departure.passes.femmes]
+# âge auquel le départ est certain — entier (années)
+age_certain = 70
+# bornes des classes de trimestres de décote (incluses) — tableau de 2 × entier (trimestres)
+decote_cuts = [4, 12]
+# risque mensuel avec décote, par classe — tableau de 3 × flottant fini
+risque_decote = [0.0075, 0.0075, 0.0075]
+# risque mensuel au taux plein, sans surcote — flottant fini
+risque_taux_plein = 3.0
+# risque mensuel avec au moins un trimestre de surcote — flottant fini
+risque_surcote = 0.2
+# bornes des classes d'âge — tableau de 2 × entier (années)
+age_cuts = [65, 67]
+# multiplicateur du risque, par classe d'âge — tableau de 3 × flottant fini
+age_multiplier = [1.0, 1.2, 1.5]
+
 # retraite progressive : propension et quotité, communes aux deux modules
 [departure.progressive]
 # probabilité d'être disposé à une retraite progressive, par sexe (Male, Female) — tableau de 2 × flottant fini
@@ -288,15 +327,6 @@ max_spells = 400
 # salaire annuel d'un emploi par diplôme, uniforme — tableau de 3 × table
 annual_wage = [{ max = 3000000, min = 1200000 }, { max = 4500000, min = 1500000 }, { max = 9000000, min = 2500000 }]
 
-# départs passés
-[synthetic.retirement]
-# âge minimal de départ du générateur — entier (années)
-min_age = 62
-# départ obligatoire au plus tard à cet âge — entier (années)
-max_age = 70
-# probabilité d'être retraité si éligible — flottant fini
-p_retired = 0.85
-
 # cas limites produits volontairement
 [synthetic.edge]
 # naissance un 29 février — flottant fini
@@ -317,8 +347,6 @@ repartner_same_day = 0.05
 birth_on_union_start = 0.02
 # naissance le jour du décès du conjoint — flottant fini
 birth_on_partner_death = 0.05
-# départ à l'âge minimal — flottant fini
-retirement_at_min_age = 0.05
 
 # moteur temporel
 [engine]
