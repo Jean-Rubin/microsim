@@ -97,7 +97,8 @@ std::vector<PersonId> candidats(V v, const Situations& s, const DepartureParams&
     std::vector<PersonId> out;
     for (const PersonId p : v.rows<Persons>()) {
         const std::size_t i = p.value();
-        if ((!death[p] || *death[p] > debut) && s.historique[i] != 0 && !s.depart[i] && add_years(birth[p], params.age_examen) < fin) {
+        const bool vivant = !death[p] || *death[p] > debut;
+        if (vivant && s.historique[i] != 0 && !s.depart[i] && add_years(birth[p], params.age_examen) < fin) {
             out.push_back(p);
         }
     }
@@ -214,6 +215,15 @@ public:
                birth_[p] <= Date{std::chrono::sys_days{1963y / 12 / 31}};
     }
 
+    /// p, dont `decembre` est l'issue en décembre, n'a pas eu de décote plus faible dans l'année :
+    /// l'âge et la durée ne reculent pas. Qui en a une en décembre n'a donc pas eu non plus le droit
+    /// pour carrière longue, qui demande au moins la durée requise. Deux exceptions, écartées : une
+    /// pension publique, dont les règles diffèrent et que des services de l'année ont pu ouvrir, et
+    /// la sauvegarde de 2023.
+    [[nodiscard]] bool decote_au_plus_bas(PersonId p, const Issue& decembre) const noexcept {
+        return !decembre.publique && !reforme_de_2023(p);
+    }
+
     /// Droit à une pension publique des restants, avec leurs services avant la date que donne
     /// `date` : f(personne, droit ouvert). Un échec est journalisé, et compte comme fermé.
     template <class DateDe, class F>
@@ -316,11 +326,12 @@ public:
             const FaitsCarriereLongue longue = carriere_longue_admise(p, essai) ? longues_[p] : FaitsCarriereLongue{};
             if (essai == Essai::Depart && carrieres_.sort_des_services(i) == SortDesServices::PensionPublique) {
                 issue_[p.value()].publique = true;
+                liq_fp_.ajouter(carrieres_, i, birth_[p], d, services_.cessation(p, d), longue);
                 // L'ancien agent actif en emploi privé peut partir pour carrière longue, pas à l'âge
-                // de sa catégorie : le régime général, qui l'ignore, répond pour lui. La condition
-                // de carrière longue est la même dans les deux régimes, et donne le taux plein.
+                // de sa catégorie : le régime général, qui l'ignore, doit aussi l'admettre. Il ne
+                // suffit pas : la fonction publique n'a ouvert ce droit que par étapes, de 2005 à
+                // 2008, un an après lui (L. 25 bis CPCMR).
                 if (!issue_[p.value()].carriere_longue || !en_emploi_prive(p, d)) {
-                    liq_fp_.ajouter(carrieres_, i, birth_[p], d, services_.cessation(p, d), longue);
                     continue;
                 }
             }
@@ -341,21 +352,22 @@ public:
                 }
             }
         };
-        relever(liq_);
+        // Essayé dans les deux régimes : décote et surcote du régime général.
         relever(liq_fp_);
-        if (essai == Essai::Progressive) {
-            // Une seule date pour tous les régimes : un refus de la pension publique suffit.
-            for (std::size_t i = 0; i < liq_fp_.size(); ++i) {
-                if (liq_fp_.statut(i) != StatutLiquidation::Liquidee) {
-                    issue_[liq_fp_.person(i).value()] = Issue{};
+        relever(liq_);
+        // Une seule date pour tous les régimes essayés : un refus suffit.
+        const auto refuser = [&](const auto& lot) {
+            for (std::size_t i = 0; i < lot.size(); ++i) {
+                if (lot.statut(i) != StatutLiquidation::Liquidee) {
+                    Issue& x = issue_[lot.person(i).value()];
+                    x.ouvert = false;
+                    x.decote = Trimestres{0};
+                    x.surcote = Trimestres{0};
                 }
             }
-            for (std::size_t i = 0; i < liq_.size(); ++i) {
-                if (liq_.statut(i) != StatutLiquidation::Liquidee) {
-                    issue_[liq_.person(i).value()] = Issue{};
-                }
-            }
-        }
+        };
+        refuser(liq_fp_);
+        refuser(liq_);
     }
 
     /// Paramètres des essais Essai::Progressive.
@@ -707,6 +719,69 @@ std::vector<Issue> essayer_decembre(Essais& essais, std::size_t personnes, Convi
     return decembre;
 }
 
+/// Départs tirés mois par mois. `risques` donne les risques d'une personne.
+template <class Risques>
+void tirer_departs(V v, const YearContext& yctx, const DepartureParams& params, const ContexteRg& ctx,
+                   Risques&& risques) {
+    Planification planification{v, params, ctx, yctx};
+    Essais& essais = planification.essais();
+    const auto birth = v.read<persons::BirthDate>();
+
+    // 1. Décembre : qui n'a pas le droit ouvert ne part pas cette année (propriété O).
+    const std::vector<Issue> decembre =
+        essayer_decembre(essais, birth.size(), [](const Issue& i) { return i.ouvert; });
+
+    // 2. Une horloge par personne, dans la clé de l'année du départ.
+    const rng::StreamKey key{yctx.seed, rng::StreamId::Depart, essais.annee(), yctx.replication};
+    std::vector<hazard::PeriodClock> horloges;
+    std::vector<std::uint32_t> horloge_de(birth.size(), 0);
+    horloges.reserve(essais.restants().size());
+    for (const PersonId p : essais.restants()) {
+        horloge_de[p.value()] = static_cast<std::uint32_t>(horloges.size());
+        horloges.emplace_back(
+            hazard::unit_exponential(rng::uniform(key, p, rng::EventRank{0}, draws::draw_index(0, 0))));
+    }
+
+    // 3. Coût : avec une décote en décembre, elle est au moins aussi forte les autres mois. Qui ne
+    //    partirait pas au plus fort risque de l'année n'a pas besoin des onze autres essais.
+    essais.retirer_si([&](PersonId p) {
+        const Issue& i = decembre[p.value()];
+        if (i.decote == Trimestres{0} || !essais.decote_au_plus_bas(p, i)) {
+            return false;
+        }
+        const HasardCaleParams& hc = risques(p);
+        double fort = 0.0;
+        for (const Date d : {essais.mois(0), essais.mois(11)}) {  // une année couvre deux âges
+            const int age = age_on(birth[p], d);
+            fort = std::max(fort, hc.risque_mensuel(age, i.decote, Trimestres{0}));
+            for (const Trimestres seuil : hc.decote_cuts) {  // les classes de décote plus forte
+                fort = std::max(fort, hc.risque_mensuel(age, std::max(i.decote, seuil + Trimestres{1}), Trimestres{0}));
+            }
+        }
+        return horloges[horloge_de[p.value()]].silent(12, fort);
+    });
+
+    // 4. Mois par mois, le risque du 1er s'ajoute ; départ quand l'horloge sonne.
+    const auto sonne = [&](PersonId p, Date d, const Issue& i) {
+        if (!i.ouvert || !essais.peut_partir(p, d)) {
+            return false;
+        }
+        const double risque = risques(p).risque_mensuel(age_on(birth[p], d), i.decote, i.surcote);
+        if (!horloges[horloge_de[p.value()]].advance(risque)) {
+            return false;
+        }
+        planification.planifier(p, d, i);
+        return true;
+    };
+    for (int m = 0; m < 11 && !essais.restants().empty(); ++m) {
+        const Date d = essais.mois(m);
+        essais.essayer(d, Essai::Depart);
+        essais.retirer_si([&](PersonId p) { return sonne(p, d, essais.issue(p)); });
+    }
+    essais.retirer_si([&](PersonId p) { return sonne(p, essais.mois(11), decembre[p.value()]); });
+    planification.planifier_effets();
+}
+
 }  // namespace
 
 void planifier_effets_rg(View<DepartureAccess> v, const YearContext& yctx, const ContexteRg& ctx) noexcept {
@@ -748,44 +823,7 @@ void TauxPlein::run(View<access> v, const YearContext& yctx) const noexcept {
 }
 
 void HasardCale::run(View<access> v, const YearContext& yctx) const noexcept {
-    Planification planification{v, *params_, *ctx_, yctx};
-    Essais& essais = planification.essais();
-    const auto birth = v.read<persons::BirthDate>();
-
-    // 1. Décembre : qui n'a pas le droit ouvert ne part pas cette année (propriété O).
-    const std::vector<Issue> decembre =
-        essayer_decembre(essais, birth.size(), [](const Issue& i) { return i.ouvert; });
-
-    // 2. Une horloge par personne, dans la clé de l'année du départ.
-    const rng::StreamKey key{yctx.seed, rng::StreamId::Depart, essais.annee(), yctx.replication};
-    std::vector<hazard::PeriodClock> horloges;
-    std::vector<std::uint32_t> horloge_de(birth.size(), 0);
-    horloges.reserve(essais.restants().size());
-    for (const PersonId p : essais.restants()) {
-        horloge_de[p.value()] = static_cast<std::uint32_t>(horloges.size());
-        horloges.emplace_back(
-            hazard::unit_exponential(rng::uniform(key, p, rng::EventRank{0}, draws::draw_index(0, 0))));
-    }
-
-    // 3. Mois par mois, le risque du 1er s'ajoute ; départ quand l'horloge sonne.
-    const auto sonne = [&](PersonId p, Date d, const Issue& i) {
-        if (!i.ouvert || !essais.peut_partir(p, d)) {
-            return false;
-        }
-        const double risque = params_->hasard.risque_mensuel(age_on(birth[p], d), i.decote, i.surcote);
-        if (!horloges[horloge_de[p.value()]].advance(risque)) {
-            return false;
-        }
-        planification.planifier(p, d, i);
-        return true;
-    };
-    for (int m = 0; m < 11 && !essais.restants().empty(); ++m) {
-        const Date d = essais.mois(m);
-        essais.essayer(d, Essai::Depart);
-        essais.retirer_si([&](PersonId p) { return sonne(p, d, essais.issue(p)); });
-    }
-    essais.retirer_si([&](PersonId p) { return sonne(p, essais.mois(11), decembre[p.value()]); });
-    planification.planifier_effets();
+    tirer_departs(v, yctx, *params_, *ctx_, [&](PersonId) -> const HasardCaleParams& { return params_->hasard; });
 }
 
 DepartureSlot make_departure(const DepartureParams& params, const ContexteRg& ctx) noexcept {

@@ -127,6 +127,18 @@ TEST_CASE("horloge mensuelle : période où elle sonne", "[fast][engine]") {
     CHECK_FALSE(c.advance(0.0));
     CHECK_FALSE(c.advance(0.75));
     CHECK(c.advance(0.25));  // atteint exactement
+    // silent(n, r) : la réponse de n appels à advance(r), sans rien avancer.
+    for (const double r : {0.0, 0.05, 0.1, 0.25, 1.0 / 3.0, 0.7}) {
+        for (int n = 1; n <= 12; ++n) {
+            hazard::PeriodClock pas{1.0};
+            const bool muette = pas.silent(n, r);
+            bool sonnee = false;
+            for (int k = 0; k < n; ++k) {
+                sonnee = pas.advance(r) || sonnee;
+            }
+            CHECK(muette == !sonnee);
+        }
+    }
     hazard::PeriodClock never{1e-300};
     CHECK_FALSE(never.advance(0.0));  // un risque nul ne déclenche jamais
     hazard::PeriodClock certain{36.7};

@@ -147,6 +147,16 @@ public:
         return h_ >= e_;
     }
 
+    /// L'horloge ne sonne pas dans les n périodes à venir, si aucune ne dépasse `risk`. Même somme
+    /// flottante que n appels à advance(risk) : la réponse vaut au bit près.
+    [[nodiscard]] bool silent(int n, double risk) const noexcept {
+        double h = h_;
+        for (int k = 0; k < n; ++k) {
+            h += risk;
+        }
+        return h < e_;
+    }
+
 private:
     double e_;
     double h_ = 0.0;
