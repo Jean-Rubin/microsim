@@ -285,6 +285,21 @@ TEST_CASE("Coefficient temporaire : report et foyer lus dans la population", "[f
     // Carrières longues, départ possible à 60 ans : avant 2019, puis après.
     const PersonId longue_2018 = retraite(pop, le(1958, 9, 15), le(1975, 1, 1), le(2019, 6, 1), aise);
     const PersonId longue_2019 = retraite(pop, le(1959, 2, 15), le(1976, 1, 1), le(2019, 6, 1), aise);
+    // Une seule année à 12 000 € : celle du dernier avis (2017), de l'avant-dernier (2016), ou d'après (2018).
+    const auto une_annee_basse = [&](int annee) {
+        const PersonId p = add_person(pop, add_household(pop), ne_1957);
+        add_episode(pop, p, debut_1977, le(annee, 1, 1), kPrive, aise);
+        add_episode(pop, p, le(annee, 1, 1), le(annee + 1, 1, 1), kPrive, Cents{1'200'000});
+        add_episode(pop, p, le(annee + 1, 1, 1), le(2019, 4, 1), kPrive, aise);
+        add_episode(pop, p, le(2019, 4, 1), std::nullopt, EpisodeState::Retirement, Cents{0});
+        return p;
+    };
+    const PersonId bas_en_2016 = une_annee_basse(2016);
+    const PersonId bas_en_2017 = une_annee_basse(2017);
+    const PersonId bas_en_2018 = une_annee_basse(2018);
+    // Né après août 1961, parti après novembre 2023 : majorant seulement si le taux plein était déjà rempli
+    // en décembre 2023, ici par une carrière longue ouverte à 60 ans, fin 2021.
+    const PersonId recent = retraite(pop, le(1961, 10, 10), le(1978, 1, 1), le(2024, 1, 1), aise);
     // Décote : début tardif.
     const PersonId decote = retraite(pop, ne_1957, le(1990, 1, 1), le(2019, 4, 1), aise);
     pop = rejouee(std::move(pop));
@@ -310,6 +325,10 @@ TEST_CASE("Coefficient temporaire : report et foyer lus dans la population", "[f
     CHECK(neutre(divorce));
     CHECK(neutre(longue_2018));
     CHECK((vu(longue_2019) == std::pair{Taux{90'000}, le(2022, 6, 1)}));
+    CHECK((vu(bas_en_2016) == std::pair{Taux{95'000}, le(2022, 4, 1)}));
+    CHECK(neutre(bas_en_2017));
+    CHECK((vu(bas_en_2018) == std::pair{Taux{90'000}, le(2022, 4, 1)}));
+    CHECK((vu(recent) == std::pair{Taux{110'000}, le(2025, 1, 1)}));
     CHECK(neutre(decote));
 
     const auto violations = validate(pop);

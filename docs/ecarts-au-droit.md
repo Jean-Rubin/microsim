@@ -35,7 +35,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Traitement** : simplification documentée.
 - **Description** : pour rejouer les droits acquis avant 2020, le modèle applique à toutes les années passées la version simplifiée des règles en vigueur, au lieu de l'historique complet des règles. Les barèmes, eux, sont ceux de chaque année depuis la tâche 2 de J5 (EAD-015). **Levé pour les pensions de droit propre des régimes de base** aux tâches 3 et 4 de J5 : une pension du régime général prenant effet depuis avril 1983 reçoit les règles de sa date d'effet (restent EAD-067 à EAD-074), de même une pension de la fonction publique (restent EAD-075 à EAD-078) ; la RAFP a les valeurs publiées de chaque année depuis 2005. Le régime Agirc-Arrco reçoit à la tâche 5 les points de l'Arrco et de l'Agirc, leur conversion, leurs valeurs et les règles des pensions prises avant 2019 (restent EAD-031, EAD-032 et EAD-080). Restent les réversions (EAD-028, EAD-034).
 - **Justification** : en phase 1, la population est purement synthétique et ne vise aucun réalisme statistique (SPEC.md § 4.3). L'historique législatif sera reconstitué au fil des jalons.
-- **Biais attendu** : au régime général, l'historique des règles ajoute 9,6 % à la masse de 2020, 6,2 % à celle de 2026, et 1,3 % au cumul de 2020 à 2070 (10⁵ personnes). À la fonction publique, il change de -0,2 % (SRE) et -0,9 % (CNRACL) la masse de 2020, de 2,3 et 2,1 % celle de 2026, et de 0,5 et 0,4 % le cumul : un quart des pensions publiques de 2020 disparaît, faute de quinze ans de services, et les autres sont plus élevées. À l'Agirc-Arrco, voir EAD-080.
+- **Biais attendu** : au régime général, l'historique des règles ajoute 9,6 % à la masse de 2020, 6,2 % à celle de 2026, et 1,3 % au cumul de 2020 à 2070 (10⁵ personnes). À la fonction publique, il change de -0,2 % (SRE) et -0,9 % (CNRACL) la masse de 2020, de 2,3 et 2,1 % celle de 2026, et de 0,5 et 0,4 % le cumul : un quart des pensions publiques de 2020 disparaît, faute de quinze ans de services, et les autres sont plus élevées. À l'Agirc-Arrco, il baisse de 28 % la masse de 2020, de 19 % celle de 2026 et de 6 % le cumul : l'ancien calcul donnait à toutes les années les taux de 2019. Les entreprises cotisaient toutefois à des taux plus élevés que ceux retenus ici, d'où une masse sans doute trop basse (EAD-080).
 - **Tests** : invariant « droits = acquisition(épisodes) » ; cas types par période (`test_rg_historique.catala_fr`, `test_fp_historique.catala_fr`, `test_aa_avant_2019.catala_fr`).
 - **Depuis** : J1, tâche 9 ; réduit aux tâches 3, 4 et 5 de J5.
 
@@ -366,7 +366,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   - **plafonds de la majoration avant 2019** : 1 000 € au 1er janvier 2012 dans chaque régime, qui suivent la valeur du point ; la fiche GERESO C140 donne 1 031 € et 1 028 € dès le 1er avril 2012 ;
   - **arrondis** : points de majoration au centième, montants mensuels au centime le plus proche.
 - **Justification** : le moteur sert les pensions par année civile, avec un seul changement de montant au 1er janvier, comme au régime général. Les enfants à charge et les demandes ne sont pas suivis.
-- **Biais attendu** : quand la valeur du point augmente, pension sous-estimée pendant deux mois par an (de l'ordre de 0,2 % du montant annuel pour une hausse de 1,4 %). Avec trois enfants et des points Arrco d'avant 1999 : pension surestimée si l'institution n'avait pas de majoration, sous-estimée pour quatre enfants ou plus si elle en avait une (@@ENF99@@). Pension sous-estimée tant que des enfants sont à charge. Petites pensions : le cumul sur la vie dépend de la durée de vie, alors que le versement unique n'en dépend pas ; sens indéterminé.
+- **Biais attendu** : quand la valeur du point augmente, pension sous-estimée pendant deux mois par an (de l'ordre de 0,2 % du montant annuel pour une hausse de 1,4 %). Avec trois enfants et des points Arrco d'avant 1999 : pension surestimée si l'institution n'avait pas de majoration, sous-estimée pour quatre enfants ou plus si elle en avait une (10⁵ personnes : sans aucune majoration, -1,0 % des pensions Agirc-Arrco de 2020 et -0,24 % du cumul de 2020 à 2070 ; avec 10 à 30 % pour tous, +0,4 et +0,08 %). Pension sous-estimée tant que des enfants sont à charge. Petites pensions : le cumul sur la vie dépend de la durée de vie, alors que le versement unique n'en dépend pas ; sens indéterminé.
 - **Tests** : `legislation/agirc_arrco/tests/test_aa_liquidation.catala_fr` (six cas types) ; `tests/legislation/test_agirc_arrco.cpp` (mêmes cas dans les deux backends, leviers, projection, simulation) ; audit par recalcul (`tests/population/test_replay.cpp`) ; invariants `PensionPointsInconsistent` et `PensionAgircArrco*`.
 - **Depuis** : J3, tâche 6.
 
@@ -381,7 +381,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   - **année où le coefficient cesse** : le modèle sert un seul montant par an, la moyenne de ses mois. Le total de l'année est juste ;
   - **plafond du minimum contributif** : il compte la pension complémentaire sans ce coefficient. Aucun texte lu ne le dit.
 - **Justification** : la population ne connaît ni les revenus du foyer, ni l'état de santé ; le moteur sert les pensions par année civile.
-- **Biais attendu** : part des exonérés incertaine ; pensions de 2019 à 2024 un peu sous-estimées pour les personnes invalides ou handicapées, qui n'auraient pas été minorées. Effet nul après 2024 pour la solidarité, et après 2030 environ pour les majorants.
+- **Biais attendu** : part des exonérés incertaine ; pensions de 2019 à 2024 un peu sous-estimées pour les personnes invalides ou handicapées, qui n'auraient pas été minorées. Effet nul après 2024 pour la solidarité, et après 2030 environ pour les majorants. À 10⁵ personnes, les deux coefficients changent de -0,17 % la masse Agirc-Arrco de 2020 et de -0,01 % le cumul de 2020 à 2070 ; l'enjeu de l'estimation du revenu est donc faible. Parmi les pensions prises de 2019 à 2023 au taux plein par des personnes nées depuis 1957, 56 % ont 0,90, 16 % ont 0,95, 6 % un majorant et 22 % rien.
 - **Tests** : `test_aa_coefficients_temporaires.catala_fr` (cinq cas) ; `tests/legislation/test_coefficient_temporaire.cpp` (mêmes cas, tirages, population, audit).
 - **Depuis** : J5, tâche 5.
 
@@ -397,8 +397,17 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   - **Arrco de 1957 à 1961** : les barèmes se contredisent ; série IPP, qui commence en 1962. Son premier taux et le premier salaire de référence valent pour les années antérieures ;
   - **tranche C de l'Agirc** : quatre à huit plafonds à partir de 1991, au taux de la tranche B ;
   - **points gratuits** : aucun pour les périodes d'avant la création d'un régime ou l'adhésion d'une entreprise.
-- **Justification** : le salaire suffit à placer la plupart des carrières. L'écart mesuré avec l'hypothèse inverse est ci-dessous.
-- **Biais attendu** : mesuré plus bas dans la tâche.
+- **Justification** : le salaire suffit à placer la plupart des carrières. Les taux moyens changeraient beaucoup les masses : ils attendent une décision de l'utilisateur.
+- **Biais attendu** : mesuré à 10⁵ personnes, sur les pensions Agirc-Arrco de droit propre, en refaisant tout le calcul avec chaque hypothèse :
+
+  | Hypothèse, à la place de celle du modèle | 2020 | 2026 | 2040 | Cumul 2020-2070 |
+  | :- | -: | -: | -: | -: |
+  | Personne n'est cadre : tranche 2 de l'Arrco, jusqu'à trois plafonds | -12,0 % | -9,4 % | -5,6 % | -3,75 % |
+  | Garantie minimale de points, au-dessus du plafond | +3,5 % | +2,7 % | +1,3 % | +1,1 % |
+  | La même, dès 80 % du plafond | +10,6 % | +8,8 % | +5,0 % | +4,0 % |
+  | Taux moyens du COR au lieu des taux obligatoires | +38,7 % | +27,2 % | +11,8 % | +9,6 % |
+
+  La première ligne majore l'erreur sur les non-cadres : une partie des salariés au-dessus du plafond sont bien cadres. Elle va de -14 % pour les personnes nées dans les années 1930 à -5,5 % pour celles des années 1960, et s'annule à partir de 1980. La troisième donne un ordre de grandeur pour les cadres sous le plafond, que la population n'identifie pas ; 80 % est un seuil de mesure, sans source. Les deux erreurs sont de sens contraire. La quatrième domine : pensions des générations d'avant 1960 nettement sous-estimées.
 - **Tests** : `test_aa_avant_2019.catala_fr` (cas 1 à 6) ; `tests/legislation/test_agirc_arrco.cpp` (cas types et tirages de 1960 à 2050).
 - **Depuis** : J5, tâche 5.
 
