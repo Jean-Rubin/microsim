@@ -466,12 +466,12 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   - **période des ressources** : le droit compare au plafond les ressources des trois derniers mois, puis celles des douze derniers. Le modèle compte douze mois : la pension mensuelle de la date de calcul × 12, et les salaires de l'année civile écoulée. L'année qui suit un départ en retraite, l'ancien salaire compte donc encore en plus de la pension ;
   - **chômage** : l'indemnité de chômage n'est pas comptée, comme pour la réversion ; le modèle n'en calcule pas le montant ;
   - **stock de 2020** : les allocataires du 1/1/2020 sont recalculés avec la règle de cette date ; leur ancienneté n'est pas connue ;
-  - **personnes sans carrière** : la règle les couvre, mais la population synthétique n'en a pas, car le générateur donne au moins un emploi à chacun ;
+  - **personnes sans carrière** : la règle les couvre. Depuis la tâche 7 de J5, 0,1 à 2 % des gens n'ont jamais cotisé, et 14 % n'ont aucune carrière avant une arrivée tardive (EAD-081) ;
   - **ressources exclues** (prestations familiales, aide au logement, etc.) : absentes du modèle ;
   - **succession** : la récupération sur l'actif net du défunt n'est pas calculée ;
   - **arrondi** : le montant mensuel est tronqué au centime, une seule fois, après le partage entre deux allocataires.
 - **Justification** : le modèle ne connaît ni patrimoine, ni inaptitude, ni comportement de demande ; son bilan des revenus est annuel.
-- **Biais attendu** : allocataires et masse de l'ASPA **surestimés**, surtout par l'absence de non-recours et de patrimoine. Allocation sous-estimée pour les inaptes de moins de 65 ans. Après une baisse récente de revenus, droit ouvert trop tard ; ouverture à 65 ans et révisions retardées de six mois en moyenne, dans les deux sens. Un chômeur indemnisé peut recevoir l'ASPA à tort. Sans personnes sans carrière, une partie des allocataires réels manque.
+- **Biais attendu** : allocataires et masse de l'ASPA **surestimés**, surtout par l'absence de non-recours et de patrimoine. Allocation sous-estimée pour les inaptes de moins de 65 ans. Après une baisse récente de revenus, droit ouvert trop tard ; ouverture à 65 ans et révisions retardées de six mois en moyenne, dans les deux sens. Un chômeur indemnisé peut recevoir l'ASPA à tort. À 10⁵ personnes, `TauxPlein`, 4 542 allocataires au 31 décembre 2020 (1 596 avant la tâche 7 de J5), soit un cinquième des 65 ans et plus, quatre fois la part observée environ. Causes : aucun non-recours ; 77 % des 65 ans et plus vivent seuls dans la population synthétique, bien plus qu'en réalité (tâches 8 et 9) ; les pensions des femmes ont baissé de 27 %, ce qui les rapproche des valeurs publiées. La masse de l'ASPA n'a pas de valeur descriptive avant les tâches 8, 9 et 12.
 - **Tests** : `legislation/commun/tests/test_aspa.catala_fr` (douze cas types) ; `tests/legislation/test_aspa.cpp` (mêmes cas dans les deux backends, leviers, erreurs, balayage du plafond, barème projeté, tri natif) ; `tests/legislation/test_aspa_simulation.cpp` (foyers examinés, allocation qui cesse et reprend, veuvage, décès, échec, réforme, carrière longue, audit) ; `tests/engine/test_simulate_full.cpp` (situations présentes sur 10⁴ personnes) ; `tests/legislation/test_ressources_reversion.cpp` (veuve polypensionnée, réversion ou pension suspendue et capitaux écartés, seconde pension, fraction).
 - **Depuis** : J3, tâche 9 ; appelée par la simulation depuis la tâche 10 ; ressources vérifiées à la tâche 10 de J4 ; carrières longues à la tâche 0 de J5.
 
@@ -1096,3 +1096,18 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Biais attendu** : de 1985 à 2003, la série de l'IPP, qui comprend ces réformes, monte de 1,2 % de plus que le point. De 1980 à 1985, elle monte de 13 % de moins, sans explication lue : pensions prises avant 1985 surestimées d'autant si l'IPP a raison, soit celles d'agents de 95 ans et plus en 2020, partis à 60 ans.
 - **Tests** : `scripts/series-fonction-publique.py` (recoupements) ; `tests/legislation/test_regime_general.cpp`, « Revalorisation des pensions : dates publiées » ; `tests/legislation/test_liquidation_fp.cpp`, « traitement revalorisé comme les pensions » ; `tests/legislation/test_reversion_publique.cpp`, « point d'indice avant 2004 » ; `tests/legislation/test_native_backend.cpp`.
 - **Depuis** : J5, tâche 4.
+
+### EAD-081 — Carrières passées : même loi que la simulation, arrivées tardives
+
+- **Référence** : aucune règle de droit ; les carrières commandent les durées d'assurance (CSS, art. L. 351-1).
+- **Traitement** : imputation stochastique.
+- **Description** : le générateur tire les carrières d'avant 2020 avec la loi de la simulation (`LabourParams`), où l'accès à l'emploi est réglé, par sexe et par âge, sur les taux d'emploi de 1975 à 2019. Le modèle simplifie :
+  - **arrivées tardives** : 14 % des gens n'ont aucun épisode avant une date tirée entre 23 et 55 ans ; pour la plupart, une carrière commencée à l'étranger, qui ne donne ici aucun droit. Les conventions internationales sont ignorées ;
+  - **service national** : compté comme les autres mois de la même époque, en emploi pour la plupart, au lieu d'une période assimilée ;
+  - **parents au foyer** : pas d'affiliation à l'assurance vieillesse des parents au foyer (CSS, art. L. 381-1), donc aucun trimestre ;
+  - **après 2019** : accès à l'emploi constant, à la moyenne de 2015 à 2019.
+- **Source** : Insee, enquête Emploi, T207 ; DREES, EIC 2017 ([sources-J5.md](sources-J5.md), § 10).
+- **Arbitraire** : l'intervalle d'âge des arrivées ; les risques de sortie et les multiplicateurs par diplôme ; la mobilité entre public et privé.
+- **Biais attendu** : trimestres cotisés à 50 ans de la génération 1958, modèle puis EIC : 108 et 98 pour les hommes, 88 et 79 pour les femmes, trop hauts ; validés : 110 et 106, 90 et 98. Les durées cotisées du modèle sont trop longues d'environ 10 %, les durées validées des femmes trop courtes.
+- **Tests** : `tests/population/test_carriere.cpp` (taux d'emploi retrouvés, pas de rupture à T0, fin des études, arrivées tardives, erreurs du fichier).
+- **Depuis** : J5, tâche 7.

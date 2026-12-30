@@ -87,6 +87,7 @@ struct LegislationSection {
     InputFile duree_requise_avant_2023;  ///< obligatoire : params/duree_requise_avant_2023.csv
     InputFile cumul_emploi_retraite;     ///< obligatoire : params/cumul_emploi_retraite.csv
     InputFile retraite_progressive;      ///< obligatoire : params/retraite_progressive.csv
+    InputFile taux_emploi;               ///< obligatoire : params/taux_emploi.csv
     legislation::ReformeRg reforme_rg;
     legislation::ReformeAgircArrco reforme_agirc_arrco;
     legislation::ReformeAspa reforme_aspa;

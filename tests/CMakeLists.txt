@@ -8,6 +8,7 @@ add_executable(microsim_tests
   population/test_validate.cpp
   population/test_validate_droits.cpp
   population/test_replay.cpp
+  population/test_carriere.cpp
   population/test_synthetic.cpp
   population/test_coverage.cpp
   support/population_gen.cpp

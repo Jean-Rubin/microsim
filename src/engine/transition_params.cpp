@@ -99,8 +99,28 @@ Result check_params(const EngineParams& p, const ValidationBounds& b) {
         return fail("mortality.omega", "hors de ]0, ValidationBounds::max_age]");
     }
 
+    // Diplômes.
+    const auto& dip = p.diplomes;
+    for (std::size_t k = 1; k < DiplomeParams::kCuts; ++k) {
+        if (dip.generation_cuts[k] <= dip.generation_cuts[k - 1]) {
+            return fail("diplomes.generation_cuts", "non strictement croissantes");
+        }
+    }
+    for (const auto& par_generation : dip.poids) {
+        for (const DiplomeParams::Poids& w : par_generation) {
+            if (!std::ranges::all_of(w, is_rate) || w[0] + w[1] + w[2] <= 0.0) {
+                return fail("diplomes.poids", "négatifs, non finis ou de somme nulle");
+            }
+        }
+    }
+
     // Marché du travail.
     const auto& l = p.labour;
+    if (!std::ranges::all_of(l.acces_prive_diplome, is_rate) || !std::ranges::all_of(l.perte_diplome, is_rate) ||
+        !std::ranges::all_of(l.acces_public[0], is_rate) || !std::ranges::all_of(l.acces_public[1], is_rate) ||
+        !is_rate(l.acces_public_tardif) || !std::ranges::all_of(l.inactivite_sexe, is_rate)) {
+        return fail("labour", "multiplicateur négatif ou non fini");
+    }
     for (std::size_t i = 0; i < kCareerStateCount; ++i) {
         const bool from_employment = is_employment(career_state(i));
         for (std::size_t j = 0; j < kCareerStateCount; ++j) {
@@ -151,17 +171,6 @@ Result check_params(const EngineParams& p, const ValidationBounds& b) {
     if (!is_probability(f.p_twins) || !is_probability(f.p_female)) {
         return fail("fertility", "probabilité hors de [0, 1]");
     }
-    double total = 0.0;
-    for (const double w : f.diploma_weights) {
-        if (!(w >= 0.0) || !std::isfinite(w)) {
-            return fail("fertility.diploma_weights", "poids négatif ou non fini");
-        }
-        total += w;
-    }
-    if (total <= 0.0) {
-        return fail("fertility.diploma_weights", "somme nulle");
-    }
-
     // Unions.
     const auto& u = p.unions;
     for (std::size_t k = 0; k < UnionParams::kCuts; ++k) {

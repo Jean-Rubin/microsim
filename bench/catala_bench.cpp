@@ -162,7 +162,7 @@ Data build_data() {
 
     SyntheticParams sp;
     sp.households = households;
-    auto generated = generate_synthetic_population(rng::Seed{20201}, sp, {}, rng::Replication{0});
+    auto generated = generate_synthetic_population(rng::Seed{20201}, sp, {}, {}, rng::Replication{0});
     if (!generated) {
         die("population synthétique");
     }

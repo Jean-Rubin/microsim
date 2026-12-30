@@ -32,6 +32,7 @@ include(cmake/deps.cmake)
 add_library(microsim_core STATIC
   src/core/validate.cpp
   src/population/synthetic_params.cpp
+  src/population/acces_emploi.cpp
   src/population/synthetic.cpp
   src/population/coverage.cpp
   src/engine/alignment.cpp

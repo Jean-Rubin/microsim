@@ -100,9 +100,9 @@ struct LabourClocks {
 /// petite valeur). Les horloges avancent jusqu'à la date d'effet de l'événement.
 [[nodiscard]] std::optional<LabourEvent> next_labour_event(const EngineParams& params, const HazardScales& scales,
                                                            const rng::StreamKey& key_labour,
-                                                           const rng::StreamKey& key_wage, PersonId p, Sex sex,
-                                                           Diploma diploma, Date birth, const Career& c,
-                                                           LabourClocks& clocks) noexcept {
+                                                           const rng::StreamKey& key_wage, PersonId p,
+                                                           const LabourParams::Profil& profil, Date birth,
+                                                           int annee, const Career& c, LabourClocks& clocks) noexcept {
     const LabourParams& l = params.labour;
     const std::size_t from = career_index(c.state);
     const days threshold = l.duration_threshold[from];
@@ -116,7 +116,8 @@ struct LabourClocks {
         return hazard::date_pieces(c.cursor, c.horizon, cuts, [&](Date d) {
             const int age = age_on(birth, d);
             const bool after = has_threshold && d >= threshold_date;
-            return hazard::per_day(l.annual_rate(c.state, dest, diploma, age, after) * scales(family, sex, age));
+            return hazard::per_day(l.annual_rate(c.state, dest, profil, annee, age, after) *
+                                   scales(family, profil.sex, age));
         });
     };
 
@@ -168,7 +169,7 @@ struct LabourClocks {
     Cents wage{0};
     if (is_employment(dest)) {
         assert(clocks.hires <= draws::kMaxRank);
-        const CentsRange& r = l.annual_wage[static_cast<std::size_t>(diploma)];
+        const CentsRange& r = l.annual_wage[static_cast<std::size_t>(profil.diploma)];
         const double u = rng::uniform(key_wage, p, rng::EventRank{clocks.hires}, draws::draw_index(0, 0));
         ++clocks.hires;
         const std::int64_t span = (r.max - r.min).value() + 1;
@@ -334,7 +335,7 @@ void Transitions::run(View<access> v, const YearContext& ctx) const noexcept {
                     progressive[i] = *d;
                 }
             } else {
-                // Sans historique : il commence au 16e anniversaire, s'il tombe
+                // Sans historique : il commence à l'âge d'entrée, s'il tombe
                 // avant le décès. Il ne peut être antérieur au 1er janvier que dans
                 // une population initiale qui n'aurait pas ouvert l'historique.
                 const Date s = std::max(add_years(birth[p], params.history_start_age), jan1);
@@ -378,7 +379,9 @@ void Transitions::run(View<access> v, const YearContext& ctx) const noexcept {
             const std::uint32_t i = active[static_cast<std::size_t>(k)];
             const PersonId p = alive[i];
             next[static_cast<std::size_t>(k)] = next_labour_event(
-                params, scales, key_labour, key_wage, p, sex[p], diploma[p], birth[p], career[i], clocks[i]);
+                params, scales, key_labour, key_wage, p,
+                LabourParams::Profil{sex[p], diploma[p], static_cast<int>(year_of(birth[p]))}, birth[p],
+                static_cast<int>(ctx.year), career[i], clocks[i]);
         }
 
         std::vector<Logged>& log = journal.emplace_back();

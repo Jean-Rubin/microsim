@@ -55,8 +55,6 @@ template <class V>
 constexpr void describe(V& v, SyntheticParams::Ages& p) {
     v.field("reference", p.reference, "âge du référent à T0, uniforme");
     v.field("max_alive", p.max_alive, "âge maximal d'une personne vivante à T0");
-    v.field("career_start", p.career_start, "début des études et de l'historique d'épisodes");
-    v.field("diploma_weights", p.diploma_weights, "poids des diplômes None, Secondary, Higher");
 }
 template <class V>
 constexpr void describe(V& v, SyntheticParams::UnionLaw& p) {
@@ -83,14 +81,9 @@ constexpr void describe(V& v, SyntheticParams::Children& p) {
     v.field("p_raised_by_ex", p.p_raised_by_ex, "enfant élevé par le parent séparé");
 }
 template <class V>
-constexpr void describe(V& v, SyntheticParams::Careers& p) {
-    v.field("studies_end", p.studies_end, "âge de fin d'études par diplôme (None, Secondary, Higher)");
-    v.field("transitions", p.transitions, "poids de l'état suivant, ligne = état d'origine (8 × 8)");
-    v.field("duration", p.duration, "durée d'un épisode par état");
-    v.field("p_short", p.p_short, "probabilité d'un épisode court");
-    v.field("short_duration", p.short_duration, "durée d'un épisode court");
-    v.field("max_spells", p.max_spells, "nombre maximal d'épisodes");
-    v.field("annual_wage", p.annual_wage, "salaire annuel d'un emploi par diplôme, uniforme");
+constexpr void describe(V& v, SyntheticParams::ArriveesTardives& p) {
+    v.field("part", p.part, "part des personnes arrivées après les études, par sexe (Male, Female)");
+    v.field("age", p.age, "âge d'arrivée, uniforme ; sans effet s'il est atteint après T0");
 }
 template <class V>
 constexpr void describe(V& v, SyntheticParams::EdgeCases& p) {
@@ -108,10 +101,10 @@ template <class V>
 constexpr void describe(V& v, SyntheticParams& p) {
     v.field("t0", p.t0, "année T0 : population observée au 1er janvier");
     v.omit(p.households, "taille de population : run.households");
-    v.field("ages", p.ages, "âges et diplômes");
+    v.field("ages", p.ages, "âges");
     v.field("unions", p.unions, "unions");
     v.field("children", p.children, "enfants");
-    v.field("careers", p.careers, "carrières passées");
+    v.field("arrivees", p.arrivees, "arrivées tardives dans les régimes français");
     v.field("edge", p.edge, "cas limites produits volontairement");
 }
 
@@ -124,13 +117,29 @@ constexpr void describe(V& v, MortalityParams& p) {
     v.field("omega", p.omega, "âge de décès certain");
 }
 template <class V>
+constexpr void describe(V& v, DiplomeParams& p) {
+    v.field("generation_cuts", p.generation_cuts, "première génération de chaque tranche, à partir de la deuxième");
+    v.field("hommes", p.poids[0], "poids de None, Secondary, Higher, par tranche de générations");
+    v.field("femmes", p.poids[1], "poids de None, Secondary, Higher, par tranche de générations");
+}
+template <class V>
 constexpr void describe(V& v, LabourParams& p) {
     v.field("annual_rates", p.annual_rates, "risques annuels de l'état i vers l'état j (8 × 8)");
     v.field("age_cuts", p.age_cuts, "coupures d'âge des multiplicateurs");
     v.field("age_multiplier", p.age_multiplier, "multiplicateur par tranche d'âge");
     v.field("duration_threshold", p.duration_threshold, "seuil d'ancienneté par état d'origine, jours (0 : aucun)");
     v.field("after_threshold", p.after_threshold, "multiplicateurs au-delà du seuil (8 × 8)");
-    v.field("studies_min_exit_age", p.studies_min_exit_age, "âge minimal de sortie des études par diplôme");
+    v.field("acces_prive_diplome", p.acces_prive_diplome, "multiplicateur de l'accès à l'emploi privé, par diplôme");
+    v.field("perte_diplome", p.perte_diplome, "multiplicateur de la perte d'emploi, par diplôme");
+    v.field("acces_public", p.acces_public, "multiplicateur de l'accès à l'emploi public, par sexe et diplôme (2 × 3)");
+    v.field("age_public", p.age_public, "âge à partir duquel l'accès à l'emploi public se réduit");
+    v.field("acces_public_tardif", p.acces_public_tardif, "multiplicateur de l'accès à l'emploi public à partir de cet âge");
+    v.field("inactivite_sexe", p.inactivite_sexe, "multiplicateur du passage de l'emploi à l'inactivité, par sexe");
+    v.omit(p.acces, "calculé au chargement depuis [baremes].taux_emploi");
+    v.field("age_min_fin_etudes", p.age_min_fin_etudes,
+            "âge minimal de sortie des études par diplôme, et au plus tôt à la fin de la scolarité obligatoire");
+    v.field("generation_seize_ans", p.generation_seize_ans,
+            "première génération soumise à la scolarité jusqu'à 16 ans (14 ans avant)");
     v.field("annual_wage", p.annual_wage, "salaire annuel à l'entrée en emploi par diplôme");
 }
 template <class V>
@@ -142,7 +151,6 @@ constexpr void describe(V& v, FertilityParams& p) {
     v.field("min_gap", p.min_gap, "délai minimal entre deux accouchements, jours");
     v.field("p_twins", p.p_twins, "probabilité de jumeaux");
     v.field("p_female", p.p_female, "probabilité d'une fille");
-    v.field("diploma_weights", p.diploma_weights, "poids des diplômes du nouveau-né");
 }
 template <class V>
 constexpr void describe(V& v, UnionParams& p) {
@@ -227,7 +235,8 @@ template <class V>
 constexpr void describe(V& v, EngineParams& p) {
     v.field("history_start_age", p.history_start_age, "âge d'entrée dans l'historique d'épisodes");
     v.field("mortality", p.mortality, "mortalité");
-    v.field("labour", p.labour, "marché du travail");
+    v.field("diplomes", p.diplomes, "diplôme, par sexe et génération, dès la population initiale");
+    v.field("labour", p.labour, "marché du travail, dès les carrières passées");
     v.field("fertility", p.fertility, "fécondité");
     v.field("unions", p.unions, "vie des unions : séparation et mariage");
     v.field("matching", p.matching, "formation des unions : entrée en recherche et score des paires");
@@ -384,6 +393,7 @@ constexpr void describe(V& v, LegislationSection& s) {
             "seuils et dates du cumul d'un emploi et d'une retraite (CSV), obligatoire");
     v.field("retraite_progressive", s.retraite_progressive,
             "conditions de la retraite progressive (CSV), obligatoire");
+    v.field("taux_emploi", s.taux_emploi, "taux d'emploi observés, par sexe et âge (CSV), obligatoire");
     v.field("reforme_rg", s.reforme_rg, "variables contexte du régime général ; absente : droit en vigueur");
     v.field("reforme_agirc_arrco", s.reforme_agirc_arrco,
             "variables contexte de l'Agirc-Arrco ; absente : droit en vigueur");

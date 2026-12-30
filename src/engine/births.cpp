@@ -42,18 +42,6 @@ struct Slot {
     std::uint8_t count = 0;
 };
 
-[[nodiscard]] Diploma draw_diploma(const std::array<double, 3>& weights, double u) noexcept {
-    const double total = weights[0] + weights[1] + weights[2];
-    double acc = 0.0;
-    for (std::size_t k = 0; k + 1 < weights.size(); ++k) {
-        acc += weights[k];
-        if (u * total < acc) {
-            return static_cast<Diploma>(k);
-        }
-    }
-    return Diploma::Higher;
-}
-
 /// Vie en couple d'une mère pendant l'année : intervalles [début, fin) de ses
 /// unions. Au plus deux touchent l'année : celle qui est en cours au 1er janvier,
 /// et une nouvelle, formée après sa fin (l'appariement n'a lieu qu'une fois par an).
@@ -106,8 +94,9 @@ using DeliveryPieces = hazard::Pieces<6>;
 }
 
 /// Accouchement de rang n à la date donnée : jumeaux, sexe et diplôme des enfants.
-[[nodiscard]] Delivery make_delivery(const FertilityParams& f, const rng::StreamKey& key, PersonId mother,
-                                     std::uint32_t n, Date date) noexcept {
+[[nodiscard]] Delivery make_delivery(const FertilityParams& f, const DiplomeParams& diplomes,
+                                     const rng::StreamKey& key, PersonId mother, std::uint32_t n,
+                                     Date date) noexcept {
     const rng::EventRank rank{n};
     Delivery d;
     d.date = date;
@@ -116,7 +105,7 @@ using DeliveryPieces = hazard::Pieces<6>;
         const double u_sex = rng::uniform(key, mother, rank, draws::draw_index(0, draws::birth::sex(k)));
         const double u_dipl = rng::uniform(key, mother, rank, draws::draw_index(0, draws::birth::diploma(k)));
         d.sex[k] = u_sex < f.p_female ? Sex::Female : Sex::Male;
-        d.diploma[k] = draw_diploma(f.diploma_weights, u_dipl);
+        d.diploma[k] = tirer_diplome(diplomes.de(d.sex[k], static_cast<int>(year_of(date))), u_dipl);
     }
     return d;
 }
@@ -131,8 +120,9 @@ using DeliveryPieces = hazard::Pieces<6>;
 }
 
 /// Accouchements d'une mère dans [cursor, horizon), risque de base (sans alignement).
-[[nodiscard]] Slot draw_deliveries(const FertilityParams& f, const HazardScales& scales, const rng::StreamKey& key,
-                                   PersonId mother, const Mother& who, Date cursor, Date horizon) noexcept {
+[[nodiscard]] Slot draw_deliveries(const FertilityParams& f, const DiplomeParams& diplomes, const HazardScales& scales,
+                                   const rng::StreamKey& key, PersonId mother, const Mother& who, Date cursor,
+                                   Date horizon) noexcept {
     Slot slot;
     for (std::uint32_t n = 0; n < 2 && cursor < horizon; ++n) {
         const auto pieces = delivery_pieces(f, scales, who, cursor, horizon);
@@ -140,7 +130,7 @@ using DeliveryPieces = hazard::Pieces<6>;
         if (!date) {
             break;
         }
-        slot.deliveries[slot.count++] = make_delivery(f, key, mother, n, *date);
+        slot.deliveries[slot.count++] = make_delivery(f, diplomes, key, mother, n, *date);
         cursor = *date + f.min_gap;
     }
     return slot;
@@ -218,6 +208,7 @@ struct NewChild {
 
 void Births::run(View<access> v, const YearContext& ctx) const noexcept {
     const FertilityParams& f = params_->fertility;
+    const DiplomeParams& diplomes = params_->diplomes;
     const HazardScales& scales = *ctx.scales;
     const Date jan1 = first_day_of(ctx.year);
     const Date next_jan1 = first_day_of(ctx.year + years{1});
@@ -411,19 +402,19 @@ void Births::run(View<access> v, const YearContext& ctx) const noexcept {
         Slot& slot = slots[k];
         if (band[k] == YearTargets::kNoBand) {
             const auto [cursor, horizon] = window(m);
-            slot = draw_deliveries(f, scales, key, m, who[k], cursor, horizon);
+            slot = draw_deliveries(f, diplomes, scales, key, m, who[k], cursor, horizon);
             continue;
         }
         const double theta = solved.cells[band[k]].theta;
         if (n_selected[k] >= 1) {
             const Date d1 = first_delivery_at(f, scales, who[k], exposure[k], theta);
-            slot.deliveries[slot.count++] = make_delivery(f, key, m, 0, d1);
+            slot.deliveries[slot.count++] = make_delivery(f, diplomes, key, m, 0, d1);
         }
         if (n_selected[k] == 2) {
             const std::optional<Date> d2 = second_delivery_at(f, scales, who[k], exposure[k], theta, true);
             assert(d2.has_value());
             if (d2) {
-                slot.deliveries[slot.count++] = make_delivery(f, key, m, 1, *d2);
+                slot.deliveries[slot.count++] = make_delivery(f, diplomes, key, m, 1, *d2);
             }
         }
     }

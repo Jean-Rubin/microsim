@@ -121,12 +121,13 @@ inline legislation::MajorationsEnfantsRg majorations_enfants(const legislation::
     return lot.total(0);
 }
 
-/// Population synthétique générée puis rejouée avec la législation de référence.
+/// Population synthétique générée puis rejouée avec la législation de référence. `params` ne sert qu'au
+/// rejeu : les carrières passées suivent les lois par défaut, même si le test arrête le marché du travail.
 inline Population replayed_population(rng::Seed seed, std::uint32_t households, const EngineParams& params = {},
                                       rng::Replication replication = rng::Replication{0}) {
     SyntheticParams sp;
     sp.households = households;
-    auto generated = generate_synthetic_population(seed, sp, {}, replication);
+    auto generated = generate_synthetic_population(seed, sp, {}, {}, replication);
     REQUIRE(generated.has_value());
     auto replayed = rejouer_droits(std::move(*generated), reference_legislation(), params, seed, replication);
     REQUIRE(replayed.has_value());
@@ -159,7 +160,7 @@ inline void sans_emploi_de_retraite(EngineParams& p) {
 }
 
 /// Paramètres sans aucun événement : ni décès, ni naissance, ni transition, ni
-/// emploi après le départ, et multiplicateurs d'âge neutres. Les tests ajoutent les risques qu'ils étudient.
+/// emploi après le départ, et multiplicateurs neutres. Les tests ajoutent les risques qu'ils étudient.
 inline EngineParams quiet_params() {
     EngineParams p;
     p.mortality.gompertz_a = {0.0, 0.0};
@@ -167,7 +168,12 @@ inline EngineParams quiet_params() {
     for (auto& row : p.labour.annual_rates) {
         row.fill(0.0);
     }
-    p.labour.age_multiplier = {1.0, 1.0, 1.0, 1.0};
+    p.labour.age_multiplier.fill(1.0);
+    p.labour.acces_prive_diplome.fill(1.0);
+    p.labour.perte_diplome.fill(1.0);
+    p.labour.acces_public = {{{1.0, 1.0, 1.0}, {1.0, 1.0, 1.0}}};
+    p.labour.acces_public_tardif = 1.0;
+    p.labour.inactivite_sexe.fill(1.0);
     sans_emploi_de_retraite(p);
     return p;
 }

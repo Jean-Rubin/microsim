@@ -10,6 +10,7 @@
 // dans engine/hazard.hpp).
 
 #include "microsim/engine/alignment.hpp"
+#include "microsim/population/carriere.hpp"
 #include "microsim/population/enums.hpp"
 #include "microsim/population/synthetic_params.hpp"
 #include "microsim/population/validate.hpp"
@@ -40,76 +41,6 @@ struct MortalityParams {
     }
 };
 
-/// Une ligne par état d'origine, une colonne par état de destination (indices
-/// career_index, synthetic_params.hpp). La retraite est hors matrice : on n'en revient pas par ce marché.
-using RateMatrix = std::array<TransitionRow, kCareerStateCount>;
-
-struct LabourParams {
-    /// Risque annuel de base de l'état i vers l'état j. La diagonale est un
-    /// changement d'emploi (nouvel épisode, nouveau salaire) : nulle hors emploi.
-    /// Le chômage indemnisé ne suit qu'un emploi (colonne nulle hors emploi).
-    RateMatrix annual_rates{{
-        // Priv  FpSed  FpAct  UnCmp  UnUnc  Sick   Stud   Inact
-        {0.080, 0.010, 0.005, 0.080, 0.020, 0.030, 0.005, 0.030},  // EmploymentPrivate
-        {0.020, 0.030, 0.005, 0.010, 0.005, 0.030, 0.000, 0.010},  // EmploymentFpSedentaire
-        {0.020, 0.010, 0.030, 0.010, 0.005, 0.040, 0.000, 0.010},  // EmploymentFpActive
-        {0.900, 0.100, 0.050, 0.000, 0.050, 0.050, 0.030, 0.050},  // UnemploymentCompensated
-        {0.600, 0.060, 0.030, 0.000, 0.000, 0.050, 0.030, 0.200},  // UnemploymentUncompensated
-        {0.500, 0.100, 0.050, 0.000, 0.150, 0.000, 0.000, 0.300},  // SicknessDisability
-        {0.350, 0.080, 0.030, 0.000, 0.100, 0.000, 0.000, 0.050},  // Studies
-        {0.150, 0.030, 0.010, 0.000, 0.080, 0.030, 0.020, 0.000},  // Inactivity
-    }};
-
-    /// Multiplicateur par tranche d'âge : [.., cut0), [cut0, cut1), [cut1, cut2), [cut2, ..).
-    std::array<int, 3> age_cuts{25, 50, 60};
-    std::array<double, 4> age_multiplier{1.3, 1.0, 0.8, 0.6};
-
-    /// Seuil d'ancienneté dans l'état d'origine (0 : aucun) et multiplicateur par
-    /// destination au-delà. Par défaut : fin d'indemnisation du chômage à 730 jours
-    /// (EAD-002), le passage au chômage non indemnisé devient 20 fois plus probable.
-    std::array<std::chrono::days, kCareerStateCount> duration_threshold{
-        std::chrono::days{0}, std::chrono::days{0}, std::chrono::days{0}, std::chrono::days{730},
-        std::chrono::days{0}, std::chrono::days{0}, std::chrono::days{0}, std::chrono::days{0}};
-    RateMatrix after_threshold{{
-        {1, 1, 1, 1, 1, 1, 1, 1},
-        {1, 1, 1, 1, 1, 1, 1, 1},
-        {1, 1, 1, 1, 1, 1, 1, 1},
-        {1, 1, 1, 1, 20, 1, 1, 1},
-        {1, 1, 1, 1, 1, 1, 1, 1},
-        {1, 1, 1, 1, 1, 1, 1, 1},
-        {1, 1, 1, 1, 1, 1, 1, 1},
-        {1, 1, 1, 1, 1, 1, 1, 1},
-    }};
-
-    /// Âge minimal de sortie des études, par diplôme (None, Secondary, Higher).
-    std::array<int, 3> studies_min_exit_age{16, 18, 21};
-
-    /// Salaire annuel tiré à l'entrée en emploi, uniforme, par diplôme.
-    std::array<CentsRange, 3> annual_wage{{{Cents{1'200'000}, Cents{3'000'000}},
-                                           {Cents{1'500'000}, Cents{4'500'000}},
-                                           {Cents{2'500'000}, Cents{9'000'000}}}};
-
-    /// Risque annuel de i vers j, à l'âge et à l'ancienneté donnés (hors multiplicateur d'alignement).
-    [[nodiscard]] double annual_rate(EpisodeState from, EpisodeState to, Diploma diploma, int age,
-                                     bool after_duration_threshold) const noexcept {
-        const std::size_t i = career_index(from);
-        const std::size_t j = career_index(to);
-        if (from == EpisodeState::Studies &&
-            age < studies_min_exit_age[static_cast<std::size_t>(diploma)]) {
-            return 0.0;
-        }
-        std::size_t band = 0;
-        while (band < age_cuts.size() && age >= age_cuts[band]) {
-            ++band;
-        }
-        double r = annual_rates[i][j] * age_multiplier[band];
-        if (after_duration_threshold) {
-            r *= after_threshold[i][j];
-        }
-        return r;
-    }
-};
-
 struct FertilityParams {
     /// Âges féconds [min, max) : dans les bornes d'écart parent-enfant.
     YearRange ages{std::chrono::years{15}, std::chrono::years{45}};
@@ -123,7 +54,6 @@ struct FertilityParams {
     std::chrono::days min_gap{274};
     double p_twins = 0.015;
     double p_female = 0.488;
-    std::array<double, 3> diploma_weights{0.30, 0.45, 0.25};  // None, Secondary, Higher
 
     [[nodiscard]] double annual_rate_at(int age, bool in_union) const noexcept {
         return age >= ages.min.count() && age < ages.max.count()
@@ -323,10 +253,11 @@ struct DepartureParams {
 };
 
 struct EngineParams {
-    /// Âge d'entrée dans l'historique d'épisodes (études), comme
-    /// SyntheticParams::ages::career_start pour la population initiale.
-    std::chrono::years history_start_age{16};
+    /// Âge d'entrée dans l'historique d'épisodes (études), aussi pour la population initiale.
+    std::chrono::years history_start_age{14};
     MortalityParams mortality;
+    /// Diplôme et marché du travail : mêmes lois pour les carrières passées du générateur.
+    DiplomeParams diplomes;
     LabourParams labour;
     FertilityParams fertility;
     UnionParams unions;

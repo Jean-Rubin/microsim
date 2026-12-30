@@ -71,12 +71,6 @@ Result check_params(const SyntheticParams& p, const ValidationBounds& b) {
     if (p.ages.max_alive >= b.max_age) {
         return fail("ages.max_alive", "doit rester sous ValidationBounds::max_age");
     }
-    if (p.ages.career_start < years{0}) {
-        return fail("ages.career_start", "négatif");
-    }
-    if (!valid_weights(p.ages.diploma_weights)) {
-        return fail("ages.diploma_weights", "poids négatifs ou de somme nulle");
-    }
 
     // Unions.
     const auto& u = p.unions;
@@ -121,46 +115,14 @@ Result check_params(const SyntheticParams& p, const ValidationBounds& b) {
         return fail("children.leave_home_age", "bornes non ordonnées ou avant la majorité");
     }
 
-    // Carrières.
-    const auto& k = p.careers;
-    for (const YearRange& r : k.studies_end) {
-        if (!ordered(r) || r.min < p.ages.career_start) {
-            return fail("careers.studies_end", "bornes non ordonnées ou avant le début de carrière");
+    // Arrivées tardives.
+    for (const double x : p.arrivees.part) {
+        if (!is_probability(x)) {
+            return fail("arrivees.part", "probabilité hors de [0, 1]");
         }
     }
-    for (std::size_t i = 0; i < kCareerStateCount; ++i) {
-        const TransitionRow& row = k.transitions[i];
-        if (!valid_weights(row)) {
-            return fail("careers.transitions", "poids négatifs ou de somme nulle");
-        }
-        double total = 0.0;
-        for (const double x : row) {
-            total += x;
-        }
-        if (std::abs(total - 1.0) > 1e-9) {
-            return fail("careers.transitions", "ligne de somme différente de 1");
-        }
-        const bool from_employment = is_employment(career_state(i));
-        if (!from_employment && row[career_index(EpisodeState::UnemploymentCompensated)] != 0.0) {
-            return fail("careers.transitions", "chômage indemnisé hors sortie d'emploi");
-        }
-        if (!ordered(k.duration[i]) || k.duration[i].min < days{1}) {
-            return fail("careers.duration", "bornes non ordonnées ou durée nulle");
-        }
-    }
-    if (!is_probability(k.p_short)) {
-        return fail("careers.p_short", "probabilité hors de [0, 1]");
-    }
-    if (!ordered(k.short_duration) || k.short_duration.min < days{1}) {
-        return fail("careers.short_duration", "bornes non ordonnées ou durée nulle");
-    }
-    if (k.max_spells < 1 || k.max_spells > 0xFFFFU) {
-        return fail("careers.max_spells", "hors de [1, 65535] (champ séquence du compteur)");
-    }
-    for (const CentsRange& w : k.annual_wage) {
-        if (w.min < Cents{1} || w.min > w.max) {
-            return fail("careers.annual_wage", "bornes non ordonnées ou salaire nul");
-        }
+    if (!ordered(p.arrivees.age) || p.arrivees.age.min < years{0}) {
+        return fail("arrivees.age", "bornes non ordonnées ou négatives");
     }
 
     // Cas limites.

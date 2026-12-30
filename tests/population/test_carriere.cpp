@@ -1,0 +1,239 @@
+// Loi de carrière commune au générateur et à la simulation (population/carriere.hpp) et accès à
+// l'emploi réglé sur les taux d'emploi observés (population/acces_emploi.hpp). J5, tâche 7.
+
+#include "microsim/calendar.hpp"
+#include "microsim/engine/transitions.hpp"
+#include "microsim/population/acces_emploi.hpp"
+#include "microsim/population/synthetic.hpp"
+
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cmath>
+#include <cstddef>
+#include <filesystem>
+#include <fstream>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace {
+
+using namespace microsim;
+using namespace std::chrono;
+using Catch::Approx;
+
+constexpr rng::Seed kSeed{20201};
+
+const TauxEmploi& taux() {
+    static const TauxEmploi t = [] {
+        auto r = charger_taux_emploi(std::filesystem::path{MICROSIM_PARAMS_DIR} / "taux_emploi.csv");
+        REQUIRE(r.has_value());
+        return *r;
+    }();
+    return t;
+}
+
+/// Paramètres du scénario de référence : accès réglé, décès et naissances arrêtés.
+const EngineParams& regles() {
+    static const EngineParams p = [] {
+        EngineParams e;
+        e.mortality.gompertz_a = {0.0, 0.0};
+        e.labour.acces = regler_acces(taux(), e.labour, e.diplomes);
+        return e;
+    }();
+    return p;
+}
+
+SyntheticParams sans_arrivees(Year t0, std::uint32_t foyers) {
+    SyntheticParams p;
+    p.t0 = t0;
+    p.households = foyers;
+    p.arrivees.part = {0.0, 0.0};
+    return p;
+}
+
+Population generer(const SyntheticParams& sp, const EngineParams& e = regles()) {
+    auto g = generate_synthetic_population(kSeed, sp, e);
+    REQUIRE(g.has_value());
+    return std::move(*g).into_population_for_replay();
+}
+
+/// Part des jours en emploi de la période [debut, fin), par sexe et groupe d'âge de cinq ans, à l'âge
+/// atteint dans l'année, de 15 à 54 ans.
+using ParGroupe = std::array<std::array<double, TauxEmploi::kGroupes>, 2>;
+ParGroupe taux_du_modele(const Population& pop, int debut, int fin) {
+    ParGroupe emploi{};
+    ParGroupe total{};
+    for (const EpisodeId e : pop.table<Episodes>().row_ids()) {
+        const PersonId p = pop.get<episodes::Person>()[e];
+        const std::size_t s = sex_index(pop.get<persons::Sex>()[p]);
+        const int naissance = static_cast<int>(year_of(pop.get<persons::BirthDate>()[p]));
+        const Date depuis = pop.get<episodes::Start>()[e];
+        for (int y = std::max(debut, static_cast<int>(year_of(depuis))); y < fin; ++y) {
+            const int age = y - naissance;
+            const Date a = std::max(depuis, first_day_of(Year{y}));
+            const Date b = std::min(pop.get<episodes::End>()[e].value_or(first_day_of(Year{y + 1})),
+                                    first_day_of(Year{y + 1}));
+            if (age < 15 || age > 54 || b <= a) {
+                continue;
+            }
+            const auto g = static_cast<std::size_t>((age - 15) / 5);
+            const auto n = static_cast<double>((b - a).count());
+            total[s][g] += n;
+            emploi[s][g] += is_employment(pop.get<episodes::State>()[e]) ? n : 0.0;
+        }
+    }
+    for (std::size_t s = 0; s < 2; ++s) {
+        for (std::size_t g = 0; g < TauxEmploi::kGroupes; ++g) {
+            emploi[s][g] /= total[s][g];
+        }
+    }
+    return emploi;
+}
+
+}  // namespace
+
+TEST_CASE("carrière : le générateur retrouve les taux d'emploi observés, par sexe et âge", "[fast][long][population]") {
+    const Population pop = generer(sans_arrivees(2020y, 6000));
+    for (const auto& [debut, fin] : {std::pair{1985, 1995}, {1995, 2005}, {2005, 2015}, {2015, 2020}}) {
+        const ParGroupe modele = taux_du_modele(pop, debut, fin);
+        for (std::size_t s = 0; s < 2; ++s) {
+            for (std::size_t g = 0; g < TauxEmploi::kGroupes; ++g) {
+                double observe = 0.0;
+                for (int y = debut; y < fin; ++y) {
+                    observe += taux().par_sexe[s][static_cast<std::size_t>(y - taux().premiere_annee)][g] / (fin - debut);
+                }
+                INFO("années " << debut << "-" << fin << ", sexe " << s << ", groupe " << g << " : " << modele[s][g]
+                               << " contre " << observe);
+                CHECK(std::abs(modele[s][g] - observe) < 0.035);
+            }
+        }
+    }
+}
+
+TEST_CASE("carrière : simuler dix ans ou les générer donne les mêmes taux d'emploi", "[fast][long][population][engine]") {
+    // Même loi des deux côtés de T0 : une population de 2010 simulée jusqu'en 2020, une autre générée en
+    // 2020. Sans décès, départ, naissance ni arrivée : seul le marché du travail joue.
+    Population simulee = generer(sans_arrivees(2010y, 12'000));
+    const Transitions transitions{regles()};
+    while (simulee.first_unsimulated_year() < 2020y) {
+        transitions.run(View<Transitions::access>{simulee},
+                        YearContext{.year = simulee.first_unsimulated_year(), .seed = kSeed});
+        simulee.advance_year();
+    }
+    const ParGroupe a = taux_du_modele(simulee, 2015, 2020);
+    const ParGroupe b = taux_du_modele(generer(sans_arrivees(2020y, 12'000)), 2015, 2020);
+    for (std::size_t s = 0; s < 2; ++s) {
+        // Le référent d'un foyer a 18 ans au moins à T0 : peu de jeunes de 15 à 19 ans en commun.
+        for (std::size_t g = 1; g < TauxEmploi::kGroupes; ++g) {
+            INFO("sexe " << s << ", groupe " << g << " : simulée " << a[s][g] << ", générée " << b[s][g]);
+            CHECK(std::abs(a[s][g] - b[s][g]) < 0.05);
+        }
+    }
+}
+
+TEST_CASE("carrière : la cible garde la moyenne de chaque groupe d'âge", "[fast][population]") {
+    for (const int annee : {1975, 1990, 2019}) {
+        for (const Sex s : {Sex::Male, Sex::Female}) {
+            const auto& ligne = taux().par_sexe[sex_index(s)][static_cast<std::size_t>(annee - taux().premiere_annee)];
+            for (std::size_t g = 0; g < TauxEmploi::kGroupes; ++g) {
+                double somme = 0.0;
+                for (int a = 0; a < 5; ++a) {
+                    somme += taux().cible(s, annee, 15 + 5 * static_cast<int>(g) + a, true);
+                }
+                CHECK(somme / 5.0 == Approx(ligne[g]).margin(1e-9));
+            }
+        }
+    }
+}
+
+TEST_CASE("carrière : fin des études selon le diplôme et la génération", "[fast][population]") {
+    const LabourParams l;
+    CHECK(l.age_fin_etudes({Sex::Male, Diploma::None, 1952}) == 14);
+    CHECK(l.age_fin_etudes({Sex::Male, Diploma::None, 1953}) == 16);
+    CHECK(l.age_fin_etudes({Sex::Male, Diploma::Secondary, 1952}) == 17);
+    CHECK(l.age_fin_etudes({Sex::Male, Diploma::Higher, 1980}) == 20);
+    const LabourParams::Profil p{Sex::Female, Diploma::None, 1980};
+    CHECK(l.annual_rate(EpisodeState::Studies, EpisodeState::EmploymentPrivate, p, 1995, 15, false) == 0.0);
+    CHECK(l.annual_rate(EpisodeState::Studies, EpisodeState::EmploymentPrivate, p, 1996, 16, false) > 0.0);
+}
+
+TEST_CASE("carrière : multiplicateurs du risque", "[fast][population]") {
+    LabourParams l;
+    const auto risque = [&](EpisodeState i, EpisodeState j, Sex s, Diploma d, int age) {
+        return l.annual_rate(i, j, {s, d, 2000 - age}, 2000, age, false);
+    };
+    constexpr auto kPrive = EpisodeState::EmploymentPrivate;
+    constexpr auto kPublic = EpisodeState::EmploymentFpSedentaire;
+    constexpr auto kChomage = EpisodeState::UnemploymentCompensated;
+    constexpr auto kInactif = EpisodeState::Inactivity;
+    const auto base = [&](EpisodeState i, EpisodeState j) { return l.annual_rates[career_index(i)][career_index(j)]; };
+    CHECK(risque(kPrive, kChomage, Sex::Male, Diploma::None, 30) == Approx(1.4 * base(kPrive, kChomage)));
+    CHECK(risque(kPrive, kInactif, Sex::Female, Diploma::Secondary, 30) == Approx(1.5 * base(kPrive, kInactif)));
+    CHECK(risque(kPrive, kInactif, Sex::Male, Diploma::Secondary, 55) == Approx(0.8 * 0.5 * base(kPrive, kInactif)));
+    CHECK(risque(kChomage, kPrive, Sex::Male, Diploma::Higher, 30) == Approx(1.3 * base(kChomage, kPrive)));
+    CHECK(risque(kChomage, kPublic, Sex::Female, Diploma::Higher, 34) == Approx(2.4 * base(kChomage, kPublic)));
+    CHECK(risque(kChomage, kPublic, Sex::Female, Diploma::Higher, 35) == Approx(2.4 * 0.3 * base(kChomage, kPublic)));
+    // L'accès réglé ne porte que sur l'entrée en emploi.
+    l.acces = AccesEmploi{2000, 2000};
+    l.acces.fixer(Sex::Male, 2000, 30, 3.0);
+    CHECK(risque(kChomage, kPrive, Sex::Male, Diploma::Secondary, 30) == Approx(3.0 * base(kChomage, kPrive)));
+    CHECK(risque(kPrive, kChomage, Sex::Male, Diploma::Secondary, 30) == Approx(base(kPrive, kChomage)));
+}
+
+TEST_CASE("carrière : une arrivée tardive n'a aucun épisode avant l'arrivée", "[fast][population]") {
+    SyntheticParams sp = sans_arrivees(2020y, 1500);
+    sp.arrivees.part = {1.0, 0.0};
+    const Population pop = generer(sp);
+    std::vector<std::optional<EpisodeId>> premier(pop.size<Persons>());
+    for (const EpisodeId e : pop.table<Episodes>().row_ids()) {
+        auto& x = premier[pop.get<episodes::Person>()[e].value()];
+        x = x.value_or(e);
+    }
+    std::size_t tardifs = 0;
+    std::size_t fautes = 0;
+    for (const PersonId p : pop.table<Persons>().row_ids()) {
+        if (!premier[p.value()]) {
+            continue;
+        }
+        const Date naissance = pop.get<persons::BirthDate>()[p];
+        const Date debut = pop.get<episodes::Start>()[*premier[p.value()]];
+        const EpisodeState etat = pop.get<episodes::State>()[*premier[p.value()]];
+        if (debut == add_years(naissance, years{14})) {
+            // Femme, ou arrivée qui n'aurait lieu qu'après T0 ou le décès : carrière ordinaire.
+            fautes += etat == EpisodeState::Studies ? 0U : 1U;
+            fautes += pop.get<persons::Sex>()[p] == Sex::Male && add_years(naissance, years{55}) < pop.as_of() &&
+                              !pop.get<persons::DeathDate>()[p]
+                          ? 1U
+                          : 0U;
+        } else {
+            ++tardifs;
+            const bool juste = etat == EpisodeState::Inactivity && pop.get<persons::Sex>()[p] == Sex::Male &&
+                               debut >= add_years(naissance, years{23}) && debut <= add_years(naissance, years{55});
+            fautes += juste ? 0U : 1U;
+        }
+    }
+    CHECK(tardifs > 1000);
+    CHECK(fautes == 0);
+}
+
+TEST_CASE("taux d'emploi : erreurs du fichier", "[fast][population]") {
+    const std::filesystem::path f = std::filesystem::temp_directory_path() / "microsim_taux_emploi_test.csv";
+    const auto message = [&](const std::string& contenu) {
+        std::ofstream{f} << contenu;
+        const auto r = charger_taux_emploi(f);
+        REQUIRE_FALSE(r.has_value());
+        return r.error().message;
+    };
+    const std::string fin = ";1;1;1;1;1;1;1;1;x\n";
+    CHECK(message("autre;2000" + fin) == "sexe inconnu");
+    CHECK(message("homme;2000;1;1;1;1;1;1;1;100001;x\n") == "nombre illisible ou hors de [0, 100000]");
+    CHECK(message("homme;2000" + fin + "homme;2002" + fin).starts_with("années non consécutives"));
+    CHECK(message("homme;2000" + fin).starts_with("moins de cinq années"));
+    std::filesystem::remove(f);
+    CHECK_FALSE(charger_taux_emploi(f).has_value());
+}

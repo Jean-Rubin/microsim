@@ -2,8 +2,9 @@
 
 // Paramètres du générateur de population synthétique, phase 1 (SPEC.md § 4.3).
 //
-// Les lois sont arbitraires et bornées : la phase 1 ne vise aucun réalisme
-// statistique, seulement le respect des invariants et la variété des cas. Les
+// Les lois de ce fichier (foyers, unions, enfants) sont arbitraires et bornées : elles ne visent aucun
+// réalisme statistique, seulement le respect des invariants et la variété des cas. Diplômes et carrières
+// suivent les lois du moteur (population/carriere.hpp). Les
 // valeurs par défaut (initialiseurs de membres) forment le jeu de paramètres par
 // défaut. La lecture depuis un fichier TOML viendra à la tâche 10.
 //
@@ -67,8 +68,6 @@ struct SyntheticParams {
         YearRange reference{std::chrono::years{18}, std::chrono::years{100}};  // âge du référent à T0
         /// Âge maximal d'une personne vivante à T0 (conjoints plus âgés que le référent).
         std::chrono::years max_alive{110};
-        std::chrono::years career_start{16};  // début des études et de l'historique d'épisodes
-        std::array<double, 3> diploma_weights{0.30, 0.45, 0.25};  // None, Secondary, Higher
     } ages;
 
     struct UnionLaw {
@@ -96,45 +95,14 @@ struct SyntheticParams {
         double p_raised_by_ex = 0.5;  // enfant élevé par le parent séparé
     } children;
 
-    struct Careers {
-        /// Âge de fin d'études par diplôme (None, Secondary, Higher).
-        std::array<YearRange, 3> studies_end{{{std::chrono::years{16}, std::chrono::years{18}},
-                                              {std::chrono::years{18}, std::chrono::years{21}},
-                                              {std::chrono::years{21}, std::chrono::years{26}}}};
-        /// transitions[i][j] : poids de l'état j après l'état i (indices career_index).
-        /// Le chômage indemnisé ne suit qu'un emploi : sa colonne est nulle hors emploi.
-        std::array<TransitionRow, kCareerStateCount> transitions{{
-            // Priv  FpSed FpAct UnCmp UnUnc Sick  Stud  Inact
-            {0.30, 0.05, 0.02, 0.30, 0.08, 0.08, 0.02, 0.15},  // EmploymentPrivate
-            {0.15, 0.40, 0.05, 0.15, 0.05, 0.10, 0.00, 0.10},  // EmploymentFpSedentaire
-            {0.15, 0.10, 0.35, 0.15, 0.05, 0.10, 0.00, 0.10},  // EmploymentFpActive
-            {0.45, 0.08, 0.04, 0.00, 0.30, 0.05, 0.03, 0.05},  // UnemploymentCompensated
-            {0.45, 0.08, 0.04, 0.00, 0.10, 0.08, 0.05, 0.20},  // UnemploymentUncompensated
-            {0.40, 0.10, 0.05, 0.00, 0.15, 0.00, 0.00, 0.30},  // SicknessDisability
-            {0.55, 0.12, 0.05, 0.00, 0.15, 0.00, 0.00, 0.13},  // Studies
-            {0.40, 0.08, 0.04, 0.00, 0.18, 0.10, 0.05, 0.15},  // Inactivity
-        }};
-        /// Durée d'un épisode par état (indices career_index).
-        std::array<DayRange, kCareerStateCount> duration{{
-            {std::chrono::days{180}, std::chrono::days{7300}},
-            {std::chrono::days{365}, std::chrono::days{7300}},
-            {std::chrono::days{365}, std::chrono::days{7300}},
-            {std::chrono::days{30}, std::chrono::days{730}},
-            {std::chrono::days{30}, std::chrono::days{1095}},
-            {std::chrono::days{15}, std::chrono::days{730}},
-            {std::chrono::days{180}, std::chrono::days{1460}},
-            {std::chrono::days{30}, std::chrono::days{1825}},
-        }};
-        /// Épisode court, d'où plusieurs épisodes dans une même année.
-        double p_short = 0.15;
-        DayRange short_duration{std::chrono::days{1}, std::chrono::days{120}};
-        /// Au-delà, le dernier épisode s'étend jusqu'à la retraite ou à la date de fin.
-        std::uint32_t max_spells = 400;
-        /// Salaire annuel d'un emploi par diplôme (None, Secondary, Higher).
-        std::array<CentsRange, 3> annual_wage{{{Cents{1'200'000}, Cents{3'000'000}},
-                                               {Cents{1'500'000}, Cents{4'500'000}},
-                                               {Cents{2'500'000}, Cents{9'000'000}}}};
-    } careers;
+    /// Personnes arrivées dans les régimes français après l'âge des études, surtout des immigrés : aucun
+    /// épisode avant l'arrivée. Une arrivée après T0 n'a pas lieu : la personne est déjà là, sa carrière
+    /// est ordinaire. DREES, EIC 2017 : cumuls des affiliés et des affiliés avant 23 ans
+    /// (docs/sources-J5.md, § 10).
+    struct ArriveesTardives {
+        std::array<double, 2> part{0.14, 0.14};  // Male, Female
+        YearRange age{std::chrono::years{23}, std::chrono::years{55}};  // uniforme, au jour près
+    } arrivees;
 
     /// Cas limites produits volontairement (SPEC.md § 4.3 ; rapport : coverage.hpp).
     /// Chaque probabilité s'applique quand l'occasion se présente et que la date

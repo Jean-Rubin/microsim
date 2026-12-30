@@ -6,6 +6,7 @@
 #include "microsim/io/sha256.hpp"
 #include "microsim/output/parquet.hpp"
 #include "microsim/population/replay.hpp"
+#include "microsim/population/acces_emploi.hpp"
 #include "microsim/population/synthetic.hpp"
 
 #include <algorithm>
@@ -150,6 +151,12 @@ std::expected<Prepared, std::string> prepare(const Scenario& s) {
         return std::unexpected(r.error());
     }
     p.engine = scenario::engine_params(s);
+    const auto taux_emploi = charger_taux_emploi(s.legislation.taux_emploi.path);
+    if (!taux_emploi) {
+        return std::unexpected(taux_emploi.error().fichier.string() + ":" + std::to_string(taux_emploi.error().ligne) +
+                               " : " + taux_emploi.error().message);
+    }
+    p.engine.labour.acces = regler_acces(*taux_emploi, p.engine.labour, p.engine.diplomes);
     switch (s.alignment.source) {
         case scenario::AlignmentSource::None:
             break;
@@ -236,7 +243,7 @@ std::expected<Population, std::string> initial_population(const Scenario& s, con
                                                           rng::Replication rep) {
     SyntheticParams sp = s.synthetic;
     sp.households = s.run.households;
-    auto generated = generate_synthetic_population(rng::Seed{s.run.seed}, sp, {}, rep);
+    auto generated = generate_synthetic_population(rng::Seed{s.run.seed}, sp, p.engine, {}, rep);
     if (!generated) {
         return std::unexpected("population synthétique : " + std::string{generated.error().field} + " " +
                                std::string{generated.error().reason});

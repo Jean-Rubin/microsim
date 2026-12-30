@@ -38,7 +38,7 @@ namespace microsim::draws {
 /// Rang maximal d'un tirage du marché du travail ou des salaires dans une année :
 /// un risque se réalise au plus une fois par événement, chaque événement avance le
 /// curseur d'au moins un jour, et une année a au plus 366 jours ; l'entrée dans
-/// l'historique au 16e anniversaire ne consomme pas de rang.
+/// l'historique ne consomme pas de rang.
 inline constexpr std::uint32_t kMaxRank = 366;
 
 /// Indice de tirage (risque, sous-indice).

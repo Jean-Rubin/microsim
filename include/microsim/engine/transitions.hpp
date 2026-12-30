@@ -11,7 +11,7 @@
 //      journal AlignmentLog par bande visée.
 //      Le décès ne dépend pas du marché du travail : une réforme de celui-ci ne
 //      change aucune date de décès (nombres aléatoires communs) ;
-//   2. entrée dans l'historique : épisode d'études au 16e anniversaire
+//   2. entrée dans l'historique : épisode d'études à l'âge d'entrée
 //      (EngineParams::history_start_age), s'il tombe dans l'année et avant le décès ;
 //   3. marché du travail, par tours, sur [curseur, min(décès, 1er janvier t+1)) :
 //      une horloge exponentielle par destination et par année (flux MarcheTravail,

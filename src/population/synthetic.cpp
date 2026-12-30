@@ -1,6 +1,7 @@
 #include "microsim/population/synthetic.hpp"
 
 #include "microsim/calendar.hpp"
+#include "microsim/engine/hazard.hpp"
 #include "microsim/rng/streams.hpp"
 
 #include <algorithm>
@@ -144,9 +145,9 @@ enum class DrawPurpose : std::uint8_t {
     UnionMarriage = 12,
     UnionChildren = 13,
     OutsideChildren = 14,
-    StudiesEnd = 20,
-    // 21 : départ en retraite, tiré par le rejeu depuis la tâche 6 de J5. Valeur non réutilisée.
+    // 20 et 21 : fin des études et départ en retraite, jusqu'à J5. Valeurs non réutilisées.
     Spell = 22,
+    Arrivee = 23,
 };
 
 /// Seul point de tirage du générateur. Flux : clé (graine, PopulationSynthetique,
@@ -222,9 +223,10 @@ struct LocalUnion {
 
 class UnitGenerator {
 public:
-    UnitGenerator(const SyntheticParams& params, const ValidationBounds& bounds, const rng::StreamKey& key,
-                  Batch& batch) noexcept
+    UnitGenerator(const SyntheticParams& params, const EngineParams& engine, const ValidationBounds& bounds,
+                  const rng::StreamKey& key, Batch& batch) noexcept
         : p_{params},
+          engine_{engine},
           b_{bounds},
           key_{key},
           batch_{batch},
@@ -308,7 +310,8 @@ private:
         const std::uint32_t local = n_local_++;
         const auto dd = rng_->draws<1>(DrawPurpose::Diploma, local, 0);
         batch_.sex.push_back(sex);
-        batch_.diploma.push_back(static_cast<Diploma>(categorical(dd[0], p_.ages.diploma_weights)));
+        batch_.diploma.push_back(
+            tirer_diplome(engine_.diplomes.de(sex, static_cast<int>(year_of(birth))), dd[0]));
         batch_.birth.push_back(birth);
         batch_.death.push_back(death);
         batch_.household.push_back(household);
@@ -508,47 +511,92 @@ private:
         batch_.e_wage.push_back(wage);
     }
 
-    /// Historique d'épisodes, contigu, de career_start jusqu'au décès ou à T0, comme si personne ne
+    /// Historique d'épisodes, contigu, de l'âge d'entrée, ou de l'arrivée, jusqu'au décès ou à T0, comme si personne ne
     /// partait en retraite : le rejeu tire les départs et retire ce qui les suit.
+    ///
+    /// Mêmes risques que le module Transitions, par événements : une horloge sur le risque total de
+    /// l'état, puis la destination, tirée selon les risques du jour où elle sonne. Même loi que les
+    /// horloges par destination de Transitions, dont seuls les nombres communs entre scénarios ont besoin.
     void add_career(std::uint32_t local) {
-        const UnitRng& rng = *rng_;
-        const auto& c = p_.careers;
+        const LabourParams& l = engine_.labour;
         const Date birth = birth_of(local);
-        const std::optional<Date> death = death_of(local);
-        const Date end_date = death ? *death : t0_;
-        const Date s16 = add_years(birth, p_.ages.career_start);
-        if (s16 >= end_date) {
+        const Date end_date = death_of(local).value_or(t0_);
+        Date entry = add_years(birth, engine_.history_start_age);
+        if (entry >= end_date) {
             return;
         }
-        const auto dip = static_cast<std::size_t>(batch_.diploma[at(local)]);
-
-        // Études, puis épisodes successifs selon la matrice de transition.
-        const YearRange se = c.studies_end[dip];
-        const Date first_end = plus_days(s16, 1);
-        const Window sw{std::max(first_end, add_years(birth, se.min)), std::max(first_end, add_years(birth, se.max))};
-        Date cursor = std::min(uniform_date(rng.draws<1>(DrawPurpose::StudiesEnd, local, 0)[0], sw), end_date);
-        push_episode(local, EpisodeState::Studies, s16, cursor, end_date, Cents{0});
-
+        const LabourParams::Profil profil{batch_.sex[at(local)], batch_.diploma[at(local)],
+                                          static_cast<int>(year_of(birth))};
         EpisodeState state = EpisodeState::Studies;
-        for (std::uint32_t spell = 1; cursor < end_date; ++spell) {
-            const auto s = rng.draws<4>(DrawPurpose::Spell, local, spell);  // état, court, durée, salaire
-            state = career_state(categorical(s[0], c.transitions[career_index(state)]));
-            const DayRange dr = bernoulli(s[1], c.p_short) ? c.short_duration : c.duration[career_index(state)];
-            Date end = std::min(plus_days(cursor, uniform_days(s[2], dr)), end_date);
-            if (spell >= c.max_spells) {
-                end = end_date;  // dernier épisode permis : il va jusqu'au bout
+        const auto& tard = p_.arrivees;
+        const auto a = rng_->draws<2>(DrawPurpose::Arrivee, local, 0);  // tardive, date
+        if (bernoulli(a[0], tard.part[sex_index(profil.sex)])) {
+            const Date arrivee =
+                uniform_date(a[1], Window{add_years(birth, tard.age.min), add_years(birth, tard.age.max)});
+            if (arrivee < end_date && arrivee > entry) {
+                entry = arrivee;
+                state = EpisodeState::Inactivity;
             }
-            Cents wage{0};
+        }
+        Cents wage{0};
+        Date start = entry;
+        for (std::uint32_t spell = 0;; ++spell) {
+            const auto s = rng_->draws<3>(DrawPurpose::Spell, local, spell);  // horloge, destination, salaire
+            const std::optional<Exit> exit = next_exit(profil, birth, state, start, end_date, s[0], s[1]);
+            push_episode(local, state, start, exit ? exit->date : end_date, end_date, wage);
+            if (!exit) {
+                return;
+            }
+            state = exit->to;
+            start = exit->date;
+            wage = Cents{0};
             if (is_employment(state)) {
-                const CentsRange w = c.annual_wage[dip];
-                wage = Cents{uniform_int(s[3], w.min.value(), w.max.value())};
+                const CentsRange w = l.annual_wage[static_cast<std::size_t>(profil.diploma)];
+                wage = Cents{uniform_int(s[2], w.min.value(), w.max.value())};
             }
-            push_episode(local, state, cursor, end, end_date, wage);
-            cursor = end;
         }
     }
 
+    struct Exit {
+        Date date;
+        EpisodeState to;
+    };
+
+    /// Sortie de l'état où la personne est depuis `start`, ou nullopt si elle n'a pas lieu avant `end`.
+    /// Risques constants entre deux coupures : 1er janvier, anniversaire, seuil d'ancienneté.
+    [[nodiscard]] std::optional<Exit> next_exit(const LabourParams::Profil& profil, Date birth, EpisodeState state,
+                                                Date start, Date end, double u_clock, double u_to) const noexcept {
+        const LabourParams& l = engine_.labour;
+        const days threshold = l.duration_threshold[career_index(state)];
+        const Date after = threshold > days{0} ? start + threshold : end;
+        double left = hazard::unit_exponential(u_clock);
+        for (Date d = start; d < end;) {
+            const Date stop = std::min({end, first_day_of(year_of(d) + years{1}), next_birthday_after(birth, d),
+                                        d < after ? after : end});
+            TransitionRow rates{};
+            double total = 0.0;
+            for (std::size_t j = 0; j < kCareerStateCount; ++j) {
+                rates[j] = l.annual_rate(state, career_state(j), profil, static_cast<int>(year_of(d)),
+                                         age_on(birth, d), threshold > days{0} && d >= after);
+                total += rates[j];
+            }
+            const double per_day = hazard::per_day(total);
+            const auto length = static_cast<double>(days_between(d, stop));
+            if (per_day * length >= left) {
+                const Date date = plus_days(d, hazard::effect_offset(std::min(left / per_day, length)));
+                if (date >= end) {
+                    return std::nullopt;
+                }
+                return Exit{date, career_state(categorical(u_to, rates))};
+            }
+            left -= per_day * length;
+            d = stop;
+        }
+        return std::nullopt;
+    }
+
     const SyntheticParams& p_;
+    const EngineParams& engine_;
     const ValidationBounds& b_;
     const rng::StreamKey& key_;
     Batch& batch_;
@@ -645,7 +693,8 @@ Population assemble(const std::vector<Batch>& batches, const SyntheticParams& pa
 }  // namespace
 
 std::expected<PopulationSansDeparts, SyntheticParamsError> generate_synthetic_population(
-    rng::Seed seed, const SyntheticParams& params, const ValidationBounds& bounds, rng::Replication replication) {
+    rng::Seed seed, const SyntheticParams& params, const EngineParams& engine, const ValidationBounds& bounds,
+    rng::Replication replication) {
     if (auto ok = check_params(params, bounds); !ok) {
         return std::unexpected(ok.error());
     }
@@ -660,7 +709,7 @@ std::expected<PopulationSansDeparts, SyntheticParamsError> generate_synthetic_po
 #pragma omp parallel for schedule(static) if (n_chunks > 1)
     for (std::int64_t c = 0; c < n_chunks; ++c) {
         Batch& batch = batches[static_cast<std::size_t>(c)];
-        UnitGenerator gen{params, bounds, key, batch};
+        UnitGenerator gen{params, engine, bounds, key, batch};
         const auto first = static_cast<std::uint32_t>(c) * kChunk;
         const std::uint32_t last = std::min(n_units, first + kChunk);
         for (std::uint32_t u = first; u < last; ++u) {

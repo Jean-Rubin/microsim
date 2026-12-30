@@ -194,7 +194,7 @@ Repetition run_once(const scenario::Scenario& s, const app::pipeline::Prepared& 
     auto t0 = Clock::now();
     SyntheticParams sp = s.synthetic;
     sp.households = o.households;
-    auto generated = generate_synthetic_population(rng::Seed{s.run.seed}, sp, {}, rng::Replication{0});
+    auto generated = generate_synthetic_population(rng::Seed{s.run.seed}, sp, p.engine, {}, rng::Replication{0});
     if (!generated) {
         die("population synthétique");
     }

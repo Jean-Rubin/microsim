@@ -88,7 +88,8 @@ TEST_CASE("synthétique : identique avec 1 et 4 threads", "[fast][population][om
 TEST_CASE("synthétique : carrières contiguës, un épisode en cours par personne vivante", "[fast][population]") {
     // Prépare l'invariant de la tâche 6 (« toute personne vivante a un épisode en
     // cours »), contrôlé ici côté générateur seulement.
-    const SyntheticParams params = small_params();
+    SyntheticParams params = small_params();
+    params.arrivees.part = {0.0, 0.0};  // sans arrivée tardive, dont l'historique commence plus tard
     const PopulationBeforeReplay before = generate(kSeed, params);
     const Population& pop = before.population();
     const auto by_person = group_by<episodes::Person>(pop.table<Episodes>(), pop.size<Persons>());
@@ -101,14 +102,14 @@ TEST_CASE("synthétique : carrières contiguës, un épisode en cours par person
     const auto career_ok = [&](PersonId p) {
         const auto eps = by_person[p];
         const Date limit = death[p] ? *death[p] : pop.as_of();
-        const bool has_career = add_years(birth[p], params.ages.career_start) < limit;
+        const bool has_career = add_years(birth[p], EngineParams{}.history_start_age) < limit;
         if (eps.empty() != !has_career) {
             return false;
         }
         if (eps.empty()) {
             return true;
         }
-        if (start[eps.front()] != add_years(birth[p], params.ages.career_start)) {
+        if (start[eps.front()] != add_years(birth[p], EngineParams{}.history_start_age)) {
             return false;
         }
         for (std::size_t i = 0; i + 1 < eps.size(); ++i) {
@@ -160,16 +161,6 @@ TEST_CASE("synthétique : paramètres incohérents refusés", "[fast][population
     refused(p, "edge");
 
     p = {};
-    p.careers.transitions[0][0] += 0.1;  // ligne de somme 1,1
-    refused(p, "careers.transitions");
-
-    p = {};
-    p.careers.transitions[career_index(EpisodeState::Inactivity)]
-                         [career_index(EpisodeState::UnemploymentCompensated)] = 0.05;
-    p.careers.transitions[career_index(EpisodeState::Inactivity)][career_index(EpisodeState::Inactivity)] = 0.10;
-    refused(p, "careers.transitions");  // chômage indemnisé hors sortie d'emploi
-
-    p = {};
     p.unions.first_union_age.min = years{17};  // sous ValidationBounds::min_union_age
     refused(p, "unions.first_union_age");
 
@@ -184,10 +175,6 @@ TEST_CASE("synthétique : paramètres incohérents refusés", "[fast][population
     p = {};
     p.unions.duration.min = days{0};
     refused(p, "unions.duration");
-
-    p = {};
-    p.careers.max_spells = 70'000;  // champ séquence du compteur
-    refused(p, "careers.max_spells");
 
     p = {};
     p.unions.max_unions = 16;
@@ -304,7 +291,6 @@ TEST_CASE("synthétique : valide quelles que soient les probabilités de cas lim
         p.children.p_twins = gen_probability();
         p.children.p_death = gen_probability();
         p.unions.p_widowhood = gen_probability();
-        p.careers.p_short = gen_probability();
         require_valid(seed, p);
     });
     REQUIRE(ok);
