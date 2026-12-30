@@ -600,7 +600,7 @@ static_assert(acquis_en(2019) == PointsAcquis{.depuis_2019 = CentiPoints{107}});
 
 }  // namespace
 
-TEST_CASE("Arrco et Agirc : conversion des points, double natif = Catala", "[fast][legislation]") {
+TEST_CASE("Arrco et Agirc : conversion des points, double natif = Catala", "[fast][legislation][omp]") {
     CHECK(points_agirc_convertis(CentiPoints{300'000}) == CentiPoints{104'337});  // circulaire 2020-02-DRJ
     std::uint64_t etat = 1'947;
     const auto tirage = [&etat](std::int64_t borne) {

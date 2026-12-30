@@ -927,13 +927,20 @@ std::vector<PensionId> pensions_of_kind(const Population& pop, PensionKind kind)
     return out;
 }
 
+/// Nouvelle date d'effet. La fin du coefficient temporaire suit : une seule incohérence à la fois.
+void deplacer_effet(Population& pop, PensionId pn, Date effet) {
+    Date& debut = pop.get_mut<pensions::Start>()[pn];
+    pop.get_mut<pensions::FinCoefficientTemporaire>()[pn] += effet - debut;
+    debut = effet;
+}
+
 /// Date d'effet d'un droit propre avancée juste avant l'âge minimal : plus tôt, donc
 /// toujours avant le décès et la date d'observation. (Une réversion avancée avant la
 /// majorité précéderait aussi le décès de l'assuré : test direct dans test_validate.cpp.)
 Mutation pension_before_min_age(Population pop) {
     const PensionId pn = choose(pensions_of_kind(pop, PensionKind::DroitPropre));
     const Date birth = pop.get<persons::BirthDate>()[pop.get<pensions::Person>()[pn]];
-    pop.get_mut<pensions::Start>()[pn] = plus_days(add_years(birth, kBounds.min_liquidation_age), -draw(1, 30));
+    deplacer_effet(pop, pn, plus_days(add_years(birth, kBounds.min_liquidation_age), -draw(1, 30)));
     return {std::move(pop), pn};
 }
 
@@ -946,7 +953,7 @@ Mutation pension_after_as_of(Population pop) {
         }
     }
     const PensionId pn = choose(candidates);
-    pop.get_mut<pensions::Start>()[pn] = plus_days(pop.as_of(), draw(1, 30));
+    deplacer_effet(pop, pn, plus_days(pop.as_of(), draw(1, 30)));
     return {std::move(pop), pn};
 }
 
@@ -963,7 +970,7 @@ Mutation pension_after_death(Population pop) {
     const PensionId pn = choose(candidates);
     const Date death = *pop.get<persons::DeathDate>()[pop.get<pensions::Person>()[pn]];
     const auto span = static_cast<std::int64_t>((pop.as_of() - death).count());
-    pop.get_mut<pensions::Start>()[pn] = plus_days(death, draw(1, span));
+    deplacer_effet(pop, pn, plus_days(death, draw(1, span)));
     return {std::move(pop), pn};
 }
 
