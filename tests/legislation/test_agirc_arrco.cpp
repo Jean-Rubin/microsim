@@ -414,8 +414,10 @@ TEMPLATE_TEST_CASE("Agirc-Arrco : cas types de la liquidation et du service", "[
     REQUIRE(backend.service_agirc_arrco(Year{2026}, in, ServiceAgircArrcoOut{total, base, pleine}).has_value());
     CHECK(total[0] == Cents{47'953});
 
-    // Avant 2019, ni valeur du point ni plafond : MissingBareme.
-    const auto avant = backend.service_agirc_arrco(Year{2018}, in, ServiceAgircArrcoOut{total, base, pleine});
+    // 2018, valeur du point Arrco : 4 000 × 1,2513 / 12 = 417,10 €. Avant 1961, aucune valeur.
+    REQUIRE(backend.service_agirc_arrco(Year{2018}, in, ServiceAgircArrcoOut{total, base, pleine}).has_value());
+    CHECK(total[0] == Cents{41'710});
+    const auto avant = backend.service_agirc_arrco(Year{1960}, in, ServiceAgircArrcoOut{total, base, pleine});
     REQUIRE_FALSE(avant.has_value());
     CHECK(avant.error().size() == n);
     CHECK(avant.error().front() == LegislationFailure{PersonId{100}, LegislationError::MissingBareme});
