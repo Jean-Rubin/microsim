@@ -2,6 +2,8 @@
 
 Toute différence entre le modèle et la législation est inscrite ici (SPEC.md § 6.1), dans le même commit que le code qui l'introduit.
 
+Une mesure « à 10⁵ personnes » décrit la population de la tâche qui l'a faite. La tâche 6 de J5 a changé les départs d'avant 2020 : les mesures d'EAD-057, 058, 071, 072, 073 et 079 sont postérieures, les autres antérieures.
+
 ## Modèle d'entrée
 
 ```markdown
@@ -381,7 +383,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   - **année où le coefficient cesse** : le modèle sert un seul montant par an, la moyenne de ses mois. Le total de l'année est juste ;
   - **plafond du minimum contributif** : il compte la pension complémentaire sans ce coefficient. Aucun texte lu ne le dit.
 - **Justification** : la population ne connaît ni les revenus du foyer, ni l'état de santé ; le moteur sert les pensions par année civile.
-- **Biais attendu** : part des exonérés incertaine ; pensions de 2019 à 2024 un peu sous-estimées pour les personnes invalides ou handicapées, qui n'auraient pas été minorées. Effet nul après 2024 pour la solidarité, et après 2030 environ pour les majorants. À 10⁵ personnes, les deux coefficients changent de -0,14 % la masse Agirc-Arrco de 2020 et de -0,01 % le cumul de 2020 à 2070 ; l'enjeu de l'estimation du revenu est donc faible. Parmi les pensions prises de 2019 à 2023 au taux plein par des personnes nées depuis 1957, 56 % ont 0,90, 16 % ont 0,95, 6 % un majorant et 22 % rien.
+- **Biais attendu** : part des exonérés incertaine ; pensions de 2019 à 2024 un peu sous-estimées pour les personnes invalides ou handicapées, qui n'auraient pas été minorées. Effet nul après 2024 pour la solidarité, et après 2030 environ pour les majorants. À 10⁵ personnes, les deux coefficients changent la masse Agirc-Arrco de -0,19 % fin 2020, de -0,41 % au plus (fin 2022) et de -0,02 % en cumul de 2020 à 2070 ; l'enjeu de l'estimation du revenu est donc faible. Parmi les pensions prises de 2019 à 2023 au taux plein par des personnes nées depuis 1957, 66 % ont 0,90, 18 % ont 0,95 et 16 % rien. Il n'y a plus de majorant : personne n'ajourne d'un an son départ.
 - **Tests** : `test_aa_coefficients_temporaires.catala_fr` (cinq cas) ; `tests/legislation/test_coefficient_temporaire.cpp` (mêmes cas, tirages, population, audit).
 - **Depuis** : J5, tâche 5.
 
@@ -1017,7 +1019,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Traitement** : absent, documenté.
 - **Description** : jusqu'en 2015, une pension annuelle inférieure à un seuil (175 F au 1er juillet 1974, 134,69 € en 2004, 156,24 € en octobre 2015) était remplacée par un capital de quinze fois son montant. Le modèle sert la pension.
 - **Justification** : enjeu négligeable.
-- **Biais attendu** : à 10⁵ personnes, 48 des 8 578 pensions prises d'avril 1983 à 2015 et encore servies fin 2025 sont sous le seuil : 0,001 % de la masse du régime général.
+- **Biais attendu** : à 10⁵ personnes, 68 des 10 585 pensions prises d'avril 1983 à 2015 et encore servies fin 2025 sont sous le seuil : 0,003 % de la masse du régime général.
 - **Tests** : aucun.
 - **Depuis** : J5, tâche 3.
 
@@ -1027,7 +1029,15 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Traitement** : absent, documenté.
 - **Description** : l'assuré qui n'a pas la durée requise et part après l'âge du taux plein (65, puis 67 ans) voit sa durée au régime général majorée de 2,5 % par trimestre d'ajournement, dans la limite de la durée requise. Le modèle ne le fait pour aucune pension, passée ou à venir.
 - **Justification** : la règle vaut encore aujourd'hui. L'ajouter changerait des pensions prenant effet à compter du 1er septembre 2023, que la tâche 3 de J5 devait laisser inchangées.
-- **Biais attendu** : à 10⁵ personnes, fin 2025, 1 202 des 18 097 pensions servies du régime général sont concernées ; la majoration ajouterait 0,5 % à leur masse totale. L'enjeu tient aux départs tardifs du générateur (huit trimestres d'ajournement en moyenne), que la tâche 6 de J5 recale. Aucune pension prise de septembre 2023 à 2025 n'est concernée.
+- **Biais attendu** : l'enjeu est passé des pensions en cours aux pensions à venir. Part de la masse du régime général qu'ajouterait la majoration, à 10⁵ personnes, sans compter la baisse du minimum contributif (donc au plus) :
+
+  | | Fin 2020 | Fin 2025 | Fin 2030 | Fin 2040 | Cumul 2020-2070 |
+  | :- | -: | -: | -: | -: | -: |
+  | Avant la tâche 6 de J5, `TauxPlein` | 0,72 % | 0,57 % | 0,36 % | 0,08 % | 0,12 % |
+  | `TauxPlein` | 0 | 0 | 0 | 0 | 0 |
+  | `HasardCale` | 0,00 % | 0,01 % | 0,03 % | 0,08 % | 0,10 % |
+
+  Le générateur retardait des départs jusqu'à huit trimestres après l'âge du taux plein. Le rejeu fait partir presque tout le monde à cet âge : aucune pension en cours en 2020 n'est plus concernée avec `TauxPlein`, et une seule ensuite. Avec `HasardCale`, 1 913 des pensions prises depuis septembre 2023 le sont, d'un trimestre en général, pour un gain moyen de 3 %. Le résultat dépend du risque de départ au taux plein, mal connu (EAD-057) : à 0,35 par mois au lieu de 3, 0,06 % en 2020.
 - **Tests** : aucun (mesure ci-dessus).
 - **Depuis** : J5, tâche 3 ; écart antérieur, non inscrit jusque-là.
 
