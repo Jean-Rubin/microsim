@@ -2,7 +2,7 @@
 
 // Droits de quelques personnes, arrêtés à une date : ce que lirait une liquidation prenant effet ce
 // jour-là. Les années passées sont recopiées ; celle de la date est acquise jusqu'à elle, avec les
-// épisodes. Usages : liquidation provisoire d'une retraite progressive (progressive.hpp), et recherche de
+// épisodes d'avant le départ. Usages : liquidation provisoire d'une retraite progressive (progressive.hpp), et recherche de
 // la date du taux plein, pour le coefficient de solidarité de l'Agirc-Arrco (coefficient_temporaire.hpp).
 
 #include "microsim/legislation/droits_propres.hpp"

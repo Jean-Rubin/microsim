@@ -13,6 +13,7 @@
 #include "microsim/legislation/baremes_rg.hpp"
 #include "microsim/legislation/catala_backend.hpp"
 #include "microsim/legislation/coefficient_temporaire.hpp"
+#include "microsim/legislation/droits_arretes.hpp"
 #include "microsim/legislation/native_backend.hpp"
 #include "microsim/population/population.hpp"
 #include "microsim/population/replay.hpp"
@@ -374,4 +375,36 @@ TEST_CASE("Coefficient temporaire : revenu fiscal estimé", "[fast][legislation]
     CHECK(proche(seul.revenu, euros(3'000'000)));
     // Chômage indemnisé toute l'année : 57 % du salaire perdu.
     CHECK(proche(revenu_fiscal(ctx, f.faits, chomeur, le(2019, 4, 1), 2017y).revenu, euros(0.57 * 3'000'000)));
+}
+
+TEST_CASE("Coefficient temporaire : droits arrêtés à une date, sans l'emploi d'après le départ",
+          "[fast][legislation][solidarite]") {
+    // Deux carrières égales, départ le 1/3/2020 ; la seconde reprend un emploi le 1/5. À n'importe quelle date de
+    // 2020, une liquidation d'essai lit les mêmes droits.
+    Population pop{2025y};
+    const Date depart = le(2020, 3, 1);
+    const PersonId sans = retraite(pop, le(1957, 3, 20), le(1977, 7, 1), depart, Cents{3'000'000});
+    const PersonId avec = add_person(pop, add_household(pop), le(1957, 3, 20));
+    add_episode(pop, avec, le(1977, 7, 1), depart, kPrive, Cents{3'000'000});
+    add_episode(pop, avec, depart, le(2020, 5, 1), EpisodeState::Retirement, Cents{0});
+    add_episode(pop, avec, le(2020, 5, 1), std::nullopt, kPrive, Cents{3'000'000});
+    pop = rejouee(std::move(pop));
+    const FaitsPopulation f{pop};
+    for (const Date d : {le(2020, 2, 1), le(2020, 3, 1), le(2020, 11, 1)}) {
+        const std::array demandes{PersonneDatee{sans, d}, PersonneDatee{avec, d}};
+        const DroitsArretes droits{reference_legislation(), f.faits, 2020y, demandes};
+        REQUIRE(droits.echecs().empty());
+        const FaitsDroitsPropres& a = droits.faits();
+        const auto rg = [&](PersonId p) {
+            const DroitsRgId r = a.droits_de[p].back();
+            return std::tuple{a.dr.annee[r], a.dr.salaire_porte_au_compte[r], a.dr.trimestres_cotises[r]};
+        };
+        const auto points = [&](PersonId p) {
+            const DroitsAgircArrcoId r = a.points_de[p].back();
+            return std::pair{a.aa.annee[r], a.aa.tranche_1[r]};
+        };
+        CHECK((rg(sans) == rg(avec)));
+        CHECK((points(sans) == points(avec)));
+        CHECK(points(avec).first == 2020y);
+    }
 }

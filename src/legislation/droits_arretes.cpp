@@ -61,10 +61,12 @@ DroitsArretes::DroitsArretes(const ContexteRg& ctx, const FaitsDroitsPropres& fa
     lot_services.commencer(ctx, t);
     for (const PersonneDatee& x : demandes) {
         const std::span<const EpisodeId> eps = faits.publics.episodes_de[x.person];
-        const Fenetre avant{first_day_of(t), x.date};
+        // Comme à l'acquisition (module_rg.cpp) : rien de ce qui suit le départ ne donne de droit.
+        const std::optional<Date>& depart = faits.publics.depart[x.person];
+        const Fenetre avant = avant_le_depart({first_day_of(t), x.date}, depart);
         const BilanAnnuel b = bilan(ep, eps, avant);
         if (b.actif()) {
-            lot_rg.ajouter(x.person, bilan(ep, eps, {avant.debut, arret_du_compte(x.date)}), x.date);
+            lot_rg.ajouter(x.person, bilan(ep, eps, fenetre_acquisition(t, x.date, depart)), x.date);
         }
         const ChomageIndemnise chomage = b.jours_en(EpisodeState::UnemploymentCompensated) > Jours{0}
                                              ? chomage_apres_emploi(ep, eps, Emploi::Prive, avant)
