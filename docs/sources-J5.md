@@ -457,7 +457,12 @@ Le salaire d'un épisode est celui de 45 ans ; le bilan de chaque année lui app
 ### Emploi public
 
 - **Effectifs et primes** par catégorie : DGAFP, même rapport. `params/fonction_publique.csv`. Catégorie A et moitié de la B : diplôme du supérieur ; le reste : sans. **Ce partage est une hypothèse.**
+- **Versant par génération** : DREES, EACR (jeu `donnes_eacr`), effectifs de droit direct par âge détaillé au 31 décembre 2019. Part du SRE dans les retraités du SRE et de la CNRACL : 66 % pour les générations d'avant 1945, 57 % autour de 1950, 45 % pour 1955-1957. Quatre points de cote, linéaires entre eux, ajustés à la main (EAD-036).
 - Les primes dépassent partout 20 % du traitement : l'assiette de la RAFP reste au plafond, comme avant (EAD-046).
 - **Catégorie active** : un cinquième des entrées dans l'emploi public. Ordres de grandeur cités par la Banque des territoires pour 2015, non lus à la source : la moitié de l'hospitalière, 10 % de l'État, 7 % de la territoriale.
 - **Contractuels** : comptés dans le privé (EAD-016). Fonctionnaires civils : environ 9 % des hommes et 16 % des femmes en emploi.
-- **Mobilité** : un fonctionnaire quitte l'emploi public avec un risque de 0,85 % par an ; après 35 ans, l'accès est réduit à 15 % de ce qu'il était. **Arbitraire** : ajusté à la main pour rapprocher de l'EACR (moments `calage_population` de 2021 à 2023) la pension des nouveaux retraités de la fonction publique et la part du minimum garanti.
+- **Mobilité** : un fonctionnaire quitte l'emploi public avec un risque de 0,85 % par an ; après 35 ans, l'accès est réduit à 15 % de ce qu'il était. **Arbitraire** : ajusté à la main pour rapprocher de l'EACR (moments `calage_population` de 2021 à 2023) la pension des nouveaux retraités de la fonction publique et la part du minimum garanti. La comparaison à ces mêmes moments n'est donc pas une validation indépendante.
+
+### Départs passés
+
+Les nouvelles carrières changent le réglage de la décision D16, refait sur la même série du COR : 2,3 % par mois avec décote pour les deux sexes, 3 fois le risque de base au taux plein, 0,2 en surcote (EAD-057).

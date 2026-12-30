@@ -2,7 +2,7 @@
 
 Toute différence entre le modèle et la législation est inscrite ici (SPEC.md § 6.1), dans le même commit que le code qui l'introduit.
 
-Une mesure « à 10⁵ personnes » décrit la population de la tâche qui l'a faite. La tâche 6 de J5 a changé les départs d'avant 2020 : les mesures d'EAD-057, 058, 071, 072, 073 et 079 sont postérieures, les autres antérieures.
+Une mesure « à 10⁵ personnes » décrit la population de la tâche qui l'a faite. La tâche 7 de J5 a changé les carrières, les salaires, l'emploi public et les départs d'avant 2020 : les mesures d'EAD-035, 036, 046, 050, 057, 071, 072, 073, 079, 080, 081 et 082 sont postérieures ; **les autres décrivent l'ancienne population**, et ne valent que comme ordres de grandeur.
 
 ## Modèle d'entrée
 
@@ -383,7 +383,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   - **année où le coefficient cesse** : le modèle sert un seul montant par an, la moyenne de ses mois. Le total de l'année est juste ;
   - **plafond du minimum contributif** : il compte la pension complémentaire sans ce coefficient. Aucun texte lu ne le dit.
 - **Justification** : la population ne connaît ni les revenus du foyer, ni l'état de santé ; le moteur sert les pensions par année civile.
-- **Biais attendu** : part des exonérés incertaine ; pensions de 2019 à 2024 un peu sous-estimées pour les personnes invalides ou handicapées, qui n'auraient pas été minorées. Effet nul après 2024 pour la solidarité, et après 2030 environ pour les majorants. À 10⁵ personnes, les deux coefficients changent la masse Agirc-Arrco de -0,19 % fin 2020, de -0,41 % au plus (fin 2022) et de -0,02 % en cumul de 2020 à 2070 ; l'enjeu de l'estimation du revenu est donc faible. Parmi les pensions prises de 2019 à 2023 au taux plein par des personnes nées depuis 1957, 66 % ont 0,90, 18 % ont 0,95 et 16 % rien. Il n'y a plus de majorant : personne n'ajourne d'un an son départ.
+- **Biais attendu** : part des exonérés incertaine ; pensions de 2019 à 2024 un peu sous-estimées pour les personnes invalides ou handicapées, qui n'auraient pas été minorées. Effet nul après 2024 pour la solidarité, et après 2030 environ pour les majorants. À 10⁵ personnes, les deux coefficients changent la masse Agirc-Arrco de -0,38 % fin 2020, de -0,95 % au plus (fin 2023) et de -0,05 % en cumul de 2020 à 2070 (`TauxPlein`, tâche 7 de J5) ; l'enjeu de l'estimation du revenu est donc faible. Parmi les pensions prises de 2019 à 2023 au taux plein par des personnes nées depuis 1957, 87 % ont 0,90, 5 % ont 0,95 et 8 % rien. Il n'y a plus de majorant : personne n'ajourne d'un an son départ.
 - **Tests** : `test_aa_coefficients_temporaires.catala_fr` (cinq cas) ; `tests/legislation/test_coefficient_temporaire.cpp` (mêmes cas, tirages, population, audit).
 - **Depuis** : J5, tâche 5.
 
@@ -405,9 +405,12 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   | Hypothèse, à la place de celle du modèle | 2020 | 2026 | 2040 | Cumul 2020-2070 |
   | :- | -: | -: | -: | -: |
   | Personne n'est cadre : tranche 2 de l'Arrco à son taux moyen, jusqu'à trois plafonds | -9,8 % | -8,6 % | -5,2 % | -3,7 % |
+  | *La même, avec les salaires de la tâche 7 de J5* | -28,3 % | -25,6 % | -17,0 % | -11,9 % |
   | Garantie minimale de points, au-dessus du plafond | +1,6 % | +1,5 % | +0,9 % | +0,8 % |
   | La même, dès 80 % du plafond | +6,7 % | +6,2 % | +4,2 % | +3,4 % |
   | Taux obligatoires (IPP) au lieu des taux moyens | -27,9 % | -21,4 % | -10,5 % | -8,7 % |
+
+  Les nouveaux salaires, plus dispersés, placent plus de gens au-dessus du plafond : l'enjeu du statut de cadre a triplé. La pension complémentaire vaut 70 % de celle du régime général en 2020 avec la règle retenue, 50 % si personne n'est cadre. Les trois lignes suivantes n'ont pas été refaites.
 
   La première ligne majore l'erreur sur les non-cadres : une partie des salariés au-dessus du plafond sont bien cadres. Elle va de -10,8 % pour les personnes nées dans les années 1930 à -5,0 % pour celles des années 1960, et s'annule à partir de 1980. La troisième donne un ordre de grandeur pour les cadres sous le plafond, que la population n'identifie pas ; 80 % est un seuil de mesure, sans source. Les deux erreurs sont de sens contraire. **Réserve sur les taux** : la moyenne est juste en masse, pas par personne. Qui travaillait dans une entreprise au taux obligatoire a ici trop de points, qui était dans une entreprise au taux maximal n'en a pas assez : la dispersion des pensions complémentaires est sous-estimée.
 - **Tests** : `test_aa_avant_2019.catala_fr` (cas 1 à 6) ; `tests/legislation/test_agirc_arrco.cpp` (cas types et tirages de 1960 à 2050).
@@ -1009,7 +1012,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   - **génération 1957**, rédaction de novembre 2012 : à 59 ans et 8 mois, le texte ne demande aucun trimestre en plus, contre quatre aux générations voisines. Il est appliqué tel quel ;
   - **fonction publique, durée requise de la pension** : selon le II de L. 25 bis, qui demande la pension avant 60 ans relève, pour la durée et la décote de l'article 66 de la loi de 2003, de l'année où il réunit les conditions du départ anticipé. Le modèle garde celle qu'il applique aux autres pensions ;
 - **Justification** : aucune circulaire de cette période n'a été lue sur le premier point ; la population ne connaît pas les autres faits.
-- **Biais attendu** : départs de 2004 à 2008 ouverts un à quatre trimestres trop tôt, au régime général, pour les nés de 1949 à 1952. À 10⁵ personnes, depuis que le rejeu tire ces départs (EAD-057) : au plus 12 des 129 carrières longues de ces cinq années, et 0,04 % de la masse du régime général en 2020. Personne ne débute avant 16 ans : seule la voie de 59 ans sert.
+- **Biais attendu** : départs de 2004 à 2008 ouverts un à quatre trimestres trop tôt, au régime général, pour les nés de 1949 à 1952. À 10⁵ personnes, avec les carrières de la tâche 7 de J5, où l'on débute dès 14 ans : au plus 253 carrières longues, qui portent 1,0 % de la masse du régime général en 2020. L'effet sur la masse est bien plus faible : ces personnes seraient déjà parties en 2020, et leur montant dépend peu de quelques trimestres.
 - **Tests** : `test_rg_carriere_longue.catala_fr` (C12) ; `test_fp_historique.catala_fr` (cas 6) ; `tests/legislation/test_carriere_longue.cpp` (cas types d'avant novembre 2012, 20 000 tirages) ; `test_baremes_transitions.cpp`.
 - **Depuis** : J5, tâche 3.
 
@@ -1019,7 +1022,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Traitement** : absent, documenté.
 - **Description** : jusqu'en 2015, une pension annuelle inférieure à un seuil (175 F au 1er juillet 1974, 134,69 € en 2004, 156,24 € en octobre 2015) était remplacée par un capital de quinze fois son montant. Le modèle sert la pension.
 - **Justification** : enjeu négligeable.
-- **Biais attendu** : à 10⁵ personnes, 68 des 10 585 pensions prises d'avril 1983 à 2015 et encore servies fin 2025 sont sous le seuil : 0,003 % de la masse du régime général.
+- **Biais attendu** : à 10⁵ personnes, 250 des 10 847 pensions prises d'avril 1983 à 2015 et encore servies fin 2025 sont sous le seuil : 0,001 % de la masse du régime général.
 - **Tests** : aucun.
 - **Depuis** : J5, tâche 3.
 
@@ -1036,9 +1039,11 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   | Avant la tâche 6 de J5, `TauxPlein` | 0,72 % | 0,57 % | 0,36 % | 0,08 % | 0,12 % |
   | `TauxPlein` | 0 | 0 | 0 | 0 | 0 |
   | `HasardCale` | 0,00 % | 0,01 % | 0,03 % | 0,08 % | 0,10 % |
+  | `TauxPlein`, tâche 7 de J5 | 0 | 0 | 0 | 0 | 0 |
+  | `HasardCale`, tâche 7 de J5 | 0,001 % | 0,018 % | 0,047 % | 0,095 % | 0,098 % |
 
   Le générateur retardait des départs jusqu'à huit trimestres après l'âge du taux plein. Le rejeu fait partir presque tout le monde à cet âge : aucune pension en cours en 2020 n'est plus concernée avec `TauxPlein`, et une seule ensuite. Avec `HasardCale`, 1 913 des pensions prises depuis septembre 2023 le sont, d'un trimestre en général, pour un gain moyen de 3 %. Le résultat dépend du risque de départ au taux plein, mal connu (EAD-057) : à 0,35 par mois au lieu de 3, 0,06 % en 2020.
-- **Décision** (30 décembre 2026) : ne pas coder la règle maintenant. L'enjeu est à remesurer à la fin de la tâche 7 de J5 ; au-delà de 0,1 % de la masse, la règle est codée avant la tâche 14.
+- **Décision** (30 décembre 2026) : ne pas coder la règle maintenant. L'enjeu est à remesurer à la fin de la tâche 7 de J5 ; au-delà de 0,1 % de la masse, la règle est codée avant la tâche 14. **Remesuré** à la tâche 7 : 0,098 % au plus, sous le seuil, de justesse. Règle non codée.
 - **Tests** : aucun (mesure ci-dessus).
 - **Depuis** : J5, tâche 3 ; écart antérieur, non inscrit jusque-là.
 

@@ -186,7 +186,7 @@ La tâche 0 passe avant tout calage : elle change des pensions. Les tâches 1 et
       | Bancs et tests (`bench_support.cpp`, `engine_support.hpp`) | les bancs lisent les séries réelles ; les hypothèses synthétiques des tests, sans observation, gardent l'ancienne règle |
       | `scenarios/mico_releve.toml` | levier inchangé (+13,405 %), commentaire refait : 121 € par mois au niveau de 2026 |
 
-    - **Preuves** : cas type 25 (salaire annuel moyen de 1975 à 2015, 23 771,76 €), Clerk et C++ ; treize défauts volontaires, tous détectés ; audit annuel sans écart et sorties identiques entre Catala et natif, à 10⁴ personnes ; cinq contrefactuels rejoués avec `checks.audit = "yearly"`, code 0, aucun écart hors champ (3 383 à 11 940 personnes, 26 paires de colonnes). `TauxPlein` : 16,65 s en médiane de cinq (garde-fou de 20 s ; 16,96 s à la tâche 0).
+    - **Preuves** : cas type 25 (salaire annuel moyen de 1975 à 2015, 23 771,76 €), Clerk et C++ ; quinze défauts volontaires (accès à l'emploi, arrivées tardives, profil, structure, versant, génération, primes, persistance, enfants, droits projetés, cumul, audit…), tous détectés. Quatre échappaient d'abord aux tests rapides : trois tests ajoutés.
     - **Pour la suite** :
       - tâche 3 : minimum contributif et plafond d'avant 2013 rétroprojetés ; majoration exceptionnelle de septembre 2023 des pensions déjà servies absente ; revalorisation de 2020 selon la pension totale (D8) ;
       - tâche 4 : minimum garanti lu pour 2026 seulement, déduit de 2013 à 2025, rétroprojeté avant ;
@@ -430,13 +430,61 @@ La tâche 0 passe avant tout calage : elle change des pensions. Les tâches 1 et
 
 ## Lot B : la population
 
-- [ ] **7. Carrières et salaires réalistes**
+- [x] **7. Carrières et salaires réalistes**
   - **Une seule loi** : le générateur produit le passé avec les risques de `LabourParams` ; `SyntheticParams::Careers` disparaît.
   - **Salaire** : effet individuel permanent (nouvelle colonne de `Persons`), composante persistante d'un emploi à l'autre, profil par âge. Le profil est appliqué par `bilan` (`src/engine/bilan.cpp`), sans épisode de plus ; EAD-042 est à revoir.
   - **Emploi public** : mobilité faible avec le privé, parts des versants et des catégories actives calées, primes dispersées (EAD-036, EAD-037, EAD-046).
   - Diplôme par génération et sexe ; quelques personnes sans carrière.
   - **Âge de début d'activité** : aujourd'hui, 44 % avant 20 ans et aucun avant 16. Il commande les carrières longues (`persons::DebutActivite`).
   - *Fin* : pas de rupture des taux d'emploi à T0 ; part des pensions publiques au minimum garanti et part des rentes RAFP comparées aux valeurs publiées ; de même pour la part des départs pour carrière longue (DREES : 25 % des retraités nés en 1957 ; modèle : 21,5 % des départs de 2024 avec `TauxPlein` à la fin de J4 bis, 17,6 % à la fin de la tâche 6).
+  - **Compte rendu** (30 décembre 2026) : les pensions de 2020 rejoignent les valeurs publiées, et l'écart entre femmes et hommes vient enfin des carrières. Les pensions de l'État restent trop basses, et l'ASPA est très surestimée.
+    - **Une seule loi** (EAD-081) : le générateur tire le passé avec `LabourParams`, événement par événement. L'accès à l'emploi est réglé au chargement sur les taux d'emploi de l'Insee de 1975 à 2019 (`params/taux_emploi.csv`), retrouvés à 0,8 point près en moyenne de 1985 à 2019, 3,1 points au plus. `SyntheticParams::Careers` a disparu. Un diplôme par génération et par sexe ; des études qui finissent dès 14 ans pour les générations d'avant 1953 ; 14 % d'arrivées tardives, d'où 0,1 à 2 % de gens sans aucune cotisation.
+    - **Salaires** (EAD-082) : écart permanent (`persons::EffetSalaire`), écart d'emploi corrélé au précédent, profil par âge dans `bilan` sans épisode de plus, loi à part pour les fonctionnaires. **Correction de structure**, non prévue au plan : sans elle, la hausse des diplômes comptait deux fois, une fois dans le modèle et une fois dans le SMPT.
+    - **Emploi public** (EAD-016, 036, 037, 046, 050) : calé sur les seuls fonctionnaires ; versant selon le diplôme et la génération ; primes selon le versant, le diplôme et le rang de salaire. Les contractuels passent au privé.
+    - **Départs passés** (EAD-057) : risque avec décote de 2,3 % par mois pour les deux sexes, au lieu de 5 et 0,75 %. Écart au COR : 4,0 points pour les hommes (8,9 avant), 8,7 pour les femmes (7,5 avant).
+    - **Comparaison aux valeurs publiées**, 10⁵ personnes, `TauxPlein`, natif :
+
+      | | Publié | Avant | Après |
+      | :- | -: | -: | -: |
+      | Pension moyenne des retraités de 2020, femmes | 1 177 € | 1 577 € | 1 146 € |
+      | Pension moyenne des retraités de 2020, hommes | 1 957 € | 1 419 € | 1 866 € |
+      | Nouveaux retraités 2021-2023, femmes | 1 313 € | 1 683 € | 1 617 € |
+      | Nouveaux retraités 2021-2023, hommes | 1 848 € | 1 607 € | 2 164 € |
+      | Nouvelles pensions du SRE, femmes et hommes | 2 171 et 2 446 € | 1 044 et 935 € | 1 743 et 1 740 € |
+      | Nouvelles pensions de la CNRACL, femmes et hommes | 1 330 et 1 429 € | 920 et 923 € | 1 446 et 1 593 € |
+      | Minimum garanti, SRE et CNRACL | 4 et 25 % | 55 et 58 % | 20 et 21 % |
+      | Rentes parmi les prestations RAFP de 2025 | 67 % | 34 % | 87 % |
+      | Départs pour carrière longue en 2024 | 25 % (nés en 1957) | 17,6 % | 23,8 % |
+      | Trimestres cotisés à 50 ans, nés en 1958, hommes et femmes | 98 et 79 | – | 108 et 88 |
+      | Débuts d'activité avant 20 ans, nés de 1953 à 1965 | – | 43 % | 55 % |
+
+      Les lignes du SRE et de la CNRACL ne valident rien : la mobilité de l'emploi public a été ajustée à la main sur ces moments, et elles portent sur 58 à 101 personnes chacune.
+
+    - **Effet sur les masses**, avant et après la tâche :
+
+      | | 2020 | 2026 | 2040 | Cumul 2020-2070 |
+      | :- | -: | -: | -: | -: |
+      | Régime général | +9,2 % | +13,4 % | +17,9 % | +26,4 % |
+      | Agirc-Arrco | +28,9 % | +27,3 % | +25,2 % | +34,4 % |
+      | SRE | -24,2 % | -35,5 % | -50,7 % | -44,8 % |
+      | CNRACL | -65,7 % | -60,8 % | -58,4 % | -59,6 % |
+      | RAFP | -51,1 % | -43,1 % | -41,8 % | -47,1 % |
+      | Réversions | +7,1 % | +7,5 % | +1,6 % | +3,7 % |
+      | ASPA | +473 % | +321 % | +218 % | +207 % |
+      | Droits propres, tous régimes | -0,1 % | +0,1 % | -1,6 % | +3,7 % |
+
+    - **Échecs** : pensions du SRE trop basses de 20 à 29 %, avec trop de minimum garanti ; nouveaux retraités trop bien pensionnés de 17 à 23 % ; durées cotisées trop longues d'environ 10 % ; durées validées des femmes trop courtes (pas d'AVPF) ; un cinquième des 65 ans et plus à l'ASPA (EAD-035).
+    - **Mesures refaites** : EAD-073, 0 avec `TauxPlein` et au plus 0,098 % en cumul avec `HasardCale` : **le seuil de 0,1 % n'est pas franchi**, de justesse ; la règle n'est pas codée. EAD-080, personne n'est cadre : -28,3 % de la masse Agirc-Arrco en 2020 et -11,9 % en cumul, contre -9,8 et -3,7 %.
+    - **Preuves** : pas de rupture des taux d'emploi à T0 (générateur de 2010 prolongé dix ans contre générateur de 2020) ; rejeu de 10⁵ personnes sur 4 graines sans refus ; audit annuel de 2020 à 2070 sans écart ; Catala et natif identiques sur 11 tables, avec les deux modules de départ ; cinq contrefactuels sans écart hors champ ; treize défauts volontaires (profil, structure, versant, génération, primes, persistance, enfants, droits projetés, cumul, audit…), tous détectés. Quatre échappaient aux tests rapides : trois tests ajoutés.
+    - **Temps**, 1 thread, 10⁵ personnes : `TauxPlein` 15,7 s en médiane de trois (15,5 à 18,6, la machine servant aussi à d'autres calculs), garde-fou de 20 s ; `HasardCale` 17,6 s ; rejeu 5,8 s en natif, 51 s avec Catala.
+    - **Tests lents adaptés**, après recherche de la cause :
+      - `test_paired.cpp` : deux cas nouveaux et justes. Une veuve qui n'a jamais travaillé voit sa réversion révisable jusqu'à l'âge légal, que la réforme recule ; une réversion et une réduction de cumul changent la même année.
+      - `test_apres_depart.cpp` : il fallait plus de 5 pensions du régime général postérieures à la reprise d'emploi ; il n'y en a plus que 5 avec `TauxPlein`, faute de fonctionnaires. **Borne abaissée** à plus de 2 pour ce module seul.
+      - `test_paired.cpp`, Monte Carlo : les rentes RAFP des générations 1950 à 1954, devenues trop rares, passent par la borne sur la somme des générations, comme déjà leurs capitaux.
+      - Sous sanitizers, où la population est dix fois plus petite, quatre fichiers de tests n'exigent plus certaines situations rares. En taille réelle, ils les exigent toujours.
+      - Effectifs ou risques relevés, bornes inchangées : `test_paired.cpp` (réforme du traitement de référence), `test_hasard_cale.cpp`, `test_progressive.cpp`, `test_progressive_filtres.cpp`. `test_simulate_full.cpp` prend les paramètres de référence et relève les situations d'ASPA en 2030 aussi.
+    - **À trancher par l'utilisateur** : statut de cadre avant 2019 (EAD-080), dont l'enjeu a triplé.
+    - **Pour la suite** : tâches 8 et 9 : 77 % des 65 ans et plus vivent seuls, ce qui gonfle l'ASPA ; refaire la correction de structure des salaires après le calage. Tâche 10 : les arrivées tardives comptent déjà les immigrés d'avant 2020. Tâche 12 : non-recours à l'ASPA. Tâche 14 : le moment `taux_retraites` dépend en partie du réglage des départs passés ([sources-J5.md](sources-J5.md), § 7).
 - [ ] **8. Démographie Insee**
   - Quotients de mortalité par âge à la place de la loi de Gompertz, mortalité différentielle par diplôme, fécondité, unions.
   - Cibles annuelles 2020-2070 par `alignment.source = "file"`, déjà pris en charge.
