@@ -399,7 +399,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   - **Arrco avant 1967** : le taux obligatoire est de 4 % selon le COR, de 2,5 % selon l'IPP. Taux moyen, salaire de référence et valeur du point viennent tous du COR ;
   - **tranche C de l'Agirc** : quatre à huit plafonds à partir de 1991, au taux de la tranche B ;
   - **points gratuits** : aucun pour les périodes d'avant la création d'un régime ou l'adhésion d'une entreprise.
-- **Justification** : le salaire suffit à placer la plupart des carrières. Le taux moyen donne à chaque génération la masse de points qu'elle a acquise ; le taux obligatoire la sous-estimait nettement. Règle des cadres gardée malgré l'écart mesuré (décision de l'utilisateur du 30/12/2026) ; la sensibilité est à refaire à la tâche 7 de J5, avec les nouveaux salaires.
+- **Justification** : le salaire suffit à placer la plupart des carrières. Le taux moyen donne à chaque génération la masse de points qu'elle a acquise ; le taux obligatoire la sous-estimait nettement. Règle des cadres gardée malgré l'écart mesuré (décision de l'utilisateur du 30/12/2026), puis gardée « pour l'instant » le même jour, après la mesure refaite avec les salaires de la tâche 7 de J5. Reste à mesurer, avant la tâche 14 : exiger aussi un diplôme du supérieur.
 - **Biais attendu** : mesuré à 10⁵ personnes, sur les pensions Agirc-Arrco de droit propre, en refaisant tout le calcul avec chaque hypothèse :
 
   | Hypothèse, à la place de celle du modèle | 2020 | 2026 | 2040 | Cumul 2020-2070 |

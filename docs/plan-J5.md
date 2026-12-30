@@ -484,7 +484,7 @@ La tâche 0 passe avant tout calage : elle change des pensions. Les tâches 1 et
       - `test_paired.cpp`, Monte Carlo : les rentes RAFP des générations 1950 à 1954, devenues trop rares, passent par la borne sur la somme des générations, comme déjà leurs capitaux.
       - Sous sanitizers, où la population est dix fois plus petite, quatre fichiers de tests n'exigent plus certaines situations rares. En taille réelle, ils les exigent toujours.
       - Effectifs ou risques relevés, bornes inchangées : `test_paired.cpp` (réforme du traitement de référence), `test_hasard_cale.cpp`, `test_progressive.cpp`, `test_progressive_filtres.cpp`. `test_simulate_full.cpp` prend les paramètres de référence et relève les situations d'ASPA en 2030 aussi.
-    - **À trancher par l'utilisateur** : statut de cadre avant 2019 (EAD-080), dont l'enjeu a triplé.
+    - **Tranché par l'utilisateur** (30 décembre 2026) : statut de cadre avant 2019 (EAD-080), dont l'enjeu a triplé. La règle est gardée pour l'instant (cadre si le salaire dépasse le plafond). La variante qui exige aussi un diplôme du supérieur est à mesurer avant la tâche 14.
     - **Pour la suite** : tâches 8 et 9 : 77 % des 65 ans et plus vivent seuls, ce qui gonfle l'ASPA ; refaire la correction de structure des salaires après le calage. Tâche 10 : les arrivées tardives comptent déjà les immigrés d'avant 2020. Tâche 12 : non-recours à l'ASPA. Tâche 14 : le moment `taux_retraites` dépend en partie du réglage des départs passés ([sources-J5.md](sources-J5.md), § 7).
 - [ ] **8. Démographie Insee**
   - Quotients de mortalité par âge à la place de la loi de Gompertz, mortalité différentielle par diplôme, fécondité, unions.
