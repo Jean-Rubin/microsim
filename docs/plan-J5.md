@@ -486,10 +486,64 @@ La tâche 0 passe avant tout calage : elle change des pensions. Les tâches 1 et
       - Effectifs ou risques relevés, bornes inchangées : `test_paired.cpp` (réforme du traitement de référence), `test_hasard_cale.cpp`, `test_progressive.cpp`, `test_progressive_filtres.cpp`. `test_simulate_full.cpp` prend les paramètres de référence et relève les situations d'ASPA en 2030 aussi.
     - **Tranché par l'utilisateur** (30 décembre 2026) : statut de cadre avant 2019 (EAD-080), dont l'enjeu a triplé. La règle est gardée pour l'instant (cadre si le salaire dépasse le plafond). La variante qui exige aussi un diplôme du supérieur est à mesurer avant la tâche 14.
     - **Pour la suite** : tâches 8 et 9 : 77 % des 65 ans et plus vivent seuls, ce qui gonfle l'ASPA ; refaire la correction de structure des salaires après le calage. Tâche 10 : les arrivées tardives comptent déjà les immigrés d'avant 2020. Tâche 12 : non-recours à l'ASPA. Tâche 14 : le moment `taux_retraites` dépend en partie du réglage des départs passés ([sources-J5.md](sources-J5.md), § 7).
-- [ ] **8. Démographie Insee**
+- [x] **8. Démographie Insee**
   - Quotients de mortalité par âge à la place de la loi de Gompertz, mortalité différentielle par diplôme, fécondité, unions.
   - Cibles annuelles 2020-2070 par `alignment.source = "file"`, déjà pris en charge.
   - *Fin* : θ médian proche de 1 ; aucune cellule plafonnée hors des âges extrêmes ; espérance de vie comparée à l'Insee.
+  - **Compte rendu** (31 décembre 2026) : l'espérance de vie, trop courte de cinq ans, rejoint l'Insee à 0,2 an près. Les retraités vivent plus longtemps et plus souvent en couple : les masses de pensions montent de moitié en cumul, et l'ASPA baisse des deux tiers en 2020. Elle reste presque deux fois trop fréquente.
+    - **Mortalité** (EAD-083) : quotients de l'Insee par sexe et âge atteint, de 1962 à 2070, à la place de la loi de Gompertz, qui ne sert plus qu'aux essais. Ils valent aussi pour le passé : veuvages et décès d'enfants avant 2020. Lissage à partir de 96 ans. Les manques relevés dans `demographie_insee.csv` ne gênent plus : les taux viennent du classeur source. Écart entre trois classes de diplôme (Insee, 2020-2022), sans effet sur la moyenne d'un sexe et d'un âge.
+    - **Fécondité** (EAD-085) : taux de l'Insee par âge. Multiplicateurs de la vie en couple gardés ; effet du rang ajouté, réglé à la main sur l'enquête Famille et logements de 2011.
+    - **Unions** (EAD-084, EAD-086) : le générateur part de la situation conjugale observée au 1er janvier 2020, puis tire un passé compatible. Les parts de mariés et de veufs de 2020 sont donc des données d'entrée. Ensuite, risques de rupture et de mariage par ancienneté, réglés à la main sur les flux publiés.
+    - **Enfants adultes** : un enfant majeur à T0 sort du modèle à ses 18 ans (EAD-085). Un foyer d'origine compte 2,3 vivants au lieu de 3,4 : 4 300 foyers pour 10⁴ personnes, 43 000 pour 10⁵.
+    - **Alignement** : `params/cibles/alignement_insee.csv`, produit par `scripts/series-demographie.py`, est **actif dans `scenarios/base.toml`**. Les risques de base donnent déjà l'Insee en moyenne ; l'alignement retire le bruit des petits effectifs, et une réforme ne change ni cibles ni exposés. Arrondi des cibles réparti entre bandes et années, au lieu de l'arrondi au plus proche qui annulait les petites bandes ; aucune cellule ne dépend de la cible d'une autre.
+    - **Alignement mesuré**, 10⁵ personnes, 2020-2070, graines 20201, 7 et 99 : aucune cellule plafonnée ; θ médian de 1,00 à 1,02 pour les décès et de 1,05 à 1,06 pour les naissances.
+    - **Comparaison à l'Insee**, graine 20201 :
+
+      | | Insee | Avant | Après |
+      | :- | -: | -: | -: |
+      | Espérance de vie à la naissance en 2020, hommes et femmes | 79,1 et 85,1 | 74,1 et 79,5 | 79,2 et 85,2 |
+      | Espérance de vie à 60 ans en 2020 | 22,8 et 27,3 | 18,0 et 22,3 | 22,8 et 27,3 |
+      | Espérance de vie à la naissance en 2069 | 86,7 et 89,5 | 79,4 et 84,6 | 86,6 et 89,4 |
+      | Espérance de vie à 60 ans en 2069 | 28,8 et 30,9 | 22,0 et 26,4 | 28,7 et 30,7 |
+      | Mariés ou pacsés en 2023, hommes de 65-69, 75-79 et 85-89 ans | 69, 74 et 66 % | – | 68, 72 et 62 % |
+      | Mariées ou pacsées en 2023, femmes, mêmes âges | 59, 50 et 25 % | – | 58, 48 et 23 % |
+      | Veufs en 2023, mêmes âges | 4, 9 et 23 % | – | 4, 9 et 25 % |
+      | Veuves en 2023, mêmes âges | 13, 30 et 63 % | – | 13, 31 et 62 % |
+      | Ruptures par an, 2020-2029, mariés ou pacsés et union libre (milliers) | 160 et 265 | 55 et 233 | 157 et 288 |
+      | 65 ans et plus sans union en 2020 | – | 75 % | 40 % |
+
+      Espérances de vie, parts de 2020 et ruptures comparent le modèle à ses propres données d'entrée ou de réglage : elles vérifient le code, elles ne valident rien. Seules les parts de 2023 n'ont pas servi.
+
+    - **Population par âge** : en 2020, 4 % d'enfants de moins de dix ans en trop, le reste à 2 % près. Ensuite il manque du monde, faute d'immigration (tâche 10) : −3 % en 2030, −8 % en 2050, −14 % en 2070. Les 30-39 ans manquent les premiers (−10 % en 2030) ; les 70 ans et plus restent à 2 % près jusqu'en 2030.
+    - **Effet sur les masses**, avant et après la tâche, graine 20201. La population de départ compte aussi 6,5 % de personnes de plus (100 988 au lieu de 94 783), à retrancher en gros de chaque ligne pour un effet par habitant :
+
+      | | 2020 | 2026 | 2040 | Cumul 2020-2070 |
+      | :- | -: | -: | -: | -: |
+      | Régime général | -6,3 % | +33,1 % | +55,1 % | +49,6 % |
+      | Agirc-Arrco | -11,8 % | +29,3 % | +54,5 % | +49,5 % |
+      | SRE | -9,2 % | +34,2 % | +56,3 % | +43,9 % |
+      | CNRACL | +0,7 % | +31,4 % | +43,7 % | +45,3 % |
+      | Droits propres, tous régimes | -8,1 % | +31,7 % | +54,0 % | +48,9 % |
+      | Réversions, tous régimes | +151,6 % | +105,2 % | +145,3 % | +87,0 % |
+      | ASPA | -71,6 % | -50,3 % | -25,5 % | -28,4 % |
+
+      Avec la graine 7, +49,6 % en cumul tous régimes, contre +50,4 %.
+
+    - **ASPA** : 7,7 % des 65 ans et plus en 2020 au lieu de 19,7 %, contre 4 à 5 % en réalité ; 6,6 % en 2030, 2,7 % en 2060. Première cause restante : aucun non-recours (tâche 12).
+    - **Réglages de la tâche 7 revus** : correction de structure des salaires refaite, de 1,18 en 1970 à 0,955 depuis 2040 (1,22 à 0,95 avant), chaque sexe et chaque âge pesant comme dans la population de l'Insee (EAD-082) ; taux d'emploi inchangés, mêmes écarts de 0,5 à 3 points ; départs d'avant 2020 non refaits, plus proches du COR qu'avant (5,5 points d'écart au lieu de 6,7).
+    - **Échecs** : les hommes ont trop peu d'enfants (1,6 contre 1,8 à 1,95), donc trop peu de majorations de 10 % ; trop de jeunes hommes mariés de 2 points ; un survivant pacsé reçoit une réversion à tort, moins de 0,8 % des masses en cumul (EAD-086) ; nouveaux retraités encore trop bien pensionnés (femmes 1 654 € pour 1 313 € publiés, hommes 2 085 € pour 1 848 €) ; pensions du SRE toujours trop basses.
+    - **Preuves** : audit annuel de 2020 à 2070 sans écart ; Catala et natif identiques sur 11 tables avec les deux modules de départ ; cinq contrefactuels sans écart hors champ (14 107 personnes) ; fichiers Parquet identiques avec 1 et 4 threads ; onze défauts volontaires, tous détectés.
+    - **Temps**, 1 thread, 10⁵ personnes : `TauxPlein` **19,9 s** en médiane de cinq (19,6 à 20,2), 14,7 s avant : **le garde-fou de 20 s est tenu sans marge**. `HasardCale` 21,6 s ; rejeu 6,5 s. Le surcroît vient des réversions du régime général, calculées en Catala pour deux fois plus de survivants (3,5 s), et des lignes d'anciens conjoints et d'enfants partis (154 000 personnes en table).
+    - **Référence** : `tests/golden/` régénérée, à 90 foyers au lieu de 60, pour garder les mêmes situations avec des foyers plus petits.
+    - **Tests adaptés** :
+      - effectifs de foyers relevés de moitié environ, bornes inchangées ;
+      - `test_alignment.cpp` : une bande qui attend moins d'un décès peut maintenant recevoir une cible de 1, hors d'atteinte. Le test admettait déjà la cible nulle hors d'atteinte ; il admet les deux ;
+      - `test_carriere.cpp` : salaire moyen pondéré par la pyramide de l'Insee, tolérance de 3 % inchangée ; femmes de 55 à 59 ans de 1970 écartées, faute de survivantes ;
+      - `test_ressources_reversion.cpp` : ruptures de couples annulées, le test ne tenait que par le tirage ;
+      - `test_cumul_simulation.cpp` : la nouvelle pension d'une veuve qui a repris un emploi change sa réversion révisable ; le test écartait déjà l'ASPA pour cette raison, il écarte aussi cette réversion ;
+      - `test_coverage.cpp` : une quarantaine d'orphelins complets existent maintenant à T0 pour 10⁵ personnes ; le test exigeait qu'il n'y en ait pas ;
+      - `test_replay.cpp` : écart au COR mesuré sur la population de référence, borne des hommes resserrée de 0,10 à 0,06 ; dans l'audit, la personne altérée est choisie selon ce que le test suppose d'elle, plus selon son rang.
+    - **Pour la suite** : tâche 9, population de départ déjà proche des marges, sauf les enfants. Tâche 10, tout l'écart de population après 2020. Tâche 11 ou 16, `ValeurOption` n'a plus de marge de temps : un double natif de la réversion du régime général rendrait environ 3 s.
 - [ ] **9. Calage et entiérisation**
   - **Ordre** : générer, rejouer le passé, **caler, dupliquer**, puis ASPA et départs de T0. Les cibles peuvent ainsi porter sur les durées et les pensions, et les copies divergent dès 2020. `src/population/replay.cpp` se scinde en deux.
   - **Poids** par foyer d'origine : calage sur marges, à rapports de poids bornés, en C++, en série, déterministe.
