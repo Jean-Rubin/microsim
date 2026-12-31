@@ -381,26 +381,26 @@ std::expected<std::vector<Marge>, std::string> marges_de_calage(std::span<const 
                 }
                 break;
             case FamilleMarges::Durees: {
-                // Pour chaque génération, le cumul le plus long qui soit publié.
+                // Pour chaque sexe et chaque génération, le cumul le plus long qui soit publié.
                 std::vector<Marge> lues;
                 std::swap(lues, out);
                 erreur = lire("trimestres_valides", UsageMoment::CalagePopulation, std::nullopt,
-                              MesureMarge::TrimestresValides, false, [](Marge& m, const Moment& c) {
+                              MesureMarge::TrimestresValides, true, [](Marge& m, const Moment& c) {
                                   m.jusqu_a = c.age_max;
                                   m.de = static_cast<int>(c.annee) - c.age_max;
                                   m.a = m.de;
                               });
-                std::map<int, Marge> par_generation;
+                std::map<std::pair<Sex, int>, Marge> par_generation;
                 for (const Marge& m : out) {
-                    const auto [it, nouvelle] = par_generation.emplace(m.de, m);
+                    const auto [it, nouvelle] = par_generation.emplace(std::pair{m.sexe, m.de}, m);
                     if (!nouvelle && m.jusqu_a > it->second.jusqu_a) {
                         it->second = m;
                     }
                 }
                 std::swap(lues, out);
-                for (auto& [generation, m] : par_generation) {
-                    m.de = generation - kGenerationsAvant;
-                    m.a = generation + kGenerationsApres;
+                for (auto& [cle, m] : par_generation) {
+                    m.de = cle.second - kGenerationsAvant;
+                    m.a = cle.second + kGenerationsApres;
                     out.push_back(m);
                 }
                 break;

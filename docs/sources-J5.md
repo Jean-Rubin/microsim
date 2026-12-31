@@ -507,13 +507,13 @@ Aucune source nouvelle : les cibles sont celles de `params/cibles/population_ins
 
 ### Marges retenues
 
-Soixante et une marges, plus le nombre de personnes. Usages `entree` et `calage_population` seulement : le code ne lit pas les autres lignes, et un test le vérifie.
+Soixante-cinq marges, plus le nombre de personnes (61 à la tâche 9 : les durées des femmes ont été ajoutées à la tâche 10 bis, § 14 ; les mesures de cette section datent de la tâche 9). Usages `entree` et `calage_population` seulement : le code ne lit pas les autres lignes, et un test le vérifie.
 
 | Famille | Marges | Pourquoi |
 | :- | -: | :- |
 | `population` | 40 | effectifs de 2020 par sexe et cinq ans d'âge, en **parts** de la population totale : la taille simulée est un choix du scénario |
 | `situation_conjugale` | 12 | mariés ou pacsés, veufs, à 65-69, 75-79 et 85-89 ans. Déjà tenues avant calage (données d'entrée, § 11) : elles empêchent les autres marges de les déplacer |
-| `durees` | 4 | trimestres **validés des hommes**, au plus grand âge publié de chaque génération : 50 ans pour 1958 et 1966, 40 ans pour 1974, 30 ans pour 1982 |
+| `durees` | 8 | trimestres **validés**, par sexe, au plus grand âge publié de chaque génération : 50 ans pour 1958 et 1966, 40 ans pour 1974, 30 ans pour 1982 |
 | `pensions` | 5 | par sexe, pension moyenne de droit propre et part de la réversion ; médiane des **hommes** |
 
 - **Générations voisines.** Une génération compte 650 hommes environ à 10⁵ : la caler seule laisserait un creux entre ses voisines. Chaque cible vaut pour huit générations, de quatre ans avant à trois ans après, soit toutes celles de 1954 à 1985, sans trou ni recouvrement. **Hypothèse** : la tendance à l'intérieur de huit générations est celle du modèle.
@@ -525,7 +525,6 @@ Soixante et une marges, plus le nombre de personnes. Usages `entree` et `calage_
 | :- | :- |
 | **Médiane des pensions des femmes** | le modèle ne peut pas la porter : 1 196 € au lieu de 1 013 €. Les poids y arrivent, mais en retirant 13 % des retraités du SRE et de la CNRACL, dont les pensions entourent cette médiane ; la dispersion des poids passe de 0,18 à 0,26. **Choix confirmé** le 31 décembre 2026, chiffré plus bas |
 | Trimestres cotisés | contredisent les validés : le modèle a trop peu de trimestres assimilés, et aucun poids ne corrige un écart commun à tous. Le validé ouvre les droits |
-| Durées des femmes | cotisés trop hauts et validés trop bas à la fois. L'assurance vieillesse des parents au foyer n'existe pas dans le modèle |
 | Durées à 30 et 40 ans des générations suivies plus longtemps | contrôle, publié plus bas |
 | Flux de 2021 à 2023 (nouveaux retraités, minimum garanti, services actifs) | pas mesurables à T0 ; contrôle, publié plus bas |
 | Taux de retraités de 2000 à 2019 | hors du protocole ; règlent déjà les départs passés (D16) |
@@ -829,3 +828,63 @@ Modèle : `reference.toml`, 10⁵ personnes, deux réplications. Les trimestres 
 | EIC, femmes de 1966 | 4,7 / 9,5 / 11,1 | 2,8 / 7,9 / 11,0 |
 
 Le nombre d'affiliés, la durée par bénéficiaire et les trimestres ajoutés sont proches des sources. La **part de femmes concernées est trop haute d'environ 10 points** : le modèle étale l'affiliation sur plus de personnes, avec plus de courtes durées (premier quartile de 12 trimestres comme à la Cnav, mais médiane de 23 au lieu de 20).
+
+### Moments `calage_population`, avant et après
+
+10⁵ personnes (43 000 foyers), quatre réplications, `TauxPlein`, moyenne ± erreur Monte Carlo ; ✗ : hors tolérance. « Volet 1 » : l'effet des enfants seul (`legislation.avpf.affiliation = "aucune"`). La dernière colonne a aussi les durées validées des femmes comme marges.
+
+| Moment | Sexe | Cible | Tolérance | Avant | Volet 1 | Deux volets | Calé, avant | Calé, volet 1 | Calé, deux volets |
+| :- | :- | -: | -: | -: | -: | -: | -: | -: | -: |
+| `part_minimum_garanti_sre` | ensemble | 3,8 | 3,0 | 19,5 ± 1,7 **✗** | 21,8 ± 1,1 **✗** | 21,2 ± 1,0 **✗** | 19,4 ± 1,5 **✗** | 20,7 ± 1,1 **✗** | 21,8 ± 2,3 **✗** |
+| `part_minimum_garanti_cnracl` | ensemble | 28,6 | 5,0 | 22,1 ± 1,7 **✗** | 24,9 ± 0,9 | 25,3 ± 0,9 | 22,5 ± 1,8 **✗** | 24,9 ± 1,6 | 25,8 ± 1,4 |
+| `part_services_actifs_sre` | ensemble | 23,0 | 5,0 | 13,6 ± 0,6 **✗** | 15,3 ± 0,5 **✗** | 14,9 ± 1,0 **✗** | 12,7 ± 0,7 **✗** | 14,4 ± 0,8 **✗** | 13,8 ± 1,2 **✗** |
+| `pension_nouveaux_retraites` | femmes | 1 313 | 105 | 1 587 ± 4 **✗** | 1 589 ± 8 **✗** | 1 592 ± 6 **✗** | 1 564 ± 6 **✗** | 1 564 ± 8 **✗** | 1 545 ± 5 **✗** |
+| `pension_nouveaux_sre` | femmes | 2 155 | 216 | 1 696 ± 26 **✗** | 1 630 ± 37 **✗** | 1 606 ± 35 **✗** | 1 675 ± 15 **✗** | 1 620 ± 34 **✗** | 1 589 ± 45 **✗** |
+| `pension_nouveaux_cnracl` | femmes | 1 309 | 131 | 1 404 ± 11 | 1 340 ± 24 | 1 327 ± 22 | 1 413 ± 14 | 1 339 ± 27 | 1 318 ± 29 |
+| `pension_nouveaux_retraites` | hommes | 1 843 | 147 | 2 056 ± 19 **✗** | 2 056 ± 19 **✗** | 2 057 ± 19 **✗** | 2 007 ± 18 **✗** | 2 005 ± 13 **✗** | 1 999 ± 23 **✗** |
+| `pension_nouveaux_sre` | hommes | 2 416 | 242 | 1 691 ± 49 **✗** | 1 691 ± 49 **✗** | 1 697 ± 52 **✗** | 1 698 ± 50 **✗** | 1 711 ± 61 **✗** | 1 732 ± 74 **✗** |
+| `pension_nouveaux_cnracl` | hommes | 1 407 | 141 | 1 475 ± 46 | 1 475 ± 46 | 1 476 ± 48 | 1 480 ± 49 | 1 472 ± 52 | 1 481 ± 49 |
+| `pension_moyenne_majorations_comprises` | femmes | 1 177 | 71 | 1 192 ± 2 | 1 183 ± 3 | 1 226 ± 3 | 1 176 ± 1 | 1 178 ± 1 | 1 178 ± 1 |
+| `pension_mediane` | femmes | 1 013 | 81 | 1 196 ± 4 **✗** | 1 182 ± 4 **✗** | 1 221 ± 4 **✗** | 1 177 ± 3 **✗** | 1 171 ± 3 **✗** | 1 176 ± 3 **✗** |
+| `part_reversion_masse` | femmes | 18,3 | 3,0 | 19,2 ± 0,1 | 19,6 ± 0,1 | 18,8 ± 0,1 | 18,3 ± 0,0 | 18,2 ± 0,0 | 18,2 ± 0,0 |
+| `pension_moyenne_majorations_comprises` | hommes | 1 957 | 117 | 1 832 ± 5 **✗** | 1 832 ± 5 **✗** | 1 833 ± 5 **✗** | 1 961 ± 1 | 1 958 ± 2 | 1 958 ± 1 |
+| `pension_mediane` | hommes | 1 745 | 140 | 1 712 ± 5 | 1 713 ± 5 | 1 714 ± 5 | 1 747 ± 1 | 1 744 ± 1 | 1 745 ± 2 |
+| `part_reversion_masse` | hommes | 1,3 | 1,0 | 1,9 ± 0,0 | 1,8 ± 0,0 | 1,9 ± 0,0 | 1,2 ± 0,0 | 1,3 ± 0,0 | 1,2 ± 0,0 |
+| `trimestres_cotises` 30 ans | femmes | 25,5 | 4,0 | 28,8 ± 0,2 | 29,2 ± 0,1 | 29,2 ± 0,1 | 28,8 ± 0,1 | 29,2 ± 0,1 | 27,3 ± 0,1 |
+| `trimestres_valides` 30 ans | femmes | 34,1 | 4,0 | 29,8 ± 0,2 **✗** | 29,9 ± 0,1 **✗** | 32,8 ± 0,1 | 29,7 ± 0,1 **✗** | 29,9 ± 0,1 **✗** | 30,8 ± 0,2 |
+| `trimestres_cotises` 40 ans | femmes | 50,0 | 6,0 | 57,4 ± 0,3 **✗** | 58,9 ± 0,2 **✗** | 58,9 ± 0,2 **✗** | 57,4 ± 0,3 **✗** | 58,9 ± 0,2 **✗** | 54,6 ± 0,2 |
+| `trimestres_valides` 40 ans | femmes | 65,1 | 6,0 | 59,0 ± 0,3 **✗** | 59,7 ± 0,2 | 67,5 ± 0,2 | 59,0 ± 0,3 **✗** | 59,8 ± 0,2 | 62,9 ± 0,2 |
+| `trimestres_cotises` 50 ans | femmes | 77,8 | 8,0 | 88,2 ± 0,6 **✗** | 90,1 ± 0,4 **✗** | 90,1 ± 0,4 **✗** | 88,2 ± 0,6 **✗** | 90,2 ± 0,4 **✗** | 84,5 ± 0,4 |
+| `trimestres_valides` 50 ans | femmes | 96,5 | 8,0 | 90,5 ± 0,6 | 91,5 ± 0,4 | 101,8 ± 0,5 | 90,4 ± 0,7 | 91,5 ± 0,4 | 95,9 ± 0,5 |
+| `trimestres_cotises` 30 ans | hommes | 30,5 | 4,0 | 36,1 ± 0,2 **✗** | 36,1 ± 0,2 **✗** | 36,1 ± 0,2 **✗** | 33,4 ± 0,2 | 33,4 ± 0,2 | 33,4 ± 0,2 |
+| `trimestres_valides` 30 ans | hommes | 36,5 | 4,0 | 36,9 ± 0,2 | 36,9 ± 0,2 | 37,0 ± 0,2 | 34,1 ± 0,2 | 34,1 ± 0,2 | 34,2 ± 0,2 |
+| `trimestres_cotises` 40 ans | hommes | 61,2 | 6,0 | 70,7 ± 0,4 **✗** | 70,7 ± 0,4 **✗** | 70,7 ± 0,4 **✗** | 65,6 ± 0,4 | 65,6 ± 0,4 | 65,4 ± 0,4 |
+| `trimestres_valides` 40 ans | hommes | 68,7 | 6,0 | 71,8 ± 0,5 | 71,8 ± 0,5 | 72,1 ± 0,5 | 66,7 ± 0,5 | 66,7 ± 0,4 | 66,8 ± 0,4 |
+| `trimestres_cotises` 50 ans | hommes | 94,1 | 8,0 | 107,0 ± 0,4 **✗** | 107,0 ± 0,4 **✗** | 107,0 ± 0,4 **✗** | 100,9 ± 0,5 | 101,0 ± 0,5 | 100,7 ± 0,4 |
+| `trimestres_valides` 50 ans | hommes | 102,4 | 8,0 | 108,6 ± 0,5 | 108,6 ± 0,5 | 109,0 ± 0,5 | 102,4 ± 0,6 | 102,5 ± 0,5 | 102,7 ± 0,5 |
+| `part_veufs` 65 ans | femmes | 13,6 | 4,0 | 13,7 ± 0,1 | 13,7 ± 0,1 | 13,7 ± 0,1 | 13,6 ± 0,1 | 13,5 ± 0,1 | 13,6 ± 0,0 |
+| `part_maries` 65 ans | femmes | 60,2 | 5,0 | 60,8 ± 0,3 | 60,8 ± 0,3 | 60,8 ± 0,3 | 60,3 ± 0,1 | 60,5 ± 0,1 | 60,2 ± 0,1 |
+| `part_veufs` 65 ans | hommes | 3,8 | 4,0 | 3,8 ± 0,0 | 3,8 ± 0,0 | 3,8 ± 0,0 | 3,9 ± 0,0 | 4,0 ± 0,0 | 3,9 ± 0,0 |
+| `part_maries` 65 ans | hommes | 72,1 | 5,0 | 71,9 ± 0,0 | 71,9 ± 0,0 | 71,9 ± 0,0 | 72,1 ± 0,1 | 72,3 ± 0,2 | 72,2 ± 0,1 |
+| `part_veufs` 75 ans | femmes | 32,9 | 4,0 | 32,5 ± 0,1 | 32,5 ± 0,1 | 32,5 ± 0,1 | 33,0 ± 0,2 | 33,0 ± 0,1 | 32,9 ± 0,2 |
+| `part_maries` 75 ans | femmes | 49,4 | 5,0 | 48,6 ± 0,1 | 48,6 ± 0,1 | 48,6 ± 0,1 | 49,5 ± 0,1 | 49,3 ± 0,2 | 49,5 ± 0,1 |
+| `part_veufs` 75 ans | hommes | 9,0 | 4,0 | 9,0 ± 0,1 | 9,0 ± 0,1 | 9,0 ± 0,1 | 9,0 ± 0,1 | 9,1 ± 0,1 | 9,0 ± 0,1 |
+| `part_maries` 75 ans | hommes | 75,4 | 5,0 | 74,5 ± 0,3 | 74,5 ± 0,3 | 74,5 ± 0,3 | 75,5 ± 0,1 | 75,4 ± 0,2 | 75,4 ± 0,2 |
+| `part_veufs` 85 ans | femmes | 65,3 | 4,0 | 64,9 ± 0,1 | 64,9 ± 0,1 | 64,9 ± 0,1 | 65,2 ± 0,1 | 65,2 ± 0,1 | 65,2 ± 0,2 |
+| `part_maries` 85 ans | femmes | 22,7 | 5,0 | 22,6 ± 0,1 | 22,6 ± 0,1 | 22,6 ± 0,1 | 22,5 ± 0,1 | 22,7 ± 0,1 | 22,8 ± 0,1 |
+| `part_veufs` 85 ans | hommes | 24,4 | 4,0 | 24,4 ± 0,2 | 24,4 ± 0,2 | 24,4 ± 0,2 | 24,4 ± 0,1 | 24,2 ± 0,2 | 24,4 ± 0,2 |
+| `part_maries` 85 ans | hommes | 65,2 | 5,0 | 64,8 ± 0,4 | 64,8 ± 0,4 | 64,8 ± 0,4 | 65,0 ± 0,1 | 65,1 ± 0,2 | 65,3 ± 0,1 |
+
+**Hors tolérance, sur 39** : `reference.toml`, 16, puis 14, puis 13 ; `base-calee.toml`, 12, puis 10, puis 7. Sans les nouvelles marges, la population calée en aurait 9. La **médiane des pensions des femmes reste fausse** : 1 221 € et 1 176 € au lieu de 1 013 €. L'effet des enfants la baisse de 14 €, l'AVPF la remonte de 39 €.
+
+### Durées des femmes : devenues des marges
+
+Le calage tient désormais les trimestres validés des femmes, comme ceux des hommes. Il reste sain : taille d'échantillon effective de 95 % (97 % avant), coefficient de variation de 0,23 (0,19), rapports de poids de 0,22 à 4,61 pour des bornes de 0,2 et 5, cinq itérations. Sur 260 mesures après l'arrondi, cinq sortent de leur tolérance, toutes des effectifs (quatre aux âges de 90 ans et plus). Les durées **cotisées** des femmes, qui ne sont pas des marges, rentrent dans leur tolérance à 40 et 50 ans.
+
+Restent hors tolérance dans la population calée : la médiane des femmes, les pensions des nouveaux retraités (femmes, hommes, et SRE des deux sexes), le minimum garanti et les services actifs du SRE.
+
+### Contrôles de la tâche 10 bis
+
+- **Salaires** (EAD-082) : le salaire moyen s'écarte du SMPT de 2,2 % au plus dans `reference.toml` et de 2,4 % dans `base-calee.toml`, de 1970 à 2050, pour une tolérance de 3 %. Facteurs inchangés.
+- **Départs passés** (EAD-057) : écart quadratique à la série du COR de 4,0 points pour les hommes, comme avant, et 5,9 pour les femmes, au lieu de 7. Réglage inchangé.
+- **Population** : effectifs, naissances, décès et arrivées identiques, cellule par cellule, à ceux d'avant dans `reference.toml`.

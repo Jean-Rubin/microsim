@@ -34,7 +34,7 @@ namespace microsim {
 enum class FamilleMarges : std::uint8_t {
     Population,         ///< effectifs par sexe et cinq ans d'âge, au 1er janvier de T0
     SituationConjugale, ///< parts de mariés ou pacsés et de veufs, aux mêmes dates
-    Durees,             ///< trimestres validés des hommes, par génération
+    Durees,             ///< trimestres validés, par sexe et par génération
     Pensions,           ///< pensions des retraités, par sexe : moyenne, part de la réversion ; médiane des hommes
 };
 

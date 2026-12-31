@@ -107,7 +107,7 @@ TEST_CASE("marges : seules les cibles permises, à T0, sont lues", "[fast][calib
     CHECK(n[MesureMarge::Effectif] == 40);  // vingt tranches d'âge, deux sexes
     CHECK(n[MesureMarge::Maries] == 6);
     CHECK(n[MesureMarge::Veufs] == 6);
-    CHECK(n[MesureMarge::TrimestresValides] == 4);  // hommes seulement
+    CHECK(n[MesureMarge::TrimestresValides] == 8);  // quatre par sexe
     CHECK(n[MesureMarge::PensionMoyenne] == 2);
     CHECK(n[MesureMarge::PensionMediane] == 1);  // hommes seulement
     CHECK(n[MesureMarge::PartReversion] == 2);
@@ -147,15 +147,18 @@ TEST_CASE("marges : unités, tranches et générations", "[fast][calibration]") 
     }
     CHECK(total == Approx(100'000.0));
 
-    // Durées : le cumul le plus long de chaque génération publiée ; huit générations par marge, sans trou.
+    // Durées : le cumul le plus long de chaque génération publiée, par sexe ; huit générations par marge, sans trou.
     const std::array durees{FamilleMarges::Durees};
     const std::vector<Marge> d = marges(c, durees);
-    REQUIRE(d.size() == 4);
+    REQUIRE(d.size() == 8);
     CHECK(d.front().nom() == "trimestres_valides_hommes_nes_1954_1961_50_ans");
     CHECK(d.front().cible == Approx(106.3));
-    CHECK(d.back().nom() == "trimestres_valides_hommes_nes_1978_1985_30_ans");
+    CHECK(d[3].nom() == "trimestres_valides_hommes_nes_1978_1985_30_ans");
+    CHECK(d[4].nom() == "trimestres_valides_femmes_nes_1954_1961_50_ans");
+    CHECK(d[4].cible == Approx(98.3));
+    CHECK(d.back().nom() == "trimestres_valides_femmes_nes_1978_1985_30_ans");
     for (std::size_t i = 1; i < d.size(); ++i) {
-        CHECK(d[i].de == d[i - 1].a + 1);
+        CHECK(d[i].de == (i == 4 ? d.front().de : d[i - 1].a + 1));
     }
 
     const std::array pensions{FamilleMarges::Pensions};
