@@ -337,7 +337,7 @@ TEST_CASE("départ : le module égale un balayage complet des 12 mois", "[fast][
     CHECK(perdus > 0);
 }
 
-TEST_CASE("départ : nombres aléatoires communs sous « âge d'ouverture + 1 an »", "[fast][engine]") {
+TEST_CASE("départ : nombres aléatoires communs sous « âge d'ouverture + 1 an »", "[fast][long][engine]") {
     // Même population à T0 (rejouée avec la référence), deux législations pour la
     // simulation. Les décès ne dépendent pas du marché du travail : identiques.
     // Pour chaque personne, la trajectoire est identique avant son premier départ

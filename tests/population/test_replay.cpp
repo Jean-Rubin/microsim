@@ -123,7 +123,7 @@ void check_replayed(const Population& pop, const legislation::ContexteRg& ctx) {
 
 }  // namespace
 
-TEST_CASE("rejeu : droits, pensions et départs de T0 conformes, audit complet sans écart", "[fast][population][omp]") {
+TEST_CASE("rejeu : droits, pensions et départs de T0 conformes, audit complet sans écart", "[fast][long][population][omp]") {
     const legislation::ContexteRg& ctx = reference_legislation();
     auto replayed = rejouer_droits(generate(kSeed, 200), ctx, EngineParams{}, kSeed, rng::Replication{0});
     REQUIRE(replayed.has_value());

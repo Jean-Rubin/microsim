@@ -122,7 +122,7 @@ int cli(std::vector<std::string> args, std::string* err_text = nullptr) {
 
 }  // namespace
 
-TEST_CASE("run : deux exécutions, 1 et 4 threads, donnent les mêmes octets", "[fast][app]") {
+TEST_CASE("run : deux exécutions, 1 et 4 threads, donnent les mêmes octets", "[fast][long][app]") {
     const TempDir dir;
     const auto scenario = dir.write("petit.toml", small_scenario());
     const auto out = dir.path() / "runs";
@@ -167,7 +167,7 @@ TEST_CASE("run : deux exécutions, 1 et 4 threads, donnent les mêmes octets", "
     CHECK(std::ranges::find(meta, std::pair<std::string, std::string>{"microsim.table", "aggregates"}) != meta.end());
 }
 
-TEST_CASE("run : --set et surcouche équivalente donnent les mêmes sorties", "[fast][app]") {
+TEST_CASE("run : --set et surcouche équivalente donnent les mêmes sorties", "[fast][long][app]") {
     const TempDir dir;
     const auto base = dir.write("petit.toml", small_scenario());
     const auto overlay =
@@ -192,7 +192,7 @@ TEST_CASE("run : --set et surcouche équivalente donnent les mêmes sorties", "[
     CHECK(a.manifest["scenarios"][0]["sha256"] == b.manifest["scenarios"][0]["sha256"]);
 }
 
-TEST_CASE("run : backend natif et backend Catala écrivent les mêmes tables", "[fast][app]") {
+TEST_CASE("run : backend natif et backend Catala écrivent les mêmes tables", "[fast][long][app]") {
     // Décision de la tâche 12 (SPEC.md § 7.3) : le backend se choisit dans le
     // scénario et ne change aucun résultat. Les octets des fichiers diffèrent par
     // le hash du scénario (métadonnée de chaque fichier Parquet) : on compare le
@@ -265,7 +265,7 @@ TEST_CASE("run : la réforme du cumul ne change que les réductions et ce que do
     CHECK(changees == attendues);
 }
 
-TEST_CASE("run : le manifeste contient tous les champs", "[fast][app]") {
+TEST_CASE("run : le manifeste contient tous les champs", "[fast][long][app]") {
     const TempDir dir;
     const auto scenario = dir.write("petit.toml", small_scenario());
     const app::RunResult r = run_ok(scenario, dir.path() / "runs", 3, {"run.replications=1"});
@@ -346,7 +346,7 @@ TEST_CASE("Parquet : aller-retour d'une table sans ligne", "[fast][app]") {
     }
 }
 
-TEST_CASE("microsim : codes de retour distincts", "[fast][app]") {
+TEST_CASE("microsim : codes de retour distincts", "[fast][long][app]") {
     const TempDir dir;
     const auto good = dir.write("petit.toml", small_scenario());
     const std::string out = (dir.path() / "runs").string();

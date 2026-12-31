@@ -440,7 +440,7 @@ TEST_CASE("backend natif : minimum garanti = Catala, pensions proches du minimum
     CHECK(portes_et_reduits > 0);
 }
 
-TEST_CASE("backend natif : pension publique = Catala, règles passées", "[fast][legislation][fonction_publique][historique]") {
+TEST_CASE("backend natif : pension publique = Catala, règles passées", "[fast][long][legislation][fonction_publique][historique]") {
     // Une règle par compteur.
     std::size_t semestres = 0;                    // avant 2004
     std::array<std::size_t, 4> decotes{};         // droit ouvert en 2006-2010, en 2011-2015, ensuite ; actifs

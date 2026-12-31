@@ -191,7 +191,7 @@ TEST_CASE("carrière : multiplicateurs du risque", "[fast][population]") {
     CHECK(risque(kPrive, kChomage, Sex::Male, Diploma::Secondary, 30) == Approx(base(kPrive, kChomage)));
 }
 
-TEST_CASE("carrière : une arrivée tardive n'a aucun épisode avant l'arrivée", "[fast][population]") {
+TEST_CASE("carrière : une arrivée tardive n'a aucun épisode avant l'arrivée", "[fast][long][population]") {
     SyntheticParams sp = sans_arrivees(2020y, 1500);
     sp.arrivees.part = {1.0, 0.0};
     const Population pop = generer(sp);
@@ -272,7 +272,7 @@ TEST_CASE("salaires : ce qu'un emploi garde du précédent", "[fast][population]
 }
 
 TEST_CASE("salaires : la simulation garde les écarts d'un emploi à l'autre et en donne un aux enfants",
-          "[fast][population][engine][omp]") {
+          "[fast][long][population][engine][omp]") {
     // Persistance entière : deux emplois privés de suite, chômage compris, ont le même salaire.
     EngineParams e = regles();
     e.salaire.persistance = 1.0;
@@ -333,7 +333,7 @@ TEST_CASE("salaires : profil par âge", "[fast][population]") {
     CHECK(s.profil_a(70) == Coefficient{1065});
 }
 
-TEST_CASE("salaires : le salaire moyen du modèle suit le SMPT", "[fast][population]") {
+TEST_CASE("salaires : le salaire moyen du modèle suit le SMPT", "[fast][long][population]") {
     // En euros de 2020 au sens du salaire moyen : constant d'une année à l'autre, diplômes et âges compris.
     const SalaireParams s;
     CHECK(s.structure_en(1950) == Coefficient{1180});
@@ -404,7 +404,7 @@ TEST_CASE("salaires : le salaire moyen du modèle suit le SMPT", "[fast][populat
     }
 }
 
-TEST_CASE("salaires : le générateur suit la loi, colonnes de la personne comprises", "[fast][population]") {
+TEST_CASE("salaires : le générateur suit la loi, colonnes de la personne comprises", "[fast][long][population]") {
     const SalaireParams s;
     const Population pop = generer(sans_arrivees(2020y, 6000));
     const auto effet = pop.get<persons::EffetSalaire>();

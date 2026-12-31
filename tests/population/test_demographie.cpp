@@ -115,7 +115,7 @@ TEST_CASE("démographie : fichiers incomplets ou aberrants refusés", "[fast][de
     std::filesystem::remove_all(dossier);
 }
 
-TEST_CASE("mortalité : l'écart entre diplômes laisse la moyenne de l'Insee", "[fast][demographie]") {
+TEST_CASE("mortalité : l'écart entre diplômes laisse la moyenne de l'Insee", "[fast][long][demographie]") {
     const EngineParams p = testing::parametres_de_reference();
     const TauxMortalite& t = p.mortality.table;
     // Une génération, ses parts de diplômés avançant avec ses survivants à partir de 2020.
@@ -156,7 +156,7 @@ TEST_CASE("mortalité : l'écart entre diplômes laisse la moyenne de l'Insee", 
           m.annual_rate(Sex::Male, Diploma::None, ne_en_janvier, sys_days{2026y / January / 1}));
 }
 
-TEST_CASE("mortalité : la simulation applique le quotient du diplôme", "[fast][demographie][omp]") {
+TEST_CASE("mortalité : la simulation applique le quotient du diplôme", "[fast][long][demographie][omp]") {
     // 8 000 hommes de 70 ans, moitié sans diplôme, moitié diplômés du supérieur, une année.
     const EngineParams p = testing::parametres_de_reference();
     constexpr std::uint32_t n = 8'000;
@@ -180,7 +180,7 @@ TEST_CASE("mortalité : la simulation applique le quotient du diplôme", "[fast]
 }
 
 TEST_CASE("fécondité : les taux de l'Insee retrouvés malgré les écarts selon le couple et le rang",
-          "[fast][demographie]") {
+          "[fast][long][demographie]") {
     const EngineParams p = testing::parametres_de_reference();
     const FertilityParams& f = p.fertility;
     const auto couple = insee().part_en_couple();
@@ -215,7 +215,7 @@ TEST_CASE("fécondité : les taux de l'Insee retrouvés malgré les écarts selo
     CHECK(f.annual_rate_at(sys_days{1974y / July / 1}, jour, 0, true) == 0.0);  // 51 ans
 }
 
-TEST_CASE("population de départ : pyramide et situation conjugale de l'Insee", "[fast][demographie]") {
+TEST_CASE("population de départ : pyramide et situation conjugale de l'Insee", "[fast][long][demographie]") {
     const Population pop = depart(12'000);
     const auto birth = pop.get<persons::BirthDate>();
     const auto death = pop.get<persons::DeathDate>();
@@ -276,7 +276,7 @@ TEST_CASE("population de départ : pyramide et situation conjugale de l'Insee", 
     }
 }
 
-TEST_CASE("population de départ : descendance, enfants adultes et veuvages", "[fast][demographie]") {
+TEST_CASE("population de départ : descendance, enfants adultes et veuvages", "[fast][long][demographie]") {
     const Population pop = depart(12'000);
     const auto birth = pop.get<persons::BirthDate>();
     const auto death = pop.get<persons::DeathDate>();

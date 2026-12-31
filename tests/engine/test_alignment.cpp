@@ -404,7 +404,7 @@ TEST_CASE("alignement : nombres aléatoires communs, réforme du marché du trav
 }
 
 TEST_CASE("alignement : changer la cible d'une cellule ne change aucun décès hors de cette cellule",
-          "[fast][alignment][omp]") {
+          "[fast][long][alignment][omp]") {
     // Une seule année (sinon les décès changent les effectifs, donc les cibles en
     // taux, des années suivantes). Cellule modifiée : hommes d'âge atteint 70 à 79.
     const EngineParams base = aligned_params(2020y, 2020y);
@@ -433,7 +433,7 @@ TEST_CASE("alignement : changer la cible d'une cellule ne change aucun décès h
 }
 
 TEST_CASE("alignement : cellules impossibles plafonnées, signalées, et erreur en mode strict",
-          "[fast][alignment][omp]") {
+          "[fast][long][alignment][omp]") {
     // 2020 seulement, trois cibles impossibles :
     //   - hommes 40-49 ans, 1,5 décès par tête : plus que d'exposés → CappedHigh ;
     //   - femmes d'âge atteint 0 : nées en 2020, exposées à aucun risque l'année
@@ -566,7 +566,17 @@ TEST_CASE("alignement : dérive de θ sous les cibles fictives, 10⁵ personnes,
     // log θ sur l'année avec un effet fixe par cellule, pondérée par les décès
     // réalisés (Var log θ ≈ 1/k) : pente attendue log 0,99 ≈ −0,01005. Tolérance
     // 4 erreurs-types de la pente, calculées sur les résidus.
+    // Seules comptent les cellules qui attendent au moins un décès : leur cible n'est jamais arrondie à 0. En
+    // dessous, les années sans décès n'ont pas de log θ, et les écarter tire la pente vers 0 (à 10⁴ personnes,
+    // −0,004 à −0,007 au lieu de −0,010).
     const EngineParams params = aligned_params(2020y, 2070y);
+    std::map<std::tuple<int, Sex, int>, double> death_rates;  // (année, sexe, âge) → taux visé
+    for (const TargetBand& band : params.alignment.targets) {
+        if (band.event == DemographicEvent::Death) {
+            death_rates[{static_cast<int>(band.year), band.sex, band.age_min}] =
+                std::get<TargetRate>(band.value).per_head;
+        }
+    }
     const EngineParams plain{};
     // 10⁴ personnes sous sanitizers (support/test_scale.hpp) : la tolérance
     // s'étalonne sur l'erreur-type de la pente.
@@ -592,7 +602,9 @@ TEST_CASE("alignement : dérive de θ sous les cibles fictives, 10⁵ personnes,
             ++capped_by[{r.event, r.status, r.target == 0}];
             continue;
         }
-        if (r.event == DemographicEvent::Death && r.age_max <= 80 && r.realized > 0) {
+        if (r.event == DemographicEvent::Death && r.age_max <= 80 &&
+            death_rates.at({r.year, r.sex, r.age_min}) * static_cast<double>(r.exposed) >= 1.0) {
+            REQUIRE(r.realized > 0);
             series[{r.sex, r.age_min}].emplace_back(r.year - 2020, std::log(r.theta),
                                                     static_cast<double>(r.realized));
         }

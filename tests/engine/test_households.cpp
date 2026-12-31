@@ -536,7 +536,7 @@ TEST_CASE("fécondité : niveaux par défaut, en couple et hors couple", "[fast]
     CHECK(std::abs(alone - expected(0.3)) < 5.0 * std::sqrt(expected(0.3)));
 }
 
-TEST_CASE("fécondité : le nombre d'enfants déjà nés change le risque d'une mère", "[fast][engine][households]") {
+TEST_CASE("fécondité : le nombre d'enfants déjà nés change le risque d'une mère", "[fast][long][engine][households]") {
     // Avec les taux de l'Insee : 1 500 femmes de 39 ans sans enfant et 1 500 mères de trois enfants, seules.
     // Risque multiplié par 20 : assez de naissances pour comparer.
     EngineParams p = parametres_de_reference();

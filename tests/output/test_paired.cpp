@@ -861,12 +861,13 @@ void check_minimum_pair(std::uint32_t households, Year last) {
     CHECK(gained > 0);
     CHECK(delta.pension > Cents{0});
     if (last >= 2060y) {
-        // Une réversion réduite par un minimum relevé est rare : aucune sur 10³ personnes
+        // Une réversion ou une ASPA réduite par un minimum relevé est rare : aucune sur 10³ personnes
         // (taille du test sous sanitizers). Présence exigée à la taille de référence.
+        CHECK(delta.aspa <= Cents{0});
         if (households >= kReferenceHouseholds) {
             CHECK(delta.reversion < Cents{0});
+            CHECK(delta.aspa < Cents{0});
         }
-        CHECK(delta.aspa < Cents{0});
         CHECK(scope.linked[1] + scope.linked[2] < scope.neither / 2);
         WARN(scope.describe("minimum relevé") << " ; " << gained << " gagnent ; écarts cumulés (centimes) : pension "
                                              << delta.pension.value() << ", réversion " << delta.reversion.value()

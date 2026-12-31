@@ -227,7 +227,7 @@ TEST_CASE("couverture : un emploi de retraité n'est ni une interruption ni un d
     CHECK(rep[CoverageCase::RetiredAtT0] == 1);
 }
 
-TEST_CASE("couverture : chaque cas limite forcé apparaît", "[fast][population]") {
+TEST_CASE("couverture : chaque cas limite forcé apparaît", "[fast][long][population]") {
     // Un cas limite à la fois, probabilité 1, les autres aux valeurs par défaut :
     // vérifie le mécanisme de forçage sans attendre le test lent. Graine fixée.
     struct Forced {
