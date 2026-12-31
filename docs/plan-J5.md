@@ -542,7 +542,10 @@ La tâche 0 passe avant tout calage : elle change des pensions. Les tâches 1 et
       - `test_ressources_reversion.cpp` : ruptures de couples annulées, le test ne tenait que par le tirage ;
       - `test_cumul_simulation.cpp` : la nouvelle pension d'une veuve qui a repris un emploi change sa réversion révisable ; le test écartait déjà l'ASPA pour cette raison, il écarte aussi cette réversion ;
       - `test_coverage.cpp` : une quarantaine d'orphelins complets existent maintenant à T0 pour 10⁵ personnes ; le test exigeait qu'il n'y en ait pas ;
-      - `test_replay.cpp` : écart au COR mesuré sur la population de référence, borne des hommes resserrée de 0,10 à 0,06 ; dans l'audit, la personne altérée est choisie selon ce que le test suppose d'elle, plus selon son rang.
+      - `test_replay.cpp` : écart au COR mesuré sur la population de référence, borne des hommes resserrée de 0,10 à 0,06 ; dans l'audit, la personne altérée est choisie selon ce que le test suppose d'elle, plus selon son rang ;
+      - `test_alignment.cpp`, dérive de θ : la régression écartait les années sans décès, ce qui faussait la pente à 10⁴ personnes ; elle ne garde que les cellules qui attendent au moins un décès, tolérance inchangée ;
+      - `test_paired.cpp`, minimum contributif relevé : la baisse stricte de l'ASPA n'est plus exigée qu'à la taille de référence, comme celle de la réversion. À 10³ personnes, aucune allocation ne change.
+    - **Vérification complète** : dev 738 sur 738, tsan 641 sur 641, release 741 sur 741, `clerk test` (interpréteur et C) vert. `check-full.sh` n'a pas été vert d'une seule traite : dev est passé en entier, puis tsan a signalé deux tests sans `[omp]`. Huit étiquettes corrigées, tsan, release et `clerk test` relancés en entier, dev sur ces huit tests seulement.
     - **Pour la suite** : tâche 9, population de départ déjà proche des marges, sauf les enfants. Tâche 10, tout l'écart de population après 2020. Tâche 11 ou 16, `ValeurOption` n'a plus de marge de temps : un double natif de la réversion du régime général rendrait environ 3 s.
 - [ ] **9. Calage et entiérisation**
   - **Ordre** : générer, rejouer le passé, **caler, dupliquer**, puis ASPA et départs de T0. Les cibles peuvent ainsi porter sur les durées et les pensions, et les copies divergent dès 2020. `src/population/replay.cpp` se scinde en deux.
