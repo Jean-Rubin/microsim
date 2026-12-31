@@ -547,6 +547,24 @@ La tâche 0 passe avant tout calage : elle change des pensions. Les tâches 1 et
       - `test_paired.cpp`, minimum contributif relevé : la baisse stricte de l'ASPA n'est plus exigée qu'à la taille de référence, comme celle de la réversion. À 10³ personnes, aucune allocation ne change.
     - **Vérification complète** : dev 738 sur 738, tsan 641 sur 641, release 741 sur 741, `clerk test` (interpréteur et C) vert. `check-full.sh` n'a pas été vert d'une seule traite : dev est passé en entier, puis tsan a signalé deux tests sans `[omp]`. Huit étiquettes corrigées, tsan, release et `clerk test` relancés en entier, dev sur ces huit tests seulement.
     - **Pour la suite** : tâche 9, population de départ déjà proche des marges, sauf les enfants. Tâche 10, tout l'écart de population après 2020. Tâche 11 ou 16, `ValeurOption` n'a plus de marge de temps : un double natif de la réversion du régime général rendrait environ 3 s.
+- [x] **8 bis. Réversion du régime général en natif** (décidée le 31 décembre 2026 : la tâche 8 ne laissait aucune marge sous le garde-fou, et la tâche 10 ajoute des personnes)
+  - **Compte rendu** (31 décembre 2026) : la réversion du régime général est écrite en natif, à l'égalité exacte avec Catala. La simulation gagne 3,35 s et aucune sortie ne change. Le droit non plus : rien au registre, `tests/golden/` intacte.
+    - **Temps**, 1 thread, 10⁵ personnes, avant et après dans la même séance :
+
+      | | Avant | Après |
+      | :- | -: | -: |
+      | `TauxPlein`, simulation, médiane de cinq (garde-fou : 20 s) | 19,62 s (19,49 à 19,75) | **16,27 s** (16,14 à 16,43) |
+      | dont réversion du régime général, 494 860 lignes | 3,49 s | 0,09 s |
+      | Rejeu, dont 36 245 lignes de réversion | 6,32 s | 6,08 s |
+      | `HasardCale`, simulation (une mesure avant, deux après) | 21,4 s | 18,0 s |
+
+      Le code d'avant, relancé après ces mesures, redonne 19,64 s : la machine n'a pas dérivé. **3,7 s de marge** sous le garde-fou. La législation passe de 39 à 26 % de la simulation.
+    - **Méthode** : `src/legislation/native_reversion.cpp`, en entiers de 128 bits. Le montant réduit du dépassement se simplifie en m × marge / (m + autres réversions), ce qui évite tout débordement ; le maximum se compare après arrondi, ce qui revient au même puisque l'arrondi est croissant.
+    - **Repli** : une ligne refusée par la règle, négative ou démesurée revient à Catala. Aucune des 531 105 lignes de la simulation de référence, rejeu compris, n'est dans ce cas.
+    - **Preuves** :
+      - différentiel exact : 20 000 lots tirés au hasard, soit 1 194 980 lignes, avec leviers et barèmes aléatoires. Cinquante compteurs, tous non nuls au réglage courant, couvrent les branches, les seuils et les demi-centimes ;
+      - 46 défauts volontaires, au moins un par étape : 44 détectés. Les deux autres ne changent rien : l'âge du taux plein automatique lu à une autre date, alors qu'il ne dépend que de la naissance ;
+      - à 10⁴ personnes, avec `TauxPlein`, `HasardCale` et `reversion_sans_plafond.toml` : Catala et natif identiques sur 17 fichiers Parquet, panel individuel compris ; audit annuel sans écart. Avec les deux modules de départ, fichiers identiques avant et après, et avec 1 et 4 threads.
 - [ ] **9. Calage et entiérisation**
   - **Ordre** : générer, rejouer le passé, **caler, dupliquer**, puis ASPA et départs de T0. Les cibles peuvent ainsi porter sur les durées et les pensions, et les copies divergent dès 2020. `src/population/replay.cpp` se scinde en deux.
   - **Poids** par foyer d'origine : calage sur marges, à rapports de poids bornés, en C++, en série, déterministe.
@@ -630,7 +648,7 @@ Réaction de l'emploi des retraités et de la retraite progressive aux règles, 
 | Écart de golden illisible | tâches 2 à 6 : un commit par cause ; calage désactivé par défaut |
 | Catala et natif divergents | même commit, différentiel exact |
 | Temps et mémoire (7,6 Go de RAM) | ABC à 10⁴ personnes et horizon court ; une session par tâche, `-j4` |
-| Garde-fou de 20 s (`TauxPlein`) : il ne reste que 3 s, et les tâches 7 et 10 ajoutent du calcul ou des personnes | temps relevé à chaque tâche, sans optimiser tant qu'il est tenu ; la prochaine économie est dans le moteur, à la préparation des lots ([mesures-catala-J4bis.md](mesures-catala-J4bis.md), § 4) |
+| Garde-fou de 20 s (`TauxPlein`) : il reste 3,7 s depuis la tâche 8 bis (16,3 s), et la tâche 10 ajoute des personnes | temps relevé à chaque tâche, sans optimiser tant qu'il est tenu ; la prochaine économie est dans le moteur, à la préparation des lots ([mesures-catala-J4bis.md](mesures-catala-J4bis.md), § 4) |
 | Jalon plus long que J4 bis (environ 38 h pour 12 tâches, dont 85 % d'attente des outils) | règle de travail n° 3 ; clôture J5-A |
 
 ## Vérification

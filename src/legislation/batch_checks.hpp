@@ -123,6 +123,25 @@ template <class T>
            in.emplois.offsets.back() == emplois && std::ranges::is_sorted(in.emplois.offsets);
 }
 
+[[nodiscard]] inline bool reversion_valide(const ReversionRgIn& in, const ReversionRgOut& out) {
+    const std::size_t n = in.person.size();
+    const auto entrees = {
+        in.naissance_defunt.size(), in.deces.size(), in.duree_assurance_defunt.size(), in.pension_base.size(),
+        in.pension_base_taux_plein.size(), in.montant_surcote.size(), in.nature.size(), in.naissance.size(), in.date_effet.size(),
+        in.date_calcul.size(), in.situation.size(), in.ressources_trimestre.activite_abattable.size(),
+        in.ressources_trimestre.autres.size(), in.ressources_annee.activite_abattable.size(),
+        in.ressources_annee.autres.size(), in.autres_reversions.size(), in.droits_personnels.size(),
+        in.derniere_pension_personnelle.size(), in.nombre_enfants_eus.size(), in.etat.size(),
+        in.montant_reduit.size(), in.pensions_trimestre.size(), in.reversions_majorables_trimestre.size()};
+    const auto sorties = {out.statut.size(), out.date_effet_au_plus_tot.size(), out.plafond_ressources.size(),
+                          out.maximum_annuel.size(), out.montant_avant_ressources.size(),
+                          out.montant_apres_ressources.size(), out.montant.size(), out.majoration_enfants.size(),
+                          out.majoration_reversion.size(), out.pension_mensuelle.size(), out.date_definitive.size()};
+    const auto longueur_n = [n](std::size_t taille) { return taille == n; };
+    return std::ranges::all_of(entrees, longueur_n) && std::ranges::all_of(sorties, longueur_n) &&
+           mariages_valides(in.mariages, n);
+}
+
 [[nodiscard]] inline bool nouvelle_pension_valide(const NouvellePensionRgIn& in, const NouvellePensionRgOut& out) {
     const std::size_t n = in.person.size();
     const CarriereCumul& c = in.carriere;

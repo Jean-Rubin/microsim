@@ -164,6 +164,8 @@ L'adaptateur C++ (`src/legislation/`) est le seul code qui inclut les en-têtes 
 
 `RevalorisationRg` (revalorisation annuelle, `regime_general/rg_service.catala_fr`) a le sien, `src/legislation/native_service.cpp` : un produit et un arrondi par pension en cours. Test différentiel dans `test_native_backend.cpp`.
 
+`ReversionRg` (réversion du régime général, `regime_general/rg_reversion.catala_fr`) a un double complet, `src/legislation/native_reversion.cpp` : une ligne par réversion et par date de calcul, soit 531 000 lignes par simulation de référence, rejeu compris. Une ligne que la règle refuse, ou aux valeurs négatives ou démesurées, est confiée à Catala. Test différentiel dans `tests/legislation/test_native_reversion.cpp`. `ReversionFp`, `ReversionRafp` et `ReversionPoints`, une ligne par ouverture, restent en Catala seulement.
+
 Trois champs de l'Agirc-Arrco ont aussi un double natif, `src/legislation/native_agirc_arrco.cpp`. Mêmes règles ; tests différentiels dans `tests/legislation/test_agirc_arrco.cpp` :
 
 - `AcquisitionPoints` (points acquis dans l'année, `agirc_arrco/aa_acquisition.catala_fr`) : une ligne par personne et par année, pour quelques produits. Ses constantes (taux, nombres de plafonds) sont recopiées dans le natif ;

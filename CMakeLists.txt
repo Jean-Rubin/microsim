@@ -116,6 +116,7 @@ add_library(microsim_legislation STATIC
   src/legislation/native_carriere_longue.cpp
   src/legislation/native_liquidation.cpp
   src/legislation/native_liquidation_fp.cpp
+  src/legislation/native_reversion.cpp
   src/legislation/native_rafp.cpp
   src/legislation/native_service.cpp)
 target_link_libraries(microsim_legislation

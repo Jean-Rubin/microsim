@@ -50,6 +50,8 @@ Famille par famille, le gain total que donnerait un backend natif, au mieux :
 
 **Décision : pas de nouveau backend natif.** Il faudrait p₁ ≥ 50 % et G ≥ 2 ; aucune des deux conditions n'est remplie. La réversion change encore (ressources complémentaires en J3) et sa réécriture doublerait une règle longue, pour deux secondes au plus.
 
+**Remplacée le 31 décembre 2026** (J5, tâche 8 bis) pour la réversion du régime général. L'allongement des vies a doublé le nombre de survivants : 494 860 lignes, 3,5 s, et une simulation à 19,6 s pour un garde-fou de 20 s. Elle a maintenant un double natif, `src/legislation/native_reversion.cpp`, 0,09 s ([plan-J5.md](plan-J5.md), tâche 8 bis). Les trimestres pour enfants restent en Catala.
+
 ## 4. Leviers essayés
 
 - **Regroupement des carrières** (retenu) : la fusion des tâches 4 à 9 portait la simulation à 12,0 s (11,9 à 12,2). Le profil montrait 18 % du temps, rejeu compris, dans `GroupIndex<DroitsRg>`, plus que dans la réversion en Catala. Les étapes e et f ne regroupent plus que les carrières qu'elles lisent : −1,2 s, sorties identiques.
