@@ -238,6 +238,13 @@ source = "none"
 # bornes du multiplicateur d'alignement — table
 theta = { max = 10.0, min = 0.1 }
 
+# immigration nette
+[immigration]
+# origine du volume : aucune immigration (none), ou fichier (file) — chaîne parmi {"none", "file"}
+source = "none"
+# population et solde migratoire de l'Insee (CSV), si source = "file" — chemin de fichier (chaîne)
+# file =
+
 # calage de la population de départ sur des marges publiées, puis duplication des foyers
 [calage]
 # familles de marges à tenir (vide : ni calage, ni duplication) — tableau de chaîne parmi {"population", "situation_conjugale", "durees", "pensions"}
@@ -473,6 +480,23 @@ leave_home_age = { max = 28, min = 18 }
 p_custody_mother = 0.8
 # probabilité qu'un enfant mineur soit élevé aussi par l'ex-parent — flottant fini
 p_raised_by_ex = 0.5
+
+# immigration nette : qui arrive ; le volume vient de la section [immigration]
+[engine.immigration]
+# poids de None, Secondary, Higher parmi les entrants adultes — tableau de 3 × flottant fini
+diplomes = [22.0, 26.0, 52.0]
+# âge à partir duquel ces poids valent ; avant, ceux de la génération — entier (années)
+age_diplome = 25
+# âge à partir duquel un arrivant a fini ses études — entier (années)
+age_fin_etudes = 23
+# part en emploi privé le jour de l'arrivée, études finies, par sexe (Male, Female) ; les autres sont inactifs — tableau de 2 × flottant fini
+part_en_emploi = [0.41, 0.26]
+# âge à partir duquel personne n'arrive en emploi — entier (années)
+age_emploi_max = 60
+# âge, à la naissance d'un mineur arrivé, de son parent arrivé avec lui — table
+age_parent = { max = 45, min = 18 }
+# âge de l'habitant qui héberge un mineur arrivé sans parent, [min, max[ — table
+age_hote = { max = 55, min = 25 }
 
 # emploi des retraités : reprise, arrêt, quotité
 [engine.cumul_emploi]

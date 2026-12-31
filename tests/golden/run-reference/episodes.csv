@@ -1548,6 +1548,7 @@ person_id;start;end;state;wage;quotite
 281;2021-09-20;2022-02-26;employment_private;2794380;100
 150;2021-08-01;;retirement;0;100
 186;2021-03-17;2026-10-18;retirement;0;100
+345;2022-01-01;2028-08-24;inactivity;0;100
 45;2022-12-05;2026-07-01;studies;0;100
 63;2022-02-09;2030-06-02;studies;0;100
 242;2022-12-28;2031-01-12;studies;0;100
@@ -1581,6 +1582,7 @@ person_id;start;end;state;wage;quotite
 182;2022-06-19;2026-03-27;employment_private;5543696;100
 6;2022-07-01;;retirement;0;100
 326;2022-03-29;;retirement;0;100
+351;2023-01-01;2028-06-14;inactivity;0;100
 32;2023-05-15;2025-09-09;studies;0;100
 64;2023-11-11;2027-11-25;studies;0;100
 86;2023-05-27;2025-08-25;studies;0;100
@@ -1674,6 +1676,7 @@ person_id;start;end;state;wage;quotite
 286;2025-10-01;2028-03-29;retirement;0;100
 317;2025-10-01;;retirement;0;100
 207;2025-11-20;2027-06-19;retirement;0;100
+354;2026-01-01;2026-01-13;inactivity;0;100
 87;2026-05-15;2035-12-12;studies;0;100
 142;2026-06-12;2029-12-11;studies;0;100
 185;2026-02-21;2032-06-02;studies;0;100
@@ -1704,11 +1707,13 @@ person_id;start;end;state;wage;quotite
 262;2026-08-14;2027-10-18;unemployment_uncompensated;0;100
 283;2026-07-07;2033-11-20;employment_private;6956547;100
 334;2026-10-12;2035-07-17;employment_private;3090678;100
+354;2026-01-13;2030-10-22;employment_private;2803729;100
 44;2026-10-07;;employment_private;4486839;100
 184;2026-04-20;2033-10-04;employment_private;6551740;100
 52;2026-07-01;2035-06-29;retirement;0;100
 169;2026-12-01;;retirement;0;100
 93;2026-12-01;2028-05-15;retirement;0;100
+359;2027-01-01;;employment_private;3883573;100
 3;2027-07-30;2034-04-07;studies;0;100
 98;2027-06-15;2031-06-28;studies;0;100
 160;2027-01-10;2033-03-17;studies;0;100
@@ -1770,12 +1775,15 @@ person_id;start;end;state;wage;quotite
 256;2028-02-11;2030-11-10;employment_private;4476378;100
 262;2028-09-13;2030-05-19;unemployment_compensated;0;100
 310;2028-07-09;2035-07-01;employment_private;6127896;100
+345;2028-08-24;2030-07-06;unemployment_uncompensated;0;100
+351;2028-06-14;2030-05-20;employment_private;8148606;100
 92;2028-12-11;2029-12-01;sickness_disability;0;100
 115;2028-11-13;;employment_private;4831511;100
 21;2028-09-27;2031-12-08;employment_private;4054453;100
 93;2028-05-15;2028-10-11;employment_private;9815852;100
 286;2028-03-29;2032-10-23;employment_private;1842474;70
 93;2028-10-11;;retirement;0;100
+364;2029-01-01;2029-02-01;inactivity;0;100
 161;2029-04-28;;studies;0;100
 4;2029-09-30;;employment_private;2679236;100
 12;2029-02-07;2030-08-30;inactivity;0;100
@@ -1805,6 +1813,7 @@ person_id;start;end;state;wage;quotite
 231;2029-10-26;2031-03-06;studies;0;100
 92;2029-12-01;;retirement;0;100
 189;2029-01-01;;retirement;0;100
+364;2029-02-01;;retirement;0;100
 46;2030-03-28;;studies;0;100
 29;2030-10-01;2034-08-03;employment_private;1879124;58
 12;2030-08-30;2033-04-08;employment_private;4514578;100
@@ -1829,8 +1838,12 @@ person_id;start;end;state;wage;quotite
 263;2030-09-24;2035-01-03;employment_private;3225121;100
 291;2030-05-16;2034-10-21;employment_private;4025285;100
 304;2030-03-21;;employment_private;2776947;100
+345;2030-07-06;2032-11-07;inactivity;0;100
+351;2030-05-20;2030-08-29;unemployment_compensated;0;100
+354;2030-10-22;2032-09-04;employment_private;2390301;100
 23;2030-05-13;2031-09-16;employment_private;11468336;100
 146;2030-09-01;;employment_private;2610511;100
+351;2030-08-29;;employment_private;8325778;100
 39;2030-09-01;;retirement;0;100
 137;2030-01-01;;retirement;0;100
 217;2030-07-01;;retirement;0;100
@@ -1876,6 +1889,7 @@ person_id;start;end;state;wage;quotite
 21;2031-12-08;;retirement;0;100
 224;2032-10-25;;studies;0;100
 273;2032-09-20;2034-10-19;studies;0;100
+352;2032-06-23;;studies;0;100
 168;2032-07-01;2034-04-01;employment_private;1085157;54
 0;2032-06-29;;employment_private;2310740;100
 2;2032-05-16;2035-01-18;employment_private;8927158;100
@@ -1899,10 +1913,13 @@ person_id;start;end;state;wage;quotite
 285;2032-11-03;2033-06-06;employment_private;3124079;100
 292;2032-08-10;;inactivity;0;100
 311;2032-02-09;;employment_private;2361080;100
+345;2032-11-07;2033-03-06;unemployment_uncompensated;0;100
+354;2032-09-04;;inactivity;0;100
 234;2032-12-04;;inactivity;0;100
 238;2032-07-01;;retirement;0;100
 1;2032-03-29;;retirement;0;100
 286;2032-10-23;;retirement;0;100
+372;2033-01-01;2034-03-01;inactivity;0;100
 143;2033-05-18;;studies;0;100
 175;2033-02-05;;studies;0;100
 245;2033-08-18;;studies;0;100
@@ -1929,10 +1946,12 @@ person_id;start;end;state;wage;quotite
 283;2033-11-20;;employment_private;7952485;100
 285;2033-06-06;2034-04-17;employment_private;3170616;100
 330;2033-04-04;2035-01-01;employment_private;2919207;100
+345;2033-03-06;2035-10-15;studies;0;100
 86;2033-08-06;;employment_private;2147386;100
 172;2033-07-04;;employment_fp_sedentaire;2867171;100
 20;2033-01-01;;retirement;0;100
 269;2033-03-17;;employment_private;5325955;78
+375;2034-01-01;;employment_private;4796659;100
 338;2034-06-26;;studies;0;100
 339;2034-05-09;;studies;0;100
 340;2034-10-02;;studies;0;100
@@ -1967,6 +1986,7 @@ person_id;start;end;state;wage;quotite
 168;2034-04-01;;retirement;0;100
 300;2034-07-01;;retirement;0;100
 331;2034-07-01;;retirement;0;100
+372;2034-03-01;;retirement;0;100
 77;2034-07-23;;employment_private;1588064;74
 342;2035-02-01;;studies;0;100
 343;2035-12-19;;studies;0;100
@@ -1999,6 +2019,7 @@ person_id;start;end;state;wage;quotite
 279;2035-03-19;2035-05-02;unemployment_compensated;0;100
 301;2035-03-17;2035-12-03;employment_private;3178956;100
 334;2035-07-17;2035-11-06;sickness_disability;0;100
+345;2035-10-15;;employment_private;2949279;100
 62;2035-09-30;;employment_fp_active;5211250;100
 95;2035-07-15;;employment_private;6240405;100
 221;2035-07-29;;unemployment_compensated;0;100
@@ -2010,3 +2031,4 @@ person_id;start;end;state;wage;quotite
 122;2035-03-01;2035-07-21;retirement;0;100
 52;2035-06-29;;employment_private;732873;29
 122;2035-07-21;;employment_private;2379339;73
+377;2036-01-01;;inactivity;0;100
