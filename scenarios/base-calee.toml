@@ -1,0 +1,15 @@
+# Population de départ calée sur les marges publiées, puis dupliquée (J5, tâche 9). Marges et résultats :
+# docs/sources-J5.md, § 12. Les réformes se comparent à cette base comme à base.toml : le calage ne lit rien
+# qu'une réforme change. En dessous de 2 000 foyers, les marges peuvent être incompatibles.
+extends = "base.toml"
+name = "base-calee"
+
+[calage]
+marges = ["population", "situation_conjugale", "durees", "pensions"]
+population = "../params/cibles/population_insee.csv"
+moments = "../params/cibles/moments.csv"
+
+# Le calage garde les hommes aux plus fortes pensions, donc aux plus hauts salaires passés : la correction de
+# structure (EAD-082) est refaite sur la population calée, pour que le salaire moyen suive encore le SMPT.
+[engine.salaire]
+structure = [1.155, 1.12, 1.095, 1.055, 1.025, 1.0, 0.97, 0.955]

@@ -4,6 +4,7 @@
 
 #include "microsim/scenario/load.hpp"
 
+#include "microsim/calibration/poids.hpp"
 #include "microsim/io/sha256.hpp"
 #include "microsim/scenario/describe.hpp"
 #include "microsim/scenario/toml_text.hpp"
@@ -51,6 +52,7 @@ static_assert(fully_described<legislation::ReformeRg>() && fully_described<legis
               fully_described<legislation::ReformeCumul>());
 static_assert(fully_described<RunSection>());
 static_assert(fully_described<LegislationSection>() && fully_described<AlignmentSection>());
+static_assert(fully_described<CalageParams>() && fully_described<CalageSection>());
 static_assert(fully_described<ChecksSection>() && fully_described<OutputSection>());
 static_assert(fully_described<Scenario>());
 
@@ -75,6 +77,10 @@ MICROSIM_ENUM_NAMES(BackendKind, NB{BackendKind::Catala, "catala"}, NB{BackendKi
 using NA = std::pair<AlignmentSource, std::string_view>;
 MICROSIM_ENUM_NAMES(AlignmentSource, NA{AlignmentSource::None, "none"}, NA{AlignmentSource::Fictive, "fictive"},
                     NA{AlignmentSource::File, "file"})
+using NM = std::pair<FamilleMarges, std::string_view>;
+MICROSIM_ENUM_NAMES(FamilleMarges, NM{FamilleMarges::Population, "population"},
+                    NM{FamilleMarges::SituationConjugale, "situation_conjugale"}, NM{FamilleMarges::Durees, "durees"},
+                    NM{FamilleMarges::Pensions, "pensions"})
 using NC = std::pair<AlignmentCheckMode, std::string_view>;
 MICROSIM_ENUM_NAMES(AlignmentCheckMode, NC{AlignmentCheckMode::Report, "report"}, NC{AlignmentCheckMode::Fail, "fail"})
 using NV = std::pair<ValidateMode, std::string_view>;
@@ -845,6 +851,26 @@ void check_scenario(const Scenario& s, ScenarioErrors& errors) {
     if (auto reason = check_alignment(AlignmentParams{s.alignment.theta, {}})) {
         err(ScenarioErrorKind::InvalidValue, "alignment.theta", std::string{*reason});
     }
+    if (const CalageSection& c = s.calage; !c.params.marges.empty()) {
+        for (std::size_t i = 0; i < c.params.marges.size(); ++i) {
+            if (std::ranges::count(c.params.marges, c.params.marges[i]) > 1) {
+                err(ScenarioErrorKind::InvalidValue, "calage.marges", "chaque famille une seule fois",
+                    std::string{enum_to_name(c.params.marges[i])});
+                break;
+            }
+        }
+        if (!bornes_valides({c.params.rapport_min, c.params.rapport_max})) {
+            err(ScenarioErrorKind::InvalidValue, "calage.rapport_min",
+                "0 <= rapport_min < 1 < rapport_max",
+                std::to_string(c.params.rapport_min) + " et " + std::to_string(c.params.rapport_max));
+        }
+        if (c.population.path.empty()) {
+            err(ScenarioErrorKind::MissingKey, "calage.population", "chemin de la population de l'Insee");
+        }
+        if (c.moments.path.empty()) {
+            err(ScenarioErrorKind::MissingKey, "calage.moments", "chemin des moments publiés");
+        }
+    }
     // Réforme de l'âge d'ouverture (tâche 11, SPEC.md § 7.5). La date d'effet est
     // obligatoire : un décalage sans date s'appliquerait dès T0, alors que le
     // rejeu a planifié les départs de T0 avec le droit en vigueur. Un 1er janvier,
@@ -1132,6 +1158,9 @@ std::expected<ResolvedScenario, ScenarioErrors> resolve_scenario(const fs::path&
     }
     if (out.scenario.alignment.source != AlignmentSource::File) {
         out.scenario.alignment.file = {};  // hérité de la base, sans objet pour cette source
+    }
+    if (out.scenario.calage.params.marges.empty()) {
+        out.scenario.calage = {};  // sans marge, la section est sans objet
     }
     check_scenario(out.scenario, errors);
     if (!errors.empty()) {

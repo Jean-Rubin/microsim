@@ -7,7 +7,7 @@
 //                        [--backend catala|native]
 //
 // Même chaîne que `microsim run` (pipeline::prepare, population synthétique,
-// rejeu, simulate), sans écriture des sorties, sans audit, avec trois backends
+// rejeu, calage si le scénario le demande, simulate), sans écriture des sorties, sans audit, avec trois backends
 // chronométrés (TimedBackend) sur le même backend (Catala, ou natif avec
 // --backend native) : rejeu, module
 // LegislationRg et AllocationsAspa (étape e) et module TauxPlein (étape f). Le temps législatif est
@@ -22,6 +22,7 @@
 #include "bench_support.hpp"
 #include "pipeline.hpp"
 
+#include "microsim/calibration/calage.hpp"
 #include "microsim/engine/annual_schedule.hpp"
 #include "microsim/engine/departure.hpp"
 #include "microsim/engine/simulate.hpp"
@@ -153,7 +154,7 @@ YearCounts count_year(const Population& pop, Year t) {
 constexpr std::size_t kFamilles = 20;
 
 struct Repetition {
-    double generate = 0, replay = 0, simulate = 0, counting = 0;
+    double generate = 0, replay = 0, calage = 0, simulate = 0, counting = 0;
     std::size_t persons_t0 = 0, persons_end = 0, droits_rows = 0, pensions_rows = 0;
     // Temps législatif par appelant et par famille : rejeu, étape e, étape f.
     std::array<std::array<double, kFamilles>, 3> leg_seconds{};
@@ -200,16 +201,28 @@ Repetition run_once(const scenario::Scenario& s, const app::pipeline::Prepared& 
         die("population synthétique");
     }
     auto t1 = Clock::now();
-    auto replayed = rejouer_droits(std::move(*generated), replay_ctx, p.engine,
-                                   rng::Seed{s.run.seed}, rng::Replication{0});
-    if (!replayed) {
+    auto passe = rejouer_passe(std::move(*generated), replay_ctx, p.engine, rng::Seed{s.run.seed}, rng::Replication{0});
+    if (!passe) {
         die("rejeu des droits");
     }
-    auto t2 = Clock::now();
+    const auto t2 = Clock::now();
+    if (!p.marges.empty()) {
+        auto calee = caler(std::move(*passe), p.marges, s.calage.params, rng::Seed{s.run.seed}, rng::Replication{0});
+        if (!calee) {
+            die(calee.error());
+        }
+        *passe = std::move(calee->population);
+    }
+    const auto t3 = Clock::now();
+    auto ouverte = ouvrir_t0(std::move(*passe), replay_ctx, p.engine.departure, rng::Seed{s.run.seed}, rng::Replication{0});
+    if (!ouverte) {
+        die("ouverture de T0");
+    }
     r.generate = seconds(t1 - t0);
-    r.replay = seconds(t2 - t1);
+    r.replay = seconds(t2 - t1) + seconds(Clock::now() - t3);
+    r.calage = seconds(t3 - t2);
 
-    Population pop = std::move(*replayed);
+    Population pop = std::move(*ouverte);
     r.persons_t0 = pop.size<Persons>();
     const AnnualScheduler scheduler{Transitions{p.engine}, MarcheMatrimonial{p.engine},
                                     PartnerMatching{p.engine},
@@ -263,7 +276,7 @@ std::string to_json(const Options& o, const std::vector<Repetition>& reps) {
           "\"liquidation\", \"service\", \"enfants\", \"reversion\", \"acquisition_aa\", \"liquidation_aa\", \"service_aa\", \"minimum\", \"reversion_aa\", \"aspa\", \"acquisition_fp\", \"coordination_fp\", \"liquidation_fp\", \"rafp\", \"reversion_fp\", \"debut_activite\", \"cumul\", \"nouvelle_pension\", \"fraction_progressive\"],\n  \"repetitions\": [\n";
     for (std::size_t k = 0; k < reps.size(); ++k) {
         const Repetition& r = reps[k];
-        os << "    {\"generate_s\": " << r.generate << ", \"replay_s\": " << r.replay << ", \"simulate_s\": "
+        os << "    {\"generate_s\": " << r.generate << ", \"replay_s\": " << r.replay << ", \"calage_s\": " << r.calage << ", \"simulate_s\": "
            << r.simulate << ", \"counting_s\": " << r.counting << ", \"persons_t0\": " << r.persons_t0
            << ", \"persons_end\": " << r.persons_end << ", \"droits_rows\": " << r.droits_rows
            << ", \"pensions_rows\": " << r.pensions_rows << ",\n     \"legislation_s\": [" << json_array(r.leg_seconds[0])
@@ -319,8 +332,8 @@ int main(int argc, char** argv) {
         }
         std::fprintf(stderr,
                      "répétition %d : %zu personnes à T0 ; génération %.2f s ; rejeu %.2f s (législation %.2f s, "
-                     "%.1f %%) ; simulation %.2f s (législation %.2f s, %.1f %%)\n",
-                     k + 1, r.persons_t0, r.generate, r.replay, leg_replay, 100.0 * leg_replay / r.replay, r.simulate,
+                     "%.1f %%) ; calage %.2f s ; simulation %.2f s (législation %.2f s, %.1f %%)\n",
+                     k + 1, r.persons_t0, r.generate, r.replay, leg_replay, 100.0 * leg_replay / r.replay, r.calage, r.simulate,
                      leg_sim, 100.0 * leg_sim / r.simulate);
     }
     const std::string json = to_json(o, reps);

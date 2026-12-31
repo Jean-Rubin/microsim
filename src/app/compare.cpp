@@ -186,6 +186,7 @@ RunResult compare(const CompareRequest& request, std::ostream& out, std::ostream
     ManifestPaired paired_manifest;
     paired_manifest.reference = s_ref.name;
     paired_manifest.scenario = s_reform.name;
+    JournalCalage calages;
     const Prepared& p_ref = *prepared_ref;
     const Prepared& p_reform = *prepared_reform;
     const std::vector<std::string> dictionary{s_ref.name, s_reform.name};
@@ -198,7 +199,8 @@ RunResult compare(const CompareRequest& request, std::ostream& out, std::ostream
         const rng::Replication rep{r};
         // Une seule population générée et rejouée (droit en vigueur dans les deux
         // scénarios) ; la copie garantit l'appariement par construction.
-        auto initial = initial_population(s_ref, p_ref, rep);
+        std::optional<RapportCalage> calage;
+        auto initial = initial_population(s_ref, p_ref, rep, &calage);
         if (!initial) {
             return simulation_failed(initial.error());
         }
@@ -206,6 +208,9 @@ RunResult compare(const CompareRequest& request, std::ostream& out, std::ostream
             sc.persons_t0.push_back(initial->size<Persons>());
         }
         out << "Réplication " << r << " : " << initial->size<Persons>() << " personnes à T0\n";
+        if (calage) {
+            calages.ajouter(rep, *calage, out);
+        }
 
         const output::RunKeys keys_ref{s_ref.name, r, dictionary};
         const output::RunKeys keys_reform{s_reform.name, r, dictionary};
@@ -317,6 +322,11 @@ RunResult compare(const CompareRequest& request, std::ostream& out, std::ostream
         paired_manifest.files.push_back(path);
     }
     manifest.paired.push_back(std::move(paired_manifest));
+    if (!calages.vide()) {
+        if (auto w = writer.text("calage.csv", calages.csv()); !w) {
+            return write_failed(w.error());
+        }
+    }
     out << "Terminé : " << writer.outputs().size() << " fichiers\n";
     return finish(ExitCode::Ok, "ok", "");
 }

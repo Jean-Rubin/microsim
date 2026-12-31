@@ -580,6 +580,36 @@ TEST_CASE("scénario : emploi des retraités, paramètres et hash", "[fast][scen
                     ScenarioErrorKind::InvalidValue, "engine.cumul_emploi.quotite_partielle"));
 }
 
+TEST_CASE("scénario : calage, désactivé par défaut, contrôlé quand il ne l'est pas", "[fast][scenario]") {
+    const TempDir dir;
+    const auto f = dir.write("min.toml", required_keys());
+    const ResolvedScenario defaut = resolve_ok(f, {"name=\"x\""});
+    CHECK(defaut.scenario.calage.params.marges.empty());
+    // Sans marge, la section est sans objet : elle ne change pas le hash.
+    CHECK(resolve_ok(f, {"name=\"x\"", "calage.rapport_max=9.0"}).sha256 == defaut.sha256);
+
+    const std::string population = "calage.population=\"" MICROSIM_PARAMS_DIR "/cibles/population_insee.csv\"";
+    const std::string moments = "calage.moments=\"" MICROSIM_PARAMS_DIR "/cibles/moments.csv\"";
+    const std::string marges = "calage.marges=[\"population\", \"pensions\"]";
+    const ResolvedScenario r =
+        resolve_ok(f, {"name=\"x\"", marges, population, moments, "calage.rapport_max=9.0", "calage.personnes=5000"});
+    CHECK(r.scenario.calage.params.marges == std::vector{FamilleMarges::Population, FamilleMarges::Pensions});
+    CHECK(r.scenario.calage.params.rapport_max == 9.0);
+    CHECK(r.scenario.calage.params.personnes == 5000);
+    CHECK(r.sha256 != defaut.sha256);
+
+    const auto erreurs = [&](std::vector<std::string> sets) {
+        sets.insert(sets.begin(), "name=\"x\"");
+        return resolve_err(f, sets);
+    };
+    CHECK(has_error(erreurs({marges, moments}), ScenarioErrorKind::MissingKey, "calage.population"));
+    CHECK(has_error(erreurs({marges, population}), ScenarioErrorKind::MissingKey, "calage.moments"));
+    CHECK(has_error(erreurs({"calage.marges=[\"durees\", \"durees\"]", population, moments}),
+                    ScenarioErrorKind::InvalidValue, "calage.marges"));
+    CHECK(has_error(erreurs({marges, population, moments, "calage.rapport_min=1.0"}),
+                    ScenarioErrorKind::InvalidValue, "calage.rapport_min"));
+}
+
 TEST_CASE("schéma : le scénario par défaut commenté est figé et se relit", "[fast][scenario]") {
     // Référence : tests/golden/scenario-defaut.toml (microsim schema), réécrite par
     // scripts/regen-golden.sh : seulement sur décision explicite, expliquée dans le commit.

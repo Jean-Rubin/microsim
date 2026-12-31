@@ -120,6 +120,24 @@ int cli(std::vector<std::string> args, std::string* err_text = nullptr) {
     return code;
 }
 
+/// Cibles d'un calage qu'une population de deux cents foyers peut tenir, au format de params/cibles/. Les
+/// lignes de validation sont absurdes : si le calage les lisait, il échouerait.
+std::string petites_cibles(const char* maries_hommes = "75000") {
+    return std::string{"calage_population;part_maries;2019;homme;50;89;part;"} + maries_hommes +
+           ";5000;test\n"
+           "calage_population;part_maries;2019;femme;50;89;part;50000;5000;test\n"
+           "calage_population;part_veufs;2019;homme;50;89;part;8000;4000;test\n"
+           "calage_population;part_veufs;2019;femme;50;89;part;20000;4000;test\n"
+           "validation;part_maries;2019;homme;50;88;part;99999;1;test\n"
+           "calage_abc;part_veufs;2019;femme;50;88;part;99999;1;test\n";
+}
+
+std::string scenario_cale() {
+    return "extends = \"petit.toml\"\nname = \"cale\"\n[run]\nhouseholds = 200\nlast_year = 2020\n"
+           "[calage]\nmarges = [\"situation_conjugale\"]\n"
+           "population = \"" MICROSIM_PARAMS_DIR "/cibles/population_insee.csv\"\nmoments = \"cibles.csv\"\n";
+}
+
 }  // namespace
 
 TEST_CASE("run : deux exécutions, 1 et 4 threads, donnent les mêmes octets", "[fast][long][app]") {
@@ -165,6 +183,59 @@ TEST_CASE("run : deux exécutions, 1 et 4 threads, donnent les mêmes octets", "
     }
     const auto meta = agg->metadata;
     CHECK(std::ranges::find(meta, std::pair<std::string, std::string>{"microsim.table", "aggregates"}) != meta.end());
+}
+
+TEST_CASE("run : population calée, mêmes octets avec 1 et 4 threads, calage.csv écrit", "[fast][long][app][calibration][omp]") {
+    const TempDir dir;
+    dir.write("petit.toml", small_scenario());
+    dir.write("cibles.csv", petites_cibles());
+    const auto cale = dir.write("cale.toml", scenario_cale());
+    const std::vector<std::string> natif{"legislation.backend=\"native\""};
+    const app::RunResult a = run_ok(cale, dir.path() / "runs", 1, natif);
+    const app::RunResult b = run_ok(cale, dir.path() / "runs", 4, natif);
+    const std::vector<std::string> files = output_paths(a.manifest);
+    REQUIRE(files == output_paths(b.manifest));
+    REQUIRE(std::ranges::count(files, "calage.csv") == 1);
+    for (const std::string& f : files) {
+        INFO(f);
+        CHECK(read_bytes(a.run_dir / f) == read_bytes(b.run_dir / f));
+    }
+    // Quatre marges pour chacune des deux réplications, et l'en-tête.
+    const std::string csv = read_bytes(a.run_dir / "calage.csv");
+    CHECK(csv.starts_with("replication;marge;cible;tolerance;avant;poids;copies\n0;part_maries_hommes_50_89_ans;75;5;"));
+    CHECK(std::ranges::count(csv, '\n') == 1 + 2 * 4);
+
+    // Backend Catala : même calage, une réplication suffit.
+    const app::RunResult catala = run_ok(cale, dir.path() / "catala", 4, {"run.replications=1"});
+    CHECK(csv.starts_with(read_bytes(catala.run_dir / "calage.csv")));
+
+    // Sans marge, ni calage ni fichier.
+    const app::RunResult sans = run_ok(cale, dir.path() / "sans", 4, {"calage.marges=[]", "run.households=12", natif.front()});
+    CHECK(std::ranges::count(output_paths(sans.manifest), "calage.csv") == 0);
+}
+
+TEST_CASE("run : un calage impossible ou des cibles illisibles arrêtent l'exécution", "[fast][long][app][calibration][omp]") {
+    const TempDir dir;
+    dir.write("petit.toml", small_scenario());
+    const auto cale = dir.write("cale.toml", scenario_cale());
+    const std::string out = (dir.path() / "runs").string();
+    std::string err;
+    SECTION("marge hors d'atteinte : erreur de simulation, marge nommée") {
+        dir.write("cibles.csv", petites_cibles("99999"));
+        CHECK(cli({"run", cale.string(), "--out", out, "--set", "run.households=30"}, &err) == 3);
+        INFO(err);
+        CHECK(err.find("part_maries_hommes_50_89_ans") != std::string::npos);
+    }
+    SECTION("fichier mal formé : erreur de scénario") {
+        dir.write("cibles.csv", "calage_population;part_maries\n");
+        CHECK(cli({"run", cale.string(), "--out", out}, &err) == 2);
+        CHECK(err.find("cibles.csv") != std::string::npos);
+    }
+    SECTION("cible absente : erreur de scénario, cible nommée") {
+        dir.write("cibles.csv", "calage_population;part_maries;2019;homme;50;89;part;75000;5000;test\n");
+        CHECK(cli({"run", cale.string(), "--out", out}, &err) == 2);
+        CHECK(err.find("part_maries") != std::string::npos);
+    }
 }
 
 TEST_CASE("run : --set et surcouche équivalente donnent les mêmes sorties", "[fast][long][app]") {

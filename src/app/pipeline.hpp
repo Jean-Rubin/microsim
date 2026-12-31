@@ -6,6 +6,7 @@
 // En-tête privé de microsim_app.
 
 #include "microsim/app/manifest.hpp"
+#include "microsim/calibration/calage.hpp"
 #include "microsim/engine/simulate.hpp"
 #include "microsim/legislation/backend.hpp"
 #include "microsim/legislation/baremes_fp.hpp"
@@ -22,6 +23,8 @@
 #include <expected>
 #include <filesystem>
 #include <memory>
+#include <optional>
+#include <ostream>
 #include <string>
 #include <vector>
 
@@ -65,6 +68,7 @@ struct Prepared {
     std::unique_ptr<Legislation> simulated;  ///< simulation : avec la réforme du scénario
     EngineParams engine;
     SituationConjugale situation;  ///< population de départ (synthetic.situation)
+    std::vector<Marge> marges;     ///< du calage ; vide : ni calage, ni duplication
 };
 
 [[nodiscard]] std::expected<Prepared, std::string> prepare(const scenario::Scenario& s);
@@ -110,10 +114,22 @@ private:
 [[nodiscard]] SimulationOptions simulation_options(const scenario::Scenario& s, const Prepared& p,
                                                    rng::Replication rep);
 
-/// Population synthétique de la réplication, droits rejoués avec le droit en
-/// vigueur. Erreur : message (code 3).
-[[nodiscard]] std::expected<Population, std::string> initial_population(const scenario::Scenario& s,
-                                                                       const Prepared& p, rng::Replication rep);
+/// Population synthétique de la réplication, droits rejoués avec le droit en vigueur, calée et dupliquée si
+/// le scénario le demande ; le compte rendu du calage va alors dans `rapport`. Erreur : message (code 3).
+[[nodiscard]] std::expected<Population, std::string> initial_population(
+    const scenario::Scenario& s, const Prepared& p, rng::Replication rep,
+    std::optional<RapportCalage>* rapport = nullptr);
+
+/// Comptes rendus de calage des réplications : une ligne sur `out`, et le texte de calage.csv.
+class JournalCalage {
+public:
+    void ajouter(rng::Replication rep, const RapportCalage& r, std::ostream& out);
+    [[nodiscard]] bool vide() const noexcept { return lignes_.empty(); }
+    [[nodiscard]] std::string csv() const;
+
+private:
+    std::string lignes_;
+};
 
 /// Replanifie les départs et les effets de T0 avec le droit simulé, s'il est réformé : le rejeu
 /// les a planifiés avec le droit en vigueur. Un levier sans date (durée requise, acquisition,

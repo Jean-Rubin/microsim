@@ -12,6 +12,7 @@
 // (scenario/describe.hpp) listent chaque champ une fois, et servent à la
 // lecture, à l'écriture canonique et à l'export du schéma (`microsim schema`).
 
+#include "microsim/calibration/calage.hpp"
 #include "microsim/engine/alignment.hpp"
 #include "microsim/engine/transition_params.hpp"
 #include "microsim/legislation/backend.hpp"
@@ -102,6 +103,13 @@ struct AlignmentSection {
     ThetaBounds theta;
 };
 
+/// Calage de la population de départ et duplication (calibration/calage.hpp). Désactivé par défaut.
+struct CalageSection {
+    CalageParams params;   ///< clés à plat dans [calage]
+    InputFile population;  ///< obligatoire si des marges sont demandées : params/cibles/population_insee.csv
+    InputFile moments;     ///< idem : params/cibles/moments.csv
+};
+
 struct ChecksSection {
     AlignmentCheckMode alignment = AlignmentCheckMode::Report;
     ValidateMode validate_each_year = ValidateMode::Auto;
@@ -121,6 +129,7 @@ struct Scenario {
     DepartureParams departure;
     LegislationSection legislation;
     AlignmentSection alignment;
+    CalageSection calage;
     ChecksSection checks;
     OutputSection output;
     SyntheticParams synthetic;

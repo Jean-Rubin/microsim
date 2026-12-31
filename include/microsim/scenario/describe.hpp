@@ -261,6 +261,14 @@ constexpr void describe(V& v, EngineParams& p) {
     v.omit(p.departure, "section [departure]");
 }
 
+template <class V>
+constexpr void describe(V& v, CalageParams& p) {
+    v.field("marges", p.marges, "familles de marges à tenir (vide : ni calage, ni duplication)");
+    v.field("personnes", p.personnes, "personnes vivantes visées à T0 (0 : autant que la population générée)");
+    v.field("rapport_min", p.rapport_min, "rapport minimal entre le poids d'un foyer et le poids de départ, dans [0, 1[");
+    v.field("rapport_max", p.rapport_max, "rapport maximal, supérieur à 1");
+}
+
 }  // namespace microsim
 
 namespace microsim::legislation {
@@ -427,6 +435,12 @@ constexpr void describe(V& v, AlignmentSection& s) {
     v.field("theta", s.theta, "bornes du multiplicateur d'alignement");
 }
 template <class V>
+constexpr void describe(V& v, CalageSection& s) {
+    v.flatten(s.params);
+    v.field("population", s.population, "population de l'Insee au 1er janvier (CSV), obligatoire avec des marges");
+    v.field("moments", s.moments, "moments publiés (CSV), obligatoire avec des marges");
+}
+template <class V>
 constexpr void describe(V& v, ChecksSection& s) {
     v.field("alignment", s.alignment, "cellule impossible : signalée (report) ou erreur (fail)");
     v.field("validate_each_year", s.validate_each_year, "validate après chaque année (auto : en Debug)");
@@ -445,6 +459,7 @@ constexpr void describe(V& v, Scenario& s) {
     v.field("departure", s.departure, "départ à la retraite");
     v.field("legislation", s.legislation, "législation");
     v.field("alignment", s.alignment, "alignement démographique");
+    v.field("calage", s.calage, "calage de la population de départ sur des marges publiées, puis duplication des foyers");
     v.field("checks", s.checks, "contrôles pendant la simulation");
     v.field("output", s.output, "sorties");
     v.field("synthetic", s.synthetic, "population synthétique initiale");

@@ -283,6 +283,44 @@ TEST_CASE("compare : 1 et 4 threads donnent les mêmes octets ; manifeste et tab
     CHECK(std::ranges::count(scenario.codes, 0) == std::ranges::count(scenario.codes, 1));
 }
 
+TEST_CASE("compare : population calée, la même dans les deux scénarios et sans la réforme", "[fast][long][app][calibration][omp]") {
+    const TempDir dir;
+    dir.write("cibles.csv", "calage_population;part_maries;2019;homme;50;89;part;75000;5000;test\n"
+                            "calage_population;part_maries;2019;femme;50;89;part;50000;5000;test\n"
+                            "calage_population;part_veufs;2019;homme;50;89;part;8000;4000;test\n"
+                            "calage_population;part_veufs;2019;femme;50;89;part;20000;4000;test\n");
+    // Backend natif : l'égalité des deux backends est vérifiée ailleurs.
+    std::string base = small_reference();
+    base.replace(base.find("[legislation]\n"), 14, "[legislation]\nbackend = \"native\"\n");
+    base.replace(base.find("replications = 2\nlast_year = 2022"), 33, "replications = 1\nlast_year = 2021");
+    const auto ref = dir.write("ref.toml", base +
+                                               "[calage]\nmarges = [\"situation_conjugale\"]\nmoments = \"cibles.csv\"\n"
+                                               "population = \"" MICROSIM_PARAMS_DIR "/cibles/population_insee.csv\"\n");
+    // Un levier sans date change les départs dès T0 : si le calage lisait quoi que ce soit de la réforme, la
+    // population de départ en dépendrait.
+    const auto reform = dir.write("aod.toml", small_reform());
+    const auto trimestres = dir.write("trimestres.toml", "extends = \"ref.toml\"\nname = \"trimestres\"\n"
+                                                         "[legislation.reforme_rg]\ntrimestres_max_par_annee = 3\n");
+    const app::RunResult a = compare_ok(ref, reform, dir.path() / "a", 1);
+    const app::RunResult b = compare_ok(ref, reform, dir.path() / "b", 4);
+    const app::RunResult c = compare_ok(ref, trimestres, dir.path() / "c", 4);
+    const std::vector<std::string> files = output_paths(a.manifest);
+    REQUIRE(std::ranges::count(files, "calage.csv") == 1);
+    for (const std::string& f : files) {
+        INFO(f);
+        CHECK(read_bytes(a.run_dir / f) == read_bytes(b.run_dir / f));
+    }
+    CHECK(read_bytes(a.run_dir / "calage.csv") == read_bytes(c.run_dir / "calage.csv"));
+    for (const app::RunResult* r : {&a, &c}) {
+        CHECK(integer(r->manifest, "scenarios[0].persons_t0[0]") == integer(r->manifest, "scenarios[1].persons_t0[0]"));
+    }
+    // Les clés du calage sont communes aux deux scénarios.
+    const auto autre = dir.write("autre.toml", small_reform("[calage]\nrapport_max = 9.0\n"));
+    std::string err;
+    CHECK(cli({"compare", ref.string(), autre.string()}, &err) == 2);
+    CHECK(err.find("calage.rapport_max") != std::string::npos);
+}
+
 TEST_CASE("compare : la somme des régimes égale le total dans tous les tableaux", "[fast][long][app][paired][omp]") {
     const TempDir dir;
     const auto ref = dir.write("ref.toml", small_reference());

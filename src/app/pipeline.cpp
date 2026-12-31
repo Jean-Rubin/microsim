@@ -10,7 +10,9 @@
 #include "microsim/population/synthetic.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <fstream>
+#include <iterator>
 #include <sstream>
 
 namespace microsim::app::pipeline {
@@ -166,6 +168,22 @@ std::expected<Prepared, std::string> prepare(const Scenario& s) {
     brancher_demographie(p.engine, *demographie);
     p.situation = demographie->situation;
     p.engine.labour.acces = regler_acces(*taux_emploi, p.engine.labour, p.engine.diplomes);
+    if (!s.calage.params.marges.empty()) {
+        std::vector<Moment> cibles;
+        for (const auto& fichier : {s.calage.population.path, s.calage.moments.path}) {
+            auto lues = charger_moments(fichier);
+            if (!lues) {
+                return std::unexpected(lues.error().fichier.string() + ":" + std::to_string(lues.error().ligne) +
+                                       " : " + lues.error().message);
+            }
+            std::ranges::move(*lues, std::back_inserter(cibles));
+        }
+        auto marges = marges_de_calage(cibles, s.calage.params.marges, s.synthetic.t0);
+        if (!marges) {
+            return std::unexpected(marges.error());
+        }
+        p.marges = std::move(*marges);
+    }
     switch (s.alignment.source) {
         case scenario::AlignmentSource::None:
             break;
@@ -249,7 +267,8 @@ SimulationOptions simulation_options(const Scenario& s, const Prepared& p, rng::
 }
 
 std::expected<Population, std::string> initial_population(const Scenario& s, const Prepared& p,
-                                                          rng::Replication rep) {
+                                                          rng::Replication rep,
+                                                          std::optional<RapportCalage>* rapport) {
     SyntheticParams sp = s.synthetic;
     sp.households = s.run.households;
     sp.situation = p.situation;
@@ -258,10 +277,8 @@ std::expected<Population, std::string> initial_population(const Scenario& s, con
         return std::unexpected("population synthétique : " + std::string{generated.error().field} + " " +
                                std::string{generated.error().reason});
     }
-    auto replayed = rejouer_droits(std::move(*generated), p.reference->context(), p.engine,
-                                   rng::Seed{s.run.seed}, rep);
-    if (!replayed) {
-        const auto& echecs = replayed.error().failures;
+    const auto message = [](const ReplayError& erreur) {
+        const auto& echecs = erreur.failures;
         std::ostringstream os;
         os << "rejeu des droits : " << echecs.size() << " échec(s)";
         if (!echecs.empty()) {
@@ -269,10 +286,49 @@ std::expected<Population, std::string> initial_population(const Scenario& s, con
             os << ", le premier en " << static_cast<int>(f.year) << ", personne " << f.person.value() << ", appel "
                << static_cast<int>(f.call) << ", erreur " << static_cast<int>(f.error);
         }
-        return std::unexpected(os.str());
+        return os.str();
+    };
+    auto passe = rejouer_passe(std::move(*generated), p.reference->context(), p.engine, rng::Seed{s.run.seed}, rep);
+    if (!passe) {
+        return std::unexpected(message(passe.error()));
     }
-    return std::move(*replayed);
+    if (!p.marges.empty()) {
+        auto calee = caler(std::move(*passe), p.marges, s.calage.params, rng::Seed{s.run.seed}, rep);
+        if (!calee) {
+            return std::unexpected(calee.error());
+        }
+        if (rapport != nullptr) {
+            *rapport = std::move(calee->rapport);
+        }
+        *passe = std::move(calee->population);
+    }
+    auto pop = ouvrir_t0(std::move(*passe), p.reference->context(), p.engine.departure, rng::Seed{s.run.seed}, rep);
+    if (!pop) {
+        return std::unexpected(message(pop.error()));
+    }
+    return std::move(*pop);
 }
+
+void JournalCalage::ajouter(rng::Replication rep, const RapportCalage& r, std::ostream& out) {
+    const auto n = static_cast<std::uint32_t>(rep);
+    out << "Calage, réplication " << n << " : " << r.foyers << " foyers générés, " << r.copies() << " simulés ("
+        << r.personnes_avant << " puis " << r.personnes_apres << " personnes), " << r.iterations
+        << " itérations ; rapports de poids de " << r.rapport_min << " à " << r.rapport_max << ", coefficient de variation "
+        << r.coefficient_variation << ", " << std::llround(r.foyers_efficaces) << " foyers efficaces ("
+        << std::llround(r.foyers_efficaces_copies) << " après l'arrondi) ; copies :";
+    for (std::size_t k = 0; k < r.foyers_par_copies.size(); ++k) {
+        out << ' ' << k << '=' << r.foyers_par_copies[k];
+    }
+    out << '\n';
+    std::ostringstream os;
+    for (const MargeObtenue& m : r.marges) {
+        os << n << ';' << m.marge.nom() << ';' << m.marge.cible << ';' << m.marge.tolerance << ';' << m.avant << ';'
+           << m.poids << ';' << m.copies << '\n';
+    }
+    lignes_ += os.str();
+}
+
+std::string JournalCalage::csv() const { return "replication;marge;cible;tolerance;avant;poids;copies\n" + lignes_; }
 
 void replanifier_t0(Population& pop, const Scenario& s, const Prepared& p, rng::Replication rep) {
     if (s.legislation.reforme_rg == legislation::ReformeRg{} && s.legislation.reforme_fp == legislation::ReformeFp{}) {

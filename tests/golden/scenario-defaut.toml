@@ -238,6 +238,21 @@ source = "none"
 # bornes du multiplicateur d'alignement — table
 theta = { max = 10.0, min = 0.1 }
 
+# calage de la population de départ sur des marges publiées, puis duplication des foyers
+[calage]
+# familles de marges à tenir (vide : ni calage, ni duplication) — tableau de chaîne parmi {"population", "situation_conjugale", "durees", "pensions"}
+marges = []
+# personnes vivantes visées à T0 (0 : autant que la population générée) — entier dans [0, 4294967295]
+personnes = 0
+# rapport minimal entre le poids d'un foyer et le poids de départ, dans [0, 1[ — flottant fini
+rapport_min = 0.2
+# rapport maximal, supérieur à 1 — flottant fini
+rapport_max = 5.0
+# population de l'Insee au 1er janvier (CSV), obligatoire avec des marges — chemin de fichier (chaîne)
+# population =
+# moments publiés (CSV), obligatoire avec des marges — chemin de fichier (chaîne)
+# moments =
+
 # contrôles pendant la simulation
 [checks]
 # cellule impossible : signalée (report) ou erreur (fail) — chaîne parmi {"report", "fail"}
