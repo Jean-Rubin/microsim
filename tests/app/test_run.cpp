@@ -167,7 +167,7 @@ TEST_CASE("run : deux exécutions, 1 et 4 threads, donnent les mêmes octets", "
     auto agg = output::read_parquet(a.run_dir / "aggregates.parquet");
     REQUIRE(agg.has_value());
     const auto& t = agg->table;
-    REQUIRE(t.columns.size() == 83);
+    REQUIRE(t.columns.size() == 84);
     CHECK(t.columns[0].name == "scenario");
     CHECK(std::get<output::DictData>(t.columns[0].values).dictionary == std::vector<std::string>{"petit"});
     const auto& rep = std::get<output::Int32Data>(t.columns[1].values).v;
@@ -179,7 +179,7 @@ TEST_CASE("run : deux exécutions, 1 et 4 threads, donnent les mêmes octets", "
         return std::get<output::Int64Data>(it->values).v;
     };
     for (std::size_t i = 0; i < t.rows(); ++i) {
-        CHECK(col("alive_start")[i] + col("births")[i] == col("alive_end")[i] + col("deaths")[i]);
+        CHECK(col("alive_start")[i] + col("births")[i] + col("arrivals")[i] == col("alive_end")[i] + col("deaths")[i]);
     }
     const auto meta = agg->metadata;
     CHECK(std::ranges::find(meta, std::pair<std::string, std::string>{"microsim.table", "aggregates"}) != meta.end());
