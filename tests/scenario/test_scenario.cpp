@@ -247,6 +247,9 @@ TEST_CASE("contrôles du scénario résolu", "[fast][scenario]") {
     // check_params des paramètres, avec le chemin TOML du champ fautif.
     CHECK(has_error(resolve_err(ok, {"engine.mortality.gompertz_b=-1"}), ScenarioErrorKind::InvalidValue,
                     "engine.mortality.gompertz_b"));
+    // Un fichier de cibles hérité ne compte pas quand la source change : même scénario que sans lui.
+    CHECK(resolve_ok(ok, {"alignment.source=\"none\"", "alignment.file=\"absent.csv\""}).sha256 ==
+          resolve_ok(ok, {"alignment.source=\"none\""}).sha256);
     CHECK(has_error(resolve_err(ok, {"alignment.source=\"file\""}), ScenarioErrorKind::MissingKey, "alignment.file"));
     CHECK(has_error(resolve_err(ok, {"alignment.theta.min=2"}), ScenarioErrorKind::InvalidValue, "alignment.theta"));
     CHECK(has_error(resolve_err(ok, {"output.panel=[\"persons\", \"persons\"]"}), ScenarioErrorKind::InvalidValue,

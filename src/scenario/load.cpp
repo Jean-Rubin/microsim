@@ -840,9 +840,6 @@ void check_scenario(const Scenario& s, ScenarioErrors& errors) {
     if (s.alignment.source == AlignmentSource::File && s.alignment.file.path.empty()) {
         err(ScenarioErrorKind::MissingKey, "alignment.file", "fichier des cibles (source = \"file\")");
     }
-    if (s.alignment.source != AlignmentSource::File && !s.alignment.file.path.empty()) {
-        err(ScenarioErrorKind::InvalidValue, "alignment.file", "absent sauf si source = \"file\"", s.alignment.file.path);
-    }
     if (auto reason = check_alignment(AlignmentParams{s.alignment.theta, {}})) {
         err(ScenarioErrorKind::InvalidValue, "alignment.theta", std::string{*reason});
     }
@@ -1130,6 +1127,9 @@ std::expected<ResolvedScenario, ScenarioErrors> resolve_scenario(const fs::path&
     decode_document(merged, out.scenario, merged_ctx, /*allow_extends=*/false);
     if (!errors.empty()) {
         return std::unexpected(std::move(errors));
+    }
+    if (out.scenario.alignment.source != AlignmentSource::File) {
+        out.scenario.alignment.file = {};  // hérité de la base, sans objet pour cette source
     }
     check_scenario(out.scenario, errors);
     if (!errors.empty()) {

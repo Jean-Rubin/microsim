@@ -54,7 +54,7 @@ Le scénario **résolu** (après fusion, défauts compris) est sérialisé sous 
 - une ligne `clé.pointée = valeur` par feuille, triée par segments ;
 - flottants au plus court aller-retour (`std::to_chars`), avec `.0` si besoin ; entiers en décimal ;
 - valeur facultative absente (`legislation.reforme_rg.*`) : ligne omise ;
-- `alignment.file` omis si `alignment.source` n'est pas `file` ;
+- `alignment.file` ignoré et omis si `alignment.source` n'est pas `file` : une surcouche peut changer la source sans retirer le fichier de sa base ;
 - un fichier d'entrée est remplacé par `"sha256:<contenu>"`, un dossier par une table `{nom_de_fichier = "sha256:…"}` de ses fichiers : le hash dépend du contenu des entrées, pas de leur emplacement.
 
 Le hash du scénario est le SHA-256 de ce texte ; le hash court en est les 12 premiers caractères hexadécimaux. Deux fichiers qui ne diffèrent que par la mise en forme, l'ordre des clés, les commentaires ou la notation des nombres ont le même hash. Les `--set` n'entrent dans le hash que par leur effet : un `--set` et la surcouche équivalente donnent le même hash (testé), et les `--set` sont en plus inscrits tels quels dans le manifeste.
