@@ -365,8 +365,8 @@ TEST_CASE("salaires : le salaire moyen du modèle suit le SMPT", "[fast][long][p
     const auto death = pop.get<persons::DeathDate>();
     for (const auto& [an, milliers] : insee) {
         // Avant le rejeu, personne n'est parti à la retraite : les moins de 60 ans seulement.
-        const auto cellule = [&, an = an](PersonId p) -> std::optional<std::size_t> {
-            const int age = an - static_cast<int>(year_of(cols.salarie.birth[p]));
+        const auto cellule = [&, annee = an](PersonId p) -> std::optional<std::size_t> {
+            const int age = annee - static_cast<int>(year_of(cols.salarie.birth[p]));
             return age >= 15 && age < 60 ? std::optional{sex_index(pop.get<persons::Sex>()[p]) * 9 +
                                                          static_cast<std::size_t>((age - 15) / 5)}
                                          : std::nullopt;
