@@ -37,6 +37,7 @@ add_library(microsim_core STATIC
   src/population/foyers.cpp
   src/population/synthetic.cpp
   src/population/coverage.cpp
+  src/population/duplication.cpp
   src/engine/alignment.cpp
   src/engine/alignment_targets.cpp
   src/calibration/moments.cpp

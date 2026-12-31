@@ -182,6 +182,10 @@ using AlignmentLogId = Id<struct AlignmentLogTag>;
 using LegislationLogId = Id<struct LegislationLogTag>;
 using MatchingLogId = Id<struct MatchingLogTag>;
 
+/// Foyer d'origine : personnes reliées par une union, une filiation ou un ménage (population/duplication.hpp).
+/// Ce n'est pas une ligne de table.
+using FoyerId = Id<struct FoyerTag>;
+
 /// Dates au jour près (SPEC.md § 3.3), cohérentes avec les dates Catala.
 using Date = std::chrono::sys_days;
 using Year = std::chrono::year;
