@@ -7,6 +7,7 @@
 #include "microsim/engine/bilan.hpp"
 #include "microsim/engine/transitions.hpp"
 #include "microsim/population/acces_emploi.hpp"
+#include "microsim/population/demographie.hpp"
 #include "microsim/population/replay.hpp"
 #include "microsim/population/synthetic.hpp"
 
@@ -335,29 +336,71 @@ TEST_CASE("salaires : profil par âge", "[fast][population]") {
 TEST_CASE("salaires : le salaire moyen du modèle suit le SMPT", "[fast][population]") {
     // En euros de 2020 au sens du salaire moyen : constant d'une année à l'autre, diplômes et âges compris.
     const SalaireParams s;
-    CHECK(s.structure_en(1950) == Coefficient{1220});
-    CHECK(s.structure_en(2005) == Coefficient{1078});  // milieu de 1,105 et 1,05, arrondi
-    CHECK(s.structure_en(2070) == Coefficient{950});
-    const Population pop = generer(sans_arrivees(2020y, 12'000));
+    CHECK(s.structure_en(1950) == Coefficient{1180});
+    CHECK(s.structure_en(2005) == Coefficient{1065});  // milieu de 1,085 et 1,045
+    CHECK(s.structure_en(2070) == Coefficient{955});
+    // Chaque sexe et chaque âge pèse comme dans la population de l'Insee (params/demographie/) : milliers de
+    // personnes au 1er janvier, par cinq ans d'âge atteint de 15 à 59 ans, hommes puis femmes. Sans cela, 1970
+    // ne compterait guère que des jeunes : les salariés âgés de l'époque sont morts avant T0.
+    struct Pyramide {
+        int annee;
+        std::array<std::array<double, 9>, 2> milliers;
+    };
+    const std::array<Pyramide, 6> insee{{
+        {1970, {{{2095, 2189, 1550, 1559, 1682, 1710, 1635, 1029, 1254}, {2036, 2102, 1442, 1462, 1606, 1662, 1657, 1072, 1363}}}},
+        {1985, {{{2197, 2182, 2117, 2147, 2232, 1536, 1486, 1546, 1501}, {2096, 2148, 2111, 2121, 2154, 1476, 1457, 1567, 1590}}}},
+        {1995, {{{2020, 2155, 2166, 2237, 2192, 2166, 2205, 1495, 1405}, {1931, 2115, 2172, 2254, 2221, 2185, 2177, 1479, 1445}}}},
+        {2005, {{{2116, 2026, 1922, 2134, 2211, 2238, 2148, 2089, 2101}, {2029, 2011, 1949, 2161, 2246, 2302, 2232, 2177, 2163}}}},
+        {2015, {{{2097, 1946, 1951, 1998, 2017, 2212, 2227, 2210, 2076}, {1996, 1889, 1997, 2085, 2079, 2249, 2280, 2291, 2202}}}},
+        {2019, {{{2162, 1963, 1864, 1971, 2062, 2014, 2249, 2194, 2140}, {2048, 1886, 1882, 2078, 2171, 2077, 2294, 2266, 2256}}}},
+    }};
+    const auto demographie = charger_demographie(std::filesystem::path{MICROSIM_PARAMS_DIR} / "demographie");
+    REQUIRE(demographie.has_value());
+    SyntheticParams sp = sans_arrivees(2020y, 43'000);
+    sp.situation = demographie->situation;
+    const Population pop = generer(sp);
     EpisodeColumns cols{pop.get<episodes::Start>(), pop.get<episodes::End>(), pop.get<episodes::State>(),
                         pop.get<episodes::Wage>(), pop.get<episodes::Quotite>()};
     cols.salarie = SalarieColumns{&s, pop.get<episodes::Person>(), pop.get<persons::BirthDate>(), {}, {}};
-    for (const int an : {1970, 1985, 1995, 2005, 2015, 2019}) {
-        double masse = 0, jours = 0;
+    const auto death = pop.get<persons::DeathDate>();
+    for (const auto& [an, milliers] : insee) {
+        // Avant le rejeu, personne n'est parti à la retraite : les moins de 60 ans seulement.
+        const auto cellule = [&, an = an](PersonId p) -> std::optional<std::size_t> {
+            const int age = an - static_cast<int>(year_of(cols.salarie.birth[p]));
+            return age >= 15 && age < 60 ? std::optional{sex_index(pop.get<persons::Sex>()[p]) * 9 +
+                                                         static_cast<std::size_t>((age - 15) / 5)}
+                                         : std::nullopt;
+        };
+        std::array<double, 18> masse{}, jours{}, vivants{};
+        for (const PersonId p : pop.table<Persons>().row_ids()) {
+            if (const auto c = cellule(p); c && (!death[p] || *death[p] > first_day_of(Year{an}))) {
+                vivants[*c] += 1.0;
+            }
+        }
         for (const EpisodeId e : pop.table<Episodes>().row_ids()) {
             const Date debut = std::max(cols.start[e], first_day_of(Year{an}));
             const Date fin = std::min(cols.end[e].value_or(pop.as_of()), first_day_of(Year{an + 1}));
-            // Avant le rejeu, personne n'est parti à la retraite : les moins de 60 ans seulement.
-            const int age = an - static_cast<int>(year_of(cols.salarie.birth[cols.salarie.person[e]]));
-            if (is_employment(cols.state[e]) && debut < fin && age < 60) {
+            const auto c = cellule(cols.salarie.person[e]);
+            if (c && is_employment(cols.state[e]) && debut < fin) {
                 const double j = static_cast<double>((fin - debut).count());
-                masse += j * static_cast<double>(salaire_annuel(cols, e, Year{an}).value());
-                jours += j;
+                masse[*c] += j * static_cast<double>(salaire_annuel(cols, e, Year{an}).value());
+                jours[*c] += j;
             }
         }
+        double m = 0, j = 0;
+        int cellules = 0;
+        for (std::size_t c = 0; c < 18; ++c) {
+            if (vivants[c] < 60.0) {
+                continue;  // femmes de 55 à 59 ans en 1970 : presque aucune n'est encore là en 2020
+            }
+            ++cellules;
+            m += milliers[c / 9][c % 9] * masse[c] / vivants[c];
+            j += milliers[c / 9][c % 9] * jours[c] / vivants[c];
+        }
         INFO("année " << an);
+        CHECK(cellules >= (an == 1970 ? 15 : 18));
         // SMPT de 2020 : 36 231 €. Tolérance : 3 %.
-        CHECK(masse / jours == Approx(3'623'110.0).epsilon(0.03));
+        CHECK(m / j == Approx(3'623'110.0).epsilon(0.03));
     }
 }
 

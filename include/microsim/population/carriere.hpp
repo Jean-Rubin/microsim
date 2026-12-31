@@ -225,7 +225,9 @@ struct EmploiPrecedent {
 ///
 /// Correction de structure : les salaires du modèle suivent le salaire moyen (macro, SMPT), qui compte
 /// déjà la hausse des diplômes et le vieillissement. Sans elle, ces effets compteraient deux fois. Elle
-/// vaut salaire moyen du modèle en 2020 / salaire moyen du modèle cette année-là, en euros de 2020.
+/// vaut salaire moyen du modèle en 2020 / salaire moyen du modèle cette année-là, en euros de 2020. Chaque
+/// sexe et chaque âge y pèsent comme dans la population de l'Insee de l'année : les salariés âgés de 1970
+/// ne sont plus là en 2020.
 /// À recalculer si la loi de carrière ou celle des salaires change (tests/population/test_carriere.cpp).
 struct SalaireParams {
     static constexpr std::size_t kPoints = 6;
@@ -248,7 +250,7 @@ struct SalaireParams {
     std::array<double, kPoints> profil{0.60, 0.63, 0.81, 1.0, 1.05, 1.065};
     /// Correction de structure par année : linéaire entre ces points, constante en dehors.
     std::array<int, kAnnees> structure_annees{1970, 1980, 1990, 2000, 2010, 2020, 2030, 2040};
-    std::array<double, kAnnees> structure{1.22, 1.17, 1.15, 1.105, 1.05, 1.0, 0.955, 0.95};
+    std::array<double, kAnnees> structure{1.18, 1.16, 1.135, 1.085, 1.045, 1.0, 0.97, 0.955};
 
     [[nodiscard]] MilliLog effet(double z) const noexcept {
         return MilliLog{static_cast<MilliLog::rep>(std::lround(1000.0 * sigma_effet * z))};
