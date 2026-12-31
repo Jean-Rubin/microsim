@@ -84,7 +84,7 @@ struct ReplayError {
                                                                              rng::Replication replication);
 
 /// Second temps : allocataires de T0, puis départs et effets de T0 (points 2 et 3). Entre les deux, la
-/// population peut être calée et dupliquée (population/calage.hpp).
+/// population peut être calée et dupliquée (calibration/calage.hpp).
 [[nodiscard]] std::expected<Population, ReplayError> ouvrir_t0(PopulationPasseRejoue&& passe,
                                                                const legislation::ContexteRg& reference,
                                                                const DepartureParams& departure, rng::Seed seed,

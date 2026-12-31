@@ -41,6 +41,8 @@ add_library(microsim_core STATIC
   src/engine/alignment.cpp
   src/engine/alignment_targets.cpp
   src/calibration/moments.cpp
+  src/calibration/poids.cpp
+  src/calibration/calage.cpp
   src/engine/transition_params.cpp
   src/engine/progressive.cpp
   src/engine/emploi_retraite.cpp

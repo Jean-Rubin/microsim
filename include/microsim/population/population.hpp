@@ -73,7 +73,7 @@ public:
 };
 
 /// Population dont le passé est rejoué, mais sans rien de T0 : ni allocataire de l'ASPA, ni départ
-/// planifié. C'est là que se placent le calage et la duplication (J5, tâche 9 ; population/calage.hpp) :
+/// planifié. C'est là que se placent le calage et la duplication (J5, tâche 9 ; calibration/calage.hpp) :
 /// les copies partagent leur passé et divergent dès T0. Un type à part, pour que le moteur ne puisse pas
 /// simuler une population à qui il manque les départs de T0 (ouvrir_t0, population/replay.hpp).
 class PopulationPasseRejoue {
