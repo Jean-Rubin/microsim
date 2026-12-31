@@ -72,10 +72,12 @@ La liste complète est dans [plan-J4-bis.md](plan-J4-bis.md), « Points laissés
 ## Dépendances
 
 ```
-0 ─> 1 ─> 2 ─> 3 ─> 4 ─> 5 ─> 6 (clôture J5-A) ─┬─> 7 ─> 8 ─> 9 ─> 10 ─┐
-     │                                          └─> 11 ─> 12 ──────────┼─> 14 ─> 15 ─> 16
-     └─> 13 (le moteur actuel suffit) ─────────────────────────────────┘
+0 ─> 1 ─> 2 ─> 3 ─> 4 ─> 5 ─> 6 (clôture J5-A) ─┬─> 7 ─> 8 ─> 9 ─> 10 ─> 10 bis ─┐
+     │                                          └─> 11 ─> 12 ────────────────────┼─> 14 ─> 15 ─> 16
+     └─> 13 (le moteur actuel suffit) ───────────────────────────────────────────┘
 ```
+
+La tâche 10 bis, ajoutée le 31 décembre 2026, passe avant la 11 : elle change les carrières et les pensions que la 11 lira.
 
 La tâche 0 passe avant tout calage : elle change des pensions. Les tâches 1 et 13 ne dépendent pas de son code.
 
@@ -572,7 +574,7 @@ La tâche 0 passe avant tout calage : elle change des pensions. Les tâches 1 et
     - **Moments `calage_population`** : 16 hors tolérance sur 39 avant, 12 après. Réparés : pension moyenne et durées cotisées des hommes. Restent la fonction publique, les nouveaux retraités, la médiane des pensions et les durées des femmes : aucun ne relève des poids.
     - **Poids** : rapports de 0,21 à 4,21 pour des bornes de 0,2 et 5 ; coefficient de variation de 0,17 à 0,18 ; 97 % de taille efficace, 90 % après l'arrondi. Copies, sur 43 000 foyers : 2 244 disparaissent, 38 553 restent uniques, 2 203 sont copiés deux à quatre fois.
     - **Masses**, deux graines : droits propres de 2020 +2,5 et +4,5 %, réversions −6,6 et −8,7 %, cumul de 2020 à 2070 −0,6 et −0,4 %. Pension moyenne de droit propre en 2020 : hommes de 1 832 à 1 961 €, femmes de 1 192 à 1 176 €.
-    - **Choix à confirmer** : la médiane des pensions des femmes n'est **pas** une marge. La tenir par les poids retire 13 % des retraités de la fonction publique. Les deux options donnent la même masse totale à 0,1 point près.
+    - **Choix confirmé** par l'utilisateur le 31 décembre 2026 : la médiane des pensions des femmes n'est **pas** une marge. La tenir par les poids retire 13 % des retraités de la fonction publique. Les deux options donnent la même masse totale à 0,1 point près.
     - **Correction de structure des salaires (EAD-082)** : refaite pour la population calée seulement, dans `base-calee.toml`. Sans cela, le salaire moyen dépassait le SMPT de 3,6 % au plus, pour une tolérance de 3 %.
     - **Temps** : 1 thread, natif, 10⁵ personnes, médiane de cinq mesures alternées.
 
@@ -604,6 +606,14 @@ La tâche 0 passe avant tout calage : elle change des pensions. Les tâches 1 et
   - Au registre : émigration non simulée (seul le solde l'est), carrière étrangère ignorée, condition de résidence de l'ASPA.
   - `compare` : les arrivants entrent dans le champ.
   - *Fin* : population par âge comparée à l'Insee en 2030, 2050 et 2070.
+- [ ] **10 bis. AVPF et carrières des mères** (décidée le 31 décembre 2026, après la tâche 9)
+  - **Constat** : à 40 ans, les femmes du modèle ont 57 trimestres cotisés au lieu de 50, et 59 validés au lieu de 65. L'arrêt de travail ne dépend pas des enfants, et l'assurance vieillesse des parents au foyer (CSS, art. L. 381-1) n'existe pas (EAD-008, EAD-081). Pension médiane des femmes en 2020 : 1 201 € au lieu de 1 013 €.
+  - **Essai préalable**, hors du dépôt, à 10⁵ personnes, une réplication, sans calage : l'AVPF seule, donnée aux mères sans emploi d'un enfant de moins de 3 ans ou d'au moins trois mineurs, porte les durées validées à 64,3 trimestres à 40 ans et 32,6 à 30 ans, dans leur tolérance ; mais la médiane **monte** à 1 225 €, et les nouvelles retraitées restent à 1 650 € environ. Les deux volets vont donc ensemble.
+  - **Carrières** : sorties et retours à l'emploi des mères selon l'âge et le nombre de leurs enfants, sans quitter les taux d'emploi de l'Insee par sexe et par âge. Même loi pour le passé et la simulation.
+  - **AVPF** : conditions de chaque époque depuis 1972, report au compte, trimestres validés mais non cotisés, plafonds du minimum contributif et des carrières longues. Catala et natif. Ce que la population ne permet pas (ressources, prestations, aidants) est imputé et inscrit au registre.
+  - **Repères** hors protocole : 46,5 % des retraitées nées en 1948 en ont, 30 trimestres chacune (Cnav, [COR, document n° 2369](https://www.cor-retraites.fr/sites/default/files/2019-06/doc-2369.pdf)) ; 57 % des nouvelles retraitées de 2020 (Cnav) ; 10 à 11 trimestres en moyenne pour les femmes nées dans les années 1950 ([COR, 24 octobre 2012, document n° 5](https://www.cor-retraites.fr/sites/default/files/2019-06/doc-1855.pdf)).
+  - Correction de structure des salaires (EAD-082) et calage de `base-calee.toml` refaits si besoin. Revoir si les durées des femmes peuvent devenir des marges.
+  - *Fin* : durées des femmes et incidence de l'AVPF comparées aux sources ; tableau des moments `calage_population` avant et après, échecs compris, dont la médiane des femmes ; garde-fou de 20 s tenu.
 
 ## Lot C : les comportements
 

@@ -523,7 +523,7 @@ Soixante et une marges, plus le nombre de personnes. Usages `entree` et `calage_
 
 | Écartée | Raison |
 | :- | :- |
-| **Médiane des pensions des femmes** | le modèle ne peut pas la porter : 1 196 € au lieu de 1 013 €. Les poids y arrivent, mais en retirant 13 % des retraités du SRE et de la CNRACL, dont les pensions entourent cette médiane ; la dispersion des poids passe de 0,18 à 0,26. **Choix à confirmer**, chiffré plus bas |
+| **Médiane des pensions des femmes** | le modèle ne peut pas la porter : 1 196 € au lieu de 1 013 €. Les poids y arrivent, mais en retirant 13 % des retraités du SRE et de la CNRACL, dont les pensions entourent cette médiane ; la dispersion des poids passe de 0,18 à 0,26. **Choix confirmé** le 31 décembre 2026, chiffré plus bas |
 | Trimestres cotisés | contredisent les validés : le modèle a trop peu de trimestres assimilés, et aucun poids ne corrige un écart commun à tous. Le validé ouvre les droits |
 | Durées des femmes | cotisés trop hauts et validés trop bas à la fois. L'assurance vieillesse des parents au foyer n'existe pas dans le modèle |
 | Durées à 30 et 40 ans des générations suivies plus longtemps | contrôle, publié plus bas |
@@ -617,7 +617,7 @@ Aucune borne n'est touchée ; des bornes de 0,1 à 10 donnent la même dispersio
 
 Le stock de 2020 monte parce que la pension moyenne des hommes était trop basse ; les réversions baissent parce que leur part était trop haute. Les générations de 1954 à 1985 ont des carrières plus courtes : l'effet s'inverse vers 2030.
 
-### Choix à confirmer : la médiane des femmes
+### Choix confirmé le 31 décembre 2026 : la médiane des femmes
 
 | | Sans (retenu) | Avec |
 | :- | -: | -: |
