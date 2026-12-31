@@ -229,7 +229,7 @@ TEST_CASE("carrière : simuler dix ans ou les générer donne les mêmes taux d'
 }
 
 TEST_CASE("carrière : l'activité d'une mère dépend du plus jeune, quel que soit l'ordre des filiations",
-          "[fast][population][engine]") {
+          "[fast][population][engine][omp]") {
     const auto jour = [](int y) -> Date { return std::chrono::sys_days{year{y} / 6 / 1}; };
     // Deux enfants, nés en 2009 et en 2018, inscrits dans un ordre ou dans l'autre.
     const auto simuler = [&](bool aine_d_abord) {

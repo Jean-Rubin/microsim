@@ -180,7 +180,7 @@ TEST_CASE("AVPF : rang permanent, uniforme", "[fast][rng][avpf]") {
     }
 }
 
-TEST_CASE("AVPF : carrières rejouées, incidence et levier", "[fast][legislation][avpf]") {
+TEST_CASE("AVPF : carrières rejouées, incidence et levier", "[fast][legislation][avpf][omp]") {
     // Femmes nées de 1944 à 1960, à T0 : la moitié environ a des trimestres de parent au foyer
     // (docs/sources-J5.md, § 14), une trentaine chacune : 28 à 32 selon la Cnav. Aucun sans le levier.
     const Population pop = replayed_population(rng::Seed{20'201}, 2'000);
