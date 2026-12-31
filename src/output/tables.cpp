@@ -21,6 +21,7 @@ using namespace detail;
 enum Measure : std::size_t {
     AliveStart,
     Births,
+    Arrivals,
     Deaths,
     AliveEnd,
     Departures,
@@ -101,6 +102,7 @@ enum Measure : std::size_t {
 constexpr std::array<std::string_view, kMeasureCount> kMeasureNames{
     "alive_start",           // vivants au 1er janvier de l'année
     "births",                // nés dans l'année
+    "arrivals",              // immigration nette de l'année, datée du 1er janvier suivant et comptée dans alive_end
     "deaths",                // décédés dans l'année
     "alive_end",             // vivants au 1er janvier suivant
     "departures",            // départs en retraite de l'année (persons::DateDepart)
@@ -336,6 +338,7 @@ void YearlyTables::add_year(const Population& pop, Year y) {
     const auto death = pop.get<persons::DeathDate>();
     const auto sex = pop.get<persons::Sex>();
     const auto diploma = pop.get<persons::Diploma>();
+    const auto arrivee = pop.get<persons::Arrivee>();
 
     int gmin = static_cast<int>(y);
     for (std::size_t i = 0; i < n; ++i) {
@@ -355,15 +358,18 @@ void YearlyTables::add_year(const Population& pop, Year y) {
     for (std::size_t i = 0; i < n; ++i) {
         const PersonId p{static_cast<PersonId::rep>(i)};
         // Le jour du décès compris : une mort du 1er janvier est de l'année qu'elle ouvre.
-        const bool a0 = birth[p] < start && (!death[p] || *death[p] >= start);
-        const bool born = birth[p] >= start && birth[p] < end;
+        // Une arrivée pendant l'année est datée du 1er janvier suivant : elle ne compte pas au début.
+        const bool arrived = arrivee[p] == end;
+        const bool a0 = !arrived && birth[p] < start && (!death[p] || *death[p] >= start);
+        const bool born = !arrived && birth[p] >= start && birth[p] < end;
         const bool a1 = birth[p] < end && (!death[p] || *death[p] >= end);
-        if (!a0 && !born) {
+        if (!a0 && !born && !arrived) {
             continue;
         }
         auto& c = m[cell_of(p)];
         c[AliveStart] += a0 ? 1 : 0;
         c[Births] += born ? 1 : 0;
+        c[Arrivals] += arrived ? 1 : 0;
         c[AliveEnd] += a1 ? 1 : 0;
         c[Deaths] += a1 ? 0 : 1;
         alive_end[i] = a1 ? 1 : 0;
@@ -565,7 +571,7 @@ void YearlyTables::add_year(const Population& pop, Year y) {
                 const auto gen = static_cast<std::int32_t>(gmin + static_cast<int>(g));
                 const std::int8_t sex_code = static_cast<std::int8_t>(s);
                 const std::int8_t dip_code = code(static_cast<Diploma>(d));
-                if (m[k][AliveStart] + m[k][Births] > 0) {
+                if (m[k][AliveStart] + m[k][Births] + m[k][Arrivals] > 0) {
                     push_keys(aggregates_, keys_);
                     i32(aggregates_.columns[2]).push_back(year32);
                     codes(aggregates_.columns[3]).push_back(sex_code);
@@ -615,6 +621,7 @@ template <> inline constexpr std::string_view column_name<persons::DepartAnticip
 template <> inline constexpr std::string_view column_name<persons::DateDepart> = "date_depart";
 template <> inline constexpr std::string_view column_name<persons::PlannedProgressive> = "planned_progressive";
 template <> inline constexpr std::string_view column_name<persons::EffetSalaire> = "effet_salaire";
+template <> inline constexpr std::string_view column_name<persons::Arrivee> = "arrivee";
 template <> inline constexpr std::string_view column_name<unions::PartnerA> = "partner_a";
 template <> inline constexpr std::string_view column_name<unions::PartnerB> = "partner_b";
 template <> inline constexpr std::string_view column_name<unions::Start> = "start";

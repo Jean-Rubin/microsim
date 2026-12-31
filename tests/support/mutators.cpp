@@ -1573,6 +1573,27 @@ Mutation minor_away_from_parents(Population pop, const Graft& g) {
     return {std::move(pop), c};
 }
 
+/// Arrivée après la date d'observation, avant la naissance, après le décès, ou après le premier épisode.
+Mutation arrivee_inconsistent(Population pop) {
+    const Date a = pop.as_of();
+    const Date birth = add_years(a, years{-30});
+    const int cas = static_cast<int>(draw(0, 3));
+    const Date mort = add_years(a, years{-2});
+    const PersonId p = add_person(pop, add_household(pop), birth, cas == 2 ? std::optional<Date>{mort} : std::nullopt);
+    Date d = plus_days(a, draw(1, 30));
+    if (cas == 1) {
+        d = plus_days(birth, -draw(1, 30));
+    } else if (cas == 2) {
+        d = plus_days(mort, draw(1, 30));
+    } else if (cas == 3) {
+        const Date debut = add_years(a, years{-10});
+        add_episode(pop, p, debut, std::nullopt, EpisodeState::Inactivity, Cents{0});
+        d = plus_days(debut, draw(1, 30));
+    }
+    pop.get_mut<persons::Arrivee>()[p] = d;
+    return {std::move(pop), p};
+}
+
 // --- Journal de l'appariement -----------------------------------------------------
 
 /// Ligne datée d'une année non encore simulée, effectif négatif, ou bilan faux.
@@ -1627,6 +1648,7 @@ Mutation mutate(InvariantId id, Population pop) {
             pop.get_mut<persons::EffetSalaire>()[p] = kEffetSalaireMax + MilliLog{1};
             return {std::move(pop), p};
         }
+        case InvariantId::ArriveeInconsistent: return arrivee_inconsistent(std::move(pop));
         case InvariantId::EmploiProgressifInconsistent: return emploi_progressif_inconsistent(std::move(pop));
         case InvariantId::PlannedEffetRgInvalid: return planned_effet_rg_invalid(std::move(pop), g);
         case InvariantId::SearchSinceInvalid: return search_since_invalid(std::move(pop), g);

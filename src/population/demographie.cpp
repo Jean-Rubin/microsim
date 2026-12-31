@@ -262,6 +262,7 @@ std::expected<Demographie, DemographieError> charger_demographie(const std::file
 
 void brancher_demographie(EngineParams& p, const Demographie& d) {
     p.mortality.table = TauxMortalite{d.premiere_annee, d.quotients, d.par_diplome, p.diplomes};
+    p.immigration.situation = d.situation;
     const FertilityParams& f = p.fertility;
     p.fertility.table = TauxFecondite{
         d.premiere_annee, d.naissances, d.part_en_couple(),

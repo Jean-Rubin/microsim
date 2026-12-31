@@ -2,6 +2,7 @@
 
 // Outils de test du moteur temporel (tâche 6).
 
+#include "microsim/calibration/moments.hpp"
 #include "microsim/engine/annual_schedule.hpp"
 #include "microsim/engine/simulate.hpp"
 #include "microsim/engine/transition_params.hpp"
@@ -192,6 +193,17 @@ inline EngineParams parametres_de_reference() {
         brancher_demographie(e, *demographie);
         return e;
     }();
+    return p;
+}
+
+/// Les mêmes, avec l'immigration nette que donne le solde publié par l'Insee.
+inline EngineParams parametres_avec_immigration() {
+    EngineParams p = parametres_de_reference();
+    const auto cibles = charger_moments(std::filesystem::path{MICROSIM_PARAMS_DIR} / "cibles/population_insee.csv");
+    REQUIRE(cibles.has_value());
+    auto f = flux_migratoires(*cibles, Year{2020});
+    REQUIRE(f.has_value());
+    p.immigration.flux = std::move(*f);
     return p;
 }
 

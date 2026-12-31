@@ -25,6 +25,7 @@
 #include "microsim/calibration/calage.hpp"
 #include "microsim/engine/annual_schedule.hpp"
 #include "microsim/engine/departure.hpp"
+#include "microsim/engine/immigration.hpp"
 #include "microsim/engine/simulate.hpp"
 #include "microsim/legislation/module_rg.hpp"
 #include "microsim/population/replay.hpp"
@@ -228,6 +229,7 @@ Repetition run_once(const scenario::Scenario& s, const app::pipeline::Prepared& 
                                     PartnerMatching{p.engine},
                                     Births{p.engine, ValidationBounds{}}, HouseholdDynamics{p.engine},
                                     legislation::LegislationRg{e_ctx}, legislation::AllocationsAspa{e_ctx},
+                                    NetImmigration{p.engine},
                                     make_departure(p.engine.departure, f_ctx)};
     SimulationOptions opts = app::pipeline::simulation_options(s, p, rng::Replication{0});
     opts.audit = nullptr;

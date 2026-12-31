@@ -25,3 +25,8 @@ taux_emploi = "../params/taux_emploi.csv"            # par sexe et âge, 1975 à
 # taux : l'alignement n'ôte que l'aléa des petits effectifs et l'écart de fécondité dû aux couples simulés.
 source = "file"
 file = "../params/cibles/alignement_insee.csv"
+
+[immigration]
+# Solde migratoire de l'Insee par sexe et âge, ramené à la taille simulée à T0 (EAD-087).
+source = "file"
+file = "../params/cibles/population_insee.csv"

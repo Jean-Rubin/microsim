@@ -100,6 +100,9 @@ struct PlannedProgressive : Column<Persons, std::optional<Date>> {};
 // Écart permanent du salaire à la médiane des emplois du même sexe et du même diplôme, tiré une fois pour toute
 // la vie (population/carriere.hpp, SalaireParams ; J5, tâche 7).
 struct EffetSalaire : Column<Persons, MilliLog> {};
+// Premier jour en France d'une personne ajoutée par NetImmigration (engine/immigration.hpp) ; absente : là à T0, ou
+// née dans le modèle. Aucun épisode, aucun droit avant cette date (J5, tâche 10).
+struct Arrivee : Column<Persons, std::optional<Date>>, WriteOnce {};
 }  // namespace persons
 
 /// Borne de persons::EffetSalaire, en valeur absolue.
@@ -414,7 +417,7 @@ using PersonsTable = Table<Persons, persons::Sex, persons::Diploma, persons::Bir
                            persons::DeathDate, persons::Household, persons::PlannedRetirement,
                            persons::PlannedEffetRg, persons::SearchSince, persons::Versant,
                            persons::DebutActivite, persons::DepartAnticipe, persons::DateDepart,
-                           persons::PlannedProgressive, persons::EffetSalaire>;
+                           persons::PlannedProgressive, persons::EffetSalaire, persons::Arrivee>;
 using HouseholdsTable = Table<Households>;
 using UnionsTable = Table<Unions, unions::PartnerA, unions::PartnerB, unions::Start, unions::End,
                           unions::EndReason, unions::MarriageDate>;

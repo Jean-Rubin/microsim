@@ -35,6 +35,7 @@ add_library(microsim_core STATIC
   src/population/acces_emploi.cpp
   src/population/demographie.cpp
   src/population/foyers.cpp
+  src/population/immigration.cpp
   src/population/synthetic.cpp
   src/population/coverage.cpp
   src/population/duplication.cpp
@@ -51,6 +52,7 @@ add_library(microsim_core STATIC
   src/engine/matching.cpp
   src/engine/births.cpp
   src/engine/households.cpp
+  src/engine/immigration.cpp
   src/engine/bilan.cpp
   src/macro/hypotheses.cpp
   src/legislation/adaptation_rg.cpp

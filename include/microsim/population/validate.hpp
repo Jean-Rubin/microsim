@@ -78,6 +78,8 @@ enum class InvariantId : std::uint16_t {
     PlannedProgressiveInvalid = 26,
     // Écart permanent du salaire de plus de kEffetSalaireMax en valeur absolue (J5, tâche 7).
     EffetSalaireOutOfRange = 27,
+    // Arrivée après as_of, avant la naissance, après le décès, ou après le début d'un épisode (J5, tâche 10).
+    ArriveeInconsistent = 28,
 
     // Unions.
     UnionSamePerson = 30,
@@ -317,6 +319,7 @@ inline constexpr std::array kAllInvariants{
     InvariantId::PlannedEffetRgInvalid,
     InvariantId::PlannedProgressiveInvalid,
     InvariantId::EffetSalaireOutOfRange,
+    InvariantId::ArriveeInconsistent,
     InvariantId::UnionSamePerson,
     InvariantId::UnionEmpty,
     InvariantId::UnionAfterAsOf,

@@ -51,6 +51,7 @@ std::string_view invariant_name(InvariantId id) noexcept {
         case InvariantId::PlannedEffetRgInvalid: return "PlannedEffetRgInvalid";
         case InvariantId::PlannedProgressiveInvalid: return "PlannedProgressiveInvalid";
         case InvariantId::EffetSalaireOutOfRange: return "EffetSalaireOutOfRange";
+        case InvariantId::ArriveeInconsistent: return "ArriveeInconsistent";
         case InvariantId::UnionSplitHousehold: return "UnionSplitHousehold";
         case InvariantId::AgeOutOfRange: return "AgeOutOfRange";
         case InvariantId::DeathDateOutOfRange: return "DeathDateOutOfRange";
@@ -182,6 +183,7 @@ ViolationEntity entity_of(InvariantId id) noexcept {
         case InvariantId::PlannedEffetRgInvalid:
         case InvariantId::PlannedProgressiveInvalid:
         case InvariantId::EffetSalaireOutOfRange:
+        case InvariantId::ArriveeInconsistent:
         case InvariantId::DroitsRgMissingYear:
         case InvariantId::DroitsAgircArrcoMissingYear:
         case InvariantId::DroitsFpMissingYear:
@@ -546,8 +548,17 @@ private:
                 }
             }
         }
+        // Début du premier épisode, pour les arrivées.
+        std::vector<Date> premier(pop_.size<Persons>(), Date::max());
+        for (const auto ep : pop_.table<Episodes>().row_ids()) {
+            if (ok(masks_.episodes, ep)) {
+                Date& d = premier[pop_.get<episodes::Person>()[ep].value()];
+                d = std::min(d, pop_.get<episodes::Start>()[ep]);
+            }
+        }
         const auto progressive = pop_.get<persons::PlannedProgressive>();
         const auto effet_salaire = pop_.get<persons::EffetSalaire>();
+        const auto arrivee = pop_.get<persons::Arrivee>();
         const auto planned = pop_.get<persons::PlannedRetirement>();
         const auto effet = pop_.get<persons::PlannedEffetRg>();
         const auto anticipe = pop_.get<persons::DepartAnticipe>();
@@ -574,6 +585,10 @@ private:
             }
             if (effet_salaire[p] > kEffetSalaireMax || effet_salaire[p] < -kEffetSalaireMax) {
                 report(InvariantId::EffetSalaireOutOfRange, p);
+            }
+            if (const std::optional<Date> d = arrivee[p];
+                d && (*d > as_of_ || *d < birth_[p] || (death_[p] && *d > *death_[p]) || premier[p.value()] < *d)) {
+                report(InvariantId::ArriveeInconsistent, p);
             }
             if (anticipe[p] && (!debut[p] || (!parti && !planned[p]))) {
                 report(InvariantId::DepartAnticipeInconsistent, p);

@@ -36,6 +36,7 @@ enum class StreamId : std::uint16_t {
     CumulEmploi = 11,           // J4 bis, tâche 5
     Progressive = 12,           // J4 bis, tâche 9
     Calage = 13,                // J5, tâche 9
+    Immigration = 14,           // J5, tâche 10
 };
 
 /// Nom stable du flux (manifeste, journaux). Aussi garde-fou d'unicité (voir plus haut).
@@ -54,6 +55,7 @@ enum class StreamId : std::uint16_t {
         case StreamId::CumulEmploi: return "CumulEmploi";
         case StreamId::Progressive: return "Progressive";
         case StreamId::Calage: return "Calage";
+        case StreamId::Immigration: return "Immigration";
     }
     return {};  // valeur hors énumération : nom vide
 }
@@ -73,6 +75,7 @@ inline constexpr std::array kAllStreams{
     StreamId::CumulEmploi,
     StreamId::Progressive,
     StreamId::Calage,
+    StreamId::Immigration,
 };
 
 }  // namespace microsim::rng

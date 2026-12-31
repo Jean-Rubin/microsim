@@ -25,10 +25,13 @@
 // departure.module du scénario.
 // J3, tâche 10 : AllocationsAspa (e bis) lit les pensions que LegislationRg vient d'écrire.
 // Aucun module ne lit la table Allocations.
+// J5, tâche 10 : NetImmigration (e ter) ajoute les personnes présentes à partir du 1er janvier t+1. Après la
+// législation de l'année, qui ne doit pas les voir ; avant l'étape f, qui prépare l'année t+1 pour elles aussi.
 
 #include "microsim/engine/births.hpp"
 #include "microsim/engine/departure.hpp"
 #include "microsim/engine/households.hpp"
+#include "microsim/engine/immigration.hpp"
 #include "microsim/engine/matching.hpp"
 #include "microsim/engine/matrimonial.hpp"
 #include "microsim/engine/schedule.hpp"
@@ -75,7 +78,8 @@ using AnnualSchedule =
              Step<Stage::Matching, PartnerMatching>,
              Step<Stage::DatedEvents, Births>, Step<Stage::Households, HouseholdDynamics>,
              Step<Stage::Legislation, legislation::LegislationRg>,
-             Step<Stage::Allocations, legislation::AllocationsAspa>, Step<Stage::Retirement, DepartureSlot>>;
+             Step<Stage::Allocations, legislation::AllocationsAspa>, Step<Stage::Arrivals, NetImmigration>,
+             Step<Stage::Retirement, DepartureSlot>>;
 
 /// Exécuteur du registre de production.
 using AnnualScheduler = Scheduler<AnnualSchedule>;
@@ -90,6 +94,7 @@ using AnnualScheduler = Scheduler<AnnualSchedule>;
                            PartnerMatching{params, bounds}, Births{params, bounds},
                            HouseholdDynamics{params, bounds},
                            legislation::LegislationRg{legislation}, legislation::AllocationsAspa{legislation},
+                           NetImmigration{params, bounds},
                            make_departure(params.departure, legislation)};
 }
 

@@ -184,6 +184,18 @@ std::expected<Prepared, std::string> prepare(const Scenario& s) {
         }
         p.marges = std::move(*marges);
     }
+    if (s.immigration.source == scenario::ImmigrationSource::File) {
+        const auto lues = charger_moments(s.immigration.file.path);
+        if (!lues) {
+            return std::unexpected(lues.error().fichier.string() + ":" + std::to_string(lues.error().ligne) + " : " +
+                                   lues.error().message);
+        }
+        auto flux = flux_migratoires(*lues, s.synthetic.t0);
+        if (!flux) {
+            return std::unexpected(s.immigration.file.path + " : " + flux.error());
+        }
+        p.engine.immigration.flux = std::move(*flux);
+    }
     switch (s.alignment.source) {
         case scenario::AlignmentSource::None:
             break;

@@ -11,6 +11,7 @@ add_executable(microsim_tests
   population/test_duplication.cpp
   population/test_carriere.cpp
   population/test_demographie.cpp
+  population/test_immigration.cpp
   population/test_synthetic.cpp
   population/test_coverage.cpp
   support/population_gen.cpp
@@ -62,6 +63,7 @@ add_executable(microsim_tests
   engine/test_matrimonial.cpp
   engine/test_matching.cpp
   engine/test_households.cpp
+  engine/test_immigration.cpp
   engine/test_simulate.cpp
   engine/test_simulate_threads.cpp
   engine/test_alignment.cpp

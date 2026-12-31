@@ -14,6 +14,7 @@
 #include "microsim/population/carriere.hpp"
 #include "microsim/population/demographie.hpp"
 #include "microsim/population/enums.hpp"
+#include "microsim/population/immigration.hpp"
 #include "microsim/population/synthetic_params.hpp"
 #include "microsim/population/validate.hpp"
 #include "microsim/types.hpp"
@@ -149,6 +150,28 @@ struct HouseholdParams {
     /// Probabilité qu'un enfant mineur à la séparation soit élevé par l'ex-parent
     /// aussi. Même loi dans le générateur, comme p_custody_mother.
     double p_raised_by_ex = 0.5;
+};
+
+/// Immigration nette (engine/immigration.hpp). Sources et choix : docs/sources-J5.md, § 13 ; EAD-087.
+struct ImmigrationParams {
+    /// Arrivées par année, sexe et âge : calculées au chargement. Vides : aucune immigration.
+    FluxMigratoires flux;
+    /// Vie en couple par sexe et âge des habitants à T0, prise pour les arrivants.
+    SituationConjugale situation;
+    /// Poids de None, Secondary, Higher parmi les entrants d'au moins `age_diplome` (Insee Première n° 2051,
+    /// entrées de 2023) ; avant cet âge, ceux de la génération.
+    DiplomeParams::Poids diplomes{22.0, 26.0, 52.0};
+    std::chrono::years age_diplome{25};
+    /// Âge à partir duquel un arrivant a fini ses études.
+    std::chrono::years age_fin_etudes{23};
+    /// Part en emploi privé le jour de l'arrivée, de cet âge à `age_emploi_max` (Insee Première n° 2107 : entrés en
+    /// 2024, situation au début de 2025) ; les autres sont inactifs.
+    std::array<double, 2> part_en_emploi{0.41, 0.26};  // Male, Female
+    std::chrono::years age_emploi_max{60};
+    /// Âge, à la naissance de l'enfant, du parent choisi parmi les arrivants.
+    YearRange age_parent{std::chrono::years{18}, std::chrono::years{45}};
+    /// Âge de l'habitant qui héberge un mineur arrivé sans parent, [min, max).
+    YearRange age_hote{std::chrono::years{25}, std::chrono::years{55}};
 };
 
 /// Quotités possibles d'un temps partiel, bornes incluses.
@@ -294,6 +317,7 @@ struct EngineParams {
     UnionParams unions;
     MatchingParams matching;
     HouseholdParams households;
+    ImmigrationParams immigration;
     CumulEmploiParams cumul_emploi;
     /// Cibles d'alignement des décès et des naissances (engine/alignment.hpp).
     /// Aucune par défaut : risques de base seuls, comme à la tâche 6.

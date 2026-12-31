@@ -45,13 +45,15 @@ static_assert(fully_described<MortalityParams>() && fully_described<LabourParams
               fully_described<SalaireParams>());
 static_assert(fully_described<FertilityParams>() && fully_described<DepartureParams>());
 static_assert(fully_described<HasardCaleParams>());
+static_assert(fully_described<ImmigrationParams>());
 static_assert(fully_described<QuotiteRange>() && fully_described<CumulEmploiParams>());
 static_assert(fully_described<ThetaBounds>() && fully_described<EngineParams>());
 static_assert(fully_described<legislation::ReformeRg>() && fully_described<legislation::ReformeAgircArrco>() &&
               fully_described<legislation::ReformeAspa>() && fully_described<legislation::ReformeFp>() &&
               fully_described<legislation::ReformeCumul>());
 static_assert(fully_described<RunSection>());
-static_assert(fully_described<LegislationSection>() && fully_described<AlignmentSection>());
+static_assert(fully_described<LegislationSection>() && fully_described<AlignmentSection>() &&
+              fully_described<ImmigrationSection>());
 static_assert(fully_described<CalageParams>() && fully_described<CalageSection>());
 static_assert(fully_described<ChecksSection>() && fully_described<OutputSection>());
 static_assert(fully_described<Scenario>());
@@ -81,6 +83,8 @@ using NM = std::pair<FamilleMarges, std::string_view>;
 MICROSIM_ENUM_NAMES(FamilleMarges, NM{FamilleMarges::Population, "population"},
                     NM{FamilleMarges::SituationConjugale, "situation_conjugale"}, NM{FamilleMarges::Durees, "durees"},
                     NM{FamilleMarges::Pensions, "pensions"})
+using NI = std::pair<ImmigrationSource, std::string_view>;
+MICROSIM_ENUM_NAMES(ImmigrationSource, NI{ImmigrationSource::None, "none"}, NI{ImmigrationSource::File, "file"})
 using NC = std::pair<AlignmentCheckMode, std::string_view>;
 MICROSIM_ENUM_NAMES(AlignmentCheckMode, NC{AlignmentCheckMode::Report, "report"}, NC{AlignmentCheckMode::Fail, "fail"})
 using NV = std::pair<ValidateMode, std::string_view>;
@@ -848,6 +852,9 @@ void check_scenario(const Scenario& s, ScenarioErrors& errors) {
     if (s.alignment.source == AlignmentSource::File && s.alignment.file.path.empty()) {
         err(ScenarioErrorKind::MissingKey, "alignment.file", "fichier des cibles (source = \"file\")");
     }
+    if (s.immigration.source == ImmigrationSource::File && s.immigration.file.path.empty()) {
+        err(ScenarioErrorKind::MissingKey, "immigration.file", "population et solde migratoire de l'Insee (source = \"file\")");
+    }
     if (auto reason = check_alignment(AlignmentParams{s.alignment.theta, {}})) {
         err(ScenarioErrorKind::InvalidValue, "alignment.theta", std::string{*reason});
     }
@@ -1158,6 +1165,9 @@ std::expected<ResolvedScenario, ScenarioErrors> resolve_scenario(const fs::path&
     }
     if (out.scenario.alignment.source != AlignmentSource::File) {
         out.scenario.alignment.file = {};  // hérité de la base, sans objet pour cette source
+    }
+    if (out.scenario.immigration.source != ImmigrationSource::File) {
+        out.scenario.immigration.file = {};
     }
     if (out.scenario.calage.params.marges.empty()) {
         out.scenario.calage = {};  // sans marge, la section est sans objet

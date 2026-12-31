@@ -2,7 +2,7 @@
 
 Toute différence entre le modèle et la législation est inscrite ici (SPEC.md § 6.1), dans le même commit que le code qui l'introduit.
 
-Une mesure « à 10⁵ personnes » décrit la population de la tâche qui l'a faite. La tâche 7 de J5 a changé les carrières, les salaires, l'emploi public et les départs d'avant 2020 : les mesures d'EAD-036, 046, 050, 057, 071, 072, 073, 079, 080 et 081 sont postérieures ; **les autres décrivent l'ancienne population**, et ne valent que comme ordres de grandeur. La tâche 8 a refait la population de départ, les couples et les décès : EAD-035, 082 à 086 sont postérieures ; les mesures de la tâche 7 sont à leur tour des ordres de grandeur.
+Une mesure « à 10⁵ personnes » décrit la population de la tâche qui l'a faite. La tâche 7 de J5 a changé les carrières, les salaires, l'emploi public et les départs d'avant 2020 : les mesures d'EAD-036, 046, 050, 057, 071, 072, 073, 079, 080 et 081 sont postérieures ; **les autres décrivent l'ancienne population**, et ne valent que comme ordres de grandeur. La tâche 8 a refait la population de départ, les couples et les décès : EAD-035, 082 à 086 sont postérieures ; les mesures de la tâche 7 sont à leur tour des ordres de grandeur. La tâche 10 ajoute l'immigration : sauf dans EAD-087 et la condition de dix ans d'EAD-035, les mesures d'après 2020 sont faites sans elle.
 
 ## Modèle d'entrée
 
@@ -461,6 +461,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   - **pensions** (J4, tâche 10) : toutes les mensualités dues au 1er janvier comptent, tous régimes, réversions, secondes pensions, fractions de retraite progressive et majorations comprises, avant la réduction d'un cumul (R. 815-22 ; L. 161-22). Une pension publique suspendue en décembre pendant un cumul compte pour zéro (R. 815-42, al. 2). Une réversion suspendue ou éteinte compte pour zéro, un capital de la RAFP n'est pas une ressource ;
   - **patrimoine** : le droit ajoute aux ressources 3 % de la valeur des biens, hors résidence principale. Le modèle n'a pas de patrimoine. Un capital de la RAFP placé en ferait partie ;
   - **résidence** : la condition de résidence stable en France, au moins neuf mois par an, est supposée remplie par tous ;
+  - **étrangers** (J5, tâche 10) : l'article L. 816-1 demande à un étranger dix ans de titre de séjour autorisant à travailler, sauf aux réfugiés, aux ressortissants de l'Union européenne et à d'autres cas. Le modèle ne connaît ni la nationalité, ni le titre : la condition n'est pas appliquée, et une personne arrivée après T0 peut recevoir l'ASPA dès le 1er janvier qui suit son arrivée (EAD-087) ;
   - **ouverture avant 65 ans** : le droit l'admet pour les inaptes au travail et assimilés, et à 62 ans pour les titulaires d'une retraite anticipée d'assuré handicapé. Le modèle ne connaît ni l'inaptitude, ni le handicap ;
   - **retraité pour carrière longue** : 62 ans, si la retraite anticipée a pris effet à compter du 1er septembre 2023 (R. 815-1 ; circulaires CNAV n° 2023-14, § 6.1.2, et n° 2026-29, § 6.2). Appliqué depuis la tâche 0 de J5. Est titulaire d'une telle retraite qui est parti à une date que seule cette voie ouvrait (`persons::DepartAnticipe`), dans l'un ou l'autre régime ; les circulaires ne parlent que du régime général ;
   - **retraite progressive** : elle « n'ouvre pas droit » à l'ASPA (circulaires CNAV n° 2011-14 et n° 2018-31, § 2). Le modèle l'accorde dès 65 ans à qui en perçoit une fraction : 16 périodes d'allocation sur 8 548 à 10⁵ personnes (`TauxPlein`). Constaté à la tâche 0 de J5, non corrigé ;
@@ -474,9 +475,9 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   - **succession** : la récupération sur l'actif net du défunt n'est pas calculée ;
   - **arrondi** : le montant mensuel est tronqué au centime, une seule fois, après le partage entre deux allocataires.
 - **Justification** : le modèle ne connaît ni patrimoine, ni inaptitude, ni comportement de demande ; son bilan des revenus est annuel.
-- **Biais attendu** : allocataires et masse de l'ASPA **surestimés**, surtout par l'absence de non-recours et de patrimoine. Allocation sous-estimée pour les inaptes de moins de 65 ans. Après une baisse récente de revenus, droit ouvert trop tard ; ouverture à 65 ans et révisions retardées de six mois en moyenne, dans les deux sens. Un chômeur indemnisé peut recevoir l'ASPA à tort. À 10⁵ personnes, `TauxPlein`, 7,7 % des 65 ans et plus sont allocataires fin 2020 (19,7 % avant la tâche 8 de J5, quand 77 % d'entre eux vivaient seuls), contre 4 à 5 % en réalité. Première cause restante : aucun non-recours (tâche 12). La masse de l'ASPA n'a pas de valeur descriptive avant.
+- **Biais attendu** : allocataires et masse de l'ASPA **surestimés**, surtout par l'absence de non-recours et de patrimoine. Allocation sous-estimée pour les inaptes de moins de 65 ans. Après une baisse récente de revenus, droit ouvert trop tard ; ouverture à 65 ans et révisions retardées de six mois en moyenne, dans les deux sens. Un chômeur indemnisé peut recevoir l'ASPA à tort. Sans la condition de dix ans, 5 % des allocataires et 11 à 15 % de la masse de l'ASPA, de 2030 à 2070, vont à des personnes arrivées depuis moins de dix ans : c'est un maximum, à cause des exceptions. À 10⁵ personnes, `TauxPlein`, 7,7 % des 65 ans et plus sont allocataires fin 2020 (19,7 % avant la tâche 8 de J5, quand 77 % d'entre eux vivaient seuls), contre 4 à 5 % en réalité. Première cause restante : aucun non-recours (tâche 12). La masse de l'ASPA n'a pas de valeur descriptive avant.
 - **Tests** : `legislation/commun/tests/test_aspa.catala_fr` (douze cas types) ; `tests/legislation/test_aspa.cpp` (mêmes cas dans les deux backends, leviers, erreurs, balayage du plafond, barème projeté, tri natif) ; `tests/legislation/test_aspa_simulation.cpp` (foyers examinés, allocation qui cesse et reprend, veuvage, décès, échec, réforme, carrière longue, audit) ; `tests/engine/test_simulate_full.cpp` (situations présentes sur 10⁴ personnes) ; `tests/legislation/test_ressources_reversion.cpp` (veuve polypensionnée, réversion ou pension suspendue et capitaux écartés, seconde pension, fraction).
-- **Depuis** : J3, tâche 9 ; appelée par la simulation depuis la tâche 10 ; ressources vérifiées à la tâche 10 de J4 ; carrières longues à la tâche 0 de J5.
+- **Depuis** : J3, tâche 9 ; appelée par la simulation depuis la tâche 10 ; ressources vérifiées à la tâche 10 de J4 ; carrières longues à la tâche 0 de J5 ; étrangers à la tâche 10.
 
 ### EAD-036 — Fonction publique : versant imputé selon le diplôme et la génération, sans mobilité
 
@@ -1107,7 +1108,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Référence** : aucune règle de droit ; les carrières commandent les durées d'assurance (CSS, art. L. 351-1).
 - **Traitement** : imputation stochastique.
 - **Description** : le générateur tire les carrières d'avant 2020 avec la loi de la simulation (`LabourParams`), où l'accès à l'emploi est réglé, par sexe et par âge, sur les taux d'emploi de 1975 à 2019. Le modèle simplifie :
-  - **arrivées tardives** : 14 % des gens n'ont aucun épisode avant une date tirée entre 23 et 55 ans ; pour la plupart, une carrière commencée à l'étranger, qui ne donne ici aucun droit. Les conventions internationales sont ignorées ;
+  - **arrivées tardives** : 14 % des gens n'ont aucun épisode avant une date tirée entre 23 et 55 ans ; pour la plupart, une carrière commencée à l'étranger, qui ne donne ici aucun droit. Les conventions internationales sont ignorées. Ces 14 % ne valent que pour les arrivées d'avant T0 : les suivantes viennent du module d'immigration (EAD-087), sans double compte ;
   - **service national** : compté comme les autres mois de la même époque, en emploi pour la plupart, au lieu d'une période assimilée ;
   - **parents au foyer** : pas d'affiliation à l'assurance vieillesse des parents au foyer (CSS, art. L. 381-1), donc aucun trimestre ;
   - **après 2019** : accès à l'emploi constant, à la moyenne de 2015 à 2019.
@@ -1180,3 +1181,28 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Biais attendu** : réversions trop fortes à long terme, quand les générations pacsées seront veuves. À 10⁵ personnes, les unions légales conclues après 2019 portent 4 % de la masse des réversions du régime général en 2040 et 22 % en 2070 : 0,8 % de la masse de tous les régimes en cumul de 2020 à 2070, 1,5 % en 2070. L'erreur est une fraction de ces chiffres, la part des pacs jamais transformés en mariage. La part des 65 ans et plus sans union passe de 40 % en 2020 à 50 % en 2060.
 - **Tests** : `tests/engine/test_matrimonial.cpp` (ruptures et mariages par ancienneté).
 - **Depuis** : J5, tâche 8.
+
+### EAD-087 — Immigration : solde net, carrière commencée à l'arrivée
+
+- **Référence** : CSS, art. L. 351-1 et R. 351-1 (durée d'assurance ; périodes à l'étranger, selon les règlements européens et les conventions bilatérales) ; art. L. 816-1 (ASPA des étrangers). Le reste ne relève pas du droit.
+- **Traitement** : simplification documentée ; imputation stochastique.
+- **Description** : `NetImmigration` ajoute chaque année le solde migratoire de l'Insee, par sexe et par âge. Le modèle simplifie :
+  - **émigration** : non simulée. Personne ne part ; seul le solde entre. Un départ réel avec des droits acquis, puis une pension versée à l'étranger, n'existe pas ;
+  - **soldes négatifs** (nouveau-nés, 18 à 24 ans) : retirés des arrivées voisines de la même génération et du même sexe ([sources-J5.md](sources-J5.md), § 13) ;
+  - **carrière étrangère** : ignorée. Ni trimestres, ni pension d'un autre pays, donc ni durée tous pays pour le taux plein, ni ressource pour l'ASPA et la réversion ;
+  - **aucun trimestre** : à 67 ans, une personne sans carrière en France « part » avec une pension nulle, comme les habitants dans le même cas. Elle compte parmi les retraités : 1 % d'entre eux en 2070 ;
+  - **ASPA** : condition de dix ans non appliquée (EAD-035). Une personne arrivée le 1er janvier est examinée au 1er janvier suivant ;
+  - **date** : arrivée le 1er janvier qui suit l'année du solde ; ni droit, ni décès avant ;
+  - **emploi** : 41 % des hommes et 26 % des femmes de 23 à 59 ans sont en emploi privé à temps plein le jour de l'arrivée ; ensuite, l'accès à l'emploi, les salaires et la mortalité sont ceux des habitants de même sexe, âge et diplôme ;
+  - **familles** : on n'arrive en couple qu'avec un partenaire du même jour, avec la probabilité des habitants. Un mineur est rattaché à une arrivante de l'année, à défaut à un arrivant ; sinon il est hébergé chez un habitant, sans filiation. En réalité, 43 % des enfants rejoignent un parent déjà installé ;
+  - **fécondité** : celle de l'Insee par âge, sans écart entre arrivantes et habitantes.
+- **Justification** : l'Insee ne projette que le solde. Ni les flux bruts futurs, ni les carrières à l'étranger ne sont publiés par âge.
+- **Source** : Insee, projections de population 2026 ; Insee Première n° 2051 et 2107 ([sources-J5.md](sources-J5.md), § 13).
+- **Arbitraire** : la vie en couple, le rattachement des enfants, l'accès à l'emploi après l'arrivée et l'absence d'écart de salaire.
+- **Biais attendu** :
+  - **ASPA** surestimée, de plus en plus : les arrivants sont 63 % des allocataires et 76 % de la masse en 2070, faute de pension étrangère, de condition de dix ans et de non-recours ;
+  - **pensions** : sens incertain. Les pensions étrangères manquent, mais un accès à l'emploi et des salaires sans pénalité donnent trop de droits. En 2030, 66 % des hommes et 52 % des femmes arrivés après T0 sont en emploi de 25 à 54 ans, contre 85 et 78 % des autres ; en 2060, 77 et 67 % ;
+  - **couples** : 68 % des hommes arrivent en couple, contre 50 % selon l'enquête (femmes : 63 %, comme l'enquête) ;
+  - **effectifs** : 3 % d'arrivées de plus que le solde de l'Insee sur 50 ans, et trop d'enfants de moins de 5 ans (+4 à +8 %).
+- **Tests** : `tests/population/test_immigration.cpp` (volumes, soldes négatifs, années sans détail) ; `tests/engine/test_immigration.cpp` (espérance de l'arrondi, échelle, qui arrive, mineurs, tables de sortie, invariants et audit de chaque année, réforme) ; invariant `ArriveeInconsistent`.
+- **Depuis** : J5, tâche 10.

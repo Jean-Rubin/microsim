@@ -2,8 +2,9 @@
 # Source : https://www.insee.fr/fr/statistiques/8990858 (classeur 00_central.xlsx), lu le 28/12/2026. Même format que moments.csv.
 # population_1er_janvier : âge révolu au 1er janvier de l'année. Tolérance de 1 % en 2020 (marge de calage), 3 % ensuite.
 # solde_migratoire : entrées moins sorties de l'année, par âge atteint dans l'année ; celui de 2026 vaut aussi pour toutes les
-# années suivantes. Tolérance de 10 %, au moins 100 personnes. De 2020 à 2022, seul le total est publié : docs/sources-J5.md, § 6.
-# Âge 0 : solde fortement négatif, dont l'explication n'a pas été lue ; à élucider avant de l'injecter (tâche 10).
+# années suivantes. Tolérance de 10 %, au moins 100 personnes. De 2020 à 2022, seul le total est publié (sexe « ensemble »).
+# Âge 0 : solde fortement négatif, que l'Insee attribue à des jeunes enfants omis du recensement ; soldes négatifs et
+# répartition des totaux de 2020 à 2022 : docs/sources-J5.md, § 13.
 # Colonnes : usage;moment;année;sexe;âge min;âge max;unité;valeur;tolérance;source
 entree;population_1er_janvier;2020;femme;0;4;effectif;1798524;17985;Insee, projections de population 2026, scénario central
 entree;population_1er_janvier;2020;femme;5;9;effectif;2016365;20164;Insee, projections de population 2026, scénario central
@@ -165,6 +166,9 @@ entree;population_1er_janvier;2070;homme;80;84;effectif;1611448;48343;Insee, pro
 entree;population_1er_janvier;2070;homme;85;89;effectif;1255312;37659;Insee, projections de population 2026, scénario central
 entree;population_1er_janvier;2070;homme;90;94;effectif;740908;22227;Insee, projections de population 2026, scénario central
 entree;population_1er_janvier;2070;homme;95;120;effectif;329755;9893;Insee, projections de population 2026, scénario central
+entree;solde_migratoire;2020;ensemble;0;120;effectif;140005;14000;Insee, projections de population 2026, scénario central
+entree;solde_migratoire;2021;ensemble;0;120;effectif;189687;18969;Insee, projections de population 2026, scénario central
+entree;solde_migratoire;2022;ensemble;0;120;effectif;270777;27078;Insee, projections de population 2026, scénario central
 entree;solde_migratoire;2023;femme;0;0;effectif;-22102;2210;Insee, projections de population 2026, scénario central
 entree;solde_migratoire;2023;femme;1;1;effectif;1651;165;Insee, projections de population 2026, scénario central
 entree;solde_migratoire;2023;femme;2;2;effectif;1343;134;Insee, projections de population 2026, scénario central

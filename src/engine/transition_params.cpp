@@ -252,6 +252,31 @@ Result check_params(const EngineParams& p, const ValidationBounds& b) {
         return fail("households", "probabilité hors de [0, 1]");
     }
 
+    // Immigration.
+    const auto& i = p.immigration;
+    if (!std::ranges::all_of(i.diplomes, is_rate) || i.diplomes[0] + i.diplomes[1] + i.diplomes[2] <= 0.0) {
+        return fail("immigration.diplomes", "poids négatif ou non fini, ou somme nulle");
+    }
+    if (i.age_diplome < years{0} || i.age_diplome > b.max_age) {
+        return fail("immigration.age_diplome", "hors de [0, âge maximal]");
+    }
+    if (i.age_fin_etudes < p.history_start_age || i.age_fin_etudes > b.max_age) {
+        return fail("immigration.age_fin_etudes", "hors de [âge d'entrée dans l'historique, âge maximal]");
+    }
+    if (!std::ranges::all_of(i.part_en_emploi, is_probability)) {
+        return fail("immigration.part_en_emploi", "probabilité hors de [0, 1]");
+    }
+    if (i.age_emploi_max < i.age_fin_etudes || i.age_emploi_max > b.max_age) {
+        return fail("immigration.age_emploi_max", "hors de [âge de fin d'études, âge maximal]");
+    }
+    if (i.age_parent.min > i.age_parent.max || i.age_parent.min < b.min_parent_gap ||
+        i.age_parent.max > b.max_parent_gap) {
+        return fail("immigration.age_parent", "bornes non ordonnées ou hors des écarts parent-enfant permis");
+    }
+    if (i.age_hote.min >= i.age_hote.max || i.age_hote.min < b.min_union_age || i.age_hote.max > b.max_age) {
+        return fail("immigration.age_hote", "bornes non ordonnées ou hors de [majorité, âge maximal]");
+    }
+
     // Emploi après le départ.
     const auto& c = p.cumul_emploi;
     for (std::size_t k = 0; k < CumulEmploiParams::kAgeCuts; ++k) {

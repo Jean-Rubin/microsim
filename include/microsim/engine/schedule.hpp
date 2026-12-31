@@ -83,7 +83,8 @@ enum class Stage : std::uint8_t {
     AnnualSummary = 6,  // d. bilan annuel, couche d'adaptation légale
     Legislation = 7,    // e. appels législatifs
     Allocations = 8,    // e bis. allocations de solidarité, après les pensions
-    Retirement = 9,     // f. décision de départ
+    Arrivals = 9,       // e ter. immigration nette : présents au 1er janvier suivant
+    Retirement = 10,    // f. décision de départ
 };
 
 /// Colonnes fournies par la population initiale.

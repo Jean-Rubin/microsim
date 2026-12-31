@@ -963,7 +963,8 @@ Population assemble(const std::vector<Batch>& batches, const SyntheticParams& pa
                                             Field<persons::DepartAnticipe>{std::nullopt},
                                             Field<persons::DateDepart>{std::nullopt},
                                             Field<persons::PlannedProgressive>{std::nullopt},
-                                            Field<persons::EffetSalaire>{b.effet_salaire[i]});
+                                            Field<persons::EffetSalaire>{b.effet_salaire[i]},
+                                            Field<persons::Arrivee>{std::nullopt});
             }
             next_secondary += b.unit_secondary[j];
         }

@@ -8,7 +8,8 @@
 // communs). Les autres tables ne font que croître et leurs identifiants se
 // décalent dès qu'une personne diverge : tout se compare donc PAR PERSONNE.
 //
-// Champ : personnes vivantes au 1er janvier de T0 ou nées ensuite.
+// Champ : personnes vivantes au 1er janvier de T0, nées ensuite, ou arrivées ensuite (module NetImmigration :
+// les mêmes dans les deux scénarios).
 //
 // Sous-populations, figées dans la référence :
 //   - génération (année de naissance), sexe ;

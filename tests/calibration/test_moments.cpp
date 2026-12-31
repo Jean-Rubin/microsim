@@ -131,6 +131,7 @@ TEST_CASE("moments : population et solde migratoire de l'Insee", "[fast][calibra
     CHECK(population.size() == 4);
     CHECK(solde[2026] == Count{150'000});
     CHECK(solde[2025] == Count{176'000});
+    CHECK(solde[2022] == Count{270'777});  // total seul, sans détail par âge
 }
 
 TEST_CASE("cibles démographiques : table de l'Insee lue par charger_cibles", "[fast][calibration]") {

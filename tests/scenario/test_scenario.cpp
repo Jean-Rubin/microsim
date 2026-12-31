@@ -580,6 +580,23 @@ TEST_CASE("scénario : emploi des retraités, paramètres et hash", "[fast][scen
                     ScenarioErrorKind::InvalidValue, "engine.cumul_emploi.quotite_partielle"));
 }
 
+TEST_CASE("scénario : immigration, absente par défaut, fichier obligatoire quand elle ne l'est pas", "[fast][scenario]") {
+    const TempDir dir;
+    const auto f = dir.write("min.toml", required_keys());
+    const ResolvedScenario defaut = resolve_ok(f, {"name=\"x\""});
+    CHECK(defaut.scenario.immigration.source == ImmigrationSource::None);
+    const std::string fichier = "immigration.file=\"" MICROSIM_PARAMS_DIR "/cibles/population_insee.csv\"";
+    // Sans immigration, le fichier est sans objet : il ne change pas le hash.
+    CHECK(resolve_ok(f, {"name=\"x\"", fichier}).sha256 == defaut.sha256);
+    const ResolvedScenario r = resolve_ok(f, {"name=\"x\"", "immigration.source=\"file\"", fichier});
+    CHECK(r.scenario.immigration.source == ImmigrationSource::File);
+    CHECK(r.sha256 != defaut.sha256);
+    CHECK(has_error(resolve_err(f, {"name=\"x\"", "immigration.source=\"file\""}), ScenarioErrorKind::MissingKey,
+                    "immigration.file"));
+    CHECK(has_error(resolve_err(f, {"name=\"x\"", "engine.immigration.age_parent.min=10"}),
+                    ScenarioErrorKind::InvalidValue, "engine.immigration.age_parent"));
+}
+
 TEST_CASE("scénario : calage, désactivé par défaut, contrôlé quand il ne l'est pas", "[fast][scenario]") {
     const TempDir dir;
     const auto f = dir.write("min.toml", required_keys());

@@ -104,4 +104,18 @@ inline constexpr std::uint8_t kPropension = 1;
 inline constexpr std::uint8_t kQuotite = 2;
 }  // namespace progressive
 
+/// Tirages du flux Immigration (entité : rang de l'arrivant dans l'année ; rang d'événement 0). Valeurs figées.
+namespace immigration {
+inline constexpr std::uint8_t kVolume = 1;        // arrondi des effectifs (entité 0)
+inline constexpr std::uint8_t kNaissance = 2;     // jour de naissance
+inline constexpr std::uint8_t kDiplome = 3;
+inline constexpr std::uint8_t kEffetSalaire = 4;  // sous-indices 0 et 1
+inline constexpr std::uint8_t kCouple = 5;        // vit en couple
+inline constexpr std::uint8_t kUnion = 6;         // début de l'union
+inline constexpr std::uint8_t kMariage = 7;       // couple marié
+inline constexpr std::uint8_t kParent = 8;        // parent, ou hôte, d'un mineur
+inline constexpr std::uint8_t kEmploi = 9;        // en emploi à l'arrivée
+inline constexpr std::uint8_t kSalaire = 10;      // son salaire : sous-indices 0 et 1
+}  // namespace immigration
+
 }  // namespace microsim::draws

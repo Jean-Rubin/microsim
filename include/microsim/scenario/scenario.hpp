@@ -35,6 +35,9 @@ enum class AlignmentSource : std::uint8_t {
     File,     ///< fichier CSV (alignment.file)
 };
 /// Conduite face à une cellule d'alignement impossible (SimulationOptions).
+/// Volume de l'immigration nette : aucune, ou le solde migratoire de l'Insee.
+enum class ImmigrationSource : std::uint8_t { None, File };
+
 enum class AlignmentCheckMode : std::uint8_t { Report, Fail };
 /// validate après chaque année : selon le build (Debug oui, Release non), oui, non.
 enum class ValidateMode : std::uint8_t { Auto, Yes, No };
@@ -103,6 +106,12 @@ struct AlignmentSection {
     ThetaBounds theta;
 };
 
+/// Immigration nette (engine/immigration.hpp). Aucune par défaut ; scenarios/base.toml l'active.
+struct ImmigrationSection {
+    ImmigrationSource source = ImmigrationSource::None;
+    InputFile file;  ///< obligatoire si source = file : params/cibles/population_insee.csv
+};
+
 /// Calage de la population de départ et duplication (calibration/calage.hpp). Désactivé par défaut.
 struct CalageSection {
     CalageParams params;   ///< clés à plat dans [calage]
@@ -129,6 +138,7 @@ struct Scenario {
     DepartureParams departure;
     LegislationSection legislation;
     AlignmentSection alignment;
+    ImmigrationSection immigration;
     CalageSection calage;
     ChecksSection checks;
     OutputSection output;

@@ -1833,7 +1833,8 @@ void audit_allocations(const Population& pop, const ContexteRg& ctx, const Episo
             f.carriere_longue_partenaire = carriere_longue(*q);
             compter(*q);
         }
-        if (age_examen_aspa(birth[p], calcul)) {
+        // Arrivée en France ce jour-là, avec son partenaire : examinée au 1er janvier suivant (EAD-087).
+        if (age_examen_aspa(birth[p], calcul) && pop.get<persons::Arrivee>()[p] != calcul) {
             lot.ajouter(f);
         }
     }

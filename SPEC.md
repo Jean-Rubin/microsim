@@ -59,6 +59,7 @@ Hors champ en V1 : indépendants, régimes spéciaux.
  │        d. bilan annuel → couche d'adaptation légale                  │
  │        e. appels législatifs : acquisition / liquidation / service   │
  │           puis allocations de solidarité (e bis : ASPA)              │
+│           et arrivées de l'année (e ter : immigration nette)         │
  │        f. décision de départ (module interchangeable)                │
  │  [3] Agrégation, comparaison référence/réforme                       │
  └───────────────────────────────┬──────────────────────────────────────┘
@@ -75,6 +76,8 @@ L'étape c ne tire rien en J1 : l'alignement démographique doit connaître θ a
 L'étape b compte quatre étapes du registre : la vie des unions (b1, `MarcheMatrimonial`), leur formation (b1 bis, `PartnerMatching`), les événements démographiques datés (b2, `Births`), qui lisent les unions de l'année, et les ménages (b3, `HouseholdDynamics`), qui lisent tout ce qui précède.
 
 L'étape d n'a pas de module non plus : le bilan annuel est une fonction pure des épisodes d'une personne sur une fenêtre (`engine/bilan.hpp`), appelée avec trois fenêtres (année civile, année jusqu'au départ, projection jusqu'à une date candidate). La couche d'adaptation légale le traduit en entrées du backend au moment de l'appel, à l'étape e ou f.
+
+L'étape e ter (`NetImmigration`, J5) ajoute les personnes arrivées dans l'année, datées du 1er janvier t+1. Elle suit la législation de l'année, qui ne les voit donc pas, et précède l'étape f, qui prépare l'année t+1 pour tous.
 
 Le départ de l'année t est décidé à l'étape f de t−1, avec les droits au 31 décembre t−1 et une projection des trimestres de t, puis programmé : `Transitions` le lit l'année suivante (colonne `PlannedRetirement`, lecture décalée déclarée) et le traite comme un événement daté, en concurrence avec le décès et les transitions. Les tables ne faisant que croître, on ne pourrait pas retirer après coup les épisodes postérieurs à un départ découvert à l'étape e. La date d'effet au régime général et à l'Agirc-Arrco est planifiée à la même étape (colonne `PlannedEffetRg`), et lue à l'étape e de t : c'est le jour du départ, ou plus tard pour qui part avec une pension publique (§ 5.3). Un départ que seule la règle des carrières longues ouvre est marqué (`DepartAnticipe`, J4 bis) : toute transition avant sa date l'annule, parce qu'elle peut refermer le droit.
 
@@ -221,7 +224,7 @@ Invariants minimaux [P] :
   - diagnostic : table `AlignmentLog` (année, événement, sexe, bande, exposés, cible, réalisé, θ, statut). Un θ qui s'éloigne de 1 révèle un risque de base mal calibré ;
   - marges multiples (raking) : prévues dans l'API, pas implémentées en J1.
 - **[D, J5, tâche 8]** Taux de base de l'Insee, par année et par âge atteint (`population/demographie.hpp`). L'écart de mortalité entre diplômes, et ceux de fécondité selon le couple et le rang, conservent la moyenne de chaque âge (EAD-083, EAD-085). L'alignement sur fichier (`params/cibles/alignement_insee.csv`) est actif dans `scenarios/base.toml`. Une cible en taux est arrondie, bande par bande, avec un décalage réparti entre les bandes et les années : les petits effectifs ne sont pas toujours arrondis à zéro, et aucune cellule ne dépend de la cible d'une autre.
-- **[D, plan de J5]** Solde migratoire : non simulé jusqu'à J4. J5 ajoute un module d'immigration nette (entrées annuelles par âge et sexe) ; l'émigration individuelle reste absente.
+- **[D, J5, tâche 10]** Solde migratoire : le module `NetImmigration` ajoute chaque année le solde de l'Insee par sexe et par âge, avec diplôme, situation conjugale, enfants et emploi. L'émigration individuelle reste absente ; les soldes négatifs sont compensés dans la même génération (EAD-087). Clé `[immigration]`, active dans `scenarios/base.toml`.
 - Unions, séparations, remises en couple : risques tirés de la littérature, puis appariement (§ 3.2).
 
 ### 5.2 Marché du travail

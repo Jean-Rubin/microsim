@@ -5,7 +5,8 @@ Produit par la tâche 1 de [plan-J5.md](plan-J5.md). Lectures faites le 28/12/20
 - les séries et les règles d'avant 2020 que les tâches 2 à 5 codent (§ 2 à 5) ;
 - les cibles (§ 6) et le **protocole figé** (§ 7) des tâches 6 à 15 ;
 - les points tranchés (§ 8) et ce qui manque (§ 9) ;
-- les sources des carrières et des salaires (§ 10, tâche 7).
+- les sources des carrières et des salaires (§ 10, tâche 7) ;
+- l'immigration (§ 13, tâche 10).
 
 Les écarts du modèle sont dans [ecarts-au-droit.md](ecarts-au-droit.md).
 
@@ -268,7 +269,7 @@ Quatre fichiers dans `params/cibles/`, produits par script à partir des classeu
 | :- | :- |
 | `moments.csv` | 337 lignes : les moments du protocole (§ 7), avec usage, unité et tolérance |
 | `taux_retraites_2000_2019.csv` | 400 taux : part des retraités par sexe, de 60 à 69 ans, de 2000 à 2019. **Hors protocole** : règle seulement les départs d'avant 2020 (D16) |
-| `population_insee.csv` | population au 1/1 par sexe et groupe de cinq ans (2020, 2030, 2050, 2070) ; solde migratoire par sexe et âge (2023 à 2026, constant ensuite) |
+| `population_insee.csv` | population au 1/1 par sexe et groupe de cinq ans (2020, 2030, 2050, 2070) ; solde migratoire, total de 2020 à 2022, par sexe et âge de 2023 à 2026, constant ensuite |
 | `demographie_insee.csv` | quotients de mortalité et taux de fécondité par âge, 2020-2070 |
 
 **Contrôles** : la population de 2020 redonne le total de l'Insee (67 439 393) ; le solde de 2026 vaut 150 000 ; l'espérance de vie à 60 ans recalculée avec les quotients retombe à moins de 0,15 an de celle qui est publiée ; l'âge conjoncturel du COR est retrouvé à 0,001 an près.
@@ -278,7 +279,7 @@ Quatre fichiers dans `params/cibles/`, produits par script à partir des classeu
 | Source | À savoir avant de s'en servir |
 | :- | :- |
 | Insee, quotients et fécondité | « âge atteint dans l'année » : même définition que l'alignement du modèle (`age_reached`). 2023 à 2025 provisoires. Projection : fécondité de 1,45, solde de 150 000. Très irréguliers après 100 ans |
-| Insee, solde migratoire | total seul de 2020 à 2022 (140 005 ; 189 687 ; 270 777), par âge ensuite (176 000 de 2023 à 2025) |
+| Insee, solde migratoire | total seul de 2020 à 2022 (140 005 ; 189 687 ; 270 777), par âge ensuite (176 000 de 2023 à 2025). Soldes négatifs et usage : § 13 |
 | DREES, EACR | flux par **sexe** de la CNAV inutilisables en 2022 et 2023 (266 000 femmes en 2023, contre 340 000 en 2024) : seul l'ensemble est repris. Surcote absente en 2020. Départs pour inaptitude compris dans les totaux |
 | DREES, « tous régimes » | montants **hors majorations pour enfants** (m1), à la différence de l'EIR (« dont les majorations ») |
 | DREES, EIR 2020 | retraités résidant en France au 31/12/2020 ; durées de la génération 1953 : majorations et bonifications comprises (fiche 11) |
@@ -417,7 +418,6 @@ Prises par défaut le 28/12/2026. L'utilisateur peut les changer ; « * » marqu
 | Déciles de salaire par sexe, âge et diplôme croisés | la loi des salaires combine des sources à une dimension (§ 10) | – |
 | Persistance de l'écart de salaire d'un emploi au suivant | valeur arbitraire (§ 10) | – |
 | Mortalité, fécondité et ruptures d'unions projetées par diplôme ou par situation conjugale | l'Insee ne les publie pas : rapports de 2020-2022 et taux constants (§ 11) | – |
-| Explication du solde migratoire négatif à l'âge 0 | à lire avant d'injecter cet âge | 10 |
 
 Aucun document n'est à fournir par l'utilisateur pour les tâches 2 à 10. Seul reste souhaité, sans bloquer, l'article de Mahieu et Blanchet (tâche 14, [plan-J5.md](plan-J5.md#documents)).
 
@@ -640,3 +640,107 @@ Même graine dans les deux colonnes. Le total ne départage pas les deux options
 | `base-calee.toml` | 1,155 | 1,12 | 1,095 | 1,055 | 1,025 | 1 | 0,97 | 0,955 |
 
 Écart au SMPT ensuite : 0,9 à 1,7 % jusqu'en 2040, 2,7 % en 2050. Le défaut ne change pas. Sans cette correction, la masse cumulée de 2020 à 2070 serait plus haute de 0,5 point (mesuré avec la médiane des femmes).
+
+## 13. Immigration nette (tâche 10)
+
+Lectures faites le 31 décembre 2026. Code : `include/microsim/population/immigration.hpp` (volumes) et `include/microsim/engine/immigration.hpp` (personnes). Clés du scénario : [scenarios.md](scenarios.md), § « Immigration nette ». Rien n'est réglé sur un moment d'usage `calage_abc` ou `validation` : seules des lignes `entree` sont lues.
+
+### Sources
+
+| Source | Lu | Usage |
+| :- | :- | :- |
+| Insee, *Projections de population 2026*, documents de travail n° 2026-22, vol. 1, partie 4 ([9187761](https://www.insee.fr/fr/statistiques/9187761)) | lu | sens des soldes négatifs, construction du profil par âge |
+| Insee, classeur du scénario central ([8990858](https://www.insee.fr/fr/statistiques/8990858)) | lu | soldes par sexe et âge, totaux de 2020 à 2022, ajustement statistique |
+| Insee Première n° 2051, immigrés entrés en 2023 ([8570442](https://www.insee.fr/fr/statistiques/8570442)) | passages cités | diplôme des 25 ans et plus : 22 % sans diplôme, 26 % du brevet au bac, 52 % du supérieur |
+| Insee Première n° 2107, immigrés entrés en 2024 ([8998082](https://www.insee.fr/fr/statistiques/8998082)) | passages cités | en emploi au début de 2025 : 41 % des hommes et 26 % des femmes de plus de 15 ans. En couple : 50 et 63 %. Enfants : 22 % des entrants, dont 43 % rejoignent un parent déjà installé (ces trois derniers chiffres : contrôle) |
+| Insee Première n° 1524, immigrés entrés en 2012 ([1281393](https://www.insee.fr/fr/statistiques/1281393)) | passages cités | contrôle : 57 % des femmes et 46 % des hommes en couple |
+| CSS, art. L. 816-1, condition de dix ans de l'ASPA | exposé : circulaire CNAV n° 2018-6, § 2, et fiche [F16871](https://www.service-public.gouv.fr/particuliers/vosdroits/F16871) (23 juin 2026) | écart au droit (EAD-035, EAD-087) |
+
+« Passages cités » : phrases et figures relevées dans la page par un outil de lecture, page non relue en entier.
+
+### Volume
+
+- **Totaux de 2020 à 2022**, 140 005, 189 687 et 270 777, sans détail. Chacun reçoit le profil par sexe et âge de 2023 (D12). L'Insee calcule lui-même le profil de 2023 à 2025 à partir des soldes de 2020 à 2022 : c'est donc celui de ces années-là.
+- **Échelle** : population simulée à T0 / population de l'Insee à T0, fixe ensuite.
+- **Soldes négatifs.** Il y en a deux sortes :
+  - à la naissance (−22 102 filles en 2023) : l'Insee y voit surtout de jeunes enfants omis du recensement, pas des départs ;
+  - de 18 à 24 ans environ : départs pour les études ou un premier emploi, compensés par des retours plus tard.
+- **Règle retenue** : le modèle ne sait pas faire partir quelqu'un. Un solde négatif est donc retiré des arrivées voisines de la **même génération et du même sexe**. En pratique, le cumul des soldes de chaque génération est remplacé par la suite croissante la plus proche (régression isotone), et les arrivées sont ses accroissements.
+
+Règles comparées, projection par sexe et âge hors du modèle, avec la mortalité et la fécondité de l'Insee ; écart à la population publiée en 2030, 2050 et 2070, et nombre de groupes (sexe × cinq ans, sur 40) à plus de 3 % :
+
+| Règle | Total | Groupes hors 3 % |
+| :- | -: | -: |
+| Sans immigration | −3,3 / −8,4 / −14,2 % | 18 / 32 / 38 |
+| Soldes bruts, négatifs compris (impossible dans le modèle) | −0,54 / −0,54 / −0,59 % | |
+| Soldes bruts et ajustement statistique (contrôle de la projection) | −0,05 / −0,08 / −0,16 % | 0 / 0 / 0 |
+| Négatifs mis à zéro, le reste réduit pour garder le total | | 12 / 15 / 18 |
+| Négatifs reportés sur les âges suivants | +0,7 à +1,1 % | 5 / 5 / 7 |
+| **Suite croissante par génération (retenue)** | +0,25 / −0,14 / −0,03 % | 5 / 3 / 4 |
+
+La règle retenue fait arriver 7,96 millions de personnes de 2020 à 2069, contre 7,73 millions pour l'Insee (+3 %) : une génération dont le cumul reste négatif ne peut pas être ramenée sous zéro.
+
+**Ajustement statistique, non repris.** L'Insee ajoute à sa population, hors solde migratoire, 343 000 personnes de 2020 à 2027 pour raccorder deux recensements (0,5 % de la population). Ce ne sont pas des arrivées. L'excédent de la règle retenue le compense par hasard dans le total.
+
+### Qui arrive
+
+| Caractère | Valeur | Origine |
+| :- | :- | :- |
+| Sexe, âge | profil de l'Insee ; naissance uniforme dans l'année | sourcé |
+| Diplôme, 25 ans et plus | 22 / 26 / 52 % | sourcé (entrées, pas solde) |
+| Diplôme, plus jeunes | celui de la génération née en France | arbitraire |
+| Emploi à l'arrivée, 23 à 59 ans | 41 % des hommes, 26 % des femmes, privé, temps plein | sourcé, mais mesuré quelques mois après l'arrivée |
+| Accès à l'emploi ensuite, salaire | lois communes, sans pénalité | arbitraire |
+| Vie en couple | probabilité des habitants de même sexe et de même âge en 2020 ; partenaire arrivé le même jour | arbitraire |
+| Enfants mineurs | rattachés à une arrivante de l'année, à défaut un arrivant, à défaut hébergés chez un habitant sans filiation | arbitraire |
+| Carrière à l'étranger | inconnue | absente du modèle |
+
+Contrôles sur 12 142 arrivants (10⁵ personnes, une réplication) : 22 / 27 / 51 % par diplôme à plus de 25 ans ; en couple, 68 % des hommes et 63 % des femmes majeurs (Insee, 2024 : 50 et 63 %) ; 23 % de mineurs (22 %). En emploi un an après l'arrivée, de 26 à 59 ans : 49 et 32 % ; cinq ans après : 69 et 54 %.
+
+**Double compte avec les arrivées tardives d'avant T0** (EAD-081) : le générateur ne donne cette carrière tardive qu'à des personnes déjà là en 2020. Après T0, une carrière tardive ne vient que d'une arrivée. Les personnes arrivées après T0 entre 23 et 55 ans font 11 à 13 % des générations 1990, 2010 et 2014, 6 à 10 % de celles de 2000 et 2005, contre 14 % imposés aux générations d'avant 1970 : même ordre de grandeur, rien à retrancher.
+
+### Population obtenue
+
+10⁵ personnes, quatre réplications, écart à l'Insee ± erreur Monte Carlo. Groupes : sexe × cinq ans, 40 en tout, tolérance de 3 %.
+
+| | 2030 | 2050 | 2070 |
+| :- | -: | -: | -: |
+| Total, sans immigration | −3,31 ± 0,01 % | −8,15 ± 0,04 % | −13,66 ± 0,05 % |
+| **Total, avec** | **+0,26 ± 0,01 %** | **+0,08 ± 0,04 %** | **+0,48 ± 0,04 %** |
+| Groupes hors tolérance, sans | 18 | 33 | 40 |
+| Groupes hors tolérance, avec | 5 | 9 | 8 |
+| Total, population calée, avec | +0,26 ± 0,01 % | −0,12 ± 0,01 % | −0,04 ± 0,02 % |
+| Groupes hors tolérance, population calée, sans | 19 | 32 | 38 |
+| Groupes hors tolérance, population calée, avec | 6 | 3 | 4 |
+
+Restent hors tolérance avec la population **calée** (`base-calee.toml`), en % :
+
+| Âge | Hommes 2030 / 2050 / 2070 | Femmes 2030 / 2050 / 2070 | Cause |
+| :- | :- | :- | :- |
+| 0 à 4 | +5,7 / +5,7 / +7,1 | +5,3 / +4,3 / +5,5 | solde négatif à la naissance, reporté plus tard dans la vie |
+| 15 à 19 | −3,1 / −3,0 / −3,9 | (−1,2) / (−2,4) / −3,5 | arrivées retardées, pour compenser les départs de 18 à 24 ans |
+| 20 à 24 | +3,5 / (+2,4) / (+2,5) | +4,8 / (+2,5) / (+1,6) | départs de 18 à 24 ans non simulés |
+| 25 à 29 | +6,7 / (+1,0) / (+2,1) | (+2,5) / (−0,1) / (+2,1) | générations de 15 à 19 ans à T0 : leurs départs ne peuvent être retirés d'aucune arrivée antérieure |
+
+Entre parenthèses : dans la tolérance. La population **non calée** (`reference.toml`) a d'autres écarts, de 3 à 6 %, sur les générations déjà mal représentées en 2020 (enfants, 15 à 19 ans) et sur leurs enfants.
+
+### Effet sur les masses
+
+`reference.toml`, écart entre avec et sans immigration ; la population calée donne les mêmes chiffres à 0,3 point près, sauf l'ASPA (cumul : +81 %).
+
+| | 2030 | 2040 | 2050 | 2060 | 2070 | Cumul 2020-2070 |
+| :- | -: | -: | -: | -: | -: | -: |
+| Personnes en emploi | +3,7 % | +6,9 % | +10,6 % | +13,2 % | +16,7 % | |
+| Retraités | +0,4 % | +1,5 % | +3,4 % | +8,4 % | +12,7 % | |
+| Droits propres, tous régimes | +0,03 % | +0,2 % | +0,9 % | +4,2 % | +7,2 % | +2,75 % |
+| Réversions | +0,03 % | +0,3 % | +0,8 % | +2,7 % | +6,1 % | +1,7 % |
+| ASPA | +13 % | +47 % | +109 % | +197 % | +243 % | +87 % |
+| **Total** | +0,2 % | +0,6 % | +1,5 % | +4,9 % | +7,8 % | **+3,2 %** |
+| Emploi par retraité, sans | 1,82 | 1,67 | 1,54 | 1,46 | 1,34 | |
+| Emploi par retraité, avec | 1,88 | 1,76 | 1,64 | 1,52 | 1,39 | |
+| ASPA, milliers de personnes, sans | 1 094 | 903 | 630 | 449 | 356 | |
+| ASPA, milliers de personnes, avec | 1 159 | 1 121 | 1 034 | 1 028 | 991 | |
+
+L'ASPA passe de 0,3 à 1,0 % des masses en 2070. L'emploi à l'arrivée compte : avec tous les adultes inactifs le premier jour, les droits propres de 2070 ne monteraient que de 6,6 %, au lieu de 7,2 %.
+
+**Correction de structure des salaires** (EAD-082) : le salaire moyen change de +0,4 % au plus, jusqu'en 2060 ; les facteurs restent les mêmes.

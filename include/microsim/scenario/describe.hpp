@@ -193,6 +193,19 @@ constexpr void describe(V& v, HouseholdParams& p) {
     v.field("p_raised_by_ex", p.p_raised_by_ex, "probabilité qu'un enfant mineur soit élevé aussi par l'ex-parent");
 }
 template <class V>
+constexpr void describe(V& v, ImmigrationParams& p) {
+    v.omit(p.flux, "calculé au chargement depuis [immigration].file");
+    v.omit(p.situation, "calculée au chargement depuis [legislation].demographie");
+    v.field("diplomes", p.diplomes, "poids de None, Secondary, Higher parmi les entrants adultes");
+    v.field("age_diplome", p.age_diplome, "âge à partir duquel ces poids valent ; avant, ceux de la génération");
+    v.field("age_fin_etudes", p.age_fin_etudes, "âge à partir duquel un arrivant a fini ses études");
+    v.field("part_en_emploi", p.part_en_emploi,
+            "part en emploi privé le jour de l'arrivée, études finies, par sexe (Male, Female) ; les autres sont inactifs");
+    v.field("age_emploi_max", p.age_emploi_max, "âge à partir duquel personne n'arrive en emploi");
+    v.field("age_parent", p.age_parent, "âge, à la naissance d'un mineur arrivé, de son parent arrivé avec lui");
+    v.field("age_hote", p.age_hote, "âge de l'habitant qui héberge un mineur arrivé sans parent, [min, max[");
+}
+template <class V>
 constexpr void describe(V& v, QuotiteRange& r) {
     v.field("min", r.min, "centièmes d'un temps complet");
     v.field("max", r.max, "centièmes d'un temps complet");
@@ -256,6 +269,7 @@ constexpr void describe(V& v, EngineParams& p) {
     v.field("unions", p.unions, "vie des unions : séparation et mariage");
     v.field("matching", p.matching, "formation des unions : entrée en recherche et score des paires");
     v.field("households", p.households, "ménages : départ des enfants, garde après une séparation");
+    v.field("immigration", p.immigration, "immigration nette : qui arrive ; le volume vient de la section [immigration]");
     v.field("cumul_emploi", p.cumul_emploi, "emploi des retraités : reprise, arrêt, quotité");
     v.omit(p.alignment, "section [alignment]");
     v.omit(p.departure, "section [departure]");
@@ -435,6 +449,11 @@ constexpr void describe(V& v, AlignmentSection& s) {
     v.field("theta", s.theta, "bornes du multiplicateur d'alignement");
 }
 template <class V>
+constexpr void describe(V& v, ImmigrationSection& s) {
+    v.field("source", s.source, "origine du volume : aucune immigration (none), ou fichier (file)");
+    v.field("file", s.file, "population et solde migratoire de l'Insee (CSV), si source = \"file\"");
+}
+template <class V>
 constexpr void describe(V& v, CalageSection& s) {
     v.flatten(s.params);
     v.field("population", s.population, "population de l'Insee au 1er janvier (CSV), obligatoire avec des marges");
@@ -459,6 +478,7 @@ constexpr void describe(V& v, Scenario& s) {
     v.field("departure", s.departure, "départ à la retraite");
     v.field("legislation", s.legislation, "législation");
     v.field("alignment", s.alignment, "alignement démographique");
+    v.field("immigration", s.immigration, "immigration nette");
     v.field("calage", s.calage, "calage de la population de départ sur des marges publiées, puis duplication des foyers");
     v.field("checks", s.checks, "contrôles pendant la simulation");
     v.field("output", s.output, "sorties");
