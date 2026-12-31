@@ -215,7 +215,7 @@ TEST_CASE("fécondité : les taux de l'Insee retrouvés malgré les écarts selo
     CHECK(f.annual_rate_at(sys_days{1974y / July / 1}, jour, 0, true) == 0.0);  // 51 ans
 }
 
-TEST_CASE("population de départ : pyramide et situation conjugale de l'Insee", "[fast][long][demographie]") {
+TEST_CASE("population de départ : pyramide et situation conjugale de l'Insee", "[fast][long][demographie][omp]") {
     const Population pop = depart(12'000);
     const auto birth = pop.get<persons::BirthDate>();
     const auto death = pop.get<persons::DeathDate>();
@@ -276,7 +276,7 @@ TEST_CASE("population de départ : pyramide et situation conjugale de l'Insee", 
     }
 }
 
-TEST_CASE("population de départ : descendance, enfants adultes et veuvages", "[fast][long][demographie]") {
+TEST_CASE("population de départ : descendance, enfants adultes et veuvages", "[fast][long][demographie][omp]") {
     const Population pop = depart(12'000);
     const auto birth = pop.get<persons::BirthDate>();
     const auto death = pop.get<persons::DeathDate>();

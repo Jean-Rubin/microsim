@@ -102,7 +102,7 @@ ParGroupe taux_du_modele(const Population& pop, int debut, int fin) {
 
 }  // namespace
 
-TEST_CASE("carrière : le générateur retrouve les taux d'emploi observés, par sexe et âge", "[fast][long][population]") {
+TEST_CASE("carrière : le générateur retrouve les taux d'emploi observés, par sexe et âge", "[fast][long][population][omp]") {
     const Population pop = generer(sans_arrivees(2020y, 6000));
     for (const auto& [debut, fin] : {std::pair{1985, 1995}, {1995, 2005}, {2005, 2015}, {2015, 2020}}) {
         const ParGroupe modele = taux_du_modele(pop, debut, fin);
@@ -191,7 +191,7 @@ TEST_CASE("carrière : multiplicateurs du risque", "[fast][population]") {
     CHECK(risque(kPrive, kChomage, Sex::Male, Diploma::Secondary, 30) == Approx(base(kPrive, kChomage)));
 }
 
-TEST_CASE("carrière : une arrivée tardive n'a aucun épisode avant l'arrivée", "[fast][long][population]") {
+TEST_CASE("carrière : une arrivée tardive n'a aucun épisode avant l'arrivée", "[fast][long][population][omp]") {
     SyntheticParams sp = sans_arrivees(2020y, 1500);
     sp.arrivees.part = {1.0, 0.0};
     const Population pop = generer(sp);
@@ -333,7 +333,7 @@ TEST_CASE("salaires : profil par âge", "[fast][population]") {
     CHECK(s.profil_a(70) == Coefficient{1065});
 }
 
-TEST_CASE("salaires : le salaire moyen du modèle suit le SMPT", "[fast][long][population]") {
+TEST_CASE("salaires : le salaire moyen du modèle suit le SMPT", "[fast][long][population][omp]") {
     // En euros de 2020 au sens du salaire moyen : constant d'une année à l'autre, diplômes et âges compris.
     const SalaireParams s;
     CHECK(s.structure_en(1950) == Coefficient{1180});
@@ -404,7 +404,7 @@ TEST_CASE("salaires : le salaire moyen du modèle suit le SMPT", "[fast][long][p
     }
 }
 
-TEST_CASE("salaires : le générateur suit la loi, colonnes de la personne comprises", "[fast][long][population]") {
+TEST_CASE("salaires : le générateur suit la loi, colonnes de la personne comprises", "[fast][long][population][omp]") {
     const SalaireParams s;
     const Population pop = generer(sans_arrivees(2020y, 6000));
     const auto effet = pop.get<persons::EffetSalaire>();

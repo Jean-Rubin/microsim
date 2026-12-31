@@ -283,7 +283,7 @@ TEST_CASE("compare : 1 et 4 threads donnent les mêmes octets ; manifeste et tab
     CHECK(std::ranges::count(scenario.codes, 0) == std::ranges::count(scenario.codes, 1));
 }
 
-TEST_CASE("compare : la somme des régimes égale le total dans tous les tableaux", "[fast][long][app][paired]") {
+TEST_CASE("compare : la somme des régimes égale le total dans tous les tableaux", "[fast][long][app][paired][omp]") {
     const TempDir dir;
     const auto ref = dir.write("ref.toml", small_reference());
     const auto reform = dir.write("aod.toml", small_reform());
