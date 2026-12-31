@@ -9,7 +9,10 @@
 // Carrières longues (J4 bis, tâche 3) : l'âge abaissé dépend aussi du début d'activité et de la
 // durée cotisée. Ce lot ne lit que le premier : il suppose quatre trimestres cotisés chaque année
 // depuis la naissance, soit 232 à 58 ans, plus qu'aucune durée requise. L'âge atteint ici est donc
-// nécessaire, pas suffisant ; la liquidation de la vraie carrière tranche.
+// nécessaire, pas suffisant ; la liquidation de la vraie carrière tranche. Cette carrière supposée
+// commence au plus tôt la première année des barèmes, comme toute vraie carrière : les salaires
+// d'avant n'ont pas de coefficient de revalorisation. Seuls les nés avant 1901 sont concernés ; ils ont
+// plus de cent ans quand la loi ouvre le premier départ pour carrière longue, en 2004.
 //
 // Usages : le module de départ, pour ne préparer la carrière que des personnes qui peuvent
 // liquider ; la RAFP, due à l'âge légal de droit commun (rafp.hpp).
@@ -34,7 +37,7 @@ public:
     void ajouter_agent(PersonId p, Date naissance, Date effet, Jours actifs,
                        std::optional<Date> quinze_ans_actifs = std::nullopt);
     /// Pour la dernière personne ajoutée : son début d'activité peut abaisser son âge.
-    void carriere_longue(Date naissance, Date effet, DebutAvant debut);
+    void carriere_longue(const ContexteRg& ctx, Date naissance, Date effet, DebutAvant debut);
 
     /// Au plus un échec par régime et par personne.
     [[nodiscard]] BatchResult executer(const ContexteRg& ctx);

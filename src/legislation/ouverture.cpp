@@ -2,6 +2,8 @@
 
 #include "microsim/calendar.hpp"
 
+#include <algorithm>
+#include <chrono>
 #include <utility>
 
 namespace microsim::legislation {
@@ -30,11 +32,14 @@ void LotOuverture::ajouter_agent(PersonId p, Date naissance, Date effet, Jours a
     }
 }
 
-void LotOuverture::carriere_longue(Date naissance, Date effet, DebutAvant debut) {
+void LotOuverture::carriere_longue(const ContexteRg& ctx, Date naissance, Date effet, DebutAvant debut) {
     rang_longue_.back() = static_cast<std::uint32_t>(longue_.size());
     longue_.ouvrir(legal_.person(legal_.size() - 1), naissance, effet, MajorationsEnfantsRg{},
                    FaitsCarriereLongue{debut, std::nullopt});
-    for (Year y = year_of(naissance); y <= year_of(effet); y += std::chrono::years{1}) {
+    // Les barèmes commencent un an après les indices, dont ils lisent l'année précédente
+    // (baremes_depuis_hypotheses).
+    const Year premiere = std::max(year_of(naissance), ctx.indices->premiere() + std::chrono::years{1});
+    for (Year y = premiere; y <= year_of(effet); y += std::chrono::years{1}) {
         longue_.ligne(y, Cents{0}, Trimestres{4}, Trimestres{0});
     }
     longue_.fermer();

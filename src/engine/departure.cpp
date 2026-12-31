@@ -448,7 +448,7 @@ private:
                 ouverture_.ajouter(p, birth_[p], d);
             }
             if (const std::optional<DebutAvant> debut = longues_[p].debut; debut && carriere_longue_admise(p, essai)) {
-                ouverture_.carriere_longue(birth_[p], d, *debut);
+                ouverture_.carriere_longue(*ctx_, birth_[p], d, *debut);
             }
         }
         journaliser(ouverture_.executer(*ctx_), ouverture_);

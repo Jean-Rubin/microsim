@@ -402,11 +402,11 @@ TEST_CASE("ouverture : l'âge abaissé d'une carrière longue, nécessaire et no
     const Date naissance = le(1967, 3, 10);
     lot.ajouter(PersonId{0}, naissance, le(2027, 4, 1));  // sans début d'activité
     lot.ajouter(PersonId{1}, naissance, le(2027, 4, 1));
-    lot.carriere_longue(naissance, le(2027, 4, 1), DebutAvant::Ans18);
+    lot.carriere_longue(reference_legislation(), naissance, le(2027, 4, 1), DebutAvant::Ans18);
     lot.ajouter(PersonId{2}, naissance, le(2027, 3, 1));
-    lot.carriere_longue(naissance, le(2027, 3, 1), DebutAvant::Ans18);
+    lot.carriere_longue(reference_legislation(), naissance, le(2027, 3, 1), DebutAvant::Ans18);
     lot.ajouter(PersonId{3}, naissance, le(2031, 4, 1));  // 64 ans : l'âge légal
-    lot.carriere_longue(naissance, le(2031, 4, 1), DebutAvant::Ans18);
+    lot.carriere_longue(reference_legislation(), naissance, le(2031, 4, 1), DebutAvant::Ans18);
     REQUIRE(lot.executer(reference_legislation()).has_value());
     CHECK_FALSE(lot.atteint(0));
     CHECK(lot.atteint(1));
@@ -414,4 +414,24 @@ TEST_CASE("ouverture : l'âge abaissé d'une carrière longue, nécessaire et no
     CHECK_FALSE(lot.atteint(2));
     CHECK(lot.atteint(3));
     CHECK_FALSE(lot.carriere_longue_seule(3));
+}
+
+TEST_CASE("ouverture : né avant la première année des barèmes, début d'activité connu", "[fast][engine][carriere_longue]") {
+    // Les barèmes commencent en 1901. Un assuré né avant a commencé à travailler après : l'essai de
+    // son âge ne doit pas demander le coefficient de revalorisation de son année de naissance.
+    for (const int annee : {1890, 1899, 1900, 1901}) {
+        CAPTURE(annee);
+        const Date naissance = le(annee, 4, 17);
+        legislation::LotOuverture lot;
+        for (const int age : {55, 59, 60, 65}) {
+            lot.ajouter(PersonId{static_cast<PersonId::rep>(age)}, naissance, le(annee + age, 5, 1));
+            lot.carriere_longue(reference_legislation(), naissance, le(annee + age, 5, 1), DebutAvant::Ans16);
+        }
+        REQUIRE(lot.executer(reference_legislation()).has_value());
+        CHECK_FALSE(lot.atteint(0));
+        CHECK_FALSE(lot.atteint(1));
+        CHECK(lot.atteint(2));  // 60 ans : l'âge légal, seul
+        CHECK_FALSE(lot.carriere_longue_seule(2));
+        CHECK(lot.atteint(3));
+    }
 }

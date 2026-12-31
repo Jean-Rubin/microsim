@@ -188,6 +188,26 @@ TEST_CASE("rejeu : ancien agent public, carrière longue ouverte par étapes de 
     CHECK(*depart[agent] == ymd(2006, 7, 1));
 }
 
+TEST_CASE("rejeu : salarié né avant la première année des barèmes", "[fast][population]") {
+    // Né en 1899, au travail avant 18 ans : son début d'activité est connu, et le rejeu essaie donc un
+    // départ pour carrière longue dès 1954. Les barèmes commencent en 1901 : le rejeu refusait la
+    // population entière, faute de coefficient pour 1899. Il part à
+    // 60 ans : les pensions d'avant avril 1983 suivent les règles de cette date (EAD-067), et ses 43 années
+    // de 1916 à 1958 dépassent les 150 trimestres du taux plein.
+    EngineParams params;
+    params.departure.passes.hommes.risque_taux_plein = 1e6;
+    params.departure.passes.hommes.risque_decote = {};
+    Population pop{2020y};
+    const PersonId p = add_person(pop, add_household(pop), ymd(1899, 4, 17), ymd(1966, 11, 1), Sex::Male);
+    add_episode(pop, p, ymd(1916, 1, 1), ymd(1966, 11, 1), EpisodeState::EmploymentPrivate, Cents{2'400'000});
+    auto r = rejouer_droits(PopulationSansDeparts{std::move(pop)}, reference_legislation(), params, kSeed, rng::Replication{0});
+    REQUIRE(r.has_value());
+    CHECK(r->get<persons::DebutActivite>()[p].has_value());
+    const std::optional<Date> depart = r->get<persons::DateDepart>()[p];
+    REQUIRE(depart.has_value());
+    CHECK(*depart == ymd(1959, 5, 1));
+}
+
 TEST_CASE("rejeu : départs passés à tous les âges que la loi ouvrait", "[fast][long][population][omp]") {
     auto replayed = rejouer_droits(generate(kSeed, 400), reference_legislation(), EngineParams{}, kSeed,
                                    rng::Replication{0});
