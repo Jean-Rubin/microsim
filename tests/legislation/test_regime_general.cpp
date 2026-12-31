@@ -1241,6 +1241,23 @@ TEST_CASE("Barèmes RG : chargement et erreurs", "[fast][legislation]") {
         CHECK(ligne_en_erreur("# vide\n") == 0);
         std::filesystem::remove_all(dir);
     }
+    SECTION("assiette des parents au foyer : années consécutives, jusqu'à la dernière") {
+        const auto publies = std::filesystem::path{MICROSIM_LEGISLATION_DIR} / "baremes";
+        const auto dir = std::filesystem::temp_directory_path() / "microsim_test_baremes_avpf";
+        std::filesystem::remove_all(dir);
+        std::filesystem::copy(publies, dir, std::filesystem::copy_options::recursive);
+        const auto ligne_en_erreur = [&](const char* texte) {
+            std::ofstream{dir / "avpf.csv"} << texte;
+            const auto r = charger_baremes_rg(dir);
+            REQUIRE_FALSE(r.has_value());
+            CHECK(r.error().fichier.filename() == "avpf.csv");
+            return r.error().ligne;
+        };
+        CHECK(ligne_en_erreur("2024;1;s;169;s\n2026;1;s;169;s\n") == 2);  // 2025 manque
+        CHECK(ligne_en_erreur("2025;1;s;169;s\n2026;0;s;169;s\n") == 2);
+        CHECK(ligne_en_erreur("2024;1;s;169;s\n2025;1;s;169;s\n") == 0);  // 2026 manque
+        std::filesystem::remove_all(dir);
+    }
 }
 
 TEMPLATE_TEST_CASE("Régime général : salaires de l'année de la date d'effet (cas 1 bis)",
@@ -1599,6 +1616,12 @@ TEST_CASE("Barèmes de simulation : valeurs publiées jusqu'en 2026, projetées 
     CHECK((annuel(2026) == std::pair{Cents{4'806'000}, Cents{1'202}}));
     // 2027 : salaire moyen + 1,0161 × 1,0048 = + 2,0977 % ; 48 060 € → 49 068,17 € ; 12,02 € → 12,27 €.
     CHECK((annuel(2027) == std::pair{Cents{4'906'817}, Cents{1'227}}));
+    // Assiette mensuelle des parents au foyer (R. 381-3) : 169 heures au SMIC de l'année précédente.
+    // 2026 publiée : 169 × 11,88 € ; 2027 : 169 × 12,02 € ; 2028 : 169 × 12,27 €. Aucune avant 1972.
+    CHECK(b->valeurs(Year{2026})->assiette_avpf_mensuelle == Cents{200'772});
+    CHECK(b->valeurs(Year{2027})->assiette_avpf_mensuelle == Cents{203'138});
+    CHECK(b->valeurs(Year{2028})->assiette_avpf_mensuelle == Cents{207'363});
+    CHECK(b->valeurs(Year{1971})->assiette_avpf_mensuelle == Cents{0});
     // Avant 1930, le premier plafond suit les salaires, donc les prix ; le SMIC n'est jamais nul.
     CHECK(annuel(1920).first ==
           Cents{std::llround(1'646 * idx.prix(Year{1920}) / idx.prix(Year{1930}))});

@@ -177,6 +177,10 @@ TEST_CASE("immigration : qui arrive", "[fast][engine][immigration]") {
     const Date arrivee = pop.as_of();
     const auto qui = arrivants(pop);
     REQUIRE(qui.size() == 3200);
+    // Un rang de parent au foyer par arrivant, uniforme : 1 600 de part et d'autre du milieu, écart type 28.
+    CHECK(std::abs(std::ranges::count_if(qui, [&](PersonId q) {
+              return pop.get<persons::RangAvpf>()[q].value() < 50'000;
+          }) - 1'600) < 150);
     const auto birth = pop.get<persons::BirthDate>();
     const auto episodes_de = group_by<episodes::Person>(pop.table<Episodes>(), pop.size<Persons>());
     std::array<double, 3> diplomes{};

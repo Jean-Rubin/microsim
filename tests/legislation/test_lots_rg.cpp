@@ -123,6 +123,7 @@ struct SortiesAcquisition {
     std::vector<Cents> spc;
     std::vector<Trimestres> cotises;
     std::vector<Trimestres> assimiles;
+    std::vector<Trimestres> avpf;
 
     friend bool operator==(const SortiesAcquisition&, const SortiesAcquisition&) = default;
 };
@@ -140,13 +141,15 @@ Resultat<SortiesAcquisition> acquerir(const ContexteRg& ctx, std::size_t n, std:
             b.jours[state_index(EpisodeState::EmploymentPrivate)] = Jours{365 - k % 200};
             // Un compte sur cinq se clôt dans l'année.
             const Date effet = first_of_month_plus(first_day_of(Year{2026}), std::chrono::months{k % 12});
-            acq.ajouter(PersonId{static_cast<std::uint32_t>(i)}, b, k % 5 == 0 ? std::optional{effet} : std::nullopt);
+            acq.ajouter(PersonId{static_cast<std::uint32_t>(i)}, b, k % 5 == 0 ? std::optional{effet} : std::nullopt,
+                        std::chrono::months{k % 7 == 0 ? k % 13 : 0});
         }
         ajouter_echecs(r.echecs, acq.executer(ctx));
         for (std::size_t i = 0; i < acq.size(); ++i) {
             r.sorties.spc.push_back(acq.salaire_porte_au_compte(i));
             r.sorties.cotises.push_back(acq.trimestres_cotises(i));
             r.sorties.assimiles.push_back(acq.trimestres_assimiles(i));
+            r.sorties.avpf.push_back(acq.trimestres_avpf(i));
         }
     }
     return r;
@@ -218,6 +221,7 @@ TEST_CASE("lots RG : acquisition et service par tranches, identiques avec 1 et 4
         const auto reference = with_threads(1, [&] { return acquerir(ctx, n, 5'000); });
         REQUIRE(un.sorties.spc.size() == n);
         CHECK(un.echecs.empty());
+        CHECK(std::ranges::count_if(un.sorties.avpf, [](Trimestres t) { return t > Trimestres{0}; }) > 100);
         CHECK(un == reference);
         CHECK(quatre == reference);
     }

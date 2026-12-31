@@ -252,7 +252,7 @@ TEST_CASE("rejeu : emploi de retraité depuis 2009, pas avant", "[fast][long][po
 
 TEST_CASE("rejeu : départs passés à 10⁵ personnes, proches des taux de retraités du COR", "[slow][full_size][population][omp]") {
     // Réglage des départs passés (EAD-057), avec les paramètres et la population de référence : écart de 0,040
-    // pour les hommes et 0,067 à 0,071 pour les femmes sur trois graines.
+    // pour les hommes et 0,059 pour les femmes (0,067 à 0,071 avant l'effet des enfants, J5, tâche 10 bis).
     // Un taux porte sur 600 personnes environ, soit 0,02 d'écart type : les bornes sont au-delà.
     // Refus, invariants et audit sur quatre graines : engine/test_simulate_full.cpp.
     const NativeTestLegislation native;

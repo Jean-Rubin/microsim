@@ -204,7 +204,7 @@ TEST_CASE("calage : chaque mesure, à la main", "[fast][calibration]") {
     add_pension(pop, remis, jour(2015, 7, 1), Cents{200'000});
 
     // Trimestres validés jusqu'en 2003, l'année des 50 ans. Quatre par an au plus, tous régimes : 4 + 2 ;
-    // 4 ; hors champ, sans droit avant 2018 ; 0, ses droits viennent après.
+    // 4 ; hors champ, sans droit avant 2018 ; 3 au titre des parents au foyer, ses autres droits viennent après.
     const Cents salaire{1'000'000};
     add_droits_rg(pop, marie, 2000y, salaire, Trimestres{3}, Trimestres{3});
     add_droits_rg(pop, marie, 2003y, salaire, Trimestres{2});
@@ -212,6 +212,7 @@ TEST_CASE("calage : chaque mesure, à la main", "[fast][calibration]") {
     add_droits_rg(pop, veuf, 2003y, salaire, Trimestres{2});
     add_droits_fp(pop, veuf, 2003y, salaire, Jours{360});
     add_droits_rg(pop, remis, 2018y, salaire, Trimestres{4});
+    add_droits_rg(pop, divorce, 2001y, Cents{0}, Trimestres{0}, Trimestres{0}, Trimestres{3});
     add_droits_rg(pop, divorce, 2010y, salaire, Trimestres{4});
 
     const auto mesure = [&](Marge m, double attendu) {
@@ -233,7 +234,7 @@ TEST_CASE("calage : chaque mesure, à la main", "[fast][calibration]") {
     mesure({.mesure = MesureMarge::Effectif, .sexe = h, .de = 65, .a = 69}, 100'000.0 * 4 / 6);
     mesure({.mesure = MesureMarge::Maries, .sexe = h, .de = 65, .a = 69}, 25.0);
     mesure({.mesure = MesureMarge::Veufs, .sexe = h, .de = 65, .a = 69}, 25.0);
-    mesure({.mesure = MesureMarge::TrimestresValides, .sexe = h, .de = 1953, .a = 1953, .jusqu_a = 50}, 10.0 / 3);
+    mesure({.mesure = MesureMarge::TrimestresValides, .sexe = h, .de = 1953, .a = 1953, .jusqu_a = 50}, 13.0 / 3);
     mesure({.mesure = MesureMarge::PensionMoyenne, .sexe = h}, 4300.0 / 3);
     mesure({.mesure = MesureMarge::PensionMediane, .sexe = h}, 1500.0);
     mesure({.mesure = MesureMarge::PartReversion, .sexe = h}, 100.0 * 300 / 4600);

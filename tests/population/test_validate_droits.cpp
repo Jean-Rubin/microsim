@@ -8,6 +8,7 @@
 
 #include "microsim/population/validate.hpp"
 
+#include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
@@ -198,6 +199,19 @@ TEST_CASE("validate_droits : au régime général, l'emploi privé et le chômag
         f.pop.get_mut<droits_rg::SalairePorteAuCompte>()[r] = Cents{100};
         CHECK(violations_des_droits(f.pop) == std::vector<Violation>{{InvariantId::DroitsRgWithoutPrivateActivity, r}});
     }
+}
+
+TEST_CASE("validate : parents au foyer, quatre trimestres au plus et aucun avant 1972", "[fast][population]") {
+    const auto violations = [](int annee, Trimestres cotises, Trimestres avpf) {
+        Population pop{Year{2020}};
+        const PersonId p = add_person(pop, add_household(pop), ymd(1945, 3, 1));
+        add_droits_rg(pop, p, Year{annee}, Cents{100'000}, cotises, Trimestres{0}, avpf);
+        return std::ranges::count(validate(pop), InvariantId::TrimestresOutOfRange, &Violation::invariant);
+    };
+    CHECK(violations(1971, Trimestres{0}, Trimestres{1}) == 1);
+    CHECK(violations(1972, Trimestres{0}, Trimestres{1}) == 0);
+    CHECK(violations(1980, Trimestres{1}, Trimestres{3}) == 0);
+    CHECK(violations(1980, Trimestres{1}, Trimestres{4}) == 1);
 }
 
 TEST_CASE("validate_droits : années qui donnent des points Agirc-Arrco", "[fast][population]") {
