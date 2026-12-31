@@ -70,12 +70,26 @@ YearTargets::YearTargets(const AlignmentParams& params, Year year, DemographicEv
     }
 }
 
-Count resolve_target(const TargetValue& value, Count exposed) noexcept {
-    if (const Count* c = std::get_if<Count>(&value)) {
-        return *c;
+std::vector<Count> round_targets(const YearTargets& targets, std::span<const Count> exposed) {
+    const std::span<const TargetBand> bands = targets.bands();
+    assert(exposed.size() == bands.size());
+    std::vector<Count> out(bands.size(), Count{0});
+    // Suite équirépartie à deux dimensions (inverses du nombre plastique et de son carré) : année, bande.
+    constexpr double kPasAnnee = 0.7548776662466927;
+    constexpr double kPasAge = 0.5698402909980532;
+    for (std::size_t b = 0; b < bands.size(); ++b) {
+        if (const Count* c = std::get_if<Count>(&bands[b].value)) {
+            out[b] = *c;
+            continue;
+        }
+        const double rang = static_cast<double>(bands[b].age_min) +
+                            (bands[b].sex == Sex::Male ? 0.0 : static_cast<double>(kMaxAlignmentAge + 1));
+        const double x = kPasAnnee * static_cast<double>(static_cast<int>(bands[b].year)) + kPasAge * rang;
+        const double attente =
+            std::get<TargetRate>(bands[b].value).per_head * static_cast<double>(exposed[b].value());
+        out[b] = Count{std::llround(std::floor(attente + (x - std::floor(x))))};
     }
-    const double per_head = std::get<TargetRate>(value).per_head;
-    return Count{std::llround(per_head * static_cast<double>(exposed.value()))};
+    return out;
 }
 
 double activation_threshold(double e, double lambda) noexcept {
@@ -218,10 +232,10 @@ BandSolutions solve_bands(const YearTargets& targets, std::span<const Threshold>
     }
     // En série : une sélection en O(n) par bande, de l'ordre de la milliseconde par
     // année pour 10⁵ personnes ; une région parallèle coûterait davantage.
+    const std::vector<Count> rounded = round_targets(targets, exposed);
     for (std::size_t b = 0; b < n_bands; ++b) {
         const std::span cell = std::span{out.sorted}.subspan(out.offsets[b], out.offsets[b + 1] - out.offsets[b]);
-        const Count target = resolve_target(targets.bands()[b].value, exposed[b]);
-        out.cells[b] = solve_cell(cell, target, targets.bounds());
+        out.cells[b] = solve_cell(cell, rounded[b], targets.bounds());
     }
     return out;
 }

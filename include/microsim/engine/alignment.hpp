@@ -60,7 +60,7 @@ inline constexpr int kMaxAlignmentAge = 120;
 }
 
 /// Cible en taux : événements par personne de la bande vivante au 1er janvier.
-/// La cible en compte est llround(per_head × effectif).
+/// La cible en compte est per_head × effectif, arrondi par round_targets().
 struct TargetRate {
     double per_head;
 };
@@ -123,8 +123,14 @@ private:
     std::array<std::uint32_t, 2 * (kMaxAlignmentAge + 1)> index_{};
 };
 
-/// Cible en compte d'une bande dont `exposed` personnes sont vivantes au 1er janvier.
-[[nodiscard]] Count resolve_target(const TargetValue& value, Count exposed) noexcept;
+/// Cibles en compte des bandes de `targets`, dont `exposed` personnes sont vivantes au 1er janvier.
+///
+/// Un taux donne rarement un compte entier. Arrondir au plus proche fausserait le total : à 10⁴ personnes, une
+/// bande qui attend 0,3 décès n'en aurait jamais. L'attente est donc arrondie à l'entier inférieur après ajout
+/// d'un décalage dans [0, 1), qui ne dépend que de l'année, du sexe et de l'âge et qui se répartit également
+/// d'une bande et d'une année à l'autre : chaque cible est à moins d'une unité de son attente, et les écarts
+/// se compensent. Aucun tirage, et changer la cible d'une bande ne change pas celle des autres.
+[[nodiscard]] std::vector<Count> round_targets(const YearTargets& targets, std::span<const Count> exposed);
 
 /// Seuil d'activation d'un événement : Eᵢ/Λᵢ ; 0 si Λᵢ est infini (événement
 /// certain), +∞ si Λᵢ est nul (jamais).
