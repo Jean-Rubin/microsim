@@ -633,7 +633,52 @@ La tâche 0 passe avant tout calage : elle change des pensions. Les tâches 1 et
     - **Reste faux** : pensions étrangères absentes et condition de dix ans de l'ASPA non appliquée, d'où une ASPA trop forte à long terme ; pas de pénalité d'emploi ni de salaire après l'arrivée. Une personne sans aucun trimestre compte comme retraitée, avec une pension nulle (déjà vrai avant ; 1 % des retraités en 2070).
     - **Vérification complète**, le 31 décembre 2026, mais pas d'une seule traite : `scripts/check-full.sh` s'est arrêté en `dev`, 772 tests sur 773. Le dernier attendait 83 colonnes dans `aggregates.parquet`, qui en a 84. Test corrigé et rejoué en `dev` avec ceux du même groupe (17 sur 17), puis étapes suivantes avec les mêmes commandes : 665 tests en `tsan`, 776 en `release`, cas types Catala (interpréteur et C), tous verts. `clang++-19` sans avertissement sur les 21 fichiers `.cpp` ajoutés ou modifiés.
     - **Pour la suite** : tâche 10 bis, l'accès à l'emploi des mères vaudra aussi pour les arrivantes. Tâche 12, le non-recours à l'ASPA se règle avant 2024, quand les arrivants pèsent peu (2 % des allocataires en 2025).
-- [ ] **10 bis. AVPF et carrières des mères** (décidée le 31 décembre 2026, après la tâche 9)
+- [x] **10 bis. AVPF et carrières des mères** (décidée le 31 décembre 2026, après la tâche 9)
+  - **Compte rendu** (31 décembre 2026) : l'activité des mères dépend du nombre et de l'âge de leurs enfants, et l'assurance vieillesse des parents au foyer (AVPF) existe, en Catala et en natif. Moments `calage_population` hors tolérance : de 16 à 13 sur 39 dans `reference.toml`, de 12 à 7 dans `base-calee.toml`. **La médiane des pensions des femmes reste fausse** : 1 221 et 1 176 € au lieu de 1 013 €. Sources, tableaux complets et mesures : [sources-J5.md](sources-J5.md), § 14 ; écarts : EAD-088, et 008, 033, 057, 081, 082, 085 révisés.
+    - **Carrières** : accès à l'emploi et retrait d'une mère suivent les rapports de chances de la Dares (1976 à 2007). Huit paramètres réglés à la main sur ses taux d'activité : l'écart passe de 20,7 à 4,4 points. Même loi pour le passé et la simulation. Les taux d'emploi de l'Insee par sexe et âge restent tenus.
+    - **AVPF** : assiette, trimestres, report au compte, limites de 24 (minimum contributif) et de 4 trimestres (carrières longues), surcote exclue : le droit, texte par texte. **Qui est affilié est imputé**, à partir des enfants, de l'emploi et d'un rang tiré une fois par personne. Réglage sur les effectifs de la Cnaf seulement.
+    - **Incidence**, modèle contre source :
+
+      | | Source | Modèle |
+      | :- | -: | -: |
+      | Affiliés en 2007, femmes | 1 389 000 | 1 390 000 et 1 434 000 |
+      | Femmes nées en 1948 : part, trimestres | 46,5 %, 30 | 57 à 60 %, 27 à 28 |
+      | Nouvelles retraitées de 2020 | 57 %, 32 | 66 à 73 %, 30 à 32 |
+      | Nouveaux retraités de 2020 | 9,4 %, 11 | 8 %, 11 à 14 |
+      | Femmes nées en 1950, trimestres ajoutés à 50 ans | 11,3 | 12,3 |
+
+      Dix points de bénéficiaires en trop, pour une durée juste.
+    - **Durées des femmes**, `reference.toml`, avant puis après (cible) : validés à 30, 40 et 50 ans, 29,8 / 59,0 / 90,5 puis 32,8 / 67,5 / 101,8 (34,1 / 65,1 / 96,5) : toutes dans la tolérance. Cotisés à 40 ans : 57,4 puis 58,9 (50,0) : toujours trop.
+    - **Cotisés trop nombreux** : causes mesurées, aucune corrigée faute de source. L'EIC compte 5 à 10 % de trimestres de moins que l'enquête Emploi n'en implique ; une année partielle vaut toujours quatre trimestres dans le modèle ; le service national est compté comme de l'emploi.
+    - **Calage** : les trimestres validés des femmes sont devenus des marges (65 au lieu de 61). Taille effective de 95 %, rapports de poids de 0,22 à 4,61. Correction des salaires et réglage des départs passés contrôlés, inchangés.
+    - **Masses**, 10⁵ personnes, quatre réplications, contre l'état d'avant :
+
+      | | 2020 | 2030 | 2050 | 2020 à 2070 |
+      | :- | -: | -: | -: | -: |
+      | `reference.toml`, régime général | +4,8 % | +5,2 % | +4,6 % | +4,7 % |
+      | Agirc-Arrco | −0,1 % | +0,1 % | −0,2 % | 0,0 % |
+      | SRE | −1,0 ± 1,1 % | −0,3 ± 1,0 % | +0,2 ± 1,0 % | +0,7 ± 0,5 % |
+      | CNRACL | −2,8 ± 1,3 % | −2,2 ± 0,6 % | −0,8 ± 0,9 % | −0,7 ± 0,8 % |
+      | Droits propres, tous régimes | +2,2 % | +2,6 % | +2,6 % | +2,7 % |
+      | Réversions | +0,4 % | −0,2 % | −0,7 % | −0,5 % |
+      | ASPA | −28 % | −28 % | −20 % | −22 % |
+      | Total | +1,6 % | +1,9 % | +2,0 % | +2,1 % |
+      | dont effet des enfants seul | −0,7 % | −0,3 % | 0,0 % | +0,2 % |
+      | `base-calee.toml`, total | +0,2 % | +0,2 % | +1,4 % | +1,4 % |
+
+      Erreur Monte Carlo : 0,1 à 0,2 point sur les lignes sans mention. Population inchangée.
+    - **Choix laissé ouvert** : des parts d'affiliation plus basses (60, 70 et 80 % au lieu de 75, 87,7 et 100 %) baisseraient le total de 0,4 point sur 2020 à 2070, mais s'écarteraient des effectifs de la Cnaf. Non retenu.
+    - **Temps**, 1 thread, natif, 10⁵ personnes, médiane de cinq mesures alternées :
+
+      | | Avant | Après |
+      | :- | -: | -: |
+      | `TauxPlein`, simulation (garde-fou : 20 s) | 16,78 s (16,62 à 17,07) | **18,81 s** (18,79 à 18,89) |
+      | Rejeu | 6,11 s | 7,29 s |
+      | Mémoire, maximum | 545 Mo | 593 Mo |
+
+      Il reste 1,2 s de marge.
+    - **Preuves**, 10⁴ personnes jusqu'en 2070 : Catala et natif, 1 et 4 threads, mêmes sorties, octet pour octet, à l'empreinte du scénario près ; invariants et audit de chaque année verts, aussi dans la population calée et avec `hasard_cale` ; `compare` sur les cinq contrefactuels sans écart hors du champ de la réforme ; Catala, 196 tests sur 196 dans l'interpréteur et en C ; 31 défauts volontaires détectés, puis retirés.
+    - **Reste faux ou non vérifié** : trimestres cotisés des femmes trop nombreux à 40 et 50 ans ; dix points de bénéficiaires de l'AVPF en trop ; montée en charge de 1978 et 1979 non reproduite ; textes de 1972 à 1985 non lus ; prestations et ressources absentes, donc affiliation imputée ; aidants non modélisés.
   - **Constat** : à 40 ans, les femmes du modèle ont 57 trimestres cotisés au lieu de 50, et 59 validés au lieu de 65. L'arrêt de travail ne dépend pas des enfants, et l'assurance vieillesse des parents au foyer (CSS, art. L. 381-1) n'existe pas (EAD-008, EAD-081). Pension médiane des femmes en 2020 : 1 201 € au lieu de 1 013 €.
   - **Essai préalable**, hors du dépôt, à 10⁵ personnes, une réplication, sans calage : l'AVPF seule, donnée aux mères sans emploi d'un enfant de moins de 3 ans ou d'au moins trois mineurs, porte les durées validées à 64,3 trimestres à 40 ans et 32,6 à 30 ans, dans leur tolérance ; mais la médiane **monte** à 1 225 €, et les nouvelles retraitées restent à 1 650 € environ. Les deux volets vont donc ensemble.
   - **Carrières** : sorties et retours à l'emploi des mères selon l'âge et le nombre de leurs enfants, sans quitter les taux d'emploi de l'Insee par sexe et par âge. Même loi pour le passé et la simulation.
