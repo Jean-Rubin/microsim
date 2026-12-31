@@ -67,6 +67,7 @@ struct Ligne {
     Trimestres cotises;
     Trimestres assimiles;
     Trimestres autres;
+    Trimestres avpf{0};
 
     friend bool operator==(const Ligne&, const Ligne&) = default;
 };
@@ -85,7 +86,7 @@ struct Espion : NativeBackend {
         lignes.clear();
         for (std::size_t k = 0; k < c.annee.size(); ++k) {
             lignes.push_back({c.annee[k], c.salaire_porte_au_compte[k], c.trimestres_cotises[k],
-                              c.trimestres_assimiles[k], c.trimestres_autres_regimes[k]});
+                              c.trimestres_assimiles[k], c.trimestres_autres_regimes[k], c.avpf(k)});
         }
         offsets.assign(c.offsets.begin(), c.offsets.end());
         publics.assign(in.majorations_enfants_autres_regimes.begin(), in.majorations_enfants_autres_regimes.end());
@@ -111,7 +112,7 @@ public:
     explicit Droits(Population pop)
         : pop_{std::move(pop)},
           dr{pop_.get<droits_rg::Year>(), pop_.get<droits_rg::SalairePorteAuCompte>(),
-             pop_.get<droits_rg::TrimestresCotises>(), pop_.get<droits_rg::TrimestresAssimiles>()},
+             pop_.get<droits_rg::TrimestresCotises>(), pop_.get<droits_rg::TrimestresAssimiles>(), pop_.get<droits_rg::TrimestresAvpf>()},
           fp{pop_.get<droits_fp::Year>(), pop_.get<droits_fp::Traitement>(), pop_.get<droits_fp::JoursSedentaires>(),
              pop_.get<droits_fp::JoursActifs>(), pop_.get<droits_fp::Trimestres>(),
              pop_.get<droits_fp::TraitementTempsPlein>(), pop_.get<droits_fp::JoursLiquidables>()},
@@ -283,6 +284,24 @@ TEMPLATE_TEST_CASE("coordination FP : droit, rétablissement et enfants, cas typ
               std::vector<Trimestres>{Trimestres{2}, Trimestres{4}, Trimestres{3}, Trimestres{4}});
         CHECK(std::vector<Trimestres>(a.begin(), a.begin() + 4) ==
               std::vector<Trimestres>{Trimestres{0}, Trimestres{0}, Trimestres{1}, Trimestres{0}});
+    }
+    SECTION("rétablissement : les services passent avant l'AVPF, puis l'AVPF avant le chômage") {
+        // Deux trimestres de services : 0 + 4 → 2 et 2 ; 1 + 2 + 1 → 3, 1 et 0 ; 2 + 1 + 1 → 4, 0 et 0.
+        const std::vector<PersonId> person{PersonId{1}, PersonId{2}, PersonId{3}};
+        const std::vector<Year> annee(3, Year{2025});
+        const std::vector<Cents> spc(3, Cents{1'000'000});
+        const std::vector<Trimestres> cotises{Trimestres{0}, Trimestres{1}, Trimestres{2}};
+        const std::vector<Trimestres> assimiles{Trimestres{0}, Trimestres{1}, Trimestres{1}};
+        const std::vector<Trimestres> avpf{Trimestres{4}, Trimestres{2}, Trimestres{1}};
+        const std::vector<Trimestres> services(3, Trimestres{2});
+        std::vector<Cents> s(3);
+        std::vector<Trimestres> c(3), a(3), p(3);
+        REQUIRE(backend.retablissement_rg({person, annee, spc, cotises, assimiles, spc, services, avpf}, {s, c, a, p})
+                    .has_value());
+        CHECK(s == std::vector<Cents>(3, Cents{2'000'000}));
+        CHECK(c == std::vector<Trimestres>{Trimestres{2}, Trimestres{3}, Trimestres{4}});
+        CHECK(p == std::vector<Trimestres>{Trimestres{2}, Trimestres{1}, Trimestres{0}});
+        CHECK(a == std::vector<Trimestres>{Trimestres{0}, Trimestres{0}, Trimestres{0}});
     }
     SECTION("cas 3 à 5 : régime de chaque enfant") {
         struct Cas {
@@ -610,9 +629,11 @@ TEST_CASE("carrière effective : fusion des régimes, comparée à une définiti
             const int frequence_fp = *rc::gen::inRange(1, 25);
             const auto une_ligne = [&](int y) {
                 const std::int32_t cotises = *rc::gen::inRange<std::int32_t>(0, 5);
-                const std::int32_t assimiles = *rc::gen::inRange<std::int32_t>(0, 5 - cotises);
+                const std::int32_t avpf =
+                    *rc::gen::inRange(0, 3) == 0 ? *rc::gen::inRange<std::int32_t>(0, 5 - cotises) : 0;
+                const std::int32_t assimiles = *rc::gen::inRange<std::int32_t>(0, 5 - cotises - avpf);
                 rg[y] = Ligne{Year{y}, Cents{*rc::gen::inRange<std::int64_t>(0, kPlafond.value() + 1)},
-                              Trimestres{cotises}, Trimestres{assimiles}, Trimestres{0}};
+                              Trimestres{cotises}, Trimestres{assimiles}, Trimestres{0}, Trimestres{avpf}};
             };
             struct Service {
                 Cents traitement;
@@ -624,7 +645,7 @@ TEST_CASE("carrière effective : fusion des régimes, comparée à une définiti
                 if (*rc::gen::inRange(0, frequence_rg) == 0) {
                     une_ligne(y);
                     const Ligne& l = rg[y];
-                    add_droits_rg(pop, p, l.annee, l.spc, l.cotises, l.assimiles);
+                    add_droits_rg(pop, p, l.annee, l.spc, l.cotises, l.assimiles, l.avpf);
                 }
                 if (*rc::gen::inRange(0, frequence_fp) == 0) {
                     const int j = *rc::gen::inRange(1, 366);
@@ -650,7 +671,8 @@ TEST_CASE("carrière effective : fusion des régimes, comparée à une définiti
                 } else {
                     l.spc = std::min(l.spc + s.traitement, kPlafond);
                     l.cotises = std::min(l.cotises + s.trimestres, Trimestres{4});
-                    l.assimiles = std::min(l.assimiles, Trimestres{4} - l.cotises);
+                    l.avpf = std::min(l.avpf, Trimestres{4} - l.cotises);
+                    l.assimiles = std::min(l.assimiles, Trimestres{4} - l.cotises - l.avpf);
                 }
             }
             if (!fp.empty()) {
@@ -665,7 +687,7 @@ TEST_CASE("carrière effective : fusion des régimes, comparée à une définiti
             carrieres.ouvrir(ps[i], effet, d.rg_de(ps[i]));
             if (projetee[i]) {
                 const Ligne& l = attendus[i].at(2026);
-                carrieres.ligne_rg(l.annee, l.spc, l.cotises, l.assimiles);
+                carrieres.ligne_rg(l.annee, l.spc, l.cotises, l.assimiles, l.avpf);
             }
             carrieres.services({date(1985, 1, 1), effet, effet}, d.fp, d.fp_de(ps[i]));
         }

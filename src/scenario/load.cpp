@@ -85,6 +85,9 @@ MICROSIM_ENUM_NAMES(FamilleMarges, NM{FamilleMarges::Population, "population"},
                     NM{FamilleMarges::Pensions, "pensions"})
 using NI = std::pair<ImmigrationSource, std::string_view>;
 MICROSIM_ENUM_NAMES(ImmigrationSource, NI{ImmigrationSource::None, "none"}, NI{ImmigrationSource::File, "file"})
+using NO = std::pair<legislation::AffiliationAvpf, std::string_view>;
+MICROSIM_ENUM_NAMES(legislation::AffiliationAvpf, NO{legislation::AffiliationAvpf::Aucune, "aucune"},
+                    NO{legislation::AffiliationAvpf::Imputee, "imputee"})
 using NC = std::pair<AlignmentCheckMode, std::string_view>;
 MICROSIM_ENUM_NAMES(AlignmentCheckMode, NC{AlignmentCheckMode::Report, "report"}, NC{AlignmentCheckMode::Fail, "fail"})
 using NV = std::pair<ValidateMode, std::string_view>;
@@ -854,6 +857,12 @@ void check_scenario(const Scenario& s, ScenarioErrors& errors) {
     }
     if (s.immigration.source == ImmigrationSource::File && s.immigration.file.path.empty()) {
         err(ScenarioErrorKind::MissingKey, "immigration.file", "population et solde migratoire de l'Insee (source = \"file\")");
+    }
+    const legislation::AvpfParams& avpf = s.legislation.avpf;
+    for (const Taux part : {avpf.part_meres_avant_1978, avpf.part_jeune_enfant, avpf.part_famille_nombreuse, avpf.part_peres}) {
+        if (part < Taux{0} || part > Taux{100'000}) {
+            err(ScenarioErrorKind::InvalidValue, "legislation.avpf", "une part va de 0 à 100000 (cent-millièmes)");
+        }
     }
     if (auto reason = check_alignment(AlignmentParams{s.alignment.theta, {}})) {
         err(ScenarioErrorKind::InvalidValue, "alignment.theta", std::string{*reason});

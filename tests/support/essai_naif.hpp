@@ -9,6 +9,7 @@
 
 #include "microsim/calendar.hpp"
 #include "microsim/engine/bilan.hpp"
+#include "microsim/legislation/avpf.hpp"
 #include "microsim/legislation/carriere_effective.hpp"
 #include "microsim/legislation/fonction_publique.hpp"
 #include "microsim/legislation/lots_rg.hpp"
@@ -272,15 +273,20 @@ public:
         }
         const EpisodeColumns ep{pop_->get<episodes::Start>(), pop_->get<episodes::End>(),
                                 pop_->get<episodes::State>(), pop_->get<episodes::Wage>(), pop_->get<episodes::Quotite>()};
-        const auto jusqu_a = [&](Date fin) {
+        const auto fenetre = [&](Date fin) {
             const Date debut = sys_days{2023y / 1 / 1};
-            return bilan(ep, ep_groups_[p], Fenetre{debut, std::max(debut, std::min(fin, depart.value_or(fin)))});
+            return Fenetre{debut, std::max(debut, std::min(fin, depart.value_or(fin)))};
+        };
+        const auto jusqu_a = [&](Date fin) {
+            return bilan(ep, ep_groups_[p], fenetre(fin));
         };
         legislation::LotAcquisitionRg acq;
         acq.commencer(ctx, 2023y);
-        acq.ajouter(p, jusqu_a(sys_days{2023y / 7 / 1}), sys_days{2023y / 7 / 1});
+        acq.ajouter(p, jusqu_a(sys_days{2023y / 7 / 1}), sys_days{2023y / 7 / 1},
+                    legislation::mois_avpf(ctx, liens_, p, ep, ep_groups_[p], fenetre(sys_days{2023y / 7 / 1})));
         REQUIRE(acq.executer(ctx).has_value());
-        f.annee_2023 = legislation::TrimestresAnnee{acq.trimestres_cotises(0), acq.trimestres_assimiles(0)};
+        f.annee_2023 = legislation::TrimestresAnnee{acq.trimestres_cotises(0), acq.trimestres_assimiles(0),
+                                                     acq.trimestres_avpf(0)};
         if (const BilanAnnuel b = jusqu_a(sys_days{2023y / 8 / 1}); legislation::acquiert_fonction_publique(b)) {
             legislation::LotAcquisitionFp lot;
             lot.commencer(ctx, 2023y);
@@ -295,7 +301,8 @@ public:
 private:
     [[nodiscard]] legislation::DroitsRgColumns droits_rg() const {
         return {pop_->get<droits_rg::Year>(), pop_->get<droits_rg::SalairePorteAuCompte>(),
-                pop_->get<droits_rg::TrimestresCotises>(), pop_->get<droits_rg::TrimestresAssimiles>()};
+                pop_->get<droits_rg::TrimestresCotises>(), pop_->get<droits_rg::TrimestresAssimiles>(),
+                pop_->get<droits_rg::TrimestresAvpf>()};
     }
     /// Carrière de p pour un effet au 1er du mois m de `annee`, seule personne du lot. Rend le droit à
     /// une pension publique.
@@ -314,13 +321,13 @@ private:
         }
         const BilanAnnuel b = bilan(ep, ep_groups_[p], Fenetre{debut, arret});
         if (arret > debut && b.actif()) {
-            acq.ajouter(p, b, d);
+            acq.ajouter(p, b, d, legislation::mois_avpf(ctx, liens_, p, ep, ep_groups_[p], Fenetre{debut, arret}));
         }
         REQUIRE(acq.executer(ctx).has_value());
         carriere.ouvrir(p, d, dr_groups_[p]);
         if (acq.size() == 1) {
             carriere.ligne_rg(annee, acq.salaire_porte_au_compte(0), acq.trimestres_cotises(0),
-                              acq.trimestres_assimiles(0));
+                              acq.trimestres_assimiles(0), acq.trimestres_avpf(0));
         }
         const Date fin = std::min(d, depart.value_or(d));
         ajouter_services(ctx, p, annee, fin, carriere);

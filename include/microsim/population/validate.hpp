@@ -80,6 +80,8 @@ enum class InvariantId : std::uint16_t {
     EffetSalaireOutOfRange = 27,
     // Arrivée après as_of, avant la naissance, après le décès, ou après le début d'un épisode (J5, tâche 10).
     ArriveeInconsistent = 28,
+    // Rang négatif ou supérieur à kRangAvpfMax (J5, tâche 10 bis).
+    RangAvpfOutOfRange = 29,
 
     // Unions.
     UnionSamePerson = 30,
@@ -114,7 +116,9 @@ enum class InvariantId : std::uint16_t {
     // Droits au régime général.
     DroitsRgYearOutOfRange = 60,  // année < naissance, >= année d'as_of, ou > année du décès
     DroitsRgYearOrder = 61,       // années d'une personne non strictement croissantes
-    TrimestresOutOfRange = 62,    // cotisés ou assimilés < 0, ou leur somme > 4 sur une année
+    // Cotisés, assimilés ou de parent au foyer < 0, ou leur somme > 4 sur une année ; de parent au foyer
+    // avant 1972.
+    TrimestresOutOfRange = 62,
     SalairePorteAuCompteNegative = 63,
     DroitsRgBeforeReplay = 64,  // ligne de droits avant le rejeu (PopulationBeforeReplay seulement)
 
@@ -320,6 +324,7 @@ inline constexpr std::array kAllInvariants{
     InvariantId::PlannedProgressiveInvalid,
     InvariantId::EffetSalaireOutOfRange,
     InvariantId::ArriveeInconsistent,
+    InvariantId::RangAvpfOutOfRange,
     InvariantId::UnionSamePerson,
     InvariantId::UnionEmpty,
     InvariantId::UnionAfterAsOf,

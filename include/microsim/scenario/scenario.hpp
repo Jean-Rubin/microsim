@@ -15,6 +15,7 @@
 #include "microsim/calibration/calage.hpp"
 #include "microsim/engine/alignment.hpp"
 #include "microsim/engine/transition_params.hpp"
+#include "microsim/legislation/avpf.hpp"
 #include "microsim/legislation/backend.hpp"
 #include "microsim/population/synthetic_params.hpp"
 #include "microsim/types.hpp"
@@ -98,6 +99,7 @@ struct LegislationSection {
     legislation::ReformeAspa reforme_aspa;
     legislation::ReformeFp reforme_fp;
     legislation::ReformeCumul reforme_cumul;
+    legislation::AvpfParams avpf;  ///< imputation, commune au passé et à la simulation : pas une réforme
 };
 
 struct AlignmentSection {

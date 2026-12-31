@@ -69,12 +69,17 @@ struct AcquisitionRgIn {
     /// Trimestres civils de l'année entièrement antérieurs à l'arrêt du compte ; 4 s'il reste ouvert
     /// (adaptation_rg.hpp).
     std::span<const Trimestres> trimestres_avant_arret;
+    /// Facultative (vide : aucun) : mois d'affiliation à l'assurance vieillesse des parents au foyer
+    /// (AVPF, L. 381-1 CSS ; avpf.hpp).
+    std::span<const std::chrono::months> mois_avpf{};
 };
 
 struct AcquisitionRgOut {
-    std::span<Cents> salaire_porte_au_compte;
-    std::span<Trimestres> trimestres_cotises;
+    std::span<Cents> salaire_porte_au_compte;  ///< assiette de l'AVPF comprise
+    std::span<Trimestres> trimestres_cotises;  ///< par le seul salaire
     std::span<Trimestres> trimestres_assimiles;
+    /// Trimestres que l'AVPF ajoute aux cotisés. Obligatoire si le lot a des mois d'AVPF.
+    std::span<Trimestres> trimestres_avpf{};
 };
 
 // --- Agirc-Arrco : acquisition annuelle des points --------------------------------
@@ -138,12 +143,14 @@ struct RetablissementRgIn {
     std::span<const Trimestres> trimestres_assimiles;
     std::span<const Cents> traitement;  ///< de l'année, sans les primes, euros courants
     std::span<const Trimestres> trimestres_services;
+    std::span<const Trimestres> trimestres_avpf{};  ///< facultative (vide : aucun)
 };
 
 struct RetablissementRgOut {
     std::span<Cents> salaire_porte_au_compte;
     std::span<Trimestres> trimestres_cotises;
     std::span<Trimestres> trimestres_assimiles;
+    std::span<Trimestres> trimestres_avpf{};  ///< obligatoire si l'entrée en a
 };
 
 enum class QualiteParent : std::uint8_t;
@@ -327,6 +334,24 @@ struct CarriereRg {
     /// Trimestres cotisés de l'année dans les autres régimes de base, avant la limite de
     /// quatre par an tous régimes, que la liquidation applique (R. 351-5 CSS).
     std::span<const Trimestres> trimestres_autres_regimes;
+    /// Trimestres que l'AVPF ajoute aux cotisés. Facultative : vide, aucune ligne n'en a.
+    std::span<const Trimestres> trimestres_avpf{};
+
+    [[nodiscard]] Trimestres avpf(std::size_t k) const noexcept {
+        return trimestres_avpf.empty() ? Trimestres{0} : trimestres_avpf[k];
+    }
+    /// Lignes [premiere, premiere + lignes), avec les offsets donnés.
+    [[nodiscard]] CarriereRg lignes(std::span<const std::uint32_t> debuts, std::size_t premiere,
+                                    std::size_t lignes) const {
+        const auto t = [&](const auto& c) { return c.empty() ? c : c.subspan(premiere, lignes); };
+        return {debuts,
+                t(annee),
+                t(salaire_porte_au_compte),
+                t(trimestres_cotises),
+                t(trimestres_assimiles),
+                t(trimestres_autres_regimes),
+                t(trimestres_avpf)};
+    }
 };
 
 /// Trimestres d'une année civile dans tous les régimes de base réunis, avant la limite de
@@ -334,6 +359,7 @@ struct CarriereRg {
 struct TrimestresAnnee {
     Trimestres cotises;
     Trimestres assimiles;
+    Trimestres avpf{0};
 
     friend bool operator==(const TrimestresAnnee&, const TrimestresAnnee&) = default;
 };

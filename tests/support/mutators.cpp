@@ -759,7 +759,7 @@ Mutation droits_rg_year_order(Population pop) {
     const DroitsRgId copy =
         add_droits_rg(pop, pop.get<droits_rg::Person>()[d], pop.get<droits_rg::Year>()[d],
                       pop.get<droits_rg::SalairePorteAuCompte>()[d], pop.get<droits_rg::TrimestresCotises>()[d],
-                      pop.get<droits_rg::TrimestresAssimiles>()[d]);
+                      pop.get<droits_rg::TrimestresAssimiles>()[d], pop.get<droits_rg::TrimestresAvpf>()[d]);
     return {std::move(pop), copy};
 }
 
@@ -901,10 +901,18 @@ Mutation depart_anticipe_inconsistent(Population pop) {
 Mutation trimestres_out_of_range(Population pop) {
     const DroitsRgId d = choose(rows_of<DroitsRg>(pop));
     const auto k = static_cast<std::int32_t>(draw(1, 4));
-    // Somme > 4 (en portant l'un des deux à 4 + k) ou l'un des deux négatif.
+    // De parent au foyer avant que l'assurance existe.
+    if (const auto annee = pop.get<droits_rg::Year>()[d]; annee < Year{1972} && coin()) {
+        pop.get_mut<droits_rg::TrimestresCotises>()[d] = Trimestres{0};
+        pop.get_mut<droits_rg::TrimestresAssimiles>()[d] = Trimestres{0};
+        pop.get_mut<droits_rg::TrimestresAvpf>()[d] = Trimestres{1};
+        return {std::move(pop), d};
+    }
+    // Somme > 4 (en portant l'un des trois à 4 + k) ou l'un des trois négatif.
     auto cotises = pop.get_mut<droits_rg::TrimestresCotises>();
     auto assimiles = pop.get_mut<droits_rg::TrimestresAssimiles>();
-    auto& cible = coin() ? cotises[d] : assimiles[d];
+    auto avpf = pop.get_mut<droits_rg::TrimestresAvpf>();
+    auto& cible = coin() ? cotises[d] : coin() ? assimiles[d] : avpf[d];
     cible = coin() ? Trimestres{4 + k} : Trimestres{-k};
     return {std::move(pop), d};
 }
@@ -1649,6 +1657,11 @@ Mutation mutate(InvariantId id, Population pop) {
             return {std::move(pop), p};
         }
         case InvariantId::ArriveeInconsistent: return arrivee_inconsistent(std::move(pop));
+        case InvariantId::RangAvpfOutOfRange: {
+            const PersonId p = add_person(pop, add_household(pop), add_years(pop.as_of(), std::chrono::years{-30}));
+            pop.get_mut<persons::RangAvpf>()[p] = coin() ? kRangAvpfMax + Taux{1} : Taux{-1};
+            return {std::move(pop), p};
+        }
         case InvariantId::EmploiProgressifInconsistent: return emploi_progressif_inconsistent(std::move(pop));
         case InvariantId::PlannedEffetRgInvalid: return planned_effet_rg_invalid(std::move(pop), g);
         case InvariantId::SearchSinceInvalid: return search_since_invalid(std::move(pop), g);

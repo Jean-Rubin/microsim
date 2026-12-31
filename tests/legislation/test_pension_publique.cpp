@@ -15,6 +15,8 @@
 #include "microsim/engine/bilan.hpp"
 #include "microsim/engine/simulate.hpp"
 #include "microsim/legislation/audit.hpp"
+#include "microsim/legislation/avpf.hpp"
+#include "microsim/legislation/baremes_rg.hpp"
 #include "microsim/legislation/carriere_effective.hpp"
 #include "microsim/legislation/fonction_publique.hpp"
 #include "microsim/population/replay.hpp"
@@ -448,7 +450,7 @@ TEMPLATE_TEST_CASE("pension publique : services à temps partiel, cas R4", "[fas
     const legislation::FamillesRg liens = familles(pop);
     const legislation::DroitsRgColumns dr{
         pop.get<droits_rg::Year>(), pop.get<droits_rg::SalairePorteAuCompte>(), pop.get<droits_rg::TrimestresCotises>(),
-        pop.get<droits_rg::TrimestresAssimiles>()};
+        pop.get<droits_rg::TrimestresAssimiles>(), pop.get<droits_rg::TrimestresAvpf>()};
     legislation::LotCarrieresRg carrieres{liens, dr};
     carrieres.ouvrir(p, effet, {});
     for (int y = 1986; y <= 2000; ++y) {
@@ -501,7 +503,7 @@ TEST_CASE("pension publique : traitement moyen, un lot de plusieurs tranches", "
     const legislation::FamillesRg liens = familles(pop);
     const legislation::DroitsRgColumns dr{
         pop.get<droits_rg::Year>(), pop.get<droits_rg::SalairePorteAuCompte>(), pop.get<droits_rg::TrimestresCotises>(),
-        pop.get<droits_rg::TrimestresAssimiles>()};
+        pop.get<droits_rg::TrimestresAssimiles>(), pop.get<droits_rg::TrimestresAvpf>()};
     const Date effet = ymd(2030, 1, 1);
     legislation::LotCarrieresRg carrieres{liens, dr};
     for (const auto& [i, debut, traitement] : {std::tuple{0U, 1986, 4'000'000}, std::tuple{1U, 1999, 7'000'000},
@@ -658,7 +660,8 @@ TEST_CASE("pension publique : chaque jour d'emploi compte dans un seul régime",
           "[fast][long][legislation][fonction_publique][omp]") {
     // Conservation, sur une population générée, à T0 puis cinq ans plus tard, tous risques actifs :
     //   1. chaque année, les jours publics des épisodes sont exactement ceux de DroitsFp, et le
-    //      salaire porté au compte du régime général celui de l'emploi privé seul ;
+    //      salaire porté au compte du régime général celui de l'emploi privé seul, à l'assiette forfaitaire
+    //      des parents au foyer près ;
     //   2. au départ, les trimestres de services comptent soit dans la pension publique, soit dans
     //      celle du régime général : jamais dans les deux, jamais dans aucune.
     Population pop = population_avec_agents(kSeed, 225);
@@ -676,8 +679,11 @@ TEST_CASE("pension publique : chaque jour d'emploi compte dans un seul régime",
     const auto lignes_fp = group_by<droits_fp::Person>(pop.table<DroitsFp>(), n);
     const Year fin = pop.first_unsimulated_year();
 
+    const legislation::FamillesRg parents = familles(pop);
+    const legislation::BaremesRg& baremes = legislation_de_reference().baremes_du_test();
     std::size_t services = 0;
     std::size_t compte = 0;
+    std::size_t au_foyer = 0;
     for (const PersonId p : pop.table<Persons>().row_ids()) {
         INFO("personne " << p.value());
         Jours attendus{0};
@@ -697,21 +703,35 @@ TEST_CASE("pension publique : chaque jour d'emploi compte dans un seul régime",
             const BilanAnnuel b = bilan(ep, eps[p], annee_civile(pop.get<droits_rg::Year>()[r]));
             const bool prive = b.jours_en(EpisodeState::EmploymentPrivate) > Jours{0};
             if (!prive) {
-                CHECK(pop.get<droits_rg::SalairePorteAuCompte>()[r] == Cents{0});
+                const Year annee = pop.get<droits_rg::Year>()[r];
+                const auto mois = legislation::mois_avpf(ctx, parents, p, ep, eps[p], annee_civile(annee));
+                REQUIRE(baremes.valeurs(annee) != nullptr);
+                const std::int64_t entier = mois.count() * baremes.valeurs(annee)->assiette_avpf_mensuelle.value();
+                const std::int64_t porte = pop.get<droits_rg::SalairePorteAuCompte>()[r].value();
+                // Un décès ou un départ arrête le compte en cours d'année.
+                const auto arrete = [&](const std::optional<Date>& d) { return d && year_of(*d) <= annee; };
+                if (arrete(pop.get<persons::DeathDate>()[p]) || arrete(pop.get<persons::DateDepart>()[p])) {
+                    CHECK(porte >= 0);
+                    CHECK(porte <= entier);
+                } else {
+                    CHECK(porte == entier);
+                }
                 CHECK(pop.get<droits_rg::TrimestresCotises>()[r] == Trimestres{0});
+                au_foyer += mois.count() > 0 ? 1U : 0U;
             }
             compte += prive ? 1U : 0U;
         }
     }
     CHECK(services > 50);
     CHECK(compte > 1'000);
+    CHECK(au_foyer > 50);
 
     std::size_t publiques = 0;
     std::size_t retablies = 0;
     legislation::FamillesRg liens = familles(pop);
     const legislation::DroitsRgColumns dr{
         pop.get<droits_rg::Year>(), pop.get<droits_rg::SalairePorteAuCompte>(),
-        pop.get<droits_rg::TrimestresCotises>(), pop.get<droits_rg::TrimestresAssimiles>()};
+        pop.get<droits_rg::TrimestresCotises>(), pop.get<droits_rg::TrimestresAssimiles>(), pop.get<droits_rg::TrimestresAvpf>()};
     const legislation::ServicesPublics publics{
         .fp = {pop.get<droits_fp::Year>(), pop.get<droits_fp::Traitement>(), pop.get<droits_fp::JoursSedentaires>(),
                pop.get<droits_fp::JoursActifs>(), pop.get<droits_fp::Trimestres>(),
@@ -745,7 +765,7 @@ TEST_CASE("pension publique : chaque jour d'emploi compte dans un seul régime",
         const bool publique = pension(pop, p, Regime::Sre) || pension(pop, p, Regime::Cnracl);
         CHECK((carriere.sort_des_services(0) == legislation::SortDesServices::PensionPublique) == publique);
         Trimestres dans_la_publique{0};
-        carriere.pour_chaque_ligne(0, [&](Year, Cents, Trimestres, Trimestres, Trimestres services_annee) {
+        carriere.pour_chaque_ligne(0, [&](Year, Cents, Trimestres, Trimestres, Trimestres services_annee, Trimestres) {
             dans_la_publique += services_annee;
         });
         CHECK(dans_la_publique == (publique ? trimestres : Trimestres{0}));

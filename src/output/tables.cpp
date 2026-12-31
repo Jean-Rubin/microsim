@@ -34,6 +34,7 @@ enum Measure : std::size_t {
     DroitsRows,
     TrimestresCotises,
     TrimestresAssimiles,
+    TrimestresAvpf,
     SalairePorteAuCompte,
     AaPensionsInService,
     AaPensionMonthlySum,
@@ -115,6 +116,7 @@ constexpr std::array<std::string_view, kMeasureCount> kMeasureNames{
     "droits_rows",           // lignes de droits RG de l'année (personnes ayant un bilan)
     "trimestres_cotises",    // somme des trimestres cotisés de l'année
     "trimestres_assimiles",  // somme des trimestres assimilés de l'année
+    "trimestres_avpf",       // somme des trimestres ajoutés par l'assurance vieillesse des parents au foyer
     "salaire_porte_au_compte",  // somme des salaires portés au compte, centimes courants
     // Agirc-Arrco : sa pension prend effet avec celle du régime général, comptée dans "pensions_opened".
     "aa_pensions_in_service",  // droit propre en service au 1er janvier suivant (titulaire vivant)
@@ -550,6 +552,7 @@ void YearlyTables::add_year(const Population& pop, Year y) {
     const auto dr_year = pop.get<droits_rg::Year>();
     const auto dr_cot = pop.get<droits_rg::TrimestresCotises>();
     const auto dr_ass = pop.get<droits_rg::TrimestresAssimiles>();
+    const auto dr_avpf = pop.get<droits_rg::TrimestresAvpf>();
     const auto dr_spc = pop.get<droits_rg::SalairePorteAuCompte>();
     for (std::size_t r = 0; r < pop.size<DroitsRg>(); ++r) {
         const DroitsRgId id{static_cast<DroitsRgId::rep>(r)};
@@ -560,6 +563,7 @@ void YearlyTables::add_year(const Population& pop, Year y) {
         ++c[DroitsRows];
         c[TrimestresCotises] += dr_cot[id].value();
         c[TrimestresAssimiles] += dr_ass[id].value();
+        c[TrimestresAvpf] += dr_avpf[id].value();
         c[SalairePorteAuCompte] += dr_spc[id].value();
     }
 
@@ -622,6 +626,7 @@ template <> inline constexpr std::string_view column_name<persons::DateDepart> =
 template <> inline constexpr std::string_view column_name<persons::PlannedProgressive> = "planned_progressive";
 template <> inline constexpr std::string_view column_name<persons::EffetSalaire> = "effet_salaire";
 template <> inline constexpr std::string_view column_name<persons::Arrivee> = "arrivee";
+template <> inline constexpr std::string_view column_name<persons::RangAvpf> = "rang_avpf";
 template <> inline constexpr std::string_view column_name<unions::PartnerA> = "partner_a";
 template <> inline constexpr std::string_view column_name<unions::PartnerB> = "partner_b";
 template <> inline constexpr std::string_view column_name<unions::Start> = "start";
@@ -642,6 +647,7 @@ template <> inline constexpr std::string_view column_name<droits_rg::Year> = "ye
 template <> inline constexpr std::string_view column_name<droits_rg::SalairePorteAuCompte> = "salaire_porte_au_compte";
 template <> inline constexpr std::string_view column_name<droits_rg::TrimestresCotises> = "trimestres_cotises";
 template <> inline constexpr std::string_view column_name<droits_rg::TrimestresAssimiles> = "trimestres_assimiles";
+template <> inline constexpr std::string_view column_name<droits_rg::TrimestresAvpf> = "trimestres_avpf";
 template <> inline constexpr std::string_view column_name<droits_agirc_arrco::Person> = "person_id";
 template <> inline constexpr std::string_view column_name<droits_agirc_arrco::Year> = "year";
 template <> inline constexpr std::string_view column_name<droits_agirc_arrco::PointsTranche1> = "points_tranche_1";

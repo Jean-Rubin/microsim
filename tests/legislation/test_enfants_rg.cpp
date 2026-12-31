@@ -146,7 +146,7 @@ TEST_CASE("enfants : départ avancé et pension de la mère, du père et du pèr
 
     const auto droits = group_by<droits_rg::Person>(pop.table<DroitsRg>(), pop.size<Persons>());
     const DroitsRgColumns dr{pop.get<droits_rg::Year>(), pop.get<droits_rg::SalairePorteAuCompte>(),
-                             pop.get<droits_rg::TrimestresCotises>(), pop.get<droits_rg::TrimestresAssimiles>()};
+                             pop.get<droits_rg::TrimestresCotises>(), pop.get<droits_rg::TrimestresAssimiles>(), pop.get<droits_rg::TrimestresAvpf>()};
     for (const PensionId r : pop.table<Pensions>().row_ids()) {
         if (pop.get<pensions::Regime>()[r] != Regime::Rg) {
             continue;

@@ -46,6 +46,7 @@ déclaration annees contenu liste de Fp_liquidation.AnneeAssurance
         -- trimestres_services: services
         -- trimestres_cotises_autres_regimes: autres
         -- trimestres_assimiles_autres_regimes: 0
+        -- trimestres_avpf_autres_regimes: 0
       }
 
 # Un agent d'une seule catégorie : son barème sert aux deux, sauf mention contraire.

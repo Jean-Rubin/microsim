@@ -54,6 +54,8 @@ déclaration structure AnneeAssurance:
   donnée trimestres_services contenu entier
   donnée trimestres_cotises_autres_regimes contenu entier
   donnée trimestres_assimiles_autres_regimes contenu entier
+  # Assurance vieillesse des parents au foyer, au régime général.
+  donnée trimestres_avpf_autres_regimes contenu entier
 
 # Une année civile de services, lue par la seule réforme du traitement de référence.
 déclaration structure AnneeTraitement:
@@ -384,6 +386,7 @@ champ d'application LiquidationFp:
             -- trimestres_cotises:
               a.trimestres_services + a.trimestres_cotises_autres_regimes
             -- trimestres_assimiles: a.trimestres_assimiles_autres_regimes
+            -- trimestres_avpf: a.trimestres_avpf_autres_regimes
           }
       -- trimestres_enfants:
         trimestres_bonification + trimestres_majoration
@@ -687,6 +690,7 @@ champ d'application LiquidationFp:
       (transforme chaque a parmi carriere en
          Entier.min de trimestres_max_par_annee,
            (a.trimestres_services + a.trimestres_cotises_autres_regimes
+              + a.trimestres_avpf_autres_regimes
               + a.trimestres_assimiles_autres_regimes))
     + trimestres_bonification + trimestres_majoration
     + trimestres_enfants_autres_regimes

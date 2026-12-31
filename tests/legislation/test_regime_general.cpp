@@ -16,6 +16,7 @@
 #include <catch2/catch_template_test_macros.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -53,11 +54,15 @@ struct LotAcquisition {
     std::vector<Cents> salaire;
     std::vector<Jours> jours;
     std::vector<Trimestres> avant_arret;
+    std::vector<months> mois_avpf;
+    std::vector<Trimestres> avpf;
     std::vector<Cents> porte;
     std::vector<Trimestres> cotises;
     std::vector<Trimestres> assimiles;
 
-    void add(Cents s, Jours j, Trimestres avant = Trimestres{4}) {
+    void add(Cents s, Jours j, Trimestres avant = Trimestres{4}, months parent = months{0}) {
+        mois_avpf.push_back(parent);
+        avpf.emplace_back(-1);
         avant_arret.push_back(avant);
         person.push_back(PersonId{static_cast<std::uint32_t>(person.size() + 100)});
         salaire.push_back(s);
@@ -68,8 +73,8 @@ struct LotAcquisition {
     }
 
     BatchResult run(const CatalaBackend& backend, Year annee) {
-        return backend.acquisition_rg(annee, AcquisitionRgIn{person, salaire, jours, avant_arret},
-                                      AcquisitionRgOut{porte, cotises, assimiles});
+        return backend.acquisition_rg(annee, AcquisitionRgIn{person, salaire, jours, avant_arret, mois_avpf},
+                                      AcquisitionRgOut{porte, cotises, assimiles, avpf});
     }
 };
 
@@ -82,6 +87,7 @@ struct Tranche {
     std::int32_t trimestres;
     std::int32_t assimiles = 0;
     std::int32_t autres = 0;  ///< par an, dans les autres régimes de base
+    std::int32_t avpf = 0;    ///< par an, comme parent au foyer
 };
 
 struct LotLiquidation {
@@ -101,6 +107,7 @@ struct LotLiquidation {
     std::vector<Trimestres> cotises;
     std::vector<Trimestres> assimiles;
     std::vector<Trimestres> autres;
+    std::vector<Trimestres> avpf;
 
     std::vector<StatutLiquidation> statut;
     std::vector<Date> aod;
@@ -138,6 +145,7 @@ struct LotLiquidation {
                 cotises.emplace_back(t.trimestres);
                 assimiles.emplace_back(t.assimiles);
                 autres.emplace_back(t.autres);
+                avpf.emplace_back(t.avpf);
             }
         }
         offsets.push_back(static_cast<std::uint32_t>(annee.size()));
@@ -161,7 +169,7 @@ struct LotLiquidation {
     [[nodiscard]] LiquidationRgIn in() const {
         return LiquidationRgIn{person, naissance, effet, trimestres_enfants, nombre_enfants, enfants_eus,
                                enfants_autres_regimes, deces, CarriereLongueIn{debut_activite, annee_2023},
-                               CarriereRg{offsets, annee, salaire, cotises, assimiles, autres}};
+                               CarriereRg{offsets, annee, salaire, cotises, assimiles, autres, avpf}};
     }
     [[nodiscard]] LiquidationRgOut out() {
         return LiquidationRgOut{statut, aod, requise, duree, duree_tous_regimes, cotises_tous_regimes, sam,
@@ -218,6 +226,46 @@ TEST_CASE("Régime général : acquisition, année de l'arrêt du compte", "[fas
           std::vector<Trimestres>{Trimestres{2}, Trimestres{1}, Trimestres{1}, Trimestres{0}, Trimestres{4}});
     CHECK(lot.assimiles ==
           std::vector<Trimestres>{Trimestres{0}, Trimestres{1}, Trimestres{0}, Trimestres{0}, Trimestres{0}});
+}
+
+TEST_CASE("Régime général : acquisition, assurance vieillesse des parents au foyer", "[fast][legislation]") {
+    // Mêmes cas que TestParentsAuFoyer (test_rg_acquisition.catala_fr), avec les barèmes publiés.
+    struct Cas {
+        int annee;
+        std::int64_t salaire;
+        std::int32_t chomage;
+        int mois;
+        std::int32_t avant_arret;
+        std::array<std::int32_t, 3> attendu;  ///< cotisés, de parent au foyer, assimilés
+        std::int64_t compte;
+    };
+    const std::vector<Cas> cas{
+        {1975, 0, 0, 12, 4, {0, 4, 0}, 202'944},
+        {1975, 0, 0, 3, 4, {0, 2, 0}, 50'736},
+        {1980, 100'000, 0, 6, 4, {2, 2, 0}, 292'636},
+        {1990, 0, 0, 4, 4, {0, 3, 0}, 308'240},
+        {1990, 1'800'000, 0, 4, 4, {4, 0, 0}, 1'997'692},  // au plafond
+        {2005, 80'000, 0, 2, 4, {0, 2, 0}, 337'218},
+        {2005, 0, 200, 2, 4, {0, 1, 3}, 257'218},
+        {2016, 0, 0, 3, 4, {0, 3, 0}, 487'227},
+        {2016, 0, 0, 4, 4, {0, 4, 0}, 649'636},
+        {2024, 0, 0, 6, 2, {0, 2, 0}, 1'168'128},
+    };
+    const CatalaBackend backend{baremes()};
+    for (const Cas& c : cas) {
+        INFO(c.annee << ", " << c.mois << " mois, salaire " << c.salaire);
+        LotAcquisition lot;
+        lot.add(Cents{c.salaire}, Jours{c.chomage}, Trimestres{c.avant_arret}, months{c.mois});
+        REQUIRE(lot.run(backend, Year{c.annee}).has_value());
+        CHECK(std::array{lot.cotises[0].value(), lot.avpf[0].value(), lot.assimiles[0].value()} == c.attendu);
+        CHECK(lot.porte[0] == Cents{c.compte});
+    }
+    // L'assiette n'existe pas avant 1972.
+    LotAcquisition avant;
+    avant.add(Cents{0}, Jours{0}, Trimestres{4}, months{12});
+    const BatchResult r = avant.run(backend, Year{1971});
+    REQUIRE_FALSE(r.has_value());
+    CHECK(r.error() == std::vector<LegislationFailure>{{avant.person[0], LegislationError::MissingBareme}});
 }
 
 TEST_CASE("Régime général : acquisition sans barème pour l'année", "[fast][legislation]") {
@@ -504,6 +552,39 @@ BaremesRg baremes_fictifs(const std::vector<std::pair<int, Cents>>& plafonds) {
 }
 
 }  // namespace
+
+TEMPLATE_TEST_CASE("Régime général : trimestres de parent au foyer (cas 26)", "[fast][legislation]", CatalaBackend,
+                   NativeBackend) {
+    // Calculs dans test_rg_liquidation.catala_fr. Coefficients égaux à 1.
+    const TestType backend{baremes_fictifs({{2023, Cents{4'806'000}}})};
+    const std::vector<Tranche> carriere{{1985, 1994, Cents{1'000'000}, 0, 0, 0, 4}, {1995, 2014, k20000, 4}};
+    LotLiquidation lot;
+    const std::size_t aout = lot.add(date(1961, 3, 10), date(2023, 8, 1), carriere);
+    const std::size_t septembre = lot.add(date(1961, 3, 10), date(2023, 9, 1), carriere);
+    const std::size_t partagee =
+        lot.add(date(1961, 3, 10), date(2023, 9, 1), {{1990, 1990, Cents{1'000'000}, 2, 0, 1, 2}});
+    const std::size_t sans_surcote = lot.add(date(1958, 2, 10), date(2023, 1, 1),
+                                             {{1976, 2019, k20000, 4}, {2021, 2022, Cents{1'000'000}, 0, 0, 0, 4}});
+    const std::size_t avec_surcote =
+        lot.add(date(1958, 2, 10), date(2023, 1, 1), {{1976, 2019, k20000, 4}, {2021, 2022, k20000, 4}});
+    REQUIRE(lot.run(backend).has_value());
+    for (const std::size_t i : {aout, septembre}) {
+        CHECK(lot.duree[i] == Trimestres{120});
+        CHECK(lot.duree_tous_regimes[i] == Trimestres{120});
+        CHECK(lot.sam[i] == Cents{1'800'000});
+        CHECK(lot.decote[i] == Trimestres{19});
+        CHECK(lot.taux[i] == Taux{38'125});
+        CHECK(lot.pension[i] == Cents{40'848});
+    }
+    CHECK(lot.cotises_tous_regimes[aout] == Trimestres{80});
+    CHECK(lot.cotises_tous_regimes[septembre] == Trimestres{104});
+    CHECK(lot.duree_tous_regimes[partagee] == Trimestres{4});
+    CHECK(lot.cotises_tous_regimes[partagee] == Trimestres{4});
+    CHECK(lot.duree[sans_surcote] == Trimestres{184});
+    CHECK(lot.surcote[sans_surcote] == Trimestres{0});
+    CHECK(lot.duree[avec_surcote] == Trimestres{184});
+    CHECK(lot.surcote[avec_surcote] == Trimestres{8});
+}
 
 TEMPLATE_TEST_CASE("Régime général : surcote parentale (cas 15)", "[fast][legislation]", CatalaBackend,
                    NativeBackend) {
@@ -1143,7 +1224,7 @@ TEST_CASE("Barèmes RG : chargement et erreurs", "[fast][legislation]") {
         std::filesystem::remove_all(dir);
         std::filesystem::create_directories(dir);
         for (const char* f : {"pass_smic.csv", "coefficients_salaires.csv", "revalorisations.csv", "revalorisations_fp.csv", "revalorisation_2020.csv",
-                              "majoration_exceptionnelle.csv",
+                              "majoration_exceptionnelle.csv", "avpf.csv",
                               "reversion_plafond_majoration.csv"}) {
             std::filesystem::copy_file(publies / f, dir / f);
         }

@@ -93,6 +93,7 @@ déclaration annees contenu liste de Rg_liquidation.LigneCarriere
         -- coefficient_revalorisation: coefficient
         -- trimestres_cotises: cotises
         -- trimestres_assimiles: assimiles
+        -- trimestres_avpf: 0
         -- trimestres_autres_regimes: autres
       }
 
@@ -120,6 +121,7 @@ déclaration annees_fp contenu liste de Fp_liquidation.AnneeAssurance
         -- trimestres_services: services
         -- trimestres_cotises_autres_regimes: autres
         -- trimestres_assimiles_autres_regimes: 0
+        -- trimestres_avpf_autres_regimes: 0
       }
 
 déclaration bareme_fp contenu Fp_liquidation.ParametresAgent

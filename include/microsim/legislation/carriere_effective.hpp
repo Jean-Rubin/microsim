@@ -113,7 +113,7 @@ public:
     void ouvrir(PersonId p, Date effet, std::span<const DroitsRgId> droits);
     /// Année du régime général qui n'est pas encore dans DroitsRg (essai de départ), après
     /// toutes les autres.
-    void ligne_rg(Year annee, Cents spc, Trimestres cotises, Trimestres assimiles);
+    void ligne_rg(Year annee, Cents spc, Trimestres cotises, Trimestres assimiles, Trimestres avpf = Trimestres{0});
     /// Services publics de la personne ouverte : ses lignes DroitsFp, par année croissante.
     void services(const DatesPubliques& dates, const DroitsFpColumns& cols, std::span<const DroitsFpId> rows);
     /// Une seule année, après celles déjà données.
@@ -145,10 +145,10 @@ public:
     [[nodiscard]] const FaitsPublics& faits_publics(std::size_t i) const noexcept { return publics_[i]; }
 
     /// Années de la personne i, par année croissante : f(année, salaire porté au compte, trimestres
-    /// cotisés, assimilés, publics).
+    /// cotisés, assimilés, publics, de parent au foyer).
     template <class F>
     void pour_chaque_ligne(std::size_t i, F&& f) const {
-        pour_chaque_annee(i, [&](const Annee& a) { f(a.annee, a.spc, a.cotises, a.assimiles, a.autres); });
+        pour_chaque_annee(i, [&](const Annee& a) { f(a.annee, a.spc, a.cotises, a.assimiles, a.autres, a.avpf); });
     }
     /// Années de services publics de la personne i, par année croissante : f(année, traitement
     /// ramené au temps complet, jours).
@@ -160,12 +160,13 @@ public:
     }
     /// Ajoute à `liq` les années de la personne i, entre LotLiquidationRg::ouvrir et fermer.
     void verser(std::size_t i, LotLiquidationRg& liq) const {
-        pour_chaque_annee(i, [&](const Annee& a) { liq.ligne(a.annee, a.spc, a.cotises, a.assimiles, a.autres); });
+        pour_chaque_annee(
+            i, [&](const Annee& a) { liq.ligne(a.annee, a.spc, a.cotises, a.assimiles, a.autres, a.avpf); });
     }
     /// Durée d'assurance au régime général, enfants compris : LiquidationRgOut::duree_assurance.
     [[nodiscard]] Trimestres duree_rg(std::size_t i) const {
         Trimestres d = total_[i].trimestres;
-        pour_chaque_annee(i, [&](const Annee& a) { d += a.cotises + a.assimiles; });
+        pour_chaque_annee(i, [&](const Annee& a) { d += a.cotises + a.avpf + a.assimiles; });
         return d;
     }
     /// Trimestres cotisés au régime général, années rétablies comprises.
@@ -183,6 +184,7 @@ private:
         Trimestres cotises;
         Trimestres assimiles;
         Trimestres autres;
+        Trimestres avpf;
     };
 
     [[nodiscard]] std::size_t fin_rg(std::size_t i) const noexcept {
@@ -197,10 +199,10 @@ private:
     void pour_chaque_ligne_rg(std::size_t i, F&& f) const {
         for (const DroitsRgId r : droits_[i]) {
             f(Annee{dr_.annee[r], dr_.salaire_porte_au_compte[r], dr_.trimestres_cotises[r],
-                    dr_.trimestres_assimiles[r], Trimestres{0}});
+                    dr_.trimestres_assimiles[r], Trimestres{0}, dr_.trimestres_avpf[r]});
         }
         for (std::size_t k = premiere_rg_[i]; k < fin_rg(i); ++k) {
-            f(Annee{annee_rg_[k], spc_rg_[k], cotises_rg_[k], assimiles_rg_[k], Trimestres{0}});
+            f(Annee{annee_rg_[k], spc_rg_[k], cotises_rg_[k], assimiles_rg_[k], Trimestres{0}, avpf_rg_[k]});
         }
     }
 
@@ -208,9 +210,10 @@ private:
     /// même année au régime général, vide s'il n'y en a pas.
     [[nodiscard]] Annee annee_de_services(std::size_t i, std::size_t k, const Annee& rg) const noexcept {
         if (sort_[i] == SortDesServices::Retablis) {
-            return {annee_fp_[k], spc_retabli_[k], cotises_retablis_[k], assimiles_retablis_[k], Trimestres{0}};
+            return {annee_fp_[k],           spc_retabli_[k], cotises_retablis_[k],
+                    assimiles_retablis_[k], Trimestres{0},   avpf_retablis_[k]};
         }
-        return {annee_fp_[k], rg.spc, rg.cotises, rg.assimiles, trimestres_fp_[k]};
+        return {annee_fp_[k], rg.spc, rg.cotises, rg.assimiles, trimestres_fp_[k], rg.avpf};
     }
 
     /// Années de la carrière effective, par année croissante : fusion des deux régimes.
@@ -219,7 +222,8 @@ private:
         std::size_t k = premiere_fp_[i];
         const std::size_t fin = fin_fp(i);
         const auto services_seuls = [&] {
-            f(annee_de_services(i, k, Annee{annee_fp_[k], Cents{0}, Trimestres{0}, Trimestres{0}, Trimestres{0}}));
+            f(annee_de_services(i, k, Annee{annee_fp_[k], Cents{0}, Trimestres{0}, Trimestres{0}, Trimestres{0},
+                                          Trimestres{0}}));
             ++k;
         };
         pour_chaque_ligne_rg(i, [&](const Annee& rg) {
@@ -259,6 +263,7 @@ private:
     std::vector<Cents> spc_rg_;
     std::vector<Trimestres> cotises_rg_;
     std::vector<Trimestres> assimiles_rg_;
+    std::vector<Trimestres> avpf_rg_;
 
     // Années de services publics, et leur rétablissement éventuel.
     std::vector<Year> annee_fp_;
@@ -271,6 +276,7 @@ private:
     std::vector<Cents> spc_retabli_;
     std::vector<Trimestres> cotises_retablis_;
     std::vector<Trimestres> assimiles_retablis_;
+    std::vector<Trimestres> avpf_retablis_;
 };
 
 /// Services publics d'une population : les lignes DroitsFp, et les épisodes, qui en donnent

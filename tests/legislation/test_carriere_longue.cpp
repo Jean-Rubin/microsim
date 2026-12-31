@@ -82,6 +82,7 @@ struct Annee {
     int cotises = 4;
     int assimiles = 0;
     int publics = 0;
+    int avpf = 0;  ///< de parent au foyer
 };
 
 /// Un assuré à une date d'effet, vu par les deux régimes.
@@ -129,10 +130,11 @@ public:
             actifs_.push_back(Jours{a.jours_actifs});
             for (const Annee& l : a.carriere) {
                 annee_.push_back(Year{l.annee});
-                salaire_.push_back(Cents{l.cotises > 0 ? 3'000'000 : 0});
+                salaire_.push_back(Cents{l.cotises > 0 ? 3'000'000 : l.avpf > 0 ? 1'000'000 : 0});
                 cotises_.push_back(Trimestres{l.cotises});
                 assimiles_.push_back(Trimestres{l.assimiles});
                 publics_.push_back(Trimestres{l.publics});
+                avpf_.push_back(Trimestres{l.avpf});
             }
             offsets_.push_back(static_cast<std::uint32_t>(annee_.size()));
             const Year derniere{annee_de(a.effet - days{1})};
@@ -146,7 +148,7 @@ public:
     }
 
     [[nodiscard]] CarriereRg carriere() const {
-        return {offsets_, annee_, salaire_, cotises_, assimiles_, publics_};
+        return {offsets_, annee_, salaire_, cotises_, assimiles_, publics_, avpf_};
     }
     [[nodiscard]] DebutActiviteIn debut() const { return {person_, naissance_, carriere()}; }
     [[nodiscard]] LiquidationRgIn rg() const {
@@ -173,7 +175,7 @@ private:
     std::vector<std::uint32_t> offsets_{0}, offsets_services_{0};
     std::vector<Year> annee_, annee_services_;
     std::vector<Cents> salaire_;
-    std::vector<Trimestres> cotises_, assimiles_, publics_;
+    std::vector<Trimestres> cotises_, assimiles_, publics_, avpf_;
 };
 
 /// Sorties communes aux deux liquidations.
@@ -286,6 +288,7 @@ TEMPLATE_TEST_CASE("Carrière longue : début d'activité", "[fast][legislation]
     CHECK(debut(mars, {Annee{1983, 2}, Annee{1984, 0, 0, 3}}) == DebutAvant::Ans18);
     CHECK(debut(mars, {Annee{1984, 4, 0, 4}, Annee{1986, 1}}) == DebutAvant::Ans20);
     CHECK(debut(mars, {Annee{1984, 2, 3, 2}, Annee{1987, 1}}) == DebutAvant::Ans21);
+    CHECK(debut(mars, {Annee{1983, 2}, Annee{1984, 0, 0, 0, 3}}) == DebutAvant::Ans18);
     // Trop tard, ou aucune carrière.
     CHECK(debut(mars, annees(1988, 2025)) == std::nullopt);
     CHECK(debut(mars, annees(1987, 1987)) == std::nullopt);
@@ -710,6 +713,8 @@ Assure assure_aleatoire(std::uint32_t i) {
     const int chomage = !juste_avant_2023 && d.une_fois_sur(au_seuil ? 4 : 2) ? d.entre(debut, fin) : 9'999;
     const int duree_chomage = d.entre(1, 4);
     const int trou = !juste_avant_2023 && d.une_fois_sur(au_seuil ? 8 : 4) ? d.entre(debut, fin) : 9'999;
+    const int foyer = !juste_avant_2023 && d.une_fois_sur(3) ? d.entre(debut, fin) : 9'999;
+    const int duree_foyer = d.entre(1, 3);
     for (int y = debut; y <= fin; ++y) {
         int t = y != debut ? 4 : juste_avant_2023 ? d.entre(2, 3) : d.entre(1, 4);
         if (y == trou) {
@@ -720,12 +725,18 @@ Assure assure_aleatoire(std::uint32_t i) {
             assimiles = d.entre(1, 4);
             t = std::min(t, d.entre(0, 5 - assimiles));  // parfois cinq trimestres dans l'année
         }
+        int avpf = 0;
+        if (y >= foyer && y < foyer + duree_foyer) {
+            avpf = d.entre(1, 4);
+            t = std::min(t, d.entre(0, 5 - avpf));  // même remarque
+        }
         if (y == fin) {
             t = std::min(t, trimestres_fin);
             assimiles = std::min(assimiles, trimestres_fin);
+            avpf = std::min(avpf, trimestres_fin);
         }
         const bool publique = y >= bascule;
-        a.carriere.push_back(Annee{y, publique ? 0 : t, assimiles, publique ? t : 0});
+        a.carriere.push_back(Annee{y, publique ? 0 : t, assimiles, publique ? t : 0, avpf});
         if (y == bascule && d.une_fois_sur(2)) {
             a.carriere.back().cotises = d.entre(0, 4);  // deux régimes la même année
         }

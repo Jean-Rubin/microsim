@@ -53,6 +53,8 @@ std::optional<LegislationError> retablissement_row(const void* context, std::siz
     in.FpCoordination__salaire_porte_au_compte_in = to_catala(b.in->salaire_porte_au_compte[i]);
     in.FpCoordination__trimestres_cotises_in = to_catala(b.in->trimestres_cotises[i]);
     in.FpCoordination__trimestres_assimiles_in = to_catala(b.in->trimestres_assimiles[i]);
+    in.FpCoordination__trimestres_avpf_in =
+        to_catala(b.in->trimestres_avpf.empty() ? Trimestres{0} : b.in->trimestres_avpf[i]);
     in.FpCoordination__traitement_in = to_catala(b.in->traitement[i]);
     in.FpCoordination__trimestres_services_in = to_catala(b.in->trimestres_services[i]);
     in.FpCoordination__plafond_annuel_in = to_catala(valeurs->plafond_annuel);
@@ -61,12 +63,16 @@ std::optional<LegislationError> retablissement_row(const void* context, std::siz
     const auto salaire = detail::to_cents(r->FpCoordination__salaire_retabli);
     const auto cotises = detail::to_trimestres(r->FpCoordination__trimestres_cotises_retablis);
     const auto assimiles = detail::to_trimestres(r->FpCoordination__trimestres_assimiles_retablis);
-    if (!salaire || !cotises || !assimiles) {
+    const auto avpf = detail::to_trimestres(r->FpCoordination__trimestres_avpf_retablis);
+    if (!salaire || !cotises || !assimiles || !avpf) {
         return LegislationError::Overflow;
     }
     b.out->salaire_porte_au_compte[i] = *salaire;
     b.out->trimestres_cotises[i] = *cotises;
     b.out->trimestres_assimiles[i] = *assimiles;
+    if (!b.out->trimestres_avpf.empty()) {
+        b.out->trimestres_avpf[i] = *avpf;
+    }
     return std::nullopt;
 }
 
@@ -117,7 +123,7 @@ BatchResult CatalaBackend::retablissement_rg(const RetablissementRgIn& in, const
     if (in.annee.size() != n || in.salaire_porte_au_compte.size() != n || in.trimestres_cotises.size() != n ||
         in.trimestres_assimiles.size() != n || in.traitement.size() != n || in.trimestres_services.size() != n ||
         out.salaire_porte_au_compte.size() != n || out.trimestres_cotises.size() != n ||
-        out.trimestres_assimiles.size() != n) {
+        out.trimestres_assimiles.size() != n || !detail::avpf_valide(in.trimestres_avpf, out.trimestres_avpf, n)) {
         return detail::whole_batch_failure(LegislationError::SizeMismatch, in.person);
     }
     const RetablissementBatch batch{&in, &out, &baremes_};

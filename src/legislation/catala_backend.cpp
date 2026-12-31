@@ -19,6 +19,9 @@ namespace detail {
 void acquisition_entree(const AcquisitionBatch& b, std::size_t i, RgAcquisition__AcquisitionAnnuelle_in& in) {
     in.RgAcquisition__salaire_annuel_in = to_catala(b.in->salaire_annuel[i]);
     in.RgAcquisition__jours_chomage_indemnise_in = to_catala(b.in->jours_chomage_indemnise[i]);
+    const std::chrono::months avpf = b.in->mois_avpf.empty() ? std::chrono::months{0} : b.in->mois_avpf[i];
+    in.RgAcquisition__mois_avpf_in = to_catala_int(avpf.count());
+    in.RgAcquisition__assiette_avpf_mensuelle_in = to_catala(b.valeurs->assiette_avpf_mensuelle);
     in.RgAcquisition__smic_horaire_1er_janvier_in = to_catala(b.valeurs->smic_horaire_1er_janvier);
     in.RgAcquisition__plafond_annuel_in = to_catala(b.valeurs->plafond_annuel);
     in.RgAcquisition__heures_smic_par_trimestre_in = contexte(b.reforme->heures_smic_par_trimestre);
@@ -33,17 +36,25 @@ std::optional<LegislationError> acquisition_sortie(const AcquisitionBatch& b, st
     const auto salaire = to_cents(r.RgAcquisition__salaire_porte_au_compte);
     const auto cotises = to_trimestres(r.RgAcquisition__trimestres_cotises);
     const auto assimiles = to_trimestres(r.RgAcquisition__trimestres_assimiles);
-    if (!salaire || !cotises || !assimiles) {
+    const auto avpf = to_trimestres(r.RgAcquisition__trimestres_avpf);
+    if (!salaire || !cotises || !assimiles || !avpf) {
         return LegislationError::Overflow;
     }
     b.out->salaire_porte_au_compte[i] = *salaire;
     b.out->trimestres_cotises[i] = *cotises;
     b.out->trimestres_assimiles[i] = *assimiles;
+    if (!b.out->trimestres_avpf.empty()) {
+        b.out->trimestres_avpf[i] = *avpf;
+    }
     return std::nullopt;
 }
 
 std::optional<LegislationError> acquisition_row(const void* context, std::size_t i) {
     const auto& b = *static_cast<const AcquisitionBatch*>(context);
+    if (!b.in->mois_avpf.empty() && b.in->mois_avpf[i] > std::chrono::months{0} &&
+        b.valeurs->assiette_avpf_mensuelle <= Cents{0}) {
+        return LegislationError::MissingBareme;
+    }
     RgAcquisition__AcquisitionAnnuelle_in in{};
     acquisition_entree(b, i, in);
     return acquisition_sortie(b, i, *RgAcquisition__acquisition_annuelle(&in));
@@ -82,6 +93,7 @@ std::optional<LegislationError> carriere_entree(const CarriereRg& c, std::size_t
             to_catala(c.annee[k] < annee_effet ? *coefficient(*table, c.annee[k]) : Coefficient{1000});
         ligne->RgLiquidation__trimestres_cotises = to_catala(c.trimestres_cotises[k]);
         ligne->RgLiquidation__trimestres_assimiles = to_catala(c.trimestres_assimiles[k]);
+        ligne->RgLiquidation__trimestres_avpf = to_catala(c.avpf(k));
         ligne->RgLiquidation__trimestres_autres_regimes = to_catala(c.trimestres_autres_regimes[k]);
         elements[k - first] = ligne;
     }
@@ -281,7 +293,7 @@ BatchResult CatalaBackend::acquisition_rg(Year annee, const AcquisitionRgIn& in,
     const std::size_t n = in.person.size();
     if (in.salaire_annuel.size() != n || in.jours_chomage_indemnise.size() != n ||
         in.trimestres_avant_arret.size() != n || out.salaire_porte_au_compte.size() != n || out.trimestres_cotises.size() != n ||
-        out.trimestres_assimiles.size() != n) {
+        out.trimestres_assimiles.size() != n || !detail::avpf_valide(in.mois_avpf, out.trimestres_avpf, n)) {
         return whole_batch_failure(LegislationError::SizeMismatch, in.person);
     }
     const ValeursAnnuellesRg* valeurs = baremes_.valeurs(annee);

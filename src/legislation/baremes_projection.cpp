@@ -25,6 +25,8 @@ using std::chrono::years;
 /// § 6). Valeur d'achat : à partir de cette année, croissance du salaire moyen diminuée de ce
 /// nombre de points.
 constexpr Year kDebutConventionPoint{2038};
+/// Heures de SMIC de l'assiette mensuelle de l'AVPF (R. 381-3 CSS, LEGIARTI000047961951).
+constexpr std::int64_t kHeuresMensuellesAvpf = 169;
 constexpr double kSousIndexationPoint = 0.0086;
 /// Valeur de service : même convention à partir de 2038 ; de 2027 à 2037, un autre écart au
 /// salaire moyen.
@@ -136,7 +138,9 @@ std::expected<BaremesRg, BaremeLoadError> depuis_les_indices(const BaremesRg& pu
     for (Year y = premiere; y <= derniere; y += years{1}) {
         const double iw = indices.salaire(y);
         out.annuel.push_back(ValeursAnnuellesRg{y, macro::en_euros_courants(base->plafond_annuel, iw),
-                                                macro::en_euros_courants(base->smic_horaire_1er_janvier, iw)});
+                                                macro::en_euros_courants(base->smic_horaire_1er_janvier, iw),
+                                                std::nullopt,
+                                                macro::en_euros_courants(base->assiette_avpf_mensuelle, iw)});
     }
     for (Year e = premiere + years{1}; e <= derniere; e += years{1}) {
         TableCoefficientsRg t{std::chrono::sys_days{e / std::chrono::January / 1},
@@ -410,8 +414,11 @@ std::expected<BaremesRg, BaremeLoadError> publies_puis_projetes(const BaremesRg&
         const Date d = un_janvier(t);
         const double salaire = indices.salaire(t) / indices.salaire(kDerniere);
         const double prix = indices.prix(t - years{1}) / indices.prix(kDerniere - years{1});
+        // AVPF : SMIC de juillet de l'année précédente. Le SMIC projeté ne change qu'au 1er janvier.
+        const Cents assiette_avpf{kHeuresMensuellesAvpf * out.annuel.back().smic_horaire_1er_janvier.value()};
         out.annuel.push_back({t, macro::en_euros_courants(annuel->plafond_annuel, salaire),
-                              macro::en_euros_courants(annuel->smic_horaire_1er_janvier, salaire)});
+                              macro::en_euros_courants(annuel->smic_horaire_1er_janvier, salaire), std::nullopt,
+                              assiette_avpf});
 
         const RevalorisationDatee r = revalorisation_projetee(indices, t);
         out.revalorisation_pensions.push_back(r);

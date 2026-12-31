@@ -149,7 +149,8 @@ std::optional<Date> first_legislation_difference(const Population& ra, std::span
     std::optional<Date> d;
     const auto row = [](const Population& pop, DroitsRgId r) {
         return std::tuple{pop.get<droits_rg::Year>()[r], pop.get<droits_rg::SalairePorteAuCompte>()[r],
-                          pop.get<droits_rg::TrimestresCotises>()[r], pop.get<droits_rg::TrimestresAssimiles>()[r]};
+                          pop.get<droits_rg::TrimestresCotises>()[r], pop.get<droits_rg::TrimestresAssimiles>()[r],
+                          pop.get<droits_rg::TrimestresAvpf>()[r]};
     };
     const std::size_t nd = std::min(da.size(), db.size());
     for (std::size_t k = 0; k < nd; ++k) {

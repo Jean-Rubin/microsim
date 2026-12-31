@@ -35,6 +35,8 @@ struct ValeursAnnuellesRg {
     /// Salaire validant un trimestre (R. 351-9), publié jusqu'en 2013 ; ensuite absent : il se
     /// calcule sur le SMIC, avec un levier de réforme.
     std::optional<Cents> salaire_validant_un_trimestre{};
+    /// Assiette mensuelle de l'AVPF (R. 381-3 CSS) ; nulle : aucune, avant 1972.
+    Cents assiette_avpf_mensuelle{0};
 };
 
 /// Coefficients applicables aux pensions dont la date d'effet est dans

@@ -66,6 +66,7 @@ struct Lot {
     std::vector<Trimestres> cotises;
     std::vector<Trimestres> assimiles;
     std::vector<Trimestres> autres;
+    std::vector<Trimestres> avpf;
 
     void personne(Date n, Date e, Trimestres enfants = Trimestres{0}, NombreEnfants nombre = NombreEnfants{0},
                   NombreEnfants eus = NombreEnfants{0}, std::optional<Date> mort = std::nullopt,
@@ -82,18 +83,20 @@ struct Lot {
         annee_2023.push_back(std::nullopt);
         offsets.push_back(offsets.back());
     }
-    void ligne(int a, std::int64_t cents, std::int32_t cot, std::int32_t assim, std::int32_t autre = 0) {
+    void ligne(int a, std::int64_t cents, std::int32_t cot, std::int32_t assim, std::int32_t autre = 0,
+               std::int32_t parent = 0) {
         annee.emplace_back(a);
         salaire.emplace_back(cents);
         cotises.emplace_back(cot);
         assimiles.emplace_back(assim);
         autres.emplace_back(autre);
+        avpf.emplace_back(parent);
         ++offsets.back();
     }
     [[nodiscard]] LiquidationRgIn in() const {
         return LiquidationRgIn{person, naissance, effet, trimestres_enfants, nombre_enfants, enfants_eus,
                                enfants_autres_regimes, deces, CarriereLongueIn{debut_activite, annee_2023},
-                               CarriereRg{offsets, annee, salaire, cotises, assimiles, autres}};
+                               CarriereRg{offsets, annee, salaire, cotises, assimiles, autres, avpf}};
     }
 };
 
@@ -186,7 +189,7 @@ std::string compare(const Lot& lot, const Sorties& c, const Sorties& n) {
             for (std::uint32_t k = lot.offsets[i]; k < lot.offsets[i + 1]; ++k) {
                 os << " (" << static_cast<int>(lot.annee[k]) << ", " << lot.salaire[k].value() << ", "
                    << lot.cotises[k].value() << ", " << lot.assimiles[k].value() << ", "
-                   << lot.autres[k].value() << ")";
+                   << lot.autres[k].value() << ", " << lot.avpf[k].value() << ")";
             }
             os << '\n';
         }
@@ -292,6 +295,11 @@ Lot lot_quelconque() {
     for (std::size_t i = 0; i < n; ++i) {
         const bool polypensionnee = *rc::gen::inRange(0, 2) == 0;
         const auto autres = [&] { return polypensionnee ? *rc::gen::inRange<std::int32_t>(0, 5) : 0; };
+        // Une personne sur deux a des trimestres de parent au foyer, une année sur trois.
+        const bool au_foyer = *rc::gen::inRange(0, 2) == 0;
+        const auto parent = [&] {
+            return au_foyer && *rc::gen::inRange(0, 3) == 0 ? *rc::gen::inRange<std::int32_t>(1, 5) : 0;
+        };
         // Une personne sur quatre dans la zone de la surcote parentale : née de 1964 à
         // 1966 (âge d'ouverture de 62 ans et 9 mois à 63 ans et 6 mois, dont 63 ans
         // juste), carrière complète, effet de 62 à 66 ans. Rare dans le tirage général.
@@ -316,7 +324,7 @@ Lot lot_quelconque() {
                     continue;
                 }
                 lot.ligne(a, *rc::gen::inRange<std::int64_t>(1'000'000, 5'000'000), *rc::gen::inRange(3, 5), 0,
-                          autres());
+                          autres(), parent());
             }
             continue;
         }
@@ -361,7 +369,7 @@ Lot lot_quelconque() {
                                                          : *rc::gen::inRange(std::min(debut, fin), fin + 1);
             const std::int64_t cents =
                 *rc::gen::inRange(0, 4) == 0 ? 0 : *rc::gen::inRange<std::int64_t>(0, 10'000'001);
-            lot.ligne(a, cents, *rc::gen::inRange(0, 5), *rc::gen::inRange(0, 5), autres());
+            lot.ligne(a, cents, *rc::gen::inRange(0, 5), *rc::gen::inRange(0, 5), autres(), parent());
         }
     }
     return lot;

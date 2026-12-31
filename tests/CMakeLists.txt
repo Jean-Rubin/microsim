@@ -26,6 +26,7 @@ add_executable(microsim_tests
   legislation/test_rafp.cpp
   legislation/test_reversion.cpp
   legislation/test_aspa.cpp
+  legislation/test_avpf.cpp
   legislation/test_aspa_simulation.cpp
   legislation/test_reversion_agirc_arrco.cpp
   legislation/test_ressources_reversion.cpp

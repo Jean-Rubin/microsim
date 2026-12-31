@@ -3,8 +3,8 @@
 > Module Rg_acquisition
 
 Ce module calcule, pour une année civile, ce que l'assuré acquiert au régime
-général : le salaire porté à son compte et les trimestres validés, cotisés
-ou assimilés. Il est appelé une fois par année et par personne, à partir du
+général : le salaire porté à son compte et les trimestres validés, cotisés,
+acquis comme parent au foyer ou assimilés. Il est appelé une fois par année et par personne, à partir du
 bilan annuel (SPEC.md § 3.1, tâche 9 de `docs/plan-J1.md`).
 
 Les séries annuelles (plafond de la sécurité sociale, SMIC horaire) sont des
@@ -13,14 +13,18 @@ Les séries annuelles (plafond de la sécurité sociale, SMIC horaire) sont des
 qui les emploie est ici.
 
 Champ simplifié (registre `docs/ecarts-au-droit.md`) : seules les périodes
-d'emploi salarié et de chômage indemnisé sont prises en compte (EAD-008), et
-le plafond est appliqué au salaire de l'année entière, sans proratisation
+d'emploi salarié, de chômage indemnisé et d'affiliation à l'assurance vieillesse
+des parents au foyer sont prises en compte (EAD-008, EAD-088), et le plafond est appliqué au salaire de l'année entière, sans proratisation
 par période d'emploi (EAD-009).
 
 ```catala-metadata
 déclaration champ d'application AcquisitionAnnuelle:
   entrée salaire_annuel contenu argent
   entrée jours_chomage_indemnise contenu entier
+  # Mois d'affiliation à l'assurance vieillesse des parents au foyer (AVPF), et salaire
+  # forfaitaire sur lequel la branche famille cotise pour chacun.
+  entrée mois_avpf contenu entier
+  entrée assiette_avpf_mensuelle contenu argent
   entrée smic_horaire_1er_janvier contenu argent
   entrée plafond_annuel contenu argent
   contexte heures_smic_par_trimestre contenu entier
@@ -31,8 +35,10 @@ déclaration champ d'application AcquisitionAnnuelle:
   # Trimestres civils entiers de l'année antérieurs à l'arrêt du compte ; quatre s'il reste ouvert.
   contexte trimestres_avant_arret contenu entier
   interne trimestres_max contenu entier
+  interne assiette_avpf contenu argent
   résultat salaire_porte_au_compte contenu argent
   résultat trimestres_cotises contenu entier
+  résultat trimestres_avpf contenu entier
   résultat trimestres_assimiles contenu entier
 ```
 
@@ -43,6 +49,9 @@ le code le vérifie.
 champ d'application AcquisitionAnnuelle:
   assertion salaire_annuel >= 0 €
   assertion jours_chomage_indemnise >= 0
+  assertion mois_avpf >= 0 et mois_avpf <= 12
+  assertion assiette_avpf_mensuelle >= 0 €
+  assertion mois_avpf = 0 ou assiette_avpf_mensuelle > 0 €
   assertion smic_horaire_1er_janvier > 0 €
   assertion plafond_annuel > 0 €
   assertion trimestres_avant_arret >= 0 et trimestres_avant_arret <= 4
@@ -57,7 +66,7 @@ trimestres sont validés dans la limite de la date d'arrêt du compte. » La cir
 n° 2018-04, § 3.2, l'applique : un compte arrêté au 30 juin 2009 ne reçoit que deux
 trimestres pour 2009, quel que soit le salaire (exemples 2 et 3).
 
-La limite vaut pour les trimestres cotisés et assimilés ensemble. Elle ne réduit pas le
+La limite vaut pour tous les trimestres ensemble, quelle que soit leur origine. Elle ne réduit pas le
 salaire porté au compte.
 
 ```catala
@@ -114,6 +123,47 @@ champ d'application AcquisitionAnnuelle:
       trimestres_max
 ```
 
+## Assurance vieillesse des parents au foyer (AVPF)
+
+Article L. 381-1 CSS (loi n° 72-8 du 3 janvier 1972 ; LEGIARTI000006742941 et rédactions
+suivantes, LEGIARTI000047453431 depuis le 1er septembre 2023) : la personne qui élève de
+jeunes enfants ou une famille nombreuse, avec une prestation familiale et peu de ressources,
+« est affiliée obligatoirement à l'assurance vieillesse du régime général ». Le financement
+est assuré « par une cotisation à la charge exclusive des organismes débiteurs des
+prestations familiales et calculée sur une assiette forfaitaire ». Qui en relève est imputé
+hors de ce module (EAD-088) : il reçoit le nombre de mois.
+
+Article R. 381-3 CSS (LEGIARTI000006750080 à LEGIARTI000006750084, LEGIARTI000047961951) :
+l'assiette d'un mois est celle d'un salarié payé au SMIC, à la durée légale jusqu'en 2002,
+puis pour 169 heures, au SMIC en vigueur le 1er juillet de l'année précédente. C'est une
+donnée de l'année (`legislation/baremes/avpf.csv`).
+
+**Trimestres.** Cette assiette est un salaire soumis à cotisation : elle valide des
+trimestres selon l'article R. 351-9, et s'ajoute au salaire de la même année (circulaire
+CNAV n° 2024-28). Douze mois en valident quatre ; quatre mois, quatre depuis 2014 (676 heures
+pour 600) et trois avant (676 pour 800).
+
+Les trimestres acquis par le seul salaire restent les `trimestres_cotises`, à la charge de
+l'assuré. `trimestres_avpf` est ce que l'assiette forfaitaire leur ajoute : ces trimestres
+ouvrent droit au salaire annuel moyen et à la durée d'assurance, mais pas à la surcote, et
+ne comptent que dans certaines limites pour une carrière longue et pour le minimum
+contributif. La CNAV compte ces limites sur les trimestres que l'assiette forfaitaire
+valide à elle seule, ce qui peut en donner un de plus, une année d'emploi (EAD-088).
+
+**Arrondi** : partie entière du total, comme pour le salaire.
+
+```catala
+champ d'application AcquisitionAnnuelle:
+  définition assiette_avpf égal à assiette_avpf_mensuelle * mois_avpf
+
+  définition trimestres_avpf égal à
+    (Entier.min de
+       (entier de
+          ((salaire_annuel + assiette_avpf) / salaire_validant_un_trimestre)),
+       trimestres_max)
+    - trimestres_cotises
+```
+
 ## Trimestres assimilés : chômage indemnisé
 
 Article R. 351-12 CSS, 4° c), tel que le présente la circulaire CNAV
@@ -136,7 +186,7 @@ champ d'application AcquisitionAnnuelle:
   définition trimestres_assimiles égal à
     Entier.min de
       (entier de (jours_chomage_indemnise / jours_chomage_par_trimestre)),
-      (trimestres_max - trimestres_cotises)
+      (trimestres_max - trimestres_cotises - trimestres_avpf)
 ```
 
 ## Salaire porté au compte
@@ -145,10 +195,10 @@ Article R. 351-29 CSS, tel que le présente la circulaire CNAV n° 2017-27 du
 21 juillet 2017 : les salaires annuels sont écrêtés « à hauteur du plafond
 annuel de la sécurité sociale en vigueur au cours de chaque année
 considérée ». Le salaire porté au compte est donc le salaire soumis à
-cotisation, dans la limite du plafond de l'année.
+cotisation, assiette de l'AVPF comprise, dans la limite du plafond de l'année.
 
 ```catala
 champ d'application AcquisitionAnnuelle:
   définition salaire_porte_au_compte égal à
-    Argent.min de salaire_annuel, plafond_annuel
+    Argent.min de (salaire_annuel + assiette_avpf), plafond_annuel
 ```

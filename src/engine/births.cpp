@@ -5,6 +5,7 @@
 #include "microsim/engine/draws.hpp"
 #include "microsim/engine/hazard.hpp"
 #include "microsim/engine/hazard_scales.hpp"
+#include "microsim/population/rang_avpf.hpp"
 #include "microsim/rng/philox.hpp"
 
 #include <algorithm>
@@ -473,6 +474,7 @@ void Births::run(View<access> v, const YearContext& ctx) const noexcept {
     }
 
     // Ajouts, en série. Aucune vue de Persons n'est utilisée après le premier ajout.
+    auto suivant = static_cast<PersonId::rep>(v.rows<Persons>().size());
     for (const NewChild& c : newborns) {
         const PersonId child = v.append<Persons>(
             Field<persons::Sex>{c.sex}, Field<persons::Diploma>{c.diploma}, Field<persons::BirthDate>{c.birth},
@@ -481,7 +483,9 @@ void Births::run(View<access> v, const YearContext& ctx) const noexcept {
             Field<persons::SearchSince>{std::nullopt}, Field<persons::Versant>{std::nullopt},
             Field<persons::DebutActivite>{std::nullopt}, Field<persons::DepartAnticipe>{std::nullopt},
             Field<persons::DateDepart>{std::nullopt}, Field<persons::PlannedProgressive>{std::nullopt},
-            Field<persons::EffetSalaire>{c.effet_salaire}, Field<persons::Arrivee>{std::nullopt});
+            Field<persons::EffetSalaire>{c.effet_salaire}, Field<persons::Arrivee>{std::nullopt},
+            Field<persons::RangAvpf>{tirer_rang_avpf(ctx.seed, ctx.replication, PersonId{suivant})});
+        ++suivant;
         v.append<Filiations>(Field<filiations::Parent>{c.mother}, Field<filiations::Child>{child},
                              Field<filiations::Upbringing>{Upbringing::Raised});
         if (c.other_parent.is_valid()) {

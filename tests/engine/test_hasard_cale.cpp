@@ -472,7 +472,8 @@ TEST_CASE("HasardCale : simulation complète 2020-2070, 10⁴ individus, 1 et 4 
     const auto dr_groups = group_by<droits_rg::Person>(pop.table<DroitsRg>(), pop.size<Persons>());
     const legislation::DroitsRgColumns dr{pop.get<droits_rg::Year>(), pop.get<droits_rg::SalairePorteAuCompte>(),
                                           pop.get<droits_rg::TrimestresCotises>(),
-                                          pop.get<droits_rg::TrimestresAssimiles>()};
+                                          pop.get<droits_rg::TrimestresAssimiles>(),
+                                          pop.get<droits_rg::TrimestresAvpf>()};
     const auto birth = pop.get<persons::BirthDate>();
     const legislation::FamillesRg liens = familles(pop);
     legislation::LotEnfantsRg enfants;

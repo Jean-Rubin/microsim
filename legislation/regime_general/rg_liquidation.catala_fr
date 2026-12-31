@@ -45,6 +45,8 @@ déclaration structure LigneCarriere:
   donnée coefficient_revalorisation contenu décimal
   donnée trimestres_cotises contenu entier
   donnée trimestres_assimiles contenu entier
+  # Ajoutés aux trimestres cotisés par l'assurance vieillesse des parents au foyer.
+  donnée trimestres_avpf contenu entier
   # Trimestres d'assurance cotisés de l'année dans les autres régimes de base,
   # avant la limite de quatre par an tous régimes.
   donnée trimestres_autres_regimes contenu entier
@@ -100,6 +102,8 @@ déclaration champ d'application LiquidationRg:
   contexte reduction_annees_sam_un_enfant contenu entier
   contexte reduction_annees_sam_plusieurs_enfants contenu entier
   contexte trimestres_max_par_annee contenu entier
+  # Trimestres de parent au foyer comptés pour le minimum contributif majoré.
+  interne avpf_minimum_majore_maximum contenu entier
 
   # Ce que les autres régimes de base ajoutent à la durée au régime général.
   interne duree_autres_regimes contenu entier
@@ -345,6 +349,7 @@ champ d'application LiquidationRg:
             -- annee: l.annee
             -- trimestres_cotises: l.trimestres_cotises + l.trimestres_autres_regimes
             -- trimestres_assimiles: l.trimestres_assimiles
+            -- trimestres_avpf: l.trimestres_avpf
           }
       -- trimestres_enfants:
         trimestres_enfants + majorations_enfants_autres_regimes
@@ -498,7 +503,8 @@ champ d'application LiquidationRg:
 ## Durée d'assurance
 
 La durée d'assurance au régime général est la somme des trimestres validés,
-cotisés et assimilés, de toutes les années du compte, et des majorations de
+cotisés, acquis comme parent au foyer et assimilés, de toutes les années du compte, et
+des majorations de
 durée d'assurance pour enfants (article L. 351-4 CSS, LEGIARTI000053280393 ;
 `Rg_enfants`). Ces majorations comptent donc pour le taux, pour la
 proratisation et pour l'excédent de durée qui ouvre droit à surcote. Elles ne
@@ -539,12 +545,17 @@ autres régimes obligatoires » (L. 351-10), au plus quatre par année civile.
 trimestres des autres régimes complètent les seuls trimestres **cotisés** du régime
 général. Les trimestres assimilés et les majorations pour enfants n'en font pas partie.
 
+Depuis le 1er septembre 2023, le même article (LEGIARTI000047961311) y ajoute les périodes
+de parent au foyer et d'aidant (L. 381-1 et L. 381-2), « dans la limite de vingt-quatre
+trimestres ». Elles aident à atteindre les 120 trimestres, mais le supplément reste au
+prorata des seuls trimestres cotisés (circulaire CNAV n° 2024-28, § 3.3).
+
 ```catala
 champ d'application LiquidationRg:
   définition duree_assurance égal à
     Entier.somme de
       (transforme chaque l parmi carriere en
-         l.trimestres_cotises + l.trimestres_assimiles)
+         l.trimestres_cotises + l.trimestres_avpf + l.trimestres_assimiles)
     + trimestres_enfants
 
   définition trimestres_max_par_annee égal à 4
@@ -555,10 +566,14 @@ champ d'application LiquidationRg:
            Entier.min de l.trimestres_autres_regimes,
              (Entier.positif de
                 (trimestres_max_par_annee
-                   - (l.trimestres_cotises + l.trimestres_assimiles))))
+                   - (l.trimestres_cotises + l.trimestres_avpf
+                        + l.trimestres_assimiles))))
     + majorations_enfants_autres_regimes
 
   définition duree_tous_regimes égal à duree_assurance + duree_autres_regimes
+
+  définition avpf_minimum_majore_maximum égal à
+    si date_effet >= |2023-09-01| alors 24 sinon 0
 
   définition trimestres_cotises_tous_regimes égal à
     Entier.somme de
@@ -566,6 +581,13 @@ champ d'application LiquidationRg:
          l.trimestres_cotises
          + (Entier.min de l.trimestres_autres_regimes,
               (Entier.positif de (trimestres_max_par_annee - l.trimestres_cotises))))
+    + (Entier.min de avpf_minimum_majore_maximum,
+         (Entier.somme de
+            (transforme chaque l parmi carriere en
+               Entier.min de l.trimestres_avpf,
+                 (Entier.positif de
+                    (trimestres_max_par_annee
+                       - (l.trimestres_cotises + l.trimestres_autres_regimes))))))
 ```
 
 ## Taux : taux plein et décote
@@ -794,7 +816,7 @@ champ d'application SamRg:
   définition annees_retenues égal à
     transforme chaque l parmi
       (liste de l parmi carriere
-         tel que l.trimestres_cotises >= 1 et l.annee >= 1948
+         tel que l.trimestres_cotises + l.trimestres_avpf >= 1 et l.annee >= 1948
            et l.annee < Date.accès_année de date_effet)
     en SalaireRevalorise {
       -- annee: l.annee

@@ -43,6 +43,7 @@ private:
     std::vector<Cents> spc_;
     std::vector<Trimestres> cotises_;
     std::vector<Trimestres> assimiles_;
+    std::vector<Trimestres> avpf_;
     // DroitsAgircArrco
     std::vector<PersonId> aa_person_;
     std::vector<Year> aa_annee_;
@@ -65,7 +66,7 @@ private:
     std::optional<GroupIndex<PersonId, DroitsFpId>> lignes_de_;
     std::optional<FaitsDroitsPropres> arretes_;
 
-    void rg(PersonId p, Year y, Cents s, Trimestres c, Trimestres a);
+    void rg(PersonId p, Year y, Cents s, Trimestres c, Trimestres a, Trimestres avpf);
     void points(PersonId p, Year y, CentiPoints t1, CentiPoints t2);
     void services(PersonId p, Year y, const ServicesFp& s);
 };

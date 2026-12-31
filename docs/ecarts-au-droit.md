@@ -83,13 +83,13 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 
 ### EAD-008 — Périodes assimilées autres que le chômage indemnisé
 
-- **Référence** : CSS, art. L. 351-3 et R. 351-12 (maladie, maternité, invalidité, accident du travail, service national, chômage non indemnisé…) ; L. 381-1 (assurance vieillesse des parents au foyer).
+- **Référence** : CSS, art. L. 351-3 et R. 351-12 (maladie, maternité, invalidité, accident du travail, service national, chômage non indemnisé…).
 - **Traitement** : simplification documentée.
-- **Description** : seules les périodes d'emploi salarié (trimestres cotisés) et de chômage indemnisé (50 jours par trimestre, R. 351-12) valident des trimestres au régime général. Les autres périodes manquent donc aussi aux trimestres réputés cotisés des carrières longues : service national, maladie et maternité, invalidité, parents au foyer et aidants (D. 351-1-2 ; circulaire CNAV n° 2026-29, § 1.2.3).
+- **Description** : seules les périodes d'emploi salarié (trimestres cotisés), d'affiliation comme parent au foyer (EAD-088) et de chômage indemnisé (50 jours par trimestre, R. 351-12) valident des trimestres au régime général. Les autres périodes manquent donc aussi aux trimestres réputés cotisés des carrières longues : service national, maladie et maternité, invalidité, aidants (D. 351-1-2 ; circulaire CNAV n° 2026-29, § 1.2.3).
 - **Justification** : la population ne distingue pas encore ces périodes (états d'épisode de la tâche 5).
 - **Biais attendu** : durée d'assurance sous-estimée, surtout pour les carrières interrompues ; décote surestimée ; départs pour carrière longue trop rares ou trop tardifs.
 - **Tests** : `legislation/regime_general/tests/test_rg_acquisition.catala_fr` (TestChomageIndemnise).
-- **Depuis** : J1, tâche 8.
+- **Depuis** : J1, tâche 8 ; parents au foyer retirés de cet écart à la tâche 10 bis de J5.
 
 ### EAD-009 — Plafond appliqué au salaire annuel
 
@@ -422,15 +422,15 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Traitement** : simplification documentée.
 - **Description** :
   - **durées** : depuis la tâche 8 de J4, la durée tous régimes remplace la durée requise au dénominateur quand elle la dépasse et que la durée au régime général ne l'atteint pas. Les textes ne donnent le dénominateur que du montant simple : le modèle le garde pour le supplément des périodes cotisées, et limite la durée cotisée à ce dénominateur ;
-  - **périodes cotisées** : le seuil de 120 trimestres se lit dans tous les régimes de base. Tous les trimestres de services publics comptent comme cotisés. Les trimestres de parent au foyer et d'aidant sont absents ;
+  - **périodes cotisées** : le seuil de 120 trimestres se lit dans tous les régimes de base. Tous les trimestres de services publics comptent comme cotisés. Ceux de parent au foyer comptent depuis septembre 2023, dans la limite de 24 (D. 351-2-2) ; ceux d'aidant sont absents. Les pensions prises avant cette date ne sont pas révisées ;
   - **révision** : le complément est fixé à la date d'effet de la pension du régime général, puis revalorisé avec elle. Le droit le révise si une autre pension personnelle change (R. 173-8). Dans le modèle, seule la RAFP peut prendre effet plus tard : elle attend l'âge légal, alors qu'une carrière longue ouvre le régime général avant (J4 bis, tâche 3). Sa rente ne compte pas dans le plafond et ne réduit pas le complément ensuite. La pension publique, elle, commence au départ. Pour le reste, seules leurs revalorisations diffèrent, comme celle de l'Agirc-Arrco, et elles ne donnent lieu à aucune révision ;
   - **pension publique dans le plafond** : elle compte sans sa surcote, au prorata de la base et de la surcote quand il y a une majoration pour enfants. Portée au minimum garanti, elle compte en entier. Quand la surcote seule la place au-dessus de ce minimum, elle compte pour sa base, qui peut être un peu plus basse que lui ;
   - **RAFP** : la rente compte, le capital non. Aucun texte lu ne le dit en ces termes : la rente est la pension mensuelle d'un régime obligatoire, le capital n'en est pas une ;
   - **plafond** : celui du 1er janvier de l'année, alors que le droit le relève aussi en cours d'année avec le SMIC (EAD-015) ;
   - **pensions prises avant 2004** : le minimum d'un polypensionné n'est pas réduit au plus élevé de ses régimes (ancien article L. 173-2, LEGIARTI000006740908). Le modèle n'a qu'un régime qui relève de ce minimum ;
   - **avant avril 1983**, date de création du minimum : montants d'avril 1983 ramenés par les prix (EAD-067). Le minimum est servi d'office : toutes les pensions sont supposées demandées.
-- **Justification** : la population ne connaît ni parents au foyer ni aidants. Le moteur change les barèmes une fois par an.
-- **Biais attendu** : complément un peu sous-estimé après une hausse du plafond en cours d'année, et pour les parents au foyer ou les aidants proches de 120 trimestres ; surestimé, de la rente RAFP au plus, après un départ pour carrière longue. Polypensionnés : le minimum garanti trop fréquent (EAD-050) remplit leur plafond, donc réduit leur complément.
+- **Justification** : la population ne connaît pas les aidants. Le moteur change les barèmes une fois par an.
+- **Biais attendu** : complément un peu sous-estimé après une hausse du plafond en cours d'année, et pour les aidants proches de 120 trimestres ; surestimé, de la rente RAFP au plus, après un départ pour carrière longue. Polypensionnés : le minimum garanti trop fréquent (EAD-050) remplit leur plafond, donc réduit leur complément.
 - **Tests** : `legislation/regime_general/tests/test_rg_minimum.catala_fr` (cas 1 à 19, dont un polypensionné écrêté par sa pension publique, les règles de 1983 à 2012 et la majoration de 2023) ; `tests/legislation/test_minimum_rg.cpp`, dont deux carrières simulées ; audit par recalcul ; invariant `PensionMinimumInconsistent`.
 - **Depuis** : J3, tâche 7.
 
@@ -780,7 +780,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   | Femmes, 62 ans | 69 / 67 % | 76 / 76 % | 40 / 62 % |
   | Femmes, 65 ans | 99 / 97 % | 99 / 96 % | 89 / 83 % |
 
-  Trop peu de femmes partent à 60 ans : le modèle n'a ni inaptitude, ni invalidité, ni assurance vieillesse des parents au foyer. De 55 à 59 ans, ni militaires, ni régimes spéciaux.
+  Trop peu de femmes partent à 60 ans : le modèle n'a ni inaptitude, ni invalidité. De 55 à 59 ans, ni militaires, ni régimes spéciaux.
 - **Flux autour de 2020** : avec `TauxPlein`, 582 départs en 2020, 617 en 2021, 720 en 2022.
 - **Départs pour carrière longue** : 3 014 avant 2020 (1 500 avant la tâche 7), 192 à 314 par an de 2012 à 2019. Avec `TauxPlein`, 23,8 % des départs de 2024 et 19,7 % de ceux de 2020 à 2070. La DREES compte 25 % de départs pour carrière longue parmi les retraités nés en 1957.
 - **Tests** : `tests/population/test_replay.cpp` (âges de départ ; ancien agent public de 2004 à 2008 ; départs rejoués comme des épisodes, mêmes droits ; écart au COR à 10⁵ personnes) ; `tests/engine/test_simulate_full.cpp` (aucun refus et audit, quatre graines).
@@ -1110,14 +1110,13 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Description** : le générateur tire les carrières d'avant 2020 avec la loi de la simulation (`LabourParams`), où l'accès à l'emploi est réglé, par sexe et par âge, sur les taux d'emploi de 1975 à 2019. Le modèle simplifie :
   - **arrivées tardives** : 14 % des gens n'ont aucun épisode avant une date tirée entre 23 et 55 ans ; pour la plupart, une carrière commencée à l'étranger, qui ne donne ici aucun droit. Les conventions internationales sont ignorées. Ces 14 % ne valent que pour les arrivées d'avant T0 : les suivantes viennent du module d'immigration (EAD-087), sans double compte ;
   - **service national** : compté comme les autres mois de la même époque, en emploi pour la plupart, au lieu d'une période assimilée ;
-  - **parents au foyer** : pas d'affiliation à l'assurance vieillesse des parents au foyer (CSS, art. L. 381-1), donc aucun trimestre ;
   - **après 2019** : accès à l'emploi constant, à la moyenne de 2015 à 2019 ;
   - **mères** (J5, tâche 10 bis) : l'accès à l'emploi et le retrait dépendent du nombre d'enfants et de l'âge du plus jeune, avec des coefficients de 1976 à 2007, constants ensuite. Ils ne dépendent ni du diplôme, ni du conjoint, ni du congé parental. Rien pour les pères ;
   - **année partielle** : quelques mois d'emploi valident quatre trimestres, car aucun salaire n'est très bas. Le modèle n'a ni petits contrats, ni jobs d'étudiants.
 - **Source** : Insee, enquête Emploi, T207 ; DREES, EIC 2017 ([sources-J5.md](sources-J5.md), § 10) ; Dares, enquêtes Emploi, activité des mères (même document, § 14).
 - **Réglé à la main** : les exposants et les facteurs d'âge de l'effet des enfants, sur les taux d'activité publiés par la Dares ; se comparer à ces taux ne valide donc rien.
 - **Arbitraire** : l'intervalle d'âge des arrivées ; les risques de sortie et les multiplicateurs par diplôme ; la mobilité entre public et privé.
-- **Biais attendu** : trimestres cotisés à 50 ans de la génération 1958, modèle puis EIC : 108 et 98 pour les hommes, 88 et 79 pour les femmes, trop hauts ; validés : 110 et 106, 90 et 98. Les durées cotisées du modèle sont trop longues d'environ 10 %. L'effet des enfants les allonge encore de 1,5 à 2 trimestres pour les femmes, à taux d'emploi inchangés : l'emploi passe des mères aux femmes sans enfant, qui le gardent. Causes mesurées de l'excès, sans correction établie par une source : [sources-J5.md](sources-J5.md), § 14.
+- **Biais attendu** : trimestres cotisés à 50 ans de la génération 1958, modèle puis EIC : 108 et 98 pour les hommes, 88 et 79 pour les femmes, trop hauts ; validés : 110 et 106, 90 et 98 (tâche 7 ; avec les parents au foyer, 102 pour les femmes, § 14). Les durées cotisées du modèle sont trop longues d'environ 10 %. L'effet des enfants les allonge encore de 1,5 à 2 trimestres pour les femmes, à taux d'emploi inchangés : l'emploi passe des mères aux femmes sans enfant, qui le gardent. Causes mesurées de l'excès, sans correction établie par une source : [sources-J5.md](sources-J5.md), § 14.
 - **Tests** : `tests/population/test_carriere.cpp` (taux d'emploi retrouvés, pas de rupture à T0, fin des études, arrivées tardives, activité des mères, erreurs du fichier).
 - **Depuis** : J5, tâche 7 ; activité des mères à la tâche 10 bis.
 
@@ -1170,7 +1169,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Justification** : garder les enfants adultes compterait deux fois les actifs. Les droits d'enfant ne dépendent que des naissances et des années d'éducation, antérieures.
 - **Source** : Insee, projections de 2026 (taux) ; Insee, enquête Famille et logements 2011 (répartition des femmes selon le nombre d'enfants).
 - **Réglé à la main** : les multiplicateurs de rang et de génération, sur la descendance donnée par les taux de l'Insee et sur l'enquête de 2011. Se comparer à ces données ne valide donc rien.
-- **Biais attendu** : les hommes ont trop peu d'enfants (environ 1,6 contre 1,8 à 1,95, et 26 % sans enfant contre 16 à 20 %), surtout les divorcés : majoration de 10 % des hommes sous-estimée. Aucune transmission, aide familiale ni parenté entre générations adultes à T0.
+- **Biais attendu** : les hommes ont trop peu d'enfants (environ 1,6 contre 1,8 à 1,95, et 26 % sans enfant contre 16 à 20 %), surtout les divorcés : majoration de 10 % des hommes sous-estimée, comme l'affiliation des pères au titre de l'AVPF (EAD-088). Aucune transmission, aide familiale ni parenté entre générations adultes à T0.
 - **Tests** : `tests/population/test_demographie.cpp` (taux conservés, descendance, enfants sortis à 18 ans) ; `tests/engine/test_households.cpp` (couple, rang).
 - **Depuis** : J5, tâche 8.
 
@@ -1209,3 +1208,28 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   - **effectifs** : 3 % d'arrivées de plus que le solde de l'Insee sur 50 ans, et trop d'enfants de moins de 5 ans (+4 à +8 %).
 - **Tests** : `tests/population/test_immigration.cpp` (volumes, soldes négatifs, années sans détail) ; `tests/engine/test_immigration.cpp` (espérance de l'arrondi, échelle, qui arrive, mineurs, tables de sortie, invariants et audit de chaque année, réforme) ; invariant `ArriveeInconsistent`.
 - **Depuis** : J5, tâche 10.
+
+### EAD-088 — Assurance vieillesse des parents au foyer : affiliation imputée
+
+- **Référence** : CSS, art. L. 381-1, D. 381-1, D. 381-2, R. 381-2 à R. 381-3-1 ; effets : R. 351-9, R. 351-29, L. 351-10 et D. 351-2-2, D. 351-1-2, L. 351-1-2 ([sources-J5.md](sources-J5.md), § 14).
+- **Traitement** : imputation stochastique ; simplification documentée.
+- **Description** : la population ne connaît ni les prestations familiales, ni les ressources du ménage. Une personne est affiliée un mois donné si, le premier jour :
+  - elle a un enfant de moins de trois ans, ou trois enfants à charge (quatre avant 1978) ;
+  - elle est sans emploi, ou en emploi privé mais sans emploi deux ans plus tôt, parce que les ressources se jugent sur l'avant-dernière année ;
+  - son rang, tiré une fois pour toutes (`persons::RangAvpf`, flux `Avpf`), est inférieur à la part des familles affiliées : 75 % des mères avant 1978 ; ensuite 87,7 % avec un enfant de moins de trois ans, toutes les familles nombreuses ; 22 % des pères depuis 1985, aucun avant.
+
+  Les effets, eux, sont le droit, en Catala et dans le backend natif. Le modèle simplifie encore :
+  - **absents** : parent ou aidant d'une personne handicapée ou malade (L. 381-1, dernier alinéa, et L. 381-2), hommes concernés à ce titre depuis 1979, congé parental à temps partiel, fonctionnaires affiliés ;
+  - **assiette entière** : celle de l'allocation parentale d'éducation à taux réduit (50 ou 20 %, R. 381-3-1) est ignorée ;
+  - **2001 et 2002** : 169 heures gardées, alors que la durée légale était tombée à 35 heures avant que le décret d'octobre 2002 n'écrive 169 ;
+  - **garde** : tous les enfants comptent, même élevés par l'autre parent après une séparation. `filiations::Upbringing` change sans garder de date : le lire rendrait les années passées impossibles à recalculer. Effet sur les affiliés : +1,5 % chez les mères, +8 % chez les pères, repris dans le réglage de leur part ;
+  - **couple** : le père et la mère peuvent être affiliés le même mois, alors que le droit n'en admet qu'un ;
+  - **trimestres comptés par différence** : ce que l'assiette ajoute aux trimestres du salaire. La Cnav compte ceux que l'assiette valide seule : au plus un trimestre d'écart dans les limites de 4 et de 24, par année où emploi et affiliation se mêlent ;
+  - **montée en charge** : le droit au complément familial vaut dès janvier 1978, alors que les effectifs de la Cnaf ne montent qu'en 1980.
+- **Justification** : simuler les prestations et leurs plafonds demanderait les revenus des ménages depuis 1972.
+- **Source** : Cnaf, *L'e-ssentiel* n° 89, 2009 (couverture des allocataires, effectifs en équivalents temps plein).
+- **Réglé à la main** : la part des mères avant 1978 et celle des pères, sur ces effectifs. Les autres comparaisons (Cnav, EIC) n'ont servi à aucun réglage.
+- **Biais attendu** : trop de femmes concernées, d'environ 10 points, pour une durée par bénéficiaire juste ; affiliés en trop de 1972 à 1979, soit environ un demi-trimestre pour les mères de cette époque ; hommes un peu trop rares (8 % des nouveaux retraités au lieu de 9 %). Le rang ne change pas de toute la vie : une mère non affiliée ne l'est jamais, ce qui concentre l'AVPF sur les autres.
+- **Levier** : `legislation.avpf.affiliation = "aucune"` redonne les droits d'avant la tâche 10 bis.
+- **Tests** : `legislation/regime_general/tests/test_rg_acquisition.catala_fr` (une année par époque), `test_rg_carriere_longue.catala_fr` (C13), `test_rg_liquidation.catala_fr` (cas 26) ; `tests/legislation/test_avpf.cpp` (affiliation, incidence) ; différentiels entre Catala et natif ; audit et invariants (`RangAvpfOutOfRange`, `TrimestresOutOfRange`).
+- **Depuis** : J5, tâche 10 bis.

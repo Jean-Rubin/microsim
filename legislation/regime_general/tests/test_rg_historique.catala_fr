@@ -31,6 +31,7 @@ déclaration carriere
         -- coefficient_revalorisation: 1,0
         -- trimestres_cotises: 4
         -- trimestres_assimiles: 0
+        -- trimestres_avpf: 0
         -- trimestres_autres_regimes: 0
       }
 

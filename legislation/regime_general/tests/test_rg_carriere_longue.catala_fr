@@ -42,6 +42,7 @@ déclaration annees
         -- coefficient_revalorisation: 1,0
         -- trimestres_cotises: cotises
         -- trimestres_assimiles: assimiles
+        -- trimestres_avpf: 0
         -- trimestres_autres_regimes: autres
       }
 
@@ -105,6 +106,7 @@ champ d'application Cas:
             -- annee: l.annee
             -- trimestres_cotises: l.trimestres_cotises + l.trimestres_autres_regimes
             -- trimestres_assimiles: l.trimestres_assimiles
+            -- trimestres_avpf: l.trimestres_avpf
           }
     }
 
@@ -132,6 +134,7 @@ champ d'application Cas:
               -- annee: 2023
               -- trimestres_cotises: cotises_2023
               -- trimestres_assimiles: 0
+              -- trimestres_avpf: 0
             }
         }
     }
@@ -706,12 +709,14 @@ champ d'application Sauvegarde:
             -- annee: 1981
             -- trimestres_cotises: premiere_annee
             -- trimestres_assimiles: 0
+            -- trimestres_avpf: 0
           } ]
           ++ (transforme chaque a parmi (Liste.séquence de 1982, 2023) en
                 Rg_carriere_longue.AnneeCotisee {
                   -- annee: a
                   -- trimestres_cotises: 4 - (si a < 1982 + chomage alors 1 sinon 0)
                   -- trimestres_assimiles: (si a < 1982 + chomage alors 1 sinon 0)
+                  -- trimestres_avpf: 0
                 })
       -- trimestres_enfants: trimestres_enfants
       -- duree_requise: 170
@@ -724,7 +729,7 @@ champ d'application Sauvegarde:
           -- duree_requise_avant_2023: Présent contenu 168
           -- annee_2023_avant_reforme:
             Présent contenu Rg_carriere_longue.AnneeCotisee {
-              -- annee: 2023 -- trimestres_cotises: 2 -- trimestres_assimiles: 0
+              -- annee: 2023 -- trimestres_cotises: 2 -- trimestres_assimiles: 0 -- trimestres_avpf: 0
             }
         }
     }
@@ -839,7 +844,7 @@ déclaration cotisee
     assimiles contenu entier
   égal à
     Rg_carriere_longue.AnneeCotisee {
-      -- annee: a -- trimestres_cotises: cotises -- trimestres_assimiles: assimiles
+      -- annee: a -- trimestres_cotises: cotises -- trimestres_assimiles: assimiles -- trimestres_avpf: 0
     }
 ```
 
@@ -995,7 +1000,7 @@ déclaration chomage_de_trois_ans
   égal à
     transforme chaque a parmi [2005; 2006; 2007] en
       Rg_carriere_longue.AnneeCotisee {
-        -- annee: a -- trimestres_cotises: 1 -- trimestres_assimiles: 3
+        -- annee: a -- trimestres_cotises: 1 -- trimestres_assimiles: 3 -- trimestres_avpf: 0
       }
 ```
 
@@ -1084,4 +1089,68 @@ champ d'application TestAvantNovembre2012:
     -- trimestres_enfants: 0
   }
   assertion chomage_2014.duree = 7
+```
+
+## C13 : trimestres de parent au foyer
+
+D. 351-1-2, 7° (LEGIARTI000047634564), pour les pensions prenant effet à compter du
+1er septembre 2023 : quatre trimestres au plus sont réputés cotisés.
+
+Carrière : 2005 et 2006, quatre trimestres de parent au foyer ; 2007, deux cotisés et deux de
+parent au foyer ; 2008, un de parent au foyer et trois de chômage.
+
+- effet au 1er août 2023 : cotisés 2, chômage min(4, 3) = 3, parent au foyer **0** : 5 ;
+- effet au 1er septembre 2023 : 2 + 3 + min(4, 4 + 4 + 2 + 1) = 2 + 3 + **4** = 9 ;
+- la seule année 2007, au 1er septembre 2023 : 2 + min(4, 2) = 4.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestParentsAuFoyer:
+  résultat avant contenu Rg_carriere_longue.DureeCotisee
+  résultat depuis contenu Rg_carriere_longue.DureeCotisee
+  résultat seule contenu Rg_carriere_longue.DureeCotisee
+
+déclaration annee_de_parent
+  contenu Rg_carriere_longue.AnneeCotisee
+  dépend de
+    annee_civile contenu entier,
+    cotises contenu entier,
+    assimiles contenu entier,
+    avpf contenu entier
+  égal à
+    Rg_carriere_longue.AnneeCotisee {
+      -- annee: annee_civile
+      -- trimestres_cotises: cotises
+      -- trimestres_assimiles: assimiles
+      -- trimestres_avpf: avpf
+    }
+
+déclaration parent_de_2005_a_2008
+  contenu liste de Rg_carriere_longue.AnneeCotisee
+  égal à [
+    annee_de_parent de 2005, 0, 0, 4; annee_de_parent de 2006, 0, 0, 4;
+    annee_de_parent de 2007, 2, 0, 2; annee_de_parent de 2008, 0, 3, 1
+  ]
+```
+
+```catala
+champ d'application TestParentsAuFoyer:
+  définition avant égal à résultat de Rg_carriere_longue.DureeCotisee avec {
+    -- date_effet: |2023-08-01|
+    -- carriere: parent_de_2005_a_2008
+    -- trimestres_enfants: 0
+  }
+  assertion avant.duree = 5
+  définition depuis égal à résultat de Rg_carriere_longue.DureeCotisee avec {
+    -- date_effet: |2023-09-01|
+    -- carriere: parent_de_2005_a_2008
+    -- trimestres_enfants: 0
+  }
+  assertion depuis.duree = 9
+  définition seule égal à résultat de Rg_carriere_longue.DureeCotisee avec {
+    -- date_effet: |2023-09-01|
+    -- carriere: [ annee_de_parent de 2007, 2, 0, 2 ]
+    -- trimestres_enfants: 0
+  }
+  assertion seule.duree = 4
 ```

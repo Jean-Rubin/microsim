@@ -5,6 +5,7 @@
 #include "microsim/engine/draws.hpp"
 #include "microsim/engine/hazard.hpp"
 #include "microsim/engine/progressive.hpp"
+#include "microsim/legislation/avpf.hpp"
 #include "microsim/legislation/carriere_effective.hpp"
 #include "microsim/legislation/carriere_longue.hpp"
 #include "microsim/legislation/fonction_publique.hpp"
@@ -153,7 +154,8 @@ public:
                                           v.read<persons::Diploma>(), v.read<persons::EffetSalaire>()}},
           ep_groups_{GroupIndex<PersonId, EpisodeId>::from_keys(v.read<episodes::Person>(), n_)},
           dr_{v.read<droits_rg::Year>(), v.read<droits_rg::SalairePorteAuCompte>(),
-              v.read<droits_rg::TrimestresCotises>(), v.read<droits_rg::TrimestresAssimiles>()},
+              v.read<droits_rg::TrimestresCotises>(), v.read<droits_rg::TrimestresAssimiles>(),
+              v.read<droits_rg::TrimestresAvpf>()},
           dr_groups_{GroupIndex<PersonId, DroitsRgId>::from_keys(v.read<droits_rg::Person>(), masque(personnes, n_))},
           fp_groups_{GroupIndex<PersonId, DroitsFpId>::from_keys(v.read<droits_fp::Person>(), masque(personnes, n_))},
           services_{.fp = {v.read<droits_fp::Year>(), v.read<droits_fp::Traitement>(),
@@ -167,7 +169,7 @@ public:
                     .depart = v.read<persons::DateDepart>()},
           familles_{FamillesColumns{v.read<persons::Sex>(), birth_, v.read<persons::DeathDate>(),
                                     v.read<filiations::Parent>(), v.read<filiations::Child>(),
-                                    v.read<filiations::Upbringing>()}},
+                                    v.read<filiations::Upbringing>(), v.read<persons::RangAvpf>()}},
           echec_(n_, 0),
           issue_(n_),
           longues_{birth_, v.read<persons::DebutActivite>(), dr_, dr_groups_, familles_, services_},
@@ -272,7 +274,9 @@ public:
                 const BilanAnnuel b = fin <= arret ? complet : bilan(ep_, eps, Fenetre{debut_, arret});
                 if (b.actif()) {
                     projected_[i] = acq_.size();
-                    acq_.ajouter(p, b, d);
+                    acq_.ajouter(p, b, d,
+                                 legislation::mois_avpf(*ctx_, familles_, p, ep_, ep_groups_[p],
+                                                        Fenetre{debut_, std::min(fin, arret)}));
                 }
             }
             if (acquiert_fonction_publique(complet)) {
@@ -306,7 +310,7 @@ public:
             }
             if (const std::size_t k = projected_[i]; k != kNone) {
                 carrieres_.ligne_rg(annee_, acq_.salaire_porte_au_compte(k), acq_.trimestres_cotises(k),
-                                    acq_.trimestres_assimiles(k));
+                                    acq_.trimestres_assimiles(k), acq_.trimestres_avpf(k));
             }
         }
         journaliser(carrieres_.executer(*ctx_), carrieres_);

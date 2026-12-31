@@ -7,7 +7,8 @@
 //     courants de l'année par l'indice du salaire moyen ;
 //   - EAD-016 : un agent public contractuel compte comme fonctionnaire, donc hors du régime
 //     général ;
-//   - EAD-008 : seul le chômage indemnisé donne des trimestres assimilés.
+//   - EAD-008 : seul le chômage indemnisé donne des trimestres assimilés ;
+//   - EAD-088 : les parents au foyer affiliés à l'assurance vieillesse sont imputés (avpf.hpp).
 //   - EAD-021 : attribution des trimestres pour enfants. Ici, une seule
 //     imputation : la mère qui a accouché est la première femme inscrite parmi les
 //     parents de l'enfant (Births et le générateur l'inscrivent en premier).
@@ -108,6 +109,7 @@ struct FamillesColumns {
     ColumnView<const PersonId, FiliationId> parent;
     ColumnView<const PersonId, FiliationId> child;
     ColumnView<const Upbringing, FiliationId> upbringing;
+    ColumnView<const Taux, PersonId> rang_avpf;  ///< persons::RangAvpf
 };
 
 /// Ce que DroitsEnfants demande sur un couple (parent, enfant), date d'effet à part.

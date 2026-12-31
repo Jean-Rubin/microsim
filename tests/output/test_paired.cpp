@@ -680,7 +680,7 @@ void check_pair(std::uint32_t households, Year last, std::optional<double> prope
                     e.emplace_back(s, state, wage, quotite);
                 }
             }
-            std::vector<std::tuple<Year, Cents, Trimestres, Trimestres>> dr;
+            std::vector<std::tuple<Year, Cents, Trimestres, Trimestres, Trimestres>> dr;
             for (const auto& row : r.droits) {
                 if (std::get<0>(row) < year_of(d)) {
                     dr.push_back(row);

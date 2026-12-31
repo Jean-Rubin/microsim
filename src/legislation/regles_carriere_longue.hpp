@@ -59,36 +59,42 @@ struct VoiesPubliques {
 };
 
 /// Double natif de `DureeCotisee` : cotisés dans la limite de quatre par an, quatre trimestres
-/// réputés cotisés au plus (deux avant avril 2014, aucun avant novembre 2012), deux trimestres pour enfants au plus pour un effet dès le 01/09/2026.
+/// réputés cotisés au plus (deux avant avril 2014, aucun avant novembre 2012), quatre de parent au
+/// foyer (aucun avant septembre 2023), deux trimestres pour enfants au plus pour un effet dès le
+/// 01/09/2026.
 class DureeCotisee {
 public:
     explicit constexpr DureeCotisee(std::int64_t trimestres_max_par_annee) noexcept
         : max_{trimestres_max_par_annee} {}
 
-    constexpr void ajoute(std::int64_t cotises, std::int64_t assimiles) noexcept {
+    constexpr void ajoute(std::int64_t cotises, std::int64_t avpf, std::int64_t assimiles) noexcept {
         cotises_ += std::min(max_, cotises);
-        reputes_ += std::min(assimiles, std::max<std::int64_t>(0, max_ - cotises));
-        valides_ += std::min(max_, cotises + assimiles);
+        avpf_ += std::min(avpf, std::max<std::int64_t>(0, max_ - cotises));
+        reputes_ += std::min(assimiles, std::max<std::int64_t>(0, max_ - cotises - avpf));
+        valides_ += std::min(max_, cotises + avpf + assimiles);
     }
 
     [[nodiscard]] constexpr std::int64_t duree(std::int64_t trimestres_enfants, Date effet) const noexcept {
         const std::int64_t enfants =
             effet >= jour(2026, 9, 1) ? std::min(kEnfantsMaximum, trimestres_enfants) : std::int64_t{0};
         const std::int64_t chomage = effet >= jour(2014, 4, 1) ? kChomageMaximum : effet >= jour(2012, 11, 1) ? 2 : 0;
-        return cotises_ + std::min(chomage, reputes_) + enfants;
+        const std::int64_t avpf = effet >= kReforme2023 ? std::min(kAvpfMaximum, avpf_) : std::int64_t{0};
+        return cotises_ + std::min(chomage, reputes_) + avpf + enfants;
     }
-    /// Durée validée : cotisée ou assimilée, avec tous les trimestres pour enfants.
+    /// Durée validée : cotisée, de parent au foyer ou assimilée, avec tous les trimestres pour enfants.
     [[nodiscard]] constexpr std::int64_t validee(std::int64_t trimestres_enfants) const noexcept {
         return valides_ + trimestres_enfants;
     }
 
 private:
     static constexpr std::int64_t kChomageMaximum = 4;
+    static constexpr std::int64_t kAvpfMaximum = 4;
     static constexpr std::int64_t kEnfantsMaximum = 2;
 
     std::int64_t max_;
     std::int64_t cotises_ = 0;
     std::int64_t reputes_ = 0;
+    std::int64_t avpf_ = 0;
     std::int64_t valides_ = 0;
 };
 
@@ -110,9 +116,10 @@ template <class Voies>
     for (std::size_t k = c.offsets[i]; k < c.offsets[i + 1]; ++k) {
         const std::int64_t cotises = std::int64_t{c.trimestres_cotises[k].value()} + c.trimestres_autres_regimes[k].value();
         const std::int64_t assimiles = c.trimestres_assimiles[k].value();
-        a_l_effet.ajoute(cotises, assimiles);
+        const std::int64_t avpf = c.avpf(k).value();
+        a_l_effet.ajoute(cotises, avpf, assimiles);
         if (c.annee[k] < kAnneeReforme2023) {
-            avant_reforme.ajoute(cotises, assimiles);
+            avant_reforme.ajoute(cotises, avpf, assimiles);
         }
     }
     std::optional<Date> ouverture;
@@ -135,7 +142,7 @@ template <class Voies>
         const auto ancienne = duree_requise_avant_2023(baremes.duree_avant_2023, naissance);
         if (ancienne) {
             if (const std::optional<TrimestresAnnee>& a = in.annee_2023_avant_reforme[i]) {
-                avant_reforme.ajoute(a->cotises.value(), a->assimiles.value());
+                avant_reforme.ajoute(a->cotises.value(), a->avpf.value(), a->assimiles.value());
             }
             const Date veille = kReforme2023 - std::chrono::days{1};
             essaie(veille, avant_reforme, ancienne->value());

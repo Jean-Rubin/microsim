@@ -3,7 +3,7 @@
 
   scripts/series-historiques.py <dossier des fichiers téléchargés>
 
-Réécrit legislation/baremes/{pass_smic,coefficients_salaires,revalorisations}.csv et
+Réécrit legislation/baremes/{pass_smic,coefficients_salaires,revalorisations,avpf}.csv et
 params/hypotheses_macro.csv, après contrôle ; s'arrête au premier recoupement manqué.
 Les documents ne sont pas dans le dépôt (docs/sources-J5.md, § 1 : adresses et licences).
 Fichiers attendus dans le dossier :
@@ -263,6 +263,31 @@ def controler_regle(tables, baremes, revalo, table_2026):
 # --- Écriture ---------------------------------------------------------------------
 
 
+def ecrire_avpf(dossier):
+    """Assiette mensuelle de l'assurance vieillesse des parents au foyer (J5, tâche 10 bis)."""
+    serie = ipp(dossier, "marche_travail/salaire_minimum/smic/smic_b_horaire.yaml")
+    lignes = []
+    for y in range(1972, 2027):
+        juillet = f"{y - 1}-07-01"
+        effet = max(d for d in serie if d <= juillet)
+        # Durée légale au 1er juillet précédent : 40 heures jusqu'en 1981, puis 39 (ordonnance n° 82-41).
+        heures = Fraction(40 * 52, 12) if y <= 1982 else Fraction(39 * 52, 12)
+        monnaie = monnaie_de(effet)
+        texte = "173,33" if y <= 1982 else "169"
+        lignes.append(f"{y};{centimes(serie[effet] * heures, monnaie)};{float(serie[effet]):.2f} {monnaie};{texte};"
+                      f"IPP, SMIC horaire brut en vigueur au 01/07/{y - 1}")
+    ecrire("legislation/baremes/avpf.csv", """
+Assurance vieillesse des parents au foyer (L. 381-1 CSS) : assiette forfaitaire d'un mois
+d'affiliation, par année civile, en centimes d'euro. Produit par scripts/series-historiques.py.
+Règle (R. 381-3 CSS) : SMIC horaire en vigueur au 1er juillet de l'année précédente, multiplié par
+le nombre d'heures d'un mois : 52/12 de la durée légale hebdomadaire à cette date (40 heures
+jusqu'en 1981, 39 ensuite), puis 169 heures en toutes lettres depuis le 13 octobre 2002.
+2001 et 2002 : la durée légale était déjà de 35 heures ; 169 gardées (docs/ecarts-au-droit.md, EAD-088).
+Source du SMIC : barèmes de l'IPP, licence ouverte Etalab (docs/sources-J5.md, § 1 et 14).
+Colonnes : annee;assiette_mensuelle_cents;smic_horaire;heures;source
+""", lignes)
+
+
 A_ECRIRE = {}
 
 
@@ -351,6 +376,8 @@ par scripts/series-historiques.py (docs/sources-J5.md, § 2).
 La colonne des salaires ne sert que depuis 1994 : avant, les tables publiées s'appliquent.
 Colonnes : effet;pensions;salaires;source
 """, [f"{d};{p};{s};{r}" for d, (p, s, r) in revalo.items()])
+
+    ecrire_avpf(dossier)
 
     # Prix, salaire moyen, trajectoire du COR.
     tabac = {int(k): v for k, v in insee(dossier / "010605954.xml").items()}

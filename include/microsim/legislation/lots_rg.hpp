@@ -37,12 +37,16 @@ namespace microsim::legislation {
 /// deux doivent survivre au contexte et être cohérents (barèmes construits avec
 /// ces indices : baremes_depuis_hypotheses). Et les parts qui imputent un versant et des
 /// primes aux emplois publics (fonction_publique.hpp).
+struct AvpfParams;
+
 struct ContexteRg {
     LegislationBackendRef backend;
     const macro::IndicesMacro* indices;
     PartsFp parts_fp;
     /// Profil des salaires par âge (engine/bilan.hpp) ; nul : salaires constants.
     const SalaireParams* salaires = nullptr;
+    /// Imputation de l'assurance vieillesse des parents au foyer (avpf.hpp) ; nulle : personne.
+    const AvpfParams* avpf = nullptr;
 };
 
 /// Colonnes de DroitsRg lues pour reconstituer une carrière.
@@ -51,6 +55,12 @@ struct DroitsRgColumns {
     ColumnView<const Cents, DroitsRgId> salaire_porte_au_compte;
     ColumnView<const Trimestres, DroitsRgId> trimestres_cotises;
     ColumnView<const Trimestres, DroitsRgId> trimestres_assimiles;
+    ColumnView<const Trimestres, DroitsRgId> trimestres_avpf;
+
+    /// Trimestres validés de la ligne, tous motifs.
+    [[nodiscard]] Trimestres valides(DroitsRgId r) const noexcept {
+        return trimestres_cotises[r] + trimestres_avpf[r] + trimestres_assimiles[r];
+    }
 };
 
 // --- Acquisition ---------------------------------------------------------------
@@ -61,8 +71,10 @@ public:
     /// tout le lot (MissingBareme) : aucune extrapolation.
     void commencer(const ContexteRg& ctx, Year annee);
     /// Ajoute une personne, avec le bilan de sa fenêtre (en euros de l'année de base) et le fait
-    /// qui clôt son compte (cloture_du_compte), s'il est connu.
-    void ajouter(PersonId p, const BilanAnnuel& b, const std::optional<Date>& cloture);
+    /// qui clôt son compte (cloture_du_compte), s'il est connu. `avpf` : ses mois de parent au foyer
+    /// dans la même fenêtre (mois_avpf).
+    void ajouter(PersonId p, const BilanAnnuel& b, const std::optional<Date>& cloture,
+                 std::chrono::months avpf = std::chrono::months{0});
 
     /// Appelle le backend sur tout le lot, par tranches (voir en tête).
     [[nodiscard]] BatchResult executer(const ContexteRg& ctx);
@@ -73,6 +85,7 @@ public:
     [[nodiscard]] Cents salaire_porte_au_compte(std::size_t i) const noexcept { return spc_[i]; }
     [[nodiscard]] Trimestres trimestres_cotises(std::size_t i) const noexcept { return cotises_[i]; }
     [[nodiscard]] Trimestres trimestres_assimiles(std::size_t i) const noexcept { return assimiles_[i]; }
+    [[nodiscard]] Trimestres trimestres_avpf(std::size_t i) const noexcept { return avpf_[i]; }
 
 private:
     Year annee_{};
@@ -82,9 +95,11 @@ private:
     std::vector<Cents> salaire_;
     std::vector<Jours> chomage_;
     std::vector<Trimestres> avant_arret_;
+    std::vector<std::chrono::months> mois_avpf_;
     std::vector<Cents> spc_;
     std::vector<Trimestres> cotises_;
     std::vector<Trimestres> assimiles_;
+    std::vector<Trimestres> avpf_;
 };
 
 // --- Trimestres pour enfants (J2, tâche 6) ----------------------------------------
@@ -214,7 +229,8 @@ private:
 class LignesCarriere {
 public:
     void clear() noexcept { n_ = 0; }
-    void ajouter(Year annee, Cents spc, Trimestres cotises, Trimestres assimiles, Trimestres autres_regimes) {
+    void ajouter(Year annee, Cents spc, Trimestres cotises, Trimestres assimiles, Trimestres autres_regimes,
+                 Trimestres avpf) {
         if (n_ == annee_.size()) [[unlikely]] {
             agrandir();
         }
@@ -223,6 +239,7 @@ public:
         cotises_[n_] = cotises;
         assimiles_[n_] = assimiles;
         autres_regimes_[n_] = autres_regimes;
+        avpf_[n_] = avpf;
         ++n_;
     }
     [[nodiscard]] std::size_t size() const noexcept { return n_; }
@@ -230,7 +247,7 @@ public:
     [[nodiscard]] CarriereRg vue(std::span<const std::uint32_t> offsets, std::size_t premiere,
                                  std::size_t lignes) const {
         const auto t = [&](const auto& c) { return std::span{c}.subspan(premiere, lignes); };
-        return {offsets, t(annee_), t(spc_), t(cotises_), t(assimiles_), t(autres_regimes_)};
+        return {offsets, t(annee_), t(spc_), t(cotises_), t(assimiles_), t(autres_regimes_), t(avpf_)};
     }
 
 private:
@@ -242,6 +259,7 @@ private:
     std::vector<Trimestres> cotises_;
     std::vector<Trimestres> assimiles_;
     std::vector<Trimestres> autres_regimes_;
+    std::vector<Trimestres> avpf_;
 };
 
 class LotLiquidationRg {
@@ -253,10 +271,11 @@ public:
     void ouvrir(PersonId p, Date naissance, Date effet, const MajorationsEnfantsRg& enfants,
                 const FaitsCarriereLongue& carriere_longue = {}, const std::optional<Date>& deces = std::nullopt,
                 const FaitsRetraiteProgressive& progressive = {});
-    /// `autres_regimes` : trimestres cotisés l'année `annee` dans la fonction publique.
+    /// `autres_regimes` : trimestres cotisés l'année `annee` dans la fonction publique. `avpf` : ceux
+    /// que l'assurance vieillesse des parents au foyer ajoute aux cotisés.
     void ligne(Year annee, Cents spc, Trimestres cotises, Trimestres assimiles,
-               Trimestres autres_regimes = Trimestres{0}) {
-        lignes_.ajouter(annee, spc, cotises, assimiles, autres_regimes);
+               Trimestres autres_regimes = Trimestres{0}, Trimestres avpf = Trimestres{0}) {
+        lignes_.ajouter(annee, spc, cotises, assimiles, autres_regimes, avpf);
     }
     /// Ajoute les lignes DroitsRg `rows` (celles d'une personne, dans l'ordre des années).
     void carriere(const DroitsRgColumns& cols, std::span<const DroitsRgId> rows);

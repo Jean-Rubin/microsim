@@ -52,6 +52,7 @@ struct Retablissements {
     std::vector<Cents> spc;
     std::vector<Trimestres> cotises;
     std::vector<Trimestres> assimiles;
+    std::vector<Trimestres> avpf;
     std::vector<Cents> traitement;
     std::vector<Trimestres> services;
 };
@@ -94,7 +95,7 @@ std::optional<Date> date_de_recrutement(const EpisodeColumns& cols, std::span<co
 bool affilie_au_rg(const DroitsRgColumns& cols, std::span<const DroitsRgId> rows) noexcept {
     return std::ranges::any_of(rows, [&](DroitsRgId r) {
         return cols.salaire_porte_au_compte[r] > Cents{0} ||
-               cols.trimestres_cotises[r] + cols.trimestres_assimiles[r] > Trimestres{0};
+               cols.valides(r) > Trimestres{0};
     });
 }
 
@@ -169,6 +170,7 @@ void LotCarrieresRg::clear() noexcept {
     spc_rg_.clear();
     cotises_rg_.clear();
     assimiles_rg_.clear();
+    avpf_rg_.clear();
     annee_fp_.clear();
     traitement_.clear();
     traitement_temps_plein_.clear();
@@ -189,11 +191,12 @@ void LotCarrieresRg::ouvrir(PersonId p, Date effet, std::span<const DroitsRgId> 
     radiation_.push_back(effet);
 }
 
-void LotCarrieresRg::ligne_rg(Year annee, Cents spc, Trimestres cotises, Trimestres assimiles) {
+void LotCarrieresRg::ligne_rg(Year annee, Cents spc, Trimestres cotises, Trimestres assimiles, Trimestres avpf) {
     annee_rg_.push_back(annee);
     spc_rg_.push_back(spc);
     cotises_rg_.push_back(cotises);
     assimiles_rg_.push_back(assimiles);
+    avpf_rg_.push_back(avpf);
 }
 
 void LotCarrieresRg::services(const DatesPubliques& dates, const DroitsFpColumns& cols,
@@ -296,7 +299,7 @@ BatchResult LotCarrieresRg::executer(const ContexteRg& ctx) {
         if (droit[a] == DroitPensionFp::NonOuvert) {
             sort_[i] = SortDesServices::Retablis;
             for (std::size_t k = premiere_fp_[i]; k < fin_fp(i); ++k) {
-                Annee rg{annee_fp_[k], Cents{0}, Trimestres{0}, Trimestres{0}, Trimestres{0}};
+                Annee rg{annee_fp_[k], Cents{0}, Trimestres{0}, Trimestres{0}, Trimestres{0}, Trimestres{0}};
                 pour_chaque_ligne_rg(i, [&](const Annee& l) {
                     if (l.annee == rg.annee) {
                         rg = l;
@@ -308,6 +311,7 @@ BatchResult LotCarrieresRg::executer(const ContexteRg& ctx) {
                 ret.spc.push_back(rg.spc);
                 ret.cotises.push_back(rg.cotises);
                 ret.assimiles.push_back(rg.assimiles);
+                ret.avpf.push_back(rg.avpf);
                 ret.traitement.push_back(traitement_[k]);
                 ret.services.push_back(trimestres_fp_[k]);
             }
@@ -333,25 +337,29 @@ BatchResult LotCarrieresRg::executer(const ContexteRg& ctx) {
     spc_retabli_.assign(annee_fp_.size(), Cents{0});
     cotises_retablis_.assign(annee_fp_.size(), Trimestres{0});
     assimiles_retablis_.assign(annee_fp_.size(), Trimestres{0});
+    avpf_retablis_.assign(annee_fp_.size(), Trimestres{0});
     {
         const std::size_t m = ret.ligne.size();
         std::vector<Cents> spc(m);
         std::vector<Trimestres> cotises(m);
         std::vector<Trimestres> assimiles(m);
+        std::vector<Trimestres> avpf(m);
         const RetablissementRgIn in{ret.person,    ret.annee,      ret.spc,     ret.cotises,
-                                    ret.assimiles, ret.traitement, ret.services};
-        const RetablissementRgOut out{spc, cotises, assimiles};
+                                    ret.assimiles, ret.traitement, ret.services, ret.avpf};
+        const RetablissementRgOut out{spc, cotises, assimiles, avpf};
         echecs.noter(par_tranches(m, kTrancheCatala, [&](std::size_t debut, std::size_t fin) {
             const auto t = [&](auto c) { return c.subspan(debut, fin - debut); };
             return ctx.backend.retablissement_rg(
                 {t(in.person), t(in.annee), t(in.salaire_porte_au_compte), t(in.trimestres_cotises),
-                 t(in.trimestres_assimiles), t(in.traitement), t(in.trimestres_services)},
-                {t(out.salaire_porte_au_compte), t(out.trimestres_cotises), t(out.trimestres_assimiles)});
+                 t(in.trimestres_assimiles), t(in.traitement), t(in.trimestres_services), t(in.trimestres_avpf)},
+                {t(out.salaire_porte_au_compte), t(out.trimestres_cotises), t(out.trimestres_assimiles),
+                 t(out.trimestres_avpf)});
         }));
         for (std::size_t j = 0; j < m; ++j) {
             spc_retabli_[ret.ligne[j]] = spc[j];
             cotises_retablis_[ret.ligne[j]] = cotises[j];
             assimiles_retablis_[ret.ligne[j]] = assimiles[j];
+            avpf_retablis_[ret.ligne[j]] = avpf[j];
         }
     }
 

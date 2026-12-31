@@ -21,10 +21,10 @@ namespace microsim::testing {
 struct PersonRecord {
     std::tuple<Sex, Diploma, Date, std::optional<Date>, HouseholdId, std::optional<Date>, std::optional<Date>,
                std::optional<Date>, std::optional<VersantFp>, std::optional<DebutAvant>, std::optional<DepartAnticipe>,
-               std::optional<Date>, std::optional<Date>, MilliLog, std::optional<Date>>
+               std::optional<Date>, std::optional<Date>, MilliLog, std::optional<Date>, Taux>
         person;
     std::vector<std::tuple<Date, std::optional<Date>, EpisodeState, Cents, Quotite>> episodes;
-    std::vector<std::tuple<Year, Cents, Trimestres, Trimestres>> droits;
+    std::vector<std::tuple<Year, Cents, Trimestres, Trimestres, Trimestres>> droits;
     std::vector<std::tuple<Year, CentiPoints, CentiPoints>> points;
     std::vector<std::tuple<Year, Cents, Jours, Jours, Trimestres, CentiPoints, Cents, CentiJours>> services_fp;
     std::vector<std::tuple<Regime, PensionKind, PersonId, Date, Cents, Cents, Cents, Cents, Cents, Cents, CentiPoints,
@@ -53,7 +53,7 @@ inline std::vector<PersonRecord> person_records(const Population& pop) {
                                  pop.get<persons::Versant>()[p], pop.get<persons::DebutActivite>()[p],
                                  pop.get<persons::DepartAnticipe>()[p], pop.get<persons::DateDepart>()[p],
                                  pop.get<persons::PlannedProgressive>()[p], pop.get<persons::EffetSalaire>()[p],
-                                 pop.get<persons::Arrivee>()[p]};
+                                 pop.get<persons::Arrivee>()[p], pop.get<persons::RangAvpf>()[p]};
     }
     for (const EpisodeId e : pop.table<Episodes>().row_ids()) {
         out[pop.get<episodes::Person>()[e].value()].episodes.emplace_back(
@@ -63,7 +63,8 @@ inline std::vector<PersonRecord> person_records(const Population& pop) {
     for (const DroitsRgId d : pop.table<DroitsRg>().row_ids()) {
         out[pop.get<droits_rg::Person>()[d].value()].droits.emplace_back(
             pop.get<droits_rg::Year>()[d], pop.get<droits_rg::SalairePorteAuCompte>()[d],
-            pop.get<droits_rg::TrimestresCotises>()[d], pop.get<droits_rg::TrimestresAssimiles>()[d]);
+            pop.get<droits_rg::TrimestresCotises>()[d], pop.get<droits_rg::TrimestresAssimiles>()[d],
+            pop.get<droits_rg::TrimestresAvpf>()[d]);
     }
     for (const DroitsAgircArrcoId d : pop.table<DroitsAgircArrco>().row_ids()) {
         namespace aa = microsim::droits_agirc_arrco;

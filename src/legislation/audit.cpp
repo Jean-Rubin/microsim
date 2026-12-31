@@ -4,6 +4,7 @@
 #include "microsim/engine/bilan.hpp"
 #include "microsim/legislation/agirc_arrco.hpp"
 #include "microsim/legislation/aspa.hpp"
+#include "microsim/legislation/avpf.hpp"
 #include "microsim/legislation/carriere_effective.hpp"
 #include "microsim/legislation/cumul.hpp"
 #include "microsim/legislation/debut_activite.hpp"
@@ -1955,11 +1956,16 @@ std::vector<AuditFinding> audit_legislation(const Population& pop, const Context
                                           pop.get<persons::Diploma>(), pop.get<persons::EffetSalaire>()}};
     const auto dr_groups = group_by<droits_rg::Person>(pop.table<DroitsRg>(), n);
     const DroitsRgColumns dr{pop.get<droits_rg::Year>(), pop.get<droits_rg::SalairePorteAuCompte>(),
-                             pop.get<droits_rg::TrimestresCotises>(), pop.get<droits_rg::TrimestresAssimiles>()};
+                             pop.get<droits_rg::TrimestresCotises>(), pop.get<droits_rg::TrimestresAssimiles>(),
+              pop.get<droits_rg::TrimestresAvpf>()};
 
     const auto birth = pop.get<persons::BirthDate>();
     const auto death = pop.get<persons::DeathDate>();
     const auto depart = pop.get<persons::DateDepart>();
+
+    const FamillesRg familles{FamillesColumns{pop.get<persons::Sex>(), birth, death, pop.get<filiations::Parent>(),
+                                               pop.get<filiations::Child>(), pop.get<filiations::Upbringing>(),
+                                               pop.get<persons::RangAvpf>()}};
 
     // Clôture du compte au régime général : l'effet de la pension propre, sinon le décès.
     std::vector<std::optional<Date>> effet_rg(n);
@@ -1989,7 +1995,9 @@ std::vector<AuditFinding> audit_legislation(const Population& pop, const Context
             }
             const auto k = static_cast<std::size_t>(static_cast<int>(y) - static_cast<int>(first));
             const std::optional<Date> cloture = cloture_du_compte(effet_rg[p.value()], death[p]);
-            lots[k].ajouter(p, bilan(ep, ep_groups[p], fenetre_acquisition(y, cloture, depart[p])), cloture);
+            const Fenetre compte = fenetre_acquisition(y, cloture, depart[p]);
+            lots[k].ajouter(p, bilan(ep, ep_groups[p], compte), cloture,
+                            mois_avpf(ctx, familles, p, ep, ep_groups[p], compte));
             rows_of_lot[k].push_back(r);
         }
     }
@@ -2005,7 +2013,8 @@ std::vector<AuditFinding> audit_legislation(const Population& pop, const Context
             if (failed[lot.person(i).value()] == 0 &&
                 (lot.salaire_porte_au_compte(i) != dr.salaire_porte_au_compte[r] ||
                  lot.trimestres_cotises(i) != dr.trimestres_cotises[r] ||
-                 lot.trimestres_assimiles(i) != dr.trimestres_assimiles[r])) {
+                 lot.trimestres_assimiles(i) != dr.trimestres_assimiles[r] ||
+                 lot.trimestres_avpf(i) != dr.trimestres_avpf[r])) {
                 out.push_back({AuditKind::DroitsRgMismatch, lot.person(i), lot.annee()});
             }
         }
@@ -2027,8 +2036,6 @@ std::vector<AuditFinding> audit_legislation(const Population& pop, const Context
     const auto pn_amount_at_start = pop.get<pensions::AmountAtStart>();
     std::vector<PensionId> pensions;
     std::vector<unsigned char> failed(n, 0);
-    const FamillesRg familles{FamillesColumns{pop.get<persons::Sex>(), birth, death, pop.get<filiations::Parent>(),
-                                               pop.get<filiations::Child>(), pop.get<filiations::Upbringing>()}};
     const auto points_de = group_by<droits_agirc_arrco::Person>(pop.table<DroitsAgircArrco>(), n);
     const auto fp_groups = group_by<droits_fp::Person>(pop.table<DroitsFp>(), n);
     const auto unions_de = GroupIndex<PersonId, UnionId>::from_keys(pop.get<unions::PartnerA>(),

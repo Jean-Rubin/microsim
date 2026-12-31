@@ -2,6 +2,7 @@
 
 #include "microsim/calendar.hpp"
 #include "microsim/engine/draws.hpp"
+#include "microsim/population/rang_avpf.hpp"
 #include "microsim/rng/philox.hpp"
 
 #include <algorithm>
@@ -51,6 +52,7 @@ public:
           bounds_{bounds},
           annee_{ctx.year},
           arrivee_{first_day_of(ctx.year + years{1})},
+          ctx_{ctx},
           cle_{ctx.seed, rng::StreamId::Immigration, ctx.year, ctx.replication} {}
 
     void run() {
@@ -164,7 +166,9 @@ private:
             Field<persons::Versant>{std::nullopt}, Field<persons::DebutActivite>{std::nullopt},
             Field<persons::DepartAnticipe>{std::nullopt}, Field<persons::DateDepart>{std::nullopt},
             Field<persons::PlannedProgressive>{std::nullopt}, Field<persons::EffetSalaire>{effet},
-            Field<persons::Arrivee>{arrivee_});
+            Field<persons::Arrivee>{arrivee_},
+            Field<persons::RangAvpf>{tirer_rang_avpf(ctx_.seed, ctx_.replication,
+                                                     PersonId{static_cast<PersonId::rep>(v_.rows<Persons>().size())})});
         // Avant l'âge d'entrée dans l'historique, Transitions l'ouvrira.
         if (a_l_age(a.naissance, lois_.history_start_age)) {
             EpisodeState etat = EpisodeState::Studies;
@@ -283,6 +287,7 @@ private:
     const ValidationBounds& bounds_;
     Year annee_;
     Date arrivee_;
+    const YearContext& ctx_;
     rng::StreamKey cle_;
     std::vector<Arrivant> arrivants_;
     std::optional<std::vector<std::size_t>> hotes_;  // numéros des personnes, à la première demande

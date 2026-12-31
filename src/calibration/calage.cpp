@@ -163,6 +163,7 @@ public:
             if (a == y) {
                 annee += pop_->get<droits_rg::TrimestresCotises>()[rg[i]];
                 annee += pop_->get<droits_rg::TrimestresAssimiles>()[rg[i]];
+                annee += pop_->get<droits_rg::TrimestresAvpf>()[rg[i]];
                 ++i;
             }
             if (b == y) {

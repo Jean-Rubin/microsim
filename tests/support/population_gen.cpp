@@ -341,7 +341,8 @@ PersonId add_person(Population& pop, HouseholdId hh, Date birth, std::optional<D
                                        Field<persons::DateDepart>{std::nullopt},
                                        Field<persons::PlannedProgressive>{std::nullopt},
                                        Field<persons::EffetSalaire>{MilliLog{0}},
-                                       Field<persons::Arrivee>{std::nullopt});
+                                       Field<persons::Arrivee>{std::nullopt},
+                                       Field<persons::RangAvpf>{kRangAvpfMax});
 }
 
 UnionId add_union(Population& pop, PersonId a, PersonId b, Date start, std::optional<Date> end,
@@ -368,11 +369,12 @@ EpisodeId add_episode(Population& pop, PersonId p, Date start, std::optional<Dat
 }
 
 DroitsRgId add_droits_rg(Population& pop, PersonId p, Year year, Cents salaire, Trimestres cotises,
-                         Trimestres assimiles) {
+                         Trimestres assimiles, Trimestres avpf) {
     return pop.table<DroitsRg>().append(Field<droits_rg::Person>{p}, Field<droits_rg::Year>{year},
                                         Field<droits_rg::SalairePorteAuCompte>{salaire},
                                         Field<droits_rg::TrimestresCotises>{cotises},
-                                        Field<droits_rg::TrimestresAssimiles>{assimiles});
+                                        Field<droits_rg::TrimestresAssimiles>{assimiles},
+                                        Field<droits_rg::TrimestresAvpf>{avpf});
 }
 
 DroitsAgircArrcoId add_droits_agirc_arrco(Population& pop, PersonId p, Year year, CentiPoints tranche_1,

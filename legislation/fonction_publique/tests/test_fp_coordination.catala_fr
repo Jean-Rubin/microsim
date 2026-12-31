@@ -107,6 +107,7 @@ champ d'application TestRetablissement:
       -- salaire_porte_au_compte: 0 €
       -- trimestres_cotises: 0
       -- trimestres_assimiles: 0
+      -- trimestres_avpf: 0
       -- traitement: 11 400 €
       -- trimestres_services: 2
       -- plafond_annuel: 40 000 €
@@ -120,6 +121,7 @@ champ d'application TestRetablissement:
       -- salaire_porte_au_compte: 20 000 €
       -- trimestres_cotises: 4
       -- trimestres_assimiles: 0
+      -- trimestres_avpf: 0
       -- traitement: 30 000 €
       -- trimestres_services: 3
       -- plafond_annuel: 47 100 €
@@ -133,6 +135,7 @@ champ d'application TestRetablissement:
       -- salaire_porte_au_compte: 3 000 €
       -- trimestres_cotises: 1
       -- trimestres_assimiles: 3
+      -- trimestres_avpf: 0
       -- traitement: 12 000 €
       -- trimestres_services: 2
       -- plafond_annuel: 47 100 €
@@ -146,6 +149,7 @@ champ d'application TestRetablissement:
       -- salaire_porte_au_compte: 17 100 €
       -- trimestres_cotises: 0
       -- trimestres_assimiles: 0
+      -- trimestres_avpf: 0
       -- traitement: 30 000 €
       -- trimestres_services: 4
       -- plafond_annuel: 47 100 €

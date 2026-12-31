@@ -7,6 +7,7 @@
 #include "microsim/engine/simulate.hpp"
 #include "microsim/engine/transition_params.hpp"
 #include "microsim/population/acces_emploi.hpp"
+#include "microsim/legislation/avpf.hpp"
 #include "microsim/legislation/baremes_rg.hpp"
 #include "microsim/legislation/baremes_transitions.hpp"
 #include "microsim/legislation/catala_backend.hpp"
@@ -66,11 +67,12 @@ public:
                                   legislation::ReformeCumul reforme_cumul = {})
         : indices_{hypotheses, Year{1900}, Year{2100}},
           backend_{baremes(indices_), std::move(reforme), reforme_aa, reforme_aspa, reforme_fp, reforme_cumul},
-          ctx_{legislation::LegislationBackendRef{backend_}, &indices_, test_parts_fp()} {}
+          ctx_{legislation::LegislationBackendRef{backend_}, &indices_, test_parts_fp(), nullptr, &avpf_} {}
     BasicTestLegislation(const BasicTestLegislation&) = delete;
     BasicTestLegislation& operator=(const BasicTestLegislation&) = delete;
 
     [[nodiscard]] const legislation::ContexteRg& context() const noexcept { return ctx_; }
+    [[nodiscard]] const legislation::BaremesRg& baremes_du_test() const noexcept { return backend_.baremes(); }
 
 private:
     static legislation::BaremesRg baremes(const macro::IndicesMacro& indices) {
@@ -94,6 +96,7 @@ private:
 
     macro::IndicesMacro indices_;
     Backend backend_;
+    legislation::AvpfParams avpf_;
     legislation::ContexteRg ctx_;
 };
 
@@ -101,16 +104,18 @@ using TestLegislation = BasicTestLegislation<legislation::CatalaBackend>;
 using NativeTestLegislation = BasicTestLegislation<legislation::NativeBackend>;
 
 /// Législation de référence des tests, construite une fois.
-inline const legislation::ContexteRg& reference_legislation() {
+inline const TestLegislation& legislation_de_reference() {
     static const TestLegislation l;
-    return l.context();
+    return l;
 }
+inline const legislation::ContexteRg& reference_legislation() { return legislation_de_reference().context(); }
 
 /// Liens entre parents et enfants d'une population (trimestres pour enfants).
 inline legislation::FamillesRg familles(const Population& pop) {
     return legislation::FamillesRg{legislation::FamillesColumns{
         pop.get<persons::Sex>(), pop.get<persons::BirthDate>(), pop.get<persons::DeathDate>(),
-        pop.get<filiations::Parent>(), pop.get<filiations::Child>(), pop.get<filiations::Upbringing>()}};
+        pop.get<filiations::Parent>(), pop.get<filiations::Child>(), pop.get<filiations::Upbringing>(),
+        pop.get<persons::RangAvpf>()}};
 }
 
 /// Trimestres pour enfants d'une personne, pour une pension à la date `effet`.

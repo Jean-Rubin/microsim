@@ -25,11 +25,13 @@ namespace {
 using detail::to_catala;
 using detail::to_catala_int;
 
-const RgCarriereLongue__AnneeCotisee* annee_cotisee(Year annee, CATALA_INT cotises, CATALA_INT assimiles) {
+const RgCarriereLongue__AnneeCotisee* annee_cotisee(Year annee, CATALA_INT cotises, CATALA_INT assimiles,
+                                                      CATALA_INT avpf) {
     auto* a = static_cast<RgCarriereLongue__AnneeCotisee*>(catala_malloc(sizeof(RgCarriereLongue__AnneeCotisee)));
     a->RgCarriereLongue__annee = to_catala_int(static_cast<int>(annee));
     a->RgCarriereLongue__trimestres_cotises = cotises;
     a->RgCarriereLongue__trimestres_assimiles = assimiles;
+    a->RgCarriereLongue__trimestres_avpf = avpf;
     return a;
 }
 
@@ -75,7 +77,7 @@ std::optional<LegislationError> debut_activite_row(const void* context, std::siz
         const std::size_t l = first + k;
         elements[k] = annee_cotisee(
             c.annee[l], to_catala_int(std::int64_t{c.trimestres_cotises[l].value()} + c.trimestres_autres_regimes[l].value()),
-            to_catala(c.trimestres_assimiles[l]));
+            to_catala(c.trimestres_assimiles[l]), to_catala(c.avpf(l)));
     }
     carriere->size = n;
     carriere->elements = elements;
@@ -119,7 +121,8 @@ const RgCarriereLongue__DossierCarriereLongue* dossier_carriere_longue(const Bar
         debut ? voies(baremes, naissance, effet) : aucune_voie(),
         debut ? voies(baremes, naissance, kReforme2023 - std::chrono::days{1}) : aucune_voie(),
         duree ? catala_some(to_catala(*duree)) : CATALA_NONE,
-        a ? catala_some(annee_cotisee(kAnneeReforme2023, to_catala(a->cotises), to_catala(a->assimiles)))
+        a ? catala_some(annee_cotisee(kAnneeReforme2023, to_catala(a->cotises), to_catala(a->assimiles),
+                                      to_catala(a->avpf)))
           : CATALA_NONE,
     };
 }

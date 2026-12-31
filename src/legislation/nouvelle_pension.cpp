@@ -123,7 +123,7 @@ BatchResult liquider_nouvelles_pensions(const ContexteRg& ctx, const FaitsNouvel
         if (d.effet_premiere) {
             for (const DroitsRgId r : faits.droits_de[d.person]) {
                 if (faits.dr.annee[r] == year_of(*d.effet_premiere)) {
-                    deja += faits.dr.trimestres_cotises[r] + faits.dr.trimestres_assimiles[r];
+                    deja += faits.dr.valides(r);
                 }
             }
         }

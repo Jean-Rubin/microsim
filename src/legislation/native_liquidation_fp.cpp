@@ -266,10 +266,12 @@ bool liquider(const LiquidationFpIn& in, std::size_t i, const BaremesRg& baremes
         const std::int64_t s = c.trimestres_autres_regimes[k].value();
         const std::int64_t cotises = c.trimestres_cotises[k].value();
         const std::int64_t assimiles = c.trimestres_assimiles[k].value();
-        if (!petit(s, kTrimestresMax) || !petit(cotises, kTrimestresMax) || !petit(assimiles, kTrimestresMax)) {
+        const std::int64_t avpf = c.avpf(k).value();
+        if (!petit(s, kTrimestresMax) || !petit(cotises, kTrimestresMax) || !petit(assimiles, kTrimestresMax) ||
+            !petit(avpf, kTrimestresMax)) {
             return false;
         }
-        duree += std::min(kTrimestresParAnnee, s + cotises + assimiles);
+        duree += std::min(kTrimestresParAnnee, s + cotises + avpf + assimiles);
     }
 
     // Carrière longue (L. 25 bis) : âge abaissé, s'il précède celui de la catégorie.
@@ -454,11 +456,7 @@ BatchResult NativeBackend::liquidation_fp(const LiquidationFpIn& in, const Liqui
                                  in.jours_derniere_annee.subspan(i, 1),
                                  CarriereLongueIn{in.carriere_longue.debut_activite.subspan(i, 1),
                                                   in.carriere_longue.annee_2023_avant_reforme.subspan(i, 1)},
-                                 CarriereRg{offsets, c.annee.subspan(first, len),
-                                            c.salaire_porte_au_compte.subspan(first, len),
-                                            c.trimestres_cotises.subspan(first, len),
-                                            c.trimestres_assimiles.subspan(first, len),
-                                            c.trimestres_autres_regimes.subspan(first, len)},
+                                 c.lignes(offsets, first, len),
                                  TraitementsFp{offsets_services, t.annee.subspan(premier, annees),
                                                t.traitement.subspan(premier, annees), t.jours.subspan(premier, annees)},
                                  detail::lignes_facultatives(in.provisoire, i, 1),

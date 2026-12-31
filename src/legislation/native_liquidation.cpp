@@ -148,6 +148,8 @@ struct Ligne {
 };
 
 constexpr i128 k1e5 = 100'000;
+/// Trimestres de parent au foyer réputés cotisés pour le minimum contributif majoré (D. 351-2-2).
+constexpr std::int64_t kAvpfMinimumMaximum = 24;
 
 /// LiquidationRg sur la ligne i. Ordre des échecs, celui du backend Catala :
 ///   1. barèmes (adaptateur, avant tout calcul) : MissingBareme ;
@@ -242,7 +244,7 @@ Issue liquider(const LiquidationRgIn& in, std::size_t i, const BaremesRg& bareme
     bool droit_ouvert = effet >= ouverture || taux_plein_d_office;
     const Date fin_surcote = deces && *deces < effet ? *deces : effet;
 
-    // Durée au régime général (cotisés + assimilés + majorations pour enfants), durée
+    // Durée au régime général (cotisés + parent au foyer + assimilés + majorations pour enfants), durée
     // tous régimes (R. 351-3, R. 351-5 : les autres régimes complètent l'année jusqu'à
     // quatre trimestres), trimestres de surcote potentiels et trimestres cotisés, tous
     // régimes (D. 351-2-2 : seuil du minimum contributif).
@@ -252,14 +254,17 @@ Issue liquider(const LiquidationRgIn& in, std::size_t i, const BaremesRg& bareme
     std::int64_t potentielle_depuis_2009 = 0;
     std::int64_t potentielle_apres_65_ans = 0;  // avant 2009
     std::int64_t cotises_tous_regimes = 0;
+    std::int64_t avpf_minimum = 0;
     for (std::size_t k = first; k < last; ++k) {
         const std::int64_t cotises = c.trimestres_cotises[k].value();
         const std::int64_t autres = c.trimestres_autres_regimes[k].value();
-        const std::int64_t rg = cotises + c.trimestres_assimiles[k].value();
+        const std::int64_t avpf = c.avpf(k).value();
+        const std::int64_t rg = cotises + avpf + c.trimestres_assimiles[k].value();
         duree_assurance += rg;
         duree_autres_regimes += std::min(autres, std::max<std::int64_t>(0, lv.trimestres_max_par_annee - rg));
         cotises_tous_regimes +=
             cotises + std::min(autres, std::max<std::int64_t>(0, lv.trimestres_max_par_annee - cotises));
+        avpf_minimum += std::min(avpf, std::max<std::int64_t>(0, lv.trimestres_max_par_annee - (cotises + autres)));
         const std::int64_t potentiels =
             std::min(cotises + autres, detail::trimestres_civils_entiers(c.annee[k], debut_surcote, fin_surcote));
         surcote_potentielle += potentiels;
@@ -271,6 +276,11 @@ Issue liquider(const LiquidationRgIn& in, std::size_t i, const BaremesRg& bareme
         }
     }
 
+    // Parent au foyer : réputé cotisé pour le minimum contributif, dans une limite (D. 351-2-2).
+    if (effet >= detail::kReforme2023) {
+        cotises_tous_regimes += std::min<std::int64_t>(kAvpfMinimumMaximum, avpf_minimum);
+    }
+
     const std::int64_t duree_tous_regimes = duree_assurance + duree_autres_regimes;
     if (provisoire) {
         const detail::OuvertureProgressive o_p =
@@ -280,11 +290,12 @@ Issue liquider(const LiquidationRgIn& in, std::size_t i, const BaremesRg& bareme
     }
 
     // SamRg (R. 351-29, R. 173-3-2) : années antérieures à celle de l'effet, depuis
-    // 1948, avec au moins un trimestre cotisé ; les n meilleures. Départage
+    // 1948, avec au moins un trimestre cotisé, à la charge de l'assuré ou de la branche famille ; les n meilleures. Départage
     // inutile : la somme des n plus grandes valeurs n'en dépend pas.
     montants.clear();
     for (std::size_t k = first; k < last; ++k) {
-        if (c.annee[k] >= annee_effet || c.trimestres_cotises[k].value() < 1 || c.annee[k] < Year{1948}) {
+        if (c.annee[k] >= annee_effet || (c.trimestres_cotises[k] + c.avpf(k)).value() < 1 ||
+            c.annee[k] < Year{1948}) {
             continue;
         }
         std::int64_t m = 0;
@@ -498,11 +509,7 @@ BatchResult NativeBackend::liquidation_rg(const LiquidationRgIn& in, const Liqui
                                          in.date_deces.subspan(i, 1),
                                          CarriereLongueIn{in.carriere_longue.debut_activite.subspan(i, 1),
                                                           in.carriere_longue.annee_2023_avant_reforme.subspan(i, 1)},
-                                         CarriereRg{offsets, c.annee.subspan(first, len),
-                                                    c.salaire_porte_au_compte.subspan(first, len),
-                                                    c.trimestres_cotises.subspan(first, len),
-                                                    c.trimestres_assimiles.subspan(first, len),
-                                                    c.trimestres_autres_regimes.subspan(first, len)},
+                                         c.lignes(offsets, first, len),
                                          detail::lignes_facultatives(in.provisoire, i, 1),
                                          detail::lignes_facultatives(in.plancher, i, 1)};
                 const LiquidationRgOut un_out{

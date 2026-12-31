@@ -468,7 +468,8 @@ TEST_CASE("cumul : pensions d'un retraité, prises, à demander ou sans droit", 
     const auto episodes_de = group_by<episodes::Person>(pop.table<Episodes>(), 2);
     const legislation::FamillesRg familles{legislation::FamillesColumns{
         pop.get<persons::Sex>(), pop.get<persons::BirthDate>(), pop.get<persons::DeathDate>(),
-        pop.get<filiations::Parent>(), pop.get<filiations::Child>(), pop.get<filiations::Upbringing>()}};
+        pop.get<filiations::Parent>(), pop.get<filiations::Child>(), pop.get<filiations::Upbringing>(),
+        pop.get<persons::RangAvpf>()}};
     const auto unions_de =
         GroupIndex<PersonId, UnionId>::from_keys(pop.get<unions::PartnerA>(), pop.get<unions::PartnerB>(), 2);
     const legislation::FaitsMariages mariages{
@@ -481,7 +482,7 @@ TEST_CASE("cumul : pensions d'un retraité, prises, à demander ou sans droit", 
         .birth = pop.get<persons::BirthDate>(),
         .debut_activite = pop.get<persons::DebutActivite>(),
         .dr = {pop.get<droits_rg::Year>(), pop.get<droits_rg::SalairePorteAuCompte>(),
-               pop.get<droits_rg::TrimestresCotises>(), pop.get<droits_rg::TrimestresAssimiles>()},
+               pop.get<droits_rg::TrimestresCotises>(), pop.get<droits_rg::TrimestresAssimiles>(), pop.get<droits_rg::TrimestresAvpf>()},
         .droits_de = droits_de,
         .aa = {pop.get<droits_agirc_arrco::Year>(), pop.get<droits_agirc_arrco::PointsTranche1>(),
                pop.get<droits_agirc_arrco::PointsTranche2>()},

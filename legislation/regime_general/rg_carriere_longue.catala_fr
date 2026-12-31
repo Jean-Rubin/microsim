@@ -39,6 +39,8 @@ déclaration structure AnneeCotisee:
   donnée trimestres_cotises contenu entier
   # Chômage indemnisé : seule période assimilée que connaisse le modèle (EAD-008).
   donnée trimestres_assimiles contenu entier
+  # Assurance vieillesse des parents au foyer (`Rg_acquisition`).
+  donnée trimestres_avpf contenu entier
 
 # Un âge abaissé, pour la génération de l'assuré, dans une rédaction du décret.
 déclaration structure VoieCarriereLongue:
@@ -88,11 +90,13 @@ déclaration champ d'application DureeCotisee:
 
   contexte trimestres_max_par_annee contenu entier
   contexte chomage_repute_cotise_maximum contenu entier
+  contexte avpf_reputee_cotisee_maximum contenu entier
   contexte trimestres_enfants_maximum contenu entier
   contexte trimestres_enfants_effet_a_partir_du contenu date
 
   interne trimestres_cotises contenu entier
   interne trimestres_reputes_cotises contenu entier
+  interne trimestres_avpf_reputes_cotises contenu entier
   interne trimestres_enfants_retenus contenu entier
 
   résultat duree contenu entier
@@ -141,7 +145,8 @@ date, les quatre trimestres d'un assuré né au quatrième trimestre devaient ê
 titre de l'année » de l'anniversaire, et non « à la fin » de celle-ci : différence négligée
 (EAD-071).
 
-La durée d'assurance est celle de tous les régimes, cotisée ou assimilée, dans la limite de
+La durée d'assurance est celle de tous les régimes, cotisée, assimilée ou acquise comme
+parent au foyer, dans la limite de
 quatre trimestres par année civile. Les majorations pour enfants, rattachées à aucune année,
 n'y comptent pas. Cinq trimestres à la fin de l'année des seize ans le sont encore à la fin
 de celle des dix-huit : qui a débuté avant un âge a débuté avant tous les suivants, et le
@@ -170,7 +175,8 @@ champ d'application DebutActivite:
                       a.annee <= (Date.accès_année de date_naissance) + age)
                en
                  Entier.min de trimestres_max_par_annee,
-                   (a.trimestres_cotises + a.trimestres_assimiles)))
+                   (a.trimestres_cotises + a.trimestres_avpf
+                      + a.trimestres_assimiles)))
            >= trimestres_exiges)
 ```
 
@@ -188,6 +194,8 @@ LEGIARTI000043506391, LEGIARTI000028751938 ; LEGIARTI000047634514, LEGIARTI00004
     3° Les périodes comptées comme périodes d'assurance en application des b et c du 4°
     [chômage indemnisé] et du 10° de l'article R. 351-12, dans la limite de quatre
     trimestres ; […]
+    7° Les périodes validées en application des articles L. 381-1 et L. 381-2 […], dans la
+    limite de quatre trimestres.
     II. – […] Pour l'application de chacune des limites prévues aux 1°, 2°, 3° et 5° du I,
     il est tenu compte des trimestres réputés cotisés auprès de l'ensemble des régimes
     obligatoires […].
@@ -196,8 +204,11 @@ LEGIARTI000043506391, LEGIARTI000028751938 ; LEGIARTI000047634514, LEGIARTI00004
 
 Le chômage indemnisé compte donc pour quatre trimestres au plus sur toute la carrière, et ne
 fait qu'en compléter les années incomplètes. Les autres périodes réputées cotisées (service
-national, maladie, maternité, invalidité, parent au foyer) n'existent pas dans le modèle
-(EAD-008).
+national, maladie, maternité, invalidité) n'existent pas dans le modèle (EAD-008).
+
+**Parents au foyer** (7°) : quatre trimestres au plus, en plus de ceux du chômage, pour les
+pensions prenant effet à compter du 1er septembre 2023. Aucune rédaction antérieure ne les
+répute cotisés (LEGIARTI000043506391).
 
 **Avant avril 2014**, la limite du chômage était de deux trimestres (LEGIARTI000026139944 ;
 D. 16-2 CPCMR, LEGIARTI000026140009). Avant novembre 2012, il n'était pas réputé cotisé : seuls le
@@ -218,6 +229,8 @@ champ d'application DureeCotisee:
     si date_effet >= |2014-04-01| alors 4
     sinon si date_effet >= |2012-11-01| alors 2
     sinon 0
+  définition avpf_reputee_cotisee_maximum égal à
+    si date_effet >= |2023-09-01| alors 4 sinon 0
   définition trimestres_enfants_maximum égal à 2
   définition trimestres_enfants_effet_a_partir_du égal à |2026-09-01|
 
@@ -232,6 +245,15 @@ champ d'application DureeCotisee:
          (transforme chaque a parmi carriere en
             Entier.min de a.trimestres_assimiles,
               (Entier.positif de
+                 (trimestres_max_par_annee
+                    - (a.trimestres_cotises + a.trimestres_avpf)))))
+
+  définition trimestres_avpf_reputes_cotises égal à
+    Entier.min de avpf_reputee_cotisee_maximum,
+      (Entier.somme de
+         (transforme chaque a parmi carriere en
+            Entier.min de a.trimestres_avpf,
+              (Entier.positif de
                  (trimestres_max_par_annee - a.trimestres_cotises))))
 
   définition trimestres_enfants_retenus égal à
@@ -240,7 +262,8 @@ champ d'application DureeCotisee:
     sinon 0
 
   définition duree égal à
-    trimestres_cotises + trimestres_reputes_cotises + trimestres_enfants_retenus
+    trimestres_cotises + trimestres_reputes_cotises
+    + trimestres_avpf_reputes_cotises + trimestres_enfants_retenus
 ```
 
 ## Âge abaissé
@@ -334,7 +357,7 @@ champ d'application DepartAnticipe:
     Entier.somme de
       (transforme chaque a parmi carriere en
          Entier.min de trimestres_max_par_annee,
-           (a.trimestres_cotises + a.trimestres_assimiles))
+           (a.trimestres_cotises + a.trimestres_avpf + a.trimestres_assimiles))
     + trimestres_enfants
 
   définition dates_ouvertes égal à

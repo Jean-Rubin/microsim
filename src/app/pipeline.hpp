@@ -44,7 +44,7 @@ public:
                                            legislation::ReformeAspa reforme_aspa, legislation::ReformeFp reforme_fp,
                                            legislation::ReformeCumul reforme_cumul,
                                            const legislation::PartsFp& parts_fp, const SalaireParams& salaires,
-                                           scenario::BackendKind kind);
+                                           const legislation::AvpfParams& avpf, scenario::BackendKind kind);
 
     [[nodiscard]] const legislation::ContexteRg& context() const noexcept { return *ctx_; }
     [[nodiscard]] const macro::IndicesMacro& indices() const noexcept { return indices_; }
@@ -55,6 +55,7 @@ public:
 private:
     macro::IndicesMacro indices_;
     SalaireParams salaires_;
+    legislation::AvpfParams avpf_;
     // Un seul des deux est construit, selon le scénario.
     std::unique_ptr<legislation::CatalaBackend> catala_;
     std::unique_ptr<legislation::NativeBackend> native_;

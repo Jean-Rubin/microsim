@@ -86,6 +86,7 @@ déclaration annees contenu liste de Fp_liquidation.AnneeAssurance
         -- trimestres_services: services
         -- trimestres_cotises_autres_regimes: autres
         -- trimestres_assimiles_autres_regimes: 0
+        -- trimestres_avpf_autres_regimes: 0
       }
 ```
 
@@ -447,6 +448,7 @@ champ d'application TestSurcote:
                  -- trimestres_services: 4
                  -- trimestres_cotises_autres_regimes: 0
                  -- trimestres_assimiles_autres_regimes: 1
+                 -- trimestres_avpf_autres_regimes: 0
                } ])
     }).pension
   assertion (bornee.duree_assurance = 173)
@@ -1741,6 +1743,7 @@ champ d'application AgentCarriereLongue:
           -- trimestres_cotises:
             a.trimestres_services + a.trimestres_cotises_autres_regimes
           -- trimestres_assimiles: a.trimestres_assimiles_autres_regimes
+          -- trimestres_avpf: a.trimestres_avpf_autres_regimes
         }
   }
 
@@ -1776,6 +1779,7 @@ champ d'application AgentCarriereLongue:
             -- annee: 2023
             -- trimestres_cotises: cotises_2023
             -- trimestres_assimiles: 0
+            -- trimestres_avpf: 0
           }
       }
   }
@@ -1850,6 +1854,7 @@ champ d'application TestCarriereLongue:
                -- trimestres_services: 3
                -- trimestres_cotises_autres_regimes: 0
                -- trimestres_assimiles_autres_regimes: 1
+               -- trimestres_avpf_autres_regimes: 0
              } ]
         ++ (annees de 2001, 2026, 4, 0)
   }

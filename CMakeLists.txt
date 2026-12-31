@@ -58,6 +58,7 @@ add_library(microsim_core STATIC
   src/legislation/adaptation_rg.cpp
   src/legislation/debut_activite.cpp
   src/legislation/lots_rg.cpp
+  src/legislation/avpf.cpp
   src/legislation/agirc_arrco.cpp
   src/legislation/fonction_publique.cpp
   src/legislation/carriere_effective.cpp

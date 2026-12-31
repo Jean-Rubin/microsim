@@ -55,6 +55,7 @@ const catala_array* carriere(const CarriereRg& c, std::size_t i) {
         a->FpLiquidation__trimestres_services = to_catala(c.trimestres_autres_regimes[first + k]);
         a->FpLiquidation__trimestres_cotises_autres_regimes = to_catala(c.trimestres_cotises[first + k]);
         a->FpLiquidation__trimestres_assimiles_autres_regimes = to_catala(c.trimestres_assimiles[first + k]);
+        a->FpLiquidation__trimestres_avpf_autres_regimes = to_catala(c.avpf(first + k));
         elements[k] = a;
     }
     auto* out = static_cast<catala_array*>(catala_malloc(sizeof(catala_array)));

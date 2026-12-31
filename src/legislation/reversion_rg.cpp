@@ -250,7 +250,7 @@ private:
     }
     [[nodiscard]] bool trimestre_rg(PersonId p) const noexcept {
         return std::ranges::any_of(f_.droits_de[p], [&](DroitsRgId r) {
-            return f_.dr.annee[r] <= t_ && f_.dr.trimestres_cotises[r] + f_.dr.trimestres_assimiles[r] > Trimestres{0};
+            return f_.dr.annee[r] <= t_ && f_.dr.valides(r) > Trimestres{0};
         });
     }
 

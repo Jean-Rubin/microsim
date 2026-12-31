@@ -166,7 +166,8 @@ TEST_CASE("simulation complète 2020-2070, 10⁴ individus : aucune violation, a
     const auto dr_groups = group_by<droits_rg::Person>(pop.table<DroitsRg>(), n);
     const legislation::DroitsRgColumns dr{pop.get<droits_rg::Year>(), pop.get<droits_rg::SalairePorteAuCompte>(),
                                           pop.get<droits_rg::TrimestresCotises>(),
-                                          pop.get<droits_rg::TrimestresAssimiles>()};
+                                          pop.get<droits_rg::TrimestresAssimiles>(),
+                                          pop.get<droits_rg::TrimestresAvpf>()};
     legislation::LotLiquidationRg liq;
     const legislation::FamillesRg liens = familles(pop);
     legislation::LotEnfantsRg enfants;

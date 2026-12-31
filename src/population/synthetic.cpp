@@ -3,6 +3,7 @@
 #include "foyers.hpp"
 #include "microsim/calendar.hpp"
 #include "microsim/engine/hazard.hpp"
+#include "microsim/population/rang_avpf.hpp"
 #include "microsim/rng/streams.hpp"
 
 #include <algorithm>
@@ -953,7 +954,8 @@ void reserve(Population& pop, std::size_t n) {
     pop.table<Tag>().reserve(n);
 }
 
-Population assemble(const std::vector<Batch>& batches, const SyntheticParams& params) {
+Population assemble(const std::vector<Batch>& batches, const SyntheticParams& params, rng::Seed seed,
+                    rng::Replication replication) {
     Population pop{params.t0};
     const std::uint32_t n_units = params.households;
 
@@ -1000,7 +1002,8 @@ Population assemble(const std::vector<Batch>& batches, const SyntheticParams& pa
                                             Field<persons::DateDepart>{std::nullopt},
                                             Field<persons::PlannedProgressive>{std::nullopt},
                                             Field<persons::EffetSalaire>{b.effet_salaire[i]},
-                                            Field<persons::Arrivee>{std::nullopt});
+                                            Field<persons::Arrivee>{std::nullopt},
+                                            Field<persons::RangAvpf>{tirer_rang_avpf(seed, replication, person(i))});
             }
             next_secondary += b.unit_secondary[j];
         }
@@ -1055,7 +1058,7 @@ std::expected<PopulationSansDeparts, SyntheticParamsError> generate_synthetic_po
             gen.run(u);
         }
     }
-    return PopulationSansDeparts{assemble(batches, params)};
+    return PopulationSansDeparts{assemble(batches, params, seed, replication)};
 }
 
 }  // namespace microsim

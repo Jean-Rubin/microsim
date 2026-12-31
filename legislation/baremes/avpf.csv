@@ -1,0 +1,63 @@
+# Assurance vieillesse des parents au foyer (L. 381-1 CSS) : assiette forfaitaire d'un mois
+# d'affiliation, par année civile, en centimes d'euro. Produit par scripts/series-historiques.py.
+# Règle (R. 381-3 CSS) : SMIC horaire en vigueur au 1er juillet de l'année précédente, multiplié par
+# le nombre d'heures d'un mois : 52/12 de la durée légale hebdomadaire à cette date (40 heures
+# jusqu'en 1981, 39 ensuite), puis 169 heures en toutes lettres depuis le 13 octobre 2002.
+# 2001 et 2002 : la durée légale était déjà de 35 heures ; 169 gardées (docs/ecarts-au-droit.md, EAD-088).
+# Source du SMIC : barèmes de l'IPP, licence ouverte Etalab (docs/sources-J5.md, § 1 et 14).
+# Colonnes : annee;assiette_mensuelle_cents;smic_horaire;heures;source
+1972;10173;3.85 F;173,33;IPP, SMIC horaire brut en vigueur au 01/07/1971
+1973;11363;4.30 F;173,33;IPP, SMIC horaire brut en vigueur au 01/07/1972
+1974;13741;5.20 F;173,33;IPP, SMIC horaire brut en vigueur au 01/07/1973
+1975;16912;6.40 F;173,33;IPP, SMIC horaire brut en vigueur au 01/07/1974
+1976;19950;7.55 F;173,33;IPP, SMIC horaire brut en vigueur au 01/07/1975
+1977;22672;8.58 F;173,33;IPP, SMIC horaire brut en vigueur au 01/07/1976
+1978;25315;9.58 F;173,33;IPP, SMIC horaire brut en vigueur au 01/07/1977
+1979;28671;10.85 F;173,33;IPP, SMIC horaire brut en vigueur au 01/07/1978
+1980;32106;12.15 F;173,33;IPP, SMIC horaire brut en vigueur au 01/07/1979
+1981;36994;14.00 F;173,33;IPP, SMIC horaire brut en vigueur au 01/07/1980
+1982;44182;16.72 F;173,33;IPP, SMIC horaire brut en vigueur au 01/07/1981
+1983;50600;19.64 F;169;IPP, SMIC horaire brut en vigueur au 01/07/1982
+1984;56397;21.89 F;169;IPP, SMIC horaire brut en vigueur au 01/07/1983
+1985;61421;23.84 F;169;IPP, SMIC horaire brut en vigueur au 01/07/1984
+1986;67089;26.04 F;169;IPP, SMIC horaire brut en vigueur au 01/07/1985
+1987;69356;26.92 F;169;IPP, SMIC horaire brut en vigueur au 01/07/1986
+1988;71727;27.84 F;169;IPP, SMIC horaire brut en vigueur au 01/07/1987
+1989;74097;28.76 F;169;IPP, SMIC horaire brut en vigueur au 01/07/1988
+1990;77060;29.91 F;169;IPP, SMIC horaire brut en vigueur au 01/07/1989
+1991;80589;31.28 F;169;IPP, SMIC horaire brut en vigueur au 01/07/1990
+1992;84145;32.66 F;169;IPP, SMIC horaire brut en vigueur au 01/07/1991
+1993;87752;34.06 F;169;IPP, SMIC horaire brut en vigueur au 01/07/1992
+1994;89736;34.83 F;169;IPP, SMIC horaire brut en vigueur au 01/07/1993
+1995;91616;35.56 F;169;IPP, SMIC horaire brut en vigueur au 01/07/1994
+1996;95275;36.98 F;169;IPP, SMIC horaire brut en vigueur au 01/07/1995
+1997;97671;37.91 F;169;IPP, SMIC horaire brut en vigueur au 01/07/1996
+1998;101587;39.43 F;169;IPP, SMIC horaire brut en vigueur au 01/07/1997
+1999;103622;40.22 F;169;IPP, SMIC horaire brut en vigueur au 01/07/1998
+2000;104911;40.72 F;169;IPP, SMIC horaire brut en vigueur au 01/07/1999
+2001;108260;42.02 F;169;IPP, SMIC horaire brut en vigueur au 01/07/2000
+2002;112640;43.72 F;169;IPP, SMIC horaire brut en vigueur au 01/07/2001
+2003;115427;6.83 EUR;169;IPP, SMIC horaire brut en vigueur au 01/07/2002
+2004;121511;7.19 EUR;169;IPP, SMIC horaire brut en vigueur au 01/07/2003
+2005;128609;7.61 EUR;169;IPP, SMIC horaire brut en vigueur au 01/07/2004
+2006;135707;8.03 EUR;169;IPP, SMIC horaire brut en vigueur au 01/07/2005
+2007;139763;8.27 EUR;169;IPP, SMIC horaire brut en vigueur au 01/07/2006
+2008;142636;8.44 EUR;169;IPP, SMIC horaire brut en vigueur au 01/07/2007
+2009;147199;8.71 EUR;169;IPP, SMIC horaire brut en vigueur au 01/07/2008
+2010;149058;8.82 EUR;169;IPP, SMIC horaire brut en vigueur au 01/07/2009
+2011;149734;8.86 EUR;169;IPP, SMIC horaire brut en vigueur au 01/07/2010
+2012;152100;9.00 EUR;169;IPP, SMIC horaire brut en vigueur au 01/07/2011
+2013;158860;9.40 EUR;169;IPP, SMIC horaire brut en vigueur au 01/07/2012
+2014;159367;9.43 EUR;169;IPP, SMIC horaire brut en vigueur au 01/07/2013
+2015;161057;9.53 EUR;169;IPP, SMIC horaire brut en vigueur au 01/07/2014
+2016;162409;9.61 EUR;169;IPP, SMIC horaire brut en vigueur au 01/07/2015
+2017;163423;9.67 EUR;169;IPP, SMIC horaire brut en vigueur au 01/07/2016
+2018;164944;9.76 EUR;169;IPP, SMIC horaire brut en vigueur au 01/07/2017
+2019;166972;9.88 EUR;169;IPP, SMIC horaire brut en vigueur au 01/07/2018
+2020;169507;10.03 EUR;169;IPP, SMIC horaire brut en vigueur au 01/07/2019
+2021;171535;10.15 EUR;169;IPP, SMIC horaire brut en vigueur au 01/07/2020
+2022;173225;10.25 EUR;169;IPP, SMIC horaire brut en vigueur au 01/07/2021
+2023;183365;10.85 EUR;169;IPP, SMIC horaire brut en vigueur au 01/07/2022
+2024;194688;11.52 EUR;169;IPP, SMIC horaire brut en vigueur au 01/07/2023
+2025;196885;11.65 EUR;169;IPP, SMIC horaire brut en vigueur au 01/07/2024
+2026;200772;11.88 EUR;169;IPP, SMIC horaire brut en vigueur au 01/07/2025

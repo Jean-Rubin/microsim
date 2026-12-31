@@ -58,8 +58,8 @@ void LotLiquidationFp::ajouter(const LotCarrieresRg& carrieres, std::size_t i, D
     traitement_.push_back(f.traitement_derniere_annee);
     jours_derniere_annee_.push_back(f.jours_derniere_annee);
     carrieres.pour_chaque_ligne(
-        i, [&](Year annee, Cents spc, Trimestres cotises, Trimestres assimiles, Trimestres publics) {
-            lignes_.ajouter(annee, spc, cotises, assimiles, publics);
+        i, [&](Year annee, Cents spc, Trimestres cotises, Trimestres assimiles, Trimestres publics, Trimestres avpf) {
+            lignes_.ajouter(annee, spc, cotises, assimiles, publics, avpf);
         });
     offsets_.push_back(static_cast<std::uint32_t>(lignes_.size()));
     carrieres.pour_chaque_annee_de_services(i, [&](Year annee, Cents traitement, Jours jours) {

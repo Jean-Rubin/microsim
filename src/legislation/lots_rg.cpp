@@ -30,14 +30,17 @@ void LotAcquisitionRg::commencer(const ContexteRg& ctx, Year annee) {
     salaire_.clear();
     chomage_.clear();
     avant_arret_.clear();
+    mois_avpf_.clear();
 }
 
-void LotAcquisitionRg::ajouter(PersonId p, const BilanAnnuel& b, const std::optional<Date>& cloture) {
+void LotAcquisitionRg::ajouter(PersonId p, const BilanAnnuel& b, const std::optional<Date>& cloture,
+                               std::chrono::months avpf) {
     const EntreeAcquisitionRg e = entree_acquisition_rg(b, indice_salaire_);
     person_.push_back(p);
     salaire_.push_back(e.salaire_annuel);
     chomage_.push_back(e.jours_chomage_indemnise);
     avant_arret_.push_back(trimestres_avant_arret(annee_, cloture));
+    mois_avpf_.push_back(avpf);
 }
 
 BatchResult LotAcquisitionRg::executer(const ContexteRg& ctx) {
@@ -45,6 +48,7 @@ BatchResult LotAcquisitionRg::executer(const ContexteRg& ctx) {
     spc_.assign(n, Cents{0});
     cotises_.assign(n, Trimestres{0});
     assimiles_.assign(n, Trimestres{0});
+    avpf_.assign(n, Trimestres{0});
     if (n == 0) {
         return {};
     }
@@ -58,13 +62,16 @@ BatchResult LotAcquisitionRg::executer(const ContexteRg& ctx) {
     const std::span<Cents> spc{spc_};
     const std::span<Trimestres> cotises{cotises_};
     const std::span<Trimestres> assimiles{assimiles_};
+    const std::span<const std::chrono::months> mois_avpf{mois_avpf_};
+    const std::span<Trimestres> avpf{avpf_};
     return par_tranches(n, kTrancheCatala, [&](std::size_t debut, std::size_t fin) {
         const std::size_t m = fin - debut;
         return ctx.backend.acquisition_rg(
             annee_,
             AcquisitionRgIn{person.subspan(debut, m), salaire.subspan(debut, m), chomage.subspan(debut, m),
-                            avant_arret.subspan(debut, m)},
-            AcquisitionRgOut{spc.subspan(debut, m), cotises.subspan(debut, m), assimiles.subspan(debut, m)});
+                            avant_arret.subspan(debut, m), mois_avpf.subspan(debut, m)},
+            AcquisitionRgOut{spc.subspan(debut, m), cotises.subspan(debut, m), assimiles.subspan(debut, m),
+                             avpf.subspan(debut, m)});
     });
 }
 
@@ -133,6 +140,7 @@ void LignesCarriere::agrandir() {
     cotises_.resize(taille);
     assimiles_.resize(taille);
     autres_regimes_.resize(taille);
+    avpf_.resize(taille);
 }
 
 void LotLiquidationRg::clear() noexcept {
@@ -172,7 +180,7 @@ void LotLiquidationRg::ouvrir(PersonId p, Date naissance, Date effet, const Majo
 void LotLiquidationRg::carriere(const DroitsRgColumns& cols, std::span<const DroitsRgId> rows) {
     for (const DroitsRgId r : rows) {
         ligne(cols.annee[r], cols.salaire_porte_au_compte[r], cols.trimestres_cotises[r],
-              cols.trimestres_assimiles[r]);
+              cols.trimestres_assimiles[r], Trimestres{0}, cols.trimestres_avpf[r]);
     }
 }
 

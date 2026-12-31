@@ -76,6 +76,42 @@ std::expected<std::vector<ValeursAnnuellesRg>, BaremeLoadError> charger_annuel(
     return out;
 }
 
+/// Assiette mensuelle de l'AVPF, portée dans les valeurs annuelles. Années consécutives, jusqu'à la
+/// dernière de `annuel`.
+std::expected<void, BaremeLoadError> charger_avpf(const std::filesystem::path& fichier,
+                                                  std::vector<ValeursAnnuellesRg>& annuel) {
+    const auto texte = lire(fichier);
+    if (!texte) {
+        return std::unexpected(texte.error());
+    }
+    // annee;assiette_mensuelle_cents;smic_horaire;heures;source
+    const auto ls = lignes(fichier, *texte, 5);
+    if (!ls) {
+        return std::unexpected(ls.error());
+    }
+    auto it = annuel.end();
+    for (const csv::Ligne& l : *ls) {
+        const auto annee = parse_int<int>(l.champs[0]);
+        const auto assiette = parse_int<std::int64_t>(l.champs[1]);
+        if (!annee || !assiette || *assiette <= 0 || l.champs[4].empty()) {
+            return std::unexpected(BaremeLoadError{fichier, l.numero, "valeur invalide"});
+        }
+        if (it == annuel.end()) {
+            it = std::ranges::find(annuel, Year{*annee}, &ValeursAnnuellesRg::annee);
+        }
+        if (it == annuel.end() || it->annee != Year{*annee}) {
+            return std::unexpected(
+                BaremeLoadError{fichier, l.numero, "années non consécutives, ou hors de pass_smic.csv"});
+        }
+        it->assiette_avpf_mensuelle = Cents{*assiette};
+        ++it;
+    }
+    if (ls->empty() || it != annuel.end()) {
+        return std::unexpected(BaremeLoadError{fichier, 0, "la série doit finir avec pass_smic.csv"});
+    }
+    return {};
+}
+
 std::expected<std::vector<TableCoefficientsRg>, BaremeLoadError> charger_coefficients(
     const std::filesystem::path& fichier) {
     const auto texte = lire(fichier);
@@ -355,6 +391,9 @@ std::expected<BaremesRg, BaremeLoadError> charger_baremes_rg(const std::filesyst
     auto annuel = charger_annuel(dossier / "pass_smic.csv");
     if (!annuel) {
         return std::unexpected(annuel.error());
+    }
+    if (const auto avpf = charger_avpf(dossier / "avpf.csv", *annuel); !avpf) {
+        return std::unexpected(avpf.error());
     }
     auto coefficients = charger_coefficients(dossier / "coefficients_salaires.csv");
     if (!coefficients) {

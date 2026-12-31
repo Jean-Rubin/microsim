@@ -25,8 +25,11 @@ std::expected<void, std::string> Legislation::build(const legislation::BaremesRg
                                                     legislation::ReformeFp reforme_fp,
                                                     legislation::ReformeCumul reforme_cumul,
                                                     const legislation::PartsFp& parts_fp, const SalaireParams& salaires,
+                                                    const legislation::AvpfParams& avpf,
                                                     scenario::BackendKind kind) {
     salaires_ = salaires;
+    avpf_ = avpf;
+    const legislation::AvpfParams* parents_au_foyer = avpf_.actifs();
     auto b = legislation::baremes_depuis_hypotheses(publies, indices_, indices_.premiere() + std::chrono::years{1},
                                                     indices_.derniere());
     if (!b) {
@@ -37,13 +40,13 @@ std::expected<void, std::string> Legislation::build(const legislation::BaremesRg
             catala_ = std::make_unique<legislation::CatalaBackend>(std::move(*b), std::move(reforme), reforme_aa,
                                                                     reforme_aspa, reforme_fp, reforme_cumul);
             ctx_ = std::make_unique<legislation::ContexteRg>(legislation::LegislationBackendRef{*catala_}, &indices_,
-                                                              parts_fp, &salaires_);
+                                                              parts_fp, &salaires_, parents_au_foyer);
             break;
         case scenario::BackendKind::Native:
             native_ = std::make_unique<legislation::NativeBackend>(std::move(*b), std::move(reforme), reforme_aa,
                                                                     reforme_aspa, reforme_fp, reforme_cumul);
             ctx_ = std::make_unique<legislation::ContexteRg>(legislation::LegislationBackendRef{*native_}, &indices_,
-                                                              parts_fp, &salaires_);
+                                                              parts_fp, &salaires_, parents_au_foyer);
             break;
     }
     return {};
@@ -145,12 +148,15 @@ std::expected<Prepared, std::string> prepare(const Scenario& s) {
     Prepared p;
     p.reference = std::make_unique<Legislation>(*h, first, last);
     p.simulated = std::make_unique<Legislation>(*h, first, last);
-    if (auto r = p.reference->build(*publies, {}, {}, {}, {}, {}, *parts_fp, s.engine.salaire, s.legislation.backend); !r) {
+    if (auto r = p.reference->build(*publies, {}, {}, {}, {}, {}, *parts_fp, s.engine.salaire, s.legislation.avpf,
+                                      s.legislation.backend);
+        !r) {
         return std::unexpected(r.error());
     }
     if (auto r = p.simulated->build(*publies, s.legislation.reforme_rg, s.legislation.reforme_agirc_arrco,
                                       s.legislation.reforme_aspa, s.legislation.reforme_fp,
-                                      s.legislation.reforme_cumul, *parts_fp, s.engine.salaire, s.legislation.backend);
+                                      s.legislation.reforme_cumul, *parts_fp, s.engine.salaire, s.legislation.avpf,
+                                      s.legislation.backend);
         !r) {
         return std::unexpected(r.error());
     }

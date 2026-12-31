@@ -21,7 +21,8 @@ namespace microsim::legislation::detail {
     const std::size_t lignes = c.annee.size();
     if (c.offsets.size() != n + 1 || c.offsets.front() != 0 || c.offsets.back() != lignes ||
         c.salaire_porte_au_compte.size() != lignes || c.trimestres_cotises.size() != lignes ||
-        c.trimestres_assimiles.size() != lignes || c.trimestres_autres_regimes.size() != lignes) {
+        c.trimestres_assimiles.size() != lignes || c.trimestres_autres_regimes.size() != lignes ||
+        (!c.trimestres_avpf.empty() && c.trimestres_avpf.size() != lignes)) {
         return false;
     }
     for (std::size_t i = 0; i < n; ++i) {
@@ -63,6 +64,12 @@ template <class T>
 template <class T>
 [[nodiscard]] std::optional<T> valeur_facultative(std::span<const std::optional<T>> colonne, std::size_t i) noexcept {
     return colonne.empty() ? std::nullopt : colonne[i];
+}
+
+/// Entrée et sortie facultatives de l'AVPF : la sortie est obligatoire si le lot a une entrée.
+template <class T>
+[[nodiscard]] bool avpf_valide(std::span<const T> entree, std::span<Trimestres> sortie, std::size_t n) noexcept {
+    return facultative(entree, n) && facultative(sortie, n) && (entree.empty() || !sortie.empty() || n == 0);
 }
 
 /// Ses `m` lignes à partir de la ligne i.

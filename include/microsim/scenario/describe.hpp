@@ -417,6 +417,20 @@ constexpr void describe(V& v, ReformeCumul& p) {
             "cent-millièmes (50 % = 50000)");
 }
 
+template <class V>
+constexpr void describe(V& v, AvpfParams& p) {
+    v.field("affiliation", p.affiliation,
+            "qui relève de l'assurance vieillesse des parents au foyer, avant T0 et ensuite : personne (aucune), ou "
+            "des parents selon leurs enfants et leur emploi (imputee)");
+    v.field("part_meres_avant_1978", p.part_meres_avant_1978,
+            "part affiliée des mères éligibles, de juillet 1972 à 1977, cent-millièmes");
+    v.field("part_jeune_enfant", p.part_jeune_enfant,
+            "part affiliée des mères éligibles d'un enfant de moins de trois ans, depuis 1978, cent-millièmes");
+    v.field("part_famille_nombreuse", p.part_famille_nombreuse,
+            "part affiliée des mères éligibles d'au moins trois enfants, depuis 1978, cent-millièmes");
+    v.field("part_peres", p.part_peres, "part affiliée des pères éligibles, depuis 1985, cent-millièmes");
+}
+
 }  // namespace microsim::legislation
 
 namespace microsim::scenario {
@@ -453,6 +467,7 @@ constexpr void describe(V& v, LegislationSection& s) {
             "variables contexte propres à la pension publique ; absente : droit en vigueur");
     v.field("reforme_cumul", s.reforme_cumul,
             "variables contexte du cumul d'un emploi et d'une retraite ; absente : droit en vigueur");
+    v.field("avpf", s.avpf, "imputation de l'assurance vieillesse des parents au foyer (L. 381-1 CSS)");
 }
 template <class V>
 constexpr void describe(V& v, AlignmentSection& s) {

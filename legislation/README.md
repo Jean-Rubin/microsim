@@ -10,6 +10,7 @@ legislation/
   essais/               essai technique de l'outillage (tâche 1), pas du droit
   baremes/              séries annuelles sourcées (CSV), chargées par l'adaptateur
     pass_smic.csv              PASS (depuis 1930), SMIC horaire (depuis 1951), salaire validant un trimestre (1930-2013)
+    avpf.csv                   assiette mensuelle des parents au foyer (L. 381-1), 1972-2026
     coefficients_salaires.csv  coefficients de revalorisation des salaires, effets 1949-1993 et 2026
     revalorisations.csv        revalorisations des pensions et des salaires, 1949-2026
     revalorisations_fp.csv     revalorisations des pensions publiques, 1955-2026
@@ -33,7 +34,7 @@ legislation/
     point_indice.csv           traitement annuel de l'indice majoré 100, depuis 1951
   regime_general/       régime général simplifié (tâche 8)
     rg_parametres.catala_fr    AOD, durée requise, âge d'annulation par génération et date d'effet
-    rg_acquisition.catala_fr   bilan annuel : trimestres cotisés et assimilés, salaire porté au compte
+    rg_acquisition.catala_fr   bilan annuel : trimestres cotisés, de parent au foyer et assimilés, salaire porté au compte
     rg_enfants.catala_fr       trimestres de maternité et d'éducation, par parent et par enfant
     rg_carriere_longue.catala_fr  début d'activité, durée cotisée, départ anticipé, pour les deux régimes (J4 bis) ; âges : params/carriere_longue.csv
     rg_liquidation.catala_fr   SAM, taux, décote, surcote, proratisation, montant

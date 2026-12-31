@@ -222,7 +222,7 @@ DossierReversion droit_en_2026(const Veuve& v, const BaremesRg& baremes = publie
         .ep = ep,
         .episodes_de = episodes_de,
         .dr = {pop.get<droits_rg::Year>(), pop.get<droits_rg::SalairePorteAuCompte>(),
-               pop.get<droits_rg::TrimestresCotises>(), pop.get<droits_rg::TrimestresAssimiles>()},
+               pop.get<droits_rg::TrimestresCotises>(), pop.get<droits_rg::TrimestresAssimiles>(), pop.get<droits_rg::TrimestresAvpf>()},
         .droits_de = droits_de,
         .familles = liens,
         .publics = {.fp = {pop.get<droits_fp::Year>(), pop.get<droits_fp::Traitement>(),

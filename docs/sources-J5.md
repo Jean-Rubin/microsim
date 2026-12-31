@@ -783,3 +783,49 @@ Taux d'activité de 25 à 49 ans, en %, modèle avant → après (Dares), 1,4 ×
 | Service national compté comme de l'emploi | 1,7 à 2,6 trimestres, hommes | non modélisé (EAD-008) |
 
 **Définition du moment `trimestres_valides`** : le « cumul validé » de l'EIC est une moyenne sur les seules personnes qui ont déjà validé un trimestre à l'âge donné. Le modèle le compare à la moyenne de tous les affiliés. Sur tous, la cible serait plus basse : femmes de la génération 1958, environ 36, 66 et 97 trimestres à 30, 40 et 50 ans ; génération 1966, 32, 62 et 94. Le moment reste tel que le protocole le définit.
+
+### Assurance vieillesse des parents au foyer (AVPF) : droit
+
+Textes lus dans la base LEGI (§ 1).
+
+| Règle | Texte | État |
+| :- | :- | :- |
+| Affiliation de la personne isolée et, « pour un couple, [de] l'un ou l'autre de ses membres n'exerçant pas d'activité professionnelle » : enfant de moins de trois ans, ou trois enfants avec le complément familial | L. 381-1, LEGIARTI000006742941 (21/12/1985) à LEGIARTI000047453431 (1/9/2023) ; D. 381-1, D. 381-2, D. 381-2-1 | lu |
+| Aidants | L. 381-2, LEGIARTI000047453417 | lu, non modélisé |
+| Assiette : SMIC horaire du 1er juillet précédent, × 52/12 de la durée légale hebdomadaire | R. 381-3, LEGIARTI000006750080 à …83 | lu |
+| Assiette : 169 heures depuis le 13 octobre 2002 | R. 381-3, LEGIARTI000006750084 à LEGIARTI000047961951 | lu |
+| Assiette réduite de l'allocation parentale à taux partiel | R. 381-3-1 | lu, ignoré |
+| Trimestres et salaire porté au compte | R. 351-9 ; R. 351-29, LEGIARTI000053335651 | lu |
+| Minimum contributif majoré : 24 trimestres au plus, depuis le 1er septembre 2023 | L. 351-10 ; D. 351-2-2, LEGIARTI000047961311 | lu |
+| Carrière longue : 4 trimestres au plus, depuis le 1er septembre 2023 | D. 351-1-2, 7°, LEGIARTI000047634564 ; D. 16-2 CPCMR | lu |
+| Surcote : trimestres « à la charge de l'assuré », donc sans l'AVPF | L. 351-1-2, LEGIARTI000025014540 ; circulaire Cnav [n° 2024-28](https://legislation.lassuranceretraite.fr/Pdf/circulaire_cnav_2024_28_14102024.pdf), § 3.3, 3.4 et 3.7 | lu |
+
+**Non lus** : la loi du 3 janvier 1972, celle du 12 juillet 1977 et leurs décrets. Les conditions de 1972 à 1985 viennent d'exposés de la Cnav, de la Cnaf et du COR ([document de mars 2007](https://www.cor-retraites.fr/sites/default/files/2019-06/doc-764.pdf)) : mères seulement, enfant de moins de trois ans ou quatre enfants, puis trois avec le complément familial en 1978. La Cnaf date ce dernier point de 1980-1981, la Cnav de 1978 : la date de la Cnav est retenue. Les hommes ont pu être affiliés dès 1979, mais pour un enfant ou un adulte handicapé seulement. Un rapport de l'IGAS n'a pas pu être ouvert.
+
+`legislation/baremes/avpf.csv` (1972 à 2026) est produit par `scripts/series-historiques.py`, avec le SMIC des barèmes de l'IPP.
+
+### AVPF : incidence dans le modèle et repères
+
+- **Cnaf**, [*L'e-ssentiel* n° 89](https://www.caf.fr/sites/default/files/medias/cnaf/Nous_connaitre/Recherche_et_statistiques/Essentiel/89_2008_ESSENTIEL_Beneficiaires_de_lAVPF_CNAF.pdf), août 2009 : affiliés en équivalents temps plein, de 1975 à 2007 ; couverture de 87,7 % des allocataires de la petite enfance et de 101,3 % de ceux du complément familial. **Seule source du réglage.**
+- **Cnav**, étude [2023-051](https://www.statistiques-recherche.lassuranceretraite.fr/app/uploads/2024/04/AVPF-hommes-2020.pdf), octobre 2023 : nouveaux retraités de 2005, 2013 et 2020.
+- **DREES**, EIC 2017 : trimestres que l'AVPF ajoute aux cotisés, par génération et par âge.
+
+Modèle : `reference.toml`, 10⁵ personnes, deux réplications. Les trimestres sont ceux que l'assiette valide, sans retrancher ceux du salaire, comme à la Cnav ; pour l'EIC, ceux qu'elle ajoute.
+
+| Repère | Source | Modèle |
+| :- | -: | -: |
+| Affiliés en 2007, femmes (équivalents temps plein) | 1 389 000 | 1 390 000 et 1 434 000 |
+| Affiliés en 2007, hommes | 103 000 | 103 000 et 97 000 (réglé) |
+| Affiliés en 1975 | 1 110 000 | 860 000 |
+| Affiliés en 1978 | 1 077 000 | 1 490 000 |
+| Affiliés en 1980 | 1 520 000 | 1 480 000 |
+| Femmes nées en 1935 : part, trimestres | 23,7 %, 23 | 32 %, 17 à 18 |
+| Femmes nées en 1948 | 46,5 %, 30 | 57 à 60 %, 27 à 28 |
+| Nouvelles retraitées de 2013 | 51,3 %, 29 | 62 à 65 %, 28 à 29 |
+| Nouvelles retraitées de 2020 | 57,0 %, 32 | 66 à 73 %, 30 à 32 |
+| Nouveaux retraités hommes de 2020 | 9,4 %, 11 | 8 %, 11 à 14 |
+| EIC, femmes de 1950, à 30, 40 et 50 ans | 4,1 / 9,5 / 11,3 | 3,6 / 10,0 / 12,3 |
+| EIC, femmes de 1958 | 5,2 / 10,6 / 12,3 | 3,9 / 9,9 / 13,0 |
+| EIC, femmes de 1966 | 4,7 / 9,5 / 11,1 | 2,8 / 7,9 / 11,0 |
+
+Le nombre d'affiliés, la durée par bénéficiaire et les trimestres ajoutés sont proches des sources. La **part de femmes concernées est trop haute d'environ 10 points** : le modèle étale l'affiliation sur plus de personnes, avec plus de courtes durées (premier quartile de 12 trimestres comme à la Cnav, mais médiane de 23 au lieu de 20).

@@ -103,10 +103,17 @@ struct EffetSalaire : Column<Persons, MilliLog> {};
 // Premier jour en France d'une personne ajoutée par NetImmigration (engine/immigration.hpp) ; absente : là à T0, ou
 // née dans le modèle. Aucun épisode, aucun droit avant cette date (J5, tâche 10).
 struct Arrivee : Column<Persons, std::optional<Date>>, WriteOnce {};
+// Rang parmi les parents qui remplissent les conditions connues de l'assurance vieillesse des parents au foyer,
+// tiré une fois pour toute la vie (population/rang_avpf.hpp) : ceux des premiers rangs sont affiliés
+// (legislation/avpf.hpp ; J5, tâche 10 bis).
+struct RangAvpf : Column<Persons, Taux>, WriteOnce {};
 }  // namespace persons
 
 /// Borne de persons::EffetSalaire, en valeur absolue.
 inline constexpr MilliLog kEffetSalaireMax{10'000};
+
+/// Dernier rang de persons::RangAvpf, en cent-millièmes ; le premier est zéro.
+inline constexpr Taux kRangAvpfMax{99'999};
 
 /// Première année où la simulation ouvre des retraites progressives : l'âge de 60 ans vaut depuis
 /// septembre 2025, et les règles d'avant ne sont pas dans le modèle (EAD-065).
@@ -158,6 +165,9 @@ struct SalairePorteAuCompte : Column<DroitsRg, Cents>, WriteOnce {};
 // surcote ne compte que les cotisés (L. 351-1-2), comme le minimum contributif (J3).
 struct TrimestresCotises : Column<DroitsRg, Trimestres>, WriteOnce {};
 struct TrimestresAssimiles : Column<DroitsRg, Trimestres>, WriteOnce {};
+// Trimestres que l'assurance vieillesse des parents au foyer ajoute aux cotisés (L. 381-1 CSS). Son
+// assiette forfaitaire est dans SalairePorteAuCompte (J5, tâche 10 bis).
+struct TrimestresAvpf : Column<DroitsRg, Trimestres>, WriteOnce {};
 }  // namespace droits_rg
 
 // Points Agirc-Arrco : une ligne par (personne, année) qui contient au moins un jour
@@ -417,7 +427,8 @@ using PersonsTable = Table<Persons, persons::Sex, persons::Diploma, persons::Bir
                            persons::DeathDate, persons::Household, persons::PlannedRetirement,
                            persons::PlannedEffetRg, persons::SearchSince, persons::Versant,
                            persons::DebutActivite, persons::DepartAnticipe, persons::DateDepart,
-                           persons::PlannedProgressive, persons::EffetSalaire, persons::Arrivee>;
+                           persons::PlannedProgressive, persons::EffetSalaire, persons::Arrivee,
+                           persons::RangAvpf>;
 using HouseholdsTable = Table<Households>;
 using UnionsTable = Table<Unions, unions::PartnerA, unions::PartnerB, unions::Start, unions::End,
                           unions::EndReason, unions::MarriageDate>;
@@ -426,7 +437,7 @@ using EpisodesTable = Table<Episodes, episodes::Person, episodes::Start, episode
                             episodes::State, episodes::Wage, episodes::Quotite>;
 using DroitsRgTable = Table<DroitsRg, droits_rg::Person, droits_rg::Year,
                             droits_rg::SalairePorteAuCompte, droits_rg::TrimestresCotises,
-                            droits_rg::TrimestresAssimiles>;
+                            droits_rg::TrimestresAssimiles, droits_rg::TrimestresAvpf>;
 using DroitsAgircArrcoTable =
     Table<DroitsAgircArrco, droits_agirc_arrco::Person, droits_agirc_arrco::Year,
           droits_agirc_arrco::PointsTranche1, droits_agirc_arrco::PointsTranche2>;

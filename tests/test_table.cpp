@@ -55,10 +55,11 @@ using FDepart = Field<persons::DateDepart>;
 using FProgressive = Field<persons::PlannedProgressive>;
 using FEffetSalaire = Field<persons::EffetSalaire>;
 using FArrivee = Field<persons::Arrivee>;
+using FRangAvpf = Field<persons::RangAvpf>;
 
 // Une ligne complète, dans n'importe quel ordre.
-static_assert(CanAppend<PersonsTable, FSex, FDip, FBirth, FDeath, FHh, FPlan, FEffet, FSearch, FVersant, FAnticipe, FDebut, FDepart, FProgressive, FEffetSalaire, FArrivee>);
-static_assert(CanAppend<PersonsTable, FArrivee, FDepart, FEffetSalaire, FProgressive, FHh, FPlan, FEffet, FSearch, FVersant, FAnticipe, FDebut, FBirth, FDeath, FSex, FDip>);
+static_assert(CanAppend<PersonsTable, FSex, FDip, FBirth, FDeath, FHh, FPlan, FEffet, FSearch, FVersant, FAnticipe, FDebut, FDepart, FProgressive, FEffetSalaire, FArrivee, FRangAvpf>);
+static_assert(CanAppend<PersonsTable, FRangAvpf, FArrivee, FDepart, FEffetSalaire, FProgressive, FHh, FPlan, FEffet, FSearch, FVersant, FAnticipe, FDebut, FBirth, FDeath, FSex, FDip>);
 // Colonne manquante, en double, ou étrangère à la table : refusé.
 static_assert(!CanAppend<PersonsTable, FSex, FDip, FBirth, FDeath, FHh>, "colonne manquante");
 static_assert(!CanAppend<PersonsTable, FSex, FSex, FBirth, FDeath, FHh, FPlan, FEffet, FSearch>, "colonne en double");
@@ -99,7 +100,7 @@ PersonId add_person(PersonsTable& t, Date birth, HouseholdId hh) {
     return t.append(FSex{Sex::Female}, FDip{Diploma::Higher}, FBirth{birth}, FDeath{std::nullopt},
                     FHh{hh}, FPlan{std::nullopt}, FEffet{std::nullopt}, FSearch{std::nullopt}, FVersant{std::nullopt}, FDebut{std::nullopt}, FAnticipe{std::nullopt},
                     FDepart{std::nullopt}, FProgressive{std::nullopt}, FEffetSalaire{MilliLog{0}},
-                    FArrivee{std::nullopt});
+                    FArrivee{std::nullopt}, FRangAvpf{Taux{0}});
 }
 
 }  // namespace
@@ -112,7 +113,7 @@ TEST_CASE("Table : ajout de lignes et accès par type de colonne", "[fast][table
                                 FSex{Sex::Male}, FDip{Diploma::None}, FPlan{std::nullopt}, FEffet{std::nullopt},
                                 FSearch{std::nullopt}, FVersant{std::nullopt}, FDebut{std::nullopt}, FAnticipe{std::nullopt},
                                 FDepart{std::nullopt}, FProgressive{std::nullopt}, FEffetSalaire{MilliLog{0}},
-                    FArrivee{std::nullopt});
+                    FArrivee{std::nullopt}, FRangAvpf{Taux{0}});
     REQUIRE(a == PersonId{0});
     REQUIRE(b == PersonId{1});
     REQUIRE(t.size() == 2);

@@ -3,6 +3,7 @@
 #include "microsim/calendar.hpp"
 #include "microsim/legislation/adaptation_rg.hpp"
 #include "microsim/legislation/agirc_arrco.hpp"
+#include "microsim/legislation/avpf.hpp"
 #include "microsim/legislation/carriere_effective.hpp"
 #include "microsim/legislation/fonction_publique.hpp"
 
@@ -19,12 +20,13 @@ ColumnView<const C, Id> vue(const std::vector<C>& v) {
 
 }  // namespace
 
-void DroitsArretes::rg(PersonId p, Year y, Cents s, Trimestres c, Trimestres a) {
+void DroitsArretes::rg(PersonId p, Year y, Cents s, Trimestres c, Trimestres a, Trimestres avpf) {
     rg_person_.push_back(p);
     rg_annee_.push_back(y);
     spc_.push_back(s);
     cotises_.push_back(c);
     assimiles_.push_back(a);
+    avpf_.push_back(avpf);
 }
 
 void DroitsArretes::points(PersonId p, Year y, CentiPoints t1, CentiPoints t2) {
@@ -66,7 +68,9 @@ DroitsArretes::DroitsArretes(const ContexteRg& ctx, const FaitsDroitsPropres& fa
         const Fenetre avant = avant_le_depart({first_day_of(t), x.date}, depart);
         const BilanAnnuel b = bilan(ep, eps, avant);
         if (b.actif()) {
-            lot_rg.ajouter(x.person, bilan(ep, eps, fenetre_acquisition(t, x.date, depart)), x.date);
+            const Fenetre compte = fenetre_acquisition(t, x.date, depart);
+            lot_rg.ajouter(x.person, bilan(ep, eps, compte), x.date,
+                           mois_avpf(ctx, faits.familles, x.person, ep, eps, compte));
         }
         const ChomageIndemnise chomage = b.jours_en(EpisodeState::UnemploymentCompensated) > Jours{0}
                                              ? chomage_apres_emploi(ep, eps, Emploi::Prive, avant)
@@ -104,7 +108,7 @@ DroitsArretes::DroitsArretes(const ContexteRg& ctx, const FaitsDroitsPropres& fa
         for (const DroitsRgId r : faits.droits_de[p]) {
             if (faits.dr.annee[r] < t) {
                 rg(p, faits.dr.annee[r], faits.dr.salaire_porte_au_compte[r], faits.dr.trimestres_cotises[r],
-                   faits.dr.trimestres_assimiles[r]);
+                   faits.dr.trimestres_assimiles[r], faits.dr.trimestres_avpf[r]);
             }
         }
         for (const DroitsAgircArrcoId r : faits.points_de[p]) {
@@ -119,7 +123,7 @@ DroitsArretes::DroitsArretes(const ContexteRg& ctx, const FaitsDroitsPropres& fa
         }
         if (i_rg < lot_rg.size() && lot_rg.person(i_rg) == p) {
             rg(p, t, lot_rg.salaire_porte_au_compte(i_rg), lot_rg.trimestres_cotises(i_rg),
-               lot_rg.trimestres_assimiles(i_rg));
+               lot_rg.trimestres_assimiles(i_rg), lot_rg.trimestres_avpf(i_rg));
             ++i_rg;
         }
         if (i_points < lot_points.size() && lot_points.person(i_points) == p) {
@@ -138,7 +142,7 @@ DroitsArretes::DroitsArretes(const ContexteRg& ctx, const FaitsDroitsPropres& fa
         .birth = faits.birth,
         .debut_activite = faits.debut_activite,
         .dr = DroitsRgColumns{vue<DroitsRgId>(rg_annee_), vue<DroitsRgId>(spc_), vue<DroitsRgId>(cotises_),
-                              vue<DroitsRgId>(assimiles_)},
+                              vue<DroitsRgId>(assimiles_), vue<DroitsRgId>(avpf_)},
         .droits_de = *droits_de_,
         .aa = DroitsAgircArrcoColumns{vue<DroitsAgircArrcoId>(aa_annee_), vue<DroitsAgircArrcoId>(tranche_1_),
                                       vue<DroitsAgircArrcoId>(tranche_2_)},

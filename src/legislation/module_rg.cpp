@@ -3,6 +3,7 @@
 #include "microsim/calendar.hpp"
 #include "microsim/engine/bilan.hpp"
 #include "microsim/legislation/agirc_arrco.hpp"
+#include "microsim/legislation/avpf.hpp"
 #include "microsim/legislation/cumul.hpp"
 #include "microsim/legislation/debut_activite.hpp"
 #include "microsim/legislation/droits_propres.hpp"
@@ -1192,6 +1193,9 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
     }
     LotAcquisitionRg acq;
     acq.commencer(ctx, t);
+    const FamillesRg familles{FamillesColumns{v.read<persons::Sex>(), birth, death, v.read<filiations::Parent>(),
+                                               v.read<filiations::Child>(), v.read<filiations::Upbringing>(),
+                                               v.read<persons::RangAvpf>()}};
     LotAcquisitionAgircArrco points;
     points.commencer(ctx, t);
     LotAcquisitionFp services;
@@ -1211,7 +1215,8 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
         const BilanAnnuel b = bilan(ep, eps, carriere);
         if (b.actif()) {
             const std::optional<Date> cloture = cloture_du_compte(effet, death[p]);
-            acq.ajouter(p, bilan(ep, eps, fenetre_acquisition(t, cloture, depart)), cloture);
+            const Fenetre compte = fenetre_acquisition(t, cloture, depart);
+            acq.ajouter(p, bilan(ep, eps, compte), cloture, mois_avpf(ctx, familles, p, ep, ep_groups[p], compte));
         }
         // Le dernier emploi peut être antérieur à l'année : toute la carrière est passée.
         const ChomageIndemnise chomage = b.jours_en(EpisodeState::UnemploymentCompensated) > Jours{0}
@@ -1247,7 +1252,8 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
             v.append<DroitsRg>(Field<droits_rg::Person>{p}, Field<droits_rg::Year>{t},
                                Field<droits_rg::SalairePorteAuCompte>{acq.salaire_porte_au_compte(i)},
                                Field<droits_rg::TrimestresCotises>{acq.trimestres_cotises(i)},
-                               Field<droits_rg::TrimestresAssimiles>{acq.trimestres_assimiles(i)});
+                               Field<droits_rg::TrimestresAssimiles>{acq.trimestres_assimiles(i)},
+                               Field<droits_rg::TrimestresAvpf>{acq.trimestres_avpf(i)});
         }
     }
 
@@ -1339,15 +1345,14 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
     const auto fp_groups = GroupIndex<PersonId, DroitsFpId>::from_keys(v.read<droits_fp::Person>(), carrieres);
     const auto dr_groups =
         GroupIndex<PersonId, DroitsRgId>::from_keys(v.read<droits_rg::Person>(), std::move(carrieres));
-    const FamillesRg familles{FamillesColumns{v.read<persons::Sex>(), birth, death, v.read<filiations::Parent>(),
-                                               v.read<filiations::Child>(), v.read<filiations::Upbringing>()}};
     const auto points_de = GroupIndex<PersonId, DroitsAgircArrcoId>::from_keys(v.read<droits_agirc_arrco::Person>(),
                                                                                std::move(avec_points));
     const FaitsDroitsPropres faits{
         .birth = birth,
         .debut_activite = v.read<persons::DebutActivite>(),
         .dr = DroitsRgColumns{v.read<droits_rg::Year>(), v.read<droits_rg::SalairePorteAuCompte>(),
-                              v.read<droits_rg::TrimestresCotises>(), v.read<droits_rg::TrimestresAssimiles>()},
+                              v.read<droits_rg::TrimestresCotises>(), v.read<droits_rg::TrimestresAssimiles>(),
+              v.read<droits_rg::TrimestresAvpf>()},
         .droits_de = dr_groups,
         .aa = DroitsAgircArrcoColumns{v.read<droits_agirc_arrco::Year>(),
                                       v.read<droits_agirc_arrco::PointsTranche1>(),

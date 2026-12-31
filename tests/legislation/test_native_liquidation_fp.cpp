@@ -79,7 +79,7 @@ struct Lot {
     std::vector<std::uint32_t> offsets{0};
     std::vector<Year> annee;
     std::vector<Cents> salaire;
-    std::vector<Trimestres> cotises, assimiles, services;
+    std::vector<Trimestres> cotises, assimiles, services, avpf;
     std::vector<std::uint32_t> offsets_services{0};
     std::vector<Year> annee_services;
     std::vector<Cents> traitement_services;
@@ -88,7 +88,7 @@ struct Lot {
     [[nodiscard]] LiquidationFpIn in() const {
         return {person, naissance, effet, deces, cessation, jours, actifs, bonification, majoration, enfants_rg, eleves,
                 traitement, derniere, CarriereLongueIn{debut_activite, annee_2023},
-                CarriereRg{offsets, annee, salaire, cotises, assimiles, services},
+                CarriereRg{offsets, annee, salaire, cotises, assimiles, services, avpf},
                 TraitementsFp{offsets_services, annee_services, traitement_services, jours_services}, {}, quinze_ans};
     }
 };
@@ -291,6 +291,7 @@ Lot lot_quelconque(Tirage tirage = Tirage::Quelconque) {
             lot.services.push_back(Trimestres{!publique ? 0 : complete ? 4 : *rc::gen::inRange(0, 5)});
             lot.cotises.push_back(Trimestres{publique && complete ? 0 : minimum ? 4 : *rc::gen::inRange(0, 5)});
             lot.assimiles.push_back(Trimestres{*rc::gen::inRange(0, 4) == 0 ? *rc::gen::inRange(0, 5) : 0});
+            lot.avpf.push_back(Trimestres{*rc::gen::inRange(0, 6) == 0 ? *rc::gen::inRange(0, 5) : 0});
         }
         lot.offsets.push_back(static_cast<std::uint32_t>(lot.annee.size()));
 

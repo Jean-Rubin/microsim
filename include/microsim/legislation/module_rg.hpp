@@ -86,7 +86,7 @@ struct LegislationRg {
                                 filiations::Child, filiations::Upbringing, episodes::Person, episodes::Start,
                                 episodes::End, episodes::State, episodes::Wage, episodes::Quotite, droits_rg::Person,
                                 droits_rg::Year, droits_rg::SalairePorteAuCompte, droits_rg::TrimestresCotises,
-                                droits_rg::TrimestresAssimiles, pensions::Person, pensions::Regime,
+                                droits_rg::TrimestresAssimiles, droits_rg::TrimestresAvpf, persons::RangAvpf, pensions::Person, pensions::Regime,
                                 pensions::Kind, pensions::Origin, pensions::Start, unions::PartnerA,
                                 unions::PartnerB, unions::Start, unions::End, unions::MarriageDate,
                                 droits_reversion::Person, droits_reversion::Origin, droits_reversion::Regime,
