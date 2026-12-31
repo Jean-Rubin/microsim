@@ -64,6 +64,7 @@ struct Prepared {
     std::unique_ptr<Legislation> reference;  ///< rejeu du passé : toujours le droit en vigueur
     std::unique_ptr<Legislation> simulated;  ///< simulation : avec la réforme du scénario
     EngineParams engine;
+    SituationConjugale situation;  ///< population de départ (synthetic.situation)
 };
 
 [[nodiscard]] std::expected<Prepared, std::string> prepare(const scenario::Scenario& s);

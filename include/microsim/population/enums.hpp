@@ -14,6 +14,8 @@ enum class Sex : std::uint8_t {
     Male = 1,
     Female = 2,
 };
+/// Rang d'un tableau par sexe : Male, Female.
+[[nodiscard]] constexpr std::size_t sex_index(Sex s) noexcept { return s == Sex::Male ? 0U : 1U; }
 
 /// Niveau de diplôme, en trois postes pour J1.
 enum class Diploma : std::uint8_t {

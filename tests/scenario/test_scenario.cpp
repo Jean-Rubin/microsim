@@ -34,7 +34,8 @@ std::string required_keys() {
            "/carriere_longue.csv\"\nduree_requise_avant_2023 = \"" MICROSIM_PARAMS_DIR
            "/duree_requise_avant_2023.csv\"\ncumul_emploi_retraite = \"" MICROSIM_PARAMS_DIR
            "/cumul_emploi_retraite.csv\"\nretraite_progressive = \"" MICROSIM_PARAMS_DIR
-           "/retraite_progressive.csv\"\ntaux_emploi = \"" MICROSIM_PARAMS_DIR "/taux_emploi.csv\"\n";
+           "/retraite_progressive.csv\"\ntaux_emploi = \"" MICROSIM_PARAMS_DIR "/taux_emploi.csv\"\n"
+           "demographie = \"" MICROSIM_PARAMS_DIR "/demographie\"\n";
 }
 
 ResolvedScenario resolve_ok(const std::filesystem::path& file, std::vector<std::string> sets = {}) {
@@ -98,38 +99,38 @@ TEST_CASE("descripteurs : chaque membre de chaque structure est décrit", "[fast
 TEST_CASE("fusion : tables en profondeur, tableaux remplacés", "[fast][scenario]") {
     const TempDir dir;
     dir.write("base.toml", "name = \"base\"\n" + required_keys() +
-                               "[synthetic.unions]\np_first = 0.8\np_married = 0.5\n"
+                               "[synthetic.unions]\nage_gap_mean = 1.5\nage_gap_sd = 4.5\n"
                                "[output]\npanel = [\"persons\", \"episodes\"]\n"
                                "[engine.salaire]\nexces_median = [1, 2, 3]\n");
     const auto leaf = dir.write("leaf.toml", "extends = \"base.toml\"\n"
-                                             "[synthetic.unions]\np_first = 0.7\n"
+                                             "[synthetic.unions]\nage_gap_mean = 2.0\n"
                                              "[output]\npanel = [\"pensions\"]\n"
                                              "[engine.salaire]\nexces_median = [7, 8, 9]\n");
     const ResolvedScenario r = resolve_ok(leaf);
     const Scenario& s = r.scenario;
     // Table : la clé surchargée change, sa voisine est conservée.
-    CHECK(s.synthetic.unions.p_first == 0.7);
-    CHECK(s.synthetic.unions.p_married == 0.5);
+    CHECK(s.synthetic.unions.age_gap_mean == 2.0);
+    CHECK(s.synthetic.unions.age_gap_sd == 4.5);
     // Tableau : remplacé, jamais concaténé.
     REQUIRE(s.output.panel.size() == 1);
     CHECK(s.output.panel[0] == PanelTable::Pensions);
     CHECK(s.engine.salaire.exces_median == std::array{Cents{7}, Cents{8}, Cents{9}});
     // Défauts du code pour tout ce qui n'est écrit nulle part.
-    CHECK(s.synthetic.unions.p_widowhood == SyntheticParams{}.unions.p_widowhood);
+    CHECK(s.synthetic.unions.p_same_sex == SyntheticParams{}.unions.p_same_sex);
     CHECK(s.name == "base");
 }
 
 TEST_CASE("fusion : chaîne de trois fichiers", "[fast][scenario]") {
     const TempDir dir;
     dir.write("a.toml", "name = \"a\"\n" + required_keys() +
-                            "[run]\nseed = 1\nhouseholds = 10\n[synthetic.unions]\np_first = 0.8\n");
+                            "[run]\nseed = 1\nhouseholds = 10\n[synthetic.unions]\nage_gap_mean = 1.5\n");
     dir.write("sub/b.toml", "extends = \"../a.toml\"\n[run]\nseed = 2\n[output]\npanel = [\"persons\"]\n");
     const auto c = dir.write("sub/deeper/c.toml", "extends = \"../b.toml\"\nname = \"c\"\n[run]\nseed = 3\n");
     const ResolvedScenario r = resolve_ok(c);
     CHECK(r.scenario.run.seed == 3);             // feuille
     CHECK(r.scenario.output.panel.size() == 1);  // milieu
     CHECK(r.scenario.run.households == 10);      // racine seulement
-    CHECK(r.scenario.synthetic.unions.p_first == 0.8);
+    CHECK(r.scenario.synthetic.unions.age_gap_mean == 1.5);
     CHECK(r.scenario.name == "c");
     REQUIRE(r.chain.size() == 3);
     CHECK(r.chain[0].path == (dir.path() / "a.toml").string());
@@ -168,7 +169,7 @@ TEST_CASE("erreurs : clé inconnue, type, longueur, avec fichier et chemin", "[f
     const ScenarioError sed = find("run.sed");
     CHECK(sed.kind == ScenarioErrorKind::UnknownKey);
     CHECK(sed.source == base.string());
-    CHECK(sed.line == 12);
+    CHECK(sed.line == 13);
     CHECK(sed.expected.find("seed") != std::string::npos);  // les clés valides sont proposées
 
     const ScenarioError bb = find("engine.mortality.gompertz_bb");
@@ -190,7 +191,7 @@ TEST_CASE("erreurs : clé inconnue, type, longueur, avec fichier et chemin", "[f
 
     // Le message lisible contient fichier, ligne, clé et type attendu.
     const std::string msg = describe(sed);
-    CHECK(msg.find(base.string() + ":12:1") != std::string::npos);
+    CHECK(msg.find(base.string() + ":13:1") != std::string::npos);
     CHECK(msg.find("run.sed") != std::string::npos);
 }
 
@@ -241,6 +242,7 @@ TEST_CASE("contrôles du scénario résolu", "[fast][scenario]") {
     CHECK(has_error(e, ScenarioErrorKind::MissingKey, "legislation.cumul_emploi_retraite"));
     CHECK(has_error(e, ScenarioErrorKind::MissingKey, "legislation.retraite_progressive"));
     CHECK(has_error(e, ScenarioErrorKind::MissingKey, "legislation.taux_emploi"));
+    CHECK(has_error(e, ScenarioErrorKind::MissingKey, "legislation.demographie"));
     CHECK(has_error(e, ScenarioErrorKind::InvalidValue, "run.replications"));
     CHECK(has_error(e, ScenarioErrorKind::InvalidValue, "name"));
     const auto ok = dir.write("ok.toml", "name = \"x\"\n" + required_keys());
@@ -259,10 +261,10 @@ TEST_CASE("contrôles du scénario résolu", "[fast][scenario]") {
 TEST_CASE("hash : indépendant de la mise en forme, sensible au contenu des entrées", "[fast][scenario]") {
     const TempDir dir;
     const auto a = dir.write("a.toml", "name = \"x\"\n" + required_keys() +
-                                           "[run]\nseed = 7\nhouseholds = 12\n[synthetic.unions]\np_first = 0.75\n");
+                                           "[run]\nseed = 7\nhouseholds = 12\n[synthetic.unions]\nage_gap_mean = 0.75\n");
     // Ordre des tables et des clés, commentaires, notations numériques et
     // chemin différents ; même contenu.
-    const auto b = dir.write("b.toml", "# commentaire\nname = 'x'\n[synthetic]\nunions.p_first = 7.5e-1\n\n"
+    const auto b = dir.write("b.toml", "# commentaire\nname = 'x'\n[synthetic]\nunions.age_gap_mean = 7.5e-1\n\n"
                                        "[run]\nhouseholds = 12 # même valeur\nseed = 0x7\n"
                                        "[legislation]\ntaux_emploi = \"" MICROSIM_PARAMS_DIR
                                        "/taux_emploi.csv\"\nfonction_publique = \"" MICROSIM_PARAMS_DIR
@@ -272,7 +274,7 @@ TEST_CASE("hash : indépendant de la mise en forme, sensible au contenu des entr
                                        "/duree_requise_avant_2023.csv\"\ncarriere_longue = \"" MICROSIM_PARAMS_DIR
                                        "/carriere_longue.csv\"\nhypotheses_macro = \"" MICROSIM_PARAMS_DIR
                                        "/../params/hypotheses_macro.csv\"\nbaremes = \"" MICROSIM_LEGISLATION_DIR
-                                       "/baremes\"\n");
+                                       "/baremes\"\ndemographie = \"" MICROSIM_PARAMS_DIR "/demographie\"\n");
     const ResolvedScenario ra = resolve_ok(a);
     const ResolvedScenario rb = resolve_ok(b);
     CHECK(ra.canonical == rb.canonical);
@@ -596,7 +598,8 @@ TEST_CASE("schéma : le scénario par défaut commenté est figé et se relit", 
         "legislation.duree_requise_avant_2023=\"" MICROSIM_PARAMS_DIR "/duree_requise_avant_2023.csv\"",
         "legislation.cumul_emploi_retraite=\"" MICROSIM_PARAMS_DIR "/cumul_emploi_retraite.csv\"",
         "legislation.retraite_progressive=\"" MICROSIM_PARAMS_DIR "/retraite_progressive.csv\"",
-        "legislation.taux_emploi=\"" MICROSIM_PARAMS_DIR "/taux_emploi.csv\""};
+        "legislation.taux_emploi=\"" MICROSIM_PARAMS_DIR "/taux_emploi.csv\"",
+        "legislation.demographie=\"" MICROSIM_PARAMS_DIR "/demographie\""};
     CHECK(resolve_ok(full, sets).sha256 == resolve_ok(minimal, {"name=\"x\""}).sha256);
 }
 

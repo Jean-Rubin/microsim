@@ -51,7 +51,7 @@ EngineParams union_params(double separation, double married_multiplier, double m
     EngineParams p;
     p.unions.separation_annual_rates.fill(separation);
     p.unions.married_multiplier = married_multiplier;
-    p.unions.marriage_annual_rate = marriage;
+    p.unions.marriage_annual_rates.fill(marriage);
     return p;
 }
 
@@ -271,4 +271,16 @@ TEST_CASE("unions : résultats identiques avec 1 et 4 threads", "[fast][engine][
     CHECK(!first_difference(initial, one).empty());
     INFO(first_difference(one, four));
     CHECK(first_difference(one, four).empty());
+}
+
+TEST_CASE("unions : le risque de mariage dépend de l'ancienneté du couple", "[fast][engine][unions]") {
+    // Mariage certain dans la deuxième tranche seulement, qui commence à trois ans d'union.
+    EngineParams params = union_params(0.0, 1.0, 0.0);
+    params.unions.seniority_cuts = {years{3}, years{6}, years{9}};
+    params.unions.marriage_annual_rates = {0.0, kCertain, 0.0, 0.0};
+    Population pop = couples(20);
+    run(pop, params, 2024y);
+    for (const UnionId u : pop.table<Unions>().row_ids()) {
+        CHECK(state(pop, u).marriage == Date{sys_days{2023y / January / 2}});
+    }
 }

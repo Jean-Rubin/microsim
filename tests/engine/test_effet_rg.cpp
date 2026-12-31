@@ -459,7 +459,7 @@ TEST_CASE("effet RG : la planification égale un balayage complet des 12 mois", 
     duree.decalage_duree_requise = Trimestres{-6};
     const TestLegislation duree_abaissee{duree};
     const legislation::ContexteRg& reference = reference_legislation();
-    const Population initial = population_avec_agents(kSeed, 300);
+    const Population initial = population_avec_agents(kSeed, 450);
 
     std::size_t au_depart = 0;
     std::size_t plus_tard = 0;
@@ -522,7 +522,7 @@ TEST_CASE("effet RG : la planification égale un balayage complet des 12 mois", 
 TEST_CASE("effet RG : même règle pour les deux modules de départ", "[fast][long][engine][effet_rg][omp]") {
     DepartureParams params;
     params.module = GENERATE(DepartureModule::TauxPlein, DepartureModule::HasardCale);
-    Population pop = population_avec_agents(kSeed, 300);
+    Population pop = population_avec_agents(kSeed, 450);
     const EssaiNaif naif{pop};
     make_departure(params, reference_legislation()).run(pop, YearContext{.year = 2019y, .seed = kSeed});
     std::size_t departs = 0;
@@ -550,7 +550,7 @@ TEST_CASE("effet RG : ni les épisodes ni les décès n'en dépendent", "[fast][
     // `avec`, il attend.
     EngineParams params;
     params.departure.module = DepartureModule::HasardCale;
-    Population avec = population_avec_agents(kSeed, 300);
+    Population avec = population_avec_agents(kSeed, 450);
     make_departure(params.departure, reference_legislation()).run(avec, YearContext{.year = 2019y, .seed = kSeed});
     Population sans = avec;
     const EssaiNaif naif{avec};

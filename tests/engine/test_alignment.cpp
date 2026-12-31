@@ -300,7 +300,7 @@ AlignmentParams pooled(const AlignmentParams& fine, int death_width, int birth_w
 
 }  // namespace
 
-// [omp] : 400 foyers, la génération synthétique passe par sa région parallèle.
+// [omp] : 1 000 foyers, la génération synthétique passe par sa région parallèle.
 TEST_CASE("alignement : totaux exacts, recomptés dans la population, 2020-2021", "[fast][long][alignment][omp]") {
     // Bandes de 10 ans (décès) et de 5 ans (naissances), deux jeux de cibles : les
     // taux fictifs sans jumeaux, et les mêmes × 1,3 (cible loin de l'espérance de
@@ -315,7 +315,7 @@ TEST_CASE("alignement : totaux exacts, recomptés dans la population, 2020-2021"
     // seuil Eᵢ/Λᵢ sous θmin (CappedLow, réalisé au plus juste : une ou deux personnes) ; une cible de 1 ne l'est
     // pas si toutes ont un seuil au-dessus de θmax (CappedHigh, personne).
     std::size_t off_total = 0;
-    const Population initial = replayed_population(kSeed, 400);
+    const Population initial = replayed_population(kSeed, 1'000);
     for (const auto& [scale, twins] : {std::pair{1.0, 0.0}, std::pair{1.3, 0.2}}) {
         {
             EngineParams params = aligned_params(2020y, 2021y, scale);
@@ -385,7 +385,7 @@ TEST_CASE("alignement : nombres aléatoires communs, réforme du marché du trav
     // travail, les tirages sont les mêmes : θ, décès, naissances et journal
     // identiques.
     const EngineParams params = aligned_params(2020y, 2022y);
-    const Population initial = replayed_population(kSeed, 150);
+    const Population initial = replayed_population(kSeed, 250);
     Population reference = initial;
     Population reform = initial;
     HazardScales scales;
@@ -414,7 +414,8 @@ TEST_CASE("alignement : changer la cible d'une cellule ne change aucun décès h
             std::get<TargetRate>(t.value).per_head *= 1.5;
         }
     }
-    const Population initial = replayed_population(kSeed, 150);
+    // 1 500 foyers : une vingtaine d'hommes de cet âge meurent dans l'année.
+    const Population initial = replayed_population(kSeed, 1'500);
     Population a = initial;
     Population b = initial;
     REQUIRE(run(a, base, 2020y).has_value());
@@ -447,7 +448,7 @@ TEST_CASE("alignement : cellules impossibles plafonnées, signalées, et erreur 
         TargetBand{2020y, DemographicEvent::Death, Sex::Female, 60, 99, Count{0}},
     };
     REQUIRE(check_params(params).has_value());
-    const Population initial = replayed_population(kSeed, 150);
+    const Population initial = replayed_population(kSeed, 250);
 
     Population reported = initial;
     REQUIRE(run(reported, params, 2020y).has_value());
@@ -488,7 +489,7 @@ namespace {
 double death_lambda(const MortalityParams& m, Sex sex, Date birth, Date from, Date to) {
     const Date omega = add_years(birth, m.omega);
     const auto rate_at = [&](Date d) {
-        return d >= omega ? hazard::kInfinite : hazard::per_day(m.annual_rate(sex, age_on(birth, d)));
+        return d >= omega ? hazard::kInfinite : hazard::per_day(m.gompertz(sex, age_on(birth, d)));
     };
     const auto pieces =
         hazard::date_pieces(from, to, std::array<Date, 2>{next_birthday_after(birth, from), omega}, rate_at);
@@ -510,7 +511,7 @@ TEST_CASE("alignement : θ = 1 retrouvé par cellule, cible = espérance sans al
     // θc proche de la normale) ; Σ zc² suit alors à peu près un χ² à C degrés de
     // liberté, et on exige Σ zc² sous son quantile 99,9 % (Wilson-Hilferty). Un
     // test à 4σ cellule par cellule multiplierait les faux positifs.
-    const Population initial = replayed_population(kSeed, 31'000);
+    const Population initial = replayed_population(kSeed, 45'000);
     const EngineParams base{};
     const Date jan1 = first_day_of(2020y);
     const Date next = first_day_of(2021y);
@@ -569,7 +570,7 @@ TEST_CASE("alignement : dérive de θ sous les cibles fictives, 10⁵ personnes,
     const EngineParams plain{};
     // 10⁴ personnes sous sanitizers (support/test_scale.hpp) : la tolérance
     // s'étalonne sur l'erreur-type de la pente.
-    const Population initial = replayed_population(kSeed, slow_test_size(31'000));
+    const Population initial = replayed_population(kSeed, slow_test_size(45'000));
 
     Population unaligned = initial;
     auto t = steady_clock::now();

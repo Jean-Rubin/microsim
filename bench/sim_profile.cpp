@@ -49,7 +49,7 @@ using Clock = std::chrono::steady_clock;
 
 struct Options {
     std::filesystem::path scenario = std::filesystem::path{MICROSIM_SCENARIOS_DIR} / "reference.toml";
-    std::uint32_t households = 28'200;  // environ 10⁵ personnes à T0
+    std::uint32_t households = 43'000;  // environ 10⁵ personnes vivantes à T0
     int last_year = 2070;
     int threads = 1;
     int repetitions = 1;
@@ -194,6 +194,7 @@ Repetition run_once(const scenario::Scenario& s, const app::pipeline::Prepared& 
     auto t0 = Clock::now();
     SyntheticParams sp = s.synthetic;
     sp.households = o.households;
+    sp.situation = p.situation;
     auto generated = generate_synthetic_population(rng::Seed{s.run.seed}, sp, p.engine, {}, rng::Replication{0});
     if (!generated) {
         die("population synthétique");

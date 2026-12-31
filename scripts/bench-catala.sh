@@ -43,7 +43,7 @@ mkdir -p "$OUT"
 REPS=${MICROSIM_BENCH_REPS:-20}
 PIN_CPU=${MICROSIM_BENCH_CPU:-2}
 SIM_REPS=${MICROSIM_SIM_REPS:-5}
-SIM_HOUSEHOLDS=${MICROSIM_SIM_HOUSEHOLDS:-28200}
+SIM_HOUSEHOLDS=${MICROSIM_SIM_HOUSEHOLDS:-43000}
 # Le lanceur /usr/bin/perf d'Ubuntu refuse un noyau qu'il ne connaît pas (WSL2) :
 # on appelle directement le binaire de linux-tools-generic.
 PERF=${PERF:-$(ls -d /usr/lib/linux-tools/*/perf 2>/dev/null | tail -1)}
@@ -151,7 +151,7 @@ step_callgrind() {
   local d
   d=$(mktemp -d)
   valgrind --tool=callgrind --callgrind-out-file="$d/cg.out" \
-    build/profile/bench/microsim_sim_profile --households 2820 --last-year 2030 --threads 1 --json /dev/null
+    build/profile/bench/microsim_sim_profile --households 4300 --last-year 2030 --threads 1 --json /dev/null
   # Pas d'échantillonnage : chaque instruction est comptée. On reconstruit des
   # « piles » à partir des coûts inclusifs de callgrind_annotate --inclusive.
   # Les 400 premières lignes suffisent (fonctions triées par coût inclusif).

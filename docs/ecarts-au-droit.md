@@ -2,7 +2,7 @@
 
 Toute différence entre le modèle et la législation est inscrite ici (SPEC.md § 6.1), dans le même commit que le code qui l'introduit.
 
-Une mesure « à 10⁵ personnes » décrit la population de la tâche qui l'a faite. La tâche 7 de J5 a changé les carrières, les salaires, l'emploi public et les départs d'avant 2020 : les mesures d'EAD-035, 036, 046, 050, 057, 071, 072, 073, 079, 080, 081 et 082 sont postérieures ; **les autres décrivent l'ancienne population**, et ne valent que comme ordres de grandeur.
+Une mesure « à 10⁵ personnes » décrit la population de la tâche qui l'a faite. La tâche 7 de J5 a changé les carrières, les salaires, l'emploi public et les départs d'avant 2020 : les mesures d'EAD-036, 046, 050, 057, 071, 072, 073, 079, 080 et 081 sont postérieures ; **les autres décrivent l'ancienne population**, et ne valent que comme ordres de grandeur. La tâche 8 a refait la population de départ, les couples et les décès : EAD-035, 082 à 086 sont postérieures ; les mesures de la tâche 7 sont à leur tour des ordres de grandeur.
 
 ## Modèle d'entrée
 
@@ -474,7 +474,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   - **succession** : la récupération sur l'actif net du défunt n'est pas calculée ;
   - **arrondi** : le montant mensuel est tronqué au centime, une seule fois, après le partage entre deux allocataires.
 - **Justification** : le modèle ne connaît ni patrimoine, ni inaptitude, ni comportement de demande ; son bilan des revenus est annuel.
-- **Biais attendu** : allocataires et masse de l'ASPA **surestimés**, surtout par l'absence de non-recours et de patrimoine. Allocation sous-estimée pour les inaptes de moins de 65 ans. Après une baisse récente de revenus, droit ouvert trop tard ; ouverture à 65 ans et révisions retardées de six mois en moyenne, dans les deux sens. Un chômeur indemnisé peut recevoir l'ASPA à tort. À 10⁵ personnes, `TauxPlein`, 4 542 allocataires au 31 décembre 2020 (1 596 avant la tâche 7 de J5), soit un cinquième des 65 ans et plus, quatre fois la part observée environ. Causes : aucun non-recours ; 77 % des 65 ans et plus vivent seuls dans la population synthétique, bien plus qu'en réalité (tâches 8 et 9) ; les pensions des femmes ont baissé de 27 %, ce qui les rapproche des valeurs publiées. La masse de l'ASPA n'a pas de valeur descriptive avant les tâches 8, 9 et 12.
+- **Biais attendu** : allocataires et masse de l'ASPA **surestimés**, surtout par l'absence de non-recours et de patrimoine. Allocation sous-estimée pour les inaptes de moins de 65 ans. Après une baisse récente de revenus, droit ouvert trop tard ; ouverture à 65 ans et révisions retardées de six mois en moyenne, dans les deux sens. Un chômeur indemnisé peut recevoir l'ASPA à tort. À 10⁵ personnes, `TauxPlein`, 7,7 % des 65 ans et plus sont allocataires fin 2020 (19,7 % avant la tâche 8 de J5, quand 77 % d'entre eux vivaient seuls), contre 4 à 5 % en réalité. Première cause restante : aucun non-recours (tâche 12). La masse de l'ASPA n'a pas de valeur descriptive avant.
 - **Tests** : `legislation/commun/tests/test_aspa.catala_fr` (douze cas types) ; `tests/legislation/test_aspa.cpp` (mêmes cas dans les deux backends, leviers, erreurs, balayage du plafond, barème projeté, tri natif) ; `tests/legislation/test_aspa_simulation.cpp` (foyers examinés, allocation qui cesse et reprend, veuvage, décès, échec, réforme, carrière longue, audit) ; `tests/engine/test_simulate_full.cpp` (situations présentes sur 10⁴ personnes) ; `tests/legislation/test_ressources_reversion.cpp` (veuve polypensionnée, réversion ou pension suspendue et capitaux écartés, seconde pension, fraction).
 - **Depuis** : J3, tâche 9 ; appelée par la simulation depuis la tâche 10 ; ressources vérifiées à la tâche 10 de J4 ; carrières longues à la tâche 0 de J5.
 
@@ -1127,3 +1127,56 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Biais attendu** : pension moyenne de droit direct des retraités de 2020, modèle puis DREES : 1 146 et 1 177 € pour les femmes, 1 866 et 1 957 € pour les hommes (1 577 et 1 419 € dans l'ancien modèle). Nouveaux retraités de 2021 à 2023, `TauxPlein` : 1 617 et 1 313 €, 2 164 et 1 848 €, trop hauts. Pensions du SRE trop basses de 20 à 29 %. Sans la correction de structure, la masse de 2020 baisserait de 7 % au régime général et de 17 % à l'Agirc-Arrco.
 - **Tests** : `tests/population/test_carriere.cpp` (niveaux, persistance, profil, écarts types, salaire moyen au niveau du SMPT) ; `tests/engine/test_bilan.cpp`, « profil des salaires par âge » ; invariant `EffetSalaireOutOfRange`.
 - **Depuis** : J5, tâche 7.
+
+### EAD-083 — Mortalité : tables de l'Insee, écart selon le diplôme
+
+- **Référence** : aucune règle de droit ; quotients de l'Insee ([sources-J5.md](sources-J5.md), § 11).
+- **Traitement** : imputation stochastique.
+- **Description** : le risque de décès dépend du sexe, de l'année, de l'âge atteint dans l'année et du diplôme. Il est constant du 1er janvier au 31 décembre. Les nés de l'année ne courent aucun risque avant le 1er janvier suivant : leurs décès sont retranchés des naissances. Avant 1962, le quotient de 1962 vaut. À partir de 96 ans, les quotients prolongent la courbe des âges 85 à 95, sans dépasser 0,7. Personne ne vit au-delà de 120 ans.
+- **Diplôme** : trois classes, moyennes simples des cinq de l'Insee. Les rapports entre classes sont ceux de 2020 à 2022, constants jusqu'en 2070 et dans le passé, les mêmes pour toutes les générations. Ils ne changent pas la moyenne de chaque sexe et de chaque âge : la part de chaque diplôme parmi les survivants avance d'année en année à partir de 2020. L'alignement, lui, multiplie toutes les classes par le même facteur.
+- **Justification** : l'Insee ne publie ni projection par diplôme, ni quotients fiables après 100 ans.
+- **Source** : Insee, projections de population de juin 2026, scénario central ; Insee, tables de mortalité par diplôme, 2020-2022.
+- **Biais attendu** : aucun effet du revenu ni de la vie en couple à diplôme donné, alors que les plus riches et les personnes en couple vivent plus longtemps : durée des grosses pensions sous-estimée. Le conjoint survivant d'une personne peu diplômée est lui-même souvent peu diplômé, ce que le modèle ne rend qu'à travers l'appariement.
+- **Tests** : `tests/population/test_demographie.cpp` (quotients, moyenne conservée, sens de l'écart, année civile) ; `tests/engine/test_transitions.cpp`, `tests/engine/test_alignment.cpp`.
+- **Depuis** : J5, tâche 8.
+
+### EAD-084 — Population de départ : couples observés, passé imputé
+
+- **Référence** : CSS, art. L. 353-1 à L. 353-3 (réversion : mariage, durée, conjoints divorcés).
+- **Traitement** : imputation stochastique.
+- **Description** : le sexe, l'âge et la situation conjugale au 1er janvier 2020 sont ceux de l'Insee : mariés ou pacsés, en union libre, veufs, divorcés, célibataires. Le passé est tiré ensuite, compatible avec cette situation :
+  - **couples** : écart d'âge normal, de 2,5 ans en moyenne, écart type 4,3, borné à 15 ans ; 1 % de couples de même sexe ; mise en couple vers 22 ans (femmes nées en 1955 ou avant) à 24,5 ans (nées en 1980 ou après), avec 5 à 10 % de mises en couple tardives ; mariage immédiat jusqu'en 1970, puis dans un délai qui atteint dix ans au plus à partir de 1990 ;
+  - **veuves et veufs** : le conjoint est mort selon la mortalité de l'époque. Un veuf n'a pas eu d'autre conjoint ;
+  - **divorcés** : durée de l'union de 14 ans en moyenne, ruptures 70 % plus rares avant la loi de 1975. L'ex-conjoint est dans la population ; il est divorcé lui aussi, mort depuis, ou remarié ;
+  - **célibataires** : 27 % des hommes nés en 1955 ou avant et 50 % de ceux nés en 1980 ou après ont déjà vécu en couple.
+- **Justification** : l'Insee publie la situation à une date, pas les biographies. Partir de l'état observé garantit les effectifs dont dépendent réversion et ASPA.
+- **Source** : Insee, tableau MAR5. Tous les paramètres du passé sont **arbitraires**, sauf l'écart d'âge moyen, dont l'ordre de grandeur vient de l'Insee ([sources-J5.md](sources-J5.md), § 11).
+- **Biais attendu** : le mariage est tiré selon l'âge de la femme : parmi les hommes de 20 à 29 ans, 2 points de mariés en trop et autant d'unions libres en moins. Personne n'a connu deux mariages successifs, sauf l'ex-conjoint remarié : partage des réversions trop rare. Ancienneté des mariages incertaine. Les situations au 1er janvier sont celles de la population des ménages et des communautés, sans distinguer les séparés non divorcés.
+- **Tests** : `tests/population/test_demographie.cpp` (pyramide, parts par âge, veuvages) ; `tests/population/test_synthetic.cpp`, `test_coverage.cpp` (invariants, cas limites).
+- **Depuis** : J5, tâche 8.
+
+### EAD-085 — Enfants : fécondité selon le couple et le rang, enfants adultes hors du foyer
+
+- **Référence** : CSS, art. L. 351-4 (trimestres d'enfant) et L. 351-12 (majoration de 10 % pour trois enfants).
+- **Traitement** : imputation stochastique ; simplification documentée.
+- **Description** :
+  - **taux** : ceux de l'Insee par année et par âge atteint, répartis selon la vie en couple (1,6 en couple, 0,3 hors couple) et le nombre d'enfants déjà nés (1,6 sans enfant, 1,8 avec un, 0,6 avec deux, 0,45 au-delà), sans changer le taux moyen de l'âge ;
+  - **passé** : mêmes taux, multipliés par 0,95 à 1,13 selon la génération de la mère, parce que les vies en couple tirées au passé ne sont pas celles que supposent les taux ;
+  - **enfants adultes** : un enfant majeur à T0 est une autre personne de la population, sans lien connu avec ses parents. Dans la famille de ses parents, il reste une ligne sans carrière, qui **sort du modèle le jour de ses 18 ans** (`persons::DeathDate`). Les parents gardent ainsi leurs droits d'enfant.
+- **Justification** : garder les enfants adultes compterait deux fois les actifs. Les droits d'enfant ne dépendent que des naissances et des années d'éducation, antérieures.
+- **Source** : Insee, projections de 2026 (taux) ; Insee, enquête Famille et logements 2011 (répartition des femmes selon le nombre d'enfants).
+- **Réglé à la main** : les multiplicateurs de rang et de génération, sur la descendance donnée par les taux de l'Insee et sur l'enquête de 2011. Se comparer à ces données ne valide donc rien.
+- **Biais attendu** : les hommes ont trop peu d'enfants (environ 1,6 contre 1,8 à 1,95, et 26 % sans enfant contre 16 à 20 %), surtout les divorcés : majoration de 10 % des hommes sous-estimée. Aucune transmission, aide familiale ni parenté entre générations adultes à T0.
+- **Tests** : `tests/population/test_demographie.cpp` (taux conservés, descendance, enfants sortis à 18 ans) ; `tests/engine/test_households.cpp` (couple, rang).
+- **Depuis** : J5, tâche 8.
+
+### EAD-086 — Unions après 2020 : taux par ancienneté, pacs compté comme un mariage
+
+- **Référence** : CSS, art. L. 353-1 : la réversion suppose un mariage ; un partenaire de pacs n'y a pas droit. Pour l'ASPA, le partenaire de pacs et le concubin comptent comme un conjoint (art. L. 815-9 ; déjà appliqué, EAD-035).
+- **Traitement** : simplification documentée ; imputation stochastique.
+- **Description** : `unions::MarriageDate` couvre le mariage et le pacs. Un survivant pacsé reçoit donc une réversion à laquelle il n'a pas droit, dans les régimes qui exigent un mariage. Risque annuel de rupture de 12, 7, 4,5 et 1 % selon l'ancienneté, multiplié par 0,3 pour un couple marié ou pacsé. Risque annuel de mariage ou de pacs de 16, 9, 5 et 3 %. Ces taux sont constants jusqu'en 2070.
+- **Justification** : la table `Unions` n'a qu'une forme d'union légale, et les générations actuelles de veufs sont presque toutes mariées : l'Insee compte moins de 1 % de pacsés après 70 ans en 2020.
+- **Source** : Insee, ruptures de couples (Costemalle, 2017) et situation conjugale en 2020. Valeurs **réglées à la main** sur les flux publiés de ruptures et de mariages, jamais sur une ligne `validation`.
+- **Biais attendu** : réversions trop fortes à long terme, quand les générations pacsées seront veuves. À 10⁵ personnes, les unions légales conclues après 2019 portent 4 % de la masse des réversions du régime général en 2040 et 22 % en 2070 : 0,8 % de la masse de tous les régimes en cumul de 2020 à 2070, 1,5 % en 2070. L'erreur est une fraction de ces chiffres, la part des pacs jamais transformés en mariage. La part des 65 ans et plus sans union passe de 40 % en 2020 à 50 % en 2060.
+- **Tests** : `tests/engine/test_matrimonial.cpp` (ruptures et mariages par ancienneté).
+- **Depuis** : J5, tâche 8.

@@ -609,9 +609,9 @@ ReformeRg aod_plus_1an() {
 }  // namespace
 
 TEST_CASE("backend natif : simulation complète identique au bit près", "[slow][legislation][omp]") {
-    // 2 820 foyers (282 sous sanitizers), 2020-2070, rejeu par le backend Catala
+    // 4 300 foyers (430 sous sanitizers), 2020-2070, rejeu par le backend Catala
     // de référence puis simulation par chacun des deux backends.
-    const Population initial = replayed_population(kSeed, slow_test_size(2'820));
+    const Population initial = replayed_population(kSeed, slow_test_size(4'300));
     SECTION("droit en vigueur") {
         const TestLegislation catala;
         const NativeTestLegislation natif;

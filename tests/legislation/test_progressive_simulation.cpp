@@ -656,7 +656,7 @@ Bilan bilan_des_retraites_progressives(const Population& pop) {
 TEST_CASE("retraite progressive simulée : chaque année contrôlée et auditée", "[slow][legislation][progressive][omp]") {
     // Tous disposés, dans une population où l'emploi public est fréquent. simulate() arrête l'exécution
     // à la première violation, au premier échec législatif ou au premier écart de l'audit.
-    Population pop = population_avec_agents(kSeed, slow_test_size(400));
+    Population pop = population_avec_agents(kSeed, slow_test_size(600));
     EngineParams params;
     params.departure.module = GENERATE(DepartureModule::TauxPlein, DepartureModule::HasardCale);
     params.departure.progressive.propension = {1.0, 1.0};

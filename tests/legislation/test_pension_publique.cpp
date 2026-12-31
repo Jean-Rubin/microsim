@@ -661,7 +661,7 @@ TEST_CASE("pension publique : chaque jour d'emploi compte dans un seul régime",
     //      salaire porté au compte du régime général celui de l'emploi privé seul ;
     //   2. au départ, les trimestres de services comptent soit dans la pension publique, soit dans
     //      celle du régime général : jamais dans les deux, jamais dans aucune.
-    Population pop = population_avec_agents(kSeed, 150);
+    Population pop = population_avec_agents(kSeed, 225);
     const legislation::ContexteRg& ctx = reference_legislation();
     if (GENERATE(false, true)) {
         const EngineParams params{};

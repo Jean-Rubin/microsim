@@ -715,7 +715,7 @@ void check_pair(std::uint32_t households, Year last, std::optional<double> prope
         CHECK(anticipes > 0);
         // Le lien reste étroit : le contrôle 7.1 garde son pouvoir.
         CHECK(scope.linked[1] + scope.linked[2] < scope.neither / 2);
-        if (propension == 1.0 && households >= 2820) {
+        if (propension == 1.0 && households >= 4300) {
             CHECK(progressives > 0);
         }
         WARN(scope.describe("âge + 1 an") << " ; " << progressives << " retraites progressives nées de la réforme");
@@ -795,7 +795,7 @@ void check_reversion_pair(std::uint32_t households, Year last) {
 }
 
 /// Taille de référence des simulations appariées : environ 10⁴ personnes à T0.
-constexpr std::uint32_t kReferenceHouseholds = 2820;
+constexpr std::uint32_t kReferenceHouseholds = 4300;
 
 /// Minimum contributif relevé : aucune trajectoire ne change (TauxPlein ne lit pas de
 /// montant). La pension propre augmente chez des personnes concernées ; les réversions et
@@ -1303,17 +1303,17 @@ StateGap state_gap(const Population& ref, const Population& reform, std::span<co
 
 TEST_CASE("écarts appariés : non-concernés identiques, divergence au départ de référence",
           "[fast][long][paired][omp]") {
-    check_pair(80, 2030y);
+    check_pair(130, 2030y);
 }
 
 TEST_CASE("écarts appariés : non-concernés identiques sur 10⁴ personnes, 2020-2070", "[slow][paired][omp]") {
     // Sous sanitizers, au moins 600 ménages, pour atteindre la plupart des situations rares.
-    check_pair(std::max(slow_test_size(2820), 600U), 2070y);
+    check_pair(std::max(slow_test_size(4300), 600U), 2070y);
 }
 
 TEST_CASE("écarts appariés : non-concernés identiques, chacun disposé à une retraite progressive",
           "[slow][paired][omp][progressive]") {
-    check_pair(std::max(slow_test_size(2820), 600U), 2070y, 1.0);
+    check_pair(std::max(slow_test_size(4300), 600U), 2070y, 1.0);
 }
 
 TEST_CASE("écarts appariés avec HasardCale : non-concernés identiques, départs avancés expliqués",
@@ -1333,7 +1333,7 @@ TEST_CASE("écarts appariés avec HasardCale : non-concernés identiques, dépar
         params.departure.module = DepartureModule::HasardCale;
         params.departure.hasard.risque_surcote = risque_surcote;
         params.departure.progressive.propension = {0.0, 0.0};
-        const Population initial = replayed_population(kSeed, 400, params);
+        const Population initial = replayed_population(kSeed, 700, params);
         Branch ref{initial, ref_law.context()};
         Branch reform{initial, reform_law.context()};
         ref.run_until(params, ref_law.context(), horizon);
@@ -1515,7 +1515,7 @@ TEST_CASE("écarts appariés : champ d'une réforme", "[fast][paired]") {
 
 TEST_CASE("écarts appariés : anciennes règles du cumul maintenues, ni date ni épisode ne change",
           "[fast][long][paired][omp][cumul]") {
-    check_cumul_pair(anciennes_regles(), reprises_frequentes(), 100, 2038y);
+    check_cumul_pair(anciennes_regles(), reprises_frequentes(), 250, 2038y);
 }
 
 TEST_CASE("écarts appariés : anciennes règles du cumul maintenues sur 10⁴ personnes, 2020-2070",
@@ -1533,7 +1533,7 @@ TEST_CASE("écarts appariés : seuil et part du cumul, seules les réductions ch
     legislation::ReformeCumul reforme;
     reforme.coefficient_seuil = Taux{0};
     reforme.part_apres_age_legal = Taux{100'000};
-    check_cumul_pair(reforme, reprises_frequentes(), 100, 2038y);
+    check_cumul_pair(reforme, reprises_frequentes(), 250, 2038y);
 }
 
 TEST_CASE("écarts appariés : champ des règles du cumul, à la main", "[fast][paired][cumul]") {
@@ -1653,15 +1653,15 @@ TEST_CASE("écarts appariés : champ des règles du cumul, à la main", "[fast][
 TEST_CASE("écarts appariés : fin du plafond de la réversion, seuls les bénéficiaires visés changent",
           "[fast][long][paired][omp]") {
     // [omp] : l'audit de 60 ménages dépasse une tranche, donc ouvre une région OpenMP.
-    check_reversion_pair(60, 2032y);
+    check_reversion_pair(100, 2032y);
 }
 
 TEST_CASE("écarts appariés : fin du plafond de la réversion sur 10⁴ personnes, 2020-2070", "[slow][paired][omp]") {
-    check_reversion_pair(slow_test_size(2820), 2070y);
+    check_reversion_pair(slow_test_size(4300), 2070y);
 }
 
 TEST_CASE("écarts appariés : minimum contributif relevé, aucune trajectoire ne change", "[fast][long][paired][omp]") {
-    check_minimum_pair(40, 2032y);
+    check_minimum_pair(300, 2032y);
 }
 
 TEST_CASE("écarts appariés : minimum contributif relevé sur 10⁴ personnes, 2020-2070", "[slow][paired][omp]") {
@@ -1670,7 +1670,7 @@ TEST_CASE("écarts appariés : minimum contributif relevé sur 10⁴ personnes, 
 
 TEST_CASE("écarts appariés : traitement moyen de 25 ans, aucune date ne change", "[fast][long][paired][omp][fp]") {
     // Assez de foyers pour que des fonctionnaires partent de 2028 à 2032.
-    check_traitement_pair(200, 2032y);
+    check_traitement_pair(300, 2032y);
 }
 
 TEST_CASE("écarts appariés : traitement moyen de 25 ans sur 10⁴ personnes, 2020-2070", "[slow][paired][omp][fp]") {
@@ -1680,7 +1680,7 @@ TEST_CASE("écarts appariés : traitement moyen de 25 ans sur 10⁴ personnes, 2
 TEST_CASE("écarts appariés avec HasardCale : traitement moyen de 25 ans, aucune date ne change",
           "[fast][long][paired][omp][fp]") {
     // Le risque de partir dépend de l'âge, de la décote et de la surcote, jamais d'un montant.
-    check_traitement_pair(200, 2032y, DepartureModule::HasardCale);
+    check_traitement_pair(300, 2032y, DepartureModule::HasardCale);
 }
 
 TEST_CASE("écarts appariés : champ de la réforme du traitement de référence, à la main", "[fast][paired][fp]") {
@@ -2531,7 +2531,7 @@ TEST_CASE("divergence : réforme du marché du travail (chômage indemnisé × 0
     // de l'année (J3, tâche 1). L'efficacité des nombres aléatoires communs se lit
     // dans la part des jours passés dans un état différent après la divergence, pas
     // dans l'effectif « Other », qui compte aussi les effets réels de la réforme.
-    const std::uint32_t households = slow_test_size(2820);
+    const std::uint32_t households = slow_test_size(4300);
     constexpr Year kLast = 2030y;
     const legislation::ContexteRg& ctx = reference_legislation();
     EngineParams params;

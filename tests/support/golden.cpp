@@ -29,7 +29,7 @@ using scenario::PanelTable;
 // Horizon 2035 : la réforme « âge + 1 an » n'agit qu'à compter de 2028, sur les
 // natifs de 1965 et après. Moins de 256 foyers et un seul thread : aucune équipe
 // OpenMP n'est ouverte, le test tourne aussi sous TSan avec GCC.
-constexpr std::string_view kHouseholds = "run.households=60";
+constexpr std::string_view kHouseholds = "run.households=90";
 constexpr std::string_view kLastYear = "run.last_year=2035";
 constexpr int kThreads = 1;
 

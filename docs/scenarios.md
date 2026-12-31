@@ -41,8 +41,8 @@ Les contrôles de valeurs sont ceux du code : `check_params` (générateur et mo
 - **Tout le reste, tableaux compris** (y compris les tableaux de tables) : remplacé en entier, jamais concaténé ni fusionné élément par élément.
 - **Clé inconnue** : erreur, avec la liste des clés valides à cet endroit. Pour attribuer chaque faute au bon fichier, chaque fichier et chaque `--set` est d'abord validé seul (clés et types), avant la fusion.
 - **Types** : un entier est accepté pour un flottant (si |n| ≤ 2⁵³, donc exact) ; un flottant n'est jamais accepté pour un entier. Les tableaux de longueur fixe (`std::array`) doivent avoir exactement la longueur attendue.
-- **Chemins d'entrée** (`legislation.baremes`, `legislation.hypotheses_macro`, `legislation.fonction_publique`, `legislation.carriere_longue`, `legislation.duree_requise_avant_2023`, `legislation.cumul_emploi_retraite`, `legislation.retraite_progressive`, `legislation.taux_emploi`, `alignment.file`) : relatifs au fichier qui les **déclare**, pas à la feuille ; un `--set` est relatif au répertoire courant.
-- **Clés obligatoires** : `name`, `legislation.baremes`, `legislation.hypotheses_macro`, `legislation.fonction_publique` (parts des versants et des primes), `legislation.taux_emploi` (taux d'emploi observés, qui règlent l'accès à l'emploi), `legislation.carriere_longue` (âges abaissés), `legislation.duree_requise_avant_2023` (durée requise de la rédaction de 2014), `legislation.cumul_emploi_retraite` (seuils et dates du cumul), `legislation.retraite_progressive` (âge, durée et quotité), et `alignment.file` si `alignment.source = "file"`. Toutes les autres ont un défaut.
+- **Chemins d'entrée** (`legislation.baremes`, `legislation.hypotheses_macro`, `legislation.fonction_publique`, `legislation.carriere_longue`, `legislation.duree_requise_avant_2023`, `legislation.cumul_emploi_retraite`, `legislation.retraite_progressive`, `legislation.taux_emploi`, `legislation.demographie`, `alignment.file`) : relatifs au fichier qui les **déclare**, pas à la feuille ; un `--set` est relatif au répertoire courant.
+- **Clés obligatoires** : `name`, `legislation.baremes`, `legislation.hypotheses_macro`, `legislation.fonction_publique` (parts des versants et des primes), `legislation.taux_emploi` (taux d'emploi observés, qui règlent l'accès à l'emploi), `legislation.carriere_longue` (âges abaissés), `legislation.duree_requise_avant_2023` (durée requise de la rédaction de 2014), `legislation.cumul_emploi_retraite` (seuils et dates du cumul), `legislation.retraite_progressive` (âge, durée et quotité), `legislation.demographie` (dossier : mortalité, fécondité, situation conjugale), et `alignment.file` si `alignment.source = "file"`. Toutes les autres ont un défaut.
 - **`--set clé=valeur`** : la valeur est lue comme du TOML (`--set name='"x"'` pour une chaîne, `--set 'output.panel=["persons"]'` pour un tableau). Un `--set` est une surcouche d'une seule clé, appliquée après la chaîne ; `--set extends=…` est refusé.
 
 Les erreurs donnent le fichier (ou `--set n°k`), la ligne et la colonne, le chemin complet de la clé, le type attendu et ce qui a été trouvé ; elles sont toutes rapportées, pas seulement la première.
@@ -263,14 +263,14 @@ Portée de la garantie :
 
 ## Non-régression : `tests/golden/`
 
-Le contenu décodé des sorties est figé en texte (`;`, dates ISO, champ vide pour une valeur absente) sur les scénarios du dépôt, réduits à 60 foyers, 2020-2035, une réplication. Les backends Catala et natif sont comparés aux mêmes fichiers (`tests/app/test_golden.cpp`).
+Le contenu décodé des sorties est figé en texte (`;`, dates ISO, champ vide pour une valeur absente) sur les scénarios du dépôt, réduits à 90 foyers, 2020-2035, une réplication. Les backends Catala et natif sont comparés aux mêmes fichiers (`tests/app/test_golden.cpp`).
 
 | Dossier | Commande | Particularité |
 | :- | :- | :- |
 | `run-reference/` | `run scenarios/reference.toml`, panel complet | `alignment.source = "none"` |
 | `compare-aod_plus_1an/` | `compare` de la référence et de « âge + 1 an » | cibles des scénarios ; journal d'alignement figé |
 
-- **Deux chemins d'alignement** : la cible d'une cellule (un âge, un sexe) est arrondie à l'entier. À 60 foyers, presque toutes les cibles de naissance valent 0 : l'alignement ramène les naissances de 30 à 1.
+- **Deux chemins d'alignement** : la cible d'une cellule (un âge, un sexe) est arrondie à l'entier. À 90 foyers, presque toutes les cibles de naissance valent 0 : l'alignement ramène les naissances de 30 à 1.
 - **Non figé** : colonnes flottantes (`theta`, nommée en tête de fichier), octets Parquet, `id` des tables où aucune colonne ne le référence, `paired/by_generation` (absent avec une seule réplication).
 - **Régénérer** : `scripts/regen-golden.sh`. Il n'écrit rien si les deux backends diffèrent. Quand le faire : `.claude/rules/tests.md`.
 - **Portée** : mêmes fichiers avec GCC 13.3 et Clang 19.1, et avec les variantes de `libm` sans FMA (glibc 2.39). Constat, pas garantie.

@@ -187,6 +187,9 @@ inline EngineParams parametres_de_reference() {
         REQUIRE(taux.has_value());
         EngineParams e;
         e.labour.acces = regler_acces(*taux, e.labour, e.diplomes);
+        const auto demographie = charger_demographie(std::filesystem::path{MICROSIM_PARAMS_DIR} / "demographie");
+        REQUIRE(demographie.has_value());
+        brancher_demographie(e, *demographie);
         return e;
     }();
     return p;

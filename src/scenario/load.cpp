@@ -36,8 +36,7 @@ namespace fs = std::filesystem;
 
 // Chaque membre de chaque structure est décrit (scenario/describe.hpp).
 static_assert(fully_described<DayRange>() && fully_described<YearRange>() && fully_described<CentsRange>());
-static_assert(fully_described<SyntheticParams::Ages>() && fully_described<SyntheticParams::UnionLaw>());
-static_assert(fully_described<SyntheticParams::Children>());
+static_assert(fully_described<SyntheticParams::UnionLaw>() && fully_described<SyntheticParams::PastFertility>());
 static_assert(fully_described<SyntheticParams::ArriveesTardives>());
 static_assert(fully_described<SyntheticParams::EdgeCases>() && fully_described<DepartsPassesParams>());
 static_assert(fully_described<SyntheticParams>());
@@ -833,6 +832,9 @@ void check_scenario(const Scenario& s, ScenarioErrors& errors) {
     if (s.legislation.retraite_progressive.path.empty()) {
         err(ScenarioErrorKind::MissingKey, "legislation.retraite_progressive",
             "chemin du fichier des conditions de la retraite progressive");
+    }
+    if (s.legislation.demographie.path.empty()) {
+        err(ScenarioErrorKind::MissingKey, "legislation.demographie", "chemin du dossier démographique (params/demographie)");
     }
     if (s.legislation.taux_emploi.path.empty()) {
         err(ScenarioErrorKind::MissingKey, "legislation.taux_emploi", "chemin du fichier des taux d'emploi observés");

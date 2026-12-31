@@ -274,7 +274,7 @@ TEST_CASE("HasardCale : le module égale un balayage complet des 12 mois", "[fas
     duree.decalage_duree_requise = Trimestres{-6};
     const TestLegislation duree_abaissee{duree};
     const legislation::ContexteRg& reference = reference_legislation();
-    const Population initial = population_avec_agents(kSeed, 60);
+    const Population initial = population_avec_agents(kSeed, 90);
     const EssaiNaif naif{initial};
     const DepartureParams dp = hasard_params();
     const auto birth = initial.get<persons::BirthDate>();
@@ -442,7 +442,7 @@ TEST_CASE("HasardCale : simulation complète 2020-2070, 10⁴ individus, 1 et 4 
     EngineParams params;
     params.departure = hasard_params();
     SyntheticParams sp;
-    sp.households = slow_test_size(2'820);
+    sp.households = slow_test_size(4'300);
     auto generated = generate_synthetic_population(kSeed, sp);
     REQUIRE(generated.has_value());
     auto replayed = rejouer_droits(std::move(*generated), ctx, params, kSeed, kRep0);

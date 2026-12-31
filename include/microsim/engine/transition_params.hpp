@@ -3,14 +3,16 @@
 // Paramètres du moteur temporel (tâche 6) : mortalité, marché du travail, salaires
 // à l'entrée en emploi, fécondité, vie des unions (J2, tâche 3).
 //
-// Phase 1 : valeurs arbitraires, sans réalisme statistique (SPEC.md § 4.3). Les
+// Mortalité et fécondité : tables de l'Insee dès qu'un scénario les charge (J5, tâche 8). Les
 // initialiseurs de membres forment le jeu par défaut ; check_params() vérifie la
 // cohérence et l'inclusion dans ValidationBounds, ce qui rend la simulation
 // valide par construction. Tous les risques sont annuels (convertis par jour
 // dans engine/hazard.hpp).
 
+#include "microsim/calendar.hpp"
 #include "microsim/engine/alignment.hpp"
 #include "microsim/population/carriere.hpp"
+#include "microsim/population/demographie.hpp"
 #include "microsim/population/enums.hpp"
 #include "microsim/population/synthetic_params.hpp"
 #include "microsim/population/validate.hpp"
@@ -29,36 +31,62 @@
 namespace microsim {
 
 struct MortalityParams {
+    /// Quotients de l'Insee, par diplôme (population/demographie.hpp) : calculés au chargement. Vides, la loi
+    /// de Gompertz vaut, sans écart entre diplômes ni progrès : essais seulement.
+    TauxMortalite table;
     /// Loi de Gompertz : risque annuel a · exp(b · âge), âge en années révolues.
     std::array<double, 2> gompertz_a{5e-5, 3e-5};  // Male, Female
     double gompertz_b = 0.095;
     /// Âge ω : décès certain au ω-ième anniversaire (risque infini). <= max_age.
     std::chrono::years omega{115};
 
-    [[nodiscard]] double annual_rate(Sex s, int age) const noexcept {
-        const double a = gompertz_a[s == Sex::Male ? 0U : 1U];
-        return a * std::exp(gompertz_b * static_cast<double>(age));
+    [[nodiscard]] double gompertz(Sex s, int age) const noexcept {
+        return gompertz_a[sex_index(s)] * std::exp(gompertz_b * static_cast<double>(age));
+    }
+    /// Risque annuel au jour `d` d'une personne née le `birth`.
+    [[nodiscard]] double annual_rate(Sex s, Diploma dip, Date birth, Date d) const noexcept {
+        if (table.vide()) {
+            return gompertz(s, age_on(birth, d));
+        }
+        const int annee = static_cast<int>(year_of(d));
+        return table.risque(s, dip, annee, annee - static_cast<int>(year_of(birth)));
     }
 };
 
 struct FertilityParams {
+    /// Taux de l'Insee (population/demographie.hpp) : calculés au chargement. Vides, un risque uniforme
+    /// aux âges `ages`, sans effet du rang : essais seulement.
+    TauxFecondite table;
     /// Âges féconds [min, max) : dans les bornes d'écart parent-enfant.
     YearRange ages{std::chrono::years{15}, std::chrono::years{45}};
     double annual_rate = 0.065;
     /// Multiplicateurs du risque selon la vie en couple le jour même (union en
-    /// cours ou non). Avec une femme sur deux en couple, le risque moyen reste
-    /// proche de annual_rate.
+    /// cours ou non). Avec la table, seul leur rapport compte.
     double in_union_multiplier = 1.6;
     double single_multiplier = 0.3;
+    /// Avec la table : multiplicateur selon le nombre d'enfants déjà nés (0, 1, 2, 3 ou plus).
+    std::array<double, TauxFecondite::kRangs> rang_multiplier{1.6, 1.8, 0.6, 0.45};
     /// Délai minimal entre deux accouchements ; >= 183 jours, d'où au plus deux par an.
     std::chrono::days min_gap{274};
     double p_twins = 0.015;
     double p_female = 0.488;
 
-    [[nodiscard]] double annual_rate_at(int age, bool in_union) const noexcept {
-        return age >= ages.min.count() && age < ages.max.count()
-                   ? annual_rate * (in_union ? in_union_multiplier : single_multiplier)
-                   : 0.0;
+    /// Âges exacts où un accouchement est possible, [min, max).
+    [[nodiscard]] YearRange exposed_ages() const noexcept {
+        return table.vide() ? ages
+                            : YearRange{std::chrono::years{TauxFecondite::kAgeMin - 1},
+                                        std::chrono::years{TauxFecondite::kAgeMax + 1}};
+    }
+    /// Risque annuel au jour `d` d'une femme née le `birth`, qui a déjà `enfants` enfants.
+    [[nodiscard]] double annual_rate_at(Date birth, Date d, std::uint32_t enfants, bool in_union) const noexcept {
+        const double couple = in_union ? in_union_multiplier : single_multiplier;
+        if (!table.vide()) {
+            const int annee = static_cast<int>(year_of(d));
+            return table.base(annee, annee - static_cast<int>(year_of(birth))) * couple *
+                   rang_multiplier[std::min<std::size_t>(enfants, TauxFecondite::kRangs - 1)];
+        }
+        const int age = age_on(birth, d);
+        return age >= ages.min.count() && age < ages.max.count() ? annual_rate * couple : 0.0;
     }
 };
 
@@ -71,11 +99,12 @@ struct UnionParams {
                                                          std::chrono::years{30}};
     /// Risque annuel de séparation d'un couple non marié, par tranche
     /// d'ancienneté : [0, cut0), [cut0, cut1), [cut1, cut2), [cut2, ..).
-    std::array<double, kCuts + 1> separation_annual_rates{0.060, 0.040, 0.020, 0.005};
+    std::array<double, kCuts + 1> separation_annual_rates{0.120, 0.070, 0.045, 0.010};
     /// Multiplicateur du risque de séparation à partir du mariage.
-    double married_multiplier = 0.5;
-    /// Risque annuel de mariage d'un couple non marié.
-    double marriage_annual_rate = 0.040;
+    double married_multiplier = 0.3;
+    /// Risque annuel de mariage d'un couple non marié, par tranche d'ancienneté. Un pacs compte pour un mariage
+    /// (EAD-086).
+    std::array<double, kCuts + 1> marriage_annual_rates{0.160, 0.090, 0.050, 0.030};
 
     [[nodiscard]] double separation_annual_rate(std::size_t band, bool married) const noexcept {
         return separation_annual_rates[band] * (married ? married_multiplier : 1.0);
@@ -111,14 +140,14 @@ struct MatchingParams {
 
 /// Ménages et éducation des enfants (engine/households.hpp).
 struct HouseholdParams {
-    /// Âge de départ du foyer, uniforme sur [min, max] en années entières : même
-    /// loi que SyntheticParams::Children::leave_home_age. Le minimum est au moins la majorité.
+    /// Âge de départ du foyer, uniforme sur [min, max] en années entières, aussi dans le
+    /// générateur. Le minimum est au moins la majorité.
     YearRange leave_home_age{std::chrono::years{18}, std::chrono::years{28}};
     /// Séparation d'un couple de sexes différents : probabilité que la mère garde
     /// le logement et les enfants communs.
     double p_custody_mother = 0.8;
     /// Probabilité qu'un enfant mineur à la séparation soit élevé par l'ex-parent
-    /// aussi : même sens que SyntheticParams::Children::p_raised_by_ex.
+    /// aussi. Même loi dans le générateur, comme p_custody_mother.
     double p_raised_by_ex = 0.5;
 };
 

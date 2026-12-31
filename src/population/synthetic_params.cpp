@@ -1,5 +1,6 @@
 #include "microsim/population/synthetic_params.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <limits>
@@ -18,101 +19,79 @@ using Result = std::expected<void, SyntheticParamsError>;
     return p >= 0.0 && p <= 1.0;  // faux pour NaN
 }
 
-template <std::size_t N>
-[[nodiscard]] bool valid_weights(const std::array<double, N>& w) noexcept {
-    double total = 0.0;
-    for (const double x : w) {
-        if (!(x >= 0.0) || !std::isfinite(x)) {
-            return false;
-        }
-        total += x;
-    }
-    return total > 0.0;
+[[nodiscard]] bool is_weight(double x) noexcept {
+    return x >= 0.0 && std::isfinite(x);
 }
 
-[[nodiscard]] bool ordered(DayRange r) noexcept {
-    return r.min <= r.max;
-}
 [[nodiscard]] bool ordered(YearRange r) noexcept {
     return r.min <= r.max;
 }
 
 }  // namespace
 
-std::uint32_t max_persons_per_unit(const SyntheticParams& params) noexcept {
-    const auto& u = params.unions;
-    const auto& c = params.children;
-    const auto per_union = static_cast<std::uint64_t>(c.per_union_weights.size() - 1);
-    const auto outside = static_cast<std::uint64_t>(c.outside_union_weights.size() - 1);
-    // Référent, un conjoint par union, enfants (chacun peut avoir un jumeau).
-    const std::uint64_t n = 1U + std::uint64_t{u.max_unions} + 2U * (std::uint64_t{u.max_unions} * per_union + outside);
-    return n > std::numeric_limits<std::uint32_t>::max() ? std::numeric_limits<std::uint32_t>::max()
-                                                          : static_cast<std::uint32_t>(n);
-}
-
 Result check_params(const SyntheticParams& p, const ValidationBounds& b) {
-    using std::chrono::days;
     using std::chrono::years;
 
     if (!p.t0.ok() || p.t0 < Year{1900}) {
         return fail("t0", "année hors de [1900, 32767]");
     }
 
-    // Âges.
-    if (!ordered(p.ages.reference) || p.ages.reference.min < years{0}) {
-        return fail("ages.reference", "bornes non ordonnées ou négatives");
+    if (p.max_alive >= b.max_age || p.max_alive <= years{SituationConjugale::kAgeMax}) {
+        return fail("max_alive", "doit rester sous ValidationBounds::max_age, au-dessus du dernier âge de la situation");
     }
-    if (p.ages.reference.min < b.min_union_age) {
-        return fail("ages.reference", "référent mineur à T0");
+
+    // Situation conjugale.
+    double adultes = 0.0;
+    for (const auto& ages : p.situation.par_sexe) {
+        for (std::size_t a = 0; a < ages.size(); ++a) {
+            const auto& e = ages[a];
+            for (const double x : {e.maries, e.union_libre, e.veufs, e.divorces, e.celibataires}) {
+                if (!is_weight(x)) {
+                    return fail("situation", "effectif négatif ou non fini");
+                }
+            }
+            if (e.total() <= 0.0) {
+                return fail("situation", "âge sans personne");
+            }
+            adultes += a >= 25 ? e.total() : 0.0;
+        }
     }
-    if (p.ages.reference.max > p.ages.max_alive) {
-        return fail("ages.max_alive", "inférieur à l'âge maximal du référent");
-    }
-    if (p.ages.max_alive >= b.max_age) {
-        return fail("ages.max_alive", "doit rester sous ValidationBounds::max_age");
+    if (!(adultes > 0.0)) {
+        return fail("situation", "aucun adulte");
     }
 
     // Unions.
     const auto& u = p.unions;
-    for (const double x : {u.p_first, u.p_repartner, u.p_widowhood, u.p_same_sex, u.p_married}) {
-        if (!is_probability(x)) {
-            return fail("unions", "probabilité hors de [0, 1]");
+    if (!is_probability(u.p_same_sex) || !std::ranges::all_of(u.late_share, is_probability) ||
+        !std::ranges::all_of(u.past_cohabitation, is_probability)) {
+        return fail("unions", "probabilité hors de [0, 1]");
+    }
+    if (u.max_age_gap < years{1} || u.max_age_gap > years{40}) {
+        return fail("unions.max_age_gap", "hors de [1, 40]");
+    }
+    if (!(std::abs(u.age_gap_mean) <= static_cast<double>(u.max_age_gap.count())) || !(u.age_gap_sd > 0.0) ||
+        !std::isfinite(u.age_gap_sd)) {
+        return fail("unions.age_gap", "moyenne hors des bornes, ou écart type nul, négatif ou non fini");
+    }
+    if (u.generations[0] >= u.generations[1] || u.marriage_delay_years[0] >= u.marriage_delay_years[1]) {
+        return fail("unions", "générations ou années non croissantes");
+    }
+    for (const double x : {u.start_age[0], u.start_age[1], u.start_age_sd, u.unmarried_duration,
+                           u.separation_duration, u.separation_before_1975}) {
+        if (!(x > 0.0) || !std::isfinite(x)) {
+            return fail("unions", "âge, durée ou poids nul, négatif ou non fini");
         }
     }
-    if (u.max_unions > 16) {
-        return fail("unions.max_unions", "plus de 16 unions");
-    }
-    if (!ordered(u.first_union_age) || u.first_union_age.min < b.min_union_age) {
-        return fail("unions.first_union_age", "bornes non ordonnées ou sous l'âge minimal d'union");
-    }
-    if (!ordered(u.gap_between) || u.gap_between.min < days{0}) {
-        return fail("unions.gap_between", "bornes non ordonnées ou négatives");
-    }
-    if (!ordered(u.duration) || u.duration.min < days{1}) {
-        return fail("unions.duration", "bornes non ordonnées ou durée nulle");
-    }
-    if (!ordered(u.partner_birth_offset)) {
-        return fail("unions.partner_birth_offset", "bornes non ordonnées");
-    }
-    if (!ordered(u.marriage_delay) || u.marriage_delay.min < days{0}) {
-        return fail("unions.marriage_delay", "bornes non ordonnées ou négatives");
+    if (!is_weight(u.max_marriage_delay)) {
+        return fail("unions.max_marriage_delay", "négatif ou non fini");
     }
 
-    // Enfants.
-    const auto& c = p.children;
-    for (const double x : {c.p_twins, c.p_death, c.p_raised_by_ex}) {
-        if (!is_probability(x)) {
-            return fail("children", "probabilité hors de [0, 1]");
+    // Fécondité passée.
+    for (std::size_t k = 0; k < p.past_fertility.generations.size(); ++k) {
+        if (!is_weight(p.past_fertility.multiplier[k]) ||
+            (k > 0 && p.past_fertility.generations[k] <= p.past_fertility.generations[k - 1])) {
+            return fail("past_fertility", "générations non croissantes, ou multiplicateur négatif ou non fini");
         }
-    }
-    if (!valid_weights(c.per_union_weights) || !valid_weights(c.outside_union_weights)) {
-        return fail("children", "poids négatifs ou de somme nulle");
-    }
-    if (!ordered(c.parent_age) || c.parent_age.min < b.min_parent_gap || c.parent_age.max > b.max_parent_gap) {
-        return fail("children.parent_age", "hors des bornes d'écart d'âge parent-enfant");
-    }
-    if (!ordered(c.leave_home_age) || c.leave_home_age.min < b.min_union_age) {
-        return fail("children.leave_home_age", "bornes non ordonnées ou avant la majorité");
     }
 
     // Arrivées tardives.
@@ -127,19 +106,14 @@ Result check_params(const SyntheticParams& p, const ValidationBounds& b) {
 
     // Cas limites.
     const auto& e = p.edge;
-    for (const double x : {e.birth_feb29, e.birth_jan1, e.union_at_min_age, e.partner_at_min_age, e.parent_gap_min,
-                           e.parent_gap_max, e.repartner_same_day, e.birth_on_union_start, e.birth_on_partner_death}) {
+    for (const double x : {e.birth_feb29, e.birth_jan1, e.union_at_min_age, e.parent_gap_min, e.parent_gap_max,
+                           e.repartner_same_day, e.birth_on_union_start, e.birth_on_partner_death}) {
         if (!is_probability(x)) {
             return fail("edge", "probabilité hors de [0, 1]");
         }
     }
 
-    // Compteur Philox : personne locale sur 8 bits ; identifiants sur 32 bits.
-    const std::uint32_t per_unit = max_persons_per_unit(p);
-    if (per_unit > 0xFFU) {
-        return fail("unions.max_unions", "plus de 255 personnes par foyer (champ personne du compteur)");
-    }
-    if (std::uint64_t{p.households} * per_unit >= std::numeric_limits<std::uint32_t>::max()) {
+    if (std::uint64_t{p.households} * kMaxPersonsPerUnit >= std::numeric_limits<std::uint32_t>::max()) {
         return fail("households", "trop de personnes pour des identifiants sur 32 bits");
     }
     return {};

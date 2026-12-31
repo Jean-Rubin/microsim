@@ -247,7 +247,7 @@ TEST_CASE("départ : le module égale un balayage complet des 12 mois", "[fast][
     //
     // Beaucoup de carrières publiques, dont celles qui atteignent deux ans de services dans
     // l'année : leur essai change de régime d'un mois à l'autre, et P ne vaut pas pour elles.
-    const Population initial = population_avec_agents(kSeed, 60);
+    const Population initial = population_avec_agents(kSeed, 90);
     const DepartureParams dp;
     const EssaiNaif naif{initial};
     std::size_t publics = 0;    // départs avec une pension publique
@@ -345,7 +345,7 @@ TEST_CASE("départ : nombres aléatoires communs sous « âge d'ouverture + 1 an
     legislation::ReformeRg reforme;
     reforme.decalage_age_ouverture_droits = months{12};
     const TestLegislation age_plus_un{reforme};
-    const Population initial = replayed_population(kSeed, 60);
+    const Population initial = replayed_population(kSeed, 200);
     const EngineParams params;
 
     const auto run = [&](const legislation::ContexteRg& ctx) {

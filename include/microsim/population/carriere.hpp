@@ -28,8 +28,6 @@
 
 namespace microsim {
 
-[[nodiscard]] constexpr std::size_t sex_index(Sex s) noexcept { return s == Sex::Male ? 0U : 1U; }
-
 /// Diplôme le plus élevé, par sexe et génération : poids de None (aucun, brevet), Secondary (CAP, BEP,
 /// baccalauréat) et Higher (bac + 2 et au-delà). Insee, enquête Emploi 2020, et recensement de 2021 pour
 /// les 65 ans et plus (docs/sources-J5.md, § 10).

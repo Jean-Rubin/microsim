@@ -158,6 +158,13 @@ std::expected<Prepared, std::string> prepare(const Scenario& s) {
         return std::unexpected(taux_emploi.error().fichier.string() + ":" + std::to_string(taux_emploi.error().ligne) +
                                " : " + taux_emploi.error().message);
     }
+    const auto demographie = charger_demographie(s.legislation.demographie.path);
+    if (!demographie) {
+        return std::unexpected(demographie.error().fichier.string() + ":" + std::to_string(demographie.error().ligne) +
+                               " : " + demographie.error().message);
+    }
+    brancher_demographie(p.engine, *demographie);
+    p.situation = demographie->situation;
     p.engine.labour.acces = regler_acces(*taux_emploi, p.engine.labour, p.engine.diplomes);
     switch (s.alignment.source) {
         case scenario::AlignmentSource::None:
@@ -245,6 +252,7 @@ std::expected<Population, std::string> initial_population(const Scenario& s, con
                                                           rng::Replication rep) {
     SyntheticParams sp = s.synthetic;
     sp.households = s.run.households;
+    sp.situation = p.situation;
     auto generated = generate_synthetic_population(rng::Seed{s.run.seed}, sp, p.engine, {}, rep);
     if (!generated) {
         return std::unexpected("population synthétique : " + std::string{generated.error().field} + " " +

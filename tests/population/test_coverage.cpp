@@ -238,7 +238,6 @@ TEST_CASE("couverture : chaque cas limite forcé apparaît", "[fast][population]
         {&SyntheticParams::EdgeCases::birth_feb29, CoverageCase::BirthFeb29},
         {&SyntheticParams::EdgeCases::birth_jan1, CoverageCase::BirthJan1},
         {&SyntheticParams::EdgeCases::union_at_min_age, CoverageCase::UnionAtMinAge},
-        {&SyntheticParams::EdgeCases::partner_at_min_age, CoverageCase::UnionAtMinAge},
         {&SyntheticParams::EdgeCases::parent_gap_min, CoverageCase::ParentGapAtMin},
         {&SyntheticParams::EdgeCases::parent_gap_max, CoverageCase::ParentGapAtMax},
         {&SyntheticParams::EdgeCases::repartner_same_day, CoverageCase::RepartneringSameDay},
@@ -247,11 +246,12 @@ TEST_CASE("couverture : chaque cas limite forcé apparaît", "[fast][population]
     };
     for (const Forced& fc : cases) {
         SyntheticParams params;
-        params.households = 100;
-        params.edge = SyntheticParams::EdgeCases{0, 0, 0, 0, 0, 0, 0, 0, 0};
-        params.children.p_twins = 0.0;
+        params.households = 400;  // une remise en couple après une rupture est rare
+        params.edge = SyntheticParams::EdgeCases{0, 0, 0, 0, 0, 0, 0, 0};
         params.edge.*fc.field = 1.0;
-        const auto pop = generate_synthetic_population(rng::Seed{7}, params);
+        EngineParams engine;
+        engine.fertility.p_twins = 0.0;
+        const auto pop = generate_synthetic_population(rng::Seed{7}, params, engine);
         REQUIRE(pop.has_value());
         INFO(coverage_case_name(fc.observed));
         CHECK(coverage(pop->population())[fc.observed] > 0);
@@ -259,8 +259,9 @@ TEST_CASE("couverture : chaque cas limite forcé apparaît", "[fast][population]
 
     SyntheticParams twins;
     twins.households = 100;
-    twins.children.p_twins = 1.0;
-    const auto pop = generate_synthetic_population(rng::Seed{7}, twins);
+    EngineParams jumeaux;
+    jumeaux.fertility.p_twins = 1.0;
+    const auto pop = generate_synthetic_population(rng::Seed{7}, twins, jumeaux);
     REQUIRE(pop.has_value());
     CHECK(coverage(pop->population())[CoverageCase::Twins] > 0);
 }
@@ -301,25 +302,22 @@ double seconds_since(steady_clock::time_point t) {
 
 }  // namespace
 
-// [omp] : 121 blocs de génération, donc une région OpenMP (voir tests/CMakeLists.txt
+// [omp] : 176 blocs de génération, donc une région OpenMP (voir tests/CMakeLists.txt
 // pour TSan avec GCC).
 TEST_CASE("synthétique : 10⁵ personnes vivantes, plusieurs graines, valide et couverte",
           "[slow][population][omp]") {
-    // 31 000 foyers d'origine donnent environ 104 000 personnes vivantes (3,36 par
+    // 45 000 foyers d'origine donnent un peu plus de 100 000 personnes vivantes (2,3 par
     // foyer avec les paramètres par défaut) ; l'assertion le vérifie pour chaque graine.
     //
-    // Couverture : avec les paramètres par défaut, chaque cas apparaît des centaines
-    // à des centaines de milliers de fois. Les plus rares sont ParentGapAtMax,
-    // ParentGapAtMin et BirthOnPartnerDeath : de 234 à 282 occurrences sur les
-    // quatre graines (probabilité de forçage 0,02 à 0,05, appliquée aux quelque
-    // 85 000 naissances quand la borne est faisable). Pour un compte de Poisson de
-    // moyenne 230, P(compte nul) = e^-230 : aucune graine raisonnable n'en produit.
-    // Avec les graines fixées ci-dessous, le test est de toute façon déterministe.
+    // Couverture : les naissances aux bornes sont forcées plus souvent que par défaut
+    // (0,002 à 0,02), pour que chaque cas apparaisse aussi à 4 500 foyers. Avec les
+    // graines fixées ci-dessous, le test est de toute façon déterministe.
     SyntheticParams params;
-    // 3 100 foyers sous sanitizers (support/test_scale.hpp) : les cas les plus
-    // rares y apparaissent encore 4 à 10 fois par graine (moyenne de Poisson ≈ 6,
-    // P(0) ≈ 0,25 %) ; avec les graines fixées, le test reste déterministe.
-    params.households = slow_test_size(31'000);
+    params.households = slow_test_size(45'000);
+    params.edge.parent_gap_min = 0.02;
+    params.edge.parent_gap_max = 0.02;
+    params.edge.birth_on_union_start = 0.05;
+    params.edge.birth_on_partner_death = 0.10;
     const CoverageThresholds thresholds{ValidationBounds{}, years{60}, years{20}};
 
     for (const std::uint32_t seed : {1U, 2U, 3U, 20201U}) {
@@ -355,10 +353,13 @@ TEST_CASE("synthétique : 10⁵ personnes vivantes, plusieurs graines, valide et
                            << format(rep));
             for (const CoverageCase c : kAllCoverageCases) {
                 INFO(coverage_case_name(c));
-                // Le référent est vivant et ses enfants mineurs vivent avec lui :
-                // un orphelin sans parent n'apparaît qu'en simulation. Les départs sont tirés par
-                // le rejeu (test_replay.cpp).
-                const bool absent = c == CoverageCase::FullOrphanMinor || c == CoverageCase::RetirementAtMinAge ||
+                // Un orphelin de ses deux parents, enfant d'un ex-conjoint décédé, est rare : 36 à 57 sur les
+                // quatre graines, donc peut-être aucun à la taille des sanitizers. Les départs sont tirés
+                // par le rejeu (test_replay.cpp).
+                if (c == CoverageCase::FullOrphanMinor && kSanitizedBuild) {
+                    continue;
+                }
+                const bool absent = c == CoverageCase::RetirementAtMinAge ||
                                     c == CoverageCase::Retirement || c == CoverageCase::RetiredAtT0;
                 CHECK((rep[c] > 0) != absent);
             }

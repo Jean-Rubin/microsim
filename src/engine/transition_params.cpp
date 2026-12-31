@@ -187,6 +187,9 @@ Result check_params(const EngineParams& p, const ValidationBounds& b) {
     if (!is_rate(f.in_union_multiplier) || !is_rate(f.single_multiplier)) {
         return fail("fertility.multipliers", "négatif ou non fini");
     }
+    if (!std::ranges::all_of(f.rang_multiplier, [](double x) { return x > 0.0 && std::isfinite(x); })) {
+        return fail("fertility.rang_multiplier", "négatif, nul ou non fini");
+    }
     if (f.min_gap < days{183}) {
         return fail("fertility.min_gap", "moins de 183 jours (plus de deux accouchements par an)");
     }
@@ -208,8 +211,8 @@ Result check_params(const EngineParams& p, const ValidationBounds& b) {
     if (!is_rate(u.married_multiplier)) {
         return fail("unions.married_multiplier", "négatif ou non fini");
     }
-    if (!is_rate(u.marriage_annual_rate)) {
-        return fail("unions.marriage_annual_rate", "négatif ou non fini");
+    if (!std::ranges::all_of(u.marriage_annual_rates, is_rate)) {
+        return fail("unions.marriage_annual_rates", "négatif ou non fini");
     }
 
     // Formation des unions.
@@ -296,7 +299,7 @@ AlignmentParams fictive_alignment(const EngineParams& base, Year first, Year las
         const double improvement = std::pow(0.99, static_cast<double>(static_cast<int>(y) - 2020));
         // Décès : l'âge exact passe de a − 1 à a dans l'année ; risque moyen des deux âges.
         const auto death_rate = [&](Sex s, int a) {
-            const double mu = 0.5 * (m.annual_rate(s, a - 1) + m.annual_rate(s, a)) * improvement;
+            const double mu = 0.5 * (m.gompertz(s, a - 1) + m.gompertz(s, a)) * improvement;
             return TargetRate{1.0 - std::exp(-mu)};
         };
         for (const Sex s : {Sex::Male, Sex::Female}) {

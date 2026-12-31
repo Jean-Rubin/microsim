@@ -49,18 +49,18 @@ struct LabourEvent {
     Cents wage;
 };
 
-/// Morceaux du risque de décès sur [from, to) : Gompertz par âge exact, coupé à
-/// l'anniversaire, certain à l'âge ω (risque infini). Avant alignement.
+/// Morceaux du risque de décès sur [from, to), dans une année civile : celui de MortalityParams, coupé
+/// à l'anniversaire, certain à l'âge ω (risque infini). Avant alignement.
 [[nodiscard]] hazard::Pieces<3> death_pieces(const EngineParams& params, const HazardScales& scales, Sex sex,
-                                             Date birth, Date from, Date to) noexcept {
+                                             Diploma diploma, Date birth, Date from, Date to) noexcept {
     const MortalityParams& m = params.mortality;
     const Date omega = add_years(birth, m.omega);
     const auto rate_at = [&](Date d) {
         if (d >= omega) {
             return hazard::kInfinite;
         }
-        const int age = age_on(birth, d);
-        return hazard::per_day(m.annual_rate(sex, age) * scales(RiskFamily::Death, sex, age));
+        return hazard::per_day(m.annual_rate(sex, diploma, birth, d) *
+                               scales(RiskFamily::Death, sex, age_on(birth, d)));
     };
     return hazard::date_pieces(from, to, std::array<Date, 2>{next_birthday_after(birth, from), omega}, rate_at);
 }
@@ -269,7 +269,7 @@ void Transitions::run(View<access> v, const YearContext& ctx) const noexcept {
             const auto j = static_cast<std::size_t>(k);
             const std::size_t i = members[j];
             const PersonId p = alive[i];
-            const auto pieces = death_pieces(params, scales, sex[p], birth[p], jan1, next_jan1);
+            const auto pieces = death_pieces(params, scales, sex[p], diploma[p], birth[p], jan1, next_jan1);
             const double t = activation_threshold(death_clock(key_death, p), hazard::cumulative(pieces.view()));
             thresholds[j] = Threshold{t, 1, threshold_key(i, 0)};
             member_band[j] = band[i];
@@ -307,10 +307,10 @@ void Transitions::run(View<access> v, const YearContext& ctx) const noexcept {
             // Dans une bande visée, les non-retenus (la grande majorité) ne meurent
             // pas cette année : rien à recalculer.
             if (band[i] == YearTargets::kNoBand) {
-                const auto pieces = death_pieces(params, scales, sex[p], birth[p], jan1, next_jan1);
+                const auto pieces = death_pieces(params, scales, sex[p], diploma[p], birth[p], jan1, next_jan1);
                 death[i] = passage_date(pieces, jan1, death_clock(key_death, p));
             } else if (selected[i] != 0) {
-                const auto pieces = death_pieces(params, scales, sex[p], birth[p], jan1, next_jan1);
+                const auto pieces = death_pieces(params, scales, sex[p], diploma[p], birth[p], jan1, next_jan1);
                 const double theta = solved.cells[band[i]].theta;
                 const double e = std::min(death_clock(key_death, p) / theta, hazard::cumulative(pieces.view()));
                 death[i] = passage_date(pieces, jan1, e);

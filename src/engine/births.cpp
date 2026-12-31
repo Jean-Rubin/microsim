@@ -62,10 +62,12 @@ struct Couple {
     }
 };
 
-/// Ce qui fait le risque d'une mère : sa naissance et sa vie en couple.
+/// Ce qui fait le risque d'une mère : sa naissance, sa vie en couple et ses enfants déjà nés au
+/// 1er janvier (un second accouchement de l'année garde le même nombre).
 struct Mother {
     Date birth;
     Couple couple;
+    std::uint32_t enfants = 0;
 };
 
 using DeliveryPieces = hazard::Pieces<6>;
@@ -75,8 +77,8 @@ using DeliveryPieces = hazard::Pieces<6>;
 [[nodiscard]] DeliveryPieces delivery_pieces(const FertilityParams& f, const HazardScales& scales, const Mother& m,
                                              Date cursor, Date horizon) noexcept {
     const auto rate_at = [&](Date d) {
-        const int age = age_on(m.birth, d);
-        return hazard::per_day(f.annual_rate_at(age, m.couple.at(d)) * scales(RiskFamily::Birth, Sex::Female, age));
+        return hazard::per_day(f.annual_rate_at(m.birth, d, m.enfants, m.couple.at(d)) *
+                               scales(RiskFamily::Birth, Sex::Female, age_on(m.birth, d)));
     };
     const std::array<Date, 5> cuts{next_birthday_after(m.birth, cursor), m.couple.start[0], m.couple.end[0],
                                    m.couple.start[1], m.couple.end[1]};
@@ -224,14 +226,17 @@ void Births::run(View<access> v, const YearContext& ctx) const noexcept {
     const auto death = v.read<persons::DeathDate>();
     const std::size_t n_persons = sex.size();
 
-    // Dernier accouchement de chaque personne (date de naissance de son plus jeune enfant).
+    // Dernier accouchement de chaque personne (date de naissance de son plus jeune enfant), et nombre
+    // d'enfants.
     std::vector<std::optional<Date>> last_delivery(n_persons);
+    std::vector<std::uint32_t> enfants(n_persons, 0);
     {
         const auto parent = v.read<filiations::Parent>();
         const auto child = v.read<filiations::Child>();
         for (const FiliationId fl : v.rows<Filiations>()) {
             std::optional<Date>& lb = last_delivery[parent[fl].value()];
             const Date bc = birth[child[fl]];
+            ++enfants[parent[fl].value()];
             if (!lb || bc > *lb) {
                 lb = bc;
             }
@@ -239,10 +244,11 @@ void Births::run(View<access> v, const YearContext& ctx) const noexcept {
     }
 
     // Mères possibles, dans l'ordre des identifiants.
+    const YearRange ages = f.exposed_ages();
     std::vector<PersonId> mothers;
     for (const PersonId p : v.rows<Persons>()) {
-        if (sex[p] == Sex::Female && (!death[p] || *death[p] > jan1) && add_years(birth[p], f.ages.min) < next_jan1 &&
-            add_years(birth[p], f.ages.max) > jan1) {
+        if (sex[p] == Sex::Female && (!death[p] || *death[p] > jan1) && add_years(birth[p], ages.min) < next_jan1 &&
+            add_years(birth[p], ages.max) > jan1) {
             mothers.push_back(p);
         }
     }
@@ -267,6 +273,7 @@ void Births::run(View<access> v, const YearContext& ctx) const noexcept {
         auto it = unions_of.begin();
         for (std::size_t k = 0; k < mothers.size(); ++k) {  // mères et unions dans le même ordre
             who[k].birth = birth[mothers[k]];
+            who[k].enfants = enfants[mothers[k].value()];
             while (it != unions_of.end() && it->first < mothers[k]) {
                 ++it;
             }

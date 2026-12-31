@@ -71,7 +71,7 @@ struct InputDir {
 struct RunSection {
     std::uint32_t seed = 20201;
     /// Taille de population : foyers d'origine du générateur. Le nombre de
-    /// personnes à T0 en découle (environ 3,5 par foyer) et figure au manifeste.
+    /// personnes à T0 en découle (environ 2,3 vivantes par foyer) et figure au manifeste.
     std::uint32_t households = 1000;
     std::uint32_t replications = 1;
     /// Dernière année simulée, incluse. La première est synthetic.t0.
@@ -88,6 +88,7 @@ struct LegislationSection {
     InputFile cumul_emploi_retraite;     ///< obligatoire : params/cumul_emploi_retraite.csv
     InputFile retraite_progressive;      ///< obligatoire : params/retraite_progressive.csv
     InputFile taux_emploi;               ///< obligatoire : params/taux_emploi.csv
+    InputDir demographie;                ///< obligatoire : params/demographie
     legislation::ReformeRg reforme_rg;
     legislation::ReformeAgircArrco reforme_agirc_arrco;
     legislation::ReformeAspa reforme_aspa;

@@ -29,6 +29,7 @@
 #include <chrono>
 #include <cstddef>
 #include <map>
+#include <optional>
 #include <sstream>
 
 namespace {
@@ -54,11 +55,11 @@ TEST_CASE("simulation complète 2020-2070, 10⁴ individus : aucune violation, a
     const EngineParams params = parametres_de_reference();
     const ValidationBounds bounds;
 
-    // 2 820 foyers d'origine : environ 10⁴ personnes à T0 (10³ sous sanitizers,
+    // 4 300 foyers d'origine : environ 10⁴ personnes vivantes à T0 (10³ sous sanitizers,
     // support/test_scale.hpp).
     const auto t_replay = Clock::now();
     SyntheticParams sp;
-    sp.households = slow_test_size(2'820);
+    sp.households = slow_test_size(4'300);
     auto generated = generate_synthetic_population(kSeed, sp, params);
     REQUIRE(generated.has_value());
     auto replayed = rejouer_droits(std::move(*generated), ctx, params, kSeed, rng::Replication{0});
@@ -66,14 +67,17 @@ TEST_CASE("simulation complète 2020-2070, 10⁴ individus : aucune violation, a
     Population pop = std::move(*replayed);
     const double replay_s = secs(Clock::now() - t_replay);
     const std::size_t persons_t0 = pop.size<Persons>();
-    // Environ 10⁴ personnes : bande de ±5 % à 2 820 foyers. L'erreur relative
+    // Vivantes seulement : la table garde aussi les conjoints décédés et les enfants partis (EAD-085).
+    const auto vivantes_t0 = static_cast<double>(std::ranges::count_if(
+        pop.get<persons::DeathDate>(), [](const std::optional<Date>& d) { return !d; }));
+    // Environ 10⁴ personnes : bande de ±5 % à 4 300 foyers. L'erreur relative
     // d'échantillonnage croît comme √(diviseur) quand la population est divisée
     // (support/test_scale.hpp) : la bande s'élargit d'autant sous sanitizers ;
     // elle est inchangée en release (9 500 à 10 500).
-    const double expected_persons = 10'000.0 * sp.households / 2'820.0;
+    const double expected_persons = 10'000.0 * sp.households / 4'300.0;
     const double band = 0.05 * (kSanitizedBuild ? std::sqrt(double{kSanitizerDivisor}) : 1.0);
-    REQUIRE(static_cast<double>(persons_t0) > expected_persons * (1.0 - band));
-    REQUIRE(static_cast<double>(persons_t0) < expected_persons * (1.0 + band));
+    REQUIRE(vivantes_t0 > expected_persons * (1.0 - band));
+    REQUIRE(vivantes_t0 < expected_persons * (1.0 + band));
     REQUIRE(validate(pop, bounds).empty());
     REQUIRE(validate_droits(pop).empty());
     const std::size_t pensions_t0 = pop.size<Pensions>();
@@ -230,7 +234,7 @@ TEST_CASE("rejeu : 10⁵ personnes, 4 graines, audit complet sans écart", "[slo
     const legislation::ContexteRg& ctx = reference_legislation();
     for (const rng::Seed seed : {rng::Seed{1}, rng::Seed{2}, rng::Seed{3}, rng::Seed{4}}) {
         const auto c0 = Clock::now();
-        const Population pop = replayed_population(seed, slow_test_size(28'500));
+        const Population pop = replayed_population(seed, slow_test_size(43'000));
         const auto c1 = Clock::now();
         CHECK(validate(pop).empty());
         CHECK(validate_droits(pop).empty());

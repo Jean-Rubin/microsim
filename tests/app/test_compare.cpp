@@ -46,6 +46,7 @@ std::string small_reference() {
            "cumul_emploi_retraite = \"" MICROSIM_PARAMS_DIR "/cumul_emploi_retraite.csv\"\n"
            "retraite_progressive = \"" MICROSIM_PARAMS_DIR "/retraite_progressive.csv\"\n"
            "taux_emploi = \"" MICROSIM_PARAMS_DIR "/taux_emploi.csv\"\n"
+           "demographie = \"" MICROSIM_PARAMS_DIR "/demographie\"\n"
            "[alignment]\nsource = \"fictive\"\n"
            "[output]\npanel = [\"persons\", \"episodes\"]\n";
 }
@@ -498,7 +499,7 @@ TEST_CASE("compare : scénario « fin du plafond de la réversion » livré, éc
     std::ostringstream e;
     const app::RunResult r = app::compare(
         app::CompareRequest{scenarios / "reference.toml", scenarios / "reversion_sans_plafond.toml",
-                            {"run.households=100", "run.replications=2", "run.last_year=2040"}, dir.path() / "runs", 4},
+                            {"run.households=150", "run.replications=2", "run.last_year=2040"}, dir.path() / "runs", 4},
         o, e);
     INFO(e.str());
     REQUIRE(r.code == app::ExitCode::Ok);
@@ -550,7 +551,7 @@ TEST_CASE("compare : scénario « minimum contributif relevé » livré, départ
     std::ostringstream e;
     const app::RunResult r = app::compare(
         app::CompareRequest{scenarios / "reference.toml", scenarios / "mico_releve.toml",
-                            {"run.households=100", "run.last_year=2045"}, dir.path() / "runs", 4},
+                            {"run.households=150", "run.last_year=2045"}, dir.path() / "runs", 4},
         o, e);
     INFO(e.str());
     REQUIRE(r.code == app::ExitCode::Ok);
@@ -570,7 +571,7 @@ TEST_CASE("compare : scénario « traitement de référence » livré, départs 
         std::ostringstream e;
         const app::RunResult r = app::compare(
             app::CompareRequest{scenarios / "reference.toml", scenarios / "fp_traitement_reference.toml",
-                                {"run.households=60", "run.last_year=2032", "legislation.backend=\"" + backend + "\""},
+                                {"run.households=200", "run.last_year=2032", "legislation.backend=\"" + backend + "\""},
                                 dir.path() / backend, 4},
             o, e);
         INFO(e.str());
@@ -616,7 +617,7 @@ TEST_CASE("compare : scénario « anciennes règles du cumul » livré, dans les
         std::ostringstream e;
         const app::RunResult r = app::compare(
             app::CompareRequest{scenarios / reference, scenarios / reforme,
-                                {"run.households=80", "run.last_year=2035", "legislation.backend=\"native\"",
+                                {"run.households=120", "run.last_year=2035", "legislation.backend=\"native\"",
                                  "checks.audit=\"yearly\"", "output.panel=[\"reductions_cumul\"]",
                                  "engine.cumul_emploi.reprise_annual_rates=[0.8, 0.8, 0.8, 0.8]"},
                                 dir.path() / reforme, 4},

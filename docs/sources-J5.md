@@ -416,7 +416,7 @@ Prises par défaut le 28/12/2026. L'utilisateur peut les changer ; « * » marqu
 | Part de la catégorie active dans l'emploi public, par versant | cherchée à la tâche 7 : seuls des ordres de grandeur, cités de seconde main (§ 10) | – |
 | Déciles de salaire par sexe, âge et diplôme croisés | la loi des salaires combine des sources à une dimension (§ 10) | – |
 | Persistance de l'écart de salaire d'un emploi au suivant | valeur arbitraire (§ 10) | – |
-| Mortalité par diplôme (Insee) | non cherchée | 8 |
+| Mortalité, fécondité et ruptures d'unions projetées par diplôme ou par situation conjugale | l'Insee ne les publie pas : rapports de 2020-2022 et taux constants (§ 11) | – |
 | Explication du solde migratoire négatif à l'âge 0 | à lire avant d'injecter cet âge | 10 |
 
 Aucun document n'est à fournir par l'utilisateur pour les tâches 2 à 10. Seul reste souhaité, sans bloquer, l'article de Mahieu et Blanchet (tâche 14, [plan-J5.md](plan-J5.md#documents)).
@@ -466,3 +466,37 @@ Le salaire d'un épisode est celui de 45 ans ; le bilan de chaque année lui app
 ### Départs passés
 
 Les nouvelles carrières changent le réglage de la décision D16, refait sur la même série du COR : 2,3 % par mois avec décote pour les deux sexes, 3 fois le risque de base au taux plein, 0,2 en surcote (EAD-057).
+
+## 11. Démographie (tâche 8)
+
+Consultées les 30 et 31 décembre 2026. Fichiers produits par `scripts/series-demographie.py` : `params/demographie/` et `params/cibles/alignement_insee.csv`.
+
+| Source | Adresse | Lu | Usage |
+| :- | :- | :- | :- |
+| Insee, projections de population de juin 2026, scénario central, classeur `00_central.xlsx` | https://www.insee.fr/fr/statistiques/8990858 | feuilles de population, de mortalité et de fécondité | quotients, taux, cibles d'alignement |
+| Insee, tables de mortalité par diplôme, 2020-2022, `TABLE_DIP.xlsx` | https://www.insee.fr/fr/statistiques/8208816 (sommaire : `…/8208818`) | classeur entier | écart entre diplômes |
+| Insee, population par sexe, âge et situation conjugale, tableau MAR5 | https://www.insee.fr/fr/statistiques/8999021 | feuille de 2020 | population de départ |
+| Costemalle, « Formations et ruptures d'unions : quelles sont les spécificités des unions libres ? », Insee, 2017 | https://www.insee.fr/fr/statistiques/3197269 | dossier entier | flux de ruptures et de mariages |
+| Insee, enquête Famille et logements 2011, dossier sur la fécondité | https://www.insee.fr/fr/statistiques/1288287 | dossier, annexe 1 comprise | femmes et hommes selon le nombre d'enfants |
+| Insee Première n° 1613, « De plus en plus de couples dans lesquels l'homme est plus jeune que la femme » | https://www.insee.fr/fr/statistiques/2121591 | article | écart d'âge moyen |
+| Insee, Bilan démographique 2019, nuptialité, tableaux rétrospectifs | https://www.insee.fr/fr/statistiques/1892240 | classeur | âge au mariage, contrôle |
+| Insee, document de travail 2024-17, méthode des tables par diplôme | https://www.insee.fr/fr/statistiques/8219333 | parcouru seulement | rien de repris |
+| Insee Première n° 2005 sur l'espérance de vie selon le diplôme | https://www.insee.fr/fr/statistiques/8220688 | extrait de recherche seulement | rien de repris |
+
+### Mortalité
+
+- Quotients par âge atteint dans l'année, observés jusqu'en 2025 et projetés ensuite, comme les cellules de l'alignement. Années 1962 à 2070 : le générateur s'en sert aussi, pour les veuvages passés.
+- Les quotients publiés sont irréguliers après 100 ans et parfois absents. **Choix** : à partir de 96 ans, droite des logits ajustée sur les âges 85 à 95, plafond de 0,7.
+- Diplôme : cinq classes publiées, ramenées aux trois du modèle par moyenne simple. Seuls les rapports servent ; la moyenne de chaque sexe, âge et année reste celle des projections.
+
+### Fécondité
+
+Taux par âge atteint, de 15 à 50 ans. Les multiplicateurs selon la vie en couple (1,6 et 0,3) sont gardés ; ceux selon le rang (1,6, 1,8, 0,6, 0,45) sont **réglés à la main** sur la répartition de 2011. Le taux moyen de chaque âge n'en dépend pas : la part des femmes en couple vient du tableau MAR5.
+
+### Unions
+
+Ruptures et mariages réglés à la main sur les flux publiés : 160 000 ruptures de couples mariés ou pacsés par an (128 700 divorces et 31 800 pacs) et 265 000 ruptures d'unions libres. Aucune ligne `validation` de `moments.csv` n'a servi. Les parts de mariés et de veufs de 2020 sont des **données d'entrée** : les retrouver ne valide rien. Celles de 2023 sont une vérification.
+
+### Alignement
+
+Actif dans `scenarios/base.toml` : les taux de base donnent déjà l'Insee en moyenne (θ voisin de 1), et l'alignement retire le bruit d'échantillonnage du nombre de décès et de naissances. Une réforme ne change pas les cibles ni les effectifs exposés : les θ sont les mêmes dans une variante et dans sa référence. Bandes d'âges : 1 à 34 ans, 35 à 49, 50 à 59, cinq ans de 60 à 79, un an de 80 à 95, 96 et plus ; mères de 15 à 19 ans, un an de 20 à 40, 41 à 50. Des bandes plus étroites plafonnaient des cellules par hasard à 10⁵ personnes.

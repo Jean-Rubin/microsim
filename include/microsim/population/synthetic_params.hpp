@@ -1,22 +1,22 @@
 #pragma once
 
-// Paramètres du générateur de population synthétique, phase 1 (SPEC.md § 4.3).
+// Paramètres du générateur de population synthétique (SPEC.md § 4.3).
 //
-// Les lois de ce fichier (foyers, unions, enfants) sont arbitraires et bornées : elles ne visent aucun
-// réalisme statistique, seulement le respect des invariants et la variété des cas. Diplômes et carrières
-// suivent les lois du moteur (population/carriere.hpp). Les
-// valeurs par défaut (initialiseurs de membres) forment le jeu de paramètres par
-// défaut. La lecture depuis un fichier TOML viendra à la tâche 10.
+// La situation conjugale à T0 est celle de l'Insee (SituationConjugale) ; mortalité, fécondité, diplômes et
+// carrières suivent les lois du moteur. Restent ici les lois du passé des couples, que la situation observée
+// ne donne pas : écart d'âge, âge à la mise en couple, délai avant le mariage, durée avant la séparation
+// (EAD-083, docs/sources-J5.md, § 11).
 //
-// Lois disponibles, toutes bornées :
+// Lois, toutes bornées :
 //   - DayRange / YearRange / CentsRange : uniforme sur [min, max] (bornes incluses) ;
 //   - probabilité (double dans [0, 1]) : Bernoulli ;
-//   - std::array<double, N> : loi catégorielle, poids positifs de somme non nulle.
+//   - âges et durées en années : poids par année, puis uniforme dans l'année.
 //
 // check_params() vérifie la cohérence interne et l'inclusion dans les bornes de
 // validation (ValidationBounds) : un jeu de paramètres accepté produit une
 // population valide par construction.
 
+#include "microsim/population/demographie.hpp"
 #include "microsim/population/enums.hpp"
 #include "microsim/population/validate.hpp"
 #include "microsim/types.hpp"
@@ -60,40 +60,61 @@ using TransitionRow = std::array<double, kCareerStateCount>;
 struct SyntheticParams {
     /// Année T0 : la population est observée au 1er janvier.
     Year t0{2020};
-    /// Nombre de foyers d'origine (ménages principaux). Le nombre de personnes en
-    /// découle : référents, conjoints successifs, enfants.
+    /// Nombre de foyers d'origine (ménages principaux) : couples, veufs, divorcés avec leur ex-conjoint,
+    /// célibataires de 25 ans ou plus, chacun avec ses enfants.
     std::uint32_t households = 1000;
+    /// Situation conjugale par sexe et âge à T0 : calculée au chargement.
+    SituationConjugale situation;
+    /// Âge maximal d'une personne vivante à T0.
+    std::chrono::years max_alive{110};
 
-    struct Ages {
-        YearRange reference{std::chrono::years{18}, std::chrono::years{100}};  // âge du référent à T0
-        /// Âge maximal d'une personne vivante à T0 (conjoints plus âgés que le référent).
-        std::chrono::years max_alive{110};
-    } ages;
-
+    /// Passé des couples. Une valeur par génération est linéaire entre deux générations de naissance de la
+    /// femme, constante en dehors.
     struct UnionLaw {
-        double p_first = 0.85;    // au moins une union
-        double p_repartner = 0.5; // nouvelle union après la fin de la précédente
-        std::uint32_t max_unions = 4;
-        YearRange first_union_age{std::chrono::years{18}, std::chrono::years{45}};
-        DayRange gap_between{std::chrono::days{1}, std::chrono::days{3650}};
-        DayRange duration{std::chrono::days{30}, std::chrono::days{365 * 45}};
-        double p_widowhood = 0.3;  // fin par décès du conjoint plutôt que séparation
-        /// Écart de naissance conjoint − référent, en jours.
-        DayRange partner_birth_offset{std::chrono::days{-365 * 12}, std::chrono::days{365 * 12}};
-        double p_same_sex = 0.03;
-        double p_married = 0.6;
-        DayRange marriage_delay{std::chrono::days{0}, std::chrono::days{3650}};
+        double p_same_sex = 0.01;  // part des couples de même sexe à T0
+        /// Écart d'âge (homme − femme), en années : loi normale, bornée à ± max_age_gap.
+        double age_gap_mean = 2.5;
+        double age_gap_sd = 4.3;
+        std::chrono::years max_age_gap{15};
+
+        std::array<int, 2> generations{1955, 1980};
+        /// Âge de la femme à la mise en couple : loi normale à partir de la majorité, et une part de mises en
+        /// couple tardives, à tout âge depuis.
+        std::array<double, 2> start_age{22.0, 24.5};
+        double start_age_sd = 4.5;
+        std::array<double, 2> late_share{0.05, 0.10};
+        /// Une union libre en cours est récente : poids exp(−durée / valeur).
+        double unmarried_duration = 8.0;
+
+        /// Délai avant le mariage, uniforme depuis 0 : maximum nul pour une mise en couple de
+        /// marriage_delay_years[0] ou avant, de max_marriage_delay années à partir de marriage_delay_years[1].
+        std::array<int, 2> marriage_delay_years{1970, 1990};
+        double max_marriage_delay = 10.0;
+
+        /// Durée d'une union rompue : poids durée × exp(−durée / valeur), réduit avant la loi de 1975.
+        double separation_duration = 7.0;
+        double separation_before_1975 = 0.3;
+        /// Part des hommes célibataires de 25 ans ou plus qui ont déjà vécu en couple.
+        std::array<double, 2> past_cohabitation{0.27, 0.50};
     } unions;
 
-    struct Children {
-        std::array<double, 5> per_union_weights{0.25, 0.20, 0.30, 0.15, 0.10};  // 0 à 4 enfants
-        std::array<double, 3> outside_union_weights{0.70, 0.20, 0.10};          // 0 à 2 enfants
-        YearRange parent_age{std::chrono::years{18}, std::chrono::years{45}};   // tirage courant
-        double p_twins = 0.015;
-        double p_death = 0.01;  // décès avant T0
-        YearRange leave_home_age{std::chrono::years{18}, std::chrono::years{28}};
-        double p_raised_by_ex = 0.5;  // enfant élevé par le parent séparé
-    } children;
+    /// Multiplicateur de la fécondité passée, par génération de la mère, linéaire entre deux points : les vies
+    /// en couple tirées ici ne sont pas celles que supposent les taux du moteur. Réglé pour que la descendance
+    /// des femmes présentes à T0 soit celle que donnent les taux de l'Insee (EAD-085).
+    struct PastFertility {
+        std::array<int, 5> generations{1935, 1945, 1960, 1975, 1985};
+        std::array<double, 5> multiplier{0.95, 1.0, 1.13, 1.13, 1.12};
+
+        [[nodiscard]] double at(int generation) const noexcept {
+            std::size_t k = 1;
+            while (k + 1 < generations.size() && generation > generations[k]) {
+                ++k;
+            }
+            const double t = static_cast<double>(generation - generations[k - 1]) /
+                             static_cast<double>(generations[k] - generations[k - 1]);
+            return multiplier[k - 1] + (t < 0.0 ? 0.0 : t > 1.0 ? 1.0 : t) * (multiplier[k] - multiplier[k - 1]);
+        }
+    } past_fertility;
 
     /// Personnes arrivées dans les régimes français après l'âge des études, surtout des immigrés : aucun
     /// épisode avant l'arrivée. Une arrivée après T0 n'a pas lieu : la personne est déjà là, sa carrière
@@ -110,13 +131,12 @@ struct SyntheticParams {
     struct EdgeCases {
         double birth_feb29 = 0.01;
         double birth_jan1 = 0.01;
-        double union_at_min_age = 0.03;    // référent, première union
-        double partner_at_min_age = 0.03;  // conjoint
-        double parent_gap_min = 0.02;
-        double parent_gap_max = 0.02;
+        double union_at_min_age = 0.01;  // début le jour où le plus jeune devient majeur
+        double parent_gap_min = 0.002;   // par mère
+        double parent_gap_max = 0.002;   // par mère, écart du père
         double repartner_same_day = 0.05;
-        double birth_on_union_start = 0.02;
-        double birth_on_partner_death = 0.05;
+        double birth_on_union_start = 0.005;
+        double birth_on_partner_death = 0.02;
     } edge;
 };
 
@@ -125,9 +145,11 @@ struct SyntheticParamsError {
     std::string_view reason;
 };
 
-/// Nombre maximal de personnes d'un foyer d'origine : référent, conjoints, enfants
-/// (jumeaux compris).
-[[nodiscard]] std::uint32_t max_persons_per_unit(const SyntheticParams& params) noexcept;
+/// Nombre maximal de personnes d'un foyer d'origine : trois adultes, et les enfants de deux mères.
+inline constexpr std::uint32_t kMaxChildrenPerMother = 20;
+inline constexpr std::uint32_t kMaxPersonsPerUnit = 3 + 2 * (kMaxChildrenPerMother + 1);
+/// Personne locale sur 8 bits dans le compteur Philox du générateur.
+static_assert(kMaxPersonsPerUnit <= 0xFFU);
 
 /// Cohérence des paramètres et inclusion dans les bornes de validation.
 [[nodiscard]] std::expected<void, SyntheticParamsError> check_params(const SyntheticParams& params,

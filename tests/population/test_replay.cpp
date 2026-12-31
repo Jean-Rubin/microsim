@@ -251,16 +251,24 @@ TEST_CASE("rejeu : emploi de retraité depuis 2009, pas avant", "[fast][long][po
 }
 
 TEST_CASE("rejeu : départs passés à 10⁵ personnes, proches des taux de retraités du COR", "[slow][full_size][population][omp]") {
-    // Réglage des départs passés (EAD-057) : écart de 0,089 pour les hommes et 0,075 pour les femmes.
+    // Réglage des départs passés (EAD-057), avec les paramètres et la population de référence : écart de 0,040
+    // pour les hommes et 0,067 à 0,071 pour les femmes sur trois graines.
     // Un taux porte sur 600 personnes environ, soit 0,02 d'écart type : les bornes sont au-delà.
     // Refus, invariants et audit sur quatre graines : engine/test_simulate_full.cpp.
     const NativeTestLegislation native;
-    auto replayed = rejouer_droits(generate(rng::Seed{20201}, 28'200), native.context(), EngineParams{}, rng::Seed{20201},
-                                   rng::Replication{0});
+    const auto demographie = charger_demographie(std::filesystem::path{MICROSIM_PARAMS_DIR} / "demographie");
+    REQUIRE(demographie.has_value());
+    SyntheticParams sp;
+    sp.households = 43'000;
+    sp.situation = demographie->situation;
+    const EngineParams& reference = parametres_de_reference();
+    auto generee = generate_synthetic_population(rng::Seed{20201}, sp, reference);
+    REQUIRE(generee.has_value());
+    auto replayed = rejouer_droits(std::move(*generee), native.context(), reference, rng::Seed{20201}, rng::Replication{0});
     REQUIRE(replayed.has_value());
     const auto [hommes, femmes] = ecart_au_cor(*replayed);
     WARN("écart au COR : hommes " << hommes << ", femmes " << femmes);
-    CHECK(hommes < 0.10);
+    CHECK(hommes < 0.06);
     CHECK(femmes < 0.09);
     const CoverageReport cas = coverage(*replayed, CoverageThresholds{ValidationBounds{}, years{60}, years{20}});
     CHECK(cas[CoverageCase::RetirementAtMinAge] > 0);
@@ -270,7 +278,7 @@ TEST_CASE("rejeu : départs passés à 10⁵ personnes, proches des taux de retr
 
 TEST_CASE("audit : un centime d'écart sur une ligne de droits est signalé", "[fast][long][population]") {
     const legislation::ContexteRg& ctx = reference_legislation();
-    auto replayed = rejouer_droits(generate(kSeed, 20), ctx, EngineParams{}, kSeed,
+    auto replayed = rejouer_droits(generate(kSeed, 30), ctx, EngineParams{}, kSeed,
                                    rng::Replication{0});
     REQUIRE(replayed.has_value());
     Population pop = std::move(*replayed);
@@ -318,11 +326,12 @@ TEST_CASE("audit : un centime d'écart sur une ligne de droits est signalé", "[
     }
     SECTION("services publics (J4, tâche 3)") {
         REQUIRE(pop.size<DroitsFp>() > 0);
-        // Une personne qui n'est pas partie : pour les autres, des services faux donnent aussi une
-        // pension fausse.
+        // Une personne qui n'est pas partie, et qui n'a pas laissé de réversion : pour les autres, des
+        // services faux donnent aussi une pension fausse.
         std::vector<unsigned char> retraites(pop.size<Persons>(), 0);
-        for (const PersonId q : pop.get<pensions::Person>()) {
-            retraites[q.value()] = 1;
+        for (const PensionId id : pop.table<Pensions>().row_ids()) {
+            retraites[pop.get<pensions::Person>()[id].value()] = 1;
+            retraites[pop.get<pensions::Origin>()[id].value()] = 1;
         }
         DroitsFpId r = DroitsFpId::invalid();
         for (const DroitsFpId id : pop.table<DroitsFp>().row_ids()) {
@@ -388,7 +397,9 @@ TEST_CASE("audit : un centime d'écart sur une ligne de droits est signalé", "[
     SECTION("pension Agirc-Arrco (J3, tâche 6)") {
         PensionId r = PensionId::invalid();
         for (const PensionId id : pop.table<Pensions>().row_ids()) {
-            if (pop.get<pensions::Regime>()[id] == Regime::AgircArrco) {
+            // Sans coefficient de solidarité : celui de la dernière section change vraiment la ligne.
+            if (pop.get<pensions::Regime>()[id] == Regime::AgircArrco &&
+                pop.get<pensions::Coefficient>()[id] != Taux{99'000}) {
                 r = id;
                 break;
             }
@@ -406,10 +417,13 @@ TEST_CASE("audit : un centime d'écart sur une ligne de droits est signalé", "[
         CHECK(legislation::audit_legislation(pop, ctx) == ecart);
     }
     SECTION("pension Agirc-Arrco en trop") {
-        const PersonId p{0};
+        std::vector<unsigned char> pensionnes(pop.size<Persons>(), 0);
         for (const PersonId q : pop.get<pensions::Person>()) {
-            REQUIRE(q != p);
+            pensionnes[q.value()] = 1;
         }
+        const auto libre = std::ranges::find(pensionnes, 0);
+        REQUIRE(libre != pensionnes.end());
+        const PersonId p{static_cast<std::uint32_t>(libre - pensionnes.begin())};
         add_pension_agirc_arrco(pop, p, first_day_of(Year{2019}), CentiPoints{100}, Cents{100});
         const auto findings = legislation::audit_legislation(pop, ctx);
         CHECK(findings == std::vector<legislation::AuditFinding>{

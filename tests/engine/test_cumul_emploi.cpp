@@ -507,7 +507,7 @@ TEST_CASE("emploi après le départ : rien d'autre ne change que la réversion e
     EngineParams params;
     params.cumul_emploi.reprise_annual_rates.fill(0.8);
     params.cumul_emploi.arret_annual_rates.fill(0.8);
-    const Ecarts e = comparer_sans_emploi(params, 100, 2027y);
+    const Ecarts e = comparer_sans_emploi(params, 150, 2027y);
     CHECK(e.cumulants > 60);
     CHECK(e.deces_en_emploi > 5);
     CHECK(e.aides > 0);
@@ -517,7 +517,7 @@ TEST_CASE("emploi après le départ : valeurs par défaut, vingt-cinq ans de sim
           "[slow][engine][cumul_emploi][omp]") {
     EngineParams params;
     params.departure.module = GENERATE(DepartureModule::TauxPlein, DepartureModule::HasardCale);
-    const Ecarts e = comparer_sans_emploi(params, slow_test_size(1'500), 2044y);
+    const Ecarts e = comparer_sans_emploi(params, slow_test_size(2'300), 2044y);
     INFO("cumulants " << e.cumulants << ", effets tardifs " << e.effets_tardifs << ", décès en emploi "
                       << e.deces_en_emploi << ", après une retraite progressive " << e.apres_progressive << ", réversions et ASPA changées " << e.aides);
     CHECK(e.cumulants > slow_test_size(300));

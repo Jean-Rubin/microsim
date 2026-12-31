@@ -42,6 +42,7 @@ std::string small_scenario() {
            "cumul_emploi_retraite = \"" MICROSIM_PARAMS_DIR "/cumul_emploi_retraite.csv\"\n"
            "retraite_progressive = \"" MICROSIM_PARAMS_DIR "/retraite_progressive.csv\"\n"
            "taux_emploi = \"" MICROSIM_PARAMS_DIR "/taux_emploi.csv\"\n"
+           "demographie = \"" MICROSIM_PARAMS_DIR "/demographie\"\n"
            "[alignment]\nsource = \"fictive\"\n"
            "[output]\npanel = [\"persons\", \"unions\", \"filiations\", \"episodes\", \"droits_rg\", "
            "\"droits_agirc_arrco\", \"pensions\", \"allocations\", \"reductions_cumul\", \"droits_cumul\"]\n";
@@ -228,7 +229,7 @@ TEST_CASE("run : la réforme du cumul ne change que les réductions et ce que do
     // anciennes règles pour tous.
     const TempDir dir;
     const auto base = dir.write("petit.toml", small_scenario());
-    const std::vector<std::string> sets{"run.replications=1", "run.households=60", "run.last_year=2030",
+    const std::vector<std::string> sets{"run.replications=1", "run.households=100", "run.last_year=2030",
                                         "legislation.backend=\"native\"",
                                         "engine.cumul_emploi.reprise_annual_rates=[0.9, 0.9, 0.9, 0.9]"};
     std::vector<std::string> reforme = sets;

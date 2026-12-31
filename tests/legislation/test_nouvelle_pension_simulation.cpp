@@ -925,7 +925,7 @@ TEST_CASE("nouvelle pension simulée : invariants et audit de chaque année, dé
     params.cumul_emploi.reprise_annual_rates.fill(0.8);
     params.cumul_emploi.arret_annual_rates.fill(0.4);
     params.departure.module = GENERATE(DepartureModule::TauxPlein, DepartureModule::HasardCale);
-    Population pop = population_avec_agents(kSeed, 250);
+    Population pop = population_avec_agents(kSeed, 375);
     const auto r = simulate(pop, make_annual_scheduler(params, reference_legislation()),
                             SimulationOptions{.seed = kSeed,
                                               .last_year = 2040y,

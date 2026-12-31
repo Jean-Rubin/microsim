@@ -5,7 +5,7 @@
 
 [run]
 seed = 20201
-households = 2820   # environ 10⁴ personnes à T0
+households = 4300   # environ 10⁴ personnes vivantes à T0
 last_year = 2070
 
 [legislation]
@@ -17,7 +17,11 @@ carriere_longue = "../params/carriere_longue.csv"      # âges de départ (D. 35
 duree_requise_avant_2023 = "../params/duree_requise_avant_2023.csv"  # L. 161-17-3 CSS, rédaction de 2014
 cumul_emploi_retraite = "../params/cumul_emploi_retraite.csv"  # L. 161-22 CSS, D. 161-2-7 et suivants
 retraite_progressive = "../params/retraite_progressive.csv"    # L. 161-22-1-5 CSS, R. 161-19-5 et suivants
+demographie = "../params/demographie"                 # mortalité, fécondité, situation conjugale (Insee)
 taux_emploi = "../params/taux_emploi.csv"            # par sexe et âge, 1975 à 2019 (Insee, enquête Emploi)
 
 [alignment]
-source = "fictive"  # cibles fictives de phase 1 (fictive_alignment, tâche 7)
+# Décès et naissances de l'Insee par âge et sexe. Les risques de base sont les mêmes quotients et les mêmes
+# taux : l'alignement n'ôte que l'aléa des petits effectifs et l'écart de fécondité dû aux couples simulés.
+source = "file"
+file = "../params/cibles/alignement_insee.csv"

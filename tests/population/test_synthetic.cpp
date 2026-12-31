@@ -26,7 +26,7 @@ using namespace std::chrono;
 
 constexpr rng::Seed kSeed{20201};
 
-/// Petite population : 250 foyers d'origine (environ 900 personnes), un seul bloc
+/// Petite population : 250 foyers d'origine (environ 550 personnes vivantes), un seul bloc
 /// de génération (pas d'équipe de threads, coûteuse sous ASan).
 SyntheticParams small_params(std::uint32_t households = 250) {
     SyntheticParams p;
@@ -102,6 +102,9 @@ TEST_CASE("synthétique : carrières contiguës, un épisode en cours par person
     const auto career_ok = [&](PersonId p) {
         const auto eps = by_person[p];
         const Date limit = death[p] ? *death[p] : pop.as_of();
+        if (limit == add_years(birth[p], years{18})) {
+            return eps.empty();  // enfant sorti du modèle à sa majorité : aucune carrière
+        }
         const bool has_career = add_years(birth[p], EngineParams{}.history_start_age) < limit;
         if (eps.empty() != !has_career) {
             return false;
@@ -161,25 +164,32 @@ TEST_CASE("synthétique : paramètres incohérents refusés", "[fast][population
     refused(p, "edge");
 
     p = {};
-    p.unions.first_union_age.min = years{17};  // sous ValidationBounds::min_union_age
-    refused(p, "unions.first_union_age");
+    p.unions.late_share[0] = -0.1;
+    refused(p, "unions");
 
     p = {};
-    p.children.parent_age.max = years{61};  // au-delà de ValidationBounds::max_parent_gap
-    refused(p, "children.parent_age");
+    p.unions.max_age_gap = years{0};
+    refused(p, "unions.max_age_gap");
 
     p = {};
-    p.ages.max_alive = years{120};  // pas sous ValidationBounds::max_age
-    refused(p, "ages.max_alive");
+    p.unions.generations = {1980, 1955};
+    refused(p, "unions");
 
     p = {};
-    p.unions.duration.min = days{0};
-    refused(p, "unions.duration");
+    p.max_alive = years{120};  // pas sous ValidationBounds::max_age
+    refused(p, "max_alive");
 
     p = {};
-    p.unions.max_unions = 16;
-    p.children.per_union_weights = {0.0, 0.0, 0.0, 0.0, 1.0};  // 1 + 16 + 2 × (64 + 2) = 149 : accepté
-    REQUIRE(check_params(p, bounds).has_value());
+    p.past_fertility.multiplier[2] = -1.0;
+    refused(p, "past_fertility");
+
+    p = {};
+    p.situation.par_sexe[0][40].veufs = -1.0;
+    refused(p, "situation");
+
+    p = {};
+    p.situation.par_sexe[1][40] = {};  // aucune femme de 40 ans
+    refused(p, "situation");
 }
 
 TEST_CASE("validate avant rejeu : toute ligne de droits ou de pension est une violation", "[fast][population]") {
@@ -217,9 +227,14 @@ TEST_CASE("validate avant rejeu : toute ligne de droits ou de pension est une vi
 
 TEST_CASE("validate avant rejeu : une réduction de cumul, ou des droits en cumul intégral, sont des violations", "[fast][population]") {
     Population pop = generate(kSeed, small_params(50)).into_population_for_replay();
+    const Date avant_depart = first_day_of(pop.first_unsimulated_year() - years{1});
+    std::vector<std::optional<Date>> dernier_debut(pop.size<Persons>());
+    for (const EpisodeId e : pop.table<Episodes>().row_ids()) {
+        dernier_debut[pop.get<episodes::Person>()[e].value()] = pop.get<episodes::Start>()[e];
+    }
     PersonId p{};
     for (const PersonId q : pop.table<Persons>().row_ids()) {
-        if (!pop.get<persons::DeathDate>()[q] &&
+        if (!pop.get<persons::DeathDate>()[q] && dernier_debut[q.value()] && *dernier_debut[q.value()] < avant_depart &&
             add_years(pop.get<persons::BirthDate>()[q], years{65}) < pop.as_of()) {
             p = q;
             break;
@@ -243,6 +258,7 @@ TEST_CASE("validate avant rejeu : une réduction de cumul, ou des droits en cumu
         add_reduction_cumul(pop, p, pop.first_unsimulated_year() - years{1}, Cents{100'000}, Cents{10'000});
     const DroitsCumulId d = add_droits_cumul(pop, p, first_day_of(pop.first_unsimulated_year() - years{1}),
                                              Cents{100'000}, Trimestres{0}, Jours{30}, CentiPoints{0});
+    INFO(describe(validate(pop)));
     REQUIRE(validate(pop).empty());
     CHECK(validate(PopulationBeforeReplay{std::move(pop)}) ==
           std::vector<Violation>{{InvariantId::ReductionCumulBeforeReplay, r},
@@ -283,14 +299,13 @@ TEST_CASE("synthétique : valide quelles que soient les probabilités de cas lim
         const rng::Seed seed{*rc::gen::arbitrary<std::uint32_t>()};
         SyntheticParams p = small_params(*rc::gen::inRange<std::uint32_t>(1, 11));
         auto& e = p.edge;
-        for (double* x : {&e.birth_feb29, &e.birth_jan1, &e.union_at_min_age, &e.partner_at_min_age,
-                          &e.parent_gap_min, &e.parent_gap_max, &e.repartner_same_day, &e.birth_on_union_start,
-                          &e.birth_on_partner_death}) {
+        for (double* x : {&e.birth_feb29, &e.birth_jan1, &e.union_at_min_age, &e.parent_gap_min, &e.parent_gap_max,
+                          &e.repartner_same_day, &e.birth_on_union_start, &e.birth_on_partner_death}) {
             *x = gen_probability();
         }
-        p.children.p_twins = gen_probability();
-        p.children.p_death = gen_probability();
-        p.unions.p_widowhood = gen_probability();
+        p.unions.p_same_sex = gen_probability();
+        p.unions.late_share.fill(gen_probability());
+        p.unions.past_cohabitation.fill(gen_probability());
         require_valid(seed, p);
     });
     REQUIRE(ok);

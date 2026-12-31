@@ -672,7 +672,8 @@ Population rejouer(Population pop) {
 }
 
 void simuler(Population& pop, Year last_year) {
-    const EngineParams params = quiet_params();
+    EngineParams params = quiet_params();
+    params.unions.separation_annual_rates.fill(0.0);  // les couples ne se séparent que si le test le dit
     const AnnualScheduler scheduler = make_annual_scheduler(params, etat());
     REQUIRE(simulate(pop, scheduler, SimulationOptions{.seed = rng::Seed{1}, .last_year = last_year}).has_value());
     controler(pop);

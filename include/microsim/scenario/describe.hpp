@@ -52,33 +52,28 @@ constexpr void describe(V& v, CentsRange& r) {
 }
 
 template <class V>
-constexpr void describe(V& v, SyntheticParams::Ages& p) {
-    v.field("reference", p.reference, "âge du référent à T0, uniforme");
-    v.field("max_alive", p.max_alive, "âge maximal d'une personne vivante à T0");
-}
-template <class V>
 constexpr void describe(V& v, SyntheticParams::UnionLaw& p) {
-    v.field("p_first", p.p_first, "probabilité d'au moins une union");
-    v.field("p_repartner", p.p_repartner, "probabilité d'une nouvelle union après la précédente");
-    v.field("max_unions", p.max_unions, "nombre maximal d'unions");
-    v.field("first_union_age", p.first_union_age, "âge à la première union");
-    v.field("gap_between", p.gap_between, "délai entre deux unions");
-    v.field("duration", p.duration, "durée d'une union");
-    v.field("p_widowhood", p.p_widowhood, "fin par décès du conjoint plutôt que séparation");
-    v.field("partner_birth_offset", p.partner_birth_offset, "écart de naissance conjoint − référent");
-    v.field("p_same_sex", p.p_same_sex, "probabilité d'une union de même sexe");
-    v.field("p_married", p.p_married, "probabilité de mariage");
-    v.field("marriage_delay", p.marriage_delay, "délai entre début d'union et mariage");
+    v.field("p_same_sex", p.p_same_sex, "part des couples de même sexe à T0");
+    v.field("age_gap_mean", p.age_gap_mean, "écart d'âge moyen homme − femme, années");
+    v.field("age_gap_sd", p.age_gap_sd, "écart type de cet écart, années");
+    v.field("max_age_gap", p.max_age_gap, "écart d'âge maximal d'un couple");
+    v.field("generations", p.generations, "générations de la femme entre lesquelles les lois par génération varient");
+    v.field("start_age", p.start_age, "âge moyen de la femme à la mise en couple, par génération");
+    v.field("start_age_sd", p.start_age_sd, "écart type de cet âge");
+    v.field("late_share", p.late_share, "part des mises en couple à tout âge depuis la majorité, par génération");
+    v.field("unmarried_duration", p.unmarried_duration, "échelle de durée d'une union libre en cours, années");
+    v.field("marriage_delay_years", p.marriage_delay_years,
+            "années de mise en couple entre lesquelles le délai maximal avant mariage passe de 0 à son maximum");
+    v.field("max_marriage_delay", p.max_marriage_delay, "délai maximal avant le mariage, années");
+    v.field("separation_duration", p.separation_duration, "échelle de durée d'une union rompue, années");
+    v.field("separation_before_1975", p.separation_before_1975, "poids d'une rupture avant 1975");
+    v.field("past_cohabitation", p.past_cohabitation,
+            "part des hommes célibataires qui ont déjà vécu en couple, par génération");
 }
 template <class V>
-constexpr void describe(V& v, SyntheticParams::Children& p) {
-    v.field("per_union_weights", p.per_union_weights, "poids de 0 à 4 enfants par union");
-    v.field("outside_union_weights", p.outside_union_weights, "poids de 0 à 2 enfants hors union");
-    v.field("parent_age", p.parent_age, "âge du parent à la naissance (tirage courant)");
-    v.field("p_twins", p.p_twins, "probabilité de jumeaux");
-    v.field("p_death", p.p_death, "probabilité de décès avant T0");
-    v.field("leave_home_age", p.leave_home_age, "âge de départ du foyer");
-    v.field("p_raised_by_ex", p.p_raised_by_ex, "enfant élevé par le parent séparé");
+constexpr void describe(V& v, SyntheticParams::PastFertility& p) {
+    v.field("generations", p.generations, "générations des points de la correction");
+    v.field("multiplier", p.multiplier, "multiplicateur de la fécondité d'avant T0, linéaire entre ces points");
 }
 template <class V>
 constexpr void describe(V& v, SyntheticParams::ArriveesTardives& p) {
@@ -89,8 +84,7 @@ template <class V>
 constexpr void describe(V& v, SyntheticParams::EdgeCases& p) {
     v.field("birth_feb29", p.birth_feb29, "naissance un 29 février");
     v.field("birth_jan1", p.birth_jan1, "naissance un 1er janvier");
-    v.field("union_at_min_age", p.union_at_min_age, "référent en union à l'âge minimal");
-    v.field("partner_at_min_age", p.partner_at_min_age, "conjoint à l'âge minimal");
+    v.field("union_at_min_age", p.union_at_min_age, "union le jour où le plus jeune devient majeur");
     v.field("parent_gap_min", p.parent_gap_min, "écart parent-enfant minimal");
     v.field("parent_gap_max", p.parent_gap_max, "écart parent-enfant maximal");
     v.field("repartner_same_day", p.repartner_same_day, "nouvelle union le jour de la fin");
@@ -101,9 +95,10 @@ template <class V>
 constexpr void describe(V& v, SyntheticParams& p) {
     v.field("t0", p.t0, "année T0 : population observée au 1er janvier");
     v.omit(p.households, "taille de population : run.households");
-    v.field("ages", p.ages, "âges");
-    v.field("unions", p.unions, "unions");
-    v.field("children", p.children, "enfants");
+    v.omit(p.situation, "calculée au chargement depuis [legislation].demographie");
+    v.field("max_alive", p.max_alive, "âge maximal d'une personne vivante à T0");
+    v.field("unions", p.unions, "passé des couples");
+    v.field("past_fertility", p.past_fertility, "correction de la fécondité d'avant T0, par génération de la mère");
     v.field("arrivees", p.arrivees, "arrivées tardives dans les régimes français");
     v.field("edge", p.edge, "cas limites produits volontairement");
 }
@@ -112,8 +107,9 @@ constexpr void describe(V& v, SyntheticParams& p) {
 
 template <class V>
 constexpr void describe(V& v, MortalityParams& p) {
-    v.field("gompertz_a", p.gompertz_a, "Gompertz a · exp(b · âge), a par sexe (Male, Female)");
-    v.field("gompertz_b", p.gompertz_b, "Gompertz b");
+    v.omit(p.table, "calculé au chargement depuis [legislation].demographie");
+    v.field("gompertz_a", p.gompertz_a, "sans table de mortalité : Gompertz a · exp(b · âge), a par sexe (Male, Female)");
+    v.field("gompertz_b", p.gompertz_b, "sans table de mortalité : Gompertz b");
     v.field("omega", p.omega, "âge de décès certain");
 }
 template <class V>
@@ -159,10 +155,12 @@ constexpr void describe(V& v, SalaireParams& p) {
 }
 template <class V>
 constexpr void describe(V& v, FertilityParams& p) {
-    v.field("ages", p.ages, "âges féconds [min, max)");
-    v.field("annual_rate", p.annual_rate, "risque annuel d'accouchement");
+    v.omit(p.table, "calculé au chargement depuis [legislation].demographie");
+    v.field("ages", p.ages, "sans table de fécondité : âges féconds [min, max)");
+    v.field("annual_rate", p.annual_rate, "sans table de fécondité : risque annuel d'accouchement");
     v.field("in_union_multiplier", p.in_union_multiplier, "multiplicateur du risque pour une femme en couple");
     v.field("single_multiplier", p.single_multiplier, "multiplicateur du risque pour une femme hors couple");
+    v.field("rang_multiplier", p.rang_multiplier, "multiplicateur du risque selon les enfants déjà nés : 0, 1, 2, 3 ou plus");
     v.field("min_gap", p.min_gap, "délai minimal entre deux accouchements, jours");
     v.field("p_twins", p.p_twins, "probabilité de jumeaux");
     v.field("p_female", p.p_female, "probabilité d'une fille");
@@ -173,7 +171,8 @@ constexpr void describe(V& v, UnionParams& p) {
     v.field("separation_annual_rates", p.separation_annual_rates,
             "risque annuel de séparation hors mariage, par tranche d'ancienneté");
     v.field("married_multiplier", p.married_multiplier, "multiplicateur du risque de séparation à partir du mariage");
-    v.field("marriage_annual_rate", p.marriage_annual_rate, "risque annuel de mariage d'un couple non marié");
+    v.field("marriage_annual_rates", p.marriage_annual_rates,
+            "risque annuel de mariage (ou de pacs) d'un couple non marié, par tranche d'ancienneté");
 }
 template <class V>
 constexpr void describe(V& v, MatchingParams& p) {
@@ -391,7 +390,7 @@ namespace microsim::scenario {
 template <class V>
 constexpr void describe(V& v, RunSection& s) {
     v.field("seed", s.seed, "graine (32 bits)");
-    v.field("households", s.households, "taille de population : foyers d'origine (≈ 3,5 personnes chacun)");
+    v.field("households", s.households, "taille de population : foyers d'origine (≈ 2,3 personnes vivantes chacun)");
     v.field("replications", s.replications, "nombre de réplications (flux aléatoires indépendants)");
     v.field("last_year", s.last_year, "dernière année simulée, incluse (la première est synthetic.t0)");
 }
@@ -410,6 +409,8 @@ constexpr void describe(V& v, LegislationSection& s) {
     v.field("retraite_progressive", s.retraite_progressive,
             "conditions de la retraite progressive (CSV), obligatoire");
     v.field("taux_emploi", s.taux_emploi, "taux d'emploi observés, par sexe et âge (CSV), obligatoire");
+    v.field("demographie", s.demographie,
+            "dossier de la mortalité, de la fécondité et de la situation conjugale (CSV), obligatoire");
     v.field("reforme_rg", s.reforme_rg, "variables contexte du régime général ; absente : droit en vigueur");
     v.field("reforme_agirc_arrco", s.reforme_agirc_arrco,
             "variables contexte de l'Agirc-Arrco ; absente : droit en vigueur");

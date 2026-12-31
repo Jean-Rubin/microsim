@@ -661,7 +661,7 @@ EngineParams beaucoup_de_reprises() {
 }  // namespace
 
 TEST_CASE("cumul simulé : jamais plus que les pensions propres de la période", "[slow][legislation][cumul][omp]") {
-    Population pop = population_avec_agents(kSeed, 150);
+    Population pop = population_avec_agents(kSeed, 225);
     EngineParams params = beaucoup_de_reprises();
     params.departure.module = GENERATE(DepartureModule::TauxPlein, DepartureModule::HasardCale);
     const Compte c = borner(pop, params, reference_legislation(), 2036y);
@@ -681,7 +681,7 @@ TEST_CASE("cumul simulé : jamais plus que les pensions propres de la période",
 TEST_CASE("cumul simulé : les leviers ne changent que les réductions des nouvelles règles",
           "[slow][legislation][cumul][omp]") {
     EngineParams params = beaucoup_de_reprises();
-    const Population initiale = population_avec_agents(kSeed, 60);
+    const Population initiale = population_avec_agents(kSeed, 180);
     const auto simuler = [&](const legislation::ContexteRg& ctx) {
         Population pop = initiale;
         const auto r = simulate(pop, make_annual_scheduler(params, ctx),
@@ -734,12 +734,22 @@ TEST_CASE("cumul simulé : les leviers ne changent que les réductions des nouve
                 CHECK(std::get<6>(x) == std::get<6>(y));
             }
         }
-        // Tout le reste est identique : les ressources n'en dépendent pas encore (tâche 10). Seule la
-        // date d'application déplace le cumul intégral, donc ses droits et les nouvelles pensions.
+        // Tout le reste est identique. Seule la date d'application déplace le cumul intégral, donc ses droits
+        // et les nouvelles pensions, qui comptent dans les ressources de l'ASPA et d'une réversion révisable.
         b[i].reductions_cumul = a[i].reductions_cumul;
         PersonRecord x = a[i];
         if (cas == 0) {
+            const auto a_une_nouvelle = [](const PersonRecord& r) {
+                return std::ranges::any_of(r.pensions, [](const auto& y) { return is_nouvelle(std::get<1>(y)); });
+            };
+            const bool reversion_revisee = a_une_nouvelle(x) || a_une_nouvelle(b[i]);
             for (PersonRecord* r : {&x, &b[i]}) {
+                if (reversion_revisee) {
+                    std::erase_if(r->pensions, [](const auto& y) {
+                        return std::get<0>(y) == Regime::Rg && is_reversion(std::get<1>(y));
+                    });
+                    std::erase_if(r->droits_reversion, [](const auto& y) { return std::get<1>(y) == Regime::Rg; });
+                }
                 r->droits_cumul.clear();
                 std::erase_if(r->pensions, [](const auto& y) { return is_nouvelle(std::get<1>(y)); });
                 std::erase_if(r->droits_reversion, [](const auto& y) { return is_nouvelle(std::get<2>(y)); });

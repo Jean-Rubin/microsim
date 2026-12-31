@@ -360,7 +360,7 @@ TEST_CASE("retraite progressive : les propriétés P et O du départ tiennent à
     // Les candidats en emploi depuis avant juillet 2019 y sont passés à mi-temps ce jour-là, et leur
     // salaire est assez faible pour qu'il leur fasse perdre des trimestres. Le module garde le même
     // départ qu'un balayage de tous les mois ; l'horloge du hasard y vérifie O.
-    Population initial = population_avec_agents(kSeed, 60);
+    Population initial = population_avec_agents(kSeed, 90);
     std::vector<unsigned char> progressif(initial.size<Persons>(), 0);
     for (const EpisodeId e : initial.table<Episodes>().row_ids()) {
         const PersonId p = initial.get<episodes::Person>()[e];
