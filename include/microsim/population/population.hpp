@@ -72,4 +72,21 @@ public:
     using PopulationBeforeReplay::PopulationBeforeReplay;
 };
 
+/// Population dont le passé est rejoué, mais sans rien de T0 : ni allocataire de l'ASPA, ni départ
+/// planifié. C'est là que se placent le calage et la duplication (J5, tâche 9 ; population/calage.hpp) :
+/// les copies partagent leur passé et divergent dès T0. Un type à part, pour que le moteur ne puisse pas
+/// simuler une population à qui il manque les départs de T0 (ouvrir_t0, population/replay.hpp).
+class PopulationPasseRejoue {
+public:
+    explicit PopulationPasseRejoue(Population pop) noexcept : pop_{std::move(pop)} {}
+
+    [[nodiscard]] const Population& population() const noexcept { return pop_; }
+
+    /// Réservé à ouvrir_t0 et à la duplication, qui rend le même type.
+    [[nodiscard]] Population into_population() && noexcept { return std::move(pop_); }
+
+private:
+    Population pop_;
+};
+
 }  // namespace microsim

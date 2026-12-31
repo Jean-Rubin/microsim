@@ -222,12 +222,13 @@ private:
     std::vector<EpisodeId> dernier_emploi_;  // par personne : dernier emploi d'avant le départ
 };
 
-/// Corps commun des deux rejeux. `effets(y)` date les effets de l'année y au régime général ;
-/// `fini()` est appelée une fois le passé joué.
+/// Années d'avant T0, corps commun des deux rejeux. `effets(y)` date les effets de l'année y au régime
+/// général ; `fini()` est appelée une fois le passé joué.
 template <class Effets, class Fini>
-std::expected<Population, ReplayError> rejouer(Population pop, Year first, const legislation::ContexteRg& reference,
-                                               const DepartureParams& departure, rng::Seed seed,
-                                               rng::Replication replication, Effets&& effets, Fini&& fini) {
+std::expected<PopulationPasseRejoue, ReplayError> rejouer_annees(Population pop, Year first,
+                                                                 const legislation::ContexteRg& reference,
+                                                                 rng::Seed seed, rng::Replication replication,
+                                                                 Effets&& effets, Fini&& fini) {
     const Year t0 = pop.first_unsimulated_year();
     const legislation::LegislationRg legislation{reference};
     for (Year y = first; y < t0; y += kUnAn) {
@@ -240,15 +241,7 @@ std::expected<Population, ReplayError> rejouer(Population pop, Year first, const
         }
     }
     fini();
-
-    // Derniers modules de l'année t0 - 1 : allocataires de T0, puis départs et effets de T0.
-    const YearContext derniere{.year = t0 - kUnAn, .seed = seed, .replication = replication};
-    legislation::AllocationsAspa{reference}.run(View<legislation::AllocationsAspa::access>{pop}, derniere);
-    make_departure(departure, reference).run(pop, derniere);
-    if (auto f = failures_since(pop, 0); !f.empty()) {
-        return std::unexpected(error_of(std::move(f)));
-    }
-    return pop;
+    return PopulationPasseRejoue{std::move(pop)};
 }
 
 /// Année du premier épisode, ou T0 s'il n'y en a pas.
@@ -262,31 +255,15 @@ Year premiere_annee(const Population& pop) {
 
 }  // namespace
 
-std::expected<Population, ReplayError> rejouer_droits(PopulationBeforeReplay&& before,
-                                                      const legislation::ContexteRg& reference,
-                                                      const DepartureParams& departure, rng::Seed seed,
-                                                      rng::Replication replication) {
-    Population pop = std::move(before).into_population_for_replay();
-    const Year first = premiere_annee(pop);
-    // Les départs sont déjà des épisodes : restent les effets de y, planifiés comme à la fin de y - 1.
-    return rejouer(
-        std::move(pop), first, reference, departure, seed, replication,
-        [&](Population& q, Year y) {
-            planifier_effets_rg(View<DepartureAccess>{q},
-                                YearContext{.year = y - kUnAn, .seed = seed, .replication = replication}, reference);
-        },
-        [] {});
-}
-
-std::expected<Population, ReplayError> rejouer_droits(PopulationSansDeparts&& before,
-                                                      const legislation::ContexteRg& reference,
-                                                      const EngineParams& params, rng::Seed seed,
-                                                      rng::Replication replication) {
+std::expected<PopulationPasseRejoue, ReplayError> rejouer_passe(PopulationSansDeparts&& before,
+                                                                const legislation::ContexteRg& reference,
+                                                                const EngineParams& params, rng::Seed seed,
+                                                                rng::Replication replication) {
     Population pop = std::move(before).into_population_for_replay();
     const Year first = premiere_annee(pop);
     std::optional<DepartsPasses> departs;
-    return rejouer(
-        std::move(pop), first, reference, params.departure, seed, replication,
+    return rejouer_annees(
+        std::move(pop), first, reference, seed, replication,
         [&](Population& q, Year y) {
             if (!departs) {
                 departs.emplace(q, params, reference, seed, replication);
@@ -298,6 +275,52 @@ std::expected<Population, ReplayError> rejouer_droits(PopulationSansDeparts&& be
                 departs->regrouper();
             }
         });
+}
+
+std::expected<Population, ReplayError> ouvrir_t0(PopulationPasseRejoue&& passe, const legislation::ContexteRg& reference,
+                                                 const DepartureParams& departure, rng::Seed seed,
+                                                 rng::Replication replication) {
+    Population pop = std::move(passe).into_population();
+    // Derniers modules de l'année t0 - 1 : allocataires de T0, puis départs et effets de T0.
+    const YearContext derniere{
+        .year = pop.first_unsimulated_year() - kUnAn, .seed = seed, .replication = replication};
+    legislation::AllocationsAspa{reference}.run(View<legislation::AllocationsAspa::access>{pop}, derniere);
+    make_departure(departure, reference).run(pop, derniere);
+    if (auto f = failures_since(pop, 0); !f.empty()) {
+        return std::unexpected(error_of(std::move(f)));
+    }
+    return pop;
+}
+
+std::expected<Population, ReplayError> rejouer_droits(PopulationBeforeReplay&& before,
+                                                      const legislation::ContexteRg& reference,
+                                                      const DepartureParams& departure, rng::Seed seed,
+                                                      rng::Replication replication) {
+    Population pop = std::move(before).into_population_for_replay();
+    const Year first = premiere_annee(pop);
+    // Les départs sont déjà des épisodes : restent les effets de y, planifiés comme à la fin de y - 1.
+    auto passe = rejouer_annees(
+        std::move(pop), first, reference, seed, replication,
+        [&](Population& q, Year y) {
+            planifier_effets_rg(View<DepartureAccess>{q},
+                                YearContext{.year = y - kUnAn, .seed = seed, .replication = replication}, reference);
+        },
+        [] {});
+    if (!passe) {
+        return std::unexpected(std::move(passe.error()));
+    }
+    return ouvrir_t0(std::move(*passe), reference, departure, seed, replication);
+}
+
+std::expected<Population, ReplayError> rejouer_droits(PopulationSansDeparts&& before,
+                                                      const legislation::ContexteRg& reference,
+                                                      const EngineParams& params, rng::Seed seed,
+                                                      rng::Replication replication) {
+    auto passe = rejouer_passe(std::move(before), reference, params, seed, replication);
+    if (!passe) {
+        return std::unexpected(std::move(passe.error()));
+    }
+    return ouvrir_t0(std::move(*passe), reference, params.departure, seed, replication);
 }
 
 }  // namespace microsim

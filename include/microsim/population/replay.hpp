@@ -76,13 +76,27 @@ struct ReplayError {
     std::vector<ReplayFailure> failures;  ///< ceux de l'année en échec
 };
 
-/// Rejeu d'une population dont les départs passés sont des épisodes Retirement.
+/// Premier temps : les années d'avant T0 (point 1), départs passés tirés. Ne dépend ni du module de
+/// départ ni d'aucune réforme.
+[[nodiscard]] std::expected<PopulationPasseRejoue, ReplayError> rejouer_passe(PopulationSansDeparts&& before,
+                                                                             const legislation::ContexteRg& reference,
+                                                                             const EngineParams& params, rng::Seed seed,
+                                                                             rng::Replication replication);
+
+/// Second temps : allocataires de T0, puis départs et effets de T0 (points 2 et 3). Entre les deux, la
+/// population peut être calée et dupliquée (population/calage.hpp).
+[[nodiscard]] std::expected<Population, ReplayError> ouvrir_t0(PopulationPasseRejoue&& passe,
+                                                               const legislation::ContexteRg& reference,
+                                                               const DepartureParams& departure, rng::Seed seed,
+                                                               rng::Replication replication);
+
+/// Les deux temps, pour une population dont les départs passés sont des épisodes Retirement.
 [[nodiscard]] std::expected<Population, ReplayError> rejouer_droits(PopulationBeforeReplay&& before,
                                                                     const legislation::ContexteRg& reference,
                                                                     const DepartureParams& departure, rng::Seed seed,
                                                                     rng::Replication replication);
 
-/// Rejeu d'une population sans départs, qui les tire : EngineParams::departure (âge d'examen, risques
+/// Les deux temps, pour une population sans départs, qui les tire : EngineParams::departure (âge d'examen, risques
 /// `passes`, module des départs de T0) et EngineParams::cumul_emploi.
 [[nodiscard]] std::expected<Population, ReplayError> rejouer_droits(PopulationSansDeparts&& before,
                                                                     const legislation::ContexteRg& reference,
