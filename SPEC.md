@@ -200,6 +200,7 @@ Invariants minimaux [P] :
   3. **[P]** La partie fractionnaire est traitée par arrondi aléatoire, ce qui préserve l'espérance.
 - **[D, plan de J5]** L'unité dupliquée est le **foyer d'origine** du générateur, pour ne pas casser les liens familiaux. Le ménage ne suffit pas : les ex-conjoints et les enfants partis vivent dans d'autres ménages.
 - **[D, plan de J5]** Le passé est rejoué avec les séries (prix, salaires, plafond, SMIC) et les règles de chaque époque, au lieu des règles actuelles en euros de 2020 (EAD-001, EAD-011, EAD-015). Le calage vient après ce rejeu : il peut porter sur les durées et les pensions.
+- **[D, J5, tâche 9]** Poids par foyer d'origine, à rapports bornés : méthode logit de Deville et Särndal, en série. Une marge impossible est une erreur. La partie fractionnaire est traitée par arrondi aléatoire **systématique** : un seul tirage, foyers triés par sexe et âge des adultes. Désactivé par défaut (`[calage]`) ; marges et résultats : `docs/sources-J5.md`, § 12.
 - **Chaque copie reçoit son propre identifiant.** Comme les tirages aléatoires sont indexés par identifiant (§ 9), les copies partagent leur passé mais leurs trajectoires futures divergent.
 - La population calée doit continuer à respecter tous les invariants de la phase 1.
 

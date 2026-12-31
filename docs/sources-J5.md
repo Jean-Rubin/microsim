@@ -500,3 +500,143 @@ Ruptures et mariages réglés à la main sur les flux publiés : 160 000 rupture
 ### Alignement
 
 Actif dans `scenarios/base.toml` : les taux de base donnent déjà l'Insee en moyenne (θ voisin de 1), et l'alignement retire le bruit d'échantillonnage du nombre de décès et de naissances. Une réforme ne change pas les cibles ni les effectifs exposés : les θ sont les mêmes dans une variante et dans sa référence. Bandes d'âges : 1 à 34 ans, 35 à 49, 50 à 59, cinq ans de 60 à 79, un an de 80 à 95, 96 et plus ; mères de 15 à 19 ans, un an de 20 à 40, 41 à 50. Des bandes plus étroites plafonnaient des cellules par hasard à 10⁵ personnes.
+
+## 12. Calage de la population de départ (tâche 9)
+
+Aucune source nouvelle : les cibles sont celles de `params/cibles/population_insee.csv` et de `moments.csv` (§ 6 et 7). Méthode et code : `include/microsim/calibration/calage.hpp` et `poids.hpp`. Clés du scénario : [scenarios.md](scenarios.md), § « Calage ».
+
+### Marges retenues
+
+Soixante et une marges, plus le nombre de personnes. Usages `entree` et `calage_population` seulement : le code ne lit pas les autres lignes, et un test le vérifie.
+
+| Famille | Marges | Pourquoi |
+| :- | -: | :- |
+| `population` | 40 | effectifs de 2020 par sexe et cinq ans d'âge, en **parts** de la population totale : la taille simulée est un choix du scénario |
+| `situation_conjugale` | 12 | mariés ou pacsés, veufs, à 65-69, 75-79 et 85-89 ans. Déjà tenues avant calage (données d'entrée, § 11) : elles empêchent les autres marges de les déplacer |
+| `durees` | 4 | trimestres **validés des hommes**, au plus grand âge publié de chaque génération : 50 ans pour 1958 et 1966, 40 ans pour 1974, 30 ans pour 1982 |
+| `pensions` | 5 | par sexe, pension moyenne de droit propre et part de la réversion ; médiane des **hommes** |
+
+- **Générations voisines.** Une génération compte 650 hommes environ à 10⁵ : la caler seule laisserait un creux entre ses voisines. Chaque cible vaut pour huit générations, de quatre ans avant à trois ans après, soit toutes celles de 1954 à 1985, sans trou ni recouvrement. **Hypothèse** : la tendance à l'intérieur de huit générations est celle du modèle.
+- **Date.** Les pensions publiées sont au 31 décembre 2020, le calage porte sur le 1er janvier. L'écart est de +0,6 % pour les hommes et +1,8 % pour les femmes : loin des tolérances, il n'est pas corrigé. Les parts de mariés sont celles du 31 décembre 2019, donc de T0.
+
+### Marges écartées
+
+| Écartée | Raison |
+| :- | :- |
+| **Médiane des pensions des femmes** | le modèle ne peut pas la porter : 1 196 € au lieu de 1 013 €. Les poids y arrivent, mais en retirant 13 % des retraités du SRE et de la CNRACL, dont les pensions entourent cette médiane ; la dispersion des poids passe de 0,18 à 0,26. **Choix à confirmer**, chiffré plus bas |
+| Trimestres cotisés | contredisent les validés : le modèle a trop peu de trimestres assimilés, et aucun poids ne corrige un écart commun à tous. Le validé ouvre les droits |
+| Durées des femmes | cotisés trop hauts et validés trop bas à la fois. L'assurance vieillesse des parents au foyer n'existe pas dans le modèle |
+| Durées à 30 et 40 ans des générations suivies plus longtemps | contrôle, publié plus bas |
+| Flux de 2021 à 2023 (nouveaux retraités, minimum garanti, services actifs) | pas mesurables à T0 ; contrôle, publié plus bas |
+| Taux de retraités de 2000 à 2019 | hors du protocole ; règlent déjà les départs passés (D16) |
+| Espérances de vie, solde migratoire, population après 2020 | pas mesurables à T0 |
+| `calage_abc`, `calage_direct`, `validation` | interdits à cette étape |
+
+### Avant et après
+
+10⁵ personnes (43 000 foyers), quatre réplications, `TauxPlein`, moyenne ± erreur Monte Carlo. « Avant » : `scenarios/reference.toml` ; « après » : `scenarios/base-calee.toml`. Règle de décision du § 7 : moyenne sur les années de la cible, ✗ hors tolérance. Pensions au 1er janvier 2020 ; flux de 2021 à 2023.
+
+| Moment | Sexe | Cible | Tolérance | Avant | Après |
+| :- | :- | -: | -: | -: | -: |
+| `part_minimum_garanti_sre` | ensemble | 3,8 | 3,0 | 19,3 ± 1,7 **✗** | 19,4 ± 1,5 **✗** |
+| `part_minimum_garanti_cnracl` | ensemble | 28,6 | 5,0 | 22,1 ± 1,7 **✗** | 22,5 ± 1,8 **✗** |
+| `part_services_actifs_sre` | ensemble | 23,0 | 5,0 | 13,5 ± 0,7 **✗** | 12,7 ± 0,7 **✗** |
+| `pension_nouveaux_retraites` | femmes | 1 313 | 105 | 1 587 ± 4 **✗** | 1 564 ± 6 **✗** |
+| `pension_nouveaux_sre` | femmes | 2 155 | 216 | 1 696 ± 26 **✗** | 1 675 ± 15 **✗** |
+| `pension_nouveaux_cnracl` | femmes | 1 309 | 131 | 1 404 ± 11 | 1 413 ± 14 |
+| `pension_nouveaux_retraites` | hommes | 1 843 | 147 | 2 057 ± 18 **✗** | 2 007 ± 18 **✗** |
+| `pension_nouveaux_sre` | hommes | 2 416 | 242 | 1 693 ± 50 **✗** | 1 698 ± 50 **✗** |
+| `pension_nouveaux_cnracl` | hommes | 1 407 | 141 | 1 475 ± 46 | 1 480 ± 49 |
+| `pension_moyenne_majorations_comprises` | femmes | 1 177 | 71 | 1 192 ± 2 | 1 176 ± 1 |
+| `pension_mediane` | femmes | 1 013 | 81 | 1 196 ± 4 **✗** | 1 177 ± 3 **✗** |
+| `part_reversion_masse` | femmes | 18,3 | 3,0 | 19,2 ± 0,1 | 18,3 ± 0,0 |
+| `pension_moyenne_majorations_comprises` | hommes | 1 957 | 117 | 1 832 ± 5 **✗** | 1 961 ± 1 |
+| `pension_mediane` | hommes | 1 745 | 140 | 1 712 ± 5 | 1 747 ± 1 |
+| `part_reversion_masse` | hommes | 1,3 | 1,0 | 1,9 ± 0,0 | 1,2 ± 0,0 |
+| `trimestres_cotises` 30 ans | femmes | 25,5 | 4,0 | 28,8 ± 0,2 | 28,8 ± 0,1 |
+| `trimestres_valides` 30 ans | femmes | 34,1 | 4,0 | 29,8 ± 0,2 **✗** | 29,7 ± 0,1 **✗** |
+| `trimestres_cotises` 40 ans | femmes | 50,0 | 6,0 | 57,4 ± 0,3 **✗** | 57,4 ± 0,3 **✗** |
+| `trimestres_valides` 40 ans | femmes | 65,1 | 6,0 | 59,0 ± 0,3 **✗** | 59,0 ± 0,3 **✗** |
+| `trimestres_cotises` 50 ans | femmes | 77,8 | 8,0 | 88,2 ± 0,6 **✗** | 88,2 ± 0,6 **✗** |
+| `trimestres_valides` 50 ans | femmes | 96,5 | 8,0 | 90,5 ± 0,6 | 90,4 ± 0,7 |
+| `trimestres_cotises` 30 ans | hommes | 30,5 | 4,0 | 36,1 ± 0,2 **✗** | 33,4 ± 0,2 |
+| `trimestres_valides` 30 ans | hommes | 36,5 | 4,0 | 36,9 ± 0,2 | 34,1 ± 0,2 |
+| `trimestres_cotises` 40 ans | hommes | 61,2 | 6,0 | 70,7 ± 0,4 **✗** | 65,6 ± 0,4 |
+| `trimestres_valides` 40 ans | hommes | 68,7 | 6,0 | 71,8 ± 0,5 | 66,7 ± 0,5 |
+| `trimestres_cotises` 50 ans | hommes | 94,1 | 8,0 | 107,0 ± 0,4 **✗** | 100,9 ± 0,5 |
+| `trimestres_valides` 50 ans | hommes | 102,4 | 8,0 | 108,6 ± 0,5 | 102,4 ± 0,6 |
+| `part_veufs` 65 ans | femmes | 13,6 | 4,0 | 13,7 ± 0,1 | 13,6 ± 0,1 |
+| `part_maries` 65 ans | femmes | 60,2 | 5,0 | 60,8 ± 0,3 | 60,3 ± 0,1 |
+| `part_veufs` 65 ans | hommes | 3,8 | 4,0 | 3,8 ± 0,0 | 3,9 ± 0,0 |
+| `part_maries` 65 ans | hommes | 72,1 | 5,0 | 71,9 ± 0,0 | 72,1 ± 0,1 |
+| `part_veufs` 75 ans | femmes | 32,9 | 4,0 | 32,5 ± 0,1 | 33,0 ± 0,2 |
+| `part_maries` 75 ans | femmes | 49,4 | 5,0 | 48,6 ± 0,1 | 49,5 ± 0,1 |
+| `part_veufs` 75 ans | hommes | 9,0 | 4,0 | 9,0 ± 0,1 | 9,0 ± 0,1 |
+| `part_maries` 75 ans | hommes | 75,4 | 5,0 | 74,5 ± 0,3 | 75,5 ± 0,1 |
+| `part_veufs` 85 ans | femmes | 65,3 | 4,0 | 64,9 ± 0,1 | 65,2 ± 0,1 |
+| `part_maries` 85 ans | femmes | 22,7 | 5,0 | 22,6 ± 0,1 | 22,5 ± 0,1 |
+| `part_veufs` 85 ans | hommes | 24,4 | 4,0 | 24,4 ± 0,2 | 24,4 ± 0,1 |
+| `part_maries` 85 ans | hommes | 65,2 | 5,0 | 64,8 ± 0,4 | 65,0 ± 0,1 |
+
+**Seize moments sur 39 hors tolérance avant, douze après.** Le calage répare la pension moyenne et les durées cotisées des hommes. Les échecs qui restent ne relèvent pas des poids :
+
+- **fonction publique** (SRE trop bas de 20 à 30 %, minimum garanti cinq fois trop fréquent au SRE, services actifs trop rares) : carrières et traitements, réglés à la tâche 7 ;
+- **nouveaux retraités** encore trop hauts de 19 % (femmes) et 9 % (hommes) : ils arrivent après T0 ;
+- **femmes** : médiane des pensions, durées.
+
+Écart de mesure sur le flux : pension à la date d'effet, hors majorations et hors RAFP. La définition du § 7 lit le montant au 1er janvier suivant, revalorisation comprise (+5,3 % début 2024) ; l'écart au modèle serait un peu plus grand.
+
+**Population.** Avant calage, 15 des 40 effectifs sortent de la tolérance de 1 % (enfants de 0 à 4 ans : +5 à +7 %). Avec les poids, les 61 marges sont exactes. Après l'arrondi, 237 mesures sur 244 (quatre réplications) tiennent dans leur tolérance. Les sept autres sont des effectifs. Trois portent sur les hommes de 95 ans et plus : 66 personnes pour une tolérance de 0,66 ; l'arrondi en ajoute ou en retire deux. Les quatre autres dépassent de 0,1 à 1 point les 1 %.
+
+### Poids
+
+| 43 000 foyers, quatre réplications | |
+| :- | -: |
+| Bornes des rapports de poids | 0,2 et 5 |
+| Rapports atteints | 0,21 à 4,21 |
+| Coefficient de variation | 0,172 à 0,183 |
+| Taille d'échantillon effective, poids calés | 41 607 à 41 767 foyers (97 %) |
+| Taille effective, nombres de copies | 38 749 à 38 921 foyers (90 %) |
+| Copies par foyer, réplication 0 | 0 : 2 244 ; 1 : 38 553 ; 2 : 2 178 ; 3 : 24 ; 4 : 1 |
+| Itérations de Newton | 5 |
+
+Aucune borne n'est touchée ; des bornes de 0,1 à 10 donnent la même dispersion à 2 % près (mesuré avec la médiane des femmes). Vingt réplications sur vingt réussissent à 4 300 comme à 2 000 foyers ; à 1 000, la deuxième échoue, et à 600 il n'y a pas assez de veufs de 65 à 69 ans. Le programme s'arrête alors en nommant les marges.
+
+### Effet sur les masses
+
+Écart à la population non calée, `reference.toml`, 10⁵ personnes, deux graines. À titre de repère, changer de graine sans caler déplace les droits propres de 2020 de 1,7 % et le cumul de 2020 à 2070 de 0,1 %.
+
+| | 2020 | 2030 | 2040 | Cumul 2020-2070 |
+| :- | -: | -: | -: | -: |
+| Droits propres, tous régimes | +2,5 et +4,5 % | −0,7 et +1,0 % | −1,8 et −1,1 % | −0,7 et −0,3 % |
+| dont régime général | +0,7 et +1,7 % | −1,5 et −0,4 % | −2,1 et −1,6 % | −0,9 et −0,6 % |
+| dont Agirc-Arrco | +6,6 et +10,3 % | +1,6 et +4,5 % | −1,0 et 0,0 % | −0,4 et +0,3 % |
+| Réversions, tous régimes | −6,6 et −8,7 % | −0,8 et −0,4 % | +0,7 et +2,5 % | −0,1 et −1,6 % |
+| ASPA | −7,1 et −10,3 % | +4,9 et +1,7 % | +6,9 et +8,6 % | +4,9 et +8,1 % |
+| **Total** | | | | **−0,6 et −0,4 %** |
+
+Le stock de 2020 monte parce que la pension moyenne des hommes était trop basse ; les réversions baissent parce que leur part était trop haute. Les générations de 1954 à 1985 ont des carrières plus courtes : l'effet s'inverse vers 2030.
+
+### Choix à confirmer : la médiane des femmes
+
+| | Sans (retenu) | Avec |
+| :- | -: | -: |
+| Médiane des femmes (cible 1 013 € ± 81) | 1 177 € ✗ | 1 013 € |
+| Coefficient de variation des poids | 0,18 | 0,26 |
+| Retraités du SRE, de la CNRACL en 2020 | −1,3 et +1,0 % | −13,1 et −12,5 % |
+| Masse du SRE, de la CNRACL en 2020 | −1,9 et +0,3 % | −10,2 et −12,8 % |
+| ASPA en 2020 | −7 % | +1 % |
+| Masse totale, cumul 2020-2070 | −0,6 % | −0,6 % |
+
+Même graine dans les deux colonnes. Le total ne départage pas les deux options ; la fonction publique, si. **Retenu** : sans, le plus prudent. La médiane trop haute vient sans doute des carrières courtes de femmes qui manquent au modèle : c'est au générateur de la corriger, pas aux poids.
+
+### Correction de structure des salaires (EAD-082)
+
+À refaire, et refaite. Les hommes aux plus fortes pensions, que le calage favorise, ont eu les plus hauts salaires : avec les facteurs du § 10, le salaire moyen de la population calée dépasse le SMPT de 3,2 à 3,6 % de 1980 à 2005, pour une tolérance de 3 %. Facteurs recalculés par la même règle sur la population calée, jusqu'à ce qu'ils ne bougent plus (chaque passage divise l'écart par trois environ), sur deux graines :
+
+| | 1970 | 1980 | 1990 | 2000 | 2010 | 2020 | 2030 | 2040 |
+| :- | -: | -: | -: | -: | -: | -: | -: | -: |
+| Défaut (`reference.toml`) | 1,18 | 1,16 | 1,135 | 1,085 | 1,045 | 1 | 0,97 | 0,955 |
+| `base-calee.toml` | 1,155 | 1,12 | 1,095 | 1,055 | 1,025 | 1 | 0,97 | 0,955 |
+
+Écart au SMPT ensuite : 0,9 à 1,7 % jusqu'en 2040, 2,7 % en 2050. Le défaut ne change pas. Sans cette correction, la masse cumulée de 2020 à 2070 serait plus haute de 0,5 point (mesuré avec la médiane des femmes).

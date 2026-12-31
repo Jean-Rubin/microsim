@@ -565,7 +565,34 @@ La tâche 0 passe avant tout calage : elle change des pensions. Les tâches 1 et
       - différentiel exact : 20 000 lots tirés au hasard, soit 1 194 980 lignes, avec leviers et barèmes aléatoires. Cinquante compteurs, tous non nuls au réglage courant, couvrent les branches, les seuils et les demi-centimes ;
       - 46 défauts volontaires, au moins un par étape : 44 détectés. Les deux autres ne changent rien : l'âge du taux plein automatique lu à une autre date, alors qu'il ne dépend que de la naissance ;
       - à 10⁴ personnes, avec `TauxPlein`, `HasardCale` et `reversion_sans_plafond.toml` : Catala et natif identiques sur 17 fichiers Parquet, panel individuel compris ; audit annuel sans écart. Avec les deux modules de départ, fichiers identiques avant et après, et avec 1 et 4 threads.
-- [ ] **9. Calage et entiérisation**
+- [x] **9. Calage et entiérisation**
+  - **Compte rendu** (31 décembre 2026) : la population de départ se cale sur 61 marges publiées, puis se duplique. Désactivé par défaut : `scenarios/reference.toml` donne les mêmes fichiers qu'avant, `tests/golden/` ne change que du texte du schéma. Nouveau scénario `scenarios/base-calee.toml`. Mesures détaillées et justification de chaque marge : [sources-J5.md](sources-J5.md), § 12.
+    - **Ordre** : `rejouer_passe`, puis `caler` (qui duplique), puis `ouvrir_t0`. Entre les deux temps, la population a son propre type : le moteur refuse de la simuler.
+    - **Marges** : population par sexe et cinq ans d'âge (40), mariés et veufs (12), trimestres validés des hommes (4), pensions (5). Avec les poids, toutes sont exactes. Après l'arrondi, à 10⁵ personnes et sur quatre réplications, 237 mesures sur 244 tiennent leur tolérance ; les sept autres sont des effectifs d'âge, dont trois celui des hommes de 95 ans et plus (66 personnes, tolérance de 0,66).
+    - **Moments `calage_population`** : 16 hors tolérance sur 39 avant, 12 après. Réparés : pension moyenne et durées cotisées des hommes. Restent la fonction publique, les nouveaux retraités, la médiane des pensions et les durées des femmes : aucun ne relève des poids.
+    - **Poids** : rapports de 0,21 à 4,21 pour des bornes de 0,2 et 5 ; coefficient de variation de 0,17 à 0,18 ; 97 % de taille efficace, 90 % après l'arrondi. Copies, sur 43 000 foyers : 2 244 disparaissent, 38 553 restent uniques, 2 203 sont copiés deux à quatre fois.
+    - **Masses**, deux graines : droits propres de 2020 +2,5 et +4,5 %, réversions −6,6 et −8,7 %, cumul de 2020 à 2070 −0,6 et −0,4 %. Pension moyenne de droit propre en 2020 : hommes de 1 832 à 1 961 €, femmes de 1 192 à 1 176 €.
+    - **Choix à confirmer** : la médiane des pensions des femmes n'est **pas** une marge. La tenir par les poids retire 13 % des retraités de la fonction publique. Les deux options donnent la même masse totale à 0,1 point près.
+    - **Correction de structure des salaires (EAD-082)** : refaite pour la population calée seulement, dans `base-calee.toml`. Sans cela, le salaire moyen dépassait le SMPT de 3,6 % au plus, pour une tolérance de 3 %.
+    - **Temps** : 1 thread, natif, 10⁵ personnes, médiane de cinq mesures alternées.
+
+      | | Sans calage | Avec calage |
+      | :- | -: | -: |
+      | `TauxPlein`, simulation de 2020 à 2070 (garde-fou : 20 s) | 15,73 s (15,68 à 16,06) | 15,73 s (15,54 à 15,90) |
+      | Rejeu | 6,06 s | 6,00 s |
+      | Calage et duplication | | 0,84 s (0,84 à 0,85) |
+      | Mémoire, maximum | 513 Mo | 635 Mo |
+
+      Le calage coûte une fois 0,84 s, pas dans la simulation. `bench/sim_profile.cpp` le mesure à part. La marge sous le garde-fou est de 4,3 s.
+    - **Preuves** :
+      - à 10⁴ personnes, de 2020 à 2070, avec `TauxPlein` et `HasardCale` : 17 fichiers Parquet identiques avant et après la tâche sans calage ; et, avec calage, entre Catala et natif et entre 1 et 4 threads ; audit annuel et invariants de chaque année sans écart. Audit annuel aussi à 10⁵ personnes, et à 4 300 foyers gonflés à 30 000 personnes ;
+      - `compare` sur la population calée, cinq contrefactuels : aucun écart hors du champ de la réforme, même `calage.csv` dans les cinq ;
+      - propriétés testées : marges, bornes, espérance et total de l'arrondi, identifiants, aucun lien entre deux copies, cibles interdites jamais lues ;
+      - 21 défauts volontaires, tous détectés puis retirés. Le premier essai en laissait passer un, la somme non compensée : le test a été refait sur un cas qui l'exige
+    - **Défaut trouvé en route** : une réplication à 10⁵ personnes échouait avec des bornes **plus larges**. Le bruit de sommation de l'objectif faisait refuser le dernier pas de Newton. Somme compensée, et un test.
+    - **Limites** : vingt réplications sur vingt se calent à 2 000 foyers ; à 1 000, la deuxième échoue déjà ; un échec arrête le programme, qui nomme les marges. Les cibles de pension sont au 31 décembre 2020 et appliquées au 1er janvier (+0,6 et +1,8 % d'écart).
+    - **Vérification complète** : `scripts/check-full.sh` vert le 31 décembre 2026 : 761 tests en `dev`, 654 en `tsan`, 764 en `release`, cas types Catala. `clang++-19` sans avertissement sur les 15 fichiers `.cpp` ajoutés ou modifiés.
+    - **Pour la suite** : tâche 10, les arrivants s'ajoutent après T0, le calage n'a pas à changer. Tâches 13 et 14, `base-calee.toml` est la base de l'ABC ; ses simulations à 10⁴ personnes ont 4 300 foyers, assez pour les marges.
   - **Ordre** : générer, rejouer le passé, **caler, dupliquer**, puis ASPA et départs de T0. Les cibles peuvent ainsi porter sur les durées et les pensions, et les copies divergent dès 2020. `src/population/replay.cpp` se scinde en deux.
   - **Poids** par foyer d'origine : calage sur marges, à rapports de poids bornés, en C++, en série, déterministe.
   - **Entiérisation** : arrondi aléatoire systématique, qui préserve l'espérance avec moins de variance que des tirages indépendants, sur un nouveau flux Philox. Chaque copie reçoit ses identifiants dans toutes les tables, droits et pensions compris.
