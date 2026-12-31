@@ -229,6 +229,19 @@ backend = "catala"
 # nouvelles règles, de l'âge légal au cumul intégral : part retenue du revenu au-delà du seuil, cent-millièmes (50 % = 50000) — entier (cent-millièmes) (facultatif)
 # part_apres_age_legal =
 
+# imputation de l'assurance vieillesse des parents au foyer (L. 381-1 CSS)
+[legislation.avpf]
+# qui relève de l'assurance vieillesse des parents au foyer, avant T0 et ensuite : personne (aucune), ou des parents selon leurs enfants et leur emploi (imputee) — chaîne parmi {"aucune", "imputee"}
+affiliation = "imputee"
+# part affiliée des mères éligibles, de juillet 1972 à 1977, cent-millièmes — entier (cent-millièmes)
+part_meres_avant_1978 = 75000
+# part affiliée des mères éligibles d'un enfant de moins de trois ans, depuis 1978, cent-millièmes — entier (cent-millièmes)
+part_jeune_enfant = 87700
+# part affiliée des mères éligibles d'au moins trois enfants, depuis 1978, cent-millièmes — entier (cent-millièmes)
+part_famille_nombreuse = 100000
+# part affiliée des pères éligibles, depuis 1985, cent-millièmes — entier (cent-millièmes)
+part_peres = 22000
+
 # alignement démographique
 [alignment]
 # origine des cibles — chaîne parmi {"none", "fictive", "file"}
@@ -395,6 +408,21 @@ inactivite_sexe = [0.5, 1.5]
 age_min_fin_etudes = [14, 17, 20]
 # première génération soumise à la scolarité jusqu'à 16 ans (14 ans avant) — entier dans [-2147483648, 2147483647]
 generation_seize_ans = 1953
+
+# effet des enfants sur l'activité de leur mère
+[engine.labour.enfants]
+# années des rapports de chances, linéaires entre elles — tableau de 5 × entier dans [-2147483648, 2147483647]
+annees = [1976, 1985, 1994, 1998, 2007]
+# rapport des chances d'être active, mère et femme sans enfant ; par année, 1, 2, 3 enfants × plus jeune de moins de 3 ans, 3 à 5, 6 à 17 (5 × 9) — tableau de 5 × tableau de 9 × flottant fini
+chances = [[0.565, 0.762, 0.809, 0.223, 0.288, 0.435, 0.079, 0.126, 0.245], [0.601, 0.743, 0.858, 0.27, 0.388, 0.522, 0.089, 0.122, 0.224], [0.659, 0.829, 0.951, 0.352, 0.555, 0.695, 0.083, 0.173, 0.322], [0.623, 0.895, 0.938, 0.164, 0.408, 0.7, 0.075, 0.179, 0.304], [0.463, 0.789, 0.948, 0.157, 0.474, 0.743, 0.063, 0.197, 0.341]]
+# accès à l'emploi d'une mère : chances à cette puissance — flottant fini
+exposant_acces = 0.8
+# passage d'une mère à l'inactivité : inverse des chances à cette puissance — flottant fini
+exposant_retrait = 1.0
+# multiplicateur de cet accès, plus jeune de moins de 3 ans, de 3 à 5, de 6 à 17 — tableau de 3 × flottant fini
+acces_age = [1.0, 2.6, 0.36]
+# multiplicateur de ce passage, selon les mêmes âges — tableau de 3 × flottant fini
+retrait_age = [2.5, 0.8, 0.55]
 
 # salaires, dès les carrières passées
 [engine.salaire]
