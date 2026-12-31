@@ -1111,12 +1111,15 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   - **arrivées tardives** : 14 % des gens n'ont aucun épisode avant une date tirée entre 23 et 55 ans ; pour la plupart, une carrière commencée à l'étranger, qui ne donne ici aucun droit. Les conventions internationales sont ignorées. Ces 14 % ne valent que pour les arrivées d'avant T0 : les suivantes viennent du module d'immigration (EAD-087), sans double compte ;
   - **service national** : compté comme les autres mois de la même époque, en emploi pour la plupart, au lieu d'une période assimilée ;
   - **parents au foyer** : pas d'affiliation à l'assurance vieillesse des parents au foyer (CSS, art. L. 381-1), donc aucun trimestre ;
-  - **après 2019** : accès à l'emploi constant, à la moyenne de 2015 à 2019.
-- **Source** : Insee, enquête Emploi, T207 ; DREES, EIC 2017 ([sources-J5.md](sources-J5.md), § 10).
+  - **après 2019** : accès à l'emploi constant, à la moyenne de 2015 à 2019 ;
+  - **mères** (J5, tâche 10 bis) : l'accès à l'emploi et le retrait dépendent du nombre d'enfants et de l'âge du plus jeune, avec des coefficients de 1976 à 2007, constants ensuite. Ils ne dépendent ni du diplôme, ni du conjoint, ni du congé parental. Rien pour les pères ;
+  - **année partielle** : quelques mois d'emploi valident quatre trimestres, car aucun salaire n'est très bas. Le modèle n'a ni petits contrats, ni jobs d'étudiants.
+- **Source** : Insee, enquête Emploi, T207 ; DREES, EIC 2017 ([sources-J5.md](sources-J5.md), § 10) ; Dares, enquêtes Emploi, activité des mères (même document, § 14).
+- **Réglé à la main** : les exposants et les facteurs d'âge de l'effet des enfants, sur les taux d'activité publiés par la Dares ; se comparer à ces taux ne valide donc rien.
 - **Arbitraire** : l'intervalle d'âge des arrivées ; les risques de sortie et les multiplicateurs par diplôme ; la mobilité entre public et privé.
-- **Biais attendu** : trimestres cotisés à 50 ans de la génération 1958, modèle puis EIC : 108 et 98 pour les hommes, 88 et 79 pour les femmes, trop hauts ; validés : 110 et 106, 90 et 98. Les durées cotisées du modèle sont trop longues d'environ 10 %, les durées validées des femmes trop courtes.
-- **Tests** : `tests/population/test_carriere.cpp` (taux d'emploi retrouvés, pas de rupture à T0, fin des études, arrivées tardives, erreurs du fichier).
-- **Depuis** : J5, tâche 7.
+- **Biais attendu** : trimestres cotisés à 50 ans de la génération 1958, modèle puis EIC : 108 et 98 pour les hommes, 88 et 79 pour les femmes, trop hauts ; validés : 110 et 106, 90 et 98. Les durées cotisées du modèle sont trop longues d'environ 10 %. L'effet des enfants les allonge encore de 1,5 à 2 trimestres pour les femmes, à taux d'emploi inchangés : l'emploi passe des mères aux femmes sans enfant, qui le gardent. Causes mesurées de l'excès, sans correction établie par une source : [sources-J5.md](sources-J5.md), § 14.
+- **Tests** : `tests/population/test_carriere.cpp` (taux d'emploi retrouvés, pas de rupture à T0, fin des études, arrivées tardives, activité des mères, erreurs du fichier).
+- **Depuis** : J5, tâche 7 ; activité des mères à la tâche 10 bis.
 
 ### EAD-082 — Salaires : loi, profil par âge, correction de structure
 

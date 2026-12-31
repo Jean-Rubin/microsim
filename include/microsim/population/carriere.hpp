@@ -6,11 +6,14 @@
 //
 // Risques proportionnels, annuels :
 //
-//   risque(i → j) = annual_rates[i][j] × âge × diplôme × sexe × ancienneté × accès(sexe, année, âge)
+//   risque(i → j) = annual_rates[i][j] × âge × diplôme × sexe × ancienneté × enfants(situation, année)
+//                   × accès(sexe, année, âge)
 //
 // Le dernier facteur ne porte que sur l'accès à l'emploi. Il est calculé au chargement
 // (population/acces_emploi.hpp) pour que les taux d'emploi suivent ceux de l'enquête Emploi, par sexe
-// et par âge, jusqu'en 2019 ; il est constant ensuite.
+// et par âge, jusqu'en 2019 ; il est constant ensuite. Celui des enfants (J5, tâche 10 bis) ne vaut que pour
+// les mères : il freine leur accès à l'emploi et hâte leur passage à l'inactivité. L'accès calculé en tient
+// compte : il répartit l'emploi entre les femmes, sans en changer le total.
 
 #include "microsim/population/enums.hpp"
 #include "microsim/population/synthetic_params.hpp"
@@ -96,6 +99,78 @@ private:
     std::vector<double> valeurs_;
 };
 
+/// Enfants d'une mère au 1er janvier : combien en a-t-elle eus (1, 2, 3 ou plus), et quel âge a le plus jeune
+/// (moins de 3 ans, 3 à 5, 6 à 17). Sans enfant, ou le plus jeune majeur : `kSans`. Vaut toute l'année.
+class SituationEnfants {
+public:
+    static constexpr std::size_t kSans = 0;
+    static constexpr std::size_t kNombre = 10;  // kSans compris
+
+    constexpr SituationEnfants() = default;
+    /// `enfants` : nés avant le 1er janvier ; `age_dernier` : âge du plus jeune ce jour-là.
+    constexpr SituationEnfants(int enfants, int age_dernier) noexcept
+        : v_{enfants <= 0 || age_dernier >= 18
+                 ? kSans
+                 : 1U + 3U * static_cast<std::size_t>(std::min(enfants, 3) - 1) +
+                       (age_dernier < 3 ? 0U : age_dernier < 6 ? 1U : 2U)} {}
+
+    [[nodiscard]] constexpr std::size_t index() const noexcept { return v_; }
+    [[nodiscard]] static constexpr SituationEnfants de_index(std::size_t i) noexcept {
+        SituationEnfants e;
+        e.v_ = i;
+        return e;
+    }
+
+private:
+    std::size_t v_ = kSans;
+};
+
+/// Multiplicateurs de l'accès à l'emploi et du passage à l'inactivité.
+struct FacteurEnfants {
+    double acces = 1.0;
+    double retrait = 1.0;
+};
+
+/// Effet des enfants sur l'activité de leur mère. `chances` : rapport des chances d'être active, à
+/// caractéristiques données, d'une mère et d'une femme sans enfant, de 25 à 49 ans (Dares Analyses n° 2010-027,
+/// enquêtes Emploi ; docs/sources-J5.md, § 14). Les exposants et les facteurs d'âge en font des risques : réglés
+/// sur les taux d'activité que la même source publie par situation, de 1975 à 2008.
+struct EffetEnfants {
+    static constexpr std::size_t kAnnees = 5;
+    /// Linéaire entre ces années, constant en dehors.
+    std::array<int, kAnnees> annees{1976, 1985, 1994, 1998, 2007};
+    /// Par année ; dans l'ordre de SituationEnfants, sans kSans : 1, 2, 3 enfants ou plus × âge du plus jeune.
+    std::array<std::array<double, SituationEnfants::kNombre - 1>, kAnnees> chances{{
+        {0.565, 0.762, 0.809, 0.223, 0.288, 0.435, 0.079, 0.126, 0.245},
+        {0.601, 0.743, 0.858, 0.270, 0.388, 0.522, 0.089, 0.122, 0.224},
+        {0.659, 0.829, 0.951, 0.352, 0.555, 0.695, 0.083, 0.173, 0.322},
+        {0.623, 0.895, 0.938, 0.164, 0.408, 0.700, 0.075, 0.179, 0.304},
+        {0.463, 0.789, 0.948, 0.157, 0.474, 0.743, 0.063, 0.197, 0.341},
+    }};
+    double exposant_acces = 0.8;
+    double exposant_retrait = 1.0;
+    /// Multiplicateurs de ces deux risques selon l'âge du plus jeune : moins de 3 ans, 3 à 5, 6 à 17.
+    std::array<double, 3> acces_age{1.0, 2.6, 0.36};
+    std::array<double, 3> retrait_age{2.5, 0.8, 0.55};
+
+    [[nodiscard]] FacteurEnfants facteur(Sex s, SituationEnfants e, int annee) const noexcept {
+        if (s != Sex::Female || e.index() == SituationEnfants::kSans) {
+            return {};
+        }
+        std::size_t k = 0;
+        while (k < kAnnees && annee >= annees[k]) {
+            ++k;
+        }
+        const std::size_t i = e.index() - 1;
+        double c = chances[k == 0 ? 0 : k - 1][i];
+        if (k > 0 && k < kAnnees) {
+            const double f = static_cast<double>(annee - annees[k - 1]) / (annees[k] - annees[k - 1]);
+            c = (1.0 - f) * c + f * chances[k][i];
+        }
+        return {acces_age[i % 3] * std::pow(c, exposant_acces), retrait_age[i % 3] * std::pow(c, -exposant_retrait)};
+    }
+};
+
 /// Une ligne par état d'origine, une colonne par état de destination (indices career_index). La
 /// retraite est hors matrice : on n'en revient pas par ce marché.
 using RateMatrix = std::array<TransitionRow, kCareerStateCount>;
@@ -131,6 +206,8 @@ struct LabourParams {
     double acces_public_tardif = 0.15;
     /// Sortie de l'emploi vers l'inactivité, par sexe.
     std::array<double, 2> inactivite_sexe{0.5, 1.5};
+    /// Mères : accès à l'emploi et retrait selon leurs enfants.
+    EffetEnfants enfants;
     /// Accès à l'emploi par sexe, année et âge (calculé, population/acces_emploi.hpp).
     AccesEmploi acces;
 
@@ -168,10 +245,21 @@ struct LabourParams {
                         age_min_fin_etudes[static_cast<std::size_t>(p.diploma)]);
     }
 
+    /// Ce que les enfants multiplient : l'accès à l'emploi, et le passage de l'emploi ou du chômage à l'inactivité.
+    [[nodiscard]] static constexpr double effet_enfants(EpisodeState from, EpisodeState to,
+                                                        const FacteurEnfants& f) noexcept {
+        if (!is_employment(from) && is_employment(to)) {
+            return f.acces;
+        }
+        const bool active = is_employment(from) || from == EpisodeState::UnemploymentCompensated ||
+                            from == EpisodeState::UnemploymentUncompensated;
+        return active && to == EpisodeState::Inactivity ? f.retrait : 1.0;
+    }
+
     /// Risque annuel de i vers j, à l'âge, à l'année et à l'ancienneté donnés (hors multiplicateurs du
-    /// scénario). Constant entre deux anniversaires d'une même année.
+    /// scénario). Constant entre deux anniversaires d'une même année. `f` : EffetEnfants::facteur de l'année.
     [[nodiscard]] double annual_rate(EpisodeState from, EpisodeState to, const Profil& p, int annee, int age,
-                                     bool after_duration_threshold) const noexcept {
+                                     bool after_duration_threshold, const FacteurEnfants& f = {}) const noexcept {
         const std::size_t i = career_index(from);
         const std::size_t j = career_index(to);
         double r = annual_rates[i][j];
@@ -182,7 +270,7 @@ struct LabourParams {
         while (band < age_cuts.size() && age >= age_cuts[band]) {
             ++band;
         }
-        r *= age_multiplier[band];
+        r *= age_multiplier[band] * effet_enfants(from, to, f);
         const auto d = static_cast<std::size_t>(p.diploma);
         const bool public_ = to == EpisodeState::EmploymentFpSedentaire || to == EpisodeState::EmploymentFpActive;
         if (public_ && from != to) {

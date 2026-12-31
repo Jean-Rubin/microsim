@@ -8,11 +8,14 @@
 //
 // Équation avant : pour chaque sexe et chaque génération, la répartition entre diplômes et états avance
 // d'année en année avec les risques de LabourParams. Le multiplicateur de l'accès à l'emploi d'une année
-// est celui qui amène, à son terme, le taux d'emploi de la génération à la cible. Au-delà de la dernière
+// est celui qui amène, à son terme, le taux d'emploi de la génération à la cible. Les femmes sont en plus
+// réparties selon leurs enfants (SituationEnfants), d'après la fécondité de l'Insee : l'effet des enfants
+// déplace l'emploi d'une femme à l'autre, sans en changer le total. Au-delà de la dernière
 // année du fichier, il est constant : la moyenne de ses cinq dernières années, à chaque âge. Rien n'y
 // est plus réglé : la structure par diplôme fait bouger les taux d'emploi.
 
 #include "microsim/population/carriere.hpp"
+#include "microsim/population/demographie.hpp"
 
 #include <array>
 #include <cstddef>
@@ -52,6 +55,6 @@ inline constexpr double kAccesMax = 30.0;
 
 /// Accès à l'emploi qui amène les risques de `labour` (dont `acces` est ignoré) aux taux de `taux`.
 [[nodiscard]] AccesEmploi regler_acces(const TauxEmploi& taux, const LabourParams& labour,
-                                       const DiplomeParams& diplomes);
+                                       const DiplomeParams& diplomes, const Maternites& maternites);
 
 }  // namespace microsim

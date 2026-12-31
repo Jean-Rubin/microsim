@@ -168,7 +168,18 @@ struct DemographieError {
 /// Lit mortalite.csv, mortalite_diplome.csv, fecondite.csv et situation_conjugale.csv.
 [[nodiscard]] std::expected<Demographie, DemographieError> charger_demographie(const std::filesystem::path& dossier);
 
+/// Fécondité qui répartit les femmes selon leurs enfants. Sans année, aucune femme n'a d'enfant.
+struct Maternites {
+    int premiere_annee = 0;
+    /// Enfants par femme, [année − première année][âge atteint − TauxFecondite::kAgeMin].
+    std::vector<TauxFecondite::ParAge> naissances;
+    std::array<double, TauxFecondite::kRangs> rang{};  // risque relatif selon les enfants déjà nés
+    double jumeaux = 0.0;
+};
+
 struct EngineParams;
+/// Fécondité de `d`, répartie entre les femmes comme le fait le moteur.
+[[nodiscard]] Maternites maternites(const Demographie& d, const EngineParams& params);
 /// Branche les tables de `d` dans les paramètres du moteur.
 void brancher_demographie(EngineParams& params, const Demographie& d);
 

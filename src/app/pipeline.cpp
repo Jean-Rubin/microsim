@@ -167,7 +167,7 @@ std::expected<Prepared, std::string> prepare(const Scenario& s) {
     }
     brancher_demographie(p.engine, *demographie);
     p.situation = demographie->situation;
-    p.engine.labour.acces = regler_acces(*taux_emploi, p.engine.labour, p.engine.diplomes);
+    p.engine.labour.acces = regler_acces(*taux_emploi, p.engine.labour, p.engine.diplomes, maternites(*demographie, p.engine));
     if (!s.calage.params.marges.empty()) {
         std::vector<Moment> cibles;
         for (const auto& fichier : {s.calage.population.path, s.calage.moments.path}) {

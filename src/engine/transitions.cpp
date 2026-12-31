@@ -104,7 +104,8 @@ struct LabourClocks {
                                                            const rng::StreamKey& key_wage, PersonId p,
                                                            const LabourParams::Profil& profil,
                                                            MilliLog effet_salaire, Date birth,
-                                                           int annee, const Career& c, LabourClocks& clocks) noexcept {
+                                                           int annee, const FacteurEnfants& enfants, const Career& c,
+                                                           LabourClocks& clocks) noexcept {
     const LabourParams& l = params.labour;
     const std::size_t from = career_index(c.state);
     const days threshold = l.duration_threshold[from];
@@ -118,7 +119,7 @@ struct LabourClocks {
         return hazard::date_pieces(c.cursor, c.horizon, cuts, [&](Date d) {
             const int age = age_on(birth, d);
             const bool after = has_threshold && d >= threshold_date;
-            return hazard::per_day(l.annual_rate(c.state, dest, profil, annee, age, after) *
+            return hazard::per_day(l.annual_rate(c.state, dest, profil, annee, age, after, enfants) *
                                    scales(family, profil.sex, age));
         });
     };
@@ -217,6 +218,32 @@ void Transitions::run(View<access> v, const YearContext& ctx) const noexcept {
             last[p.value()] = e;
             if (is_employment(state[e]) && quotite[e] == kTempsPlein && (!depart[p] || start[e] < *depart[p])) {
                 last_job[p.value()] = e;
+            }
+        }
+    }
+
+    // Mères : effet de leurs enfants nés avant le 1er janvier. Personne ne le lit pour un homme.
+    std::vector<FacteurEnfants> effet_enfants(n_persons);
+    {
+        struct Enfants {
+            Date dernier = Date::min();
+            int nombre = 0;
+        };
+        std::vector<Enfants> enfants(n_persons);
+        const auto parent = v.read<filiations::Parent>();
+        const auto enfant = v.read<filiations::Child>();
+        for (const FiliationId f : v.rows<Filiations>()) {
+            const PersonId m = parent[f];
+            if (sex[m] == Sex::Female && birth[enfant[f]] < jan1) {
+                Enfants& e = enfants[m.value()];
+                e.dernier = std::max(e.dernier, birth[enfant[f]]);
+                ++e.nombre;
+            }
+        }
+        for (const PersonId p : v.rows<Persons>()) {
+            if (const Enfants& e = enfants[p.value()]; e.nombre > 0) {
+                effet_enfants[p.value()] = params.labour.enfants.facteur(
+                    Sex::Female, SituationEnfants{e.nombre, age_on(e.dernier, jan1)}, static_cast<int>(ctx.year));
             }
         }
     }
@@ -388,7 +415,7 @@ void Transitions::run(View<access> v, const YearContext& ctx) const noexcept {
             next[static_cast<std::size_t>(k)] = next_labour_event(
                 params, scales, key_labour, key_wage, p,
                 LabourParams::Profil{sex[p], diploma[p], static_cast<int>(year_of(birth[p]))}, effet[p], birth[p],
-                static_cast<int>(ctx.year), career[i], clocks[i]);
+                static_cast<int>(ctx.year), effet_enfants[p.value()], career[i], clocks[i]);
         }
 
         std::vector<Logged>& log = journal.emplace_back();

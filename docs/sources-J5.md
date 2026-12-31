@@ -744,3 +744,42 @@ Entre parenthèses : dans la tolérance. La population **non calée** (`referenc
 L'ASPA passe de 0,3 à 1,0 % des masses en 2070. L'emploi à l'arrivée compte : avec tous les adultes inactifs le premier jour, les droits propres de 2070 ne monteraient que de 6,6 %, au lieu de 7,2 %.
 
 **Correction de structure des salaires** (EAD-082) : le salaire moyen change de +0,4 % au plus, jusqu'en 2060 ; les facteurs restent les mêmes.
+
+## 14. Carrières des mères et parents au foyer (tâche 10 bis)
+
+Consultées le 31 décembre 2026. Rien n'est réglé sur un moment d'usage `calage_abc` ou `validation`, ni sur la médiane des pensions des femmes, qui reste hors du calage.
+
+### Activité des mères
+
+- **Dares**, *Dares Analyses* n° 2010-027, « L'activité féminine et la composition familiale depuis 1975 », et son classeur (data.gouv.fr ; enquêtes Emploi de l'Insee) : taux d'activité des femmes de 25 à 49 ans selon le nombre d'enfants et l'âge du plus jeune, de 1975 à 2008 ; rapports des chances d'être active, à caractéristiques données, en 1976, 1985, 1994, 1998 et 2007.
+- **Loi** (`EffetEnfants`, `include/microsim/population/carriere.hpp`) : pour une mère, le risque d'accéder à l'emploi est multiplié par *a* × chances^0,8 et celui de se retirer par *r* × chances^−1, où *a* vaut 1, 2,6 et 0,36 et *r* 2,5, 0,8 et 0,55 selon que le plus jeune a moins de 3 ans, de 3 à 5 ou de 6 à 17 ans. Ces huit nombres sont **réglés à la main** sur les taux d'activité ci-dessous. La même loi vaut avant et après T0, pour les arrivantes aussi.
+- **Taux d'emploi tenus** : l'accès à l'emploi est calculé au chargement avec la répartition des femmes selon leurs enfants (fécondité de l'Insee). L'effet des enfants déplace l'emploi d'une femme à l'autre, sans en changer le total.
+
+Taux d'activité de 25 à 49 ans, en %, modèle avant → après (Dares), 1,4 × 10⁵ personnes :
+
+| Enfants, âge du plus jeune | 1975-1979 | 1990-1994 | 2005-2008 |
+| :- | :- | :- | :- |
+| Aucun | 72 → 86 (76) | 77 → 85 (84) | 80 → 90 (90) |
+| 1, moins de 3 ans | 72 → 75 (71) | 78 → 76 (80) | 82 → 79 (82) |
+| 1, 6 à 17 ans | 69 → 74 (69) | 77 → 79 (81) | 83 → 86 (88) |
+| 2, moins de 3 ans | 72 → 54 (48) | 78 → 64 (67) | 81 → 57 (62) |
+| 2, 6 à 17 ans | 68 → 66 (57) | 78 → 77 (77) | 82 → 84 (87) |
+| 3 ou plus, moins de 3 ans | 70 → 24 (21) | 77 → 31 (30) | 81 → 30 (39) |
+| 3 ou plus, 3 à 5 ans | 69 → 38 (29) | 78 → 42 (46) | 84 → 53 (63) |
+| 3 ou plus, 6 à 17 ans | 67 → 49 (41) | 79 → 55 (57) | 84 → 70 (74) |
+| Ensemble | 70 → 65 (61) | 77 → 74 (76) | 82 → 80 (83) |
+
+Écart quadratique moyen sur les 70 cases : 20,7 points avant, 4,4 après, dont l'essentiel tient au niveau d'ensemble : le chômage de chaque époque n'est pas celui de l'enquête. Taux d'emploi des femmes de 25 à 49 ans, en 1975, 1985, 1995, 2005 et 2015 : 61,3 / 68,3 / 72,6 / 76,9 / 77,1 % avant, 61,9 / 67,6 / 72,6 / 77,8 / 77,8 % après.
+
+### Pourquoi les durées cotisées restent trop longues
+
+À 40 ans, 59 trimestres cotisés au lieu de 50 pour les femmes, 71 au lieu de 61 pour les hommes, alors que les taux d'emploi de l'Insee sont tenus. Ce qui a été mesuré, contre l'EIC 2017 (DREES) :
+
+| Cause | Ordre de grandeur | Correction |
+| :- | :- | :- |
+| L'EIC compte moins de trimestres que l'enquête Emploi n'en implique | 92 à 96 % pour les hommes, 88 à 95 % pour les femmes | aucune : les deux sources se contredisent |
+| Quatre trimestres pour une année partielle : aucun salaire n'est très bas | environ 5 % de trop | aucune source sur la répartition des petits emplois |
+| Arrivées tardives : 16 trimestres à 40 ans dans le modèle, 10 dans l'EIC | effet sur la moyenne : moins d'un trimestre | intervalle d'âge arbitraire, laissé |
+| Service national compté comme de l'emploi | 1,7 à 2,6 trimestres, hommes | non modélisé (EAD-008) |
+
+**Définition du moment `trimestres_valides`** : le « cumul validé » de l'EIC est une moyenne sur les seules personnes qui ont déjà validé un trimestre à l'âge donné. Le modèle le compare à la moyenne de tous les affiliés. Sur tous, la cible serait plus basse : femmes de la génération 1958, environ 36, 66 et 97 trimestres à 30, 40 et 50 ans ; génération 1966, 32, 62 et 94. Le moment reste tel que le protocole le définit.

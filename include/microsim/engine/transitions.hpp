@@ -22,6 +22,8 @@
 //      actifs se réduit à chaque tour. Chaque événement avance d'au moins un jour :
 //      au plus 366 tours. Salaire tiré à l'entrée en emploi (flux Salaires,
 //      rang = k-ième entrée en emploi de l'année).
+//      Pour une mère, les risques dépendent aussi de ses enfants nés avant le 1er janvier (EffetEnfants,
+//      population/carriere.hpp).
 //      Qui est parti (persons::DateDepart) n'est plus sur ce marché ;
 //   4. départ en retraite planifié (persons::PlannedRetirement, écrit l'année
 //      précédente par le module de départ, engine/departure.hpp) : événement daté
@@ -76,7 +78,8 @@ namespace microsim {
 
 struct Transitions {
     using access = Access<Reads<persons::Sex, persons::Diploma, persons::BirthDate, persons::EffetSalaire, episodes::Person,
-                                episodes::Start, episodes::State, episodes::Wage, episodes::Quotite>,
+                                episodes::Start, episodes::State, episodes::Wage, episodes::Quotite, filiations::Parent,
+                                filiations::Child>,
                           ReadsLagged<persons::PlannedRetirement, persons::DepartAnticipe, persons::PlannedProgressive>,
                           Writes<persons::DeathDate, persons::DateDepart, episodes::End>,
                           Appends<Episodes, AlignmentLog>>;

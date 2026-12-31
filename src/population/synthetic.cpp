@@ -256,6 +256,7 @@ public:
         rng_ = &rng;
         base_ = static_cast<std::uint32_t>(batch_.birth.size());
         n_local_ = 0;
+        premiere_filiation_ = batch_.f_parent.size();
         secondary_ = 0;
         unions_.clear();
 
@@ -811,6 +812,7 @@ private:
     /// l'état, puis la destination, tirée selon les risques du jour où elle sonne. Même loi que les
     /// horloges par destination de Transitions, dont seuls les nombres communs entre scénarios ont besoin.
     void add_career(std::uint32_t local) {
+        trouver_enfants(local);
         const Date birth = birth_of(local);
         const Date end_date = death_of(local).value_or(t0_);
         if (end_date == add_years(birth, kAgeSortie)) {
@@ -859,6 +861,32 @@ private:
         EpisodeState to;
     };
 
+    /// Naissances des enfants d'une femme, dans l'ordre : `naissances_`. Vide pour un homme.
+    void trouver_enfants(std::uint32_t local) {
+        naissances_.clear();
+        if (sex_of(local) != Sex::Female) {
+            return;
+        }
+        for (std::size_t r = premiere_filiation_; r < batch_.f_parent.size(); ++r) {
+            if (batch_.f_parent[r] == at(local)) {
+                naissances_.push_back(batch_.birth[batch_.f_child[r]]);
+            }
+        }
+        std::ranges::sort(naissances_);
+    }
+
+    /// Effet des enfants l'année de `d`, comme dans Transitions : enfants nés avant le 1er janvier.
+    [[nodiscard]] FacteurEnfants effet_enfants(Sex s, Year annee) const noexcept {
+        const Date jan1 = first_day_of(annee);
+        const auto n = std::ranges::lower_bound(naissances_, jan1) - naissances_.begin();
+        if (n == 0) {
+            return {};
+        }
+        return engine_.labour.enfants.facteur(
+            s, SituationEnfants{static_cast<int>(n), age_on(naissances_[static_cast<std::size_t>(n - 1)], jan1)},
+            static_cast<int>(annee));
+    }
+
     /// Sortie de l'état où la personne est depuis `start`, ou nullopt si elle n'a pas lieu avant `end`.
     /// Risques constants entre deux coupures : 1er janvier, anniversaire, seuil d'ancienneté.
     [[nodiscard]] std::optional<Exit> next_exit(const LabourParams::Profil& profil, Date birth, EpisodeState state,
@@ -867,14 +895,20 @@ private:
         const days threshold = l.duration_threshold[career_index(state)];
         const Date after = threshold > days{0} ? start + threshold : end;
         double left = hazard::unit_exponential(u_clock);
+        std::optional<Year> annee;
+        FacteurEnfants enfants;
         for (Date d = start; d < end;) {
             const Date stop = std::min({end, first_day_of(year_of(d) + years{1}), next_birthday_after(birth, d),
                                         d < after ? after : end});
+            if (!naissances_.empty() && annee != year_of(d)) {
+                annee = year_of(d);
+                enfants = effet_enfants(profil.sex, *annee);
+            }
             TransitionRow rates{};
             double total = 0.0;
             for (std::size_t j = 0; j < kCareerStateCount; ++j) {
                 rates[j] = l.annual_rate(state, career_state(j), profil, static_cast<int>(year_of(d)),
-                                         age_on(birth, d), threshold > days{0} && d >= after);
+                                         age_on(birth, d), threshold > days{0} && d >= after, enfants);
                 total += rates[j];
             }
             const double per_day = hazard::per_day(total);
@@ -908,6 +942,8 @@ private:
     std::uint32_t n_local_ = 0;    // personnes du foyer
     std::uint32_t secondary_ = 0;  // ménages secondaires du foyer
     std::vector<LocalUnion> unions_;
+    std::size_t premiere_filiation_ = 0;  // du foyer, dans le bloc
+    std::vector<Date> naissances_;        // enfants de la personne dont la carrière est tirée
 };
 
 // --- Assemblage ----------------------------------------------------------------------

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 
 namespace microsim {
 
@@ -120,6 +121,17 @@ Result check_params(const EngineParams& p, const ValidationBounds& b) {
         !std::ranges::all_of(l.acces_public[0], is_rate) || !std::ranges::all_of(l.acces_public[1], is_rate) ||
         !is_rate(l.acces_public_tardif) || !std::ranges::all_of(l.inactivite_sexe, is_rate)) {
         return fail("labour", "multiplicateur négatif ou non fini");
+    }
+    const auto& enfants = l.enfants;
+    if (!is_rate(enfants.exposant_acces) || !is_rate(enfants.exposant_retrait) ||
+        !std::ranges::all_of(enfants.acces_age, is_rate) || !std::ranges::all_of(enfants.retrait_age, is_rate) ||
+        !std::ranges::all_of(enfants.chances, [&](const auto& ligne) {
+            return std::ranges::all_of(ligne, [&](double c) { return is_rate(c) && c > 0.0; });
+        })) {
+        return fail("labour.enfants", "chances nulles, ou valeur négative ou non finie");
+    }
+    if (std::ranges::adjacent_find(enfants.annees, std::greater_equal{}) != enfants.annees.end()) {
+        return fail("labour.enfants.annees", "non strictement croissantes");
     }
     for (std::size_t i = 0; i < kCareerStateCount; ++i) {
         const bool from_employment = is_employment(career_state(i));

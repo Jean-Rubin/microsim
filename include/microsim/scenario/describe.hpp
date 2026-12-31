@@ -119,6 +119,17 @@ constexpr void describe(V& v, DiplomeParams& p) {
     v.field("femmes", p.poids[1], "poids de None, Secondary, Higher, par tranche de générations");
 }
 template <class V>
+constexpr void describe(V& v, EffetEnfants& p) {
+    v.field("annees", p.annees, "années des rapports de chances, linéaires entre elles");
+    v.field("chances", p.chances,
+            "rapport des chances d'être active, mère et femme sans enfant ; par année, 1, 2, 3 enfants × plus jeune de moins "
+            "de 3 ans, 3 à 5, 6 à 17 (5 × 9)");
+    v.field("exposant_acces", p.exposant_acces, "accès à l'emploi d'une mère : chances à cette puissance");
+    v.field("exposant_retrait", p.exposant_retrait, "passage d'une mère à l'inactivité : inverse des chances à cette puissance");
+    v.field("acces_age", p.acces_age, "multiplicateur de cet accès, plus jeune de moins de 3 ans, de 3 à 5, de 6 à 17");
+    v.field("retrait_age", p.retrait_age, "multiplicateur de ce passage, selon les mêmes âges");
+}
+template <class V>
 constexpr void describe(V& v, LabourParams& p) {
     v.field("annual_rates", p.annual_rates, "risques annuels de l'état i vers l'état j (8 × 8)");
     v.field("age_cuts", p.age_cuts, "coupures d'âge des multiplicateurs");
@@ -131,6 +142,7 @@ constexpr void describe(V& v, LabourParams& p) {
     v.field("age_public", p.age_public, "âge à partir duquel l'accès à l'emploi public se réduit");
     v.field("acces_public_tardif", p.acces_public_tardif, "multiplicateur de l'accès à l'emploi public à partir de cet âge");
     v.field("inactivite_sexe", p.inactivite_sexe, "multiplicateur du passage de l'emploi à l'inactivité, par sexe");
+    v.field("enfants", p.enfants, "effet des enfants sur l'activité de leur mère");
     v.omit(p.acces, "calculé au chargement depuis [baremes].taux_emploi");
     v.field("age_min_fin_etudes", p.age_min_fin_etudes,
             "âge minimal de sortie des études par diplôme, et au plus tôt à la fin de la scolarité obligatoire");

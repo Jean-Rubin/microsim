@@ -260,6 +260,13 @@ std::expected<Demographie, DemographieError> charger_demographie(const std::file
     return d;
 }
 
+Maternites maternites(const Demographie& d, const EngineParams& p) {
+    return {.premiere_annee = d.premiere_annee,
+            .naissances = d.naissances,
+            .rang = p.fertility.rang_multiplier,
+            .jumeaux = p.fertility.p_twins};
+}
+
 void brancher_demographie(EngineParams& p, const Demographie& d) {
     p.mortality.table = TauxMortalite{d.premiere_annee, d.quotients, d.par_diplome, p.diplomes};
     p.immigration.situation = d.situation;
