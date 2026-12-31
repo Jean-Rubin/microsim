@@ -600,12 +600,39 @@ La tâche 0 passe avant tout calage : elle change des pensions. Les tâches 1 et
   - **Entiérisation** : arrondi aléatoire systématique, qui préserve l'espérance avec moins de variance que des tirages indépendants, sur un nouveau flux Philox. Chaque copie reçoit ses identifiants dans toutes les tables, droits et pensions compris.
   - Nouvelle section `[calage]`, désactivée par défaut : elle ne change ni `base.toml`, ni le golden. Nouveau `scenarios/base-calee.toml`.
   - *Fin* : marges tenues à leur tolérance ; tous les invariants et l'audit verts après duplication ; résultats identiques entre 1 et N threads ; dispersion des poids et nombre de copies publiés.
-- [ ] **10. Immigration nette**
-  - Module dans sa propre étape, après les naissances (skill `new-module`, flux dédié). Entrées annuelles par âge et sexe selon l'Insee. La carrière commence à l'arrivée : `Transitions` sait déjà ouvrir l'historique d'une personne qui n'en a pas.
-  - Le module ne lit rien que la législation puisse changer : les arrivants sont identiques dans la référence et dans une réforme.
-  - Au registre : émigration non simulée (seul le solde l'est), carrière étrangère ignorée, condition de résidence de l'ASPA.
-  - `compare` : les arrivants entrent dans le champ.
-  - *Fin* : population par âge comparée à l'Insee en 2030, 2050 et 2070.
+- [x] **10. Immigration nette**
+  - **Compte rendu** (31 décembre 2026) : le module `NetImmigration` ajoute chaque année le solde migratoire de l'Insee. La population suit celle de l'Insee à moins de 0,5 % jusqu'en 2070, au lieu de −14 %. Actif dans `scenarios/base.toml` ; `immigration.source = "none"` redonne exactement les sorties d'avant, à deux colonnes nouvelles près (`arrivals`, `arrivee`). Sources, choix et mesures : [sources-J5.md](sources-J5.md), § 13 ; écarts : EAD-087, 035 et 081.
+    - **Place** : étape propre, e ter, et non juste après les naissances. Les arrivants sont datés du 1er janvier t+1 : la législation de t ne doit pas les voir, la décision de départ pour t+1 doit les voir.
+    - **Volume** : solde par sexe et âge, × population simulée / population de l'Insee à T0. De 2020 à 2022, total publié et profil de 2023. Un solde négatif est retiré des arrivées voisines de la même génération. Un seul tirage d'arrondi par an : espérance exacte à toutes les tailles.
+    - **Qui arrive** : sexe, âge, diplôme et emploi à l'arrivée sont sourcés ; vie en couple, enfants accompagnants, accès à l'emploi ensuite et salaire sont arbitraires.
+    - **Population**, 10⁵ personnes, quatre réplications ; groupes de sexe et de cinq ans à plus de 3 % de l'Insee, sur 40 :
+
+      | | 2030 | 2050 | 2070 |
+      | :- | -: | -: | -: |
+      | `reference.toml`, total | +0,26 % | +0,08 % | +0,48 % |
+      | groupes hors tolérance, sans puis avec immigration | 18, 5 | 33, 9 | 40, 8 |
+      | `base-calee.toml`, total | +0,26 % | −0,12 % | −0,04 % |
+      | groupes hors tolérance, sans puis avec immigration | 19, 6 | 32, 3 | 38, 4 |
+
+      Erreur Monte Carlo : 0,01 à 0,04 point sur le total, 0,1 à 1,3 point par groupe. **La tolérance n'est donc pas tenue partout** : enfants de moins de 5 ans (+4 à +8 %), 20 à 29 ans en 2030, 15 à 19 ans ensuite. Cause : le modèle ne fait partir personne.
+    - **Masses**, avec contre sans : droits propres +0,9 % en 2050, +7,2 % en 2070 ; réversions +0,8 et +6,1 % ; total de 2020 à 2070 +3,2 %. Emploi par retraité en 2070 : 1,39 au lieu de 1,34. ASPA : 1,16 million d'allocataires en 2030 au lieu de 1,09, puis 0,99 en 2070 au lieu de 0,36.
+    - **Double compte** (EAD-081) : aucun. Les arrivées tardives du générateur ne concernent que des personnes déjà là à T0.
+    - **Salaires** (EAD-082) : salaire moyen changé de 0,4 % au plus ; facteurs inchangés.
+    - **Temps**, 1 thread, natif, 10⁵ personnes, médiane de cinq mesures alternées :
+
+      | | Sans immigration | Avec |
+      | :- | -: | -: |
+      | `TauxPlein`, simulation (garde-fou : 20 s) | 16,40 s (16,17 à 17,05) | **17,52 s** (17,25 à 17,90) |
+      | Mémoire, maximum | 527 Mo | 558 Mo |
+
+      Il reste 2,5 s de marge.
+    - **Preuves** :
+      - à 10⁴ personnes, de 2020 à 2070, avec `TauxPlein` et `HasardCale` : immigration coupée, 14 fichiers Parquet identiques à ceux d'avant, panels compris ; Catala et natif identiques ; 1 et 4 threads identiques (`TauxPlein`) ; invariants et audit de chaque année sans écart, population calée comprise ;
+      - `compare`, cinq contrefactuels, avec audit annuel : code 0, aucun écart hors champ ; les 1 213 arrivants sont tous dans le champ ;
+      - dix-huit défauts volontaires, tous détectés puis retirés. Le premier essai en laissait passer trois (âge des couples, second parent, part de mariés) : trois contrôles ajoutés.
+    - **Reste faux** : pensions étrangères absentes et condition de dix ans de l'ASPA non appliquée, d'où une ASPA trop forte à long terme ; pas de pénalité d'emploi ni de salaire après l'arrivée. Une personne sans aucun trimestre compte comme retraitée, avec une pension nulle (déjà vrai avant ; 1 % des retraités en 2070).
+    - **Vérification complète**, le 31 décembre 2026, mais pas d'une seule traite : `scripts/check-full.sh` s'est arrêté en `dev`, 772 tests sur 773. Le dernier attendait 83 colonnes dans `aggregates.parquet`, qui en a 84. Test corrigé et rejoué en `dev` avec ceux du même groupe (17 sur 17), puis étapes suivantes avec les mêmes commandes : 665 tests en `tsan`, 776 en `release`, cas types Catala (interpréteur et C), tous verts. `clang++-19` sans avertissement sur les 21 fichiers `.cpp` ajoutés ou modifiés.
+    - **Pour la suite** : tâche 10 bis, l'accès à l'emploi des mères vaudra aussi pour les arrivantes. Tâche 12, le non-recours à l'ASPA se règle avant 2024, quand les arrivants pèsent peu (2 % des allocataires en 2025).
 - [ ] **10 bis. AVPF et carrières des mères** (décidée le 31 décembre 2026, après la tâche 9)
   - **Constat** : à 40 ans, les femmes du modèle ont 57 trimestres cotisés au lieu de 50, et 59 validés au lieu de 65. L'arrêt de travail ne dépend pas des enfants, et l'assurance vieillesse des parents au foyer (CSS, art. L. 381-1) n'existe pas (EAD-008, EAD-081). Pension médiane des femmes en 2020 : 1 201 € au lieu de 1 013 €.
   - **Essai préalable**, hors du dépôt, à 10⁵ personnes, une réplication, sans calage : l'AVPF seule, donnée aux mères sans emploi d'un enfant de moins de 3 ans ou d'au moins trois mineurs, porte les durées validées à 64,3 trimestres à 40 ans et 32,6 à 30 ans, dans leur tolérance ; mais la médiane **monte** à 1 225 €, et les nouvelles retraitées restent à 1 650 € environ. Les deux volets vont donc ensemble.
