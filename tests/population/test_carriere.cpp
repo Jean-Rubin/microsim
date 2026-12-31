@@ -2,6 +2,7 @@
 // l'emploi réglé sur les taux d'emploi observés (population/acces_emploi.hpp). J5, tâche 7.
 
 #include "support/engine_support.hpp"
+#include "support/population_gen.hpp"
 
 #include "microsim/calendar.hpp"
 #include "microsim/engine/bilan.hpp"
@@ -24,11 +25,13 @@
 #include <fstream>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
 
 using namespace microsim;
+using namespace microsim::testing;
 using namespace std::chrono;
 using Catch::Approx;
 
@@ -223,6 +226,33 @@ TEST_CASE("carrière : simuler dix ans ou les générer donne les mêmes taux d'
     // Trois enfants contre un, le plus jeune ayant moins de 3 ans : un écart que les deux ont.
     CHECK(c[1].part - c[7].part > 0.25);
     CHECK(d[1].part - d[7].part > 0.25);
+}
+
+TEST_CASE("carrière : l'activité d'une mère dépend du plus jeune, quel que soit l'ordre des filiations",
+          "[fast][population][engine]") {
+    const auto jour = [](int y) -> Date { return std::chrono::sys_days{year{y} / 6 / 1}; };
+    // Deux enfants, nés en 2009 et en 2018, inscrits dans un ordre ou dans l'autre.
+    const auto simuler = [&](bool aine_d_abord) {
+        Population pop{2020y};
+        for (int i = 0; i < 2'000; ++i) {
+            const HouseholdId foyer = add_household(pop);
+            const PersonId mere = add_person(pop, foyer, jour(1985));
+            const PersonId aine = add_person(pop, foyer, jour(2009));
+            const PersonId cadet = add_person(pop, foyer, jour(2018));
+            add_episode(pop, mere, jour(2005), std::nullopt, EpisodeState::EmploymentPrivate, Cents{2'500'000});
+            add_filiation(pop, mere, aine_d_abord ? aine : cadet);
+            add_filiation(pop, mere, aine_d_abord ? cadet : aine);
+        }
+        Transitions{regles()}.run(View<Transitions::access>{pop}, YearContext{.year = 2020y, .seed = kSeed});
+        std::vector<std::pair<Date, EpisodeState>> episodes;
+        for (const EpisodeId e : pop.table<Episodes>().row_ids()) {
+            episodes.emplace_back(pop.get<episodes::Start>()[e], pop.get<episodes::State>()[e]);
+        }
+        return episodes;
+    };
+    const auto a = simuler(true);
+    CHECK(a.size() > 2'050);  // des arrêts dans l'année
+    CHECK(a == simuler(false));
 }
 
 TEST_CASE("carrière : situation d'enfants d'une mère", "[fast][population]") {

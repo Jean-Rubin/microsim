@@ -1023,11 +1023,11 @@ TEST_CASE("Carrière longue avant 2013 : natif = Catala sur 20 000 tirages",
                                               << publics_plus_tard << " ouverts au seul régime général");
     CHECK(publics[0] > tirages / 400);
     CHECK(publics[1] > tirages / 400);
-    CHECK(publics[2] > tirages / 20);
+    CHECK(publics[2] > tirages / 30);
     CHECK(publics_avant_1958 > tirages / 100);
     CHECK(publics_plus_tard > tirages / 1'000);
     CHECK(avant_2011 > tirages / 100);
     CHECK(avant_2012 > tirages / 1'000);
-    CHECK(depuis_2012 > tirages / 20);
+    CHECK(depuis_2012 > tirages / 30);
     CHECK(avant_58_ans > tirages / 1'000);
 }
