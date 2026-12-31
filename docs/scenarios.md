@@ -270,7 +270,7 @@ Le contenu décodé des sorties est figé en texte (`;`, dates ISO, champ vide p
 | `run-reference/` | `run scenarios/reference.toml`, panel complet | `alignment.source = "none"` |
 | `compare-aod_plus_1an/` | `compare` de la référence et de « âge + 1 an » | cibles des scénarios ; journal d'alignement figé |
 
-- **Deux chemins d'alignement** : la cible d'une cellule (un âge, un sexe) est arrondie à l'entier. À 90 foyers, presque toutes les cibles de naissance valent 0 : l'alignement ramène les naissances de 30 à 1.
+- **Deux chemins d'alignement** : la cible d'une bande d'âges est arrondie à l'entier, avec un décalage réparti entre les bandes et les années. À 90 foyers, neuf cibles de naissance sur dix valent 0, mais leur somme garde l'ordre de grandeur attendu : 38 naissances visées de 2020 à 2035 dans le scénario de référence de `compare`. Une cible de 1 reste parfois hors d'atteinte : 25 naissances ont lieu.
 - **Non figé** : colonnes flottantes (`theta`, nommée en tête de fichier), octets Parquet, `id` des tables où aucune colonne ne le référence, `paired/by_generation` (absent avec une seule réplication).
 - **Régénérer** : `scripts/regen-golden.sh`. Il n'écrit rien si les deux backends diffèrent. Quand le faire : `.claude/rules/tests.md`.
 - **Portée** : mêmes fichiers avec GCC 13.3 et Clang 19.1, et avec les variantes de `libm` sans FMA (glibc 2.39). Constat, pas garantie.
