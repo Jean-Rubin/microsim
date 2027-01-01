@@ -706,7 +706,7 @@ La tâche 0 passe avant tout calage : elle change des pensions. Les tâches 1 et
       | `ValeurOption` (objectif : 30 s) | **36,6 s** | **27,8 s** |
       | `ValeurOption`, 99 852 personnes | 23,4 s (une mesure) | |
 
-      L'objectif est donc tenu à 1 thread pour 10⁵ personnes, et seulement à 4 threads pour la population du banc. L'examen de toutes les dates prenait 88 s à 1 thread.
+      L'objectif est donc tenu à 1 thread pour 10⁵ personnes, et seulement à 4 threads pour la population du banc. Décision de l'utilisateur, le 1er janvier 2027, pour l'instant : il se lit à 10⁵ personnes. L'examen de toutes les dates prenait 88 s à 1 thread.
     - **Critères de J1** : non franchis. La législation fait 28 % du temps (seuil : 50 %) ; tout passer en natif gagnerait au mieux un facteur 1,39 (seuil : 2). La liquidation Agirc-Arrco coûte 2,6 s : pas de double natif. Un tri natif évite Catala pour les pensions sans minimum contributif.
     - **Recherche bornée** : elle écarte une date quand même une pension majorée n'y suffirait pas. Ces majorants sont **mesurés, non démontrés** : sur 600 000 mois, la pension d'un mois dépasse celle du suivant de 0,29 % au plus, hors cas traités à part (agents publics en janvier, réformes de septembre 2023 et 2026, régime général attendu) ; marge prise, 0,5 %. D'un 1er janvier au suivant, la pension au taux plein croît de 31 % au plus la première année et de 16,5 % par an sur deux ans, sur 8 000 foyers.
     - **Âges de départ** (43 000 foyers, une réplication, paramètres non calés). Âge conjoncturel, et taux de retraités moyen de 60 à 67 ans fin 2024, face à la cible du COR (`params/cibles/moments.csv`), qui ne publie l'âge que pour les deux sexes réunis :
