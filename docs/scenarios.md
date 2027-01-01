@@ -94,6 +94,14 @@ Avec `departure.module = "valeur_option"`, chacun part à la date dont la valeur
 
 Une réforme de montant (minimum contributif, points, traitement de référence) change donc des dates de départ avec ce module, et `microsim compare` en tient compte (ci-dessous, « départ à décider »). Une réforme de la réversion, de l'ASPA ou du cumul n'en change aucune : la valeur d'une date ne compte que les pensions de droit propre, sans retenue (EAD-089).
 
+## Non-recours à l'ASPA : `legislation.non_recours_aspa`
+
+Une partie de ceux qui ont droit à l'ASPA ne la demandent pas (EAD-091). `personnes_seules` et `couples` donnent la probabilité de ne pas la demander, par tranche de 100 € du montant mensuel dû, en euros de 2016 : les taux publiés par la DREES pour les personnes seules ([sources-J5.md](sources-J5.md), § 15), repris pour les couples faute de mieux. `coefficient` les multiplie tous : 100 000 dans `scenarios/base.toml`, **0 par défaut**, et alors chacun demande.
+
+Pour couper l'imputation : `--set legislation.non_recours_aspa.coefficient=0`. Aucune pension, aucun départ et aucune réversion n'en dépendent : seules changent les allocations.
+
+Chaque personne a un rang, tiré une fois pour toutes. `microsim compare` exige les mêmes clés dans les deux scénarios : les rangs y sont donc les mêmes, et un écart sur l'ASPA vient de la réforme. Une réforme qui change le montant dû peut changer de tranche, donc faire demander, ou renoncer.
+
 ## Dates d'effet des leviers
 
 Les leviers de l'âge d'ouverture, de la durée requise, de la réversion, du minimum contributif, de l'Agirc-Arrco, de l'ASPA et de la pension publique exigent leur date d'effet : un 1er janvier, après `synthetic.t0`. Le rejeu suit en effet le droit en vigueur, et l'audit recalcule ses pensions avec la loi du scénario. Pour la durée requise : `decalage_duree_effet_a_partir_du` (pensions prenant effet à compter de cette date).

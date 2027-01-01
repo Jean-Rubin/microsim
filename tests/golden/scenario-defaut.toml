@@ -265,6 +265,15 @@ part_famille_nombreuse = 100000
 # part affiliée des pères éligibles, depuis 1985, cent-millièmes — entier (cent-millièmes)
 part_peres = 22000
 
+# non-recours à l'ASPA : qui y a droit et ne la demande pas
+[legislation.non_recours_aspa]
+# multiplie les taux ci-dessous, cent-millièmes (taux publiés = 100000) ; 0 : chacun demande l'allocation — entier (cent-millièmes)
+coefficient = 0
+# taux de non-recours par tranche de 100 € du montant mensuel dû, en euros de 2016 (moins de 100 €, …, 700 € et plus), cent-millièmes — tableau de 8 × entier (cent-millièmes)
+personnes_seules = [77000, 55000, 45000, 37000, 28000, 22000, 33000, 43000]
+# de même, pour chaque membre d'un couple (hypothèse : aucun taux publié) — tableau de 8 × entier (cent-millièmes)
+couples = [77000, 55000, 45000, 37000, 28000, 22000, 33000, 43000]
+
 # alignement démographique
 [alignment]
 # origine des cibles — chaîne parmi {"none", "fictive", "file"}

@@ -26,9 +26,11 @@ std::expected<void, std::string> Legislation::build(const legislation::BaremesRg
                                                     legislation::ReformeCumul reforme_cumul,
                                                     const legislation::PartsFp& parts_fp, const SalaireParams& salaires,
                                                     const legislation::AvpfParams& avpf,
+                                                    const legislation::NonRecoursAspaParams& non_recours_aspa,
                                                     scenario::BackendKind kind) {
     salaires_ = salaires;
     avpf_ = avpf;
+    non_recours_aspa_ = non_recours_aspa;
     const legislation::AvpfParams* parents_au_foyer = avpf_.actifs();
     auto b = legislation::baremes_depuis_hypotheses(publies, indices_, indices_.premiere() + std::chrono::years{1},
                                                     indices_.derniere());
@@ -49,6 +51,7 @@ std::expected<void, std::string> Legislation::build(const legislation::BaremesRg
                                                               parts_fp, &salaires_, parents_au_foyer);
             break;
     }
+    ctx_->non_recours_aspa = non_recours_aspa_.actifs();
     return {};
 }
 
@@ -154,14 +157,14 @@ std::expected<Prepared, std::string> prepare(const Scenario& s) {
     p.reference = std::make_unique<Legislation>(*h, first, last);
     p.simulated = std::make_unique<Legislation>(*h, first, last);
     if (auto r = p.reference->build(*publies, {}, {}, {}, {}, {}, *parts_fp, s.engine.salaire, s.legislation.avpf,
-                                      s.legislation.backend);
+                                      s.legislation.non_recours_aspa, s.legislation.backend);
         !r) {
         return std::unexpected(r.error());
     }
     if (auto r = p.simulated->build(*publies, s.legislation.reforme_rg, s.legislation.reforme_agirc_arrco,
                                       s.legislation.reforme_aspa, s.legislation.reforme_fp,
                                       s.legislation.reforme_cumul, *parts_fp, s.engine.salaire, s.legislation.avpf,
-                                      s.legislation.backend);
+                                      s.legislation.non_recours_aspa, s.legislation.backend);
         !r) {
         return std::unexpected(r.error());
     }

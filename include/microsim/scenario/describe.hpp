@@ -446,6 +446,16 @@ constexpr void describe(V& v, AvpfParams& p) {
     v.field("part_peres", p.part_peres, "part affiliée des pères éligibles, depuis 1985, cent-millièmes");
 }
 
+template <class V>
+constexpr void describe(V& v, NonRecoursAspaParams& p) {
+    v.field("coefficient", p.coefficient,
+            "multiplie les taux ci-dessous, cent-millièmes (taux publiés = 100000) ; 0 : chacun demande l'allocation");
+    v.field("personnes_seules", p.personnes_seules,
+            "taux de non-recours par tranche de 100 € du montant mensuel dû, en euros de 2016 (moins de 100 €, …, "
+            "700 € et plus), cent-millièmes");
+    v.field("couples", p.couples, "de même, pour chaque membre d'un couple (hypothèse : aucun taux publié)");
+}
+
 }  // namespace microsim::legislation
 
 namespace microsim::scenario {
@@ -485,6 +495,7 @@ constexpr void describe(V& v, LegislationSection& s) {
     v.field("date_annonce", s.date_annonce,
             "jour où les réformes du scénario sont annoncées (module valeur_option) ; absente : connues d'avance");
     v.field("avpf", s.avpf, "imputation de l'assurance vieillesse des parents au foyer (L. 381-1 CSS)");
+    v.field("non_recours_aspa", s.non_recours_aspa, "non-recours à l'ASPA : qui y a droit et ne la demande pas");
 }
 template <class V>
 constexpr void describe(V& v, AlignmentSection& s) {

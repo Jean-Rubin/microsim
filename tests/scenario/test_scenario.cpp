@@ -320,6 +320,25 @@ TEST_CASE("surcouche : --set équivaut à une surcouche équivalente (même hash
     CHECK(resolve_ok(base, {"run.seed=1", "run.seed=2"}).scenario.run.seed == 2);
 }
 
+TEST_CASE("legislation.non_recours_aspa : coupé par défaut, taux entre 0 et 1", "[fast][scenario]") {
+    const TempDir dir;
+    const auto f = dir.write("s.toml", "name = \"s\"\n" + required_keys());
+    const auto params = [&](const std::vector<std::string>& sets) {
+        return resolve_ok(f, sets).scenario.legislation.non_recours_aspa;
+    };
+    const std::string cle = "legislation.non_recours_aspa.";
+    CHECK(params({}).actifs() == nullptr);
+    CHECK(params({cle + "coefficient=100000"}).personnes_seules == legislation::kNonRecoursPublie);
+    CHECK(params({cle + "couples=[0, 0, 0, 0, 0, 0, 0, 100000]"}).couples.back() == Taux{100'000});
+    // Le produit du coefficient et du plus grand taux, 77 %, ne dépasse pas 100 %.
+    CHECK(params({cle + "coefficient=129870"}).coefficient == Taux{129'870});
+    for (const std::string& faux : {std::string{"coefficient=129871"}, std::string{"personnes_seules=[-1, 0, 0, 0, 0, 0, 0, 0]"},
+                                    std::string{"personnes_seules=[100001, 0, 0, 0, 0, 0, 0, 0]"}}) {
+        CHECK(has_error(resolve_err(f, {cle + faux}), ScenarioErrorKind::InvalidValue, cle + "personnes_seules"));
+    }
+    CHECK(has_error(resolve_err(f, {cle + "coefficient=-1"}), ScenarioErrorKind::InvalidValue, cle + "coefficient"));
+}
+
 TEST_CASE("ValeurOption : module, préférences et date d'annonce", "[fast][scenario]") {
     const TempDir dir;
     const auto f = dir.write("s.toml", "name = \"x\"\n" + required_keys());

@@ -23,6 +23,7 @@
 #include "microsim/engine/annual_schedule.hpp"
 #include "microsim/engine/hazard_scales.hpp"
 #include "microsim/legislation/audit.hpp"
+#include "microsim/legislation/non_recours_aspa.hpp"
 #include "microsim/output/paired.hpp"
 #include "microsim/population/replay.hpp"
 
@@ -1103,7 +1104,11 @@ void check_reformes_et_modules(std::uint32_t households, Year last) {
                                          {"ValeurOption, annonce", DepartureModule::ValeurOption,
                                           Anticipation{.annonce = ymd(2025, 7, 1)}}}};
     const NativeTestLegislation ref_law;
-    const legislation::ContexteRg& ref_ctx = ref_law.context();
+    // Avec le non-recours à l'ASPA : les mêmes rangs dans les deux scénarios, donc rien hors du champ.
+    legislation::NonRecoursAspaParams non_recours;
+    non_recours.coefficient = Taux{100'000};
+    legislation::ContexteRg ref_ctx = ref_law.context();
+    ref_ctx.non_recours_aspa = non_recours.actifs();
     for (const Module& m : modules) {
         EngineParams params;
         params.departure.module = m.module;
@@ -1119,6 +1124,7 @@ void check_reformes_et_modules(std::uint32_t households, Year last) {
             const Leviers& l = r.leviers;
             const NativeTestLegislation loi{l.rg, test_hypotheses(), l.agirc_arrco, l.aspa, l.fp, l.cumul};
             legislation::ContexteRg ctx = loi.context();
+            ctx.non_recours_aspa = non_recours.actifs();
             if (m.anticipation && m.anticipation->annonce) {
                 ctx.avant_annonce = &ref_ctx;
                 ctx.annonce = *m.anticipation->annonce;

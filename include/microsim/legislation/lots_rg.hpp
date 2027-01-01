@@ -38,6 +38,7 @@ namespace microsim::legislation {
 /// ces indices : baremes_depuis_hypotheses). Et les parts qui imputent un versant et des
 /// primes aux emplois publics (fonction_publique.hpp).
 struct AvpfParams;
+struct NonRecoursAspaParams;
 
 struct ContexteRg {
     LegislationBackendRef backend;
@@ -51,6 +52,8 @@ struct ContexteRg {
     /// toujours. Seule une décision de départ (ValeurOption) s'en sert : ce contexte reste le droit appliqué.
     const ContexteRg* avant_annonce = nullptr;
     Date annonce{};
+    /// Non-recours à l'ASPA (non_recours_aspa.hpp) ; nul : chacun demande ce à quoi il a droit.
+    const NonRecoursAspaParams* non_recours_aspa = nullptr;
 
     /// Droit connu le jour `d`.
     [[nodiscard]] const ContexteRg& connu_le(Date d) const noexcept {

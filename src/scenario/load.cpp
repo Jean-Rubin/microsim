@@ -50,7 +50,7 @@ static_assert(fully_described<QuotiteRange>() && fully_described<CumulEmploiPara
 static_assert(fully_described<ThetaBounds>() && fully_described<EngineParams>());
 static_assert(fully_described<legislation::ReformeRg>() && fully_described<legislation::ReformeAgircArrco>() &&
               fully_described<legislation::ReformeAspa>() && fully_described<legislation::ReformeFp>() &&
-              fully_described<legislation::ReformeCumul>());
+              fully_described<legislation::ReformeCumul>() && fully_described<legislation::NonRecoursAspaParams>());
 static_assert(fully_described<RunSection>());
 static_assert(fully_described<LegislationSection>() && fully_described<AlignmentSection>() &&
               fully_described<ImmigrationSection>());
@@ -863,6 +863,20 @@ void check_scenario(const Scenario& s, ScenarioErrors& errors) {
     for (const Taux part : {avpf.part_meres_avant_1978, avpf.part_jeune_enfant, avpf.part_famille_nombreuse, avpf.part_peres}) {
         if (part < Taux{0} || part > Taux{100'000}) {
             err(ScenarioErrorKind::InvalidValue, "legislation.avpf", "une part va de 0 à 100000 (cent-millièmes)");
+        }
+    }
+    const legislation::NonRecoursAspaParams& nr = s.legislation.non_recours_aspa;
+    constexpr double kUn = 100'000.0;
+    if (nr.coefficient < Taux{0}) {
+        err(ScenarioErrorKind::InvalidValue, "legislation.non_recours_aspa.coefficient", "un coefficient positif ou nul");
+    }
+    for (const auto& [cle, taux] : {std::pair{"personnes_seules", nr.personnes_seules}, std::pair{"couples", nr.couples}}) {
+        for (const Taux t : taux) {
+            const double effectif = static_cast<double>(nr.coefficient.value()) * static_cast<double>(t.value()) / kUn;
+            if (t < Taux{0} || t > Taux{100'000} || effectif > kUn) {
+                err(ScenarioErrorKind::InvalidValue, join_key("legislation.non_recours_aspa", cle),
+                    "chaque taux, et son produit par le coefficient, va de 0 à 100000 (cent-millièmes)");
+            }
         }
     }
     if (auto reason = check_alignment(AlignmentParams{s.alignment.theta, {}})) {

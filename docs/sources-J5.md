@@ -888,3 +888,35 @@ Restent hors tolérance dans la population calée : la médiane des femmes, les 
 - **Salaires** (EAD-082) : le salaire moyen s'écarte du SMPT de 2,2 % au plus dans `reference.toml` et de 2,4 % dans `base-calee.toml`, de 1970 à 2050, pour une tolérance de 3 %. Facteurs inchangés.
 - **Départs passés** (EAD-057) : écart quadratique à la série du COR de 4,0 points pour les hommes, comme avant, et 5,9 pour les femmes, au lieu de 7. Réglage inchangé.
 - **Population** : effectifs, naissances, décès et arrivées identiques, cellule par cellule, à ceux d'avant dans `reference.toml`.
+
+## 15. Non-recours à l'ASPA (tâche 12)
+
+Consultée le 1er janvier 2027. Aucune valeur n'est réglée sur un moment d'usage `calage_abc` ou `validation`.
+
+- **Lu** : Pauline Meinzel (DREES), [« Estimer le non-recours au minimum vieillesse »](https://www.cor-retraites.fr/sites/default/files/2022-10/4%20Pr%C3%A9sentation%20DREES%20Estimer%20le%20non-recours%20aux%20prestations%20vieillesse.pdf), présentation au colloque du COR du 20 octobre 2022.
+- **Non lu** : le rapport lui-même, *Les Dossiers de la DREES* n° 97, mai 2022. Le site de la DREES refuse les requêtes automatiques. La présentation ne donne ni effectif par tranche, ni intervalle de confiance.
+- **Champ** : personnes **seules** au sens fiscal, résidant en France, de 65 ans et plus, ou inaptes dès l'âge légal, titulaires d'au moins une pension (échantillon interrégimes de retraités apparié aux données fiscales), fin 2016. Ressources fiscales seulement : le patrimoine n'est pas entièrement compté.
+- **Taux d'ensemble** : 49,6 %. Les non-recourants auraient droit à 205 € par mois en moyenne, les recourants perçoivent 337 €. Montants non demandés : 790 M€, soit 59 % des montants servis aux personnes seules ; 1 090 M€ pour toutes les personnes seules, Saspa compris.
+
+| Montant mensuel dû, euros de 2016 | < 100 | 100-200 | 200-300 | 300-400 | 400-500 | 500-600 | 600-700 | > 700 |
+| :- | -: | -: | -: | -: | -: | -: | -: | -: |
+| Taux de non-recours, % (graphique, p. 10) | 77 | 55 | 45 | 37 | 28 | 22 | 33 | 43 |
+
+Effectifs publiés du minimum vieillesse, même présentation : 552 000 allocataires et 2,5 Md€ en 2016, 635 000 et 3,5 Md€ en 2020.
+
+### Contrôle et variantes
+
+Le taux simulé n'est réglé sur rien d'autre que ces tranches. Parmi les personnes seules qui ont une pension, il vaut 50 % en 2020 (49,6 % publié), 48 % en 2030 et en 2050, 46 % en 2070, à mesure que les montants dus montent. Trois réplications de 10⁵ personnes vivantes, `reference.toml`, milliers d'allocataires et Md€ de 2020 par an, au 1er janvier suivant :
+
+| | 2020 | 2030 | 2050 | 2070 |
+| :- | -: | -: | -: | -: |
+| Chacun demande | 874 ; 3,13 | 868 ; 3,71 | 794 ; 4,27 | 753 ; 4,28 |
+| **Taux par tranche (retenu)** | **443 ; 2,06** | **431 ; 2,28** | **432 ; 2,72** | **408 ; 2,73** |
+| Taux unique de 49,6 % | 456 ; 1,76 | 442 ; 1,97 | 404 ; 2,27 | 381 ; 2,30 |
+| Taux par tranche, personnes seules seulement | 626 ; 2,28 | 585 ; 2,53 | 539 ; 3,05 | 510 ; 3,06 |
+| Chacun demande, `base-calee.toml` | 856 ; 3,06 | 976 ; 4,21 | 953 ; 4,89 | 783 ; 4,45 |
+| Taux par tranche, `base-calee.toml` | 419 ; 1,95 | 483 ; 2,58 | 498 ; 3,04 | 433 ; 2,86 |
+
+Part des 65 ans et plus (une réplication) : 6,2 % puis **3,1 %** fin 2020, 5,6 % puis **2,7 %** fin 2025 ; publié, 4,2 et 4,7 %. L'imputation fait donc passer l'ASPA d'une surestimation à une **sous-estimation** : le modèle a trop peu d'ayants droit. Les 991 000 allocataires de 2070 du § 13 datent d'avant la tâche 10 bis ; ils étaient 753 000 avant le non-recours.
+
+**Personnes arrivées après T0** (une réplication) : 355 000 ayants droit en 2050, 565 000 en 2070, soit 74 % du total ; 205 000, puis 315 000 allocataires. Leurs pensions étrangères ne sont pas comptées. Arrivées depuis moins de dix ans, donc souvent sans droit : 35 000 allocataires en 2070, 8 %. Ces deux points ne sont pas corrigés (EAD-035, EAD-087).

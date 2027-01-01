@@ -16,6 +16,7 @@
 #include "microsim/engine/alignment.hpp"
 #include "microsim/engine/transition_params.hpp"
 #include "microsim/legislation/avpf.hpp"
+#include "microsim/legislation/non_recours_aspa.hpp"
 #include "microsim/legislation/backend.hpp"
 #include "microsim/population/synthetic_params.hpp"
 #include "microsim/types.hpp"
@@ -104,6 +105,7 @@ struct LegislationSection {
     /// toujours.
     std::optional<Date> date_annonce;
     legislation::AvpfParams avpf;  ///< imputation, commune au passé et à la simulation : pas une réforme
+    legislation::NonRecoursAspaParams non_recours_aspa;  ///< de même
 };
 
 struct AlignmentSection {

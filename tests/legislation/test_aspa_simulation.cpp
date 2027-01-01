@@ -11,8 +11,10 @@
 
 #include "microsim/engine/annual_schedule.hpp"
 #include "microsim/engine/simulate.hpp"
+#include "microsim/legislation/aspa.hpp"
 #include "microsim/legislation/audit.hpp"
 #include "microsim/legislation/module_aspa.hpp"
+#include "microsim/legislation/non_recours_aspa.hpp"
 #include "microsim/output/tables.hpp"
 #include "microsim/population/coverage.hpp"
 #include "microsim/population/replay.hpp"
@@ -21,6 +23,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
@@ -377,4 +380,235 @@ TEST_CASE("ASPA : l'audit détecte un montant faux, une ligne absente ou en trop
     CHECK(legislation::audit_legislation(pop, reference_legislation(), legislation::AuditScope::only(2019y)) == attendu);
     // Les périodes d'une année plus ancienne ne sont plus vérifiables.
     CHECK(legislation::audit_legislation(pop, reference_legislation(), legislation::AuditScope::only(2018y)).empty());
+}
+
+namespace {
+
+using legislation::CleNonRecours;
+using legislation::NonRecoursAspaParams;
+using legislation::TauxParTranche;
+
+constexpr CleNonRecours kCle{rng::Seed{77}, rng::Replication{0}};
+
+NonRecoursAspaParams non_recours(Taux coefficient) {
+    NonRecoursAspaParams p;
+    p.coefficient = coefficient;
+    return p;
+}
+
+TauxParTranche partout(Taux::rep taux) {
+    TauxParTranche t{};
+    t.fill(Taux{taux});
+    return t;
+}
+
+}  // namespace
+
+TEST_CASE("Non-recours à l'ASPA : taux d'un montant", "[fast][legislation][aspa]") {
+    const NonRecoursAspaParams p = non_recours(Taux{100'000});
+    const auto taux = [&](std::int64_t centimes, double prix = 1.0) {
+        return legislation::probabilite_non_recours(p, Cents{centimes}, prix, false);
+    };
+    // Bornes des tranches publiées (DREES, fin 2016) : 100 € tombe dans la deuxième.
+    CHECK(taux(1) == 0.77);
+    CHECK(taux(9'999) == 0.77);
+    CHECK(taux(10'000) == 0.55);
+    CHECK(taux(25'000) == 0.45);
+    CHECK(taux(39'999) == 0.37);
+    CHECK(taux(40'000) == 0.28);
+    CHECK(taux(59'999) == 0.22);
+    CHECK(taux(60'000) == 0.33);
+    CHECK(taux(69'999) == 0.33);
+    CHECK(taux(70'000) == 0.43);
+    CHECK(taux(500'000) == 0.43);
+    // Les tranches sont en euros de 2016 : 105 € quand les prix ont monté de 10 % en valent 95,45.
+    CHECK(taux(10'500, 1.1) == 0.77);
+    CHECK(taux(11'001, 1.1) == 0.55);
+    // Coefficient, et taux propres aux couples.
+    NonRecoursAspaParams moitie = non_recours(Taux{50'000});
+    moitie.couples = partout(10'000);
+    CHECK(legislation::probabilite_non_recours(moitie, Cents{25'000}, 1.0, false) == 0.225);
+    CHECK(legislation::probabilite_non_recours(moitie, Cents{25'000}, 1.0, true) == 0.05);
+    // À zéro, le levier coupe l'imputation : même chemin que sans elle.
+    CHECK(non_recours(Taux{0}).actifs() == nullptr);
+    CHECK(NonRecoursAspaParams{}.actifs() == nullptr);
+    CHECK(p.actifs() == &p);
+}
+
+TEST_CASE("Non-recours à l'ASPA : un rang permanent, à la fréquence des taux", "[fast][legislation][aspa]") {
+    const NonRecoursAspaParams p = non_recours(Taux{100'000});
+    constexpr std::uint32_t kN = 40'000;
+    const auto renonce = [&](std::uint32_t i, std::int64_t montant, CleNonRecours cle = kCle) {
+        return legislation::renonce_a_l_aspa(p, cle, PersonId{i}, Cents{montant}, 1.0, false);
+    };
+    std::array<std::uint32_t, 4> effectifs{};
+    std::uint32_t incoherents = 0;
+    std::uint32_t autre_replication = 0;
+    for (std::uint32_t i = 0; i < kN; ++i) {
+        effectifs[0] += renonce(i, 5'000) ? 1U : 0U;
+        effectifs[1] += renonce(i, 25'000) ? 1U : 0U;
+        effectifs[2] += renonce(i, 55'000) ? 1U : 0U;
+        effectifs[3] += renonce(i, 75'000) ? 1U : 0U;
+        // Un même rang : qui renonce à 22 % renonce aussi à 77 %.
+        incoherents += renonce(i, 55'000) && !renonce(i, 5'000) ? 1U : 0U;
+        autre_replication += renonce(i, 25'000) != renonce(i, 25'000, {kCle.seed, rng::Replication{1}}) ? 1U : 0U;
+    }
+    const std::array<double, 4> attendus{0.77, 0.45, 0.22, 0.43};
+    for (std::size_t k = 0; k < attendus.size(); ++k) {
+        const double ecart_type = std::sqrt(attendus[k] * (1.0 - attendus[k]) / kN);
+        CHECK(std::abs(static_cast<double>(effectifs[k]) / kN - attendus[k]) < 4.0 * ecart_type);
+    }
+    CHECK(incoherents == 0);
+    // Deux réplications indépendantes : 2 × 0,45 × 0,55 des personnes changent de choix.
+    CHECK(std::abs(static_cast<double>(autre_replication) / kN - 0.495) < 0.01);
+}
+
+TEST_CASE("Non-recours à l'ASPA simulé : personnes seules, couples et audit", "[fast][legislation][aspa]") {
+    // Taux de 50 % à tout montant. Quarante personnes seules et quarante couples de plus de 65 ans, sans
+    // ressources : toutes les situations se présentent, et le rang de chacun dit laquelle.
+    NonRecoursAspaParams p = non_recours(Taux{100'000});
+    p.personnes_seules = p.couples = partout(50'000);
+    legislation::ContexteRg ctx = reference_legislation();
+    ctx.non_recours_aspa = p.actifs();
+    Population pop{2020y};
+    std::vector<PersonId> seules;
+    std::vector<std::pair<PersonId, PersonId>> couples;
+    for (int i = 0; i < 40; ++i) {
+        seules.push_back(add_person(pop, add_household(pop), ymd(1950, 3, 15)));
+        couples.push_back(couple(pop, ymd(1950, 3, 15), ymd(1948, 5, 2), i % 2 == 0));
+    }
+    // Un seul a l'âge : son choix seul compte.
+    const auto [agee, jeune] = couple(pop, ymd(1950, 3, 15), ymd(1970, 5, 2), true);
+    const auto jouer = [&](Population q, const legislation::ContexteRg& loi) {
+        // Le rejeu ouvre les allocations de T0 avec les mêmes tirages ; puis une année de plus.
+        auto r = rejouer_droits(PopulationBeforeReplay{std::move(q)}, loi, EngineParams{}, kCle.seed, kCle.replication);
+        REQUIRE(r.has_value());
+        q = std::move(*r);
+        legislation::AllocationsAspa{loi}.run(View<legislation::AllocationsAspa::access>{q},
+                                              YearContext{q.first_unsimulated_year(), kCle.seed});
+        q.advance_year();
+        const auto violations = validate(q);
+        INFO(describe(violations));
+        REQUIRE(violations.empty());
+        return q;
+    };
+    const Population resultat = jouer(pop, ctx);
+    const auto renonce = [&](PersonId q) {
+        return legislation::renonce_a_l_aspa(p, kCle, q, kSeul, 1.0, false);
+    };
+    const auto du = [&](PersonId q) {
+        const auto x = periodes(resultat, q);
+        REQUIRE(x.size() <= 1);  // rang permanent : ouverte une fois, ou jamais
+        return x.empty() ? Cents{0} : std::get<2>(x.front());
+    };
+    std::array<int, 3> renoncements{};
+    for (const PersonId q : seules) {
+        CHECK(du(q) == (renonce(q) ? Cents{0} : kSeul));
+    }
+    for (const auto& [a, b] : couples) {
+        const int n = (renonce(a) ? 1 : 0) + (renonce(b) ? 1 : 0);
+        ++renoncements[static_cast<std::size_t>(n)];
+        // Un seul demande : le montant d'une personne seule, et non la moitié de celui du couple.
+        const Cents part = n == 0 ? kCouple : kSeul;
+        CHECK(du(a) == (renonce(a) ? Cents{0} : part));
+        CHECK(du(b) == (renonce(b) ? Cents{0} : part));
+    }
+    CHECK(std::ranges::all_of(renoncements, [](int n) { return n > 0; }));
+    CHECK(du(agee) == (renonce(agee) ? Cents{0} : kSeul));
+    CHECK(du(jeune) == Cents{0});
+
+    // L'audit refait les tirages : juste avec la même clé, faux avec une autre, impossible sans clé.
+    const auto audit = [&](const Population& q, std::optional<CleNonRecours> cle) {
+        return legislation::audit_legislation(q, ctx, legislation::AuditScope::full(), cle);
+    };
+    CHECK(audit(resultat, kCle).empty());
+    const auto autre = audit(resultat, CleNonRecours{kCle.seed, rng::Replication{1}});
+    CHECK(autre.size() > 20);
+    CHECK(std::ranges::all_of(autre, [](const AuditFinding& f) { return f.kind == AuditKind::AllocationMismatch; }));
+    const auto sans_cle = audit(resultat, std::nullopt);
+    REQUIRE(sans_cle.size() == 1);
+    CHECK(sans_cle.front().kind == AuditKind::Echec);
+
+    // Chacun demande : taux nuls, ou imputation coupée, donnent la même population.
+    NonRecoursAspaParams nuls = p;
+    nuls.personnes_seules = nuls.couples = TauxParTranche{};
+    legislation::ContexteRg sans_effet = ctx;
+    sans_effet.non_recours_aspa = nuls.actifs();
+    REQUIRE(sans_effet.non_recours_aspa != nullptr);
+    CHECK(person_records(jouer(pop, sans_effet)) == person_records(jouer(pop, reference_legislation())));
+}
+
+TEST_CASE("Non-recours à l'ASPA : la tranche suit les prix, les couples ont leurs taux", "[fast][legislation][aspa]") {
+    // Au 1er janvier 2031, les prix de test ont monté de 1,5 % par an depuis 2020 (×1,18), et pas avant :
+    // 720 € valent 611 € de 2016. Seule la tranche de 600 à 700 € renonce, toujours.
+    NonRecoursAspaParams p = non_recours(Taux{100'000});
+    p.personnes_seules = TauxParTranche{};
+    p.personnes_seules[6] = Taux{100'000};
+    p.couples = TauxParTranche{};
+    legislation::ContexteRg ctx = reference_legislation();
+    const auto montant = [&](Cents pensions, std::optional<Date> partenaire) {
+        legislation::LotAspa lot{ymd(2031, 1, 1)};
+        lot.ajouter({.person = PersonId{1},
+                     .partenaire = partenaire ? PersonId{2} : PersonId::invalid(),
+                     .naissance = ymd(1950, 3, 15),
+                     .naissance_partenaire = partenaire,
+                     .carriere_longue = {},
+                     .carriere_longue_partenaire = {},
+                     .pensions = pensions,
+                     .revenus_activite = Cents{0}});
+        REQUIRE(lot.executer(ctx, kCle).has_value());
+        return lot.allocation(0);
+    };
+    const Cents entier = montant(Cents{0}, {});
+    const Cents pensions = entier - Cents{72'000};
+    const Cents du = montant(pensions, {});
+    REQUIRE(std::abs(du.value() - 72'000) <= 1);  // troncature au centime
+    ctx.non_recours_aspa = p.actifs();
+    CHECK(montant(pensions, {}) == Cents{0});
+    CHECK(montant(Cents{0}, {}) == entier);                     // 888 € de 2016
+    CHECK(montant(entier - Cents{65'000}, {}) > Cents{64'000});  // 552 €, et non 650
+    // Un couple d'un seul allocataire, au même montant : ses propres taux, nuls ici.
+    const Cents couple = montant(Cents{0}, ymd(1990, 1, 1));
+    CHECK(couple == entier);
+    p.couples.fill(Taux{100'000});
+    CHECK(montant(Cents{0}, ymd(1990, 1, 1)) == Cents{0});
+}
+
+TEST_CASE("Non-recours à l'ASPA : la simulation et son audit tirent les mêmes rangs", "[fast][legislation][aspa][omp]") {
+    // Graine et réplication quelconques : l'audit annuel de `simulate` les reçoit. Les pensions ne
+    // dépendent pas de l'allocation ; les allocataires sont parmi ceux qui y ont droit.
+    NonRecoursAspaParams p = non_recours(Taux{100'000});
+    const NativeTestLegislation loi;
+    legislation::ContexteRg ctx = loi.context();
+    const rng::Seed graine{909};
+    const rng::Replication replication{3};
+    const auto jouer = [&] {
+        SyntheticParams sp;
+        sp.households = 250;
+        auto population = generate_synthetic_population(graine, sp, {}, {}, replication);
+        REQUIRE(population.has_value());
+        auto pop = rejouer_droits(std::move(*population), ctx, EngineParams{}, graine, replication);
+        REQUIRE(pop.has_value());
+        const SimulationOptions options{.seed = graine, .last_year = 2023y, .audit = &ctx, .replication = replication};
+        REQUIRE(simulate(*pop, make_annual_scheduler(EngineParams{}, ctx), options).has_value());
+        return std::move(*pop);
+    };
+    const Population tous = jouer();
+    ctx.non_recours_aspa = p.actifs();
+    const Population avec = jouer();
+    auto ra = person_records(tous);
+    auto rb = person_records(avec);
+    std::size_t ayants_droit = 0;
+    std::size_t allocataires = 0;
+    REQUIRE(ra.size() == rb.size());
+    for (std::size_t i = 0; i < ra.size(); ++i) {
+        ayants_droit += ra[i].allocations.empty() ? 0U : 1U;
+        allocataires += rb[i].allocations.empty() ? 0U : 1U;
+        CHECK((rb[i].allocations.empty() || !ra[i].allocations.empty()));
+        ra[i].allocations.clear();
+        rb[i].allocations.clear();
+    }
+    CHECK(ra == rb);
+    CHECK(allocataires > 0);
+    CHECK(allocataires < ayants_droit);
 }

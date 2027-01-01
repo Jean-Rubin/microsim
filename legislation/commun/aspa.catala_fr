@@ -20,6 +20,10 @@ Champ simplifié (registre `docs/ecarts-au-droit.md`, EAD-035) : ni patrimoine, 
 condition de résidence, ni ouverture avant 65 ans pour inaptitude ou handicap, ni
 récupération sur la succession ; demande supposée immédiate.
 
+L'allocation n'est versée qu'à qui la demande. Le droit ne dit pas qui demande : deux
+entrées le donnent, et la règle en tire le nombre d'allocataires du foyer. L'imputation du
+non-recours est hors de la loi (EAD-091).
+
 ```catala-metadata
 # Valeurs du droit en vigueur, hors du champ d'une réforme.
 déclaration age_en_vigueur contenu durée égal à 65 an
@@ -40,6 +44,9 @@ déclaration champ d'application Allocation:
   # Effet de la retraite anticipée pour carrière longue de chacun ; absent s'il n'en a pas.
   entrée effet_carriere_longue contenu optionnel de date
   entrée effet_carriere_longue_partenaire contenu optionnel de date
+  # Chacun demande-t-il l'allocation ? Oui par défaut.
+  contexte demande contenu booléen
+  contexte demande_partenaire contenu booléen
 
   # Ressources du foyer, les deux membres ensemble.
   # Pensions du mois de la date de calcul : personnelles et de réversion, de base et
@@ -74,7 +81,8 @@ déclaration champ d'application Allocation:
   interne a_l_age_requis contenu booléen
     dépend de naissance contenu date,
               carriere_longue contenu optionnel de date
-  interne partenaire_a_l_age_requis contenu booléen
+  interne allocataire contenu booléen
+  interne partenaire_allocataire contenu booléen
   interne allocataires contenu entier
   interne abattement contenu décimal
   interne ressources contenu décimal
@@ -146,11 +154,16 @@ son site, abaisse cet âge. « Pour les retraites prenant effet à compter du 01
 les titulaires d'une retraite anticipée carrière longue ouvrent droit à l'Aspa à
 62 ans. » Chaque membre du foyer a son propre âge.
 
-Dans un couple, chaque membre qui a l'âge requis est supposé demander l'allocation
-(EAD-035).
+L'allocation prend effet après une demande (article R. 815-33), et l'article L. 815-4 CSS
+(LEGIARTI000006744840) distingue le couple où un seul membre est allocataire de celui où les
+deux le sont. Est allocataire le membre qui a l'âge requis **et** demande l'allocation. Par
+défaut, chacun la demande (EAD-035) ; qui ne la demande pas est imputé hors de la loi (EAD-091).
 
 ```catala
 champ d'application Allocation:
+  définition demande égal à vrai
+  définition demande_partenaire égal à vrai
+
   définition en_couple égal à
     selon date_naissance_partenaire sous forme
     -- Présent contenu d: vrai
@@ -164,14 +177,17 @@ champ d'application Allocation:
             et naissance + age_carriere_longue_applique <= date_calcul
         -- Absent: faux)
 
-  définition partenaire_a_l_age_requis égal à
-    selon date_naissance_partenaire sous forme
-    -- Présent contenu d: (a_l_age_requis de d, effet_carriere_longue_partenaire)
-    -- Absent: faux
+  définition allocataire égal à
+    demande et (a_l_age_requis de date_naissance, effet_carriere_longue)
+
+  définition partenaire_allocataire égal à
+    demande_partenaire
+    et (selon date_naissance_partenaire sous forme
+        -- Présent contenu d: (a_l_age_requis de d, effet_carriere_longue_partenaire)
+        -- Absent: faux)
 
   définition allocataires égal à
-    (si (a_l_age_requis de date_naissance, effet_carriere_longue) alors 1 sinon 0)
-    + (si partenaire_a_l_age_requis alors 1 sinon 0)
+    (si allocataire alors 1 sinon 0) + (si partenaire_allocataire alors 1 sinon 0)
 ```
 
 ## Ressources du foyer
@@ -244,7 +260,7 @@ champ d'application Allocation:
     1 € * ((décimal de (entier de (part_annuelle / 12,0 * 100,0))) / 100,0)
 
   définition allocation égal à
-    si (a_l_age_requis de date_naissance, effet_carriere_longue) alors part_mensuelle sinon 0 €
+    si allocataire alors part_mensuelle sinon 0 €
   définition allocation_partenaire égal à
-    si partenaire_a_l_age_requis alors part_mensuelle sinon 0 €
+    si partenaire_allocataire alors part_mensuelle sinon 0 €
 ```

@@ -22,6 +22,8 @@ déclaration champ d'application Cas:
   contexte partenaire contenu optionnel de date
   contexte carriere_longue contenu optionnel de date
   contexte carriere_longue_partenaire contenu optionnel de date
+  contexte demande contenu booléen
+  contexte demande_partenaire contenu booléen
   contexte pensions contenu argent
   contexte activite contenu argent
   contexte autres contenu argent
@@ -35,6 +37,8 @@ champ d'application Cas:
   définition partenaire égal à Absent
   définition carriere_longue égal à Absent
   définition carriere_longue_partenaire égal à Absent
+  définition demande égal à vrai
+  définition demande_partenaire égal à vrai
   définition pensions égal à 0 €
   définition activite égal à 0 €
   définition autres égal à 0 €
@@ -44,6 +48,8 @@ champ d'application Cas:
     -- date_naissance_partenaire: partenaire
     -- effet_carriere_longue: carriere_longue
     -- effet_carriere_longue_partenaire: carriere_longue_partenaire
+    -- demande: demande
+    -- demande_partenaire: demande_partenaire
     -- pensions_mensuelles: pensions
     -- revenus_activite: activite
     -- autres_ressources: autres
@@ -591,4 +597,69 @@ champ d'application TestCarriereLongue:
   assertion (deux_allocataires.aspa.allocation_partenaire = 360,09 €)
   assertion (sans_reforme.aspa.allocation = 1 043,59 €)
   assertion (age_releve.allocation = 0 €)
+```
+
+## Cas 13 : un seul membre du couple demande l'allocation
+
+Le partenaire a 68 ans : les deux ont l'âge requis, mais un seul demande. Il n'y a donc qu'un
+allocataire, comme au cas 5 :
+
+- sans ressources, la différence avec le plafond du couple, 19 442,21 €, est limitée au montant
+  d'une personne seule : **1 043,59 €**, et non 2 × 810,09 € ;
+- avec 1 000 € de pensions par mois : 19 442,21 − 12 000,00 = 7 442,21 €, sous cette limite ;
+  7 442,21 / 12 = 620,184… → **620,18 €**, à celui qui demande : autant que les deux parts
+  de 310,09 € du cas 6 ;
+- personne ne demande : rien. De même pour une personne seule qui ne demande pas ;
+- la demande ne remplace pas l'âge : le partenaire de 60 ans demande, l'autre non, rien.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestDemande:
+  résultat sans_ressources contenu Cas
+  résultat avec_pensions contenu Cas
+  résultat partenaire_seul contenu Cas
+  résultat aucun contenu Cas
+  résultat seul contenu Cas
+  résultat trop_jeune contenu Cas
+```
+
+```catala
+champ d'application TestDemande:
+  définition sans_ressources égal à résultat de Cas avec {
+    -- partenaire: Présent contenu |1958-05-20|
+    -- demande_partenaire: faux
+  }
+  définition avec_pensions égal à résultat de Cas avec {
+    -- partenaire: Présent contenu |1958-05-20|
+    -- pensions: 1 000,00 €
+    -- demande_partenaire: faux
+  }
+  définition partenaire_seul égal à résultat de Cas avec {
+    -- partenaire: Présent contenu |1958-05-20|
+    -- pensions: 1 000,00 €
+    -- demande: faux
+  }
+  définition aucun égal à résultat de Cas avec {
+    -- partenaire: Présent contenu |1958-05-20|
+    -- demande: faux
+    -- demande_partenaire: faux
+  }
+  définition seul égal à résultat de Cas avec {
+    -- demande: faux
+  }
+  définition trop_jeune égal à résultat de Cas avec {
+    -- partenaire: Présent contenu |1966-02-10|
+    -- demande: faux
+  }
+  assertion (sans_ressources.aspa.allocation = 1 043,59 €)
+  assertion (sans_ressources.aspa.allocation_partenaire = 0,00 €)
+  assertion (avec_pensions.aspa.allocation = 620,18 €)
+  assertion (avec_pensions.aspa.allocation_partenaire = 0,00 €)
+  assertion (partenaire_seul.aspa.allocation = 0,00 €)
+  assertion (partenaire_seul.aspa.allocation_partenaire = 620,18 €)
+  assertion (aucun.aspa.allocation = 0,00 €)
+  assertion (aucun.aspa.allocation_partenaire = 0,00 €)
+  assertion (seul.aspa.allocation = 0,00 €)
+  assertion (trop_jeune.aspa.allocation = 0,00 €)
+  assertion (trop_jeune.aspa.allocation_partenaire = 0,00 €)
 ```

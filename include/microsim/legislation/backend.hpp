@@ -912,6 +912,9 @@ struct AspaIn {
     std::span<const Cents> pensions;           ///< mensuelles, réversions et majorations comprises
     std::span<const Cents> revenus_activite;   ///< de douze mois, avant abattement
     std::span<const Cents> autres_ressources;  ///< de douze mois, sans abattement
+    /// Chacun demande l'allocation (1) ou non (0). Hors de la loi : voir non_recours_aspa.hpp.
+    std::span<const std::uint8_t> demande;
+    std::span<const std::uint8_t> demande_partenaire;
 };
 
 struct AspaOut {

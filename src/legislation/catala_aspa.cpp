@@ -44,6 +44,9 @@ std::optional<LegislationError> aspa_row(const void* context, std::size_t i) {
     in.Aspa__date_naissance_partenaire_in = option(b.in->date_naissance_partenaire[i]);
     in.Aspa__effet_carriere_longue_in = option(b.in->effet_carriere_longue[i]);
     in.Aspa__effet_carriere_longue_partenaire_in = option(b.in->effet_carriere_longue_partenaire[i]);
+    const auto demande = [](std::uint8_t d) { return detail::some_contexte(catala_new_bool(d)); };
+    in.Aspa__demande_in = demande(b.in->demande[i]);
+    in.Aspa__demande_partenaire_in = demande(b.in->demande_partenaire[i]);
     in.Aspa__pensions_mensuelles_in = to_catala(b.in->pensions[i]);
     in.Aspa__revenus_activite_in = to_catala(b.in->revenus_activite[i]);
     in.Aspa__autres_ressources_in = to_catala(b.in->autres_ressources[i]);
@@ -76,6 +79,7 @@ BatchResult CatalaBackend::aspa(const AspaIn& in, const AspaOut& out) const {
     if (in.date_calcul.size() != n || in.date_naissance.size() != n || in.date_naissance_partenaire.size() != n ||
         in.effet_carriere_longue.size() != n || in.effet_carriere_longue_partenaire.size() != n ||
         in.pensions.size() != n || in.revenus_activite.size() != n || in.autres_ressources.size() != n ||
+        in.demande.size() != n || in.demande_partenaire.size() != n ||
         out.allocation.size() != n || out.allocation_partenaire.size() != n) {
         return detail::whole_batch_failure(LegislationError::SizeMismatch, in.person);
     }

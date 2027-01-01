@@ -1781,7 +1781,8 @@ void audit_cumul(const Population& pop, const ContexteRg& ctx, AuditScope scope,
 /// Allocations en cours à la date d'observation. Chaque personne est recalculée pour
 /// elle-même, comme premier membre de son foyer ; un couple l'est donc deux fois.
 void audit_allocations(const Population& pop, const ContexteRg& ctx, const EpisodeColumns& ep,
-                       const GroupIndex<PersonId, EpisodeId>& ep_groups, std::vector<AuditFinding>& out) {
+                       const GroupIndex<PersonId, EpisodeId>& ep_groups, const CleNonRecours& cle,
+                       std::vector<AuditFinding>& out) {
     const std::size_t n = pop.size<Persons>();
     const Date calcul = pop.as_of();
     const Year annee = pop.first_unsimulated_year();
@@ -1812,6 +1813,7 @@ void audit_allocations(const Population& pop, const ContexteRg& ctx, const Episo
             return effet_carriere_longue(pop.get<persons::DepartAnticipe>()[q], pop.get<persons::DateDepart>()[q]);
         };
         FoyerAspa f{.person = p,
+                    .partenaire = PersonId::invalid(),
                     .naissance = birth[p],
                     .naissance_partenaire = {},
                     .carriere_longue = carriere_longue(p),
@@ -1830,6 +1832,7 @@ void audit_allocations(const Population& pop, const ContexteRg& ctx, const Episo
         };
         compter(p);
         if (const std::optional<PersonId> q = partenaire(p)) {
+            f.partenaire = *q;
             f.naissance_partenaire = birth[*q];
             f.carriere_longue_partenaire = carriere_longue(*q);
             compter(*q);
@@ -1840,7 +1843,7 @@ void audit_allocations(const Population& pop, const ContexteRg& ctx, const Episo
         }
     }
     std::vector<unsigned char> failed(n, 0);
-    record(lot.executer(ctx), lot, annee, failed, out);
+    record(lot.executer(ctx, cle), lot, annee, failed, out);
     std::vector<Cents> attendu(n, Cents{0});
     for (std::size_t i = 0; i < lot.size(); ++i) {
         attendu[lot.person(i).value()] = lot.allocation(i);
@@ -1943,7 +1946,8 @@ void audit_effets_oublies(const Population& pop, const ContexteRg& ctx, const Fa
 
 }  // namespace
 
-std::vector<AuditFinding> audit_legislation(const Population& pop, const ContexteRg& ctx, AuditScope scope) {
+std::vector<AuditFinding> audit_legislation(const Population& pop, const ContexteRg& ctx, AuditScope scope,
+                                            const std::optional<CleNonRecours>& cle) {
     std::vector<AuditFinding> out;
     const std::size_t n = pop.size<Persons>();
     const Year as_of_year = pop.first_unsimulated_year();
@@ -2221,7 +2225,11 @@ std::vector<AuditFinding> audit_legislation(const Population& pop, const Context
 
     // 5. ASPA : seule la dernière année a encore sa situation dans les tables.
     if (!scope.year || *scope.year == as_of_year - std::chrono::years{1}) {
-        audit_allocations(pop, ctx, ep, ep_groups, out);
+        if (ctx.non_recours_aspa != nullptr && !cle) {
+            out.push_back({AuditKind::Echec, PersonId::invalid(), as_of_year});  // tirages inconnus : rien n'est vérifiable
+        } else {
+            audit_allocations(pop, ctx, ep, ep_groups, cle.value_or(CleNonRecours{}), out);
+        }
     }
 
     std::ranges::sort(out, [](const AuditFinding& a, const AuditFinding& b) {

@@ -188,13 +188,16 @@ Repetition run_once(const scenario::Scenario& s, const app::pipeline::Prepared& 
     const TimedBackend f_backend{backend};
     const legislation::ContexteRg replay_ctx{legislation::LegislationBackendRef{replay_backend}, &leg.indices(),
                                               leg.context().parts_fp, &p.engine.salaire,
-                                              s.legislation.avpf.actifs()};
+                                              s.legislation.avpf.actifs(), nullptr, {},
+                                              s.legislation.non_recours_aspa.actifs()};
     const legislation::ContexteRg e_ctx{legislation::LegislationBackendRef{e_backend}, &leg.indices(),
                                               leg.context().parts_fp, &p.engine.salaire,
-                                              s.legislation.avpf.actifs()};
+                                              s.legislation.avpf.actifs(), nullptr, {},
+                                              s.legislation.non_recours_aspa.actifs()};
     const legislation::ContexteRg f_ctx{legislation::LegislationBackendRef{f_backend}, &leg.indices(),
                                               leg.context().parts_fp, &p.engine.salaire,
-                                              s.legislation.avpf.actifs()};
+                                              s.legislation.avpf.actifs(), nullptr, {},
+                                              s.legislation.non_recours_aspa.actifs()};
 
     auto t0 = Clock::now();
     SyntheticParams sp = s.synthetic;

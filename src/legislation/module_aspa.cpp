@@ -75,6 +75,7 @@ void AllocationsAspa::run(View<access> v, const YearContext& yctx) const noexcep
     for (const PersonId p : foyers) {
         const PersonId q = partenaire[p.value()];
         FoyerAspa f{.person = p,
+                    .partenaire = q,
                     .naissance = birth[p],
                     .naissance_partenaire = std::nullopt,
                     .carriere_longue = effet_carriere_longue(voie[p], depart[p]),
@@ -91,7 +92,7 @@ void AllocationsAspa::run(View<access> v, const YearContext& yctx) const noexcep
     }
 
     std::vector<unsigned char> echec(n, 0);
-    if (const BatchResult r = lot.executer(*ctx_); !r) {
+    if (const BatchResult r = lot.executer(*ctx_, {yctx.seed, yctx.replication}); !r) {
         for (const LegislationFailure& f : r.error()) {
             if (f.person.is_valid() && f.person.value() < n) {
                 echec[f.person.value()] = 1;

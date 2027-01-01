@@ -53,6 +53,8 @@ struct Cas {
     Cents autres{0};
     std::optional<Date> carriere_longue = std::nullopt;
     std::optional<Date> carriere_longue_partenaire = std::nullopt;
+    bool demande = true;
+    bool demande_partenaire = true;
 };
 
 struct Lot {
@@ -60,6 +62,7 @@ struct Lot {
     std::vector<Date> calcul, naissance;
     std::vector<std::optional<Date>> partenaire, carriere_longue, carriere_longue_partenaire;
     std::vector<Cents> pensions, activite, autres, allocation, allocation_partenaire;
+    std::vector<std::uint8_t> demande, demande_partenaire;
 
     void add(const Cas& c) {
         person.push_back(PersonId{static_cast<std::uint32_t>(person.size() + 100)});
@@ -71,6 +74,8 @@ struct Lot {
         pensions.push_back(c.pensions);
         activite.push_back(c.activite);
         autres.push_back(c.autres);
+        demande.push_back(c.demande ? 1 : 0);
+        demande_partenaire.push_back(c.demande_partenaire ? 1 : 0);
         allocation.emplace_back(-1);
         allocation_partenaire.emplace_back(-1);
     }
@@ -78,7 +83,8 @@ struct Lot {
     template <class Backend>
     BatchResult run(const Backend& backend) {
         return backend.aspa(AspaIn{person, calcul, naissance, partenaire, carriere_longue,
-                                   carriere_longue_partenaire, pensions, activite, autres},
+                                   carriere_longue_partenaire, pensions, activite, autres, demande,
+                                   demande_partenaire},
                             AspaOut{allocation, allocation_partenaire});
     }
 };
@@ -125,6 +131,13 @@ TEMPLATE_TEST_CASE("ASPA : cas types", "[fast][legislation]", CatalaBackend, Nat
         {{.partenaire = kDe60Ans, .activite = Cents{3'000'000}}, paire(3'170)},              // 9 : couple
         {{.naissance = date(1960, 3, 10), .pensions = Cents{15'000 + 22'000 + 1'000 + 18'000 + 33'493}},
          paire(14'866)},                                                                     // 11 : polypensionnée
+        // 13 : un seul membre du couple demande, puis aucun
+        {{.partenaire = kDe68Ans, .demande_partenaire = false}, paire(104'359)},
+        {{.partenaire = kDe68Ans, .pensions = Cents{100'000}, .demande_partenaire = false}, paire(62'018)},
+        {{.partenaire = kDe68Ans, .pensions = Cents{100'000}, .demande = false}, paire(0, 62'018)},
+        {{.partenaire = kDe68Ans, .demande = false, .demande_partenaire = false}, paire(0)},
+        {{.demande = false}, paire(0)},
+        {{.partenaire = kDe60Ans, .demande = false}, paire(0)},
         // 12 : carrière longue, 62 ans pour un effet à compter du 1/9/2023
         {{.calcul = date(2026, 3, 1), .naissance = date(1964, 3, 15), .carriere_longue = date(2025, 1, 1)}, paire(0)},
         {{.calcul = date(2026, 4, 1), .naissance = date(1964, 3, 15), .carriere_longue = date(2025, 1, 1)},
@@ -194,6 +207,11 @@ TEMPLATE_TEST_CASE("ASPA : erreurs par ligne et de taille", "[fast][legislation]
                                                        {PersonId{101}, LegislationError::AssertionFailed},
                                                        {PersonId{103}, LegislationError::AssertionFailed}});
     CHECK(lot.allocation[2] == Cents{104'359});
+    Lot sans_demande = lot;
+    sans_demande.demande.pop_back();
+    const BatchResult demande = sans_demande.run(backend);
+    REQUIRE_FALSE(demande.has_value());
+    CHECK(demande.error() == std::vector<LegislationFailure>{{PersonId::invalid(), LegislationError::SizeMismatch}});
     lot.autres.pop_back();
     const BatchResult taille = lot.run(backend);
     REQUIRE_FALSE(taille.has_value());
@@ -282,7 +300,9 @@ TEST_CASE("ASPA : le tri natif des foyers sans droit donne les mêmes résultats
                                      .pensions = p,
                                      .activite = activite,
                                      .carriere_longue = effet(),
-                                     .carriere_longue_partenaire = effets[(tour / 5) % effets.size()]});
+                                     .carriere_longue_partenaire = effets[(tour / 5) % effets.size()],
+                                     .demande = tour % 4 != 0,
+                                     .demande_partenaire = tour % 3 != 0});
                         }
                     }
                 }

@@ -44,7 +44,9 @@ public:
                                            legislation::ReformeAspa reforme_aspa, legislation::ReformeFp reforme_fp,
                                            legislation::ReformeCumul reforme_cumul,
                                            const legislation::PartsFp& parts_fp, const SalaireParams& salaires,
-                                           const legislation::AvpfParams& avpf, scenario::BackendKind kind);
+                                           const legislation::AvpfParams& avpf,
+                                           const legislation::NonRecoursAspaParams& non_recours_aspa,
+                                           scenario::BackendKind kind);
 
     /// Les réformes de cette législation ne sont connues que le jour `annonce` ; avant, c'est `avant`, qui
     /// doit lui survivre (ContexteRg::connu_le).
@@ -63,6 +65,7 @@ private:
     macro::IndicesMacro indices_;
     SalaireParams salaires_;
     legislation::AvpfParams avpf_;
+    legislation::NonRecoursAspaParams non_recours_aspa_;
     // Un seul des deux est construit, selon le scénario.
     std::unique_ptr<legislation::CatalaBackend> catala_;
     std::unique_ptr<legislation::NativeBackend> native_;

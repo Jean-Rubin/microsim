@@ -3,7 +3,7 @@
 //
 // Chaque année, tous les foyers âgés sont examinés, et la plupart n'ont droit à rien. Deux
 // constats suffisent à le savoir, sans calculer l'allocation :
-//   - aucun membre n'a l'âge requis (R. 815-1 CSS : 65 ans, 62 pour une carrière longue, ou le
+//   - aucun membre ne demande l'allocation en ayant l'âge requis (R. 815-1 CSS : 65 ans, 62 pour une carrière longue, ou le
 //     levier de la réforme) ;
 //   - les pensions atteignent déjà le plafond du foyer (L. 815-9 CSS). Les autres ressources
 //     ne peuvent que s'y ajouter, et l'allocation est la différence au plafond.
@@ -87,6 +87,7 @@ BatchResult NativeBackend::aspa(const AspaIn& in, const AspaOut& out) const {
     if (in.date_calcul.size() != n || in.date_naissance.size() != n || in.date_naissance_partenaire.size() != n ||
         in.effet_carriere_longue.size() != n || in.effet_carriere_longue_partenaire.size() != n ||
         in.pensions.size() != n || in.revenus_activite.size() != n || in.autres_ressources.size() != n ||
+        in.demande.size() != n || in.demande_partenaire.size() != n ||
         out.allocation.size() != n || out.allocation_partenaire.size() != n) {
         return catala_.aspa(in, out);
     }
@@ -102,8 +103,9 @@ BatchResult NativeBackend::aspa(const AspaIn& in, const AspaOut& out) const {
         }
         const std::optional<Date> partenaire = in.date_naissance_partenaire[i];
         return pensions * 12 * kUn >= (partenaire ? a.plafond_couple : a.plafond_seul) ||
-               !(a_l_age_requis(in.date_naissance[i], in.effet_carriere_longue[i], a) ||
-                 (partenaire && a_l_age_requis(*partenaire, in.effet_carriere_longue_partenaire[i], a)));
+               !((in.demande[i] != 0 && a_l_age_requis(in.date_naissance[i], in.effet_carriere_longue[i], a)) ||
+                 (partenaire && in.demande_partenaire[i] != 0 &&
+                  a_l_age_requis(*partenaire, in.effet_carriere_longue_partenaire[i], a)));
     };
     // Lignes confiées à Catala, dans l'ordre du lot.
     std::vector<std::size_t> rang;
@@ -116,6 +118,8 @@ BatchResult NativeBackend::aspa(const AspaIn& in, const AspaOut& out) const {
     std::vector<Cents> pensions;
     std::vector<Cents> revenus;
     std::vector<Cents> autres;
+    std::vector<std::uint8_t> demande;
+    std::vector<std::uint8_t> demande_partenaire;
     for (std::size_t i = 0; i < n; ++i) {
         out.allocation[i] = Cents{0};
         out.allocation_partenaire[i] = Cents{0};
@@ -130,6 +134,8 @@ BatchResult NativeBackend::aspa(const AspaIn& in, const AspaOut& out) const {
             pensions.push_back(in.pensions[i]);
             revenus.push_back(in.revenus_activite[i]);
             autres.push_back(in.autres_ressources[i]);
+            demande.push_back(in.demande[i]);
+            demande_partenaire.push_back(in.demande_partenaire[i]);
         }
     }
     if (rang.empty()) {
@@ -138,7 +144,7 @@ BatchResult NativeBackend::aspa(const AspaIn& in, const AspaOut& out) const {
     std::vector<Cents> allocation(rang.size());
     std::vector<Cents> allocation_partenaire(rang.size());
     BatchResult r = catala_.aspa(AspaIn{person, calcul, naissance, partenaire, carriere_longue,
-                                        carriere_longue_partenaire, pensions, revenus, autres},
+                                        carriere_longue_partenaire, pensions, revenus, autres, demande, demande_partenaire},
                                  AspaOut{allocation, allocation_partenaire});
     for (std::size_t k = 0; k < rang.size(); ++k) {
         out.allocation[rang[k]] = allocation[k];

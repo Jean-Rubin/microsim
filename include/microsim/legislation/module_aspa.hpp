@@ -14,7 +14,8 @@
 //   - allocation en cours dont le droit subsiste : nouveau montant ;
 //   - allocation en cours dont le droit cesse : fin au 1er janvier t+1, montant nul ;
 //   - droit sans allocation en cours : nouvelle ligne, qui commence au 1er janvier t+1.
-// L'allocation d'un défunt reste telle quelle, comme ses pensions.
+// L'allocation d'un défunt reste telle quelle, comme ses pensions. Le droit est ici celui d'une personne
+// qui demande : non_recours_aspa.hpp dit qui renonce, si le contexte a ces paramètres.
 //
 // Rien ne se règle en cours d'année (EAD-035). Un échec du backend est journalisé
 // (LegislationLog) et laisse l'allocation du foyer inchangée.

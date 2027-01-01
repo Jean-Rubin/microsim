@@ -5,13 +5,18 @@
 //
 // Traitement des ressources (EAD-035) : pensions mensuelles de la date de calcul, et
 // revenus d'activité de l'année civile écoulée, pour le foyer entier.
+//
+// Le lot calcule d'abord ce que chacun aurait si chacun demandait, puis tire qui renonce (non_recours_aspa.hpp).
+// Dans un couple où un seul demande, la loi est rappelée avec un seul allocataire.
 
 #include "microsim/engine/bilan.hpp"
 #include "microsim/legislation/lots_rg.hpp"
+#include "microsim/legislation/non_recours_aspa.hpp"
 #include "microsim/population/enums.hpp"
 #include "microsim/types.hpp"
 
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <span>
 #include <vector>
@@ -20,6 +25,7 @@ namespace microsim::legislation {
 
 struct FoyerAspa {
     PersonId person;
+    PersonId partenaire;  ///< invalide : personne seule
     Date naissance;
     std::optional<Date> naissance_partenaire;  ///< absente : personne seule
     std::optional<Date> carriere_longue;       ///< effet_carriere_longue()
@@ -49,23 +55,30 @@ public:
     explicit LotAspa(Date calcul) noexcept : calcul_{calcul} {}
 
     void ajouter(const FoyerAspa& f);
-    [[nodiscard]] BatchResult executer(const ContexteRg& ctx);
+    /// `cle` : tirages du non-recours, sans effet si `ctx.non_recours_aspa` est nul.
+    [[nodiscard]] BatchResult executer(const ContexteRg& ctx, const CleNonRecours& cle);
 
     [[nodiscard]] std::size_t size() const noexcept { return person_.size(); }
     [[nodiscard]] PersonId person(std::size_t i) const noexcept { return person_[i]; }
-    /// Montants mensuels, nuls sans droit.
+    /// Montants mensuels, nuls sans droit ou sans demande.
     [[nodiscard]] Cents allocation(std::size_t i) const noexcept { return allocation_[i]; }
     [[nodiscard]] Cents allocation_partenaire(std::size_t i) const noexcept { return partenaire_[i]; }
 
 private:
+    /// Appelle le backend sur tout le lot, avec les demandes données.
+    [[nodiscard]] BatchResult calculer(const ContexteRg& ctx);
+
     Date calcul_;
     std::vector<PersonId> person_;
+    std::vector<PersonId> id_partenaire_;
     std::vector<Date> naissance_;
     std::vector<std::optional<Date>> naissance_partenaire_;
     std::vector<std::optional<Date>> carriere_longue_;
     std::vector<std::optional<Date>> carriere_longue_partenaire_;
     std::vector<Cents> pensions_;
     std::vector<Cents> revenus_;
+    std::vector<std::uint8_t> demande_;
+    std::vector<std::uint8_t> demande_partenaire_;
     std::vector<Cents> allocation_;
     std::vector<Cents> partenaire_;
 };
