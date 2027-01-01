@@ -234,7 +234,7 @@ PersonId retraite(Population& pop, Date naissance, Date debut, Date effet, Cents
 }
 
 Population rejouee(Population pop) {
-    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, reference_legislation(), DepartureParams{},
+    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, reference_legislation(), EngineParams{},
                             rng::Seed{3}, rng::Replication{0});
     if (!r) {
         for (const ReplayFailure& f : r.error().failures) {

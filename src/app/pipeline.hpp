@@ -46,6 +46,13 @@ public:
                                            const legislation::PartsFp& parts_fp, const SalaireParams& salaires,
                                            const legislation::AvpfParams& avpf, scenario::BackendKind kind);
 
+    /// Les réformes de cette législation ne sont connues que le jour `annonce` ; avant, c'est `avant`, qui
+    /// doit lui survivre (ContexteRg::connu_le).
+    void annoncer(Date annonce, const legislation::ContexteRg& avant) noexcept {
+        ctx_->avant_annonce = &avant;
+        ctx_->annonce = annonce;
+    }
+
     [[nodiscard]] const legislation::ContexteRg& context() const noexcept { return *ctx_; }
     [[nodiscard]] const macro::IndicesMacro& indices() const noexcept { return indices_; }
     [[nodiscard]] const legislation::BaremesRg& baremes() const noexcept {

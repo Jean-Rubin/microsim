@@ -21,7 +21,7 @@
 //   2. le module AllocationsAspa (legislation/module_aspa.hpp ; J3, tâche 10), exécuté une
 //      fois, pour l'année T0 - 1 : allocataires de T0. Leur période commence au 1er
 //      janvier de T0, quelle que soit l'ancienneté réelle de l'allocation ;
-//   3. le module de départ choisi par DepartureParams::module (make_departure,
+//   3. le module de départ choisi par EngineParams::departure (make_departure,
 //      engine/departure.hpp), exécuté comme à la fin de T0 − 1, planifie les
 //      départs et les effets de l'année T0. C'est le même choix que dans la simulation.
 //      `seed` et `replication` sont ceux de la simulation : les modules qui tirent au
@@ -87,13 +87,13 @@ struct ReplayError {
 /// population peut être calée et dupliquée (calibration/calage.hpp).
 [[nodiscard]] std::expected<Population, ReplayError> ouvrir_t0(PopulationPasseRejoue&& passe,
                                                                const legislation::ContexteRg& reference,
-                                                               const DepartureParams& departure, rng::Seed seed,
+                                                               const EngineParams& params, rng::Seed seed,
                                                                rng::Replication replication);
 
 /// Les deux temps, pour une population dont les départs passés sont des épisodes Retirement.
 [[nodiscard]] std::expected<Population, ReplayError> rejouer_droits(PopulationBeforeReplay&& before,
                                                                     const legislation::ContexteRg& reference,
-                                                                    const DepartureParams& departure, rng::Seed seed,
+                                                                    const EngineParams& params, rng::Seed seed,
                                                                     rng::Replication replication);
 
 /// Les deux temps, pour une population sans départs, qui les tire : EngineParams::departure (âge d'examen, risques
@@ -102,9 +102,5 @@ struct ReplayError {
                                                                     const legislation::ContexteRg& reference,
                                                                     const EngineParams& params, rng::Seed seed,
                                                                     rng::Replication replication);
-
-/// Une population sans départs ne se rejoue pas sans les tirer : tout le monde travaillerait encore.
-std::expected<Population, ReplayError> rejouer_droits(PopulationSansDeparts&&, const legislation::ContexteRg&,
-                                                      const DepartureParams&, rng::Seed, rng::Replication) = delete;
 
 }  // namespace microsim

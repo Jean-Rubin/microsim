@@ -17,7 +17,7 @@ last_year = 2070
 
 # départ à la retraite
 [departure]
-# module de départ : taux_plein ou hasard_cale — chaîne parmi {"taux_plein", "hasard_cale"}
+# module de départ : taux_plein, hasard_cale ou valeur_option — chaîne parmi {"taux_plein", "hasard_cale", "valeur_option"}
 module = "taux_plein"
 # âge à partir duquel on cherche une date de départ (filtre de coût) — entier (années)
 age_examen = 55
@@ -38,6 +38,27 @@ risque_surcote = 0.08
 age_cuts = [65, 67]
 # multiplicateur du risque, par classe d'âge — tableau de 3 × flottant fini
 age_multiplier = [1.0, 1.2, 1.5]
+
+# module valeur_option : préférences et revenus nets
+[departure.valeur]
+# dernier âge de départ envisagé ; le départ y est certain — entier (années)
+age_limite = 70
+# préférence pour le loisir à 60 ans, par sexe (Male, Female) : médiane — tableau de 2 × flottant fini
+preference_mediane = [1.5, 1.8]
+# la même : premier centile — tableau de 2 × flottant fini
+preference_premier_centile = [1.0, 1.0]
+# hausse de cette préférence par année d'âge — flottant fini
+hausse_preference = 0.01
+# dépréciation annuelle du futur — flottant fini
+escompte = 0.2
+# aversion au risque, dans [0, 1[ — flottant fini
+aversion = 0.5
+# part nette d'un salaire brut — flottant fini
+part_nette_salaire = 0.78
+# part nette d'une pension brute — flottant fini
+part_nette_pension = 0.909
+# allocation nette d'un chômeur indemnisé, en part du salaire brut qu'elle remplace — flottant fini
+allocation_chomage = 0.57
 
 # départs d'avant T0, quel que soit le module
 [departure.passes]
@@ -78,7 +99,7 @@ age_cuts = [65, 67]
 # multiplicateur du risque, par classe d'âge — tableau de 3 × flottant fini
 age_multiplier = [1.0, 1.2, 1.5]
 
-# retraite progressive : propension et quotité, communes aux deux modules
+# retraite progressive : propension et quotité, communes à tous les modules
 [departure.progressive]
 # probabilité d'être disposé à une retraite progressive, par sexe (Male, Female) — tableau de 2 × flottant fini
 propension = [0.02, 0.035]
@@ -107,6 +128,8 @@ backend = "catala"
 # taux_emploi =
 # dossier de la mortalité, de la fécondité et de la situation conjugale (CSV), obligatoire — chemin de dossier (chaîne)
 # demographie =
+# jour où les réformes du scénario sont annoncées (module valeur_option) ; absente : connues d'avance — date (AAAA-MM-JJ) (facultatif)
+# date_annonce =
 
 # variables contexte du régime général ; absente : droit en vigueur
 [legislation.reforme_rg]

@@ -48,6 +48,7 @@ add_library(microsim_core STATIC
   src/engine/progressive.cpp
   src/engine/emploi_retraite.cpp
   src/engine/transitions.cpp
+  src/engine/valeur_option.cpp
   src/engine/matrimonial.cpp
   src/engine/matching.cpp
   src/engine/births.cpp
@@ -125,7 +126,8 @@ add_library(microsim_legislation STATIC
   src/legislation/native_reversion.cpp
   src/legislation/native_rafp.cpp
   src/legislation/native_service.cpp
-  src/legislation/native_acquisition.cpp)
+  src/legislation/native_acquisition.cpp
+  src/legislation/native_minimum.cpp)
 target_link_libraries(microsim_legislation
   PUBLIC microsim_core
   PRIVATE microsim_catala_c microsim_warnings microsim_sanitizers)

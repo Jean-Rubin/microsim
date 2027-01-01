@@ -703,6 +703,103 @@ TEST_CASE("backend natif : acquisition annuelle = Catala", "[fast][legislation]"
     CHECK(echec(NativeBackend{b}) == echec(CatalaBackend{b}));
 }
 
+TEST_CASE("backend natif : tri avant le minimum contributif = Catala", "[fast][legislation]") {
+    // Pensions au centime près du montant majoré mensuel, avec ou sans décote, effets de part et d'autre de 2009,
+    // 2012 et du début des barèmes, leviers sur les montants, lignes hors du domaine : mêmes compléments, et mêmes
+    // échecs pour les mêmes personnes.
+    std::array<std::size_t, 5> vus{};  // triées pour leur décote, pour leur montant, calculées, échecs, leviers
+    const bool ok = rc::check("NativeBackend::minimum_rg = CatalaBackend::minimum_rg", [&] {
+        BaremesRg b;
+        const std::int64_t simple = *rc::gen::inRange<std::int64_t>(1, 900'000);
+        const std::int64_t majore = simple + *rc::gen::inRange<std::int64_t>(0, 200'000);
+        b.minimum_contributif.push_back({.effet = Date{sys_days{2005y / 1 / 1}}, .simple = Cents{simple}, .majore = Cents{majore}});
+        // Un plafond publié trop tôt ne compte pas avant 2012.
+        b.minimum_contributif_plafond.push_back({Date{sys_days{year{*rc::gen::element(2005, 2012)} / 1 / 1}}, Cents{*rc::gen::inRange<std::int64_t>(50'000, 250'000)}});
+        ReformeRg r;
+        const bool levier = *rc::gen::inRange(0, 2) == 0;
+        if (levier) {
+            (*rc::gen::inRange(0, 4) == 0 ? r.coefficient_minimum_simple : r.coefficient_minimum_majore) =
+                Taux{*rc::gen::inRange(100'000, 250'000)};
+        }
+        const auto n = *rc::gen::inRange<std::size_t>(0, 40);
+        const bool anormal = *rc::gen::inRange(0, 4) == 0;
+        std::vector<PersonId> person;
+        std::vector<Date> effet;
+        std::array<std::vector<Cents>, 8> euros;  // base, surcote, complémentaire, publique ×4, rente
+        std::array<std::vector<Trimestres>, 6> durees;  // décote, assurance, tous, proratisation, cotisés ×2
+        std::vector<NombreEnfants> enfants;
+        for (std::size_t i = 0; i < n; ++i) {
+            person.emplace_back(static_cast<PersonId::rep>(i));
+            effet.emplace_back(sys_days{year{*rc::gen::inRange(2004, 2016)} / month{*rc::gen::element(1U, 4U, 12U)} / 1});
+            for (std::size_t c = 0; c < euros.size(); ++c) {
+                euros[c].emplace_back(c == 0 ? std::max<std::int64_t>(0, *rc::gen::oneOf(rc::gen::inRange<std::int64_t>(0, 150'000),
+                                                                    rc::gen::map(rc::gen::inRange<std::int64_t>((simple - majore) / 12 - 2, levier ? 3 + majore / 60 : 3),
+                                                                                 [&](std::int64_t e) { return majore / 12 + e; })))
+                                             : *rc::gen::weightedElement<std::int64_t>({{12, 0}, {2, 12'345}, {1, 90'000}}));
+            }
+            const int cotises = *rc::gen::weightedOneOf<int>({{1, rc::gen::inRange(0, 120)}, {2, rc::gen::inRange(120, 180)}});
+            const int assurance = cotises + *rc::gen::inRange(0, 60);
+            durees[0].emplace_back(*rc::gen::element(0, 0, 0, 1, 12));
+            durees[1].emplace_back(assurance);
+            durees[2].emplace_back(assurance + *rc::gen::element(0, 0, 30));
+            durees[3].emplace_back(*rc::gen::inRange(150, 173));
+            durees[4].emplace_back(cotises);
+            durees[5].emplace_back(cotises + *rc::gen::element(0, 0, 30));
+            enfants.emplace_back(*rc::gen::inRange(0, 5));
+            if (anormal && *rc::gen::inRange(0, 4) == 0) {
+                switch (*rc::gen::inRange(0, 4)) {
+                    case 0: euros[*rc::gen::inRange<std::size_t>(0, 8)].back() = Cents{-1}; break;
+                    case 1: durees[3].back() = Trimestres{0}; break;
+                    case 2: durees[*rc::gen::element<std::size_t>(0, 4)].back() = Trimestres{-1}; break;
+                    default: durees[2].back() = durees[1].back() - Trimestres{1}; break;
+                }
+            }
+        }
+        const MinimumRgIn in{.person = person,
+                             .date_effet = effet,
+                             .pension_base = euros[0],
+                             .pension_complementaire = euros[2],
+                             .pension_publique = euros[3],
+                             .pension_publique_base = euros[4],
+                             .surcote_publique = euros[5],
+                             .complement_minimum_garanti = euros[6],
+                             .rente_additionnelle = euros[7],
+                             .trimestres_decote = durees[0],
+                             .duree_assurance = durees[1],
+                             .duree_tous_regimes = durees[2],
+                             .duree_proratisation = durees[3],
+                             .trimestres_cotises = durees[4],
+                             .trimestres_cotises_tous_regimes = durees[5],
+                             .nombre_enfants_eus = enfants,
+                             .surcote = *rc::gen::inRange(0, 2) == 0 ? std::span<const Cents>{euros[1]} : std::span<const Cents>{}};
+        const auto calculer = [&](const auto& backend) {
+            std::vector<Cents> complement(n, Cents{-7});
+            std::vector<Cents> servi(n, Cents{-7});
+            const BatchResult statut = backend.minimum_rg(in, MinimumRgOut{complement, servi});
+            for (const LegislationFailure& f : statut ? std::vector<LegislationFailure>{} : statut.error()) {
+                complement[f.person.value()] = servi[f.person.value()] = Cents{-9};  // sorties indéterminées
+            }
+            return std::tuple{statut, complement, servi};
+        };
+        const auto attendu = calculer(CatalaBackend{b, r});
+        RC_ASSERT(calculer(NativeBackend{b, r}) == attendu);
+        for (std::size_t i = 0; i < n; ++i) {
+            const Cents c = std::get<1>(attendu)[i];
+            const bool recent = effet[i] >= Date{sys_days{2012y / 1 / 1}};
+            vus[0] += recent && c == Cents{0} && durees[0][i] > Trimestres{0} ? 1U : 0U;
+            vus[1] += recent && c == Cents{0} && durees[0][i] == Trimestres{0} && euros[0][i].value() * 12 >= majore ? 1U : 0U;
+            vus[2] += c > Cents{0} ? 1U : 0U;
+            vus[3] += c == Cents{-9} ? 1U : 0U;
+            vus[4] += levier && c > Cents{0} && euros[0][i].value() * 12 >= majore ? 1U : 0U;
+        }
+    });
+    CHECK(ok);
+    for (std::size_t k = 0; k < vus.size(); ++k) {
+        INFO("branche " << k);
+        CHECK(vus[k] > 20);
+    }
+}
+
 TEST_CASE("backend natif : années sans salaire dans le salaire moyen", "[fast][legislation]") {
     // Une année cotisée sans salaire compte parmi les meilleures années, pour zéro. Le natif ne la trie
     // pas : le résultat doit rester celui de Catala, même avec un salaire négatif, qui passe après elle.

@@ -44,7 +44,7 @@ static_assert(fully_described<SyntheticParams>());
 static_assert(fully_described<MortalityParams>() && fully_described<LabourParams>() &&
               fully_described<SalaireParams>());
 static_assert(fully_described<FertilityParams>() && fully_described<DepartureParams>());
-static_assert(fully_described<HasardCaleParams>());
+static_assert(fully_described<HasardCaleParams>() && fully_described<ValeurOptionParams>());
 static_assert(fully_described<ImmigrationParams>());
 static_assert(fully_described<QuotiteRange>() && fully_described<CumulEmploiParams>());
 static_assert(fully_described<ThetaBounds>() && fully_described<EngineParams>());
@@ -73,7 +73,8 @@ struct EnumNames;
 
 using NE = std::pair<DepartureModule, std::string_view>;
 MICROSIM_ENUM_NAMES(DepartureModule, NE{DepartureModule::TauxPlein, "taux_plein"},
-                    NE{DepartureModule::HasardCale, "hasard_cale"})
+                    NE{DepartureModule::HasardCale, "hasard_cale"},
+                    NE{DepartureModule::ValeurOption, "valeur_option"})
 using NB = std::pair<BackendKind, std::string_view>;
 MICROSIM_ENUM_NAMES(BackendKind, NB{BackendKind::Catala, "catala"}, NB{BackendKind::Native, "native"})
 using NA = std::pair<AlignmentSource, std::string_view>;
@@ -1046,6 +1047,22 @@ void check_scenario(const Scenario& s, ScenarioErrors& errors) {
         if (part && (*part < Taux{0} || *part > Taux{100'000})) {
             err(ScenarioErrorKind::InvalidValue, join_key(kCumul, cle), "de 0 à 100000 (100 %)",
                 std::to_string(part->value()));
+        }
+    }
+    // Annonce des réformes (J5, tâche 11) : une réforme ne s'applique pas avant d'être annoncée.
+    if (s.legislation.date_annonce) {
+        for (const auto& [cle, effet] :
+             {std::pair{kEffet, rf.decalage_aod_effet_a_partir_du}, std::pair{kEffetDuree, rf.decalage_duree_effet_a_partir_du},
+              std::pair{kEffetReversion, rf.reversion_effet_a_partir_du}, std::pair{kEffetAspa, as.effet_a_partir_du},
+              std::pair{kEffetFp, fp.effet_a_partir_du},
+              std::pair{std::string_view{"legislation.reforme_rg.minimum_effet_a_partir_du"}, rf.minimum_effet_a_partir_du},
+              std::pair{std::string_view{"legislation.reforme_agirc_arrco.effet_a_partir_du"},
+                        s.legislation.reforme_agirc_arrco.effet_a_partir_du}}) {
+            if (effet && *s.legislation.date_annonce > *effet) {
+                err(ScenarioErrorKind::InvalidValue, "legislation.date_annonce",
+                    "au plus tard " + std::string{cle} + " (" + date_text(*effet) + ")",
+                    date_text(*s.legislation.date_annonce));
+            }
         }
     }
     if (s.output.row_group_rows == 0) {

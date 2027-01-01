@@ -443,7 +443,7 @@ TEMPLATE_TEST_CASE("minimum contributif : pensions du même jour, durées tous r
     // Né le 10/1/1952, taux plein par l'âge, 164 trimestres requis. 40 trimestres dans le privé,
     // 24 de chômage, 74 de services : 138 tous régimes, dont 114 cotisés.
     const PersonId cotises_114 = ajouter(pop, {date(1952, 1, 10), 1985, 2001, depart, kFp, k7000, Cents{1'500'000}, 6});
-    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, ctx, DepartureParams{}, rng::Seed{0},
+    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, ctx, EngineParams{}, rng::Seed{0},
                             rng::Replication{0});
     REQUIRE(r.has_value());
     CHECK(audit_legislation(*r, ctx).empty());
@@ -501,7 +501,7 @@ TEMPLATE_TEST_CASE("majoration exceptionnelle de septembre 2023 : de la carrièr
     // 24 ans dans le privé, 96 trimestres, puis 19 ans de services publics.
     const PersonId ecrete = ajouter(pop, {date(1957, 1, 10), 1976, 2000, depart, EpisodeState::EmploymentFpSedentaire,
                                           Cents{1'200'000}, Cents{3'800'000}});
-    auto rejouee = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, ctx, DepartureParams{}, rng::Seed{0},
+    auto rejouee = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, ctx, EngineParams{}, rng::Seed{0},
                                   rng::Replication{0});
     REQUIRE(rejouee.has_value());
     Population& r = *rejouee;
@@ -552,7 +552,7 @@ TEMPLATE_TEST_CASE("minimum contributif : pension publique servie depuis dix ans
     Population pop{Year{2020}};
     const PersonId p = ajouter(pop, {date(1962, 3, 15), 1980, 1990, date(2019, 4, 1), EpisodeState::EmploymentFpActive,
                                      Cents{700'000}, Cents{3'750'000}});
-    auto rejouee = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, ctx, DepartureParams{}, rng::Seed{0},
+    auto rejouee = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, ctx, EngineParams{}, rng::Seed{0},
                                   rng::Replication{0});
     REQUIRE(rejouee.has_value());
     Population& r = *rejouee;
@@ -606,7 +606,7 @@ TEST_CASE("minimum contributif : de la carrière à la pension", "[fast][legisla
     const PersonId publique = retraite(Cents{1'000'000}, 1976, EpisodeState::EmploymentFpSedentaire);
     const PersonId aisee = retraite(Cents{3'000'000}, 1976);
     const PersonId decote = retraite(Cents{1'000'000}, 1981);
-    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, ctx, DepartureParams{}, rng::Seed{0},
+    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, ctx, EngineParams{}, rng::Seed{0},
                             rng::Replication{0});
     REQUIRE(r.has_value());
     CHECK(validate(*r).empty());

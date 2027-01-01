@@ -1796,7 +1796,7 @@ TEST_CASE("écarts appariés : le gain sur le minimum est repris par l'ASPA du c
     add_union(pop, lui, elle, ymd(1985, 1, 1), std::nullopt, UnionEndReason::Ongoing);
     add_episode(pop, elle, ymd(1982, 1, 1), ymd(2017, 1, 1), EpisodeState::EmploymentPrivate, Cents{1'000'000});
     add_episode(pop, elle, ymd(2017, 1, 1), std::nullopt, EpisodeState::Inactivity, Cents{0});
-    auto replayed = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, reference_legislation(), params.departure,
+    auto replayed = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, reference_legislation(), params,
                                    rng::Seed{0}, rng::Replication{0});
     REQUIRE(replayed.has_value());
     const TestLegislation reform_law{minimum_releve()};
@@ -1858,7 +1858,7 @@ TEST_CASE("écarts appariés : un départ décalé de 12 mois, construit à la m
     add_episode(pop, p, ymd(1985, 7, 1), ymd(1988, 1, 1), EpisodeState::EmploymentPrivate, Cents{3'000'000});
     add_episode(pop, p, ymd(1988, 1, 1), ymd(1993, 1, 1), EpisodeState::UnemploymentCompensated, Cents{0});
     add_episode(pop, p, ymd(1993, 1, 1), std::nullopt, EpisodeState::EmploymentPrivate, Cents{3'000'000});
-    auto replayed = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, reference_legislation(), params.departure,
+    auto replayed = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, reference_legislation(), params,
                                    rng::Seed{0}, rng::Replication{0});
     REQUIRE(replayed.has_value());
 
@@ -1993,7 +1993,7 @@ TEST_CASE("écarts appariés : l'âge abaissé d'une carrière longue ne suit pa
     Population pop{2020y};
     const PersonId p = add_person(pop, add_household(pop), ymd(1965, 6, 15), std::nullopt, Sex::Female);
     add_episode(pop, p, ymd(1985, 7, 1), std::nullopt, EpisodeState::EmploymentPrivate, Cents{3'000'000});
-    auto replayed = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, reference_legislation(), params.departure,
+    auto replayed = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, reference_legislation(), params,
                                    rng::Seed{0}, rng::Replication{0});
     REQUIRE(replayed.has_value());
     const TestLegislation reform_law{aod_plus_12_months()};
@@ -2270,7 +2270,7 @@ TEST_CASE("écarts appariés : effet au régime général distinct du départ", 
     add_episode(pop, p, ymd(1993, 1, 1), ymd(2000, 1, 1), EpisodeState::EmploymentPrivate, Cents{3'000'000});
     add_episode(pop, p, ymd(2000, 1, 1), ymd(2022, 11, 1), EpisodeState::EmploymentFpActive, Cents{3'000'000});
     add_episode(pop, p, ymd(2022, 11, 1), std::nullopt, EpisodeState::Retirement, Cents{0});
-    auto replayed = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, reference_legislation(), params.departure,
+    auto replayed = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, reference_legislation(), params,
                                    rng::Seed{0}, rng::Replication{0});
     REQUIRE(replayed.has_value());
     const TestLegislation reform_law{aod_plus_12_months()};

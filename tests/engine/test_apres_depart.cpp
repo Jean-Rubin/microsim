@@ -50,7 +50,7 @@ constexpr auto kRetraite = EpisodeState::Retirement;
 constexpr Date ymd(int y, unsigned m, unsigned d) { return sys_days{year{y} / month{m} / day{d}}; }
 
 Population rejouer(Population pop) {
-    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, reference_legislation(), DepartureParams{}, kSeed,
+    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, reference_legislation(), EngineParams{}, kSeed,
                             rng::Replication{0});
     REQUIRE(r.has_value());
     return std::move(*r);
@@ -221,7 +221,7 @@ Scheduler<AvecReprises> registre_avec_reprises(const EngineParams& params) {
                                    Reprises{},
                                    legislation::LegislationRg{ctx},
                                    legislation::AllocationsAspa{ctx},
-                                   make_departure(params.departure, ctx)};
+                                   make_departure(params, ctx)};
 }
 
 /// Population avec agents dont les départs passés sont des épisodes, sans emploi de retraité, avant le

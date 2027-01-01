@@ -318,13 +318,14 @@ void appliquer_coefficients_temporaires(const ContexteRg& ctx, const FaitsDroits
         }
     }
     // Une personne en échec perd sa liquidation ; un échec sans personne les perd toutes.
-    std::vector<unsigned char> en_echec(faits.birth.size(), 0);
+    std::vector<PersonId> en_echec;  // peu nombreuses
+    bool tous = false;
     for (std::size_t k = echecs_d_avant; k < r.echecs.size(); ++k) {
         const PersonId p = r.echecs[k].echec.person;
-        if (p.is_valid() && p.value() < en_echec.size()) {
-            en_echec[p.value()] = 1;
+        if (p.is_valid() && p.value() < faits.birth.size()) {
+            en_echec.push_back(p);
         } else {
-            en_echec.assign(en_echec.size(), 1);
+            tous = true;
         }
     }
     std::vector<PensionDatee> pensions;
@@ -334,7 +335,7 @@ void appliquer_coefficients_temporaires(const ContexteRg& ctx, const FaitsDroits
         PensionsLiquidees& x = r.pensions[d.rang];
         const bool dans_le_lot = k < lot.person.size() && lot.person[k] == d.person;
         const std::size_t ligne = dans_le_lot ? k++ : k;
-        if (en_echec[d.person.value()] != 0) {
+        if (tous || std::ranges::find(en_echec, d.person) != en_echec.end()) {
             x.valide = false;
         } else if (dans_le_lot && lot.coefficient[ligne] != kTauxPlein) {
             PensionAgircArrco& pension = x.agirc_arrco->pension;

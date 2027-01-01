@@ -154,7 +154,7 @@ TEST_CASE("duplication : chaque copie a ses identifiants, le passé de l'origina
     // Les invariants portent sur une population ouverte : entre les deux temps du rejeu, il reste les départs
     // planifiés de 2019.
     const auto ouverte =
-        ouvrir_t0(PopulationPasseRejoue{apres}, native(), DepartureParams{}, kSeed, rng::Replication{0});
+        ouvrir_t0(PopulationPasseRejoue{apres}, native(), EngineParams{}, kSeed, rng::Replication{0});
     REQUIRE(ouverte.has_value());
     CHECK(describe(validate(*ouverte)) == describe({}));
     CHECK(describe(validate_droits(*ouverte)) == describe({}));
@@ -179,7 +179,7 @@ TEST_CASE("duplication : les copies partagent leur passé et divergent dès T0",
     const FoyersOrigine foyers = foyers_d_origine(p.population());
     const std::size_t n = p.population().size<Persons>();
     auto ouverte = ouvrir_t0(dupliquer(std::move(p), foyers, std::vector<std::uint32_t>(foyers.nombre, 2)), native(),
-                             DepartureParams{}, kSeed, rng::Replication{0});
+                             EngineParams{}, kSeed, rng::Replication{0});
     REQUIRE(ouverte.has_value());
     Population pop = std::move(*ouverte);
     REQUIRE(pop.size<Persons>() == 2 * n);

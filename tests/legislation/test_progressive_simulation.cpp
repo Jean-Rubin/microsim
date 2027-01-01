@@ -49,7 +49,7 @@ constexpr auto kPublic = EpisodeState::EmploymentFpSedentaire;
 constexpr Date ymd(int y, unsigned m, unsigned d) { return sys_days{year{y} / month{m} / day{d}}; }
 
 Population rejouer(Population pop) {
-    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, reference_legislation(), DepartureParams{}, kSeed,
+    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, reference_legislation(), EngineParams{}, kSeed,
                             rng::Replication{0});
     REQUIRE(r.has_value());
     return std::move(*r);

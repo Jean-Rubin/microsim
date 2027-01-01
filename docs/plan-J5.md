@@ -691,7 +691,40 @@ La tâche 0 passe avant tout calage : elle change des pensions. Les tâches 1 et
 
 ## Lot C : les comportements
 
-- [ ] **11. Module `ValeurOption`**
+- [x] **11. Module `ValeurOption`**
+  - **Compte rendu** (1er janvier 2027) : chaque personne peut désormais choisir sa date de départ en comparant les valeurs. `TauxPlein` reste le défaut ; ses sorties et celles de `HasardCale` sont inchangées.
+    - **Avant le module** : le rejeu ne refuse plus un assuré né avant 1901 (`866ef3f`) ; l'acquisition annuelle a un double natif, et la simulation `TauxPlein` passe de 19,0 à 16,0 s (`afb64f8`).
+    - **Le module** : `engine/valeur_option.hpp` calcule les intégrales exactes, `RechercheDepart` (`departure.cpp`) cherche la meilleure date. Chaque pension essayée vient de la législation, sur des droits prolongés jusqu'à la date : aucune formule approchée. Préférence pour le loisir : un tirage permanent par personne, flux `ValeurOption`.
+    - **Paramètres** : points de départ lus dans Bachelet, Beffy et Blanchet (2011), non calés (EAD-090). La forme de la loi, les parts nettes et l'escompte commun à tous sont des choix du modèle. Article de Mahieu et Blanchet non lu.
+    - **Date d'annonce** : `legislation.date_annonce`. Une réforme de 2028 annoncée en juillet 2025 ne change aucun départ avant 2026.
+    - **EAD-039 revu** : avec ce module seulement, la pension du régime général d'un agent public prend effet au départ dès que le droit y est ouvert, même avec une décote.
+    - **Temps** (43 000 foyers, 154 000 personnes, 2020-2070, natif ; médianes de trois mesures, seules sur la machine) :
+
+      | | 1 thread | 4 threads |
+      | :- | -: | -: |
+      | `TauxPlein` (garde-fou : 20 s) | 16,2 s | 14,0 s (une mesure) |
+      | `ValeurOption` (objectif : 30 s) | **36,6 s** | **27,8 s** |
+      | `ValeurOption`, 99 852 personnes | 23,4 s (une mesure) | |
+
+      L'objectif est donc tenu à 1 thread pour 10⁵ personnes, et seulement à 4 threads pour la population du banc. L'examen de toutes les dates prenait 88 s à 1 thread.
+    - **Critères de J1** : non franchis. La législation fait 28 % du temps (seuil : 50 %) ; tout passer en natif gagnerait au mieux un facteur 1,39 (seuil : 2). La liquidation Agirc-Arrco coûte 2,6 s : pas de double natif. Un tri natif évite Catala pour les pensions sans minimum contributif.
+    - **Recherche bornée** : elle écarte une date quand même une pension majorée n'y suffirait pas. Ces majorants sont **mesurés, non démontrés** : sur 600 000 mois, la pension d'un mois dépasse celle du suivant de 0,29 % au plus, hors cas traités à part (agents publics en janvier, réformes de septembre 2023 et 2026, régime général attendu) ; marge prise, 0,5 %. D'un 1er janvier au suivant, la pension au taux plein croît de 31 % au plus la première année et de 16,5 % par an sur deux ans, sur 8 000 foyers.
+    - **Âges de départ** (43 000 foyers, une réplication, paramètres non calés). Âge conjoncturel, et taux de retraités moyen de 60 à 67 ans fin 2024, face à la cible du COR (`params/cibles/moments.csv`), qui ne publie l'âge que pour les deux sexes réunis :
+
+      | | `TauxPlein` | `HasardCale` | `ValeurOption` | Cible |
+      | :- | -: | -: | -: | -: |
+      | Âge 2024, hommes | 63,8 | 63,6 | **64,9** | |
+      | Âge 2024, femmes | 64,1 | 63,9 | **64,6** | |
+      | Âge 2024, ensemble | 63,9 | 63,8 | **64,8** | 62,95 |
+      | Âge 2030, hommes / femmes | 64,8 / 65,0 | 64,5 / 65,0 | **65,9 / 65,4** | 63,9 (ensemble) |
+      | Âge 2070, hommes / femmes | 65,3 / 65,1 | 65,1 / 65,1 | **67,6 / 66,4** | 64,6 (ensemble) |
+      | Retraités 60-67 ans, hommes | 53 % | 55 % | **41 %** | 65 % |
+      | Retraités 60-67 ans, femmes | 49 % | 51 % | **44 %** | 58 % |
+
+      Les trois modules font partir trop tard, `ValeurOption` le plus, et de plus en plus. C'est l'affaire de la tâche 14.
+    - **Preuves** : valeurs et cas limites calculés à la main ; balayage naïf personne par personne, qui ne partage avec le module que les liquidations (agents actifs, chômeurs, deux jeux de paramètres, 2020 et 2024) ; recherche bornée égale à l'examen complet ; Catala et natif, 1 et 4 threads, mêmes tables. Le balayage a trouvé un défaut, corrigé : un agent actif parti à 59 ans ignorait que son régime général s'ouvrirait à 60 ans pour carrière longue.
+    - **Défauts volontaires** : 22 essayés, 19 détectés, puis retirés. Trois ne le sont pas : le tri du minimum appliqué dès 2006 (même résultat, il est seulement prudent) ; la règle qui examine tous les mois d'un agent public en 2023 et 2026 ; un an de trop dans l'attente du régime général, qui décale presque autant toutes les dates comparées.
+    - **Reste faux ou non vérifié** : EAD-089 (ni réversion, ni ASPA, ni conjoint, allocation de chômage sans fin) ; majorants ci-dessus ; `microsim compare` suppose encore qu'un montant ne change pas un départ, à corriger à la tâche 12 avant toute comparaison avec ce module.
   - Troisième variante de `DepartureSlot` (`include/microsim/engine/departure.hpp`). Chaque année, la personne compare la valeur d'un départ à chaque date candidate : salaires jusqu'au départ, puis pension pondérée par la préférence pour le loisir, le tout actualisé et pondéré par la survie. Elle part si la meilleure date tombe dans l'année.
   - **Aléa** : un seul tirage par personne, permanent, sa préférence pour le loisir. Les nombres aléatoires communs restent intacts.
   - **Candidats** : les mois de l'année qui vient, puis un par an jusqu'à 70 ans. Pension de tous les régimes, sans réversion ni ASPA (registre). L'âge d'ouverture dépend de la carrière : carrières longues comprises.

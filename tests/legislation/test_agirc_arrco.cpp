@@ -329,7 +329,7 @@ TEST_CASE("Agirc-Arrco : rejeu d'une carrière construite à la main", "[fast][l
     add_episode(pop, q, date(2019, 9, 1), std::nullopt, EpisodeState::Retirement, Cents{0});
 
     const ContexteRg& ctx = reference_legislation();
-    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, ctx, DepartureParams{}, rng::Seed{0},
+    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, ctx, EngineParams{}, rng::Seed{0},
                             rng::Replication{0});
     REQUIRE(r.has_value());
 

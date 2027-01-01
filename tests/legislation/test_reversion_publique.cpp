@@ -295,7 +295,7 @@ Population rejouer(Population pop, const ContexteRg& ctx = etat()) {
             menage[pop.get<unions::PartnerB>()[u]] = menage[pop.get<unions::PartnerA>()[u]];
         }
     }
-    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, ctx, DepartureParams{}, rng::Seed{0},
+    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, ctx, EngineParams{}, rng::Seed{0},
                             rng::Replication{0});
     INFO((r ? std::string{"ok"} : decrire(r.error())));
     REQUIRE(r.has_value());

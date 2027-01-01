@@ -156,7 +156,7 @@ TEST_CASE("rejeu : des départs déjà écrits redonnent les mêmes droits", "[f
     const legislation::ContexteRg& ctx = reference_legislation();
     auto tiree = rejouer_droits(generate(kSeed, 60), ctx, EngineParams{}, kSeed, rng::Replication{0});
     REQUIRE(tiree.has_value());
-    auto rejouee = rejouer_droits(sans_droits(*tiree), ctx, DepartureParams{}, kSeed, rng::Replication{0});
+    auto rejouee = rejouer_droits(sans_droits(*tiree), ctx, EngineParams{}, kSeed, rng::Replication{0});
     REQUIRE(rejouee.has_value());
     CHECK((person_records(*tiree) == person_records(*rejouee)));
 }
@@ -245,7 +245,7 @@ TEST_CASE("rejeu : refusé sous une réforme qui recule l'âge d'ouverture", "[f
     legislation::ReformeRg reforme;
     reforme.decalage_age_ouverture_droits = months{12};
     const TestLegislation age_plus_un{reforme};
-    auto replayed = rejouer_droits(sans_droits(std::move(*tiree)), age_plus_un.context(), DepartureParams{}, kSeed,
+    auto replayed = rejouer_droits(sans_droits(std::move(*tiree)), age_plus_un.context(), EngineParams{}, kSeed,
                                    rng::Replication{0});
     REQUIRE_FALSE(replayed.has_value());
     CHECK(replayed.error().kind == ReplayErrorKind::RetraiteAvantOuverture);

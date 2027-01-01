@@ -28,19 +28,26 @@ namespace {
 /// Pensions encore valides, retrouvées par personne.
 class Suivi {
 public:
-    Suivi(ResultatLiquidations& r, std::size_t n) : r_{r}, rang_(n, kAbsent) {
+    /// Coût : l'étendue des identifiants des personnes de `r`, non la population.
+    explicit Suivi(ResultatLiquidations& r) : r_{r} {
+        if (r.pensions.empty()) {
+            return;
+        }
+        const auto [premiere, derniere] = std::ranges::minmax(r.pensions, {}, &PensionsLiquidees::person);
+        premiere_ = premiere.person.value();
+        rang_.assign(std::size_t{derniere.person.value()} - premiere_ + 1, kAbsent);
         for (std::size_t i = 0; i < r.pensions.size(); ++i) {
-            rang_[r.pensions[i].person.value()] = static_cast<std::uint32_t>(i);
+            rang_[place(r.pensions[i].person)] = static_cast<std::uint32_t>(i);
         }
     }
 
     /// Rang du départ de la personne.
-    [[nodiscard]] std::size_t rang(PersonId p) const { return rang_[p.value()]; }
+    [[nodiscard]] std::size_t rang(PersonId p) const { return rang_[place(p)]; }
     [[nodiscard]] PensionsLiquidees& de(PersonId p) { return r_.pensions[rang(p)]; }
 
     void echec(LegislationCall appel, LegislationFailure f) {
         r_.echecs.push_back({appel, f});
-        if (f.person.is_valid() && f.person.value() < rang_.size() && rang_[f.person.value()] != kAbsent) {
+        if (f.person.is_valid() && place(f.person) < rang_.size() && rang_[place(f.person)] != kAbsent) {
             de(f.person).valide = false;
         } else {
             for (PensionsLiquidees& x : r_.pensions) {
@@ -58,8 +65,11 @@ public:
 
 private:
     static constexpr std::uint32_t kAbsent = 0xFFFF'FFFF;
+    /// Hors de rang_ pour une personne qui précède la première.
+    [[nodiscard]] std::size_t place(PersonId p) const noexcept { return std::size_t{p.value()} - premiere_; }
     ResultatLiquidations& r_;
-    std::vector<std::uint32_t> rang_;
+    std::size_t premiere_ = 0;
+    std::vector<std::uint32_t> rang_;  // à partir de premiere_
 };
 
 /// Pensions publiques demandées, à leur date d'effet. La durée tous régimes compte les
@@ -174,7 +184,7 @@ ResultatLiquidations liquider_droits_propres(const ContexteRg& ctx, const FaitsD
                                                .agirc_arrco = std::nullopt,
                                                .servies = std::nullopt});
     }
-    Suivi suivi{r, faits.birth.size()};
+    Suivi suivi{r};
     for (const DepartEnRetraite& d : departs) {
         if (!demande_coherente(d)) {
             suivi.echec(LegislationCall::Progressive, {d.person, LegislationError::InvalidInput});
@@ -241,6 +251,7 @@ ResultatLiquidations liquider_droits_propres(const ContexteRg& ctx, const FaitsD
             continue;
         }
         x.rg = liq.montants(k);
+        x.rg_decote = liq.trimestres_decote(k);
         x.rg_manquants = manquants(liq.duree_requise(k), liq.duree_tous_regimes(k));
         const bool provisoire = departs[rangs[k]].progressive.has_value();
         if (provisoire) {

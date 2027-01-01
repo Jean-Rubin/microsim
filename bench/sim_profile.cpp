@@ -218,7 +218,7 @@ Repetition run_once(const scenario::Scenario& s, const app::pipeline::Prepared& 
         *passe = std::move(calee->population);
     }
     const auto t3 = Clock::now();
-    auto ouverte = ouvrir_t0(std::move(*passe), replay_ctx, p.engine.departure, rng::Seed{s.run.seed}, rng::Replication{0});
+    auto ouverte = ouvrir_t0(std::move(*passe), replay_ctx, p.engine, rng::Seed{s.run.seed}, rng::Replication{0});
     if (!ouverte) {
         die("ouverture de T0");
     }
@@ -233,7 +233,7 @@ Repetition run_once(const scenario::Scenario& s, const app::pipeline::Prepared& 
                                     Births{p.engine, ValidationBounds{}}, HouseholdDynamics{p.engine},
                                     legislation::LegislationRg{e_ctx}, legislation::AllocationsAspa{e_ctx},
                                     NetImmigration{p.engine},
-                                    make_departure(p.engine.departure, f_ctx)};
+                                    make_departure(p.engine, f_ctx)};
     SimulationOptions opts = app::pipeline::simulation_options(s, p, rng::Replication{0});
     opts.audit = nullptr;
     Clock::duration t_simulate{};

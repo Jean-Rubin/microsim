@@ -185,6 +185,8 @@ Les valeurs du point, réforme comprise (`ValeurAchatAppliquee` et `ValeurServic
 
 `AcquisitionAnnuelle` (trimestres et salaire porté au compte d'une année, AVPF comprise, `regime_general/rg_acquisition.catala_fr`) a un double natif, `src/legislation/native_acquisition.cpp` : une ligne par personne et par année, au rejeu comme en simulation, et une par date de départ essayée. Un lot dont une ligne sort du domaine de la règle est confié en entier à Catala. Différentiel exact (barèmes, seuils et leviers aléatoires, lignes hors du domaine) : `tests/legislation/test_native_backend.cpp`.
 
+`MinimumRg` (minimum contributif, `regime_general/rg_minimum.catala_fr`) n'a pas de double, seulement un **tri natif**, `src/legislation/native_minimum.cpp` : une pension avec décote, ou qui atteint déjà le montant majoré entier, a un complément nul sans appel à Catala. Toutes les autres lignes, et celles qui sortent du domaine de la règle, vont à Catala. Une nouvelle condition d'ouverture du minimum oblige à revoir ce tri. Test différentiel dans `tests/legislation/test_native_backend.cpp`.
+
 `OuvertureProgressive` (conditions de la retraite progressive, `regime_general/rg_retraite_progressive.catala_fr`) est appelé par les deux liquidations de base. Leurs doubles natifs partagent le sien, `src/legislation/regles_retraite_progressive.hpp`. `FractionProgressive` reste en Catala seulement : une ligne par pension provisoire. Différentiel exact sur 20 000 lignes, liquidations provisoires et planchers compris : `tests/legislation/test_retraite_progressive.cpp`.
 
 ## Règles

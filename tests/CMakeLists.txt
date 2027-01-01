@@ -79,6 +79,7 @@ add_executable(microsim_tests
   engine/test_effet_rg.cpp
   engine/test_progressive.cpp
   engine/test_hasard_cale.cpp
+  engine/test_valeur_option.cpp
   engine/test_simulate_full.cpp
   output/test_paired.cpp
   output/test_agregats_cumul.cpp

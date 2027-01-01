@@ -278,14 +278,14 @@ std::expected<PopulationPasseRejoue, ReplayError> rejouer_passe(PopulationSansDe
 }
 
 std::expected<Population, ReplayError> ouvrir_t0(PopulationPasseRejoue&& passe, const legislation::ContexteRg& reference,
-                                                 const DepartureParams& departure, rng::Seed seed,
+                                                 const EngineParams& params, rng::Seed seed,
                                                  rng::Replication replication) {
     Population pop = std::move(passe).into_population();
     // Derniers modules de l'année t0 - 1 : allocataires de T0, puis départs et effets de T0.
     const YearContext derniere{
         .year = pop.first_unsimulated_year() - kUnAn, .seed = seed, .replication = replication};
     legislation::AllocationsAspa{reference}.run(View<legislation::AllocationsAspa::access>{pop}, derniere);
-    make_departure(departure, reference).run(pop, derniere);
+    make_departure(params, reference).run(pop, derniere);
     if (auto f = failures_since(pop, 0); !f.empty()) {
         return std::unexpected(error_of(std::move(f)));
     }
@@ -294,7 +294,7 @@ std::expected<Population, ReplayError> ouvrir_t0(PopulationPasseRejoue&& passe, 
 
 std::expected<Population, ReplayError> rejouer_droits(PopulationBeforeReplay&& before,
                                                       const legislation::ContexteRg& reference,
-                                                      const DepartureParams& departure, rng::Seed seed,
+                                                      const EngineParams& params, rng::Seed seed,
                                                       rng::Replication replication) {
     Population pop = std::move(before).into_population_for_replay();
     const Year first = premiere_annee(pop);
@@ -309,7 +309,7 @@ std::expected<Population, ReplayError> rejouer_droits(PopulationBeforeReplay&& b
     if (!passe) {
         return std::unexpected(std::move(passe.error()));
     }
-    return ouvrir_t0(std::move(*passe), reference, departure, seed, replication);
+    return ouvrir_t0(std::move(*passe), reference, params, seed, replication);
 }
 
 std::expected<Population, ReplayError> rejouer_droits(PopulationSansDeparts&& before,
@@ -320,7 +320,7 @@ std::expected<Population, ReplayError> rejouer_droits(PopulationSansDeparts&& be
     if (!passe) {
         return std::unexpected(std::move(passe.error()));
     }
-    return ouvrir_t0(std::move(*passe), reference, params.departure, seed, replication);
+    return ouvrir_t0(std::move(*passe), reference, params, seed, replication);
 }
 
 }  // namespace microsim

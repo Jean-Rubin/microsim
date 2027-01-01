@@ -95,7 +95,7 @@ using AnnualScheduler = Scheduler<AnnualSchedule>;
                            HouseholdDynamics{params, bounds},
                            legislation::LegislationRg{legislation}, legislation::AllocationsAspa{legislation},
                            NetImmigration{params, bounds},
-                           make_departure(params.departure, legislation)};
+                           make_departure(params, legislation)};
 }
 
 }  // namespace microsim

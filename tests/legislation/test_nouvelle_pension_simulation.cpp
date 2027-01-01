@@ -163,7 +163,7 @@ PersonId ajouter(Population& pop, const Retraite& r) {
 }
 
 Population rejouer(Population pop, const legislation::ContexteRg& ctx = reference_legislation()) {
-    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, ctx, DepartureParams{}, kSeed, rng::Replication{0});
+    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, ctx, EngineParams{}, kSeed, rng::Replication{0});
     REQUIRE(r.has_value());
     return std::move(*r);
 }

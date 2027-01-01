@@ -258,12 +258,27 @@ constexpr void describe(V& v, RetraiteProgressiveParams& p) {
     v.field("quotite", p.quotite, "quotité du temps partiel, uniforme sur [min, max]");
 }
 template <class V>
+constexpr void describe(V& v, ValeurOptionParams& p) {
+    v.field("age_limite", p.age_limite, "dernier âge de départ envisagé ; le départ y est certain");
+    v.field("preference_mediane", p.preference_mediane,
+            "préférence pour le loisir à 60 ans, par sexe (Male, Female) : médiane");
+    v.field("preference_premier_centile", p.preference_premier_centile, "la même : premier centile");
+    v.field("hausse_preference", p.hausse_preference, "hausse de cette préférence par année d'âge");
+    v.field("escompte", p.escompte, "dépréciation annuelle du futur");
+    v.field("aversion", p.aversion, "aversion au risque, dans [0, 1[");
+    v.field("part_nette_salaire", p.part_nette_salaire, "part nette d'un salaire brut");
+    v.field("part_nette_pension", p.part_nette_pension, "part nette d'une pension brute");
+    v.field("allocation_chomage", p.allocation_chomage,
+            "allocation nette d'un chômeur indemnisé, en part du salaire brut qu'elle remplace");
+}
+template <class V>
 constexpr void describe(V& v, DepartureParams& p) {
-    v.field("module", p.module, "module de départ : taux_plein ou hasard_cale");
+    v.field("module", p.module, "module de départ : taux_plein, hasard_cale ou valeur_option");
     v.field("age_examen", p.age_examen, "âge à partir duquel on cherche une date de départ (filtre de coût)");
     v.field("hasard", p.hasard, "module hasard_cale : risque mensuel de départ");
+    v.field("valeur", p.valeur, "module valeur_option : préférences et revenus nets");
     v.field("passes", p.passes, "départs d'avant T0, quel que soit le module");
-    v.field("progressive", p.progressive, "retraite progressive : propension et quotité, communes aux deux modules");
+    v.field("progressive", p.progressive, "retraite progressive : propension et quotité, communes à tous les modules");
 }
 template <class V>
 constexpr void describe(V& v, ThetaBounds& p) {
@@ -467,6 +482,8 @@ constexpr void describe(V& v, LegislationSection& s) {
             "variables contexte propres à la pension publique ; absente : droit en vigueur");
     v.field("reforme_cumul", s.reforme_cumul,
             "variables contexte du cumul d'un emploi et d'une retraite ; absente : droit en vigueur");
+    v.field("date_annonce", s.date_annonce,
+            "jour où les réformes du scénario sont annoncées (module valeur_option) ; absente : connues d'avance");
     v.field("avpf", s.avpf, "imputation de l'assurance vieillesse des parents au foyer (L. 381-1 CSS)");
 }
 template <class V>

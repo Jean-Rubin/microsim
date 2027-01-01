@@ -503,7 +503,7 @@ TEST_CASE("salaires : la simulation garde les écarts d'un emploi à l'autre et 
     e.salaire.persistance = 1.0;
     microsim::testing::sans_emploi_de_retraite(e);  // il reprend le dernier salaire, même public
     const legislation::ContexteRg& ctx = microsim::testing::reference_legislation();
-    auto rejouee = rejouer_droits(PopulationBeforeReplay{generer(sans_arrivees(2020y, 2'000), e)}, ctx, e.departure,
+    auto rejouee = rejouer_droits(PopulationBeforeReplay{generer(sans_arrivees(2020y, 2'000), e)}, ctx, e,
                                   kSeed, rng::Replication{0});
     REQUIRE(rejouee.has_value());
     Population pop = std::move(*rejouee);

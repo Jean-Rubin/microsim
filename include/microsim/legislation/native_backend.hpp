@@ -98,10 +98,9 @@ public:
                                                      const CoefficientTemporaireOut& out) const {
         return catala_.coefficient_temporaire(in, out);
     }
-    /// Déléguée à Catala : une ligne par départ.
-    [[nodiscard]] BatchResult minimum_rg(const MinimumRgIn& in, const MinimumRgOut& out) const {
-        return catala_.minimum_rg(in, out);
-    }
+    /// Tri natif (src/legislation/native_minimum.cpp) : une pension avec décote, ou déjà au montant majoré entier, n'a
+    /// pas de complément. Le calcul des autres est délégué à Catala.
+    [[nodiscard]] BatchResult minimum_rg(const MinimumRgIn& in, const MinimumRgOut& out) const;
     [[nodiscard]] BatchResult majoration_exceptionnelle_rg(const MajorationExceptionnelleIn& in,
                                                            std::span<Cents> majoration) const {
         return catala_.majoration_exceptionnelle_rg(in, majoration);

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <utility>
 
 namespace microsim {
 
@@ -59,6 +60,40 @@ Result check_hasard(const HasardCaleParams& hc, std::chrono::years age_examen, c
     return {};
 }
 
+/// Préférences et revenus du module ValeurOption.
+Result check_valeur_option(const ValeurOptionParams& vo, std::chrono::years age_examen, const ValidationBounds& b) {
+    if (vo.age_limite < age_examen || vo.age_limite > b.max_age) {
+        return fail("departure.valeur.age_limite", "hors de [âge d'examen, âge maximal]");
+    }
+    for (std::size_t s = 0; s < 2; ++s) {
+        const double mediane = vo.preference_mediane[s];
+        const double centile = vo.preference_premier_centile[s];
+        if (!is_rate(mediane)) {
+            return fail("departure.valeur.preference_mediane", "négative ou non finie");
+        }
+        if (!is_rate(centile) || centile > mediane || (centile == 0.0 && mediane > 0.0)) {
+            return fail("departure.valeur.preference_premier_centile", "nul ou supérieur à la médiane");
+        }
+    }
+    if (!is_rate(vo.hausse_preference)) {
+        return fail("departure.valeur.hausse_preference", "négative ou non finie");
+    }
+    if (!is_rate(vo.escompte)) {
+        return fail("departure.valeur.escompte", "négatif ou non fini");
+    }
+    if (!(vo.aversion >= 0.0 && vo.aversion < 1.0)) {
+        return fail("departure.valeur.aversion", "hors de [0, 1[");
+    }
+    for (const auto& [champ, part] : {std::pair{"departure.valeur.part_nette_salaire", vo.part_nette_salaire},
+                                      std::pair{"departure.valeur.part_nette_pension", vo.part_nette_pension},
+                                      std::pair{"departure.valeur.allocation_chomage", vo.allocation_chomage}}) {
+        if (!is_probability(part)) {
+            return fail(champ, "hors de [0, 1]");
+        }
+    }
+    return {};
+}
+
 Result check_params(const EngineParams& p, const ValidationBounds& b) {
     using std::chrono::days;
     using std::chrono::years;
@@ -72,6 +107,10 @@ Result check_params(const EngineParams& p, const ValidationBounds& b) {
         if (auto ok = check_hasard(*hc, p.departure.age_examen, b); !ok) {
             return ok;
         }
+    }
+
+    if (auto ok = check_valeur_option(p.departure.valeur, p.departure.age_examen, b); !ok) {
+        return ok;
     }
 
     // Retraite progressive.

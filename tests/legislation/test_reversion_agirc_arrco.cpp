@@ -150,7 +150,7 @@ void union_en_cours(Population& pop, PersonId a, PersonId b, Date debut, std::op
 }
 
 Population rejouer(Population pop) {
-    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, reference_legislation(), DepartureParams{},
+    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, reference_legislation(), EngineParams{},
                             rng::Seed{0}, rng::Replication{0});
     REQUIRE(r.has_value());
     const auto violations = validate(*r);

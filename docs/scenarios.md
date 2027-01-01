@@ -77,9 +77,22 @@ Le générateur produit des carrières sans retraite ; le rejeu tire les départ
 
 ## Retraite progressive : `departure.progressive`
 
-Comportement exogène et arbitraire (EAD-065), commun aux deux modules de départ. `propension` est la probabilité, par sexe, d'être disposé à demander une retraite progressive ; `quotite` borne la quotité du temps partiel, uniforme en points entiers. Les deux sont tirées une fois par personne. Qui y est disposé la prend au premier mois, dès 2026, où ses régimes la lui accordent, s'il occupe un emploi à temps plein et ne part pas dans l'année. Une quotité hors de 40 à 80 % est refusée par la loi : le tirage est alors sans effet.
+Comportement exogène et arbitraire (EAD-065), commun aux trois modules de départ. `propension` est la probabilité, par sexe, d'être disposé à demander une retraite progressive ; `quotite` borne la quotité du temps partiel, uniforme en points entiers. Les deux sont tirées une fois par personne. Qui y est disposé la prend au premier mois, dès 2026, où ses régimes la lui accordent, s'il occupe un emploi à temps plein et ne part pas dans l'année. Une quotité hors de 40 à 80 % est refusée par la loi : le tirage est alors sans effet.
 
 Pour retirer ces retraites progressives : `--set 'departure.progressive.propension=[0.0, 0.0]'`.
+
+## Départ par comparaison des dates : `departure.valeur` et `legislation.date_annonce`
+
+Avec `departure.module = "valeur_option"`, chacun part à la date dont la valeur est la plus grande (EAD-089) : salaires jusqu'au départ, puis pensions de tous ses régimes pondérées par sa préférence pour le loisir. Les clés de `departure.valeur` sont des points de départ tirés de la littérature, pas encore calés (EAD-090) :
+
+- `preference_mediane` et `preference_premier_centile`, par sexe (hommes, femmes) : loi de la préférence à 60 ans, tirée une fois par personne ; `hausse_preference`, sa croissance par année d'âge ;
+- `escompte` (dépréciation annuelle du futur) et `aversion` (au risque, de 0 compris à 1 exclu), les mêmes pour tous ;
+- `part_nette_salaire`, `part_nette_pension`, `allocation_chomage` : passage du brut au net ;
+- `age_limite` : dernier âge envisagé.
+
+`legislation.date_annonce` est le jour où les réformes du scénario deviennent connues. Une décision du 31 décembre suit le droit connu ce jour-là. Elle ne peut pas suivre la première date d'effet d'une réforme. Sans elle, `valeur_option` connaît les réformes depuis toujours : une réforme de 2028 peut changer des départs dès 2020. Les autres modules ne regardent pas au-delà de l'année qui vient, et l'ignorent.
+
+Une réforme de montant (minimum contributif, points, traitement de référence) change donc des dates de départ avec ce module. Le champ des personnes concernées de `microsim compare` ne le sait pas encore : il suppose l'inverse jusqu'à la tâche 12 de J5.
 
 ## Dates d'effet des leviers
 

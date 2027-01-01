@@ -51,7 +51,7 @@ Population replay(const std::vector<Worker>& workers, const legislation::Context
         const PersonId p = add_person(pop, add_household(pop), w.birth, std::nullopt, Sex::Male);
         add_episode(pop, p, w.start, std::nullopt, EpisodeState::EmploymentPrivate, w.wage);
     }
-    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, ctx, DepartureParams{},
+    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, ctx, EngineParams{},
                             rng::Seed{0}, rng::Replication{0});
     REQUIRE(r.has_value());
     return std::move(*r);

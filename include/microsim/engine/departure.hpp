@@ -2,7 +2,7 @@
 
 // Modules de départ (étape f, SPEC.md § 2 et § 5.3) : ils planifient les départs en
 // retraite et les dates d'effet au régime général de l'année t+1, à la fin de l'année t.
-// Le scénario en choisit un (departure.module) : TauxPlein ou HasardCale. Candidats, essais
+// Le scénario en choisit un (departure.module) : TauxPlein, HasardCale ou ValeurOption. Candidats, essais
 // de liquidation, journal des échecs et colonnes écrites sont communs
 // (src/engine/departure.cpp).
 //
@@ -205,7 +205,37 @@
 // d'essais est plus grand que pour TauxPlein : une personne qui a ses droits et ne part pas est
 // essayée chaque mois.
 //
-// === La retraite progressive, commune aux deux modules (J4 bis, tâche 9) ===
+// === ValeurOption (J5, tâche 11) : le départ ===
+//
+// Règle de comportement (Stock et Wise 1990 ; calibrage de Bachelet, Beffy et Blanchet 2011, EAD-090) : à la
+// fin de l'année t, la personne compare la valeur d'un départ à chaque date possible, et part en t+1 si la
+// meilleure est dans l'année. À valeur égale, la plus tardive. Valeur d'un départ le jour r :
+//   ∫ jusqu'à r de w^(1−γ) D + ∫ à partir de r de (κ P)^(1−γ) D,   avec D = exp(−ρ t) × survie.
+//   - w : revenu net de la situation en cours, prolongée (salaire, ou allocation de chômage) ;
+//   - P : pensions nettes de tous les régimes, minimum et coefficients temporaires de l'Agirc-Arrco compris, en
+//     euros constants. Ni réversion, ni ASPA, ni emploi, seconde pension ou retraite progressive (EAD-089) ;
+//   - κ : préférence pour le loisir. Un seul tirage par personne, permanent (preference_loisir) ; elle croît avec
+//     l'âge ;
+//   - ρ et γ : les mêmes pour tous ; survie : risque de décès du modèle, sans facteur d'alignement.
+// Calcul exact des intégrales, par morceaux : engine/valeur_option.hpp.
+//
+// Dates possibles : les douze mois de t+1 où le droit est ouvert (Essais, comme HasardCale, carrières longues
+// comprises), puis les 1ers janvier jusqu'au premier 1er du mois où ValeurOptionParams::age_limite (70 ans) est
+// atteint. Qui n'a pas de droit ouvert avant cet âge part au premier mois ouvert. Décembre fermé écarte l'année (O).
+// À chaque date, la législation elle-même liquide les pensions, sur des droits acquis jusque-là (DroitsArretes) :
+// aucune formule approchée. La recherche n'examine pas toutes les dates (RechercheDepart, departure.cpp), mais
+// trouve la même : tests/engine/test_valeur_option.cpp la compare à l'examen complet, et à un calcul naïf,
+// personne par personne.
+//
+// Droit connu : le droit en vigueur et ses barèmes projetés sont supposés connus d'avance. Une réforme de
+// scénario ne l'est qu'à partir de sa date d'annonce (legislation.date_annonce, ContexteRg::connu_le) : la
+// décision du 31 décembre t suit le droit connu ce jour-là. Si la réforme, appliquée entre-temps, ferme le droit
+// au mois choisi, le départ n'a pas lieu et la personne décide à nouveau un an plus tard.
+//
+// Après le départ, le régime général s'ouvre le jour même si le droit y est ouvert, décote comprise : la personne
+// en a tenu compte (EffetRg::AuDepart). Sinon il attend le taux plein, comme sous les deux autres modules (EAD-039).
+//
+// === La retraite progressive, commune aux trois modules (J4 bis, tâche 9) ===
 //
 // Après les départs de t+1. Candidats : ceux du départ qui n'en ont pas de planifié en t+1, sont
 // disposés à demander une retraite progressive (engine/progressive.hpp), occupent un emploi à temps
@@ -217,14 +247,14 @@
 // l'année suivante ; une transition ou un décès d'ici là l'annulent, et la personne est réexaminée.
 //
 // Conséquences :
-//   - une personne au taux plein part sans retraite progressive sous TauxPlein. Sous HasardCale, elle
-//     peut attendre, et la demander l'année où l'horloge ne sonne pas ;
+//   - une personne au taux plein part sans retraite progressive sous TauxPlein. Sous HasardCale et
+//     ValeurOption, elle peut attendre, et la demander l'année où elle ne part pas ;
 //   - une personne en retraite progressive reste candidate au départ chaque année, dans les mêmes
 //     conditions que les autres, carrière longue comprise ;
 //   - sans disposition (propension nulle), rien n'est essayé ni écrit. Avec elle, ni les départs ni
 //     les effets planifiés la même année ne changent.
 //
-// === L'effet au régime général, commun aux deux modules ===
+// === L'effet au régime général, commun aux trois modules ===
 //
 // Personnes examinées : parties avant la fin de t+1 (épisode Retirement, ou départ planifié
 // en (1)), vivantes, sans pension propre du régime général.
@@ -232,6 +262,8 @@
 //     effet le jour du départ, sans essai. La décote que HasardCale a acceptée est donc
 //     conservée. Si les faits de t+1 démentent ce droit, dans un sens ou dans l'autre,
 //     LegislationRg suit les faits : sans pension publique, effet au départ (module_rg.hpp).
+//   - ValeurOption seulement, départ en t+1 avec une pension publique : effet le jour du départ si l'essai
+//     du régime général y est ouvert, même avec une décote.
 //   - Aucune ligne DroitsRg non nulle : jamais d'effet. Un pur fonctionnaire n'a pas de pension
 //     du régime général, même avec des enfants que le régime public ne prend pas (EAD-039).
 //   - Sinon : premier 1er du mois de t+1, au départ ou après, où la liquidation au régime
@@ -264,8 +296,8 @@
 namespace microsim {
 
 /// Accès communs aux modules de départ.
-using DepartureAccess =
-    Access<Reads<persons::Sex, persons::Diploma, persons::EffetSalaire, persons::BirthDate, persons::DeathDate, filiations::Parent, filiations::Child,
+using DepartureReads =
+    Reads<persons::Sex, persons::Diploma, persons::EffetSalaire, persons::BirthDate, persons::DeathDate, filiations::Parent, filiations::Child,
                  filiations::Upbringing, episodes::Person, episodes::Start, episodes::End, episodes::State,
                  episodes::Wage, episodes::Quotite, persons::Versant, persons::DebutActivite, persons::DateDepart, droits_fp::Person, droits_fp::Year, droits_fp::Traitement,
                  droits_fp::JoursSedentaires, droits_fp::JoursActifs, droits_fp::Trimestres,
@@ -273,10 +305,17 @@ using DepartureAccess =
                  droits_rg::Person, droits_rg::Year, droits_rg::SalairePorteAuCompte,
                  droits_rg::TrimestresCotises, droits_rg::TrimestresAssimiles, droits_rg::TrimestresAvpf,
                  persons::RangAvpf, pensions::Person, pensions::Regime,
-                 pensions::Kind>,
-           Writes<persons::PlannedRetirement, persons::PlannedEffetRg, persons::DepartAnticipe,
-                  persons::PlannedProgressive>,
-           Appends<LegislationLog>>;
+                 pensions::Kind>;
+using DepartureWrites = Writes<persons::PlannedRetirement, persons::PlannedEffetRg, persons::DepartAnticipe,
+                               persons::PlannedProgressive>;
+using DepartureAccess = Access<DepartureReads, DepartureWrites, Appends<LegislationLog>>;
+/// ValeurOption lit aussi ce que demandent les pensions de tous les régimes.
+using ValeurOptionAccess =
+    Access<DepartureReads,
+           Reads<droits_fp::PointsRafp, droits_agirc_arrco::Person, droits_agirc_arrco::Year,
+                 droits_agirc_arrco::PointsTranche1, droits_agirc_arrco::PointsTranche2, unions::PartnerA,
+                 unions::PartnerB, unions::Start, unions::End, unions::MarriageDate>,
+           DepartureWrites, Appends<LegislationLog>>;
 
 struct TauxPlein {
     using access = DepartureAccess;
@@ -309,6 +348,29 @@ private:
     const legislation::ContexteRg* ctx_;
 };
 
+struct ValeurOption {
+    using access = ValeurOptionAccess;
+
+    /// Mêmes départs dans les deux cas ; Complete examine toutes les dates et sert de témoin aux tests.
+    enum class Recherche : std::uint8_t { Bornee, Complete };
+
+    /// `params`, `mortalite` et `ctx` doivent survivre au module.
+    ValeurOption(const DepartureParams& params, const MortalityParams& mortalite, const legislation::ContexteRg& ctx,
+                 Recherche recherche = Recherche::Bornee) noexcept
+        : params_{&params}, mortalite_{&mortalite}, ctx_{&ctx}, recherche_{recherche} {}
+
+    /// Planifie les départs et les effets de l'année ctx.year + 1. Un tirage permanent par personne, dans
+    /// le flux ValeurOption (preference_loisir). Les barèmes devraient couvrir l'année où le plus jeune
+    /// candidat atteint l'âge limite : les années qui manquent ne sont pas envisagées.
+    void run(View<access> v, const YearContext& ctx) const noexcept;
+
+private:
+    const DepartureParams* params_;
+    const MortalityParams* mortalite_;
+    const legislation::ContexteRg* ctx_;
+    Recherche recherche_;
+};
+
 /// Dates d'effet au régime général de l'année yctx.year + 1, seules : réécrit toute la colonne
 /// PlannedEffetRg d'après les épisodes Retirement et PlannedRetirement, qu'elle ne change pas.
 /// Le rejeu s'en sert pour les années passées, dont les départs sont déjà des épisodes.
@@ -325,11 +387,11 @@ void planifier_departs_passes(View<DepartureAccess> v, const YearContext& yctx, 
 
 /// Emplacement du départ dans le registre (étape f) : une variante par valeur de
 /// DepartureModule.
-using DepartureSlot = OneOf<TauxPlein, HasardCale>;
+using DepartureSlot = OneOf<TauxPlein, HasardCale, ValeurOption>;
 
-/// Variante choisie par `params.module` (departure.module du scénario). Seul endroit
+/// Variante choisie par `params.departure.module` (departure.module du scénario). Seul endroit
 /// où ce choix est lu : le registre et le rejeu à T0 passent par ici, et planifient
 /// donc avec le même module. `params` et `ctx` doivent survivre à l'emplacement.
-[[nodiscard]] DepartureSlot make_departure(const DepartureParams& params, const legislation::ContexteRg& ctx) noexcept;
+[[nodiscard]] DepartureSlot make_departure(const EngineParams& params, const legislation::ContexteRg& ctx) noexcept;
 
 }  // namespace microsim

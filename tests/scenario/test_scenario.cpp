@@ -320,6 +320,32 @@ TEST_CASE("surcouche : --set équivaut à une surcouche équivalente (même hash
     CHECK(resolve_ok(base, {"run.seed=1", "run.seed=2"}).scenario.run.seed == 2);
 }
 
+TEST_CASE("ValeurOption : module, préférences et date d'annonce", "[fast][scenario]") {
+    const TempDir dir;
+    const auto f = dir.write("s.toml", "name = \"x\"\n" + required_keys());
+    const std::string kAnnonce = "legislation.date_annonce";
+    const std::vector<std::string> reforme{"legislation.reforme_rg.decalage_age_ouverture_droits=12",
+                                           "legislation.reforme_rg.decalage_aod_effet_a_partir_du=2028-01-01"};
+    const auto avec = [&](std::string cle) {
+        std::vector<std::string> x = reforme;
+        x.push_back(std::move(cle));
+        return x;
+    };
+    const auto ok = resolve_ok(f, {"departure.module=\"valeur_option\"", "departure.valeur.preference_mediane=[1.2, 1.4]"});
+    CHECK(ok.scenario.departure.module == DepartureModule::ValeurOption);
+    CHECK(ok.scenario.departure.valeur.preference_mediane == std::array{1.2, 1.4});
+    CHECK(ok.scenario.legislation.date_annonce == std::nullopt);
+    CHECK(has_error(resolve_err(f, {"departure.valeur.aversion=1.0"}), ScenarioErrorKind::InvalidValue,
+                    "departure.valeur.aversion"));
+
+    // Annoncée le jour de son effet, au plus tard ; un jour quelconque avant lui.
+    CHECK(resolve_ok(f, avec(kAnnonce + "=2028-01-01")).scenario.legislation.date_annonce ==
+          Date{std::chrono::year{2028} / std::chrono::January / 1});
+    CHECK(resolve_ok(f, avec(kAnnonce + "=2025-07-14")).scenario.legislation.date_annonce ==
+          Date{std::chrono::year{2025} / std::chrono::July / 14});
+    CHECK(has_error(resolve_err(f, avec(kAnnonce + "=2028-01-02")), ScenarioErrorKind::InvalidValue, kAnnonce));
+}
+
 TEST_CASE("réforme de l'âge d'ouverture : champ d'application et date d'effet (tâche 11)", "[fast][scenario]") {
     const TempDir dir;
     const auto f = dir.write("s.toml", "name = \"x\"\n" + required_keys());

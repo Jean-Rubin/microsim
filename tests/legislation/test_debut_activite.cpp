@@ -69,7 +69,7 @@ struct Cas {
     }
 
     [[nodiscard]] Population rejouee(const ContexteRg& ctx) && {
-        auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, ctx, DepartureParams{}, kSeed,
+        auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, ctx, EngineParams{}, kSeed,
                                 rng::Replication{0});
         REQUIRE(r.has_value());
         return std::move(*r);

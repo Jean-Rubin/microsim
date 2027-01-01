@@ -247,6 +247,21 @@ TEST_CASE("GroupIndex : restreint à des clés retenues, mêmes groupes que l'in
             }
         }
         RC_ASSERT(restreint.entry_count() == total);
+
+        // Limité à une plage de clés, même vide, même au-delà de la dernière.
+        const auto premiere = *rc::gen::inRange<std::uint32_t>(0, 15);
+        const auto n = *rc::gen::inRange<std::size_t>(0, 15);
+        const auto tous = Index::from_keys(vue.get<unions::PartnerA>(), 30);
+        const auto plage = Index::from_keys(vue.get<unions::PartnerA>(), PersonId{premiere}, n);
+        RC_ASSERT(plage.key_count() == n);
+        total = 0;
+        for (std::uint32_t k = premiere; k < premiere + n; ++k) {
+            const auto a = tous[PersonId{k}];
+            const auto b = plage[PersonId{k}];
+            RC_ASSERT(std::vector<UnionId>(a.begin(), a.end()) == std::vector<UnionId>(b.begin(), b.end()));
+            total += b.size();
+        }
+        RC_ASSERT(plage.entry_count() == total);
     });
     REQUIRE(ok);
 }

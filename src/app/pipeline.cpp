@@ -144,7 +144,12 @@ std::expected<Prepared, std::string> prepare(const Scenario& s) {
     // année simulée + 1 (départs planifiés l'année suivante), et au moins jusqu'à la
     // dernière valeur publiée dont partent les barèmes projetés.
     const Year first = s.synthetic.t0 - std::chrono::years{120};
-    const Year last = std::max(s.run.last_year + std::chrono::years{1}, legislation::kDerniereReferenceBaremes);
+    // ValeurOption regarde jusqu'à l'âge limite du plus jeune candidat.
+    Year planifiee = s.run.last_year + std::chrono::years{1};
+    if (s.departure.module == DepartureModule::ValeurOption) {
+        planifiee += s.departure.valeur.age_limite - s.departure.age_examen + std::chrono::years{1};
+    }
+    const Year last = std::max(planifiee, legislation::kDerniereReferenceBaremes);
     Prepared p;
     p.reference = std::make_unique<Legislation>(*h, first, last);
     p.simulated = std::make_unique<Legislation>(*h, first, last);
@@ -159,6 +164,9 @@ std::expected<Prepared, std::string> prepare(const Scenario& s) {
                                       s.legislation.backend);
         !r) {
         return std::unexpected(r.error());
+    }
+    if (s.legislation.date_annonce) {
+        p.simulated->annoncer(*s.legislation.date_annonce, p.reference->context());
     }
     p.engine = scenario::engine_params(s);
     const auto taux_emploi = charger_taux_emploi(s.legislation.taux_emploi.path);
@@ -320,7 +328,7 @@ std::expected<Population, std::string> initial_population(const Scenario& s, con
         }
         *passe = std::move(calee->population);
     }
-    auto pop = ouvrir_t0(std::move(*passe), p.reference->context(), p.engine.departure, rng::Seed{s.run.seed}, rep);
+    auto pop = ouvrir_t0(std::move(*passe), p.reference->context(), p.engine, rng::Seed{s.run.seed}, rep);
     if (!pop) {
         return std::unexpected(message(pop.error()));
     }
@@ -349,10 +357,14 @@ void JournalCalage::ajouter(rng::Replication rep, const RapportCalage& r, std::o
 std::string JournalCalage::csv() const { return "replication;marge;cible;tolerance;avant;poids;copies\n" + lignes_; }
 
 void replanifier_t0(Population& pop, const Scenario& s, const Prepared& p, rng::Replication rep) {
-    if (s.legislation.reforme_rg == legislation::ReformeRg{} && s.legislation.reforme_fp == legislation::ReformeFp{}) {
+    // ValeurOption compte aussi les pensions complémentaires.
+    const bool complementaire = s.departure.module == DepartureModule::ValeurOption &&
+                                s.legislation.reforme_agirc_arrco != legislation::ReformeAgircArrco{};
+    if (s.legislation.reforme_rg == legislation::ReformeRg{} && s.legislation.reforme_fp == legislation::ReformeFp{} &&
+        !complementaire) {
         return;
     }
-    make_departure(p.engine.departure, p.simulated->context())
+    make_departure(p.engine, p.simulated->context())
         .run(pop, YearContext{.year = pop.first_unsimulated_year() - std::chrono::years{1},
                               .seed = rng::Seed{s.run.seed},
                               .replication = rep});

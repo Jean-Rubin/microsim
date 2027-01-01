@@ -104,6 +104,11 @@ inline constexpr std::uint8_t kPropension = 1;
 inline constexpr std::uint8_t kQuotite = 2;
 }  // namespace progressive
 
+/// Tirages du flux ValeurOption (année 0 : attribut de la personne ; rang 0). Valeurs figées.
+namespace valeur_option {
+inline constexpr std::uint8_t kLoisir = 1;  // préférence pour le loisir : sous-indices 0 et 1
+}  // namespace valeur_option
+
 /// Tirages du flux Immigration (entité : rang de l'arrivant dans l'année ; rang d'événement 0). Valeurs figées.
 namespace immigration {
 inline constexpr std::uint8_t kVolume = 1;        // arrondi des effectifs (entité 0)

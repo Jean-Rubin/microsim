@@ -122,14 +122,7 @@ std::optional<LegislationError> majoration_row(const void* context, std::size_t 
 
 BatchResult CatalaBackend::minimum_rg(const MinimumRgIn& in, const MinimumRgOut& out) const {
     const std::size_t n = in.person.size();
-    if (in.date_effet.size() != n || in.pension_base.size() != n || in.pension_complementaire.size() != n ||
-        in.pension_publique.size() != n || in.pension_publique_base.size() != n || in.surcote_publique.size() != n ||
-        in.complement_minimum_garanti.size() != n || in.rente_additionnelle.size() != n ||
-        in.trimestres_decote.size() != n || in.duree_assurance.size() != n || in.duree_tous_regimes.size() != n ||
-        in.duree_proratisation.size() != n || in.trimestres_cotises.size() != n ||
-        in.trimestres_cotises_tous_regimes.size() != n || in.nombre_enfants_eus.size() != n ||
-        (!in.surcote.empty() && in.surcote.size() != n) || out.complement.size() != n ||
-        out.complement_servi.size() != n) {
+    if (!detail::tailles_coherentes(in, out)) {
         return detail::whole_batch_failure(LegislationError::SizeMismatch, in.person);
     }
     const MinimumBatch batch{&in, &out, &baremes_, &reforme_};

@@ -337,8 +337,12 @@ TEST_CASE("Registre jouet : un emplacement exécute la variante choisie, et elle
 }
 
 TEST_CASE("Départ : l'emplacement contient le module choisi par les paramètres", "[fast][engine]") {
-    const DepartureParams params;  // departure.module : taux_plein par défaut
-    REQUIRE(params.module == DepartureModule::TauxPlein);
+    EngineParams params;  // departure.module : taux_plein par défaut
+    REQUIRE(params.departure.module == DepartureModule::TauxPlein);
     const legislation::ContexteRg& ctx = microsim::testing::reference_legislation();
     CHECK(make_departure(params, ctx).holds<TauxPlein>());
+    params.departure.module = DepartureModule::HasardCale;
+    CHECK(make_departure(params, ctx).holds<HasardCale>());
+    params.departure.module = DepartureModule::ValeurOption;
+    CHECK(make_departure(params, ctx).holds<ValeurOption>());
 }

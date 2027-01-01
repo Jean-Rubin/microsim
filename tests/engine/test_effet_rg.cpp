@@ -41,7 +41,7 @@ constexpr PersonId kP{0};
 constexpr Date ymd(int y, unsigned m, unsigned d) { return sys_days{year{y} / month{m} / day{d}}; }
 
 Population rejouer(Population pop) {
-    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, reference_legislation(), DepartureParams{},
+    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, reference_legislation(), EngineParams{},
                             rng::Seed{0}, rng::Replication{0});
     REQUIRE(r.has_value());
     return std::move(*r);
@@ -520,8 +520,8 @@ TEST_CASE("effet RG : la planification égale un balayage complet des 12 mois", 
 }
 
 TEST_CASE("effet RG : même règle pour les deux modules de départ", "[fast][long][engine][effet_rg][omp]") {
-    DepartureParams params;
-    params.module = GENERATE(DepartureModule::TauxPlein, DepartureModule::HasardCale);
+    EngineParams params;
+    params.departure.module = GENERATE(DepartureModule::TauxPlein, DepartureModule::HasardCale);
     Population pop = population_avec_agents(kSeed, 450);
     const EssaiNaif naif{pop};
     make_departure(params, reference_legislation()).run(pop, YearContext{.year = 2019y, .seed = kSeed});
@@ -551,7 +551,7 @@ TEST_CASE("effet RG : ni les épisodes ni les décès n'en dépendent", "[fast][
     EngineParams params;
     params.departure.module = DepartureModule::HasardCale;
     Population avec = population_avec_agents(kSeed, 450);
-    make_departure(params.departure, reference_legislation()).run(avec, YearContext{.year = 2019y, .seed = kSeed});
+    make_departure(params, reference_legislation()).run(avec, YearContext{.year = 2019y, .seed = kSeed});
     Population sans = avec;
     const EssaiNaif naif{avec};
     for (const PersonId p : sans.table<Persons>().row_ids()) {

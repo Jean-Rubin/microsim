@@ -83,7 +83,7 @@ std::vector<LigneFp> services_de(const Population& pop, PersonId p) {
 }
 
 Population rejouer(Population pop, const ContexteRg& ctx, rng::Seed seed = kSeed, rng::Replication rep = kRep) {
-    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, ctx, DepartureParams{}, seed, rep);
+    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, ctx, EngineParams{}, seed, rep);
     REQUIRE(r.has_value());
     return std::move(*r);
 }

@@ -270,7 +270,7 @@ TEST_CASE("calage : marges tenues, taille visée, compte rendu juste", "[fast][l
     }
     // Les invariants portent sur une population ouverte : entre les deux temps du rejeu, il reste les départs
     // planifiés de 2019.
-    const auto ouverte = ouvrir_t0(PopulationPasseRejoue{r->population.population()}, native(), DepartureParams{}, kSeed,
+    const auto ouverte = ouvrir_t0(PopulationPasseRejoue{r->population.population()}, native(), EngineParams{}, kSeed,
                                    rng::Replication{0});
     REQUIRE(ouverte.has_value());
     CHECK(describe(validate(*ouverte)) == describe({}));
@@ -370,7 +370,7 @@ TEST_CASE("calage : marges publiées tenues ; invariants et audit de chaque ann�
         }
     }
 
-    auto ouverte = ouvrir_t0(std::move(r->population), native(), params.departure, kSeed, rng::Replication{0});
+    auto ouverte = ouvrir_t0(std::move(r->population), native(), params, kSeed, rng::Replication{0});
     REQUIRE(ouverte.has_value());
     Population pop = std::move(*ouverte);
     CHECK(describe(validate(pop)) == describe({}));

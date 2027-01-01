@@ -229,7 +229,7 @@ struct CumulEmploiParams {
 
 /// Module de départ à la retraite (SPEC.md § 5.3) : une valeur par variante de
 /// DepartureSlot (engine/departure.hpp).
-enum class DepartureModule : std::uint8_t { TauxPlein, HasardCale };
+enum class DepartureModule : std::uint8_t { TauxPlein, HasardCale, ValeurOption };
 
 /// Module HasardCale : risque mensuel de départ λ, d'où une probabilité 1 − exp(−λ)
 /// de partir dans le mois. λ = risque selon l'écart au taux plein × multiplicateur
@@ -267,7 +267,7 @@ struct HasardCaleParams {
     }
 };
 
-/// Retraite progressive (J4 bis, tâche 9) : comportement exogène, commun aux deux modules de
+/// Retraite progressive (J4 bis, tâche 9) : comportement exogène, commun à tous les modules de
 /// départ. Qui y est disposé la demande au premier mois où tous ses régimes la lui accordent
 /// (engine/departure.hpp). Disposition et quotité sont tirées une fois par personne
 /// (engine/progressive.hpp). Valeurs arbitraires (EAD-065).
@@ -292,6 +292,30 @@ struct DepartsPassesParams {
     [[nodiscard]] const HasardCaleParams& de(Sex s) const noexcept { return s == Sex::Male ? hommes : femmes; }
 };
 
+/// Module ValeurOption (engine/valeur_option.hpp) : préférences et revenus nets. Points de départ, à caler à la
+/// tâche 14 (EAD-090). Préférences : Bachelet, Beffy et Blanchet (2011), p. 132, calibrage dit « Stock et
+/// Wise », qui n'est pas une estimation.
+struct ValeurOptionParams {
+    /// Dernier âge envisagé : au droit ouvert, le départ est alors certain.
+    std::chrono::years age_limite{70};
+    /// Préférence pour le loisir à 60 ans, κ, par sexe (Male, Female) : loi log-normale, de médiane et de
+    /// premier centile donnés. Une médiane nulle : le loisir n'a pas de valeur, pour personne.
+    std::array<double, 2> preference_mediane{1.5, 1.8};
+    std::array<double, 2> preference_premier_centile{1.0, 1.0};
+    /// Hausse de κ par année d'âge.
+    double hausse_preference = 0.01;
+    /// Dépréciation annuelle du futur, ρ, hors mortalité. L'article la fait varier d'une personne à l'autre
+    /// (premier centile 2,5 %) ; sa médiane vaut ici pour tous.
+    double escompte = 0.20;
+    /// Aversion au risque, γ, dans [0, 1[.
+    double aversion = 0.5;
+    /// Part nette d'un salaire brut et d'une pension brute ; allocation nette d'un chômeur indemnisé, en
+    /// part du salaire brut qu'elle remplace.
+    double part_nette_salaire = 0.78;
+    double part_nette_pension = 0.909;
+    double allocation_chomage = 0.57;
+};
+
 /// Départ à la retraite : choix du module, et ses paramètres.
 struct DepartureParams {
     DepartureModule module = DepartureModule::TauxPlein;
@@ -301,6 +325,7 @@ struct DepartureParams {
     /// générations (vérifié par tests/engine/test_departure.cpp contre Catala).
     std::chrono::years age_examen{55};
     HasardCaleParams hasard;
+    ValeurOptionParams valeur;
     DepartsPassesParams passes;
     RetraiteProgressiveParams progressive;
 };

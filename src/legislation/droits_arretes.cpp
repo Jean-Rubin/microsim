@@ -7,6 +7,7 @@
 #include "microsim/legislation/carriere_effective.hpp"
 #include "microsim/legislation/fonction_publique.hpp"
 
+#include <algorithm>
 #include <cstddef>
 
 namespace microsim::legislation {
@@ -45,12 +46,18 @@ void DroitsArretes::services(PersonId p, Year y, const ServicesFp& s) {
     trimestres_.push_back(s.trimestres);
     traitement_temps_plein_.push_back(s.traitement_temps_plein);
     liquidables_.push_back(s.liquidables);
+    rafp_.push_back(s.points_rafp);
 }
 
 DroitsArretes::DroitsArretes(const ContexteRg& ctx, const FaitsDroitsPropres& faits, Year t,
-                             std::span<const PersonneDatee> demandes)
-    : en_echec_(faits.birth.size(), 0) {
-    const std::size_t n = faits.birth.size();
+                             std::span<const PersonneDatee> demandes) {
+    std::size_t n = 0;  // étendue des identifiants demandés
+    if (!demandes.empty()) {
+        const auto [premiere, derniere] = std::ranges::minmax(demandes, {}, &PersonneDatee::person);
+        premiere_ = premiere.person;
+        n = std::size_t{derniere.person.value()} - premiere_.value() + 1;
+    }
+    en_echec_.assign(n, 0);
     const EpisodeColumns& ep = faits.publics.ep;
     const DroitsFpColumns& fp = faits.publics.fp;
 
@@ -87,8 +94,8 @@ DroitsArretes::DroitsArretes(const ContexteRg& ctx, const FaitsDroitsPropres& fa
         if (!r) {
             for (const LegislationFailure& f : r.error()) {
                 echecs_.push_back({appel, f});
-                if (f.person.is_valid() && f.person.value() < n) {
-                    en_echec_[f.person.value()] = 1;
+                if (f.person.is_valid() && std::size_t{f.person.value()} - premiere_.value() < n) {
+                    en_echec_[f.person.value() - premiere_.value()] = 1;
                 } else {
                     en_echec_.assign(n, 1);
                 }
@@ -103,6 +110,19 @@ DroitsArretes::DroitsArretes(const ContexteRg& ctx, const FaitsDroitsPropres& fa
     std::size_t i_rg = 0;
     std::size_t i_points = 0;
     std::size_t i_services = 0;
+    std::size_t n_rg = demandes.size();
+    std::size_t n_points = demandes.size();
+    std::size_t n_services = demandes.size();
+    for (const PersonneDatee& x : demandes) {
+        n_rg += faits.droits_de[x.person].size();
+        n_points += faits.points_de[x.person].size();
+        n_services += faits.publics.lignes_de[x.person].size();
+    }
+    const auto reserver = [](std::size_t lignes, auto&... colonnes) { (colonnes.reserve(lignes), ...); };
+    reserver(n_rg, rg_person_, rg_annee_, spc_, cotises_, assimiles_, avpf_);
+    reserver(n_points, aa_person_, aa_annee_, tranche_1_, tranche_2_);
+    reserver(n_services, fp_person_, fp_annee_, traitement_, sedentaires_, actifs_, trimestres_, traitement_temps_plein_,
+             liquidables_, rafp_);
     for (const PersonneDatee& x : demandes) {
         const PersonId p = x.person;
         for (const DroitsRgId r : faits.droits_de[p]) {
@@ -135,9 +155,9 @@ DroitsArretes::DroitsArretes(const ContexteRg& ctx, const FaitsDroitsPropres& fa
             ++i_services;
         }
     }
-    droits_de_.emplace(GroupIndex<PersonId, DroitsRgId>::from_keys(vue<DroitsRgId>(rg_person_), n));
-    points_de_.emplace(GroupIndex<PersonId, DroitsAgircArrcoId>::from_keys(vue<DroitsAgircArrcoId>(aa_person_), n));
-    lignes_de_.emplace(GroupIndex<PersonId, DroitsFpId>::from_keys(vue<DroitsFpId>(fp_person_), n));
+    droits_de_.emplace(GroupIndex<PersonId, DroitsRgId>::from_keys(vue<DroitsRgId>(rg_person_), premiere_, n));
+    points_de_.emplace(GroupIndex<PersonId, DroitsAgircArrcoId>::from_keys(vue<DroitsAgircArrcoId>(aa_person_), premiere_, n));
+    lignes_de_.emplace(GroupIndex<PersonId, DroitsFpId>::from_keys(vue<DroitsFpId>(fp_person_), premiere_, n));
     arretes_.emplace(FaitsDroitsPropres{
         .birth = faits.birth,
         .debut_activite = faits.debut_activite,

@@ -47,6 +47,15 @@ struct ContexteRg {
     const SalaireParams* salaires = nullptr;
     /// Imputation de l'assurance vieillesse des parents au foyer (avpf.hpp) ; nulle : personne.
     const AvpfParams* avpf = nullptr;
+    /// Droit connu avant l'annonce des réformes de celui-ci, et jour de l'annonce. Nul : tout est connu depuis
+    /// toujours. Seule une décision de départ (ValeurOption) s'en sert : ce contexte reste le droit appliqué.
+    const ContexteRg* avant_annonce = nullptr;
+    Date annonce{};
+
+    /// Droit connu le jour `d`.
+    [[nodiscard]] const ContexteRg& connu_le(Date d) const noexcept {
+        return avant_annonce != nullptr && d < annonce ? *avant_annonce : *this;
+    }
 };
 
 /// Colonnes de DroitsRg lues pour reconstituer une carrière.

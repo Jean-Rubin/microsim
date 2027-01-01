@@ -116,6 +116,7 @@ struct PensionsLiquidees {
     bool valide = true;
     std::optional<PensionPubliqueLiquidee> publique;  ///< présente si `effet_public`
     MontantsPensionRg rg{};  ///< à `effet_rg`, minimum contributif compris
+    Trimestres rg_decote{0};     ///< trimestres de décote du régime général
     Trimestres rg_manquants{0};  ///< pensions::TrimestresManquants, à `effet_rg`
     std::optional<PensionAgircArrcoLiquidee> agirc_arrco;  ///< absente sans aucun point
     std::optional<FractionsServies> servies;  ///< présentes si la liquidation est provisoire

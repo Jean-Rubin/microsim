@@ -99,6 +99,34 @@ public:
         return index;
     }
 
+    /// Même index, limité aux clés de `premiere` à `premiere` + `n_keys` - 1 : son coût suit cette plage, pas le
+    /// nombre total de clés. Lire une clé hors de la plage est une erreur (assertion).
+    [[nodiscard]] static GroupIndex from_keys(ColumnView<const KeyId, RowId> keys, KeyId premiere, std::size_t n_keys) {
+        GroupIndex index;
+        index.premiere_ = premiere.value();
+        index.offsets_.assign(n_keys + 1, 0);
+        // Une clé inférieure à la première donne un rang immense, hors de la plage.
+        const auto rang = [&](KeyId k) { return std::size_t{k.value()} - index.premiere_; };
+        for (const KeyId k : keys) {
+            if (k.is_valid() && rang(k) < n_keys) {
+                ++index.offsets_[rang(k) + 1];
+            }
+        }
+        for (std::size_t k = 0; k < n_keys; ++k) {
+            index.offsets_[k + 1] += index.offsets_[k];
+        }
+        index.rows_.resize(index.offsets_[n_keys]);
+        std::vector<std::size_t> cursor(index.offsets_.begin(), index.offsets_.end() - 1);
+        for (std::size_t r = 0; r < keys.size(); ++r) {
+            const RowId row{static_cast<typename RowId::rep>(r)};
+            const KeyId k = keys[row];
+            if (k.is_valid() && rang(k) < n_keys) {
+                index.rows_[cursor[rang(k)]++] = row;
+            }
+        }
+        return index;
+    }
+
     /// Regroupe les seules lignes des clés retenues (`retenues[k]` non nul), dans le même
     /// ordre que l'index complet. À préférer quand peu de clés sont lues : le placement,
     /// qui écrit en ordre dispersé, domine le coût sur les grandes tables. Lire une clé
@@ -171,10 +199,11 @@ public:
 
     /// Lignes de la clé k, dans l'ordre croissant des identifiants.
     [[nodiscard]] std::span<const RowId> operator[](KeyId k) const noexcept {
-        assert(k.is_valid() && k.value() < key_count());
-        assert(retenues_.empty() || retenues_[k.value()] != 0);
-        const std::size_t first = offsets_[k.value()];
-        const std::size_t last = offsets_[k.value() + 1];
+        const std::size_t rang = std::size_t{k.value()} - premiere_;
+        assert(k.is_valid() && rang < key_count());
+        assert(retenues_.empty() || retenues_[rang] != 0);
+        const std::size_t first = offsets_[rang];
+        const std::size_t last = offsets_[rang + 1];
         return std::span<const RowId>{rows_}.subspan(first, last - first);
     }
 
@@ -184,6 +213,7 @@ public:
 private:
     GroupIndex() = default;
 
+    std::size_t premiere_ = 0;
     std::vector<std::size_t> offsets_;  // n_keys + 1 valeurs croissantes
     std::vector<RowId> rows_;
     std::vector<unsigned char> retenues_;  // clés regroupées ; vide : toutes

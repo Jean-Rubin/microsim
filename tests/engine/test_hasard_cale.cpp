@@ -104,7 +104,7 @@ Population cohorte(const Profil& c, std::size_t copies) {
             add_episode(pop, p, *c.stop, std::nullopt, EpisodeState::Inactivity, Cents{0});
         }
     }
-    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, native_legislation(), DepartureParams{}, kSeed,
+    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, native_legislation(), EngineParams{}, kSeed,
                             kRep0);
     REQUIRE(r.has_value());
     return std::move(*r);
@@ -420,7 +420,7 @@ TEST_CASE("rejeu : les départs de T0 suivent le module, la graine et la réplic
     CHECK(hasard != planned_of(rejeu(hasard_params(), rng::Seed{1}, kRep0)));
     // TauxPlein ne tire rien : sur le même passé, une autre graine donne les mêmes départs.
     Population autre_graine = taux_plein;
-    make_departure(DepartureParams{}, ctx).run(autre_graine, YearContext{.year = 2019y, .seed = rng::Seed{1}, .replication = rng::Replication{1}});
+    make_departure(EngineParams{}, ctx).run(autre_graine, YearContext{.year = 2019y, .seed = rng::Seed{1}, .replication = rng::Replication{1}});
     CHECK(base == planned_of(autre_graine));
     // Le passé, lui, ne dépend que de la graine et de la réplication, pas du module.
     const auto departs = [](const Population& pop) {
@@ -430,8 +430,10 @@ TEST_CASE("rejeu : les départs de T0 suivent le module, la graine et la réplic
     CHECK(departs(taux_plein) == departs(rejeu(hasard_params(), kSeed, kRep0)));
     CHECK(departs(taux_plein) != departs(rejeu(DepartureParams{}, rng::Seed{1}, kRep0)));
 
-    CHECK(make_departure(DepartureParams{}, ctx).holds<TauxPlein>());
-    CHECK(make_departure(hasard_params(), ctx).holds<HasardCale>());
+    CHECK(make_departure(EngineParams{}, ctx).holds<TauxPlein>());
+    EngineParams hasard_cale;
+    hasard_cale.departure = hasard_params();
+    CHECK(make_departure(hasard_cale, ctx).holds<HasardCale>());
 }
 
 TEST_CASE("HasardCale : simulation complète 2020-2070, 10⁴ individus, 1 et 4 threads", "[slow][engine][omp]") {

@@ -36,6 +36,13 @@ using namespace microsim;
 using namespace microsim::testing;
 using namespace std::chrono;
 
+/// Paramètres par défaut, sauf le départ.
+EngineParams avec(const DepartureParams& departure) {
+    EngineParams p;
+    p.departure = departure;
+    return p;
+}
+
 constexpr rng::Seed kSeed{20'209};
 constexpr rng::Replication kPremiere{0};
 constexpr auto kPrive = EpisodeState::EmploymentPrivate;
@@ -81,7 +88,7 @@ Population population_des_essais() {
             add_episode(pop, p, recrutement, std::nullopt, EpisodeState::EmploymentFpSedentaire, Cents{2'000'000});
         }
     }
-    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, reference_legislation(), DepartureParams{}, kSeed,
+    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, reference_legislation(), EngineParams{}, kSeed,
                             kPremiere);
     REQUIRE(r.has_value());
     return std::move(*r);
@@ -301,7 +308,7 @@ TEST_CASE("retraite progressive : la date planifiée égale un balayage complet 
         const Population initial = changer_d_emploi(figee, first_day_of(annee));
         const EssaiNaif naif{initial};
         Population pop = initial;
-        make_departure(dp, ctx).run(pop, YearContext{annee - years{1}, kSeed});
+        make_departure(avec(dp), ctx).run(pop, YearContext{annee - years{1}, kSeed});
         REQUIRE(pop.size<LegislationLog>() == 0);
         for (const PersonId p : initial.table<Persons>().row_ids()) {
             INFO("année " << static_cast<int>(annee) << ", personne " << p.value());
@@ -338,7 +345,7 @@ TEST_CASE("retraite progressive : la date planifiée égale un balayage complet 
         Population sans = initial;
         DepartureParams nulle = dp;
         nulle.progressive.propension = {0.0, 0.0};
-        make_departure(nulle, ctx).run(sans, YearContext{annee - years{1}, kSeed});
+        make_departure(avec(nulle), ctx).run(sans, YearContext{annee - years{1}, kSeed});
         for (auto& x : pop.get_mut<persons::PlannedProgressive>()) {
             x = std::nullopt;
         }

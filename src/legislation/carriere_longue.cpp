@@ -39,7 +39,9 @@ BatchResult CarrieresLongues::compter_2023(const ContexteRg& ctx, std::span<cons
     if (retenues.empty()) {
         return {};
     }
-    annee_2023_.resize(naissance_.size());
+    const auto [premiere, derniere] = std::ranges::minmax(retenues, {}, &DemandeCarriereLongue::person);
+    premiere_2023_ = premiere.person.value();
+    annee_2023_.resize(std::size_t{derniere.person.value()} - premiere_2023_ + 1);
     const Date debut = first_day_of(detail::kAnneeReforme2023);
     const auto episodes = [&](PersonId p) { return episodes_depuis(publics_->ep, publics_->episodes_de[p], debut); };
     // Rien après le départ : celui que la demande donne, qui peut n'être que planifié, ou celui
@@ -105,7 +107,7 @@ BatchResult CarrieresLongues::compter_2023(const ContexteRg& ctx, std::span<cons
         carrieres.pour_chaque_ligne(
             i, [&](Year annee, Cents, Trimestres cotises, Trimestres assimiles, Trimestres publics, Trimestres avpf) {
                 if (annee == detail::kAnneeReforme2023) {
-                    annee_2023_[retenues[i].person.value()] = TrimestresAnnee{cotises + publics, assimiles, avpf};
+                    annee_2023_[retenues[i].person.value() - premiere_2023_] = TrimestresAnnee{cotises + publics, assimiles, avpf};
                 }
             });
     }

@@ -47,7 +47,7 @@ PersonId personne(Population& pop, Date naissance, const std::vector<Episode>& e
 
 /// Droits de toute la carrière, jusqu'au 31 décembre 2023.
 Population rejouee(Population pop) {
-    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, reference_legislation(), DepartureParams{},
+    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, reference_legislation(), EngineParams{},
                             rng::Seed{3}, rng::Replication{0});
     REQUIRE(r.has_value());
     return std::move(*r);

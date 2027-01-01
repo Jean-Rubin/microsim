@@ -430,7 +430,7 @@ void controler(const Population& pop, const ContexteRg& ctx) {
 }
 
 Population rejouer(Population pop, const ContexteRg& ctx) {
-    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, ctx, DepartureParams{}, rng::Seed{0},
+    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, ctx, EngineParams{}, rng::Seed{0},
                             rng::Replication{0});
     REQUIRE(r.has_value());
     controler(*r, ctx);

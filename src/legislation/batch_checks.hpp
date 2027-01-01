@@ -175,4 +175,17 @@ template <class T>
     return std::unexpected(std::move(out));
 }
 
+/// Toutes les colonnes d'un lot MinimumRg ont la longueur de `person` ; la surcote est facultative.
+[[nodiscard]] inline bool tailles_coherentes(const MinimumRgIn& in, const MinimumRgOut& out) noexcept {
+    const std::size_t n = in.person.size();
+    return in.date_effet.size() == n && in.pension_base.size() == n && in.pension_complementaire.size() == n &&
+           in.pension_publique.size() == n && in.pension_publique_base.size() == n && in.surcote_publique.size() == n &&
+           in.complement_minimum_garanti.size() == n && in.rente_additionnelle.size() == n &&
+           in.trimestres_decote.size() == n && in.duree_assurance.size() == n && in.duree_tous_regimes.size() == n &&
+           in.duree_proratisation.size() == n && in.trimestres_cotises.size() == n &&
+           in.trimestres_cotises_tous_regimes.size() == n && in.nombre_enfants_eus.size() == n &&
+           (in.surcote.empty() || in.surcote.size() == n) && out.complement.size() == n &&
+           out.complement_servi.size() == n;
+}
+
 }  // namespace microsim::legislation::detail

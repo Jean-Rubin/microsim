@@ -521,7 +521,8 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Traitement** : hypothèse de comportement.
 - **Description** : le droit fixe la date d'effet d'une pension d'après la demande. Le modèle n'a pas de demandes ; il suppose :
   - **au départ** : la pension d'un régime public de base est demandée aussitôt, et prend effet ce jour-là ;
-  - **régime général et Agirc-Arrco** : sans pension publique, effet au départ. Avec une pension publique, premier jour du mois où la personne a le taux plein au régime général, au départ ou après, par carrière longue s'il le faut (EAD-056), au plus tard à 67 ans. Personne ne choisit de liquider plus tôt avec une décote, ni plus tard. L'année du départ, la date est planifiée sur une carrière en partie projetée : si les faits la démentent, la liquidation applique la décote exacte ;
+  - **régime général et Agirc-Arrco, `ValeurOption`** (J5, tâche 11) : effet au départ dès que le droit y est ouvert, même avec une décote. La personne a comparé toutes ses pensions à cette date, décote comprise ; les lui faire attendre contredirait son choix, et suspendrait sa pension publique en cas de cumul. Si le droit n'est pas ouvert au départ (catégorie active), même règle que ci-dessous ;
+  - **régime général et Agirc-Arrco, autres modules** : sans pension publique, effet au départ. Avec une pension publique, premier jour du mois où la personne a le taux plein au régime général, au départ ou après, par carrière longue s'il le faut (EAD-056), au plus tard à 67 ans. Personne ne choisit de liquider plus tôt avec une décote, ni plus tard. L'année du départ, la date est planifiée sur une carrière en partie projetée : si les faits la démentent, la liquidation applique la décote exacte ;
   - **aucun droit après le départ** : un emploi repris entre le départ et cet effet ne compte ni au régime général ni ailleurs, et ne déplace pas l'effet (J4 bis, tâche 4). C'est la règle : la première pension de base arrête les droits dans tous les régimes (L. 161-22-1), sauf cumul intégral, que cette personne n'a pas tant qu'il lui reste une pension à demander ;
   - **cumul** : après l'âge légal, les nouvelles règles suspendent la pension de base d'un retraité qui travaille tant qu'il lui reste une pension à demander (L. 161-22, II, 3°). Le modèle le fait, y compris le mois où cette pension prend effet (D. 161-2-7) ; mais en droit, la personne la demanderait sans doute plutôt que de perdre sa pension publique (J4 bis, tâche 6) ;
   - **ASPA** : entre les deux dates, une personne de 65 ans ou plus peut recevoir l'allocation sans avoir demandé sa pension du régime général. En droit, elle devrait la demander, avec sa décote ;
@@ -530,7 +531,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Justification** : un polypensionné parti tôt (catégorie active) n'a pas intérêt, en général, à une décote définitive au régime général. Le modèle n'a pas de comportement de demande, et `HasardCale` ne porte que sur le départ.
 - **Biais attendu** : pensions du régime général des polypensionnés un peu surestimées, et servies trop tard, pour ceux qui les demandent en réalité avant le taux plein. ASPA surestimée entre 65 et 67 ans, et pas pour peu de personnes : à 10⁵ personnes, de 2021 à 2070, 10 % des années d'allocation (2 203 sur 22 786, 1 184 personnes) tombent entre le départ et l'effet au régime général avec `TauxPlein`, 21 % avec `HasardCale` (mesure de la tâche 10 de J4). Depuis la tâche 6 de J4, un dixième des polypensionnés attend ainsi sa pension du régime général (3 133 sur 29 818 départs simulés avec `TauxPlein`, 4,5 ans en moyenne, 10 au plus). **Suspensions** (J4 bis, tâche 6 ; 10⁵ personnes, 2020-2070, départs dès 2027) : 471 anciens agents publics voient leur pension suspendue avec `TauxPlein`, soit 13 % de ceux qui attendent le régime général (3 557), pendant 19 mois en moyenne ; 1 258 sur 11 327 avec `HasardCale` (11 %, 15 mois). C'est 21,5 et 33,5 M€ de pensions non versées en euros courants, de 15 à 22 % de tout ce que le cumul retient : ces suspensions sont surestimées.
 - **Tests** : `tests/engine/test_effet_rg.cpp` (rejeu, horizon, projection, décès, balayage des douze mois, audit) ; `tests/legislation/test_reversion_simulation.cpp` (décès entre le départ et l'effet, bénéficiaire en attente) ; `tests/output/test_paired.cpp` et `test_regimes.cpp` (sorties) ; `tests/legislation/test_cumul_simulation.cpp` (pension publique suspendue pendant l'attente) ; invariants `PlannedEffetRgInvalid`, `RetirementWithoutPension` et `PensionWithoutRetirement`.
-- **Depuis** : J4, tâche 4 ; avec effet depuis la tâche 6 ; suspension depuis la tâche 6 de J4 bis.
+- **Depuis** : J4, tâche 4 ; avec effet depuis la tâche 6 ; suspension depuis la tâche 6 de J4 bis ; effet au départ avec `ValeurOption` depuis la tâche 11 de J5.
 
 ### EAD-040 — Coordination du régime général et de la fonction publique
 
@@ -1233,3 +1234,34 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Levier** : `legislation.avpf.affiliation = "aucune"` redonne les droits d'avant la tâche 10 bis.
 - **Tests** : `legislation/regime_general/tests/test_rg_acquisition.catala_fr` (une année par époque), `test_rg_carriere_longue.catala_fr` (C13), `test_rg_liquidation.catala_fr` (cas 26) ; `tests/legislation/test_avpf.cpp` (affiliation, incidence) ; différentiels entre Catala et natif ; audit et invariants (`RangAvpfOutOfRange`, `TrimestresOutOfRange`).
 - **Depuis** : J5, tâche 10 bis.
+
+### EAD-089 — `ValeurOption` : ce que la personne compte dans la valeur d'un départ
+
+- **Référence** : aucune ; règle de comportement (SPEC.md § 5.3).
+- **Traitement** : hypothèses de comportement et simplifications de calcul.
+- **Description** : à la fin de chaque année, la personne compare ses dates de départ possibles sur ses droits réels, que la législation liquide à chaque date. Elle ignore ou simplifie :
+  - **après le départ** : aucun emploi, donc ni cumul, ni seconde pension ; pas de retraite progressive ni de plancher ;
+  - **ressources** : ni réversion, ni ASPA, ni revenus du conjoint, ni impôt selon le foyer. Montants nets par trois parts fixes, mon choix et non une source : 78 % du salaire brut, 90,9 % de la pension brute (taux plein de CSG, CRDS et Casa), 57 % du salaire de référence pour l'allocation de chômage ;
+  - **avenir** : la situation de fin d'année se prolonge sans transition, allocation de chômage comprise, sans limite de durée. Salaires et prix futurs supposés connus ; pensions revalorisées comme les prix une fois servies ;
+  - **droit** : droit en vigueur et barèmes projetés connus d'avance, réforme de 2023 comprise. Une réforme de scénario l'est aussi, sauf si `legislation.date_annonce` est donnée ;
+  - **mortalité** : risques de décès du modèle par sexe, âge et diplôme, sans le facteur d'alignement d'une année ;
+  - **dates** : au-delà de l'année qui vient, seulement les 1ers janvier, jusqu'à 70 ans. Une personne sans droit ouvert à cet âge part dès qu'il s'ouvre ;
+  - **agent public dont le régime général n'est pas ouvert au départ** : sa pension du régime général est datée, pour ce calcul, du premier 1er janvier au taux plein, carrière longue comprise, ou du dernier avant 70 ans ;
+  - **RAFP** : comptée si l'âge légal est atteint au départ, ignorée sinon. Un capital compte pour la rente qu'il remplace ;
+  - **catégorie active** : les jours projetés de l'année comptent comme actifs pour la pension, mais l'essai d'ouverture, commun aux trois modules, les compte comme sédentaires : il peut refuser un mois que la liquidation admettrait.
+- **Calcul** : la recherche écarte des dates d'après des majorants de la pension mesurés, non démontrés (`RechercheDepart`, `src/engine/departure.cpp`). Aucun écart trouvé avec l'examen de toutes les dates : 10 000 personnes de 2020 à 2070, et le test ci-dessous.
+- **Biais attendu** : sans la réversion, l'ASPA et le conjoint, les femmes et les bas revenus croient leur retraite plus pauvre qu'elle n'est, donc partent un peu trop tard. L'allocation de chômage sans fin retarde aussi les chômeurs.
+- **Tests** : `tests/engine/test_valeur_option.cpp` (calculs à la main, balayage naïf, examen complet, date d'annonce).
+- **Depuis** : J5, tâche 11.
+
+### EAD-090 — `ValeurOption` : valeurs des paramètres, avant calibration
+
+- **Référence** : Bachelet, Beffy et Blanchet, « Projeter l'impact des réformes des retraites sur l'activité des 55 ans et plus », *Économie et Statistique* n° 441-442, 2011, p. 128 et 132 ; COR, séance du 25 janvier 2012, document n° 4, p. 18.
+- **Traitement** : points de départ de la littérature ; la tâche 14 les calera.
+- **Description** : lu dans ces deux textes : préférence pour le loisir à 60 ans, médiane 1,5 (hommes) et 1,8 (femmes), premier centile 1, en hausse de 1 % par an ; aversion au risque 0,5 ; taux de dépréciation, médiane 20 %, premier centile 2,5 %. Ce qui s'en écarte :
+  - **taux de dépréciation** : le même pour tous, à sa médiane. L'article en tire un par personne ; le modèle n'a qu'un tirage, la préférence ;
+  - **loi de la préférence** : log-normale, d'après sa médiane et son premier centile. Les textes ne donnent pas la forme de la loi ;
+  - **nature des valeurs** : les auteurs les ont calibrées, non estimées, sur un autre modèle (Destinie), un droit et des carrières antérieurs à 2011. Article de Mahieu et Blanchet, dont elles dérivent, non lu.
+- **Biais attendu** : inconnu avant la tâche 14. Un taux de 20 % rend les personnes impatientes : elles comptent peu la hausse future de la pension.
+- **Tests** : `tests/engine/test_valeur_option.cpp` (loi du tirage, bornes des paramètres).
+- **Depuis** : J5, tâche 11.

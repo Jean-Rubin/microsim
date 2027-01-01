@@ -99,6 +99,10 @@ struct LegislationSection {
     legislation::ReformeAspa reforme_aspa;
     legislation::ReformeFp reforme_fp;
     legislation::ReformeCumul reforme_cumul;
+    /// Jour où ces réformes sont annoncées : avant, un départ se décide d'après le droit en vigueur. Lue par le
+    /// module ValeurOption seul, le seul à regarder au-delà de l'année qui vient. Absente : connues depuis
+    /// toujours.
+    std::optional<Date> date_annonce;
     legislation::AvpfParams avpf;  ///< imputation, commune au passé et à la simulation : pas une réforme
 };
 

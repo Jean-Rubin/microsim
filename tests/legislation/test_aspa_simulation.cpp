@@ -56,7 +56,7 @@ std::vector<Periode> periodes(const Population& pop, PersonId p) { return person
 std::vector<Periode> depuis_t0(Cents montant) { return {{kT0, std::nullopt, montant}}; }
 
 Population rejouer(Population pop) {
-    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, reference_legislation(), DepartureParams{},
+    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, reference_legislation(), EngineParams{},
                             rng::Seed{0}, rng::Replication{0});
     REQUIRE(r.has_value());
     const auto violations = validate(*r);
