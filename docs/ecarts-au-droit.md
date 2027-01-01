@@ -67,7 +67,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 - **Traitement** : simplification documentée.
 - **Description** : le taux plein n'est atteint que par la durée ou par l'âge d'annulation de la décote ; aucune des catégories citées ci-dessus ne le donne d'office, et aucun départ anticipé pour handicap n'est possible. Seul le départ pour carrière longue donne le taux plein d'office (L. 351-8, 4° ter ; J4 bis, tâche 2).
 - **Justification** : la population n'a pas encore d'état de santé ni d'invalidité.
-- **Biais attendu** : décote surestimée pour les personnes concernées.
+- **Biais attendu** : décote surestimée pour les personnes concernées, et départs trop tardifs. Mesuré à la tâche 13 bis de J5, en ajoutant ces personnes après la simulation : 5,8 % des hommes et 6,9 % des femmes d'une génération partent pour inaptitude, 6,4 et 7,3 % après une pension d'invalidité. Leur absence retire 6 à 7 points aux retraités à 62 ans et ajoute près de 4 points à la part de décote ([plan-J5.md](plan-J5.md), tâche 13 bis). Codage prévu à la tâche 13 ter.
 - **Tests** : aucun (dispositif absent).
 - **Depuis** : J1, tâche 8. L'entrée `date_deces` de `LiquidationRg` (J2, tâche 8) donne le taux plein d'office, mais seulement à l'assuré mort sans pension : elle ouvre aussi le droit avant l'âge, ce que l'inaptitude ne fait pas.
 
@@ -399,18 +399,20 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   - **Arrco avant 1967** : le taux obligatoire est de 4 % selon le COR, de 2,5 % selon l'IPP. Taux moyen, salaire de référence et valeur du point viennent tous du COR ;
   - **tranche C de l'Agirc** : quatre à huit plafonds à partir de 1991, au taux de la tranche B ;
   - **points gratuits** : aucun pour les périodes d'avant la création d'un régime ou l'adhésion d'une entreprise.
-- **Justification** : le salaire suffit à placer la plupart des carrières. Le taux moyen donne à chaque génération la masse de points qu'elle a acquise ; le taux obligatoire la sous-estimait nettement. Règle des cadres gardée malgré l'écart mesuré (décision de l'utilisateur du 30/12/2026), puis gardée « pour l'instant » le même jour, après la mesure refaite avec les salaires de la tâche 7 de J5. Reste à mesurer, avant la tâche 14 : exiger aussi un diplôme du supérieur.
+- **Justification** : le salaire suffit à placer la plupart des carrières. Le taux moyen donne à chaque génération la masse de points qu'elle a acquise ; le taux obligatoire la sous-estimait nettement. Règle des cadres gardée malgré l'écart mesuré (décision de l'utilisateur du 30/12/2026), puis gardée « pour l'instant » le même jour, après la mesure refaite avec les salaires de la tâche 7 de J5. Exiger aussi un diplôme du supérieur : mesuré à la tâche 13 bis, dans le tableau ; la règle ne change pas.
 - **Biais attendu** : mesuré à 10⁵ personnes, sur les pensions Agirc-Arrco de droit propre, en refaisant tout le calcul avec chaque hypothèse :
 
   | Hypothèse, à la place de celle du modèle | 2020 | 2026 | 2040 | Cumul 2020-2070 |
   | :- | -: | -: | -: | -: |
   | Personne n'est cadre : tranche 2 de l'Arrco à son taux moyen, jusqu'à trois plafonds | -9,8 % | -8,6 % | -5,2 % | -3,7 % |
   | *La même, avec les salaires de la tâche 7 de J5* | -28,3 % | -25,6 % | -17,0 % | -11,9 % |
+  | *La même, à la tâche 13 bis de J5* | -11,6 % | -10,2 % | -6,0 % | -3,7 % |
+  | **Cadre : salaire au-dessus du plafond et diplôme du supérieur** (tâche 13 bis) | -4,5 % | -3,5 % | -1,4 % | -1,0 % |
   | Garantie minimale de points, au-dessus du plafond | +1,6 % | +1,5 % | +0,9 % | +0,8 % |
   | La même, dès 80 % du plafond | +6,7 % | +6,2 % | +4,2 % | +3,4 % |
   | Taux obligatoires (IPP) au lieu des taux moyens | -27,9 % | -21,4 % | -10,5 % | -8,7 % |
 
-  Les nouveaux salaires, plus dispersés, placent plus de gens au-dessus du plafond : l'enjeu du statut de cadre a triplé. La pension complémentaire vaut 70 % de celle du régime général en 2020 avec la règle retenue, 50 % si personne n'est cadre. Les trois lignes suivantes n'ont pas été refaites.
+  Les nouveaux salaires, plus dispersés, placent plus de gens au-dessus du plafond : l'enjeu du statut de cadre a triplé. La pension complémentaire vaut 70 % de celle du régime général en 2020 avec la règle retenue, 50 % si personne n'est cadre. À la tâche 13 bis, la même hypothèse ne vaut plus que -11,6 % en 2020 (62 % de la pension du régime général avec la règle retenue, 55 % si personne n'est cadre) ; la différence n'est pas expliquée. Les trois dernières lignes n'ont pas été refaites.
 
   La première ligne majore l'erreur sur les non-cadres : une partie des salariés au-dessus du plafond sont bien cadres. Elle va de -10,8 % pour les personnes nées dans les années 1930 à -5,0 % pour celles des années 1960, et s'annule à partir de 1980. La troisième donne un ordre de grandeur pour les cadres sous le plafond, que la population n'identifie pas ; 80 % est un seuil de mesure, sans source. Les deux erreurs sont de sens contraire. **Réserve sur les taux** : la moyenne est juste en masse, pas par personne. Qui travaillait dans une entreprise au taux obligatoire a ici trop de points, qui était dans une entreprise au taux maximal n'en a pas assez : la dispersion des pensions complémentaires est sous-estimée.
 - **Tests** : `test_aa_avant_2019.catala_fr` (cas 1 à 6) ; `tests/legislation/test_agirc_arrco.cpp` (cas types et tirages de 1960 à 2050).

@@ -920,3 +920,76 @@ Le taux simulé n'est réglé sur rien d'autre que ces tranches. Parmi les perso
 Part des 65 ans et plus (une réplication) : 6,2 % puis **3,1 %** fin 2020, 5,6 % puis **2,7 %** fin 2025 ; publié, 4,2 et 4,7 %. L'imputation fait donc passer l'ASPA d'une surestimation à une **sous-estimation** : le modèle a trop peu d'ayants droit. Les 991 000 allocataires de 2070 du § 13 datent d'avant la tâche 10 bis ; ils étaient 753 000 avant le non-recours.
 
 **Personnes arrivées après T0** (une réplication) : 355 000 ayants droit en 2050, 565 000 en 2070, soit 74 % du total ; 205 000, puis 315 000 allocataires. Leurs pensions étrangères ne sont pas comptées. Arrivées depuis moins de dix ans, donc souvent sans droit : 35 000 allocataires en 2070, 8 %. Ces deux points ne sont pas corrigés (EAD-035, EAD-087).
+
+## 16. Diagnostic avant la calibration, inaptes et ex-invalides (tâche 13 bis)
+
+Lectures du 1er janvier 2027. Mesures et conclusions : [plan-J5.md](plan-J5.md), tâche 13 bis.
+
+### Emploi et départs des seniors
+
+- **Insee**, « La situation des seniors sur le marché du travail en 2023 » ([7767123](https://www.insee.fr/fr/statistiques/7767123), figures 2 et 3), lu. Emploi **hors cumul**, en % de tous les habitants de cet âge ; « ni en emploi ni retraité » :
+
+  | Âge | 55 | 59 | 60 | 61 | 62 | 63 | 64 | 65 |
+  | :- | -: | -: | -: | -: | -: | -: | -: | -: |
+  | Emploi hors cumul | 80,2 | 72,7 | 58,1 | 49,0 | 26,9 | 16,9 | 12,8 | 9,5 |
+  | Emploi et retraite | | | 2,7 | 3,8 | 6,6 | 6,1 | 7,1 | 7,9 |
+  | Ni l'un ni l'autre | | | 25,0 | 24,3 | 12,0 | | | |
+
+  Dont raison de santé ou handicap : 10 à 11 % des habitants à 60 et 61 ans, 2,8 % à 62 ans. La chute entre 61 et 62 ans est celle des départs pour inaptitude et après invalidité.
+- **Insee Première n° 1946** ([7617420](https://www.insee.fr/fr/statistiques/7617420)), **exposé** (résumé d'un moteur de recherche, publication non ouverte) : la moitié des 55-61 ans sans emploi ni retraite pour raison de santé sont peu ou pas diplômés.
+
+### Retraités par régime et par âge
+
+DREES, EACR, droits directs, fin 2021 (fin 2022 pour la fonction publique de l'État), lu. En % de la génération (393 000 hommes, 431 000 femmes, soit la moyenne des 60-64 ans). Un retraité de plusieurs régimes compte dans chacun.
+
+| | Hommes, 60 ans | 61 | 62 | 63 | 65 | Femmes, 60 ans | 61 | 62 | 63 | 65 |
+| :- | -: | -: | -: | -: | -: | -: | -: | -: | -: | -: |
+| CNAV | 13,7 | 24,2 | 51,7 | 60,6 | 71,3 | 5,5 | 11,5 | 47,8 | 58,0 | 68,7 |
+| État, civils | 1,5 | 2,3 | 4,5 | 5,8 | 7,5 | 1,9 | 2,7 | 5,5 | 6,9 | 8,2 |
+| CNRACL | 1,6 | 2,8 | 4,8 | 5,6 | 6,1 | 3,3 | 4,6 | 9,3 | 10,8 | 11,9 |
+| **Régimes absents du modèle** : militaires, SNCF, IEG, RATP, mines, marins | **6,0** | **6,5** | 6,9 | 7,0 | 7,1 | **0,8** | 0,9 | 1,0 | 0,9 | 0,9 |
+
+Les militaires font à eux seuls 2,7 points chez les hommes. MSA, professions libérales et notaires ne sont pas dans la dernière ligne : à 60 ans, presque tous leurs retraités le sont aussi de la CNAV.
+
+### Décote et surcote : ce que mesurent les cibles
+
+DREES, EACR, CNAV, droits directs, lu. `part_decote_rg` = décote ÷ (flux − inaptes) ; `part_surcote_rg` et `part_carriere_longue_rg` ont le même dénominateur.
+
+| | 2021 | 2022 | 2023 |
+| :- | -: | -: | -: |
+| Flux | 661 875 | 693 238 | 692 416 |
+| Inaptes | 51 278 | 53 368 | 54 067 |
+| Ex-invalides | 56 512 | 56 088 | 60 856 |
+| Carrières longues | 129 516 | 128 703 | 122 964 |
+| Décote | 87 041 | 95 078 | 94 724 |
+| Surcote | 109 605 | 118 018 | 128 443 |
+
+- **Ex-invalides** : gardés au dénominateur. Le modèle n'en a pas. Sans eux ni les départs pour handicap, incapacité ou amiante, la décote de 2021 vaudrait 16,0 % au lieu de 14,3 %.
+- **Champ** : indépendants compris, résidents à l'étranger compris. Décote de la génération 1953 : 32 % à l'étranger, 10 % en France.
+- **Trimestres de décote** en 2022 : 1 à 4, 17 075 ; 5 à 12, 37 460 ; 13 à 19, 20 102 ; 20, 20 441.
+
+### Inaptes et ex-invalides
+
+- **DREES, EACR**, CNAV, 2021, lu. Âge de départ des inaptes : 62 ans, 35 121 ; 63, 8 632 ; 64, 2 901 ; 65, 2 756 ; 66, 1 543. Des ex-invalides : 62 ans, 51 074 ; 63, 5 087. Femmes : 29 004 inaptes et 31 269 ex-invalides ; hommes, 22 274 et 25 243. Rapporté à une génération : 6,9 et 7,3 % des femmes, 5,8 et 6,4 % des hommes.
+- **DREES, EIR 2020**, génération 1953, lu : départs pour ex-invalidité 7,9 %, pour inaptitude 7,0 %. Ont la durée requise : 67 % des premiers, 16 % des seconds. Durée validée moyenne : 42 ans (29 cotisés) et 30 ans (19 cotisés). Minimum vieillesse : 6,9 % et **33,2 %**, contre 4,7 % pour l'ensemble ; 59 % des allocataires de cette génération sont partis pour l'un de ces motifs.
+- **DREES, enquête minimum vieillesse** 2025, lu : 64 670 allocataires de moins de 65 ans.
+- **Igas**, rapport 2022-041R sur les départs pour inaptitude, § 2.1.3 et 2.1.4, lu. Chiffres de la CNAV, départs de 2019 :
+  - durée validée : ex-invalides, 44 ans (femmes) et 42 (hommes) ; autres inaptes, 30 et 27 ; pension normale, 40,5 ;
+  - part cotisée de cette durée : ex-invalides, 57 % (femmes) et 72 % (hommes) ; autres inaptes, 54 et 82 % ; pension normale, 77 et 95 % ;
+  - part des trimestres d'invalidité chez les ex-invalides : 15 et 16 %. Part du chômage : 7 % chez eux, 10 et 14 % chez les autres inaptes. Droits familiaux des femmes : 15 et 34 % ;
+  - emploi des autres inaptes : hommes, plus de 60 % à 25 ans, moins de 20 % à 62 ans ; femmes, environ 45 % à 20 et 45 ans, puis baisse rapide. Ex-invalides : deux tiers des hommes en emploi à 35 ans ; l'invalidité monte à partir de 40 ans, surtout après 50.
+
+### Textes de l'inaptitude (LEGI, lus)
+
+| Règle | Article | Versions (LEGIARTI) |
+| :- | :- | :- |
+| Taux plein sans la durée requise, inaptes | L. 351-8, 2° CSS | `000028498855` (1/2/2014), `000051289852` (pensions depuis le 1/1/2026) ; celles de 2003, 2011 et 2023 repérées, non lues |
+| Âge abaissé pour les inaptes | L. 351-1-5 | `000047449233` (1/9/2023) |
+| Cet âge : 62 ans | D. 351-1-14 | `000047634688` (1/9/2023), `000053355951` (1/1/2026) |
+| Définition ; taux d'incapacité de 50 % | L. 351-7 ; R. 351-21 | `000006742675` ; `000006749360` |
+| La pension d'invalidité devient pension de vieillesse pour inaptitude | L. 341-15 | `000019959677` (2008), `000047453137` (1/9/2023) |
+| Sauf si l'invalide travaille et ne demande rien | L. 341-16 | `000041398892` (2020), `000047453121` (1/9/2023) |
+| Liquidation d'office des allocataires de l'AAH | L. 351-7-1 A | `000039795377` (1/7/2020), `000047453128` (1/9/2023) |
+| ASPA dès l'âge d'ouverture | L. 815-1, R. 815-1 | § 4 de [sources-J3.md](sources-J3.md) |
+
+Avant le 1er septembre 2023, l'inaptitude n'abaissait pas l'âge : elle donnait seulement le taux plein à l'âge légal. Depuis, l'âge légal monte et celui des inaptes reste à 62 ans. L'écart entre les deux grandit donc avec la réforme de 2023.
