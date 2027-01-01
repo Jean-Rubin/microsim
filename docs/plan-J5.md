@@ -732,10 +732,49 @@ La tâche 0 passe avant tout calage : elle change des pensions. Les tâches 1 et
   - **Transitions de J4 bis** : la valeur ignore l'emploi après le départ, la seconde pension et la retraite progressive (registre). Revoir ici le report de la pension du régime général, qui fait suspendre des pensions publiques pendant un cumul (EAD-039).
   - **Anticipation** : le droit de référence est supposé connu d'avance (registre). Une réforme de scénario n'est connue qu'à partir d'une **date d'annonce**, nouveau levier : sans elle, une réforme de 2028 changerait des départs dès 2020.
   - *Fin* : comparaison exacte à un balayage naïf ; cas limites à la main (loisir sans valeur : départ le plus tardif) ; simulation en 30 s au plus à 10⁵ personnes (SPEC.md § 8.3), soit 13,7 s de marge sur `TauxPlein` à la fin de J4 bis. Critères de J1 réappliqués ; double natif de la liquidation Agirc-Arrco s'ils sont franchis.
-- [ ] **12. Contrefactuels quand les montants changent les départs**
+- [x] **12. Contrefactuels quand les montants changent les départs**
   - `ReformScope` (`include/microsim/output/paired.hpp`) : sous `ValeurOption`, est concernée toute personne qui n'est pas partie à la date d'annonce. Liens par la réversion et par l'ASPA revus, `divergence_kind` aussi.
   - Non-recours à l'ASPA : imputation par personne, flux dédié, taux publié.
   - *Fin* : écart nul hors concernés et liés, pour les cinq réformes du dépôt et les trois modules de départ ; résultats inchangés pour `TauxPlein` et `HasardCale` à non-recours nul.
+  - **Compte rendu** (1er janvier 2027) :
+    - **Champ des réformes** : `ReformScope` a un « départ à décider » (`DepartScope`), pour `ValeurOption` seulement. Est concernée une personne pas encore partie quand la réforme est connue (1er janvier qui suit l'annonce, ou effet de la réforme s'il vient avant), en vie le jour où elle devient candidate, et qui peut envisager, avant 70 ans, une date où la réforme s'applique.
+    - **Sans date d'annonce** : la réforme est connue depuis toujours. Les départs de T0, que `compare` replanifie avec la loi réformée, et tous les suivants peuvent changer ; ceux d'avant 2020, rejoués avec le droit en vigueur, jamais.
+    - **Plus étroit que prévu** : réversion, ASPA et cumul n'élargissent rien. La valeur d'un départ ne les compte pas (EAD-089), et aucun départ n'a changé dans les simulations. À revoir si la valeur d'un départ les compte un jour.
+    - **Liens** : une personne dont le départ est à décider lie comme défunt et comme partenaire, à tout titre, dès sa candidature, donc avant l'effet de la réforme. Aucun module démographique ne lit un départ : rien d'autre ne passe d'une personne à l'autre.
+    - **`divergence_kind`** : pas de nouvelle modalité, pour garder les fichiers de `TauxPlein` et `HasardCale` identiques. `other` reçoit les départs avancés, reconnaissables à `divergence_date = departure_reforme`, et de rares retraites progressives.
+    - **Largeur du champ**, 4 300 foyers, 2020-2070, `ValeurOption` sans annonce : concernées, et celles dont quelque chose change, sur environ 15 200 personnes.
+
+      | Réforme | Concernées | dont changent | Départs changés (avancés) | Avec annonce, concernées |
+      | :- | -: | -: | -: | -: |
+      | `aod_plus_1an` | 12 005 | 2 833 | 1 822 (90) | 12 005 |
+      | `reversion_sans_plafond` | 2 547 | 1 823 | 0 | 2 547 |
+      | `mico_releve` | 12 806 | 216 | 62 (42) | 12 388 |
+      | `fp_traitement_reference` | 1 143 | 660 | 327 (29) | 1 079 |
+      | `cumul_anciennes_regles` | 1 144 | 1 144 | 0 | 1 144 |
+
+      Le minimum contributif vise presque tout le monde, car la référence ne dit pas qui approchera du minimum à une autre date. Il visait déjà 12 206 personnes avec `TauxPlein`.
+    - **Preuves** : aucun écart hors du champ pour les cinq réformes, `TauxPlein`, `HasardCale`, `ValeurOption` avec et sans annonce, scénarios pris dans les deux sens ; de même sur la population calée à quatre marges. Contrôle négatif : avec le champ d'avant, des personnes changent hors du champ sous `ValeurOption`.
+    - **Gain des nombres aléatoires communs**, à titre indicatif : rapport de la variance de l'écart sans et avec appariement, générations 1966 à 1975, douze réplications de 2 000 foyers, 2020-2050.
+
+      | Réforme, indicateur | `TauxPlein` | `ValeurOption` |
+      | :- | -: | -: |
+      | `aod_plus_1an`, âge au départ | 69 | 29 |
+      | `aod_plus_1an`, pension à la liquidation | 547 | 98 |
+      | `aod_plus_1an`, pensions versées, total | 990 | 515 |
+      | `mico_releve`, âge au départ | sans objet | 962 |
+      | `fp_traitement_reference`, âge au départ | sans objet | 103 |
+      | `fp_traitement_reference`, pensions du SRE | 300 | 191 |
+
+      L'appariement reste donc très utile. Aucun seuil n'est testé pour ce module.
+    - **Non-recours à l'ASPA** (EAD-091 ; [sources-J5.md](sources-J5.md), § 15) : par personne, rang permanent, flux `NonRecoursAspa`, taux publiés par tranche de montant. Un couple où un seul demande n'a qu'un allocataire : règle écrite en Catala (cas type 13). L'audit refait les tirages. Levier : `legislation.non_recours_aspa.coefficient`, actif dans `base.toml`, nul par défaut.
+    - **Effet** : 443 000 allocataires au lieu de 874 000 fin 2020, 408 000 au lieu de 753 000 fin 2070 ; masse de 2,06 au lieu de 3,13 Md€, puis 2,73 au lieu de 4,28. Le taux simulé des personnes seules, 50 % en 2020, retrouve les 49,6 % publiés sans réglage.
+    - **Ce que cela révèle** : l'ASPA était surestimée par l'absence de non-recours, et elle est maintenant **sous-estimée** : 3,1 % des 65 ans et plus fin 2020, contre 4,2 % publiés ; 2,7 % contre 4,7 % fin 2025. Il manque des ayants droit.
+    - **Ce qui reste, non codé** : pensions étrangères des arrivants (74 % des ayants droit de 2070 sont arrivés après T0) ; dix ans de séjour (8 % des allocataires de 2070) ; inaptes ; patrimoine.
+    - **Identité** : à non-recours nul, `run` et `compare` de `TauxPlein` et `HasardCale` donnent les mêmes fichiers qu'avant la tâche, octet pour octet, à l'empreinte du scénario près (métadonnée qui change avec toute nouvelle clé).
+    - **Défauts volontaires** : 18 essayés, 18 détectés, puis retirés : neuf sur le champ (année d'annonce décalée, annonce sans l'effet, limite d'âge au mois, défunt qui ne transmet pas, effet au lieu de la candidature, services publics ignorés, horizon, anticipation non transmise, annonce oubliée) et neuf sur le non-recours (prix ignorés, réplication ignorée par le tirage puis par le module, taux des seuls pour les couples, couple partagé malgré un refus, tirage refait chaque année, demande ignorée par le tri natif puis par l'adaptateur Catala, audit muet sans clé). L'annonce oubliée avait d'abord échappé aux tests : un contrôle a été ajouté.
+    - **Non vérifié** : rapport complet de la DREES, non lu ; taux des couples, aucune source ; constance des taux après 2016.
+    - **Temps** : `TauxPlein`, 10⁵ personnes, backend natif, 1 thread : 16,3 s, non-recours actif, contre 16,4 s avant la tâche, binaires alternés le même jour.
+    - **Vérification** : `scripts/check-full.sh` vert sur `5bc093a`, dernier commit de code : dev 817 tests sur 817, tsan 693 sur 693, release 821 sur 821, cas types Catala dans les deux modes. Un premier lancement s'était arrêté à l'édition de liens, parce que le hook `Stop` compilait le même dossier : relancé en entier. `clang++-19 -fsyntax-only` passe sur les fichiers modifiés ; `catala_aspa.cpp` a demandé les en-têtes générés de `build/dev`, ceux de `build/clang-19-dev` étant périmés.
 
 ## Lot D : calibration et projections
 
