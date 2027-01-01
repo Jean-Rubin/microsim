@@ -821,6 +821,8 @@ Mis à jour à la tâche 1, le 28/12/2026. « Lu » : fichiers ouverts, adresses
 
 Réaction de l'emploi des retraités et de la retraite progressive aux règles, patrimoine, santé et invalidité, émigration individuelle, contractuels et Ircantec, indépendants, règles de réversion d'avant 2014, bouclage macroéconomique, interface web (J6).
 
+**À prévoir après J5** (décision de l'utilisateur, 1er janvier 2027) : un travail sur les **inaptes au travail** et assimilés. Taux plein à l'âge d'ouverture (L. 351-8 CSS, EAD-006) et ASPA avant 65 ans (EAD-035). Leur absence explique une partie des allocataires de l'ASPA qui manquent (EAD-091) et des départs trop tardifs.
+
 ## Risques
 
 | Risque | Parade |
