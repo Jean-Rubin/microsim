@@ -21,6 +21,8 @@ last_year = 2070
 module = "taux_plein"
 # âge à partir duquel on cherche une date de départ (filtre de coût) — entier (années)
 age_examen = 55
+# inaptes : part des départs par année depuis l'âge où l'inaptitude ouvre le droit ; le reste ensuite — tableau de 5 × flottant fini
+delai_inaptes = [0.689, 0.169, 0.057, 0.054, 0.031]
 
 # module hasard_cale : risque mensuel de départ
 [departure.hasard]
@@ -470,8 +472,6 @@ diplome = [1.8, 0.88, 0.34]
 cessation = 0.45
 # risque annuel d'un invalide de reprendre un emploi — flottant fini
 reprise = 0.04
-# inaptes : part des départs par année depuis l'âge où l'inaptitude ouvre le droit ; le reste ensuite — tableau de 5 × flottant fini
-depart_par_annee = [0.689, 0.169, 0.057, 0.054, 0.031]
 
 # inaptes au travail, sans pension d'invalidité
 [engine.labour.inaptitude.inaptes]

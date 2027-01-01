@@ -146,8 +146,6 @@ constexpr void describe(V& v, InaptitudeParams& p) {
     v.field("diplome", p.diplome, "risque relatif d'être inapte ou ex-invalide, par diplôme (None, Secondary, Higher)");
     v.field("cessation", p.cessation, "risque annuel d'un invalide de cesser un emploi privé");
     v.field("reprise", p.reprise, "risque annuel d'un invalide de reprendre un emploi");
-    v.field("depart_par_annee", p.depart_par_annee,
-            "inaptes : part des départs par année depuis l'âge où l'inaptitude ouvre le droit ; le reste ensuite");
 }
 template <class V>
 constexpr void describe(V& v, LabourParams& p) {
@@ -306,6 +304,8 @@ constexpr void describe(V& v, DepartureParams& p) {
     v.field("valeur", p.valeur, "module valeur_option : préférences et revenus nets");
     v.field("passes", p.passes, "départs d'avant T0, quel que soit le module");
     v.field("progressive", p.progressive, "retraite progressive : propension et quotité, communes à tous les modules");
+    v.field("delai_inaptes", p.delai_inaptes,
+            "inaptes : part des départs par année depuis l'âge où l'inaptitude ouvre le droit ; le reste ensuite");
 }
 template <class V>
 constexpr void describe(V& v, ThetaBounds& p) {

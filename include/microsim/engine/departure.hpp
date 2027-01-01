@@ -24,6 +24,16 @@
 // dans la décision (EAD-039). Une exception (J4 bis, tâche 3) : l'ancien agent actif qui occupe
 // un emploi privé ne demande pas sa pension publique avant l'âge légal (EAD-044).
 //
+// Qui ne choisit pas (J5, tâche 13 ter ; EAD-092). Avant tout module, Planification fixe le départ :
+//   - d'un invalide sans emploi au 1er janvier : au premier mois où l'âge lui ouvre le droit. Sa pension
+//     d'invalidité prend fin à cet âge, remplacée par une pension de vieillesse (L. 341-15 CSS) ;
+//   - d'un inapte hors de la fonction publique : ce même mois, ou après un délai tiré une fois pour toutes
+//     (DepartureParams::delai_inaptes, répartition publiée des départs par âge).
+// Ils partent au taux plein : leur date ne dépend ni du module, ni de ses paramètres, ni des montants. Un invalide qui
+// travaille garde sa pension d'invalidité jusqu'à ce qu'il demande l'autre (L. 341-16) : son module décide, comme
+// pour un inapte devenu agent public. Avec une pension publique, le départ attend l'âge de celle-ci. Aucun des deux
+// ne part plus tôt pour carrière longue.
+//
 // === TauxPlein : le départ ===
 //
 // Règle de comportement (pas de droit) : chacun part au taux plein, dès que

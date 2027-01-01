@@ -96,6 +96,7 @@ Chaque personne reçoit une fois pour toutes un état, `aucune`, `inapte` (au tr
 
 - **Portée** : les carrières d'avant T0 et la simulation. Les taux d'emploi par sexe, âge et année restent ceux des séries : l'accès des autres personnes est recalculé.
 - **Droits** : un ex-invalide valide quatre trimestres assimilés par an, cotisés compris (R. 351-12, 3° CSS).
+- **Départ** : `departure.delai_inaptes` donne la part des inaptes qui partent dans chacune des années suivant l'âge où le droit s'ouvre. Les modules de départ ne choisissent ni pour eux, ni pour les invalides sans emploi.
 
 ## Départs d'avant T0 : `departure.passes`
 

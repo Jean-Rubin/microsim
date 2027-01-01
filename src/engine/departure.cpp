@@ -17,6 +17,7 @@
 #include "microsim/legislation/pension_publique.hpp"
 #include "microsim/legislation/rafp.hpp"
 #include "microsim/macro/hypotheses.hpp"
+#include "microsim/population/inaptitude.hpp"
 #include "microsim/rng/philox.hpp"
 #include "microsim/table/group_index.hpp"
 
@@ -223,6 +224,33 @@ public:
     [[nodiscard]] bool peut_partir(PersonId p, Date d) const noexcept {
         const std::optional<Date>& deces = death_[p];
         return ep_.start[situation(p, d)] < d && (!deces || *deces > d);
+    }
+
+    /// p est inapte ou invalide, et sa situation au 1er janvier fait que son départ ne dépend pas du module
+    /// (Planification::planifier_inaptes).
+    [[nodiscard]] bool depart_d_inapte(PersonId p) const noexcept {
+        const std::optional<Date>& debut = debut_inaptitude(p);
+        if (!debut || *debut > debut_) {
+            return false;
+        }
+        const EpisodeState s = ep_.state[situation(p, debut_)];
+        return !is_employment(s) || (s == EpisodeState::EmploymentPrivate &&
+                                     familles_.colonnes().inaptitude[p] == Inaptitude::Inapte);
+    }
+
+    /// Pour chaque restant, par personne : l'inaptitude lui ouvre le droit depuis au moins `delai(p)` à la date d.
+    template <class Delai>
+    [[nodiscard]] std::vector<unsigned char> inaptitude_ouverte(Date d, Delai&& delai) {
+        LotOuverture lot;
+        for (const PersonId p : restants_) {
+            lot.ajouter(p, birth_[p], first_of_month_plus(d, -delai(p)), debut_inaptitude(p));
+        }
+        journaliser(lot.executer(*ctx_), lot);
+        std::vector<unsigned char> ouvert(n_, 0);
+        for (std::size_t i = 0; i < lot.size(); ++i) {
+            ouvert[lot.person(i).value()] = lot.atteint(i) ? 1 : 0;
+        }
+        return ouvert;
     }
 
     /// La réforme du 1er septembre 2023 peut refermer le droit pour carrière longue de p dans
@@ -585,6 +613,7 @@ public:
         tous.insert(tous.end(), ps.begin(), ps.end());
         essais_.emplace(v, ctx, situations_, yctx, tous);
         essais_->mettre_en_lice(std::move(ps));
+        planifier_inaptes(params);
     }
     Planification(const Planification&) = delete;  // essais_ désigne situations_
     Planification& operator=(const Planification&) = delete;
@@ -600,6 +629,69 @@ public:
         }
     }
 
+private:
+    /// Départs que le module ne choisit pas (EAD-092) : ils ne dépendent ni de sa règle ni de ses paramètres.
+    ///   - invalide sans emploi au 1er janvier : sa pension d'invalidité est remplacée d'office au premier mois où le
+    ///     droit est ouvert (L. 341-15 CSS) ;
+    ///   - inapte, hors de la fonction publique : au terme d'un délai permanent, tiré une fois, depuis ce mois-là
+    ///     (DepartureParams::delai_inaptes).
+    /// Un invalide qui travaille demande sa retraite quand il le veut (L. 341-16) : le module décide. Avec une pension
+    /// publique, le départ attend aussi l'ouverture de celle-ci. Ces personnes ne restent pas en lice.
+    void planifier_inaptes(const DepartureParams& params) {
+        std::vector<PersonId> autres;
+        std::vector<PersonId> inaptes;
+        for (const PersonId p : essais_->restants()) {
+            (essais_->depart_d_inapte(p) ? inaptes : autres).push_back(p);
+        }
+        if (inaptes.empty()) {
+            return;
+        }
+        std::vector<std::chrono::months> delai(v_.read<persons::BirthDate>().size(), std::chrono::months{0});
+        for (const PersonId p : inaptes) {
+            if (v_.read<persons::Inaptitude>()[p] == Inaptitude::Inapte) {
+                delai[p.value()] = delai_inapte(params, p);
+            }
+        }
+        const auto delai_de = [&](PersonId p) { return delai[p.value()]; };
+        essais_->mettre_en_lice(std::move(inaptes));
+        essais_->retirer_si([&, ouvert = essais_->inaptitude_ouverte(essais_->mois(11), delai_de)](PersonId p) {
+            return ouvert[p.value()] == 0;
+        });
+        std::vector<PersonId> attendent{essais_->restants().begin(), essais_->restants().end()};
+        for (int m = 0; m < 12 && !attendent.empty(); ++m) {
+            const Date d = essais_->mois(m);
+            essais_->mettre_en_lice(attendent);
+            const std::vector<unsigned char> ouvert = essais_->inaptitude_ouverte(d, delai_de);
+            essais_->retirer_si([&](PersonId p) { return ouvert[p.value()] == 0; });
+            essais_->essayer(d, Essai::Depart);
+            for (const PersonId p : essais_->restants()) {
+                if (essais_->issue(p).ouvert && essais_->peut_partir(p, d)) {
+                    planifier(p, d, essais_->issue(p));
+                    std::erase(attendent, p);
+                }
+            }
+        }
+        essais_->mettre_en_lice(std::move(autres));
+    }
+
+    /// Mois entre l'âge où l'inaptitude ouvre le droit et le départ : aucun la première année, puis uniforme dans
+    /// l'année tirée ; à l'issue de la dernière pour qui n'est parti dans aucune.
+    [[nodiscard]] std::chrono::months delai_inapte(const DepartureParams& params, PersonId p) const noexcept {
+        const auto u = rng::uniforms<2>(cle_inaptitude(seed_, replication_), p, rng::EventRank{1});
+        double reste = u[0];
+        int annee = 0;
+        for (const double part : params.delai_inaptes) {
+            if (reste < part) {
+                break;
+            }
+            reste -= part;
+            ++annee;
+        }
+        const bool dans_une_annee = annee > 0 && annee < static_cast<int>(params.delai_inaptes.size());
+        return std::chrono::months{12 * annee + (dans_une_annee ? std::min(11, static_cast<int>(12.0 * u[1])) : 0)};
+    }
+
+public:
     /// Une fois tous les départs planifiés : retraites progressives, puis effets au régime général.
     /// Après cet appel, essais() n'a plus de sens.
     void planifier_effets(EffetRg regle = EffetRg::AuTauxPlein) {

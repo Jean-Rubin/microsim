@@ -187,5 +187,7 @@ TEST_CASE("Inaptitude : paramètres refusés", "[fast][population][inaptitude]")
     CHECK(refuse([](InaptitudeParams& p) { p.ex_invalides.acces[0][0] = -1.0; }));
     CHECK(refuse([](InaptitudeParams& p) { p.cessation = -0.1; }));
     CHECK(refuse([](InaptitudeParams& p) { p.diplome = {0.0, 0.0, 0.0}; }));
-    CHECK(refuse([](InaptitudeParams& p) { p.depart_par_annee[0] = 0.9; }));
+    EngineParams p;
+    p.departure.delai_inaptes[0] = 0.9;
+    CHECK_FALSE(check_params(p).has_value());
 }

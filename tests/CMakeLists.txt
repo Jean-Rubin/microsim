@@ -74,6 +74,7 @@ add_executable(microsim_tests
   calibration/test_calage.cpp
   engine/test_bilan.cpp
   engine/test_carriere_longue.cpp
+  engine/test_depart_inaptes.cpp
   engine/test_departure.cpp
   engine/test_apres_depart.cpp
   engine/test_cumul_emploi.cpp

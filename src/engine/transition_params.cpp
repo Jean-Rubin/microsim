@@ -202,9 +202,9 @@ Result check_params(const EngineParams& p, const ValidationBounds& b) {
             }
         }
     }
-    if (!std::ranges::all_of(sante.depart_par_annee, is_probability) ||
-        std::accumulate(sante.depart_par_annee.begin(), sante.depart_par_annee.end(), 0.0) > 1.0 + 1e-9) {
-        return fail("labour.inaptitude.depart_par_annee", "hors de [0, 1], ou de somme supérieure à 1");
+    if (!std::ranges::all_of(p.departure.delai_inaptes, is_probability) ||
+        std::accumulate(p.departure.delai_inaptes.begin(), p.departure.delai_inaptes.end(), 0.0) > 1.0 + 1e-9) {
+        return fail("departure.delai_inaptes", "hors de [0, 1], ou de somme supérieure à 1");
     }
     const auto& enfants = l.enfants;
     if (!is_rate(enfants.exposant_acces) || !is_rate(enfants.exposant_retrait) ||

@@ -284,6 +284,7 @@ TEST_CASE("HasardCale : le module égale un balayage complet des 12 mois", "[fas
     std::size_t publics = 0;
     std::size_t traversees = 0;  // deux ans de services atteints entre janvier et décembre
     std::size_t longues = 0;     // départs pour carrière longue
+    std::size_t gouvernes = 0;   // départs d'inaptes et d'invalides, que le module ne choisit pas
 
     const std::vector<std::pair<const legislation::ContexteRg*, Year>> runs{
         {&reference, 2020y}, {&reference, 2023y}, {&duree_abaissee.context(), 2023y},
@@ -294,7 +295,10 @@ TEST_CASE("HasardCale : le module égale un balayage complet des 12 mois", "[fas
         const rng::StreamKey key{kSeed, rng::StreamId::Depart, annee, rep};
         for (const PersonId p : initial.table<Persons>().row_ids()) {
             std::optional<Date> expected;
-            if (naif.candidat(p, annee, dp.age_examen)) {
+            if (naif.candidat(p, annee, dp.age_examen) && naif.gouverne(p, annee)) {
+                expected = naif.depart_gouverne(*ctx, p, annee, dp.delai_inaptes, kSeed, rep);
+                gouvernes += expected ? 1U : 0U;
+            } else if (naif.candidat(p, annee, dp.age_examen)) {
                 const double e = -std::log(rng::uniform(key, p, rng::EventRank{0}, rng::DrawIndex{0}));
                 double h = 0.0;
                 IssueNaive issue;
@@ -327,6 +331,7 @@ TEST_CASE("HasardCale : le module égale un balayage complet des 12 mois", "[fas
     CHECK(publics > 0);
     CHECK(longues > 0);
     CHECK(traversees > 0);
+    CHECK(gouvernes > 40);
 }
 
 TEST_CASE("HasardCale : un risque plus faible chaque mois ne fait jamais partir plus tôt", "[fast][long][engine]") {

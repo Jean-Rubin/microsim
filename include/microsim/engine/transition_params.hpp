@@ -328,6 +328,9 @@ struct DepartureParams {
     ValeurOptionParams valeur;
     DepartsPassesParams passes;
     RetraiteProgressiveParams progressive;
+    /// Inaptes au travail (persons::Inaptitude) : part de ceux qui partent dans chacune des années qui suivent l'âge où
+    /// l'inaptitude ouvre le droit (EAD-092). Le reste part à l'issue de la dernière. Commun à tous les modules.
+    std::array<double, 5> delai_inaptes{0.689, 0.169, 0.057, 0.054, 0.031};
 };
 
 /// Sorties d'emploi des seniors (J5, tâche 13 bis) : multiplicateur, par sexe et tranche d'âge, des risques de

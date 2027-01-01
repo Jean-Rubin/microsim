@@ -625,6 +625,29 @@ TEST_CASE("scénario : emploi des retraités, paramètres et hash", "[fast][scen
                     ScenarioErrorKind::InvalidValue, "engine.cumul_emploi.quotite_partielle"));
 }
 
+TEST_CASE("scénario : inaptes et ex-invalides, interrupteur booléen et départs", "[fast][scenario]") {
+    const TempDir dir;
+    const auto f = dir.write("min.toml", required_keys() + "[engine.labour.inaptitude]\nactive = false\n");
+    const ResolvedScenario coupe = resolve_ok(f, {"name=\"x\""});
+    CHECK_FALSE(engine_params(coupe.scenario).labour.inaptitude.active);
+    const ResolvedScenario defaut = resolve_ok(f, {"name=\"x\"", "engine.labour.inaptitude.active=true"});
+    CHECK(engine_params(defaut.scenario).labour.inaptitude.active);
+    CHECK(defaut.sha256 != coupe.sha256);
+
+    // Un booléen s'écrit true ou false, sans guillemets : ni 0 ou 1, ni texte.
+    for (const char* v : {"0", "1", "1.0", "\"true\""}) {
+        INFO(v);
+        CHECK(has_error(resolve_err(f, {"name=\"x\"", std::string{"engine.labour.inaptitude.active="} + v}),
+                        ScenarioErrorKind::WrongType, "engine.labour.inaptitude.active"));
+    }
+
+    // Parts des départs par année de délai : des probabilités, de somme au plus 1.
+    const ResolvedScenario r = resolve_ok(f, {"name=\"x\"", "departure.delai_inaptes=[0.5, 0.5, 0, 0, 0]"});
+    CHECK(engine_params(r.scenario).departure.delai_inaptes == std::array{0.5, 0.5, 0.0, 0.0, 0.0});
+    CHECK(has_error(resolve_err(f, {"name=\"x\"", "departure.delai_inaptes=[0.9, 0.2, 0, 0, 0]"}),
+                    ScenarioErrorKind::InvalidValue, "departure.delai_inaptes"));
+}
+
 TEST_CASE("scénario : immigration, absente par défaut, fichier obligatoire quand elle ne l'est pas", "[fast][scenario]") {
     const TempDir dir;
     const auto f = dir.write("min.toml", required_keys());

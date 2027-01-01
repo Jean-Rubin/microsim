@@ -110,6 +110,27 @@ inline Population agents_avant_rejeu(rng::Seed seed, std::uint32_t households) {
         add_episode(pop, radie, jour(2005, 1, 1), std::nullopt, EpisodeState::EmploymentPrivate, Cents{2'000'000});
         add_filiation(pop, radie, add_person(pop, add_household(pop), jour(1997, 5, 10)));
     }
+    // Inaptes et invalides de 55 à 64 ans en 2020, dans chaque situation au dernier jour : sans emploi, en emploi
+    // privé ou public ; un sur quatre a douze ans de services publics.
+    for (int k = 0; k < 160; ++k) {
+        const auto jour = [](int y, int m, unsigned d) { return sys_days{year{y} / month{static_cast<unsigned>(m)} / day{d}}; };
+        constexpr std::array kDernier{EpisodeState::SicknessDisability, EpisodeState::EmploymentPrivate,
+                                      EpisodeState::Inactivity, EpisodeState::EmploymentFpSedentaire,
+                                      EpisodeState::UnemploymentUncompensated};
+        const PersonId p = add_person(pop, add_household(pop), jour(1958 + k % 8, 1 + k % 12, 1U + static_cast<unsigned>(k % 28)));
+        pop.get_mut<persons::Inaptitude>()[p] = k / 5 % 2 == 0 ? Inaptitude::Inapte : Inaptitude::ExInvalide;
+        pop.get_mut<persons::DebutInaptitude>()[p] = Date{jour(2000 + k % 15, 1, 1)};
+        const Date services = jour(1983, 1, 1);
+        const Date dernier = jour(2012 + k % 7, 1 + k % 12, 1);
+        if (k / 10 % 4 == 0) {
+            add_episode(pop, p, services, jour(1995, 1, 1), EpisodeState::EmploymentFpSedentaire, Cents{1'900'000});
+            add_episode(pop, p, jour(1995, 1, 1), dernier, EpisodeState::EmploymentPrivate, Cents{1'900'000});
+        } else {
+            add_episode(pop, p, services, dernier, EpisodeState::EmploymentPrivate, Cents{1'900'000});
+        }
+        const EpisodeState s = kDernier.at(static_cast<std::size_t>(k) % 5);
+        add_episode(pop, p, dernier, std::nullopt, s, is_employment(s) ? Cents{1'900'000} : Cents{0});
+    }
     return pop;
 }
 
@@ -213,6 +234,49 @@ public:
         // départ s'est fait ainsi.
         const bool admise = !depart || *depart < debut || depart_anticipe;
         return par_carriere_longue(regime_general(admise ? longue : sans_longue, true), age_legal);
+    }
+
+    /// p est invalide et sans emploi, ou inapte et hors de l'emploi public, au 1er janvier : aucun module ne
+    /// choisit son départ (EAD-092).
+    [[nodiscard]] bool gouverne(PersonId p, Year annee) const {
+        const std::optional<Date> debut = pop_->get<persons::DebutInaptitude>()[p];
+        const EpisodeState s = pop_->get<episodes::State>()[ep_groups_[p].back()];
+        return debut && *debut <= first_day_of(annee) &&
+               (!is_employment(s) ||
+                (s == EpisodeState::EmploymentPrivate && pop_->get<persons::Inaptitude>()[p] == Inaptitude::Inapte));
+    }
+
+    /// Son départ dans `annee` : premier mois où l'inaptitude ouvre le droit depuis le délai tiré, et où tous ses
+    /// régimes l'admettent.
+    [[nodiscard]] std::optional<Date> depart_gouverne(const legislation::ContexteRg& ctx, PersonId p, Year annee,
+                                                      const std::array<double, 5>& parts, rng::Seed seed,
+                                                      rng::Replication replication) const {
+        int delai = 0;
+        if (pop_->get<persons::Inaptitude>()[p] == Inaptitude::Inapte) {
+            const rng::StreamKey cle{seed, rng::StreamId::Inaptitude, Year{0}, replication};
+            const double u = rng::uniform(cle, p, rng::EventRank{1}, rng::DrawIndex{0});
+            const double v = rng::uniform(cle, p, rng::EventRank{1}, rng::DrawIndex{1});
+            double cumul = 0.0;
+            int classe = 0;
+            while (classe < 5 && u >= cumul + parts.at(static_cast<std::size_t>(classe))) {
+                cumul += parts.at(static_cast<std::size_t>(classe));
+                ++classe;
+            }
+            delai = classe == 0 ? 0 : classe == 5 ? 60 : 12 * classe + static_cast<int>(12.0 * v);
+        }
+        for (int m = 0; m < 12; ++m) {
+            const Date d = first_of_month_plus(first_day_of(annee), std::chrono::months{m});
+            legislation::LotLiquidationRg age;
+            age.ouvrir(p, pop_->get<persons::BirthDate>()[p], first_of_month_plus(d, std::chrono::months{-delai}), {},
+                       {std::nullopt, std::nullopt, pop_->get<persons::DebutInaptitude>()[p]});
+            age.fermer();
+            REQUIRE(age.executer(ctx).has_value());
+            if (age.statut(0) == legislation::StatutLiquidation::Liquidee && situation_commencee(p, d) &&
+                essayer(ctx, p, annee, m).ouvert) {
+                return d;
+            }
+        }
+        return std::nullopt;
     }
 
     /// Retraite progressive au 1er du mois m, à la quotité `q` : elle s'ouvre si le régime général et,

@@ -317,6 +317,9 @@ public:
         if (!essais_.candidat(p, annee_, params_->departure.age_examen)) {
             return std::nullopt;
         }
+        if (essais_.gouverne(p, annee_)) {
+            return essais_.depart_gouverne(*ctx_, p, annee_, params_->departure.delai_inaptes, kSeed, kRep0);
+        }
         const Date limite = derniere_date(pop_->get<persons::BirthDate>()[p]);
         std::optional<Date> meilleur;
         double haute = 0.0;

@@ -145,7 +145,7 @@ Principes transverses [D] :
 | `ReductionsCumul` | cumul d'un emploi et d'une retraite (J4 bis), une ligne par retraité et par année où il travaille : règle, revenu, réduction des pensions de base et des complémentaires, pension de base suspendue. `Pensions` garde le montant dû ; servi = dû − réduction − suspension |
 | `DroitsCumul` | droits acquis en cumul intégral (J4 bis), une ligne par personne et par année du seul emploi qui en donne : premier jour, salaire porté au compte, trimestres, durée, points Agirc-Arrco. À part des `Droits` : la première pension ne les lit jamais |
 
-Les personnes portent aussi la date de départ et la date d'effet au régime général planifiées pour l'année à venir (`PlannedRetirement` et `PlannedEffetRg`, écrites par le module de départ, lues l'année suivante), la marque d'un départ, planifié ou fait, que seule la règle des carrières longues ouvre (`DepartAnticipe`), et la date d'effet planifiée d'une retraite progressive (`PlannedProgressive`). Le journal `LegislationLog` (année, personne, appel, erreur) recueille les échecs du backend ; il n'est pas un état du monde et la simulation s'arrête sur toute ligne nouvelle.
+Les personnes portent aussi la date de départ et la date d'effet au régime général planifiées pour l'année à venir (`PlannedRetirement` et `PlannedEffetRg`, écrites par le module de départ, lues l'année suivante), la marque d'un départ, planifié ou fait, que seule la règle des carrières longues ouvre (`DepartAnticipe`), et la date d'effet planifiée d'une retraite progressive (`PlannedProgressive`). Elles portent enfin leur état d'inaptitude ou d'invalidité et son début (`Inaptitude`, `DebutInaptitude`, J5), tirés une fois pour toutes. Le journal `LegislationLog` (année, personne, appel, erreur) recueille les échecs du backend ; il n'est pas un état du monde et la simulation s'arrête sur toute ligne nouvelle.
 
 **[P]** Identifiants stables égaux aux indices :
 
@@ -242,6 +242,8 @@ Interface commune : à partir de l'état légal d'un individu, le module renvoie
 | `TauxPlein` | Départ dès que le taux plein est atteint (ou à l'âge d'annulation de la décote) | J1 |
 | `HasardCale` | Risque mensuel selon l'âge et l'écart au taux plein (décote, taux plein, surcote) | J3 |
 | `ValeurOption` | Arbitrage à la Stock-Wise | J5 |
+
+**[D, J5, tâche 13 ter]** Ces modules ne choisissent pas pour tout le monde. Un pensionné d'invalidité sans emploi part d'office au premier mois où le droit s'ouvre (L. 341-15 CSS), et un inapte au travail au terme d'un délai tiré une fois (répartition publiée), au taux plein (EAD-006, EAD-092). L'état est imputé (`persons::Inaptitude`, `engine.labour.inaptitude`), avec un interrupteur.
 
 **[D, J3, tâche 4]** `HasardCale` : chaque 1er du mois où le droit est ouvert, avec ou sans décote, on part avec la probabilité 1 − exp(−λ). λ est nul avant l'ouverture des droits et infini à un âge maximal (70 ans). Une horloge exponentielle par personne et par année de départ (flux `Depart`, § 9) : un risque plus faible chaque mois ne fait jamais partir plus tôt. Paramètres arbitraires jusqu'au calage de J5. Une réforme change aussi l'écart au taux plein à date égale : avec un âge d'ouverture relevé, la surcote commence plus tard, et certaines personnes partent plus tôt parce que le risque est plus élevé au taux plein qu'en surcote. C'est un effet du comportement choisi, à garder en tête lors du calage.
 

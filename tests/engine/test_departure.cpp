@@ -250,6 +250,7 @@ TEST_CASE("départ : le module égale un balayage complet des 12 mois", "[fast][
     const Population initial = population_avec_agents(kSeed, 90);
     const DepartureParams dp;
     const EssaiNaif naif{initial};
+    std::size_t gouvernes = 0;  // départs d'inaptes et d'invalides, que le module ne choisit pas
     std::size_t publics = 0;    // départs avec une pension publique
     std::size_t radies = 0;     // départs avec deux ans de services, mais finis avant 2011 : aucun droit public
     std::size_t traversees = 0; // deux ans de services atteints dans l'année
@@ -278,7 +279,10 @@ TEST_CASE("départ : le module égale un balayage complet des 12 mois", "[fast][
         for (const PersonId p : initial.table<Persons>().row_ids()) {
             std::optional<Date> expected;
             bool longue = false;
-            if (naif.candidat(p, annee, dp.age_examen)) {
+            if (naif.candidat(p, annee, dp.age_examen) && naif.gouverne(p, annee)) {
+                expected = naif.depart_gouverne(ctx, p, annee, dp.delai_inaptes, kSeed, rng::Replication{0});
+                gouvernes += expected ? 1U : 0U;
+            } else if (naif.candidat(p, annee, dp.age_examen)) {
                 ++candidates;
                 for (int m = 0; m < 12 && !expected; ++m) {
                     const Date d = first_of_month_plus(first_day_of(annee), months{m});
@@ -335,6 +339,7 @@ TEST_CASE("départ : le module égale un balayage complet des 12 mois", "[fast][
     CHECK(radies > 0);
     CHECK(traversees > 0);
     CHECK(perdus > 0);
+    CHECK(gouvernes > 40);
 }
 
 TEST_CASE("départ : nombres aléatoires communs sous « âge d'ouverture + 1 an »", "[fast][long][engine]") {

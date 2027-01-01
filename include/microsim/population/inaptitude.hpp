@@ -70,10 +70,6 @@ struct InaptitudeParams {
     /// Risque annuel, très grand, de passer d'un autre état sans emploi à l'invalidité : une semaine en moyenne.
     static constexpr double kBascule = 52.0;
 
-    /// Départ d'un inapte : délai depuis l'âge où l'inaptitude ouvre le droit, par année entière (EAD-092). Le reste
-    /// part à l'issue de la dernière.
-    std::array<double, 5> depart_par_annee{0.689, 0.169, 0.057, 0.054, 0.031};
-
     [[nodiscard]] const Loi& loi(Inaptitude i) const noexcept {
         return i == Inaptitude::ExInvalide ? ex_invalides : inaptes;
     }
