@@ -614,8 +614,11 @@ TEST_CASE("backend natif : acquisition annuelle = Catala", "[fast][legislation]"
         std::vector<Jours> chomage;
         std::vector<Trimestres> arret;
         std::vector<months> avpf;
+        const bool avec_invalidite = *rc::gen::inRange(0, 3) != 0;
+        std::vector<Trimestres> invalidite;
         for (std::size_t i = 0; i < n; ++i) {
             person.emplace_back(static_cast<PersonId::rep>(i));
+            invalidite.emplace_back(parfois_anormal(*rc::gen::inRange(0, 5), -1, 5));
             // Un lot sans assiette n'a pas de mois d'AVPF : une assertion de la règle, vérifiée plus bas.
             const int m = v.assiette_avpf_mensuelle > Cents{0} && *rc::gen::inRange(0, 2) == 0 ? *rc::gen::inRange(0, 13) : 0;
             avpf.emplace_back(parfois_anormal(m, -1, 13));
@@ -644,6 +647,9 @@ TEST_CASE("backend natif : acquisition annuelle = Catala", "[fast][legislation]"
             AcquisitionRgIn in{person, salaire, chomage, arret, {}};
             if (avec_avpf) {
                 in.mois_avpf = avpf;
+            }
+            if (avec_invalidite) {
+                in.trimestres_invalidite = invalidite;
             }
             x.statut = backend.acquisition_rg(annee, in, AcquisitionRgOut{x.porte, x.cotises, x.assimiles, x.parents});
             for (const LegislationFailure& f : x.statut ? std::vector<LegislationFailure>{} : x.statut.error()) {

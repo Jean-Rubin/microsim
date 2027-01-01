@@ -111,6 +111,18 @@ struct Names<Regime> {
     }
 };
 template <>
+struct Names<Inaptitude> {
+    static constexpr std::array values{Inaptitude::Aucune, Inaptitude::Inapte, Inaptitude::ExInvalide};
+    static constexpr std::string_view name(Inaptitude v) {
+        switch (v) {
+            case Inaptitude::Aucune: return "aucune";
+            case Inaptitude::Inapte: return "inapte";
+            case Inaptitude::ExInvalide: return "ex_invalide";
+        }
+        return "?";
+    }
+};
+template <>
 struct Names<VersantFp> {
     static constexpr std::array values{VersantFp::Etat, VersantFp::TerritorialHospitalier};
     static constexpr std::string_view name(VersantFp v) {

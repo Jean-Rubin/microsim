@@ -342,7 +342,9 @@ PersonId add_person(Population& pop, HouseholdId hh, Date birth, std::optional<D
                                        Field<persons::PlannedProgressive>{std::nullopt},
                                        Field<persons::EffetSalaire>{MilliLog{0}},
                                        Field<persons::Arrivee>{std::nullopt},
-                                       Field<persons::RangAvpf>{kRangAvpfMax});
+                                       Field<persons::RangAvpf>{kRangAvpfMax},
+                                       Field<persons::Inaptitude>{Inaptitude::Aucune},
+                                       Field<persons::DebutInaptitude>{std::nullopt});
 }
 
 UnionId add_union(Population& pop, PersonId a, PersonId b, Date start, std::optional<Date> end,

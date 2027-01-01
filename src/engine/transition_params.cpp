@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <numeric>
 #include <utility>
 
 namespace microsim {
@@ -169,6 +170,41 @@ Result check_params(const EngineParams& p, const ValidationBounds& b) {
         if (!std::ranges::all_of(par_age, is_rate)) {
             return fail("sorties_seniors.multiplicateur", "négatif ou non fini");
         }
+    }
+    const InaptitudeParams& sante = l.inaptitude;
+    for (const InaptitudeParams::Loi* loi : {&sante.inaptes, &sante.ex_invalides}) {
+        if (!std::ranges::all_of(loi->part, is_probability) || !is_probability(loi->part_avant)) {
+            return fail("labour.inaptitude.part", "hors de [0, 1]");
+        }
+        if (loi->ages[0] < 0 || loi->ages[1] <= loi->ages[0] || loi->ages[2] <= loi->ages[1]) {
+            return fail("labour.inaptitude.ages", "négatifs ou non strictement croissants");
+        }
+        for (const auto& par_sexe : {loi->acces, loi->perte}) {
+            if (!std::ranges::all_of(par_sexe[0], is_rate) || !std::ranges::all_of(par_sexe[1], is_rate)) {
+                return fail("labour.inaptitude", "multiplicateur négatif ou non fini");
+            }
+        }
+    }
+    if (!is_rate(sante.cessation) || !is_rate(sante.reprise) || sante.age_carriere < 0) {
+        return fail("labour.inaptitude", "risque ou âge négatif ou non fini");
+    }
+    if (!std::ranges::all_of(sante.diplome, is_rate) ||
+        *std::ranges::max_element(sante.diplome) <= 0.0) {
+        return fail("labour.inaptitude.diplome", "négatifs, non finis ou tous nuls");
+    }
+    for (const Sex s : {Sex::Male, Sex::Female}) {
+        for (const DiplomeParams::Poids& w : p.diplomes.poids[sex_index(s)]) {
+            for (std::size_t d = 0; d < 3; ++d) {
+                const double part = sante.part(Inaptitude::Inapte, s, d, w) + sante.part(Inaptitude::ExInvalide, s, d, w);
+                if (!(part <= 1.0)) {
+                    return fail("labour.inaptitude.part", "plus d'une personne sur une, pour un diplôme");
+                }
+            }
+        }
+    }
+    if (!std::ranges::all_of(sante.depart_par_annee, is_probability) ||
+        std::accumulate(sante.depart_par_annee.begin(), sante.depart_par_annee.end(), 0.0) > 1.0 + 1e-9) {
+        return fail("labour.inaptitude.depart_par_annee", "hors de [0, 1], ou de somme supérieure à 1");
     }
     const auto& enfants = l.enfants;
     if (!is_rate(enfants.exposant_acces) || !is_rate(enfants.exposant_retrait) ||

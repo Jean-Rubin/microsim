@@ -283,7 +283,8 @@ public:
         legislation::LotAcquisitionRg acq;
         acq.commencer(ctx, 2023y);
         acq.ajouter(p, jusqu_a(sys_days{2023y / 7 / 1}), sys_days{2023y / 7 / 1},
-                    legislation::mois_avpf(ctx, liens_, p, ep, ep_groups_[p], fenetre(sys_days{2023y / 7 / 1})));
+                    legislation::mois_avpf(ctx, liens_, p, ep, ep_groups_[p], fenetre(sys_days{2023y / 7 / 1})),
+                    legislation::trimestres_invalidite(liens_, p, ep, ep_groups_[p], fenetre(sys_days{2023y / 7 / 1})));
         REQUIRE(acq.executer(ctx).has_value());
         f.annee_2023 = legislation::TrimestresAnnee{acq.trimestres_cotises(0), acq.trimestres_assimiles(0),
                                                      acq.trimestres_avpf(0)};
@@ -321,7 +322,8 @@ private:
         }
         const BilanAnnuel b = bilan(ep, ep_groups_[p], Fenetre{debut, arret});
         if (arret > debut && b.actif()) {
-            acq.ajouter(p, b, d, legislation::mois_avpf(ctx, liens_, p, ep, ep_groups_[p], Fenetre{debut, arret}));
+            acq.ajouter(p, b, d, legislation::mois_avpf(ctx, liens_, p, ep, ep_groups_[p], Fenetre{debut, arret}),
+                        legislation::trimestres_invalidite(liens_, p, ep, ep_groups_[p], Fenetre{debut, arret}));
         }
         REQUIRE(acq.executer(ctx).has_value());
         carriere.ouvrir(p, d, dr_groups_[p]);

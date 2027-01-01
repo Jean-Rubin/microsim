@@ -130,6 +130,26 @@ constexpr void describe(V& v, EffetEnfants& p) {
     v.field("retrait_age", p.retrait_age, "multiplicateur de ce passage, selon les mêmes âges");
 }
 template <class V>
+constexpr void describe(V& v, InaptitudeParams::Loi& p) {
+    v.field("part", p.part, "part d'une génération, par sexe (Male, Female)");
+    v.field("ages", p.ages, "début : âges atteints, bornes des deux tranches, la dernière exclue");
+    v.field("part_avant", p.part_avant, "probabilité que le début tombe dans la première tranche");
+    v.field("acces", p.acces, "multiplicateur de l'accès à l'emploi, par sexe, avant puis après le début (2 × 2)");
+    v.field("perte", p.perte, "multiplicateur de la perte d'emploi, par sexe, avant puis après le début (2 × 2)");
+}
+template <class V>
+constexpr void describe(V& v, InaptitudeParams& p) {
+    v.field("active", p.active, "faux : ni inapte ni ex-invalide, comme avant la tâche 13 ter de J5");
+    v.field("inaptes", p.inaptes, "inaptes au travail, sans pension d'invalidité");
+    v.field("ex_invalides", p.ex_invalides, "pensionnés d'invalidité ; après le début, cessation et reprise seules comptent");
+    v.field("age_carriere", p.age_carriere, "âge à partir duquel leur carrière s'écarte de celle des autres");
+    v.field("diplome", p.diplome, "risque relatif d'être inapte ou ex-invalide, par diplôme (None, Secondary, Higher)");
+    v.field("cessation", p.cessation, "risque annuel d'un invalide de cesser un emploi privé");
+    v.field("reprise", p.reprise, "risque annuel d'un invalide de reprendre un emploi");
+    v.field("depart_par_annee", p.depart_par_annee,
+            "inaptes : part des départs par année depuis l'âge où l'inaptitude ouvre le droit ; le reste ensuite");
+}
+template <class V>
 constexpr void describe(V& v, LabourParams& p) {
     v.field("annual_rates", p.annual_rates, "risques annuels de l'état i vers l'état j (8 × 8)");
     v.field("age_cuts", p.age_cuts, "coupures d'âge des multiplicateurs");
@@ -143,6 +163,7 @@ constexpr void describe(V& v, LabourParams& p) {
     v.field("acces_public_tardif", p.acces_public_tardif, "multiplicateur de l'accès à l'emploi public à partir de cet âge");
     v.field("inactivite_sexe", p.inactivite_sexe, "multiplicateur du passage de l'emploi à l'inactivité, par sexe");
     v.field("enfants", p.enfants, "effet des enfants sur l'activité de leur mère");
+    v.field("inaptitude", p.inaptitude, "inaptes au travail et ex-invalides");
     v.omit(p.acces, "calculé au chargement depuis [baremes].taux_emploi");
     v.field("age_min_fin_etudes", p.age_min_fin_etudes,
             "âge minimal de sortie des études par diplôme, et au plus tôt à la fin de la scolarité obligatoire");

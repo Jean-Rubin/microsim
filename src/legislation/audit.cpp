@@ -1969,7 +1969,7 @@ std::vector<AuditFinding> audit_legislation(const Population& pop, const Context
 
     const FamillesRg familles{FamillesColumns{pop.get<persons::Sex>(), birth, death, pop.get<filiations::Parent>(),
                                                pop.get<filiations::Child>(), pop.get<filiations::Upbringing>(),
-                                               pop.get<persons::RangAvpf>()}};
+                                               pop.get<persons::RangAvpf>(), pop.get<persons::Inaptitude>(), pop.get<persons::DebutInaptitude>()}};
 
     // Clôture du compte au régime général : l'effet de la pension propre, sinon le décès.
     std::vector<std::optional<Date>> effet_rg(n);
@@ -2001,7 +2001,8 @@ std::vector<AuditFinding> audit_legislation(const Population& pop, const Context
             const std::optional<Date> cloture = cloture_du_compte(effet_rg[p.value()], death[p]);
             const Fenetre compte = fenetre_acquisition(y, cloture, depart[p]);
             lots[k].ajouter(p, bilan(ep, ep_groups[p], compte), cloture,
-                            mois_avpf(ctx, familles, p, ep, ep_groups[p], compte));
+                            mois_avpf(ctx, familles, p, ep, ep_groups[p], compte),
+                            trimestres_invalidite(familles, p, ep, ep_groups[p], compte));
             rows_of_lot[k].push_back(r);
         }
     }

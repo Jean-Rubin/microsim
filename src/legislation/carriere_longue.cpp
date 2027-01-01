@@ -62,7 +62,8 @@ BatchResult CarrieresLongues::compter_2023(const ContexteRg& ctx, std::span<cons
     for (const DemandeCarriereLongue& d : retenues) {
         const Fenetre compte = fenetre(d, arret_du_compte(kDernierEffet));
         prives.ajouter(d.person, bilan(publics_->ep, episodes(d.person), compte), kDernierEffet,
-                       mois_avpf(ctx, *familles_, d.person, publics_->ep, publics_->episodes_de[d.person], compte));
+                       mois_avpf(ctx, *familles_, d.person, publics_->ep, publics_->episodes_de[d.person], compte),
+                       trimestres_invalidite(*familles_, d.person, publics_->ep, publics_->episodes_de[d.person], compte));
         if (const BilanAnnuel b = jusqu_a(d, kDernierEffet); acquiert_fonction_publique(b)) {
             // Le versant ne change que des montants, que personne ne lit ici.
             const VersantFp versant = publics_->versant[d.person].value_or(VersantFp::Etat);

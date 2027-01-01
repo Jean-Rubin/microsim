@@ -72,6 +72,9 @@ struct AcquisitionRgIn {
     /// Facultative (vide : aucun) : mois d'affiliation à l'assurance vieillesse des parents au foyer
     /// (AVPF, L. 381-1 CSS ; avpf.hpp).
     std::span<const std::chrono::months> mois_avpf{};
+    /// Facultative (vide : aucun) : trimestres civils où une pension d'invalidité est payée (R. 351-12, 3° CSS ;
+    /// trimestres_invalidite, adaptation_rg.hpp).
+    std::span<const Trimestres> trimestres_invalidite{};
 };
 
 struct AcquisitionRgOut {

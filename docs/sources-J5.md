@@ -993,3 +993,39 @@ DREES, EACR, CNAV, droits directs, lu. `part_decote_rg` = décote ÷ (flux − i
 | ASPA dès l'âge d'ouverture | L. 815-1, R. 815-1 | § 4 de [sources-J3.md](sources-J3.md) |
 
 Avant le 1er septembre 2023, l'inaptitude n'abaissait pas l'âge : elle donnait seulement le taux plein à l'âge légal. Depuis, l'âge légal monte et celui des inaptes reste à 62 ans. L'écart entre les deux grandit donc avec la réforme de 2023.
+
+## 17. Inaptes et ex-invalides : état et carrière (tâche 13 ter)
+
+Les parts par sexe viennent du § 16. Le reste :
+
+| Grandeur | Source | Valeur retenue |
+| :- | :- | :- |
+| Diplôme | Insee Première n° 1946, figure 5 : 55-61 ans sans emploi pour raison de santé, 51 % sans diplôme, 40 % du CAP au bac, 9 % du supérieur (en emploi : 20, 48 et 32 %) | risques relatifs 1,80, 0,88, 0,34 : ces parts rapportées aux diplômes des 55-61 ans du modèle (28, 45 et 26 %) |
+| Début de l'invalidité | DREES, EACR, pensionnés d'invalidité de la CNAM par âge fin 2021, rapportés à la génération : environ 15 % du total final à 40 ans, 43 % à 50, 69 % à 55, 90 % à 58 | 40 % entre 32 et 49 ans, 60 % entre 50 et 61 ans |
+| Emploi des invalides | même source : la catégorie 1 (capables de travailler) fait 24 à 30 % des pensionnés | cessation de 45 % par an, reprise de 4 % |
+| Carrière avant l'état | Igas, emploi par âge des deux groupes : ex-invalides, deux tiers des hommes à 35 ans, plus de 60 % des femmes à 20 et 45 ans ; autres inaptes, moins de 60 % des hommes à 35 ans, 45 % des femmes à 45 ans | accès et perte d'emploi réglés sur les durées ci-dessous |
+
+**Durées, générations 1950 à 1958, à 62 ans**, `reference.toml`, 10⁵ personnes, graine 20201 (environ 300 à 400 personnes par case, soit ± 1 an) :
+
+| | Ex-invalides H | F | Inaptes H | F |
+| :- | -: | -: | -: | -: |
+| Années validées, source | 42 | 44 | 27 | 30 |
+| Années validées, modèle | 40,0 | 41,7 | 28,0 | 29,0 |
+| Années cotisées, source | 30 | 25 | 22 | 16 |
+| Années cotisées, modèle | 31,5 | 25,8 | 25,5 | 18,6 |
+| Part ayant la durée requise, source (deux sexes) | 67 % | | 16 % | |
+| Part ayant la durée requise, modèle | 65 % | 70 % | 9 % | 12 % |
+
+Les durées validées comptent les majorations pour enfants. Les années cotisées des inaptes sont trop
+nombreuses de 2 à 4 ans, comme celles de toute la population (§ 14).
+
+Écarts qui restent : les ex-invalides valident deux ans de moins que dans la source ; les inaptes ont un
+peu moins souvent la durée requise (9 à 12 %, contre 16 %).
+
+**Ce qui ne devait pas bouger**, avant et après, même population :
+
+| | `reference.toml` | `base-calee.toml` |
+| :- | :- | :- |
+| Taux d'emploi par sexe, quatre tranches d'âge, cinq années de 1985 à 2019 | écart moyen de + 0,2 point (hommes) et 0,0 (femmes), au plus 1,2 point | même calcul d'accès |
+| Moments de durée `calage_population` hors tolérance, sur 36 | 20, puis 18 | 9, puis 8 |
+| Somme des carrés des écarts, en tolérances | 54,2, puis 50,0 | 24,2, puis 21,0 |

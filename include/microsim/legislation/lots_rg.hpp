@@ -84,9 +84,10 @@ public:
     void commencer(const ContexteRg& ctx, Year annee);
     /// Ajoute une personne, avec le bilan de sa fenêtre (en euros de l'année de base) et le fait
     /// qui clôt son compte (cloture_du_compte), s'il est connu. `avpf` : ses mois de parent au foyer
-    /// dans la même fenêtre (mois_avpf).
+    /// dans la même fenêtre (mois_avpf) ; `invalidite` : ses trimestres de pension d'invalidité
+    /// (trimestres_invalidite).
     void ajouter(PersonId p, const BilanAnnuel& b, const std::optional<Date>& cloture,
-                 std::chrono::months avpf = std::chrono::months{0});
+                 std::chrono::months avpf = std::chrono::months{0}, Trimestres invalidite = Trimestres{0});
 
     /// Appelle le backend sur tout le lot, par tranches (voir en tête).
     [[nodiscard]] BatchResult executer(const ContexteRg& ctx);
@@ -108,6 +109,7 @@ private:
     std::vector<Jours> chomage_;
     std::vector<Trimestres> avant_arret_;
     std::vector<std::chrono::months> mois_avpf_;
+    std::vector<Trimestres> invalidite_;
     std::vector<Cents> spc_;
     std::vector<Trimestres> cotises_;
     std::vector<Trimestres> assimiles_;

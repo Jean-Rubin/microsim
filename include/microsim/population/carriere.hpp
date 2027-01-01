@@ -7,15 +7,18 @@
 // Risques proportionnels, annuels :
 //
 //   risque(i → j) = annual_rates[i][j] × âge × diplôme × sexe × ancienneté × enfants(situation, année)
-//                   × accès(sexe, année, âge)
+//                   × inaptitude(état, année) × accès(sexe, année, âge)
 //
 // Le dernier facteur ne porte que sur l'accès à l'emploi. Il est calculé au chargement
 // (population/acces_emploi.hpp) pour que les taux d'emploi suivent ceux de l'enquête Emploi, par sexe
 // et par âge, jusqu'en 2019 ; il est constant ensuite. Celui des enfants (J5, tâche 10 bis) ne vaut que pour
 // les mères : il freine leur accès à l'emploi et hâte leur passage à l'inactivité. L'accès calculé en tient
-// compte : il répartit l'emploi entre les femmes, sans en changer le total.
+// compte : il répartit l'emploi entre les femmes, sans en changer le total. De même pour les inaptes et les
+// ex-invalides (J5, tâche 13 ter), dont l'emploi plus rare est compensé par celui des autres ; une fois la pension
+// d'invalidité ouverte, les risques de l'invalide lui sont propres (InaptitudeParams::taux_invalide).
 
 #include "microsim/population/enums.hpp"
+#include "microsim/population/inaptitude.hpp"
 #include "microsim/population/synthetic_params.hpp"
 #include "microsim/types.hpp"
 
@@ -208,6 +211,8 @@ struct LabourParams {
     std::array<double, 2> inactivite_sexe{0.5, 1.5};
     /// Mères : accès à l'emploi et retrait selon leurs enfants.
     EffetEnfants enfants;
+    /// Inaptes au travail et ex-invalides : parts, début, carrière, délai du départ.
+    InaptitudeParams inaptitude;
     /// Accès à l'emploi par sexe, année et âge (calculé, population/acces_emploi.hpp).
     AccesEmploi acces;
 
@@ -257,9 +262,15 @@ struct LabourParams {
     }
 
     /// Risque annuel de i vers j, à l'âge, à l'année et à l'ancienneté donnés (hors multiplicateurs du
-    /// scénario). Constant entre deux anniversaires d'une même année. `f` : EffetEnfants::facteur de l'année.
+    /// scénario). Constant entre deux anniversaires d'une même année. `f` : EffetEnfants::facteur de l'année ;
+    /// `sante` : InaptitudeParams::facteur de l'année.
     [[nodiscard]] double annual_rate(EpisodeState from, EpisodeState to, const Profil& p, int annee, int age,
-                                     bool after_duration_threshold, const FacteurEnfants& f = {}) const noexcept {
+                                     bool after_duration_threshold, const FacteurEnfants& f = {},
+                                     const FacteurInaptitude& sante = {}) const noexcept {
+        const bool emploi_public = is_employment(from) && from != EpisodeState::EmploymentPrivate;
+        if (sante.invalide && from != to && !emploi_public) {
+            return inaptitude.taux_invalide(from, to);
+        }
         const std::size_t i = career_index(from);
         const std::size_t j = career_index(to);
         double r = annual_rates[i][j];
@@ -278,13 +289,13 @@ struct LabourParams {
         }
         if (!is_employment(from)) {
             if (is_employment(to)) {
-                r *= acces(p.sex, annee, annee - p.generation);
+                r *= sante.acces * acces(p.sex, annee, annee - p.generation);
                 if (!public_ && from != EpisodeState::Studies) {
                     r *= acces_prive_diplome[d];
                 }
             }
         } else if (!is_employment(to)) {
-            r *= perte_diplome[d] * (to == EpisodeState::Inactivity ? inactivite_sexe[sex_index(p.sex)] : 1.0);
+            r *= sante.perte * perte_diplome[d] * (to == EpisodeState::Inactivity ? inactivite_sexe[sex_index(p.sex)] : 1.0);
         }
         return after_duration_threshold ? r * after_threshold[i][j] : r;
     }

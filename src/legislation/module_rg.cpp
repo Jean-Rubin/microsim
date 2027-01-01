@@ -1195,7 +1195,8 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
     acq.commencer(ctx, t);
     const FamillesRg familles{FamillesColumns{v.read<persons::Sex>(), birth, death, v.read<filiations::Parent>(),
                                                v.read<filiations::Child>(), v.read<filiations::Upbringing>(),
-                                               v.read<persons::RangAvpf>()}};
+                                               v.read<persons::RangAvpf>(), v.read<persons::Inaptitude>(),
+                                    v.read<persons::DebutInaptitude>()}};
     LotAcquisitionAgircArrco points;
     points.commencer(ctx, t);
     LotAcquisitionFp services;
@@ -1216,7 +1217,8 @@ void LegislationRg::run(View<access> v, const YearContext& yctx) const noexcept 
         if (b.actif()) {
             const std::optional<Date> cloture = cloture_du_compte(effet, death[p]);
             const Fenetre compte = fenetre_acquisition(t, cloture, depart);
-            acq.ajouter(p, bilan(ep, eps, compte), cloture, mois_avpf(ctx, familles, p, ep, ep_groups[p], compte));
+            acq.ajouter(p, bilan(ep, eps, compte), cloture, mois_avpf(ctx, familles, p, ep, ep_groups[p], compte),
+                        trimestres_invalidite(familles, p, ep, ep_groups[p], compte));
         }
         // Le dernier emploi peut être antérieur à l'année : toute la carrière est passée.
         const ChomageIndemnise chomage = b.jours_en(EpisodeState::UnemploymentCompensated) > Jours{0}

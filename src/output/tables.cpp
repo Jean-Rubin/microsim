@@ -627,6 +627,8 @@ template <> inline constexpr std::string_view column_name<persons::PlannedProgre
 template <> inline constexpr std::string_view column_name<persons::EffetSalaire> = "effet_salaire";
 template <> inline constexpr std::string_view column_name<persons::Arrivee> = "arrivee";
 template <> inline constexpr std::string_view column_name<persons::RangAvpf> = "rang_avpf";
+template <> inline constexpr std::string_view column_name<persons::Inaptitude> = "inaptitude";
+template <> inline constexpr std::string_view column_name<persons::DebutInaptitude> = "debut_inaptitude";
 template <> inline constexpr std::string_view column_name<unions::PartnerA> = "partner_a";
 template <> inline constexpr std::string_view column_name<unions::PartnerB> = "partner_b";
 template <> inline constexpr std::string_view column_name<unions::Start> = "start";

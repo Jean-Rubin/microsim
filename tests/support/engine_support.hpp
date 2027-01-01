@@ -115,7 +115,7 @@ inline legislation::FamillesRg familles(const Population& pop) {
     return legislation::FamillesRg{legislation::FamillesColumns{
         pop.get<persons::Sex>(), pop.get<persons::BirthDate>(), pop.get<persons::DeathDate>(),
         pop.get<filiations::Parent>(), pop.get<filiations::Child>(), pop.get<filiations::Upbringing>(),
-        pop.get<persons::RangAvpf>()}};
+        pop.get<persons::RangAvpf>(), pop.get<persons::Inaptitude>(), pop.get<persons::DebutInaptitude>()}};
 }
 
 /// Trimestres pour enfants d'une personne, pour une pension à la date `effet`.

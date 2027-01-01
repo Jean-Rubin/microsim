@@ -2,6 +2,7 @@
 
 #include "microsim/calendar.hpp"
 #include "microsim/engine/draws.hpp"
+#include "microsim/population/inaptitude.hpp"
 #include "microsim/population/rang_avpf.hpp"
 #include "microsim/rng/philox.hpp"
 
@@ -158,6 +159,11 @@ private:
                                                                  tirage(i, draws::immigration::kEffetSalaire, 1)));
         a.menage = menage;
         const Diploma diplome = tirer_diplome(poids, tirage(i, draws::immigration::kDiplome));
+        const PersonId nouveau{static_cast<PersonId::rep>(v_.rows<Persons>().size())};
+        // Les poids de leur génération, et non ceux des arrivants : la part des inaptes ne dépend que de la leur.
+        const EtatInaptitude sante =
+            tirer_inaptitude(lois_.labour.inaptitude, ctx_.seed, ctx_.replication, nouveau, a.sexe, diplome, a.naissance,
+                             lois_.diplomes.de(a.sexe, static_cast<int>(year_of(a.naissance))));
         a.id = v_.append<Persons>(
             Field<persons::Sex>{a.sexe}, Field<persons::Diploma>{diplome},
             Field<persons::BirthDate>{a.naissance}, Field<persons::DeathDate>{std::nullopt},
@@ -167,8 +173,8 @@ private:
             Field<persons::DepartAnticipe>{std::nullopt}, Field<persons::DateDepart>{std::nullopt},
             Field<persons::PlannedProgressive>{std::nullopt}, Field<persons::EffetSalaire>{effet},
             Field<persons::Arrivee>{arrivee_},
-            Field<persons::RangAvpf>{tirer_rang_avpf(ctx_.seed, ctx_.replication,
-                                                     PersonId{static_cast<PersonId::rep>(v_.rows<Persons>().size())})});
+            Field<persons::RangAvpf>{tirer_rang_avpf(ctx_.seed, ctx_.replication, nouveau)},
+            Field<persons::Inaptitude>{sante.etat}, Field<persons::DebutInaptitude>{sante.debut});
         // Avant l'âge d'entrée dans l'historique, Transitions l'ouvrira.
         if (a_l_age(a.naissance, lois_.history_start_age)) {
             EpisodeState etat = EpisodeState::Studies;

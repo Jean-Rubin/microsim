@@ -31,16 +31,18 @@ void LotAcquisitionRg::commencer(const ContexteRg& ctx, Year annee) {
     chomage_.clear();
     avant_arret_.clear();
     mois_avpf_.clear();
+    invalidite_.clear();
 }
 
 void LotAcquisitionRg::ajouter(PersonId p, const BilanAnnuel& b, const std::optional<Date>& cloture,
-                               std::chrono::months avpf) {
+                               std::chrono::months avpf, Trimestres invalidite) {
     const EntreeAcquisitionRg e = entree_acquisition_rg(b, indice_salaire_);
     person_.push_back(p);
     salaire_.push_back(e.salaire_annuel);
     chomage_.push_back(e.jours_chomage_indemnise);
     avant_arret_.push_back(trimestres_avant_arret(annee_, cloture));
     mois_avpf_.push_back(avpf);
+    invalidite_.push_back(invalidite);
 }
 
 BatchResult LotAcquisitionRg::executer(const ContexteRg& ctx) {
@@ -63,13 +65,15 @@ BatchResult LotAcquisitionRg::executer(const ContexteRg& ctx) {
     const std::span<Trimestres> cotises{cotises_};
     const std::span<Trimestres> assimiles{assimiles_};
     const std::span<const std::chrono::months> mois_avpf{mois_avpf_};
+    const std::span<const Trimestres> invalidite{invalidite_};
     const std::span<Trimestres> avpf{avpf_};
     return par_tranches(n, kTrancheCatala, [&](std::size_t debut, std::size_t fin) {
         const std::size_t m = fin - debut;
         return ctx.backend.acquisition_rg(
             annee_,
             AcquisitionRgIn{person.subspan(debut, m), salaire.subspan(debut, m), chomage.subspan(debut, m),
-                            avant_arret.subspan(debut, m), mois_avpf.subspan(debut, m)},
+                            avant_arret.subspan(debut, m), mois_avpf.subspan(debut, m),
+                            invalidite.subspan(debut, m)},
             AcquisitionRgOut{spc.subspan(debut, m), cotises.subspan(debut, m), assimiles.subspan(debut, m),
                              avpf.subspan(debut, m)});
     });

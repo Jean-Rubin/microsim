@@ -10,6 +10,7 @@ add_executable(microsim_tests
   population/test_replay.cpp
   population/test_duplication.cpp
   population/test_carriere.cpp
+  population/test_inaptitude.cpp
   population/test_demographie.cpp
   population/test_immigration.cpp
   population/test_synthetic.cpp

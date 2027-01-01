@@ -164,7 +164,8 @@ enum class InvariantId : std::uint16_t {
     DroitsReversionWithoutPension = 105,   // droit ouvert sans pension de réversion à la même date
     DroitsReversionWithoutMarriage = 106,  // droit sans mariage entre le bénéficiaire et le défunt
     // Ligne DroitsRg non nulle d'une année sans emploi privé ni chômage indemnisé : l'emploi
-    // public ne compte que dans DroitsFp (J4, tâche 6).
+    // public ne compte que dans DroitsFp (J4, tâche 6). Les trimestres assimilés d'un pensionné
+    // d'invalidité sont admis (J5, tâche 13 ter).
     DroitsRgWithoutPrivateActivity = 107,
 
     // Droits à réversion (J2, tâche 9).
@@ -256,6 +257,10 @@ enum class InvariantId : std::uint16_t {
     // Personne : départ pour carrière longue sans début d'activité, ou sans départ fait ni planifié
     // (J4 bis, tâche 3).
     DepartAnticipeInconsistent = 161,
+
+    // Début présent sans inaptitude, ou l'inverse ; début hors d'un 1er janvier ou antérieur à la naissance
+    // (J5, tâche 13 ter).
+    InaptitudeInconsistent = 187,
 
     // Retraite non absorbante (J4 bis, tâche 4).
     DateDepartMismatch = 162,     // personne : départ autre que le début du premier épisode Retirement
@@ -407,6 +412,7 @@ inline constexpr std::array kAllInvariants{
     InvariantId::VersantMismatch,
     InvariantId::DebutActiviteInconsistent,
     InvariantId::DepartAnticipeInconsistent,
+    InvariantId::InaptitudeInconsistent,
     InvariantId::DateDepartMismatch,
     InvariantId::EpisodeAfterDepart,
     InvariantId::QuotiteOutOfRange,

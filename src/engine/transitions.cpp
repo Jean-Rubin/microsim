@@ -104,7 +104,8 @@ struct LabourClocks {
                                                            const rng::StreamKey& key_wage, PersonId p,
                                                            const LabourParams::Profil& profil,
                                                            MilliLog effet_salaire, Date birth,
-                                                           int annee, const FacteurEnfants& enfants, const Career& c,
+                                                           int annee, const FacteurEnfants& enfants,
+                                                           const FacteurInaptitude& sante, const Career& c,
                                                            LabourClocks& clocks) noexcept {
     const LabourParams& l = params.labour;
     const std::size_t from = career_index(c.state);
@@ -119,7 +120,7 @@ struct LabourClocks {
         return hazard::date_pieces(c.cursor, c.horizon, cuts, [&](Date d) {
             const int age = age_on(birth, d);
             const bool after = has_threshold && d >= threshold_date;
-            return hazard::per_day(l.annual_rate(c.state, dest, profil, annee, age, after, enfants) *
+            return hazard::per_day(l.annual_rate(c.state, dest, profil, annee, age, after, enfants, sante) *
                                    scales(family, profil.sex, age) *
                                    params.sorties_seniors(c.state, dest, profil.sex, age));
         });
@@ -199,6 +200,8 @@ void Transitions::run(View<access> v, const YearContext& ctx) const noexcept {
     const auto diploma = v.read<persons::Diploma>();
     const auto birth = v.read<persons::BirthDate>();
     const auto effet = v.read<persons::EffetSalaire>();
+    const auto inaptitude = v.read<persons::Inaptitude>();
+    const auto debut = v.read<persons::DebutInaptitude>();
     const std::size_t n_persons = sex.size();
 
     // Dernier épisode de chaque personne : l'état courant est déduit, jamais
@@ -416,7 +419,11 @@ void Transitions::run(View<access> v, const YearContext& ctx) const noexcept {
             next[static_cast<std::size_t>(k)] = next_labour_event(
                 params, scales, key_labour, key_wage, p,
                 LabourParams::Profil{sex[p], diploma[p], static_cast<int>(year_of(birth[p]))}, effet[p], birth[p],
-                static_cast<int>(ctx.year), effet_enfants[p.value()], career[i], clocks[i]);
+                static_cast<int>(ctx.year), effet_enfants[p.value()],
+                debut[p] ? params.labour.inaptitude.facteur(inaptitude[p], sex[p], age_reached(ctx.year, birth[p]),
+                                                            *debut[p] <= jan1)
+                         : FacteurInaptitude{},
+                career[i], clocks[i]);
         }
 
         std::vector<Logged>& log = journal.emplace_back();

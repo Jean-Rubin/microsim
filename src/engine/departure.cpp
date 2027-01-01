@@ -183,7 +183,8 @@ public:
                     .depart = v.read<persons::DateDepart>()},
           familles_{FamillesColumns{v.read<persons::Sex>(), birth_, v.read<persons::DeathDate>(),
                                     v.read<filiations::Parent>(), v.read<filiations::Child>(),
-                                    v.read<filiations::Upbringing>(), v.read<persons::RangAvpf>()}},
+                                    v.read<filiations::Upbringing>(), v.read<persons::RangAvpf>(), v.read<persons::Inaptitude>(),
+                                    v.read<persons::DebutInaptitude>()}},
           echec_(n_, 0),
           issue_(n_),
           longues_{birth_, v.read<persons::DebutActivite>(), dr_, dr_groups_, familles_, services_},
@@ -290,7 +291,9 @@ public:
                     projected_[i] = acq_.size();
                     acq_.ajouter(p, b, d,
                                  legislation::mois_avpf(*ctx_, familles_, p, ep_, ep_groups_[p],
-                                                        Fenetre{debut_, std::min(fin, arret)}));
+                                                        Fenetre{debut_, std::min(fin, arret)}),
+                                 legislation::trimestres_invalidite(familles_, p, ep_, ep_groups_[p],
+                                                                    Fenetre{debut_, std::min(fin, arret)}));
                 }
             }
             if (acquiert_fonction_publique(complet)) {

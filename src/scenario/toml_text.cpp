@@ -48,6 +48,8 @@ std::string render(const Value& value) {
             using T = std::decay_t<decltype(x)>;
             if constexpr (std::is_same_v<T, std::int64_t>) {
                 return std::to_string(x);
+            } else if constexpr (std::is_same_v<T, bool>) {
+                return x ? "true" : "false";
             } else if constexpr (std::is_same_v<T, double>) {
                 return format_double(x);
             } else if constexpr (std::is_same_v<T, std::string>) {

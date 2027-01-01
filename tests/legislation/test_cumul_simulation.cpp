@@ -469,7 +469,7 @@ TEST_CASE("cumul : pensions d'un retraité, prises, à demander ou sans droit", 
     const legislation::FamillesRg familles{legislation::FamillesColumns{
         pop.get<persons::Sex>(), pop.get<persons::BirthDate>(), pop.get<persons::DeathDate>(),
         pop.get<filiations::Parent>(), pop.get<filiations::Child>(), pop.get<filiations::Upbringing>(),
-        pop.get<persons::RangAvpf>()}};
+        pop.get<persons::RangAvpf>(), pop.get<persons::Inaptitude>(), pop.get<persons::DebutInaptitude>()}};
     const auto unions_de =
         GroupIndex<PersonId, UnionId>::from_keys(pop.get<unions::PartnerA>(), pop.get<unions::PartnerB>(), 2);
     const legislation::FaitsMariages mariages{

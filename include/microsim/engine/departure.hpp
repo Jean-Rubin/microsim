@@ -304,7 +304,7 @@ using DepartureReads =
                  droits_fp::TraitementTempsPlein, droits_fp::JoursLiquidables,
                  droits_rg::Person, droits_rg::Year, droits_rg::SalairePorteAuCompte,
                  droits_rg::TrimestresCotises, droits_rg::TrimestresAssimiles, droits_rg::TrimestresAvpf,
-                 persons::RangAvpf, pensions::Person, pensions::Regime,
+                 persons::RangAvpf, persons::Inaptitude, persons::DebutInaptitude, pensions::Person, pensions::Regime,
                  pensions::Kind>;
 using DepartureWrites = Writes<persons::PlannedRetirement, persons::PlannedEffetRg, persons::DepartAnticipe,
                                persons::PlannedProgressive>;

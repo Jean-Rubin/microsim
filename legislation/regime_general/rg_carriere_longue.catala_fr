@@ -203,8 +203,10 @@ LEGIARTI000043506391, LEGIARTI000028751938 ; LEGIARTI000047634514, LEGIARTI00004
     quatre pour une même année civile.
 
 Le chômage indemnisé compte donc pour quatre trimestres au plus sur toute la carrière, et ne
-fait qu'en compléter les années incomplètes. Les autres périodes réputées cotisées (service
-national, maladie, maternité, invalidité) n'existent pas dans le modèle (EAD-008).
+fait qu'en compléter les années incomplètes. Les périodes d'invalidité, réputées cotisées dans la
+limite de deux trimestres (5°), partagent ici celle du chômage : les deux sont dans la même colonne
+d'assimilés (EAD-008). Les autres périodes réputées cotisées (service national, maladie, maternité)
+n'existent pas dans le modèle (EAD-008).
 
 **Parents au foyer** (7°) : quatre trimestres au plus, en plus de ceux du chômage, pour les
 pensions prenant effet à compter du 1er septembre 2023. Aucune rédaction antérieure ne les

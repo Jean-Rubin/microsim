@@ -26,6 +26,8 @@ void acquisition_entree(const AcquisitionBatch& b, std::size_t i, RgAcquisition_
     in.RgAcquisition__plafond_annuel_in = to_catala(b.valeurs->plafond_annuel);
     in.RgAcquisition__heures_smic_par_trimestre_in = contexte(b.reforme->heures_smic_par_trimestre);
     in.RgAcquisition__salaire_validant_un_trimestre_in = contexte(b.valeurs->salaire_validant_un_trimestre);
+    in.RgAcquisition__trimestres_invalidite_in =
+        contexte(b.in->trimestres_invalidite.empty() ? std::nullopt : std::optional{b.in->trimestres_invalidite[i]});
     in.RgAcquisition__jours_chomage_par_trimestre_in = contexte(b.reforme->jours_chomage_par_trimestre);
     in.RgAcquisition__trimestres_max_par_annee_in = contexte(b.reforme->trimestres_max_par_annee);
     in.RgAcquisition__trimestres_avant_arret_in = contexte(std::optional{b.in->trimestres_avant_arret[i]});
@@ -293,7 +295,8 @@ BatchResult CatalaBackend::acquisition_rg(Year annee, const AcquisitionRgIn& in,
     const std::size_t n = in.person.size();
     if (in.salaire_annuel.size() != n || in.jours_chomage_indemnise.size() != n ||
         in.trimestres_avant_arret.size() != n || out.salaire_porte_au_compte.size() != n || out.trimestres_cotises.size() != n ||
-        out.trimestres_assimiles.size() != n || !detail::avpf_valide(in.mois_avpf, out.trimestres_avpf, n)) {
+        out.trimestres_assimiles.size() != n || !detail::avpf_valide(in.mois_avpf, out.trimestres_avpf, n) ||
+        !detail::facultative(in.trimestres_invalidite, n)) {
         return whole_batch_failure(LegislationError::SizeMismatch, in.person);
     }
     const ValeursAnnuellesRg* valeurs = baremes_.valeurs(annee);

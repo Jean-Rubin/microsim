@@ -53,6 +53,7 @@ std::string_view invariant_name(InvariantId id) noexcept {
         case InvariantId::EffetSalaireOutOfRange: return "EffetSalaireOutOfRange";
         case InvariantId::ArriveeInconsistent: return "ArriveeInconsistent";
         case InvariantId::RangAvpfOutOfRange: return "RangAvpfOutOfRange";
+        case InvariantId::InaptitudeInconsistent: return "InaptitudeInconsistent";
         case InvariantId::UnionSplitHousehold: return "UnionSplitHousehold";
         case InvariantId::AgeOutOfRange: return "AgeOutOfRange";
         case InvariantId::DeathDateOutOfRange: return "DeathDateOutOfRange";
@@ -186,6 +187,7 @@ ViolationEntity entity_of(InvariantId id) noexcept {
         case InvariantId::EffetSalaireOutOfRange:
         case InvariantId::ArriveeInconsistent:
         case InvariantId::RangAvpfOutOfRange:
+        case InvariantId::InaptitudeInconsistent:
         case InvariantId::DroitsRgMissingYear:
         case InvariantId::DroitsAgircArrcoMissingYear:
         case InvariantId::DroitsFpMissingYear:
@@ -562,6 +564,8 @@ private:
         const auto effet_salaire = pop_.get<persons::EffetSalaire>();
         const auto arrivee = pop_.get<persons::Arrivee>();
         const auto rang_avpf = pop_.get<persons::RangAvpf>();
+        const auto inaptitude = pop_.get<persons::Inaptitude>();
+        const auto debut_inaptitude = pop_.get<persons::DebutInaptitude>();
         const auto planned = pop_.get<persons::PlannedRetirement>();
         const auto effet = pop_.get<persons::PlannedEffetRg>();
         const auto anticipe = pop_.get<persons::DepartAnticipe>();
@@ -591,6 +595,11 @@ private:
             }
             if (rang_avpf[p] < Taux{0} || rang_avpf[p] > kRangAvpfMax) {
                 report(InvariantId::RangAvpfOutOfRange, p);
+            }
+            if (const std::optional<Date> d = debut_inaptitude[p];
+                d.has_value() != (inaptitude[p] != Inaptitude::Aucune) ||
+                (d && (*d != first_day_of(year_of(*d)) || *d < birth_[p]))) {
+                report(InvariantId::InaptitudeInconsistent, p);
             }
             if (const std::optional<Date> d = arrivee[p];
                 d && (*d > as_of_ || *d < birth_[p] || (death_[p] && *d > *death_[p]) || premier[p.value()] < *d)) {
@@ -1562,6 +1571,8 @@ std::vector<Violation> validate_droits(const Population& pop) {
     const auto dr_salaire = dr.get<droits_rg::SalairePorteAuCompte>();
     const auto dr_cotises = dr.get<droits_rg::TrimestresCotises>();
     const auto dr_assimiles = dr.get<droits_rg::TrimestresAssimiles>();
+    const auto inaptitude = pop.get<persons::Inaptitude>();
+    const auto debut_inaptitude = pop.get<persons::DebutInaptitude>();
     const auto dr_avpf = dr.get<droits_rg::TrimestresAvpf>();
     std::vector<unsigned char> est_parent(n, 0);
     for (const PersonId p : pop.table<Filiations>().get<filiations::Parent>()) {
@@ -1667,7 +1678,10 @@ std::vector<Violation> validate_droits(const Population& pop) {
             while (k < private_years.size() && private_years[k] < y) {
                 ++k;
             }
-            const bool sans_activite = dr_cotises[d] + dr_assimiles[d] == Trimestres{0};
+            // Une pension d'invalidité donne des trimestres assimilés sans activité (R. 351-12, 3° CSS).
+            const bool invalide = inaptitude[p] == Inaptitude::ExInvalide && debut_inaptitude[p] &&
+                                  year_of(*debut_inaptitude[p]) <= y;
+            const bool sans_activite = dr_cotises[d] + (invalide ? Trimestres{0} : dr_assimiles[d]) == Trimestres{0};
             // Un parent au foyer a un salaire forfaitaire, et peut-être des trimestres, sans activité.
             const bool nulle = sans_activite && ((dr_salaire[d] == Cents{0} && dr_avpf[d] == Trimestres{0}) ||
                                                  (est_parent[p.value()] != 0 && y >= Year{1972}));

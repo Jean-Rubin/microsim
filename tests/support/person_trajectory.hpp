@@ -21,7 +21,7 @@ namespace microsim::testing {
 struct PersonRecord {
     std::tuple<Sex, Diploma, Date, std::optional<Date>, HouseholdId, std::optional<Date>, std::optional<Date>,
                std::optional<Date>, std::optional<VersantFp>, std::optional<DebutAvant>, std::optional<DepartAnticipe>,
-               std::optional<Date>, std::optional<Date>, MilliLog, std::optional<Date>, Taux>
+               std::optional<Date>, std::optional<Date>, MilliLog, std::optional<Date>, Taux, Inaptitude, std::optional<Date>>
         person;
     std::vector<std::tuple<Date, std::optional<Date>, EpisodeState, Cents, Quotite>> episodes;
     std::vector<std::tuple<Year, Cents, Trimestres, Trimestres, Trimestres>> droits;
@@ -53,7 +53,8 @@ inline std::vector<PersonRecord> person_records(const Population& pop) {
                                  pop.get<persons::Versant>()[p], pop.get<persons::DebutActivite>()[p],
                                  pop.get<persons::DepartAnticipe>()[p], pop.get<persons::DateDepart>()[p],
                                  pop.get<persons::PlannedProgressive>()[p], pop.get<persons::EffetSalaire>()[p],
-                                 pop.get<persons::Arrivee>()[p], pop.get<persons::RangAvpf>()[p]};
+                                 pop.get<persons::Arrivee>()[p], pop.get<persons::RangAvpf>()[p],
+                                 pop.get<persons::Inaptitude>()[p], pop.get<persons::DebutInaptitude>()[p]};
     }
     for (const EpisodeId e : pop.table<Episodes>().row_ids()) {
         out[pop.get<episodes::Person>()[e].value()].episodes.emplace_back(

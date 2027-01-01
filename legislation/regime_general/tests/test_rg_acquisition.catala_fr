@@ -474,3 +474,76 @@ champ d'application TestParentsAuFoyer:
   assertion (arret_2024.trimestres_assimiles = 0)
   assertion (arret_2024.salaire_porte_au_compte = 11 681,28 €)
 ```
+
+## Pension d'invalidité
+
+Année 2024 : SMIC horaire de 11,65 €, donc 11,65 × 150 = 1 747,50 € par trimestre ; plafond de
+46 368 €. Article R. 351-12, 3° CSS : un trimestre assimilé par trimestre civil où la pension
+d'invalidité est payée.
+
+- **Sans emploi** : aucun salaire, quatre trimestres d'invalidité, donc 0 cotisé et 4 assimilés.
+- **Emploi réduit** : 4 000 € de salaire, soit 4 000 / 1 747,50 = 2,29, donc 2 cotisés. Le total de
+  l'année est limité à quatre : 4 − 2 = 2 assimilés.
+- **Avec du chômage** : 120 jours indemnisés en valident 2 ; 2 + 4 = 6, ramenés à 4.
+- **Départ au 1er juillet** : le compte s'arrête au 30 juin, deux trimestres civils, donc 2 assimilés.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestInvalidite:
+  résultat sans_emploi contenu Rg_acquisition.AcquisitionAnnuelle
+  résultat emploi_reduit contenu Rg_acquisition.AcquisitionAnnuelle
+  résultat avec_chomage contenu Rg_acquisition.AcquisitionAnnuelle
+  résultat depart_en_juillet contenu Rg_acquisition.AcquisitionAnnuelle
+```
+
+```catala
+champ d'application TestInvalidite:
+  définition sans_emploi égal à résultat de Rg_acquisition.AcquisitionAnnuelle avec {
+    -- salaire_annuel: 0 €
+    -- jours_chomage_indemnise: 0
+    -- mois_avpf: 0
+    -- assiette_avpf_mensuelle: 1 946,88 €
+    -- smic_horaire_1er_janvier: 11,65 €
+    -- plafond_annuel: 46 368 €
+    -- trimestres_invalidite: 4
+  }
+  assertion (sans_emploi.trimestres_cotises = 0)
+  assertion (sans_emploi.trimestres_assimiles = 4)
+  assertion (sans_emploi.salaire_porte_au_compte = 0 €)
+
+  définition emploi_reduit égal à résultat de Rg_acquisition.AcquisitionAnnuelle avec {
+    -- salaire_annuel: 4 000 €
+    -- jours_chomage_indemnise: 0
+    -- mois_avpf: 0
+    -- assiette_avpf_mensuelle: 1 946,88 €
+    -- smic_horaire_1er_janvier: 11,65 €
+    -- plafond_annuel: 46 368 €
+    -- trimestres_invalidite: 4
+  }
+  assertion (emploi_reduit.trimestres_cotises = 2)
+  assertion (emploi_reduit.trimestres_assimiles = 2)
+  assertion (emploi_reduit.salaire_porte_au_compte = 4 000 €)
+
+  définition avec_chomage égal à résultat de Rg_acquisition.AcquisitionAnnuelle avec {
+    -- salaire_annuel: 0 €
+    -- jours_chomage_indemnise: 120
+    -- mois_avpf: 0
+    -- assiette_avpf_mensuelle: 1 946,88 €
+    -- smic_horaire_1er_janvier: 11,65 €
+    -- plafond_annuel: 46 368 €
+    -- trimestres_invalidite: 4
+  }
+  assertion (avec_chomage.trimestres_assimiles = 4)
+
+  définition depart_en_juillet égal à résultat de Rg_acquisition.AcquisitionAnnuelle avec {
+    -- salaire_annuel: 0 €
+    -- jours_chomage_indemnise: 0
+    -- mois_avpf: 0
+    -- assiette_avpf_mensuelle: 1 946,88 €
+    -- smic_horaire_1er_janvier: 11,65 €
+    -- plafond_annuel: 46 368 €
+    -- trimestres_avant_arret: 2
+    -- trimestres_invalidite: 4
+  }
+  assertion (depart_en_juillet.trimestres_assimiles = 2)
+```

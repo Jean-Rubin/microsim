@@ -3,6 +3,7 @@
 #include "foyers.hpp"
 #include "microsim/calendar.hpp"
 #include "microsim/engine/hazard.hpp"
+#include "microsim/population/inaptitude.hpp"
 #include "microsim/population/rang_avpf.hpp"
 #include "microsim/rng/streams.hpp"
 
@@ -144,6 +145,7 @@ enum class DrawPurpose : std::uint8_t {
     Spell = 22,
     Arrivee = 23,
     EffetSalaire = 24,
+    Inaptitude = 32,  // dans le flux du même nom
     Position = 25,  // décalage commun à tous les foyers
     UnitKind = 26,
     UnionKind = 27,
@@ -190,6 +192,7 @@ struct Batch {
     std::vector<Sex> sex;
     std::vector<Diploma> diploma;
     std::vector<MilliLog> effet_salaire;
+    std::vector<EtatInaptitude> inaptitude;
     std::vector<Date> birth;
     std::vector<std::optional<Date>> death;
     std::vector<std::uint32_t> household;  // kPrimary, ou k >= 1 : k-ième ménage secondaire du foyer
@@ -240,13 +243,15 @@ constexpr years kAgeSortie{18};
 class UnitGenerator {
 public:
     UnitGenerator(const SyntheticParams& params, const EngineParams& engine, const ValidationBounds& bounds,
-                  const foyers::Composition& composition, double decalage, const rng::StreamKey& key, Batch& batch) noexcept
+                  const foyers::Composition& composition, double decalage, const rng::StreamKey& key,
+                  const rng::StreamKey& cle_sante, Batch& batch) noexcept
         : p_{params},
           engine_{engine},
           b_{bounds},
           composition_{composition},
           decalage_{decalage},
           key_{key},
+          cle_sante_{cle_sante},
           batch_{batch},
           t0_{first_day_of(params.t0)},
           last_day_{plus_days(t0_, -1)} {}
@@ -257,6 +262,7 @@ public:
         rng_ = &rng;
         base_ = static_cast<std::uint32_t>(batch_.birth.size());
         n_local_ = 0;
+        unit_ = HouseholdId{unit};
         premiere_filiation_ = batch_.f_parent.size();
         secondary_ = 0;
         unions_.clear();
@@ -365,6 +371,10 @@ private:
         batch_.diploma.push_back(tirer_diplome(engine_.diplomes.de(sex, generation(birth)), dd[0]));
         const auto e = rng_->draws<2>(DrawPurpose::EffetSalaire, local, 0);
         batch_.effet_salaire.push_back(engine_.salaire.effet(tirer_normale(e[0], e[1])));
+        const UnitRng sante{cle_sante_, unit_};
+        batch_.inaptitude.push_back(tirer_inaptitude(engine_.labour.inaptitude, sex, batch_.diploma.back(), birth,
+                                                     engine_.diplomes.de(sex, generation(birth)),
+                                                     sante.draws<3>(DrawPurpose::Inaptitude, local, 0)));
         batch_.birth.push_back(birth);
         batch_.death.push_back(std::nullopt);
         batch_.household.push_back(household);
@@ -841,7 +851,7 @@ private:
         Date start = entry;
         for (std::uint32_t spell = 0;; ++spell) {
             const auto s = rng_->draws<4>(DrawPurpose::Spell, local, spell);  // horloge, destination, salaire (2)
-            const std::optional<Exit> exit = next_exit(profil, birth, state, start, end_date, s[0], s[1]);
+            const std::optional<Exit> exit = next_exit(profil, batch_.inaptitude[at(local)], birth, state, start, end_date, s[0], s[1]);
             push_episode(local, state, start, exit ? exit->date : end_date, end_date, wage);
             if (!exit) {
                 return;
@@ -890,7 +900,8 @@ private:
 
     /// Sortie de l'état où la personne est depuis `start`, ou nullopt si elle n'a pas lieu avant `end`.
     /// Risques constants entre deux coupures : 1er janvier, anniversaire, seuil d'ancienneté.
-    [[nodiscard]] std::optional<Exit> next_exit(const LabourParams::Profil& profil, Date birth, EpisodeState state,
+    [[nodiscard]] std::optional<Exit> next_exit(const LabourParams::Profil& profil, const EtatInaptitude& inaptitude,
+                                                Date birth, EpisodeState state,
                                                 Date start, Date end, double u_clock, double u_to) const noexcept {
         const LabourParams& l = engine_.labour;
         const days threshold = l.duration_threshold[career_index(state)];
@@ -898,18 +909,25 @@ private:
         double left = hazard::unit_exponential(u_clock);
         std::optional<Year> annee;
         FacteurEnfants enfants;
+        FacteurInaptitude sante;
         for (Date d = start; d < end;) {
             const Date stop = std::min({end, first_day_of(year_of(d) + years{1}), next_birthday_after(birth, d),
                                         d < after ? after : end});
-            if (!naissances_.empty() && annee != year_of(d)) {
+            if (annee != year_of(d)) {
                 annee = year_of(d);
-                enfants = effet_enfants(profil.sex, *annee);
+                if (!naissances_.empty()) {
+                    enfants = effet_enfants(profil.sex, *annee);
+                }
+                if (inaptitude.debut) {
+                    sante = l.inaptitude.facteur(inaptitude.etat, profil.sex, age_reached(*annee, birth),
+                                                 *inaptitude.debut <= first_day_of(*annee));
+                }
             }
             TransitionRow rates{};
             double total = 0.0;
             for (std::size_t j = 0; j < kCareerStateCount; ++j) {
                 rates[j] = l.annual_rate(state, career_state(j), profil, static_cast<int>(year_of(d)),
-                                         age_on(birth, d), threshold > days{0} && d >= after, enfants);
+                                         age_on(birth, d), threshold > days{0} && d >= after, enfants, sante);
                 total += rates[j];
             }
             const double per_day = hazard::per_day(total);
@@ -933,12 +951,14 @@ private:
     const foyers::Composition& composition_;
     double decalage_;
     const rng::StreamKey& key_;
+    const rng::StreamKey& cle_sante_;  // même année que key_, T0 : les tirages par personne ont l'année 0
     Batch& batch_;
     Date t0_;
     Date last_day_;  // veille de T0 : dernier jour d'un événement daté
 
     // État du foyer en cours.
     const UnitRng* rng_ = nullptr;
+    HouseholdId unit_;
     std::uint32_t base_ = 0;       // indice dans le bloc de la personne locale 0
     std::uint32_t n_local_ = 0;    // personnes du foyer
     std::uint32_t secondary_ = 0;  // ménages secondaires du foyer
@@ -1003,7 +1023,9 @@ Population assemble(const std::vector<Batch>& batches, const SyntheticParams& pa
                                             Field<persons::PlannedProgressive>{std::nullopt},
                                             Field<persons::EffetSalaire>{b.effet_salaire[i]},
                                             Field<persons::Arrivee>{std::nullopt},
-                                            Field<persons::RangAvpf>{tirer_rang_avpf(seed, replication, person(i))});
+                                            Field<persons::RangAvpf>{tirer_rang_avpf(seed, replication, person(i))},
+                                            Field<persons::Inaptitude>{b.inaptitude[i].etat},
+                                            Field<persons::DebutInaptitude>{b.inaptitude[i].debut});
             }
             next_secondary += b.unit_secondary[j];
         }
@@ -1039,6 +1061,7 @@ std::expected<PopulationSansDeparts, SyntheticParamsError> generate_synthetic_po
         return std::unexpected(ok.error());
     }
     const rng::StreamKey key{seed, rng::StreamId::PopulationSynthetique, params.t0, replication};
+    const rng::StreamKey cle_sante{seed, rng::StreamId::Inaptitude, params.t0, replication};
     const std::uint32_t n_units = params.households;
     const auto n_chunks = static_cast<std::int64_t>((std::uint64_t{n_units} + kChunk - 1) / kChunk);
     const foyers::Composition composition{params, engine};
@@ -1051,7 +1074,7 @@ std::expected<PopulationSansDeparts, SyntheticParamsError> generate_synthetic_po
 #pragma omp parallel for schedule(static) if (n_chunks > 1)
     for (std::int64_t c = 0; c < n_chunks; ++c) {
         Batch& batch = batches[static_cast<std::size_t>(c)];
-        UnitGenerator gen{params, engine, bounds, composition, decalage, key, batch};
+        UnitGenerator gen{params, engine, bounds, composition, decalage, key, cle_sante, batch};
         const auto first = static_cast<std::uint32_t>(c) * kChunk;
         const std::uint32_t last = std::min(n_units, first + kChunk);
         for (std::uint32_t u = first; u < last; ++u) {

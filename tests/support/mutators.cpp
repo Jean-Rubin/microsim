@@ -1662,6 +1662,15 @@ Mutation mutate(InvariantId id, Population pop) {
             pop.get_mut<persons::RangAvpf>()[p] = coin() ? kRangAvpfMax + Taux{1} : Taux{-1};
             return {std::move(pop), p};
         }
+        case InvariantId::InaptitudeInconsistent: {
+            const PersonId p = add_person(pop, add_household(pop), add_years(pop.as_of(), std::chrono::years{-30}));
+            const Date debut = first_day_of(year_of(pop.as_of()) + std::chrono::years{10});
+            const bool sans_debut = coin();
+            pop.get_mut<persons::Inaptitude>()[p] = Inaptitude::Inapte;
+            pop.get_mut<persons::DebutInaptitude>()[p] =
+                sans_debut ? std::nullopt : std::optional{debut + std::chrono::days{1}};
+            return {std::move(pop), p};
+        }
         case InvariantId::EmploiProgressifInconsistent: return emploi_progressif_inconsistent(std::move(pop));
         case InvariantId::PlannedEffetRgInvalid: return planned_effet_rg_invalid(std::move(pop), g);
         case InvariantId::SearchSinceInvalid: return search_since_invalid(std::move(pop), g);

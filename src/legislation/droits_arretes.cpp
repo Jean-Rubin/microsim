@@ -77,7 +77,8 @@ DroitsArretes::DroitsArretes(const ContexteRg& ctx, const FaitsDroitsPropres& fa
         if (b.actif()) {
             const Fenetre compte = fenetre_acquisition(t, x.date, depart);
             lot_rg.ajouter(x.person, bilan(ep, eps, compte), x.date,
-                           mois_avpf(ctx, faits.familles, x.person, ep, eps, compte));
+                           mois_avpf(ctx, faits.familles, x.person, ep, eps, compte),
+                           trimestres_invalidite(faits.familles, x.person, ep, eps, compte));
         }
         const ChomageIndemnise chomage = b.jours_en(EpisodeState::UnemploymentCompensated) > Jours{0}
                                              ? chomage_apres_emploi(ep, eps, Emploi::Prive, avant)

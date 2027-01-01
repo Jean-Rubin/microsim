@@ -41,6 +41,7 @@ static_assert(fully_described<SyntheticParams::UnionLaw>() && fully_described<Sy
 static_assert(fully_described<SyntheticParams::ArriveesTardives>());
 static_assert(fully_described<SyntheticParams::EdgeCases>() && fully_described<DepartsPassesParams>());
 static_assert(fully_described<SyntheticParams>());
+static_assert(fully_described<InaptitudeParams>() && fully_described<InaptitudeParams::Loi>());
 static_assert(fully_described<MortalityParams>() && fully_described<LabourParams>() &&
               fully_described<SortiesSeniorsParams>() && fully_described<SalaireParams>());
 static_assert(fully_described<FertilityParams>() && fully_described<DepartureParams>());
@@ -210,6 +211,8 @@ std::string expected_type() {
         return "année (entier)";
     } else if constexpr (std::is_same_v<T, Date>) {
         return "date (AAAA-MM-JJ)";
+    } else if constexpr (std::is_same_v<T, bool>) {
+        return "booléen (true ou false)";
     } else if constexpr (std::is_integral_v<T>) {
         return "entier dans [" + std::to_string(std::numeric_limits<T>::min()) + ", " +
                std::to_string(std::numeric_limits<T>::max()) + "]";
@@ -437,6 +440,12 @@ void decode_value(toml::node& node, T& out, const std::string& key, DecodeContex
             return;
         }
         out = Date{ymd};
+    } else if constexpr (std::is_same_v<T, bool>) {
+        if (const auto* b = node.as_boolean()) {
+            out = b->get();
+        } else {
+            add_error(ctx, ScenarioErrorKind::WrongType, key, expected_type<T>(), &node);
+        }
     } else if constexpr (std::is_integral_v<T>) {
         decode_integer(node, out, key, ctx, expected_type<T>());
     } else if constexpr (kIsDuration<T> || kIsQuantity<T>) {
@@ -621,6 +630,8 @@ std::optional<toml_text::Value> encode_value(const T& v, const std::string& key,
         const std::chrono::year_month_day ymd{v};
         return Value{toml_text::LocalDate{static_cast<int>(ymd.year()), static_cast<unsigned>(ymd.month()),
                                           static_cast<unsigned>(ymd.day())}};
+    } else if constexpr (std::is_same_v<T, bool>) {
+        return Value{v};
     } else if constexpr (std::is_integral_v<T>) {
         return Value{static_cast<std::int64_t>(v)};
     } else if constexpr (kIsDuration<T>) {

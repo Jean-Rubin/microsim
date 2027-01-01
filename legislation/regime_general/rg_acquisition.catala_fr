@@ -13,8 +13,8 @@ Les séries annuelles (plafond de la sécurité sociale, SMIC horaire) sont des
 qui les emploie est ici.
 
 Champ simplifié (registre `docs/ecarts-au-droit.md`) : seules les périodes
-d'emploi salarié, de chômage indemnisé et d'affiliation à l'assurance vieillesse
-des parents au foyer sont prises en compte (EAD-008, EAD-088), et le plafond est appliqué au salaire de l'année entière, sans proratisation
+d'emploi salarié, de chômage indemnisé, de pension d'invalidité et d'affiliation à l'assurance
+vieillesse des parents au foyer sont prises en compte (EAD-008, EAD-088), et le plafond est appliqué au salaire de l'année entière, sans proratisation
 par période d'emploi (EAD-009).
 
 ```catala-metadata
@@ -30,6 +30,8 @@ déclaration champ d'application AcquisitionAnnuelle:
   contexte heures_smic_par_trimestre contenu entier
   # Salaire validant un trimestre ; donné par l'appelant pour les années d'avant 2014.
   contexte salaire_validant_un_trimestre contenu argent
+  # Trimestres civils de l'année où une pension d'invalidité est payée ; zéro par défaut.
+  contexte trimestres_invalidite contenu entier
   contexte jours_chomage_par_trimestre contenu entier
   contexte trimestres_max_par_annee contenu entier
   # Trimestres civils entiers de l'année antérieurs à l'arrêt du compte ; quatre s'il reste ouvert.
@@ -49,6 +51,7 @@ le code le vérifie.
 champ d'application AcquisitionAnnuelle:
   assertion salaire_annuel >= 0 €
   assertion jours_chomage_indemnise >= 0
+  assertion trimestres_invalidite >= 0 et trimestres_invalidite <= 4
   assertion mois_avpf >= 0 et mois_avpf <= 12
   assertion assiette_avpf_mensuelle >= 0 €
   assertion mois_avpf = 0 ou assiette_avpf_mensuelle > 0 €
@@ -164,9 +167,9 @@ champ d'application AcquisitionAnnuelle:
     - trimestres_cotises
 ```
 
-## Trimestres assimilés : chômage indemnisé
+## Trimestres assimilés : chômage indemnisé et invalidité
 
-Article R. 351-12 CSS, 4° c), tel que le présente la circulaire CNAV
+**Chômage.** Article R. 351-12 CSS, 4° c), tel que le présente la circulaire CNAV
 n° 2020-18 du 20 mars 2020 : il est validé autant de trimestres assimilés que
 l'assuré réunit de fois 50 jours de chômage indemnisé au cours de l'année
 civile, dans la limite de quatre trimestres. Le total des trimestres validés
@@ -179,13 +182,21 @@ indemnisés, ne sont pas distingués dans le modèle (EAD-008).
 **Arrondi** : partie entière (« autant de trimestres que … réunit de fois
 50 jours »).
 
+**Invalidité.** Article R. 351-12 CSS, 3° (LEGIARTI000006750025 en 1985, même phrase dans les
+rédactions suivantes, LEGIARTI000047985880 en 2023, LEGIARTI000053335617 en 2026) : est compté
+comme période d'assurance « chaque trimestre civil comportant une échéance du paiement des
+arrérages de la pension d'invalidité ». L'appelant donne leur nombre. Ils s'ajoutent à ceux du
+chômage, dans la même limite de quatre par année pour le total.
+
 ```catala
 champ d'application AcquisitionAnnuelle:
   définition jours_chomage_par_trimestre égal à 50
+  définition trimestres_invalidite égal à 0
 
   définition trimestres_assimiles égal à
     Entier.min de
-      (entier de (jours_chomage_indemnise / jours_chomage_par_trimestre)),
+      (entier de (jours_chomage_indemnise / jours_chomage_par_trimestre)
+       + trimestres_invalidite),
       (trimestres_max - trimestres_cotises - trimestres_avpf)
 ```
 

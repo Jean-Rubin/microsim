@@ -82,6 +82,13 @@ enum class VersantFp : std::uint8_t {
     TerritorialHospitalier = 2,  // CNRACL
 };
 
+/// Santé au travail d'une personne, au sens du départ (L. 351-7, L. 341-15 CSS ; population/inaptitude.hpp).
+enum class Inaptitude : std::uint8_t {
+    Aucune = 0,
+    Inapte = 1,      // reconnu inapte au travail au départ, sans pension d'invalidité
+    ExInvalide = 2,  // titulaire d'une pension d'invalidité, que la retraite remplacera
+};
+
 /// Début d'activité d'un assuré (D. 351-1-3 CSS, D. 16-3 CPCMR), le plus précoce de ceux qu'il
 /// remplit : cinq trimestres d'assurance à la fin de l'année du 16e, 17e, 18e, 20e ou 21e
 /// anniversaire, quatre pour une naissance d'octobre à décembre. Qui remplit une condition

@@ -110,6 +110,8 @@ struct FamillesColumns {
     ColumnView<const PersonId, FiliationId> child;
     ColumnView<const Upbringing, FiliationId> upbringing;
     ColumnView<const Taux, PersonId> rang_avpf;  ///< persons::RangAvpf
+    ColumnView<const Inaptitude, PersonId> inaptitude;
+    ColumnView<const std::optional<Date>, PersonId> debut_inaptitude;
 };
 
 /// Ce que DroitsEnfants demande sur un couple (parent, enfant), date d'effet à part.
@@ -140,5 +142,12 @@ private:
     GroupIndex<PersonId, FiliationId> par_parent_;
     GroupIndex<PersonId, FiliationId> par_enfant_;
 };
+
+/// Trimestres civils de la fenêtre où une pension d'invalidité est payée (R. 351-12, 3° CSS) : quatre dès que la
+/// pension court au début de la fenêtre, car elle est mensuelle et ne finit qu'à la retraite ; l'arrêt du compte les
+/// borne (trimestres_avant_arret). Aucun si la personne est alors dans la fonction publique, dont l'invalidité est hors
+/// du modèle (EAD-006).
+[[nodiscard]] Trimestres trimestres_invalidite(const FamillesRg& familles, PersonId p, const EpisodeColumns& ep,
+                                               std::span<const EpisodeId> eps, Fenetre f) noexcept;
 
 }  // namespace microsim::legislation

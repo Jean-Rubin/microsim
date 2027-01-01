@@ -85,7 +85,7 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
 
 - **Référence** : CSS, art. L. 351-3 et R. 351-12 (maladie, maternité, invalidité, accident du travail, service national, chômage non indemnisé…).
 - **Traitement** : simplification documentée.
-- **Description** : seules les périodes d'emploi salarié (trimestres cotisés), d'affiliation comme parent au foyer (EAD-088) et de chômage indemnisé (50 jours par trimestre, R. 351-12) valident des trimestres au régime général. Les autres périodes manquent donc aussi aux trimestres réputés cotisés des carrières longues : service national, maladie et maternité, invalidité, aidants (D. 351-1-2 ; circulaire CNAV n° 2026-29, § 1.2.3).
+- **Description** : seules les périodes d'emploi salarié (trimestres cotisés), d'affiliation comme parent au foyer (EAD-088), de chômage indemnisé (50 jours par trimestre, R. 351-12) et de pension d'invalidité (R. 351-12, 3° ; J5, tâche 13 ter) valident des trimestres au régime général. Pour une carrière longue, deux trimestres d'invalidité sont réputés cotisés, à part des quatre du chômage (D. 351-1-2, 5°) : ici, les deux périodes partagent la limite de quatre, ce qui peut en donner deux de trop ou deux de moins à un ex-invalide. L'Agirc-Arrco accorde aussi des points aux invalides : le modèle n'en donne pas. Les autres périodes manquent donc aussi aux trimestres réputés cotisés des carrières longues : service national, maladie et maternité, aidants (D. 351-1-2 ; circulaire CNAV n° 2026-29, § 1.2.3).
 - **Justification** : la population ne distingue pas encore ces périodes (états d'épisode de la tâche 5).
 - **Biais attendu** : durée d'assurance sous-estimée, surtout pour les carrières interrompues ; décote surestimée ; départs pour carrière longue trop rares ou trop tardifs.
 - **Tests** : `legislation/regime_general/tests/test_rg_acquisition.catala_fr` (TestChomageIndemnise).
@@ -1293,3 +1293,17 @@ Un écart levé est retiré. Son numéro n'est pas réutilisé :
   Publié : 635 000 allocataires du minimum vieillesse et 3,5 Md€ en 2020, allocation supplémentaire, inaptes et Saspa compris.
 - **Tests** : `legislation/commun/tests/test_aspa.catala_fr` (cas 13) ; `tests/legislation/test_aspa.cpp` (même cas dans les deux backends, tri natif) ; `tests/legislation/test_aspa_simulation.cpp` (tranches, prix, fréquence des rangs, couples, audit, pensions inchangées) ; `tests/output/test_paired.cpp` (aucun écart hors du champ avec le non-recours).
 - **Depuis** : J5, tâche 12.
+
+### EAD-092 — Inaptes et ex-invalides : population imputée
+
+- **Référence** : CSS, art. L. 341-1 et suivants (pension d'invalidité), L. 351-7 (reconnaissance de l'inaptitude). Aucun des deux constats médicaux n'est modélisé : l'état est tiré.
+- **Traitement** : imputation (`engine.labour.inaptitude`).
+- **Description** :
+  - **état** : une fois par personne, `aucune`, `inapte` ou `ex_invalide`, avec un début au 1er janvier d'une année. Les parts par sexe (5,8 et 6,9 % d'inaptes, 6,4 et 7,3 % d'ex-invalides) sont celles des départs de la CNAV, appliquées à toutes les générations et à toute la population. Le diplôme les module (1,80, 0,88 et 0,34) ;
+  - **pension d'invalidité** : elle commence entre 32 et 61 ans et ne finit qu'à la retraite. Le modèle n'en calcule ni le montant ni la catégorie. Un invalide cesse son emploi privé au risque de 45 % par an et en reprend un au risque de 4 % ;
+  - **carrière** : dès 25 ans, avant même le début, un inapte accède quatre à trois fois moins à l'emploi et le perd deux fois à deux fois et demie plus. L'accès des autres est recalculé : les taux d'emploi par sexe, âge et année ne changent pas ;
+  - **emploi public** : ses risques et ses droits restent ordinaires ; la retraite pour invalidité des fonctionnaires est absente (EAD-006).
+- **Justification** : les sources ne donnent que des résultats (parts, durées validées et cotisées, taux d'emploi à quelques âges). Les multiplicateurs sont réglés sur ces durées ([sources-J5.md](sources-J5.md), § 17).
+- **Biais attendu** : la part des inaptes recule dans les sources quand l'âge légal monte et que l'invalidité progresse ; elle est ici constante. La mortalité des deux groupes est celle de leur sexe et de leur diplôme, alors qu'elle est plus forte en réalité : ils touchent leur pension trop longtemps.
+- **Tests** : `tests/population/test_inaptitude.cpp` ; invariant `InaptitudeInconsistent`.
+- **Depuis** : J5, tâche 13 ter.

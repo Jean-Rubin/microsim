@@ -34,6 +34,18 @@ using ParSituation = std::array<T, S>;
     return !is_employment(career_state(i)) && is_employment(career_state(j));
 }
 
+// Santé au travail (population/inaptitude.hpp) : sains, puis inaptes et ex-invalides, chacun avant et après le début
+// de son état. Les invalides (dernière classe) ont leurs propres risques, sans l'accès calculé.
+constexpr std::size_t kClasses = 5;
+constexpr std::size_t kInvalides = 4;
+template <class T>
+using ParClasse = std::array<T, kClasses>;
+
+[[nodiscard]] FacteurInaptitude facteur_de(const InaptitudeParams& p, std::size_t classe, Sex s, int age) noexcept {
+    const Inaptitude etat = classe == 0 ? Inaptitude::Aucune : classe < 3 ? Inaptitude::Inapte : Inaptitude::ExInvalide;
+    return p.facteur(etat, s, age, classe % 2 == 0);
+}
+
 /// Une année, à l'accès m : schéma d'Euler implicite en sortie, donc stable quel que soit le risque.
 [[nodiscard]] Repartition avancer(Repartition r, const Risques& q, double m) noexcept {
     for (std::size_t d = 0; d < r.size(); ++d) {
@@ -75,15 +87,28 @@ template <std::size_t S>
 
 /// Accès qui donne le taux d'emploi `cible` en fin d'année. L'emploi croît avec m : dichotomie pour les hommes ;
 /// pour les femmes, dix situations rendent chaque essai plus long, d'où une fausse position (variante Illinois),
-/// arrêtée à un dix-millionième d'écart sur le taux.
+/// arrêtée à un dix-millionième d'écart sur le taux. `presentes` : classes de santé non vides.
 template <std::size_t S>
-[[nodiscard]] double resoudre(const ParSituation<Repartition, S>& r, const ParSituation<double, S>& part,
-                              const ParSituation<Risques, S>& q, double cible) noexcept {
-    const auto emploi = [&](double m) {
+[[nodiscard]] double resoudre(const ParClasse<ParSituation<Repartition, S>>& r, const ParClasse<bool>& presentes,
+                              const ParSituation<double, S>& part, const ParClasse<ParSituation<Risques, S>>& q,
+                              double cible) noexcept {
+    const auto emploi_de = [&](std::size_t c, double m) {
         double e = 0.0;
         for (std::size_t k = 0; k < S; ++k) {
             if (part[k] > 0.0) {
-                e += part_en_emploi(avancer(r[k], q[k], m));
+                e += part_en_emploi(avancer(r[c][k], q[c][k], m));
+            }
+        }
+        return e;
+    };
+    if (presentes[kInvalides]) {  // leur emploi ne dépend pas de m
+        cible -= emploi_de(kInvalides, 1.0);
+    }
+    const auto emploi = [&](double m) {
+        double e = 0.0;
+        for (std::size_t c = 0; c < kInvalides; ++c) {
+            if (presentes[c]) {
+                e += emploi_de(c, m);
             }
         }
         return e;
@@ -285,9 +310,16 @@ AccesEmploi regler_acces(const TauxEmploi& taux, const LabourParams& base, const
         // `passe` : génération de référence des années d'avant le fichier, toutes à sa première ligne.
         const DiplomeParams::Poids& w = diplomes.de(s, g);
         const double somme = w[0] + w[1] + w[2];
-        ParSituation<Repartition, S> r{};
+        const InaptitudeParams& inaptitude = labour.inaptitude;
+        ParClasse<ParSituation<Repartition, S>> r{};
+        ParClasse<bool> presentes{true, inaptitude.active, false, inaptitude.active, false};
         for (std::size_t d = 0; d < 3; ++d) {
-            r[0][d][career_index(EpisodeState::Studies)] = w[d] / somme;
+            const double inaptes = inaptitude.part(Inaptitude::Inapte, s, d, w);
+            const double invalides = inaptitude.part(Inaptitude::ExInvalide, s, d, w);
+            const std::size_t etudes = career_index(EpisodeState::Studies);
+            r[0][0][d][etudes] = w[d] / somme * (1.0 - inaptes - invalides);
+            r[1][0][d][etudes] = w[d] / somme * inaptes;
+            r[3][0][d][etudes] = w[d] / somme * invalides;
         }
         Meres meres{maternites};
         const bool seize = g >= labour.generation_seize_ans;
@@ -302,25 +334,58 @@ AccesEmploi regler_acces(const TauxEmploi& taux, const LabourParams& base, const
             } else {
                 part = meres.parts();
             }
-            ParSituation<Risques, S> q{};
-            for (std::size_t d = 0; d < 3; ++d) {
-                const LabourParams::Profil p{s, static_cast<Diploma>(d), g};
-                for (std::size_t i = 0; i < kCareerStateCount; ++i) {
-                    for (std::size_t j = 0; j < kCareerStateCount; ++j) {
-                        // Avant l'anniversaire, puis après : la moitié de l'année chacun, en moyenne.
-                        const auto risque = [&](int a) {
-                            return labour.annual_rate(career_state(i), career_state(j), p, y, a, false);
-                        };
-                        q[0][d][i][j] = 0.5 * (risque(age - 1) + risque(age));
+            // Débuts d'inaptitude et d'invalidité, le 1er janvier.
+            for (const std::size_t c : {std::size_t{1}, std::size_t{3}}) {
+                if (!presentes[c]) {
+                    continue;
+                }
+                const InaptitudeParams::Loi& l = inaptitude.loi(c == 1 ? Inaptitude::Inapte : Inaptitude::ExInvalide);
+                double reste = 0.0;
+                for (int a = age; a < l.ages[2]; ++a) {
+                    reste += InaptitudeParams::debut_a(l, a);
+                }
+                const double h = InaptitudeParams::debut_a(l, age) / std::max(reste, 1e-12);
+                if (h > 0.0) {
+                    presentes[c + 1] = true;
+                    for (std::size_t k = 0; k < S; ++k) {
+                        for (std::size_t d = 0; d < 3; ++d) {
+                            for (std::size_t i = 0; i < kCareerStateCount; ++i) {
+                                r[c + 1][k][d][i] += h * r[c][k][d][i];
+                                r[c][k][d][i] *= 1.0 - h;
+                            }
+                        }
                     }
                 }
             }
-            for (std::size_t k = S - 1; k > 0; --k) {
-                const FacteurEnfants f = labour.enfants.facteur(s, SituationEnfants::de_index(k), y);
+            ParClasse<ParSituation<Risques, S>> q{};
+            for (std::size_t c = 0; c < kClasses; ++c) {
+                if (!presentes[c]) {
+                    continue;
+                }
+                const FacteurInaptitude sante = facteur_de(inaptitude, c, s, age);
                 for (std::size_t d = 0; d < 3; ++d) {
+                    const LabourParams::Profil p{s, static_cast<Diploma>(d), g};
                     for (std::size_t i = 0; i < kCareerStateCount; ++i) {
                         for (std::size_t j = 0; j < kCareerStateCount; ++j) {
-                            q[k][d][i][j] = q[0][d][i][j] * LabourParams::effet_enfants(career_state(i), career_state(j), f);
+                            // Avant l'anniversaire, puis après : la moitié de l'année chacun, en moyenne.
+                            const auto risque = [&](int a) {
+                                return labour.annual_rate(career_state(i), career_state(j), p, y, a, false, {}, sante);
+                            };
+                            q[c][0][d][i][j] = 0.5 * (risque(age - 1) + risque(age));
+                        }
+                    }
+                }
+                for (std::size_t k = S - 1; k > 0; --k) {
+                    // Les enfants ne changent rien aux risques propres d'une invalide.
+                    const FacteurEnfants f = c == kInvalides
+                                                 ? FacteurEnfants{}
+                                                 : labour.enfants.facteur(s, SituationEnfants::de_index(k), y);
+                    for (std::size_t d = 0; d < 3; ++d) {
+                        for (std::size_t i = 0; i < kCareerStateCount; ++i) {
+                            for (std::size_t j = 0; j < kCareerStateCount; ++j) {
+                                q[c][k][d][i][j] =
+                                    q[c][0][d][i][j] * LabourParams::effet_enfants(career_state(i), career_state(j), f);
+                            }
                         }
                     }
                 }
@@ -329,26 +394,35 @@ AccesEmploi regler_acces(const TauxEmploi& taux, const LabourParams& base, const
             if (passe || y > premiere) {
                 const double fin = 0.5 * (taux.cible(s, y, age, seize) +
                                           taux.cible(s, passe ? y : y + 1, std::min(age + 1, AccesEmploi::kAgeMax), seize));
-                m = resoudre(r, part, q, fin);
+                m = resoudre(r, presentes, part, q, fin);
                 acces.fixer(s, y, age, m);
             }
-            r = avancer(r, part, q, m);
+            for (std::size_t c = 0; c < kClasses; ++c) {
+                if (presentes[c]) {
+                    r[c] = avancer(r[c], part, q[c], c == kInvalides ? 1.0 : m);
+                }
+            }
             if constexpr (S > 1) {
                 // Au 1er janvier suivant : nouvelles naissances, enfants plus âgés.
                 const auto passages = meres.avancer(y, age);
-                ParSituation<Repartition, S> suivante{};
-                for (std::size_t k = 0; k < S; ++k) {
-                    for (std::size_t l = 0; l < S; ++l) {
-                        if (passages[k][l] > 0.0) {
-                            for (std::size_t d = 0; d < 3; ++d) {
-                                for (std::size_t i = 0; i < kCareerStateCount; ++i) {
-                                    suivante[l][d][i] += passages[k][l] * r[k][d][i];
+                for (std::size_t c = 0; c < kClasses; ++c) {
+                    if (!presentes[c]) {
+                        continue;
+                    }
+                    ParSituation<Repartition, S> suivante{};
+                    for (std::size_t k = 0; k < S; ++k) {
+                        for (std::size_t l = 0; l < S; ++l) {
+                            if (passages[k][l] > 0.0) {
+                                for (std::size_t d = 0; d < 3; ++d) {
+                                    for (std::size_t i = 0; i < kCareerStateCount; ++i) {
+                                        suivante[l][d][i] += passages[k][l] * r[c][k][d][i];
+                                    }
                                 }
                             }
                         }
                     }
+                    r[c] = suivante;
                 }
-                r = suivante;
             }
         }
     };

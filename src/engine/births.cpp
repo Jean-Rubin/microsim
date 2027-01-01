@@ -5,6 +5,7 @@
 #include "microsim/engine/draws.hpp"
 #include "microsim/engine/hazard.hpp"
 #include "microsim/engine/hazard_scales.hpp"
+#include "microsim/population/inaptitude.hpp"
 #include "microsim/population/rang_avpf.hpp"
 #include "microsim/rng/philox.hpp"
 
@@ -476,6 +477,9 @@ void Births::run(View<access> v, const YearContext& ctx) const noexcept {
     // Ajouts, en série. Aucune vue de Persons n'est utilisée après le premier ajout.
     auto suivant = static_cast<PersonId::rep>(v.rows<Persons>().size());
     for (const NewChild& c : newborns) {
+        const EtatInaptitude sante =
+            tirer_inaptitude(params_->labour.inaptitude, ctx.seed, ctx.replication, PersonId{suivant}, c.sex, c.diploma,
+                             c.birth, params_->diplomes.de(c.sex, static_cast<int>(year_of(c.birth))));
         const PersonId child = v.append<Persons>(
             Field<persons::Sex>{c.sex}, Field<persons::Diploma>{c.diploma}, Field<persons::BirthDate>{c.birth},
             Field<persons::DeathDate>{std::nullopt}, Field<persons::Household>{c.household},
@@ -484,7 +488,8 @@ void Births::run(View<access> v, const YearContext& ctx) const noexcept {
             Field<persons::DebutActivite>{std::nullopt}, Field<persons::DepartAnticipe>{std::nullopt},
             Field<persons::DateDepart>{std::nullopt}, Field<persons::PlannedProgressive>{std::nullopt},
             Field<persons::EffetSalaire>{c.effet_salaire}, Field<persons::Arrivee>{std::nullopt},
-            Field<persons::RangAvpf>{tirer_rang_avpf(ctx.seed, ctx.replication, PersonId{suivant})});
+            Field<persons::RangAvpf>{tirer_rang_avpf(ctx.seed, ctx.replication, PersonId{suivant})},
+            Field<persons::Inaptitude>{sante.etat}, Field<persons::DebutInaptitude>{sante.debut});
         ++suivant;
         v.append<Filiations>(Field<filiations::Parent>{c.mother}, Field<filiations::Child>{child},
                              Field<filiations::Upbringing>{Upbringing::Raised});

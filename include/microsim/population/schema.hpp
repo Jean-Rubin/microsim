@@ -107,6 +107,11 @@ struct Arrivee : Column<Persons, std::optional<Date>>, WriteOnce {};
 // tiré une fois pour toute la vie (population/rang_avpf.hpp) : ceux des premiers rangs sont affiliés
 // (legislation/avpf.hpp ; J5, tâche 10 bis).
 struct RangAvpf : Column<Persons, Taux>, WriteOnce {};
+// Inapte au travail ou ex-invalide, et 1er janvier où commence cet état : tirés une fois pour toute la vie
+// (population/inaptitude.hpp ; J5, tâche 13 ter). Le début est absent sans inaptitude, et présent sinon, même
+// avant d'être atteint : une année n'est « commencée » que si le début n'est pas postérieur à son 1er janvier.
+struct Inaptitude : Column<Persons, microsim::Inaptitude>, WriteOnce {};
+struct DebutInaptitude : Column<Persons, std::optional<Date>>, WriteOnce {};
 }  // namespace persons
 
 /// Borne de persons::EffetSalaire, en valeur absolue.
@@ -428,7 +433,7 @@ using PersonsTable = Table<Persons, persons::Sex, persons::Diploma, persons::Bir
                            persons::PlannedEffetRg, persons::SearchSince, persons::Versant,
                            persons::DebutActivite, persons::DepartAnticipe, persons::DateDepart,
                            persons::PlannedProgressive, persons::EffetSalaire, persons::Arrivee,
-                           persons::RangAvpf>;
+                           persons::RangAvpf, persons::Inaptitude, persons::DebutInaptitude>;
 using HouseholdsTable = Table<Households>;
 using UnionsTable = Table<Unions, unions::PartnerA, unions::PartnerB, unions::Start, unions::End,
                           unions::EndReason, unions::MarriageDate>;

@@ -48,4 +48,20 @@ EntreeEnfantRg FamillesRg::entree(FiliationId f) const noexcept {
                           autre.is_valid() ? cols_.death[autre] : std::nullopt};
 }
 
+Trimestres trimestres_invalidite(const FamillesRg& familles, PersonId p, const EpisodeColumns& ep,
+                                 std::span<const EpisodeId> eps, Fenetre f) noexcept {
+    const FamillesColumns& cols = familles.colonnes();
+    if (cols.inaptitude[p] != Inaptitude::ExInvalide || *cols.debut_inaptitude[p] > f.debut || f.fin <= f.debut) {
+        return Trimestres{0};
+    }
+    const auto utiles = episodes_depuis(ep, eps, f.debut);
+    if (!utiles.empty() && ep.start[utiles.front()] <= f.debut) {
+        const EpisodeState s = ep.state[utiles.front()];
+        if (is_employment(s) && s != EpisodeState::EmploymentPrivate) {
+            return Trimestres{0};
+        }
+    }
+    return Trimestres{4};
+}
+
 }  // namespace microsim::legislation
