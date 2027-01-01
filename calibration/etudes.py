@@ -173,7 +173,13 @@ def couverture(a) -> None:
                 lignes = [ligne for ligne in (reference / "tirages.jsonl").read_text(encoding="utf-8").splitlines(True)
                           if 0 <= json.loads(ligne)["rang"] < initiaux]
                 ecrire(dossier / "tirages.jsonl", "".join(lignes))
-        Calibration(dossier, a.processus, dire=lambda _: None).executer()
+        try:
+            Calibration(dossier, a.processus, dire=lambda _: None).executer()
+        except RuntimeError as e:  # loi a priori restreinte aux paramètres dont les moments sont définis
+            if "observation simulée en échec" not in str(e):
+                raise
+            print(f"répétition {r} écartée : {e}", flush=True)
+            continue
         (dossier / "microsim").unlink()  # 24 Mo par répétition ; son empreinte reste
         print(f"répétition {r} terminée", flush=True)
 
@@ -214,16 +220,19 @@ def banque(a) -> None:
             lot = [(i, Simulation(c.scenario, c.reglages(c.valeurs(z[i])), i, c.foyers, c.derniere_annee,
                                   [x.cellule for x in c.cibles], c.delai_max_s)) for i in range(n)]
             comptes = dict(lancer_lot(Moteur(BINAIRE, Path(travail)), lot, a.processus))
-        if echecs := [v.erreur for v in comptes.values() if v.valeurs is None]:
-            raise RuntimeError(f"{len(echecs)} échecs : {echecs[0]}")
-        np.save(cache, np.array([comptes[i].valeurs for i in range(n)]))
+        absent = [np.nan] * len(c.cibles)
+        np.save(cache, np.array([comptes[i].valeurs or absent for i in range(n)]))
     s = np.load(cache) @ c.groupes.matrice.T
     reglages = Reglages(a.banque, 1, a.banque, a.retenus, 0.0)
     erreur = ErreurModele(c.erreur.ecarts_types, c.erreur.familles, c.erreur.part_commune)
+    rate = np.isnan(s[:, 0])
+    print(f"tirages en échec : {rate[:a.banque].sum()} de la banque, {rate[a.banque:].sum()} observations écartées")
     u, largeurs = [], []
     for r in range(a.banque, n):
+        if rate[r]:
+            continue
         observe = s[r] + erreur.tirer(alea(a.graine, 2, r))
-        res = abc_sequentiel(d, observe, erreur, reglages, a.graine, lambda _, lot: {i: s[i] for i, _ in lot})
+        res = abc_sequentiel(d, observe, erreur, reglages, a.graine, lambda _, lot: {i: None if rate[i] else s[i] for i, _ in lot})
         u.append([float(res.poids @ (res.z[:, k] <= z[r, k])) for k in range(d)])
         largeurs.append(np.sqrt(res.poids @ (res.z - res.poids @ res.z) ** 2))
     sortie = a.dossier / "banque"

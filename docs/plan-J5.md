@@ -778,10 +778,79 @@ La tâche 0 passe avant tout calage : elle change des pensions. Les tâches 1 et
 
 ## Lot D : calibration et projections
 
-- [ ] **13. Chaîne ABC** (`calibration/`, Python)
+- [x] **13. Chaîne ABC** (`calibration/`, Python)
   - Versions épinglées avec empreintes, tests en CI. La chaîne lance `microsim run` par processus avec des `--set`, lit les fichiers Parquet et calcule les moments. Elle reste séparée du moteur (SPEC.md § 8.2).
   - ABC séquentiel, puis ajustement par régression. Graine différente à chaque tirage. Un terme d'erreur de modèle évite des bandes trop étroites.
   - *Fin* : loi a posteriori exacte retrouvée sur un modèle jouet ; sur des données simulées par microsim, vrais paramètres couverts au taux nominal ; reprise après interruption ; coût d'un tirage mesuré, budget de calcul fixé à partir de cette mesure.
+  - **Compte rendu** (1er janvier 2027) : la chaîne est prête ; **rien n'est calé sur les vraies cibles**. Le moteur n'a pas changé. Mode d'emploi : [calibration/README.md](../calibration/README.md).
+    - **Ce qu'elle fait** : une calibration se décrit dans un fichier TOML (paramètres, lois a priori, moments, erreur de modèle, budget). La chaîne compare les 25 moyennes sur 2021-2023 que le protocole retient (75 cellules `calage_abc`). Le moteur lit ces cibles mais ne calcule aucun de ces moments : leur définition n'existe que dans la chaîne.
+    - **Garde-fou des cibles** : les 262 lignes d'un autre usage ont été demandées une à une, toutes sont refusées, médiane des pensions des femmes comprise. Le fichier de cibles ne se choisit pas.
+    - **Erreur de modèle** : la moitié de la tolérance en écart type, dont la moitié de la variance commune aux lignes d'un même moment. **C'est un choix, à confirmer à la tâche 14** : il fixe la largeur minimale des bandes.
+    - **Loi exacte retrouvée**, modèle linéaire à trois paramètres, 40 chaînes : biais de 0,02 écart type a posteriori au plus, écart type juste à 0,5 % près. Couverture sur 300 répétitions : 89, 91 et 90 % pour 90 %. Une loi tronquée, collée à sa borne, est retrouvée aussi. Critère des tests : biais sous 0,1 écart type, écart type à 7 % près, soit une couverture réelle de 87 à 92 % pour 90 % annoncés.
+    - **Couverture sur données simulées par microsim**, vrais paramètres tirés dans la loi a priori, quatre paramètres par module :
+
+      | Contrôle | Répétitions | `HasardCale` | `ValeurOption` |
+      | :- | -: | -: | -: |
+      | Chaîne complète, 1 300 foyers | 40 + 40 | 92,5 ± 2,0 % | 90,6 ± 2,5 % |
+      | Rejet et régression sur une banque de 4 000 tirages, 1 300 foyers | 600 + 600 | 90,6 ± 0,6 % | 90,4 ± 0,6 % |
+      | Les mêmes, 900 tirages, 14 300 foyers, population calée | 900 + 900 | 89,9 ± 0,5 % | 89,1 ± 0,6 % |
+
+      Part des vrais paramètres dans l'intervalle à 90 %, les quatre ensemble, et son erreur type. À 50, 80 et 95 %, les écarts au nominal ne dépassent pas 3,5 points. **Conclusion** : couverture nominale à un ou deux points près pour l'ensemble. Pour **un** paramètre, les banques donnent 88 à 94 %. Ce que ces nombres ne permettent pas : les 80 répétitions de la chaîne complète n'excluraient pas un écart de 3 à 4 points (erreur type de 4,7 points par paramètre) ; elles écartent seulement un défaut grossier des étapes suivantes. À 14 300 foyers, un premier découpage de la même banque (1 500 tirages, 300 observations) donnait 87,8 ± 1,1 % pour `ValeurOption`, dont 84,7 % pour la préférence des hommes ; avec 600 et 900 observations, l'écart disparaît, quel que soit le nombre de retenus.
+    - **Reprise**, avec le vrai moteur : calcul de 1 500 tirages tué à 300 puis à 1 101 tirages (`kill -9`), repris avec 9 puis 16 processus au lieu de 14 : `resultats.json` et `posterieur.csv` identiques octet pour octet à ceux d'un calcul continu. Testé en CI sur un faux moteur, avec une ligne de journal coupée en deux.
+    - **Coût d'un tirage**, 2020-2023, backend natif, 1 thread, panel écrit :
+
+      | Foyers (personnes vivantes, environ) | `HasardCale` | `ValeurOption` | Mémoire | Débit, tirages par seconde (les deux modules) |
+      | :- | -: | -: | -: | :- |
+      | 430 (10³) | 0,45 s | 0,45 s | 25 Mo | 15 à 16 processus (`HasardCale`) |
+      | 1 300 (3 × 10³) | 0,57 s | 0,60 s | 33 Mo | 11,5 et 10,7 à 16 processus |
+      | 4 300 (10⁴) | 1,0 s | 1,2 s | 55 et 62 Mo | 6,4 et 5,7 à 16 processus |
+      | 4 300, calée | 1,1 s | 1,3 s | 73 Mo | |
+      | 14 300, calée | | | | 2,0 et 1,7 à 12 processus |
+      | 43 000 (10⁵), calée | | 10,9 s | 619 Mo | 0,49 et 0,41 à 6 processus |
+
+      De 8 à 16 processus, le débit ne gagne que 15 à 35 % : la machine a 11 cœurs.
+    - **Bruit Monte Carlo** d'un tirage : sa part moyenne dans la variance totale (bruit et erreur de modèle), sur les 25 moments, 24 à 64 graines.
+
+      | Foyers | 430 | 1 300 | 4 300 | 4 300, calée | 14 300, calée | 43 000, calée |
+      | :- | -: | -: | -: | -: | -: | -: |
+      | `HasardCale` | 96 % | 88 % | 71 % | 72 % | 49 % | 24 % |
+      | `ValeurOption` | 97 % | 91 % | 77 % | 77 % | 51 % | 29 % |
+
+      À 10⁴ personnes, la taille prévue par SPEC.md § 8.3, le bruit domine : écart type de 3 à 4 points sur un taux de retraités à un âge donné, pour une tolérance de 3. Les bandes y seraient larges à cause de la simulation, pas des données. À 430 foyers, 1 à 7 tirages sur 64 n'ont aucun départ une année donnée : taille à écarter.
+    - **Budget proposé pour la tâche 14** : population calée, **43 000 foyers, 6 processus** (3,7 Go), 4 000 tirages, 1 000 à 2 000 retenus : **2 h 20 pour `HasardCale`, 2 h 45 pour `ValeurOption`**. Avant, un passage à 14 300 foyers et 12 processus (35 à 40 minutes chacun) pour vérifier les lois a priori. Sur un modèle linéaire à neuf paramètres réglé sur les sensibilités ci-dessous, ce nombre de tirages place la moyenne a posteriori à 0,15 à 0,25 écart type de la valeur exacte ; retenir 300 tirages sur 3 000 la placerait à 0,54.
+    - **Ce que les moments identifient** (`etudes.py sensibilite`, 4 300 foyers, 12 graines communes). Chaque paramètre passe du bas au haut d'une plage large, les autres à leur défaut. Dernière colonne : écart type a posteriori rapporté à l'a priori, à 43 000 foyers, modèle linéarisé ; 1 : rien d'appris.
+
+      | Paramètre | Moments qu'il déplace | Reste |
+      | :- | :- | -: |
+      | `HasardCale`, `risque_taux_plein` | retraités à 62 et 63 ans, surcote (en sens inverse), emploi à 60-64 ans | 0,15 |
+      | `risque_decote`, 5 à 12 trimestres | retraités de 64 à 66 ans, décote | 0,27 |
+      | `risque_decote`, 4 trimestres au plus | décote, retraités à 66 ans | 0,35 |
+      | `risque_decote`, 13 trimestres et plus | retraités de 63 à 65 ans, décote | 0,47 |
+      | `risque_surcote` | surcote, retraités à 63 ans | 0,61 |
+      | `age_multiplier`, 65-66 ans, puis 67 ans et plus | décote et retraités à 66 ans ; presque rien | 0,72 ; 0,79 |
+      | `ValeurOption`, `preference_mediane` des hommes | retraités et emploi des hommes, carrières longues | 0,31 |
+      | la même, des femmes | retraités et emploi des femmes | 0,40 |
+      | `escompte` | les mêmes moments que les deux préférences, plus la décote | 0,48 |
+      | `hausse_preference` | retraités de 63 à 67 ans, emploi à 65-69 ans | 0,52 |
+      | `preference_premier_centile` | un peu, chez les hommes | 0,82 |
+      | `aversion`, `allocation_chomage` | presque rien | 0,96 |
+      | Mobilité de l'emploi, 50-59 ans | emploi à 55-59 et 60-64 ans | 0,60 |
+      | Mobilité de l'emploi, 60 ans et plus | emploi des femmes à 60-64 ans | 0,86 à 0,88 |
+
+      Trois conséquences pour le choix des paramètres :
+      - `ValeurOption` : préférences et escompte se compensent (corrélation de −0,85 à −0,93). Seule une loi a priori tirée de la littérature, ou un escompte fixé, les sépare. `aversion` et `allocation_chomage` sont à laisser fixes.
+      - `HasardCale` : les trois classes de décote, le taux plein et la surcote suffisent presque ; l'effet après 67 ans ne se voit pas.
+      - Sorties d'emploi des seniors : `engine.labour.age_multiplier` multiplie toutes les transitions, entrées **et** sorties d'emploi (`carriere.hpp`), d'où son faible effet, et il change aussi les carrières d'avant 2020, qui suivent la même loi. Un levier propre aux sorties après 55 ans manque sans doute au moteur : à décider au début de la tâche 14.
+    - **Défauts volontaires** : 25 essayés, 24 détectés du premier coup. Le dernier, un filtre qui mêle des lignes de calage et de validation, l'est depuis l'ajout d'un test.
+    - **Reste faux ou non vérifié** :
+      - la cible publiée n'a pas de bruit Monte Carlo, le modèle simulé si : les bandes sont trop larges d'autant, d'où la taille proposée ;
+      - la couverture suppose que le modèle est vrai à l'erreur près ; si l'écart réel dépasse l'erreur de modèle, aucune bande ne le rattrape. `resultats.json` signale chaque moment observé hors de la bande simulée ;
+      - l'analyse d'identification est locale et linéaire, un paramètre à la fois ;
+      - la couverture n'a pas été mesurée à 43 000 foyers, ni à plus de quatre paramètres avec microsim ;
+      - un tirage en échec n'est pas rejoué à la reprise, sauf s'il a été tué par un signal (une fois). Avec `ValeurOption`, des paramètres extrêmes peuvent ne donner aucun départ, donc des moments indéfinis : 1 tirage sur 4 600 à 1 300 foyers ;
+      - la CI teste la chaîne sur un faux moteur. Le test avec le vrai (`test_moteur_reel.py`) demande `build/release/microsim` et ne tourne que sur la machine de développement.
+    - **Installation** : `python3-venv` manque sur la machine ; `installer.sh` s'en passe, sans paquet système. Dépendances : numpy et pyarrow.
+    - **Vérification** : aucun fichier C++ ne change, donc ni `check-full.sh` ni `clang++-19`. `scripts/check-fast.sh` et les 26 tests Python passent. La CI du commit précédent (`a7fe838`) est verte sur ses six configurations.
 - [ ] **14. Calibration**
   - Douze paramètres au plus : `HasardCale`, `ValeurOption`, sorties d'emploi des seniors. Tout le reste vient directement des sources. Une calibration par module de départ.
   - **Hors ABC** : reprise d'emploi des retraités et propension à la retraite progressive, réglées directement sur la DREES une fois la population calée (EAD-058, EAD-065). Le total et les âges des cumulants étaient incompatibles en J4 bis, trois quarts des retraités ayant 70 ans ou plus.

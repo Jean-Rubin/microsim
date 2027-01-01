@@ -367,11 +367,18 @@ Si le runtime n'est pas sûr en parallèle, on parallélise **par processus** (r
 - Paramètres, barèmes, cibles d'alignement et scénarios sont des **fichiers de données** validés contre un **schéma**.
 - **[D, tâche 10]** Une seule source de vérité, dans l'autre sens : les structures C++ portent types et défauts, un descripteur par structure donne clés et documentation, et le schéma en est dérivé (`microsim schema`). Un membre non décrit est une erreur de compilation ; un fichier incompatible (clé inconnue, type, valeur) est rejeté au chargement. Détails : `docs/scenarios.md`.
 - La chaîne ABC est **séparée** du moteur. Elle lance le moteur, lit ses sorties et produit des tirages a posteriori versionnés. **[D, plan de J5]** Elle est écrite en Python.
+- **[D, J5, tâche 13]** Chaîne `calibration/` ([README](calibration/README.md)) :
+  - **Méthode** : ABC séquentiel à étapes de taille fixée, statistiques résumées apprises par régression sur l'étape 0, poids de mélange déterministe, puis régression linéaire locale. Les paramètres sont manipulés comme des normales centrées réduites, donc ne sortent jamais de leur support.
+  - **Erreur de modèle** : chaque moment simulé reçoit un écart aléatoire, d'écart type proportionnel à la tolérance du protocole (la moitié par défaut dans les configurations du dépôt). Elle ne peut pas être nulle.
+  - **Cibles** : seules les lignes `calage_abc` de `params/cibles/moments.csv` entrent ; demander une ligne d'un autre usage est une erreur.
+  - **Aléa** : une graine du modèle par tirage. Le tirage *i* ne dépend que de la graine de la chaîne et de *i* : le nombre de processus et une interruption ne changent aucun résultat.
+  - **Traces** : journal des tirages, échecs compris ; empreintes du binaire, du commit, des entrées, des cibles et de la chaîne, contrôlées à la reprise.
 - Les projections finales tournent sur un **ensemble de tirages a posteriori**. Les bandes d'incertitude combinent incertitude des paramètres et variance Monte Carlo, et la part de chacune est rapportée séparément.
 
 ### 8.3 Taille de population [D : paramétrable]
 
 - Petite (10³–10⁴) pour l'ABC, qui demande des milliers de simulations.
+  **[D, J5, tâche 13]** Mesuré : à 10⁴ personnes, le bruit Monte Carlo fait encore 70 à 80 % de la variance des écarts aux cibles (erreur de modèle comprise), contre 25 à 30 % à 10⁵. Un tirage ne simule que 2020-2023 : 10⁵ personnes prennent 11 s. L'ABC peut donc tourner à 10⁵ personnes ; taille proposée pour la tâche 14, à confirmer par l'utilisateur.
 - Grande (10⁵–10⁶) pour les projections finales.
 - **[P]** Objectifs de performance à fixer après les mesures de J1, à titre indicatif : 10⁵ individus de 2025 à 2070 en moins de 30 s sur un portable.
 - **[D, tâche 12]** Objectif confirmé, `ValeurOption` comprise. Mesuré à J1 (portable, 1 thread) : 52,8 s pour 2020-2070 sans `ValeurOption`, dont 46,8 s de législation ; estimé avec la liquidation native : ≈ 7 s, et ≈ 7 s de plus pour `ValeurOption` (hypothèse centrale). Mesuré avec le backend natif : 8,2 s, et ≈ 5,6 s estimées pour `ValeurOption` centrale (§ 7.3, `docs/mesures-catala-J1.md` § 20). Après les appels par tranches : 7,74 s à 1 thread, 6,68 s à 6 threads. À la fin du J3 (réversion, Agirc-Arrco et minima compris) : 13,9 s à 1 thread, 13,1 s à 6 threads (`docs/mesures-catala-J3.md`). À la fin du J4 (fonction publique et RAFP comprises) : 12,8 s à 1 thread, 11,8 s à 6 threads (`docs/mesures-catala-J4.md`). À la fin du J4 bis (carrières longues, cumul et retraite progressive compris) : 16,3 s à 1 thread, 14,7 s à 6 threads (`docs/mesures-catala-J4bis.md`).

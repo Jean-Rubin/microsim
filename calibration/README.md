@@ -25,6 +25,8 @@ Depuis `calibration/` :
 
 Un calcul interrompu, même brutalement, se reprend : chaque tirage terminé est dans `tirages.jsonl`, et le résultat est le même, octet pour octet, que sans interruption. La reprise est refusée si le binaire, les cibles, la configuration, le code de la chaîne ou un fichier du scénario a changé. `lancer` n'écrase jamais un dossier.
 
+Un tirage en échec est consigné avec sa raison, et le calcul continue tant que la part d'échecs reste sous `execution.echecs_max`. Il n'est pas rejoué à la reprise. Un processus tué par un signal (manque de mémoire) est relancé une fois.
+
 | Fichier du dossier | Contenu |
 | :- | :- |
 | `resultats.json` | quantiles de chaque paramètre ; moments simulés par les tirages retenus, face aux cibles ; déroulement ; empreintes |

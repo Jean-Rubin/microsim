@@ -14,6 +14,7 @@ Modèle de microsimulation dynamique des retraites, en C++23, avec une législat
 - Un seul test : `./build/dev/tests/microsim_tests "<nom du TEST_CASE>"`
 - Non-régression : `./build/dev/tests/microsim_tests "[golden]"` ; régénérer `tests/golden/` : `scripts/regen-golden.sh`, seulement si la tâche change les sorties (`.claude/rules/tests.md`)
 - Vérification complète (dev + tsan + release, tous les tests) : `scripts/check-full.sh`
+- Chaîne ABC (Python, `calibration/README.md`) : installer, `calibration/installer.sh` ; tester, `calibration/tester.sh` (moins d'une minute, hors du hook)
 - Catala : voir `legislation/README.md`
 - Bancs du backend législatif (preset `release`) : `./build/release/bench/microsim_bench --benchmark_filter=<regex>` ; campagne complète et données brutes : `scripts/bench-catala.sh [étape]` (méthode : `docs/mesures-catala-J1.md` ; derniers résultats : `docs/mesures-catala-J4bis.md`)
 
