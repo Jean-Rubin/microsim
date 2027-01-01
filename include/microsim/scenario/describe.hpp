@@ -150,6 +150,12 @@ constexpr void describe(V& v, LabourParams& p) {
             "première génération soumise à la scolarité jusqu'à 16 ans (14 ans avant)");
 }
 template <class V>
+constexpr void describe(V& v, SortiesSeniorsParams& p) {
+    v.field("ages", p.ages, "début de la première tranche d'âge, puis de la seconde (ans révolus)");
+    v.field("multiplicateur", p.multiplicateur,
+            "multiplicateur des sorties d'emploi vers le chômage, la maladie ou l'inactivité, par sexe et tranche (2 × 2)");
+}
+template <class V>
 constexpr void describe(V& v, SalaireParams& p) {
     v.field("plancher", p.plancher, "salaire annuel brut le plus bas à temps complet, euros de 2020, à profil 1");
     v.field("exces_median", p.exces_median, "médiane de ce qui dépasse le plancher, homme du privé, par diplôme");
@@ -291,6 +297,7 @@ constexpr void describe(V& v, EngineParams& p) {
     v.field("mortality", p.mortality, "mortalité");
     v.field("diplomes", p.diplomes, "diplôme, par sexe et génération, dès la population initiale");
     v.field("labour", p.labour, "marché du travail, dès les carrières passées");
+    v.field("sorties_seniors", p.sorties_seniors, "sorties d'emploi des seniors, à partir de T0 seulement");
     v.field("salaire", p.salaire, "salaires, dès les carrières passées");
     v.field("fertility", p.fertility, "fécondité");
     v.field("unions", p.unions, "vie des unions : séparation et mariage");

@@ -161,6 +161,15 @@ Result check_params(const EngineParams& p, const ValidationBounds& b) {
         !is_rate(l.acces_public_tardif) || !std::ranges::all_of(l.inactivite_sexe, is_rate)) {
         return fail("labour", "multiplicateur négatif ou non fini");
     }
+    const auto& seniors = p.sorties_seniors;
+    if (seniors.ages[0] < 0 || seniors.ages[1] <= seniors.ages[0]) {
+        return fail("sorties_seniors.ages", "négatifs ou non strictement croissants");
+    }
+    for (const auto& par_age : seniors.multiplicateur) {
+        if (!std::ranges::all_of(par_age, is_rate)) {
+            return fail("sorties_seniors.multiplicateur", "négatif ou non fini");
+        }
+    }
     const auto& enfants = l.enfants;
     if (!is_rate(enfants.exposant_acces) || !is_rate(enfants.exposant_retrait) ||
         !std::ranges::all_of(enfants.acces_age, is_rate) || !std::ranges::all_of(enfants.retrait_age, is_rate) ||

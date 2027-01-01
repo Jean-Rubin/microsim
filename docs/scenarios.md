@@ -69,6 +69,19 @@ Risques exogènes et arbitraires jusqu'au calage de J5 (EAD-058). Le risque annu
 
 Pour retirer ces emplois : `--set 'engine.cumul_emploi.reprise_annual_rates=[0.0, 0.0, 0.0, 0.0]'`. Rien ne change alors avant les départs, ni dans les départs et les pensions propres ; la réversion du régime général et l'ASPA, dont les ressources comptent ces salaires, sont plus élevées.
 
+## Sorties d'emploi des seniors : `engine.sorties_seniors`
+
+Levier neutre par défaut (J5, tâche 13 bis). Il multiplie les risques de quitter un emploi pour un état sans emploi (chômage, maladie, inactivité).
+
+| Clé | Défaut | Sens |
+| :- | :- | :- |
+| `ages` | `[55, 60]` | début de la première tranche d'âge, puis de la seconde, en ans révolus |
+| `multiplicateur` | `[[1.0, 1.0], [1.0, 1.0]]` | par sexe (hommes, puis femmes), puis par tranche ; 0 interdit ces sorties |
+
+- **Portée** : la simulation seulement, à partir de `synthetic.t0`. Le générateur ne lit pas ce levier : les carrières d'avant T0 et les durées validées à cette date restent les mêmes.
+- **Ce qu'il ne change pas** : l'accès à l'emploi, les changements d'emploi, la fin des emplois de retraité (`engine.cumul_emploi`), ni les risques de départ en retraite. Les départs peuvent changer par les durées validées, ou par les revenus d'activité avec `valeur_option`.
+- **Produit** : il s'ajoute aux facteurs d'`engine.labour` (diplôme, âge, enfants, génération).
+
 ## Départs d'avant T0 : `departure.passes`
 
 Le générateur produit des carrières sans retraite ; le rejeu tire les départs passés, année par année, comme `hasard_cale` : un risque mensuel dès que la législation de l'année ouvre le droit (EAD-057). `passes.hommes` et `passes.femmes` ont les mêmes clés que `departure.hasard`. Ces départs ne dépendent ni de `departure.module`, ni de `departure.hasard` : tous les scénarios d'une même graine ont le même passé.

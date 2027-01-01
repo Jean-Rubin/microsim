@@ -92,6 +92,9 @@ TEST_CASE("moteur : paramètres par défaut cohérents, paramètres incohérents
                                                        [career_index(EpisodeState::UnemploymentCompensated)] = 0.1; },
             "labour.annual_rates");
     refused([](EngineParams& p) { p.labour.annual_rates[0][1] = -1.0; }, "labour.annual_rates");
+    refused([](EngineParams& p) { p.sorties_seniors.multiplicateur[1][0] = -1.0; }, "sorties_seniors.multiplicateur");
+    refused([](EngineParams& p) { p.sorties_seniors.ages = {60, 60}; }, "sorties_seniors.ages");
+    refused([](EngineParams& p) { p.sorties_seniors.ages = {-1, 60}; }, "sorties_seniors.ages");
     // Vérifiés même quand le module choisi est TauxPlein.
     refused([](EngineParams& p) { p.departure.hasard.age_certain = years{54}; }, "departure.hasard.age_certain");
     refused([](EngineParams& p) { p.departure.hasard.age_certain = years{200}; }, "departure.hasard.age_certain");

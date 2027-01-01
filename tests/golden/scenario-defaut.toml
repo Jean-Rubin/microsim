@@ -393,6 +393,8 @@ birth_on_partner_death = 0.02
 [engine]
 # âge d'entrée dans l'historique d'épisodes — entier (années)
 history_start_age = 14
+# sorties d'emploi des seniors, à partir de T0 seulement — table
+sorties_seniors = { ages = [55, 60], multiplicateur = [[1.0, 1.0], [1.0, 1.0]] }
 
 # mortalité
 [engine.mortality]

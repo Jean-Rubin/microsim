@@ -330,6 +330,23 @@ struct DepartureParams {
     RetraiteProgressiveParams progressive;
 };
 
+/// Sorties d'emploi des seniors (J5, tâche 13 bis) : multiplicateur, par sexe et tranche d'âge, des risques de
+/// quitter un emploi pour un état sans emploi (chômage, maladie, inactivité). Seul le module Transitions le lit : les
+/// carrières d'avant T0, que tire le générateur, n'en dépendent pas. Ni l'accès à l'emploi, ni les changements
+/// d'emploi, ni le départ en retraite ne passent par lui. Neutre à 1.
+struct SortiesSeniorsParams {
+    /// Première tranche : [ages[0], ages[1]) ; seconde : à partir de ages[1]. Âge révolu.
+    std::array<int, 2> ages{55, 60};
+    std::array<std::array<double, 2>, 2> multiplicateur{{{1.0, 1.0}, {1.0, 1.0}}};  // Male, Female
+
+    [[nodiscard]] double operator()(EpisodeState from, EpisodeState to, Sex s, int age) const noexcept {
+        if (age < ages[0] || !is_employment(from) || is_employment(to)) {
+            return 1.0;
+        }
+        return multiplicateur[sex_index(s)][age < ages[1] ? 0U : 1U];
+    }
+};
+
 struct EngineParams {
     /// Âge d'entrée dans l'historique d'épisodes (études), aussi pour la population initiale.
     std::chrono::years history_start_age{14};
@@ -337,6 +354,7 @@ struct EngineParams {
     /// Diplôme et marché du travail : mêmes lois pour les carrières passées du générateur.
     DiplomeParams diplomes;
     LabourParams labour;
+    SortiesSeniorsParams sorties_seniors;
     SalaireParams salaire;
     FertilityParams fertility;
     UnionParams unions;

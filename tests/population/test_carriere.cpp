@@ -687,3 +687,22 @@ TEST_CASE("taux d'emploi : erreurs du fichier", "[fast][population]") {
     std::filesystem::remove(f);
     CHECK_FALSE(charger_taux_emploi(f).has_value());
 }
+
+TEST_CASE("sorties des seniors : les carrières d'avant T0 n'en dépendent pas", "[fast][population]") {
+    EngineParams e = regles();
+    e.sorties_seniors.multiplicateur = {{{50.0, 50.0}, {50.0, 50.0}}};
+    const Population neutre = generer(sans_arrivees(2020y, 300));
+    const Population levier = generer(sans_arrivees(2020y, 300), e);
+    REQUIRE(neutre.size<Episodes>() == levier.size<Episodes>());
+    std::size_t differents = 0;
+    for (const EpisodeId i : neutre.table<Episodes>().row_ids()) {
+        differents += neutre.get<episodes::Person>()[i] != levier.get<episodes::Person>()[i] ||
+                              neutre.get<episodes::Start>()[i] != levier.get<episodes::Start>()[i] ||
+                              neutre.get<episodes::End>()[i] != levier.get<episodes::End>()[i] ||
+                              neutre.get<episodes::State>()[i] != levier.get<episodes::State>()[i] ||
+                              neutre.get<episodes::Wage>()[i] != levier.get<episodes::Wage>()[i]
+                          ? 1U
+                          : 0U;
+    }
+    CHECK(differents == 0);
+}

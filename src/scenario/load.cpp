@@ -42,7 +42,7 @@ static_assert(fully_described<SyntheticParams::ArriveesTardives>());
 static_assert(fully_described<SyntheticParams::EdgeCases>() && fully_described<DepartsPassesParams>());
 static_assert(fully_described<SyntheticParams>());
 static_assert(fully_described<MortalityParams>() && fully_described<LabourParams>() &&
-              fully_described<SalaireParams>());
+              fully_described<SortiesSeniorsParams>() && fully_described<SalaireParams>());
 static_assert(fully_described<FertilityParams>() && fully_described<DepartureParams>());
 static_assert(fully_described<HasardCaleParams>() && fully_described<ValeurOptionParams>());
 static_assert(fully_described<ImmigrationParams>());

@@ -120,7 +120,8 @@ struct LabourClocks {
             const int age = age_on(birth, d);
             const bool after = has_threshold && d >= threshold_date;
             return hazard::per_day(l.annual_rate(c.state, dest, profil, annee, age, after, enfants) *
-                                   scales(family, profil.sex, age));
+                                   scales(family, profil.sex, age) *
+                                   params.sorties_seniors(c.state, dest, profil.sex, age));
         });
     };
 
