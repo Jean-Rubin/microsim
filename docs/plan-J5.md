@@ -851,8 +851,17 @@ La tâche 0 passe avant tout calage : elle change des pensions. Les tâches 1 et
       - la CI teste la chaîne sur un faux moteur. Le test avec le vrai (`test_moteur_reel.py`) demande `build/release/microsim` et ne tourne que sur la machine de développement.
     - **Installation** : `python3-venv` manque sur la machine ; `installer.sh` s'en passe, sans paquet système. Dépendances : numpy et pyarrow.
     - **Vérification** : aucun fichier C++ ne change, donc ni `check-full.sh` ni `clang++-19`. `scripts/check-fast.sh` et les 26 tests Python passent. La CI du commit précédent (`a7fe838`) est verte sur ses six configurations.
+- [ ] **13 bis. Préparation de la calibration : diagnostic** (décidée le 1er janvier 2027, après la tâche 13)
+  - Motif : les paramètres de départ ne suffisent pas à rejoindre les cibles. Sur 1 800 tirages par module (population calée, 14 300 foyers, quatre paramètres, 2021-2023), les vingt plus proches gardent ces écarts moyens (`HasardCale` ; `ValeurOption`) : part de décote +15,7 et +28,9 points, part de surcote −15,6 et −16,2, emploi des femmes de 60 à 64 ans +11,7 et +12,8, des hommes +6,5 et +6,6, femmes retraitées à 61 ans −5,9 et −6,5. Calibrer maintenant ferait porter ces défauts aux paramètres.
+  - Décomposer ces écarts par cause, chiffres à l'appui : durées validées à 60 ans et plus, inaptes et invalides absents, indépendants et autres régimes absents, arrivées, sorties d'emploi.
+  - **Poids des inaptes** : effet sur chaque moment de calage, borné avant tout codage. Il décide de la tâche 13 ter.
+  - Levier propre aux sorties d'emploi après 55 ans, sans effet sur les carrières d'avant 2020, neutre par défaut.
+  - Mesure de la variante « et diplôme du supérieur » du statut de cadre (EAD-080).
+  - *Fin* : tableau des causes et de leur poids ; ce qui doit être codé avant la calibration, et ce qui reste un écart assumé ; cibles atteignables ou non, moment par moment.
+- [ ] **13 ter. Inaptes au travail**, si la tâche 13 bis montre qu'ils pèsent beaucoup (décision de l'utilisateur, 1er janvier 2027)
+  - Taux plein dès l'âge d'ouverture (L. 351-8 CSS, EAD-006), ASPA avant 65 ans (EAD-035), emploi avant le départ. Sinon, le travail est reporté après J5.
 - [ ] **14. Calibration**
-  - Douze paramètres au plus : `HasardCale`, `ValeurOption`, sorties d'emploi des seniors. Tout le reste vient directement des sources. Une calibration par module de départ.
+  - Douze paramètres au plus : `HasardCale`, `ValeurOption`, sorties d'emploi des seniors. Tirages à 10⁵ personnes (43 000 foyers calés) et erreur de modèle d'une demi-tolérance, retenus le 1er janvier 2027. Tout le reste vient directement des sources. Une calibration par module de départ.
   - **Hors ABC** : reprise d'emploi des retraités et propension à la retraite progressive, réglées directement sur la DREES une fois la population calée (EAD-058, EAD-065). Le total et les âges des cumulants étaient incompatibles en J4 bis, trois quarts des retraités ayant 70 ans ou plus.
   - Lois a priori de `ValeurOption` tirées de la littérature. Point de départ : le calibrage du modèle de Stock et Wise publié par Bachelet, Beffy et Blanchet (*Économie et Statistique* n° 441-442, 2011). Préférence pour l'inactivité à 60 ans de médiane 1,5 (hommes) et 1,8 (femmes), en hausse de 1 % par an ; dépréciation du futur de médiane 20 % ; substituabilité de 0,5. Ce sont des valeurs **calibrées, pas estimées** : les lois a priori restent larges. Les estimations de Mahieu et Blanchet les compléteraient ([Documents](#documents)).
   - *Fin* : moments de calage dans leur tolérance ; moments de validation publiés, échecs compris ; tirages a posteriori versionnés, avec les empreintes du code et des cibles.
@@ -890,7 +899,7 @@ Mis à jour à la tâche 1, le 28/12/2026. « Lu » : fichiers ouverts, adresses
 
 Réaction de l'emploi des retraités et de la retraite progressive aux règles, patrimoine, santé et invalidité, émigration individuelle, contractuels et Ircantec, indépendants, règles de réversion d'avant 2014, bouclage macroéconomique, interface web (J6).
 
-**À prévoir après J5** (décision de l'utilisateur, 1er janvier 2027) : un travail sur les **inaptes au travail** et assimilés. Taux plein à l'âge d'ouverture (L. 351-8 CSS, EAD-006) et ASPA avant 65 ans (EAD-035). Leur absence explique une partie des allocataires de l'ASPA qui manquent (EAD-091) et des départs trop tardifs.
+**À prévoir après J5, sauf si la tâche 13 bis montre qu'ils pèsent beaucoup dans la calibration** (décision de l'utilisateur, 1er janvier 2027) : un travail sur les **inaptes au travail** et assimilés. Taux plein à l'âge d'ouverture (L. 351-8 CSS, EAD-006) et ASPA avant 65 ans (EAD-035). Leur absence explique une partie des allocataires de l'ASPA qui manquent (EAD-091) et des départs trop tardifs.
 
 ## Risques
 
