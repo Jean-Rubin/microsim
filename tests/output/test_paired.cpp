@@ -1016,6 +1016,144 @@ void check_traitement_pair(std::uint32_t households, Year last, DepartureModule 
     }
 }
 
+/// Une réforme du dépôt, et la loi qui l'applique.
+struct Reforme {
+    std::string_view nom;
+    Leviers leviers;
+    bool deplace_des_departs;  ///< sous ValeurOption : compte dans la valeur d'un départ
+};
+
+std::array<Reforme, 5> reformes_du_depot() {
+    return {{{"aod_plus_1an", {.rg = aod_plus_12_months()}, true},
+             {"reversion_sans_plafond", {.rg = reversion_sans_plafond()}, false},
+             {"mico_releve", {.rg = minimum_releve()}, true},
+             {"fp_traitement_reference", {.fp = traitement_moyen_25_ans()}, true},
+             {"cumul_anciennes_regles", {.cumul = anciennes_regles()}, false}}};
+}
+
+/// Ce qui change dans une paire de scénarios, par rapport à un champ.
+struct Ecarts {
+    ScopeCounts champ;
+    std::size_t concernes_changes = 0;
+    std::size_t hors_champ = 0;  ///< ni concernés ni liés, et pourtant changés : doit rester nul
+    std::size_t departs = 0;     ///< dates de départ différentes
+    std::size_t avances = 0;     ///< départs avancés par la réforme (divergence `other`)
+};
+
+/// Écarts entre deux branches. `strict` : contrôle aussi ce qui peut changer chez un lié, et où commence la
+/// divergence ; sans lui, on ne fait que compter (contrôle négatif).
+Ecarts ecarts(const Branch& ref, const Branch& reform, const ReformScope& scope, Year last,
+              const macro::IndicesMacro& indices, bool strict) {
+    const PairingSpec spec{2020y, last, scope, &indices};
+    const auto paired = pair_individuals(ref.pop, reform.pop, ref.cumul, reform.cumul, {}, spec);
+    REQUIRE(paired.has_value());
+    const auto ra = person_records(ref.pop);
+    const auto rb = person_records(reform.pop);
+    Ecarts e;
+    for (const PairedPerson& x : *paired) {
+        const PersonRecord& a = ra[x.person.value()];
+        const PersonRecord& b = rb[x.person.value()];
+        const bool same = a == b && x.servi_ref == x.servi_reform;
+        e.champ.add(x, same);
+        e.concernes_changes += x.concerned && !same ? 1U : 0U;
+        e.hors_champ += !x.concerned && !x.linked() && !same ? 1U : 0U;
+        e.departs += x.departure_ref != x.departure_reform ? 1U : 0U;
+        if (!strict) {
+            continue;
+        }
+        INFO("personne " << x.person.value() << ", née le " << std::chrono::year_month_day{x.birth});
+        // Un départ encore planifié, ou un droit en attente, peut changer sans que la trajectoire diverge.
+        CHECK((x.divergence_kind == DivergenceKind::None || !same));
+        CHECK((x.divergence_kind != DivergenceKind::None || x.servi_ref == x.servi_reform));
+        if (!x.concerned) {
+            check_unconcerned(x, a, b);
+        }
+        // Aucune date de départ ne change avant le premier jour où un départ peut différer, ou, pour un module
+        // qui ne compare aucun montant, avant l'effet de la réforme.
+        if (x.departure_ref != x.departure_reform) {
+            const Date debut = std::max(scope.departs ? scope.departs->depuis : *scope.effect_from, ymd(2020, 1, 1));
+            CHECK(std::min(x.departure_ref.value_or(Date::max()), x.departure_reform.value_or(Date::max())) >= debut);
+        }
+        // `other` : la réforme fait partir plus tôt, ou touche une retraite progressive, qui précède le départ.
+        if (x.divergence_kind == DivergenceKind::Other) {
+            const bool avance = x.departure_reform && x.divergence == x.departure_reform &&
+                                x.departure_ref.value_or(Date::max()) > *x.departure_reform;
+            const auto progressive = [](const PersonRecord& r) {
+                return std::ranges::any_of(r.pensions, [](const auto& y) { return std::get<1>(y) == PensionKind::Progressive; });
+            };
+            CHECK((avance || progressive(a) || progressive(b)));
+            e.avances += avance ? 1U : 0U;
+        }
+    }
+    return e;
+}
+
+/// Les cinq réformes du dépôt sous chaque module de départ, `ValeurOption` avec et sans date d'annonce :
+/// rien ne change hors du champ, dans un sens ni dans l'autre. Contrôle négatif : le champ d'une réforme qui
+/// ne déplacerait aucun départ laisse échapper des personnes sous `ValeurOption`.
+void check_reformes_et_modules(std::uint32_t households, Year last) {
+    struct Module {
+        std::string_view nom;
+        DepartureModule module;
+        std::optional<Anticipation> anticipation;
+    };
+    const std::array<Module, 4> modules{{{"TauxPlein", DepartureModule::TauxPlein, std::nullopt},
+                                         {"HasardCale", DepartureModule::HasardCale, std::nullopt},
+                                         {"ValeurOption", DepartureModule::ValeurOption, Anticipation{}},
+                                         {"ValeurOption, annonce", DepartureModule::ValeurOption,
+                                          Anticipation{.annonce = ymd(2025, 7, 1)}}}};
+    const NativeTestLegislation ref_law;
+    const legislation::ContexteRg& ref_ctx = ref_law.context();
+    for (const Module& m : modules) {
+        EngineParams params;
+        params.departure.module = m.module;
+        if (m.anticipation) {
+            REQUIRE(params.departure.age_examen == m.anticipation->age_examen);
+            REQUIRE(params.departure.valeur.age_limite == m.anticipation->age_limite);
+        }
+        const Population initial = replayed_population(kSeed, households, params);
+        Branch ref{initial, ref_ctx};
+        ref.run_until(params, ref_ctx, last);
+        std::size_t echappes = 0;
+        for (const Reforme& r : reformes_du_depot()) {
+            const Leviers& l = r.leviers;
+            const NativeTestLegislation loi{l.rg, test_hypotheses(), l.agirc_arrco, l.aspa, l.fp, l.cumul};
+            legislation::ContexteRg ctx = loi.context();
+            if (m.anticipation && m.anticipation->annonce) {
+                ctx.avant_annonce = &ref_ctx;
+                ctx.annonce = *m.anticipation->annonce;
+            }
+            Branch reform{initial, ctx};
+            reform.run_until(params, ctx, last);
+            INFO(m.nom << ", " << r.nom);
+            const auto scope = [&](const Leviers& x, const Leviers& y) {
+                return reform_scope(x, y, kNouvellesRegles, m.anticipation);
+            };
+            const Ecarts e = ecarts(ref, reform, scope({}, l), last, *ref_ctx.indices, true);
+            CHECK(e.hors_champ == 0);
+            CHECK(ecarts(reform, ref, scope(l, {}), last, *ref_ctx.indices, false).hors_champ == 0);
+            CHECK(e.champ.neither > 0);
+            // Un minimum relevé change peu de pensions, et moins encore de départs : 1 sur 1 300 personnes.
+            const bool exige = households >= kReferenceHouseholds || !l.rg.coefficient_minimum_majore;
+            CHECK((e.concernes_changes > 0 || !exige));
+            if (m.anticipation && !r.deplace_des_departs) {
+                CHECK_FALSE(scope({}, l).departs.has_value());
+                CHECK(e.departs == 0);
+            }
+            if (m.anticipation && r.deplace_des_departs) {
+                CHECK((e.departs > 0 || !exige));
+                echappes += ecarts(ref, reform, reform_scope({}, l), last, *ref_ctx.indices, false).hors_champ;
+            }
+            WARN(e.champ.describe(std::format("{}, {}", m.nom, r.nom))
+                 << " ; concernées dont quelque chose change " << e.concernes_changes << ", départs changés " << e.departs
+                 << " (avancés : " << e.avances << ')');
+        }
+        if (m.anticipation) {
+            CHECK(echappes > 0);
+        }
+    }
+}
+
 /// Première entrée en jouissance d'une pension de base, retraite progressive comprise, si la
 /// personne a travaillé après son départ, une pension de base complète ayant pris effet. Refaite ici
 /// d'après les épisodes et les pensions : le modèle lit la table reductions_cumul.
@@ -1374,7 +1512,7 @@ TEST_CASE("écarts appariés : le champ lit les deux scénarios", "[fast][paired
     const Date plus_tot = ymd(2026, 1, 1);
     const auto champ = [](const ReformScope& s) {
         return std::tuple{s.born_from,     s.reversion_from, s.pension_from, s.aspa_from,
-                          s.publique_from, s.cumul,          s.effect_from};
+                          s.publique_from, s.cumul,          s.departs,       s.effect_from};
     };
     legislation::ReformeAgircArrco aa;
     aa.effet_a_partir_du = kEffect;
@@ -1389,6 +1527,9 @@ TEST_CASE("écarts appariés : le champ lit les deux scénarios", "[fast][paired
         // L'ordre des scénarios est indifférent.
         CHECK(reform_scope(l, {}).effect_from.has_value());
         CHECK((champ(reform_scope(l, {})) == champ(reform_scope({}, l))));
+        const Anticipation annonce{.annonce = ymd(2025, 7, 1)};
+        CHECK((champ(reform_scope(l, {}, kNouvellesRegles, annonce)) == champ(reform_scope({}, l, kNouvellesRegles, annonce))));
+        CHECK((champ(reform_scope(l, l, kNouvellesRegles, annonce)) == champ(ReformScope{})));
         // Un levier commun aux deux ne vise personne : tous les champs sont vides.
         CHECK((champ(reform_scope(l, l)) == champ(ReformScope{})));
         // Avec un levier commun, seul celui qui diffère compte.
@@ -1779,6 +1920,169 @@ TEST_CASE("écarts appariés : champ de la réforme du traitement de référence
     CHECK(place(fraction_mort) == std::pair{false, Link::None});
     CHECK(place(veuf_fraction) == std::pair{false, Link::Reversion});
     CHECK(place(veuf_prive) == std::pair{false, Link::None});
+}
+
+TEST_CASE("écarts appariés : aucun écart hors du champ, cinq réformes et trois modules de départ",
+          "[fast][long][paired][omp][valeur_option]") {
+    check_reformes_et_modules(300, 2030y);
+}
+
+TEST_CASE("écarts appariés : aucun écart hors du champ, cinq réformes et trois modules, 10⁴ personnes, 2020-2070",
+          "[slow][paired][omp][valeur_option]") {
+    check_reformes_et_modules(slow_test_size(4300), 2070y);
+}
+
+TEST_CASE("écarts appariés : départs qui dépendent des montants, champ d'une réforme", "[fast][paired][valeur_option]") {
+    const Date toujours = ymd(1800, 1, 1);
+    legislation::ReformeAgircArrco aa;
+    aa.effet_a_partir_du = kEffect;
+    aa.sous_indexation = Taux{500};
+    legislation::ReformeAspa aspa;
+    aspa.effet_a_partir_du = kEffect;
+    aspa.coefficient_montant_seul = Taux{110'000};
+    legislation::ReformeRg duree;
+    duree.decalage_duree_requise = Trimestres{4};
+    duree.decalage_duree_effet_a_partir_du = kEffect;
+    const auto departs = [](const Leviers& l, std::optional<Date> annonce) {
+        return reform_scope({}, l, kNouvellesRegles, Anticipation{.annonce = annonce}).departs;
+    };
+    // Lus par la valeur d'un départ ; seuls ceux qui visent une génération ont leur effet à part.
+    for (const auto& [l, generations] : {std::pair{Leviers{.rg = aod_plus_12_months()}, true},
+                                         std::pair{Leviers{.rg = duree}, true},
+                                         std::pair{Leviers{.agirc_arrco = aa}, true},
+                                         std::pair{Leviers{.rg = minimum_releve()}, false},
+                                         std::pair{Leviers{.fp = traitement_moyen_25_ans()}, false}}) {
+        const std::optional<Date> effet = generations ? std::optional{kEffect} : std::nullopt;
+        const auto attendu = [&](Date depuis) { return DepartScope{depuis, years{55}, years{70}, effet}; };
+        // Connue depuis toujours ; annoncée en cours d'année, le 31 décembre, puis le lendemain ; annoncée
+        // après son effet : elle peut alors fermer un droit déjà choisi, dès cet effet.
+        CHECK(departs(l, std::nullopt) == attendu(toujours));
+        CHECK(departs(l, ymd(2025, 7, 1)) == attendu(ymd(2026, 1, 1)));
+        CHECK(departs(l, ymd(2025, 12, 31)) == attendu(ymd(2026, 1, 1)));
+        CHECK(departs(l, ymd(2026, 1, 1)) == attendu(ymd(2027, 1, 1)));
+        CHECK(departs(l, kEffect) == attendu(kEffect));
+        // Les autres modules de départ ne comparent aucun montant.
+        CHECK_FALSE(reform_scope({}, l).departs.has_value());
+    }
+    // Ni réversion, ni ASPA, ni règle du cumul dans cette valeur (EAD-089).
+    for (const Leviers& l : {Leviers{.rg = reversion_sans_plafond()}, Leviers{.aspa = aspa},
+                             Leviers{.cumul = anciennes_regles()}}) {
+        CHECK_FALSE(departs(l, std::nullopt).has_value());
+        CHECK_FALSE(departs(l, ymd(2025, 7, 1)).has_value());
+    }
+}
+
+TEST_CASE("écarts appariés : départs qui dépendent des montants, champ à la main", "[fast][paired][valeur_option][fp]") {
+    // Horizon : fin 2034. Traitement de référence changé au 1er janvier 2028. Trois champs : départs fixés
+    // d'avance, réforme annoncée le 1er juillet 2025 (départs à compter de 2026), connue depuis toujours (2020).
+    Population pop{2035y};
+    struct Cas {
+        std::string nom;
+        PersonId p;
+        std::array<std::pair<bool, Link>, 3> attendu;
+    };
+    std::vector<Cas> cas;
+    constexpr std::pair kHors{false, Link::None};
+    constexpr std::pair kVise{true, Link::None};
+    constexpr std::pair kReversion{false, Link::Reversion};
+    constexpr std::pair kAspa{false, Link::Aspa};
+    const auto personne = [&](Date naissance, std::optional<Date> deces = std::nullopt) {
+        return add_person(pop, add_household(pop), naissance, deces);
+    };
+    const auto agent = [&](Date naissance, std::optional<Date> depart, std::optional<Date> deces = std::nullopt) {
+        const PersonId p = personne(naissance, deces);
+        add_droits_fp(pop, p, 2019y, Cents{2'400'000}, Jours{365});
+        if (depart) {
+            pop.get_mut<persons::DateDepart>()[p] = depart;
+            add_pension_publique(pop, p, Regime::Sre, p, *depart, Cents{150'000});
+        }
+        return p;
+    };
+    const auto epoux_de = [&](PersonId p, Date naissance, std::optional<Date> fin = std::nullopt,
+                              UnionEndReason motif = UnionEndReason::Widowhood) {
+        const PersonId q = personne(naissance);
+        add_union(pop, p, q, ymd(1990, 1, 1), fin, fin ? motif : UnionEndReason::Ongoing, ymd(1990, 1, 1));
+        return q;
+    };
+    const Date ne = ymd(1965, 3, 10);
+    // Départ : la veille du premier jour où il peut différer, puis ce jour.
+    cas.push_back({"parti en décembre 2019", agent(ymd(1958, 3, 10), ymd(2019, 12, 1)), {kHors, kHors, kHors}});
+    cas.push_back({"parti en janvier 2020", agent(ymd(1958, 3, 10), ymd(2020, 1, 1)), {kHors, kHors, kVise}});
+    cas.push_back({"parti en décembre 2025", agent(ymd(1963, 3, 10), ymd(2025, 12, 1)), {kHors, kHors, kVise}});
+    cas.push_back({"parti en janvier 2026", agent(ymd(1963, 3, 10), ymd(2026, 1, 1)), {kHors, kVise, kVise}});
+    cas.push_back({"parti en 2028", agent(ne, kEffect), {kVise, kVise, kVise}});
+    cas.push_back({"pas encore parti", agent(ne, std::nullopt), {kHors, kVise, kVise}});
+    cas.push_back({"sans services publics", personne(ne), {kHors, kHors, kHors}});
+    // Dernière date envisagée : le premier 1er du mois où l'agent a 70 ans, décembre 2027 puis janvier 2028.
+    cas.push_back({"70 ans le 1er décembre 2027", agent(ymd(1957, 12, 1), ymd(2026, 6, 1)), {kHors, kHors, kHors}});
+    cas.push_back({"70 ans le 2 décembre 2027", agent(ymd(1957, 12, 2), ymd(2026, 6, 1)), {kHors, kVise, kVise}});
+    // Candidat l'année de ses 55 ans : 2034, la dernière simulée, puis 2035.
+    cas.push_back({"55 ans fin 2034", agent(ymd(1979, 12, 31), std::nullopt), {kHors, kVise, kVise}});
+    cas.push_back({"55 ans en 2035", agent(ymd(1980, 1, 1), std::nullopt), {kHors, kHors, kHors}});
+    // Mort avant d'avoir pu décider en connaissant la réforme, ou ce jour-là. Veuf : la réversion d'un mort
+    // sans pension est due en 2026, avant l'effet de la réforme ; seul un départ avancé la change.
+    const PersonId mort_avant = agent(ne, std::nullopt, ymd(2025, 12, 31));
+    cas.push_back({"mort la veille", mort_avant, {kHors, kHors, kVise}});
+    cas.push_back({"son veuf", epoux_de(mort_avant, ymd(1980, 1, 1), ymd(2025, 12, 31)), {kHors, kHors, kReversion}});
+    const PersonId mort = agent(ne, std::nullopt, ymd(2026, 1, 1));
+    cas.push_back({"mort le jour", mort, {kHors, kVise, kVise}});
+    const PersonId veuf = epoux_de(mort, ymd(1980, 1, 1), ymd(2026, 1, 1));
+    cas.push_back({"son veuf, plus jeune", veuf, {kHors, kReversion, kReversion}});
+    // Second degré : le partenaire actuel de ce veuf, 65 ans en 2024 ; une ressource du couple change.
+    const PersonId second = personne(ymd(1959, 3, 10));
+    add_union(pop, veuf, second, ymd(2027, 6, 1), std::nullopt, UnionEndReason::Ongoing);
+    cas.push_back({"nouveau partenaire du veuf", second, {kHors, kAspa, kAspa}});
+    // Partenaires d'un agent qui n'est pas parti : examinés pour l'ASPA avant 2035, ou non.
+    cas.push_back({"époux âgé", epoux_de(agent(ne, std::nullopt), ymd(1958, 6, 1)), {kHors, kAspa, kAspa}});
+    cas.push_back({"époux jeune", epoux_de(agent(ne, std::nullopt), ymd(1975, 6, 1)), {kHors, kHors, kHors}});
+    // Séparés en cours de 2026 : l'ASPA du 1er janvier 2026 était fixée avant qu'un départ ne change.
+    cas.push_back({"séparé en 2026", epoux_de(agent(ne, std::nullopt), ymd(1958, 6, 1), ymd(2026, 12, 31), UnionEndReason::Separation),
+                   {kHors, kHors, kAspa}});
+    cas.push_back({"séparé en 2027", epoux_de(agent(ne, std::nullopt), ymd(1958, 6, 1), ymd(2027, 1, 2), UnionEndReason::Separation),
+                   {kHors, kAspa, kAspa}});
+    // Bénéficiaire d'une réversion ouverte en 2021, dont les ressources comptent celles du nouveau partenaire.
+    const PersonId defunt = personne(ymd(1950, 3, 10), ymd(2021, 5, 10));
+    const PersonId beneficiaire = epoux_de(defunt, ymd(1975, 6, 1), ymd(2021, 5, 10));
+    add_droits_reversion(pop, beneficiaire, defunt, ymd(2021, 6, 1));
+    add_union(pop, beneficiaire, agent(ne, std::nullopt), ymd(2022, 6, 1), std::nullopt, UnionEndReason::Ongoing);
+    cas.push_back({"bénéficiaire d'une réversion", beneficiaire, {kHors, kReversion, kReversion}});
+
+    const macro::IndicesMacro indices{test_hypotheses(), Year{2019}, Year{2035}};
+    const PensionCumul cumul{indices};
+    const std::array<std::optional<Anticipation>, 3> anticipations{
+        std::nullopt, Anticipation{.annonce = ymd(2025, 7, 1)}, Anticipation{}};
+    for (std::size_t k = 0; k < anticipations.size(); ++k) {
+        const PairingSpec spec{2020y, 2034y,
+                               reform_scope({}, {.fp = traitement_moyen_25_ans()}, kNouvellesRegles, anticipations[k]),
+                               &indices};
+        const auto r = pair_individuals(pop, pop, cumul, cumul, {}, spec);
+        REQUIRE(r.has_value());
+        for (const Cas& c : cas) {
+            INFO(c.nom << ", champ " << k);
+            const PairedPerson& x = (*r)[c.p.value()];
+            CHECK(std::pair{x.concerned, x.link} == c.attendu[k]);
+        }
+    }
+
+    // Âge d'ouverture : générations visées seulement ; minimum contributif : sans condition de services.
+    Population prive{2035y};
+    const auto parti = [&](Date naissance, Date depart) {
+        const PersonId p = add_person(prive, add_household(prive), naissance);
+        prive.get_mut<persons::DateDepart>()[p] = depart;
+        add_pension(prive, p, depart, Cents{100'000});
+        return p;
+    };
+    const PersonId avant_1965 = parti(ymd(1964, 12, 31), ymd(2026, 3, 1));
+    const PersonId avant_annonce = parti(ymd(1963, 1, 10), ymd(2025, 12, 1));
+    const auto vise = [&](const legislation::ReformeRg& rg, PersonId p) {
+        const PairingSpec spec{2020y, 2034y, reform_scope({}, {.rg = rg}, kNouvellesRegles, anticipations[1]), &indices};
+        const auto r = pair_individuals(prive, prive, cumul, cumul, {}, spec);
+        REQUIRE(r.has_value());
+        return (*r)[p.value()].concerned;
+    };
+    CHECK_FALSE(vise(aod_plus_12_months(), avant_1965));
+    CHECK(vise(minimum_releve(), avant_1965));
+    CHECK_FALSE(vise(minimum_releve(), avant_annonce));
 }
 
 TEST_CASE("écarts appariés : le gain sur le minimum est repris par l'ASPA du couple", "[fast][paired]") {

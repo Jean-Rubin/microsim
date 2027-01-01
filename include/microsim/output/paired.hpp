@@ -187,9 +187,9 @@ template <class S, class Modules>
 /// Où commence la divergence d'une personne entre les deux scénarios.
 enum class DivergenceKind : std::uint8_t {
     None,                  ///< trajectoires identiques (épisodes, droits, pensions, ASPA, réductions, décès)
-    AtReferenceDeparture,  ///< première différence le jour où la référence part en retraite
+    AtReferenceDeparture,  ///< première différence le jour où la référence part en retraite, avant la réforme
     LegislationOnly,       ///< épisodes identiques ; droits, pensions, réversions, ASPA ou réductions différents
-    Other,                 ///< ailleurs, avant ou après ce jour
+    Other,                 ///< ailleurs : avant tout, le jour où la réforme part, si elle part la première
 };
 inline constexpr std::size_t kDivergenceKindCount = 4;
 
@@ -264,6 +264,33 @@ struct CumulScope {
     friend bool operator==(const CumulScope&, const CumulScope&) = default;
 };
 
+/// Ce que sait et envisage une personne qui choisit son départ en comparant des montants (module
+/// ValeurOption, engine/departure.hpp). Les autres modules de départ n'en lisent aucun.
+struct Anticipation {
+    std::optional<Date> annonce;  ///< legislation.date_annonce ; absente : réformes connues depuis toujours
+    std::chrono::years age_examen{55};  ///< personne ne part avant l'année de cet âge
+    std::chrono::years age_limite{70};  ///< aucune date n'est envisagée au-delà
+};
+
+/// Qui peut changer de date de départ quand seuls des montants changent.
+///
+/// La décision du 31 décembre compare des pensions de droit propre, à des dates qui vont de l'année
+/// suivante à l'âge limite. Elle ne lit ni réversion, ni ASPA, ni règle du cumul (EAD-089) : une
+/// réforme qui ne touche qu'elles ne déplace aucun départ, et n'a pas ce champ.
+struct DepartScope {
+    /// Premier jour où un départ peut différer : le 1er janvier qui suit la première décision prise
+    /// en connaissant la réforme, ou l'effet de celle-ci s'il vient avant (elle peut fermer un droit
+    /// déjà choisi). Sans date d'annonce, depuis toujours, donc dès T0.
+    Date depuis;
+    std::chrono::years age_examen;
+    std::chrono::years age_limite;
+    /// Effet des leviers qui visent une génération (`born_from`) : âge, durée, Agirc-Arrco, autres. Ceux du
+    /// minimum contributif et de la pension publique sont `pension_from` et `publique_from`.
+    std::optional<Date> effet_generations;
+
+    friend bool operator==(const DepartScope&, const DepartScope&) = default;
+};
+
 /// Qui la réforme vise. Tout se lit dans la référence et ne dépend pas de la réforme.
 ///
 /// **Concerné**, à un titre au moins :
@@ -273,14 +300,20 @@ struct CumulScope {
 ///   - titulaire d'un droit à réversion qui n'est pas ouvert avant `reversion_from` : ouvert
 ///     à compter de cette date, ou jamais, si la personne y vit encore ;
 ///   - titulaire d'une pension propre de la fonction publique (SRE, CNRACL) prenant effet à
-///     compter de `publique_from`, ou de sa fraction en retraite progressive. Aucune date de départ ne lisant un montant, la référence dit
-///     exactement qui en a une. Son minimum contributif, qui lit la pension publique dans son
-///     plafond, est celui de la même personne : il ne lie personne d'autre ;
+///     compter de `publique_from`, ou de sa fraction en retraite progressive. Si aucune date de
+///     départ ne lit un montant, la référence dit exactement qui en a une ; sinon, `departs`
+///     complète. Son minimum contributif, qui lit la pension publique dans son plafond, est celui
+///     de la même personne : il ne lie personne d'autre ;
 ///   - en âge d'être examiné pour l'ASPA à un 1er janvier, à compter de `aspa_from` ;
 ///   - retraité qui travaille après son départ, une pension de base ayant pris effet (une ligne de
 ///     reductions_cumul au moins), si sa première entrée en jouissance d'une pension de base,
 ///     retraite progressive comprise, est dans le champ de `cumul`. Départs et emplois ne lisent
-///     pas ces règles : la référence dit exactement qui en change.
+///     pas ces règles : la référence dit exactement qui en change ;
+///   - départ encore à décider (`departs`, module ValeurOption seulement) : pas parti avant
+///     `departs->depuis`, encore en vie le 1er janvier où il est candidat, et une date envisageable, avant
+///     l'âge limite, à compter de l'effet d'un levier qui compte pour lui (pension publique :
+///     seulement s'il a des services). Jusqu'à `depuis`, les deux scénarios sont identiques : la
+///     référence dit exactement qui n'est pas parti, non qui changera de date.
 /// « Vit encore » : le jour du décès compris, comme legislation::vivant_le.
 ///
 /// **Lié par la réversion** : la réversion du régime général (legislation/reversion_rg.cpp)
@@ -302,6 +335,8 @@ struct CumulScope {
 /// qui est une ressource et ouvre une réversion ; une pension publique suspendue n'est plus une
 /// ressource. Une réduction, elle, n'entre dans aucune ressource (EAD-060) : le seuil et les parts
 /// ne lient personne.
+/// De même encore une personne dont le départ est à décider : avec sa date changent toutes ses pensions,
+/// ses salaires et son emploi après le départ. Elle lie comme défunt, à tout titre, et comme partenaire.
 ///
 /// **Lié par l'ASPA** : l'allocation (legislation/module_aspa.hpp) lit toutes les pensions du
 /// partenaire, réversions comprises. Est liée une personne qui, un 1er janvier à compter de
@@ -320,7 +355,8 @@ struct ReformScope {
     std::optional<Date> aspa_from;
     std::optional<Date> publique_from;
     std::optional<CumulScope> cumul;
-    std::optional<Date> effect_from;  ///< rien ne change avant cette date ; absente : inconnue
+    std::optional<DepartScope> departs;  ///< absent : aucun départ ne dépend d'un montant
+    std::optional<Date> effect_from;  ///< la loi ne change rien avant cette date ; absente : inconnue
 };
 
 /// Leviers de réforme d'un scénario, toutes sections comprises.
@@ -343,9 +379,12 @@ struct Leviers {
 ///
 /// `nouvelles_regles` : ParametresCumul::nouvelles_regles_debut, date des scénarios sans
 /// `reforme_cumul.date_application`.
+///
+/// `anticipation` : présente si les départs se choisissent en comparant des montants (ValeurOption).
 [[nodiscard]] ReformScope reform_scope(
     const Leviers& reference, const Leviers& reforme,
-    Date nouvelles_regles = std::chrono::sys_days{std::chrono::year{2027} / 1 / 1});
+    Date nouvelles_regles = std::chrono::sys_days{std::chrono::year{2027} / 1 / 1},
+    const std::optional<Anticipation>& anticipation = std::nullopt);
 
 struct PairingSpec {
     Year t0;

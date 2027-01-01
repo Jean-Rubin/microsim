@@ -62,6 +62,17 @@ output::Leviers leviers(const Scenario& s) {
             .cumul = l.reforme_cumul};
 }
 
+/// Ce que savent ceux qui choisissent leur départ ; absent si le module ne compare aucun montant. Les clés
+/// lues sont communes aux deux scénarios (forbidden_differences).
+std::optional<output::Anticipation> anticipation(const Scenario& s) {
+    if (s.departure.module != DepartureModule::ValeurOption) {
+        return std::nullopt;
+    }
+    return output::Anticipation{.annonce = s.legislation.date_annonce,
+                                .age_examen = s.departure.age_examen,
+                                .age_limite = s.departure.valeur.age_limite};
+}
+
 }  // namespace
 
 std::vector<std::string> forbidden_differences(const std::string& canonical_reference,
@@ -192,7 +203,8 @@ RunResult compare(const CompareRequest& request, std::ostream& out, std::ostream
     const std::vector<std::string> dictionary{s_ref.name, s_reform.name};
     const output::PairingSpec spec{s_ref.synthetic.t0, s_ref.run.last_year,
                                    output::reform_scope(leviers(s_ref), leviers(s_reform),
-                                                        p_ref.simulated->baremes().cumul->nouvelles_regles_debut),
+                                                        p_ref.simulated->baremes().cumul->nouvelles_regles_debut,
+                                                        anticipation(s_ref)),
                                    &p_ref.simulated->indices()};
 
     for (std::uint32_t r = 0; r < s_ref.run.replications; ++r) {
@@ -252,14 +264,24 @@ RunResult compare(const CompareRequest& request, std::ostream& out, std::ostream
         paired_manifest.persons += static_cast<std::int64_t>(paired->size());
         out << "  écarts appariés : " << paired->size() << " personnes, " << counts[1] << " divergent au départ de "
             << "référence, " << counts[2] << " par la seule législation, " << counts[3] << " ailleurs\n";
-        const auto vises = std::ranges::count_if(*paired, &output::PairedPerson::concerned);
-        const auto lies = [&](output::Link link) {
-            return std::ranges::count_if(
-                *paired, [&](const output::PairedPerson& x) { return x.link == link && !x.concerned; });
+        // Effectif d'un groupe, et de ceux dont quelque chose change.
+        const auto compter = [&](auto&& groupe) {
+            const auto change = [](const output::PairedPerson& x) {
+                return x.divergence_kind != output::DivergenceKind::None;
+            };
+            return std::pair{std::ranges::count_if(*paired, groupe),
+                             std::ranges::count_if(*paired, [&](const auto& x) { return groupe(x) && change(x); })};
         };
-        out << "  champ de la réforme : " << vises << " personnes concernées ; liées sans l'être : "
-            << lies(output::Link::Reversion) << " par la réversion, " << lies(output::Link::Aspa)
-            << " par l'ASPA seulement\n";
+        const auto lies = [&](output::Link link) {
+            return compter([link](const output::PairedPerson& x) { return x.link == link && !x.concerned; });
+        };
+        const auto [vises, changes] = compter([](const output::PairedPerson& x) { return x.concerned; });
+        const auto [reversion, reversion_changes] = lies(output::Link::Reversion);
+        const auto [aspa, aspa_changes] = lies(output::Link::Aspa);
+        out << "  champ de la réforme : " << vises << " personnes concernées (" << changes
+            << " changent) ; liées sans l'être : " << reversion << " par la réversion (" << reversion_changes << "), "
+            << aspa << " par l'ASPA seulement (" << aspa_changes
+            << ") ; changent hors du champ : " << lies(output::Link::None).second << '\n';
 
         const output::PairedKeys pkeys{s_reform.name, s_ref.name, r};
         bool ok = output::append_rows(paired_individuals, output::paired_individuals_table(*paired, pkeys)) &&

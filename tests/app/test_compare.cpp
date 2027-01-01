@@ -123,6 +123,9 @@ public:
         if (const auto* v = std::get_if<output::Int32Data>(&c.values)) {
             return v->v[i];
         }
+        if (const auto* v = std::get_if<output::Date32Data>(&c.values)) {
+            return v->v[i];
+        }
         return std::get<output::Int64Data>(c.values).v[i];
     }
     [[nodiscard]] double reel(const std::string& nom, std::size_t i) const {
@@ -138,6 +141,39 @@ public:
 private:
     std::string chemin_;
     output::TableData t_;
+};
+
+/// Ce qui change dans une comparaison, d'après paired/individuals.parquet.
+struct EffectifsDuChamp {
+    std::size_t concernes = 0;
+    std::size_t changes = 0;
+    std::size_t hors_champ = 0;             ///< changés, ni concernés ni liés
+    std::size_t departs = 0;                ///< dates de départ différentes
+    std::size_t departs_non_concernes = 0;
+    std::optional<std::int64_t> premier_depart;  ///< plus ancienne des dates qui diffèrent, en jours
+
+    explicit EffectifsDuChamp(const fs::path& run_dir) {
+        const Lue t{run_dir / "paired" / "individuals.parquet"};
+        for (std::size_t i = 0; i < t.lignes(); ++i) {
+            const bool concerne = t.entier("concerned", i) != 0;
+            const bool change = t.texte("divergence_kind", i) != "none";
+            concernes += concerne ? 1U : 0U;
+            changes += change ? 1U : 0U;
+            hors_champ += change && !concerne && t.entier("linked", i) == 0 ? 1U : 0U;
+            const auto a = t.entier("departure_ref", i);
+            const auto b = t.entier("departure_reforme", i);
+            if (a == b) {
+                continue;
+            }
+            ++departs;
+            departs_non_concernes += concerne ? 0U : 1U;
+            for (const auto& d : {a, b}) {
+                if (d) {
+                    premier_depart = std::min(premier_depart.value_or(*d), *d);
+                }
+            }
+        }
+    }
 };
 
 std::int64_t integer(const toml::table& m, std::string_view path) {
@@ -319,6 +355,86 @@ TEST_CASE("compare : population calée, la même dans les deux scénarios et san
     std::string err;
     CHECK(cli({"compare", ref.string(), autre.string()}, &err) == 2);
     CHECK(err.find("calage.rapport_max") != std::string::npos);
+}
+
+TEST_CASE("compare : aucun écart hors du champ dans une population calée, cinq réformes et trois modules",
+          "[slow][full_size][app][calibration][paired][omp][valeur_option]") {
+    // Les scénarios du dépôt, repris de scenarios/base-calee.toml au lieu de reference.toml : les quatre
+    // marges du calage demandent au moins 2 000 foyers, d'où [full_size].
+    const TempDir dir;
+    const fs::path scenarios = fs::path{MICROSIM_PARAMS_DIR}.parent_path() / "scenarios";
+    const fs::path ref = scenarios / "base-calee.toml";
+    const std::array<std::string, 5> reformes{"aod_plus_1an", "reversion_sans_plafond", "mico_releve",
+                                              "fp_traitement_reference", "cumul_anciennes_regles"};
+    for (const std::string& nom : reformes) {
+        std::string texte = read_bytes(scenarios / (nom + ".toml"));
+        const std::string parent = "extends = \"reference.toml\"";
+        const auto i = texte.find(parent);
+        REQUIRE(i != std::string::npos);
+        dir.write(nom + ".toml", texte.replace(i, parent.size(), "extends = \"" + ref.string() + "\""));
+    }
+    const std::array<std::vector<std::string>, 4> modules{
+        {{"departure.module=\"taux_plein\""},
+         {"departure.module=\"hasard_cale\""},
+         {"departure.module=\"valeur_option\""},
+         {"departure.module=\"valeur_option\"", "legislation.date_annonce=2025-07-01"}}};
+    for (std::size_t m = 0; m < modules.size(); ++m) {
+        for (const std::string& nom : reformes) {
+            INFO(nom << ", " << modules[m].front() << (modules[m].size() > 1 ? ", annoncée" : ""));
+            std::vector<std::string> cles{"run.households=2000", "run.last_year=2045", "run.replications=1",
+                                          "legislation.backend=\"native\""};
+            cles.insert(cles.end(), modules[m].begin(), modules[m].end());
+            std::ostringstream o;
+            std::ostringstream e;
+            const app::RunResult r = app::compare(
+                app::CompareRequest{ref, dir.path() / (nom + ".toml"), cles, dir.path() / std::to_string(m) / nom, 4}, o, e);
+            INFO(e.str());
+            REQUIRE(r.code == app::ExitCode::Ok);
+            REQUIRE(fs::exists(r.run_dir / "calage.csv"));
+            const EffectifsDuChamp n{r.run_dir};
+            CHECK(n.changes > 0);
+            CHECK(n.hors_champ == 0);
+            CHECK(n.departs_non_concernes == 0);
+        }
+    }
+}
+
+TEST_CASE("compare : champ d'une réforme de montant sous ValeurOption, avec et sans annonce",
+          "[fast][long][app][paired][omp][valeur_option]") {
+    // Le traitement de référence des pensions d'après 2026 change des départs avant 2025 si la réforme est
+    // connue depuis toujours, à compter de 2025 si elle est annoncée en 2024.
+    const TempDir dir;
+    const auto ref = dir.write("ref.toml", small_reference());
+    const auto reform = dir.write("fp.toml", "extends = \"ref.toml\"\nname = \"fp\"\n[legislation.reforme_fp]\n"
+                                             "effet_a_partir_du = 2026-01-01\nannees_traitement_reference = 40\n");
+    std::vector<std::string> cles{"run.households=1500", "run.last_year=2027", "run.replications=1",
+                                  "legislation.backend=\"native\"", "departure.module=\"valeur_option\"",
+                                  "departure.valeur.escompte=0.03"};  // assez patients pour regarder loin
+    std::array<std::optional<std::int64_t>, 2> premier;
+    std::array<std::size_t, 2> concernes{};
+    for (std::size_t k = 0; k < 2; ++k) {
+        if (k == 1) {
+            cles.emplace_back("legislation.date_annonce=2024-07-01");
+        }
+        std::ostringstream o;
+        std::ostringstream e;
+        const app::RunResult r =
+            app::compare(app::CompareRequest{ref, reform, cles, dir.path() / std::to_string(k), 4}, o, e);
+        INFO(e.str() << o.str());
+        REQUIRE(r.code == app::ExitCode::Ok);
+        const EffectifsDuChamp n{r.run_dir};
+        CHECK(n.hors_champ == 0);
+        CHECK(n.departs_non_concernes == 0);
+        CHECK(n.departs > 0);
+        CHECK(o.str().find("changent hors du champ : 0\n") != std::string::npos);
+        premier[k] = n.premier_depart;
+        concernes[k] = n.concernes;
+    }
+    const auto jour = [](int y) { return std::chrono::sys_days{std::chrono::year{y} / 1 / 1}.time_since_epoch().count(); };
+    CHECK(premier[0] < jour(2025));
+    CHECK(premier[1] >= jour(2025));
+    // Qui part entre 2020 et 2024 n'est concerné que si la réforme est connue depuis toujours.
+    CHECK(concernes[1] < concernes[0]);
 }
 
 TEST_CASE("compare : la somme des régimes égale le total dans tous les tableaux", "[fast][long][app][paired][omp]") {
