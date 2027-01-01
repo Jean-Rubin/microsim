@@ -227,7 +227,7 @@ TEST_CASE("sorties des seniors : portée du multiplicateur", "[fast][engine]") {
     CHECK(SortiesSeniorsParams{}(EmploymentPrivate, Inactivity, Sex::Female, 62) == 1.0);
 }
 
-TEST_CASE("sorties des seniors : survie en emploi simulée = analytique", "[fast][engine]") {
+TEST_CASE("sorties des seniors : survie en emploi simulée = analytique", "[fast][engine][omp]") {
     // Hommes de 54 ans, en emploi le 1er janvier 2020, 55 ans le 1er juillet 2020 (jour 182) et 56 ans le
     // 1er juillet 2021 (jour 547). Risque annuel de sortie 0,4 : multiplié par 3 dans la première tranche,
     // par 0,5 dans la seconde. Un changement d'emploi aussi probable ne doit pas être multiplié : il part dans

@@ -688,7 +688,7 @@ TEST_CASE("taux d'emploi : erreurs du fichier", "[fast][population]") {
     CHECK_FALSE(charger_taux_emploi(f).has_value());
 }
 
-TEST_CASE("sorties des seniors : les carrières d'avant T0 n'en dépendent pas", "[fast][population]") {
+TEST_CASE("sorties des seniors : les carrières d'avant T0 n'en dépendent pas", "[fast][population][omp]") {
     EngineParams e = regles();
     e.sorties_seniors.multiplicateur = {{{50.0, 50.0}, {50.0, 50.0}}};
     const Population neutre = generer(sans_arrivees(2020y, 300));
