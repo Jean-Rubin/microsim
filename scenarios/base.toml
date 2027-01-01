@@ -20,6 +20,11 @@ retraite_progressive = "../params/retraite_progressive.csv"    # L. 161-22-1-5 C
 demographie = "../params/demographie"                 # mortalité, fécondité, situation conjugale (Insee)
 taux_emploi = "../params/taux_emploi.csv"            # par sexe et âge, 1975 à 2019 (Insee, enquête Emploi)
 
+[legislation.non_recours_aspa]
+# Part de ceux qui ont droit à l'ASPA et ne la demandent pas : taux publiés par la DREES selon le montant dû
+# (EAD-091, docs/sources-J5.md, § 15). 0 : chacun la demande.
+coefficient = 100000
+
 [alignment]
 # Décès et naissances de l'Insee par âge et sexe. Les risques de base sont les mêmes quotients et les mêmes
 # taux : l'alignement n'ôte que l'aléa des petits effectifs et l'écart de fécondité dû aux couples simulés.
